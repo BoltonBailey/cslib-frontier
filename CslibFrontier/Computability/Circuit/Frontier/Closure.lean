@@ -128,22 +128,13 @@ ordered, removing all forward-determined wires from `W` leaves the forward DAG s
 theorem Program.dagSpan_sdiff_forwardDetermined (p : Program σ n s) (W : Set (Wire n s)) :
     ∀ {w : Wire n s}, p.DagSpan W w → p.DagSpan (W \ p.forwardDetermined W) w := by
   intro w
-  refine p.wire_induction (P := fun w => p.DagSpan W w → p.DagSpan (W \ p.forwardDetermined W) w)
-    (fun i hi => ?_) (fun g ih hg => ?_) w
-  · cases hi with
-    | base hiW =>
-      refine .base ⟨hiW, ?_⟩
-      rintro ⟨_, g, h, _⟩
-      cases h
-  · cases hg with
-    | gate hargs => exact .gate fun a => ih a (hargs a)
-    | base hgW =>
-      by_cases hall : ∀ a, p.DagSpan W ((p.lines g).wires a)
-      · exact .gate fun a => ih a (hall a)
-      · refine .base ⟨hgW, ?_⟩
-        rintro ⟨_, g', heq, hargs⟩
-        cases Wire.gate.inj heq
-        exact hall hargs
+  exact p.wire_induction (P := fun w => p.DagSpan W w → p.DagSpan (W \ p.forwardDetermined W) w)
+    (fun _ => fun | .base hiW => .base ⟨hiW, fun ⟨_, _, h, _⟩ => by cases h⟩)
+    (fun g ih => fun
+      | .gate hargs => .gate fun a => ih a (hargs a)
+      | .base hgW => open Classical in
+        if hall : ∀ a, p.DagSpan W ((p.lines g).wires a) then .gate fun a => ih a (hall a)
+        else .base ⟨hgW, fun ⟨_, _, heq, hargs⟩ => hall (Wire.gate.inj heq ▸ hargs)⟩) w
 
 /-- Two inputs agreeing on `B` agree on every wire in `p.DagSpan B`. -/
 theorem Program.trace_eq_of_dagSpan {p : Program σ n s} {I : Interpretation σ U}
@@ -151,19 +142,15 @@ theorem Program.trace_eq_of_dagSpan {p : Program σ n s} {I : Interpretation σ 
     {w : Wire n s} (hw : p.DagSpan B w) : p.trace I x w = p.trace I y w := by
   induction hw with
   | base hb => exact hB hb
-  | gate _ ih =>
-    rw [p.trace_gate, p.trace_gate]
-    exact congrArg _ (funext ih)
+  | gate _ ih => simp only [p.trace_gate, funext ih]
 
 /-- **Forward closure soundness (`D*`).** If `D ⊆ p.forwardDetermined W`, trace agreement on
 `W \ D` forces trace agreement on all of `W`. -/
 theorem Program.eqOn_of_eqOn_sdiff_forwardDetermined {p : Program σ n s} {I : Interpretation σ U}
     {W D : Set (Wire n s)} (hD : D ⊆ p.forwardDetermined W) {x y : Fin n → U}
-    (heq : EqOn (p.trace I x) (p.trace I y) (W \ D)) : EqOn (p.trace I x) (p.trace I y) W := by
-  intro w hw
-  have hsub : W \ p.forwardDetermined W ⊆ W \ D :=
-    fun _ hu => ⟨hu.1, fun hd => hu.2 (hD hd)⟩
-  exact p.trace_eq_of_dagSpan heq ((p.dagSpan_sdiff_forwardDetermined W (.base hw)).mono hsub)
+    (heq : EqOn (p.trace I x) (p.trace I y) (W \ D)) : EqOn (p.trace I x) (p.trace I y) W :=
+  fun _ hw => p.trace_eq_of_dagSpan heq
+    ((p.dagSpan_sdiff_forwardDetermined W (.base hw)).mono (sdiff_subset_sdiff_right hD))
 
 /-- **Depth-one closure soundness (`D₀`).** Trace agreement on `W \ p.depthOneDetermined W` forces
 trace agreement on all of `W`. -/
@@ -204,9 +191,9 @@ theorem eval_splice_of_eqOn_cutWires_sdiff {c : Circuit σ n m} {I : Interpretat
     (hzx : EqOn z x ((Compiler.network c I fun _ => univ).readIn P))
     (hzy : EqOn z y ((Compiler.network c I fun _ => univ).readIn P)ᶜ) (o : Fin m) :
     (Compiler.Vertex.output o ∈ P → c.eval I z o = c.eval I x o) ∧
-      (Compiler.Vertex.output o ∉ P → c.eval I z o = c.eval I y o) := by
-  have hall := c.program.eqOn_of_eqOn_sdiff_forwardDetermined hD hcut
-  exact Compiler.eval_splice (fun e he => hall ⟨e, he, rfl⟩) hzx hzy o
+      (Compiler.Vertex.output o ∉ P → c.eval I z o = c.eval I y o) :=
+  Compiler.eval_splice
+    (fun e he => c.program.eqOn_of_eqOn_sdiff_forwardDetermined hD hcut ⟨e, he, rfl⟩) hzx hzy o
 
 /-- Frontier edge values at layout step `t` are uniquely determined by the trace restricted to
 `cutWires c (π.initial t) \ D` for any `D ⊆ c.program.forwardDetermined (cutWires c (π.initial t))`.
@@ -218,9 +205,9 @@ theorem frontierValues_eq_of_eqOn_cutWires_sdiff {c : Circuit σ n m} {I : Inter
     (heq : EqOn (c.program.trace I x) (c.program.trace I y) (cutWires c (π.initial t) \ D)) :
     (Compiler.network c I Acc).frontierValues π t (fun e => c.program.trace I x e.signal.val) =
       (Compiler.network c I Acc).frontierValues π t
-          (fun e => c.program.trace I y e.signal.val) := by
-  have hall := c.program.eqOn_of_eqOn_sdiff_forwardDetermined hD heq
-  exact ((Compiler.network c I Acc).frontierValues_eq_iff π).mpr fun e he => hall ⟨e, he, rfl⟩
+          (fun e => c.program.trace I y e.signal.val) :=
+  ((Compiler.network c I Acc).frontierValues_eq_iff π).mpr fun e he =>
+    c.program.eqOn_of_eqOn_sdiff_forwardDetermined hD heq ⟨e, he, rfl⟩
 
 /-- A Boolean operation `f : (Fin k → Bool) → Bool` *forbids an output pair* on argument `a` when
 some pair `(ba, bz) ∈ Bool × Bool` never occurs as `(v a, f v)`. Every `AND`-type binary gate
@@ -233,18 +220,9 @@ not. -/
 two arguments (`(c₁, !c₃)` on argument `0`, `(c₂, !c₃)` on argument `1`). -/
 theorem forbidsOutputPair_u2 (c₁ c₂ c₃ : Bool) (a : Fin 2) :
     ForbidsOutputPair (fun v : Fin 2 → Bool => xor (((xor (v 0) c₁) && (xor (v 1) c₂))) c₃) a := by
-  have ha : a = 0 ∨ a = 1 := by
-    have := a.isLt
-    omega
-  rcases ha with rfl | rfl
-  · refine ⟨c₁, !c₃, fun v ⟨h0, hz⟩ => ?_⟩
-    dsimp only at hz
-    rw [h0] at hz
-    cases c₁ <;> cases c₃ <;> simp at hz
-  · refine ⟨c₂, !c₃, fun v ⟨h1, hz⟩ => ?_⟩
-    dsimp only at hz
-    rw [h1] at hz
-    cases c₂ <;> cases c₃ <;> simp at hz
+  fin_cases a
+  · exact ⟨c₁, !c₃, fun v ⟨h0, hz⟩ => by cases c₁ <;> cases c₃ <;> simp_all⟩
+  · exact ⟨c₂, !c₃, fun v ⟨h1, hz⟩ => by cases c₂ <;> cases c₃ <;> simp_all⟩
 
 /-- Conjunction (`&&`) forbids `(false, true)` on both arguments. -/
 theorem forbidsOutputPair_and (a : Fin 2) :
@@ -254,8 +232,7 @@ theorem forbidsOutputPair_and (a : Fin 2) :
 /-- Disjunction (`||`) forbids `(true, false)` on both arguments (`!( !u && !w )`). -/
 theorem forbidsOutputPair_or (a : Fin 2) :
     ForbidsOutputPair (fun v : Fin 2 → Bool => v 0 || v 1) a := by
-  have h := forbidsOutputPair_u2 true true true a
-  convert h using 1
+  convert forbidsOutputPair_u2 true true true a using 1
   funext v
   cases v 0 <;> cases v 1 <;> rfl
 
@@ -294,16 +271,12 @@ theorem ncard_trace_domRestrict_le_indepSetCount {s : ℕ} (p : Program σ n s)
       (u2ClauseGraph p I R).indepSetCount := by
   refine SimpleGraph.ncard_le_indepSetCount_of_forall_adj (u2ClauseGraph p I R) ?_
   rintro u w (⟨g, a, hw, hu, ba, bz, hforb⟩ | ⟨g, a, hu, hw, ba, bz, hforb⟩)
-  · refine ⟨ba, bz, ?_⟩
-    rintro _ ⟨x, -, rfl⟩ ⟨hxu, hxw⟩
-    simp only [Set.domRestrict_apply] at hxu hxw
-    rw [hw, p.trace_gate] at hxw
-    exact hforb (fun b => p.trace I x ((p.lines g).wires b)) ⟨hu ▸ hxu, hxw⟩
-  · refine ⟨bz, ba, ?_⟩
-    rintro _ ⟨x, -, rfl⟩ ⟨hxu, hxw⟩
-    simp only [Set.domRestrict_apply] at hxu hxw
-    rw [hu, p.trace_gate] at hxu
-    exact hforb (fun b => p.trace I x ((p.lines g).wires b)) ⟨hw ▸ hxw, hxu⟩
+  · exact ⟨ba, bz, fun _ ⟨x, _, hx⟩ ⟨hxu, hxw⟩ => hforb (fun b => p.trace I x ((p.lines g).wires b))
+      ⟨by simpa only [← hx, domRestrict_apply, ← hu] using hxu,
+        by simpa only [← hx, domRestrict_apply, hw, p.trace_gate] using hxw⟩⟩
+  · exact ⟨bz, ba, fun _ ⟨x, _, hx⟩ ⟨hxu, hxw⟩ => hforb (fun b => p.trace I x ((p.lines g).wires b))
+      ⟨by simpa only [← hx, domRestrict_apply, ← hw] using hxw,
+        by simpa only [← hx, domRestrict_apply, hu, p.trace_gate] using hxu⟩⟩
 
 /-- **Combined `D*(∂)` + `2-SAT` `i(H)` frontier state bound.** Along any layout `π` of a Boolean
 circuit `c`, after dropping any forward-determined wire subset
@@ -317,12 +290,12 @@ theorem ncard_frontierValues_le_indepSetCount (c : Circuit σ n m) (I : Interpre
     (X : Set (Fin n → Bool)) :
     ((fun x => (Compiler.network c I Acc).frontierValues π t
         (fun e => c.program.trace I x e.signal.val)) '' X).ncard ≤
-      (u2ClauseGraph c.program I (cutWires c (π.initial t) \ D)).indepSetCount := by
-  set R := cutWires c (π.initial t) \ D
-  refine (ncard_image_le_ncard_image_of_factorsThrough (g := fun x => R.domRestrict
-    (c.program.trace I x)) (toFinite X) fun x _ y _ hxy => ?_).trans
-      (ncard_trace_domRestrict_le_indepSetCount c.program I R X)
-  exact frontierValues_eq_of_eqOn_cutWires_sdiff π hD (domRestrict_eq_domRestrict_iff.mp hxy)
+      (u2ClauseGraph c.program I (cutWires c (π.initial t) \ D)).indepSetCount :=
+  (ncard_image_le_ncard_image_of_factorsThrough
+    (g := fun x => (cutWires c (π.initial t) \ D).domRestrict (c.program.trace I x)) (toFinite X)
+    fun _ _ _ _ hxy => frontierValues_eq_of_eqOn_cutWires_sdiff π hD
+      (domRestrict_eq_domRestrict_iff.mp hxy)).trans
+    (ncard_trace_domRestrict_le_indepSetCount c.program I _ X)
 
 end CutClosure
 
@@ -360,13 +333,8 @@ variable {σ : Signature.{v}} {n s : ℕ} {U : Type u}
 theorem Program.arityExcess_le_mul_innerGates {p : Program σ n s} {r : ℕ}
     (hfan : p.FanInAtMost r) : p.arityExcess ≤ (r - 1) * p.innerGates.card := by
   rw [Program.arityExcess, ← Finset.sum_subset (Finset.subset_univ p.innerGates)]
-  · calc ∑ g ∈ p.innerGates, (σ.Arity (p.lines g).op - 1)
-        ≤ ∑ _g ∈ p.innerGates, (r - 1) := by
-          refine Finset.sum_le_sum fun g _ => ?_
-          have := Program.fanInAtMost_iff.mp hfan g
-          omega
-      _ = (r - 1) * p.innerGates.card := by
-          rw [Finset.sum_const, smul_eq_mul, mul_comm]
+  · simpa [mul_comm] using Finset.sum_le_card_nsmul p.innerGates _ (r - 1) fun g _ =>
+      Nat.sub_le_sub_right (Program.fanInAtMost_iff.mp hfan g) 1
   · intro g _ hg
     have h0 : σ.Arity (p.lines g).op = 0 := not_not.mp (mt Program.mem_innerGates.mpr hg)
     simp [h0]
@@ -390,16 +358,11 @@ theorem Program.gateConsumers_le_excessConsumers {p : Program σ n s}
     ← Finset.sum_subset (Finset.subset_univ _)]
   · refine Finset.sum_le_sum fun g hg => ?_
     obtain ⟨a, ha⟩ := (Finset.mem_filter.mp hg).2
-    have hcard : 1 ≤ (Finset.univ.filter fun b => (p.lines g).wires b = w).card :=
-      Finset.card_pos.mpr ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩⟩
-    have har := h2 g
-    omega
+    exact le_min (Finset.card_pos.mpr ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩⟩)
+      (Nat.le_sub_one_of_lt (h2 g))
   · intro g _ hg
-    have hcard : (Finset.univ.filter fun b => (p.lines g).wires b = w).card = 0 := by
-      rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
-      intro a ha
-      exact hg (Finset.mem_filter.mpr ⟨Finset.mem_univ g, a, (Finset.mem_filter.mp ha).2⟩)
-    simp [hcard]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_exists] at hg
+    simp [Finset.filter_eq_empty_iff.mpr fun a _ => hg a]
 
 /-! #### Eliminating nullary/unary gates and deduplicating parallel gate inputs -/
 
@@ -485,25 +448,17 @@ private noncomputable abbrev elimUnaryTargets {I : Interpretation σ U} {s₀ : 
 
 private theorem elimUnaryTargets_card_le {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) :
-    (elimUnaryTargets ih line).card ≤ σ.Arity line.op := by
-  calc (elimUnaryTargets ih line).card
-      ≤ ∑ a : Fin (σ.Arity line.op),
-          (match ih.rep (line.wires a) with
-            | .inl _ => (∅ : Finset (Wire n ih.size))
-            | .inr (w', _) => {w'}).card := Finset.card_biUnion_le
-    _ ≤ ∑ _a : Fin (σ.Arity line.op), 1 := by
-        refine Finset.sum_le_sum fun a _ => ?_
-        cases ih.rep (line.wires a) <;> simp
-    _ = σ.Arity line.op := by simp
+    (elimUnaryTargets ih line).card ≤ σ.Arity line.op :=
+  Finset.card_biUnion_le.trans <|
+    (Finset.sum_le_card_nsmul Finset.univ _ 1 fun a _ => by
+      cases ih.rep (line.wires a) <;> simp).trans_eq (by simp)
 
 private theorem elimUnaryAux_not_inr_of_card_zero {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
     (hd0 : (elimUnaryTargets ih line).card = 0) (a : Fin (σ.Arity line.op)) :
-    ∀ w' f, ih.rep (line.wires a) ≠ .inr (w', f) := by
-  intro w' f hrep
-  have hw' : w' ∈ elimUnaryTargets ih line :=
+    ∀ w' f, ih.rep (line.wires a) ≠ .inr (w', f) := fun w' _ hrep =>
+  Finset.notMem_empty w' <| Finset.card_eq_zero.mp hd0 ▸
     Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [hrep]⟩
-  exact absurd hw' (Finset.card_eq_zero.mp hd0 ▸ Finset.notMem_empty w')
 
 private theorem elimUnaryAux_eval_rep_zero {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
@@ -513,13 +468,10 @@ private theorem elimUnaryAux_eval_rep_zero {I : Interpretation σ U} {s₀ : ℕ
     WireRep.eval ih.program x (Wire.lastCases (.inl u_new) (fun v => ih.rep v) w) =
       (p₀.gate line).trace I x w := by
   intro u_new
-  refine Wire.lastCases ?_ (fun v => ?_) w
-  · rw [wire_lastCases_last, Program.trace_gate_last]
-    refine congrArg (I line.op) (funext fun a => ?_)
-    rw [← ih.eval_rep x (line.wires a)]
-    exact WireRep.getConst_eq_eval ih.program x (ih.rep (line.wires a)) (hconst a)
-  · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
-    exact ih.eval_rep x v
+  refine Wire.lastCases ?_ (fun v => by simpa using ih.eval_rep x v) w
+  simp only [wire_lastCases_last, Program.trace_gate_last, WireRep.eval, u_new]
+  exact congrArg (I line.op) (funext fun a =>
+    (WireRep.getConst_eq_eval ih.program x _ (hconst a)).trans (ih.eval_rep x (line.wires a)))
 
 private theorem elimUnaryAux_eval_rep_one {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
@@ -534,38 +486,28 @@ private theorem elimUnaryAux_eval_rep_one {I : Interpretation σ U} {s₀ : ℕ}
     WireRep.eval ih.program x (Wire.lastCases (.inr (w'₀, F)) (fun v => ih.rep v) w) =
       (p₀.gate line).trace I x w := by
   intro emb w'₀ F
-  refine Wire.lastCases ?_ (fun v => ?_) w
-  · rw [wire_lastCases_last, Program.trace_gate_last]
-    change F (ih.program.trace (allOpsInterpretation U) x w'₀) = _
-    refine congrArg (I line.op) (funext fun a => ?_)
-    rw [← ih.eval_rep x (line.wires a)]
-    cases h : ih.rep (line.wires a) with
-    | inl u => rfl
-    | inr wf =>
-      obtain ⟨w', f⟩ := wf
-      have hw' : w' ∈ elimUnaryTargets ih line :=
-        Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [h]⟩
-      have : Subsingleton (Fin (elimUnaryTargets ih line).card) :=
-        Fintype.card_le_one_iff_subsingleton.mp (by simp [hd1])
-      have : Subsingleton (elimUnaryTargets ih line) := emb.symm.injective.subsingleton
-      have heq : (⟨w', hw'⟩ : elimUnaryTargets ih line) = emb ⟨0, by omega⟩ := Subsingleton.elim _ _
-      exact congrArg (fun z => f (ih.program.trace (allOpsInterpretation U) x z))
-        (congrArg Subtype.val heq).symm
-  · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
-    exact ih.eval_rep x v
+  refine Wire.lastCases ?_ (fun v => by simpa using ih.eval_rep x v) w
+  simp only [wire_lastCases_last, Program.trace_gate_last, WireRep.eval, F]
+  refine congrArg (I line.op) (funext fun a => ?_)
+  rw [← ih.eval_rep x (line.wires a)]
+  cases h : ih.rep (line.wires a) with
+  | inl _ => rfl
+  | inr wf =>
+    have heq : wf.1 = w'₀ := Finset.card_le_one.mp hd1.le wf.1
+      (Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [h]⟩) w'₀ (emb ⟨0, by omega⟩).property
+    simp [WireRep.eval, heq]
 
 private theorem elimUnaryAux_arity_le_same {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) (k : Fin ih.size) :
     ∃ k₀ : Fin (s₀ + 1),
-      (allOpsSignature U).Arity (ih.program.lines k).op ≤ σ.Arity ((p₀.gate line).lines k₀).op := by
-  obtain ⟨k₀, hk₀⟩ := ih.arity_le k
-  exact ⟨k₀.castSucc, by simpa using hk₀⟩
+      (allOpsSignature U).Arity (ih.program.lines k).op ≤ σ.Arity ((p₀.gate line).lines k₀).op :=
+  let ⟨k₀, hk₀⟩ := ih.arity_le k
+  ⟨k₀.castSucc, by simpa using hk₀⟩
 
 private theorem elimUnaryAux_arityExcess_le_same {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) :
-    ih.program.arityExcess ≤ (p₀.gate line).arityExcess := by
-  rw [Program.arityExcess_gate]
-  exact ih.arityExcess_le.trans (Nat.le_add_right _ _)
+    ih.program.arityExcess ≤ (p₀.gate line).arityExcess :=
+  ih.arityExcess_le.trans (by simp)
 
 private noncomputable abbrev elimUnaryLine {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
@@ -584,19 +526,13 @@ private theorem elimUnaryAux_eval_rep_ge_two {I : Interpretation σ U} {s₀ : �
     WireRep.eval (ih.program.gate (elimUnaryLine ih line hmem_t)) x
         (Wire.lastCases (.inr (.gate (Fin.last ih.size), id)) (fun v => (ih.rep v).castSucc) w) =
       (p₀.gate line).trace I x w := by
-  let emb : Fin (elimUnaryTargets ih line).card ≃ elimUnaryTargets ih line :=
-    (elimUnaryTargets ih line).equivFin.symm
   refine Wire.lastCases ?_ (fun v => ?_) w
-  · rw [wire_lastCases_last, Program.trace_gate_last]
-    change (ih.program.gate (elimUnaryLine ih line hmem_t)).trace
-      (allOpsInterpretation U) x (.gate (Fin.last ih.size)) = _
-    rw [Program.trace_gate_last]
-    refine congrArg (I line.op) (funext fun a => ?_)
-    rw [← ih.eval_rep x (line.wires a)]
-    exact WireRep.evalAtTargets_eq_eval ih.program emb x (ih.rep (line.wires a)) (hmem_t a)
-  · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
-    exact (WireRep.eval_castSucc ih.program (elimUnaryLine ih line hmem_t) x (ih.rep v)).trans
-      (ih.eval_rep x v)
+  · simp only [wire_lastCases_last, WireRep.eval, id_eq, Program.trace_gate_last,
+      allOpsInterpretation, elimUnaryLine]
+    exact congrArg (I line.op) (funext fun a =>
+      (WireRep.evalAtTargets_eq_eval ih.program _ x _ (hmem_t a)).trans (ih.eval_rep x _))
+  · simp only [wire_lastCases_castSucc, Program.trace_gate_castSucc]
+    exact (WireRep.eval_castSucc ih.program _ x (ih.rep v)).trans (ih.eval_rep x v)
 
 private theorem elimUnaryAux_ge_two_fields {I : Interpretation σ U} {s₀ : ℕ}
     {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
@@ -611,26 +547,20 @@ private theorem elimUnaryAux_ge_two_fields {I : Interpretation σ U} {s₀ : ℕ
     (ih.program.gate l').arityExcess ≤ (p₀.gate line).arityExcess := by
   intro l'
   have hcard_le := elimUnaryTargets_card_le ih line
-  refine ⟨fun k => ?_, fun k => ?_, fun k => ?_, ?_⟩
-  · refine Fin.lastCases ?_ (fun k => ?_) k
-    · simpa [l', elimUnaryLine] using hd2
-    · simpa using ih.two_le_arity k
-  · refine Fin.lastCases ?_ (fun k => ?_) k
-    · exact ⟨Fin.last s₀, by simpa [l', elimUnaryLine] using hcard_le⟩
-    · obtain ⟨k₀, hk₀⟩ := ih.arity_le k
-      exact ⟨k₀.castSucc, by simpa using hk₀⟩
-  · refine Fin.lastCases ?_ (fun k => ?_) k
-    · rw [Program.lines_gate_last]
-      intro i j hij
-      exact (elimUnaryTargets ih line).equivFin.symm.injective
-        (Subtype.ext (Wire.castSucc_injective hij))
-    · rw [Program.lines_gate_castSucc]
-      exact Wire.castSucc_injective.comp (ih.wires_injective k)
-  · rw [Program.arityExcess_gate, Program.arityExcess_gate]
-    have h1 : (allOpsSignature U).Arity l'.op - 1 ≤ σ.Arity line.op - 1 := by
-      change (elimUnaryTargets ih line).card - 1 ≤ σ.Arity line.op - 1
-      omega
-    exact Nat.add_le_add ih.arityExcess_le h1
+  refine ⟨Fin.lastCases (by simpa [l', elimUnaryLine] using hd2)
+      (fun k => by simpa using ih.two_le_arity k),
+    Fin.lastCases ⟨Fin.last s₀, by simpa [l', elimUnaryLine] using hcard_le⟩
+      (fun k => let ⟨k₀, hk₀⟩ := ih.arity_le k; ⟨k₀.castSucc, by simpa using hk₀⟩),
+    Fin.lastCases (by
+        rw [Program.lines_gate_last]
+        exact fun _ _ hij => (elimUnaryTargets ih line).equivFin.symm.injective
+          (Subtype.ext (Wire.castSucc_injective hij)))
+      (fun k => by
+        rw [Program.lines_gate_castSucc]
+        exact Wire.castSucc_injective.comp (ih.wires_injective k)),
+    ?_⟩
+  rw [Program.arityExcess_gate, Program.arityExcess_gate]
+  exact Nat.add_le_add ih.arityExcess_le (Nat.sub_le_sub_right hcard_le 1)
 
 private noncomputable def elimUnaryAux (I : Interpretation σ U) :
     ∀ {s : ℕ} (p : Program σ n s), ReducedProgram p I
@@ -710,9 +640,7 @@ private theorem curryLine_eval {g : ℕ} (u₀ : U) (w₀ : Wire n g)
       l.eval (allOpsInterpretation U) x gates := by
   simp only [Line.eval, curryLine, allOpsInterpretation, Function.comp_def]
   refine congrArg l.op.2 (funext fun a => ?_)
-  by_cases h : l.wires a = w₀
-  · simp [h, ← hw₀]
-  · simp [h]
+  split_ifs with h <;> simp [h, ← hw₀]
 
 private theorem curryLine_arity_le {g : ℕ} (u₀ : U) (w₀ : Wire n g)
     (l : Line (allOpsSignature U) n g) :
@@ -723,14 +651,11 @@ private theorem curryLine_arity_sub_one_add {g : ℕ} (u₀ : U) (w₀ : Wire n 
     (l : Line (allOpsSignature U) n g) :
     ((curryLine u₀ w₀ l).op.1 - 1) +
       min (Finset.univ.filter fun a => l.wires a = w₀).card (l.op.1 - 1) = l.op.1 - 1 := by
-  set c := (Finset.univ.filter fun a : Fin l.op.1 => l.wires a = w₀).card
-  set b := Fintype.card {a : Fin l.op.1 // l.wires a ≠ w₀}
-  set a := l.op.1
-  have hsum : c + b = a := by
-    simp only [c, b, a, Fintype.card_subtype]
-    simpa using Finset.card_filter_add_card_filter_not (s := Finset.univ)
+  have hsum : (Finset.univ.filter fun a => l.wires a = w₀).card +
+      Fintype.card {a // l.wires a ≠ w₀} = l.op.1 := by
+    simpa [Fintype.card_subtype] using Finset.card_filter_add_card_filter_not (s := Finset.univ)
       (p := fun x : Fin l.op.1 => l.wires x = w₀)
-  change (b - 1) + min c (a - 1) = a - 1
+  change (Fintype.card {a // l.wires a ≠ w₀} - 1) + _ = _
   omega
 
 private noncomputable def curryProgram (u₀ : U) :
@@ -749,30 +674,21 @@ private theorem curryProgram_eval {s : ℕ} (u₀ : U) (p : Program (allOpsSigna
   | empty => exact Subsingleton.elim _ _
   | @gate g q line ih =>
     revert hw₀
-    refine Wire.lastCases ?_ (fun w₀' => ?_) w₀
-    · intro _
-      simp [curryProgram]
-    · intro hw₀
-      simp only [curryProgram, wire_lastCases_castSucc]
-      have hw₀' : q.trace (allOpsInterpretation U) x w₀' = u₀ := by
-        rwa [Program.trace_gate_castSucc] at hw₀
-      have hih := ih w₀' hw₀'
-      funext k
-      refine Fin.lastCases ?_ (fun k => ?_) k
-      · rw [Program.eval_gate_last, Program.eval_gate_last, hih]
-        exact curryLine_eval u₀ w₀' line x (q.eval (allOpsInterpretation U) x) hw₀'
-      · rw [Program.eval_gate_castSucc, Program.eval_gate_castSucc, hih]
+    refine Wire.lastCases (fun _ => by simp [curryProgram]) (fun w₀' hw₀ => ?_) w₀
+    rw [Program.trace_gate_castSucc] at hw₀
+    simp only [curryProgram, wire_lastCases_castSucc]
+    funext k
+    refine Fin.lastCases ?_ (fun _ => by simp [ih w₀' hw₀]) k
+    simpa [Program.eval_gate_last, ih w₀' hw₀] using curryLine_eval u₀ w₀' line x _ hw₀
 
 private theorem curryProgram_trace {s : ℕ} (u₀ : U) (p : Program (allOpsSignature U) n s)
     (w₀ : Wire n s) (x : Fin n → U)
     (hw₀ : p.trace (allOpsInterpretation U) x w₀ = u₀) :
     (curryProgram u₀ p w₀).trace (allOpsInterpretation U) x =
-      p.trace (allOpsInterpretation U) x := by
-  funext w
-  cases w with
-  | input _ => rfl
-  | gate k =>
-    exact congrFun (curryProgram_eval u₀ p w₀ x hw₀) k
+      p.trace (allOpsInterpretation U) x :=
+  funext fun
+    | .input _ => rfl
+    | .gate k => congrFun (curryProgram_eval u₀ p w₀ x hw₀) k
 
 private theorem curryProgram_trace_self {s : ℕ} (u₀ : U) (p : Program (allOpsSignature U) n s)
     (w₀ : Wire n s) (x : Fin n → U) :
@@ -781,10 +697,8 @@ private theorem curryProgram_trace_self {s : ℕ} (u₀ : U) (p : Program (allOp
   induction p with
   | empty => rfl
   | gate q line ih =>
-    refine Wire.lastCases ?_ (fun w₀' => ?_) w₀
-    · simp [curryProgram]
-    · simp only [curryProgram, wire_lastCases_castSucc, Program.trace_gate_castSucc]
-      exact ih w₀'
+    exact Wire.lastCases (by simp [curryProgram])
+      (fun w₀' => by simpa [curryProgram] using ih w₀') w₀
 
 private theorem curryProgram_fanInAtMost {s r : ℕ} (u₀ : U) (p : Program (allOpsSignature U) n s)
     (w₀ : Wire n s) (hfan : p.FanInAtMost r) :
@@ -792,10 +706,10 @@ private theorem curryProgram_fanInAtMost {s r : ℕ} (u₀ : U) (p : Program (al
   induction p with
   | empty => trivial
   | gate q line ih =>
-    refine Wire.lastCases ?_ (fun w₀' => ?_) w₀
-    · simpa [curryProgram] using hfan
-    · simp only [curryProgram, wire_lastCases_castSucc]
-      exact ⟨ih w₀' hfan.1, (curryLine_arity_le u₀ w₀' line).trans hfan.2⟩
+    exact Wire.lastCases (by simpa [curryProgram] using hfan)
+      (fun w₀' => by
+        simpa [curryProgram] using
+          ⟨ih w₀' hfan.1, (curryLine_arity_le u₀ w₀' line).trans hfan.2⟩) w₀
 
 private theorem mapWires_castSucc_filter_card {σ : Signature.{v}} {g : ℕ}
     (l : Line σ n g) (w₀' : Wire n g) :
@@ -803,13 +717,11 @@ private theorem mapWires_castSucc_filter_card {σ : Signature.{v}} {g : ℕ}
       (l.mapWires Wire.Renaming.castSucc.apply).wires a = w₀'.castSucc).card =
       (Finset.univ.filter fun a => l.wires a = w₀').card := by
   rcases l with ⟨op, wires⟩
-  have hmap : ({ op := op, wires := wires } : Line σ n g).mapWires Wire.Renaming.castSucc.apply =
-      { op := op, wires := Wire.Renaming.castSucc.apply ∘ wires } := rfl
-  rw [hmap]
+  change (Finset.univ.filter fun a =>
+    Wire.Renaming.castSucc.apply (wires a) = w₀'.castSucc).card = _
   congr 1
   ext a
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply,
-    Wire.Renaming.castSucc_apply, Wire.castSucc_injective.eq_iff]
+  simp [Wire.Renaming.castSucc_apply, Wire.castSucc_injective.eq_iff]
 
 private theorem curryProgram_arityExcess_add {s : ℕ} (u₀ : U)
     (p : Program (allOpsSignature U) n s) (w₀ : Wire n s) :
@@ -818,33 +730,20 @@ private theorem curryProgram_arityExcess_add {s : ℕ} (u₀ : U)
   | empty => rfl
   | @gate g q line ih =>
     refine Wire.lastCases ?_ (fun w₀' => ?_) w₀
-    · have hzero : (q.gate line).excessConsumers (.gate (Fin.last g)) = 0 := by
-        rw [Program.excessConsumers]
-        refine Finset.sum_eq_zero fun k _ => ?_
-        have hcard : (Finset.univ.filter fun a =>
-            ((q.gate line).lines k).wires a = .gate (Fin.last g)).card = 0 := by
-          rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
-          intro a ha
-          have hlt := (q.gate line).lt_of_lines_wires_eq_gate k a (Fin.last g)
-            (Finset.mem_filter.mp ha).2
-          exact absurd hlt (not_lt_of_ge (Fin.le_last k))
-        simp [hcard]
-      simp [curryProgram, hzero]
+    · simp only [curryProgram, wire_lastCases_last, Program.excessConsumers,
+        Finset.filter_eq_empty_iff.mpr fun a _ h =>
+          not_lt_of_ge (Fin.le_last _) ((q.gate line).lt_of_lines_wires_eq_gate _ a _ h),
+        Finset.card_empty, Nat.zero_min, Finset.sum_const_zero, add_zero]
     · simp only [curryProgram, wire_lastCases_castSucc, Program.arityExcess_gate]
       have hex : (q.gate line).excessConsumers w₀'.castSucc =
           q.excessConsumers w₀' +
             min (Finset.univ.filter fun a => line.wires a = w₀').card (line.op.1 - 1) := by
-        rw [Program.excessConsumers, Fin.sum_univ_castSucc, Program.lines_gate_last]
-        congr 1
-        · rw [Program.excessConsumers]
-          refine Finset.sum_congr rfl fun k _ => ?_
+        rw [Program.excessConsumers, Fin.sum_univ_castSucc, Program.lines_gate_last,
+          mapWires_castSucc_filter_card]
+        exact congrArg (· + _) (Finset.sum_congr rfl fun _ _ => by
           rw [Program.lines_gate_castSucc, mapWires_castSucc_filter_card]
-          rfl
-        · rw [mapWires_castSucc_filter_card]
-          rfl
-      have hline := curryLine_arity_sub_one_add u₀ w₀' line
-      have hih := ih w₀'
-      omega
+          rfl)
+      linarith [curryLine_arity_sub_one_add u₀ w₀' line, ih w₀']
 
 end ArityExcess
 
@@ -860,30 +759,12 @@ private theorem exists_fiber_ncard_ge {α : Type*} [Finite α] [Finite U] [Nonem
     (S : Set α) (f : α → U) :
     ∃ u₀ : U, S.ncard ≤ Nat.card U * {x ∈ S | f x = u₀}.ncard := by
   classical
-  cases nonempty_fintype α
-  cases nonempty_fintype U
-  let sS : Finset α := S.toFinset
-  obtain ⟨u₀, hu₀⟩ := Finite.exists_max (fun u => (sS.filter fun x => f x = u).card)
+  let _ := Fintype.ofFinite U
+  obtain ⟨u₀, hu₀⟩ := Finite.exists_max fun u : U => {x ∈ S | f x = u}.ncard
   refine ⟨u₀, ?_⟩
-  have hsum : sS.card = ∑ u : U, (sS.filter fun x => f x = u).card := by
-    rw [← Finset.card_biUnion]
-    · congr 1
-      ext x
-      simp
-    · intro u₁ _ u₂ _ hne
-      exact Finset.disjoint_left.mpr fun x hx1 hx2 =>
-        hne ((Finset.mem_filter.mp hx1).2.symm.trans (Finset.mem_filter.mp hx2).2)
-  have hle : sS.card ≤ Fintype.card U * (sS.filter fun x => f x = u₀).card := by
-    rw [hsum]
-    simpa [Finset.card_univ] using Finset.sum_le_card_nsmul Finset.univ
-      (fun u => (sS.filter fun x => f x = u).card) _ fun u _ => hu₀ u
-  have h1 : sS.card = S.ncard := by rw [← Set.ncard_coe_finset, Set.coe_toFinset]
-  have h2 : (sS.filter fun x => f x = u₀).card = {x ∈ S | f x = u₀}.ncard := by
-    rw [← Set.ncard_coe_finset]
-    congr 1
-    ext x
-    simp [sS]
-  rwa [h1, h2, ← Nat.card_eq_fintype_card] at hle
+  rw [ncard_eq_sum_ncard_fiberwise (f := f) (toFinite S) (t := Finset.univ)
+    fun _ _ => Finset.mem_univ _]
+  simpa [Nat.card_eq_fintype_card] using Finset.sum_le_card_nsmul Finset.univ _ _ fun u _ => hu₀ u
 
 /-- Transfer wire acceptance predicates across `elimUnaryAux` whenever the accepted set is
 nonempty. -/
@@ -895,33 +776,17 @@ private theorem transfer_acc_elimUnary {n s : ℕ} (p : Program σ n s) (I : Int
       S = {x | ∀ w', red.program.trace (allOpsInterpretation U) x w' ∈ Acc' w'} := by
   intro red
   obtain ⟨x₀, hx₀⟩ := hS
-  rw [hSdef] at hx₀
-  refine ⟨fun w' => {u | ∀ w f, red.rep w = .inr (w', f) → f u ∈ Acc w}, ?_⟩
-  rw [hSdef]
-  ext x
-  simp only [mem_ofPred_eq]
-  constructor
-  · intro hx w' w f hrep
-    have hev := red.eval_rep x w
-    rw [hrep] at hev
-    change f (red.program.trace (allOpsInterpretation U) x w') = p.trace I x w at hev
-    rw [hev]
-    exact hx w
-  · intro hx w
-    have hev := red.eval_rep x w
-    cases hrep : red.rep w with
+  rw [hSdef] at hx₀ ⊢
+  refine ⟨fun w' => {u | ∀ w f, red.rep w = .inr (w', f) → f u ∈ Acc w},
+    Set.ext fun x => ⟨fun hx _ w f hrep => ?_, fun hx w => ?_⟩⟩
+  · exact (by simpa only [WireRep.eval, hrep] using red.eval_rep x w : f _ = _) ▸ hx w
+  · cases hrep : red.rep w with
     | inl u =>
-      have hev₀ := red.eval_rep x₀ w
-      rw [hrep] at hev hev₀
-      change u = p.trace I x w at hev
-      change u = p.trace I x₀ w at hev₀
-      rw [← hev, hev₀]
-      exact hx₀ w
+      exact ((by simpa only [WireRep.eval, hrep] using red.eval_rep x₀ w : u = _).symm.trans
+        (by simpa only [WireRep.eval, hrep] using red.eval_rep x w : u = _)) ▸ hx₀ w
     | inr wf =>
-      rw [hrep] at hev
-      change wf.2 (red.program.trace (allOpsInterpretation U) x wf.1) = p.trace I x w at hev
-      rw [← hev]
-      exact hx wf.1 w wf.2 hrep
+      exact (by simpa only [WireRep.eval, hrep] using red.eval_rep x w : wf.2 _ = _) ▸
+        hx wf.1 w wf.2 hrep
 
 private theorem ReducedProgram.fanInAtMost {n s : ℕ} {p : Program σ n s}
     {I : Interpretation σ U}
@@ -955,8 +820,7 @@ private theorem read_allWiresCircuit {τ : Signature} {n g : ℕ} (p : Program �
   refine eq_univ_of_forall fun i => ?_
   obtain ⟨o, ho⟩ := outputs_allWiresCircuit_surjective p (.input i)
   change Compiler.Reach (allWiresCircuit p) (.input i)
-  rw [← ho]
-  exact Compiler.Reach.output o
+  exact ho ▸ Compiler.Reach.output o
 
 /-- **Universal fan-out slicing (`gateConsumers < k`).** Given any circuit `c : Circuit σ n m` of
 fan-in at most `r` over a finite nonempty alphabet `U`, if the accepted set `S` is nonempty and
@@ -988,121 +852,68 @@ theorem exists_sliced_fanout_lt [Finite U] [Nonempty U] {n m r k : ℕ} (hk : 1 
         (Compiler.network (allWiresCircuit q) (allOpsInterpretation U) Acc').accepted = S' ∧
         {x | ∀ o, c.eval I x o ∈ Acc o}.ncard ≤ Nat.card U ^ t * S'.ncard := by
   classical
-  set S₀ : Set (Fin n → U) := {x | ∀ o, c.eval I x o ∈ Acc o}
-  let AccW₀ : Wire n c.size → Set U := fun w => {u | ∀ o, c.outputs o = w → u ∈ Acc o}
-  have hS₀def : S₀ = {x | ∀ w, c.program.trace I x w ∈ AccW₀ w} := by
-    ext x
-    simp only [S₀, AccW₀, Circuit.eval, Function.comp_apply, mem_ofPred_eq]
-    exact ⟨fun hx w o ho => ho ▸ hx o, fun hx o => hx (c.outputs o) o rfl⟩
   let red₀ := elimUnaryAux I c.program
-  obtain ⟨Acc_red₀, hAcc_red₀⟩ := transfer_acc_elimUnary c.program I AccW₀ hS hS₀def
-  -- Strong induction on `q.arityExcess`.
-  suffices ∀ E : ℕ, ∀ (g : ℕ) (q : Program (allOpsSignature U) n g)
-      (AccW : Wire n g → Set U) (S : Set (Fin n → U)),
-        q.arityExcess = E →
-        q.FanInAtMost r →
-        (∀ j : Fin g, 2 ≤ (allOpsSignature U).Arity (q.lines j).op) →
-        (∀ j : Fin g, Function.Injective (q.lines j).wires) →
-        S.Nonempty →
-        S = {x | ∀ w, q.trace (allOpsInterpretation U) x w ∈ AccW w} →
-        ∃ (t g' : ℕ) (q' : Program (allOpsSignature U) n g')
-          (Acc' : Fin (n + g') → Set U) (S' : Set (Fin n → U)),
-            q'.FanInAtMost r ∧
-            (∀ j : Fin g', 2 ≤ (allOpsSignature U).Arity (q'.lines j).op) ∧
-            (∀ j : Fin g', Function.Injective (q'.lines j).wires) ∧
-            (∀ w : Wire n g', q'.gateConsumers w < k) ∧
-            g' ≤ q'.arityExcess ∧
-            (r = 2 → g' = q'.arityExcess) ∧
-            q'.arityExcess + k * t ≤ q.arityExcess ∧
-            S' ⊆ S ∧
-            S'.Nonempty ∧
-            (Compiler.network (allWiresCircuit q') (allOpsInterpretation U) Acc').accepted = S' ∧
-            S.ncard ≤ Nat.card U ^ t * S'.ncard by
-    obtain ⟨t, g', q', Acc', S', h1, h2, h3, h4, h5, h6, hex, hsub, hne, hacc, hcard⟩ :=
-      this red₀.program.arityExcess red₀.size red₀.program Acc_red₀ S₀ rfl
-        (ReducedProgram.fanInAtMost red₀ hfan) red₀.two_le_arity red₀.wires_injective hS hAcc_red₀
-    exact ⟨t, g', q', Acc', S', h1, h2, h3, h4, h5, h6, hex.trans red₀.arityExcess_le,
-      hsub, hne, hacc, hcard⟩
-  intro E
-  induction E using Nat.strong_induction_on with
-  | _ E ih =>
-    intro g q AccW S hE hqfan hq2 hqinj hSne hSdef
-    by_cases hbad : ∃ w₀ : Wire n g, k ≤ q.gateConsumers w₀
-    · obtain ⟨w₀, hw₀⟩ := hbad
-      obtain ⟨u₀, hu₀⟩ := exists_fiber_ncard_ge S (fun x => q.trace (allOpsInterpretation U) x w₀)
-      set S₁ := {x ∈ S | q.trace (allOpsInterpretation U) x w₀ = u₀}
-      have hSpos : 0 < S.ncard := (ncard_pos (toFinite S)).mpr hSne
-      have hS₁ne : S₁.Nonempty := (ncard_pos (toFinite S₁)).mp <| Nat.pos_of_ne_zero fun h0 => by
-        rw [h0, mul_zero] at hu₀; omega
-      set qc := curryProgram u₀ q w₀
-      let AccW₁ : Wire n g → Set U := fun w => if w = w₀ then AccW w ∩ {u₀} else AccW w
-      have hS₁def : S₁ = {x | ∀ w, qc.trace (allOpsInterpretation U) x w ∈ AccW₁ w} := by
-        ext x
-        simp only [S₁, mem_ofPred_eq]
-        constructor
-        · rintro ⟨hxS, hxw₀⟩ w
-          rw [curryProgram_trace u₀ q w₀ x hxw₀]
-          rw [hSdef] at hxS
-          rcases eq_or_ne w w₀ with rfl | hw
-          · simp only [AccW₁, ↓reduceIte]; exact ⟨hxS _, hxw₀⟩
-          · simp [AccW₁, hw, hxS w]
-        · intro hx
-          have h0 := hx w₀
-          simp only [AccW₁, ↓reduceIte, mem_inter_iff, mem_singleton_iff] at h0
-          have hw₀_orig : q.trace (allOpsInterpretation U) x w₀ = u₀ :=
-            (curryProgram_trace_self u₀ q w₀ x).symm.trans h0.2
-          refine ⟨?_, hw₀_orig⟩
-          rw [hSdef]
-          intro w
-          have hxw := hx w
-          rw [curryProgram_trace u₀ q w₀ x hw₀_orig] at hxw
-          rcases eq_or_ne w w₀ with rfl | hw
-          · simp only [AccW₁, ↓reduceIte, mem_inter_iff] at hxw
-            exact hxw.1
-          · simpa [AccW₁, hw] using hxw
-      let red₁ := elimUnaryAux (allOpsInterpretation U) qc
-      obtain ⟨AccW₂, hAccW₂⟩ :=
-        transfer_acc_elimUnary qc (allOpsInterpretation U) AccW₁ hS₁ne hS₁def
-      have hdrop : red₁.program.arityExcess + k ≤ q.arityExcess := by
-        have h1 : red₁.program.arityExcess ≤ (curryProgram u₀ q w₀).arityExcess :=
-          red₁.arityExcess_le
-        have h2 := curryProgram_arityExcess_add u₀ q w₀
-        have h3 := q.gateConsumers_le_excessConsumers hq2 w₀
-        omega
-      have hlt : red₁.program.arityExcess < E := by omega
-      obtain ⟨t', g', q', Acc', S', hr1, hr2, hr3, hr4, hr5, hr6, hrex, hrsub, hrne, hracc,
-        hrcard⟩ := ih red₁.program.arityExcess hlt red₁.size red₁.program AccW₂ S₁ rfl
-          (ReducedProgram.fanInAtMost red₁ (curryProgram_fanInAtMost u₀ q w₀ hqfan))
-          red₁.two_le_arity red₁.wires_injective hS₁ne hAccW₂
-      refine ⟨t' + 1, g', q', Acc', S', hr1, hr2, hr3, hr4, hr5, hr6, ?_,
-        hrsub.trans (fun _ hx => hx.1), hrne, hracc, ?_⟩
-      · calc q'.arityExcess + k * (t' + 1)
-            = (q'.arityExcess + k * t') + k := by ring
-          _ ≤ red₁.program.arityExcess + k := Nat.add_le_add_right hrex k
-          _ ≤ q.arityExcess := hdrop
-      · calc S.ncard ≤ Nat.card U * S₁.ncard := hu₀
-          _ ≤ Nat.card U * (Nat.card U ^ t' * S'.ncard) := Nat.mul_le_mul_left _ hrcard
-          _ = Nat.card U ^ (t' + 1) * S'.ncard := by rw [pow_succ', mul_assoc]
-    · push Not at hbad
-      let Acc' : Fin (n + g) → Set U := fun o => AccW ((allWiresCircuit q).outputs o)
-      have hacc : (Compiler.network (allWiresCircuit q) (allOpsInterpretation U) Acc').accepted =
-          S := by
-        rw [Compiler.accepted_network, hSdef]
-        ext x
-        simp only [Acc', Circuit.eval, Function.comp_apply, mem_ofPred_eq]
-        refine ⟨fun hx w => ?_, fun hx o => hx _⟩
-        obtain ⟨o, ho⟩ := outputs_allWiresCircuit_surjective q w
-        exact ho ▸ hx o
-      have hg_le : g ≤ q.arityExcess :=
-        calc g = ∑ _j : Fin g, 1 := by simp
-          _ ≤ q.arityExcess := Finset.sum_le_sum fun j _ => Nat.le_sub_one_of_lt (hq2 j)
-      have hg_eq (hr2 : r = 2) : g = q.arityExcess := by
-        subst hr2
-        have hle := q.arityExcess_le_mul_innerGates hqfan
-        have hcard : q.innerGates.card ≤ g := (Finset.card_le_univ _).trans_eq (Fintype.card_fin g)
-        omega
-      exact ⟨0, g, q, Acc', S, hqfan, hq2, hqinj, hbad, hg_le, hg_eq, by simp, Subset.rfl,
-        hSne, hacc, by simp⟩
+  let accSet {g} (q : Program (allOpsSignature U) n g) (W : Wire n g → Set U) :=
+    {x | ∀ w, q.trace (allOpsInterpretation U) x w ∈ W w}
+  let Good {g} (q : Program (allOpsSignature U) n g) :=
+    q.FanInAtMost r ∧ (∀ j, 2 ≤ (q.lines j).op.1) ∧ (∀ j, Function.Injective (q.lines j).wires)
+  obtain ⟨Acc_red₀, (hAcc_red₀ : _ = accSet red₀.program Acc_red₀)⟩ :=
+    transfer_acc_elimUnary c.program I (fun w => {u | ∀ o, c.outputs o = w → u ∈ Acc o}) hS
+      (Set.ext fun _ => ⟨fun hx _ o ho => ho ▸ hx o, fun hx o => hx _ o rfl⟩)
+  suffices ∀ E g (q : Program (allOpsSignature U) n g) (AccW : Wire n g → Set U),
+      q.arityExcess = E → Good q → (accSet q AccW).Nonempty →
+      ∃ (t g' : ℕ) (q' : Program (allOpsSignature U) n g') (AccW' : Wire n g' → Set U),
+        Good q' ∧ (∀ w, q'.gateConsumers w < k) ∧ q'.arityExcess + k * t ≤ q.arityExcess ∧
+        accSet q' AccW' ⊆ accSet q AccW ∧ (accSet q' AccW').Nonempty ∧
+        (accSet q AccW).ncard ≤ Nat.card U ^ t * (accSet q' AccW').ncard by
+    obtain ⟨t, g', q', AccW', ⟨h1, h2, h3⟩, h4, hex, hsub, hne, hcard⟩ := this _ _ red₀.program
+      Acc_red₀ rfl ⟨ReducedProgram.fanInAtMost red₀ hfan, red₀.two_le_arity, red₀.wires_injective⟩
+      (hAcc_red₀ ▸ hS)
+    have hg_le : g' ≤ q'.arityExcess := (by simp : g' = ∑ _ : Fin g', 1).trans_le
+      (Finset.sum_le_sum fun j _ => Nat.le_sub_one_of_lt (h2 j))
+    exact ⟨t, g', q', fun o => AccW' ((allWiresCircuit q').outputs o), _, h1, h2, h3, h4, hg_le,
+      fun hr2 => le_antisymm hg_le ((q'.arityExcess_le_mul_innerGates h1).trans
+        (by simpa [hr2] using Finset.card_le_univ q'.innerGates)),
+      hex.trans red₀.arityExcess_le, hAcc_red₀.symm ▸ hsub, hne,
+      Compiler.accepted_network.trans (Set.ext fun _ => ⟨fun hx w =>
+        let ⟨o, ho⟩ := outputs_allWiresCircuit_surjective q' w
+        ho ▸ hx o, fun hx _ => hx _⟩),
+      hAcc_red₀.symm ▸ hcard⟩
+  refine fun E => Nat.strongRecOn E fun E ih g q AccW hE ⟨hqfan, hq2, hqinj⟩ hSne => ?_
+  rcases em (∃ w₀ : Wire n g, k ≤ q.gateConsumers w₀) with ⟨w₀, hw₀⟩ | hbad
+  · obtain ⟨u₀, hu₀⟩ := exists_fiber_ncard_ge (accSet q AccW)
+      (fun x => q.trace (allOpsInterpretation U) x w₀)
+    set S₁ := {x ∈ accSet q AccW | q.trace (allOpsInterpretation U) x w₀ = u₀}
+    have hS₁ne : S₁.Nonempty := (ncard_pos (toFinite S₁)).mp <|
+      Nat.pos_of_mul_pos_left (lt_of_lt_of_le ((ncard_pos (toFinite _)).mpr hSne) hu₀)
+    let qc := curryProgram u₀ q w₀
+    let AccW₁ (w : Wire n g) : Set U := if w = w₀ then AccW w ∩ {u₀} else AccW w
+    have hS₁def : S₁ = accSet qc AccW₁ := Set.ext fun x =>
+      ⟨fun ⟨hxS, hxw₀⟩ w => curryProgram_trace u₀ q w₀ x hxw₀ ▸
+        if hw : w = w₀ then by simpa [AccW₁, hw] using ⟨hxS w₀, hxw₀⟩
+        else by simpa [AccW₁, hw] using hxS w,
+      fun hx =>
+        have hxw₀ : q.trace (allOpsInterpretation U) x w₀ = u₀ :=
+          (curryProgram_trace_self u₀ q w₀ x).symm.trans (show qc.trace (allOpsInterpretation U)
+            x w₀ ∈ AccW w₀ ∩ {u₀} by simpa [AccW₁] using hx w₀).2
+        ⟨fun w => by
+          have hxw := curryProgram_trace u₀ q w₀ x hxw₀ ▸ hx w
+          by_cases hw : w = w₀ <;> simp_all [AccW₁], hxw₀⟩⟩
+    let red₁ := elimUnaryAux (allOpsInterpretation U) qc
+    obtain ⟨AccW₂, (hAccW₂ : S₁ = accSet red₁.program AccW₂)⟩ :=
+      transfer_acc_elimUnary qc (allOpsInterpretation U) AccW₁ hS₁ne hS₁def
+    have hdrop : red₁.program.arityExcess + k ≤ q.arityExcess := by
+      linarith [red₁.arityExcess_le, curryProgram_arityExcess_add u₀ q w₀,
+        q.gateConsumers_le_excessConsumers hq2 w₀]
+    obtain ⟨t', g', q', AccW', hrgood, hr4, hrex, hrsub, hrne, hrcard⟩ := ih _ (by omega) _ _
+      AccW₂ rfl ⟨ReducedProgram.fanInAtMost red₁ (curryProgram_fanInAtMost u₀ q w₀ hqfan),
+        red₁.two_le_arity, red₁.wires_injective⟩ (hAccW₂ ▸ hS₁ne)
+    exact ⟨t' + 1, g', q', AccW', hrgood, hr4, by nlinarith,
+      (hAccW₂.symm ▸ hrsub).trans fun _ hx => hx.1, hrne,
+      hu₀.trans ((Nat.mul_le_mul_left _ (hAccW₂.symm ▸ hrcard)).trans_eq
+        (by rw [pow_succ', mul_assoc]))⟩
+  · exact ⟨0, g, q, AccW, ⟨hqfan, hq2, hqinj⟩, fun w => not_le.mp fun h => hbad ⟨w, h⟩,
+      by simp, Subset.rfl, hSne, by simp⟩
 
 /-- **Fan-in-two slicing to gate fan-out `≤ 4`.** Specializing `exists_sliced_fanout_lt` to `r = 2`
 and `k = 5`, every nonempty fan-in-two accepted set `S` admits `t` wire slices to a residual
@@ -1125,11 +936,9 @@ theorem exists_sliced_fanout_le_four [Finite U] [Nonempty U] {n m : ℕ}
         {x | ∀ o, c.eval I x o ∈ Acc o}.ncard ≤ Nat.card U ^ t * S'.ncard := by
   obtain ⟨t, g', q, Acc', S', hqfan, hq2, hqinj, hlt5, -, hg_eq, hex, hsub, hne, hacc, hcard⟩ :=
     exists_sliced_fanout_lt (by omega : 1 ≤ 5) c I Acc hfan hS
-  refine ⟨t, g', q, Acc', S', hqfan, fun j => ?_, hqinj, fun w => Nat.lt_succ_iff.mp (hlt5 w),
-    (hg_eq rfl).symm ▸ hex, hsub, hne, hacc, hcard⟩
-  have h1 := hq2 j
-  have h2 := Program.fanInAtMost_iff.mp hqfan j
-  omega
+  exact ⟨t, g', q, Acc', S', hqfan,
+    fun j => le_antisymm (Program.fanInAtMost_iff.mp hqfan j) (hq2 j),
+    hqinj, fun w => Nat.lt_succ_iff.mp (hlt5 w), (hg_eq rfl).symm ▸ hex, hsub, hne, hacc, hcard⟩
 
 /-! #### Componentwise frontier counting on `allWiresCircuit` -/
 
@@ -1139,14 +948,11 @@ private theorem trace_eq_of_eqOn_readIn {τ : Signature} {n m : ℕ} (c : Circui
     (hxy : EqOn x y ((Compiler.network c J Acc).readIn W))
     {e : Compiler.Edge c} (he : e ∈ (Compiler.graph c).touching W) :
     c.program.trace J x e.signal.val = c.program.trace J y e.signal.val := by
-  have hx : (Compiler.network c J fun _ => univ).Satisfies x
-      fun e => c.program.trace J x e.signal.val := Compiler.satisfies_trace fun _ => mem_univ _
-  have hy : (Compiler.network c J fun _ => univ).Satisfies y
-      fun e => c.program.trace J y e.signal.val := Compiler.satisfies_trace fun _ => mem_univ _
-  have hxy' : EqOn y x ((Compiler.network c J fun _ => univ).readIn W) := hxy.symm
-  obtain ⟨γ, hγ, hγx, -⟩ := hx.splice hy
+  obtain ⟨γ, hγ, hγx, -⟩ := (Compiler.satisfies_trace (c := c) (I := J) (x := x)
+    (Acc := fun _ => univ) fun _ => mem_univ _).splice
+    (Compiler.satisfies_trace (x := y) fun _ => mem_univ _)
     (by rw [show (Compiler.network c J fun _ => univ).edgeCut W = ∅ from hW]; exact eqOn_empty _ _)
-    hxy' (eqOn_refl _ _)
+    hxy.symm (eqOn_refl _ _)
   exact (hγx he).symm.trans (Compiler.eq_trace hγ e)
 
 private theorem exists_step_ncard_le_of_read_univ [Finite U] {τ : Signature}
@@ -1170,34 +976,21 @@ private theorem exists_step_ncard_le_of_read_univ [Finite U] {τ : Signature}
   set N := Compiler.network c J Acc
   set V := Nat.card (Compiler.Vertex c)
   let sw := N.frontierSweep (S := N.accepted) π (fun x e => c.program.trace J x e.signal.val)
-    (fun _ _ => ()) (fun _ _ _ _ => rfl)
-    fun t _ x hx y hy _ hval z hzx hzy => by
+    (fun _ _ => ()) (fun _ _ _ _ => rfl) fun t _ _ hx _ hy _ hval _ hzx hzy => by
       rw [Compiler.accepted_network] at hx hy ⊢
       intro o
       have hsp := Compiler.eval_splice hval hzx hzy o
-      by_cases ho : Compiler.Vertex.output o ∈ π.initial t
-      · exact hsp.1 ho ▸ hx o
-      · exact hsp.2 ho ▸ hy o
-  have hextra_le : ((fun _ : Fin n → U => ((), ())) '' N.accepted).ncard ≤ 1 :=
-    (ncard_le_card _).trans_eq (by simp)
+      by_cases ho : Compiler.Vertex.output o ∈ π.initial t <;> simp_all
   have hstep (t : ℕ) (ht : t < V) :
       (sw.transition t '' N.accepted).ncard ≤
         Nat.card U ^ min
           ((N.frontier π t ∪ N.frontier π (t + 1)).ncard + (N.readAt (π.symm ⟨t, ht⟩)).ncard)
           ((N.readIn (N.component (π.symm ⟨t, ht⟩))).ncard) := by
-    have hb1 : (sw.transition t '' N.accepted).ncard ≤
-        Nat.card U ^ ((N.frontier π t ∪ N.frontier π (t + 1)).ncard +
-          (N.readAt (π.symm ⟨t, ht⟩)).ncard) := by
-      have hw : (sw.transition t '' N.accepted).ncard ≤
-          ((fun _ : Fin n → U => ((), ())) '' N.accepted).ncard *
-            Nat.card U ^ ((N.frontier π t ∪ N.frontier π (t + 1)).ncard +
-              (N.readAt (π.symm ⟨t, ht⟩)).ncard) := N.ncard_transition_le ht
-      exact hw.trans ((Nat.mul_le_mul_right _ hextra_le).trans_eq (one_mul _))
-    have hb2 : (sw.transition t '' N.accepted).ncard ≤
-        Nat.card U ^ (N.readIn (N.component (π.symm ⟨t, ht⟩))).ncard := by
-      set W := N.component (π.symm ⟨t, ht⟩)
-      have hW : (Compiler.graph c).edgeCut W = ∅ := N.edgeCut_component _
-      have hvW : π.symm ⟨t, ht⟩ ∈ W := N.mem_component_self _
+    rw [min_def]
+    split_ifs
+    · exact (N.ncard_transition_le ht).trans
+        ((Nat.mul_le_mul_right _ ((ncard_le_card _).trans_eq (by simp))).trans_eq (one_mul _))
+    · set W := N.component (π.symm ⟨t, ht⟩)
       have hr := sw.ncard_transition_le_of_factorsThrough (t := t)
         (D := ↥(N.readIn W) → U) (fun _ => ()) (fun x => (N.readIn W).domRestrict x)
         fun x _ y _ _ hg => by
@@ -1205,50 +998,27 @@ private theorem exists_step_ncard_le_of_read_univ [Finite U] {τ : Signature}
           have htouch : EqOn (fun e : Compiler.Edge c => c.program.trace J x e.signal.val)
               (fun e : Compiler.Edge c => c.program.trace J y e.signal.val)
               ((Compiler.graph c).touching W) :=
-            fun e he => trace_eq_of_eqOn_readIn c J Acc hW hg he
-          have hsub_t := hsub t ht
+            fun _ he => trace_eq_of_eqOn_readIn c J Acc (N.edgeCut_component _) hg he
           simp only [Sweep.transition, sw, Network.frontierSweep, Prod.mk.injEq, true_and,
             Network.frontierValues_eq_iff, domRestrict_eq_domRestrict_iff]
-          exact ⟨htouch.mono (subset_union_left.trans hsub_t),
-            htouch.mono (subset_union_right.trans hsub_t),
-            fun i hi => hg ⟨_, hvW, N.revealedBy_succ_diff_subset π ht hi⟩⟩
-      have h1 : ((fun _ : Fin n → U => ()) '' N.accepted).ncard ≤ 1 :=
-        (ncard_le_card _).trans_eq (by simp)
+          exact ⟨htouch.mono (subset_union_left.trans (hsub t ht)),
+            htouch.mono (subset_union_right.trans (hsub t ht)),
+            fun _ hi => hg ⟨_, N.mem_component_self _, N.revealedBy_succ_diff_subset π ht hi⟩⟩
       rw [Nat.card_fun, Nat.card_coe_set_eq] at hr
-      exact hr.trans ((Nat.mul_le_mul_right _ h1).trans_eq (one_mul _))
-    rw [min_def]; split_ifs; exacts [hb1, hb2]
-  have hlast : (sw.transition V '' N.accepted).ncard ≤ 1 := by
-    have hl : (sw.transition V '' N.accepted).ncard ≤
-        ((fun _ : Fin n → U => ((), ())) '' N.accepted).ncard *
-          Nat.card U ^ N.readᶜ.ncard := N.ncard_transition_last_le
-    rw [hread, compl_univ, ncard_empty, pow_zero, mul_one] at hl
-    exact hl.trans hextra_le
+      exact hr.trans ((Nat.mul_le_mul_right _ ((ncard_le_card _).trans_eq (by simp))).trans_eq
+        (one_mul _))
   obtain ⟨t, ht, hmax⟩ := Finset.exists_max_image (Finset.range V)
     (fun t => (sw.transition t '' N.accepted).ncard) (Finset.nonempty_range_iff.mpr hVpos.ne')
-  have ht' : t < V := Finset.mem_range.mp ht
-  refine ⟨t, ht', ?_⟩
-  have hsum : sw.transitionCount ≤ (V + 1) * (sw.transition t '' N.accepted).ncard := by
-    have hpos_m : 1 ≤ (sw.transition t '' N.accepted).ncard := by
-      obtain ⟨x₀, hx₀⟩ := (ncard_pos (toFinite N.accepted)).mp
-        (lt_of_lt_of_le hfree.pos hKS)
-      exact (ncard_pos (toFinite _)).mpr ⟨_, x₀, hx₀, rfl⟩
-    rw [Sweep.transitionCount, show sw.length = V + 1 from rfl, Finset.sum_range_succ]
-    calc (∑ s ∈ Finset.range V, (sw.transition s '' N.accepted).ncard) +
-            (sw.transition V '' N.accepted).ncard
-        ≤ V * (sw.transition t '' N.accepted).ncard + 1 := by
-          refine Nat.add_le_add ?_ hlast
-          simpa using Finset.sum_le_card_nsmul (Finset.range V)
-            (fun s => (sw.transition s '' N.accepted).ncard) _ fun s hs => hmax s hs
-      _ ≤ (V + 1) * (sw.transition t '' N.accepted).ncard := by
-          rw [add_one_mul]
-          exact Nat.add_le_add_left hpos_m _
-  have hbound : N.accepted.ncard ≤
-      (K - 1) ^ 2 * (V + 1) * (sw.transition t '' N.accepted).ncard := by
-    calc N.accepted.ncard ≤ (K - 1) ^ 2 * sw.transitionCount := sw.ncard_le hfree hKS
-      _ ≤ (K - 1) ^ 2 * ((V + 1) * (sw.transition t '' N.accepted).ncard) := by gcongr
-      _ = (K - 1) ^ 2 * (V + 1) * (sw.transition t '' N.accepted).ncard :=
-          (mul_assoc _ _ _).symm
-  exact hbound.trans (Nat.mul_le_mul_left _ (hstep t ht'))
+  obtain ⟨x₀, hx₀⟩ := (ncard_pos (toFinite N.accepted)).mp (lt_of_lt_of_le hfree.pos hKS)
+  refine ⟨t, Finset.mem_range.mp ht, (sw.ncard_le hfree hKS).trans ?_⟩
+  rw [mul_assoc, Sweep.transitionCount, show sw.length = V + 1 from rfl, Finset.sum_range_succ]
+  refine Nat.mul_le_mul_left _ (le_trans (b := (V + 1) * (sw.transition t '' N.accepted).ncard) ?_
+    (Nat.mul_le_mul_left _ (hstep t (Finset.mem_range.mp ht))))
+  rw [add_one_mul]
+  exact Nat.add_le_add
+    ((Finset.sum_le_card_nsmul (Finset.range V) _ _ hmax).trans_eq (by simp))
+    ((N.ncard_transition_last_le.trans (by simp [hread])).trans
+      ((ncard_pos (toFinite _)).mpr ⟨_, x₀, hx₀, rfl⟩))
 
 /-- **Asymptotic fan-out slicing surplus lower bound.** Fix `r ≥ 2`, `LayoutBound (r + 1) A` with
 `A > 0`, a dense `K_n`-rectangle-free family `S_n ⊆ U^n`, and a slicing threshold `k ≥ 1`. For
@@ -1285,136 +1055,88 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
             ((r - 1 : ℕ) : ℝ) * c.program.arityExcess := by
   set qU := Nat.card U
   have hqU : (1 : ℝ) < qU := by exact_mod_cast Finite.one_lt_card
-  set L : ℝ := 1 + 1 / A
-  have hLpos : 0 < L := by positivity
+  have hLpos : (0 : ℝ) < 1 + 1 / A := by positivity
   obtain ⟨η, hη, H⟩ := eventually_lt_of_frontier hA (r + 2) hSK.isLittleO_log
     hSK.isLittleO_deficit (β := fun _ => 0) (by simp) hε
   obtain ⟨C, hC⟩ := hlayout.exists_layout_componentwise hη
-  -- Bound `(n - log_q |S_n|) + log_q K_n < (ε / L) * n` for the fully-depleted case `|S'| < K_n`.
-  have herr := (isLittleO_sub_logb_ncard hSK.isLittleO_deficit).add (hSK.isLittleO_log.logb qU)
-  filter_upwards [H C,
-    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr
-      (div_pos hε (mul_pos two_pos hLpos)),
-    hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    eventually_ge_atTop 1] with n hn herrn hfreen hbign hn1
-  intro σ I Acc c hfan hdec
-  have hS_eq : {x : Fin n → U | ∀ o : Fin 1, c.eval I x o ∈ (fun _ => Acc) o} = S n := by
-    ext x
-    rw [mem_ofPred_eq, hdec x]
-    exact ⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩
-  have hSpos_nat : 0 < (S n).ncard :=
-    lt_of_lt_of_le (Nat.mul_pos Nat.card_pos (pow_pos hfreen.pos 2)) hbign
-  have hSne : {x : Fin n → U | ∀ o : Fin 1, c.eval I x o ∈ (fun _ => Acc) o}.Nonempty := by
-    rw [hS_eq]
-    exact (ncard_pos (toFinite (S n))).mp hSpos_nat
+  filter_upwards [H C, Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul
+      ((isLittleO_sub_logb_ncard hSK.isLittleO_deficit).add (hSK.isLittleO_log.logb qU))
+      (div_pos hε (mul_pos two_pos hLpos)), hSK.eventually_rectangleFree,
+    eventually_card_mul_sq_le_ncard hSK, eventually_ge_atTop 1] with
+    n hn herrn hfreen hbign hn1 σ I Acc c hfan hdec
+  have hS_eq : {x : Fin n → U | ∀ o : Fin 1, c.eval I x o ∈ (fun _ => Acc) o} = S n :=
+    Set.ext fun x => (⟨fun h => h 0, fun h o => Subsingleton.elim o 0 ▸ h⟩ : _ ↔ _).trans
+      (hdec x).symm
+  have hSpos_nat := lt_of_lt_of_le (Nat.mul_pos Nat.card_pos (pow_pos hfreen.pos 2)) hbign
   obtain ⟨t, g', q, Acc', S', hqfan, _, _, hlt_k, hg_le, _, hex, hsub, hS'ne, hacc, hcard⟩ :=
-    exists_sliced_fanout_lt hk c I (fun _ => Acc) hfan hSne
+    exists_sliced_fanout_lt hk c I (fun _ => Acc) hfan
+      (hS_eq.symm ▸ (ncard_pos (toFinite (S n))).mp hSpos_nat)
   rw [hS_eq] at hsub hcard
   refine ⟨t, g', q, Acc', S', hqfan, hlt_k, hg_le, hex, hsub, hS'ne, hacc, hcard, ?_⟩
   have hS'pos : (0 : ℝ) < S'.ncard := Nat.cast_pos.mpr ((ncard_pos (toFinite S')).mpr hS'ne)
-  have hlog_pigeon : Real.logb qU (S n).ncard ≤ t + Real.logb qU S'.ncard := by
-    rw [add_comm]
-    apply Real.logb_le_logb_add_of_le_mul_pow hqU (Nat.cast_pos.mpr hSpos_nat)
-    rw [mul_comm]; exact_mod_cast hcard
+  have hlog_pigeon : Real.logb qU (S n).ncard ≤ Real.logb qU S'.ncard + t :=
+    Real.logb_le_logb_add_of_le_mul_pow hqU (Nat.cast_pos.mpr hSpos_nat)
+      (by rw [mul_comm]; exact_mod_cast hcard)
   have hex_real : ((r - 1 : ℕ) : ℝ) * g' + ((r - 1 : ℕ) : ℝ) * k * t ≤
       ((r - 1 : ℕ) : ℝ) * c.program.arityExcess := by
-    have := Nat.mul_le_mul_left (r - 1) ((Nat.add_le_add_right hg_le (k * t)).trans hex)
-    rw [Nat.mul_add, ← Nat.mul_assoc] at this
-    exact_mod_cast this
+    rw [mul_assoc, ← mul_add]
+    exact_mod_cast Nat.mul_le_mul_left (r - 1) ((Nat.add_le_add_right hg_le _).trans hex)
   by_cases hsmall : S'.ncard < K n
-  · -- Depleted branch: `S'.ncard < K_n` implies `t ≥ n - o(n)`.
-    have hlogS'_le : Real.logb qU S'.ncard ≤ Real.logb qU (K n) :=
-      Real.logb_le_logb_of_le hqU hS'pos (Nat.cast_le.mpr hsmall.le)
-    have hnt : (n : ℝ) - t ≤ ε / (2 * L) * n := by linarith
-    have hLnt : L * ((n : ℝ) - t) < ε * n := by
-      have heq : L * (ε / (2 * L) * n) = (ε / 2) * n := by field_simp [hLpos.ne']
-      cast_nlinarith [mul_le_mul_of_nonneg_left hnt hLpos.le]
-    have hrg_nonneg : (0 : ℝ) ≤ ((r - 1 : ℕ) : ℝ) * g' := by positivity
-    -- `(L - ε) n + ((r-1) k - L) t = (r-1) k t + L (n - t) - ε n < (r-1) k t`.
-    linarith
-  · -- Frontier branch: `K_n ≤ S'.ncard`, apply `exists_step_ncard_le_allWires` + supply/demand.
-    have hKS' : K n ≤ S'.ncard := not_lt.mp hsmall
-    have hfree' : RectangleFree S' (K n) := fun X A B hrect => hfreen X A B (hrect.trans hsub)
-    set cq := allWiresCircuit q
+  · have hnt : (1 + 1 / A) * (n - t) ≤ (ε / 2) * n :=
+      (by field_simp [hLpos.ne'] : (1 + 1 / A) * (ε / (2 * (1 + 1 / A)) * n) = (ε / 2) * n) ▸
+        mul_le_mul_of_nonneg_left
+          (by linarith [Real.logb_le_logb_of_le hqU hS'pos (Nat.cast_le.mpr hsmall.le)]) hLpos.le
+    linarith [mul_pos (half_pos hε) (by exact_mod_cast hn1 : (0 : ℝ) < n),
+      show (0 : ℝ) ≤ ((r - 1 : ℕ) : ℝ) * g' by positivity]
+  · set cq := allWiresCircuit q
     set N := Compiler.network cq (allOpsInterpretation U) Acc'
     set V := Nat.card (Compiler.Vertex cq)
-    have hVpos : 0 < V := by
-      have : Nonempty (Compiler.Vertex cq) := ⟨.output ⟨0, by omega⟩⟩
-      exact Nat.card_pos
     have hfan_cq : cq.FanInAtMost r := hqfan
-    obtain ⟨π, hπ⟩ := hC _ _ (Compiler.graph cq) Compiler.loopless
-      (Compiler.maxDegreeLE hr hfan_cq)
-    rw [← hacc] at hfree' hKS'
+    obtain ⟨π, hπ⟩ := hC _ _ (Compiler.graph cq) Compiler.loopless (Compiler.maxDegreeLE hr hfan_cq)
     obtain ⟨t_step, ht_step, hcount⟩ := exists_step_ncard_le_of_read_univ cq
-      (allOpsInterpretation U) Acc' hVpos (read_allWiresCircuit q (allOpsInterpretation U) Acc')
-      π hfree' hKS' fun s hs =>
-        union_subset (hπ s hs s le_rfl (by omega)).1 (hπ s hs (s + 1) (by omega) le_rfl).1
-    rw [hacc] at hcount
+      (allOpsInterpretation U) Acc' (@Nat.card_pos _ ⟨.output ⟨0, by omega⟩⟩ _)
+      (read_allWiresCircuit q _ Acc') π
+      (hacc ▸ fun X A B hrect => hfreen X A B (hrect.trans hsub)) (hacc ▸ not_lt.mp hsmall)
+      fun s hs => union_subset (hπ s hs s le_rfl (by omega)).1 (hπ s hs (s + 1) (by omega) le_rfl).1
     set W := N.component (π.symm ⟨t_step, ht_step⟩)
     set a := (N.frontier π t_step ∪ N.frontier π (t_step + 1)).ncard +
       (N.readAt (π.symm ⟨t_step, ht_step⟩)).ncard
     set nW := (N.readIn W).ncard
-    set s' : ℝ := ((r - 1 : ℕ) : ℝ) * g'
-    have hinner_le : cq.innerSize ≤ g' := cq.innerSize_le_size
     have ha : (a : ℝ) ≤ (N.frontier π t_step).ncard + (r + 2) := by
       exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
         (allOpsInterpretation U) Acc' hr hfan_cq π ht_step
-    have hρ : (N.connectedRankOn W : ℝ) + nW ≤ s' + 1 := by
-      have h1 := Compiler.connectedRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc' hfan_cq
-        (N.edgeCut_component (π.symm ⟨t_step, ht_step⟩))
-        (N.ncard_component_le_ncard_touching_add_one (π.symm ⟨t_step, ht_step⟩))
-      have h : N.connectedRankOn W + nW ≤ (r - 1) * g' + 1 :=
-        h1.trans (Nat.add_le_add_right (Nat.mul_le_mul_left (r - 1) hinner_le) 1)
-      dsimp only [s']
-      exact_mod_cast h
-    have hV : (V : ℝ) ≤ 7 * s' + 3 * n + 3 := by
-      have hv1 := (Compiler.card_vertex_le hfan_cq).trans
-        (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * r) hinner_le) (3 * (n + g')))
-      have h7 : 2 * r + 3 ≤ 7 * (r - 1) := by omega
-      have hv2 : V ≤ 7 * ((r - 1) * g') + 3 * n := by
-        have := Nat.mul_le_mul_right g' h7
-        simp only [V]
-        nlinarith
-      dsimp only [s']
-      exact_mod_cast hv2.trans (Nat.le_add_right _ 3)
-    have hK1 := hfreen.pos
+    have hρ : (N.connectedRankOn W : ℝ) + nW ≤ ((r - 1 : ℕ) : ℝ) * g' + 1 := by
+      exact_mod_cast (Compiler.connectedRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc'
+        hfan_cq (N.edgeCut_component _) (N.ncard_component_le_ncard_touching_add_one _)).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ cq.innerSize_le_size) 1)
+    have hV : (V : ℝ) ≤ 7 * (((r - 1 : ℕ) : ℝ) * g') + 3 * n + 3 := by
+      have h1 : V ≤ 2 * r * g' + 3 * (n + g') := (Compiler.card_vertex_le hfan_cq).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ cq.innerSize_le_size) _)
+      have h2 : (2 * r + 3) * g' ≤ 7 * ((r - 1) * g') :=
+        (Nat.mul_le_mul_right g' (show 2 * r + 3 ≤ 7 * (r - 1) by omega)).trans_eq (by ring)
+      exact_mod_cast h1.trans (by linarith)
     have hlogS' : Real.logb qU S'.ncard ≤
         2 * Real.logb qU (K n) + Real.logb qU (V + 1) + min a nW := by
-      have hK2 : (K n - 1) ^ 2 ≤ K n ^ 2 := Nat.pow_le_pow_left (Nat.sub_le _ _) 2
-      have hcount' : S'.ncard ≤ (K n - 1) ^ 2 * (V + 1) * qU ^ (min a nW) := hcount
-      have hc2 : (S'.ncard : ℝ) ≤ (K n : ℝ) ^ 2 * (V + 1) * (qU : ℝ) ^ (min a nW) := by
-        exact_mod_cast hcount'.trans
-          (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hK2))
-      have hK0 : (0 : ℝ) < K n := by exact_mod_cast hK1
-      simpa (disch := positivity) only [Real.logb_mul, Real.logb_pow, Nat.cast_ofNat]
-        using Real.logb_le_logb_add_of_le_mul_pow hqU hS'pos hc2
-    -- Shift `(s', ρ, w)` by `t` slices into `eventually_lt_of_frontier`.
-    have hAη : 0 < A + η := by linarith
-    set s_eff : ℝ := s' + (1 + 1 / (A + η)) * t
-    set ρ_eff : ℝ := N.connectedRankOn W + (t : ℝ) / (A + η)
-    set w_eff : ℝ := (N.frontier π t_step).ncard + t
-    have hs'_nonneg : 0 ≤ s' := by positivity
-    have hs_eff_ge : s' ≤ s_eff := le_add_of_nonneg_right (by positivity)
-    have hlogK_nonneg : 0 ≤ Real.logb qU (K n) := Real.logb_nonneg hqU (by exact_mod_cast hK1)
-    have hseff_id : s_eff - t = s' + (t : ℝ) / (A + η) := by
-      simp only [s_eff]
-      ring
-    have hsupply_id : (A + η) * ρ_eff = (A + η) * N.connectedRankOn W + t := by
-      simp only [ρ_eff, mul_add]
-      rw [mul_div_cancel₀ _ hAη.ne']
-    have hsupply_step : ((N.frontier π t_step).ncard : ℝ) ≤
-        (A + η) * N.connectedRankOn W + η * V + C :=
+      have hK0 : (0 : ℝ) < K n := by exact_mod_cast hfreen.pos
+      have hc2 : (S'.ncard : ℝ) ≤ (K n : ℝ) ^ 2 * (V + 1) * (qU : ℝ) ^ min a nW := by
+        exact_mod_cast (hacc ▸ hcount : S'.ncard ≤ (K n - 1) ^ 2 * (V + 1) * qU ^ min a nW).trans
+          (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.sub_le _ _) 2)))
+      simpa (disch := positivity) only [Real.logb_mul, Real.logb_pow, Nat.cast_ofNat] using
+        Real.logb_le_logb_add_of_le_mul_pow hqU hS'pos hc2
+    have hsup : ((N.frontier π t_step).ncard : ℝ) ≤ (A + η) * N.connectedRankOn W + η * V + C :=
       (hπ t_step ht_step t_step le_rfl (by omega)).2
-    have hfront := hn s_eff V ρ_eff w_eff (by positivity) (Nat.cast_nonneg _)
-      (by linarith) (by cast_linarith [min_le_right a nW])
-      (by cast_linarith [min_le_left a nW]) (by linarith)
-    have hinv_le : 1 / (A + η) ≤ 1 / A := one_div_le_one_div_of_le hA (by linarith)
-    have hmul_le : (1 + 1 / (A + η)) * (t : ℝ) ≤ L * t :=
-      mul_le_mul_of_nonneg_right (by simp only [L]; linarith) (Nat.cast_nonneg (α := ℝ) t)
-    have hseff_le : s_eff ≤ s' + L * t := by
-      simp only [s_eff]
-      linarith
-    linarith
+    have hfront := hn (((r - 1 : ℕ) : ℝ) * g' + (1 + 1 / (A + η)) * t) V
+      (N.connectedRankOn W + (t : ℝ) / (A + η)) ((N.frontier π t_step).ncard + t)
+      (by positivity) (Nat.cast_nonneg _)
+      (by linarith [show (0 : ℝ) ≤ (1 + 1 / (A + η)) * t by positivity])
+      (by linarith [show ((min a nW : ℕ) : ℝ) ≤ nW by exact_mod_cast min_le_right a nW,
+            show (1 + 1 / (A + η)) * (t : ℝ) - t = t / (A + η) by ring])
+      (by linarith [show ((min a nW : ℕ) : ℝ) ≤ a by exact_mod_cast min_le_left a nW,
+            Real.logb_nonneg hqU (by exact_mod_cast hfreen.pos : (1 : ℝ) ≤ K n)])
+      (by rw [mul_add, mul_div_cancel₀ _ (by positivity)]; linarith)
+    linarith [mul_le_mul_of_nonneg_right
+      (add_le_add_left (one_div_le_one_div_of_le hA (le_add_of_nonneg_right hη.le)) 1)
+      (Nat.cast_nonneg (α := ℝ) t)]
 
 /-- **Unconditional median-switched fan-out-`≤ 4` surplus bound (`L₃ ≈ 4.575972`).** For every
 dense `K_n`-rectangle-free family `S_n ⊆ U^n` and every `ε > 0`, eventually every fan-in-two
@@ -1451,11 +1173,9 @@ theorem eventually_switched_slicing_surplus {S : ∀ n, Set (Fin n → U)} {K : 
   filter_upwards [h] with n hn σ I Acc c hfan hdec
   obtain ⟨t, g', q, Acc', S', hqfan, hlt5, hg_le, hex, hsub, hS'ne, hacc, hcard, hlt⟩ :=
     hn σ I Acc c hfan hdec
-  have hle_inner : c.program.arityExcess ≤ c.innerSize := by
-    simpa [Circuit.innerSize] using c.program.arityExcess_le_mul_innerGates hfan
-  refine ⟨t, g', q, Acc', S', hqfan, fun w => Nat.lt_succ_iff.mp (hlt5 w), hg_le, hex, hle_inner,
-    hsub, hS'ne, hacc, hcard, ?_⟩
-  cast_linarith
+  exact ⟨t, g', q, Acc', S', hqfan, fun w => Nat.lt_succ_iff.mp (hlt5 w), hg_le, hex,
+    by simpa [Circuit.innerSize] using c.program.arityExcess_le_mul_innerGates hfan,
+    hsub, hS'ne, hacc, hcard, by cast_linarith⟩
 
 end Slicing
 

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Fin
 
 /-!
 # Entries of the child networks
@@ -115,39 +113,9 @@ theorem listCoeff_cons (F : Finset M) (T : Option M → R) (ts : List (Option M 
 /-- The count condition after choosing the mode `Z ∈ F` in the first factor. -/
 private theorem count_cons_iff {F : Finset M} {Z : M} (hZ : Z ∈ F) (c γ : M → ℕ) :
     (∀ Z' ∈ F, (if Z = Z' then 1 else 0) + c Z' = γ Z') ↔
-      γ Z ≠ 0 ∧ ∀ Z' ∈ F, c Z' = Function.update γ Z (γ Z - 1) Z' := by
-  constructor
-  · intro h
-    have hz := h Z hZ
-    simp only [↓reduceIte] at hz
-    refine ⟨by omega, fun Z' hZ' => ?_⟩
-    by_cases hZZ : Z' = Z
-    · subst hZZ
-      rw [Function.update_self]
-      omega
-    · have := h Z' hZ'
-      simp only [Ne.symm hZZ, ↓reduceIte, zero_add] at this
-      rw [Function.update_of_ne hZZ, this]
-  · rintro ⟨h0, h⟩ Z' hZ'
-    by_cases hZZ : Z' = Z
-    · subst hZZ
-      simp only [↓reduceIte, h Z' hZ', Function.update_self]
-      omega
-    · simp only [Ne.symm hZZ, ↓reduceIte, zero_add, h Z' hZ', Function.update_of_ne hZZ]
-
-/-- Picks of `Fin.cons o φ`: those of `o`, and those of `φ`. -/
-private theorem card_cons_eq {n : ℕ} (o : Option M) (φ : Fin n → Option M) (Z : M) :
-    #{j | (Fin.cons o φ : Fin (n + 1) → Option M) j = some Z} =
-      (if o = some Z then 1 else 0) + #{j | φ j = some Z} := by
-  rw [Fin.card_filter_univ_succ']
-  simp only [Fin.cons_zero, Fin.cons_succ]
-
-omit [DecidableEq M] in
-/-- A sum over the functions on `Fin (n + 1)` splits off the value at `0`. -/
-private theorem sum_pi_fin_succ [Fintype M] {n : ℕ} (f : (Fin (n + 1) → Option M) → R) :
-    ∑ φ, f φ = ∑ o : Option M, ∑ φ : Fin n → Option M, f (Fin.cons o φ) := by
-  rw [← Fintype.sum_prod_type']
-  exact (Fintype.sum_equiv (Fin.consEquiv fun _ => Option M) _ _ fun x => rfl).symm
+      γ Z ≠ 0 ∧ ∀ Z' ∈ F, c Z' = Function.update γ Z (γ Z - 1) Z' :=
+  ⟨fun h => ⟨by grind [h Z hZ], fun Z' hZ' => by grind [h Z' hZ', Function.update_apply]⟩,
+   fun ⟨_, h⟩ Z' hZ' => by grind [h Z' hZ', Function.update_apply]⟩
 
 /-- **The recursion sums over all choices.** For factors `T j` indexed by `Fin n`, the sum over
 the ways `φ` to pick in each factor its local term or a mode of `F`, each mode `Z` picked `γ Z`
@@ -158,35 +126,31 @@ theorem sum_eq_listCoeff [Fintype M] (F : Finset M) :
         if (∀ j Z, φ j = some Z → Z ∈ F) ∧ ∀ Z ∈ F, #{j | φ j = some Z} = γ Z then
           ∏ j, T j (φ j) else 0) = listCoeff F (List.ofFn T) γ
   | 0, T, γ => by
-    rw [Fintype.sum_unique, List.ofFn_zero, listCoeff_nil]
-    simp only [IsEmpty.forall_iff, true_and, Finset.univ_eq_empty, filter_empty, card_empty,
-      Finset.prod_empty]
-    by_cases h : ∀ Z ∈ F, γ Z = 0
-    · rw [ite_eq_left h, ite_eq_left fun Z hZ => (h Z hZ).symm]
-    · rw [ite_eq_right h, ite_eq_right fun h' => h fun Z hZ => (h' Z hZ).symm]
-  | n + 1, T, γ => by
-    rw [sum_pi_fin_succ, Fintype.sum_option, List.ofFn_succ, listCoeff_cons]
+    simp only [Fintype.sum_unique, List.ofFn_zero, listCoeff_nil, IsEmpty.forall_iff, true_and,
+      Finset.univ_eq_empty, filter_empty, card_empty, Finset.prod_empty, eq_comm (a := 0)]
     congr 1
-    · -- The local term of the first factor.
-      rw [← sum_eq_listCoeff F n (fun j => T j.succ) γ, mul_sum]
+  | n + 1, T, γ => by
+    have hcard (o : Option M) (φ : Fin n → Option M) (Z : M) :
+        #{j | (Fin.cons o φ : Fin (n + 1) → Option M) j = some Z} =
+          (if o = some Z then 1 else 0) + #{j | φ j = some Z} := by
+      simpa using Fin.card_filter_univ_succ'
+        (p := fun j => (Fin.cons o φ : Fin (n + 1) → Option M) j = some Z)
+    have hsplit (f : (Fin (n + 1) → Option M) → R) :
+        ∑ φ, f φ = ∑ o : Option M, ∑ φ : Fin n → Option M, f (Fin.cons o φ) := by
+      rw [← Fintype.sum_prod_type']
+      exact (Fintype.sum_equiv (Fin.consEquiv fun _ => Option M) _ _ fun _ => rfl).symm
+    rw [hsplit, Fintype.sum_option, List.ofFn_succ, listCoeff_cons]
+    congr 1
+    · rw [← sum_eq_listCoeff F n (fun j => T j.succ) γ, mul_sum]
       refine sum_congr rfl fun φ _ => ?_
-      simp only [Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
-        Fin.forall_fin_succ, card_cons_eq, reduceCtorEq, false_implies, implies_true, true_and,
-        ↓reduceIte, zero_add, mul_ite, mul_zero]
-    · -- A mode in the first factor.
-      rw [← sum_subset (subset_univ F) fun Z _ hZ => ?_]
-      · refine sum_congr rfl fun Z hZ => ?_
-        rw [← sum_eq_listCoeff F n (fun j => T j.succ), mul_sum]
-        simp only [Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
-          Fin.forall_fin_succ, card_cons_eq, Option.some.injEq, forall_eq', hZ, true_and,
-          count_cons_iff hZ]
-        by_cases h0 : γ Z = 0
-        · simp only [h0, ne_eq, not_true_eq_false, false_and, and_false, ↓reduceIte,
-            sum_const_zero]
-        · simp only [h0, ne_eq, not_false_eq_true, true_and, ↓reduceIte, mul_ite, mul_zero]
-      · refine sum_eq_zero fun φ _ => ite_eq_right ?_
-        simp only [Fin.forall_fin_succ, Fin.cons_zero, Option.some.injEq, forall_eq', not_and]
-        exact fun h => absurd h.1 hZ
+      simp [Fin.prod_univ_succ, Fin.forall_fin_succ, hcard, mul_ite]
+    · rw [← sum_subset (subset_univ F) fun Z _ hZ =>
+        sum_eq_zero fun φ _ => ite_eq_right fun h => hZ (h.1 0 Z rfl)]
+      refine sum_congr rfl fun Z hZ => ?_
+      rw [← sum_eq_listCoeff F n (fun j => T j.succ), mul_sum]
+      simp only [Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.forall_fin_succ, hcard,
+        Option.some.injEq, forall_eq', hZ, true_and, count_cons_iff hZ]
+      by_cases h0 : γ Z = 0 <;> simp [h0, mul_ite]
 
 /-- `listCoeff` along the image of an injective map of modes. -/
 theorem listCoeff_map {M' : Type*} [DecidableEq M'] (f : M' ↪ M) (F : Finset M') :
@@ -194,10 +158,7 @@ theorem listCoeff_map {M' : Type*} [DecidableEq M'] (f : M' ↪ M) (F : Finset M
       listCoeff (F.map f) ts γ = listCoeff F (ts.map fun T => T ∘ Option.map f) (γ ∘ f)
   | [], γ => by simp
   | T :: ts, γ => by
-    rw [List.map_cons, listCoeff_cons, listCoeff_cons, sum_map, listCoeff_map f F ts γ]
-    refine congrArg _ (sum_congr rfl fun Z _ => ?_)
-    rw [listCoeff_map f F ts, Function.update_comp_eq_of_injective _ f.injective]
-    rfl
+    simp [listCoeff_cons, listCoeff_map f F ts, Function.update_comp_eq_of_injective _ f.injective]
 
 end ListCoeff
 
@@ -218,25 +179,18 @@ theorem blockCoeff_eq_listCoeff (k : P × G) (β : M → ℕ) (Y X : E → Bool)
       listCoeff {Z | S.targetBlock Z = k} (l.map fun e => S.choiceTerm Y X e) β := by
   let σ : Fin l.length ≃ {e // S.rowBlock e = k} :=
     Equiv.ofBijective (fun j => ⟨l.get j, (hmem _).1 (List.get_mem _ _)⟩)
-      ⟨fun j j' h => (hl.get_inj_iff).1 (congrArg Subtype.val h), fun e => by
-        obtain ⟨j, hj⟩ := List.mem_iff_get.1 ((hmem e.val).2 e.property)
-        exact ⟨j, Subtype.ext hj⟩⟩
-  have hl' : (l.map fun e => S.choiceTerm Y X e) =
-      List.ofFn fun j => S.choiceTerm Y X (σ j).val := by
-    conv_lhs => rw [← List.ofFn_get l, List.map_ofFn]
-    rfl
-  have hcard (φ : {e // S.rowBlock e = k} → Option M) (Z : M) :
-      #{j | φ (σ j) = some Z} = #{e | φ e = some Z} :=
-    Finset.card_equiv σ fun j => by simp only [mem_filter, mem_univ, true_and]
-  rw [hl', ← sum_eq_listCoeff]
+      ⟨fun j j' h => hl.get_inj_iff.1 (congrArg Subtype.val h), fun e =>
+        let ⟨j, hj⟩ := List.mem_iff_get.1 ((hmem e.val).2 e.property)
+        ⟨j, Subtype.ext hj⟩⟩
+  rw [show (l.map fun e => S.choiceTerm Y X e) = List.ofFn fun j => S.choiceTerm Y X (σ j).val by
+      simp [σ], ← sum_eq_listCoeff]
   refine Fintype.sum_equiv (σ.arrowCongr (Equiv.refl _)).symm _ _ fun φ => ?_
   simp only [Equiv.arrowCongr_symm, Equiv.refl_symm, Equiv.arrowCongr_apply, Equiv.coe_refl,
     Function.comp_apply, id_eq, Equiv.symm_symm, mem_filter, mem_univ, true_and]
-  refine if_congr (and_congr ⟨fun h j Z => h (σ j) Z, fun h e Z => ?_⟩
-    (forall_congr' fun Z => imp_congr_right fun _ => ?_)) ?_ rfl
-  · simpa using h (σ.symm e) Z
-  · rw [hcard]
-  · exact (Fintype.prod_equiv σ _ _ fun j => rfl).symm
+  exact if_congr (and_congr ⟨fun h j Z => h (σ j) Z, fun h e Z => by simpa using h (σ.symm e) Z⟩
+    (forall_congr' fun Z => imp_congr_right fun _ => by
+      rw [Finset.card_equiv σ (t := {e | φ e = some Z}) fun _ => by simp]))
+    (Fintype.prod_equiv σ _ _ fun _ => rfl).symm rfl
 
 /-- A retained vertex of a child keeps its tensor, reading the row bits on its edges when it is a
 row and the column bits when it is a column. -/
@@ -334,21 +288,15 @@ theorem map_kernelValue (ψ : R →+* S) (κ : ℤ₍₂₎ →+* R) (ζ : R) (a
     ψ (kernelValue κ ζ a t d) = kernelValue (ψ.comp κ) (ψ ζ) a t d :=
   Polynomial.hom_eval₂ _ _ _ _
 
-/-- A ring homomorphism maps the inverse of a unit to the inverse of its image. -/
-private theorem map_ringInverse (ψ : R →+* S) {u : R} (hu : IsUnit u) :
-    ψ (Ring.inverse u) = Ring.inverse (ψ u) := by
-  obtain ⟨w, rfl⟩ := hu
-  have h : ψ (w : R) = ((Units.map (ψ : R →* S) w : Sˣ) : S) := rfl
-  rw [Ring.inverse_unit, h, Ring.inverse_unit, Units.coe_map_inv]
-  rfl
-
 /-- **Cross ratios commute with ring homomorphisms** when `2` is nilpotent and
 `2 ^ (i + 1) ∤ t - d₀` with `i ≤ a`, so that the inverted element is a unit. -/
 theorem map_crossRatio (ψ : R →+* S) {n : ℕ} (hn : (2 : R) ^ n = 0) {a i : ℕ} (hia : i ≤ a)
     {t d₀ : ℤ} (hcross : ¬ (2 : ℤ) ^ (i + 1) ∣ t - d₀) (ζ : R) :
     ψ (crossRatio a i t d₀ ζ) = crossRatio a i t d₀ (ψ ζ) := by
-  rw [crossRatio, crossRatio, map_mul, map_pow, map_ofNat,
-    map_ringInverse ψ (isUnit_crossRatio_denom hn hia hcross ζ), map_add, map_mul, map_pow,
+  obtain ⟨u, hu⟩ := isUnit_crossRatio_denom hn hia hcross ζ
+  rw [crossRatio, crossRatio, map_mul, map_pow, map_ofNat, ← hu, Ring.inverse_unit,
+    show ψ (u⁻¹ : Rˣ) = ((Units.map (ψ : R →* S) u)⁻¹ : Sˣ) from (Units.coe_map_inv _ u).symm,
+    ← Ring.inverse_unit, Units.coe_map, MonoidHom.coe_ofClass, hu, map_add, map_mul, map_pow,
     map_ofNat, map_intCast]
 
 /-- Mode coefficients commute with ring homomorphisms when `2` is nilpotent, at a grid point `t`
@@ -361,39 +309,28 @@ theorem map_packetModeCoeff (ψ : R →+* S) {n : ℕ} (hn : (2 : R) ^ n = 0) (�
       packetModeCoeff (ψ.comp κ) (ψ ζ) a i t differ x Z := by
   unfold packetModeCoeff
   split_ifs with h
-  · rw [map_mul, map_pow, map_kernelValue,
-      map_crossRatio ψ hn hia (not_dvd_sub_sub_of_testBit_eq hti hti' Z.1.isLt h.2)]
+  · simp only [map_mul, map_pow, map_kernelValue, map_crossRatio ψ hn hia
+      (not_dvd_sub_sub_of_testBit_eq hti hti' Z.1.isLt h.2)]
   · exact map_zero ψ
 
 /-- Local forms commute with ring homomorphisms. -/
 theorem map_packetLocalForm (ψ : R →+* S) (κ : ℤ₍₂₎ →+* R) (ζ : R) (a : ℕ) (t : ℤ)
     (cols : List (ℕ × Bool)) (x : ℕ) :
     ψ (packetLocalForm κ ζ a t cols x) = packetLocalForm (ψ.comp κ) (ψ ζ) a t cols x := by
-  rw [packetLocalForm, packetLocalForm, map_list_sum, List.map_map]
-  congr 1
-  refine List.map_congr_left fun c _ => ?_
-  simp only [Function.comp_apply, apply_ite ψ, map_zero, map_kernelValue]
+  simp [packetLocalForm, map_list_sum, Function.comp_def, apply_ite ψ, map_kernelValue]
 
 /-- Mode values commute with ring homomorphisms. -/
 theorem map_packetModeValue (ψ : R →+* S) (i : ℕ) (differ : Bool) {p : ℕ}
     (cols : List (ℕ × Bool)) (Z : Fin (2 ^ (i + 1)) × Fin p) :
     ψ (packetModeValue R i differ cols Z) = packetModeValue S i differ cols Z := by
-  rw [packetModeValue, packetModeValue, map_list_sum, List.map_map]
-  congr 1
-  refine List.map_congr_left fun c _ => ?_
-  simp only [Function.comp_apply, apply_ite ψ, map_zero, map_pow, map_natCast]
+  simp [packetModeValue, map_list_sum, Function.comp_def, apply_ite ψ]
 
 /-- `listCoeff` commutes with ring homomorphisms. -/
 theorem map_listCoeff {M : Type*} [DecidableEq M] (ψ : R →+* S) (F : Finset M) :
     ∀ (ts : List (Option M → R)) (γ : M → ℕ),
       ψ (listCoeff F ts γ) = listCoeff F (ts.map fun T => ψ ∘ T) γ
-  | [], γ => by simp only [listCoeff_nil, List.map_nil, apply_ite ψ, map_one, map_zero]
-  | T :: ts, γ => by
-    rw [List.map_cons, listCoeff_cons, listCoeff_cons, map_add, map_mul, map_listCoeff ψ F ts,
-      map_sum]
-    refine congrArg _ (sum_congr rfl fun Z _ => ?_)
-    rw [apply_ite ψ, map_zero, map_mul, map_listCoeff ψ F ts]
-    rfl
+  | [], γ => by simp [apply_ite ψ]
+  | T :: ts, γ => by simp [listCoeff_cons, map_listCoeff ψ F ts, apply_ite ψ]
 
 /-- **Packet entries commute with ring homomorphisms** when `2` is nilpotent, at a grid point `t`
 of valuation `i ≤ a`. So a packet entry evaluated in one coefficient ring gives the entry in
@@ -404,21 +341,13 @@ theorem map_packetEntry (ψ : R →+* S) {n : ℕ} (hn : (2 : R) ^ n = 0) (κ : 
     (rows cols : List (ℕ × Bool)) :
     ψ (packetEntry κ ζ a i t e₁ e₂ differ β rows cols) =
       packetEntry (ψ.comp κ) (ψ ζ) a i t e₁ e₂ differ β rows cols := by
-  rw [packetEntry, packetEntry, map_mul, map_listCoeff, map_prod, List.map_map]
-  congr 1
-  · congr 1
-    refine List.map_congr_left fun r _ => funext fun o => ?_
-    cases o with
-    | none =>
-      cases hr : r.2 <;>
-        simp only [Function.comp_apply, packetRowTerm, affineFactor, hr, Bool.false_eq_true,
-          ↓reduceIte, map_sub, map_one, map_packetLocalForm]
-    | some Z =>
-      cases hr : r.2 <;>
-        simp only [Function.comp_apply, packetRowTerm, affineSign, hr, Bool.false_eq_true,
-          ↓reduceIte, map_mul, map_neg, map_one, map_packetModeCoeff ψ hn κ ζ hia hti hti']
-  · refine prod_congr rfl fun Z _ => ?_
-    rw [map_pow, map_packetModeValue]
+  simp only [packetEntry, map_mul, map_listCoeff, map_prod, List.map_map, map_pow,
+    map_packetModeValue]
+  congr 2
+  refine List.map_congr_left fun r _ => funext fun o => ?_
+  cases o <;> cases hr : r.2 <;>
+    simp [packetRowTerm, affineFactor, affineSign, hr, map_packetLocalForm,
+      map_packetModeCoeff ψ hn κ ζ hia hti hti']
 
 end Map
 
@@ -443,7 +372,7 @@ private def packetModes (q : P) : Fin (2 ^ (i + 1)) × Fin p ↪ CauchyMode P (2
     fun _ _ h => Prod.ext (congrArg CauchyMode.tile h) (congrArg CauchyMode.deg h)⟩
 
 omit [Fintype E] [DecidableEq E] [Fintype P] [DecidableEq G] [DecidableEq P] in
-private theorem packetModes_apply (q : P) (Z : Fin (2 ^ (i + 1)) × Fin p) :
+@[local simp] private theorem packetModes_apply (q : P) (Z : Fin (2 ^ (i + 1)) × Fin p) :
     packetModes q Z = ⟨q, Z.1, Z.2⟩ :=
   rfl
 
@@ -455,11 +384,7 @@ private theorem targetBlock_eq_iff (q q' : P) (g : G) (Z : Fin (2 ^ (i + 1)) × 
       q' = q ∧ modeTargets i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true := by
   simp only [ModeSplitting.targetBlock, cauchyModeSplitting_modePacket,
     cauchyModeSplitting_target, Prod.mk.injEq, modeTargets]
-  constructor
-  · rintro ⟨rfl, h⟩
-    exact ⟨rfl, by split_ifs at h ⊢ <;> simp_all⟩
-  · rintro ⟨rfl, h⟩
-    exact ⟨rfl, by split_ifs at h ⊢ <;> simp_all⟩
+  by_cases hq : q' = q <;> cases (Z.1 : ℕ).testBit i <;> simp [hq]
 
 omit [Fintype E] [DecidableEq E] in
 /-- The modes with the source block `(q, g)` are the modes of `q` whose tiles have source `g`. -/
@@ -469,11 +394,7 @@ private theorem sourceBlock_eq_iff (q q' : P) (g : G) (Z : Fin (2 ^ (i + 1)) × 
       q' = q ∧ modeSources i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true := by
   simp only [ModeSplitting.sourceBlock, cauchyModeSplitting_modePacket,
     cauchyModeSplitting_source, Prod.mk.injEq, modeSources]
-  constructor
-  · rintro ⟨rfl, h⟩
-    exact ⟨rfl, by split_ifs at h ⊢ <;> simp_all⟩
-  · rintro ⟨rfl, h⟩
-    exact ⟨rfl, by split_ifs at h ⊢ <;> simp_all⟩
+  by_cases hq : q' = q <;> cases (Z.1 : ℕ).testBit i <;> simp [hq]
 
 omit [DecidableEq E] in
 /-- The local form of a row port of the block `(q, g)` is `packetLocalForm` on the column ports
@@ -488,12 +409,9 @@ private theorem localForm_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {
     ← sum_subset (subset_univ _) fun e' _ he' => ?_]
   · refine sum_congr rfl fun e' he' => ?_
     obtain ⟨hq, hg⟩ := (hcols' e').1 (List.mem_toFinset.1 he')
-    simp only [cauchyModeSplitting_localPart, cauchyValueMatrix, hg, heg, he, hq, ↓reduceIte,
-      Function.comp_apply, mul_ite, mul_one, mul_zero]
-  · have h' : ¬ (packet e' = q ∧ group (N.tgt e') = g) := fun h =>
-      he' (List.mem_toFinset.2 ((hcols' e').2 h))
-    simp only [cauchyModeSplitting_localPart, cauchyValueMatrix, heg, he]
-    split_ifs with h₁ h₂ <;> first | simp only [zero_mul] | exact absurd ⟨h₂.symm, h₁⟩ h'
+    simp [cauchyModeSplitting_localPart, cauchyValueMatrix, hg, heg, he, hq]
+  · simp only [cauchyModeSplitting_localPart, cauchyValueMatrix, heg, he]
+    split_ifs with h₁ h₂ <;> simp_all [List.mem_toFinset]
 
 omit [DecidableEq E] in
 /-- The value of a mode `⟨q, Z.1, Z.2⟩` with source `g` is `packetModeValue` on the column ports
@@ -512,18 +430,12 @@ private theorem modeValue_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {
     ← sum_subset (subset_univ _) fun e' _ he' => ?_]
   · refine sum_congr rfl fun e' he' => ?_
     obtain ⟨hq, -⟩ := (hcols' e').1 (List.mem_toFinset.1 he')
-    simp only [S, cauchyModeSplitting_form, cauchyModeForm, hq, true_and, Function.comp_apply,
-      decide_eq_true_eq]
-    by_cases hX : X e' <;> simp [hX]
-  · -- A column port outside the block contributes nothing.
-    have h' : ¬ (packet e' = q ∧ group (N.tgt e') = g) := fun h =>
-      he' (List.mem_toFinset.2 ((hcols' e').2 h))
-    by_cases h0 : S.form ⟨q, Z.1, Z.2⟩ e' = 0
-    · rw [h0, zero_mul]
-    · obtain ⟨hq, hg⟩ := S.form_ne_zero ⟨q, Z.1, Z.2⟩ e' h0
-      simp only [S, cauchyModeSplitting_packet, cauchyModeSplitting_modePacket,
-        cauchyModeSplitting_group] at hq hg
-      exact absurd ⟨hq.symm, hg.symm.trans hZ⟩ h'
+    cases hX : X e' <;> simp [S, cauchyModeSplitting_form, cauchyModeForm, hq, hX]
+  · refine mul_eq_zero_of_left (by_contra fun h0 => ?_) _
+    obtain ⟨hq, hg⟩ := S.form_ne_zero ⟨q, Z.1, Z.2⟩ e' h0
+    simp only [S, cauchyModeSplitting_packet, cauchyModeSplitting_modePacket,
+      cauchyModeSplitting_group] at hq hg
+    exact he' (List.mem_toFinset.2 ((hcols' e').2 ⟨hq.symm, hg.symm.trans hZ⟩))
 
 omit [Fintype E] [DecidableEq E] in
 private theorem filter_block_eq_map_packetModes (block : CauchyMode P (2 ^ (i + 1)) p → P × G)
@@ -533,9 +445,8 @@ private theorem filter_block_eq_map_packetModes (block : CauchyMode P (2 ^ (i + 
       ({Z | modes Z = true} : Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
   ext ⟨q', y, b⟩
   simp only [mem_filter, mem_univ, true_and, mem_map, hblock q' (y, b), packetModes_apply,
-    CauchyMode.mk.injEq]
-  exact ⟨fun ⟨rfl, h⟩ => ⟨(y, b), h, rfl, rfl, rfl⟩,
-    fun ⟨⟨_, _⟩, h, hq, hy, hb⟩ => ⟨hq.symm, hy ▸ hb ▸ h⟩⟩
+    CauchyMode.mk.injEq, Prod.exists]
+  grind
 
 /-- **The packet tensors of the Cauchy children.** For lists `rows` and `cols` of the row and
 column ports of the packet `q` in the group `g`, without repetition and in any order, the packet
@@ -550,39 +461,25 @@ theorem packetTensor_cauchyModeSplitting (β : CauchyMode P (2 ^ (i + 1)) p → 
         (decide ((sym q).1 ≠ (sym q).2)) (fun Z => β ⟨q, Z.1, Z.2⟩)
         (rows.map fun e => (slot e, Y e)) (cols.map fun e => (slot e, X e)) := by
   set S := cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti'
-  have htarget : ({Z | S.targetBlock Z = (q, g)} : Finset (CauchyMode P (2 ^ (i + 1)) p)) =
-      ({Z | modeTargets i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true} :
-        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
-    filter_block_eq_map_packetModes _ _ q g fun _ _ => targetBlock_eq_iff ..
-  have hsource : ({Z | S.sourceBlock Z = (q, g)} : Finset (CauchyMode P (2 ^ (i + 1)) p)) =
-      ({Z | modeSources i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true} :
-        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
-    filter_block_eq_map_packetModes _ _ q g fun _ _ => sourceBlock_eq_iff ..
   rw [ModeSplitting.packetTensor, packetEntry, S.blockCoeff_eq_listCoeff (q, g) β Y X hrows
-    (fun e => (hrows' e).trans (by
-      rw [ModeSplitting.rowBlock, cauchyModeSplitting_packet, cauchyModeSplitting_group,
-        Prod.mk.injEq])),
-    htarget, listCoeff_map, hsource, prod_map,
+    (fun e => (hrows' e).trans (by simp [S, ModeSplitting.rowBlock])),
+    filter_block_eq_map_packetModes _ _ q g (fun _ _ => targetBlock_eq_iff ..), listCoeff_map,
+    filter_block_eq_map_packetModes _ _ q g (fun _ _ => sourceBlock_eq_iff ..), prod_map,
     List.map_map, List.map_map]
-  congr 1
-  · congr 1
-    refine List.map_congr_left fun e he => funext fun o => ?_
-    obtain ⟨hq, hg⟩ := (hrows' e).1 he
+  refine congrArg₂ (· * ·) (congrArg (listCoeff _ · _)
+    (List.map_congr_left fun e he => funext fun o => ?_)) (prod_congr rfl fun Z hZ => ?_)
+  · obtain ⟨hq, hg⟩ := (hrows' e).1 he
     cases o with
     | none =>
       simp only [Function.comp_apply, Option.map_none, ModeSplitting.choiceTerm, packetRowTerm]
-      rw [localForm_cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti' q g X
-        hcols hcols' hq hg]
+      exact congrArg (affineFactor (Y e))
+        (localForm_cauchyModeSplitting _ _ _ _ _ _ _ _ _ _ _ _ q g X hcols hcols' hq hg)
     | some Z =>
-      simp only [Function.comp_apply, Option.map_some, ModeSplitting.choiceTerm, packetRowTerm,
-        S, cauchyModeSplitting_coeff, cauchyModeCoeff, packetModeCoeff, packetModes_apply, hq,
-        true_and, decide_eq_true_eq]
-  · refine prod_congr rfl fun Z hZ => ?_
-    have hZ' : S.source ⟨q, Z.1, Z.2⟩ = g := congrArg Prod.snd
-      ((sourceBlock_eq_iff side hsrc htgt horient hslot hia κ ζ hp ht hti hti' q q g Z).2
-        ⟨rfl, (mem_filter.1 hZ).2⟩)
-    rw [packetModes_apply, modeValue_cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht
-      hti hti' q g X hcols hcols' Z hZ']
+      simp [ModeSplitting.choiceTerm, packetRowTerm, S, cauchyModeSplitting_coeff,
+        cauchyModeCoeff, packetModeCoeff, hq]
+  · exact congrArg (· ^ β ⟨q, Z.1, Z.2⟩)
+      (modeValue_cauchyModeSplitting _ _ _ _ _ _ _ _ _ _ _ _ q g X hcols hcols' Z
+        (congrArg Prod.snd ((sourceBlock_eq_iff ..).2 ⟨rfl, (mem_filter.1 hZ).2⟩)))
 
 /-- **The packet entries of the Cauchy children** (§D.4.6, p. 63): the entry of the packet vertex
 `q` of the child of group `g` at the bits `y` on its ports is `packetEntry` at the slots and bits

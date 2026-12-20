@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveC
 public import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -127,28 +128,16 @@ def twoVal (b d : ℕ) : ℕ :=
   if d = 0 then 0 else ((List.range b).filter fun i => d % 2 ^ (i + 1) = 0).length
 
 theorem twoVal_eq {b d : ℕ} (hd : d < 2 ^ b) : twoVal b d = multiplicity 2 d := by
-  rw [twoVal]
-  split_ifs with h0
-  · simp [h0]
-  set v := multiplicity 2 d
-  have hvb : v < b := by
-    have : 2 ^ v ≤ d := Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (pow_multiplicity_dvd _ _)
-    exact (Nat.pow_lt_pow_iff_right (by norm_num)).mp (this.trans_lt hd)
-  have key (m : ℕ) : ((List.range m).filter fun i => d % 2 ^ (i + 1) = 0).length = min m v := by
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [List.range_succ, List.filter_append, List.length_append, ih]
-      have hiff : d % 2 ^ (m + 1) = 0 ↔ m + 1 ≤ v := by
-        rw [← Nat.dvd_iff_mod_eq_zero]
-        exact multiplicity_dvd_iff_le h0
-      rw [List.filter_singleton]
-      by_cases hm : m + 1 ≤ v
-      · rw [decide_eq_true (hiff.mpr hm), Bool.cond_true, List.length_singleton]
-        omega
-      · rw [decide_eq_false (mt hiff.mp hm), Bool.cond_false, List.length_nil]
-        omega
-  rw [key, min_eq_right hvb.le]
+  rcases eq_or_ne d 0 with rfl | h0
+  · simp [twoVal]
+  have hvb : multiplicity 2 d < b := (Nat.pow_lt_pow_iff_right one_lt_two).mp
+    ((Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (pow_multiplicity_dvd _ _)).trans_lt hd)
+  simp only [twoVal, h0, ↓reduceIte, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
+  rw [show ((List.range b).filter _).toFinset = range (multiplicity 2 d) by
+      ext i
+      simp only [List.mem_toFinset, List.mem_filter, List.mem_range, decide_eq_true_eq,
+        ← Nat.dvd_iff_mod_eq_zero, multiplicity_dvd_iff_le h0, mem_range]
+      omega, card_range]
 
 /-- The multiplicity `q_t = h (u - v₂ t)` of the node of index `k`. -/
 def mult (a u h k : ℕ) : ℕ := h * (u - twoVal (a + 1) (k - 2 ^ a + (2 ^ a - k)))
@@ -156,9 +145,9 @@ def mult (a u h k : ℕ) : ℕ := h * (u - twoVal (a + 1) (k - 2 ^ a + (2 ^ a - 
 theorem mult_eq {a k : ℕ} (u h : ℕ) (hk : k < 2 ^ (a + 1)) :
     mult a u h k = taperMult u h (node a k) := by
   have : ((k : ℤ) - 2 ^ a).natAbs = k - 2 ^ a + (2 ^ a - k) := by
-    rw [show (2 : ℤ) ^ a = ((2 ^ a : ℕ) : ℤ) by push_cast; rfl]
+    have hpow : (2 : ℤ) ^ a = ((2 ^ a : ℕ) : ℤ) := by norm_cast
     omega
-  rw [mult, taperMult, node, padicValInt, this, twoVal_eq (by rw [pow_succ] at hk ⊢; omega)]
+  rw [mult, taperMult, node, padicValInt, this, twoVal_eq (by grind [pow_succ])]
 
 /-- The indices of the nodes other than the node of index `k`. -/
 def others (a k : ℕ) : List ℕ :=
@@ -246,15 +235,8 @@ def storeValue (W : List (List (List ℕ))) (k : ℕ) (y : List ℕ) : List (Lis
 
 theorem getD_storeValue (W : List (List (List ℕ))) (k : ℕ) (y : List ℕ) (k' : ℕ) :
     (storeValue W k y).getD k' [] = if k' = k then W.getD k [] ++ [y] else W.getD k' [] := by
-  unfold storeValue
-  by_cases hk' : k' < max W.length (k + 1)
-  · rw [List.getD_eq_getElem _ _ (by simpa using hk'), List.getElem_map, List.getElem_range]
-    split_ifs with h
-    · rw [h]
-    · rfl
-  · have hne : k' ≠ k := by omega
-    rw [List.getD_eq_default _ _ (by rw [List.length_map, List.length_range]; omega),
-      ite_eq_right_of_eq_false _ _ (eq_false hne), List.getD_eq_default _ _ (by omega)]
+  simp only [storeValue]
+  split_ifs <;> grind [List.getElem?_eq_none]
 
 /-- **Storing a sequence of values**: each node index receives its values in order. -/
 theorem getD_foldl_storeValue (W : List (List (List ℕ))) (l : List (ℕ × List ℕ)) (k : ℕ) :
@@ -263,10 +245,8 @@ theorem getD_foldl_storeValue (W : List (List (List ℕ))) (l : List (ℕ × Lis
   induction l generalizing W with
   | nil => simp
   | cons e l ih =>
-    rw [List.foldl_cons, ih, getD_storeValue, List.filter_cons]
-    by_cases h : e.1 = k
-    · simp [h]
-    · simp [h, Ne.symm h]
+    simp only [List.foldl_cons, ih, getD_storeValue, List.filter_cons, decide_eq_true_eq]
+    split_ifs <;> grind
 
 /-! ### Correctness of the constants -/
 
@@ -276,12 +256,8 @@ theorem val_diffConst (x y : ℕ) :
     val N fl (diffConst N fl x y) = (((x : ℤ) - y : ℤ) : Ring N fl) := by
   unfold diffConst
   split_ifs with h
-  · rw [val_neg, val_singleton, Nat.cast_sub h.le]
-    push_cast
-    ring
-  · rw [val_singleton, Nat.cast_sub (not_lt.mp h)]
-    push_cast
-    ring
+  · simp [val_neg, val_singleton, Nat.cast_sub h.le]
+  · simp [val_singleton, Nat.cast_sub (not_lt.mp h)]
 
 /-- The `2`-adic integer `2 ^ (a + 1) / (t - q)` for distinct grid points. -/
 noncomputable def slope (a : ℕ) {t q : ℤ} (ht : t ∈ cauchyGrid (2 ^ a))
@@ -290,13 +266,13 @@ noncomputable def slope (a : ℕ) {t q : ℤ} (ht : t ∈ cauchyGrid (2 ^ a))
 
 theorem node_mem_cauchyGrid {a k : ℕ} (hk : k < 2 ^ (a + 1)) : node a k ∈ cauchyGrid (2 ^ a) := by
   rw [cauchyGrid_two_pow, mem_Ico, node]
-  have : (k : ℤ) < 2 ^ (a + 1) := by exact_mod_cast hk
-  rw [pow_succ] at this
-  constructor <;> omega
-
-theorem node_injective (a : ℕ) : Function.Injective (node a) := fun k k' h => by
-  unfold node at h
+  have : (k : ℤ) < 2 ^ a + 2 ^ a := by
+    rw [← two_mul, ← pow_succ']
+    exact_mod_cast hk
   omega
+
+theorem node_injective (a : ℕ) : Function.Injective (node a) := fun _ _ h => by
+  dsimp only [node] at h; omega
 
 /-- **The slope constant is correct**: for every ring homomorphism `ρ` from `ℤ_(2)`, it is the
 image of `2 ^ (a + 1) / (t - q)`. -/
@@ -310,62 +286,32 @@ theorem val_slopeConst (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (Z
   set v := multiplicity 2 d
   set o := d / 2 ^ v
   have hd0 : d ≠ 0 := by omega
-  have hdlt : d < 2 ^ (a + 1) := by omega
   have hdv : d = 2 ^ v * o := (Nat.mul_div_cancel' (pow_multiplicity_dvd _ _)).symm
-  have hodd : Odd o := by
-    rw [Nat.odd_iff, ← Nat.two_dvd_ne_zero]
-    intro h2
-    have hnd : ¬ 2 ^ (v + 1) ∣ d := pow_succ_multiplicity_not_dvd hd0
-    refine hnd ?_
-    have h' : 2 ^ (v + 1) ∣ 2 ^ v * o := by
-      rw [pow_succ]; exact Nat.mul_dvd_mul_left _ h2
-    rwa [← hdv] at h'
-  have hva : v ≤ a + 1 := by
-    have : 2 ^ v ≤ d := Nat.le_of_dvd (Nat.pos_of_ne_zero hd0) (pow_multiplicity_dvd _ _)
-    have : v < a + 1 := (Nat.pow_lt_pow_iff_right (by norm_num)).mp (this.trans_lt hdlt)
-    omega
-  have hunit := isUnit_natCast_of_odd (p := N) (fl := fl) hodd
-  -- In `ℤ_(2)`, `slope * o = ± 2 ^ (a + 1 - v)`.
-  set c := slope a (node_mem_cauchyGrid hk) (node_mem_cauchyGrid hk')
-    (fun h => hne (node_injective a h))
-  have hc : c * (o : ℤ₍₂₎) = if k < k' then -((2 ^ (a + 1 - v) : ℕ) : ℤ₍₂₎)
-      else ((2 ^ (a + 1 - v) : ℕ) : ℤ₍₂₎) := by
+  have hodd : Odd o := Nat.odd_iff.mpr (Nat.two_dvd_ne_zero.mp fun h2 =>
+    pow_succ_multiplicity_not_dvd hd0 (hdv.symm ▸ pow_succ 2 v ▸ Nat.mul_dvd_mul_left _ h2))
+  have hva : v ≤ a + 1 := ((Nat.pow_lt_pow_iff_right one_lt_two).mp
+    ((Nat.le_of_dvd (Nat.pos_of_ne_zero hd0) (pow_multiplicity_dvd _ _)).trans_lt (by omega))).le
+  have hc : slope a (node_mem_cauchyGrid hk) (node_mem_cauchyGrid hk')
+      (fun h => hne (node_injective a h)) * (o : ℤ₍₂₎) =
+      if k < k' then -((2 ^ (a + 1 - v) : ℕ) : ℤ₍₂₎) else ((2 ^ (a + 1 - v) : ℕ) : ℤ₍₂₎) := by
     apply Subtype.val_injective
     have hdiff : ((node a k : ℤ) : ℚ) - (node a k' : ℤ) =
         if k < k' then -((2 : ℚ) ^ v * o) else (2 : ℚ) ^ v * o := by
-      have : ((d : ℕ) : ℚ) = (2 : ℚ) ^ v * o := by exact_mod_cast hdv
-      rw [← this]
-      simp only [node, d]
-      split_ifs with h
-      · rw [Nat.cast_add, Nat.cast_sub h.le, Nat.sub_eq_zero_of_le h.le]; push_cast; ring
-      · rw [Nat.sub_eq_zero_of_le (not_lt.mp h), Nat.cast_add, Nat.cast_sub (not_lt.mp h)]
-        push_cast; ring
-    have ho : (o : ℚ) ≠ 0 := by exact_mod_cast hodd.pos.ne'
-    have h2v : (2 : ℚ) ^ (a + 1) = 2 ^ (a + 1 - v) * 2 ^ v := by
-      rw [← pow_add, Nat.sub_add_cancel hva]
-    have h2vo : (2 : ℚ) ^ (a + 1) / (2 ^ v * o) * o = ((2 ^ (a + 1 - v) : ℕ) : ℚ) := by
-      rw [h2v, div_mul_eq_div_div, mul_div_cancel_right₀ _ (by positivity),
-        div_mul_cancel₀ _ ho, Nat.cast_pow, Nat.cast_ofNat]
-    simp only [slope, c, Subring.coe_mul, Subring.coe_natCast, apply_ite Subtype.val,
-      Subring.coe_neg, hdiff]
-    split_ifs
-    · rw [div_neg, neg_mul, h2vo]
-    · exact h2vo
-  have hρ := congrArg ρ hc
-  rw [map_mul, map_natCast] at hρ
-  have hρc : ρ c = ρ (if k < k' then -((2 ^ (a + 1 - v) : ℕ) : ℤ₍₂₎)
-      else ((2 ^ (a + 1 - v) : ℕ) : ℤ₍₂₎)) *
-      _root_.Ring.inverse (o : Ring N fl) := by
-    rw [← hρ, mul_assoc, _root_.Ring.mul_inverse_cancel _ hunit, mul_one]
-  rw [hρc]
-  have hw : val N fl (mul N fl [2 ^ (a + 1 - v)] (inv N fl [o])) =
-      ((2 ^ (a + 1 - v) : ℕ) : Ring N fl) * _root_.Ring.inverse (o : Ring N fl) := by
-    rw [val_mul, val_singleton, val_inv_of_isUnit hirr (by rwa [val_singleton]), val_singleton]
-  simp only [slopeConst]
-  rw [show twoVal (a + 1) (k - k' + (k' - k)) = v from twoVal_eq hdlt]
-  split_ifs with h
-  · rw [val_neg, hw, map_neg, map_natCast, neg_mul]
-  · rw [hw, map_natCast]
+      rw [← Int.cast_sub, show (node a k : ℤ) - node a k' = if k < k' then -(d : ℤ) else d by
+        dsimp only [node, d]; split_ifs <;> omega]
+      split_ifs <;> simp [show ((d : ℕ) : ℚ) = (2 : ℚ) ^ v * o by exact_mod_cast hdv]
+    simp only [slope, Subring.coe_mul, Subring.coe_natCast, apply_ite Subtype.val, Subring.coe_neg,
+      hdiff]
+    split_ifs <;> push_cast <;> field_simp [Nat.cast_ne_zero.mpr hodd.pos.ne'] <;>
+      rw [← pow_add, Nat.add_sub_of_le hva]
+  refine (isUnit_natCast_of_odd (p := N) (fl := fl) hodd).mul_left_inj.mp ?_
+  have hinv : val N fl (inv N fl [o]) * (o : Ring N fl) = 1 := by
+    rw [mul_comm, ← val_singleton (p := N) (fl := fl) o]
+    exact val_mul_inv_of_isUnit hirr (by rw [val_singleton]; exact isUnit_natCast_of_odd hodd)
+  rw [← map_natCast ρ, ← map_mul, hc]
+  simp only [apply_ite ρ, map_neg, map_natCast, slopeConst]
+  rw [show k - k' + (k' - k) = d from rfl, twoVal_eq (by omega), show d / 2 ^ v = o from rfl]
+  split_ifs <;> simp [val_neg, val_mul, val_singleton, mul_assoc, hinv, v]
 
 /-- The slope `2 ^ (a + 1) / (t - q)` for node indices `k, k'`, and `0` off the grid. -/
 noncomputable def slope' (a k k' : ℕ) : ℤ₍₂₎ :=
@@ -393,13 +339,11 @@ noncomputable def geomSeries {R : Type*} [CommRing R] (c : R) : PowerSeries R :=
 
 theorem one_add_mul_geomSeries {R : Type*} [CommRing R] (c : R) :
     (1 + PowerSeries.C c * PowerSeries.X) * geomSeries c = 1 := by
-  ext n
-  rw [add_mul, one_mul, map_add, PowerSeries.coeff_one, mul_assoc]
-  rcases n with _ | n
+  ext (_ | n)
   · simp [geomSeries]
-  · rw [PowerSeries.coeff_C_mul, PowerSeries.coeff_succ_X_mul]
-    simp only [geomSeries, PowerSeries.coeff_mk, pow_succ]
-    simp only [Nat.succ_ne_zero, ↓reduceIte, mul_neg]
+  · simp only [add_mul, one_mul, map_add, PowerSeries.coeff_one, mul_assoc, PowerSeries.coeff_C_mul,
+      PowerSeries.coeff_succ_X_mul, geomSeries, PowerSeries.coeff_mk, pow_succ, Nat.succ_ne_zero,
+      ↓reduceIte, mul_neg]
     ring
 
 /-- The reciprocal of `E_t(t + α z)` over `ℤ_(2)` for the node of index `k`, in the order of
@@ -417,9 +361,9 @@ theorem val_tmul_eq {ρ : ℤ₍₂₎ →+* Ring N fl} {J : ℕ} {P G : List (L
     val N fl ((tmul N fl J P G).getD i []) = ρ (PowerSeries.coeff i (φ * χ)) := by
   rw [val_tmul _ _ hi, PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
     (fun l m => PowerSeries.coeff l φ * PowerSeries.coeff m χ), map_sum]
-  refine sum_congr rfl fun l hl => ?_
-  have hl' := mem_range.mp hl
-  rw [hP l (by omega), hG (i - l) (by omega), map_mul]
+  exact sum_congr rfl fun l hl => by
+    have hl' := mem_range.mp hl
+    rw [hP l (by omega), hG (i - l) (by omega), map_mul]
 
 theorem val_geom {ρ : ℤ₍₂₎ →+* Ring N fl} {J : ℕ} {c : List ℕ} {γ : ℤ₍₂₎}
     (hc : val N fl c = ρ γ) {i : ℕ} (hi : i < J) :
@@ -427,46 +371,41 @@ theorem val_geom {ρ : ℤ₍₂₎ →+* Ring N fl} {J : ℕ} {c : List ℕ} {�
   rw [geom, List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range,
     val_pow, val_neg, hc, geomSeries, PowerSeries.coeff_mk, map_pow, map_neg]
 
+theorem mulGeomPow_succ (N : ℕ) (fl : List ℕ) (J : ℕ) (c : List ℕ) (m : ℕ)
+    (R : List (List ℕ)) :
+    mulGeomPow N fl J c (m + 1) R = tmul N fl J (mulGeomPow N fl J c m R) (geom N fl J c) := by
+  rw [mulGeomPow, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+    ← mulGeomPow]
+
 /-- **The native reciprocal is correct**: its coefficients below `z ^ J` are the images of those
 of `NativeRecovery.recipSeries`. -/
 theorem val_recip (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))
     (ρ : ℤ₍₂₎ →+* Ring N fl) {a u h k J : ℕ} (hk : k < 2 ^ (a + 1)) {i : ℕ} (hi : i < J) :
     val N fl ((recip N fl a u h k J).getD i []) =
       ρ (PowerSeries.coeff i (recipSeries a u h k)) := by
-  -- The invariant of the fold over the other nodes.
-  suffices H : ∀ (l : List ℕ), (∀ k' ∈ l, k' < 2 ^ (a + 1) ∧ k' ≠ k) →
-      ∀ (R : List (List ℕ)) (ψ : PowerSeries ℤ₍₂₎),
+  suffices ∀ (l : List ℕ), (∀ k' ∈ l, k' < 2 ^ (a + 1) ∧ k' ≠ k) → ∀ R ψ,
       (∀ i < J, val N fl (R.getD i []) = ρ (PowerSeries.coeff i ψ)) →
       ∀ i < J, val N fl ((l.foldl (fun R k' =>
         mulGeomPow N fl J (slopeConst N fl a k k') (mult a u h k') R) R).getD i []) =
-        ρ (PowerSeries.coeff i (l.foldl (fun ψ k' => ψ * geomSeries (slope' a k k') ^
-          mult a u h k') ψ)) by
-    refine H _ (fun k' hk' => ⟨(mem_others.mp hk').1, (mem_others.mp hk').2.2⟩) _ _ ?_ i hi
-    intro i _
-    rcases i with _ | i
-    · simp [PowerSeries.coeff_one]
-    · rw [List.getD_cons_succ, List.getD_nil, val_nil, PowerSeries.coeff_one,
-        ite_eq_right_of_eq_false _ _ (eq_false (Nat.succ_ne_zero i)), map_zero]
+        ρ (PowerSeries.coeff i (l.foldl (fun ψ k' =>
+          ψ * geomSeries (slope' a k k') ^ mult a u h k') ψ)) from
+    this _ (fun _ hk' => let ⟨h1, _, h3⟩ := mem_others.mp hk'; ⟨h1, h3⟩) _ _
+      (fun i _ => by cases i <;> simp [PowerSeries.coeff_one]) i hi
   intro l
   induction l with
-  | nil => intro _ R ψ hR; simpa using hR
+  | nil => exact fun _ _ _ hR => hR
   | cons k' l ih =>
     intro hl R ψ hR
     rw [List.foldl_cons, List.foldl_cons]
-    refine ih (fun k'' hk'' => hl k'' (List.mem_cons_of_mem _ hk'')) _ _ ?_
     obtain ⟨hk', hne⟩ := hl k' List.mem_cons_self
-    have hc := val_slopeConst' hirr ρ hk hk' hne
-    -- `m` multiplications by the geometric series.
-    have hm (m : ℕ) : ∀ i < J, val N fl ((mulGeomPow N fl J (slopeConst N fl a k k') m R).getD
-        i []) = ρ (PowerSeries.coeff i (ψ * geomSeries (slope' a k k') ^ m)) := by
-      induction m with
-      | zero => simpa [mulGeomPow] using hR
-      | succ m ihm =>
-        intro i hi
-        rw [mulGeomPow, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-          ← mulGeomPow, pow_succ, ← mul_assoc]
-        exact val_tmul_eq ihm (fun i hi => val_geom hc hi) hi
-    exact hm _
+    refine ih (fun _ h => hl _ (List.mem_cons_of_mem _ h)) _ _ ?_
+    generalize mult a u h k' = m
+    induction m with
+    | zero => simpa [mulGeomPow] using hR
+    | succ m ihm =>
+      exact fun _ hi => by
+        rw [mulGeomPow_succ, pow_succ, ← mul_assoc]
+        exact val_tmul_eq ihm (fun _ => val_geom (val_slopeConst' hirr ρ hk hk' hne)) hi
 
 /-! ### Products over the nodes -/
 
@@ -474,29 +413,23 @@ theorem val_recip (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2
 theorem recoveryNodes_eq_image (a : ℕ) :
     recoveryNodes a = ((range (2 ^ (a + 1))).filter (· ≠ 2 ^ a)).image (node a) := by
   ext q
-  simp only [recoveryNodes_eq, mem_erase, mem_Ico, mem_image, mem_filter, mem_range]
-  obtain ⟨L, hL⟩ : ∃ L : ℕ, 2 ^ a = L := ⟨_, rfl⟩
-  have hLz : (2 : ℤ) ^ a = (L : ℤ) := by rw [← hL]; push_cast; rfl
-  have hL2 : (2 : ℕ) ^ (a + 1) = 2 * L := by rw [← hL]; ring
-  simp only [node, hLz, hL, hL2]
-  exact ⟨fun ⟨hq0, hq1, hq2⟩ => ⟨(q + L).toNat, by omega⟩, by rintro ⟨k', ⟨hk'1, hk'2⟩, rfl⟩; omega⟩
+  simp only [recoveryNodes_eq, mem_erase, mem_Ico, mem_image, mem_filter, mem_range, node]
+  have hL : (2 : ℤ) ^ a = ((2 ^ a : ℕ) : ℤ) := by push_cast; rfl
+  rw [hL, pow_succ']
+  exact ⟨fun ⟨_, _, _⟩ => ⟨(q + (2 ^ a : ℕ)).toNat, by omega⟩, by rintro ⟨_, ⟨_, _⟩, rfl⟩; omega⟩
 
 /-- The other nodes, as integers, are the nonzero grid points other than `t`. -/
 @[to_additive /-- The other nodes, as integers, are the nonzero grid points other than `t`. -/]
 theorem prod_others {M : Type*} [CommMonoid M] (f : ℤ → M) {a k : ℕ} :
     ((others a k).map fun k' => f (node a k')).prod =
       ∏ q ∈ (recoveryNodes a).erase (node a k), f q := by
-  have hnd : ((others a k).map (node a)).Nodup :=
-    (List.nodup_range.filter _).map (node_injective a)
   have hset : ((others a k).map (node a)).toFinset = (recoveryNodes a).erase (node a k) := by
     ext q
     simp only [List.mem_toFinset, List.mem_map, mem_others, recoveryNodes_eq_image, mem_erase,
       mem_image, mem_filter, mem_range]
-    exact ⟨fun ⟨k', ⟨h1, h2, h3⟩, hq⟩ =>
-        ⟨fun e => h3 (node_injective a (hq.trans e)), k', ⟨h1, h2⟩, hq⟩,
-      fun ⟨hne, k', ⟨h1, h2⟩, hq⟩ =>
-        ⟨k', ⟨h1, h2, fun e => hne (hq.symm.trans (congrArg (node a) e))⟩, hq⟩⟩
-  rw [← hset, List.prod_toFinset _ hnd, List.map_map]
+    grind [node_injective a]
+  rw [← hset, List.prod_toFinset _ ((List.nodup_range.filter _).map (node_injective a) :
+    ((others a k).map (node a)).Nodup), List.map_map]
   rfl
 
 /-- A sum over the nodes is a sum over the node indices. -/
@@ -528,14 +461,14 @@ noncomputable def gamma (a u h Δ k j : ℕ) : ℤ₍₂₎ :=
 theorem val_coeffMult (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))
     (ρ : ℤ₍₂₎ →+* Ring N fl) {a u h Δ k : ℕ} (hk : k < 2 ^ (a + 1)) (j : ℕ) :
     val N fl (coeffMult N fl a u h Δ k j) = ρ (gamma a u h Δ k j) := by
-  rw [coeffMult, val_mul, val_mul, val_singleton, val_pow, val_diffConst, basisNum,
-    val_foldl_mul, val_one, one_mul, gamma, map_mul, map_mul, map_natCast, map_pow, map_intCast,
-    map_list_prod, List.map_map]
+  simp only [coeffMult, basisNum, gamma, val_mul, val_singleton, val_pow, val_diffConst,
+    val_foldl_mul, val_one, one_mul, map_mul, map_natCast, map_pow, map_intCast, map_list_prod,
+    List.map_map]
   congr 2
-  refine congrArg List.prod (List.map_congr_left fun k' hk' => ?_)
-  obtain ⟨hk'1, -, hk'3⟩ := mem_others.mp hk'
-  simp only [Function.comp_apply, val_pow, val_mul, val_diffConst, val_slopeConst' hirr ρ hk hk'1
-    hk'3, map_pow, map_mul, map_intCast]
+  exact congrArg List.prod (List.map_congr_left fun k' hk' => by
+    obtain ⟨hk'1, -, hk'3⟩ := mem_others.mp hk'
+    simp only [Function.comp_apply, val_slopeConst' hirr ρ hk hk'1 hk'3, map_pow, map_mul,
+      map_intCast])
 
 /-- The value `E_t(0)` over `ℚ` as a product over the other node indices. -/
 theorem eval_zero_hermiteBasis_eq_prod (a u h k : ℕ) :
@@ -544,8 +477,8 @@ theorem eval_zero_hermiteBasis_eq_prod (a u h k : ℕ) :
         (_root_.Ring.inverse ((node a k : ℚ) - node a k') * (0 - node a k')) ^
           mult a u h k').prod := by
   rw [eval_hermiteBasis, ← prod_others]
-  refine congrArg List.prod (List.map_congr_left fun k' hk' => ?_)
-  rw [mult_eq u h (mem_others.mp hk').1]
+  exact congrArg List.prod (List.map_congr_left fun k' hk' => by
+    rw [mult_eq u h (mem_others.mp hk').1])
 
 /-- **The multiplier is `2 ^ Δ E_t(0) (-t / α) ^ j`.** -/
 theorem coe_gamma {a u h Δ k j : ℕ} (hk : k < 2 ^ (a + 1))
@@ -553,47 +486,25 @@ theorem coe_gamma {a u h Δ k j : ℕ} (hk : k < 2 ^ (a + 1))
     ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) = 2 ^ Δ *
       (hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ)) (taperMult u h) (node a k)).eval 0 *
         (-(node a k : ℚ) / 2 ^ (a + 1)) ^ j := by
-  rw [eval_zero_hermiteBasis_eq_prod]
-  -- Each factor is `(-q c_q / α) ^ (q_q)`.
-  set X : ℕ → ℚ := fun k' => ((((((2 ^ a : ℕ) : ℤ) - (k' : ℤ) : ℤ) : ℤ₍₂₎) * slope' a k k' :
-    ℤ₍₂₎) : ℚ)
-  have hfac : ∀ k' ∈ others a k,
-      (_root_.Ring.inverse ((node a k : ℚ) - node a k') * (0 - node a k')) ^ mult a u h k' =
-        X k' ^ mult a u h k' / (2 ^ (a + 1)) ^ mult a u h k' := by
-    intro k' hk'
-    obtain ⟨hk'1, -, hk'3⟩ := mem_others.mp hk'
-    have hs := coe_slope' hk hk'1 hk'3
-    rw [← div_pow]
-    congr 1
-    simp only [X, Subring.coe_mul, hs, Subring.coe_intCast, _root_.Ring.inverse_eq_inv']
-    have hq : ((Int.cast (((2 ^ a : ℕ) : ℤ) - (k' : ℤ))) : ℚ) = -(node a k' : ℚ) := by
-      simp only [node]; push_cast; ring
-    rw [hq, zero_sub, mul_comm, mul_div_assoc, div_right_comm, div_self (by positivity), one_div]
-  have hprod : ∀ l : List ℕ, (l.map fun k' => X k' ^ mult a u h k' /
-      (2 ^ (a + 1) : ℚ) ^ mult a u h k').prod =
-        (l.map fun k' => X k' ^ mult a u h k').prod /
-          (2 ^ (a + 1) : ℚ) ^ (l.map (mult a u h)).sum := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons x l ih => rw [List.map_cons, List.prod_cons, ih, List.map_cons, List.prod_cons,
-        List.map_cons, List.sum_cons, div_mul_div_comm, ← pow_add]
-  rw [List.map_congr_left hfac, hprod, gamma, Subring.coe_mul, Subring.coe_mul, Subring.coe_pow,
-    Subring.coe_natCast, Subring.coe_intCast]
-  have hlist : ((((others a k).map fun k' : ℕ =>
-      (((((2 ^ a : ℕ) : ℤ) - (k' : ℤ) : ℤ) : ℤ₍₂₎) * slope' a k k') ^ mult a u h k').prod :
-        ℤ₍₂₎) : ℚ) = ((others a k).map fun k' => X k' ^ mult a u h k').prod := by
-    refine (map_list_prod (ℤ₍₂₎).subtype _).trans ?_
-    rw [List.map_map]
-    rfl
-  rw [hlist, ← multSum]
-  have h2 : (2 : ℚ) ^ Δ = ((2 ^ (Δ - (a + 1) * (multSum a u h k + j)) : ℕ) : ℚ) *
-      (((2 : ℚ) ^ (a + 1)) ^ multSum a u h k * ((2 : ℚ) ^ (a + 1)) ^ j) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← pow_add, ← pow_mul, ← pow_add, Nat.sub_add_cancel hΔ]
-  have hnk : -(node a k : ℚ) = ((Int.cast (((2 ^ a : ℕ) : ℤ) - (k : ℤ))) : ℚ) := by
-    simp only [node]; push_cast; ring
-  rw [h2, hnk, div_pow, mul_assoc _ (_ / _), mul_assoc _ (_ * _), mul_mul_mul_comm,
-    mul_div_cancel₀ _ (by positivity), mul_div_cancel₀ _ (by positivity), ← mul_assoc]
+  have hpow (c : ℚ) (l : List ℕ) : (l.map (c ^ ·)).prod = c ^ l.sum := by
+    induction l <;> simp [pow_add, *]
+  rw [gamma, Subring.coe_mul, Subring.coe_mul, Subring.coe_natCast, Subring.coe_pow,
+    Subring.coe_intCast, ← Subring.coe_subtype, map_list_prod, List.map_map,
+    show ((others a k).map _).prod = (2 ^ (a + 1) : ℚ) ^ multSum a u h k *
+        (hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ)) (taperMult u h) (node a k)).eval 0 by
+      rw [eval_zero_hermiteBasis_eq_prod, multSum, ← hpow, List.map_map, ← List.prod_map_mul]
+      refine congrArg List.prod (List.map_congr_left fun k' hk' => ?_)
+      obtain ⟨hk'1, -, hk'3⟩ := mem_others.mp hk'
+      simp only [Function.comp_apply, Subring.coe_subtype, Subring.coe_pow, Subring.coe_mul,
+        coe_slope' hk hk'1 hk'3, Subring.coe_intCast, _root_.Ring.inverse_eq_inv',
+        div_eq_mul_inv, node, ← mul_pow]
+      exact congrArg (· ^ _) (by push_cast; ring),
+    show (2 : ℚ) ^ Δ = ((2 ^ (Δ - (a + 1) * (multSum a u h k + j)) : ℕ) : ℚ) *
+        (((2 : ℚ) ^ (a + 1)) ^ multSum a u h k * ((2 : ℚ) ^ (a + 1)) ^ j) by
+      rw [Nat.cast_pow, Nat.cast_ofNat, ← pow_add, ← pow_mul, ← pow_add, Nat.sub_add_cancel hΔ],
+    show -(node a k : ℚ) = ((((2 ^ a : ℕ) : ℤ) - (k : ℤ) : ℤ) : ℚ) by
+      simp only [node]; push_cast; ring, div_pow]
+  field_simp
 
 /-! ### Precision -/
 
@@ -610,63 +521,43 @@ theorem gamma_mul_two_pow_eq_zero (ρ : ℤ₍₂₎ →+* Ring N fl) {a u h Δ 
     (hΔ : (a + 1) * (multSum a u h k + j) ≤ Δ)
     (hpt : p + 6 * h * 2 ^ (a - padicValInt 2 (node a k)) + mult a u h k * (a + 1) ≤ pt)
     (hN : N = p + Δ) : ρ (gamma a u h Δ k j) * 2 ^ pt = 0 := by
+  have h2N : (2 : Ring N fl) ^ N = 0 := by exact_mod_cast natCast_two_pow (p := N) (fl := fl)
   rcases le_or_gt N pt with hle | hlt
-  · rw [show (2 : Ring N fl) ^ pt = ((2 ^ pt : ℕ) : Ring N fl) by push_cast; rfl,
-      ← Nat.sub_add_cancel hle, pow_add, Nat.cast_mul, natCast_two_pow, mul_zero, mul_zero]
+  · rw [← Nat.sub_add_cancel hle, pow_add, h2N, mul_zero, mul_zero]
   set e := N - pt
   have ht := node_mem_recoveryNodes hk hkL
-  set E0 := (hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ)) (taperMult u h)
-    (node a k)).eval 0
-  have hE0 : E0 ≠ 0 := eval_zero_hermiteBasis_ne_zero a u h
+  have hE0 : (hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ)) (taperMult u h)
+      (node a k)).eval 0 ≠ 0 := eval_zero_hermiteBasis_ne_zero a u h
   have ht0 : (node a k : ℚ) ≠ 0 := by exact_mod_cast ne_of_mem_erase ht
-  have hx0 : (-(node a k : ℚ) / 2 ^ (a + 1)) ≠ 0 :=
-    div_ne_zero (neg_ne_zero.mpr ht0) (by positivity)
+  have hx0 : -(node a k : ℚ) / 2 ^ (a + 1) ≠ 0 := div_ne_zero (neg_ne_zero.mpr ht0) (by positivity)
   have hγ := coe_gamma (u := u) (h := h) hk hΔ
-  have hγ0 : ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) ≠ 0 := by
-    rw [hγ]; exact mul_ne_zero (mul_ne_zero (by positivity) hE0) (pow_ne_zero _ hx0)
-  -- The valuation of the multiplier is at least `e`.
+  have hγ0 : ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) ≠ 0 :=
+    hγ ▸ mul_ne_zero (mul_ne_zero (by positivity) hE0) (pow_ne_zero _ hx0)
   have h2 : padicValRat 2 (2 : ℚ) = 1 := by exact_mod_cast padicValRat.self (p := 2) one_lt_two
-  have hvE : -(6 * (h : ℤ) * 2 ^ (a - padicValInt 2 (node a k))) ≤ padicValRat 2 E0 := by
-    have := neg_le_padicValRat_eval_zero_hermiteBasis_taper (a := a) u h
-      (mem_of_mem_erase (by rw [← recoveryNodes_eq]; exact ht)) (ne_of_mem_erase ht)
-    rw [← recoveryNodes_eq] at this
-    exact this
-  have hvx : -((a : ℤ) + 1) ≤ padicValRat 2 (-(node a k : ℚ) / 2 ^ (a + 1)) := by
-    rw [padicValRat.div (neg_ne_zero.mpr ht0) (by positivity), padicValRat.neg,
-      padicValRat.of_int, padicValRat.pow, h2]
-    push_cast
-    omega
-  have hv : (e : ℤ) ≤ padicValRat 2 ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) := by
-    rw [hγ, padicValRat.mul (mul_ne_zero (by positivity) hE0) (pow_ne_zero _ hx0),
-      padicValRat.mul (by positivity) hE0, padicValRat.pow, padicValRat.pow, h2]
-    have hjv1 := mul_le_mul_of_nonneg_left hvx (Nat.cast_nonneg j)
-    have hjv2 := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hj.le) (by omega : (0 : ℤ) ≤ a + 1)
-    have hpt' : (p : ℤ) + 6 * h * 2 ^ (a - padicValInt 2 (node a k)) +
-        (mult a u h k : ℤ) * (a + 1) ≤ pt := by exact_mod_cast hpt
-    have he : (e : ℤ) = N - pt := by omega
-    rw [mul_neg] at hjv1
-    rw [he, hN]
-    push_cast
-    linarith only [hvE, hjv1, hjv2, hpt']
-  -- So `γ = 2 ^ e γ'` with `γ' ∈ ℤ_(2)`.
+  have hvE : -(6 * (h : ℤ) * 2 ^ (a - padicValInt 2 (node a k))) ≤ padicValRat 2
+      ((hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ)) (taperMult u h) (node a k)).eval 0) :=
+    recoveryNodes_eq a ▸ neg_le_padicValRat_eval_zero_hermiteBasis_taper (a := a) u h
+      (mem_of_mem_erase (recoveryNodes_eq a ▸ ht)) (ne_of_mem_erase ht)
   have hmem : ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) / 2 ^ e ∈ ℤ₍₂₎ := by
-    have hne : ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) / 2 ^ e ≠ 0 := div_ne_zero hγ0 (by positivity)
-    have hval : 0 ≤ padicValRat 2 (((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) / 2 ^ e) := by
-      rw [padicValRat.div hγ0 (by positivity), padicValRat.pow, h2]
-      omega
     change Rat.padicValuation 2 _ ≤ 1
     simp only [Rat.padicValuation, Valuation.coe_mk, MonoidWithZeroHom.coe_mk, ZeroHom.coe_mk,
-      hne, ↓reduceIte]
-    rw [← WithZero.exp_zero, WithZero.exp_le_exp]
-    omega
-  have hsplit : gamma a u h Δ k j = ((2 ^ e : ℕ) : ℤ₍₂₎) * ⟨_, hmem⟩ := by
-    apply Subtype.val_injective
-    simp only [Subring.coe_mul, Subring.coe_natCast]
+      div_ne_zero hγ0 (by positivity : (2 : ℚ) ^ e ≠ 0), ↓reduceIte, ← WithZero.exp_zero,
+      WithZero.exp_le_exp]
+    rw [padicValRat.div hγ0 (by positivity), padicValRat.pow, hγ,
+      padicValRat.mul (mul_ne_zero (by positivity) hE0) (pow_ne_zero _ hx0),
+      padicValRat.mul (by positivity) hE0, padicValRat.pow, padicValRat.pow,
+      padicValRat.div (neg_ne_zero.mpr ht0) (by positivity), padicValRat.neg,
+      padicValRat.of_int, padicValRat.pow, h2]
     push_cast
-    exact (mul_div_cancel₀ _ (by positivity)).symm
-  rw [hsplit, map_mul, map_natCast, mul_comm, ← mul_assoc,
-    show (2 : Ring N fl) ^ pt = ((2 ^ pt : ℕ) : Ring N fl) by push_cast; rfl, ← Nat.cast_mul,
-    ← pow_add, show pt + e = N by omega, natCast_two_pow, zero_mul]
+    nlinarith [show (p : ℤ) + 6 * h * 2 ^ (a - padicValInt 2 (node a k)) +
+        (mult a u h k : ℤ) * (a + 1) ≤ pt by exact_mod_cast hpt,
+      show (e : ℤ) = p + Δ - pt by omega, Nat.cast_le (α := ℤ).mpr hj.le,
+      Nat.cast_nonneg (α := ℤ) (padicValInt 2 (node a k))]
+  rw [show gamma a u h Δ k j = ((2 ^ e : ℕ) : ℤ₍₂₎) * ⟨_, hmem⟩ from
+      Subtype.val_injective (by
+        push_cast; exact (mul_div_cancel₀ _ (by positivity : (2 : ℚ) ^ e ≠ 0)).symm),
+    map_mul, map_natCast, Nat.cast_pow, Nat.cast_ofNat, mul_right_comm, ← pow_add,
+    Nat.sub_add_cancel hlt.le, h2N, zero_mul]
 
 /-! ### The interpolation bridge -/
 
@@ -684,33 +575,23 @@ theorem exists_pval_interp_eq_add (hirr : Irreducible ((monicOf fl).map (Int.cas
       pval N fl (interp N fl ζl w) = (Lagrange.ringInterpolate univ ζ r).map π + C (2 ^ e) * g := by
   subst hlen
   have hvs : ((univ : Finset (Fin ζl.length)) : Set (Fin ζl.length)).Pairwise
-      fun i j => IsUnit (π (ζ i) - π (ζ j)) := fun i _ j _ hij => by
-    simp only
-    rw [← map_sub]; exact (hζ hij).map π
-  -- The native interpolant is the interpolant of the native values at the images of the nodes.
-  have hinv : ∀ i < ζl.length, val N fl (basisDen N fl ζl i) *
-      val N fl (inv N fl (basisDen N fl ζl i)) = 1 := fun i hi => by
-    refine val_mul_inv_of_isUnit hirr (isUnit_val_basisDen (v := ζl) ?_ ⟨i, hi⟩)
-    intro j k hjk
-    rw [hζl, hζl]
-    exact hvs (mem_univ _) (mem_univ _) hjk
+      fun i j => IsUnit (π (ζ i) - π (ζ j)) := fun _ _ _ _ hij => by
+    simpa [map_sub] using (hζ hij).map π
   have hnat : pval N fl (interp N fl ζl w) =
       Lagrange.ringInterpolate univ (fun i => π (ζ i)) fun i => val N fl (w.getD i []) := by
-    conv_lhs => rw [Lagrange.eq_ringInterpolate (f := pval N fl (interp N fl ζl w)) hvs (by
-      rw [card_univ, Fintype.card_fin]; exact degree_pval_interp_lt ζl w)]
-    congr 1 with i : 1
-    rw [← hζl, eval_pval_interp ζl w hinv i.isLt]
-  -- The image of the interpolant over `B` takes the values `π (r i)`.
-  have hdeg : ((Lagrange.ringInterpolate univ ζ r).map π).degree <
-      #(univ : Finset (Fin ζl.length)) :=
-    (degree_map_le).trans_lt (Lagrange.degree_ringInterpolate_lt r)
-  obtain ⟨g, hg⟩ := Lagrange.exists_ringInterpolate_eq_add hvs hdeg (π := 2 ^ e)
-    (r := fun i => val N fl (w.getD i [])) fun i _ => by
-      obtain ⟨c, hc⟩ := hw i
-      refine ⟨c, ?_⟩
-      rw [hc, eval_map, eval₂_at_apply,
-        Lagrange.eval_ringInterpolate_at_node (fun i _ j _ hij => hζ hij) r (mem_univ i)]
-  exact ⟨g, hnat.trans hg⟩
+    conv_lhs => rw [Lagrange.eq_ringInterpolate (f := pval N fl (interp N fl ζl w)) hvs
+      (by simpa using degree_pval_interp_lt ζl w)]
+    exact congrArg _ (funext fun i => by
+      rw [← hζl, eval_pval_interp ζl w (fun j hj => val_mul_inv_of_isUnit hirr
+        (isUnit_val_basisDen (fun k l hkl => by
+          dsimp only; rw [hζl, hζl]; exact hvs (mem_univ _) (mem_univ _) hkl) ⟨j, hj⟩)) i.isLt])
+  exact (Lagrange.exists_ringInterpolate_eq_add hvs
+    (degree_map_le.trans_lt (Lagrange.degree_ringInterpolate_lt r)) (π := 2 ^ e)
+    (r := fun i => val N fl (w.getD i [])) fun i _ =>
+      let ⟨c, hc⟩ := hw i
+      ⟨c, by rw [hc, eval_map, eval₂_at_apply,
+        Lagrange.eval_ringInterpolate_at_node (fun _ _ _ _ hij => hζ hij) r (mem_univ i)]⟩).imp
+    fun _ => hnat.trans
 
 /-! ### The Hermite quotient over `B` -/
 
@@ -757,33 +638,20 @@ theorem invOfUnit_hermiteBasis_comp {a k : ℕ} (u h : ℕ) (hk : k < 2 ^ (a + 1
           PowerSeries K) 1 =
       PowerSeries.map ((algebraMap ℚ K).comp (ℤ₍₂₎).subtype) (recipSeries a u h k) := by
   have ht := node_mem_recoveryNodes hk hkL
-  set φ : PowerSeries K := (((hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : K))
-    (taperMult u h) (node a k)).comp (C (node a k : K) + C (2 ^ (a + 1)) * X) : K[X]) :
-      PowerSeries K)
-  have hv : (fun q : ℤ => algebraMap ℚ K (q : ℚ)) = fun q : ℤ => (q : K) :=
-    funext fun q => map_intCast _ q
-  have hlin : (C (node a k : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).map (algebraMap ℚ K) =
-      C (node a k : K) + C (2 ^ (a + 1)) * X := by
-    rw [Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_C,
-      Polynomial.map_X, map_intCast, map_pow, map_ofNat]
-  have hφ : φ = PowerSeries.map (algebraMap ℚ K)
-      (((hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ)) (taperMult u h) (node a k)).comp
-        (C (node a k : ℚ) + C (2 ^ (a + 1)) * X) : ℚ[X]) : PowerSeries ℚ) := by
+  refine left_inv_eq_right_inv ((mul_comm _ _).trans (PowerSeries.mul_invOfUnit _ 1 (by
+    simp [Polynomial.constantCoeff_coe, coeff_zero_eq_eval_zero,
+      eval_hermiteBasis_self (pairwise_isUnit_sub _) ht]))) ?_
+  rw [show (((hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : K)) (taperMult u h)
+      (node a k)).comp (C (node a k : K) + C (2 ^ (a + 1)) * X) : K[X]) : PowerSeries K) =
+      PowerSeries.map (algebraMap ℚ K) (((hermiteBasis (recoveryNodes a) (fun q : ℤ => (q : ℚ))
+        (taperMult u h) (node a k)).comp (C (node a k : ℚ) + C (2 ^ (a + 1)) * X) : ℚ[X]) :
+          PowerSeries ℚ) by
     rw [← Polynomial.polynomial_map_coe, Polynomial.map_comp,
-      map_hermiteBasis _ (pairwise_isUnit_sub _) ht, hv, hlin]
-  have h1 : φ * PowerSeries.invOfUnit φ 1 = 1 :=
-    PowerSeries.mul_invOfUnit _ _ (by
-      rw [Polynomial.constantCoeff_coe, coeff_zero_eq_eval_zero, eval_comp, eval_add, eval_C,
-        eval_mul, eval_C, eval_X, mul_zero, add_zero,
-        eval_hermiteBasis_self (pairwise_isUnit_sub _) ht, Units.val_one])
-  have h2 : φ * PowerSeries.map ((algebraMap ℚ K).comp (ℤ₍₂₎).subtype) (recipSeries a u h k) =
-      1 := by
-    rw [hφ, PowerSeries.map_comp, RingHom.comp_apply, ← map_mul,
-      coe_hermiteBasis_comp_mul_recipSeries u h hk, map_one]
-  calc PowerSeries.invOfUnit φ 1
-      = PowerSeries.invOfUnit φ 1 * (φ * PowerSeries.map ((algebraMap ℚ K).comp (ℤ₍₂₎).subtype)
-          (recipSeries a u h k)) := by rw [h2, mul_one]
-    _ = _ := by rw [← mul_assoc, mul_comm _ φ, h1, one_mul]
+      map_hermiteBasis _ (pairwise_isUnit_sub _) ht, Polynomial.map_add, Polynomial.map_mul,
+      Polynomial.map_C, Polynomial.map_C, Polynomial.map_X]
+    simp only [map_intCast, map_pow, map_ofNat],
+    PowerSeries.map_comp, RingHom.comp_apply, ← map_mul,
+    coe_hermiteBasis_comp_mul_recipSeries u h hk, map_one]
 
 /-- **The Hermite quotient over `B`.** For a polynomial `P` over `B`, the Hermite quotient over
 `K` at the node of index `k` is the image of the truncation below `z ^ q_t` of the product of `P`
@@ -840,10 +708,10 @@ theorem two_pow_mul_recoverFromValues (B : Subring K) (hB : ∀ c ∈ ℤ₍₂�
       (node_mem_recoveryNodes hk' hkL), nodeSum, AddSubmonoidClass.coe_finsetSum, mul_sum,
     mul_sum]
   refine sum_congr rfl fun j hj => ?_
-  have hγ := coe_gamma (u := u) (h := h) hk' (le_of_lt_mult hk' hkL (mem_range.mp hj) hΔ)
-  have hint : ((integerHom B hB (gamma a u h Δ k j) : B) : K) =
-      algebraMap ℚ K ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) := rfl
-  rw [Subring.coe_mul, hint, hγ, Subring.coe_subtype]
+  rw [Subring.coe_mul, show ((integerHom B hB (gamma a u h Δ k j) : B) : K) =
+      algebraMap ℚ K ((gamma a u h Δ k j : ℤ₍₂₎) : ℚ) from rfl,
+    coe_gamma (u := u) (h := h) hk' (le_of_lt_mult hk' hkL (mem_range.mp hj) hΔ),
+    Subring.coe_subtype]
   simp only [map_mul, map_pow, map_ofNat]
   ring
 
@@ -853,9 +721,7 @@ theorem val_foldl_range (F : List ℕ → ℕ → List ℕ) (g : ℕ → Ring N 
     val N fl ((List.range m).foldl F c) = val N fl c + ∑ k ∈ range m, g k := by
   induction m with
   | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, hF, ih,
-      sum_range_succ, add_assoc]
+  | succ m ih => simp [List.range_succ, hF, ih, sum_range_succ, add_assoc]
 
 /-- **The native contribution of a node is correct**: if the native values agree with the
 images of `r i` modulo `2 ^ p_t`, where `p + 6 h D_t + q_t (a + 1) ≤ p_t`, then the native
@@ -876,40 +742,23 @@ theorem val_nodeTerm (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMo
   · simp [nodeTerm, nodeSum, h0]
   obtain ⟨g, hg⟩ := exists_pval_interp_eq_add hirr π ζ hζ ζl hlen hζl r w pt (hw hpos)
   set ρ := π.comp (integerHom B hB)
-  set P := Lagrange.ringInterpolate univ ζ r
-  have hcoef (l : ℕ) :
-      val N fl ((interp N fl ζl w).getD l []) = π (P.coeff l) + 2 ^ pt * g.coeff l := by
-    rw [← coeff_pval, hg, coeff_add, coeff_map, coeff_C_mul]
-  rw [nodeTerm, val_foldl_range _ (fun j => val N fl (coeffMult N fl a u h Δ k j) *
-      val N fl ((tmul N fl (mult a u h k) (interp N fl ζl w)
-        (recip N fl a u h k (mult a u h k))).getD j []))
-      (fun S j => by rw [val_add, val_mul]), val_zero, zero_add, nodeSum, map_sum]
+  rw [nodeTerm, val_foldl_range _ _ (fun _ _ => by rw [val_add, val_mul]), val_zero, zero_add,
+    nodeSum, map_sum]
   refine sum_congr rfl fun j hj => ?_
   have hj' := mem_range.mp hj
-  have hconv : π (PowerSeries.coeff j ((P : PowerSeries B) *
-      PowerSeries.map (integerHom B hB) (recipSeries a u h k))) =
-        ∑ l ∈ range (j + 1),
-          π (P.coeff l) * ρ (PowerSeries.coeff (j - l) (recipSeries a u h k)) := by
-    rw [PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun l m =>
-      PowerSeries.coeff l (P : PowerSeries B) *
-        PowerSeries.coeff m (PowerSeries.map (integerHom B hB) (recipSeries a u h k))), map_sum]
-    refine sum_congr rfl fun l _ => ?_
-    rw [Polynomial.coeff_coe, PowerSeries.coeff_map, map_mul]
-    rfl
-  have htsum : ∑ l ∈ range (j + 1), val N fl ((interp N fl ζl w).getD l []) *
-        val N fl ((recip N fl a u h k (mult a u h k)).getD (j - l) []) =
-      ∑ l ∈ range (j + 1), (π (P.coeff l) + 2 ^ pt * g.coeff l) *
-        ρ (PowerSeries.coeff (j - l) (recipSeries a u h k)) :=
-    sum_congr rfl fun l hl => by
-      have := mem_range.mp hl
-      rw [hcoef l, val_recip hirr ρ hk (by omega)]
-  have hkill : ρ (gamma a u h Δ k j) * 2 ^ pt = 0 :=
-    gamma_mul_two_pow_eq_zero ρ hk hkL hj' (le_of_lt_mult hk hkL hj' hΔ) (hpt hpos) hN
-  rw [val_coeffMult hirr ρ hk j, val_tmul _ _ hj', htsum, map_mul, hconv]
-  simp only [add_mul, sum_add_distrib, mul_add, mul_assoc]
-  rw [← mul_sum, ← mul_assoc, hkill, zero_mul, add_zero]
+  rw [val_coeffMult hirr ρ hk j, val_tmul _ _ hj', map_mul, PowerSeries.coeff_mul,
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun l m =>
+      PowerSeries.coeff l ((Lagrange.ringInterpolate univ ζ r : B[X]) : PowerSeries B) *
+        PowerSeries.coeff m (PowerSeries.map (integerHom B hB) (recipSeries a u h k))),
+    map_sum, sum_congr rfl fun l hl => by
+      rw [← coeff_pval, hg, coeff_add, coeff_map, coeff_C_mul,
+        val_recip hirr ρ hk (by have := mem_range.mp hl; omega)]]
+  simp only [add_mul, sum_add_distrib, mul_add, mul_assoc, Polynomial.coeff_coe,
+    PowerSeries.coeff_map, map_mul]
+  rw [← mul_sum, ← mul_assoc,
+    gamma_mul_two_pow_eq_zero ρ hk hkL hj' (le_of_lt_mult hk hkL hj' hΔ) (hpt hpos) hN,
+    zero_mul, add_zero]
   rfl
-
 
 /-- **Native recovery computes the mathematical recovery modulo `2 ^ p`.** Let `π : B → A_N`,
 `N = p + Δ`, be a ring homomorphism, with `Δ ≥ (a + 1) ∑_t q_t`. Let the native points `ζl`
@@ -933,21 +782,20 @@ theorem val_recover (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod
     {R : B} (hR : recoverFromValues B a u h ζ v = R) :
     val p fl (recover p Δ fl a u h ζl W) = reduce (Nat.le_add_right p Δ) fl (π R) := by
   refine val_shiftDown ?_
-  have hsum := two_pow_mul_recoverFromValues B hB hΔ ζ v
-  rw [hR] at hsum
-  have hsum' : (2 : B) ^ Δ * R = _ := Subtype.val_injective (by push_cast; exact hsum)
+  have hsum' : (2 : B) ^ Δ * R = _ :=
+    Subtype.val_injective (by push_cast; exact hR ▸ two_pow_mul_recoverFromValues B hB hΔ ζ v)
   rw [← map_ofNat π, ← map_pow, ← map_mul, hsum',
     val_foldl_range _ (fun k => if k = 2 ^ a then 0 else
-      val (p + Δ) fl (nodeTerm (p + Δ) fl a u h Δ ζl k (W.getD k []))) (fun S k => by
-        split_ifs <;> simp [val_add]), val_zero, zero_add, map_sum]
+      val (p + Δ) fl (nodeTerm (p + Δ) fl a u h Δ ζl k (W.getD k [])))
+      (fun _ _ => by split_ifs <;> simp [val_add]), val_zero, zero_add, map_sum]
   refine sum_congr rfl fun k hk => ?_
-  have hk' := mem_range.mp hk
   split_ifs with hkL
-  · rw [map_zero]
-  have ht := node_mem_recoveryNodes hk' hkL
-  exact val_nodeTerm hirr B hB π hk' hkL hΔ rfl
-    (fun hq => by rw [mult_eq u h hk'] at hq ⊢; exact hpt _ ht hq) ζ hζ ζl hlen hζl _ _
-    (hW k hk' hkL)
+  · exact map_zero π |>.symm
+  exact val_nodeTerm hirr B hB π (mem_range.mp hk) hkL hΔ rfl
+    (fun hq => by
+      rw [mult_eq u h (mem_range.mp hk)] at hq ⊢
+      exact hpt _ (node_mem_recoveryNodes (mem_range.mp hk) hkL) hq)
+    ζ hζ ζl hlen hζl _ _ (hW k (mem_range.mp hk) hkL)
 
 /-- **Native recovery is correct modulo `2 ^ p`.** Under the hypotheses of
 `NativeRecovery.val_recover`, if the recovered value agrees with an element `x` of `B` modulo
@@ -968,11 +816,10 @@ theorem val_recover_of_eq_add
       val (p + Δ) fl ((W.getD k []).getD i []) = π (v (node a k) i) + 2 ^ pt (node a k) * c)
     (x : B) {b : K} (hb : b ∈ B) (hx : recoverFromValues B a u h ζ v = (x : K) + 2 ^ p * b) :
     val p fl (recover p Δ fl a u h ζl W) = reduce (Nat.le_add_right p Δ) fl (π x) := by
-  have hR : recoverFromValues B a u h ζ v = ((x + 2 ^ p * ⟨b, hb⟩ : B) : K) := by
-    rw [hx]; push_cast; rfl
-  have h2p : (2 : Ring p fl) ^ p = ((2 ^ p : ℕ) : Ring p fl) := by push_cast; rfl
-  rw [val_recover hirr B hB π hΔ pt hpt ζ hζ ζl hlen hζl v W hW hR]
-  simp only [map_add, map_mul, map_pow, map_ofNat, h2p, natCast_two_pow, zero_mul, add_zero]
+  rw [val_recover hirr B hB π hΔ pt hpt ζ hζ ζl hlen hζl v W hW
+    (R := x + 2 ^ p * ⟨b, hb⟩) (by rw [hx]; push_cast; rfl)]
+  have h2p : (2 : Ring p fl) ^ p = 0 := by exact_mod_cast natCast_two_pow (p := p) (fl := fl)
+  simp [map_ofNat, h2p]
 
 end Hermite
 
@@ -983,10 +830,6 @@ section PolyTime
 open Turing.MultiTapeTM
 
 variable {α : Type} {encIn : α ↪ List Bool}
-
-private theorem length_encList_mul_le (N : ℕ) (fl c d : List ℕ) :
-    (encList encNat (mul N fl c d)).length ≤ fl.length * (2 * N + 1) :=
-  length_encList_le (length_mul N fl c d) fun _ h => lt_of_mem_mul h
 
 private theorem length_encList_add_le (N : ℕ) (fl c d : List ℕ) :
     (encList encNat (add N fl c d)).length ≤ fl.length * (2 * N + 1) :=
@@ -999,12 +842,11 @@ attribute [local fun_prop] computableInPolyTime_zero
 theorem computableInPolyTime_twoVal {b d : α → ℕ} (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary) :
     ComputableInPolyTime (fun x => twoVal (b x) (d x)) encIn encUnary := by
-  have htest : ComputableInPolyTime (fun q : α × ℕ => decide (d q.1 % 2 ^ (q.2 + 1) = 0))
-      (encProd encIn encUnary) encBool :=
-    ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-        (by polytime))
-      (by polytime)
+  have := ComputableInPolyTime.decide_eq'
+    (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.unary_to_binary.comp
+      (g := fun q : α × ℕ => d q.1) (by polytime)) (by polytime : ComputableInPolyTime
+        (fun q : α × ℕ => 2 ^ (q.2 + 1)) (encProd encIn encUnary) encNat))
+    (by polytime : ComputableInPolyTime (fun _ : α × ℕ => 0) (encProd encIn encUnary) encNat)
   polytime [twoVal]
 
 /-- `2 ^ (a + 1)` in unary, from `2 ^ a` in unary. -/
@@ -1050,21 +892,9 @@ theorem computableInPolyTime_multSum {a u h k : α → ℕ}
     (hu : ComputableInPolyTime u encIn encUnary) (hh : ComputableInPolyTime h encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => multSum (a x) (u x) (h x) (k x)) encIn encUnary := by
-  have := liftTwoPow (encB := encUnary) (encC := encUnary) hL
-  have hfold : ComputableInPolyTime
-      (fun x => (others (a x) (k x)).foldl (fun s k' => s + mult (a x) (u x) (h x) k') 0)
-      encIn encUnary :=
-    ComputableInPolyTime.foldlWithInput_of_bounded_growth
-      (encA := encUnary) (encL := encList encUnary) (by polytime)
-      ⟨by polytime, by polytime, inferInstance, inferInstance⟩
-      ⟨(ComputableInPolyTime.polyBounded hh).mul (ComputableInPolyTime.polyBounded hu),
-        fun x s k' _ => by
-          have : mult (a x) (u x) (h x) k' ≤ h x * u x :=
-            Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-          simp only [encUnary_apply, List.length_replicate]
-          omega⟩
-  refine hfold.of_enc_eq fun x => ?_
-  rw [multSum, foldl_add_eq, zero_add]
+  have : ComputableInPolyTime (fun p : α × ℕ => 2 ^ a p.1) (encProd encIn encUnary) encUnary :=
+    hL.comp (by polytime)
+  polytime [multSum]
 
 /-- **Integer differences as constants are polynomial-time**, with `x, y` in unary. -/
 @[fun_prop]
@@ -1096,19 +926,13 @@ theorem computableInPolyTime_geom {N J : α → ℕ} {fl c : α → List ℕ}
     ComputableInPolyTime (fun x => geom (N x) (fl x) (J x) (c x)) encIn encPoly := by
   polytime [geom]
 
-theorem mulGeomPow_succ (N : ℕ) (fl : List ℕ) (J : ℕ) (c : List ℕ) (m : ℕ)
-    (R : List (List ℕ)) :
-    mulGeomPow N fl J c (m + 1) R = tmul N fl J (mulGeomPow N fl J c m R) (geom N fl J c) := by
-  rw [mulGeomPow, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-    ← mulGeomPow]
-
 /-- A multiplication by a power of a geometric series is the input or a truncated product. -/
 theorem mulGeomPow_eq_or (N : ℕ) (fl : List ℕ) (J : ℕ) (c : List ℕ) (m : ℕ)
     (R : List (List ℕ)) : mulGeomPow N fl J c m R = R ∨
       ∃ R', mulGeomPow N fl J c m R = tmul N fl J R' (geom N fl J c) := by
-  rcases m with _ | m
-  · exact Or.inl (by simp [mulGeomPow])
-  · exact Or.inr ⟨_, mulGeomPow_succ N fl J c m R⟩
+  cases m with
+  | zero => exact Or.inl rfl
+  | succ m => exact Or.inr ⟨_, mulGeomPow_succ N fl J c m R⟩
 
 /-- The encoded length of a truncated product is bounded. -/
 private theorem length_encPoly_tmul_le (N : ℕ) (fl : List ℕ) (J : ℕ) (P R : List (List ℕ)) :
@@ -1128,13 +952,12 @@ theorem computableInPolyTime_mulGeomPow {N J m : α → ℕ} {fl c : α → List
     (hm : ComputableInPolyTime m encIn encUnary)
     (hR : ComputableInPolyTime R encIn encPoly) :
     ComputableInPolyTime (fun x => mulGeomPow (N x) (fl x) (J x) (c x) (m x) (R x)) encIn
-      encPoly := by
-  exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
+      encPoly :=
+  ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary) hR
     ⟨by polytime, by polytime, inferInstance, inferInstance⟩
-    ⟨polyBounded_polyLength hN hfl hJ.polyBounded, fun x R _ _ => by
-      have := length_encPoly_tmul_le (N x) (fl x) (J x) R (geom (N x) (fl x) (J x) (c x))
-      omega⟩
+    ⟨polyBounded_polyLength hN hfl hJ.polyBounded, fun _ _ _ _ =>
+      (length_encPoly_tmul_le ..).trans (Nat.le_add_left _ _)⟩
 
 /-- **The truncated reciprocal of `E_t(t + α z)` is polynomial-time**, given `2 ^ a` in
 unary. -/
@@ -1152,13 +975,9 @@ theorem computableInPolyTime_recip {N a u h k J : α → ℕ} {fl : α → List 
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary) (by polytime)
     ⟨by polytime, by polytime, inferInstance, inferInstance⟩
-    ⟨polyBounded_polyLength hN hfl hJ.polyBounded, fun x R k' _ => by
-      rcases mulGeomPow_eq_or (N x) (fl x) (J x) (slopeConst (N x) (fl x) (a x) (k x) k')
-        (mult (a x) (u x) (h x) k') R with h0 | ⟨R', h1⟩
-      · rw [h0]; omega
-      · have := length_encPoly_tmul_le (N x) (fl x) (J x) R'
-          (geom (N x) (fl x) (J x) (slopeConst (N x) (fl x) (a x) (k x) k'))
-        rw [h1]; omega⟩
+    ⟨polyBounded_polyLength hN hfl hJ.polyBounded, fun _ _ _ _ =>
+      (mulGeomPow_eq_or ..).elim (fun h0 => by simp [h0]) fun ⟨_, h1⟩ =>
+        h1 ▸ (length_encPoly_tmul_le ..).trans (Nat.le_add_left _ _)⟩
 
 /-- **The products `∏_q (-q c_q) ^ (q_q)` are polynomial-time**, given `2 ^ a` in unary. -/
 @[fun_prop]
@@ -1175,8 +994,8 @@ theorem computableInPolyTime_basisNum {N a u h k : α → ℕ} {fl : α → List
   exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary) (by polytime)
     ⟨by polytime, by polytime, inferInstance, inferInstance⟩
-    ⟨polyBounded_reducedLength hN hfl, fun x acc k' _ =>
-      (length_encList_mul_le _ _ _ _).trans (Nat.le_add_left _ _)⟩
+    ⟨polyBounded_reducedLength hN hfl, fun _ _ _ _ =>
+      (length_encList_le (length_mul ..) fun _ h => lt_of_mem_mul h).trans (Nat.le_add_left _ _)⟩
 
 /-- **The multipliers are polynomial-time**, given `2 ^ a` in unary. -/
 @[fun_prop]
@@ -1231,21 +1050,13 @@ theorem computableInPolyTime_recover {p Δ a u h : α → ℕ} {fl : α → List
       encIn (encList encNat) := by
   have := twoPowSuccPolyTime hL
   have := liftTwoPow (encB := encList encNat) (encC := encUnary) hL
-  have hN : ComputableInPolyTime (fun x => p x + Δ x) encIn encUnary := by polytime
-  have hfold : ComputableInPolyTime
-      (fun x => (List.range (2 ^ (a x + 1))).foldl (fun S k =>
-        if k = 2 ^ a x then S else add (p x + Δ x) (fl x) S
-          (nodeTerm (p x + Δ x) (fl x) (a x) (u x) (h x) (Δ x) (ζ x) k ((W x).getD k [])))
-        (zero (fl x)))
-      encIn (encList encNat) :=
-    ComputableInPolyTime.foldlWithInput_of_bounded_growth
-      (encA := encUnary) (encL := encList encUnary) (by polytime)
-      ⟨by polytime, by polytime, inferInstance, inferInstance⟩
-      ⟨polyBounded_reducedLength hN hfl, fun x S k _ => by
-        split
-        · omega
-        · exact (length_encList_add_le _ _ _ _).trans (Nat.le_add_left _ _)⟩
-  polytime [recover]
+  exact computableInPolyTime_shiftDown hΔ (ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    (encA := encUnary) (encL := encList encUnary) (by polytime)
+    ⟨by polytime, by polytime, inferInstance, inferInstance⟩
+    ⟨polyBounded_reducedLength (p := fun x => p x + Δ x) (by polytime) hfl, fun _ _ _ _ => by
+      split_ifs
+      · omega
+      · exact (length_encList_add_le ..).trans (Nat.le_add_left _ _)⟩)
 
 /-- **Storing a value is polynomial-time**, with the node index in unary. -/
 @[fun_prop]

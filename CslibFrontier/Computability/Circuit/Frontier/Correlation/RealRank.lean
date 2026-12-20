@@ -134,63 +134,37 @@ theorem sq_weightedSum_quadForm_mul_le_rank
         2 ^ (Q + Qᵀ).cutRank X ≤
       M.rank * (∑ x, F x ^ 2) * 2 ^ Fintype.card ι := by
   intro e M
-  let eX : (X → Bool) ≃ (X → ZMod 2) :=
-    Equiv.piCongrRight fun _ => boolEquivZMod2
-  let eY : (↥Xᶜ → Bool) ≃ (↥Xᶜ → ZMod 2) :=
-    Equiv.piCongrRight fun _ => boolEquivZMod2
+  let eX : (X → Bool) ≃ (X → ZMod 2) := Equiv.piCongrRight fun _ => boolEquivZMod2
+  let eY : (↥Xᶜ → Bool) ≃ (↥Xᶜ → ZMod 2) := Equiv.piCongrRight fun _ => boolEquivZMod2
+  let eZ := e.trans (Equiv.prodCongr eX eY)
   let C := (Q + Qᵀ).submatrix ((↑) : X → ι) ((↑) : ↥Xᶜ → ι)
-  let g : (X → ZMod 2) → ℝ := fun u =>
-    (-1) ^ (u ⬝ᵥ Q.submatrix ((↑) : X → ι) ((↑) : X → ι) *ᵥ u).val
-  let h : (↥Xᶜ → ZMod 2) → ℝ := fun w =>
-    (-1) ^ (w ⬝ᵥ Q.submatrix ((↑) : ↥Xᶜ → ι) ((↑) : ↥Xᶜ → ι) *ᵥ w).val
+  let g (u : X → ZMod 2) : ℝ := (-1) ^ (u ⬝ᵥ Q.submatrix (↑) (↑) *ᵥ u).val
+  let h (w : ↥Xᶜ → ZMod 2) : ℝ := (-1) ^ (w ⬝ᵥ Q.submatrix (↑) (↑) *ᵥ w).val
   set Mz : Matrix (X → ZMod 2) (↥Xᶜ → ZMod 2) ℝ := M.submatrix eX.symm eY.symm
+  have hF (x : ι → Bool) : Mz (eZ x).1 (eZ x).2 = F x := by simp [Mz, M, eZ, eX, eY]
   have hsum : (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) =
-      -∑ u : X → ZMod 2, ∑ w : ↥Xᶜ → ZMod 2,
-        Mz u w * g u * h w * (-1 : ℝ) ^ (u ⬝ᵥ C *ᵥ w).val := by
+      -∑ u, ∑ w, Mz u w * g u * h w * (-1 : ℝ) ^ (u ⬝ᵥ C *ᵥ w).val := by
     rw [← Fintype.sum_prod_type', ← Finset.sum_neg_distrib]
-    refine Fintype.sum_equiv (e.trans (Equiv.prodCongr eX eY)) _ _ fun x => ?_
-    simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd]
-    have hq := dotProduct_mulVec_self_eq_add Q X fun i => BitString.bitVal (ZMod 2) (x i)
-    have hs : (if BitString.quadForm Q x then (1 : ℝ) else -1) =
+    refine Fintype.sum_equiv eZ _ _ fun x => ?_
+    rw [hF, show (if BitString.quadForm Q x then (1 : ℝ) else -1) =
         -(-1 : ℝ) ^ ((fun i => BitString.bitVal (ZMod 2) (x i)) ⬝ᵥ
-          Q *ᵥ fun i => BitString.bitVal (ZMod 2) (x i)).val := by
-      rw [BitString.neg_one_pow_val_eq]
-      split_ifs <;> simp_all
-    have hF : Mz (eX (e x).1) (eY (e x).2) = F x := by
-      simp only [Mz, submatrix_apply, Equiv.symm_apply_apply, M]
-      change F (e.symm ((e x).1, (e x).2)) = F x
-      rw [Prod.mk.eta, e.symm_apply_apply]
-    rw [hs, hF, hq, ZMod.neg_one_pow_val_add, ZMod.neg_one_pow_val_add]
-    have hg_eq : X.domRestrict (fun i => BitString.bitVal (ZMod 2) (x i)) = eX (e x).1 := rfl
-    have hh_eq : Xᶜ.domRestrict (fun i => BitString.bitVal (ZMod 2) (x i)) = eY (e x).2 := rfl
-    rw [hg_eq, hh_eq]
+          Q *ᵥ fun i => BitString.bitVal (ZMod 2) (x i)).val by
+        rw [BitString.neg_one_pow_val_eq]
+        split_ifs <;> simp_all,
+      dotProduct_mulVec_self_eq_add Q X]
+    simp only [ZMod.neg_one_pow_val_add]
+    rw [show X.domRestrict (fun i => BitString.bitVal (ZMod 2) (x i)) = (eZ x).1 from rfl,
+      show Xᶜ.domRestrict (fun i => BitString.bitVal (ZMod 2) (x i)) = (eZ x).2 from rfl]
     dsimp only [g, h, C]
     ring
-  have hL := Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le C Mz g h
-    (fun _ => by simp [g]) (fun _ => by simp [h])
-  have hCR : (2 : ℝ) ^ C.rank = 2 ^ (Q + Qᵀ).cutRank X := by
-    rw [((Q + Qᵀ).cutRank_eq_rank X).symm]
-  have hMrank : Mz.rank = M.rank := Matrix.rank_submatrix _ eX.symm eY.symm
-  have hsq : (∑ u, ∑ w, Mz u w ^ 2) = ∑ x, F x ^ 2 := by
-    symm
-    rw [← Fintype.sum_prod_type']
-    refine Fintype.sum_equiv (e.trans (Equiv.prodCongr eX eY)) _ _ fun x => ?_
-    simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd,
-      Mz, submatrix_apply, Equiv.symm_apply_apply, M]
-    change F x ^ 2 = F (e.symm ((e x).1, (e x).2)) ^ 2
-    rw [Prod.mk.eta, e.symm_apply_apply]
-  have hn : Fintype.card X + Fintype.card ↥Xᶜ = Fintype.card ι := by
-    rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card,
-      Nat.card_coe_set_eq, Nat.card_coe_set_eq]
-    exact ncard_add_ncard_compl X
-  rw [hsum, neg_sq, ← hCR]
-  refine hL.trans_eq ?_
-  rw [hMrank, hsq]
-  calc
-    (M.rank : ℝ) * (∑ x, F x ^ 2) * 2 ^ Fintype.card X * 2 ^ Fintype.card ↥Xᶜ =
-        (M.rank : ℝ) * (∑ x, F x ^ 2) *
-          (2 ^ Fintype.card X * 2 ^ Fintype.card ↥Xᶜ) := by ring
-    _ = _ := by rw [← pow_add, hn]
+  rw [hsum, neg_sq, (Q + Qᵀ).cutRank_eq_rank X]
+  refine (Matrix.sq_sum_matrix_bilinear_mul_two_pow_rank_le C Mz g h
+    (fun _ => by simp [g]) (fun _ => by simp [h])).trans_eq ?_
+  rw [Matrix.rank_submatrix, (Fintype.sum_prod_type' _).symm.trans
+      (Fintype.sum_equiv eZ _ _ fun x => by rw [hF]).symm,
+    mul_assoc _ ((2 : ℝ) ^ _), ← pow_add,
+    show Fintype.card X + Fintype.card ↥Xᶜ = Fintype.card ι from by
+      simpa only [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq] using ncard_add_ncard_compl X]
 
 open Classical in
 /-- **Rank--Frobenius correlation with approximation error.** For any quadratic form `Q` over `𝔽₂`,
@@ -208,26 +182,19 @@ theorem abs_correlation_quadForm_mul_card_le_of_weightedRank
       E₁ + √(M.rank * P * C / 2 ^ (Q + Qᵀ).cutRank X) := by
   intro e M E₁ P C
   let W := ∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x
-  have herr : |correlation {x | BitString.quadForm Q x} T * C - W| ≤ E₁ := by
-    rw [correlation_mul_card_eq_sum, ← Finset.sum_sub_distrib]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x _ => ?_)
-    have hsigned :
-        (if x ∈ {x | BitString.quadForm Q x} ↔ x ∈ T then (1 : ℝ) else -1) =
-          (if BitString.quadForm Q x then (1 : ℝ) else -1) *
-            (if x ∈ T then (1 : ℝ) else -1) := by
-      by_cases hq : BitString.quadForm Q x = true <;> by_cases ht : x ∈ T <;> simp [hq, ht]
-    rw [hsigned, ← mul_sub, abs_mul,
-      show |if BitString.quadForm Q x then (1 : ℝ) else -1| = 1 by split_ifs <;> norm_num,
-      one_mul]
-  have hW : |W| ≤ √(M.rank * P * C / 2 ^ (Q + Qᵀ).cutRank X) := by
-    have H := sq_weightedSum_quadForm_mul_le_rank Q X F
-    have hC : (2 : ℝ) ^ Fintype.card ι = C := by simp [C, Fintype.card_bool]
-    rw [hC] at H
-    apply Real.le_sqrt_of_sq_le
-    rw [sq_abs, le_div_iff₀ (by positivity)]
-    exact H
-  simpa only [C, sub_add_cancel, abs_mul, Nat.abs_cast] using
-    (abs_add_le _ _).trans (add_le_add herr hW)
+  conv_lhs =>
+    rw [← abs_of_nonneg (a := C) (Nat.cast_nonneg _), ← abs_mul,
+      ← sub_add_cancel (correlation {x | BitString.quadForm Q x} T * C) W]
+  refine (abs_add_le _ _).trans (add_le_add ?_ (Real.le_sqrt_of_sq_le ?_))
+  · rw [correlation_mul_card_eq_sum, ← Finset.sum_sub_distrib]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x _ => sq_le_sq.mp ?_)
+    by_cases hq : BitString.quadForm Q x = true <;> by_cases ht : x ∈ T <;>
+      simp only [hq, ht, Set.mem_ofPred_eq, iff_true, iff_false, Bool.false_eq_true,
+        not_true_eq_false, ↓reduceIte] <;>
+      exact le_of_eq (by ring)
+  · rw [sq_abs, le_div_iff₀ (by positivity)]
+    simpa only [C, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] using
+      sq_weightedSum_quadForm_mul_le_rank Q X F
 
 open Classical in
 /-- **Second-moment rank--Frobenius correlation bound.** Bounding each `F x ^ 2` by
@@ -244,28 +211,15 @@ theorem abs_correlation_quadForm_mul_card_le_of_weightedRankSecondMoment
     |correlation {x | BitString.quadForm Q x} T| * C ≤
       E₁ + √(M.rank * (C + 2 * E₁ + E₂) * C / 2 ^ (Q + Qᵀ).cutRank X) := by
   intro e M E₁ E₂ C
-  have hP : ∑ x, F x ^ 2 ≤ C + 2 * E₁ + E₂ := by
-    calc
-      ∑ x, F x ^ 2 ≤
-          ∑ x, (1 + 2 * |(if x ∈ T then (1 : ℝ) else -1) - F x| +
-            |(if x ∈ T then (1 : ℝ) else -1) - F x| ^ 2) := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        let s : ℝ := if x ∈ T then 1 else -1
-        have hs : |s| = 1 := by simp [s, apply_ite abs]
-        have hF : |F x| ≤ 1 + |s - F x| := by
-          have := abs_sub s (s - F x)
-          rw [sub_sub_cancel, hs] at this
-          exact this
-        calc
-          F x ^ 2 = |F x| ^ 2 := (sq_abs _).symm
-          _ ≤ (1 + |s - F x|) ^ 2 := (sq_le_sq₀ (by positivity) (by positivity)).mpr hF
-          _ = _ := by dsimp only [s]; ring
-      _ = _ := by
-        simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const,
-          Finset.card_univ, nsmul_eq_mul, mul_one]
-        rfl
   refine (abs_correlation_quadForm_mul_card_le_of_weightedRank Q T X F).trans ?_
   gcongr
+  refine (Finset.sum_le_sum fun x _ => show F x ^ 2 ≤
+      1 + 2 * |(if x ∈ T then (1 : ℝ) else -1) - F x| +
+        |(if x ∈ T then (1 : ℝ) else -1) - F x| ^ 2 by
+      split_ifs <;> simp only [sq_abs] <;>
+        nlinarith [neg_le_abs (1 - F x), le_abs_self (-1 - F x)]).trans_eq ?_
+  simp only [C, E₁, E₂, Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const,
+    Finset.card_univ, nsmul_eq_mul, mul_one]
 
 open Classical in
 omit [DecidableEq ι] in
@@ -277,42 +231,22 @@ theorem sq_correlation_quadForm_mul_le_rank_signMatrix
     (Q : Matrix ι ι (ZMod 2)) (T : Set (ι → Bool)) (X : Set ι) :
     correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
       (Communication.signMatrix ℝ (cutFun T X)).rank := by
-  let S := {x : ι → Bool | BitString.quadForm Q x}
   let F : (ι → Bool) → ℝ := fun x => if x ∈ T then 1 else -1
-  let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
-  let M : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ :=
-    Matrix.of fun p q => F (e.symm (p, q))
-  let N : ℝ := Fintype.card (ι → Bool)
-  have H := sq_weightedSum_quadForm_mul_le_rank Q X F
-  change (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) ^ 2 *
-    2 ^ (Q + Qᵀ).cutRank X ≤ (M.rank : ℝ) * (∑ x, F x ^ 2) *
-      2 ^ Fintype.card ι at H
-  have hsum : (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) =
-      correlation S T * N := by
-    rw [correlation_mul_card_eq_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    by_cases hq : BitString.quadForm Q x = true <;>
-      by_cases ht : x ∈ T <;> simp [S, F, hq, ht]
-  have hsq : (∑ x, F x ^ 2) = N := by
-    have h1 (x) : F x ^ 2 = 1 := by
-      simp only [F]
-      split_ifs <;> norm_num
-    simp_rw [h1, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-    rfl
-  have hM : M = -(Communication.signMatrix ℝ (cutFun T X)) := by
-    ext p q
-    simp only [M, F, Matrix.of_apply, Matrix.neg_apply, Communication.signMatrix_apply,
+  have H := abs_correlation_quadForm_mul_card_le_of_weightedRank Q T X F
+  have hM : (Matrix.of fun (p : X → Bool) (q : ↥Xᶜ → Bool) =>
+      F ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (p, q))) =
+      -Communication.signMatrix ℝ (cutFun T X) := Matrix.ext fun p q => by
+    simp only [F, Matrix.of_apply, Matrix.neg_apply, Communication.signMatrix_apply,
       cutFun_eq_true_iff]
     split_ifs <;> norm_num
-  have hn : N = 2 ^ Fintype.card ι := by simp [N, Fintype.card_bool]
-  rw [hsum, hsq, hM, Cslib.ForMathlib.Matrix.rank_neg, ← hn] at H
-  have hNN : 0 < N * N := by rw [hn]; positivity
-  apply le_of_mul_le_mul_right _ hNN
-  calc
-    correlation S T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X * (N * N) =
-        (correlation S T * N) ^ 2 * 2 ^ (Q + Qᵀ).cutRank X := by ring
-    _ ≤ (Communication.signMatrix ℝ (cutFun T X)).rank * N * N := H
-    _ = (Communication.signMatrix ℝ (cutFun T X)).rank * (N * N) := by ring
+  simp only [F, sub_self, abs_zero, Finset.sum_const_zero, zero_add, hM,
+    Cslib.ForMathlib.Matrix.rank_neg, apply_ite (· ^ 2), one_pow, neg_sq, ite_self,
+    Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] at H
+  rw [Real.le_sqrt (by positivity) (by positivity), mul_pow, sq_abs,
+    le_div_iff₀ (by positivity)] at H
+  refine le_of_mul_le_mul_right ?_
+    (sq_pos_of_pos (by positivity : (0 : ℝ) < Fintype.card (ι → Bool)))
+  simpa only [mul_right_comm, ← sq, mul_assoc] using H
 
 open Classical in
 omit [DecidableEq ι] in
@@ -371,61 +305,43 @@ private theorem cutFun_andXorSet (p : andXorCut → Bool) (q : ↥andXorCutᶜ �
       Basis.andXorMatrix (andXorLeftEquiv p) (andXorRightEquiv q) := by
   classical
   rw [Bool.eq_iff_iff, cutFun_eq_true_iff]
-  simp only [andXorSet, mem_ofPred_eq]
-  let e := Equiv.piEquivPiSubtypeProd (· ∈ andXorCut) fun _ => Bool
-  have h0 : e.symm (p, q) 0 = p ⟨0, by simp [andXorCut]⟩ :=
-    dite_eq_left (by simp [andXorCut])
-  have h1 : e.symm (p, q) 1 = p ⟨1, by simp [andXorCut]⟩ :=
-    dite_eq_left (by simp [andXorCut])
-  have h2 : e.symm (p, q) 2 = q ⟨2, by simp [andXorCut]⟩ :=
-    dite_eq_right (by simp [andXorCut])
-  have h3 : e.symm (p, q) 3 = q ⟨3, by simp [andXorCut]⟩ :=
-    dite_eq_right (by simp [andXorCut])
-  change Basis.andXorMatrix (e.symm (p, q) 0, e.symm (p, q) 1)
-    (e.symm (p, q) 2, e.symm (p, q) 3) = true ↔ _
-  rw [h0, h1, h2, h3]
-  rfl
+  dsimp only [andXorSet, mem_ofPred_eq, andXorLeftEquiv, andXorRightEquiv,
+    Equiv.piEquivPiSubtypeProd, Equiv.symm, Equiv.coe_fn_mk]
+  simp [andXorCut]
+
+private theorem communicationMatrix_andXorSet :
+    Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut) =
+      (Communication.communicationMatrix ℝ Basis.andXorMatrix).submatrix
+        andXorLeftEquiv andXorRightEquiv :=
+  Matrix.ext fun p q => by simp [Communication.communicationMatrix, cutFun_andXorSet]
 
 open Classical in
 /-- Across `andXorCut`, the `{-1, 1}` sign matrix of `andXorSet` has real rank `2`. -/
 theorem rank_signMatrix_andXorSet :
     (Communication.signMatrix ℝ (cutFun andXorSet andXorCut)).rank = 2 := by
-  have heq : Communication.signMatrix ℝ (cutFun andXorSet andXorCut) =
-      (Communication.signMatrix ℝ Basis.andXorMatrix).submatrix andXorLeftEquiv
-        andXorRightEquiv := by
-    ext p q
-    simp [Communication.signMatrix, cutFun_andXorSet]
-  rw [heq, Matrix.rank_submatrix, Basis.rank_signMatrix_andXorMatrix_real]
+  rw [show Communication.signMatrix ℝ (cutFun andXorSet andXorCut) =
+        (Communication.signMatrix ℝ Basis.andXorMatrix).submatrix andXorLeftEquiv andXorRightEquiv
+      from Matrix.ext fun p q => by simp [Communication.signMatrix, cutFun_andXorSet],
+    Matrix.rank_submatrix, Basis.rank_signMatrix_andXorMatrix_real]
 
 open Classical in
 /-- Across `andXorCut`, the `{0, 1}` communication matrix of `andXorSet` has real rank `3`. -/
 theorem rank_communicationMatrix_andXorSet :
     (Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut)).rank = 3 := by
-  have heq : Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut) =
-      (Communication.communicationMatrix ℝ Basis.andXorMatrix).submatrix andXorLeftEquiv
-        andXorRightEquiv := by
-    ext p q
-    simp [Communication.communicationMatrix, cutFun_andXorSet]
-  rw [heq, Matrix.rank_submatrix, Basis.rank_andXorMatrix_real]
+  rw [communicationMatrix_andXorSet, Matrix.rank_submatrix, Basis.rank_andXorMatrix_real]
 
 /-- Across `andXorCut`, the `{0, 1}` communication matrix of `andXorSet` has nonnegative rank `4`
 (strictly exceeding both `(signMatrix ℝ (cutFun andXorSet andXorCut)).rank = 2` and
 `(communicationMatrix ℝ (cutFun andXorSet andXorCut)).rank = 3`). -/
 theorem nonnegRank_communicationMatrix_andXorSet :
     (Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut)).nonnegRank = 4 := by
-  have heq : Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut) =
-      (Communication.communicationMatrix ℝ Basis.andXorMatrix).submatrix andXorLeftEquiv
-        andXorRightEquiv := by
-    ext p q
-    simp [Communication.communicationMatrix, cutFun_andXorSet]
-  have hinv : Communication.communicationMatrix ℝ Basis.andXorMatrix =
-      (Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut)).submatrix
-        andXorLeftEquiv.symm andXorRightEquiv.symm := by
-    rw [heq, submatrix_submatrix, Equiv.self_comp_symm, Equiv.self_comp_symm, submatrix_id_id]
   rw [← Basis.nonnegRank_andXorMatrix_real]
-  refine le_antisymm ?_ ?_
-  · rw [heq]; exact Matrix.nonnegRank_submatrix_le _ _ _
-  · rw [hinv]; exact Matrix.nonnegRank_submatrix_le _ _ _
+  exact le_antisymm (communicationMatrix_andXorSet ▸ Matrix.nonnegRank_submatrix_le _ _ _)
+    ((show Communication.communicationMatrix ℝ Basis.andXorMatrix =
+        (Communication.communicationMatrix ℝ (cutFun andXorSet andXorCut)).submatrix
+          andXorLeftEquiv.symm andXorRightEquiv.symm by
+      rw [communicationMatrix_andXorSet, submatrix_submatrix, Equiv.self_comp_symm,
+        Equiv.self_comp_symm, submatrix_id_id]) ▸ Matrix.nonnegRank_submatrix_le _ _ _)
 
 /-! ### Unconditional `2.80108 n` `U₂` quadratic-form correlation bounds -/
 
@@ -483,24 +399,17 @@ theorem exists_eventually_abs_correlation_hardForm_le_of_lt_u2 {c : ℝ}
     ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (C : Circuit σ n 1), I.IsU2 → (C.innerSize : ℝ) ≤ c * n →
         |correlation {x | hardForm n x} {x | C.eval I x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) := by
-  set c' := max c (1 / 2)
-  set c_star := 1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
-    ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))
-  set L_u2 := 1 + (1 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
-    ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient))
-  have hL : 0 < L_u2 := by
-    have := Gaussian.u2CircuitCoefficient_ge_46377
-    dsimp only [L_u2]; linarith
-  have hc' : c' < c_star := max_lt hc (by
-    have := Gaussian.u2CorrelationThreshold_gt_280108
-    dsimp only [c_star]; linarith)
-  set r := (c_star - c') / (2 * L_u2)
-  have hr : 0 < r := div_pos (by linarith) (by positivity)
-  refine ⟨r / 2, by positivity, ?_⟩
-  filter_upwards [eventually_abs_correlation_hardForm_le_u2.{v} (le_max_right c (1 / 2))
-    (γ := r / 2) (half_lt_self hr)] with n hn σ I Acc C hU2 hsize
-  exact hn σ I Acc C hU2
-    (hsize.trans (mul_le_mul_of_nonneg_right (le_max_left c _) (Nat.cast_nonneg n)))
+  have hr : 0 < (1 + (1 / 2 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+      ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)) -
+      max c (1 / 2)) /
+      (2 * (1 + (1 - (2 * Gaussian.gaussianCoefficient - 271031 / 1000000)) /
+        ((7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient)))) :=
+    div_pos (sub_pos.mpr (max_lt hc (by linarith [Gaussian.u2CorrelationThreshold_gt_280108])))
+      (by linarith [Gaussian.u2CircuitCoefficient_ge_46377])
+  exact ⟨_ / 2, half_pos hr,
+    (eventually_abs_correlation_hardForm_le_u2.{v} (le_max_right c (1 / 2)) (half_lt_self hr)).mono
+      fun n hn σ I Acc C hU2 hsize => hn σ I Acc C hU2
+        (hsize.trans (mul_le_mul_of_nonneg_right (le_max_left c _) (Nat.cast_nonneg n)))⟩
 
 /-- **Unconditional `2.80108 n` `U₂` quadratic-form correlation bound (`280108 / 100000`).**
 Some fixed `γ > 0` bounds, for all large `n`, the correlation of every `U₂` circuit with at most
@@ -520,12 +429,9 @@ theorem exists_eventually_abs_correlation_hardForm_le_deMorgan_280108 :
       (C : Circuit Boolean.DeMorgan.signature n 1),
         (C.innerSize : ℝ) ≤ 280108 / 100000 * n →
           |correlation {x | hardForm n x}
-            {x | C.eval Boolean.DeMorgan.interpretation x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) := by
-  obtain ⟨γ, hγ, hev⟩ := exists_eventually_abs_correlation_hardForm_le_u2_280108.{0}
-  refine ⟨γ, hγ, ?_⟩
-  filter_upwards [hev] with n hn Acc C hsize
-  exact hn Boolean.DeMorgan.signature Boolean.DeMorgan.interpretation Acc C
-    Boolean.DeMorgan.isU2 hsize
+            {x | C.eval Boolean.DeMorgan.interpretation x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) :=
+  exists_eventually_abs_correlation_hardForm_le_u2_280108.{0}.imp fun _ ⟨hγ, hev⟩ =>
+    ⟨hγ, hev.mono fun _ hn Acc C => hn _ _ Acc C Boolean.DeMorgan.isU2⟩
 
 /-- **Unconditional `2.80108 n` Boolean correlation bound** with `hardForm n` (nonconstructive via
 `Classical.choose`). -/
@@ -534,11 +440,9 @@ theorem exists_eventually_abs_correlation_hardForm_le_boolean_280108 :
       (C : Circuit Boolean.signature n 1),
         (C.innerSize : ℝ) ≤ 280108 / 100000 * n →
           |correlation {x | hardForm n x}
-            {x | C.eval Boolean.interpretation x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) := by
-  obtain ⟨γ, hγ, hev⟩ := exists_eventually_abs_correlation_hardForm_le_u2_280108.{0}
-  refine ⟨γ, hγ, ?_⟩
-  filter_upwards [hev] with n hn Acc C hsize
-  exact hn Boolean.signature Boolean.interpretation Acc C Boolean.isU2 hsize
+            {x | C.eval Boolean.interpretation x 0 ∈ Acc}| ≤ (2 : ℝ) ^ (-γ * n) :=
+  exists_eventually_abs_correlation_hardForm_le_u2_280108.{0}.imp fun _ ⟨hγ, hev⟩ =>
+    ⟨hγ, hev.mono fun _ hn Acc C => hn _ _ Acc C Boolean.isU2⟩
 
 end U2Correlation
 

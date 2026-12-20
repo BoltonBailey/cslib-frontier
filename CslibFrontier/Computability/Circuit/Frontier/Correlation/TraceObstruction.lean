@@ -70,27 +70,19 @@ theorem injective_trace_on_one_side (h : HasIntersectingTraceDifferences c I)
     Function.Injective (fun x => (T x, X.domRestrict x)) ∨
       Function.Injective (fun x => (T x, Xᶜ.domRestrict x)) := by
   intro X T
-  let N := network c I fun _ => univ
-  let tr (x : Fin n → U) (e : Edge c) := c.program.trace I x e.signal.val
-  have hs (x) : N.Satisfies x (tr x) := satisfies_trace (fun _ => mem_univ _)
-  by_cases ha : Function.Injective (fun x => (T x, X.domRestrict x))
-  · exact Or.inl ha
-  unfold Function.Injective at ha
-  push Not at ha
-  obtain ⟨x, y, hxy, hne⟩ := ha
-  obtain ⟨α, hα, hl, _⟩ := (hs x).splice (L := L) (z := y) (hs y)
+  have hs (x) : (network c I fun _ => univ).Satisfies x
+      (fun e => c.program.trace I x e.signal.val) := satisfies_trace (fun _ => mem_univ _)
+  by_contra hnot
+  simp only [Function.Injective, not_or, not_forall, exists_prop] at hnot
+  obtain ⟨⟨x, y, hxy, hne⟩, ⟨u, v, huv, hne'⟩⟩ := hnot
+  obtain ⟨α, hα, hl, -⟩ := (hs x).splice (L := L) (z := y) (hs y)
     (domRestrict_eq_domRestrict_iff.mp (congrArg Prod.fst hxy))
     (domRestrict_eq_domRestrict_iff.mp (congrArg Prod.snd hxy.symm)) (fun _ _ => rfl)
-  have hα' : α = tr y := (satisfies_iff.mp hα).2
-  rw [hα'] at hl
-  right
-  intro u v huv
-  by_contra hne'
-  obtain ⟨β, hβ, _, hr⟩ := (hs u).splice (L := L) (z := u) (hs v)
+  obtain ⟨β, hβ, -, hr⟩ := (hs u).splice (L := L) (z := u) (hs v)
     (domRestrict_eq_domRestrict_iff.mp (congrArg Prod.fst huv)) (fun _ _ => rfl)
     (domRestrict_eq_domRestrict_iff.mp (congrArg Prod.snd huv))
-  have hβ' : β = tr u := (satisfies_iff.mp hβ).2
-  rw [hβ'] at hr
+  obtain ⟨-, rfl⟩ := satisfies_iff.mp hα
+  obtain ⟨-, rfl⟩ := satisfies_iff.mp hβ
   obtain ⟨e, he, he'⟩ := h x y u v hne hne'
   exact he' (hr (fun hm => he (hl hm).symm))
 
@@ -101,15 +93,12 @@ variable {K : Type*} [Field K] (c : Circuit σ n 1) (I : Interpretation σ Bool)
 private theorem ncard_mul_pow_le {A : Set (Fin n → Bool)} (X : Set (Fin n))
     (h : InjOn X.domRestrict A) {r : ℕ} (hr : r ≤ Xᶜ.ncard) :
     A.ncard * 2 ^ r ≤ 2 ^ n := by
-  have hA : A.ncard ≤ 2 ^ X.ncard := by
-    have ht := ncard_le_ncard_of_injOn X.domRestrict (fun _ _ => mem_univ _) h
-    rw [ncard_univ, Nat.card_fun, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool] at ht
-    exact ht
-  refine (Nat.mul_le_mul_right _ hA).trans ?_
+  refine (Nat.mul_le_mul_right _ (by
+    simpa [Nat.card_fun, Fintype.card_bool] using
+      ncard_le_ncard_of_injOn X.domRestrict (fun _ _ => mem_univ _) h)).trans ?_
   rw [← pow_add]
-  apply Nat.pow_le_pow_right (by decide)
-  exact (Nat.add_le_add_left hr X.ncard).trans_eq
-    ((ncard_add_ncard_compl X).trans (Nat.card_fin n))
+  exact Nat.pow_le_pow_right (by decide)
+    ((Nat.add_le_add_left hr X.ncard).trans_eq ((ncard_add_ncard_compl X).trans (Nat.card_fin n)))
 
 private theorem state_mass (h : HasIntersectingTraceDifferences c I)
     (π : Layout (Vertex c)) (M : Matrix (Fin n) (Fin n) K)
@@ -119,29 +108,22 @@ private theorem state_mass (h : HasIntersectingTraceDifferences c I)
       ((2 : ℝ) ^ M.cutRank (N.revealedBy π t))⁻¹ * 2 ^ n := by
   intro N
   let A := {x | N.frontierValues π t (fun e => c.program.trace I x e.signal.val) = s}
-  rw [← div_eq_inv_mul, le_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ M.cutRank (N.revealedBy π t))]
-  change (A.ncard : ℝ) * _ ≤ _
+  rw [← div_eq_inv_mul, le_div_iff₀ (by positivity)]
   suffices A.ncard * 2 ^ M.cutRank (N.revealedBy π t) ≤ 2 ^ n by exact_mod_cast this
   unfold Network.revealedBy
   split
-  · let T := fun x => ((graph c).edgeCut (π.initial t)).domRestrict
-      (fun e : Edge c => c.program.trace I x e.signal.val)
-    have hf (x) (hx : x ∈ A) (y) (hy : y ∈ A) : T x = T y :=
-      domRestrict_eq_domRestrict_iff.mpr
-        ((N.frontierValues_eq_iff π).mp (Eq.trans hx (Eq.symm hy)))
+  · have hf {x y} (hx : x ∈ A) (hy : y ∈ A) :=
+      domRestrict_eq_domRestrict_iff.mpr ((N.frontierValues_eq_iff π).mp (hx.trans hy.symm))
     rcases injective_trace_on_one_side c I h (π.initial t) with hl | hr
-    · refine ncard_mul_pow_le (N.readIn (π.initial t))
-        (fun x hx y hy hxy => hl (Prod.ext (hf x hx y hy) hxy)) ?_
-      rw [← M.cutRank_transpose_compl]
-      exact Mᵀ.cutRank_le_ncard _
-    · refine ncard_mul_pow_le (N.readIn (π.initial t))ᶜ
-        (fun x hx y hy hxy => hr (Prod.ext (hf x hx y hy) hxy)) ?_
-      rw [compl_compl]
-      exact M.cutRank_le_ncard _
-  · rw [← M.cutRank_transpose_compl, compl_univ]
-    have h0 := Mᵀ.cutRank_le_ncard (∅ : Set (Fin n))
-    rw [ncard_empty, nonpos_iff_eq_zero] at h0
-    rw [h0, pow_zero, mul_one]
+    · exact ncard_mul_pow_le (N.readIn (π.initial t))
+        (fun _ hx _ hy hxy => hl (Prod.ext (hf hx hy) hxy))
+        (M.cutRank_transpose_compl _ ▸ Mᵀ.cutRank_le_ncard _)
+    · exact ncard_mul_pow_le (N.readIn (π.initial t))ᶜ
+        (fun _ hx _ hy hxy => hr (Prod.ext (hf hx hy) hxy))
+        ((compl_compl (N.readIn (π.initial t))).symm ▸ M.cutRank_le_ncard _)
+  · rw [show M.cutRank univ = 0 from Nat.eq_zero_of_le_zero (by
+      rw [← M.cutRank_transpose_compl, compl_univ, ← ncard_empty (Fin n)]
+      exact Mᵀ.cutRank_le_ncard _)]
     simpa using A.ncard_le_card
 
 /-- The separator estimate is at least one for every cover outside the exception set.
@@ -159,35 +141,25 @@ theorem one_le_frontierSeparator_bound (h : HasIntersectingTraceDifferences c I)
         ((network c I fun _ => univ).revealedBy (π b) v.1))⁻¹) := by
   classical
   intro δ
-  let N := network c I fun _ => univ
   let W (b : Bool) (v : ℕ × (Edge c → Option Bool)) :=
-    {x | N.frontierValues (π b) v.1 (fun e => c.program.trace I x e.signal.val) = v.2}
-  let B (b : Bool) := ⋃ v ∈ V b, W b v
-  have hcov : Dᶜ ⊆ ⋃ b ∈ Finset.univ, B b := by
-    intro x hx
-    obtain ⟨v, hv, hs⟩ := hV x hx
-    exact mem_iUnion₂.mpr ⟨c.eval I x 0, Finset.mem_univ _, mem_iUnion₂.mpr ⟨v, hv, hs⟩⟩
-  have hc : Dᶜ.ncard ≤ ∑ b, ∑ v ∈ V b, (W b v).ncard :=
-    (ncard_le_ncard hcov).trans ((Finset.set_ncard_biUnion_le _ B).trans
-      (Finset.sum_le_sum fun b _ => Finset.set_ncard_biUnion_le _ (W b)))
+    {x | (network c I fun _ => univ).frontierValues (π b) v.1
+      (fun e => c.program.trace I x e.signal.val) = v.2}
   have he : 1 - δ = (Dᶜ.ncard : ℝ) / 2 ^ n := by
-    have hd := ncard_add_ncard_compl D
-    rw [Nat.card_fun, Nat.card_fin, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool] at hd
-    apply sub_eq_iff_eq_add.mpr
-    unfold δ
-    rw [← add_div, ← Nat.cast_add, add_comm Dᶜ.ncard, hd, Nat.cast_pow, Nat.cast_ofNat,
-      div_self (by positivity)]
+    rw [sub_eq_iff_eq_add, ← add_div, ← Nat.cast_add, add_comm Dᶜ.ncard,
+      show D.ncard + Dᶜ.ncard = 2 ^ n by
+        simpa [Nat.card_fun, Fintype.card_bool] using ncard_add_ncard_compl D,
+      Nat.cast_pow, Nat.cast_ofNat, div_self (by positivity)]
   rw [add_comm, ← sub_le_iff_le_add, he]
-  apply Real.le_sqrt_of_sq_le
+  refine Real.le_sqrt_of_sq_le ?_
   rw [sq]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  apply (div_le_iff₀ (by positivity : (0 : ℝ) < 2 ^ n)).mpr
-  have hc' : (Dᶜ.ncard : ℝ) ≤ ∑ b, ∑ v ∈ V b, ((W b v).ncard : ℝ) := by exact_mod_cast hc
-  refine hc'.trans ?_
-  rw [Finset.sum_mul]
-  refine Finset.sum_le_sum fun b _ => ?_
-  rw [Finset.sum_mul]
-  exact Finset.sum_le_sum fun v _ => state_mass c I h (π b) M v.1 v.2
+  refine mul_le_mul_of_nonneg_left ((div_le_iff₀ (by positivity)).mpr ?_) (by positivity)
+  refine (Nat.cast_le (α := ℝ).mpr ((ncard_le_ncard fun x hx =>
+    let ⟨v, hv, hs⟩ := hV x hx
+    mem_iUnion₂.mpr ⟨c.eval I x 0, Finset.mem_univ _, mem_iUnion₂.mpr ⟨v, hv, hs⟩⟩).trans
+    ((Finset.set_ncard_biUnion_le _ _).trans
+      (Finset.sum_le_sum fun b _ => Finset.set_ncard_biUnion_le _ (W b))))).trans ?_
+  simp only [Nat.cast_sum, Finset.sum_mul]
+  exact Finset.sum_le_sum fun b _ => Finset.sum_le_sum fun v _ => state_mass c I h (π b) M v.1 v.2
 
 private theorem probe_budget {m d q : ℕ} (hm : 0 < m) (hq : m * m ≤ q * (d * d)) :
     (2 ^ m * 2 ^ m) * (m * m - d * d) ^ (q * (m + m)) < (m * m) ^ (q * (m + m)) := by
@@ -195,25 +167,17 @@ private theorem probe_budget {m d q : ℕ} (hm : 0 < m) (hq : m * m ≤ q * (d *
   have hq' : 0 < q := Nat.pos_of_mul_pos_right hp
   have hd : 0 < d * d := Nat.pos_of_mul_pos_left hp
   rw [← pow_add, pow_mul, pow_mul, ← mul_pow]
-  apply Nat.pow_lt_pow_left _ (by omega)
-  let a := m * m - d * d
-  change 2 * a ^ q < _
+  refine Nat.pow_lt_pow_left ?_ (by omega)
+  set a := m * m - d * d
   rcases eq_or_ne a 0 with ha | ha
   · rw [ha, zero_pow hq'.ne', mul_zero]
     positivity
-  have he : a + d * d = m * m := by
-    unfold a at *
-    omega
-  have hlt : a < q * (d * d) := by omega
   have ht := pow_add_mul_le_add_pow (Nat.zero_le a) (Nat.zero_le (2 * a + d * d)) q
-  rw [Nat.cast_id, he] at ht
-  rw [two_mul]
-  refine lt_of_lt_of_le (Nat.add_lt_add_left ?_ _) ht
-  rw [mul_comm q, mul_assoc]
-  have hpa : 0 < a := Nat.pos_of_ne_zero ha
-  calc
-    a ^ q = a ^ (q - 1) * a := by rw [← pow_succ, Nat.sub_add_cancel hq']
-    _ < _ := Nat.mul_lt_mul_of_pos_left hlt (by positivity)
+  rw [Nat.cast_id, show a + d * d = m * m by omega, mul_comm q, mul_assoc] at ht
+  have hlt : a ^ q < a ^ (q - 1) * (q * (d * d)) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hq', pow_succ]
+    exact Nat.mul_lt_mul_of_pos_left (by omega) (Nat.pow_pos (Nat.pos_of_ne_zero ha))
+  omega
 
 private theorem exists_pairs {m d k : ℕ}
     (hk : (2 ^ m * 2 ^ m) * (m * m - d * d) ^ k < (m * m) ^ k) :
@@ -222,35 +186,29 @@ private theorem exists_pairs {m d k : ℕ}
   classical
   let S := Finset.univ.filter fun a : Set (Fin m) × Set (Fin m) =>
     d ≤ a.1.ncard ∧ d ≤ a.2.ncard
-  let R (a : Set (Fin m) × Set (Fin m)) := (a.1 ×ˢ a.2)ᶜ
-  let B (a) := {p : Fin k → Fin m × Fin m | ∀ i, p i ∈ R a}
+  let B (a : Set (Fin m) × Set (Fin m)) := {p : Fin k → Fin m × Fin m | ∀ i, p i ∈ (a.1 ×ˢ a.2)ᶜ}
   have hb (a) (ha : a ∈ S) : (B a).ncard ≤ (m * m - d * d) ^ k := by
     have hd := (Finset.mem_filter.mp ha).2
     have he := ncard_add_ncard_compl (a.1 ×ˢ a.2)
     rw [ncard_prod, Nat.card_prod, Nat.card_fin] at he
-    have hr : (R a).ncard ≤ m * m - d * d := by
-      have := Nat.mul_le_mul hd.1 hd.2
-      unfold R
-      omega
-    let f (p : B a) (i : Fin k) : R a := ⟨p.val i, p.property i⟩
-    have hf : Function.Injective f := fun _ _ h =>
-      Subtype.ext (funext fun i => congrArg Subtype.val (congrFun h i))
-    have hh := Nat.card_le_card_of_injective f hf
-    rw [Nat.card_fun, Nat.card_fin] at hh
-    exact hh.trans (Nat.pow_le_pow_left hr k)
+    have hm := Nat.mul_le_mul hd.1 hd.2
+    have hh : (B a).ncard ≤ (a.1 ×ˢ a.2)ᶜ.ncard ^ k := by
+      simpa only [Nat.card_fun, Nat.card_fin, Nat.card_coe_set_eq] using
+        Nat.card_le_card_of_injective
+          (f := fun (p : B a) (i : Fin k) => (⟨p.val i, p.property i⟩ : ↥(a.1 ×ˢ a.2)ᶜ))
+          fun _ _ h => Subtype.ext (funext fun i => congrArg Subtype.val (congrFun h i))
+    exact hh.trans (Nat.pow_le_pow_left (by omega) k)
   by_contra! h
-  have hcov : (univ : Set (Fin k → Fin m × Fin m)) ⊆ ⋃ a ∈ S, B a := by
-    intro p _
-    obtain ⟨X, Y, hx, hy, hp⟩ := h p
-    refine mem_iUnion₂.mpr ⟨(X, Y), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx, hy⟩, ?_⟩
-    exact fun i hi => hp i hi.1 hi.2
-  have hS : S.card ≤ 2 ^ m * 2 ^ m := by
-    simpa only [Fintype.card_prod, Fintype.card_set, Fintype.card_fin] using S.card_le_univ
-  have ht := (ncard_le_ncard hcov).trans ((Finset.set_ncard_biUnion_le _ B).trans
-    (Finset.sum_le_sum hb))
-  rw [ncard_univ, Nat.card_fun, Nat.card_prod, Nat.card_fin, Nat.card_fin, Finset.sum_const,
-    smul_eq_mul] at ht
-  exact hk.not_ge (ht.trans (Nat.mul_le_mul_right _ hS))
+  have ht : (m * m) ^ k ≤ S.card * (m * m - d * d) ^ k := by
+    simpa only [ncard_univ, Nat.card_fun, Nat.card_prod, Nat.card_fin, Finset.sum_const,
+      smul_eq_mul] using (ncard_le_ncard (s := (univ : Set (Fin k → Fin m × Fin m)))
+      (t := ⋃ a ∈ S, B a) fun p _ =>
+        let ⟨X, Y, hx, hy, hp⟩ := h p
+        mem_iUnion₂.mpr ⟨(X, Y), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx, hy⟩,
+          fun i hi => hp i hi.1 hi.2⟩).trans
+      ((Finset.set_ncard_biUnion_le _ B).trans (Finset.sum_le_sum hb))
+  exact hk.not_ge (ht.trans (Nat.mul_le_mul_right _
+    (by simpa only [Fintype.card_prod, Fintype.card_set, Fintype.card_fin] using S.card_le_univ)))
 
 /-- Pick pairs of coordinates before choosing a circuit. If the trace contains a binary
 code of distance at least `d` and the indicated pairwise XORs, its differences intersect.
@@ -267,27 +225,13 @@ theorem exists_xor_probes {m d q : ℕ} (C : (Fin n → Bool) → Fin m → Bool
   obtain ⟨p, hp⟩ := exists_pairs (probe_budget hm hq)
   refine ⟨p, fun {_ _} c I hc hx x y u v hxy huv => ?_⟩
   obtain ⟨i, ha, hb⟩ := hp _ _ (hd x y hxy) (hd u v huv)
-  let a := (p i).1
-  let b := (p i).2
-  change C x a ≠ C y a at ha
-  change C u b ≠ C v b at hb
-  by_cases h₁ : C u a = C v a
-  · by_cases h₂ : C x b = C y b
+  by_cases h₁ : C u (p i).1 = C v (p i).1
+  · by_cases h₂ : C x (p i).2 = C y (p i).2
     · obtain ⟨e, he⟩ := hx i
-      refine ⟨e, ?_, ?_⟩
-      · rw [he, he]
-        change (C x a ^^ C x b) ≠ (C y a ^^ C y b)
-        simpa only [h₂, ne_eq, Bool.xor_left_inj] using ha
-      · rw [he, he]
-        change (C u a ^^ C u b) ≠ (C v a ^^ C v b)
-        simpa only [h₁, ne_eq, Bool.xor_right_inj] using hb
-    · obtain ⟨e, he⟩ := hc b
-      refine ⟨e, ?_, ?_⟩ <;> rw [he, he]
-      · exact h₂
-      · exact hb
-  · obtain ⟨e, he⟩ := hc a
-    refine ⟨e, ?_, ?_⟩ <;> rw [he, he]
-    · exact ha
-    · exact h₁
+      exact ⟨e, by simpa [he, h₂] using ha, by simpa [he, h₁] using hb⟩
+    · obtain ⟨e, he⟩ := hc (p i).2
+      exact ⟨e, by simpa [he] using h₂, by simpa [he] using hb⟩
+  · obtain ⟨e, he⟩ := hc (p i).1
+    exact ⟨e, by simpa [he] using ha, by simpa [he] using h₁⟩
 
 end Cslib.Circuits.Frontier.Compiler

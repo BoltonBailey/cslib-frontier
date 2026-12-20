@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
-import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -64,6 +63,7 @@ private def spliceTwoOldEdge {E E_int W : Type} [DecidableEq W] (q₀ q₁ : W) 
       | inl eb => dsimp only at hab; split_ifs at hab <;> cases hab
       | inr qb => dsimp only at hab; split_ifs at hab <;> simp_all
 
+@[local simp]
 private theorem spliceTwoOldEdge_inr {E E_int W : Type} [DecidableEq W] (q₀ q₁ : W) (q : W) :
     spliceTwoOldEdge (E := E) (E_int := E_int) q₀ q₁ (.inr q) =
       if q = q₀ then .inl (.inr (.inl false))
@@ -85,42 +85,35 @@ private theorem ncard_incidence_spliceTwo_inr {V E V_add E_int W : Type} [Decida
   have hpart : (capGraph (spliceTwoGraph G tip q₀ q₁ G_int v₀ v₁)
         (spliceTwoTip tip q₀ q₁ v₀ v₁)).incidenceSet (.inl (.inr v)) =
       S₀ ∪ (S₁ ∪ S_int) := by
-    ext ((e₀ | (b | e_int)) | q)
-    · simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph, S₀, S₁, S_int]
-    · cases b <;>
-        simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph, S₀, S₁, S_int, eq_comm]
-    · simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph, S₀, S₁, S_int]
-    · by_cases hq0 : q = q₀
-      · subst hq0
-        have hnot1 : (.inr q : (E ⊕ (Bool ⊕ E_int)) ⊕ W) ∉ S₁ := by
-          dsimp only [S₁]
-          split_ifs <;> simp [hq_ne]
-        simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoTip, S₀, S_int, hnot1, eq_comm]
-      · by_cases hq1 : q = q₁
-        · subst hq1
-          have hnot0 : (.inr q : (E ⊕ (Bool ⊕ E_int)) ⊕ W) ∉ S₀ := by
-            dsimp only [S₀]
-            split_ifs <;> simp [hq0]
-          simp only [Multigraph.mem_incidenceSet, capGraph, spliceTwoTip, hq0, ↓reduceIte]
-          simp [S₁, S_int, hnot0, eq_comm]
-        · simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoTip, S₀, S₁, S_int, hq0, hq1]
-  have hfin₀ : S₀.Finite := by dsimp only [S₀]; split_ifs <;> simp
-  have hfin₁ : S₁.Finite := by dsimp only [S₁]; split_ifs <;> simp
-  have hfin_int : S_int.Finite := (toFinite _).image _
-  have hd₀ : Disjoint S₀ (S₁ ∪ S_int) := by
-    dsimp only [S₀, S₁]
-    split_ifs <;> simp [S_int, hq_ne.symm]
-  have hd₁ : Disjoint S₁ S_int := by
+    ext ((e₀ | (b | e_int)) | q) <;>
+      simp only [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph, spliceTwoTip, S₀, S₁, S_int,
+        mem_union]
+    · simp
+    · cases b <;> simp [eq_comm]
+    · simp [Multigraph.mem_incidenceSet]
+    · split_ifs <;> simp_all [hq_ne.symm, eq_comm]
+  have hfin₀ : S₀.Finite := by
+    dsimp only [S₀]
+    split_ifs <;> simp
+  have hfin₁ : S₁.Finite := by
     dsimp only [S₁]
-    split_ifs <;> simp [S_int]
-  have hc₀ : S₀.ncard = if v = v₀ then 2 else 0 := by
-    by_cases hv : v = v₀ <;> simp [S₀, hv]
-  have hc₁ : S₁.ncard = if v = v₁ then 2 else 0 := by
-    by_cases hv : v = v₁ <;> simp [S₁, hv]
-  have hc_int : S_int.ncard = (G_int.incidenceSet v).ncard :=
-    ncard_image_of_injective _ fun _ _ h => Sum.inr.inj (Sum.inr.inj (Sum.inl.inj h))
-  rw [hpart, ncard_union_eq hd₀ hfin₀ (hfin₁.union hfin_int),
-    ncard_union_eq hd₁ hfin₁ hfin_int, hc₀, hc₁, hc_int, add_assoc]
+    split_ifs <;> simp
+  have hdisj₀ : Disjoint S₀ (S₁ ∪ S_int) := by
+    dsimp only [S₀, S₁, S_int]
+    split_ifs <;> simp [hq_ne.symm]
+  have hdisj₁ : Disjoint S₁ S_int := by
+    dsimp only [S₁, S_int]
+    split_ifs <;> simp
+  have hcard₀ : S₀.ncard = if v = v₀ then 2 else 0 := by
+    dsimp only [S₀]
+    split_ifs <;> simp
+  have hcard₁ : S₁.ncard = if v = v₁ then 2 else 0 := by
+    dsimp only [S₁]
+    split_ifs <;> simp
+  rw [hpart, ncard_union_eq hdisj₀ hfin₀ (hfin₁.union ((toFinite _).image _)),
+    ncard_union_eq hdisj₁ hfin₁ ((toFinite _).image _),
+    ncard_image_of_injective _ fun _ _ h => Sum.inr.inj (Sum.inr.inj (Sum.inl.inj h)),
+    add_assoc, hcard₀, hcard₁]
 
 private theorem spliceTwo_mem_incidence_iff {W V E V_add E_int : Type} [DecidableEq W]
     (G : Multigraph V E) (tip : W → V) {q₀ q₁ : W}
@@ -129,18 +122,11 @@ private theorem spliceTwo_mem_incidence_iff {W V E V_add E_int : Type} [Decidabl
       spliceTwoOldEdge (E := E) (E_int := E_int) q₀ q₁ e ∈
         (capGraph (spliceTwoGraph G tip q₀ q₁ G_int v₀ v₁)
           (spliceTwoTip tip q₀ q₁ v₀ v₁)).incidenceSet (.inl (.inl u)) := by
-  cases e with
-  | inl e₀ =>
-    change _ ↔ (.inl (.inl e₀) : (E ⊕ (Bool ⊕ E_int)) ⊕ W) ∈ _
+  rcases e with e₀ | q
+  · change _ ↔ (.inl (.inl e₀) : (E ⊕ (Bool ⊕ E_int)) ⊕ W) ∈ _
     simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph]
-  | inr q =>
-    by_cases hq0 : q = q₀
-    · subst hq0
-      simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoOldEdge_inr, spliceTwoGraph]
-    · by_cases hq1 : q = q₁
-      · subst hq1
-        simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoOldEdge_inr, hq0, spliceTwoGraph]
-      · simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoOldEdge_inr, hq0, hq1, spliceTwoTip]
+  · simp only [spliceTwoOldEdge_inr]
+    split_ifs <;> simp_all [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph, spliceTwoTip]
 
 private theorem spliceTwo_surj_incidence {W V E V_add E_int : Type} [DecidableEq W]
     (G : Multigraph V E) (tip : W → V) {q₀ q₁ : W} (hq_ne : q₀ ≠ q₁)
@@ -152,23 +138,20 @@ private theorem spliceTwo_surj_incidence {W V E V_add E_int : Type} [DecidableEq
   rcases e' with (e₀ | (b | e_int)) | q
   · exact ⟨.inl e₀, rfl⟩
   · cases b
-    · exact ⟨.inr q₀, by simp [spliceTwoOldEdge_inr]⟩
-    · exact ⟨.inr q₁, by simp [spliceTwoOldEdge_inr, hq_ne.symm]⟩
+    exacts [⟨.inr q₀, by simp⟩, ⟨.inr q₁, by simp [hq_ne.symm]⟩]
   · simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoGraph] at he'
-  · by_cases hq0 : q = q₀
-    · subst hq0; simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoTip] at he'
-    · by_cases hq1 : q = q₁
-      · subst hq1; simp [Multigraph.mem_incidenceSet, capGraph, spliceTwoTip, hq0] at he'
-      · exact ⟨.inr q, by simp [spliceTwoOldEdge_inr, hq0, hq1]⟩
+  · simp only [Multigraph.mem_incidenceSet, capGraph, spliceTwoTip] at he'
+    split_ifs at he' with hq0 hq1
+    exacts [by simp at he', by simp at he', ⟨.inr q, by simp [hq0, hq1]⟩]
 
 private theorem spliceTwo_loopless {W V E V_add E_int : Type}
     {G : Multigraph V E} (hloop : G.Loopless) (tip : W → V) (q₀ q₁ : W)
     {G_int : Multigraph V_add E_int} (hloop_int : G_int.Loopless) (v₀ v₁ : V_add) :
     (spliceTwoGraph G tip q₀ q₁ G_int v₀ v₁).Loopless := by
   rintro (e₀ | (b | e_int))
-  · exact fun h => hloop e₀ (Sum.inl.inj h)
+  · exact (hloop e₀ <| Sum.inl.inj ·)
   · cases b <;> exact Sum.inl_ne_inr
-  · exact fun h => hloop_int e_int (Sum.inr.inj h)
+  · exact (hloop_int e_int <| Sum.inr.inj ·)
 
 private theorem spliceTwo_reach_tip {W V E V_add E_int : Type} [DecidableEq W]
     (G : Multigraph V E) (inVert tip : W → V) {q₀ q₁ : W}
@@ -176,20 +159,13 @@ private theorem spliceTwo_reach_tip {W V E V_add E_int : Type} [DecidableEq W]
     (hreach : ∀ q, G.toSimpleGraph.Reachable (inVert q) (tip q)) (q : W) :
     (spliceTwoGraph G tip q₀ q₁ G_int v₀ v₁).toSimpleGraph.Reachable (.inl (inVert q))
       (spliceTwoTip tip q₀ q₁ v₀ v₁ q) := by
-  have hprev :
-      (spliceTwoGraph G tip q₀ q₁ G_int v₀ v₁).toSimpleGraph.Reachable (.inl (inVert q))
-        (.inl (tip q)) :=
-    reachable_map_inl ⟨Sum.inl, Sum.inl_injective⟩
-      (fun e₀ => ⟨.inl e₀, by simp [Multigraph.ends, spliceTwoGraph]⟩) (hreach q)
-  by_cases hq0 : q = q₀
-  · subst hq0; simp only [spliceTwoTip, ↓reduceIte]
-    exact hprev.trans
-      ((spliceTwoGraph G tip q q₁ G_int v₀ v₁).reachable_src_tgt (.inr (.inl false)))
-  · by_cases hq1 : q = q₁
-    · subst hq1; simp only [spliceTwoTip, hq0, ↓reduceIte]
-      exact hprev.trans
-        ((spliceTwoGraph G tip q₀ q G_int v₀ v₁).reachable_src_tgt (.inr (.inl true)))
-    · simp only [spliceTwoTip, hq0, hq1, ↓reduceIte]; exact hprev
+  let G' := spliceTwoGraph G tip q₀ q₁ G_int v₀ v₁
+  have hprev := reachable_map_inl (G' := G') ⟨Sum.inl, Sum.inl_injective⟩
+    (fun e₀ => ⟨.inl e₀, by simp [G', Multigraph.ends, spliceTwoGraph]⟩) (hreach q)
+  simp only [spliceTwoTip]
+  split_ifs with hq0 hq1
+  exacts [hprev.trans (hq0.symm ▸ G'.reachable_src_tgt (.inr (.inl false))),
+    hprev.trans (hq1.symm ▸ G'.reachable_src_tgt (.inr (.inl true))), hprev]
 
 private theorem spliceTwo_card_V {d s : ℕ} {W V V_add : Type} [Fintype W] [Fintype V]
     [Fintype V_add] (hcard : (d - 2) * (Fintype.card V - Fintype.card W) = 2 * s ∧
@@ -198,12 +174,10 @@ private theorem spliceTwo_card_V {d s : ℕ} {W V V_add : Type} [Fintype W] [Fin
     (d - 2) * (Fintype.card (V ⊕ V_add) - Fintype.card W) = 2 * (s + 1) ∧
       Fintype.card W ≤ Fintype.card (V ⊕ V_add) := by
   rw [Fintype.card_sum]
-  obtain ⟨hc1, hc2⟩ := hcard
   refine ⟨?_, by omega⟩
-  calc (d - 2) * (Fintype.card V + Fintype.card V_add - Fintype.card W)
-      = (d - 2) * (Fintype.card V - Fintype.card W) + (d - 2) * Fintype.card V_add := by
-        rw [← mul_add]; congr 1; omega
-    _ = 2 * (s + 1) := by rw [hc1, hcard_add]; ring
+  rw [show Fintype.card V + Fintype.card V_add - Fintype.card W =
+    (Fintype.card V - Fintype.card W) + Fintype.card V_add by omega, mul_add, hcard.1, hcard_add]
+  ring
 
 private theorem spliceTwoEdgeEquiv_left_inv {W E E_int : Type} [DecidableEq W]
     {q₀ q₁ : W} (hq_ne : q₀ ≠ q₁) (γ' : (E ⊕ (Bool ⊕ E_int)) ⊕ W → Bool) :
@@ -216,17 +190,10 @@ private theorem spliceTwoEdgeEquiv_left_inv {W E E_int : Type} [DecidableEq W]
       | .inl (.inr (.inr e)) => γ' (.inl (.inr (.inr e)))
       | .inr q => if q = q₀ then γ' (.inr q₀) else if q = q₁ then γ' (.inr q₁) else
           (γ' ∘ spliceTwoOldEdge (E := E) (E_int := E_int) q₀ q₁) (.inr q)) = γ' := by
-  ext ((e₀ | (b | e_int)) | q)
-  · rfl
-  · cases b
-    · simp [spliceTwoOldEdge_inr]
-    · simp [spliceTwoOldEdge_inr, hq_ne.symm]
-  · rfl
-  · by_cases hq0 : q = q₀
-    · subst hq0; simp
-    · by_cases hq1 : q = q₁
-      · subst hq1; simp [hq0]
-      · simp [hq0, hq1, spliceTwoOldEdge_inr]
+  ext ((e₀ | (b | e_int)) | q) <;> try rfl
+  · cases b <;> simp [hq_ne.symm]
+  · dsimp only
+    split_ifs <;> simp_all
 
 private theorem spliceTwoEdgeEquiv_right_inv {W E E_int : Type} [DecidableEq W]
     {q₀ q₁ : W} (hq_ne : q₀ ≠ q₁) (p : (E ⊕ W → Bool) × (Bool × Bool × (E_int → Bool))) :
@@ -239,15 +206,11 @@ private theorem spliceTwoEdgeEquiv_right_inv {W E E_int : Type} [DecidableEq W]
      (inv ∘ spliceTwoOldEdge (E := E) (E_int := E_int) q₀ q₁,
       (inv (.inr q₀), inv (.inr q₁), fun e => inv (.inl (.inr (.inr e)))))) = p := by
   rcases p with ⟨γ, a₀, a₁, β⟩
-  refine Prod.ext (funext fun s => ?_) (Prod.ext (by simp) (Prod.ext (by simp [hq_ne.symm]) rfl))
-  cases s with
-  | inl e₀ => rfl
-  | inr q =>
-    by_cases hq0 : q = q₀
-    · subst hq0; simp [spliceTwoOldEdge_inr]
-    · by_cases hq1 : q = q₁
-      · subst hq1; simp [spliceTwoOldEdge_inr, hq0]
-      · simp [spliceTwoOldEdge_inr, hq0, hq1]
+  refine Prod.ext (funext fun s => ?_) (by simp [hq_ne.symm])
+  rcases s with e₀ | q
+  · rfl
+  · simp only [Function.comp_apply, spliceTwoOldEdge_inr]
+    split_ifs <;> simp_all
 
 private def spliceTwoEdgeEquiv {W E E_int : Type} [DecidableEq W]
     {q₀ q₁ : W} (hq_ne : q₀ ≠ q₁) :
@@ -291,86 +254,38 @@ private theorem spliceTwo_contract {d : ℕ} {W : Type} [Fintype W] [DecidableEq
   intro q₀ q₁ oldEdge
   have hq_ne : q₀ ≠ q₁ := activeGate_wires_ne g h2
   let eqvFun := spliceTwoEdgeEquiv (E := S.E) (E_int := E_int) hq_ne
-  have hrhs : (∑ γ' : (S.E ⊕ (Bool ⊕ E_int)) ⊕ W → Bool,
-      (∏ v : S.V ⊕ V_add, (match v with
-        | .inl u => S.openF u x (γ' ∘ oldEdge)
-        | .inr v =>
-          T_add v (γ' (.inl (.inr (.inl false)))) (γ' (.inl (.inr (.inl true))))
-            (γ' (.inr q₀)) (γ' (.inr q₁)) (fun e_int => γ' (.inl (.inr (.inr e_int)))))) *
-        ∏ q : W, (if q = q₀ ∨ q = q₁ then (1 : Matrix Bool Bool ℂ) else S.tipMat q)
-          (y q) (γ' (.inr q))) =
-      ∑ γ : S.E ⊕ W → Bool,
-        (∏ u : S.V, S.openF u x γ) *
-          (∑ z₀ : Bool, ∑ z₁ : Bool,
-            (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
-              (fun i => if i = ⟨0, by omega⟩ then y q₀ else y q₁)
-              (fun i => if i = ⟨0, by omega⟩ then z₀ else z₁) *
-              S.tipMat q₀ z₀ (γ (.inr q₀)) * S.tipMat q₁ z₁ (γ (.inr q₁))) *
-          ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q)) := by
-    rw [← Fintype.sum_equiv eqvFun.symm _ _ (fun _ => rfl), Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun γ _ => ?_
-    rw [Fintype.sum_prod_type]
-    simp_rw [Fintype.sum_prod_type]
-    let body (β : E_int → Bool) : ℂ :=
-      (∏ u : S.V, S.openF u x γ) *
-        (∏ v : V_add, T_add v (γ (.inr q₀)) (γ (.inr q₁)) (y q₀) (y q₁) β) *
-        ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q))
-    have hterm_ab (a₀ a₁ : Bool) (β : E_int → Bool) :
-        (∏ v : S.V ⊕ V_add, (match v with
-          | .inl u => S.openF u x ((eqvFun.symm (γ, a₀, a₁, β)) ∘ oldEdge)
-          | .inr v =>
-            T_add v (eqvFun.symm (γ, a₀, a₁, β) (.inl (.inr (.inl false))))
-              (eqvFun.symm (γ, a₀, a₁, β) (.inl (.inr (.inl true))))
-              (eqvFun.symm (γ, a₀, a₁, β) (.inr q₀)) (eqvFun.symm (γ, a₀, a₁, β) (.inr q₁))
-              (fun e_int => eqvFun.symm (γ, a₀, a₁, β) (.inl (.inr (.inr e_int)))))) *
+  rw [placeAct_two_mul_apply g h2 M y x, S.contract_update_two hq_ne _ y x]
+  congr 1
+  symm
+  rw [← Fintype.sum_equiv eqvFun.symm _ _ fun _ => rfl, Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun γ _ => ?_
+  rw [Fintype.sum_prod_type]
+  simp_rw [Fintype.sum_prod_type]
+  rw [Finset.sum_eq_single (y q₀), Finset.sum_eq_single (y q₁)]
+  · have hW (β) :
         (∏ q : W, (if q = q₀ ∨ q = q₁ then (1 : Matrix Bool Bool ℂ) else S.tipMat q)
-          (y q) (eqvFun.symm (γ, a₀, a₁, β) (.inr q))) =
-        if a₀ = y q₀ ∧ a₁ = y q₁ then body β else 0 := by
-      have hcomp_γ : (eqvFun.symm (γ, a₀, a₁, β)) ∘ oldEdge = γ :=
-        congrArg Prod.fst (eqvFun.apply_symm_apply (γ, a₀, a₁, β))
-      have ha₀_val : eqvFun.symm (γ, a₀, a₁, β) (.inr q₀) = a₀ :=
-        congrArg (Prod.fst ∘ Prod.snd) (eqvFun.apply_symm_apply (γ, a₀, a₁, β))
-      have ha₁_val : eqvFun.symm (γ, a₀, a₁, β) (.inr q₁) = a₁ :=
-        congrArg (Prod.fst ∘ Prod.snd ∘ Prod.snd) (eqvFun.apply_symm_apply (γ, a₀, a₁, β))
-      have hf0 : eqvFun.symm (γ, a₀, a₁, β) (.inl (.inr (.inl false))) = γ (.inr q₀) := rfl
-      have hf1 : eqvFun.symm (γ, a₀, a₁, β) (.inl (.inr (.inl true))) = γ (.inr q₁) := rfl
-      have hβ_val : (fun e_int => eqvFun.symm (γ, a₀, a₁, β) (.inl (.inr (.inr e_int)))) = β := rfl
-      rw [Fintype.prod_sum_type]
-      simp only [hcomp_γ, ha₀_val, ha₁_val, hf0, hf1, hβ_val]
+            (y q) (eqvFun.symm (γ, y q₀, y q₁, β) (.inr q))) =
+          ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q)) := by
       rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ q₀),
         ← Finset.mul_prod_erase (Finset.univ.erase q₀) _
           (Finset.mem_erase.mpr ⟨hq_ne.symm, Finset.mem_univ q₁⟩)]
-      simp only [true_or, or_true, ↓reduceIte, ha₀_val, ha₁_val, Matrix.one_apply]
-      have hrest : (∏ q ∈ (Finset.univ.erase q₀).erase q₁,
-          (if q = q₀ ∨ q = q₁ then (1 : Matrix Bool Bool ℂ) else S.tipMat q) (y q)
-            (eqvFun.symm (γ, a₀, a₁, β) (.inr q))) =
-          ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q)) := by
-        refine Finset.prod_congr rfl fun q hq => ?_
-        have hq1 : q ≠ q₁ := (Finset.mem_erase.mp hq).1
-        have hq0 : q ≠ q₀ := (Finset.mem_erase.mp (Finset.mem_erase.mp hq).2).1
-        simp only [not_or.mpr ⟨hq0, hq1⟩, ↓reduceIte]
-        have hval : eqvFun.symm (γ, a₀, a₁, β) (.inr q) = γ (.inr q) := by
-          simp only [eqvFun, spliceTwoEdgeEquiv, Equiv.coe_fn_symm_mk, hq0, hq1, ↓reduceIte]
-        rw [hval]
-      rw [hrest]
-      by_cases h0 : y q₀ = a₀ <;> by_cases h1 : y q₁ = a₁
-      · subst h0; subst h1; simp only [and_self, ↓reduceIte, body]; ring
-      · simp only [h1, show ¬(a₀ = y q₀ ∧ a₁ = y q₁) from fun h => h1 h.2.symm,
-          ↓reduceIte, mul_zero, zero_mul]
-      · simp only [h0, show ¬(a₀ = y q₀ ∧ a₁ = y q₁) from fun h => h0 h.1.symm,
-          ↓reduceIte, zero_mul, mul_zero]
-      · simp only [h0, show ¬(a₀ = y q₀ ∧ a₁ = y q₁) from fun h => h0 h.1.symm,
-          ↓reduceIte, zero_mul, mul_zero]
-    simp_rw [hterm_ab]
-    have collapse_a : (∑ a₀ : Bool, ∑ a₁ : Bool, ∑ β : E_int → Bool,
-        if a₀ = y q₀ ∧ a₁ = y q₁ then body β else 0) = ∑ β : E_int → Bool, body β := by
-      rw [Fintype.sum_bool]
-      simp_rw [Fintype.sum_bool]
-      cases y q₀ <;> cases y q₁ <;> simp
-    rw [collapse_a]
-    dsimp only [body]
+      simp only [eq_self, true_or, or_true, ↓reduceIte, eqvFun, spliceTwoEdgeEquiv,
+        Equiv.coe_fn_symm_mk, hq_ne.symm, Matrix.one_apply, one_mul]
+      exact Finset.prod_congr rfl fun _ hq => by
+        simp [(Finset.mem_erase.mp (Finset.mem_erase.mp hq).2).1, (Finset.mem_erase.mp hq).1]
+    simp only [Fintype.prod_sum_type, hW,
+      show ∀ β, eqvFun.symm (γ, y q₀, y q₁, β) ∘ oldEdge = γ from fun _ =>
+        congrArg Prod.fst (eqvFun.apply_symm_apply _)]
+    simp only [eqvFun, spliceTwoEdgeEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, hq_ne.symm]
     rw [← Finset.sum_mul, ← Finset.mul_sum, hT_contract]
-  rw [placeAct_two_mul_apply g h2 M y x, S.contract_update_two hq_ne _ y x, hrhs]
+  · exact fun a₁ _ ha₁ => Finset.sum_eq_zero fun _ _ => mul_eq_zero_of_right _ <|
+      Finset.prod_eq_zero (Finset.mem_univ q₁) <| by
+        simp [eqvFun, spliceTwoEdgeEquiv, hq_ne.symm, ha₁.symm]
+  · simp
+  · exact fun a₀ _ ha₀ => Finset.sum_eq_zero fun _ _ => Finset.sum_eq_zero fun _ _ =>
+      mul_eq_zero_of_right _ <| Finset.prod_eq_zero (Finset.mem_univ q₀) <| by
+        simp [eqvFun, spliceTwoEdgeEquiv, ha₀.symm]
+  · simp
 
 private theorem spliceTwo_loc_edge {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
@@ -398,15 +313,13 @@ private theorem spliceTwo_loc_edge {d : ℕ} {W : Type} [Fintype W] [DecidableEq
             (γ₂ (.inr q₀)) (γ₂ (.inr q₁)) (fun e_int => γ₂ (.inl (.inr (.inr e_int))))) := by
   intro oldEdge v x γ₁ γ₂ h
   rcases v with u | v
-  · exact S.loc_edge u x (γ₁ ∘ oldEdge) (γ₂ ∘ oldEdge) fun e he =>
+  · exact S.loc_edge u x _ _ fun e he =>
       h ((spliceTwo_mem_incidence_iff S.G S.tip G_int v₀ v₁ u e).mp he)
-  · refine hT_loc v _ _ _ _ _ _ _ _ _ _ (fun hv0 => ?_) (fun hv1 => ?_) (fun e_int he => ?_)
-    · subst hv0
-      exact ⟨h (Or.inr rfl), h (Or.inl (by simp only [capGraph, spliceTwoTip, ↓reduceIte]))⟩
-    · subst hv1
-      exact ⟨h (Or.inr rfl),
-        h (Or.inl (by simp only [capGraph, spliceTwoTip, hq_ne.symm, ↓reduceIte]))⟩
-    · exact h (he.imp (congrArg (Sum.inl ∘ Sum.inr)) (congrArg (Sum.inl ∘ Sum.inr)))
+  · refine hT_loc v _ _ _ _ _ _ _ _ _ _
+      (by rintro rfl; exact ⟨h (Or.inr rfl), h (Or.inl (by simp [capGraph, spliceTwoTip]))⟩)
+      (by rintro rfl
+          exact ⟨h (Or.inr rfl), h (Or.inl (by simp [capGraph, spliceTwoTip, hq_ne.symm]))⟩)
+      fun _ he => h (he.imp (congrArg (Sum.inl ∘ Sum.inr)) (congrArg (Sum.inl ∘ Sum.inr)))
 
 /-- Shared 2-wire gadget splice constructor for `OpenState d W`: attaches a finite gadget
 `(V_add, E_int, G_int, v₀, v₁, T_add)` onto active wires `q₀ = g.wires 0` and `q₁ = g.wires 1`. -/
@@ -509,8 +422,7 @@ private theorem openStateTwoDegThree_deg (b : Bool) :
       ({ src := fun _ => false, tgt := fun _ => true } : Multigraph Bool Unit).incidenceSet b =
         {()} := by
     ext ⟨⟩; cases b <;> simp [Multigraph.mem_incidenceSet]
-  rw [hset, ncard_singleton]
-  cases b <;> decide
+  cases b <;> simp [hset]
 
 private theorem openStateTwoDegThree_contract {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState 3 W M s)
@@ -534,20 +446,14 @@ private theorem openStateTwoDegThree_contract {W : Type} [Fintype W] [DecidableE
         (fun i => if i = ⟨0, by omega⟩ then a₀ else a₁)
         (fun i => if i = ⟨0, by omega⟩ then z₀ else z₁) =
         ∑ b : Bool, L_ten z₀ a₀ b * R_ten z₁ a₁ b := by
-    have hLR := Classical.choose_spec (Classical.choose_spec hbond)
-    rcases g with ⟨⟨arity, har_lt⟩, gate, wires⟩
-    dsimp only at h2 hLR ⊢
+    rcases g with ⟨⟨_, _⟩, _, _⟩
+    dsimp only at h2 hbond ⊢
     subst h2
-    exact hLR (fun i => if i = 0 then a₀ else a₁) (fun i => if i = 0 then z₀ else z₁)
-  have hprod_unit : (∑ β : Unit → Bool, ∏ v : Bool, (match v with
-      | false => ∑ z₀ : Bool, L_ten z₀ a₀ (β ()) * S.tipMat q₀ z₀ b₀
-      | true => ∑ z₁ : Bool, R_ten z₁ a₁ (β ()) * S.tipMat q₁ z₁ b₁)) =
-      ∑ b : Bool,
-        (∑ z₀ : Bool, L_ten z₀ a₀ b * S.tipMat q₀ z₀ b₀) *
-          ∑ z₁ : Bool, R_ten z₁ a₁ b * S.tipMat q₁ z₁ b₁ := by
-    simp only [Fintype.prod_bool]
-    exact Fintype.sum_equiv (Equiv.funUnique Unit Bool) _ _ fun _ => mul_comm _ _
-  refine hprod_unit.trans ?_
+    exact Classical.choose_spec (Classical.choose_spec hbond) _ _
+  simp only [Fintype.prod_bool]
+  refine (Fintype.sum_equiv (Equiv.funUnique Unit Bool) _ (fun b =>
+    (∑ z₀ : Bool, L_ten z₀ a₀ b * S.tipMat q₀ z₀ b₀) *
+      ∑ z₁ : Bool, R_ten z₁ a₁ b * S.tipMat q₁ z₁ b₁) fun _ => mul_comm _ _).trans ?_
   sum_ring [hg_eq, q₀, q₁]
 
 private theorem openStateTwoDegThree_loc {W : Type} [Fintype W] [DecidableEq W]

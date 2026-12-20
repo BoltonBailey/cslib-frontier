@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Modes and the child networks of a deformed contraction
@@ -124,8 +122,7 @@ variable {R V E : Type*} [CommRing R]
 /-- An affine factor of a sum: `l_b (u + w) = l_b u + affineSign b * w`. -/
 theorem affineFactor_add (b : Bool) (u w : R) :
     affineFactor b (u + w) = affineFactor b u + affineSign b * w := by
-  cases b <;> simp only [affineFactor, affineSign, Bool.false_eq_true, ite_false, ite_true] <;>
-    ring
+  cases b <;> (simp only [affineFactor, affineSign, Bool.false_eq_true, ite_false, ite_true]; ring)
 
 /-! ### Mode splittings -/
 
@@ -181,10 +178,8 @@ manuscript's (D.14). -/
 theorem mem_modeBudget {M : Type*} [Fintype M] [DecidableEq M] {w : M → ℕ} (hw : ∀ Z, 0 < w Z)
     {p : ℕ} {β : M → ℕ} : β ∈ modeBudget w p ↔ ∑ Z, w Z * β Z < p := by
   simp only [modeBudget, mem_filter, Fintype.mem_piFinset, mem_range, and_iff_right_iff_imp]
-  intro h Z
-  calc β Z ≤ w Z * β Z := Nat.le_mul_of_pos_left _ (hw Z)
-    _ ≤ ∑ Z, w Z * β Z := single_le_sum (fun Z _ => Nat.zero_le (w Z * β Z)) (mem_univ Z)
-    _ < p := h
+  exact fun h Z => (Nat.le_mul_of_pos_left _ (hw Z)).trans_lt
+    ((single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ Z)).trans_lt h)
 
 namespace ModeSplitting
 
@@ -224,18 +219,14 @@ coefficient of each mode. -/
 theorem localForm_congr {X X' : E → Bool} {e : E}
     (h : ∀ e', S.packet e' = S.packet e → S.group (N.tgt e') = S.group (N.src e) → X e' = X' e') :
     S.localForm X e = S.localForm X' e :=
-  sum_congr rfl fun e' _ => by
-    rcases eq_or_ne (S.localPart e e') 0 with h0 | h0
-    · simp [h0]
-    · rw [h e' (S.localPart_ne_zero e e' h0).1 (S.localPart_ne_zero e e' h0).2]
+  sum_congr rfl fun e' _ => (eq_or_ne (S.localPart e e') 0).elim (fun h0 => by simp [h0])
+    fun h0 => by rw [h e' (S.localPart_ne_zero e e' h0).1 (S.localPart_ne_zero e e' h0).2]
 
 theorem modeValue_congr {X X' : E → Bool} {Z : M}
     (h : ∀ e, S.packet e = S.modePacket Z → S.group (N.tgt e) = S.source Z → X e = X' e) :
     S.modeValue X Z = S.modeValue X' Z :=
-  sum_congr rfl fun e _ => by
-    rcases eq_or_ne (S.form Z e) 0 with h0 | h0
-    · simp [h0]
-    · rw [h e (S.form_ne_zero Z e h0).1.symm (S.form_ne_zero Z e h0).2.symm]
+  sum_congr rfl fun e _ => (eq_or_ne (S.form Z e) 0).elim (fun h0 => by simp [h0])
+    fun h0 => by rw [h e (S.form_ne_zero Z e h0).1.symm (S.form_ne_zero Z e h0).2.symm]
 
 /-- The form of a row port splits into its local form and its modes. -/
 theorem mulVec_apply (X : E → Bool) (e : E) :
@@ -278,9 +269,9 @@ source `g`. -/
 /-- A block coefficient depends only on the exponents of the modes of its block. -/
 theorem blockCoeff_congr_exponents {k : P × G} {β β' : M → ℕ}
     (h : ∀ Z, S.targetBlock Z = k → β Z = β' Z) (Y X : E → Bool) :
-    S.blockCoeff k β Y X = S.blockCoeff k β' Y X := by
-  refine sum_congr rfl fun _ _ => if_congr ?_ rfl rfl
-  exact and_congr Iff.rfl (forall_congr' fun Z => imp_congr_right fun hZ => h Z hZ ▸ Iff.rfl)
+    S.blockCoeff k β Y X = S.blockCoeff k β' Y X :=
+  sum_congr rfl fun _ _ => if_congr
+    (and_congr Iff.rfl (forall_congr' fun Z => imp_congr_right fun hZ => h Z hZ ▸ Iff.rfl)) rfl rfl
 
 /-- **A packet tensor is local:** it reads only the row and column ports of its packet and
 group. -/
@@ -288,16 +279,13 @@ theorem packetTensor_congr (β : M → ℕ) (q : P) (g : G) {Y Y' X X' : E → B
     (hY : ∀ e, S.packet e = q → S.group (N.src e) = g → Y e = Y' e)
     (hX : ∀ e, S.packet e = q → S.group (N.tgt e) = g → X e = X' e) :
     S.packetTensor β q g Y X = S.packetTensor β q g Y' X' := by
-  unfold packetTensor blockCoeff
-  refine congrArg₂ (· * ·) ?_ ?_
-  · refine sum_congr rfl fun φ _ => if_congr Iff.rfl (prod_congr rfl fun e _ => ?_) rfl
-    obtain ⟨e, he⟩ := e
-    simp only [rowBlock, Prod.mk.injEq] at he
-    have hl : S.localForm X e = S.localForm X' e := S.localForm_congr fun e' hp hg =>
-      hX e' (hp.trans he.1) (hg.trans he.2)
-    cases φ ⟨e, _⟩ <;> simp only [choiceTerm, hY e he.1 he.2, hl]
-  · refine prod_congr rfl fun Z hZ => ?_
-    simp only [sourceBlock, mem_filter, mem_univ, true_and, Prod.mk.injEq] at hZ
+  refine congrArg₂ (· * ·)
+    (sum_congr rfl fun φ _ => if_congr Iff.rfl (prod_congr rfl fun ⟨e, he⟩ _ => ?_) rfl)
+    (prod_congr rfl fun Z hZ => ?_)
+  · simp only [rowBlock, Prod.mk.injEq] at he
+    cases φ ⟨e, _⟩ <;> simp [choiceTerm, hY e he.1 he.2,
+      S.localForm_congr fun e' hp hg => hX e' (hp.trans he.1) (hg.trans he.2)]
+  · simp only [sourceBlock, mem_filter, mem_univ, true_and, Prod.mk.injEq] at hZ
     rw [S.modeValue_congr fun e hp hg => hX e (hp.trans hZ.1) (hg.trans hZ.2)]
 
 /-- A choice of terms with exponent `β Z` above the number of edges never exists, so the block
@@ -305,17 +293,11 @@ coefficient of such a mode's block vanishes. -/
 theorem blockCoeff_eq_zero_of_card_lt {Z : M} {β : M → ℕ} (hZ : Fintype.card E < β Z)
     (Y X : E → Bool) : S.blockCoeff (S.targetBlock Z) β Y X = 0 := by
   refine sum_eq_zero fun φ _ => ite_eq_right fun h => ?_
-  have hle : #{e | φ e = some Z} ≤ Fintype.card E :=
-    (card_filter_le _ _).trans (by rw [card_univ]; exact Fintype.card_subtype_le _)
-  rw [h.2 Z rfl] at hle
+  have :=
+    (card_filter_le univ (fun e : {e // S.rowBlock e = S.targetBlock Z} => φ e = some Z)).trans
+    (by simpa using Fintype.card_subtype_le (S.rowBlock · = S.targetBlock Z))
+  have := h.2 Z rfl
   omega
-
-omit [DecidableEq E] in
-/-- The weight of a picked term: zero for the local term and `w Z` for the mode `Z`. -/
-private theorem sum_elim_weight {k : P × G} (w : M → ℕ) (φ : {e // S.rowBlock e = k} → Option M) :
-    ∑ e, (φ e).elim 0 w = ∑ Z, #{e | φ e = some Z} * w Z := by
-  rw [← sum_fiberwise' univ φ (fun o => o.elim 0 w)]
-  simp only [sum_const, smul_eq_mul, Fintype.sum_option, Option.elim, mul_zero, zero_add]
 
 /-- **The coefficient of a mode monomial is divisible by `π` to its total weight**, when the
 coefficient of each mode `Z` is divisible by `π ^ w Z`. -/
@@ -325,18 +307,15 @@ theorem pow_dvd_blockCoeff (w : M → ℕ) {π : R} (hdiv : ∀ e Z, π ^ w Z �
   refine dvd_sum fun φ _ => ?_
   split_ifs with h
   · have hexp : ∑ Z with S.targetBlock Z = k, w Z * β Z = ∑ e, (φ e).elim 0 w := by
-      rw [sum_elim_weight, sum_filter]
-      refine sum_congr rfl fun Z _ => ?_
-      split_ifs with hZ
-      · rw [h.2 Z hZ, mul_comm]
-      · have : #{e | φ e = some Z} = 0 := card_eq_zero.mpr (filter_eq_empty_iff.mpr
-          fun e _ he => hZ (h.1 e Z he))
-        rw [this, zero_mul]
+      rw [← sum_fiberwise' univ φ (fun o => o.elim 0 w), sum_filter]
+      simp only [sum_const, smul_eq_mul, Fintype.sum_option, Option.elim, mul_zero, zero_add]
+      refine sum_congr rfl fun Z _ => if hZ : S.targetBlock Z = k then
+        by rw [ite_eq_left hZ, h.2 Z hZ, mul_comm]
+      else by simp [hZ, filter_eq_empty_iff.mpr fun e _ he => hZ (h.1 e Z he)]
     rw [hexp, ← prod_pow_eq_pow_sum]
-    refine prod_dvd_prod_of_dvd _ _ fun e _ => ?_
-    cases φ e with
-    | none => simp only [Option.elim, pow_zero, one_dvd]
-    | some Z => exact Dvd.dvd.mul_left (hdiv e.val Z) _
+    exact prod_dvd_prod_of_dvd _ _ fun e _ => match φ e with
+      | none => by simp
+      | some Z => Dvd.dvd.mul_left (hdiv e.val Z) _
   · exact dvd_zero _
 
 /-- The product of the block coefficients vanishes when the total weight reaches `p`, if
@@ -344,11 +323,10 @@ theorem pow_dvd_blockCoeff (w : M → ℕ) {π : R} (hdiv : ∀ e Z, π ^ w Z �
 theorem prod_blockCoeff_eq_zero (w : M → ℕ) {π : R} (hdiv : ∀ e Z, π ^ w Z ∣ S.coeff e Z)
     {p : ℕ} (hπ : π ^ p = 0) [Fintype P] [Fintype G] {β : M → ℕ}
     (hβ : p ≤ ∑ Z, w Z * β Z) (Y X : E → Bool) : ∏ k, S.blockCoeff k β Y X = 0 := by
-  have hdvd : π ^ (∑ Z, w Z * β Z) ∣ ∏ k, S.blockCoeff k β Y X := by
-    rw [← sum_fiberwise univ S.targetBlock (fun Z => w Z * β Z), ← prod_pow_eq_pow_sum]
-    exact prod_dvd_prod_of_dvd _ _ fun k _ => S.pow_dvd_blockCoeff w hdiv k β Y X
-  rw [← Nat.add_sub_cancel' hβ, pow_add, hπ, zero_mul] at hdvd
-  exact zero_dvd_iff.mp hdvd
+  refine zero_dvd_iff.mp ?_
+  rw [← zero_mul (π ^ (∑ Z, w Z * β Z - p)), ← hπ, ← pow_add, Nat.add_sub_cancel' hβ,
+    ← sum_fiberwise univ S.targetBlock (fun Z => w Z * β Z), ← prod_pow_eq_pow_sum]
+  exact prod_dvd_prod_of_dvd _ _ fun k _ => S.pow_dvd_blockCoeff w hdiv k β Y X
 
 end Coefficients
 
@@ -357,14 +335,6 @@ end Coefficients
 section Expansion
 
 variable [Fintype E] [DecidableEq E] [DecidableEq P] [DecidableEq G] [DecidableEq M]
-
-omit [DecidableEq E] in
-/-- The product of the values of the picked modes, the local term counting as one. -/
-private theorem prod_elim_modeValue {k : P × G} (φ : {e // S.rowBlock e = k} → Option M)
-    (X : E → Bool) :
-    ∏ e, (φ e).elim 1 (S.modeValue X) = ∏ Z, S.modeValue X Z ^ #{e | φ e = some Z} := by
-  rw [← prod_fiberwise' univ φ (fun o => o.elim 1 (S.modeValue X))]
-  simp only [prod_const, Fintype.prod_option, Option.elim, one_pow, one_mul]
 
 /-- The exponent tuples supported on the modes of one block, with entries at most `n`. -/
 private abbrev blockBox (n : ℕ) (k : P × G) : Finset (M → ℕ) :=
@@ -376,33 +346,28 @@ private theorem prod_block (Y X : E → Bool) (k : P × G) :
     ∏ e : {e // S.rowBlock e = k},
         affineFactor (Y e) (W.mulVec (fun e' => if X e' then 1 else 0) e) =
       ∑ β ∈ S.blockBox (Fintype.card E) k, S.blockCoeff k β Y X * ∏ Z, S.modeValue X Z ^ β Z := by
-  simp only [S.affineFactor_mulVec, Fintype.prod_sum, prod_mul_distrib, S.prod_elim_modeValue,
-    blockCoeff, sum_mul, ite_mul, zero_mul]
+  simp only [S.affineFactor_mulVec, Fintype.prod_sum, prod_mul_distrib, blockCoeff, sum_mul,
+    ite_mul, zero_mul]
   rw [sum_comm]
   refine sum_congr rfl fun φ _ => ?_
-  set c : M → ℕ := fun Z => #{e | φ e = some Z} with hc
+  rw [show ∏ e, (φ e).elim 1 (S.modeValue X) = ∏ Z, S.modeValue X Z ^ #{e | φ e = some Z} by
+    simpa using (prod_fiberwise' univ φ (fun o => o.elim 1 (S.modeValue X))).symm]
+  set c : M → ℕ := fun Z => #{e | φ e = some Z}
   by_cases hv : ∀ e Z, φ e = some Z → S.targetBlock Z = k
-  · rw [sum_eq_single c]
-    · rw [ite_eq_left ⟨hv, fun _ _ => rfl⟩]
-    · intro β hβ hne
-      refine ite_eq_right fun h => hne (funext fun Z => ?_)
-      by_cases hZ : S.targetBlock Z = k
-      · exact (h.2 Z hZ).symm
-      · simp [c, (mem_filter.mp hβ).2 Z hZ, filter_eq_empty_iff.mpr fun e _ he => hZ (hv e Z he)]
-    · intro hn
-      refine absurd (mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun _ => mem_range.mpr ?_,
-        fun Z hZ => card_eq_zero.mpr (filter_eq_empty_iff.mpr fun e _ he => hZ (hv e Z he))⟩) hn
-      refine Nat.lt_succ_of_le ((card_filter_le _ _).trans ?_)
-      rw [card_univ]
-      exact Fintype.card_subtype_le _
-  · push Not at hv
-    obtain ⟨e, Z, he, hZ⟩ := hv
-    rw [sum_eq_zero fun _ _ => ite_eq_right fun h => hZ (h.1 e Z he)]
-    refine mul_eq_zero_of_left (prod_eq_zero (mem_univ e) ?_) _
+  · have hzero (Z : M) (hZ : S.targetBlock Z ≠ k) : c Z = 0 := by
+      simp [c, filter_eq_empty_iff.mpr fun e _ he => hZ (hv e Z he)]
+    rw [sum_eq_single_of_mem c (mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun _ => mem_range.mpr
+        (Nat.lt_succ_of_le ((card_filter_le _ _).trans (by simpa using Fintype.card_subtype_le _))),
+        hzero⟩)
+      fun β hβ hne => ite_eq_right fun h => hne (funext fun Z => if hZ : S.targetBlock Z = k then
+        (h.2 Z hZ).symm else by rw [(mem_filter.mp hβ).2 Z hZ, hzero Z hZ]),
+      ite_eq_left ⟨hv, fun _ _ => rfl⟩]
+  · obtain ⟨e, hek, Z, he, hZ⟩ := by simpa using hv
+    rw [sum_eq_zero fun _ _ => ite_eq_right fun h => hZ (h.1 ⟨e, hek⟩ Z he)]
+    refine mul_eq_zero_of_left (prod_eq_zero (mem_univ ⟨e, hek⟩) ?_) _
     rw [he, choiceTerm]
-    refine mul_eq_zero_of_right _ (by_contra fun h0 => hZ ?_)
-    rw [targetBlock, (S.coeff_ne_zero e.val Z h0).1, (S.coeff_ne_zero e.val Z h0).2]
-    exact e.property
+    exact mul_eq_zero_of_right _ (by_contra fun h0 => hZ
+      ((Prod.ext (S.coeff_ne_zero e Z h0).1 (S.coeff_ne_zero e Z h0).2).trans hek))
 
 omit [Fintype E] [DecidableEq E] in
 /-- Sums over the tuples supported on each block combine into one sum over all tuples. -/
@@ -412,23 +377,13 @@ private theorem prod_sum_blockBox (n : ℕ) [Fintype P] [Fintype G] (f : P × G 
         ∏ k, f k (fun Z => if S.targetBlock Z = k then β Z else 0) := by
   rw [prod_univ_sum]
   refine sum_nbij' (fun x Z => x (S.targetBlock Z) Z)
-    (fun β k Z => if S.targetBlock Z = k then β Z else 0)
-    (fun x hx => Fintype.mem_piFinset.mpr fun Z =>
-      Fintype.mem_piFinset.mp (mem_filter.mp (Fintype.mem_piFinset.mp hx (S.targetBlock Z))).1 Z)
-    (fun β hβ => Fintype.mem_piFinset.mpr fun k => mem_filter.mpr
-      ⟨Fintype.mem_piFinset.mpr fun Z => by
-        split_ifs
-        exacts [Fintype.mem_piFinset.mp hβ Z, mem_range.mpr (Nat.succ_pos n)],
-        fun _ hZ => ite_eq_right hZ⟩)
-    (fun x hx => funext fun k => funext fun Z => by
-      split_ifs with h
-      · exact h ▸ rfl
-      · exact ((mem_filter.mp (Fintype.mem_piFinset.mp hx k)).2 Z h).symm)
-    (fun _ _ => funext fun _ => ite_eq_left rfl)
-    fun x hx => prod_congr rfl fun k _ => congrArg (f k) <| funext fun Z => by
-      split_ifs with h
-      · exact h ▸ rfl
-      · exact (mem_filter.mp (Fintype.mem_piFinset.mp hx k)).2 Z h
+    (fun β k Z => if S.targetBlock Z = k then β Z else 0) ?_ ?_ ?_ ?_ ?_ <;>
+    intro x hx <;> simp only [Fintype.mem_piFinset, mem_filter, mem_range] at hx ⊢
+  · exact fun Z => (hx _).1 Z
+  · exact fun k => ⟨fun Z => by grind, fun _ hZ => ite_eq_right hZ⟩
+  · exact funext fun k => funext fun Z => by grind
+  · exact funext fun _ => by simp
+  · exact prod_congr rfl fun k _ => congrArg (f k) (funext fun Z => by grind)
 
 /-- **Mode expansion.** The product of all affine factors is a sum over exponent tuples of the
 product of the block coefficients times the mode monomial. -/
@@ -439,13 +394,10 @@ private theorem prod_affineFactor_eq_sum [Fintype P] [Fintype G] (Y X : E → Bo
   rw [← Fintype.prod_fiberwise S.rowBlock]
   simp only [S.prod_block, S.prod_sum_blockBox]
   refine sum_congr rfl fun β _ => ?_
-  rw [prod_mul_distrib]
-  refine congrArg₂ (· * ·) ?_ ?_
-  · exact prod_congr rfl fun k _ => S.blockCoeff_congr_exponents (fun Z hZ => ite_eq_left hZ) Y X
-  · rw [prod_comm]
-    refine prod_congr rfl fun Z _ => ?_
-    simp only [pow_ite, pow_zero]
-    exact Fintype.prod_ite_eq (S.targetBlock Z) _
+  rw [prod_mul_distrib, prod_comm (f := fun k Z => S.modeValue X Z ^ _)]
+  exact congrArg₂ (· * ·)
+    (prod_congr rfl fun k _ => S.blockCoeff_congr_exponents (fun Z hZ => ite_eq_left hZ) Y X)
+    (prod_congr rfl fun Z _ => by simp [pow_ite])
 
 /-- **Truncated mode expansion.** When `π ^ p = 0`, only the tuples in the budget remain. -/
 private theorem prod_affineFactor_eq_sum_modeBudget [Fintype P] [Fintype G] (w : M → ℕ)
@@ -453,20 +405,16 @@ private theorem prod_affineFactor_eq_sum_modeBudget [Fintype P] [Fintype G] (w :
     (Y X : E → Bool) :
     ∏ e, affineFactor (Y e) (W.mulVec (fun e' => if X e' then 1 else 0) e) =
       ∑ β ∈ modeBudget w p, (∏ k, S.blockCoeff k β Y X) * ∏ Z, S.modeValue X Z ^ β Z := by
-  rw [S.prod_affineFactor_eq_sum]
   set box := Fintype.piFinset (fun _ : M => range (Fintype.card E + 1))
-  rw [← sum_subset (inter_subset_left (s₁ := box) (s₂ := modeBudget w p)),
+  rw [S.prod_affineFactor_eq_sum,
+    ← sum_subset (inter_subset_left (s₁ := box) (s₂ := modeBudget w p)),
     ← sum_subset (inter_subset_right (s₁ := box) (s₂ := modeBudget w p))]
   · intro β hβ hn
-    have hbox : β ∉ box := fun h => hn (mem_inter.mpr ⟨h, hβ⟩)
-    simp only [box, Fintype.mem_piFinset, mem_range, not_forall, not_lt] at hbox
-    obtain ⟨Z, hZ⟩ := hbox
-    exact mul_eq_zero_of_left (prod_eq_zero (f := fun k => S.blockCoeff k β Y X) (mem_univ _)
+    obtain ⟨Z, hZ⟩ := by simpa [box, hβ] using hn
+    exact mul_eq_zero_of_left (prod_eq_zero (mem_univ (S.targetBlock Z))
       (S.blockCoeff_eq_zero_of_card_lt (Nat.lt_of_succ_le hZ) Y X)) _
   · intro β hβ hn
-    have hb : β ∉ modeBudget w p := fun h => hn (mem_inter.mpr ⟨hβ, h⟩)
-    rw [mem_modeBudget hw, not_lt] at hb
-    rw [S.prod_blockCoeff_eq_zero w hdiv hπ hb, zero_mul]
+    rw [S.prod_blockCoeff_eq_zero w hdiv hπ (by simpa [hβ, mem_modeBudget hw] using hn), zero_mul]
 
 end Expansion
 
@@ -562,21 +510,12 @@ private theorem child_tensor_inl_groupBits (β : M → ℕ) (g : G) (v : {v // S
     (S.child β g).tensor (.inl v) (S.groupBits Y X g) =
       if S.side v.val then N.tensor v.val Y else N.tensor v.val X := by
   simp only [child]
-  split_ifs with hv <;> refine N.tensor_congr v.val _ _ fun e he => ?_
-  · by_cases hs : N.src e = v.val
-    · simp [hs]
-    · exact absurd (he.resolve_left hs ▸ S.side_tgt e) (by simp [hv])
-  · by_cases ht : N.tgt e = v.val
-    · simp [ht]
-    · exact absurd (he.resolve_right ht ▸ S.side_src e) hv
+  split_ifs <;> exact N.tensor_congr v.val _ _ fun e he => by grind [S.side_src e, S.side_tgt e]
 
 /-- On the bits of its group, a packet of a child reads the row and column bits. -/
 private theorem child_tensor_inr_groupBits (β : M → ℕ) (g : G) (q : P) (Y X : E → Bool) :
-    (S.child β g).tensor (.inr q) (S.groupBits Y X g) = S.packetTensor β q g Y X := by
-  simp only [child]
-  refine S.packetTensor_congr β q g (fun _ _ hg => ?_) (fun _ _ hg => ?_)
-  · simp [hg]
-  · simp [hg]
+    (S.child β g).tensor (.inr q) (S.groupBits Y X g) = S.packetTensor β q g Y X :=
+  S.packetTensor_congr β q g (fun _ _ hg => by simp [hg]) (fun _ _ hg => by simp [hg])
 
 /-- **The weight of an assignment factors over the groups.** For every tuple `β`, the term of
 the expanded deformed contraction at the row bits `Y` and column bits `X` is the product, over the

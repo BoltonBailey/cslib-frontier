@@ -183,89 +183,54 @@ theorem prev_spec (u : ℕ) :
   unfold prev
   cases h : (List.range u).reverse.find? fun w => decide (var os w = var os u) with
   | none =>
-    right
-    simp only [Option.getD_none]
-    refine ⟨by simp, fun w hw => ?_⟩
-    have := List.find?_eq_none.mp h w (by simpa using hw)
-    simpa using this
+    exact Or.inr ⟨rfl, fun w hw => by simpa using List.find?_eq_none.mp h w (by simpa using hw)⟩
   | some b =>
-    left
-    simp only [Option.getD_some]
-    obtain ⟨hb, as, bs, hl, has⟩ := List.find?_eq_some_iff_append.mp h
-    have hbmem : b ∈ (List.range u).reverse := by rw [hl]; simp
-    have hbu : b < u := by simpa using hbmem
-    refine ⟨hbu, by simpa using hb, fun w hbw hwu => ?_⟩
-    have hwmem : w ∈ as ++ b :: bs := by rw [← hl]; simpa using hwu
-    have hpw : List.Pairwise (fun x y => y < x) (as ++ b :: bs) := by
-      rw [← hl, List.pairwise_reverse]
-      exact List.pairwise_lt_range
-    rcases List.mem_append.mp hwmem with hw | hw
-    · simpa using has w hw
-    · rcases List.mem_cons.mp hw with rfl | hw
-      · omega
-      · have := (List.pairwise_cons.mp (List.pairwise_append.mp hpw).2.1).1 w hw
-        omega
+    obtain ⟨hb, i, hi, rfl, hlt⟩ := List.find?_eq_some_iff_getElem.mp h
+    simp only [List.length_reverse, List.length_range, Option.getD_some, List.getElem_reverse,
+      List.getElem_range, decide_eq_true_eq] at hi hb ⊢
+    refine Or.inl ⟨by omega, hb, fun w hbw hwu => ?_⟩
+    simpa [show u - 1 - (u - 1 - w) = w by omega] using hlt (u - 1 - w) (by omega)
 
 theorem prev_le (u : ℕ) : prev os u ≤ u := by
   rcases prev_spec os u with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
 
 theorem var_prev (u : ℕ) : var os (prev os u) = var os u := by
-  rcases prev_spec os u with ⟨-, h, -⟩ | ⟨h, -⟩
-  · exact h
-  · rw [h]
+  rcases prev_spec os u with ⟨-, h, -⟩ | ⟨h, -⟩ <;> simp [h]
 
 /-- Two occurrences `u < u'` whose previous occurrence is the same `w` include `w` itself. -/
 theorem eq_of_prev_eq {w u u' : ℕ} (hu : prev os u = w) (hu' : prev os u' = w) (hne : u ≠ w)
     (hne' : u' ≠ w) : u = u' := by
-  have key : ∀ a b, prev os a = w → prev os b = w → a ≠ w → b ≠ w → a < b → False := by
-    intro a b ha hb haw hbw hab
-    rcases prev_spec os a with ⟨ha1, ha2, -⟩ | ⟨ha1, -⟩
-    · rcases prev_spec os b with ⟨hb1, hb2, hb3⟩ | ⟨hb1, -⟩
-      · exact hb3 a (by omega) hab (by rw [← ha2, ← hb2, ha, hb])
-      · omega
-    · omega
-  rcases lt_trichotomy u u' with h | h | h
-  · exact (key u u' hu hu' hne hne' h).elim
-  · exact h
-  · exact (key u' u hu' hu hne' hne h).elim
+  by_contra hne''
+  rcases prev_spec os u with ⟨_, _, hu3⟩ | ⟨_, -⟩ <;>
+    rcases prev_spec os u' with ⟨_, _, hu'3⟩ | ⟨_, -⟩
+  · rcases lt_or_gt_of_ne hne'' with h | h
+    · exact hu'3 u (by omega) h (by grind)
+    · exact hu3 u' (by omega) h (by grind)
+  all_goals omega
 
 /-! ### Tables -/
-
-private theorem eq_replicate_or_iff (bs : List Bool) :
-    (bs = List.replicate bs.length false ∨ bs = List.replicate bs.length true) ↔
-      ∀ a ∈ bs, ∀ b ∈ bs, a = b := by
-  constructor
-  · rintro (h | h) a ha b hb <;> rw [h] at ha hb <;>
-      rw [List.eq_of_mem_replicate ha, List.eq_of_mem_replicate hb]
-  · intro h
-    cases bs with
-    | nil => simp
-    | cons a bs =>
-      have hall : ∀ b ∈ a :: bs, b = a := fun b hb => h b hb a List.mem_cons_self
-      cases a
-      · exact Or.inl (List.eq_replicate_iff.mpr ⟨rfl, hall⟩)
-      · exact Or.inr (List.eq_replicate_iff.mpr ⟨rfl, hall⟩)
 
 /-- The equality tensor at a word: one exactly when all its bits are equal. -/
 theorem eqEntry_lsbValue (bs : List Bool) :
     eqEntry bs.length (BitString.lsbValue bs) = if ∀ a ∈ bs, ∀ b ∈ bs, a = b then 1 else 0 := by
-  have h0 : BitString.lsbValue bs = 0 ↔ bs = List.replicate bs.length false :=
-    ⟨fun h => BitString.lsbValue_injective (by simp) (by simp [h]),
-      fun h => by rw [h, BitString.lsbValue_replicate_false]⟩
-  have h1 : BitString.lsbValue bs + 1 = 2 ^ bs.length ↔ bs = List.replicate bs.length true := by
-    have hr := BitString.lsbValue_replicate_true bs.length
-    exact ⟨fun h => BitString.lsbValue_injective (by simp) (by omega),
-      fun h => by rw [h]; simpa using hr⟩
-  unfold eqEntry
-  simp only [h0, h1, eq_replicate_or_iff]
+  refine if_congr ⟨?_, fun h => ?_⟩ rfl rfl
+  · have h0 : BitString.lsbValue bs = 0 → bs = List.replicate bs.length false := fun h =>
+      BitString.lsbValue_injective (by simp) (by simpa [BitString.lsbValue_replicate_false] using h)
+    have h1 : BitString.lsbValue bs + 1 = 2 ^ bs.length → bs = List.replicate bs.length true :=
+      fun h => BitString.lsbValue_injective (by simp)
+        (by have := BitString.lsbValue_replicate_true bs.length; omega)
+    grind
+  · cases bs with
+    | nil => exact Or.inl rfl
+    | cons a bs =>
+      rw [List.eq_replicate_iff.mpr ⟨rfl, fun b hb => h b hb a List.mem_cons_self⟩]
+      cases a <;> simp [BitString.lsbValue_replicate_false, BitString.lsbValue_replicate_true]
 
 /-- The clause tensor at a word of the length of its falsifying word: zero exactly at that
 word. -/
 theorem clauseEntry_lsbValue {bs zs : List Bool} (h : bs.length = zs.length) :
-    clauseEntry (BitString.lsbValue zs) (BitString.lsbValue bs) = if bs = zs then 0 else 1 := by
-  unfold clauseEntry
-  congr 1
-  exact propext ⟨BitString.lsbValue_injective h, fun h => h ▸ rfl⟩
+    clauseEntry (BitString.lsbValue zs) (BitString.lsbValue bs) = if bs = zs then 0 else 1 :=
+  if_congr ⟨BitString.lsbValue_injective h, congrArg _⟩ rfl rfl
 
 /-! ### Ports -/
 
@@ -283,13 +248,12 @@ theorem mem_qPorts {w j : ℕ} :
       j = 3 * w ∨ j = 3 * w + 1 ∨ ∃ u < os.length, prev os u = w ∧ 3 * u + 2 = j := by
   simp [qPorts, and_assoc]
 
-theorem nodup_qPorts (w : ℕ) : (qPorts os w).Nodup := by
-  unfold qPorts
-  refine List.Nodup.append (by simp) ((List.nodup_range.filter _).map fun _ _ h => by omega) ?_
-  intro a ha hb
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
-  obtain ⟨u, -, rfl⟩ := List.mem_map.mp hb
-  omega
+theorem nodup_qPorts (w : ℕ) : (qPorts os w).Nodup :=
+  List.Nodup.append (by simp) ((List.nodup_range.filter _).map fun _ _ h => by omega)
+    fun a ha hb => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at ha hb
+      obtain ⟨_, -, rfl⟩ := hb
+      omega
 
 /-- The number of ports of clause `i` is its number of occurrences. -/
 theorem length_clausePorts (i : ℕ) :
@@ -306,25 +270,15 @@ private theorem filter_flatMap_zipIdx (φ : CNF ℕ) (s i : ℕ) :
   induction φ generalizing s with
   | nil => simp
   | cons c φ ih =>
-    rw [List.zipIdx_cons, List.flatMap_cons, List.filter_append, List.map_append, ih]
-    have hc : ((c.zipIdx.map fun l => (⟨s, l.2, l.1⟩ : Occurrence ℕ)).filter
-        fun o => decide (o.clause = i)).map Occurrence.lit = if s = i then c else [] := by
-      by_cases hsi : s = i
-      · subst hsi
-        rw [List.filter_eq_self.mpr fun o ho => ?_, List.map_map]
-        · simp [Function.comp_def]
-        · obtain ⟨l, -, rfl⟩ := List.mem_map.mp ho
-          simp
-      · rw [List.filter_eq_nil_iff.mpr fun o ho => ?_]
-        · simp [hsi]
-        · obtain ⟨l, -, rfl⟩ := List.mem_map.mp ho
-          simp [hsi]
-    rw [hc]
-    rcases lt_trichotomy i s with h | rfl | h
-    · simp [show ¬ s = i by omega, show ¬ s + 1 ≤ i by omega, show ¬ s ≤ i by omega]
-    · simp
-    · have he : i - s = (i - (s + 1)) + 1 := by omega
-      simp [show ¬ s = i by omega, show s + 1 ≤ i by omega, show s ≤ i by omega, he]
+    rw [List.zipIdx_cons, List.flatMap_cons, List.filter_append, List.map_append, ih,
+      List.filter_map, List.map_map]
+    split_ifs with h1 h2
+    · rw [show i - s = (i - (s + 1)) + 1 by omega]
+      simp [Function.comp_def, show s ≠ i by omega]
+    · omega
+    · obtain rfl : s = i := by omega
+      simp [Function.comp_def]
+    · simp [Function.comp_def, show s ≠ i by omega]
 
 /-- **The ports of a clause carry its literals in order**: reading the literal of the occurrence
 of each port of clause `i` gives back the clause. -/
@@ -335,31 +289,21 @@ theorem map_clausePorts_occurrences (φ : CNF ℕ) (i : ℕ) :
   simp only [Nat.zero_le, ↓reduceIte, Nat.sub_zero] at h
   change (((occurrences φ).filter fun o => decide (o.clause = i)).map Occurrence.lit) = _ at h
   rw [← h, clausePorts, List.map_map]
-  have hf : ((fun j => lit (occurrences φ) (j / 3)) ∘ fun u => 3 * u) =
-      fun u => (occ (occurrences φ) u).lit := by
-    funext u
-    change lit (occurrences φ) (3 * u / 3) = _
-    rw [show 3 * u / 3 = u by omega]
-    rfl
-  rw [hf]
   conv_rhs => rw [← List.map_getD_range (occurrences φ) ⟨0, 0, (0, false)⟩]
   rw [List.filter_map, List.map_map]
-  rfl
+  exact List.map_congr_left fun u _ => by simp [lit, occ, Nat.mul_div_right _ (by decide : 0 < 3)]
 
 /-- An equality vertex has at most four ports. -/
 theorem length_qPorts_le (w : ℕ) : (qPorts os w).length ≤ 4 := by
   classical
-  have hnd : ((List.range os.length).filter fun u => prev os u = w).Nodup :=
-    List.nodup_range.filter _
   set l := (List.range os.length).filter fun u => prev os u = w
-  have hsplit : l.toFinset ⊆ {w} ∪ (l.toFinset.filter fun u => u ≠ w) := by grind
-  have hcard : (l.toFinset.filter fun u => u ≠ w).card ≤ 1 := by
-    refine Finset.card_le_one.mpr fun a ha b hb => ?_
+  have hnd : l.Nodup := List.nodup_range.filter _
+  have hsplit : l.toFinset ⊆ {w} ∪ (l.toFinset.filter (· ≠ w)) := by grind
+  have hcard : (l.toFinset.filter (· ≠ w)).card ≤ 1 := Finset.card_le_one.mpr fun a ha b hb => by
     simp only [Finset.mem_filter, List.mem_toFinset, l, List.mem_filter, List.mem_range,
       decide_eq_true_eq] at ha hb
     exact eq_of_prev_eq os ha.1.2 hb.1.2 ha.2 hb.2
-  have hq : (qPorts os w).length = 2 + l.length := by
-    simp only [qPorts, l, List.length_append, List.length_cons, List.length_nil, List.length_map]
+  have hq : (qPorts os w).length = 2 + l.length := by simp [qPorts, l]; omega
   finset_card [List.toFinset_card_of_nodup hnd]
 
 /-! ### The network: sizes and bipartition -/
@@ -382,101 +326,44 @@ theorem vertices_network (B m : ℕ) : (network os B m row).2.vertices =
   simp only [vertices_network, List.length_append, List.length_map, List.length_range]
   omega
 
-private theorem sum_range_ite (m a : ℕ) (c : Prop) [Decidable c] :
-    ((List.range m).map fun i => if c ∧ a = i then 1 else 0).sum = if c ∧ a < m then 1 else 0 := by
-  rw [List.sum_map_ite_and]
-  simp only [eq_comm (a := a), List.sum_map_range_ite_eq]
-  by_cases hc : c <;> simp [hc]
-
-private theorem sum_range_ite' (m a : ℕ) :
-    ((List.range m).map fun i => if a = i then 1 else 0).sum = if a < m then 1 else 0 := by
-  simpa using sum_range_ite m a True
-
-private theorem count_clausePorts (i j : ℕ) :
-    (clausePorts os i).count j =
-      if (j % 3 = 0 ∧ j / 3 < os.length) ∧ clauseOf os (j / 3) = i then 1 else 0 := by
-  rw [List.Nodup.count (nodup_clausePorts i)]
-  have key : j ∈ clausePorts os i ↔
-      (j % 3 = 0 ∧ j / 3 < os.length) ∧ clauseOf os (j / 3) = i := by
-    rw [mem_clausePorts]
-    constructor
-    · rintro ⟨u, hu, rfl, rfl⟩
-      refine ⟨⟨by omega, by omega⟩, ?_⟩
-      rw [show 3 * u / 3 = u by omega]
-    · rintro ⟨⟨h0, hlt⟩, rfl⟩
-      exact ⟨j / 3, hlt, rfl, by omega⟩
-  by_cases h : (j % 3 = 0 ∧ j / 3 < os.length) ∧ clauseOf os (j / 3) = i <;> simp [h, key]
-
-private theorem count_link (u j : ℕ) :
-    (linkVertex u).1.count j = if (j % 3 ≠ 0) ∧ j / 3 = u then 1 else 0 := by
-  rw [List.Nodup.count (by simp [linkVertex])]
-  have key : j ∈ (linkVertex u).1 ↔ (j % 3 ≠ 0) ∧ j / 3 = u := by
-    simp only [linkVertex, List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  by_cases h : (j % 3 ≠ 0) ∧ j / 3 = u <;> simp [h, key]
-
-private theorem count_qPorts (w j : ℕ) :
-    (qPorts os w).count j =
-      if (j < 3 * os.length) ∧ (if j % 3 = 2 then prev os (j / 3) else j / 3) = w then 1 else 0
-      + if (3 * os.length ≤ j) ∧ (j = 3 * w ∨ j = 3 * w + 1) then 1 else 0 := by
-  rw [List.Nodup.count (nodup_qPorts w)]
-  have key : j ∈ qPorts os w ↔
-      ((j < 3 * os.length) ∧ (if j % 3 = 2 then prev os (j / 3) else j / 3) = w) ∨
-        ((3 * os.length ≤ j) ∧ (j = 3 * w ∨ j = 3 * w + 1)) := by
-    rw [mem_qPorts]
-    constructor
-    · rintro (rfl | rfl | ⟨u, hu, rfl, rfl⟩)
-      · by_cases hw : 3 * w < 3 * os.length
-        exacts [Or.inl (by simp [hw]), Or.inr (by omega)]
-      · by_cases hw : 3 * w + 1 < 3 * os.length
-        exacts [Or.inl (by simp [hw, show (3 * w + 1) / 3 = w by omega]), Or.inr (by omega)]
-      · left
-        simp [show 3 * u + 2 < 3 * os.length by omega, show (3 * u + 2) % 3 = 2 by omega,
-          show (3 * u + 2) / 3 = u by omega]
-    · rintro (⟨hj, h⟩ | ⟨-, h⟩)
-      · split_ifs at h with h2
-        · exact Or.inr (Or.inr ⟨j / 3, by omega, h, by omega⟩)
-        · subst h
-          omega
-      · omega
-  by_cases h1 : (j < 3 * os.length) ∧ (if j % 3 = 2 then prev os (j / 3) else j / 3) = w
-  · have h2 : ¬ ((3 * os.length ≤ j) ∧ (j = 3 * w ∨ j = 3 * w + 1)) := fun h => by omega
-    simp [key, h1, h2]
-  · by_cases h2 : (3 * os.length ≤ j) ∧ (j = 3 * w ∨ j = 3 * w + 1) <;> simp [key, h1, h2]
-
 /-- **The network is rows-first bipartite** when every occurrence names one of the `m`
 clauses. -/
 theorem isRowsFirstBipartite_network (B m : ℕ) (hcl : ∀ o ∈ os, o.clause < m) :
     (network os B m row).2.IsRowsFirstBipartite (network os B m row).1 := by
-  have hcl' : ∀ u < os.length, clauseOf os u < m := fun u hu => hcl _ (occ_mem os hu)
   refine ⟨?_, fun j hj => ⟨?_, ?_⟩⟩
   · intro v hv i hi
-    simp only [vertices_network, List.mem_append, List.mem_map, List.mem_range] at hv
-    simp only [numEdges_network]
-    rcases hv with (⟨i', -, rfl⟩ | ⟨u, hu, rfl⟩) | ⟨w, hw, rfl⟩
-    · obtain ⟨u, hu, -, rfl⟩ := mem_clausePorts.mp hi
-      omega
-    · simp only [linkVertex, List.mem_cons, List.not_mem_nil, or_false] at hi
-      omega
-    · rcases mem_qPorts.mp hi with rfl | rfl | ⟨u, hu, -, rfl⟩ <;> omega
+    simp only [vertices_network, List.mem_append, List.mem_map, List.mem_range,
+      numEdges_network] at hv ⊢
+    rcases hv with (⟨_, -, rfl⟩ | ⟨_, _, rfl⟩) | ⟨_, _, rfl⟩ <;>
+      grind [rowVertex, qVertex, mem_clausePorts, mem_qPorts, linkVertex]
   · simp only [numEdges_network] at hj
-    rw [fst_network, vertices_network, List.take_left' (by simp), List.map_append,
-      List.sum_append, List.map_map, List.map_map]
-    simp only [Function.comp_def, rowVertex, count_clausePorts, count_link]
-    rw [sum_range_ite, sum_range_ite]
-    by_cases h0 : j % 3 = 0
-    · simp [h0, hcl' (j / 3) (by omega), show j / 3 < os.length by omega]
-    · simp [h0, show j / 3 < os.length by omega]
+    have h1 (i) : (clausePorts os i).count j =
+        if j % 3 = 0 ∧ i = clauseOf os (j / 3) then 1 else 0 := by
+      rw [List.Nodup.count (nodup_clausePorts i)]
+      exact if_congr ⟨by grind [mem_clausePorts],
+        fun ⟨_, h⟩ => mem_clausePorts.mpr ⟨j / 3, by omega, h.symm, by omega⟩⟩ rfl rfl
+    have h2 (u) : (linkVertex u).1.count j = if j % 3 ≠ 0 ∧ u = j / 3 then 1 else 0 := by
+      rw [List.Nodup.count (by simp [linkVertex])]
+      exact if_congr (by simp [linkVertex]; omega) rfl rfl
+    rw [fst_network, vertices_network, List.take_left' (by simp), List.map_append, List.sum_append,
+      List.map_map, List.map_map]
+    simp only [Function.comp_def, rowVertex, h1, h2, List.sum_map_ite_and,
+      List.sum_map_range_ite_eq]
+    by_cases h0 : j % 3 = 0 <;>
+      simp [h0, show clauseOf os (j / 3) < m from hcl _ (occ_mem os (by omega)),
+        show j / 3 < os.length by omega]
   · simp only [numEdges_network] at hj
-    rw [fst_network, vertices_network, List.drop_left' (by simp), List.map_map]
-    simp only [Function.comp_def, qVertex, count_qPorts, hj, true_and, show ¬ 3 * os.length ≤ j by
-      omega, false_and, ite_false, Nat.add_zero]
-    rw [sum_range_ite']
-    have : (if j % 3 = 2 then prev os (j / 3) else j / 3) < os.length := by
-      split_ifs
-      · exact (prev_le os _).trans_lt (by omega)
+    have h3 (w) : (qPorts os w).count j =
+        if w = (if j % 3 = 2 then prev os (j / 3) else j / 3) then 1 else 0 := by
+      rw [List.Nodup.count (nodup_qPorts w)]
+      refine if_congr ⟨by grind [mem_qPorts], fun h => mem_qPorts.mpr ?_⟩ rfl rfl
+      split_ifs at h
+      · exact .inr (.inr ⟨j / 3, by omega, h.symm, by omega⟩)
       · omega
-    simp [this]
+    rw [fst_network, vertices_network, List.drop_left' (by simp), List.map_map]
+    simp only [Function.comp_def, qVertex, h3, List.sum_map_range_ite_eq]
+    simp [show (if j % 3 = 2 then prev os (j / 3) else j / 3) < os.length by
+      split_ifs <;> have := prev_le os (j / 3) <;> omega]
 
 /-! ### Degrees -/
 
@@ -486,9 +373,8 @@ theorem maxDegree_network_le (B m : ℕ) (hB : ∀ i, (os.map Occurrence.clause)
     (network os (max B 4) m row).2.maxDegree ≤ max B 4 := by
   refine (ExplicitTensorNetwork.maxDegree_le_iff _).mpr fun v hv => ?_
   simp only [vertices_network, List.mem_append, List.mem_map, List.mem_range] at hv
-  rcases hv with (⟨i, -, rfl⟩ | ⟨u, -, rfl⟩) | ⟨w, -, rfl⟩
-  · simp only [rowVertex, length_clausePorts]
-    exact (hB i).trans (le_max_left _ _)
+  rcases hv with (⟨i, -, rfl⟩ | ⟨_, -, rfl⟩) | ⟨w, -, rfl⟩
+  · exact (length_clausePorts i).trans_le ((hB i).trans (le_max_left _ _))
   · simp [linkVertex]
   · exact (length_qPorts_le w).trans (le_max_right _ _)
 
@@ -496,18 +382,17 @@ theorem maxDegree_network_le (B m : ℕ) (hB : ∀ i, (os.map Occurrence.clause)
 theorem length_table_network (B m : ℕ) (hB : ∀ i, (os.map Occurrence.clause).count i ≤ B) :
     ∀ v ∈ (network os (max B 4) m row).2.vertices, v.2.length = 2 ^ v.1.length := by
   intro v hv
-  have hdeg := (network os (max B 4) m row).2.length_le_maxDegree hv
-  have hmax := maxDegree_network_le os row B m hB
+  have hdeg := ((network os (max B 4) m row).2.length_le_maxDegree hv).trans
+    (maxDegree_network_le os row B m hB)
   simp only [vertices_network, List.mem_append, List.mem_map, List.mem_range] at hv
-  rcases hv with (⟨i, -, rfl⟩ | ⟨u, -, rfl⟩) | ⟨w, -, rfl⟩
-  · exact length_boundedTable _ (hdeg.trans hmax)
-  · rfl
-  · exact length_boundedTable _ (hdeg.trans hmax)
+  rcases hv with (⟨_, -, rfl⟩ | ⟨_, -, rfl⟩) | ⟨_, -, rfl⟩ <;>
+    first | exact length_boundedTable _ hdeg | rfl
 
 /-! ### The contraction -/
 
 /-- The bits on the edges, read as a function of the edge numbers. -/
-private def bitAt {E : ℕ} (x : Fin E → Bool) (j : ℕ) : Bool := if h : j < E then x ⟨j, h⟩ else false
+private def bitAt {E : ℕ} (x : Fin E → Bool) (j : ℕ) : Bool :=
+  if h : j < E then x ⟨j, h⟩ else false
 
 private theorem bitAt_eq {E : ℕ} (x : Fin E → Bool) {j : ℕ} (hj : j < E) :
     bitAt x j = x ⟨j, hj⟩ := by
@@ -523,30 +408,6 @@ private instance (X : ℕ → Bool) : Decidable (Consistent os X) := by
   unfold Consistent
   infer_instance
 
-/-- The entry of a row vertex: its table at the value of the word on its ports. -/
-private theorem entry_rowVertex {B i : ℕ} (row : ℕ → ℕ → ℕ) (X : ℕ → Bool)
-    (h : (clausePorts os i).length ≤ B) :
-    ExplicitTensorNetwork.entry (rowVertex os B row i).2 ((rowVertex os B row i).1.map X) =
-      row i (BitString.lsbValue ((clausePorts os i).map X)) := by
-  simp only [rowVertex]
-  rw [show (clausePorts os i).length = ((clausePorts os i).map X).length by simp,
-    entry_boundedTable _ (by simpa using h)]
-
-private theorem entry_linkVertex (u : ℕ) (X : ℕ → Bool) :
-    ExplicitTensorNetwork.entry (linkVertex u).2 ((linkVertex u).1.map X) =
-      if X (3 * u + 1) = X (3 * u + 2) then 1 else 0 := by
-  simp only [linkVertex, List.map_cons, List.map_nil, ExplicitTensorNetwork.entry,
-    BitString.lsbValue]
-  cases X (3 * u + 1) <;> cases X (3 * u + 2) <;> rfl
-
-private theorem entry_qVertex {B w : ℕ} (X : ℕ → Bool) (h : (qPorts os w).length ≤ B) :
-    ExplicitTensorNetwork.entry (qVertex os B w).2 ((qVertex os B w).1.map X) =
-      if ∀ a ∈ qPorts os w, ∀ b ∈ qPorts os w, X a = X b then 1 else 0 := by
-  simp only [qVertex]
-  rw [show (qPorts os w).length = ((qPorts os w).map X).length by simp,
-    entry_boundedTable _ (by simpa using h), eqEntry_lsbValue]
-  simp
-
 /-- The contraction sums the products of the row entries over the consistent assignments. -/
 private theorem contraction_network_eq (B m : ℕ) (row : ℕ → ℕ → ℕ)
     (hB : ∀ i, (os.map Occurrence.clause).count i ≤ B) :
@@ -556,28 +417,29 @@ private theorem contraction_network_eq (B m : ℕ) (row : ℕ → ℕ → ℕ)
           ((clausePorts os i).map (bitAt x)))).prod else 0 := by
   rw [ExplicitTensorNetwork.contraction]
   refine Finset.sum_congr rfl fun x _ => ?_
-  have hpb : ∀ ps : List ℕ, (network os (max B 4) m row).2.portBits x ps = ps.map (bitAt x) :=
-    fun _ => rfl
-  simp only [hpb]
-  rw [vertices_network, List.map_append, List.map_append, List.prod_append, List.prod_append,
-    List.map_map, List.map_map, List.map_map]
-  have h1 : (List.range m).map ((fun v => ExplicitTensorNetwork.entry v.2 (v.1.map (bitAt x))) ∘
-      rowVertex os (max B 4) row) = (List.range m).map fun i =>
-        row i (BitString.lsbValue ((clausePorts os i).map (bitAt x))) :=
-    List.map_congr_left fun i _ => entry_rowVertex os row (bitAt x)
-      ((length_clausePorts i).trans_le ((hB i).trans (le_max_left _ _)))
-  have h2 : (List.range os.length).map ((fun v => ExplicitTensorNetwork.entry v.2
-      (v.1.map (bitAt x))) ∘ linkVertex) = (List.range os.length).map fun u =>
-        if bitAt x (3 * u + 1) = bitAt x (3 * u + 2) then 1 else 0 :=
-    List.map_congr_left fun u _ => entry_linkVertex u (bitAt x)
-  have h3 : (List.range os.length).map ((fun v => ExplicitTensorNetwork.entry v.2
-      (v.1.map (bitAt x))) ∘ qVertex os (max B 4)) = (List.range os.length).map fun w =>
-        if ∀ a ∈ qPorts os w, ∀ b ∈ qPorts os w, bitAt x a = bitAt x b then 1 else 0 :=
-    List.map_congr_left fun w _ => entry_qVertex os (bitAt x)
-      ((length_qPorts_le w).trans (le_max_right _ _))
-  rw [h1, h2, h3, List.prod_map_boole, List.prod_map_boole]
-  clear h1 h2 h3 hpb
-  simp only [List.mem_range, Consistent]
+  have h1 (i) : ExplicitTensorNetwork.entry (rowVertex os (max B 4) row i).2
+      ((rowVertex os (max B 4) row i).1.map (bitAt x)) =
+      row i (BitString.lsbValue ((clausePorts os i).map (bitAt x))) := by
+    rw [rowVertex, ← List.length_map (f := bitAt x),
+      entry_boundedTable _ (by simpa [length_clausePorts] using (hB i).trans (le_max_left _ _))]
+  have h2 (u) : ExplicitTensorNetwork.entry (linkVertex u).2 ((linkVertex u).1.map (bitAt x)) =
+      if bitAt x (3 * u + 1) = bitAt x (3 * u + 2) then 1 else 0 := by
+    simp only [linkVertex, List.map_cons, List.map_nil, ExplicitTensorNetwork.entry,
+      BitString.lsbValue]
+    cases bitAt x (3 * u + 1) <;> cases bitAt x (3 * u + 2) <;> rfl
+  have h3 (w) : ExplicitTensorNetwork.entry (qVertex os (max B 4) w).2
+      ((qVertex os (max B 4) w).1.map (bitAt x)) =
+      if ∀ a ∈ qPorts os w, ∀ b ∈ qPorts os w, bitAt x a = bitAt x b then 1 else 0 := by
+    rw [qVertex, ← List.length_map (f := bitAt x),
+      entry_boundedTable _ (by simpa using (length_qPorts_le w).trans (le_max_right _ _)),
+      eqEntry_lsbValue]
+    simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  change (((List.range m).map (rowVertex os (max B 4) row) ++
+      (List.range os.length).map linkVertex ++
+      (List.range os.length).map (qVertex os (max B 4))).map
+      fun v => ExplicitTensorNetwork.entry v.2 (v.1.map (bitAt x))).prod = _
+  simp only [List.map_append, List.prod_append, List.map_map, Function.comp_def, h1, h2, h3,
+    List.prod_map_boole, List.mem_range, Consistent]
   split_ifs <;> first | (simp; done) | tauto
 
 /-- Under the consistency conditions, the three edges of an occurrence carry equal bits, equal to
@@ -585,41 +447,31 @@ the bit on the row edge of the previous occurrence. -/
 private theorem consistent_edges {X : ℕ → Bool} (h : Consistent os X) {u : ℕ}
     (hu : u < os.length) :
     X (3 * u) = X (3 * u + 1) ∧ X (3 * u + 1) = X (3 * u + 2) ∧
-      X (3 * u + 2) = X (3 * prev os u) := by
-  obtain ⟨hlink, hq⟩ := h
-  refine ⟨hq u hu _ (by simp [qPorts]) _ (by simp [qPorts]), hlink u hu, ?_⟩
-  exact hq (prev os u) ((prev_le os u).trans_lt hu) _
-    (mem_qPorts.mpr (Or.inr (Or.inr ⟨u, hu, rfl, rfl⟩))) _ (mem_qPorts.mpr (Or.inl rfl))
+      X (3 * u + 2) = X (3 * prev os u) :=
+  ⟨h.2 u hu _ (by simp [qPorts]) _ (by simp [qPorts]), h.1 u hu,
+    h.2 (prev os u) ((prev_le os u).trans_lt hu) _
+      (mem_qPorts.mpr (.inr (.inr ⟨u, hu, rfl, rfl⟩))) _
+      (mem_qPorts.mpr (.inl rfl))⟩
 
 /-- Under the consistency conditions, occurrences of the same variable carry equal bits on their
 row edges. -/
 private theorem eq_of_var_eq {X : ℕ → Bool} (h : Consistent os X) {u w : ℕ}
     (hu : u < os.length) (hw : w < os.length) (huw : var os u = var os w) :
     X (3 * u) = X (3 * w) := by
-  have key : ∀ w, w < os.length → ∀ u ≤ w, var os u = var os w → X (3 * u) = X (3 * w) := by
-    intro w
-    induction w using Nat.strong_induction_on with
-    | _ w ih =>
-      intro hw u huw hv
-      rcases Nat.eq_or_lt_of_le huw with rfl | hlt
-      · rfl
-      rcases prev_spec os w with ⟨hp, hpv, hbetween⟩ | ⟨-, hfirst⟩
-      · have hup : u ≤ prev os w := by grind
-        obtain ⟨h1, h2, h3⟩ := consistent_edges os h hw
-        rw [ih (prev os w) hp (by omega) u hup (by rw [hv, hpv]), h1, h2, h3]
-      · exact (hfirst u hlt hv).elim
-  rcases le_total u w with h' | h'
-  · exact key w hw u h' huw
-  · exact (key u hu w h' huw.symm).symm
+  suffices ∀ w < os.length, ∀ u ≤ w, var os u = var os w → X (3 * u) = X (3 * w) from
+    (le_total u w).elim (this w hw u · huw) (fun h' => (this u hu w h' huw.symm).symm)
+  intro w
+  induction w using Nat.strong_induction_on with | _ w ih =>
+  intro hw u huw hv
+  rcases huw.eq_or_lt with rfl | hlt
+  · rfl
+  rcases prev_spec os w with ⟨hp, hpv, hbetween⟩ | ⟨-, hfirst⟩
+  · obtain ⟨h1, h2, h3⟩ := consistent_edges os h hw
+    rw [ih (prev os w) hp (by omega) u (by grind) (hv.trans hpv.symm), h1, h2, h3]
+  · exact (hfirst u hlt hv).elim
 
 private theorem var_mem {u : ℕ} (hu : u < os.length) : var os u ∈ os.map fun o => o.lit.1 :=
   List.mem_map.mpr ⟨_, occ_mem os hu, rfl⟩
-
-private theorem exists_var_eq {v : ℕ} (hv : v ∈ os.map fun o => o.lit.1) :
-    ∃ u < os.length, var os u = v := by
-  obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hv
-  obtain ⟨u, hu, rfl⟩ := List.mem_iff_getElem.mp ho
-  exact ⟨u, hu, by simp [var, occ_eq_getElem _ hu]⟩
 
 /-- The assignment of the edges induced by an assignment of the variables: the three edges of an
 occurrence carry the value of its variable. -/
@@ -631,39 +483,24 @@ private theorem consistent_iff (x : Fin (3 * os.length) → Bool) :
     Consistent os (bitAt x) ↔ ∃ σ : ℕ → Bool, edgeAssignment os σ = x := by
   constructor
   · intro h
-    have hrep : ∀ u < os.length,
-        bitAt x (3 * (os.map fun o => o.lit.1).idxOf (var os u)) = bitAt x (3 * u) := by
-      intro u hu
-      have hlt := List.idxOf_lt_length_of_mem (var_mem os hu)
-      have h1 := List.getElem_idxOf hlt
-      rw [List.length_map] at hlt
-      rw [List.getElem_map] at h1
-      exact eq_of_var_eq os h hlt hu (by rw [var, occ_eq_getElem os hlt]; exact h1)
-    refine ⟨fun v => bitAt x (3 * (os.map fun o => o.lit.1).idxOf v), ?_⟩
-    funext j
-    have hj := j.isLt
+    refine ⟨fun v => bitAt x (3 * (os.map fun o => o.lit.1).idxOf v), funext fun j => ?_⟩
     have hu : j.val / 3 < os.length := by omega
-    change bitAt x (3 * (os.map fun o => o.lit.1).idxOf (var os (j.val / 3))) = x j
-    rw [hrep _ hu, ← bitAt_eq x hj]
-    obtain ⟨h1, h2, -⟩ := consistent_edges os h hu
-    obtain h' | h' | h' : j.val = 3 * (j.val / 3) ∨ j.val = 3 * (j.val / 3) + 1 ∨
-        j.val = 3 * (j.val / 3) + 2 := by omega
-    · rw [← h']
-    · rw [h1, ← h']
-    · rw [h1, h2, ← h']
+    have hlt := List.idxOf_lt_length_of_mem (var_mem os hu)
+    have h1 := List.getElem_idxOf hlt
+    rw [List.length_map] at hlt
+    rw [List.getElem_map] at h1
+    obtain ⟨he1, he2, -⟩ := consistent_edges os h hu
+    rw [edgeAssignment, ← bitAt_eq x j.isLt,
+      eq_of_var_eq os h hlt hu (by rw [var, occ_eq_getElem os hlt]; exact h1)]
+    grind
   · rintro ⟨σ, rfl⟩
-    have hX : ∀ j < 3 * os.length, bitAt (edgeAssignment os σ) j = σ (var os (j / 3)) :=
-      fun j hj => bitAt_eq _ hj
-    refine ⟨fun u hu => ?_, fun w hw a ha b hb => ?_⟩
-    · rw [hX _ (by omega), hX _ (by omega), show (3 * u + 1) / 3 = u by omega,
-        show (3 * u + 2) / 3 = u by omega]
-    · have hval : ∀ c ∈ qPorts os w, bitAt (edgeAssignment os σ) c = σ (var os w) := by
-        intro c hc
-        rcases mem_qPorts.mp hc with rfl | rfl | ⟨u, hu, hpu, rfl⟩
-        · rw [hX _ (by omega), show 3 * w / 3 = w by omega]
-        · rw [hX _ (by omega), show (3 * w + 1) / 3 = w by omega]
-        · rw [hX _ (by omega), show (3 * u + 2) / 3 = u by omega, ← hpu, var_prev]
-      rw [hval a ha, hval b hb]
+    refine ⟨fun u hu => by
+      rw [bitAt_eq _ (by omega), bitAt_eq _ (by omega)]; grind [edgeAssignment],
+      fun w hw a ha b hb => ?_⟩
+    have hval : ∀ c ∈ qPorts os w, bitAt (edgeAssignment os σ) c = σ (var os w) := fun c hc => by
+      rcases mem_qPorts.mp hc with rfl | rfl | ⟨u, hu, hpu, rfl⟩ <;>
+        rw [bitAt_eq _ (by omega)] <;> grind [edgeAssignment, var_prev]
+    rw [hval a ha, hval b hb]
 
 /-- **The contraction of a network is its weighted sum over assignments.** For the set `S` of the
 variables of the occurrences, the contraction is the sum, over the assignments `τ` of `S`, of the
@@ -678,96 +515,50 @@ theorem contraction_network (B m : ℕ) (row : ℕ → ℕ → ℕ)
   subst hS
   set S := (os.map fun o => o.lit.1).toFinset
   let ext : (S → Bool) → ℕ → Bool := fun τ v => if h : v ∈ S then τ ⟨v, h⟩ else false
-  have hmemS : ∀ u < os.length, var os u ∈ S := fun u hu => List.mem_toFinset.mpr (var_mem os hu)
-  have hports : ∀ i, ∀ j ∈ clausePorts os i, j < 3 * os.length := by
-    intro i j hj
-    obtain ⟨u, hu, -, rfl⟩ := mem_clausePorts.mp hj
-    omega
   rw [contraction_network_eq os B m row hB, ← Finset.sum_filter]
   symm
-  refine Finset.sum_bij (fun τ _ => edgeAssignment os (ext τ)) (fun τ _ => ?_)
-    (fun τ₁ _ τ₂ _ h => ?_) (fun x hx => ?_) (fun τ _ => ?_)
-  · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (consistent_iff os _).mpr ⟨_, rfl⟩⟩
-  · funext ⟨v, hv⟩
-    obtain ⟨u, hu, rfl⟩ := exists_var_eq os (List.mem_toFinset.mp hv)
-    have := congrFun h ⟨3 * u, by omega⟩
-    simpa [edgeAssignment, ext, show 3 * u / 3 = u by omega, hv] using this
+  refine Finset.sum_bij (fun τ _ => edgeAssignment os (ext τ))
+    (fun _ _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (consistent_iff os _).mpr ⟨_, rfl⟩⟩)
+    (fun τ₁ _ τ₂ _ h => funext fun ⟨v, hv⟩ => ?_)
+    (fun x hx => ?_) (fun τ _ => congrArg List.prod (List.map_congr_left fun i _ =>
+      congrArg (row i) (congrArg _ (List.map_congr_left fun j hj => by
+        obtain ⟨u, hu, -, rfl⟩ := mem_clausePorts.mp hj
+        exact (bitAt_eq (edgeAssignment os (ext τ)) (by omega)).symm))))
+  · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
+    obtain ⟨u, hu, rfl⟩ := List.mem_iff_getElem.mp ho
+    simpa [edgeAssignment, ext, var, occ_eq_getElem os hu, show 3 * u / 3 = u by omega, hv] using
+      congrFun h ⟨3 * u, by omega⟩
   · obtain ⟨σ, rfl⟩ := (consistent_iff os x).mp (Finset.mem_filter.mp hx).2
-    refine ⟨fun v => σ v.val, Finset.mem_univ _, funext fun j => ?_⟩
-    simp [edgeAssignment, ext, hmemS _ (show j.val / 3 < os.length by omega)]
-  · congr 1
-    refine List.map_congr_left fun i _ => congrArg (row i) (congrArg _ ?_)
-    refine List.map_congr_left fun j hj => ?_
-    exact (bitAt_eq (edgeAssignment os (ext τ)) (hports i j hj)).symm
+    exact ⟨fun v => σ v.val, Finset.mem_univ _, funext fun j => by
+      simp [edgeAssignment, ext,
+        show var os (j.val / 3) ∈ S from List.mem_toFinset.mpr (var_mem os (by omega))]⟩
 
 /-! ### The contraction of the clause network -/
 
 variable {φ : CNF ℕ}
 
-/-- An occurrence names a clause and one of its literals. -/
-private theorem mem_of_occ {u : ℕ} (hu : u < (occurrences φ).length) :
-    ∃ h : clauseOf (occurrences φ) u < φ.length,
-      (occ (occurrences φ) u).lit ∈ φ[clauseOf (occurrences φ) u] := by
-  obtain ⟨h₁, h₂, h₃⟩ := mem_occurrences.mp (occ_mem _ hu)
-  exact ⟨h₁, by rw [h₃]; exact List.getElem_mem h₂⟩
-
-/-- Every literal of a clause is an occurrence. -/
-private theorem exists_occ {i : ℕ} (hi : i < φ.length) {l : Literal ℕ} (hl : l ∈ φ[i]) :
-    ∃ u < (occurrences φ).length, clauseOf (occurrences φ) u = i ∧
-      (occ (occurrences φ) u).lit = l := by
-  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hl
-  obtain ⟨u, hu, hou⟩ := List.mem_iff_getElem.mp
-    ((mem_occurrences (φ := φ) (o := ⟨i, j, φ[i][j]⟩)).mpr ⟨hi, hj, rfl⟩)
-  exact ⟨u, hu, by simp [clauseOf, occ_eq_getElem _ hu, hou],
-    by simp [occ_eq_getElem _ hu, hou]⟩
-
 /-- The table of a clause at the word an assignment puts on its ports: one exactly when the
 assignment satisfies the clause. -/
-private theorem clauseRow_eq (σ : ℕ → Bool) {i : ℕ} (hi : i < φ.length) :
+private theorem clauseRow_eq (σ : ℕ → Bool) (i : ℕ) :
     clauseRow (occurrences φ) i (BitString.lsbValue ((clausePorts (occurrences φ) i).map
       fun j => σ (var (occurrences φ) (j / 3)))) = if (φ.getD i []).eval σ then 1 else 0 := by
-  rw [clauseRow, falsifier, clauseEntry_lsbValue (by simp), List.getD_eq_getElem _ _ hi]
-  have key : ((clausePorts (occurrences φ) i).map fun j => σ (var (occurrences φ) (j / 3))) =
-      (clausePorts (occurrences φ) i).map (fun j => !pol (occurrences φ) (j / 3)) ↔
-        φ[i].eval σ = false := by
-    rw [List.map_inj_left]
-    constructor
-    · intro h
-      rw [Bool.eq_false_iff]
-      intro hc
-      obtain ⟨l, hl, hsl⟩ := (Clause.eval_eq_true_iff σ _).mp hc
-      obtain ⟨u, hu, hci, hocc⟩ := exists_occ hi hl
-      have := h (3 * u) (mem_clausePorts.mpr ⟨u, hu, hci, rfl⟩)
-      rw [show 3 * u / 3 = u by omega] at this
-      have hv : var (occurrences φ) u = l.1 := congrArg Prod.fst hocc
-      have hp : pol (occurrences φ) u = l.2 := congrArg Prod.snd hocc
-      rw [hv, hp, hsl] at this
-      cases l.2 <;> simp at this
-    · intro hc j hj
-      obtain ⟨u, hu, hci, rfl⟩ := mem_clausePorts.mp hj
-      rw [show 3 * u / 3 = u by omega]
-      by_contra hne
-      have hpol : σ (var (occurrences φ) u) = pol (occurrences φ) u := by
-        revert hne
-        cases σ (var (occurrences φ) u) <;> cases pol (occurrences φ) u <;> simp
-      obtain ⟨_, hocc⟩ := mem_of_occ hu
-      subst hci
-      have : φ[clauseOf (occurrences φ) u].eval σ = true :=
-        (Clause.eval_eq_true_iff σ _).mpr ⟨_, hocc, hpol⟩
-      rw [hc] at this
-      exact Bool.false_ne_true this
-  by_cases h : φ[i].eval σ = true
-  · have hne := mt key.mp (by rw [h]; decide)
-    simp only [hne, h, ↓reduceIte]
-  · have heq := key.mpr (by simpa using h)
-    simp only [heq, h, Bool.false_eq_true, ↓reduceIte]
+  rw [clauseRow, falsifier, clauseEntry_lsbValue (by simp),
+    show ((clausePorts (occurrences φ) i).map fun j => σ (var (occurrences φ) (j / 3))) =
+      (φ.getD i []).map fun l => σ l.1 by rw [← map_clausePorts_occurrences, List.map_map]; rfl,
+    show ((clausePorts (occurrences φ) i).map fun j => !pol (occurrences φ) (j / 3)) =
+      (φ.getD i []).map fun l => !l.2 by rw [← map_clausePorts_occurrences, List.map_map]; rfl]
+  refine (if_congr (show _ ↔ ¬ (φ.getD i []).eval σ = true by
+    rw [List.map_inj_left, Clause.eval_eq_true_iff]
+    push Not
+    exact forall_congr' fun l => imp_congr_right fun _ => by cases σ l.1 <;> cases l.2 <;> decide)
+    rfl rfl).trans ?_
+  split_ifs <;> rfl
 
 private theorem count_le_of_width {k : ℕ} (hk : ∀ c ∈ φ, c.length ≤ k) (i : ℕ) :
     ((occurrences φ).map Occurrence.clause).count i ≤ k := by
   rw [count_map_clause_occurrences]
   by_cases hi : i < φ.length
-  · rw [List.getD_eq_getElem _ _ hi]
-    exact hk _ (List.getElem_mem hi)
+  · exact List.getD_eq_getElem _ _ hi ▸ hk _ (List.getElem_mem hi)
   · rw [List.getD_eq_default _ _ (by omega)]
     exact Nat.zero_le _
 
@@ -778,19 +569,16 @@ theorem contraction_clauseNetwork {k : ℕ} (hk : ∀ c ∈ φ, c.length ≤ k) 
   rw [clauseNetwork, contraction_network _ k _ _ (count_le_of_width hk)
     (congrArg List.toFinset (map_occurrences φ)), CNF.modelCount, Finset.card_filter]
   refine Finset.sum_congr rfl fun τ _ => ?_
-  refine (congrArg List.prod (List.map_congr_left fun i hi =>
-    clauseRow_eq (φ.extendAssignment τ) (List.mem_range.mp hi))).trans ?_
+  refine (congrArg List.prod (List.map_congr_left fun i _ =>
+    clauseRow_eq (φ.extendAssignment τ) i)).trans ?_
   rw [List.prod_map_boole]
   refine if_congr ?_ rfl rfl
   rw [CNF.eval_eq_true_iff]
-  constructor
-  · intro h c hc
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
-    have := h i (List.mem_range.mpr hi)
-    rwa [List.getD_eq_getElem _ _ hi] at this
-  · intro h i hi
-    rw [List.getD_eq_getElem _ _ (List.mem_range.mp hi)]
-    exact h _ (List.getElem_mem _)
+  exact ⟨fun h c hc => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
+      simpa [hi] using h i (List.mem_range.mpr hi),
+    fun h i hi => by
+      simpa [List.mem_range.mp hi] using h _ (List.getElem_mem (List.mem_range.mp hi))⟩
 
 /-- **The clause network is rows-first bipartite.** -/
 theorem isRowsFirstBipartite_clauseNetwork (k : ℕ) (φ : CNF ℕ) :
@@ -810,9 +598,8 @@ theorem length_table_clauseNetwork {k : ℕ} (hk : ∀ c ∈ φ, c.length ≤ k)
 
 /-- The clause network has three edges per literal occurrence. -/
 theorem numEdges_clauseNetwork (k : ℕ) (φ : CNF ℕ) :
-    (clauseNetwork k φ).2.numEdges = 3 * φ.vars.length := by
-  rw [← length_occurrences]
-  rfl
+    (clauseNetwork k φ).2.numEdges = 3 * φ.vars.length :=
+  congrArg (3 * ·) (length_occurrences φ)
 
 /-- The clause network has one vertex per clause and two per literal occurrence. -/
 theorem length_vertices_clauseNetwork (k : ℕ) (φ : CNF ℕ) :

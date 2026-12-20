@@ -12,9 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Set.Card
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
-import Mathlib.SetTheory.Cardinal.Finite
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -139,14 +136,12 @@ noncomputable def cutFlow [Finite E] (F : Set E) (P : Set V) (α : E → A) : A 
 variable {G}
 
 theorem netFlow_eq_sum [Fintype E] (F : Set E) [DecidablePred (· ∈ F)] (α : E → A) (v : V) :
-    G.netFlow F α v = ∑ e ∈ Finset.univ.filter (· ∈ F), G.edgeContribution α e v := by
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext e; simp
+    G.netFlow F α v = ∑ e ∈ Finset.univ.filter (· ∈ F), G.edgeContribution α e v :=
+  Finset.sum_congr (by ext; simp) fun _ _ => rfl
 
 theorem netFlow_univ [Fintype E] (α : E → A) (v : V) :
-    G.netFlow univ α v = ∑ e : E, G.edgeContribution α e v := by
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext e; simp
+    G.netFlow univ α v = ∑ e : E, G.edgeContribution α e v :=
+  Finset.sum_congr (by ext; simp) fun _ _ => rfl
 
 theorem cutFlow_eq_sum [Fintype E] (F : Set E) (P : Set V) [DecidablePred (· ∈ F)]
     [DecidablePred (· ∈ P)] (α : E → A) :
@@ -154,15 +149,13 @@ theorem cutFlow_eq_sum [Fintype E] (F : Set E) (P : Set V) [DecidablePred (· �
       ∑ e ∈ Finset.univ.filter (fun e => e ∈ F ∧ ¬(G.src e ∈ P ↔ G.tgt e ∈ P)),
         if G.src e ∈ P then α e else -α e := by
   classical
-  refine Finset.sum_congr ?_ fun e _ => ?_
-  · ext e; simp [mem_edgeCut]
-  · by_cases hs : G.src e ∈ P <;> simp [hs]
+  refine Finset.sum_congr (by ext; simp [mem_edgeCut]) fun _ _ => ?_
+  split_ifs <;> simp_all
 
 theorem edgeContribution_of_notMem_incidenceSet {α : E → A} {e : E} {v : V}
     (he : e ∉ G.incidenceSet v) : G.edgeContribution α e v = 0 := by
-  have hs : G.src e ≠ v := fun h => he (Or.inl h)
-  have ht : G.tgt e ≠ v := fun h => he (Or.inr h)
-  simp [edgeContribution, hs, ht]
+  simp only [mem_incidenceSet, not_or] at he
+  simp [edgeContribution, he.1, he.2]
 
 theorem edgeContribution_congr {α β : E → A} {e : E} {v : V} (h : α e = β e) :
     G.edgeContribution α e v = G.edgeContribution β e v := by
@@ -172,19 +165,16 @@ theorem edgeContribution_sub (α β : E → A) (e : E) (v : V) :
     G.edgeContribution (α - β) e v = G.edgeContribution α e v - G.edgeContribution β e v := by
   classical
   simp only [edgeContribution, Pi.sub_apply]
-  by_cases hs : G.src e = v <;> by_cases ht : G.tgt e = v <;>
-    simp only [hs, ht, ↓reduceIte] <;> abel
+  split_ifs <;> abel
 
+open Classical in
 /-- `netFlow` at `v` depends only on the values of `α` on `F ∩ G.incidenceSet v`. -/
 theorem netFlow_congr [Finite E] {F : Set E} {α β : E → A} {v : V}
     (h : ∀ e ∈ F, e ∈ G.incidenceSet v → α e = β e) :
-    G.netFlow F α v = G.netFlow F β v := by
-  refine Finset.sum_congr rfl fun e he => ?_
-  have heF : e ∈ F := (toFinite F).mem_toFinset.mp he
-  by_cases hinc : e ∈ G.incidenceSet v
-  · exact G.edgeContribution_congr (h e heF hinc)
-  · rw [G.edgeContribution_of_notMem_incidenceSet hinc,
-      G.edgeContribution_of_notMem_incidenceSet hinc]
+    G.netFlow F α v = G.netFlow F β v :=
+  Finset.sum_congr rfl fun e he => if hinc : e ∈ G.incidenceSet v then
+    G.edgeContribution_congr (h e ((toFinite F).mem_toFinset.mp he) hinc)
+  else by simp [G.edgeContribution_of_notMem_incidenceSet hinc]
 
 theorem netFlow_sub [Finite E] (F : Set E) (α β : E → A) (v : V) :
     G.netFlow F (α - β) v = G.netFlow F α v - G.netFlow F β v := by
@@ -212,20 +202,14 @@ theorem cutFlow_eq_zero_of_disjoint [Finite E] {F : Set E} {P : Set V} (α : E �
 theorem cutFlow_congr [Finite E] {F : Set E} {P : Set V} {α β : E → A}
     (h : EqOn α β (F ∩ G.edgeCut P)) : G.cutFlow F P α = G.cutFlow F P β := by
   classical
-  refine Finset.sum_congr rfl fun e he => ?_
-  have he' : e ∈ F ∩ G.edgeCut P := (toFinite _).mem_toFinset.mp he
-  rw [h he']
+  exact Finset.sum_congr rfl fun e he => by rw [h ((toFinite _).mem_toFinset.mp he)]
 
 /-- Reversing the side of a cut negates `cutFlow`. -/
 theorem cutFlow_compl [Finite E] (F : Set E) (P : Set V) (α : E → A) :
     G.cutFlow F Pᶜ α = -G.cutFlow F P α := by
   classical
-  have hcut : G.edgeCut Pᶜ = G.edgeCut P := by
-    ext e; simp only [mem_edgeCut, mem_compl_iff]; tauto
-  have hfin : (toFinite (F ∩ G.edgeCut Pᶜ)).toFinset = (toFinite (F ∩ G.edgeCut P)).toFinset := by
-    ext e; simp [hcut]
-  rw [cutFlow, cutFlow, hfin, ← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun e _ => ?_
+  rw [cutFlow, cutFlow, ← Finset.sum_neg_distrib]
+  refine Finset.sum_congr (by ext; simp [mem_edgeCut, not_iff_not]) fun e _ => ?_
   by_cases hs : G.src e ∈ P <;> simp [hs]
 
 open Classical in
@@ -233,16 +217,8 @@ private theorem sum_edgeContribution_eq [Finite V] (S : Set V) (α : E → A) (e
     ∑ v ∈ (toFinite S).toFinset, G.edgeContribution α e v =
       if e ∈ G.edgeCut S then (if G.src e ∈ S then α e else -α e) else 0 := by
   simp only [edgeContribution, Finset.sum_sub_distrib, Finset.sum_ite_eq,
-    (toFinite S).mem_toFinset]
-  by_cases hs : G.src e ∈ S <;> by_cases ht : G.tgt e ∈ S
-  · have hc : e ∉ G.edgeCut S := by simp [mem_edgeCut, hs, ht]
-    simp [hs, ht, hc]
-  · have hc : e ∈ G.edgeCut S := by simp [mem_edgeCut, hs, ht]
-    simp [hs, ht, hc]
-  · have hc : e ∈ G.edgeCut S := by simp [mem_edgeCut, hs, ht]
-    simp [hs, ht, hc]
-  · have hc : e ∉ G.edgeCut S := by simp [mem_edgeCut, hs, ht]
-    simp [hs, ht, hc]
+    (toFinite S).mem_toFinset, mem_edgeCut]
+  split_ifs <;> simp_all
 
 variable (G) in
 /-- **Kirchhoff's divergence identity.** Summing the net signed outflow of `F` over any vertex set
@@ -254,56 +230,43 @@ theorem sum_netFlow_eq_cutFlow [Finite V] [Finite E] (F : Set E) (S : Set V) (α
   rw [Finset.sum_comm]
   simp_rw [G.sum_edgeContribution_eq S α]
   rw [← Finset.sum_filter]
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext e
-  simp
+  exact Finset.sum_congr (by ext; simp) fun _ _ => rfl
 
 /-- Stepwise boundary flow update when inserting one new vertex `v ∉ P`. -/
 theorem cutFlow_insert [Finite V] [Finite E] (F : Set E) {P : Set V} {v : V} (hv : v ∉ P)
     (α : E → A) :
     G.cutFlow F (insert v P) α = G.cutFlow F P α + G.netFlow F α v := by
   classical
-  rw [← G.sum_netFlow_eq_cutFlow F (insert v P) α, ← G.sum_netFlow_eq_cutFlow F P α]
-  have hfin : (toFinite (insert v P)).toFinset = insert v (toFinite P).toFinset := by
-    ext u; simp
-  have hv' : v ∉ (toFinite P).toFinset := by simpa using hv
-  rw [hfin, Finset.sum_insert hv', add_comm]
+  rw [← G.sum_netFlow_eq_cutFlow, ← G.sum_netFlow_eq_cutFlow,
+    show (toFinite (insert v P)).toFinset = insert v (toFinite P).toFinset by ext; simp,
+    Finset.sum_insert (by simpa using hv), add_comm]
 
 /-- When every edge of `F` has both endpoints in `K`, the net flows of `F` on `K` sum to `0`. -/
 theorem sum_netFlow_eq_zero_of_endpoints [Finite V] [Finite E] {K : Set V} {F : Set E}
     (hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K) (α : E → A) :
     ∑ v ∈ (toFinite K).toFinset, G.netFlow F α v = 0 := by
-  rw [G.sum_netFlow_eq_cutFlow F K α]
-  refine G.cutFlow_eq_zero_of_disjoint α (eq_empty_iff_forall_notMem.mpr fun e ⟨heF, heC⟩ => ?_)
-  exact heC (iff_of_true (hF heF).1 (hF heF).2)
+  rw [G.sum_netFlow_eq_cutFlow]
+  exact G.cutFlow_eq_zero_of_disjoint α <| eq_empty_iff_forall_notMem.mpr fun _ ⟨heF, heC⟩ =>
+    heC (iff_of_true (hF heF).1 (hF heF).2)
 
 /-- When `F` has all endpoints in `K`, summing `netFlow F α` over `K ∩ P` gives `cutFlow F P α`. -/
 theorem sum_netFlow_inter_eq_cutFlow [Finite V] [Finite E] {K : Set V} {F : Set E}
     (hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K) (P : Set V) (α : E → A) :
     ∑ v ∈ (toFinite (K ∩ P)).toFinset, G.netFlow F α v = G.cutFlow F P α := by
   classical
-  rw [G.sum_netFlow_eq_cutFlow F (K ∩ P) α, cutFlow, cutFlow]
-  have hset : F ∩ G.edgeCut (K ∩ P) = F ∩ G.edgeCut P := by
-    ext e
-    simp only [mem_inter_iff, mem_edgeCut, mem_inter_iff]
-    refine and_congr_right fun heF => not_congr ?_
-    have hk := hF heF
-    tauto
-  have hfin : (toFinite (F ∩ G.edgeCut (K ∩ P))).toFinset =
-      (toFinite (F ∩ G.edgeCut P)).toFinset := by ext e; simp [hset]
-  rw [hfin]
-  refine Finset.sum_congr rfl fun e he => ?_
-  have heF : e ∈ F := ((toFinite _).mem_toFinset.mp he).1
-  simp [(hF heF).1]
+  rw [G.sum_netFlow_eq_cutFlow, cutFlow, cutFlow]
+  refine Finset.sum_congr ?_ fun _ he => by simp [(hF ((toFinite _).mem_toFinset.mp he).1).1]
+  ext e
+  simp only [(toFinite _).mem_toFinset, mem_inter_iff, mem_edgeCut]
+  exact and_congr_right fun heF => by simp [hF heF]
 
 /-- When `F` has all endpoints in `K`, summing `netFlow F α` over `K \ P` gives
 `- cutFlow F P α`. -/
 theorem sum_netFlow_diff_eq_neg_cutFlow [Finite V] [Finite E] {K : Set V} {F : Set E}
     (hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K) (P : Set V) (α : E → A) :
     ∑ v ∈ (toFinite (K \ P)).toFinset, G.netFlow F α v = -G.cutFlow F P α := by
-  have hfin : (toFinite (K \ P)).toFinset = (toFinite (K ∩ Pᶜ)).toFinset := by
-    ext v; simp [Set.sdiff_eq]
-  rw [hfin, G.sum_netFlow_inter_eq_cutFlow hF Pᶜ α, G.cutFlow_compl]
+  rw [show (toFinite (K \ P)).toFinset = (toFinite (K ∩ Pᶜ)).toFinset by ext; simp [Set.sdiff_eq],
+    G.sum_netFlow_inter_eq_cutFlow hF Pᶜ α, G.cutFlow_compl]
 
 /-! ### Sub-multigraphs, connected `coker = A` solvability, and forest uniqueness -/
 
@@ -332,12 +295,9 @@ that every edge of `E₁` has at least one endpoint in `U` and every edge of `E�
 in `W`. -/
 theorem disjoint_of_subset_touching_of_endpoints {U W : Set V} (hUW : Disjoint U W)
     {E₁ E₂ : Set E} (h₁ : E₁ ⊆ G.touching U)
-    (h₂ : ∀ ⦃e⦄, e ∈ E₂ → G.src e ∈ W ∧ G.tgt e ∈ W) : Disjoint E₁ E₂ := by
-  rw [disjoint_left]
-  intro e he₁ he₂
-  rcases h₁ he₁ with hs | ht
-  · exact disjoint_left.mp hUW hs (h₂ he₂).1
-  · exact disjoint_left.mp hUW ht (h₂ he₂).2
+    (h₂ : ∀ ⦃e⦄, e ∈ E₂ → G.src e ∈ W ∧ G.tgt e ∈ W) : Disjoint E₁ E₂ :=
+  disjoint_left.mpr fun _ he₁ he₂ =>
+    (h₁ he₁).elim (disjoint_left.mp hUW · (h₂ he₂).1) (disjoint_left.mp hUW · (h₂ he₂).2)
 
 open Classical in
 private theorem netFlow_update_edge [Finite E] {F : Set E} {e : E} (he : e ∈ F) (α : E → A)
@@ -345,15 +305,11 @@ private theorem netFlow_update_edge [Finite E] {F : Set E} {e : E} (he : e ∈ F
     G.netFlow F (Function.update α e (α e + δ)) v =
       G.netFlow F α v + ((if G.src e = v then δ else 0) - (if G.tgt e = v then δ else 0)) := by
   have hmem : e ∈ (toFinite F).toFinset := (toFinite F).mem_toFinset.mpr he
-  dsimp only [netFlow]
-  let contribution (f : E) (c : A) := G.edgeContribution (fun _ => c) f v
-  change (∑ f ∈ _, contribution f (Function.update α e (α e + δ) f)) =
-    (∑ f ∈ _, contribution f (α f)) + _
-  rw [Finset.sum_apply_update_of_mem hmem contribution,
-    ← Finset.add_sum_erase _ (fun f => contribution f (α f)) hmem]
-  simp only [contribution, edgeContribution]
-  by_cases hs : G.src e = v <;> by_cases ht : G.tgt e = v <;>
-    simp only [hs, ht, ↓reduceIte] <;> abel
+  let c (f : E) (a : A) := G.edgeContribution (fun _ => a) f v
+  change (∑ f ∈ _, c f (Function.update α e (α e + δ) f)) = (∑ f ∈ _, c f (α f)) + _
+  rw [Finset.sum_apply_update_of_mem hmem c, ← Finset.add_sum_erase _ (fun f => c f (α f)) hmem]
+  simp only [c, edgeContribution]
+  split_ifs <;> abel
 
 open Classical in
 private theorem exists_netFlow_shift_adj [Finite E] {K : Set V} {F : Set E}
@@ -362,21 +318,18 @@ private theorem exists_netFlow_shift_adj [Finite E] {K : Set V} {F : Set E}
     ∃ α' : E → A, EqOn α' α Fᶜ ∧ ∀ z : V,
       G.netFlow F α' z = G.netFlow F α z + (if z = u.val then δ else 0) -
         (if z = w.val then δ else 0) := by
-  obtain ⟨hne, ⟨e, heF⟩, hends⟩ := toSimpleGraph_adj.mp hadj
-  have hval : u.val ≠ w.val := Subtype.coe_ne_coe.mpr hne
+  obtain ⟨_, ⟨e, heF⟩, hends⟩ := toSimpleGraph_adj.mp hadj
   have hpair : s(G.src e, G.tgt e) = s(u.val, w.val) := by
     simpa [ends, subgraph, Sym2.map_mk] using congrArg (Sym2.map Subtype.val) hends
+  have hup (d : A) : EqOn (Function.update α e (α e + d)) α Fᶜ :=
+    fun f hf => Function.update_of_ne (fun h : f = e => hf (h ▸ heF)) _ _
   rcases Sym2.eq_iff.mp hpair with ⟨hs, ht⟩ | ⟨hs, ht⟩
-  · refine ⟨Function.update α e (α e + δ),
-      fun f hf => Function.update_of_ne (fun hfe : f = e => hf (hfe.symm ▸ heF)) _ _, fun z => ?_⟩
-    rw [G.netFlow_update_edge heF α δ z, hs, ht]
-    by_cases hzu : z = u.val <;> by_cases hzw : z = w.val <;>
-      simp only [hzu, hzw, hval, hval.symm, eq_comm, ↓reduceIte] <;> abel
-  · refine ⟨Function.update α e (α e + -δ),
-      fun f hf => Function.update_of_ne (fun hfe : f = e => hf (hfe.symm ▸ heF)) _ _, fun z => ?_⟩
-    rw [G.netFlow_update_edge heF α (-δ) z, hs, ht]
-    by_cases hzu : z = u.val <;> by_cases hzw : z = w.val <;>
-      simp only [hzu, hzw, hval, hval.symm, eq_comm, ↓reduceIte] <;> abel
+  · exact ⟨_, hup δ, fun z => by
+      rw [G.netFlow_update_edge heF α δ z, hs, ht, eq_comm (a := u.val), eq_comm (a := w.val)]
+      abel⟩
+  · exact ⟨_, hup (-δ), fun z => by
+      rw [G.netFlow_update_edge heF α (-δ) z, hs, ht, eq_comm (a := u.val), eq_comm (a := w.val)]
+      split_ifs <;> abel⟩
 
 open Classical in
 private theorem exists_netFlow_shift_walk [Finite E] {K : Set V} {F : Set E}
@@ -386,14 +339,11 @@ private theorem exists_netFlow_shift_walk [Finite E] {K : Set V} {F : Set E}
       G.netFlow F α' z = G.netFlow F α z + (if z = u.val then δ else 0) -
         (if z = r.val then δ else 0) := by
   induction p generalizing α with
-  | nil =>
-    exact ⟨α, eqOn_refl α Fᶜ, fun z => by abel⟩
-  | @cons u w r hadj p ih =>
+  | nil => exact ⟨α, eqOn_refl α Fᶜ, fun _ => by abel⟩
+  | cons hadj _ ih =>
     obtain ⟨α₁, hα₁, hflow₁⟩ := G.exists_netFlow_shift_adj hF hadj α δ
     obtain ⟨α₂, hα₂, hflow₂⟩ := ih α₁
-    refine ⟨α₂, hα₂.trans hα₁, fun z => ?_⟩
-    rw [hflow₂ z, hflow₁ z]
-    abel
+    exact ⟨α₂, hα₂.trans hα₁, fun z => by rw [hflow₂ z, hflow₁ z]; abel⟩
 
 /-- **Connected additive solvability (`coker = A`).** On any finite connected sub-multigraph
 `(K, F)` (possibly containing cycles, parallel edges, and self-loops), an internal wire assignment
@@ -405,56 +355,39 @@ theorem exists_netFlow_eq_iff [Finite V] [Finite E] {K : Set V} {F : Set E}
     (∃ w : E → A, EqOn w α₀ Fᶜ ∧ ∀ v ∈ K, G.netFlow F w v = b v) ↔
       ∑ v ∈ (toFinite K).toFinset, b v = 0 := by
   classical
-  let _ := Fintype.ofFinite K
   constructor
   · rintro ⟨w, -, hw⟩
     rw [← G.sum_netFlow_eq_zero_of_endpoints hF w]
     exact Finset.sum_congr rfl fun v hv => (hw v ((toFinite K).mem_toFinset.mp hv)).symm
   · intro hsum
     obtain ⟨r⟩ := hconn.nonempty
-    let base : E → A := Fᶜ.piecewise α₀ 0
-    have hbase_compl : EqOn base α₀ Fᶜ := piecewise_eqOn Fᶜ α₀ 0
-    have hbase_flow (z : V) : G.netFlow F base z = 0 :=
-      (G.netFlow_congr fun e heF _ => piecewise_eq_of_notMem Fᶜ α₀ 0 (not_notMem.mpr heF)).trans
-        (G.netFlow_zero F z)
-    -- Push each demand `b u` (`u ∈ K \ {r}`) along a walk in `(K, F)` to the root `r`.
-    let S : Finset K := Finset.univ.erase r
-    have hpush : ∀ T : Finset K, T ⊆ S → ∃ w : E → A, EqOn w α₀ Fᶜ ∧
-        ∀ u : K, u ≠ r → G.netFlow F w u.val = if u ∈ T then b u.val else 0 := by
+    have hpush : ∀ T : Finset V, T ⊆ (toFinite K).toFinset.erase r.val →
+        ∃ w : E → A, EqOn w α₀ Fᶜ ∧
+          ∀ z ∈ K, z ≠ r.val → G.netFlow F w z = if z ∈ T then b z else 0 := by
       intro T hTS
       induction T using Finset.induction_on with
       | empty =>
-        refine ⟨base, hbase_compl, fun u _ => ?_⟩
-        simp [hbase_flow]
+        refine ⟨Fᶜ.piecewise α₀ 0, piecewise_eqOn _ _ _, fun z _ _ => ?_⟩
+        simpa using (G.netFlow_congr fun _ he _ =>
+          piecewise_eq_of_notMem Fᶜ α₀ 0 (not_notMem.mpr he)).trans (G.netFlow_zero F z)
       | @insert u₀ T hu₀ ih =>
-        obtain ⟨w₀, hw₀_compl, hw₀_flow⟩ := ih (Finset.Subset.trans (Finset.subset_insert _ _) hTS)
-        have hu₀_ne : u₀ ≠ r := Finset.ne_of_mem_erase (hTS (Finset.mem_insert_self u₀ T))
-        obtain ⟨p⟩ := hconn.preconnected u₀ r
-        obtain ⟨w₁, hw₁_compl, hw₁_flow⟩ := G.exists_netFlow_shift_walk hF p w₀ (b u₀.val)
-        refine ⟨w₁, hw₁_compl.trans hw₀_compl, fun u hur => ?_⟩
-        have hur_val : u.val ≠ r.val := Subtype.coe_ne_coe.mpr hur
-        rw [hw₁_flow u.val, hw₀_flow u hur, ite_eq_right hur_val, sub_zero]
-        rcases eq_or_ne u u₀ with rfl | hu
-        · simp [hu₀]
-        · simp [hu, Subtype.coe_ne_coe.mpr hu]
-    obtain ⟨w, hw_compl, hw_nonroot⟩ := hpush S Finset.Subset.rfl
+        obtain ⟨w₀, hw₀, hf₀⟩ := ih (Finset.Subset.trans (Finset.subset_insert _ _) hTS)
+        obtain ⟨p⟩ := hconn.preconnected ⟨u₀, (toFinite K).mem_toFinset.mp
+          (Finset.mem_of_mem_erase (hTS (Finset.mem_insert_self u₀ T)))⟩ r
+        obtain ⟨w₁, hw₁, hf₁⟩ := G.exists_netFlow_shift_walk hF p w₀ (b u₀)
+        exact ⟨w₁, hw₁.trans hw₀, fun z hzK hzr => by
+          rw [hf₁ z, hf₀ z hzK hzr, ite_eq_right hzr, sub_zero]
+          by_cases hzu : z = u₀ <;> simp [hzu, hu₀]⟩
+    obtain ⟨w, hw_compl, hw_nonroot⟩ := hpush ((toFinite K).toFinset.erase r.val) Finset.Subset.rfl
     refine ⟨w, hw_compl, fun v hvK => ?_⟩
-    by_cases hvr : (⟨v, hvK⟩ : K) = r
-    · obtain rfl : v = r.val := congrArg Subtype.val hvr
-      have hK_erase : ∀ z ∈ ((toFinite K).toFinset).erase r.val, G.netFlow F w z = b z := by
-        intro z hz
-        have hz_ne : z ≠ r.val := Finset.ne_of_mem_erase hz
-        have hzK : z ∈ K := (toFinite K).mem_toFinset.mp (Finset.mem_of_mem_erase hz)
-        have hsub_ne : (⟨z, hzK⟩ : K) ≠ r := fun h => hz_ne (congrArg Subtype.val h)
-        have hmemS : (⟨z, hzK⟩ : K) ∈ S := Finset.mem_erase.mpr ⟨hsub_ne, Finset.mem_univ _⟩
-        simpa [hmemS] using hw_nonroot ⟨z, hzK⟩ hsub_ne
-      have hr_mem : r.val ∈ (toFinite K).toFinset := (toFinite K).mem_toFinset.mpr r.property
-      have h0 := G.sum_netFlow_eq_zero_of_endpoints hF w
-      rw [← Finset.add_sum_erase _ _ hr_mem] at h0 hsum
-      rw [Finset.sum_congr rfl hK_erase] at h0
+    rcases eq_or_ne v r.val with rfl | hvr
+    · have h0 := G.sum_netFlow_eq_zero_of_endpoints hF w
+      rw [← Finset.add_sum_erase _ _ ((toFinite K).mem_toFinset.mpr r.property)] at h0 hsum
+      rw [Finset.sum_congr rfl fun z hz => by
+        simpa [hz] using hw_nonroot z ((toFinite K).mem_toFinset.mp (Finset.mem_of_mem_erase hz))
+          (Finset.ne_of_mem_erase hz)] at h0
       exact add_right_cancel (h0.trans hsum.symm)
-    · have hmemS : (⟨v, hvK⟩ : K) ∈ S := Finset.mem_erase.mpr ⟨hvr, Finset.mem_univ _⟩
-      simpa [hmemS] using hw_nonroot ⟨v, hvK⟩ hvr
+    · simpa [Finset.mem_erase, hvr, hvK] using hw_nonroot v hvK hvr
 
 /-- **Acyclic witness uniqueness.** On any simple forest `(K, F)` (not necessarily connected),
 every edge `e ∈ F` is a bridge whose wire value is uniquely determined by the net flows of `F` on
@@ -467,65 +400,40 @@ theorem eqOn_of_netFlow_eq_of_isForest [Finite V] [Finite E] {K : Set V} {F : Se
   intro e heF
   set H := G.subgraph K F hF
   let e' : F := ⟨e, heF⟩
-  let u : K := H.src e'
-  let v : K := H.tgt e'
-  have huv_ne : u ≠ v := hfor.loopless e'
-  have hadj : H.toSimpleGraph.Adj u v := toSimpleGraph_adj.mpr ⟨huv_ne, e', rfl⟩
-  have hbridge : ¬(H.toSimpleGraph.deleteEdges {s(u, v)}).Reachable u v :=
-    SimpleGraph.isBridge_iff.mp
-      (SimpleGraph.isAcyclic_iff_forall_adj_isBridge.mp hfor.isAcyclic hadj)
-  set H' := H.toSimpleGraph.deleteEdges {s(u, v)}
-  let C : Set V := Subtype.val '' {z : K | H'.Reachable u z}
-  have hCK : C ⊆ K := Subtype.coe_image_subset K _
-  have huC : G.src e ∈ C := ⟨u, SimpleGraph.Reachable.refl u, rfl⟩
-  have hvC : G.tgt e ∉ C := by
-    rintro ⟨z, hrz, hzv⟩
-    have hzv' : z = v := Subtype.ext hzv
-    exact hbridge (hzv' ▸ hrz)
-  have hcut_eq : F ∩ G.edgeCut C = {e} := by
-    refine subset_antisymm ?_ (singleton_subset_iff.mpr ⟨heF, fun h => hvC (h.mp huC)⟩)
-    intro f hf
-    obtain ⟨hfF, hfC⟩ := hf
-    rw [mem_singleton_iff]
-    by_contra hfe
-    let f' : F := ⟨f, hfF⟩
-    have hf_ne : H.src f' ≠ H.tgt f' := hfor.loopless f'
-    have hf_adj : H.toSimpleGraph.Adj (H.src f') (H.tgt f') :=
-      toSimpleGraph_adj.mpr ⟨hf_ne, f', rfl⟩
-    have hends_ne : s(H.src f', H.tgt f') ≠ s(u, v) := by
-      intro hends_eq
-      have hGends : G.ends f = G.ends e := by
-        change s(G.src f, G.tgt f) = s(G.src e, G.tgt e)
-        simpa [H, subgraph, Sym2.map_mk, f', e', u, v] using
-          congrArg (Sym2.map Subtype.val) hends_eq
-      exact hfe (hfor.ends_injOn hfF heF hGends)
-    have hf_del : H'.Adj (H.src f') (H.tgt f') :=
-      SimpleGraph.deleteEdges_adj.mpr ⟨hf_adj, Set.notMem_singleton_iff.mpr hends_ne⟩
-    have hsrcC : G.src f ∈ C ↔ H'.Reachable u (H.src f') :=
-      Subtype.val_injective.mem_set_image (a := H.src f')
-    have htgtC : G.tgt f ∈ C ↔ H'.Reachable u (H.tgt f') :=
-      Subtype.val_injective.mem_set_image (a := H.tgt f')
-    have hiff : G.src f ∈ C ↔ G.tgt f ∈ C := by
-      rw [hsrcC, htgtC]
-      exact ⟨fun hr => hr.trans hf_del.reachable, fun hr => hr.trans hf_del.symm.reachable⟩
-    exact hfC hiff
+  set H' := H.toSimpleGraph.deleteEdges {s(H.src e', H.tgt e')}
+  have hbridge : ¬H'.Reachable (H.src e') (H.tgt e') :=
+    SimpleGraph.isBridge_iff.mp <| SimpleGraph.isAcyclic_iff_forall_adj_isBridge.mp hfor.isAcyclic
+      (toSimpleGraph_adj.mpr ⟨hfor.loopless e', e', rfl⟩)
+  let C : Set V := Subtype.val '' {z : K | H'.Reachable (H.src e') z}
+  have huC : G.src e ∈ C := ⟨H.src e', .refl _, rfl⟩
+  have hcut_eq : F ∩ G.edgeCut C = {e} := subset_antisymm
+    (fun f ⟨hfF, hfC⟩ => by_contra fun hfe => by
+    have hf_del : H'.Adj (H.src ⟨f, hfF⟩) (H.tgt ⟨f, hfF⟩) := SimpleGraph.deleteEdges_adj.mpr
+      ⟨toSimpleGraph_adj.mpr ⟨hfor.loopless ⟨f, hfF⟩, ⟨f, hfF⟩, rfl⟩,
+        Set.notMem_singleton_iff.mpr fun h => hfe <| hfor.ends_injOn hfF heF <| by
+          simpa [H, subgraph, ends, Sym2.map_mk, e'] using congrArg (Sym2.map Subtype.val) h⟩
+    exact hfC <| by
+      change (H.src ⟨f, hfF⟩).val ∈ C ↔ (H.tgt ⟨f, hfF⟩).val ∈ C
+      rw [Subtype.val_injective.mem_set_image, Subtype.val_injective.mem_set_image]
+      exact ⟨(·.trans hf_del.reachable), (·.trans hf_del.symm.reachable)⟩)
+    (singleton_subset_iff.mpr ⟨heF, fun h => let ⟨_, hrz, hzv⟩ := h.mp huC
+      hbridge ((Subtype.ext hzv : _ = H.tgt e') ▸ hrz)⟩)
   have hval (w : E → A) : ∑ z ∈ (toFinite C).toFinset, G.netFlow F w z = w e := by
-    rw [G.sum_netFlow_eq_cutFlow F C w, cutFlow]
-    have hfin : (toFinite (F ∩ G.edgeCut C)).toFinset = {e} := by ext f; simp [hcut_eq]
-    rw [hfin, Finset.sum_singleton, ite_eq_left huC]
+    rw [G.sum_netFlow_eq_cutFlow F C w, cutFlow,
+      show (toFinite (F ∩ G.edgeCut C)).toFinset = {e} by ext; simp [hcut_eq],
+      Finset.sum_singleton, ite_eq_left huC]
   rw [← hval w₁, ← hval w₂]
-  exact Finset.sum_congr rfl fun z hz => hflow z (hCK ((toFinite C).mem_toFinset.mp hz))
+  exact Finset.sum_congr rfl fun z hz =>
+    hflow z (Subtype.coe_image_subset K _ ((toFinite C).mem_toFinset.mp hz))
 
 /-- Global uniqueness of `w` when `(K, F)` is a simple forest and `w₁, w₂` agree outside `F`. -/
 theorem eq_of_netFlow_eq_of_isForest [Finite V] [Finite E] {K : Set V} {F : Set E}
     {hF : ∀ ⦃e⦄, e ∈ F → G.src e ∈ K ∧ G.tgt e ∈ K} (hfor : G.IsForest K F hF)
     {w₁ w₂ : E → A} (hcompl : EqOn w₁ w₂ Fᶜ)
     (hflow : ∀ v ∈ K, G.netFlow F w₁ v = G.netFlow F w₂ v) :
-    w₁ = w₂ := by
-  funext e
-  by_cases he : e ∈ F
-  · exact G.eqOn_of_netFlow_eq_of_isForest hfor hflow he
-  · exact hcompl he
+    w₁ = w₂ :=
+  funext fun e => open Classical in
+    if he : e ∈ F then G.eqOn_of_netFlow_eq_of_isForest hfor hflow he else hcompl he
 
 end Multigraph
 
@@ -657,33 +565,19 @@ theorem state_of_edgeCut_eq_empty {P : Set V} (hP : N.edgeCut P = ∅) (α : E �
 theorem state_eq_iff {P : Set V} {α β : E → A} :
     D.state P α = D.state P β ↔ D.cutMessage P α = D.cutMessage P β := by
   classical
-  constructor
-  · intro h
-    have hC := congrArg Prod.fst h
-    have hK := congrArg (Prod.fst ∘ Prod.snd) h
-    have hR := congrArg (Prod.snd ∘ Prod.snd) h
-    funext s
-    rcases s with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨e, he⟩
+  refine ⟨fun h => funext fun s => ?_, fun h => ?_⟩
+  · rcases s with ⟨i, hi⟩ | ⟨j, hj⟩ | ⟨e, he⟩
     · have hi' : (D.copyEdges i ∩ N.edgeCut P).Nonempty := hi
-      simpa [cutMessage, state, hi'] using congrFun hC i
+      simpa [cutMessage, state, hi'] using congrFun (congrArg Prod.fst h) i
     · have hj' : (D.addEdges j ∩ N.edgeCut P).Nonempty := hj
-      simpa [cutMessage, state, hj'] using congrFun hK j
+      simpa [cutMessage, state, hj'] using congrFun (congrArg (Prod.fst ∘ Prod.snd) h) j
     · have he' : e ∈ D.rawCut P := he
-      simpa [cutMessage, state, he'] using congrFun hR e
-  · intro h
-    refine Prod.ext (funext fun i => ?_) (Prod.ext (funext fun j => ?_) (funext fun e => ?_))
-    · dsimp only [state]
-      split_ifs with hi
-      · exact congrArg some (congrFun h (.inl ⟨i, hi⟩))
-      · rfl
-    · dsimp only [state]
-      split_ifs with hj
-      · exact congrArg some (congrFun h (.inr (.inl ⟨j, hj⟩)))
-      · rfl
-    · dsimp only [state]
-      split_ifs with he
-      · exact congrArg some (congrFun h (.inr (.inr ⟨e, he⟩)))
-      · rfl
+      simpa [cutMessage, state, he'] using congrFun (congrArg (Prod.snd ∘ Prod.snd) h) e
+  · refine Prod.ext (funext fun i => ?_) (Prod.ext (funext fun j => ?_) (funext fun e => ?_)) <;>
+      dsimp only [state] <;> split_ifs with hx
+    exacts [congrArg some (congrFun h (.inl ⟨i, hx⟩)), rfl,
+      congrArg some (congrFun h (.inr (.inl ⟨j, hx⟩))), rfl,
+      congrArg some (congrFun h (.inr (.inr ⟨e, hx⟩))), rfl]
 
 /-- Matching `cutMessage P` implies matching `cutFlow (D.addEdges j) P` for every `j : ιK`
 (active components match by the recorded symbol; inactive components have `0 = 0`). -/
@@ -691,8 +585,7 @@ theorem cutFlow_eq_of_state_eq {P : Set V} {α β : E → A} (h : D.state P α =
     (j : ιK) : N.cutFlow (D.addEdges j) P α = N.cutFlow (D.addEdges j) P β := by
   by_cases hj : (D.addEdges j ∩ N.edgeCut P).Nonempty
   · exact congrFun (D.state_eq_iff.mp h) (.inr (.inl ⟨j, hj⟩))
-  · rw [not_nonempty_iff_eq_empty] at hj
-    rw [N.cutFlow_eq_zero_of_disjoint α hj, N.cutFlow_eq_zero_of_disjoint β hj]
+  · simp [N.cutFlow_eq_zero_of_disjoint _ (not_nonempty_iff_eq_empty.mp hj)]
 
 /-- For satisfying assignments, matching `state P` forces equality on all non-additive cut edges. -/
 theorem eqOn_nonAdd_cut_of_state_eq {P : Set V} {x y : ι → A} {α β : E → A}
@@ -705,17 +598,14 @@ theorem eqOn_nonAdd_cut_of_state_eq {P : Set V} {x y : ι → A} {α β : E → 
     have hne : (D.copyEdges i ∩ N.edgeCut P).Nonempty := ⟨e, hei, heC⟩
     have hrep : α hne.some = β hne.some := congrFun hmsg (.inl ⟨i, hne⟩)
     rw [D.copy_const hx i hei hne.some_mem.1, hrep, D.copy_const hy i hne.some_mem.1 hei]
-  · have heRaw : e ∈ D.rawCut P := ⟨heC, fun hu => hu.elim heCopy henotA⟩
-    exact congrFun hmsg (.inr (.inr ⟨e, heRaw⟩))
+  · exact congrFun hmsg (.inr (.inr ⟨e, heC, fun hu => hu.elim heCopy henotA⟩))
 
 /-! ### Exact `1`-symbol Kirchhoff splicing iff and global network splicing -/
 
 private theorem not_mem_addEdges_of_notMem_addVerts {j : ιK} {v : V} (hv : v ∉ D.addVerts j)
-    {e : E} (he : e ∈ N.incidenceSet v) : e ∉ D.addEdges j := by
-  intro hej
-  rcases he with rfl | rfl
-  · exact hv (D.addEdges_endpoints j hej).1
-  · exact hv (D.addEdges_endpoints j hej).2
+    {e : E} (he : e ∈ N.incidenceSet v) : e ∉ D.addEdges j := fun hej =>
+  he.elim (fun h => hv (h ▸ (D.addEdges_endpoints j hej).1))
+    (fun h => hv (h ▸ (D.addEdges_endpoints j hej).2))
 
 private theorem not_mem_allAddEdges_of_mem_addVerts {j : ιK} {v : V} (hv : v ∈ D.addVerts j)
     {e : E} (he : e ∈ N.incidenceSet v) (henot : e ∉ D.addEdges j) : e ∉ D.allAddEdges := by
@@ -723,8 +613,8 @@ private theorem not_mem_allAddEdges_of_mem_addVerts {j : ιK} {v : V} (hv : v �
   obtain ⟨j', hej'⟩ := mem_iUnion.mp hall
   by_cases hjj' : j = j'
   · exact henot (hjj' ▸ hej')
-  · have hv' : v ∉ D.addVerts j' := disjoint_left.mp (D.addVerts_pairwiseDisjoint hjj') hv
-    exact D.not_mem_addEdges_of_notMem_addVerts hv' he hej'
+  · exact D.not_mem_addEdges_of_notMem_addVerts
+      (disjoint_left.mp (D.addVerts_pairwiseDisjoint hjj') hv) he hej'
 
 private theorem not_mem_allAddEdges_of_mem_copyEdges {i : ιC} {e : E} (he : e ∈ D.copyEdges i) :
     e ∉ D.allAddEdges := fun hall =>
@@ -738,10 +628,21 @@ private theorem demand_splice_in {P : Set V} {x z : ι → A} {α β γ : E → 
     (hvK : v ∈ D.addVerts j) (hvP : v ∈ P) :
     D.demand v z γ = N.netFlow (D.addEdges j) α v := by
   rw [(D.constraint_add_iff j v hvK x α).mp (hx v)]
-  refine D.demand_congr j v hvK z x γ α (fun i hi => hzx ⟨v, hvP, hi⟩) fun e he henot => ?_
+  refine D.demand_congr j v hvK z x γ α (fun _ hi => hzx ⟨v, hvP, hi⟩) fun e he henot => ?_
   rw [hγ (D.not_mem_allAddEdges_of_mem_addVerts hvK he henot)]
   exact piecewise_eq_of_mem _ _ _
     (he.imp (fun h : N.src e = v => h ▸ hvP) (fun h : N.tgt e = v => h ▸ hvP))
+
+open Classical in
+private theorem touching_piecewise_eq_right {P : Set V} {α β : E → A}
+    (hcut : EqOn α β (N.edgeCut P \ D.allAddEdges)) {v : V} (hvP : v ∉ P)
+    {e : E} (he : e ∈ N.incidenceSet v) (henot : e ∉ D.allAddEdges) :
+    (N.touching P).piecewise α β e = β e := by
+  by_cases ht : e ∈ N.touching P
+  · rw [piecewise_eq_of_mem _ _ _ ht]
+    exact hcut ⟨by rcases he with h | h <;> rcases ht with h' | h' <;>
+      simp_all [Multigraph.mem_edgeCut], henot⟩
+  · exact piecewise_eq_of_notMem _ _ _ ht
 
 open Classical in
 /-- At an additive vertex outside `P`, a splice of `(x, α)` and `(y, β)` has the demand of
@@ -753,15 +654,11 @@ private theorem demand_splice_out {P : Set V} {y z : ι → A} {α β γ : E →
     (hvK : v ∈ D.addVerts j) (hvP : v ∉ P) :
     D.demand v z γ = N.netFlow (D.addEdges j) β v := by
   rw [(D.constraint_add_iff j v hvK y β).mp (hy v)]
-  refine D.demand_congr j v hvK z y γ β (fun i hi => hzy fun ⟨u, huP, hiu⟩ =>
-    hvP (Option.some_injective _ (hiu.symm.trans hi) ▸ huP)) fun e he henot => ?_
-  have henotAll : e ∉ D.allAddEdges := D.not_mem_allAddEdges_of_mem_addVerts hvK he henot
-  rw [hγ henotAll]
-  by_cases ht : e ∈ N.touching P
-  · rw [piecewise_eq_of_mem _ _ _ ht]
-    refine hcut ⟨?_, henotAll⟩
-    rcases he with h | h <;> rcases ht with h' | h' <;> simp_all [Multigraph.mem_edgeCut]
-  · exact piecewise_eq_of_notMem _ _ _ ht
+  exact D.demand_congr j v hvK z y γ β
+    (fun _ hi => hzy fun ⟨_, huP, hiu⟩ => hvP (Option.some_injective _ (hiu.symm.trans hi) ▸ huP))
+    fun _ he henot =>
+      have hn := D.not_mem_allAddEdges_of_mem_addVerts hvK he henot
+      (hγ hn).trans (D.touching_piecewise_eq_right hcut hvP he hn)
 
 open Classical in
 /-- **Exact `1`-symbol Kirchhoff splicing iff on a single additive component `j`** (even with
@@ -777,51 +674,23 @@ theorem exists_splice_on_component_iff [Finite V] {P : Set V} {x y z : ι → A}
       ∀ v ∈ D.addVerts j, N.Constraint v z w) ↔
       N.cutFlow (D.addEdges j) P α = N.cutFlow (D.addEdges j) P β := by
   let γ₀ := (N.touching P).piecewise α β
-  -- External demand of `(z, γ₀)` on `D.addVerts j ∩ P` agrees with `(x, α)`, and on
-  -- `D.addVerts j \ P` agrees with `(y, β)`.
-  have hdem_in {v : V} (hvK : v ∈ D.addVerts j) (hvP : v ∈ P) :
-      D.demand v z γ₀ = N.netFlow (D.addEdges j) α v :=
-    D.demand_splice_in hx hzx (fun _ _ => rfl) hvK hvP
-  have hdem_out {v : V} (hvK : v ∈ D.addVerts j) (hvP : v ∉ P) :
-      D.demand v z γ₀ = N.netFlow (D.addEdges j) β v :=
-    D.demand_splice_out hy hzy hcut (fun _ _ => rfl) hvK hvP
-  -- Rewrite local satisfaction on `D.addVerts j` as `netFlow = demand v z γ₀`.
-  have hcon_iff (w : E → A) (hw : EqOn w γ₀ (D.addEdges j)ᶜ) :
-      (∀ v ∈ D.addVerts j, N.Constraint v z w) ↔
-        ∀ v ∈ D.addVerts j, N.netFlow (D.addEdges j) w v = D.demand v z γ₀ := by
-    refine forall₂_congr fun v hvK => (D.constraint_add_iff j v hvK z w).trans ?_
-    rw [D.demand_congr j v hvK z z w γ₀ (fun _ _ => rfl) fun e _ henot => hw henot]
-  have heq_ex : (∃ w : E → A, EqOn w γ₀ (D.addEdges j)ᶜ ∧
-      ∀ v ∈ D.addVerts j, N.Constraint v z w) ↔
-      ∃ w : E → A, EqOn w γ₀ (D.addEdges j)ᶜ ∧
-        ∀ v ∈ D.addVerts j, N.netFlow (D.addEdges j) w v = D.demand v z γ₀ :=
-    exists_congr fun w => and_congr_right (hcon_iff w)
   change (∃ w : E → A, EqOn w γ₀ (D.addEdges j)ᶜ ∧ ∀ v ∈ D.addVerts j, N.Constraint v z w) ↔ _
-  rw [heq_ex, N.exists_netFlow_eq_iff (D.addEdges_endpoints j) (D.add_connected j) γ₀
-    (fun v => D.demand v z γ₀)]
-  -- Split `D.addVerts j` into `D.addVerts j ∩ P` and `D.addVerts j \ P`.
-  have hpart : (toFinite (D.addVerts j)).toFinset =
-      (toFinite (D.addVerts j ∩ P)).toFinset ∪ (toFinite (D.addVerts j \ P)).toFinset := by
-    ext v
-    simp only [Finset.mem_union, (toFinite _).mem_toFinset, mem_inter_iff, mem_sdiff]
-    tauto
-  have hdisj : Disjoint (toFinite (D.addVerts j ∩ P)).toFinset
-      (toFinite (D.addVerts j \ P)).toFinset := by
-    rw [Finset.disjoint_left]
-    intro v hv₁ hv₂
-    exact ((toFinite _).mem_toFinset.mp hv₂).2 ((toFinite _).mem_toFinset.mp hv₁).2
-  rw [hpart, Finset.sum_union hdisj]
-  have hsum_in : ∑ v ∈ (toFinite (D.addVerts j ∩ P)).toFinset, D.demand v z γ₀ =
-      N.cutFlow (D.addEdges j) P α := by
-    rw [← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P α]
-    exact Finset.sum_congr rfl fun v hv =>
-      hdem_in ((toFinite _).mem_toFinset.mp hv).1 ((toFinite _).mem_toFinset.mp hv).2
-  have hsum_out : ∑ v ∈ (toFinite (D.addVerts j \ P)).toFinset, D.demand v z γ₀ =
-      -N.cutFlow (D.addEdges j) P β := by
-    rw [← N.sum_netFlow_diff_eq_neg_cutFlow (D.addEdges_endpoints j) P β]
-    exact Finset.sum_congr rfl fun v hv =>
-      hdem_out ((toFinite _).mem_toFinset.mp hv).1 ((toFinite _).mem_toFinset.mp hv).2
-  rw [hsum_in, hsum_out, ← sub_eq_add_neg, sub_eq_zero]
+  rw [exists_congr fun w => and_congr_right fun hw => forall₂_congr fun v hvK =>
+      (D.constraint_add_iff j v hvK z w).trans <| by
+        rw [D.demand_congr j v hvK z z w γ₀ (fun _ _ => rfl) fun _ _ henot => hw henot],
+    N.exists_netFlow_eq_iff (D.addEdges_endpoints j) (D.add_connected j) γ₀
+      (fun v => D.demand v z γ₀),
+    ← Finset.sum_filter_add_sum_filter_not (toFinite (D.addVerts j)).toFinset (· ∈ P),
+    Finset.sum_congr (show _ = (toFinite (D.addVerts j ∩ P)).toFinset by ext; simp)
+      fun _ hv => D.demand_splice_in hx hzx (fun _ _ => rfl)
+        ((toFinite (D.addVerts j ∩ P)).mem_toFinset.mp hv).1
+        ((toFinite (D.addVerts j ∩ P)).mem_toFinset.mp hv).2,
+    Finset.sum_congr (show _ = (toFinite (D.addVerts j \ P)).toFinset by ext; simp)
+      fun _ hv => D.demand_splice_out hy hzy hcut (fun _ _ => rfl)
+        ((toFinite (D.addVerts j \ P)).mem_toFinset.mp hv).1
+        ((toFinite (D.addVerts j \ P)).mem_toFinset.mp hv).2,
+    N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P α,
+    N.sum_netFlow_diff_eq_neg_cutFlow (D.addEdges_endpoints j) P β, ← sub_eq_add_neg, sub_eq_zero]
 
 /-- Any two assignments agreeing on external edges touching `D.addVerts j ∩ P` and satisfying
 every local constraint in `D.addVerts j ∩ P` have the same boundary `cutFlow` across `P`. -/
@@ -854,33 +723,26 @@ theorem existsUnique_normalized_on_component [Finite V] (j : ιK) {T : Set E}
       ∀ v ∈ D.addVerts j, N.Constraint v x w := by
   classical
   let F := D.addEdges j
-  let a : E → A := F.piecewise 0 α
-  have hr {w : E → A} (hz : EqOn w 0 (F \ T)) (v : V) :
-      N.netFlow T w v = N.netFlow F w v := by
-    refine Finset.sum_subset (fun e he => (toFinite F).mem_toFinset.mpr
-      (hT ((toFinite T).mem_toFinset.mp he))) fun e he he' => ?_
-    have hw : w e = 0 := hz ⟨(toFinite F).mem_toFinset.mp he,
-      fun h => he' ((toFinite T).mem_toFinset.mpr h)⟩
-    simp [Multigraph.edgeContribution, hw]
+  have hr {w : E → A} (hz : EqOn w 0 (F \ T)) (v : V) : N.netFlow T w v = N.netFlow F w v :=
+    Finset.sum_subset (fun _ he => (toFinite F).mem_toFinset.mpr
+      (hT ((toFinite T).mem_toFinset.mp he))) fun _ he he' => by
+        simp [Multigraph.edgeContribution,
+          hz ⟨(toFinite F).mem_toFinset.mp he, fun h => he' ((toFinite T).mem_toFinset.mpr h)⟩]
   have hd {w : E → A} (ho : EqOn w α Fᶜ) (v : V) (hv : v ∈ D.addVerts j) :
       N.Constraint v x w ↔ N.netFlow F w v = N.netFlow F α v := by
     rw [D.constraint_add_iff j v hv,
       D.demand_congr j v hv x x w α (fun _ _ => rfl) (fun _ _ he => ho he),
       (D.constraint_add_iff j v hv x α).mp (ha v hv)]
-  obtain ⟨w, hw, hwf⟩ := (N.exists_netFlow_eq_iff _ hc a (N.netFlow F α)).mpr
+  obtain ⟨w, hw, hwf⟩ := (N.exists_netFlow_eq_iff _ hc (F.piecewise 0 α) (N.netFlow F α)).mpr
     (N.sum_netFlow_eq_zero_of_endpoints (D.addEdges_endpoints j) α)
-  have ho : EqOn w α Fᶜ := fun e he =>
-    (hw (fun ht => he (hT ht))).trans (piecewise_eq_of_notMem F (0 : E → A) α he)
-  have hz : EqOn w 0 (F \ T) := fun e he =>
+  have ho : EqOn w α Fᶜ := fun _ he =>
+    (hw fun ht => he (hT ht)).trans (piecewise_eq_of_notMem F (0 : E → A) α he)
+  have hz : EqOn w 0 (F \ T) := fun _ he =>
     (hw he.2).trans (piecewise_eq_of_mem F (0 : E → A) α he.1)
-  refine ⟨w, ⟨ho, hz, fun v hv => (hd ho v hv).mpr ((hr hz v).symm.trans (hwf v hv))⟩, ?_⟩
-  rintro u ⟨hu, huz, huc⟩
-  refine N.eq_of_netFlow_eq_of_isForest hf ?_ fun v hv => ?_
-  · intro e he
-    by_cases h : e ∈ F
-    · exact (huz ⟨h, he⟩).trans (hz ⟨h, he⟩).symm
-    · exact (hu h).trans (ho h).symm
-  · exact (hr huz v).trans (((hd hu v hv).mp (huc v hv)).trans (hwf v hv).symm)
+  refine ⟨w, ⟨ho, hz, fun v hv => (hd ho v hv).mpr ((hr hz v).symm.trans (hwf v hv))⟩,
+    fun u ⟨hu, huz, huc⟩ => N.eq_of_netFlow_eq_of_isForest hf (fun e he =>
+      if h : e ∈ F then (huz ⟨h, he⟩).trans (hz ⟨h, he⟩).symm else (hu h).trans (ho h).symm)
+      fun v hv => (hr huz v).trans (((hd hu v hv).mp (huc v hv)).trans (hwf v hv).symm)⟩
 
 open Classical in
 /-- Original spanning-tree splice characterization on one additive component. Across cut `P`, the
@@ -921,64 +783,43 @@ theorem kirchhoff_splice [Finite V] {P : Set V} {x y z : ι → A} {α β : E �
   classical
   have hcut := D.eqOn_nonAdd_cut_of_state_eq hx hy hstate
   set γ₀ := (N.touching P).piecewise α β
-  have hex (j : ιK) : ∃ w : E → A, EqOn w γ₀ (D.addEdges j)ᶜ ∧
-      ∀ v ∈ D.addVerts j, N.Constraint v z w :=
-    (D.exists_splice_on_component_iff hx hy hcut hzx hzy j).mpr (D.cutFlow_eq_of_state_eq hstate j)
+  have hex (j : ιK) := (D.exists_splice_on_component_iff hx hy hcut hzx hzy j).mpr
+    (D.cutFlow_eq_of_state_eq hstate j)
   choose ws hws_compl hws_con using hex
   let γ : E → A := fun e => if h : ∃ j, e ∈ D.addEdges j then ws h.choose e else γ₀ e
-  have hγ_on (j : ιK) : EqOn γ (ws j) (D.addEdges j) := by
-    intro e hej
+  have hγ_on (j : ιK) : EqOn γ (ws j) (D.addEdges j) := fun e hej => by
     have hex_e : ∃ j', e ∈ D.addEdges j' := ⟨j, hej⟩
-    have heq_j : hex_e.choose = j := by_contra fun hne =>
-      disjoint_left.mp (D.addEdges_pairwiseDisjoint hne) hex_e.choose_spec hej
-    simp only [γ, hex_e, ↓reduceDIte, heq_j]
-  have hγ_off : EqOn γ γ₀ D.allAddEdgesᶜ := by
-    intro e henot
-    have hno : ¬∃ j, e ∈ D.addEdges j := fun ⟨j, hej⟩ => henot (mem_iUnion.mpr ⟨j, hej⟩)
-    simp only [γ, hno, ↓reduceDIte]
-  have hγ_inc_add {j : ιK} {v : V} (hvK : v ∈ D.addVerts j) :
-      ∀ e ∈ N.incidenceSet v, γ e = ws j e := by
-    intro e he
-    by_cases hej : e ∈ D.addEdges j
-    · exact hγ_on j hej
-    · have henotAll : e ∉ D.allAddEdges := D.not_mem_allAddEdges_of_mem_addVerts hvK he hej
-      rw [hγ_off henotAll, hws_compl j hej]
-  have hsat : N.Satisfies z γ := by
-    intro v
+    simp only [γ, hex_e, ↓reduceDIte, by_contra fun hne : hex_e.choose ≠ j =>
+      disjoint_left.mp (D.addEdges_pairwiseDisjoint hne) hex_e.choose_spec hej]
+  have hγ_off : EqOn γ γ₀ D.allAddEdgesᶜ := fun _ henot =>
+    dite_eq_right fun ⟨j, hej⟩ => henot (mem_iUnion.mpr ⟨j, hej⟩)
+  have hsat : N.Satisfies z γ := fun v => by
     by_cases hvAdd : ∃ j, v ∈ D.addVerts j
     · obtain ⟨j, hvK⟩ := hvAdd
-      exact N.constraint_congr v z z (ws j) γ (fun _ _ => rfl)
-        (fun e he => (hγ_inc_add hvK e he).symm) (hws_con j v hvK)
-    · -- Non-additive vertex: no incident edge lies in `D.allAddEdges`.
-      have hinc_off : ∀ e ∈ N.incidenceSet v, γ e = γ₀ e := by
-        intro e he
-        refine hγ_off fun hall => ?_
-        obtain ⟨j, hej⟩ := mem_iUnion.mp hall
-        exact D.not_mem_addEdges_of_notMem_addVerts (fun hvj => hvAdd ⟨j, hvj⟩) he hej
+      refine N.constraint_congr v z z (ws j) γ (fun _ _ => rfl) (fun e he => ?_) (hws_con j v hvK)
+      exact if hej : e ∈ D.addEdges j then (hγ_on j hej).symm
+        else (hws_compl j hej).trans
+          (hγ_off (D.not_mem_allAddEdges_of_mem_addVerts hvK he hej)).symm
+    · have hnotAll {e} (he : e ∈ N.incidenceSet v) : e ∉ D.allAddEdges := fun hall =>
+        let ⟨j, hej⟩ := mem_iUnion.mp hall
+        D.not_mem_addEdges_of_notMem_addVerts (fun hvj => hvAdd ⟨j, hvj⟩) he hej
       by_cases hvP : v ∈ P
-      · refine N.constraint_congr v x z α γ (fun i hi => (hzx ⟨v, hvP, hi⟩).symm)
-          (fun e he => ?_) (hx v)
-        rw [hinc_off e he]
-        dsimp only [γ₀]
-        have ht : e ∈ N.touching P :=
-          he.imp (fun h : N.src e = v => h ▸ hvP) (fun h : N.tgt e = v => h ▸ hvP)
-        exact (piecewise_eq_of_mem _ _ _ ht).symm
-      · refine N.constraint_congr v y z β γ (fun i hi => (hzy fun ⟨u, huP, hiu⟩ =>
-          hvP (Option.some_injective _ (hiu.symm.trans hi) ▸ huP)).symm)
-          (fun e he => ?_) (hy v)
-        rw [hinc_off e he]
-        dsimp only [γ₀]
-        by_cases ht : e ∈ N.touching P
-        · rw [piecewise_eq_of_mem _ _ _ ht]
-          refine (hcut ⟨?_, fun hall => ?_⟩).symm
-          · rcases he with h | h <;> rcases ht with h' | h' <;> simp_all [Multigraph.mem_edgeCut]
-          · obtain ⟨j, hej⟩ := mem_iUnion.mp hall
-            exact D.not_mem_addEdges_of_notMem_addVerts (fun hvj => hvAdd ⟨j, hvj⟩) he hej
-        · exact (piecewise_eq_of_notMem _ _ _ ht).symm
-  refine ⟨γ, hsat, hγ_off, fun j v ⟨hvK, hvP⟩ => ?_, fun j v ⟨hvK, hvP⟩ => ?_⟩
-  · rw [(D.constraint_add_iff j v hvK z γ).mp (hsat v), D.demand_splice_in hx hzx hγ_off hvK hvP]
-  · rw [(D.constraint_add_iff j v hvK z γ).mp (hsat v),
-      D.demand_splice_out hy hzy hcut hγ_off hvK hvP]
+      · exact N.constraint_congr v x z α γ (fun _ hi => (hzx ⟨v, hvP, hi⟩).symm)
+          (fun _ he => ((hγ_off (hnotAll he)).trans (piecewise_eq_of_mem _ _ _
+            (he.imp (fun h : N.src _ = v => h ▸ hvP) (fun h : N.tgt _ = v => h ▸ hvP)))).symm)
+          (hx v)
+      · exact N.constraint_congr v y z β γ
+          (fun _ hi => (hzy fun ⟨_, huP, hiu⟩ =>
+            hvP (Option.some_injective _ (hiu.symm.trans hi) ▸ huP)).symm)
+          (fun _ he => ((hγ_off (hnotAll he)).trans
+            (D.touching_piecewise_eq_right hcut hvP he (hnotAll he))).symm)
+          (hy v)
+  refine ⟨γ, hsat, hγ_off,
+    fun j v ⟨hvK, hvP⟩ => by
+      rw [(D.constraint_add_iff j v hvK z γ).mp (hsat v), D.demand_splice_in hx hzx hγ_off hvK hvP],
+    fun j v ⟨hvK, hvP⟩ => by
+      rw [(D.constraint_add_iff j v hvK z γ).mp (hsat v),
+        D.demand_splice_out hy hzy hcut hγ_off hvK hvP]⟩
 
 /-- **Global witness uniqueness under acyclic additive forests.** When every additive component is
 a simple forest and non-additive edges are uniquely determined by the input, every input `x` has at
@@ -1008,31 +849,19 @@ private theorem ncard_active_add_excess {κ E' : Type*} [Finite κ] [Finite E'] 
       (⋃ k, S k).ncard := by
   classical
   let _ := Fintype.ofFinite κ
-  let _ := Fintype.ofFinite E'
-  have hu : (toFinite (univ : Set κ)).toFinset = Finset.univ := by ext; simp
-  have hact : {k : κ | (S k).Nonempty}.ncard =
-      ∑ k ∈ Finset.univ, if (S k).Nonempty then 1 else 0 := by
-    have : {k : κ | (S k).Nonempty} = ↑(Finset.univ.filter fun k => (S k).Nonempty) := by
-      ext k; simp
-    rw [this, ncard_coe_finset, Finset.card_filter]
-  rw [hu, hact, ← Finset.sum_add_distrib]
-  have hterm : ∀ k : κ, (if (S k).Nonempty then 1 else 0) + ((S k).ncard - 1) = (S k).ncard := by
-    intro k
-    by_cases hk : (S k).Nonempty
-    · have hpos : 1 ≤ (S k).ncard := (ncard_pos (toFinite _)).mpr hk
-      rw [ite_eq_left hk]; omega
-    · rw [not_nonempty_iff_eq_empty] at hk
-      simp [hk]
-  simp_rw [hterm]
-  have hbi : (⋃ k, S k) = ↑(Finset.univ.biUnion fun k => (toFinite (S k)).toFinset) := by
-    ext e; simp
-  rw [hbi, ncard_coe_finset, Finset.card_biUnion]
-  · refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← ncard_coe_finset, (toFinite (S k)).coe_toFinset]
-  · intro k₁ _ k₂ _ hne
-    change Disjoint (toFinite (S k₁)).toFinset (toFinite (S k₂)).toFinset
-    rw [← Finset.disjoint_coe, (toFinite _).coe_toFinset, (toFinite _).coe_toFinset]
-    exact hdisj hne
+  have hterm (k : κ) : (if (S k).Nonempty then 1 else 0) + ((S k).ncard - 1) = (S k).ncard := by
+    split_ifs with hk
+    · exact Nat.add_sub_of_le ((ncard_pos (toFinite (S k))).mpr hk)
+    · simp [not_nonempty_iff_eq_empty.mp hk]
+  rw [show (toFinite (univ : Set κ)).toFinset = Finset.univ by ext; simp,
+    show {k : κ | (S k).Nonempty}.ncard = ∑ k : κ, if (S k).Nonempty then 1 else 0 by
+      rw [← Finset.card_filter, ← ncard_coe_finset]
+      exact congrArg ncard (by ext; simp),
+    ← Finset.sum_add_distrib, Finset.sum_congr rfl fun k _ => hterm k,
+    show (⋃ k, S k) = ↑(Finset.univ.biUnion fun k => (toFinite (S k)).toFinset) by ext; simp,
+    ncard_coe_finset, Finset.card_biUnion fun _ _ _ _ hne =>
+      Finset.disjoint_coe.mp (by simpa using hdisj hne)]
+  exact Finset.sum_congr rfl fun k _ => by rw [← ncard_coe_finset, (toFinite (S k)).coe_toFinset]
 
 /-- Exact natural-number partition identity across any cut `P`: the compressed symbol count plus
 the `COPY` excess and the Kirchhoff additive excess equals `(N.edgeCut P).ncard`. -/
@@ -1041,46 +870,30 @@ theorem card_cutSymbol_add_excess [Finite ιC] [Finite ιK] (P : Set V) :
       ∑ i ∈ (toFinite (univ : Set ιC)).toFinset, ((D.copyEdges i ∩ N.edgeCut P).ncard - 1) +
       ∑ j ∈ (toFinite (univ : Set ιK)).toFinset, ((D.addEdges j ∩ N.edgeCut P).ncard - 1) =
       (N.edgeCut P).ncard := by
-  have hcopy := ncard_active_add_excess (fun i => D.copyEdges i ∩ N.edgeCut P) fun i₁ i₂ hne =>
+  have hcopy := ncard_active_add_excess (fun i => D.copyEdges i ∩ N.edgeCut P) fun _ _ hne =>
     (D.copyEdges_pairwiseDisjoint hne).mono inter_subset_left inter_subset_left
-  have hadd := ncard_active_add_excess (fun j => D.addEdges j ∩ N.edgeCut P) fun j₁ j₂ hne =>
+  have hadd := ncard_active_add_excess (fun j => D.addEdges j ∩ N.edgeCut P) fun _ _ hne =>
     (D.addEdges_pairwiseDisjoint hne).mono inter_subset_left inter_subset_left
   have hsym : Nat.card (D.CutSymbol P) =
       (D.activeCopy P).ncard + (D.activeAdd P).ncard + (D.rawCut P).ncard := by
-    rw [Nat.card_sum, Nat.card_sum, Nat.card_coe_set_eq, Nat.card_coe_set_eq,
-      Nat.card_coe_set_eq, add_assoc]
+    simp [CutSymbol, Nat.card_sum, Nat.card_coe_set_eq, add_assoc]
   set UC := ⋃ i, D.copyEdges i ∩ N.edgeCut P
   set UA := ⋃ j, D.addEdges j ∩ N.edgeCut P
-  have hdisj_CA : Disjoint UC UA := by
-    rw [disjoint_left]
-    intro e heC heA
-    obtain ⟨i, hei, -⟩ := mem_iUnion.mp heC
-    obtain ⟨j, hej, -⟩ := mem_iUnion.mp heA
-    exact disjoint_left.mp (D.disjoint_copy_add i j) hei hej
-  have hdisj_raw : Disjoint (UC ∪ UA) (D.rawCut P) := by
-    rw [disjoint_left]
-    rintro e (heC | heA) ⟨-, hnot⟩
-    · obtain ⟨i, hei, -⟩ := mem_iUnion.mp heC
-      exact hnot (Or.inl (mem_iUnion.mpr ⟨i, hei⟩))
-    · obtain ⟨j, hej, -⟩ := mem_iUnion.mp heA
-      exact hnot (Or.inr (mem_iUnion.mpr ⟨j, hej⟩))
+  have hdisj_CA : Disjoint UC UA := disjoint_iUnion_left.mpr fun i =>
+    disjoint_iUnion_right.mpr fun j =>
+      (D.disjoint_copy_add i j).mono inter_subset_left inter_subset_left
+  have hdisj_raw : Disjoint (UC ∪ UA) (D.rawCut P) := disjoint_sdiff_right.mono_left
+    (union_subset_union (iUnion_mono fun _ => inter_subset_left)
+      (iUnion_mono fun _ => inter_subset_left))
   have hunion : (UC ∪ UA) ∪ D.rawCut P = N.edgeCut P := by
     ext e
     simp only [UC, UA, rawCut, allCopyEdges, allAddEdges, mem_union, mem_iUnion, mem_inter_iff,
       mem_sdiff]
-    constructor
-    · rintro ((⟨_, _, heP⟩ | ⟨_, _, heP⟩) | ⟨heP, -⟩) <;> exact heP
-    · intro heP
-      by_cases hCA : (∃ i, e ∈ D.copyEdges i) ∨ ∃ j, e ∈ D.addEdges j
-      · rcases hCA with ⟨i, hi⟩ | ⟨j, hj⟩
-        · exact Or.inl (Or.inl ⟨i, hi, heP⟩)
-        · exact Or.inl (Or.inr ⟨j, hj, heP⟩)
-      · exact Or.inr ⟨heP, hCA⟩
+    grind
   have htot : (N.edgeCut P).ncard = UC.ncard + UA.ncard + (D.rawCut P).ncard := by
     rw [← hunion, ncard_union_eq hdisj_raw (toFinite _) (toFinite _),
       ncard_union_eq hdisj_CA (toFinite _) (toFinite _)]
-  rw [hsym, htot]
-  dsimp only [activeCopy, activeAdd] at hsym ⊢
+  dsimp only [activeCopy, activeAdd] at hsym
   omega
 
 /-- The number of compressed cut symbols at `P` equals `D.compressedWidth P`. -/
@@ -1094,15 +907,10 @@ theorem card_cutSymbol_eq [Finite ιC] [Finite ιK] (P : Set V) :
 distinct compressed states `D.state P α` realized by any set `W` of edge assignments is at most
 `|A| ^ D.compressedWidth P`. -/
 theorem ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (P : Set V) (W : Set (E → A)) :
-    (D.state P '' W).ncard ≤ Nat.card A ^ D.compressedWidth P := by
-  calc (D.state P '' W).ncard
-      ≤ (D.cutMessage P '' W).ncard :=
-        ncard_image_le_ncard_image_of_factorsThrough (toFinite W) fun _ _ _ _ h =>
-          D.state_eq_iff.mpr h
-    _ ≤ (univ : Set (D.CutSymbol P → A)).ncard :=
-        ncard_le_ncard (subset_univ _) finite_univ
-    _ = Nat.card A ^ D.compressedWidth P := by
-        rw [ncard_univ, Nat.card_fun, D.card_cutSymbol_eq]
+    (D.state P '' W).ncard ≤ Nat.card A ^ D.compressedWidth P :=
+  ((ncard_image_le_ncard_image_of_factorsThrough (toFinite W) fun _ _ _ _ h =>
+      D.state_eq_iff.mpr h).trans (ncard_le_ncard (subset_univ _) finite_univ)).trans_eq
+    (by rw [ncard_univ, Nat.card_fun, D.card_cutSymbol_eq])
 
 /-- **Logarithmic frontier message bound (`log_{|A|}`).** For `1 < |A|` and a nonempty set `W` of
 edge assignments, the base-`|A|` logarithm of the number of compressed frontier states across `P`
@@ -1116,30 +924,19 @@ theorem logb_ncard_state_le [Finite A] [Finite ιC] [Finite ιK] (hA : 1 < Nat.c
         ∑ j ∈ (toFinite (univ : Set ιK)).toFinset,
           (((D.addEdges j ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) := by
   have hb : (1 : ℝ) < Nat.card A := by exact_mod_cast hA
-  have hcard := D.ncard_state_le P W
-  have hsum : ((D.compressedWidth P : ℕ) : ℝ) =
-      ((N.edgeCut P).ncard : ℝ) -
-        ∑ i ∈ (toFinite (univ : Set ιC)).toFinset,
-          (((D.copyEdges i ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) -
-        ∑ j ∈ (toFinite (univ : Set ιK)).toFinset,
-          (((D.addEdges j ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) := by
-    have hex := D.card_cutSymbol_add_excess P
-    rw [D.card_cutSymbol_eq] at hex
-    have hexR : ((D.compressedWidth P : ℕ) : ℝ) +
-        ∑ i ∈ (toFinite (univ : Set ιC)).toFinset,
-          (((D.copyEdges i ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) +
-        ∑ j ∈ (toFinite (univ : Set ιK)).toFinset,
-          (((D.addEdges j ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) = ((N.edgeCut P).ncard : ℝ) := by
-      exact_mod_cast hex
-    linarith
-  rw [← hsum]
-  have hpos : 0 < (D.state P '' W).ncard :=
-    (Set.ncard_pos ((toFinite W).image _)).mpr (hW.image _)
-  calc Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ)
-      ≤ Real.logb (Nat.card A) (((Nat.card A ^ D.compressedWidth P : ℕ) : ℝ)) :=
-        Real.logb_le_logb_of_le hb (by exact_mod_cast hpos) (by exact_mod_cast hcard)
-    _ = (D.compressedWidth P : ℝ) := by
-        rw [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one hb, mul_one]
+  have hexR : ((D.compressedWidth P : ℕ) : ℝ) +
+      ∑ i ∈ (toFinite (univ : Set ιC)).toFinset,
+        (((D.copyEdges i ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) +
+      ∑ j ∈ (toFinite (univ : Set ιK)).toFinset,
+        (((D.addEdges j ∩ N.edgeCut P).ncard - 1 : ℕ) : ℝ) = ((N.edgeCut P).ncard : ℝ) := by
+    exact_mod_cast D.card_cutSymbol_eq P ▸ D.card_cutSymbol_add_excess P
+  have hlog : Real.logb (Nat.card A) ((D.state P '' W).ncard : ℝ) ≤ D.compressedWidth P :=
+    (Real.logb_le_logb_of_le hb
+      (Nat.cast_pos.mpr ((Set.ncard_pos ((toFinite W).image _)).mpr (hW.image _)))
+      (by exact_mod_cast D.ncard_state_le P W : ((D.state P '' W).ncard : ℝ) ≤
+        ((Nat.card A ^ D.compressedWidth P : ℕ) : ℝ))).trans_eq
+      (by rw [Nat.cast_pow, Real.logb_pow, Real.logb_self_eq_one hb, mul_one])
+  linarith
 
 /-! ### Exact `ReadOnceNBP` and `Sweep` integration along a `Layout` -/
 
@@ -1185,20 +982,14 @@ private theorem state_subset_of_splice [Finite V] {P Q : Set V} (hQP : Q ⊆ P) 
     N.touching_mono hQP (N.edgeCut_subset_touching Q heQ)
   rw [D.state_eq_iff]
   funext s
-  rcases s with ⟨i, hi⟩ | ⟨j, _⟩ | ⟨e, he⟩
-  · dsimp only [cutMessage]
-    have hmem : hi.some ∈ D.copyEdges i ∩ N.edgeCut Q := hi.some_mem
-    rw [hoff (D.not_mem_allAddEdges_of_mem_copyEdges hmem.1),
-      piecewise_eq_of_mem _ _ _ (htouchQ hmem.2)]
-  · dsimp only [cutMessage]
-    rw [← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) Q γ,
+  rcases s with ⟨_, hi⟩ | ⟨j, _⟩ | ⟨_, he⟩
+  · exact (hoff (D.not_mem_allAddEdges_of_mem_copyEdges hi.some_mem.1)).trans
+      (piecewise_eq_of_mem _ _ _ (htouchQ hi.some_mem.2))
+  · rw [cutMessage, cutMessage, ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) Q γ,
       ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) Q α]
-    exact Finset.sum_congr rfl fun u hu => by
-      have hu' : u ∈ D.addVerts j ∩ Q := (toFinite _).mem_toFinset.mp hu
-      exact hflow_in j u ⟨hu'.1, hQP hu'.2⟩
-  · dsimp only [cutMessage]
-    have henotA : e ∉ D.allAddEdges := fun ha => he.2 (Or.inr ha)
-    rw [hoff henotA, piecewise_eq_of_mem _ _ _ (htouchQ he.1)]
+    exact Finset.sum_congr rfl fun u hu =>
+      hflow_in j u ⟨((toFinite _).mem_toFinset.mp hu).1, hQP ((toFinite _).mem_toFinset.mp hu).2⟩
+  · exact (hoff fun ha => he.2 (Or.inr ha)).trans (piecewise_eq_of_mem _ _ _ (htouchQ he.1))
 
 private theorem state_insert_of_splice [Finite V] {P : Set V} {v : V} (hv : v ∉ P)
     {x y : ι → A} {α β γ : E → A} (hx : N.Satisfies x α) (hy : N.Satisfies y β)
@@ -1210,39 +1001,30 @@ private theorem state_insert_of_splice [Finite V] {P : Set V} {v : V} (hv : v �
       N.netFlow (D.addEdges j) γ u = N.netFlow (D.addEdges j) β u) :
     D.state (insert v P) γ = D.state (insert v P) β := by
   classical
-  have hcut := D.eqOn_nonAdd_cut_of_state_eq hx hy hstate
   have nonAdd_eq {e : E} (heC : e ∈ N.edgeCut (insert v P)) (henotA : e ∉ D.allAddEdges) :
       γ e = β e := by
     rw [hoff henotA]
     by_cases ht : e ∈ N.touching P
     · rw [piecewise_eq_of_mem _ _ _ ht]
-      refine hcut ⟨?_, henotA⟩
-      -- If both endpoints lay in `P`, both would lie in `insert v P`.
-      rcases ht with h | h <;> intro hi
-      · exact heC (iff_of_true (mem_insert_of_mem v h) (mem_insert_of_mem v (hi.mp h)))
-      · exact heC (iff_of_true (mem_insert_of_mem v (hi.mpr h)) (mem_insert_of_mem v h))
+      exact D.eqOn_nonAdd_cut_of_state_eq hx hy hstate
+        ⟨by rcases ht with h | h <;> intro hi <;> exact heC (by grind), henotA⟩
     · exact piecewise_eq_of_notMem _ _ _ ht
   rw [D.state_eq_iff]
   funext s
-  rcases s with ⟨i, hi⟩ | ⟨j, _⟩ | ⟨e, he⟩
-  · dsimp only [cutMessage]
-    have hmem : hi.some ∈ D.copyEdges i ∩ N.edgeCut (insert v P) := hi.some_mem
-    exact nonAdd_eq hmem.2 (D.not_mem_allAddEdges_of_mem_copyEdges hmem.1)
-  · dsimp only [cutMessage]
-    rw [N.cutFlow_insert (D.addEdges j) hv γ, N.cutFlow_insert (D.addEdges j) hv β]
-    have hP : N.cutFlow (D.addEdges j) P γ = N.cutFlow (D.addEdges j) P β := by
-      rw [← D.cutFlow_eq_of_state_eq hstate j,
-        ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P γ,
-        ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P α]
-      exact Finset.sum_congr rfl fun u hu => hflow_in j u ((toFinite _).mem_toFinset.mp hu)
-    have hv_flow : N.netFlow (D.addEdges j) γ v = N.netFlow (D.addEdges j) β v := by
-      by_cases hvK : v ∈ D.addVerts j
-      · exact hflow_out j v ⟨hvK, hv⟩
-      · have h0 (w : E → A) : N.netFlow (D.addEdges j) w v = 0 :=
-          (N.netFlow_congr fun e hej heinc =>
-            (D.not_mem_addEdges_of_notMem_addVerts hvK heinc hej).elim).trans (N.netFlow_zero _ v)
-        rw [h0 γ, h0 β]
-    rw [hP, hv_flow]
+  rcases s with ⟨_, hi⟩ | ⟨j, _⟩ | ⟨_, he⟩
+  · exact nonAdd_eq hi.some_mem.2 (D.not_mem_allAddEdges_of_mem_copyEdges hi.some_mem.1)
+  · rw [cutMessage, cutMessage, N.cutFlow_insert (D.addEdges j) hv γ,
+      N.cutFlow_insert (D.addEdges j) hv β, ← D.cutFlow_eq_of_state_eq hstate j,
+      ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P γ,
+      ← N.sum_netFlow_inter_eq_cutFlow (D.addEdges_endpoints j) P α,
+      Finset.sum_congr rfl fun u hu => hflow_in j u ((toFinite _).mem_toFinset.mp hu)]
+    congr 1
+    by_cases hvK : v ∈ D.addVerts j
+    · exact hflow_out j v ⟨hvK, hv⟩
+    · have h0 (w : E → A) : N.netFlow (D.addEdges j) w v = 0 :=
+        (N.netFlow_congr fun _ hej heinc =>
+          (D.not_mem_addEdges_of_notMem_addVerts hvK heinc hej).elim).trans (N.netFlow_zero _ v)
+      rw [h0 γ, h0 β]
   · exact nonAdd_eq he.1 (fun ha => he.2 (Or.inr ha))
 
 /-- **Gluing for Kirchhoff-compressed branching programs.** Every accepting path of
@@ -1252,7 +1034,6 @@ private theorem exists_satisfies_of_isAcceptingPath [Finite V] {x : ι → A} {�
     (hγ : (D.branchingProgram π).IsAcceptingPath x γ) :
     ∃ α : E → A, N.Satisfies x α ∧ ∀ t ≤ Nat.card V + 1, γ t = D.state (π.initial t) α := by
   classical
-  -- Induct up to `t = Nat.card V`, splicing step witnesses along `π.initial t`.
   have hind : ∀ t ≤ Nat.card V, ∃ (y : ι → A) (β : E → A),
       N.Satisfies y β ∧ EqOn y x (N.readIn (π.initial t)) ∧
       ∀ s ≤ t, γ s = D.state (π.initial s) β := by
@@ -1260,60 +1041,44 @@ private theorem exists_satisfies_of_isAcceptingPath [Finite V] {x : ι → A} {�
     induction t with
     | zero =>
       obtain ⟨x₀, α₀, hα₀, _, _, _⟩ := hγ.edge 0 (Nat.succ_pos _)
-      refine ⟨x₀, α₀, hα₀, by simp, fun s hs => ?_⟩
-      obtain rfl : s = 0 := Nat.le_zero.mp hs
-      have hst : γ 0 = D.emptyState := hγ.start
-      rw [hst, D.state_of_edgeCut_eq_empty (by simp)]
+      exact ⟨x₀, α₀, hα₀, by simp, fun s hs => by
+        obtain rfl : s = 0 := Nat.le_zero.mp hs
+        rw [show γ 0 = D.emptyState from hγ.start, D.state_of_edgeCut_eq_empty (by simp)]⟩
     | succ t ih =>
       have ht_lt : t < Nat.card V := Nat.lt_of_succ_le ht
       obtain ⟨y_t, β_t, hy_t, hyx, hγβ⟩ := ih ht_lt.le
       obtain ⟨x_t, α_t, hx_t, hm_t, hm_succ, hdom⟩ := hγ.edge t (Nat.lt_succ_of_lt ht_lt)
       set P := π.initial t
-      set z : ι → A := (N.readIn P).piecewise y_t x_t
       have hstate : D.state P β_t = D.state P α_t := (hγβ t le_rfl).symm.trans hm_t
       obtain ⟨γ_sp, hsat_sp, hoff_sp, hfin_sp, hfout_sp⟩ :=
         D.kirchhoff_splice hy_t hx_t hstate (piecewise_eqOn _ _ _) (piecewise_eqOn_compl _ _ _)
-      refine ⟨z, γ_sp, hsat_sp, ?_, fun s hs => ?_⟩
-      · intro i hi
-        dsimp only [z]
-        by_cases hiP : i ∈ N.readIn P
-        · exact (piecewise_eq_of_mem _ _ _ hiP).trans (hyx hiP)
-        · rw [piecewise_eq_of_notMem _ _ _ hiP]
-          have hnew : i ∈ N.revealedBy π (t + 1) \ N.revealedBy π t := by
-            simp only [Network.revealedBy, ht, ht_lt.le, ↓reduceIte, mem_sdiff]
-            exact ⟨hi, hiP⟩
-          exact congrFun hdom ⟨i, hnew⟩
-      · rcases hs.lt_or_eq with hst | rfl
-        · have hsle : s ≤ t := Nat.lt_succ_iff.mp hst
-          have hsub : π.initial s ⊆ P := fun u hu => lt_of_lt_of_le hu hsle
-          rw [hγβ s hsle, ← D.state_subset_of_splice hsub hoff_sp hfin_sp]
-        · have hv_notMem : π.symm ⟨t, ht_lt⟩ ∉ P := by
-            simp [P, Layout.mem_initial]
-          rw [hm_succ, π.initial_succ ht_lt,
-            ← D.state_insert_of_splice hv_notMem hy_t hx_t hstate hoff_sp hfin_sp hfout_sp]
+      refine ⟨(N.readIn P).piecewise y_t x_t, γ_sp, hsat_sp, fun i hi =>
+        if hiP : i ∈ N.readIn P then (piecewise_eq_of_mem _ _ _ hiP).trans (hyx hiP)
+        else (piecewise_eq_of_notMem _ _ _ hiP).trans
+          (congrFun hdom ⟨i, by simp [P, Network.revealedBy, ht, ht_lt.le, hi, hiP]⟩),
+        fun s hs => by
+          rcases hs.lt_or_eq with hst | rfl
+          · exact (hγβ s (Nat.lt_succ_iff.mp hst)).trans
+              (D.state_subset_of_splice (fun _ hu => lt_of_lt_of_le hu (Nat.lt_succ_iff.mp hst))
+                hoff_sp hfin_sp).symm
+          · rw [hm_succ, π.initial_succ ht_lt]
+            exact (D.state_insert_of_splice (by simp [P, Layout.mem_initial]) hy_t hx_t hstate
+              hoff_sp hfin_sp hfout_sp).symm⟩
   obtain ⟨y, β, hyβ, hyx, hγβ⟩ := hind (Nat.card V) le_rfl
   rw [π.initial_of_card_le le_rfl] at hyx
-  have hxβ : N.Satisfies x β := fun v =>
-    N.constraint_congr v y x β β (fun i hi => hyx ⟨v, mem_univ v, hi⟩) (fun _ _ => rfl) (hyβ v)
-  refine ⟨β, hxβ, fun t ht => ?_⟩
-  rcases ht.lt_or_eq with ht_lt | rfl
-  · exact hγβ t (Nat.lt_succ_iff.mp ht_lt)
-  · have hacc : γ (Nat.card V + 1) = D.emptyState := hγ.accept
-    rw [hacc,
-      D.state_of_edgeCut_eq_empty (by rw [π.initial_of_card_le (Nat.le_succ _),
-        Multigraph.edgeCut_univ])]
+  exact ⟨β, fun v => N.constraint_congr v y x β β (fun _ hi => hyx ⟨v, mem_univ v, hi⟩)
+      (fun _ _ => rfl) (hyβ v),
+    fun t ht => ht.lt_or_eq.elim (fun h => hγβ t (Nat.lt_succ_iff.mp h)) fun h =>
+      h ▸ hγ.accept.trans (D.state_of_edgeCut_eq_empty
+        (by rw [π.initial_of_card_le (Nat.le_succ _), Multigraph.edgeCut_univ]) β).symm⟩
 
 /-- **Exactness of `D.branchingProgram π`.** The Kirchhoff-compressed read-once branching program
 accepts `N.accepted` (even when additive components contain cycles!). -/
 theorem accepted_branchingProgram [Finite V] :
     (D.branchingProgram π).accepted = N.accepted := by
   ext x
-  constructor
-  · rintro ⟨γ, hγ⟩
-    obtain ⟨α, hα, -⟩ := D.exists_satisfies_of_isAcceptingPath π hγ
-    exact ⟨α, hα⟩
-  · rintro ⟨α, hα⟩
-    exact ⟨_, D.isAcceptingPath_state π hα⟩
+  exact ⟨fun ⟨_, hγ⟩ => let ⟨α, hα, _⟩ := D.exists_satisfies_of_isAcceptingPath π hγ; ⟨α, hα⟩,
+    fun ⟨_, hα⟩ => ⟨_, D.isAcceptingPath_state π hα⟩⟩
 
 /-- **Kirchhoff-compressed sweep of `N.accepted` along layout `π`.** -/
 noncomputable def sweep [Finite V] : Sweep N.accepted D.State :=
@@ -1346,83 +1111,58 @@ private theorem ncard_edges_le [Finite V] [Finite ι] [Finite A] [Finite ιC] [F
   have hvP : v ∉ P := by simp [P, v, Layout.mem_initial]
   let f : (D.branchingProgram π).edges t →
       (D.CutSymbol P → A) × (↥(N.incidenceSet v) → A) × (↥(N.readAt v) → A) := fun e =>
-    let h := e.property
-    let x := h.choose
-    let α := h.choose_spec.choose
-    (D.cutMessage P α, (N.incidenceSet v).domRestrict α, (N.readAt v).domRestrict x)
+    (D.cutMessage P e.property.choose_spec.choose,
+      (N.incidenceSet v).domRestrict e.property.choose_spec.choose,
+      (N.readAt v).domRestrict e.property.choose)
   have hinj : Function.Injective f := by
     intro e₁ e₂ hfeq
-    have h₁ := e₁.property.choose_spec.choose_spec
-    have h₂ := e₂.property.choose_spec.choose_spec
-    set x₁ := e₁.property.choose
+    obtain ⟨hsat₁, hm₁, hm₁', hdom₁⟩ := e₁.property.choose_spec.choose_spec
+    obtain ⟨hsat₂, hm₂, hm₂', hdom₂⟩ := e₂.property.choose_spec.choose_spec
     set α₁ := e₁.property.choose_spec.choose
-    set x₂ := e₂.property.choose
     set α₂ := e₂.property.choose_spec.choose
     have hinc' : EqOn α₁ α₂ (N.incidenceSet v) :=
       domRestrict_eq_domRestrict_iff.mp (congrArg (Prod.fst ∘ Prod.snd) hfeq)
-    have hread' : EqOn x₁ x₂ (N.readAt v) :=
-      domRestrict_eq_domRestrict_iff.mp (congrArg (Prod.snd ∘ Prod.snd) hfeq)
     have hstP : D.state P α₁ = D.state P α₂ := D.state_eq_iff.mpr (congrArg Prod.fst hfeq)
-    have hm_eq : e₁.val.1 = e₂.val.1 := h₁.2.1.trans (hstP.trans h₂.2.1.symm)
-    have ha_eq : e₁.val.2.1 = e₂.val.2.1 := by
-      rw [← h₁.2.2.2, ← h₂.2.2.2]
-      exact domRestrict_eq_domRestrict_iff.mpr (hread'.mono (N.revealedBy_succ_diff_subset π ht))
-    -- `m'` at `π.initial (t + 1) = insert v P` is uniquely determined by `hstP` and `hinc'`.
-    have hm'_eq : e₁.val.2.2 = e₂.val.2.2 := by
-      rw [h₁.2.2.1, h₂.2.2.1, π.initial_succ ht, D.state_eq_iff]
-      funext s
-      have hnonAdd {e : E} (heC : e ∈ N.edgeCut (insert v P)) (henotA : e ∉ D.allAddEdges) :
-          α₁ e = α₂ e := by
-        by_cases hev : e ∈ N.incidenceSet v
-        · exact hinc' hev
-        · exact D.eqOn_nonAdd_cut_of_state_eq h₁.1 h₂.1 hstP
-            ⟨(N.edgeCut_insert_subset v P heC).resolve_right hev, henotA⟩
-      rcases s with ⟨i, hi⟩ | ⟨j, _⟩ | ⟨e, he⟩
-      · dsimp only [cutMessage]
-        exact hnonAdd hi.some_mem.2 (D.not_mem_allAddEdges_of_mem_copyEdges hi.some_mem.1)
-      · dsimp only [cutMessage]
-        rw [N.cutFlow_insert (D.addEdges j) hvP α₁, N.cutFlow_insert (D.addEdges j) hvP α₂,
-          D.cutFlow_eq_of_state_eq hstP j, N.netFlow_congr fun e _ hev => hinc' hev]
-      · exact hnonAdd he.1 (fun ha => he.2 (Or.inr ha))
-    exact Subtype.ext (Prod.ext hm_eq (Prod.ext ha_eq hm'_eq))
-  calc ((D.branchingProgram π).edges t).ncard
-      = Nat.card ((D.branchingProgram π).edges t) := (Nat.card_coe_set_eq _).symm
-    _ ≤ Nat.card ((D.CutSymbol P → A) × (↥(N.incidenceSet v) → A) × (↥(N.readAt v) → A)) :=
-        Nat.card_le_card_of_injective f hinj
-    _ = Nat.card A ^ (D.compressedWidth P + (N.incidenceSet v).ncard + (N.readAt v).ncard) := by
-        rw [Nat.card_prod, Nat.card_prod, Nat.card_fun, Nat.card_fun, Nat.card_fun,
-          D.card_cutSymbol_eq, Nat.card_coe_set_eq, Nat.card_coe_set_eq, ← pow_add, ← pow_add,
-          add_assoc]
+    have hnonAdd {e : E} (heC : e ∈ N.edgeCut (insert v P)) (henotA : e ∉ D.allAddEdges) :
+        α₁ e = α₂ e :=
+      if hev : e ∈ N.incidenceSet v then hinc' hev
+      else D.eqOn_nonAdd_cut_of_state_eq hsat₁ hsat₂ hstP
+        ⟨(N.edgeCut_insert_subset v P heC).resolve_right hev, henotA⟩
+    refine Subtype.ext (Prod.ext (hm₁.trans (hstP.trans hm₂.symm))
+      (Prod.ext (hdom₁.symm.trans ((domRestrict_eq_domRestrict_iff.mpr
+        ((domRestrict_eq_domRestrict_iff.mp (congrArg (Prod.snd ∘ Prod.snd) hfeq)).mono
+          (N.revealedBy_succ_diff_subset π ht))).trans hdom₂)) ?_))
+    rw [hm₁', hm₂', π.initial_succ ht, D.state_eq_iff]
+    funext s
+    rcases s with ⟨_, hi⟩ | ⟨j, _⟩ | ⟨_, he⟩
+    · exact hnonAdd hi.some_mem.2 (D.not_mem_allAddEdges_of_mem_copyEdges hi.some_mem.1)
+    · rw [cutMessage, cutMessage, N.cutFlow_insert (D.addEdges j) hvP α₁,
+        N.cutFlow_insert (D.addEdges j) hvP α₂, D.cutFlow_eq_of_state_eq hstP j,
+        N.netFlow_congr fun _ _ hev => hinc' hev]
+    · exact hnonAdd he.1 (fun ha => he.2 (Or.inr ha))
+  rw [← Nat.card_coe_set_eq]
+  exact (Nat.card_le_card_of_injective f hinj).trans_eq <| by
+    rw [Nat.card_prod, Nat.card_prod, Nat.card_fun, Nat.card_fun, Nat.card_fun,
+      D.card_cutSymbol_eq, Nat.card_coe_set_eq, Nat.card_coe_set_eq, ← pow_add, ← pow_add,
+      add_assoc]
 
 /-- At the final step `t = |V|`, both frontiers are empty and edges are determined by unread
 inputs. -/
 private theorem ncard_edges_last_le [Finite ι] [Finite A] :
     ((D.branchingProgram π).edges (Nat.card V)).ncard ≤ Nat.card A ^ N.readᶜ.ncard := by
   classical
-  have hempty (s : ℕ) (hs : Nat.card V ≤ s) (α : E → A) :
-      D.state (π.initial s) α = D.emptyState :=
+  have hempty (s : ℕ) (hs : Nat.card V ≤ s) (α : E → A) : D.state (π.initial s) α = D.emptyState :=
     D.state_of_edgeCut_eq_empty (by rw [π.initial_of_card_le hs, Multigraph.edgeCut_univ]) α
-  have hnewly : (D.branchingProgram π).newly (Nat.card V) = N.readᶜ := by
+  have hinj :
+      Function.Injective (fun e : (D.branchingProgram π).edges (Nat.card V) => e.val.snd.fst) := by
+    rintro ⟨⟨_, a₁, _⟩, _, α₁, -, hm₁, hm₁', _⟩ ⟨⟨_, a₂, _⟩, _, α₂, -, hm₂, hm₂', _⟩ (rfl : a₁ = a₂)
+    exact Subtype.ext (Prod.ext (by rw [hm₁, hm₂, hempty _ le_rfl, hempty _ le_rfl])
+      (Prod.ext rfl (by rw [hm₁', hm₂', hempty _ (Nat.le_succ _), hempty _ (Nat.le_succ _)])))
+  rw [← Nat.card_coe_set_eq]
+  exact (Nat.card_le_card_of_injective _ hinj).trans_eq <| by
+    rw [Nat.card_fun, Nat.card_coe_set_eq]
     simp [ReadOnceNBP.newly, branchingProgram, Network.revealedBy, Network.read,
       π.initial_of_card_le le_rfl, compl_eq_univ_sdiff]
-  let f : (D.branchingProgram π).edges (Nat.card V) →
-      ((D.branchingProgram π).newly (Nat.card V) → A) := fun e => e.val.2.1
-  have hinj : Function.Injective f := by
-    intro e₁ e₂ h
-    obtain ⟨x₁, α₁, -, hm₁, hm₁', _⟩ := e₁.property
-    obtain ⟨x₂, α₂, -, hm₂, hm₂', _⟩ := e₂.property
-    have h₁_eq : e₁.val.1 = e₂.val.1 :=
-      (hm₁.trans (hempty _ le_rfl α₁)).trans (hm₂.trans (hempty _ le_rfl α₂)).symm
-    have h₂_eq : e₁.val.2.2 = e₂.val.2.2 :=
-      (hm₁'.trans (hempty _ (Nat.le_succ _) α₁)).trans
-        (hm₂'.trans (hempty _ (Nat.le_succ _) α₂)).symm
-    exact Subtype.ext (Prod.ext h₁_eq (Prod.ext h h₂_eq))
-  calc ((D.branchingProgram π).edges (Nat.card V)).ncard
-      = Nat.card ((D.branchingProgram π).edges (Nat.card V)) := (Nat.card_coe_set_eq _).symm
-    _ ≤ Nat.card ((D.branchingProgram π).newly (Nat.card V) → A) :=
-        Nat.card_le_card_of_injective f hinj
-    _ = Nat.card A ^ N.readᶜ.ncard := by
-        rw [Nat.card_fun, Nat.card_coe_set_eq, hnewly]
 
 /-- **Total size of the Kirchhoff-compressed `ReadOnceNBP`.** If every frontier `π.initial t` has
 compressed width `D.compressedWidth (π.initial t) ≤ w`, maximum degree at most `d`, and at most `m`
@@ -1433,20 +1173,13 @@ theorem size_branchingProgram_le [Finite V] [Finite ι] [Finite A] [Finite ιC] 
     (hd : N.MaxDegreeLE d) (hm : ∀ v, (N.readAt v).ncard ≤ m) :
     (D.branchingProgram π).size ≤
       Nat.card V * Nat.card A ^ (w + d + m) + Nat.card A ^ N.readᶜ.ncard := by
-  have hA : 1 ≤ Nat.card A := Nat.card_pos
   rw [ReadOnceNBP.size, show (D.branchingProgram π).length = Nat.card V + 1 from rfl,
     Finset.sum_range_succ]
   refine add_le_add ?_ (D.ncard_edges_last_le π)
-  calc ∑ t ∈ Finset.range (Nat.card V), ((D.branchingProgram π).edges t).ncard
-      ≤ ∑ _t ∈ Finset.range (Nat.card V), Nat.card A ^ (w + d + m) := by
-        refine Finset.sum_le_sum fun t ht => ?_
-        have ht' : t < Nat.card V := Finset.mem_range.mp ht
-        refine (D.ncard_edges_le π ht').trans (Nat.pow_le_pow_right hA ?_)
-        have := hw t ht'
-        have := hd (π.symm ⟨t, ht'⟩)
-        have := hm (π.symm ⟨t, ht'⟩)
-        omega
-    _ = Nat.card V * Nat.card A ^ (w + d + m) := by simp
+  simpa using Finset.sum_le_card_nsmul (Finset.range (Nat.card V)) _ (Nat.card A ^ (w + d + m))
+    fun t ht => (D.ncard_edges_le π (Finset.mem_range.mp ht)).trans <|
+      Nat.pow_le_pow_right Nat.card_pos
+        (Nat.add_le_add (Nat.add_le_add (hw t (Finset.mem_range.mp ht)) (hd _)) (hm _))
 
 /-- **Rectangle-free frontier counting bound with simultaneous `COPY` + Kirchhoff compression.** -/
 theorem ncard_accepted_le [Finite V] [Finite ι] [Finite A] [Finite ιC] [Finite ιK] {K : ℕ}

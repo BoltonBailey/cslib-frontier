@@ -199,15 +199,6 @@ private theorem eval_gateConstraint_eq_true_iff {σ : Signature} {m : ℕ}
 
 /-! ### Equivalence of `reachWiresCode` and `Compiler.Reach` -/
 
-private theorem mem_foldl_reachStep_of_mem {σ : Signature} (n : ℕ)
-    (l : List ((σ.Op × List ℕ) × ℕ)) (seen : List ℕ) {i : ℕ} (hi : i ∈ seen) :
-    i ∈ l.foldl (reachStep n) seen := by
-  refine l.foldlRecOn (motive := fun seen => i ∈ seen) _ hi fun seen h ⟨_, _⟩ _ => ?_
-  dsimp only [reachStep]
-  split_ifs
-  · exact List.mem_append_right _ h
-  · exact h
-
 private theorem zipIdx_code {σ : Signature} {n m : ℕ} (c : Circuit σ n m) :
     c.code.1.zipIdx = (List.finRange c.size).map fun j => ((c.program.lines j).code, j.val) := by
   have hcode1 : c.code.1 = List.ofFn fun j : Fin c.size => (c.program.lines j).code :=
@@ -216,95 +207,70 @@ private theorem zipIdx_code {σ : Signature} {n m : ℕ} (c : Circuit σ n m) :
 
 private theorem mem_reachWiresCode_iff {σ : Signature} {n m : ℕ} (c : Circuit σ n m) (i : ℕ) :
     i ∈ reachWiresCode n c.code ↔ ∃ w : Wire n c.size, w.toNat = i ∧ Reach c w := by
-  let L : List ((σ.Op × List ℕ) × ℕ) := c.code.1.zipIdx.reverse
-  have hL_len : L.length = c.size := by simp [L]
+  let step (j : Fin c.size) (seen : List ℕ) : List ℕ :=
+    reachStep n seen ((c.program.lines j).code, j.val)
+  rw [show reachWiresCode n c.code = (List.finRange c.size).foldr step c.code.2 by
+    rw [reachWiresCode, List.foldl_reverse, zipIdx_code, List.foldr_map]]
   constructor
-  · -- Soundness: every wire in `reachWiresCode` is reachable in `c`.
-    suffices hsound : ∀ (l : List ((σ.Op × List ℕ) × ℕ)) (seen : List ℕ),
-        (∀ gj ∈ l, ∃ j : Fin c.size, ((c.program.lines j).code, j.val) = gj) →
-        (∀ x ∈ seen, ∃ w : Wire n c.size, w.toNat = x ∧ Reach c w) →
-        ∀ x ∈ l.foldl (reachStep n) seen, ∃ w : Wire n c.size, w.toNat = x ∧ Reach c w by
-      exact hsound L c.code.2 (fun gj hgj => by
-        simpa only [L, List.mem_reverse, zipIdx_code, List.mem_map, List.mem_finRange,
-          true_and] using hgj) (fun x hx => by
-        simp only [Circuit.code, List.mem_ofFn] at hx
-        obtain ⟨o, rfl⟩ := hx
-        exact ⟨c.outputs o, rfl, .output o⟩) i
+  · suffices hsound : ∀ (l : List (Fin c.size)),
+        ∀ x ∈ l.foldr step c.code.2, ∃ w : Wire n c.size, w.toNat = x ∧ Reach c w from
+      hsound (List.finRange c.size) i
     intro l
     induction l with
-    | nil => intro seen _ hseen x hx; exact hseen x hx
-    | cons gj l ih =>
-      intro seen hl hseen
-      apply ih _ (fun gj' hgj' => hl gj' (List.mem_cons_of_mem _ hgj'))
-      obtain ⟨j, rfl⟩ := hl gj (List.mem_cons_self ..)
+    | nil =>
       intro x hx
-      dsimp only [reachStep] at hx
+      obtain ⟨o, rfl⟩ := List.mem_ofFn.mp hx
+      exact ⟨c.outputs o, rfl, .output o⟩
+    | cons j l ih =>
+      intro x hx
+      rw [List.foldr_cons] at hx
+      change x ∈ if (l.foldr step c.code.2).any (· == n + j.val) then
+          (c.program.lines j).code.2 ++ l.foldr step c.code.2 else l.foldr step c.code.2 at hx
       split_ifs at hx with hany
       · rcases List.mem_append.mp hx with harg | hprev
-        · simp only [List.any_eq_true, beq_iff_eq] at hany
-          obtain ⟨_, hmem, rfl⟩ := hany
-          obtain ⟨w, hw_nat, hw_reach⟩ := hseen (n + j.val) hmem
-          obtain rfl : w = .gate j := Wire.toNat_injective (hw_nat.trans rfl)
-          simp only [Line.code, List.mem_ofFn] at harg
-          obtain ⟨a, rfl⟩ := harg
+        · obtain ⟨w, hw_nat, hw_reach⟩ := ih (n + j.val) (by simpa using hany)
+          obtain rfl : w = .gate j := Wire.toNat_injective hw_nat
+          obtain ⟨a, rfl⟩ := List.mem_ofFn.mp harg
           exact ⟨(c.program.lines j).wires a, rfl, .arg a hw_reach⟩
-        · exact hseen x hprev
-      · exact hseen x hx
-  · -- Completeness: every `Reach c w` enters the backward fold before its consumers are passed.
-    rintro ⟨w, rfl, hw⟩
-    let accAt (t : ℕ) : List ℕ := (L.take t).foldl (reachStep n) c.code.2
-    have hmono : ∀ {t₁ t₂ : ℕ}, t₁ ≤ t₂ → ∀ {x : ℕ}, x ∈ accAt t₁ → x ∈ accAt t₂ := by
-      intro t₁ t₂ ht x hx
-      have hsplit : L.take t₂ = L.take t₁ ++ (L.take t₂).drop t₁ := by
-        conv_lhs => rw [← List.take_append_drop t₁ (L.take t₂), List.take_take,
-          Nat.min_eq_left ht]
-      dsimp only [accAt]
-      rw [hsplit, List.foldl_append]
-      exact mem_foldl_reachStep_of_mem n _ _ hx
-    have hfull : accAt c.size = reachWiresCode n c.code := by
-      dsimp only [accAt, reachWiresCode]
-      rw [List.take_of_length_le hL_len.le]
-    suffices hcomp : w.toNat ∈ accAt c.size ∧
-        (∀ j : Fin c.size, w = .gate j → n + j.val ∈ accAt (c.size - 1 - j.val)) by
-      exact hfull ▸ hcomp.1
+        · exact ih x hprev
+      · exact ih x hx
+  · rintro ⟨w, rfl, hw⟩
+    let S (k : ℕ) : List ℕ := ((List.finRange c.size).drop k).foldr step c.code.2
+    have hsucc (k : Fin c.size) : S k.val = step k (S (k.val + 1)) := by
+      simp only [S, List.drop_eq_getElem_cons (by simp : k.val < (List.finRange c.size).length),
+        List.getElem_finRange, Fin.cast_mk, Fin.eta, List.foldr_cons]
+    have hmono {a b : ℕ} (hab : a ≤ b) {x : ℕ} (hx : x ∈ S b) : x ∈ S a := by
+      have hsp := List.take_append_drop (b - a) ((List.finRange c.size).drop a)
+      rw [List.drop_drop, Nat.add_sub_of_le hab] at hsp
+      dsimp only [S]
+      rw [← hsp, List.foldr_append]
+      exact (((List.finRange c.size).drop a).take (b - a)).rec hx fun j l ih => by
+        rw [List.foldr_cons]
+        generalize l.foldr step _ = seen at ih ⊢
+        dsimp only [step, reachStep]
+        split_ifs <;> simp [ih]
+    let idx : Wire n c.size → ℕ | .input _ => 0 | .gate j => j.val + 1
+    suffices hcomp : w.toNat ∈ S (idx w) from hmono (Nat.zero_le _) hcomp
     induction hw with
     | output o =>
-      have h0 : (c.outputs o).toNat ∈ accAt 0 := by
-        simp [accAt, Circuit.code]
-      refine ⟨hmono (Nat.zero_le _) h0, fun j hj => ?_⟩
-      have : (c.outputs o).toNat = n + j.val := by simp [hj]
-      exact this ▸ hmono (Nat.zero_le _) h0
-    | @arg k a hg ih =>
-      have hk_mem : n + k.val ∈ accAt (c.size - 1 - k.val) := ih.2 k rfl
-      set t := c.size - 1 - k.val
-      have ht_lt : t < L.length := by rw [hL_len]; omega
-      have hLt : L[t]'ht_lt = ((c.program.lines k).code, k.val) := by grind [zipIdx_code]
-      have hstep_mem : ((c.program.lines k).wires a).toNat ∈ accAt (t + 1) := by
-        have htake : L.take (t + 1) = L.take t ++ [L[t]'ht_lt] :=
-          List.take_succ_eq_append_getElem ht_lt
-        have hstep_eq :
-            accAt (t + 1) = reachStep n (accAt t) ((c.program.lines k).code, k.val) := by
-          dsimp only [accAt]
-          rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil, hLt]
-        rw [hstep_eq]
-        unfold reachStep
-        have hany : ((accAt t).any fun x => x == n + k.val) = true := by
-          simp only [List.any_eq_true, beq_iff_eq]
-          exact ⟨n + k.val, hk_mem, rfl⟩
-        dsimp only
-        rw [hany]
-        exact List.mem_append_left _ (by simp [Line.code])
-      refine ⟨hmono (by omega) hstep_mem, fun j hj => ?_⟩
-      have hjk : j < k := Program.lt_of_lines_wires_eq_gate c.program k a j hj
-      have ht_le : t + 1 ≤ c.size - 1 - j.val := by omega
-      have hnat : ((c.program.lines k).wires a).toNat = n + j.val := by simp [hj]
-      exact hnat ▸ hmono ht_le hstep_mem
+      refine hmono (b := c.size) (by cases c.outputs o <;> simp [idx]) ?_
+      dsimp only [S]
+      rw [List.drop_eq_nil_of_le (by simp)]
+      simp [Circuit.code]
+    | @arg k a _ ih =>
+      refine hmono (b := k.val) (by cases hwa : (c.program.lines k).wires a with
+        | input _ => exact Nat.zero_le _
+        | gate j => exact Program.lt_of_lines_wires_eq_gate c.program k a j hwa) ?_
+      rw [hsucc k, show step k (S (k.val + 1)) = (c.program.lines k).code.2 ++ S (k.val + 1) by
+        dsimp only [step, reachStep]
+        simp [show n + k.val ∈ S (k.val + 1) from ih]]
+      exact List.mem_append_left _ (by simp [Line.code])
 
 private theorem any_reachWiresCode_iff {σ : Signature} {n m : ℕ} (c : Circuit σ n m)
     (j : Fin c.size) :
     (reachWiresCode n c.code).any (· == n + j.val) = true ↔ Reach c (.gate j) := by
   simp only [List.any_eq_true, beq_iff_eq, exists_eq_right, mem_reachWiresCode_iff]
-  exact ⟨fun ⟨w, hw_nat, hw⟩ => (Wire.toNat_injective (hw_nat.trans rfl) : w = .gate j) ▸ hw,
+  exact ⟨fun ⟨w, hw_nat, hw⟩ => (Wire.toNat_injective hw_nat : w = .gate j) ▸ hw,
     fun hr => ⟨.gate j, rfl, hr⟩⟩
 
 /-! ### Structural bounds on `toCSP` and `toCNF` -/
@@ -317,16 +283,13 @@ variable {σ : Signature} {n m : ℕ}
 theorem length_scope_le_of_mem_toCSP {c : Circuit σ n m} {k : ℕ} (hfan : c.FanInAtMost k)
     {con : Cslib.Logic.PL.Constraint (CircuitRel σ m) ℕ} (hcon : con ∈ toCSP c) :
     con.scope.length ≤ k + 1 := by
-  simp only [toCSP, toCSPCode, List.mem_append] at hcon
-  rcases hcon with hg | ho
-  · simp only [List.mem_map, List.mem_filter, zipIdx_code, List.mem_finRange, true_and] at hg
-    obtain ⟨_, ⟨⟨j, rfl⟩, _⟩, rfl⟩ := hg
-    have harity : σ.Arity (c.program.lines j).op ≤ k := Program.fanInAtMost_iff.mp hfan j
+  simp only [toCSP, toCSPCode, List.mem_append, List.mem_map, List.mem_filter, zipIdx_code,
+    List.mem_finRange, true_and] at hcon
+  rcases hcon with ⟨_, ⟨⟨j, rfl⟩, _⟩, rfl⟩ | ⟨o, rfl⟩
+  · have := Program.fanInAtMost_iff.mp hfan j
     simp only [List.length_cons, Line.length_code_snd]
     omega
-  · simp only [List.mem_map, List.mem_finRange, true_and] at ho
-    obtain ⟨o, rfl⟩ := ho
-    simp only [List.length_singleton]
+  · simp only [List.length_singleton]
     omega
 
 /-- Every clause of `toCNF c I acc` has length at most `k + 1` when `c.FanInAtMost k`. -/
@@ -340,80 +303,54 @@ theorem length_le_of_mem_toCNF {c : Circuit σ n m} (I : Interpretation σ Bool)
 theorem vars_toCSP_subset (c : Circuit σ n m) :
     (toCSP c).vars.toFinset ⊆ (reachWiresCode n c.code).toFinset := by
   intro v hv
-  rw [List.mem_toFinset, CSP.vars, List.mem_flatMap] at hv
+  simp only [List.mem_toFinset, CSP.vars, List.mem_flatMap, toCSP, toCSPCode, List.mem_append,
+    List.mem_map, List.mem_filter, zipIdx_code, List.mem_finRange, true_and] at hv
   rw [List.mem_toFinset, mem_reachWiresCode_iff]
-  obtain ⟨con, hcon, hv_mem⟩ := hv
-  simp only [toCSP, toCSPCode, List.mem_append] at hcon
-  rcases hcon with hg | ho
-  · simp only [List.mem_map, List.mem_filter, zipIdx_code, List.mem_finRange, true_and] at hg
-    obtain ⟨_, ⟨⟨j, rfl⟩, hreach⟩, rfl⟩ := hg
-    have hw_reach := (any_reachWiresCode_iff c j).mp hreach
-    simp only [List.mem_cons] at hv_mem
-    rcases hv_mem with rfl | harg
+  rcases hv with ⟨_, ⟨_, ⟨⟨j, rfl⟩, hreach⟩, rfl⟩ | ⟨o, rfl⟩, hv_mem⟩
+  · have hw_reach := (any_reachWiresCode_iff c j).mp hreach
+    rcases List.mem_cons.mp hv_mem with rfl | harg
     · exact ⟨.gate j, rfl, hw_reach⟩
     · simp only [Line.code, List.mem_ofFn] at harg
       obtain ⟨a, rfl⟩ := harg
       exact ⟨(c.program.lines j).wires a, rfl, .arg a hw_reach⟩
-  · simp only [List.mem_map, List.mem_finRange, true_and] at ho
-    obtain ⟨o, rfl⟩ := ho
-    simp only [List.mem_singleton] at hv_mem
-    subst hv_mem
-    have hget : c.code.2.getD o.val 0 = (c.outputs o).toNat := by simp [Circuit.code]
-    exact ⟨c.outputs o, hget.symm, .output o⟩
+  · simp only [List.mem_singleton] at hv_mem
+    exact ⟨c.outputs o, by simp [hv_mem, Circuit.code], .output o⟩
 
 /-- Every variable occurring in `toCNF c I acc` belongs to `(reachWiresCode n c.code).toFinset`. -/
 theorem vars_toCNF_subset (c : Circuit σ n m) (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) :
-    (toCNF c I acc).vars.toFinset ⊆ (reachWiresCode n c.code).toFinset := by
-  intro v hv
-  exact vars_toCSP_subset c (List.mem_toFinset.mpr (CSP.mem_vars_toCNF (List.mem_toFinset.mp hv)))
+    (toCNF c I acc).vars.toFinset ⊆ (reachWiresCode n c.code).toFinset := fun _ hv =>
+  vars_toCSP_subset c (List.mem_toFinset.mpr (CSP.mem_vars_toCNF (List.mem_toFinset.mp hv)))
 
 /-- `(reachWiresCode n c.code).toFinset` has cardinality `Nat.card (Signal c)`. -/
 theorem card_reachWiresCode_toFinset (c : Circuit σ n m) :
     (reachWiresCode n c.code).toFinset.card = Nat.card (Signal c) := by
-  let e : Signal c ≃ {i : ℕ // i ∈ (reachWiresCode n c.code).toFinset} :=
-    { toFun := fun w => ⟨w.val.toNat,
-        List.mem_toFinset.mpr ((mem_reachWiresCode_iff c w.val.toNat).mpr ⟨w.val, rfl, w.property⟩)⟩
-      invFun := fun i =>
-        let hlt : i.val < n + c.size := by
-          obtain ⟨w, hw_eq, _⟩ :=
-            (mem_reachWiresCode_iff c i.val).mp (List.mem_toFinset.mp i.property)
-          exact hw_eq ▸ w.toNat_lt
-        ⟨Wire.ofNat i.val hlt, by
-          obtain ⟨w, hw_eq, hw⟩ :=
-            (mem_reachWiresCode_iff c i.val).mp (List.mem_toFinset.mp i.property)
-          have hof : Wire.ofNat i.val hlt = w := by
-            apply Wire.toNat_injective
-            simp [hw_eq]
-          exact hof.symm ▸ hw⟩
-      left_inv := fun w => Subtype.ext (by simp)
-      right_inv := fun i => Subtype.ext (by simp) }
-  exact (Nat.card_eq_finsetCard _).symm.trans (Nat.card_congr e.symm)
+  let f : Signal c → {i : ℕ // i ∈ (reachWiresCode n c.code).toFinset} := fun w =>
+    ⟨w.val.toNat, List.mem_toFinset.mpr ((mem_reachWiresCode_iff c _).mpr ⟨w.val, rfl, w.property⟩)⟩
+  have hbij : Function.Bijective f :=
+    ⟨fun _ _ h => Subtype.ext (Wire.toNat_injective (Subtype.mk.inj h)),
+     fun ⟨i, hi⟩ =>
+       let ⟨w, hw, hr⟩ := (mem_reachWiresCode_iff c i).mp (List.mem_toFinset.mp hi)
+       ⟨⟨w, hr⟩, Subtype.ext hw⟩⟩
+  exact (Nat.card_eq_finsetCard _).symm.trans (Nat.card_congr (Equiv.ofBijective f hbij).symm)
 
 /-- When `c.FanInAtMost k`, `toCNF c I acc` uses at most `k * c.size + m` distinct variables. -/
 theorem numVars_toCNF_le {c : Circuit σ n m} (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) {k : ℕ} (hfan : c.FanInAtMost k) :
-    (toCNF c I acc).numVars ≤ k * c.size + m := by
-  calc (toCNF c I acc).numVars
-      ≤ (reachWiresCode n c.code).toFinset.card :=
-        Finset.card_le_card (vars_toCNF_subset c I acc)
-    _ = Nat.card (Signal c) := card_reachWiresCode_toFinset c
-    _ ≤ k * c.size + m := card_signal_le hfan
+    (toCNF c I acc).numVars ≤ k * c.size + m :=
+  (Finset.card_le_card (vars_toCNF_subset c I acc)).trans <|
+    (card_reachWiresCode_toFinset c).trans_le (card_signal_le hfan)
 
 /-- `toCNF c I acc` uses at most `n + c.size` distinct variables (all wire numbers lie below
 `n + c.size`). -/
 theorem numVars_toCNF_le_add_size (c : Circuit σ n m) (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) :
     (toCNF c I acc).numVars ≤ n + c.size := by
-  have hsub : (reachWiresCode n c.code).toFinset ⊆ Finset.range (n + c.size) := by
-    intro i hi
+  have hsub : (reachWiresCode n c.code).toFinset ⊆ Finset.range (n + c.size) := fun i hi => by
     obtain ⟨w, rfl, _⟩ := (mem_reachWiresCode_iff c i).mp (List.mem_toFinset.mp hi)
     exact Finset.mem_range.mpr w.toNat_lt
-  calc (toCNF c I acc).numVars
-      ≤ (reachWiresCode n c.code).toFinset.card :=
-        Finset.card_le_card (vars_toCNF_subset c I acc)
-    _ ≤ (Finset.range (n + c.size)).card := Finset.card_le_card hsub
-    _ = n + c.size := Finset.card_range _
+  exact (Finset.card_le_card ((vars_toCNF_subset c I acc).trans hsub)).trans_eq
+    (Finset.card_range _)
 
 /-- The serialized CSP has one constraint for each reachable gate and one for each output. -/
 theorem length_toCSPCode (code : List (σ.Op × List ℕ) × List ℕ) :
@@ -427,33 +364,23 @@ theorem reachGateCountCode_le_numVars_toCNFCode (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) (code : List (σ.Op × List ℕ) × List ℕ) :
     reachGateCountCode n code ≤ (toCNFCode I acc n code).numVars := by
   classical
-  set P : (σ.Op × List ℕ) × ℕ → Bool := fun gj => (reachWiresCode n code).any (· == n + gj.2)
-  set L := code.1.zipIdx.filter P
-  have hcount : reachGateCountCode n code = L.length := List.countP_eq_length_filter
+  set L := code.1.zipIdx.filter fun gj => (reachWiresCode n code).any (· == n + gj.2)
   have hnodup : (L.map fun gj => n + gj.2).Nodup := by
-    have hsub : (L.map Prod.snd).Sublist (code.1.zipIdx.map Prod.snd) :=
-      List.filter_sublist.map _
     simpa only [List.map_map, Function.comp_def] using
-      (hsub.nodup (List.nodup_zipIdx_map_snd code.1)).map (f := (n + ·))
-        (fun _ _ h => Nat.add_left_cancel h)
-  rw [hcount, ← List.length_map (f := fun gj => n + gj.2), ← List.toFinset_card_of_nodup hnodup]
+      ((List.filter_sublist.map Prod.snd).nodup (List.nodup_zipIdx_map_snd code.1)).map
+        (f := (n + ·)) fun _ _ => Nat.add_left_cancel
+  rw [reachGateCountCode, List.countP_eq_length_filter, ← List.length_map (f := fun gj => n + gj.2),
+    ← List.toFinset_card_of_nodup hnodup]
   refine Finset.card_le_card fun w hw => ?_
-  simp only [List.mem_toFinset, List.mem_map] at hw
-  obtain ⟨⟨g, j⟩, hgj, rfl⟩ := hw
-  set inBits : List Bool := List.replicate g.2.length false
-  set bits : List Bool := (!I g.1 fun a => inBits.getD a.val false) :: inBits
-  have hcon : (⟨Sum.inl g.1, (n + j) :: g.2⟩ : Cslib.Logic.PL.Constraint (CircuitRel σ m) ℕ) ∈
-      toCSPCode m n code := by
-    simp only [toCSPCode]
-    exact List.mem_append_left _ (List.mem_map_of_mem hgj)
+  obtain ⟨⟨g, j⟩, hgj, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hw)
+  let inBits : List Bool := List.replicate g.2.length false
+  let bits : List Bool := (!I g.1 fun a => inBits.getD a.val false) :: inBits
   have hcl : Cslib.Logic.PL.Constraint.forbidClause ((n + j) :: g.2) bits ∈
-      toCNFCode I acc n code := by
-    simp only [toCNFCode, CSP.toCNF]
-    refine List.mem_flatMap.mpr ⟨_, hcon, ?_⟩
-    simp only [Cslib.Logic.PL.Constraint.toCNF]
-    refine List.mem_map_of_mem (List.mem_filter.mpr ⟨?_, ?_⟩)
-    · simp [bits, inBits]
-    · simp [circuitSem, bits]
+      toCNFCode I acc n code :=
+    List.mem_flatMap.mpr ⟨⟨Sum.inl g.1, (n + j) :: g.2⟩,
+      List.mem_append_left _ (List.mem_map_of_mem hgj),
+      List.mem_map_of_mem
+        (List.mem_filter.mpr ⟨by simp [bits, inBits], by simp [circuitSem, bits]⟩)⟩
   simp only [List.mem_toFinset, CNF.vars, List.mem_map, List.mem_flatten]
   exact ⟨(n + j, !(!I g.1 fun a => inBits.getD a.val false)), ⟨_, hcl, by simp [bits]⟩, rfl⟩
 
@@ -463,12 +390,10 @@ and each output, and each reachable gate's wire is a variable. -/
 theorem length_toCNF_le_numVars {c : Circuit σ n m} (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) {k : ℕ} (hfan : c.FanInAtMost k) :
     (toCNF c I acc).length ≤ 2 ^ (k + 1) * ((toCNF c I acc).numVars + m) :=
-  calc (toCNF c I acc).length ≤ 2 ^ (k + 1) * (toCSP c).length :=
-        CSP.length_toCNF_le _ fun _ hcon => length_scope_le_of_mem_toCSP hfan hcon
-    _ = 2 ^ (k + 1) * (reachGateCountCode n c.code + m) := by rw [toCSP, length_toCSPCode]
-    _ ≤ 2 ^ (k + 1) * ((toCNF c I acc).numVars + m) :=
-        Nat.mul_le_mul_left _
-          (Nat.add_le_add_right (reachGateCountCode_le_numVars_toCNFCode I acc c.code) m)
+  (CSP.length_toCNF_le _ fun _ hcon => length_scope_le_of_mem_toCSP hfan hcon).trans <| by
+    rw [toCSP, length_toCSPCode]
+    exact Nat.mul_le_mul_left _
+      (Nat.add_le_add_right (reachGateCountCode_le_numVars_toCNFCode I acc c.code) m)
 
 end StructuralBounds
 
@@ -481,93 +406,37 @@ variable {σ : Signature} {n m : ℕ}
 private def accSet (acc : Fin m → Bool → Bool) (o : Fin m) : Set Bool :=
   {b | acc o b = true}
 
-private theorem reachGateCountCode_eq_card_filter (c : Circuit σ n m) :
-    reachGateCountCode n c.code =
-      ((reachWiresCode n c.code).toFinset.filter (n ≤ ·)).card := by
-  classical
-  let S := (reachWiresCode n c.code).toFinset
-  let p (j : Fin c.size) : Bool := (reachWiresCode n c.code).any (· == n + j.val)
-  have hp_iff (j : Fin c.size) : p j = true ↔ Reach c (.gate j) := any_reachWiresCode_iff c j
-  have hcount : reachGateCountCode n c.code =
-      (Finset.univ.filter fun j : Fin c.size => p j = true).card := by
-    rw [reachGateCountCode, zipIdx_code, List.countP_map, Function.comp_def]
-    change (List.finRange c.size).countP p = _
-    rw [← List.ofFn_id, List.countP_ofFn]
-    rfl
-  rw [hcount]
-  refine Finset.card_bij (fun (j : Fin c.size) _ => n + j.val)
-    (fun j hj => ?_) (fun j₁ _ j₂ _ h => Fin.ext (by omega)) (fun i hi => ?_)
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, hp_iff] at hj
-    simp only [Finset.mem_filter, List.mem_toFinset, mem_reachWiresCode_iff]
-    exact ⟨⟨.gate j, rfl, hj⟩, Nat.le_add_right n j.val⟩
-  · simp only [Finset.mem_filter, List.mem_toFinset, mem_reachWiresCode_iff] at hi
-    obtain ⟨⟨w, rfl, hw⟩, hge⟩ := hi
-    cases w with
-    | input idx => exact absurd hge (not_le.mpr idx.isLt)
-    | gate j =>
-      refine ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, (hp_iff j).mpr hw⟩, rfl⟩
-
-private theorem eval_toCSP_iff_satisfies_network (c : Circuit σ n m) (I : Interpretation σ Bool)
-    (acc : Fin m → Bool → Bool) (τ : ℕ → Bool) :
-    (toCSP c).eval (circuitSem I acc) τ = true ↔
-      (network c I (accSet acc)).Satisfies (fun i => τ i.val)
-        (fun e => τ e.signal.val.toNat) := by
-  have hout_iff :
-      (∀ con ∈ (List.finRange m).map (fun o => ⟨Sum.inr o, [c.code.2.getD o.val 0]⟩),
-        Cslib.Logic.PL.Constraint.eval (circuitSem I acc) τ con = true) ↔
-        ∀ o : Fin m, acc o (τ (c.outputs o).toNat) = true := by
-    simp only [List.mem_map, List.mem_finRange, true_and, forall_exists_index,
-      forall_apply_eq_imp_iff, Cslib.Logic.PL.Constraint.eval, List.map_singleton, circuitSem]
-    refine forall_congr' fun o => ?_
-    have hget : c.code.2.getD o.val 0 = (c.outputs o).toNat := by simp [Circuit.code]
-    rw [hget]
-  rw [CSP.eval, toCSP, toCSPCode, List.all_append, Bool.and_eq_true, List.all_map,
-    List.all_eq_true, List.all_eq_true, hout_iff]
-  simp only [Function.comp_def, List.mem_filter, zipIdx_code, List.mem_map, List.mem_finRange,
-    true_and, and_imp, forall_exists_index, forall_apply_eq_imp_iff]
-  constructor
-  · rintro ⟨hgates, houts⟩ v
-    cases v with
-    | signal w =>
-      obtain ⟨w, hw⟩ := w
-      cases w with
-      | input i => rfl
-      | gate g =>
-        have hcl := hgates g ((any_reachWiresCode_iff c g).mpr hw)
-        have heq := (eval_gateConstraint_eq_true_iff I acc (Line.length_code_snd _) τ).mp hcl
-        refine heq.trans (congrArg (I (c.program.lines g).op) (funext fun a => ?_))
-        simp only [Line.code, List.getElem_ofFn, argEdge, signal_deliverEdge, consumed]
-        rfl
-    | junction j =>
-      intro e he
-      rcases e with ⟨_, ⟨k, _⟩⟩ | j'
-      · cases k with
-        | zero => cases he
-        | succ _ => cases he; rfl
-      · cases he; rfl
-    | output o =>
-      change τ (outEdge c o).signal.val.toNat ∈ accSet acc o
-      rw [signal_deliverEdge]
-      exact houts o
-  · intro hsat
-    refine ⟨fun g hany => ?_, fun o => ?_⟩
-    · have hw_reach := (any_reachWiresCode_iff c g).mp hany
-      rw [eval_gateConstraint_eq_true_iff I acc (Line.length_code_snd _) τ]
-      have hsig : τ (n + g) =
-          I (c.program.lines g).op (fun a => τ (argEdge hw_reach a).signal.val.toNat) :=
-        hsat (.signal ⟨.gate g, hw_reach⟩)
-      refine hsig.trans (congrArg (I (c.program.lines g).op) (funext fun a => ?_))
-      simp only [Line.code, List.getElem_ofFn, argEdge, signal_deliverEdge, consumed]
-    · have hout : τ (outEdge c o).signal.val.toNat ∈ accSet acc o := hsat (.output o)
-      rwa [signal_deliverEdge] at hout
-
 private theorem eval_toCNF_iff_satisfies_network (c : Circuit σ n m) (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) (τ : ℕ → Bool) :
     (toCNF c I acc).eval τ = true ↔
       (network c I (accSet acc)).Satisfies (fun i => τ i.val)
         (fun e => τ e.signal.val.toNat) := by
   change ((toCSP c).toCNF (circuitSem I acc)).eval τ = true ↔ _
-  rw [CSP.eval_toCNF, eval_toCSP_iff_satisfies_network]
+  rw [CSP.eval_toCNF, CSP.eval, toCSP, toCSPCode, List.all_append, Bool.and_eq_true, List.all_map,
+    List.all_eq_true, List.all_eq_true]
+  simp only [Function.comp_def, List.mem_filter, zipIdx_code, List.mem_map, List.mem_finRange,
+    true_and, and_imp, forall_exists_index, forall_apply_eq_imp_iff]
+  have hout (o : Fin m) :
+      Cslib.Logic.PL.Constraint.eval (circuitSem I acc) τ
+          ⟨Sum.inr o, [c.code.2.getD o.val 0]⟩ = true ↔
+        τ (outEdge c o).signal.val.toNat ∈ accSet acc o := by
+    simp [Cslib.Logic.PL.Constraint.eval, circuitSem, Circuit.code, accSet, consumed]
+  constructor
+  · rintro ⟨hgates, houts⟩ (⟨_ | g, hw⟩ | j | o)
+    · rfl
+    · have hcl := hgates g ((any_reachWiresCode_iff c g).mpr hw)
+      have heq := (eval_gateConstraint_eq_true_iff I acc (Line.length_code_snd _) τ).mp hcl
+      dsimp only [network, Constraint, emit, argEdge]
+      simpa [Line.code, consumed] using heq
+    · rintro (⟨_, ⟨_ | _, _⟩⟩ | _) he <;> cases he <;> rfl
+    · exact (hout o).mp (houts o)
+  · intro hsat
+    refine ⟨fun g hany => ?_, fun o => (hout o).mpr (hsat (.output o))⟩
+    have hw_reach := (any_reachWiresCode_iff c g).mp hany
+    rw [eval_gateConstraint_eq_true_iff I acc (Line.length_code_snd _) τ]
+    have hsat' := hsat (.signal ⟨.gate g, hw_reach⟩)
+    dsimp only [network, Constraint, emit, argEdge] at hsat'
+    simpa [Line.code, consumed] using hsat'
 
 /-- **Exact counting via `Compiler.network`.** For every circuit `c : Circuit σ n m`,
 interpretation `I`, and output predicate `acc`, the number of accepted inputs equals
@@ -576,119 +445,63 @@ theorem acceptCount_eq_two_pow_freeShift_mul_modelCount (c : Circuit σ n m)
     (I : Interpretation σ Bool) (acc : Fin m → Bool → Bool) :
     c.acceptCount I acc = 2 ^ freeShift c I acc * (toCNF c I acc).modelCount := by
   classical
-  let S : Finset ℕ := (reachWiresCode n c.code).toFinset
-  let R : Finset (Fin n) := Finset.univ.filter fun i : Fin n => Reach c (.input i)
-  let N := network c I (accSet acc)
-  let extendS (τ : S → Bool) (v : ℕ) : Bool := if h : v ∈ S then τ ⟨v, h⟩ else false
-  let extendR (x₀ : R → Bool) (i : Fin n) : Bool := if h : i ∈ R then x₀ ⟨i, h⟩ else false
-  have hmemS_input (i : Fin n) : i.val ∈ S ↔ i ∈ R := by
-    simp only [S, R, List.mem_toFinset, mem_reachWiresCode_iff, Finset.mem_filter,
-      Finset.mem_univ, true_and]
-    exact ⟨fun ⟨w, hw_nat, hw_reach⟩ =>
-        (Wire.toNat_injective (hw_nat.trans rfl) : w = .input i) ▸ hw_reach,
-      fun hr => ⟨.input i, rfl, hr⟩⟩
-  -- Step 1: `modelCountOn S` counts accepted restricted inputs on `R`.
-  have hmodelOn : (toCNF c I acc).modelCountOn S =
-      (Finset.univ.filter fun x₀ : R → Bool => extendR x₀ ∈ N.accepted).card := by
-    let toR (τ : S → Bool) (i : R) : Bool :=
-      τ ⟨i.val.val, (hmemS_input i.val).mpr i.property⟩
-    have hext_eq (τ : S → Bool) (i : Fin n) : extendR (toR τ) i = extendS τ i.val := by grind
-    have hsat (τ : S → Bool) (h : (toCNF c I acc).eval (extendS τ) = true) :
-        N.Satisfies (extendR (toR τ)) fun e => extendS τ e.signal.val.toNat := by
-      have := (eval_toCNF_iff_satisfies_network c I acc (extendS τ)).mp h
-      rwa [show (fun i : Fin n => extendS τ i.val) = extendR (toR τ) from
-        funext fun i => (hext_eq τ i).symm] at this
-    refine Finset.card_bij (fun τ _ => toR τ) (fun τ hτ => ?_) (fun τ₁ h₁ τ₂ h₂ h => ?_)
-      (fun x₀ hx₀ => ?_)
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hτ ⊢
-      exact ⟨_, hsat τ hτ⟩
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h₁ h₂
-      have hsat₁ := hsat τ₁ h₁
-      have hsat₂ := hsat τ₂ h₂
-      rw [← h] at hsat₂
-      funext ⟨v, hv⟩
-      obtain ⟨w, rfl, hw⟩ := (mem_reachWiresCode_iff c v).mp (List.mem_toFinset.mp hv)
-      have he₁ := eq_trace hsat₁ (head ⟨w, hw⟩)
-      have he₂ := eq_trace hsat₂ (head ⟨w, hw⟩)
-      simpa only [signal_head, extendS, hv, ↓reduceDIte] using he₁.trans he₂.symm
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx₀
-      have hacc : ∀ o, c.eval I (extendR x₀) o ∈ accSet acc o := by grind [accepted_network]
-      let τ : S → Bool := fun v =>
-        let hlt : v.val < n + c.size := by
-          obtain ⟨w, hw_eq, _⟩ :=
-            (mem_reachWiresCode_iff c v.val).mp (List.mem_toFinset.mp v.property)
-          exact hw_eq ▸ w.toNat_lt
-        c.program.trace I (extendR x₀) (Wire.ofNat v.val hlt)
-      have hτ_wire (w : Signal c) :
-          extendS τ w.val.toNat = c.program.trace I (extendR x₀) w.val := by
-        have hwS : w.val.toNat ∈ S :=
-          List.mem_toFinset.mpr
-            ((mem_reachWiresCode_iff c w.val.toNat).mpr ⟨w.val, rfl, w.property⟩)
-        simp [extendS, hwS, τ]
-      have htoR : toR τ = x₀ := by
-        funext ⟨i, hi⟩
-        have hiR : Reach c (.input i) := (Finset.mem_filter.mp hi).2
-        have := hτ_wire ⟨.input i, hiR⟩
-        simpa [extendS, (hmemS_input i).mpr hi, extendR, hi, toR] using this
-      refine ⟨τ, ?_, htoR⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [eval_toCNF_iff_satisfies_network]
-      have hfun : (fun i : Fin n => extendS τ i.val) = extendR x₀ := by
-        rw [← htoR]
-        exact funext fun i => (hext_eq τ i).symm
-      have hedge : (fun e : Edge c => extendS τ e.signal.val.toNat) =
-          fun e => c.program.trace I (extendR x₀) e.signal.val :=
-        funext fun e => hτ_wire e.signal
-      rw [hfun, hedge]
-      exact satisfies_trace hacc
-  -- Step 2: Unread inputs outside `R` contribute `2 ^ (n - R.card)` via `N.dependsOn_read`.
-  have haccept : c.acceptCount I acc = 2 ^ (n - R.card) * (toCNF c I acc).modelCountOn S := by
-    let split : (Fin n → Bool) ≃ (R → Bool) × ({i : Fin n // i ∉ R} → Bool) :=
-      Equiv.piEquivPiSubtypeProd (fun i : Fin n => i ∈ R) (fun _ => Bool)
-    have hdep (x : Fin n → Bool) :
-        (∀ o, acc o (c.eval I x o) = true) ↔ extendR (split x).1 ∈ N.accepted := by
-      have hacc_iff : (∀ o, acc o (c.eval I x o) = true) ↔ x ∈ N.accepted := by
-        rw [accepted_network]
-        rfl
-      rw [hacc_iff]
-      refine Eq.to_iff (N.dependsOn_read fun i hi => ?_)
-      obtain ⟨v, _, hsite⟩ := hi
-      obtain ⟨hreach, _⟩ := site_eq_some hsite
-      have hiR : i ∈ R := Finset.mem_filter.mpr ⟨Finset.mem_univ i, hreach⟩
-      simp [extendR, split, hiR]
-    let bij : {x : Fin n → Bool // ∀ o : Fin m, acc o (c.eval I x o) = true} ≃
-        {x₀ : R → Bool // extendR x₀ ∈ N.accepted} × ({i : Fin n // i ∉ R} → Bool) :=
-      { toFun := fun x => (⟨(split x.val).1, (hdep x.val).mp x.property⟩, (split x.val).2)
-        invFun := fun p =>
-          ⟨split.symm (p.1.val, p.2), by
-            rw [hdep, Equiv.apply_symm_apply]
-            exact p.1.property⟩
-        left_inv := fun x => Subtype.ext (split.symm_apply_apply x.val)
-        right_inv := fun p => by simp only [Equiv.apply_symm_apply] }
-    have hcard := Fintype.card_congr bij
-    rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_subtype_compl,
-      Fintype.card_fin, Fintype.card_coe] at hcard
-    rw [Circuit.acceptCount, ← Fintype.card_subtype, hcard, Fintype.card_subtype, ← hmodelOn,
-      Nat.mul_comm]
-  -- Step 3: Combine `2 ^ (n - R.card)` with `CNF.modelCountOn_eq_mul_modelCount` on `S`.
-  rw [haccept, CNF.modelCountOn_eq_mul_modelCount _ S (vars_toCNF_subset c I acc), ← mul_assoc,
-    ← pow_add]
-  suffices hexp : n - R.card + (S.card - (toCNF c I acc).numVars) = freeShift c I acc by
-    rw [hexp]
-  have hS_split : S.card = (S.filter (· < n)).card + (S.filter (n ≤ ·)).card := by
-    simp only [← not_lt, Finset.card_filter_add_card_filter_not]
-  have hR_card : (S.filter (· < n)).card = R.card := by
-    refine Finset.card_bij (fun (i : ℕ) hi => ⟨i, (Finset.mem_filter.mp hi).2⟩)
-      (fun i hi => ?_) (fun _ _ _ _ h => Fin.mk.inj_iff.mp h) (fun i hi => ?_)
-    · exact (hmemS_input ⟨i, (Finset.mem_filter.mp hi).2⟩).mp (Finset.mem_filter.mp hi).1
-    · exact ⟨i.val, Finset.mem_filter.mpr ⟨(hmemS_input i).mpr hi, i.isLt⟩, rfl⟩
-  have hgate_card : reachGateCountCode n c.code = (S.filter (n ≤ ·)).card :=
-    reachGateCountCode_eq_card_filter c
-  have hR_le : R.card ≤ n := by simpa using Finset.card_le_univ R
-  have hnum_le : (toCNF c I acc).numVars ≤ S.card :=
-    Finset.card_le_card (vars_toCNF_subset c I acc)
-  simp only [freeShift, freeShiftCode, toCNF] at hnum_le ⊢
-  omega
+  let G : Finset (Fin c.size) :=
+    Finset.univ.filter fun j => (reachWiresCode n c.code).any (· == n + j.val) = true
+  let T : Finset ℕ := Finset.range n ∪ G.image fun j => n + j.val
+  let extendT (τ : T → Bool) (v : ℕ) : Bool := if h : v ∈ T then τ ⟨v, h⟩ else false
+  have hmemT_in (i : Fin n) : i.val ∈ T := Finset.mem_union_left _ (Finset.mem_range.mpr i.isLt)
+  have hreach_T : ∀ {w : Wire n c.size}, Reach c w → w.toNat ∈ T
+    | .input i, _ => hmemT_in i
+    | .gate j, hw => Finset.mem_union_right _ (Finset.mem_image.mpr
+        ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (any_reachWiresCode_iff c j).mpr hw⟩, rfl⟩)
+  have hT_card : T.card = n + reachGateCountCode n c.code := by
+    rw [Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun _ hv h => by
+        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp h
+        exact Nat.not_lt.mpr (Nat.le_add_right n _) (Finset.mem_range.mp hv)),
+      Finset.card_range,
+      Finset.card_image_of_injective _ fun _ _ h => Fin.ext (Nat.add_left_cancel h),
+      reachGateCountCode, zipIdx_code, List.countP_map, ← List.ofFn_id, List.countP_ofFn]
+    rfl
+  have hT_lt (v : T) : v.val < n + c.size := by
+    rcases Finset.mem_union.mp v.property with hv | hv
+    · exact lt_of_lt_of_le (Finset.mem_range.mp hv) (Nat.le_add_right n c.size)
+    · obtain ⟨j, _, hj⟩ := Finset.mem_image.mp hv
+      exact hj ▸ Nat.add_lt_add_left j.isLt n
+  refine Eq.trans ?_ ((CNF.modelCountOn_eq_mul_modelCount _ T (fun v hv => by
+    obtain ⟨w, rfl, hr⟩ := (mem_reachWiresCode_iff c v).mp
+      (List.mem_toFinset.mp (vars_toCNF_subset c I acc hv))
+    exact hreach_T hr)).trans (by rw [hT_card]; rfl))
+  have hsat {τ : T → Bool} (hτ : (toCNF c I acc).eval (extendT τ) = true) :=
+    (eval_toCNF_iff_satisfies_network c I acc (extendT τ)).mp hτ
+  symm
+  refine Finset.card_bij (fun τ _ i => τ ⟨i.val, hmemT_in i⟩)
+    (fun τ hτ => by
+      simpa only [Finset.mem_filter, Finset.mem_univ, true_and, extendT, hmemT_in, ↓reduceDIte,
+        accSet, Set.mem_ofPred_eq] using (satisfies_iff.mp (hsat (Finset.mem_filter.mp hτ).2)).1)
+    (fun τ₁ h₁ τ₂ h₂ h => ?_) (fun x hx => ?_)
+  · have hin : (fun i : Fin n => extendT τ₁ i.val) = fun i : Fin n => extendT τ₂ i.val :=
+      funext fun i => by simpa only [extendT, hmemT_in, ↓reduceDIte] using congrFun h i
+    funext ⟨v, hv⟩
+    rcases Finset.mem_union.mp hv with hvR | hvG
+    · exact congrFun h ⟨v, Finset.mem_range.mp hvR⟩
+    · obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hvG
+      have hw : Reach c (.gate j) := (any_reachWiresCode_iff c j).mp (Finset.mem_filter.mp hj).2
+      have he₂ := eq_trace (hsat (Finset.mem_filter.mp h₂).2) (head ⟨.gate j, hw⟩)
+      rw [← hin] at he₂
+      simpa only [signal_head, Wire.toNat_gate, extendT, hv, ↓reduceDIte] using
+        (eq_trace (hsat (Finset.mem_filter.mp h₁).2) (head ⟨.gate j, hw⟩)).trans he₂.symm
+  · let τ : T → Bool := fun v => c.program.trace I x (Wire.ofNat v.val (hT_lt v))
+    have hτ_val (i : Fin n) : τ ⟨i.val, hmemT_in i⟩ = x i :=
+      show c.program.trace I x (Wire.ofNat i.val _) = c.program.trace I x (.input i) from
+        congrArg _ (Wire.toNat_injective (by simp))
+    refine ⟨τ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, funext hτ_val⟩
+    rw [eval_toCNF_iff_satisfies_network,
+      show (fun i : Fin n => extendT τ i.val) = x from
+        funext fun i => by simp [extendT, hmemT_in, hτ_val],
+      show (fun e : Edge c => extendT τ e.signal.val.toNat) =
+          fun e => c.program.trace I x e.signal.val from
+        funext fun e => by simp [extendT, hreach_T e.signal.property, τ]]
+    exact satisfies_trace (Finset.mem_filter.mp hx).2
 
 /-- Single-output `#Circuit-SAT` specialization of
 `acceptCount_eq_two_pow_freeShift_mul_modelCount`. -/
@@ -703,23 +516,18 @@ theorem satisfiable_toCNF_iff (c : Circuit σ n m) (I : Interpretation σ Bool)
     (acc : Fin m → Bool → Bool) :
     (toCNF c I acc).Satisfiable ↔
       ∃ x : Fin n → Bool, ∀ o, acc o (c.eval I x o) = true := by
-  rw [← CNF.modelCount_pos_iff]
-  have hcnt := acceptCount_eq_two_pow_freeShift_mul_modelCount c I acc
-  have hpos_acc : 0 < c.acceptCount I acc ↔
+  have hpos : (0 < c.acceptCount I acc) ↔
       ∃ x : Fin n → Bool, ∀ o, acc o (c.eval I x o) = true := by
-    simp only [Circuit.acceptCount, Finset.card_pos, Finset.Nonempty, Finset.mem_filter,
-      Finset.mem_univ, true_and]
-  rw [← hpos_acc, hcnt]
-  exact ⟨fun h => mul_pos (pow_pos Nat.zero_lt_two _) h,
-    fun h => Nat.pos_of_mul_pos_left h⟩
+    simp [Circuit.acceptCount, Finset.card_pos, Finset.Nonempty]
+  rw [← CNF.modelCount_pos_iff, ← hpos, acceptCount_eq_two_pow_freeShift_mul_modelCount]
+  exact ⟨fun h => mul_pos (pow_pos Nat.zero_lt_two _) h, Nat.pos_of_mul_pos_left⟩
 
 /-- `toSatCNF c I` is satisfiable iff `⟨n, c⟩ ∈ SignatureCircuitSAT I`. -/
 theorem satisfiable_toSatCNF_iff (c : Circuit σ n 1) (I : Interpretation σ Bool) :
     (toSatCNF c I).Satisfiable ↔
       (⟨n, c⟩ : Σ n, Circuit σ n 1) ∈ Cslib.Complexity.SignatureCircuitSAT I := by
   rw [toSatCNF, satisfiable_toCNF_iff]
-  exact exists_congr fun x =>
-    ⟨fun h => h 0, fun h o => Subsingleton.elim (0 : Fin 1) o ▸ h⟩
+  exact exists_congr fun _ => ⟨fun h => h 0, fun h o => Subsingleton.elim (0 : Fin 1) o ▸ h⟩
 
 end ExactCounting
 
