@@ -76,6 +76,9 @@ Within this fail-stop model we prove two complementary step families:
   irreversible along reachable executions in the fail-stop register-state step.
 * `Cslib.Distributed.AtomicCommit.twoPC_agreement_failStop`: fail-stop `2PC` step toward
   `UniformAgreement` (`AC1`) across arbitrary fail-stop crashes and message omissions.
+* `Cslib.Distributed.AtomicCommit.twoPC_coord_committed_of_committed_failStop`: in any reachable
+  fail-stop `2PC` state, whenever any site has decided `.commit`, the coordinator has also decided
+  `.commit`.
 * `Cslib.Distributed.AtomicCommit.twoPC_abort_of_vote_no_failStop`: fail-stop `2PC` step toward
   `AbortValidity` (`AC2`) in every reachable state.
 * `Cslib.Distributed.AtomicCommit.twoPC_failureFree_commit_failStop`: fault-free all-`yes`

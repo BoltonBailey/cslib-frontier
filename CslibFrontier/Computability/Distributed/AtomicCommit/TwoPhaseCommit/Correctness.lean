@@ -28,6 +28,9 @@ fail-stop register-state `2PC` model defined in
   irreversible along reachable executions in the fail-stop register-state step.
 * `Cslib.Distributed.AtomicCommit.twoPC_agreement_failStop`: fail-stop `2PC` step toward
   `UniformAgreement` (`AC1`) across arbitrary fail-stop crashes and message omissions.
+* `Cslib.Distributed.AtomicCommit.twoPC_coord_committed_of_committed_failStop`: in any reachable
+  fail-stop `2PC` state, whenever any site has decided `.commit`, the coordinator has also decided
+  `.commit`.
 * `Cslib.Distributed.AtomicCommit.twoPC_abort_of_vote_no_failStop`: fail-stop `2PC` step toward
   `AbortValidity` (`AC2`) in every reachable state.
 * `Cslib.Distributed.AtomicCommit.twoPC_failureFree_commit_failStop`: fault-free all-`yes`
@@ -268,6 +271,17 @@ theorem twoPC_agreement_failStop {s : TwoPCState P} (hreach : TwoPCReachable coo
   intro p q d₁ d₂ hp hq
   cases d₁ <;> cases d₂
   exacts [rfl, (hinv.not_commit_and_abort hp hq).elim, (hinv.not_commit_and_abort hq hp).elim, rfl]
+
+/-- Fail-stop register-state step toward [Gray1978], §5.8.3.3.2 (p. 469) and [Skeen1981], §2
+(p. 136), not the cited crash-recovery log-replay result (#7289): in every reachable configuration
+of `twoPCLts`, whenever any site `p` has decided `.commit`, the designated coordinator `coord` has
+also decided `.commit`. -/
+theorem twoPC_coord_committed_of_committed_failStop {s : TwoPCState P}
+    (hreach : TwoPCReachable coord votes s) {p : P} (hp : s.decision p = some .commit) :
+    s.decision coord = some .commit :=
+  TwoPCLocalState.decision_eq_some_commit_iff.mpr
+    ((twoPCInvariant_of_reachable hreach).committed_imp_coord p
+      (TwoPCLocalState.decision_eq_some_commit_iff.mp hp))
 
 /-- Fail-stop register-state step toward [Gray1978], §5.8.3.3.2 (p. 468) and [Skeen1981], §2
 (p. 136), not the cited crash-recovery log-replay result (#7289): if any site voted `.no`, no site
