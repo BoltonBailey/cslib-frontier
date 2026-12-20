@@ -61,14 +61,12 @@ theorem eventually_le_log (k : ℕ) {b : ℕ} (hb : 1 < b) :
 `n` for `1 < b`. -/
 theorem eventually_add_mul_log_add_le (a c d : ℕ) {b : ℕ} (hb : 1 < b) :
     ∀ᶠ n : ℕ in atTop, a + c * log b (n + d) ≤ n := by
-  filter_upwards [eventually_mul_log_le (c + 1) hb,
-    eventually_ge_atTop (max d (b ^ (a + c)))] with n hlog hn
-  have hnd : d ≤ n := le_of_max_le_left hn
-  have hpow : b ^ (a + c) ≤ n := le_of_max_le_right hn
+  filter_upwards [eventually_mul_log_le (c + 1) hb, eventually_ge_atTop d,
+    eventually_ge_atTop (b ^ (a + c))] with n hlog hnd hpow
   have hac : a + c ≤ log b n := le_log_of_pow_le hb hpow
-  have hlog_add : log b (n + d) ≤ log b n + 1 := by
-    calc log b (n + d) ≤ log b (n * b) := log_mono_right (by nlinarith)
-      _ = log b n + 1 := log_mul_base hb ((Nat.pow_pos (by omega)).trans_le hpow).ne'
+  have hlog_add : log b (n + d) ≤ log b n + 1 :=
+    (log_mono_right (by nlinarith)).trans_eq
+      (log_mul_base hb ((Nat.pow_pos (by omega)).trans_le hpow).ne')
   nlinarith
 
 /-- Every affine function `a + c * log b n` is eventually at most `n` for `1 < b`. -/
@@ -86,12 +84,10 @@ theorem eventually_mul_add_one_pow_le_pow_div (c k m : ℕ) {b : ℕ} (hb : 1 < 
   filter_upwards [htend.eventually (eventually_mul_pow_le_pow (c * (2 * m) ^ k) k hb),
     eventually_ge_atTop m] with n hn hmn
   have hk : n + 1 ≤ 2 * m * (n / m) := by
-    have := Nat.lt_mul_div_succ n hm
     have : 1 ≤ n / m := (Nat.le_div_iff_mul_le hm).mpr (by omega)
-    nlinarith
-  calc c * (n + 1) ^ k ≤ c * (2 * m * (n / m)) ^ k := by gcongr
-    _ = c * (2 * m) ^ k * (n / m) ^ k := by rw [mul_pow, mul_assoc]
-    _ ≤ b ^ (n / m) := hn
+    nlinarith [Nat.lt_mul_div_succ n hm]
+  exact ((Nat.mul_le_mul_left c (Nat.pow_le_pow_left hk k)).trans_eq
+    (by rw [mul_pow, mul_assoc])).trans hn
 
 /-- Every fixed multiple of `(n + 1) ^ k` is eventually at most `b ^ n` for `1 < b`. -/
 theorem eventually_mul_add_one_pow_le_pow (c k : ℕ) {b : ℕ} (hb : 1 < b) :

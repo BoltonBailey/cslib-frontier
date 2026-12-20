@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 import CslibFrontier.Foundations.Data.Nat.DescFactorial
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
@@ -119,37 +120,31 @@ set. -/
 theorem measurableSet_isContained {V W : Type*} [Countable V] [Finite W] (H : SimpleGraph W) :
     MeasurableSet {G : SimpleGraph V | H ⊑ G} := by
   have : Countable (W ↪ V) := DFunLike.coe_injective.countable
-  have hset : {G : SimpleGraph V | H ⊑ G} = ⋃ f : W ↪ V, {G | H.map f ≤ G} := by
-    ext G
+  rw [show {G : SimpleGraph V | H ⊑ G} = ⋃ f : W ↪ V, {G | H.map f ≤ G} from Set.ext fun G => by
     simp only [Set.mem_ofPred_eq, Set.mem_iUnion, isContained_iff_exists_le_comap,
-      SimpleGraph.map_le_iff_le_comap]
-  rw [hset]
+      SimpleGraph.map_le_iff_le_comap]]
   exact MeasurableSet.iUnion fun f => measurableSet_setOf_le (H.map f)
 
 private theorem natCard_edgeSet_overlapSubgraph {V W : Type*} (H : SimpleGraph W) (φ ψ : W ↪ V) :
     Nat.card (overlapSubgraph H φ ψ).edgeSet =
       Nat.card ((H.map φ).edgeSet ∩ (H.map ψ).edgeSet : Set (Sym2 V)) := by
   have himg : φ.sym2Map '' (overlapSubgraph H φ ψ).edgeSet =
-      (H.map φ).edgeSet ∩ (H.map ψ).edgeSet := by
-    ext e
-    constructor
-    · rintro ⟨e', he', rfl⟩
+      (H.map φ).edgeSet ∩ (H.map ψ).edgeSet := Set.ext fun e => by
+    induction e using Sym2.ind with | _ x y =>
+    refine ⟨?_, fun ⟨hφ, hψ⟩ => ?_⟩
+    · rintro ⟨e', he', heq⟩
       induction e' using Sym2.ind with | _ u v =>
       rw [Subgraph.mem_edgeSet] at he'
-      exact ⟨SimpleGraph.map_adj_apply.2 he'.1, he'.2⟩
-    · induction e using Sym2.ind with | _ x y =>
-      rintro ⟨hφ, hψ⟩
-      obtain ⟨u, v, huv, rfl, rfl⟩ := (SimpleGraph.map_adj φ H x y).1 hφ
+      exact heq ▸ ⟨SimpleGraph.map_adj_apply.2 he'.1, he'.2⟩
+    · obtain ⟨u, v, huv, rfl, rfl⟩ := (SimpleGraph.map_adj φ H x y).1 hφ
       exact ⟨s(u, v), ⟨huv, hψ⟩, rfl⟩
   rw [← himg, Nat.card_image_of_injective φ.sym2Map.injective]
 
 private theorem binomialRandom_real_map {V W : Type*} [Countable V] [Finite W]
     (p : I) (H : SimpleGraph W) (φ : W ↪ V) :
     G(V, p).real {G | H.map φ ≤ G} = (p : ℝ) ^ Nat.card H.edgeSet := by
-  have hfin : (H.map φ).edgeSet.Finite := by
-    rw [edgeSet_map]
-    exact (Set.toFinite H.edgeSet).image _
-  have : Fintype (H.map φ).edgeSet := hfin.fintype
+  have : Fintype (H.map φ).edgeSet :=
+    (edgeSet_map φ H ▸ (Set.toFinite H.edgeSet).image _).fintype
   rw [binomialRandom_real_setOf_le, edgeFinset_card, Fintype.card_eq_nat_card, edgeSet_map,
     Nat.card_image_of_injective φ.sym2Map.injective]
 
@@ -157,36 +152,32 @@ private theorem binomialRandom_real_pair {V W : Type*} [Countable V] [Finite W]
     (p : I) (H : SimpleGraph W) (φ ψ : W ↪ V) :
     G(V, p).real ({G | H.map φ ≤ G} ∩ {G | H.map ψ ≤ G}) =
       (p : ℝ) ^ (2 * Nat.card H.edgeSet - Nat.card (overlapSubgraph H φ ψ).edgeSet) := by
-  have hmap_fin : ∀ f : W ↪ V, (H.map f).edgeSet.Finite := fun f => by
-    rw [SimpleGraph.edgeSet_map]
-    exact (Set.toFinite _).image _
-  have hunion_fin := (hmap_fin φ).union (hmap_fin ψ)
-  let s : Finset (Sym2 V) := hunion_fin.toFinset
-  have hs : ∀ e ∈ s, ¬e.IsDiag := by
-    intro e he
-    rw [Set.Finite.mem_toFinset] at he
+  classical
+  have := Fintype.ofFinite W
+  let s : Finset (Sym2 V) := H.edgeFinset.image φ.sym2Map
+  let t : Finset (Sym2 V) := H.edgeFinset.image ψ.sym2Map
+  have hcoe (f : W ↪ V) : ((H.edgeFinset.image f.sym2Map : Finset (Sym2 V)) : Set (Sym2 V)) =
+      (H.map f).edgeSet := by
+    rw [Finset.coe_image, coe_edgeFinset, edgeSet_map]
+  have hs : ∀ e ∈ s ∪ t, ¬e.IsDiag := fun e he => by
+    rw [Finset.mem_union, ← Finset.mem_coe, ← Finset.mem_coe] at he
+    dsimp only [s, t] at he
+    rw [hcoe φ, hcoe ψ] at he
     exact he.elim (H.map φ).not_isDiag_of_mem_edgeSet (H.map ψ).not_isDiag_of_mem_edgeSet
   have hset : {G : SimpleGraph V | H.map φ ≤ G} ∩ {G | H.map ψ ≤ G} =
-      {G | (s : Set (Sym2 V)) ⊆ G.edgeSet} := by
-    ext G
-    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, s, Set.Finite.coe_toFinset,
+      {G | ((s ∪ t : Finset (Sym2 V)) : Set (Sym2 V)) ⊆ G.edgeSet} := Set.ext fun G => by
+    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Finset.coe_union, s, t, hcoe,
       Set.union_subset_iff, ← SimpleGraph.edgeSet_subset_edgeSet]
-  rw [hset, binomialRandom_real_subset_edgeSet p s hs]
+  rw [hset, binomialRandom_real_subset_edgeSet p (s ∪ t) hs]
   congr 1
-  have hcard : #s = ((H.map φ).edgeSet ∪ (H.map ψ).edgeSet).ncard :=
-    (Set.ncard_eq_toFinset_card _ hunion_fin).symm
-  have hunion : ((H.map φ).edgeSet ∪ (H.map ψ).edgeSet).ncard +
-      ((H.map φ).edgeSet ∩ (H.map ψ).edgeSet).ncard =
-      (H.map φ).edgeSet.ncard + (H.map ψ).edgeSet.ncard :=
-    Set.ncard_union_add_ncard_inter _ _ (hmap_fin φ) (hmap_fin ψ)
-  have hmap_ncard : ∀ f : W ↪ V, (H.map f).edgeSet.ncard = Nat.card H.edgeSet := fun f => by
-    rw [SimpleGraph.edgeSet_map, Set.ncard_image_of_injective _ f.sym2Map.injective,
-      Nat.card_coe_set_eq]
-  have hinter : ((H.map φ).edgeSet ∩ (H.map ψ).edgeSet).ncard =
-      Nat.card (overlapSubgraph H φ ψ).edgeSet := by
-    rw [natCard_edgeSet_overlapSubgraph, Nat.card_coe_set_eq]
-  have hφ := hmap_ncard φ
-  have hψ := hmap_ncard ψ
+  have hcards (f : W ↪ V) : #(H.edgeFinset.image f.sym2Map) = Nat.card H.edgeSet := by
+    rw [Finset.card_image_of_injective _ f.sym2Map.injective, edgeFinset_card,
+      Fintype.card_eq_nat_card]
+  have hinter : #(s ∩ t) = Nat.card (overlapSubgraph H φ ψ).edgeSet := by
+    rw [natCard_edgeSet_overlapSubgraph, ← hcoe φ, ← hcoe ψ, ← Finset.coe_inter,
+      Nat.card_coe_set_eq, Set.ncard_coe_finset]
+  have hunion := Finset.card_union_add_card_inter s t
+  rw [hcards φ, hcards ψ, hinter] at hunion
   omega
 
 private theorem cov_map_le {V W : Type*} [Countable V] [Finite W]
@@ -199,8 +190,8 @@ private theorem cov_map_le {V W : Type*} [Countable V] [Finite W]
   rw [binomialRandom_real_pair, binomialRandom_real_map, binomialRandom_real_map]
   split_ifs with h
   · exact sub_le_self _ (mul_self_nonneg _)
-  · have h0 : Nat.card (overlapSubgraph H φ ψ).edgeSet = 0 := by omega
-    rw [h0, Nat.sub_zero, two_mul, pow_add, sub_self]
+  · rw [show Nat.card (overlapSubgraph H φ ψ).edgeSet = 0 by omega, Nat.sub_zero, two_mul,
+      pow_add, sub_self]
 
 private theorem natCard_overlapSubgraph_eq_le {V W : Type*} [Fintype V] [Fintype W]
     (H : SimpleGraph W) (φ : W ↪ V) (J : H.Subgraph) :
@@ -208,44 +199,34 @@ private theorem natCard_overlapSubgraph_eq_le {V W : Type*} [Fintype V] [Fintype
       (Fintype.card W).descFactorial (Nat.card J.verts) *
         (Fintype.card V) ^ (Fintype.card W - Nat.card J.verts) := by
   classical
-  have hv : ∀ (ψ : {ψ : W ↪ V // overlapSubgraph H φ ψ = J}) (w : J.verts),
-      ∃ u : W, ψ.val u = φ w.val := fun ψ w =>
+  have hv (ψ : {ψ : W ↪ V // overlapSubgraph H φ ψ = J}) (w : J.verts) :
+      ∃ u : W, ψ.val u = φ w.val :=
     Set.mem_preimage.1 ((Set.ext_iff.1 (congrArg SimpleGraph.Subgraph.verts ψ.property) w.val).2
       w.property)
   let invFun (ψ : {ψ : W ↪ V // overlapSubgraph H φ ψ = J}) : J.verts ↪ W :=
-    { toFun := fun w => (hv ψ w).choose
-      inj' := fun w₁ w₂ h => Subtype.ext <| φ.injective <| by
-        dsimp only at h
-        rw [← (hv ψ w₁).choose_spec, ← (hv ψ w₂).choose_spec, h] }
+    ⟨fun w => (hv ψ w).choose, fun w₁ w₂ h => Subtype.ext <| φ.injective <| by
+      dsimp only at h
+      rw [← (hv ψ w₁).choose_spec, ← (hv ψ w₂).choose_spec, h]⟩
   let g (ψ : {ψ : W ↪ V // overlapSubgraph H φ ψ = J}) :
-      Σ f : J.verts ↪ W, (↥(Set.range f)ᶜ → V) :=
-    ⟨invFun ψ, fun u => ψ.val u.val⟩
-  have hinj : Function.Injective g := by
-    intro ψ₁ ψ₂ hg
+      Σ f : J.verts ↪ W, (↥(Set.range f)ᶜ → V) := ⟨invFun ψ, fun u => ψ.val u.val⟩
+  have hinj : Function.Injective g := fun ψ₁ ψ₂ hg => by
     have hf : invFun ψ₁ = invFun ψ₂ := congrArg Sigma.fst hg
-    apply Subtype.ext
-    ext u
+    refine Subtype.ext (DFunLike.ext _ _ fun u => ?_)
     by_cases hu : u ∈ Set.range (invFun ψ₁)
     · obtain ⟨w, rfl⟩ := hu
-      have h₁ : ψ₁.val (invFun ψ₁ w) = φ w.val := (hv ψ₁ w).choose_spec
-      have h₂ : ψ₂.val (invFun ψ₂ w) = φ w.val := (hv ψ₂ w).choose_spec
-      rw [h₁, ← h₂, hf]
+      have h1 : ψ₁.val (invFun ψ₁ w) = φ w.val := (hv ψ₁ w).choose_spec
+      have h2 : ψ₂.val (invFun ψ₂ w) = φ w.val := (hv ψ₂ w).choose_spec
+      rw [h1, hf, h2]
     · have hu₂ : u ∉ Set.range (invFun ψ₂) := hf ▸ hu
-      have hopt := congrArg
-        (fun ⟨f, k⟩ =>
-          if h : u ∈ Set.range f then (none : Option V) else some (k ⟨u, h⟩)) hg
+      have hopt := congrArg (fun ⟨f, k⟩ =>
+        if h : u ∈ Set.range f then (none : Option V) else some (k ⟨u, h⟩)) hg
       dsimp only [g] at hopt
       rw [dite_eq_right hu, dite_eq_right hu₂] at hopt
       exact Option.some.inj hopt
   refine (Nat.card_le_card_of_injective g hinj).trans_eq ?_
   rw [Nat.card_sigma]
-  have hterm : ∀ f : J.verts ↪ W,
-      Nat.card (↥(Set.range f)ᶜ → V) =
-        (Fintype.card V) ^ (Fintype.card W - Nat.card J.verts) := fun f => by
-    simp only [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_compl_set,
-      Fintype.card_range]
-  simp_rw [hterm, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-    Fintype.card_embedding_eq, Fintype.card_eq_nat_card]
+  simp only [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_compl_set, Fintype.card_range,
+    Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_embedding_eq]
 
 private theorem sum_cov_map_le {V W : Type*} [Fintype V] [Fintype W]
     (H : SimpleGraph W) [Fintype (W ↪ V)] [Fintype H.Subgraph] (p : I) :
@@ -261,9 +242,7 @@ private theorem sum_cov_map_le {V W : Type*} [Fintype V] [Fintype W]
   let f (J : H.Subgraph) : ℝ :=
     if 0 < Nat.card J.edgeSet then (p : ℝ) ^ (2 * Nat.card H.edgeSet - Nat.card J.edgeSet) else 0
   have hp0 : (0 : ℝ) ≤ p := p.property.1
-  have hf0 : ∀ J, 0 ≤ f J := fun J => by
-    dsimp only [f]
-    split_ifs <;> positivity
+  have hf0 (J : H.Subgraph) : 0 ≤ f J := by dsimp only [f]; split_ifs <;> positivity
   have hcardW : (Fintype.card (W ↪ V) : ℝ) ≤ (Fintype.card V : ℝ) ^ Fintype.card W := by
     rw [Fintype.card_embedding_eq]
     exact_mod_cast Nat.descFactorial_le_pow _ _
@@ -274,36 +253,20 @@ private theorem sum_cov_map_le {V W : Type*} [Fintype V] [Fintype W]
       (g := overlapSubgraph H φ) fun _ _ => Finset.mem_univ _]
     refine Finset.sum_le_sum fun J _ => ?_
     rw [Finset.sum_congr rfl fun ψ hψ => congrArg f (Finset.mem_filter.1 hψ).2,
-      Finset.sum_const, nsmul_eq_mul]
-    refine mul_le_mul_of_nonneg_right ?_ (hf0 J)
-    rw [← Fintype.card_subtype, ← Nat.card_eq_fintype_card]
-    exact_mod_cast natCard_overlapSubgraph_eq_le H φ J
-  calc
-    _ ≤ ∑ φ : W ↪ V, ∑ ψ : W ↪ V, f (overlapSubgraph H φ ψ) :=
-      Finset.sum_le_sum fun φ _ => Finset.sum_le_sum fun ψ _ => cov_map_le p H φ ψ
-    _ ≤ ∑ _φ : W ↪ V, ∑ J : H.Subgraph,
-          ((Fintype.card W).descFactorial (Nat.card J.verts) : ℝ) *
-            (Fintype.card V : ℝ) ^ (Fintype.card W - Nat.card J.verts) * f J :=
-      Finset.sum_le_sum fun φ _ => hφ φ
-    _ = ∑ J : H.Subgraph, (Fintype.card (W ↪ V) : ℝ) *
-          (((Fintype.card W).descFactorial (Nat.card J.verts) : ℝ) *
-            (Fintype.card V : ℝ) ^ (Fintype.card W - Nat.card J.verts) * f J) := by
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.mul_sum]
-    _ ≤ _ := by
-      refine Finset.sum_le_sum fun J _ => ?_
-      by_cases hJ : 0 < Nat.card J.edgeSet
-      · have hv := natCard_subgraph_verts_le J
-        have hexp : Fintype.card W + (Fintype.card W - Nat.card J.verts) =
-            2 * Fintype.card W - Nat.card J.verts := by omega
-        simp only [f, hJ, ↓reduceIte]
-        have hle := mul_le_mul_of_nonneg_right hcardW (by positivity :
-          0 ≤ ((Fintype.card W).descFactorial (Nat.card J.verts) : ℝ) *
-            (Fintype.card V : ℝ) ^ (Fintype.card W - Nat.card J.verts) *
-            (p : ℝ) ^ (2 * Nat.card H.edgeSet - Nat.card J.edgeSet))
-        refine hle.trans_eq ?_
-        rw [← hexp, pow_add]
-        ring
-      · simp only [f, hJ, ↓reduceIte, mul_zero, le_rfl]
+      Finset.sum_const, nsmul_eq_mul, ← Fintype.card_subtype, ← Nat.card_eq_fintype_card]
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast natCard_overlapSubgraph_eq_le H φ J) (hf0 J)
+  refine ((Finset.sum_le_sum fun φ _ => (Finset.sum_le_sum fun ψ _ => cov_map_le p H φ ψ).trans
+    (hφ φ)).trans_eq
+    (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.mul_sum])).trans
+    (Finset.sum_le_sum fun J _ => ?_)
+  by_cases hJ : 0 < Nat.card J.edgeSet
+  · have hv := natCard_subgraph_verts_le J
+    simp only [f, hJ, ↓reduceIte]
+    refine (mul_le_mul_of_nonneg_right hcardW (by positivity)).trans_eq ?_
+    rw [← show Fintype.card W + (Fintype.card W - Nat.card J.verts) =
+      2 * Fintype.card W - Nat.card J.verts by omega, pow_add]
+    ring
+  · simp only [f, hJ, ↓reduceIte, mul_zero, le_rfl]
 
 /-- **Second-moment bound for subgraph containment**: for `2 * v(H) ^ 2 ≤ n` and `p > 0`, the
 probability that `G(Fin n, p)` is `H`-free is at most
@@ -319,8 +282,7 @@ theorem binomialRandom_real_free_le
       else 0 := by
   classical
   have hfree : {G : SimpleGraph (Fin n) | H.Free G} =
-      {G | ∀ φ ∈ (Finset.univ : Finset (W ↪ Fin n)), G ∉ {G | H.map φ ≤ G}} := by
-    ext G
+      {G | ∀ φ ∈ (Finset.univ : Finset (W ↪ Fin n)), G ∉ {G | H.map φ ≤ G}} := Set.ext fun G => by
     simp only [Set.mem_ofPred_eq, Free, isContained_iff_exists_le_comap, Finset.mem_univ,
       forall_const, not_exists, SimpleGraph.map_le_iff_le_comap]
   have hS_eq : ∑ φ ∈ (Finset.univ : Finset (W ↪ Fin n)), G(Fin n, p).real {G | H.map φ ≤ G} =
@@ -397,46 +359,35 @@ theorem tendsto_binomialRandom_real_isContained_one {W : Type*} [Finite W] (H : 
   by_cases hE : H.edgeSet.Nonempty
   · have hTop : (⊤ : H.Subgraph).edgeSet.Nonempty := by simpa using hE
     have hTop_card : 0 < Nat.card (⊤ : H.Subgraph).edgeSet := by
-      rw [Subgraph.edgeSet_top]
       have : Finite H.edgeSet := Set.toFinite _
-      exact Nat.card_pos_iff.2 ⟨⟨hE.some, hE.some_mem⟩, ‹_›⟩
-    let bound : H.Subgraph → ℕ → ℝ := fun J n =>
-      if 0 < Nat.card J.edgeSet then
+      exact Subgraph.edgeSet_top ▸ Nat.card_pos_iff.2 ⟨⟨hE.some, hE.some_mem⟩, ‹_›⟩
+    have hbound : Tendsto (fun n : ℕ => ∑ J : H.Subgraph, if 0 < Nat.card J.edgeSet then
         4 * ((Fintype.card W).descFactorial (Nat.card J.verts) : ℝ) /
           ((n : ℝ) ^ Nat.card J.verts * (p n : ℝ) ^ Nat.card J.edgeSet)
-      else 0
-    have hbound : Tendsto (fun n => ∑ J : H.Subgraph, bound J n) atTop (𝓝 0) := by
-      have hterm : ∀ J : H.Subgraph, Tendsto (bound J) atTop (𝓝 0) := fun J => by
-        dsimp only [bound]
+        else 0) atTop (𝓝 0) := by
+      have hterm (J : H.Subgraph) : Tendsto (fun n : ℕ => if 0 < Nat.card J.edgeSet then
+          4 * ((Fintype.card W).descFactorial (Nat.card J.verts) : ℝ) /
+            ((n : ℝ) ^ Nat.card J.verts * (p n : ℝ) ^ Nat.card J.edgeSet)
+          else 0) atTop (𝓝 0) := by
         split_ifs with hJ
-        · have hJne : J.edgeSet.Nonempty := by
-            obtain ⟨⟨e, he⟩, _⟩ := Nat.card_pos_iff.1 hJ
-            exact ⟨e, he⟩
-          exact (hp J hJne).const_div_atTop _
+        · obtain ⟨⟨e, he⟩, _⟩ := Nat.card_pos_iff.1 hJ
+          exact (hp J ⟨e, he⟩).const_div_atTop _
         · exact tendsto_const_nhds
-      simpa using tendsto_finsetSum Finset.univ fun J _ => hterm J
-    have hfree : Tendsto (fun n => G(Fin n, p n).real {G | H.Free G}) atTop (𝓝 0) := by
-      refine squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_ hbound
-      filter_upwards [eventually_ge_atTop (2 * Fintype.card W ^ 2),
-        (hp ⊤ hTop).eventually_gt_atTop 0] with n hn hnp
-      have hp_pos : 0 < (p n : ℝ) := by
-        refine lt_of_le_of_ne (p n).property.1 ?_
-        intro hp0
-        rw [← hp0, zero_pow hTop_card.ne', mul_zero] at hnp
-        exact lt_irrefl 0 hnp
-      exact binomialRandom_real_free_le H hn (p n) hp_pos
-    have h := hfree.const_sub 1
-    rw [sub_zero] at h
-    refine h.congr fun n => ?_
-    have hcompl : {G : SimpleGraph (Fin n) | H.Free G} = {G | H ⊑ G}ᶜ := by
-      rw [Set.compl_ofPred]
-    rw [hcompl, probReal_compl_eq_one_sub (measurableSet_isContained H), sub_sub_cancel]
+      simpa only [Finset.sum_const_zero] using tendsto_finsetSum Finset.univ fun J _ => hterm J
+    refine Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
+      (Q := fun _ G => H.Free G)
+      (fun _ _ => not_not.symm) (fun _ => (measurableSet_isContained H).compl)
+      (squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_ hbound)
+    filter_upwards [eventually_ge_atTop (2 * Fintype.card W ^ 2),
+      (hp ⊤ hTop).eventually_gt_atTop 0] with n hn hnp
+    have hp_pos : 0 < (p n : ℝ) := lt_of_le_of_ne (p n).property.1 fun hp0 => by
+      rw [← hp0, zero_pow hTop_card.ne', mul_zero] at hnp
+      exact lt_irrefl 0 hnp
+    exact binomialRandom_real_free_le H hn (p n) hp_pos
   · rw [Set.not_nonempty_iff_eq_empty, edgeSet_eq_empty] at hE
-    refine tendsto_const_nhds.congr' ?_
-    filter_upwards [eventually_ge_atTop (Fintype.card W)] with n hn
-    have hset : {G : SimpleGraph (Fin n) | H ⊑ G} = Set.univ := by
-      ext G
-      simp [hE, bot_isContained_iff_card_le, hn]
-    rw [hset, probReal_univ]
+    refine tendsto_const_nhds.congr' ((eventually_ge_atTop (Fintype.card W)).mono fun n hn => ?_)
+    dsimp only
+    rw [show {G : SimpleGraph (Fin n) | H ⊑ G} = Set.univ from Set.ext fun G => by
+      simp [hE, bot_isContained_iff_card_le, hn], probReal_univ]
 
 end Cslib.ForMathlib.SimpleGraph

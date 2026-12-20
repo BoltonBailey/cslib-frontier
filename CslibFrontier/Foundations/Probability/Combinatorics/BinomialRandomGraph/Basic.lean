@@ -50,6 +50,19 @@ graph on `V` in which each pair of distinct vertices is an edge independently wi
 * `SimpleGraph.integral_labelledCopyCount`: the expected number of labelled copies of `H`.
 * `SimpleGraph.binomialRandom_real_isContained_le`: the first-moment bound for containing `H`.
 * `SimpleGraph.tendsto_binomialRandom_real_isContained`: its asymptotic form.
+* `Cslib.ForMathlib.SimpleGraph.bipartitePairs`,
+  `Cslib.ForMathlib.SimpleGraph.bipartitePairs_eq`,
+  `Cslib.ForMathlib.SimpleGraph.not_isDiag_of_mem_bipartitePairs`,
+  `Cslib.ForMathlib.SimpleGraph.injOn_bipartitePairs`,
+  `Cslib.ForMathlib.SimpleGraph.card_bipartitePairs`,
+  `Cslib.ForMathlib.SimpleGraph.disjoint_bipartitePairs_edgeSet_iff`: unordered pairs between two
+  vertex sets and their non-diagonality, cardinality, and edge-disjointness characterizations.
+* `Cslib.ForMathlib.SimpleGraph.offDiagPairs`, `Cslib.ForMathlib.SimpleGraph.offDiagPairs_eq`,
+  `Cslib.ForMathlib.SimpleGraph.mk_mem_offDiagPairs`,
+  `Cslib.ForMathlib.SimpleGraph.card_offDiagPairs`,
+  `Cslib.ForMathlib.SimpleGraph.not_isDiag_of_mem_offDiagPairs`,
+  `Cslib.ForMathlib.SimpleGraph.disjoint_offDiagPairs_bipartitePairs`: non-diagonal unordered pairs
+  within a vertex set and their membership, cardinality, and disjointness from cut pairs.
 
 ## References
 
@@ -197,3 +210,84 @@ theorem tendsto_binomialRandom_real_isContained [Fintype W] (H : SimpleGraph W)
   · exact_mod_cast Nat.descFactorial_le_pow n _
 
 end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*}
+
+/-! ### Unordered vertex-pair sets -/
+
+/-- The unordered pairs with one endpoint in `A` and the other in `B`. -/
+@[expose] def bipartitePairs [DecidableEq V] (A B : Finset V) : Finset (Sym2 V) :=
+  (A ×ˢ B).image Sym2.mk.uncurry
+
+/-- Unfolding equation for `bipartitePairs`. -/
+theorem bipartitePairs_eq [DecidableEq V] (A B : Finset V) :
+    bipartitePairs A B = (A ×ˢ B).image Sym2.mk.uncurry := rfl
+
+/-- Every pair in `bipartitePairs A B` is non-diagonal when `A` and `B` are disjoint. -/
+theorem not_isDiag_of_mem_bipartitePairs [DecidableEq V] {A B : Finset V} (hAB : Disjoint A B)
+    {e : Sym2 V} (he : e ∈ bipartitePairs A B) : ¬e.IsDiag := by
+  simp only [bipartitePairs, Finset.mem_image, Finset.mem_product] at he
+  rcases he with ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩
+  exact fun h => Finset.disjoint_left.1 hAB hu (Sym2.mk_isDiag_iff.1 h ▸ hv)
+
+/-- `Sym2.mk.uncurry` is injective on `A ×ˢ B` when `A` and `B` are disjoint. -/
+theorem injOn_bipartitePairs {A B : Finset V} (hAB : Disjoint A B) :
+    Set.InjOn Sym2.mk.uncurry (↑(A ×ˢ B) : Set (V × V)) := by
+  rintro ⟨u, v⟩ huv ⟨u', v'⟩ huv' h
+  simp only [Finset.mem_coe, Finset.mem_product] at huv huv'
+  rcases Sym2.eq_iff.1 (show s(u, v) = s(u', v') from h) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · rfl
+  · exact absurd huv'.2 (Finset.disjoint_left.1 hAB huv.1)
+
+/-- For disjoint `A` and `B`, `bipartitePairs A B` has cardinality `#A * #B`. -/
+theorem card_bipartitePairs [DecidableEq V] {A B : Finset V} (hAB : Disjoint A B) :
+    #(bipartitePairs A B) = #A * #B := by
+  rw [bipartitePairs, Finset.card_image_of_injOn (injOn_bipartitePairs hAB), Finset.card_product]
+
+/-- `G` has no edge between `A` and `B` iff `bipartitePairs A B` is disjoint from `G.edgeSet`. -/
+theorem disjoint_bipartitePairs_edgeSet_iff [DecidableEq V] {A B : Finset V} {G : SimpleGraph V} :
+    Disjoint (bipartitePairs A B : Set (Sym2 V)) G.edgeSet ↔ ∀ u ∈ A, ∀ v ∈ B, ¬G.Adj u v := by
+  simp only [Set.disjoint_left, Finset.mem_coe, bipartitePairs, Finset.mem_image,
+    Finset.mem_product]
+  exact ⟨fun h u hu v hv => h ⟨(u, v), ⟨hu, hv⟩, rfl⟩, by
+    rintro h _ ⟨⟨u, v⟩, ⟨hu, hv⟩, rfl⟩
+    exact h u hu v hv⟩
+
+/-- The non-diagonal unordered pairs with both endpoints in `S`. -/
+@[expose] def offDiagPairs [DecidableEq V] (S : Finset V) : Finset (Sym2 V) :=
+  S.offDiag.image Sym2.mk.uncurry
+
+/-- Unfolding equation for `offDiagPairs`. -/
+theorem offDiagPairs_eq [DecidableEq V] (S : Finset V) :
+    offDiagPairs S = S.offDiag.image Sym2.mk.uncurry := rfl
+
+/-- Membership characterization for `offDiagPairs S`. -/
+theorem mk_mem_offDiagPairs [DecidableEq V] {S : Finset V} {a b : V} :
+    s(a, b) ∈ offDiagPairs S ↔ a ∈ S ∧ b ∈ S ∧ a ≠ b := by
+  simp only [offDiagPairs, Finset.mem_image, Finset.mem_offDiag, Prod.exists,
+    Function.uncurry_apply_pair, Sym2.eq_iff]
+  exact ⟨fun ⟨_, _, ⟨hx, hy, hxy⟩, h⟩ =>
+      h.elim (fun ⟨rfl, rfl⟩ => ⟨hx, hy, hxy⟩) (fun ⟨rfl, rfl⟩ => ⟨hy, hx, hxy.symm⟩),
+    fun ⟨ha, hb, hab⟩ => ⟨a, b, ⟨ha, hb, hab⟩, Or.inl ⟨rfl, rfl⟩⟩⟩
+
+/-- `offDiagPairs S` has cardinality `(#S).choose 2`. -/
+theorem card_offDiagPairs [DecidableEq V] (S : Finset V) : #(offDiagPairs S) = (#S).choose 2 :=
+  Sym2.card_image_offDiag S
+
+/-- Every pair in `offDiagPairs S` is non-diagonal. -/
+theorem not_isDiag_of_mem_offDiagPairs [DecidableEq V] {S : Finset V} {e : Sym2 V}
+    (he : e ∈ offDiagPairs S) : ¬e.IsDiag := by
+  induction e using Sym2.ind with
+  | _ a b => exact fun h => (mk_mem_offDiagPairs.1 he).2.2 (Sym2.mk_isDiag_iff.1 h)
+
+/-- When `A` and `B` are disjoint, `offDiagPairs A` and `bipartitePairs A B` are disjoint. -/
+theorem disjoint_offDiagPairs_bipartitePairs [DecidableEq V] {A B : Finset V}
+    (hAB : Disjoint A B) : Disjoint (offDiagPairs A) (bipartitePairs A B) := by
+  rw [Finset.disjoint_left]
+  intro e heA heB
+  obtain ⟨⟨u, v⟩, huv, rfl⟩ := Finset.mem_image.1 heB
+  exact Finset.disjoint_left.1 hAB (mk_mem_offDiagPairs.1 heA).2.1 (Finset.mem_product.1 huv).2
+
+end Cslib.ForMathlib.SimpleGraph

@@ -15,6 +15,7 @@ import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # Polynomial bounds on the real exponential
@@ -49,6 +50,9 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 * `Real.exp_neg_le_div_of_log`: `exp (-x) ≤ b / a` once `log (a / b) ≤ x`.
 * `Real.mul_exp_neg_le_of_log`: `c exp (-(a n)) ≤ δ` once `c ≤ K` and `log (K / δ) / a ≤ n`, the
   step that turns a tail bound into a sample size.
+* `Cslib.ForMathlib.Real.tendsto_mul_exp_neg_mul_of_exp`: rewriting `exp (-(n f(n) - log n))` as
+  `n exp (-(n f(n)))` transfers limits along any target filter.
+* `Cslib.ForMathlib.Real.tendsto_log_pow_div_natCast`: `(log n) ^ m / n → 0` as `n → ∞`.
 -/
 
 public section
@@ -149,3 +153,24 @@ theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
   (mul_le_mul_of_nonneg_right hcK (exp_pos _).le).trans (by real_log [hn])
 
 end Real
+
+namespace Cslib.ForMathlib.Real
+
+open Filter
+open scoped Topology
+
+/-- Rewriting `exp (-(n * f n - log n))` as `n * exp (-(n * f n))` transfers limits along any
+target filter `l`. -/
+theorem tendsto_mul_exp_neg_mul_of_exp {f : ℕ → ℝ} {l : Filter ℝ}
+    (h : Tendsto (fun n : ℕ => Real.exp (-((n : ℝ) * f n - Real.log n))) atTop l) :
+    Tendsto (fun n : ℕ => (n : ℝ) * Real.exp (-((n : ℝ) * f n))) atTop l := by
+  refine h.congr' ((eventually_gt_atTop 0).mono fun n hn => ?_)
+  rw [neg_sub, Real.exp_sub, Real.exp_log (by exact_mod_cast hn), div_eq_mul_inv, ← Real.exp_neg]
+
+/-- `(log n) ^ m / n → 0` as `n → ∞` for every `m : ℕ`. -/
+theorem tendsto_log_pow_div_natCast (m : ℕ) :
+    Tendsto (fun n : ℕ => Real.log n ^ m / (n : ℝ)) atTop (𝓝 0) := by
+  simpa only [Function.comp_def, one_mul, add_zero] using
+    (Real.tendsto_pow_log_div_mul_add_atTop 1 0 m one_ne_zero).comp tendsto_natCast_atTop_atTop
+
+end Cslib.ForMathlib.Real

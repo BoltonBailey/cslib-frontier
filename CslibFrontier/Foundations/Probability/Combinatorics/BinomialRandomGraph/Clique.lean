@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 import CslibFrontier.Foundations.Probability.SecondMoment
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Sym.Card
 
 /-!
 # Cliques and the triangle threshold in binomial random graphs
@@ -74,6 +74,8 @@ open scoped Finset Topology
 
 namespace SimpleGraph
 
+open Cslib.ForMathlib.SimpleGraph
+
 variable {V : Type*}
 
 /-! ### The edges spanned by a set of vertices -/
@@ -82,40 +84,22 @@ section EdgesOn
 
 variable [DecidableEq V]
 
-/-- The edges of the complete graph on `t`. -/
-private def edgesOn (t : Finset V) : Finset (Sym2 V) := t.offDiag.image Sym2.mk.uncurry
-
-private theorem mk_mem_edgesOn {t : Finset V} {a b : V} :
-    s(a, b) ∈ edgesOn t ↔ a ∈ t ∧ b ∈ t ∧ a ≠ b := by
-  simp only [edgesOn, mem_image, mem_offDiag, Prod.exists, Function.uncurry_apply_pair,
-    Sym2.eq_iff]
-  exact ⟨fun ⟨_, _, ⟨hx, hy, hxy⟩, h⟩ =>
-      h.elim (fun ⟨rfl, rfl⟩ => ⟨hx, hy, hxy⟩) (fun ⟨rfl, rfl⟩ => ⟨hy, hx, hxy.symm⟩),
-    fun ⟨ha, hb, hab⟩ => ⟨a, b, ⟨ha, hb, hab⟩, Or.inl ⟨rfl, rfl⟩⟩⟩
-
-private theorem card_edgesOn (t : Finset V) : #(edgesOn t) = (#t).choose 2 :=
-  Sym2.card_image_offDiag t
-
-private theorem not_isDiag_of_mem_edgesOn {t : Finset V} {e : Sym2 V} (he : e ∈ edgesOn t) :
-    ¬e.IsDiag := by
-  induction e using Sym2.ind with
-  | _ a b => exact fun h => (mk_mem_edgesOn.1 he).2.2 (Sym2.mk_isDiag_iff.1 h)
-
-private theorem edgesOn_inter (s t : Finset V) : edgesOn (s ∩ t) = edgesOn s ∩ edgesOn t := by
+private theorem offDiagPairs_inter (s t : Finset V) :
+    offDiagPairs (s ∩ t) = offDiagPairs s ∩ offDiagPairs t := by
   ext e
   induction e using Sym2.ind with
   | _ a b =>
-    simp only [mem_inter, mk_mem_edgesOn]
+    simp only [mem_inter, mk_mem_offDiagPairs]
     tauto
 
-private theorem isClique_iff_edgesOn_subset {G : SimpleGraph V} {t : Finset V} :
-    G.IsClique (t : Set V) ↔ (edgesOn t : Set (Sym2 V)) ⊆ G.edgeSet :=
+private theorem isClique_iff_offDiagPairs_subset {G : SimpleGraph V} {t : Finset V} :
+    G.IsClique (t : Set V) ↔ (offDiagPairs t : Set (Sym2 V)) ⊆ G.edgeSet :=
   ⟨fun h e he => by
     induction e using Sym2.ind with
     | _ a b =>
-      obtain ⟨ha, hb, hab⟩ := mk_mem_edgesOn.1 he
+      obtain ⟨ha, hb, hab⟩ := mk_mem_offDiagPairs.1 he
       exact h ha hb hab,
-   fun h _ ha _ hb hab => h (mk_mem_edgesOn.2 ⟨ha, hb, hab⟩)⟩
+   fun h _ ha _ hb hab => h (mk_mem_offDiagPairs.2 ⟨ha, hb, hab⟩)⟩
 
 end EdgesOn
 
@@ -125,36 +109,34 @@ end EdgesOn
 theorem measurableSet_isClique [Countable V] (t : Finset V) :
     MeasurableSet {G : SimpleGraph V | G.IsClique (t : Set V)} := by
   classical
-  simp_rw [isClique_iff_edgesOn_subset]
+  simp_rw [isClique_iff_offDiagPairs_subset]
   exact measurableSet_subset_edgeSet _
 
 /-- A fixed set of `k` vertices spans a clique of `G(V, p)` with probability `p ^ C(k, 2)`. -/
 theorem binomialRandom_real_isClique [Countable V] (p : I) (t : Finset V) :
     G(V, p).real {G | G.IsClique (t : Set V)} = (p : ℝ) ^ (#t).choose 2 := by
   classical
-  simp_rw [isClique_iff_edgesOn_subset]
-  rw [binomialRandom_real_subset_edgeSet p _ fun e he => not_isDiag_of_mem_edgesOn he,
-    card_edgesOn]
+  simp_rw [isClique_iff_offDiagPairs_subset]
+  rw [binomialRandom_real_subset_edgeSet p _ fun _ => not_isDiag_of_mem_offDiagPairs,
+    card_offDiagPairs]
 
 variable [Fintype V]
 
 private theorem setOf_not_cliqueFree (k : ℕ) :
     {G : SimpleGraph V | ¬G.CliqueFree k} =
-      ⋃ t ∈ powersetCard k (univ : Finset V), {G | G.IsClique (t : Set V)} := by
-  ext G
-  simp only [CliqueFree, not_forall, not_not, Set.mem_ofPred_eq, Set.mem_iUnion, mem_powersetCard,
-    subset_univ, true_and, exists_prop, isNClique_iff]
-  exact ⟨fun ⟨t, ht, hk⟩ => ⟨t, hk, ht⟩, fun ⟨t, hk, ht⟩ => ⟨t, ht, hk⟩⟩
+      ⋃ t ∈ powersetCard k (univ : Finset V), {G | G.IsClique (t : Set V)} :=
+  Set.ext fun G => by
+    simp only [CliqueFree, not_forall, not_not, Set.mem_ofPred_eq, Set.mem_iUnion, mem_powersetCard,
+      subset_univ, true_and, exists_prop, isNClique_iff, and_comm]
 
 omit [Fintype V] in
 /-- The `K_k`-free graphs on a finite vertex type form a measurable set. -/
 theorem measurableSet_cliqueFree [Finite V] (k : ℕ) :
     MeasurableSet {G : SimpleGraph V | G.CliqueFree k} := by
   have := Fintype.ofFinite V
-  have h : MeasurableSet {G : SimpleGraph V | ¬G.CliqueFree k} := by
-    rw [setOf_not_cliqueFree]
-    exact Finset.measurableSet_biUnion _ fun t _ => measurableSet_isClique t
-  simpa only [Set.compl_ofPred, not_not] using h.compl
+  rw [show {G : SimpleGraph V | G.CliqueFree k} = {G | ¬G.CliqueFree k}ᶜ from
+    Set.ext fun _ => not_not.symm, setOf_not_cliqueFree]
+  exact (Finset.measurableSet_biUnion _ fun t _ => measurableSet_isClique t).compl
 
 /-- **First moment bound for cliques** [Alon and Spencer, Section 4.4][AlonSpencer2016]:
 `G(V, p)` contains a `k`-clique with probability at most the expected number
@@ -181,10 +163,9 @@ theorem integral_card_cliqueFinset [DecidableEq V] (p : I) (k : ℕ) :
     ext t
     simp [mem_cliqueFinset_iff, isNClique_iff, mem_powersetCard, and_comm]
   simp_rw [hcount]
-  rw [integral_sum_indicator_one _ fun t _ => measurableSet_isClique t]
-  rw [sum_congr rfl fun t ht => by
-    rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2], sum_const, card_powersetCard,
-    card_univ, nsmul_eq_mul]
+  rw [integral_sum_indicator_one _ fun t _ => measurableSet_isClique t,
+    sum_congr rfl fun t ht => by rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2],
+    sum_const, card_powersetCard, card_univ, nsmul_eq_mul]
 
 /-! ### Triangles -/
 
@@ -196,23 +177,20 @@ variable [DecidableEq V]
 such a set is determined by the pair it shares and its remaining vertex. -/
 private theorem card_filter_card_inter_eq_two_le {s : Finset V} (hs : #s = 3) :
     #{t ∈ powersetCard 3 (univ : Finset V) | #(s ∩ t) = 2} ≤ 3 * (Fintype.card V - 3) := by
-  set T : Finset (Finset V) := {t ∈ powersetCard 3 (univ : Finset V) | #(s ∩ t) = 2}
-  have hinj : Set.InjOn (fun t => (s ∩ t, t \ s)) (T : Set (Finset V)) := by
-    intro a _ b _ h
+  set T := {t ∈ powersetCard 3 (univ : Finset V) | #(s ∩ t) = 2}
+  have hinj : Set.InjOn (fun t => (s ∩ t, t \ s)) (T : Set (Finset V)) := fun a _ b _ h => by
     simp only [Prod.mk.injEq] at h
     rw [← sdiff_union_inter a s, ← sdiff_union_inter b s, inter_comm a, inter_comm b, h.1, h.2]
   have hmaps : Set.MapsTo (fun t => (s ∩ t, t \ s)) (T : Set (Finset V))
-      (powersetCard 2 s ×ˢ powersetCard 1 (univ \ s) : Finset _) := by
-    intro t ht
+      (powersetCard 2 s ×ˢ powersetCard 1 (univ \ s) : Finset _) := fun t ht => by
     rw [mem_coe, mem_filter, mem_powersetCard] at ht
     simp only [coe_product, Set.mem_prod, mem_coe, mem_powersetCard]
     have := inter_comm t s ▸ card_sdiff_add_card_inter t s
     exact ⟨⟨inter_subset_left, ht.2⟩, sdiff_subset_sdiff (subset_univ t) le_rfl, by omega⟩
-  calc #T ≤ #(powersetCard 2 s ×ˢ powersetCard 1 (univ \ s)) := card_le_card_of_injOn _ hmaps hinj
-    _ = 3 * (Fintype.card V - 3) := by
-      rw [card_product, card_powersetCard, card_powersetCard, hs, card_univ_sdiff, hs,
-        Nat.choose_one_right]
-      rfl
+  exact (card_le_card_of_injOn _ hmaps hinj).trans_eq <| by
+    rw [card_product, card_powersetCard, card_powersetCard, hs, card_univ_sdiff, hs,
+      Nat.choose_one_right]
+    rfl
 
 omit [Fintype V] in
 /-- The pair probabilities of the triangle events. Two `3`-sets span `6`, `5` or `3` edges
@@ -223,22 +201,23 @@ private theorem binomialRandom_real_isClique_inter_le [Countable V] (p : I) {s t
       (p : ℝ) ^ 6 + (if s = t then (p : ℝ) ^ 3 else 0) +
         (if #(s ∩ t) = 2 then (p : ℝ) ^ 5 else 0) := by
   have hset : {G : SimpleGraph V | G.IsClique (s : Set V)} ∩ {G | G.IsClique (t : Set V)} =
-      {G | ((edgesOn s ∪ edgesOn t : Finset (Sym2 V)) : Set (Sym2 V)) ⊆ G.edgeSet} := by
-    ext G
-    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, isClique_iff_edgesOn_subset, coe_union,
-      Set.union_subset_iff]
-  rw [hset, binomialRandom_real_subset_edgeSet p _ fun e he => by
-    rcases mem_union.1 he with he | he <;> exact not_isDiag_of_mem_edgesOn he]
-  have hcard : #(edgesOn s ∪ edgesOn t) + (#(s ∩ t)).choose 2 = 6 := by
-    rw [← card_edgesOn, edgesOn_inter, card_union_add_card_inter, card_edgesOn, card_edgesOn,
-      hs, ht]
+      {G | ((offDiagPairs s ∪ offDiagPairs t : Finset (Sym2 V)) : Set (Sym2 V)) ⊆ G.edgeSet} :=
+    Set.ext fun G => by
+      simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, isClique_iff_offDiagPairs_subset, coe_union,
+        Set.union_subset_iff]
+  rw [hset, binomialRandom_real_subset_edgeSet p _ fun e he =>
+    (mem_union.1 he).elim not_isDiag_of_mem_offDiagPairs not_isDiag_of_mem_offDiagPairs]
+  have hcard : #(offDiagPairs s ∪ offDiagPairs t) + (#(s ∩ t)).choose 2 = 6 := by
+    rw [← card_offDiagPairs, offDiagPairs_inter, card_union_add_card_inter, card_offDiagPairs,
+      card_offDiagPairs, hs, ht]
     rfl
   have hp0 : (0 : ℝ) ≤ p := p.property.1
   have hj : #(s ∩ t) ≤ 3 := hs ▸ card_le_card inter_subset_left
   by_cases hst : s = t
   · subst hst
     rw [inter_self, hs] at hcard
-    simp only [↓reduceIte, inter_self, hs, show #(edgesOn s ∪ edgesOn s) = 3 by simpa using hcard]
+    simp only [↓reduceIte, inter_self, hs,
+      show #(offDiagPairs s ∪ offDiagPairs s) = 3 by simpa using hcard]
     norm_num
     positivity
   · simp only [hst, ↓reduceIte, add_zero]
@@ -246,23 +225,23 @@ private theorem binomialRandom_real_isClique_inter_le [Countable V] (p : I) {s t
       eq_of_subset_of_card_le (inter_eq_left.1 (eq_of_subset_of_card_le inter_subset_left
         (by omega))) (by omega)
     interval_cases h : #(s ∩ t)
-    · rw [show #(edgesOn s ∪ edgesOn t) = 6 by simpa using hcard]; norm_num
-    · rw [show #(edgesOn s ∪ edgesOn t) = 6 by simpa using hcard]; norm_num
-    · rw [show #(edgesOn s ∪ edgesOn t) = 5 by simpa using hcard]
+    · rw [show #(offDiagPairs s ∪ offDiagPairs t) = 6 by simpa using hcard]
+      norm_num
+    · rw [show #(offDiagPairs s ∪ offDiagPairs t) = 6 by simpa using hcard]
+      norm_num
+    · rw [show #(offDiagPairs s ∪ offDiagPairs t) = 5 by simpa using hcard]
       norm_num
       positivity
-    · exact absurd rfl hne
+    · exact (hne rfl).elim
 
 omit [DecidableEq V] in
 private theorem setOf_cliqueFree_three :
     {G : SimpleGraph V | G.CliqueFree 3} =
-      {G | ∀ t ∈ powersetCard 3 (univ : Finset V), G ∉ {G | G.IsClique (t : Set V)}} := by
-  ext G
-  simp only [Set.mem_ofPred_eq]
-  rw [← not_iff_not]
-  simp only [not_forall, not_not, exists_prop]
-  simpa only [Set.mem_ofPred_eq, Set.mem_iUnion, exists_prop, eq_iff_iff] using
-    congrArg (G ∈ ·) (setOf_not_cliqueFree (V := V) 3)
+      {G | ∀ t ∈ powersetCard 3 (univ : Finset V), G ∉ {G | G.IsClique (t : Set V)}} :=
+  Set.ext fun G => by
+    rw [← not_iff_not]
+    simpa only [Set.mem_ofPred_eq, not_forall, not_not, Set.mem_iUnion, exists_prop, eq_iff_iff]
+      using congrArg (G ∈ ·) (setOf_not_cliqueFree (V := V) 3)
 
 end Triangle
 
@@ -275,21 +254,22 @@ theorem binomialRandom_real_cliqueFree_three_le_choose {n : ℕ} (hn : 3 ≤ n) 
     (hp : 0 < (p : ℝ)) :
     G(Fin n, p).real {G | G.CliqueFree 3} ≤
       1 / (n.choose 3 * (p : ℝ) ^ 3) + 3 * (n - 3 : ℝ) / (n.choose 3 * p) := by
-  set C : ℝ := ((n.choose 3 : ℕ) : ℝ) with hC
-  have hC0 : 0 < C := by rw [hC]; exact_mod_cast Nat.choose_pos hn
+  set C : ℝ := ((n.choose 3 : ℕ) : ℝ)
+  have hC0 : 0 < C := Nat.cast_pos.2 (Nat.choose_pos hn)
   have hT : #(powersetCard 3 (univ : Finset (Fin n))) = n.choose 3 := by
     rw [card_powersetCard, card_univ, Fintype.card_fin]
-  have hA : ∀ t ∈ powersetCard 3 (univ : Finset (Fin n)),
-      G(Fin n, p).real {G | G.IsClique (t : Set (Fin n))} = (p : ℝ) ^ 3 := fun t ht => by
-    rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2]; rfl
   have hS : ∑ t ∈ powersetCard 3 (univ : Finset (Fin n)),
       G(Fin n, p).real {G | G.IsClique (t : Set (Fin n))} = C * (p : ℝ) ^ 3 := by
-    rw [sum_congr rfl hA, sum_const, hT, nsmul_eq_mul]
+    rw [sum_congr rfl fun t ht => by
+        rw [binomialRandom_real_isClique, (mem_powersetCard.1 ht).2],
+      sum_const, hT, nsmul_eq_mul]
+    rfl
   have hpair : ∑ s ∈ powersetCard 3 (univ : Finset (Fin n)),
       ∑ t ∈ powersetCard 3 (univ : Finset (Fin n)),
         G(Fin n, p).real ({G | G.IsClique (s : Set (Fin n))} ∩ {G | G.IsClique (t : Set (Fin n))})
       ≤ C * (C * (p : ℝ) ^ 6 + (p : ℝ) ^ 3 + 3 * (n - 3 : ℝ) * (p : ℝ) ^ 5) := by
-    rw [hC, ← hT, ← nsmul_eq_mul, ← sum_const]
+    rw [show C * _ = ∑ _ ∈ powersetCard 3 (univ : Finset (Fin n)), _ by
+      rw [sum_const, hT, nsmul_eq_mul]]
     refine sum_le_sum fun s hs => ?_
     have hs3 := (mem_powersetCard.1 hs).2
     refine (sum_le_sum fun t ht =>
@@ -297,11 +277,12 @@ theorem binomialRandom_real_cliqueFree_three_le_choose {n : ℕ} (hn : 3 ≤ n) 
     rw [sum_add_distrib, sum_add_distrib, sum_const, sum_ite_eq, ite_eq_left hs, sum_ite,
       sum_const_zero, add_zero, sum_const, nsmul_eq_mul, nsmul_eq_mul, hT]
     gcongr
-    have := card_filter_card_inter_eq_two_le (V := Fin n) hs3
-    rw [Fintype.card_fin] at this
-    have h3 : ((n - 3 : ℕ) : ℝ) = n - 3 := by rw [Nat.cast_sub hn]; norm_num
-    rw [← h3]
-    exact_mod_cast this
+    have hcard := card_filter_card_inter_eq_two_le (V := Fin n) hs3
+    rw [Fintype.card_fin] at hcard
+    rw [← show ((n - 3 : ℕ) : ℝ) = n - 3 by
+      rw [Nat.cast_sub hn]
+      norm_num]
+    exact_mod_cast hcard
   rw [setOf_cliqueFree_three]
   refine (measureReal_forall_notMem_le _ (fun t _ => measurableSet_isClique t)
     (hS ▸ by positivity)).trans ?_
@@ -309,25 +290,24 @@ theorem binomialRandom_real_cliqueFree_three_le_choose {n : ℕ} (hn : 3 ≤ n) 
   have hp3 : 0 < (p : ℝ) ^ 3 := by positivity
   calc _ ≤ C * (C * (p : ℝ) ^ 6 + (p : ℝ) ^ 3 + 3 * (n - 3 : ℝ) * (p : ℝ) ^ 5) -
         (C * (p : ℝ) ^ 3) ^ 2 := by linarith
-    _ = _ := by field_simp; ring
+    _ = _ := by
+      field_simp
+      ring
 
 /-- A lower bound for `C(n, 3)` used in the asymptotic corollaries. -/
 private theorem pow_three_le_sixteen_mul_choose {n : ℕ} (hn : 4 ≤ n) :
     (n : ℝ) ^ 3 ≤ 16 * n.choose 3 := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
-  have h : ((4 + m).choose 3 : ℝ) * 6 = (4 + m) * (3 + m) * (2 + m) := by
-    have hc := Nat.choose_mul_factorial_mul_factorial (n := 4 + m) (k := 3) (by omega)
-    have hf : (m + 1 + 3).factorial = (4 + m) * (3 + m) * (2 + m) * (m + 1).factorial := by
-      rw [show m + 1 + 3 = (m + 1 + 2) + 1 by ring, Nat.factorial_succ, Nat.factorial_succ,
-        Nat.factorial_succ]
-      ring
-    rw [show (3 : ℕ).factorial = 6 from rfl, show 4 + m - 3 = m + 1 by omega,
-      show 4 + m = m + 1 + 3 by ring, hf] at hc
-    have hnat : (m + 1 + 3).choose 3 * 6 = (4 + m) * (3 + m) * (2 + m) :=
-      Nat.eq_of_mul_eq_mul_right (Nat.factorial_pos (m + 1)) (by nlinarith [hc])
-    rw [show 4 + m = m + 1 + 3 by ring]
-    exact_mod_cast hnat
-  cast_nlinarith [sq_nonneg (m : ℝ), (m.cast_nonneg : (0 : ℝ) ≤ m)]
+  have hc : ((4 + m).descFactorial 3 : ℝ) = (Nat.factorial 3 : ℝ) * ((4 + m).choose 3 : ℝ) := by
+    exact_mod_cast Nat.descFactorial_eq_factorial_mul_choose (4 + m) 3
+  simp only [Nat.descFactorial_succ, Nat.descFactorial_zero, Nat.factorial,
+    show 4 + m - 2 = 2 + m by omega, show 4 + m - 1 = 3 + m by omega, Nat.sub_zero,
+    Nat.succ_eq_add_one, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one,
+    Nat.cast_zero] at hc
+  push_cast
+  have hdiff : 16 * ((2 + (m : ℝ)) * ((3 + m) * ((4 + m) * 1))) - (4 + m) ^ 3 * 6 =
+      128 * m + 72 * m ^ 2 + 10 * m ^ 3 := by ring
+  linarith [show (0 : ℝ) ≤ 128 * m + 72 * m ^ 2 + 10 * m ^ 3 by positivity]
 
 /-- **The triangle threshold, second moment, in terms of `n p`**: for `n ≥ 4` and `p > 0`,
 `G(n, p)` is triangle-free with probability at most `16 / (n p) ^ 3 + 48 / (n p)`. The second
@@ -339,8 +319,7 @@ theorem binomialRandom_real_cliqueFree_three_le {n : ℕ} (hn : 4 ≤ n) (p : I)
   have hC := pow_three_le_sixteen_mul_choose hn
   have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
   have hC0 : (0 : ℝ) < n.choose 3 := by exact_mod_cast Nat.choose_pos (by omega)
-  refine (binomialRandom_real_cliqueFree_three_le_choose (by omega) p hp).trans
-    (add_le_add ?_ ?_)
+  refine (binomialRandom_real_cliqueFree_three_le_choose (by omega) p hp).trans (add_le_add ?_ ?_)
   · rw [div_le_div_iff₀ (by positivity) (by positivity)]
     cast_nlinarith [hn, pow_pos hp 3]
   · rw [div_le_div_iff₀ (by positivity) (by positivity)]
@@ -354,9 +333,7 @@ theorem binomialRandom_real_not_cliqueFree_three_le (n : ℕ) (p : I) :
   rw [Fintype.card_fin, show (3 : ℕ).choose 2 = 3 from rfl]
   have h := Nat.choose_le_pow_div (α := ℝ) 3 n
   rw [show ((3 : ℕ).factorial : ℝ) = 6 by norm_num [Nat.factorial]] at h
-  calc (n.choose 3 : ℝ) * (p : ℝ) ^ 3
-      ≤ (n : ℝ) ^ 3 / 6 * (p : ℝ) ^ 3 := mul_le_mul_of_nonneg_right h (pow_nonneg p.property.1 _)
-    _ = (n * p) ^ 3 / 6 := by ring
+  exact (mul_le_mul_of_nonneg_right h (pow_nonneg p.property.1 _)).trans_eq (by ring)
 
 /-- **Below the triangle threshold** [Alon and Spencer, Section 4.4][AlonSpencer2016]: if
 `n p(n) → 0`, then `G(n, p(n))` contains a triangle with probability tending to `0`. -/
@@ -386,10 +363,9 @@ theorem tendsto_binomialRandom_real_cliqueFree_three {p : ℕ → I}
 to `1`. -/
 theorem tendsto_binomialRandom_real_not_cliqueFree_three_nhds_one {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => (n : ℝ) * p n) atTop atTop) :
-    Tendsto (fun n => G(Fin n, p n).real {G | ¬G.CliqueFree 3}) atTop (𝓝 1) := by
-  have h := (tendsto_binomialRandom_real_cliqueFree_three hp).const_sub 1
-  rw [sub_zero] at h
-  refine h.congr fun n => ?_
-  rw [← Set.compl_ofPred, probReal_compl_eq_one_sub (measurableSet_cliqueFree 3)]
+    Tendsto (fun n => G(Fin n, p n).real {G | ¬G.CliqueFree 3}) atTop (𝓝 1) :=
+  Cslib.ForMathlib.ProbabilityTheory.tendsto_probReal_one_of_compl_zero
+    (fun _ _ => Iff.rfl) (fun _ => measurableSet_cliqueFree 3)
+    (tendsto_binomialRandom_real_cliqueFree_three hp)
 
 end SimpleGraph
