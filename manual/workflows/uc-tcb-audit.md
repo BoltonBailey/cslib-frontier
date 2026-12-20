@@ -104,7 +104,10 @@ items:
    `deliver`, `release`, `arm`, `abort`) absent from push-model diagrams. Check a companion
    honest-run completeness theorem (e.g., `eval_exec_sigmaZKHonestEnv`,
    `eval_exec_pvwOT_honest_complete`, `eval_exec_pvwOT_honest_complete_ideal`), which rules out a never-delivering or always-aborting
-   protocol.
+   protocol. The [typed method examples](../../CslibFrontierTests/Crypto/UCFunctionalityMethods.lean)
+   show how to read the party and scheduling rules for commitment, OT and coin tossing.
+   For each example, a Lean proof identifies the entire functionality with its library definition.
+   In particular, compare what the scheduler can learn before delivery in OT and coin tossing.
 5. **Check setup locality and composition premises.** Confirm whether hybrids are local and
    simulator-programmable (`fcrs`, `fro`, `froDyadic`, `fcom`, `fauth`, `fauthDuplex`, `fke`, `fot`,
    `fsig`) or shared without interposition (`GlobalSetup`). For `Computational.oneChild_of_emulates`,
