@@ -58,9 +58,6 @@ private theorem length_jucSigSimCodec_eq (s : SigState) :
   rw [jucSigSimCodec_enc]
   rfl
 
-private theorem length_idealReply_back (b : SigBackR) :
-    (sigIdealNetPort.reply (Sum.inr b)).length = (sigBackPort.reply b).length + 1 := rfl
-
 private theorem length_back_signPending (o : Option (List Bool)) :
     (sigBackPort.reply (SigBackR.signPending o)).length =
       (encSilentOption encBits o).length + 2 :=
@@ -82,10 +79,10 @@ private theorem sigInputWordSize_reported_le (r : RoutedNetR SigOutput SigBackR)
   · simp [jucReported] at hx
   · simp [jucReported] at hx
   · obtain rfl : SigInput.sign msg = x := by simpa [jucReported] using hx
-    enc_len [length_idealReply_back, length_back_signPending, sigInputWordSize]
+    enc_len [length_sigIdealNetPort_reply_inr, length_back_signPending, sigInputWordSize]
   · simp [jucReported] at hx
   · obtain rfl : SigInput.verify pk msg sig = x := by simpa [jucReported] using hx
-    enc_len [length_idealReply_back, length_back_verifyPending, encSigVerifyTriple,
+    enc_len [length_sigIdealNetPort_reply_inr, length_back_verifyPending, encSigVerifyTriple,
       sigInputWordSize]
   · simp [jucReported] at hx
 

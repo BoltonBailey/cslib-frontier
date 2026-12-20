@@ -120,32 +120,19 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
         (((sigSim S κ C).handle q).run keys) =
       (fun r => (r, keys)) <$> simWord S limit keys q := by
   obtain ⟨pk, sk⟩ := keys
-  rcases q with p | (_ | _ | _)
-  · simp only [sigSim, simWord, simCall, StateT.run, ProbOracleComp.lowerWith, WordInterface.net,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-    refine bind_congr fun r => ?_
-    rcases r with _ | _ <;> rfl
-  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
+  rcases q with p | (_ | _ | _) <;>
+    simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
       WordInterface.net, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
-      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
-      WordInterface.net, ProbOracleComp.simulate_bind, map_eq_bind_pure_comp, bind_assoc,
-      pure_bind, Function.comp_def]
+      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def] <;>
     refine bind_congr fun r => ?_
-    rcases r with o | (b | (_ | msg) | v | _) <;>
+  · rcases r with _ | _ <;> rfl
+  · rcases r with o | (b | (_ | msg) | v | _) <;>
       simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map,
-        signRequest, Option.elim_none, Option.elim_some, bind_pure_comp, map_pure, map_bind,
-        Functor.map_map]
-  · simp only [sigSim, simWord, simTick, simCall, StateT.run, ProbOracleComp.lowerWith,
-      WordInterface.net, ProbOracleComp.simulate_bind, map_eq_bind_pure_comp, bind_assoc,
-      pure_bind, Function.comp_def]
-    refine bind_congr fun r => ?_
-    rcases r with o | (b | m | (_ | ⟨pk', msg, sig⟩) | _) <;>
-      simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map,
-        verifyRequest, Option.elim_none, Option.elim_some, bind_pure_comp, map_pure,
-        Functor.map_map]
+        ProbOracleComp.simulate_sample, ProbOracleComp.simulate_map, uc_sig_simps,
+        Option.elim_none, Option.elim_some, bind_pure_comp, map_pure, map_bind, Functor.map_map]
+  · rcases r with o | (b | m | (_ | ⟨pk', msg, sig⟩) | _) <;>
+      simp only [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map, uc_sig_simps,
+        Option.elim_none, Option.elim_some, bind_pure_comp, map_pure, Functor.map_map]
 
 /-! ### Polynomial-time pieces -/
 
@@ -250,11 +237,10 @@ theorem sigSim_isReplyBounded (S : WordSignatureScheme) :
   · supp_cases hr [simWord, simCall, queryNet, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] with
       ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
-    refine le_trans ?_ (Nat.add_le_add_right (hfit p (Sum.inl i) w) 1)
-    dsimp only [WordInterface.net]
-    rcases sigIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | b
-    · exact Nat.le_succ _
-    · exact Nat.le_add_left 1 _
+    have := hfit p (Sum.inl i) w
+    dsimp only [WordInterface.net] at this ⊢
+    rcases hr' : sigIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | b <;>
+      simp only [hr', simPartyReply, uc_sig_simps] at this ⊢ <;> omega
   · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
     exact Nat.le_add_left 1 _
 

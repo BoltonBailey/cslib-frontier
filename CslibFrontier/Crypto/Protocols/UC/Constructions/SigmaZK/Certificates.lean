@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -160,18 +158,11 @@ private theorem queryPayloadPred_decode (decX : Decoder encX) (decW : Decoder en
   | inl _ => trivial
   | inr r =>
     rw [h] at hb
-    rcases r with (_ | _ | ⟨x, t⟩ | _ | _) | (⟨i, e | _ | _⟩ | _)
-    · trivial
-    · trivial
+    rcases r with (_ | _ | ⟨x, t⟩ | _ | _) | (⟨i, e | _ | _⟩ | _) <;> try trivial
     · exact
         ⟨(length_encX_le_sigmaZKRealNetPort_deliverCommit decX decW decT decE decZ x t).trans hb,
          (length_encT_le_sigmaZKRealNetPort_deliverCommit decX decW decT decE decZ x t).trans hb⟩
-    · trivial
-    · trivial
     · exact (length_encE_le_sigmaZKRealNetPort_commit decX decW decT decE decZ i e).trans hb
-    · trivial
-    · trivial
-    · trivial
 
 private theorem sigmaZKSimCertificate_handle (cfg : SigmaZKParams W X T E Z)
     [DecidableEq X] [DecidableEq T] [DecidableEq Z] (simComp : ℕ → X → E → ProbComp (T × Z))

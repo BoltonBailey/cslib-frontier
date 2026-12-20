@@ -184,23 +184,20 @@ private theorem ensureProverCommit_isQueryBounded (κ b : ℕ)
     (p : ZKProverState W X T (cfg.proto κ).State Z) :
     OracleComp.IsQueryBounded (ensureProverCommit cfg κ p) (b + 1) := by
   cases p with
-  | idle | sentCommit _ _ _ _ | sentResp _ _ _ => exact .pure _ _
   | ready x w =>
-    refine ((isQueryBounded_extQuery _).bind (m := b) fun r => ?_).mono (by omega)
-    cases r with
-    | none => exact .pure _ _
-    | some _ => exact (Machine.isQueryBounded_sample (hb w x)).bind_pure
+    refine ((isQueryBounded_extQuery _).bind (m := b) fun
+      | none => .pure _ _
+      | some _ => (Machine.isQueryBounded_sample (hb w x)).bind_pure).mono (by omega)
+  | _ => exact .pure _ _
 
 private theorem ensureProverResp_isQueryBounded (κ : ℕ)
     (p : ZKProverState W X T (cfg.proto κ).State Z) :
     OracleComp.IsQueryBounded (ensureProverResp cfg κ p) 1 := by
   cases p with
-  | idle | ready _ _ | sentResp _ _ _ => exact .pure _ _
-  | sentCommit x w t st =>
-    refine (isQueryBounded_extQuery _).bind (m := 0) fun r => ?_
-    cases r with
-    | none => exact .pure _ 0
-    | some o => cases o <;> exact .pure _ 0
+  | sentCommit _ _ _ _ =>
+    exact (isQueryBounded_extQuery _).bind (m := 0) fun
+      | none | some .receipt | some (.opened _) => .pure _ 0
+  | _ => exact .pure _ _
 
 /-- The commit-challenge-first `fcomVal 1 E`-hybrid protocol for `cfg`. Computable whenever
 `sampleCommit` and `sampleChallenge` are computable; prover `0` and verifier `1` hold disjoint
@@ -289,32 +286,33 @@ theorem sigmaZKHybrid_isBounded_at [DecidableRel cfg.rel] [DecidableEq X] [Decid
     (hCh : (cfg.sampleChallenge κ).IsQueryBounded qCh) :
     ∀ C, (sigmaZKHybrid cfg κ C).IsBounded (qCom + qCh + 2) := fun _ => by
   refine ⟨.pure _ _, fun q ⟨p, v⟩ => ?_⟩
-  rcases q with ⟨i, inp⟩ | oq
-  · dsimp only [sigmaZKHybrid, StateT.run]
-    split_ifs <;> try exact .pure _ _
-    · cases inp <;> cases p <;> dsimp only <;> try exact .pure _ _
+  rcases q with ⟨i, inp⟩ | oq <;> dsimp only [sigmaZKHybrid, StateT.run]
+  · split_ifs <;> try exact .pure _ _
+    · cases inp <;> cases p <;> try exact .pure _ _
+      dsimp only
       split_ifs <;> exact .pure _ _
     · cases inp <;> cases v <;> try exact .pure _ _
       rename_i ox
       cases ox <;> exact .pure _ _
   · cases oq <;> dsimp only [sigmaZKHybrid, StateT.run] <;> split <;> try exact .pure _ _
-    · cases v <;> dsimp only <;> try exact .pure _ _
+    · cases v <;> try exact .pure _ _
       exact ((Machine.isQueryBounded_sample hCh).bind fun _ =>
         (isQueryBounded_extQuery _).bind_pure).mono (by omega)
     · exact (ensureProverCommit_isQueryBounded cfg κ _ hCom p).bind_pure.mono (by omega)
-    · cases v <;> dsimp only <;> try exact .pure _ _
+    · cases v <;> try exact .pure _ _
+      dsimp only
       split
       · exact (isQueryBounded_extQuery _).bind_pure.mono (by omega)
-      · refine ((ensureProverCommit_isQueryBounded cfg κ _ hCom p).bind (m := 1)
-          fun _ => ?_).mono (by omega)
-        split
-        · exact (isQueryBounded_extQuery _).bind_pure
-        · exact .pure _ _
+      · exact ((ensureProverCommit_isQueryBounded cfg κ _ hCom p).bind (m := 1) fun _ => by
+          split
+          · exact (isQueryBounded_extQuery _).bind_pure
+          · exact .pure _ _).mono (by omega)
     · exact (ensureProverResp_isQueryBounded cfg κ p).bind_pure.mono (by omega)
-    · cases v <;> dsimp only <;> try exact .pure _ _
+    · cases v <;> try exact .pure _ _
+      dsimp only
       split <;> try exact .pure _ _
-      refine ((ensureProverResp_isQueryBounded cfg κ p).bind (m := 0) fun _ => ?_).mono (by omega)
-      split <;> exact .pure _ _
+      exact ((ensureProverResp_isQueryBounded cfg κ p).bind (m := 0) fun _ => by
+        split <;> exact .pure _ _).mono (by omega)
 
 /-- Call budget of `sigmaZKHybrid cfg` over all states (including unreachable ones). -/
 theorem sigmaZKHybrid_polyBounded [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
@@ -401,7 +399,7 @@ private theorem simEnsureTranscript_isQueryBounded (simComp : ℕ → X → E �
   | none =>
     cases s.fcom with
     | idle => exact .pure _ _
-    | active e ph =>
+    | active e _ =>
       dsimp only
       split_ifs <;> try exact .pure _ _
       have hpoll : OracleComp.IsQueryBounded (pollFzkMembership (W := W) (X := X)) 1 :=
@@ -484,29 +482,25 @@ theorem sigmaZKSim_polyBounded [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     {simComp : ℕ → X → E → ProbComp (T × Z)} {pCh pSim : Polynomial ℕ}
     (hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (pCh.eval κ))
     (hSim : ∀ κ x e, (simComp κ x e).IsQueryBounded (pSim.eval κ)) :
-    (sigmaZKSim cfg simComp).PolyBounded (pCh + pSim + 2) := by
-  intro κ C
-  have hbd : (pCh + pSim + 2).eval κ = pCh.eval κ + pSim.eval κ + 2 := by
-    simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
-  rw [hbd]
+    (sigmaZKSim cfg simComp).PolyBounded (pCh + pSim + 2) := fun κ _ => by
+  simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
   refine ⟨.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨_, _⟩ | (oq | rq)
-  · exact .pure _ _
-  · cases oq <;> dsimp only [sigmaZKSim, StateT.run] <;> split <;> try exact .pure _ _
-    · cases s.verifier <;> dsimp only <;> try exact .pure _ _
-      exact (Machine.isQueryBounded_sample (hCh κ)).bind_pure.mono (by omega)
-    · exact (simEnsureTranscript_isQueryBounded simComp κ _ (hSim κ) s).bind_pure.mono (by omega)
-    · cases s.verifier <;> dsimp only <;> try exact .pure _ _
-      split <;> try exact .pure _ _
-      refine ((simEnsureTranscript_isQueryBounded (W := W) simComp κ _ (hSim κ) s).bind (m := 0)
-        fun _ => ?_).mono (by omega)
-      split <;> exact .pure _ _
-    · cases s.verifier <;> dsimp only <;> try exact .pure _ _
-      split_ifs <;> try exact .pure _ _
-      · exact ((isQueryBounded_extQuery _).bind fun _ =>
-          (isQueryBounded_extQuery _).bind_pure).mono (by omega)
-      · exact (isQueryBounded_extQuery _).bind_pure.mono (by omega)
-  · exact .pure _ _
+  rcases q with ⟨_, _⟩ | (oq | _) <;> try exact .pure _ _
+  cases oq <;> dsimp only [sigmaZKSim, StateT.run] <;> split <;> try exact .pure _ _
+  · cases s.verifier <;> try exact .pure _ _
+    exact (Machine.isQueryBounded_sample (hCh κ)).bind_pure.mono (by omega)
+  · exact (simEnsureTranscript_isQueryBounded simComp κ _ (hSim κ) s).bind_pure.mono (by omega)
+  · cases s.verifier <;> try exact .pure _ _
+    dsimp only
+    split <;> try exact .pure _ _
+    exact ((simEnsureTranscript_isQueryBounded (W := W) simComp κ _ (hSim κ) s).bind (m := 0)
+      fun _ => by split <;> exact .pure _ _).mono (by omega)
+  · cases s.verifier <;> try exact .pure _ _
+    dsimp only
+    split_ifs <;> try exact .pure _ _
+    · exact ((isQueryBounded_extQuery _).bind fun _ =>
+        (isQueryBounded_extQuery _).bind_pure).mono (by omega)
+    · exact (isQueryBounded_extQuery _).bind_pure.mono (by omega)
 
 end Simulator
 

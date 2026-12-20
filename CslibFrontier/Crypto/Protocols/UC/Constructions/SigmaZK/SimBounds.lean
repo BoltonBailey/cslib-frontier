@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -92,6 +91,7 @@ private def decFcom {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
     Decoder (encFcom encE) :=
   (Decoder.option (Decoder.pair decE decPhase)).mapEquiv fcomEquiv
 
+@[local grind =]
 private theorem length_encFcom {E : Type} (encE : E ↪ List Bool) (fc : ValComState E) :
     (encFcom encE fc).length = match fc with
       | .idle => 0
@@ -130,6 +130,7 @@ private def decVer {X T E : Type} {encX : X ↪ List Bool} {encT : T ↪ List Bo
   (Decoder.option (Decoder.sum (Decoder.option decX)
     (Decoder.pair decE (Decoder.option (Decoder.pair decX decT))))).mapEquiv verEquiv
 
+@[local grind =]
 private theorem length_encVer {X T E : Type} (encX : X ↪ List Bool) (encT : T ↪ List Bool)
     (encE : E ↪ List Bool) (v : ZKVerifierState X T E) :
     (encVer encX encT encE v).length = match v with
@@ -200,11 +201,12 @@ def decPaddedRep {X T E Z : Type} {encX : X ↪ List Bool} {encT : T ↪ List Bo
   inj' s₁ s₂ h := by
     have hp := (encPaddedRep encX encT encE encZ).injective h
     simp only [Prod.mk.injEq] at hp
-    rcases hp with ⟨hrs, hfc, hv, htl⟩
-    rcases s₁ with ⟨fc₁, _, tr₁, _⟩; rcases s₂ with ⟨_, _, tr₂, _⟩
-    dsimp only at hrs hfc hv htl; subst hrs hfc hv
-    congr; cases fc₁ <;> cases tr₁ <;> cases tr₂ <;> simp only [stateTail, reduceCtorEq,
-      Sum.inr.injEq, Option.some.injEq] at htl ⊢ <;> exact htl
+    rcases s₁ with ⟨fc₁, _, tr₁, _⟩
+    rcases s₂ with ⟨_, _, tr₂, _⟩
+    rcases hp with ⟨rfl, rfl, rfl, htl⟩
+    congr
+    cases fc₁ <;> cases tr₁ <;> cases tr₂ <;>
+      simp only [stateTail, reduceCtorEq, Sum.inr.injEq, Option.some.injEq] at htl ⊢ <;> exact htl
 
 /-- Pre-padded `WordCodec` for `SigmaZKSimState`. On off-image words (for example, an active
 commitment encoded with an empty unary pad), `enc (decode w)` can be polynomially longer than `w`
@@ -226,6 +228,7 @@ requires only polynomial time and `preserve` quantifies over image states. -/
     rw [hd]
     rcases s with ⟨_ | ⟨_, _⟩, _, _ | ⟨_, _, _⟩, _⟩ <;> rfl
 
+@[local grind =]
 private theorem length_encSimState {X T E Z : Type} (padK ds : ℕ)
     (encX : X ↪ List Bool) (encT : T ↪ List Bool) (encE : E ↪ List Bool) (encZ : Z ↪ List Bool)
     (s : SigmaZKSimState X T E Z) :
@@ -380,44 +383,45 @@ theorem SimRel.trans {B : SimBounds cfg simComp decX decW encT encE encZ}
     {p : PPTParam 2} {mw : ℕ} {s0 s1 s2 : SigmaZKSimState X T E Z}
     (h01 : SimRel B p mw s0 s1) (h12 : SimRel B p mw s1 s2) : SimRel B p mw s0 s2 where
   fcom := by
-    have hf1 := h01.fcom; have hf2 := h12.fcom
+    have hf1 := h01.fcom
+    have hf2 := h12.fcom
     cases h2 : s2.fcom <;> rw [h2] at hf2
-    · rw [hf2] at hf1; exact hf1
+    · rwa [hf2] at hf1
     · rcases hf2 with ⟨_, h1⟩ | ⟨h1, hle⟩ <;> rw [h1] at hf1
       · exact hf1
       · exact .inr ⟨hf1, hle⟩
   ver := by
-    have hv1 := h01.ver; have hv2 := h12.ver
-    rcases h2 : s2.verifier with _ | _ | ⟨_, _, _⟩ | (_ | _) <;> rw [h2] at hv2
-    · trivial
+    have hv1 := h01.ver
+    have hv2 := h12.ver
+    rcases h2 : s2.verifier with _ | _ | ⟨_, _, _⟩ | (_ | _) <;> rw [h2] at hv2 <;> try trivial
     · rcases hv2 with h1 | hle
-      · rw [h1] at hv1; exact hv1
+      · rwa [h1] at hv1
       · exact .inr hle
     · rcases hv2 with h1 | ⟨h1 | hle, hx, ht⟩
-      · rw [h1] at hv1; exact hv1
-      · rw [h1] at hv1; exact .inr ⟨hv1, hx, ht⟩
+      · rwa [h1] at hv1
+      · rw [h1] at hv1
+        exact .inr ⟨hv1, hx, ht⟩
       · exact .inr ⟨.inr hle, hx, ht⟩
-    · trivial
     · rcases hv2 with ⟨e, t, h1⟩ | h1 | hle
       · rw [h1] at hv1
-        rcases hv1 with h0 | ⟨_, hx, _⟩
-        · exact .inl ⟨e, t, h0⟩
-        · exact .inr (.inr hx)
-      · rw [h1] at hv1; exact hv1
+        exact hv1.elim (fun h0 => .inl ⟨e, t, h0⟩) fun ⟨_, hx, _⟩ => .inr (.inr hx)
+      · rwa [h1] at hv1
       · exact .inr (.inr hle)
   simTr := by
-    have ht1 := h01.simTr; have ht2 := h12.simTr
-    rcases h2 : s2.simTranscript with _ | ⟨x, t, z⟩ <;> rw [h2] at ht2
-    · rw [ht2] at ht1; exact ht1
+    have ht1 := h01.simTr
+    have ht2 := h12.simTr
+    rcases h2 : s2.simTranscript with _ | ⟨_, _, _⟩ <;> rw [h2] at ht2
+    · rwa [ht2] at ht1
     · rcases ht2 with h1 | ⟨h1, hx, e, ph, hfc, hbd⟩ <;> rw [h1] at ht1
       · rcases ht1 with h0 | ⟨h0, hx, e, ph, hfc1, hbd⟩
         · exact .inl h0
-        · refine .inr ⟨h0, hx, e, ?_⟩
-          have hf2 := h12.fcom
+        · have hf2 := h12.fcom
           cases hf : s2.fcom <;> rw [hf] at hf2
           · simp [hfc1] at hf2
           · rcases hf2 with ⟨_, heq⟩ | ⟨heq, _⟩
-            · rw [hfc1] at heq; cases heq; exact ⟨_, rfl, hbd⟩
+            · rw [hfc1] at heq
+              cases heq
+              exact .inr ⟨h0, hx, e, _, rfl, hbd⟩
             · simp [hfc1] at heq
       · exact .inr ⟨ht1, hx, e, ph, hfc, hbd⟩
 
@@ -428,27 +432,21 @@ theorem length_encSimState_of_rel {B : SimBounds cfg simComp decX decW encT encE
       (encSimState B.padK B.ds encX encT encE encZ s0).length + B.growth p mw := by
   have hfc : (encFcom encE s.fcom).length ≤
       (encFcom encE s0.fcom).length + 2 * (B.chCap p.secParam + mw) + 9 := by
-    have hf := h.fcom; cases hs : s.fcom <;> rw [hs] at hf
-    · simp [length_encFcom]
-    · rcases hf with ⟨_, h0⟩ | ⟨h0, hle⟩ <;> simp [length_encFcom, h0] <;> omega
+    have hf := h.fcom
+    cases hs : s.fcom <;> rw [hs] at hf
+    · grind
+    · rcases hf with ⟨_, h0⟩ | ⟨h0, hle⟩ <;> grind
   have hv : (encVer encX encT encE s.verifier).length ≤
       (encVer encX encT encE s0.verifier).length + 2 * B.chCap p.secParam + 3 * mw + 5 := by
-    have hvr := h.ver; rcases hs : s.verifier with _ | _ | ⟨_, _, _⟩ | (_ | _) <;> rw [hs] at hvr
-    · simp [length_encVer]
-    · rcases hvr with h0 | hle
-      · simp [length_encVer, h0]; omega
-      · simp [length_encVer]; omega
-    · rcases hvr with h0 | ⟨h0 | hle, hx, ht⟩
-      · simp [length_encVer, h0]; omega
-      · simp [length_encVer, h0]; omega
-      · simp [length_encVer]; omega
-    · simp [length_encVer]
-    · rcases hvr with ⟨_, _, h0⟩ | h0 | hx
-      · simp [length_encVer, h0]; omega
-      · simp [length_encVer, h0]; omega
-      · simp [length_encVer]; omega
-  have hpad : ∀ e, (encE e).length ≤ B.chCap p.secParam + mw →
-      padLen B.padK B.ds encE e ≤ B.padK * (B.chCap p.secParam + mw) ^ B.ds := fun _ hle =>
+    have hvr := h.ver
+    rcases hs : s.verifier with _ | _ | ⟨_, _, _⟩ | (_ | _) <;> rw [hs] at hvr
+    · grind
+    · rcases hvr with h0 | hle <;> grind
+    · rcases hvr with h0 | ⟨h0 | hle, hx, ht⟩ <;> grind
+    · grind
+    · rcases hvr with ⟨_, _, h0⟩ | h0 | hx <;> grind
+  have hpad {e} (hle : (encE e).length ≤ B.chCap p.secParam + mw) :
+      padLen B.padK B.ds encE e ≤ B.padK * (B.chCap p.secParam + mw) ^ B.ds :=
     Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hle _)
   have htl : (match s.simTranscript with
         | some (x, t, z) => 2 * (encX x).length + (encProd encT encZ (t, z)).length + 2
@@ -458,28 +456,35 @@ theorem length_encSimState_of_rel {B : SimBounds cfg simComp decX decW encT encE
         | none => match s0.fcom with | .idle => 1 | .active e _ => padLen B.padK B.ds encE e + 1) +
         (2 * B.xCap p.replyBound + B.simBase p.secParam p.replyBound +
           B.padK * (B.chCap p.secParam + mw) ^ B.ds + 2) := by
-    have ht := h.simTr; have hf := h.fcom
+    have ht := h.simTr
+    have hf := h.fcom
     rcases hst : s.simTranscript with _ | ⟨_, _, _⟩ <;> rw [hst] at ht
     · rcases hsf : s.fcom with _ | ⟨e, _⟩
-      · simp only [ht]; cases s0.fcom <;> dsimp only <;> omega
-      · rw [hsf] at hf; rcases hf with ⟨_, h0⟩ | ⟨h0, hle⟩
-        · simp only [ht, h0]; omega
-        · have := hpad e hle; simp only [ht, h0]; omega
+      · cases s0.fcom <;> grind
+      · rw [hsf] at hf
+        rcases hf with ⟨_, h0⟩ | ⟨h0, hle⟩
+        · grind
+        · have := hpad hle
+          grind
     · rcases ht with h0 | ⟨h0, hx, e, _, hsf, hbd⟩
-      · simp only [h0]; omega
-      · rw [hsf] at hf; rcases hf with ⟨_, hfc0⟩ | ⟨hfc0, hle⟩
-        · simp only [h0, hfc0]; omega
-        · have := hpad e hle; simp only [h0, hfc0]; omega
-  rw [length_encSimState, length_encSimState]; unfold SimBounds.growth; omega
+      · grind
+      · rw [hsf] at hf
+        rcases hf with ⟨_, hfc0⟩ | ⟨hfc0, hle⟩
+        · grind
+        · have := hpad hle
+          grind
+  unfold SimBounds.growth
+  grind
 
 private theorem length_encSimState_ge_six (padK ds : ℕ)
     (encX : X ↪ List Bool) (encT : T ↪ List Bool) (encE : E ↪ List Bool) (encZ : Z ↪ List Bool)
     (s : SigmaZKSimState X T E Z) :
     6 ≤ (encSimState padK ds encX encT encE encZ s).length := by
-  rw [length_encSimState]
   rcases s.simTranscript with _ | ⟨_, _, _⟩
-  · cases s.fcom <;> dsimp only <;> omega
-  · dsimp only; omega
+  · cases s.fcom <;> grind
+  · grind
+
+local grind_pattern length_encSimState_ge_six => (encSimState padK ds encX encT encE encZ s).length
 
 private theorem simEnsureTranscript_rel (B : SimBounds cfg simComp decX decW encT encE encZ)
     (p : PPTParam 2) (mw : ℕ) (s : SigmaZKSimState X T E Z)
@@ -537,16 +542,19 @@ private theorem simEnsureResp_rel (B : SimBounds cfg simComp decX decW encT encE
     SimRel B p mw s (simEnsureResp s).2 ∧ (simEnsureResp s).2.verifier = s.verifier ∧
       (∀ z, (simEnsureResp s).1 = some z →
         ∃ x t, (simEnsureResp s).2.simTranscript = some (x, t, z)) := by
-  dsimp only [simEnsureResp]; split_ifs
+  dsimp only [simEnsureResp]
+  split_ifs
   · refine ⟨SimRel.refl B p mw s, rfl, fun z hz => ?_⟩
-    rcases htr : s.simTranscript with _ | ⟨x, t, z'⟩ <;> rw [htr] at hz
+    rcases htr : s.simTranscript with _ | ⟨x, t, _⟩ <;> rw [htr] at hz
     · cases hz
-    · cases hz; exact ⟨x, t, rfl⟩
-  · rcases htr : s.simTranscript with _ | ⟨x, t, z'⟩
+    · cases hz
+      exact ⟨x, t, rfl⟩
+  · rcases htr : s.simTranscript with _ | ⟨x, t, _⟩
     · exact ⟨SimRel.refl B p mw s, rfl, fun _ h => by cases h⟩
     · rcases hfc : s.fcom with _ | ⟨_, ph⟩
       · exact ⟨SimRel.refl B p mw s, rfl, fun _ h => by cases h⟩
-      · dsimp only; split_ifs
+      · dsimp only
+        split_ifs
         · exact ⟨⟨by rw [hfc]; exact .inl ⟨ph, rfl⟩, (SimRel.refl B p mw s).ver,
             by rw [htr]; exact .inl rfl⟩, rfl, fun _ h => by cases h; exact ⟨x, t, rfl⟩⟩
         · exact ⟨SimRel.refl B p mw s, rfl, fun _ h => by cases h⟩
@@ -560,49 +568,38 @@ private theorem simStep_valCom_bounds (decT : Decoder encT) (decE : Decoder encE
     SimRel B p mw s { s with fcom := res.2 } ∧
       ((sigmaZKRealNetPort decX decW decT decE decZ).reply (.inr (.inr res.1))).length ≤
         (encSimState B.padK B.ds encX encT encE encZ { s with fcom := res.2 }).length := by
-  dsimp only; refine ⟨⟨?_, (SimRel.refl B p mw s).ver, ?_⟩, ?_⟩
+  dsimp only
+  refine ⟨⟨?_, (SimRel.refl B p mw s).ver, ?_⟩, ?_⟩
   · rcases rq with ⟨_, cx⟩ | bq <;> dsimp only [ValComState.stepRouted]
     · split_ifs
       · rcases cx with _ | _ | _ <;> dsimp only [ValComState.stepInput] <;> split_ifs <;>
-          rcases s.fcom with _ | ⟨_, ph0⟩ <;>
-          simp [ValComState.committed, ValComState.applyOpen]
-        dsimp [queryPayloadPred] at hreq; omega
+          rcases s.fcom with _ | ⟨_, _⟩ <;> simp [ValComState.committed, ValComState.applyOpen]
+        dsimp [queryPayloadPred] at hreq
+        omega
       · exact (SimRel.refl B p mw s).fcom
-    · rcases bq with _ | _ | _ <;> rcases s.fcom with _ | ⟨_, ph0⟩ <;>
+    · rcases bq with _ | _ | _ <;> rcases s.fcom with _ | ⟨_, _⟩ <;>
         dsimp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit,
           ValComState.applyDeliverOpen] <;>
         (try split_ifs) <;> simp
   · rcases s.simTranscript with _ | ⟨_, _, _⟩ <;> simp
-  · have hlen := length_encSimState B.padK B.ds encX encT encE encZ
-      { s with fcom := (ValComState.stepRouted 1 p.corrupted rq s.fcom).2 }
-    rcases rq with ⟨_, cx⟩ | bq <;> dsimp only [ValComState.stepRouted] at hlen ⊢
-    · split_ifs at hlen ⊢
-      · rcases cx with _ | _ | _ <;> dsimp only [ValComState.stepInput] at hlen ⊢ <;>
-          split_ifs at hlen ⊢ <;> rcases hfc : s.fcom with _ | ⟨_, _⟩ <;>
-          dsimp only [sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, WordPort.sum,
-            ValComState.receiverView] at hlen ⊢ <;> (try split_ifs) <;>
-          simp [valComPartyPort, length_encFcom, hfc] at hlen ⊢ <;> omega
-      · simp [sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, WordPort.sum] at hlen ⊢; omega
-    · cases bq with
-      | query =>
-        rcases hfc : s.fcom with _ | ⟨_, _⟩ <;>
-          dsimp only [ValComState.stepBackdoor, ValComState.backdoorView, sigmaZKRealNetPort,
-            sigmaZKRawNetPort, valComNetPort, WordPort.sum] at hlen ⊢ <;>
-          (try split_ifs) <;>
-          simp [length_valComBackPort_reply, length_encFcom, hfc] at hlen ⊢ <;> omega
-      | deliverCommit =>
-        cases s.fcom <;>
-          simp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit,
-            sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, WordPort.sum] <;>
-          exact le_trans (by simp [valComBackPort])
-            (length_encSimState_ge_six B.padK B.ds encX encT encE encZ _)
-      | deliverOpen =>
-        cases s.fcom <;>
-          simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen,
-            sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, WordPort.sum] <;>
-          (try split_ifs) <;>
-          exact le_trans (by simp [valComBackPort])
-            (length_encSimState_ge_six B.padK B.ds encX encT encE encZ _)
+  · have hrep (r : RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :
+        ((sigmaZKRealNetPort decX decW decT decE decZ).reply (.inr (.inr r))).length =
+          r.elim (fun o => ((valComBackPort decE).reply o).length + 3)
+            (fun o => ((valComBackPort decE).reply o).length + 3) := by
+      cases r <;> rfl
+    rw [hrep]
+    rcases rq with ⟨_, cx⟩ | bq <;> dsimp only [ValComState.stepRouted]
+    · split_ifs
+      · rcases cx with _ | _ | _ <;> dsimp only [ValComState.stepInput] <;> split_ifs <;>
+          rcases hfc : s.fcom with _ | ⟨_, _⟩ <;>
+          dsimp only [ValComState.receiverView] <;> (try split_ifs) <;>
+          simp only [Sum.elim_inl, length_valComBackPort_reply] <;> grind
+      · simp only [Sum.elim_inl, length_valComBackPort_reply]
+        grind
+    · rcases bq with _ | _ | _ <;> rcases hfc : s.fcom with _ | ⟨_, _⟩ <;>
+        dsimp only [ValComState.stepBackdoor, ValComState.backdoorView,
+          ValComState.applyDeliverCommit, ValComState.applyDeliverOpen] <;>
+        (try split_ifs) <;> simp only [Sum.elim_inr, length_valComBackPort_reply] <;> grind
 
 private theorem simStep_deliverCommit_rel [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     (B : SimBounds cfg simComp decX decW encT encE encZ) (p : PPTParam 2) (mw : ℕ)
@@ -709,8 +706,7 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     hr.trans (length_encSimState_ge_six B.padK B.ds encX encT encE encZ st)
   have hraw {r : SigmaZKNetR X T Z}
       (hr : ((sigmaZKNetPort decX decT decZ).reply r).length ≤ 4) :=
-    hsmall (r := .inr (.inl r)) (by
-      simp [sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum] at hr ⊢; omega)
+    hsmall (r := .inr (.inl r)) (Nat.add_le_add_right hr 2)
   rcases q with ⟨_, _⟩ | oq | rq
   · supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact ⟨SimRel.refl B p mw s, hsmall (by
@@ -740,7 +736,8 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
         apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_pure]
         with ⟨-, rfl⟩ | ⟨-, rfl⟩
       · exact ⟨SimRel.refl B p mw s, hraw (by simp) s⟩
-      · obtain ⟨hrRel, _, hrTr⟩ := simEnsureResp_rel B p mw s; refine ⟨hrRel, ?_⟩
+      · obtain ⟨hrRel, _, hrTr⟩ := simEnsureResp_rel B p mw s
+        refine ⟨hrRel, ?_⟩
         rcases hm : (simEnsureResp s).1 with _ | z
         · exact hraw (by simp) _
         · obtain ⟨x, t, hz⟩ := hrTr z hm

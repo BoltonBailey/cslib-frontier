@@ -71,24 +71,20 @@ private theorem sigForgeMachine_isExtQueryBounded_one (S : WordSignatureScheme) 
 private theorem sigHybrid_isBounded_one (κ : ℕ) (C : Finset (Fin 2)) :
     (sigHybrid.toMachine κ C).IsBounded 1 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
-  rcases q with ⟨i, inp⟩ | netq
+  rcases q with ⟨_, _⟩ | (_ | _ | _)
   · exact (OracleComp.IsCostBounded.query _).bind_pure
-  · cases netq with
-    | tickKeyGen =>
-      dsimp only [HybridFunctionality.toMachine, sigHybrid, StateT.run]
-      split_ifs
-      · exact (OracleComp.IsCostBounded.query _).bind_pure
-      · exact OracleComp.IsCostBounded.pure _ 1
-    | tickSign =>
-      dsimp only [HybridFunctionality.toMachine, sigHybrid, StateT.run]
-      cases s.pendingSign with
-      | none => exact OracleComp.IsCostBounded.pure _ 1
-      | some msg => exact (OracleComp.IsCostBounded.query _).bind_pure
-    | tickVerify =>
-      dsimp only [HybridFunctionality.toMachine, sigHybrid, StateT.run]
-      cases s.pendingVerify with
-      | none => exact OracleComp.IsCostBounded.pure _ 1
-      | some v => exact (OracleComp.IsCostBounded.query _).bind_pure
+  · dsimp only [HybridFunctionality.toMachine, sigHybrid, StateT.run]
+    split_ifs
+    · exact (OracleComp.IsCostBounded.query _).bind_pure
+    · exact OracleComp.IsCostBounded.pure _ 1
+  · dsimp only [HybridFunctionality.toMachine, sigHybrid, StateT.run]
+    cases s.pendingSign with
+    | none => exact OracleComp.IsCostBounded.pure _ 1
+    | some _ => exact (OracleComp.IsCostBounded.query _).bind_pure
+  · dsimp only [HybridFunctionality.toMachine, sigHybrid, StateT.run]
+    cases s.pendingVerify with
+    | none => exact OracleComp.IsCostBounded.pure _ 1
+    | some _ => exact (OracleComp.IsCostBounded.query _).bind_pure
 
 /-- `1:1` query upper bound for `ucForger`: whenever `Z κ z` makes at most `q` UC queries
 for every `z ∈ (draw κ).eval.support`, `ucForger S C Z draw κ pk` makes at most `q` signing
@@ -109,13 +105,21 @@ theorem isQueryBounded_ucForger (S : WordSignatureScheme) (C : Finset (Fin 2))
     (sigForgeMachine_isExtQueryBounded_one S pk) hlink {}
   simpa only [Nat.one_mul] using hrun.bind_pure
 
+private theorem isQueryBounded_three_bind {ι α : Type} {spec : ι → Type}
+    {q₁ q₂ q₃ : ι} {k : spec q₃ → ProbOracleComp spec α} {n : ℕ}
+    (hk : ∀ r, (k r).IsQueryBounded n) :
+    (do let _ ← ProbOracleComp.query q₁
+        let _ ← ProbOracleComp.query q₂
+        let r ← ProbOracleComp.query q₃
+        k r).IsQueryBounded (n + 3) :=
+  ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
+    ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
+      ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun r => hk r
+
 private theorem sigForgerSignHandler_isQueryBounded_three (req : Unit × List Bool)
     (log : List (List Bool)) :
     (sigForgerSignHandler req log).IsQueryBounded 3 :=
-  ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-    ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-      ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+  isQueryBounded_three_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- `3 * q + 6` query upper bound for `sigForgerEnv forger`: key generation uses `3` UC
 queries, each signing query translates via `sigForgerSignHandler` into `3` UC queries, and final
@@ -124,33 +128,22 @@ theorem sigForgerEnv_isQueryBounded (forger : Forger) (κ q : ℕ)
     (hf : ∀ pk, (forger κ pk).IsQueryBounded q) (z : List Bool) :
     (sigForgerEnv forger κ z).IsQueryBounded (3 * q + 6) := by
   dsimp only [sigForgerEnv]
-  refine ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-    ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-      ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun keyReply => ?_
-  cases keyReply with
-  | none => exact OracleComp.IsCostBounded.pure _ _
-  | some kout =>
-    cases kout with
-    | signature _ | verified _ =>
-      exact OracleComp.IsCostBounded.pure _ _
-    | key pk =>
-      have hmul : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 3))
-          (forger κ pk) (3 * q) := by
-        rw [Nat.mul_comm]
-        exact (hf pk).mul_of_le (cost' := Sum.elim (fun _ => 0) (fun _ => 3)) fun x => by
-          cases x <;> simp
-      have hloop : ((OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            sigForgerSignHandler) (forger κ pk)).run []).IsQueryBounded (3 * q) :=
-        ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 3) (cost' := fun _ => 1)
-          sigForgerSignHandler_isQueryBounded_three hmul []
-      refine hloop.bind (m := 3) fun out => ?_
-      split_ifs
-      · exact OracleComp.IsCostBounded.pure _ 3
-      · exact ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-          ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-            ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
-              OracleComp.IsCostBounded.pure _ 0
+  refine isQueryBounded_three_bind (n := 3 * q + 3) fun keyReply => ?_
+  rcases keyReply with _ | (pk | _ | _) <;> try exact OracleComp.IsCostBounded.pure _ _
+  have hmul : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 3))
+      (forger κ pk) (3 * q) := by
+    rw [Nat.mul_comm]
+    exact (hf pk).mul_of_le (cost' := Sum.elim (fun _ => 0) (fun _ => 3)) fun x => by
+      cases x <;> simp
+  have hloop : ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        sigForgerSignHandler) (forger κ pk)).run []).IsQueryBounded (3 * q) :=
+    ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 3) (cost' := fun _ => 1)
+      sigForgerSignHandler_isQueryBounded_three hmul []
+  refine hloop.bind (m := 3) fun out => ?_
+  split_ifs
+  · exact OracleComp.IsCostBounded.pure _ 3
+  · exact isQueryBounded_three_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-! ### Unconditional corrupt-signer UC security -/
 

@@ -298,30 +298,27 @@ private theorem envWord_eq_lowerWith (forger : Forger) (e : EnvParam) :
   simp only [envWord, envBody, envPost, sigForgerEnv, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, bind_assoc]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun kr => ?_
-  rcases kr with _ | (pk | _ | _)
-  · rfl
-  · simp only [replyHasKey, replyGetKey, ↓reduceIte, ProbOracleComp.simulate_bind]
-    have hsim : (OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (envSignWord e.replyBound)) (forger e.secParam pk)).run [] =
-        ProbOracleComp.simulate
-          ((WordInterface.exec sigPartyPort sigRealNetPort).lowerQuery e.replyBound)
-          ((OracleComp.interpret (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            sigForgerSignHandler) (forger e.secParam pk)).run []) := by
-      rw [← ProbOracleComp.lowerWith, lowerWith_run_interpret]
-      congr 1
-    rw [hsim]
-    refine bind_congr fun ⟨⟨msg, sig⟩, log⟩ => ?_
-    cases log.contains msg
-    · simp only [Bool.false_eq_true, ↓reduceIte, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-        Function.comp_def]
-      refine bind_congr fun _ => bind_congr fun _ => bind_congr fun vr => ?_
-      rcases vr with _ | (_ | _ | _) <;> rfl
-    · simp only [↓reduceIte, ProbOracleComp.simulate_pure]; rfl
-  · rfl
-  · rfl
+  rcases kr with _ | (pk | _ | _) <;> try rfl
+  simp only [replyHasKey, replyGetKey, ↓reduceIte, ProbOracleComp.simulate_bind]
+  rw [show (OracleComp.interpret (OracleComp.sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (envSignWord e.replyBound)) (forger e.secParam pk)).run [] =
+      ProbOracleComp.simulate
+        ((WordInterface.exec sigPartyPort sigRealNetPort).lowerQuery e.replyBound)
+        ((OracleComp.interpret (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          sigForgerSignHandler) (forger e.secParam pk)).run []) from by
+    rw [← ProbOracleComp.lowerWith, lowerWith_run_interpret]
+    congr 1]
+  refine bind_congr fun ⟨⟨msg, sig⟩, log⟩ => ?_
+  cases log.contains msg
+  · simp only [Bool.false_eq_true, ↓reduceIte, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+      Function.comp_def]
+    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun vr => ?_
+    rcases vr with _ | (_ | _ | _) <;> rfl
+  · simp only [↓reduceIte, ProbOracleComp.simulate_pure]
+    rfl
 
 /-- Reduction efficiency witness: `sigForgerEnv forger` is a uniform strict-PPT UC environment at
 `sigPartyPort` and `sigRealNetPort` whenever `forger` is uniform strict oracle PPT. -/

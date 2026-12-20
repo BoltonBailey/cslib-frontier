@@ -9538,6 +9538,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.DLOGTIMEUniformNC.Comp
 public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.BinPunctureCertificates
 public import CslibFrontier.Computability.Complexity.Classes.QIP
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Init
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Strengthening
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Step
 public import CslibFrontier.Computability.Circuit.Boolean.PrefixLocal.IndexUpper
@@ -11354,6 +11355,7 @@ public import CslibFrontier.Computability.BranchingProgram.TimeSpace.Execution
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DepthPreservingBFNW.Internal.Params
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumPinsker
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Init
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStabilityStages
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ReserveOutput
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal

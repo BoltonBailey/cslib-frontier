@@ -9,15 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Crypto.Protocols.UC.Computational
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Init
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The signature protocol compared with the ideal signature functionality
@@ -188,7 +189,7 @@ def sigSim (S : WordSignatureScheme) :
 /-! ### The forger -/
 
 /-- A default reply of the resource interface: no key, not registered, no signature, reject. -/
-def sigResDefault : (q : SigResQ) → sigResSpec q
+@[uc_sig_simps] def sigResDefault : (q : SigResQ) → sigResSpec q
   | .getKey => none
   | .register => false
   | .sign _ => none
@@ -318,13 +319,10 @@ private theorem eval_run_sigLedger (S : WordSignatureScheme) (κ : ℕ) (C : Fin
         (jointInit (decide ((0 : Fin 2) ∈ C)))).map Prod.fst := by
   rw [SSP.eval_run_eq_runWith]
   simp only [sigLedger, pmf_norm]
-  refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
-  have step : ∀ q ω, (idealStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'))) =
-      Machine.closeEval (((sigLedger S κ C).handle q).run ((pk, sk), ω)) := fun q ω =>
-    (PMF.map_comp _ _ _).trans
-      ((Machine.closeEval_sample _).trans (ProbComp.eval_map _ _)).symm
-  exact (ProbOracleComp.runWith_map_fst_of_represent _ _
-    (fun ω : Joint => ((pk, sk), ω)) step P _).symm
+  refine congrArg _ (funext fun ⟨pk, sk⟩ =>
+    (ProbOracleComp.runWith_map_fst_of_represent _ _ (fun ω : Joint => ((pk, sk), ω))
+      (fun q ω => (PMF.map_comp _ _ _).trans
+        ((Machine.closeEval_sample _).trans (ProbComp.eval_map _ _)).symm) P _).symm)
 
 /-- A run against `sigResource` is the joint run with its replies. -/
 private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : Bool)
@@ -333,18 +331,15 @@ private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : B
       (ProbOracleComp.runWith (realStep S keys.1 keys.2) P (jointInit c)).map Prod.fst := by
   rw [SSP.eval_run_eq_runWith]
   simp only [sigResource, pmf_norm]
-  refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
-  have step : ∀ q ω, (realStep S pk sk q ω).map (fun (a, ω') => (a, ((pk, sk), ω'.reg))) =
-      Machine.closeEval (((sigResource S κ).handle q).run ((pk, sk), ω.reg)) := fun q ω => by
-    rcases q with _ | _ | msg | ⟨pk', msg, sig⟩
-    · uc_norm [realStep, sigJoint]
-    · uc_norm [realStep, sigJoint]
-    · rcases hreg : ω.reg with _ | _ <;>
-        uc_norm [realStep, sigJoint, sigResource, hreg, StateT.run, PMF.bind_const, ↓reduceIte,
-          Bool.false_eq_true]
-    · uc_norm [realStep, sigJoint]
-  exact (ProbOracleComp.runWith_map_fst_of_represent _ _
-    (fun ω : Joint => ((pk, sk), ω.reg)) step P (jointInit c)).symm
+  refine congrArg _ (funext fun ⟨pk, sk⟩ =>
+    (ProbOracleComp.runWith_map_fst_of_represent _ _ (fun ω : Joint => ((pk, sk), ω.reg))
+      (fun q ω => by
+        rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
+          try (uc_norm [realStep, sigJoint]; done)
+        cases hreg : ω.reg <;>
+          uc_norm [realStep, sigJoint, sigResource, hreg, StateT.run, PMF.bind_const, ↓reduceIte,
+            Bool.false_eq_true])
+      P (jointInit c)).symm)
 
 /-! ### The functionality with the simulator -/
 
@@ -373,22 +368,23 @@ private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin
   refine SSP.eval_run_eq_of_represent
     ((routeCorrupt C (sigHybrid.toMachine κ C)).comp (sigLedger S κ C))
     (execMachine fsig.toProtocol (sigSim S) κ C)
-    (fun st => (st.2.1, { st.2.2.led with toSigSlots := st.1 })) ?_ ?_ (Z κ z)
-  · simp only [uc_norm, pmf_norm]
-    rfl
-  · rintro (⟨i, x⟩ | ⟨i, x⟩ | t) ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, ω⟩
-    · by_cases hi : i ∈ C <;> simp only [uc_norm, pmf_norm, ↓reduceIte, hi] <;> rfl
-    · by_cases hi : i ∈ C <;> simp only [uc_norm, pmf_norm, ↓reduceIte, hi] <;> rfl
-    · rcases t with _ | _ | _
-      · cases kp <;> simp only [uc_norm, pmf_norm, Bool.false_eq_true, Bool.true_and,
-          Bool.false_and, ↓reduceIte]
-        · rfl
-        · split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
-      · cases ps <;> simp only [uc_norm, pmf_norm]
-        · rfl
-        · refine congrArg (PMF.bind _) (funext fun sig => ?_)
-          split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
-      · rcases pv with _ | ⟨pk', msg, sig⟩ <;> simp only [uc_norm, pmf_norm] <;> rfl
+    (fun st => (st.2.1, { st.2.2.led with toSigSlots := st.1 }))
+    (by
+      simp only [uc_norm, pmf_norm]
+      rfl) ?_ (Z κ z)
+  rintro (⟨i, x⟩ | ⟨i, x⟩ | t) ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, ω⟩
+  · by_cases hi : i ∈ C <;> simp only [uc_norm, pmf_norm, ↓reduceIte, hi] <;> rfl
+  · by_cases hi : i ∈ C <;> simp only [uc_norm, pmf_norm, ↓reduceIte, hi] <;> rfl
+  · rcases t with _ | _ | _
+    · cases kp <;> simp only [uc_norm, pmf_norm, Bool.false_eq_true, Bool.true_and,
+        Bool.false_and, ↓reduceIte]
+      · rfl
+      · split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
+    · cases ps <;> simp only [uc_norm, pmf_norm]
+      · rfl
+      · refine congrArg (PMF.bind _) (funext fun sig => ?_)
+        split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
+    · rcases pv with _ | ⟨pk', msg, sig⟩ <;> simp only [uc_norm, pmf_norm] <;> rfl
 
 end
 
@@ -414,9 +410,8 @@ private def JInv (S : WordSignatureScheme) (pk : List Bool) (c : Bool) (ω : Joi
 
 private theorem jInv_jointInit (S : WordSignatureScheme) (pk : List Bool) (c : Bool) :
     JInv S pk c (jointInit c) :=
-  ⟨rfl, Or.inl ⟨rfl, fun _ _ h => (List.not_mem_nil h).elim, fun _ h => (List.not_mem_nil h).elim,
-    fun _ => rfl, fun _ _ _ _ h => (List.not_mem_nil h).elim,
-    fun _ _ _ h => (List.not_mem_nil h).elim⟩⟩
+  ⟨rfl, Or.inl ⟨rfl, by simp [jointInit], by simp [jointInit], fun _ => rfl,
+    by simp [jointInit], by simp [jointInit]⟩⟩
 
 /-- No call changes the corruption status of the signer or removes a recorded forgery, and a
 forgery that a call records verifies under `pk` on a message not sent to the signing oracle. -/
@@ -425,172 +420,96 @@ private theorem sigJoint_mono (S : WordSignatureScheme) (pk sk : List Bool) (q :
       x.2.led.signerCorrupt = ω.led.signerCorrupt ∧ (ω.latch.isSome → x.2.latch.isSome) ∧
         (ω.latch = none → ∀ m σ, x.2.latch = some (m, σ) →
           S.verify pk m σ = true ∧ x.2.signed.contains m = false) := by
-  rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
-    simp only [sigJoint, ProbComp.eval_pure, ProbComp.eval_bind, PMF.mem_support_pure_iff,
-      PMF.mem_support_bind_iff]
-  · rintro x rfl
-    exact ⟨rfl, id, fun hl m σ h => by cases hl.symm.trans h⟩
-  · rintro x rfl
-    exact ⟨by dsimp only; split_ifs <;> rfl, id, fun hl m σ h => by cases hl.symm.trans h⟩
-  · rintro x ⟨σ', -, rfl⟩
-    exact ⟨by dsimp only; split_ifs <;> rfl, id, fun hl m σ h => by cases hl.symm.trans h⟩
-  · rintro x rfl
-    refine ⟨rfl, fun h => ?_, fun hl m σ h => ?_⟩
-    · dsimp only
-      split_ifs <;> first | rfl | exact h
-    · dsimp only at h ⊢
-      by_cases hcond : (ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
-        !ω.signed.contains msg) = true
-      · simp only [hcond, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨h123, h4⟩ := Bool.and_eq_true_iff.mp hcond
-        obtain ⟨h12, h3⟩ := Bool.and_eq_true_iff.mp h123
-        rw [← h.1, ← h.2, ← beq_iff_eq.mp (Bool.and_eq_true_iff.mp h12).2]
-        exact ⟨h3, (Bool.not_eq_true' _).mp h4⟩
-      · simp only [hcond] at h
-        cases hl.symm.trans h
+  rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;> intro x hx <;> supp_cases hx [sigJoint]
+  · exact ⟨rfl, id, fun hl _ _ h => by cases hl.symm.trans h⟩
+  · exact ⟨by dsimp only; split_ifs <;> rfl, id, fun hl _ _ h => by cases hl.symm.trans h⟩
+  · exact ⟨by dsimp only; split_ifs <;> rfl, id, fun hl _ _ h => by cases hl.symm.trans h⟩
+  · refine ⟨rfl, fun h => by dsimp only; split_ifs <;> first | rfl | exact h, fun hl m σ h => ?_⟩
+    dsimp only at h
+    split_ifs at h with hcond
+    · simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq,
+        Bool.not_eq_true'] at hcond
+      grind
+    · cases hl.symm.trans h
 
-private theorem hasSignedMsg_cons_of {pairs : List (List Bool × List Bool)} {msg₀ msg : List Bool}
-    (sig : List Bool) (h : msg = msg₀ ∨ hasSignedMsg pairs msg = true) :
-    hasSignedMsg ((sig, msg₀) :: pairs) msg = true := by
-  change (msg₀ == msg || hasSignedMsg pairs msg) = true
-  rcases h with rfl | h
-  · rw [beq_self_eq_true, Bool.true_or]
-  · rw [h, Bool.or_true]
-
-/-- Every call preserves the invariant, and its two replies agree unless the signer is honest and
-a forgery is recorded. -/
 private theorem sigJoint_inv (S : WordSignatureScheme) {κ : ℕ} {pk sk : List Bool}
     (hk : (pk, sk) ∈ (S.keyGen κ).eval.support) (c : Bool) (q : SigResQ) (ω : Joint)
     (hω : JInv S pk c ω) : ∀ x ∈ (sigJoint S pk sk q ω).eval.support,
       JInv S pk c x.2 ∧ (x.1.1 = x.1.2 ∨ (c = false ∧ x.2.latch.isSome)) := by
   intro x hx
-  have htf : ¬(true = false) := by decide
   obtain ⟨hmc, hml, -⟩ := sigJoint_mono S pk sk q ω x hx
   obtain ⟨hc, hω⟩ := hω
   by_cases hbad : c = false ∧ ω.latch.isSome
   · exact ⟨⟨hmc.trans hc, Or.inr ⟨hbad.1, hml hbad.2⟩⟩, Or.inr ⟨hbad.1, hml hbad.2⟩⟩
   have hgood : Good S pk ω := hω.resolve_right hbad
-  have hnl : c = false → ω.latch = none := fun h =>
-    Option.not_isSome_iff_eq_none.mp fun hl => hbad ⟨h, hl⟩
-  rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
-    simp only [sigJoint, ProbComp.eval_pure, ProbComp.eval_bind, PMF.mem_support_pure_iff,
-      PMF.mem_support_bind_iff] at hx
-  · subst hx
-    exact ⟨⟨hc, Or.inl hgood⟩, Or.inl hgood.vk.symm⟩
-  · subst hx
-    rcases Bool.eq_false_or_eq_true ω.reg with hreg | hreg
-    · have hvk : ω.led.vk = some pk := hgood.vk.trans (by simp only [hreg, ↓reduceIte])
-      have ha : ω.led.acceptsKey pk = false := by
-        simp only [SigState.acceptsKey, hvk, Option.isNone_some, Bool.false_and]
-      refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [ha, hreg, Bool.not_true])⟩
-      simp only [ha, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hvk, hgood.pairs, hgood.logged, fun h => absurd h htf, hgood.table, hgood.latched⟩
-    · have hvk : ω.led.vk = none :=
-        hgood.vk.trans (by simp only [hreg, Bool.false_eq_true, ↓reduceIte])
-      have hfresh : (ω.led.signerCorrupt || !hasAcceptedPk ω.led.verifyTable pk) = true := by
-        rcases Bool.eq_false_or_eq_true c with hct | hcf
-        · simp only [hc, hct, Bool.true_or]
-        · rcases Bool.eq_false_or_eq_true (hasAcceptedPk ω.led.verifyTable pk) with hacc | hacc
-          · obtain ⟨m, s, hmem⟩ := hasAcceptedPk_iff.mp hacc
-            have hs := hgood.latched (hnl hcf) m s hmem
-            rw [hgood.fresh hreg] at hs
-            exact (List.not_mem_nil hs).elim
-          · simp only [hacc, Bool.not_false, Bool.or_true]
-      have ha : ω.led.acceptsKey pk = true := by
-        simp only [SigState.acceptsKey, hvk, Option.isNone_none, hfresh, Bool.and_self]
-      refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [ha, hreg, Bool.not_false])⟩
-      simp only [ha, ↓reduceIte]
-      exact ⟨rfl, hgood.pairs, hgood.logged, fun h => absurd h htf, hgood.table, hgood.latched⟩
-  · obtain ⟨σ, hσ, rfl⟩ := hx
+  rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;> supp_cases hx [sigJoint]
+  · exact ⟨⟨hc, Or.inl hgood⟩, Or.inl hgood.vk.symm⟩
+  · have ha : ω.led.acceptsKey pk = !ω.reg := by
+      cases hreg : ω.reg <;> simp only [SigState.acceptsKey, hgood.vk, hreg, Bool.false_eq_true,
+        ↓reduceIte, Option.isNone_none, Option.isNone_some, Bool.false_and, Bool.true_and,
+        Bool.not_false, Bool.not_true]
+      cases hct : c <;> simp only [hc, hct, Bool.true_or, Bool.false_or, Bool.not_eq_true']
+      refine Bool.eq_false_iff.mpr fun hacc => ?_
+      obtain ⟨m, s, hmem⟩ := hasAcceptedPk_iff.mp hacc
+      exact List.not_mem_nil (hgood.fresh hreg ▸ hgood.latched
+        (Option.not_isSome_iff_eq_none.mp fun hl => hbad ⟨hct, hl⟩) m s hmem)
+    refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp [ha])⟩
+    cases hreg : ω.reg <;> simp only [ha, hreg, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte] <;>
+      exact ⟨by simp [hgood.vk, hreg], hgood.pairs, hgood.logged, by simp, hgood.table,
+        hgood.latched⟩
+  · rename_i σ hσ
     have hver : S.verify pk msg σ = true := S.verify_sign κ pk sk hk msg σ hσ
-    rcases Bool.eq_false_or_eq_true ω.reg with hreg | hreg
-    · have hvk : ω.led.vk = some pk := hgood.vk.trans (by simp only [hreg, ↓reduceIte])
-      have hne : lookupVerify ω.led.verifyTable pk msg σ ≠ some false := fun hl => by
-        have ht := hgood.table _ _ _ _ (mem_of_lookupVerify hl)
-        rw [hver] at ht
-        exact absurd ht (by decide)
-      have hacc : ω.led.acceptsSig msg σ = true := by
-        simp only [SigState.acceptsSig, hvk]
-        exact bne_iff_ne.mpr hne
-      refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [hacc, hreg])⟩
-      simp only [hacc, hreg, ↓reduceIte]
-      exact ⟨hvk, fun s m h => (List.mem_cons.mp h).elim
-          (fun he => by rw [(Prod.mk.inj he).1, (Prod.mk.inj he).2]; exact hver) (hgood.pairs s m),
-        fun m h => hasSignedMsg_cons_of σ ((List.mem_cons.mp h).imp_right (hgood.logged m)),
-        fun h => absurd h htf, hgood.table,
-        fun hl m s h => List.mem_cons_of_mem _ (hgood.latched hl m s h)⟩
-    · have hvk : ω.led.vk = none :=
-        hgood.vk.trans (by simp only [hreg, Bool.false_eq_true, ↓reduceIte])
-      have hacc : ω.led.acceptsSig msg σ = false := by simp only [SigState.acceptsSig, hvk]
-      refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp only [hacc, hreg])⟩
-      simp only [hacc, hreg, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨hvk, hgood.pairs, hgood.logged, fun _ => hgood.fresh hreg, hgood.table, hgood.latched⟩
-  · subst hx
-    generalize hL : (if ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
-      !ω.signed.contains msg then some (msg, sig) else ω.latch) = L
+    have hacc : ω.led.acceptsSig msg σ = ω.reg := by
+      cases hreg : ω.reg <;> simp only [SigState.acceptsSig, hgood.vk, hreg,
+        Bool.false_eq_true, ↓reduceIte]
+      exact bne_iff_ne.mpr fun hl =>
+        by have := hgood.table _ _ _ _ (mem_of_lookupVerify hl); grind
+    refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp [hacc])⟩
+    cases hreg : ω.reg <;> simp only [hacc, hreg, Bool.false_eq_true, ↓reduceIte]
+    · exact ⟨by simp [hgood.vk, hreg], hgood.pairs, hgood.logged, fun _ => hgood.fresh hreg,
+        hgood.table, hgood.latched⟩
+    · exact ⟨by simp [hgood.vk, hreg],
+        fun s m h => (List.mem_cons.mp h).elim (by grind) (hgood.pairs s m),
+        fun m h => by simpa [hasSignedMsg] using (List.mem_cons.mp h).imp Eq.symm (hgood.logged m),
+        by simp, hgood.table, fun hl m s h => List.mem_cons_of_mem _ (hgood.latched hl m s h)⟩
+  · set L := if ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
+      !ω.signed.contains msg then some (msg, sig) else ω.latch
     have hL0 : L = none → ω.latch = none ∧
-        (pk' = pk → S.verify pk' msg sig = true → msg ∈ ω.signed) := by
-      intro hLn
-      rw [← hL] at hLn
-      by_cases hcond : (ω.latch.isNone && pk' == pk && S.verify pk' msg sig &&
-        !ω.signed.contains msg) = true
-      · simp only [hcond, ↓reduceIte, reduceCtorEq] at hLn
-      · simp only [hcond] at hLn
-        refine ⟨hLn, fun hpk hv => ?_⟩
-        rcases Bool.eq_false_or_eq_true (ω.signed.contains msg) with h | h
-        · exact List.contains_iff_mem.mp h
-        · exact absurd (Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
-            ⟨Bool.and_eq_true_iff.mpr ⟨Option.isNone_iff_eq_none.mpr hLn, beq_iff_eq.mpr hpk⟩,
-              hv⟩, by simp only [h, Bool.not_false]⟩) hcond
-    have hvk : ∀ pk₀, ω.led.vk = some pk₀ → pk₀ = pk := fun pk₀ h => by
+        (pk' = pk → S.verify pk' msg sig = true → msg ∈ ω.signed) := fun hLn => by
+      dsimp only [L] at hLn
+      split_ifs at hLn with hcond
+      exact ⟨hLn, fun hpk hv => by_contra fun hnm =>
+        hcond (by simp [hLn, hv, hnm, beq_iff_eq.mpr hpk])⟩
+    have hvk {pk₀} (h : ω.led.vk = some pk₀) : pk₀ = pk := by
       have h' := hgood.vk.symm.trans h
-      by_cases hreg : ω.reg = true
-      · simp only [hreg, ↓reduceIte, Option.some.injEq] at h'
-        exact h'.symm
-      · simp only [hreg, ↓reduceIte, reduceCtorEq] at h'
-    have key : ∀ (a : Bool) (T : List (Bool × List Bool × List Bool × List Bool)),
-        (S.verify pk' msg sig = a ∧ (∀ ok pk₁ m s, (ok, pk₁, m, s) ∈ T → ok = S.verify pk₁ m s) ∧
-          (L = none → ∀ m s, (true, pk, m, s) ∈ T → m ∈ ω.signed)) ∨ (c = false ∧ L.isSome) →
-        JInv S pk c { ω with led := { ω.led with verifyTable := T }, latch := L } ∧
-          (S.verify pk' msg sig = a ∨ (c = false ∧ L.isSome)) := by
-      rintro a T (⟨ha, hT, hl⟩ | hb)
-      · exact ⟨⟨hc, Or.inl ⟨hgood.vk, hgood.pairs, hgood.logged, hgood.fresh, hT, hl⟩⟩, Or.inl ha⟩
-      · exact ⟨⟨hc, Or.inr hb⟩, Or.inr hb⟩
-    have tcons : ∀ a : Bool, a = S.verify pk' msg sig → ∀ ok pk₁ m s,
-        (ok, pk₁, m, s) ∈ (a, pk', msg, sig) :: ω.led.verifyTable → ok = S.verify pk₁ m s := by
-      intro a ha ok pk₁ m s h
-      rcases List.mem_cons.mp h with he | h'
-      · simp only [Prod.mk.injEq] at he
-        rw [he.1, he.2.1, he.2.2.1, he.2.2.2]
-        exact ha
-      · exact hgood.table ok pk₁ m s h'
-    have lcons : ∀ a : Bool, L = none → (a = true → pk' = pk → msg ∈ ω.signed) → ∀ m s,
-        (true, pk, m, s) ∈ (a, pk', msg, sig) :: ω.led.verifyTable → m ∈ ω.signed := by
-      intro a hLn ha m s h
-      rcases List.mem_cons.mp h with he | h'
-      · simp only [Prod.mk.injEq] at he
-        rw [he.2.2.1]
-        exact ha he.1.symm he.2.1.symm
-      · exact hgood.latched (hL0 hLn).1 m s h'
+      cases hreg : ω.reg <;> simp_all
+    have hT0 (a : Bool) (T) (ha : S.verify pk' msg sig = a)
+        (hT : ∀ ok pk₁ m s, (ok, pk₁, m, s) ∈ T → ok = S.verify pk₁ m s)
+        (hl : L = none → ∀ m s, (true, pk, m, s) ∈ T → m ∈ ω.signed) :=
+      show JInv S pk c { ω with led := { ω.led with verifyTable := T }, latch := L } ∧
+          (S.verify pk' msg sig = a ∨ (c = false ∧ L.isSome)) from
+        ⟨⟨hc, Or.inl ⟨hgood.vk, hgood.pairs, hgood.logged, hgood.fresh, hT, hl⟩⟩, Or.inl ha⟩
+    have hcons (a : Bool) (ha : S.verify pk' msg sig = a) :
+        ∀ ok pk₁ m s, (ok, pk₁, m, s) ∈ (a, pk', msg, sig) :: ω.led.verifyTable →
+          ok = S.verify pk₁ m s := fun ok pk₁ m s h =>
+      (List.mem_cons.mp h).elim (by grind) (hgood.table ok pk₁ m s)
     rcases ω.led.verdict_spec pk' msg sig (S.verify pk' msg sig) with
       ⟨h1, h2, e⟩ | ⟨h1, h2, h3, e⟩ | ⟨-, -, ⟨r, h1, e⟩ | ⟨-, e⟩⟩ <;> rw [e]
-    · have hv : S.verify pk' msg sig = true := by
-        rw [hvk pk' h1]
-        exact hgood.pairs sig msg h2
-      exact key true _ (Or.inl ⟨hv, hgood.table, fun hLn => hgood.latched (hL0 hLn).1⟩)
-    · have hpk := hvk pk' h1
-      rcases Bool.eq_false_or_eq_true (S.verify pk' msg sig) with hv | hv
-      · refine key false _ (Or.inr ⟨hc.symm.trans h2, Option.isSome_iff_ne_none.mpr fun hLn => ?_⟩)
-        obtain ⟨⟨σ, m⟩, hmem, hm⟩ := List.any_eq_true.mp (hgood.logged msg ((hL0 hLn).2 hpk hv))
-        simp only [beq_iff_eq] at hm
-        subst hm
-        exact h3 σ hmem
-      · exact key false _ (Or.inl ⟨hv, tcons false hv.symm,
-          fun hLn => lcons false hLn fun h _ => absurd h (by decide)⟩)
-    · exact key r _ (Or.inl ⟨(hgood.table _ _ _ _ (mem_of_lookupVerify h1)).symm, hgood.table,
-        fun hLn => hgood.latched (hL0 hLn).1⟩)
-    · exact key (S.verify pk' msg sig) _ (Or.inl ⟨rfl, tcons _ rfl,
-        fun hLn => lcons _ hLn fun hv hpk => (hL0 hLn).2 hpk hv⟩)
+    · exact hT0 true _ (hvk h1 ▸ hgood.pairs sig msg h2) hgood.table
+        fun hLn => hgood.latched (hL0 hLn).1
+    · rcases Bool.eq_false_or_eq_true (S.verify pk' msg sig) with hv | hv
+      · refine ⟨⟨hc, Or.inr ⟨hc.symm.trans h2, ?_⟩⟩, Or.inr ⟨hc.symm.trans h2, ?_⟩⟩ <;>
+          exact Option.isSome_iff_ne_none.mpr fun hLn => by
+            obtain ⟨⟨σ, m⟩, hmem, hm⟩ :=
+              List.any_eq_true.mp (hgood.logged msg ((hL0 hLn).2 (hvk h1) hv))
+            exact h3 σ (beq_iff_eq.mp hm ▸ hmem)
+      · exact hT0 false _ hv (hcons false hv) fun hLn m s h =>
+          (List.mem_cons.mp h).elim (by grind) (hgood.latched (hL0 hLn).1 m s)
+    · exact hT0 r _ (hgood.table _ _ _ _ (mem_of_lookupVerify h1)).symm hgood.table
+        fun hLn => hgood.latched (hL0 hLn).1
+    · exact hT0 _ _ rfl (hcons _ rfl) fun hLn m s h =>
+        (List.mem_cons.mp h).elim (fun he => by grind [(hL0 hLn).2]) (hgood.latched (hL0 hLn).1 m s)
 
 /-! ### Corrupted signer -/
 
@@ -605,24 +524,18 @@ theorem eval_exec_sigProtocol_of_mem (S : WordSignatureScheme) {AdvQ AdvR : Type
       (exec fsig.toProtocol (compSim (sigSim S) A) C Z κ z).eval := by
   rw [exec_compSim, eval_exec_fsig_sigSim, sigProtocol, HybridFunctionality.exec_close,
     eval_run_sigResource S κ true, eval_run_sigLedger, decide_eq_true h0]
-  refine Probability.PMF.bind_congr_on_support _ _ _ ?_
-  rintro ⟨pk, sk⟩ hk
-  have preserve : ∀ q ω, JInv S pk true ω → ∀ a ω',
-      (a, ω') ∈ (realStep S pk sk q ω).support → JInv S pk true ω' := by
-    intro q ω hω a ω' hmem
-    obtain ⟨⟨⟨aR, aI⟩, ω''⟩, hx, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    rw [← (Prod.mk.inj he).2]
-    exact (sigJoint_inv S hk true q ω hω _ hx).1
-  have step : ∀ q ω, JInv S pk true ω →
-      (realStep S pk sk q ω).map (fun (a, ω') => (a, id ω')) = idealStep S pk sk q (id ω) := by
-    intro q ω hω
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hk => ?_
+  refine ProbOracleComp.runWith_map_fst_of_invariant _ _ id (JInv S pk true) ?_ ?_ _
+    (jointInit true) (jInv_jointInit S pk true)
+  · intro q ω hω a ω' hmem
+    supp_cases hmem [realStep] with ⟨y, hy, -, rfl⟩
+    exact (sigJoint_inv S hk true q ω hω y hy).1
+  · intro q ω hω
     rw [realStep, idealStep, PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
     refine Probability.PMF.bind_congr_on_support _ _ _ ?_
     rintro ⟨⟨aR, aI⟩, ω'⟩ hx
     rcases (sigJoint_inv S hk true q ω hω _ hx).2 with h | ⟨⟨⟩, -⟩
     exact congrArg (fun a => PMF.pure (a, ω')) h
-  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id (JInv S pk true)
-    preserve step _ (jointInit true) (jInv_jointInit S pk true)
 
 /-! ### Honest signer -/
 
@@ -653,9 +566,9 @@ private theorem runWith_runFrom_sigForgeMachine (S : WordSignatureScheme) (pk sk
     rintro (_ | _ | msg | ⟨pk', msg, sig⟩) ⟨⟨reg, signed, _ | l⟩, led⟩ <;>
       cases reg <;>
       simp only [frozenStep, realStep, sigJoint, sigForgeMachine, ForgeState.getKey,
-        ForgeState.register, ForgeState.verify, sigResDefault, StateT.run, Option.isSome_none,
-        Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true, Bool.true_and,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.bind_const,
+        ForgeState.register, ForgeState.verify, uc_sig_simps, StateT.run,
+        Option.isSome_none, Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true,
+        Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.bind_const,
         ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
         WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
         SignatureScheme.signingOracleOn] <;>
@@ -673,14 +586,13 @@ private theorem latch_le_forgeWins (S : WordSignatureScheme) (pk sk : List Bool)
         {y | y.2.latch.isSome} ≤
       ((ProbOracleComp.runWith (frozenStep S pk sk) P (jointInit false)).map
         fun y => forgeWins S pk y.2.toForgeState y.2.signed) true := by
-  have hiub := (⟨fun q ω (hω : ¬ω.latch.isSome = true) a ω' _ => by
+  have hiub := (⟨fun q ω (hω : ¬ω.latch.isSome = true) _ _ _ => by
       simp only [frozenStep, hω, Bool.false_eq_true, ↓reduceIte],
     fun q ω hω x hx => by
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+      supp_cases hx [realStep] with ⟨y, hy, rfl⟩
       exact (sigJoint_mono S pk sk q ω y hy).2.1 hω,
     fun q ω (hω : ω.latch.isSome = true) x hx => by
-      simp only [frozenStep, hω, ↓reduceIte, PMF.mem_support_pure_iff] at hx
-      rw [hx]
+      supp_cases hx [frozenStep, hω]
       exact hω⟩ : OracleComp.IdenticalUntilBad (realStep S pk sk) (frozenStep S pk sk)
         fun ω => ω.latch.isSome).probOracleComp
   have hstep : ∀ q ω, (∀ m σ, ω.latch = some (m, σ) →
@@ -688,20 +600,18 @@ private theorem latch_le_forgeWins (S : WordSignatureScheme) (pk sk : List Bool)
       (a, ω') ∈ (frozenStep S pk sk q ω).support → ∀ m σ, ω'.latch = some (m, σ) →
         S.verify pk m σ = true ∧ ω'.signed.contains m = false := by
     intro q ω hω a ω' hmem
-    by_cases hl : ω.latch.isSome = true
-    · simp only [frozenStep, hl, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rw [hmem.2]
+    cases hl : ω.latch.isSome
+    · supp_cases hmem [frozenStep, hl, Bool.false_eq_true, realStep] with ⟨y, hy, -, rfl⟩
+      exact (sigJoint_mono S pk sk q ω y hy).2.2
+        (Option.isNone_iff_eq_none.mp (Option.isSome_eq_false_iff.mp hl))
+    · supp_cases hmem [frozenStep, hl]
       exact hω
-    · simp only [frozenStep, hl] at hmem
-      obtain ⟨⟨⟨aR, aI⟩, ω₁⟩, hx, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      rw [← (Prod.mk.inj he).2]
-      exact (sigJoint_mono S pk sk q ω _ hx).2.2 (Option.not_isSome_iff_eq_none.mp hl)
   refine (hiub.bad_eq P _).trans_le ((PMF.toOuterMeasure_mono _ ?_).trans_eq
     ((PMF.toOuterMeasure_map_apply _ _ _).symm.trans (PMF.toOuterMeasure_apply_singleton _ _)))
   rintro ⟨a, ω⟩ ⟨hl, hsupp⟩
   obtain ⟨⟨m, σ⟩, hm⟩ : ∃ p, ω.latch = some p := Option.isSome_iff_exists.mp hl
   obtain ⟨hv, hc⟩ := ProbOracleComp.runWith_invariant (frozenStep S pk sk) _ hstep P _
-    (fun m σ h => by cases h) a ω hsupp m σ hm
+    (fun _ _ h => by cases h) a ω hsupp m σ hm
   simp only [Set.mem_preimage, Set.mem_singleton_iff, forgeWins, hm, Option.getD_some, hc, hv,
     Bool.not_false, Bool.and_self]
 
@@ -733,10 +643,7 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : �
       refine tsum_congr fun x => ?_
       by_cases h : x.1.1 = x.1.2
       · rw [h]
-      · have hne : ∀ r : sigResSpec q, (a, ω', false) ≠ (r, x.2, decide (x.1.1 ≠ x.1.2)) :=
-          fun r he => absurd ((Prod.mk.inj (Prod.mk.inj he).2).2.trans (decide_eq_true h))
-            (by decide)
-        simp only [hne]
+      · simp [h]
   have hR := ProbOracleComp.runWith_withBadFlag_map_fst (flagStep S pk sk fun _ => Prod.fst)
     (realStep S pk sk) (fun q ω => PMF.map_comp _ _ _) P (jointInit false) false
   have hI := ProbOracleComp.runWith_withBadFlag_map_fst (flagStep S pk sk fun _ => Prod.snd)
@@ -746,8 +653,7 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : �
       (a, st') ∈ (withBadFlag (flagStep S pk sk fun _ => Prod.fst) q st).support →
         JInv S pk false st'.1 ∧ (st'.2 = true → st'.1.latch.isSome) := by
     rintro q ⟨ω, c⟩ ⟨hω, hc⟩ a st' hmem
-    obtain ⟨y, hy, he⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    obtain ⟨x, hx, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+    supp_cases hmem [withBadFlag, flagStep] with ⟨y, ⟨x, hx, rfl⟩, he⟩
     obtain rfl := (Prod.mk.inj he).2
     obtain ⟨hinv, hag⟩ := sigJoint_inv S hk false q ω hω x hx
     refine ⟨hinv, fun hflag => ?_⟩
@@ -760,11 +666,10 @@ private theorem apply_runWith_le_add_forgeWins (S : WordSignatureScheme) {κ : �
         fun y => forgeWins S pk y.2.toForgeState y.2.signed) true := by
     refine le_trans ?_ (latch_le_forgeWins S pk sk P)
     rw [← hR, PMF.toOuterMeasure_map_apply]
-    refine PMF.toOuterMeasure_mono _ ?_
-    rintro ⟨a, ω, c⟩ ⟨hc, hsupp⟩
-    exact (ProbOracleComp.runWith_invariant _ (fun st : Joint × Bool =>
-      JInv S pk false st.1 ∧ (st.2 = true → st.1.latch.isSome)) hstep P _
-      ⟨jInv_jointInit S pk false, fun h => absurd h (by decide)⟩ a (ω, c) hsupp).2 hc
+    refine PMF.toOuterMeasure_mono _ fun ⟨a, ω, c⟩ ⟨hc, hsupp⟩ =>
+      (ProbOracleComp.runWith_invariant _ (fun st : Joint × Bool =>
+        JInv S pk false st.1 ∧ (st.2 = true → st.1.latch.isSome)) hstep P _
+        ⟨jInv_jointInit S pk false, by simp⟩ a (ω, c) hsupp).2 hc
   have h₁ := hiub.bind_apply_le P (jointInit false, false)
     (PMF.pure ∘ (Prod.fst ∘ Prod.map id Prod.fst)) b
   have h₂ := hiub.symm.bind_apply_le P (jointInit false, false)

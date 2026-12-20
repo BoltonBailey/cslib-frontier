@@ -116,15 +116,11 @@ private theorem complete_of_specialHVZK {W X T E Z : Type} {R : W → X → Prop
 
 private theorem eval_replicate_apply_le {α : Type} {p : ProbComp α} {c : ℝ≥0∞}
     (hc : ∀ a, p.eval a ≤ c) : ∀ k xs, ProbComp.eval (OracleComp.replicate k p) xs ≤ c ^ k
-  | 0, xs => by
-    cases xs with
-    | nil => simp [OracleComp.replicate_zero]
-    | cons _ _ => simp [OracleComp.replicate_zero]
+  | 0, xs => by cases xs <;> simp [OracleComp.replicate_zero]
   | k + 1, xs => by
     rw [OracleComp.replicate_succ, ProbComp.eval_bind]
     cases xs with
-    | nil =>
-      simp [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
+    | nil => simp [ProbComp.eval_map, PMF.bind_apply, PMF.map_apply]
     | cons a₀ rest₀ =>
       simp only [ProbComp.eval_map]
       rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => List.cons.inj h,
@@ -169,7 +165,7 @@ theorem advantage_sigmaZK_le [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       Env z).trans (le_max_right _ _)
   · exact (SigmaZKInternal.advantage_sigmaZK_honestProver cfg κ {1} (by decide)
       (hsec.commit_realized κ) (hsec.hvzk κ) Env z).trans (le_max_left _ _)
-  · rw [SigmaZKInternal.advantage_sigmaZK_C01 cfg κ Env z]; exact zero_le
+  · exact le_of_eq_of_le (SigmaZKInternal.advantage_sigmaZK_C01 cfg κ Env z) zero_le
 
 /-- Concrete UC realization (`RealizesWithin`) of the language-membership functionality
 `fzkMembership cfg.rel` by `sigmaZKProtocol cfg` in the `fcomVal`-hybrid model, with simulator
@@ -247,23 +243,19 @@ theorem eval_exec_sigmaZKHonestEnv [DecidableRel cfg.rel] [DecidableEq X] [Decid
       PMF.pure true := by
   rw [SigmaZKInternal.exec_real_eq_runWith]
   simp only [sigmaZKHonestEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, SigmaZKInternal.realStep, SigmaZKInternal.realStepOf,
+    ProbOracleComp.runWith_pure, sigma_zk_simps,
     SigmaZKInternal.ensureProverCommitPMF, SigmaZKInternal.ensureProverRespVal,
     ValComState.stepRouted, ValComState.stepInput, ValComState.stepBackdoor, ValComState.applyOpen,
     ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, ValComState.receiverView,
     ValComState.committed, Finset.notMem_empty, ↓reduceIte, Fin.reduceEq, hR,
-    Bool.false_eq_true, Bool.and_self, PMF.pure_bind, PMF.bind_map, PMF.map_bind, PMF.pure_map,
-    Function.comp_apply]
+    Bool.false_eq_true, Bool.and_self, pmf_norm]
   trans ((cfg.sampleChallenge κ).eval.bind fun _ => PMF.pure true)
   · refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
     trans ((cfg.sampleCommit κ w x).eval.bind fun _ => PMF.pure true)
     · refine Probability.PMF.bind_congr_on_support _ _ _ fun ts hts => ?_
       rw [hcom w x] at hts
-      have htz : (ts.1, (cfg.proto κ).respond w x ts.2 e) ∈
-          ((cfg.proto κ).transcript w x e).support :=
-        (PMF.mem_support_map_iff _ _ _).mpr ⟨ts, hts, rfl⟩
-      have hacc : (cfg.proto κ).verify x ts.1 e ((cfg.proto κ).respond w x ts.2 e) = true :=
-        hcomp e he _ htz
+      have hacc := hcomp e he _ ((PMF.mem_support_map_iff _ _ _).mpr ⟨ts, hts, rfl⟩)
+      simp only [SigmaProtocol.Accepts] at hacc
       simp [hacc]
     · exact PMF.bind_const _ _
   · exact PMF.bind_const _ _
@@ -318,16 +310,12 @@ theorem realizesWithin_sigmaZK_const {W X T E Z : Type} [Fintype E] [Nonempty E]
     RealizesWithin (sigmaZKProtocol (constParams R P sampleCommit)) (fzkMembership R)
       (compSimPoly (1 + Polynomial.C bSim + 2))
       (fun _ _ _ => (Fintype.card E : ℝ≥0)⁻¹) := by
-  have hsec := sigmaZKSecurity_const P sampleCommit simComp hcom hsound hhvzk hsim
-  have h := realizesWithin_sigmaZK (constParams R P sampleCommit) hsec (pCh := 1)
+  have h := realizesWithin_sigmaZK (constParams R P sampleCommit)
+    (sigmaZKSecurity_const P sampleCommit simComp hcom hsound hhvzk hsim) (pCh := 1)
     (pSim := Polynomial.C bSim)
     (fun _ => by simpa [constParams] using ProbComp.isQueryBounded_uniform E)
     (fun _ x e => by simpa using hsimB x e)
-  have hmax : (fun (_ _ : Polynomial ℕ) (_ : ℕ) => max (0 : ℝ≥0) (Fintype.card E : ℝ≥0)⁻¹) =
-      (fun _ _ _ => (Fintype.card E : ℝ≥0)⁻¹) := by
-    funext _ _ _; exact max_eq_right zero_le
-  rw [hmax] at h
-  exact h
+  simpa only [max_eq_right zero_le] using h
 
 /-- Honest-run completeness for `constParams`, derived from `SigmaProtocol.SpecialHVZK` (via
 `accepts` and `transcript_eq`). -/
@@ -395,7 +383,8 @@ private theorem listRepetitionSim_isQueryBounded {X T E Z : Type} (e₀ : E)
     (hsimB : ∀ x e, (simComp x e).IsQueryBounded bSim) (κ : ℕ) (x : X) (es : List E) :
     (listRepetitionSim e₀ simComp κ x es).IsQueryBounded ((κ + 1) * bSim) := by
   have hlen : ((es ++ List.replicate (κ + 1 - es.length) e₀).take (κ + 1)).length = κ + 1 := by
-    simp; omega
+    simp only [List.length_take, List.length_append, List.length_replicate]
+    omega
   have hm := OracleComp.IsCostBounded.mapM (fun e _ => hsimB x e)
     (inputs := (es ++ List.replicate (κ + 1 - es.length) e₀).take (κ + 1))
   rw [hlen] at hm
@@ -421,16 +410,13 @@ private theorem listRepetition_complete_of_length {W X T E Z : Type} {R : W → 
     intro m
     induction m with
     | zero =>
-      intro v' es' _ hes'
-      cases es' with
-      | nil => rfl
-      | cons _ _ => simp at hes'
+      rintro _ (_ | ⟨_, _⟩) _ hes'
+      · rfl
+      · simp at hes'
     | succ m ih =>
-      intro v' es' hv' hes'
-      cases es' with
-      | nil => simp at hes'
-      | cons e es'' =>
-        simp only [List.length_cons, Nat.succ.injEq] at hes'
+      rintro v' (_ | ⟨e, es''⟩) hv' hes'
+      · simp at hes'
+      · simp only [List.length_cons, Nat.succ.injEq] at hes'
         simp only [List.ofFn_succ, List.map_cons, List.zipWith_cons_cons, List.zip_cons_cons,
           List.all_cons, Bool.and_eq_true]
         exact ⟨hcomp.accepts_of_mem_support_commit hR (hv' 0) e,
@@ -445,28 +431,27 @@ private theorem extractZip_spec {W X T E Z : Type} [DecidableEq E] {R : W → X 
       es ≠ es' →
       (ts.zip (es.zip zs)).all (fun (t, e, z) => P.verify x t e z) = true →
       (ts.zip (es'.zip zs')).all (fun (t, e, z) => P.verify x t e z) = true →
-      R (extractZip extract x w₀ ts es zs es' zs') x
-  | 0, [], [], [], [], [], _, _, _, _, _, hne, _, _ => (hne rfl).elim
-  | k + 1, t :: ts, e :: es, z :: zs, e' :: es', z' :: zs',
-      ht, he1, hz1, he2, hz2, hne, hv, hv' => by
+      R (extractZip extract x w₀ ts es zs es' zs') x := by
+  intro k
+  induction k with
+  | zero =>
+    intro _ _ _ _ _ _ he1 _ he2 _ hne _ _
+    exact (hne ((List.eq_nil_of_length_eq_zero he1).trans
+      (List.eq_nil_of_length_eq_zero he2).symm)).elim
+  | succ k ih =>
+    intro ts es zs es' zs' ht he1 hz1 he2 hz2 hne hv hv'
+    cases ts with | nil => simp at ht | cons t ts =>
+    cases es with | nil => simp at he1 | cons e es =>
+    cases zs with | nil => simp at hz1 | cons z zs =>
+    cases es' with | nil => simp at he2 | cons e' es' =>
+    cases zs' with | nil => simp at hz2 | cons z' zs' =>
     simp only [List.length_cons, Nat.succ.injEq] at ht he1 hz1 he2 hz2
     simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hv hv'
     simp only [extractZip]
     split_ifs with he
     · exact hsound x t e z e' z' he hv.1 hv'.1
     · push Not at he
-      have hes : es ≠ es' := fun h => hne (by rw [he, h])
-      exact extractZip_spec hsound x w₀ k ts es zs es' zs' ht he1 hz1 he2 hz2 hes hv.2 hv'.2
-  | 0, _ :: _, _, _, _, _, ht, _, _, _, _, _, _, _ => by simp at ht
-  | 0, _, _ :: _, _, _, _, _, he1, _, _, _, _, _, _ => by simp at he1
-  | 0, _, _, _ :: _, _, _, _, _, hz1, _, _, _, _, _ => by simp at hz1
-  | 0, _, _, _, _ :: _, _, _, _, _, he2, _, _, _, _ => by simp at he2
-  | 0, _, _, _, _, _ :: _, _, _, _, _, hz2, _, _, _ => by simp at hz2
-  | _ + 1, [], _, _, _, _, ht, _, _, _, _, _, _, _ => by simp at ht
-  | _ + 1, _, [], _, _, _, _, he1, _, _, _, _, _, _ => by simp at he1
-  | _ + 1, _, _, [], _, _, _, _, hz1, _, _, _, _, _ => by simp at hz1
-  | _ + 1, _, _, _, [], _, _, _, _, he2, _, _, _, _ => by simp at he2
-  | _ + 1, _, _, _, _, [], _, _, _, _, hz2, _, _, _ => by simp at hz2
+      exact ih ts es zs es' zs' ht he1 hz1 he2 hz2 (fun h => hne (by rw [he, h])) hv.2 hv'.2
 
 private theorem listRepetition_specialSoundness {W X T E Z : Type} [Nonempty W]
     {R : W → X → Prop} {P : SigmaProtocol W X T E Z} {extract : X → T → E → Z → E → Z → W}

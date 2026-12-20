@@ -153,43 +153,56 @@ abbrev sigIdealNetPort :
 /-! ### Port word-length equations -/
 
 /-- Party-port reply length on `none` is `0`. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigPartyPort_reply_none : (sigPartyPort.reply none).length = 0 := rfl
 
 /-- Party-port reply length on `some out` adds one option-tag bit. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigPartyPort_reply_some (out : SigOutput) :
     (sigPartyPort.reply (some out)).length = (sigIOPort.reply out).length + 1 := rfl
 
 /-- IO-port reply length on `.key pk` is `pk.length + 1`. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigIOPort_reply_key (pk : List Bool) :
     (sigIOPort.reply (.key pk)).length = pk.length + 1 := rfl
 
 /-- IO-port reply length on `.signature sig` is `sig.length + 2`. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigIOPort_reply_signature (sig : List Bool) :
     (sigIOPort.reply (.signature sig)).length = sig.length + 2 := rfl
 
 /-- IO-port reply length on `.verified ok` is `3`. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigIOPort_reply_verified (ok : Bool) :
     (sigIOPort.reply (.verified ok)).length = 3 := by
   cases ok <;> rfl
 
 /-- Party replies on `sigRealNetPort` add a 1-bit routing tag. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigRealNetPort_reply_inl (o : Option SigOutput) :
     (sigRealNetPort.reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
 
 /-- Real network tick reply length on `sigRealNetPort` is `1`. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigRealNetPort_reply_inr : (sigRealNetPort.reply (.inr ())).length = 1 := rfl
 
 /-- Party replies on `sigIdealNetPort` add a 1-bit routing tag. -/
-@[scoped grind =]
+@[scoped grind =, uc_sig_simps]
 theorem length_sigIdealNetPort_reply_inl (o : Option SigOutput) :
     (sigIdealNetPort.reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
+
+/-- Backdoor replies on `sigIdealNetPort` add a 1-bit routing tag. -/
+@[uc_sig_simps]
+theorem length_sigIdealNetPort_reply_inr (r : SigBackR) :
+    (sigIdealNetPort.reply (.inr r)).length = (sigBackPort.reply r).length + 1 := rfl
+
+/-- Encoded per-party input length is at most the encoded two-party query length. -/
+theorem length_sigIOPort_query_le_party (q : Fin 2 × SigInput) :
+    (sigIOPort.query q.2).length ≤ (sigPartyPort.query q).length := by
+  have h : (sigPartyPort.query q).length =
+      2 * (encFinEnum (Fin 2) q.1).length + 1 + (sigIOPort.query q.2).length :=
+    length_encProd _ _ q
+  omega
 
 /-! ### Slot state encoding and decoder -/
 
@@ -214,12 +227,12 @@ theorem computable_sigBackREquiv :
 /-! ### Backdoor reply extractors and slot transitions -/
 
 /-- The message that a routed backdoor reply reports as waiting for a signature, if any. -/
-def signRequest : RoutedNetR SigOutput SigBackR → Option (List Bool)
+@[uc_sig_simps] def signRequest : RoutedNetR SigOutput SigBackR → Option (List Bool)
   | .inr (.signPending msg) => msg
   | _ => none
 
 /-- The verification request that a routed backdoor reply reports as unanswered, if any. -/
-def verifyRequest :
+@[uc_sig_simps] def verifyRequest :
     RoutedNetR SigOutput SigBackR → Option (List Bool × List Bool × List Bool)
   | .inr (.verifyPending req) => req
   | _ => none

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Hop1
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
 
 /-!
 # Honest-Prover Indistinguishability Proofs for UC Sigma Zero-Knowledge
@@ -82,24 +81,27 @@ private theorem oneShot_pure {α S₁ S₂ : Type} {rep : S₁ → S₂} {inv : 
     {spent : S₁ → Bool} {ε : ℝ≥0∞} {s s' : S₁} {a : α} {t' : S₂}
     (hs' : inv s') (hsp : spent s' = spent s) (hrep : rep s' = t') :
     OneShotStep rep inv spent ε s (PMF.pure (a, s')) (PMF.pure (a, t')) :=
-  Or.inl ⟨fun _ hy => by rw [PMF.mem_support_pure_iff] at hy; subst hy; exact ⟨hs', hsp⟩,
-    by simp [hrep]⟩
+  Or.inl ⟨fun _ hy => (PMF.mem_support_pure_iff _ _).mp hy ▸ ⟨hs', hsp⟩, by simp [hrep]⟩
 
 /-! ### Unified invariant, state map, and normalized-prover helper lemmas (`0 ∉ C`) -/
 
 variable {W X T E Z : Type} (cfg : SigmaZKParams W X T E Z)
 
+@[local simp]
 private def proverStmtNorm : ZKProverNormState W X T Z → Option X
   | .idle => none
   | .ready x _ | .sentCommitNorm x _ _ | .sentResp x _ _ => some x
 
+@[local simp]
 private def proverSpent : ZKProverNormState W X T Z → Bool
   | .idle | .ready _ _ => false
   | .sentCommitNorm _ _ _ | .sentResp _ _ _ => true
 
+@[local simp]
 private def spentNorm : RealNormState W X T E Z → Bool
   | ((p, _), _) => proverSpent p
 
+@[local simp]
 private def proverRelNorm : ZKProverNormState W X T Z → Prop
   | .ready x w => cfg.rel w x
   | _ => True
@@ -125,12 +127,8 @@ private def repHonest : RealNormState W X T E Z → IdealState X T E Z
 private theorem verifierStmtInv_of_stmt_eq {p p' : ZKProverNormState W X T Z}
     {v : ZKVerifierState X T E} (heq : proverStmtNorm p' = proverStmtNorm p)
     (hv : verifierStmtInv p v) : verifierStmtInv p' v := by
-  cases v with
-  | idle | committed _ => trivial
-  | opened _ _ _ => simpa [verifierStmtInv, heq] using hv
-  | done ox => cases ox with
-    | none => trivial
-    | some _ => simpa [verifierStmtInv, heq] using hv
+  rcases v with _ | _ | ⟨_, _, _⟩ | (_ | _) <;>
+    first | trivial | simpa only [verifierStmtInv, heq] using hv
 
 private theorem commitStep_oneShot {simComp : ℕ → X → E → ProbComp (T × Z)} {δ : ℕ → ℝ≥0}
     {α : Type} (κ : ℕ) (C : Finset (Fin 2))
@@ -157,23 +155,16 @@ private theorem commitStep_oneShot {simComp : ℕ → X → E → ProbComp (T ×
         ((ensureProverCommitNormPMF cfg κ p fc).map fR)
         ((simEnsureTranscriptPMF simComp κ st.1 st.2).map fI) := by
     rw [hr, hi, PMF.pure_map, PMF.pure_map]
-    refine Or.inl ⟨fun _ hy => ?_, by rw [PMF.pure_map, hrep mo p rfl]⟩
-    rw [PMF.mem_support_pure_iff] at hy
-    subst hy
-    exact hinv mo p hrel rfl hsome
+    exact Or.inl ⟨fun _ hy => (PMF.mem_support_pure_iff _ _).mp hy ▸ hinv mo p hrel rfl hsome,
+      by rw [PMF.pure_map, hrep mo p rfl]⟩
   cases p with
   | idle =>
     refine hpure none (fun _ _ h => by cases h) rfl ?_
     cases fc with
     | idle => rfl
-    | active _ ph =>
-      cases ph.recDelivered <;> simp [st, simEnsureTranscriptPMF, repHonest, proverStmtNorm]
+    | active _ ph => cases ph.recDelivered <;> simp [st, simEnsureTranscriptPMF, repHonest]
   | sentCommitNorm x t _ | sentResp x t _ =>
-    exact hpure (some (x, t))
-      (fun _ _ h => by
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        simp [proverStmtNorm, h.1])
-      rfl rfl
+    exact hpure (some (x, t)) (fun _ _ h => by cases h; rfl) rfl rfl
   | ready x w =>
     cases fc with
     | idle => exact hpure none (fun _ _ h => by cases h) rfl rfl
@@ -183,14 +174,12 @@ private theorem commitStep_oneShot {simComp : ℕ → X → E → ProbComp (T ×
         · simp only [ensureProverCommitNormPMF, hrec, ↓reduceIte, PMF.map_comp,
             PMF.mem_support_map_iff] at hy
           rcases hy with ⟨tz, _, rfl⟩
-          exact hinv (some (x, tz.1)) (.sentCommitNorm x tz.1 tz.2) trivial rfl fun _ _ h => by
-            simp only [Option.some.injEq, Prod.mk.injEq] at h
-            simp [proverStmtNorm, h.1]
+          exact hinv (some (x, tz.1)) (.sentCommitNorm x tz.1 tz.2) trivial rfl
+            fun _ _ h => by cases h; rfl
         · simp only [ensureProverCommitNormPMF, simEnsureTranscriptPMF, repHonest,
             proverStmtNorm, hrec, ↓reduceIte, PMF.map_comp]
           convert (hhvzk w x hrel e).map _ using 2
-          funext tz
-          exact (hrep (some (x, tz.1)) (.sentCommitNorm x tz.1 tz.2) rfl).symm
+          exact funext fun tz => (hrep (some (x, tz.1)) (.sentCommitNorm x tz.1 tz.2) rfl).symm
       · exact hpure none (fun _ _ h => by cases h)
           (by simp [ensureProverCommitNormPMF, hrec])
           (by simp [st, simEnsureTranscriptPMF, repHonest, hrec])
@@ -203,14 +192,13 @@ private theorem ensureProverRespNormVal_spec (p : ZKProverNormState W X T Z)
     proverSpent mp.2 = proverSpent p ∧
     simEnsureResp (repHonest ((p, v), fc)).1 = (mp.1, (repHonest ((mp.2, v), fc)).1) := by
   cases p with
-  | idle | ready _ _ | sentResp _ _ _ => exact ⟨id, rfl, rfl, rfl⟩
   | sentCommitNorm _ _ _ =>
     cases fc with
     | idle => exact ⟨id, rfl, rfl, rfl⟩
     | active _ ph =>
       by_cases hop : ph.openDelivered = true <;>
-        simp [ensureProverRespNormVal, simEnsureResp, repHonest, hop, proverRelNorm,
-          proverStmtNorm, proverSpent]
+        simp [ensureProverRespNormVal, simEnsureResp, repHonest, hop]
+  | _ => exact ⟨id, rfl, rfl, rfl⟩
 
 private theorem repHonest_verifier (p : ZKProverNormState W X T Z) (v : ZKVerifierState X T E)
     (fc : ValComState E) : (repHonest ((p, v), fc)).1.verifier = v := rfl
@@ -241,95 +229,77 @@ theorem advantage_sigmaZK_honestProver [DecidableRel cfg.rel] [DecidableEq X] [D
     (o₁ := realNormStep cfg κ C) (o₂ := idealStep cfg simComp κ C)
     (rep := repHonest) (inv := invHonestNorm cfg C) (spent := spentNorm) (ε := (δ κ : ℝ≥0∞))
     (hstep := ?_) (Env κ z) ((.idle, .idle), .idle) ⟨fun _ => rfl, trivial, trivial⟩
-  · simpa [spentNorm, proverSpent, repHonest, proverStmtNorm] using h
+  · simpa [repHonest] using h
   · intro q ⟨⟨p, v⟩, fc⟩ ⟨hvC, hp, hv⟩
-    have hstay {α} {a : α} {fc' : ValComState E} :
-        OneShotStep repHonest (invHonestNorm cfg C) spentNorm (δ κ) ((p, v), fc)
-          (PMF.pure (a, ((p, v), fc'))) (PMF.pure (a, repHonest ((p, v), fc'))) :=
-      oneShot_pure ⟨hvC, hp, hv⟩ rfl rfl
-    rcases q with ⟨i, inp⟩ | _ | oq | _
+    have hstay {α} {a : α} {fc' : ValComState E} :=
+      oneShot_pure (rep := repHonest) (inv := invHonestNorm cfg C) (spent := spentNorm)
+        (ε := (δ κ : ℝ≥0∞)) (s := ((p, v), fc)) (s' := ((p, v), fc')) (a := a) ⟨hvC, hp, hv⟩ rfl rfl
+    rcases q with ⟨i, inp⟩ | _ | oq | _ <;> try exact hstay
     · fin_cases i
-      · simp only [Fin.zero_eta, Fin.isValue, realNormStep, realStepOf, idealStep, h0, ↓reduceIte]
-        cases inp <;> [skip; exact hstay]
+      · simp only [Fin.zero_eta, Fin.isValue, sigma_zk_simps, h0, ↓reduceIte]
+        cases inp <;> try exact hstay
         cases p with
         | idle =>
-          rename_i x w
           simp only [repHonest, proverStmtNorm, Option.isNone_none, ↓reduceIte]
-          split_ifs with hR
-          · refine oneShot_pure ⟨hvC, hR, ?_⟩ rfl rfl
-            cases v with
-            | idle | committed _ => trivial
-            | opened _ _ _ => simp [verifierStmtInv, proverStmtNorm] at hv
-            | done ox => cases ox <;> simp [verifierStmtInv, proverStmtNorm] at hv ⊢
-          · exact hstay
+          split_ifs with hR <;> try exact hstay
+          refine oneShot_pure ⟨hvC, hR, ?_⟩ rfl rfl
+          rcases v with _ | _ | ⟨_, _, _⟩ | (_ | _) <;> trivial
         | _ =>
           simp only [repHonest, proverStmtNorm, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
           exact hstay
-      · simp only [Fin.mk_one, Fin.isValue, realNormStep, realStepOf, idealStep, Fin.reduceEq]
-        by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
-        cases inp <;> [exact hstay; skip]
+      · simp only [Fin.mk_one, Fin.isValue, sigma_zk_simps, Fin.reduceEq]
+        by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> try exact hstay
+        cases inp <;> try exact hstay
         cases v with
         | done ox =>
           cases ox with
-          | none =>
-            simp only [repHonest, Bool.false_eq_true, ↓reduceIte]
-            exact hstay
+          | none => exact hstay
           | some x' =>
             have hv' : proverStmtNorm p = some x' := hv
             simp only [repHonest, ↓reduceIte, hv', Option.map_some]
             exact oneShot_pure ⟨hvC, hp, hv⟩ rfl (by simp only [repHonest, hv'])
-        | _ =>
-          simp only [repHonest, Bool.false_eq_true, ↓reduceIte]
-          exact hstay
-    · exact hstay
-    · cases oq with
-      | initChallenge =>
-        simp only [realNormStep, realStepOf, idealStep, repHonest_verifier]
-        by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
-        cases v <;> [skip; exact hstay; exact hstay; exact hstay]
+        | _ => exact hstay
+    · cases oq <;> simp only [sigma_zk_simps, repHonest_verifier]
+      · by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> try exact hstay
+        cases v <;> try exact hstay
         refine Or.inl ⟨fun _ hy => ?_, by simp [repHonest, PMF.map_comp, Function.comp_def]⟩
-        rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨e, _, rfl⟩
-        exact ⟨⟨fun h1' => (h1 h1').elim, hp, trivial⟩, rfl⟩
-      | readCommit =>
-        simp only [realNormStep, realStepOf, idealStep, h0, ↓reduceIte]
+        rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨_, _, rfl⟩
+        exact ⟨⟨(h1 · |>.elim), hp, trivial⟩, rfl⟩
+      · simp only [h0, ↓reduceIte]
         exact commitStep_oneShot cfg κ C hhvzk hp _ _
           (fun _ _ hrel' hst _ => ⟨⟨hvC, hrel', verifierStmtInv_of_stmt_eq hst hv⟩, rfl⟩)
           (fun _ _ hst => by simp only [Prod.map_apply, id_eq, repHonest, hst])
-      | deliverCommit x' t' =>
-        simp only [realNormStep, realStepOf, idealStep, repHonest_verifier]
-        by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
-        cases v <;> [exact hstay; skip; exact hstay; exact hstay]
+      · by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> try exact hstay
+        cases v <;> try exact hstay
+        rename_i x' t' _
         simp only [h0, ↓reduceIte]
         refine commitStep_oneShot cfg κ C hhvzk hp _ _ (fun _ _ hrel' _ hsome => ?_)
-          (fun _ _ hst => by dsimp only; split_ifs <;> simp only [Prod.map_apply, id_eq,
-            repHonest, hst])
+          (fun _ _ hst => by
+            dsimp only
+            split_ifs <;> simp only [Prod.map_apply, id_eq, repHonest, hst])
         dsimp only
         split_ifs with heq
-        · exact ⟨⟨fun h1' => (h1 h1').elim, hrel', hsome x' t' heq⟩, rfl⟩
+        · exact ⟨⟨(h1 · |>.elim), hrel', hsome x' t' heq⟩, rfl⟩
         · exact ⟨⟨hvC, hrel', trivial⟩, rfl⟩
-      | readResp =>
-        obtain ⟨hrel, hst, hsp, hsim⟩ := ensureProverRespNormVal_spec cfg p v fc
-        simp only [realNormStep, realStepOf, idealStep, h0, ↓reduceIte, hsim]
+      · obtain ⟨hrel, hst, hsp, hsim⟩ := ensureProverRespNormVal_spec cfg p v fc
+        simp only [h0, ↓reduceIte, hsim]
         exact oneShot_pure ⟨hvC, hrel hp, verifierStmtInv_of_stmt_eq hst hv⟩ hsp
           (by simp only [repHonest, hst])
-      | deliverResp z' =>
-        simp only [realNormStep, realStepOf, idealStep, repHonest_verifier]
-        by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> [exact hstay; skip]
-        cases v <;> [exact hstay; exact hstay; skip; exact hstay]
-        rename_i e x' t'
+      · by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] <;> try exact hstay
+        cases v <;> try exact hstay
+        rename_i z' e x' t'
         obtain ⟨hrel, hst, hsp, hsim⟩ :=
           ensureProverRespNormVal_spec cfg p (.opened e x' t') fc
         simp only [h0, ↓reduceIte, hsim]
         split_ifs
         · have hv' : proverStmtNorm p = some x' := hv
-          exact oneShot_pure ⟨fun h1' => (h1 h1').elim, hrel hp, hst.trans hv'⟩ hsp
-            (by simp only [repHonest, fzkMembershipStepDeliver, hv', Option.isSome_some,
-              ↓reduceIte, hst.trans hv'])
-        · exact oneShot_pure ⟨fun h1' => (h1 h1').elim, hrel hp, trivial⟩ hsp
+          exact oneShot_pure ⟨(h1 · |>.elim), hrel hp, hst.trans hv'⟩ hsp
+            (by
+              simp only [repHonest, hv', Option.isSome_some, fzkMembershipStepDeliver, ↓reduceIte,
+                hst.trans hv'])
+        · exact oneShot_pure ⟨(h1 · |>.elim), hrel hp, trivial⟩ hsp (by simp only [repHonest, hst])
+        · exact oneShot_pure ⟨(h1 · |>.elim), hrel hp, hst.trans hv⟩ hsp
             (by simp only [repHonest, hst])
-        · exact oneShot_pure ⟨fun h1' => (h1 h1').elim, hrel hp, hst.trans hv⟩ hsp
-            (by simp only [repHonest, hst])
-    · exact hstay
 
 end
 

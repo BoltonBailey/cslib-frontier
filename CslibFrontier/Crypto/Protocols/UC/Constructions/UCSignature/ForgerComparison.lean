@@ -199,7 +199,7 @@ private theorem forgeRes_frozen (S : WordSignatureScheme) (rq : SigResQ) (pk : L
     forgeRes S rq (pk, f) = pure (sigResDefault rq, (pk, f)) := by
   rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;>
     simp only [forgeRes, sigForgeResource, sigForgeMachine, ForgeState.getKey, ForgeState.register,
-      ForgeState.verify, sigResDefault, StateT.run, hf, Bool.not_true, Bool.false_and,
+      ForgeState.verify, uc_sig_simps, hf, StateT.run, Bool.not_true, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, map_pure]
 
 /-- Answer a call to the signing oracle by signing with `sk`. -/
@@ -425,17 +425,14 @@ private theorem mem_support_realAct_of_forgeStep (S : WordSignatureScheme) (κ :
 bits: a signature reply carries three tag bits. -/
 private theorem take_partyReply_cut (b : ℕ) {n : ℕ} (hn : n ≤ b + 3) (o : Option SigOutput) :
     (sigPartyPort.reply (o.map (cutOut b))).take n = (sigPartyPort.reply o).take n := by
-  rcases o with _ | (pk | sig | ok)
-  · rfl
-  · rfl
-  · have h : (sigPartyPort.reply (some (.signature (sig.take b)))).take (b + 3) =
-        (sigPartyPort.reply (some (.signature sig))).take (b + 3) := by
-      change (true :: true :: false :: sig.take b).take (b + 3) =
-        (true :: true :: false :: sig).take (b + 3)
-      simp only [List.take_succ_cons, List.take_take, min_self]
-    change (sigPartyPort.reply (some (.signature (sig.take b)))).take n = _
-    rw [← Nat.min_eq_left hn, ← List.take_take, h, List.take_take]
-  · rfl
+  rcases o with _ | (pk | sig | ok) <;> try rfl
+  have h : (sigPartyPort.reply (some (.signature (sig.take b)))).take (b + 3) =
+      (sigPartyPort.reply (some (.signature sig))).take (b + 3) := by
+    change (true :: true :: false :: sig.take b).take (b + 3) =
+      (true :: true :: false :: sig).take (b + 3)
+    simp only [List.take_succ_cons, List.take_take, min_self]
+  change (sigPartyPort.reply (some (.signature (sig.take b)))).take n = _
+  rw [← Nat.min_eq_left hn, ← List.take_take, h, List.take_take]
 
 /-- Reading at most `b + 3` bits of a reply to the environment does not see a cut of its
 signature at `b` bits. -/
@@ -542,32 +539,39 @@ private theorem map_runWith_link_sigForgeMachine (S : WordSignatureScheme) (C : 
           ({} : ForgeState)) []).map (fun x => (x.1.2.latch, x.2)) =
       (ProbOracleComp.runWith (forgeStep S κ C sk) prog (forgeInit pk)).map
         (fun x => (x.2.1.2.2.latch, x.2.2)) := by
-  have hF : (routeCorrupt C (sigForgeFamily S κ C)).runFrom prog
-        (({} : SigSlots), (pk, ({} : ForgeState))) =
+  let s0 : SigSlots := {}
+  have hF : (routeCorrupt C (sigForgeFamily S κ C)).runFrom prog (s0, (pk, ({} : ForgeState))) =
       (fun x : (Bool × SigSlots) × ForgeState => (x.1.1, (x.1.2, (pk, x.2)))) <$>
-        (sigForgeMachine S pk).runFrom ((sigRouted κ C).runFrom prog ({} : SigSlots))
-          ({} : ForgeState) :=
+        (sigForgeMachine S pk).runFrom ((sigRouted κ C).runFrom prog s0) ({} : ForgeState) :=
     ((Machine.runFrom_map_state (routeCorrupt C (sigForgeFamily S κ C))
       ((sigRouted κ C).comp (sigForgeMachine S pk)) (Prod.map id fun fs => (pk, fs))
       (fun q s => (routeCorrupt_comp_handle C (sigHybrid.toMachine κ C) (sigForgeResource S) q
         _).trans (Machine.comp_handle_map_state (sigRouted κ C) (sigForgeResource S)
           (sigForgeMachine S pk) (fun fs => (pk, fs)) (fun _ _ => rfl) q s))
-      prog (({} : SigSlots), ({} : ForgeState))).trans
+      prog (s0, ({} : ForgeState))).trans
       (congrArg (Functor.map _) (Machine.runFrom_comp (sigRouted κ C) (sigForgeMachine S pk)
-        prog ({} : SigSlots) ({} : ForgeState)))).trans (Functor.map_map _ _ _)
-  have hstep : ProbOracleComp.runWith (signStep S sk)
-        ((routeCorrupt C (sigForgeFamily S κ C)).runFrom prog
-          (({} : SigSlots), (pk, ({} : ForgeState)))) [] =
+        prog s0 ({} : ForgeState)))).trans (Functor.map_map _ _ _)
+  have hstep : (ProbOracleComp.runWith (signStep S sk)
+        ((sigForgeMachine S pk).runFrom ((sigRouted κ C).runFrom prog s0) ({} : ForgeState)) []).map
+          (fun x => (x.1.2.latch, x.2)) =
       (ProbOracleComp.runWith (forgeStep S κ C sk) prog (forgeInit pk)).map
-        fun x => ((x.1, x.2.1), x.2.2) :=
-    ProbOracleComp.runWith_run_interpret _ (signStep S sk) prog _ []
-  rw [hF] at hstep
-  have hstep' := congrArg (PMF.map fun y : (Bool × (SigSlots × (List Bool × ForgeState))) ×
-      List (List Bool) => (y.1.2.2.2.latch, y.2)) hstep
-  erw [ProbOracleComp.runWith_map] at hstep'
-  uc_norm [runWith_norm] at hstep'
+        (fun x => (x.2.1.2.2.latch, x.2.2)) := by
+    have hrun : ProbOracleComp.runWith (signStep S sk)
+          ((routeCorrupt C (sigForgeFamily S κ C)).runFrom prog (s0, (pk, ({} : ForgeState)))) [] =
+        (ProbOracleComp.runWith (forgeStep S κ C sk) prog (forgeInit pk)).map
+          fun x => ((x.1, x.2.1), x.2.2) :=
+      ProbOracleComp.runWith_run_interpret _ (signStep S sk) prog _ []
+    rw [hF] at hrun
+    have hrun' := (ProbOracleComp.runWith_map (signStep S sk)
+      (fun x : (Bool × SigSlots) × ForgeState => (x.1.1, (x.1.2, (pk, x.2))))
+      ((sigForgeMachine S pk).runFrom ((sigRouted κ C).runFrom prog s0) ({} : ForgeState))
+      []).symm.trans hrun
+    have hstep' := congrArg (PMF.map fun y : (Bool × (SigSlots × (List Bool × ForgeState))) ×
+      List (List Bool) => (y.1.2.2.2.latch, y.2)) hrun'
+    uc_norm [runWith_norm] at hstep'
+    exact hstep'
   uc_norm [Machine.link, routeCorrupt, HybridFunctionality.toMachine, sigHybrid, runWith_norm]
-  exact hstep'
+  exact hstep
 
 /-! ### The comparison -/
 
@@ -606,13 +610,6 @@ private theorem map_runWith_cutStep (S : WordSignatureScheme) (C : Finset (Fin 2
     ProbOracleComp.runWith_map_state _ (cutStep S κ C sk L L)
       (fun t : ForgeRun => ((cutSlots L t.1.1, t.1.2), t.2))
       (fun q t => cutStep_cutSlots S κ C sk (Nat.le_add_right L 3) q t) prog (forgeInit pk)
-  have hlive : ∀ (q : SigExecQ) (t : ForgeRun), t.1.2.2.latch = none →
-      ∀ (r : sigExecSpec q) (t' : ForgeRun) (sO' : σ),
-      (r, t') ∈ (forgeStep S κ C sk q t).support →
-      ((r, toReal sk t'), sO') ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith WordInterface.empty b
-          (((corruptRouter C (sigProtocol S κ C)).handle q).run (toReal sk t))) sO').support :=
-    fun q t hl r t' sO' h => mem_support_realAct_of_forgeStep S κ C sk b oracle q t hl r t' sO' h
   have hdead : ∀ (q : SigExecQ) (t : ForgeRun), ¬ t.1.2.2.latch = none →
       ∀ (r : sigExecSpec q) (t' : ForgeRun), (r, t') ∈ (forgeStep S κ C sk q t).support →
       ¬ t'.1.2.2.latch = none ∧ (t'.1.2.2.latch, t'.2) = (t.1.2.2.latch, t.2) := by
@@ -625,7 +622,9 @@ private theorem map_runWith_cutStep (S : WordSignatureScheme) (C : Finset (Fin 2
     (hfit.map_runWith_window_of_frozen sigExecInterface (forgeStep S κ C sk)
       (fun _ => True) (fun t => t.1.2.2.latch = none) (toReal sk)
       (fun t => (t.1.2.2.latch, t.2)) (fun _ _ _ _ _ _ => trivial)
-      (fun q t _ hl r t' sO' h => hlive q t hl r t' sO' h) hdead (forgeInit pk) rfl trivial rfl)
+      (fun q t _ hl r t' sO' h =>
+        mem_support_realAct_of_forgeStep S κ C sk b oracle q t hl r t' sO' h)
+      hdead (forgeInit pk) rfl trivial rfl)
 
 /-- The unforgeability experiment as a run of the forger against the step function of the
 signing oracle. -/
