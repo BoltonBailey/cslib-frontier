@@ -40,6 +40,8 @@ characterization `isCommaFree_iff_offset`, which the properness example uses.
 * `Cslib.Language.IsCommaFree.isInfixFree`, `Cslib.Language.IsCommaFree.isPrimitive`: comma-free
   languages are infix codes of primitive words.
 * `Cslib.Language.isCommaFree_iff_offset`: a decidable offset characterization.
+* `Cslib.Language.isCommaFree_iff_straddle`: comma-free languages are the infix codes of nonempty
+  words without straddling occurrences.
 
 ## References
 
@@ -95,9 +97,27 @@ theorem isCommaFree_iff_offset :
     obtain ⟨i, hi, h0, heq⟩ := this.mp ⟨w₁, w₂, h₁, h₂, he⟩
     exact h i hi h0 heq
 
-/-- Jürgensen–Konstantinidis, Theorem 11.7: every solid code is comma-free. -/
-theorem IsSolid.isCommaFree (hK : IsSolid K) : IsCommaFree K := by
-  obtain ⟨hε, hinf, hov⟩ := hK
+/-- Jürgensen–Konstantinidis, Theorem 11.7: every comma-free language is an infix code. -/
+theorem IsCommaFree.isInfixFree (hK : IsCommaFree K) : IsInfixFree K := by
+  rintro x hx y hy ⟨s, t, rfl⟩
+  have hy' : s ++ x ++ t ≠ [] := fun h => hK.1 (h ▸ hy)
+  by_cases hs : s = []
+  · subst hs
+    by_cases ht : t = []
+    · simp [ht]
+    · exact (hK.2 _ hy _ hy _ hx _ _ hy' ht (by simp)).elim
+  · have hne : t ++ (s ++ x ++ t) ≠ [] := fun h => hy' (List.append_eq_nil_iff.mp h).2
+    exact (hK.2 _ hy _ hy _ hx s _ hs hne (by simp)).elim
+
+/-- A language is comma-free iff it is an infix code of nonempty words with no *straddling*
+occurrence: no word `v₁ v₂` of it with nonempty halves such that `w₁ v₁` and `v₂ w₂` are words of
+it for nonempty `w₁, w₂`. -/
+theorem isCommaFree_iff_straddle : IsCommaFree K ↔ [] ∉ K ∧ IsInfixFree K ∧
+    ∀ w₁ v₁ v₂ w₂ : List α, w₁ ≠ [] → v₁ ≠ [] → v₂ ≠ [] → w₂ ≠ [] →
+      w₁ ++ v₁ ∈ K → v₁ ++ v₂ ∈ K → v₂ ++ w₂ ∉ K := by
+  refine ⟨fun hK => ⟨hK.1, hK.isInfixFree, fun w₁ v₁ v₂ w₂ h₁ _ _ h₂ hu₁ hv hu₂ =>
+    hK.2 _ hu₁ _ hu₂ _ hv w₁ w₂ h₁ h₂ (by simp)⟩, ?_⟩
+  rintro ⟨hε, hinf, hst⟩
   refine ⟨hε, fun u₁ hu₁ u₂ hu₂ v hv w₁ w₂ h₁ h₂ he => ?_⟩
   have h₁' := List.length_pos_of_ne_nil h₁
   have h₂' := List.length_pos_of_ne_nil h₂
@@ -120,19 +140,12 @@ theorem IsSolid.isCommaFree (hK : IsSolid K) : IsCommaFree K := by
         have := congrArg List.length (hinf _ hv _ hu₁ ⟨w₁, [], by simp⟩)
         simp only [List.length_append, List.length_nil] at this
         omega
-      exact hov w₁ c d h₁ hc hd hu₁ hv
+      exact hst w₁ c d w₂ h₁ hc hd h₂ hu₁ hv hu₂
 
-/-- Jürgensen–Konstantinidis, Theorem 11.7: every comma-free language is an infix code. -/
-theorem IsCommaFree.isInfixFree (hK : IsCommaFree K) : IsInfixFree K := by
-  rintro x hx y hy ⟨s, t, rfl⟩
-  have hy' : s ++ x ++ t ≠ [] := fun h => hK.1 (h ▸ hy)
-  by_cases hs : s = []
-  · subst hs
-    by_cases ht : t = []
-    · simp [ht]
-    · exact (hK.2 _ hy _ hy _ hx _ _ hy' ht (by simp)).elim
-  · have hne : t ++ (s ++ x ++ t) ≠ [] := fun h => hy' (List.append_eq_nil_iff.mp h).2
-    exact (hK.2 _ hy _ hy _ hx s _ hs hne (by simp)).elim
+/-- Jürgensen–Konstantinidis, Theorem 11.7: every solid code is comma-free. -/
+theorem IsSolid.isCommaFree (hK : IsSolid K) : IsCommaFree K :=
+  isCommaFree_iff_straddle.mpr ⟨hK.1, hK.2.1, fun w₁ v₁ v₂ _ h₁ h₂ h₃ _ hu hv _ =>
+    hK.2.2 w₁ v₁ v₂ h₁ h₂ h₃ hu hv⟩
 
 /-- Jürgensen–Konstantinidis, Theorem 11.7: every word of a comma-free language is primitive. -/
 theorem IsCommaFree.isPrimitive (hK : IsCommaFree K) {w : List α} (hw : w ∈ K) :
