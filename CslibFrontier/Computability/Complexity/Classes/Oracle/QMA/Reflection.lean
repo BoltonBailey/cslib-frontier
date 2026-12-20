@@ -97,8 +97,7 @@ private theorem reflectMatrix_conjTranspose {n : ℕ} (ψ : Qubits n) :
   · subst hyx
     simp only [↓reduceIte, star_one]
     ring
-  · have hxy : x ≠ y := fun h => hyx h.symm
-    simp only [hyx, hxy, ↓reduceIte, star_zero]
+  · simp only [hyx, Ne.symm hyx, ↓reduceIte, star_zero]
     ring
 
 private theorem sum_mul_star_self_eq_one {n : ℕ} {ψ : Qubits n} (hψ : ‖ψ‖ = 1) :
@@ -164,14 +163,12 @@ theorem unitaryEquiv_reflectGate_of_inner_eq_zero {n : ℕ} {ψ φ : Qubits n} (
 theorem reflectGate_ne_one {n : ℕ} (ψ : Qubits n) (hψ : ‖ψ‖ = 1) :
     reflectGate ψ hψ ≠ 1 := by
   intro heq
-  have h1 := congrArg (fun G => unitaryEquiv G ψ) heq
-  rw [unitaryEquiv_reflectGate_self, unitaryEquiv_one] at h1
-  have h2 : (2 : ℂ) • ψ = 0 := by
-    calc (2 : ℂ) • ψ = ψ + ψ := two_smul ℂ ψ
-      _ = ψ + (-ψ) := by nth_rw 2 [← h1]
-      _ = 0 := add_neg_cancel ψ
-  have hnorm := congrArg norm h2
-  rw [norm_smul, hψ, norm_zero, mul_one] at hnorm
+  have h1 : -ψ = ψ := by
+    simpa only [unitaryEquiv_reflectGate_self, unitaryEquiv_one] using
+      congrArg (fun G => unitaryEquiv G ψ) heq
+  have hnorm : ‖(2 : ℂ) • ψ‖ = 0 := by
+    rw [two_smul, show ψ + ψ = ψ + (-ψ) from congrArg (ψ + ·) h1.symm, add_neg_cancel, norm_zero]
+  rw [norm_smul, hψ, mul_one] at hnorm
   norm_num at hnorm
 
 /-! ### Boolean phase states and reflection oracles -/
@@ -193,13 +190,11 @@ theorem norm_phaseState {n : ℕ} (f : (Fin n → Bool) → Bool) : ‖phaseStat
     rw [EuclideanSpace.norm_sq_eq]
     have hterm (x : Fin n → Bool) : ‖(phaseState f).ofLp x‖ ^ 2 = ((2 : ℝ) ^ n)⁻¹ := by
       rw [phaseState_apply, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs,
-        abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), inv_pow,
-        Real.sq_sqrt (by positivity)]
+        sq_abs, inv_pow, Real.sq_sqrt (by positivity)]
       cases f x <;> simp
     simp_rw [hterm]
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-      nsmul_eq_mul]
-    push_cast
+      nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
     exact mul_inv_cancel₀ (by positivity)
   nlinarith [norm_nonneg (phaseState f)]
 
@@ -292,26 +287,27 @@ private theorem norm_queryStep_sub_le_of_eq_one {m r : ℕ} {V U : UnitaryOracle
         φ‖ := by
   subst hlen
   have hcoreV : (bif q.inv then (V q.wires.length)⁻¹ else V q.wires.length) = 1 := by
-    rw [hVr, inv_one]
-    cases q.inv <;> rfl
+    rw [hVr, inv_one, Bool.cond_self]
   rw [show (Fin.castOrderIso rfl).symm.toEmbedding.trans (q.targetEmb hq) = q.targetEmb hq by
     ext; rfl]
-  have hinv (H : Gate m) : ‖unitaryEquiv H⁻¹ φ - φ‖ = ‖unitaryEquiv H φ - φ‖ := by
-    rw [← LinearIsometryEquiv.norm_map (unitaryEquiv H), map_sub, ← unitaryEquiv_mul,
-      mul_inv_cancel, unitaryEquiv_one, norm_sub_rev]
   have hdir (A : Fin q.wires.length ↪ Fin m) :
       ‖unitaryEquiv (place A (bif q.inv then (U q.wires.length)⁻¹ else U q.wires.length)) φ - φ‖ =
         ‖unitaryEquiv (place A (U q.wires.length)) φ - φ‖ := by
     cases q.inv
     · rfl
-    · simpa only [cond, map_inv] using hinv (place A (U q.wires.length))
-  rcases q with ⟨inv, ctrl, wires⟩
-  cases ctrl with
-  | none =>
-    dsimp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.eval, PlacedGate.matrix]
+    · simp only [Bool.cond_true, map_inv]
+      rw [← LinearIsometryEquiv.norm_map (unitaryEquiv (place A (U q.wires.length))), map_sub,
+        ← unitaryEquiv_mul, mul_inv_cancel, unitaryEquiv_one, norm_sub_rev]
+  rcases q with ⟨inv, _ | c, wires⟩
+  · change ‖unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hq)
+          (bif inv then (U wires.length)⁻¹ else U wires.length)) φ -
+        unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hq)
+          (bif inv then (V wires.length)⁻¹ else V wires.length)) φ‖ ≤ _
     rw [hcoreV, map_one, unitaryEquiv_one, hdir]
-  | some c =>
-    dsimp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.eval, PlacedGate.matrix]
+  · change ‖unitaryEquiv (place (UnitaryOracleQueryCode.controlledEmb hq rfl)
+          (Gate.controlledGate (bif inv then (U wires.length)⁻¹ else U wires.length))) φ -
+        unitaryEquiv (place (UnitaryOracleQueryCode.controlledEmb hq rfl)
+          (Gate.controlledGate (bif inv then (V wires.length)⁻¹ else V wires.length))) φ‖ ≤ _
     rw [hcoreV, Gate.controlledGate_one, map_one, unitaryEquiv_one]
     exact (norm_place_controlledGate_sub_le (UnitaryOracleQueryCode.targetEmb hq)
       ⟨c, (hq.2.2 c rfl).1⟩ (UnitaryOracleQueryCode.controlledEmb hq rfl)
@@ -470,11 +466,8 @@ theorem norm_sq_sub_le_of_slice_reflect {n W : ℕ} (At : Fin n ↪ Fin W)
     ‖unitaryEquiv G φ - φ‖ ^ 2 ≤ 4 * queryWeight At ψ φ := by
   have hrow_sq {k : ℕ} (M : Gate k) (u : Fin k → Bool) :
       ∑ v : Fin k → Bool, ‖(M : Matrix _ _ ℂ) u v‖ ^ 2 = 1 := by
-    have hmul : (M : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) *
-        (M : Matrix (Fin k → Bool) (Fin k → Bool) ℂ)ᴴ = 1 := by
-      simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff.mp M.property
-    have h1 := congrFun (congrFun hmul u) u
-    simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.one_apply_eq,
+    have h1 := congrFun (congrFun (Matrix.mem_unitaryGroup_iff.mp M.property) u) u
+    simp only [star_eq_conjTranspose, Matrix.mul_apply, conjTranspose_apply, Matrix.one_apply_eq,
       RCLike.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq] at h1
     exact_mod_cast h1
   have hoff (z z' : Fin n → Bool) (r r' : {j // ¬∃ i, At i = j} → Bool) (hrr' : r ≠ r') :
@@ -489,18 +482,16 @@ theorem norm_sq_sub_le_of_slice_reflect {n W : ℕ} (At : Fin n ↪ Fin W)
       exact (Fintype.sum_equiv (splitEquiv At).symm _ _ fun _ => rfl).trans (hrow_sq G _)
     have hfr : f r = 1 := by
       simp only [f, hdiag]
-      split_ifs with hP
+      split_ifs
       · exact hrow_sq (reflectGate ψ hψ) z
       · simpa only [Submonoid.coe_one, Matrix.one_apply] using hrow_sq (1 : Gate n) z
     have hle1 : ‖(G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r))
         ((splitEquiv At).symm (z', r'))‖ ^ 2 ≤ f r' :=
-      Finset.single_le_sum
-        (f := fun w =>
-          ‖(G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm (w, r'))‖ ^ 2)
+      Finset.single_le_sum (f := fun w => ‖(G : Matrix _ _ ℂ)
+        ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm (w, r'))‖ ^ 2)
         (fun _ _ => sq_nonneg _) (mem_univ z')
     have hle2 : f r' ≤ ∑ s ∈ univ.erase r, f s :=
-      Finset.single_le_sum (f := f)
-        (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
+      Finset.single_le_sum (f := f) (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
         (Finset.mem_erase.mpr ⟨hrr'.symm, mem_univ r'⟩)
     have herase : f r + ∑ s ∈ univ.erase r, f s = 1 := by
       rw [Finset.add_sum_erase _ _ (mem_univ r), htot]
@@ -512,47 +503,41 @@ theorem norm_sq_sub_le_of_slice_reflect {n W : ℕ} (At : Fin n ↪ Fin W)
     rw [WithLp.ofLp_sub, Pi.sub_apply, unitaryEquiv_apply, mulVec, dotProduct,
       ← Fintype.sum_equiv (splitEquiv At).symm
         (fun p => (G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm p) *
-          φ.ofLp ((splitEquiv At).symm p))
-        _ (fun _ => rfl), Fintype.sum_prod_type]
+          φ.ofLp ((splitEquiv At).symm p)) _ (fun _ => rfl),
+      Fintype.sum_prod_type]
     have hsum :
         ∑ z' : Fin n → Bool, ∑ r' : {j // ¬∃ i, At i = j} → Bool,
             (G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm (z', r')) *
               φ.ofLp ((splitEquiv At).symm (z', r')) =
           ∑ z' : Fin n → Bool,
             (if P r then (reflectGate ψ hψ : Matrix _ _ ℂ) z z' else if z = z' then 1 else 0) *
-              (registerSlice At φ r).ofLp z' := by
-      refine Finset.sum_congr rfl fun z' _ => ?_
-      rw [Finset.sum_eq_single r (fun r' _ hr' => by rw [hoff z z' r r' hr'.symm, zero_mul])
-        (fun hm => absurd (mem_univ r) hm), hdiag z z' r]
-      rfl
+              (registerSlice At φ r).ofLp z' :=
+      Finset.sum_congr rfl fun z' _ => by
+        rw [Finset.sum_eq_single r (fun r' _ hr' => by rw [hoff z z' r r' hr'.symm, zero_mul])
+          (by simp), hdiag z z' r]
+        rfl
     rw [hsum]
-    by_cases hP : P r
-    · simp only [hP, ↓reduceIte]
-      have hact := congrArg (fun v : Qubits n => v.ofLp z)
+    split_ifs with hP
+    · have hact := congrArg (fun v : Qubits n => v.ofLp z)
         (unitaryEquiv_reflectGate ψ hψ (registerSlice At φ r))
       simp only [unitaryEquiv_apply, mulVec, dotProduct, WithLp.ofLp_sub, WithLp.ofLp_smul,
         Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hact
       rw [hact, registerSlice_apply]
       ring
-    · simp only [hP, ↓reduceIte]
-      rw [Finset.sum_eq_single z (fun z' _ hz' => by simp [Ne.symm hz'])
-        (fun hm => absurd (mem_univ z) hm)]
-      simp only [↓reduceIte, one_mul, registerSlice_apply]
-      exact sub_self _
+    · rw [Finset.sum_eq_single z (fun z' _ hz' => by simp [Ne.symm hz']) (by simp)]
+      simp [registerSlice_apply]
   rw [EuclideanSpace.norm_sq_eq, ← Fintype.sum_equiv (splitEquiv At).symm
     (fun p => ‖(unitaryEquiv G φ - φ).ofLp ((splitEquiv At).symm p)‖ ^ 2) _ (fun _ => rfl),
     Fintype.sum_prod_type_right, queryWeight, Finset.mul_sum]
   simp_rw [hpoint]
   refine Finset.sum_le_sum fun r _ => ?_
-  by_cases hP : P r
-  · simp only [hP, ↓reduceIte]
-    have hsum_sq :
+  split_ifs
+  · have hsum_sq :
         ∑ z : Fin n → Bool, ‖-(2 * inner ℂ ψ (registerSlice At φ r)) * ψ.ofLp z‖ ^ 2 =
           (4 * ‖inner ℂ ψ (registerSlice At φ r)‖ ^ 2) * ∑ z : Fin n → Bool, ‖ψ.ofLp z‖ ^ 2 := by
       sum_ring [norm_mul, norm_neg, Complex.norm_ofNat, mul_pow]
     rw [hsum_sq, ← EuclideanSpace.norm_sq_eq, hψ, one_pow, mul_one]
-  · simp only [hP, ↓reduceIte, norm_zero, zero_pow two_ne_zero, Finset.sum_const_zero]
-    positivity
+  · simp
 
 private theorem norm_place_reflectGate_sub_sq_le {n m : ℕ} (A : Fin n ↪ Fin m) (ψ : Qubits n)
     (hψ : ‖ψ‖ = 1) (φ : Qubits m) :
@@ -694,26 +679,19 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
     refine Finset.sum_congr rfl fun z _ => ?_
     rw [map_smul, GateCode.eval_toPlacedGate_ket hpgX k.isLt, List.all_nil,
       glue_of_not _ _ _ hk, hsk, Bool.false_xor, glue_update_of_not e _ _ hk]
-  have hcomm : pgU.matrix * pgX.matrix = pgX.matrix * pgU.matrix :=
-    PlacedGate.matrix_comm_of_disjoint fun i j => by rw [Subsingleton.elim j 0]; exact hkA i
   have hact_t :
       unitaryEquiv (place A0 (U wires.length)) (embedState e (Function.update s k true) ψ) =
         embedState e (Function.update s k true) ψ' := by
+    have hcomm : pgU.matrix * pgX.matrix = pgX.matrix * pgU.matrix :=
+      PlacedGate.matrix_comm_of_disjoint fun i j => by rw [Subsingleton.elim j 0]; exact hkA i
     rw [← hX ψ, ← hX ψ']
     change pgU.eval (pgX.eval (embedState e s ψ)) = pgX.eval (embedState e s ψ')
-    rw [PlacedGate.eval, PlacedGate.eval, ← unitaryEquiv_mul, hcomm, unitaryEquiv_mul,
-      ← PlacedGate.eval, ← PlacedGate.eval]
+    rw [PlacedGate.eval, PlacedGate.eval, ← unitaryEquiv_mul, hcomm, unitaryEquiv_mul]
     exact congrArg pgX.eval hact
-  have hsplit : hadamardTestCodes k.val wires =
-      ([.gate ⟨false, ⟨true, k.val, []⟩⟩] ++ [.query ⟨false, some k.val, wires⟩]) ++
-        [.gate ⟨false, ⟨true, k.val, []⟩⟩] := rfl
-  have hH : UnitaryOracleCircuit.toCircuit W U [.gate ⟨false, ⟨true, k.val, []⟩⟩] =
-      Circuit.ofCodes W [⟨true, k.val, []⟩] :=
-    UnitaryOracleCircuit.toCircuit_map_gateCode W U [⟨true, k.val, []⟩]
   have hQ (v : Qubits W) :
       (UnitaryOracleCircuit.toCircuit W U [.query ⟨false, some k.val, wires⟩]).eval v =
         unitaryEquiv (place A' (Gate.controlledGate (U wires.length))) v := by
-    rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
+    simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
       UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq, Circuit.eval_cons, Circuit.eval_nil]
     rfl
   have ha2 : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = (2 : ℂ)⁻¹ := by
@@ -721,13 +699,18 @@ theorem eval_hadamardTestCodes_embedState {n r W : ℕ} (U : UnitaryOracle)
     push_cast
     rfl
   have hsf : Function.update s k false = s := Function.update_eq_self_iff.mpr hsk.symm
-  rw [hsplit, UnitaryOracleCircuit.toCircuit_append, UnitaryOracleCircuit.toCircuit_append,
-    Circuit.eval_append, Circuit.eval_append, hH, hQ,
-    eval_hadamard_embedState_update e k hk s ψ, hsk, hsf, ite_eq_right Bool.false_ne_true,
+  rw [show hadamardTestCodes k.val wires =
+        ([⟨true, k.val, []⟩].map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) ++
+          [.query ⟨false, some k.val, wires⟩]) ++
+          [⟨true, k.val, []⟩].map (fun g => UnitaryOracleGateCode.gate ⟨false, g⟩) from rfl,
+    UnitaryOracleCircuit.toCircuit_append, UnitaryOracleCircuit.toCircuit_append,
+    Circuit.eval_append, Circuit.eval_append,
+    UnitaryOracleCircuit.toCircuit_map_gateCode W U [⟨true, k.val, []⟩], hQ,
+    eval_hadamard_embedState_update e k hk s ψ, hsk, hsf, ite_eq_right (by decide),
     map_add, map_smul, map_smul,
     eval_place_controlledGate_embedState e A0 k hk hkA A' (Fin.ext rfl) (fun _ => Fin.ext rfl),
     eval_place_controlledGate_embedState e A0 k hk hkA A' (Fin.ext rfl) (fun _ => Fin.ext rfl),
-    hsk, Function.update_self, ite_eq_left rfl, ite_eq_right (by decide : ¬(true = false)), hact_t,
+    hsk, Function.update_self, ite_eq_left rfl, ite_eq_right (by decide), hact_t,
     map_add, map_smul, map_smul,
     eval_hadamard_embedState_update e k hk s ψ,
     eval_hadamard_embedState_update e k hk (Function.update s k true) ψ']

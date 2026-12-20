@@ -114,29 +114,16 @@ private theorem half_add_sq_le_three_fourths {a b p : ℝ} (ha : 0 ≤ a) (hb : 
     (1 / 2 : ℝ) * (a ^ 2 + (Real.sqrt p * a + Real.sqrt (1 - p) * b) ^ 2) ≤
       (3 / 4 : ℝ) * (a ^ 2 + b ^ 2) := by
   have hp1 : 0 ≤ 1 - p := by linarith
-  have hsp : Real.sqrt p ≤ 1 / 2 := by
-    have hq : (1 / 4 : ℝ) = (1 / 2) ^ 2 := by norm_num
-    have h4 : Real.sqrt (1 / 4 : ℝ) = 1 / 2 := by
-      rw [hq, Real.sqrt_sq (by norm_num)]
-    linarith [Real.sqrt_le_sqrt hp4]
-  have hsp_sq : Real.sqrt p ^ 2 = p := Real.sq_sqrt hp0
-  have hs1p_sq : Real.sqrt (1 - p) ^ 2 = 1 - p := Real.sq_sqrt hp1
-  have hprod : 2 * Real.sqrt p * Real.sqrt (1 - p) * a * b ≤
-      (1 / 2 - p) * a ^ 2 + (1 / 2 + p) * b ^ 2 := by
-    have hdisc : (1 / 2 - p) * (1 / 2 + p) ≥ p * (1 - p) := by nlinarith
-    have h1 : 0 ≤ 1 / 2 - p := by linarith
-    have h2 : 0 ≤ 1 / 2 + p := by linarith
-    have hsq : 0 ≤ (Real.sqrt (1 / 2 - p) * a - Real.sqrt (1 / 2 + p) * b) ^ 2 := sq_nonneg _
-    have hmul : Real.sqrt (1 / 2 - p) * Real.sqrt (1 / 2 + p) ≥
-        Real.sqrt p * Real.sqrt (1 - p) := by
-      rw [← Real.sqrt_mul h1, ← Real.sqrt_mul hp0]
-      exact Real.sqrt_le_sqrt hdisc
-    have hab : 0 ≤ a * b := mul_nonneg ha hb
-    have hcross : 2 * (Real.sqrt p * Real.sqrt (1 - p)) * (a * b) ≤
-        2 * (Real.sqrt (1 / 2 - p) * Real.sqrt (1 / 2 + p)) * (a * b) :=
-      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hmul (by norm_num)) hab
-    nlinarith [Real.sq_sqrt h1, Real.sq_sqrt h2]
-  nlinarith
+  have h1 : 0 ≤ 1 / 2 - p := by linarith
+  have h2 : 0 ≤ 1 / 2 + p := by linarith
+  have hmul : Real.sqrt p * Real.sqrt (1 - p) ≤ Real.sqrt (1 / 2 - p) * Real.sqrt (1 / 2 + p) := by
+    rw [← Real.sqrt_mul hp0, ← Real.sqrt_mul h1]
+    exact Real.sqrt_le_sqrt (by nlinarith)
+  have hcross : 2 * (Real.sqrt p * Real.sqrt (1 - p)) * (a * b) ≤
+      2 * (Real.sqrt (1 / 2 - p) * Real.sqrt (1 / 2 + p)) * (a * b) :=
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hmul (by norm_num)) (mul_nonneg ha hb)
+  nlinarith [Real.sq_sqrt hp0, Real.sq_sqrt hp1, Real.sq_sqrt h1, Real.sq_sqrt h2,
+    sq_nonneg (Real.sqrt (1 / 2 - p) * a - Real.sqrt (1 / 2 + p) * b)]
 
 /-- Single-copy operator bound: for any NO permutation `σ` and any (not necessarily unit) vector
 `ψ : Qubits n`, `(1/2) ∑_{x ∈ halfZero n} ‖ψ_x‖² + (1/2) |⟨preimageState σ, ψ⟩|² ≤ (3/4) ‖ψ‖²`. -/
@@ -147,15 +134,12 @@ theorem singleCopy_soundness_bound {n : ℕ} {σ : Equiv.Perm (Fin n → Bool)}
   let S₀ := halfZero n
   let a : ℝ := Real.sqrt (∑ x ∈ S₀, ‖ψ.ofLp x‖ ^ 2)
   let b : ℝ := Real.sqrt (∑ x ∈ S₀ᶜ, ‖ψ.ofLp x‖ ^ 2)
-  have ha0 : 0 ≤ a := Real.sqrt_nonneg _
-  have hb0 : 0 ≤ b := Real.sqrt_nonneg _
   have ha2 : a ^ 2 = ∑ x ∈ S₀, ‖ψ.ofLp x‖ ^ 2 :=
     Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)
   have hb2 : b ^ 2 = ∑ x ∈ S₀ᶜ, ‖ψ.ofLp x‖ ^ 2 :=
     Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)
   have hab2 : a ^ 2 + b ^ 2 = ‖ψ‖ ^ 2 := by
     rw [ha2, hb2, Finset.sum_add_sum_compl, EuclideanSpace.norm_sq_eq]
-  -- Evaluate the mass `p` of `preimageState σ` inside `halfZero n` and bound `p ≤ 1 / 4`.
   let p : ℝ := ∑ x ∈ S₀, ‖(preimageState σ).ofLp x‖ ^ 2
   have hp0 : 0 ≤ p := Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hpos_card : (0 : ℝ) < (targetPrefix n).card := by
@@ -171,8 +155,8 @@ theorem singleCopy_soundness_bound {n : ℕ} {σ : Equiv.Perm (Fin n → Bool)}
           abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), inv_pow,
           Real.sq_sqrt (by positivity)]
       · simp
-    simp only [p, hterm, Finset.sum_ite_mem, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-    rw [Finset.inter_comm]
+    simp only [p, S₀, hterm, Finset.sum_ite_mem, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv,
+      Finset.inter_comm]
   have hp4 : p ≤ 1 / 4 := by
     rw [hp_val, div_le_iff₀ hpos_card]
     unfold IsNoPreimagePerm at hno
@@ -182,44 +166,33 @@ theorem singleCopy_soundness_bound {n : ℕ} {σ : Equiv.Perm (Fin n → Bool)}
         ∑ x ∈ S₀ᶜ, ‖(preimageState σ).ofLp x‖ ^ 2 = 1 := by
       rw [Finset.sum_add_sum_compl, ← EuclideanSpace.norm_sq_eq, norm_preimageState, one_pow]
     linarith
-  -- Split the inner product across `S₀` and `S₀ᶜ` and apply Cauchy–Schwarz on each piece.
   have hcs (A : Finset (Fin n → Bool)) :
       ‖∑ x ∈ A, star ((preimageState σ).ofLp x) * ψ.ofLp x‖ ≤
         Real.sqrt (∑ x ∈ A, ‖(preimageState σ).ofLp x‖ ^ 2) *
           Real.sqrt (∑ x ∈ A, ‖ψ.ofLp x‖ ^ 2) := by
     have h1 : ‖∑ x ∈ A, star ((preimageState σ).ofLp x) * ψ.ofLp x‖ ≤
-        ∑ x ∈ A, ‖(preimageState σ).ofLp x‖ * ‖ψ.ofLp x‖ := by
-      refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun x _ => ?_)
-      rw [norm_mul, norm_star]
+        ∑ x ∈ A, ‖(preimageState σ).ofLp x‖ * ‖ψ.ofLp x‖ :=
+      (norm_sum_le _ _).trans (Finset.sum_le_sum fun x _ => by rw [norm_mul, norm_star])
     refine h1.trans ?_
     have hsq := Finset.sum_mul_sq_le_sq_mul_sq A
       (fun x => ‖(preimageState σ).ofLp x‖) (fun x => ‖ψ.ofLp x‖)
-    have hnonneg : 0 ≤ ∑ x ∈ A, ‖(preimageState σ).ofLp x‖ * ‖ψ.ofLp x‖ :=
-      Finset.sum_nonneg fun _ _ => mul_nonneg (norm_nonneg _) (norm_nonneg _)
-    have hrhs_nonneg : 0 ≤ Real.sqrt (∑ x ∈ A, ‖(preimageState σ).ofLp x‖ ^ 2) *
-        Real.sqrt (∑ x ∈ A, ‖ψ.ofLp x‖ ^ 2) :=
-      mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-    have hnn1 : 0 ≤ ∑ x ∈ A, ‖(preimageState σ).ofLp x‖ ^ 2 :=
-      Finset.sum_nonneg fun x _ => sq_nonneg ‖(preimageState σ).ofLp x‖
-    have hnn2 : 0 ≤ ∑ x ∈ A, ‖ψ.ofLp x‖ ^ 2 :=
-      Finset.sum_nonneg fun x _ => sq_nonneg ‖ψ.ofLp x‖
-    nlinarith [Real.sq_sqrt hnn1, Real.sq_sqrt hnn2,
+    nlinarith [Finset.sum_nonneg (s := A) fun x _ =>
+        mul_nonneg (norm_nonneg ((preimageState σ).ofLp x)) (norm_nonneg (ψ.ofLp x)),
+      mul_nonneg (Real.sqrt_nonneg (∑ x ∈ A, ‖(preimageState σ).ofLp x‖ ^ 2))
+        (Real.sqrt_nonneg (∑ x ∈ A, ‖ψ.ofLp x‖ ^ 2)),
+      Real.sq_sqrt (Finset.sum_nonneg (s := A) fun x _ => sq_nonneg ‖(preimageState σ).ofLp x‖),
+      Real.sq_sqrt (Finset.sum_nonneg (s := A) fun x _ => sq_nonneg ‖ψ.ofLp x‖),
       mul_pow (Real.sqrt (∑ x ∈ A, ‖(preimageState σ).ofLp x‖ ^ 2))
         (Real.sqrt (∑ x ∈ A, ‖ψ.ofLp x‖ ^ 2)) 2]
   have hinner : ‖inner ℂ (preimageState σ) ψ‖ ≤ Real.sqrt p * a + Real.sqrt (1 - p) * b := by
     rw [PiLp.inner_apply, ← Finset.sum_add_sum_compl S₀]
     simp only [RCLike.inner_apply', ← RCLike.star_def]
     refine (norm_add_le _ _).trans ?_
-    have hA := hcs S₀
-    have hB := hcs S₀ᶜ
-    rw [h1p] at hB
-    linarith
-  have hinner_sq : ‖inner ℂ (preimageState σ) ψ‖ ^ 2 ≤
-      (Real.sqrt p * a + Real.sqrt (1 - p) * b) ^ 2 :=
-    pow_le_pow_left₀ (norm_nonneg _) hinner 2
-  have hmain := half_add_sq_le_three_fourths ha0 hb0 hp0 hp4
-  rw [hab2] at hmain
-  rw [← ha2]
+    linarith [hcs S₀, h1p ▸ hcs S₀ᶜ]
+  have hinner_sq := pow_le_pow_left₀ (norm_nonneg _) hinner 2
+  have hmain := half_add_sq_le_three_fourths (a := a) (b := b)
+    (Real.sqrt_nonneg _) (Real.sqrt_nonneg _) hp0 hp4
+  change (1 / 2 : ℝ) * (∑ x ∈ S₀, ‖ψ.ofLp x‖ ^ 2) + _ ≤ _
   linarith
 
 /-! ### Circuit building blocks for the 4-copy forward-only verifier -/
@@ -299,84 +272,62 @@ theorem isClassical_copyHalfZeroTestCodes {W w0 coin out : ℕ}
   rcases hg with rfl | rfl | rfl | rfl | rfl
   · exact ⟨rfl, by simp, by simp, by simp [hcoin]⟩
   · exact ⟨rfl, by simp, by simp, by simp [hw0]⟩
-  · refine ⟨rfl, by simp, by simp [hne1.symm, hne2.symm, hne3], fun q hq => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
-    rcases hq with rfl | rfl | rfl <;> assumption
+  · exact ⟨rfl, by simp, by simp [hne1.symm, hne2.symm, hne3], by simp [hout, hcoin, hw0]⟩
   · exact ⟨rfl, by simp, by simp, by simp [hw0]⟩
   · exact ⟨rfl, by simp, by simp, by simp [hcoin]⟩
 
 theorem isClassical_copyZeroTestToOutCodes (n : ℕ) {r : ℕ} (hr : r < 4) :
     GateCode.IsClassical (10 * n + 18) (copyZeroTestToOutCodes n r) := by
-  refine GateCode.IsClassical.append.mpr ⟨?_, ?_⟩
-  · refine GateCode.isClassical_zeroTestCodes ?_ ?_
-    · intro c hc
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hc
-      rw [List.mem_range] at hi
-      simp only [copyAncBase]
-      have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-      omega
-    · simp only [copyWitnessWires, List.length_map, List.length_range, copyAncBase]
-      have : r * (n + 3) ≤ 3 * (n + 3) := Nat.mul_le_mul_right (n + 3) (by omega)
-      omega
+  have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
+  have hr2 : r * (n + 3) ≤ 3 * (n + 3) := Nat.mul_le_mul_right (n + 3) (by omega)
+  refine GateCode.IsClassical.append.mpr ⟨GateCode.isClassical_zeroTestCodes ?_ ?_, ?_⟩
+  · intro c hc
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hc
+    rw [List.mem_range] at hi
+    simp only [copyAncBase]
+    omega
+  · simp only [copyWitnessWires, List.length_map, List.length_range, copyAncBase]
+    omega
   · intro g hg
     obtain rfl := List.mem_singleton.mp hg
-    have : r * (n + 3) ≤ 3 * (n + 3) := Nat.mul_le_mul_right (n + 3) (by omega)
-    refine ⟨rfl, by simp, by
-      simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-        not_false_eq_true, and_true, not_or]
-      exact ⟨⟨by omega, by omega⟩, by omega⟩, fun q hq => ?_⟩
-    simp only [copyAncBase, List.mem_cons, List.not_mem_nil, or_false] at hq
-    rcases hq with rfl | rfl | rfl <;> omega
+    exact ⟨rfl, by simp, by simp, fun q hq => by
+      simp only [copyAncBase, List.mem_cons, List.not_mem_nil, or_false] at hq
+      omega⟩
 
 theorem isClassical_preimageFinalAndCodes (n : ℕ) :
     GateCode.IsClassical (10 * n + 18) (preimageFinalAndCodes n) := by
-  refine GateCode.IsClassical.append.mpr ⟨?_, ?_⟩
-  · intro g hg
-    simp only [copyAncBase, List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl | rfl <;>
-      refine ⟨rfl, by simp, by
-        simp
-        omega, fun q hq => ?_⟩ <;>
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
-        omega
-  · exact GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega)
+  refine GateCode.IsClassical.append.mpr ⟨?_,
+    GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega)⟩
+  intro g hg
+  simp only [copyAncBase, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl | rfl <;>
+    exact ⟨rfl, by simp, by
+        simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_false_eq_true,
+          List.nodup_nil, and_true]
+        omega,
+      fun q hq => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+        omega⟩
 
 private theorem copyInstructions_wellFormed {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4) :
     ∀ g ∈ copyInstructions n r, g.WellFormed (10 * n + 18) := by
   intro g hg
   have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
   have hr2 : r * (n + 3) ≤ 3 * (n + 3) := Nat.mul_le_mul_right (n + 3) (by omega)
-  have hcoin_lt : copyAncBase n r < 10 * n + 18 := by
-    simp only [copyAncBase]
-    omega
-  have hout_lt : copyAncBase n r + 1 < 10 * n + 18 := by
-    simp only [copyAncBase]
-    omega
-  have hco_ne : copyAncBase n r ≠ copyAncBase n r + 1 := by omega
-  have hwo_ne : n + r * n ≠ copyAncBase n r + 1 := by
-    simp only [copyAncBase]
-    omega
-  have hwc_ne : copyAncBase n r ≠ n + r * n := by
-    simp only [copyAncBase]
-    omega
   unfold copyInstructions at hg
-  dsimp only at hg
-  rcases List.mem_append.mp hg with hg1 | hg2
-  · rcases List.mem_append.mp hg1 with hg1a | hg1b
-    · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg1a
-      rcases List.mem_cons.mp hgc with rfl | hgc
-      · exact ⟨hcoin_lt, rfl⟩
-      · exact (isClassical_copyHalfZeroTestCodes
-          (w0 := n + r * n) (coin := copyAncBase n r) (out := copyAncBase n r + 1)
-          (by omega) hcoin_lt hout_lt hco_ne hwo_ne hwc_ne gc hgc).2
-    · obtain rfl := List.mem_singleton.mp hg1b
-      refine ⟨List.nodup_range.map (fun _ _ h => by omega), fun w hw => ?_,
-        fun _ hc => by cases hc⟩
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
-      rw [List.mem_range] at hi
-      omega
-  · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg2
-    rcases List.mem_append.mp hgc with hgc | hgc
+  simp only [List.mem_append, List.mem_map, List.mem_singleton] at hg
+  rcases hg with (⟨gc, hgc, rfl⟩ | rfl) | ⟨gc, hgc, rfl⟩
+  · rcases hgc with rfl | hgc
+    · exact ⟨by simp only [copyAncBase]; omega, rfl⟩
+    · exact (isClassical_copyHalfZeroTestCodes (w0 := n + r * n) (coin := copyAncBase n r)
+        (out := copyAncBase n r + 1) (by omega) (by simp only [copyAncBase]; omega)
+        (by simp only [copyAncBase]; omega) (by omega) (by simp only [copyAncBase]; omega)
+        (by simp only [copyAncBase]; omega) gc hgc).2
+  · refine ⟨List.nodup_range.map (fun _ _ h => by omega), fun w hw => ?_, fun _ hc => by cases hc⟩
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
+    rw [List.mem_range] at hi
+    omega
+  · rcases hgc with hgc | hgc
     · exact wellFormed_hadamardCodes (by omega) gc hgc
     · exact (isClassical_copyZeroTestToOutCodes n hr gc hgc).2
 
@@ -385,37 +336,25 @@ theorem preimageVerifierDesc_wellFormed (ℓ : ℕ) :
   unfold preimageVerifierDesc
   split_ifs with h0 hlt
   · subst h0
-    refine ⟨?_, ?_, fun _ h => by cases h⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
-  · refine ⟨?_, ?_, fun g hg => ?_⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
-    · dsimp only at hg ⊢
-      obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
-      exact (GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega) gc hgc).2
+    exact ⟨by simp, by simp, fun _ h => by cases h⟩
+  · refine ⟨by simp, by simp, fun g hg => ?_⟩
+    obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
+    exact (GateCode.isClassical_swapWireCodes (by omega) (by dsimp; omega)
+      (by dsimp; omega) gc hgc).2
   · have h6 : 6 ≤ ℓ := by omega
-    refine ⟨?_, ?_, fun g hg => ?_⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
-    · dsimp only at hg ⊢
-      unfold preimageVerifierInstructions at hg
-      simp only [List.mem_append] at hg
-      rcases hg with ((((hg | hg) | hg) | hg) | hg) | hg
-      · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
-        exact (GateCode.isClassical_checkAllTrueCodes (by omega) (by omega) gc hgc).2
-      · exact copyInstructions_wellFormed h6 (by omega) g hg
-      · exact copyInstructions_wellFormed h6 (by omega) g hg
-      · exact copyInstructions_wellFormed h6 (by omega) g hg
-      · exact copyInstructions_wellFormed h6 (by omega) g hg
-      · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
-        exact (isClassical_preimageFinalAndCodes ℓ gc hgc).2
+    refine ⟨by dsimp; omega, by dsimp; omega, fun g hg => ?_⟩
+    dsimp only at hg
+    unfold preimageVerifierInstructions at hg
+    simp only [List.mem_append] at hg
+    rcases hg with ((((hg | hg) | hg) | hg) | hg) | hg
+    · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
+      exact (GateCode.isClassical_checkAllTrueCodes (by omega) (by dsimp; omega) gc hgc).2
+    · exact copyInstructions_wellFormed h6 (by omega) g hg
+    · exact copyInstructions_wellFormed h6 (by omega) g hg
+    · exact copyInstructions_wellFormed h6 (by omega) g hg
+    · exact copyInstructions_wellFormed h6 (by omega) g hg
+    · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
+      exact (isClassical_preimageFinalAndCodes ℓ gc hgc).2
 
 private theorem computableInPolyTime_copyInstructions (r : ℕ) :
     ComputableInPolyTime (fun n : ℕ => copyInstructions n r)
@@ -556,52 +495,43 @@ theorem readBit_preimageFinalAndCodes_zero {n : ℕ}
     (by omega : 0 ≠ fb + 3) (by omega : 0 < W) (by omega : fb + 3 < W) y4
   rw [readBit_of_lt _ (by omega : 0 < W)] at hswap
   refine hswap.trans ?_
-  have hne : ∀ (a b : ℕ), a < fb → b ≥ fb → a ≠ b := fun _ _ ha hb => by omega
-  have h3a : copyAncBase n 3 + 1 < fb := by
+  have hhit {t c1 c2 : ℕ} (ht : t < W) (s : Fin W → Bool) :
+      readBit (GateCode.classicalStep ⟨false, t, [c1, c2]⟩ s) t =
+        (readBit s t ^^ (readBit s c1 && readBit s c2)) := by
+    rw [readBit_classicalStep_toffoli ht, ite_eq_left rfl]
+  have hoth {t c1 c2 q : ℕ} (ht : t < W) (hq : q ≠ t) (s : Fin W → Bool) :
+      readBit (GateCode.classicalStep ⟨false, t, [c1, c2]⟩ s) q = readBit s q := by
+    rw [readBit_classicalStep_toffoli ht, ite_eq_right hq]
+  have ha (r : ℕ) (hr : r < 4) : copyAncBase n r + 1 < fb := by
+    have : r * (n + 3) ≤ 3 * (n + 3) := Nat.mul_le_mul_right (n + 3) (by omega)
     simp only [copyAncBase, fb]
     omega
-  have h2a : copyAncBase n 2 + 1 < fb := by
-    simp only [copyAncBase, fb]
-    omega
-  have h1a : copyAncBase n 1 + 1 < fb := by
-    simp only [copyAncBase, fb]
-    omega
-  have h0a : copyAncBase n 0 + 1 < fb := by
-    simp only [copyAncBase, fb]
-    omega
-  -- Propagate the four sequential Toffoli gates into `fb .. fb + 3`.
-  have hy1_fb : readBit y1 fb = (readBit z (6 * n) && readBit z (copyAncBase n 0 + 1)) := by
-    rw [readBit_classicalStep_toffoli (by omega), ite_eq_left rfl, hzero 0 (by omega),
-      Bool.false_xor]
-  have hy1_other (q : ℕ) (hq : q ≠ fb) : readBit y1 q = readBit z q := by
-    rw [readBit_classicalStep_toffoli (by omega), ite_eq_right hq]
-  have hy2_fb1 : readBit y2 (fb + 1) = (readBit y1 fb && readBit z (copyAncBase n 1 + 1)) := by
-    rw [readBit_classicalStep_toffoli (by omega), ite_eq_left rfl, hy1_other (fb + 1) (by omega),
-      hzero 1 (by omega), Bool.false_xor, hy1_other _ (hne _ _ h1a le_rfl)]
-  have hy2_other (q : ℕ) (hq : q ≠ fb + 1) : readBit y2 q = readBit y1 q := by
-    rw [readBit_classicalStep_toffoli (by omega), ite_eq_right hq]
-  have hy3_fb2 :
-      readBit y3 (fb + 2) = (readBit y2 (fb + 1) && readBit z (copyAncBase n 2 + 1)) := by
-    rw [readBit_classicalStep_toffoli (by omega), ite_eq_left rfl, hy2_other (fb + 2) (by omega),
-      hy1_other (fb + 2) (by omega), hzero 2 (by omega), Bool.false_xor,
-      hy2_other _ (hne _ _ h2a (by omega)), hy1_other _ (hne _ _ h2a le_rfl)]
-  have hy3_other (q : ℕ) (hq : q ≠ fb + 2) : readBit y3 q = readBit y2 q := by
-    rw [readBit_classicalStep_toffoli (by omega), ite_eq_right hq]
-  rw [readBit_classicalStep_toffoli (by omega), ite_eq_left rfl, hy3_other (fb + 3) (by omega),
-    hy2_other (fb + 3) (by omega), hy1_other (fb + 3) (by omega), hzero 3 (by omega),
-    Bool.false_xor, hy3_other _ (hne _ _ h3a (by omega)), hy2_other _ (hne _ _ h3a (by omega)),
-    hy1_other _ (hne _ _ h3a le_rfl), hy3_fb2, hy2_fb1, hy1_fb]
+  have hlt (q : ℕ) (hq : q < fb) :
+      readBit y3 q = readBit z q ∧ readBit y2 q = readBit z q ∧ readBit y1 q = readBit z q := by
+    have h1 : readBit y1 q = readBit z q := hoth (by omega) (by omega) z
+    have h2 : readBit y2 q = readBit z q := (hoth (by omega) (by omega) y1).trans h1
+    exact ⟨(hoth (by omega) (by omega) y2).trans h2, h2, h1⟩
+  have hy1 : readBit y1 fb = (readBit z (6 * n) && readBit z (copyAncBase n 0 + 1)) := by
+    rw [hhit (by omega), hzero 0 (by omega), Bool.false_xor]
+  have hy2 : readBit y2 (fb + 1) = (readBit y1 fb && readBit z (copyAncBase n 1 + 1)) := by
+    rw [hhit (by omega), hoth (by omega) (by omega), hzero 1 (by omega), Bool.false_xor,
+      (hlt _ (ha 1 (by omega))).2.2]
+  have hy3 : readBit y3 (fb + 2) = (readBit y2 (fb + 1) && readBit z (copyAncBase n 2 + 1)) := by
+    rw [hhit (by omega), hoth (by omega) (by omega), hoth (by omega) (by omega),
+      hzero 2 (by omega), Bool.false_xor, (hlt _ (ha 2 (by omega))).2.1]
+  rw [hhit (by omega), hoth (by omega) (by omega), hoth (by omega) (by omega),
+    hoth (by omega) (by omega), hzero 3 (by omega), Bool.false_xor,
+    (hlt _ (ha 3 (by omega))).1, hy3, hy2, hy1]
 
 /-- Single-qubit Hadamard evaluation at a basis string `y` with `y k = false`. -/
 theorem eval_singleHadamard_apply_false {W : ℕ} (k : Fin W) (ψ : Qubits W)
     (y : Fin W → Bool) (hyk : y k = false) :
     ((Circuit.ofCodes W [⟨true, k.val, []⟩]).eval ψ).ofLp y =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (ψ.ofLp y + ψ.ofLp (Function.update y k true)) := by
-  have hklt : k.val < W := k.isLt
   set e : Fin 1 ↪ Fin W := ⟨![k], fun i j _ => Subsingleton.elim i j⟩
   have hcode : Circuit.ofCodes W [⟨true, k.val, []⟩] = [⟨1, Gate.hadamard, e⟩] := by
     simp only [Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, GateCode.toPlacedGate?,
-      dite_eq_left hklt]
+      dite_eq_left k.isLt]
     rfl
   rw [hcode, Circuit.eval_cons, Circuit.eval_nil, PlacedGate.eval, unitaryEquiv_apply, mulVec,
     dotProduct]
@@ -609,7 +539,6 @@ theorem eval_singleHadamard_apply_false {W : ℕ} (k : Fin W) (ψ : Qubits W)
   have hne : y ≠ y1 := fun h => by
     have hk := congrFun h k
     simp [y1, hyk] at hk
-  -- Only the two strings `y` and `y1` differing solely at qubit `k` contribute to the sum.
   have hzero : ∀ x : Fin W → Bool, x ∉ ({y, y1} : Finset (Fin W → Bool)) →
       (PlacedGate.matrix ⟨1, Gate.hadamard, e⟩ : Matrix _ _ ℂ) y x * ψ.ofLp x = 0 := by
     intro x hx
@@ -617,38 +546,20 @@ theorem eval_singleHadamard_apply_false {W : ℕ} (k : Fin W) (ψ : Qubits W)
     rw [PlacedGate.matrix_apply]
     split_ifs with hoff
     · exfalso
+      have hxoff : ∀ j, j ≠ k → x j = y j := fun j hjk =>
+        (hoff j fun ⟨i, hi⟩ => hjk (Subsingleton.elim i 0 ▸ hi).symm).symm
       cases hxk : x k
-      · apply hx.1
-        funext j
-        by_cases hjk : j = k
-        · rw [hjk, hxk, hyk]
-        · exact (hoff j fun ⟨i, hi⟩ => hjk ((Subsingleton.elim i 0 ▸ hi).symm)).symm
-      · apply hx.2
-        funext j
-        by_cases hjk : j = k
-        · rw [hjk, hxk]
-          simp [y1]
-        · simp only [y1, Function.update_of_ne hjk]
-          exact (hoff j fun ⟨i, hi⟩ => hjk ((Subsingleton.elim i 0 ▸ hi).symm)).symm
+      · exact hx.1 (funext fun j => by by_cases hjk : j = k <;> simp [hjk, hxk, hyk, hxoff])
+      · exact hx.2 (funext fun j => by by_cases hjk : j = k <;> simp [y1, hjk, hxk, hxoff])
     · rw [zero_mul]
-  rw [← Finset.sum_subset (Finset.subset_univ ({y, y1} : Finset _)) (fun x _ hx => hzero x hx),
-    Finset.sum_pair hne]
-  have h1 : (PlacedGate.matrix ⟨1, Gate.hadamard, e⟩ : Matrix _ _ ℂ) y y =
-      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-    rw [PlacedGate.matrix_apply, ite_eq_left (fun _ _ => rfl), Gate.hadamard_apply]
-    have hy0 : (y ∘ e) 0 = false := hyk
-    rw [hy0]
-    simp
-  have h2 : (PlacedGate.matrix ⟨1, Gate.hadamard, e⟩ : Matrix _ _ ℂ) y y1 =
-      (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-    have hoff : ∀ j, (¬∃ i : Fin 1, e i = j) → y j = y1 j := fun j hj => by
-      have hjk : j ≠ k := fun h => hj ⟨0, h.symm⟩
-      simp [y1, Function.update_of_ne hjk]
+  have hmat {x' : Fin W → Bool} (hoff : ∀ j, (¬∃ i : Fin 1, e i = j) → y j = x' j) :
+      (PlacedGate.matrix ⟨1, Gate.hadamard, e⟩ : Matrix _ _ ℂ) y x' =
+        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
     rw [PlacedGate.matrix_apply, ite_eq_left hoff, Gate.hadamard_apply]
-    have hcy : (y ∘ e) 0 = false := hyk
-    rw [hcy]
-    simp
-  rw [h1, h2]
+    simp [show y (e 0) = false from hyk]
+  rw [← Finset.sum_subset (Finset.subset_univ ({y, y1} : Finset _)) (fun x _ hx => hzero x hx),
+    Finset.sum_pair hne, hmat (fun _ _ => rfl),
+    hmat (fun j hj => by simp [y1, Function.update_of_ne (fun h : j = k => hj ⟨0, h.symm⟩)])]
   ring
 
 /-- Action of `hadamardCodes o p` at any basis string `y` that is `false` on `o .. o + p - 1`. -/
@@ -659,59 +570,46 @@ private theorem eval_hadamardCodes_apply_zero {W o p : ℕ} (h : o + p ≤ W) (�
         (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ p * φ.ofLp (glue (blockEmb o h) v y) := by
   induction p generalizing y with
   | zero =>
-    have hg : ∀ v : Fin 0 → Bool, glue (blockEmb o h) v y = y := fun v => by
-      funext j
-      rw [glue_blockEmb_apply, dite_eq_right (by omega)]
+    have hg (v : Fin 0 → Bool) : glue (blockEmb o h) v y = y :=
+      funext fun j => by rw [glue_blockEmb_apply, dite_eq_right (by omega)]
     simp [hadamardCodes, hg]
   | succ p ih =>
     have hp : o + p ≤ W := by omega
     have hlt : o + p < W := by omega
-    have hsplit : hadamardCodes o (p + 1) = hadamardCodes o p ++ [⟨true, o + p, []⟩] := by
-      simp [hadamardCodes, List.range_succ]
-    rw [hsplit, Circuit.ofCodes_append, Circuit.eval_append]
-    have hlast_eq : blockEmb o h (Fin.last p) = ⟨o + p, hlt⟩ := by
-      apply Fin.ext
-      simp only [blockEmb_apply_val, Fin.val_last]
-      omega
+    rw [show hadamardCodes o (p + 1) = hadamardCodes o p ++ [⟨true, o + p, []⟩] by
+        simp [hadamardCodes, List.range_succ],
+      Circuit.ofCodes_append, Circuit.eval_append]
     have hylast : y ⟨o + p, hlt⟩ = false := by
-      have h' := hy (Fin.last p)
-      rwa [hlast_eq] at h'
-    rw [eval_singleHadamard_apply_false ⟨o + p, hlt⟩ _ y hylast]
-    have hy1 : ∀ i : Fin p, y (blockEmb o hp i) = false := fun i => by
-      have hcast_eq : blockEmb o h (Fin.castSucc i) = blockEmb o hp i :=
-        Fin.ext (by simp [blockEmb_apply_val])
-      have h' := hy (Fin.castSucc i)
-      rwa [hcast_eq] at h'
-    have hy2 : ∀ i : Fin p, (Function.update y ⟨o + p, hlt⟩ true) (blockEmb o hp i) = false :=
-      fun i => by
-        have hne : blockEmb o hp i ≠ ⟨o + p, hlt⟩ := fun heq => by
-          have hv := congrArg Fin.val heq
-          simp only [blockEmb_apply_val] at hv
-          omega
-        rw [Function.update_of_ne hne]
-        exact hy1 i
-    rw [ih hp y hy1, ih hp (Function.update y ⟨o + p, hlt⟩ true) hy2, ← Finset.sum_add_distrib,
+      simpa only [show blockEmb o h (Fin.last p) = ⟨o + p, hlt⟩ from
+        Fin.ext (by simp [blockEmb_apply_val]; omega)] using hy (Fin.last p)
+    have hy1 (i : Fin p) : y (blockEmb o hp i) = false := by
+      simpa only [show blockEmb o h (Fin.castSucc i) = blockEmb o hp i from
+        Fin.ext (by simp [blockEmb_apply_val])] using hy (Fin.castSucc i)
+    have hy2 (i : Fin p) : (Function.update y ⟨o + p, hlt⟩ true) (blockEmb o hp i) = false := by
+      rw [Function.update_of_ne (fun heq => by
+        have := congrArg Fin.val heq
+        simp only [blockEmb_apply_val] at this
+        omega)]
+      exact hy1 i
+    rw [eval_singleHadamard_apply_false ⟨o + p, hlt⟩ _ y hylast,
+      ih hp y hy1, ih hp (Function.update y ⟨o + p, hlt⟩ true) hy2, ← Finset.sum_add_distrib,
       Finset.mul_sum]
-    -- Recombine the `p`-bit sum and the last Hadamard qubit via `Fin.snoc`.
     have hupd (r : Fin p → Bool) (c : Bool) :
         glue (blockEmb o hp) r (Function.update y ⟨o + p, hlt⟩ c) =
           glue (blockEmb o h) (Fin.snoc r c) y := by
       funext j
       by_cases hj : j.val = o + p
-      · have hjeq : j = ⟨o + p, hlt⟩ := Fin.ext hj
-        rw [hjeq, glue_blockEmb_apply, dite_eq_right (by simp), Function.update_self,
-          glue_blockEmb_apply, dite_eq_left (by simp)]
+      · obtain rfl : j = ⟨o + p, hlt⟩ := Fin.ext hj
+        rw [glue_blockEmb_apply, glue_blockEmb_apply, dite_eq_right (by omega),
+          dite_eq_left (by omega), Function.update_self]
         simp [Fin.snoc]
       · rw [glue_blockEmb_apply, glue_blockEmb_apply]
         by_cases hj' : o ≤ j.val ∧ j.val < o + p
-        · rw [dite_eq_left hj', dite_eq_left ⟨hj'.1, by omega⟩]
-          have hcast : (⟨j.val - o, by omega⟩ : Fin (p + 1)) =
-              Fin.castSucc ⟨j.val - o, by omega⟩ := rfl
-          rw [hcast, Fin.snoc_castSucc]
+        · have hlt' : j.val - o < p := by omega
+          rw [dite_eq_left hj', dite_eq_left ⟨hj'.1, by omega⟩]
+          simpa using (Fin.snoc_castSucc (α := fun _ => Bool) c r ⟨j.val - o, hlt'⟩).symm
         · rw [dite_eq_right hj', dite_eq_right (by omega),
             Function.update_of_ne (fun heq => hj (congrArg Fin.val heq))]
-    have hself : Function.update y ⟨o + p, hlt⟩ false = y :=
-      Function.update_eq_self_iff.mpr hylast.symm
     rw [← (Fin.snocEquiv fun _ : Fin (p + 1) => Bool).sum_comp, Fintype.sum_prod_type_right]
     refine Finset.sum_congr rfl fun r _ => ?_
     rw [Fintype.sum_bool]
@@ -721,6 +619,8 @@ private theorem eval_hadamardCodes_apply_zero {W o p : ℕ} (h : o + p ≤ W) (�
             φ.ofLp (glue (blockEmb o hp) r (Function.update y ⟨o + p, hlt⟩ true))) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ (p + 1) * φ.ofLp (glue (blockEmb o h) (Fin.snoc r true) y) +
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ (p + 1) * φ.ofLp (glue (blockEmb o h) (Fin.snoc r false) y)
+    have hself : Function.update y ⟨o + p, hlt⟩ false = y :=
+      Function.update_eq_self_iff.mpr hylast.symm
     rw [← hupd r true, ← hupd r false, hself]
     ring
 
@@ -778,16 +678,13 @@ private theorem placedGate_eval_bitProj {W : ℕ} (g : PlacedGate W) (q : Fin W)
     split_ifs with hagree hxb
     · rfl
     · exact absurd ((hagree q hnot).symm.trans hy) hxb
-    · simp
-    · simp
+    all_goals simp
   · rw [ite_eq_right hy]
     refine Finset.sum_eq_zero fun x _ => ?_
     rw [PlacedGate.matrix_apply]
     split_ifs with hagree hxb
     · exact absurd ((hagree q hnot).trans hxb) hy
-    · simp
-    · simp
-    · simp
+    all_goals simp
 
 /-- A circuit whose placed gates all avoid qubit `q` commutes with `bitProj q b`. -/
 theorem circuit_eval_bitProj {W : ℕ} (C : Circuit W) (q : Fin W) (b : Bool)
@@ -817,36 +714,14 @@ placed gate satisfies `P`. -/
 private theorem gateCode_toPlacedGate?_wires_mem {W : ℕ} {P : ℕ → Prop} (gc : GateCode)
     (pg : PlacedGate W) (hpg : gc.toPlacedGate? W = some pg)
     (hmem : ∀ w ∈ gc.target :: gc.controls, P w) (i : Fin pg.arity) : P (pg.wires i).val := by
-  rcases gc with ⟨hflag, t, cs⟩
-  cases hflag
-  · rcases cs with _ | ⟨c1, _ | ⟨c2, _ | _⟩⟩
-    · simp only [GateCode.toPlacedGate?] at hpg
-      split_ifs at hpg with ht
-      · cases hpg
-        fin_cases i
-        exact hmem t (List.mem_cons_self ..)
-    · simp only [GateCode.toPlacedGate?] at hpg
-      split_ifs at hpg with hc
-      · cases hpg
-        fin_cases i
-        · exact hmem c1 (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-        · exact hmem t (List.mem_cons_self ..)
-    · simp only [GateCode.toPlacedGate?] at hpg
-      split_ifs at hpg with hc
-      · cases hpg
-        fin_cases i
-        · exact hmem c1 (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-        · exact hmem c2 (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
-        · exact hmem t (List.mem_cons_self ..)
-    · simp [GateCode.toPlacedGate?] at hpg
-  · cases cs with
-    | nil =>
-      simp only [GateCode.toPlacedGate?] at hpg
-      split_ifs at hpg with ht
-      · cases hpg
-        fin_cases i
-        exact hmem t (List.mem_cons_self ..)
-    | cons _ _ => simp [GateCode.toPlacedGate?] at hpg
+  rcases gc with ⟨_ | _, t, _ | ⟨c1, _ | ⟨c2, _ | _⟩⟩⟩
+  all_goals simp only [GateCode.toPlacedGate?] at hpg
+  all_goals try split_ifs at hpg
+  all_goals cases hpg
+  all_goals fin_cases i
+  all_goals first
+    | exact hmem t (List.mem_cons_self ..)
+    | exact hmem _ (by simp)
 
 /-- Every wire appearing in `GateCode.andCodes cs w0` belongs either to `cs` or to
 `[w0, w0 + cs.length]`. -/
@@ -858,29 +733,18 @@ private theorem andCodes_wires_mem {P : ℕ → Prop} (cs : List ℕ) (w0 : ℕ)
   | nil =>
     intro g hg u hu
     obtain rfl := List.mem_singleton.mp hg
-    simp only [List.mem_singleton] at hu
-    subst hu
-    right
-    simp
+    exact Or.inr (by simp [List.mem_singleton.mp hu])
   | cons c cs ih =>
     intro g hg u hu
     rcases List.mem_append.mp hg with hg | hg
-    · rcases ih (w0 + 1) (fun c' hc' => hcs c' (List.mem_cons_of_mem _ hc')) g hg u hu with h | h
-      · exact Or.inl h
-      · right
-        simp only [List.length_cons]
-        omega
+    · exact (ih (w0 + 1) (fun c' hc' => hcs c' (List.mem_cons_of_mem _ hc')) g hg u hu).imp_right
+        fun h => by simp only [List.length_cons]; omega
     · obtain rfl := List.mem_singleton.mp hg
-      simp only [List.mem_cons, List.not_mem_nil,
-        or_false] at hu
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
       rcases hu with rfl | rfl | rfl
-      · right
-        simp only [List.length_cons]
-        omega
+      · exact Or.inr (by simp only [List.length_cons]; omega)
       · exact Or.inl (hcs u (List.mem_cons_self ..))
-      · right
-        simp only [List.length_cons]
-        omega
+      · exact Or.inr (by simp only [List.length_cons]; omega)
 
 /-- Every placed gate in `copyInstructions n r` acts strictly inside `InCopyBlock n r`. -/
 theorem copyInstructions_wires_in_block {n r : ℕ} (hn : 0 < n)
@@ -892,47 +756,41 @@ theorem copyInstructions_wires_in_block {n r : ℕ} (hn : 0 < n)
       (hpg : pg ∈ UnitaryOracleCircuit.toCircuit W U
         (l.map fun g => UnitaryOracleGateCode.gate ⟨false, g⟩)) :
       ∃ gc ∈ l, gc.toPlacedGate? W = some pg := by
-    rw [UnitaryOracleCircuit.toCircuit_map_gateCode, Circuit.ofCodes, List.mem_filterMap] at hpg
-    exact hpg
+    rwa [UnitaryOracleCircuit.toCircuit_map_gateCode, Circuit.ofCodes, List.mem_filterMap] at hpg
   intro pg hpg i
   unfold copyInstructions at hpg
   rw [UnitaryOracleCircuit.toCircuit_append, UnitaryOracleCircuit.toCircuit_append,
     List.mem_append, List.mem_append] at hpg
   rcases hpg with (h1 | h2) | h3
-  · -- Steps 1–2: coin Hadamard and half-zero test.
-    obtain ⟨gc, hgc, hpg⟩ := hgate_mem _ pg h1
+  · obtain ⟨gc, hgc, hpg⟩ := hgate_mem _ pg h1
     refine gateCode_toPlacedGate?_wires_mem gc pg hpg (fun w hw => ?_) i
     simp only [copyHalfZeroTestCodes, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false] at hgc
     rcases hgc with rfl | rfl | rfl | rfl | rfl | rfl <;>
-      · simp only [List.mem_cons, List.not_mem_nil,
-          or_false] at hw
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl | rfl
         all_goals first | exact Or.inl (by omega) | exact Or.inr ⟨by omega, by omega⟩
-  · -- Step 3: uncontrolled forward oracle query on witness block `r`.
-    simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
+  · simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
       UnitaryOracleGateCode.toPlacedGate?] at h2
     split_ifs at h2 with hwf
     · obtain rfl := List.mem_singleton.mp h2
       have hlen : (copyWitnessWires n r).length = n := by simp [copyWitnessWires]
       have hi : i.val < (copyWitnessWires n r).length := i.isLt
-      have hval_i : (((UnitaryOracleQueryCode.mk false none (copyWitnessWires n r)).toPlacedGate U
-          hwf).wires i).val = (copyWitnessWires n r)[i.val]'hi := rfl
       have hget : (copyWitnessWires n r)[i.val]'hi = n + r * n + i.val := by
         simp only [copyWitnessWires, List.getElem_map, List.getElem_range]
-      left
-      rw [hval_i, hget]
+      refine Or.inl ?_
+      rw [show (((UnitaryOracleQueryCode.mk false none
+        (copyWitnessWires n r)).toPlacedGate U hwf).wires i).val =
+          (copyWitnessWires n r)[i.val]'hi from rfl, hget]
       omega
     · cases h2
-  · -- Steps 4–5: Hadamard tail and zero-test-to-output subcircuit.
-    obtain ⟨gc, hgc, hpg⟩ := hgate_mem _ pg h3
+  · obtain ⟨gc, hgc, hpg⟩ := hgate_mem _ pg h3
     refine gateCode_toPlacedGate?_wires_mem gc pg hpg (fun w hw => ?_) i
     rcases List.mem_append.mp hgc with hgc | hgc
     · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hgc
       rw [List.mem_range] at hj
-      simp only [List.mem_singleton] at hw
-      subst hw
-      exact Or.inl (by omega)
+      obtain rfl := List.mem_singleton.mp hw
+      exact Or.inl (by dsimp only; omega)
     · unfold copyZeroTestToOutCodes at hgc
       rcases List.mem_append.mp hgc with hgc | hgc
       · unfold GateCode.zeroTestCodes at hgc
@@ -940,21 +798,17 @@ theorem copyInstructions_wires_in_block {n r : ℕ} (hn : 0 < n)
         · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hgc
           obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
           rw [List.mem_range] at hj
-          simp only [List.mem_singleton] at hw
-          subst hw
-          exact Or.inl (by omega)
+          obtain rfl := List.mem_singleton.mp hw
+          exact Or.inl (by dsimp only; omega)
         · have hmem := andCodes_wires_mem (P := fun u => n + r * n ≤ u ∧ u < n + r * n + n)
             (copyWitnessWires n r) (copyAncBase n r + 2) (fun c' hc' => by
               obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc'
               rw [List.mem_range] at hj
               omega) gc hgc w hw
           simp only [copyWitnessWires, List.length_map, List.length_range] at hmem
-          rcases hmem with h | h
-          · exact Or.inl h
-          · exact Or.inr ⟨by omega, by omega⟩
+          exact hmem.imp_right fun h => ⟨by omega, by omega⟩
       · obtain rfl := List.mem_singleton.mp hgc
-        simp only [List.mem_cons, List.not_mem_nil,
-          or_false] at hw
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl | rfl
         all_goals exact Or.inr ⟨by omega, by omega⟩
 

@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 
 /-!
@@ -281,18 +278,10 @@ private theorem isForwardOnly_toForwardOnly (V : UniformUnitaryOracleVerifierFam
     V.toForwardOnly.IsForwardOnly :=
   fun _ => UnitaryOracleCircuit.isForwardOnly_stripInv _
 
-private theorem witnessLength_toForwardOnly (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
-    (V.toForwardOnly.description ℓ).witnessLength = (V.description ℓ).witnessLength := by
-  unfold toForwardOnly
-  rfl
-
 private theorem acceptProb_toForwardOnly_of_involutive (V : UniformUnitaryOracleVerifierFamily)
     {U : UnitaryOracle} (hU : ∀ k, (U k)⁻¹ = U k) (x : List Bool)
-    (ψ : Qubits (V.toForwardOnly.description x.length).witnessLength) :
-    V.toForwardOnly.acceptProb U x ψ =
-      V.acceptProb U x
-        (WithLp.toLp 2 fun y =>
-          ψ.ofLp (y ∘ Fin.cast (V.witnessLength_toForwardOnly x.length))) := by
+    (ψ : Qubits (V.description x.length).witnessLength) :
+    V.toForwardOnly.acceptProb U x ψ = V.acceptProb U x ψ := by
   unfold acceptProb run toForwardOnly
   dsimp only
   rw [UnitaryOracleCircuit.toCircuit_stripInv_of_involutive hU]
@@ -462,15 +451,12 @@ theorem expectedAcceptProb_le_of_forall_le (V : UniformUnitaryOracleVerifierFami
     (h : ∀ s : D.Sample (V.description x.length).instructions.maxQueryArity,
       V.acceptProb (D.realize _ s) x ψ ≤ c) :
     V.expectedAcceptProb D x ψ ≤ c := by
-  unfold expectedAcceptProb
-  set B := (V.description x.length).instructions.maxQueryArity
+  let B := (V.description x.length).instructions.maxQueryArity
   have hcard : (0 : ℝ) < Fintype.card (D.Sample B) := Nat.cast_pos.mpr Fintype.card_pos
-  calc (Fintype.card (D.Sample B) : ℝ)⁻¹ * ∑ s : D.Sample B, V.acceptProb (D.realize B s) x ψ
-      ≤ (Fintype.card (D.Sample B) : ℝ)⁻¹ * ∑ _s : D.Sample B, c :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s _ => h s) (inv_nonneg.mpr hcard.le)
-    _ = (Fintype.card (D.Sample B) : ℝ)⁻¹ * ((Fintype.card (D.Sample B) : ℝ) * c) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    _ = c := inv_mul_cancel_left₀ hcard.ne' c
+  unfold expectedAcceptProb
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s _ => h s)
+    (inv_nonneg.mpr hcard.le)).trans_eq ?_
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hcard.ne']
 
 theorem expectedAcceptProb_ge_of_forall_ge (V : UniformUnitaryOracleVerifierFamily)
     (D : DistPermOracle) (x : List Bool)
@@ -478,15 +464,12 @@ theorem expectedAcceptProb_ge_of_forall_ge (V : UniformUnitaryOracleVerifierFami
     (h : ∀ s : D.Sample (V.description x.length).instructions.maxQueryArity,
       c ≤ V.acceptProb (D.realize _ s) x ψ) :
     c ≤ V.expectedAcceptProb D x ψ := by
-  unfold expectedAcceptProb
-  set B := (V.description x.length).instructions.maxQueryArity
+  let B := (V.description x.length).instructions.maxQueryArity
   have hcard : (0 : ℝ) < Fintype.card (D.Sample B) := Nat.cast_pos.mpr Fintype.card_pos
-  calc c = (Fintype.card (D.Sample B) : ℝ)⁻¹ * ((Fintype.card (D.Sample B) : ℝ) * c) :=
-        (inv_mul_cancel_left₀ hcard.ne' c).symm
-    _ = (Fintype.card (D.Sample B) : ℝ)⁻¹ * ∑ _s : D.Sample B, c := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    _ ≤ (Fintype.card (D.Sample B) : ℝ)⁻¹ * ∑ s : D.Sample B, V.acceptProb (D.realize B s) x ψ :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s _ => h s) (inv_nonneg.mpr hcard.le)
+  unfold expectedAcceptProb
+  refine Eq.trans_le ?_ (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s _ => h s)
+    (inv_nonneg.mpr hcard.le))
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hcard.ne']
 
 theorem expectedAcceptProb_eq_of_forall_eq (V : UniformUnitaryOracleVerifierFamily)
     (D : DistPermOracle) (x : List Bool)
@@ -544,35 +527,16 @@ theorem expectedAcceptProb_plant_eq_avg (V : UniformUnitaryOracleVerifierFamily)
   unfold expectedAcceptProb
   dsimp only [B]
   let eqv := D.samplePlantEquiv hn S hS
-  have hcard : Fintype.card ((D.plant n S hS).Sample B) =
-      Fintype.card (D.SampleOther B n) * S.card := by
-    rw [Fintype.card_congr eqv, Fintype.card_prod, Fintype.card_coe]
-  rw [hcard, Nat.cast_mul, mul_inv]
-  have hsum :
-      ∑ s : (D.plant n S hS).Sample B, V.acceptProb ((D.plant n S hS).realize B s) x ψ =
-        ∑ so : D.SampleOther B n,
-          ∑ σ ∈ S, V.acceptProb (plantPerm (D.realizeOther B n so) n σ) x ψ := by
-    rw [Fintype.sum_equiv eqv _ (fun p =>
+  rw [Fintype.card_congr eqv, Fintype.card_prod, Fintype.card_coe, Nat.cast_mul, mul_inv,
+    Fintype.sum_equiv eqv _ (fun p =>
       V.acceptProb ((D.plant n S hS).realize B (eqv.symm p)) x ψ)
-      (fun s => by rw [Equiv.symm_apply_apply])]
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun so _ => ?_
-    have hrew : ∀ σ : {τ : Equiv.Perm (Fin n → Bool) // τ ∈ S},
-        V.acceptProb ((D.plant n S hS).realize B (eqv.symm (so, σ))) x ψ =
-          V.acceptProb (plantPerm (D.realizeOther B n so) n σ.val) x ψ := fun σ =>
+      (fun s => by rw [Equiv.symm_apply_apply]),
+    Fintype.sum_prod_type, mul_assoc, Finset.mul_sum]
+  refine congrArg _ (Finset.sum_congr rfl fun so _ => congrArg _ ?_)
+  exact (Finset.sum_congr rfl fun σ _ =>
       congrArg (fun U => V.acceptProb U x ψ)
-        (DistPermOracle.realize_samplePlantEquiv_symm D hn S hS so σ)
-    simp_rw [hrew]
-    rw [Finset.sum_coe_sort S fun σ => V.acceptProb (plantPerm (D.realizeOther B n so) n σ) x ψ]
-  rw [hsum]
-  change (Fintype.card (D.SampleOther B n) : ℝ)⁻¹ * (S.card : ℝ)⁻¹ *
-      ∑ so : D.SampleOther B n,
-        ∑ σ ∈ S, V.acceptProb (plantPerm (D.realizeOther B n so) n σ) x ψ =
-    (Fintype.card (D.SampleOther B n) : ℝ)⁻¹ *
-      ∑ so : D.SampleOther B n,
-        (S.card : ℝ)⁻¹ *
-          ∑ σ ∈ S, V.acceptProb (plantPerm (D.realizeOther B n so) n σ) x ψ
-  rw [mul_assoc, Finset.mul_sum]
+        (DistPermOracle.realize_samplePlantEquiv_symm D hn S hS so σ)).trans
+    (Finset.sum_coe_sort S fun σ => V.acceptProb (plantPerm (D.realizeOther B n so) n σ) x ψ)
 
 /-- When `n > maxQueryArity`, planting at arity `n` does not affect `expectedAcceptProb`. -/
 theorem expectedAcceptProb_plant_of_gt (V : UniformUnitaryOracleVerifierFamily)
@@ -641,52 +605,6 @@ theorem ForwardQCMAWithUnitaryOracle_subset_QCMAWithUnitaryOracle (U : UnitaryOr
     ForwardQCMAWithUnitaryOracle U enc ⊆ QCMAWithUnitaryOracle U enc :=
   fun _ ⟨V, _, hV⟩ => ⟨V, hV⟩
 
-/-- Witness-decoherence transfer of completeness `2 / 3` and soundness `1 / 3` from classical
-basis witnesses to arbitrary unit quantum witnesses. -/
-private theorem decohereWitness_mixture_bounds
-    {V : UniformUnitaryOracleVerifierFamily} {ℓ : ℕ}
-    {p : Qubits (V.description ℓ).witnessLength → ℝ}
-    {q : Qubits (V.decohereWitness.description ℓ).witnessLength → ℝ}
-    (hdec : ∀ ψ, q ψ = ∑ y : Fin (V.description ℓ).witnessLength → Bool,
-      ‖ψ.ofLp (y ∘ Fin.cast (V.witnessLength_decohereWitness ℓ))‖ ^ 2 * p (ket y))
-    {P : Prop}
-    (hV : (P → ∃ y : Fin (V.description ℓ).witnessLength → Bool, 2 / 3 ≤ p (ket y)) ∧
-      (¬P → ∀ y : Fin (V.description ℓ).witnessLength → Bool, p (ket y) ≤ 1 / 3)) :
-    (P → ∃ ψ : Qubits (V.decohereWitness.description ℓ).witnessLength,
-        ‖ψ‖ = 1 ∧ 2 / 3 ≤ q ψ) ∧
-      (¬P → ∀ ψ : Qubits (V.decohereWitness.description ℓ).witnessLength,
-        ‖ψ‖ = 1 → q ψ ≤ 1 / 3) := by
-  refine ⟨fun ha => ?_, fun ha ψ hψ => ?_⟩
-  · obtain ⟨y, hy⟩ := hV.1 ha
-    let y' : Fin (V.decohereWitness.description ℓ).witnessLength → Bool :=
-      y ∘ Fin.cast (V.witnessLength_decohereWitness ℓ)
-    refine ⟨ket y', norm_ket y', ?_⟩
-    rw [hdec, Finset.sum_eq_single y]
-    · have hcomp : y ∘ Fin.cast (V.witnessLength_decohereWitness ℓ) = y' := rfl
-      rw [hcomp, ket_apply, ite_eq_left rfl, norm_one, one_pow, one_mul]
-      exact hy
-    · intro z _ hzy
-      have hne : z ∘ Fin.cast (V.witnessLength_decohereWitness ℓ) ≠ y' := by
-        intro h; apply hzy; funext i
-        exact congrFun h (Fin.cast (V.witnessLength_decohereWitness ℓ).symm i)
-      rw [ket_apply, ite_eq_right hne, norm_zero, zero_pow two_ne_zero, zero_mul]
-    · intro hm; exact absurd (Finset.mem_univ y) hm
-  · rw [hdec]
-    let eqv : (Fin (V.description ℓ).witnessLength → Bool) ≃
-        (Fin (V.decohereWitness.description ℓ).witnessLength → Bool) :=
-      Equiv.arrowCongr
-        (Fin.castOrderIso (V.witnessLength_decohereWitness ℓ)).symm.toEquiv
-        (Equiv.refl Bool)
-    calc ∑ y : Fin (V.description ℓ).witnessLength → Bool,
-            ‖ψ.ofLp (y ∘ Fin.cast (V.witnessLength_decohereWitness ℓ))‖ ^ 2 * p (ket y)
-        ≤ ∑ y : Fin (V.description ℓ).witnessLength → Bool,
-            ‖ψ.ofLp (y ∘ Fin.cast (V.witnessLength_decohereWitness ℓ))‖ ^ 2 * (1 / 3 : ℝ) :=
-          Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (hV.2 ha y) (sq_nonneg _)
-      _ = (∑ y, ‖ψ.ofLp (eqv y)‖ ^ 2) * (1 / 3 : ℝ) := (Finset.sum_mul ..).symm
-      _ = (∑ z, ‖ψ.ofLp z‖ ^ 2) * (1 / 3 : ℝ) :=
-          congrArg (· * (1 / 3 : ℝ)) (Fintype.sum_equiv eqv _ _ fun _ => rfl)
-      _ = 1 / 3 := by rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow, one_mul]
-
 /-- **`ForwardQCMA^U ⊆ ForwardQMA^U`**: CNOT witness decoherence uses no oracle queries, so it
 preserves forward-only query access. -/
 theorem ForwardQCMAWithUnitaryOracle_subset_ForwardQMAWithUnitaryOracle (U : UnitaryOracle)
@@ -706,37 +624,8 @@ theorem ForwardQMAWithUnitaryOracle_eq_QMAWithUnitaryOracle_of_involutive
   refine ⟨V.toForwardOnly, V.isForwardOnly_toForwardOnly,
     fun a => ⟨fun ha => ?_, fun ha ψ hψ => ?_⟩⟩
   · obtain ⟨ψ, hψ, hacc⟩ := (hV a).1 ha
-    let eqv : (Fin (V.toForwardOnly.description (enc a).length).witnessLength → Bool) ≃
-        (Fin (V.description (enc a).length).witnessLength → Bool) :=
-      Equiv.arrowCongr
-        (Fin.castOrderIso (V.witnessLength_toForwardOnly (enc a).length)).symm.toEquiv
-        (Equiv.refl Bool)
-    let ψ' : Qubits (V.toForwardOnly.description (enc a).length).witnessLength :=
-      WithLp.toLp 2 fun z => ψ.ofLp (eqv z)
-    have hnorm : ‖ψ'‖ = 1 := by
-      have hsq : ‖ψ'‖ ^ 2 = ‖ψ‖ ^ 2 := by
-        rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-        exact Fintype.sum_equiv eqv _ _ fun _ => rfl
-      nlinarith [norm_nonneg ψ', hψ]
-    refine ⟨ψ', hnorm, ?_⟩
-    rw [V.acceptProb_toForwardOnly_of_involutive hU]
-    have heq : (WithLp.toLp 2 fun y =>
-        ψ'.ofLp (y ∘ Fin.cast (V.witnessLength_toForwardOnly (enc a).length))) = ψ := by
-      ext y; rfl
-    rw [heq]
-    exact hacc
-  · rw [V.acceptProb_toForwardOnly_of_involutive hU]
-    let ψ' : Qubits (V.description (enc a).length).witnessLength :=
-      WithLp.toLp 2 fun y => ψ.ofLp (y ∘ Fin.cast (V.witnessLength_toForwardOnly (enc a).length))
-    have hnorm : ‖ψ'‖ = 1 := by
-      have hsq : ‖ψ'‖ ^ 2 = ‖ψ‖ ^ 2 := by
-        rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-        exact Fintype.sum_equiv
-          (Equiv.arrowCongr
-            (Fin.castOrderIso (V.witnessLength_toForwardOnly (enc a).length)).symm.toEquiv
-            (Equiv.refl Bool)) _ _ fun _ => rfl
-      nlinarith [norm_nonneg ψ', hψ]
-    exact (hV a).2 ha ψ' hnorm
+    exact ⟨ψ, hψ, (V.acceptProb_toForwardOnly_of_involutive hU (enc a) ψ).symm ▸ hacc⟩
+  · exact (V.acceptProb_toForwardOnly_of_involutive hU (enc a) ψ).trans_le ((hV a).2 ha ψ hψ)
 
 /-- Over any involutive unitary oracle (`(U k)⁻¹ = U k`), forward-only and bidirectional `QCMA^U`
 coincide (in particular for every classical language oracle `languageUnitaryOracle A`). -/
@@ -745,38 +634,10 @@ theorem ForwardQCMAWithUnitaryOracle_eq_QCMAWithUnitaryOracle_of_involutive
     ForwardQCMAWithUnitaryOracle U enc = QCMAWithUnitaryOracle U enc := by
   refine Set.Subset.antisymm (ForwardQCMAWithUnitaryOracle_subset_QCMAWithUnitaryOracle U enc) ?_
   rintro L ⟨V, hV⟩
-  refine ⟨V.toForwardOnly, V.isForwardOnly_toForwardOnly,
-    fun a => ⟨fun ha => ?_, fun ha y => ?_⟩⟩
-  · obtain ⟨y, hy⟩ := (hV a).1 ha
-    let y' : Fin (V.toForwardOnly.description (enc a).length).witnessLength → Bool :=
-      y ∘ Fin.cast (V.witnessLength_toForwardOnly (enc a).length)
-    refine ⟨y', ?_⟩
-    rw [V.acceptProb_toForwardOnly_of_involutive hU]
-    have hket : (WithLp.toLp 2 fun z =>
-        (ket y').ofLp (z ∘ Fin.cast (V.witnessLength_toForwardOnly (enc a).length))) = ket y := by
-      ext z
-      simp only [ket_apply]
-      refine if_congr ⟨fun h => ?_, fun h => h ▸ rfl⟩ rfl rfl
-      funext i
-      exact congrFun h (Fin.cast (V.witnessLength_toForwardOnly (enc a).length).symm i)
-    rw [hket]
-    exact hy
-  · rw [V.acceptProb_toForwardOnly_of_involutive hU]
-    let y' : Fin (V.description (enc a).length).witnessLength → Bool :=
-      y ∘ Fin.cast (V.witnessLength_toForwardOnly (enc a).length).symm
-    have hket : (WithLp.toLp 2 fun z =>
-        (ket y).ofLp (z ∘ Fin.cast (V.witnessLength_toForwardOnly (enc a).length))) = ket y' := by
-      ext z
-      simp only [ket_apply]
-      refine if_congr ⟨fun h => ?_, fun h => ?_⟩ rfl rfl
-      · funext i; exact congrFun h (Fin.cast (V.witnessLength_toForwardOnly (enc a).length) i)
-      · funext i
-        have hlen := V.witnessLength_toForwardOnly (enc a).length
-        have hcast : Fin.cast hlen.symm (Fin.cast hlen i) = i := Fin.ext rfl
-        have h2 := congrFun h (Fin.cast hlen i)
-        simpa only [y', Function.comp_apply, hcast] using h2
-    rw [hket]
-    exact (hV a).2 ha y'
+  refine ⟨V.toForwardOnly, V.isForwardOnly_toForwardOnly, fun a => ⟨fun ha => ?_, fun ha y => ?_⟩⟩
+  · obtain ⟨y, hacc⟩ := (hV a).1 ha
+    exact ⟨y, (V.acceptProb_toForwardOnly_of_involutive hU (enc a) (ket y)).symm ▸ hacc⟩
+  · exact (V.acceptProb_toForwardOnly_of_involutive hU (enc a) (ket y)).trans_le ((hV a).2 ha y)
 
 /-! ### Forward-only distributional in-place permutation-oracle classes -/
 

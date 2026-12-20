@@ -17,15 +17,9 @@ import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QuantumPathSum
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
-import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -317,64 +311,46 @@ private theorem ofFn_glue_realWitnessEmb (V : UniformUnitaryOracleVerifierFamily
     rw [List.getElem_ofFn]
     by_cases hj_last : j = (V.description x.length).width
     · subst hj_last
-      have hlast : realWitnessEmb V x.length (Fin.last (V.description x.length).witnessLength) =
-          ⟨(V.description x.length).width, hj₁⟩ :=
-        Fin.ext (by simp only [realWitnessEmb_last, Fin.val_last])
-      rw [← hlast, glue_apply_emb, List.getElem_append_right hlen_prefix.le,
-        List.getElem_singleton,
+      rw [← show realWitnessEmb V x.length (Fin.last (V.description x.length).witnessLength) =
+            ⟨(V.description x.length).width, hj₁⟩ from
+            Fin.ext (by simp only [realWitnessEmb_last, Fin.val_last]),
+        glue_apply_emb, List.getElem_append_right hlen_prefix.le, List.getElem_singleton,
         List.getD_ofFn_of_lt u (Nat.lt_succ_self (V.description x.length).witnessLength) false]
       rfl
     · have hjw : j < (V.description x.length).width := by omega
-      rw [List.getElem_append_left (hlen_prefix.symm ▸ hjw)]
-      by_cases hjx : j < x.length
-      · have hnot : ∀ i : Fin ((V.description x.length).witnessLength + 1),
-            realWitnessEmb V x.length i ≠ ⟨j, hj₁⟩ := by
-          intro i
-          refine Fin.lastCases ?_ (fun i₀ => ?_) i
-          · intro h
+      have hnot (hout : j < x.length ∨ x.length + (V.description x.length).witnessLength ≤ j) :
+          ∀ i : Fin ((V.description x.length).witnessLength + 1),
+            realWitnessEmb V x.length i ≠ ⟨j, hj₁⟩ := fun i =>
+        Fin.lastCases
+          (fun h => by
             have hv := congrArg Fin.val h
             simp only [realWitnessEmb_last, Fin.val_last] at hv
-            omega
-          · intro h
+            omega)
+          (fun i₀ h => by
             have hv := congrArg Fin.val h
             simp only [realWitnessEmb_castSucc, Fin.val_castSucc,
               UniformUnitaryOracleVerifierFamily.witnessQubits, blockEmb_apply_val] at hv
-            omega
-        rw [glue_of_not _ _ _ hnot, inputState, List.getD_eq_getElem?_getD,
+            have hi0 := i₀.isLt
+            omega) i
+      rw [List.getElem_append_left (hlen_prefix.symm ▸ hjw)]
+      by_cases hjx : j < x.length
+      · rw [glue_of_not _ _ _ (hnot (Or.inl hjx)), inputState, List.getD_eq_getElem?_getD,
           List.getElem?_eq_getElem hjx, Option.getD_some,
           List.getElem_append_left (show j < _ by rw [hlen_xm]; omega),
           List.getElem_append_left hjx]
       · by_cases hjm : j < x.length + (V.description x.length).witnessLength
-        · have hi : j - x.length < (V.description x.length).witnessLength := by omega
-          have hemb : realWitnessEmb V x.length
-              (Fin.castSucc (⟨j - x.length, hi⟩ : Fin (V.description x.length).witnessLength)) =
-              ⟨j, hj₁⟩ := by
-            apply Fin.ext
+        · let k : Fin (V.description x.length).witnessLength := ⟨j - x.length, by omega⟩
+          have hemb : realWitnessEmb V x.length (Fin.castSucc k) = ⟨j, hj₁⟩ := Fin.ext (by
             simp only [realWitnessEmb_castSucc, Fin.val_castSucc,
-              UniformUnitaryOracleVerifierFamily.witnessQubits, blockEmb_apply_val]
-            omega
+              UniformUnitaryOracleVerifierFamily.witnessQubits, blockEmb_apply_val, k]
+            omega)
           rw [← hemb, glue_apply_emb,
             List.getElem_append_left (show j < _ by rw [hlen_xm]; omega),
             List.getElem_append_right (not_lt.mp hjx), List.getElem_take, List.getElem_ofFn]
           rfl
-        · have hnot : ∀ i : Fin ((V.description x.length).witnessLength + 1),
-              realWitnessEmb V x.length i ≠ ⟨j, hj₁⟩ := by
-            intro i
-            refine Fin.lastCases ?_ (fun i₀ => ?_) i
-            · intro h
-              have hv := congrArg Fin.val h
-              simp only [realWitnessEmb_last, Fin.val_last] at hv
-              omega
-            · intro h
-              have hv := congrArg Fin.val h
-              simp only [realWitnessEmb_castSucc, Fin.val_castSucc,
-                UniformUnitaryOracleVerifierFamily.witnessQubits, blockEmb_apply_val] at hv
-              have hi0 := i₀.isLt
-              omega
-          rw [glue_of_not _ _ _ hnot, inputState, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_none (not_lt.mp hjx), Option.getD_none,
-            List.getElem_append_right (show _ ≤ j by rw [hlen_xm]; omega),
-            List.getElem_replicate]
+        · rw [glue_of_not _ _ _ (hnot (Or.inr (not_lt.mp hjm))), inputState,
+            List.getD_eq_getElem?_getD, List.getElem?_eq_none (not_lt.mp hjx), Option.getD_none,
+            List.getElem_append_right (show _ ≤ j by rw [hlen_xm]; omega), List.getElem_replicate]
 
 private theorem embedState_realWitnessEmb_realEncode (V : UniformUnitaryOracleVerifierFamily)
     (x : List Bool) (ψ : Qubits (V.description x.length).witnessLength) :
@@ -510,10 +486,15 @@ private theorem measureProb_realEncode_add_I_smul {m : ℕ} (u v : Qubits m)
   refine Finset.sum_congr rfl fun z _ => ?_
   simp only [WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
     realEncode_apply]
-  cases z (Fin.last m) <;>
-    (simp only [Bool.false_eq_true, ↓reduceIte, Complex.sq_norm, Complex.normSq_apply,
+  cases z (Fin.last m)
+  · simp only [Bool.false_eq_true, ↓reduceIte, Complex.sq_norm, Complex.normSq_apply,
       Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
-      Complex.I_re, Complex.I_im, Complex.ofReal_re, Complex.ofReal_im]; ring)
+      Complex.I_re, Complex.I_im, Complex.ofReal_re, Complex.ofReal_im]
+    ring
+  · simp only [↓reduceIte, Complex.sq_norm, Complex.normSq_apply,
+      Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
+      Complex.I_re, Complex.I_im, Complex.ofReal_re, Complex.ofReal_im]
+    ring
 
 private theorem acceptProb_le_mul_norm_sq (V : UniformUnitaryOracleVerifierFamily)
     (U : UnitaryOracle) (x : List Bool) {s : ℝ}
@@ -523,20 +504,18 @@ private theorem acceptProb_le_mul_norm_sq (V : UniformUnitaryOracleVerifierFamil
     V.acceptProb U x ψ ≤ s * ‖ψ‖ ^ 2 := by
   by_cases h0 : ψ = 0
   · subst h0
-    have hrun0 : V.run U x 0 = 0 := by simp [UniformUnitaryOracleVerifierFamily.run]
-    have hprob0 : V.acceptProb U x 0 = 0 := by
-      simp [UniformUnitaryOracleVerifierFamily.acceptProb, hrun0, measureProb]
-    rw [hprob0, norm_zero, zero_pow two_ne_zero, mul_zero]
+    simp [UniformUnitaryOracleVerifierFamily.acceptProb, UniformUnitaryOracleVerifierFamily.run,
+      measureProb]
   · have hpos : 0 < ‖ψ‖ := norm_pos_iff.mpr h0
     let φ : Qubits (V.description x.length).witnessLength := ((‖ψ‖⁻¹ : ℝ) : ℂ) • ψ
     have hφ : ‖φ‖ = 1 := by
       rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (inv_nonneg.mpr hpos.le),
         inv_mul_cancel₀ hpos.ne']
-    have hψ_eq : ψ = (‖ψ‖ : ℂ) • φ := by
-      simp only [φ, smul_smul, ← Complex.ofReal_mul, mul_inv_cancel₀ hpos.ne',
-        Complex.ofReal_one, one_smul]
     have hrun_eq : V.run U x ψ = (‖ψ‖ : ℂ) • V.run U x φ := by
-      conv_lhs => rw [hψ_eq]
+      conv_lhs =>
+        rw [show ψ = (‖ψ‖ : ℂ) • φ by
+          simp only [φ, smul_smul, ← Complex.ofReal_mul, mul_inv_cancel₀ hpos.ne',
+            Complex.ofReal_one, one_smul]]
       simp only [UniformUnitaryOracleVerifierFamily.run, map_smul]
     have hprob_eq : V.acceptProb U x ψ = ‖ψ‖ ^ 2 * V.acceptProb U x φ := by
       simp only [UniformUnitaryOracleVerifierFamily.acceptProb, hrun_eq, measureProb,
@@ -566,13 +545,9 @@ theorem re_inner_realAcceptOp_le (V : UniformUnitaryOracleVerifierFamily)
     rw [← Fin.snoc_init_self z]
     simp only [WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
       realEncode_apply_snoc]
-    cases z (Fin.last m)
-    · simp only [Bool.false_eq_true, ↓reduceIte, ψR, ψI]
-      rw [mul_comm Complex.I]
-      exact (Complex.re_add_im _).symm
-    · simp only [↓reduceIte, ψR, ψI]
-      rw [mul_comm Complex.I]
-      exact (Complex.re_add_im _).symm
+    cases z (Fin.last m) <;>
+      (simp only [Bool.false_eq_true, ↓reduceIte, ψR, ψI]; rw [mul_comm Complex.I];
+       exact (Complex.re_add_im _).symm)
   have hnorm_sum : ‖ψR‖ ^ 2 + ‖ψI‖ ^ 2 = 1 := by
     have h1 : ‖Φ‖ ^ 2 = 1 := by rw [hΦ, one_pow]
     rw [← h1, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,

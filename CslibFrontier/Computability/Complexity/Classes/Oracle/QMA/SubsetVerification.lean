@@ -111,14 +111,13 @@ private theorem mem_preimageVerifierDesc_query {ℓ : ℕ} {q : UnitaryOracleQue
   · dsimp only at hq
     unfold preimageVerifierInstructions at hq
     simp only [List.mem_append] at hq
-    have hcopy : ∀ r, UnitaryOracleGateCode.query q ∈ copyInstructions ℓ r →
-        q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := fun r h => by
+    have hcopy (r : ℕ) (h : UnitaryOracleGateCode.query q ∈ copyInstructions ℓ r) :
+        q.inv = false ∧ q.ctrl = none ∧ q.wires.length = ℓ := by
       unfold copyInstructions at h
       simp only [List.mem_append] at h
       rcases h with (h | h) | h
       · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
-      · have hqeq := List.mem_singleton.mp h
-        cases hqeq
+      · cases List.mem_singleton.mp h
         simp [copyWitnessWires]
       · exact absurd h (UnitaryOracleCircuit.query_not_mem_map_gateCode q _)
     rcases hq with ((((h | h) | h) | h) | h) | h
@@ -226,22 +225,15 @@ theorem subsetPreimageVerifier_completeness {n : ℕ} (hn : 6 ≤ n)
       ∀ (U : UnitaryOracle) (σ : Equiv.Perm (Fin n → Bool)),
         U n = Gate.ofPerm σ → preimageSet σ = S →
           subsetPreimageVerifier.acceptProb U (List.replicate n true) w = 1 := by
-  have hS_ne : S.Nonempty := Finset.card_pos.mp (by
-    rw [hcard]
-    positivity)
+  have hS_ne : S.Nonempty := Finset.card_pos.mp (by rw [hcard]; positivity)
   have hlen : (List.replicate n true).length = n := List.length_replicate
   have hwlen : (subsetPreimageVerifier.description (List.replicate n true).length).witnessLength =
       4 * n := hlen.symm ▸ preimageVerifier_witnessLength_eq (V := subsetPreimageVerifier) rfl hn
   let w :
       Qubits (subsetPreimageVerifier.description (List.replicate n true).length).witnessLength :=
     WithLp.toLp 2 fun z => (fourCopyWitness S).ofLp (z ∘ Fin.cast hwlen.symm)
-  have hw_norm : ‖w‖ = 1 := by
-    have hsq : ‖w‖ ^ 2 = ‖fourCopyWitness S‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-      exact Fintype.sum_equiv
-        (Equiv.arrowCongr (Fin.castOrderIso hwlen).toEquiv (Equiv.refl Bool)) _ _ fun _ => rfl
-    nlinarith [norm_nonneg w, norm_fourCopyWitness hS_ne]
-  refine ⟨w, hw_norm, fun U σ hUn hpre => ?_⟩
+  refine ⟨w, (norm_recastQubits hwlen.symm (fourCopyWitness S)).trans (norm_fourCopyWitness hS_ne),
+    fun U σ hUn hpre => ?_⟩
   rw [preimageVerifier_acceptProb_eq_of_len (V := subsetPreimageVerifier) rfl hn U
       (List.replicate n true) hlen w (fourCopyWitness S) hwlen (fun _ => rfl),
     preimageVerifier_eval_eq_finalAnd]
@@ -252,78 +244,49 @@ theorem subsetPreimageVerifier_completeness {n : ℕ} (hn : 6 ≤ n)
   have hyes : IsYesPreimagePerm σ := by
     rw [IsYesPreimagePerm, hpre]
     exact hS
-  -- Propagate ancilla-zero and witness-slice invariants sequentially across copies `0, 1, 2, 3`.
-  set φ₁ := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 0)).eval φ₀
-  set φ₂ := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 1)).eval φ₁
-  set φ₃ := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 2)).eval φ₂
-  set φ₄ := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 3)).eval φ₃
   have hn0 : 0 < n := by omega
-  have hanc0 (r : ℕ) : AncZero n r φ₀ := preimagePrefix_ancZero hlen (fourCopyWitness S) r
-  have hanc1_1 := copyCircuit_preserves_ancZero (r := 0) (s := 1) hn0 (by omega)
-    (by omega) U (hanc0 1)
-  have hanc1_2 := copyCircuit_preserves_ancZero (r := 0) (s := 2) hn0 (by omega)
-    (by omega) U (hanc0 2)
-  have hanc1_3 := copyCircuit_preserves_ancZero (r := 0) (s := 3) hn0 (by omega)
-    (by omega) U (hanc0 3)
-  have hanc2_2 := copyCircuit_preserves_ancZero (r := 1) (s := 2) hn0 (by omega)
-    (by omega) U hanc1_2
-  have hanc2_3 := copyCircuit_preserves_ancZero (r := 1) (s := 3) hn0 (by omega)
-    (by omega) U hanc1_3
-  have hanc3_3 := copyCircuit_preserves_ancZero (r := 2) (s := 3) hn0 (by omega)
-    (by omega) U hanc2_3
-  have hsl0 (r : ℕ) (hr : r < 4) := fourCopyWitness_slice_eq_smul hr hpre (verifierPrefixState n x)
-  have hsl1_1 := copyCircuit_preserves_slice (r' := 0) (r := 1) hn0 (by omega)
-    (by omega) U _ (hsl0 1 (by omega))
-  have hsl1_2 := copyCircuit_preserves_slice (r' := 0) (r := 2) hn0 (by omega)
-    (by omega) U _ (hsl0 2 (by omega))
-  have hsl1_3 := copyCircuit_preserves_slice (r' := 0) (r := 3) hn0 (by omega)
-    (by omega) U _ (hsl0 3 (by omega))
-  have hsl2_2 := copyCircuit_preserves_slice (r' := 1) (r := 2) hn0 (by omega)
-    (by omega) U _ hsl1_2
-  have hsl2_3 := copyCircuit_preserves_slice (r' := 1) (r := 3) hn0 (by omega)
-    (by omega) U _ hsl1_3
-  have hsl3_3 := copyCircuit_preserves_slice (r' := 2) (r := 3) hn0 (by omega)
-    (by omega) U _ hsl2_3
-  -- Each copy sets its output qubit to `true` with probability `1`, preserved by subsequent copies.
-  have hout0_1 :=
-    copyCircuit_completeness_bitProj hn (by omega) hUn hyes (hanc0 0) (hsl0 0 (by omega))
-  have hout1_2 := copyCircuit_completeness_bitProj hn (by omega) hUn hyes hanc1_1 hsl1_1
-  have hout2_3 := copyCircuit_completeness_bitProj hn (by omega) hUn hyes hanc2_2 hsl2_2
-  have hout3_4 := copyCircuit_completeness_bitProj hn (by omega) hUn hyes hanc3_3 hsl3_3
-  have hpres (r : ℕ) := @copyCircuit_preserves_bitProj_zero n r
-  have houts (r : ℕ) (hr : r < 4) : bitProj (copyOutFin n r hr) false φ₄ = 0 := by
-    interval_cases r
-    · exact hpres 3 hn0 U _ (not_inCopyBlock_out (by omega) (by omega)) false
-        (hpres 2 hn0 U _ (not_inCopyBlock_out (by omega) (by omega)) false
-          (hpres 1 hn0 U _
-            (not_inCopyBlock_out (by omega) (by omega)) false hout0_1))
-    · exact hpres 3 hn0 U _ (not_inCopyBlock_out (by omega) (by omega)) false
-        (hpres 2 hn0 U _
-          (not_inCopyBlock_out (by omega) (by omega)) false hout1_2)
-    · exact hpres 3 hn0 U _
-        (not_inCopyBlock_out (by omega) (by omega)) false hout2_3
-    · exact hout3_4
+  let step (k : ℕ) (v : Qubits W) : Qubits W :=
+    (UnitaryOracleCircuit.toCircuit W U (copyInstructions n k)).eval v
+  let φ : ℕ → Qubits W := Nat.rec φ₀ step
+  have hinv (k : ℕ) (hk : k ≤ 4) :
+      (∀ r, k ≤ r → AncZero n r (φ k)) ∧
+      (∀ r (hr : r < 4), k ≤ r →
+        ∀ ext, ∃ c : ℂ, copyWitnessSlice hr (φ k) ext = c • preimageState σ) ∧
+      (∀ r (hr : r < 4), r < k → bitProj (copyOutFin n r hr) false (φ k) = 0) := by
+    induction k with
+    | zero =>
+      exact ⟨fun r _ => preimagePrefix_ancZero hlen (fourCopyWitness S) r,
+        fun r hr _ => fourCopyWitness_slice_eq_smul hr hpre (verifierPrefixState n x),
+        fun _ _ hr => absurd hr (Nat.not_lt_zero _)⟩
+    | succ k ih =>
+      obtain ⟨hanc, hsl, hout⟩ := ih (by omega)
+      refine ⟨fun r hr =>
+          copyCircuit_preserves_ancZero hn0 (by omega) (by omega) U (hanc r (by omega)),
+        fun r hr hkr => copyCircuit_preserves_slice hn0 hr (by omega) U _ (hsl r hr (by omega)),
+        fun r hr hkr => ?_⟩
+      by_cases heq : r = k
+      · subst heq
+        exact copyCircuit_completeness_bitProj hn hr hUn hyes (hanc r le_rfl) (hsl r hr le_rfl)
+      · exact copyCircuit_preserves_bitProj_zero hn0 U _
+          (not_inCopyBlock_out (by omega) (by omega)) false (hout r hr (by omega))
   have h6n_0 : bitProj ⟨6 * n, by omega⟩ false φ₀ = 0 := by
     ext z
     simp only [bitProj_apply, WithLp.ofLp_zero, Pi.zero_apply]
     split_ifs with h
     · exact preimagePrefix_bit_6n hlen (fourCopyWitness S) (b := true) (by simp [x]) z h
     · rfl
-  have h6n_4 : bitProj ⟨6 * n, by omega⟩ false φ₄ = 0 :=
-    hpres 3 hn0 U _ (not_inCopyBlock_6n (by omega)) false
-      (hpres 2 hn0 U _ (not_inCopyBlock_6n (by omega)) false
-        (hpres 1 hn0 U _ (not_inCopyBlock_6n (by omega)) false
-          (hpres 0 hn0 U _ (not_inCopyBlock_6n (by omega)) false h6n_0)))
-  have hnorm4 : ‖φ₄‖ = 1 := by
-    change ‖evalFourCopies n U φ₀‖ = 1
-    rw [norm_evalFourCopies, LinearIsometry.norm_map,
-      norm_fourCopyWitness hS_ne]
-  exact preimageFinalAnd_measureProb_eq_one hnorm4 houts h6n_4 fun j hj =>
-    evalFourCopies_preserves_bit_false hn0 U ⟨10 * n + 13 + j, by omega⟩
+  have h6n_4 : bitProj ⟨6 * n, by omega⟩ false (evalFourCopies n U φ₀) = 0 :=
+    copyCircuit_preserves_bitProj_zero hn0 U _ (not_inCopyBlock_6n (by omega)) false
+      (copyCircuit_preserves_bitProj_zero hn0 U _ (not_inCopyBlock_6n (by omega)) false
+        (copyCircuit_preserves_bitProj_zero hn0 U _ (not_inCopyBlock_6n (by omega)) false
+          (copyCircuit_preserves_bitProj_zero hn0 U _ (not_inCopyBlock_6n (by omega)) false h6n_0)))
+  have hnorm4 : ‖evalFourCopies n U φ₀‖ = 1 := by
+    rw [norm_evalFourCopies, LinearIsometry.norm_map, norm_fourCopyWitness hS_ne]
+  exact preimageFinalAnd_measureProb_eq_one hnorm4 (fun r hr => (hinv 4 le_rfl).2.2 r hr hr) h6n_4
+    fun j hj => evalFourCopies_preserves_bit_false hn0 U ⟨10 * n + 13 + j, by omega⟩
       (fun r hr => not_inCopyBlock_fb hr)
-      (preimagePrefix_bit_false hlen (fourCopyWitness S) ⟨10 * n + 13 + j, by omega⟩ (by
-        dsimp only
-        omega))
+      (preimagePrefix_bit_false hlen (fourCopyWitness S) ⟨10 * n + 13 + j, by omega⟩
+        (by dsimp only; omega))
 
 /-- **Soundness `≤ 81 / 256 < 1 / 3` for `subsetPreimageVerifier` on NO permutations**: on `1^n`
 (`6 ≤ n`), if `U n = Gate.ofPerm σ` and `IsNoPreimagePerm σ`, then **every** unit `4n`-qubit
@@ -340,12 +303,7 @@ theorem subsetPreimageVerifier_soundness {n : ℕ} (hn : 6 ≤ n)
   have hwlen : (subsetPreimageVerifier.description x.length).witnessLength = 4 * n :=
     hlen.symm ▸ preimageVerifier_witnessLength_eq (V := subsetPreimageVerifier) rfl hn
   let ψ : Qubits (4 * n) := WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast hwlen)
-  have hψ_norm : ‖ψ‖ = 1 := by
-    have hsq : ‖ψ‖ ^ 2 = ‖w‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-      exact Fintype.sum_equiv
-        (Equiv.arrowCongr (Fin.castOrderIso hwlen).symm.toEquiv (Equiv.refl Bool)) _ _ fun _ => rfl
-    nlinarith [norm_nonneg ψ, hw]
+  have hψ_norm : ‖ψ‖ = 1 := (norm_recastQubits hwlen w).trans hw
   rw [preimageVerifier_acceptProb_eq_of_len (V := subsetPreimageVerifier) rfl hn U x hlen w ψ
       hwlen (fun _ => rfl),
     preimageVerifier_eval_eq_finalAnd]
@@ -354,13 +312,10 @@ theorem subsetPreimageVerifier_soundness {n : ℕ} (hn : 6 ≤ n)
   have hle1 := preimageFinalAnd_measureProb_le_proj (evalFourCopies n U φ₀) fun j hj =>
     evalFourCopies_preserves_bit_false (by omega) U ⟨10 * n + 13 + j, by omega⟩
       (fun r hr => not_inCopyBlock_fb hr)
-      (preimagePrefix_bit_false hlen ψ ⟨10 * n + 13 + j, by omega⟩ (by
-        dsimp only
-        omega))
+      (preimagePrefix_bit_false hlen ψ ⟨10 * n + 13 + j, by omega⟩ (by dsimp only; omega))
   have hle2 := evalFourCopies_soundness_norm_sq hn hUn hno
     (fun r _ => preimagePrefix_ancZero hlen ψ r)
-  have hφ₀_norm : ‖φ₀‖ = 1 := by rw [LinearIsometry.norm_map, hψ_norm]
-  rw [hφ₀_norm, one_pow, mul_one] at hle2
+  rw [show ‖φ₀‖ = 1 by rw [LinearIsometry.norm_map, hψ_norm], one_pow, mul_one] at hle2
   exact hle1.trans hle2
 
 /-- **Exact soundness `= 0` on inputs not of the form `1^n` (`6 ≤ n`)** (for any unitary oracle). -/

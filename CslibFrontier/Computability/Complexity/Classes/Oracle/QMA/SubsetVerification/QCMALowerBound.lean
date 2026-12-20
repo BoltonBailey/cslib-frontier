@@ -67,26 +67,6 @@ private theorem avgQuadPot_isometry (M : Qubits W ≃ₗᵢ[ℂ] Qubits W)
   rw [← map_sum M, ← map_sum M, ← map_smul M, ← map_smul M, ← map_add M,
     LinearIsometryEquiv.norm_map]
 
-private theorem eval_single_forward_query_none (U : UnitaryOracle) (qwires : List ℕ)
-    (hqwf : (UnitaryOracleQueryCode.mk false none qwires).WellFormed W) (v : Qubits W) :
-    (UnitaryOracleCircuit.toCircuit W U
-        [UnitaryOracleGateCode.query ⟨false, none, qwires⟩]).eval v =
-      unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hqwf) (U qwires.length)) v := by
-  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
-    UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hqwf, Circuit.eval_cons, Circuit.eval_nil]
-  rfl
-
-private theorem eval_single_forward_query_some (U : UnitaryOracle) (cIdx : ℕ) (qwires : List ℕ)
-    (hqwf : (UnitaryOracleQueryCode.mk false (some cIdx) qwires).WellFormed W) (v : Qubits W) :
-    (UnitaryOracleCircuit.toCircuit W U
-        [UnitaryOracleGateCode.query ⟨false, some cIdx, qwires⟩]).eval v =
-      unitaryEquiv
-        (place (UnitaryOracleQueryCode.controlledEmb hqwf rfl)
-          (Gate.controlledGate (U qwires.length))) v := by
-  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
-    UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hqwf, Circuit.eval_cons, Circuit.eval_nil]
-  rfl
-
 /-- A single forward arity-`n` query instruction (uncontrolled or controlled) drops `avgQuadPot`
 by at most `18 / √(2 ^ (n / 2 - 1))`. -/
 private theorem avgQuadPot_query_step_drop_le (hFne : F.Nonempty)
@@ -102,45 +82,34 @@ private theorem avgQuadPot_query_step_drop_le (hFne : F.Nonempty)
       18 / Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by
   let A : Fin n ↪ Fin W :=
     (Fin.castOrderIso hqlen.symm).toEmbedding.trans (UnitaryOracleQueryCode.targetEmb hqwf)
+  have hcomp (x : Fin n → Bool) (ext : _) : (splitEquiv A).symm (x, ext) ∘ A = x :=
+    funext (splitEquiv_symm_apply_wire A x ext)
   cases qctrl with
   | none =>
     refine forward_step_potential_drop_le hn J g F hFne hF_low ψ _ hψ A (fun _ => True)
       fun σ x ext => ?_
-    rw [ite_eq_left trivial, eval_single_forward_query_none _ _ hqwf]
+    simp only [ite_eq_left trivial, UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
+      List.filterMap_nil, UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hqwf, Circuit.eval_cons,
+      Circuit.eval_nil]
     have haux : ∀ (k : ℕ) (hk : k = n) (B : Fin k ↪ Fin W)
         (_hB : B = (Fin.castOrderIso hk).toEmbedding.trans A),
         (unitaryEquiv (place B (plantPerm U n σ k)) (ψ σ)).ofLp
           ((splitEquiv A).symm (x, ext)) =
         (ψ σ).ofLp ((splitEquiv A).symm (σ.symm x, ext)) := by
-      intro k hk B hB
-      subst k
-      subst hB
-      have hBeq : (Fin.castOrderIso rfl).toEmbedding.trans A = A := by
-        ext i
-        rfl
-      rw [hBeq, plantPerm_self, eval_place_ofPerm_apply]
-      simp only [Equiv.apply_symm_apply]
-      have hcomp : (splitEquiv A).symm (x, ext) ∘ A = x := by
-        funext i
-        exact splitEquiv_symm_apply_wire A x ext i
-      rw [hcomp]
-    exact haux qwires.length hqlen (UnitaryOracleQueryCode.targetEmb hqwf) (by
-      ext i
-      rfl)
+      rintro _ rfl B rfl
+      rw [show (Fin.castOrderIso rfl).toEmbedding.trans A = A from by ext i; rfl,
+        plantPerm_self, eval_place_ofPerm_apply, Equiv.apply_symm_apply, hcomp]
+    exact haux qwires.length hqlen (UnitaryOracleQueryCode.targetEmb hqwf) (by ext i; rfl)
   | some cIdx =>
-    have ⟨_, _, hctrl_wf⟩ := hqwf
-    obtain ⟨hc_lt, hc_not_mem⟩ := hctrl_wf cIdx rfl
+    obtain ⟨hc_lt, hc_not_mem⟩ := hqwf.2.2 cIdx rfl
     have hc_not : ¬∃ i : Fin n, A i = ⟨cIdx, hc_lt⟩ := fun ⟨i, hi⟩ => by
-      have hmem : (A i).val ∈ qwires := by
-        simp only [A, Function.Embedding.trans_apply, UnitaryOracleQueryCode.targetEmb,
-          wiresToEmb_apply_val]
-        exact List.getElem_mem _
-      have hval : (A i).val = cIdx := congrArg Fin.val hi
-      exact hc_not_mem (hval ▸ hmem)
+      have hmem : (A i).val ∈ qwires := List.getElem_mem (Fin.cast hqlen.symm i).isLt
+      exact hc_not_mem (by rwa [hi] at hmem)
     let cExt : {j : Fin W // ¬∃ i, A i = j} := ⟨⟨cIdx, hc_lt⟩, hc_not⟩
     refine forward_step_potential_drop_le hn J g F hFne hF_low ψ _ hψ A
       (fun ext => ext cExt = true) fun σ x ext => ?_
-    rw [eval_single_forward_query_some _ _ _ hqwf]
+    simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
+      UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hqwf, Circuit.eval_cons, Circuit.eval_nil]
     have haux : ∀ (k : ℕ) (hk : k = n) (B' : Fin (k + 1) ↪ Fin W)
         (_h0 : B' 0 = ⟨cIdx, hc_lt⟩)
         (_hsucc : ∀ i : Fin k, B' i.succ = A (Fin.cast hk i)),
@@ -148,25 +117,15 @@ private theorem avgQuadPot_query_step_drop_le (hFne : F.Nonempty)
           ((splitEquiv A).symm (x, ext)) =
         if ext cExt = true then (ψ σ).ofLp ((splitEquiv A).symm (σ.symm x, ext))
         else (ψ σ).ofLp ((splitEquiv A).symm (x, ext)) := by
-      intro k hk B' h0 hsucc
-      subst k
-      rw [plantPerm_self,
-        eval_place_controlled_ofPerm_apply A ⟨cIdx, hc_lt⟩
-          (fun i hi => hc_not ⟨i, hi⟩) B' h0 hsucc σ (ψ σ)]
-      rw [splitEquiv_symm_apply_of_not A x ext ⟨cIdx, hc_lt⟩ hc_not]
-      cases hec : ext cExt
+      rintro _ rfl B' h0 hsucc
+      rw [plantPerm_self, eval_place_controlled_ofPerm_apply A ⟨cIdx, hc_lt⟩
+          (fun i hi => hc_not ⟨i, hi⟩) B' h0 hsucc σ (ψ σ),
+        splitEquiv_symm_apply_of_not A x ext ⟨cIdx, hc_lt⟩ hc_not]
+      cases ext cExt
       · simp
-      · simp only [Bool.true_eq_false, ↓reduceIte, Equiv.apply_symm_apply]
-        have hcomp : (splitEquiv A).symm (x, ext) ∘ A = x := by
-          funext i
-          exact splitEquiv_symm_apply_wire A x ext i
-        rw [hcomp]
-    refine haux qwires.length hqlen (UnitaryOracleQueryCode.controlledEmb hqwf rfl) ?_ ?_
-    · ext
-      rfl
-    · intro i
-      ext
-      rfl
+      · simp only [Bool.true_eq_false, ↓reduceIte, Equiv.apply_symm_apply, hcomp]
+    exact haux qwires.length hqlen (UnitaryOracleQueryCode.controlledEmb hqwf rfl)
+      (Fin.ext rfl) (fun _ => Fin.ext rfl)
 
 /-- A `T`-query forward-only unitary-oracle circuit reduces `avgQuadPot` by at most
 `18 * T / √(2 ^ (n / 2 - 1))`. -/
@@ -185,94 +144,68 @@ theorem avgQuadPot_circuit_drop_le (hFne : F.Nonempty)
   | nil =>
     simp [UnitaryOracleCircuit.toCircuit, UnitaryOracleCircuit.queryCountAt, Circuit.eval_nil]
   | cons inst rest ih =>
-    have hwf_inst : inst.WellFormed W := hwf inst List.mem_cons_self
-    have hwf_rest : ∀ i ∈ rest, i.WellFormed W := fun i hi => hwf i (List.mem_cons_of_mem _ hi)
-    have hfwd_rest : UnitaryOracleCircuit.IsForwardOnlyAt n rest := fun q hq hlen =>
-      hfwd q (List.mem_cons_of_mem _ hq) hlen
     let ψ₁ : Equiv.Perm (Fin n → Bool) → Qubits W := fun σ =>
       (UnitaryOracleCircuit.toCircuit W (plantPerm U n σ) [inst]).eval (ψ σ)
-    have hψ₁_unit (σ : Equiv.Perm (Fin n → Bool)) : ‖ψ₁ σ‖ = 1 := by
-      simp only [ψ₁, LinearIsometryEquiv.norm_map, hψ σ]
-    have hsplit_eval (σ : Equiv.Perm (Fin n → Bool)) :
+    have hsplit (σ : Equiv.Perm (Fin n → Bool)) :
         (UnitaryOracleCircuit.toCircuit W (plantPerm U n σ) (inst :: rest)).eval (ψ σ) =
           (UnitaryOracleCircuit.toCircuit W (plantPerm U n σ) rest).eval (ψ₁ σ) := by
-      have hcat : inst :: rest = [inst] ++ rest := rfl
-      rw [hcat, UnitaryOracleCircuit.toCircuit_append, Circuit.eval_append]
-    have hih := ih hwf_rest hfwd_rest ψ₁ hψ₁_unit
-    simp_rw [hsplit_eval]
+      rw [show inst :: rest = [inst] ++ rest from rfl,
+        UnitaryOracleCircuit.toCircuit_append, Circuit.eval_append]
+    have hih := ih (fun i hi => hwf i (List.mem_cons_of_mem _ hi))
+      (fun q hq hlen => hfwd q (List.mem_cons_of_mem _ hq) hlen)
+      ψ₁ (fun σ => by simp only [ψ₁, LinearIsometryEquiv.norm_map, hψ σ])
+    simp_rw [hsplit]
     by_cases hq : inst.isQueryAt n = true
-    · -- Forward arity-`n` query: charge `18 / √L` and apply the induction hypothesis.
-      cases inst with
+    · cases inst with
       | gate c => cases hq
       | query q =>
         rcases q with ⟨qinv, qctrl, qwires⟩
         have hqlen : qwires.length = n := by simpa [UnitaryOracleGateCode.isQueryAt] using hq
         have hqinv : qinv = false := hfwd ⟨qinv, qctrl, qwires⟩ List.mem_cons_self hqlen
         subst hqinv
-        have hcount_nat :
-            UnitaryOracleCircuit.queryCountAt n
-              (UnitaryOracleGateCode.query ⟨false, qctrl, qwires⟩ :: rest) =
+        have hstep := avgQuadPot_query_step_drop_le hn J g F hFne hF_low U qctrl qwires
+          hqlen (hwf _ List.mem_cons_self) ψ hψ
+        have hcount : UnitaryOracleCircuit.queryCountAt n
+            (UnitaryOracleGateCode.query ⟨false, qctrl, qwires⟩ :: rest) =
             UnitaryOracleCircuit.queryCountAt n rest + 1 := by
           simp [UnitaryOracleCircuit.queryCountAt, UnitaryOracleGateCode.isQueryAt, hqlen]
-        have hcount :
-            (UnitaryOracleCircuit.queryCountAt n
-              (UnitaryOracleGateCode.query ⟨false, qctrl, qwires⟩ :: rest) : ℝ) =
-            1 + (UnitaryOracleCircuit.queryCountAt n rest : ℝ) := by
-          rw [hcount_nat, Nat.cast_add, Nat.cast_one, add_comm]
-        have hstep_drop := avgQuadPot_query_step_drop_le hn J g F hFne hF_low U qctrl qwires
-          hqlen hwf_inst ψ hψ
-        rw [hcount]
-        have hadd :
-            18 * (1 + (UnitaryOracleCircuit.queryCountAt n rest : ℝ)) /
-                Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) =
-            18 / Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) +
-              18 * (UnitaryOracleCircuit.queryCountAt n rest : ℝ) /
-                Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) := by ring
-        linarith
-    · -- Gate or off-arity query: oracle-independent unitary preserves `avgQuadPot` identically.
-      have hcount : UnitaryOracleCircuit.queryCountAt n (inst :: rest) =
+        rw [hcount, Nat.cast_add, Nat.cast_one]
+        linarith [show 18 * ((UnitaryOracleCircuit.queryCountAt n rest : ℝ) + 1) /
+            Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) =
+          18 / Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) +
+            18 * (UnitaryOracleCircuit.queryCountAt n rest : ℝ) /
+              Real.sqrt ((2 : ℝ) ^ (n / 2 - 1)) by ring]
+    · have hcount : UnitaryOracleCircuit.queryCountAt n (inst :: rest) =
           UnitaryOracleCircuit.queryCountAt n rest := by
         simp [UnitaryOracleCircuit.queryCountAt, hq]
-      have hsame (σ : Equiv.Perm (Fin n → Bool)) :
-          UnitaryOracleCircuit.toCircuit W (plantPerm U n σ) [inst] =
-            UnitaryOracleCircuit.toCircuit W U [inst] := by
-        simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil]
-        congr 1
-        refine UnitaryOracleGateCode.toPlacedGate?_congr inst fun q hinst => ?_
-        have hne : q.wires.length ≠ n := by
-          subst hinst
-          simpa [UnitaryOracleGateCode.isQueryAt] using hq
-        exact plantPerm_ne U σ hne
-      have hψ₁_eq : ψ₁ = fun σ => (UnitaryOracleCircuit.toCircuit W U [inst]).eval (ψ σ) := by
-        funext σ
-        simp only [ψ₁, hsame σ]
-      have hpres : avgQuadPot hn J g F ψ₁ = avgQuadPot hn J g F ψ := by
-        rw [hψ₁_eq]
-        exact avgQuadPot_isometry hn J g F (UnitaryOracleCircuit.toCircuit W U [inst]).eval ψ
-      rw [hcount, ← hpres]
+      have hψ₁_eq : ψ₁ = fun σ => (UnitaryOracleCircuit.toCircuit W U [inst]).eval (ψ σ) :=
+        funext fun σ => congrArg (fun C : Circuit W => C.eval (ψ σ)) <| by
+          simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil]
+          congr 1
+          exact UnitaryOracleGateCode.toPlacedGate?_congr inst fun q hinst =>
+            plantPerm_ne U σ (by subst hinst; simpa [UnitaryOracleGateCode.isQueryAt] using hq)
+      rw [hcount, ← avgQuadPot_isometry hn J g F (UnitaryOracleCircuit.toCircuit W U [inst]).eval ψ,
+        ← hψ₁_eq]
       exact hih
 
 /-- Initial potential on a constant unit state is identically `4`. -/
 theorem avgQuadPot_const_eq_four (hF_ne : F.Nonempty)
     {φ : Qubits W} (hφ : ‖φ‖ = 1) :
     avgQuadPot hn J g F (fun _ => φ) = 4 := by
+  have hinv_mul (k : ℕ) (hk : 0 < k) : ((k : ℝ)⁻¹ : ℂ) * (k : ℂ) = 1 := by
+    push_cast
+    exact inv_mul_cancel₀ (Nat.cast_ne_zero.mpr hk.ne')
   have hq4 (c : BucketMap n) (π : Equiv.Perm (Fin n → Bool)) :
       quadPot hn J F (fun _ => φ) c π = 4 := by
     unfold quadPot quadMix
     rw [Finset.sum_const, Finset.sum_const, card_univ, ← Nat.cast_smul_eq_nsmul ℂ,
-      ← Nat.cast_smul_eq_nsmul ℂ, smul_smul, smul_smul]
-    have hF1 : ((F.card : ℝ)⁻¹ : ℂ) * (F.card : ℂ) = 1 := by
-      have hne : (F.card : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hF_ne.card_pos.ne'
-      simpa only [Complex.ofReal_inv, Complex.ofReal_natCast] using inv_mul_cancel₀ hne
-    have hBM1 :
-        ((Fintype.card (BucketMap n) : ℝ)⁻¹ : ℂ) * (Fintype.card (BucketMap n) : ℂ) = 1 := by
-      have hne : (Fintype.card (BucketMap n) : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_pos.ne'
-      simpa only [Complex.ofReal_inv, Complex.ofReal_natCast] using inv_mul_cancel₀ hne
-    have h2 : φ + φ = (2 : ℂ) • φ := (two_smul ℂ φ).symm
-    rw [hF1, hBM1, one_smul, h2, norm_smul, Complex.norm_ofNat, hφ, mul_one]
+      ← Nat.cast_smul_eq_nsmul ℂ, smul_smul, smul_smul, hinv_mul _ hF_ne.card_pos,
+      hinv_mul _ Fintype.card_pos, one_smul, ← two_smul ℂ φ, norm_smul, Complex.norm_ofNat, hφ,
+      mul_one]
     norm_num
-  have hfun : quadPot hn J F (fun _ => φ) = fun _ _ => 4 := funext fun c => funext (hq4 c)
-  rw [avgQuadPot, hfun, avgPivot_const]
+  rw [avgQuadPot,
+    show quadPot hn J F (fun _ => φ) = fun _ _ => 4 from funext fun c => funext (hq4 c),
+    avgPivot_const]
 
 end CircuitInduction
 
@@ -287,8 +220,6 @@ private theorem pointwise_gap_quadPot {n W : ℕ} (hn : 6 ≤ n) (J : Finset (Bu
         ((Fintype.card (BucketMap n) : ℝ)⁻¹ *
           ∑ b : BucketMap n, measureProb (ψ (π * noSwap hn J c b)) (accepting W)) ≤ 4 * x ∧
       4 * x ^ 2 ≤ 4 - quadPot hn J F ψ c π := by
-  have hF_pos : (0 : ℝ) < F.card := Nat.cast_pos.mpr hF_ne.card_pos
-  have hBM_pos : (0 : ℝ) < Fintype.card (BucketMap n) := Nat.cast_pos.mpr Fintype.card_pos
   obtain ⟨hm_le, hvar, h4⟩ := avg_sq_dist_eq_one_sub_norm_sq hF_ne
     (univ_nonempty : (univ : Finset (BucketMap n)).Nonempty)
     (fun h => ψ (π * yesSwap hn J c h))
@@ -297,70 +228,47 @@ private theorem pointwise_gap_quadPot {n W : ℕ} (hn : 6 ≤ n) (J : Finset (Bu
   simp only [card_univ] at hm_le hvar h4
   set mid := midVec F (univ : Finset (BucketMap n))
     (fun h => ψ (π * yesSwap hn J c h)) (fun b => ψ (π * noSwap hn J c b))
-  have hmid_le : ‖mid‖ ≤ 1 := hm_le
-  let x := (1 / 2 : ℝ) * (F.card : ℝ)⁻¹ * ∑ h ∈ F, ‖ψ (π * yesSwap hn J c h) - mid‖ +
-    (1 / 2 : ℝ) * (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-      ∑ b : BucketMap n, ‖ψ (π * noSwap hn J c b) - mid‖
-  refine ⟨x, add_nonneg (mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => norm_nonneg _))
-    (mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => norm_nonneg _)), ?_, ?_⟩
-  · -- Triangle inequality through the midpoint state bounds the YES–NO acceptance gap by `4 * x`.
-    have hY_le :
-        (F.card : ℝ)⁻¹ * ∑ h ∈ F, measureProb (ψ (π * yesSwap hn J c h)) (accepting W) -
-          measureProb mid (accepting W) ≤
-        2 * (F.card : ℝ)⁻¹ * ∑ h ∈ F, ‖ψ (π * yesSwap hn J c h) - mid‖ := by
-      have hconst : measureProb mid (accepting W) =
-          (F.card : ℝ)⁻¹ * ∑ _h ∈ F, measureProb mid (accepting W) := by
-        rw [Finset.sum_const, nsmul_eq_mul, inv_mul_cancel_left₀ hF_pos.ne']
-      rw [hconst, ← mul_sub, ← Finset.sum_sub_distrib, Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_le_sum fun h _ => ?_
-      have h1 := (abs_le.mp (abs_measureProb_sub_le (hψ (π * yesSwap hn J c h)) hmid_le
-        (accepting W))).2
-      have h2 := mul_le_mul_of_nonneg_left h1 (inv_nonneg.mpr hF_pos.le)
-      have h3 : (F.card : ℝ)⁻¹ * (2 * ‖ψ (π * yesSwap hn J c h) - mid‖) =
-          2 * (F.card : ℝ)⁻¹ * ‖ψ (π * yesSwap hn J c h) - mid‖ := by ring
-      linarith
-    have hN_le :
-        measureProb mid (accepting W) -
-          (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-            ∑ b : BucketMap n, measureProb (ψ (π * noSwap hn J c b)) (accepting W) ≤
-        2 * (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-          ∑ b : BucketMap n, ‖ψ (π * noSwap hn J c b) - mid‖ := by
-      have hconst : measureProb mid (accepting W) =
-          (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-            ∑ _b : BucketMap n, measureProb mid (accepting W) := by
-        rw [Finset.sum_const, card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hBM_pos.ne']
-      rw [hconst, ← mul_sub, ← Finset.sum_sub_distrib, Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_le_sum fun b _ => ?_
-      have h1 := (abs_le.mp (abs_measureProb_sub_le (hψ (π * noSwap hn J c b)) hmid_le
-        (accepting W))).1
-      have h2 := mul_le_mul_of_nonneg_left (by linarith :
-        measureProb mid (accepting W) - measureProb (ψ (π * noSwap hn J c b)) (accepting W) ≤
-          2 * ‖ψ (π * noSwap hn J c b) - mid‖) (inv_nonneg.mpr hBM_pos.le)
-      have h3 : (Fintype.card (BucketMap n) : ℝ)⁻¹ * (2 * ‖ψ (π * noSwap hn J c b) - mid‖) =
-          2 * (Fintype.card (BucketMap n) : ℝ)⁻¹ * ‖ψ (π * noSwap hn J c b) - mid‖ := by ring
-      linarith
-    dsimp only [x]
+  let a := (F.card : ℝ)⁻¹ * ∑ h ∈ F, ‖ψ (π * yesSwap hn J c h) - mid‖
+  let b := (Fintype.card (BucketMap n) : ℝ)⁻¹ *
+    ∑ u : BucketMap n, ‖ψ (π * noSwap hn J c u) - mid‖
+  have hside (s : Finset (BucketMap n)) (hs : s.Nonempty) (f : BucketMap n → Qubits W)
+      (hf : ∀ u ∈ s, ‖f u‖ = 1) :
+      |(s.card : ℝ)⁻¹ * ∑ u ∈ s, measureProb (f u) (accepting W) -
+          measureProb mid (accepting W)| ≤
+        2 * ((s.card : ℝ)⁻¹ * ∑ u ∈ s, ‖f u - mid‖) := by
+    have hpos : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
+    rw [show measureProb mid (accepting W) =
+        (s.card : ℝ)⁻¹ * ∑ _u ∈ s, measureProb mid (accepting W) by
+          rw [Finset.sum_const, nsmul_eq_mul, inv_mul_cancel_left₀ hpos.ne'],
+      ← mul_sub, ← Finset.sum_sub_distrib, abs_mul, abs_of_nonneg (inv_nonneg.mpr hpos.le),
+      mul_left_comm (2 : ℝ), Finset.mul_sum]
+    exact mul_le_mul_of_nonneg_left
+      ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun u hu =>
+        abs_measureProb_sub_le (hf u hu) hm_le (accepting W)))
+      (inv_nonneg.mpr hpos.le)
+  refine ⟨(a + b) / 2, by
+      have ha : 0 ≤ a := mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => norm_nonneg _)
+      have hb : 0 ≤ b := mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => norm_nonneg _)
+      linarith,
+    ?_, ?_⟩
+  · have hY := (abs_le.mp (hside F hF_ne (fun h => ψ (π * yesSwap hn J c h)) fun _ _ => hψ _)).2
+    have hN := (abs_le.mp (hside univ univ_nonempty (fun u => ψ (π * noSwap hn J c u))
+      fun _ _ => hψ _)).1
+    simp only [card_univ] at hN
+    dsimp only [a, b] at hY hN ⊢
     linarith
-  · -- Jensen's inequality and the Hilbert-space variance identity bound `4 * x^2 ≤ 4 - quadPot`.
-    let a := (F.card : ℝ)⁻¹ * ∑ h ∈ F, ‖ψ (π * yesSwap hn J c h) - mid‖
-    let b := (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-      ∑ b : BucketMap n, ‖ψ (π * noSwap hn J c b) - mid‖
-    have hx_eq : x = (a + b) / 2 := by
-      dsimp only [x, a, b]
-      ring
-    have ha_sq : a ^ 2 ≤ (F.card : ℝ)⁻¹ * ∑ h ∈ F, ‖ψ (π * yesSwap hn J c h) - mid‖ ^ 2 :=
+  · have ha_sq : a ^ 2 ≤ (F.card : ℝ)⁻¹ * ∑ h ∈ F, ‖ψ (π * yesSwap hn J c h) - mid‖ ^ 2 :=
       real_avg_sq_le hF_ne _
     have hb_sq : b ^ 2 ≤ (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-        ∑ b : BucketMap n, ‖ψ (π * noSwap hn J c b) - mid‖ ^ 2 := by
+        ∑ u : BucketMap n, ‖ψ (π * noSwap hn J c u) - mid‖ ^ 2 := by
       simpa only [card_univ] using real_avg_sq_le (s := (univ : Finset (BucketMap n)))
-        univ_nonempty (fun b => ‖ψ (π * noSwap hn J c b) - mid‖)
-    have hab : 4 * ((a + b) / 2) ^ 2 ≤ 2 * a ^ 2 + 2 * b ^ 2 := by nlinarith [sq_nonneg (a - b)]
+        univ_nonempty (fun u => ‖ψ (π * noSwap hn J c u) - mid‖)
     have hquad : quadPot hn J F ψ c π =
         ‖avgVec F (fun h => ψ (π * yesSwap hn J c h)) +
-          avgVec (univ : Finset (BucketMap n)) (fun b => ψ (π * noSwap hn J c b))‖ ^ 2 := by
+          avgVec (univ : Finset (BucketMap n)) (fun u => ψ (π * noSwap hn J c u))‖ ^ 2 := by
       simp only [quadPot, quadMix, avgVec, card_univ]
-    rw [hx_eq, hquad, ← h4, ← hvar]
-    linarith
+    rw [hquad, ← h4, ← hvar]
+    nlinarith [sq_nonneg (a - b)]
 
 /-- Pigeonhole principle: any map `wit : BucketMap n → (Fin m → Bool)` has a fiber of density
 at least `2 ^ (-m)`. -/
@@ -373,9 +281,9 @@ theorem exists_dense_witness_fiber {n m : ℕ} (wit : BucketMap n → (Fin m →
   push Not at hnone
   have hsum : ∑ y : Fin m → Bool, (univ.filter fun h : BucketMap n => wit h = y).card =
       Fintype.card (BucketMap n) := by
-    have hf := Finset.sum_fiberwise_of_maps_to (s := (univ : Finset (BucketMap n)))
-      (t := (univ : Finset (Fin m → Bool))) (g := wit) (fun _ _ => mem_univ _) (fun _ => 1)
-    simpa using hf
+    have h := (Finset.card_eq_sum_card_fiberwise (s := (univ : Finset (BucketMap n)))
+      (t := (univ : Finset (Fin m → Bool))) (f := wit) (fun _ _ => mem_univ _)).symm
+    rwa [card_univ] at h
   have hmul : 2 ^ m * ∑ y : Fin m → Bool,
       (univ.filter fun h : BucketMap n => wit h = y).card <
       ∑ _y : Fin m → Bool, Fintype.card (Slot n) ^ Fintype.card (Bucket n) := by
@@ -397,20 +305,17 @@ theorem avg_gap_implies_pot_drop {n W : ℕ} (hn : 6 ≤ n)
           ((Fintype.card (BucketMap n) : ℝ)⁻¹ *
             ∑ b : BucketMap n, measureProb (ψEnd i (π * noSwap hn J c b)) (accepting W)))) :
     (1 / 36 : ℝ) ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (4 - avgQuadPot hn J g F (ψEnd i)) := by
-  have hι_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  have hBM_pos : (0 : ℝ) < Fintype.card (BucketMap n) := Nat.cast_pos.mpr Fintype.card_pos
+  have hι_nn : (0 : ℝ) ≤ (Fintype.card ι : ℝ)⁻¹ := inv_nonneg.mpr (Nat.cast_nonneg _)
   choose xval hx_nn hx_gap hx_sq using
     fun i c π => pointwise_gap_quadPot hn J F hF_ne (ψEnd i) (hψEnd i) c π
   let Ex : ℝ := (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, avgPivot hn J g (xval i)
-  have hEx_ge : 1 / 3 ≤ 4 * Ex := by
-    refine hgap.trans ?_
-    have h4Ex : 4 * Ex =
-        (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, avgPivot hn J g (fun c π => 4 * xval i c π) := by
+  have hEx_ge : 1 / 3 ≤ 4 * Ex := hgap.trans <| by
+    rw [show 4 * Ex =
+        (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, avgPivot hn J g (fun c π => 4 * xval i c π) by
       simp only [Ex, avgPivot_mul, ← Finset.mul_sum]
-      ring
-    rw [h4Ex]
+      ring]
     exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => avgPivot_mono hn J g (hx_gap i))
-      (inv_nonneg.mpr hι_pos.le)
+      hι_nn
   have hEx_sq_le : 4 * Ex ^ 2 ≤
       (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (4 - avgQuadPot hn J g F (ψEnd i)) := by
     have h1 : Ex ^ 2 ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, avgPivot hn J g (xval i) ^ 2 := by
@@ -420,24 +325,21 @@ theorem avg_gap_implies_pot_drop {n W : ℕ} (hn : 6 ≤ n)
         ≤ 4 * ((Fintype.card ι : ℝ)⁻¹ *
             ∑ i : ι, avgPivot hn J g (fun c π => xval i c π ^ 2)) :=
           mul_le_mul_of_nonneg_left (h1.trans (mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum fun i _ => avgPivot_sq_le hn J g (xval i))
-            (inv_nonneg.mpr hι_pos.le))) (by norm_num)
+            (Finset.sum_le_sum fun i _ => avgPivot_sq_le hn J g (xval i)) hι_nn)) (by norm_num)
       _ = (Fintype.card ι : ℝ)⁻¹ *
             ∑ i : ι, avgPivot hn J g (fun c π => 4 * xval i c π ^ 2) := by
           simp only [avgPivot_mul, ← Finset.mul_sum]
           ring
       _ ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (4 - avgQuadPot hn J g F (ψEnd i)) := by
-          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ?_)
-            (inv_nonneg.mpr hι_pos.le)
+          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ?_) hι_nn
           conv_rhs => rw [avgQuadPot, ← avgPivot_const hn J g 4, ← avgPivot_sub]
           exact avgPivot_mono hn J g (hx_sq i)
   have hEx_nn : 0 ≤ Ex :=
-    mul_nonneg (inv_nonneg.mpr hι_pos.le) (Finset.sum_nonneg fun i _ =>
-      mul_nonneg (inv_nonneg.mpr hBM_pos.le) (Finset.sum_nonneg fun c _ =>
+    mul_nonneg hι_nn (Finset.sum_nonneg fun i _ =>
+      mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _)) (Finset.sum_nonneg fun c _ =>
         mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
           (Finset.sum_nonneg fun π _ => hx_nn i c π)))
-  have h1_36 : (1 / 36 : ℝ) ≤ 4 * Ex ^ 2 := by nlinarith
-  exact h1_36.trans hEx_sq_le
+  nlinarith
 
 /-- On any NO-side family obtained by fixing at most `2 ^ (n - n / 2) / 4` buckets in `J`,
 soundness `≤ 1 / 3` on every NO specification bounds the pivot-averaged acceptance by `1 / 3`. -/
@@ -452,25 +354,20 @@ theorem avgPivot_accN_le {n : ℕ} (hn : 6 ≤ n) {ι : Type*} [Fintype ι]
       (Fintype.card (BucketMap n) : ℝ)⁻¹ *
         ∑ b : BucketMap n, P i (π * noSwap hn J c b)) ≤ 1 / 3 := by
   have hBM_pos : (0 : ℝ) < Fintype.card (BucketMap n) := Nat.cast_pos.mpr Fintype.card_pos
-  have heq : (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, avgPivot hn J g (fun c π =>
+  rw [show (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, avgPivot hn J g (fun c π =>
         (Fintype.card (BucketMap n) : ℝ)⁻¹ * ∑ b : BucketMap n, P i (π * noSwap hn J c b)) =
       (Fintype.card (BucketMap n) : ℝ)⁻¹ * ∑ b : BucketMap n,
         (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι,
           ((specPermFinset hn (modSpec J g (fun v => (true, b v)))).card : ℝ)⁻¹ *
-            ∑ σ ∈ specPermFinset hn (modSpec J g (fun v => (true, b v))), P i σ := by
+            ∑ σ ∈ specPermFinset hn (modSpec J g (fun v => (true, b v))), P i σ by
     simpa only [card_univ, noSwap] using
-      avg_bucketSwap_eq hn J g (univ : Finset (BucketMap n)) (fun b v => (true, b v)) P
-  rw [heq]
+      avg_bucketSwap_eq hn J g (univ : Finset (BucketMap n)) (fun b v => (true, b v)) P]
   calc _ ≤ (Fintype.card (BucketMap n) : ℝ)⁻¹ * ∑ _b : BucketMap n, (1 / 3 : ℝ) := by
         refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun b _ => hNO _ ?_)
           (inv_nonneg.mpr hBM_pos.le)
-        have hfilt :
-            (univ.filter fun v => (modSpec J g (fun v => (true, b v)) v).1 = false) = J := by
+        rwa [show (univ.filter fun v => (modSpec J g (fun v => (true, b v)) v).1 = false) = J by
           ext v
-          simp only [mem_filter, mem_univ, true_and, modSpec]
-          by_cases hv : v ∈ J <;> simp [hv]
-        rw [hfilt]
-        exact hJ
+          by_cases hv : v ∈ J <;> simp [modSpec, hv]]
     _ = 1 / 3 := by rw [Finset.sum_const, card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hBM_pos.ne']
 
 end Cslib.Quantum

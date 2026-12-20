@@ -12,8 +12,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.SubGaussian
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Convex.Jensen
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 
 /-!
@@ -166,22 +164,14 @@ private theorem exp_moment_rademacherSum_sq_le {n : ℕ} {a : (Fin n → Bool) �
       change 2 * ((2 : ℝ) ^ n / 4) * (((2 : ℝ) ^ n)⁻¹ * ∑ x : Fin n → Bool, a x ^ 2) = _
       field_simp
       ring
-    rw [hcalc]
     linarith
   have hbound := (hasSubgaussianMGF_rademacherSum a).lintegral_exp_mul_sq_le
     (s := s) (by positivity) (by linarith)
   rw [lintegral_ofReal_uniform_phase (fun _ => (Real.exp_pos _).le)] at hbound
-  have hr : ((2 : ℝ) ^ (2 ^ n))⁻¹ *
-      ∑ f : (Fin n → Bool) → Bool, Real.exp (s * rademacherSum a f ^ 2) ≤
-      (Real.sqrt (1 - 2 * s * c))⁻¹ :=
-    (ENNReal.ofReal_le_ofReal_iff (inv_nonneg.mpr (Real.sqrt_nonneg _))).mp hbound
-  refine hr.trans ?_
-  have hhalf : (1 / 2 : ℝ) ≤ 1 - 2 * s * c := by linarith
-  have hsqrt : Real.sqrt (1 / 2 : ℝ) ≤ Real.sqrt (1 - 2 * s * c) := Real.sqrt_le_sqrt hhalf
-  have hsqrt_pos : 0 < Real.sqrt (1 / 2 : ℝ) := Real.sqrt_pos.mpr (by norm_num)
-  have hinv : (Real.sqrt (1 - 2 * s * c))⁻¹ ≤ (Real.sqrt (1 / 2 : ℝ))⁻¹ :=
-    inv_anti₀ hsqrt_pos hsqrt
-  refine hinv.trans_eq ?_
+  refine ((ENNReal.ofReal_le_ofReal_iff (inv_nonneg.mpr (Real.sqrt_nonneg _))).mp hbound).trans ?_
+  have hhalf : (1 / 2 : ℝ) ≤ 1 - 2 * s * (c : ℝ) := by linarith
+  refine (inv_anti₀ (Real.sqrt_pos.mpr (by norm_num : (0 : ℝ) < 1 / 2))
+    (Real.sqrt_le_sqrt hhalf)).trans_eq ?_
   rw [one_div, Real.sqrt_inv, inv_inv]
 
 /-- **Exponential moment bound for a single unit vector**: for any unit `u : Qubits n`,
@@ -195,8 +185,8 @@ private theorem exp_moment_norm_inner_phaseState_le {n : ℕ} {u : Qubits n} (hu
   let b : (Fin n → Bool) → ℝ := fun x => (u.ofLp x).im
   have hnorm_ab : ∑ x : Fin n → Bool, a x ^ 2 + ∑ x : Fin n → Bool, b x ^ 2 = 1 := by
     rw [← Finset.sum_add_distrib, ← one_pow 2, ← hu, EuclideanSpace.norm_sq_eq]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Complex.sq_norm, Complex.normSq_apply, ← sq, ← sq]
+    exact Finset.sum_congr rfl fun x _ => by
+      rw [Complex.sq_norm, Complex.normSq_apply, ← sq, ← sq]
   have ha_sum : ∑ x : Fin n → Bool, a x ^ 2 ≤ 1 := by
     linarith [Finset.sum_nonneg (s := (univ : Finset (Fin n → Bool))) fun x _ => sq_nonneg (b x)]
   have hb_sum : ∑ x : Fin n → Bool, b x ^ 2 ≤ 1 := by
@@ -210,9 +200,7 @@ private theorem exp_moment_norm_inner_phaseState_le {n : ℕ} {u : Qubits n} (hu
       rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun x _ => ?_
       simp only [RCLike.inner_apply', phaseState_apply, map_mul, Complex.conj_ofReal]
-      have hu_eq : u.ofLp x = (a x : ℂ) + (b x : ℂ) * Complex.I :=
-        (Complex.re_add_im (u.ofLp x)).symm
-      rw [hu_eq]
+      rw [← Complex.re_add_im (u.ofLp x)]
       cases f x <;>
         simp only [↓reduceIte, Bool.false_eq_true, map_neg, map_one, Complex.ofReal_neg,
           Complex.ofReal_one, Complex.ofReal_inv] <;>
@@ -224,21 +212,19 @@ private theorem exp_moment_norm_inner_phaseState_le {n : ℕ} {u : Qubits n} (hu
         (Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum a f ^ 2) +
           Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum b f ^ 2)) / 2 := by
     rw [hinner_sq, mul_add, Real.exp_add]
-    have hx : Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum a f ^ 2) =
-        Real.exp (((2 : ℝ) ^ n / 8) * rademacherSum a f ^ 2) ^ 2 := by
-      rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
-    have hy : Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum b f ^ 2) =
-        Real.exp (((2 : ℝ) ^ n / 8) * rademacherSum b f ^ 2) ^ 2 := by
-      rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
-    rw [hx, hy]
+    have hsq (x : ℝ) : Real.exp (((2 : ℝ) ^ n / 4) * x) = Real.exp (((2 : ℝ) ^ n / 8) * x) ^ 2 := by
+      rw [← Real.exp_natCast_mul]
+      congr 1
+      push_cast
+      ring
+    rw [hsq, hsq]
     nlinarith [sq_nonneg (Real.exp (((2 : ℝ) ^ n / 8) * rademacherSum a f ^ 2) -
       Real.exp (((2 : ℝ) ^ n / 8) * rademacherSum b f ^ 2))]
   have h1 := exp_moment_rademacherSum_sq_le ha_sum
   have h2 := exp_moment_rademacherSum_sq_le hb_sum
-  calc
-    ((2 : ℝ) ^ (2 ^ n))⁻¹ *
-        ∑ f : (Fin n → Bool) → Bool,
-          Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) u‖ ^ 2)
+  calc ((2 : ℝ) ^ (2 ^ n))⁻¹ *
+          ∑ f : (Fin n → Bool) → Bool,
+            Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) u‖ ^ 2)
       ≤ ((2 : ℝ) ^ (2 ^ n))⁻¹ *
           ∑ f : (Fin n → Bool) → Bool,
             ((Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum a f ^ 2) +
@@ -249,12 +235,28 @@ private theorem exp_moment_norm_inner_phaseState_le {n : ℕ} {u : Qubits n} (hu
               Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum a f ^ 2) +
           ((2 : ℝ) ^ (2 ^ n))⁻¹ *
             ∑ f : (Fin n → Bool) → Bool,
-              Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum b f ^ 2)) / 2 := by
-        sum_ring
-    _ ≤ (Real.sqrt 2 + Real.sqrt 2) / 2 := by linarith
-    _ = Real.sqrt 2 := by ring
+              Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum b f ^ 2)) / 2 := by sum_ring
+    _ ≤ Real.sqrt 2 := by linarith
 
 /-! ### Jensen's inequality over workspace slices and query steps -/
+
+/-- Shared Jensen-on-`exp` lifting step over any finite convex combination of random variables. -/
+private theorem exp_moment_convex_sum_le {n : ℕ} {ι : Type*} [Fintype ι]
+    (w : ι → ℝ) (hw_nn : ∀ i, 0 ≤ w i) (hw_sum : ∑ i : ι, w i = 1)
+    (g : ι → ((Fin n → Bool) → Bool) → ℝ)
+    (hb : ∀ i, ((2 : ℝ) ^ (2 ^ n))⁻¹ * ∑ f, Real.exp (g i f) ≤ Real.sqrt 2) :
+    ((2 : ℝ) ^ (2 ^ n))⁻¹ * ∑ f, Real.exp (∑ i : ι, w i * g i f) ≤ Real.sqrt 2 := by
+  calc ((2 : ℝ) ^ (2 ^ n))⁻¹ * ∑ f, Real.exp (∑ i : ι, w i * g i f)
+      ≤ ((2 : ℝ) ^ (2 ^ n))⁻¹ * ∑ f, ∑ i : ι, w i * Real.exp (g i f) :=
+        mul_le_mul_of_nonneg_left
+          (Finset.sum_le_sum fun f _ => by
+            simpa only [smul_eq_mul] using ConvexOn.map_sum_le convexOn_exp
+              (fun i _ => hw_nn i) hw_sum (fun _ _ => Set.mem_univ _))
+          (by positivity)
+    _ = ∑ i : ι, w i * (((2 : ℝ) ^ (2 ^ n))⁻¹ * ∑ f, Real.exp (g i f)) := by sum_ring
+    _ ≤ ∑ i : ι, w i * Real.sqrt 2 :=
+        Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hb i) (hw_nn i)
+    _ = Real.sqrt 2 := by rw [← Finset.sum_mul, hw_sum, one_mul]
 
 private theorem exp_moment_queryWeight_le {n m : ℕ} (A : Fin n ↪ Fin m) {φ : Qubits m}
     (hφ : ‖φ‖ = 1) :
@@ -267,10 +269,6 @@ private theorem exp_moment_queryWeight_le {n m : ℕ} (A : Fin n ↪ Fin m) {φ 
   let u : ({j // ¬∃ i, A i = j} → Bool) → Qubits n := fun r =>
     if registerSlice A φ r = 0 then ket default
     else ((‖registerSlice A φ r‖⁻¹ : ℝ) : ℂ) • registerSlice A φ r
-  have hw_nonneg : ∀ r ∈ (univ : Finset ({j // ¬∃ i, A i = j} → Bool)), 0 ≤ w r :=
-    fun _ _ => sq_nonneg _
-  have hw_sum : ∑ r ∈ (univ : Finset ({j // ¬∃ i, A i = j} → Bool)), w r = 1 := by
-    simpa only [w, hφ, one_pow] using sum_norm_sq_registerSlice A φ
   have hu_norm (r : {j // ¬∃ i, A i = j} → Bool) : ‖u r‖ = 1 := by
     simp only [u]
     split_ifs with h0
@@ -279,43 +277,21 @@ private theorem exp_moment_queryWeight_le {n m : ℕ} (A : Fin n ↪ Fin m) {φ 
         abs_of_nonneg (inv_nonneg.mpr (norm_nonneg _)), inv_mul_cancel₀ (norm_ne_zero_iff.mpr h0)]
   have hqw (f : (Fin n → Bool) → Bool) :
       ((2 : ℝ) ^ n / 8) * queryWeight A (phaseState f) φ =
-        ∑ r : {j // ¬∃ i, A i = j} → Bool,
-          w r * (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2) := by
+        ∑ r, w r * (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2) := by
     rw [queryWeight, Finset.mul_sum]
     refine Finset.sum_congr rfl fun r _ => ?_
     simp only [w, u]
     split_ifs with h0
-    · simp only [h0, inner_zero_right, norm_zero, zero_pow two_ne_zero, mul_zero, zero_mul]
+    · simp [h0]
     · rw [inner_smul_right, norm_mul, Complex.norm_real, Real.norm_eq_abs,
         abs_of_nonneg (inv_nonneg.mpr (norm_nonneg _)), mul_pow, inv_pow]
       have hne : ‖registerSlice A φ r‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.mpr h0)
       field_simp
-  have hjensen (f : (Fin n → Bool) → Bool) :
-      Real.exp (((2 : ℝ) ^ n / 8) * queryWeight A (phaseState f) φ) ≤
-        ∑ r : {j // ¬∃ i, A i = j} → Bool,
-          w r * Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2) := by
-    rw [hqw f]
-    simpa only [smul_eq_mul] using ConvexOn.map_sum_le convexOn_exp hw_nonneg hw_sum
-      (fun r _ => Set.mem_univ _)
-  calc
-    ((2 : ℝ) ^ (2 ^ n))⁻¹ *
-        ∑ f : (Fin n → Bool) → Bool,
-          Real.exp (((2 : ℝ) ^ n / 8) * queryWeight A (phaseState f) φ)
-      ≤ ((2 : ℝ) ^ (2 ^ n))⁻¹ *
-          ∑ f : (Fin n → Bool) → Bool,
-            ∑ r : {j // ¬∃ i, A i = j} → Bool,
-              w r * Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2) :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun f _ => hjensen f) (by positivity)
-    _ = ∑ r : {j // ¬∃ i, A i = j} → Bool,
-          w r * (((2 : ℝ) ^ (2 ^ n))⁻¹ *
-            ∑ f : (Fin n → Bool) → Bool,
-              Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2)) := by
-        sum_ring
-    _ ≤ ∑ r : {j // ¬∃ i, A i = j} → Bool, w r * Real.sqrt 2 :=
-        Finset.sum_le_sum fun r _ =>
-          mul_le_mul_of_nonneg_left (exp_moment_norm_inner_phaseState_le (hu_norm r)) (sq_nonneg _)
-    _ = Real.sqrt 2 := by
-        rw [← Finset.sum_mul, hw_sum, one_mul]
+  simp_rw [hqw]
+  exact exp_moment_convex_sum_le w (fun _ => sq_nonneg _)
+    (by simpa only [w, hφ, one_pow] using sum_norm_sq_registerSlice A φ)
+    (fun r f => ((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) (u r)‖ ^ 2)
+    (fun r => exp_moment_norm_inner_phaseState_le (hu_norm r))
 
 /-- **Accumulated `T`-query exponential moment bound**: for any `T ≥ 1`, any `T` wire placements
 `A`, and any `T` unit states `φ` (possibly arbitrarily entangled across query and workspace
@@ -328,43 +304,18 @@ private theorem exp_moment_sum_queryWeight_le {n m T : ℕ} (hT : 0 < T)
             ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t)) ≤
       Real.sqrt 2 := by
   have hTpos : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  have hw_nonneg : ∀ t ∈ (univ : Finset (Fin T)), (0 : ℝ) ≤ (T : ℝ)⁻¹ :=
-    fun _ _ => inv_nonneg.mpr hTpos.le
-  have hw_sum : ∑ _t ∈ (univ : Finset (Fin T)), ((T : ℝ)⁻¹) = 1 := by
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      mul_inv_cancel₀ hTpos.ne']
-  have hjensen (f : (Fin n → Bool) → Bool) :
-      Real.exp (((2 : ℝ) ^ n / (8 * (T : ℝ))) *
-          ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t)) ≤
-        ∑ t : Fin T,
-          (T : ℝ)⁻¹ * Real.exp (((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t)) := by
-    have hrew : ((2 : ℝ) ^ n / (8 * (T : ℝ))) *
+  have hrew (f : (Fin n → Bool) → Bool) :
+      ((2 : ℝ) ^ n / (8 * (T : ℝ))) *
           ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t) =
         ∑ t : Fin T, (T : ℝ)⁻¹ * (((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t)) := by
-      sum_ring [div_eq_mul_inv, mul_inv]
-    rw [hrew]
-    simpa only [smul_eq_mul] using ConvexOn.map_sum_le convexOn_exp hw_nonneg hw_sum
-      (fun _ _ => Set.mem_univ _)
-  calc
-    ((2 : ℝ) ^ (2 ^ n))⁻¹ *
-        ∑ f : (Fin n → Bool) → Bool,
-          Real.exp (((2 : ℝ) ^ n / (8 * (T : ℝ))) *
-            ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t))
-      ≤ ((2 : ℝ) ^ (2 ^ n))⁻¹ *
-          ∑ f : (Fin n → Bool) → Bool,
-            ∑ t : Fin T,
-              (T : ℝ)⁻¹ * Real.exp (((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t)) :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun f _ => hjensen f) (by positivity)
-    _ = ∑ t : Fin T,
-          (T : ℝ)⁻¹ * (((2 : ℝ) ^ (2 ^ n))⁻¹ *
-            ∑ f : (Fin n → Bool) → Bool,
-              Real.exp (((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t))) := by
-        sum_ring
-    _ ≤ ∑ _t : Fin T, (T : ℝ)⁻¹ * Real.sqrt 2 :=
-        Finset.sum_le_sum fun t _ =>
-          mul_le_mul_of_nonneg_left (exp_moment_queryWeight_le (A t) (hφ t)) (by positivity)
-    _ = Real.sqrt 2 := by
-        rw [← Finset.sum_mul, hw_sum, one_mul]
+    sum_ring [div_eq_mul_inv, mul_inv]
+  simp_rw [hrew]
+  exact exp_moment_convex_sum_le (fun _ : Fin T => (T : ℝ)⁻¹)
+    (fun _ => inv_nonneg.mpr hTpos.le)
+    (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      mul_inv_cancel₀ hTpos.ne'])
+    (fun t f => ((2 : ℝ) ^ n / 8) * queryWeight (A t) (phaseState f) (φ t))
+    (fun t => exp_moment_queryWeight_le (A t) (hφ t))
 
 /-! ### Aaronson–Kuperberg Markov + union bound over all `2^m` classical witnesses -/
 
@@ -388,36 +339,26 @@ private theorem card_badPhaseStates_mul_exp_le {W n T : ℕ} (hT : 0 < T)
         ∑ f : (Fin n → Bool) → Bool,
           Real.exp (((2 : ℝ) ^ n / (8 * (T : ℝ))) *
             ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t)) := by
-    have hsum_bad :
-        (bad.card : ℝ) * Real.exp (ε ^ 2 * (2 : ℝ) ^ n / (32 * (T : ℝ) ^ 2)) =
-          ∑ _f ∈ bad, Real.exp (ε ^ 2 * (2 : ℝ) ^ n / (32 * (T : ℝ) ^ 2)) := by
-      rw [Finset.sum_const, nsmul_eq_mul]
-    rw [hsum_bad]
-    refine (Finset.sum_le_sum fun f hf => ?_).trans
+    rw [show (bad.card : ℝ) * Real.exp (ε ^ 2 * (2 : ℝ) ^ n / (32 * (T : ℝ) ^ 2)) =
+        ∑ _f ∈ bad, Real.exp (ε ^ 2 * (2 : ℝ) ^ n / (32 * (T : ℝ) ^ 2)) by
+      rw [Finset.sum_const, nsmul_eq_mul]]
+    refine (Finset.sum_le_sum fun f hf => Real.exp_le_exp.mpr ?_).trans
       (Finset.sum_le_univ_sum_of_nonneg fun _ => (Real.exp_pos _).le)
-    simp only [bad, mem_filter, mem_univ, true_and] at hf
-    have hsq : ε ^ 2 ≤ 4 * (T : ℝ) * ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t) :=
-      (pow_le_pow_left₀ hε.le hf 2).trans (hbound f)
-    refine Real.exp_le_exp.mpr ?_
-    have hdiv : ε ^ 2 * (2 : ℝ) ^ n / (32 * (T : ℝ) ^ 2) =
-        ((2 : ℝ) ^ n / (8 * (T : ℝ))) * (ε ^ 2 / (4 * (T : ℝ))) := by
-      field_simp
-      ring
-    rw [hdiv]
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    exact (div_le_iff₀ (by positivity)).mpr (by linarith)
-  have hmom := exp_moment_sum_queryWeight_le hT A φ hφ
+    have hsq := (pow_le_pow_left₀ hε.le (mem_filter.mp hf).2 2).trans (hbound f)
+    rw [show ε ^ 2 * (2 : ℝ) ^ n / (32 * (T : ℝ) ^ 2) =
+        ((2 : ℝ) ^ n / (8 * (T : ℝ))) * (ε ^ 2 / (4 * (T : ℝ))) by field_simp; ring]
+    exact mul_le_mul_of_nonneg_left
+      ((div_le_iff₀ (by positivity)).mpr (by linarith)) (by positivity)
   have hmom' :
       ∑ f : (Fin n → Bool) → Bool,
         Real.exp (((2 : ℝ) ^ n / (8 * (T : ℝ))) *
           ∑ t : Fin T, queryWeight (A t) (phaseState f) (φ t)) ≤
         Real.sqrt 2 * (2 : ℝ) ^ (2 ^ n) := by
     have hpos : (0 : ℝ) < (2 : ℝ) ^ (2 ^ n) := by positivity
-    have := mul_le_mul_of_nonneg_right hmom hpos.le
-    rwa [mul_comm (((2 : ℝ) ^ (2 ^ n))⁻¹), mul_assoc, inv_mul_cancel₀ hpos.ne', mul_one] at this
+    simpa only [mul_comm (((2 : ℝ) ^ (2 ^ n))⁻¹), mul_assoc, mul_inv_cancel₀ hpos.ne', mul_one]
+      using mul_le_mul_of_nonneg_right (exp_moment_sum_queryWeight_le hT A φ hφ) hpos.le
   have hsqrt2 : Real.sqrt 2 ≤ 2 := by
-    have : (Real.sqrt 2) ^ 2 ≤ (2 : ℝ) ^ 2 := by rw [Real.sq_sqrt (by norm_num)]; norm_num
-    nlinarith [Real.sqrt_nonneg 2]
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), Real.sqrt_nonneg 2]
   exact hmarkov.trans (hmom'.trans (mul_le_mul_of_nonneg_right hsqrt2 (by positivity)))
 
 /-- **Generic Markov + union-bound phase concentration**: given a finite index set `ι` of

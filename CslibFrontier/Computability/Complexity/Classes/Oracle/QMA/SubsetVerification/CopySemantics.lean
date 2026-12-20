@@ -63,6 +63,38 @@ private def copyTailEmb (n r : ℕ) (hn : 6 ≤ n) (hr : r < 4) :
     have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
     omega)
 
+private theorem copyCoin_val_ne_out (n r : ℕ) (hr : r < 4) :
+    (copyCoinFin n r hr).val ≠ (copyOutFin n r hr).val := by
+  simp only [copyCoinFin, copyOutFin]
+  omega
+
+private theorem copyWBase_val_ne_out (n r : ℕ) (hr : r < 4) :
+    (copyWitnessBaseFin n r hr).val ≠ (copyOutFin n r hr).val := by
+  have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
+  simp only [copyWitnessBaseFin, copyOutFin, copyAncBase]
+  omega
+
+private theorem copyWBase_val_ne_coin (n r : ℕ) (hr : r < 4) :
+    (copyWitnessBaseFin n r hr).val ≠ (copyCoinFin n r hr).val := by
+  have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
+  simp only [copyWitnessBaseFin, copyCoinFin, copyAncBase]
+  omega
+
+private theorem isClassical_copyHalfZero (n r : ℕ) (hr : r < 4) :
+    GateCode.IsClassical (10 * n + 18)
+      (copyHalfZeroTestCodes (copyWitnessBaseFin n r hr).val (copyCoinFin n r hr).val
+        (copyOutFin n r hr).val) :=
+  isClassical_copyHalfZeroTestCodes (copyWitnessBaseFin n r hr).isLt (copyCoinFin n r hr).isLt
+    (copyOutFin n r hr).isLt (copyCoin_val_ne_out n r hr) (copyWBase_val_ne_out n r hr)
+    (copyWBase_val_ne_coin n r hr).symm
+
+private theorem copyWitnessEmb_ne_coin (n r : ℕ) (hr : r < 4) (i : Fin n) :
+    copyWitnessEmb n r hr i ≠ copyCoinFin n r hr := fun h => by
+  have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
+  have hv := congrArg Fin.val h
+  simp only [copyWitnessEmb, blockEmb_apply_val, copyCoinFin, copyAncBase] at hv
+  omega
+
 /-- Steps 3–4 (oracle query `P_σ` + Hadamard tail) of copy `r` avoid every ancilla wire
 `j ≥ copyAncBase n r`. -/
 private theorem copyStep34_avoid {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4) (U : UnitaryOracle)
@@ -82,42 +114,47 @@ private theorem copyStep34_avoid {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4) (U : Un
       have hwi : (((UnitaryOracleQueryCode.mk false none (copyWitnessWires n r)).toPlacedGate U
           hwf).wires i).val = (copyWitnessWires n r)[i.val]'hi := rfl
       rw [hwi] at hval
-      simp only [copyWitnessWires, List.getElem_map, List.getElem_range] at hval
-      simp only [copyAncBase] at hj
+      simp only [copyWitnessWires, List.getElem_map, List.getElem_range, copyAncBase] at hval hj
       omega
     · cases h3
-  · rw [Circuit.ofCodes, List.mem_filterMap] at h4
-    obtain ⟨gc, hgc, hpg⟩ := h4
+  · obtain ⟨gc, hgc, hpg⟩ := List.mem_filterMap.mp h4
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hgc
     rw [List.mem_range] at hk
     simp only [GateCode.toPlacedGate?] at hpg
-    split_ifs at hpg with ht
-    · cases hpg
-      fin_cases i
-      change n + r * n + n / 2 + k = j.val at hval
-      simp only [copyAncBase] at hj
-      omega
+    split_ifs at hpg
+    cases hpg
+    fin_cases i
+    change n + r * n + n / 2 + k = j.val at hval
+    simp only [copyAncBase] at hj
+    omega
+
+/-- The zero-test subcircuit of step 5 never writes to any wire in
+`[n + r * n + n, copyAncBase n r + 2)`. -/
+private theorem copyStep5_zeroTest_ne {n r q : ℕ} (hlo : n + r * n + n ≤ q)
+    (hhi : q < copyAncBase n r + 2) :
+    ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2), g.target ≠ q := by
+  intro g hg
+  unfold GateCode.zeroTestCodes at hg
+  rcases List.mem_append.mp hg with hg | hg
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hg
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
+    rw [List.mem_range] at hj
+    dsimp only
+    omega
+  · rcases g with ⟨hb, t, cs⟩
+    have ht := GateCode.target_mem_andCodes hb t cs hg
+    dsimp only
+    omega
 
 /-- Step 5 (`copyZeroTestToOutCodes n r`) never writes to `coin`. -/
 private theorem copyStep5_ne_coin (n r : ℕ) :
     ∀ g ∈ copyZeroTestToOutCodes n r, g.target ≠ copyAncBase n r := by
   intro g hg
-  unfold copyZeroTestToOutCodes at hg
+  have : r * n ≤ r * (n + 3) := Nat.mul_le_mul_left r (by omega)
   rcases List.mem_append.mp hg with hg | hg
-  · unfold GateCode.zeroTestCodes at hg
-    rcases List.mem_append.mp hg with hg | hg
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hg
-      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
-      rw [List.mem_range] at hj
-      have : r * n ≤ r * (n + 3) := Nat.mul_le_mul_left r (by omega)
-      simp only [copyAncBase]
-      omega
-    · rcases g with ⟨hb, t, cs⟩
-      have ht := GateCode.target_mem_andCodes hb t cs hg
-      simp only [copyAncBase] at ht ⊢
-      omega
+  · exact copyStep5_zeroTest_ne (by simp only [copyAncBase]; omega) (by omega) g hg
   · obtain rfl := List.mem_singleton.mp hg
-    simp only [copyAncBase]
+    dsimp only
     omega
 
 private theorem copyStep5_unrun_coin {n r : ℕ} (hr : r < 4)
@@ -146,48 +183,38 @@ private theorem copyInstructions_toCircuit_split {n r : ℕ} (hr : r < 4) (U : U
     Circuit.ofCodes_append, List.append_assoc]
   rfl
 
-/-- The zero-test subcircuit of step 5 never writes to `out`. -/
-private theorem copyStep5_zeroTest_ne_out {n r : ℕ} (hr : r < 4) :
-    ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2),
-      g.target ≠ copyAncBase n r + 1 := by
-  have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-  intro g hg
-  unfold GateCode.zeroTestCodes at hg
-  rcases List.mem_append.mp hg with hg | hg
-  · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hg
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
-    rw [List.mem_range] at hj
-    simp only [copyAncBase]
-    omega
-  · rcases g with ⟨hb, t, cs⟩
-    have ht := GateCode.target_mem_andCodes hb t cs hg
-    simp only [copyAncBase] at ht ⊢
-    omega
-
-/-- When `z coin = false`, step 5 leaves the `out` qubit unchanged. -/
-private theorem copyStep5_classicalRun_out_of_coin_false {n r : ℕ} (hr : r < 4)
-    (z : Fin (10 * n + 18) → Bool) (hzc : z (copyCoinFin n r hr) = false) :
+/-- Exact action of step 5 on the `out` qubit in terms of `z coin`, `z out`, and the zero-test
+flag `copyAncBase n r + 2`. -/
+private theorem copyStep5_classicalRun_out {n r : ℕ} (hr : r < 4)
+    (z : Fin (10 * n + 18) → Bool) :
     GateCode.classicalRun (copyZeroTestToOutCodes n r) z (copyOutFin n r hr) =
-      z (copyOutFin n r hr) := by
+      (z (copyOutFin n r hr) ^^
+        (z (copyCoinFin n r hr) &&
+          readBit
+            (GateCode.classicalRun
+              (GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2)) z)
+            (copyAncBase n r + 2))) := by
+  have : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
   have hcoin_lt : copyAncBase n r < 10 * n + 18 := (copyCoinFin n r hr).isLt
   have hout_lt : copyAncBase n r + 1 < 10 * n + 18 := (copyOutFin n r hr).isLt
   rw [copyZeroTestToOutCodes, GateCode.classicalRun_append, GateCode.classicalRun_cons,
     GateCode.classicalRun_nil]
   set u := GateCode.classicalRun
     (GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2)) z
-  have hu_coin : readBit u (copyAncBase n r) = false := by
-    have hne : ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2),
-        g.target ≠ copyAncBase n r := fun g hg =>
-      copyStep5_ne_coin n r g (List.mem_append_left _ hg)
-    rw [GateCode.readBit_classicalRun_of_forall_ne hne, readBit_of_lt _ hcoin_lt]
-    exact hzc
-  have hu_out : readBit u (copyAncBase n r + 1) = readBit z (copyAncBase n r + 1) :=
-    GateCode.readBit_classicalRun_of_forall_ne (copyStep5_zeroTest_ne_out hr) z
+  have hu_coin : readBit u (copyAncBase n r) = z (copyCoinFin n r hr) := by
+    rw [GateCode.readBit_classicalRun_of_forall_ne
+        (fun g hg => copyStep5_ne_coin n r g (List.mem_append_left _ hg)),
+      readBit_of_lt _ hcoin_lt]
+    rfl
+  have hu_out : readBit u (copyAncBase n r + 1) = z (copyOutFin n r hr) := by
+    rw [GateCode.readBit_classicalRun_of_forall_ne
+        (copyStep5_zeroTest_ne (by simp only [copyAncBase]; omega) (by omega)),
+      readBit_of_lt _ hout_lt]
+    rfl
   have hstep := readBit_classicalStep_toffoli hout_lt u (copyAncBase n r + 1)
     (c1 := copyAncBase n r) (c2 := copyAncBase n r + 2)
-  rw [readBit_of_lt _ hout_lt, ite_eq_left rfl, hu_coin, Bool.false_and, Bool.xor_false,
-    hu_out] at hstep
-  exact hstep.trans (readBit_of_lt z hout_lt)
+  rw [readBit_of_lt _ hout_lt, ite_eq_left rfl, hu_coin, hu_out] at hstep
+  exact hstep
 
 /-- Step 5 commutes with projecting onto `coin = false` and `out = true`. -/
 private theorem copyStep5_comm_bitProj_coin_false_out_true {n r : ℕ} (hr : r < 4)
@@ -206,12 +233,11 @@ private theorem copyStep5_comm_bitProj_coin_false_out_true {n r : ℕ} (hr : r <
   by_cases hyc : y (copyCoinFin n r hr) = false
   · have huc' : u (copyCoinFin n r hr) = false := huc.trans hyc
     have huo : u (copyOutFin n r hr) = y (copyOutFin n r hr) := by
-      have hrun := copyStep5_classicalRun_out_of_coin_false hr u huc'
-      rw [GateCode.classicalRun_classicalUnrun hcl5] at hrun
+      have hrun := copyStep5_classicalRun_out hr u
+      rw [GateCode.classicalRun_classicalUnrun hcl5, huc', Bool.false_and, Bool.xor_false] at hrun
       exact hrun.symm
     rw [ite_eq_left hyc, ite_eq_left huc', huo]
-  · have huc' : ¬u (copyCoinFin n r hr) = false := huc ▸ hyc
-    rw [ite_eq_right hyc, ite_eq_right huc']
+  · rw [ite_eq_right hyc, ite_eq_right (huc ▸ hyc)]
 
 /-! ### `coin = false` branch: half-zero test -/
 
@@ -230,20 +256,7 @@ private theorem copyStep12_norm_sq_false (hr : r < 4)
   let coin := copyCoinFin n r hr
   let out := copyOutFin n r hr
   let wBaseFin := copyWitnessBaseFin n r hr
-  have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-  have hco_ne : coin.val ≠ out.val := by
-    simp only [coin, out, copyCoinFin, copyOutFin]
-    omega
-  have hwo_ne : wBaseFin.val ≠ out.val := by
-    simp only [wBaseFin, copyWitnessBaseFin, out, copyOutFin, copyAncBase]
-    omega
-  have hwc_ne : wBaseFin.val ≠ coin.val := by
-    simp only [wBaseFin, copyWitnessBaseFin, coin, copyCoinFin, copyAncBase]
-    omega
-  have hcl2 : GateCode.IsClassical (10 * n + 18)
-      (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) :=
-    isClassical_copyHalfZeroTestCodes wBaseFin.isLt coin.isLt out.isLt hco_ne hwo_ne hwc_ne.symm
-  -- Unrun the half-zero classical test and evaluate the preceding coin Hadamard.
+  have hcl2 := isClassical_copyHalfZero n r hr
   change ‖((Circuit.ofCodes (10 * n + 18)
       (copyHalfZeroTestCodes wBaseFin.val coin.val out.val)).eval
         ((Circuit.ofCodes (10 * n + 18) [⟨true, coin.val, []⟩]).eval φ)).ofLp y‖ ^ 2 = _
@@ -251,41 +264,37 @@ private theorem copyStep12_norm_sq_false (hr : r < 4)
   set u := GateCode.classicalUnrun (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) y
   have hrun_u : GateCode.classicalRun (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) u = y :=
     GateCode.classicalRun_classicalUnrun hcl2 y
-  obtain ⟨huo, hune⟩ := readBit_classicalRun_copyHalfZeroTestCodes
-    wBaseFin.isLt coin.isLt out.isLt hco_ne hwo_ne hwc_ne.symm u
+  obtain ⟨huo, hune⟩ := readBit_classicalRun_copyHalfZeroTestCodes wBaseFin.isLt coin.isLt out.isLt
+    (copyCoin_val_ne_out n r hr) (copyWBase_val_ne_out n r hr)
+    (copyWBase_val_ne_coin n r hr).symm u
   rw [hrun_u, readBit_of_lt _ out.isLt, readBit_of_lt _ out.isLt, readBit_of_lt _ coin.isLt,
     readBit_of_lt _ wBaseFin.isLt] at huo
   have hune_fin (q : Fin (10 * n + 18)) (hq : q ≠ out) : y q = u q := by
     have h := hune q.val (fun heq => hq (Fin.ext heq))
     rwa [hrun_u, readBit_of_lt _ q.isLt, readBit_of_lt _ q.isLt] at h
   have huc : u coin = false :=
-    (hune_fin coin (fun h => hco_ne (congrArg Fin.val h))).symm.trans hyc
+    (hune_fin coin (fun h => copyCoin_val_ne_out n r hr (congrArg Fin.val h))).symm.trans hyc
   have huw : u wBaseFin = y wBaseFin :=
-    (hune_fin wBaseFin (fun h => hwo_ne (congrArg Fin.val h))).symm
-  rw [eval_singleHadamard_apply_false coin φ u huc]
-  have hφ_upd : φ.ofLp (Function.update u coin true) = 0 :=
-    hφ _ coin (copyCoinFin_inCopyAnc n r hr) (Function.update_self ..)
-  rw [hφ_upd, add_zero]
+    (hune_fin wBaseFin (fun h => copyWBase_val_ne_out n r hr (congrArg Fin.val h))).symm
+  rw [eval_singleHadamard_apply_false coin φ u huc,
+    hφ _ coin (copyCoinFin_inCopyAnc n r hr) (Function.update_self ..), add_zero]
+  change _ = if y wBaseFin = false then
+    (1 / 2 : ℝ) * ‖φ.ofLp (Function.update y out false)‖ ^ 2 else 0
   cases hyw : y wBaseFin
-  · simp only [↓reduceIte]
-    have huo_f : u out = false := by
+  · have huo_f : u out = false := by
       rw [hyo, huc, huw, hyw] at huo
       cases h : u out <;> simp [h] at huo ⊢
-    have hu_eq : u = Function.update y out false := by
-      funext j
+    have hu_eq : u = Function.update y out false := funext fun j => by
       by_cases hjo : j = out
-      · subst hjo
-        rw [huo_f, Function.update_self]
+      · simp [hjo, huo_f]
       · rw [Function.update_of_ne hjo, ← hune_fin j hjo]
-    rw [hu_eq, norm_mul, Complex.norm_real, Real.norm_eq_abs,
+    simp only [↓reduceIte, hu_eq, norm_mul, Complex.norm_real, Real.norm_eq_abs,
       abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), mul_pow, inv_pow,
       Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), one_div]
-  · simp only [Bool.true_eq_false, ↓reduceIte]
-    have huo_t : u out = true := by
+  · have huo_t : u out = true := by
       rw [hyo, huc, huw, hyw] at huo
       cases h : u out <;> simp [h] at huo ⊢
-    have hφ0 : φ.ofLp u = 0 := hφ u out (copyOutFin_inCopyAnc n r hr) huo_t
-    rw [hφ0, mul_zero, norm_zero, zero_pow two_ne_zero]
+    simp [hφ u out (copyOutFin_inCopyAnc n r hr) huo_t]
 
 /-- Reindexing the `coin = false, out = true, wBase = false` sum by flipping `out` recovers
 `(1 / 2) * ∑ z, if z wBase = false then ‖φ_z‖² else 0` whenever `AncZero n r φ`. -/
@@ -300,50 +309,36 @@ private theorem sum_coin_false_out_true_eq_half_sum (hr : r < 4)
   let coin := copyCoinFin n r hr
   let out := copyOutFin n r hr
   let wBaseFin := copyWitnessBaseFin n r hr
-  have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
+  have hne_c : coin ≠ out := fun h => copyCoin_val_ne_out n r hr (congrArg Fin.val h)
+  have hne_w : wBaseFin ≠ out := fun h => copyWBase_val_ne_out n r hr (congrArg Fin.val h)
   rw [Finset.mul_sum]
   have hflip_inv : Function.Involutive
-      (fun y : Fin (10 * n + 18) → Bool => Function.update y out (!y out)) := fun y => by
-    funext j
-    by_cases h : j = out <;> simp [h]
+      (fun y : Fin (10 * n + 18) → Bool => Function.update y out (!y out)) := fun y =>
+    funext fun j => by by_cases h : j = out <;> simp [h]
   refine Fintype.sum_equiv (hflip_inv.toPerm _) _ _ fun y => ?_
   change (if y coin = false ∧ y out = true ∧ y wBaseFin = false then
       (1 / 2 : ℝ) * ‖φ.ofLp (Function.update y out false)‖ ^ 2 else 0) =
     (1 / 2 : ℝ) * (if Function.update y out (!y out) wBaseFin = false then
       ‖φ.ofLp (Function.update y out (!y out))‖ ^ 2 else 0)
-  have hne_c : coin ≠ out := fun h => by
-    have hv := congrArg Fin.val h
-    simp only [coin, out, copyCoinFin, copyOutFin] at hv
-    omega
-  have hne_w : wBaseFin ≠ out := fun h => by
-    have hv := congrArg Fin.val h
-    simp only [out, copyOutFin, wBaseFin, copyWitnessBaseFin, copyAncBase] at hv
-    omega
-  by_cases hyo : y out = true
-  · have hupd : Function.update y out (!y out) = Function.update y out false := by
-      rw [hyo]
-      rfl
-    rw [hupd, Function.update_of_ne hne_w]
-    by_cases hyw : y wBaseFin = false
-    · by_cases hyc : y coin = false
-      · rw [ite_eq_left ⟨hyc, hyo, hyw⟩, ite_eq_left hyw]
-      · have hφ0 : φ.ofLp (Function.update y out false) = 0 :=
-          hφ _ coin (copyCoinFin_inCopyAnc n r hr) (by
-            rw [Function.update_of_ne hne_c]
-            exact Bool.eq_true_of_not_eq_false hyc)
-        rw [ite_eq_right (fun ⟨hc, _, _⟩ => hyc hc), ite_eq_left hyw, hφ0, norm_zero,
-          zero_pow two_ne_zero, mul_zero]
-    · rw [ite_eq_right (fun ⟨_, _, hw⟩ => hyw hw), ite_eq_right hyw, mul_zero]
-  · have hyo_f : y out = false := Bool.eq_false_iff.mpr hyo
-    have hupd_t : Function.update y out (!y out) out = true := by
-      rw [Function.update_self, hyo_f]
-      rfl
-    have hφ0 : φ.ofLp (Function.update y out (!y out)) = 0 :=
-      hφ _ out (copyOutFin_inCopyAnc n r hr) hupd_t
-    rw [ite_eq_right (fun ⟨_, ho, _⟩ => hyo ho)]
-    by_cases hyw' : Function.update y out (!y out) wBaseFin = false
-    · rw [ite_eq_left hyw', hφ0, norm_zero, zero_pow two_ne_zero, mul_zero]
-    · rw [ite_eq_right hyw', mul_zero]
+  rw [Function.update_of_ne hne_w]
+  cases hyo : y out
+  · have hφ0 : φ.ofLp (Function.update y out true) = 0 :=
+      hφ _ out (copyOutFin_inCopyAnc n r hr) (Function.update_self ..)
+    simp [hφ0]
+  · cases hyc : y coin
+    · by_cases hyw : y wBaseFin = false <;> simp [hyw]
+    · have hφ0 : φ.ofLp (Function.update y out false) = 0 :=
+        hφ _ coin (copyCoinFin_inCopyAnc n r hr) (by rw [Function.update_of_ne hne_c, hyc])
+      simp [hφ0]
+
+/-- Evaluation split of `copyInstructions n r` into Steps 1–2, Steps 3–4, and Step 5. -/
+private theorem copyInstructions_eval_split (hr : r < 4) (U : UnitaryOracle)
+    (φ : Qubits (10 * n + 18)) :
+    (UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ =
+      (Circuit.ofCodes (10 * n + 18) (copyZeroTestToOutCodes n r)).eval
+        ((copyStep34Circuit n r U).eval (copyStep12Eval n r hr φ)) := by
+  rw [copyInstructions_toCircuit_split hr U, Circuit.eval_append, Circuit.eval_append]
+  simp only [copyStep12Eval, Circuit.eval_append, copyCoinFin, copyOutFin]
 
 /-- `coin = false` branch of a single copy: squared norm with `out = true` equals
 `(1 / 2) * ∑ ext, ∑ x ∈ halfZero n, ‖(slice ext)_x‖²`. -/
@@ -358,7 +353,6 @@ private theorem copyCircuit_branch_false (hn : 6 ≤ n) (hr : r < 4) (U : Unitar
   let cStep34 := copyStep34Circuit n r U
   let cStep5 := Circuit.ofCodes (10 * n + 18) (copyZeroTestToOutCodes n r)
   set ψ₂ := copyStep12Eval n r hr φ
-  -- Steps 3–5 preserve the `coin = false, out = true` norm by unitarity and wire commutation.
   have hstep_norm :
       ‖bitProj coin false (bitProj out true
         ((UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ))‖ ^ 2 =
@@ -366,24 +360,13 @@ private theorem copyCircuit_branch_false (hn : 6 ≤ n) (hr : r < 4) (U : Unitar
     have hrew : bitProj coin false (bitProj out true
         ((UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ)) =
         (cStep34 ++ cStep5).eval (bitProj coin false (bitProj out true ψ₂)) := by
-      have hψ2_eq :
-          (Circuit.ofCodes (10 * n + 18) [⟨true, coin.val, []⟩] ++
-            Circuit.ofCodes (10 * n + 18)
-              (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval φ = ψ₂ := by
-        simp only [ψ₂, copyStep12Eval, Circuit.eval_append, coin, out]
-      rw [copyInstructions_toCircuit_split hr U, Circuit.eval_append, hψ2_eq, Circuit.eval_append,
-        copyStep5_comm_bitProj_coin_false_out_true hr,
+      rw [copyInstructions_eval_split hr U φ, copyStep5_comm_bitProj_coin_false_out_true hr,
         ← circuit_eval_bitProj cStep34 out true
-          (copyStep34_avoid hn hr U out (by
-            simp only [out, copyOutFin]
-            omega)),
+          (copyStep34_avoid hn hr U out (by simp only [out, copyOutFin]; omega)),
         ← circuit_eval_bitProj cStep34 coin false
-          (copyStep34_avoid hn hr U coin (by
-            simp only [coin, copyCoinFin]
-            omega)),
+          (copyStep34_avoid hn hr U coin (by simp only [coin, copyCoinFin]; omega)),
         ← Circuit.eval_append]
     rw [hrew, LinearIsometryEquiv.norm_map]
-  -- Evaluate the post-step-2 norm and reindex over witness slices.
   rw [hstep_norm, EuclideanSpace.norm_sq_eq]
   have hrew_sum :
       ∑ y : Fin (10 * n + 18) → Bool, ‖(bitProj coin false (bitProj out true ψ₂)).ofLp y‖ ^ 2 =
@@ -396,19 +379,13 @@ private theorem copyCircuit_branch_false (hn : 6 ≤ n) (hr : r < 4) (U : Unitar
     by_cases hyc : y coin = false
     · by_cases hyo : y out = true
       · rw [ite_eq_left hyc, ite_eq_left hyo, copyStep12_norm_sq_false hr hφ y hyc hyo]
-        by_cases hyw : y wBaseFin = false
-        · rw [ite_eq_left hyw, ite_eq_left ⟨hyc, hyo, hyw⟩]
-        · rw [ite_eq_right hyw, ite_eq_right (fun ⟨_, _, hw⟩ => hyw hw)]
-      · rw [ite_eq_left hyc, ite_eq_right hyo, ite_eq_right (fun ⟨_, ho, _⟩ => hyo ho),
-          norm_zero, zero_pow two_ne_zero]
-    · rw [ite_eq_right hyc, ite_eq_right (fun ⟨hc, _, _⟩ => hyc hc), norm_zero,
-        zero_pow two_ne_zero]
+        dsimp only [wBaseFin, out] at hyo ⊢
+        by_cases hyw : y (copyWitnessBaseFin n r hr) = false <;> simp [hyc, hyo, hyw]
+      · simp [hyc, hyo]
+    · simp [hyc]
   rw [hrew_sum, sum_coin_false_out_true_eq_half_sum hr hφ]
   congr 1
-  rw [← Fintype.sum_equiv (splitEquiv (copyWitnessEmb n r hr)).symm
-    (fun p : (Fin n → Bool) × _ =>
-      if (splitEquiv (copyWitnessEmb n r hr)).symm p wBaseFin = false then
-        ‖φ.ofLp ((splitEquiv (copyWitnessEmb n r hr)).symm p)‖ ^ 2 else 0)
+  rw [← Fintype.sum_equiv (splitEquiv (copyWitnessEmb n r hr)).symm _
     (fun z : Fin (10 * n + 18) → Bool => if z wBaseFin = false then ‖φ.ofLp z‖ ^ 2 else 0)
     (fun _ => rfl), Fintype.sum_prod_type_right]
   refine Finset.sum_congr rfl fun ext _ => ?_
@@ -418,8 +395,7 @@ private theorem copyCircuit_branch_false (hn : 6 ≤ n) (hr : r < 4) (U : Unitar
       ((splitEquiv (copyWitnessEmb n r hr)).symm (x, ext) wBaseFin = false) ↔
         x ∈ halfZero n := by
     rw [← h0w, splitEquiv_symm_apply_wire, halfZero, mem_filter]
-    simp only [mem_univ, true_and]
-    exact ⟨fun h _ => h, fun h => h (by omega)⟩
+    exact ⟨fun h => ⟨mem_univ _, fun _ => h⟩, fun h => h.2 (by omega)⟩
   simp_rw [copyWitnessSlice, hrew]
   rw [Finset.sum_ite_mem, Finset.univ_inter]
 
@@ -440,24 +416,12 @@ private theorem copyStep12_apply_true (hr : r < 4)
   let coin := copyCoinFin n r hr
   let out := copyOutFin n r hr
   let wBaseFin := copyWitnessBaseFin n r hr
-  have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-  have hco_ne : coin.val ≠ out.val := by
-    simp only [coin, out, copyCoinFin, copyOutFin]
-    omega
-  have hwo_ne : wBaseFin.val ≠ out.val := by
-    simp only [wBaseFin, copyWitnessBaseFin, out, copyOutFin, copyAncBase]
-    omega
-  have hwc_ne : wBaseFin.val ≠ coin.val := by
-    simp only [wBaseFin, copyWitnessBaseFin, coin, copyCoinFin, copyAncBase]
-    omega
-  have hcl2 : GateCode.IsClassical (10 * n + 18)
-      (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) :=
-    isClassical_copyHalfZeroTestCodes wBaseFin.isLt coin.isLt out.isLt hco_ne hwo_ne hwc_ne.symm
-  -- When `z coin = true`, `copyHalfZeroTestCodes` acts as the identity on `z`.
+  have hcl2 := isClassical_copyHalfZero n r hr
   have hfix :
       GateCode.classicalRun (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) z = z := by
-    obtain ⟨ho, hne⟩ := readBit_classicalRun_copyHalfZeroTestCodes
-      wBaseFin.isLt coin.isLt out.isLt hco_ne hwo_ne hwc_ne.symm z
+    obtain ⟨ho, hne⟩ := readBit_classicalRun_copyHalfZeroTestCodes wBaseFin.isLt coin.isLt out.isLt
+      (copyCoin_val_ne_out n r hr) (copyWBase_val_ne_out n r hr)
+      (copyWBase_val_ne_coin n r hr).symm z
     funext j
     by_cases hjo : j = out
     · subst hjo
@@ -465,38 +429,28 @@ private theorem copyStep12_apply_true (hr : r < 4)
       simpa only [Bool.not_true, Bool.false_and, Bool.xor_false] using ho
     · have h := hne j.val (fun heq => hjo (Fin.ext heq))
       rwa [readBit_of_lt _ j.isLt, readBit_of_lt _ j.isLt] at h
-  have hunfix :
-      GateCode.classicalUnrun (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) z = z := by
-    conv_lhs => rw [← hfix]
-    exact GateCode.classicalUnrun_classicalRun hcl2 z
   change ((Circuit.ofCodes (10 * n + 18)
       (copyHalfZeroTestCodes wBaseFin.val coin.val out.val)).eval
         ((Circuit.ofCodes (10 * n + 18) [⟨true, coin.val, []⟩]).eval φ)).ofLp z = _
-  rw [Circuit.eval_ofCodes_apply hcl2, hunfix]
-  -- Evaluate the self-adjoint single-qubit Hadamard at `z` via inner product against `H |z⟩`.
+  rw [Circuit.eval_ofCodes_apply hcl2,
+    show GateCode.classicalUnrun (copyHalfZeroTestCodes wBaseFin.val coin.val out.val) z = z by
+      conv_lhs => rw [← hfix]
+      exact GateCode.classicalUnrun_classicalRun hcl2 z]
   set cStep1 := Circuit.ofCodes (10 * n + 18) [⟨true, coin.val, []⟩]
   set z0 := Function.update z coin false
   have hz0_c : z0 coin = false := Function.update_self ..
-  have hz_eq : z = Function.update z0 coin true := by
-    funext j
-    by_cases hj : j = coin
-    · subst hj
-      rw [Function.update_self, hzc]
-    · simp only [z0, Function.update_of_ne hj]
-  have hwf1 : GateCode.WellFormed (10 * n + 18) ⟨true, coin.val, []⟩ := ⟨coin.isLt, rfl⟩
+  have hz_eq : z = Function.update z0 coin true := funext fun j => by
+    by_cases hj : j = coin <;> simp [z0, coin, hj, hzc]
   have hket_z : (cStep1.eval (ket z)).ofLp z0 = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) := by
-    have h1 := eval_singleHadamard_apply_false coin (ket z) z0 hz0_c
     have hne : z0 ≠ z := fun h => by
       have hc := congrFun h coin
       rw [hz0_c, hzc] at hc
       cases hc
-    rw [ket_apply, ite_eq_right hne, ← hz_eq, ket_apply, ite_eq_left rfl, zero_add, mul_one] at h1
-    exact h1
+    simpa only [cStep1, ket_apply, hne, ↓reduceIte, ← hz_eq, zero_add, mul_one] using
+      eval_singleHadamard_apply_false coin (ket z) z0 hz0_c
   have hinner_eq : (cStep1.eval φ).ofLp z = inner ℂ (cStep1.eval (ket z)) φ := by
     have hrev := Circuit.eval_ofCodes_reverse (m := 10 * n + 18) (gs := [⟨true, coin.val, []⟩])
-      (fun g hg => by
-        rw [List.mem_singleton.mp hg]
-        exact hwf1) φ
+      (fun g hg => by rw [List.mem_singleton.mp hg]; exact ⟨coin.isLt, rfl⟩) φ
     rw [List.reverse_singleton] at hrev
     calc (cStep1.eval φ).ofLp z = inner ℂ (ket z) (cStep1.eval φ) := by
           simp [ket, EuclideanSpace.inner_single_left]
@@ -507,27 +461,16 @@ private theorem copyStep12_apply_true (hr : r < 4)
   · simp only [RCLike.inner_apply', hket_z, Complex.conj_ofReal]
   · intro x _ hx
     by_cases hxc : x coin = false
-    · have hvan : (cStep1.eval (ket z)).ofLp x = 0 := by
-        rw [eval_singleHadamard_apply_false coin (ket z) x hxc, ket_apply, ket_apply]
-        have h1 : x ≠ z := fun h => by
-          rw [h, hzc] at hxc
-          cases hxc
-        have h2 : Function.update x coin true ≠ z := fun h => by
-          apply hx
-          funext j
-          by_cases hj : j = coin
-          · subst hj
-            rw [hxc, hz0_c]
-          · have hxj := congrFun h j
-            simp only [z0, Function.update_of_ne hj] at hxj ⊢
-            exact hxj
-        simp [h1, h2]
+    · have h1 : x ≠ z := fun h => by rw [h, hzc] at hxc; cases hxc
+      have h2 : Function.update x coin true ≠ z := fun h => hx <| funext fun j => by
+        by_cases hj : j = coin
+        · simp [z0, hj, hxc]
+        · simpa only [z0, Function.update_of_ne hj] using congrFun h j
+      have hvan : (cStep1.eval (ket z)).ofLp x = 0 := by
+        simp [cStep1, eval_singleHadamard_apply_false coin (ket z) x hxc, ket_apply, h1, h2]
       simp [hvan]
-    · have hφ0 : φ.ofLp x = 0 :=
-        hφ x coin (copyCoinFin_inCopyAnc n r hr) (Bool.eq_true_of_not_eq_false hxc)
-      simp [hφ0]
-  · intro hm
-    exact absurd (mem_univ z0) hm
+    · simp [hφ x coin (copyCoinFin_inCopyAnc n r hr) (Bool.eq_true_of_not_eq_false hxc)]
+  · simp
 
 /-- On any basis state with `coin = true` and zero post-coin ancillas, step 5 sets `out` to
 `true` iff every witness bit of copy `r` is `false`. -/
@@ -540,17 +483,6 @@ private theorem copyStep5_classicalRun_out_iff_witness_zero (hr : r < 4)
   let W := 10 * n + 18
   have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
   have hr2 : r * (n + 3) ≤ 3 * (n + 3) := Nat.mul_le_mul_right (n + 3) (by omega)
-  have hzero_anc (q : ℕ) (hq1 : copyAncBase n r + 2 ≤ q) (hq2 : q ≤ copyAncBase n r + 2 + n) :
-      readBit z q = false := by
-    have hqlt : q < W := by
-      simp only [copyAncBase, W] at hq2 ⊢
-      omega
-    rw [readBit_of_lt _ hqlt]
-    exact hanc ⟨q, hqlt⟩ (by
-      dsimp only
-      omega) (by
-      dsimp only
-      omega)
   have hzt := GateCode.readBit_classicalRun_zeroTestCodes
     (m := W) (cs := copyWitnessWires n r) (w := copyAncBase n r + 2)
     (List.nodup_range.map fun _ _ h => by omega)
@@ -559,61 +491,27 @@ private theorem copyStep5_classicalRun_out_iff_witness_zero (hr : r < 4)
       rw [List.mem_range] at hj
       simp only [copyAncBase]
       omega)
-    (by
-      simp only [copyWitnessWires, List.length_map, List.length_range]
-      unfold copyAncBase
-      omega)
-    z (by simpa only [copyWitnessWires, List.length_map, List.length_range] using hzero_anc)
-  -- Evaluate the final Toffoli XORing `coin && zflag` into `out`.
-  have hout_val : GateCode.classicalRun (copyZeroTestToOutCodes n r) z (copyOutFin n r hr) =
-      (copyWitnessWires n r).all (fun c => !readBit z c) := by
-    rw [copyZeroTestToOutCodes, GateCode.classicalRun_append, GateCode.classicalRun_cons,
-      GateCode.classicalRun_nil]
-    set u := GateCode.classicalRun
-      (GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2)) z
-    have hcoin_lt : copyAncBase n r < W := (copyCoinFin n r hr).isLt
-    have hout_lt : copyAncBase n r + 1 < W := (copyOutFin n r hr).isLt
-    have hu_coin : readBit u (copyAncBase n r) = true := by
-      have hne : ∀ g ∈ GateCode.zeroTestCodes (copyWitnessWires n r) (copyAncBase n r + 2),
-          g.target ≠ copyAncBase n r := fun g hg =>
-        copyStep5_ne_coin n r g (List.mem_append_left _ hg)
-      rw [GateCode.readBit_classicalRun_of_forall_ne hne, readBit_of_lt _ hcoin_lt]
-      exact hzc
-    have hu_out : readBit u (copyAncBase n r + 1) = false := by
-      rw [GateCode.readBit_classicalRun_of_forall_ne (copyStep5_zeroTest_ne_out hr),
-        readBit_of_lt _ hout_lt]
-      exact hanc (copyOutFin n r hr)
-        (by
-          simp only [copyOutFin]
-          omega)
-        (by
-          simp only [copyOutFin]
-          omega)
-    have hstep := readBit_classicalStep_toffoli hout_lt u (copyAncBase n r + 1)
-      (c1 := copyAncBase n r) (c2 := copyAncBase n r + 2)
-    rw [readBit_of_lt _ hout_lt, ite_eq_left rfl, hu_coin, hu_out, Bool.true_and,
-      Bool.false_xor] at hstep
-    exact hstep.trans hzt
-  rw [hout_val, List.all_eq_true]
+    (by simp only [copyWitnessWires, List.length_map, List.length_range, copyAncBase]; omega)
+    z (fun q hq1 hq2 => by
+      simp only [copyWitnessWires, List.length_map, List.length_range] at hq2
+      have hqlt : q < W := by simp only [copyAncBase, W] at hq2 ⊢; omega
+      rw [readBit_of_lt _ hqlt]
+      exact hanc ⟨q, hqlt⟩ (by dsimp only; omega) (by dsimp only; omega))
+  have hout_f : z (copyOutFin n r hr) = false :=
+    hanc (copyOutFin n r hr) (by simp only [copyOutFin]; omega) (by simp only [copyOutFin]; omega)
+  rw [copyStep5_classicalRun_out hr z, hout_f, hzc, Bool.true_and, Bool.false_xor, hzt,
+    List.all_eq_true]
   constructor
   · intro hall i
     have h := hall _ (List.mem_map.mpr ⟨i.val, List.mem_range.mpr i.isLt, rfl⟩)
     rw [readBit_of_lt _ (by omega : n + r * n + i.val < W), Bool.not_eq_true'] at h
-    have hfin : (⟨n + r * n + i.val, by omega⟩ : Fin W) = copyWitnessEmb n r hr i := by
-      apply Fin.ext
-      simp only [copyWitnessEmb, blockEmb_apply_val]
-      omega
-    rwa [← hfin]
+    exact (congrArg z (Fin.ext (by simp only [copyWitnessEmb, blockEmb_apply_val]; omega))).trans h
   · intro hall c hc
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hc
     rw [List.mem_range] at hj
     rw [readBit_of_lt _ (by omega : n + r * n + j < W), Bool.not_eq_true']
-    have hfin : (⟨n + r * n + j, by omega⟩ : Fin W) = copyWitnessEmb n r hr ⟨j, hj⟩ := by
-      apply Fin.ext
-      simp only [copyWitnessEmb, blockEmb_apply_val]
-      omega
-    rw [hfin]
-    exact hall ⟨j, hj⟩
+    exact (congrArg z (Fin.ext (by simp only [copyWitnessEmb, blockEmb_apply_val]; omega))).trans
+      (hall ⟨j, hj⟩)
 
 /-- Step 5 (`copyZeroTestToOutCodes`) projects any state satisfying `CopyTrueBranchSupport`
 onto the all-zero witness subspace with `out = true`. -/
@@ -627,14 +525,7 @@ private theorem copyStep5_norm_sq_out_true (hr : r < 4)
   let out := copyOutFin n r hr
   have hcl5 := isClassical_copyZeroTestToOutCodes n hr
   rw [EuclideanSpace.norm_sq_eq]
-  have hrew_c5 (y : Fin (10 * n + 18) → Bool) :
-      (bitProj (copyOutFin n r hr) true
-        ((Circuit.ofCodes (10 * n + 18) (copyZeroTestToOutCodes n r)).eval ψ₄)).ofLp y =
-        if y (copyOutFin n r hr) = true then
-          ψ₄.ofLp (GateCode.classicalUnrun (copyZeroTestToOutCodes n r) y)
-        else 0 := by
-    rw [bitProj_apply, Circuit.eval_ofCodes_apply hcl5]
-  simp_rw [hrew_c5]
+  simp_rw [bitProj_apply, Circuit.eval_ofCodes_apply hcl5]
   refine (Fintype.sum_equiv
     ⟨GateCode.classicalRun (copyZeroTestToOutCodes n r),
      GateCode.classicalUnrun (copyZeroTestToOutCodes n r),
@@ -649,10 +540,8 @@ private theorem copyStep5_norm_sq_out_true (hr : r < 4)
       ∀ j : Fin (10 * n + 18), copyAncBase n r + 1 ≤ j.val →
         j.val < copyAncBase n r + n + 3 → z j = false
   · have hiff := copyStep5_classicalRun_out_iff_witness_zero hr z hcond_z.1 hcond_z.2
-    by_cases hcond : ∀ i : Fin n, z (copyWitnessEmb n r hr i) = false
-    · rw [ite_eq_left (hiff.mpr hcond), ite_eq_left hcond]
-    · rw [ite_eq_right (fun h => hcond (hiff.mp h)), ite_eq_right hcond, norm_zero,
-        zero_pow two_ne_zero]
+    by_cases hcond : ∀ i : Fin n, z (copyWitnessEmb n r hr i) = false <;>
+      simp [out, hcond, hiff]
   · have hψ0 : ψ₄.ofLp z = 0 := by
       by_cases hzc : z coin = true
       · push Not at hcond_z
@@ -678,35 +567,22 @@ private theorem copyStep3_eval_apply (hr : r < 4)
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hw
     rw [List.mem_range] at hj
     omega
-  have hlen : (copyWitnessWires n r).length = n := by simp [copyWitnessWires]
-  have hstep3 :
-      (UnitaryOracleCircuit.toCircuit (10 * n + 18) U
-          [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩]).eval v =
-        unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hwf3)
-          (U (copyWitnessWires n r).length)) v := by
-    simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
-      UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hwf3, Circuit.eval_cons, Circuit.eval_nil]
-    rfl
-  rw [hstep3]
-  have haux : ∀ (m : ℕ) (hm : m = n) (B : Fin m ↪ Fin (10 * n + 18))
-      (_hB : B = (Fin.castOrderIso hm).toEmbedding.trans (copyWitnessEmb n r hr)),
+  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
+    UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hwf3, Circuit.eval_cons, Circuit.eval_nil]
+  have haux : ∀ (m : ℕ) (hm : n = m) (B : Fin m ↪ Fin (10 * n + 18))
+      (_hB : B = (Fin.castOrderIso hm.symm).toEmbedding.trans (copyWitnessEmb n r hr)),
       (unitaryEquiv (place B (U m)) v).ofLp y =
         v.ofLp ((splitEquiv (copyWitnessEmb n r hr)).symm
           (σ.symm (y ∘ copyWitnessEmb n r hr), (splitEquiv (copyWitnessEmb n r hr) y).2)) := by
-    intro m hm B hB
-    subst m
-    subst hB
-    have hBeq : (Fin.castOrderIso rfl).toEmbedding.trans (copyWitnessEmb n r hr) =
-        copyWitnessEmb n r hr := by
+    rintro _ rfl B rfl
+    rw [show (Fin.castOrderIso rfl).toEmbedding.trans (copyWitnessEmb n r hr) =
+        copyWitnessEmb n r hr from by ext i; rfl, hUn, eval_place_ofPerm_apply]
+  exact haux (copyWitnessWires n r).length (by simp [copyWitnessWires])
+    (UnitaryOracleQueryCode.targetEmb hwf3) (by
       ext i
-      rfl
-    rw [hBeq, hUn, eval_place_ofPerm_apply]
-  exact haux (copyWitnessWires n r).length hlen (UnitaryOracleQueryCode.targetEmb hwf3) (by
-    ext i
-    have hi : i.val < (copyWitnessWires n r).length := i.isLt
-    change (copyWitnessWires n r)[i.val]'hi = i.val + (n + r * n)
-    simp only [copyWitnessWires, List.getElem_map, List.getElem_range]
-    omega)
+      change (copyWitnessWires n r)[i.val]'i.isLt = i.val + (n + r * n)
+      simp only [copyWitnessWires, List.getElem_map, List.getElem_range]
+      omega)
 
 /-- Per-tail-index summand identity for steps 3–4 (`P_σ` followed by Hadamard tail) on a basis
 state with zero witness block and `coin = true`. -/
@@ -731,34 +607,26 @@ private theorem copyStep34_hadamard_term (hn : 6 ≤ n) (hr : r < 4)
   let wBase := n + r * n
   have hsqrt_pow : (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ (n - n / 2) =
       (((Real.sqrt ((2 : ℝ) ^ (n - n / 2)))⁻¹ : ℝ) : ℂ) := by
-    have hsp (k : ℕ) : Real.sqrt 2 ^ k = Real.sqrt ((2 : ℝ) ^ k) := by
-      induction k with
-      | zero => simp
-      | succ k ih => rw [pow_succ, pow_succ, ih, ← Real.sqrt_mul (by positivity)]
-    rw [← Complex.ofReal_pow, inv_pow, hsp]
-  have hcoin_ne (i : Fin n) : copyWitnessEmb n r hr i ≠ coin := fun h => by
-    have hv := congrArg Fin.val h
-    simp only [copyWitnessEmb, blockEmb_apply_val, coin, copyCoinFin, copyAncBase] at hv
-    omega
+    rw [← Complex.ofReal_pow, inv_pow,
+      show Real.sqrt ((2 : ℝ) ^ (n - n / 2)) = (Real.sqrt 2) ^ (n - n / 2) from
+        (Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity)).mpr
+          (by rw [← pow_mul, mul_comm, pow_mul, Real.sq_sqrt (by positivity)])]
+  have hcoin_ne := copyWitnessEmb_ne_coin n r hr
   have hcoin_sub : ¬∃ i : Fin n, copyWitnessEmb n r hr i = coin := fun ⟨i, hi⟩ => hcoin_ne i hi
-  -- Apply step 3 (`P_σ`) and step 1–2 (`coin = true` branch) to `yv = glue tail v z`.
   set yv := glue (copyTailEmb n r hn hr) v z
   rw [copyStep3_eval_apply hr hUn, bitProj_apply]
   have hyv_coin : yv coin = true := by
-    have hnot (i : Fin (n - n / 2)) : copyTailEmb n r hn hr i ≠ coin := fun h => by
+    dsimp only [yv]
+    rw [glue_of_not _ _ _ fun i h => by
       have hv := congrArg Fin.val h
       simp only [copyTailEmb, blockEmb_apply_val, coin, copyCoinFin, copyAncBase] at hv
-      omega
-    dsimp only [yv]
-    rw [glue_of_not _ _ _ hnot, hzc]
+      omega, hzc]
   have hpre_coin : (splitEquiv (copyWitnessEmb n r hr)).symm
       (σ.symm (yv ∘ copyWitnessEmb n r hr),
         (splitEquiv (copyWitnessEmb n r hr) yv).2) coin = true := by
     rw [splitEquiv_symm_apply_of_not _ _ _ coin hcoin_sub]
     exact hyv_coin
   rw [ite_eq_left hpre_coin, copyStep12_apply_true hr hφ _ hpre_coin, hsqrt_pow]
-  -- Identify the glued witness coordinates with `(targetPrefixEquiv n).symm v` and match external
-  -- bits.
   have hyv_comp : yv ∘ copyWitnessEmb n r hr = ((targetPrefixEquiv n).symm v).val := by
     funext i
     simp only [Function.comp_apply, targetPrefixEquiv, Equiv.coe_fn_symm_mk, yv, copyTailEmb,
@@ -770,9 +638,7 @@ private theorem copyStep34_hadamard_term (hn : 6 ≤ n) (hr : r < 4)
     · rw [dite_eq_right (by omega), dite_eq_left hi]
       exact hz_w i
     · rw [dite_eq_left (by omega), dite_eq_right hi]
-      exact congrArg v (Fin.ext (by
-        dsimp only
-        omega))
+      exact congrArg v (Fin.ext (by dsimp only; omega))
   have hupd_eq :
       Function.update ((splitEquiv (copyWitnessEmb n r hr)).symm
         (σ.symm (yv ∘ copyWitnessEmb n r hr),
@@ -781,22 +647,19 @@ private theorem copyStep34_hadamard_term (hn : 6 ≤ n) (hr : r < 4)
         (σ.symm ((targetPrefixEquiv n).symm v).val,
           (splitEquiv (copyWitnessEmb n r hr) (Function.update z coin false)).2) := by
     apply (splitEquiv (copyWitnessEmb n r hr)).injective
-    apply Prod.ext
-    · funext i
-      rw [splitEquiv_apply_fst, Function.comp_apply, Function.update_of_ne (hcoin_ne i),
+    refine Prod.ext (funext fun i => ?_) (funext fun j => ?_)
+    · rw [splitEquiv_apply_fst, Function.comp_apply, Function.update_of_ne (hcoin_ne i),
         splitEquiv_symm_apply_wire, splitEquiv_apply_fst, Function.comp_apply,
         splitEquiv_symm_apply_wire, hyv_comp]
-    · funext j
-      simp only [splitEquiv_apply_snd, Equiv.apply_symm_apply]
+    · simp only [splitEquiv_apply_snd, Equiv.apply_symm_apply]
       by_cases hjc : j.val = coin
       · rw [hjc, Function.update_self, Function.update_self]
       · rw [Function.update_of_ne hjc, Function.update_of_ne hjc,
           splitEquiv_symm_apply_of_not _ _ _ j.val j.property]
-        refine glue_of_not _ _ _ fun i h => j.property ⟨⟨n / 2 + i.val, by omega⟩, ?_⟩
-        apply Fin.ext
-        have hv := congrArg Fin.val h
-        simp only [copyTailEmb, copyWitnessEmb, blockEmb_apply_val] at hv ⊢
-        omega
+        refine glue_of_not _ _ _ fun i h => j.property ⟨⟨n / 2 + i.val, by omega⟩, Fin.ext (by
+          have hv := congrArg Fin.val h
+          simp only [copyTailEmb, copyWitnessEmb, blockEmb_apply_val] at hv ⊢
+          omega)⟩
   rw [hupd_eq]
   change (((Real.sqrt ((2 : ℝ) ^ (n - n / 2)))⁻¹ : ℝ) : ℂ) *
       ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
@@ -824,28 +687,14 @@ private theorem copyStep34_apply_of_witness_zero (hn : 6 ≤ n) (hr : r < 4)
   let wBase := n + r * n
   let cStep3 := UnitaryOracleCircuit.toCircuit (10 * n + 18) U
     [UnitaryOracleGateCode.query ⟨false, none, copyWitnessWires n r⟩]
-  have hstep4 := eval_hadamardTail_zero_apply (W := 10 * n + 18) (n := n) (o := wBase)
-    (by omega) (cStep3.eval (bitProj coin true (copyStep12Eval n r hr φ))) z (fun i => by
-      have hfin : (⟨wBase + i.val, by omega⟩ : Fin (10 * n + 18)) = copyWitnessEmb n r hr i := by
-        apply Fin.ext
+  rw [copyStep34Circuit, Circuit.eval_append,
+    eval_hadamardTail_zero_apply (W := 10 * n + 18) (n := n) (o := wBase) (by omega) _ z
+      (fun i => (congrArg z (Fin.ext (by
         simp only [copyWitnessEmb, blockEmb_apply_val, wBase]
-        omega
-      rw [hfin]
-      exact hz_w i)
-  rw [copyStep34Circuit, Circuit.eval_append, hstep4]
-  have hsum_terms :
-      (∑ v : Fin (n - n / 2) → Bool,
-          (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ (n - n / 2) *
-            (cStep3.eval (bitProj coin true (copyStep12Eval n r hr φ))).ofLp
-              (glue (blockEmb (wBase + n / 2) (by omega)) v z)) =
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * ∑ v : Fin (n - n / 2) → Bool,
-          (((Real.sqrt ((2 : ℝ) ^ (n - n / 2)))⁻¹ : ℝ) : ℂ) *
-            (copyWitnessSlice hr φ
-              (splitEquiv (copyWitnessEmb n r hr) (Function.update z coin false)).2).ofLp
-              (σ.symm ((targetPrefixEquiv n).symm v).val) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun v _ => copyStep34_hadamard_term hn hr hUn hφ z hz_w hzc v
-  rw [hsum_terms]
+        omega))).trans (hz_w i)),
+    show blockEmb (wBase + n / 2) (by omega) = copyTailEmb n r hn hr from rfl,
+    Finset.sum_congr rfl fun v _ => copyStep34_hadamard_term hn hr hUn hφ z hz_w hzc v,
+    ← Finset.mul_sum]
   congr 1
   have hsum_pre :
       inner ℂ (preimageState σ)
@@ -872,43 +721,33 @@ private theorem copyStep34_support_true (hn : 6 ≤ n) (hr : r < 4) (U : Unitary
   let coin := copyCoinFin n r hr
   let cStep34 := copyStep34Circuit n r U
   set ψ₂ := copyStep12Eval n r hr φ
-  refine ⟨fun z hzc => ?_, fun z j hj1 hj2 hzj => ?_⟩
-  · have hcomm := circuit_eval_bitProj cStep34 coin false
-      (copyStep34_avoid hn hr U coin (by
-        simp only [coin, copyCoinFin]
-        omega))
+  have hcomm_zero (q : Fin (10 * n + 18)) (b : Bool) (hq : copyAncBase n r ≤ q.val)
+      (h0 : bitProj q b (bitProj coin true ψ₂) = 0) (z : Fin (10 * n + 18) → Bool)
+      (hzq : z q = b) : (cStep34.eval (bitProj coin true ψ₂)).ofLp z = 0 := by
+    have hcomm := circuit_eval_bitProj cStep34 q b (copyStep34_avoid hn hr U q hq)
       (bitProj coin true ψ₂)
-    have h0 : bitProj coin false (bitProj coin true ψ₂) = 0 := by
+    rw [h0, map_zero] at hcomm
+    simpa only [cStep34, bitProj_apply, hzq, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply] using
+      congrArg (fun v : Qubits (10 * n + 18) => v.ofLp z) hcomm.symm
+  refine ⟨fun z hzc => hcomm_zero coin false (by simp only [coin, copyCoinFin]; omega) (by
       ext y
       simp only [bitProj_apply, WithLp.ofLp_zero, Pi.zero_apply]
-      cases y coin <;> simp
-    rw [h0, map_zero] at hcomm
-    have hz := congrArg (fun v : Qubits (10 * n + 18) => v.ofLp z) hcomm.symm
-    simpa only [cStep34, coin, bitProj_apply, hzc, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]
-      using hz
-  · have hproj0 : bitProj j true (bitProj coin true ψ₂) = 0 := by
+      cases y coin <;> simp) z hzc,
+    fun z j hj1 hj2 hzj => hcomm_zero j true (by omega) (by
       ext y
       simp only [bitProj_apply, WithLp.ofLp_zero, Pi.zero_apply]
       by_cases hyj : y j = true
       · by_cases hyc : y coin = true
-        · rw [ite_eq_left hyj, ite_eq_left hyc, copyStep12_apply_true hr hφ y hyc]
-          have hne : j ≠ coin := fun h => by
-            have hv := congrArg Fin.val h
-            simp only [coin, copyCoinFin] at hv
-            omega
-          have hj_anc : InCopyAnc n r j.val := ⟨by omega, hj2⟩
-          have hφ0 : φ.ofLp (Function.update y coin false) = 0 :=
-            hφ _ j hj_anc (by
-              rw [Function.update_of_ne hne]
-              exact hyj)
-          rw [hφ0, mul_zero]
+        · rw [ite_eq_left hyj, ite_eq_left hyc, copyStep12_apply_true hr hφ y hyc,
+            hφ _ j ⟨by omega, hj2⟩ (by
+              rw [Function.update_of_ne fun h => by
+                have := congrArg Fin.val h
+                dsimp only [coin, copyCoinFin] at this
+                omega]
+              exact hyj),
+            mul_zero]
         · simp [hyj, hyc]
-      · simp [hyj]
-    have hcomm := circuit_eval_bitProj cStep34 j true
-      (copyStep34_avoid hn hr U j (by omega)) (bitProj coin true ψ₂)
-    rw [hproj0, map_zero] at hcomm
-    have hz := congrArg (fun v : Qubits (10 * n + 18) => v.ofLp z) hcomm.symm
-    simpa only [cStep34, bitProj_apply, hzj, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply] using hz
+      · simp [hyj]) z hzj⟩
 
 /-- `coin = true` branch of a single copy: squared norm with `out = true` equals
 `(1 / 2) * ∑ ext, ‖⟨preimageState σ, slice ext⟩‖²`. -/
@@ -919,13 +758,11 @@ private theorem copyCircuit_branch_true (hn : 6 ≤ n) (hr : r < 4)
       ((UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ))‖ ^ 2 =
       (1 / 2 : ℝ) * ∑ ext, ‖inner ℂ (preimageState σ) (copyWitnessSlice hr φ ext)‖ ^ 2 := by
   let coin := copyCoinFin n r hr
-  let out := copyOutFin n r hr
   let cStep34 := copyStep34Circuit n r U
   let cStep5 := Circuit.ofCodes (10 * n + 18) (copyZeroTestToOutCodes n r)
   set ψ₂ := copyStep12Eval n r hr φ
   set ψ₄ := cStep34.eval (bitProj coin true ψ₂)
   have hsupp := copyStep34_support_true hn hr U hφ
-  -- Commute the `coin = true` projection past steps 3–5 and apply step 5's zero-witness projection.
   have hψ_end_true :
       bitProj coin true
         ((UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ) =
@@ -937,26 +774,14 @@ private theorem copyCircuit_branch_true (hn : 6 ≤ n) (hr : r < 4)
       dsimp only [cStep5]
       rw [bitProj_apply, Circuit.eval_ofCodes_apply hcl5, Circuit.eval_ofCodes_apply hcl5,
         bitProj_apply, copyStep5_unrun_coin hr y]
-    have hψ2_eq :
-        (Circuit.ofCodes (10 * n + 18) [⟨true, coin.val, []⟩] ++
-          Circuit.ofCodes (10 * n + 18)
-            (copyHalfZeroTestCodes (n + r * n) coin.val out.val)).eval φ = ψ₂ := by
-      simp only [ψ₂, copyStep12Eval, Circuit.eval_append, coin, out]
-    rw [copyInstructions_toCircuit_split hr U, Circuit.eval_append, hψ2_eq, Circuit.eval_append,
-      hcomm5, ← circuit_eval_bitProj cStep34 coin true
-        (copyStep34_avoid hn hr U coin (by
-          simp only [coin, copyCoinFin]
-          omega))]
-  rw [bitProj_comm, hψ_end_true, copyStep5_norm_sq_out_true hr hsupp]
-  -- Split the sum over `(x, ext)` and isolate the unique all-zero witness string `x = 0^n`.
-  rw [← Fintype.sum_equiv (splitEquiv (copyWitnessEmb n r hr)).symm
-    (fun p : (Fin n → Bool) × _ =>
-      if ∀ i : Fin n, (splitEquiv (copyWitnessEmb n r hr)).symm p
-          (copyWitnessEmb n r hr i) = false then
-        ‖ψ₄.ofLp ((splitEquiv (copyWitnessEmb n r hr)).symm p)‖ ^ 2 else 0)
-    (fun z : Fin (10 * n + 18) → Bool =>
-      if ∀ i : Fin n, z (copyWitnessEmb n r hr i) = false then ‖ψ₄.ofLp z‖ ^ 2 else 0)
-    (fun _ => rfl), Fintype.sum_prod_type_right]
+    rw [copyInstructions_eval_split hr U φ, hcomm5,
+      ← circuit_eval_bitProj cStep34 coin true
+        (copyStep34_avoid hn hr U coin (by simp only [coin, copyCoinFin]; omega))]
+  rw [bitProj_comm, hψ_end_true, copyStep5_norm_sq_out_true hr hsupp,
+    ← Fintype.sum_equiv (splitEquiv (copyWitnessEmb n r hr)).symm _
+      (fun z : Fin (10 * n + 18) → Bool =>
+        if ∀ i : Fin n, z (copyWitnessEmb n r hr i) = false then ‖ψ₄.ofLp z‖ ^ 2 else 0)
+      (fun _ => rfl), Fintype.sum_prod_type_right]
   have hzero_only (ext : _) :
       ∑ x : Fin n → Bool,
         (if ∀ i : Fin n, (splitEquiv (copyWitnessEmb n r hr)).symm (x, ext)
@@ -966,55 +791,45 @@ private theorem copyCircuit_branch_true (hn : 6 ≤ n) (hr : r < 4)
     rw [Finset.sum_eq_single (fun _ => false)]
     · simp [splitEquiv_symm_apply_wire]
     · intro x _ hx
-      have hne : ¬∀ i : Fin n, x i = false := fun hall => hx (funext hall)
-      simp [splitEquiv_symm_apply_wire, hne]
-    · intro hm
-      exact absurd (mem_univ _) hm
+      simp [splitEquiv_symm_apply_wire,
+        show ¬∀ i : Fin n, x i = false from fun hall => hx (funext hall)]
+    · simp
   simp_rw [hzero_only]
-  -- Flip `coin` in `ext` to align each `ext cIdx = true` term with the `ext cIdx = false` slice.
-  have hcoin_sub : ¬∃ i : Fin n, copyWitnessEmb n r hr i = coin := fun ⟨i, hi⟩ => by
-    have hr1 : r * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-    have hv := congrArg Fin.val hi
-    simp only [copyWitnessEmb, blockEmb_apply_val, coin, copyCoinFin, copyAncBase] at hv
-    omega
+  have hcoin_sub : ¬∃ i : Fin n, copyWitnessEmb n r hr i = coin :=
+    fun ⟨i, hi⟩ => copyWitnessEmb_ne_coin n r hr i hi
   let cIdx : {j : Fin (10 * n + 18) // ¬∃ i, copyWitnessEmb n r hr i = j} := ⟨coin, hcoin_sub⟩
   rw [Finset.mul_sum]
   have hflip_inv : Function.Involutive
       (fun ext : {j : Fin (10 * n + 18) // ¬∃ i, copyWitnessEmb n r hr i = j} → Bool =>
-        Function.update ext cIdx (!ext cIdx)) := fun ext => by
-    funext j
-    by_cases h : j = cIdx <;> simp [h]
+        Function.update ext cIdx (!ext cIdx)) := fun ext =>
+    funext fun j => by by_cases h : j = cIdx <;> simp [h]
   refine Fintype.sum_equiv (hflip_inv.toPerm _) _ _ fun ext => ?_
   change ‖ψ₄.ofLp ((splitEquiv (copyWitnessEmb n r hr)).symm (fun _ => false, ext))‖ ^ 2 =
     (1 / 2 : ℝ) * ‖inner ℂ (preimageState σ)
       (copyWitnessSlice hr φ (Function.update ext cIdx (!ext cIdx)))‖ ^ 2
   set z := (splitEquiv (copyWitnessEmb n r hr)).symm (fun _ => false, ext)
-  have hz_w : ∀ i : Fin n, z (copyWitnessEmb n r hr i) = false := fun i =>
-    splitEquiv_symm_apply_wire _ _ _ i
+  have hz_w : ∀ i : Fin n, z (copyWitnessEmb n r hr i) = false :=
+    splitEquiv_symm_apply_wire _ _ _
   have hzc : z coin = ext cIdx := splitEquiv_symm_apply_of_not _ _ _ coin hcoin_sub
   cases hec : ext cIdx
   · rw [hsupp.coin_false_eq_zero z (hzc.trans hec), norm_zero, zero_pow two_ne_zero]
     have hslice0 : copyWitnessSlice hr φ (Function.update ext cIdx true) = 0 := by
       ext x
-      simp only [copyWitnessSlice, WithLp.ofLp_zero, Pi.zero_apply]
       exact hφ _ coin (copyCoinFin_inCopyAnc n r hr) (by
         rw [splitEquiv_symm_apply_of_not _ _ _ coin hcoin_sub, Function.update_self])
     simp [hslice0]
   · rw [copyStep34_apply_of_witness_zero hn hr hUn hφ z hz_w (hzc.trans hec),
       Bool.not_true, norm_mul, mul_pow, Complex.norm_real, Real.norm_eq_abs,
       abs_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg _)), inv_pow,
-      Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), one_div]
-    have hupd : (splitEquiv (copyWitnessEmb n r hr) (Function.update z coin false)).2 =
-        Function.update ext cIdx false := by
-      funext j
-      simp only [splitEquiv_apply_snd]
-      by_cases hj : j = cIdx
-      · subst hj
-        simp only [cIdx, Function.update_self]
-      · have hjv : j.val ≠ coin := fun h => hj (Subtype.ext h)
-        rw [Function.update_of_ne hjv, Function.update_of_ne hj]
-        exact splitEquiv_symm_apply_of_not _ _ _ j.val j.property
-    rw [hupd]
+      Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), one_div,
+      show (splitEquiv (copyWitnessEmb n r hr) (Function.update z coin false)).2 =
+          Function.update ext cIdx false from funext fun j => by
+        simp only [splitEquiv_apply_snd]
+        by_cases hj : j = cIdx
+        · subst hj
+          simp [cIdx]
+        · rw [Function.update_of_ne (fun h => hj (Subtype.ext h)), Function.update_of_ne hj]
+          exact splitEquiv_symm_apply_of_not _ _ _ j.val j.property]
 
 end BranchTrue
 

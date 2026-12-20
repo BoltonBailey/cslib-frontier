@@ -104,16 +104,9 @@ variable {n : ℕ}
   left_inv x := by
     funext i
     dsimp only
-    split_ifs
-    · exact congrArg x (Fin.ext (by
-        change 0 = i.val
-        omega))
-    · exact congrArg x (Fin.ext (by
-        change i.val - 1 + 1 = i.val
-        omega))
-    · exact congrArg x (Fin.ext (by
-        change n / 2 + (i.val - n / 2) = i.val
-        omega))
+    split_ifs <;> exact congrArg x (Fin.ext (by
+      dsimp only
+      omega))
   right_inv := fun ⟨b, a, v⟩ => by
     refine Prod.ext (by simp) (Prod.ext (funext fun j => ?_) (funext fun j => ?_))
     · simp [show j.val + 1 < n / 2 by omega]
@@ -144,12 +137,10 @@ private theorem targetOf_mem_targetPrefix (hn : 6 ≤ n) (v : Bucket n) :
   · rw [dite_eq_right h0, dite_eq_left hi]
 
 private theorem bucketElem_injective (hn : 6 ≤ n) (spec : Bucket n → Bool × Slot n) :
-    Function.Injective (fun v => bucketElem hn (spec v).1 (spec v).2 v) := by
-  intro v₁ v₂ h
+    Function.Injective (fun v => bucketElem hn (spec v).1 (spec v).2 v) := fun v₁ v₂ h => by
   have h' := congrArg (bucketEquiv hn) h
   simp only [bucketElem, Equiv.apply_symm_apply, Prod.mk.injEq] at h'
-  obtain ⟨_, _, hv⟩ := h'
-  exact hv
+  exact h'.2.2
 
 /-- All permutations `σ` mapping `bucketElem hn (spec v).1 (spec v).2 v` to `targetOf hn v`
 for every bucket `v : Bucket n`. -/
@@ -161,19 +152,14 @@ theorem specPermFinset_nonempty (hn : 6 ≤ n) (spec : Bucket n → Bool × Slot
     (specPermFinset hn spec).Nonempty := by
   let f : Bool × Slot n × Bucket n → Bool × Slot n × Bucket n :=
     fun ⟨b, a, v⟩ => (b ^^ (spec v).1, fun j => a j ^^ (spec v).2 j, v)
-  have hinv : Function.Involutive f := fun ⟨b, a, v⟩ => by
-    refine Prod.ext (by simp [f]) (Prod.ext ?_ rfl)
-    funext j
-    simp [f]
-  let σ : Equiv.Perm (Fin n → Bool) :=
-    ((bucketEquiv hn).trans (hinv.toPerm f)).trans (bucketEquiv hn).symm
-  refine ⟨σ, mem_filter.mpr ⟨mem_univ _, fun v => ?_⟩⟩
-  simp only [σ, Equiv.trans_apply, bucketElem, targetOf, Equiv.apply_symm_apply,
+  have hinv : Function.Involutive f := fun ⟨b, a, v⟩ =>
+    Prod.ext (by simp [f]) (Prod.ext (funext fun j => by simp [f]) rfl)
+  refine ⟨((bucketEquiv hn).trans (hinv.toPerm f)).trans (bucketEquiv hn).symm,
+    mem_filter.mpr ⟨mem_univ _, fun v => ?_⟩⟩
+  simp only [Equiv.trans_apply, bucketElem, targetOf, Equiv.apply_symm_apply,
     Function.Involutive.coe_toPerm, f]
-  congr 1
-  refine Prod.ext (by simp) (Prod.ext ?_ rfl)
-  funext j
-  simp
+  exact congrArg (bucketEquiv hn).symm
+    (Prod.ext (by simp) (Prod.ext (funext fun j => by simp) rfl))
 
 private theorem preimageSet_of_mem_specPermFinset (hn : 6 ≤ n)
     {spec : Bucket n → Bool × Slot n} {σ : Equiv.Perm (Fin n → Bool)}
@@ -299,15 +285,8 @@ private theorem bucketSwap_apply_piv (hn : 6 ≤ n) {U : Finset (Bucket n)} (c :
 private theorem bucketSwap_apply_target (hn : 6 ≤ n) {U : Finset (Bucket n)} (c : BucketMap n)
     (f : Bucket n → Bool × Slot n) {v : Bucket n} (hv : v ∈ U) :
     bucketSwap hn U c f (bucketElem hn (f v).1 (f v).2 v) = bucketElem hn true (c v) v := by
-  have h1 := bucketSwap_apply_piv hn c f hv
-  have h2 := congrArg (bucketSwap hn U c f) h1
-  have hinv : bucketSwap hn U c f (bucketSwap hn U c f (bucketElem hn true (c v) v)) =
-      bucketElem hn true (c v) v := by
-    have hmul := Equiv.Perm.mul_apply (bucketSwap hn U c f) (bucketSwap hn U c f)
-      (bucketElem hn true (c v) v)
-    rw [bucketSwap_mul_self] at hmul
-    exact hmul.symm
-  exact h2.symm.trans hinv
+  rw [← bucketSwap_apply_piv hn c f hv, ← Equiv.Perm.mul_apply, bucketSwap_mul_self,
+    Equiv.Perm.one_apply]
 
 theorem bucketSwap_apply_ne_piv (hn : 6 ≤ n) {U : Finset (Bucket n)} (c : BucketMap n)
     (f : Bucket n → Bool × Slot n) {v : Bucket n} (hv : v ∈ U) {b : Bool} {a : Slot n}
@@ -316,15 +295,10 @@ theorem bucketSwap_apply_ne_piv (hn : 6 ≤ n) {U : Finset (Bucket n)} (c : Buck
       if (f v).1 = b ∧ a = (f v).2 then bucketElem hn true (c v) v
       else bucketElem hn b a v := by
   have hnot_piv : ¬(b = true ∧ a = c v) := by tauto
-  rw [bucketSwap, Equiv.trans_apply, Equiv.trans_apply, bucketElem, Equiv.apply_symm_apply,
-    Function.Involutive.coe_toPerm]
-  simp only [bucketSwapFun, hv, ↓reduceIte, hnot_piv]
-  by_cases h1 : (f v).1 = b <;> by_cases h2 : a = (f v).2
-  · rw [ite_eq_left ⟨h1.symm, h2⟩, ite_eq_left ⟨h1, h2⟩]
-    rfl
-  · rw [ite_eq_right (fun h => h2 h.2), ite_eq_right (fun h => h2 h.2)]
-  · rw [ite_eq_right (fun h => h1 h.1.symm), ite_eq_right (fun h => h1 h.1)]
-  · rw [ite_eq_right (fun h => h2 h.2), ite_eq_right (fun h => h2 h.2)]
+  simp only [bucketSwap, Equiv.trans_apply, bucketElem, Equiv.apply_symm_apply,
+    Function.Involutive.coe_toPerm, bucketSwapFun, hv, ↓reduceIte, hnot_piv,
+    eq_comm (a := b) (b := (f v).1)]
+  split_ifs <;> rfl
 
 /-- Pivot specification fixing `(false, g v)` on `v ∈ J` and placing pivots `(true, c v)` on
 `v ∉ J`. -/
@@ -360,12 +334,8 @@ right multiplication by `bucketSwap hn Jᶜ c f`. -/
     have h := (mul_bucketSwap_mem_specPermFinset hn J g c f (σ.val * bucketSwap hn Jᶜ c f)).mp
     rw [mul_assoc, bucketSwap_mul_self, mul_one] at h
     exact h σ.property⟩
-  left_inv π := Subtype.ext (by
-    change π.val * bucketSwap hn Jᶜ c f * bucketSwap hn Jᶜ c f = π.val
-    rw [mul_assoc, bucketSwap_mul_self, mul_one])
-  right_inv σ := Subtype.ext (by
-    change σ.val * bucketSwap hn Jᶜ c f * bucketSwap hn Jᶜ c f = σ.val
-    rw [mul_assoc, bucketSwap_mul_self, mul_one])
+  left_inv π := Subtype.ext (by simp [mul_assoc, bucketSwap_mul_self])
+  right_inv σ := Subtype.ext (by simp [mul_assoc, bucketSwap_mul_self])
 
 theorem card_specPermFinset_piv_eq_mod (hn : 6 ≤ n) (J : Finset (Bucket n)) (g c : BucketMap n)
     (f : Bucket n → Bool × Slot n) :
@@ -375,61 +345,36 @@ theorem card_specPermFinset_piv_eq_mod (hn : 6 ≤ n) (J : Finset (Bucket n)) (g
 theorem card_filter_bucketMap_eval (v : Bucket n) (a : Slot n) :
     2 ^ (n / 2 - 1) * (univ.filter fun b : BucketMap n => b v = a).card =
       Fintype.card (BucketMap n) := by
-  have heq : ∀ a' : Slot n,
+  have heq (a' : Slot n) :
       (univ.filter fun b : BucketMap n => b v = a').card =
-        (univ.filter fun b : BucketMap n => b v = a).card := fun a' => by
-    refine Finset.card_bij (fun b _ => Function.update b v a)
-      (fun b _ => by simp)
-      (fun b₁ hb₁ b₂ hb₂ heq => by
-        funext u
+        (univ.filter fun b : BucketMap n => b v = a).card :=
+    Finset.card_bij (fun b _ => Function.update b v a) (fun _ _ => by simp)
+      (fun b₁ hb₁ b₂ hb₂ h => funext fun u => by
         by_cases huv : u = v
         · subst huv
           exact (mem_filter.mp hb₁).2.trans (mem_filter.mp hb₂).2.symm
-        · have hu := congrFun heq u
-          simpa only [Function.update_of_ne huv] using hu)
-      (fun b hb => ⟨Function.update b v a', by simp, by
-        funext u
-        by_cases huv : u = v
-        · subst huv
-          simp [(mem_filter.mp hb).2]
-        · simp [Function.update_of_ne huv]⟩)
-  have hsum : ∑ a' : Slot n, (univ.filter fun b : BucketMap n => b v = a').card =
-      Fintype.card (BucketMap n) := by
-    rw [← card_biUnion (fun a₁ _ a₂ _ hne => disjoint_left.mpr fun b hb₁ hb₂ =>
-      hne ((mem_filter.mp hb₁).2.symm.trans (mem_filter.mp hb₂).2))]
-    have hunion : univ.biUnion (fun a' : Slot n => univ.filter fun b : BucketMap n => b v = a') =
-        univ := by
-      ext b
-      simp
-    rw [hunion, card_univ]
-  rw [Finset.sum_congr rfl (fun a' _ => heq a'), Finset.sum_const, card_univ, smul_eq_mul,
-    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hsum
-  exact hsum
+        · simpa only [Function.update_of_ne huv] using congrFun h u)
+      (fun b hb => ⟨Function.update b v a', by simp, funext fun u => by
+        by_cases huv : u = v <;> simp [huv, (mem_filter.mp hb).2]⟩)
+  have hsum := Finset.sum_fiberwise_of_maps_to (s := (univ : Finset (BucketMap n)))
+    (t := (univ : Finset (Slot n))) (g := fun b => b v) (fun _ _ => mem_univ _) (fun _ => 1)
+  simp only [Finset.sum_const, smul_eq_mul, mul_one, card_univ, heq] at hsum
+  simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hsum
 
 theorem sum_bucketMap_eval (v : Bucket n) (φ : Slot n → ℝ) :
     (Fintype.card (BucketMap n) : ℝ)⁻¹ * ∑ c : BucketMap n, φ (c v) =
       ((2 : ℝ) ^ (n / 2 - 1))⁻¹ * ∑ a : Slot n, φ a := by
-  have hpart : ∑ c : BucketMap n, φ (c v) =
-      ∑ a : Slot n, ((univ.filter fun c : BucketMap n => c v = a).card : ℝ) * φ a := by
-    have hfib := Finset.sum_fiberwise_of_maps_to (s := (univ : Finset (BucketMap n)))
-      (t := (univ : Finset (Slot n))) (g := fun c => c v) (fun _ _ => mem_univ _)
-      (fun c => φ (c v))
-    rw [← hfib]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.sum_congr rfl (fun c hc => by rw [(mem_filter.mp hc).2]), Finset.sum_const,
-      nsmul_eq_mul]
-  rw [hpart]
+  rw [← Finset.sum_fiberwise_of_maps_to (s := univ) (t := (univ : Finset (Slot n)))
+    (g := fun c : BucketMap n => c v) (fun _ _ => mem_univ _) (fun c => φ (c v)),
+    Finset.mul_sum, Finset.mul_sum]
   have hL : (0 : ℝ) < (2 : ℝ) ^ (n / 2 - 1) := by positivity
   have hBM : (0 : ℝ) < Fintype.card (BucketMap n) := Nat.cast_pos.mpr Fintype.card_pos
-  have hratio (a : Slot n) :
-      (Fintype.card (BucketMap n) : ℝ)⁻¹ *
-        ((univ.filter fun c : BucketMap n => c v = a).card : ℝ) =
-      ((2 : ℝ) ^ (n / 2 - 1))⁻¹ := by
-    rw [inv_mul_eq_iff_eq_mul₀ hBM.ne', eq_mul_inv_iff_mul_eq₀ hL.ne', mul_comm]
-    exact_mod_cast card_filter_bucketMap_eval v a
-  rw [Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_congr rfl fun a _ => ?_
-  rw [← mul_assoc, hratio a]
+  rw [Finset.sum_congr rfl (fun c hc => congrArg φ (mem_filter.mp hc).2), Finset.sum_const,
+    nsmul_eq_mul, ← mul_assoc]
+  congr 1
+  rw [inv_mul_eq_iff_eq_mul₀ hBM.ne', eq_mul_inv_iff_mul_eq₀ hL.ne', mul_comm]
+  exact_mod_cast card_filter_bucketMap_eval v a
 
 /-- Partition a sum over `Fin n → Bool` into four disjoint regions relative to a fixed bucket set
 `J` and pivot map `c`: (1) fixed buckets `J`, (2) pivots `(true, c v, v)` for `v ∈ Jᶜ`,
@@ -443,39 +388,24 @@ theorem sum_four_regions (hn : 6 ≤ n) (J : Finset (Bucket n))
         (∑ v ∈ Jᶜ, f (bucketElem hn true (c v) v)) +
         (∑ v ∈ Jᶜ, ∑ a : Slot n, f (bucketElem hn false a v)) +
         (∑ v ∈ Jᶜ, ∑ a ∈ univ.filter (· ≠ c v), f (bucketElem hn true a v)) := by
-  rw [← Fintype.sum_equiv (bucketEquiv hn).symm
-    (fun p => f ((bucketEquiv hn).symm p)) f (fun _ => rfl)]
-  rw [Fintype.sum_prod_type, Fintype.sum_bool]
+  rw [← Fintype.sum_equiv (bucketEquiv hn).symm _ f (fun _ => rfl), Fintype.sum_prod_type,
+    Fintype.sum_bool]
   simp only [Fintype.sum_prod_type_right]
-  have hT : ∑ v : Bucket n, ∑ a : Slot n, f (bucketElem hn true a v) =
-      (∑ v ∈ J, ∑ a : Slot n, f (bucketElem hn true a v)) +
-        ∑ v ∈ Jᶜ, ∑ a : Slot n, f (bucketElem hn true a v) :=
-    (Finset.sum_add_sum_compl J _).symm
-  have hF : ∑ v : Bucket n, ∑ a : Slot n, f (bucketElem hn false a v) =
-      (∑ v ∈ J, ∑ a : Slot n, f (bucketElem hn false a v)) +
-        ∑ v ∈ Jᶜ, ∑ a : Slot n, f (bucketElem hn false a v) :=
-    (Finset.sum_add_sum_compl J _).symm
-  have hsplit_true (v : Bucket n) :
+  change (∑ v : Bucket n, ∑ a : Slot n, f (bucketElem hn true a v)) +
+      (∑ v : Bucket n, ∑ a : Slot n, f (bucketElem hn false a v)) = _
+  rw [← Finset.sum_add_sum_compl J (fun v => ∑ a : Slot n, f (bucketElem hn true a v)),
+    ← Finset.sum_add_sum_compl J (fun v => ∑ a : Slot n, f (bucketElem hn false a v)),
+    Finset.sum_add_distrib]
+  have hsplit (v : Bucket n) :
       ∑ a : Slot n, f (bucketElem hn true a v) =
         f (bucketElem hn true (c v) v) +
           ∑ a ∈ univ.filter (· ≠ c v), f (bucketElem hn true a v) := by
-    have h1 := (Finset.sum_filter_add_sum_filter_not (univ : Finset (Slot n)) (· = c v)
-      (fun a => f (bucketElem hn true a v))).symm
-    rw [h1, Finset.sum_filter]
-    congr 1
-    rw [Finset.sum_eq_single (c v)]
-    · simp
-    · intro a _ ha
-      simp [ha]
-    · intro hm
-      exact absurd (mem_univ _) hm
-  have hTc : ∑ v ∈ Jᶜ, ∑ a : Slot n, f (bucketElem hn true a v) =
-      (∑ v ∈ Jᶜ, f (bucketElem hn true (c v) v)) +
-        ∑ v ∈ Jᶜ, ∑ a ∈ univ.filter (· ≠ c v), f (bucketElem hn true a v) := by
-    rw [Finset.sum_congr rfl (fun v _ => hsplit_true v), Finset.sum_add_distrib]
-  change (∑ v : Bucket n, ∑ a : Slot n, f (bucketElem hn true a v)) +
-      (∑ v : Bucket n, ∑ a : Slot n, f (bucketElem hn false a v)) = _
-  rw [hT, hF, hTc, Finset.sum_add_distrib]
+    rw [← Finset.add_sum_erase _ _ (mem_univ (c v)), Finset.filter_ne']
+  rw [show ∑ v ∈ Jᶜ, ∑ a : Slot n, f (bucketElem hn true a v) =
+        ∑ v ∈ Jᶜ, (f (bucketElem hn true (c v) v) +
+          ∑ a ∈ univ.filter (· ≠ c v), f (bucketElem hn true a v)) from
+      Finset.sum_congr rfl (fun v _ => hsplit v),
+    Finset.sum_add_distrib]
   ring
 
 end BucketDecomp
@@ -532,19 +462,12 @@ theorem exists_fixing_low_marginal {V A : Type*} [Fintype V]
         rw [himg, Fintype.card_fun, Fintype.card_subtype_compl, Fintype.card_coe] at hle
         exact hle
       have hpos_pow : 0 < Fintype.card A ^ (Fintype.card V - J.card) := pow_pos (by omega) _
-      have hFne : F.Nonempty := by
-        rw [← Finset.ne_empty_iff_nonempty]
-        intro hemp
-        rw [hemp, card_empty, mul_zero] at hdens
-        have : 0 < 2 ^ J.card * Fintype.card A ^ (Fintype.card V - J.card) :=
-          Nat.mul_pos (Nat.two_pow_pos _) hpos_pow
-        omega
-      have hJle : J.card ≤ m := by
-        have h1 : 2 ^ J.card * Fintype.card A ^ (Fintype.card V - J.card) ≤
-            2 ^ m * Fintype.card A ^ (Fintype.card V - J.card) :=
-          hdens.trans (Nat.mul_le_mul_left _ hcard_le)
-        have h2 : 2 ^ J.card ≤ 2 ^ m := Nat.le_of_mul_le_mul_right h1 hpos_pow
-        exact (Nat.pow_le_pow_iff_right (by omega : 1 < 2)).mp h2
+      have hFne : F.Nonempty := Finset.card_pos.mp (Nat.pos_of_ne_zero fun h0 => by
+        rw [h0, mul_zero] at hdens
+        exact Nat.not_lt_zero _ (lt_of_lt_of_le (Nat.mul_pos (Nat.two_pow_pos _) hpos_pow) hdens))
+      have hJle : J.card ≤ m :=
+        (Nat.pow_le_pow_iff_right (by omega : 1 < 2)).mp
+          (Nat.le_of_mul_le_mul_right (hdens.trans (Nat.mul_le_mul_left _ hcard_le)) hpos_pow)
       by_cases hlow : ∀ v ∉ J, ∀ a : A,
           Fintype.card A * (F.filter fun h => h v = a).card < 2 * F.card
       · exact ⟨J, g, F, ⟨hsub, hFne, hJle, hfix, hlow⟩⟩
@@ -563,28 +486,25 @@ theorem exists_fixing_low_marginal {V A : Type*} [Fintype V]
             2 ^ m * F'.card := by
           have hpow : Fintype.card A ^ (Fintype.card V - J.card) =
               Fintype.card A ^ (Fintype.card V - J'.card) * Fintype.card A := by
-            rw [← pow_succ, hJ'_card]
-            congr 1
-            omega
-          have hmul :
-              2 ^ J'.card * Fintype.card A ^ (Fintype.card V - J'.card) * Fintype.card A ≤
-                2 ^ m * F'.card * Fintype.card A := by
-            calc 2 ^ J'.card * Fintype.card A ^ (Fintype.card V - J'.card) * Fintype.card A
-                = 2 * (2 ^ J.card * Fintype.card A ^ (Fintype.card V - J.card)) := by
-                    rw [hpow, hJ'_card, pow_succ]
-                    ring
-              _ ≤ 2 * (2 ^ m * F.card) := Nat.mul_le_mul_left 2 hdens
-              _ = 2 ^ m * (2 * F.card) := by ring
-              _ ≤ 2 ^ m * (Fintype.card A * F'.card) := Nat.mul_le_mul_left _ hheavy
-              _ = 2 ^ m * F'.card * Fintype.card A := by ring
-          exact Nat.le_of_mul_le_mul_right hmul (by omega)
+            rw [← pow_succ, show Fintype.card V - J'.card + 1 = Fintype.card V - J.card by omega]
+          refine Nat.le_of_mul_le_mul_right ?_ (by omega : 0 < Fintype.card A)
+          calc 2 ^ J'.card * Fintype.card A ^ (Fintype.card V - J'.card) * Fintype.card A
+              = 2 * (2 ^ J.card * Fintype.card A ^ (Fintype.card V - J.card)) := by
+                  rw [hpow, hJ'_card, pow_succ]
+                  ring
+            _ ≤ 2 ^ m * (Fintype.card A * F'.card) := by
+                  calc 2 * (2 ^ J.card * Fintype.card A ^ (Fintype.card V - J.card))
+                      ≤ 2 * (2 ^ m * F.card) := Nat.mul_le_mul_left 2 hdens
+                    _ = 2 ^ m * (2 * F.card) := by ring
+                    _ ≤ 2 ^ m * (Fintype.card A * F'.card) := Nat.mul_le_mul_left _ hheavy
+            _ = 2 ^ m * F'.card * Fintype.card A := by ring
         refine ih (univ \ J').card hr' J' g' F' rfl ((filter_subset _ F).trans hsub) ?_ hdens'
         intro h hh u hu
         obtain ⟨hhF, hhv⟩ := mem_filter.mp hh
         rcases mem_insert.mp hu with rfl | huJ
         · simp [g', hhv]
-        · have huv : u ≠ v := fun h => hvJ (h ▸ huJ)
-          simp only [g', Function.update_of_ne huv]
+        · dsimp only [g']
+          rw [Function.update_of_ne (fun (heq : u = v) => hvJ (heq ▸ huJ))]
           exact hfix h hhF u huJ
   obtain ⟨a₀⟩ : Nonempty A := Fintype.card_pos_iff.mp (by omega)
   exact hstep (univ \ ∅).card ∅ (fun _ => a₀) F₀ rfl (Subset.refl F₀)
@@ -606,12 +526,8 @@ theorem norm_sq_sub_norm_add_sq_le {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℂ E] (v d : E) :
     ‖v‖ ^ 2 - ‖v + d‖ ^ 2 ≤ 2 * ‖v‖ * ‖d‖ := by
   have h := norm_add_sq (𝕜 := ℂ) v d
-  have hre : -(‖v‖ * ‖d‖) ≤ RCLike.re (inner ℂ v d) := by
-    have h1 : |RCLike.re (inner ℂ v d)| ≤ ‖inner ℂ v d‖ := RCLike.abs_re_le_norm _
-    have h2 : ‖inner ℂ v d‖ ≤ ‖v‖ * ‖d‖ := norm_inner_le_norm v d
-    linarith [(abs_le.mp (h1.trans h2)).1]
-  have hd2 : 0 ≤ ‖d‖ ^ 2 := sq_nonneg _
-  nlinarith
+  have hre := (abs_le.mp ((RCLike.abs_re_le_norm (inner ℂ v d)).trans (norm_inner_le_norm v d))).1
+  nlinarith [sq_nonneg ‖d‖]
 
 theorem norm_sq_avg_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
     {α : Type*} {s : Finset α} (hs : s.Nonempty) (f : α → E) :
@@ -619,13 +535,11 @@ theorem norm_sq_avg_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
   have hpos : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
   rw [avgVec, norm_smul, norm_inv, Complex.norm_real, Real.norm_eq_abs,
     abs_of_nonneg hpos.le, mul_pow]
-  have h1 : ‖∑ a ∈ s, f a‖ ^ 2 ≤ (∑ a ∈ s, ‖f a‖) ^ 2 :=
-    pow_le_pow_left₀ (norm_nonneg _) (norm_sum_le s f) 2
-  have h2 : (∑ a ∈ s, ‖f a‖) ^ 2 ≤ (s.card : ℝ) * ∑ a ∈ s, ‖f a‖ ^ 2 :=
-    sq_sum_le_card_mul_sum_sq
   calc ((s.card : ℝ)⁻¹) ^ 2 * ‖∑ a ∈ s, f a‖ ^ 2
       ≤ ((s.card : ℝ)⁻¹) ^ 2 * ((s.card : ℝ) * ∑ a ∈ s, ‖f a‖ ^ 2) :=
-        mul_le_mul_of_nonneg_left (h1.trans h2) (sq_nonneg _)
+        mul_le_mul_of_nonneg_left
+          ((pow_le_pow_left₀ (norm_nonneg _) (norm_sum_le s f) 2).trans sq_sum_le_card_mul_sum_sq)
+          (sq_nonneg _)
     _ = (s.card : ℝ)⁻¹ * ∑ a ∈ s, ‖f a‖ ^ 2 := by field_simp [hpos.ne']
 
 theorem norm_sq_avg_le_one {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
@@ -633,9 +547,8 @@ theorem norm_sq_avg_le_one {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E
     ‖avgVec s f‖ ^ 2 ≤ 1 := by
   refine (norm_sq_avg_le hs f).trans_eq ?_
   have hpos : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
-  have hones : ∑ a ∈ s, ‖f a‖ ^ 2 = ∑ _a ∈ s, (1 : ℝ) :=
-    Finset.sum_congr rfl fun a ha => by rw [hf a ha, one_pow]
-  rw [hones, Finset.sum_const, nsmul_eq_mul, mul_one, inv_mul_cancel₀ hpos.ne']
+  rw [Finset.sum_congr rfl fun a ha => by rw [hf a ha, one_pow], Finset.sum_const, nsmul_eq_mul,
+    mul_one, inv_mul_cancel₀ hpos.ne']
 
 theorem real_avg_sq_le {α : Type*} {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) :
     ((s.card : ℝ)⁻¹ * ∑ a ∈ s, f a) ^ 2 ≤ (s.card : ℝ)⁻¹ * ∑ a ∈ s, f a ^ 2 := by
@@ -648,8 +561,7 @@ theorem real_avg_sq_le {α : Type*} {s : Finset α} (hs : s.Nonempty) (f : α �
 
 theorem norm_add_sq_le_two {E : Type*} [NormedAddCommGroup E] (u v : E) :
     ‖u + v‖ ^ 2 ≤ 2 * ‖u‖ ^ 2 + 2 * ‖v‖ ^ 2 := by
-  have h1 : ‖u + v‖ ^ 2 ≤ (‖u‖ + ‖v‖) ^ 2 :=
-    pow_le_pow_left₀ (norm_nonneg _) (norm_add_le u v) 2
+  have h1 := pow_le_pow_left₀ (norm_nonneg _) (norm_add_le u v) 2
   nlinarith [sq_nonneg (‖u‖ - ‖v‖)]
 
 theorem abs_measureProb_sub_le {W : ℕ} {ψ m : Qubits W} (hψ : ‖ψ‖ = 1) (hm : ‖m‖ ≤ 1)
@@ -657,9 +569,7 @@ theorem abs_measureProb_sub_le {W : ℕ} {ψ m : Qubits W} (hψ : ‖ψ‖ = 1) 
     |measureProb ψ S - measureProb m S| ≤ 2 * ‖ψ - m‖ := by
   let P : Qubits W → Qubits W := fun v => WithLp.toLp 2 fun y => if y ∈ S then v.ofLp y else 0
   have hP_sq (v : Qubits W) : ‖P v‖ ^ 2 = measureProb v S := by
-    rw [EuclideanSpace.norm_sq_eq]
-    unfold measureProb
-    rw [← Finset.univ_inter S, ← Finset.sum_ite_mem]
+    rw [EuclideanSpace.norm_sq_eq, measureProb, ← Finset.univ_inter S, ← Finset.sum_ite_mem]
     refine Finset.sum_congr rfl fun y _ => ?_
     simp only [P]
     split_ifs <;> simp
@@ -668,38 +578,24 @@ theorem abs_measureProb_sub_le {W : ℕ} {ψ m : Qubits W} (hψ : ‖ψ‖ = 1) 
       rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
       refine Finset.sum_le_sum fun y _ => ?_
       simp only [P]
-      split_ifs
-      · exact le_rfl
-      · simp
+      split_ifs <;> simp
     nlinarith [norm_nonneg (P v), norm_nonneg v]
   have hP_sub : P ψ - P m = P (ψ - m) := by
     ext y
     simp only [P, WithLp.ofLp_sub, Pi.sub_apply]
     split_ifs <;> simp
-  rw [← hP_sq ψ, ← hP_sq m]
-  have hfac : ‖P ψ‖ ^ 2 - ‖P m‖ ^ 2 = (‖P ψ‖ - ‖P m‖) * (‖P ψ‖ + ‖P m‖) := by ring
-  rw [hfac, abs_mul, abs_of_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _))]
-  have hdiff : |‖P ψ‖ - ‖P m‖| ≤ ‖ψ - m‖ := by
-    calc |‖P ψ‖ - ‖P m‖| ≤ ‖P ψ - P m‖ := abs_norm_sub_norm_le (P ψ) (P m)
-      _ = ‖P (ψ - m)‖ := by rw [hP_sub]
-      _ ≤ ‖ψ - m‖ := hP_le (ψ - m)
-  have hsum : ‖P ψ‖ + ‖P m‖ ≤ 2 := by
-    linarith [hP_le ψ, hP_le m]
-  calc |‖P ψ‖ - ‖P m‖| * (‖P ψ‖ + ‖P m‖)
-      ≤ ‖ψ - m‖ * 2 := mul_le_mul hdiff hsum (add_nonneg (norm_nonneg _) (norm_nonneg _))
-        (norm_nonneg _)
-    _ = 2 * ‖ψ - m‖ := mul_comm _ _
+  rw [← hP_sq ψ, ← hP_sq m, show ‖P ψ‖ ^ 2 - ‖P m‖ ^ 2 = (‖P ψ‖ - ‖P m‖) * (‖P ψ‖ + ‖P m‖) by ring,
+    abs_mul, abs_of_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)), mul_comm (2 : ℝ)]
+  exact mul_le_mul ((abs_norm_sub_norm_le (P ψ) (P m)).trans (hP_sub ▸ hP_le (ψ - m)))
+    (by linarith [hP_le ψ, hP_le m]) (add_nonneg (norm_nonneg _) (norm_nonneg _)) (norm_nonneg _)
 
 private theorem avg_sq_dist_one_side {W : ℕ} {γ : Type*} {s : Finset γ} (hs : s.Nonempty)
     (h : γ → Qubits W) (hh : ∀ x ∈ s, ‖h x‖ = 1) (m : Qubits W) :
     (s.card : ℝ)⁻¹ * ∑ x ∈ s, ‖h x - m‖ ^ 2 =
       1 - 2 * RCLike.re (inner ℂ (avgVec s h) m) + ‖m‖ ^ 2 := by
   have hspos : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
-  have hterm : ∀ x ∈ s, ‖h x - m‖ ^ 2 = 1 - 2 * RCLike.re (inner ℂ (h x) m) + ‖m‖ ^ 2 := by
-    intro x hx
-    have hsub := norm_sub_sq (𝕜 := ℂ) (h x) m
-    rw [hh x hx, one_pow] at hsub
-    exact hsub
+  have hterm : ∀ x ∈ s, ‖h x - m‖ ^ 2 = 1 - 2 * RCLike.re (inner ℂ (h x) m) + ‖m‖ ^ 2 :=
+    fun x hx => by simpa only [hh x hx, one_pow] using norm_sub_sq (𝕜 := ℂ) (h x) m
   rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, Finset.sum_sub_distrib,
     Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_one,
     ← Finset.mul_sum, mul_add, mul_sub, inv_mul_cancel₀ hspos.ne',
@@ -726,43 +622,26 @@ theorem avg_sq_dist_eq_one_sub_norm_sq {W : ℕ} {α β : Type*}
   let u := avgVec F f
   let w := avgVec G g
   let m := midVec F G f g
+  have hnorm : ‖m‖ = 2⁻¹ * ‖u + w‖ := by
+    simp only [m, midVec, u, w, norm_smul, norm_inv, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
   have hu : ‖u‖ ≤ 1 := by
     nlinarith [(norm_sq_avg_le_one hF f hf : ‖u‖ ^ 2 ≤ 1), norm_nonneg u]
   have hw : ‖w‖ ≤ 1 := by
     nlinarith [(norm_sq_avg_le_one hG g hg : ‖w‖ ^ 2 ≤ 1), norm_nonneg w]
-  have hm_norm : ‖m‖ ≤ 1 := by
-    simp only [m, midVec, norm_smul, norm_inv, Complex.norm_real, Real.norm_eq_abs,
-      abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
-    have hadd := norm_add_le u w
-    linarith
-  have havg_f : (F.card : ℝ)⁻¹ * ∑ a ∈ F, ‖f a - m‖ ^ 2 =
-      1 - 2 * RCLike.re (inner ℂ u m) + ‖m‖ ^ 2 := avg_sq_dist_one_side hF f hf m
-  have havg_g : (G.card : ℝ)⁻¹ * ∑ b ∈ G, ‖g b - m‖ ^ 2 =
-      1 - 2 * RCLike.re (inner ℂ w m) + ‖m‖ ^ 2 := avg_sq_dist_one_side hG g hg m
   have hre_mm : RCLike.re (inner ℂ u m) + RCLike.re (inner ℂ w m) = 2 * ‖m‖ ^ 2 := by
-    have h2 : RCLike.re (inner ℂ m m) = ‖m‖ ^ 2 := by
-      rw [inner_self_eq_norm_sq_to_K, pow_two, pow_two, RCLike.re_to_complex]
-      simp
     have huw : u + w = ((2 : ℝ) : ℂ) • m := by
       simp only [m, midVec, u, w, smul_smul]
       norm_num
-    have h3 : inner ℂ (u + w) m = ((2 : ℝ) : ℂ) * inner ℂ m m := by
-      rw [huw, inner_smul_left, Complex.conj_ofReal]
-    have h4 : RCLike.re (inner ℂ (u + w) m) = 2 * RCLike.re (inner ℂ m m) := by
-      rw [h3, RCLike.re_to_complex, Complex.re_ofReal_mul]
-      rfl
-    rw [inner_add_left, map_add] at h4
-    linarith
-  have h4 : 4 * (1 - ‖m‖ ^ 2) = 4 - ‖u + w‖ ^ 2 := by
-    have hnorm : ‖m‖ = 2⁻¹ * ‖u + w‖ := by
-      simp only [m, midVec, u, w, norm_smul, norm_inv, Complex.norm_real, Real.norm_eq_abs,
-        abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
-    rw [hnorm]
-    ring
-  refine ⟨hm_norm, ?_, h4⟩
+    have h4 : RCLike.re (inner ℂ (u + w) m) = 2 * ‖m‖ ^ 2 := by
+      rw [huw, inner_smul_left, Complex.conj_ofReal, inner_self_eq_norm_sq_to_K,
+        RCLike.re_to_complex, Complex.re_ofReal_mul]
+      simp [pow_two]
+    rwa [inner_add_left, map_add] at h4
+  refine ⟨by linarith [norm_add_le u w], ?_, by rw [hnorm]; ring⟩
   change (1 / 2 : ℝ) * (F.card : ℝ)⁻¹ * ∑ a ∈ F, ‖f a - m‖ ^ 2 +
       (1 / 2 : ℝ) * (G.card : ℝ)⁻¹ * ∑ b ∈ G, ‖g b - m‖ ^ 2 = 1 - ‖m‖ ^ 2
-  rw [mul_assoc, havg_f, mul_assoc, havg_g]
+  rw [mul_assoc, avg_sq_dist_one_side hF f hf m, mul_assoc, avg_sq_dist_one_side hG g hg m]
   linarith
 
 end Cslib.Quantum

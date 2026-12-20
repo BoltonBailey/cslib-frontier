@@ -138,27 +138,22 @@ private theorem card_prevSet_le {n v : ℕ} (r : ℕ) (hr : r ≤ v) (g : Fin v 
     simpa using hbij
   exact (Finset.card_le_card hsub).trans ((Finset.card_image_le).trans hcard_lt.le)
 
-private theorem prevSet_snoc_castSucc {n r : ℕ} (g : Fin r → BitString n) (x : BitString n)
-    (k : Fin r) :
-    prevSet k.castSucc.val (Fin.snoc g x) = prevSet k.val g := by
+private theorem prevSet_snoc_of_le {n r : ℕ} (g : Fin r → BitString n) (x : BitString n)
+    {k : ℕ} (hk : k ≤ r) :
+    prevSet k (Fin.snoc g x) = prevSet k g := by
   funext y
-  simp only [prevSet, Fin.val_castSucc, decide_eq_decide]
-  refine ⟨fun ⟨i, hi, heq⟩ => ?_, fun ⟨i, hi, heq⟩ => ?_⟩
-  · have hilt : i.val < r := lt_trans hi k.isLt
-    have hi_eq : (⟨i.val, hilt⟩ : Fin r).castSucc = i := Fin.ext rfl
-    rw [← hi_eq, Fin.snoc_castSucc] at heq
-    exact ⟨⟨i.val, hilt⟩, hi, heq⟩
-  · exact ⟨i.castSucc, hi, by simpa using heq⟩
+  simp only [prevSet, decide_eq_decide]
+  refine ⟨fun ⟨i, hi, heq⟩ => ?_, fun ⟨i, hi, heq⟩ => ⟨i.castSucc, hi, by simpa using heq⟩⟩
+  have hilt : i.val < r := lt_of_lt_of_le hi hk
+  have hi_eq : (⟨i.val, hilt⟩ : Fin r).castSucc = i := Fin.ext rfl
+  rw [← hi_eq, Fin.snoc_castSucc] at heq
+  exact ⟨⟨i.val, hilt⟩, hi, heq⟩
 
-private theorem prevSet_snoc_last {n r : ℕ} (g : Fin r → BitString n) (x : BitString n) :
-    prevSet (Fin.last r).val (Fin.snoc g x) = prevSet r g := by
-  funext y
-  simp only [prevSet, Fin.val_last, decide_eq_decide]
-  refine ⟨fun ⟨i, hi, heq⟩ => ?_, fun ⟨i, hi, heq⟩ => ?_⟩
-  · have hi_eq : (⟨i.val, hi⟩ : Fin r).castSucc = i := Fin.ext rfl
-    rw [← hi_eq, Fin.snoc_castSucc] at heq
-    exact ⟨⟨i.val, hi⟩, hi, heq⟩
-  · exact ⟨i.castSucc, i.isLt, by simpa using heq⟩
+/-- Every permutation matrix belongs to the unitary group. -/
+private theorem permMatrix_mem_unitaryGroup {α : Type*} [Fintype α] [DecidableEq α]
+    (σ : Equiv.Perm α) : σ.permMatrix ℂ ∈ unitaryGroup α ℂ := by
+  rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
+    ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
 
 /-- Lift a history-controlled family of matrices on `SUState n m` to `CumState n m q T v`. -/
 private def cumBlockOp {n m q T v : ℕ}
@@ -208,10 +203,10 @@ private theorem cumBlockOp_mem_unitaryGroup {n m q T v : ℕ}
     {B : CumHist n m q T v → Matrix (SUState n m) (SUState n m) ℂ}
     (hB : ∀ h, B h ∈ unitaryGroup (SUState n m) ℂ) :
     cumBlockOp B ∈ unitaryGroup (CumState n m q T v) ℂ := by
-  rw [mem_unitaryGroup_iff, star_eq_conjTranspose, cumBlockOp_conjTranspose, cumBlockOp_mul]
-  have h1 : (fun h => B h * (B h)ᴴ) = fun _ => 1 :=
-    funext fun h => mem_unitaryGroup_iff.mp (hB h)
-  rw [h1, cumBlockOp_one]
+  rw [mem_unitaryGroup_iff, star_eq_conjTranspose, cumBlockOp_conjTranspose, cumBlockOp_mul,
+    show (fun h => B h * (B h)ᴴ) = fun _ => 1 from
+      funext fun h => mem_unitaryGroup_iff.mp (hB h),
+    cumBlockOp_one]
 
 private theorem cumBlockOp_toEuclideanLin_apply {n m q T v : ℕ}
     (B : CumHist n m q T v → Matrix (SUState n m) (SUState n m) ℂ)
@@ -307,22 +302,19 @@ private theorem cumCapOp_zero_of_ne_J {n m q T v : ℕ} (C : CompiledSU n m)
       (cumBlockOp (n := n) (m := m) (q := q) (T := T) (v := v)
         fun _ => (C.preS (t.cast hTq.symm)).val)
         (copyActiveToGuess r (swapActiveTrash r s')) s := by
-    simp only [cumCapOp, Matrix.mul_assoc, Matrix.mul_apply, Equiv.Perm.permMatrix,
-      PEquiv.toMatrix_apply, Equiv.toPEquiv_apply, Option.mem_def, Option.some.injEq,
-      ite_mul, one_mul, zero_mul]
-    rw [Finset.sum_eq_single (swapActiveTrash r s')]
-    · simp only [↓reduceIte]
-      rw [Finset.sum_eq_single (copyActiveToGuess r (swapActiveTrash r s'))]
-      · simp
-      · intro c _ hc; simp [Ne.symm hc]
-      · simp
-    · intro d _ hd; simp [Ne.symm hd]
+    rw [cumCapOp, ← Matrix.permMatrix_mul]
+    simp only [Matrix.mul_apply, Equiv.Perm.permMatrix, PEquiv.toMatrix_apply,
+      Equiv.toPEquiv_apply, Option.mem_def, Option.some.injEq, ite_mul, one_mul, zero_mul]
+    rw [Finset.sum_eq_single (copyActiveToGuess r (swapActiveTrash r s'))]
+    · simp
+    · intro d _ hd
+      simp [Ne.symm hd]
     · simp
   rw [hmul]
   have hne : (cumEquiv n m q T v (copyActiveToGuess r (swapActiveTrash r s'))).2 ≠
       (cumEquiv n m q T v s).2 := fun heq =>
     h (congrFun (congrArg CumHist.stopTimes heq) r)
-  simp [cumBlockOp, hne]
+  simp only [cumBlockOp, ite_eq_right hne]
 
 /-- Controlled round-`r`, sub-step-`t` unitary of `CumulativeSampler`. -/
 private noncomputable def cumRoundStep {n m q T v : ℕ} (C : CompiledSU n m)
@@ -361,61 +353,44 @@ private theorem cumRoundStep_conjTranspose {n m q T v : ℕ} (C : CompiledSU n m
   simp only [conjTranspose_apply, cumRoundStep]
   by_cases hJ : s'.2.stopTimes r = s.2.stopTimes r
   · rw [ite_eq_left hJ.symm, ite_eq_left hJ, hJ]
-    by_cases h1 : t.val < (s.2.stopTimes r).val
-    · simp [h1]
-    · by_cases h2 : t.val = (s.2.stopTimes r).val
-      · simp [h2]
-      · simp only [h1, h2, ↓reduceIte]
-        by_cases h : s' = s
-        · subst h; simp
-        · simp [h, Ne.symm h]
+    split_ifs
+    · rfl
+    · rfl
+    · by_cases h : s' = s <;> simp [Matrix.one_apply, h, eq_comm]
   · simp [hJ, Ne.symm hJ]
 
-private theorem cumRoundStep_apply_lt {n m q T v : ℕ} (C : CompiledSU n m)
+private theorem cumRoundStep_toEuclideanLin_apply {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) (χ : EuclideanSpace ℂ (CumState n m q T v))
-    (s : CumState n m q T v) (hlt : t.val < (s.2.stopTimes r).val) :
+    (s : CumState n m q T v) :
     ((cumRoundStep (q := q) C hTq r t).toEuclideanLin χ).ofLp s =
-      ((cumRunOp (q := q) C hTq r t).toEuclideanLin χ).ofLp s := by
+      if t.val < (s.2.stopTimes r).val then
+        ((cumRunOp (q := q) C hTq r t).toEuclideanLin χ).ofLp s
+      else if t.val = (s.2.stopTimes r).val then
+        ((cumCapOp (q := q) C hTq r t).toEuclideanLin χ).ofLp s
+      else χ.ofLp s := by
   simp only [Matrix.toLpLin_apply, mulVec, dotProduct, cumRoundStep]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
-  · rw [ite_eq_left hJx, ← hJx, ite_eq_left hlt]
-  · simp [hJx, cumRunOp_zero_of_ne_J C hTq r t hJx]
-
-private theorem cumRoundStep_apply_eq {n m q T v : ℕ} (C : CompiledSU n m)
-    (hTq : C.queries = T) (r : Fin v) (t : Fin T) (χ : EuclideanSpace ℂ (CumState n m q T v))
-    (s : CumState n m q T v) (heq : t.val = (s.2.stopTimes r).val) :
-    ((cumRoundStep (q := q) C hTq r t).toEuclideanLin χ).ofLp s =
-      ((cumCapOp (q := q) C hTq r t).toEuclideanLin χ).ofLp s := by
-  simp only [Matrix.toLpLin_apply, mulVec, dotProduct, cumRoundStep]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
-  · rw [ite_eq_left hJx, ← hJx, ite_eq_right (by omega), ite_eq_left heq]
-  · simp [hJx, cumCapOp_zero_of_ne_J C hTq r t hJx]
-
-private theorem cumRoundStep_apply_gt {n m q T v : ℕ} (C : CompiledSU n m)
-    (hTq : C.queries = T) (r : Fin v) (t : Fin T) (χ : EuclideanSpace ℂ (CumState n m q T v))
-    (s : CumState n m q T v) (hgt : (s.2.stopTimes r).val < t.val) :
-    ((cumRoundStep (q := q) C hTq r t).toEuclideanLin χ).ofLp s = χ.ofLp s := by
-  simp only [Matrix.toLpLin_apply, mulVec, dotProduct, cumRoundStep]
-  rw [Finset.sum_eq_single s]
-  · rw [ite_eq_left rfl, ite_eq_right (by omega), ite_eq_right (by omega),
-      Matrix.one_apply_eq, one_mul]
-  · intro x _ hx
+  split_ifs with hlt heq
+  · refine Finset.sum_congr rfl fun x _ => ?_
     by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
-    · rw [ite_eq_left hJx, ← hJx, ite_eq_right (by omega), ite_eq_right (by omega),
-        Matrix.one_apply_ne (Ne.symm hx), zero_mul]
-    · simp [hJx]
-  · simp
+    · rw [ite_eq_left hJx, ← hJx, ite_eq_left hlt]
+    · simp [hJx, cumRunOp_zero_of_ne_J C hTq r t hJx]
+  · refine Finset.sum_congr rfl fun x _ => ?_
+    by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
+    · rw [ite_eq_left hJx, ← hJx, ite_eq_right hlt, ite_eq_left heq]
+    · simp [hJx, cumCapOp_zero_of_ne_J C hTq r t hJx]
+  · rw [Finset.sum_eq_single s]
+    · rw [ite_eq_left rfl, ite_eq_right hlt, ite_eq_right heq, Matrix.one_apply_eq, one_mul]
+    · intro x _ hx
+      by_cases hJx : s.2.stopTimes r = x.2.stopTimes r
+      · rw [ite_eq_left hJx, ← hJx, ite_eq_right hlt, ite_eq_right heq,
+          Matrix.one_apply_ne (Ne.symm hx), zero_mul]
+      · simp [hJx]
+    · simp
 
 private theorem cumRoundStep_mem_unitaryGroup {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (r : Fin v) (t : Fin T) :
     cumRoundStep (q := q) C hTq r t ∈ unitaryGroup (CumState n m q T v) ℂ := by
   let tc : Fin C.queries := t.cast hTq.symm
-  have hpermU (σ : Equiv.Perm (CumState n m q T v)) :
-      σ.permMatrix ℂ ∈ unitaryGroup (CumState n m q T v) ℂ := by
-    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
-      ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
   have hUrun : cumRunOp (q := q) C hTq r t ∈ unitaryGroup (CumState n m q T v) ℂ :=
     cumBlockOp_mem_unitaryGroup fun h =>
       Submonoid.mul_mem _
@@ -423,7 +398,7 @@ private theorem cumRoundStep_mem_unitaryGroup {n m q T v : ℕ} (C : CompiledSU 
         (C.preS tc).property
   have hUcap : cumCapOp (q := q) C hTq r t ∈ unitaryGroup (CumState n m q T v) ℂ :=
     Submonoid.mul_mem _
-      (Submonoid.mul_mem _ (hpermU _) (hpermU _))
+      (Submonoid.mul_mem _ (permMatrix_mem_unitaryGroup _) (permMatrix_mem_unitaryGroup _))
       (cumBlockOp_mem_unitaryGroup fun _ => (C.preS tc).property)
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose]
   ext s' s
@@ -447,21 +422,17 @@ private theorem cumRoundStep_mem_unitaryGroup {n m q T v : ℕ} (C : CompiledSU 
         split_ifs <;>
           simp [cumRunOp_zero_of_ne_J C hTq r t hne1, cumCapOp_zero_of_ne_J C hTq r t hne1, h5]
     simp_rw [hterm]
-    by_cases h1 : t.val < (s.2.stopTimes r).val
-    · simpa only [h1, ↓reduceIte, Matrix.mul_apply, star_eq_conjTranspose] using
+    split_ifs with h1 h2
+    · simpa only [Matrix.mul_apply, star_eq_conjTranspose] using
         congrFun (congrFun (mem_unitaryGroup_iff.mp hUrun) s') s
-    · by_cases h2 : t.val = (s.2.stopTimes r).val
-      · simp_rw [ite_eq_right h1, ite_eq_left h2]
-        simpa only [Matrix.mul_apply, star_eq_conjTranspose] using
-          congrFun (congrFun (mem_unitaryGroup_iff.mp hUcap) s') s
-      · simp_rw [ite_eq_right h1, ite_eq_right h2]
-        exact congrFun (congrFun (Matrix.one_mul (1 : Matrix (CumState n m q T v) _ ℂ)) s') s
-  · have hne : s' ≠ s := fun h => hJ (congrArg (fun a : CumState n m q T v => a.2.stopTimes r) h)
-    rw [Matrix.one_apply_ne hne]
+    · simpa only [Matrix.mul_apply, star_eq_conjTranspose] using
+        congrFun (congrFun (mem_unitaryGroup_iff.mp hUcap) s') s
+    · exact congrFun (congrFun (Matrix.one_mul (1 : Matrix (CumState n m q T v) _ ℂ)) s') s
+  · rw [Matrix.one_apply_ne fun h =>
+      hJ (congrArg (fun a : CumState n m q T v => a.2.stopTimes r) h)]
     refine Finset.sum_eq_zero fun x _ => ?_
     by_cases hJx : x.2.stopTimes r = s.2.stopTimes r
-    · have hne1 : s'.2.stopTimes r ≠ x.2.stopTimes r := fun h => hJ (h.trans hJx)
-      rw [cumRoundStep, ite_eq_right hne1, zero_mul]
+    · rw [cumRoundStep, ite_eq_right (fun h => hJ (h.trans hJx)), zero_mul]
     · rw [cumRoundStep_conjTranspose, ite_eq_right hJx, mul_zero]
 
 /-- Step unitary `k : Fin (v * T + 1)` of the coherent `CumulativeSampler`. -/
@@ -483,17 +454,13 @@ theorem normBound_cumStepU {n m q T v : ℕ} (C : CompiledSU n m)
     (hTq : C.queries = T) (hT : 1 ≤ T) (initZ : (Fin q → Bool) → Fin m → Bool)
     (k : Fin (v * T + 1)) :
     NormBound (cumStepU C hTq hT initZ k) 1 := by
-  have hprepU : (prepInitPerm (n := n) (T := T) (v := v) initZ).permMatrix ℂ ∈
-      unitaryGroup (CumState n m q T v) ℂ := by
-    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_permMatrix,
-      ← Matrix.permMatrix_mul, inv_mul_cancel, Matrix.permMatrix_one]
   by_cases hk : k.val < v * T
   · rw [cumStepU, dite_eq_left hk]
     dsimp only
     by_cases ht : k.val % T = 0
     · rw [ite_eq_left ht]
-      exact normBound_of_mem_unitaryGroup
-        (Submonoid.mul_mem _ (cumRoundStep_mem_unitaryGroup C hTq _ _) hprepU)
+      exact normBound_of_mem_unitaryGroup (Submonoid.mul_mem _
+        (cumRoundStep_mem_unitaryGroup C hTq _ _) (permMatrix_mem_unitaryGroup _))
     · rw [ite_eq_right ht]
       exact normBound_of_mem_unitaryGroup (cumRoundStep_mem_unitaryGroup C hTq _ _)
   · rw [cumStepU, dite_eq_right hk]
@@ -611,15 +578,16 @@ private theorem cumSampler_preState_eq {n m q T v : ℕ} (C : CompiledSU n m)
     simp only [Matrix.toLpLin_apply, Matrix.permMatrix_mulVec, Function.comp_apply,
       classicalPhaseOracle, mulVec_diagonal, prepInitPerm, Equiv.coe_fn_mk, hψ, cumSubstepAmp,
       ↓reduceIte, runSUBody, liftVec, ket_apply, WithLp.ofLp_toLp]
+    have hxor : (fun i => x.2.circuit i ^^ initZ x.2.witness i) = 0 ↔
+        x.2.circuit = initZ x.2.witness := by
+      refine ⟨fun h => funext fun i => ?_, fun h => funext fun i => ?_⟩
+      · have hi := congrFun h i
+        cases h1 : x.2.circuit i <;> cases h2 : initZ x.2.witness i <;> simp [h1, h2] at hi ⊢
+      · simp only [h, Bool.xor_self]
+        rfl
     by_cases htail : ∀ k : Fin v, r.val ≤ k.val →
         x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)
     · rw [ite_eq_left htail]
-      have hxor : (fun i => x.2.circuit i ^^ initZ x.2.witness i) = 0 ↔
-          x.2.circuit = initZ x.2.witness := by
-        constructor <;> intro h <;> funext i
-        · have hi := congrFun h i; simp only [Pi.zero_apply] at hi
-          cases h1 : x.2.circuit i <;> cases h2 : initZ x.2.witness i <;> simp [h1, h2] at hi ⊢
-        · simp only [h, Bool.xor_self]; rfl
       by_cases hq0 : x.1 = (false, (0 : BitString n))
       · have hfst : x.1.1 = false := by rw [hq0]
         have hcond_iff : (x.1 = (false, (0 : BitString n)) ∧
@@ -645,15 +613,17 @@ private theorem cumSampler_preState_eq {n m q T v : ℕ} (C : CompiledSU n m)
     rw [ite_eq_right (Nat.succ_ne_zero t'), Matrix.toLpLin_one, LinearMap.id_apply,
       Matrix.toLpLin_apply, WithLp.ofLp_toLp, classicalPhaseOracle, mulVec_diagonal, hψ]
     unfold cumSubstepAmp
-    have hlt_step : t' + 1 ≤ (x.2.stopTimes r).val := htle
-    rw [ite_eq_right (Nat.succ_ne_zero t'), dite_eq_left hlt_step]
+    rw [ite_eq_right (Nat.succ_ne_zero t'), dite_eq_left htle]
     by_cases htail : ∀ k : Fin v, r.val ≤ k.val →
         x.2.guesses k = 0 ∧ x.2.trash k = ((false, 0), 0)
     · rw [ite_eq_left htail, ite_eq_left htail]
+      simp only [Nat.add_sub_cancel]
+      have hlast : (Fin.castLE (by omega : t' + 1 ≤ C.queries) (Fin.last t')) =
+          ⟨t', by omega⟩ := Fin.ext (by simp)
       have hO : (if x.1.1 && U x.1.2 then (-1 : ℂ) else 1) *
-          (((C.mid ⟨t' + 1 - 1, by omega⟩).val * classicalPhaseOracle (prevSet r.val x.2.guesses) *
-            (C.preS ⟨t' + 1 - 1, by omega⟩).val).toEuclideanLin
-            (runSUBody (t' + 1 - 1) (fun i => C.preS (Fin.castLE (by omega) i))
+          (((C.mid ⟨t', by omega⟩).val * classicalPhaseOracle (prevSet r.val x.2.guesses) *
+            (C.preS ⟨t', by omega⟩).val).toEuclideanLin
+            (runSUBody t' (fun i => C.preS (Fin.castLE (by omega) i))
               (fun i => C.mid (Fin.castLE (by omega) i))
               (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness))))).ofLp
             (x.1, x.2.circuit) =
@@ -661,29 +631,15 @@ private theorem cumSampler_preState_eq {n m q T v : ℕ} (C : CompiledSU n m)
             (fun i => C.mid (Fin.castLE (by omega) i))
             (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness)))).ofLp
             (x.1, x.2.circuit) := by
-        have hlast : (Fin.castLE (by omega : t' + 1 ≤ C.queries) (Fin.last t')) =
-            ⟨t' + 1 - 1, by omega⟩ := Fin.ext (by simp)
-        have hgen : ∀ (k : ℕ) (hk : k = t') (hle : k ≤ C.queries),
-            runSUBody k (fun i => C.preS (Fin.castLE hle i))
-              (fun i => C.mid (Fin.castLE hle i))
-              (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness))) =
-            runSUBody t'
-              (fun i : Fin t' => C.preS (Fin.castLE (by omega : t' + 1 ≤ C.queries) i.castSucc))
-              (fun i : Fin t' => C.mid (Fin.castLE (by omega : t' + 1 ≤ C.queries) i.castSucc))
-              (prevSet r.val x.2.guesses) U (liftVec n (ket (initZ x.2.witness))) := by
-          rintro _ rfl hle
-          rfl
-        have hassoc : classicalPhaseOracle U * (C.mid ⟨t' + 1 - 1, by omega⟩).val *
-            classicalPhaseOracle (prevSet r.val x.2.guesses) *
-              (C.preS ⟨t' + 1 - 1, by omega⟩).val =
-            classicalPhaseOracle U * ((C.mid ⟨t' + 1 - 1, by omega⟩).val *
-              classicalPhaseOracle (prevSet r.val x.2.guesses) *
-              (C.preS ⟨t' + 1 - 1, by omega⟩).val) := by
-          simp only [Matrix.mul_assoc]
-        rw [hgen (t' + 1 - 1) (Nat.add_sub_cancel t' 1)]
-        simp only [runSUBody, hlast, hassoc, toEuclideanLin_mul_apply]
-        simp only [Matrix.toLpLin_apply, classicalPhaseOracle, mulVec_diagonal]
-      rw [← hO]; ring
+        conv_rhs =>
+          rw [runSUBody]
+          simp only [hlast, Matrix.mul_assoc]
+          rw [← Matrix.mul_assoc (C.mid _).val,
+            toEuclideanLin_mul_apply, Matrix.toLpLin_apply, WithLp.ofLp_toLp,
+            classicalPhaseOracle, mulVec_diagonal]
+        rfl
+      rw [← hO, mul_left_comm]
+      rfl
     · rw [ite_eq_right htail, ite_eq_right htail, mul_zero]
 
 /-- Evaluation of the capture operator `cumCapOp` when `t = (J r).val`. -/
@@ -864,7 +820,7 @@ private theorem cumSampler_substep_eq {n m q T v : ℕ} (C : CompiledSU n m)
     simp only [Nat.succ_ne_zero, ↓reduceIte]
     by_cases hltJ : t < (s.2.stopTimes r).val
     · rw [dite_eq_left (by omega : t + 1 ≤ (s.2.stopTimes r).val),
-        cumRoundStep_apply_lt C hTq r ⟨t, by omega⟩ χ s hltJ, cumRunOp,
+        cumRoundStep_toEuclideanLin_apply, ite_eq_left hltJ, cumRunOp,
         cumBlockOp_toEuclideanLin_apply]
       rcases s with ⟨qreg, ⟨z, w, J, g, tr⟩⟩
       dsimp only at hltJ ⊢
@@ -881,21 +837,20 @@ private theorem cumSampler_substep_eq {n m q T v : ℕ} (C : CompiledSU n m)
         refine Finset.sum_eq_zero fun a _ => ?_
         rw [cumSampler_preState_eq C hTq initZ U r t (by omega) ψt hih
           (a.1, ⟨a.2, w, J, g, tr⟩) (le_of_lt hltJ), ite_eq_right htail, mul_zero]
-    · rw [dite_eq_right (by omega : ¬(t + 1 ≤ (s.2.stopTimes r).val))]
+    · rw [dite_eq_right (by omega : ¬(t + 1 ≤ (s.2.stopTimes r).val)),
+        cumRoundStep_toEuclideanLin_apply, ite_eq_right hltJ]
       by_cases heqJ : t = (s.2.stopTimes r).val
-      · rw [cumRoundStep_apply_eq C hTq r ⟨t, by omega⟩ χ s heqJ]
+      · rw [ite_eq_left heqJ]
         exact cumCapOp_apply_capture C hTq initZ U r t (by omega) χ s heqJ fun a g' tr' =>
           cumSampler_preState_eq C hTq initZ U r t (by omega) ψt hih
             (a.1, ⟨a.2, s.2.witness, s.2.stopTimes, g', tr'⟩) (le_of_eq heqJ)
-      · have hgtJ : (s.2.stopTimes r).val < t := by omega
-        have ht_ne0 : t ≠ 0 := by omega
-        have hnot_le : ¬t ≤ (s.2.stopTimes r).val := by omega
-        rw [cumRoundStep_apply_gt C hTq r ⟨t, by omega⟩ χ s hgtJ]
+      · have ht_ne0 : t ≠ 0 := by omega
+        rw [ite_eq_right heqJ]
         dsimp only [χ]
         rw [ite_eq_right ht_ne0, Matrix.toLpLin_one, LinearMap.id_apply, Matrix.toLpLin_apply,
           WithLp.ofLp_toLp, classicalPhaseOracle, mulVec_diagonal, hih]
         unfold cumSubstepAmp
-        rw [ite_eq_right ht_ne0, dite_eq_right hnot_le]
+        rw [ite_eq_right ht_ne0, dite_eq_right (by omega : ¬t ≤ (s.2.stopTimes r).val)]
         by_cases hcond : s.1 = (false, (0 : BitString n)) ∧ s.2.circuit = 0 ∧
             (∀ k : Fin v, r.val + 1 ≤ k.val →
               s.2.guesses k = 0 ∧ s.2.trash k = ((false, 0), 0))
@@ -1010,18 +965,10 @@ theorem normBound_mul_flipControlPhase {n : ℕ} {W : Type*} [Fintype W] [Decida
     (hU : NormBound U 1) :
     NormBound (U * flipControlPhase) 1 := by
   have hZ : flipControlPhase (n := n) (W := W) ∈ unitaryGroup ((Bool × BitString n) × W) ℂ := by
-    rw [mem_unitaryGroup_iff, star_eq_conjTranspose]
-    have hconj : (flipControlPhase (n := n) (W := W))ᴴ = flipControlPhase := by
-      ext a b; simp only [conjTranspose_apply, flipControlPhase, diagonal_apply]
-      by_cases h : a = b
-      · subst h; split_ifs <;> simp
-      · simp [h, Ne.symm h]
-    have hsq : (flipControlPhase (n := n) (W := W)) * flipControlPhase = 1 := by
-      ext a b; simp only [flipControlPhase, diagonal_mul_diagonal, diagonal_apply, Matrix.one_apply]
-      by_cases h : a = b
-      · subst h; split_ifs <;> simp
-      · simp [h]
-    rw [hconj, hsq]
+    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, flipControlPhase, diagonal_conjTranspose,
+      diagonal_mul_diagonal, ← Matrix.diagonal_one]
+    congr 1
+    ext ⟨⟨_ | _, _⟩, _⟩ <;> simp
   intro ψ
   rw [toEuclideanLin_mul_apply]
   exact (hU _).trans (by rw [norm_toEuclideanLin_of_mem_unitaryGroup hZ])
@@ -1036,14 +983,9 @@ private theorem runQueryAlg_classicalPhaseOracle_not {n : ℕ} {W : Type*}
   | t + 1, stepU, u, ψ₀ => by
     have hstep : classicalPhaseOracle (W := W) (strongUSet u) =
         flipControlPhase * classicalPhaseOracle u := by
-      ext ⟨⟨b₁, x₁⟩, w₁⟩ ⟨⟨b₂, x₂⟩, w₂⟩
-      simp only [classicalPhaseOracle, flipControlPhase, diagonal_mul_diagonal, diagonal_apply,
-        strongUSet]
-      by_cases heq : ((b₁, x₁), w₁) = ((b₂, x₂), w₂)
-      · rw [ite_eq_left heq, ite_eq_left heq]
-        clear heq
-        by_cases hu : u x₁ = true <;> cases b₁ <;> simp [hu]
-      · simp [heq]
+      rw [classicalPhaseOracle, flipControlPhase, classicalPhaseOracle, diagonal_mul_diagonal]
+      congr 1
+      ext ⟨⟨_ | _, x⟩, _⟩ <;> cases hu : u x <;> simp [strongUSet, hu]
     simp only [runQueryAlg]
     rw [runQueryAlg_classicalPhaseOracle_not t (fun k => stepU k.castSucc) u ψ₀, hstep,
       Matrix.mul_assoc]
@@ -1100,16 +1042,14 @@ private theorem repeated_sampler_fresh_sum_ge {n m q T v r : ℕ} (C : CompiledS
   refine Finset.sum_le_sum fun ⟨⟨b, x⟩, z⟩ _ => ?_
   simp only [Matrix.toLpLin_apply, sDiffProj, mulVec_diagonal]
   by_cases hcond : (b && S x && !Δ x) = true
-  · simp only [hcond, ↓reduceIte, one_mul]
-    have hS : S x = true := by
-      cases b <;> cases hSx : S x <;> simp [hSx] at hcond ⊢
-    have hnotΔ : Δ x = false := by
-      cases b <;> cases hSx : S x <;> cases hΔx : Δ x <;> simp [hSx, hΔx] at hcond ⊢
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
     have hfresh : ∀ k : Fin r, g k ≠ x := fun k hk => by
       have : Δ x = true := by
-        simp only [Δ, prevSet, decide_eq_true_eq]; exact ⟨k, k.isLt, hk⟩
-      rw [hnotΔ] at this; exact Bool.false_ne_true this
-    simp [hS, hfresh]
+        simp only [Δ, prevSet, decide_eq_true_eq]
+        exact ⟨k, k.isLt, hk⟩
+      rw [hcond.2] at this
+      exact Bool.false_ne_true this
+    simp [hcond.1.1, hcond.1.2, hcond.2, hfresh]
   · rw [ite_eq_right hcond, zero_mul, norm_zero, zero_pow two_ne_zero]
     split_ifs <;> positivity
 
@@ -1205,10 +1145,11 @@ private theorem sum_roundAmp_prod_sq_snoc {n m q T r : ℕ} (C : CompiledSU n m)
     rw [if_congr hinj_iff rfl rfl]
     by_cases hx : S x = true ∧ ∀ k : Fin r, g k ≠ x
     · rw [ite_eq_left hx, Fin.prod_univ_castSucc]
-      simp only [Fin.snoc_castSucc, Fin.snoc_last, prevSet_snoc_castSucc, prevSet_snoc_last]
-      have hcond_eq : ((S x = true ∧ ∀ k : Fin r, g k ≠ x) ∧ a.1.2 = x) ↔ a.1.2 = x :=
-        ⟨fun h => h.2, fun h => ⟨hx, h⟩⟩
-      rw [if_congr hcond_eq rfl rfl]
+      simp only [Fin.snoc_castSucc, Fin.snoc_last, Fin.val_castSucc, Fin.val_last,
+        prevSet_snoc_of_le g x le_rfl, eq_true hx.1, eq_true hx.2, true_and]
+      congr 1
+      refine Finset.prod_congr rfl fun k _ => ?_
+      rw [prevSet_snoc_of_le g x k.isLt.le]
     · simp [hx]
   · rw [ite_eq_right hg]
     refine Finset.sum_eq_zero fun j _ => Finset.sum_eq_zero fun x _ =>
@@ -1248,76 +1189,53 @@ private theorem sum_roundAmp_prod_sq_ge {n m q T v : ℕ} (C : CompiledSU n m)
       Finset.prod_empty, IsEmpty.forall_iff, and_true]
     rw [ite_eq_left (Function.injective_of_subsingleton _)]
   | succ r ih =>
+    let P (J : Fin r → Fin T) (g : Fin r → BitString n) (tr : Fin r → SUState n m) : ℝ :=
+      ∏ k : Fin r, if (tr k).1.2 = g k then
+        ‖(preSState C.preS C.mid (prevSet k.val g) U
+          (liftVec n (ket (initZ w₀))) ((J k).cast hTq.symm)).ofLp (tr k)‖ ^ 2 else 0
+    let Q (g : Fin r → BitString n) : ℝ :=
+      ∑ j : Fin T, ∑ x : BitString n, ∑ a : SUState n m,
+        if (S x = true ∧ ∀ k : Fin r, g k ≠ x) ∧ a.1.2 = x then
+          ‖(preSState C.preS C.mid (prevSet r g) U
+            (liftVec n (ket (initZ w₀))) (j.cast hTq.symm)).ofLp a‖ ^ 2 else 0
     rw [sum_roundAmp_prod_sq_snoc C hTq initZ S U w₀, pow_succ _ r, pow_succ (T : ℝ) r, mul_inv]
+    change _ ≤ ((T : ℝ) ^ r)⁻¹ * (T : ℝ)⁻¹ *
+      ∑ J, ∑ g, ∑ tr,
+        if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then P J g tr * Q g else 0
+    have hmul_c (c : ℝ) (f : (Fin r → BitString n) → ℝ) :
+        c * ∑ J, ∑ g, ∑ tr,
+          (if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then P J g tr * f g else 0) =
+        ∑ J, ∑ g, ∑ tr,
+          if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
+            P J g tr * (c * f g) else 0 := by
+      simp only [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun J _ => Finset.sum_congr rfl fun g _ =>
+        Finset.sum_congr rfl fun tr _ => ?_
+      split_ifs <;> ring
     calc (1 / (36 * (T : ℝ) ^ 2)) ^ r * (1 / (36 * (T : ℝ) ^ 2))
-        ≤ (((T : ℝ) ^ r)⁻¹ *
-            ∑ J : Fin r → Fin T, ∑ g : Fin r → BitString n, ∑ tr : Fin r → SUState n m,
-              if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
-                ∏ k : Fin r,
-                  if (tr k).1.2 = g k then
-                    ‖(preSState C.preS C.mid (prevSet k.val g) U
-                      (liftVec n (ket (initZ w₀))) ((J k).cast hTq.symm)).ofLp (tr k)‖ ^ 2
-                  else 0
-              else 0) * (1 / (36 * (T : ℝ) ^ 2)) :=
+        ≤ (((T : ℝ) ^ r)⁻¹ * ∑ J, ∑ g, ∑ tr,
+            if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then P J g tr else 0) *
+            (1 / (36 * (T : ℝ) ^ 2)) :=
           mul_le_mul_of_nonneg_right (ih (by omega)) (by positivity)
-      _ = ((T : ℝ) ^ r)⁻¹ *
-            ∑ J : Fin r → Fin T, ∑ g : Fin r → BitString n, ∑ tr : Fin r → SUState n m,
-              if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
-                (∏ k : Fin r,
-                  if (tr k).1.2 = g k then
-                    ‖(preSState C.preS C.mid (prevSet k.val g) U
-                      (liftVec n (ket (initZ w₀))) ((J k).cast hTq.symm)).ofLp (tr k)‖ ^ 2
-                  else 0) * (1 / (36 * (T : ℝ) ^ 2))
-              else 0 := by
-          rw [mul_assoc, Finset.sum_mul]
-          congr 1; refine Finset.sum_congr rfl fun J _ => ?_
-          rw [Finset.sum_mul]; refine Finset.sum_congr rfl fun g _ => ?_
-          rw [Finset.sum_mul]; refine Finset.sum_congr rfl fun tr _ => ?_
-          split_ifs <;> ring
-      _ ≤ ((T : ℝ) ^ r)⁻¹ *
-            ∑ J : Fin r → Fin T, ∑ g : Fin r → BitString n, ∑ tr : Fin r → SUState n m,
-              if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
-                (∏ k : Fin r,
-                  if (tr k).1.2 = g k then
-                    ‖(preSState C.preS C.mid (prevSet k.val g) U
-                      (liftVec n (ket (initZ w₀))) ((J k).cast hTq.symm)).ofLp (tr k)‖ ^ 2
-                  else 0) *
-                ((T : ℝ)⁻¹ * ∑ j : Fin T, ∑ x : BitString n, ∑ a : SUState n m,
-                  if (S x = true ∧ ∀ k : Fin r, g k ≠ x) ∧ a.1.2 = x then
-                    ‖(preSState C.preS C.mid (prevSet r g) U
-                      (liftVec n (ket (initZ w₀))) (j.cast hTq.symm)).ofLp a‖ ^ 2
-                  else 0)
-              else 0 := by
-          refine mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum fun J _ => Finset.sum_le_sum fun g _ =>
-              Finset.sum_le_sum fun tr _ => ?_) (by positivity)
+      _ = ((T : ℝ) ^ r)⁻¹ * ∑ J, ∑ g, ∑ tr,
+            if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
+              P J g tr * (1 / (36 * (T : ℝ) ^ 2)) else 0 := by
+          rw [mul_assoc, mul_comm _ (1 / (36 * (T : ℝ) ^ 2))]
+          simpa only [mul_one] using congrArg (((T : ℝ) ^ r)⁻¹ * ·)
+            (hmul_c (1 / (36 * (T : ℝ) ^ 2)) (fun _ => 1))
+      _ ≤ ((T : ℝ) ^ r)⁻¹ * ∑ J, ∑ g, ∑ tr,
+            if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
+              P J g tr * ((T : ℝ)⁻¹ * Q g) else 0 := by
+          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun J _ =>
+            Finset.sum_le_sum fun g _ => Finset.sum_le_sum fun tr _ => ?_) (by positivity)
           split_ifs with hg
           · exact mul_le_mul_of_nonneg_left
               (repeated_sampler_fresh_sum_ge C hTq hT (by omega) initZ S U w₀ hyes hno g hg.2)
-              (Finset.prod_nonneg fun k _ => by split_ifs <;> positivity)
+              (Finset.prod_nonneg fun _ _ => by split_ifs <;> positivity)
           · exact le_rfl
-      _ = ((T : ℝ) ^ r)⁻¹ * (T : ℝ)⁻¹ *
-            ∑ J : Fin r → Fin T, ∑ g : Fin r → BitString n, ∑ tr : Fin r → SUState n m,
-              if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then
-                (∏ k : Fin r,
-                  if (tr k).1.2 = g k then
-                    ‖(preSState C.preS C.mid (prevSet k.val g) U
-                      (liftVec n (ket (initZ w₀))) ((J k).cast hTq.symm)).ofLp (tr k)‖ ^ 2
-                  else 0) *
-                ∑ j : Fin T, ∑ x : BitString n, ∑ a : SUState n m,
-                  if (S x = true ∧ ∀ k : Fin r, g k ≠ x) ∧ a.1.2 = x then
-                    ‖(preSState C.preS C.mid (prevSet r g) U
-                      (liftVec n (ket (initZ w₀))) (j.cast hTq.symm)).ofLp a‖ ^ 2
-                  else 0
-              else 0 := by
-          rw [mul_assoc]; congr 1
-          conv_rhs => rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun J _ => ?_
-          conv_rhs => rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun g _ => ?_
-          conv_rhs => rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun tr _ => ?_
-          split_ifs <;> ring
+      _ = ((T : ℝ) ^ r)⁻¹ * (T : ℝ)⁻¹ * ∑ J, ∑ g, ∑ tr,
+            if Function.Injective g ∧ ∀ k : Fin r, S (g k) = true then P J g tr * Q g else 0 := by
+          rw [mul_assoc, hmul_c (T : ℝ)⁻¹ Q]
 
 /-- **Theorem 6.2 (`thm:formal-removal-of-S`)**: given a compiled `T`-query (`T ≥ 1`) verifier
 with classical witness strings `initZ : (Fin q → Bool) → Fin m → Bool`, the coherent `(v * T + 1)`-

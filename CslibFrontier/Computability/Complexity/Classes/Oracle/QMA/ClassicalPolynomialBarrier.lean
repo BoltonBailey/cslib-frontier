@@ -335,100 +335,32 @@ private theorem splitEquiv_symm_bitTablePerm {n W : ℕ} (f : (Fin n → Bool) �
       if f (Fin.init (y ∘ A)) then
         Function.update y (A (Fin.last n)) (!y (A (Fin.last n)))
       else y := by
-  have hsymm : (bitTablePerm n f).symm = bitTablePerm n f := rfl
-  rw [hsymm]
-  apply (splitEquiv A).injective
-  apply Prod.ext
-  · simp only [Equiv.apply_symm_apply, splitEquiv_apply_fst]
-    funext i
-    simp only [bitTablePerm_apply]
-    by_cases hf : f (Fin.init (y ∘ A)) = true
-    · simp only [hf, Bool.xor_true, ↓reduceIte]
-      by_cases hi : i = Fin.last n
-      · subst hi; simp only [Function.comp_apply, Function.update_self]
-      · simp only [Function.comp_apply, Function.update_of_ne hi,
-          Function.update_of_ne (fun h => hi (A.injective h))]
-    · simp only [Bool.eq_false_iff.mpr hf, Bool.xor_false, Function.update_eq_self,
-        Bool.false_eq_true, ↓reduceIte]
-  · simp only [Equiv.apply_symm_apply, splitEquiv_apply_snd]
-    funext ⟨j, hj⟩
-    split_ifs
-    · simp only [Function.update_of_ne fun h => hj ⟨Fin.last n, h.symm⟩]
-    · rfl
+  change (splitEquiv A).symm
+    (Function.update (y ∘ A) (Fin.last n) (y (A (Fin.last n)) ^^ f (Fin.init (y ∘ A))),
+      (splitEquiv A y).2) = _
+  cases f (Fin.init (y ∘ A))
+  · simp only [Bool.xor_false, Bool.false_eq_true, ↓reduceIte]
+    rw [show Function.update (y ∘ A) (Fin.last n) (y (A (Fin.last n))) = y ∘ A from
+      Function.update_eq_self _ _]
+    exact (splitEquiv A).symm_apply_apply y
+  · simp only [Bool.xor_true, ↓reduceIte]
+    exact splitEquiv_symm_update A y (Fin.last n) (!y (A (Fin.last n)))
 
-private theorem eval_bitTableGate_apply {n W : ℕ} (f : (Fin n → Bool) → Bool)
-    (A : Fin (n + 1) ↪ Fin W) (φ : Qubits W) (y : Fin W → Bool) :
-    ((PlacedGate.mk (n + 1) (Gate.ofPerm (bitTablePerm n f)) A).eval φ).ofLp y =
-      if f (Fin.init (y ∘ A)) then
-        φ.ofLp (Function.update y (A (Fin.last n)) (!y (A (Fin.last n))))
-      else φ.ofLp y := by
-  change (unitaryEquiv (place A (Gate.ofPerm (bitTablePerm n f))) φ).ofLp y = _
-  rw [eval_place_ofPerm_apply, splitEquiv_symm_bitTablePerm]
-  exact apply_ite φ.ofLp _ _ _
-
-private theorem eval_controlled_bitTableGate_apply {n W : ℕ} (f : (Fin n → Bool) → Bool)
-    (A : Fin (n + 2) ↪ Fin W) (φ : Qubits W) (y : Fin W → Bool) :
-    ((PlacedGate.mk (n + 2) (Gate.controlledGate (Gate.ofPerm (bitTablePerm n f))) A).eval
-        φ).ofLp y =
-      if y (A 0) then
-        if f (Fin.init (Fin.tail (y ∘ A))) then
-          φ.ofLp (Function.update y (A (Fin.last (n + 1))) (!y (A (Fin.last (n + 1)))))
-        else φ.ofLp y
-      else φ.ofLp y := by
-  let At : Fin (n + 1) ↪ Fin W :=
-    ⟨fun i => A i.succ, fun _ _ h => Fin.succ_injective _ (A.injective h)⟩
-  have hc : ∀ i, At i ≠ A 0 := fun i h => Fin.succ_ne_zero i (A.injective h)
-  change (unitaryEquiv (place A (Gate.controlledGate (Gate.ofPerm (bitTablePerm n f)))) φ).ofLp y =
-    _
-  rw [eval_place_controlled_ofPerm_apply At (A 0) hc A rfl (fun _ => rfl),
-    splitEquiv_symm_bitTablePerm]
-  have hcomp : y ∘ At = Fin.tail (y ∘ A) := rfl
-  have hlast : At (Fin.last n) = A (Fin.last (n + 1)) := congrArg A (Fin.succ_last n)
-  rw [hcomp, hlast]
-  cases y (A 0)
-  · simp only [↓reduceIte, Bool.false_eq_true]
-  · simp only [Bool.true_eq_false, ↓reduceIte]
-    exact apply_ite φ.ofLp _ _ _
-
-private theorem eval_bitTableUnitaryOracle_mem_lowDegree {n k W d : ℕ} (hk : k = n + 1)
-    (A : Fin k ↪ Fin W) (ψ : ((Fin n → Bool) → Bool) → Qubits W)
+private theorem eval_bitTableUnitaryOracle_mem_lowDegree {n W d : ℕ}
+    (A : Fin (n + 1) ↪ Fin W) (ψ : ((Fin n → Bool) → Bool) → Qubits W)
     (hψ : ∀ y, (fun f => (ψ f).ofLp y) ∈ lowDegree ℂ (Fin n → Bool) d)
     (y : Fin W → Bool) :
-    (fun f => ((PlacedGate.mk k (bitTableUnitaryOracle n f k) A).eval (ψ f)).ofLp y) ∈
+    (fun f => (unitaryEquiv (place A (bitTableUnitaryOracle n f (n + 1))) (ψ f)).ofLp y) ∈
       lowDegree ℂ (Fin n → Bool) (d + 1) := by
-  subst hk
   have hEq :
-      (fun f =>
-        ((PlacedGate.mk (n + 1) (bitTableUnitaryOracle n f (n + 1)) A).eval (ψ f)).ofLp y) =
+      (fun f => (unitaryEquiv (place A (bitTableUnitaryOracle n f (n + 1))) (ψ f)).ofLp y) =
       fun f => if f (Fin.init (y ∘ A)) then
         (ψ f).ofLp (Function.update y (A (Fin.last n)) (!y (A (Fin.last n))))
       else (ψ f).ofLp y :=
-    funext fun f => by rw [bitTableUnitaryOracle_self, eval_bitTableGate_apply]
+    funext fun f => by
+      rw [bitTableUnitaryOracle_self, eval_place_ofPerm_apply, splitEquiv_symm_bitTablePerm]
+      exact apply_ite (ψ f).ofLp _ _ _
   exact hEq ▸ ite_bit_mem_lowDegree (Fin.init (y ∘ A)) (hψ _) (hψ y)
-
-private theorem eval_controlled_bitTableUnitaryOracle_mem_lowDegree {n k W d : ℕ} (hk : k = n + 1)
-    (A : Fin (k + 1) ↪ Fin W) (ψ : ((Fin n → Bool) → Bool) → Qubits W)
-    (hψ : ∀ y, (fun f => (ψ f).ofLp y) ∈ lowDegree ℂ (Fin n → Bool) d)
-    (y : Fin W → Bool) :
-    (fun f =>
-      ((PlacedGate.mk (k + 1) (Gate.controlledGate (bitTableUnitaryOracle n f k)) A).eval
-        (ψ f)).ofLp y) ∈
-      lowDegree ℂ (Fin n → Bool) (d + 1) := by
-  subst hk
-  have hEq :
-      (fun f =>
-        ((PlacedGate.mk (n + 2) (Gate.controlledGate (bitTableUnitaryOracle n f (n + 1))) A).eval
-          (ψ f)).ofLp y) =
-      fun f => if y (A 0) then
-        if f (Fin.init (Fin.tail (y ∘ A))) then
-          (ψ f).ofLp (Function.update y (A (Fin.last (n + 1))) (!y (A (Fin.last (n + 1)))))
-        else (ψ f).ofLp y
-      else (ψ f).ofLp y :=
-    funext fun f => by rw [bitTableUnitaryOracle_self, eval_controlled_bitTableGate_apply]
-  rw [hEq]
-  cases y (A 0)
-  · simp only [Bool.false_eq_true, ↓reduceIte]; exact lowDegree_mono (Nat.le_succ d) (hψ y)
-  · simp only [↓reduceIte]; exact ite_bit_mem_lowDegree (Fin.init (Fin.tail (y ∘ A))) (hψ _) (hψ y)
 
 private theorem eval_queryCode_bitTableUnitaryOracle_mem_lowDegree {n W d : ℕ}
     (q : UnitaryOracleQueryCode) (hq : q.WellFormed W)
@@ -439,20 +371,45 @@ private theorem eval_queryCode_bitTableUnitaryOracle_mem_lowDegree {n W d : ℕ}
       lowDegree ℂ (Fin n → Bool) (d + if q.wires.length = n + 1 then 1 else 0) := by
   by_cases hlen : q.wires.length = n + 1
   · rw [ite_eq_left hlen]
-    rcases q with ⟨inv, ctrl, wires⟩; dsimp only at hlen
+    rcases q with ⟨inv, ctrl, wires⟩
+    dsimp only at hlen
     have hcore (f : (Fin n → Bool) → Bool) :
         (bif inv then (bitTableUnitaryOracle n f wires.length)⁻¹
           else bitTableUnitaryOracle n f wires.length) =
         bitTableUnitaryOracle n f wires.length := by
-      cases inv <;> [rfl; exact bitTableUnitaryOracle_inv n f wires.length]
+      rw [bitTableUnitaryOracle_inv, Bool.cond_self]
+    have haux : ∀ (k : ℕ) (hk : k = n + 1) (A : Fin k ↪ Fin W),
+        (fun f => (unitaryEquiv (place A (bitTableUnitaryOracle n f k)) (ψ f)).ofLp y) ∈
+          lowDegree ℂ (Fin n → Bool) (d + 1) := by
+      rintro _ rfl A
+      exact eval_bitTableUnitaryOracle_mem_lowDegree A ψ hψ y
     cases ctrl with
     | none =>
-      simpa only [UnitaryOracleQueryCode.toPlacedGate, hcore] using
-        eval_bitTableUnitaryOracle_mem_lowDegree hlen (UnitaryOracleQueryCode.targetEmb hq) ψ hψ y
+      change (fun f => (unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hq)
+          (bif inv then (bitTableUnitaryOracle n f wires.length)⁻¹
+            else bitTableUnitaryOracle n f wires.length)) (ψ f)).ofLp y) ∈ _
+      simp_rw [hcore]
+      exact haux wires.length hlen (UnitaryOracleQueryCode.targetEmb hq)
     | some c =>
-      simpa only [UnitaryOracleQueryCode.toPlacedGate, hcore] using
-        eval_controlled_bitTableUnitaryOracle_mem_lowDegree hlen
-          (UnitaryOracleQueryCode.controlledEmb hq rfl) ψ hψ y
+      have hEq :
+          (fun f => ((UnitaryOracleQueryCode.toPlacedGate (bitTableUnitaryOracle n f)
+              ⟨inv, some c, wires⟩ hq).eval (ψ f)).ofLp y) =
+          if y ⟨c, (hq.2.2 c rfl).1⟩ = false then fun f => (ψ f).ofLp y
+          else fun f => (unitaryEquiv
+            (place (UnitaryOracleQueryCode.targetEmb hq) (bitTableUnitaryOracle n f wires.length))
+            (ψ f)).ofLp y := by
+        funext f
+        change (unitaryEquiv (place (UnitaryOracleQueryCode.controlledEmb hq rfl)
+            (Gate.controlledGate (bif inv then (bitTableUnitaryOracle n f wires.length)⁻¹
+              else bitTableUnitaryOracle n f wires.length))) (ψ f)).ofLp y = _
+        rw [hcore, eval_place_controlledGate_apply (UnitaryOracleQueryCode.targetEmb hq)
+          ⟨c, (hq.2.2 c rfl).1⟩ (UnitaryOracleQueryCode.controlledEmb hq rfl)
+          (Fin.ext rfl) (fun _ => Fin.ext rfl)]
+        split_ifs <;> rfl
+      rw [hEq]
+      split_ifs
+      · exact lowDegree_mono (Nat.le_succ d) (hψ y)
+      · exact haux wires.length hlen (UnitaryOracleQueryCode.targetEmb hq)
   · rw [ite_eq_right hlen, Nat.add_zero]
     have hconst (f : (Fin n → Bool) → Bool) :
         q.toPlacedGate (bitTableUnitaryOracle n f) hq = q.toPlacedGate (fun _ => 1) hq := by

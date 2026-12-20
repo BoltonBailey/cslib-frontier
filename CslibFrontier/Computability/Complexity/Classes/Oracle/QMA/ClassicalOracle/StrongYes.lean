@@ -79,89 +79,64 @@ private def IsGoodTuple {n ℓ : ℕ} (f : Fin ℓ → BitString n) : Prop :=
 private def IsGoodSym {n ℓ : ℕ} (s : Sym (BitString n) ℓ) : Prop :=
   ∃ f : Fin ℓ → BitString n, tupleToSym f = s ∧ IsGoodTuple f
 
+/-- Occupation number of `x` in `tupleToSym f` equals the number of indices `i` with `f i = x`. -/
+private theorem fockOcc_tupleToSym_eq_card_filter {n ℓ : ℕ} (f : Fin ℓ → BitString n)
+    (x : BitString n) :
+    fockOcc (tupleToSym f) x = (univ.filter fun i : Fin ℓ => f i = x).card := by
+  have h := sum_tuple_eq_sum_fockOcc f (fun z => if z = x then (1 : ℕ) else 0)
+  rw [Finset.sum_eq_single x (fun _ _ hy => by simp [hy]) (by simp)] at h
+  rw [Finset.card_eq_sum_ones, Finset.sum_filter]
+  simpa using h.symm
+
 /-- Element membership in `tupleToSym f` is equivalent to lying in the range of `f`. -/
 private theorem mem_tupleToSym_iff {n ℓ : ℕ} (f : Fin ℓ → BitString n) (x : BitString n) :
     x ∈ tupleToSym f ↔ ∃ i : Fin ℓ, f i = x := by
-  have hcnt : fockOcc (tupleToSym f) x = (univ.filter fun i : Fin ℓ => f i = x).card := by
-    have h := sum_tuple_eq_sum_fockOcc f (fun z => if z = x then (1 : ℕ) else 0)
-    rw [Finset.sum_eq_single x] at h
-    · rw [Finset.card_eq_sum_ones, Finset.sum_filter]
-      simpa using h.symm
-    · intro y _ hy
-      simp [hy]
-    · simp
-  rw [← fockOcc_pos_iff_mem, hcnt, Finset.card_pos]
+  rw [← fockOcc_pos_iff_mem, fockOcc_tupleToSym_eq_card_filter, Finset.card_pos]
   simp only [Finset.Nonempty, mem_filter, mem_univ, true_and]
 
 private theorem IsGoodTuple.injective {n ℓ : ℕ} {f : Fin ℓ → BitString n} (hf : IsGoodTuple f) :
-    Function.Injective f := by
-  intro i j hij
+    Function.Injective f := fun i j hij => by
   by_contra hne
-  have hT : ({i, j} : Finset (Fin ℓ)).card = 2 := Finset.card_pair hne
-  have hsum : ∑ k ∈ ({i, j} : Finset (Fin ℓ)), f k = 0 := by
-    rw [Finset.sum_pair hne, hij, BitString.add_self]
-  exact hf {i, j} (Or.inl hT) hsum
+  exact hf {i, j} (Or.inl (Finset.card_pair hne))
+    (by rw [Finset.sum_pair hne, hij, BitString.add_self])
 
 private theorem fockOcc_tupleToSym_of_injective {n ℓ : ℕ} {f : Fin ℓ → BitString n}
     (hf : Function.Injective f) (x : BitString n) :
     fockOcc (tupleToSym f) x = if x ∈ tupleToSym f then 1 else 0 := by
-  have hcnt : fockOcc (tupleToSym f) x = (univ.filter fun i : Fin ℓ => f i = x).card := by
-    have h := sum_tuple_eq_sum_fockOcc f (fun z => if z = x then (1 : ℕ) else 0)
-    rw [Finset.sum_eq_single x] at h
-    · rw [Finset.card_eq_sum_ones, Finset.sum_filter]
-      simpa using h.symm
-    · intro y _ hy
-      simp [hy]
-    · simp
-  rw [hcnt]
   by_cases hx : x ∈ tupleToSym f
-  · rw [ite_eq_left hx]
+  · rw [ite_eq_left hx, fockOcc_tupleToSym_eq_card_filter]
     obtain ⟨i, rfl⟩ := (mem_tupleToSym_iff f x).mp hx
-    have heq : univ.filter (fun j : Fin ℓ => f j = f i) = {i} := by
+    rw [show univ.filter (fun j : Fin ℓ => f j = f i) = {i} from by
       ext j
-      simp only [mem_filter, mem_univ, true_and, mem_singleton]
-      exact ⟨fun hj => hf hj, fun hj => hj ▸ rfl⟩
-    rw [heq, Finset.card_singleton]
-  · rw [ite_eq_right hx, ← hcnt]
+      simp [hf.eq_iff], Finset.card_singleton]
+  · rw [ite_eq_right hx]
     exact fockOcc_eq_zero_iff_notMem.mpr hx
 
 private theorem isGoodTuple_of_tupleToSym_eq {n ℓ : ℕ} {f g : Fin ℓ → BitString n}
     (hfg : tupleToSym f = tupleToSym g) (hf : IsGoodTuple f) :
     IsGoodTuple g := by
-  have hfinj : Function.Injective f := hf.injective
-  have hginj : Function.Injective g := by
-    intro i j hij
-    have hocc : fockOcc (tupleToSym g) (g i) ≤ 1 := by
-      rw [← hfg, fockOcc_tupleToSym_of_injective hfinj]
+  have hginj : Function.Injective g := fun i j hij => by
+    have hocc : (univ.filter fun k : Fin ℓ => g k = g i).card ≤ 1 := by
+      rw [← fockOcc_tupleToSym_eq_card_filter, ← hfg, fockOcc_tupleToSym_of_injective hf.injective]
       split_ifs <;> omega
-    have hcnt : fockOcc (tupleToSym g) (g i) = (univ.filter fun k : Fin ℓ => g k = g i).card := by
-      have h := sum_tuple_eq_sum_fockOcc g (fun z => if z = g i then (1 : ℕ) else 0)
-      rw [Finset.sum_eq_single (g i)] at h
-      · rw [Finset.card_eq_sum_ones, Finset.sum_filter]
-        simpa using h.symm
-      · intro y _ hy
-        simp [hy]
-      · simp
-    rw [hcnt] at hocc
     by_contra hne
     have hsub : ({i, j} : Finset (Fin ℓ)) ⊆ univ.filter fun k : Fin ℓ => g k = g i := by
       intro k hk
-      simp only [mem_insert, mem_singleton] at hk
-      rcases hk with rfl | rfl <;> simp [hij]
+      rcases mem_insert.mp hk with rfl | hk
+      · simp
+      · simp [mem_singleton.mp hk, hij]
     have h2 : 2 ≤ (univ.filter fun k : Fin ℓ => g k = g i).card :=
       (Finset.card_pair hne).symm.le.trans (Finset.card_le_card hsub)
     omega
-  have hmem (i : Fin ℓ) : ∃ j : Fin ℓ, f j = g i := by
-    have hgi : g i ∈ tupleToSym f := hfg.symm ▸ (mem_tupleToSym_iff g (g i)).mpr ⟨i, rfl⟩
-    exact (mem_tupleToSym_iff f (g i)).mp hgi
-  choose σ hσ using hmem
+  choose σ hσ using fun i : Fin ℓ =>
+    (mem_tupleToSym_iff f (g i)).mp (hfg.symm ▸ (mem_tupleToSym_iff g (g i)).mpr ⟨i, rfl⟩)
   have hσinj : Function.Injective σ := fun i j hij =>
     hginj ((hσ i).symm.trans ((congrArg f hij).trans (hσ j)))
   intro T hT hsum
-  have hmap : ∑ j ∈ T.map ⟨σ, hσinj⟩, f j = ∑ i ∈ T, g i := by
+  have hsum' : ∑ x ∈ T.map ⟨σ, hσinj⟩, f x = 0 := by
     rw [Finset.sum_map]
-    exact Finset.sum_congr rfl fun i _ => hσ i
-  exact hf (T.map ⟨σ, hσinj⟩) (by simpa [Finset.card_map] using hT) (hmap.trans hsum)
+    exact (Finset.sum_congr rfl fun i _ => hσ i).trans hsum
+  exact hf (T.map ⟨σ, hσinj⟩) (by simpa [Finset.card_map] using hT) hsum'
 
 private theorem isGoodSym_tupleToSym_iff {n ℓ : ℕ} (f : Fin ℓ → BitString n) :
     IsGoodSym (tupleToSym f) ↔ IsGoodTuple f :=
@@ -175,45 +150,29 @@ private theorem card_filter_sum_eq_zero_mul {n ℓ : ℕ} {T : Finset (Fin ℓ)}
   obtain ⟨i₀, hi₀⟩ := hT
   have hupd_sum (f : Fin ℓ → BitString n) (c : BitString n) :
       ∑ i ∈ T, Function.update f i₀ (f i₀ + c) i = (∑ i ∈ T, f i) + c := by
-    rw [← Finset.add_sum_erase _ _ hi₀, ← Finset.add_sum_erase _ _ hi₀, Function.update_self]
-    have hrest : ∑ i ∈ T.erase i₀, Function.update f i₀ (f i₀ + c) i = ∑ i ∈ T.erase i₀, f i :=
-      Finset.sum_congr rfl fun i hi => Function.update_of_ne (mem_erase.mp hi).1 _ _
-    rw [hrest, add_right_comm]
+    rw [← Finset.add_sum_erase _ _ hi₀, ← Finset.add_sum_erase _ _ hi₀, Function.update_self,
+      Finset.sum_congr rfl fun i hi => Function.update_of_ne (mem_erase.mp hi).1 _ _,
+      add_right_comm]
   have hfiber (c : BitString n) :
       (univ.filter fun f : Fin ℓ → BitString n => ∑ i ∈ T, f i = c).card =
-        (univ.filter fun f : Fin ℓ → BitString n => ∑ i ∈ T, f i = 0).card := by
-    refine Finset.card_bij (fun f _ => Function.update f i₀ (f i₀ + c)) ?_ ?_ ?_
-    · intro f hf
-      simp only [mem_filter, mem_univ, true_and] at hf ⊢
-      rw [hupd_sum, hf, BitString.add_self]
-    · intro f₁ _ f₂ _ heq
-      funext i
-      by_cases hi : i = i₀
-      · rw [hi]
-        have h0 := congrFun heq i₀
-        simp only [Function.update_self] at h0
-        have hadd := congrArg (· + c) h0
-        simpa only [add_assoc, BitString.add_self, add_zero] using hadd
-      · have h0 := congrFun heq i
-        simpa only [Function.update_of_ne hi] using h0
-    · intro g hg
-      refine ⟨Function.update g i₀ (g i₀ + c), ?_, ?_⟩
-      · simp only [mem_filter, mem_univ, true_and] at hg ⊢
-        rw [hupd_sum, hg, zero_add]
-      · funext i
+        (univ.filter fun f : Fin ℓ → BitString n => ∑ i ∈ T, f i = 0).card :=
+    Finset.card_bij (fun f _ => Function.update f i₀ (f i₀ + c))
+      (fun f hf => mem_filter.mpr
+        ⟨mem_univ _, by rw [hupd_sum, (mem_filter.mp hf).2, BitString.add_self]⟩)
+      (fun f₁ _ f₂ _ heq => funext fun i => by
         by_cases hi : i = i₀
-        · rw [hi]
-          simp [add_assoc]
-        · simp [Function.update_of_ne hi]
-  have hpart : ∑ c : BitString n,
-      (univ.filter fun f : Fin ℓ → BitString n => ∑ i ∈ T, f i = c).card =
-      Fintype.card (Fin ℓ → BitString n) := by
-    rw [← Finset.card_univ, Finset.card_eq_sum_card_fiberwise (f := fun f : Fin ℓ → BitString n =>
-      ∑ i ∈ T, f i) (t := (univ : Finset (BitString n))) (fun _ _ => mem_univ _)]
-  simp_rw [hfiber, Finset.sum_const, Finset.card_univ, smul_eq_mul] at hpart
-  have hcard1 : Fintype.card (BitString n) = 2 ^ n := by simp [BitString]
-  have hcard2 : Fintype.card (Fin ℓ → BitString n) = (2 ^ n) ^ ℓ := by simp [BitString]
-  rw [hcard1, hcard2] at hpart
+        · subst hi
+          have h0 := congrFun heq i
+          simp only [Function.update_self] at h0
+          simpa only [add_assoc, BitString.add_self, add_zero] using congrArg (· + c) h0
+        · simpa only [Function.update_of_ne hi] using congrFun heq i)
+      (fun g hg => ⟨Function.update g i₀ (g i₀ + c),
+        mem_filter.mpr ⟨mem_univ _, by rw [hupd_sum, (mem_filter.mp hg).2, zero_add]⟩,
+        funext fun i => by by_cases hi : i = i₀ <;> simp [hi, add_assoc]⟩)
+  have hpart := Finset.card_eq_sum_card_fiberwise (s := (univ : Finset (Fin ℓ → BitString n)))
+    (f := fun f => ∑ i ∈ T, f i) (t := (univ : Finset (BitString n))) (fun _ _ => mem_univ _)
+  simp_rw [hfiber, Finset.sum_const, Finset.card_univ, smul_eq_mul, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin] at hpart
   linarith
 
 private theorem choose_two_four_six_le (ℓ : ℕ) :
@@ -221,21 +180,15 @@ private theorem choose_two_four_six_le (ℓ : ℕ) :
   by_cases h0 : ℓ = 0
   · subst h0
     decide
-  · have hℓ1 : 1 ≤ ℓ := Nat.pos_of_ne_zero h0
-    have h2 : Nat.choose ℓ 2 * 2 ≤ ℓ ^ 2 := by
-      calc Nat.choose ℓ 2 * 2 = ℓ.descFactorial 2 := by
-            rw [Nat.descFactorial_eq_factorial_mul_choose]; norm_num [Nat.factorial]; ring
-        _ ≤ ℓ ^ 2 := Nat.descFactorial_le_pow ℓ 2
-    have h4 : Nat.choose ℓ 4 * 24 ≤ ℓ ^ 4 := by
-      calc Nat.choose ℓ 4 * 24 = ℓ.descFactorial 4 := by
-            rw [Nat.descFactorial_eq_factorial_mul_choose]; norm_num [Nat.factorial]; ring
-        _ ≤ ℓ ^ 4 := Nat.descFactorial_le_pow ℓ 4
-    have h6 : Nat.choose ℓ 6 * 720 ≤ ℓ ^ 6 := by
-      calc Nat.choose ℓ 6 * 720 = ℓ.descFactorial 6 := by
-            rw [Nat.descFactorial_eq_factorial_mul_choose]; norm_num [Nat.factorial]; ring
-        _ ≤ ℓ ^ 6 := Nat.descFactorial_le_pow ℓ 6
-    have hp2 : ℓ ^ 2 ≤ ℓ ^ 6 := Nat.pow_le_pow_right hℓ1 (by norm_num)
-    have hp4 : ℓ ^ 4 ≤ ℓ ^ 6 := Nat.pow_le_pow_right hℓ1 (by norm_num)
+  · have hch (k : ℕ) : Nat.choose ℓ k * k.factorial ≤ ℓ ^ k := by
+      rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
+      exact Nat.descFactorial_le_pow ℓ k
+    have h2 := hch 2
+    have h4 := hch 4
+    have h6 := hch 6
+    have hp2 : ℓ ^ 2 ≤ ℓ ^ 6 := Nat.pow_le_pow_right (Nat.pos_of_ne_zero h0) (by norm_num)
+    have hp4 : ℓ ^ 4 ≤ ℓ ^ 6 := Nat.pow_le_pow_right (Nat.pos_of_ne_zero h0) (by norm_num)
+    norm_num [Nat.factorial] at h2 h4 h6
     omega
 
 /-- **Claim 7.5**: under `strongWeightS n ℓ`, the probability that `S` is not good is at most
@@ -593,62 +546,41 @@ private theorem abs_forrelation_sub_expected_le {κ ρ : ℝ} (hρ : 0 ≤ ρ) {
     simp only [E, map_sub, LinearMap.sub_apply, inner_sub_right, Complex.sub_re]
   rw [hE_eq]
   have hsupp : ∀ x x', x ∉ Sfin ∨ x' ∉ Sfin → E x x' = 0 := by
+    have hfalse (z : BitString n) (hz : z ∉ Sfin) : Δ z = false := by
+      cases hdz : Δ z
+      · rfl
+      · exact absurd (Multiset.mem_toFinset.mpr (Sym.mem_coe.mpr
+          (by simpa [symIndicator] using hΔ z hdz))) hz
     intro x x' hnot
-    have hΔ0 : Δ x = false ∨ Δ x' = false := by
-      rcases hnot with hx | hx'
-      · left
-        cases hdx : Δ x with
-        | false => rfl
-        | true =>
-          have hmem : x ∈ s := by simpa [symIndicator] using hΔ x hdx
-          exact absurd (Multiset.mem_toFinset.mpr (Sym.mem_coe.mpr hmem)) hx
-      · right
-        cases hdx' : Δ x' with
-        | false => rfl
-        | true =>
-          have hmem : x' ∈ s := by simpa [symIndicator] using hΔ x' hdx'
-          exact absurd (Multiset.mem_toFinset.mpr (Sym.mem_coe.mpr hmem)) hx'
     simp only [E, Matrix.sub_apply, spectralForrelationMatrix_apply, indicatorProj, diagonal_mul,
       mul_diagonal]
-    rcases hΔ0 with hx | hx'
-    · simp [hx]
-    · simp [hx']
+    rcases hnot with hx | hx'
+    · simp [hfalse x hx]
+    · simp [hfalse x' hx']
   have hentry : ∀ x ∈ Sfin, ∀ x' ∈ Sfin, ‖E x x'‖ ≤ ρ / (ℓ : ℝ) := by
     intro x hx x' hx'
     have hxs : x ∈ s := Sym.mem_coe.mp (Multiset.mem_toFinset.mp hx)
     have hx's : x' ∈ s := Sym.mem_coe.mp (Multiset.mem_toFinset.mp hx')
-    have hSx : symIndicator s x = true := by simp [symIndicator, hxs]
-    have hSx' : symIndicator s x' = true := by simp [symIndicator, hx's]
     simp only [E, Matrix.sub_apply, spectralForrelationMatrix_apply, indicatorProj, diagonal_mul,
-      mul_diagonal, expectedForrelationMatrix_apply, hSx, hSx', Bool.and_self, ↓reduceIte]
-    cases hdx : Δ x <;> cases hdx' : Δ x'
-    · simp only [Bool.and_self, Bool.false_eq_true, ↓reduceIte, zero_mul, mul_zero, sub_self,
-        norm_zero]
-      exact div_nonneg hρ (Nat.cast_nonneg _)
-    · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, zero_mul, mul_one, sub_self,
-        norm_zero]
-      exact div_nonneg hρ (Nat.cast_nonneg _)
-    · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, one_mul, mul_zero, sub_self,
-        norm_zero]
-      exact div_nonneg hρ (Nat.cast_nonneg _)
+      mul_diagonal, expectedForrelationMatrix_apply,
+      show symIndicator s x = true by simp [symIndicator, hxs],
+      show symIndicator s x' = true by simp [symIndicator, hx's], Bool.and_self, ↓reduceIte]
+    cases Δ x <;> cases Δ x'
+    · simp [div_nonneg hρ (Nat.cast_nonneg _)]
+    · simp [div_nonneg hρ (Nat.cast_nonneg _)]
+    · simp [div_nonneg hρ (Nat.cast_nonneg _)]
     · simp only [Bool.and_self, ↓reduceIte, one_mul, mul_one]
-      have hreal :
-          ((((2 : ℝ) ^ n)⁻¹ * ∑ y : BitString n,
-              (if strongUSet u y = true then (1 : ℝ) else 0) * signVal ((x + x') ⬝ᵥ y) : ℝ) : ℂ) -
-            (expectedEntryReal κ n ℓ s x x' : ℂ) =
-          ((forrelationEntryReal x x' u - expectedEntryReal κ n ℓ s x x' : ℝ) : ℂ) := by
-        rw [Complex.ofReal_sub]
-        rfl
-      rw [hreal, Complex.norm_real, Real.norm_eq_abs]
+      rw [show ((((2 : ℝ) ^ n)⁻¹ * ∑ y : BitString n,
+            (if strongUSet u y = true then (1 : ℝ) else 0) * signVal ((x + x') ⬝ᵥ y) : ℝ) : ℂ) -
+          (expectedEntryReal κ n ℓ s x x' : ℂ) =
+          ((forrelationEntryReal x x' u - expectedEntryReal κ n ℓ s x x' : ℝ) : ℂ) from
+        (Complex.ofReal_sub _ _).symm, Complex.norm_real, Real.norm_eq_abs]
       exact hdev x hxs x' hx's
   have hb := abs_re_inner_le_of_entry_le Sfin E (by positivity) hsupp hentry ψ
   rw [hψ, one_pow, mul_one] at hb
-  have hle : ρ / (ℓ : ℝ) * (Sfin.card : ℝ) ≤ ρ := by
-    have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓ
-    calc ρ / (ℓ : ℝ) * (Sfin.card : ℝ)
-        ≤ ρ / (ℓ : ℝ) * (ℓ : ℝ) := by gcongr
-      _ = ρ := div_mul_cancel₀ ρ hℓpos.ne'
-  exact hb.trans hle
+  have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓ
+  exact hb.trans ((mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hSfin_card) (by positivity)).trans_eq
+    (div_mul_cancel₀ ρ hℓpos.ne'))
 
 end EntryConcentration
 
@@ -667,13 +599,23 @@ private theorem re_inner_hadamardN_diagonal_hadamardN {n : ℕ} (d : BitString n
     rw [Matrix.mul_assoc, toEuclideanLin_mul_apply, ← (hadamardN_isHermitian n).eq,
       ← inner_toEuclideanLin_left, (hadamardN_isHermitian n).eq, toEuclideanLin_mul_apply]
   rw [h1, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Complex.re_sum]
+  change _ = ∑ y : BitString n, d y * ‖η.ofLp y‖ ^ 2
   refine Finset.sum_congr rfl fun y _ => ?_
   simp only [Pi.star_apply, Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec_diagonal]
-  have hmul : (d y : ℂ) * η.ofLp y * star (η.ofLp y) =
-      (d y : ℂ) * ((‖η.ofLp y‖ ^ 2 : ℝ) : ℂ) := by
-    rw [mul_assoc, Complex.star_def, Complex.mul_conj', Complex.ofReal_pow]
-  rw [hmul, ← Complex.ofReal_mul, Complex.ofReal_re]
-  rfl
+  rw [show (d y : ℂ) * η.ofLp y * star (η.ofLp y) = ((d y * ‖η.ofLp y‖ ^ 2 : ℝ) : ℂ) by
+    rw [Complex.ofReal_mul, mul_assoc, Complex.star_def, Complex.mul_conj', Complex.ofReal_pow],
+    Complex.ofReal_re]
+
+/-- Quadratic-form reduction for `Π_Δ (H D H) Π_Δ`. -/
+private theorem re_inner_indicatorProj_hadamardN_diagonal {n : ℕ} (Δ : BitString n → Bool)
+    (d : BitString n → ℝ) (ψ : EuclideanSpace ℂ (BitString n)) :
+    (⟪ψ, (indicatorProj Δ * (hadamardN n * diagonal (fun y => (d y : ℂ)) * hadamardN n) *
+        indicatorProj Δ).toEuclideanLin ψ⟫_ℂ).re =
+      ∑ y : BitString n,
+        d y * ‖((hadamardN n).toEuclideanLin ((indicatorProj Δ).toEuclideanLin ψ)).ofLp y‖ ^ 2 := by
+  rw [Matrix.mul_assoc, toEuclideanLin_mul_apply, ← (indicatorProj_isHermitian Δ).eq,
+    ← inner_toEuclideanLin_left, (indicatorProj_isHermitian Δ).eq, toEuclideanLin_mul_apply]
+  exact re_inner_hadamardN_diagonal_hadamardN d _
 
 /-- **Claim 7.8** (PSD sandwich in quadratic-form shape): for any `κ ≥ 0`, `s`, `Δ ⊆ s`, and `ψ`,
 `Re ⟨ψ, Π_Δ A^s Π_Δ ψ⟩ ≤ Re ⟨ψ, Π_Δ M^s Π_Δ ψ⟩ ≤ Re ⟨ψ, Π_Δ B^s Π_Δ ψ⟩`
@@ -701,49 +643,28 @@ private theorem re_inner_psd_sandwich {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ : ℕ) 
     · simp
     · simp [hΔ x hdx]
   have hSΔ : indicatorProj (symIndicator s) * indicatorProj Δ = indicatorProj Δ := by
-    simp only [indicatorProj, diagonal_mul_diagonal]
-    congr 1
-    funext x
-    cases hdx : Δ x
-    · simp
-    · simp [hΔ x hdx]
+    rw [indicatorProj, indicatorProj, diagonal_mul_diagonal]
+    simpa only [indicatorProj, diagonal_mul_diagonal, mul_comm] using hΔS
   have hM : indicatorProj Δ * expectedForrelationMatrix κ n ℓ s * indicatorProj Δ =
       indicatorProj Δ *
         (hadamardN n * diagonal (fun y => ((1 - strongProb κ n ℓ s y : ℝ) : ℂ)) * hadamardN n) *
         indicatorProj Δ := by
     unfold expectedForrelationMatrix
-    calc indicatorProj Δ *
-          (indicatorProj (symIndicator s) *
-            (hadamardN n * diagonal (fun y => ((1 - strongProb κ n ℓ s y : ℝ) : ℂ)) * hadamardN n) *
-            indicatorProj (symIndicator s)) * indicatorProj Δ
-        = (indicatorProj Δ * indicatorProj (symIndicator s)) *
-            (hadamardN n * diagonal (fun y => ((1 - strongProb κ n ℓ s y : ℝ) : ℂ)) * hadamardN n) *
-            (indicatorProj (symIndicator s) * indicatorProj Δ) := by
-          simp only [Matrix.mul_assoc]
-      _ = _ := by rw [hΔS, hSΔ]
-  let φ : EuclideanSpace ℂ (BitString n) := (indicatorProj Δ).toEuclideanLin ψ
-  have hquad (d : BitString n → ℝ) :
-      (⟪ψ, (indicatorProj Δ * (hadamardN n * diagonal (fun y => (d y : ℂ)) * hadamardN n) *
-          indicatorProj Δ).toEuclideanLin ψ⟫_ℂ).re =
-        ∑ y : BitString n, d y * ‖((hadamardN n).toEuclideanLin φ).ofLp y‖ ^ 2 := by
-    rw [Matrix.mul_assoc, toEuclideanLin_mul_apply, ← (indicatorProj_isHermitian Δ).eq,
-      ← inner_toEuclideanLin_left, (indicatorProj_isHermitian Δ).eq, toEuclideanLin_mul_apply]
-    exact re_inner_hadamardN_diagonal_hadamardN d φ
-  rw [hM, hquad dA, hquad (fun y => 1 - strongProb κ n ℓ s y), hquad dB]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (indicatorProj Δ) (indicatorProj (symIndicator s)), hΔS, hSΔ]
+  rw [hM, re_inner_indicatorProj_hadamardN_diagonal, re_inner_indicatorProj_hadamardN_diagonal,
+    re_inner_indicatorProj_hadamardN_diagonal]
   constructor
   · refine Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
     have hsw := Real.exp_neg_le_one_sub_add_sq_div_two
       (mul_nonneg hκ (gammaWeight_nonneg n ℓ s y))
     dsimp only [dA, strongProb]
-    have hsq : (κ * gammaWeight n ℓ s y) ^ 2 = κ ^ 2 * (gammaWeight n ℓ s y) ^ 2 := by ring
-    have hneg : -(κ * gammaWeight n ℓ s y) = -κ * gammaWeight n ℓ s y := by ring
-    rw [hneg] at hsw
-    nlinarith [hsq]
+    rw [show -(κ * gammaWeight n ℓ s y) = -κ * gammaWeight n ℓ s y by ring] at hsw
+    nlinarith [show (κ * gammaWeight n ℓ s y) ^ 2 = κ ^ 2 * (gammaWeight n ℓ s y) ^ 2 by ring]
   · refine Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
     have hsw := Real.add_one_le_exp (-(κ * gammaWeight n ℓ s y))
     dsimp only [dB, strongProb]
-    have hneg : -(κ * gammaWeight n ℓ s y) = -κ * gammaWeight n ℓ s y := by ring
-    rw [hneg] at hsw
+    rw [show -(κ * gammaWeight n ℓ s y) = -κ * gammaWeight n ℓ s y by ring] at hsw
     linarith
 
 /-- For a tuple `f`, `γ_y^{(tupleToSym f)} = ℓ⁻¹ * (∑ i, (-1)^{f i · y})^2`. -/
@@ -784,16 +705,19 @@ private theorem matrixB_fourier_sum {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) (f
       cases f a ⬝ᵥ y <;> cases f b ⬝ᵥ y <;> cases f i ⬝ᵥ y <;> cases f j ⬝ᵥ y <;> rfl
     rw [← hsign]
     ring
-  have horth (z : BitString n) :
-      ∑ y : BitString n, signVal (z ⬝ᵥ y) = if z = 0 then (2 : ℝ) ^ n else 0 := by
+  simp_rw [hgamma, Finset.sum_add_distrib, ← Finset.mul_sum]
+  rw [show ∑ y : BitString n, signVal ((f a + f b) ⬝ᵥ y) =
+      if f a + f b = 0 then (2 : ℝ) ^ n else 0 by
     simpa [signVal] using
-      Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct z (0 : BitString n)
-  simp_rw [hgamma, Finset.sum_add_distrib, ← Finset.mul_sum, horth]
+      Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct (f a + f b) (0 : BitString n)]
   congr 2
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => horth _
+  exact Finset.sum_congr rfl fun j _ => by
+    simpa [signVal] using
+      Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct
+        (f a + f b + f i + f j) (0 : BitString n)
 
 /-- For a good tuple `f` and distinct `a ≠ b`, `f a + f b + f i + f j = 0` iff `{i, j} = {a, b}`.
 -/
@@ -810,43 +734,35 @@ private theorem good_four_sum_iff {n ℓ : ℕ} {f : Fin ℓ → BitString n} (h
     · let T : Finset (Fin ℓ) := symmDiff ({a, b} : Finset (Fin ℓ)) ({i, j} : Finset (Fin ℓ))
       have hTsum : ∑ k ∈ T, f k = 0 := by
         rw [← sum_bitString_eq_iff_sum_symmDiff_eq_zero, Finset.sum_pair hab, Finset.sum_pair hij]
-        have h1 : f a + f b + (f i + f j) = 0 := by rwa [← add_assoc]
-        simpa using congrArg (· + (f i + f j)) h1
+        simpa using congrArg (· + (f i + f j))
+          (show f a + f b + (f i + f j) = 0 by rwa [← add_assoc])
       have hinter : (({a, b} : Finset (Fin ℓ)) ∩ {i, j}).card ≤ 1 := by
         by_contra hgt
-        have hle : (({a, b} : Finset (Fin ℓ)) ∩ {i, j}).card ≤ 2 :=
-          (Finset.card_le_card Finset.inter_subset_left).trans_eq (Finset.card_pair hab)
-        have heq2 : (({a, b} : Finset (Fin ℓ)) ∩ {i, j}).card = 2 := by omega
-        have hsub1 : ({a, b} : Finset (Fin ℓ)) = {i, j} := by
-          have h1 := Finset.eq_of_subset_of_card_le Finset.inter_subset_left
-            (by rw [Finset.card_pair hab, heq2])
-          have h2 := Finset.eq_of_subset_of_card_le Finset.inter_subset_right
-            (by rw [Finset.card_pair hij, heq2])
-          exact h1.symm.trans h2
+        have hle := (Finset.card_le_card
+          (Finset.inter_subset_left (s₂ := ({i, j} : Finset (Fin ℓ))))).trans_eq
+            (Finset.card_pair hab)
+        have hsub1 : ({a, b} : Finset (Fin ℓ)) = {i, j} :=
+          (Finset.eq_of_subset_of_card_le Finset.inter_subset_left
+              (by rw [Finset.card_pair hab]; omega)).symm.trans
+            (Finset.eq_of_subset_of_card_le Finset.inter_subset_right
+              (by rw [Finset.card_pair hij]; omega))
         have ha_mem : a ∈ ({i, j} : Finset (Fin ℓ)) := hsub1 ▸ Finset.mem_insert_self a {b}
         have hb_mem : b ∈ ({i, j} : Finset (Fin ℓ)) :=
           hsub1 ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self b)
         simp only [mem_insert, mem_singleton] at ha_mem hb_mem
         rcases ha_mem with rfl | rfl <;> rcases hb_mem with rfl | rfl <;> tauto
-      have hTcard : T.card = 2 ∨ T.card = 4 := by
-        have h1 := Finset.card_sdiff_add_card_inter ({a, b} : Finset (Fin ℓ)) {i, j}
-        have h2 := Finset.card_sdiff_add_card_inter ({i, j} : Finset (Fin ℓ)) {a, b}
-        rw [Finset.inter_comm {i, j} {a, b}] at h2
-        have h3 : T.card = ({a, b} \ {i, j} : Finset (Fin ℓ)).card +
-            ({i, j} \ {a, b} : Finset (Fin ℓ)).card :=
-          Finset.card_union_of_disjoint disjoint_sdiff_sdiff
-        rw [Finset.card_pair hab] at h1
-        rw [Finset.card_pair hij] at h2
-        omega
-      exact hf T (by rcases hTcard with h2 | h4 <;> [exact Or.inl h2; exact Or.inr (Or.inl h4)])
-        hTsum
-  · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-    · funext r
-      simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor]
-      cases f i r <;> cases f j r <;> rfl
-    · funext r
-      simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor]
-      cases f i r <;> cases f j r <;> rfl
+      have h1 := Finset.card_sdiff_add_card_inter ({a, b} : Finset (Fin ℓ)) {i, j}
+      have h2 := Finset.card_sdiff_add_card_inter ({i, j} : Finset (Fin ℓ)) {a, b}
+      rw [Finset.inter_comm {i, j} {a, b}, Finset.card_pair hij] at h2
+      rw [Finset.card_pair hab] at h1
+      have h3 : T.card = ({a, b} \ {i, j} : Finset (Fin ℓ)).card +
+          ({i, j} \ {a, b} : Finset (Fin ℓ)).card :=
+        Finset.card_union_of_disjoint disjoint_sdiff_sdiff
+      exact hf T (by omega) hTsum
+  · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) <;>
+      exact funext fun r => by
+        simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor]
+        cases f i r <;> cases f j r <;> rfl
 
 /-- For a good tuple `f` and `a, b : Fin ℓ`, `B^s_{f a, f b} = 1/2 + κ/2` if `a = b`, else `κ/ℓ`.
 -/
@@ -863,10 +779,10 @@ private theorem matrixB_apply_good {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) {f 
   have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓ
   by_cases hab : a = b
   · subst hab
-    have hdiag (i j : Fin ℓ) : (f a + f a + f i + f j = 0) ↔ i = j := by
-      refine ⟨fun h => hf.injective ?_, fun h => by simp [h]⟩
-      rw [BitString.add_self, zero_add] at h
-      simpa using congrArg (· + f j) h
+    have hdiag (i j : Fin ℓ) : (f a + f a + f i + f j = 0) ↔ i = j :=
+      ⟨fun h => hf.injective (by
+        rw [BitString.add_self, zero_add] at h
+        simpa using congrArg (· + f j) h), fun h => by simp [h]⟩
     simp_rw [hdiag]
     rw [BitString.add_self, ite_eq_left rfl]
     simp only [↓reduceIte, Finset.sum_ite_eq, mem_univ, Finset.sum_const, Finset.card_univ,
@@ -879,28 +795,14 @@ private theorem matrixB_apply_good {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ) {f 
         (∑ i : Fin ℓ, ∑ j : Fin ℓ, if f a + f b + f i + f j = 0 then (2 : ℝ) ^ n else 0) =
           2 * (2 : ℝ) ^ n := by
       simp_rw [good_four_sum_iff hf hab]
-      have hsplit (i j : Fin ℓ) :
-          (if (i = a ∧ j = b) ∨ (i = b ∧ j = a) then (2 : ℝ) ^ n else 0) =
-            (if i = a ∧ j = b then (2 : ℝ) ^ n else 0) +
-              (if i = b ∧ j = a then (2 : ℝ) ^ n else 0) := by
-        by_cases h1 : i = a ∧ j = b
-        · have h2 : ¬(i = b ∧ j = a) := fun h => hab (h1.1.symm.trans h.1)
-          rw [ite_eq_left (Or.inl h1), ite_eq_left h1, ite_eq_right h2, add_zero]
-        · by_cases h2 : i = b ∧ j = a
-          · rw [ite_eq_left (Or.inr h2), ite_eq_right h1, ite_eq_left h2, zero_add]
-          · rw [ite_eq_right (not_or.mpr ⟨h1, h2⟩), ite_eq_right h1, ite_eq_right h2, add_zero]
-      simp_rw [hsplit, Finset.sum_add_distrib]
-      have hsingle (p q : Fin ℓ) :
-          (∑ i : Fin ℓ, ∑ j : Fin ℓ, if i = p ∧ j = q then (2 : ℝ) ^ n else 0) = (2 : ℝ) ^ n := by
-        rw [Finset.sum_eq_single p]
-        · rw [Finset.sum_eq_single q]
-          · simp
-          · intro j _ hj; simp [hj]
-          · simp
-        · intro i _ hi
-          exact Finset.sum_eq_zero fun j _ => by simp [hi]
-        · simp
-      rw [hsingle a b, hsingle b a]
+      rw [← Fintype.sum_prod_type', show (∑ p : Fin ℓ × Fin ℓ,
+            if (p.1 = a ∧ p.2 = b) ∨ (p.1 = b ∧ p.2 = a) then (2 : ℝ) ^ n else 0) =
+          ∑ p ∈ ({(a, b), (b, a)} : Finset (Fin ℓ × Fin ℓ)), (2 : ℝ) ^ n by
+        rw [← Finset.sum_filter]
+        congr 1
+        ext ⟨i, j⟩
+        simp]
+      rw [Finset.sum_pair (fun h => hab (congrArg Prod.fst h))]
       ring
     rw [hcount]
     field_simp [h2pos.ne', hℓpos.ne']
@@ -1088,36 +990,29 @@ private theorem even_filter_erase_pair {α β : Type*} [DecidableEq α] [Decidab
       · by_cases hkv : k = v
         · exact Or.inr ⟨Or.inr hkv, hkj⟩
         · exact Or.inl ⟨⟨hkv, hku, hkS⟩, hkj⟩
-    · rintro (⟨⟨_, _, hkS⟩, hkj⟩ | ⟨rfl | rfl, hkj⟩)
-      · exact ⟨hkS, hkj⟩
-      · exact ⟨hu, hkj⟩
-      · exact ⟨hv, hkj⟩
+    · rintro (⟨⟨_, _, hkS⟩, hkj⟩ | ⟨rfl | rfl, hkj⟩) <;> exact ⟨by assumption, hkj⟩
   have hdisj : Disjoint (S'.filter fun k => idx k = j)
-      (({u, v} : Finset α).filter fun k => idx k = j) := by
-    rw [Finset.disjoint_left]
-    intro k hk1 hk2
-    simp only [mem_filter, S', mem_erase, mem_insert, mem_singleton] at hk1 hk2
-    tauto
+      (({u, v} : Finset α).filter fun k => idx k = j) :=
+    Finset.disjoint_left.mpr fun k hk1 hk2 => by
+      simp only [mem_filter, S', mem_erase, mem_insert, mem_singleton] at hk1 hk2
+      tauto
   have hc := Finset.card_union_of_disjoint hdisj
   rw [← hsplit] at hc
   have hpair_even : Even (({u, v} : Finset α).filter fun k => idx k = j).card := by
     by_cases hj : idx u = j
-    · have hfull : ({u, v} : Finset α).filter (fun k => idx k = j) = {u, v} := by
+    · rw [show ({u, v} : Finset α).filter (fun k => idx k = j) = {u, v} from by
         ext k
-        simp only [mem_filter, mem_insert, mem_singleton]
-        refine ⟨And.left, fun h => ⟨h, ?_⟩⟩
-        rcases h with rfl | rfl
+        simp only [mem_filter, mem_insert, mem_singleton, and_iff_left_iff_imp]
+        rintro (rfl | rfl)
         · exact hj
-        · exact heq.symm.trans hj
-      rw [hfull, Finset.card_pair huv]
+        · exact heq.symm.trans hj, Finset.card_pair huv]
       exact ⟨1, rfl⟩
-    · have hempty : ({u, v} : Finset α).filter (fun k => idx k = j) = ∅ := by
+    · rw [show ({u, v} : Finset α).filter (fun k => idx k = j) = ∅ from by
         ext k
-        simp only [mem_filter, mem_insert, mem_singleton, notMem_empty, iff_false]
-        rintro ⟨rfl | rfl, hk⟩
-        · exact hj hk
-        · exact hj (heq.trans hk)
-      rw [hempty, Finset.card_empty]
+        simp only [mem_filter, mem_insert, mem_singleton, notMem_empty, iff_false, not_and]
+        rintro (rfl | rfl) h
+        · exact hj h
+        · exact hj (heq.trans h), Finset.card_empty]
       exact ⟨0, rfl⟩
   obtain ⟨m1, hm1⟩ := heven j
   obtain ⟨m2, hm2⟩ := hpair_even
@@ -1129,88 +1024,73 @@ in `validPair6`, so there are at most `15 * ℓ^3` such 6-tuples. -/
 private theorem card_even_six_tuples_le (ℓ : ℕ) :
     (univ.filter fun idx : Fin 6 → Fin ℓ =>
       ∀ j : Fin ℓ, Even (univ.filter fun k : Fin 6 => idx k = j).card).card ≤ 15 * ℓ ^ 3 := by
+  have hex_mate {S : Finset (Fin 6)} {idx : Fin 6 → Fin ℓ} {x : Fin 6} (hx : x ∈ S)
+      (heven : Even (S.filter fun k => idx k = idx x).card) :
+      ∃ y ∈ S, idx y = idx x ∧ y ≠ x := by
+    have hpos : 0 < (S.filter fun k => idx k = idx x).card :=
+      Finset.card_pos.mpr ⟨x, mem_filter.mpr ⟨hx, rfl⟩⟩
+    obtain ⟨m, hm⟩ := heven
+    obtain ⟨y, hy, hyx⟩ := Finset.exists_mem_ne
+      (by omega : 1 < (S.filter fun k => idx k = idx x).card) x
+    exact ⟨y, (mem_filter.mp hy).1, (mem_filter.mp hy).2, hyx⟩
   have hsub :
       (univ.filter fun idx : Fin 6 → Fin ℓ =>
         ∀ j : Fin ℓ, Even (univ.filter fun k : Fin 6 => idx k = j).card) ⊆
       (validPair6 ×ˢ (univ : Finset (Fin 3 → Fin ℓ))).image
         (fun pg => fun k : Fin 6 => pg.2 (mkPairing6 pg.1 k)) := by
     intro idx hidx
-    have heven : ∀ j : Fin ℓ, Even (univ.filter fun k : Fin 6 => idx k = j).card :=
-      (mem_filter.mp hidx).2
-    have hcard0 : 2 ≤ (univ.filter fun k : Fin 6 => idx k = idx 0).card := by
-      have hpos : 0 < (univ.filter fun k : Fin 6 => idx k = idx 0).card :=
-        Finset.card_pos.mpr ⟨0, mem_filter.mpr ⟨mem_univ 0, rfl⟩⟩
-      obtain ⟨m, hm⟩ := heven (idx 0)
-      omega
-    obtain ⟨a, ha_mem, ha0⟩ : ∃ a ∈ univ.filter (fun k : Fin 6 => idx k = idx 0), a ≠ 0 :=
-      Finset.exists_mem_ne (by omega) 0
-    have hia : idx a = idx 0 := (mem_filter.mp ha_mem).2
+    have heven := (mem_filter.mp hidx).2
+    obtain ⟨a, _, hia, ha0⟩ := hex_mate (mem_univ 0) (heven (idx 0))
     let b : Fin 6 := if a = 1 then 2 else 1
     have hb0 : b ≠ 0 := by dsimp only [b]; split_ifs <;> decide
     have hba : b ≠ a := by
-      dsimp only [b]
-      split_ifs with h1
-      · rw [h1]; decide
-      · exact Ne.symm h1
+      by_cases h1 : a = 1
+      · subst h1
+        decide
+      · simp [b, h1, Ne.symm h1]
     let R : Finset (Fin 6) := (univ.erase 0).erase a
     have hbR : b ∈ R := mem_erase.mpr ⟨hba, mem_erase.mpr ⟨hb0, mem_univ b⟩⟩
-    have hevenR : ∀ j : Fin ℓ, Even (R.filter fun k : Fin 6 => idx k = j).card :=
-      even_filter_erase_pair (mem_univ 0) (mem_univ a) ha0.symm hia.symm heven
-    have hcardb : 2 ≤ (R.filter fun k : Fin 6 => idx k = idx b).card := by
-      have hpos : 0 < (R.filter fun k : Fin 6 => idx k = idx b).card :=
-        Finset.card_pos.mpr ⟨b, mem_filter.mpr ⟨hbR, rfl⟩⟩
-      obtain ⟨m, hm⟩ := hevenR (idx b)
-      omega
-    obtain ⟨c, hc_mem, hcb⟩ : ∃ c ∈ R.filter (fun k : Fin 6 => idx k = idx b), c ≠ b :=
-      Finset.exists_mem_ne (by omega) b
-    have hcR : c ∈ R := (mem_filter.mp hc_mem).1
-    have hic : idx c = idx b := (mem_filter.mp hc_mem).2
+    have hevenR := even_filter_erase_pair (mem_univ 0) (mem_univ a) ha0.symm hia.symm heven
+    obtain ⟨c, hcR, hic, hcb⟩ := hex_mate hbR (hevenR (idx b))
     let R' : Finset (Fin 6) := (R.erase b).erase c
     have hR'card : R'.card = 2 := by
-      have hcRb : c ∈ R.erase b := mem_erase.mpr ⟨hcb, hcR⟩
       have hRcard : R.card = 4 := by
         rw [Finset.card_erase_of_mem (mem_erase.mpr ⟨ha0, mem_univ a⟩),
           Finset.card_erase_of_mem (mem_univ 0), Finset.card_univ, Fintype.card_fin]
-      rw [Finset.card_erase_of_mem hcRb, Finset.card_erase_of_mem hbR, hRcard]
+      rw [Finset.card_erase_of_mem (mem_erase.mpr ⟨hcb, hcR⟩), Finset.card_erase_of_mem hbR, hRcard]
     obtain ⟨d, hdR'⟩ := Finset.card_pos.mp (hR'card ▸ (by decide : 0 < 2))
     have hR'eq : ∀ k ∈ R', idx k = idx d := by
-      have hevenR' := even_filter_erase_pair hbR hcR hcb.symm hic.symm hevenR (idx d)
-      have hpos : 0 < (R'.filter fun k : Fin 6 => idx k = idx d).card :=
+      obtain ⟨m, hm⟩ := even_filter_erase_pair hbR hcR hcb.symm hic.symm hevenR (idx d)
+      change (R'.filter fun k => idx k = idx d).card = m + m at hm
+      have hpos : 0 < (R'.filter fun k => idx k = idx d).card :=
         Finset.card_pos.mpr ⟨d, mem_filter.mpr ⟨hdR', rfl⟩⟩
-      have hle : (R'.filter fun k : Fin 6 => idx k = idx d).card ≤ 2 :=
-        hR'card ▸ Finset.card_filter_le _ _
-      obtain ⟨m, hm⟩ := hevenR'
-      change (R'.filter fun k : Fin 6 => idx k = idx d).card = m + m at hm
-      have hfull : (R'.filter fun k : Fin 6 => idx k = idx d) = R' :=
+      have hle : (R'.filter fun k => idx k = idx d).card ≤ 2 := hR'card ▸ Finset.card_filter_le _ _
+      have hfull : (R'.filter fun k => idx k = idx d) = R' :=
         Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _) (by rw [hR'card]; omega)
       intro k hk
       rw [← hfull] at hk
       exact (mem_filter.mp hk).2
-    refine Finset.mem_image.mpr ⟨((a, c), ![idx 0, idx b, idx d]), ?_, ?_⟩
-    · refine Finset.mem_product.mpr ⟨?_, mem_univ _⟩
-      have hc0 : c ≠ 0 := (mem_erase.mp (mem_erase.mp hcR).2).1
-      have hca : c ≠ a := (mem_erase.mp hcR).1
-      exact mem_filter.mpr ⟨mem_univ _, ha0, hc0, hca, hcb⟩
-    · funext k
-      simp only [mkPairing6]
-      by_cases h0a : k = 0 ∨ k = a
-      · rw [ite_eq_left h0a]
-        rcases h0a with rfl | rfl
+    refine Finset.mem_image.mpr ⟨((a, c), ![idx 0, idx b, idx d]),
+      Finset.mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ _, ha0,
+        (mem_erase.mp (mem_erase.mp hcR).2).1, (mem_erase.mp hcR).1, hcb⟩, mem_univ _⟩, ?_⟩
+    funext k
+    simp only [mkPairing6]
+    by_cases h0a : k = 0 ∨ k = a
+    · rw [ite_eq_left h0a]
+      rcases h0a with rfl | rfl
+      · rfl
+      · exact hia.symm
+    · rw [ite_eq_right h0a]
+      push Not at h0a
+      by_cases hbc : k = b ∨ k = c
+      · rw [ite_eq_left hbc]
+        rcases hbc with rfl | rfl
         · rfl
-        · exact hia.symm
-      · rw [ite_eq_right h0a]
-        push Not at h0a
-        by_cases hbc : k = b ∨ k = c
-        · rw [ite_eq_left hbc]
-          rcases hbc with rfl | rfl
-          · rfl
-          · exact hic.symm
-        · rw [ite_eq_right hbc]
-          push Not at hbc
-          have hkR' : k ∈ R' :=
-            mem_erase.mpr ⟨hbc.2, mem_erase.mpr ⟨hbc.1,
-              mem_erase.mpr ⟨h0a.2, mem_erase.mpr ⟨h0a.1, mem_univ k⟩⟩⟩⟩
-          exact (hR'eq k hkR').symm
+        · exact hic.symm
+      · rw [ite_eq_right hbc]
+        push Not at hbc
+        exact (hR'eq k (mem_erase.mpr ⟨hbc.2, mem_erase.mpr ⟨hbc.1,
+          mem_erase.mpr ⟨h0a.2, mem_erase.mpr ⟨h0a.1, mem_univ k⟩⟩⟩⟩)).symm
   calc (univ.filter fun idx : Fin 6 → Fin ℓ =>
         ∀ j : Fin ℓ, Even (univ.filter fun k : Fin 6 => idx k = j).card).card
       ≤ ((validPair6 ×ˢ (univ : Finset (Fin 3 → Fin ℓ))).image
@@ -1238,59 +1118,42 @@ private theorem even_of_sum_six_eq_zero {n ℓ : ℕ} {f : Fin ℓ → BitString
       | succ m ih =>
         rw [succ_nsmul, ih]
         by_cases hm : Odd m
-        · have hm' : ¬Odd (m + 1) := by
-            obtain ⟨r, rfl⟩ := hm
-            exact Nat.not_odd_iff_even.mpr ⟨r + 1, by omega⟩
-          rw [ite_eq_left hm, ite_eq_right hm', BitString.add_self]
-        · have hm' : Odd (m + 1) := by
-            obtain ⟨r, hr⟩ := Nat.not_odd_iff_even.mp hm
-            exact ⟨r, by omega⟩
-          rw [ite_eq_right hm, ite_eq_left hm', zero_add]
+        · rw [ite_eq_left hm, ite_eq_right (Nat.not_odd_iff_even.mpr hm.add_one),
+            BitString.add_self]
+        · rw [ite_eq_right hm, ite_eq_left ((Nat.not_odd_iff_even.mp hm).add_one), zero_add]
     rw [hfib]
     simp_rw [hnsmul]
     rw [← Finset.sum_filter]
+  have htot : ∑ i : Fin ℓ, (univ.filter fun k : Fin 6 => idx k = i).card = 6 := by
+    rw [← Finset.card_eq_sum_card_fiberwise (f := idx) (t := univ) (fun _ _ => mem_univ _),
+      Finset.card_univ, Fintype.card_fin]
   have hTcard_le : T.card ≤ 6 := by
     calc T.card = ∑ _i ∈ T, 1 := by simp
       _ ≤ ∑ i ∈ T, (univ.filter fun k : Fin 6 => idx k = i).card :=
           Finset.sum_le_sum fun i hi => by obtain ⟨r, hr⟩ := (mem_filter.mp hi).2; omega
       _ ≤ ∑ i : Fin ℓ, (univ.filter fun k : Fin 6 => idx k = i).card :=
           Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-      _ = 6 := by
-          rw [← Finset.card_eq_sum_card_fiberwise (f := idx) (t := univ) (fun _ _ => mem_univ _),
-            Finset.card_univ, Fintype.card_fin]
+      _ = 6 := htot
   have hTcard_even : Even T.card := by
-    have htot : ∑ i : Fin ℓ, (univ.filter fun k : Fin 6 => idx k = i).card = 6 := by
-      rw [← Finset.card_eq_sum_card_fiberwise (f := idx) (t := univ) (fun _ _ => mem_univ _),
-        Finset.card_univ, Fintype.card_fin]
     have hmod : (∑ i : Fin ℓ, (univ.filter fun k : Fin 6 => idx k = i).card) % 2 = T.card % 2 := by
-      have hpart :
-          ∑ i : Fin ℓ, (univ.filter fun k : Fin 6 => idx k = i).card =
-            (∑ i ∈ T, (univ.filter fun k : Fin 6 => idx k = i).card) +
-              ∑ i ∈ univ \ T, (univ.filter fun k : Fin 6 => idx k = i).card :=
-        (Finset.sum_add_sum_compl T _).symm
-      rw [hpart, Nat.add_mod, Finset.sum_nat_mod T, Finset.sum_nat_mod (univ \ T)]
-      have h1 : (∑ i ∈ T, (univ.filter fun k : Fin 6 => idx k = i).card % 2) = T.card := by
-        calc ∑ i ∈ T, (univ.filter fun k : Fin 6 => idx k = i).card % 2
-            = ∑ _i ∈ T, 1 := Finset.sum_congr rfl fun i hi => Nat.odd_iff.mp (mem_filter.mp hi).2
-          _ = T.card := by simp
-      have h2 : (∑ i ∈ univ \ T, (univ.filter fun k : Fin 6 => idx k = i).card % 2) = 0 := by
-        refine Finset.sum_eq_zero fun i hi => ?_
-        have hnot : ¬Odd (univ.filter fun k : Fin 6 => idx k = i).card := fun ho =>
-          (mem_sdiff.mp hi).2 (mem_filter.mpr ⟨mem_univ i, ho⟩)
-        exact Nat.even_iff.mp (Nat.not_odd_iff_even.mp hnot)
-      rw [h1, h2, Nat.zero_mod, add_zero, Nat.mod_mod]
+      rw [← Finset.sum_add_sum_compl T, Nat.add_mod, Finset.sum_nat_mod T, Finset.sum_nat_mod Tᶜ,
+        show (∑ i ∈ T, (univ.filter fun k : Fin 6 => idx k = i).card % 2) = T.card from by
+          rw [Finset.sum_congr rfl fun i hi => Nat.odd_iff.mp (mem_filter.mp hi).2,
+            Finset.sum_const, smul_eq_mul, mul_one],
+        show (∑ i ∈ Tᶜ, (univ.filter fun k : Fin 6 => idx k = i).card % 2) = 0 from
+          Finset.sum_eq_zero fun i hi =>
+            Nat.even_iff.mp (Nat.not_odd_iff_even.mp fun ho =>
+              (mem_compl.mp hi) (mem_filter.mpr ⟨mem_univ i, ho⟩)),
+        Nat.zero_mod, add_zero, Nat.mod_mod]
     rw [htot] at hmod
     exact Nat.even_iff.mpr (by omega)
   have hTempty : T = ∅ := by
     by_contra hne
     have hpos : 0 < T.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hne)
     obtain ⟨m, hm⟩ := hTcard_even
-    have h246 : T.card = 2 ∨ T.card = 4 ∨ T.card = 6 := by omega
-    exact hf T h246 (hTsum.trans hsum)
+    exact hf T (by omega) (hTsum.trans hsum)
   by_contra hnot
-  have hjT : j ∈ T := mem_filter.mpr ⟨mem_univ j, Nat.not_even_iff_odd.mp hnot⟩
-  rw [hTempty] at hjT
-  exact notMem_empty j hjT
+  exact notMem_empty j (hTempty ▸ mem_filter.mpr ⟨mem_univ j, Nat.not_even_iff_odd.mp hnot⟩)
 
 /-- Uniform superposition `|S⟩ = ℓ^{-1/2} ∑_{x ∈ S} |x⟩` over the support of a multiset `s`. -/
 private noncomputable def uniformSupportState {n ℓ : ℕ} (s : Sym (BitString n) ℓ) :
@@ -1390,14 +1253,15 @@ private theorem sum_gammaWeight_cubed_le {n ℓ : ℕ} (hℓ : 0 < ℓ) {f : Fin
             (((2 : ℝ) ^ n)⁻¹ * ((ℓ : ℝ)⁻¹ * (∑ i : Fin ℓ, signVal (f i ⬝ᵥ y)) ^ 2))
           = ((ℓ : ℝ) ^ 3)⁻¹ * ((2 : ℝ) ^ n)⁻¹ * (∑ i : Fin ℓ, signVal (f i ⬝ᵥ y)) ^ 6 := by ring
         _ = _ := by rw [hpow6]
-    have horth (z : BitString n) :
-        ∑ y : BitString n, signVal (z ⬝ᵥ y) = if z = 0 then (2 : ℝ) ^ n else 0 := by
-      simpa [signVal] using
-        Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct z (0 : BitString n)
     simp_rw [hterm, ← Finset.mul_sum]
     rw [Finset.sum_comm]
-    simp_rw [horth]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+    have hsum_y (idx : Fin 6 → Fin ℓ) :
+        ∑ y : BitString n, signVal ((∑ k : Fin 6, f (idx k)) ⬝ᵥ y) =
+          if ∑ k : Fin 6, f (idx k) = 0 then (2 : ℝ) ^ n else 0 := by
+      simpa [signVal] using
+        Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct
+          (∑ k : Fin 6, f (idx k)) (0 : BitString n)
+    simp_rw [hsum_y, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
     field_simp [h2pos.ne', hℓpos.ne']
   rw [hsum6]
   have hcard6 : (univ.filter fun idx : Fin 6 → Fin ℓ => ∑ k : Fin 6, f (idx k) = 0).card ≤
@@ -1408,10 +1272,7 @@ private theorem sum_gammaWeight_cubed_le {n ℓ : ℕ} (hℓ : 0 < ℓ) {f : Fin
   have hcard6_r :
       ((univ.filter fun idx : Fin 6 → Fin ℓ => ∑ k : Fin 6, f (idx k) = 0).card : ℝ) ≤
         15 * (ℓ : ℝ) ^ 3 := by exact_mod_cast hcard6
-  calc ((ℓ : ℝ) ^ 3)⁻¹ *
-        ((univ.filter fun idx : Fin 6 → Fin ℓ => ∑ k : Fin 6, f (idx k) = 0).card : ℝ)
-      ≤ ((ℓ : ℝ) ^ 3)⁻¹ * (15 * (ℓ : ℝ) ^ 3) := mul_le_mul_of_nonneg_left hcard6_r (by positivity)
-    _ = 15 := by field_simp [hℓpos.ne']
+  exact (mul_le_mul_of_nonneg_left hcard6_r (by positivity)).trans_eq (by field_simp [hℓpos.ne'])
 
 /-- Exact value of `⟨S|B^s|S⟩ = (1 + 3κ) / 2 - κ / ℓ` on a good tuple `f`. -/
 private theorem re_inner_matrixB_uniformSupportState {κ : ℝ} {n ℓ : ℕ} (hℓ : 0 < ℓ)
@@ -1425,28 +1286,20 @@ private theorem re_inner_matrixB_uniformSupportState {κ : ℝ} {n ℓ : ℕ} (h
       (1 + 3 * κ) / 2 - κ / (ℓ : ℝ) := by
   intro dB
   have hℓpos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓ
-  rw [re_inner_matrixB_eq hℓ hf (symIndicator (tupleToSym f)) (fun _ h => h)]
-  have hSfin := support_filter_eq_image f
-  rw [hSfin]
+  rw [re_inner_matrixB_eq hℓ hf (symIndicator (tupleToSym f)) (fun _ h => h),
+    support_filter_eq_image]
+  have hpt (x : BitString n) (hx : x ∈ univ.image f) :
+      (uniformSupportState (tupleToSym f)).ofLp x = (((Real.sqrt (ℓ : ℝ))⁻¹ : ℝ) : ℂ) := by
+    rw [← support_filter_eq_image] at hx
+    simp [uniformSupportState, (mem_filter.mp hx).2]
   have hnorm_sum :
       ∑ x ∈ univ.image f, ‖(uniformSupportState (tupleToSym f)).ofLp x‖ ^ 2 = 1 := by
-    have hpt (x : BitString n) (hx : x ∈ univ.image f) :
-        ‖(uniformSupportState (tupleToSym f)).ofLp x‖ ^ 2 = (ℓ : ℝ)⁻¹ := by
-      have hmem : x ∈ univ.filter fun z : BitString n => symIndicator (tupleToSym f) z = true :=
-        hSfin.symm ▸ hx
-      have hfx : symIndicator (tupleToSym f) x = true := (mem_filter.mp hmem).2
-      simp only [uniformSupportState, hfx, ↓reduceIte, Complex.norm_real, Real.norm_eq_abs,
-        sq_abs, inv_pow, Real.sq_sqrt hℓpos.le]
-    rw [Finset.sum_congr rfl hpt, Finset.sum_const, Finset.card_image_of_injective _ hf.injective,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_inv_cancel₀ hℓpos.ne']
+    rw [Finset.sum_congr rfl fun x hx => by
+        rw [hpt x hx, Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt hℓpos.le],
+      Finset.sum_const, Finset.card_image_of_injective _ hf.injective, Finset.card_univ,
+      Fintype.card_fin, nsmul_eq_mul, mul_inv_cancel₀ hℓpos.ne']
   have hsum_val :
       ‖∑ x ∈ univ.image f, (uniformSupportState (tupleToSym f)).ofLp x‖ ^ 2 = (ℓ : ℝ) := by
-    have hpt (x : BitString n) (hx : x ∈ univ.image f) :
-        (uniformSupportState (tupleToSym f)).ofLp x = (((Real.sqrt (ℓ : ℝ))⁻¹ : ℝ) : ℂ) := by
-      have hmem : x ∈ univ.filter fun z : BitString n => symIndicator (tupleToSym f) z = true :=
-        hSfin.symm ▸ hx
-      have hfx : symIndicator (tupleToSym f) x = true := (mem_filter.mp hmem).2
-      simp [uniformSupportState, hfx]
     rw [Finset.sum_congr rfl hpt, Finset.sum_const, Finset.card_image_of_injective _ hf.injective,
       Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← Complex.ofReal_natCast,
       ← Complex.ofReal_mul, Complex.norm_real, Real.norm_eq_abs, sq_abs, mul_pow, inv_pow,
@@ -1476,28 +1329,16 @@ private theorem exists_unit_re_inner_matrixA_ge {κ : ℝ} (hκ0 : 0 ≤ κ) {n 
     simp only [indicatorProj, Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec_diagonal, ψ,
       uniformSupportState]
     cases symIndicator (tupleToSym f) x <;> simp
-  have hquad (d : BitString n → ℝ) :
-      (⟪ψ, (indicatorProj (symIndicator (tupleToSym f)) *
-        (hadamardN n * diagonal (fun y => (d y : ℂ)) * hadamardN n) *
-        indicatorProj (symIndicator (tupleToSym f))).toEuclideanLin ψ⟫_ℂ).re =
-      ∑ y : BitString n, d y * ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2 := by
-    rw [Matrix.mul_assoc, toEuclideanLin_mul_apply, ← (indicatorProj_isHermitian _).eq,
-      ← inner_toEuclideanLin_left, (indicatorProj_isHermitian _).eq, toEuclideanLin_mul_apply,
-      hProjψ]
-    exact re_inner_hadamardN_diagonal_hadamardN d ψ
   have hBval := re_inner_matrixB_uniformSupportState (κ := κ) hℓ hf
   dsimp only at hBval
-  rw [hquad dA]
-  rw [hquad (fun y => 1 / 2 + κ / 2 * gammaWeight n ℓ (tupleToSym f) y)] at hBval
-  have hsplit :
-      ∑ y : BitString n, dA y * ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2 =
-        (∑ y : BitString n, (1 / 2 + κ / 2 * gammaWeight n ℓ (tupleToSym f) y) *
-            ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2) -
-        (κ ^ 2 / 4) *
-          ∑ y : BitString n, (gammaWeight n ℓ (tupleToSym f) y) ^ 2 *
-            ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2 := by
-    simp only [dA, sub_mul, Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum]
-  rw [hsplit, hBval]
+  rw [re_inner_indicatorProj_hadamardN_diagonal, hProjψ] at hBval ⊢
+  rw [show ∑ y : BitString n, dA y * ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2 =
+      (∑ y : BitString n, (1 / 2 + κ / 2 * gammaWeight n ℓ (tupleToSym f) y) *
+          ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2) -
+      (κ ^ 2 / 4) *
+        ∑ y : BitString n, (gammaWeight n ℓ (tupleToSym f) y) ^ 2 *
+          ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2 by
+    simp only [dA, sub_mul, Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum], hBval]
   have hcubic :
       ∑ y : BitString n, (gammaWeight n ℓ (tupleToSym f) y) ^ 2 *
           ‖((hadamardN n).toEuclideanLin ψ).ofLp y‖ ^ 2 ≤ 15 := by
@@ -1505,9 +1346,8 @@ private theorem exists_unit_re_inner_matrixA_ge {κ : ℝ} (hκ0 : 0 ≤ κ) {n 
     simp_rw [norm_sq_hadamardN_uniformSupportState hℓ hf.injective]
     exact sum_gammaWeight_cubed_le hℓ hf
   have hκℓ : κ / (ℓ : ℝ) ≤ 5 * κ / (ℓ : ℝ) := by
-    have h0 : 0 ≤ κ / (ℓ : ℝ) := by positivity
     rw [mul_div_assoc]
-    linarith
+    linarith [div_nonneg hκ0 (Nat.cast_nonneg ℓ)]
   nlinarith [sq_nonneg κ]
 
 end PSDSandwich

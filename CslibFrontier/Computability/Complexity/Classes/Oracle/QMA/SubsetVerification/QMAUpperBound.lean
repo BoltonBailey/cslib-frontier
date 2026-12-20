@@ -64,51 +64,20 @@ noncomputable def fourCopyWitness {n : ℕ} (S : Finset (Fin n → Bool)) : Qubi
 theorem norm_fourCopyWitness {n : ℕ} {S : Finset (Fin n → Bool)}
     (hS : S.Nonempty) :
     ‖fourCopyWitness S‖ = 1 := by
-  obtain rfl | hn := Nat.eq_zero_or_pos n
-  · have hsq : ‖fourCopyWitness S‖ ^ 2 = 1 := by
-      rw [EuclideanSpace.norm_sq_eq]
-      have h1 : ∑ x : Fin 0 → Bool, ‖(subsetState S).ofLp x‖ ^ 2 = 1 := by
-        rw [← EuclideanSpace.norm_sq_eq, norm_subsetState hS, one_pow]
-      have hval : ‖(subsetState S).ofLp Fin.elim0‖ ^ 2 = 1 := by
-        rwa [Fintype.sum_eq_single Fin.elim0
-          (fun x hx => absurd (funext fun i => i.elim0) hx)] at h1
-      have hval' : ∀ z : Fin (4 * 0) → Bool, ‖(fourCopyWitness S).ofLp z‖ ^ 2 = 1 := fun z => by
-        rw [fourCopyWitness, WithLp.ofLp_toLp, norm_prod, ← Finset.prod_pow]
-        refine Finset.prod_eq_one fun r _ => ?_
-        have hfun : (fun i : Fin 0 => z ⟨r.val * 0 + i.val, by omega⟩) = Fin.elim0 :=
-          funext fun i => i.elim0
-        rw [hfun]
-        exact hval
-      simp only [hval', Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-        mul_zero, pow_zero, nsmul_eq_mul, Nat.cast_one, mul_one]
-    nlinarith [norm_nonneg (fourCopyWitness S)]
   let eqv : (Fin (4 * n) → Bool) ≃ (Fin 4 → Fin n → Bool) :=
-    { toFun := fun z r i => z ⟨r.val * n + i.val, by
-        have : r.val * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-        omega⟩
-      invFun := fun f j =>
-        f ⟨j.val / n, Nat.div_lt_of_lt_mul (by linarith [j.isLt])⟩ ⟨j.val % n, Nat.mod_lt j.val hn⟩
-      left_inv := fun z => by
-        funext j
-        exact congrArg z (Fin.ext (by
-          dsimp only
-          have := Nat.div_add_mod j.val n
-          linarith [mul_comm (j.val / n) n]))
-      right_inv := fun f => by
-        funext r i
-        have hdiv : (r.val * n + i.val) / n = r.val := by
-          rw [mul_comm, Nat.mul_add_div hn, Nat.div_eq_of_lt i.isLt, add_zero]
-        have hmod : (r.val * n + i.val) % n = i.val := by
-          rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt]
-        simp only [hdiv, hmod, Fin.eta] }
+    (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl Bool)).trans
+      (Equiv.curry (Fin 4) (Fin n) Bool)
   have hsq : ‖fourCopyWitness S‖ ^ 2 = 1 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    have hre := Fintype.sum_equiv eqv
-      (fun z => ‖(fourCopyWitness S).ofLp z‖ ^ 2)
-      (fun f : Fin 4 → Fin n → Bool => ∏ r : Fin 4, ‖(subsetState S).ofLp (f r)‖ ^ 2)
-      (fun z => by
-        simp only [fourCopyWitness, eqv, Equiv.coe_fn_mk, norm_prod, Finset.prod_pow])
-    rw [hre,
+    rw [EuclideanSpace.norm_sq_eq,
+      Fintype.sum_equiv eqv _
+        (fun f : Fin 4 → Fin n → Bool => ∏ r : Fin 4, ‖(subsetState S).ofLp (f r)‖ ^ 2)
+        (fun z => by
+          simp only [fourCopyWitness, norm_prod, ← Finset.prod_pow]
+          refine Finset.prod_congr rfl fun r _ =>
+            congrArg (fun v => ‖(subsetState S).ofLp v‖ ^ 2) (funext fun i =>
+              congrArg z (Fin.ext (by
+                change r.val * n + i.val = i.val + n * r.val
+                ring)))),
       ← Fintype.prod_sum (fun (_ : Fin 4) (x : Fin n → Bool) => ‖(subsetState S).ofLp x‖ ^ 2)]
     have h1 : ∑ x : Fin n → Bool, ‖(subsetState S).ofLp x‖ ^ 2 = 1 := by
       rw [← EuclideanSpace.norm_sq_eq, norm_subsetState hS, one_pow]
@@ -157,36 +126,14 @@ theorem preimageVerifier_acceptProb_eq_of_len {V : UniformUnitaryOracleVerifierF
           (embedState (verifierWitnessEmb n) (inputState (10 * n + 18) x) ψ))
         (accepting (10 * n + 18)) := by
   subst hlen
-  unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-    UniformUnitaryOracleVerifierFamily.initialState UniformUnitaryOracleVerifierFamily.witnessQubits
-  have haux :
-      ∀ (D : UnitaryOracleCircuitDescription)
-        (hD : D = { width := 10 * x.length + 18, witnessLength := 4 * x.length,
-                    instructions := preimageVerifierInstructions x.length })
-        (hwf : D.WellFormed x.length) (w' : Qubits D.witnessLength)
-        (hw' : ∀ z : Fin (4 * x.length) → Bool, ψ.ofLp z = w'.ofLp (z ∘ Fin.cast (by rw [hD]))),
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
-            (embedState (blockEmb x.length hwf.input_le) (inputState D.width x) w'))
-          (accepting D.width) =
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit (10 * x.length + 18) U
-              (preimageVerifierInstructions x.length)).eval
-            (embedState (verifierWitnessEmb x.length) (inputState (10 * x.length + 18) x) ψ))
-          (accepting (10 * x.length + 18)) := by
-    intro D hD hwf w' hw'
-    subst hD
-    have hweq : w' = ψ := by
-      ext z
-      exact (hw' z).symm
-    rw [hweq]
-    rfl
-  exact haux (V.description x.length)
-    (by
-      rw [hV]
-      unfold preimageVerifierDesc
-      rw [ite_eq_right (by omega), ite_eq_right (by omega)])
-    (V.wellFormed x.length) w hψ
+  have hD : V.description x.length =
+      { width := 10 * x.length + 18, witnessLength := 4 * x.length,
+        instructions := preimageVerifierInstructions x.length } := by
+    rw [hV, preimageVerifierDesc, ite_eq_right (by omega), ite_eq_right (by omega)]
+  rw [V.acceptProb_eq_of_description_eq U x _ hD w,
+    show (WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (congrArg (·.witnessLength) hD))) = ψ from
+      by ext z; exact (hψ z).symm]
+  rfl
 
 theorem preimagePrefix_bit_false {n : ℕ} {x : List Bool} (hx : x.length = n)
     (ψ : Qubits (4 * n)) (j : Fin (10 * n + 18)) (hj : 6 * n < j.val) :
@@ -198,16 +145,13 @@ theorem preimagePrefix_bit_false {n : ℕ} {x : List Bool} (hx : x.length = n)
   rw [embedState_apply]
   split_ifs with hagree
   · exfalso
-    have hnot : ∀ i : Fin (4 * n), verifierWitnessEmb n i ≠ j := fun i hi => by
+    have h1 := hagree j fun i hi => by
       have hv := congrArg Fin.val hi
       simp only [verifierWitnessEmb, blockEmb_apply_val] at hv
       omega
-    have h1 := hagree j hnot
-    have h2 := hhigh j.val (by omega)
-    rw [readBit_of_lt _ j.isLt] at h2
-    have h2' : verifierPrefixState n x j = false := by
-      simpa only [verifierPrefixState, Fin.eta] using h2
-    rw [h1, h2'] at hzj
+    have h2 : verifierPrefixState n x j = false := by
+      simpa only [verifierPrefixState, readBit_of_lt _ j.isLt, Fin.eta] using hhigh j.val (by omega)
+    rw [h1, h2] at hzj
     cases hzj
   · rfl
 
@@ -227,20 +171,17 @@ theorem preimagePrefix_bit_6n {n : ℕ} {x : List Bool} (hx : x.length = n)
   intro z hzj
   obtain ⟨h6n_raw, _, _⟩ := GateCode.classicalRun_checkAllTrueCodes
     (W := 10 * n + 18) (offset := 5 * n) (by omega) (by omega) x hx
-  have h56 : 5 * n + n = 6 * n := by omega
-  have h6n : readBit (verifierPrefixState n x) (6 * n) = x.all id := by
-    simpa only [verifierPrefixState, h56] using h6n_raw
   rw [embedState_apply]
   split_ifs with hagree
   · exfalso
-    have hnot : ∀ i : Fin (4 * n), verifierWitnessEmb n i ≠ ⟨6 * n, by omega⟩ := fun i hi => by
+    have h1 := hagree ⟨6 * n, by omega⟩ fun i hi => by
       have hv := congrArg Fin.val hi
       simp only [verifierWitnessEmb, blockEmb_apply_val] at hv
       omega
-    have h1 := hagree ⟨6 * n, by omega⟩ hnot
-    rw [hb, readBit_of_lt _ (by omega : 6 * n < 10 * n + 18)] at h6n
-    have h6n' : verifierPrefixState n x ⟨6 * n, by omega⟩ = b := h6n
-    rw [h1, h6n'] at hzj
+    have h6n : verifierPrefixState n x ⟨6 * n, by omega⟩ = b := by
+      simpa only [verifierPrefixState, show 5 * n + n = 6 * n by omega,
+        readBit_of_lt _ (by omega : 6 * n < 10 * n + 18), hb] using h6n_raw
+    rw [h1, h6n] at hzj
     cases b <;> cases hzj
   · rfl
 
@@ -314,93 +255,75 @@ theorem fourCopyWitness_slice_eq_smul {n r : ℕ} (hr : r < 4)
       copyWitnessSlice hr (embedState (verifierWitnessEmb n) s₁ (fourCopyWitness S)) ext =
         c • preimageState σ := by
   let e4 := verifierWitnessEmb n
-  have hpre_eq : preimageState σ = subsetState S := by rw [preimageState, hpre]
-  rw [hpre_eq]
-  have hr_mul (k : ℕ) (hk : k < 4) : k * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
-  by_cases hag : ∀ j : Fin (10 * n + 18), (¬∃ i : Fin (4 * n), e4 i = j) →
-      (splitEquiv (copyWitnessEmb n r hr)).symm (fun _ => false, ext) j = s₁ j
-  · -- Matching external bits: factor out the product of the other three witness copies.
-    refine ⟨∏ r' ∈ (univ : Finset (Fin 4)).erase ⟨r, hr⟩,
-      (subsetState S).ofLp (fun i : Fin n =>
-        (splitEquiv (copyWitnessEmb n r hr)).symm (fun _ => false, ext)
-          ⟨n + r'.val * n + i.val, by
-            have := hr_mul r'.val r'.isLt
-            omega⟩), ?_⟩
-    ext x'
-    simp only [copyWitnessSlice, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, embedState_apply]
-    have hagree' : AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (x', ext)) s₁ := by
-      intro j hj
+  rw [show preimageState σ = subsetState S by rw [preimageState, hpre]]
+  have hlt4 (k : ℕ) (hk : k < 4) (i : Fin n) : k * n + i.val < 4 * n := by
+    have : k * n ≤ 3 * n := Nat.mul_le_mul_right n (by omega)
+    omega
+  have hltW (k : ℕ) (hk : k < 4) (i : Fin n) : n + k * n + i.val < 10 * n + 18 := by
+    have := hlt4 k hk i
+    omega
+  have hagree_eq (x₁ x₂ : Fin n → Bool) :
+      AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (x₁, ext)) s₁ ↔
+        AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (x₂, ext)) s₁ := by
+    have hstep (a b : Fin n → Bool)
+        (h : AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (a, ext)) s₁) :
+        AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (b, ext)) s₁ := fun j hj => by
       have hj_not : ¬∃ i : Fin n, copyWitnessEmb n r hr i = j := by
         rintro ⟨i, rfl⟩
-        apply hj ⟨r * n + i.val, by
-          have := hr_mul r hr
-          omega⟩
-        apply Fin.ext
-        simp only [e4, verifierWitnessEmb, copyWitnessEmb, blockEmb_apply_val]
-        omega
+        exact hj ⟨r * n + i.val, hlt4 r hr i⟩
+          (Fin.ext (by
+            simp only [e4, verifierWitnessEmb, copyWitnessEmb, blockEmb_apply_val]
+            omega))
       rw [splitEquiv_symm_apply_of_not _ _ _ j hj_not]
-      have h := hag j (fun ⟨i, hi⟩ => hj i hi)
-      rwa [splitEquiv_symm_apply_of_not _ _ _ j hj_not] at h
-    rw [ite_eq_left hagree']
-    simp only [fourCopyWitness, Function.comp_apply]
+      simpa only [splitEquiv_symm_apply_of_not _ _ _ j hj_not] using h j hj
+    exact ⟨hstep x₁ x₂, hstep x₂ x₁⟩
+  by_cases hag : AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (fun _ => false, ext)) s₁
+  · refine ⟨∏ r' ∈ (univ : Finset (Fin 4)).erase ⟨r, hr⟩,
+      (subsetState S).ofLp (fun i : Fin n =>
+        (splitEquiv (copyWitnessEmb n r hr)).symm (fun _ => false, ext)
+          ⟨n + r'.val * n + i.val, hltW r'.val r'.isLt i⟩), ?_⟩
+    ext x'
+    have hag' : AgreeOff (verifierWitnessEmb n)
+        ((splitEquiv (copyWitnessEmb n r hr)).symm (x', ext)) s₁ := (hagree_eq x' _).mpr hag
+    simp only [copyWitnessSlice, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, embedState_apply,
+      ite_eq_left hag', fourCopyWitness, Function.comp_apply]
     rw [← Finset.mul_prod_erase univ _ (mem_univ (⟨r, hr⟩ : Fin 4)), mul_comm]
     congr 1
-    · refine Finset.prod_congr rfl fun r' hr' => ?_
+    · refine Finset.prod_congr rfl fun r' hr' => congrArg (subsetState S).ofLp (funext fun i => ?_)
       have hrne : r'.val ≠ r := fun h => (Finset.mem_erase.mp hr').1 (Fin.ext h)
-      refine congrArg (subsetState S).ofLp (funext fun i => ?_)
-      have hidx : e4 ⟨r'.val * n + i.val, by
-            have := hr_mul r'.val r'.isLt
-            omega⟩ =
-          ⟨n + r'.val * n + i.val, by
-            have := hr_mul r'.val r'.isLt
-            omega⟩ := by
+      have hidx : e4 ⟨r'.val * n + i.val, hlt4 r'.val r'.isLt i⟩ =
+          ⟨n + r'.val * n + i.val, hltW r'.val r'.isLt i⟩ := by
         apply Fin.ext
         simp only [e4, verifierWitnessEmb, blockEmb_apply_val]
         omega
-      rw [hidx]
       have hnot : ¬∃ k : Fin n, copyWitnessEmb n r hr k =
-          ⟨n + r'.val * n + i.val, by
-            have := hr_mul r'.val r'.isLt
-            omega⟩ := by
+          ⟨n + r'.val * n + i.val, hltW r'.val r'.isLt i⟩ := by
         rintro ⟨k, hk⟩
         have hval := congrArg Fin.val hk
         simp only [copyWitnessEmb, blockEmb_apply_val] at hval
+        have hk_lt := k.isLt
+        have hi_lt := i.isLt
         rcases lt_or_gt_of_ne hrne with hlt | hgt
-        · have : (r'.val + 1) * n ≤ r * n := Nat.mul_le_mul_right n (by omega)
-          have : r'.val * n + n ≤ r * n := by linarith
+        · have hle : (r'.val + 1) * n ≤ r * n := Nat.mul_le_mul_right n (by omega)
+          rw [Nat.add_mul, Nat.one_mul] at hle
           omega
-        · have : (r + 1) * n ≤ r'.val * n := Nat.mul_le_mul_right n (by omega)
-          have : r * n + n ≤ r'.val * n := by linarith
+        · have hle : (r + 1) * n ≤ r'.val * n := Nat.mul_le_mul_right n (by omega)
+          rw [Nat.add_mul, Nat.one_mul] at hle
           omega
-      rw [splitEquiv_symm_apply_of_not _ _ _ _ hnot, splitEquiv_symm_apply_of_not _ _ _ _ hnot]
+      rw [hidx, splitEquiv_symm_apply_of_not _ _ _ _ hnot,
+        splitEquiv_symm_apply_of_not _ _ _ _ hnot]
     · refine congrArg (subsetState S).ofLp (funext fun i => ?_)
-      have hidx : e4 ⟨r * n + i.val, by
-            have := hr_mul r hr
-            omega⟩ = copyWitnessEmb n r hr i := by
+      have hidx : e4 ⟨r * n + i.val, hlt4 r hr i⟩ = copyWitnessEmb n r hr i := by
         apply Fin.ext
         simp only [e4, verifierWitnessEmb, copyWitnessEmb, blockEmb_apply_val]
         omega
       rw [hidx, splitEquiv_symm_apply_wire]
-  · -- Mismatched external bits: the entire slice is identically zero.
-    refine ⟨0, ?_⟩
+  · refine ⟨0, ?_⟩
     ext x'
-    simp only [copyWitnessSlice, zero_smul, WithLp.ofLp_zero, Pi.zero_apply, embedState_apply]
-    have hdis' : ¬AgreeOff e4 ((splitEquiv (copyWitnessEmb n r hr)).symm (x', ext)) s₁ := by
-      intro hagree'
-      apply hag
-      intro j hj
-      have hj_not : ¬∃ i : Fin n, copyWitnessEmb n r hr i = j := by
-        rintro ⟨i, rfl⟩
-        apply hj ⟨⟨r * n + i.val, by
-            have := hr_mul r hr
-            omega⟩, by
-          apply Fin.ext
-          simp only [e4, verifierWitnessEmb, copyWitnessEmb, blockEmb_apply_val]
-          omega⟩
-      rw [splitEquiv_symm_apply_of_not _ _ _ j hj_not]
-      have h := hagree' j (fun i hi => hj ⟨i, hi⟩)
-      rwa [splitEquiv_symm_apply_of_not _ _ _ j hj_not] at h
-    rw [ite_eq_right hdis']
+    have hnag' : ¬AgreeOff (verifierWitnessEmb n)
+        ((splitEquiv (copyWitnessEmb n r hr)).symm (x', ext)) s₁ := mt (hagree_eq x' _).mp hag
+    simp only [copyWitnessSlice, zero_smul, WithLp.ofLp_zero, Pi.zero_apply, embedState_apply,
+      ite_eq_right hnag']
 
 /-- A single placed gate acting disjointly from copy `r`'s witness register preserves the property
 that every witness slice on copy `r` is a scalar multiple of a fixed `n`-qubit state `u`. -/
@@ -416,59 +339,49 @@ private theorem placedGate_disjoint_preserves_slice {n r : ℕ} (hr : r < 4)
     ((splitEquiv emb).symm (fun _ => false, ext))
     ((splitEquiv emb).symm (fun _ => false, ext')) * coeff ext', ?_⟩
   ext x
-  simp only [copyWitnessSlice, PlacedGate.eval, unitaryEquiv_apply, mulVec, dotProduct]
-  simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, Finset.sum_mul]
-  rw [Fintype.sum_equiv (splitEquiv emb)
-    (fun z => (g.matrix : Matrix _ _ ℂ) ((splitEquiv emb).symm (x, ext)) z * φ'.ofLp z)
+  simp only [copyWitnessSlice, PlacedGate.eval, unitaryEquiv_apply, mulVec, dotProduct,
+    WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, Finset.sum_mul]
+  rw [Fintype.sum_equiv (splitEquiv emb) _
     (fun p => (g.matrix : Matrix _ _ ℂ) ((splitEquiv emb).symm (x, ext))
         ((splitEquiv emb).symm p) * φ'.ofLp ((splitEquiv emb).symm p))
     (fun z => by rw [Equiv.symm_apply_apply]), Fintype.sum_prod_type_right]
   refine Finset.sum_congr rfl fun ext' _ => ?_
   rw [Finset.sum_eq_single x]
   · have hcomp (e : _) : (splitEquiv emb).symm (x, e) ∘ g.wires =
-        (splitEquiv emb).symm (fun _ => false, e) ∘ g.wires := by
-      funext i
+        (splitEquiv emb).symm (fun _ => false, e) ∘ g.wires := funext fun i => by
       have hnot : ¬∃ k, emb k = g.wires i := fun ⟨k, hk⟩ => hg i k hk.symm
       rw [Function.comp_apply, Function.comp_apply,
         splitEquiv_symm_apply_of_not _ _ _ _ hnot, splitEquiv_symm_apply_of_not _ _ _ _ hnot]
+    have hstep (a b : Fin n → Bool)
+        (hall : ∀ j, (¬∃ i, g.wires i = j) →
+          (splitEquiv emb).symm (a, ext) j = (splitEquiv emb).symm (a, ext') j) :
+        ∀ j, (¬∃ i, g.wires i = j) →
+          (splitEquiv emb).symm (b, ext) j = (splitEquiv emb).symm (b, ext') j := fun j hj => by
+      by_cases hje : ∃ k, emb k = j
+      · obtain ⟨k, rfl⟩ := hje
+        rw [splitEquiv_symm_apply_wire, splitEquiv_symm_apply_wire]
+      · have h := hall j hj
+        rw [splitEquiv_symm_apply_of_not _ _ _ j hje,
+          splitEquiv_symm_apply_of_not _ _ _ j hje] at h ⊢
+        exact h
     have hmat :
         (g.matrix : Matrix _ _ ℂ) ((splitEquiv emb).symm (x, ext))
           ((splitEquiv emb).symm (x, ext')) =
         (g.matrix : Matrix _ _ ℂ) ((splitEquiv emb).symm (fun _ => false, ext))
           ((splitEquiv emb).symm (fun _ => false, ext')) := by
       rw [PlacedGate.matrix_apply, PlacedGate.matrix_apply, hcomp ext, hcomp ext']
-      refine if_congr ⟨fun hall j hj => ?_, fun hall j hj => ?_⟩ rfl rfl
-      · by_cases hje : ∃ k, emb k = j
-        · obtain ⟨k, rfl⟩ := hje
-          rw [splitEquiv_symm_apply_wire, splitEquiv_symm_apply_wire]
-        · have h := hall j hj
-          rw [splitEquiv_symm_apply_of_not _ _ _ j hje,
-            splitEquiv_symm_apply_of_not _ _ _ j hje] at h ⊢
-          exact h
-      · by_cases hje : ∃ k, emb k = j
-        · obtain ⟨k, rfl⟩ := hje
-          rw [splitEquiv_symm_apply_wire, splitEquiv_symm_apply_wire]
-        · have h := hall j hj
-          rw [splitEquiv_symm_apply_of_not _ _ _ j hje,
-            splitEquiv_symm_apply_of_not _ _ _ j hje] at h ⊢
-          exact h
+      exact if_congr ⟨hstep x _, hstep _ x⟩ rfl rfl
     have hval := congrArg (fun v : Qubits n => v.ofLp x) (hcoeff ext')
     simp only [copyWitnessSlice, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul] at hval
     rw [hmat, hval, mul_assoc]
   · intro x' _ hx'
-    rw [PlacedGate.matrix_apply]
-    have hne : ¬∀ j, (¬∃ i, g.wires i = j) →
-        (splitEquiv emb).symm (x, ext) j = (splitEquiv emb).symm (x', ext') j := by
-      intro hall
-      apply hx'
-      funext k
-      have hnot : ¬∃ i, g.wires i = emb k := fun ⟨i, hi⟩ => hg i k hi
-      have h := hall (emb k) hnot
+    rw [PlacedGate.matrix_apply, ite_eq_right, zero_mul]
+    intro hall
+    exact hx' <| funext fun k => by
+      have h := hall (emb k) fun ⟨i, hi⟩ => hg i k hi
       rw [splitEquiv_symm_apply_wire, splitEquiv_symm_apply_wire] at h
       exact h.symm
-    rw [ite_eq_right hne, zero_mul]
-  · intro hm
-    exact absurd (mem_univ x) hm
+  · simp
 
 /-- Copy `r'` (`r' ≠ r`) preserves the witness-slice proportionality on copy `r`. -/
 theorem copyCircuit_preserves_slice {n r' r : ℕ} (hn : 0 < n) (hr : r < 4)
@@ -527,14 +440,11 @@ theorem preimageFinalAnd_measureProb_eq_one {n : ℕ}
       (accepting (10 * n + 18)) = 1 := by
   let W := 10 * n + 18
   set final := (Circuit.ofCodes W (preimageFinalAndCodes n)).eval φ₄
-  have hnorm_final : ‖final‖ = 1 := by
-    simp only [final, LinearIsometryEquiv.norm_map]
-    exact hnorm
   have hcl_fin := isClassical_preimageFinalAndCodes n
   have hfrom_proj (q : Fin W) (hq : bitProj q false φ₄ = 0) (z : Fin W → Bool)
       (hzq : z q = false) : φ₄.ofLp z = 0 := by
-    have hz := congrArg (fun v : Qubits W => v.ofLp z) hq
-    simpa only [bitProj_apply, hzq, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply] using hz
+    simpa only [bitProj_apply, hzq, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply] using
+      congrArg (fun v : Qubits W => v.ofLp z) hq
   have hvanish : ∀ y ∈ (accepting W)ᶜ, final.ofLp y = 0 := by
     intro y hy
     rw [Finset.mem_compl, mem_accepting (by omega : 0 < W)] at hy
@@ -551,30 +461,24 @@ theorem preimageFinalAnd_measureProb_eq_one {n : ℕ}
           readBit z (copyAncBase n r + 1) = z (copyOutFin n r hr) := by
         simpa only [copyOutFin] using readBit_of_lt z (copyOutFin n r hr).isLt
       by_cases hb6 : readBit z (6 * n) = true
-      · by_cases hb0 : readBit z (copyAncBase n 0 + 1) = true
-        · by_cases hb1 : readBit z (copyAncBase n 1 + 1) = true
-          · by_cases hb2 : readBit z (copyAncBase n 2 + 1) = true
-            · by_cases hb3 : readBit z (copyAncBase n 3 + 1) = true
-              · simp [hb6, hb0, hb1, hb2, hb3] at h0
-              · exact hfrom_proj (copyOutFin n 3 (by omega)) (houts 3 (by omega)) z
-                  ((hread_out 3 (by omega)).symm.trans (Bool.eq_false_iff.mpr hb3))
-            · exact hfrom_proj (copyOutFin n 2 (by omega)) (houts 2 (by omega)) z
-                ((hread_out 2 (by omega)).symm.trans (Bool.eq_false_iff.mpr hb2))
-          · exact hfrom_proj (copyOutFin n 1 (by omega)) (houts 1 (by omega)) z
-              ((hread_out 1 (by omega)).symm.trans (Bool.eq_false_iff.mpr hb1))
-        · exact hfrom_proj (copyOutFin n 0 (by omega)) (houts 0 (by omega)) z
-            ((hread_out 0 (by omega)).symm.trans (Bool.eq_false_iff.mpr hb0))
+      · by_cases hall : ∀ r < 4, readBit z (copyAncBase n r + 1) = true
+        · simp [hb6, hall 0 (by omega), hall 1 (by omega), hall 2 (by omega),
+            hall 3 (by omega)] at h0
+        · push Not at hall
+          obtain ⟨r, hr, hrf⟩ := hall
+          exact hfrom_proj (copyOutFin n r hr) (houts r hr) z
+            ((hread_out r hr).symm.trans (Bool.eq_false_iff.mpr hrf))
       · exact hfrom_proj ⟨6 * n, by omega⟩ h6n z
           ((readBit_of_lt z (by omega : 6 * n < W)).symm.trans (Bool.eq_false_iff.mpr hb6))
     · push Not at hfbz
       obtain ⟨j, hj, hzj⟩ := hfbz
       exact hfb j hj z ((readBit_of_lt z (by omega : 10 * n + 13 + j < W)).symm.trans
         (Bool.eq_true_of_not_eq_false hzj))
-  have hcompl0 : measureProb final (accepting W)ᶜ = 0 := by
-    unfold measureProb
-    exact Finset.sum_eq_zero fun y hy => by rw [hvanish y hy, norm_zero, zero_pow two_ne_zero]
+  have hcompl0 : measureProb final (accepting W)ᶜ = 0 :=
+    Finset.sum_eq_zero fun y hy => by rw [hvanish y hy, norm_zero, zero_pow two_ne_zero]
   have hsum1 : measureProb final (accepting W) + measureProb final (accepting W)ᶜ = 1 := by
-    rw [measureProb_compl, hnorm_final, one_pow]
+    rw [measureProb_compl,
+      show ‖final‖ = 1 by simp only [final, LinearIsometryEquiv.norm_map, hnorm], one_pow]
     ring
   linarith
 
@@ -620,23 +524,13 @@ theorem preimageFinalAnd_measureProb_le_proj {n : ℕ}
     rw [hread_out 0 (by omega), hread_out 1 (by omega), hread_out 2 (by omega),
       hread_out 3 (by omega)]
     simp only [bitProj_apply]
-    by_cases h0 : z (copyOutFin n 0 (by omega)) = true
-    · by_cases h1 : z (copyOutFin n 1 (by omega)) = true
-      · by_cases h2 : z (copyOutFin n 2 (by omega)) = true
-        · by_cases h3 : z (copyOutFin n 3 (by omega)) = true
-          · simp only [h0, h1, h2, h3, ↓reduceIte]
-            split_ifs <;> linarith [sq_nonneg ‖φ₄.ofLp z‖]
-          · simp only [Bool.eq_false_iff.mpr h3, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-            exact sq_nonneg _
-        · simp only [Bool.eq_false_iff.mpr h2, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-            ↓reduceIte]
-          exact sq_nonneg _
-      · simp only [Bool.eq_false_iff.mpr h1, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte]
-        exact sq_nonneg _
-    · simp only [Bool.eq_false_iff.mpr h0, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-        ↓reduceIte]
-      exact sq_nonneg _
+    cases z (copyOutFin n 0 (by omega)) <;> cases z (copyOutFin n 1 (by omega)) <;>
+      cases z (copyOutFin n 2 (by omega)) <;> cases z (copyOutFin n 3 (by omega)) <;>
+      simp only [Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte,
+        norm_zero, zero_pow two_ne_zero]
+    all_goals first
+      | exact le_rfl
+      | (split_ifs <;> linarith [sq_nonneg ‖φ₄.ofLp z‖])
   · push Not at hfbz
     obtain ⟨j, hj, hzj⟩ := hfbz
     have hφ0 : φ₄.ofLp z = 0 := hfb j hj z
@@ -659,22 +553,18 @@ theorem evalFourCopies_soundness_norm_sq {n : ℕ} (hn : 6 ≤ n)
           (bitProj (copyOutFin n 0 (by omega)) true (evalFourCopies n U φ₀))))‖ ^ 2 ≤
       (81 / 256 : ℝ) * ‖φ₀‖ ^ 2 := by
   let W := 10 * n + 18
-  let U0 := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 0)).eval
-  let U1 := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 1)).eval
-  let U2 := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 2)).eval
-  let U3 := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 3)).eval
-  -- Interleave each copy's output projection right after that copy via disjoint-wire commutation.
+  let C (r : ℕ) := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n r)).eval
+  have hn0 : 0 < n := by omega
   have hcomm_all :
       bitProj (copyOutFin n 3 (by omega)) true
         (bitProj (copyOutFin n 2 (by omega)) true
           (bitProj (copyOutFin n 1 (by omega)) true
             (bitProj (copyOutFin n 0 (by omega)) true (evalFourCopies n U φ₀)))) =
       bitProj (copyOutFin n 3 (by omega)) true
-        (U3 (bitProj (copyOutFin n 2 (by omega)) true
-          (U2 (bitProj (copyOutFin n 1 (by omega)) true
-            (U1 (bitProj (copyOutFin n 0 (by omega)) true (U0 φ₀))))))) := by
-    simp only [evalFourCopies, U3, U2, U1, U0]
-    have hn0 : 0 < n := by omega
+        (C 3 (bitProj (copyOutFin n 2 (by omega)) true
+          (C 2 (bitProj (copyOutFin n 1 (by omega)) true
+            (C 1 (bitProj (copyOutFin n 0 (by omega)) true (C 0 φ₀))))))) := by
+    simp only [evalFourCopies, C]
     rw [← copyCircuit_comm_bitProj hn0 U (copyOutFin n 0 (by omega))
         (not_inCopyBlock_out (by omega) (by omega)) true,
       ← copyCircuit_comm_bitProj hn0 U (copyOutFin n 1 (by omega))
@@ -687,83 +577,28 @@ theorem evalFourCopies_soundness_norm_sq {n : ℕ} (hn : 6 ≤ n)
         (not_inCopyBlock_out (by omega) (by omega)) true,
       ← copyCircuit_comm_bitProj hn0 U (copyOutFin n 0 (by omega))
         (not_inCopyBlock_out (by omega) (by omega)) true]
-  have hanc_proj (r : ℕ) (q : Fin W) (b : Bool) {φ' : Qubits W} (h : AncZero n r φ') :
-      AncZero n r (bitProj q b φ') := fun z j hj hzj => by
-    simp only [bitProj_apply]
-    split_ifs
-    · exact h z j hj hzj
-    · rfl
-  -- Apply single-copy `3 / 4` contraction four times in sequence.
-  set ψ₀ := bitProj (copyOutFin n 0 (by omega)) true (U0 φ₀)
-  set ψ₁ := bitProj (copyOutFin n 1 (by omega)) true (U1 ψ₀)
-  set ψ₂ := bitProj (copyOutFin n 2 (by omega)) true (U2 ψ₁)
-  set ψ₃ := bitProj (copyOutFin n 3 (by omega)) true (U3 ψ₂)
-  have hn0 : 0 < n := by omega
-  have hanc0_1 := hanc_proj 1 (copyOutFin n 0 (by omega)) true
-    (copyCircuit_preserves_ancZero (r := 0) (s := 1) hn0 (by omega) (by omega) U
-      (hanc 1 (by omega)))
-  have hanc0_2 := hanc_proj 2 (copyOutFin n 0 (by omega)) true
-    (copyCircuit_preserves_ancZero (r := 0) (s := 2) hn0 (by omega) (by omega) U
-      (hanc 2 (by omega)))
-  have hanc0_3 := hanc_proj 3 (copyOutFin n 0 (by omega)) true
-    (copyCircuit_preserves_ancZero (r := 0) (s := 3) hn0 (by omega) (by omega) U
-      (hanc 3 (by omega)))
-  have hanc1_2 := hanc_proj 2 (copyOutFin n 1 (by omega)) true
-    (copyCircuit_preserves_ancZero (r := 1) (s := 2) hn0 (by omega) (by omega) U hanc0_2)
-  have hanc1_3 := hanc_proj 3 (copyOutFin n 1 (by omega)) true
-    (copyCircuit_preserves_ancZero (r := 1) (s := 3) hn0 (by omega) (by omega) U hanc0_3)
-  have hanc2_3 := hanc_proj 3 (copyOutFin n 2 (by omega)) true
-    (copyCircuit_preserves_ancZero (r := 2) (s := 3) hn0 (by omega) (by omega) U hanc1_3)
-  have hb0 : ‖ψ₀‖ ^ 2 ≤ (3 / 4 : ℝ) * ‖φ₀‖ ^ 2 :=
-    copyCircuit_soundness_norm_sq hn (by omega) hUn hno (hanc 0 (by omega))
-  have hb1 : ‖ψ₁‖ ^ 2 ≤ (3 / 4 : ℝ) * ‖ψ₀‖ ^ 2 :=
-    copyCircuit_soundness_norm_sq hn (by omega) hUn hno hanc0_1
-  have hb2 : ‖ψ₂‖ ^ 2 ≤ (3 / 4 : ℝ) * ‖ψ₁‖ ^ 2 :=
-    copyCircuit_soundness_norm_sq hn (by omega) hUn hno hanc1_2
-  have hb3 : ‖ψ₃‖ ^ 2 ≤ (3 / 4 : ℝ) * ‖ψ₂‖ ^ 2 :=
-    copyCircuit_soundness_norm_sq hn (by omega) hUn hno hanc2_3
+  have hstep (r : ℕ) (hr : r < 4) (ψ : Qubits W) (hψ : ∀ s, r ≤ s → s < 4 → AncZero n s ψ) :
+      ‖bitProj (copyOutFin n r hr) true (C r ψ)‖ ^ 2 ≤ (3 / 4 : ℝ) * ‖ψ‖ ^ 2 ∧
+        ∀ s, r + 1 ≤ s → s < 4 → AncZero n s (bitProj (copyOutFin n r hr) true (C r ψ)) :=
+    ⟨copyCircuit_soundness_norm_sq hn hr hUn hno (hψ r le_rfl hr),
+      fun s hs1 hs2 z j hj hzj => by
+        simp only [bitProj_apply]
+        split_ifs
+        · exact copyCircuit_preserves_ancZero hn0 hr (by omega) U (hψ s (by omega) hs2) z j hj hzj
+        · rfl⟩
+  obtain ⟨hb0, ha1⟩ := hstep 0 (by omega) φ₀ (fun s _ hs => hanc s hs)
+  obtain ⟨hb1, ha2⟩ := hstep 1 (by omega) _ ha1
+  obtain ⟨hb2, ha3⟩ := hstep 2 (by omega) _ ha2
+  obtain ⟨hb3, _⟩ := hstep 3 (by omega) _ ha3
   rw [hcomm_all]
-  change ‖ψ₃‖ ^ 2 ≤ (81 / 256 : ℝ) * ‖φ₀‖ ^ 2
   linarith
 
 /-- Exact rejection on the empty input for any verifier family with `preimageVerifierDesc`. -/
 theorem preimageVerifier_acceptProb_nil {V : UniformUnitaryOracleVerifierFamily}
     (hV : V.description = preimageVerifierDesc) (U : UnitaryOracle)
     (w : Qubits (V.description 0).witnessLength) :
-    V.acceptProb U [] w = 0 := by
-  let nilDesc : UnitaryOracleCircuitDescription :=
-    { width := 1, witnessLength := 0, instructions := [] }
-  have hdesc : V.description ([] : List Bool).length = nilDesc := by
-    rw [List.length_nil, hV]
-    rfl
-  have haux :
-      ∀ (D : UnitaryOracleCircuitDescription) (_hD : D = nilDesc)
-        (hwf : D.WellFormed 0) (w' : Qubits D.witnessLength),
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
-            (embedState (blockEmb 0 hwf.input_le) (inputState D.width []) w'))
-          (accepting D.width) = 0 := by
-    intro D hD hwf w'
-    subst hD
-    unfold measureProb
-    dsimp only [nilDesc]
-    refine Finset.sum_eq_zero fun y hy => ?_
-    have hy0 : y ⟨0, by omega⟩ = true := (mem_accepting (by omega : 0 < 1)).mp hy
-    change ‖((UnitaryOracleCircuit.toCircuit 1 U []).eval _).ofLp y‖ ^ 2 = 0
-    simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil,
-      embedState_apply]
-    have hdis : ¬AgreeOff (blockEmb 0 hwf.input_le) y (inputState 1 []) := by
-      intro hagree
-      have h := hagree ⟨0, by
-        dsimp only [nilDesc]
-        omega⟩ (fun i => Fin.elim0 i)
-      rw [hy0] at h
-      simp [inputState] at h
-    rw [ite_eq_right hdis, norm_zero, zero_pow two_ne_zero]
-  unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-    UniformUnitaryOracleVerifierFamily.initialState
-    UniformUnitaryOracleVerifierFamily.witnessQubits
-  exact haux (V.description ([] : List Bool).length) hdesc (V.wellFormed 0) w
+    V.acceptProb U [] w = 0 :=
+  V.acceptProb_nil_of_description_eq U (by rw [hV]; rfl) w
 
 /-- Exact rejection on short inputs `0 < |x| < 6` for any verifier with `preimageVerifierDesc`. -/
 theorem preimageVerifier_acceptProb_small {V : UniformUnitaryOracleVerifierFamily}
@@ -771,57 +606,35 @@ theorem preimageVerifier_acceptProb_small {V : UniformUnitaryOracleVerifierFamil
     (h0 : x.length ≠ 0) (hlt6 : x.length < 6)
     (w : Qubits (V.description x.length).witnessLength) :
     V.acceptProb U x w = 0 := by
-  let smallDesc : UnitaryOracleCircuitDescription :=
-    { width := x.length + 1, witnessLength := 0,
-      instructions := (GateCode.swapWireCodes 0 x.length).map fun g =>
-        UnitaryOracleGateCode.gate ⟨false, g⟩ }
-  have hdesc : V.description x.length = smallDesc := by
-    rw [hV]
-    unfold preimageVerifierDesc
-    rw [ite_eq_right h0, ite_eq_left hlt6]
-  have haux :
-      ∀ (D : UnitaryOracleCircuitDescription) (_hD : D = smallDesc)
-        (hwf : D.WellFormed x.length) (w' : Qubits D.witnessLength),
-        measureProb
-          ((UnitaryOracleCircuit.toCircuit D.width U D.instructions).eval
-            (embedState (blockEmb x.length hwf.input_le) (inputState D.width x) w'))
-          (accepting D.width) = 0 := by
-    intro D hD hwf w'
-    subst hD
-    unfold measureProb
-    dsimp only [smallDesc]
-    rw [UnitaryOracleCircuit.toCircuit_map_gateCode]
-    have hcl : GateCode.IsClassical (x.length + 1) (GateCode.swapWireCodes 0 x.length) :=
-      GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega)
-    refine Finset.sum_eq_zero fun y hy => ?_
-    rw [Circuit.eval_ofCodes_apply hcl, embedState_apply]
-    have hy0 : y ⟨0, by omega⟩ = true := (mem_accepting (by omega : 0 < x.length + 1)).mp hy
-    have hdis : ¬AgreeOff (blockEmb x.length hwf.input_le)
-        (GateCode.classicalUnrun (GateCode.swapWireCodes 0 x.length) y)
-        (inputState (x.length + 1) x) := by
-      intro hagree
-      set u := GateCode.classicalUnrun (GateCode.swapWireCodes 0 x.length) y
-      have hrun : GateCode.classicalRun (GateCode.swapWireCodes 0 x.length) u = y :=
-        GateCode.classicalRun_classicalUnrun hcl y
-      have hsw := GateCode.readBit_classicalRun_swapWireCodes (width := x.length + 1)
-        (by omega : 0 ≠ x.length) (by omega : 0 < x.length + 1)
-        (by omega : x.length < x.length + 1) u
-      rw [hrun, readBit_of_lt _ (by omega : 0 < x.length + 1), hy0,
-        readBit_of_lt _ (by omega : x.length < x.length + 1)] at hsw
-      have hxlt : x.length < smallDesc.width := by
-        dsimp only [smallDesc]
-        omega
-      have hu_ell := hagree ⟨x.length, hxlt⟩ (fun i => Fin.elim0 i)
-      have hinp_ell : inputState (x.length + 1) x ⟨x.length, by omega⟩ = false := by
-        have h := readBit_inputState_of_le (x := x) (m := x.length + 1) le_rfl
-        rwa [readBit_of_lt _ (by omega : x.length < x.length + 1)] at h
-      rw [hu_ell, hinp_ell] at hsw
-      cases hsw
-    rw [ite_eq_right hdis, norm_zero, zero_pow two_ne_zero]
-  unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
-    UniformUnitaryOracleVerifierFamily.initialState
-    UniformUnitaryOracleVerifierFamily.witnessQubits
-  exact haux (V.description x.length) hdesc (V.wellFormed x.length) w
+  have hD : V.description x.length =
+      { width := x.length + 1, witnessLength := 0,
+        instructions := (GateCode.swapWireCodes 0 x.length).map fun g =>
+          UnitaryOracleGateCode.gate ⟨false, g⟩ } := by
+    rw [hV, preimageVerifierDesc, ite_eq_right h0, ite_eq_left hlt6]
+  rw [V.acceptProb_eq_of_description_eq U x _ hD w, UnitaryOracleCircuit.toCircuit_map_gateCode]
+  have hcl : GateCode.IsClassical (x.length + 1) (GateCode.swapWireCodes 0 x.length) :=
+    GateCode.isClassical_swapWireCodes (by omega) (by omega) (by omega)
+  refine Finset.sum_eq_zero fun y hy => ?_
+  rw [Circuit.eval_ofCodes_apply hcl, embedState_apply]
+  have hy0 : y ⟨0, by omega⟩ = true := (mem_accepting (by omega : 0 < x.length + 1)).mp hy
+  have hdis : ¬AgreeOff
+      (blockEmb x.length (by simpa only [hD] using (V.wellFormed x.length).input_le))
+      (GateCode.classicalUnrun (GateCode.swapWireCodes 0 x.length) y)
+      (inputState (x.length + 1) x) := by
+    intro hagree
+    set u := GateCode.classicalUnrun (GateCode.swapWireCodes 0 x.length) y
+    have hsw := GateCode.readBit_classicalRun_swapWireCodes (width := x.length + 1)
+      (by omega : 0 ≠ x.length) (by omega : 0 < x.length + 1)
+      (by omega : x.length < x.length + 1) u
+    rw [GateCode.classicalRun_classicalUnrun hcl, readBit_of_lt _ (by omega : 0 < x.length + 1),
+      hy0, readBit_of_lt _ (by omega : x.length < x.length + 1)] at hsw
+    have hu_ell := hagree ⟨x.length, by omega⟩ fun i => Fin.elim0 i
+    have hinp_ell : inputState (x.length + 1) x ⟨x.length, by omega⟩ = false := by
+      simpa only [readBit_of_lt _ (by omega : x.length < x.length + 1)] using
+        readBit_inputState_of_le (x := x) (m := x.length + 1) le_rfl
+    rw [hu_ell, hinp_ell] at hsw
+    cases hsw
+  rw [ite_eq_right hdis, norm_zero, zero_pow two_ne_zero]
 
 /-- Exact rejection on inputs of length `≥ 6` containing a `false` bit. -/
 theorem preimageVerifier_acceptProb_not_all_true_ge {V : UniformUnitaryOracleVerifierFamily}

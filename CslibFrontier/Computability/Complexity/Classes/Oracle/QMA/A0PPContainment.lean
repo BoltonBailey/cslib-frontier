@@ -90,12 +90,10 @@ theorem diagonal_languagePhaseOracleDiag_mem_unitaryGroup (A : Set (List Bool)) 
   rw [Matrix.mem_unitaryGroup_iff, Matrix.star_eq_conjTranspose, Matrix.diagonal_conjTranspose,
     Matrix.diagonal_mul_diagonal]
   ext y x
-  rw [Matrix.diagonal_apply, Matrix.one_apply]
   by_cases hyx : y = x
   · subst hyx
-    simp only [↓reduceIte, Pi.star_apply, star_languagePhaseOracleDiag,
-      languagePhaseOracleDiag_mul_self]
-  · simp only [hyx, ↓reduceIte]
+    simp [star_languagePhaseOracleDiag, languagePhaseOracleDiag_mul_self]
+  · simp [hyx]
 
 /-- **Canonical diagonal phase oracle** `U_A : UnitaryOracle` associated with a classical Boolean
 language oracle `A : Set (List Bool)`: at each arity `k`, `languagePhaseOracle A k` maps each
@@ -109,11 +107,10 @@ basis state `|x⟩` to `(-1)^{[List.ofFn x ∈ A]} |x⟩`. -/
     (languagePhaseOracle A k : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) y x =
       if y = x then languagePhaseOracleDiag A k x else 0 := by
   change Matrix.diagonal (languagePhaseOracleDiag A k) y x = _
-  rw [Matrix.diagonal_apply]
   by_cases hyx : y = x
   · subst hyx
-    simp only [↓reduceIte]
-  · simp only [hyx, ↓reduceIte]
+    simp
+  · simp [hyx]
 
 /-- Every arity of `languagePhaseOracle A` is self-inverse (`U_A⁻¹ = U_A`). -/
 @[simp] theorem languagePhaseOracle_inv (A : Set (List Bool)) (k : ℕ) :
@@ -123,11 +120,10 @@ basis state `|x⟩` to `(-1)^{[List.ofFn x ∈ A]} |x⟩`. -/
       Matrix.diagonal (languagePhaseOracleDiag A k) = 1
   rw [Matrix.diagonal_mul_diagonal]
   ext y x
-  rw [Matrix.diagonal_apply, Matrix.one_apply]
   by_cases hyx : y = x
   · subst hyx
-    simp only [↓reduceIte, languagePhaseOracleDiag_mul_self]
-  · simp only [hyx, ↓reduceIte]
+    simp [languagePhaseOracleDiag_mul_self]
+  · simp [hyx]
 
 /-- Against the empty oracle `∅`, `languagePhaseOracle ∅` is the identity unitary at every arity. -/
 @[simp] theorem languagePhaseOracle_empty (k : ℕ) :
@@ -142,13 +138,10 @@ theorem unitaryEquiv_languagePhaseOracle_ket (A : Set (List Bool)) (k : ℕ) (x 
     unitaryEquiv (languagePhaseOracle A k) (ket x) = languagePhaseOracleDiag A k x • ket x := by
   ext y
   rw [unitaryEquiv_apply, mulVec, dotProduct, Finset.sum_eq_single x]
-  · rw [ket_apply, ite_eq_left rfl, mul_one, languagePhaseOracle_apply, WithLp.ofLp_smul,
-      Pi.smul_apply, smul_eq_mul, ket_apply]
-    by_cases hyx : y = x <;> simp [hyx]
+  · by_cases hyx : y = x <;> simp [hyx, ket_apply]
   · intro z _ hzx
-    rw [ket_apply, ite_eq_right hzx, mul_zero]
-  · intro hm
-    exact absurd (Finset.mem_univ x) hm
+    simp [ket_apply, hzx]
+  · simp
 
 /-- Whether a phase-oracle query `q` negates the amplitude of basis state `s`: true iff `q`'s
 optional control qubit (if present) is `true` in `s` and the word extracted along `q.wires`
@@ -158,29 +151,6 @@ belongs to `A`. -/
   open Classical in
   q.ctrl.elim true (fun c => s.getD c false) &&
     decide ((q.wires.map fun w => s.getD w false) ∈ A)
-
-private theorem controlledGate_languagePhaseOracle_eq_diagonal (A : Set (List Bool)) (k : ℕ) :
-    (Gate.controlledGate (languagePhaseOracle A k) :
-      Matrix (Fin (k + 1) → Bool) (Fin (k + 1) → Bool) ℂ) =
-      Matrix.diagonal fun z => if z 0 then languagePhaseOracleDiag A k (Fin.tail z) else 1 := by
-  ext y x
-  rw [Gate.controlledGate_apply, Matrix.diagonal_apply]
-  by_cases h0 : y 0 = x 0
-  · have hne : ¬(y 0 ≠ x 0) := not_not.mpr h0
-    rw [ite_eq_right hne]
-    cases hx0 : x 0
-    · by_cases hyx : y = x
-      · subst hyx
-        simp only [↓reduceIte, hx0, Bool.false_eq_true]
-      · simp only [↓reduceIte, hyx]
-    · by_cases hyx : y = x
-      · subst hyx
-        simp only [Bool.true_eq_false, ↓reduceIte, languagePhaseOracle_apply, hx0]
-      · have htail : Fin.tail y ≠ Fin.tail x := fun h =>
-          hyx (funext fun i => Fin.cases h0 (fun j => congrFun h j) i)
-        simp only [Bool.true_eq_false, ↓reduceIte, languagePhaseOracle_apply, hyx, htail]
-  · have hyx : y ≠ x := fun h => h0 (congrFun h 0)
-    simp only [h0, hyx, ne_eq, not_false_eq_true, ↓reduceIte]
 
 private theorem im_languagePhaseOracle_eq_zero (A : Set (List Bool)) (k : ℕ) (y x : Fin k → Bool) :
     ((languagePhaseOracle A k : Matrix (Fin k → Bool) (Fin k → Bool) ℂ) y x).im = 0 := by
@@ -196,81 +166,28 @@ theorem eval_query_languagePhaseOracle_ket {m : ℕ} (A : Set (List Bool))
     (q : UnitaryOracleQueryCode) (hq : q.WellFormed m) (x : Fin m → Bool) :
     (q.toPlacedGate (languagePhaseOracle A) hq).eval (ket x) =
       (if phaseQueryFlip A q (List.ofFn x) then (-1 : ℂ) else 1) • ket x := by
-  have hwires :
-      q.wires.map (fun w => (List.ofFn x).getD w false) =
-        List.ofFn (x ∘ UnitaryOracleQueryCode.targetEmb hq) := by
-    apply List.ext_getElem
-    · simp only [List.length_map, List.length_ofFn]
-    · intro i hi₁ hi₂
-      simp only [List.length_ofFn] at hi₂
-      have hwi : q.wires[i] < m := hq.2.1 _ (List.getElem_mem hi₂)
-      simp only [List.getElem_map, List.getElem_ofFn, Function.comp_apply,
-        List.getD_ofFn_of_lt x hwi false]
-      rfl
-  rcases q with ⟨inv, ctrl, wires⟩
-  dsimp only at hwires
-  cases ctrl with
-  | none =>
-    have hpg : (UnitaryOracleQueryCode.mk inv none wires).toPlacedGate (languagePhaseOracle A) hq =
-        ⟨wires.length, languagePhaseOracle A wires.length,
-          UnitaryOracleQueryCode.targetEmb hq⟩ := by
-      simp only [UnitaryOracleQueryCode.toPlacedGate, languagePhaseOracle_inv, Bool.cond_self]
-    rw [hpg]
+  rw [UnitaryOracleQueryCode.eval_toPlacedGate_ket, languagePhaseOracle_inv, Bool.cond_self]
+  cases hc : q.ctrl.elim true (fun c => (List.ofFn x).getD c false)
+  · simp only [phaseQueryFlip, hc, Bool.false_and, Bool.false_eq_true, ↓reduceIte, one_smul]
+  · have hwires : q.wires.map (fun w => (List.ofFn x).getD w false) =
+        List.ofFn (x ∘ UnitaryOracleQueryCode.targetEmb hq) :=
+      List.ext_getElem (by simp) fun i hi₁ hi₂ => by
+        simp only [List.length_ofFn] at hi₂
+        have hwi : q.wires[i] < m := hq.2.1 _ (List.getElem_mem hi₂)
+        simp only [List.getElem_map, List.getElem_ofFn, Function.comp_apply,
+          List.getD_ofFn_of_lt x hwi false]
+        rfl
+    rw [ite_eq_left rfl]
     ext y
-    simp only [PlacedGate.eval, PlacedGate.matrix]
-    have hdiag : (languagePhaseOracle A wires.length : Matrix _ _ ℂ) =
-        Matrix.diagonal (languagePhaseOracleDiag A wires.length) := rfl
-    rw [unitaryEquiv_place_of_diagonal (UnitaryOracleQueryCode.targetEmb hq)
-        (languagePhaseOracle A wires.length) (languagePhaseOracleDiag A wires.length) hdiag
-        (ket x) y,
+    rw [unitaryEquiv_place_of_diagonal (q.targetEmb hq) (languagePhaseOracle A q.wires.length)
+      (languagePhaseOracleDiag A q.wires.length) rfl (ket x) y,
       WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply]
     by_cases hyx : y = x
     · subst hyx
-      simp only [↓reduceIte, mul_one, languagePhaseOracleDiag, phaseQueryFlip, Option.elim_none,
-        Bool.true_and]
-      by_cases hm : List.ofFn (y ∘ UnitaryOracleQueryCode.targetEmb hq) ∈ A
-      · have hm' : List.map (fun w => (List.ofFn y).getD w false) wires ∈ A := hwires.symm ▸ hm
-        simp only [hm, hm', decide_true, ↓reduceIte]
-      · have hm' : List.map (fun w => (List.ofFn y).getD w false) wires ∉ A := hwires.symm ▸ hm
-        simp only [hm, hm', decide_false, Bool.false_eq_true, ↓reduceIte]
-    · simp only [hyx, ↓reduceIte, mul_zero]
-  | some c =>
-    have hcm : c < m := (hq.2.2 c rfl).1
-    have hc0 : UnitaryOracleQueryCode.controlledEmb hq rfl 0 = ⟨c, hcm⟩ := Fin.ext rfl
-    have htail : Fin.tail (x ∘ UnitaryOracleQueryCode.controlledEmb hq rfl) =
-        x ∘ UnitaryOracleQueryCode.targetEmb hq := by
-      funext i
-      rfl
-    have hpg :
-        (UnitaryOracleQueryCode.mk inv (some c) wires).toPlacedGate (languagePhaseOracle A) hq =
-        ⟨wires.length + 1, Gate.controlledGate (languagePhaseOracle A wires.length),
-          UnitaryOracleQueryCode.controlledEmb hq rfl⟩ := by
-      simp only [UnitaryOracleQueryCode.toPlacedGate, languagePhaseOracle_inv, Bool.cond_self]
-    rw [hpg]
-    ext y
-    simp only [PlacedGate.eval, PlacedGate.matrix]
-    rw [unitaryEquiv_place_of_diagonal (UnitaryOracleQueryCode.controlledEmb hq rfl)
-        (Gate.controlledGate (languagePhaseOracle A wires.length))
-        (fun z => if z 0 then languagePhaseOracleDiag A wires.length (Fin.tail z) else 1)
-        (controlledGate_languagePhaseOracle_eq_diagonal A wires.length) (ket x) y,
-      WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, ket_apply]
-    by_cases hyx : y = x
-    · subst hyx
-      simp only [↓reduceIte, mul_one, Function.comp_apply, hc0, languagePhaseOracleDiag,
-        phaseQueryFlip, Option.elim_some, List.getD_ofFn_of_lt y hcm false]
-      cases y ⟨c, hcm⟩
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and]
-      · simp only [↓reduceIte, Bool.true_and]
-        by_cases hm : List.ofFn (y ∘ UnitaryOracleQueryCode.targetEmb hq) ∈ A
-        · have hm' : List.map (fun w => (List.ofFn y).getD w false) wires ∈ A := hwires.symm ▸ hm
-          have hm'' : List.ofFn (Fin.tail (y ∘ UnitaryOracleQueryCode.controlledEmb hq rfl)) ∈ A :=
-            htail.symm ▸ hm
-          simp only [hm'', hm', decide_true, ↓reduceIte]
-        · have hm' : List.map (fun w => (List.ofFn y).getD w false) wires ∉ A := hwires.symm ▸ hm
-          have hm'' : List.ofFn (Fin.tail (y ∘ UnitaryOracleQueryCode.controlledEmb hq rfl)) ∉ A :=
-            htail.symm ▸ hm
-          simp only [hm'', hm', decide_false, Bool.false_eq_true, ↓reduceIte]
-    · simp only [hyx, ↓reduceIte, mul_zero]
+      rw [ite_eq_left rfl, mul_one, languagePhaseOracleDiag, phaseQueryFlip, hc, Bool.true_and,
+        hwires]
+      by_cases hm : List.ofFn (y ∘ q.targetEmb hq) ∈ A <;> simp [hm]
+    · simp [hyx]
 
 /-! ### Phase-oracle specialization of the shared realified trace engine -/
 
@@ -416,13 +333,10 @@ private theorem interpret_phaseQueryProg (A : Set (List Bool)) (q : UnitaryOracl
     OracleComp.interpret (m := Id) (languageOracle A) (phaseQueryProg (q, s)) =
       phaseQueryAction A q s := by
   dsimp only [phaseQueryProg, phaseQueryAction, phaseQueryFlip]
-  cases hc : q.ctrl.elim true (fun c => s.getD c false)
-  · simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure, Bool.false_and]
-    rfl
-  · simp only [↓reduceIte, OracleComp.interpret_map, Bool.true_and]
-    change (s, OracleComp.interpret (m := Id) (languageOracle A)
-      (queryBit (q.wires.map fun w => s.getD w false))) = _
-    rw [interpret_queryBit]
+  cases q.ctrl.elim true (fun c => s.getD c false)
+  · rfl
+  · rw [ite_eq_left rfl, OracleComp.interpret_map, Bool.true_and]
+    exact congrArg (s, ·) (interpret_queryBit A _)
 
 private theorem length_phaseQueryProg_le (q : UnitaryOracleQueryCode) (s : List Bool)
     (res : List Bool × Bool)
@@ -432,11 +346,10 @@ private theorem length_phaseQueryProg_le (q : UnitaryOracleQueryCode) (s : List 
   dsimp only [phaseQueryProg] at hres
   split_ifs at hres with h
   · rw [OracleComp.interpret_map] at hres
-    obtain ⟨ans, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+    obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
     exact le_rfl
   · rw [OracleComp.interpret_pure] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    exact le_rfl
+    exact (OracleComp.eq_of_mem_supportWith_pure hres) ▸ le_rfl
 
 private theorem isOraclePPTOn_phaseQueryProg :
     IsOraclePPTOn (encProd encUnitaryOracleQueryCode encBits) (encProd encBits encBool)
