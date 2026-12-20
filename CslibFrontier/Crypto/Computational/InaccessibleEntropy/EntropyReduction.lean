@@ -857,7 +857,7 @@ private theorem shrunkExpect_le_add3 {w₁ out₁ s : ℕ}
 $L_1$-escape probability of `shrunkHashEscapeInverter` plus the two concentration tails
 (`A_max ≤ log₂ |L₁(z)|` and `realSampleEntropy f₁ z ≤ K_min`) and the two universal-hash error
 terms `2 ^ (A_max - min (j n) (n₁ n))` and `2 ^ (s n) * 2 ^ (min (j n) (n₁ n) - K_min)`. -/
-theorem shrunkHash_randomCollision_le (n₁ m₁ j s : ℕ → ℕ)
+theorem shrunkHash_randomCollision_le {n₁ : ℕ → ℕ} (m₁ j s : ℕ → ℕ)
     (evalWord₁ : ℕ → List Bool → List Bool)
     (L₁ : (n : ℕ) → BitString (n₁ n) → Finset (BitString (n₁ n)))
     (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ)

@@ -342,7 +342,7 @@ theorem length_rompelCompressionEval (G : ShrinkingCollisionGrid) (n : ℕ) (K x
     (rompelCompressionEval G n K x).length = rompelBlockLen G n := by
   simp [rompelCompressionEval, rompelBlockLen]
 
-theorem listRow_rompelCompressionEval (G : ShrinkingCollisionGrid) (n : ℕ) (K x : List Bool)
+theorem listRow_rompelCompressionEval (G : ShrinkingCollisionGrid) {n : ℕ} (K x : List Bool)
     {q : ℕ} (hq : q < G.gridCount n) :
     BitString.listRow (G.outLen n) q (rompelCompressionEval G n K x) =
       rompelCandidateEval G n q K x := by
@@ -472,8 +472,8 @@ theorem succProbability_targetCollisionGame_rompelCompression_le
           shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift n K
               choice.1 =
             shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift n K x₁ :=
-        (listRow_rompelCompressionEval G n K choice.1 hqStar).symm.trans
-          ((congrArg _ hcol).trans (listRow_rompelCompressionEval G n K x₁ hqStar))
+        (listRow_rompelCompressionEval G K choice.1 hqStar).symm.trans
+          ((congrArg _ hcol).trans (listRow_rompelCompressionEval G K x₁ hqStar))
       rw [(isCollision_eq_true_iff (valid := validLong)).mpr ⟨hx₀, hx₁, hne, hcol'⟩]
   -- Step 2: Apply `succProbability_targetCollisionGame_shoupCompose_le` (`dyadicSize t` factor).
   have hshoup :

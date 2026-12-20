@@ -73,7 +73,7 @@ and 5.5), this module formalizes STEPS 1–3 of `[HHRVW2020]`, Section 5.1.5, Pr
 
 * `Cslib.Crypto.ampConcreteGoodIdx_lt_ampGridCount`: unconditionally bounds
   `ampConcreteGoodIdx F accSet n` strictly below `ampGridCount F n`.
-* `Cslib.Crypto.amp_randomCollisionGame_succProbability_le`: unconditional concrete HHRVW
+* `Cslib.Crypto.succProbability_randomCollisionGame_amp_le`: unconditional concrete HHRVW
   gap-amplification collision bound for `ampConcreteGoodIdx F accSet`.
 * `Cslib.Crypto.AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
   `Cslib.Crypto.InaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log`,
@@ -326,7 +326,7 @@ STEPS 1–3, pp. 30–31): at any security parameter `n` where `accSet n` witnes
 success probability at most `dyadicSize (ampReps F n)` times the single-copy escape probability of
 `repEscapeInverter ... (shrunkHashEscapeInverter ... B)` plus
 `((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n`. -/
-theorem amp_randomCollisionGame_succProbability_le
+theorem succProbability_randomCollisionGame_amp_le
     (F : AdversaryInaccessibleEntropyFamily)
     (accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)))
     {n : ℕ} (hself : ∀ z, z ∈ accSet n z)
@@ -369,12 +369,12 @@ theorem amp_randomCollisionGame_succProbability_le
     hn₁_eq ▸ Nat.le_of_add_left_le (add_ampShrinkLen_le_inputHashInLen F n)
   let A_max : ℝ := (t : ℝ) * a₀ + (Δ : ℝ)
   let K_min : ℝ := (t : ℝ) * k₀ - (Δ : ℝ)
-  have hcoll := shrunkHash_randomCollision_le n₁True m₁True
+  have hcoll := shrunkHash_randomCollision_le m₁True
     (fun k => ampConcreteGoodIdx F accSet k * ampSlack F k) ampShrinkLen
     (fun k => repEvalWord (ampReps F k) (F.inLen k) (F.evalWord k))
     (fun k => repBitAccessibleSet (ampReps F k) (F.inLen k) (accSet k))
     B n hs_le (fun u _ => length_repEvalWord (F.length_evalWord n) u) A_max K_min
-  have hrep_esc := repEscape_le_dyadicSize_mul_escape (ampReps F) F.inLen F.outLen F.evalWord
+  have hrep_esc := repEscape_le_dyadicSize_mul_escape (ampReps F) F.outLen F.evalWord
     accSet (shrunkHashEscapeInverter n₁True m₁True ampShrinkLen B) n (F.length_evalWord n)
   have hΔ_pos : (0 : ℝ) < Δ := by cast_linarith [le_ampSlack F n]
   have hgap_scaled : 6 * (Δ : ℝ) ≤ (t : ℝ) * k₀ - (t : ℝ) * a₀ := by
@@ -395,7 +395,7 @@ theorem amp_randomCollisionGame_succProbability_le
     dsimp only [n₁True]
     cast_nlinarith [hk₀_le]
   have hhoeff_exp := amp_hoeffding_exponent_le F (Nat.pos_of_ne_zero hw₀_ne_zero)
-  have htail_acc := (repBitAccessibleSet_logb_card_ge_prob t w₀ (ampReps_pos F n)
+  have htail_acc := (repBitAccessibleSet_le_logb_card_prob (ampReps_pos F n)
     (Nat.pos_of_ne_zero hw₀_ne_zero) (accSet n) hself hΔ_pos.le).trans
       (Real.exp_le_half_pow n hhoeff_exp)
   have htail_ent := (repEvalWord_realSampleEntropy_le_prob (ampReps_pos F n)
@@ -444,7 +444,7 @@ theorem AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log
       (Nat.le_of_add_left_le (add_ampShrinkLen_le_inputHashInLen F n)) _
     length_evalGrid := fun _ _ _ => length_shrunkHashEvalWord _ _ _ _ _ _
     exists_good_candidate := fun B hB => by
-      obtain ⟨accSet, hself, _, ⟨N₀, hN₀⟩, hesc_neg⟩ := F.exists_accessibleSet _
+      obtain ⟨accSet, hself, _, ⟨N₀, hN₀⟩, hesc_neg⟩ := F.exists_accessibleSet
         (isPPT_repEscapeInverter (t := ampReps F) (inLen₀ := F.inLen)
           (by realize_ppt) (by realize_ppt)
           (isPPT_shrunkHashEscapeInverter (n₁ := fun k => ampReps F k * F.inLen k)
@@ -454,7 +454,7 @@ theorem AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log
       have _ := dyadicSize_polynomiallyBounded.comp
         (computableInPolyTime_ampReps F).polynomiallyBounded
       negligible eventually Filter.eventually_atTop.mpr ⟨N₀, fun n hn =>
-        amp_randomCollisionGame_succProbability_le F accSet (hself n) (hN₀ n hn) B⟩
+        succProbability_randomCollisionGame_amp_le F accSet (hself n) (hN₀ n hn) B⟩
   }, fun _ => rfl⟩
 
 /-- Specialization of `AdversaryInaccessibleEntropyFamily.exists_shrinkingCollisionGrid_log` to a

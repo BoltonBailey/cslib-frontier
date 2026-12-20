@@ -45,7 +45,7 @@ adversaries) and coerces to `AdversaryInaccessibleEntropyFamily`
 (`InaccessibleEntropyFamily.toAdversaryInaccessibleEntropyFamily`). The elementary inequality
 $-\log_2(1 - \alpha) \ge \alpha$ for $\alpha \in [0, 1)$ lower-bounds the entropy gap
 $H(X \mid F(X)) - \mathbb{E}[\log_2 |L(X)|]$ by the expected fraction of fiber elements outside
-$L(X)$ (`conditionalEntropy_sub_accessibleSetExpectation_ge`, `[HHRVW2020]`, Section 4.2, p. 24).
+$L(X)$ (`le_conditionalEntropy_sub_accessibleSetExpectation`, `[HHRVW2020]`, Section 4.2, p. 24).
 
 ## Main definitions
 
@@ -71,7 +71,7 @@ $L(X)$ (`conditionalEntropy_sub_accessibleSetExpectation_ge`, `[HHRVW2020]`, Sec
   `Cslib.Crypto.isPPT_sanitizeWordCollisionFinder`,
   `Cslib.Crypto.accessibleEscapeGame_sanitizeWordCollisionFinder`: finite and word-level fallback
   sanitization preserves strict PPT and leaves `accessibleEscapeGame` unchanged.
-* `Cslib.Crypto.conditionalEntropy_sub_accessibleSetExpectation_ge`: lower bound on
+* `Cslib.Crypto.le_conditionalEntropy_sub_accessibleSetExpectation`: lower bound on
   $H(X \mid F(X)) - \mathbb{E}[\log_2 |L(X)|]$ from the average fiber-escape density.
 * `Cslib.Crypto.AdversaryInaccessibleEntropyFamily.exists_accessibleSet`,
   `Cslib.Crypto.InaccessibleEntropyFamily.toAdversaryInaccessibleEntropyFamily`: lifting Definition
@@ -197,7 +197,7 @@ theorem accessibleSetExpectation_nonneg {α : Type*} [Fintype α] [Nonempty α]
 /-- Pointwise bound behind `[HHRVW2020]`, Claim 4.7 (p. 24): when
 $x \in L(x) \subseteq F^{-1}(F(x))$, the gap $\log_2 |F^{-1}(F(x))| - \log_2 |L(x)|$ is at least
 $|F^{-1}(F(x)) \setminus L(x)| / |F^{-1}(F(x))|$. -/
-theorem expected_realSampleEntropy_sub_accessibleSetExpectation_ge {α β : Type*}
+theorem le_expected_realSampleEntropy_sub_accessibleSetExpectation {α β : Type*}
     [Fintype α] [Nonempty α] [DecidableEq α] [DecidableEq β]
     (F : α → β) (L : α → Finset α)
     (hself : ∀ x, x ∈ L x) (hsub : ∀ x, L x ⊆ fiberSet F (F x)) :
@@ -213,9 +213,9 @@ theorem expected_realSampleEntropy_sub_accessibleSetExpectation_ge {α β : Type
     (by exact_mod_cast card_pos.mpr ⟨x, hself x⟩) (by exact_mod_cast card_le_card (hsub x)))
     ENNReal.toReal_nonneg
 
-/-- Conditional-entropy form of `expected_realSampleEntropy_sub_accessibleSetExpectation_ge`
+/-- Conditional-entropy form of `le_expected_realSampleEntropy_sub_accessibleSetExpectation`
 (`[HHRVW2020]`, Section 4.2, p. 24). -/
-theorem conditionalEntropy_sub_accessibleSetExpectation_ge {α β : Type*}
+theorem le_conditionalEntropy_sub_accessibleSetExpectation {α β : Type*}
     [Fintype α] [Nonempty α] [DecidableEq α] [Finite β] [DecidableEq β]
     (F : α → β) (L : α → Finset α)
     (hself : ∀ x, x ∈ L x) (hsub : ∀ x, L x ⊆ fiberSet F (F x)) :
@@ -224,7 +224,7 @@ theorem conditionalEntropy_sub_accessibleSetExpectation_ge {α β : Type*}
       PMF.conditionalEntropy ((PMF.uniformOfFintype α).map fun x => (F x, x)) -
         accessibleSetExpectation L :=
   expected_realSampleEntropy_eq_conditionalEntropy F ▸
-    expected_realSampleEntropy_sub_accessibleSetExpectation_ge F L hself hsub
+    le_expected_realSampleEntropy_sub_accessibleSetExpectation F L hself hsub
 
 /-! ### Computational accessible-escape game and family interface -/
 
@@ -301,7 +301,7 @@ theorem isPPT_sanitizeWordCollisionFinder {inLen : ℕ → ℕ}
 /-- Because `z ∈ accSet n z`, falling back to `zWord` on non-colliding outputs leaves
 `accessibleEscapeGame` identical as a `ProbComp Bool` program. -/
 theorem accessibleEscapeGame_sanitizeWordCollisionFinder
-    (evalWord : ℕ → List Bool → List Bool) (inLen : ℕ → ℕ)
+    (evalWord : ℕ → List Bool → List Bool) {inLen : ℕ → ℕ}
     (accSet : (n : ℕ) → BitString (inLen n) → Finset (BitString (inLen n)))
     (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ)
     (hself : ∀ z, z ∈ accSet n z) :
@@ -380,7 +380,7 @@ structure AdversaryInaccessibleEntropyFamily where
 strict-PPT adversaries. -/
 theorem AdversaryInaccessibleEntropyFamily.exists_accessibleSet
     (F : AdversaryInaccessibleEntropyFamily)
-    (A : ℕ → List Bool → ProbComp (List Bool))
+    {A : ℕ → List Bool → ProbComp (List Bool)}
     (hA : Probability.IsPPT Turing.MultiTapeTM.encBits A) :
     ∃ accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)),
       IsAccessibleEntropyWitness F.inLen F.outLen F.denom F.evalWord A accSet := by
@@ -389,7 +389,7 @@ theorem AdversaryInaccessibleEntropyFamily.exists_accessibleSet
     (isPPT_sanitizeWordCollisionFinder F.polyTime_inLen F.polyTime_evalWord hA)
     (isWordCollisionFinder_sanitizeWordCollisionFinder F.inLen F.evalWord A)
   exact ⟨accSet, hself, hsub, hgap, by
-    simpa only [fun n => accessibleEscapeGame_sanitizeWordCollisionFinder F.evalWord F.inLen
+    simpa only [fun n => accessibleEscapeGame_sanitizeWordCollisionFinder F.evalWord
       accSet A n (hself n)] using hesc⟩
 
 /-- A uniform polynomial-time fixed-width function family with one adversary-independent

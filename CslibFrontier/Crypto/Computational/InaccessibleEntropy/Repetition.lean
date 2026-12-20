@@ -33,7 +33,7 @@ scores. Following `[HHRVW2020]`, Section 5.1.1, Lemma 5.3 (pp. 26–27):
    by Hoeffding's lower-tail bound (`PMF.pi_sum_le_mean_sub`), `realSampleEntropy (repHashFin t f₀)`
    falls below $t \cdot H(X \mid f_0(X)) - \Delta$ with probability at most
    $\exp(-2 \Delta^2 / (t B^2))$ whenever $\log_2 |\alpha| \le B$.
-2. **Accessible-set concentration** (`repAccessibleSet_logb_card_ge_prob`, Lemma 5.3(ii),
+2. **Accessible-set concentration** (`repAccessibleSet_le_logb_card_prob`, Lemma 5.3(ii),
    Equation (5.1), p. 27): by Hoeffding's upper-tail bound (`PMF.pi_sum_ge_mean_add`),
    $\log_2 |L_0^t(z)|$ exceeds $t \cdot \mathbb{E}[\log_2 |L_0(X)|] + \Delta$ with probability at
    most $\exp(-2 \Delta^2 / (t B^2))$.
@@ -56,7 +56,7 @@ scores. Following `[HHRVW2020]`, Section 5.1.1, Lemma 5.3 (pp. 26–27):
 * `Cslib.Crypto.realSampleEntropy_repHashFin`, `Cslib.Crypto.logb_card_repAccessibleSet`:
   additivity of real sample entropy and accessible log-cardinality across coordinates.
 * `Cslib.Crypto.repHashFin_realSampleEntropy_le_prob`,
-  `Cslib.Crypto.repAccessibleSet_logb_card_ge_prob`: Hoeffding concentration bounds for Lemma 5.3.
+  `Cslib.Crypto.repAccessibleSet_le_logb_card_prob`: Hoeffding concentration bounds for Lemma 5.3.
 * `Cslib.Crypto.computableInPolyTime_repEvalWord`: plain polynomial-time certificate for
   `repEvalWord`.
 * `Cslib.Crypto.isPPT_repEscapeInverter`: plain uniform strict-PPT certificate for
@@ -100,7 +100,7 @@ theorem self_mem_repAccessibleSet {t : ℕ} {α : Type*} {L₀ : α → Finset �
     z ∈ repAccessibleSet t L₀ z :=
   Fintype.mem_piFinset.mpr fun i => hself (z i)
 
-theorem fiberSet_repHashFin (t : ℕ) {α β : Type*} [Fintype α] [DecidableEq β]
+theorem fiberSet_repHashFin {t : ℕ} {α β : Type*} [Fintype α] [DecidableEq β]
     (f₀ : α → β) (y : Fin t → β) :
     fiberSet (repHashFin t f₀) y = Fintype.piFinset fun i => fiberSet f₀ (y i) := by
   ext x
@@ -113,26 +113,26 @@ theorem repAccessibleSet_subset_fiber {t : ℕ} {α β : Type*} [Fintype α]
   simpa only [fiberSet_repHashFin, Fintype.mem_piFinset, repHashFin] using
     fun i => hsub (z i) ((mem_repAccessibleSet L₀ z _).mp hz' i)
 
-theorem card_fiberSet_repHashFin (t : ℕ) {α β : Type*} [Fintype α] [DecidableEq β]
+theorem card_fiberSet_repHashFin {t : ℕ} {α β : Type*} [Fintype α] [DecidableEq β]
     (f₀ : α → β) (y : Fin t → β) :
     #(fiberSet (repHashFin t f₀) y) = ∏ i : Fin t, #(fiberSet f₀ (y i)) := by
   classical
   rw [fiberSet_repHashFin, Fintype.card_piFinset]
 
-theorem card_repAccessibleSet (t : ℕ) {α : Type*} (L₀ : α → Finset α)
+theorem card_repAccessibleSet {t : ℕ} {α : Type*} (L₀ : α → Finset α)
     (z : Fin t → α) :
     #(repAccessibleSet t L₀ z) = ∏ i : Fin t, #(L₀ (z i)) :=
   Fintype.card_piFinset _
 
 /-- Real sample entropy is additive across independent coordinates of `repHashFin`. -/
-theorem realSampleEntropy_repHashFin (t : ℕ) {α β : Type*} [Fintype α] [DecidableEq β]
+theorem realSampleEntropy_repHashFin {t : ℕ} {α β : Type*} [Fintype α] [DecidableEq β]
     (f₀ : α → β) (z : Fin t → α) :
     realSampleEntropy (repHashFin t f₀) z = ∑ i : Fin t, realSampleEntropy f₀ (z i) := by
   simp only [realSampleEntropy, card_fiberSet_repHashFin, repHashFin, Nat.cast_prod, Real.logb]
   rw [Real.log_prod (fun i _ => by exact_mod_cast (card_fiberSet_pos f₀ (z i)).ne'), sum_div]
 
 /-- Accessible log-cardinality is additive across coordinates when every $L_0(x)$ is nonempty. -/
-theorem logb_card_repAccessibleSet (t : ℕ) {α : Type*} {L₀ : α → Finset α}
+theorem logb_card_repAccessibleSet {t : ℕ} {α : Type*} {L₀ : α → Finset α}
     (hne : ∀ x, (L₀ x).Nonempty) (z : Fin t → α) :
     Real.logb 2 #(repAccessibleSet t L₀ z) = ∑ i : Fin t, Real.logb 2 #(L₀ (z i)) := by
   simp only [card_repAccessibleSet, Nat.cast_prod, Real.logb]
@@ -143,7 +143,7 @@ theorem logb_card_repAccessibleSet (t : ℕ) {α : Type*} {L₀ : α → Finset 
 /-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(i) (p. 26)**: for `0 < t` and `0 < B`, under uniform
 sampling on $\mathrm{Fin}\;t \to \alpha$, `realSampleEntropy (repHashFin t f₀)` falls below
 $t \cdot H(X \mid f_0(X)) - \Delta$ with probability at most $\exp(-2 \Delta^2 / (t B^2))$. -/
-theorem repHashFin_realSampleEntropy_le_prob (t : ℕ) (ht : 0 < t) {α β : Type*}
+theorem repHashFin_realSampleEntropy_le_prob {t : ℕ} (ht : 0 < t) {α β : Type*}
     [Fintype α] [Nonempty α] [Finite β] [DecidableEq β] (f₀ : α → β)
     {B Δ : ℝ} (hB_pos : 0 < B) (hB : Real.logb 2 (Fintype.card α) ≤ B) (hΔ : 0 ≤ Δ) :
     ((PMF.uniformOfFintype (Fin t → α)).toOuterMeasure
@@ -162,7 +162,7 @@ theorem repHashFin_realSampleEntropy_le_prob (t : ℕ) (ht : 0 < t) {α β : Typ
 `0 < B`, when $x \in L_0(x) \subseteq \alpha$ for all $x$, $\log_2 |L_0^t(z)|$ exceeds
 $t \cdot \mathbb{E}[\log_2 |L_0(X)|] + \Delta$ with probability at most
 $\exp(-2 \Delta^2 / (t B^2))$. -/
-theorem repAccessibleSet_logb_card_ge_prob (t : ℕ) (ht : 0 < t) {α : Type*}
+theorem repAccessibleSet_le_logb_card_prob {t : ℕ} (ht : 0 < t) {α : Type*}
     [Fintype α] [Nonempty α] (L₀ : α → Finset α)
     (hself : ∀ x, x ∈ L₀ x)
     {B Δ : ℝ} (hB_pos : 0 < B) (hB : Real.logb 2 (Fintype.card α) ≤ B) (hΔ : 0 ≤ Δ) :
@@ -171,7 +171,7 @@ theorem repAccessibleSet_logb_card_ge_prob (t : ℕ) (ht : 0 < t) {α : Type*}
       Real.exp (-2 * Δ ^ 2 / (t * B ^ 2)) := by
   have : Nonempty (Fin t) := Fin.pos_iff_nonempty.mp ht
   have hne (x : α) : (L₀ x).Nonempty := ⟨x, hself x⟩
-  simpa only [PMF.pi_uniformOfFintype, Fintype.card_fin, logb_card_repAccessibleSet t hne,
+  simpa only [PMF.pi_uniformOfFintype, Fintype.card_fin, logb_card_repAccessibleSet hne,
     accessibleSetExpectation, sum_const, card_univ, nsmul_eq_mul] using
     PMF.pi_sum_ge_mean_add (fun _ : Fin t => PMF.uniformOfFintype α)
       (fun _ (x : α) => Real.logb 2 #(L₀ x)) hB_pos
@@ -253,7 +253,7 @@ theorem wordToFinMap_repEvalWord {t inLen₀ outLen₀ : ℕ} {evalWord₀ : Lis
       ∀ i : Fin t, Cslib.BitString.blocksEquiv z' i ∈ L₀ (Cslib.BitString.blocksEquiv z i) := by
   simp only [repBitAccessibleSet, mem_map_equiv, Equiv.symm_symm, mem_repAccessibleSet]
 
-@[simp] theorem card_repBitAccessibleSet (t inLen₀ : ℕ)
+@[simp] theorem card_repBitAccessibleSet (t : ℕ) {inLen₀ : ℕ}
     (L₀ : BitString inLen₀ → Finset (BitString inLen₀))
     (z : BitString (t * inLen₀)) :
     #(repBitAccessibleSet t inLen₀ L₀ z) =
@@ -318,12 +318,12 @@ theorem repEvalWord_realSampleEntropy_le_prob {t inLen₀ outLen₀ : ℕ}
   simpa only [← PMF.uniformOfFintype_map_equiv Cslib.BitString.blocksEquiv,
     PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, f₁, f₀,
     realSampleEntropy_wordToFinMap_repEvalWord hlen] using
-    repHashFin_realSampleEntropy_le_prob t ht f₀ (Nat.cast_pos.mpr hin)
+    repHashFin_realSampleEntropy_le_prob ht f₀ (Nat.cast_pos.mpr hin)
       (by simp [Real.logb_pow]) hΔ
 
 /-- Flat `BitString` upper-tail Hoeffding bound for `repBitAccessibleSet` (`[HHRVW2020]`,
 Lemma 5.3(ii), Equation (5.1), p. 27), for `0 < t` and `0 < inLen₀`. -/
-theorem repBitAccessibleSet_logb_card_ge_prob (t inLen₀ : ℕ) (ht : 0 < t) (hin : 0 < inLen₀)
+theorem repBitAccessibleSet_le_logb_card_prob {t inLen₀ : ℕ} (ht : 0 < t) (hin : 0 < inLen₀)
     (L₀ : BitString inLen₀ → Finset (BitString inLen₀))
     (hself : ∀ x, x ∈ L₀ x) {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     ((PMF.uniformOfFintype (BitString (t * inLen₀))).toOuterMeasure
@@ -332,7 +332,7 @@ theorem repBitAccessibleSet_logb_card_ge_prob (t inLen₀ : ℕ) (ht : 0 < t) (h
       Real.exp (-2 * Δ ^ 2 / (t * (inLen₀ : ℝ) ^ 2)) := by
   simpa only [← PMF.uniformOfFintype_map_equiv Cslib.BitString.blocksEquiv,
     PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, card_repBitAccessibleSet] using
-    repAccessibleSet_logb_card_ge_prob t ht L₀ hself (Nat.cast_pos.mpr hin)
+    repAccessibleSet_le_logb_card_prob ht L₀ hself (Nat.cast_pos.mpr hin)
       (by simp [Real.logb_pow]) hΔ
 
 /-! ### Planted-coordinate escape reduction (Lemma 5.3(ii)) -/
@@ -363,7 +363,7 @@ theorem isPPT_repEscapeInverter {t inLen₀ : ℕ → ℕ}
 `repBitAccessibleSet (t n)` in `accessibleEscapeGame` occurs with probability at most
 `dyadicSize (t n)` times the single-coordinate escape probability of
 `repEscapeInverter t inLen₀ A`. -/
-theorem repEscape_le_dyadicSize_mul_escape (t inLen₀ outLen₀ : ℕ → ℕ)
+theorem repEscape_le_dyadicSize_mul_escape (t : ℕ → ℕ) {inLen₀ : ℕ → ℕ} (outLen₀ : ℕ → ℕ)
     (evalWord₀ : ℕ → List Bool → List Bool)
     (L₀ : (n : ℕ) → BitString (inLen₀ n) → Finset (BitString (inLen₀ n)))
     (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ)

@@ -44,7 +44,7 @@ adversary-dependent quantifier):
    affine seed via `adjustAffineSeed` (`toReal_map_adjustAffineSeed_eq`) turns any adversary `A`
    into a uniform strict-PPT `g`-inverter (`rompelBaseInverter`) whose inversion success is at least
    `1 / (4 * (n + 1) ^ c)` of `A`'s escape probability outside `L_{0, c}`.
-2. **Claim 4.8** (`rompelBase_heavy_sibling_prob_ge`, p. 23): for `gFin x ≠ gFin x*` with
+2. **Claim 4.8** (`le_rompelBase_heavy_sibling_prob`, p. 23): for `gFin x ≠ gFin x*` with
    `|gFin⁻¹(gFin x)| ≤ |gFin⁻¹(gFin x*)| ≤ 2^(n - r)`, `3`-wise independence and Markov's
    inequality show that uniform resampling from `F₀⁻¹(F₀(x, s, r))` hits `(x*, s, r)` with
    probability at least `2^(-n) / 8`.
@@ -100,7 +100,7 @@ $\{0,1\}^n \times G \times [n]$ in three ways:
 * `Cslib.Crypto.isPPT_rompelBaseInverter`: plain uniform strict-PPT certificate for
   `rompelBaseInverter`.
 * `Cslib.Crypto.rompelBase_escape_le_mul_inversion`: Claim 4.6 (`[HHRVW2020]`, pp. 21–22).
-* `Cslib.Crypto.rompelBase_heavy_sibling_prob_ge`: Claim 4.8 (`[HHRVW2020]`, p. 23).
+* `Cslib.Crypto.le_rompelBase_heavy_sibling_prob`: Claim 4.8 (`[HHRVW2020]`, p. 23).
 * `Cslib.Crypto.rompelBase_accessible_le_conditionalEntropy_sub`: Claim 4.7
   (`[HHRVW2020]`, pp. 21, 23–25).
 * `Cslib.Crypto.OneWay.rompelBase_logGap`: Theorem 4.5 (`[HHRVW2020]`, p. 21) for `F₀`, with the
@@ -371,7 +371,7 @@ theorem rompelBaseHashFin_eq_iff {n m : ℕ} (gFin : BitString n → BitString m
   omega
 
 /-- On packed inputs, `rompelBaseEvalWord` computes `rompelBaseHashFin` exactly. -/
-theorem rompelBaseEvalWord_packWord (g : List Bool → List Bool) (outLen : ℕ → ℕ) (n : ℕ)
+theorem rompelBaseEvalWord_packWord (g : List Bool → List Bool) (outLen : ℕ → ℕ) {n : ℕ}
     (z : RompelBaseInput n (outLen n)) :
     rompelBaseEvalWord g outLen n z.packWord =
       (rompelBaseHashFin (wordToFinMap n (outLen n) g) z).packWord := by
@@ -384,7 +384,7 @@ theorem rompelBaseEvalWord_packWord (g : List Bool → List Bool) (outLen : ℕ 
     Nat.min_eq_left z.truncIndex_le]
   rfl
 
-theorem wordToFinMap_rompelBaseEvalWord (g : List Bool → List Bool) (outLen : ℕ → ℕ) (n : ℕ)
+theorem wordToFinMap_rompelBaseEvalWord (g : List Bool → List Bool) (outLen : ℕ → ℕ) {n : ℕ}
     (z : RompelBaseInput n (outLen n)) :
     wordToFinMap (rompelBaseInLen n (outLen n)) (rompelBaseOutLen n (outLen n))
         (rompelBaseEvalWord g outLen n) (rompelBaseInputEquiv n (outLen n) z) =
@@ -649,7 +649,7 @@ private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → Li
       (fun _ _ => zero_le) hy_mem
   · exact zero_le
 
-private theorem rompelBase_heavy_image_mass_ge {n m r : ℕ} (c : ℕ) (hr_le : r ≤ n)
+private theorem one_le_rompelBase_heavy_image_mass {n m r : ℕ} (c : ℕ) (hr_le : r ≤ n)
     (gFin : BitString n → BitString m) {y₀ y : BitString m}
     (hy_not : y ∉ rompelLightImages c gFin y₀ r) :
     (1 : ℝ) ≤
@@ -712,7 +712,7 @@ theorem rompelBase_escape_le_mul_inversion (c : ℕ) (g : List Bool → List Boo
           (sum_nonneg fun s _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg))
       have hy_not : y ∉ rompelLightImages c gFin (gFin x) r := mem_compl.mp hy
       have hy_ne : y ≠ gFin x := fun h => hy_not (h ▸ self_mem_rompelLightImages c _ _ _)
-      have hmass := rompelBase_heavy_image_mass_ge c hr_le gFin hy_not
+      have hmass := one_le_rompelBase_heavy_image_mass c hr_le gFin hy_not
       rw [mul_sum]
       refine sum_le_sum fun s _ => ?_
       split_ifs with hpref
@@ -855,7 +855,7 @@ with `#(fiberSet gFin (gFin x)) ≤ #(fiberSet gFin (gFin xStar)) ≤ 2 ^ (n - r
 uniformly sampling an affine seed `s` and then a uniform preimage from the `F₀`-fiber of
 `(x, s, rBits)` (at truncation index `r`) yields `(xStar, s, rBits)` with probability at least
 `((2 : ℝ) ^ n)⁻¹ / 8`. -/
-theorem rompelBase_heavy_sibling_prob_ge {n m : ℕ} (gFin : BitString n → BitString m)
+theorem le_rompelBase_heavy_sibling_prob {n m : ℕ} {gFin : BitString n → BitString m}
     {x xStar : BitString n} {rBits : BitString (rompelTruncWidth n)}
     (hne : gFin x ≠ gFin xStar)
     (hfib_le : #(fiberSet gFin (gFin x)) ≤ #(fiberSet gFin (gFin xStar)))
@@ -958,7 +958,7 @@ private theorem two_pow_mul_log_le_succ_pow (c n : ℕ) :
   · decide
   · exact (Nat.pow_log_le_self 2 hn.ne').trans (Nat.le_succ n)
 
-private theorem rompelBase_goodLightPair_term_ge {n m : ℕ} (c : ℕ)
+private theorem le_rompelBase_goodLightPair_term {n m : ℕ} (c : ℕ)
     (ht : c * Nat.log 2 n ≤ n) (gFin : BitString n → BitString m)
     {x xStar : BitString n} (hne : gFin x ≠ gFin xStar)
     (hfib_le : #(fiberSet gFin (gFin x)) ≤ #(fiberSet gFin (gFin xStar)))
@@ -1018,7 +1018,7 @@ private theorem rompelBase_goodLightPair_term_ge {n m : ℕ} (c : ℕ)
           Nat.pow_lt_pow_right (by decide) (by omega)
         omega
     refine le_of_eq_of_le (by ring) (mul_le_mul_of_nonneg_left
-      ((rompelBase_heavy_sibling_prob_ge gFin hne hfib_le hstar_le).trans (sum_le_sum fun s _ =>
+      ((le_rompelBase_heavy_sibling_prob hne hfib_le hstar_le).trans (sum_le_sum fun s _ =>
         mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)) (by positivity))
     have hsdiff :
         RompelBaseInput.mk xStar s.1 s.2 (rBitsOf j) ∈
@@ -1077,7 +1077,7 @@ private theorem rompelBase_escape_density_sum_eq {n m : ℕ} (c : ℕ)
     sum_ring
   sum_ring [step]
 
-private theorem rompelBase_goodLightPairs_frac_ge {n m : ℕ} (c : ℕ)
+private theorem le_rompelBase_goodLightPairs_frac {n m : ℕ} (c : ℕ)
     (ht : c * Nat.log 2 n ≤ n) (gFin : BitString n → BitString m) :
     (1 - (4 * (2 : ℝ) ^ (c * Nat.log 2 n) - 3) *
         PMF.collisionProbability ((PMF.uniformOfFintype (BitString n)).map gFin)) / 2 ≤
@@ -1183,7 +1183,7 @@ theorem rompelBase_accessibleInput_le_conditionalEntropy_sub {n m : ℕ} (c : �
           (1 - (4 * (2 : ℝ) ^ (c * Nat.log 2 n) - 3) *
             PMF.collisionProbability ((PMF.uniformOfFintype (BitString n)).map gFin)) /
           (16 * (2 ^ rompelTruncWidth n : ℝ)) := by
-  have hbase := conditionalEntropy_sub_accessibleSetExpectation_ge
+  have hbase := le_conditionalEntropy_sub_accessibleSetExpectation
     (rompelBaseHashFin gFin) (rompelAccessibleInputSet c gFin)
     (self_mem_rompelAccessibleInputSet c gFin) (rompelAccessibleInputSet_subset_fiber c gFin)
   let good : Finset (BitString n × BitString n) :=
@@ -1206,13 +1206,13 @@ theorem rompelBase_accessibleInput_le_conditionalEntropy_sub {n m : ℕ} (c : �
             ((c * Nat.log 2 n + 1 : ℝ) / (8 * (2 ^ rompelTruncWidth n : ℝ))) := by ring
       _ ≤ ((#good : ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ))) *
             ((c * Nat.log 2 n + 1 : ℝ) / (8 * (2 ^ rompelTruncWidth n : ℝ))) :=
-          mul_le_mul_of_nonneg_right (rompelBase_goodLightPairs_frac_ge c ht gFin) (by positivity)
+          mul_le_mul_of_nonneg_right (le_rompelBase_goodLightPairs_frac c ht gFin) (by positivity)
       _ = ∑ _p ∈ good, ((2 ^ n : ℝ)⁻¹ * ((c * Nat.log 2 n + 1 : ℝ) *
             (((2 : ℝ) ^ n)⁻¹ / (8 * (2 ^ rompelTruncWidth n : ℝ))))) := by
           rw [sum_const, nsmul_eq_mul]; field_simp
       _ ≤ ∑ p ∈ good, _ := sum_le_sum fun p hp => mul_le_mul_of_nonneg_left
           (let ⟨hne, hfib, hstar⟩ := (mem_filter.mp hp).2
-           rompelBase_goodLightPair_term_ge c ht gFin hne hfib hstar) (by positivity)
+           le_rompelBase_goodLightPair_term c ht gFin hne hfib hstar) (by positivity)
       _ ≤ _ := sum_le_univ_sum_of_nonneg fun _ => mul_nonneg (by positivity)
           (sum_nonneg fun _ _ => mul_nonneg (by positivity)
             (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
