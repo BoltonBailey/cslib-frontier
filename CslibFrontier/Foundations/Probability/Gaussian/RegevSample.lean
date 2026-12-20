@@ -18,6 +18,7 @@ public import Mathlib.MeasureTheory.MeasurableSpace.Instances
 public import Mathlib.Probability.Distributions.Gaussian.Real
 
 import CslibFrontier.Foundations.MeasureTheory.Function.Round
+import CslibFrontier.Foundations.MeasureTheory.Group.UnitAddCircle
 import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
@@ -423,9 +424,7 @@ gives the uniform measure on `ZMod q`. -/
 theorem map_roundUnitAddCircle_volume (q : ℕ) [NeZero q] :
     (volume : Measure UnitAddCircle).map (roundUnitAddCircle q) =
       (PMF.uniformOfFintype (ZMod q)).toMeasure := by
-  have _ : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
-  have _ : IsProbabilityMeasure (volume : Measure UnitAddCircle) :=
-    ⟨by simp [AddCircle.measure_univ]⟩
+  have _ := Cslib.ForMathlib.MeasureTheory.isProbabilityMeasure_volume_unitAddCircle
   have hmeas := measurable_roundUnitAddCircle q
   have hconst (y : ZMod q) :
       (volume : Measure UnitAddCircle) (roundUnitAddCircle q ⁻¹' {y}) =

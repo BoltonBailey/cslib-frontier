@@ -76,6 +76,11 @@ matrix singular-value theorems below are standard finite-dimensional corollaries
 * `Cslib.ForMathlib.Matrix.abs_singularValues_sub_le`,
   `Cslib.ForMathlib.Matrix.abs_singularValues_sub_le_frobenius`: Weyl's operator-norm and
   Frobenius-norm singular-value perturbation inequalities.
+* `Cslib.ForMathlib.Matrix.norm_toEuclideanLin_le_iff_singularValues_le`,
+  `Cslib.ForMathlib.Matrix.posSemidef_sub_mul_transpose_of_singularValues_le`: operator-norm
+  characterization and positive semidefinite quadratic bound `ξ ^ 2 • 1 - A * Aᵀ`.
+* `Cslib.ForMathlib.Matrix.eigenvalues_conjTranspose_mul_self_pos`: strict positivity of all
+  eigenvalues of `Aᴴ * A` when `v ↦ A *ᵥ v` is injective.
 * `Matrix.sup_eigenvalues_mul_conjTranspose_eq`: largest eigenvalues of `M * Mᴴ` and `Mᴴ * M`
   coincide (top-index corollary of `singularValues_conjTranspose`).
 
@@ -368,6 +373,82 @@ theorem abs_singularValues_sub_le_frobenius (A E : Matrix m n 𝕜) (k : Fin (Fi
       (open scoped Matrix.Norms.Frobenius in Matrix.frobenius_norm_def E)
   exact hop.trans (mul_le_mul_of_nonneg_right
     ((Matrix.l2_opNorm_le_frobenius_norm E).trans_eq hfrob) (norm_nonneg v))
+
+/-- An operator-norm bound `‖toEuclideanLin A v‖ ≤ ξ * ‖v‖` is equivalent to every singular
+value of `A` being at most `ξ`. -/
+theorem norm_toEuclideanLin_le_iff_singularValues_le (A : Matrix m n 𝕜) {ξ : ℝ} :
+    (∀ v : EuclideanSpace 𝕜 n, ‖toEuclideanLin A v‖ ≤ ξ * ‖v‖) ↔
+      ∀ k : Fin (Fintype.card n), singularValues A k ≤ ξ := by
+  constructor
+  · intro h k
+    exact (singularValues_antitone A (show ⟨0, Nat.zero_lt_of_lt k.isLt⟩ ≤ k from
+        Nat.zero_le _)).trans (singularValues_zero_le_of_forall (Nat.zero_lt_of_lt k.isLt) h)
+  · intro h v
+    rcases eq_or_ne v 0 with rfl | hv0
+    · simp
+    have hn : 0 < Fintype.card n := Fintype.card_pos_iff.mpr
+      (by by_contra hne; rw [not_nonempty_iff] at hne; exact hv0 (Subsingleton.elim _ _))
+    let k0 : Fin (Fintype.card n) := ⟨0, hn⟩
+    obtain ⟨w, hwW, hw0, hw_le⟩ := exists_ne_zero_norm_toEuclideanLin_le_singularValues A k0
+      (W := Submodule.span 𝕜 {v}) (by rw [finrank_span_singleton hv0])
+    obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hwW
+    have hc : 0 < ‖c‖ := norm_pos_iff.mpr fun h0 => hw0 (by simp [h0])
+    have h0_le : ‖c‖ * ‖toEuclideanLin A v‖ ≤ ‖c‖ * (ξ * ‖v‖) := by
+      calc ‖c‖ * ‖toEuclideanLin A v‖ = ‖toEuclideanLin A (c • v)‖ := by rw [map_smul, norm_smul]
+        _ ≤ singularValues A k0 * (‖c‖ * ‖v‖) := by simpa [norm_smul] using hw_le
+        _ ≤ ξ * (‖c‖ * ‖v‖) := mul_le_mul_of_nonneg_right (h k0) (by positivity)
+        _ = ‖c‖ * (ξ * ‖v‖) := by ring
+    exact le_of_mul_le_mul_left h0_le hc
+
+/-- If every singular value of `A : Matrix m n ℝ` is at most `ξ`, then `ξ ^ 2 • 1 - A * Aᵀ` is
+positive semidefinite. -/
+theorem posSemidef_sub_mul_transpose_of_singularValues_le [DecidableEq m] (A : Matrix m n ℝ)
+    {ξ : ℝ} (hsv : ∀ k : Fin (Fintype.card n), singularValues A k ≤ ξ) :
+    (ξ ^ 2 • (1 : Matrix m m ℝ) - A * Aᵀ).PosSemidef := by
+  by_cases hn : IsEmpty n
+  · rw [show A * Aᵀ = 0 from by ext i j; simp [Matrix.mul_apply], sub_zero]
+    exact Matrix.PosSemidef.one.smul (sq_nonneg ξ)
+  rw [not_isEmpty_iff] at hn
+  obtain ⟨i0⟩ := hn
+  let v0 : EuclideanSpace ℝ n := EuclideanSpace.single i0 1
+  have hA := (norm_toEuclideanLin_le_iff_singularValues_le A).mpr hsv
+  have hξ : 0 ≤ ξ := by simpa [v0] using (norm_nonneg (toEuclideanLin A v0)).trans (hA v0)
+  have hsvT : ∀ k : Fin (Fintype.card m), singularValues Aᵀ k ≤ ξ := fun k => by
+    by_cases hk : k.val < Fintype.card n
+    · rw [← Matrix.conjTranspose_eq_transpose_of_trivial,
+        singularValues_conjTranspose A k.isLt hk]
+      exact hsv ⟨k.val, hk⟩
+    · rw [← Matrix.conjTranspose_eq_transpose_of_trivial,
+        singularValues_eq_zero_of_card_le Aᴴ (by simpa using not_lt.mp hk)]
+      exact hξ
+  have hAT := (norm_toEuclideanLin_le_iff_singularValues_le Aᵀ).mpr hsvT
+  have hHerm : (ξ ^ 2 • (1 : Matrix m m ℝ) - A * Aᵀ).IsHermitian :=
+    ((Matrix.isHermitian_one).smul (rfl : IsSelfAdjoint (ξ ^ 2))).sub (by
+      simpa [Matrix.conjTranspose_eq_transpose_of_trivial] using
+        Matrix.isHermitian_mul_conjTranspose_self A)
+  refine Matrix.PosSemidef.of_dotProduct_mulVec_nonneg hHerm fun x => ?_
+  let xv : EuclideanSpace ℝ m := WithLp.toLp 2 x
+  have hnormx : ‖xv‖ ^ 2 = x ⬝ᵥ x := by
+    rw [EuclideanSpace.norm_sq_eq]; simp [xv, sq, dotProduct]
+  have hquad : star x ⬝ᵥ (ξ ^ 2 • (1 : Matrix m m ℝ) - A * Aᵀ) *ᵥ x =
+      ξ ^ 2 * ‖xv‖ ^ 2 - ‖toEuclideanLin Aᵀ xv‖ ^ 2 := by
+    have hns : ‖toEuclideanLin Aᵀ xv‖ ^ 2 = x ⬝ᵥ (A * Aᵀ) *ᵥ x := by
+      rw [norm_sq_toEuclideanLin_eq Aᵀ xv]
+      simp [EuclideanSpace.inner_eq_star_dotProduct, xv, dotProduct_comm,
+        Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.toLpLin_apply]
+    rw [star_trivial, Matrix.sub_mulVec, dotProduct_sub, Matrix.smul_mulVec, Matrix.one_mulVec,
+      dotProduct_smul, smul_eq_mul, hnormx, hns]
+  rw [hquad, sub_nonneg]
+  nlinarith [hAT xv, norm_nonneg (toEuclideanLin Aᵀ xv), mul_nonneg hξ (norm_nonneg xv)]
+
+/-- If `v ↦ A *ᵥ v` is injective on `n → 𝕜`, every eigenvalue of `Aᴴ * A` is strictly
+positive. -/
+theorem eigenvalues_conjTranspose_mul_self_pos (A : Matrix m n 𝕜)
+    (hinj : ∀ v : n → 𝕜, A *ᵥ v = 0 → v = 0) (k : n) :
+    0 < (isHermitian_conjTranspose_mul_self A).eigenvalues k := by
+  have hinj' : Function.Injective A.mulVec := fun u v huv =>
+    sub_eq_zero.mp (hinj (u - v) (by simp [Matrix.mulVec_sub, huv]))
+  exact (Matrix.PosDef.conjTranspose_mul_self A hinj').eigenvalues_pos k
 
 end Perturbation
 

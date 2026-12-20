@@ -43,6 +43,11 @@ together with the coordinate-product characterization of `continuousGaussianMeas
 * `Cslib.ForMathlib.ProbabilityTheory.continuousGaussianMeasure_eq_map_toLp`: identifies
   `continuousGaussianMeasure` on `EuclideanSpace ℝ (Fin n)` as the `WithLp.toLp 2` pushforward of
   `n` independent centered `gaussianReal` variables of variance `α² / (2π)`.
+* `Cslib.ForMathlib.ProbabilityTheory.lintegral_gaussianWeight_mul_gaussianWeight`: Lebesgue
+  convolution integral of two Gaussian weights with `t ^ 2 = r ^ 2 + s ^ 2`.
+* `Cslib.ForMathlib.ZLattice.peikert_sample_lower_bound_center`: Peikert's discrete-Gaussian
+  convolution pointwise lower bound around arbitrary center `c : E` when
+  `smoothingParameter L ε ≤ s`.
 * `Cslib.ForMathlib.ZLattice.measurable_discreteGaussian_toMeasure` and
   `Cslib.ForMathlib.ZLattice.isProbabilityMeasure_gaussianAddDiscreteMeasure`: measurability and
   probability-measure instance for `gaussianAddDiscreteMeasure`.
@@ -104,11 +109,36 @@ theorem continuousGaussianMeasure_eq_map_toLp (n : ℕ) {α : ℝ} (hα : 0 < α
 
 end ContinuousGaussian
 
+/-- Lebesgue convolution integral of two Gaussian weights with `t ^ 2 = r ^ 2 + s ^ 2`. -/
+theorem lintegral_gaussianWeight_mul_gaussianWeight {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    {r s t : ℝ} (hr : 0 < r) (hs : 0 < s) (ht : 0 < t) (ht2 : t ^ 2 = r ^ 2 + s ^ 2) (z : E) :
+    ∫⁻ x : E, ENNReal.ofReal (gaussianWeight s (z - x) * gaussianWeight r x) ∂volume =
+      ENNReal.ofReal ((r * s / t) ^ finrank ℝ E * gaussianWeight t z) := by
+  let u : ℝ := r * s / t
+  have hu : 0 < u := div_pos (mul_pos hr hs) ht
+  have hsq : ∀ x : E, gaussianWeight s (z - x) * gaussianWeight r x =
+      gaussianWeight t z * gaussianWeight u (x - (r ^ 2 / t ^ 2) • z) := fun x ↦ by
+    rw [mul_comm, ZLattice.gaussianWeight_mul_complete_square r s t hr hs ht ht2 z x, div_pow]
+  have hint_u : ∫⁻ x : E, ENNReal.ofReal (gaussianWeight u (x - (r ^ 2 / t ^ 2) • z)) ∂volume =
+      ENNReal.ofReal (u ^ finrank ℝ E) := by
+    have hg : Integrable (fun x : E ↦ gaussianWeight u (x - (r ^ 2 / t ^ 2) • z)) volume :=
+      (integrable_gaussianWeight_real u hu).comp_sub_right _
+    rw [← ofReal_integral_eq_lintegral_ofReal hg (.of_forall fun _ ↦ (gaussianWeight_pos u _).le),
+      integral_sub_right_eq_self (gaussianWeight u) _, integral_gaussianWeight u hu]
+  have hm_u : Measurable fun x : E ↦ ENNReal.ofReal (gaussianWeight u (x - (r ^ 2 / t ^ 2) • z)) :=
+    ENNReal.measurable_ofReal.comp
+      ((continuous_gaussianWeight u).measurable.comp (measurable_id.sub_const _))
+  simp_rw [hsq, ENNReal.ofReal_mul (gaussianWeight_pos t z).le, lintegral_const_mul _ hm_u, hint_u,
+    ← ENNReal.ofReal_mul (gaussianWeight_pos t z).le, mul_comm (gaussianWeight t z)]
+  rfl
+
 end Cslib.ForMathlib.ProbabilityTheory
 
 namespace Cslib.ForMathlib.ZLattice
 
-open Cslib.ForMathlib.ProbabilityTheory (continuousGaussianMeasure)
+open Cslib.ForMathlib.ProbabilityTheory
+  (continuousGaussianMeasure lintegral_gaussianWeight_mul_gaussianWeight)
 
 section PeikertCoupling
 
@@ -154,18 +184,6 @@ theorem isProbabilityMeasure_gaussianAddDiscreteMeasure (L : Submodule ℤ E) [D
   exact isProbabilityMeasure_bind
     (measurable_discreteGaussian_toMeasure L s hs).aemeasurable (.of_forall fun _ ↦ inferInstance)
 
-private lemma lintegral_gaussianWeight_shifted (h : ℝ) (hh : 0 < h) (c : E) :
-    (∫⁻ x : E, ENNReal.ofReal (gaussianWeight h (x - c) / h ^ finrank ℝ E) ∂volume) = 1 := by
-  have : IsProbabilityMeasure
-      (volume.withDensity
-        (fun x : E ↦ ENNReal.ofReal (gaussianWeight h (x - c) / h ^ finrank ℝ E))) := by
-    rw [← map_add_gaussianWeight_withDensity h c]
-    have := isProbabilityMeasure_gaussianWeight (E := E) h hh
-    exact Measure.isProbabilityMeasure_of_map (measurable_add_const c).aemeasurable
-  simpa only [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ] using
-    (measure_univ (μ := volume.withDensity
-      (fun x : E ↦ ENNReal.ofReal (gaussianWeight h (x - c) / h ^ finrank ℝ E))))
-
 private lemma gaussianAddDiscreteMeasure_singleton_eq
     (L : Submodule ℤ E) [DiscreteTopology L] (r s : ℝ) (hr : 0 < r) (hs : 0 < s) (z : L) :
     gaussianAddDiscreteMeasure L r s hs {z} =
@@ -186,6 +204,51 @@ private lemma gaussianAddDiscreteMeasure_singleton_eq
   exact lintegral_congr fun x ↦
     (ENNReal.ofReal_mul (div_nonneg (gaussianWeight_pos _ _).le (pow_pos hr _).le)).symm
 
+/-- Peikert's discrete-Gaussian convolution pointwise lower bound around center `c : E` when
+`smoothingParameter L ε ≤ s`. -/
+theorem peikert_sample_lower_bound_center (L : Submodule ℤ E) [DiscreteTopology L]
+    [IsZLattice ℝ L] {r s t ε : ℝ} (hr : 0 < r) (hs : 0 < s) (ht : 0 < t)
+    (ht2 : t ^ 2 = r ^ 2 + s ^ 2) (hε : 0 < ε) (hη : smoothingParameter L ε ≤ s)
+    (c : E) (z : L) :
+    ENNReal.ofReal (covolume L / (t ^ finrank ℝ E * (1 + ε)) * gaussianWeight t ((z : E) - c)) ≤
+      ∫⁻ x : E, (discreteGaussian L s hs (c + x)) z *
+        ENNReal.ofReal (gaussianWeight r x / r ^ finrank ℝ E) ∂volume := by
+  let d := finrank ℝ E
+  let K : ℝ := covolume L / (r ^ d * s ^ d * (1 + ε))
+  have hK : 0 ≤ K := div_nonneg (covolume_pos L volume).le (by positivity)
+  have hpt (x : E) :
+      ENNReal.ofReal K * ENNReal.ofReal (gaussianWeight s (((z : E) - c) - x) *
+          gaussianWeight r x) ≤
+        (discreteGaussian L s hs (c + x)) z * ENNReal.ofReal (gaussianWeight r x / r ^ d) := by
+    have hmass_bd := (gaussianMass_mem_Icc_of_smoothingParameter_le L s hs ε hε hη (c + x)).2
+    have hmass_pos := gaussianMass_pos L s hs (c + x)
+    have hdiv1 : 0 ≤ gaussianWeight s ((z : E) - (c + x)) / gaussianMass L s (c + x) :=
+      div_nonneg (gaussianWeight_pos s _).le hmass_pos.le
+    have hdiv2 : 0 ≤ gaussianWeight r x / r ^ d :=
+      div_nonneg (gaussianWeight_pos r x).le (pow_nonneg hr.le d)
+    rw [discreteGaussian_apply, ← ENNReal.ofReal_div_of_pos hmass_pos,
+      ← ENNReal.ofReal_mul hdiv1, ← ENNReal.ofReal_mul hK]
+    refine ENNReal.ofReal_le_ofReal (le_of_eq_of_le ?_ (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_left (gaussianWeight_pos s _).le hmass_pos hmass_bd) hdiv2))
+    rw [sub_add_eq_sub_sub]
+    dsimp only [K, d]
+    field_simp
+  have hconv := lintegral_gaussianWeight_mul_gaussianWeight hr hs ht ht2 ((z : E) - c)
+  have hm : Measurable fun x : E ↦
+      ENNReal.ofReal (gaussianWeight s (((z : E) - c) - x) * gaussianWeight r x) :=
+    ENNReal.measurable_ofReal.comp
+      (((continuous_gaussianWeight s).comp (continuous_const.sub continuous_id)).mul
+        (continuous_gaussianWeight r)).measurable
+  have hlhs : ENNReal.ofReal (covolume L / (t ^ d * (1 + ε)) * gaussianWeight t ((z : E) - c)) =
+      ENNReal.ofReal K * ENNReal.ofReal ((r * s / t) ^ d * gaussianWeight t ((z : E) - c)) := by
+    rw [← ENNReal.ofReal_mul hK]
+    congr 1
+    dsimp only [K, d]
+    rw [div_pow, mul_pow]
+    field_simp
+  rw [hlhs, ← hconv, ← lintegral_const_mul _ hm]
+  exact lintegral_mono hpt
+
 private lemma gaussianAddDiscreteMeasure_singleton_ge (L : Submodule ℤ E) [DiscreteTopology L]
     [IsZLattice ℝ L] (r s ε : ℝ) (hr : 0 < r) (hs : 0 < s) (hε : 0 < ε)
     (hη : smoothingParameter L ε ≤ s) (z : L) :
@@ -193,44 +256,21 @@ private lemma gaussianAddDiscreteMeasure_singleton_ge (L : Submodule ℤ E) [Dis
         (Real.sqrt_pos.mpr (by positivity)) 0 z).toReal ≤
       (gaussianAddDiscreteMeasure L r s hs {z}).toReal := by
   set t := Real.sqrt (r ^ 2 + s ^ 2)
-  set h := r * s / t
   have ht : 0 < t := Real.sqrt_pos.mpr (by positivity)
-  have hh : 0 < h := by positivity
   have ht2 : t ^ 2 = r ^ 2 + s ^ 2 := Real.sq_sqrt (by positivity)
   have hc : 0 < covolume L := covolume_pos L volume
-  set c : E := (r / t) ^ 2 • (z : E)
   set wL : ℝ := covolume L / (t ^ finrank ℝ E * (1 + ε)) * gaussianWeight t (z : E)
   have hwL_nn : 0 ≤ wL := mul_nonneg (by positivity) (gaussianWeight_pos _ _).le
-  set k : E → ℝ := fun x ↦ gaussianWeight h (x - c) / h ^ finrank ℝ E
-  have hk_meas : Measurable (fun x : E ↦ ENNReal.ofReal (k x)) :=
-    (((continuous_gaussianWeight h).comp
-      (continuous_id.sub continuous_const)).div_const _).measurable.ennreal_ofReal
-  have hpt (x : E) : ENNReal.ofReal (wL * k x) ≤
-      ENNReal.ofReal (gaussianWeight r x / r ^ finrank ℝ E *
-        (gaussianWeight s ((z : E) - x) / gaussianMass L s x)) := by
-    refine ENNReal.ofReal_le_ofReal ?_
-    have hms' : gaussianMass L s x * covolume L ≤ s ^ finrank ℝ E * (1 + ε) := by
-      have := (gaussianMass_mem_Icc_of_smoothingParameter_le L s hs ε hε hη x).2
-      rwa [div_mul_eq_mul_div, le_div_iff₀ hc] at this
-    have hpow : h ^ finrank ℝ E = r ^ finrank ℝ E * s ^ finrank ℝ E / t ^ finrank ℝ E := by
-      simp [h, div_pow, mul_pow]
-    dsimp only [wL, k]
-    rw [hpow, ← mul_div_mul_comm, gaussianWeight_mul_complete_square r s t hr hs ht ht2 (z : E) x]
-    have hgm := gaussianMass_pos L s hs x
-    have hlhs : covolume L volume / (t ^ finrank ℝ E * (1 + ε)) * gaussianWeight t (z : E) *
-        (gaussianWeight h (x - c) / (r ^ finrank ℝ E * s ^ finrank ℝ E / t ^ finrank ℝ E)) =
-        gaussianWeight t (z : E) * gaussianWeight h (x - c) * covolume L volume /
-          (r ^ finrank ℝ E * (s ^ finrank ℝ E * (1 + ε))) := by field_simp
-    rw [hlhs, div_le_div_iff₀ (by positivity) (by positivity)]
-    have hw : 0 ≤ gaussianWeight t (z : E) * gaussianWeight h (x - c) * r ^ finrank ℝ E :=
-      mul_nonneg (mul_nonneg (gaussianWeight_pos _ _).le (gaussianWeight_pos _ _).le)
-        (by positivity)
-    linarith [mul_le_mul_of_nonneg_left hms' hw]
   have _ := isProbabilityMeasure_gaussianAddDiscreteMeasure L r s hr hs
   have hL : ENNReal.ofReal wL ≤ gaussianAddDiscreteMeasure L r s hs {z} := by
-    rw [gaussianAddDiscreteMeasure_singleton_eq L r s hr hs z, ← mul_one (ENNReal.ofReal wL),
-      ← lintegral_gaussianWeight_shifted h hh c, ← lintegral_const_mul _ hk_meas]
-    exact lintegral_mono fun x ↦ (ENNReal.ofReal_mul hwL_nn).symm ▸ hpt x
+    rw [gaussianAddDiscreteMeasure_singleton_eq L r s hr hs z]
+    refine (le_of_eq (by simp [wL])).trans
+      ((peikert_sample_lower_bound_center L hr hs ht ht2 hε hη 0 z).trans_eq
+        (lintegral_congr fun x ↦ ?_))
+    have h1 : 0 ≤ gaussianWeight r x / r ^ finrank ℝ E :=
+      div_nonneg (gaussianWeight_pos _ _).le (pow_pos hr _).le
+    rw [zero_add, discreteGaussian_apply, ← ENNReal.ofReal_div_of_pos (gaussianMass_pos L s hs x),
+      mul_comm, ← ENNReal.ofReal_mul h1]
   have hL_real : wL ≤ (gaussianAddDiscreteMeasure L r s hs {z}).toReal :=
     (ENNReal.ofReal_le_iff_le_toReal (measure_ne_top _ _)).mp hL
   have hmt := (gaussianMass_mem_Icc_of_smoothingParameter_le L t ht ε hε

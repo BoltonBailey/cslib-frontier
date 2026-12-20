@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.LWE.ModulusSwitch.Core
 public import CslibFrontier.Foundations.Probability.Gaussian.RegevSample
 public import CslibFrontier.Probability.IID
 
+import CslibFrontier.Foundations.MeasureTheory.Group.UnitAddCircle
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
 import CslibFrontier.Probability.PMF.ToMeasure
@@ -104,11 +105,6 @@ section ContinuousSwitch
 
 variable {n n' q q' : ℕ} [NeZero q] [NeZero q']
 
-private theorem isProbabilityMeasure_volume_unitAddCircle :
-    IsProbabilityMeasure (volume : Measure UnitAddCircle) := by
-  have _ : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
-  exact ⟨by simp [AddCircle.measure_univ]⟩
-
 local instance countable_gridLattice (n q : ℕ) : Countable (gridLattice n q) :=
   TopologicalSpace.separableSpace_iff_countable.mp inferInstance
 
@@ -119,7 +115,7 @@ local instance countable_gridLattice (n q : ℕ) : Countable (gridLattice n q) :
 
 instance isProbabilityMeasure_unifTorusMeasure :
     IsProbabilityMeasure (unifTorusMeasure n q) := by
-  have _ := isProbabilityMeasure_volume_unitAddCircle
+  have _ := Cslib.ForMathlib.MeasureTheory.isProbabilityMeasure_volume_unitAddCircle
   unfold unifTorusMeasure
   infer_instance
 
@@ -265,7 +261,7 @@ theorem tvDist_bind_switchMeasure_unif_le (G : Matrix (Fin n') (Fin n) ℤ) (r B
     (hG : smoothingParameter (gridLattice n q) ε ≤ r) :
     tvDist ((unifTorusMeasure n q).bind (switchMeasure G q' r B hr)) (unifTorusMeasure n' q') ≤
       8 * ε := by
-  have _ := isProbabilityMeasure_volume_unitAddCircle
+  have _ := Cslib.ForMathlib.MeasureTheory.isProbabilityMeasure_volume_unitAddCircle
   have hshift (a' : Fin n' → ZMod q') :
       ((volume : Measure UnitAddCircle).prod (torusGaussian (r * B))).map
         (fun e => (a', (0 : UnitAddCircle) + e.1 + e.2)) =
@@ -540,7 +536,7 @@ theorem closeTo_switchRoundedPMF_unif (G : Matrix (Fin n') (Fin n) ℤ) (r B : �
     (hG : smoothingParameter (gridLattice n q) ε ≤ r) :
     CloseTo (switchRoundedPMF G q' r B hr (unifTorusMeasure n q))
       (PMF.uniformOfFintype ((Fin n' → ZMod q') × ZMod q')) (ENNReal.ofReal (4 * ε)) := by
-  have _ := isProbabilityMeasure_volume_unitAddCircle
+  have _ := Cslib.ForMathlib.MeasureTheory.isProbabilityMeasure_volume_unitAddCircle
   rw [closeTo_ofReal_iff_tvDist_le (by positivity), switchRoundedPMF, Measure.toPMF_toMeasure]
   have hunif_map : (unifTorusMeasure n' q').map (Prod.map id (roundUnitAddCircle q')) =
       (PMF.uniformOfFintype ((Fin n' → ZMod q') × ZMod q')).toMeasure := by

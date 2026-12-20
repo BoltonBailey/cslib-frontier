@@ -42,7 +42,9 @@ modulus switching with `q' ≤ q`), `switchLattice 1 q' = gridLattice n q'`, eve
 singleton, and the single smoothing condition `η_ε(gridLattice n q') ≤ r` suffices.
 
 No continuous noise convolution, rounding, finite-precision sampling algorithm, or Turing
-machine implementation is claimed in this foundation layer.
+machine implementation is claimed in this foundation layer. The `gridLattice` coordinate and
+smoothing-parameter exports are consumed by `CslibFrontier.Crypto.Computational.LWE.ExtendedLWE`
+(and the stacked reduction layer).
 
 ## Main definitions
 
@@ -57,8 +59,10 @@ machine implementation is claimed in this foundation layer.
 ## Main results
 
 * `Cslib.Crypto.LWE.ModulusSwitch.gridLattice_eq_smul_intLattice`, `mem_gridLattice_iff`,
-  `smoothingParameter_gridLattice`, `smoothingParameter_gridLattice_le_of_le`: scaling and
-  monotonicity of `gridLattice` smoothing parameters.
+  `gridCoord_fracVecLin`, `fracVecLin_gridCoord_of_mem`, `gridMod_add_of_mem`,
+  `covolume_gridLattice_eq`, `smoothingParameter_gridLattice`,
+  `smoothingParameter_gridLattice_le_of_le`: scaling, coordinates, covolume, and monotonicity of
+  `gridLattice` smoothing parameters.
 * `Cslib.Crypto.LWE.ModulusSwitch.switchLattice_one`, `switchSolutions_nonempty`,
   `card_switchSolutions`, `switchSolutions_one`, `switchCoeffPMF_one`: fiber equicardinality
   and pure modulus-switching (`G = 1`) simplification.
@@ -190,6 +194,42 @@ theorem gridMod_fracVecLin (q : ℕ) [NeZero q] (u : Fin n → ℤ) :
   have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
   funext j
   simp [gridMod, gridCoord, fracVecLin_apply, mul_div_cancel₀ _ hq]
+
+/-- `gridCoord q` recovers `u` on `fracVecLin q u`. -/
+theorem gridCoord_fracVecLin (q : ℕ) [NeZero q] (u : Fin n → ℤ) :
+    gridCoord q (fracVecLin q u) = u := by
+  ext i
+  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
+  change ⌊(q : ℝ) * ((q : ℝ)⁻¹ * (u i : ℝ))⌋ = u i
+  rw [← mul_assoc, mul_inv_cancel₀ hq, one_mul, Int.floor_intCast]
+
+/-- `fracVecLin q` is the left inverse of `gridCoord q` on `gridLattice n q`. -/
+theorem fracVecLin_gridCoord_of_mem (q : ℕ) [NeZero q] {y : EuclideanSpace ℝ (Fin n)}
+    (hy : y ∈ gridLattice n q) : fracVecLin q (gridCoord q y) = y := by
+  obtain ⟨u, rfl⟩ := (mem_gridLattice_iff y).mp hy
+  rw [gridCoord_fracVecLin]
+
+/-- `gridMod q` is additive on elements of `gridLattice n q`. -/
+theorem gridMod_add_of_mem (q : ℕ) [NeZero q] {y v : EuclideanSpace ℝ (Fin n)}
+    (hy : y ∈ gridLattice n q) (hv : v ∈ gridLattice n q) :
+    gridMod q (y + v) = gridMod q y + gridMod q v := by
+  obtain ⟨u, rfl⟩ := (mem_gridLattice_iff y).mp hy
+  obtain ⟨w, rfl⟩ := (mem_gridLattice_iff v).mp hv
+  rw [← map_add (fracVecLin q), gridMod_fracVecLin, gridMod_fracVecLin, gridMod_fracVecLin]
+  ext i
+  simp [Pi.add_apply]
+
+/-- The covolume of `gridLattice k q` equals `(q : ℝ)⁻¹ ^ k`. -/
+theorem covolume_gridLattice_eq (k q : ℕ) [NeZero q] :
+    covolume (gridLattice k q) volume = (q : ℝ)⁻¹ ^ k := by
+  have hq : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  have _ := isZLattice_intLattice (n := k) (B := 1) (by simp)
+  have _ := discreteTopology_intLattice (n := k)
+  have hcov1 : covolume (intLattice (1 : Matrix (Fin k) (Fin k) ℤ)) volume = 1 := by
+    rw [covolume_intLattice (by simp), Matrix.det_one, Int.cast_one, abs_one]
+  rw [gridLattice_eq_smul_intLattice q,
+    covolume_smul (intLattice (1 : Matrix (Fin k) (Fin k) ℤ)) (inv_ne_zero hq.ne') volume, hcov1,
+    abs_of_pos (inv_pos.mpr hq), mul_one, finrank_euclideanSpace_fin]
 
 /-- The smoothing parameter of `gridLattice n q` scales as `q⁻¹` times that of `ℤⁿ`. -/
 theorem smoothingParameter_gridLattice (q : ℕ) [NeZero q] {ε : ℝ} (hε : 0 < ε) :

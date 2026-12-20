@@ -25,6 +25,8 @@ import Mathlib.Tactic.Linarith
   `μ, ν` and a measurable `[a, b]`-valued function `f`,
   `|∫ x, f x ∂μ - ∫ x, f x ∂ν| ≤ (b - a) * (tvDist μ ν / 2)` (in Mathlib's full-L1 convention
   `tvDist ∈ [0, 2]`).
+* `Cslib.ForMathlib.MeasureTheory.integral_mem_Icc`: expectation of a `[0, 1]`-valued function
+  under a probability measure lies in `[0, 1]`.
 -/
 
 public section
@@ -90,5 +92,12 @@ theorem abs_integral_sub_le_tvDist_div_two {X : Type*} [MeasurableSpace X]
   rw [htv1] at h1_hi
   rw [htv2] at h2_hi
   constructor <;> linarith
+
+/-- The expectation of a `[0, 1]`-valued function under a probability measure lies in `[0, 1]`. -/
+theorem integral_mem_Icc {α : Type*} [MeasurableSpace α] (ρ : Measure α)
+    [IsProbabilityMeasure ρ] {f : α → ℝ} (hf_bd : ∀ a, f a ∈ Set.Icc 0 1) :
+    (∫ a, f a ∂ρ) ∈ Set.Icc 0 1 :=
+  ⟨integral_nonneg fun a => (hf_bd a).1, (integral_mono_of_nonneg (.of_forall fun a => (hf_bd a).1)
+    (integrable_const 1) (.of_forall fun a => (hf_bd a).2)).trans_eq (by simp)⟩
 
 end Cslib.ForMathlib.MeasureTheory
