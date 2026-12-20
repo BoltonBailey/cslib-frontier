@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff
 import CslibFrontier.Foundations.Data.BitString.Neg
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizeOraclePPT
@@ -57,14 +55,17 @@ bidirectional adapter `strongLubyRackoffAdversary`, four PRF channels and the fi
 * `Cslib.Crypto.lubyRackoffEncrypt`, `Cslib.Crypto.lubyRackoffDecrypt`,
   `Cslib.Crypto.lubyRackoffCipher`: the three-round Luby–Rackoff block cipher.
 * `Cslib.Crypto.feistelRoundQuery`, `Cslib.Crypto.feistelNetworkQuery`,
-  `Cslib.Crypto.feistelNetworkInvQuery`: Feistel rounds whose round functions are read from PRF
-  channels.
-* `Cslib.Crypto.lubyRackoffQuery`, `Cslib.Crypto.lubyRackoffAdversary`: the reduction to the
-  three-key PRF games.
+  `Cslib.Crypto.feistelNetworkInvQuery`, `Cslib.Crypto.lubyRackoffQuery`,
+  `Cslib.Crypto.strongLubyRackoffQuery`: word-level Feistel query helpers reading round functions
+  from PRF channels (truncating replies).
+* `Cslib.Crypto.lubyRackoffAdversary`: the three-key PRF reduction wrapping
+  `Cslib.Crypto.LubyRackoff.feistel3MultiKeyAdversary` through `pairCodec` (normalizing oracle
+  replies via `BitString.ofList`).
 * `Cslib.Crypto.lubyRackoff4Encrypt`, `Cslib.Crypto.lubyRackoff4Decrypt`,
   `Cslib.Crypto.lubyRackoff4Cipher`: the four-round cipher.
-* `Cslib.Crypto.strongLubyRackoffQuery`, `Cslib.Crypto.strongLubyRackoffAdversary`: the
-  bidirectional reduction to the four-key PRF games.
+* `Cslib.Crypto.strongLubyRackoffAdversary`: the bidirectional four-key PRF reduction wrapping
+  `Cslib.Crypto.LubyRackoff.feistel4StrongMultiKeyAdversary` through `strongPermCodec`
+  (normalizing oracle replies via `BitString.ofList`).
 * `Cslib.Crypto.pairCodec`, `Cslib.Crypto.strongPermCodec`: block queries on pairs of `n`-bit
   halves, forward and in both directions, on the word channels.
 
@@ -327,182 +328,9 @@ order. -/
     FunctionOracleComp (Fin t) (List Bool) :=
   rounds.foldrM (fun i word => feistelInvRoundQuery i n word) block
 
-private theorem interpret_feistelRoundQuery (oracle : Fin t × List Bool → List Bool) (n : ℕ)
-    (i : Fin t) (block : List Bool) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun request => PMF.pure (oracle request)))
-        (feistelRoundQuery i n block) =
-      PMF.pure (feistelRoundWord (fun query => (oracle (i, query)).take n) n block) := by
-  simp [feistelRoundQuery, feistelRoundWord, PMF.monad_map_eq_map]
-
-private theorem interpret_feistelInvRoundQuery (oracle : Fin t × List Bool → List Bool) (n : ℕ)
-    (i : Fin t) (block : List Bool) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun request => PMF.pure (oracle request)))
-        (feistelInvRoundQuery i n block) =
-      PMF.pure (feistelInvRoundWord (fun query => (oracle (i, query)).take n) n block) := by
-  simp [feistelInvRoundQuery, feistelInvRoundWord, PMF.monad_map_eq_map]
-
-/-- Against deterministic channels, Feistel query rounds are word-level Feistel rounds whose
-round oracles read the channels. -/
-private theorem interpret_feistelNetworkQuery (oracle : Fin t × List Bool → List Bool) (n : ℕ)
-    (rounds : List (Fin t)) (block : List Bool) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun request => PMF.pure (oracle request)))
-        (feistelNetworkQuery rounds n block) =
-      PMF.pure (feistelNetworkWord (rounds.map fun i query => (oracle (i, query)).take n) n
-        block) := by
-  induction rounds generalizing block with
-  | nil => rfl
-  | cons i rounds ih =>
-    rw [feistelNetworkQuery, List.foldlM_cons, OracleComp.interpret_bind,
-      interpret_feistelRoundQuery, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind]
-    exact ih _
-
-private theorem interpret_feistelNetworkInvQuery (oracle : Fin t × List Bool → List Bool)
-    (n : ℕ) (rounds : List (Fin t)) (block : List Bool) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun request => PMF.pure (oracle request)))
-        (feistelNetworkInvQuery rounds n block) =
-      PMF.pure (feistelNetworkWordInv (rounds.map fun i query => (oracle (i, query)).take n) n
-        block) := by
-  induction rounds generalizing block with
-  | nil => rfl
-  | cons i rounds ih =>
-    have hrest := ih block
-    unfold feistelNetworkInvQuery at hrest
-    rw [feistelNetworkInvQuery, List.foldrM_cons, OracleComp.interpret_bind, hrest,
-      Probability.PMF.monad_bind_eq_bind, PMF.pure_bind, interpret_feistelInvRoundQuery]
-    rfl
-
 end Queries
 
-/-- Each Feistel round query issues at most `1` external PRF query. -/
-private theorem isQueryBounded_feistelRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
-    (feistelRoundQuery i n block).IsQueryBounded 1 := by
-  simp only [feistelRoundQuery, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
-
-/-- Each inverse Feistel round query issues at most `1` external PRF query. -/
-private theorem isQueryBounded_feistelInvRoundQuery {t : ℕ} (i : Fin t) (n : ℕ)
-    (block : List Bool) :
-    (feistelInvRoundQuery i n block).IsQueryBounded 1 := by
-  simp only [feistelInvRoundQuery, ProbOracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
-
-/-- Evaluating `feistelNetworkQuery rounds n block` issues at most `rounds.length` PRF queries. -/
-private theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
-    (block : List Bool) : (feistelNetworkQuery rounds n block).IsQueryBounded rounds.length := by
-  induction rounds generalizing block with
-  | nil => exact OracleComp.IsCostBounded.pure block 0
-  | cons i rounds ih =>
-    rw [feistelNetworkQuery, List.foldlM_cons, List.length_cons, Nat.add_comm]
-    exact (isQueryBounded_feistelRoundQuery i n block).bind fun word => ih word
-
-/-- Evaluating `feistelNetworkInvQuery rounds n block` issues at most `rounds.length` queries. -/
-private theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
-    (block : List Bool) : (feistelNetworkInvQuery rounds n block).IsQueryBounded rounds.length := by
-  induction rounds generalizing block with
-  | nil => exact OracleComp.IsCostBounded.pure block 0
-  | cons i rounds ih =>
-    rw [feistelNetworkInvQuery, List.foldrM_cons, List.length_cons]
-    exact (ih block).bind fun word => isQueryBounded_feistelInvRoundQuery i n word
-
 /-! ### The reduction to three PRF keys -/
-
-/-- Answer one block query through three PRF channels, which provide the three Feistel rounds.
-Malformed blocks are answered with `[]` without querying. -/
-@[expose] def lubyRackoffQuery (n : ℕ) (block : List Bool) : FunctionOracleComp (Fin 3)
-    (List Bool) :=
-  if block.length = 2 * n then feistelNetworkQuery [0, 1, 2] n block else pure []
-
-/-- Run a block-cipher adversary against three PRF channels, answering each block query with
-`lubyRackoffQuery`. -/
-@[expose] def lubyRackoffAdversary (adversary : OracleDistinguisher) : MultiKeyDistinguisher 3 :=
-  fun n aux => OracleComp.interpret
-    (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-      (fun request => lubyRackoffQuery n request.2)) (adversary n aux)
-
-/-- The adapter is oracle PPT for every oracle-PPT block-cipher adversary. -/
-theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
-    (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (lubyRackoffAdversary adversary) := by
-  simp only [IsOraclePPT, lubyRackoffAdversary, lubyRackoffQuery, feistelNetworkQuery,
-    List.foldlM_cons, List.foldlM_nil, bind_pure]
-  realize_oracle_ppt [feistelRoundQuery]
-
-/-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
-most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
-theorem isQueryBounded_lubyRackoffAdversary {adversary : OracleDistinguisher} {n q : ℕ}
-    {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
-    (lubyRackoffAdversary adversary n aux).IsQueryBounded (3 * q) := by
-  rw [lubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
-    ← ProbOracleComp.simulate]
-  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 3)
-    (fun req => ?_) (hq.mul_of_le (c := 3) fun req => by cases req <;> simp)
-  dsimp only [lubyRackoffQuery]
-  split_ifs
-  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2] n req.2
-  · exact OracleComp.IsCostBounded.pure [] 3
-
-/-- Interpreting the adapter against deterministic channels runs the block-cipher adversary
-against the word-level Feistel rounds that read the channels. -/
-private theorem interpret_lubyRackoffAdversary (adversary : OracleDistinguisher) (n : ℕ)
-    (oracle : Fin 3 × List Bool → List Bool) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun request => PMF.pure (oracle request)))
-        (lubyRackoffAdversary adversary n []) =
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun request =>
-        PMF.pure (if request.2.length = 2 * n then
-          feistelNetworkWord ([0, 1, 2].map fun i query => (oracle (i, query)).take n) n request.2
-        else []))) (adversary n []) := by
-  simp only [lubyRackoffAdversary, OracleComp.interpret_interpret, OracleComp.interpret_sumHandler,
-    ProbOracleComp.interpret_sample, ProbComp.unifFin, OracleComp.interpret_query]
-  congr 2; funext request; unfold lubyRackoffQuery; split_ifs
-  · exact interpret_feistelNetworkQuery oracle n _ _
-  · rfl
-
-/-- Keyed channel replies, cut at `n` bits, represent the round functions of the key blocks. -/
-private theorem represents_prfOracle_take {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {n t i : ℕ} {key : List Bool} (hkey : key.length = t * n) (hi : i < t) :
-    Represents (fun query => (prfOracle family n (keyBlock n i key) query).take n)
-      (roundFunction family n i key) := fun x => by
-  simp only [prfOracle, List.length_ofFn, ↓reduceIte]
-  rw [represents_roundFunction hlength hkey hi x, List.take_of_length_le List.length_ofFn.le]
-
-/-- The real chosen-plaintext experiment of the Luby–Rackoff cipher is the real three-key
-experiment of the adapter. -/
-theorem eval_prpRealGame_lubyRackoffCipher {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval ((lubyRackoffCipher family hpoly hlen).prpRealGame
-        adversary n) =
-      ProbComp.eval (prfMultiRealGame family 3 (lubyRackoffAdversary adversary) n) := by
-  simp only [BlockCipher.prpRealGame, BlockCipher.prpOracle, lubyRackoffCipher, prfMultiRealGame,
-    ProbOracleComp.run, BitString.eval_sampleList, ProbOracleComp.eval_interpret, pmf_norm]
-  peel_binds key
-  have hkeyLength : key.length = 3 * n := BitString.length_of_mem_support_uniformList key_mem
-  rw [interpret_lubyRackoffAdversary]; congr 2; funext request; congr 1
-  by_cases hblock : request.2.length = 2 * n
-  · simp only [hblock, ↓reduceIte]
-    rw [lubyRackoffEncrypt_eq hlen hkeyLength hblock]
-    conv_rhs => rw [← joinBlock_splitBlock hblock]
-    have hrep {i} (hi : i < 3) := represents_prfOracle_take hlen hkeyLength hi
-    exact (feistelNetworkWord_joinBlock
-      (.cons (hrep (by decide)) (.cons (hrep (by decide)) (.cons (hrep (by decide)) .nil))) _).symm
-  · simp only [hblock, ↓reduceIte]
-
-/-! ### Random rounds against a random permutation -/
-
-/-- Read a function of pairs of `n`-bit strings on `2 * n`-bit words, answering other words with
-`[]`. -/
-private def blockOracle (n : ℕ) (σ : BitString n × BitString n → BitString n × BitString n)
-    (block : List Bool) : List Bool :=
-  if block.length = 2 * n then joinBlock (σ (splitBlock n block)) else []
 
 /-- `2 * n`-bit strings as pairs of `n`-bit halves. -/
 private def blockEquiv (n : ℕ) : BitString (2 * n) ≃ BitString n × BitString n where
@@ -512,22 +340,132 @@ private def blockEquiv (n : ℕ) : BitString (2 * n) ≃ BitString n × BitStrin
   right_inv h := by
     dsimp only; rw [BitString.ofFn_ofList (length_joinBlock h), splitBlock_joinBlock]
 
-/-- A permutation of `2 * n`-bit strings reads as the corresponding permutation of halves. -/
-private theorem randomPermOracle_eq_blockOracle (n : ℕ) (π : Equiv.Perm (BitString (2 * n)))
-    (block : List Bool) :
-    randomPermOracle (2 * n) π block = blockOracle n ((blockEquiv n).permCongr π) block := by
-  unfold randomPermOracle randomFunctionOracle blockOracle
-  split_ifs with hblock
-  · simp only [Equiv.permCongr_apply, blockEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk,
-      joinBlock_splitBlock hblock, joinBlock_splitBlock List.length_ofFn]
-  · rfl
-
 /-- Pairs of `n`-bit halves as their `2 * n`-bit blocks on the single word channel: the pair
 `(u, v)` travels as the block `u ++ v`, and a request of another length carries no query. -/
 def pairCodec (n : ℕ) :
     OracleCodec Unit (BitString n × BitString n) fun _ => BitString n × BitString n :=
   (OracleCodec.bitString (2 * n)).comap (blockEquiv n).symm
     fun _ => (blockEquiv n).symm.toEmbedding
+
+/-- Answer one block query through three PRF channels, which provide the three Feistel rounds.
+Malformed blocks are answered with `[]` without querying. -/
+@[expose] def lubyRackoffQuery (n : ℕ) (block : List Bool) : FunctionOracleComp (Fin 3)
+    (List Bool) :=
+  if block.length = 2 * n then feistelNetworkQuery [0, 1, 2] n block else pure []
+
+/-- Run a block-cipher adversary against three PRF channels by wrapping the canonical finite
+adapter `LubyRackoff.feistel3MultiKeyAdversary` with `pairCodec` and `n`-bit word codecs. -/
+@[expose] def lubyRackoffAdversary (adversary : OracleDistinguisher) : MultiKeyDistinguisher 3 :=
+  fun n aux =>
+    ProbOracleComp.simulate
+      (fun q : Fin 3 × BitString n =>
+        BitString.ofList n <$> ProbOracleComp.query (q.1, List.ofFn q.2))
+      (LubyRackoff.feistel3MultiKeyAdversary ((pairCodec n).adapt (adversary n aux)))
+
+private def feistelRoundQueryPad {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+    FunctionOracleComp (Fin t) (List Bool) :=
+  (fun raw => block.drop n ++ List.zipWith Bool.xor (block.take n) (BitString.listRow n 0 raw)) <$>
+    (List.take n <$> ProbOracleComp.query (i, block.drop n))
+
+private def feistelInvRoundQueryPad {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+    FunctionOracleComp (Fin t) (List Bool) :=
+  (fun raw => List.zipWith Bool.xor (block.drop n) (BitString.listRow n 0 raw) ++ block.take n) <$>
+    (List.take n <$> ProbOracleComp.query (i, block.take n))
+
+private theorem runWith_feistelRoundQueryPad {t : ℕ} (i : Fin t) (n : ℕ)
+    (a b : BitString n) {State : Type}
+    (oracle : Fin t × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle (feistelRoundQueryPad i n (joinBlock (a, b))) state =
+      (oracle (i, List.ofFn b) state).map fun p =>
+        (joinBlock (b, a + BitString.ofList n p.1), p.2) := by
+  simp only [feistelRoundQueryPad, joinBlock, List.take_left' List.length_ofFn,
+    List.drop_left' List.length_ofFn, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    PMF.map_comp, Prod.map, id_eq, Function.comp_def, BitString.listRow_zero, BitString.ofList_take,
+    ← BitString.ofFn_add]
+
+private theorem runWith_feistelInvRoundQueryPad {t : ℕ} (i : Fin t) (n : ℕ)
+    (a b : BitString n) {State : Type}
+    (oracle : Fin t × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle (feistelInvRoundQueryPad i n (joinBlock (a, b))) state =
+      (oracle (i, List.ofFn a) state).map fun p =>
+        (joinBlock (b - BitString.ofList n p.1, a), p.2) := by
+  simp only [feistelInvRoundQueryPad, joinBlock, List.take_left' List.length_ofFn,
+    List.drop_left' List.length_ofFn, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    PMF.map_comp, Prod.map, id_eq, Function.comp_def, BitString.listRow_zero, BitString.ofList_take,
+    BitString.sub_eq_add, ← BitString.ofFn_add]
+
+private theorem runWith_feistel3MultiKeyAdversary_eq_pad (adversary : OracleDistinguisher)
+    (n : ℕ) (aux : List Bool) {State : Type}
+    (oracle : Fin 3 × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate
+          (fun q : Fin 3 × BitString n =>
+            BitString.ofList n <$> ProbOracleComp.query (q.1, List.ofFn q.2))
+          (LubyRackoff.feistel3MultiKeyAdversary ((pairCodec n).adapt (adversary n aux)))) state =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun request =>
+          if request.2.length = 2 * n then
+            feistelRoundQueryPad 0 n request.2 >>= feistelRoundQueryPad 1 n >>=
+              feistelRoundQueryPad 2 n
+          else pure []) (adversary n aux)) state := by
+  simp only [LubyRackoff.feistel3MultiKeyAdversary, OracleCodec.adapt,
+    ProbOracleComp.runWith_simulate]
+  congr 2 with ⟨⟨⟩, block⟩ s : 2
+  simp only [pairCodec, OracleCodec.comap, OracleCodec.bitString, OracleCodec.functionOracle]
+  by_cases hblock : block.length = 2 * n
+  · rcases hsb : splitBlock n block with ⟨a, b⟩
+    have hjoin : block = joinBlock (a, b) := by rw [← hsb, joinBlock_splitBlock hblock]
+    simp only [hblock, ↓reduceIte, Option.map_some, Equiv.symm_symm,
+      Function.Embedding.trans_apply, blockEquiv, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk,
+      Function.Embedding.coeFn_mk, BitString.ofFn_ofList hblock, hsb,
+      LubyRackoff.feistel3ChannelQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map,
+      PMF.pure_map, Prod.map, id_eq, Function.comp_def]
+    conv_rhs => rw [hjoin]
+    simp only [runWith_feistelRoundQueryPad, PMF.bind_bind, PMF.map, PMF.pure_bind,
+      Function.comp_def]
+    simp only [BitString.ofFn_ofList (length_joinBlock _)]
+  · simp [hblock]
+
+/-- Direct strict oracle-PPT certificate for `LubyRackoff.feistel3MultiKeyAdversary` adapted to
+three word PRF channels. -/
+private theorem isOraclePPT_feistel3MultiKeyAdversary {adversary : OracleDistinguisher}
+    (hadversary : IsOraclePPT encBool adversary) :
+    IsOraclePPT encBool fun n aux =>
+      ProbOracleComp.simulate
+        (fun q : Fin 3 × BitString n =>
+          BitString.ofList n <$> ProbOracleComp.query (q.1, List.ofFn q.2))
+        (LubyRackoff.feistel3MultiKeyAdversary ((pairCodec n).adapt (adversary n aux))) := by
+  have hpad : IsOraclePPT encBool fun n aux =>
+      ProbOracleComp.simulate (fun request =>
+        if request.2.length = 2 * n then
+          feistelRoundQueryPad (0 : Fin 3) n request.2 >>= feistelRoundQueryPad 1 n >>=
+            feistelRoundQueryPad 2 n
+        else pure []) (adversary n aux) := by
+    realize_oracle_ppt [feistelRoundQueryPad]
+  exact hpad.congr fun n aux _ oracle state =>
+    (runWith_feistel3MultiKeyAdversary_eq_pad adversary n aux oracle state).symm
+
+/-- The adapter is oracle PPT for every oracle-PPT block-cipher adversary. -/
+theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
+    (hadversary : IsOraclePPT encBool adversary) :
+    IsOraclePPT encBool (lubyRackoffAdversary adversary) :=
+  isOraclePPT_feistel3MultiKeyAdversary hadversary
+
+/-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
+most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
+theorem isQueryBounded_lubyRackoffAdversary {adversary : OracleDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
+    (lubyRackoffAdversary adversary n aux).IsQueryBounded (3 * q) :=
+  ProbOracleComp.isCostBounded_simulate (fun _ =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (LubyRackoff.isQueryBounded_feistel3MultiKeyAdversary ((pairCodec n).isQueryBounded_adapt hq))
+
+/-- Read a function of pairs of `n`-bit strings on `2 * n`-bit words, answering other words with
+`[]`. -/
+private def blockOracle (n : ℕ) (σ : BitString n × BitString n → BitString n × BitString n)
+    (block : List Bool) : List Bool :=
+  if block.length = 2 * n then joinBlock (σ (splitBlock n block)) else []
 
 /-- A function of pairs of halves presents `blockOracle` on the word channel. -/
 private theorem pairCodec_functionOracle (n : ℕ)
@@ -541,19 +479,56 @@ private theorem pairCodec_functionOracle (n : ℕ)
       blockEquiv, BitString.ofFn_ofList, length_joinBlock, PMF.monad_map_eq_map]
   · simp [pairCodec, OracleCodec.functionOracle, OracleCodec.comap, OracleCodec.bitString, hblock]
 
-/-- Word Feistel rounds that read the tables `f` on `n`-bit channels compute the three-round
-network of the tables on `2 * n`-bit blocks. -/
-private theorem feistel3Word_randomFunctionOracle {n : ℕ} (f : Fin 3 → BitString n → BitString n)
+/-- The real chosen-plaintext experiment of the Luby–Rackoff cipher is the real three-key
+experiment of the adapter. -/
+theorem eval_prpRealGame_lubyRackoffCipher {family : List Bool → List Bool → List Bool}
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : OracleDistinguisher) (n : ℕ) :
+    ProbComp.eval ((lubyRackoffCipher family hpoly hlen).prpRealGame
+        adversary n) =
+      ProbComp.eval (prfMultiRealGame family 3 (lubyRackoffAdversary adversary) n) := by
+  dsimp only [BlockCipher.prpRealGame, BlockCipher.prpOracle, lubyRackoffCipher, prfMultiRealGame,
+    lubyRackoffAdversary]
+  simp only [ProbOracleComp.run_simulate, ProbOracleComp.run_map, ProbOracleComp.run_query,
+    ProbComp.eval_bind, BitString.eval_sampleList]
+  peel_binds key
+  have hkeyLength : key.length = 3 * n := BitString.length_of_mem_support_uniformList key_mem
+  have hchan : (fun q : Fin 3 × BitString n =>
+      BitString.ofList n <$> pure (prfOracle family n (keyBlock n q.1 key) (List.ofFn q.2))) =
+      fun q => (pure (roundFunction family n q.1 key q.2) : ProbComp (BitString n)) := by
+    funext ⟨i, x⟩
+    simp [prfOracle, roundFunction]
+  rw [hchan, LubyRackoff.feistel3MultiKeyAdversary, ProbOracleComp.run_simulate]
+  simp_rw [LubyRackoff.run_feistel3ChannelQuery (fun i x => roundFunction family n i key x)]
+  simp only [ProbOracleComp.eval_run, ProbComp.eval_pure, OracleCodec.interpret_adapt,
+    pairCodec_functionOracle]
+  congr 2 with request : 1
+  unfold blockOracle
+  by_cases hblock : request.2.length = 2 * n
+  · simp only [hblock, ↓reduceIte, lubyRackoffEncrypt_eq hlen hkeyLength hblock]; rfl
+  · simp only [hblock, ↓reduceIte]
+
+/-! ### Random rounds against a random permutation -/
+
+/-- A permutation of `2 * n`-bit strings reads as the corresponding permutation of halves. -/
+private theorem randomPermOracle_eq_blockOracle (n : ℕ) (π : Equiv.Perm (BitString (2 * n)))
     (block : List Bool) :
-    (if block.length = 2 * n then
-        feistelNetworkWord
-          ([0, 1, 2].map fun i query => (randomFunctionOracle n (f i) query).take n) n block
-      else []) = blockOracle n (LubyRackoff.feistel3 (f 0) (f 1) (f 2)) block := by
-  unfold blockOracle; split_ifs with hblock
-  · conv_lhs => rw [← joinBlock_splitBlock hblock]
-    have hT (i : Fin 3) := take_randomFunctionOracle_ofFn (f i)
-    exact feistelNetworkWord_joinBlock (.cons (hT 0) (.cons (hT 1) (.cons (hT 2) .nil))) _
+    randomPermOracle (2 * n) π block = blockOracle n ((blockEquiv n).permCongr π) block := by
+  unfold randomPermOracle randomFunctionOracle blockOracle
+  split_ifs with hblock
+  · simp only [Equiv.permCongr_apply, blockEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk,
+      joinBlock_splitBlock hblock, joinBlock_splitBlock List.length_ofFn]
   · rfl
+
+private theorem eval_multiChannel_randomFunction {t n : ℕ}
+    (tables : Fin t → BitString n → BitString n) :
+    (fun q : Fin t × BitString n =>
+      BitString.ofList n <$> (pure (randomFunctionOracle n (tables q.1) (List.ofFn q.2)) :
+        ProbComp (List Bool))) =
+      fun q => pure (tables q.1 q.2) := by
+  funext ⟨i, x⟩; simp [randomFunctionOracle]
 
 /-- With random round functions, the adapter runs the block-cipher adversary against the Feistel
 network of three independent uniform random functions. -/
@@ -564,11 +539,10 @@ private theorem eval_prfMultiIdealGame_lubyRackoffAdversary (adversary : OracleD
         OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun p =>
           PMF.pure (LubyRackoff.feistel3 (tables 0) (tables 1) (tables 2) p)))
           ((pairCodec n).adapt (adversary n [])) := by
-  simp only [prfMultiIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbOracleComp.eval_run, ProbComp.eval_pure, OracleCodec.interpret_adapt,
-    pairCodec_functionOracle]
-  congr 1; funext tables; rw [interpret_lubyRackoffAdversary]; congr 2; funext request; congr 1
-  exact feistel3Word_randomFunctionOracle tables request.2
+  simp only [prfMultiIdealGame, lubyRackoffAdversary, LubyRackoff.feistel3MultiKeyAdversary,
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.run_simulate, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, eval_multiChannel_randomFunction,
+    LubyRackoff.run_feistel3ChannelQuery, ProbOracleComp.eval_run, ProbComp.eval_pure]
 
 /-- The channel tables `f` present `randomFunctionOracle n (f i)` on word channel `i`. -/
 private theorem functionOracle_withOp_bitString {t n : ℕ} (f : Fin t → BitString n → BitString n) :
@@ -590,25 +564,21 @@ private theorem interpret_adapt_lubyRackoffAdversary (adversary : OracleDistingu
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         fun q => PMF.pure (f q.1 q.2))
         (LubyRackoff.feistel3MultiKeyAdversary ((pairCodec n).adapt (adversary n []))) := by
-  rw [OracleCodec.interpret_adapt, functionOracle_withOp_bitString, interpret_lubyRackoffAdversary]
-  nth_rw 2 [ProbOracleComp.interpret_pure_eq_eval_run]
-  rw [LubyRackoff.feistel3MultiKeyAdversary, ProbOracleComp.run_simulate]
-  simp only [LubyRackoff.run_feistel3ChannelQuery, ProbOracleComp.eval_run, ProbComp.eval_pure,
-    OracleCodec.interpret_adapt, pairCodec_functionOracle]
-  congr 2; funext request; congr 1
-  exact feistel3Word_randomFunctionOracle f request.2
+  rw [OracleCodec.interpret_adapt, functionOracle_withOp_bitString, lubyRackoffAdversary,
+    ProbOracleComp.interpret_simulate]
+  congr 2 with ⟨i, x⟩ : 1
+  simp [randomFunctionOracle, PMF.monad_map_eq_map]
 
-/-- **The word reduction for three rounds is the finite one.** For a length-preserving family
-and every table `T` on `n`-bit strings, presented on the word channel as
-`randomFunctionOracle n T`, the `j`-th hybrid reduction of the three-key adapter
-`lubyRackoffAdversary adversary` has the law of the finite reduction
-`LubyRackoff.feistel3Reduction` of `PRF.atLevel family n` on the adversary adapted along
-`pairCodec n`, run against `T`. As for `interpret_prfMultiReduction_eq_multiKeyReduction`, both
-PRF games run the word reduction against such a table: `prfIdealGame` against a uniform one,
-`prfRealGame` against `PRF.atLevel family n key` for a uniform key. -/
+/-- **The word reduction for three rounds is the finite one.** For every family and every table
+`T` on `n`-bit strings, presented on the word channel as `randomFunctionOracle n T`, the `j`-th
+hybrid reduction of the three-key adapter `lubyRackoffAdversary adversary` has the law of the
+finite reduction `LubyRackoff.feistel3Reduction` of `PRF.atLevel family n` on the adversary
+adapted along `pairCodec n`, run against `T`. As for
+`interpret_prfMultiReduction_eq_multiKeyReduction`, both PRF games run the word reduction against
+such a table: `prfIdealGame` against a uniform one, `prfRealGame` against `PRF.atLevel family n key`
+for a uniform key. -/
 theorem interpret_prfMultiReduction_lubyRackoffAdversary
     {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (j n : ℕ) (adversary : OracleDistinguisher) (T : BitString n → BitString n) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         (fun request : Unit × List Bool => PMF.pure (randomFunctionOracle n T request.2)))
@@ -616,7 +586,7 @@ theorem interpret_prfMultiReduction_lubyRackoffAdversary
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (T x))
         (LubyRackoff.feistel3Reduction (PRF.atLevel family n) j
           ((pairCodec n).adapt (adversary n []))) := by
-  rw [interpret_prfMultiReduction_eq_multiKeyReduction hlength, LubyRackoff.feistel3Reduction,
+  rw [interpret_prfMultiReduction_eq_multiKeyReduction, LubyRackoff.feistel3Reduction,
     PRF.interpret_multiKeyReduction_eq_bind, PRF.interpret_multiKeyReduction_eq_bind]
   congr 1 with keys : 1
   congr 1 with tables : 1
@@ -770,6 +740,19 @@ end Cipher4
 
 /-! ### The reduction to four PRF keys -/
 
+/-- Bidirectional requests on pairs of halves: channel `true` asks for the inverse. -/
+private def strongPairCodec (n : ℕ) :
+    OracleCodec Bool (Bool × (BitString n × BitString n)) fun _ => BitString n × BitString n :=
+  OracleCodec.withOp Bool (pairCodec n)
+
+/-- Bidirectional queries on pairs of `n`-bit halves on the word channels: a forward query `(u, v)`
+travels on channel `false` and an inverse query on channel `true`, each as the block `u ++ v`. -/
+def strongPermCodec (n : ℕ) :
+    OracleCodec Bool (RandomPermutation.PermQuery (BitString n × BitString n))
+      fun _ => BitString n × BitString n :=
+  (strongPairCodec n).comap (RandomPermutation.PermQuery.equivBoolProd _)
+    fun _ => Function.Embedding.refl _
+
 /-- Answer one forward (`false`) or inverse (`true`) block query through four PRF channels, which
 provide the four Feistel rounds. Malformed blocks are answered with `[]` without querying. -/
 @[expose] def strongLubyRackoffQuery (n : ℕ) (request : Bool × List Bool) :
@@ -781,100 +764,96 @@ provide the four Feistel rounds. Malformed blocks are answered with `[]` without
       else feistelNetworkQuery [0, 1, 2, 3] n block
     else pure []
 
-/-- Run a bidirectional block-cipher adversary against four PRF channels, answering each query
-with `strongLubyRackoffQuery`. -/
+/-- Run a bidirectional block-cipher adversary against four PRF channels by wrapping the canonical
+finite adapter `LubyRackoff.feistel4StrongMultiKeyAdversary` with `strongPermCodec` and `n`-bit
+word codecs. -/
 @[expose] def strongLubyRackoffAdversary (adversary : StrongPRPDistinguisher) :
     MultiKeyDistinguisher 4 :=
-  fun n aux => OracleComp.interpret
-    (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-      (strongLubyRackoffQuery n)) (adversary n aux)
+  fun n aux =>
+    ProbOracleComp.simulate
+      (fun q : Fin 4 × BitString n =>
+        BitString.ofList n <$> ProbOracleComp.query (q.1, List.ofFn q.2))
+      (LubyRackoff.feistel4StrongMultiKeyAdversary ((strongPermCodec n).adapt (adversary n aux)))
+
+private theorem runWith_feistel4StrongMultiKeyAdversary_eq_pad
+    (adversary : StrongPRPDistinguisher) (n : ℕ) (aux : List Bool) {State : Type}
+    (oracle : Fin 4 × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate
+          (fun q : Fin 4 × BitString n =>
+            BitString.ofList n <$> ProbOracleComp.query (q.1, List.ofFn q.2))
+          (LubyRackoff.feistel4StrongMultiKeyAdversary
+            ((strongPermCodec n).adapt (adversary n aux)))) state =
+      ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun request : Bool × List Bool =>
+          if request.2.length = 2 * n then
+            if request.1 then
+              feistelInvRoundQueryPad 3 n request.2 >>= feistelInvRoundQueryPad 2 n >>=
+                feistelInvRoundQueryPad 1 n >>= feistelInvRoundQueryPad 0 n
+            else
+              feistelRoundQueryPad 0 n request.2 >>= feistelRoundQueryPad 1 n >>=
+                feistelRoundQueryPad 2 n >>= feistelRoundQueryPad 3 n
+          else pure []) (adversary n aux)) state := by
+  simp only [LubyRackoff.feistel4StrongMultiKeyAdversary, OracleCodec.adapt,
+    ProbOracleComp.runWith_simulate]
+  congr 2 with ⟨inverse, block⟩ s : 2
+  simp only [strongPermCodec, strongPairCodec, OracleCodec.comap, OracleCodec.withOp, pairCodec,
+    OracleCodec.bitString, OracleCodec.functionOracle]
+  by_cases hblock : block.length = 2 * n
+  · rcases hsb : splitBlock n block with ⟨a, b⟩
+    have hjoin : block = joinBlock (a, b) := by rw [← hsb, joinBlock_splitBlock hblock]
+    simp only [hblock, ↓reduceIte, Option.map_some, Equiv.symm_symm, blockEquiv,
+      Equiv.coe_fn_mk, BitString.ofFn_ofList hblock, hsb, RandomPermutation.PermQuery.equivBoolProd]
+    conv_rhs => rw [hjoin]
+    cases inverse <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, RandomPermutation.PermQuery.ofBoolProd,
+        LubyRackoff.feistel4StrongChannelQuery, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        Prod.map, id_eq, Function.comp_def, Function.Embedding.trans_apply,
+        Function.Embedding.refl_apply, Equiv.coe_fn_symm_mk, Function.Embedding.coeFn_mk,
+        runWith_feistelRoundQueryPad, runWith_feistelInvRoundQueryPad, PMF.bind_bind, PMF.map,
+        PMF.pure_bind, BitString.ofFn_ofList (length_joinBlock _)]
+  · simp [hblock]
+
+/-- Direct strict oracle-PPT certificate for `LubyRackoff.feistel4StrongMultiKeyAdversary`
+adapted to four word PRF channels. -/
+private theorem isOraclePPT_feistel4StrongMultiKeyAdversary {adversary : StrongPRPDistinguisher}
+    (hadversary : IsOraclePPT encBool adversary) :
+    IsOraclePPT encBool fun n aux =>
+      ProbOracleComp.simulate
+        (fun q : Fin 4 × BitString n =>
+          BitString.ofList n <$> ProbOracleComp.query (q.1, List.ofFn q.2))
+        (LubyRackoff.feistel4StrongMultiKeyAdversary
+          ((strongPermCodec n).adapt (adversary n aux))) := by
+  have hpad : IsOraclePPT encBool fun n aux =>
+      ProbOracleComp.simulate (fun request : Bool × List Bool =>
+        if request.2.length = 2 * n then
+          if request.1 then
+            feistelInvRoundQueryPad (3 : Fin 4) n request.2 >>= feistelInvRoundQueryPad 2 n >>=
+              feistelInvRoundQueryPad 1 n >>= feistelInvRoundQueryPad 0 n
+          else
+            feistelRoundQueryPad (0 : Fin 4) n request.2 >>= feistelRoundQueryPad 1 n >>=
+              feistelRoundQueryPad 2 n >>= feistelRoundQueryPad 3 n
+        else pure []) (adversary n aux) := by
+    realize_oracle_ppt [feistelRoundQueryPad, feistelInvRoundQueryPad]
+  exact hpad.congr fun n aux _ oracle state =>
+    (runWith_feistel4StrongMultiKeyAdversary_eq_pad adversary n aux oracle state).symm
 
 /-- The bidirectional adapter is oracle PPT for every oracle-PPT adversary. -/
 theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) := by
-  simp only [IsOraclePPT, strongLubyRackoffAdversary]
-  unfold strongLubyRackoffQuery
-  simp only [feistelNetworkQuery, feistelNetworkInvQuery, List.foldlM_cons, List.foldlM_nil,
-    List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
-  realize_oracle_ppt [feistelRoundQuery, feistelInvRoundQuery]
+    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) :=
+  isOraclePPT_feistel4StrongMultiKeyAdversary hadversary
 
 /-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
 query count by at most `4`. -/
 theorem isQueryBounded_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher} {n q : ℕ}
     {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
-    (strongLubyRackoffAdversary adversary n aux).IsQueryBounded (4 * q) := by
-  rw [strongLubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
-    ← ProbOracleComp.simulate]
-  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 4)
-    (fun ⟨inv, block⟩ => ?_) (hq.mul_of_le (c := 4) fun req => by cases req <;> simp)
-  dsimp only [strongLubyRackoffQuery]
-  split_ifs
-  · exact isQueryBounded_feistelNetworkInvQuery [0, 1, 2, 3] n block
-  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2, 3] n block
-  · exact OracleComp.IsCostBounded.pure [] 4
-
-/-- Interpreting the bidirectional adapter against deterministic channels runs the adversary
-against the word-level Feistel rounds that read the channels. -/
-private theorem interpret_strongLubyRackoffAdversary (adversary : StrongPRPDistinguisher)
-    (n : ℕ) (oracle : Fin 4 × List Bool → List Bool) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun request => PMF.pure (oracle request)))
-        (strongLubyRackoffAdversary adversary n []) =
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun request =>
-        PMF.pure (if request.2.length = 2 * n then
-          (if request.1 then
-            feistelNetworkWordInv ([0, 1, 2, 3].map fun i query => (oracle (i, query)).take n) n
-              request.2
-          else
-            feistelNetworkWord ([0, 1, 2, 3].map fun i query => (oracle (i, query)).take n) n
-              request.2)
-        else []))) (adversary n []) := by
-  simp only [strongLubyRackoffAdversary, OracleComp.interpret_interpret,
-    OracleComp.interpret_sumHandler, ProbOracleComp.interpret_sample, ProbComp.unifFin,
-    OracleComp.interpret_query]
-  congr 2; funext ⟨inverse, block⟩; dsimp only [strongLubyRackoffQuery]; split_ifs
-  · exact interpret_feistelNetworkInvQuery oracle n _ _
-  · exact interpret_feistelNetworkQuery oracle n _ _
-  · rfl
-
-/-- The real chosen-ciphertext experiment of the four-round cipher is the real four-key
-experiment of the bidirectional adapter. -/
-theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (adversary : StrongPRPDistinguisher) (n : ℕ) :
-    ProbComp.eval ((lubyRackoff4Cipher family hpoly hlen).strongPRPRealGame
-        adversary n) =
-      ProbComp.eval (prfMultiRealGame family 4 (strongLubyRackoffAdversary adversary) n) := by
-  simp only [BlockCipher.strongPRPRealGame, BlockCipher.strongPRPOracle, lubyRackoff4Cipher,
-    prfMultiRealGame, ProbOracleComp.run, BitString.eval_sampleList, ProbOracleComp.eval_interpret,
-    pmf_norm]
-  peel_binds key
-  have hkeyLength : key.length = 4 * n := BitString.length_of_mem_support_uniformList key_mem
-  have hrep {i} (hi : i < 4) := represents_prfOracle_take hlen hkeyLength hi
-  have hrounds : List.Forall₂ Represents
-      ([0, 1, 2, 3].map fun (i : Fin 4) query =>
-        (prfOracle family n (keyBlock n i key) query).take n)
-      [roundFunction family n 0 key, roundFunction family n 1 key,
-        roundFunction family n 2 key, roundFunction family n 3 key] :=
-    .cons (hrep (by decide))
-      (.cons (hrep (by decide)) (.cons (hrep (by decide)) (.cons (hrep (by decide)) .nil)))
-  rw [interpret_strongLubyRackoffAdversary]; congr 2; funext ⟨inverse, block⟩; congr 1
-  by_cases hblock : block.length = 2 * n
-  · simp only [hblock, ↓reduceIte]
-    conv_rhs => rw [← joinBlock_splitBlock hblock]
-    cases inverse
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [lubyRackoff4Encrypt_eq hlen hkeyLength hblock]
-      exact (feistelNetworkWord_joinBlock hrounds _).symm
-    · simp only [↓reduceIte]
-      rw [lubyRackoff4Decrypt_eq hlen hkeyLength hblock]
-      exact (feistelNetworkWordInv_joinBlock hrounds _).symm
-  · simp only [hblock, ↓reduceIte]
-
-/-! ### Four random rounds against a random permutation, in both directions -/
+    (strongLubyRackoffAdversary adversary n aux).IsQueryBounded (4 * q) :=
+  ProbOracleComp.isCostBounded_simulate (fun _ =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (LubyRackoff.isQueryBounded_feistel4StrongMultiKeyAdversary
+      ((strongPermCodec n).isQueryBounded_adapt hq))
 
 /-- Read a permutation of pairs of `n`-bit strings in both directions on `2 * n`-bit words,
 answering other words with `[]`. -/
@@ -887,6 +866,68 @@ private def strongBlockOracle (n : ℕ) (σ : Equiv.Perm (BitString n × BitStri
 /-- A bidirectional permutation as a deterministic table. -/
 private def strongTable {X : Type} (σ : Equiv.Perm X) (request : Bool × X) : X :=
   if request.1 then σ.symm request.2 else σ request.2
+
+/-- A bidirectional permutation of pairs of halves presents `strongBlockOracle` on the word
+channels. -/
+private theorem strongPairCodec_functionOracle (n : ℕ)
+    (σ : Equiv.Perm (BitString n × BitString n)) :
+    (strongPairCodec n).functionOracle (fun request => PMF.pure (strongTable σ request)) =
+      fun request => PMF.pure (strongBlockOracle n σ request) := by
+  funext ⟨inverse, block⟩
+  simp only [strongPairCodec, OracleCodec.functionOracle_withOp, pairCodec_functionOracle]
+  unfold blockOracle strongBlockOracle strongTable
+  cases inverse <;> rfl
+
+/-- A bidirectional permutation of pairs of halves presents `strongBlockOracle` on the word
+channels of `strongPermCodec`. -/
+private theorem strongPermCodec_functionOracle (n : ℕ)
+    (σ : Equiv.Perm (BitString n × BitString n)) :
+    (strongPermCodec n).functionOracle (fun q => PMF.pure (RandomPermutation.evalPerm σ q)) =
+      fun request => PMF.pure (strongBlockOracle n σ request) := by
+  rw [← strongPairCodec_functionOracle]
+  funext request
+  unfold strongPermCodec OracleCodec.functionOracle OracleCodec.comap
+  cases h : (strongPairCodec n).decodeQuery request with
+  | none => simp [h]
+  | some q => obtain ⟨_ | _, p⟩ := q <;> simp [h, strongTable]
+
+/-- The real chosen-ciphertext experiment of the four-round cipher is the real four-key
+experiment of the bidirectional adapter. -/
+theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List Bool → List Bool}
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : StrongPRPDistinguisher) (n : ℕ) :
+    ProbComp.eval ((lubyRackoff4Cipher family hpoly hlen).strongPRPRealGame
+        adversary n) =
+      ProbComp.eval (prfMultiRealGame family 4 (strongLubyRackoffAdversary adversary) n) := by
+  dsimp only [BlockCipher.strongPRPRealGame, BlockCipher.strongPRPOracle, lubyRackoff4Cipher,
+    prfMultiRealGame, strongLubyRackoffAdversary]
+  simp only [ProbOracleComp.run_simulate, ProbOracleComp.run_map, ProbOracleComp.run_query,
+    ProbComp.eval_bind, BitString.eval_sampleList]
+  peel_binds key
+  have hkeyLength : key.length = 4 * n := BitString.length_of_mem_support_uniformList key_mem
+  have hchan : (fun q : Fin 4 × BitString n =>
+      BitString.ofList n <$> pure (prfOracle family n (keyBlock n q.1 key) (List.ofFn q.2))) =
+      fun q => (pure (roundFunction family n q.1 key q.2) : ProbComp (BitString n)) := by
+    funext ⟨i, x⟩
+    simp [prfOracle, roundFunction]
+  rw [hchan, LubyRackoff.feistel4StrongMultiKeyAdversary, ProbOracleComp.run_simulate]
+  simp_rw [LubyRackoff.run_feistel4StrongChannelQuery (fun i x => roundFunction family n i key x)]
+  simp only [ProbOracleComp.eval_run, ProbComp.eval_pure, OracleCodec.interpret_adapt,
+    strongPermCodec_functionOracle]
+  congr 2 with ⟨inverse, block⟩ : 1
+  unfold strongBlockOracle
+  by_cases hblock : block.length = 2 * n
+  · cases inverse
+    · simp only [hblock, ↓reduceIte, Bool.false_eq_true,
+        lubyRackoff4Encrypt_eq hlen hkeyLength hblock]
+      rfl
+    · simp only [hblock, ↓reduceIte, lubyRackoff4Decrypt_eq hlen hkeyLength hblock]
+      rfl
+  · simp only [hblock, ↓reduceIte]
+
+/-! ### Four random rounds against a random permutation, in both directions -/
 
 private theorem feistelStrongOracle_eq {n : ℕ} (σ : Equiv.Perm (BitString n × BitString n)) :
     LubyRackoff.feistelStrongOracle σ = fun request => PMF.pure (strongTable σ request) := by
@@ -910,52 +951,6 @@ private theorem strongRandomPermOracle_eq_strongBlockOracle (n : ℕ)
         joinBlock_splitBlock hblock, joinBlock_splitBlock List.length_ofFn]
   · simp only [hblock, ↓reduceIte]
 
-/-- Bidirectional requests on pairs of halves: channel `true` asks for the inverse. -/
-private def strongPairCodec (n : ℕ) :
-    OracleCodec Bool (Bool × (BitString n × BitString n)) fun _ => BitString n × BitString n :=
-  OracleCodec.withOp Bool (pairCodec n)
-
-/-- A bidirectional permutation of pairs of halves presents `strongBlockOracle` on the word
-channels. -/
-private theorem strongPairCodec_functionOracle (n : ℕ)
-    (σ : Equiv.Perm (BitString n × BitString n)) :
-    (strongPairCodec n).functionOracle (fun request => PMF.pure (strongTable σ request)) =
-      fun request => PMF.pure (strongBlockOracle n σ request) := by
-  funext ⟨inverse, block⟩
-  simp only [strongPairCodec, OracleCodec.functionOracle_withOp, pairCodec_functionOracle]
-  unfold blockOracle strongBlockOracle strongTable
-  cases inverse <;> rfl
-
-/-- Word Feistel rounds that read the tables `f` on `n`-bit channels compute the four-round
-network of the tables on `2 * n`-bit blocks, in both directions. -/
-private theorem feistel4Word_randomFunctionOracle {n : ℕ} (f : Fin 4 → BitString n → BitString n)
-    (request : Bool × List Bool) :
-    (if request.2.length = 2 * n then
-        (if request.1 then
-          feistelNetworkWordInv
-            ([0, 1, 2, 3].map fun i query => (randomFunctionOracle n (f i) query).take n) n
-            request.2
-        else
-          feistelNetworkWord
-            ([0, 1, 2, 3].map fun i query => (randomFunctionOracle n (f i) query).take n) n
-            request.2)
-      else []) = strongBlockOracle n (LubyRackoff.feistel4 (f 0) (f 1) (f 2) (f 3)) request := by
-  obtain ⟨inverse, block⟩ := request
-  have hT (i : Fin 4) :
-      Represents (fun query => (randomFunctionOracle n (f i) query).take n) (f i) :=
-    take_randomFunctionOracle_ofFn (f i)
-  have hrounds := List.Forall₂.cons (hT 0) (.cons (hT 1) (.cons (hT 2) (.cons (hT 3) .nil)))
-  unfold strongBlockOracle; dsimp only
-  by_cases hblock : block.length = 2 * n
-  · simp only [hblock, ↓reduceIte]
-    conv_lhs => rw [← joinBlock_splitBlock hblock]
-    cases inverse
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact feistelNetworkWord_joinBlock hrounds _
-    · simp only [↓reduceIte]
-      exact feistelNetworkWordInv_joinBlock hrounds _
-  · simp only [hblock, ↓reduceIte]
-
 /-- With random round functions, the bidirectional adapter runs the adversary against the
 four-round Feistel network of independent uniform random functions, in both directions. -/
 private theorem eval_prfMultiIdealGame_strongLubyRackoffAdversary
@@ -965,33 +960,12 @@ private theorem eval_prfMultiIdealGame_strongLubyRackoffAdversary
         OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun request =>
           PMF.pure (strongTable (LubyRackoff.feistel4 (tables 0) (tables 1) (tables 2) (tables 3))
             request))) ((strongPairCodec n).adapt (adversary n [])) := by
-  simp only [prfMultiIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+  simp only [prfMultiIdealGame, strongLubyRackoffAdversary,
+    LubyRackoff.feistel4StrongMultiKeyAdversary, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbOracleComp.run_simulate, ProbOracleComp.run_map, ProbOracleComp.run_query,
+    eval_multiChannel_randomFunction, LubyRackoff.run_feistel4StrongChannelQuery,
     ProbOracleComp.eval_run, ProbComp.eval_pure, OracleCodec.interpret_adapt,
-    strongPairCodec_functionOracle]
-  congr 1; funext tables; rw [interpret_strongLubyRackoffAdversary]; congr 2
-  funext request; congr 1
-  exact feistel4Word_randomFunctionOracle tables request
-
-/-- Bidirectional queries on pairs of `n`-bit halves on the word channels: a forward query `(u, v)`
-travels on channel `false` and an inverse query on channel `true`, each as the block `u ++ v`. -/
-def strongPermCodec (n : ℕ) :
-    OracleCodec Bool (RandomPermutation.PermQuery (BitString n × BitString n))
-      fun _ => BitString n × BitString n :=
-  (strongPairCodec n).comap (RandomPermutation.PermQuery.equivBoolProd _)
-    fun _ => Function.Embedding.refl _
-
-/-- A bidirectional permutation of pairs of halves presents `strongBlockOracle` on the word
-channels of `strongPermCodec`. -/
-private theorem strongPermCodec_functionOracle (n : ℕ)
-    (σ : Equiv.Perm (BitString n × BitString n)) :
-    (strongPermCodec n).functionOracle (fun q => PMF.pure (RandomPermutation.evalPerm σ q)) =
-      fun request => PMF.pure (strongBlockOracle n σ request) := by
-  rw [← strongPairCodec_functionOracle]
-  funext request
-  unfold strongPermCodec OracleCodec.functionOracle OracleCodec.comap
-  cases h : (strongPairCodec n).decodeQuery request with
-  | none => simp [h]
-  | some q => obtain ⟨_ | _, p⟩ := q <;> simp [h, strongTable]
+    strongPermCodec_functionOracle, strongPairCodec_functionOracle]
 
 /-- Against deterministic channel tables `f`, the word four-key adapter read on `n`-bit channels
 has the law of the finite four-key adapter of the adversary read along `strongPermCodec`. -/
@@ -1005,26 +979,21 @@ private theorem interpret_adapt_strongLubyRackoffAdversary (adversary : StrongPR
         fun q => PMF.pure (f q.1 q.2))
         (LubyRackoff.feistel4StrongMultiKeyAdversary
           ((strongPermCodec n).adapt (adversary n []))) := by
-  rw [OracleCodec.interpret_adapt, functionOracle_withOp_bitString,
-    interpret_strongLubyRackoffAdversary]
-  nth_rw 2 [ProbOracleComp.interpret_pure_eq_eval_run]
-  rw [LubyRackoff.feistel4StrongMultiKeyAdversary, ProbOracleComp.run_simulate]
-  simp only [LubyRackoff.run_feistel4StrongChannelQuery, ProbOracleComp.eval_run,
-    ProbComp.eval_pure, OracleCodec.interpret_adapt, strongPermCodec_functionOracle]
-  congr 2; funext request; congr 1
-  exact feistel4Word_randomFunctionOracle f request
+  rw [OracleCodec.interpret_adapt, functionOracle_withOp_bitString, strongLubyRackoffAdversary,
+    ProbOracleComp.interpret_simulate]
+  congr 2 with ⟨i, x⟩ : 1
+  simp [randomFunctionOracle, PMF.monad_map_eq_map]
 
-/-- **The word reduction for four rounds is the finite one.** For a length-preserving family
-and every table `T` on `n`-bit strings, presented on the word channel as
-`randomFunctionOracle n T`, the `j`-th hybrid reduction of the bidirectional adapter
-`strongLubyRackoffAdversary adversary` has the law of the finite reduction
-`LubyRackoff.feistel4StrongReduction` of `PRF.atLevel family n` on the adversary adapted along
-`strongPermCodec n`, run against `T`. As for `interpret_prfMultiReduction_eq_multiKeyReduction`,
-both PRF games run the word reduction against such a table: `prfIdealGame` against a uniform one,
-`prfRealGame` against `PRF.atLevel family n key` for a uniform key. -/
+/-- **The word reduction for four rounds is the finite one.** For every family and every table `T`
+on `n`-bit strings, presented on the word channel as `randomFunctionOracle n T`, the `j`-th hybrid
+reduction of the bidirectional adapter `strongLubyRackoffAdversary adversary` has the law of the
+finite reduction `LubyRackoff.feistel4StrongReduction` of `PRF.atLevel family n` on the adversary
+adapted along `strongPermCodec n`, run against `T`. As for
+`interpret_prfMultiReduction_eq_multiKeyReduction`, both PRF games run the word reduction against
+such a table: `prfIdealGame` against a uniform one, `prfRealGame` against `PRF.atLevel family n key`
+for a uniform key. -/
 theorem interpret_prfMultiReduction_strongLubyRackoffAdversary
     {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (j n : ℕ) (adversary : StrongPRPDistinguisher) (T : BitString n → BitString n) :
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         (fun request : Unit × List Bool => PMF.pure (randomFunctionOracle n T request.2)))
@@ -1032,7 +1001,7 @@ theorem interpret_prfMultiReduction_strongLubyRackoffAdversary
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (T x))
         (LubyRackoff.feistel4StrongReduction (PRF.atLevel family n) j
           ((strongPermCodec n).adapt (adversary n []))) := by
-  rw [interpret_prfMultiReduction_eq_multiKeyReduction hlength,
+  rw [interpret_prfMultiReduction_eq_multiKeyReduction,
     LubyRackoff.feistel4StrongReduction, PRF.interpret_multiKeyReduction_eq_bind,
     PRF.interpret_multiKeyReduction_eq_bind]
   congr 1 with keys : 1

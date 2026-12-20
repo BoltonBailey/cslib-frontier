@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
+public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -104,6 +104,7 @@ abbrev MultiKeyCache (t : ℕ) (D R : Type) := List ((Fin t × D) × R)
 sampled uniform random functions: a cached request returns its cached reply, and a new one
 samples a uniform reply and caches it. Channel `j` is forwarded to the external PRF oracle.
 Channels above `j` are evaluated with their keys. -/
+@[expose]
 noncomputable def multiKeyHandler [DecidableEq D] [Fintype R] [Nonempty R] (F : Key → D → R)
     (j : ℕ) (keys : Fin t → Key) :
     Fin t × D → StateT (MultiKeyCache t D R) (ProbOracleComp (fun _ : D => R)) R
@@ -114,6 +115,7 @@ noncomputable def multiKeyHandler [DecidableEq D] [Fintype R] [Nonempty R] (F : 
 
 /-- The `j`-th hybrid reduction: sample `t` uniform keys, then run the multi-key adversary with
 `multiKeyHandler` from the empty cache. It is a PRF adversary for a single channel. -/
+@[expose]
 noncomputable def multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D] [Fintype R]
     [Nonempty R] (F : Key → D → R) (j : ℕ) (A : MultiKeyAdversary t D R) :
     ProbOracleComp (fun _ : D => R) Bool := do

@@ -15,10 +15,13 @@ import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Randomized counter mode from a uniform pseudorandom function
@@ -287,14 +290,25 @@ theorem eval_prfRealGame_ctrToPrfDistinguisher {family : List Bool → List Bool
   eval_prfRealGame_ivStreamToPrfDistinguisher
     (fun _ hk iv _ blocks => run_ctrKeystreamQueries hlen hk iv blocks) adversary bit
 
-/-- The keystream queries are strict oracle PPT: each step makes one charged query and grows the
-encoded state by at most `n + 2` bits. -/
-theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
+private def ctrKeystreamStepWith (post : ℕ → List Bool → List Bool) (n : ℕ) (iv : List Bool)
+    (state : ℕ × List Bool) : FunctionOracleComp Unit (ℕ × List Bool) :=
+  (fun raw => (state.1 + 1, state.2 ++ post n raw)) <$>
+    (List.take n <$> ProbOracleComp.query ((), ctrWordCounter n iv state.1))
+
+private def ctrKeystreamQueriesWith (post : ℕ → List Bool → List Bool) (n : ℕ) (iv : List Bool)
+    (blocks : ℕ) : FunctionOracleComp Unit (List Bool) :=
+  Prod.snd <$> OracleComp.iterate blocks (ctrKeystreamStepWith post n iv) (0, [])
+
+private theorem isOraclePPTOn_ctrKeystreamQueriesWith {α : Type} {input : α ↪ List Bool}
+    (post : ℕ → List Bool → List Bool)
+    (hpost : ComputableInPolyTime (fun p : ℕ × List Bool => post p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hpostLen : ∀ n r, r.length ≤ n → (post n r).length ≤ n)
     {n blocks : α → ℕ} {iv : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hiv : ComputableInPolyTime iv input encBits)
     (hblocks : ComputableInPolyTime blocks input encUnary) :
     IsOraclePPTOn (Operation := Unit) input encBits
-      (fun a => ctrKeystreamQueries (n a) (iv a) (blocks a)) := by
+      (fun a => ctrKeystreamQueriesWith post (n a) (iv a) (blocks a)) := by
   have _ : ComputableInPolyTime
       (fun p : ℕ × List Bool × ℕ => ctrWordCounter p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encUnary)) encBits :=
@@ -302,17 +316,27 @@ theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
   have _ := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd encUnary encBits)
     (initial := fun _ => ((0 : ℕ), ([] : List Bool))) (count := blocks)
-    (step := fun a state => ctrKeystreamStep (n a) (iv a) state)
-    hblocks (ComputableInPolyTime.const _) (by realize_ppt [ctrKeystreamStep])
+    (step := fun a state => ctrKeystreamStepWith post (n a) (iv a) state)
+    hblocks (ComputableInPolyTime.const _) (by realize_ppt [ctrKeystreamStepWith])
     (growth := fun a => n a + 2) (by growth_poly)
     (fun a state next hnext => by
-      obtain ⟨block, hblock, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hblock
-      have htake := List.length_take_le (n a) reply
+      supp_cases hnext [ctrKeystreamStepWith] with ⟨raw, ⟨reply, -, rfl⟩, rfl⟩
+      have hlen := hpostLen (n a) (reply.take (n a)) (List.length_take_le (n a) reply)
       simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
         List.length_append]
       omega)
-  realize_ppt [ctrKeystreamQueries]
+  realize_ppt [ctrKeystreamQueriesWith]
+
+/-- The keystream queries are strict oracle PPT: each step makes one charged query and grows the
+encoded state by at most `n + 2` bits. -/
+theorem isOraclePPTOn_ctrKeystreamQueries {α : Type} {input : α ↪ List Bool}
+    {n blocks : α → ℕ} {iv : α → List Bool}
+    (hn : ComputableInPolyTime n input encUnary) (hiv : ComputableInPolyTime iv input encBits)
+    (hblocks : ComputableInPolyTime blocks input encUnary) :
+    IsOraclePPTOn (Operation := Unit) input encBits
+      (fun a => ctrKeystreamQueries (n a) (iv a) (blocks a)) :=
+  isOraclePPTOn_ctrKeystreamQueriesWith (fun _ c => c) (by realize_ppt) (fun _ _ h => h)
+    hn hiv hblocks
 
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT adversary,
 `ctrToPrfDistinguisher adversary bit` is uniform strict oracle PPT. -/
@@ -415,6 +439,102 @@ theorem advantage_ctrWordCPAGame_le {family : List Bool → List Bool → List B
   rw [hsplit]
   linarith
 
+private abbrev ctrKeystreamStepPad (n : ℕ) (iv : List Bool) :=
+  ctrKeystreamStepWith (fun n r => BitString.listRow n 0 r) n iv
+
+private abbrev ctrKeystreamQueriesPad (n : ℕ) (iv : List Bool) (blocks : ℕ) :=
+  ctrKeystreamQueriesWith (fun n r => BitString.listRow n 0 r) n iv blocks
+
+private theorem runWith_ctrMaskQueriesFrom_eq_pad {n : ℕ} {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (iv : BitString n) :
+    ∀ (bs : List (BitString n)) (i : ℕ) (pre ksAcc : List Bool) (_ : ksAcc.length = pre.length)
+      (state : State),
+      ProbOracleComp.runWith oracle
+          ((fun ms => List.zipWith xor ksAcc pre ++ (ms.zipWith (· + ·) bs).flatMap List.ofFn) <$>
+            ProbOracleComp.simulate
+              (fun x : BitString n => BitString.ofList n <$> ProbOracleComp.query ((), List.ofFn x))
+              (ctrMaskQueriesFrom ctrModCounter iv i bs.length)) state =
+        ProbOracleComp.runWith oracle
+          ((fun st => List.zipWith xor st.2 (pre ++ bs.flatMap List.ofFn)) <$>
+            OracleComp.iterate bs.length (ctrKeystreamStepPad n (List.ofFn iv)) (i, ksAcc)) state
+  | [], i, pre, ksAcc, _, state => by simp [ctrMaskQueriesFrom, ProbOracleComp.runWith_pure]
+  | b :: bs, i, pre, ksAcc, hpre, state => by
+    simp only [List.length_cons, List.flatMap_cons, ctrMaskQueriesFrom,
+      OracleComp.iterate_succ_bind, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+      ProbOracleComp.simulate_pure, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ctrKeystreamStepPad, ctrKeystreamStepWith, ctrWordCounter_ofFn,
+      PMF.map_bind, PMF.bind_map, Function.comp_def]
+    refine congrArg ((oracle ((), List.ofFn (ctrModCounter iv i)) state).bind ·)
+      (funext fun ⟨y, s⟩ => ?_)
+    dsimp only [Prod.map_apply, id_eq]
+    rw [BitString.listRow_zero, BitString.ofList_take]
+    have ih := runWith_ctrMaskQueriesFrom_eq_pad oracle iv bs (i + 1)
+      (pre ++ List.ofFn b) (ksAcc ++ List.ofFn (BitString.ofList n y)) (by simp [hpre]) s
+    rw [List.zipWith_append hpre, ← BitString.ofFn_add] at ih
+    simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, PMF.map, PMF.pure_bind, Prod.map,
+      id_eq, List.zipWith_cons_cons, List.flatMap_cons, List.append_assoc, Function.comp_def]
+      using ih
+
+private theorem isOraclePPT_ctrReduction {L : ℕ → ℕ}
+    (hL : ComputableInPolyTime L encUnary encUnary)
+    {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
+    IsOraclePPT encBool fun n _ =>
+      ProbOracleComp.simulate
+        (fun x : BitString n => BitString.ofList n <$> ProbOracleComp.query ((), List.ofFn x))
+        (ctrReduction ctrModCounter (L n) bit (blockModeWordAdversary adversary n)) := by
+  have hpad : IsOraclePPT encBool fun n _ =>
+      ProbOracleComp.simulate (fun request =>
+        let m0 := undelimit request.2
+        let m1 := dropDelimited request.2
+        if blockPairValid n m0 m1 then do
+          let iv ← ProbOracleComp.sample (BitString.sampleList n)
+          if m0.length / n ≤ L n then
+            let msg := if bit then m1 else m0
+            (fun ks => iv ++ List.zipWith xor ks msg) <$>
+              ctrKeystreamQueriesPad n iv (msg.length / n)
+          else pure iv
+        else pure []) (adversary n []) := by
+    have _ := isOraclePPTOn_ctrKeystreamQueriesWith (fun n r => BitString.listRow n 0 r)
+      (by realize_ppt) (fun n r _ => (BitString.length_listRow n 0 r).le)
+      (input := encProd encUnary (encProd encBits encUnary))
+      (n := fun p => p.1) (iv := fun p => p.2.1) (blocks := fun p => p.2.2)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+    cases bit <;> realize_oracle_ppt [blockPairValid]
+  refine hpad.congr fun n _ _ oracle state => ?_
+  simp only [ctrReduction, blockModeReduction, blockModeWordAdversary,
+    ProbOracleComp.runWith_simulate]
+  congr 2 with request s : 2
+  unfold blockModeWordQuery
+  set m0 := undelimit request.2
+  set m1 := dropDelimited request.2
+  dsimp only
+  by_cases hvalid : blockPairValid n m0 m1 = true
+  · simp only [hvalid, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      blockModeQueryProgram, ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList,
+      BitString.uniformList, ProbComp.eval_uniform, PMF.map_bind, PMF.bind_map, Function.comp_def]
+    refine congrArg ((PMF.uniformOfFintype (BitString n)).bind ·) (funext fun iv => ?_)
+    have ⟨hlenEq, hm0⟩ : m0.length = m1.length ∧ m0.length % n = 0 := by
+      simpa [blockPairValid] using hvalid
+    have hmod : (if bit then m1 else m0).length % n = 0 := by cases bit <;> simp [← hlenEq, hm0]
+    by_cases hcap : m0.length / n ≤ L n
+    · have hsel := blockModeSelect_toBlocks bit hvalid hcap
+      set msg := if bit then m1 else m0
+      simp only [hcap, ↓reduceIte, hsel, BitString.length_toBlocks, ctrKeystreamQueriesPad,
+        ctrKeystreamQueriesWith, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map, PMF.map_comp, Prod.map, id_eq,
+        Function.comp_def]
+      have hks := congrArg (PMF.map fun p => (List.ofFn iv ++ p.1, p.2))
+        (runWith_ctrMaskQueriesFrom_eq_pad oracle iv (BitString.toBlocks n msg) 0 [] [] rfl s)
+      rw [BitString.length_toBlocks,
+        BitString.flatMap_ofFn_toBlocks (Nat.dvd_of_mod_eq_zero hmod)] at hks
+      simpa only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_simulate, PMF.map_comp,
+        PMF.map, PMF.bind_bind, PMF.pure_bind, Prod.map, id_eq, List.nil_append,
+        List.zipWith_nil_left, Function.comp_def] using hks.symm
+    · simp [hcap, blockModeSelect, BitString.length_toBlocks, ctrMaskQueriesFrom,
+        ProbOracleComp.runWith_pure]
+  · simp [hvalid]
+
 /-- **Counter mode is CPA-secure for a pseudorandom function** ([BonehShoup2023], Section 5.4.2,
 Theorem 5.3): if `family` is a `PseudorandomFunction`, randomized counter mode with `n`-bit
 blocks at security parameter `n` has negligible many-query left-or-right CPA advantage on
@@ -425,15 +545,45 @@ theorem PseudorandomFunction.indcpa_ctrWordEncrypt {family : List Bool → List 
     (hprf : PseudorandomFunction family) :
     SymmetricINDCPAOn blockPairValid BitString.sampleList (ctrWordEncrypt family) := by
   intro adversary hadversary
-  obtain ⟨P, -, hP, hbounds⟩ := hadversary.exists_computable_queryBound
+  obtain ⟨P, hPcomp, hP, hbounds⟩ := hadversary.exists_computable_queryBound
   have hq (n : ℕ) : (adversary n []).IsQueryBounded (P n) := by
     simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).1
   have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
     simpa only [List.length_nil, Nat.add_zero] using (hbounds n []).2
-  have hprf₀ := hprf.secure (ctrToPrfDistinguisher adversary false)
-    (isOraclePPT_ctrToPrfDistinguisher hadversary false)
-  have hprf₁ := hprf.secure (ctrToPrfDistinguisher adversary true)
-    (isOraclePPT_ctrToPrfDistinguisher hadversary true)
+  have hprfBit (bit : Bool) : Negligible fun n =>
+      Game.advantage
+        (ProbComp.eval (prfRealGame id family (ctrToPrfDistinguisher adversary bit) n))
+        (ProbComp.eval (prfIdealGame id id (ctrToPrfDistinguisher adversary bit) n)) := by
+    let D : OracleDistinguisher := fun n _ =>
+      ProbOracleComp.simulate
+        (fun x : BitString n => BitString.ofList n <$> ProbOracleComp.query ((), List.ofFn x))
+        (ctrReduction ctrModCounter (P n) bit (blockModeWordAdversary adversary n))
+    have hD := hprf.secure D (isOraclePPT_ctrReduction hPcomp hadversary bit)
+    have hEq (n : ℕ) :
+        ProbComp.eval (prfRealGame id family (ctrToPrfDistinguisher adversary bit) n) =
+          ProbComp.eval (prfRealGame id family D n) ∧
+        ProbComp.eval (prfIdealGame id id (ctrToPrfDistinguisher adversary bit) n) =
+          ProbComp.eval (prfIdealGame id id D n) := by
+      have hsim (f : BitString n → BitString n) :
+          ProbComp.eval ((D n []).run fun req => pure (randomFunctionOracle n f req.2)) =
+            ProbComp.eval ((ctrReduction ctrModCounter (P n) bit
+              (blockModeWordAdversary adversary n)).run fun x => pure (f x)) := by
+        simp only [D, ProbOracleComp.run_simulate, ProbOracleComp.run_map, ProbOracleComp.run_query,
+          map_pure, randomFunctionOracle, List.length_ofFn, ↓reduceIte, BitString.ofList_ofFn]
+      constructor
+      · simp only [prfRealGame, id_eq, ProbComp.eval_bind, BitString.eval_sampleList,
+          BitString.uniformList, PMF.bind_map, Function.comp_def]
+        refine congrArg _ (funext fun key => ?_)
+        have hlen : ∀ k q, k.length = n → q.length = n → (family k q).length = n :=
+          fun k q hk hq => (hprf.length_eq k q (hq.trans hk.symm)).trans hk
+        simp_rw [← randomFunctionOracle_keyed hlen key]
+        exact (eval_run_ctrToPrfDistinguisher adversary bit (hl n) _).trans (hsim _).symm
+      · simp only [prfIdealGame, id_eq, ProbComp.eval_bind]
+        exact congrArg _ (funext fun f =>
+          (eval_run_ctrToPrfDistinguisher adversary bit (hl n) f).trans (hsim f).symm)
+    simpa only [fun n => (hEq n).1, fun n => (hEq n).2] using hD
+  have hprf₀ := hprfBit false
+  have hprf₁ := hprfBit true
   negligible eventually (hP.eventually_lt_two_pow.mono fun n hn =>
     advantage_ctrWordCPAGame_le hprf.length_eq adversary (hq n) (hl n) hn.le)
 

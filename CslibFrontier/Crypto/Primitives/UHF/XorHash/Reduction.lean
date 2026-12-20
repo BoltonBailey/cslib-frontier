@@ -7,26 +7,23 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
+import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.HashFamily.Collisions
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizeOraclePPT
-import Mathlib.Data.Nat.Choose.Bounds
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational security of XOR-hash
@@ -135,65 +132,45 @@ width. The security parameter fixes the private key width and all other dimensio
   xorHashWordFromTable (ℓ n) (blockWidth n)
     (fun req => BitString.ofList (width n) (family (List.ofFn key) req))
 
-/-- Test a collision by evaluating the two valid messages through the same oracle.
-The auxiliary input of the PRF game is unused. -/
+/-- Test a collision by wrapping the canonical finite reduction `xorHashCollisionReduction` on the
+decoded guess (defaulting to an empty non-colliding guess when either word is invalid) and
+simulating its tagged-block queries on the word oracle. -/
 @[expose] def xorHashWordCollisionReduction (ℓ blockWidth width : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (CollisionGuess (List (List Bool)))) : OracleDistinguisher :=
-  fun n _ => do
-    let guess ← ProbOracleComp.sample (A (n, n))
-    if xorHashWordValid (ℓ n) (blockWidth n) guess.first &&
-        xorHashWordValid (ℓ n) (blockWidth n) guess.second then
-      let first ← xorHashWordQueries (ℓ n) (width n) guess.first
-      let second ← xorHashWordQueries (ℓ n) (width n) guess.second
-      return decide (guess.first ≠ guess.second ∧ first = second)
-    else
-      return false
+  fun n _ =>
+    ProbOracleComp.simulate
+      (fun p : BitString (blockWidth n) × Fin (ℓ n) =>
+        BitString.ofList (width n) <$>
+          ProbOracleComp.query ((), xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val))
+      (xorHashCollisionReduction (A (n, n) >>= fun guess =>
+        if xorHashWordValid (ℓ n) (blockWidth n) guess.first &&
+            xorHashWordValid (ℓ n) (blockWidth n) guess.second then
+          pure ⟨decodeXorHashWord (ℓ n) (blockWidth n) guess.first,
+            decodeXorHashWord (ℓ n) (blockWidth n) guess.second⟩
+        else
+          pure ⟨⟨[], Nat.zero_le _⟩, ⟨[], Nat.zero_le _⟩⟩))
 
-/-- Evaluate the valid messages in the first `Q n` entries of the adversary's list,
-using one shared function oracle. Accept exactly when distinct retained messages have the
-same digest. Repeated messages alone cannot give a collision. -/
+/-- Evaluate the valid messages in the first `Q n` entries of the adversary's list by wrapping the
+canonical finite reduction `xorHashMultiQueryReduction (Q n)` and simulating its tagged-block
+queries on the word oracle. -/
 @[expose] def xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) : OracleDistinguisher :=
-  fun n _ => do
-    let guesses ← ProbOracleComp.sample (A (n, n))
-    let ms := (guesses.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
-    let ds ← ms.mapM (xorHashWordQueries (ℓ n) (width n))
-    return hasDistinctCollision (ds.zip ms)
+  fun n _ =>
+    ProbOracleComp.simulate
+      (fun p : BitString (blockWidth n) × Fin (ℓ n) =>
+        BitString.ofList (width n) <$>
+          ProbOracleComp.query ((), xorHashTaggedWord (ℓ n) (List.ofFn p.1) p.2.val))
+      (xorHashMultiQueryReduction (Q n)
+        ((fun gs => ((gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))).map
+            (decodeXorHashWord (ℓ n) (blockWidth n))) <$> A (n, n)))
 
 /-- Each retained valid message costs at most `ℓ n` oracle calls, even for arbitrary replies. -/
 theorem isQueryBounded_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ) (aux : List Bool) :
     (xorHashWordMultiQueryReduction ℓ blockWidth width Q A n aux).IsQueryBounded (Q n * ℓ n) :=
-  ProbOracleComp.isCostBounded_sample_bind fun _ =>
-    (OracleComp.IsCostBounded.mapM fun m _ =>
-      isQueryBounded_xorHashWordQueries (ℓ n) (width n) m).bind_pure.mono
-      (Nat.mul_le_mul_right (ℓ n) ((List.length_filter_le _ _).trans (List.length_take_le _ _)))
-
-/-- The multi-query wrapper is strict oracle PPT whenever its adversary is strict PPT and
-its dimensions and list cap are polynomial-time computable in unary. -/
-theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ → ℕ}
-    {A : ℕ × ℕ → ProbComp (List (List (List Bool)))}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hb : ComputableInPolyTime blockWidth encUnary encUnary)
-    (hw : ComputableInPolyTime width encUnary encUnary)
-    (hQ : ComputableInPolyTime Q encUnary encUnary)
-    (hA : IsPPTOn (encProd encUnary encUnary) (encList (encList encBits)) A) :
-    IsOraclePPT encBool (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) := by
-  have _ := polyTime_hasDistinctCollision encBits (encList encBits)
-  have _ := isOraclePPTOn_xorHashWordQueries
-  realize_oracle_ppt [xorHashWordMultiQueryReduction, xorHashWordValid]
-
-/-- A strict PPT collision adversary gives a uniform strict PPT function-oracle
-distinguisher. The cap and both widths are computed from the unary parameter. -/
-theorem isOraclePPT_xorHashWordCollisionReduction {ℓ blockWidth width : ℕ → ℕ}
-    {A : ℕ × ℕ → ProbComp (CollisionGuess (List (List Bool)))}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hb : ComputableInPolyTime blockWidth encUnary encUnary)
-    (hw : ComputableInPolyTime width encUnary encUnary)
-    (hA : IsPPTOn (encProd encUnary encUnary) (encCollisionGuess (encList encBits)) A) :
-    IsOraclePPT encBool (xorHashWordCollisionReduction ℓ blockWidth width A) := by
-  have _ := isOraclePPTOn_xorHashWordQueries
-  realize_ppt [xorHashWordCollisionReduction, xorHashWordValid]
+  ProbOracleComp.isCostBounded_simulate
+    (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (isQueryBounded_xorHashMultiQueryReduction (Q n) _)
 
 private theorem xorHashWordValid_spec {ℓ blockWidth : ℕ}
     {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true) :
@@ -221,6 +198,210 @@ private theorem eq_of_decodeXorHashWord_eq {ℓ blockWidth : ℕ} {m m' : List (
       congrArg (fun x => x.val.map List.ofFn) heq
     _ = m' := decode_encode_xorHashWord hm'
 
+private def xorHashWordQueriesPad (ℓ width : ℕ) (blocks : List (List Bool)) :
+    FunctionOracleComp Unit (List Bool) :=
+  let requests := (blocks.take ℓ).zipIdx.map fun (block, i) => xorHashTaggedWord ℓ block i
+  requests.foldlM (fun acc request =>
+    (fun reply => List.zipWith Bool.xor acc (BitString.listRow acc.length 0 reply)) <$>
+      (List.take acc.length <$> ProbOracleComp.query ((), request))) (List.replicate width false)
+
+private theorem isOraclePPTOn_xorHashWordQueriesPad :
+    IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
+      (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueriesPad p.1.1 p.1.2 p.2) := by
+  have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
+      (fun p : List Bool × List Bool =>
+        (fun reply => List.zipWith Bool.xor p.1 (BitString.listRow p.1.length 0 reply)) <$>
+          (List.take p.1.length <$> ProbOracleComp.query ((), p.2))) := by
+    realize_ppt
+  refine IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt) hstep
+    (growth := 0) fun acc _ _ hnext => ?_
+  supp_cases hnext with ⟨reply, -, rfl⟩
+  simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
+    Nat.min_le_left acc.length (BitString.listRow acc.length 0 reply).length
+
+private theorem runWith_mapM_sum_eq_foldlM_pad {α State : Type} {width : ℕ}
+    (req : α → List Bool) (oracle : Unit × List Bool → StateT State PMF (List Bool)) :
+    ∀ (xs : List α) (acc : BitString width) (state : State),
+      ProbOracleComp.runWith oracle
+          ((fun ys => List.ofFn (acc + ys.sum)) <$>
+            xs.mapM fun x => BitString.ofList width <$>
+              (ProbOracleComp.query ((), req x) : FunctionOracleComp Unit (List Bool))) state =
+        ProbOracleComp.runWith oracle
+          ((xs.map req).foldlM (fun a r =>
+            (fun reply => List.zipWith Bool.xor a (BitString.listRow a.length 0 reply)) <$>
+              (List.take a.length <$> ProbOracleComp.query ((), r))) (List.ofFn acc)) state
+  | [], acc, state => by simp [ProbOracleComp.runWith_pure]
+  | x :: xs, acc, state => by
+    simp only [List.mapM_cons, List.map_cons, List.foldlM_cons, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      PMF.map_bind, PMF.bind_map, PMF.pure_map, Prod.map_apply, id_eq, Function.comp_def]
+    refine congrArg ((oracle ((), req x) state).bind ·) (funext fun ⟨y, s⟩ => ?_)
+    dsimp only [Prod.map_apply, id_eq]
+    have hstep : List.zipWith Bool.xor (List.ofFn acc)
+        (BitString.listRow (List.ofFn acc).length 0 (y.take (List.ofFn acc).length)) =
+        List.ofFn (acc + BitString.ofList width y) := by
+      rw [List.length_ofFn, BitString.listRow_zero, BitString.ofList_take, ← BitString.ofFn_add]
+    rw [hstep]
+    simpa only [ProbOracleComp.runWith_map, PMF.map, PMF.pure_bind, Prod.map, id_eq,
+      Function.comp_def, List.sum_cons, add_assoc] using
+      runWith_mapM_sum_eq_foldlM_pad req oracle xs (acc + BitString.ofList width y) s
+
+private theorem runWith_xorHashQueries_eq_pad {ℓ blockWidth width : ℕ}
+    {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true) {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle
+        (List.ofFn <$> ProbOracleComp.simulate
+          (fun p : BitString blockWidth × Fin ℓ =>
+            BitString.ofList width <$>
+              ProbOracleComp.query ((), xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val))
+          (xorHashQueries (decodeXorHashWord ℓ blockWidth m))) state =
+      ProbOracleComp.runWith oracle (xorHashWordQueriesPad ℓ width m) state := by
+  have hrequests :
+      (m.take ℓ).zipIdx.map (fun (block, i) => xorHashTaggedWord ℓ block i) =
+        (List.ofFn (xorHashQueryAt (decodeXorHashWord ℓ blockWidth m))).map
+          (fun (block, i) => xorHashTaggedWord ℓ (List.ofFn block) i.val) := by
+    rw [← decodeXorHashWord_map_ofFn (xorHashWordValid_widths_take hm)]
+    refine List.ext_getElem (by simp) fun i _ _ => ?_
+    simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_ofFn, xorHashQueryAt,
+      Function.Embedding.coeFn_mk, Fin.val_castLE, Nat.zero_add, Fin.getElem_fin]
+  have hzero : List.ofFn (0 : BitString width) = List.replicate width false :=
+    List.ofFn_const width false
+  unfold xorHashWordQueriesPad
+  dsimp only
+  rw [hrequests, ← hzero,
+    ← runWith_mapM_sum_eq_foldlM_pad
+      (fun (block, i) => xorHashTaggedWord ℓ (List.ofFn block) i.val) oracle
+      (List.ofFn (xorHashQueryAt (decodeXorHashWord ℓ blockWidth m))) 0 state]
+  simp only [xorHashQueries, ProbOracleComp.simulate_map, ProbOracleComp.simulate_mapM,
+    ProbOracleComp.simulate_query, Functor.map_map, zero_add]
+
+private theorem runWith_mapM_xorHashQueries_eq_pad {ℓ blockWidth width : ℕ} {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) :
+    ∀ (ms : List (List (List Bool))) (_ : ∀ m ∈ ms, xorHashWordValid ℓ blockWidth m = true)
+      (state : State),
+      (ProbOracleComp.runWith oracle
+          ((ms.map (decodeXorHashWord ℓ blockWidth)).mapM fun m =>
+            (m, ·) <$> ProbOracleComp.simulate
+              (fun p : BitString blockWidth × Fin ℓ =>
+                BitString.ofList width <$>
+                  ProbOracleComp.query ((), xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val))
+              (xorHashQueries m)) state).map
+        (fun p => (p.1.map fun e => (List.ofFn e.2, e.1.val.map List.ofFn), p.2)) =
+      (ProbOracleComp.runWith oracle (ms.mapM (xorHashWordQueriesPad ℓ width)) state).map
+        (fun p => (p.1.zip ms, p.2))
+  | [], _, state => by simp [ProbOracleComp.runWith_pure]
+  | m :: ms, hms, state => by
+    have hm := hms m List.mem_cons_self
+    have hrest := fun m' hm' => hms m' (List.mem_cons_of_mem m hm')
+    simp only [List.map_cons, List.mapM_cons, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map,
+      PMF.pure_map, Function.comp_def]
+    rw [← runWith_xorHashQueries_eq_pad hm oracle state, ProbOracleComp.runWith_map, PMF.bind_map]
+    refine congrArg ((ProbOracleComp.runWith oracle _ state).bind ·) (funext fun p => ?_)
+    have ih := congrArg (PMF.map fun q => ((List.ofFn p.1, m) :: q.1, q.2))
+      (runWith_mapM_xorHashQueries_eq_pad (width := width) oracle ms hrest p.2)
+    simpa only [PMF.map_comp, PMF.map, PMF.bind_bind, PMF.pure_bind, Prod.map_fst, Prod.map_snd,
+      id_eq, Function.comp_def, List.map_cons, List.zip_cons_cons,
+      decode_encode_xorHashWord hm] using ih
+
+/-- The multi-query wrapper is strict oracle PPT whenever its adversary is strict PPT and
+its dimensions and list cap are polynomial-time computable in unary. -/
+theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ → ℕ}
+    {A : ℕ × ℕ → ProbComp (List (List (List Bool)))}
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hb : ComputableInPolyTime blockWidth encUnary encUnary)
+    (hw : ComputableInPolyTime width encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hA : IsPPTOn (encProd encUnary encUnary) (encList (encList encBits)) A) :
+    IsOraclePPT encBool (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) := by
+  have hpad : IsOraclePPT encBool fun n _ => do
+      let guesses ← ProbOracleComp.sample (A (n, n))
+      let ms := (guesses.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
+      let ds ← ms.mapM (xorHashWordQueriesPad (ℓ n) (width n))
+      return hasDistinctCollision (ds.zip ms) := by
+    have _ := polyTime_hasDistinctCollision encBits (encList encBits)
+    have _ := isOraclePPTOn_xorHashWordQueriesPad
+    realize_oracle_ppt [xorHashWordValid]
+  refine hpad.congr fun n _ _ oracle state => ?_
+  simp only [xorHashWordMultiQueryReduction, xorHashMultiQueryReduction,
+    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_mapM,
+    ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_sample_bind,
+    ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+  refine congrArg ((ProbComp.eval (A (n, n))).bind ·) (funext fun gs => ?_)
+  set ms := (gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
+  have hms : ∀ m ∈ ms, xorHashWordValid (ℓ n) (blockWidth n) m = true :=
+    fun m hm => (List.mem_filter.mp hm).2
+  have htake : (ms.map (decodeXorHashWord (ℓ n) (blockWidth n))).take (Q n) =
+      ms.map (decodeXorHashWord (ℓ n) (blockWidth n)) :=
+    List.take_of_length_le (by
+      simpa only [List.length_map] using
+        (List.length_filter_le _ _).trans (List.length_take_le (Q n) gs))
+  have hmap := congrArg (PMF.map fun p => (hasDistinctCollision p.1, p.2))
+    (runWith_mapM_xorHashQueries_eq_pad (width := width n) oracle ms hms state)
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
+  rw [htake]
+  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] at hmap
+  rw [← hmap]
+  refine congrArg ((ProbOracleComp.runWith oracle _ state).bind ·) (funext fun ⟨tagged, st'⟩ => ?_)
+  congr 1
+  refine Prod.ext ?_ rfl
+  rw [Bool.eq_iff_iff]
+  simp only [hasDistinctCollision, List.any_eq_true, List.mem_map, Bool.and_eq_true,
+    beq_iff_eq, bne_iff_ne, decide_eq_true_eq]
+  have hmapInj : Function.Injective (List.map (List.ofFn : BitString (blockWidth n) → List Bool)) :=
+    List.map_injective_iff.mpr List.ofFn_injective
+  constructor
+  · rintro ⟨_, ⟨a, ha, rfl⟩, _, ⟨b, hb, rfl⟩, heqD, hneM⟩
+    exact ⟨a, ha, b, hb, fun h => hneM (congrArg (fun x => x.val.map List.ofFn) h),
+      List.ofFn_injective heqD⟩
+  · rintro ⟨a, ha, b, hb, hne, heq⟩
+    exact ⟨_, ⟨a, ha, rfl⟩, _, ⟨b, hb, rfl⟩, congrArg List.ofFn heq,
+      fun h => hne (Subtype.ext (hmapInj h))⟩
+
+/-- A strict PPT collision adversary gives a uniform strict PPT function-oracle
+distinguisher. The cap and both widths are computed from the unary parameter. -/
+theorem isOraclePPT_xorHashWordCollisionReduction {ℓ blockWidth width : ℕ → ℕ}
+    {A : ℕ × ℕ → ProbComp (CollisionGuess (List (List Bool)))}
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hb : ComputableInPolyTime blockWidth encUnary encUnary)
+    (hw : ComputableInPolyTime width encUnary encUnary)
+    (hA : IsPPTOn (encProd encUnary encUnary) (encCollisionGuess (encList encBits)) A) :
+    IsOraclePPT encBool (xorHashWordCollisionReduction ℓ blockWidth width A) := by
+  have hpad : IsOraclePPT encBool fun n _ => do
+      let guess ← ProbOracleComp.sample (A (n, n))
+      if xorHashWordValid (ℓ n) (blockWidth n) guess.first &&
+          xorHashWordValid (ℓ n) (blockWidth n) guess.second then
+        let first ← xorHashWordQueriesPad (ℓ n) (width n) guess.first
+        let second ← xorHashWordQueriesPad (ℓ n) (width n) guess.second
+        return decide (guess.first ≠ guess.second ∧ first = second)
+      else
+        return false := by
+    have _ := isOraclePPTOn_xorHashWordQueriesPad
+    realize_ppt [xorHashWordValid]
+  refine hpad.congr fun n _ _ oracle state => ?_
+  simp only [xorHashWordCollisionReduction, xorHashCollisionReduction,
+    ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure,
+    ProbOracleComp.runWith_sample_bind, ProbComp.eval_bind, PMF.bind_bind]
+  refine congrArg ((ProbComp.eval (A (n, n))).bind ·) (funext fun guess => ?_)
+  by_cases h1 : xorHashWordValid (ℓ n) (blockWidth n) guess.first = true <;>
+    by_cases h2 : xorHashWordValid (ℓ n) (blockWidth n) guess.second = true
+  · simp only [h1, h2, Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
+    rw [← runWith_xorHashQueries_eq_pad h1 oracle state, ProbOracleComp.runWith_map, PMF.bind_map]
+    refine congrArg ((ProbOracleComp.runWith oracle _ state).bind ·) (funext fun p₁ => ?_)
+    dsimp only [Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq]
+    rw [← runWith_xorHashQueries_eq_pad h2 oracle p₁.2, ProbOracleComp.runWith_map, PMF.bind_map]
+    refine congrArg ((ProbOracleComp.runWith oracle _ p₁.2).bind ·) (funext fun p₂ => ?_)
+    dsimp only [Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq]
+    congr 1
+    refine Prod.ext (decide_eq_decide.mpr ?_) rfl
+    simp only [List.ofFn_injective.eq_iff]
+    exact and_congr_left' ⟨fun h heq => h (eq_of_decodeXorHashWord_eq h1 h2 heq),
+      fun h heq => h (congrArg (decodeXorHashWord (ℓ n) (blockWidth n)) heq)⟩
+  all_goals
+    simp [h1, h2, xorHashQueries, xorHashQueryAt, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_pure]
+
 /-- The word XOR digest agrees with the table digest when every block in the first
 `ℓ` entries has the declared width and the oracle agrees on the tagged blocks. -/
 theorem run_xorHashWordQueries_of_blockWidth {ℓ blockWidth width : ℕ}
@@ -235,6 +416,19 @@ theorem run_xorHashWordQueries_of_blockWidth {ℓ blockWidth width : ℕ}
     (fun (block, i) => table (xorHashTaggedWord ℓ (List.ofFn block) i.val)) oracle h
   rw [decodeXorHashWord_map_ofFn hm] at hrun
   simpa only [xorHashWordQueries, List.take_take, Nat.min_self, xorHashWordFromTable] using hrun
+
+private lemma xorHashTaggedOracle_eq_table {ℓ blockWidth width : ℕ}
+    (table : List Bool → BitString width) (oracle : List Bool → List Bool)
+    (h : ∀ (b : BitString blockWidth) (i : Fin ℓ),
+      oracle (xorHashTaggedWord ℓ (List.ofFn b) i.val) =
+        List.ofFn (table (xorHashTaggedWord ℓ (List.ofFn b) i.val))) :
+    (fun p : BitString blockWidth × Fin ℓ =>
+        (pure (BitString.ofList width
+          (oracle (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val))) :
+          ProbComp (BitString width))) =
+      fun p => pure (table (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val)) := by
+  funext ⟨b, i⟩
+  rw [h b i, BitString.ofList_ofFn]
 
 /-- With fixed-width matching replies on valid requests, the word reduction checks the
 same event as the bounded-block collision game. -/
@@ -252,15 +446,21 @@ theorem run_xorHashWordCollisionReduction (ℓ blockWidth width : ℕ → ℕ)
           xorHashWordValid (ℓ n) (blockWidth n) guess.second = true ∧
           xorHashWordFromTable (ℓ n) (blockWidth n) table guess.first =
             xorHashWordFromTable (ℓ n) (blockWidth n) table guess.second)) := by
-  simp only [xorHashWordCollisionReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  simp only [xorHashWordCollisionReduction, xorHashCollisionReduction, ProbOracleComp.run_simulate,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, map_pure, bind_assoc, xorHashTaggedOracle_eq_table table oracle h]
   refine bind_congr fun guess => ?_
   by_cases hfirst : xorHashWordValid (ℓ n) (blockWidth n) guess.first = true
   · by_cases hsecond : xorHashWordValid (ℓ n) (blockWidth n) guess.second = true
-    · simp [hfirst, hsecond, List.ofFn_injective.eq_iff,
-        run_xorHashWordQueries_of_blockWidth (xorHashWordValid_widths_take hfirst) table oracle h,
-        run_xorHashWordQueries_of_blockWidth (xorHashWordValid_widths_take hsecond) table oracle h]
-    · simp [hfirst, hsecond]
-  · simp [hfirst]
+    · simp only [hfirst, hsecond, Bool.and_self, ↓reduceIte, pure_bind, run_xorHashQueries,
+        ProbOracleComp.run_pure, xorHashWordFromTable]
+      congr 1
+      rw [decide_eq_decide]
+      simp only [true_and]
+      exact and_congr_left' ⟨fun hne heq => hne (congrArg (decodeXorHashWord _ _) heq),
+        fun hne heq => hne (eq_of_decodeXorHashWord_eq hfirst hsecond heq)⟩
+    · simp [hfirst, hsecond, run_xorHashQueries]
+  · simp [hfirst, run_xorHashQueries]
 
 private theorem run_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ)
@@ -275,30 +475,29 @@ private theorem run_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ
         return decide (∃ m ∈ ms, ∃ m' ∈ ms, m ≠ m' ∧
           xorHashWordFromTable (ℓ n) (blockWidth n) table m =
             xorHashWordFromTable (ℓ n) (blockWidth n) table m')) := by
-  let digest := xorHashWordFromTable (ℓ n) (blockWidth n) table
-  have hmap (ms : List (List (List Bool)))
-      (hm : ∀ m ∈ ms, xorHashWordValid (ℓ n) (blockWidth n) m = true) :
-      (ms.mapM (xorHashWordQueries (ℓ n) (width n))).run (fun q => pure (oracle q.2)) =
-        pure (ms.map (List.ofFn ∘ digest)) := by
-    induction ms with
-    | nil => rfl
-    | cons m ms ih =>
-      simp only [List.mapM_cons, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
-        run_xorHashWordQueries_of_blockWidth
-          (xorHashWordValid_widths_take (hm m List.mem_cons_self)) table oracle h, pure_bind,
-        ih (fun m hm' => hm m (List.mem_cons_of_mem _ hm')), List.map_cons,
-        Function.comp_def, digest]
-  simp only [xorHashWordMultiQueryReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_pure]
+  simp only [xorHashWordMultiQueryReduction, xorHashMultiQueryReduction,
+    ProbOracleComp.run_simulate, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
+    xorHashTaggedOracle_eq_table table oracle h, ProbOracleComp.run_mapM, run_xorHashQueries,
+    List.mapM_pure, ProbOracleComp.run_pure, bind_map_left, pure_bind]
   refine bind_congr fun gs => ?_
-  let ms := (gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
-  rw [hmap ms (fun m hm => (List.mem_filter.mp hm).2), pure_bind, List.zip_map_left,
-    List.zip_eq_zipWith, List.zipWith_self]
+  set ms := (gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))
+  have htake : (ms.map (decodeXorHashWord (ℓ n) (blockWidth n))).take (Q n) =
+      ms.map (decodeXorHashWord (ℓ n) (blockWidth n)) :=
+    List.take_of_length_le (by
+      simpa only [List.length_map] using
+        (List.length_filter_le _ _).trans (List.length_take_le (Q n) gs))
+  rw [htake]
   congr 1
-  rw [Bool.eq_iff_iff]
-  simp only [hasDistinctCollision, List.map_map, List.any_map, List.any_eq_true, Bool.and_eq_true,
-    beq_iff_eq, bne_iff_ne, decide_eq_true_eq, Function.comp_def, Prod.map_apply, id_eq,
-    List.ofFn_injective.eq_iff, and_comm, ms, digest]
+  rw [decide_eq_decide]
+  simp only [List.mem_map, Prod.exists, Prod.mk.injEq]
+  constructor
+  · rintro ⟨_, _, ⟨_, ⟨m, hm, rfl⟩, rfl, rfl⟩, _, _, ⟨_, ⟨m', hm', rfl⟩, rfl, rfl⟩, hne, heq⟩
+    exact ⟨m, hm, m', hm', fun h' => hne (congrArg (decodeXorHashWord _ _) h'), heq⟩
+  · rintro ⟨m, hm, m', hm', hne, heq⟩
+    exact ⟨_, _, ⟨_, ⟨m, hm, rfl⟩, rfl, rfl⟩, _, _, ⟨_, ⟨m', hm', rfl⟩, rfl, rfl⟩,
+      fun hdec => hne (eq_of_decodeXorHashWord_eq
+        (List.mem_filter.mp hm).2 (List.mem_filter.mp hm').2 hdec), heq⟩
 
 private theorem taggedRequest_length {ℓ blockWidth : ℕ} (p : BitString blockWidth × Fin ℓ) :
     (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val).length = ℓ + blockWidth := by
@@ -403,25 +602,9 @@ theorem interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction
               decodeXorHashWord (ℓ n) (blockWidth n) guess.second⟩
           else
             pure ⟨⟨[], Nat.zero_le _⟩, ⟨[], Nat.zero_le _⟩⟩)) := by
-  let dec := decodeXorHashWord (ℓ n) (blockWidth n)
-  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
-  have hrun := run_xorHashWordCollisionReduction ℓ blockWidth width A n []
-    (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
-    (randomFunctionOracle (ℓ n + blockWidth n) T)
-    (randomFunctionOracle_xorHashTaggedWord T)
-  rw [hrun]
-  simp only [xorHashCollisionReduction, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, run_xorHashQueries, ProbOracleComp.run_pure, pure_bind,
-    ProbComp.eval_bind, PMF.bind_bind]
-  refine congrArg ((ProbComp.eval (A (n, n))).bind ·) (funext fun guess => ?_)
-  by_cases h1 : xorHashWordValid (ℓ n) (blockWidth n) guess.first = true <;>
-    by_cases h2 : xorHashWordValid (ℓ n) (blockWidth n) guess.second = true
-  · simp only [h1, h2, Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-    refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-    simp only [true_and, xorHashWordFromTable]
-    exact and_congr_left' (Iff.symm ⟨fun h heq => h (congrArg dec heq),
-      fun h heq => h (eq_of_decodeXorHashWord_eq h1 h2 heq)⟩)
-  all_goals simp [h1, h2]
+  rw [xorHashWordCollisionReduction, ProbOracleComp.interpret_simulate]
+  congr 2 with ⟨b, i⟩ : 1
+  simp [randomFunctionOracle_xorHashTaggedWord, PMF.monad_map_eq_map]
 
 /-- For every oracle table `T` on tagged-request words, running `xorHashWordMultiQueryReduction`
 against `randomFunctionOracle (ℓ n + blockWidth n) T` has the exact law of the finite multi-query
@@ -446,35 +629,9 @@ theorem interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction
         (xorHashMultiQueryReduction (Q n)
           ((fun gs => ((gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))).map
               (decodeXorHashWord (ℓ n) (blockWidth n))) <$> A (n, n))) := by
-  let dec := decodeXorHashWord (ℓ n) (blockWidth n)
-  rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.interpret_pure_eq_eval_run]
-  have hrun := run_xorHashWordMultiQueryReduction ℓ blockWidth width Q A n
-    (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
-    (randomFunctionOracle (ℓ n + blockWidth n) T)
-    (randomFunctionOracle_xorHashTaggedWord T)
-  rw [hrun]
-  simp only [xorHashMultiQueryReduction, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbOracleComp.run_mapM, ProbOracleComp.run_map,
-    run_xorHashQueries, ProbOracleComp.run_pure, map_pure, List.mapM_pure, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
-  refine congrArg ((ProbComp.eval (A (n, n))).bind ·) (funext fun gs => ?_)
-  rw [show List.take (Q n)
-      (((gs.take (Q n)).filter (xorHashWordValid (ℓ n) (blockWidth n))).map dec) = _ from
-    List.take_of_length_le (by
-      simpa only [List.length_map] using
-        (List.length_filter_le _ _).trans (List.length_take_le (Q n) gs))]
-  refine congrArg PMF.pure (decide_eq_decide.mpr ?_)
-  simp only [List.mem_map, Prod.exists, Prod.mk.injEq]
-  constructor
-  · rintro ⟨m, hm, m', hm', hne, heq⟩
-    refine ⟨dec m, _, ⟨dec m, ⟨m, hm, rfl⟩, rfl, rfl⟩,
-      dec m', _, ⟨dec m', ⟨m', hm', rfl⟩, rfl, rfl⟩,
-      fun hdec => hne (eq_of_decodeXorHashWord_eq
-        (List.mem_filter.mp hm).2 (List.mem_filter.mp hm').2 hdec), ?_⟩
-    simpa only [xorHashWordFromTable, dec] using heq
-  · rintro ⟨_, _, ⟨_, ⟨m, hm, rfl⟩, rfl, rfl⟩, _, _, ⟨_, ⟨m', hm', rfl⟩, rfl, rfl⟩, hne, heq⟩
-    refine ⟨m, hm, m', hm', fun h => hne (congrArg dec h), ?_⟩
-    simpa only [xorHashWordFromTable, dec] using heq
+  rw [xorHashWordMultiQueryReduction, ProbOracleComp.interpret_simulate]
+  congr 2 with ⟨b, i⟩ : 1
+  simp [randomFunctionOracle_xorHashTaggedWord, PMF.monad_map_eq_map]
 
 private def taggedRequestEmbedding (ℓ blockWidth : ℕ) :
     BitString blockWidth × Fin ℓ ↪ BitString (ℓ + blockWidth) where

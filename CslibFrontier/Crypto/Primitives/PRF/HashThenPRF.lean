@@ -11,15 +11,12 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Primitives.UHF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
@@ -106,7 +103,7 @@ variable {K₁ K₂ M Y Z : Type}
 
 /-- The adversary `B_F` of Theorem 7.7 ([BonehShoup2023], Version 0.6, Section 7.3, p. 263):
 sample a hash key, run `A`, and forward each query through `H k`. -/
-noncomputable def hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y)
+@[expose] noncomputable def hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y)
     (A : Adversary M Z) : ProbOracleComp (fun _ : Y => Z) Bool := do
   let k ← ProbOracleComp.sample (ProbComp.uniform K₁)
   ProbOracleComp.simulate (fun m => ProbOracleComp.query (H k m)) A

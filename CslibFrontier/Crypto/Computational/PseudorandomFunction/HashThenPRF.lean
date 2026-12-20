@@ -145,6 +145,52 @@ theorem queriesSatisfy_hashThenPRFWordReduction
     (hashThenPRFWordReduction keyLen outLen valid H A n aux).QueriesSatisfy (fun q => P q.2) :=
   queriesSatisfy_hashThenPRFWordReductionAt (keyLen n) (outLen n) (valid n) (H n) (A n aux) hH
 
+private theorem runWith_hashReduction_eq_word (keyLen outLen : ℕ)
+    (valid : List Bool → Bool) (H : List Bool → List Bool → List Bool)
+    (A : FunctionOracleComp Unit Bool) {State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool)) (state : State) :
+    ProbOracleComp.runWith oracle
+        (ProbOracleComp.simulate (fun y => List.take outLen <$> ProbOracleComp.query ((), y))
+          (hashReduction (fun (k : BitString keyLen) (m : List Bool) => H (List.ofFn k) m)
+            (ProbOracleComp.simulate
+              (fun req : Unit × List Bool =>
+                if valid req.2 then ProbOracleComp.query req.2 else pure [])
+              A))) state =
+      ProbOracleComp.runWith oracle
+        (hashThenPRFWordReductionAt keyLen outLen valid H A) state := by
+  simp only [hashThenPRFWordReductionAt, hashReduction, ProbOracleComp.runWith_simulate,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_uniform,
+    BitString.eval_sampleList, BitString.uniformList, PMF.bind_map, Function.comp_def]
+  congr 1 with key : 1
+  congr 2 with req s : 2
+  unfold precomposeFunctionOracleQuery
+  split_ifs <;>
+    simp [ProbOracleComp.runWith_query, ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure]
+
+private theorem isOraclePPTOn_hashReduction {α : Type} {enc : α ↪ List Bool}
+    {keyLen outLen : α → ℕ} {valid : α → List Bool → Bool}
+    {H : α → List Bool → List Bool → List Bool}
+    (hkeyLen : ComputableInPolyTime keyLen enc encUnary)
+    (houtLen : ComputableInPolyTime outLen enc encUnary)
+    (hvalid : ComputableInPolyTime (fun x => valid x.1 x.2) (encProd enc encBits) encBool)
+    (hH : ComputableInPolyTime (fun x => H x.1 x.2.1 x.2.2)
+      (encKeyedWordInput enc) encBits)
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
+    IsOraclePPTOn enc encBool (fun input =>
+      ProbOracleComp.simulate (fun y => List.take (outLen input) <$> ProbOracleComp.query ((), y))
+        (hashReduction
+          (fun (k : BitString (keyLen input)) (m : List Bool) => H input (List.ofFn k) m)
+          (ProbOracleComp.simulate
+            (fun req : Unit × List Bool =>
+              if valid input req.2 then ProbOracleComp.query req.2 else pure [])
+            (A input)))) :=
+  (by realize_oracle_ppt [hashThenPRFWordReductionAt, precomposeFunctionOracleQuery] :
+    IsOraclePPTOn enc encBool fun input =>
+      hashThenPRFWordReductionAt (keyLen input) (outLen input) (valid input) (H input)
+        (A input)).congr fun input _ oracle state =>
+    (runWith_hashReduction_eq_word (keyLen input) (outLen input) (valid input) (H input)
+      (A input) oracle state).symm
+
 /-- The hash-then-PRF reduction is strict oracle PPT in the explicit input encoding.
 The hash evaluator, guard and unary widths are computed from that same input. -/
 theorem isOraclePPTOn_hashThenPRFWordReductionOn {α : Type} {enc : α ↪ List Bool}
@@ -158,8 +204,10 @@ theorem isOraclePPTOn_hashThenPRFWordReductionOn {α : Type} {enc : α ↪ List 
     {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn enc encBool A) :
     IsOraclePPTOn enc encBool (fun input =>
       hashThenPRFWordReductionAt (keyLen input) (outLen input) (valid input) (H input)
-        (A input)) := by
-  realize_oracle_ppt [hashThenPRFWordReductionAt, precomposeFunctionOracleQuery]
+        (A input)) :=
+  (isOraclePPTOn_hashReduction hkeyLen houtLen hvalid hH hA).congr fun input _ oracle state =>
+    runWith_hashReduction_eq_word (keyLen input) (outLen input) (valid input) (H input)
+      (A input) oracle state
 
 /-- Strict oracle-PPT certification for the version scheduled by security level. -/
 theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
