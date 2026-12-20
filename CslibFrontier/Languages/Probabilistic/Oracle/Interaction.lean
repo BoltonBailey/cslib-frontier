@@ -89,9 +89,9 @@ continuation. -/
   induction program using OracleComp.induction with
   | pure a => exact pure a
   | query_bind q cont ih =>
-    cases q with
-    | inl n => rw [← sample_unifFin]; exact sample_bind n cont ih
-    | inr q => exact query_bind q cont ih
+    rcases q with n | q
+    · exact sample_unifFin n ▸ sample_bind n cont ih
+    · exact query_bind q cont ih
 
 /-- The joint law of the result of `program` and the final state of the oracle answering its
 external calls, starting from the state `s`. Private samples are fresh. This is the generic
@@ -111,19 +111,9 @@ theorem runWith_eq_run_interpret (program : ProbOracleComp spec α) (s : State) 
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
         program).run s := by
   rw [runWith, OracleComp.runWith_eq_run_interpret]
-  have hhandler :
-      (OracleComp.sumHandler (m := fun α => State → PMF (α × State))
-        (fun n state => (ProbComp.unifOracle n).map (·, state)) oracle) =
-      OracleComp.sumHandler (m := StateT State PMF)
-        (fun n => StateT.lift (ProbComp.unifOracle n)) oracle := by
-    funext q state
-    cases q with
-    | inl n => simp only [OracleComp.sumHandler, StateT.lift, bind_pure_comp,
-        PMF.monad_map_eq_map]
-    | inr q => rfl
-  exact congrArg
-    (fun handler => (OracleComp.interpret (m := StateT State PMF) handler program).run s)
-    hhandler
+  refine congrArg (fun h => (OracleComp.interpret (m := StateT State PMF) h program).run s) ?_
+  funext q state
+  cases q <;> simp [OracleComp.sumHandler, StateT.lift, PMF.map, Function.comp_def]
 
 /-- The probability that `program` returns `true` against the raw oracle from the state `s`.
 The query and state types may live in independent universes; replies remain small as required by
@@ -140,15 +130,10 @@ theorem runWith_memoryless {Query : Type u} {spec : Query → Type} {State : Typ
     (h : (q : Query) → PMF (spec q)) (program : ProbOracleComp spec α) (s : State) :
     runWith (fun q state => (h q).map (·, state)) program s =
       (OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle h) program).map (·, s) := by
-  have hsum :
-      OracleComp.sumHandler (m := fun α => State → PMF (α × State))
-          (fun n state => (ProbComp.unifOracle n).map (·, state))
-          (fun q state => (h q).map (·, state)) =
-        (fun q state =>
-          (OracleComp.sumHandler ProbComp.unifOracle h q).map (·, state)) := by
-    funext q state
-    cases q <;> rfl
-  rw [runWith, hsum, OracleComp.runWith_memoryless]
+  rw [runWith, ← OracleComp.runWith_memoryless]
+  refine congrArg (fun h' => OracleComp.runWith h' program s) ?_
+  funext q state
+  cases q <;> rfl
 
 /-- Against a memoryless same-universe oracle expressed with `StateT.lift`, the run is
 `OracleComp.evalWith` of the uniform handler and the oracle, with the state unchanged. -/
@@ -234,8 +219,7 @@ theorem runWith_sample_bind {Query : Type u} {spec : Query → Type} {State : Ty
     (s : State) :
     runWith oracle (sample program >>= next) s =
       (ProbComp.eval program).bind fun a => runWith oracle (next a) s := by
-  rw [runWith_bind, runWith_sample, PMF.bind_map]
-  rfl
+  simp only [runWith_bind, runWith_sample, PMF.bind_map, Function.comp_def]
 
 /-- Private samples with the same law can be exchanged in front of any continuation. -/
 theorem runWith_sample_bind_congr {Query : Type u} {spec : Query → Type} {State : Type s}
@@ -264,8 +248,7 @@ theorem runWith_interpret {ι : Type} {spec' : OracleSpec ι}
     (s : State) :
     runWith oracle (OracleComp.interpret handler program) s =
       OracleComp.runWith (fun q => runWith oracle (handler q)) program s := by
-  rw [runWith, ← OracleComp.substitute_eq_interpret handler program,
-    OracleComp.runWith_substitute]
+  rw [runWith, ← OracleComp.substitute_eq_interpret handler program, OracleComp.runWith_substitute]
   rfl
 
 /-- A program whose private draws are forwarded and whose external calls a handler answers with
@@ -278,10 +261,7 @@ theorem runWith_interpret_sumHandler {Query' : Type} {spec' : Query' → Type}
       runWith (fun q => runWith oracle (handler q)) program s := by
   rw [runWith_interpret, runWith]
   congr 1 with q t : 2
-  cases q with
-  | inl n =>
-    simp [OracleComp.sumHandler, ProbComp.unifOracle, PMF.map, Function.comp_def]
-  | inr q => rfl
+  cases q <;> simp [OracleComp.sumHandler, ProbComp.unifOracle, PMF.map, Function.comp_def]
 
 /-- Evaluating a closed run, in which a handler program answers the external calls, is `runWith`
 against the evaluated handler. -/
@@ -297,8 +277,7 @@ theorem eval_run_interpret_eq_runWith (oracle : (q : Query) → StateT State Pro
 theorem acceptProbWith_pure {Query : Type u} {spec : Query → Type} {State : Type s}
     (oracle : (q : Query) → State → PMF (spec q × State)) (b : Bool) (s : State) :
     acceptProbWith oracle (pure b) s = if b then 1 else 0 := by
-  rw [acceptProbWith, runWith_pure, PMF.pure_map, PMF.pure_apply]
-  cases b <;> simp
+  cases b <;> simp [acceptProbWith, PMF.pure_apply]
 
 /-- An acceptance probability is at most `1`. -/
 theorem acceptProbWith_le_one {Query : Type u} {spec : Query → Type} {State : Type s}
@@ -315,8 +294,7 @@ theorem acceptProbWith_bind {Query : Type u} {spec : Query → Type} {State : Ty
     (next : α → ProbOracleComp spec Bool) (s : State) :
     acceptProbWith oracle (program >>= next) s =
       ∑' x, runWith oracle program s x * acceptProbWith oracle (next x.1) x.2 := by
-  rw [acceptProbWith, runWith_bind, PMF.map_bind, PMF.bind_apply]
-  rfl
+  simp only [acceptProbWith, runWith_bind, PMF.map_bind, PMF.bind_apply]
 
 /-- The acceptance probability after an external call `q` averages over the oracle's replies and
 next states. -/
@@ -334,8 +312,7 @@ theorem acceptProbWith_sample_bind {Query : Type u} {spec : Query → Type} {Sta
     (program : ProbComp α) (next : α → ProbOracleComp spec Bool) (s : State) :
     acceptProbWith oracle (sample program >>= next) s =
       ∑' a, ProbComp.eval program a * acceptProbWith oracle (next a) s := by
-  rw [acceptProbWith, runWith_bind, runWith_sample, PMF.bind_map, PMF.map_bind, PMF.bind_apply]
-  rfl
+  simp only [acceptProbWith, runWith_sample_bind, PMF.map_bind, PMF.bind_apply]
 
 /-- Running a second check only after a first one accepted accepts at most as often as the first
 check. -/
@@ -347,9 +324,6 @@ theorem acceptProbWith_bind_ite_le {Query : Type u} {spec : Query → Type} {Sta
   conv_rhs => rw [← bind_pure program, acceptProbWith_bind]
   rw [acceptProbWith_bind]
   refine tsum_le_tsum fun x => mul_le_mul_right ?_ _
-  cases x.1
-  · simp only [Bool.false_eq_true, ↓reduceIte, le_refl]
-  · simp only [↓reduceIte, acceptProbWith_pure]
-    exact acceptProbWith_le_one _ _ _
+  cases x.1 <;> simp [acceptProbWith_pure, acceptProbWith_le_one]
 
 end Cslib.ProbOracleComp

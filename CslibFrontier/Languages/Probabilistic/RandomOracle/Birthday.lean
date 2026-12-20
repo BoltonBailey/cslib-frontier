@@ -93,21 +93,19 @@ private theorem step_not_nodup_snd_memoize_le {Query Digest : Type} [BEq Query]
       {x | ¬(x.2.map Prod.snd).Nodup} ≤ cache.length * δ := by
   have hnodup := not_not.mp hgood
   cases hlookup : cache.lookup key with
-  | some v =>
-    simp [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, hnodup]
+  | some v => simp [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, hnodup]
   | none =>
-    have hmap : (dist >>= fun y => pure (y, (key, y) :: cache)) =
-        dist.map fun y => (y, (key, y) :: cache) := PMF.bind_pure_comp _ dist
-    rw [memoize_of_none _ _ _ hlookup, hmap, PMF.toOuterMeasure_map_apply]
-    have hsub : (fun y => (y, (key, y) :: cache)) ⁻¹' {x | ¬(x.2.map Prod.snd).Nodup} ⊆
-        {y | id y ∈ cache.map Prod.snd} := fun y hy =>
-      Classical.not_not.mp fun hnot => hy (List.nodup_cons.mpr ⟨hnot, hnodup⟩)
-    refine (MeasureTheory.measure_mono hsub).trans ?_
-    have hpoint (d : Digest) : dist.toOuterMeasure {y | id y = d} ≤ δ :=
-      (Cslib.Probability.PMF.map_apply_eq_toOuterMeasure dist id d).symm.trans_le
-        (by simpa only [PMF.map_id] using hdist d)
-    simpa only [List.length_map] using
-      PMF.toOuterMeasure_mem_list_le dist id hpoint (cache.map Prod.snd)
+    rw [memoize_of_none _ _ _ hlookup]
+    change (dist.map fun value => (value, (key, value) :: cache)).toOuterMeasure _ ≤ _
+    rw [PMF.toOuterMeasure_map_apply]
+    trans dist.toOuterMeasure {y | y ∈ cache.map Prod.snd}
+    · exact MeasureTheory.measure_mono fun y hy =>
+        Classical.not_not.mp fun hnot => hy (List.nodup_cons.mpr ⟨hnot, hnodup⟩)
+    · simpa only [List.length_map, id_eq] using PMF.toOuterMeasure_mem_list_le dist id
+        (fun d => by
+          simpa only [id_eq, Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton] using
+            hdist d)
+        (cache.map Prod.snd)
 
 /-- **Min-entropy random-oracle output-collision bound (`OracleComp`)**: if `∀ y, dist y ≤ δ` and
 `program` makes at most `q` queries starting from `cache` with `(cache.map Prod.snd).Nodup`, then
@@ -149,9 +147,9 @@ theorem toOuterMeasure_collision_memoize_uniform_le {Query Digest α : Type} [BE
     ((interpret (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program).run
       []).toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} ≤
       (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  have h := toOuterMeasure_not_nodup_snd_memoize_le (PMF.uniformOfFintype Digest)
-    (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
-  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using h
+  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using
+    toOuterMeasure_not_nodup_snd_memoize_le (PMF.uniformOfFintype Digest)
+      (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
 
 /-- **Random-oracle birthday bound (`ProbOracleComp.runWith`, `Nodup` form)**: a `q`-query adaptive
 randomized program against `memoize (fun _ => PMF.uniformOfFintype Digest)` starting from `[]`
@@ -163,9 +161,9 @@ theorem toOuterMeasure_collision_runWith_memoize_uniform_le {Query Digest α : T
     (ProbOracleComp.runWith (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program
       []).toOuterMeasure {x | ¬(x.2.map Prod.snd).Nodup} ≤
       (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  have h := toOuterMeasure_not_nodup_snd_runWith_memoize_le (PMF.uniformOfFintype Digest)
-    (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
-  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using h
+  simpa only [List.length_nil, mul_zero, zero_add, div_eq_mul_inv] using
+    toOuterMeasure_not_nodup_snd_runWith_memoize_le (PMF.uniformOfFintype Digest)
+      (fun y => le_of_eq (PMF.uniformOfFintype_apply y)) hq (cache := []) List.nodup_nil
 
 private theorem toOuterMeasure_hasOutputCollision_eq_not_nodup_snd {Query Digest α : Type}
     (μ : PMF (α × List (Query × Digest)))
@@ -184,10 +182,10 @@ theorem toOuterMeasure_hasOutputCollision_memoize_uniform_le {Query Digest α : 
     {program : OracleComp (fun _ : Query => Digest) α} {q : ℕ} (hq : IsQueryBounded program q) :
     ((interpret (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program).run
       []).toOuterMeasure {x | HasOutputCollision x.2} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun _ _ hmem =>
-    nodup_fst_of_mem_support_run_memoize _ program (cache := []) List.nodup_nil hmem]
-  exact toOuterMeasure_collision_memoize_uniform_le hq
+      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest :=
+  (toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun _ _ hmem =>
+    nodup_fst_of_mem_support_run_memoize _ program (cache := []) List.nodup_nil hmem).trans_le
+    (toOuterMeasure_collision_memoize_uniform_le hq)
 
 /-- **Random-oracle birthday bound (`ProbOracleComp.runWith`, distinct-key `HasOutputCollision`
 form)**: a `q`-query adaptive randomized program against
@@ -199,13 +197,13 @@ theorem toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le {Query Dige
     (hq : program.IsQueryBounded q) :
     (ProbOracleComp.runWith (memoize (fun _ : Query => PMF.uniformOfFintype Digest)) program
       []).toOuterMeasure {x | HasOutputCollision x.2} ≤
-      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
-  rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun res cache' hmem =>
+      (q.choose 2 : ℝ≥0∞) / Fintype.card Digest :=
+  (toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun res cache' hmem =>
     ProbOracleComp.runWith_invariant (memoize (fun _ => PMF.uniformOfFintype Digest))
       (fun c => (c.map Prod.fst).Nodup)
       (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize _ q hc hstep)
-      program [] List.nodup_nil res cache' hmem]
-  exact toOuterMeasure_collision_runWith_memoize_uniform_le hq
+      program [] List.nodup_nil res cache' hmem).trans_le
+    (toOuterMeasure_collision_runWith_memoize_uniform_le hq)
 
 end Birthday
 

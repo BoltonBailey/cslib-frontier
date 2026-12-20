@@ -64,18 +64,18 @@ private theorem run_interpret_memoize_transcript_prob (distribution : Query → 
         (OracleComp.withTranscript (memoize distribution)) program (cache, [])).support) :
     cache'.length ≤ cache.length + transcript.length ∧
       ∀ entry ∈ cache', entry ∈ cache ∨
-        (⟨entry.1, entry.2⟩ ∈ transcript ∧ entry.2 ∈ (distribution entry.1).support) := by
-  refine ProbOracleComp.runWith_invariant (OracleComp.withTranscript (memoize distribution))
+        (⟨entry.1, entry.2⟩ ∈ transcript ∧ entry.2 ∈ (distribution entry.1).support) :=
+  ProbOracleComp.runWith_invariant (OracleComp.withTranscript (memoize distribution))
     (fun (current, seen) => current.length ≤ cache.length + seen.length ∧
       ∀ entry ∈ current, entry ∈ cache ∨
         (⟨entry.1, entry.2⟩ ∈ seen ∧ entry.2 ∈ (distribution entry.1).support))
-    ?_ program (cache, []) (by simp) result (cache', transcript) h
-  rintro q ⟨current, seen⟩ ⟨hcount, hentries⟩ answer next hnext
-  simp only [OracleComp.withTranscript, PMF.mem_support_map_iff, mem_support_memoize_iff] at hnext
-  obtain ⟨⟨value, current'⟩, hvalue, heq⟩ := hnext
-  cases heq
-  dsimp only at hvalue
-  rcases hvalue with ⟨_, rfl⟩ | ⟨_, hfresh, rfl⟩ <;> grind
+    (fun q ⟨current, seen⟩ ⟨hcount, hentries⟩ answer next hn => by
+      simp only [OracleComp.withTranscript, PMF.mem_support_map_iff, mem_support_memoize_iff] at hn
+      obtain ⟨⟨value, current'⟩, hvalue, heq⟩ := hn
+      cases heq
+      dsimp only at hvalue
+      rcases hvalue with ⟨_, rfl⟩ | ⟨_, hfresh, rfl⟩ <;> grind)
+    program (cache, []) (by simp) result (cache', transcript) h
 
 /-- External query budgets control cache growth and new-entry provenance for randomized clients.
 Preassigned entries are retained regardless of the sampling distribution's support. -/
@@ -87,12 +87,11 @@ theorem memoize_cache_bounds_prob (distribution : Query → PMF Value)
     cache'.length ≤ cache.length + calls ∧
       ∀ entry ∈ cache', entry ∈ cache ∨
         (size entry.1 ≤ maxSize ∧ entry.2 ∈ (distribution entry.1).support) := by
-  rw [← ProbOracleComp.run_interpret_withTranscript (memoize distribution) program cache [],
-    PMF.mem_support_map_iff] at h
-  dsimp only at h
-  obtain ⟨⟨value, state⟩, hstate, rfl, rfl⟩ := h
+  obtain ⟨⟨_, _, state2⟩, hstate, heq⟩ := (PMF.mem_support_map_iff ..).mp <|
+    (ProbOracleComp.run_interpret_withTranscript (memoize distribution) program cache []).symm ▸ h
+  rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
   obtain ⟨hcount, hentries⟩ := run_interpret_memoize_transcript_prob distribution program cache
-    state.1 value state.2 hstate
+    _ _ state2 hstate
   exact ⟨hcount.trans (Nat.add_le_add_left
       (hcalls.length_transcript_le (memoize distribution) hstate) _),
     fun entry hentry => (hentries entry hentry).imp id fun ⟨hseen, hsupport⟩ =>
@@ -105,11 +104,10 @@ theorem run_interpret_memoize_prob [LawfulBEq Query] [DecidableEq Query]
     (cache : List (Query × Value)) :
     (ProbOracleComp.runWith (memoize distribution) program cache).map
         (fun (result, cache') => (result, ofList cache')) =
-      ProbOracleComp.runWith (answer distribution) program (ofList cache) := by
-  apply ProbOracleComp.runWith_map_state
-  intro q current
-  simpa only [OracleComp.interpret_query, StateT.run] using
-    run_interpret_memoize distribution (OracleComp.query q) current
+      ProbOracleComp.runWith (answer distribution) program (ofList cache) :=
+  ProbOracleComp.runWith_map_state _ _ _ (fun q current => by
+    simpa only [OracleComp.interpret_query, StateT.run] using
+      run_interpret_memoize distribution (OracleComp.query q) current) program cache
 
 /-- Closed samplers and the client's private randomness implement the same joint result/cache
 law as the mathematical lazy oracle. Only external requests are memoized. -/
@@ -121,8 +119,7 @@ theorem eval_run_interpret_memoize_prob [LawfulBEq Query] [DecidableEq Query]
         cache)).map (fun (result, cache') => (result, ofList cache')) =
       ProbOracleComp.runWith (answer (fun q => ProbComp.eval (compute q))) program
         (ofList cache) := by
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-  simpa only [ProbComp.eval_memoize] using
+  simpa only [ProbOracleComp.eval_run_interpret_eq_runWith, ProbComp.eval_memoize] using
     run_interpret_memoize_prob (fun q => ProbComp.eval (compute q)) program cache
 
 omit [BEq Query] in
@@ -151,9 +148,7 @@ theorem eval_zoom_memoize_bind {Key Value St T β : Type} [DecidableEq Key]
     (ProbComp.eval (zoomStateT get set (memoize (fun _ => d) q) s >>=
         fun vs => f vs.1 vs.2)).map (fun z => (z.1, rep z.2)) =
       (answer (fun _ => ProbComp.eval d) q (ofList (get s))).bind Φ := by
-  rw [ProbComp.eval_bind, eval_zoomStateT_memoize, ← memoize_map_ofList, PMF.map_bind,
-    PMF.bind_map, PMF.bind_map]
-  exact congrArg (PMF.bind _) (funext fun ⟨v, c⟩ => hf v c)
+  simp only [ProbComp.eval_bind, eval_zoomStateT_memoize, ← memoize_map_ofList, pmf_norm, hf]
 
 end List
 
@@ -174,14 +169,14 @@ theorem run_interpret_answer_complete_prob [DecidableEq Query]
           (sumHandler ProbComp.unifOracle (fun q => PMF.pure (table q))) program).map
             (·, table)) := by
   simp only [PMF.monad_bind_eq_bind]
-  refine (ProbOracleComp.runWith_simulation (answer distribution)
-    (fun q table => (PMF.pure (table q)).map (·, table)) (complete distribution)
-    (fun q cache => by
+  exact (ProbOracleComp.runWith_simulation (answer distribution)
+    (fun q table => (PMF.pure (table q)).map (·, table)) (complete distribution) (fun q cache => by
       simpa only [PMF.monad_bind_eq_bind, PMF.map, Function.comp_def, PMF.pure_bind] using
         answer_complete distribution cache q) program cache).trans
-    (congrArg ((complete distribution cache).bind) (funext fun table => ?_))
-  simpa only [OracleComp.evalWith_eq_interpret] using ProbOracleComp.runWith_readOnly
-    (fun q (table : (q : Query) → Response q) => PMF.pure (table q)) program table
+    (congrArg _ (funext fun table => by
+      simpa only [OracleComp.evalWith_eq_interpret] using
+        ProbOracleComp.runWith_readOnly (fun q (t : (q : Query) → Response q) => PMF.pure (t q))
+          program table))
 
 /-- Lazy sampling from an empty cache implements the eager table experiment for randomized,
 adaptive clients, with private randomness independent of the table. -/
@@ -216,8 +211,7 @@ theorem interpret_prob_eq_memoize {Value : Type} [Finite Value] [BEq Query] [Law
       OracleComp.interpret (sumHandler ProbComp.unifOracle (fun q => PMF.pure (table q))) program) =
       (ProbOracleComp.runWith (memoize distribution) program []).map Prod.fst := by
   classical
-  rw [interpret_prob_eq_lazy]
-  simpa only [PMF.map_comp, Function.comp_def, ofList_nil] using
+  simpa only [interpret_prob_eq_lazy, PMF.map_comp, Function.comp_def, ofList_nil] using
     (congrArg (PMF.map Prod.fst) (run_interpret_memoize_prob distribution program [])).symm
 
 /-- Injective keys and mapped values implement the same finite random function, including
@@ -244,8 +238,8 @@ theorem interpret_prob_eq_memoize_map {Value Key' Value' : Type} [Finite Value]
   simp only [PMF.map_comp, Function.comp_def, List.map_nil] at houtput
   rw [← houtput]
   simpa only [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_interpret,
-    OracleComp.interpret_sumHandler, interp_norm, pmf_norm,
-    ProbComp.unifFin] using interpret_prob_eq_memoize distribution
+    OracleComp.interpret_sumHandler, interp_norm, pmf_norm, ProbComp.unifFin] using
+    interpret_prob_eq_memoize distribution
       (OracleComp.interpret (sumHandler (fun n => sample (ProbComp.unifFin n))
         (fun key => valueMap <$> ProbOracleComp.query key)) program)
 
@@ -273,11 +267,11 @@ theorem answer_bind_complete (d : Q → PMF V) (c : Cache (fun _ : Q => V))
     (q : Q) (F : V × Cache (fun _ : Q => V) → (Q → V) → PMF β)
     (hF : ∀ v c₁ c₂, F (v, c₁) = F (v, c₂)) :
     (answer d q c).bind (fun x => (complete d x.2).bind (F x)) =
-      (complete d c).bind (fun T => F (T q, c) T) := by
-  have h := congrArg (fun p => p.bind fun x => F (x.1, c) x.2) (answer_complete d c q)
-  simp only [Probability.PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def] at h
-  exact (congrArg (PMF.bind _) (funext fun ⟨v, c'⟩ => by rw [hF v c' c])).trans h
+      (complete d c).bind (fun T => F (T q, c) T) :=
+  (congrArg (PMF.bind _) (funext fun ⟨v, c'⟩ => by rw [hF v c' c])).trans <| by
+    simpa only [Probability.PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map,
+      Function.comp_def] using
+      congrArg (fun p => p.bind fun x => F (x.1, c) x.2) (answer_complete d c q)
 
 /-- `answer_bind_complete` past one independent sample `p`. -/
 theorem answer_bind_complete₁ (d : Q → PMF V) (c : Cache (fun _ : Q => V))

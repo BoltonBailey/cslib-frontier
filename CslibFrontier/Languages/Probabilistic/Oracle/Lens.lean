@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Lawful state lenses for composite stateful oracle handlers
@@ -167,21 +166,12 @@ theorem identicalUntilBad_zoom {first second : (q : ι) → StateT Part PMF (spe
     OracleComp.IdenticalUntilBad
       (fun q => l.zoom (first q)) (fun q => l.zoom (second q)) (fun s => bad (l.get s)) where
   agree q s hs a s' hs' := by
-    let emb : spec q × Part → spec q × S := fun x => (x.1, l.set s x.2)
-    have hemb : Function.Injective emb := fun _ _ hxy =>
-      Prod.ext (Prod.mk.inj hxy).1 (l.set_injective s (Prod.mk.inj hxy).2)
-    change ((first q (l.get s)).map emb) (a, s') = ((second q (l.get s)).map emb) (a, s')
-    by_cases hex : ∃ p', s' = l.set s p'
-    · obtain ⟨p', rfl⟩ := hex
-      change ((first q (l.get s)).map emb) (emb (a, p')) =
-        ((second q (l.get s)).map emb) (emb (a, p'))
-      rw [PMF.map_apply_of_injective _ hemb, PMF.map_apply_of_injective _ hemb]
+    simp only [zoom, PMF.monad_map_eq_map, PMF.map_apply]
+    refine tsum_congr fun ⟨a', p'⟩ => ?_
+    split_ifs with hEq
+    · rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩
       exact h.agree q (l.get s) hs a p' (by rwa [l.get_set] at hs')
-    · have hzero (μ : PMF (spec q × Part)) : (μ.map emb) (a, s') = 0 :=
-        (PMF.apply_eq_zero_iff ..).mpr fun hmem =>
-          let ⟨x, _, hx⟩ := (PMF.mem_support_map_iff ..).mp hmem
-          hex ⟨x.2, (Prod.mk.inj hx).2.symm⟩
-      rw [hzero, hzero]
+    · rfl
   absorb_first q s hs := by
     simpa only [zoom, PMF.monad_map_eq_map, PMF.support_map, Set.forall_mem_image, l.get_set]
       using h.absorb_first q (l.get s) hs
@@ -233,14 +223,12 @@ theorem length_get_of_mem_support_zoom_memoize {S Key Value : Type} [BEq Key]
     (l.get out.2).length ≤ (l.get s).length + 1 := by
   cases h : (l.get s).lookup key with
   | some value =>
-    rw [l.zoom_memoize_of_some compute key s value h, PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff] at hout
-    subst hout
-    exact Nat.le_succ _
+    exact ((PMF.mem_support_pure_iff ..).mp <| by
+      simpa only [l.zoom_memoize_of_some compute key s value h, PMF.monad_pure_eq_pure] using hout)
+        ▸ Nat.le_succ _
   | none =>
-    rw [l.zoom_memoize_of_none compute key s h, PMF.monad_map_eq_map,
-      PMF.mem_support_map_iff] at hout
-    obtain ⟨value, -, rfl⟩ := hout
+    obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff ..).mp <| by
+      simpa only [l.zoom_memoize_of_none compute key s h, PMF.monad_map_eq_map] using hout
     simp
 
 end ZoomMemoize
@@ -267,18 +255,14 @@ indicator `flag.get s'` via `||`. -/
 @[simp] theorem latch_of_false (flag : StateLens S Bool)
     (step : (q : ι) → S → PMF (spec q × S)) (q : ι) {s : S} (hs : flag.get s = false) :
     flag.latch step q s = step q s := by
-  have hs_set : flag.set s false = s := by rw [← hs, flag.set_get]
-  have hid : (fun x : spec q × S => (x.1, flag.set x.2 (false || flag.get x.2))) = _root_.id := by
-    funext ⟨a, s'⟩
-    simp
-  simp only [latch, hs, hs_set, hid, PMF.map_id]
+  have hs' : flag.set s false = s := hs ▸ flag.set_get s
+  simp only [latch, hs, hs', Bool.false_or, flag.set_get]
+  exact PMF.map_id (step q s)
 
 /-- `flag.Bad` is absorbing for every handler built with `flag.latch`. -/
 theorem absorb_latch (flag : StateLens S Bool) (step : (q : ι) → S → PMF (spec q × S)) :
-    ∀ q s, flag.Bad s → ∀ x ∈ (flag.latch step q s).support, flag.Bad x.2 := by
-  intro q s hs
-  rw [latch, PMF.support_map, Set.forall_mem_image]
-  simp [Bad, hs]
+    ∀ q s, flag.Bad s → ∀ x ∈ (flag.latch step q s).support, flag.Bad x.2 :=
+  fun _ _ hs => by simp [latch, Bad, hs]
 
 /-- Two `flag.latch` handlers satisfy `OracleComp.IdenticalUntilBad` whenever their underlying
 step kernels assign equal mass to unflagged transitions from unflagged states. -/
@@ -288,10 +272,8 @@ theorem identicalUntilBad_latch (flag : StateLens S Bool)
       step₁ q s (a, s') = step₂ q s (a, s')) :
     OracleComp.IdenticalUntilBad (flag.latch step₁) (flag.latch step₂) flag.Bad where
   agree q s hs a s' hs' := by
-    have hbs := Bool.eq_false_iff.mpr hs
-    have hbs' := Bool.eq_false_iff.mpr hs'
-    rw [flag.latch_of_false step₁ q hbs, flag.latch_of_false step₂ q hbs]
-    exact hagree q s hbs a s' hbs'
+    simpa only [flag.latch_of_false _ q (Bool.eq_false_iff.mpr hs)] using
+      hagree q s (Bool.eq_false_iff.mpr hs) a s' (Bool.eq_false_iff.mpr hs')
   absorb_first := flag.absorb_latch step₁
   absorb_second := flag.absorb_latch step₂
 
@@ -314,15 +296,12 @@ theorem runWith_latch_map (flag : StateLens S Bool)
       unflagged q (proj s))
     (program : ProbOracleComp qspec α) (s : S) :
     (ProbOracleComp.runWith (flag.latch step) program s).map (Prod.map _root_.id proj) =
-      ProbOracleComp.runWith unflagged program (proj s) := by
-  refine ProbOracleComp.runWith_map_state (flag.latch step) unflagged proj (fun q st => ?_)
+      ProbOracleComp.runWith unflagged program (proj s) :=
+  ProbOracleComp.runWith_map_state (flag.latch step) unflagged proj (fun q st => by
+    simp only [latch, PMF.map_comp, Function.comp_def, hproj]
+    exact (hstep q (flag.set st false) (flag.get_set st false)).trans
+      (congrArg (unflagged q) (hproj st false)))
     program s
-  have hmap : (flag.latch step q st).map (fun (a, s') => (a, proj s')) =
-      (step q (flag.set st false)).map (Prod.map _root_.id proj) := by
-    simp only [latch, PMF.map_comp]
-    congr 1 with ⟨a, s'⟩ : 1
-    simp [hproj]
-  rw [hmap, hstep q (flag.set st false) (flag.get_set st false), hproj st false]
 
 /-- Linear bad-event union bound for `ProbOracleComp.runWith (flag.latch step)`, stated directly in
 terms of unflagged `step` transitions (`flag.get s = false`). -/
@@ -339,12 +318,11 @@ theorem toOuterMeasure_latch_le (flag : StateLens S Bool)
     (ProbOracleComp.runWith (flag.latch step) program s).toOuterMeasure {x | flag.Bad x.2} ≤
       k * (budget s + n * δ) :=
   ProbOracleComp.toOuterMeasure_bad_le cost budget δ
-    (fun q st hst => by
-      simpa [flag.latch_of_false step q (Bool.eq_false_iff.mpr hst)] using
-        hstep q st (Bool.eq_false_iff.mpr hst))
+    (fun q st hst => (flag.latch_of_false step q (Bool.eq_false_iff.mpr hst)).symm ▸
+      hstep q st (Bool.eq_false_iff.mpr hst))
     (fun q st hst x hx hgood => hgrow q st (Bool.eq_false_iff.mpr hst) x
-      (by rwa [flag.latch_of_false step q (Bool.eq_false_iff.mpr hst)] at hx)
-      (Bool.eq_false_iff.mpr hgood)) hn hk (Bool.eq_false_iff.mp hs)
+      (flag.latch_of_false step q (Bool.eq_false_iff.mpr hst) ▸ hx) (Bool.eq_false_iff.mpr hgood))
+    hn hk (Bool.eq_false_iff.mp hs)
 
 /-- Triangular (`n * size s + n.choose 2`) bad-event union bound for
 `ProbOracleComp.runWith (flag.latch step)`, stated directly in terms of unflagged `step`
@@ -361,12 +339,11 @@ theorem toOuterMeasure_latch_choose_two_le (flag : StateLens S Bool)
     (ProbOracleComp.runWith (flag.latch step) program s).toOuterMeasure {x | flag.Bad x.2} ≤
       (n * size s + n.choose 2 : ℕ) * δ :=
   ProbOracleComp.toOuterMeasure_bad_choose_two_le size δ
-    (fun q st hst => by
-      simpa [flag.latch_of_false step q (Bool.eq_false_iff.mpr hst)] using
-        hstep q st (Bool.eq_false_iff.mpr hst))
+    (fun q st hst => (flag.latch_of_false step q (Bool.eq_false_iff.mpr hst)).symm ▸
+      hstep q st (Bool.eq_false_iff.mpr hst))
     (fun q st hst x hx hgood => hgrow q st (Bool.eq_false_iff.mpr hst) x
-      (by rwa [flag.latch_of_false step q (Bool.eq_false_iff.mpr hst)] at hx)
-      (Bool.eq_false_iff.mpr hgood)) hn (Bool.eq_false_iff.mp hs)
+      (flag.latch_of_false step q (Bool.eq_false_iff.mpr hst) ▸ hx) (Bool.eq_false_iff.mpr hgood))
+    hn (Bool.eq_false_iff.mp hs)
 
 end Latch
 

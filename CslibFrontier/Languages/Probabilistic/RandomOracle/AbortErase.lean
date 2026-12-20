@@ -84,17 +84,17 @@ theorem closeTo_prependEntriesHandler {Req Q V Ans α : Type} [DecidableEq Q]
       (((interpret (prependEntriesHandler dist step₁) prog).run cs).map Prod.fst)
       (((interpret (prependEntriesHandler dist step₂) prog).run cs).map Prod.fst)
       ((qp : ℝ≥0∞) * ε) := by
-  have h := closeTo_run_interpret_simulation (Sum.elim (fun _ => 1) (fun _ => 0))
-    (prependEntriesHandler dist step₁) (prependEntriesHandler dist step₂) PMF.pure ε
-    (fun q st => by
-      simp only [PMF.pure_map, Prod.mk.eta, PMF.pure_bind, PMF.bind_pure]
-      rcases q with req | xq
-      · simpa only [prependEntriesHandler, Sum.elim_inl, Nat.cast_one, one_mul] using
-          (hstep req).map (fun (a, es) => (a, es ++ st))
-      · simp only [prependEntriesHandler, Sum.elim_inr, Nat.cast_zero, zero_mul]
-        exact CloseTo.refl _)
-    prog hqp cs
-  simpa only [PMF.pure_map, Prod.mk.eta, PMF.pure_bind, PMF.bind_pure] using h.map Prod.fst
+  simpa only [PMF.pure_map, Prod.mk.eta, PMF.pure_bind, PMF.bind_pure] using
+    (closeTo_run_interpret_simulation (Sum.elim (fun _ => 1) (fun _ => 0))
+      (prependEntriesHandler dist step₁) (prependEntriesHandler dist step₂) PMF.pure ε
+      (fun q st => by
+        simp only [PMF.pure_map, Prod.mk.eta, PMF.pure_bind, PMF.bind_pure]
+        rcases q with req | _
+        · simpa only [prependEntriesHandler, Sum.elim_inl, Nat.cast_one, one_mul] using
+            (hstep req).map fun (a, es) => (a, es ++ st)
+        · simpa only [prependEntriesHandler, Sum.elim_inr, Nat.cast_zero, zero_mul] using
+            CloseTo.refl _)
+      prog hqp cs).map Prod.fst
 
 /-- Two-channel hybrid accumulation for adaptive ROM games: if each `.inl` call grows the cache by
 at most `μ` entries and differs from `hProg` by `(cs.length + qro) * δ` against any `qro`-hash-call
@@ -133,42 +133,31 @@ theorem closeTo_twoChannel_rom {Req Q V Ans α : Type} [DecidableEq Q]
     rcases q with req | xq
     · simp only [Sum.elim_inl, Nat.sub_zero] at hple hpcont hhcont
       obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hple
-      have h1 : CloseTo
-          ((hReal (.inl req) cs).bind fun r => ((interpret hReal (cont r.1)).run r.2).map Prod.fst)
-          ((hReal (.inl req) cs).bind fun r => ((interpret hProg (cont r.1)).run r.2).map Prod.fst)
-          ((k * (cs.length + μ * (k + 1) + qro) : ℕ) * δ) :=
-        CloseTo.bind_right _ fun r hr =>
-          (ih r.1 (by simpa using hpcont r.1) (hhcont r.1) r.2).mono <|
-            mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.mul_le_mul_left _ (by
-              have := hLen req cs r hr
-              rw [Nat.mul_succ]
-              omega))) zero_le
-      refine (h1.trans (hStep req cs cont qro hhcont)).mono ?_
-      rw [← add_mul, ← Nat.cast_add]
-      refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ?_) zero_le
-      rw [Nat.succ_mul]
-      exact Nat.add_le_add_left (by omega) _
+      refine ((CloseTo.bind_right (ε := ((k * (cs.length + μ * (k + 1) + qro) : ℕ) : ℝ≥0∞) * δ) _
+        fun r hr => (ih r.1 (by simpa using hpcont r.1) (hhcont r.1) r.2).mono <|
+          mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.mul_le_mul_left k <| by
+            have := hLen req cs r hr
+            linarith)) zero_le).trans (hStep req cs cont qro hhcont)).mono <| by
+        rw [← add_mul, ← Nat.cast_add]
+        exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by nlinarith)) zero_le
     · simp only [Sum.elim_inr, Nat.sub_zero] at hhle hpcont hhcont
       rw [hInrR, hInrP]
-      exact CloseTo.bind_right _ fun r hr =>
-        (ih r.1 (hpcont r.1) (hhcont r.1) r.2).mono (mul_le_mul_of_nonneg_right
-          (Nat.cast_le.mpr (Nat.mul_le_mul_left _ (by
-            have := RandomOracle.length_le_of_mem_support_memoize dist xq cs hr
-            omega))) zero_le)
+      exact CloseTo.bind_right _ fun r hr => (ih r.1 (hpcont r.1) (hhcont r.1) r.2).mono <|
+        mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.mul_le_mul_left qp <| by
+          have := RandomOracle.length_le_of_mem_support_memoize dist xq cs hr
+          omega)) zero_le
 
 private theorem avg_bind_tsub_le {α ι : Type*} (nu : PMF α) (d : PMF ι)
     (u v : ι → α → ℝ≥0∞) {B : ℝ≥0∞} (h : ∀ i, ∑' a, nu a * (u i a - v i a) ≤ B) :
-    ∑' a, nu a * ((∑' i, d i * u i a) - (∑' i, d i * v i a)) ≤ B := by
+    ∑' a, nu a * ((∑' i, d i * u i a) - (∑' i, d i * v i a)) ≤ B :=
   calc _ ≤ ∑' a, nu a * ∑' i, d i * (u i a - v i a) := tsum_le_tsum fun a =>
-          mul_le_mul_of_nonneg_left (by
-            rw [tsub_le_iff_left, ← tsum_add]
-            exact tsum_le_tsum fun i => by
-              rw [← mul_add]
-              exact mul_le_mul_of_nonneg_left le_add_tsub zero_le) zero_le
+          mul_le_mul_of_nonneg_left (tsub_le_iff_left.mpr <| by
+            rw [← tsum_add]
+            exact tsum_le_tsum fun i =>
+              (mul_add (d i) ..).symm ▸ mul_le_mul_of_nonneg_left le_add_tsub zero_le) zero_le
     _ = ∑' i, d i * ∑' a, nu a * (u i a - v i a) := by
           simp_rw [← ENNReal.tsum_mul_left]
-          rw [tsum_comm]
-          exact tsum_congr fun i => tsum_congr fun a => mul_left_comm _ _ _
+          exact tsum_comm.trans (tsum_congr fun _ => tsum_congr fun _ => mul_left_comm ..)
     _ ≤ ∑' i, d i * B := tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (h i) zero_le
     _ = B := by rw [ENNReal.tsum_mul_right, d.tsum_coe, one_mul]
 
@@ -199,48 +188,41 @@ private theorem drop_avg_rom_erase {Req Q V Ans Key α : Type} [DecidableEq Q]
       exact avg_bind_tsub_le nu (step req) _ _ fun (a, es') => by
         simpa only [List.append_assoc, StateT.run] using ih a (es' ++ pre) cs
     · simp only [Sum.elim_inr, prependEntriesHandler]
-      let runC v s := ((interpret (prependEntriesHandler dist step) (cont v)).run s).map Prod.fst
-      let tail (ke : Key × List (Q × V)) : ℝ≥0∞ := ((pre ++ cs).lookup xq).elim
-        (((dist xq).bind fun v => runC v ((xq, v) :: pre ++ (ke.2 ++ cs))).toOuterMeasure E -
-          ((dist xq).bind fun v => runC v ((xq, v) :: pre ++ cs)).toOuterMeasure E)
-        fun v => (runC v (pre ++ (ke.2 ++ cs))).toOuterMeasure E -
-          (runC v (pre ++ cs)).toOuterMeasure E
-      have htail : ∑' ke, nu ke * tail ke ≤ (k : ℝ≥0∞) * δ := by
-        cases h : (pre ++ cs).lookup xq with
-        | some v => simpa only [tail, h, Option.elim_some] using ih v pre cs
-        | none =>
-          simp only [tail, h, Option.elim_none, PMF.toOuterMeasure_bind_apply]
-          exact avg_bind_tsub_le nu (dist xq) _ _ fun v => ih v ((xq, v) :: pre) cs
-      have hhit : ∑' ke, nu ke * (if key xq = ke.1 then (1 : ℝ≥0∞) else 0) ≤ δ := by
-        simpa only [PMF.map_apply, mul_ite, mul_one, mul_zero] using hnu (key xq)
-      calc _ ≤ ∑' ke, (nu ke * (if key xq = ke.1 then 1 else 0) + nu ke * tail ke) :=
-            tsum_le_tsum fun ke => by
-              by_cases hmem : ke ∈ nu.support
-              · rw [← mul_add]
-                refine mul_le_mul_of_nonneg_left ?_ zero_le
-                by_cases hke : key xq = ke.1
-                · simp only [hke, ↓reduceIte]
-                  exact (tsub_le_self.trans (Probability.PMF.toOuterMeasure_le_one _ E)).trans
-                    le_self_add
-                · simp only [hke, ↓reduceIte, zero_add, tail]
-                  have hlk : (pre ++ (ke.2 ++ cs)).lookup xq = (pre ++ cs).lookup xq := by
-                    simp only [List.lookup_append,
-                      List.lookup_eq_none_of_forall_ne fun e he heq =>
-                        hke ((congrArg key heq).symm.trans (hTag ke hmem e he)), Option.none_or]
-                  cases hl : (pre ++ cs).lookup xq with
-                  | some v =>
-                    rw [memoize_of_some _ _ _ v (hlk.trans hl), memoize_of_some _ _ _ v hl]
-                    simp only [pmf_norm, runC, StateT.run, Option.elim_some, le_refl]
-                  | none =>
-                    rw [memoize_of_none _ _ _ (hlk.trans hl), memoize_of_none _ _ _ hl]
-                    simp only [pmf_norm, List.cons_append, runC, StateT.run, Option.elim_none,
-                      le_refl]
-              · simp [(nu.apply_eq_zero_iff ke).mpr hmem]
-        _ ≤ δ + (k : ℝ≥0∞) * δ := by
-            rw [tsum_add]
-            exact add_le_add hhit htail
-        _ = ((k + 1 : ℕ) : ℝ≥0∞) * δ := by
-            simp only [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+      let runC a s := ((interpret (prependEntriesHandler dist step) (cont a)).run s).map Prod.fst
+      let lhs (ke : Key × List (Q × V)) : ℝ≥0∞ :=
+        ((memoize dist xq (pre ++ (ke.2 ++ cs))).bind fun a => runC a.1 a.2).toOuterMeasure E -
+        ((memoize dist xq (pre ++ cs)).bind fun a => runC a.1 a.2).toOuterMeasure E
+      have hsplit (tail : Key × List (Q × V) → ℝ≥0∞)
+          (htail : ∑' ke, nu ke * tail ke ≤ (k : ℝ≥0∞) * δ)
+          (hmiss : ∀ ke ∈ nu.support, key xq ≠ ke.1 → lhs ke ≤ tail ke) :
+          ∑' ke, nu ke * lhs ke ≤ ((k + 1 : ℕ) : ℝ≥0∞) * δ := by
+        refine (tsum_le_tsum fun ke => ?_).trans ((tsum_add.trans_le (add_le_add
+          (by simpa only [PMF.map_apply, mul_ite, mul_one, mul_zero] using hnu (key xq))
+          htail)).trans_eq (by simp only [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]))
+        by_cases hmem : ke ∈ nu.support
+        · by_cases hke : key xq = ke.1
+          · simp only [hke, ↓reduceIte]
+            exact ((mul_le_mul_of_nonneg_left
+              (tsub_le_self.trans (Probability.PMF.toOuterMeasure_le_one _ E)) zero_le).trans_eq
+              (mul_one _)).trans le_self_add
+          · simp only [hke, ↓reduceIte, zero_add]
+            exact mul_le_mul_of_nonneg_left (hmiss ke hmem hke) zero_le
+        · simp [(nu.apply_eq_zero_iff ke).mpr hmem]
+      have hlk_eq : ∀ ke ∈ nu.support, key xq ≠ ke.1 →
+          (pre ++ (ke.2 ++ cs)).lookup xq = (pre ++ cs).lookup xq := fun ke hmem hke => by
+        simp only [List.lookup_append, List.lookup_eq_none_of_forall_ne fun e he heq =>
+          hke ((congrArg key heq).symm.trans (hTag ke hmem e he)), Option.none_or]
+      cases hl : (pre ++ cs).lookup xq with
+      | some v =>
+        refine hsplit _ (ih v pre cs) fun ke hmem hke => ?_
+        simp only [lhs, memoize_of_some _ _ _ v ((hlk_eq ke hmem hke).trans hl),
+          memoize_of_some _ _ _ v hl, pmf_norm, runC, StateT.run, le_refl]
+      | none =>
+        refine hsplit _ (avg_bind_tsub_le nu (dist xq) _ _ fun v => ih v ((xq, v) :: pre) cs)
+          fun ke hmem hke => ?_
+        simp only [lhs, memoize_of_none _ _ _ ((hlk_eq ke hmem hke).trans hl),
+          memoize_of_none _ _ _ hl, pmf_norm, List.cons_append, runC, StateT.run]
+        simp only [PMF.toOuterMeasure_bind_apply, le_refl]
 
 /-- Single-attempt abort-erasure step: when an interactive run returns `(key, entries, op)` with a
 `δ`-unpredictable key tagging all `entries`, erasing `entries` from the cache whenever `op = none`
@@ -261,32 +243,26 @@ theorem closeTo_erase_aborted_entries {Req Q V Key Prf α : Type} [DecidableEq Q
       ((qro : ℝ≥0∞) * δ) := by
   intro runE E
   let nu : PMF (Key × List (Q × V)) := raw.map fun (k, es, _) => (k, es)
-  have hnuTag : ∀ ke ∈ nu.support, ∀ e ∈ ke.2, key e.1 = ke.1 := by
-    rintro ke hke
-    supp_cases hke [nu] with ⟨⟨k, es, op⟩, hr, rfl⟩
-    exact hTag k es op hr
-  let gap (es : List (Q × V)) : ℝ≥0∞ :=
-    (runE none (es ++ cs)).toOuterMeasure E - (runE none cs).toOuterMeasure E
-  have hsum : (∑' r : Key × List (Q × V) × Option Prf, raw r * gap r.2.1) =
-      ∑' ke, nu ke * gap ke.2 := by
+  let gap es := (runE none (es ++ cs)).toOuterMeasure E - (runE none cs).toOuterMeasure E
+  simp only [PMF.toOuterMeasure_bind_apply]
+  refine (tsum_le_tsum (g := fun r =>
+      raw r * (r.2.2.elim (runE none cs) fun p => runE (some p) (r.2.1 ++ cs)).toOuterMeasure E +
+        raw r * gap r.2.1) fun ⟨_, es, op⟩ => by
+    dsimp only
+    rw [← mul_add]
+    exact mul_le_mul_of_nonneg_left
+      (by cases op with | some _ => exact le_self_add | none => exact le_add_tsub) zero_le).trans ?_
+  rw [tsum_add]
+  refine add_le_add le_rfl ((show (∑' r, raw r * gap r.2.1) = ∑' ke, nu ke * gap ke.2 by
     symm
     simp only [nu, PMF.map_apply, ← ENNReal.tsum_mul_right]
-    rw [tsum_comm]
-    exact tsum_congr fun ⟨k, es, _⟩ => by
-      rw [tsum_eq_single (k, es) (fun _ h => by simp only [h, ↓reduceIte, zero_mul])]
-      simp only [↓reduceIte]
-  simp only [PMF.toOuterMeasure_bind_apply]
-  refine (tsum_le_tsum fun ⟨_, es, op⟩ => ?_ : _ ≤ ∑' r : Key × List (Q × V) × Option Prf,
-    (raw r * (r.2.2.elim (runE none cs) fun p => runE (some p) (r.2.1 ++ cs)).toOuterMeasure E +
-      raw r * gap r.2.1)).trans ?_
-  · rw [← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    cases op with
-    | some _ => exact le_self_add
-    | none => exact le_add_tsub
-  · rw [tsum_add, hsum]
-    exact add_le_add le_rfl (drop_avg_rom_erase dist step key nu
-      (by simpa only [nu, PMF.map_comp, Function.comp_def] using hU) hnuTag hqro [] cs E)
+    exact tsum_comm.trans (tsum_congr fun ⟨k, es, _⟩ => by simp [tsum_ite_eq])).trans_le <|
+      drop_avg_rom_erase dist step key nu
+        (by simpa only [nu, PMF.map_comp, Function.comp_def] using hU)
+        (fun ke hke => by
+          supp_cases hke [nu] with ⟨⟨k, es, op⟩, hr, rfl⟩
+          exact hTag k es op hr)
+        hqro [] cs E)
 
 /-- Combined real-to-erased adaptive two-channel ROM hop: composes `closeTo_twoChannel_rom` with
 per-attempt prior-cache collision bounds (`hPrior`) and `closeTo_erase_aborted_entries`, yielding
@@ -314,31 +290,25 @@ theorem closeTo_twoChannel_rom_erase {Req Q V Key Prf α : Type} [DecidableEq Q]
     CloseTo (((interpret hReal prog).run []).map Prod.fst)
       (((interpret (prependEntriesHandler dist step) prog).run []).map Prod.fst)
       ((qp * (μ * qp + qro) : ℕ) * δ) := by
-  have h := closeTo_twoChannel_rom μ δ dist hReal (prependEntriesHandler dist step)
-    hInrR (fun _ _ => rfl) hLen
-    (fun req cs cont qro' hhcont => by
-      cases hv : valid req
-      · obtain ⟨hR, hS⟩ := hInvalid req hv
-        simp only [prependEntriesHandler, hR, hS, PMF.pure_map, List.nil_append]
-        exact (CloseTo.refl _).mono zero_le
-      · let runE a s := ((interpret (prependEntriesHandler dist step) (cont a)).run s).map Prod.fst
-        have h1 : CloseTo ((hReal (.inl req) cs).bind fun r => runE r.1 r.2)
-            ((raw req).bind fun (_, es, op) => runE op (es ++ cs)) ((cs.length : ℝ≥0∞) * δ) := by
-          simpa only [pmf_norm] using (hPrior req hv cs).bind_left fun r => runE r.1 r.2
-        have h2 := closeTo_erase_aborted_entries dist step key (raw req) (hU req hv) (hTag req hv)
-          cs cont (hhcont none)
-        have hRhs : ((prependEntriesHandler dist step (.inl req) cs).bind fun r => runE r.1 r.2) =
-            (raw req).bind fun (_, es, op) =>
-              op.elim (runE none cs) fun p => runE (some p) (es ++ cs) := by
-          simp only [prependEntriesHandler, hStep req hv, pmf_norm]
-          exact congrArg (PMF.bind _) (funext fun
-            | (_, _, none) => rfl
-            | (_, _, some _) => rfl)
-        change CloseTo _ _ _
-        rw [hRhs]
-        refine (h1.trans h2).mono (le_of_eq ?_)
-        rw [← add_mul, ← Nat.cast_add])
-    prog hB.1 hB.2 []
-  simpa only [List.length_nil, zero_add] using h
+  simpa only [List.length_nil, zero_add] using
+    closeTo_twoChannel_rom μ δ dist hReal (prependEntriesHandler dist step)
+      hInrR (fun _ _ => rfl) hLen
+      (fun req cs cont qro' hhcont => by
+        cases hv : valid req
+        · obtain ⟨hR, hS⟩ := hInvalid req hv
+          simp only [prependEntriesHandler, hR, hS, PMF.pure_map, List.nil_append]
+          exact (CloseTo.refl _).mono zero_le
+        · let f a s := ((interpret (prependEntriesHandler dist step) (cont a)).run s).map Prod.fst
+          rw [show ((prependEntriesHandler dist step (.inl req) cs).bind fun r => f r.1 r.2) =
+              (raw req).bind fun (_, es, op) =>
+                op.elim (f none cs) fun p => f (some p) (es ++ cs) by
+            simp only [prependEntriesHandler, hStep req hv, pmf_norm]
+            exact congrArg (PMF.bind _) (funext fun ⟨_, _, op⟩ => by cases op <;> rfl)]
+          exact ((show CloseTo _ ((raw req).bind fun (_, es, op) => f op (es ++ cs)) _ by
+              simpa only [pmf_norm] using (hPrior req hv cs).bind_left fun r => f r.1 r.2).trans
+            (closeTo_erase_aborted_entries dist step key (raw req) (hU req hv)
+              (hTag req hv) cs cont (hhcont none))).mono
+            (le_of_eq (by rw [← add_mul, ← Nat.cast_add])))
+      prog hB.1 hB.2 []
 
 end Cslib.RandomOracle

@@ -59,16 +59,10 @@ recovering it via `read s` once recorded. -/
 /-- Every pair in the support of `presampleRelate d₀ read s` retains `s` in its first coordinate. -/
 theorem presampleRelate_fst_eq {State R : Type} {d₀ : PMF R} {read : State → Option R}
     {s s' : State} {r : R} (hm : (s', r) ∈ (presampleRelate d₀ read s).support) : s' = s := by
-  dsimp only [presampleRelate] at hm
-  cases h : read s with
-  | none =>
-    simp only [h, PMF.mem_support_map_iff] at hm
-    rcases hm with ⟨_, _, heq⟩
-    cases heq
-    rfl
-  | some _ =>
-    simp only [h, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    exact hm.1
+  cases h : read s <;> simp only [presampleRelate, h, PMF.mem_support_map_iff,
+    PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+  · exact hm.choose_spec.2.1.symm
+  · exact hm.1
 
 /-- Shared lazy-vs-eager single-draw pre-sampling rule for stateful PMF handlers, retaining the
 final state alongside the program's output. -/
@@ -84,39 +78,26 @@ theorem runWith_presample_state {Query α State R : Type} {spec : Query → Type
       dR.bind fun r => ProbOracleComp.runWith (step (PMF.pure r)) prog s₀ := by
   let f₂ : (q : Query) → StateT (State × R) PMF (spec q) :=
     fun q p => (step (PMF.pure p.2) q p.1).map fun x => (x.1, (x.2, p.2))
-  have hsim := runWith_simulation (step dR) f₂ (presampleRelate dR read) hstep prog s₀
-  have hproj := congrArg (PMF.map fun x : α × (State × R) => (x.1, x.2.1)) hsim
-  have hlhs :
-      ((ProbOracleComp.runWith (step dR) prog s₀).bind
-          fun p => (presampleRelate dR read p.2).map (p.1, ·)).map (fun x => (x.1, x.2.1)) =
-        ProbOracleComp.runWith (step dR) prog s₀ := by
-    rw [PMF.map_bind]
-    have hinner : ∀ p : α × State,
-        ((presampleRelate dR read p.2).map (p.1, ·)).map (fun x => (x.1, x.2.1)) = PMF.pure p := by
-      intro p
-      rw [PMF.map_comp, ← PMF.bind_pure_comp]
-      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure p) fun ⟨s', r⟩ hm => ?_).trans
-        (PMF.bind_const _ _)
-      simp [presampleRelate_fst_eq hm]
-    simp only [hinner, PMF.bind_pure]
-  rw [hlhs] at hproj
-  rw [hproj]
-  dsimp only [presampleRelate]
-  rw [h₀, PMF.bind_map, PMF.map_bind]
-  refine congrArg dR.bind (funext fun r => ?_)
-  exact ProbOracleComp.runWith_map_state_of_invariant f₂ (step (PMF.pure r)) Prod.fst
-    (fun p => p.2 = r)
-    (fun q p hp _ p' hm => by
-      rw [PMF.mem_support_map_iff] at hm
-      rcases hm with ⟨_, _, heq⟩
-      cases heq
-      exact hp)
-    (fun q ⟨s, r'⟩ hp => by
-      dsimp only at hp
-      subst hp
-      simp only [f₂, PMF.map_comp, Function.comp_def]
-      exact PMF.map_id _)
-    prog (s₀, r) rfl
+  have hproj := congrArg (PMF.map fun x : α × (State × R) => (x.1, x.2.1))
+    (runWith_simulation (step dR) f₂ (presampleRelate dR read) hstep prog s₀)
+  have hfst (s : State) : (presampleRelate dR read s).map Prod.fst = PMF.pure s := by
+    cases h : read s
+    · rw [presampleRelate, h, PMF.map_comp]
+      exact PMF.map_const dR s
+    · simp only [presampleRelate, h, PMF.pure_map]
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def,
+    show ∀ p : α × State, (presampleRelate dR read p.2).map (fun x => (p.1, x.1)) = PMF.pure p
+      from fun p => by
+        simpa [PMF.map_comp, Function.comp_def] using congrArg (PMF.map (p.1, ·)) (hfst p.2),
+    PMF.bind_pure] at hproj
+  rw [presampleRelate, h₀, PMF.bind_map] at hproj
+  exact hproj.trans (congrArg dR.bind (funext fun r =>
+    runWith_map_state_of_invariant f₂ (step (PMF.pure r)) Prod.fst (fun p => p.2 = r)
+      (fun q p hp _ p' hm => by
+        obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
+        exact (Prod.mk.inj (Prod.mk.inj heq).2).2 ▸ hp)
+      (fun q ⟨s, r'⟩ hp => hp ▸ (PMF.map_comp ..).trans (PMF.map_id _))
+      prog (s₀, r) rfl))
 
 /-- Shared lazy-vs-eager single-draw pre-sampling rule for stateful PMF handlers. -/
 theorem runWith_presample {Query α State R : Type} {spec : Query → Type}
@@ -139,23 +120,16 @@ theorem presample_indep_step {α State R : Type} {d₀ : PMF R} {read : State �
     (hg : ∀ r, g (s, r) = m.map fun p => (p.1, (p.2, r))) :
     m.bind (fun p => (presampleRelate d₀ read p.2).map (p.1, ·)) =
       (presampleRelate d₀ read s).bind g := by
-  have hsup : m.bind (fun p => (presampleRelate d₀ read p.2).map (p.1, ·)) =
-      m.bind (fun p => (presampleRelate d₀ read s).map fun q => (p.1, (p.2, q.2))) := by
-    refine Probability.PMF.bind_congr_on_support m _ _ fun ⟨a, s'⟩ hm => ?_
-    simp only [presampleRelate, hread a s' hm]
-    cases read s with
-    | none => simp only [PMF.map_comp, Function.comp_def]
-    | some _ => simp only [PMF.pure_map]
-  rw [hsup]
-  dsimp only [presampleRelate]
-  cases read s with
+  cases h : read s with
   | none =>
-    simp only [pmf_norm, hg]
-    simp only [PMF.map, Function.comp_def]
+    rw [PMF.bind_congr_on_support m _ (fun p => d₀.map fun r => (p.1, p.2, r)) fun ⟨a, s'⟩ hm => by
+        simp only [presampleRelate, hread a s' hm, h, pmf_norm]]
+    simp only [presampleRelate, h, pmf_norm, hg, PMF.map, Function.comp_def]
     exact PMF.bind_comm _ _ _
-  | some _ =>
-    simp only [pmf_norm, hg]
-    rfl
+  | some r =>
+    rw [PMF.bind_congr_on_support m _ (fun p => PMF.pure (p.1, p.2, r)) fun ⟨a, s'⟩ hm => by
+        simp only [presampleRelate, hread a s' hm, h, pmf_norm]]
+    simp only [presampleRelate, h, pmf_norm, hg, PMF.map, Function.comp_def]
 
 /-- Single-step pre-sampling helper for pure transitions that leave `read` invariant. -/
 theorem presample_pure_step {α State R : Type} {dR : PMF R} {read : State → Option R}
@@ -175,9 +149,8 @@ theorem presample_draw_step {α State R : Type} {dR : PMF R} {read : State → O
     (hg : ∀ r, g (s, r) = PMF.pure ((out r).1, ((out r).2, r))) :
     (dR.map out).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
       (presampleRelate dR read s).bind g := by
-  simp only [presampleRelate, hnone, PMF.bind_map, Function.comp_def, hg]
-  refine congrArg dR.bind (funext fun r => ?_)
-  simp only [hsome r, PMF.pure_map]
+  simp only [presampleRelate, hnone, pmf_norm, hg]
+  exact congrArg dR.bind (funext fun r => by simp only [hsome r, PMF.pure_map])
 
 /-- Single-step pre-sampling helper for a mapped transition `m.map fun t => (res t, upd t s)`
 whose update preserves `read s`. -/
@@ -189,12 +162,10 @@ theorem presample_map_indep {α τ State R : Type} {d₀ : PMF R}
     (hg : ∀ r, g (s, r) = (m.map fun t => (res t, upd t s)).map fun x => (x.1, (x.2, r))) :
     (m.map fun t => (res t, upd t s)).bind
         (fun p => (presampleRelate d₀ read p.2).map (p.1, ·)) =
-      (presampleRelate d₀ read s).bind g := by
-  refine presample_indep_step _ (fun _ _ hm => ?_) hg
-  rw [PMF.mem_support_map_iff] at hm
-  rcases hm with ⟨t, _, heq⟩
-  cases heq
-  exact hread t
+      (presampleRelate d₀ read s).bind g :=
+  presample_indep_step _ (fun _ _ hm => by
+    obtain ⟨t, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
+    exact (Prod.mk.inj heq).2 ▸ hread t) hg
 
 /-- Updating coordinate `j ≠ j₀` of `ι → σ` preserves `fun st => read (st j₀)` and commutes with
 single-draw pre-sampling at `j₀`. -/
@@ -229,32 +200,21 @@ theorem presample_coord_self {α ι σ τ R : Type} [DecidableEq ι] {d₀ : PMF
         ((f (PMF.pure p.2) (proj (p.1 j₀))).map fun q =>
             (q.1, Function.update p.1 j₀ (wrap q.2))).map
           fun x => (x.1, (x.2, p.2)) := by
-  have hrel : ∀ s',
+  have hrel (s' : τ) :
       presampleRelate d₀ (fun s => slotRead (s j₀)) (Function.update st j₀ (wrap s')) =
-        (presampleRelate d₀ read s').map
-          fun y => (Function.update st j₀ (wrap y.1), y.2) := fun s' => by
-    dsimp only [presampleRelate]
-    rw [Function.update_self, hwrap s']
-    cases read s' with
-    | none => simp only [PMF.map_comp, Function.comp_def]
-    | some _ => simp only [PMF.pure_map]
+        (presampleRelate d₀ read s').map fun y => (Function.update st j₀ (wrap y.1), y.2) := by
+    simp only [presampleRelate, Function.update_self, hwrap]
+    cases read s' <;> simp only [pmf_norm]
   have hst : presampleRelate d₀ (fun s => slotRead (s j₀)) st =
       (presampleRelate d₀ read (proj (st j₀))).map fun y => (st, y.2) := by
-    dsimp only [presampleRelate]
-    rw [hproj (st j₀)]
-    cases read (proj (st j₀)) with
-    | none => simp only [PMF.map_comp, Function.comp_def]
-    | some _ => simp only [PMF.pure_map]
-  have h1 : ((f d₀ (proj (st j₀))).map fun p =>
-        (p.1, Function.update st j₀ (wrap p.2))).bind
-        (fun p => (presampleRelate d₀ (fun s => slotRead (s j₀)) p.2).map (p.1, ·)) =
-      ((f d₀ (proj (st j₀))).bind
-        (fun p => (presampleRelate d₀ read p.2).map (p.1, ·))).map
-        fun z => (z.1, (Function.update st j₀ (wrap z.2.1), z.2.2)) := by
-    simp only [pmf_norm, Function.comp_def, hrel]
-  rw [h1, hf, hst, PMF.map_bind, PMF.bind_map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨s', r⟩ hm => ?_
-  obtain rfl := presampleRelate_fst_eq hm
-  simp only [pmf_norm, Function.comp_def]
+    simp only [presampleRelate, hproj]
+    cases read (proj (st j₀)) <;> simp only [pmf_norm]
+  simpa only [pmf_norm, hrel, hst] using
+    (congrArg (PMF.map fun z : α × τ × R =>
+        (z.1, (Function.update st j₀ (wrap z.2.1), z.2.2))) hf).trans <| by
+      simp only [PMF.map_bind]
+      exact PMF.bind_congr_on_support _ _ _ fun ⟨s', r⟩ hm => by
+        obtain rfl := presampleRelate_fst_eq hm
+        simp only [pmf_norm]
 
 end Cslib.ProbOracleComp

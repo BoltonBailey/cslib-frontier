@@ -101,12 +101,9 @@ program `O q`. -/
     (O : (q : Query) → StateT σ ProbComp (spec q)) :
     (sample program : ProbOracleComp spec α).runState O = StateT.lift program := by
   funext s
-  simp only [runState, interpret_sample]
-  change (OracleComp.interpret (m := StateT σ ProbComp) _ program).run s = _
-  rw [OracleComp.run_interpret_lift]
-  change (fun a => (a, s)) <$> OracleComp.interpret OracleComp.query program = _
-  rw [OracleComp.interpret_query_eq_self]
-  simp [StateT.lift, bind_pure_comp]
+  simp only [runState, interpret_sample, StateT.lift, bind_pure_comp]
+  exact (OracleComp.run_interpret_lift ProbComp.unifFin program s).trans (by
+    rw [show ProbComp.unifFin = OracleComp.query from rfl, OracleComp.interpret_query_eq_self])
 
 /-- The law of a stateful run is `runWith` against the evaluated oracle. -/
 theorem eval_runState (A : ProbOracleComp spec α) (O : (q : Query) → StateT σ ProbComp (spec q))
@@ -118,11 +115,10 @@ theorem eval_runState (A : ProbOracleComp spec α) (O : (q : Query) → StateT �
 /-- Against a memoryless oracle, the stateful run is `run`, and the state is unchanged. -/
 theorem runState_lift (A : ProbOracleComp spec α) (O : (q : Query) → ProbComp (spec q)) (s : σ) :
     (A.runState fun q => StateT.lift (O q)).run s = (·, s) <$> A.run O := by
-  have hlift : sumHandler (fun n => StateT.lift (σ := σ) (ProbComp.unifFin n))
-      (fun q => StateT.lift (O q)) = fun q => StateT.lift (sumHandler ProbComp.unifFin O q) := by
-    funext q
-    cases q <;> rfl
-  rw [runState, hlift, OracleComp.run_interpret_lift]
+  rw [runState, show sumHandler (fun n => StateT.lift (σ := σ) (ProbComp.unifFin n))
+      (fun q => StateT.lift (O q)) = fun q => StateT.lift (sumHandler ProbComp.unifFin O q) from
+      funext fun | .inl _ => rfl | .inr _ => rfl,
+    OracleComp.run_interpret_lift]
   rfl
 
 /-- If each query `q` raises the measure `μ` of the oracle state by at most `cost q`, a run of a
@@ -134,18 +130,12 @@ theorem measure_runState_le {cost : Query → ℕ} {A : ProbOracleComp spec α} 
     (hstep : ∀ q s, ∀ z ∈ (ProbComp.eval ((O q).run s)).support, μ z.2 ≤ μ s + cost q) (s : σ) :
     ∀ z ∈ (ProbComp.eval ((A.runState O).run s)).support, μ z.2 ≤ μ s + n := by
   rintro ⟨result, s'⟩ hz
-  rw [eval_runState] at hz
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hz
-  change (result, s') ∈ ((OracleComp.interpret (sumHandler
-    (fun n => StateT.lift (ProbComp.unifOracle n)) fun q t => ProbComp.eval (O q t)) A).run
-      s).support at hz
-  refine OracleComp.IsCostBounded.measure_le h _ μ (fun q t a t' ht => ?_) hz
-  cases q with
-  | inl k =>
-    change (a, t') ∈ (StateT.lift (ProbComp.unifOracle k) t).support at ht
-    rw [show t' = t from Probability.PMF.snd_eq_of_mem_support_lift ht]
-    simp
-  | inr q => exact hstep q t (a, t') ht
+  exact OracleComp.IsCostBounded.measure_le h _ μ (fun
+    | .inl _, t, a, t', ht => by
+      rw [show t' = t from Probability.PMF.snd_eq_of_mem_support_lift (z := (a, t')) ht]
+      simp
+    | .inr q, t, a, t', ht => hstep q t (a, t') ht)
+    (runWith_eq_run_interpret _ A s ▸ eval_runState A O s ▸ hz)
 
 /-! ### Logging oracles -/
 
@@ -200,19 +190,16 @@ theorem runLogWith_map [Inhabited R] (f : α → β) (A : ProbOracleComp (fun _ 
 `n`. -/
 theorem IsQueryBounded.length_runLogWith_le [Inhabited R] {A : ProbOracleComp (fun _ : Q => R) α}
     {n : ℕ} (h : A.IsQueryBounded n) (O : List (Q × R) → Q → Option (ProbComp R)) :
-    ∀ z ∈ (ProbComp.eval (A.runLogWith O)).support, z.2.length ≤ n := by
-  intro z hz
-  have hbound := measure_runState_le (cost := fun _ => 1) h (logOracle O) List.length
-    (fun q log z hz => ?_) [] z hz
-  · simpa using hbound
-  · rw [logOracle_run] at hz
-    split at hz
-    · simp only [ProbComp.eval_map, PMF.support_map, Set.mem_image] at hz
-      obtain ⟨r, -, rfl⟩ := hz
-      simp
-    · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      simp
+    ∀ z ∈ (ProbComp.eval (A.runLogWith O)).support, z.2.length ≤ n :=
+  fun z hz => by
+    simpa using measure_runState_le (cost := fun _ => 1) h (logOracle O) List.length
+      (fun q log z hz => by
+        cases hq : O log q with
+        | none => simp_all [ProbComp.eval_pure]
+        | some _ =>
+          obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff ..).mp <| by
+            simpa only [logOracle_run, hq, ProbComp.eval_map] using hz
+          simp) [] z hz
 
 /-- On every supported run, a program with at most `n` queries leaves a log of length at most
 `n`. -/
@@ -222,8 +209,7 @@ theorem IsQueryBounded.length_runLog_le {A : ProbOracleComp (fun _ : Q => R) α}
   rcases hlog : z.2 with _ | ⟨p, _⟩
   · simp
   · have : Inhabited R := ⟨p.2⟩
-    rw [← runLogWith_some] at hz
-    exact hlog ▸ h.length_runLogWith_le (fun _ q => some (O q)) z hz
+    exact hlog ▸ h.length_runLogWith_le (fun _ q => some (O q)) z (runLogWith_some A O ▸ hz)
 
 /-- A logging step preserves a property of all logged pairs when every supported new reply
 satisfies it. -/
@@ -234,19 +220,15 @@ theorem forall_mem_logOracle [Inhabited R] {O : List (Q × R) → Q → Option (
       ∀ r ∈ (ProbComp.eval program).support, P (q, r))
     {z : R × List (Q × R)} (hstep : z ∈ (ProbComp.eval ((logOracle O q).run log)).support) :
     ∀ p ∈ z.2, P p := by
-  rw [logOracle_run] at hstep
-  rcases z with ⟨r, log'⟩
   cases hprog : O log q with
   | none =>
-    simp only [hprog, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    exact hstep.2 ▸ hlog
+    exact ((PMF.mem_support_pure_iff ..).mp <| by
+      simpa only [logOracle_run, hprog, ProbComp.eval_pure] using hstep) ▸ hlog
   | some program =>
-    simp only [hprog, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
-    obtain ⟨r', hr', rfl, rfl⟩ := hstep
-    intro p hp
-    rcases List.mem_append.mp hp with hp | hp
-    · exact hlog p hp
-    · exact List.mem_singleton.mp hp ▸ hO program hprog r' hr'
+    obtain ⟨r', hr', rfl⟩ := (PMF.mem_support_map_iff ..).mp <| by
+      simpa only [logOracle_run, hprog, ProbComp.eval_map] using hstep
+    exact fun p hp => (List.mem_append.mp hp).elim (hlog p) fun h =>
+      List.mem_singleton.mp h ▸ hO program hprog r' hr'
 
 /-- **Every logged pair is a possible reply**: a property of query-reply pairs that holds for
 every reply of every program the oracle runs holds for every pair in the log of `runLogWith`. -/
@@ -255,20 +237,18 @@ theorem forall_mem_runLogWith [Inhabited R] {O : List (Q × R) → Q → Option 
     (hO : ∀ log q program, O log q = some program →
       ∀ r ∈ (ProbComp.eval program).support, P (q, r))
     (A : ProbOracleComp (fun _ : Q => R) α) {z : α × List (Q × R)}
-    (hz : z ∈ (ProbComp.eval (A.runLogWith O)).support) : ∀ p ∈ z.2, P p := by
-  rw [runLogWith, runState, eval_run_interpret] at hz
-  refine run_interpret_invariant _ (fun log => ∀ p ∈ log, P p) ?_ A [] (by simp) z.1 z.2 hz
-  intro q log hlog r log' hstep
-  exact forall_mem_logOracle hlog (hO log q) (z := (r, log')) hstep
+    (hz : z ∈ (ProbComp.eval (A.runLogWith O)).support) : ∀ p ∈ z.2, P p :=
+  run_interpret_invariant _ (fun log => ∀ p ∈ log, P p)
+    (fun q log hlog r log' hstep => forall_mem_logOracle hlog (hO log q) (z := (r, log')) hstep)
+    A [] (by simp) z.1 z.2 (eval_run_interpret _ A [] ▸ hz)
 
 /-- **Every logged pair is a possible reply**: a property of query-reply pairs that holds for
 every reply of a memoryless oracle `O` holds for every pair in the log of `runLog`. -/
 theorem forall_mem_runLog {Q R α : Type} {O : Q → ProbComp R} {P : Q × R → Prop}
     (hO : ∀ q, ∀ r ∈ (ProbComp.eval (O q)).support, P (q, r))
     (A : ProbOracleComp (fun _ : Q => R) α) {z : α × List (Q × R)}
-    (hz : z ∈ (ProbComp.eval (A.runLog O)).support) : ∀ p ∈ z.2, P p := fun p hp => by
-  have : Inhabited R := ⟨p.2⟩
-  rw [← runLogWith_some] at hz
-  exact forall_mem_runLogWith (fun _ q _ h => Option.some.inj h ▸ hO q) A hz p hp
+    (hz : z ∈ (ProbComp.eval (A.runLog O)).support) : ∀ p ∈ z.2, P p := fun p hp =>
+  let _ : Inhabited R := ⟨p.2⟩
+  forall_mem_runLogWith (fun _ q _ h => Option.some.inj h ▸ hO q) A (runLogWith_some A O ▸ hz) p hp
 
 end Cslib.ProbOracleComp

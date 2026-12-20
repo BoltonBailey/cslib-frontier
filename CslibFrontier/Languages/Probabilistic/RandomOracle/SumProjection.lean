@@ -146,18 +146,17 @@ theorem runWith_projLeft_eq_memoizeSum [BEq ι₁] [BEq ι₂]
     (ProbOracleComp.runWith (Cslib.memoize dist₁) (projLeft compute₂ prog tr₂) tr₁).map Prod.fst =
       (ProbOracleComp.runWith
         (memoizeSum dist₁ (fun q => ProbComp.eval (compute₂ q))) prog (tr₁, tr₂)).map Prod.fst := by
-  have h := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_run_interpret_map_state
-      (projLeftHandler compute₂) (Cslib.memoize dist₁)
-      (memoizeSum dist₁ (fun q => ProbComp.eval (compute₂ q)))
-      (fun tr₂ tr₁ => (tr₁, tr₂)) (fun q s₂ s₁ => by
-        rcases q with q₁ | q₂
-        · simp [projLeftHandler, sumHandler, StateT.run_lift, memoizeSum_inl,
-            ProbOracleComp.runWith_query, pmf_norm]
-        · simp [projLeftHandler, sumHandler, StateT.run, memoizeSum_inr,
-            ProbOracleComp.runWith_sample, ProbComp.eval_memoize, pmf_norm])
-      prog tr₂ tr₁
-  simpa only [projLeft, ProbOracleComp.runWith_map, Prod.map, pmf_norm] using h
+  simpa only [projLeft, ProbOracleComp.runWith_map, Prod.map, pmf_norm] using
+    congrArg (PMF.map Prod.fst) <|
+      ProbOracleComp.runWith_run_interpret_map_state _ _ _ (fun tr₂ tr₁ => (tr₁, tr₂))
+        (fun
+          | .inl q₁, _, _ => by
+            simp [projLeftHandler, sumHandler, StateT.run_lift, ProbOracleComp.runWith_query,
+              memoizeSum_inl, pmf_norm]
+          | .inr q₂, _, _ => by
+            simp [projLeftHandler, sumHandler, StateT.run, ProbOracleComp.runWith_sample,
+              ProbComp.eval_memoize, memoizeSum_inr, pmf_norm])
+        prog tr₂ tr₁
 
 /-- Exact output-marginal equivalence between executing `projRight compute₁ prog tr₁` against
 `Cslib.memoize dist₂` from `tr₂` and executing `prog` against `memoizeSum` from `(tr₁, tr₂)`. -/
@@ -168,18 +167,17 @@ theorem runWith_projRight_eq_memoizeSum [BEq ι₁] [BEq ι₂]
     (ProbOracleComp.runWith (Cslib.memoize dist₂) (projRight compute₁ prog tr₁) tr₂).map Prod.fst =
       (ProbOracleComp.runWith
         (memoizeSum (fun q => ProbComp.eval (compute₁ q)) dist₂) prog (tr₁, tr₂)).map Prod.fst := by
-  have h := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_run_interpret_map_state
-      (projRightHandler compute₁) (Cslib.memoize dist₂)
-      (memoizeSum (fun q => ProbComp.eval (compute₁ q)) dist₂)
-      Prod.mk (fun q s₁ s₂ => by
-        rcases q with q₁ | q₂
-        · simp [projRightHandler, sumHandler, StateT.run, memoizeSum_inl,
-            ProbOracleComp.runWith_sample, ProbComp.eval_memoize, pmf_norm]
-        · simp [projRightHandler, sumHandler, StateT.run_lift, memoizeSum_inr,
-            ProbOracleComp.runWith_query, pmf_norm])
-      prog tr₁ tr₂
-  simpa only [projRight, ProbOracleComp.runWith_map, Prod.map, pmf_norm] using h
+  simpa only [projRight, ProbOracleComp.runWith_map, Prod.map, pmf_norm] using
+    congrArg (PMF.map Prod.fst) <|
+      ProbOracleComp.runWith_run_interpret_map_state _ _ _ Prod.mk
+        (fun
+          | .inl q₁, _, _ => by
+            simp [projRightHandler, sumHandler, StateT.run, ProbOracleComp.runWith_sample,
+              ProbComp.eval_memoize, memoizeSum_inl, pmf_norm]
+          | .inr q₂, _, _ => by
+            simp [projRightHandler, sumHandler, StateT.run_lift, ProbOracleComp.runWith_query,
+              memoizeSum_inr, pmf_norm])
+        prog tr₁ tr₂
 
 end Projections
 
@@ -204,28 +202,19 @@ private example :
       (ProbOracleComp.runWith (Cslib.memoize fun _ => PMF.uniformOfFintype Bool)
         (projRight c prog [((), true)]) [((), true)]).map Prod.fst = PMF.pure true := by
   intro prog c
-  have hQ : prog.IsQueryBounded 2 :=
-    ((ProbOracleComp.IsQueryBounded.query (Sum.inl ())).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.query (Sum.inr ())).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-  have hL1 : prog.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) 1 :=
-    ((ProbOracleComp.isCostBounded_query (Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.inl ())).bind
-      fun _ =>
-      (ProbOracleComp.isCostBounded_query (Sum.elim (fun _ => 1) (fun _ => 0)) (Sum.inr ())).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-  have hR1 : prog.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) 1 :=
-    ((ProbOracleComp.isCostBounded_query (Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inl ())).bind
-      fun _ =>
-      (ProbOracleComp.isCostBounded_query (Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inr ())).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-  refine ⟨projLeft_isCostBounded c (fun _ => 1) hL1 [((), true)],
-    projRight_isCostBounded c (fun _ => 1) hR1 [((), true)],
-    projLeft_isQueryBounded c hQ [((), true)],
-    projRight_isQueryBounded c hQ [((), true)], ?_, ?_⟩
-  · rw [runWith_projLeft_eq_memoizeSum]
-    simp [prog, memoizeSum_inl, memoizeSum_inr, memoize, pmf_norm]
-  · rw [runWith_projRight_eq_memoizeSum]
-    simp [prog, memoizeSum_inl, memoizeSum_inr, memoize, pmf_norm]
+  have hB (cost : Unit ⊕ Unit → ℕ) (k : ℕ) (hk : cost (.inl ()) + cost (.inr ()) ≤ k) :
+      prog.IsCostBounded (Sum.elim (fun _ => 0) cost) k :=
+    ((ProbOracleComp.isCostBounded_query cost (.inl ())).bind fun _ =>
+      (ProbOracleComp.isCostBounded_query cost (.inr ())).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by simpa using hk)
+  exact ⟨projLeft_isCostBounded c (fun _ => 1) (hB _ 1 (by decide)) _,
+    projRight_isCostBounded c (fun _ => 1) (hB _ 1 (by decide)) _,
+    projLeft_isQueryBounded c (hB _ 2 (by decide)) _,
+    projRight_isQueryBounded c (hB _ 2 (by decide)) _,
+    by simp [runWith_projLeft_eq_memoizeSum, prog, memoizeSum_inl, memoizeSum_inr, memoize,
+      pmf_norm],
+    by simp [runWith_projRight_eq_memoizeSum, prog, memoizeSum_inl, memoizeSum_inr, memoize,
+      pmf_norm]⟩
 
 end Witness
 

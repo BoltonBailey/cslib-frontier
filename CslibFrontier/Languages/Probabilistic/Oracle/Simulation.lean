@@ -88,15 +88,12 @@ theorem run_interpret_invariant (oracle : (q : Query) → StateT State PMF (spec
     (program : ProbOracleComp spec α) (s : State) (hs : invariant s) (result : α) (s' : State)
     (h : (result, s') ∈ ((OracleComp.interpret
       (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle) program).run s).support) :
-    invariant s' := by
-  apply OracleComp.run_interpret_invariant _ invariant ?_ program s hs result s' h
-  intro q state hstate value next hnext
-  cases q with
-  | inl n =>
-    change (value, next) ∈ ((ProbComp.unifOracle n).map (·, state)).support at hnext
-    have heq : next = state := Probability.PMF.snd_eq_of_mem_support_map_pair hnext
-    exact heq.symm ▸ hstate
-  | inr q => exact step q state hstate value next hnext
+    invariant s' :=
+  OracleComp.run_interpret_invariant _ invariant (fun
+    | .inl _, state, hstate, _, next, hnext =>
+      (show next = state from Probability.PMF.snd_eq_of_mem_support_map_pair hnext).symm ▸ hstate
+    | .inr q, state, hstate, value, next, hnext => step q state hstate value next hnext)
+    program s hs result s' h
 
 /-- An external oracle's invariant holds at every final state of `runWith`. -/
 theorem runWith_invariant (oracle : (q : Query) → StateT State PMF (spec q))
@@ -104,9 +101,9 @@ theorem runWith_invariant (oracle : (q : Query) → StateT State PMF (spec q))
     (step : ∀ q s, invariant s → ∀ a s', (a, s') ∈ (oracle q s).support → invariant s')
     (program : ProbOracleComp spec α) (s : State) (hs : invariant s) (result : α) (s' : State)
     (h : (result, s') ∈ (runWith oracle program s).support) :
-    invariant s' := by
-  rw [runWith_eq_run_interpret] at h
-  exact run_interpret_invariant oracle invariant step program s hs result s' h
+    invariant s' :=
+  run_interpret_invariant oracle invariant step program s hs result s'
+    (runWith_eq_run_interpret oracle program s ▸ h)
 
 /-- A probabilistic state simulation that holds on invariant states extends to clients with fresh
 private samples. Only supported transitions of `oracle` must preserve the invariant. -/
@@ -124,24 +121,19 @@ theorem run_interpret_simulation_of_invariant
         (fun (a, s') => (relate s').map (a, ·)) =
       (relate s).bind (fun state => (OracleComp.interpret
         (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle') program).run
-          state) := by
-  apply OracleComp.run_interpret_simulation_of_invariant _ _ relate invariant ?_ ?_ program s hs
-  · intro q state hstate a next hnext
-    cases q with
-    | inl n =>
-      change (a, next) ∈ ((ProbComp.unifOracle n).map (·, state)).support at hnext
-      have heq : next = state := Probability.PMF.snd_eq_of_mem_support_map_pair hnext
-      exact heq.symm ▸ hstate
-    | inr q => exact preserve q state hstate a next hnext
-  · intro q state hstate
-    cases q with
-    | inl n =>
-      change ((ProbComp.unifOracle n).map (·, state)).bind
-        (fun (a, next) => (relate next).map (a, ·)) =
-          (relate state).bind (fun next => (ProbComp.unifOracle n).map (·, next))
-      simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      exact PMF.bind_comm _ _ _
-    | inr q => exact step q state hstate
+          state) :=
+  OracleComp.run_interpret_simulation_of_invariant _ _ relate invariant
+    (fun
+      | .inl _, state, hstate, _, next, hnext =>
+        (show next = state from Probability.PMF.snd_eq_of_mem_support_map_pair hnext).symm ▸ hstate
+      | .inr q, state, hstate, a, next, hnext => preserve q state hstate a next hnext)
+    (fun
+      | .inl _, _, _ => by
+        simp only [sumHandler, StateT.lift, bind_pure_comp, PMF.monad_map_eq_map,
+          PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+        exact PMF.bind_comm _ _ _
+      | .inr q, state, hstate => step q state hstate)
+    program s hs
 
 /-- A probabilistic state simulation that holds on invariant states extends to `runWith`. -/
 theorem runWith_simulation_of_invariant
@@ -155,15 +147,8 @@ theorem runWith_simulation_of_invariant
     (program : ProbOracleComp spec α) (s : State) (hs : invariant s) :
     (runWith oracle program s).bind (fun (a, s') => (relate s').map (a, ·)) =
       (relate s).bind (runWith oracle' program) := by
-  calc
-    _ = (relate s).bind (fun state => (OracleComp.interpret
-          (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle') program).run
-            state) := by
-      rw [runWith_eq_run_interpret]
-      exact run_interpret_simulation_of_invariant oracle oracle' relate invariant preserve step
-        program s hs
-    _ = _ := congrArg (PMF.bind (relate s)) (funext fun state =>
-      (runWith_eq_run_interpret oracle' program state).symm)
+  simpa only [← runWith_eq_run_interpret] using
+    run_interpret_simulation_of_invariant oracle oracle' relate invariant preserve step program s hs
 
 /-- Output-marginal corollary of `runWith_simulation_of_invariant`. -/
 theorem runWith_map_fst_simulation_of_invariant
@@ -177,10 +162,9 @@ theorem runWith_map_fst_simulation_of_invariant
     (program : ProbOracleComp spec α) (s : State) (hs : invariant s) :
     (runWith oracle program s).map Prod.fst =
       (relate s).bind fun s' => (runWith oracle' program s').map Prod.fst := by
-  have h := congrArg (·.map Prod.fst)
-    (runWith_simulation_of_invariant oracle oracle' relate invariant preserve step program s hs)
-  simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] at h
-  exact h
+  simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
+    congrArg (·.map Prod.fst)
+      (runWith_simulation_of_invariant oracle oracle' relate invariant preserve step program s hs)
 
 /-- A local probabilistic state simulation extends to clients with fresh private samples. -/
 theorem run_interpret_simulation (oracle : (q : Query) → StateT State PMF (spec q))
@@ -239,9 +223,9 @@ theorem runWith_map_state_of_invariant
     (program : ProbOracleComp spec α) (s : State) (hs : invariant s) :
     (runWith oracle program s).map (fun (a, s') => (a, represent s')) =
       runWith oracle' program (represent s) := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact run_interpret_map_state_of_invariant oracle oracle' represent invariant preserve step
-    program s hs
+  simpa only [runWith_eq_run_interpret] using
+    run_interpret_map_state_of_invariant oracle oracle' represent invariant preserve step
+      program s hs
 
 /-- Output marginal of `runWith_map_state_of_invariant`: if a state representation commutes with
 external calls on invariant states, then the two `runWith` runs have the same output
@@ -256,9 +240,8 @@ theorem runWith_map_fst_of_invariant
     (program : ProbOracleComp spec α) (s : State) (hs : invariant s) :
     (runWith oracle program s).map Prod.fst =
       (runWith oracle' program (represent s)).map Prod.fst := by
-  rw [← runWith_map_state_of_invariant oracle oracle' represent invariant preserve step
-    program s hs, PMF.map_comp]
-  rfl
+  simpa only [PMF.map_comp, Function.comp_def] using congrArg (PMF.map Prod.fst)
+    (runWith_map_state_of_invariant oracle oracle' represent invariant preserve step program s hs)
 
 /-- A deterministic state representation commuting with external calls commutes with the whole
 randomized adaptive program, retaining the result and represented private state. -/
@@ -271,8 +254,8 @@ theorem run_interpret_map_state (oracle : (q : Query) → StateT State PMF (spec
         (fun (a, s') => (a, represent s')) =
       (OracleComp.interpret
         (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle') program).run
-          (represent s) := by
-  exact run_interpret_map_state_of_invariant oracle oracle' represent (fun _ => True)
+          (represent s) :=
+  run_interpret_map_state_of_invariant oracle oracle' represent (fun _ => True)
     (by simp) (fun q state _ => step q state) program s trivial
 
 /-- A deterministic state representation commuting with external calls commutes with
@@ -282,9 +265,9 @@ theorem runWith_map_state (oracle : (q : Query) → StateT State PMF (spec q))
     (step : ∀ q s, (oracle q s).map (fun (a, s') => (a, represent s')) =
       oracle' q (represent s)) (program : ProbOracleComp spec α) (s : State) :
     (runWith oracle program s).map (fun (a, s') => (a, represent s')) =
-      runWith oracle' program (represent s) := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact run_interpret_map_state oracle oracle' represent step program s
+      runWith oracle' program (represent s) :=
+  runWith_map_state_of_invariant oracle oracle' represent (fun _ => True) (by simp)
+    (fun q s _ => step q s) program s trivial
 
 /-- Reply and state representations preserve randomized adaptive execution. Private samples
 are forwarded unchanged; only external replies and the oracle's state are represented. -/
@@ -305,21 +288,13 @@ theorem run_interpret_map_response_state {spec' : Query → Type}
   let response' : (q : ℕ ⊕ Query) → probOracleSpec spec q → probOracleSpec spec' q
     | .inl _ => id
     | .inr q => response q
-  have hadapter : (fun q => response' q <$> OracleComp.query q) =
-      sumHandler (fun n => sample (ProbComp.unifFin n)) (fun q => response q <$> query q) := by
-    funext q
-    cases q with
-    | inl n => simp [response', sumHandler, sample, ProbComp.unifFin]
-    | inr q => rfl
-  rw [← hadapter]
-  apply OracleComp.run_interpret_map_response_state
-  intro q state
-  cases q with
-  | inl n =>
-    change ((ProbComp.unifOracle n).map (·, state)).map
-      (fun (a, next) => (a, represent next)) = (ProbComp.unifOracle n).map (·, represent state)
-    simp only [PMF.map_comp, Function.comp_def]
-  | inr q => exact step q state
+  rw [show sumHandler (fun n => sample (ProbComp.unifFin n)) (fun q => response q <$> query q) =
+      (fun q => response' q <$> OracleComp.query q) from funext fun
+        | .inl n => by simp [response', sumHandler, sample, ProbComp.unifFin]
+        | .inr _ => rfl]
+  exact OracleComp.run_interpret_map_response_state response' _ _ represent (fun
+    | .inl _, _ => by simp [sumHandler, StateT.lift, PMF.map_bind, response']
+    | .inr q, state => step q state) program s
 
 /-- Reply and state representations commute with `runWith`; private samples are forwarded
 unchanged. -/
@@ -332,8 +307,8 @@ theorem runWith_map_response_state {spec' : Query → Type}
     (runWith oracle (OracleComp.interpret (sumHandler (fun n => sample (ProbComp.unifFin n))
       (fun q => response q <$> query q)) program) s).map (fun (a, s') => (a, represent s')) =
       runWith oracle' program (represent s) := by
-  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
-  exact run_interpret_map_response_state response oracle oracle' represent step program s
+  simpa only [runWith_eq_run_interpret] using
+    run_interpret_map_response_state response oracle oracle' represent step program s
 
 /-- A stateful handler that draws private coins and calls an external oracle, followed by that
 oracle, is one stateful handler on the joint state. Private draws stay fresh, and the result, the
@@ -356,11 +331,7 @@ theorem run_interpret_run_interpret {Query' : Type} {spec' : Query' → Type}
   rw [OracleComp.run_interpret_run_interpret, _root_.PMF.monad_map_eq_map]
   congr 3 with q state : 2
   cases q with
-  | inl n =>
-    change PMF.map _ ((OracleComp.interpret (m := StateT External PMF) _
-      ((StateT.lift (sample (ProbComp.unifFin n))).run state.1)).run state.2) = _
-    simp only [interp_norm, ProbComp.unifFin]
-    simp [StateT.lift, PMF.map, Function.comp_def]
+  | inl n => simp [interp_norm, ProbComp.unifFin, StateT.lift, PMF.map, Function.comp_def]
   | inr q => rfl
 
 /-- A stateful handler that draws private coins and calls an external oracle, run against that

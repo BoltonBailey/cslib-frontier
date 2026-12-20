@@ -150,24 +150,17 @@ theorem runWith_plantedHandler_captured_bind_eq_one {Query Cand State α : Type}
     (runWith (plantedHandler sim isTarget extract defaultCand dummyReply) program st).bind
       (fun x => PMF.pure (test x.2)) true = 1 := by
   refine le_antisymm (PMF.coe_le_one _ _) (PMF.le_bind_apply_on_support _ fun x hx => ?_)
-  have heq : x.2 = st := runWith_invariant
-    (plantedHandler sim isTarget extract defaultCand dummyReply)
-    (· = st)
-    (fun q s hs a s' hs' => by
-      subst hs
-      simp only [plantedHandler, hcap, ↓reduceIte, PMF.mem_support_pure_iff] at hs'
-      exact (Prod.mk.inj hs').2)
-    program st rfl x.1 x.2 hx
-  rw [heq, htest, PMF.pure_apply_self]
+  rw [runWith_invariant _ (· = st) (fun _ _ hs _ _ hs' =>
+      (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp <| by
+        simpa only [plantedHandler, hs ▸ hcap, ↓reduceIte] using hs')).2.trans hs)
+    program st rfl x.1 x.2 hx, htest, PMF.pure_apply_self]
 
 private theorem tsum_mul_le_sum_tsum_mul {β ι : Type*} (μ : β → ℝ≥0∞) (s : Finset ι)
     {bad : β → ℝ≥0∞} {win : ι → β → ℝ≥0∞} (h : ∀ a, bad a ≤ ∑ j ∈ s, win j a) :
-    ∑' a, μ a * bad a ≤ ∑ j ∈ s, ∑' a, μ a * win j a := by
-  calc ∑' a, μ a * bad a ≤ ∑' a, μ a * ∑ j ∈ s, win j a :=
-        tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (h a) zero_le
-    _ = ∑ j ∈ s, ∑' a, μ a * win j a := by
-        simp only [Finset.mul_sum]
-        exact Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable
+    ∑' a, μ a * bad a ≤ ∑ j ∈ s, ∑' a, μ a * win j a :=
+  (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (h a) zero_le).trans_eq <| by
+    simp only [Finset.mul_sum]
+    exact Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable
 
 /-- **Cost-filtered adaptive planted-query union bound.** Suppose `program : ProbOracleComp spec α`
 makes at most `Q` target queries (`isTarget q = true`), `badHandler` agrees with `sim` along
@@ -198,28 +191,22 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
           (fun x => PMF.pure
             (x.2.planted.hasCaptured && win x.2.planted.candidate x.2.oracleState))
           true := by
-  simp only [runWith_eq_run_interpret]
   induction hq generalizing s with
   | pure a Q =>
-    simp only [OracleComp.run_interpret_pure, PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply, ite_eq_right (show (a, embed s) ∉ {x : α × BadS | bad x.2}
-        from hembed s), zero_le]
+    simp only [runWith_pure, PMF.toOuterMeasure_pure_apply,
+      ite_eq_right (show (a, embed s) ∉ {x : α × BadS | bad x.2} from hembed s), zero_le]
   | liftBind q cont Q _ ih =>
-    cases q with
-    | inl m =>
-      simp only [Sum.elim_inl, Nat.add_zero, OracleComp.run_interpret_bind,
-        OracleComp.run_interpret_query, OracleComp.sumHandler, StateT.lift, pmf_norm,
-        PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
-      exact (tsum_mul_le_sum_tsum_mul _ _ fun a => ih a s).trans_eq
-        (Finset.sum_congr rfl fun _ _ => by simp only [PMF.bind_apply])
-    | inr q =>
-      simp only [Sum.elim_inr, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-        OracleComp.sumHandler]
+    rcases q with m | q
+    · simp only [Sum.elim_inl, Nat.add_zero, ← sample_unifFin, runWith_sample_bind,
+        PMF.toOuterMeasure_bind_apply, PMF.bind_bind, PMF.bind_apply]
+      exact tsum_mul_le_sum_tsum_mul _ _ fun a => ih a s
+    · simp only [Sum.elim_inr, runWith_bind,
+        show OracleComp.query (Sum.inr q) = query q from rfl, runWith_query]
       cases ht : isTarget q
-      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
-          hgood q s (by simp [ht]), plantedHandler, PlantedOracleState.init, PlantedState.init, ht,
-          StateLens.zoom, PlantedOracleState.oracleStateLens, pmf_norm,
-          PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, hgood q s (by simp [ht]),
+          plantedHandler, PlantedOracleState.init, PlantedState.init, ht, StateLens.zoom,
+          PlantedOracleState.oracleStateLens, pmf_norm, PMF.toOuterMeasure_bind_apply,
+          PMF.bind_apply]
         exact tsum_mul_le_sum_tsum_mul _ _ fun x : spec q × State => ih x.1 x.2
       · simp only [↓reduceIte]
         rw [Finset.sum_range_succ']
@@ -230,15 +217,13 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
             PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
           exact (tsum_mul_le_sum_tsum_mul _ _ fun x : spec q × State => ih x.1 x.2).trans
             le_self_add
-        · refine (PMF.toOuterMeasure_le_one _ _).trans
-            (le_trans (le_of_eq (Eq.symm ?_)) le_add_self)
-          simp only [plantedHandler, PlantedOracleState.init, PlantedState.init,
-            Bool.false_eq_true, ↓reduceIte, ht, beq_self_eq_true, pmf_norm,
-            ← runWith_eq_run_interpret]
-          exact runWith_plantedHandler_captured_bind_eq_one sim isTarget extract defaultCand
-            dummyReply
-            (fun st => st.planted.hasCaptured && win st.planted.candidate st.oracleState)
-            (cont (dummyReply q)) (st := ⟨⟨0, true, extract q⟩, s⟩) rfl (by simp [hwin q s ht hb])
+        · refine (PMF.toOuterMeasure_le_one _ _).trans (le_trans (le_of_eq <| Eq.symm <| by
+            simp only [plantedHandler, PlantedOracleState.init, PlantedState.init,
+              Bool.false_eq_true, ↓reduceIte, ht, beq_self_eq_true, pmf_norm]
+            exact runWith_plantedHandler_captured_bind_eq_one _ _ _ _ _
+              (fun st => st.planted.hasCaptured && win st.planted.candidate st.oracleState)
+              (cont (dummyReply q)) (st := ⟨⟨0, true, extract q⟩, s⟩) rfl
+              (by simp [hwin q s ht hb])) le_add_self)
 
 /-- **Adaptive `Q`-query planted-index union bound (`IsQueryBounded`).** When `program` makes at
 most `Q` external queries (`program.IsQueryBounded Q`), `badHandler` agrees with `sim` along `embed`
@@ -292,11 +277,11 @@ theorem toOuterMeasure_bad_le_sum_planted_candidate_of_cost
         (runWith (plantedHandler sim isTarget extract defaultCand dummyReply)
             program (PlantedOracleState.init j defaultCand s)).bind
           (fun x => PMF.pure (win x.2.planted.candidate x.2.oracleState))
-          true := by
-  refine (toOuterMeasure_bad_le_sum_planted_of_cost embed hembed sim isTarget isBad extract
-    defaultCand dummyReply win hgood hwin hq s).trans (Finset.sum_le_sum fun j _ => ?_)
-  simp only [PMF.bind_apply]
-  refine tsum_le_tsum fun x => mul_le_mul_of_nonneg_left ?_ zero_le
-  cases x.2.planted.hasCaptured <;> simp
+          true :=
+  (toOuterMeasure_bad_le_sum_planted_of_cost embed hembed sim isTarget isBad extract
+    defaultCand dummyReply win hgood hwin hq s).trans <| Finset.sum_le_sum fun _ _ => by
+      simp only [PMF.bind_apply]
+      exact tsum_le_tsum fun x => mul_le_mul_of_nonneg_left
+        (by cases x.2.planted.hasCaptured <;> simp) zero_le
 
 end Cslib.ProbOracleComp

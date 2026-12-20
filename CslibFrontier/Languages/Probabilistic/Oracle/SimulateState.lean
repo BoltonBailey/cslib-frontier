@@ -121,9 +121,7 @@ private lemma isCostBounded_scale {ι : Type*} {spec : OracleSpec ι} {α : Type
     OracleComp.IsCostBounded (fun q => k * cost q) program (k * n) := by
   induction h with
   | pure a n => exact .pure a (k * n)
-  | liftBind q cont n _ ih =>
-    rw [Nat.mul_add]
-    exact .liftBind q cont (k * n) ih
+  | liftBind q cont n _ ih => exact Nat.mul_add k n (cost q) ▸ .liftBind q cont (k * n) ih
 
 /-- If every handler call makes at most `k` outer oracle queries, `simulateState` scales a `Q`-query
 budget to `k * Q`. -/
@@ -133,10 +131,8 @@ theorem simulateState_isQueryBounded {Query Query' : Type}
     {k Q : ℕ} (hh : ∀ q s, (handler q s).IsQueryBounded k)
     {program : ProbOracleComp spec α} (hp : program.IsQueryBounded Q) (s₀ : σ) :
     ((simulateState handler program).run s₀).IsQueryBounded (k * Q) := by
-  have hscaled : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => k)) program (k * Q) :=
-    (isCostBounded_scale hp k).of_le fun q => by
-      cases q <;> simp only [Sum.elim_inl, Sum.elim_inr, Nat.mul_zero, Nat.mul_one, le_refl]
-  exact IsCostBounded.run_interpret hh hscaled s₀
+  exact IsCostBounded.run_interpret hh ((isCostBounded_scale hp k).of_le fun q => by
+    cases q <;> simp) s₀
 
 /-- If every external query of `program` satisfies `p`, and every handler call on a query
 satisfying `p` satisfies `p'`, then `(simulateState handler program).run s₀` satisfies `p'`. -/
@@ -151,15 +147,13 @@ theorem QueriesSatisfy.simulateState {Query Query' : Type}
   | pure a => exact OracleComp.QueriesSatisfy.pure (a, s₀)
   | liftBind q cont ih =>
     obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    cases q with
-    | inl n =>
-      change ((ProbOracleComp.simulateState handler
+    rcases q with n | q
+    · change ((ProbOracleComp.simulateState handler
         (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont)).run s₀).QueriesSatisfy p'
       simp only [simulateState_bind, simulateState_sample, StateT.run_bind, StateT.run_lift,
         bind_assoc, pure_bind]
-      exact (QueriesSatisfy.sample (ProbComp.unifFin n)).bind fun a => ih a (hcont a) s₀
-    | inr q =>
-      change ((ProbOracleComp.simulateState handler
+      exact (QueriesSatisfy.sample _).bind fun a => ih a (hcont a) s₀
+    · change ((ProbOracleComp.simulateState handler
         (ProbOracleComp.query q >>= cont)).run s₀).QueriesSatisfy p'
       simp only [simulateState_bind, simulateState_query, StateT.run_bind]
       exact (hh q hq s₀).bind fun res => ih res.1 (hcont res.1) res.2
@@ -194,9 +188,7 @@ theorem run_simulateState {Query Query' : Type}
   rw [simulateState, OracleComp.map_run_interpret (isMonadHom_run O), runState]
   congr 2 with q s : 2
   cases q with
-  | inl n =>
-    change (StateT.lift (sample (ProbComp.unifFin n)) s).run O = StateT.lift (ProbComp.unifFin n) s
-    simp only [StateT.lift, run_bind, run_sample, run_pure]
+  | inl n => simp [OracleComp.sumHandler, StateT.lift]
   | inr q => rfl
 
 /-- Running a statefully substituted program against a stateful outer oracle `O` collapses into a
@@ -215,11 +207,10 @@ theorem runState_simulateState {Query Query' : Type}
   congr 3 with q st : 2
   cases q with
   | inl n =>
-    change ((((StateT.lift (sample (ProbComp.unifFin n))).run st.1).runState O).run st.2).map
-        (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) = StateT.lift (ProbComp.unifFin n) st
-    simp only [StateT.run_lift, runState_map, runState_sample, StateT.run_map,
-      Functor.map_map, StateT.lift, bind_pure_comp]
-    rfl
+    simp only [OracleComp.sumHandler]
+    rw [← runState]
+    simp only [StateT.run_lift, StateT.lift, bind_pure_comp, runState_map, runState_sample,
+      StateT.run_map, Functor.map_map]
   | inr q => rfl
 
 /-- Composing a stateless oracle substitution with a stateful substitution pushes the stateful
@@ -245,10 +236,7 @@ theorem simulate_simulateState {Query Query' Query'' : Type}
     OracleComp.map_run_interpret (IsMonadHom.mk' (simulate_pure sim) (simulate_bind sim))]
   congr 2 with q st : 2
   cases q with
-  | inl n =>
-    change simulate sim ((StateT.lift (sample (ProbComp.unifFin n))).run st) =
-      (StateT.lift (sample (ProbComp.unifFin n))).run st
-    simp only [StateT.lift, StateT.run, simulate_bind, simulate_sample, simulate_pure]
+  | inl n => simp [OracleComp.sumHandler, StateT.lift]
   | inr q => rfl
 
 /-- Fuse two nested stateful oracle handlers into a single stateful handler over the product state
@@ -277,11 +265,10 @@ theorem map_simulateState_simulateState {Query Query' Query'' : Type}
   congr 2 with q st : 2
   cases q with
   | inl n =>
-    change (fun ((a, t₁), t₂) => (a, (t₁, t₂))) <$>
-        (simulateState h₂ ((StateT.lift (sample (ProbComp.unifFin n))).run st.1)).run st.2 =
-      (StateT.lift (sample (ProbComp.unifFin n))).run st
-    simp only [StateT.run_lift]
-    rfl
+    simp only [OracleComp.sumHandler]
+    rw [← simulateState]
+    simp only [StateT.run_lift, StateT.lift, bind_pure_comp, simulateState_map,
+      simulateState_sample, StateT.run_map, Functor.map_map]
   | inr q => rfl
 
 /-- Running a statefully substituted program against an external stateful `PMF` oracle collapses
@@ -314,24 +301,22 @@ private example :
     ¬ ((simulateState h prog).run 0).QueriesSatisfy (fun n => n = 0) ∧
     ((simulateState h prog).run 0).run (fun n => pure n) = pure (17, 2) := by
   intro h prog
-  have hh_qb : ∀ q s, (h q s).IsQueryBounded 2 := fun q s =>
-    (IsQueryBounded.query (2 * q)).bind fun _ =>
-      (IsQueryBounded.query (2 * q + 2)).bind fun _ => .pure _ 0
-  have hp_qb : prog.IsQueryBounded 2 :=
-    (IsQueryBounded.query 1).bind fun _ => (IsQueryBounded.query 2).bind fun _ => .pure _ 0
-  have hh_even : ∀ q s, (h q s).QueriesSatisfy Even := fun q s =>
-    (QueriesSatisfy.query (p := Even) (q := 2 * q) ⟨q, by omega⟩).bind fun _ =>
-      (QueriesSatisfy.query (p := Even) (q := 2 * q + 2) ⟨q + 1, by omega⟩).bind fun _ =>
-        OracleComp.QueriesSatisfy.pure _
-  refine ⟨simulateState_isQueryBounded h hh_qb hp_qb 0,
-    simulateState_queriesSatisfy h hh_even prog 0, ?_, ?_⟩
-  · intro hzero
-    simp only [prog, simulateState_bind, simulateState_query, simulateState_pure, StateT.run_bind,
-      StateT.run_pure, h] at hzero
-    have h1 := (OracleComp.QueriesSatisfy.liftBind_iff.mp hzero).1
-    exact Nat.succ_ne_zero 1 h1
-  · rw [run_simulateState]
-    simp only [prog, runState_bind, runState_query, runState_pure, StateT.run_bind, StateT.run_pure]
-    simp only [StateT.run, h, run_bind, run_query, run_pure, pure_bind]
+  refine ⟨simulateState_isQueryBounded h
+      (fun q _ => (IsQueryBounded.query _).bind fun _ =>
+        (IsQueryBounded.query _).bind fun _ => .pure _ 0)
+      ((IsQueryBounded.query 1).bind fun _ => (IsQueryBounded.query 2).bind fun _ => .pure _ 0) 0,
+    simulateState_queriesSatisfy h
+      (fun q _ => (QueriesSatisfy.query ⟨q, by omega⟩).bind fun _ =>
+        (QueriesSatisfy.query ⟨q + 1, by omega⟩).bind fun _ => OracleComp.QueriesSatisfy.pure _)
+      prog 0,
+    fun hzero => by
+      simp only [prog, simulateState_bind, simulateState_query, simulateState_pure, StateT.run_bind,
+        StateT.run_pure, h] at hzero
+      exact Nat.succ_ne_zero 1 (OracleComp.QueriesSatisfy.liftBind_iff.mp hzero).1,
+    by
+      rw [run_simulateState]
+      simp only [prog, runState_bind, runState_query, runState_pure, StateT.run_bind,
+        StateT.run_pure]
+      simp [h, StateT.run]⟩
 
 end Cslib.ProbOracleComp

@@ -79,10 +79,8 @@ theorem isCostBounded_sample (cost : Query → ℕ) (program : ProbComp α) :
   induction program using OracleComp.induction with
   | pure a => exact .pure a 0
   | query_bind n cont ih =>
-    have hquery : sample (spec := spec) (OracleComp.query n) = OracleComp.query (Sum.inl n) :=
-      OracleComp.substitute_query _ _
-    rw [sample_freeMBind, hquery]
-    simpa using (IsCostBounded.query (Sum.inl n)).bind fun a => ih a
+    rw [sample_freeMBind, sample, OracleComp.substitute_query]
+    simpa using (IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost) (Sum.inl n)).bind ih
 
 /-- A single external query costs its cost. -/
 theorem isCostBounded_query (cost : Query → ℕ) (q : Query) :
@@ -112,12 +110,20 @@ theorem _root_.Cslib.OracleComp.IsQueryBounded.probOracleComp {program : OracleC
     IsQueryBounded (OracleComp.interpret (fun q => query (spec := spec) q) program) n :=
   isCostBounded_interpret_query h
 
+private theorem queriesSatisfy_iff_cost {p : Query → Prop} [DecidablePred p]
+    {program : ProbOracleComp spec α} :
+    program.QueriesSatisfy p ↔
+      IsCostBounded (Sum.elim (fun _ => 0) fun q => if p q then 0 else 1) program 0 :=
+  ⟨fun h => h.of_le fun q => by
+      cases q <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all,
+   fun h => h.of_le fun q => by
+      cases q <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all⟩
+
 /-- A closed sampler makes no external query. -/
 theorem QueriesSatisfy.sample {p : Query → Prop} (program : ProbComp α) :
     (sample (spec := spec) program).QueriesSatisfy p := by
   classical
-  refine (isCostBounded_sample (fun q => if p q then 0 else 1) program).of_le fun q => ?_
-  cases q <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all
+  exact queriesSatisfy_iff_cost.mpr (isCostBounded_sample _ program)
 
 /-- A single external query satisfies `p` when its request does. -/
 theorem QueriesSatisfy.query {p : Query → Prop} {q : Query} (hq : p q) :
@@ -127,10 +133,9 @@ theorem QueriesSatisfy.query {p : Query → Prop} {q : Query} (hq : p q) :
 /-- A weaker predicate on external queries is still satisfied. -/
 theorem QueriesSatisfy.mono {p p' : Query → Prop} {program : ProbOracleComp spec α}
     (h : program.QueriesSatisfy p) (hp : ∀ q, p q → p' q) : program.QueriesSatisfy p' :=
-  OracleComp.QueriesSatisfy.mono h fun q hq => by
-    cases q with
-    | inl _ => trivial
-    | inr q => exact hp q hq
+  OracleComp.QueriesSatisfy.mono h fun
+    | .inl _ => fun _ => trivial
+    | .inr q => hp q
 
 /-- Every program satisfies a predicate that holds for every external query. -/
 theorem QueriesSatisfy.of_forall {p : Query → Prop} (hp : ∀ q, p q)
@@ -154,12 +159,12 @@ theorem IsCostBounded.run_interpret {Query' : Type} {spec' : Query' → Type} {�
     IsCostBounded (Sum.elim (fun _ => 0) cost')
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (sample (ProbComp.unifFin m))) handler)
-        program).run s) n := by
-  refine OracleComp.IsCostBounded.run_interpret (fun q st => ?_) h s
-  rcases q with m | q
-  · simpa [OracleComp.sumHandler, StateT.run_lift] using
-      (isCostBounded_sample cost' (ProbComp.unifFin m)).bind fun a => .pure (a, st) 0
-  · exact hhandler q st
+        program).run s) n :=
+  OracleComp.IsCostBounded.run_interpret (fun
+    | .inl m, st => by
+      simpa [OracleComp.sumHandler, StateT.run_lift] using
+        (isCostBounded_sample cost' (ProbComp.unifFin m)).bind fun a => .pure (a, st) 0
+    | .inr q, st => hhandler q st) h s
 
 /-! ### Logged executions -/
 
@@ -180,12 +185,10 @@ theorem transcript_cost_le {cost : Query → ℕ} {program : ProbOracleComp spec
     supp_cases hmem [ProbOracleComp.runWith, OracleComp.runWith_bind,
       OracleComp.runWith_query]
       with ⟨⟨a, middle, seen⟩, hfirst, hrest⟩
-    cases q with
-    | inl k =>
-      supp_cases hfirst [sumHandler, StateT.run_lift] with ⟨_, -, rfl, rfl, rfl⟩
+    rcases q with k | q
+    · supp_cases hfirst [sumHandler, StateT.run_lift] with ⟨_, -, rfl, rfl, rfl⟩
       simpa using ih _ hrest
-    | inr q =>
-      supp_cases hfirst [sumHandler, StateT.run, withTranscript]
+    · supp_cases hfirst [sumHandler, StateT.run, withTranscript]
         with ⟨⟨answer, next⟩, -, rfl, rfl, rfl⟩
       change _ ∈ (runWith _ _ _).support at hrest
       rw [run_interpret_withTranscript_append] at hrest
@@ -210,50 +213,40 @@ theorem isCostBounded_of_transcript_cost_le [hne : ∀ q, Nonempty (spec q)] {co
   induction program generalizing n with
   | pure a => exact .pure a n
   | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      refine IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le n, fun a => ?_⟩
-      rw [Sum.elim_inl, Nat.sub_zero]
-      exact ih a fun State oracle s s' result transcript hmem =>
-        h State oracle s s' result transcript <| (PMF.mem_support_bind_iff _ _ _).mpr
-          ⟨(a, s, []), by simp [sumHandler, ProbComp.unifOracle], hmem⟩
-    | inr q =>
-      have key (a : spec q) (State : Type) (oracle : (q : Query) → StateT State PMF (spec q))
-          (s s' : State) (result : α) (transcript : Transcript spec)
+    rcases q with k | q
+    · exact IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le n, fun a => by
+        rw [Sum.elim_inl, Nat.sub_zero]
+        exact ih a fun State oracle s s' result transcript hmem =>
+          h State oracle s s' result transcript <| (PMF.mem_support_bind_iff ..).mpr
+            ⟨(a, s, []), by simp [sumHandler, ProbComp.unifOracle], hmem⟩⟩
+    · have key (a : spec q) {State : Type} (oracle : (q : Query) → StateT State PMF (spec q))
+          {s s' : State} {result : α} {transcript : Transcript spec}
           (hmem : (result, s', transcript) ∈ (ProbOracleComp.runWith (withTranscript oracle)
               (cont a) (s, [])).support) :
           (transcript.map fun entry => cost entry.1).sum + cost q ≤ n := by
-        let first (q' : Query) : spec q' :=
-          if hq : q' = q then hq ▸ a else Classical.choice (hne q')
         let oracle' (q' : Query) : StateT (Option State) PMF (spec q') := fun
-          | none => PMF.pure (first q', some s)
+          | none => PMF.pure (if hq : q' = q then hq ▸ a else Classical.choice (hne q'), some s)
           | some state => (oracle q' state).map fun (b, state') => (b, some state')
         have hlift := runWith_map_state (withTranscript oracle) (withTranscript oracle')
-          (fun state => (some state.1, state.2)) (fun q' state => by
-            simp [withTranscript, oracle', PMF.map_comp, Function.comp_def]) (cont a) (s, [])
-        have hwhole := h (Option State) oracle' none (some s') result (transcript ++ [⟨q, a⟩]) (by
-          change _ ∈ (((withTranscript oracle' q) (none, [])).bind fun first =>
-            ProbOracleComp.runWith (withTranscript oracle') (cont first.1) first.2).support
-          rw [PMF.mem_support_bind_iff]
-          refine ⟨(a, some s, [⟨q, a⟩]), ?_, ?_⟩
-          · simp [withTranscript, oracle', first]
-          · rw [run_interpret_withTranscript_append, PMF.mem_support_map_iff]
-            exact ⟨(result, some s', transcript),
-              hlift ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨(result, s', transcript), hmem, rfl⟩,
-              rfl⟩)
-        simpa [List.map_append, List.sum_append] using hwhole
-      let default (q' : Query) : StateT Unit PMF (spec q') := fun _ =>
-        PMF.pure (Classical.choice (hne q'), ())
+          (fun state => (some state.1, state.2))
+          (fun q' state => by simp [withTranscript, oracle', PMF.map_comp, Function.comp_def])
+          (cont a) (s, [])
+        have hcost := h (Option State) oracle' none (some s') result (transcript ++ [⟨q, a⟩])
+          ((PMF.mem_support_bind_iff ..).mpr ⟨(a, some s, [⟨q, a⟩]),
+            by simp [withTranscript, oracle'],
+            by
+              change _ ∈ (ProbOracleComp.runWith (withTranscript oracle') (cont a) _).support
+              rw [run_interpret_withTranscript_append, PMF.mem_support_map_iff]
+              exact ⟨(result, some s', transcript),
+                hlift ▸ (PMF.mem_support_map_iff ..).mpr ⟨_, hmem, rfl⟩, rfl⟩⟩)
+        simpa using hcost
       obtain ⟨⟨result, s', transcript⟩, hmem⟩ := PMF.support_nonempty
-        (ProbOracleComp.runWith (withTranscript default) (cont (Classical.choice (hne q))) ((), []))
-      have hle : cost q ≤ n := by
-        have := key _ Unit _ () s' result transcript hmem
-        omega
-      refine IsCostBounded.liftBind_iff.mpr ⟨hle, fun a =>
-        ih a fun State oracle s s' result transcript hmem => ?_⟩
-      have := key a State oracle s s' result transcript hmem
-      simp only [Sum.elim_inr]
-      omega
+        (ProbOracleComp.runWith
+          (withTranscript fun q' (_ : Unit) => PMF.pure (Classical.choice (hne q'), ()))
+          (cont (Classical.choice (hne q))) ((), []))
+      exact IsCostBounded.liftBind_iff.mpr
+        ⟨Nat.le_of_add_left_le (key _ _ hmem), fun a => ih a fun _ _ _ _ _ _ hmem =>
+          Nat.le_sub_of_add_le (key a _ hmem)⟩
 
 /-- When every reply type is nonempty, a program's external queries cost at most `n` on every
 path exactly when, against every stateful oracle, those recorded on every supported run do. -/
@@ -288,15 +281,10 @@ theorem QueriesSatisfy.forall_mem_transcript {p : Query → Prop}
         (s, [])).support) :
     ∀ entry ∈ transcript, p entry.1 := by
   classical
-  have hsum := transcript_cost_le (cost := fun q => if p q then 0 else 1)
-    (h.of_le fun q => by
-      cases q <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all) oracle hmem
+  have hsum := Nat.le_zero.mp (transcript_cost_le (queriesSatisfy_iff_cost.mp h) oracle hmem)
   intro entry hentry
   by_contra hp
-  have hle := List.le_sum_of_mem (List.mem_map_of_mem (f := fun entry : (q : Query) × spec q =>
-    if p entry.1 then 0 else 1) hentry)
-  simp only [hp, ite_false] at hle
-  omega
+  simpa [hp] using List.sum_eq_zero_iff.mp hsum _ (List.mem_map_of_mem hentry)
 
 /-- When every reply type is nonempty and, against every stateful oracle, every supported run
 records at most `n` external queries, the program makes at most `n` external queries. -/
@@ -322,13 +310,9 @@ theorem queriesSatisfy_of_forall_mem_transcript [∀ q, Nonempty (spec q)] {p : 
       ∀ entry ∈ transcript, p entry.1) :
     program.QueriesSatisfy p := by
   classical
-  have hcost := isCostBounded_of_transcript_cost_le (cost := fun q => if p q then 0 else 1)
-    (program := program) (n := 0) fun State oracle s s' result transcript hmem => by
-      have hall := h State oracle s s' result transcript hmem
-      refine Nat.le_zero.mpr (List.sum_eq_zero fun x hx => ?_)
+  exact queriesSatisfy_iff_cost.mpr <| isCostBounded_of_transcript_cost_le fun _ _ _ _ _ _ hmem =>
+    Nat.le_zero.mpr (List.sum_eq_zero fun _ hx => by
       obtain ⟨entry, hentry, rfl⟩ := List.mem_map.mp hx
-      simp [hall entry hentry]
-  exact hcost.of_le fun q => by
-    cases q <;> simp only [Sum.elim_inl, Sum.elim_inr] <;> split_ifs <;> simp_all
+      simp [h _ _ _ _ _ _ hmem entry hentry])
 
 end Cslib.ProbOracleComp

@@ -132,10 +132,9 @@ theorem runWith_run_interpret_map_state_of_invariant {Query' Hidden External : T
       runWith oTarget program (represent hidden external) := by
   rw [runWith_run_interpret, PMF.map_comp]
   refine runWith_map_state_of_invariant _ oTarget (fun st => represent st.1 st.2)
-    (fun st => invariant st.1 st.2) (fun q st hs a st' hmem => ?_)
-    (fun q st hs => ?_) program (hidden, external) hinv
-  · rcases (PMF.mem_support_map_iff _ _ _).mp hmem with ⟨⟨⟨a', s'⟩, e'⟩, hsupp, heq⟩
-    cases heq
+    (fun st => invariant st.1 st.2) (fun q st hs a st' hmem => ?_) (fun q st hs => ?_)
+    program (hidden, external) hinv
+  · rcases (PMF.mem_support_map_iff _ _ _).mp hmem with ⟨⟨⟨_, s'⟩, e'⟩, hsupp, ⟨rfl, rfl⟩⟩
     exact preserve q st.1 st.2 hs a s' e' hsupp
   · rw [PMF.map_comp]
     exact step q st.1 st.2 hs
@@ -198,31 +197,24 @@ theorem runWith_mask_eq_map_of_invariant {β : Type}
           | none => PMF.pure none
           | some (r, s') => (runWith oracle (cont r) (g s')).map mask := by
     rw [runWith_bind, runWith_query, PMF.map_bind, PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ _ => ?_
-    by_cases hds' : done s'
-    · simp only [Function.comp_def, hds', ↓reduceIte, mask, hmask_done (cont r) s' hds']
-    · simp only [Function.comp_def, hds', Bool.false_eq_true, ↓reduceIte, hgg]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ _ => by
+      cases hds' : done s' <;> simp [hds', mask, hmask_done, hgg]
   induction prog using ProbOracleComp.induction generalizing s with
-  | pure a =>
-    simp [runWith_pure, hd, hdone, hobs, hflipObs]
+  | pure a => simp [runWith_pure, hd, hdone, hobs, hflipObs]
   | sample_bind n next ih =>
     simp only [runWith_sample_bind, PMF.map_bind]
     exact congrArg _ (funext fun r => ih r s hd hs)
   | query_bind q next ih =>
     rw [hwrap q next s _root_.id (fun _ => rfl), hwrap q next (flip s) flip hflip,
       ← hstep q s hd hs, PMF.map_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-    cases x with
-    | none => simp
-    | some rs =>
-      rcases rs with ⟨r, s'⟩
-      obtain ⟨⟨r', s''⟩, hsupp, hmk⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      cases hds'' : done s''
-      · simp only [hds'', Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
-          Prod.mk.injEq] at hmk
-        rcases hmk with ⟨rfl, rfl⟩
-        exact ih r' s'' hds'' (hinv_step q s r' s'' hd hs hsupp hds'')
-      · simp [hds''] at hmk
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun
+      | none, _ => by simp
+      | some ⟨r, s'⟩, hx => by
+        obtain ⟨⟨r', s''⟩, hsupp, hmk⟩ := (PMF.mem_support_map_iff ..).mp hx
+        cases hds'' : done s''
+        · rcases (by simpa [hds''] using hmk : r' = r ∧ s'' = s') with ⟨rfl, rfl⟩
+          exact ih r' s'' hds'' (hinv_step q s r' s'' hd hs hsupp hds'')
+        · simp [hds''] at hmk
 
 /-- A probabilistic state simulation that holds on invariant states for every query satisfying
 `queryInv` extends to `runWith` for programs whose external queries all satisfy `queryInv`. -/
@@ -241,37 +233,24 @@ theorem runWith_simulation_of_queries
     (hs : invariant s) :
     (runWith oracle program s).bind (fun (a, s') => (relate s').map (a, ·)) =
       (relate s).bind (runWith oracle' program) := by
-  induction program using OracleComp.induction generalizing s with
+  induction program using ProbOracleComp.induction generalizing s with
   | pure a =>
     simp only [runWith_pure, PMF.pure_bind]
     rfl
+  | sample_bind n cont ih =>
+    rw [sample_unifFin] at hprog
+    change _ = (relate s).bind fun s' => runWith oracle' _ s'
+    simp only [runWith_sample_bind, PMF.bind_bind]
+    pmf_swap
+    exact ih _ s ((OracleComp.QueriesSatisfy.liftBind_iff.mp hprog).2 _) hs
   | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind] at hprog ⊢
-    have hq := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    rw [runWith_bind, PMF.bind_bind]
-    have h_rhs :
-        (relate s).bind (runWith oracle' (OracleComp.query q >>= cont)) =
-          ((relate s).bind (fun s' =>
-              runWith oracle' (OracleComp.query q) s')).bind
-            fun r => runWith oracle' (cont r.1) r.2 := by
-      rw [PMF.bind_bind]
-      congr 1
-      funext s'
-      rw [runWith_bind]
-    rw [h_rhs]
-    rcases q with k | q
-    · simp only [← sample_unifFin, runWith_sample, PMF.map, Function.comp_def, PMF.bind_bind,
-        PMF.pure_bind]
-      pmf_swap
-      exact ih _ s (hq.2 _) hs
-    · rw [show runWith oracle (OracleComp.query (.inr q)) s = oracle q s from
-          runWith_query oracle q s]
-      rw [show (fun s' => runWith oracle' (OracleComp.query (.inr q)) s') =
-          oracle' q from funext (runWith_query oracle' q)]
-      rw [← step q s hq.1 hs, PMF.bind_bind]
-      refine Probability.PMF.bind_congr_on_support (oracle q s) _ _ fun ⟨r, s'⟩ hmem => ?_
-      rw [PMF.bind_map]
-      exact ih r s' (hq.2 r) (preserve q s hq.1 hs r s' hmem)
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    change _ = (relate s).bind fun s' => runWith oracle' _ s'
+    simp only [runWith_bind, runWith_query, PMF.bind_bind]
+    rw [← PMF.bind_bind (relate s), ← step q s hq hs, PMF.bind_bind]
+    refine Probability.PMF.bind_congr_on_support (oracle q s) _ _ fun ⟨r, s'⟩ hmem => ?_
+    rw [PMF.bind_map]
+    exact ih r s' (hcont r) (preserve q s hq hs r s' hmem)
 
 /-- Output-marginal corollary of `runWith_simulation_of_queries`. -/
 theorem runWith_map_fst_simulation_of_queries
@@ -289,10 +268,9 @@ theorem runWith_map_fst_simulation_of_queries
     (hs : invariant s) :
     (runWith oracle program s).map Prod.fst =
       (relate s).bind fun s' => (runWith oracle' program s').map Prod.fst := by
-  have h := congrArg (·.map Prod.fst)
-    (runWith_simulation_of_queries oracle oracle' relate queryInv invariant preserve step
-      program s hprog hs)
-  simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using h
+  simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
+    congrArg (·.map Prod.fst) (runWith_simulation_of_queries oracle oracle' relate queryInv
+      invariant preserve step program s hprog hs)
 
 /-- Output-marginal indistinguishability for `runWith` under a query-guarded state relation `R`:
 if every `queryInv`-admitted external call maps `R`-related states to distributions whose supports
@@ -309,33 +287,25 @@ theorem runWith_map_fst_eq_of_rel_of_queries
     {s₁ s₂ : State} (hR : R s₁ s₂) :
     (runWith oracle program s₁).map Prod.fst =
       (runWith oracle program s₂).map Prod.fst := by
-  induction program using OracleComp.induction generalizing s₁ s₂ with
+  induction program using ProbOracleComp.induction generalizing s₁ s₂ with
   | pure a => simp only [runWith_pure, PMF.pure_map]
+  | sample_bind n cont ih =>
+    rw [sample_unifFin] at hprog
+    simp only [runWith_sample_bind, PMF.map_bind]
+    exact congrArg _ (funext fun a =>
+      ih a ((OracleComp.QueriesSatisfy.liftBind_iff.mp hprog).2 a) hR)
   | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind] at hprog ⊢
     obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    rw [runWith_bind, runWith_bind, PMF.map_bind, PMF.map_bind]
-    rcases q with k | q
-    · simp only [← sample_unifFin, runWith_sample, PMF.bind_map]
-      exact congrArg _ (funext fun a => ih a (hcont a) hR)
-    · rw [show runWith oracle (OracleComp.query (.inr q)) s₁ = oracle q s₁ from
-            runWith_query oracle q s₁,
-          show runWith oracle (OracleComp.query (.inr q)) s₂ = oracle q s₂ from
-            runWith_query oracle q s₂]
-      obtain ⟨x₀, hx₀⟩ := (oracle q s₁).support_nonempty
-      obtain ⟨y₀, hy₀⟩ := (oracle q s₂).support_nonempty
-      have hconst : ∀ x ∈ (oracle q s₁).support, ∀ y ∈ (oracle q s₂).support,
-          (runWith oracle (cont x.1) x.2).map Prod.fst =
-            (runWith oracle (cont y.1) y.2).map Prod.fst := fun x hx y hy => by
-        obtain ⟨hr, hR'⟩ := hstep q hq hR x hx y hy
-        rw [hr]
-        exact ih y.1 (hcont y.1) hR'
-      rw [Probability.PMF.bind_congr_on_support (oracle q s₁) _ (fun _ =>
-            (runWith oracle (cont y₀.1) y₀.2).map Prod.fst) (fun x hx => hconst x hx y₀ hy₀),
-          PMF.bind_const,
-          Probability.PMF.bind_congr_on_support (oracle q s₂) _ (fun _ =>
-            (runWith oracle (cont x₀.1) x₀.2).map Prod.fst)
-            (fun y hy => (hconst x₀ hx₀ y hy).symm),
-          PMF.bind_const, hconst x₀ hx₀ y₀ hy₀]
+    simp only [runWith_bind, runWith_query, PMF.map_bind]
+    obtain ⟨x₀, hx₀⟩ := (oracle q s₁).support_nonempty
+    obtain ⟨y₀, hy₀⟩ := (oracle q s₂).support_nonempty
+    have hconst (x) (hx : x ∈ (oracle q s₁).support) (y) (hy : y ∈ (oracle q s₂).support) :
+        (runWith oracle (cont x.1) x.2).map Prod.fst =
+          (runWith oracle (cont y.1) y.2).map Prod.fst := by
+      obtain ⟨hr, hR'⟩ := hstep q hq hR x hx y hy
+      exact hr ▸ ih y.1 (hcont y.1) hR'
+    rw [Probability.PMF.bind_congr_on_support _ _ _ fun x hx => hconst x hx y₀ hy₀,
+      Probability.PMF.bind_congr_on_support _ _ _ fun y hy => (hconst x₀ hx₀ y hy).symm,
+      PMF.bind_const, PMF.bind_const, hconst x₀ hx₀ y₀ hy₀]
 
 end Cslib.ProbOracleComp

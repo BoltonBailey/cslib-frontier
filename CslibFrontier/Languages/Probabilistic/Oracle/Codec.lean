@@ -178,13 +178,13 @@ theorem isCostBounded_adapt {coinCost : ℕ → ℕ} {wordCost : Op × List Bool
     OracleComp.IsCostBounded (Sum.elim coinCost cost) (c.adapt program) n := by
   refine ProbOracleComp.isCostBounded_simulate (fun request => ?_) h
   unfold functionOracle
-  split
-  · next q hq =>
+  cases hq : c.decodeQuery request with
+  | none => exact .pure [] _
+  | some q =>
     rw [← (c.decodeQuery_eq_some_iff _ _).mp hq]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost)
         (Sum.inr q)).mono (hcost q))
-  · exact .pure [] _
 
 /-- Adapting keeps an external query budget. -/
 theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α}
@@ -203,11 +203,9 @@ theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool 
 /-- Adapting along the identity codec changes nothing. -/
 @[simp] theorem adapt_id (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α) :
     (OracleCodec.id Op).adapt program = program := by
-  have hhandler : (OracleCodec.id Op).functionOracle
-      (ProbOracleComp.query (spec := fun _ => List Bool)) = ProbOracleComp.query := by
-    funext request
-    simp [functionOracle, OracleCodec.id, Function.Embedding.coe_refl]
-  rw [adapt, hhandler, ProbOracleComp.simulate_query_self]
+  rw [adapt, show (OracleCodec.id Op).functionOracle ProbOracleComp.query = ProbOracleComp.query
+    from funext fun _ => by simp [functionOracle, OracleCodec.id, Function.Embedding.coe_refl],
+    ProbOracleComp.simulate_query_self]
 
 /-- `n`-bit strings on the single word channel: a request carries a query exactly when it has
 `n` bits. -/
@@ -218,14 +216,10 @@ theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool 
     rintro ⟨⟨⟩, word⟩ x
     by_cases hlength : word.length = n
     · simp only [hlength, ↓reduceIte, Option.some.injEq, Prod.mk.injEq, true_and]
-      constructor
-      · rintro rfl
-        exact BitString.ofFn_ofList hlength
-      · rintro rfl
-        exact BitString.ofList_ofFn x
+      exact ⟨fun h => h ▸ BitString.ofFn_ofList hlength, fun h => h ▸ BitString.ofList_ofFn x⟩
     · simp only [hlength, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
       rintro rfl
-      simp at hlength
+      exact hlength (by simp)
   encodeReply _ := ⟨List.ofFn, List.ofFn_injective⟩
 
 /-- Transport a codec along an equivalence of queries and embeddings of replies. -/
@@ -235,11 +229,8 @@ theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool 
   decodeQuery request := (c.decodeQuery request).map e.symm
   decodeQuery_eq_some_iff request q := by
     rw [Option.map_eq_some_iff, ← c.decodeQuery_eq_some_iff]
-    constructor
-    · rintro ⟨q', hq', rfl⟩
-      simpa using hq'
-    · intro hq
-      exact ⟨e q, hq, e.symm_apply_apply q⟩
+    exact ⟨fun ⟨_, hq', h⟩ => h ▸ (e.apply_symm_apply _).symm ▸ hq',
+      fun hq => ⟨e q, hq, e.symm_apply_apply q⟩⟩
   encodeReply q := (reply q).trans (c.encodeReply (e q))
 
 /-- One copy of a single-channel codec on each channel `Op`: the query `(op, q)` is the request
@@ -251,11 +242,8 @@ of `q` on channel `op`. -/
   decodeQuery_eq_some_iff := by
     rintro ⟨op, word⟩ ⟨op', q⟩
     simp only [Option.map_eq_some_iff, Prod.mk.injEq, c.decodeQuery_eq_some_iff]
-    constructor
-    · rintro ⟨q', hq', rfl, rfl⟩
-      exact ⟨rfl, by rw [hq']⟩
-    · rintro ⟨rfl, hq⟩
-      exact ⟨q, Prod.ext rfl hq, rfl, rfl⟩
+    exact ⟨fun ⟨_, hq', h1, h2⟩ => ⟨h1.symm, h2 ▸ hq' ▸ rfl⟩,
+      fun ⟨h1, h2⟩ => ⟨q, Prod.ext rfl h2, h1.symm, rfl⟩⟩
   encodeReply q := c.encodeReply q.2
 
 /-- The function oracle of `withOp` reads the word on any channel with the single-channel codec. -/
