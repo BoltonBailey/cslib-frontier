@@ -27,6 +27,7 @@ number of lent wires in unary (`HasLendCard`).
 
 * `DepLift.cap_ppt` reads the unary reply bound of a handler call.
 * `DepLift.passWord_ppt` computes the forwarded word inside a tagged handler call.
+* `DepLift.forwardWord_ppt` and `DepLift.relabelWord_ppt` certify the two handler branches.
 * `HasLendCard.sum` combines the lending counts for two interfaces.
 * `HasLendCard.of_sum_left` and `HasLendCard.of_sum_right` recover either channel's count.
 * `HasLendCard.netSum` dispatches on the first bit of a single network channel.
@@ -126,6 +127,43 @@ theorem passWord_ppt (Ch : Type) [Finite Ch] (hnorm : iL.UniformNormalization)
     (f := fun x => encProd encBits (encList encUnary) x) fun _ => rfl).comp
       (hw.prod (ComputableInPolyTime.range.comp hn))
 
+/-- Forward one fixed channel, normalizing the reply after truncation and
+re-encoding the unchanged state. The outer machine may add other channels. -/
+theorem forwardWord_ppt (Ch : Type) [Finite Ch] {I : Type} [Finite I] [DecidableEq I]
+    (cert : DepQPTCertificate M iR iE lendR lendE)
+    (hnorm : iL.UniformNormalization) (hcard : HasLendCard n iL cardL)
+    (target : I) (ch : iL.Channel) :
+    IsOraclePPTOn (Operation := DeviceOperation ⊕ I)
+      (inputEnc n Ch) (encProd encBits encBits)
+      (fun x : Input n Ch =>
+        (fun r => (iL.replyNormalize x.1.secParam ch r,
+          (cert.codec x.1.secParam x.1.corrupted).enc
+            ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) <$>
+        (List.take x.1.replyBound <$>
+          ProbOracleComp.query (.inr target, passWord iL cardL x.1.secParam ch x.2.1.2))) := by
+  have hr := hnorm.reply
+  unfold normInput at hr
+  have hs := cert.normalize
+  exact (IsOraclePPTOn.query_take (Sum.inr target : DeviceOperation ⊕ I)
+    (passWord_ppt Ch hnorm hcard ch) cap_ppt).map_with
+    (by realize_ppt [inputEnc, encHandlerCall])
+
+/-- Run a certified handler on one fixed channel, relabeling its imports and
+using the caller's cap on replies. -/
+theorem relabelWord_ppt (Ch : Type) [Finite Ch] {I : Type} [Finite I] [DecidableEq I]
+    (cert : DepQPTCertificate M iR iE lendR lendE) (tag : iR.Channel → I) (ch : iE.Channel) :
+    IsOraclePPTOn (Operation := DeviceOperation ⊕ I)
+      (inputEnc n Ch) (encProd encBits encBits)
+      (fun x : Input n Ch => ProbOracleComp.simulate (importWord tag x.1.replyBound)
+        (qWordHandleDep M iR iE lendR lendE cert.own cert.codec x.1 (ch, x.2.1.2) x.2.2)) := by
+  have hbase := cert.handle.preprocess (input := inputEnc n Ch)
+    (prepare := fun x : Input n Ch => (x.1, (ch, x.2.1.2), x.2.2))
+    (by realize_ppt [inputEnc, encHandlerCall])
+  exact hbase.isOraclePPTOn_simulate
+    (operationEncoding := encFinite (DeviceOperation ⊕ iR.Channel))
+    (handler := fun x : Input n Ch => importWord tag x.1.replyBound)
+    (prepare := id) ComputableInPolyTime.id' (importWord_ppt tag cap_ppt)
+
 include hnorm hcard in
 private theorem handle_ppt :
     IsOraclePPTOn (Operation := DeviceOperation ⊕ (iL.Channel ⊕ iR.Channel))
@@ -138,22 +176,9 @@ private theorem handle_ppt :
     (branch := fun ch x => liftedStep cert iL lendL x.1 (ch, x.2.1.2) x.2.2)
     (by realize_ppt [enc, inputEnc, encHandlerCall]) ?_
   rintro (ch | ch)
-  · have hquery := IsOraclePPTOn.query_take
-      (Sum.inr (.inl ch) : DeviceOperation ⊕ (iL.Channel ⊕ iR.Channel))
-      (passWord_ppt (iL.Channel ⊕ iE.Channel) hnorm hcard ch) cap_ppt
-    have hr := hnorm.reply
-    unfold normInput at hr
-    have hs := cert.normalize
-    exact (hquery.map_with (by realize_ppt [inputEnc, encHandlerCall])).of_eq
+  · exact (forwardWord_ppt _ cert hnorm hcard (.inl ch) ch).of_eq
       (fun x => (liftedStep_left (lendL := lendL) cert x.1 ch x.2.1.2 x.2.2).symm)
-  · have hbase := cert.handle.preprocess (input := enc)
-      (prepare := fun x : Call => (x.1, (ch, x.2.1.2), x.2.2))
-      (by realize_ppt [enc, inputEnc, encHandlerCall])
-    exact (hbase.isOraclePPTOn_simulate
-      (operationEncoding := encFinite (DeviceOperation ⊕ iR.Channel))
-      (handler := fun x : Call =>
-        importWord (Sum.inr : iR.Channel → iL.Channel ⊕ iR.Channel) x.1.replyBound)
-      (prepare := id) ComputableInPolyTime.id' (importWord_ppt Sum.inr cap_ppt)).of_eq
+  · exact (relabelWord_ppt _ cert Sum.inr ch).of_eq
       (fun x => (liftedStep_right (iL := iL) (lendL := lendL) cert x.1 ch x.2.1.2 x.2.2).symm)
 
 end DepLift

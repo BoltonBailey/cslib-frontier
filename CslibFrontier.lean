@@ -11455,6 +11455,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai
 public import CslibFrontier.Computability.Interactive.GKR.Layered
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.LiftCertificate
 public import CslibFrontier.Foundations.Data.Nat.AffineBound
 public import CslibFrontier.Computability.Complexity.Classes.Selective
 public import CslibFrontier.Foundations.Data.BitString.TwoThresholdCover
