@@ -65,6 +65,28 @@ abbrev passWord (iL : DepWordInterface L) (cardL : ∀ κ, ιL κ → ℕ)
   encProd encBits (encList encUnary)
     (iL.requestNormalize κ ch w, List.range (cardL κ (iL.decodeQuery κ ch w)))
 
+/-- Forward a decoded request through an arbitrary channel map. The lent wires occupy
+exactly the initial consecutive positions. The reply is truncated before normalization,
+and the state word is the encoding of the unchanged private state. -/
+theorem forwardWord_eq {O Ch σ : Type} (i : DepWordInterface L)
+    (lend : ∀ k q, LL k q ≃ Fin (cardL k q)) (own : WirePos O) (tag : i.Channel → Ch)
+    (k cap : ℕ) (ch : i.Channel) (w : List Bool) (enc : σ → List Bool) (s : σ) :
+    let q := i.decodeQuery k ch w
+    let pos := WirePos.frame own (cardL k q) (lend k q)
+    (fun x : L k q × σ => (i.reply k q x.1, enc x.2)) <$>
+      ((fun a => (a, s)) <$> (i.decodeReply k q <$> (List.take cap <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ Ch) × List Bool => List Bool)
+          (.inr (tag (i.channel k q)), encProd encBits (encList encUnary)
+            (i.request k q, lentPositions pos (lend k q) Function.Embedding.inr))))) =
+      (fun r => (i.replyNormalize k ch r, enc s)) <$>
+        (List.take cap <$> ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ Ch) × List Bool => List Bool)
+          (.inr (tag ch), passWord i cardL k ch w)) := by
+  dsimp only
+  have hq := i.request_decodeQuery k ch w
+  simp only [lentPositions_frame_inr, hq.1, hq.2, Functor.map_map, i.reply_decodeReply, passWord]
+
 /-- The pass-through branch normalizes both words and preserves the decoded private state. -/
 theorem liftedStep_left (cert : DepQPTCertificate M iR iE lendR lendE)
     (p : PPTParam n) (ch : iL.Channel) (w s : List Bool) :
@@ -75,23 +97,9 @@ theorem liftedStep_left (cert : DepQPTCertificate M iR iE lendR lendE)
           ProbOracleComp.query
             (spec := fun _ : (DeviceOperation ⊕ (iL.Channel ⊕ iR.Channel)) × List Bool => List Bool)
             (.inr (.inl ch), passWord iL cardL p.secParam ch w)) := by
-  let c : WordCodec ((M p.secParam p.corrupted).liftRight (LL p.secParam) (L p.secParam)).State :=
-    cert.codec p.secParam p.corrupted
-  let q := iL.decodeQuery p.secParam ch w
-  let pos : WirePos (O p.secParam ⊕ Sum.elim (LL p.secParam) (LE p.secParam) (.inl q)) :=
-    WirePos.frame (cert.own p.secParam) (cardL p.secParam q) (lendL p.secParam q)
-  have hq := iL.request_decodeQuery p.secParam ch w
-  change (fun out => (iL.reply p.secParam q out.1, c.enc out.2)) <$>
-    qLowerWith ((iL.atParam p.secParam).sum (iR.atParam p.secParam))
-      (lendSum lendL lendR p.secParam) pos p.replyBound
-      ((((M p.secParam p.corrupted).liftRight (LL p.secParam)
-        (L p.secParam)).handle (.inl q)).run (c.decode s)) = _
-  rw [qLowerWith_liftRight_handle_inl]
-  simp only [pos, q, Sum.elim_inl, qpt_simps, hq.1, hq.2, Functor.map_map]
-  refine (Functor.map_map _ _ _).trans (congrArg (fun f => f <$> _) (funext fun r => ?_))
-  change (iL.reply p.secParam q (iL.decodeReply p.secParam q (List.take p.replyBound r)), _) = _
-  rw [iL.reply_decodeReply, hq.1]
-  rfl
+  let c := cert.codec p.secParam p.corrupted
+  exact forwardWord_eq iL lendL (cert.own p.secParam) Sum.inl p.secParam p.replyBound ch w
+    c.enc (c.decode s)
 
 /-- The original branch relabels its requests in the extended import interface. -/
 theorem liftedStep_right (cert : DepQPTCertificate M iR iE lendR lendE)

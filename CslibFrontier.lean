@@ -4303,6 +4303,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLower
 public import CslibFrontier.Computability.Complexity.FineGrained.Assignment
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.LiftWord
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Binarize
 public import CslibFrontier.Computability.Circuit.Complexity
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment

@@ -40,29 +40,8 @@ private theorem forward_word (p : PPTParam n) (ch : i.Channel) (word state : Lis
       (fun r => (i.replyNormalize p.secParam ch r, [])) <$>
         (List.take p.replyBound <$> ProbOracleComp.query
           (spec := fun _ : (DeviceOperation ⊕ i.Channel) × List Bool => List Bool)
-          (.inr ch, passWord i card p.secParam ch word)) := by
-  let q := i.decodeQuery p.secParam ch word
-  let pos := WirePos.frame emptyPos (card p.secParam q) (lend p.secParam q)
-  unfold qWordHandleDep qWordHandle
-  change _ <$> qLowerWith (i.atParam p.secParam) (lend p.secParam) pos p.replyBound
-    ((StateT.lift (ProbOracleComp.query (.inr ⟨q, Function.Embedding.inr⟩)) :
-      StateT Unit _ _).run ()) = _
-  erw [StateT.run_lift, bind_pure_comp, qLowerWith_map, qLowerWith_query_inr]
-  change (fun x : S p.secParam q × Unit => (i.reply p.secParam q x.1, [])) <$>
-    ((fun a => (a, ())) <$> (i.decodeReply p.secParam q <$> (List.take p.replyBound <$>
-      ProbOracleComp.query
-        (spec := fun _ : (DeviceOperation ⊕ i.Channel) × List Bool => List Bool)
-        (.inr (i.channel p.secParam q), encProd encBits (encList encUnary)
-          (i.request p.secParam q, lentPositions pos (lend p.secParam q) Function.Embedding.inr)))))
-    = _
-  have hq := i.request_decodeQuery p.secParam ch word
-  have hr (r : List Bool) : i.reply p.secParam q (i.decodeReply p.secParam q r) =
-      i.replyNormalize p.secParam ch r := by
-    rw [i.reply_decodeReply, hq.1]
-  rw [show i.channel p.secParam q = ch from hq.1,
-    show i.request p.secParam q = i.requestNormalize p.secParam ch word from hq.2,
-    lentPositions_frame_inr emptyPos (lend p.secParam q)]
-  simp only [Functor.map_map, hr, passWord, q]
+          (.inr ch, passWord i card p.secParam ch word)) :=
+  forwardWord_eq i lend emptyPos id p.secParam p.replyBound ch word (fun _ => []) ()
 
 private theorem forward_handle (hnorm : i.UniformNormalization) (hcard : HasLendCard n i card) :
     IsOraclePPTOn (inputEnc n i.Channel) (encProd encBits encBits)
