@@ -64,8 +64,9 @@ result of either paper.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.VOLE.gilboaComputeW_gilboaSimCW`: algebraic recovery of the target share
-  `w` by `gilboaSimCW` whenever `δ` has an active bit over a characteristic-2 commutative ring.
+* `Cslib.Crypto.Protocols.VOLE.gilboaComputeW_gilboaSimCW`,
+  `Cslib.Crypto.Protocols.VOLE.gilboaHyb_v_eq`: characteristic-2 algebraic recovery of the target
+  share `w` by `gilboaSimCW` whenever `δ` has an active bit, and the hybrid sender-share identity.
 * `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_eval_sender_real_eq`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_eval_sender_sim_eq`,
   `Cslib.Crypto.Protocols.VOLE.gilboaBaseVole_corruptSenderAdvantage_le`: exact randomized-OT
@@ -185,6 +186,21 @@ transcript `trR`, and unchosen-branch vectors `oppVecs`. -/
   let cw : Fin d → Fin t → F := fun i j => G (kAct i) j + oppVecs i j + pow2 i * u j
   let w := gilboaComputeW G δ kAct cw
   (⟨u, fun j => w j + u j * toDelta pow2 δ, toDelta pow2 δ, w⟩, ⟨δ, kAct, trR, cw, w⟩)
+
+/-- Characteristic-2 algebraic identity equating the hybrid Gilboa sender share `v` (switching
+active/opposite branches on `δ i`) with `gilboaComputeW + u * Δ`. -/
+theorem gilboaHyb_v_eq {F Seed : Type} [CommRing F] [CharP F 2] {d t : ℕ}
+    (pow2 : Fin d → F) (G : PRG.Generator Seed (Fin t → F)) (δ : Fin d → Bool) (u : Fin t → F)
+    (kAct : Fin d → Seed) (opp : Fin d → Fin t → F) (j : Fin t) :
+    (∑ i : Fin d, if δ i then opp i j else G (kAct i) j) =
+      gilboaComputeW G δ kAct
+        (fun i j => G (kAct i) j + opp i j + pow2 i * u j) j +
+        u j * toDelta pow2 δ := by
+  simp only [gilboaComputeW, toDelta, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  cases δ i <;> simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero]
+  linear_combination -CharTwo.add_self_eq_zero (G (kAct i) j) -
+    CharTwo.add_self_eq_zero (pow2 i * u j)
 
 /-- Explicit `ProbComp`-level slot-`j` PRG distinguisher constructed from a Gilboa
 corrupted-Receiver distinguisher `D` using `Game.piSlotDistinguisher`. -/
