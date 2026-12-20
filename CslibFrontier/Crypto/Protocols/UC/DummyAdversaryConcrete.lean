@@ -149,9 +149,10 @@ theorem exec_netThreshProto_dummy_eq_falseStep_of_le (N qD : ℕ) (C : Finset (F
         C Z κ z).eval =
       (exec falseStepProto
         (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)) C Z κ z).eval := by
-  erw [exec_dummyAdversary, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval,
-    Machine.eval_run_eq_bind_closeEval, ProbComp.eval_pure, ProbComp.eval_pure,
-    PMF.pure_bind, PMF.pure_bind, Machine.closeEval_runFrom, Machine.closeEval_runFrom]
+  rw [exec_dummyAdversary, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval,
+    Machine.eval_run_eq_bind_closeEval]
+  uc_norm [show (corruptRouter C (netThreshProto N κ C)).init = pure (0 : ℕ) from rfl,
+    show (corruptRouter C (falseStepProto κ C)).init = pure () from rfl, Machine.closeEval_runFrom]
   let o₁ (q : Fin 1 × Unit ⊕ RoutedNetQ 1 Unit Unit) (s : ℕ) :=
     Machine.closeEval (α := execSpec 1 Unit Bool _ _ q × ℕ)
       (((corruptRouter C (netThreshProto N κ C)).handle q).run s)
@@ -168,36 +169,27 @@ theorem exec_netThreshProto_dummy_eq_falseStep_of_le (N qD : ℕ) (C : Finset (F
           rw [decide_eq_false (by omega)]
         have hp₂ (i : Fin 1) : ((falseStepProto κ C).handle (.inl (i, ()))).run () =
             pure (some false, ()) := by
-          change (fun b => (some b, ())) <$> ProbOracleComp.sample (pure false) = _
-          rw [ProbOracleComp.sample_pure, map_pure]
-        have hr₁ : ((netThreshProto N κ C).handle (.inr ())).run s = pure ((), s + 1) := rfl
-        have hr₂ : ((falseStepProto κ C).handle (.inr ())).run () = pure ((), ()) := rfl
+          uc_norm [falseStepProto, StateT.run]
         have hval : ∃ r s', s' ≤ s + 1 ∧
             ((corruptRouter C (netThreshProto N κ C)).handle q).run s = pure (r, s') ∧
             ((corruptRouter C (falseStepProto κ C)).handle q).run () = pure (r, ()) := by
-          rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | u⟩
+          rcases q with ⟨i, ⟨⟩⟩ | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩
           · by_cases hi : i ∈ C
-            · refine ⟨none, s, Nat.le_succ s, ?_, ?_⟩
-              all_goals erw [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure]
-              all_goals rfl
+            · exact ⟨none, s, Nat.le_succ s, by uc_norm [corruptRouter_handle_inl_of_mem C _ hi],
+                by uc_norm [corruptRouter_handle_inl_of_mem C _ hi]⟩
             · exact ⟨some false, s, Nat.le_succ s,
-                by erw [corruptRouter_handle_inl_of_notMem C _ hi, hp₁],
-                by erw [corruptRouter_handle_inl_of_notMem C _ hi, hp₂]⟩
+                by uc_norm! [corruptRouter_handle_inl_of_notMem C _ hi, hp₁],
+                by uc_norm! [corruptRouter_handle_inl_of_notMem C _ hi, hp₂]⟩
           · by_cases hi : i ∈ C
-            · refine ⟨.inl (some false), s, Nat.le_succ s, ?_, ?_⟩
-              · erw [corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map, hp₁, map_pure]
-                rfl
-              · erw [corruptRouter_handle_inr_inl_of_mem C _ hi, StateT.run_map, hp₂, map_pure]
-                rfl
-            · refine ⟨.inl none, s, Nat.le_succ s, ?_, ?_⟩
-              all_goals erw [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-              all_goals rfl
-          · cases u
-            refine ⟨.inr (), s + 1, le_rfl, ?_, ?_⟩
-            · erw [corruptRouter_handle_inr_inr, StateT.run_map, hr₁, map_pure]
-              rfl
-            · erw [corruptRouter_handle_inr_inr, StateT.run_map, hr₂, map_pure]
-              rfl
+            · exact ⟨.inl (some false), s, Nat.le_succ s,
+                by uc_norm! [corruptRouter_handle_inr_inl_of_mem C _ hi, hp₁],
+                by uc_norm! [corruptRouter_handle_inr_inl_of_mem C _ hi, hp₂]⟩
+            · exact ⟨.inl none, s, Nat.le_succ s,
+                by uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi],
+                by uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]⟩
+          · exact ⟨.inr (), s + 1, le_rfl,
+              by uc_norm [corruptRouter, routeNet_inr, netThreshProto, StateT.run],
+              by uc_norm [corruptRouter, routeNet_inr, falseStepProto, StateT.run]⟩
         rcases hval with ⟨r, s', hs', h₁, h₂⟩
         refine ⟨by simp [o₁, o₂, h₁, h₂], fun ans t hm => ?_⟩
         have hteq : t = s' := (by simpa [o₁, h₁] using hm : ans = r ∧ t = s').2
@@ -221,13 +213,8 @@ theorem netThreshProto_dummy_indistinguishableWithin (N : ℕ) :
   intro κ qD test hZ
   by_cases hle : qD ≤ N
   · simp only [hle, ↓reduceIte, nonpos_iff_eq_zero]
-    have hq : ProbOracleComp.IsQueryBounded (test.env κ test.aux) qD :=
-      hZ.of_le fun q => by
-        cases q with
-        | inl _ => exact Nat.zero_le _
-        | inr _ => exact le_rfl
-    rw [ucDummyGame, ucGame, ucGame,
-      exec_netThreshProto_dummy_eq_falseStep_of_le N qD test.corrupted test.env κ test.aux hq hle,
+    rw [ucDummyGame, ucGame, ucGame, exec_netThreshProto_dummy_eq_falseStep_of_le N qD
+        test.corrupted test.env κ test.aux (hZ.of_le fun q => by cases q <;> simp) hle,
       Game.advantage_self]
   · simp only [hle, ↓reduceIte]
     exact Game.advantage_le_one _ _
@@ -241,48 +228,26 @@ private theorem runFrom_repeatQuery_netThresh (N m k κ s : ℕ) :
     simp only [repeatQuery, Nat.zero_mul, Nat.add_zero]
     exact Machine.runFrom_pure _ _ _
   | succ m ih =>
-    have hstep :
-        (execMachine (netThreshProto N) (repeatNetAdv k) κ ∅).runFrom
-          (queryAdv ()) ((), (s : ℕ)) = pure ((), ((), (s + k : ℕ))) := by
-      dsimp only [queryAdv]
-      erw [Machine.runFrom_query, execMachine_handle_inr,
-        (by simp [repeatNetAdv, StateT.run_lift, liftNet] :
-          liftNet (n := 1) (In := Unit) (Out := Bool)
-              ((((repeatNetAdv k) κ ∅).handle ()).run ()) =
-            (fun _ => ((), ())) <$> liftNet (n := 1) (In := Unit) (Out := Bool)
-              (repeatQuery (spec := netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
-                (.inr ()) k)),
-        Machine.runFrom_map, corruptRouter_netThresh_runFrom_repeatQuery N k s κ ∅]
-      rfl
-    change (execMachine (netThreshProto N) (repeatNetAdv k) κ ∅).runFrom
-      (queryAdv () >>= fun _ =>
-        repeatQuery (spec := execSpec 1 Unit Bool Unit Unit) (.inr ()) m) ((), (s : ℕ)) = _
-    erw [Machine.runFrom_bind, hstep, pure_bind, ih (s + k)]
-    rw [show s + k + m * k = s + (m + 1) * k by ring]
+    uc_norm! [repeatQuery, execMachine_handle_inr, liftNet_repeatNetAdv_handle,
+      corruptRouter_netThresh_runFrom_repeatQuery, ih (s + k),
+      show s + k + m * k = s + (m + 1) * k by ring]
 
 private theorem eval_exec_netThreshProto_stepAndPoll (m k κ : ℕ) (z : List Bool) :
     (exec (netThreshProto (m * k)) (repeatNetAdv k) ∅ (stepAndPollEnv m) κ z).eval =
       PMF.pure true := by
-  rw [exec, Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample]
-  have hinit :
-      (execMachine (netThreshProto (m * k)) (repeatNetAdv k) κ ∅).init =
-        pure ((), (0 : ℕ)) := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  have hinit : (execMachine (netThreshProto (m * k)) (repeatNetAdv k) κ ∅).init.eval =
+      PMF.pure (((), (0 : ℕ)) :
+        (execMachine (netThreshProto (m * k)) (repeatNetAdv k) κ ∅).State) := by
     simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
       repeatNetAdv, netThreshProto]
-  have hrun :
-      (execMachine (netThreshProto (m * k)) (repeatNetAdv k) κ ∅).runFrom
-        (stepAndPollEnv m κ z) ((), (0 : ℕ)) = pure (true, ((), (m * k : ℕ))) := by
-    dsimp only [stepAndPollEnv, queryParty]
-    erw [Machine.runFrom_bind, runFrom_repeatQuery_netThresh, pure_bind, Nat.zero_add,
-      Machine.runFrom_bind, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0) (),
-      (rfl : ((netThreshProto (m * k) κ ∅).handle (.inl (0, ()))).run (m * k) =
-        pure (some (decide (m * k ≤ m * k)), m * k))]
-    erw [map_pure, pure_bind, Machine.runFrom_pure]
-    simp only [Nat.le_refl, decide_true]
-    rfl
-  rw [hinit]
-  erw [pure_bind, hrun, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
+  have hp : ((netThreshProto (m * k) κ ∅).handle (.inl (0, ()))).run (m * k) =
+      pure (some true, m * k) := by
+    change (pure (some (decide (m * k ≤ m * k)), m * k) : ProbOracleComp OracleSpec.empty _) = _
+    simp
+  dsimp only [stepAndPollEnv, queryParty]
+  uc_norm! [hinit, runFrom_repeatQuery_netThresh, Nat.zero_add,
+    execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), hp]
 
 private theorem eval_exec_falseStep_stepAndPoll (m κ : ℕ) (z : List Bool)
     (S : ExecAdversary 1 Unit Bool Unit Unit Unit Unit) :
@@ -292,11 +257,9 @@ private theorem eval_exec_falseStep_stepAndPoll (m κ : ℕ) (z : List Bool)
   dsimp only [stepAndPollEnv, queryParty]
   uc_norm
   drop_uniform with x
-  erw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0) ()]
   have hfalse : ((falseStepProto κ ∅).handle (.inl (0, ()))).run x.2.2 =
       (fun b => (some b, ())) <$> ProbOracleComp.sample (pure false) := rfl
-  rw [hfalse]
-  uc_norm
+  uc_norm! [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), hfalse]
 
 /-- Exact `= 1` multiplicative call-budget separation: for all `m, k : ℕ` and every (possibly
 unbounded) simulator `S`, the `k`-bounded adversary `repeatNetAdv k` and `(m + 1)`-call

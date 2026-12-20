@@ -16,16 +16,26 @@ public meta import Lean.Elab.Tactic.Simp
 /-!
 # Stepping and monad normalization for UC interactive machines
 
-Tags `[uc_norm]` and provides `uc_norm`. Because `simp only [uc_norm, pmf_norm]` uses reducible
-transparency, it cannot unify concrete state types such as `F.State` with
+Tags `[uc_norm]` and provides `uc_norm` (and `uc_norm!`). Because `simp only [uc_norm, pmf_norm]`
+uses reducible transparency, it cannot unify concrete state types such as `F.State` with
 `(corruptRouter C (F.toProtocol κ C)).State` (`def`s). `uc_norm` runs `Simp.main` over `uc_norm` +
 `pmf_norm` under `.default` transparency guarded by precompiled `Pat` skeletons (blocking `.default`
 unfolding of `Functor.map`, `PMF.map`, opaque `def`s, `let`-bindings, non-matching monads, and
 transition handlers), and closes definitional equalities without assigning outer metavariables or
-reducing powers/shifts.
+reducing powers/shifts. The opt-in variant `uc_norm! [d₁, …]` additionally compiles user-supplied
+equation/iff rules into `Pat`-guarded `.default`-transparency rules so `erw` chains on `def`-wrapped
+machine state types collapse directly without changing existing `uc_norm [d₁, …]` callers.
 -/
 
 public section
+
+/-- An external query written as `OracleComp.query (.inr q)` steps via `M.handle q`. -/
+@[uc_norm]
+theorem Cslib.Crypto.Protocols.UC.runFrom_query_inr {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    (M : Cslib.Crypto.Protocols.UC.Machine I E) (q : ιE) (s : M.State) :
+    M.runFrom (Cslib.OracleComp.query (spec := Cslib.probOracleSpec E) (Sum.inr q)) s =
+      (M.handle q).run s :=
+  Cslib.Crypto.Protocols.UC.Machine.runFrom_query M q s
 
 open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Machine Cslib.ProbOracleComp in
 attribute [uc_norm 1100]
@@ -36,11 +46,11 @@ attribute [uc_norm 1100]
 
 open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Machine Cslib.ProbOracleComp in
 attribute [uc_norm]
-  runFrom_pure runFrom_bind runFrom_map runFrom_query runFrom_sample closeProgram_pure
-  closeProgram_bind closeProgram_map closeProgram_sample closeEval_pure closeEval_bind
-  closeEval_map closeEval_sample liftRightProgram_pure liftRightProgram_bind liftRightProgram_map
-  liftRightProgram_query liftRightProgram_sample liftParty_pure liftParty_bind liftParty_map
-  liftParty_query liftParty_sample sample_pure sample_bind sample_map StateT.run_pure
+  runFrom_pure runFrom_bind runFrom_map runFrom_query runFrom_sample
+  closeProgram_pure closeProgram_bind closeProgram_map closeProgram_sample closeEval_pure
+  closeEval_bind closeEval_map closeEval_sample liftRightProgram_pure liftRightProgram_bind
+  liftRightProgram_map liftRightProgram_query liftRightProgram_sample liftParty_pure liftParty_bind
+  liftParty_map liftParty_query liftParty_sample sample_pure sample_bind sample_map StateT.run_pure
   StateT.run_bind StateT.run_map StateT.run_lift pure_bind bind_pure bind_assoc bind_map_left
   map_pure map_bind Functor.map_map id_map id_map' Prod.map_apply Prod.map_fst Prod.map_snd id_eq
 
@@ -64,20 +74,33 @@ private inductive Pat where
   | lam (body : Pat)
   | other (e : Expr)
 
+private inductive RuleSource where
+  | decl (name : Name) (levelParams : List Name) (type : Expr)
+  | user (thm : SimpTheorem)
+
 private structure CompiledRule where
-  declName : Name
-  levelParams : List Name
-  type : Expr
+  source : RuleSource
   pat : Pat
 
-private partial def compilePat (params : Array Expr) (pat : Expr) : MetaM Pat := do
-  let pat := pat.consumeMData.eta
+private def withNoZeta {α : Type} (t : TransparencyMode) (act : MetaM α) : MetaM α :=
+  withConfig (fun c => { c with transparency := t, zeta := false, zetaDelta := false }) act
+
+private partial def compilePat (params : Array Expr) (pat : Expr)
+    (isUser : Bool := false) (isTop : Bool := true) :
+    MetaM Pat := do
+  let mut pat := pat.consumeMData.eta
   if params.any (· == pat) then return .any
   if let .bvar idx := pat then return .lamBVar idx
+  if isUser && !isTop && !pat.hasLooseBVars then
+    if let some pnm := pat.getAppFn.consumeMData.constName? then
+      if ← isReducible pnm then
+        pat := (← withNoZeta .reducible (whnf pat)).consumeMData.eta
+        if params.any (· == pat) then return .any
+        if let .bvar idx := pat then return .lamBVar idx
   if pat.isApp then
     let pfn := pat.getAppFn.consumeMData
     if params.any (· == pfn) then return .any
-    let some pnm := pfn.constName? | return .other pat
+    let some pnm := pfn.constName? | return if isUser then .any else .other pat
     let pargs := pat.getAppArgs
     if pnm == ``Prod.mk && pargs.size == 4 &&
         params.any (· == pargs[2]!.consumeMData.eta) &&
@@ -89,7 +112,7 @@ private partial def compilePat (params : Array Expr) (pat : Expr) : MetaM Pat :=
     for i in [:pargs.size] do
       let bi := if h : i < info.paramInfo.size then info.paramInfo[i].binderInfo else .default
       if bi.isExplicit then
-        let sub ← compilePat params pargs[i]!
+        let sub ← compilePat params pargs[i]! isUser (isTop := false)
         if !(sub matches .any) then checks := checks.push (i, sub)
       else if !bi.isInstImplicit then
         if let some cnm := pargs[i]!.consumeMData.constName? then
@@ -100,8 +123,8 @@ private partial def compilePat (params : Array Expr) (pat : Expr) : MetaM Pat :=
   if let .lam _ _ pb _ := pat then
     let pb := pb.consumeMData
     if params.any (· == pb) || params.any (· == pb.getAppFn.consumeMData) then return .any
-    return .lam (← compilePat params pb)
-  return .other pat
+    return .lam (← compilePat params pb isUser (isTop := false))
+  return if isUser then .any else .other pat
 
 /-- Collect and precompile `(priority, declName)` post-rules from `uc_norm` and `pmf_norm`, indexed
 by LHS head constant in descending priority order. -/
@@ -125,13 +148,48 @@ private def getRuleTable : MetaM (Std.HashMap Name (Array CompiledRule)) := do
       let some (_, lhs, _) := body.eq? | return none
       let some hd := lhs.getAppFn.consumeMData.constName? | return none
       let pat ← compilePat xs lhs
-      return some (hd, { declName := nm, levelParams := info.levelParams, type := ty, pat })
+      return some (hd, { source := .decl nm info.levelParams ty, pat })
     if let some (hd, rule) := rule? then
       m := m.insert hd ((m.getD hd #[]).push rule)
   return m
 
-private def withNoZeta {α : Type} (t : TransparencyMode) (act : MetaM α) : MetaM α :=
-  withConfig (fun c => { c with transparency := t, zeta := false, zetaDelta := false }) act
+/-- Compile user-supplied equation and iff lemmas from `uc_norm! [d₁, …]` into `Pat`-guarded
+`.default`-transparency rules, skipping unfold equations (handled by `Simp.main`), permutations,
+and propositional `= True`/`= False` rewrites. -/
+private def compileUserRules (us : MkSimpContextResult) :
+    MetaM (Std.HashMap Name (Array CompiledRule)) := do
+  let mut unfoldEqns : Std.HashSet Name := {}
+  for st in us.ctx.simpTheorems do
+    unfoldEqns := st.toUnfoldThms.foldl (fun acc _ eqns => eqns.foldl (·.insert ·) acc) unfoldEqns
+  let mut entries : Array (Nat × SimpTheorem) := #[]
+  for st in us.ctx.simpTheorems do
+    for tree in #[st.pre, st.post] do
+      for thm in tree.values do
+        if thm.perm || st.erased.contains thm.origin then continue
+        let skipDecl := match thm.origin with
+          | .decl nm _ _ => nm == ``eq_self || nm == ``iff_self || unfoldEqns.contains nm
+          | _ => false
+        if skipDecl then continue
+        entries := entries.push (thm.priority, thm)
+  let mut m : Std.HashMap Name (Array CompiledRule) := {}
+  for (_, thm) in entries.qsort fun a b => a.1 > b.1 do
+    let rule? ← withNewMCtxDepth do
+      let val ← thm.getValue
+      let ty ← inferType val
+      forallTelescopeReducing ty fun xs body => do
+        let some (_, lhs, rhs) := body.eq? | return none
+        if rhs == mkConst ``True || rhs == mkConst ``False then return none
+        let some hd := lhs.getAppFn.consumeMData.constName? | return none
+        if hd == ``DFunLike.coe || us.ctx.simpTheorems.any (·.isDeclToUnfold hd) then return none
+        let pat ← compilePat xs lhs (isUser := true)
+        return some (hd, { source := .user thm, pat })
+    if let some (hd, rule) := rule? then
+      m := m.insert hd ((m.getD hd #[]).push rule)
+  return m
+
+private def mergeRuleTables (high low : Std.HashMap Name (Array CompiledRule)) :
+    Std.HashMap Name (Array CompiledRule) :=
+  high.fold (fun acc hd rs => acc.insert hd (rs ++ acc.getD hd #[])) low
 
 private def isBuiltinNatOp (nm : Name) : Bool :=
   nm == ``Nat.succ || nm == ``Nat.add || nm == ``Nat.sub || nm == ``Nat.mul ||
@@ -251,28 +309,77 @@ private partial def matchPat (bvars : Array Expr) (pat : Pat) (e : Expr) : MetaM
     | _ => return false
   | .other pe => return pe == e
 
-private def tryRewriteDefault (rule : CompiledRule) (e : Expr) : MetaM (Option Simp.Result) := do
+/-- Definitional equality check that peels matching `PMF.bind`/`PMF.map`/`PMF.pure` heads and
+lambdas structurally so failed reflexivity probes do not unfold `PMF` operations into `tsum`. -/
+private partial def isDefEqNoUnfoldPMF (l r : Expr) : MetaM Bool := do
+  let (l, r) := (l.consumeMData, r.consumeMData)
+  if l == r then return true
+  if l.isApp && r.isApp then
+    let (lfn, rfn) := (l.getAppFn.consumeMData, r.getAppFn.consumeMData)
+    if let (some lnm, some rnm) := (lfn.constName?, rfn.constName?) then
+      if lnm == rnm && (lnm == ``PMF.bind || lnm == ``PMF.map || lnm == ``PMF.pure) then
+        let (largs, rargs) := (l.getAppArgs, r.getAppArgs)
+        if largs.size == rargs.size then
+          if !(← isDefEq lfn rfn) then return false
+          for i in [:largs.size] do
+            if !(← isDefEqNoUnfoldPMF largs[i]! rargs[i]!) then return false
+          return true
+  if let (.lam ln ld lb _, .lam _ rd rb _) := (l, r) then
+    if !(← isDefEq ld rd) then return false
+    return ← withLocalDeclD ln ld fun fv =>
+      isDefEqNoUnfoldPMF (lb.instantiate1 fv) (rb.instantiate1 fv)
+  isDefEq l r
+
+private def tryRewriteDefault (rule : CompiledRule) (e : Expr)
+    (usedUser? : Option (IO.Ref Bool) := none) : MetaM (Option Simp.Result) := do
   if !(← matchPat #[] rule.pat e) then return none
   withNewMCtxDepth do
-    let us ← rule.levelParams.mapM fun _ => mkFreshLevelMVar
-    let (mvars, _, body) ←
-      forallMetaTelescopeReducing (rule.type.instantiateLevelParams rule.levelParams us)
+    let (mvars, body, mkPf) :
+        Array Expr × Expr × (Array Expr → MetaM (Option Expr)) ← match rule.source with
+      | .decl nm lparams ty =>
+        let us ← lparams.mapM fun _ => mkFreshLevelMVar
+        let (mvars, _, body) ← forallMetaTelescopeReducing (ty.instantiateLevelParams lparams us)
+        pure (mvars, body, fun args => do
+          let us' ← us.mapM instantiateLevelMVars
+          if us'.any Level.hasMVar then return none
+          return some (mkAppN (mkConst nm us') args))
+      | .user thm =>
+        let val ← thm.getValue
+        let ty ← inferType val
+        let (mvars, _, body) ← forallMetaTelescopeReducing ty
+        pure (mvars, body, fun args => do
+          let val' ← instantiateMVars val
+          if val'.hasLevelMVar then return none
+          return some (mkAppN val' args).headBeta)
     let some (_, lhs, rhs) := body.eq? | return none
     if !(← withNoZeta .default <| isDefEq lhs e) then return none
+    let isUser := rule.source matches .user _
     for mv in mvars do
       let id := mv.mvarId!
       if !(← id.isAssigned) then
         let ty ← instantiateMVars (← id.getType)
-        if (← isClass? ty).isSome then if let some inst ← synthInstance? ty then id.assign inst
+        if (← isClass? ty).isSome then
+          if let some inst ← synthInstance? ty then id.assign inst
+        else if isUser then
+          if ← isProp ty then
+            for ldecl in ← getLCtx do
+              if !ldecl.isImplementationDetail then
+                let ltype ← instantiateMVars ldecl.type
+                if ← withNoZeta .default <| isDefEq ltype ty then
+                  id.assign ldecl.toExpr
+                  break
     if ← mvars.anyM fun mv => return !(← mv.mvarId!.isAssigned) then return none
-    let us' ← us.mapM instantiateLevelMVars
-    if us'.any Level.hasMVar then return none
+    let args ← mvars.mapM instantiateMVars
+    let some pf ← mkPf args | return none
     let rhs' ← instantiateMVars rhs
-    let pf ← instantiateMVars (mkAppN (mkConst rule.declName us') (← mvars.mapM instantiateMVars))
-    if pf.hasMVar || rhs'.hasMVar then return none
-    return some { expr := rhs', proof? := some pf }
+    let pf' ← instantiateMVars pf
+    if rhs' == e || pf'.hasMVar || rhs'.hasMVar then return none
+    if isUser then
+      if let some ref := usedUser? then ref.set true
+    return some { expr := rhs', proof? := some pf' }
 
-private def ucStep (rules : Std.HashMap Name (Array CompiledRule)) (e : Expr) :
+private def ucStep (rules : Std.HashMap Name (Array CompiledRule))
+    (usedUser? : Option (IO.Ref Bool) := none) (e : Expr) :
     SimpM Simp.Step := do
   let fn := e.getAppFn.consumeMData
   let some nm := fn.constName? | return .continue
@@ -284,7 +391,7 @@ private def ucStep (rules : Std.HashMap Name (Array CompiledRule)) (e : Expr) :
         if let some nm' := e'.getAppFn.consumeMData.constName? then
           cands := rules.getD nm' #[]
   for rule in cands do
-    if let some r ← tryRewriteDefault rule e then return .visit r
+    if let some r ← tryRewriteDefault rule e usedUser? then return .visit r
   return .continue
 
 private def applyPassResult (g : MVarId) (fv? : Option FVarId) (e : Expr) (res : Simp.Result) :
@@ -304,14 +411,14 @@ private def applyPassResult (g : MVarId) (fv? : Option FVarId) (e : Expr) (res :
       (← applySimpResultToLocalDecl g fv res (mayCloseGoal := true)).elim [] fun (_, g') => [g']
   return true
 
-private def runPass (rmap : Std.HashMap Name (Array CompiledRule)) (h? : Option Ident) :
-    TacticM Bool :=
+private def runPass (rmap : Std.HashMap Name (Array CompiledRule)) (h? : Option Ident)
+    (usedUser? : Option (IO.Ref Bool) := none) : TacticM Bool :=
   withMainContext do
     let g ← getMainGoal
     let ctx ← Simp.mkContext (config := { Simp.neutralConfig with beta := true, dsimp := true })
     let fv? ← h?.mapM getFVarId
     let e ← instantiateMVars (← fv?.elim g.getType fun fv => LocalDecl.type <$> fv.getDecl)
-    let (res, _) ← Simp.main e ctx (methods := { post := ucStep rmap })
+    let (res, _) ← Simp.main e ctx (methods := { post := ucStep rmap usedUser? })
     applyPassResult g fv? e res
 
 /-- Run a speculative `TacticM Bool` probe, returning `some true` on progress, `some false` on a
@@ -344,23 +451,25 @@ private def ucStepOnHeads (rules : Std.HashMap Name (Array CompiledRule))
       return .visit r
   return .continue
 
-/-- Single-pass `Simp.main` combining user `[d₁, …]` simplification with `ucStep` so unchanged
-subterms reuse `Simp.Cache` instead of re-traversing across alternating passes. When `preNormalized`
-is true, user `pre`/`post` passes are skipped until `ucStep` performs its first rewrite. -/
-private def runFusedPass (rmap : Std.HashMap Name (Array CompiledRule))
+/-- Single-pass `Simp.main` combining user `[d₁, …]` simplification with `ucStep` (including
+`.default`-transparency user rules) so unchanged subterms reuse `Simp.Cache` instead of
+re-traversing across alternating passes. When `preNormalized` is true, user `pre`/`post` passes
+are skipped until `ucStep` performs its first rewrite. -/
+private def runFusedPass (rmap userMap : Std.HashMap Name (Array CompiledRule))
     (us : MkSimpContextResult) (h? : Option Ident) (preNormalized trackUser : Bool)
     (usedUser : IO.Ref Bool) : TacticM (Option Bool) :=
   runCleanProbe <| withMainContext do
     let g ← getMainGoal
     let fv? ← h?.mapM getFVarId
     let e ← instantiateMVars (← fv?.elim g.getType fun fv => LocalDecl.type <$> fv.getDecl)
+    let mergedMap := mergeRuleTables userMap rmap
     let mut unfoldHeads : Std.HashSet Name := {}
     for st in us.ctx.simpTheorems do
       for (nm, _) in rmap do
         if st.isDeclToUnfold nm then unfoldHeads := unfoldHeads.insert nm
     let anyUC ← IO.mkRef (!preNormalized)
     let ucTracked : Simp.Simproc := fun t => do
-      let st ← ucStep rmap t
+      let st ← ucStep mergedMap (some usedUser) t
       if !(st matches .continue none) then anyUC.set true
       return st
     let (res, stats) ← us.dischargeWrapper.with fun d? => do
@@ -385,7 +494,7 @@ private def runFusedPass (rmap : Std.HashMap Name (Array CompiledRule))
           else fun t => do if !(← anyUC.get) then return .continue else basePre t
         if unfoldHeads.isEmpty then gPre else ucStepOnHeads rmap unfoldHeads anyUC >> gPre
       let post : Simp.Simproc :=
-        if !preNormalized then basePost >> ucStep rmap
+        if !preNormalized then basePost >> ucStep mergedMap (some usedUser)
         else
           let fusedPost := basePost >> ucTracked
           fun t => do if !(← anyUC.get) then ucTracked t else fusedPost t
@@ -394,27 +503,6 @@ private def runFusedPass (rmap : Std.HashMap Name (Array CompiledRule))
         acc || (o.key != ``eq_self && o.key != ``iff_self)) false then
       usedUser.set true
     applyPassResult g fv? e res
-
-/-- Definitional equality check that peels matching `PMF.bind`/`PMF.map`/`PMF.pure` heads and
-lambdas structurally so failed reflexivity probes do not unfold `PMF` operations into `tsum`. -/
-private partial def isDefEqNoUnfoldPMF (l r : Expr) : MetaM Bool := do
-  let (l, r) := (l.consumeMData, r.consumeMData)
-  if l == r then return true
-  if l.isApp && r.isApp then
-    let (lfn, rfn) := (l.getAppFn.consumeMData, r.getAppFn.consumeMData)
-    if let (some lnm, some rnm) := (lfn.constName?, rfn.constName?) then
-      if lnm == rnm && (lnm == ``PMF.bind || lnm == ``PMF.map || lnm == ``PMF.pure) then
-        let (largs, rargs) := (l.getAppArgs, r.getAppArgs)
-        if largs.size == rargs.size then
-          if !(← isDefEq lfn rfn) then return false
-          for i in [:largs.size] do
-            if !(← isDefEqNoUnfoldPMF largs[i]! rargs[i]!) then return false
-          return true
-  if let (.lam ln ld lb _, .lam _ rd rb _) := (l, r) then
-    if !(← isDefEq ld rd) then return false
-    return ← withLocalDeclD ln ld fun fv =>
-      isDefEqNoUnfoldPMF (lb.instantiate1 fv) (rb.instantiate1 fv)
-  isDefEq l r
 
 private def tryCloseRefl? (syntacticOnly : Bool := false) : TacticM Bool :=
   withMainContext do
@@ -465,55 +553,72 @@ private def runUserSimpStep (us : MkSimpContextResult) (h? : Option Ident) :
         let (r, _) ← simpTarget g us.ctx us.simprocs d?
         if r == some g then return false else replaceMainGoal r.toList; return true
 
+private def runUcNorm (useDefaultUser : Bool)
+    (args : Option (Syntax.TSepArray `Lean.Parser.Tactic.simpLemma ",")) (h : Option Ident) :
+    TacticM Unit := Tactic.focus do
+  let rmap ← getRuleTable
+  let userSimp? ← elabUserSimp? args
+  let mut changed := false
+  let mut usedUserSimp := false
+  match userSimp? with
+  | some (us, msgs) =>
+    let userRes ← runUserSimpStep us h
+    if userRes == some true then
+      changed := true; usedUserSimp := true
+    if !(← getUnsolvedGoals).isEmpty then
+      if h.isNone && changed then
+        if ← tryCloseRefl? (syntacticOnly := true) then
+          if usedUserSimp then Core.setMessageLog ((← Core.getMessageLog) ++ msgs)
+          return
+      let usedUser ← IO.mkRef usedUserSimp
+      let trackUser := !msgs.toList.isEmpty && !usedUserSimp
+      let userMap ←
+        if useDefaultUser then withMainContext <| compileUserRules us
+        else pure {}
+      let mut fusedRes ← runFusedPass rmap userMap us h userRes.isSome trackUser usedUser
+      if fusedRes == some false && userRes.isSome && !userMap.isEmpty then
+        fusedRes ← runFusedPass rmap userMap us h false trackUser usedUser
+      match fusedRes with
+      | some true =>
+        changed := true
+        usedUserSimp := usedUserSimp || (← usedUser.get)
+      | some false => pure ()
+      | none =>
+        let mergedMap := mergeRuleTables userMap rmap
+        let mut first := true
+        for _ in [:16] do
+          if (← getUnsolvedGoals).isEmpty then break
+          let mut progress := false
+          if !first then
+            if (← runUserSimpStep us h) == some true then
+              progress := true; usedUserSimp := true
+          first := false
+          if !(← getUnsolvedGoals).isEmpty then
+            if ← runPass mergedMap h (some usedUser) then progress := true
+          if !progress then break
+          changed := true
+          usedUserSimp := usedUserSimp || (← usedUser.get)
+          if h.isNone && !(← getUnsolvedGoals).isEmpty then
+            if ← tryCloseRefl? (syntacticOnly := true) then break
+    if usedUserSimp then Core.setMessageLog ((← Core.getMessageLog) ++ msgs)
+  | none =>
+    if ← runPass rmap h then changed := true
+  if h.isNone && !(← getUnsolvedGoals).isEmpty then
+    if ← tryCloseRefl? then changed := true
+  unless changed do throwError "uc_norm: made no progress"
+
 /-- Normalize UC machine stepping and monad expressions (`Machine.runFrom`, `Machine.closeEval`,
 `Machine.closeProgram`, `liftNet`, `liftParty`, `StateT.run`, `ProbOracleComp.sample`, `PMF`)
 under `.default` state-type transparency, with optional `[d₁, …]` simplification and `at h`. -/
 syntax (name := ucNorm) "uc_norm" (" [" simpLemma,* "]")? (" at " ident)? : tactic
 
+/-- Like `uc_norm`, but also applies user-supplied `[d₁, …]` equation/iff rules under `Pat`-guarded
+`.default` transparency (eliminating `erw` on `def`-wrapped machine state types). -/
+syntax (name := ucNormDefault) "uc_norm!" (" [" simpLemma,* "]")? (" at " ident)? : tactic
+
 elab_rules : tactic
-  | `(tactic| uc_norm $[[$args,*]]? $[at $h]?) => Tactic.focus do
-    let rmap ← getRuleTable
-    let userSimp? ← elabUserSimp? args
-    let mut changed := false
-    let mut usedUserSimp := false
-    match userSimp? with
-    | some (us, msgs) =>
-      let userRes ← runUserSimpStep us h
-      if userRes == some true then
-        changed := true; usedUserSimp := true
-      if !(← getUnsolvedGoals).isEmpty then
-        if h.isNone && changed then
-          if ← tryCloseRefl? (syntacticOnly := true) then
-            if usedUserSimp then Core.setMessageLog ((← Core.getMessageLog) ++ msgs)
-            return
-        let usedUser ← IO.mkRef usedUserSimp
-        let trackUser := !msgs.toList.isEmpty && !usedUserSimp
-        match ← runFusedPass rmap us h userRes.isSome trackUser usedUser with
-        | some true =>
-          changed := true
-          usedUserSimp := usedUserSimp || (← usedUser.get)
-        | some false => pure ()
-        | none =>
-          let mut first := true
-          for _ in [:16] do
-            if (← getUnsolvedGoals).isEmpty then break
-            let mut progress := false
-            if !first then
-              if (← runUserSimpStep us h) == some true then
-                progress := true; usedUserSimp := true
-            first := false
-            if !(← getUnsolvedGoals).isEmpty then
-              if ← runPass rmap h then progress := true
-            if !progress then break
-            changed := true
-            if h.isNone && !(← getUnsolvedGoals).isEmpty then
-              if ← tryCloseRefl? (syntacticOnly := true) then break
-      if usedUserSimp then Core.setMessageLog ((← Core.getMessageLog) ++ msgs)
-    | none =>
-      if ← runPass rmap h then changed := true
-    if h.isNone && !(← getUnsolvedGoals).isEmpty then
-      if ← tryCloseRefl? then changed := true
-    unless changed do throwError "uc_norm: made no progress"
+  | `(tactic| uc_norm $[[$args,*]]? $[at $h]?) => runUcNorm false args h
+  | `(tactic| uc_norm! $[[$args,*]]? $[at $h]?) => runUcNorm true args h
 
 end Cslib.Crypto.Protocols.UC.Norm
 

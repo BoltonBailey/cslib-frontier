@@ -11,10 +11,11 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -126,13 +127,7 @@ theorem closeTo_closeEval_runFrom_kernel (M₁ M₂ : Machine OracleSpec.empty E
     (fun q t => (closeProgram (M₁.handler q t)).eval)
     (fun q t => (closeProgram (M₂.handler q t)).eval)
     K Inv δ (fun q t ht a s' hx => ?_) (fun q t ht => ?_) prog hN s₁ hs
-  · have hL := closeEval_runFrom_eq_interpret M₁ prog s₁
-    have hR : ∀ s₂, closeEval (M₂.runFrom prog s₂) =
-        (OracleComp.interpret (m := StateT M₂.State PMF)
-          (fun q t => (closeProgram (M₂.handler q t)).eval) prog).run s₂ :=
-      fun s₂ => closeEval_runFrom_eq_interpret M₂ prog s₂
-    rw [hL]
-    simpa only [hR] using h
+  · simpa only [closeEval_runFrom_eq_interpret] using h
   · rcases q with k | q
     · change (a, s') ∈ (closeEval ((M₁.handler (.inl k)).run t)).support at hx
       supp_cases hx [closeEval_handler_coin M₁]
@@ -144,15 +139,9 @@ theorem closeTo_closeEval_runFrom_kernel (M₁ M₂ : Machine OracleSpec.empty E
             (K t).bind fun s₂ => closeEval ((M₂.handler (.inl k)).run s₂) := by
         simp only [closeEval_handler_coin M₁, closeEval_handler_coin M₂, pmf_norm]
         pmf_swap
-      change CloseTo
-        ((closeEval ((M₁.handler (.inl k)).run t)).bind fun y => (K y.2).map (y.1, ·))
-        ((K t).bind fun s₂ => closeEval ((M₂.handler (.inl k)).run s₂)) (((0 : ℕ) : ℝ≥0∞) * δ)
-      rw [hcomm, Nat.cast_zero, zero_mul]
-      exact CloseTo.refl _
-    · change CloseTo
-        ((closeEval ((M₁.handle q).run t)).bind fun y => (K y.2).map (y.1, ·))
-        ((K t).bind fun s₂ => closeEval ((M₂.handle q).run s₂)) (((1 : ℕ) : ℝ≥0∞) * δ)
-      rw [Nat.cast_one, one_mul]
+      simp only [Sum.elim_inl, Nat.cast_zero, zero_mul]
+      exact hcomm ▸ CloseTo.refl _
+    · simp only [Sum.elim_inr, Nat.cast_one, one_mul]
       exact step q t ht
 
 /-- **Approximate `δ`-kernel intertwining for `Machine.run`.** If in addition `M₁.init.eval.bind K`
@@ -251,9 +240,7 @@ private theorem closeEval_corruptRouter_inl_mem (C : Finset (Fin n))
     {i : Fin n} (hi : i ∈ C) (x : In) (s : P.State) :
     Machine.closeEval (((corruptRouter C P).handle (.inl (i, x))).run s) =
       PMF.pure (none, s) := by
-  dsimp only [corruptRouter]
-  simp only [hi, ↓reduceIte]
-  exact Machine.closeEval_pure _
+  uc_norm [corruptRouter_handle_inl_of_mem C P hi]
 
 private theorem keep_corruptRouter_of_keep (C : Finset (Fin n))
     (P₁ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
@@ -266,21 +253,18 @@ private theorem keep_corruptRouter_of_keep (C : Finset (Fin n))
     Inv y.2 := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
-    · rw [closeEval_corruptRouter_inl_mem C P₁ hi] at hy
-      erw [PMF.mem_support_pure_iff] at hy
-      cases hy
-      exact hs
-    · erw [corruptRouter_handle_inl_of_notMem C P₁ hi] at hy
+    · uc_norm [closeEval_corruptRouter_inl_mem C P₁ hi] at hy
+      exact (PMF.mem_support_pure_iff _ _).mp hy ▸ hs
+    · uc_norm [corruptRouter_handle_inl_of_notMem C P₁ hi] at hy
       exact keep (.inl (i, x)) s₁ hs ⟨y.1, y.2⟩ hy
   · by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem C P₁ hi, PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨r, hr, rfl⟩
+    · uc_norm [closeEval_corruptRouter_inr_inl_mem C P₁ hi] at hy
+      rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨r, hr, rfl⟩
       exact keep _ s₁ hs r hr
-    · erw [closeEval_corruptRouter_inr_inl_notMem C P₁ hi, PMF.mem_support_pure_iff] at hy
-      cases hy
-      exact hs
-  · erw [closeEval_corruptRouter_inr_inr C P₁ q, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, rfl⟩
+    · uc_norm [closeEval_corruptRouter_inr_inl_notMem C P₁ hi] at hy
+      exact (PMF.mem_support_pure_iff _ _).mp hy ▸ hs
+  · uc_norm [closeEval_corruptRouter_inr_inr C P₁ q] at hy
+    rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨r, hr, rfl⟩
     exact keep _ s₁ hs r hr
 
 private theorem corruptRouter_kernel_pure (C : Finset (Fin n))
@@ -293,10 +277,7 @@ private theorem corruptRouter_kernel_pure (C : Finset (Fin n))
     ((Machine.closeEval (((corruptRouter C P₁).handle q).run s₁)).bind
         fun y => (K y.2).map (y.1, ·)) =
       (K s₁).bind fun s₂ => Machine.closeEval (((corruptRouter C P₂).handle q).run s₂) := by
-  have hR' : ((K s₁).bind fun s₂ =>
-      Machine.closeEval (((corruptRouter C P₂).handle q).run s₂)) = (K s₁).map (x, ·) :=
-    congrArg (K s₁).bind (funext fun s₂ => hR s₂)
-  erw [hL, PMF.pure_bind, hR']
+  uc_norm! [hL, hR]
 
 private theorem corruptRouter_kernel_map (C : Finset (Fin n))
     (P₁ P₂ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
@@ -314,17 +295,8 @@ private theorem corruptRouter_kernel_map (C : Finset (Fin n))
         fun p => (f p.1, p.2)) ∧
       (((K s₁).bind fun s₂ => Machine.closeEval (((corruptRouter C P₂).handle q').run s₂)) =
         ((K s₁).bind fun s₂ => Machine.closeEval ((P₂.handle q).run s₂)).map
-          fun p => (f p.1, p.2)) := by
-  refine ⟨?_, ?_⟩
-  · erw [hL, PMF.bind_map, PMF.map_bind]
-    simp only [Function.comp_def, PMF.map_comp]
-    rfl
-  · have hR' : ((K s₁).bind fun s₂ =>
-        Machine.closeEval (((corruptRouter C P₂).handle q').run s₂)) =
-        (K s₁).bind fun s₂ =>
-          (Machine.closeEval ((P₂.handle q).run s₂)).map fun p => (f p.1, p.2) :=
-      congrArg (K s₁).bind (funext fun s₂ => hR s₂)
-    erw [hR', PMF.map_bind]
+          fun p => (f p.1, p.2)) :=
+  ⟨by uc_norm! [hL], by uc_norm! [hR]⟩
 
 /-- Static-corruption routing `corruptRouter C` preserves approximate `δ`-kernel intertwining. -/
 theorem closeTo_closeEval_corruptRouter_kernel (C : Finset (Fin n))
@@ -345,24 +317,21 @@ theorem closeTo_closeEval_corruptRouter_kernel (C : Finset (Fin n))
         (closeEval_corruptRouter_inl_mem C P₁ hi x s₁)
         (fun s₂ => closeEval_corruptRouter_inl_mem C P₂ hi x s₂)]
       exact (CloseTo.refl _).mono zero_le
-    · erw [corruptRouter_handle_inl_of_notMem C P₁ hi,
-        corruptRouter_handle_inl_of_notMem C P₂ hi]
+    · uc_norm [corruptRouter_handle_inl_of_notMem C _ hi]
       exact step _ s₁ hs
   · by_cases hi : i ∈ C
     · obtain ⟨hL, hR⟩ := corruptRouter_kernel_map C P₁ P₂ K s₁ (.inr (.inl (i, x))) (.inl (i, x))
         (Sum.inl (β := NetR)) (closeEval_corruptRouter_inr_inl_mem C P₁ hi x s₁)
         (fun s₂ => closeEval_corruptRouter_inr_inl_mem C P₂ hi x s₂)
-      erw [hL, hR]
-      exact (step (.inl (i, x)) s₁ hs).map _
-    · erw [corruptRouter_kernel_pure C P₁ P₂ K s₁ (.inr (.inl (i, x))) (Sum.inl none)
+      exact hL.symm ▸ hR.symm ▸ (step (.inl (i, x)) s₁ hs).map _
+    · rw [corruptRouter_kernel_pure C P₁ P₂ K s₁ (.inr (.inl (i, x))) (Sum.inl none)
         (closeEval_corruptRouter_inr_inl_notMem C P₁ hi x s₁)
         (fun s₂ => closeEval_corruptRouter_inr_inl_notMem C P₂ hi x s₂)]
       exact (CloseTo.refl _).mono zero_le
   · obtain ⟨hL, hR⟩ := corruptRouter_kernel_map C P₁ P₂ K s₁ (.inr (.inr q)) (.inr q)
       (Sum.inr (α := Option Out)) (closeEval_corruptRouter_inr_inr C P₁ q s₁)
       (fun s₂ => closeEval_corruptRouter_inr_inr C P₂ q s₂)
-    erw [hL, hR]
-    exact (step (.inr q) s₁ hs).map _
+    exact hL.symm ▸ hR.symm ▸ (step (.inr q) s₁ hs).map _
 
 private theorem eq_closeEval_corruptRouter_kernel (C : Finset (Fin n))
     (P₁ P₂ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
@@ -373,29 +342,9 @@ private theorem eq_closeEval_corruptRouter_kernel (C : Finset (Fin n))
     (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s₁ : P₁.State) (hs : Inv s₁) :
     ((Machine.closeEval (((corruptRouter C P₁).handle q).run s₁)).bind
         fun y => (K y.2).map (y.1, ·)) =
-      (K s₁).bind fun s₂ => Machine.closeEval (((corruptRouter C P₂).handle q).run s₂) := by
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
-  · by_cases hi : i ∈ C
-    · exact corruptRouter_kernel_pure C P₁ P₂ K s₁ (.inl (i, x)) none
-        (closeEval_corruptRouter_inl_mem C P₁ hi x s₁)
-        (fun s₂ => closeEval_corruptRouter_inl_mem C P₂ hi x s₂)
-    · erw [corruptRouter_handle_inl_of_notMem C P₁ hi,
-        corruptRouter_handle_inl_of_notMem C P₂ hi]
-      exact step _ s₁ hs
-  · by_cases hi : i ∈ C
-    · obtain ⟨hL, hR⟩ := corruptRouter_kernel_map C P₁ P₂ K s₁ (.inr (.inl (i, x))) (.inl (i, x))
-        (Sum.inl (β := NetR)) (closeEval_corruptRouter_inr_inl_mem C P₁ hi x s₁)
-        (fun s₂ => closeEval_corruptRouter_inr_inl_mem C P₂ hi x s₂)
-      erw [hL, hR]
-      exact congrArg (PMF.map _) (step (.inl (i, x)) s₁ hs)
-    · exact corruptRouter_kernel_pure C P₁ P₂ K s₁ (.inr (.inl (i, x))) (Sum.inl none)
-        (closeEval_corruptRouter_inr_inl_notMem C P₁ hi x s₁)
-        (fun s₂ => closeEval_corruptRouter_inr_inl_notMem C P₂ hi x s₂)
-  · obtain ⟨hL, hR⟩ := corruptRouter_kernel_map C P₁ P₂ K s₁ (.inr (.inr q)) (.inr q)
-      (Sum.inr (α := Option Out)) (closeEval_corruptRouter_inr_inr C P₁ q s₁)
-      (fun s₂ => closeEval_corruptRouter_inr_inr C P₂ q s₂)
-    erw [hL, hR]
-    exact congrArg (PMF.map _) (step (.inr q) s₁ hs)
+      (K s₁).bind fun s₂ => Machine.closeEval (((corruptRouter C P₂).handle q).run s₂) :=
+  eq_of_closeTo_zero <| closeTo_closeEval_corruptRouter_kernel C P₁ P₂ Inv K
+    (fun q' s₁' hs' => step q' s₁' hs' ▸ CloseTo.refl _) q s₁ hs
 
 /-- **Exact (`0`-error) UC dummy-adversary `Game.IndistinguishableWithin` transfer:** protocols
 related by an exact state kernel on an invariant `Inv` are `0`-indistinguishable in `ucDummyGame`
@@ -599,24 +548,20 @@ theorem closeTo_kernelAmp_step (L : ℕ) (s₁ : Unit) :
       ((Machine.closeEval ((kernelAmpLeft.handle ()).run s₁)).bind
         fun y => (kernelAmpKernel L y.2).map (y.1, ·)) =
       (PMF.pure false).bind fun b => (PMF.uniformOfFintype (Fin (2 ^ L))).map (b, ·) := by
-    rw [closeEval_kernelAmpLeft_handle]
-    erw [PMF.pure_bind]
-    simp only [kernelAmpKernel, PMF.pure_bind]
+    uc_norm [closeEval_kernelAmpLeft_handle, kernelAmpKernel]
   have hR :
       ((kernelAmpKernel L s₁).bind fun s₂ =>
         Machine.closeEval (((kernelAmpRight L).handle ()).run s₂)) =
       ((PMF.uniformOfFintype (Fin (2 ^ L))).map fun s => decide (s = 0)).bind
         fun b => (PMF.uniformOfFintype (Fin (2 ^ L))).map (b, ·) := by
-    dsimp only [kernelAmpKernel]
-    erw [PMF.bind_congr_on_support _ _ _ fun s₂ _ => closeEval_kernelAmpRight_handle L s₂]
-    simp only [PMF.bind_map]
-    pmf_swap
-  erw [hL, hR]
-  refine CloseTo.bind_left (CloseTo.symm (closeTo_pure_iff.mpr ?_)) _
-  have hcompl : ({false}ᶜ : Set Bool) = {true} := by ext b; cases b <;> simp
-  rw [hcompl, PMF.toOuterMeasure_apply_singleton, PMF.map_decide_eq_apply_true,
-    PMF.uniformOfFintype_apply, Fintype.card_fin, one_div,
-    ENNReal.coe_inv (pow_ne_zero L (by norm_num)), ENNReal.coe_pow, ENNReal.coe_ofNat]
+    uc_norm [kernelAmpKernel, closeEval_kernelAmpRight_handle]
+  refine hL.symm ▸ hR.symm ▸ CloseTo.bind_left (CloseTo.symm (closeTo_pure_iff.mpr ?_)) _
+  rw [show ({false}ᶜ : Set Bool) = {true} by
+      ext b
+      cases b <;> simp,
+    PMF.toOuterMeasure_apply_singleton, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
+    Fintype.card_fin, one_div, ENNReal.coe_inv (pow_ne_zero L (by norm_num)), ENNReal.coe_pow,
+    ENNReal.coe_ofNat]
   push_cast
   rfl
 
@@ -626,11 +571,7 @@ private theorem eval_runFrom_kernelAmpDist_succ
       (Machine.closeEval ((M.handle ()).run s)).bind fun x =>
         ((Machine.closeEval (M.runFrom (kernelAmpDist q) x.2)).map Prod.fst).map (x.1 || ·) := by
   dsimp only [kernelAmpDist]
-  erw [Machine.runFrom_bind, Machine.runFrom_query]
-  simp only [bind_pure_comp, Machine.runFrom_map, Machine.closeEval_bind, PMF.map_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-  rw [Machine.closeEval_map, PMF.map_comp, PMF.map_comp]
-  rfl
+  uc_norm
 
 private theorem eval_kernelAmpLeft_eq_pure_false (q : ℕ) :
     (kernelAmpLeft.run (kernelAmpDist q)).eval = PMF.pure false := by
@@ -640,59 +581,31 @@ private theorem eval_kernelAmpLeft_eq_pure_false (q : ℕ) :
     induction q with
     | zero =>
       intro s
-      dsimp only [kernelAmpDist]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      uc_norm [kernelAmpDist]
     | succ q ih =>
       intro s
-      rw [eval_runFrom_kernelAmpDist_succ kernelAmpLeft q s, closeEval_kernelAmpLeft_handle]
-      erw [PMF.pure_bind]
-      rw [ih s, PMF.pure_map, Bool.false_or]
+      uc_norm! [eval_runFrom_kernelAmpDist_succ, closeEval_kernelAmpLeft_handle, ih s]
+  have hinit : kernelAmpLeft.init = pure () := rfl
   rw [Machine.eval_run_eq_bind_closeEval]
-  change (ProbComp.eval (pure ())).bind _ = _
-  rw [ProbComp.eval_pure]
-  erw [PMF.pure_bind]
-  exact hrun ()
+  uc_norm [hinit, hrun ()]
 
 private theorem eval_kernelAmpRight_apply_false (L q : ℕ) :
     ((kernelAmpRight L).run (kernelAmpDist q)).eval false =
       (((1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ L) ^ q : ℝ≥0) : ℝ≥0∞) := by
+  have hinit : (kernelAmpRight L).init = ProbComp.uniform (Fin (2 ^ L)) := rfl
   induction q with
   | zero =>
     rw [Machine.eval_run_eq_bind_closeEval]
-    have hz : ∀ s : Fin (2 ^ L),
-        (Machine.closeEval ((kernelAmpRight L).runFrom (kernelAmpDist 0) s)).map Prod.fst =
-          PMF.pure false := fun s => by
-      dsimp only [kernelAmpDist]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    erw [Probability.PMF.bind_congr_on_support _ _ _ fun s _ => hz s]
-    dsimp only [kernelAmpRight]
-    simp [PMF.bind_const]
+    uc_norm [kernelAmpDist, hinit, PMF.bind_const]
+    simp
   | succ q ih =>
     have hL :
         ((kernelAmpRight L).run (kernelAmpDist (q + 1))).eval =
           ((PMF.uniformOfFintype (Fin (2 ^ L))).map fun s => decide (s = 0)).bind
             fun b => ((kernelAmpRight L).run (kernelAmpDist q)).eval.map (b || ·) := by
       rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-      have hstep : ∀ s : Fin (2 ^ L),
-          (Machine.closeEval ((kernelAmpRight L).runFrom (kernelAmpDist (q + 1)) s)).map
-              Prod.fst =
-            (PMF.uniformOfFintype (Fin (2 ^ L))).bind fun next =>
-              ((Machine.closeEval ((kernelAmpRight L).runFrom (kernelAmpDist q) next)).map
-                Prod.fst).map (decide (s = 0) || ·) := fun s => by
-        rw [eval_runFrom_kernelAmpDist_succ (kernelAmpRight L) q s,
-          closeEval_kernelAmpRight_handle L s]
-        erw [PMF.bind_map]
-        rfl
-      erw [Probability.PMF.bind_congr_on_support _ _ _ fun s _ => hstep s]
-      dsimp only [kernelAmpRight]
-      simp only [ProbComp.eval_uniform, PMF.bind_map, PMF.map_bind]
-      pmf_swap
-    have hfalse :
-        ((kernelAmpRight L).run (kernelAmpDist (q + 1))).eval false =
-          ((PMF.uniformOfFintype (Fin (2 ^ L))).map fun s => decide (s = 0)) false *
-            ((kernelAmpRight L).run (kernelAmpDist q)).eval false := by
-      rw [hL, PMF.bind_apply, tsum_bool]
-      simp [PMF.map_apply]
+      uc_norm! [hinit, eval_runFrom_kernelAmpDist_succ, closeEval_kernelAmpRight_handle,
+        ProbComp.eval_uniform]
     have hp :
         ((PMF.uniformOfFintype (Fin (2 ^ L))).map fun s => decide (s = 0)) false =
           (((1 : ℝ≥0) - 1 / (2 : ℝ≥0) ^ L : ℝ≥0) : ℝ≥0∞) := by
@@ -703,7 +616,8 @@ private theorem eval_kernelAmpRight_apply_false (L q : ℕ) :
       rw [ENNReal.coe_sub, ENNReal.coe_one, one_div,
         ENNReal.coe_inv (pow_ne_zero L (by norm_num)), ENNReal.coe_pow, ENNReal.coe_ofNat]
       exact ENNReal.eq_sub_of_add_eq (by simp) (by rwa [add_comm] at hsum)
-    rw [hfalse, hp, ih, ← ENNReal.coe_mul, ← pow_succ']
+    rw [hL, PMF.bind_apply, tsum_bool]
+    simp [PMF.map_apply, hp, ih, ← pow_succ']
 
 /-- **Per-step `q * δ` amplification sharpness:** `kernelAmpDist q` distinguishes `kernelAmpLeft`
 and `kernelAmpRight L` in `q` queries with exact advantage `1 - (1 - 1 / 2 ^ L) ^ q`. -/
@@ -733,24 +647,17 @@ private theorem eval_kernelAmpDist_one_eq_pure_true
     (hinit : M.init.eval = PMF.pure s₀)
     (hstep : Machine.closeEval ((M.handle ()).run s₀) = PMF.pure (true, s₁)) :
     (M.run (kernelAmpDist 1)).eval = PMF.pure true := by
-  rw [Machine.eval_run_eq_bind_closeEval, hinit]
-  erw [PMF.pure_bind, eval_runFrom_kernelAmpDist_succ M 0 s₀, hstep, PMF.pure_bind]
-  dsimp only [kernelAmpDist]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-  rfl
-
-private theorem eval_kernelMismatchRight_eq_pure_true :
-    (kernelMismatchRight.run (kernelAmpDist 1)).eval = PMF.pure true :=
-  eval_kernelAmpDist_one_eq_pure_true kernelMismatchRight
-    (ProbComp.eval_pure false) (Machine.closeEval_pure (true, false))
+  rw [Machine.eval_run_eq_bind_closeEval]
+  uc_norm [hinit, eval_runFrom_kernelAmpDist_succ, hstep, kernelAmpDist]
 
 /-- **`1`-query `= 1` step-mismatch sharpness:** when initial alignment holds (`0` error) but
 step alignment fails, `kernelAmpDist 1` achieves exact distinguishing advantage `1`. -/
 theorem advantage_kernelMismatch_eq_one :
     Game.advantage (kernelAmpLeft.run (kernelAmpDist 1)).eval
       (kernelMismatchRight.run (kernelAmpDist 1)).eval = 1 := by
-  simp [eval_kernelAmpLeft_eq_pure_false, eval_kernelMismatchRight_eq_pure_true,
-    Game.advantage, Game.succProbability]
+  rw [eval_kernelAmpLeft_eq_pure_false, eval_kernelAmpDist_one_eq_pure_true kernelMismatchRight
+    (ProbComp.eval_pure false) (Machine.closeEval_pure (true, false))]
+  simp [Game.advantage, Game.succProbability]
 
 /-- Counterexample machine for `1`-query initial-state mismatch: satisfies exact `0`-error step
 intertwining with `kernelAmpLeft` along `K := fun _ => PMF.pure false`, but initializes at
@@ -767,23 +674,16 @@ theorem kernelInitMismatch_step_eq (s₁ : Unit) :
         fun y => (PMF.pure false).map (y.1, ·)) =
       (PMF.pure false).bind fun s₂ =>
         Machine.closeEval ((kernelInitMismatchRight.handle ()).run s₂) := by
-  change (Machine.closeEval (pure (false, s₁))).bind _ =
-    (PMF.pure false).bind fun s₂ => Machine.closeEval (pure (s₂, s₂))
-  rw [Machine.closeEval_pure, PMF.pure_bind, Machine.closeEval_pure]
-  erw [PMF.pure_bind, PMF.pure_map]
-
-private theorem eval_kernelInitMismatchRight_eq_pure_true :
-    (kernelInitMismatchRight.run (kernelAmpDist 1)).eval = PMF.pure true :=
-  eval_kernelAmpDist_one_eq_pure_true kernelInitMismatchRight
-    (ProbComp.eval_pure true) (Machine.closeEval_pure (true, true))
+  uc_norm [kernelAmpLeft, kernelInitMismatchRight, StateT.run]
 
 /-- **`1`-query `= 1` init-mismatch sharpness:** even when step alignment holds with `0` error, a
 mismatched initial kernel gives `1`-query distinguishing advantage `1`. -/
 theorem advantage_kernelInitMismatch_eq_one :
     Game.advantage (kernelAmpLeft.run (kernelAmpDist 1)).eval
       (kernelInitMismatchRight.run (kernelAmpDist 1)).eval = 1 := by
-  simp [eval_kernelAmpLeft_eq_pure_false, eval_kernelInitMismatchRight_eq_pure_true,
-    Game.advantage, Game.succProbability]
+  rw [eval_kernelAmpLeft_eq_pure_false, eval_kernelAmpDist_one_eq_pure_true kernelInitMismatchRight
+    (ProbComp.eval_pure true) (Machine.closeEval_pure (true, true))]
+  simp [Game.advantage, Game.succProbability]
 
 end Sharpness
 

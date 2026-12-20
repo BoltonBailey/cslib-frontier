@@ -427,19 +427,20 @@ theorem corruptRouter_invariant_of_mem_support_runFrom {α : Type} (C : Finset (
   intro q s' y _ hy
   rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | bq⟩
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem C P hi, StateT.run_pure,
-        Machine.mem_support_closeEval_pure] at hy
-      subst hy; exact hrefl s'
+    · rw [corruptRouter_handle_inl_of_mem C P hi, StateT.run_pure, Machine.closeEval_pure] at hy
+      supp_cases hy
+      exact hrefl s'
     · rw [corruptRouter_handle_inl_of_notMem C P hi] at hy
       exact hsingle (.inl (i, inp)) s' y hy
   · by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem C P hi, PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨r, hr, rfl⟩
+    · rw [closeEval_corruptRouter_inr_inl_mem C P hi inp s'] at hy
+      supp_cases hy with ⟨r, hr, rfl⟩
       exact hsingle (.inl (i, inp)) s' r hr
-    · erw [closeEval_corruptRouter_inr_inl_notMem C P hi, PMF.mem_support_pure_iff] at hy
-      subst hy; exact hrefl s'
-  · erw [closeEval_corruptRouter_inr_inr, PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨r, hr, rfl⟩
+    · rw [closeEval_corruptRouter_inr_inl_notMem C P hi inp s'] at hy
+      supp_cases hy
+      exact hrefl s'
+  · rw [closeEval_corruptRouter_inr_inr C P bq s'] at hy
+    supp_cases hy with ⟨r, hr, rfl⟩
     exact hsingle (.inr bq) s' r hr
 
 /-- A program calling only the network port, as a program calling the ports of a protocol. -/
@@ -549,15 +550,12 @@ theorem closeEval_ideal_queryNet_inl {BackQ BackR : Type}
         (((F.onInput i x).run sF).eval).map fun (r, sF') => ((.inl r), sF')
       else
         PMF.pure (.inl none, sF) := by
-  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-    (ProbOracleComp.query (.inr (.inl (i, x)))) sF) = _
-  erw [Machine.runFrom_query]
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte]
-    exact (closeEval_corruptRouter_inr_inl_mem C (F.toProtocol κ C) hi x sF).trans
+  refine (congrArg Machine.closeEval (Machine.runFrom_query (corruptRouter C (F.toProtocol κ C))
+    (.inr (.inl (i, x))) sF)).trans ?_
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+  · exact (closeEval_corruptRouter_inr_inl_mem C (F.toProtocol κ C) hi x sF).trans
       (congrArg (PMF.map _) (Machine.closeEval_sample ((F.onInput i x).run sF)))
-  · simp only [hi, ↓reduceIte]
-    exact closeEval_corruptRouter_inr_inl_notMem C (F.toProtocol κ C) hi x sF
+  · exact closeEval_corruptRouter_inr_inl_notMem C (F.toProtocol κ C) hi x sF
 
 /-- Library infrastructure (no cited result): evaluating an adversary-routed backdoor query
 `queryNet (.inr q)` against `corruptRouter C (F.toProtocol κ C)` runs `F.onBackdoor q` and wraps
@@ -569,11 +567,11 @@ theorem closeEval_ideal_queryNet_inr {BackQ BackR : Type}
       (Machine.liftRightProgram (partySpec n In Out)
         (queryNet (NetQ := RoutedNetQ n In BackQ) (NetR := RoutedNetR Out BackR)
           (.inr q))) sF) =
-      (((F.onBackdoor q).run sF).eval).map fun (r, sF') => ((.inr r), sF') := by
-  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
-    (ProbOracleComp.query (.inr (.inr q))) sF) = _
-  erw [Machine.runFrom_query, closeEval_corruptRouter_inr_inr]
-  exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onBackdoor q).run sF))
+      (((F.onBackdoor q).run sF).eval).map fun (r, sF') => ((.inr r), sF') :=
+  (congrArg Machine.closeEval
+    (Machine.runFrom_query (corruptRouter C (F.toProtocol κ C)) (.inr (.inr q)) sF)).trans <|
+    (closeEval_corruptRouter_inr_inr C (F.toProtocol κ C) q sF).trans
+      (congrArg (PMF.map _) (Machine.closeEval_sample ((F.onBackdoor q).run sF)))
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
 adversary's activations call the network port. -/
@@ -595,32 +593,24 @@ theorem queriesSatisfy_liftAdversary_runFrom
     OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) P)
       ((liftAdversary (n := n) (In := In) (Out := Out) A).runFrom prog sA) := by
   induction prog using OracleComp.induction generalizing sA with
-  | pure a =>
-    erw [Machine.runFrom_pure]
-    exact OracleComp.QueriesSatisfy.pure _
+  | pure a => exact (Machine.runFrom_pure ..).symm ▸ .pure _
   | query_bind q cont ih =>
-    erw [OracleComp.QueriesSatisfy.liftBind_iff] at hprog
-    rcases hprog with ⟨hq, hcont⟩
-    erw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
-    refine OracleComp.QueriesSatisfy.bind ?_ fun p => ih p.1 (by simpa using hcont p.1) p.2
+    have ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    rw [PFunctor.FreeM.bind_eq_bind]
+    refine (Machine.runFrom_bind (liftAdversary A) (OracleComp.query q) cont sA).symm ▸
+      OracleComp.QueriesSatisfy.bind ?_ fun p => ih p.1 (by simpa using hcont p.1) p.2
     rcases q with k | (⟨i, x⟩ | a)
-    · dsimp only [Machine.runFrom, liftAdversary, Machine.liftRight]
-      change OracleComp.QueriesSatisfy _ ((fun a => (a, sA)) <$> OracleComp.query (Sum.inl k))
-      rw [OracleComp.queriesSatisfy_map_iff]
-      exact OracleComp.QueriesSatisfy.query trivial
-    · erw [Machine.runFrom_query]
-      change OracleComp.QueriesSatisfy _
-        ((fun r => (r, sA)) <$> OracleComp.query (Sum.inr (Sum.inl (i, x))))
-      rw [OracleComp.queriesSatisfy_map_iff]
-      exact OracleComp.QueriesSatisfy.query (hparty (i, x) hq)
-    · erw [Machine.runFrom_query]
-      change OracleComp.QueriesSatisfy _
-        (Machine.liftRightProgram (partySpec n In Out) ((A.handle a).run sA))
-      refine OracleComp.IsCostBounded.interpret (cost := fun _ => 0) (fun q' => ?_)
-        (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) _)
-      rcases q' with k | q'
-      · exact OracleComp.QueriesSatisfy.query trivial
-      · exact OracleComp.QueriesSatisfy.query (hnet q')
+    · exact (OracleComp.queriesSatisfy_map_iff (fun r => (r, sA))
+        (OracleComp.query (Sum.inl k))).mpr (.query trivial)
+    · exact (Machine.runFrom_query (liftAdversary A) (.inl (i, x)) sA).symm ▸
+        (OracleComp.queriesSatisfy_map_iff (fun r => (r, sA))
+          (OracleComp.query (Sum.inr (Sum.inl (i, x))))).mpr (.query (hparty (i, x) hq))
+    · exact (Machine.runFrom_query (liftAdversary A) (.inr a) sA).symm ▸
+        OracleComp.IsCostBounded.interpret (cost := fun _ => 0)
+          (fun
+            | .inl _ => OracleComp.QueriesSatisfy.query trivial
+            | .inr q' => OracleComp.QueriesSatisfy.query (hnet q'))
+          (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) _)
 
 /-- The closed system the environment talks to: the adversary in front of the corruption-routed
 protocol. -/
@@ -694,28 +684,22 @@ theorem execMachine_invariant_of_mem_support_runFrom {α : Type}
     (st₀ : (execMachine π A κ C).State) {a : α} {st₁ : (execMachine π A κ C).State}
     (hx : (a, st₁) ∈ (Machine.closeEval ((execMachine π A κ C).runFrom prog st₀)).support) :
     R st₀.2 st₁.2 := by
-  let M := execMachine π A κ C
-  let Rel : M.State → M.State → Prop := fun a b => R a.2 b.2
-  refine Machine.mem_support_closeEval_runFrom_invariant M (fun _ => True) Rel
-    (fun st => hrefl st.2) (fun h₁ h₂ => htrans h₁ h₂) prog
+  refine Machine.mem_support_closeEval_runFrom_invariant (execMachine π A κ C) (fun _ => True)
+    (fun a b => R a.2 b.2) (fun st => hrefl st.2) (fun h₁ h₂ => htrans h₁ h₂) prog
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) st₀ hx
-    (fun q ⟨sA', sP'⟩ y _ hy => ?_)
+    (fun q st y _ hy => ?_)
   rcases q with ⟨i, inp⟩ | a
   · by_cases hi : i ∈ C
-    · erw [execMachine_handle_inl_of_mem π A κ C hi, StateT.run_pure,
-        Machine.mem_support_closeEval_pure] at hy
-      subst hy
-      exact hrefl sP'
-    · erw [execMachine_handle_inl_of_notMem π A κ C hi, Machine.mem_support_closeEval_map] at hy
-      rcases hy with ⟨r, hr, rfl⟩
-      exact hsingle (.inl (i, inp)) sP' r hr
-  · erw [execMachine_handle_inr, Machine.mem_support_closeEval_map] at hy
-    rcases hy with ⟨⟨⟨r, sA''⟩, sP''⟩, hz, hy⟩
-    have hp := congrArg Prod.snd hy
-    dsimp only at hp
-    rw [← hp]
+    · rw [execMachine_handle_inl_of_mem π A κ C hi, StateT.run_pure, Machine.closeEval_pure] at hy
+      supp_cases hy
+      exact hrefl st.2
+    · rw [execMachine_handle_inl_of_notMem π A κ C hi, Machine.closeEval_map] at hy
+      supp_cases hy with ⟨r, hr, rfl⟩
+      exact hsingle (.inl (i, inp)) st.2 r hr
+  · rw [execMachine_handle_inr, Machine.closeEval_map] at hy
+    supp_cases hy with ⟨⟨⟨_, _⟩, _⟩, hz, rfl⟩
     exact corruptRouter_invariant_of_mem_support_runFrom C (π κ C) R hrefl
-      (fun h₁ h₂ => htrans h₁ h₂) hsingle (liftNet (((A κ C).handle a).run sA')) sP' hz
+      (fun h₁ h₂ => htrans h₁ h₂) hsingle (liftNet (((A κ C).handle a).run st.1)) st.2 hz
 
 /-- The UC execution experiment: the environment's output bit when it interacts with protocol `π`
 and adversary `A`, with corrupted parties `C`, security parameter `κ` and auxiliary input `z`. -/
@@ -790,27 +774,22 @@ private theorem corruptRouter_ideal_inr_mapState {n : ℕ} {In Out BackQ BackR :
     ((corruptRouter C (F.toProtocol κ C)).handle (.inr q)).run (mapState s) =
       Prod.map _root_.id mapState <$>
         ((corruptRouter C (F.toProtocol κ C)).handle (.inr q)).run s := by
-  have hcomm {γ : Type} (wrap : γ → RoutedNetR Out BackR) {m₁ m₂ : ProbComp (γ × F.State)}
-      (hm : m₁ = (fun p => (p.1, mapState p.2)) <$> m₂) :
-      (fun p : γ × F.State => (wrap p.1, p.2)) <$>
-          ProbOracleComp.sample (spec := OracleSpec.empty) m₁ =
-        Prod.map _root_.id mapState <$>
-          ((fun p : γ × F.State => (wrap p.1, p.2)) <$>
-            ProbOracleComp.sample (spec := OracleSpec.empty) m₂) := by
-    rw [hm, ProbOracleComp.sample_map, Functor.map_map, Functor.map_map]
-    rfl
   rcases q with ⟨j, x⟩ | bq
   · by_cases hj : j ∈ C
     · simp only [corruptRouter, routeNet_inl, hj, ↓reduceIte, IdealFunctionality.toProtocol]
       rw [StateT.run_map, StateT.run_map]
-      dsimp only [StateT.run]
-      exact hcomm Sum.inl (by simpa [StateT.run, hC j hj] using hIn j x s)
+      dsimp only [StateT.run] at hIn ⊢
+      rw [show F.onInput j x (mapState s) = (fun p => (p.1, mapState p.2)) <$> F.onInput j x s by
+        simpa [hC j hj] using hIn j x s]
+      simp only [ProbOracleComp.sample_map, Functor.map_map]
+      rfl
     · simp only [corruptRouter, routeNet_inl, hj, ↓reduceIte]
       rfl
   · simp only [corruptRouter, routeNet_inr, IdealFunctionality.toProtocol]
     rw [StateT.run_map, StateT.run_map]
-    dsimp only [StateT.run]
-    exact hcomm Sum.inr (by simpa [StateT.run] using hBack bq s)
+    dsimp only [StateT.run] at hBack ⊢
+    rw [hBack bq s, ProbOracleComp.sample_map, Functor.map_map, Functor.map_map]
+    rfl
 
 private theorem execMachine_ideal_handle_inr_mapState
     {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type}
@@ -832,13 +811,14 @@ private theorem execMachine_ideal_handle_inr_mapState
   let Mnet : Machine OracleSpec.empty
       (netSpec (RoutedNetQ n In BackQ) (RoutedNetR Out BackR)) :=
     { State := F.State, init := F.init κ C, handle := fun q => Rnet.handle (.inr q) }
-  have hliftId := runFrom_liftNet_map_state Rnet Mnet _root_.id
-    (fun q s => by erw [Prod.map_id, id_map]; rfl) (((A κ C).handle a).run sA₂) sF₂
-  erw [Prod.map_id, id_map] at hliftId
-  erw [runFrom_liftNet_map_state Rnet Mnet mapState
+  have hliftId : Rnet.runFrom (liftNet (((A κ C).handle a).run sA₂)) sF₂ =
+      Mnet.runFrom (((A κ C).handle a).run sA₂) sF₂ :=
+    (runFrom_liftNet_map_state Rnet Mnet _root_.id
+      (fun _ _ => (id_map _).symm) (((A κ C).handle a).run sA₂) sF₂).trans (id_map _)
+  exact (runFrom_liftNet_map_state Rnet Mnet mapState
     (corruptRouter_ideal_inr_mapState F κ C σ hC mapState hIn hBack)
-    (((A κ C).handle a).run sA₂) sF₂, hliftId]
-  rfl
+    (((A κ C).handle a).run sA₂) sF₂).trans
+      (congrArg (Prod.map _root_.id mapState <$> ·) hliftId.symm)
 
 private theorem execMachine_ideal_runFrom_permute {n : ℕ} {In Out BackQ BackR AdvQ AdvR α β : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
@@ -866,51 +846,53 @@ private theorem execMachine_ideal_runFrom_permute {n : ℕ} {In Out BackQ BackR 
           prog)
         (sA, mapState sF) >>= f) =
       ((execMachine F.toProtocol A κ C).runFrom prog (sA, sF) >>= g) := by
-  let M := execMachine F.toProtocol A κ C
   let permQ : (q : (Fin n × In) ⊕ AdvQ) →
       ProbOracleComp (execSpec n In Out AdvQ AdvR) (execSpec n In Out AdvQ AdvR q)
     | .inl (i, x) => ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR) (.inl (σ i, x))
     | .inr a => ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR) (.inr a)
-  let Rel : M.State → M.State → Prop := fun st₁ st₂ => st₁.1 = st₂.1 ∧ st₁.2 = mapState st₂.2
-  have hinter := Machine.runFrom_interpret_intertwine M M permQ ProbOracleComp.query
-    (fun _ => True) Rel prog
+  have hinter := Machine.runFrom_interpret_intertwine
+    (execMachine F.toProtocol A κ C) (execMachine F.toProtocol A κ C)
+    permQ ProbOracleComp.query (fun _ => True)
+    (fun st₁ st₂ => st₁.1 = st₂.1 ∧ st₁.2 = mapState st₂.2) prog
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
     (sA, mapState sF) (sA, sF) ⟨rfl, rfl⟩ f g
-    (fun a ⟨sA₁, sF₁⟩ ⟨sA₂, sF₂⟩ ⟨h1, h2⟩ => by
-      dsimp only at h1 h2
-      rw [h1, h2]
-      exact hfg a _ _)
-    (fun q ⟨sA₁, sF₁⟩ ⟨sA₂, sF₂⟩ k₁ k₂ _ ⟨h1, h2⟩ hcont => by
-      dsimp only at h1 h2
-      rw [h1, h2]
+    (fun a s₁ s₂ ⟨h1, h2⟩ =>
+      (Prod.ext h1 h2 : s₁ = (s₂.1, mapState s₂.2)).symm ▸ hfg a s₂.1 s₂.2)
+    (fun q st₁ st₂ k₁ k₂ _ ⟨h1, h2⟩ hcont => by
       rcases q with ⟨i, x⟩ | a <;> dsimp only [permQ]
-      · erw [Machine.runFrom_query, Machine.runFrom_query]
+      · rw [Machine.runFrom_query, Machine.runFrom_query]
         by_cases hi : i ∈ C
-        · have hσi : σ i ∈ C := (mem_corrupt_iff_of_fix hC i).mpr hi
-          erw [execMachine_handle_inl_of_mem F.toProtocol A κ C hσi,
-            execMachine_handle_inl_of_mem F.toProtocol A κ C hi, StateT.run_pure, StateT.run_pure,
-            pure_bind, pure_bind]
-          exact hcont none _ _ ⟨rfl, rfl⟩
-        · have hσi : σ i ∉ C := fun h => hi ((mem_corrupt_iff_of_fix hC i).mp h)
-          erw [execMachine_handle_inl_of_notMem F.toProtocol A κ C hσi,
+        · simp only [execMachine_handle_inl_of_mem F.toProtocol A κ C
+              ((mem_corrupt_iff_of_fix hC i).mpr hi),
+            execMachine_handle_inl_of_mem F.toProtocol A κ C hi, StateT.run_pure, pure_bind]
+          exact hcont none _ _ ⟨h1, h2⟩
+        · rw [execMachine_handle_inl_of_notMem F.toProtocol A κ C
+              (fun h => hi ((mem_corrupt_iff_of_fix hC i).mp h)),
             execMachine_handle_inl_of_notMem F.toProtocol A κ C hi]
-          change ((fun p : Option Out × F.State => (p.1, (sA₂, p.2))) <$>
-              ProbOracleComp.sample ((F.onInput (σ i) x).run (mapState sF₂)) >>= k₁) =
-            ((fun p : Option Out × F.State => (p.1, (sA₂, p.2))) <$>
-              ProbOracleComp.sample ((F.onInput i x).run sF₂) >>= k₂)
-          rw [hIn i x sF₂, ProbOracleComp.sample_map, Functor.map_map]
-          erw [bind_map_left, bind_map_left]
-          exact bind_congr fun p => hcont p.1 _ _ ⟨rfl, rfl⟩
-      · erw [Machine.runFrom_query, Machine.runFrom_query,
+          change ((fun p : Option Out × F.State => (p.1, (st₁.1, p.2))) <$>
+              ProbOracleComp.sample ((F.onInput (σ i) x).run st₁.2) >>= k₁) =
+            ((fun p : Option Out × F.State => (p.1, (st₂.1, p.2))) <$>
+              ProbOracleComp.sample ((F.onInput i x).run st₂.2) >>= k₂)
+          rw [show st₁.1 = st₂.1 from h1, show (st₁.2 : F.State) = mapState st₂.2 from h2,
+            hIn i x st₂.2, ProbOracleComp.sample_map, Functor.map_map]
+          exact (bind_map_left ..).trans
+            ((bind_congr fun (p : Option Out × F.State) =>
+                hcont p.1 (st₂.1, mapState p.2) (st₂.1, p.2) ⟨rfl, rfl⟩).trans
+              (bind_map_left ..).symm)
+      · rw [Machine.runFrom_query, Machine.runFrom_query,
           execMachine_handle_inr, execMachine_handle_inr, bind_map_left, bind_map_left,
-          execMachine_ideal_handle_inr_mapState F A κ C σ hC mapState hIn hBack a sA₂ sF₂,
-          bind_map_left]
-        exact bind_congr fun p => hcont p.1.1 _ _ ⟨rfl, rfl⟩)
-  have hsum : sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec (execSpec n In Out AdvQ AdvR)) (.inl k))
-      ProbOracleComp.query = OracleComp.query :=
-    funext fun q => by cases q <;> rfl
-  rwa [hsum, OracleComp.interpret_query_eq_self] at hinter
+          show (corruptRouter C (F.toProtocol κ C)).runFrom
+              (liftNet (((A κ C).handle a).run st₁.1)) st₁.2 =
+            Prod.map _root_.id mapState <$> (corruptRouter C (F.toProtocol κ C)).runFrom
+              (liftNet (((A κ C).handle a).run st₂.1)) st₂.2 by
+            rw [show (st₁.1 : (A κ C).State) = st₂.1 from h1,
+              show (st₁.2 : F.State) = mapState st₂.2 from h2]
+            exact execMachine_ideal_handle_inr_mapState F A κ C σ hC mapState hIn hBack a _ _]
+        exact (bind_map_left ..).trans (bind_congr fun p => hcont p.1.1 _ _ ⟨rfl, rfl⟩))
+  rwa [show sumHandler (fun k => OracleComp.query
+      (spec := probOracleSpec (execSpec n In Out AdvQ AdvR)) (.inl k)) ProbOracleComp.query =
+      OracleComp.query from funext fun q => by cases q <;> rfl,
+    OracleComp.interpret_query_eq_self] at hinter
 
 /-- Executing an ideal functionality `F` against an environment permuted by `σ` produces the exact
 same output distribution whenever `σ` fixes all corrupted parties `C` and `F`'s initialization,
@@ -930,25 +912,15 @@ theorem exec_ideal_permuteEnv_eq {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type}
   dsimp only [exec, Machine.run, Machine.link, permuteEnv]
   rw [Machine.closeProgram_bind, Machine.closeProgram_sample,
     Machine.closeProgram_bind, Machine.closeProgram_sample]
-  let M := execMachine F.toProtocol A κ C
-  have hinitMap : M.init =
-      (F.init κ C >>= fun sF => (A κ C).init >>= fun sA => pure ((sA, mapState sF) : M.State)) := by
-    change (F.init κ C >>= fun sF => (A κ C).init >>= fun sA => pure ((sA, sF) : M.State)) = _
-    conv_lhs => rw [← hInit]
-    simp only [map_eq_pure_bind, bind_assoc, pure_bind]
-  have hinitOrig : M.init =
-      (F.init κ C >>= fun sF => (A κ C).init >>= fun sA => pure ((sA, sF) : M.State)) := rfl
-  change (M.init >>= fun s₀ =>
-      Machine.closeProgram (Prod.fst <$> M.runFrom (OracleComp.interpret _ (Z κ z)) s₀)) =
-    (M.init >>= fun s₀ => Machine.closeProgram (Prod.fst <$> M.runFrom (Z κ z) s₀))
-  conv_lhs => rw [hinitMap]
-  conv_rhs => rw [hinitOrig]
-  erw [bind_assoc, bind_assoc]
-  refine bind_congr fun sF => ?_
-  erw [bind_assoc, bind_assoc]
-  refine bind_congr fun sA => ?_
-  erw [pure_bind, pure_bind]
-  refine congrArg Machine.closeProgram ?_
+  have hinitBind (g : (execMachine F.toProtocol A κ C).State → ProbComp Bool) :
+      ((execMachine F.toProtocol A κ C).init >>= g) =
+        (F.init κ C >>= fun sF => (A κ C).init >>= fun sA => g (sA, sF)) :=
+    (bind_assoc (F.init κ C) _ _).trans <| bind_congr fun sF =>
+      (bind_assoc ((A κ C).init) _ _).trans <| bind_congr fun sA => pure_bind (sA, sF) g
+  rw [hinitBind, hinitBind]
+  conv_lhs => rw [← hInit, map_eq_pure_bind, bind_assoc]
+  simp only [pure_bind]
+  refine bind_congr fun sF => bind_congr fun sA => congrArg Machine.closeProgram ?_
   simpa only [map_eq_pure_bind] using
     execMachine_ideal_runFrom_permute F A κ C σ hC mapState hIn hBack (Z κ z) sA sF
       (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ => rfl)
@@ -1015,17 +987,15 @@ theorem SimPolyBound.trans {g₁₂ g₂₃ pA pS₂ pS₃ : Polynomial ℕ} (h�
     (h₂₃ : SimPolyBound g₂₃ pS₂ pS₃) :
     SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ := fun κ => by
   rw [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X]
-  calc pS₃.eval κ ≤ g₂₃.eval (κ + pS₂.eval κ) := h₂₃ κ
-    _ ≤ g₂₃.eval (κ + pA.eval κ + g₁₂.eval (κ + pA.eval κ)) :=
-      g₂₃.eval_mono (Nat.add_le_add (Nat.le_add_right _ _) (h₁₂ κ))
+  exact (h₂₃ κ).trans (g₂₃.eval_mono (Nat.add_le_add (Nat.le_add_right _ _) (h₁₂ κ)))
 
 /-- Permuting party identities preserves any polynomial call budget on the environment. -/
 theorem Environment.PolyBounded.permuteEnv {n : ℕ} {In Out AdvQ AdvR : Type}
     (σ : Equiv.Perm (Fin n)) {Z : Environment n In Out AdvQ AdvR} {p : Polynomial ℕ}
     (hZ : Z.PolyBounded p) : (Cslib.Crypto.Protocols.UC.permuteEnv σ Z).PolyBounded p :=
-  fun κ z => by
-    refine OracleComp.IsCostBounded.interpret (fun q => ?_) (hZ κ z)
-    rcases q with k | ⟨⟨i, x⟩ | a⟩ <;> exact OracleComp.IsCostBounded.query _
+  fun κ z =>
+    OracleComp.IsCostBounded.interpret (fun | .inl _ | .inr (.inl _) | .inr (.inr _) => .query _)
+      (hZ κ z)
 
 /-- The simulator's budget is dominated pointwise by `g` composed with `X + pA`. -/
 theorem SimPolyBound.le_eval_comp {g pA pS : Polynomial ℕ} (h : SimPolyBound g pA pS) (κ : ℕ) :

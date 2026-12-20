@@ -6926,6 +6926,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.Nondeterministi
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Concentration
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.Internal
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput
 public import CslibFrontier.Foundations.TermRewriting.RankedTermGraph.Synchronous
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
@@ -11935,6 +11936,7 @@ public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 public import CslibFrontier.Foundations.Combinatorics.Additive.CyclicBasis
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Foundations.Data.Polynomial.BirkhoffInterpolation
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.Defs
 public import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootValuation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayout
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.FiniteModel
@@ -14639,6 +14641,7 @@ public import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.Regroup
 public import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable
@@ -14672,6 +14675,7 @@ public import CslibFrontier.Foundations.Data.Finset.SignedKernel
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Evaluation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Concrete
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.CheckInternal
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.BlockPacking
