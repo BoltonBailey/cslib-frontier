@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Security
+import CslibFrontier.Crypto.Computational.BulletproofIPA.ForkCommon
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
@@ -766,36 +767,6 @@ theorem not_ipaStepSound_succWithin_const (setup : ℕ → PMF F.Desc) {n M : �
     rw [← NNReal.coe_lt_coe]
     exact hlt.trans_le hbd
   exact hsucc.not_of_lt n B F.zeroGensStepAdversary (hB n) hlt_nn
-
-private lemma four_distinct_sq_false_of_prime_le_seven {q : ℕ} (hq : q.Prime) (hq7 : q ≤ 7)
-    (x : Fin 4 → (ZMod q)ˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2)) :
-    False := by
-  have : Fact q.Prime := ⟨hq⟩
-  have hmem : ∀ u : (ZMod q)ˣ, u.val ^ 2 = 1 ∨ u.val ^ 2 = 2 ∨ u.val ^ 2 = 4 := by
-    have hq_mem : q = 2 ∨ q = 3 ∨ q = 5 ∨ q = 7 := by
-      interval_cases q <;> first
-        | exact Or.inl rfl
-        | exact Or.inr (Or.inl rfl)
-        | exact Or.inr (Or.inr (Or.inl rfl))
-        | exact Or.inr (Or.inr (Or.inr rfl))
-        | exact absurd hq (by decide)
-    rcases hq_mem with rfl | rfl | rfl | rfl <;> decide +revert
-  have hinj : Function.Injective (fun i : Fin 4 => (x i).val ^ 2) := fun i j hij =>
-    by_contra fun hne => hx hne hij
-  have hcard : 4 ≤ Fintype.card ({1, 2, 4} : Finset (ZMod q)) := by
-    have hsub : (Finset.univ.image fun i : Fin 4 => (x i).val ^ 2) ⊆
-        ({1, 2, 4} : Finset (ZMod q)) := by
-      intro _ hy
-      obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hy
-      rcases hmem (x i) with h | h | h <;> simp [h]
-    calc 4 = (Finset.univ : Finset (Fin 4)).card := by simp
-      _ = (Finset.univ.image fun i : Fin 4 => (x i).val ^ 2).card :=
-        (Finset.card_image_of_injective _ hinj).symm
-      _ ≤ ({1, 2, 4} : Finset (ZMod q)).card := Finset.card_le_card hsub
-      _ = Fintype.card ({1, 2, 4} : Finset (ZMod q)) := (Fintype.card_coe _).symm
-  have h3 : Fintype.card ({1, 2, 4} : Finset (ZMod q)) ≤ 3 :=
-    (Fintype.card_coe _).symm ▸ Finset.card_le_three
-  omega
 
 /-- **Unconditional small-order 1-round impossibility:** whenever every supported group at `n` has
 prime order `q ≤ 7`, at most `3` nonzero squares exist modulo `q`, so no 1-round prover ever

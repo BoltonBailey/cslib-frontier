@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.BulletproofIPA.Concrete
+import CslibFrontier.Crypto.Computational.BulletproofIPA.MultiRoundSound
 import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
@@ -1103,3 +1104,66 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
 end CslibFrontierTests.Crypto.ChaumPedersenProtocol
 
 end ChaumPedersenProtocolSection
+
+/-! ## BulletproofIPA Multi-Round Soundness and Extraction -/
+
+section MultiRoundSoundSection
+
+namespace CslibFrontierTests.Crypto.MultiRoundSound
+
+open Cslib Cslib.Probability Cslib.Probability.ControlTime Cslib.Crypto
+open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols.BulletproofIPA
+open CslibFrontierTests.Crypto.PrimeFieldGroups Turing.MultiTapeTM
+open scoped NNReal
+
+private example :
+    allFourSquaresDistinct 11 [1, 2, 3, 10] = false ∧
+      allFourSquaresDistinct 11 [1, 2, 3, 4] = true ∧
+      allFourSquaresDistinct 11 [1, 2, 3, 5] = true ∧
+      allFourSquaresDistinct 7 [1, 2, 3, 4] = false ∧
+      geomFour 2 = 5 ∧
+      ipaDecompWordToVectorRel ⟨[1], [2], 3⟩ = ⟨0, [1, 2, 3]⟩ := by
+  refine ⟨by decide, by decide, by decide, by decide, rfl, rfl⟩
+
+private example (k₀ n : ℕ) (hk₀ : 1 ≤ k₀) (P : primeFields.IPAKProver) :
+    Game.succProbability
+      (primeFields.ipaKExtractSuccGame (fun _ => PMF.pure ⟨7, by decide⟩) k₀ P n) = 0 :=
+  primeFields.ipaKExtractSuccGame_eq_zero_of_order_le_seven _ hk₀ P n fun d hd => by
+    rw [PMF.mem_support_pure_iff] at hd
+    subst hd
+    decide
+
+private def d7 : primeFields.Desc := ⟨7, by decide⟩
+
+local instance : Fact (Nat.Prime (primeFields.order d7)) := ⟨d7.property⟩
+
+private example :
+    let setup : ℕ → PMF primeFields.Desc := fun _ => PMF.pure ⟨19, by decide⟩
+    let gens : IPAGens (ZMod (primeFields.order d7)) (primeFields.Carrier d7) (2 ^ 0) :=
+      ⟨fun _ => 1, fun _ => 1, 1⟩
+    let w : IPAWitness (ZMod (primeFields.order d7)) (2 ^ 0) := ⟨fun _ => 1, fun _ => 1⟩
+    let t : IPATree (ZMod (primeFields.order d7)) (primeFields.Carrier d7) 0 :=
+      IPATree.leaf (w.a 0) (w.b 0)
+    let Ptarget := ipaCommit gens w
+    primeFields.ipaTreeAcceptProp d7 0 (gens.toWord primeFields d7)
+        ⟨primeFields.encode d7 Ptarget, t.toWord primeFields d7⟩ ∧
+      Game.succProbability
+          (primeFields.ipaKAcceptGame setup 1 (primeFields.honestIPAKProver 1) 5) = 1 ∧
+        (5 : ℝ) / 24 ≤
+          (Game.succProbability
+            (primeFields.ipaKExtractSuccGame setup 1 (primeFields.honestIPAKProver 1) 5) : ℝ) +
+          (Game.succProbability
+            (primeFields.ipaKExtractFailGame setup 1 (primeFields.honestIPAKProver 1) 5) : ℝ) := by
+  intro setup gens w t Ptarget
+  obtain ⟨hacc, hbound⟩ := primeFields.honestIPAKProver_completeness setup 1 5
+  have h19 := hbound (m := 19) (by decide) fun d hd => by
+    rw [PMF.mem_support_pure_iff] at hd
+    subst hd
+    decide
+  have hnum : (5 : ℝ) / 24 ≤ 1 - (geomFour 1 : ℝ) * (12 / ((19 : ℝ) - 1) + 4 / (2 : ℝ) ^ 5) := by
+    norm_num [geomFour]
+  exact ⟨⟨gens, Ptarget, t, rfl, rfl, rfl, rfl⟩, hacc, hnum.trans h19⟩
+
+end CslibFrontierTests.Crypto.MultiRoundSound
+
+end MultiRoundSoundSection

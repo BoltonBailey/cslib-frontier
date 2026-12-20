@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -335,23 +336,6 @@ private theorem agreement_le_half_add_two_mul_decode (d : BlumDesc) {n degree : 
       decide (rabinEval N (rabinCheckCandidates N y
         (wordCandidates pred dim (listRows k dim masks) (enumList k))) = y)) true)]
 
-/-! ### Averaging over arbitrary-type PMFs -/
-
-/-- Pointwise affine bounds on `[0, 1]`-valued scores survive `tsum`-averaging over any PMF. -/
-private theorem tsum_le_affine_of_support {α : Type*} (μ : PMF α) {a b : ℝ}
-    {score bound : α → ℝ}
-    (hs0 : ∀ x, 0 ≤ score x) (hs1 : ∀ x, score x ≤ 1)
-    (hb0 : ∀ x, 0 ≤ bound x) (hb1 : ∀ x, bound x ≤ 1)
-    (h : ∀ x ∈ μ.support, score x ≤ a + b * bound x) :
-    (∑' x, (μ x).toReal * score x) ≤ a + b * ∑' x, (μ x).toReal * bound x := by
-  have hm : Summable fun x => (μ x).toReal := Probability.PMF.summable_toReal μ
-  exact Probability.PMF.tsum_toReal_mul_le_affine_of_support μ
-    (hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hs0 x))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hs1 x))
-    (hm.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (hb0 x))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hb1 x))
-    h
-
 /-- The QR-world Rabin inversion game for a fixed sign bit `flip`. -/
 private noncomputable def qrInvertFlip (gen : BlumGen)
     (evaluate : (ℕ × (ℕ × ℕ) × List Bool) → List Bool → Bool) (c d degree : ℕ)
@@ -496,7 +480,7 @@ private theorem rabinParityGame_flip_le {gen : BlumGen}
   have hsum_nonneg : ∀ {α : Type} (μ : PMF α) {g : α → ℝ},
       (∀ x, 0 ≤ g x) → 0 ≤ ∑' x, (μ x).toReal * g x :=
     fun μ _ hg0 => Probability.PMF.tsum_toReal_mul_nonneg μ fun x _ => hg0 x
-  refine tsum_le_affine_of_support (gen n)
+  refine Probability.PMF.tsum_toReal_mul_le_affine_of_unit (gen n)
     (fun desc => hsum_nonneg (uniformQR desc) fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
     (fun desc => hsum_le_one (uniformQR desc)
       (fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
@@ -508,14 +492,14 @@ private theorem rabinParityGame_flip_le {gen : BlumGen}
       fun s => hsum_le_one _ (fun coins => ENNReal.toReal_nonneg)
         fun coins => Probability.PMF.toReal_apply_le_one _ _)
     fun desc hdesc => ?_
-  refine tsum_le_affine_of_support (uniformQR desc)
+  refine Probability.PMF.tsum_toReal_mul_le_affine_of_unit (uniformQR desc)
     (fun s => hsum_nonneg _ fun coins => hagr0 _ _ _)
     (fun s => hsum_le_one _ (fun coins => hagr0 _ _ _) fun coins => agreement_le_one _ _)
     (fun s => hsum_nonneg _ fun coins => ENNReal.toReal_nonneg)
     (fun s => hsum_le_one _ (fun coins => ENNReal.toReal_nonneg)
       fun coins => Probability.PMF.toReal_apply_le_one _ _)
     fun s _ => ?_
-  refine tsum_le_affine_of_support _
+  refine Probability.PMF.tsum_toReal_mul_le_affine_of_unit _
     (fun coins => hagr0 _ _ _) (fun coins => agreement_le_one _ _)
     (fun coins => ENNReal.toReal_nonneg) (fun coins => Probability.PMF.toReal_apply_le_one _ _)
     fun coins _ => ?_
