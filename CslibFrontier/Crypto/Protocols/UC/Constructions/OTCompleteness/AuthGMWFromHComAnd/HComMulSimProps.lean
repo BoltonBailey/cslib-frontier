@@ -232,33 +232,20 @@ theorem runFrom_fHComMul_qIdealParty (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
     (corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom (liftNet (qIdealParty i x)) sF =
       pure (if i ∈ C then (sF.stepInput i x).1 else none,
         if i ∈ C then (sF.stepInput i x).2 else sF) := by
-  dsimp only [qIdealParty, liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_query,
-    Machine.runFrom_query]
-  rw [(fHComMul cap).routedStep_eq_corruptRouter κ C (.inl (i, x)) sF]
-  by_cases hi : i ∈ C
-  · simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte, fHComMul, StateT.run]; rfl
-  · simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]; rfl
+  by_cases hi : i ∈ C <;>
+    uc_norm! [qIdealParty, liftNet, queryNet,
+      (fHComMul cap).routedStep_eq_corruptRouter κ C (.inl (i, x)) sF,
+      IdealFunctionality.routedStep, routeNet, fHComMul, hi]
 
 theorem runFrom_fHComMul_qIdealBack (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (bq : HComMulBackdoor) (sF : HComMulState) :
     (corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom (liftNet (qIdealBack bq)) sF =
       ProbOracleComp.sample (sF.stepBackdoor bq) := by
-  dsimp only [qIdealBack, liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_query,
-    Machine.runFrom_query]
-  rw [(fHComMul cap).routedStep_eq_corruptRouter κ C (.inr bq) sF]
-  dsimp only [IdealFunctionality.routedStep, routeNet, fHComMul, StateT.run, Functor.map,
-    StateT.map]
-  erw [ProbOracleComp.sample_bind, bind_assoc]
-  have hret : (fun x : HComMulBackR × HComMulState =>
-      ProbOracleComp.sample (pure (Sum.inr x.1, x.2)) >>=
-        fun p : RoutedNetR HComMulOutput HComMulBackR × HComMulState =>
-          (corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom
-            (liftNet (match p.1 with | Sum.inr r => pure r | Sum.inl _ => pure .ack)) p.2) =
-      fun x => pure (x.1, x.2) := by
-    funext ⟨r, st⟩; rfl
-  erw [hret]; exact bind_pure _
+  uc_norm! [qIdealBack, liftNet, queryNet,
+    (fHComMul cap).routedStep_eq_corruptRouter κ C (.inr bq) sF,
+    IdealFunctionality.routedStep, routeNet, fHComMul]
+  dsimp only [StateT.run]
+  exact bind_pure _
 
 theorem closeEval_runFrom_liftNet_pure (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {α : Type} (a : α) (sF : HComMulState) :
@@ -276,7 +263,7 @@ theorem closeEval_hComMulSim_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
         ((corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom
           (liftNet (((hComMulSim cap κ C).handle q).run sS)) sF)).map
         fun ((r, sS'), sF') => (r, (sS', sF')) := by
-  erw [execMachine_handle_inr, Machine.closeEval_map]
+  uc_norm! [execMachine_handle_inr]
 
 theorem hComMulReal_handle_sub0 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 HComAndInput HComAndBackdoor) (t : HComMulRealState) :
@@ -285,11 +272,8 @@ theorem hComMulReal_handle_sub0 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
       let (out, hcom') := routedPure C HComAndState.stepInput HComAndState.stepBackdoor subQ hcom
       pure (.inr (.inr ⟨0, out⟩), (hyb, (hcom', ot))) := by
   rcases t with ⟨hyb, hcom, ot⟩
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [Functor.map, StateT.map, StateT.run, pkgMultiHybridWrap, hetReplyPkg, Machine.comp,
-    Machine.liftRight, StateT.lift]
-  erw [Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
-  rfl
+  uc_norm! [corruptRouter_handle_inr_inr, pkgMultiHybridWrap, hetReplyPkg, Machine.comp,
+    Machine.liftRight, StateT.lift, eagerMulSubRouter]
 
 theorem hComMulReal_handle_sub1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
@@ -306,13 +290,12 @@ theorem hComMulReal_handle_sub1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
         let (out, ot') := multiOTStepBack bq ot
         pure (.inr (.inr ⟨1, .inr out⟩), (hyb, (hcom, ot'))) := by
   rcases t with ⟨hyb, hcom, ot⟩
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [Functor.map, StateT.map, StateT.run, pkgMultiHybridWrap, hetReplyPkg, Machine.comp,
-    Machine.liftRight, StateT.lift]
-  erw [Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query]
   rcases subQ with ⟨i, x⟩ | bq
-  · by_cases hi : i ∈ C <;> simp only [eagerMulSubRouter, StateT.run, hi, ↓reduceIte] <;> rfl
-  · rfl
+  · by_cases hi : i ∈ C <;>
+      uc_norm! [corruptRouter_handle_inr_inr, pkgMultiHybridWrap, hetReplyPkg, Machine.comp,
+        Machine.liftRight, StateT.lift, eagerMulSubRouter, hi]
+  · uc_norm! [corruptRouter_handle_inr_inr, pkgMultiHybridWrap, hetReplyPkg, Machine.comp,
+      Machine.liftRight, StateT.lift, eagerMulSubRouter]
 
 theorem hComMulReal_handle_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : MulNetQ) (t : HComMulRealState) :
@@ -321,14 +304,19 @@ theorem hComMulReal_handle_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
         (eagerMulSubRouter cap κ C).runFrom
           (liftHetMultiParty (hComMulNetHandle (cap κ) κ C q t.1)) t.2 := by
   rcases t with ⟨hyb, sub⟩
-  rw [corruptRouter_handle_inr_inr]
-  change ((Equiv.prodAssoc _ _ _ <$>
-    (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (hComMulNetHandle (cap κ) κ C q hyb >>= fun p => pure (Sum.inl p.1, p.2)))
-      (sub : (eagerMulSubRouter cap κ C).State)) >>= fun p => pure (Sum.inr p.1, p.2)) = _
-  erw [liftHetMultiParty_bind, Machine.runFrom_bind]
-  simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-  congr 1
+  have hmap : StateT.run (σ := HComMulHybridState) (m := ProbOracleComp MulPartySpec)
+      (Sum.inl <$> (hComMulNetHandle (cap κ) κ C q :
+        StateT HComMulHybridState (ProbOracleComp MulPartySpec) MulNetR)) hyb =
+      (fun p : MulNetR × HComMulHybridState =>
+        ((Sum.inl p.1 : MulNetR ⊕ (i : Fin 2) × RoutedNetR (HComMulSubOut i) (HComMulIdealNR i)),
+          p.2)) <$> hComMulNetHandle (cap κ) κ C q hyb :=
+    StateT.run_map Sum.inl (hComMulNetHandle (cap κ) κ C q :
+      StateT HComMulHybridState (ProbOracleComp MulPartySpec) MulNetR) hyb
+  dsimp only [StateT.run] at hmap
+  uc_norm! [corruptRouter_handle_inr_inr]
+  dsimp only [pkgMultiHybridWrap, hetReplyPkg, Machine.comp, Machine.liftRight,
+    StateT.lift, hComMulHybrid, StateT.run]
+  uc_norm! [hmap, liftHetMultiParty, OracleComp.interpret_map, Equiv.prodAssoc_apply]
 
 theorem hComMulReal_handle_inl_of_notMem (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) (x : HComMulInput) (t : HComMulRealState) :
@@ -366,10 +354,7 @@ theorem runFrom_fHComMul_qIdealHComBack (cap : ℕ → ℕ) (κ : ℕ) (C : Fins
       (liftNet (qIdealHComBack bq)) sF =
       pure ((sF.hcomAnd.stepBackdoor bq).1,
         { sF with hcomAnd := (sF.hcomAnd.stepBackdoor bq).2 }) := by
-  dsimp only [qIdealHComBack, liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind,
-    runFrom_fHComMul_qIdealBack_hcomAnd cap κ C bq sF, pure_bind]
-  rfl
+  uc_norm! [qIdealHComBack, liftNet, runFrom_fHComMul_qIdealBack_hcomAnd cap κ C bq sF]
 
 /-! ### Exact `0`-error simulation when both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`) -/
 
@@ -422,53 +407,6 @@ theorem hcomAnd_stepBackdoor_snd_query (h : HComAndState) :
   · simp [HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComState.stepBackdoor]
   · simp only [HComAndState.stepBackdoor]; cases h.andSlots s idD <;> rfl
 
-private theorem bc_map_pure (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
-    (tag : α × HComMulSimState → RoutedNetR HComMulOutput HComMulCompNetR × HComMulSimState)
-    (a : α) (sS' : HComMulSimState) (sF : HComMulState) :
-    ((Machine.closeEval ((corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom
-        (liftNet (tag <$> (pure (a, sS') : ProbOracleComp HComMulIdealNetSpec _))) sF)).map
-      fun ((r, s), f) => (r, (s, f))).bind
-        (fun y => (PMF.pure (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))).map (y.1, ·)) =
-      PMF.pure ((tag (a, sS')).1, ((tag (a, sS')).2.hyb, ((tag (a, sS')).2.hcom,
-        (tag (a, sS')).2.ot))) := by
-  erw [map_pure, closeEval_runFrom_liftNet_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-
-private theorem bc_sub0_back (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (tag : RoutedNetR HComAndOutput (Option HComAndOutput) × HComMulSimState →
-      RoutedNetR HComMulOutput HComMulCompNetR × HComMulSimState)
-    (bq : HComAndBackdoor) (r : RoutedNetR HComAndOutput (Option HComAndOutput))
-    (sS' : HComMulSimState) (sF : HComMulState) :
-    ((Machine.closeEval ((corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom
-        (liftNet (tag <$> (qIdealBack (.hcomAnd bq) >>= fun _ => pure (r, sS')))) sF)).map
-      fun ((o, s), f) => (o, (s, f))).bind
-        (fun y => (PMF.pure (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))).map (y.1, ·)) =
-      PMF.pure ((tag (r, sS')).1, ((tag (r, sS')).2.hyb, ((tag (r, sS')).2.hcom,
-        (tag (r, sS')).2.ot))) := by
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_bind,
-    Machine.runFrom_bind, runFrom_fHComMul_qIdealBack_hcomAnd, pure_bind, Machine.runFrom_pure,
-    Machine.closeEval_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-  rfl
-
-private theorem bc_sub0_if (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (p : Prop) [Decidable p]
-    (tag : RoutedNetR HComAndOutput (Option HComAndOutput) × HComMulSimState →
-      RoutedNetR HComMulOutput HComMulCompNetR × HComMulSimState)
-    (bq : HComAndBackdoor) (r : RoutedNetR HComAndOutput (Option HComAndOutput))
-    (sS' : HComMulSimState) (sF : HComMulState) :
-    ((Machine.closeEval ((corruptRouter C ((fHComMul cap).toProtocol κ C)).runFrom
-        (liftNet (tag <$> (if p then qIdealBack (.hcomAnd bq) >>= fun _ => pure (r, sS')
-          else pure (r, sS')))) sF)).map
-      fun ((o, s), f) => (o, (s, f))).bind
-        (fun y => (PMF.pure (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))).map (y.1, ·)) =
-      PMF.pure ((tag (r, sS')).1, ((tag (r, sS')).2.hyb, ((tag (r, sS')).2.hcom,
-        (tag (r, sS')).2.ot))) := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceIte]
-    exact bc_sub0_back cap κ C tag bq r sS' sF
-  · simp only [hp, ↓reduceIte]
-    exact bc_map_pure cap κ C tag r sS' sF
-
 private theorem bothCorrupt_sub0_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (hall : ∀ i : Fin 2, i ∈ C) (subQ : RoutedNetQ 2 HComAndInput HComAndBackdoor)
     (sS : HComMulSimState) (sF : HComMulState) :
@@ -478,33 +416,23 @@ private theorem bothCorrupt_sub0_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
       (Machine.closeEval
         (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle
           (.inr (.inr (.sub 0 subQ)))).run (sS, sF))).bind
-        fun y => (PMF.pure (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))).map (y.1, ·) := by
-  erw [hComMulReal_handle_sub0, closeEval_hComMulSim_inr]
-  dsimp only
+        fun y => PMF.pure (y.1, (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))) := by
+  uc_norm! [hComMulReal_handle_sub0, closeEval_hComMulSim_inr]
   rcases subQ with ⟨i, x⟩ | bq
   · rw [routedPure_inl_of_mem _ _ (hall i)]
     dsimp only [hComMulSim, hComMulSimSub0, StateT.run]
-    simp only [hall i, hall (1 - i), not_true_eq_false, ↓reduceIte]
+    simp only [hall i, hall (1 - i), not_true_eq_false, decide_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
     have ⟨hf1, hf2, hf3⟩ := hcomAnd_stepInput_fst_none i sS.hcom
     have ⟨hs1, hs2, hs3⟩ := hcomAnd_stepInput_snd_query i sS.hcom
     cases x with
     | commit _ _ | openLin _ | proveAnd _ _ _ =>
       dsimp only
       split_ifs
-      · dsimp only [liftNet]
-        erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_bind,
-          Machine.runFrom_bind, runFrom_fHComMul_qIdealParty cap κ C i _ sF, pure_bind,
-          Machine.runFrom_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-          PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        simp only [hf1, hf2, hf3]
-        rfl
-      · erw [Machine.closeEval_pure, bc_map_pure]
-        simp only [hf1, hf2, hf3]
-        rfl
+      · uc_norm! [liftNet, runFrom_fHComMul_qIdealParty cap κ C i _ sF, hf1, hf2, hf3]
+      · uc_norm! [hf1, hf2, hf3]
     | queryCommit _ | queryOpen _ | queryAnd _ _ _ =>
-      erw [Machine.closeEval_pure, bc_map_pure]
-      simp only [hs1, hs2, hs3]
-      rfl
+      uc_norm! [hs1, hs2, hs3]
   · rw [routedPure_inr]
     dsimp only [hComMulSim, hComMulSimSub0, StateT.run]
     have ⟨hf1, hf2, hf3, hf4, hf5⟩ := hcomAnd_stepBackdoor_fst_none sS.hcom
@@ -514,27 +442,25 @@ private theorem bothCorrupt_sub0_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
       rcases q with ⟨sender, cmd⟩
       cases cmd with
       | queryCommit _ | queryOpen _ =>
-        simp only [hall sender, not_true_eq_false]
-        erw [Machine.closeEval_pure, bc_map_pure]
-        simp only [hs1, hs2]
-        rfl
+        simp only [hall sender, not_true_eq_false, decide_false, Bool.false_and,
+          Bool.false_eq_true, ↓reduceIte]
+        uc_norm! [hs1, hs2]
       | deliverCommit _ | deliverOpen _ =>
-        erw [Machine.closeEval_pure, bc_sub0_if]
-        simp only [hf1, hf2]
-        rfl
-      | abort =>
-        erw [Machine.closeEval_pure, bc_sub0_back]
-        simp only [hf3]
-        rfl
+        dsimp only
+        split_ifs <;>
+          uc_norm! [liftNet, runFrom_fHComMul_qIdealBack_hcomAnd, hf1, hf2]
+      | abort => uc_norm! [liftNet, runFrom_fHComMul_qIdealBack_hcomAnd, hf3]
     | queryAnd sender _ =>
-      simp only [hall sender, not_true_eq_false]
-      erw [Machine.closeEval_pure, bc_map_pure]
-      simp only [hs3]
-      rfl
-    | deliverAnd _ _ | abortAnd _ _ =>
-      erw [Machine.closeEval_pure, bc_sub0_if]
-      simp only [hf4, hf5]
-      rfl
+      simp only [hall sender, not_true_eq_false, decide_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte]
+      uc_norm! [hs3]
+    | deliverAnd _ _ =>
+      dsimp only
+      split_ifs <;> uc_norm! [liftNet, runFrom_fHComMul_qIdealBack_hcomAnd, hf4]
+    | abortAnd sender idD =>
+      dsimp only
+      cases sS.hcom.andSlots sender idD <;> dsimp only <;> split_ifs <;>
+        uc_norm! [liftNet, runFrom_fHComMul_qIdealBack_hcomAnd, hf5]
 
 private theorem bothCorrupt_outer_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C) (q : MulNetQ)
@@ -545,19 +471,20 @@ private theorem bothCorrupt_outer_step (cap : ℕ → ℕ) (κ : ℕ) {C : Finse
       (Machine.closeEval
         (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle
           (.inr (.inr (.outer q)))).run (sS, sF))).bind
-        fun y => (PMF.pure (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))).map (y.1, ·) := by
-  erw [hComMulReal_handle_outer, closeEval_hComMulSim_inr]
+        fun y => PMF.pure (y.1, (y.2.1.hyb, (y.2.1.hcom, y.2.1.ot))) := by
+  uc_norm! [hComMulReal_handle_outer, closeEval_hComMulSim_inr]
   cases q with
   | abortParty _ p =>
     fin_cases p <;>
-      simp only [hComMulNetHandle, hComMulNetP0, hComMulNetP1, hComMulSim, hComMulSimNetP0,
-        hComMulSimNetP1, StateT.run, h0, h1, ↓reduceIte] <;>
-      erw [Machine.closeEval_pure, bc_map_pure] <;> rfl
+      (dsimp only [hComMulNetHandle, hComMulNetP0, hComMulNetP1, hComMulSim, hComMulSimNetP0,
+         hComMulSimNetP1, StateT.run]
+       simp only [h0, h1, ↓reduceIte]
+       uc_norm! [liftHetMultiParty, OracleComp.interpret_pure])
   | _ =>
-    simp only [hComMulNetHandle, hComMulNetP0, hComMulNetP1, hComMulSim, hComMulSimNetP0,
-      hComMulSimNetP1, StateT.run, h0, h1, ↓reduceIte]
-    erw [Machine.closeEval_pure, bc_map_pure]
-    rfl
+    dsimp only [hComMulNetHandle, hComMulNetP0, hComMulNetP1, hComMulSim, hComMulSimNetP0,
+      hComMulSimNetP1, StateT.run]
+    simp only [h0, h1, ↓reduceIte]
+    uc_norm! [liftHetMultiParty, OracleComp.interpret_pure]
 
 /-- Exact `0`-error simulation when both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`). -/
 theorem eval_exec_hComMul_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
@@ -571,26 +498,24 @@ theorem eval_exec_hComMul_bothCorrupt (cap : ℕ → ℕ) (κ : ℕ) {C : Finset
   refine eval_exec_hComMul_of_kernel cap κ C (fun _ => True)
     (fun s => PMF.pure (s.1.hyb, (s.1.hcom, s.1.ot)))
     (fun q ⟨sS, sF⟩ _ => ?_) (fun _ _ _ _ _ => trivial) ?_ (fun _ _ => trivial) Z z
-  · erw [PMF.pure_bind]
+  · uc_norm!
     rcases q with ⟨i, _⟩ | ⟨i, _⟩ | q | ⟨j, subQ⟩
-    · erw [corruptRouter_handle_inl_of_mem C _ (hall i),
-        closeEval_execMachine_ideal_inl_of_mem (fHComMul cap) (hComMulSim cap) κ (hall i),
-        Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map]
-      rfl
-    · erw [hComMulReal_handle_inr_inl_of_mem cap κ (hall i), closeEval_hComMulSim_inr,
-        closeEval_runFrom_liftNet_pure, Machine.closeEval_pure,
-        PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-      rfl
+    · uc_norm! [corruptRouter_handle_inl_of_mem C _ (hall i),
+        closeEval_execMachine_ideal_inl_of_mem (fHComMul cap) (hComMulSim cap) κ (hall i)]
+    · uc_norm! [hComMulReal_handle_inr_inl_of_mem cap κ (hall i), closeEval_hComMulSim_inr]
+      dsimp only [hComMulSim, StateT.run]
+      uc_norm!
     · exact bothCorrupt_outer_step cap κ h0 h1 q sS sF
     · fin_cases j
       · exact bothCorrupt_sub0_step cap κ hall subQ sS sF
-      · erw [hComMulReal_handle_sub1, closeEval_hComMulSim_inr]
+      · uc_norm! [hComMulReal_handle_sub1, closeEval_hComMulSim_inr]
         dsimp only [hComMulSim, hComMulSimSub1, StateT.run]
         rcases subQ with ⟨i, _⟩ | ⟨⟨_, _, _⟩, _ | _ | _⟩ <;>
-          simp only [hall _, not_true_eq_false, ↓reduceIte] <;>
-          erw [Machine.closeEval_pure, bc_map_pure] <;> rfl
+          simp only [hall, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
+            ↓reduceIte] <;>
+          uc_norm!
   · change (ProbComp.eval _ : PMF HComMulRealState) = _
-    simp [hComMulRealEager, execMachine, hComMulHybrid, pkgMultiHybridWrap, eagerMulSubRouter,
+    uc_norm! [hComMulRealEager, execMachine, hComMulHybrid, pkgMultiHybridWrap, eagerMulSubRouter,
       hComMulSim, HComMulSimState.init, fHComMul, IdealFunctionality.toProtocol, mulExtCap,
       Machine.comp, corruptRouter, liftAdversary, Machine.liftRight]
 

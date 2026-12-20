@@ -151,12 +151,7 @@ theorem lazySessionStep_pure {SID FState S α : Type} [DecidableEq SID]
       let res := f ((sessions sid).getD initSt)
       pure (res.1, wrap (Function.update sessions sid (some res.2))) := by
   dsimp only [lazySessionStep]
-  cases h : sessions sid with
-  | none =>
-    rw [hinit]
-    simp [hstep]
-  | some st =>
-    simp [hstep]
+  cases sessions sid <;> simp [hinit, hstep]
 
 /-- Updating a lazy `Option`-valued session table with `some st` and defaulting with `initSt` equals
 updating the defaulted table directly, across any two `DecidableEq SID` instances. -/
@@ -178,20 +173,10 @@ private theorem dynHybrid_runCall {SID : Type} [DecidableEq SID] {n : ℕ}
       else
         let p := onIn i req.input (sub req.ssid)
         PMF.pure ((p.1, ()), Function.update sub req.ssid p.2) := by
-  change Machine.closeEval ((eagerDynSessionRouter C st0 onIn onBack).runFrom
-      (liftDynParty ((StateT.lift (ProbOracleComp.query
-        (spec := dynPartySpec SID n SubIn SubOut) ⟨req.ssid, i, req.input⟩)).run ())) sub) = _
-  erw [show (StateT.lift (ProbOracleComp.query (spec := dynPartySpec SID n SubIn SubOut)
-        ⟨req.ssid, i, req.input⟩)).run () =
-      (ProbOracleComp.query (spec := dynPartySpec SID n SubIn SubOut) ⟨req.ssid, i, req.input⟩ >>=
-        fun r => pure (r, ())) by simp [StateT.lift, StateT.run, map_eq_bind_pure_comp],
-    liftDynParty_bind, liftDynParty_query, Machine.runFrom_bind,
-    runFrom_eagerDynSessionRouter_query_inl]
-  by_cases hi : i ∈ C
-  · rw [ite_eq_left hi, ite_eq_left hi]
-    uc_norm [liftDynParty_pure]
-  · rw [ite_eq_right hi, ite_eq_right hi]
-    uc_norm [liftDynParty_pure]
+  dsimp only [dynHybridWrap, dynMultiSessionHybrid, StateT.run, StateT.lift]
+  by_cases hi : i ∈ C <;>
+    uc_norm! [map_eq_bind_pure_comp, liftDynParty_bind, liftDynParty_query, liftDynParty_pure,
+      runFrom_eagerDynSessionRouter_query_inl, hi, ite_true, ite_false]
 
 private theorem dynHybrid_runSub {SID : Type} [DecidableEq SID] {n : ℕ}
     {SubIn SubOut BackQ BackR S : Type} (C : Finset (Fin n)) (st0 : S)
@@ -203,12 +188,7 @@ private theorem dynHybrid_runSub {SID : Type} [DecidableEq SID] {n : ℕ}
         sub) =
       let p := routedPure C onIn onBack rq (sub sid)
       PMF.pure ((Sum.inr p.1, ()), Function.update sub sid p.2) := by
-  change Machine.closeEval ((eagerDynSessionRouter C st0 onIn onBack).runFrom
-      ((fun a => (Sum.inr a, ())) <$> ProbOracleComp.query (sid, Sum.inr rq)) sub) = _
-  erw [Machine.runFrom_map, runFrom_eagerDynSessionRouter_query_inr]
-  dsimp only
-  erw [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  uc_norm! [dynHybridWrap, dynMultiSessionHybrid, runFrom_eagerDynSessionRouter_query_inr]
 
 private theorem dynMultiSession_step_sub {SID : Type} [DecidableEq SID] {n : ℕ}
     {SubIn SubOut BackQ BackR : Type}
@@ -238,39 +218,43 @@ private theorem dynMultiSession_step_sub {SID : Type} [DecidableEq SID] {n : ℕ
     · let res := onIn i x ((sF.sessions sid).getD (initSt κ C))
       refine ⟨.inr (.inr (.inl res.1)),
         { sF with sessions := Function.update sF.sessions sid (some res.2) }, ?_, ?_, hκ, hC⟩
-      · erw [closeEval_execMachine_ideal_inr]
+      · refine (closeEval_execMachine_ideal_inr _ _ _ _ _ _ _).trans ?_
         dsimp only [dynMultiSessionSim, StateT.run]
-        erw [ite_eq_left hi, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          idealNetOracle_inl, ite_eq_left hi]
-        dsimp only [IdealFunctionality.multiSession, StateT.run]
-        rw [lazySessionStep_pure hi0 (hIn i x)]
-        simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-        erw [ProbOracleComp.runWith_pure, PMF.pure_map]
+        simp only [hi, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          ProbOracleComp.runWith_pure, idealNetOracle_inl, IdealFunctionality.multiSession,
+          StateT.run, lazySessionStep_pure hi0 (hIn i x), ProbComp.eval_pure, PMF.pure_bind,
+          PMF.pure_map]
         rfl
-      · erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle, dynHybrid_runSub,
-          routedPure_inl, ite_eq_left hi]
-        uc_norm [res, fun_getD_update]
+      · refine (closeEval_corruptRouter_inr_inr _ _ _ _).trans ?_
+        refine (congrArg (PMF.map _) ((Machine.closeEval_comp_handle _ _ _ _ _).trans
+          (congrArg (PMF.map _) (dynHybrid_runSub C _ onIn onBack κ sid _ _)))).trans ?_
+        simp only [routedPure_inl, hi, ↓reduceIte, res, fun_getD_update]
+        exact (congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _)
     · refine ⟨.inr (.inr (.inl none)), sF, ?_, ?_, hκ, hC⟩
-      · erw [closeEval_execMachine_ideal_inr]
+      · refine (closeEval_execMachine_ideal_inr _ _ _ _ _ _ _).trans ?_
         dsimp only [dynMultiSessionSim, StateT.run]
-        erw [ite_eq_right hi, ProbOracleComp.runWith_pure, PMF.pure_map]
-        rfl
-      · erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle, dynHybrid_runSub,
-          routedPure_inl, ite_eq_right hi]
-        uc_norm [Function.update_eq_self]
+        simp only [hi, ↓reduceIte]
+        exact (congrArg (PMF.map _) (ProbOracleComp.runWith_pure _ _ _)).trans (PMF.pure_map _ _)
+      · refine (closeEval_corruptRouter_inr_inr _ _ _ _).trans ?_
+        refine (congrArg (PMF.map _) ((Machine.closeEval_comp_handle _ _ _ _ _).trans
+          (congrArg (PMF.map _) (dynHybrid_runSub C _ onIn onBack κ sid _ _)))).trans ?_
+        simp only [routedPure_inl, hi, ↓reduceIte, Function.update_eq_self]
+        exact (congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _)
   · let res := onBack bq ((sF.sessions sid).getD (initSt κ C))
     refine ⟨.inr (.inr (.inr res.1)),
       { sF with sessions := Function.update sF.sessions sid (some res.2) }, ?_, ?_, hκ, hC⟩
-    · erw [closeEval_execMachine_ideal_inr, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, idealNetOracle_inr]
-      dsimp only [IdealFunctionality.multiSession, StateT.run]
-      rw [lazySessionStep_pure hi0 (hBack bq)]
-      simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-      erw [ProbOracleComp.runWith_pure, PMF.pure_map]
+    · refine (closeEval_execMachine_ideal_inr _ _ _ _ _ _ _).trans ?_
+      dsimp only [dynMultiSessionSim, StateT.run]
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, idealNetOracle_inr, IdealFunctionality.multiSession,
+        StateT.run, lazySessionStep_pure hi0 (hBack bq), ProbComp.eval_pure, PMF.pure_bind,
+        PMF.pure_map]
       rfl
-    · erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle, dynHybrid_runSub,
-        routedPure_inr]
-      uc_norm [res, fun_getD_update]
+    · refine (closeEval_corruptRouter_inr_inr _ _ _ _).trans ?_
+      refine (congrArg (PMF.map _) ((Machine.closeEval_comp_handle _ _ _ _ _).trans
+        (congrArg (PMF.map _) (dynHybrid_runSub C _ onIn onBack κ sid _ _)))).trans ?_
+      simp only [routedPure_inr, res, fun_getD_update]
+      exact (congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _)
 
 private theorem dynMultiSession_step {SID : Type} [DecidableEq SID] {n : ℕ}
     {SubIn SubOut BackQ BackR : Type}
@@ -303,28 +287,33 @@ private theorem dynMultiSession_step {SID : Type} [DecidableEq SID] {n : ℕ}
   · by_cases hi : i ∈ C
     · refine ⟨none, sF, closeEval_execMachine_ideal_inl_of_mem (F.multiSession SID) _ κ hi _ _,
         ?_, hκ, hC⟩
-      erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure]
-      rfl
+      exact (congrArg Machine.closeEval (by
+        rw [corruptRouter_handle_inl_of_mem _ _ hi]
+        rfl)).trans (Machine.closeEval_pure _)
     · let res := onIn i req.input ((sF.sessions req.ssid).getD (initSt κ C))
       refine ⟨res.1, { sF with sessions := Function.update sF.sessions req.ssid (some res.2) },
         ?_, ?_, hκ, hC⟩
-      · erw [closeEval_execMachine_ideal_inl_of_notMem (F.multiSession SID) _ κ hi]
+      · refine (closeEval_execMachine_ideal_inl_of_notMem (F.multiSession SID) _ κ hi _ _).trans ?_
         dsimp only [IdealFunctionality.multiSession, StateT.run]
-        rw [lazySessionStep_pure hi0 (hIn i req.input), ProbComp.eval_pure, PMF.pure_map]
+        simp only [lazySessionStep_pure hi0 (hIn i req.input), ProbComp.eval_pure, PMF.pure_map]
         rfl
-      · erw [corruptRouter_handle_inl_of_notMem _ _ hi, Machine.closeEval_comp_handle,
-          dynHybrid_runCall, ite_eq_right hi]
-        uc_norm [res, fun_getD_update]
+      · refine (congrArg Machine.closeEval
+          (by rw [corruptRouter_handle_inl_of_notMem _ _ hi])).trans ?_
+        refine ((Machine.closeEval_comp_handle _ _ _ _ _).trans
+          (congrArg (PMF.map _) (dynHybrid_runCall C _ onIn onBack κ i req _))).trans ?_
+        simp only [hi, ↓reduceIte, res, fun_getD_update]
+        exact PMF.pure_map _ _
   · refine ⟨.inl none, sF, ?_, ?_, hκ, hC⟩
-    · erw [closeEval_execMachine_ideal_inr, StateT.run_pure, ProbOracleComp.runWith_pure,
-        PMF.pure_map]
-      rfl
+    · refine (closeEval_execMachine_ideal_inr _ _ _ _ _ _ _).trans ?_
+      dsimp only [dynMultiSessionSim, StateT.run]
+      exact (congrArg (PMF.map _) (ProbOracleComp.runWith_pure _ _ _)).trans (PMF.pure_map _ _)
     · by_cases hi : i ∈ C
-      · erw [closeEval_corruptRouter_inr_inl_mem _ _ hi, Machine.closeEval_comp_handle,
-          dynHybrid_runCall, ite_eq_left hi]
-        uc_norm
-      · erw [closeEval_corruptRouter_inr_inl_notMem _ _ hi]
-        rfl
+      · refine (closeEval_corruptRouter_inr_inl_mem _ _ hi _ _).trans ?_
+        refine (congrArg (PMF.map _) ((Machine.closeEval_comp_handle _ _ _ _ _).trans
+          (congrArg (PMF.map _) (dynHybrid_runCall C _ onIn onBack κ i req _)))).trans ?_
+        simp only [hi, ↓reduceIte]
+        exact (congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _)
+      · exact closeEval_corruptRouter_inr_inl_notMem _ _ hi _ _
   · exact Empty.elim e
   · exact dynMultiSession_step_sub F initSt onIn onBack hIn hBack κ C sid rq sF hκ hC hi0
 
@@ -370,23 +359,29 @@ private theorem eval_exec_dynMultiSession_dummy_eq {SID : Type} [DecidableEq SID
   · rintro q ⟨⟨⟩, sF⟩ ⟨hκ, hC⟩
     obtain ⟨r, sF', hsim, hreal, _⟩ :=
       dynMultiSession_step F initSt onIn onBack hinitF hIn hBack κ C q sF hκ hC
-    erw [PMF.pure_bind, hreal, hsim, PMF.pure_bind, PMF.pure_map]
-    rfl
+    refine (PMF.pure_bind _ _).trans (hreal.trans ?_)
+    exact hsim.symm ▸ ((PMF.pure_bind (r, ((), sF')) fun y => (μ y.2).map (y.1, ·)).trans
+      (PMF.pure_map _ _)).symm
   · rintro q ⟨⟨⟩, sF⟩ ⟨hκ, hC⟩ y hmem
     obtain ⟨r, sF', hsim, _, hκ', hC'⟩ :=
       dynMultiSession_step F initSt onIn onBack hinitF hIn hBack κ C q sF hκ hC
-    erw [hsim, PMF.mem_support_pure_iff] at hmem
-    subst hmem
+    have hy : y = (r, ((), sF')) :=
+      (PMF.mem_support_pure_iff _ _).mp ((congrArg (fun p : PMF _ => y ∈ p.support) hsim).mp hmem)
+    subst hy
     exact ⟨hκ', hC'⟩
-  · rw [hM2init]
-    change ProbComp.eval ((pure () : ProbComp Unit) >>= fun a =>
+  · change ProbComp.eval ((pure () : ProbComp Unit) >>= fun a =>
         (pure (fun _ : SID => st0) : ProbComp (SID → F.State)) >>= fun b => pure (a, b)) = _
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, μ]
-    erw [PMF.pure_bind]
-    rfl
+    have hlhs : ProbComp.eval ((pure () : ProbComp Unit) >>= fun a =>
+        (pure (fun _ : SID => st0) : ProbComp (SID → F.State)) >>= fun b => pure (a, b)) =
+        PMF.pure ((), fun _ : SID => st0) := by
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    have hrhs : (PMF.pure (((), { secParam := κ, corrupted := C, sessions := fun _ => none }) :
+        M₂.State)).bind μ = PMF.pure ((), fun _ : SID => st0) := PMF.pure_bind _ μ
+    exact hlhs.trans (hM2init.symm ▸ hrhs.symm)
   · intro s hs
-    erw [hM2init, PMF.mem_support_pure_iff] at hs
-    subst hs
+    have hs' : s = ((), { secParam := κ, corrupted := C, sessions := fun _ => none }) :=
+      (PMF.mem_support_pure_iff _ _).mp ((congrArg (fun p : PMF _ => s ∈ p.support) hM2init).mp hs)
+    subst hs'
     exact ⟨rfl, rfl⟩
 
 /-- Exact `0`-error UC realization of `F.multiSession SID` by composing `dynMultiSessionHybrid` with

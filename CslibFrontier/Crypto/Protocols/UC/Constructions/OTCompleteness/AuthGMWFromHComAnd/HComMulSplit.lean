@@ -89,14 +89,6 @@ private theorem split_update_right {α β : Type*} [DecidableEq α] (P : α → 
   · rw [hk, Function.update_self, ite_eq_right hx, Function.update_self]
   · simp only [Function.update_of_ne hk]
 
-private theorem split_shadow_right {α β : Type*} [DecidableEq α] (P : α → Prop) [DecidablePred P]
-    (f g : α → β) {x : α} (hx : P x) (v : β) :
-    (fun k => if P k then f k else Function.update g x v k) =
-      fun k => if P k then f k else g k := by
-  funext k; by_cases hk : P k
-  · simp only [hk, ↓reduceIte]
-  · simp only [hk, ↓reduceIte, Function.update_of_ne (show k ≠ x from fun h => hk (h ▸ hx))]
-
 private theorem hcomAnd_ext {a b : HComAndState}
     (hb : ∀ i, a.hcom.bank i = b.hcom.bank i) (ha : a.andSlots = b.andSlots) : a = b := by
   rcases a with ⟨⟨ba⟩, aa⟩; rcases b with ⟨⟨bb⟩, ab⟩
@@ -246,6 +238,16 @@ private theorem updateBankF (h : SplitHComInv c extCap C hS hF) (i : Fin 2) {bF'
       { hF with hcom := { bank := Function.update hF.hcom.bank i bF' } } := by
   have := h.updateBank i hb; rwa [Function.update_eq_self] at this
 
+private theorem updateBank_if (h : SplitHComInv c extCap C hS hF) (i : Fin 2)
+    (p : Prop) [Decidable p] {bS' bF' : HComState}
+    (hb : MulBankInv c extCap (i ∈ C) bS' (if p then bF' else hF.hcom.bank i)) :
+    SplitHComInv c extCap C
+      { hS with hcom := { bank := Function.update hS.hcom.bank i bS' } }
+      (if p then { hF with hcom := { bank := Function.update hF.hcom.bank i bF' } } else hF) := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte] at hb ⊢
+  · exact h.updateBank i hb
+  · exact h.updateBankS i hb
+
 private theorem updateAnd (h : SplitHComInv c extCap C hS hF) (i : Fin 2) (idD : ℕ)
     {stS' stF' : AndSlotState} (ha : idD < c → AndSlotInv c (i ∈ C) stS' stF') :
     SplitHComInv c extCap C (hS.setAnd i idD stS') (hF.setAnd i idD stF') :=
@@ -257,6 +259,19 @@ private theorem updateAnd (h : SplitHComInv c extCap C hS hF) (i : Fin 2) (idD :
       · rw [hke, Function.update_self, Function.update_self]; exact ha (hke ▸ hk)
       · simp only [Function.update_of_ne hke]; exact h.andSlot i k hk
     · simp only [Function.update_of_ne hq]; exact h.andSlot q k hk⟩
+
+private theorem setAnd_self (h : HComAndState) (i : Fin 2) (idD : ℕ) :
+    h.setAnd i idD (h.andSlots i idD) = h := by
+  simp [HComAndState.setAnd, Function.update_eq_self]
+
+private theorem updateAnd_if (h : SplitHComInv c extCap C hS hF) (i : Fin 2) (idD : ℕ)
+    (p : Prop) [Decidable p] {stS' stF' : AndSlotState}
+    (ha : idD < c → AndSlotInv c (i ∈ C) stS' (if p then stF' else hF.andSlots i idD)) :
+    SplitHComInv c extCap C (hS.setAnd i idD stS')
+      (if p then hF.setAnd i idD stF' else hF) := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte] at ha ⊢
+  · exact h.updateAnd i idD ha
+  · simpa only [setAnd_self] using h.updateAnd i idD ha
 
 theorem setBitS_honest (h : SplitHComInv c extCap C hS hF) {i : Fin 2} (hi : i ∉ C)
     (id : ℕ) (b : Bool) : SplitHComInv c extCap C (hS.setBit i id b) hF :=
@@ -315,10 +330,6 @@ theorem setBitF_honest (h : SplitHComInv c extCap C hS hF) {i : Fin 2} (hi : i �
 theorem setOpenedF_honest (h : SplitHComInv c extCap C hS hF) {i : Fin 2} (hi : i ∉ C)
     (ids : List ℕ) (v : Bool) : SplitHComInv c extCap C hS (hF.setOpened i ids v) :=
   h.updateBankF i { h.bank i with cOpen hc := (hi hc).elim }
-
-private theorem setAnd_self (h : HComAndState) (i : Fin 2) (idD : ℕ) :
-    h.setAnd i idD (h.andSlots i idD) = h := by
-  simp [HComAndState.setAnd, Function.update_eq_self]
 
 theorem proveAndF_honest (h : SplitHComInv c extCap C hS hF) {i : Fin 2} (hi : i ∉ C)
     (idA idB idD : ℕ) : SplitHComInv c extCap C hS (hF.stepInput i (.proveAnd idA idB idD)).2 := by
@@ -460,6 +471,22 @@ private theorem splitHCom_updateBank_eq {c extCap : ℕ} {C : Finset (Fin 2)}
   by_cases hq : q = i
   · rw [hq]; simp only [Function.update_self, splitHCom, heq]
   · simp only [Function.update_of_ne hq, splitHCom]
+
+private theorem splitHCom_updateBank_if {c extCap : ℕ} {C : Finset (Fin 2)}
+    (hS hF : HComAndState) (aux : Fin 2 → ℕ → Bool) (i : Fin 2) (p : Prop) [Decidable p]
+    (bR bS' bF' : HComState)
+    (heq : bR = if i ∈ C then bS' else
+      splitBank c extCap bS' (if p then bF' else hF.hcom.bank i) (aux i)) :
+    ({ hcom := { bank := Function.update (splitHCom c extCap C hS hF aux).hcom.bank i bR },
+       andSlots := (splitHCom c extCap C hS hF aux).andSlots } : HComAndState) =
+      splitHCom c extCap C
+        { hS with hcom := { bank := Function.update hS.hcom.bank i bS' } }
+        (if p then { hF with hcom := { bank := Function.update hF.hcom.bank i bF' } } else hF)
+        aux := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte] at heq ⊢
+  · exact splitHCom_updateBank_eq hS hF aux i bR bS' bF' heq
+  · simpa only [Function.update_eq_self] using
+      splitHCom_updateBank_eq hS hF aux i bR bS' (hF.hcom.bank i) heq
 
 theorem splitHCom_commit_aux {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
     {i : Fin 2} (hcapS : (hS.hcom.bank i).cap = extCap) (aux : Fin 2 → ℕ → Bool)
@@ -643,6 +670,17 @@ private theorem Sub0Frame.of_update_bank {C : Finset (Fin 2)} {hS hF : HComAndSt
     (fun q => by by_cases hq : q = s <;> simp [hq, h2])
     (fun q => by by_cases hq : q = s <;> simp [hq, h3])
 
+private theorem Sub0Frame.of_update_bank_if {C : Finset (Fin 2)} {hS hF : HComAndState}
+    (s : Fin 2) (p : Prop) [Decidable p] {bS' bF' : HComState}
+    (h1 : bS'.bits = (hS.hcom.bank s).bits) (h2 : bS'.opened = (hS.hcom.bank s).opened)
+    (h3 : (if p then bF' else hF.hcom.bank s).bits = (hF.hcom.bank s).bits) :
+    Sub0Frame C hS hF
+      { hS with hcom := { bank := Function.update hS.hcom.bank s bS' } }
+      (if p then { hF with hcom := { bank := Function.update hF.hcom.bank s bF' } } else hF) := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte] at h3 ⊢
+  · exact Sub0Frame.of_update_bank s h1 h2 h3
+  · simpa only [Function.update_eq_self] using Sub0Frame.of_update_bank s h1 h2 rfl
+
 private theorem Sub0Frame.of_corrupt_bank {C : Finset (Fin 2)} {hS hF : HComAndState}
     {i : Fin 2} (hi : i ∈ C) {bS' bF' : HComState}
     (hbS : OptExt (hS.hcom.bank i).bits bS'.bits)
@@ -657,6 +695,18 @@ private theorem Sub0Frame.of_corrupt_bank {C : Finset (Fin 2)} {hS hF : HComAndS
   bitsExtS q := by by_cases hq : q = i <;> [simpa [hq] using hbS; simpa [hq] using OptExt.refl _]
   openExtS q := by by_cases hq : q = i <;> [simpa [hq] using hoS; simpa [hq] using OptExt.refl _]
   bitsExtF q := by by_cases hq : q = i <;> [simpa [hq] using hbF; simpa [hq] using OptExt.refl _]
+
+private theorem Sub0Frame.of_corrupt_bank_if {C : Finset (Fin 2)} {hS hF : HComAndState}
+    {i : Fin 2} (hi : i ∈ C) (p : Prop) [Decidable p] {bS' bF' : HComState}
+    (hbS : OptExt (hS.hcom.bank i).bits bS'.bits)
+    (hoS : OptExt (hS.hcom.bank i).opened bS'.opened)
+    (hbF : OptExt (hF.hcom.bank i).bits (if p then bF' else hF.hcom.bank i).bits) :
+    Sub0Frame C hS hF
+      { hS with hcom := { bank := Function.update hS.hcom.bank i bS' } }
+      (if p then { hF with hcom := { bank := Function.update hF.hcom.bank i bF' } } else hF) := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte] at hbF ⊢
+  · exact Sub0Frame.of_corrupt_bank hi hbS hoS hbF
+  · simpa only [Function.update_eq_self] using Sub0Frame.of_corrupt_bank hi hbS hoS (OptExt.refl _)
 
 /-- Pure deterministic effect of `hComMulSimSub0` composed with `fHComMul` on `(hS, hF)`. -/
 @[expose] def simSub0Pure (c : ℕ) (C : Finset (Fin 2))
@@ -733,6 +783,19 @@ private theorem splitHCom_updateAnd_eq {c extCap : ℕ} {C : Finset (Fin 2)}
     · simp only [Function.update_of_ne hk]
   · simp only [Function.update_of_ne hq]
 
+private theorem splitHCom_updateAnd_if {c extCap : ℕ} {C : Finset (Fin 2)}
+    (hS hF : HComAndState) (aux : Fin 2 → ℕ → Bool) (i : Fin 2) (idD : ℕ)
+    (p : Prop) [Decidable p] (stR stS' stF' : AndSlotState)
+    (heq : stR = if i ∈ C then stS' else
+      if idD < c then (if p then stF' else hF.andSlots i idD) else stS') :
+    (splitHCom c extCap C hS hF aux).setAnd i idD stR =
+      splitHCom c extCap C (hS.setAnd i idD stS')
+        (if p then hF.setAnd i idD stF' else hF) aux := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte] at heq ⊢
+  · exact splitHCom_updateAnd_eq hS hF aux i idD stR stS' stF' heq
+  · simpa only [SplitHComInv.setAnd_self] using
+      splitHCom_updateAnd_eq hS hF aux i idD stR stS' (hF.andSlots i idD) heq
+
 private def deliverAndSlot (ab : Bool) (st : AndSlotState) : AndSlotState :=
   if !ab then match st with | .pending a b => .verified a b | _ => st else st
 
@@ -790,71 +853,97 @@ private theorem splitHCom_sub0_inl {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF 
         (hcomAnd_stepInput_fst_none i _).2.1]) ?_
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, HComAndState.stepInput,
       HCom2State.stepInput, splitHCom_bank_of_mem hi]
-    split_ifs
-    · exact splitHCom_updateBank_eq hS hF aux i _ _ _ (by simp [hi])
-    · simpa [Function.update_eq_self] using
-        splitHCom_updateBank_eq hS hF aux i _ _ (hF.hcom.bank i) (by simp [hi])
+    exact splitHCom_updateBank_if hS hF aux i _ _ _ _ (by simp [hi])
   | proveAnd a b d =>
     refine Prod.ext (by simp [simSub0Pure, hi, (hcomAnd_stepInput_fst_none i _).2.2]) ?_
-    simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, stepInput_proveAnd_eq]
-    rw [show (splitHCom c extCap C hS hF aux).andSlots i d = hS.andSlots i d by
-          simp [splitHCom, hi],
+    simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, stepInput_proveAnd_eq,
+      show (splitHCom c extCap C hS hF aux).andSlots i d = hS.andSlots i d by simp [splitHCom, hi],
       show (splitHCom c extCap C hS hF aux).andHolds i a b d = hS.andHolds i a b d by
         simp [HComAndState.andHolds, splitHCom_bank_of_mem hi]]
-    by_cases hg : (decide (a < c) && decide (b < c) && decide (d < c) &&
-        (hS.andSlots i d == .idle)) = true <;> simp only [hg, ↓reduceIte]
-    · exact splitHCom_updateAnd_eq hS hF aux i d _ _ _ (by simp [hi])
-    · simpa [SplitHComInv.setAnd_self] using
-        splitHCom_updateAnd_eq hS hF aux i d _ _ (hF.andSlots i d) (by simp [hi])
+    exact splitHCom_updateAnd_if hS hF aux i d _ _ _ _ (by simp [hi])
   | queryCommit id =>
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, (hcomAnd_stepInput_snd_query i _).1]
     by_cases hp : (1 - i) ∈ C <;> by_cases hid : id < c <;>
-      simp [hp, hid, HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver,
+      simp only [hp, hid, not_true_eq_false, not_false_eq_true, decide_true, decide_false,
+        Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+        HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver,
         splitHCom, splitBank, hInv.abortedEq]
   | queryOpen ids =>
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte,
       (hcomAnd_stepInput_snd_query i _).2.1]
     by_cases hp : (1 - i) ∈ C <;> by_cases hall : ids.all (· < c) = true <;>
       simp only [hp, hall, not_true_eq_false, not_false_eq_true, decide_true, decide_false,
-        Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
         HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver,
         splitHCom, splitBank, hInv.abortedEq]
   | queryAnd a b d =>
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte]
+    refine Prod.ext ?_ (by split_ifs <;> exact (hcomAnd_stepInput_snd_query i _).2.2 a b d)
     by_cases hp : (1 - i) ∈ C
     · simp only [hp, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
         ↓reduceIte]
-      exact Prod.ext (congrArg Sum.inl (queryAnd_fst_congr i a b d
-        (by simp [splitHCom, hp]) (by simp [splitHCom, hp])))
-        ((hcomAnd_stepInput_snd_query i _).2.2 a b d)
+      exact congrArg Sum.inl <|
+        queryAnd_fst_congr i a b d (by simp [splitHCom, hp]) (by simp [splitHCom, hp])
     · by_cases hd : d < c
-      · by_cases hab : a < c ∧ b < c
-        · simp only [hp, hd, hab.1, hab.2, not_false_eq_true, decide_true, Bool.and_self,
-            ↓reduceIte]
-          exact Prod.ext (congrArg Sum.inl (queryAnd_fst_congr i a b d
-            (by simp [splitHCom, hp, hd]) (by simp [splitHCom, splitBank, hp])))
-            ((hcomAnd_stepInput_snd_query i _).2.2 a b d)
+      · simp only [hp, hd, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte]
+        by_cases hab : a < c ∧ b < c
+        · simp only [hab.1, hab.2, decide_true, Bool.and_self, ↓reduceIte]
+          exact congrArg Sum.inl <| queryAnd_fst_congr i a b d (by simp [splitHCom, hp, hd])
+            (by simp [splitHCom, splitBank, hp])
         · have hbf : (decide (a < c) && decide (b < c)) = false := by
             simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]; tauto
-          simp only [hp, hd, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte, hbf,
-            Bool.false_eq_true]
-          refine Prod.ext (congrArg Sum.inl ?_) ((hcomAnd_stepInput_snd_query i _).2.2 a b d)
-          simp only [HComAndState.stepInput, HComAndState.stepBackdoor, splitHCom,
-            splitBank, hp, hd, ↓reduceIte, hInv.abortedEq (1 - i)]
+          simp only [hbf, Bool.false_eq_true, ↓reduceIte, HComAndState.stepInput,
+            HComAndState.stepBackdoor, splitHCom, splitBank, hp, hd, hInv.abortedEq (1 - i)]
+          refine congrArg Sum.inl ?_
           cases hs : hF.andSlots (1 - i) d with
           | idle | pending _ _ | aborted => cases (hF.hcom.bank (1 - i)).aborted <;> simp
           | verified a' b' =>
             have ⟨ha', hb'⟩ := (hInv.andSlot (1 - i) d hd).1 hp a' b' (Or.inr hs)
             have hne : (decide (a' = a) && decide (b' = b)) = false := by
-              simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-              by_contra ht; push Not at ht; exact hab ⟨ht.1 ▸ ha', ht.2 ▸ hb'⟩
+              by_contra h
+              rw [Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at h
+              exact hab ⟨h.1 ▸ ha', h.2 ▸ hb'⟩
             simp only [hne, Bool.false_eq_true, ↓reduceIte]
             cases (hF.hcom.bank (1 - i)).aborted <;> simp
       · simp only [hp, hd, not_false_eq_true, decide_true, decide_false, Bool.and_false,
           Bool.false_eq_true, ↓reduceIte]
-        exact Prod.ext (congrArg Sum.inl (queryAnd_fst_congr i a b d
-          (by simp [splitHCom, hp, hd]) (splitHCom_aborted_eq_S hInv aux (1 - i))))
-          ((hcomAnd_stepInput_snd_query i _).2.2 a b d)
+        exact congrArg Sum.inl <| queryAnd_fst_congr i a b d (by simp [splitHCom, hp, hd])
+          (splitHCom_aborted_eq_S hInv aux (1 - i))
+
+private theorem split_deliver_field {α : Type*} [DecidableEq α] (P : α → Prop) [DecidablePred P]
+    {ab : Bool} (gS gF : Bool) (fS fF : α → Bool) (x : α) :
+    (if (!ab && if P x then gF else gS) = true then
+        Function.update (fun k => if P k then fF k else fS k) x true
+      else fun k => if P k then fF k else fS k) =
+    fun k =>
+      if P k then
+        (if P x then if (!ab && gF) = true then Function.update fF x true else fF else fF) k
+      else (if (!ab && gS) = true then Function.update fS x true else fS) k := by
+  funext k
+  by_cases hke : k = x
+  · subst hke
+    by_cases hx : P k <;> simp only [hx, ↓reduceIte]
+    · cases (!ab && gF) <;> simp only [Bool.false_eq_true, ↓reduceIte, Function.update_self, hx]
+    · cases (!ab && gS) <;> simp only [Bool.false_eq_true, ↓reduceIte, Function.update_self, hx]
+  · by_cases hx : P x <;> by_cases hk : P k <;> simp only [hx, hk, ↓reduceIte]
+    · cases (!ab && gF) <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Function.update_of_ne hke, hk]
+    · cases (!ab && gF) <;> cases (!ab && gS) <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Function.update_of_ne hke, hk]
+    · cases (!ab && gS) <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Function.update_of_ne hke, hk]
+    · cases (!ab && gS) <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Function.update_of_ne hke, hk]
+
+private theorem HComState.back_deliver_eq (b : HComState) :
+    (∀ id, (b.stepBackdoor (.deliverCommit id)).2 =
+      { b with comDelivered := if !b.aborted && (b.bits id).isSome
+        then Function.update b.comDelivered id true else b.comDelivered }) ∧
+    (∀ ids, (b.stepBackdoor (.deliverOpen ids)).2 =
+      { b with openDelivered := if !b.aborted && (b.opened ids).isSome
+        then Function.update b.openDelivered ids true else b.openDelivered }) :=
+  ⟨fun _ => by dsimp only [HComState.stepBackdoor]; split_ifs <;> rfl,
+   fun _ => by dsimp only [HComState.stepBackdoor]; split_ifs <;> rfl⟩
 
 private theorem splitBank_back_deliver {c extCap : ℕ} (bS bF : HComState) (aux : ℕ → Bool)
     (hab : bS.aborted = bF.aborted) :
@@ -865,24 +954,24 @@ private theorem splitBank_back_deliver {c extCap : ℕ} (bS bF : HComState) (aux
       splitBank c extCap (bS.stepBackdoor (.deliverOpen ids)).2
         (if ids.all (· < c) then (bF.stepBackdoor (.deliverOpen ids)).2 else bF) aux) := by
   refine ⟨fun id => ?_, fun ids => ?_⟩
-  · by_cases hid : id < c
-    · simp only [hid, ↓reduceIte, HComState.stepBackdoor, splitBank]
-      split_ifs <;> simp only [split_update_left (· < c) _ _ hid true,
-        split_shadow_right (· < c) _ _ hid true]
-    · simp only [hid, ↓reduceIte, HComState.stepBackdoor, splitBank, Option.isSome_map, hab]
-      split_ifs
-      · simp only [split_update_right (· < c) _ _ hid true]
-      · rfl
-  · cases hall : ids.all (· < c)
-    · have hn : ¬ ids.all (· < c) = true := by simp [hall]
-      simp only [HComState.stepBackdoor, splitBank, hall, Bool.false_eq_true, ↓reduceIte, hab]
-      split_ifs
-      · simp only [split_update_right (fun l : List ℕ => l.all (· < c) = true) _ _ hn true]
-      · rfl
-    · simp only [HComState.stepBackdoor, splitBank, hall, ↓reduceIte]
-      split_ifs <;> simp only [
-        split_update_left (fun l : List ℕ => l.all (· < c) = true) _ _ hall true,
-        split_shadow_right (fun l : List ℕ => l.all (· < c) = true) _ _ hall true]
+  · rw [(HComState.back_deliver_eq _).1, (HComState.back_deliver_eq bS).1,
+      (HComState.back_deliver_eq bF).1]
+    have hmp : (if id < c then bF.bits id else (bS.bits id).map fun _ => aux id).isSome =
+        if id < c then (bF.bits id).isSome else (bS.bits id).isSome := by split_ifs <;> simp
+    have hcd := split_deliver_field (· < c) (ab := bS.aborted) (bS.bits id).isSome
+      (bF.bits id).isSome bS.comDelivered bF.comDelivered id
+    simp only [splitBank, ← hab, hmp, hcd]
+    by_cases hid : id < c <;> simp only [hid, ↓reduceIte, hab]
+  · rw [(HComState.back_deliver_eq _).2, (HComState.back_deliver_eq bS).2,
+      (HComState.back_deliver_eq bF).2]
+    have hmp : (if ids.all (· < c) = true then bF.opened ids else bS.opened ids).isSome =
+        if ids.all (· < c) = true then (bF.opened ids).isSome else (bS.opened ids).isSome := by
+      split_ifs <;> rfl
+    have hod := split_deliver_field (fun l : List ℕ => l.all (· < c) = true) (ab := bS.aborted)
+      (bS.opened ids).isSome (bF.opened ids).isSome bS.openDelivered bF.openDelivered ids
+    simp only [splitBank, ← hab, hmp, hod]
+    by_cases hall : ids.all (· < c) = true <;>
+      simp only [hall, Bool.false_eq_true, ↓reduceIte, hab]
 
 private theorem splitHCom_sub0_inr {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
     (hInv : SplitHComInv c extCap C hS hF) (aux : Fin 2 → ℕ → Bool) (bq : HComAndBackdoor) :
@@ -896,36 +985,31 @@ private theorem splitHCom_sub0_inr {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF 
     rcases b with ⟨s, cmd⟩
     cases cmd with
     | queryCommit id =>
+      refine Prod.ext (congrArg Sum.inr ?_) ((hcomAnd_stepBackdoor_snd_query _).1 s id)
       by_cases hs : s ∈ C <;> by_cases hid : id < c <;>
-        simp [simSub0Pure, hs, hid, HComAndState.stepBackdoor, HCom2State.stepBackdoor,
-          HComState.stepBackdoor, splitHCom, splitBank, hInv.abortedEq]
+        simp only [hs, hid, not_true_eq_false, not_false_eq_true, decide_true, decide_false,
+          Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+          HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComState.stepBackdoor,
+          splitHCom, splitBank, hInv.abortedEq, Option.isSome_map]
     | queryOpen ids =>
       refine Prod.ext (congrArg Sum.inr ?_) ((hcomAnd_stepBackdoor_snd_query _).2.1 s ids)
       by_cases hs : s ∈ C <;> by_cases hall : ids.all (· < c) = true <;>
-        simp only [hs, hall, not_true_eq_false, not_false_eq_true, decide_true,
-          decide_false, Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComState.stepBackdoor,
+        simp only [hs, hall, not_true_eq_false, not_false_eq_true, decide_true, decide_false,
+          Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+          HComAndState.stepBackdoor, HCom2State.stepBackdoor, HComState.stepBackdoor,
           splitHCom, splitBank, hInv.abortedEq]
     | deliverCommit id =>
       refine Prod.ext (congrArg Sum.inr ((hcomAnd_stepBackdoor_fst_none _).1 s id)) ?_
-      have hd := (splitBank_back_deliver (c := c) (extCap := extCap) (hS.hcom.bank s)
-        (hF.hcom.bank s) (aux s) (hInv.abortedEq s)).1 id
       dsimp only [simSub0Pure, HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-      by_cases hid : id < c <;> simp only [hid, ↓reduceIte] at hd ⊢
-      · exact splitHCom_updateBank_eq hS hF aux s _ _ _ (by by_cases hs : s ∈ C <;>
-          simp [splitHCom, hs, hd])
-      · simpa [Function.update_eq_self] using splitHCom_updateBank_eq hS hF aux s _ _
-          (hF.hcom.bank s) (by by_cases hs : s ∈ C <;> simp [splitHCom, hs, hd])
+      exact splitHCom_updateBank_if hS hF aux s (id < c) _ _ _ (by
+        by_cases hs : s ∈ C <;>
+          simp [splitHCom, hs, (splitBank_back_deliver _ _ (aux s) (hInv.abortedEq s)).1 id])
     | deliverOpen ids =>
       refine Prod.ext (congrArg Sum.inr ((hcomAnd_stepBackdoor_fst_none _).2.1 s ids)) ?_
-      have hd := (splitBank_back_deliver (c := c) (extCap := extCap) (hS.hcom.bank s)
-        (hF.hcom.bank s) (aux s) (hInv.abortedEq s)).2 ids
       dsimp only [simSub0Pure, HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-      by_cases hall : ids.all (· < c) = true <;> simp only [hall, ↓reduceIte] at hd ⊢
-      · exact splitHCom_updateBank_eq hS hF aux s _ _ _ (by by_cases hs : s ∈ C <;>
-          simp [splitHCom, hs, hd])
-      · simpa [Function.update_eq_self] using splitHCom_updateBank_eq hS hF aux s _ _
-          (hF.hcom.bank s) (by by_cases hs : s ∈ C <;> simp [splitHCom, hs, hd])
+      exact splitHCom_updateBank_if hS hF aux s (ids.all (· < c) = true) _ _ _ (by
+        by_cases hs : s ∈ C <;>
+          simp [splitHCom, hs, (splitBank_back_deliver _ _ (aux s) (hInv.abortedEq s)).2 ids])
     | abort =>
       refine Prod.ext rfl (splitHCom_updateBank_eq hS hF aux s _ _ _ ?_)
       by_cases hs : s ∈ C <;> simp [splitHCom, splitBank, HComState.stepBackdoor, hs]
@@ -939,27 +1023,14 @@ private theorem splitHCom_sub0_inr {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF 
   | deliverAnd s idD =>
     refine Prod.ext (congrArg Sum.inr ((hcomAnd_stepBackdoor_fst_none _).2.2.2.1 s idD)) ?_
     simp only [simSub0Pure, stepBackdoor_deliverAnd_eq]
-    by_cases hid : idD < c <;> simp only [hid, ↓reduceIte]
-    · exact splitHCom_updateAnd_eq hS hF aux s idD _ _ _ (by
-        by_cases hs : s ∈ C <;> simp [splitHCom, splitBank, hs, hid])
-    · simpa [SplitHComInv.setAnd_self] using splitHCom_updateAnd_eq hS hF aux s idD _ _
-        (hF.andSlots s idD) (by
-          by_cases hs : s ∈ C <;> simp [splitHCom, splitBank, hs, hid, hInv.abortedEq])
+    exact splitHCom_updateAnd_if hS hF aux s idD (idD < c) _ _ _ (by
+      by_cases hs : s ∈ C <;> by_cases hid : idD < c <;>
+        simp [splitHCom, splitBank, hs, hid, hInv.abortedEq])
   | abortAnd s idD =>
     refine Prod.ext (congrArg Sum.inr ((hcomAnd_stepBackdoor_fst_none _).2.2.2.2 s idD)) ?_
     simp only [simSub0Pure, stepBackdoor_abortAnd_eq]
-    by_cases hid : idD < c
-    · by_cases hs : s ∈ C
-      · split_ifs
-        · exact splitHCom_updateAnd_eq hS hF aux s idD _ _ _ (by simp [splitHCom, hs])
-        · simpa [SplitHComInv.setAnd_self] using splitHCom_updateAnd_eq hS hF aux s idD _ _
-            (hF.andSlots s idD) (by simp [splitHCom, hs])
-      · simp only [hid, hs, decide_true, decide_false, Bool.false_and, Bool.not_false,
-          Bool.and_self, ↓reduceIte]
-        exact splitHCom_updateAnd_eq hS hF aux s idD _ _ _ (by simp [splitHCom, hs, hid])
-    · simp only [hid, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      simpa [SplitHComInv.setAnd_self] using splitHCom_updateAnd_eq hS hF aux s idD _ _
-        (hF.andSlots s idD) (by by_cases hs : s ∈ C <;> simp [splitHCom, hs, hid])
+    exact splitHCom_updateAnd_if hS hF aux s idD _ _ _ _ (by
+      by_cases hs : s ∈ C <;> by_cases hid : idD < c <;> simp [splitHCom, hs, hid])
 
 /-- Universal subroutine-`0` step commutation for `splitHCom` across all `C : Finset (Fin 2)`. -/
 theorem splitHCom_sub0_step {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
@@ -1060,6 +1131,19 @@ private theorem update_eq_on {α : Type*} [DecidableEq α] {f g : α → Bool} {
     (h : f k = g k) : Function.update f x true k = Function.update g x true k := by
   by_cases hk : k = x <;> simp [hk, h]
 
+private theorem cond_deliver_agree {α : Type*} [DecidableEq α] {P : Prop} {Q : α → Prop}
+    [DecidablePred Q] {cS cF : Bool} {fS fF : α → Bool} {x : α}
+    (hfg : P → ∀ k, Q k → fS k = fF k) (hc : P → Q x → cS = cF) :
+    P → ∀ k, Q k →
+      (if cS = true then Function.update fS x true else fS) k =
+      (if Q x then if cF = true then Function.update fF x true else fF else fF) k := by
+  intro hP k hk; by_cases hx : Q x
+  · rw [hc hP hx]; simp only [hx, ↓reduceIte]; split_ifs
+    · exact update_eq_on (hfg hP k hk)
+    · exact hfg hP k hk
+  · have hne : k ≠ x := fun h => hx (h ▸ hk)
+    simp only [hx, ↓reduceIte]; split_ifs <;> simp [hne, hfg hP k hk]
+
 private theorem MulBankInv.back_deliver {c extCap : ℕ} {P : Prop} {bS bF : HComState}
     (hb : MulBankInv c extCap P bS bF) (cmd : HComBackdoor) :
     let bS' := (bS.stepBackdoor cmd).2
@@ -1075,91 +1159,73 @@ private theorem MulBankInv.back_deliver {c extCap : ℕ} {P : Prop} {bS bF : HCo
   | abort => exact ⟨{ hb with abortedEq := rfl }, rfl, rfl, rfl⟩
   | deliverCommit id =>
     dsimp only [HComState.stepBackdoor]
-    have hcd (hs : (bS.bits id).isSome = true) (k : ℕ)
-        (hk : Function.update bS.comDelivered id true k = true) : (bS.bits k).isSome = true := by
-      by_cases hke : k = id
-      · exact hke ▸ hs
-      · exact hb.comDelivS k (by rwa [Function.update_of_ne hke] at hk)
-    by_cases hid : id < c <;> simp only [hid, ↓reduceIte]
-    · split_ifs with h1 h2 h2
-      · exact ⟨{ hb with
-          comDelivS := hcd ((Bool.and_eq_true _ _).mp h1).2
-          cComDeliv hP k hk := update_eq_on (hb.cComDeliv hP k hk) }, rfl, rfl, rfl⟩
-      · exact ⟨{ hb with
-          comDelivS := hcd ((Bool.and_eq_true _ _).mp h1).2
-          cComDeliv hP := by
-            rw [hb.abortedEq, hb.cBits hP id hid] at h1
-            exact (h2 h1).elim }, rfl, rfl, rfl⟩
-      · exact ⟨{ hb with
-          cComDeliv hP := by
-            rw [hb.abortedEq, hb.cBits hP id hid] at h1
-            exact (h1 h2).elim }, rfl, rfl, rfl⟩
-      · exact ⟨hb, rfl, rfl, rfl⟩
-    · split_ifs with h1
-      · exact ⟨{ hb with
-          comDelivS := hcd ((Bool.and_eq_true _ _).mp h1).2
-          cComDeliv hP k hk :=
-            (Function.update_of_ne (show k ≠ id from fun h => hid (h ▸ hk)) _ _).trans
-              (hb.cComDeliv hP k hk) }, rfl, rfl, trivial⟩
-      · exact ⟨hb, rfl, rfl, trivial⟩
+    have hcd : ∀ k, (if (!bS.aborted && (bS.bits id).isSome) = true then
+        Function.update bS.comDelivered id true else bS.comDelivered) k = true →
+        (bS.bits k).isSome = true := fun k hk => by
+      split_ifs at hk with h1
+      · by_cases hke : k = id
+        · exact hke ▸ ((Bool.and_eq_true _ _).mp h1).2
+        · exact hb.comDelivS k (by rwa [Function.update_of_ne hke] at hk)
+      · exact hb.comDelivS k hk
+    have hEq := cond_deliver_agree (P := P) (Q := (· < c))
+      (cS := (!bS.aborted && (bS.bits id).isSome)) (cF := (!bF.aborted && (bF.bits id).isSome))
+      (x := id) hb.cComDeliv fun hP hid => by rw [hb.abortedEq, hb.cBits hP id hid]
+    refine ⟨?_, by split_ifs <;> rfl, by split_ifs <;> rfl, by split_ifs <;> rfl⟩
+    by_cases hid : id < c <;> simp only [hid, ↓reduceIte] at hEq ⊢ <;>
+      split_ifs at hcd hEq ⊢ <;>
+      exact { hb with comDelivS := hcd, cComDeliv := hEq }
   | deliverOpen ids =>
     dsimp only [HComState.stepBackdoor]
-    by_cases hall : ids.all (· < c) = true <;> simp only [hall, Bool.false_eq_true, ↓reduceIte]
-    · split_ifs with h1 h2 h2
-      · exact ⟨{ hb with
-          cOpenDeliv hP l hl := update_eq_on (hb.cOpenDeliv hP l hl) }, rfl, rfl, rfl⟩
-      · exact ⟨{ hb with
-          cOpenDeliv hP := by
-            rw [hb.abortedEq, hb.cOpen hP ids hall] at h1
-            exact (h2 h1).elim }, rfl, rfl, rfl⟩
-      · exact ⟨{ hb with
-          cOpenDeliv hP := by
-            rw [hb.abortedEq, hb.cOpen hP ids hall] at h1
-            exact (h1 h2).elim }, rfl, rfl, rfl⟩
-      · exact ⟨hb, rfl, rfl, rfl⟩
-    · split_ifs
-      · exact ⟨{ hb with
-          cOpenDeliv hP l hl :=
-            (Function.update_of_ne (show l ≠ ids from fun h => hall (h ▸ hl)) _ _).trans
-              (hb.cOpenDeliv hP l hl) }, rfl, rfl, trivial⟩
-      · exact ⟨hb, rfl, rfl, trivial⟩
+    have hEq := cond_deliver_agree (P := P) (Q := fun l : List ℕ => l.all (· < c) = true)
+      (cS := (!bS.aborted && (bS.opened ids).isSome))
+      (cF := (!bF.aborted && (bF.opened ids).isSome))
+      (x := ids) hb.cOpenDeliv fun hP hall => by rw [hb.abortedEq, hb.cOpen hP ids hall]
+    refine ⟨?_, by split_ifs <;> rfl, by split_ifs <;> rfl, by split_ifs <;> rfl⟩
+    by_cases hall : ids.all (· < c) = true <;>
+      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hEq ⊢ <;>
+      split_ifs at hEq ⊢ <;>
+      exact { hb with cOpenDeliv := hEq }
 
 private theorem AndSlotInv.deliver {c : ℕ} {P : Prop} {stS stF : AndSlotState}
     (h : AndSlotInv c P stS stF) (ab : Bool) :
     AndSlotInv c P (deliverAndSlot ab stS) (deliverAndSlot ab stF) := by
-  cases ab <;> dsimp only [deliverAndSlot, Bool.not_false, Bool.not_true, Bool.false_eq_true,
+  cases ab <;> simp only [deliverAndSlot, Bool.not_false, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte]
   · refine ⟨fun hP a b hs => ?_, fun hP => ?_⟩
-    · cases hf : stF <;> rw [hf] at hs
-      · cases hs with | inl h' => cases h' | inr h' => cases h'
-      · rcases hs with h' | h' <;> cases h'; exact h.1 hP a b (Or.inl hf)
-      · exact h.1 hP a b (by rwa [hf])
-      · cases hs with | inl h' => cases h' | inr h' => cases h'
+    · cases hf : stF with
+      | idle | aborted =>
+        rw [hf] at hs
+        rcases hs with h' | h' <;> cases h'
+      | pending a' b' =>
+        rw [hf] at hs
+        rcases hs with h' | h' <;> cases h'
+        exact h.1 hP a b (Or.inl hf)
+      | verified a' b' =>
+        rw [hf] at hs
+        exact h.1 hP a b (by rwa [hf])
     · rcases h.2 hP with rfl | ⟨rfl, a, b, hge, rfl | rfl⟩
       · exact Or.inl rfl
-      · exact Or.inr ⟨rfl, a, b, hge, Or.inr rfl⟩
-      · exact Or.inr ⟨rfl, a, b, hge, Or.inr rfl⟩
+      all_goals exact Or.inr ⟨rfl, a, b, hge, Or.inr rfl⟩
   · exact h
 
 private theorem AndSlotInv.abort {c : ℕ} {P : Prop} [Decidable P] {stS stF : AndSlotState}
     (h : AndSlotInv c P stS stF) :
-    let isVer := match stS with | .verified _ _ => true | _ => false
-    AndSlotInv c P (abortAndSlot stS) (if !(decide P && isVer) then abortAndSlot stF else stF) := by
+    AndSlotInv c P (abortAndSlot stS)
+      (if !(decide P && match stS with | .verified _ _ => true | _ => false) then
+        abortAndSlot stF else stF) := by
   by_cases hP : P
   · refine ⟨fun hn => (hn hP).elim, fun _ => ?_⟩
     rcases h.2 hP with rfl | ⟨rfl, a, b, hge, rfl | rfl⟩
     · cases stS <;> simp [hP, abortAndSlot, CorruptAndRel]
     · simp [hP, abortAndSlot, CorruptAndRel]
-    · simp only [hP, decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        abortAndSlot]; exact Or.inr ⟨rfl, a, b, hge, Or.inr rfl⟩
-  · dsimp only; simp only [decide_eq_false hP, Bool.false_and, Bool.not_false, ↓reduceIte]
+    · simp [hP, abortAndSlot, CorruptAndRel, hge]
+  · simp only [decide_eq_false hP, Bool.false_and, Bool.not_false, ↓reduceIte]
     refine ⟨fun _ a b hs => ?_, fun hp => (hP hp).elim⟩
-    cases hf : stF with
-    | verified a' b' =>
-      simp only [hf, abortAndSlot, reduceCtorEq, false_or, AndSlotState.verified.injEq] at hs
-      exact hs.1 ▸ hs.2 ▸ h.1 hP a' b' (Or.inr hf)
-    | idle | pending _ _ | aborted =>
-      simp only [hf, abortAndSlot] at hs; rcases hs with h' | h' <;> cases h'
+    cases hf : stF <;> simp only [hf, abortAndSlot] at hs
+    · rcases hs with h' | h' <;> cases h'
+    · rcases hs with h' | h' <;> cases h'
+    · rcases hs with h' | h' <;> cases h'; exact h.1 hP _ _ (Or.inr hf)
+    · rcases hs with h' | h' <;> cases h'
 
 private theorem splitHCom_sub0_inv_inl {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}
     (hInv : SplitHComInv c extCap C hS hF) {i : Fin 2} (hi : i ∈ C) (x : HComAndInput) :
@@ -1170,51 +1236,36 @@ private theorem splitHCom_sub0_inv_inl {c extCap : ℕ} {C : Finset (Fin 2)} {hS
     obtain ⟨hb, heS, hoS, heF⟩ := (hInv.bank i).commit_corrupt hInv.leCap hi id b
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, HComAndState.stepInput,
       HCom2State.stepInput]
-    by_cases hid : id < c <;> simp only [hid, ↓reduceIte] at hb heF ⊢
-    · exact ⟨hInv.updateBank i hb, Sub0Frame.of_corrupt_bank hi heS (hoS ▸ OptExt.refl _) heF⟩
-    · exact ⟨hInv.updateBankS i hb, by
-        simpa [Function.update_eq_self] using
-          Sub0Frame.of_corrupt_bank hi heS (hoS ▸ OptExt.refl _) heF⟩
+    exact ⟨hInv.updateBank_if i (id < c) hb,
+      Sub0Frame.of_corrupt_bank_if hi (id < c) heS (hoS ▸ OptExt.refl _) heF⟩
   | openLin ids =>
     obtain ⟨hb, hbS, heO, hbF⟩ := (hInv.bank i).openLin_corrupt hi ids
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, HComAndState.stepInput,
       HCom2State.stepInput]
-    by_cases hall : ids.all (· < c) = true <;>
-      simp only [hall, Bool.false_eq_true, ↓reduceIte] at hb hbF ⊢
-    · exact ⟨hInv.updateBank i hb, Sub0Frame.of_corrupt_bank hi
+    exact ⟨hInv.updateBank_if i (ids.all (· < c) = true) hb,
+      Sub0Frame.of_corrupt_bank_if hi (ids.all (· < c) = true)
         (hbS ▸ OptExt.refl _) heO (hbF ▸ OptExt.refl _)⟩
-    · exact ⟨hInv.updateBankS i hb, by
-        simpa [Function.update_eq_self] using
-          Sub0Frame.of_corrupt_bank hi (hbS ▸ OptExt.refl _) heO (OptExt.refl _)⟩
   | proveAnd a b d =>
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte, stepInput_proveAnd_eq]
     have hFidle (hd : d < c) (hidle : hS.andSlots i d = .idle) : hF.andSlots i d = .idle := by
       rcases (hInv.andSlot i d hd).2 hi with he | ⟨hf, _⟩ <;> [exact he ▸ hidle; exact hf]
+    refine ⟨hInv.updateAnd_if i d _ fun hd => ⟨fun hn => (hn hi).elim, fun _ => ?_⟩,
+      Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => by split_ifs <;> rfl)⟩
     by_cases hg : (decide (a < c) && decide (b < c) && decide (d < c) &&
         (hS.andSlots i d == .idle)) = true
-    · have ⟨⟨⟨ha, hb⟩, hd⟩, hidle⟩ : ((a < c ∧ b < c) ∧ d < c) ∧ hS.andSlots i d = .idle := by
+    · have ⟨⟨⟨ha, hb⟩, _⟩, hidle⟩ : ((a < c ∧ b < c) ∧ d < c) ∧ hS.andSlots i d = .idle := by
         simpa [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] using hg
       have hh : hS.andHolds i a b d = hF.andHolds i a b d := by
         simp only [HComAndState.andHolds, bitsAndHolds, hInv.corruptBits i hi a ha,
           hInv.corruptBits i hi b hb, hInv.corruptBits i hi d hd]
-      simp only [hg, ↓reduceIte]
-      exact ⟨hInv.updateAnd i d fun _ => ⟨fun hn => (hn hi).elim, fun _ => by
-          simp [hidle, hFidle hd hidle, hh, CorruptAndRel]⟩,
-        Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
-    · simp only [hg, Bool.false_eq_true, ↓reduceIte]
-      have hslot : d < c → AndSlotInv c (i ∈ C)
-          (if (decide (hS.andSlots i d = .idle) && hS.andHolds i a b d) = true
-            then .pending a b else hS.andSlots i d) (hF.andSlots i d) := fun hd =>
-        ⟨fun hn => (hn hi).elim, fun _ => by
-          split_ifs with hc
-          · have hidle : hS.andSlots i d = .idle := by
-              simpa [decide_eq_true_eq] using ((Bool.and_eq_true _ _).mp hc).1
-            have hge : c ≤ a ∨ c ≤ b := by
-              by_contra hlt; push Not at hlt; exact hg (by simp [hlt.1, hlt.2, hd, hidle])
-            exact Or.inr ⟨hFidle hd hidle, a, b, hge, Or.inl rfl⟩
-          · exact (hInv.andSlot i d hd).2 hi⟩
-      exact ⟨by simpa only [SplitHComInv.setAnd_self] using hInv.updateAnd i d hslot,
-        Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
+      exact Or.inl (by simp [ha, hb, hd, hidle, hFidle hd hidle, hh])
+    · simp only [hg, Bool.false_eq_true, ↓reduceIte]; split_ifs with hc
+      · have hidle : hS.andSlots i d = .idle := by
+          simpa [decide_eq_true_eq] using ((Bool.and_eq_true _ _).mp hc).1
+        have hge : c ≤ a ∨ c ≤ b := by
+          by_contra hlt; push Not at hlt; exact hg (by simp [hlt.1, hlt.2, hd, hidle])
+        exact Or.inr ⟨hFidle hd hidle, a, b, hge, Or.inl rfl⟩
+      · exact (hInv.andSlot i d hd).2 hi
   | queryCommit _ | queryOpen _ | queryAnd _ _ _ =>
     simp only [simSub0Pure, hi, not_true_eq_false, ↓reduceIte]
     split_ifs <;> exact ⟨hInv, Sub0Frame.refl C hS hF⟩
@@ -1232,52 +1283,25 @@ private theorem splitHCom_sub0_inv_inr {c extCap : ℕ} {C : Finset (Fin 2)} {hS
     | abort => exact ⟨hInv.updateBank s hb, Sub0Frame.of_update_bank s hbS hoS hbF⟩
     | deliverCommit id =>
       dsimp only [simSub0Pure, HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-      by_cases hid : id < c <;> simp only [hid, ↓reduceIte] at hb hbF ⊢
-      · exact ⟨hInv.updateBank s hb, Sub0Frame.of_update_bank s hbS hoS hbF⟩
-      · exact ⟨hInv.updateBankS s hb, by
-          simpa [Function.update_eq_self] using Sub0Frame.of_update_bank s hbS hoS rfl⟩
+      exact ⟨hInv.updateBank_if s (id < c) hb, Sub0Frame.of_update_bank_if s (id < c) hbS hoS hbF⟩
     | deliverOpen ids =>
       dsimp only [simSub0Pure, HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-      by_cases hall : ids.all (· < c) = true <;>
-        simp only [hall, Bool.false_eq_true, ↓reduceIte] at hb hbF ⊢
-      · exact ⟨hInv.updateBank s hb, Sub0Frame.of_update_bank s hbS hoS hbF⟩
-      · exact ⟨hInv.updateBankS s hb, by
-          simpa [Function.update_eq_self] using Sub0Frame.of_update_bank s hbS hoS rfl⟩
+      exact ⟨hInv.updateBank_if s (ids.all (· < c) = true) hb,
+        Sub0Frame.of_update_bank_if s (ids.all (· < c) = true) hbS hoS hbF⟩
   | queryAnd _ _ => exact ⟨hInv, Sub0Frame.refl C hS hF⟩
   | deliverAnd s idD =>
     simp only [simSub0Pure, stepBackdoor_deliverAnd_eq]
-    by_cases hid : idD < c <;> simp only [hid, ↓reduceIte]
-    · exact ⟨hInv.updateAnd s idD fun _ =>
-          (hInv.abortedEq s) ▸ (hInv.andSlot s idD hid).deliver _,
-        Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
-    · exact ⟨by simpa [SplitHComInv.setAnd_self] using
-          hInv.updateAnd s idD (stF' := hF.andSlots s idD) fun h => (hid h).elim,
-        Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
+    exact ⟨hInv.updateAnd_if s idD (idD < c) fun hid => by
+        simp only [hid, ↓reduceIte]
+        exact (hInv.abortedEq s) ▸ (hInv.andSlot s idD hid).deliver _,
+      Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => by split_ifs <;> rfl)⟩
   | abortAnd s idD =>
     simp only [simSub0Pure, stepBackdoor_abortAnd_eq]
-    by_cases hid : idD < c
-    · have h0 := hInv.andSlot s idD hid
-      simp only [hid, decide_true, Bool.true_and]
-      refine ⟨?_, Sub0Frame.of_same_bits_open
-        (fun _ => rfl) (fun _ => rfl) (fun _ => by split_ifs <;> rfl)⟩
-      cases hs : hS.andSlots s idD with
-      | idle | pending _ _ | aborted =>
-        have ha := (hs ▸ h0 : AndSlotInv c (s ∈ C) _ _).abort
-        simp only [Bool.and_false, Bool.not_false, ↓reduceIte] at ha ⊢
-        exact hInv.updateAnd s idD fun _ => ha
-      | verified _ _ =>
-        have ha := (hs ▸ h0 : AndSlotInv c (s ∈ C) _ _).abort
-        by_cases hm : s ∈ C
-        · simp only [decide_eq_true hm, Bool.and_true, Bool.not_true, Bool.false_eq_true,
-            ↓reduceIte] at ha ⊢
-          simpa only [SplitHComInv.setAnd_self] using
-            hInv.updateAnd s idD (stF' := hF.andSlots s idD) fun _ => ha
-        · simp only [decide_eq_false hm, Bool.and_true, Bool.not_false, ↓reduceIte] at ha ⊢
-          exact hInv.updateAnd s idD fun _ => ha
-    · simp only [hid, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨by simpa [SplitHComInv.setAnd_self] using
-          hInv.updateAnd s idD (stF' := hF.andSlots s idD) fun h => (hid h).elim,
-        Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)⟩
+    refine ⟨hInv.updateAnd_if s idD _ fun hid => ?_,
+      Sub0Frame.of_same_bits_open (fun _ => rfl) (fun _ => rfl) (fun _ => by split_ifs <;> rfl)⟩
+    have ha := hInv.andSlot s idD hid
+    cases hst : hS.andSlots s idD <;> rw [hst] at ha <;>
+      simpa only [hid, decide_true, Bool.true_and] using ha.abort
 
 /-- Every `simSub0Pure` step preserves `SplitHComInv` and satisfies `Sub0Frame`. -/
 theorem splitHCom_sub0_inv {c extCap : ℕ} {C : Finset (Fin 2)} {hS hF : HComAndState}

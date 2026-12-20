@@ -142,21 +142,13 @@ theorem pollCommitsPure_eq_true_iff (party : Fin 2) (slotFn : ℕ → ℕ) (n : 
   | succ n ih =>
     simp only [pollCommitsPure]
     cases hp : pollCommitsPure party slotFn n h
-    · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff, not_forall]
-      have hne : ¬ ∀ k < n, (h.stepInput party (.queryCommit (slotFn k))).1 =
-          some (.committed (slotFn k)) := fun hall => by
-        rw [ih.mpr hall] at hp; cases hp
-      push Not at hne
-      obtain ⟨k, hk, hne⟩ := hne
-      exact ⟨k, Nat.lt_succ_of_lt hk, hne⟩
+    · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_iff]
+      exact fun hall =>
+        Bool.false_ne_true (hp.symm.trans (ih.mpr fun k hk => hall k (Nat.lt_succ_of_lt hk)))
     · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, beq_iff_eq]
-      constructor
-      · intro hn k hk
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl
-        · exact (ih.mp hp) k hlt
-        · exact hn
-      · intro hall
-        exact hall n (Nat.lt_succ_self n)
+      exact ⟨fun hn k hk => by
+          rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | rfl <;> [exact ih.mp hp k hlt; exact hn],
+        fun hall => hall n (Nat.lt_succ_self n)⟩
 
 /-- `pollCommitsPure` depends only on `comDelivered` at the polled slots, independent of
 `aborted`. -/
@@ -234,20 +226,23 @@ theorem setOpenedB2Loop_opened_of_has_user {c κ mId j : ℕ} {es ys as : List B
   | 0, _, _ => rfl
   | k + 1, h, i => by
     dsimp only [setOpenedB2Loop]
-    rw [setOpened_opened_of_ne fun _ heq => by
-      have hy : x ∈ linB2 c κ mId j k (es.getD k false) (ys.getD k false) := heq ▸ hx
+    rw [setOpened_opened_of_ne fun _ => ne_of_mem_lt_of_all_ge hx hlt fun y hy => by
       simp only [linB2, List.mem_cons, List.mem_append] at hy
-      have hge : c ≤ x := by
-        rcases hy with rfl | hy | hy
-        · exact c_le_slotRecvV ..
-        · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
-          subst hy
-          exact c_le_slotRecvV ..
-        · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
-          subst hy
-          exact c_le_slotChoiceC ..
-      exact Nat.not_le_of_lt hlt hge]
+      rcases hy with rfl | hy | hy
+      · exact c_le_slotRecvV ..
+      · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
+        exact hy ▸ c_le_slotRecvV ..
+      · split_ifs at hy <;> simp only [List.mem_singleton, List.not_mem_nil] at hy
+        exact hy ▸ c_le_slotChoiceC ..]
     exact setOpenedB2Loop_opened_of_has_user hx hlt k h i
+
+private theorem stepInput_openLin_of_bits_eq {h h' : HComAndState} {sender : Fin 2}
+    {ids : List ℕ} {val : Bool} (hbits : (h'.hcom.bank sender).bits = (h.hcom.bank sender).bits)
+    (hcom : (h.hcom.bank sender).allCommitted ids = true)
+    (hxor : xorBits (h.hcom.bank sender).bits ids = val) :
+    (h'.stepInput sender (.openLin ids)).2 = h'.setOpened sender ids val :=
+  stepInput_openLin_eq_setOpened (by simpa [HComState.allCommitted, hbits] using hcom)
+    (hbits ▸ hxor)
 
 theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → List ℕ}
     {es ys as : List Bool} {n : ℕ} {h : HComAndState}
@@ -259,30 +254,13 @@ theorem openCheckPairPure_eq_setOpenedPairLoop {linY linA : ℕ → Bool → Lis
   induction n with
   | zero => rfl
   | succ n ih =>
-    have hprev := ih (fun k hk => hcY k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hcA k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hxY k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hxA k (Nat.lt_succ_of_lt hk))
     have hbits := (setOpenedPairLoop_bits_other linY linA es ys as n h).1 0
     dsimp only [openCheckPairPure, setOpenedPairLoop]
-    rw [hprev]
-    have hc1 : ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 0).allCommitted
-        (linY n (es.getD n false)) = true := by
-      simp only [HComState.allCommitted, hbits]; exact hcY n (Nat.lt_succ_self n)
-    have hx1 : xorBits ((setOpenedPairLoop linY linA es ys as n h).hcom.bank 0).bits
-        (linY n (es.getD n false)) = ys.getD n false := by
-      rw [hbits]; exact hxY n (Nat.lt_succ_self n)
-    rw [stepInput_openLin_eq_setOpened hc1 hx1]
-    have hc2 : (((setOpenedPairLoop linY linA es ys as n h).setOpened 0
-        (linY n (es.getD n false)) (ys.getD n false)).hcom.bank 0).allCommitted
-        (linA n (es.getD n false)) = true := by
-      simp only [HComState.allCommitted, setOpened_bank_self, hbits]
-      exact hcA n (Nat.lt_succ_self n)
-    have hx2 : xorBits (((setOpenedPairLoop linY linA es ys as n h).setOpened 0
-        (linY n (es.getD n false)) (ys.getD n false)).hcom.bank 0).bits
-        (linA n (es.getD n false)) = as.getD n false := by
-      simp only [setOpened_bank_self, hbits]; exact hxA n (Nat.lt_succ_self n)
-    exact stepInput_openLin_eq_setOpened hc2 hx2
+    rw [ih (fun k hk => hcY k (Nat.lt_succ_of_lt hk)) (fun k hk => hcA k (Nat.lt_succ_of_lt hk))
+        (fun k hk => hxY k (Nat.lt_succ_of_lt hk)) (fun k hk => hxA k (Nat.lt_succ_of_lt hk)),
+      stepInput_openLin_of_bits_eq hbits (hcY n (Nat.lt_succ_self n)) (hxY n (Nat.lt_succ_self n)),
+      stepInput_openLin_of_bits_eq (by simp [setOpened_bank_self, hbits])
+        (hcA n (Nat.lt_succ_self n)) (hxA n (Nat.lt_succ_self n))]
 
 theorem openB2Pure_eq_setOpenedB2Loop {c κ mId j : ℕ} {es ys as : List Bool} {n : ℕ}
     {h : HComAndState}
@@ -294,18 +272,10 @@ theorem openB2Pure_eq_setOpenedB2Loop {c κ mId j : ℕ} {es ys as : List Bool} 
   induction n with
   | zero => rfl
   | succ n ih =>
-    have hprev := ih (fun k hk => hc k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hx k (Nat.lt_succ_of_lt hk))
-    have hbits := (setOpenedB2Loop_bits_other c κ mId j es ys as n h).1 1
     dsimp only [openB2Pure, setOpenedB2Loop]
-    rw [hprev]
-    have hc1 : ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 1).allCommitted
-        (linB2 c κ mId j n (es.getD n false) (ys.getD n false)) = true := by
-      simp only [HComState.allCommitted, hbits]; exact hc n (Nat.lt_succ_self n)
-    have hx1 : xorBits ((setOpenedB2Loop c κ mId j es ys as n h).hcom.bank 1).bits
-        (linB2 c κ mId j n (es.getD n false) (ys.getD n false)) = as.getD n false := by
-      rw [hbits]; exact hx n (Nat.lt_succ_self n)
-    exact stepInput_openLin_eq_setOpened hc1 hx1
+    rw [ih (fun k hk => hc k (Nat.lt_succ_of_lt hk)) (fun k hk => hx k (Nat.lt_succ_of_lt hk))]
+    exact stepInput_openLin_of_bits_eq (setOpenedB2Loop_bits_other c κ mId j es ys as n h |>.1 1)
+      (hc n (Nat.lt_succ_self n)) (hx n (Nat.lt_succ_self n))
 
 theorem verifyB2Pure_eq_verifyB2SimPure {c κ mId j : ℕ} {R : Bool}
     {rMasks uMasks es ys as : List Bool} {n : ℕ} {h : HComAndState}
@@ -584,28 +554,14 @@ theorem resample_subCoins {Ω β : Type} [Fintype Ω] [Nonempty Ω] {K : ℕ}
          fun i => if h0 : i.val = 0 then s.u0
            else if hi : i.val - 1 < K then s.u1 ⟨i.val - 1, hi⟩
            else s.u2 ⟨i.val - 1 - K, by omega⟩)
-      left_inv p := by
-        rcases p with ⟨fr, fu⟩
-        refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun ⟨i, hi⟩ => ?_)
-        · dsimp only
-          split_ifs with h
-          · rfl
-          · exact congrArg fr (Fin.ext (by
-              dsimp only
-              omega))
-        · dsimp only
-          split_ifs with h0 h1
-          · subst h0
-            rfl
-          · exact congrArg fu (Fin.ext (by
-              dsimp only
-              omega))
-          · exact congrArg fu (Fin.ext (by
-              dsimp only
-              omega))
-      right_inv s := by
-        rcases s with ⟨u0, r1, r2, u1, u2⟩
-        refine C1SubCoins.ext (by simp) (funext fun ⟨t, ht⟩ => by simp [ht])
+      left_inv := fun ⟨fr, fu⟩ =>
+        Prod.ext
+          (funext fun ⟨i, hi⟩ => by
+            dsimp only; split_ifs <;> exact congrArg fr (Fin.ext (by grind)))
+          (funext fun ⟨i, hi⟩ => by
+            dsimp only; split_ifs <;> exact congrArg fu (Fin.ext (by grind)))
+      right_inv := fun ⟨u0, r1, r2, u1, u2⟩ =>
+        C1SubCoins.ext (by simp) (funext fun ⟨t, ht⟩ => by simp [ht])
           (funext fun ⟨t, ht⟩ => by simp [show ¬ K + t < K by omega])
           (funext fun ⟨t, ht⟩ => by simp [ht])
           (funext fun ⟨t, ht⟩ => by simp [show ¬ K + t < K by omega]) }

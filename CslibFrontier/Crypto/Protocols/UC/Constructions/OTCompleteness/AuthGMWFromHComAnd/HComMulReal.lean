@@ -217,12 +217,16 @@ private theorem projectSubState_update_0 (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
   exact Prod.ext (by simp [Function.update]) (funext fun _ => by simp [Function.update]; rfl)
 
 private theorem projectSubState_update_1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (s : HetSubState cap κ C)
-    (m' : MultiSessionState 2 MulOTSID FixedLenOTState) :
-    projectSubState cap κ C (Function.update s (1 : Fin 2) m') =
-      (s 0, fun sid => (m'.sessions sid).getD { msgLen := mulOTLen κ }) := by
+    (s : HetSubState cap κ C) (sid : MulOTSID) (st : FixedLenOTState) :
+    projectSubState cap κ C
+      (Function.update s (1 : Fin 2)
+        { s 1 with sessions := Function.update (s 1).sessions sid (some st) }) =
+      (s 0, Function.update (projectSubState cap κ C s).2 sid st) := by
   unfold projectSubState
-  exact Prod.ext (by simp [Function.update]; rfl) (funext fun _ => by simp [Function.update]; rfl)
+  exact Prod.ext (by simp [Function.update]; rfl)
+    (by
+      simp only [Function.update]
+      exact fun_getD_update { msgLen := mulOTLen κ } (s 1).sessions sid st)
 
 private theorem stateT_map_run_pure {σ α β : Type} {f : α → β} {m : StateT σ ProbComp α}
     {s s' : σ} {a : α} (hm : m.run s = pure (a, s')) :
@@ -339,10 +343,8 @@ private theorem hetSub_handle_1_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
         ((((fotFixedLen mulOTLen).multiSession MulOTSID).onInput i x).run (s 1)) = _
       rw [multiSessionOT_onInput_eq κ i x (s 1) hs]
       rfl
-    · rw [projectSubState_update_1]
-      dsimp only [eagerMulSubRouter, StateT.run, multiOTStepIn, projectSubState, m', r]
-      simp only [hi, ↓reduceIte]
-      exact congrArg pure (Prod.ext rfl (Prod.ext rfl (fun_getD_update (d₂ := _) _ _ _ _).symm))
+    · simp only [eagerMulSubRouter, StateT.run, multiOTStepIn, hi, ↓reduceIte, m']
+      exact congrArg pure (Prod.ext rfl (projectSubState_update_1 cap κ C s x.ssid r.2).symm)
 
 private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (bq : RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
@@ -356,6 +358,12 @@ private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
     Function.update s 1 { s 1 with sessions := Function.update (s 1).sessions sid (some st) }
   have hupd_sec : ∀ sid st, (upd sid st 1).secParam = κ := fun sid st => by
     simp [upd, Function.update, hs]
+  have hrouted : ∀ q,
+      ((corruptRouter C (((fotFixedLen mulOTLen).multiSession MulOTSID).toProtocol κ C)).handle
+        (.inr q)).run (s 1) =
+        ProbOracleComp.sample
+          ((((fotFixedLen mulOTLen).multiSession MulOTSID).routedStep C q).run (s 1)) :=
+    fun q => ((fotFixedLen mulOTLen).multiSession MulOTSID).routedStep_eq_corruptRouter κ C q (s 1)
   rcases bq with ⟨i, x⟩ | bq
   · by_cases hi : i ∈ C
     · let r := fotFixedLenInput i x.input (((s 1).sessions x.ssid).getD { msgLen := mulOTLen κ })
@@ -363,20 +371,17 @@ private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
       · change (fun y => (y.1, Function.update s 1 y.2)) <$>
           ((corruptRouter C (((fotFixedLen mulOTLen).multiSession MulOTSID).toProtocol κ C)).handle
             (.inr (.inl (i, x)))).run (s 1) = _
-        erw [IdealFunctionality.routedStep_eq_corruptRouter]
+        rw [hrouted]
         simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]
         rw [stateT_map_run_pure (multiSessionOT_onInput_eq κ i x (s 1) hs)]
         rfl
-      · dsimp only [upd]
-        erw [projectSubState_update_1]
-        dsimp only [eagerMulSubRouter, StateT.run, multiOTStepIn, projectSubState, r]
-        simp only [hi, ↓reduceIte]
-        exact congrArg pure (Prod.ext rfl (Prod.ext rfl (fun_getD_update (d₂ := _) _ _ _ _).symm))
+      · simp only [eagerMulSubRouter, StateT.run, multiOTStepIn, hi, ↓reduceIte, upd]
+        exact congrArg pure (Prod.ext rfl (projectSubState_update_1 cap κ C s x.ssid r.2).symm)
     · refine ⟨.inl none, s, ?_, hs, ?_⟩
       · change (fun y => (y.1, Function.update s 1 y.2)) <$>
           ((corruptRouter C (((fotFixedLen mulOTLen).multiSession MulOTSID).toProtocol κ C)).handle
             (.inr (.inl (i, x)))).run (s 1) = _
-        erw [IdealFunctionality.routedStep_eq_corruptRouter]
+        rw [hrouted]
         simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]
         conv_rhs => rw [← Function.update_eq_self 1 s]
         rfl
@@ -386,14 +391,12 @@ private theorem hetSub_handle_1_inr (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
     · change (fun y => (y.1, Function.update s 1 y.2)) <$>
         ((corruptRouter C (((fotFixedLen mulOTLen).multiSession MulOTSID).toProtocol κ C)).handle
           (.inr (.inr bq))).run (s 1) = _
-      erw [IdealFunctionality.routedStep_eq_corruptRouter]
+      rw [hrouted]
       simp only [IdealFunctionality.routedStep, routeNet]
       rw [stateT_map_run_pure (multiSessionOT_onBackdoor_eq κ bq (s 1) hs)]
       rfl
-    · dsimp only [upd]
-      erw [projectSubState_update_1]
-      dsimp only [eagerMulSubRouter, StateT.run, multiOTStepBack, projectSubState, r]
-      exact congrArg pure (Prod.ext rfl (Prod.ext rfl (fun_getD_update (d₂ := _) _ _ _ _).symm))
+    · simp only [eagerMulSubRouter, StateT.run, multiOTStepBack, upd]
+      exact congrArg pure (Prod.ext rfl (projectSubState_update_1 cap κ C s bq.ssid r.2).symm)
 
 private theorem hetSub_handle_1 (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (eq : (Fin 2 × SubSessionInput MulOTSID (OTInput (List Bool))) ⊕
@@ -428,9 +431,7 @@ private theorem eval_run_hetSessionRouter_eq_eager (cap : ℕ → ℕ) (κ : ℕ
     (fun s => (s 1).secParam = κ) (fun s => PMF.pure (projectSubState cap κ C s))
     (fun q s hs => ?_) (fun q s hs y hy => ?_) ?_ ?_ prog
   · obtain ⟨r, s', hH, _, hE⟩ := hboth q s hs
-    erw [PMF.pure_bind, hE, hH, Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_bind,
-      PMF.pure_map]
-    rfl
+    uc_norm! [hE, hH]
   · obtain ⟨r, s', hH, hs', _⟩ := hboth q s hs
     rw [hH, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hy
     subst hy; exact hs'
@@ -453,24 +454,26 @@ theorem eval_exec_hComMul_eq_eager (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (F
 
 /-! ### Eager loop evaluation lemmas -/
 
+private theorem runFrom_eager_bind {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {α β : Type}
+    {m : ProbOracleComp MulPartySpec α} {k : α → ProbOracleComp MulPartySpec β}
+    {a : α} {sub sub' : MulSubState}
+    (hm : (eagerMulSubRouter cap κ C).runFrom (liftHetMultiParty m) sub = pure (a, sub')) :
+    (eagerMulSubRouter cap κ C).runFrom (liftHetMultiParty (m >>= k)) sub =
+      (eagerMulSubRouter cap κ C).runFrom (liftHetMultiParty (k a)) sub' := by
+  uc_norm! [liftHetMultiParty_bind, hm]
+
 theorem runFrom_eager_qHComAnd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {party : Fin 2}
     (hp : party ∉ C) (x : HComAndInput) (sub : MulSubState) :
     (eagerMulSubRouter cap κ C).runFrom (liftHetMultiParty (qHComAnd party x)) sub =
       pure ((sub.1.stepInput party x).1, ((sub.1.stepInput party x).2, sub.2)) := by
-  dsimp only [qHComAnd, ProbOracleComp.query]
-  erw [liftHetMultiParty_query_inr, Machine.runFrom_query]
-  dsimp only [eagerMulSubRouter, StateT.run]
-  simp only [hp, ↓reduceIte]; rfl
+  uc_norm! [qHComAnd, ProbOracleComp.query, liftHetMultiParty_query_inr, eagerMulSubRouter, hp]
 
 theorem runFrom_eager_qOT {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {party : Fin 2}
     (hp : party ∉ C) (sid : MulOTSID) (x : OTInput (List Bool)) (sub : MulSubState) :
     (eagerMulSubRouter cap κ C).runFrom (liftHetMultiParty (qOT party sid x)) sub =
       pure ((multiOTStepIn party ⟨sid, x⟩ sub.2).1,
         (sub.1, (multiOTStepIn party ⟨sid, x⟩ sub.2).2)) := by
-  dsimp only [qOT, ProbOracleComp.query]
-  erw [liftHetMultiParty_query_inr, Machine.runFrom_query]
-  dsimp only [eagerMulSubRouter, StateT.run]
-  simp only [hp, ↓reduceIte]; rfl
+  uc_norm! [qOT, ProbOracleComp.query, liftHetMultiParty_query_inr, eagerMulSubRouter, hp]
 
 theorem runFrom_eager_commitList {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {party : Fin 2}
     (hp : party ∉ C) (slotFn : ℕ → ℕ) (bs : List Bool) :
@@ -479,11 +482,9 @@ theorem runFrom_eager_commitList {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
         sub = pure ((), (commitListPure party slotFn bs k sub.1, sub.2))
   | 0, _ => rfl
   | k + 1, sub => by
-    change (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (commitListLoop party slotFn bs k >>= fun _ =>
-        qHComAnd party (.commit (slotFn k) (bs.getD k false)) >>= fun _ => pure ())) sub = _
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_commitList hp slotFn bs k sub,
-      pure_bind, liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_qHComAnd hp]
+    dsimp only [commitListLoop, commitListPure]
+    rw [runFrom_eager_bind (runFrom_eager_commitList hp slotFn bs k sub),
+      runFrom_eager_bind (runFrom_eager_qHComAnd hp _ _)]
     rfl
 
 theorem runFrom_eager_pollCommits {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {party : Fin 2}
@@ -493,18 +494,12 @@ theorem runFrom_eager_pollCommits {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         sub = pure (pollCommitsPure party slotFn k sub.1, sub)
   | 0, _ => rfl
   | k + 1, sub => by
-    change (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (pollCommitsLoop party slotFn k >>= fun ok =>
-        if !ok then pure false
-        else qHComAnd party (.queryCommit (slotFn k)) >>= fun out =>
-          pure (out == some (.committed (slotFn k))))) sub = _
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_pollCommits hp slotFn k sub,
-      pure_bind]
-    dsimp only [pollCommitsPure]
+    dsimp only [pollCommitsLoop, pollCommitsPure]
+    rw [runFrom_eager_bind (runFrom_eager_pollCommits hp slotFn k sub)]
     cases pollCommitsPure party slotFn k sub.1
     · rfl
-    · erw [liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_qHComAnd hp, pure_bind]
-      rfl
+    · uc_norm! [Bool.not_true, Bool.false_eq_true, ite_false,
+        runFrom_eager_bind (runFrom_eager_qHComAnd hp _ _)]
 
 theorem runFrom_eager_openCheckPair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (linY linA : ℕ → Bool → List ℕ) (es : List Bool) :
@@ -513,14 +508,10 @@ theorem runFrom_eager_openCheckPair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (
         sub = pure ((), (openCheckPairPure linY linA es k sub.1, sub.2))
   | 0, _ => rfl
   | k + 1, sub => by
-    change (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (openCheckPairLoop linY linA es k >>= fun _ =>
-        qHComAnd 0 (.openLin (linY k (es.getD k false))) >>= fun _ =>
-        qHComAnd 0 (.openLin (linA k (es.getD k false))) >>= fun _ => pure ())) sub = _
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind,
-      runFrom_eager_openCheckPair h0 linY linA es k sub, pure_bind, liftHetMultiParty_bind,
-      Machine.runFrom_bind, runFrom_eager_qHComAnd h0, pure_bind, liftHetMultiParty_bind,
-      Machine.runFrom_bind, runFrom_eager_qHComAnd h0]
+    dsimp only [openCheckPairLoop, openCheckPairPure]
+    rw [runFrom_eager_bind (runFrom_eager_openCheckPair h0 linY linA es k sub),
+      runFrom_eager_bind (runFrom_eager_qHComAnd h0 _ _),
+      runFrom_eager_bind (runFrom_eager_qHComAnd h0 _ _)]
     rfl
 
 theorem runFrom_eager_checkRecv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -532,20 +523,17 @@ theorem runFrom_eager_checkRecv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
         pure (checkRecvPure linY linA vShift es vs ch k sub.1, sub)
   | 0, _ => rfl
   | k + 1, sub => by
-    change (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (checkRecvLoop linY linA vShift es vs ch k >>= fun prev => _)) sub = _
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind,
-      runFrom_eager_checkRecv h1 linY linA vShift es vs ch k sub, pure_bind]
-    dsimp only [checkRecvPure]
+    dsimp only [checkRecvLoop, checkRecvPure]
+    rw [runFrom_eager_bind (runFrom_eager_checkRecv h1 linY linA vShift es vs ch k sub)]
     cases checkRecvPure linY linA vShift es vs ch k sub.1 with
     | waiting | failed => rfl
     | passed ys =>
       dsimp only
-      erw [liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_qHComAnd h1, pure_bind]
-      change (eagerMulSubRouter cap κ C).runFrom
-        (liftHetMultiParty (qHComAnd 1 (.queryOpen (linA k (es.getD k false))) >>= fun oa => _))
-        sub = _
-      erw [liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_qHComAnd h1, pure_bind]
+      rw [runFrom_eager_bind (runFrom_eager_qHComAnd h1 _ _),
+        runFrom_eager_bind (runFrom_eager_qHComAnd h1 _ _)]
+      have h2 : (sub.1.stepInput 1 (.queryOpen (linY k (es.getD k false)))).2 = sub.1 := rfl
+      have h2' : (sub.1.stepInput 1 (.queryOpen (linA k (es.getD k false)))).2 = sub.1 := rfl
+      rw [h2, h2']
       cases (sub.1.stepInput 1 (.queryOpen (linY k (es.getD k false)))).1 <;>
         cases (sub.1.stepInput 1 (.queryOpen (linA k (es.getD k false)))).1 <;>
         (try cases ‹HComAndOutput›) <;> (try cases ‹HComAndOutput›) <;>
@@ -558,13 +546,9 @@ theorem runFrom_eager_openB2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         sub = pure ((), (openB2Pure c κ' mId j es ys k sub.1, sub.2))
   | 0, _ => rfl
   | k + 1, sub => by
-    change (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (openB2Loop c κ' mId j es ys k >>= fun _ =>
-        qHComAnd 1 (.openLin (linB2 c κ' mId j k (es.getD k false) (ys.getD k false))) >>=
-        fun _ => pure ())) sub = _
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind,
-      runFrom_eager_openB2 h1 c κ' mId j es ys k sub, pure_bind, liftHetMultiParty_bind,
-      Machine.runFrom_bind, runFrom_eager_qHComAnd h1]
+    dsimp only [openB2Loop, openB2Pure]
+    rw [runFrom_eager_bind (runFrom_eager_openB2 h1 c κ' mId j es ys k sub),
+      runFrom_eager_bind (runFrom_eager_qHComAnd h1 _ _)]
     rfl
 
 theorem runFrom_eager_verifyB2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -575,16 +559,13 @@ theorem runFrom_eager_verifyB2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2
         pure (verifyB2Pure c κ' mId j R rMasks uMasks es k sub.1, sub)
   | 0, _ => rfl
   | k + 1, sub => by
-    change (eagerMulSubRouter cap κ C).runFrom
-      (liftHetMultiParty (verifyB2Loop c κ' mId j R rMasks uMasks es k >>= fun prev => _)) sub = _
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind,
-      runFrom_eager_verifyB2 h0 c κ' mId j R rMasks uMasks es k sub, pure_bind]
-    dsimp only [verifyB2Pure]
+    dsimp only [verifyB2Loop, verifyB2Pure]
+    rw [runFrom_eager_bind (runFrom_eager_verifyB2 h0 c κ' mId j R rMasks uMasks es k sub)]
     cases verifyB2Pure c κ' mId j R rMasks uMasks es k sub.1 with
     | waiting | failed => rfl
     | passed _ =>
       dsimp only
-      erw [liftHetMultiParty_bind, Machine.runFrom_bind, runFrom_eager_qHComAnd h0, pure_bind]
+      rw [runFrom_eager_bind (runFrom_eager_qHComAnd h0 _ _)]
       cases (sub.1.stepInput 0 (.queryOpen (linB2 c κ' mId j k (es.getD k false)
           (rMasks.getD (mulCheckReps κ' + k) false ^^ (es.getD k false && R))))).1 with
       | none => rfl
