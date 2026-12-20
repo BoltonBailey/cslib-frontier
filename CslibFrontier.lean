@@ -5611,6 +5611,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Copy
 public import CslibFrontier.Crypto.Primitives.OKVS
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalNumericEvaluation
+public import CslibFrontier.GameTheory.Bimatrix.PPAD.Internal.PolytopeSystem
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafBatch
 public import CslibFrontier.Computability.Complexity.ProofSystem.ResolutionReflection
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Certificates
@@ -8369,6 +8370,7 @@ public import CslibFrontier.Computability.Distributed.RingElection.Anonymous.Wav
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
+public import CslibFrontier.GameTheory.Bimatrix.PPAD.Internal.Graph
 public import CslibFrontier.Computability.CostedIR.Turing
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Foundations.Data.Finset.CardCover
