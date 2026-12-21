@@ -23,7 +23,7 @@ and all emitted commands, and can assign a weight to failure.
 * `jobMass.of_emission` skips an output-free deterministic segment of any length.
 * `jobMass.coin` splits the sum at a binary request.
 * `jobMass.coin_branch` follows the two continuations through a register test.
-* `jobMass.uniform_prefix` sums continuations once per assignment of a uniform draw.
+* `jobMass.uniform_prefix_of_eval` sums continuations once per assignment of a uniform draw.
 * `nativeJobs_halt` gives the last register value and empty output at a native halt.
 * `jobMass.halt` evaluates the path sum at a halt with any remaining clock.
 -/
@@ -53,6 +53,15 @@ private theorem nativeJobs_native_bind {B : Basis} {r w pc length : ℕ}
   rw [he]
   simp only [id_map]
 
+/-- A native instruction with a deterministic successor consumes one tick without
+issuing any commands. The successor may have halted. -/
+theorem nativeJobs_native_pure {B : Basis} {r w pc length : ℕ}
+    {p : List (Jobs.Instruction B r)}
+    {x : Data r} {i : Instr B r} {next : RandCfg r} (hi : p[pc]? = some (.native i))
+    (hn : stepRand w (Jobs.erase p) (.running ⟨pc, x⟩) = pure next) :
+    nativeJobs w p (length + 1) (.running ⟨pc, x⟩) = nativeJobs w p length next := by
+  rw [nativeJobs_native_bind hi, hn, pure_bind]
+
 private theorem nativeJobs_halted_empty {B : Basis} {r : ℕ} (w : ℕ)
     (p : List (Jobs.Instruction B r)) (length result : ℕ) (data : Data r) :
     nativeJobs w p length (.halted result data) = pure (some ⟨.halt result, []⟩) := by
@@ -76,8 +85,8 @@ theorem nativeJobs_halt (x : Data r) (t : ℕ) {i : Fin r}
     (h : program[pc]? = some (.native (.halt i))) :
     nativeJobs w program (t + 1) (.running ⟨pc, x⟩) =
       pure (some ⟨.halt (x.regs i), []⟩) := by
-  rw [nativeJobs_native_bind h, stepRand_halt (s := ⟨pc, x⟩) (getElem?_erase_native h),
-    pure_bind, nativeJobs_halted_empty]
+  rw [nativeJobs_native_pure h (stepRand_halt (s := ⟨pc, x⟩) (getElem?_erase_native h)),
+    nativeJobs_halted_empty]
 
 namespace jobMass
 
@@ -144,7 +153,7 @@ theorem halt (f : Option (JobPath r) → M) (x : Data r) (t : ℕ) {i : Fin r}
 /-- A native prefix making a fixed number of binary choices and returning each
 assignment with the mass of one path contributes once per assignment. The suffix
 keeps its own path weights and runs for the clock left by that assignment. -/
-theorem uniform_prefix {α : Type} [Fintype α] {N : Type*} [AddCommMonoid N]
+private theorem uniform_prefix {α : Type} [Fintype α] {N : Type*} [AddCommMonoid N]
     {T d : ℕ} {c : Code B r} {x : Data r} {draw : ProbComp α}
     (state : α → Data r × ℕ) (h : ExecRand w c x (state <$> draw))
     (hp : Cslib.Program.Contains program pc ((c.assemble pc).map Instruction.native))
@@ -163,6 +172,22 @@ theorem uniform_prefix {α : Type} [Fintype α] {N : Type*} [AddCommMonoid N]
     List.pure_def, List.map_cons, List.map_nil, List.sum_singleton, List.bind_eq_flatMap,
     List.flatMap_def, List.map_flatten, List.map_map, List.sum_flatten, Function.comp_def]
   exact hd.sum_map_interpret_eq_sum hlaw _
+
+/-- A uniform draw of the full binary box visits each assignment once. This form lets
+the caller evaluate the continuation at its actual remaining clock, with any weight
+on failed paths. -/
+theorem uniform_prefix_of_eval {α : Type} [Fintype α] [Nonempty α] {N : Type*}
+    [AddCommMonoid N] {T d : ℕ} {c : Code B r} {x : Data r} {draw : ProbComp α}
+    (state : α → Data r × ℕ) (h : ExecRand w c x (state <$> draw))
+    (hp : Cslib.Program.Contains program pc ((c.assemble pc).map Instruction.native))
+    (hT : ∀ a ∈ draw.support, (state a).2 ≤ T) (hd : AtDepth d draw)
+    (hlaw : draw.eval = PMF.uniformOfFintype α) (hc : Fintype.card α = 2 ^ d)
+    (f : Option (JobPath r) → N) (weight : α → N)
+    (hTail : ∀ a, jobMass w program f (T - (state a).2) (pc + c.size) (state a).1 = weight a) :
+    jobMass w program f T pc x = ∑ a, weight a := by
+  refine (uniform_prefix state h hp hT hd (fun a => by
+    rw [hlaw, PMF.uniformOfFintype_apply, hc, Nat.cast_pow, Nat.cast_ofNat]) f).trans ?_
+  exact Finset.sum_congr rfl fun a _ => hTail a
 
 end jobMass
 
