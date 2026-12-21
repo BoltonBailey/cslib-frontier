@@ -90,6 +90,13 @@ def code : Code .exact 97 := Forest.thenCheck CoefficientQuery.code CoefficientQ
   Data.banks ((Forest.initial L.records p mem).data (n * 2) s n k (stackBase L s n))
     (CoefficientQuery.initial L s n k p mem).regs
 
+/-- Initial registers are independent of the data later written into the certificate bank. -/
+theorem initial_replace_mem (L : CoefficientQuery.Layout) (s n k p : ℕ) (mem mem' : ℕ → ℕ) :
+    (⟨(initial L s n k p mem).regs, mem'⟩ : Data 97) = initial L s n k p mem' := by
+  exact Data.ext (congrArg (Fin.append (m := 25) (Forest.initial L.records p mem |>.data
+    (n * 2) s n k (stackBase L s n)).regs)
+    (congrArg Data.regs (CoefficientQuery.initial_replace_mem L s n k p mem mem'))) rfl
+
 /-- The common clock covers both native stages and the branch that connects their verdicts. -/
 @[expose] def ticks (s n k p : ℕ) := (54 * k + 21) * p + 2 + (CoefficientQuery.ticks s n k p + 3)
 

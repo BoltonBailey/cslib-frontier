@@ -25,14 +25,7 @@ return the indicator of `Matches` and preserve memory outside its scratch region
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeVerifier
-open Cslib.WordRAM Traversal
-
-/-- Initial registers are independent of the data later written into the certificate bank. -/
-theorem initial_replace_mem (L : CoefficientQuery.Layout) (s n k p : ℕ) (mem mem' : ℕ → ℕ) :
-    (⟨(initial L s n k p mem).regs, mem'⟩ : Data 97) = initial L s n k p mem' := by
-  exact Data.ext (congrArg (Fin.append (m := 25) (Forest.initial L.records p mem |>.data
-    (n * 2) s n k (stackBase L s n)).regs)
-    (congrArg Data.regs (CoefficientQuery.initial_replace_mem L s n k p mem mem'))) rfl
+open Cslib.WordRAM
 
 open Classical in
 /-- Installing guessed records preserves the supplied wires and query. The same verifier
