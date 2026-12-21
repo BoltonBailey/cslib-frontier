@@ -84,6 +84,23 @@ theorem ofIndex_read_eq_some {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
     (ofIndex idx).read t = some child ↔ ∀ i, (idx.rows child i).val = t i :=
   ((ofIndex idx).correct child t).trans funext_iff
 
+/-- A complete payload decodes exactly when every numbered row is legal. -/
+theorem ofIndex_read_isSome_iff {K : Type*} {I : Type} {S : ShrinkGrid K} {n : ℕ}
+    (idx : S.GuessIndex n I) (t : PayloadTape n) :
+    ((ofIndex idx).read t).isSome ↔ ∀ i,
+      LegalPayload S.rate.num.toNat (-S.rate.num).toNat S.rate.den S.allowance
+        (SixPartyLayout.gridCopies (idx.demand i) S.resolution S.power) S.power
+        (S.shape (idx.direction i)).bound (idx.demand i) (t i) := by
+  rw [Option.isSome_iff_exists]
+  constructor
+  · rintro ⟨child, hit⟩ i
+    rw [← (ofIndex_read_eq_some idx t child).mp hit i]
+    exact (idx.rows child i).property
+  · intro ok
+    let rows := fun i => (⟨t i, ok i⟩ : {v // LegalPayload _ _ _ _ _ _ _ _ v})
+    exact ⟨idx.rows.symm rows, (ofIndex_read_eq_some idx t _).mpr fun i =>
+      congrArg (fun u => (u i).val) (idx.rows.apply_symm_apply rows)⟩
+
 /-- Split the physical tape into the first level and the selected child's suffix. -/
 @[expose] def append {m n : ℕ} {I : Type*} {J : I → Type*} (a : PayloadCodec m I)
     (b : ∀ i, PayloadCodec n (J i)) : PayloadCodec (m + n) (Sigma J) where
