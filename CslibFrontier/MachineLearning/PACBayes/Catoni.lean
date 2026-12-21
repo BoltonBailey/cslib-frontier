@@ -554,25 +554,14 @@ private theorem measure_pi_hoeffding_core
     (measurable_const.mul ((htr_meas.comp measurable_snd).sub
       (measurable_empiricalRisk_prod hℓ m))).exp.ennreal_ofReal
   have hmom (θ : Θ) : ∫⁻ S, F S θ ∂Measure.pi (fun _ : Fin m => D) ≤ ENNReal.ofReal B := by
-    have hθm : Measurable (ℓ θ) := hℓ.comp (measurable_const.prodMk measurable_id)
-    have hmgf :=
-      (Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div D hθm (hℓ01 θ) hm).mgf_le t
-    have hint : Integrable (fun S : Fin m → Z =>
-        exp (t * (trueRisk ℓ D θ - empiricalRisk ℓ S θ))) (Measure.pi fun _ : Fin m => D) :=
-      Integrable.of_mem_Icc 0 (exp |t|)
-        ((measurable_const.mul (measurable_const.sub
-          (measurable_empiricalRisk (ℓ := ℓ) m hθm))).exp.aemeasurable)
-        (ae_of_all _ fun S => ⟨(exp_pos _).le, exp_le_exp.mpr ((le_abs_self _).trans (hbd S θ))⟩)
-    rw [← ofReal_integral_eq_lintegral_ofReal hint (ae_of_all _ fun _ => (exp_pos _).le)]
-    refine ENNReal.ofReal_le_ofReal ?_
-    have heq : B = exp ((((4 * m : NNReal)⁻¹ : NNReal) : ℝ) * t ^ 2 / 2) := by
-      dsimp [B]
-      congr 1
-      push_cast
-      field_simp
-      ring
-    rw [heq]
-    simpa only [mgf, trueRisk_def, empiricalRisk_eq_sum_div] using hmgf
+    have h := Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_le
+      (Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div D
+        (hℓ.comp (measurable_const.prodMk measurable_id)) (hℓ01 θ) hm) t
+    simp only [F, B, trueRisk_def, empiricalRisk_eq_sum_div]
+    refine h.trans_eq (congrArg ENNReal.ofReal (congrArg exp ?_))
+    push_cast
+    field_simp
+    ring
   have hmarkov := measure_ofReal_div_le_lintegral_le_of_measurable
     (Measure.pi fun _ : Fin m => D) P hFm hmom hB_pos hδ
   refine (measure_mono fun S hS => ?_).trans hmarkov

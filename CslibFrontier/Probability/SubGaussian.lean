@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Moments.SubGaussian
 public import Mathlib.Probability.Moments.Variance
-import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Probability.Distributions.Gaussian.Real
 
 /-!
@@ -34,7 +33,9 @@ of an empirical mean; this is the exponential-moment step of McAllester's PAC-Ba
 
 ## Main results
 
-* `ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_sq_le`: the exponential moment of `s X²`.
+* `Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_le`,
+  `ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_sq_le`: Lebesgue exponential moments of
+  `t X` and `s X²`.
 * `ProbabilityTheory.HasSubgaussianMGF.variance_le`: variance of a `c`-sub-Gaussian variable is at
   most `c`.
 * `ProbabilityTheory.HasSubgaussianMGF.measure_abs_ge_le`: two-sided Chernoff tail bound from a
@@ -43,6 +44,11 @@ of an empirical mean; this is the exponential-moment step of McAllester's PAC-Ba
   `ProbabilityTheory.measurePi_abs_sum_mul_ge_le`: additive variance proxy and two-sided Chernoff
   bound for weighted sums of independent coordinatewise sub-Gaussian random variables on
   `Measure.pi`.
+* `Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_ge_add_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_le_sub_le`: Hoeffding upper/lower tail
+  bounds for coordinate-subset sums of `[a k, b k]`-bounded random variables on `Measure.pi`.
+* `Cslib.ForMathlib.ProbabilityTheory.measureReal_pi_abs_sum_sub_le_le`: nearest-mean comparison
+  error bound for coordinatewise sub-Gaussian observables on `Measure.pi`.
 * `Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div`: the empirical mean of bounded
   i.i.d. samples is sub-Gaussian about its expectation.
 
@@ -57,6 +63,160 @@ public section
 
 open MeasureTheory
 open scoped NNReal
+
+namespace Cslib.ForMathlib.ProbabilityTheory
+
+open _root_.ProbabilityTheory
+
+/-- **Exponential moment as a Lebesgue integral**: if `X` is `c`-sub-Gaussian under `μ`, then
+`∫⁻ ω, ENNReal.ofReal (Real.exp (t * X ω)) ∂μ ≤ ENNReal.ofReal (Real.exp (c * t ^ 2 / 2))`. -/
+theorem HasSubgaussianMGF.lintegral_exp_mul_le {Ω : Type*} {mΩ : MeasurableSpace Ω}
+    {μ : Measure Ω} {X : Ω → ℝ} {c : ℝ≥0} (hX : HasSubgaussianMGF X c μ) (t : ℝ) :
+    ∫⁻ ω, ENNReal.ofReal (Real.exp (t * X ω)) ∂μ ≤ ENNReal.ofReal (Real.exp (c * t ^ 2 / 2)) := by
+  rw [← ofReal_integral_eq_lintegral_ofReal (hX.integrable_exp_mul t)
+    (ae_of_all _ fun _ => (Real.exp_pos _).le)]
+  exact ENNReal.ofReal_le_ofReal (hX.mgf_le t)
+
+/-- Coordinate-subset sum of independent coordinatewise sub-Gaussian random variables on
+`Measure.pi μ` along an injective embedding `emb : κ ↪ ι`: variance proxies add. -/
+private theorem hasSubgaussianMGF_sum_emb_measurePi {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {α : ι → Type*} [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)}
+    [∀ i, IsProbabilityMeasure (μ i)] (emb : κ ↪ ι) {f : ∀ k, α (emb k) → ℝ} {c : κ → ℝ≥0}
+    (hf : ∀ k, HasSubgaussianMGF (f k) (c k) (μ (emb k))) :
+    HasSubgaussianMGF (fun x : ∀ i, α i => ∑ k, f k (x (emb k))) (∑ k, c k) (Measure.pi μ) := by
+  have hind : iIndepFun (fun k (x : ∀ j, α j) => f k (x (emb k))) (Measure.pi μ) :=
+    ((iIndepFun_pi (μ := μ) (X := fun _ => id) fun _ => aemeasurable_id).precomp
+      emb.injective).comp₀ f (fun k => (measurable_pi_apply (emb k)).aemeasurable) fun k => by
+        change AEMeasurable (f k) ((Measure.pi μ).map (Function.eval (emb k)))
+        rw [(measurePreserving_eval μ (emb k)).map_eq]
+        exact (hf k).aemeasurable
+  exact HasSubgaussianMGF.sum_of_iIndepFun hind fun k _ =>
+    HasSubgaussianMGF.of_map (Y := Function.eval (emb k)) (measurable_pi_apply (emb k)).aemeasurable
+      (by rw [(measurePreserving_eval μ (emb k)).map_eq]; exact hf k)
+
+/-- **Coordinate-subset Hoeffding MGF on `Measure.pi`** [Hoeffding1963]: if each `f k` is
+a.e.-measurable and takes values a.e. in `[a k, b k]` under `μ (emb k)` along an embedding
+`emb : κ ↪ ι`, then `∑ k, (f k (x (emb k)) - ∫ z, f k z ∂μ (emb k))` is sub-Gaussian under
+`Measure.pi μ` with variance proxy `∑ k, (‖b k - a k‖₊ / 2) ^ 2`. -/
+private theorem hasSubgaussianMGF_sum_sub_integral_emb_measurePi {ι κ : Type*} [Fintype ι]
+    [Fintype κ] {α : ι → Type*} [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)}
+    [∀ i, IsProbabilityMeasure (μ i)] (emb : κ ↪ ι) {f : ∀ k, α (emb k) → ℝ} {a b : κ → ℝ}
+    (hm : ∀ k, AEMeasurable (f k) (μ (emb k)))
+    (hb : ∀ k, ∀ᵐ z ∂μ (emb k), f k z ∈ Set.Icc (a k) (b k)) :
+    HasSubgaussianMGF
+      (fun x : ∀ i, α i => ∑ k, (f k (x (emb k)) - ∫ z, f k z ∂μ (emb k)))
+      (∑ k, (‖b k - a k‖₊ / 2) ^ 2) (Measure.pi μ) :=
+  hasSubgaussianMGF_sum_emb_measurePi emb fun k => hasSubgaussianMGF_of_mem_Icc (hm k) (hb k)
+
+/-- **Negated coordinate-subset Hoeffding MGF on `Measure.pi`** [Hoeffding1963]: under the
+hypotheses of `hasSubgaussianMGF_sum_sub_integral_emb_measurePi`,
+`∑ k, (∫ z, f k z ∂μ (emb k) - f k (x (emb k)))` is sub-Gaussian under `Measure.pi μ` with
+variance proxy `∑ k, (‖b k - a k‖₊ / 2) ^ 2`. -/
+private theorem hasSubgaussianMGF_sum_integral_sub_emb_measurePi {ι κ : Type*} [Fintype ι]
+    [Fintype κ] {α : ι → Type*} [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)}
+    [∀ i, IsProbabilityMeasure (μ i)] (emb : κ ↪ ι) {f : ∀ k, α (emb k) → ℝ} {a b : κ → ℝ}
+    (hm : ∀ k, AEMeasurable (f k) (μ (emb k)))
+    (hb : ∀ k, ∀ᵐ z ∂μ (emb k), f k z ∈ Set.Icc (a k) (b k)) :
+    HasSubgaussianMGF
+      (fun x : ∀ i, α i => ∑ k, (∫ z, f k z ∂μ (emb k) - f k (x (emb k))))
+      (∑ k, (‖b k - a k‖₊ / 2) ^ 2) (Measure.pi μ) :=
+  (hasSubgaussianMGF_sum_sub_integral_emb_measurePi emb hm hb).neg.congr
+    (ae_of_all _ fun _ => by simp only [Pi.neg_apply, ← Finset.sum_neg_distrib, neg_sub])
+
+private theorem neg_sq_div_two_mul_sum_hoeffding {κ : Type*} [Fintype κ] (a b : κ → ℝ) (t : ℝ) :
+    -t ^ 2 / (2 * ∑ k, (((‖b k - a k‖₊ / 2) ^ 2 : ℝ≥0) : ℝ)) =
+      -(2 * t ^ 2) / ∑ k, (b k - a k) ^ 2 := by
+  have hsum : 2 * ∑ k, (((‖b k - a k‖₊ / 2) ^ 2 : ℝ≥0) : ℝ) = (∑ k, (b k - a k) ^ 2) / 2 := by
+    rw [Finset.mul_sum, Finset.sum_div]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    push_cast
+    rw [Real.norm_eq_abs, div_pow, sq_abs]
+    ring
+  rw [hsum, div_div_eq_mul_div, mul_comm, mul_neg]
+
+/-- **Upper Hoeffding tail on `Measure.pi`** [Hoeffding1963]: for coordinatewise
+`[a k, b k]`-bounded random variables along an embedding `emb : κ ↪ ι`, the sum exceeds its
+expectation by `t ≥ 0` with probability at most `exp (-(2 * t²) / ∑ k, (b k - a k)²)`. -/
+theorem measurePi_sum_emb_ge_add_le {ι κ : Type*} [Fintype ι] [Fintype κ] {α : ι → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    (emb : κ ↪ ι) {f : ∀ k, α (emb k) → ℝ} {a b : κ → ℝ}
+    (hm : ∀ k, AEMeasurable (f k) (μ (emb k)))
+    (hb : ∀ k, ∀ᵐ z ∂μ (emb k), f k z ∈ Set.Icc (a k) (b k)) {t : ℝ} (ht : 0 ≤ t) :
+    (Measure.pi μ).real
+        {x : ∀ i, α i | (∑ k, ∫ z, f k z ∂μ (emb k)) + t ≤ ∑ k, f k (x (emb k))} ≤
+      Real.exp (-(2 * t ^ 2) / ∑ k, (b k - a k) ^ 2) := by
+  have h := (hasSubgaussianMGF_sum_sub_integral_emb_measurePi emb hm hb).measure_ge_le ht
+  rw [NNReal.coe_sum, neg_sq_div_two_mul_sum_hoeffding] at h
+  exact (measureReal_mono fun x hx => by
+    simp only [Set.mem_ofPred_eq, Finset.sum_sub_distrib] at hx ⊢; linarith).trans h
+
+/-- **Lower Hoeffding tail on `Measure.pi`** [Hoeffding1963]: for coordinatewise
+`[a k, b k]`-bounded random variables along an embedding `emb : κ ↪ ι`, the sum falls below its
+expectation by `t ≥ 0` with probability at most `exp (-(2 * t²) / ∑ k, (b k - a k)²)`. -/
+theorem measurePi_sum_emb_le_sub_le {ι κ : Type*} [Fintype ι] [Fintype κ] {α : ι → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    (emb : κ ↪ ι) {f : ∀ k, α (emb k) → ℝ} {a b : κ → ℝ}
+    (hm : ∀ k, AEMeasurable (f k) (μ (emb k)))
+    (hb : ∀ k, ∀ᵐ z ∂μ (emb k), f k z ∈ Set.Icc (a k) (b k)) {t : ℝ} (ht : 0 ≤ t) :
+    (Measure.pi μ).real
+        {x : ∀ i, α i | ∑ k, f k (x (emb k)) ≤ (∑ k, ∫ z, f k z ∂μ (emb k)) - t} ≤
+      Real.exp (-(2 * t ^ 2) / ∑ k, (b k - a k) ^ 2) := by
+  have h := (hasSubgaussianMGF_sum_integral_sub_emb_measurePi emb hm hb).measure_ge_le ht
+  rw [NNReal.coe_sum, neg_sq_div_two_mul_sum_hoeffding] at h
+  exact (measureReal_mono fun x hx => by
+    simp only [Set.mem_ofPred_eq, Finset.sum_sub_distrib] at hx ⊢; linarith).trans h
+
+/-- **Nearest-mean comparison error bound on `Measure.pi`**: if `f i - m` is `c`-sub-Gaussian in
+every coordinate under `μ i` and `0 ≤ Δ ≤ |m - m'|`, then the product probability that the
+sample sum is at least as close to `m'` as to `m` is at most
+`exp (-(Fintype.card ι * Δ ^ 2) / (8 * c))`. -/
+theorem measureReal_pi_abs_sum_sub_le_le {ι : Type*} [Fintype ι] {α : ι → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {f : ∀ i, α i → ℝ} {m m' Δ : ℝ} {c : ℝ≥0} (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m - m'|)
+    (hf : ∀ i, HasSubgaussianMGF (fun ω => f i ω - m) c (μ i)) :
+    (Measure.pi μ).real
+        {x : ∀ i, α i | |∑ i, (f i (x i) - m')| ≤ |∑ i, (f i (x i) - m)|} ≤
+      Real.exp (-(Fintype.card ι * Δ ^ 2) / (8 * c)) := by
+  rcases Nat.eq_zero_or_pos (Fintype.card ι) with h0 | hN
+  · simp [h0]
+  rcases hΔ.eq_or_lt with rfl | hΔ
+  · simp
+  have hcore {g : ∀ i, α i → ℝ} (e : ℝ) (he : Δ ≤ e)
+      (hg : ∀ i, HasSubgaussianMGF (g i) c (μ i)) :
+      (Measure.pi μ).real {x | |∑ i, (g i (x i) - e)| ≤ |∑ i, g i (x i)|} ≤
+        Real.exp (-(Fintype.card ι * Δ ^ 2) / (8 * c)) := by
+    have hN' : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 hN
+    refine ((measureReal_mono fun x hx => ?_).trans
+      ((hasSubgaussianMGF_sum_emb_measurePi (Function.Embedding.refl ι) hg).measure_ge_le
+        (ε := Fintype.card ι * Δ / 2) (by positivity))).trans_eq ?_
+    · simp only [Set.mem_ofPred_eq, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
+        nsmul_eq_mul] at hx ⊢
+      have hsq := sq_le_sq.mpr hx
+      have h3 : Fintype.card ι * e ≤ 2 * ∑ i, g i (x i) :=
+        le_of_mul_le_mul_left (by
+          linarith [show (∑ i, g i (x i) - Fintype.card ι * e) ^ 2 =
+            (∑ i, g i (x i)) ^ 2 - (Fintype.card ι * e) * (2 * ∑ i, g i (x i)) +
+              (Fintype.card ι * e) * (Fintype.card ι * e) by ring]) (mul_pos hN' (hΔ.trans_le he))
+      change (Fintype.card ι : ℝ) * Δ / 2 ≤ ∑ i, g i (x i)
+      linarith [mul_le_mul_of_nonneg_left he hN'.le]
+    · simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, NNReal.coe_mul,
+        NNReal.coe_natCast]
+      rcases eq_or_ne (c : ℝ) 0 with hc | hc
+      · simp [hc]
+      · congr 1
+        field_simp
+        ring
+  rcases le_total m m' with hle | hle
+  · refine (measureReal_mono fun x hx => ?_).trans
+      (hcore (m' - m) (by rwa [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hle)] at hw) hf)
+    simpa only [Set.mem_ofPred_eq, sub_sub_sub_cancel_right] using hx
+  · refine (measureReal_mono fun x hx => ?_).trans
+      (hcore (m - m') (by rwa [abs_of_nonneg (sub_nonneg.mpr hle)] at hw) fun i => (hf i).neg)
+    simpa only [Set.mem_ofPred_eq, Pi.neg_apply,
+      show ∀ a, -(a - m) - (m - m') = -(a - m') from fun _ => by ring,
+      Finset.sum_neg_distrib, abs_neg] using hx
+
+end Cslib.ForMathlib.ProbabilityTheory
 
 namespace ProbabilityTheory
 
@@ -117,10 +277,10 @@ theorem HasSubgaussianMGF.lintegral_exp_mul_sq_le {Ω : Type*} {mΩ : Measurable
         rw [lintegral_lintegral_swap hmeas]
         exact lintegral_congr fun x => lintegral_congr fun ω => by rw [mul_right_comm]
     _ ≤ ∫⁻ x, ENNReal.ofReal (Real.exp ((s * c) * x ^ 2)) ∂gaussianReal 0 1 := by
-        refine lintegral_mono fun x => ?_
-        rw [← ofReal_integral_eq_lintegral_ofReal (hX.integrable_exp_mul _)
-          (ae_of_all _ fun _ => (Real.exp_pos _).le)]
-        refine ENNReal.ofReal_le_ofReal ((hX.mgf_le (t * x)).trans_eq (congrArg Real.exp ?_))
+        refine lintegral_mono fun x =>
+          (Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_le
+            hX (t * x)).trans_eq ?_
+        congr 2
         linear_combination ((c : ℝ) * x ^ 2 / 2) * ht
     _ = ENNReal.ofReal (Real.sqrt (1 - 2 * s * c))⁻¹ := by
         rw [lintegral_exp_mul_sq_gaussianReal (by linarith), mul_assoc]
@@ -231,19 +391,9 @@ theorem hasSubgaussianMGF_sum_mul_measurePi {ι : Type*} [Fintype ι] {α : ι �
     {f : ∀ i, α i → ℝ} {c : ι → ℝ≥0} (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (μ i))
     (w : ι → ℝ) :
     HasSubgaussianMGF (fun x : ∀ i, α i => ∑ i, w i * f i (x i))
-      (∑ i, NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) := by
-  have hind : iIndepFun (fun i (x : ∀ j, α j) => w i * f i (x i)) (Measure.pi μ) :=
-    iIndepFun_pi fun i => ((hf i).aemeasurable.const_mul (w i))
-  have hcoord (i : ι) :
-      HasSubgaussianMGF (fun x : ∀ j, α j => w i * f i (x i))
-        (NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) := by
-    have hmap : HasSubgaussianMGF (fun x : ∀ j, α j => f i (x i)) (c i) (Measure.pi μ) :=
-      HasSubgaussianMGF.of_map (Y := Function.eval i) (measurable_pi_apply i).aemeasurable
-        (by
-          rw [(measurePreserving_eval μ i).map_eq]
-          exact hf i)
-    exact hmap.const_mul (w i)
-  exact HasSubgaussianMGF.sum_of_iIndepFun hind fun i _ => hcoord i
+      (∑ i, NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) :=
+  Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_sum_emb_measurePi
+    (Function.Embedding.refl ι) fun i => (hf i).const_mul (w i)
 
 /-- Two-sided Chernoff tail bound for a weighted sum of independent coordinatewise sub-Gaussian
 random variables on `Measure.pi μ`. -/
@@ -271,34 +421,22 @@ theorem hasSubgaussianMGF_integral_sub_sum_div {Z : Type*} [MeasurableSpace Z] (
     {m : ℕ} (hm : 0 < m) :
     HasSubgaussianMGF (fun S : Fin m → Z => ∫ z, f z ∂D - (∑ i, f (S i)) / m) (4 * m : ℝ≥0)⁻¹
       (Measure.pi fun _ => D) := by
-  have hcoord (i : Fin m) : HasSubgaussianMGF (fun S : Fin m → Z => ∫ z, f z ∂D - f (S i))
-      ((‖(1 : ℝ) - 0‖₊ / 2) ^ 2) (Measure.pi fun _ => D) := by
-    have hmean : ∫ S, f (S i) ∂(Measure.pi fun _ : Fin m => D) = ∫ z, f z ∂D := by
-      conv_rhs => rw [← (measurePreserving_eval (fun _ : Fin m => D) i).map_eq]
-      rw [integral_map (measurable_pi_apply i).aemeasurable hf.aestronglyMeasurable]
-    have hfi : Measurable fun S : Fin m → Z => f (S i) := hf.comp (measurable_pi_apply i)
-    refine (hasSubgaussianMGF_of_mem_Icc (μ := Measure.pi fun _ : Fin m => D)
-      hfi.aemeasurable (ae_of_all _ fun S => hf01 (S i))).neg.congr (ae_of_all _ fun S => ?_)
-    simp only [Pi.neg_apply, hmean, neg_sub]
-  have hind : iIndepFun (fun i (S : Fin m → Z) => ∫ z, f z ∂D - f (S i))
-      (Measure.pi fun _ => D) :=
-    iIndepFun_pi (X := fun _ z => ∫ z, f z ∂D - f z) fun _ =>
-      (measurable_const.sub hf).aemeasurable
-  have hsum := (HasSubgaussianMGF.sum_of_iIndepFun hind
-    (s := Finset.univ) fun i _ => hcoord i).const_mul (1 / (m : ℝ))
+  have hsum := (Cslib.ForMathlib.ProbabilityTheory.hasSubgaussianMGF_sum_integral_sub_emb_measurePi
+    (μ := fun _ : Fin m => D) (Function.Embedding.refl (Fin m)) (f := fun _ => f) (a := fun _ => 0)
+    (b := fun _ => 1) (fun _ => hf.aemeasurable) (fun _ => ae_of_all _ hf01)).const_mul
+    (1 / (m : ℝ))
   have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have hc : (4 * m : ℝ≥0)⁻¹ =
-      .mk ((1 / (m : ℝ)) ^ 2) (sq_nonneg _) * ∑ _i : Fin m, (‖(1 : ℝ) - 0‖₊ / 2) ^ 2 := by
+  convert hsum using 2 with S
+  · simp only [Function.Embedding.refl_apply, Finset.sum_sub_distrib, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    field_simp
+  · change (4 * m : ℝ≥0)⁻¹ =
+      NNReal.mk ((1 / (m : ℝ)) ^ 2) (sq_nonneg _) * ∑ _k : Fin m, (‖(1 : ℝ) - 0‖₊ / 2) ^ 2
     simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, sub_zero,
       nnNorm_one]
     ext1
     push_cast [NNReal.coe_mk]
     field_simp
     ring
-  convert hsum using 2 with S
-  · simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul]
-    field_simp
-  · exact hc
 
 end Cslib.Probability

@@ -14,11 +14,11 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Probability.UnionBound
+import CslibFrontier.Probability.SubGaussian
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Probability.Moments.SubGaussian
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -44,8 +44,10 @@ pairs of previous pulls, and its deterministic tie-breaking makes it Borel-measu
 
 1. **Hoeffding sub-Gaussian tails on the reward stack**: under `B.sampleMeasure T`, the first `m`
    entries of arm `i`'s reward stack are independent `[0, 1]` a.e. random variables with mean
-   `B.mean i`. Mathlib's `ProbabilityTheory.hasSubgaussianMGF_of_mem_Icc` and
-   `HasSubgaussianMGF.sum_of_iIndepFun` yield one-sided sub-Gaussian tails `≤ exp (-2 m c²)`; at
+   `B.mean i`. The coordinate-subset Hoeffding tail bounds
+   `Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_ge_add_le` and
+   `Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_le_sub_le` yield one-sided tails
+   `≤ exp (-2 m c²)`; at
    the UCB radius `c = √(2 ln t / m)` (`t ≥ 2`), each tail is at most `1 / t ^ 4`.
 2. **Expected pulls of suboptimal arms** (`ucb1_expectedPulls_le_add_two`): for any arm `i` with
    `Δ_i = B.gap i > 0`, partitioning the pulls of `i` before and after `ℓ = ⌈8 ln T / Δ_i²⌉₊` leaves
@@ -103,7 +105,7 @@ public section
 namespace Cslib.MachineLearning.OnlineLearning.Bandits
 
 open Finset MeasureTheory ProbabilityTheory Real
-open scoped BigOperators NNReal
+open scoped BigOperators
 
 section Policy
 
@@ -305,38 +307,6 @@ private theorem empiricalMean_runStochastic_eq_stackMean (pol : DeterministicPol
     (fun s => X (i, s))
 
 omit [LinearOrder ι] in
-/-- Sub-Gaussian MGF of `∑_{r < m} (X (i, r) - μ_i)` and `∑_{r < m} (μ_i - X (i, r))` under
-`B.sampleMeasure T` (`Variance proxy = m / 4`). -/
-private theorem hasSubgaussianMGF_stack_sum_sub (B : StochasticBandit ι) {T : ℕ} (i : ι)
-    {m : ℕ} (hmT : m ≤ T) :
-    HasSubgaussianMGF
-        (fun X : ι × Fin T → ℝ =>
-          ∑ r : Fin m, (X (i, ⟨r.val, r.isLt.trans_le hmT⟩) - B.mean i))
-        (m * (‖(1 : ℝ) - 0‖₊ / 2) ^ 2) (B.sampleMeasure T) ∧
-      HasSubgaussianMGF
-        (fun X : ι × Fin T → ℝ =>
-          ∑ r : Fin m, (B.mean i - X (i, ⟨r.val, r.isLt.trans_le hmT⟩)))
-        (m * (‖(1 : ℝ) - 0‖₊ / 2) ^ 2) (B.sampleMeasure T) := by
-  rw [B.sampleMeasure_def]
-  let emb (r : Fin m) : ι × Fin T := (i, ⟨r.val, r.isLt.trans_le hmT⟩)
-  have hsum_pos := HasSubgaussianMGF.sum_of_iIndepFun
-    ((iIndepFun_pi (μ := fun p : ι × Fin T => B.law p.1) (X := fun p x => x - B.mean p.1)
-      fun _ => (measurable_id.sub measurable_const).aemeasurable).precomp
-      (fun _ _ h => Fin.ext (Fin.mk.inj (Prod.mk.inj h).2) : Function.Injective emb))
-    (s := univ) fun r _ => by
-      have hmp := measurePreserving_eval (fun p : ι × Fin T => B.law p.1) (emb r)
-      have hmean : ∫ X, X (emb r) ∂(Measure.pi fun p => B.law p.1) = B.mean i := by
-        rw [B.mean_def, ← hmp.map_eq]
-        exact (integral_map (μ := Measure.pi fun p : ι × Fin T => B.law p.1) (f := id)
-          (measurable_pi_apply (emb r)).aemeasurable aestronglyMeasurable_id).symm
-      simpa only [hmean] using hasSubgaussianMGF_of_mem_Icc (μ := Measure.pi fun p => B.law p.1)
-        (measurable_pi_apply (emb r)).aemeasurable
-        (hmp.quasiMeasurePreserving.ae (B.mem_unitInterval i))
-  have hsum_neg := hsum_pos.neg
-  simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum_pos hsum_neg
-  exact ⟨hsum_pos, hsum_neg.congr (ae_of_all _ fun X => by simp [Pi.neg_apply, emb])⟩
-
-omit [LinearOrder ι] in
 /-- Upper and lower Hoeffding tail bounds at the UCB radius `√(2 ln t / m)` (`t ≥ 2`, `1 ≤ m ≤ T`):
 both probabilities are at most `1 / t ^ 4`. -/
 private theorem measureReal_stackMean_deviation_le (B : StochasticBandit ι) {T t m : ℕ}
@@ -345,23 +315,31 @@ private theorem measureReal_stackMean_deviation_le (B : StochasticBandit ι) {T 
         {X | B.mean i + √(2 * log t / m) ≤ stackMean X i m hmT} ≤ 1 / (t : ℝ) ^ 4 ∧
       (B.sampleMeasure T).real
         {X | stackMean X i m hmT ≤ B.mean i - √(2 * log t / m)} ≤ 1 / (t : ℝ) ^ 4 := by
-  obtain ⟨hpos, hneg⟩ := hasSubgaussianMGF_stack_sum_sub B i hmT
+  rw [B.sampleMeasure_def]
+  let emb : Fin m ↪ ι × Fin T :=
+    ⟨fun r => (i, ⟨r.val, r.isLt.trans_le hmT⟩),
+      fun _ _ h => Fin.ext (Fin.mk.inj (Prod.mk.inj h).2)⟩
   have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   have hlog : 0 < log t := log_pos (by exact_mod_cast ht2)
-  have hexp : exp (-(m * √(2 * log t / m)) ^ 2 /
-      (2 * ((m * (‖(1 : ℝ) - 0‖₊ / 2) ^ 2 : ℝ≥0) : ℝ))) = 1 / (t : ℝ) ^ 4 := by
-    rw [show -(m * √(2 * log t / m)) ^ 2 / (2 * ((m * (‖(1 : ℝ) - 0‖₊ / 2) ^ 2 : ℝ≥0) : ℝ)) =
+  have hε : 0 ≤ (m : ℝ) * √(2 * log t / m) := by positivity
+  have hexp : exp (-(2 * ((m : ℝ) * √(2 * log t / m)) ^ 2) /
+      ∑ _r : Fin m, ((1 : ℝ) - 0) ^ 2) = 1 / (t : ℝ) ^ 4 := by
+    rw [show -(2 * ((m : ℝ) * √(2 * log t / m)) ^ 2) / ∑ _r : Fin m, ((1 : ℝ) - 0) ^ 2 =
         -((4 : ℕ) * log t) by
-      push_cast
-      rw [sub_zero, norm_one, mul_pow, sq_sqrt (by positivity)]
+      simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, sub_zero, one_pow,
+        mul_one, Nat.cast_ofNat]
+      rw [mul_pow, sq_sqrt (by positivity)]
       field_simp
       ring, exp_neg, exp_natCast_mul, exp_log (by positivity), one_div]
-  refine ⟨le_trans (measureReal_mono fun X hX => ?_)
-      ((hpos.measure_ge_le (by positivity)).trans_eq hexp),
-    le_trans (measureReal_mono fun X hX => ?_)
-      ((hneg.measure_ge_le (by positivity)).trans_eq hexp)⟩ <;>
-  · simp only [Set.mem_ofPred_eq, stackMean, le_div_iff₀ hmR, div_le_iff₀ hmR, sum_sub_distrib,
-      sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hX ⊢
+  refine ⟨(measureReal_mono fun X hX => ?_).trans
+      ((Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_ge_add_le emb
+        (fun _ => aemeasurable_id) (fun _ => B.mem_unitInterval i) hε).trans_eq hexp),
+    (measureReal_mono fun X hX => ?_).trans
+      ((Cslib.ForMathlib.ProbabilityTheory.measurePi_sum_emb_le_sub_le emb
+        (fun _ => aemeasurable_id) (fun _ => B.mem_unitInterval i) hε).trans_eq hexp)⟩ <;>
+  · simp only [Set.mem_ofPred_eq, stackMean, le_div_iff₀ hmR, div_le_iff₀ hmR, id_eq,
+      show ∀ r : Fin m, emb r = (i, ⟨r.val, r.isLt.trans_le hmT⟩) from fun _ => rfl,
+      ← B.mean_def, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hX ⊢
     linarith
 
 /-- Pathwise pull-count decomposition: for any positive threshold `ℓ ≥ 1`, arm `i` is pulled at most
