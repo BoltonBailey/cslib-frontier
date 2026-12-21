@@ -16,8 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.Linarith
 
 /-!
 # Matrix Functional Calculus, Lieb's Concavity Theorem, and Operator Monotonicity
@@ -57,15 +55,12 @@ variable {ι : Type*}
 /-- Real scalar multiple of a Hermitian complex matrix is Hermitian. -/
 theorem isHermitian_real_smul {A : Matrix ι ι ℂ} (c : ℝ) (hA : A.IsHermitian) :
     (c • A).IsHermitian := by
-  unfold Matrix.IsHermitian
-  rw [Matrix.conjTranspose_smul, star_trivial, hA.eq]
+  rw [Matrix.IsHermitian, Matrix.conjTranspose_smul, star_trivial, hA.eq]
 
 /-- Finite sum of Hermitian complex matrices is Hermitian. -/
 theorem isHermitian_finset_sum {κ : Type*} (s : Finset κ) (f : κ → Matrix ι ι ℂ)
-    (hf : ∀ k ∈ s, (f k).IsHermitian) : (∑ k ∈ s, f k).IsHermitian := by
-  unfold Matrix.IsHermitian
-  rw [Matrix.conjTranspose_sum]
-  exact Finset.sum_congr rfl fun k hk ↦ (hf k hk).eq
+    (hf : ∀ k ∈ s, (f k).IsHermitian) : (∑ k ∈ s, f k).IsHermitian :=
+  (Matrix.conjTranspose_sum ..).trans (Finset.sum_congr rfl fun k hk ↦ (hf k hk).eq)
 
 /-- Positive real multiple of a positive definite complex matrix is positive definite. -/
 theorem posDef_real_smul [Finite ι] {A : Matrix ι ι ℂ} {c : ℝ} (hc : 0 < c) (hA : A.PosDef) :
@@ -73,18 +68,8 @@ theorem posDef_real_smul [Finite ι] {A : Matrix ι ι ℂ} {c : ℝ} (hc : 0 < 
   have : Fintype ι := Fintype.ofFinite ι
   rw [Matrix.posDef_iff_dotProduct_mulVec] at hA ⊢
   refine ⟨isHermitian_real_smul c hA.1, fun x hx ↦ ?_⟩
-  have hmul : (c • A) *ᵥ x = (c : ℂ) • (A *ᵥ x) := by
-    ext i
-    simp only [Matrix.mulVec, dotProduct, Matrix.smul_apply, Pi.smul_apply, Complex.real_smul,
-      smul_eq_mul, Finset.mul_sum, mul_assoc]
-  rw [hmul, dotProduct_smul, smul_eq_mul]
-  have hpos := hA.2 hx
-  rw [Complex.pos_iff] at hpos ⊢
-  refine ⟨?_, ?_⟩
-  · simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero]
-    exact mul_pos hc hpos.1
-  · simp only [Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, add_zero, ← hpos.2,
-      mul_zero]
+  rw [Matrix.smul_mulVec, dotProduct_smul, Complex.real_smul]
+  exact mul_pos (RCLike.ofReal_pos.mpr hc) (hA.2 hx)
 
 /-- Positive-weight finite sum of positive definite complex matrices with positive total weight is
 positive definite. -/
@@ -93,25 +78,11 @@ theorem posDef_finset_sum_smul [Finite ι] {κ : Type*} [Fintype κ] (w : κ →
     (∑ k, w k • A k).PosDef := by
   classical
   have : Fintype ι := Fintype.ofFinite ι
-  have hne : ∃ k₀, 0 < w k₀ := by
-    by_contra hall
-    push Not at hall
-    linarith [Finset.sum_nonpos (s := Finset.univ) fun k _ ↦ hall k]
-  rcases hne with ⟨k₀, hk₀⟩
-  rw [← Finset.add_sum_erase Finset.univ (fun k ↦ w k • A k) (Finset.mem_univ k₀)]
+  obtain ⟨k₀, _, hk₀⟩ : ∃ k₀ ∈ Finset.univ, (0 : ℝ) < w k₀ :=
+    Finset.exists_lt_of_sum_lt (by simpa only [Finset.sum_const_zero] using hpos)
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ k₀)]
   exact (posDef_real_smul hk₀ (hA k₀)).add_posSemidef
     (posSemidef_sum _ fun k _ ↦ (hA k).posSemidef.smul (hw k))
-
-/-- `SupportLE A B` holds automatically whenever `B` is positive definite. -/
-private theorem supportLE_of_posDef [Fintype ι] {A B : Matrix ι ι ℂ} (hB : B.PosDef) :
-    SupportLE A B := by
-  intro v hv
-  have h0 : v = 0 := by
-    by_contra hne
-    have hpos := (Matrix.posDef_iff_dotProduct_mulVec.mp hB).2 hne
-    rw [hv, dotProduct_zero] at hpos
-    exact lt_irrefl 0 hpos
-  rw [h0, Matrix.mulVec_zero]
 
 end Helpers
 
@@ -119,7 +90,12 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 private theorem relativeEntropy_posDef_eq {A B : Matrix ι ι ℂ} (hB : B.PosDef) :
     relativeEntropy A B = (relativeEntropyReal A B : WithTop ℝ) :=
-  relativeEntropy_of_supportLE (supportLE_of_posDef hB)
+  relativeEntropy_of_supportLE fun v hv ↦ by
+    by_contra hne
+    have hv0 : v ≠ 0 := fun h ↦ hne (by simp [h])
+    have hpos := (Matrix.posDef_iff_dotProduct_mulVec.mp hB).2 hv0
+    rw [hv, dotProduct_zero] at hpos
+    exact lt_irrefl 0 hpos
 
 /-- Matrix exponential `cfc Real.exp A` for Hermitian matrices. -/
 @[expose] noncomputable def matExp (A : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
@@ -130,10 +106,10 @@ private theorem relativeEntropy_posDef_eq {A B : Matrix ι ι ℂ} (hB : B.PosDe
   cfc Real.log A
 
 /-- Functional-calculus formula for `matExp`. -/
-theorem matExp_eq_cfc (A : Matrix ι ι ℂ) : matExp A = cfc Real.exp A := by rfl
+theorem matExp_eq_cfc (A : Matrix ι ι ℂ) : matExp A = cfc Real.exp A := rfl
 
 /-- Functional-calculus formula for `matLog`. -/
-theorem matLog_eq_cfc (A : Matrix ι ι ℂ) : matLog A = cfc Real.log A := by rfl
+theorem matLog_eq_cfc (A : Matrix ι ι ℂ) : matLog A = cfc Real.log A := rfl
 
 /-! ### Spectral calculus lemmas for `matExp` and `matLog` -/
 
@@ -142,48 +118,27 @@ theorem posDef_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : (matExp A).P
   hA.posDef_cfc_iff.mpr fun _ ↦ Real.exp_pos _
 
 /-- `matLog (matExp A) = A` for any Hermitian `A`. -/
-theorem matLog_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : matLog (matExp A) = A := by
-  have hcomp : cfc Real.log (cfc Real.exp A) = cfc (fun x ↦ Real.log (Real.exp x)) A := by
-    refine (cfc_comp Real.log Real.exp A (ha := hA) (hf := Real.continuous_exp.continuousOn)
-      (hg := ?_)).symm
-    exact Real.continuousOn_log.mono fun y hy ↦ by
-      rcases hy with ⟨x, _, rfl⟩; exact (Real.exp_pos x).ne'
-  unfold matLog matExp
-  rw [hcomp]
-  have hid : cfc (fun x ↦ Real.log (Real.exp x)) A = cfc id A :=
-    cfc_congr fun x _ ↦ Real.log_exp x
-  rw [hid]
-  exact cfc_id ℝ A
+theorem matLog_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : matLog (matExp A) = A :=
+  ((cfc_comp Real.log Real.exp A
+    (hg := Real.continuousOn_log.mono fun _ ⟨x, _, hx⟩ ↦ hx ▸ (Real.exp_pos x).ne')
+    (hf := Real.continuous_exp.continuousOn) (ha := hA)).symm.trans
+    (cfc_congr fun x _ ↦ Real.log_exp x)).trans (cfc_id ℝ A)
 
 /-- `matExp (matLog A) = A` for any positive definite `A`. -/
 theorem matExp_matLog {A : Matrix ι ι ℂ} (hA : A.PosDef) : matExp (matLog A) = A := by
-  have hAh : A.IsHermitian := hA.isHermitian
-  have hlog_cont : ContinuousOn Real.log (spectrum ℝ A) :=
-    Real.continuousOn_log.mono fun x hx ↦ by
-      rw [hAh.spectrum_real_eq_range_eigenvalues] at hx
-      rcases hx with ⟨i, rfl⟩
-      exact (hA.eigenvalues_pos i).ne'
-  have hcomp : cfc Real.exp (cfc Real.log A) = cfc (fun x ↦ Real.exp (Real.log x)) A :=
-    (cfc_comp Real.exp Real.log A (ha := hAh)
-      (hg := Real.continuous_exp.continuousOn) (hf := hlog_cont)).symm
-  unfold matExp matLog
-  rw [hcomp]
-  have hid : cfc (fun x ↦ Real.exp (Real.log x)) A = cfc (id : ℝ → ℝ) A := by
-    refine cfc_congr fun x hx ↦ ?_
-    rw [hAh.spectrum_real_eq_range_eigenvalues] at hx
-    rcases hx with ⟨i, rfl⟩
-    exact Real.exp_log (hA.eigenvalues_pos i)
-  rw [hid]
-  exact cfc_id ℝ A
+  have hAh := hA.isHermitian
+  refine ((cfc_comp Real.exp Real.log A (hg := Real.continuous_exp.continuousOn)
+    (hf := Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix A Real.log)
+    (ha := hAh)).symm.trans (cfc_congr fun x hx ↦ ?_)).trans (cfc_id ℝ A)
+  obtain ⟨i, rfl⟩ := hAh.spectrum_real_eq_range_eigenvalues ▸ hx
+  exact Real.exp_log (hA.eigenvalues_pos i)
 
 /-- `matExp (c • 1) = (exp c : ℂ) • 1`. -/
 theorem matExp_real_smul_one (c : ℝ) :
     matExp (c • (1 : Matrix ι ι ℂ)) = ((Real.exp c : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) := by
-  unfold matExp
-  rw [← Algebra.algebraMap_eq_smul_one (A := Matrix ι ι ℂ),
-    cfc_algebraMap c Real.exp, Algebra.algebraMap_eq_smul_one]
-  ext i j
-  simp [Complex.real_smul]
+  rw [matExp, ← Algebra.algebraMap_eq_smul_one (A := Matrix ι ι ℂ), cfc_algebraMap,
+    Algebra.algebraMap_eq_smul_one]
+  exact Complex.coe_smul (Real.exp c) 1
 
 /-- Functional-calculus formula for the scaled matrix exponential:
 `matExp (θ • A) = cfc (fun x ↦ Real.exp (θ * x)) A`. -/
@@ -199,56 +154,53 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     A.trace.re - B.trace.re ≤ relativeEntropyReal A B := by
   have hAh := hA.isHermitian
   have hBh := hB.isHermitian
-  rw [relativeEntropyReal_eq_sum_eigenbasis hAh hBh]
   let W : Matrix ι ι ℂ := (hAh.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *
     (hBh.eigenvectorUnitary : Matrix ι ι ℂ)
   let w (i j : ι) : ℝ := Complex.normSq (W i j)
   have hrow : ∀ i, ∑ j, w i j = 1 := sum_eigenbasis_overlap_row hAh hBh
-  have hcol : ∀ j, ∑ i, w i j = 1 := by
-    intro j
-    have hW : Wᴴ * W = 1 := by
-      simp only [W, conjTranspose_mul, conjTranspose_conjTranspose, Matrix.mul_assoc]
-      rw [← Matrix.mul_assoc (hAh.eigenvectorUnitary : Matrix ι ι ℂ)
-          (hAh.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ (hBh.eigenvectorUnitary : Matrix ι ι ℂ),
-        show (hAh.eigenvectorUnitary : Matrix ι ι ℂ) *
-          (hAh.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ = 1
-          from Unitary.coe_mul_star_self hAh.eigenvectorUnitary,
-        Matrix.one_mul]
-      simpa [Matrix.star_eq_conjTranspose] using Unitary.coe_star_mul_self hBh.eigenvectorUnitary
-    have hdiag := congrFun (congrFun hW j) j
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.one_apply_eq] at hdiag
-    have hre := congrArg Complex.re hdiag
-    simp only [Complex.re_sum, Complex.one_re] at hre
-    rw [← hre]
-    refine Finset.sum_congr rfl fun i _ ↦ ?_
-    rw [Complex.star_def, ← Complex.normSq_eq_conj_mul_self, Complex.ofReal_re]
-  have htrA : A.trace.re = ∑ i, hAh.eigenvalues i := by
-    have := hAh.re_trace_cfc id
-    rwa [cfc_id ℝ A] at this
-  have htrB : B.trace.re = ∑ j, hBh.eigenvalues j := by
-    have := hBh.re_trace_cfc id
-    rwa [cfc_id ℝ B] at this
-  have hLHS : A.trace.re - B.trace.re =
-      ∑ i, ∑ j, (hAh.eigenvalues i - hBh.eigenvalues j) * w i j := by
-    rw [htrA, htrB]
-    have h1 : (∑ i, hAh.eigenvalues i) = ∑ i, ∑ j, hAh.eigenvalues i * w i j := by
-      refine Finset.sum_congr rfl fun i _ ↦ by rw [← Finset.mul_sum, hrow i, mul_one]
-    have h2 : (∑ j, hBh.eigenvalues j) = ∑ i, ∑ j, hBh.eigenvalues j * w i j := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ ↦ by rw [← Finset.mul_sum, hcol j, mul_one]
-    sum_ring [h1, h2]
-  rw [hLHS]
-  refine Finset.sum_le_sum fun i _ ↦ Finset.sum_le_sum fun j _ ↦ ?_
-  refine mul_le_mul_of_nonneg_right ?_ (Complex.normSq_nonneg _)
-  have ha : 0 ≤ hAh.eigenvalues i := hA.eigenvalues_nonneg i
+  have hcol (j : ι) : ∑ i, w i j = 1 := by
+    have hW : W = ((hBh.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *
+        (hAh.eigenvectorUnitary : Matrix ι ι ℂ))ᴴ := by
+      simp only [W, conjTranspose_mul, conjTranspose_conjTranspose]
+    simpa only [w, hW, conjTranspose_apply, Complex.star_def, Complex.normSq_conj] using
+      sum_eigenbasis_overlap_row hBh hAh j
+  rw [relativeEntropyReal_eq_sum_eigenbasis hAh hBh,
+    show A.trace.re - B.trace.re = ∑ i, ∑ j, (hAh.eigenvalues i - hBh.eigenvalues j) * w i j by
+      simp_rw [← RCLike.re_to_complex]
+      rw [hAh.trace_eq_sum_eigenvalues, hBh.trace_eq_sum_eigenvalues]
+      simp only [map_sum, RCLike.ofReal_re, sub_mul, Finset.sum_sub_distrib,
+        ← Finset.mul_sum, hrow, mul_one]
+      rw [Finset.sum_comm (f := fun i j ↦ hBh.eigenvalues j * w i j)]
+      simp only [← Finset.mul_sum, hcol, mul_one]]
+  refine Finset.sum_le_sum fun i _ ↦ Finset.sum_le_sum fun j _ ↦
+    mul_le_mul_of_nonneg_right ?_ (Complex.normSq_nonneg _)
   have hb : 0 < hBh.eigenvalues j := hB.eigenvalues_pos j
-  rcases eq_or_lt_of_le ha with ha0 | hapos
-  · rw [← ha0]; linarith
-  · have hlog := Real.log_le_sub_one_of_pos (div_pos hb hapos)
-    rw [Real.log_div hb.ne' hapos.ne'] at hlog
-    have hmul := mul_le_mul_of_nonneg_left hlog hapos.le
-    rw [mul_sub, mul_sub, mul_div_cancel₀ _ hapos.ne', mul_one] at hmul
+  rcases eq_or_lt_of_le (hA.eigenvalues_nonneg i) with ha0 | hapos
+  · rw [← ha0]
     linarith
+  · have hmul := mul_le_mul_of_nonneg_left
+      (Real.log_le_sub_one_of_pos (div_pos hb hapos)) hapos.le
+    rw [Real.log_div hb.ne' hapos.ne', mul_sub, mul_sub, mul_div_cancel₀ _ hapos.ne', mul_one]
+      at hmul
+    linarith
+
+private theorem gibbs_variational_real_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian)
+    (hY : Y.PosSemidef) :
+    (Y * H).trace.re + Y.trace.re ≤ (matExp (H + matLog A)).trace.re + relativeEntropyReal Y A := by
+  have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
+  have hrel : relativeEntropyReal Y (matExp (H + matLog A)) =
+      relativeEntropyReal Y A - (Y * H).trace.re := by
+    change (Y * (matLog Y - matLog (matExp (H + matLog A)))).trace.re =
+      (Y * (matLog Y - matLog A)).trace.re - (Y * H).trace.re
+    rw [matLog_matExp hHL, show matLog Y - (H + matLog A) = (matLog Y - matLog A) - H by abel,
+      Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re]
+  linarith [klein_inequality hY (posDef_matExp hHL)]
+
+private theorem gibbs_variational_real_eq {H A : Matrix ι ι ℂ} (hH : H.IsHermitian) :
+    (matExp (H + matLog A) * H).trace.re = relativeEntropyReal (matExp (H + matLog A)) A := by
+  have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
+  change (_ * H).trace.re = (_ * (matLog (matExp (H + matLog A)) - matLog A)).trace.re
+  rw [matLog_matExp hHL, add_sub_cancel_right]
 
 /-- Gibbs variational inequality: for Hermitian `H`, `A ≻ 0`, and `Y ⪰ 0`,
 `\Tr(Y H) + \Tr Y ≤ \Tr \exp(H + \log A) + D(Y ‖ A)` in `WithTop ℝ`, where `D(Y ‖ A)` is
@@ -258,17 +210,7 @@ theorem gibbs_variational_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA
     (((Y * H).trace.re + Y.trace.re : ℝ) : WithTop ℝ) ≤
       ((matExp (H + matLog A)).trace.re : WithTop ℝ) + relativeEntropy Y A := by
   rw [relativeEntropy_posDef_eq hA, ← WithTop.coe_add, WithTop.coe_le_coe]
-  have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
-  set B := matExp (H + matLog A)
-  have hB : B.PosDef := posDef_matExp hHL
-  have hlogB : matLog B = H + matLog A := matLog_matExp hHL
-  have hrel : relativeEntropyReal Y B = relativeEntropyReal Y A - (Y * H).trace.re := by
-    unfold relativeEntropyReal
-    change (Y * (matLog Y - matLog B)).trace.re =
-      (Y * (matLog Y - matLog A)).trace.re - (Y * H).trace.re
-    rw [hlogB, show matLog Y - (H + matLog A) = (matLog Y - matLog A) - H by abel,
-      Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re]
-  linarith [klein_inequality hY hB]
+  exact gibbs_variational_real_le hH hY
 
 /-- Equality case of the Gibbs variational formula at `Y = \exp(H + \log A)`:
 `\Tr(Y H) + \Tr Y = \Tr Y + D(Y ‖ A)` in `WithTop ℝ` for Hermitian `H` and `A ≻ 0`. -/
@@ -277,16 +219,8 @@ theorem gibbs_variational_eq {H A : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA :
     (((Y * H).trace.re + Y.trace.re : ℝ) : WithTop ℝ) =
       (Y.trace.re : WithTop ℝ) + relativeEntropy Y A := by
   dsimp only
-  have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
-  set Y := matExp (H + matLog A)
-  have hlogY : matLog Y = H + matLog A := matLog_matExp hHL
-  rw [relativeEntropy_posDef_eq hA, ← WithTop.coe_add]
-  congr 1
-  have hrel : relativeEntropyReal Y A = (Y * H).trace.re := by
-    unfold relativeEntropyReal
-    change (Y * (matLog Y - matLog A)).trace.re = (Y * H).trace.re
-    rw [hlogY, add_sub_cancel_right]
-  linarith
+  rw [relativeEntropy_posDef_eq hA, ← WithTop.coe_add, WithTop.coe_eq_coe,
+    gibbs_variational_real_eq hH, add_comm]
 
 /-- Lieb's concavity theorem via joint convexity of Umegaki relative entropy:
 for any Hermitian `H`, finite nonnegative weights summing to `1`, and positive definite `A k`,
@@ -298,65 +232,36 @@ theorem lieb_concavity {κ : Type*} [Fintype κ] {H : Matrix ι ι ℂ} (hH : H.
       (matExp (H + matLog (∑ k, w k • A k))).trace.re := by
   classical
   let Y (k : κ) := matExp (H + matLog (A k))
-  have hHL (k : κ) : (H + matLog (A k)).IsHermitian :=
-    hH.add (cfc_predicate Real.log (A k))
-  have hYpd (k : κ) : (Y k).PosDef := posDef_matExp (hHL k)
-  let Ybar := ∑ k, w k • Y k
-  let Abar := ∑ k, w k • A k
-  have hYbar : Ybar.PosSemidef := posSemidef_sum _ fun k _ ↦ (hYpd k).posSemidef.smul (hw k)
-  have hAbar : Abar.PosDef :=
-    posDef_finset_sum_smul w hw (by linarith) A hA
+  have hYpd (k : κ) : (Y k).PosDef := posDef_matExp (hH.add (cfc_predicate Real.log (A k)))
+  have hYbar : (∑ k, w k • Y k).PosSemidef :=
+    posSemidef_sum _ fun k _ ↦ (hYpd k).posSemidef.smul (hw k)
+  have hAbar : (∑ k, w k • A k).PosDef := posDef_finset_sum_smul w hw (by linarith) A hA
   have hconv := relativeEntropy_sum_smul_le w hw Y A (fun k ↦ (hYpd k).posSemidef)
     (fun k ↦ (hA k).posSemidef)
-  rw [relativeEntropy_posDef_eq hAbar] at hconv
-  have hconvR : relativeEntropyReal Ybar Abar ≤ ∑ k, w k * relativeEntropyReal (Y k) (A k) := by
-    have hrhs : (∑ k, (w k : WithTop ℝ) * relativeEntropy (Y k) (A k)) =
-        ((∑ k, w k * relativeEntropyReal (Y k) (A k) : ℝ) : WithTop ℝ) := by
-      rw [WithTop.coe_sum]
-      refine Finset.sum_congr rfl fun k _ ↦ ?_
-      rw [relativeEntropy_posDef_eq (hA k), WithTop.coe_mul]
-    rw [hrhs, WithTop.coe_le_coe] at hconv
-    exact hconv
-  have hlin1 : (Ybar * H).trace.re = ∑ k, w k * (Y k * H).trace.re := by
-    simp only [Ybar, Finset.sum_mul, Matrix.trace_sum, Complex.re_sum]
-    refine Finset.sum_congr rfl fun k _ ↦ by
-      rw [Matrix.smul_mul, Matrix.trace_smul, Complex.smul_re, smul_eq_mul]
-  have hlin2 : Ybar.trace.re = ∑ k, w k * (Y k).trace.re := by
-    simp only [Ybar, Matrix.trace_sum, Complex.re_sum]
-    refine Finset.sum_congr rfl fun k _ ↦ by
-      rw [Matrix.trace_smul, Complex.smul_re, smul_eq_mul]
-  have hLHS : ∑ k, w k * (Y k).trace.re =
-      (Ybar * H).trace.re + Ybar.trace.re - ∑ k, w k * relativeEntropyReal (Y k) (A k) := by
-    rw [hlin1, hlin2, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun k _ ↦ ?_
-    have heq := gibbs_variational_eq hH (hA k)
-    dsimp only at heq
-    rw [relativeEntropy_posDef_eq (hA k), ← WithTop.coe_add, WithTop.coe_eq_coe] at heq
-    have hscaled := congrArg (w k * ·) heq
-    linarith
-  have hgibbs := gibbs_variational_le hH hAbar hYbar
-  rw [relativeEntropy_posDef_eq hAbar, ← WithTop.coe_add, WithTop.coe_le_coe] at hgibbs
+  simp only [relativeEntropy_posDef_eq hAbar, relativeEntropy_posDef_eq (hA _), ← WithTop.coe_mul,
+    ← WithTop.coe_sum, WithTop.coe_le_coe] at hconv
+  have hgibbs := gibbs_variational_real_le (A := ∑ k, w k • A k) hH hYbar
+  have hLHS : ((∑ k, w k • Y k) * H).trace.re = ∑ k, w k * relativeEntropyReal (Y k) (A k) := by
+    simp only [Finset.sum_mul, Matrix.trace_sum, Complex.re_sum, Matrix.smul_mul,
+      Matrix.trace_smul, Complex.smul_re, smul_eq_mul]
+    exact Finset.sum_congr rfl fun k _ ↦ congrArg (w k * ·) (gibbs_variational_real_eq hH)
+  have hYtr : (∑ k, w k • Y k).trace.re = ∑ k, w k * (Y k).trace.re := by
+    simp only [Matrix.trace_sum, Complex.re_sum, Matrix.trace_smul, Complex.smul_re, smul_eq_mul]
   linarith
 
 /-- Trace monotonicity of `matExp`: if `H₁ ⪯ H₂`, then `\Tr \exp H₁ ≤ \Tr \exp H₂`. -/
 theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermitian) (hH₂ : H₂.IsHermitian)
     (hle : (H₂ - H₁).PosSemidef) : (matExp H₁).trace.re ≤ (matExp H₂).trace.re := by
-  have h1pd : (1 : Matrix ι ι ℂ).PosDef := Matrix.PosDef.one
   have hlog1 : matLog (1 : Matrix ι ι ℂ) = 0 := by
-    have h0 : matExp (0 : Matrix ι ι ℂ) = 1 := by
-      have := matExp_real_smul_one (ι := ι) 0
-      simpa using this
+    have h0 := matExp_real_smul_one (ι := ι) 0
+    simp only [zero_smul, Real.exp_zero, Complex.ofReal_one, one_smul] at h0
     rw [← h0, matLog_matExp Matrix.isHermitian_zero]
-  have heq := gibbs_variational_eq hH₁ h1pd
-  dsimp only at heq
-  rw [hlog1, add_zero, relativeEntropy_posDef_eq h1pd, ← WithTop.coe_add,
-    WithTop.coe_eq_coe] at heq
-  have hgibbs := gibbs_variational_le hH₂ h1pd (posDef_matExp hH₁).posSemidef
-  rw [hlog1, add_zero, relativeEntropy_posDef_eq h1pd, ← WithTop.coe_add,
-    WithTop.coe_le_coe] at hgibbs
-  have htr_diff : 0 ≤ (matExp H₁ * (H₂ - H₁)).trace.re :=
-    (Complex.nonneg_iff.mp ((posDef_matExp hH₁).posSemidef.trace_mul_nonneg hle)).1
-  rw [Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at htr_diff
+  have heq := gibbs_variational_real_eq (A := (1 : Matrix ι ι ℂ)) hH₁
+  have hgibbs := gibbs_variational_real_le (A := (1 : Matrix ι ι ℂ)) hH₂
+    (posDef_matExp hH₁).posSemidef
+  rw [hlog1, add_zero] at heq hgibbs
+  have htr_diff := (posDef_matExp hH₁).posSemidef.re_trace_mul_nonneg hle
+  rw [RCLike.re_to_complex, Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at htr_diff
   linarith
 
 end Cslib.Probability

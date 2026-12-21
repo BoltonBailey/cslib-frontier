@@ -13,7 +13,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Data.Finset.Max
 
 /-!
 # Correlated sampling
@@ -116,15 +115,9 @@ omit [Fintype Ω] in
 /-- If the first element of `l` in `A ∪ B` lies in `A`, it is also the first element in `A`. -/
 theorem firstIn_of_firstIn_union {A B : Finset Ω} {l : List Ω} {c : Ω}
     (h : firstIn (A ∪ B) l = some c) (hc : c ∈ A) : firstIn A l = some c := by
-  induction l with
-  | nil => simp [firstIn] at h
-  | cons a l ih =>
-    rw [firstIn_cons] at h ⊢
-    split_ifs at h with ha
-    · cases h
-      rw [ite_eq_left hc]
-    · rw [ite_eq_right fun haA => ha (mem_union_left _ haA)]
-      exact ih h
+  obtain ⟨_, l₁, l₂, rfl, h₁⟩ := List.find?_eq_some_iff_append.1 h
+  exact List.find?_eq_some_iff_append.2 ⟨by simpa using hc, l₁, l₂, rfl, fun x hx => by
+    simpa using fun ha => by simpa [ha] using h₁ x hx⟩
 
 /-- **Luce's choice axiom for weighted orders.** In the draws without replacement from `U`, the
 first element of `R` is distributed as a single weighted draw from `R ∩ U`. -/
@@ -132,58 +125,44 @@ theorem map_firstIn_weightedOrderAux (w : Ω → ℝ≥0) :
     ∀ (m : ℕ) (U R : Finset Ω), U.card ≤ m → (hR : ∑ a ∈ R ∩ U, (w a : ℝ≥0∞) ≠ 0) →
       (weightedOrderAux w m U).map (firstIn R) = (weightedDraw w (R ∩ U) hR).map some
   | 0, U, R, hU, hR => by
-    rw [card_eq_zero.mp (Nat.le_zero.mp hU), inter_empty, sum_empty] at hR
-    exact absurd rfl hR
+    simp [card_eq_zero.mp (Nat.le_zero.mp hU)] at hR
   | m + 1, U, R, hU, hR => by
     have hU0 : ∑ a ∈ U, (w a : ℝ≥0∞) ≠ 0 := fun h =>
-      hR (le_antisymm (h ▸ sum_le_sum_of_subset (inter_subset_right)) zero_le)
-    rw [weightedOrderAux, dite_eq_right hU0, PMF.map_bind]
-    -- Each continuation either stops at an element of `R` or recurses with `R ∩ U` unchanged.
-    have hcont : ∀ a ∈ (weightedDraw w U hU0).support,
-        ((weightedOrderAux w m (U.erase a)).map (a :: ·)).map (firstIn R) =
-          if a ∈ R then PMF.pure (some a) else (weightedDraw w (R ∩ U) hR).map some := by
-      intro a ha
-      have haU : a ∈ U := by
-        by_contra haU
-        exact (PMF.mem_support_iff _ _).mp ha (by rw [weightedDraw_apply, ite_eq_right haU])
+      hR (le_antisymm (h ▸ sum_le_sum_of_subset inter_subset_right) zero_le)
+    rw [weightedOrderAux, dite_eq_right hU0, PMF.map_bind,
+      Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun a ha => ?_]
+    · simpa only [PMF.map_bind, apply_ite, PMF.pure_map, mem_coe] using
+        congrArg (PMF.map some) (Cslib.Probability.PMF.bind_pure_or_resample_eq (R : Set Ω)
+          (p := weightedDraw w U hU0) (q := weightedDraw w (R ∩ U) hR)
+          (c := (∑ a ∈ R ∩ U, (w a : ℝ≥0∞)) * (∑ a ∈ U, (w a : ℝ≥0∞))⁻¹) fun a => by
+            by_cases haR : a ∈ R <;> by_cases haU : a ∈ U
+            · simp only [Set.indicator_of_mem (mem_coe.mpr haR), weightedDraw_apply, haR, haU,
+                mem_inter, and_self, ↓reduceIte]
+              rw [mul_comm (_ * _), mul_assoc, ← mul_assoc _⁻¹,
+                ENNReal.inv_mul_cancel hR (ENNReal.sum_ne_top.mpr fun _ _ => ENNReal.coe_ne_top),
+                one_mul]
+            all_goals simp [weightedDraw_apply, haR, haU])
+    · have haU : a ∈ U := by_contra fun haU =>
+        (PMF.mem_support_iff _ _).mp ha (by rw [weightedDraw_apply, ite_eq_right haU])
       rw [PMF.map_comp]
       by_cases haR : a ∈ R
       · rw [ite_eq_left haR, show firstIn R ∘ (a :: ·) = Function.const _ (some a) from
-          funext fun l => by simp [firstIn_cons, haR], PMF.map_const]
+          funext fun _ => by simp [firstIn_cons, haR], PMF.map_const]
       · have hRU : R ∩ U.erase a = R ∩ U := by
           rw [inter_erase, erase_eq_of_notMem fun h => haR (mem_inter.mp h).1]
         rw [ite_eq_right haR, show firstIn R ∘ (a :: ·) = firstIn R from
-          funext fun l => by simp [firstIn_cons, haR],
-          map_firstIn_weightedOrderAux w m (U.erase a) R (by rw [card_erase_of_mem haU]; lia)
-            (hRU ▸ hR)]
+          funext fun _ => by simp [firstIn_cons, haR],
+          map_firstIn_weightedOrderAux w m (U.erase a) R
+            (Nat.le_of_lt_succ ((card_erase_lt_of_mem haU).trans_le hU)) (hRU ▸ hR)]
         simp only [hRU]
-    rw [Cslib.Probability.PMF.bind_congr_on_support _ _ _ hcont]
-    set draw := weightedDraw w U hU0
-    set restricted := weightedDraw w (R ∩ U) hR
-    set weightU := ∑ a ∈ U, (w a : ℝ≥0∞)
-    set weightR := ∑ a ∈ R ∩ U, (w a : ℝ≥0∞)
-    have hweightR : weightR ≠ ⊤ := ENNReal.sum_ne_top.mpr fun _ _ => ENNReal.coe_ne_top
-    have hcancel := ENNReal.inv_mul_cancel hR hweightR
-    -- Inside the region, the original and restricted draws differ by one normalization factor.
-    have hhit (a : Ω) : (R : Set Ω).indicator draw a =
-        (weightR * weightU⁻¹) * restricted a := by
-      by_cases haR : a ∈ R <;> by_cases haU : a ∈ U
-      · simp only [Set.indicator_of_mem (Finset.mem_coe.mpr haR), draw, restricted,
-          weightedDraw_apply, haR, haU, mem_inter, and_self, ↓reduceIte]
-        rw [mul_comm (weightR * weightU⁻¹), mul_assoc, ← mul_assoc weightR⁻¹, hcancel, one_mul]
-      all_goals simp [draw, restricted, weightedDraw_apply, haR, haU]
-    have h := Cslib.Probability.PMF.bind_pure_or_resample_eq (R : Set Ω) hhit
-    simpa only [PMF.map_bind, apply_ite, PMF.pure_map, Finset.mem_coe] using
-      congrArg (PMF.map some) h
 
 /-- In a weighted order of all elements, the first element of `R` is distributed as a single
 weighted draw from `R`. -/
 theorem map_firstIn_weightedOrder (w : Ω → ℝ≥0) (R : Finset Ω)
     (hR : ∑ a ∈ R, (w a : ℝ≥0∞) ≠ 0) :
     (weightedOrder w).map (firstIn R) = (weightedDraw w R hR).map some := by
-  rw [weightedOrder, map_firstIn_weightedOrderAux w _ univ R card_univ.le (by rwa [inter_univ])]
-  congr 2
-  exact inter_univ R
+  simpa only [weightedOrder, inter_univ] using
+    map_firstIn_weightedOrderAux w _ univ R card_univ.le (by rwa [inter_univ])
 
 end WeightedOrder
 
@@ -199,24 +178,22 @@ theorem sum_sub_predIn (T : Finset ℝ≥0) : ∑ v ∈ T, (v - predIn T v) = T.
   induction T using Finset.induction_on_max with
   | empty => simp
   | insert a T hlt ih =>
-    have haT : a ∉ T := fun ha => lt_irrefl a (hlt a ha)
-    have hpa : predIn (insert a T) a = T.sup id := by
-      rw [predIn, filter_insert, ite_eq_right (lt_irrefl a), filter_true_of_mem hlt]
-    have hpv : ∀ v ∈ T, predIn (insert a T) v = predIn T v := fun v hv => by
-      rw [predIn, predIn, filter_insert, ite_eq_right (lt_asymm (hlt v hv))]
     have hsup : T.sup id ≤ a := Finset.sup_le fun v hv => (hlt v hv).le
-    rw [sum_insert haT, hpa, sum_congr rfl fun v hv => by rw [hpv v hv], ih, sup_insert,
-      tsub_add_cancel_of_le hsup, id, sup_of_le_left hsup]
+    rw [sum_insert fun ha => lt_irrefl a (hlt a ha),
+      show predIn (insert a T) a = T.sup id by
+        rw [predIn, filter_insert, ite_eq_right (lt_irrefl a), filter_true_of_mem hlt],
+      sum_congr rfl (g := fun v => v - predIn T v) fun v hv => by
+        rw [predIn, predIn, filter_insert, ite_eq_right (lt_asymm (hlt v hv))],
+      ih, sup_insert, tsub_add_cancel_of_le hsup, id, sup_of_le_left hsup]
 
 /-- The gaps between consecutive elements of `T` up to `p ∈ T` add up to `p`. -/
 theorem sum_filter_le_sub_predIn {T : Finset ℝ≥0} {p : ℝ≥0} (hp : p ∈ T) :
     ∑ v ∈ T.filter (· ≤ p), (v - predIn T v) = p := by
-  have hpred : ∀ v ∈ T.filter (· ≤ p), predIn T v = predIn (T.filter (· ≤ p)) v := by
-    intro v hv
-    rw [predIn, predIn, filter_filter]
-    congr 1
-    refine filter_congr fun u _ => ⟨fun h => ⟨h.le.trans (mem_filter.mp hv).2, h⟩, And.right⟩
-  rw [sum_congr rfl fun v hv => by rw [hpred v hv], sum_sub_predIn]
+  rw [sum_congr rfl (g := fun v => v - predIn (T.filter (· ≤ p)) v) fun v hv => by
+      rw [predIn, predIn, filter_filter]
+      exact congrArg (fun S : Finset ℝ≥0 => v - S.sup id) (filter_congr fun u _ =>
+        ⟨fun h => ⟨h.le.trans (mem_filter.mp hv).2, h⟩, And.right⟩),
+    sum_sub_predIn]
   exact le_antisymm (Finset.sup_le fun v hv => (mem_filter.mp hv).2)
     (le_sup (f := id) (mem_filter.mpr ⟨hp, le_rfl⟩))
 
@@ -274,13 +251,11 @@ theorem sum_weight_under {t : S → ℝ≥0} (ht : ∀ s, t s ∈ values P s) :
   rw [← sum_fiberwise (under P t) (·.1) (weight P)]
   exact sum_congr rfl fun s _ => sum_weight_fiber s (ht s)
 
-theorem under_inter_under (t t' : S → ℝ≥0) : under P t ∩ under P t' = under P (t ⊓ t') := by
-  ext c
-  simp [under]
+theorem under_inter_under (t t' : S → ℝ≥0) : under P t ∩ under P t' = under P (t ⊓ t') :=
+  Finset.ext fun _ => by simp [under]
 
-theorem under_union_under (t t' : S → ℝ≥0) : under P t ∪ under P t' = under P (t ⊔ t') := by
-  ext c
-  simp [under, le_max_iff]
+theorem under_union_under (t t' : S → ℝ≥0) : under P t ∪ under P t' = under P (t ⊔ t') :=
+  Finset.ext fun _ => by simp [under, le_max_iff]
 
 omit [Fintype S] [Fintype I] in
 theorem coe_toNNReal_apply (i : I) (s : S) : ((P i s).toNNReal : ℝ≥0∞) = P i s :=
@@ -293,15 +268,15 @@ theorem sum_weight_region (i : I) : ∑ c ∈ region P i, (weight P c : ℝ≥0�
   simp_rw [coe_toNNReal_apply]
   simpa [tsum_fintype] using (P i).tsum_coe
 
-theorem sum_weight_region_ne_zero (i : I) : ∑ c ∈ region P i, (weight P c : ℝ≥0∞) ≠ 0 := by
-  rw [sum_weight_region]; exact one_ne_zero
+theorem sum_weight_region_ne_zero (i : I) : ∑ c ∈ region P i, (weight P c : ℝ≥0∞) ≠ 0 :=
+  sum_weight_region (P := P) i ▸ one_ne_zero
 
 /-- **Correlated sampling, marginals.** Party `i` outputs a sample of `P i`. -/
 theorem map_sample (i : I) : (shared P).map (sample P i) = P i := by
   classical
-  have hs : sample P i = (fun o => (o.map Sigma.fst).getD (P i).support_nonempty.some) ∘
-      firstIn (region P i) := rfl
-  rw [hs, ← PMF.map_comp, shared, map_firstIn_weightedOrder _ _ (sum_weight_region_ne_zero i),
+  rw [show sample P i = (fun o => (o.map Sigma.fst).getD (P i).support_nonempty.some) ∘
+      firstIn (region P i) from rfl,
+    ← PMF.map_comp, shared, map_firstIn_weightedOrder _ _ (sum_weight_region_ne_zero i),
     PMF.map_comp]
   ext s
   rw [PMF.map_apply, tsum_fintype, ← coe_toNNReal_apply i s,
@@ -311,8 +286,7 @@ theorem map_sample (i : I) : (shared P).map (sample P i) = P i := by
   simp only [Function.comp_apply, Option.map_some, Option.getD_some, weightedDraw_apply,
     sum_weight_region, inv_one, mul_one]
   by_cases hcs : c.1 = s
-  · subst hcs
-    simp [region, under]
+  · simp [region, under, hcs]
   · simp [hcs, Ne.symm hcs]
 
 /-- The probability that the first cell under the graph of `P i ⊔ P j` lies under the graph of
@@ -328,29 +302,24 @@ theorem toOuterMeasure_firstIn_union (i j : I) :
   rw [← PMF.toOuterMeasure_map_apply, shared, map_firstIn_weightedOrder _ _ hU,
     PMF.toOuterMeasure_map_apply, Set.preimage_image_eq _ (Option.some_injective _),
     PMF.toOuterMeasure_apply_finset, sum_mul]
-  refine sum_congr rfl fun c hc => ?_
-  rw [weightedDraw_apply, ite_eq_left (inter_subset_union hc)]
+  exact sum_congr rfl fun c hc => by rw [weightedDraw_apply, ite_eq_left (inter_subset_union hc)]
 
 omit [Fintype S] in
 private theorem mem_values_of_eq_or_eq {i j : I} {s : S} {x : ℝ≥0}
-    (h : x = (P i s).toNNReal ∨ x = (P j s).toNNReal) : x ∈ values P s := by
-  rcases h with rfl | rfl
-  · exact mem_values i s
-  · exact mem_values j s
+    (h : x = (P i s).toNNReal ∨ x = (P j s).toNNReal) : x ∈ values P s :=
+  h.elim (· ▸ mem_values i s) (· ▸ mem_values j s)
 
 /-- The regions of two parties meet in length `∑ s, min (P i s) (P j s)` and together have length
 `∑ s, max (P i s) (P j s)`. -/
 theorem sum_weight_region_inter (i j : I) :
     ∑ c ∈ region P i ∩ region P j, weight P c = ∑ s, min (P i s).toNNReal (P j s).toNNReal := by
-  rw [region, region, under_inter_under, sum_weight_under fun s => ?_]
-  · rfl
-  · exact mem_values_of_eq_or_eq (min_choice _ _)
+  rw [region, region, under_inter_under]
+  exact sum_weight_under fun s => mem_values_of_eq_or_eq (min_choice _ _)
 
 theorem sum_weight_region_union (i j : I) :
     ∑ c ∈ region P i ∪ region P j, weight P c = ∑ s, max (P i s).toNNReal (P j s).toNNReal := by
-  rw [region, region, under_union_under, sum_weight_under fun s => ?_]
-  · rfl
-  · exact mem_values_of_eq_or_eq (max_choice _ _)
+  rw [region, region, under_union_under]
+  exact sum_weight_under fun s => mem_values_of_eq_or_eq (max_choice _ _)
 
 open scoped Cslib.Probability.PMF in
 /-- **Correlated sampling** [Holenstein, proof of Lemma 5.2, p. 153][Holenstein2009]. The outputs of
@@ -359,21 +328,17 @@ statistical distance between `P i` and `P j`. -/
 theorem agree_ge (i j : I) :
     (1 - dist (P i) (P j)) / (1 + dist (P i) (P j)) ≤
       ((shared P).toOuterMeasure {l | sample P i l = sample P j l}).toReal := by
-  -- If the first cell of the union lies in the intersection, both parties output it.
-  have hsub : firstIn (region P i ∪ region P j) ⁻¹'
-      (some '' ((region P i ∩ region P j : Finset (Cell P)) : Set (Cell P))) ⊆
-        {l | sample P i l = sample P j l} := by
-    rintro l ⟨c, hc, hl⟩
-    rw [coe_inter, Set.mem_inter_iff, mem_coe, mem_coe] at hc
-    have hi := firstIn_of_firstIn_union hl.symm hc.1
-    have hj := firstIn_of_firstIn_union (union_comm (region P i) _ ▸ hl.symm) hc.2
-    simp [sample, hi, hj]
-  refine le_trans ?_ (PMF.toOuterMeasure_toReal_mono (shared P) hsub)
-  rw [toOuterMeasure_firstIn_union, ← ENNReal.ofNNReal_finsetSum, ← ENNReal.ofNNReal_finsetSum,
-    sum_weight_region_inter, sum_weight_region_union, ENNReal.toReal_mul, ENNReal.toReal_inv,
-    ENNReal.coe_toReal, ENNReal.coe_toReal, NNReal.coe_sum, NNReal.coe_sum, ← div_eq_mul_inv]
-  simp only [NNReal.coe_min, NNReal.coe_max, ENNReal.coe_toNNReal_eq_toReal]
-  rw [Cslib.Probability.PMF.sum_min_toReal, Cslib.Probability.PMF.sum_max_toReal]
+  refine le_trans ?_ (PMF.toOuterMeasure_toReal_mono (shared P)
+    (s := firstIn (region P i ∪ region P j) ⁻¹'
+      (some '' ((region P i ∩ region P j : Finset (Cell P)) : Set (Cell P))))
+    fun l ⟨c, hc, hl⟩ => by
+      simp only [coe_inter, Set.mem_inter_iff, mem_coe] at hc
+      simp [sample, firstIn_of_firstIn_union hl.symm hc.1,
+        firstIn_of_firstIn_union (union_comm (region P i) _ ▸ hl.symm) hc.2])
+  simp only [toOuterMeasure_firstIn_union, ← ENNReal.ofNNReal_finsetSum, sum_weight_region_inter,
+    sum_weight_region_union, ← div_eq_mul_inv, ENNReal.toReal_div, ENNReal.coe_toReal,
+    NNReal.coe_sum, NNReal.coe_min, NNReal.coe_max, ENNReal.coe_toNNReal_eq_toReal,
+    Cslib.Probability.PMF.sum_min_toReal, Cslib.Probability.PMF.sum_max_toReal, le_rfl]
 
 open scoped Cslib.Probability.PMF in
 /-- **Correlated sampling, disagreement.** The outputs of parties `i` and `j` differ with
@@ -381,15 +346,12 @@ probability at most `2δ`, where `δ` is the statistical distance between `P i` 
 theorem disagree_le (i j : I) :
     ((shared P).toOuterMeasure {l | sample P i l ≠ sample P j l}).toReal ≤
       2 * dist (P i) (P j) := by
-  have h := agree_ge (P := P) i j
-  have hcompl : ((shared P).toOuterMeasure {l | sample P i l ≠ sample P j l}).toReal =
-      1 - ((shared P).toOuterMeasure {l | sample P i l = sample P j l}).toReal :=
-    Cslib.Probability.PMF.toOuterMeasure_toReal_compl (shared P) {l | sample P i l = sample P j l}
+  rw [show {l | sample P i l ≠ sample P j l} = {l | sample P i l = sample P j l}ᶜ from rfl,
+    Cslib.Probability.PMF.toOuterMeasure_toReal_compl]
   have hδ : 0 ≤ dist (P i) (P j) := dist_nonneg
-  have hfrac : 1 - 2 * dist (P i) (P j) ≤ (1 - dist (P i) (P j)) / (1 + dist (P i) (P j)) := by
-    rw [le_div_iff₀ (by linarith)]
-    nlinarith
-  linarith
+  have : 1 - 2 * dist (P i) (P j) ≤ (1 - dist (P i) (P j)) / (1 + dist (P i) (P j)) :=
+    (le_div_iff₀ (by linarith)).2 (by nlinarith)
+  linarith [agree_ge (P := P) i j]
 
 end Cells
 

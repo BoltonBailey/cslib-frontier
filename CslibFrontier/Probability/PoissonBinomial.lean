@@ -11,13 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 public import Mathlib.Probability.Distributions.Binomial
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Poisson-binomial distributions
@@ -69,9 +65,8 @@ theorem poissonBinomial_cons (p : I) (ps : List I) :
 /-- Probability mass of `0` under `poissonBinomial (p :: ps)`. -/
 theorem poissonBinomial_cons_zero (p : I) (ps : List I) :
     poissonBinomial (p :: ps) 0 = ENNReal.ofReal (1 - (p : ℝ)) * poissonBinomial ps 0 := by
-  rw [poissonBinomial_cons, bind_bool_apply]
-  simp only [↓reduceIte, Bool.false_eq_true, coin_apply]
-  rw [map_apply_eq_zero_of_forall_ne _ fun _ _ => Nat.succ_ne_zero _,
+  simp only [poissonBinomial_cons, bind_bool_apply, ↓reduceIte, Bool.false_eq_true, coin_apply,
+    map_apply_eq_zero_of_forall_ne _ fun _ _ => Nat.succ_ne_zero _,
     show (poissonBinomial ps).map (fun k => k) = poissonBinomial ps from PMF.map_id _,
     mul_zero, zero_add]
 
@@ -80,9 +75,8 @@ theorem poissonBinomial_cons_succ (p : I) (ps : List I) (k : ℕ) :
     poissonBinomial (p :: ps) (k + 1) =
       ENNReal.ofReal (1 - (p : ℝ)) * poissonBinomial ps (k + 1) +
         ENNReal.ofReal (p : ℝ) * poissonBinomial ps k := by
-  rw [poissonBinomial_cons, bind_bool_apply]
-  simp only [↓reduceIte, Bool.false_eq_true, coin_apply]
-  rw [map_apply_of_injective _ Nat.succ_injective k,
+  simp only [poissonBinomial_cons, bind_bool_apply, ↓reduceIte, Bool.false_eq_true, coin_apply,
+    map_apply_of_injective _ Nat.succ_injective k,
     show (poissonBinomial ps).map (fun k => k) = poissonBinomial ps from PMF.map_id _, add_comm]
 
 /-- Real-valued probability mass of `0` under `poissonBinomial (p :: ps)`. -/
@@ -96,9 +90,9 @@ theorem poissonBinomial_cons_succ_toReal (p : I) (ps : List I) (k : ℕ) :
     (poissonBinomial (p :: ps) (k + 1)).toReal =
       (1 - (p : ℝ)) * (poissonBinomial ps (k + 1)).toReal +
         (p : ℝ) * (poissonBinomial ps k).toReal := by
-  rw [poissonBinomial_cons_succ, ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top
+  simp only [poissonBinomial_cons_succ, ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top
       (PMF.apply_ne_top _ _)) (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (PMF.apply_ne_top _ _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_ofReal (sub_nonneg.mpr p.property.2),
+    ENNReal.toReal_mul, ENNReal.toReal_ofReal (sub_nonneg.mpr p.property.2),
     ENNReal.toReal_ofReal p.property.1]
 
 /-- Any value in the support of `poissonBinomial ps` is at most `ps.length`. -/
@@ -106,16 +100,12 @@ theorem mem_support_poissonBinomial_le {ps : List I} {k : ℕ}
     (hk : k ∈ (poissonBinomial ps).support) :
     k ≤ ps.length := by
   induction ps generalizing k with
-  | nil =>
-    simp only [poissonBinomial_nil, PMF.support_pure, Set.mem_singleton_iff] at hk
-    simp [hk]
+  | nil => simp_all
   | cons p ps ih =>
-    rw [poissonBinomial_cons, PMF.mem_support_bind_iff] at hk
-    rcases hk with ⟨b, _, hb⟩
-    rw [PMF.mem_support_map_iff] at hb
-    rcases hb with ⟨m, hm, rfl⟩
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons] <;>
-      linarith [ih hm]
+    simp only [poissonBinomial_cons, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hk
+    obtain ⟨b, -, m, hm, rfl⟩ := hk
+    have := ih hm
+    cases b <;> simp <;> omega
 
 /-- `poissonBinomial ps k = 0` whenever `ps.length < k`. -/
 theorem poissonBinomial_eq_zero_of_lt {ps : List I} {k : ℕ} (hk : ps.length < k) :
@@ -136,19 +126,16 @@ theorem poissonBinomial_append (ps qs : List I) :
     pmf_swap with b a c
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_right_comm]
 
-private theorem poissonBinomial_swap (p q : I) (ps : List I) :
-    poissonBinomial (p :: q :: ps) = poissonBinomial (q :: p :: ps) := by
-  simp only [poissonBinomial_cons]
-  pmf_swap with b₂ b₁ k
-  cases b₁ <;> cases b₂ <;> rfl
-
 /-- Reordering the trial probabilities does not change `poissonBinomial`. -/
 theorem poissonBinomial_perm {ps qs : List I} (h : ps.Perm qs) :
     poissonBinomial ps = poissonBinomial qs := by
   induction h with
   | nil => rfl
   | cons p _ ih => simp only [poissonBinomial_cons, ih]
-  | swap p q ps => exact poissonBinomial_swap q p ps
+  | swap p q ps =>
+    simp only [poissonBinomial_cons]
+    pmf_swap with b₂ b₁ k
+    cases b₁ <;> cases b₂ <;> rfl
   | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
 /-- Equivalence between `poissonBinomial ps` and the sum of independent `coin` indicators. -/
@@ -158,46 +145,16 @@ theorem poissonBinomial_eq_map_pi (ps : List I) :
         (fun f => ∑ i : Fin ps.length, if f i then 1 else 0) := by
   induction ps with
   | nil =>
-    ext k
-    let f₀ : Fin ([] : List I).length → Bool := fun i => Fin.elim0 (i.cast (by simp))
-    have hsub : Subsingleton (Fin ([] : List I).length → Bool) :=
-      ⟨fun f g => funext fun i => Fin.elim0 (i.cast (by simp))⟩
-    rw [poissonBinomial_nil, PMF.map_apply,
-      tsum_eq_single f₀ (fun g hg => absurd (Subsingleton.elim g f₀) hg)]
-    have hpi : (pi fun i : Fin ([] : List I).length => coin ([][i])) f₀ = 1 := by
-      rw [pi_apply]
-      exact Finset.prod_eq_one fun i _ => Fin.elim0 (i.cast (by simp))
-    have hsum : (∑ i : Fin ([] : List I).length, if f₀ i then (1 : ℕ) else 0) = 0 :=
-      Finset.sum_eq_zero fun i _ => Fin.elim0 (i.cast (by simp))
-    rw [hsum, hpi, PMF.pure_apply]
+    simp only [poissonBinomial_nil, List.length_nil, Finset.univ_eq_empty, Finset.sum_empty]
+    exact (PMF.map_const _ 0).symm
   | cons p ps ih =>
-    rw [poissonBinomial_cons, ih]
-    have hcons :
-        (pi fun i : Fin (p :: ps).length => coin (p :: ps)[i]) =
-          (coin p).bind fun b => (pi fun i : Fin ps.length => coin ps[i]).map (Fin.cons b) := by
-      let e := Fin.consEquiv (fun _ : Fin (ps.length + 1) => Bool)
-      calc
-        _ = ((coin p).bind fun b =>
-              (pi fun i : Fin ps.length => coin ps[i]).map (b, ·)).map e := by
-          ext f
-          rw [map_equiv_apply, bind_map_prodMk_apply, pi_apply, pi_apply]
-          simpa [e, Fin.consEquiv, Fin.tail, List.length_cons] using
-            (Fin.prod_univ_succ fun i : Fin (ps.length + 1) => coin (p :: ps)[i] (f i))
-        _ = _ := by
-          simp [PMF.map_bind, PMF.map_comp, Function.comp_def, e, Fin.consEquiv]
-    rw [hcons]
-    conv_rhs => rw [PMF.map_bind]
-    refine congr_arg (PMF.bind (coin p)) (funext fun b => ?_)
+    dsimp only [List.length_cons]
+    rw [poissonBinomial_cons, ih,
+      pi_fin_succ_dep (fun i : Fin (ps.length + 1) => coin (p :: ps)[i]), PMF.map_bind]
+    refine congrArg _ (funext fun b => ?_)
     rw [PMF.map_comp, PMF.map_comp]
-    refine congr_arg (fun f => PMF.map f (pi fun i : Fin ps.length => coin ps[i]))
-      (funext fun g => ?_)
-    simp only [Function.comp_apply]
-    have hsum :
-        (∑ i : Fin (p :: ps).length, if Fin.cons (α := fun _ => Bool) b g i = true then 1 else 0) =
-          (if b = true then 1 else 0) + ∑ i : Fin ps.length, if g i = true then 1 else 0 :=
-      Fin.sum_univ_succ fun i : Fin (ps.length + 1) =>
-        if Fin.cons (α := fun _ => Bool) b g i = true then 1 else 0
-    rw [hsum]
+    refine congrArg (PMF.map · _) (funext fun g => ?_)
+    simp only [Function.comp_apply, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ]
     cases b <;> simp [add_comm]
 
 /-- Real-valued probability mass function of `poissonBinomial (List.replicate n p)`. -/
@@ -205,28 +162,19 @@ theorem poissonBinomial_replicate_apply_toReal (n k : ℕ) (p : I) :
     (poissonBinomial (List.replicate n p) k).toReal =
       (n.choose k : ℝ) * (p : ℝ) ^ k * (1 - p) ^ (n - k) := by
   induction n generalizing k with
-  | zero =>
-    cases k <;> simp
+  | zero => cases k <;> simp
   | succ n ih =>
-    rw [List.replicate_succ]
     cases k with
     | zero =>
-      rw [poissonBinomial_cons_zero_toReal, ih 0]
+      rw [List.replicate_succ, poissonBinomial_cons_zero_toReal, ih 0]
       simp [pow_succ']
     | succ k =>
-      rw [poissonBinomial_cons_succ_toReal, ih (k + 1), ih k]
-      have hchoose : ((n + 1).choose (k + 1) : ℝ) = (n.choose (k + 1) : ℝ) + n.choose k := by
-        exact_mod_cast (Nat.choose_succ_succ' n k).trans (Nat.add_comm _ _)
-      rw [hchoose]
+      rw [List.replicate_succ, poissonBinomial_cons_succ_toReal, ih (k + 1), ih k,
+        Nat.choose_succ_succ', Nat.cast_add, Nat.succ_sub_succ_eq_sub]
       by_cases hkn : k + 1 ≤ n
-      · have hexp : n - k = (n - (k + 1)) + 1 := by omega
-        have hnk : (n + 1) - (k + 1) = n - k := by omega
-        rw [hnk, hexp, pow_succ, pow_succ]
+      · rw [show n - k = n - (k + 1) + 1 by omega, pow_succ, pow_succ]
         ring
-      · have hzero : n.choose (k + 1) = 0 := Nat.choose_eq_zero_of_lt (by omega)
-        have hnk : (n + 1) - (k + 1) = 0 := by omega
-        have hnk' : n - k = 0 := by omega
-        simp [hzero, hnk, hnk', pow_succ]
+      · simp [Nat.choose_eq_zero_of_lt (by omega : n < k + 1), show n - k = 0 by omega, pow_succ]
         ring
 
 /-- Singletons under `poissonBinomial (List.replicate n p)` equal Mathlib's
@@ -244,58 +192,22 @@ theorem toMeasure_poissonBinomial_replicate (n : ℕ) (p : I) :
   rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton k),
     poissonBinomial_replicate_apply]
 
-private theorem sum_range_poissonBinomial_toReal (ps : List I) :
-    ∑ k ∈ Finset.range (ps.length + 1), (poissonBinomial ps k).toReal = 1 := by
-  have hsum : ∑' k : ℕ, (poissonBinomial ps k).toReal = 1 := by
-    simp [tsum_toReal]
-  rw [← hsum]
-  refine (tsum_eq_sum ?_).symm
-  intro k hk
-  simp only [Finset.mem_range, not_lt] at hk
-  rw [poissonBinomial_eq_zero_of_lt (by omega), ENNReal.toReal_zero]
+/-- Expectation series identity for `poissonBinomial ps`. -/
+theorem tsum_mul_poissonBinomial (ps : List I) :
+    ∑' k : ℕ, (k : ℝ) * (poissonBinomial ps k).toReal = (ps.map fun p : I => (p : ℝ)).sum := by
+  simp_rw [mul_comm (_ : ℝ) (poissonBinomial ps _).toReal, poissonBinomial_eq_map_pi]
+  refine (tsum_toReal_map_mul_natCast _ _ id).trans ?_
+  simp_rw [id, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
+  refine (sum_pi_mul_sum (fun i : Fin ps.length => coin ps[i])
+    fun _ b => if b then 1 else 0).trans ?_
+  simp [coin_apply_toReal, Fin.sum_univ_fun_getElem]
 
 /-- Finite-range expectation identity for `poissonBinomial ps`. -/
 theorem sum_mul_poissonBinomial (ps : List I) :
     ∑ k ∈ Finset.range (ps.length + 1), (k : ℝ) * (poissonBinomial ps k).toReal =
       (ps.map fun p : I => (p : ℝ)).sum := by
-  induction ps with
-  | nil =>
-    simp
-  | cons p ps ih =>
-    simp only [List.length_cons, List.map_cons, List.sum_cons]
-    rw [Finset.sum_range_succ']
-    simp only [Nat.cast_zero, zero_mul, add_zero]
-    have hsplit (k : ℕ) :
-        ((k + 1 : ℕ) : ℝ) * (poissonBinomial (p :: ps) (k + 1)).toReal =
-          (1 - (p : ℝ)) * (((k + 1 : ℕ) : ℝ) * (poissonBinomial ps (k + 1)).toReal) +
-            (p : ℝ) * (((k : ℝ) * (poissonBinomial ps k).toReal) +
-              (poissonBinomial ps k).toReal) := by
-      rw [poissonBinomial_cons_succ_toReal]
-      push_cast
-      ring
-    simp_rw [hsplit]
-    rw [Finset.sum_add_distrib]
-    simp_rw [← Finset.mul_sum]
-    have hshift :
-        ∑ k ∈ Finset.range (ps.length + 1),
-            ((k + 1 : ℕ) : ℝ) * (poissonBinomial ps (k + 1)).toReal =
-          ∑ k ∈ Finset.range (ps.length + 1), (k : ℝ) * (poissonBinomial ps k).toReal := by
-      have h1 := Finset.sum_range_succ'
-        (fun k => (k : ℝ) * (poissonBinomial ps k).toReal) (ps.length + 1)
-      rw [Finset.sum_range_succ, poissonBinomial_eq_zero_of_lt (by omega)] at h1
-      simpa using h1.symm
-    rw [hshift, ih]
-    simp_rw [Finset.sum_add_distrib]
-    rw [ih, sum_range_poissonBinomial_toReal]
-    ring
-
-/-- Expectation series identity for `poissonBinomial ps`. -/
-theorem tsum_mul_poissonBinomial (ps : List I) :
-    ∑' k : ℕ, (k : ℝ) * (poissonBinomial ps k).toReal = (ps.map fun p : I => (p : ℝ)).sum := by
-  rw [tsum_eq_sum]
-  · exact sum_mul_poissonBinomial ps
-  · intro k hk
-    simp only [Finset.mem_range, not_lt] at hk
-    rw [poissonBinomial_eq_zero_of_lt (by omega), ENNReal.toReal_zero, mul_zero]
+  rw [← tsum_mul_poissonBinomial, tsum_eq_sum]
+  intro k hk
+  rw [poissonBinomial_eq_zero_of_lt (by simpa using hk), ENNReal.toReal_zero, mul_zero]
 
 end Cslib.Probability.PMF

@@ -18,12 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.Normed.Lp.Matrix
 import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Order.Interval.Finset.Fin
 
 /-!
 # The Johnson–Lindenstrauss lemma for random sign matrices
@@ -119,18 +114,10 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- The per-row factor of the upper tail: `√(1 + ε) exp (-ε / 2) ≤ exp (-(ε² / 4 - ε³ / 6))`. -/
 private theorem sqrt_one_add_mul_exp_neg_le (ε : ℝ) :
     √(1 + ε) * exp (-(ε / 2)) ≤ exp (-(ε ^ 2 / 4 - ε ^ 3 / 6)) := by
-  have hsq : √(1 + ε) ≤ exp ((ε - ε ^ 2 / 2 + ε ^ 3 / 3) / 2) := by
-    rw [Real.sqrt_le_left (exp_pos _).le, ← exp_natCast_mul]
-    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three ε using 2
-    push_cast
-    ring
-  calc √(1 + ε) * exp (-(ε / 2))
-      ≤ exp ((ε - ε ^ 2 / 2 + ε ^ 3 / 3) / 2) * exp (-(ε / 2)) :=
-        mul_le_mul_of_nonneg_right hsq (exp_pos _).le
-    _ = exp (-(ε ^ 2 / 4 - ε ^ 3 / 6)) := by
-        rw [← exp_add]
-        congr 1
-        ring
+  rw [← le_div_iff₀ (exp_pos _), ← exp_sub, Real.sqrt_le_left (exp_pos _).le, ← exp_natCast_mul]
+  convert one_add_le_exp_sub_sq_div_two_add_cube_div_three ε using 2
+  push_cast
+  ring
 
 /-- The per-row factor of the lower tail: with `τ = ε / (2 (1 + ε))` and `0 ≤ ε ≤ 1`,
 `(1 - τ + 3 τ² / 2) exp (τ (1 - ε)) ≤ exp (-(ε² / 4 - ε³ / 6))`. Multiplying by `exp x`, where
@@ -142,40 +129,30 @@ private theorem lower_tail_factor_le {ε : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 
   set τ := ε / (2 * (1 + ε)) with hτdef
   set x := τ * (1 - ε) + (ε ^ 2 / 4 - ε ^ 3 / 6) with hx
   have hτ0 : 0 ≤ τ := by positivity
-  have hτ : τ ≤ 1 / 4 := by
-    rw [hτdef, div_le_iff₀ (by positivity)]
-    linarith
-  have hx0 : 0 ≤ x := by
-    have : 0 ≤ τ * (1 - ε) := mul_nonneg hτ0 (by linarith)
-    nlinarith [sq_nonneg ε]
+  have hx0 : 0 ≤ x := by nlinarith [mul_nonneg hτ0 (sub_nonneg.mpr hε1), sq_nonneg ε]
   have hx1 : x ≤ 1 := by
+    have hτ : τ ≤ 1 / 4 := (div_le_iff₀ (by positivity)).2 (by linarith)
     linarith [mul_le_of_le_one_right hτ0 (show 1 - ε ≤ 1 by linarith),
       pow_le_one₀ hε hε1 (n := 2), pow_nonneg hε 3]
   have hb := Real.exp_bound' hx0 hx1 (n := 3) (by norm_num)
-  simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial] at hb
-  norm_num at hb
-  have hA : 0 ≤ 1 - τ + 3 / 2 * τ ^ 2 := by nlinarith
+  norm_num [Finset.sum_range_succ, Nat.factorial] at hb
   rw [show -(ε ^ 2 / 4 - ε ^ 3 / 6) = τ * (1 - ε) - x by rw [hx]; ring, Real.exp_sub,
     le_div_iff₀ (exp_pos _), mul_comm (1 - τ + 3 / 2 * τ ^ 2) (exp _), mul_assoc]
-  refine mul_le_of_le_one_right (exp_pos _).le ((mul_le_mul_of_nonneg_left hb hA).trans ?_)
-  -- `1 - A (1 + x + x² / 2 + 2 x³ / 9) = P / (2 (1 + ε))⁵` for an explicit polynomial `P`.
+  refine mul_le_of_le_one_right (exp_pos _).le
+    ((mul_le_mul_of_nonneg_left hb (by nlinarith [sq_nonneg (τ - 1 / 3)])).trans ?_)
   set P : ℝ := 4/9 * ε^3 + 55/6 * ε^4 + 455/18 * ε^5 + 241/8 * ε^6 + 3851/216 * ε^7 +
-    181/36 * ε^8 - 911/486 * ε^9 - 49/72 * ε^10 - 1111/1944 * ε^11 + 107/972 * ε^12 +
-    1/162 * ε^13 + 7/243 * ε^14 with hP
-  have hD : 0 < 2 * (1 + ε) := by positivity
+    (181/36 - 911/486 * ε - 49/72 * ε^2 - 1111/1944 * ε^3) * ε^8 +
+    107/972 * ε^12 + 1/162 * ε^13 + 7/243 * ε^14 with hP
+  have hPnn : 0 ≤ P := by
+    have hmid : 0 ≤ 181/36 - 911/486 * ε - 49/72 * ε^2 - 1111/1944 * ε^3 := by
+      nlinarith [pow_le_one₀ hε hε1 (n := 2), pow_le_one₀ hε hε1 (n := 3)]
+    positivity
   have hid : 1 - (1 - τ + 3 / 2 * τ ^ 2) * (1 + x + x ^ 2 / 2 + x ^ 3 * 4 / 18) =
       P / (2 * (1 + ε)) ^ 5 := by
     simp only [hx, hP, hτdef]
     field_simp
     ring
-  have hPnn : 0 ≤ P := by
-    rw [hP]
-    linarith [pow_le_pow_of_le_one hε hε1 (show 8 ≤ 9 by norm_num),
-      pow_le_pow_of_le_one hε hε1 (show 8 ≤ 10 by norm_num),
-      pow_le_pow_of_le_one hε hε1 (show 8 ≤ 11 by norm_num),
-      pow_nonneg hε 3, pow_nonneg hε 4, pow_nonneg hε 5, pow_nonneg hε 6, pow_nonneg hε 7,
-      pow_nonneg hε 8, pow_nonneg hε 12, pow_nonneg hε 13, pow_nonneg hε 14]
-  linarith [div_nonneg hPnn (pow_nonneg hD.le 5)]
+  linarith [div_nonneg hPnn (by positivity : (0 : ℝ) ≤ (2 * (1 + ε)) ^ 5)]
 
 /-! ### Tails of sums of squared Rademacher sums -/
 
@@ -188,34 +165,32 @@ private theorem sum_mul_signVal_eq_zero {a : ι → ℝ} (h : ∑ i, a i ^ 2 = 0
       (Finset.sum_eq_zero_iff_of_nonneg fun i _ => sq_nonneg (a i)).1 h i (mem_univ _)
   simp only [ha, zero_mul, sum_const_zero]
 
-/-- The rows of a uniformly random sign matrix are independent. -/
-private theorem expect_prod_row {k : ℕ} (g : (ι → Bool) → ℝ) :
-    𝔼 b : Fin k → ι → Bool, ∏ j, g (b j) = (𝔼 x : ι → Bool, g x) ^ k := by
-  refine ((isKWiseIndependentHash_id (X := Fin k) (Y := ι → Bool) k).expect_prod
-    (T := univ) (by simp) fun _ x => g x).trans ?_
-  rw [prod_const, card_univ, Fintype.card_fin]
-
-/-- **Markov's inequality over independent rows**: if every seed in `s` has
-`c ≤ ∑ j, r (b j)` and `𝔼 exp (r x) ≤ M` for a single row, then `s` has density at most
-`M ^ k / exp c`. Both tails apply this to `r = ±t Y²`. -/
-private theorem dens_le_pow_div_exp {k : ℕ} {s : Finset (Fin k → ι → Bool)}
-    {r : (ι → Bool) → ℝ} {c M : ℝ} (hs : ∀ b ∈ s, c ≤ ∑ j, r (b j))
-    (hM : 𝔼 x : ι → Bool, exp (r x) ≤ M) :
-    (dens s : ℝ) ≤ M ^ k / exp c := by
-  set f : (Fin k → ι → Bool) → ℝ := fun b => exp (∑ j, r (b j))
-  have hsub : s ⊆ ({b | exp c ≤ f b} : Finset _) :=
-    fun b hb => mem_filter.2 ⟨mem_univ _, exp_le_exp.2 (hs b hb)⟩
-  have hfac : 𝔼 b, f b = (𝔼 x : ι → Bool, exp (r x)) ^ k := by
-    simp only [f, exp_sum]
-    exact expect_prod_row fun x => exp (r x)
-  calc (dens s : ℝ)
-      ≤ dens ({b | exp c ≤ f b} : Finset _) := by exact_mod_cast dens_le_dens hsub
-    _ ≤ (𝔼 b, f b) / exp c := by
-        rw [le_div_iff₀ (exp_pos _), mul_comm]
-        exact Fintype.mul_dens_filter_le_expect (fun _ => (exp_pos _).le) (exp c)
-    _ ≤ M ^ k / exp c := by
-      rw [hfac]
-      gcongr
+/-- **Chernoff bound over independent rows**: if every seed in `s` has `k * c ≤ ∑ j, r (b j)`,
+`𝔼 exp (r x) ≤ M` for a single row, and `M * exp (-c) ≤ exp (-(ε² / 4 - ε³ / 6))`, then
+`dens s ≤ exp (-(k / 2) * (ε² / 2 - ε³ / 3))`. -/
+private theorem dens_le_exp_mul {k : ℕ} {s : Finset (Fin k → ι → Bool)}
+    {r : (ι → Bool) → ℝ} {c M ε : ℝ} (hs : ∀ b ∈ s, k * c ≤ ∑ j, r (b j))
+    (hM : 𝔼 x : ι → Bool, exp (r x) ≤ M)
+    (hrow : M * exp (-c) ≤ exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) :
+    (dens s : ℝ) ≤ exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
+  have hM0 : 0 ≤ M := (expect_nonneg fun _ _ => (exp_pos _).le).trans hM
+  have hfac : 𝔼 b : Fin k → ι → Bool, exp (∑ j, r (b j)) = (𝔼 x : ι → Bool, exp (r x)) ^ k := by
+    simp only [exp_sum]
+    simpa only [id_eq, prod_const, card_univ, Fintype.card_fin] using
+      (isKWiseIndependentHash_id (X := Fin k) (Y := ι → Bool) k).expect_prod
+        (T := univ) (by simp) fun _ x => exp (r x)
+  have hmarkov : (dens s : ℝ) ≤ M ^ k / exp (k * c) := by
+    rw [le_div_iff₀ (exp_pos _), mul_comm]
+    refine ((mul_le_mul_of_nonneg_left (NNRat.cast_le.2 (dens_le_dens fun b hb =>
+      mem_filter.2 ⟨mem_univ _, exp_le_exp.2 (hs b hb)⟩)) (exp_pos _).le).trans
+      (Fintype.mul_dens_filter_le_expect (fun _ => (exp_pos _).le) _)).trans ?_
+    rw [hfac]
+    gcongr
+  refine ((hmarkov.trans_eq ?_).trans (pow_le_pow_left₀ (by positivity) hrow k)).trans_eq ?_
+  · rw [exp_natCast_mul, div_eq_mul_inv, ← inv_pow, ← exp_neg, mul_pow]
+  · rw [← exp_natCast_mul]
+    congr 1
+    ring
 
 /-- **Upper tail**: for `k` independent Rademacher sums `Y_j = ∑ i, a i signVal (b j i)` and
 `0 ≤ ε`, `Pr[k (1 + ε) ∑ a² < ∑ j, Y_j²] ≤ exp (-(k / 2) (ε² / 2 - ε³ / 3))`. -/
@@ -224,44 +199,27 @@ theorem dens_mul_lt_sum_sq_sum_mul_signVal_le (a : ι → ℝ) (k : ℕ) {ε : �
         Finset (Fin k → ι → Bool)) : ℝ) ≤
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases (sum_nonneg fun i (_ : i ∈ univ) => sq_nonneg (a i)).eq_or_lt with hS | hS
-  · rw [filter_false_of_mem fun b _ => ?_, dens_empty, NNRat.cast_zero]
-    · positivity
-    simp [← hS, sum_mul_signVal_eq_zero hS.symm]
-  set S := ∑ i, a i ^ 2 with hSdef
-  set τ := ε / (2 * (1 + ε)) with hτdef
-  set t := τ / S with htdef
-  have ht0 : 0 ≤ t := by positivity
-  have htS : t * S = τ := by
-    rw [htdef]
-    field_simp
-  have hτ : τ < 1 / 2 := by
-    rw [hτdef, div_lt_iff₀ (by positivity)]
-    linarith
-  have hrow := expect_exp_mul_sq_sum_mul_signVal_le a ht0 (by rwa [← hSdef, htS])
-  rw [← hSdef, htS] at hrow
+  · rw [filter_false_of_mem fun _ _ => by simp [← hS, sum_mul_signVal_eq_zero hS.symm],
+      dens_empty, NNRat.cast_zero]
+    positivity
+  set S := ∑ i, a i ^ 2
+  set τ := ε / (2 * (1 + ε))
+  set t := τ / S
+  have htS : t * S = τ := div_mul_cancel₀ τ hS.ne'
+  have hrow := expect_exp_mul_sq_sum_mul_signVal_le a (by positivity : 0 ≤ t)
+    (by rw [htS, div_lt_iff₀ (by positivity)]; linarith)
   have h1 : 1 - 2 * τ = (1 + ε)⁻¹ := by
-    rw [hτdef]
+    dsimp only [τ]
     field_simp
     ring
-  have h2 : t * (k * (1 + ε) * S) = k * (ε / 2) := by
-    rw [show t * (k * (1 + ε) * S) = k * (1 + ε) * (t * S) by ring, htS, hτdef]
+  rw [htS, h1, Real.sqrt_inv, inv_inv] at hrow
+  refine dens_le_exp_mul (c := ε / 2) (fun b hb => ?_) hrow (sqrt_one_add_mul_exp_neg_le ε)
+  rw [← mul_sum]
+  have h2 : k * (ε / 2) = t * (k * (1 + ε) * S) := by
+    rw [show t * (k * (1 + ε) * S) = k * (1 + ε) * (t * S) by ring, htS]
+    dsimp only [τ]
     field_simp
-  calc (dens ({b | k * (1 + ε) * S < ∑ j, (∑ i, a i * signVal (b j i)) ^ 2} :
-          Finset (Fin k → ι → Bool)) : ℝ)
-      ≤ ((√(1 - 2 * τ))⁻¹) ^ k / exp (t * (k * (1 + ε) * S)) := by
-        refine dens_le_pow_div_exp (fun b hb => ?_) hrow
-        rw [← mul_sum]
-        exact mul_le_mul_of_nonneg_left (mem_filter.1 hb).2.le ht0
-    _ = (√(1 + ε) * exp (-(ε / 2))) ^ k := by
-        rw [h2, h1, Real.sqrt_inv, inv_inv, exp_natCast_mul, mul_pow, div_eq_mul_inv, ← inv_pow,
-          ← exp_neg]
-    _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k := by
-      gcongr
-      exact sqrt_one_add_mul_exp_neg_le ε
-    _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-      rw [← exp_natCast_mul]
-      congr 1
-      ring
+  exact h2 ▸ mul_le_mul_of_nonneg_left (mem_filter.1 hb).2.le (by positivity)
 
 /-- For the lower tail: `𝔼 exp (-t Y²) ≤ 1 - t ∑ a² + 3 (t ∑ a²)² / 2` for a Rademacher sum `Y`
 and `0 ≤ t`, from `exp (-u) ≤ 1 - u + u² / 2`, `𝔼 Y² = ∑ a²` and `𝔼 Y⁴ ≤ 3 (∑ a²)²`. -/
@@ -269,22 +227,15 @@ private theorem expect_exp_neg_mul_sq_sum_mul_signVal_le (a : ι → ℝ) {t : �
     (ht : 0 ≤ t) :
     𝔼 x : ι → Bool, exp (-(t * (∑ i, a i * signVal (x i)) ^ 2)) ≤
       1 - t * ∑ i, a i ^ 2 + 3 / 2 * (t * ∑ i, a i ^ 2) ^ 2 := by
-  calc 𝔼 x : ι → Bool, exp (-(t * (∑ i, a i * signVal (x i)) ^ 2))
-      ≤ 𝔼 x : ι → Bool, (1 - t * (∑ i, a i * signVal (x i)) ^ 2 +
-          t ^ 2 / 2 * (∑ i, a i * signVal (x i)) ^ 4) :=
-        expect_le_expect fun x _ => by
-          linarith [exp_neg_le_one_sub_add_sq_div_two
-              (by positivity : 0 ≤ t * (∑ i, a i * signVal (x i)) ^ 2),
-            show (t * (∑ i, a i * signVal (x i)) ^ 2) ^ 2 =
-              t ^ 2 * (∑ i, a i * signVal (x i)) ^ 4 by ring]
-    _ = 1 - t * 𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 2 +
-          t ^ 2 / 2 * 𝔼 x : ι → Bool, (∑ i, a i * signVal (x i)) ^ 4 := by
-        rw [expect_add_distrib, expect_sub_distrib, Fintype.expect_const, ← mul_expect,
-          ← mul_expect]
-    _ ≤ 1 - t * ∑ i, a i ^ 2 + 3 / 2 * (t * ∑ i, a i ^ 2) ^ 2 := by
-        rw [expect_sq_sum_mul_signVal]
-        nlinarith [mul_le_mul_of_nonneg_left (expect_sum_mul_signVal_pow_four_le a)
-          (by positivity : (0 : ℝ) ≤ t ^ 2 / 2)]
+  let Y (x : ι → Bool) : ℝ := ∑ i, a i * signVal (x i)
+  have h1 := expect_le_expect (s := univ) fun (x : ι → Bool) _ =>
+    (exp_neg_le_one_sub_add_sq_div_two (by positivity : 0 ≤ t * Y x ^ 2)).trans_eq
+      (show 1 - t * Y x ^ 2 + (t * Y x ^ 2) ^ 2 / 2 =
+          1 - t * Y x ^ 2 + t ^ 2 / 2 * Y x ^ 4 by ring)
+  rw [expect_add_distrib, expect_sub_distrib, Fintype.expect_const, ← mul_expect, ← mul_expect,
+    expect_sq_sum_mul_signVal] at h1
+  nlinarith [mul_le_mul_of_nonneg_left (expect_sum_mul_signVal_pow_four_le a)
+    (by positivity : (0 : ℝ) ≤ t ^ 2 / 2)]
 
 /-- **Lower tail**: for `k` independent Rademacher sums `Y_j = ∑ i, a i signVal (b j i)` and
 `0 ≤ ε`, `Pr[∑ j, Y_j² < k (1 - ε) ∑ a²] ≤ exp (-(k / 2) (ε² / 2 - ε³ / 3))`. -/
@@ -303,33 +254,19 @@ theorem dens_sum_sq_sum_mul_signVal_lt_mul_le (a : ι → ℝ) (k : ℕ) {ε : �
   · rw [filter_false_of_mem fun _ _ => by simp [← hS, sum_mul_signVal_eq_zero hS.symm],
       dens_empty, NNRat.cast_zero]
     positivity
-  set S := ∑ i, a i ^ 2 with hSdef
-  set τ := ε / (2 * (1 + ε)) with hτdef
-  set t := τ / S with htdef
-  have ht0 : 0 ≤ t := by positivity
-  have htS : t * S = τ := by
-    rw [htdef]
-    field_simp
-  have hrow := expect_exp_neg_mul_sq_sum_mul_signVal_le a ht0
-  rw [← hSdef, htS] at hrow
-  have hA : 0 ≤ 1 - τ + 3 / 2 * τ ^ 2 := by nlinarith [sq_nonneg (τ - 1 / 3)]
-  have h2 : t * (k * (1 - ε) * S) = k * (τ * (1 - ε)) := by
+  set S := ∑ i, a i ^ 2
+  set τ := ε / (2 * (1 + ε))
+  set t := τ / S
+  have htS : t * S = τ := div_mul_cancel₀ τ hS.ne'
+  have hrow := expect_exp_neg_mul_sq_sum_mul_signVal_le a (by positivity : 0 ≤ t)
+  rw [htS] at hrow
+  refine dens_le_exp_mul (c := -(τ * (1 - ε))) (fun b hb => ?_) hrow
+    (by simpa only [neg_neg] using lower_tail_factor_le hε hε1.le)
+  rw [sum_neg_distrib, ← mul_sum, mul_neg]
+  have h2 : k * (τ * (1 - ε)) = t * (k * (1 - ε) * S) := by
     rw [show t * (k * (1 - ε) * S) = k * (1 - ε) * (t * S) by ring, htS]
     ring
-  calc (dens ({b | ∑ j, (∑ i, a i * signVal (b j i)) ^ 2 < k * (1 - ε) * S} :
-          Finset (Fin k → ι → Bool)) : ℝ)
-      ≤ (1 - τ + 3 / 2 * τ ^ 2) ^ k / exp (-(t * (k * (1 - ε) * S))) :=
-        dens_le_pow_div_exp (fun b hb => by
-          rw [sum_neg_distrib, ← mul_sum]
-          exact neg_le_neg (mul_le_mul_of_nonneg_left (mem_filter.1 hb).2.le ht0)) hrow
-    _ = ((1 - τ + 3 / 2 * τ ^ 2) * exp (τ * (1 - ε))) ^ k := by
-        rw [h2, exp_neg, div_inv_eq_mul, exp_natCast_mul, mul_pow]
-    _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k :=
-        pow_le_pow_left₀ (mul_nonneg hA (exp_pos _).le) (lower_tail_factor_le hε hε1.le) k
-    _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-      rw [← exp_natCast_mul]
-      congr 1
-      ring
+  exact neg_le_neg (h2 ▸ mul_le_mul_of_nonneg_left (mem_filter.1 hb).2.le (by positivity))
 
 /-! ### Random sign projections -/
 
@@ -369,11 +306,10 @@ theorem dens_lt_norm_signProjection_sq_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases eq_or_ne k 0 with rfl | hk
   · exact cast_dens_le_exp_neg_zero_mul _ _
-  refine le_trans ?_ (dens_mul_lt_sum_sq_sum_mul_signVal_le (fun i => x i) k hε)
-  refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
-  simp only [mem_filter, mem_univ, true_and] at hb ⊢
-  rw [norm_signProjection_sq (Nat.pos_of_ne_zero hk), EuclideanSpace.real_norm_sq_eq,
-    lt_div_iff₀ (by positivity : (0 : ℝ) < k)] at hb
+  refine (NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)).trans
+    (dens_mul_lt_sum_sq_sum_mul_signVal_le (fun i => x i) k hε)
+  simp only [mem_filter, mem_univ, true_and, norm_signProjection_sq (Nat.pos_of_ne_zero hk),
+    EuclideanSpace.real_norm_sq_eq, lt_div_iff₀ (by positivity : (0 : ℝ) < k)] at hb ⊢
   linarith
 
 /-- **Lower tail for a vector** [Achlioptas2003]: for `0 ≤ ε`,
@@ -384,11 +320,10 @@ theorem dens_norm_signProjection_sq_lt_le (k : ℕ) (x : EuclideanSpace ℝ ι) 
       exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
   rcases eq_or_ne k 0 with rfl | hk
   · exact cast_dens_le_exp_neg_zero_mul _ _
-  refine le_trans ?_ (dens_sum_sq_sum_mul_signVal_lt_mul_le (fun i => x i) k hε)
-  refine NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)
-  simp only [mem_filter, mem_univ, true_and] at hb ⊢
-  rw [norm_signProjection_sq (Nat.pos_of_ne_zero hk), EuclideanSpace.real_norm_sq_eq,
-    div_lt_iff₀ (by positivity : (0 : ℝ) < k)] at hb
+  refine (NNRat.cast_le.2 (dens_le_dens fun b hb => ?_)).trans
+    (dens_sum_sq_sum_mul_signVal_lt_mul_le (fun i => x i) k hε)
+  simp only [mem_filter, mem_univ, true_and, norm_signProjection_sq (Nat.pos_of_ne_zero hk),
+    EuclideanSpace.real_norm_sq_eq, div_lt_iff₀ (by positivity : (0 : ℝ) < k)] at hb ⊢
   linarith
 
 /-- **The distributional Johnson–Lindenstrauss lemma for sign matrices** [Achlioptas2003]: for
@@ -398,38 +333,27 @@ theorem dens_lt_abs_norm_signProjection_sq_sub_le (k : ℕ) (x : EuclideanSpace 
     (dens ({b | ε * ‖x‖ ^ 2 < |‖signProjection b x‖ ^ 2 - ‖x‖ ^ 2|} :
         Finset (Fin k → ι → Bool)) : ℝ) ≤
       2 * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-  have hsub : ({b | ε * ‖x‖ ^ 2 < |‖signProjection b x‖ ^ 2 - ‖x‖ ^ 2|} :
-      Finset (Fin k → ι → Bool)) ⊆
-      ({b | (1 + ε) * ‖x‖ ^ 2 < ‖signProjection b x‖ ^ 2} : Finset (Fin k → ι → Bool)) ∪
-        ({b | ‖signProjection b x‖ ^ 2 < (1 - ε) * ‖x‖ ^ 2} : Finset (Fin k → ι → Bool)) := by
-    intro b hb
+  have hunion : (dens ({b | ε * ‖x‖ ^ 2 < |‖signProjection b x‖ ^ 2 - ‖x‖ ^ 2|} :
+        Finset (Fin k → ι → Bool)) : ℝ) ≤
+      dens ({b | (1 + ε) * ‖x‖ ^ 2 < ‖signProjection b x‖ ^ 2} : Finset (Fin k → ι → Bool)) +
+        dens ({b | ‖signProjection b x‖ ^ 2 < (1 - ε) * ‖x‖ ^ 2} : Finset (Fin k → ι → Bool)) := by
+    refine mod_cast (dens_le_dens fun b hb => ?_).trans (dens_union_le _ _)
     simp only [mem_filter, mem_univ, true_and, mem_union, lt_abs] at hb ⊢
-    rcases hb with hb | hb
-    · exact .inl (by linarith)
-    · exact .inr (by linarith)
-  calc (dens ({b | ε * ‖x‖ ^ 2 < |‖signProjection b x‖ ^ 2 - ‖x‖ ^ 2|} :
-          Finset (Fin k → ι → Bool)) : ℝ)
-      ≤ dens ({b | (1 + ε) * ‖x‖ ^ 2 < ‖signProjection b x‖ ^ 2} : Finset (Fin k → ι → Bool)) +
-        dens ({b | ‖signProjection b x‖ ^ 2 < (1 - ε) * ‖x‖ ^ 2} :
-          Finset (Fin k → ι → Bool)) := by
-        exact_mod_cast (dens_le_dens hsub).trans (dens_union_le _ _)
-    _ ≤ _ := by
-        rw [two_mul]
-        exact add_le_add (dens_lt_norm_signProjection_sq_le k x hε)
-          (dens_norm_signProjection_sq_lt_le k x hε)
+    rcases hb with hb | hb <;> [left; right] <;> linarith
+  linarith [dens_lt_norm_signProjection_sq_le k x hε, dens_norm_signProjection_sq_lt_le k x hε]
 
 /-! ### Finite point sets -/
 
 /-- There are `n (n - 1) / 2` pairs `i < j` in `Fin n`. -/
 private theorem sum_card_Ioi_mul_two (n : ℕ) :
     ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * 2 = n * (n - 1) := by
-  simp only [Fin.card_Ioi]
-  rw [Fin.sum_univ_eq_sum_range (fun i => n - 1 - i) n, sum_range_reflect (fun i => i) n]
+  simp only [Fin.card_Ioi, Fin.sum_univ_eq_sum_range (fun i => n - 1 - i) n,
+    sum_range_reflect (fun i => i) n]
   rcases n with _ | n
   · simp
-  · rw [Nat.cast_sum, sum_range_succ']
-    simp only [Nat.cast_zero, add_zero, Nat.cast_succ, add_sub_cancel_right]
-    rw [mul_comm _ (2 : ℝ), Finset.two_mul_sum_range_natCast_succ, mul_comm]
+  · rw [Nat.cast_sum, sum_range_succ', mul_comm _ (2 : ℝ)]
+    simp only [Nat.cast_zero, add_zero, Nat.cast_succ, add_sub_cancel_right,
+      Finset.two_mul_sum_range_natCast_succ, mul_comm]
 
 /-- **The Johnson–Lindenstrauss union bound** [Achlioptas2003]: for `n` points and `0 ≤ ε`, a
 random sign projection keeps every squared pairwise distance in `[1 - ε, 1 + ε]` times its original
@@ -440,54 +364,43 @@ theorem one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
       (dens ({b | ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)} :
         Finset (Fin k → ι → Bool)) : ℝ) := by
-  set e := exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3))
-  set G : Finset (Fin k → ι → Bool) := {b | ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
-    Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)}
   set D : Fin n → Fin n → Finset (Fin k → ι → Bool) := fun i j =>
     {b | ε * ‖p i - p j‖ ^ 2 < |‖signProjection b (p i - p j)‖ ^ 2 - ‖p i - p j‖ ^ 2|}
   set B : Finset (Fin k → ι → Bool) := univ.biUnion fun i : Fin n => (Ioi i).biUnion (D i)
-  have hgood (b : Fin k → ι → Bool) (i j : Fin n)
-      (h : |‖signProjection b (p i - p j)‖ ^ 2 - ‖p i - p j‖ ^ 2| ≤ ε * ‖p i - p j‖ ^ 2) :
-      ‖signProjection b (p i - p j)‖ ^ 2 ∈
-        Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
-    rw [abs_le] at h
-    exact ⟨by linarith, by linarith⟩
-  -- Seeds outside the union of the failure events over pairs `i < j` are good.
-  have hsub : univ \ B ⊆ G := by
+  have hsub : univ \ B ⊆ ({b | ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
+      Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)} : Finset _) := by
     intro b hb
     simp only [B, D, mem_sdiff, mem_univ, true_and, mem_biUnion, mem_Ioi, mem_filter, not_exists,
-      not_and, not_lt] at hb
-    refine mem_filter.2 ⟨mem_univ _, fun i j => ?_⟩
+      not_and, not_lt] at hb ⊢
+    intro i j
     rcases lt_trichotomy i j with hij | rfl | hij
-    · exact hgood b i j (hb i j hij)
+    · exact abs_le.1 (hb i j hij) |> fun h => ⟨by linarith, by linarith⟩
     · simp
-    · simpa only [norm_sub_rev (p j), ← neg_sub (p i) (p j), map_neg, norm_neg] using
-        hgood b j i (hb j i hij)
-  have hB : (dens B : ℝ) ≤ n * (n - 1) * e := by
-    have h1' : (dens B : ℝ) ≤ ∑ i : Fin n, ∑ j ∈ Ioi i, (dens (D i j) : ℝ) := by
-      simpa only [NNRat.cast_sum] using (NNRat.cast_le (K := ℝ)).2
-        (dens_biUnion_le.trans (sum_le_sum fun _ _ => dens_biUnion_le))
-    calc (dens B : ℝ)
-        ≤ ∑ i : Fin n, ∑ j ∈ Ioi i, (2 * e) :=
-          h1'.trans (sum_le_sum fun i _ => sum_le_sum fun j _ =>
-            dens_lt_abs_norm_signProjection_sq_sub_le k (p i - p j) hε)
-      _ = n * (n - 1) * e := by
-          simp only [sum_const, nsmul_eq_mul]
-          have hassoc : ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * (2 * e) =
-              ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * 2 * e := by ring
-          rw [← sum_mul, ← Nat.cast_sum, hassoc, sum_card_Ioi_mul_two]
+    · simp only [← neg_sub (p j) (p i), map_neg, norm_neg]
+      exact abs_le.1 (hb j i hij) |> fun h => ⟨by linarith, by linarith⟩
+  have hB : (dens B : ℝ) ≤ n * (n - 1) * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
+    have hsum : (dens B : ℝ) ≤ ∑ i : Fin n, ∑ j ∈ Ioi i, (dens (D i j) : ℝ) := by
+      exact_mod_cast dens_biUnion_le.trans (sum_le_sum fun _ _ => dens_biUnion_le)
+    refine (hsum.trans (sum_le_sum fun i _ => sum_le_sum fun j _ =>
+      dens_lt_abs_norm_signProjection_sq_sub_le k (p i - p j) hε)).trans_eq ?_
+    simp only [sum_const, nsmul_eq_mul, ← sum_mul, ← Nat.cast_sum, ← mul_assoc,
+      sum_card_Ioi_mul_two]
   cast_linarith only [hB, dens_le_dens hsub,
     (dens_univ (α := Fin k → ι → Bool)).symm.trans_le (dens_le_dens_sdiff_add_dens (t := B))]
 
 /-- The choice of `k`: `(4 + 2β) log n ≤ k (ε² / 2 - ε³ / 3)` gives
-`exp (-(k / 2) (ε² / 2 - ε³ / 3)) ≤ exp (-(2 + β) log n) = n^(-(2 + β))`. -/
-private theorem exp_le_exp_neg_mul_log {n k : ℕ} {ε β : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
+`n² exp (-(k / 2) (ε² / 2 - ε³ / 3)) ≤ n^(-β)`. -/
+private theorem sq_mul_exp_le_rpow {n k : ℕ} (hn : 1 ≤ n) {ε β : ℝ} (hε : 0 < ε) (hε' : ε < 3 / 2)
     (hk : (4 + 2 * β) / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k) :
-    exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) ≤ exp (-((2 + β) * log n)) := by
-  have hD : 0 < ε ^ 2 / 2 - ε ^ 3 / 3 := by
-    linarith [mul_pos (pow_pos hε 2) (by linarith : (0 : ℝ) < 1 / 2 - ε / 3)]
-  rw [div_mul_eq_mul_div, div_le_iff₀ hD] at hk
-  exact exp_le_exp.2 (by linarith)
+    (n : ℝ) * n * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) ≤ (n : ℝ) ^ (-β) := by
+  have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  rw [div_mul_eq_mul_div, div_le_iff₀ (by nlinarith [pow_pos hε 2])] at hk
+  refine (mul_le_mul_of_nonneg_left (exp_le_exp.2 (by linarith :
+    -(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3) ≤ -((2 + β) * log n))) (by positivity)).trans_eq ?_
+  rw [rpow_def_of_pos hn', show (n : ℝ) * n = exp (log n + log n) by rw [exp_add, exp_log hn'],
+    ← exp_add]
+  congr 1
+  ring
 
 /-- **Achlioptas's theorem for sign matrices** [Achlioptas2003, Theorem 1.1]: for `n ≥ 1` points,
 `0 < ε < 3 / 2`, any real `β` and `k ≥ (4 + 2β) / (ε² / 2 - ε³ / 3) · log n`, a random sign
@@ -501,17 +414,9 @@ theorem one_sub_rpow_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ} (hn
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)} :
         Finset (Fin k → ι → Bool)) : ℝ) := by
   refine le_trans ?_ (one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le)
-  have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have he := exp_le_exp_neg_mul_log hε hε' hk
-  have h2 : (n : ℝ) ^ (-β) = exp (log n) * exp (log n) * exp (-((2 + β) * log n)) := by
-    rw [rpow_def_of_pos hn', ← exp_add, ← exp_add]
-    congr 1
-    ring
-  rw [h2, exp_log hn']
-  have : (n : ℝ) * (n - 1) * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) ≤
-      n * n * exp (-((2 + β) * log n)) := by gcongr; linarith
-  linarith
+  linarith [mul_le_mul_of_nonneg_right
+    (show (n : ℝ) * (n - 1) ≤ n * n by nlinarith)
+    (exp_pos (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3))).le, sq_mul_exp_le_rpow hn hε hε' hk]
 
 /-- **The Johnson–Lindenstrauss lemma with sign matrices** [Achlioptas2003]
 [DasguptaGupta2003]: for `n ≥ 1` points, `0 < ε < 3 / 2` and `k ≥ 4 log n / (ε² / 2 - ε³ / 3)`,
@@ -522,22 +427,14 @@ theorem exists_signProjection_forall_norm_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
     (hk : 4 / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k) :
     ∃ b : Fin k → ι → Bool, ∀ i j, ‖signProjection b (p i - p j)‖ ^ 2 ∈
       Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
-  have h := one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le
+  have hle := sq_mul_exp_le_rpow (β := 0) hn hε hε' (by rwa [mul_zero, add_zero])
+  rw [neg_zero, rpow_zero] at hle
   have hpos : (0 : ℝ) < 1 - n * (n - 1) * exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
-    have hn' : (0 : ℝ) < n := Nat.cast_pos.2 hn
-    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    have he := exp_le_exp_neg_mul_log (β := 0) hε hε' (by rwa [mul_zero, add_zero])
-    rw [add_zero] at he
-    have h1 : (n : ℝ) * n * exp (-(2 * log n)) = 1 := by
-      have hnn : (n : ℝ) * n = exp (log n + log n) := by rw [exp_add, exp_log hn']
-      rw [hnn, ← exp_add, ← exp_zero]
-      congr 1
-      ring
-    have := (mul_le_mul_of_nonneg_left he (mul_nonneg hn'.le (by linarith))).trans_lt
-      (mul_lt_mul_of_pos_right (mul_lt_mul_of_pos_left (by linarith : (n : ℝ) - 1 < n) hn')
-        (exp_pos _))
-    linarith
-  obtain ⟨b, hb⟩ := Finset.dens_pos.1 (by exact_mod_cast hpos.trans_le h)
+    linarith [mul_lt_mul_of_pos_right (mul_lt_mul_of_pos_left
+      (by linarith : (n : ℝ) - 1 < n) (Nat.cast_pos.2 hn))
+      (exp_pos (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)))]
+  have hd := one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc p k hε.le
+  obtain ⟨b, hb⟩ := Finset.dens_pos.1 (by exact_mod_cast hpos.trans_le hd)
   exact ⟨b, (mem_filter.1 hb).2⟩
 
 omit [DecidableEq ι] in
@@ -552,14 +449,11 @@ theorem exists_linearMap_forall_norm_sq_mem_Icc {n : ℕ} (hn : 1 ≤ n)
       ‖f (p i) - f (p j)‖ ^ 2 ∈
         Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2) := by
   classical
-  have hD : 0 < ε ^ 2 / 2 - ε ^ 3 / 3 := by
-    have := mul_pos (pow_pos hε 2) (by linarith : (0 : ℝ) < 1 / 2 - ε / 3)
-    linarith
   have hk' : 4 / (ε ^ 2 / 2 - ε ^ 3 / 3) * log n ≤ k := by
     refine le_trans (mul_le_mul_of_nonneg_right ?_ (log_natCast_nonneg n)) hk
-    rw [div_le_div_iff₀ hD (by positivity)]
+    rw [div_le_div_iff₀ (by nlinarith [pow_pos hε 2]) (by positivity)]
     nlinarith [mul_le_mul_of_nonneg_left hε1 (sq_nonneg ε)]
   obtain ⟨b, hb⟩ := exists_signProjection_forall_norm_sq_mem_Icc hn p hε (by linarith) hk'
-  exact ⟨signProjection b, fun i j => by rw [← map_sub]; exact hb i j⟩
+  exact ⟨signProjection b, fun i j => by simpa only [map_sub] using hb i j⟩
 
 end Cslib.Probability

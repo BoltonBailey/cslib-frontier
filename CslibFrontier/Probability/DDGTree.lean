@@ -12,10 +12,7 @@ public import CslibFrontier.Probability.BitString
 public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
-import Mathlib.Algebra.Order.Antidiag.Prod
-import Mathlib.Topology.Instances.ENNReal.Lemmas
 
 /-!
 # Discrete distribution generating trees
@@ -133,8 +130,8 @@ theorem run_succ (T : DDGTree α) (n : ℕ) :
 /-- A tree whose root is a leaf labelled `a` outputs `a` without reading any bit. -/
 theorem run_eq_pure_of_output_nil {T : DDGTree α} {a : α} (h : T.output [] = some a) (n : ℕ) :
     T.run n = PMF.pure (some a) := by
-  have hT : T.output = Function.const (List Bool) (some a) := funext (output_eq_of_output_nil h)
-  rw [run, hT, PMF.map_const]
+  rw [run, show T.output = Function.const _ (some a) from funext (output_eq_of_output_nil h),
+    PMF.map_const]
 
 /-- Probabilities of a fixed outcome increase with the number of bits. -/
 theorem run_le_run_succ (T : DDGTree α) (n : ℕ) (a : α) :
@@ -142,9 +139,8 @@ theorem run_le_run_succ (T : DDGTree α) (n : ℕ) (a : α) :
   rw [run, run, BitString.uniformList_snoc, PMF.map_bind, PMF.map_apply, PMF.bind_apply]
   refine tsum_le_tsum fun w => ?_
   split_ifs with hw
-  · rw [PMF.map_comp, PMF.map_apply, tsum_bool]
-    simp [T.output_append_singleton w a _ hw.symm, PMF.uniformOfFintype_apply,
-      ENNReal.inv_two_add_inv_two]
+  · rw [PMF.map_comp, show T.output ∘ (w ++ [·]) = Function.const _ (some a) from
+      funext (T.output_append_singleton w a · hw.symm), PMF.map_const, PMF.pure_apply_self, mul_one]
   · exact bot_le
 
 theorem monotone_run (T : DDGTree α) (a : α) : Monotone fun n => T.run n (some a) :=
@@ -173,9 +169,7 @@ theorem run_succ_none_le (T : DDGTree α) (n : ℕ) : T.run (n + 1) none ≤ T.r
   rw [run, run, BitString.uniformList_snoc, PMF.map_bind, PMF.map_apply, PMF.bind_apply]
   refine tsum_le_tsum fun w => ?_
   split_ifs with hw
-  · rw [PMF.map_comp, PMF.map_apply]
-    exact mul_le_of_le_one_right' <| (tsum_le_tsum (g := fun b => PMF.uniformOfFintype Bool b)
-      fun b => by split_ifs <;> simp).trans (PMF.tsum_coe _).le
+  · exact mul_le_of_le_one_right' (PMF.coe_le_one _ _)
   · obtain ⟨a, ha⟩ := Option.ne_none_iff_exists'.mp (Ne.symm hw)
     simp [PMF.map_comp, PMF.map_apply, T.output_append_singleton w a _ ha]
 
@@ -186,31 +180,20 @@ theorem antitone_run_none (T : DDGTree α) : Antitone fun n => T.run n none :=
 theorem tendsto_run_none_of_generates {T : DDGTree α} {p : PMF α}
     (hT : T.Generates p) : Tendsto (fun n => T.run n none) atTop (𝓝 0) := by
   classical
-  rw [ENNReal.tendsto_atTop_zero]
-  intro ε hε
-  let δ := min ε 1
-  have hlt : 1 - δ < ⨆ s : Finset α, ∑ a ∈ s, p a := by
-    rw [← tsum_eq_iSup_sum, p.tsum_coe]
-    exact ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero (lt_min hε zero_lt_one).ne'
-  obtain ⟨s, hs⟩ := lt_iSup_iff.mp hlt
-  have htend : Tendsto (fun n => ∑ a ∈ s, T.run n (some a)) atTop (𝓝 (∑ a ∈ s, p a)) :=
-    tendsto_finsetSum s fun a _ => hT a ▸ T.tendsto_run_outputProb a
-  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp (htend.eventually (lt_mem_nhds hs))
-  refine ⟨N, fun n hn => ?_⟩
-  let sm : Finset (Option α) := s.map ⟨Option.some, Option.some_injective α⟩
-  have hle1 : T.run n none + ∑ a ∈ s, T.run n (some a) ≤ 1 := by
-    have hsum : ∑ o ∈ insert none sm, T.run n o =
-        T.run n none + ∑ a ∈ s, T.run n (some a) := by
-      rw [Finset.sum_insert (by simp [sm]), Finset.sum_map]
-      rfl
-    rw [← hsum, ← (T.run n).tsum_coe]
-    exact sum_le_tsum _
-  by_contra! hgt
-  refine hle1.not_gt ?_
-  calc (1 : ℝ≥0∞)
-      = δ + (1 - δ) := (add_tsub_cancel_of_le (min_le_right ε 1)).symm
-    _ < T.run n none + ∑ a ∈ s, T.run n (some a) :=
-        ENNReal.add_lt_add ((min_le_left ε 1).trans_lt hgt) (hN n hn)
+  have h1 : (⨅ n, T.run n none) + 1 ≤ 1 := by
+    conv_lhs => rw [← p.tsum_coe, tsum_eq_iSup_sum, ENNReal.add_iSup]
+    refine iSup_le fun s => le_of_tendsto (tendsto_const_nhds.add
+      (tendsto_finsetSum s fun a _ => hT a ▸ T.tendsto_run_outputProb a))
+      (Eventually.of_forall fun n => ?_)
+    have hsum : T.run n none + ∑ a ∈ s, T.run n (some a) =
+        ∑ o ∈ insert none (s.map ⟨Option.some, Option.some_injective α⟩), T.run n o := by
+      simp [Finset.sum_insert]
+    exact (add_le_add (iInf_le (fun k => T.run k none) n) le_rfl).trans
+      (hsum.le.trans ((T.run n).tsum_coe ▸ sum_le_tsum _))
+  have h0 : ⨅ n, T.run n none = 0 :=
+    (ENNReal.add_left_inj ENNReal.one_ne_top).1
+      ((le_antisymm h1 le_add_self).trans (zero_add 1).symm)
+  simpa only [h0] using tendsto_atTop_iInf T.antitone_run_none
 
 /-! ## The tail-sum formula -/
 
@@ -218,34 +201,30 @@ section TailSum
 
 variable {f : ℕ → ℝ≥0∞}
 
-private theorem tsum_tsub_succ (hf : Antitone f) (h0 : Tendsto f atTop (𝓝 0)) (n : ℕ) :
-    ∑' k, (f (n + k) - f (n + k + 1)) = f n := by
-  have hsum (m : ℕ) : ∑ k ∈ Finset.range m, (f (n + k) - f (n + k + 1)) = f n - f (n + m) := by
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [Finset.sum_range_succ, ih, ← add_assoc n m 1,
-        tsub_add_tsub_cancel (hf (Nat.le_add_right _ _)) (hf (Nat.le_succ _))]
-  have hlim : Tendsto (fun m => f n - f (n + m)) atTop (𝓝 (f n)) := by
-    simpa using ENNReal.Tendsto.sub tendsto_const_nhds
-      ((h0.comp (tendsto_add_atTop_nat n)).congr fun m => by simp [add_comm])
-      (Or.inr ENNReal.zero_ne_top)
-  exact tendsto_nhds_unique (by simpa only [← hsum] using ENNReal.tendsto_nat_tsum _) hlim
-
 private theorem tsum_eq_tsum_mul_tsub (hf : Antitone f) (h0 : Tendsto f atTop (𝓝 0)) :
     ∑' n, f n = ∑' k : ℕ, ((k : ℝ≥0∞) + 1) * (f k - f (k + 1)) := by
-  let d := fun k => f k - f (k + 1)
-  calc ∑' n, f n = ∑' n, ∑' k, d (n + k) := tsum_congr fun n => (tsum_tsub_succ hf h0 n).symm
-    _ = ∑' p : ℕ × ℕ, d (p.1 + p.2) := tsum_prod.symm
-    _ = ∑' x : Σ j : ℕ, Finset.antidiagonal j, d (x.2.val.1 + x.2.val.2) :=
-        (Finset.HasAntidiagonal.sigmaAntidiagonalEquivProd.tsum_eq
-          (fun p : ℕ × ℕ => d (p.1 + p.2))).symm
-    _ = ∑' j, ∑' y : Finset.antidiagonal j, d (y.val.1 + y.val.2) := tsum_sigma' _
-    _ = ∑' j : ℕ, ((j : ℝ≥0∞) + 1) * d j := tsum_congr fun j => by
-        rw [Finset.tsum_subtype (Finset.antidiagonal j) (fun y : ℕ × ℕ => d (y.1 + y.2)),
-          Finset.sum_congr rfl fun y hy => by rw [Finset.mem_antidiagonal.mp hy],
-          Finset.sum_const, Finset.Nat.card_antidiagonal, nsmul_eq_mul]
-        push_cast; ring
+  have htail (n : ℕ) : ∑' k, (if n ≤ k then f k - f (k + 1) else 0) = f n := by
+    have hsum (m : ℕ) : ∑ k ∈ Finset.range m, (if n ≤ k then f k - f (k + 1) else 0) =
+        f n - f (max n m) := by
+      induction m with
+      | zero => simp
+      | succ m ih =>
+        rw [Finset.sum_range_succ, ih]
+        split_ifs with h
+        · rw [max_eq_right h, max_eq_right (by omega),
+            tsub_add_tsub_cancel (hf h) (hf (Nat.le_succ m))]
+        · rw [max_eq_left (by omega), max_eq_left (by omega), add_zero]
+    refine tendsto_nhds_unique (ENNReal.tendsto_nat_tsum _) ?_
+    simpa only [← hsum, tsub_zero] using ENNReal.Tendsto.sub (a := f n) tendsto_const_nhds
+      (h0.congr' (Filter.eventually_atTop.2 ⟨n, fun m hm => congrArg f (max_eq_right hm).symm⟩))
+      (Or.inr ENNReal.zero_ne_top)
+  calc ∑' n, f n = ∑' n, ∑' k, if n ≤ k then f k - f (k + 1) else 0 :=
+        tsum_congr fun n => (htail n).symm
+    _ = ∑' k, ∑' n, if n ≤ k then f k - f (k + 1) else 0 := tsum_comm
+    _ = ∑' k : ℕ, ((k : ℝ≥0∞) + 1) * (f k - f (k + 1)) := tsum_congr fun k => by
+        rw [tsum_eq_sum (s := Finset.Iic k) fun n hn => ite_eq_right (by simpa using hn),
+          Finset.sum_congr rfl fun n hn => ite_eq_left (Finset.mem_Iic.mp hn)]
+        simp [Nat.card_Iic]
 
 end TailSum
 
@@ -279,8 +258,7 @@ private theorem pick_lt {d : α → ℕ} {l : List α} {i : ℕ} {a : α} (h : p
     simp only [pick, List.map_cons, List.sum_cons] at h ⊢
     split_ifs at h with hi
     · omega
-    · have := ih h
-      omega
+    · exact Nat.add_comm (d b) _ ▸ (Nat.sub_lt_iff_lt_add (not_lt.mp hi)).mp (ih h)
 
 private theorem sum_pick [DecidableEq α] (d : α → ℕ) {l : List α} (hl : l.Nodup) (a : α) {N : ℕ}
     (hN : (l.map d).sum ≤ N) :
@@ -288,24 +266,17 @@ private theorem sum_pick [DecidableEq α] (d : α → ℕ) {l : List α} (hl : l
   induction l generalizing N with
   | nil => simp [pick]
   | cons b l ih =>
-    simp only [List.map_cons, List.sum_cons] at hN
-    rw [List.nodup_cons] at hl
+    simp only [List.map_cons, List.sum_cons, List.nodup_cons] at hN hl
     obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (show d b ≤ N by omega)
-    have h1 : ∑ i ∈ Finset.range (d b), (if pick d (b :: l) i = some a then 1 else 0) =
-        if b = a then d b else 0 := by
-      split_ifs with hba
-      · subst hba
-        rw [Finset.sum_congr rfl (g := fun _ => 1) fun i hi => by
-          simp [pick, Finset.mem_range.mp hi]]
-        simp
-      · exact Finset.sum_eq_zero fun i hi => by simp [pick, Finset.mem_range.mp hi, hba]
-    have h2 : ∑ i ∈ Finset.range k, (if pick d (b :: l) (d b + i) = some a then 1 else 0) =
-        if a ∈ l then d a else 0 := by
-      simpa [pick] using ih hl.2 (N := k) (by omega)
-    rw [Finset.sum_range_add, h1, h2]
-    rcases eq_or_ne b a with rfl | hba
-    · simp [hl.1]
-    · simp [hba, hba.symm]
+    rw [Finset.sum_range_add,
+      Finset.sum_congr (s₁ := Finset.range (d b)) rfl (g := fun _ => if b = a then 1 else 0)
+        fun i hi => by simp [pick, Finset.mem_range.mp hi],
+      Finset.sum_congr (s₁ := Finset.range k) rfl
+        (g := fun i => if pick d l i = some a then 1 else 0) fun i _ => by simp [pick],
+      ih hl.2 (by omega)]
+    simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, mul_ite, mul_one, mul_zero,
+      List.mem_cons]
+    grind
 
 /-- Number of labelled depth-`k` positions, i.e. those at or below a leaf. -/
 private def total [Fintype α] (t : ℕ → α → ℕ) (k : ℕ) : ℕ := ∑ a, t k a
@@ -326,31 +297,19 @@ variable [Fintype α] {t : ℕ → α → ℕ}
 private theorem total_succ (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) (k : ℕ) :
     total t (k + 1) = 2 * total t k + ∑ a, (t (k + 1) a - 2 * t k a) := by
   simp only [total, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  have := hmono k a
-  omega
+  exact Finset.sum_congr rfl fun a _ => (Nat.add_sub_of_le (hmono k a)).symm
 
 private theorem label_lt (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) {k y : ℕ} {a : α}
     (h : label t k y = some a) : y < total t k := by
-  induction k generalizing y with
+  cases k with
   | zero => simpa [total, Finset.sum_map_toList] using pick_lt h
-  | succ k ih =>
+  | succ k =>
     simp only [label] at h
     rw [total_succ hmono]
     split_ifs at h with hy
     · omega
-    · have := pick_lt h
-      rw [Finset.sum_map_toList] at this
-      omega
-
-private theorem label_succ_add (k i : ℕ) :
-    label t (k + 1) (2 * total t k + i) =
-      pick (fun a => t (k + 1) a - 2 * t k a) Finset.univ.toList i := by
-  simp [label]
-
-private theorem label_succ_of_lt {k y : ℕ} (hy : y < 2 * total t k) :
-    label t (k + 1) y = label t k (y / 2) := by
-  simp [label, hy]
+    · exact (Nat.sub_lt_iff_lt_add' (not_lt.mp hy)).mp
+        (by simpa [Finset.sum_map_toList] using pick_lt h)
 
 private theorem sum_label [DecidableEq α] (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) (k : ℕ)
     (a : α) :
@@ -359,27 +318,27 @@ private theorem sum_label [DecidableEq α] (hmono : ∀ k a, 2 * t k a ≤ t (k 
   | zero =>
     change ∑ y ∈ Finset.range (total t 0),
       (if pick (t 0) Finset.univ.toList y = some a then 1 else 0) = t 0 a
-    rw [sum_pick _ (Finset.nodup_toList _) a (by rw [Finset.sum_map_toList]; exact le_rfl)]
-    simp
+    simpa only [Finset.mem_toList, Finset.mem_univ, ↓reduceIte] using
+      sum_pick (t 0) (Finset.nodup_toList Finset.univ) a (N := total t 0) (by simp [total])
   | succ k ih =>
-    have h1 : ∑ y ∈ Finset.range (2 * total t k), (if label t (k + 1) y = some a then 1 else 0) =
-        2 * t k a := by
-      rw [Finset.sum_congr rfl fun y hy => by rw [label_succ_of_lt (Finset.mem_range.mp hy)],
-        Finset.sum_range_mul_div (fun y => if label t k y = some a then (1 : ℕ) else 0),
-        Nat.nsmul_eq_mul, ih]
-    rw [total_succ hmono, Finset.sum_range_add, h1]
-    simp only [label_succ_add]
-    rw [sum_pick (fun a => t (k + 1) a - 2 * t k a) (Finset.nodup_toList _) a
-      (by rw [Finset.sum_map_toList])]
+    rw [total_succ hmono, Finset.sum_range_add,
+      Finset.sum_congr rfl (g := fun y => if label t k (y / 2) = some a then 1 else 0) fun y hy =>
+        by simp [label, Finset.mem_range.mp hy],
+      Finset.sum_range_mul_div (fun y => if label t k y = some a then 1 else 0),
+      Nat.nsmul_eq_mul, ih,
+      Finset.sum_congr rfl
+        (g := fun y => if pick (fun a => t (k + 1) a - 2 * t k a) Finset.univ.toList y = some a
+          then 1 else 0) fun y _ => by simp [label],
+      sum_pick _ (Finset.nodup_toList _) a (by rw [Finset.sum_map_toList])]
     simp only [Finset.mem_toList, Finset.mem_univ, ↓reduceIte]
-    have := hmono k a
-    omega
+    exact Nat.add_sub_of_le (hmono k a)
 
 private theorem label_succ_of_eq_some (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) {k x : ℕ} {a : α}
     (h : label t k x = some a) (b : Bool) : label t (k + 1) (2 * x + b.toNat) = some a := by
   have hx := label_lt hmono h
-  cases b <;> simp only [Bool.toNat_false, Bool.toNat_true, add_zero] <;>
-    rwa [label_succ_of_lt (by omega), show _ / 2 = x by omega]
+  rw [label, ite_eq_left (by cases b <;> simp <;> omega),
+    show (2 * x + b.toNat) / 2 = x by
+      cases b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega, h]
 
 /-- Walk from position `x` at depth `k`, reading bits. -/
 private noncomputable def walk (t : ℕ → α → ℕ) : ℕ → ℕ → List Bool → Option α
@@ -388,25 +347,16 @@ private noncomputable def walk (t : ℕ → α → ℕ) : ℕ → ℕ → List B
 
 private theorem walk_of_label_eq_some {k x : ℕ} {a : α} (h : label t k x = some a)
     (w : List Bool) : walk t k x w = some a := by
-  cases w with
-  | nil => exact h
-  | cons b w => simp [walk, h]
+  cases w <;> simp [walk, h]
 
 private theorem walk_append_singleton {k x : ℕ} {w : List Bool} {a : α}
     (h : walk t k x w = some a) (b : Bool) : walk t k x (w ++ [b]) = some a := by
   induction w generalizing k x with
-  | nil =>
-    simp only [walk] at h
-    simp [walk, h]
+  | nil => simp [walk, show label t k x = some a from h]
   | cons c w ih =>
-    simp only [walk] at h
     cases hl : label t k x with
-    | some a' =>
-      rw [hl, Option.some_or] at h
-      rw [List.cons_append, walk_of_label_eq_some hl, h]
-    | none =>
-      rw [hl, Option.none_or] at h
-      simp [walk, hl, ih h]
+    | some _ => simpa [walk, hl] using h
+    | none => simp [walk, hl, ih (by simpa [walk, hl] using h)]
 
 /-- The subtree at position `x` of depth `k`. -/
 private noncomputable def node (t : ℕ → α → ℕ) (k x : ℕ) : DDGTree α where
@@ -421,9 +371,8 @@ private theorem walk_cons (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) (k x : �
   | none => simp [walk, hl]
 
 private theorem child_node (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) (k x : ℕ) (b : Bool) :
-    (node t k x).child b = node t (k + 1) (2 * x + b.toNat) := by
-  ext1
-  exact funext (walk_cons hmono k x b)
+    (node t k x).child b = node t (k + 1) (2 * x + b.toNat) :=
+  DDGTree.ext (funext (walk_cons hmono k x b))
 
 private theorem run_node [DecidableEq α] (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a) (n k x : ℕ)
     (a : α) :
@@ -433,10 +382,8 @@ private theorem run_node [DecidableEq α] (hmono : ∀ k a, 2 * t k a ≤ t (k +
   induction n generalizing k x with
   | zero =>
     simp only [run_zero, node, walk, PMF.pure_apply, pow_zero, mul_one, Finset.range_one,
-      Finset.sum_singleton, add_zero]
-    by_cases h : label t k x = some a
-    · simp [h]
-    · simp [h, Ne.symm h]
+      Finset.sum_singleton, add_zero, eq_comm]
+    split_ifs <;> simp
   | succ n ih =>
     rw [run_succ, PMF.uniformOfFintype_bool_bind_apply, child_node hmono, child_node hmono, ih, ih]
     simp only [Bool.toNat_true, Bool.toNat_false, add_zero,
@@ -464,13 +411,10 @@ theorem run_ofCounts (hmono : ∀ k a, 2 * t k a ≤ t (k + 1) a)
   classical
   obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le (show total t n ≤ 2 ^ n from hkraft n)
   rw [ofCounts, run_node hmono, hr, Finset.sum_range_add]
-  simp only [zero_add, zero_mul]
-  have hzero : ∑ i ∈ Finset.range r,
-      (if label t n (total t n + i) = some a then 1 else 0) = 0 :=
-    Finset.sum_eq_zero fun i _ => ite_eq_right fun h => by
-      have := label_lt hmono h
-      omega
-  rw [sum_label hmono, hzero, add_zero, ENNReal.div_eq_inv_mul, ← ENNReal.inv_pow, mul_comm]
+  simp only [zero_add, zero_mul, sum_label hmono,
+    Finset.sum_eq_zero fun i _ => ite_eq_right fun h =>
+      (label_lt hmono h).not_ge (Nat.le_add_right _ _),
+    add_zero, ENNReal.div_eq_inv_mul, ← ENNReal.inv_pow, mul_comm]
 
 end Profile
 

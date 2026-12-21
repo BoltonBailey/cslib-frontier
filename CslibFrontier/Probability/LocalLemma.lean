@@ -98,24 +98,18 @@ occurs by at least `∏ j ∈ u, (1 - x j)`, given the inductive bound for the i
 private theorem prod_mul_le_measureReal_union [DecidableEq ι]
     (hA : ∀ i, MeasurableSet (A i)) (x : ι → ℝ) (hx : ∀ i, x i ≤ 1) {t u : Finset ι}
     (htu : Disjoint t u)
-    (hP : ∀ s, t ⊆ s → s ⊆ t ∪ u → #s < #(t ∪ u) → ∀ i ∉ s,
+    (hP : ∀ s ⊂ t ∪ u, ∀ i ∉ s,
       μ.real (A i ∩ ⋂ j ∈ s, (A j)ᶜ) ≤ x i * μ.real (⋂ j ∈ s, (A j)ᶜ)) :
     (∏ j ∈ u, (1 - x j)) * μ.real (⋂ j ∈ t, (A j)ᶜ) ≤ μ.real (⋂ j ∈ t ∪ u, (A j)ᶜ) := by
   induction u using Finset.induction_on with
   | empty => simp
   | insert a u ha ih =>
-    have hat : a ∉ t := disjoint_left.1 htu.symm (mem_insert_self a u)
-    have hau : a ∉ t ∪ u := by simp [hat, ha]
-    have hsub : t ∪ u ⊆ t ∪ insert a u := union_subset_union_right (subset_insert a u)
-    have hcard : #(t ∪ u) < #(t ∪ insert a u) := by
-      rw [union_insert, card_insert_of_notMem hau]
-      omega
-    have ih' := ih (htu.mono_right (subset_insert a u))
-      fun s hts hsu hs => hP s hts (hsu.trans hsub) (hs.trans hcard)
-    have hstep := one_sub_mul_le_measureReal_insert hA
-      (hP (t ∪ u) subset_union_left hsub hcard a hau)
+    have hau : a ∉ t ∪ u := by simp [disjoint_left.1 htu.symm (mem_insert_self a u), ha]
+    have hss : t ∪ u ⊂ t ∪ insert a u := by simpa only [union_insert] using ssubset_insert hau
     rw [union_insert, prod_insert ha, mul_assoc]
-    exact (mul_le_mul_of_nonneg_left ih' (sub_nonneg.2 (hx a))).trans hstep
+    exact (mul_le_mul_of_nonneg_left
+      (ih (htu.mono_right (subset_insert a u)) fun s hs => hP s (hs.trans hss))
+      (sub_nonneg.2 (hx a))).trans (one_sub_mul_le_measureReal_insert hA (hP _ hss a hau))
 
 /-- The inductive bound of the local lemma: for `i ∉ s`, the event `A i` occurs while no event of
 `s` occurs with probability at most `x i` times the probability that no event of `s` occurs. -/
@@ -127,22 +121,11 @@ private theorem measureReal_inter_iInter_compl_le
     (hAx : ∀ i, μ.real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j)) (s : Finset ι) :
     ∀ i ∉ s, μ.real (A i ∩ ⋂ j ∈ s, (A j)ᶜ) ≤ x i * μ.real (⋂ j ∈ s, (A j)ᶜ) := by
   classical
-  induction s using Finset.strongInduction with
-  | H s ih =>
+  induction s using Finset.strongInduction with | H s ih =>
   intro i hi
   set s₁ := s.filter (· ∈ Γ i)
   set s₂ := s.filter (· ∉ Γ i)
-  have hunion : s₂ ∪ s₁ = s := by
-    rw [union_comm]
-    exact filter_union_filter_not_eq _ s
-  have hchain := prod_mul_le_measureReal_union hA x (fun j => (hx j).2)
-    (disjoint_filter_filter_not s s _).symm fun s' _ hs' hcard j hj =>
-      ih s' (Finset.ssubset_iff_subset_ne.2 ⟨hunion ▸ hs', fun h => hcard.ne (by rw [h, hunion])⟩)
-        j hj
-  rw [hunion] at hchain
-  have hprod : ∏ j ∈ Γ i, (1 - x j) ≤ ∏ j ∈ s₁, (1 - x j) :=
-    prod_le_prod_of_subset_of_le_one₀ (fun _ hj => (mem_filter.1 hj).2)
-      (fun j _ => sub_nonneg.2 (hx j).2) fun j _ _ => sub_le_self _ (hx j).1
+  have hunion : s₂ ∪ s₁ = s := union_comm s₂ s₁ ▸ filter_union_filter_not_eq _ s
   calc μ.real (A i ∩ ⋂ j ∈ s, (A j)ᶜ)
       ≤ μ.real (A i ∩ ⋂ j ∈ s₂, (A j)ᶜ) :=
         measureReal_mono (Set.inter_subset_inter_right _
@@ -151,10 +134,14 @@ private theorem measureReal_inter_iInter_compl_le
         hΓ i s₂ (fun h => hi (mem_filter.1 h).1)
           (disjoint_left.2 fun _ hj => (mem_filter.1 hj).2)
     _ ≤ (x i * ∏ j ∈ s₁, (1 - x j)) * μ.real (⋂ j ∈ s₂, (A j)ᶜ) :=
-        mul_le_mul_of_nonneg_right ((hAx i).trans
-          (mul_le_mul_of_nonneg_left hprod (hx i).1)) measureReal_nonneg
-    _ = x i * ((∏ j ∈ s₁, (1 - x j)) * μ.real (⋂ j ∈ s₂, (A j)ᶜ)) := mul_assoc _ _ _
-    _ ≤ x i * μ.real (⋂ j ∈ s, (A j)ᶜ) := mul_le_mul_of_nonneg_left hchain (hx i).1
+        mul_le_mul_of_nonneg_right ((hAx i).trans (mul_le_mul_of_nonneg_left
+          (prod_le_prod_of_subset_of_le_one₀ (fun _ hj => (mem_filter.1 hj).2)
+            (fun j _ => sub_nonneg.2 (hx j).2) fun j _ _ => sub_le_self _ (hx j).1) (hx i).1))
+          measureReal_nonneg
+    _ ≤ x i * μ.real (⋂ j ∈ s, (A j)ᶜ) :=
+        mul_assoc (x i) _ _ ▸ mul_le_mul_of_nonneg_left (hunion ▸ prod_mul_le_measureReal_union hA x
+          (fun j => (hx j).2) (disjoint_filter_filter_not s s _).symm
+          fun s' hs' => ih s' (hunion ▸ hs')) (hx i).1
 
 /-- **The Lovász Local Lemma**, asymmetric and lopsided form (independent case with `x i ∈ [0, 1)`
 in [Alon and Spencer, Lemma 5.1.1 (4th ed., p. 70)][AlonSpencer2016]; lopsided dependency condition
@@ -171,36 +158,25 @@ theorem prod_one_sub_le_measureReal_iInter_compl [Fintype ι]
     (hAx : ∀ i, μ.real (A i) ≤ x i * ∏ j ∈ Γ i, (1 - x j)) :
     ∏ i, (1 - x i) ≤ μ.real (⋂ i, (A i)ᶜ) := by
   classical
-  have h := prod_mul_le_measureReal_union hA x (fun i => (hx i).2) (disjoint_empty_left univ)
-    fun s _ _ _ i hi => measureReal_inter_iInter_compl_le hA Γ hΓ x hx hAx s i hi
-  simpa only [notMem_empty, Set.iInter_of_empty, Set.iInter_univ, probReal_univ,
-    mul_one, empty_union, mem_univ, Set.iInter_true] using h
-
-private theorem one_sub_one_div_add_one (d : ℕ) :
-    1 - 1 / ((d : ℝ) + 1) = d / (d + 1) := by
-  field_simp
-  ring
-
-/-- `(d / (d + 1)) ^ d ≥ 1 / e`. -/
-private theorem exp_one_inv_le_div_pow (d : ℕ) :
-    (Real.exp 1)⁻¹ ≤ ((d : ℝ) / (d + 1)) ^ d := by
-  rw [← Real.exp_neg, ← one_sub_one_div_add_one d, one_div]
-  exact Real.exp_neg_one_le_one_sub_inv_pow le_rfl
+  simpa only [notMem_empty, Set.iInter_of_empty, Set.iInter_univ, probReal_univ, mul_one,
+    empty_union, mem_univ, Set.iInter_true] using
+    prod_mul_le_measureReal_union hA x (fun i => (hx i).2) (disjoint_empty_left univ)
+      fun s _ => measureReal_inter_iInter_compl_le hA Γ hΓ x hx hAx s
 
 /-- The symmetric Local Lemma inequality `e * q * (d + 1) ≤ 1` implies the asymmetric weight bound
 `q ≤ (1 / (d + 1)) * (1 - 1 / (d + 1)) ^ k` for every `k ≤ d`. -/
 theorem le_inv_add_one_mul_one_sub_pow {d k : ℕ} {q : ℝ} (hk : k ≤ d)
     (hlll : Real.exp 1 * q * (d + 1) ≤ 1) :
     q ≤ (1 / ((d : ℝ) + 1)) * (1 - 1 / ((d : ℝ) + 1)) ^ k := by
-  have hratio₁ : (d : ℝ) / (d + 1) ≤ 1 := (div_le_one (by positivity)).2 (by linarith)
-  rw [one_sub_one_div_add_one]
-  calc q ≤ 1 / ((d + 1) * Real.exp 1) := by
-        rw [le_div_iff₀ (by positivity)]
-        linarith
-    _ = 1 / (d + 1) * (Real.exp 1)⁻¹ := by rw [one_div, one_div, mul_inv]
-    _ ≤ 1 / (d + 1) * ((d : ℝ) / (d + 1)) ^ d := by gcongr; exact exp_one_inv_le_div_pow d
-    _ ≤ 1 / (d + 1) * ((d : ℝ) / (d + 1)) ^ k :=
-        mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one (by positivity) hratio₁ hk) (by positivity)
+  have hq : q ≤ (1 / ((d : ℝ) + 1)) * Real.exp (-1) := by
+    rw [Real.exp_neg, one_div, ← mul_inv, ← one_div, le_div_iff₀ (by positivity)]
+    linarith
+  have hexp : Real.exp (-1) ≤ (1 - 1 / ((d : ℝ) + 1)) ^ d := by
+    simpa only [one_div] using
+      Real.exp_neg_one_le_one_sub_inv_pow (a := (d : ℝ) + 1) (d := d) le_rfl
+  exact hq.trans (mul_le_mul_of_nonneg_left (hexp.trans (pow_le_pow_of_le_one
+    (sub_nonneg.2 ((div_le_one (by positivity)).2 (by linarith)))
+    (sub_le_self 1 (by positivity)) hk)) (by positivity))
 
 /-- **The symmetric Lovász Local Lemma, quantitative form**: if each of `n` measurable events has
 probability at most `q`, each `A i` is lopsidedly independent of the events outside `Γ i ∪ {i}`,
@@ -213,12 +189,11 @@ theorem pow_le_measureReal_iInter_compl [Fintype ι]
     {d : ℕ} (hd : ∀ i, #(Γ i) ≤ d) {q : ℝ} (hq : ∀ i, μ.real (A i) ≤ q)
     (hlll : Real.exp 1 * q * (d + 1) ≤ 1) :
     ((d : ℝ) / (d + 1)) ^ Fintype.card ι ≤ μ.real (⋂ i, (A i)ᶜ) := by
-  have hd1 : (0 : ℝ) < d + 1 := by positivity
-  have h := prod_one_sub_le_measureReal_iInter_compl hA Γ hΓ (fun _ => 1 / ((d : ℝ) + 1))
-    (fun _ => ⟨by positivity, (div_le_one hd1).2 (by linarith [d.cast_nonneg (α := ℝ)])⟩)
+  simpa only [one_sub_div (by positivity : (d : ℝ) + 1 ≠ 0), add_sub_cancel_right, prod_const,
+    card_univ] using prod_one_sub_le_measureReal_iInter_compl hA Γ hΓ (fun _ => 1 / ((d : ℝ) + 1))
+    (fun _ => ⟨by positivity, (div_le_one (by positivity)).2 (by linarith)⟩)
     fun i => by
       simpa only [prod_const] using (hq i).trans (le_inv_add_one_mul_one_sub_pow (hd i) hlll)
-  simpa only [one_sub_one_div_add_one, prod_const, card_univ] using h
 
 /-- **The symmetric Lovász Local Lemma** (independent form and `e q (d + 1) ≤ 1` threshold in
 [Alon and Spencer, Corollary 5.1.2 (4th ed., p. 71)][AlonSpencer2016]; historical original
@@ -239,14 +214,13 @@ theorem measureReal_iInter_compl_pos [Finite ι]
   rcases Nat.eq_zero_or_pos d with rfl | hd0
   · -- Without dependencies, take `x i = μ (A i) ≤ q ≤ 1 / e < 1`.
     have hq1 : q < 1 := by
-      rw [Nat.cast_zero, zero_add, mul_one] at hlll
-      have he : 1 < Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-      exact lt_of_mul_lt_mul_left (hlll.trans_lt (by rwa [mul_one])) (Real.exp_pos 1).le
-    have hΓ0 (i : ι) : Γ i = ∅ := card_eq_zero.1 (Nat.le_zero.1 (hd i))
-    refine lt_of_lt_of_le ?_ (prod_one_sub_le_measureReal_iInter_compl hA Γ hΓ
-      (fun i => μ.real (A i)) (fun i => ⟨measureReal_nonneg, measureReal_le_one⟩)
-      fun i => by simp [hΓ0 i])
-    exact prod_pos fun i _ => sub_pos.2 ((hq i).trans_lt hq1)
+      simp only [Nat.cast_zero, zero_add, mul_one] at hlll
+      have : 1 < Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+      nlinarith [Real.exp_pos 1]
+    exact lt_of_lt_of_le (prod_pos fun i _ => sub_pos.2 ((hq i).trans_lt hq1))
+      (prod_one_sub_le_measureReal_iInter_compl hA Γ hΓ (fun i => μ.real (A i))
+        (fun i => ⟨measureReal_nonneg, measureReal_le_one⟩)
+        fun i => by simp [card_eq_zero.1 (Nat.le_zero.1 (hd i))])
   · exact lt_of_lt_of_le (pow_pos (by positivity) _)
       (pow_le_measureReal_iInter_compl hA Γ hΓ hd hq hlll)
 
@@ -258,34 +232,15 @@ section Product
 
 variable {V : Type*} [Fintype V] {α : V → Type*} [∀ v, Finite (α v)]
 
-/-- Under an independent product, an event `A i` depending only on the coordinates in `vbl i` is
-independent of the event that no `A j` occurs, for indices `j ∉ Γ i ∪ {i}` sharing no coordinate
-with `A i`. -/
-private theorem pi_inter_iInter_compl_eq {ι : Type*} (p : ∀ v, PMF (α v))
-    (A : ι → Set (∀ v, α v)) (vbl : ι → Finset V) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
-    (Γ : ι → Finset ι) (hΓ : ∀ i j, j ≠ i → ¬Disjoint (vbl i) (vbl j) → j ∈ Γ i)
-    {i : ι} {s : Finset ι} (hi : i ∉ s) (hs : Disjoint s (Γ i)) :
-    ((pi p).toOuterMeasure (A i ∩ ⋂ j ∈ s, (A j)ᶜ)).toReal =
-      ((pi p).toOuterMeasure (A i)).toReal *
-        ((pi p).toOuterMeasure (⋂ j ∈ s, (A j)ᶜ)).toReal := by
-  classical
-  have hdisj : Disjoint (vbl i) (s.biUnion vbl) := by
-    refine (disjoint_biUnion_right _ _ _).2 fun j hj => ?_
-    by_contra h
-    exact disjoint_left.1 hs hj (hΓ i j (fun hji => hi (hji ▸ hj)) h)
-  have hrest : DependsOn (· ∈ ⋂ j ∈ s, (A j)ᶜ) (s.biUnion vbl : Set V) := fun ω ω' h => by
-    have hmem (j : ι) (hj : j ∈ s) : (ω ∈ A j) = (ω' ∈ A j) :=
-      (hA j).mono (fun v hv => mem_coe.2 (mem_biUnion.2 ⟨j, hj, hv⟩)) h
-    simp only [Set.mem_iInter, Set.mem_compl_iff]
-    exact propext (forall₂_congr fun j hj => by rw [hmem j hj])
-  rw [toOuterMeasure_pi_inter_eq_mul p (disjoint_coe.2 hdisj) (hA i) hrest, ENNReal.toReal_mul]
-
 private theorem pi_toMeasure_real_eq [∀ v, MeasurableSpace (α v)]
     [∀ v, MeasurableSingletonClass (α v)] (p : ∀ v, PMF (α v)) (E : Set (∀ v, α v)) :
     (pi p).toMeasure.real E = ((pi p).toOuterMeasure E).toReal := by
   rw [measureReal_def, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
     ((Set.to_countable _).measurableSet)]
 
+/-- Under an independent product, an event `A i` depending only on the coordinates in `vbl i` is
+independent of the event that no `A j` occurs, for indices `j ∉ Γ i ∪ {i}` sharing no coordinate
+with `A i`. -/
 private theorem pi_toMeasure_real_inter_iInter_compl_le {ι : Type*} [∀ v, MeasurableSpace (α v)]
     [∀ v, MeasurableSingletonClass (α v)] (p : ∀ v, PMF (α v)) (A : ι → Set (∀ v, α v))
     (vbl : ι → Finset V) (hA : ∀ i, DependsOn (· ∈ A i) (vbl i : Set V))
@@ -293,8 +248,15 @@ private theorem pi_toMeasure_real_inter_iInter_compl_le {ι : Type*} [∀ v, Mea
     (i : ι) (s : Finset ι) (hi : i ∉ s) (hs : Disjoint s (Γ i)) :
     (pi p).toMeasure.real (A i ∩ ⋂ j ∈ s, (A j)ᶜ) ≤
       (pi p).toMeasure.real (A i) * (pi p).toMeasure.real (⋂ j ∈ s, (A j)ᶜ) := by
-  simp only [pi_toMeasure_real_eq]
-  exact (pi_inter_iInter_compl_eq p A vbl hA Γ hΓ hi hs).le
+  classical
+  simp only [pi_toMeasure_real_eq, ← ENNReal.toReal_mul]
+  refine le_of_eq (congrArg ENNReal.toReal (toOuterMeasure_pi_inter_eq_mul p
+    (disjoint_coe.2 ((disjoint_biUnion_right _ _ _).2 fun j hj => by_contra fun h =>
+      disjoint_left.1 hs hj (hΓ i j (fun hji => hi (hji ▸ hj)) h)))
+    (hA i) fun ω ω' h => propext ?_))
+  simp only [Set.mem_iInter, Set.mem_compl_iff]
+  exact forall₂_congr fun j hj => not_congr <| iff_of_eq <|
+    (hA j).mono (fun v hv => mem_coe.2 (mem_biUnion.2 ⟨j, hj, hv⟩)) h
 
 /-- **The Lovász Local Lemma for independent coordinates**, asymmetric form: let each event `A i`
 of an independent product depend only on the coordinates in `vbl i`, and let `Γ i` contain every

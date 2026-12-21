@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Divergence
-import Mathlib.Tactic.Linarith
 
 /-!
 # Shearer's lemma and Han's inequality
@@ -67,24 +66,17 @@ theorem conditionalEntropy_map_restrict_le (P : PMF (∀ i, α i)) {s t : Finset
   rwa [PMF.map_comp] at h
 
 /-- Restricting a tuple to `insert a s` records exactly its restriction to `s` and its value at
-`a`, when `a ∉ s`. -/
+`a`. -/
 private theorem entropy_map_restrict_insert [DecidableEq ι] (P : PMF (∀ i, α i))
-    {a : ι} {s : Finset ι} (ha : a ∉ s) :
+    (a : ι) (s : Finset ι) :
     entropy (P.map (insert a s).restrict) =
       entropy (P.map s.restrict) + conditionalEntropy (P.map fun x => (s.restrict x, x a)) := by
-  let split (y : ∀ i : ↥(insert a s), α i) : (∀ i : ↥s, α i) × α a :=
-    (fun i => y ⟨i, mem_insert_of_mem i.property⟩, y ⟨a, mem_insert_self a s⟩)
-  have hsplit : Function.Injective split := fun y z hyz => funext fun ⟨i, hi⟩ => by
-    rcases mem_insert.mp hi with rfl | hi
-    · exact congrArg Prod.snd hyz
-    · exact congrFun (congrArg Prod.fst hyz) ⟨i, hi⟩
-  have hfst : (P.map fun x => (s.restrict x, x a)).map Prod.fst = P.map s.restrict := by
-    rw [PMF.map_comp]
-    rfl
-  have hmap : P.map (fun x => (s.restrict x, x a)) = (P.map (insert a s).restrict).map split := by
-    rw [PMF.map_comp]
-    rfl
-  rw [conditionalEntropy, hfst, hmap, entropy_map_of_injective _ hsplit]
+  have h : entropy (P.map fun x => (s.restrict x, x a)) = entropy (P.map (insert a s).restrict) :=
+    entropy_map_eq_of_eq_iff P _ _ fun x y => by
+      simp only [Prod.mk.injEq, funext_iff, Finset.restrict, Subtype.forall, mem_insert]
+      exact ⟨fun ⟨hs, ha⟩ i hi => hi.elim (· ▸ ha) (hs i),
+        fun h => ⟨fun i hi => h i (.inr hi), h a (.inl rfl)⟩⟩
+  simp only [conditionalEntropy, PMF.map_comp, Function.comp_def, h]
   ring
 
 /-- **The chain rule** over linearly ordered coordinates ([CoverThomas2006], Theorem 2.5.1): the
@@ -95,19 +87,13 @@ theorem entropy_map_restrict_eq_sum [LinearOrder ι] (P : PMF (∀ i, α i)) (s 
       ∑ i ∈ s, conditionalEntropy (P.map fun x => ((s.filter (· < i)).restrict x, x i)) := by
   induction s using Finset.induction_on_max with
   | empty =>
-    rw [sum_empty]
-    exact entropy_eq_zero_of_subsingleton_support _ fun _ _ _ _ =>
-      funext fun i => absurd i.property (notMem_empty _)
+    exact (entropy_eq_zero_of_subsingleton_support _ fun _ _ _ _ =>
+      funext fun i => (notMem_empty _ i.property).elim).trans sum_empty.symm
   | insert a s hlt ih =>
-    have ha : a ∉ s := fun h => lt_irrefl a (hlt a h)
-    have hself : (insert a s).filter (· < a) = s := by
-      ext i
-      simp only [mem_filter, mem_insert]
-      exact ⟨fun ⟨h, hia⟩ => h.resolve_left (ne_of_lt hia), fun hi => ⟨.inr hi, hlt i hi⟩⟩
-    rw [entropy_map_restrict_insert P ha, sum_insert ha, ih, add_comm, hself]
-    congr 1
-    refine sum_congr rfl fun i hi => ?_
-    rw [filter_insert, ite_eq_right_iff.mpr fun h => absurd h (not_lt.mpr (hlt i hi).le)]
+    rw [entropy_map_restrict_insert, sum_insert fun h => lt_irrefl a (hlt a h), ih, add_comm,
+      filter_insert, ite_eq_right (lt_irrefl a), filter_true_of_mem hlt]
+    exact congrArg (_ + ·) (sum_congr rfl fun i hi => by
+      rw [filter_insert, ite_eq_right (not_lt.mpr (hlt i hi).le)])
 
 /-- The restriction of a tuple to all coordinates carries the tuple's entropy. -/
 theorem entropy_map_restrict_univ [Fintype ι] (P : PMF (∀ i, α i)) :
@@ -126,18 +112,18 @@ theorem mul_entropy_le_sum_entropy_map_restrict [Finite ι] [DecidableEq ι] {J 
     LinearOrder.lift' (Fintype.equivFin ι) (Fintype.equivFin ι).injective
   let h (i : ι) := conditionalEntropy (P.map fun x => ((univ.filter (· < i)).restrict x, x i))
   calc (k : ℝ) * entropy P
-    _ = ∑ i, (k : ℝ) * h i := by
-      rw [← entropy_map_restrict_univ, entropy_map_restrict_eq_sum, mul_sum]
+      = ∑ i, (k : ℝ) * h i := by
+        rw [← entropy_map_restrict_univ, entropy_map_restrict_eq_sum, mul_sum]
     _ ≤ ∑ i, (#{j | i ∈ S j} : ℝ) * h i :=
-      sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (by exact_mod_cast hk i)
-        (conditionalEntropy_nonneg _)
+        sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (by exact_mod_cast hk i)
+          (conditionalEntropy_nonneg _)
     _ = ∑ j, ∑ i ∈ S j, h i := by
-      rw [sum_comm' (t' := univ) (s' := fun i => univ.filter fun j => i ∈ S j) (by simp)]
-      simp only [sum_const, nsmul_eq_mul]
+        simp only [← nsmul_eq_mul, ← sum_const]
+        exact sum_comm' (by simp)
     _ ≤ ∑ j, entropy (P.map (S j).restrict) := sum_le_sum fun j _ => by
-      rw [entropy_map_restrict_eq_sum]
-      exact sum_le_sum fun i _ =>
-        conditionalEntropy_map_restrict_le P (filter_subset_filter _ (subset_univ _)) i
+        rw [entropy_map_restrict_eq_sum]
+        exact sum_le_sum fun i _ =>
+          conditionalEntropy_map_restrict_le P (filter_subset_filter _ (subset_univ _)) i
 
 /-- **Han's inequality**: for `n` coordinates, `n - 1` times the entropy of the tuple is at most
 the sum of the entropies of the tuples with one coordinate deleted (the top step of
@@ -149,77 +135,44 @@ theorem sub_one_mul_entropy_le_sum_entropy_map_restrict_erase [Fintype ι] [Deci
   rcases Nat.eq_zero_or_pos (Fintype.card ι) with hcard | hcard
   · rw [hcard, Nat.cast_zero, zero_sub, neg_one_mul]
     exact (neg_nonpos.mpr (entropy_nonneg P)).trans (sum_nonneg fun _ _ => entropy_nonneg _)
-  have h := mul_entropy_le_sum_entropy_map_restrict P (fun i => univ.erase i)
-    (k := Fintype.card ι - 1) fun i => by
-      have hf : (univ.filter fun j => i ∈ univ.erase j) = univ.erase i := by
-        ext
-        simp [eq_comm]
-      rw [hf, card_erase_of_mem (mem_univ i), card_univ]
-  rwa [Nat.cast_sub hcard, Nat.cast_one] at h
+  simpa only [Nat.cast_sub hcard, Nat.cast_one] using
+    mul_entropy_le_sum_entropy_map_restrict P (fun i => univ.erase i) (k := Fintype.card ι - 1)
+      fun i => by
+        rw [show (univ.filter fun j => i ∈ univ.erase j) = univ.erase i from
+          Finset.ext fun j => by simp [eq_comm], card_erase_of_mem (mem_univ i), card_univ]
 
 private lemma sum_powersetCard_erase [Fintype ι] [DecidableEq ι] (f : Finset ι → ℝ) (k : ℕ) :
     ∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), ∑ j ∈ T, f (T.erase j) =
       ((Fintype.card ι - k : ℕ) : ℝ) *
         ∑ S ∈ (Finset.univ : Finset ι).powersetCard k, f S := by
-  have hsig : ∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), ∑ j ∈ T, f (T.erase j) =
-      ∑ x ∈ ((Finset.univ : Finset ι).powersetCard (k + 1)).sigma (fun T => T),
-        f (x.1.erase x.2) := by
-    rw [Finset.sum_sigma']
-  have hbij :
-      ∑ x ∈ ((Finset.univ : Finset ι).powersetCard (k + 1)).sigma (fun T => T),
-          f (x.1.erase x.2) =
-        ∑ y ∈ ((Finset.univ : Finset ι).powersetCard k).sigma (fun S => Finset.univ \ S),
-          f y.1 := by
-    refine Finset.sum_nbij' (fun p => ⟨p.1.erase p.2, p.2⟩) (fun q => ⟨insert q.2 q.1, q.2⟩)
-      ?_ ?_ ?_ ?_ (fun _ _ => rfl)
-    · rintro ⟨T, j⟩ hp
-      simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-        Finset.mem_sdiff, Finset.mem_univ, Finset.mem_erase, ne_eq, not_true_eq_false, false_and,
-        not_false_eq_true, and_true] at hp ⊢
-      rw [Finset.card_erase_of_mem hp.2]
-      omega
-    · rintro ⟨S, j⟩ hq
-      simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-        Finset.mem_sdiff, Finset.mem_univ] at hq ⊢
-      exact ⟨by rw [Finset.card_insert_of_notMem hq.2, hq.1], Finset.mem_insert_self j S⟩
-    · rintro ⟨T, j⟩ hp
-      simp only [Finset.mem_sigma] at hp
-      exact Sigma.ext (Finset.insert_erase hp.2) (heq_of_eq rfl)
-    · rintro ⟨S, j⟩ hq
-      simp only [Finset.mem_sigma, Finset.mem_sdiff] at hq
-      exact Sigma.ext (Finset.erase_insert hq.2.2) (heq_of_eq rfl)
-  have hsig2 :
-      ∑ y ∈ ((Finset.univ : Finset ι).powersetCard k).sigma (fun S => Finset.univ \ S),
-          f y.1 =
-        ∑ S ∈ (Finset.univ : Finset ι).powersetCard k, ∑ _j ∈ Finset.univ \ S, f S :=
-    (Finset.sum_sigma' (s := (Finset.univ : Finset ι).powersetCard k)
-      (t := fun S => Finset.univ \ S) (f := fun S _ => f S)).symm
-  rw [hsig, hbij, hsig2, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun S hS => ?_
-  have hcard : (Finset.univ \ S).card = Fintype.card ι - k := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ S), Finset.card_univ,
-      (Finset.mem_powersetCard.mp hS).2]
-  simp only [Finset.sum_const, hcard, nsmul_eq_mul]
+  calc ∑ T ∈ (univ : Finset ι).powersetCard (k + 1), ∑ j ∈ T, f (T.erase j)
+      = ∑ p ∈ ((univ : Finset ι).powersetCard (k + 1)).sigma id, f (p.1.erase p.2) :=
+        sum_sigma' _ _ _
+    _ = ∑ q ∈ ((univ : Finset ι).powersetCard k).sigma (univ \ ·), f q.1 :=
+        sum_nbij' (fun p => ⟨p.1.erase p.2, p.2⟩) (fun q => ⟨insert q.2 q.1, q.2⟩)
+          (fun ⟨T, j⟩ hp => by simp_all [card_erase_of_mem])
+          (fun ⟨S, j⟩ hq => by simp_all [card_insert_of_notMem])
+          (fun ⟨T, j⟩ hp => Sigma.ext (insert_erase (mem_sigma.1 hp).2) HEq.rfl)
+          (fun ⟨S, j⟩ hq => Sigma.ext (erase_insert (mem_sdiff.1 (mem_sigma.1 hq).2).2) HEq.rfl)
+          (fun _ _ => rfl)
+    _ = ∑ S ∈ (univ : Finset ι).powersetCard k, ∑ _j ∈ univ \ S, f S :=
+        (sum_sigma' ((univ : Finset ι).powersetCard k) (univ \ ·) fun S _ => f S).symm
+    _ = _ := by
+        rw [mul_sum]
+        exact sum_congr rfl fun S hS => by
+          simp [card_sdiff_of_subset, (mem_powersetCard.1 hS).2]
 
 private lemma han_term_le [Finite ι] [DecidableEq ι] (P : PMF (∀ i, α i)) {k : ℕ}
     {T : Finset ι} (hT : T.card = k + 1) :
     (k : ℝ) * entropy (P.map T.restrict) ≤ ∑ j ∈ T, entropy (P.map (T.erase j).restrict) := by
-  let Q : PMF (∀ i : ↥T, α i) := P.map T.restrict
-  have hhan := sub_one_mul_entropy_le_sum_entropy_map_restrict_erase Q
-  rw [Fintype.card_coe, hT, Nat.cast_add, Nat.cast_one, add_sub_cancel_right] at hhan
-  have hcongr (j : ↥T) :
-      entropy (Q.map (Finset.univ.erase j).restrict) =
-        entropy (P.map (T.erase j.val).restrict) := by
-    have hcomp : Q.map (Finset.univ.erase j).restrict =
-        P.map ((Finset.univ.erase j).restrict ∘ T.restrict) := by
-      rw [PMF.map_comp]
-    rw [hcomp]
-    refine entropy_map_eq_of_eq_iff P _ _ fun x y => ?_
-    simp only [Function.comp_apply, funext_iff, Finset.restrict, Subtype.forall, Finset.mem_erase,
-      Finset.mem_univ, and_true, ne_eq, Subtype.ext_iff]
+  have h := sub_one_mul_entropy_le_sum_entropy_map_restrict_erase (P.map T.restrict)
+  rw [Fintype.card_coe, hT, Nat.cast_add, Nat.cast_one, add_sub_cancel_right] at h
+  refine h.trans_eq <| (sum_congr rfl fun j _ => ?_).trans (sum_coe_sort T _)
+  rw [PMF.map_comp]
+  exact entropy_map_eq_of_eq_iff P _ _ fun x y => by
+    simp only [Function.comp_apply, funext_iff, Finset.restrict, Subtype.forall, mem_erase,
+      mem_univ, and_true, ne_eq, Subtype.ext_iff]
     exact ⟨fun h i ⟨hij, hiT⟩ => h i hiT hij, fun h i hiT hij => h i ⟨hij, hiT⟩⟩
-  simp_rw [hcongr] at hhan
-  rwa [← Finset.sum_coe_sort T fun j => entropy (P.map (T.erase j).restrict)]
 
 /-- **Full Han's inequality chain ([CoverThomas2006], Theorem 17.6.1):** for `1 ≤ k` and
 `k + 1 ≤ |ι|`, the average per-coordinate entropy over size-`(k + 1)` subsets is at most that
@@ -233,23 +186,17 @@ theorem han_chain_powersetCard [Fintype ι] {κ : ι → Type*} [∀ i, Finite (
         ((k : ℝ) * (Nat.choose (Fintype.card ι) k : ℝ)) := by
   classical
   have hsum_le :
-      (k : ℝ) * ∑ T ∈ (Finset.univ : Finset ι).powersetCard (k + 1), entropy (P.map T.restrict) ≤
+      (k : ℝ) * ∑ T ∈ (univ : Finset ι).powersetCard (k + 1), entropy (P.map T.restrict) ≤
         ((Fintype.card ι - k : ℕ) : ℝ) *
-          ∑ S ∈ (Finset.univ : Finset ι).powersetCard k, entropy (P.map S.restrict) := by
-    rw [Finset.mul_sum, ← sum_powersetCard_erase (fun A => entropy (P.map A.restrict)) k]
-    exact Finset.sum_le_sum fun T hT => han_term_le P (Finset.mem_powersetCard.mp hT).2
-  have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
-  have hnk_pos : (0 : ℝ) < (Fintype.card ι - k : ℕ) := by
-    exact_mod_cast (by omega : 0 < Fintype.card ι - k)
-  have hch_k : (0 : ℝ) < Nat.choose (Fintype.card ι) k := by
-    exact_mod_cast Nat.choose_pos (by omega : k ≤ Fintype.card ι)
-  have hid : (k + 1 : ℝ) * (Nat.choose (Fintype.card ι) (k + 1) : ℝ) =
-      ((Fintype.card ι - k : ℕ) : ℝ) * (Nat.choose (Fintype.card ι) k : ℝ) := by
-    have hnat : (k + 1) * Nat.choose (Fintype.card ι) (k + 1) =
-        (Fintype.card ι - k) * Nat.choose (Fintype.card ι) k := by
-      rw [mul_comm, Nat.choose_succ_right_eq, mul_comm]
-    exact_mod_cast hnat
-  rw [hid, div_le_div_iff₀ (mul_pos hnk_pos hch_k) (mul_pos hk_pos hch_k)]
+          ∑ S ∈ (univ : Finset ι).powersetCard k, entropy (P.map S.restrict) := by
+    rw [mul_sum, ← sum_powersetCard_erase (fun A => entropy (P.map A.restrict)) k]
+    exact sum_le_sum fun T hT => han_term_le P (mem_powersetCard.mp hT).2
+  have hch : (0 : ℝ) < Nat.choose (Fintype.card ι) k :=
+    Nat.cast_pos.2 (Nat.choose_pos (by omega))
+  rw [show (k + 1 : ℝ) * Nat.choose (Fintype.card ι) (k + 1) =
+        (Fintype.card ι - k : ℕ) * Nat.choose (Fintype.card ι) k by
+      exact_mod_cast (show (k + 1) * _ = _ by rw [mul_comm, Nat.choose_succ_right_eq, mul_comm]),
+    div_le_div_iff₀ (mul_pos (Nat.cast_pos.2 (by omega)) hch) (mul_pos (Nat.cast_pos.2 hk) hch)]
   nlinarith
 
 /-- **Subadditivity of entropy**: the entropy of a tuple is at most the sum of the entropies of
@@ -257,21 +204,11 @@ its coordinates ([CoverThomas2006], Theorem 2.6.6). -/
 theorem entropy_le_sum_entropy_map_eval [Fintype ι] (P : PMF (∀ i, α i)) :
     entropy P ≤ ∑ i, entropy (P.map fun x => x i) := by
   classical
-  have h := mul_entropy_le_sum_entropy_map_restrict P (fun i => {i}) (k := 1) fun i => by
-    have hf : (univ.filter fun j => i ∈ ({j} : Finset ι)) = {i} := by
-      ext
-      simp [eq_comm]
-    rw [hf, card_singleton]
+  have h := mul_entropy_le_sum_entropy_map_restrict P (fun i => {i}) (k := 1) fun i =>
+    one_le_card.2 ⟨i, by simp⟩
   have heval (i : ι) :
-      entropy (P.map ({i} : Finset ι).restrict) = entropy (P.map fun x => x i) := by
-    have hmap : P.map (fun x => x i) =
-        (P.map ({i} : Finset ι).restrict).map (fun y => y ⟨i, mem_singleton_self i⟩) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [hmap]
-    refine (entropy_map_of_injective _ fun _ _ hyz => funext fun ⟨_, hj⟩ => ?_).symm
-    obtain rfl := mem_singleton.mp hj
-    exact hyz
+      entropy (P.map ({i} : Finset ι).restrict) = entropy (P.map fun x => x i) :=
+    entropy_map_eq_of_eq_iff P _ _ fun x y => by simp [funext_iff, Finset.restrict]
   simpa only [Nat.cast_one, one_mul, heval] using h
 
 end Cslib.Probability.PMF

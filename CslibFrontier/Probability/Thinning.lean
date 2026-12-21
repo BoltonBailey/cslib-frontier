@@ -14,9 +14,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.MonotoneCoupling
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Stochastic domination after independent thinning
@@ -101,26 +99,18 @@ private theorem retain_subset_of_kernel_ne_zero {t p : ℝ} {j : Finset ι} {x w
     (h : kernel t p j x w ≠ 0) : retain j x ⊆ univ.filter (fun i => w i) := by
   intro i hi
   obtain ⟨hij, hxi⟩ := mem_filter.mp hi
-  refine mem_filter.mpr ⟨mem_univ _, ?_⟩
-  by_contra hwi
-  exact h (prod_eq_zero hij (by simp [coordinateKernel, hxi, Bool.eq_false_of_not_eq_true hwi]))
+  exact mem_filter.mpr ⟨mem_univ _, Bool.eq_true_of_not_eq_false fun hwi =>
+    h (prod_eq_zero hij (by simp [coordinateKernel, hxi, hwi]))⟩
 
 /-- The product kernel has total target average one, although it may take negative values. -/
 private theorem kernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (x : ι → Bool) :
     BitString.bernoulliAverage p (kernel t p j x) = 1 := by
-  change BitString.bernoulliAverage p (fun w => kernel t p j x w) = 1
-  conv_lhs =>
-    arg 2
-    ext w
-    rw [kernel, ← Fintype.prod_ite_mem]
-  rw [BitString.bernoulliAverage_prod p (fun i b =>
-    if i ∈ j then coordinateKernel t p (x i) b else 1)]
-  apply prod_eq_one
-  intro i _
-  by_cases hi : i ∈ j
-  · simpa only [hi, ite_true] using coordinateKernel_average ht hp (x i)
-  · simp [hi]
+  rw [show kernel t p j x = fun w => ∏ i, if i ∈ j then coordinateKernel t p (x i) (w i) else 1
+    from funext fun _ => (Fintype.prod_ite_mem j _).symm,
+    BitString.bernoulliAverage_prod p fun i b => if i ∈ j then coordinateKernel t p (x i) b else 1]
+  exact prod_eq_one fun i _ => by
+    split_ifs <;> [exact coordinateKernel_average ht hp (x i); ring]
 
 /-- Apply the signed kernel to a real score on sets. -/
 @[expose] noncomputable def lift (t p : ℝ) (j : Finset ι)
@@ -131,15 +121,11 @@ private theorem kernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
 private theorem lift_indicator_eq_one {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     {U : Set (Finset ι)} (hU : IsUpperSet U) {j : Finset ι} {x : ι → Bool}
     (hx : retain j x ∈ U) : lift t p j (U.indicator 1) x = 1 := by
-  have hf (w : ι → Bool) :
-      kernel t p j x w * U.indicator (1 : Finset ι → ℝ) (univ.filter fun i => w i) =
-        kernel t p j x w := by
-    by_cases hk : kernel t p j x w = 0
-    · simp [hk]
-    · rw [Set.indicator_of_mem (hU (retain_subset_of_kernel_ne_zero hk) hx)]
-      simp
-  simp only [lift, hf]
-  exact kernel_average ht hp j x
+  rw [lift, ← kernel_average ht hp j x]
+  refine congrArg _ (funext fun w => ?_)
+  by_cases hk : kernel t p j x w = 0
+  · simp [hk]
+  · simp [Set.indicator_of_mem (hU (retain_subset_of_kernel_ne_zero hk) hx)]
 
 /-- **Pointwise square majorant**, Lemma 3.1 of [FangWang2026]. No positivity of the
 signed kernel is required. -/
@@ -147,10 +133,8 @@ theorem indicator_retain_le_lift_sq {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     {U : Set (Finset ι)} (hU : IsUpperSet U) (j : Finset ι) (x : ι → Bool) :
     U.indicator (1 : Finset ι → ℝ) (retain j x) ≤ lift t p j (U.indicator 1) x ^ 2 := by
   by_cases hx : retain j x ∈ U
-  · rw [Set.indicator_of_mem hx, lift_indicator_eq_one ht hp hU hx]
-    norm_num
-  · rw [Set.indicator_of_notMem hx]
-    exact sq_nonneg _
+  · simp [hx, lift_indicator_eq_one ht hp hU hx]
+  · simp [hx, sq_nonneg]
 
 /-- The unnormalized centered product on a set of coordinates. -/
 private noncomputable def centeredProduct (p : ℝ) (s : Finset ι) (x : ι → Bool) : ℝ :=
@@ -162,34 +146,28 @@ private theorem centeredProduct_eq_scaled_chi {p : ℝ} (hp : 0 < p) (hp' : p < 
     centeredProduct p s x = (-√(p * (1 - p))) ^ s.card * BitString.biasedChi p s x := by
   have hn : √(p * (1 - p)) ≠ 0 := (Real.sqrt_pos.2 (mul_pos hp (sub_pos.2 hp'))).ne'
   rw [← prod_const, BitString.biasedChi, ← prod_mul_distrib]
-  apply prod_congr rfl
-  intro i _
+  refine prod_congr rfl fun i _ => ?_
   cases x i <;>
     simp only [BitString.biasedBasis, BitString.biasedStd, BitString.signVal_false,
       BitString.signVal_true, ite_true, Bool.false_eq_true, ite_false] <;> field_simp <;> ring
 
-private theorem centeredProduct_orthogonal {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1)
-    (s r : Finset ι) :
+private theorem centeredProduct_orthogonal {p : ℝ} (s r : Finset ι) :
     BitString.bernoulliAverage p (fun x => centeredProduct p s x * centeredProduct p r x) =
       if s = r then (p * (1 - p)) ^ s.card else 0 := by
-  rcases eq_or_lt_of_le hp with rfl | hp
-  · rw [BitString.bernoulliAverage_zero]
-    by_cases hs : s = ∅ <;> by_cases hr : r = ∅ <;>
-      simp_all [centeredProduct, zero_pow]
-  · simp_rw [centeredProduct_eq_scaled_chi hp hp']
-    rw [show (fun x => ((-√(p * (1 - p))) ^ s.card * BitString.biasedChi p s x) *
-          ((-√(p * (1 - p))) ^ r.card * BitString.biasedChi p r x)) =
-        (fun x => ((-√(p * (1 - p))) ^ s.card * (-√(p * (1 - p))) ^ r.card) *
-          (BitString.biasedChi p s x * BitString.biasedChi p r x)) from by
-          funext x
-          ring,
-      BitString.bernoulliAverage_const_mul,
-      BitString.bernoulliAverage_biasedChi_mul_biasedChi hp hp']
-    split_ifs with h
-    · subst r
-      rw [mul_one, ← mul_pow, ← pow_two, neg_sq,
-        Real.sq_sqrt (mul_nonneg hp.le (sub_nonneg.2 hp'.le))]
-    · exact mul_zero _
+  let g (t : Finset ι) (i : ι) (b : Bool) : ℝ := if i ∈ t then if b then 1 - p else -p else 1
+  rw [show (fun x => centeredProduct p s x * centeredProduct p r x) = fun x =>
+      ∏ i, g s i (x i) * g r i (x i) from funext fun _ => by
+      rw [centeredProduct, centeredProduct, ← Fintype.prod_ite_mem s, ← Fintype.prod_ite_mem r,
+        ← prod_mul_distrib],
+    BitString.bernoulliAverage_prod p fun i b => g s i b * g r i b]
+  simp only [g, Bool.false_eq_true, ↓reduceIte]
+  split_ifs with h
+  · subst h
+    conv_rhs => rw [← prod_const, ← Fintype.prod_ite_mem]
+    exact prod_congr rfl fun i _ => by split_ifs <;> ring
+  · obtain ⟨i, hi⟩ : ∃ i, ¬(i ∈ s ↔ i ∈ r) := by simpa [Finset.ext_iff] using h
+    refine prod_eq_zero (mem_univ i) ?_
+    by_cases hs : i ∈ s <;> simp [hs, ← not_iff.1 hi] <;> ring
 
 /-- Biased, unnormalized Fourier coefficients. -/
 private noncomputable def centeredCoefficient (p : ℝ) (f : Finset ι → ℝ)
@@ -210,12 +188,9 @@ private theorem kernel_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (x w : ι → Bool) :
     kernel t p j x w = ∑ s ∈ j.powerset,
       (1 / (p * (1 - t))) ^ s.card * centeredProduct t s x * centeredProduct p s w := by
-  simp only [kernel, coordinateKernel_eq_centered ht hp]
-  rw [prod_one_add]
-  apply sum_congr rfl
-  intro s hs
-  simp only [div_eq_mul_inv, mul_comm _ ((p * (1 - t))⁻¹),
-    prod_mul_distrib, prod_const, centeredProduct]
+  simp only [kernel, coordinateKernel_eq_centered ht hp, prod_one_add]
+  refine sum_congr rfl fun s _ => ?_
+  simp only [div_eq_mul_inv, prod_mul_distrib, prod_const, centeredProduct]
   ring
 
 /-- The lifted function has the biased centered-product expansion. -/
@@ -223,59 +198,35 @@ private theorem lift_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (f : Finset ι → ℝ) (x : ι → Bool) :
     lift t p j f x = ∑ s ∈ j.powerset,
       (1 / (p * (1 - t))) ^ s.card * centeredCoefficient p f s * centeredProduct t s x := by
-  simp only [lift, kernel_eq_sum ht hp, sum_mul]
-  rw [BitString.bernoulliAverage_sum]
-  apply sum_congr rfl
-  intro s hs
-  unfold centeredCoefficient
-  conv_rhs => rw [mul_right_comm, ← BitString.bernoulliAverage_const_mul]
-  congr 1
-  funext w
-  ring
-
+  simp only [lift, kernel_eq_sum ht hp, sum_mul, BitString.bernoulliAverage_sum]
+  refine sum_congr rfl fun s _ => ?_
+  rw [centeredCoefficient, mul_right_comm, ← BitString.bernoulliAverage_const_mul]
+  exact congrArg _ (funext fun _ => by ring)
 
 /-- Orthogonality computes the second moment of a finite centered expansion. -/
-private theorem bernoulliAverage_centered_sum_sq {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1)
+private theorem bernoulliAverage_centered_sum_sq {p : ℝ}
     (j : Finset ι) (c : Finset ι → ℝ) :
     BitString.bernoulliAverage p (fun x =>
       (∑ s ∈ j.powerset, c s * centeredProduct p s x) ^ 2) =
       ∑ s ∈ j.powerset, c s ^ 2 * (p * (1 - p)) ^ s.card := by
-  have hexpand (x : ι → Bool) :
-      (∑ s ∈ j.powerset, c s * centeredProduct p s x) ^ 2 =
-      ∑ s ∈ j.powerset, ∑ r ∈ j.powerset,
-        (c s * c r) * (centeredProduct p s x * centeredProduct p r x) := by
-    simp only [pow_two, sum_mul, mul_sum]
-    apply sum_congr rfl
-    intro s hs
-    apply sum_congr rfl
-    intro r hr
-    ring
-  simp_rw [hexpand, BitString.bernoulliAverage_sum,
-    BitString.bernoulliAverage_const_mul, centeredProduct_orthogonal hp hp']
-  apply sum_congr rfl
-  intro s hs
-  simp only [mul_ite, mul_zero, sum_ite_eq, hs, ite_true, pow_two]
+  simp only [sq, sum_mul, mul_sum, BitString.bernoulliAverage_sum,
+    show ∀ (a b c d : ℝ), a * b * (c * d) = (a * c) * (b * d) from fun _ _ _ _ => by ring,
+    BitString.bernoulliAverage_const_mul, centeredProduct_orthogonal]
+  exact sum_congr rfl fun s hs => by simp [hs]
 
 /-- The squared norm of the lifted score, the unnormalized form of Lemma 3.2. -/
-private theorem bernoulliAverage_lift_sq {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1) (hp : p ≠ 0)
+private theorem bernoulliAverage_lift_sq {t p : ℝ} (ht' : t < 1) (hp : p ≠ 0)
     (j : Finset ι) (f : Finset ι → ℝ) :
     BitString.bernoulliAverage t (fun x => lift t p j f x ^ 2) =
       ∑ s ∈ j.powerset,
         centeredCoefficient p f s ^ 2 * (t / (p ^ 2 * (1 - t))) ^ s.card := by
   simp_rw [lift_eq_sum ht'.ne hp]
-  rw [bernoulliAverage_centered_sum_sq ht ht']
-  apply sum_congr rfl
-  intro s hs
-  have he : (1 / (p * (1 - t))) ^ 2 * (t * (1 - t)) =
-      t / (p ^ 2 * (1 - t)) := by
-    have ht₀ : 1 - t ≠ 0 := sub_ne_zero.mpr ht'.ne'
-    field_simp
-  rw [mul_pow, pow_right_comm _ s.card 2]
-  calc
-    _ = centeredCoefficient p f s ^ 2 *
-        (((1 / (p * (1 - t))) ^ 2) ^ s.card * (t * (1 - t)) ^ s.card) := by ring
-    _ = _ := by rw [← mul_pow, he]
-
+  rw [bernoulliAverage_centered_sum_sq]
+  refine sum_congr rfl fun s _ => ?_
+  have ht₀ : 1 - t ≠ 0 := sub_ne_zero.mpr ht'.ne'
+  rw [mul_pow, pow_right_comm _ s.card 2, mul_comm (_ ^ s.card), mul_assoc, ← mul_pow]
+  congr 2
+  field_simp
 
 private theorem centered_parseval {p : ℝ} (hp : 0 < p) (hp' : p < 1)
     (f : Finset ι → ℝ) :
@@ -284,17 +235,12 @@ private theorem centered_parseval {p : ℝ} (hp : 0 < p) (hp' : p < 1)
       BitString.bernoulliAverage p (fun x => f (univ.filter fun i => x i) ^ 2) := by
   have hv : 0 < p * (1 - p) := mul_pos hp (sub_pos.2 hp')
   rw [BitString.bernoulliAverage_sq_eq_sum_biasedFourierCoeff_sq hp hp']
-  apply sum_congr rfl
-  intro s _
-  have hscale : centeredCoefficient p f s =
-      (-√(p * (1 - p))) ^ s.card *
-        BitString.biasedFourierCoeff p (fun x => f (univ.filter fun i => x i)) s := by
-    unfold centeredCoefficient BitString.biasedFourierCoeff
-    simp_rw [centeredProduct_eq_scaled_chi hp hp', ← mul_left_comm ((-√(p * (1 - p))) ^ s.card),
-      BitString.bernoulliAverage_const_mul]
-  rw [hscale, mul_pow, pow_right_comm _ s.card 2,
-    neg_sq, Real.sq_sqrt hv.le, mul_comm _ (_ ^ 2), mul_assoc, ← mul_pow,
-    mul_one_div_cancel hv.ne', one_pow, mul_one]
+  refine sum_congr rfl fun s _ => ?_
+  simp only [centeredCoefficient, BitString.biasedFourierCoeff,
+    centeredProduct_eq_scaled_chi hp hp', ← mul_left_comm ((-√(p * (1 - p))) ^ s.card),
+    BitString.bernoulliAverage_const_mul]
+  rw [mul_pow, pow_right_comm _ s.card 2, neg_sq, Real.sq_sqrt hv.le, mul_right_comm, ← mul_pow,
+    mul_one_div_cancel hv.ne', one_pow, one_mul]
 
 /-- The positive coefficient majorant of Proposition 3.3. -/
 private theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
@@ -302,9 +248,8 @@ private theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤
     BitString.bernoulliAverage t (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x)) ≤
       ∑ s ∈ j.powerset, centeredCoefficient p (U.indicator 1) s ^ 2 *
         (t / (p ^ 2 * (1 - t))) ^ s.card := by
-  rw [← bernoulliAverage_lift_sq ht ht' hp]
+  rw [← bernoulliAverage_lift_sq ht' hp]
   exact BitString.bernoulliAverage_mono ht ht'.le (indicator_retain_le_lift_sq ht'.ne hp hU j)
-
 
 /-- **Domination after thinning**, the upper-event formulation of Theorem 1.2 of
 [FangWang2026]. The parent weights may even form a subprobability law: the spread hypothesis
@@ -322,43 +267,29 @@ theorem thinning_le_bernoulli {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
   let a := t / (p ^ 2 * (1 - t))
   let b := 1 / (p * (1 - p))
   let c (s : Finset ι) := centeredCoefficient p (U.indicator 1) s ^ 2 * a ^ s.card
-  have ha : 0 ≤ a := div_nonneg ht (mul_nonneg (sq_nonneg p) (by linarith))
-  have hc (s : Finset ι) : 0 ≤ c s := mul_nonneg (sq_nonneg _) (pow_nonneg ha _)
+  have ht1 : 0 < 1 - t := sub_pos.2 ht'
+  have hp1 : 0 < 1 - p := sub_pos.2 hp'
   have hab : a * q ≤ b := by
-    dsimp [a, b]
-    rw [div_mul_eq_mul_div]
-    apply (div_le_div_iff₀ (mul_pos (sq_pos_of_pos hp) (by linarith))
-      (mul_pos hp (by linarith))).mpr
+    rw [div_mul_eq_mul_div, div_le_div_iff₀ (by positivity) (by positivity)]
     nlinarith [mul_le_mul_of_nonneg_left hcond hp.le]
-  have hexchange :
-      (∑ j : Finset ι, μ j * ∑ s ∈ j.powerset, c s) =
-      ∑ s : Finset ι, c s * ∑ j : Finset ι, if s ⊆ j then μ j else 0 := by
-    simp_rw [← Finset.filter_subset_univ, sum_filter, mul_sum, mul_ite, mul_zero]
-    rw [sum_comm]
-    simp only [mul_comm]
-  calc
-    _ ≤ ∑ j : Finset ι, μ j * ∑ s ∈ j.powerset, c s := by
-      apply sum_le_sum
-      intro j hj
-      exact mul_le_mul_of_nonneg_left
-        (bernoulliAverage_indicator_retain_le_sum ht ht' hp.ne' hU j) (hμ j)
-    _ = ∑ s : Finset ι, c s * ∑ j : Finset ι, if s ⊆ j then μ j else 0 := hexchange
-    _ ≤ ∑ s : Finset ι, c s * q ^ s.card := by
-      exact sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hspread s) (hc s)
-    _ ≤ ∑ s : Finset ι, centeredCoefficient p (U.indicator 1) s ^ 2 * b ^ s.card := by
-      apply sum_le_sum
-      intro s hs
-      change (centeredCoefficient p (U.indicator 1) s ^ 2 * a ^ s.card) * q ^ s.card ≤ _
-      rw [mul_assoc, ← mul_pow]
-      exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (mul_nonneg ha hq) hab _)
-        (sq_nonneg _)
-    _ = BitString.bernoulliAverage p (fun w =>
-        U.indicator (1 : Finset ι → ℝ) (univ.filter fun i => w i)) := by
-      rw [centered_parseval hp hp']
-      congr 1
-      funext w
-      by_cases hw : (univ.filter fun i => w i) ∈ U <;> simp [hw]
-
+  calc _ ≤ ∑ j : Finset ι, μ j * ∑ s ∈ j.powerset, c s :=
+        sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
+          (bernoulliAverage_indicator_retain_le_sum ht ht' hp.ne' hU j) (hμ j)
+    _ = ∑ s : Finset ι, c s * ∑ j : Finset ι, if s ⊆ j then μ j else 0 := by
+        simp_rw [← Finset.filter_subset_univ, sum_filter, mul_sum, mul_ite, mul_zero]
+        rw [sum_comm]
+        simp only [mul_comm]
+    _ ≤ ∑ s : Finset ι, centeredCoefficient p (U.indicator 1) s ^ 2 * b ^ s.card :=
+        sum_le_sum fun s _ =>
+          (mul_le_mul_of_nonneg_left (hspread s) (by positivity)).trans <| by
+            rw [show c s * q ^ s.card =
+                centeredCoefficient p (U.indicator 1) s ^ 2 * (a * q) ^ s.card
+              by simp only [c, mul_assoc, mul_pow]]
+            gcongr
+    _ = _ := by
+        rw [centered_parseval hp hp']
+        exact congrArg _ (funext fun w => by
+          by_cases hw : (univ.filter fun i => w i) ∈ U <;> simp [hw])
 
 /-- The probability-law specialization of `thinning_le_bernoulli`. Both expectations use
 ordinary finite PMF probabilities; no assumption about the parent coordinates being independent
@@ -378,18 +309,14 @@ theorem pmf_thinning_le_bernoulli {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
 /-- The squared alpha threshold implies the density inequality at `t = α, q = α * p`. -/
 private theorem alpha_density_condition {α p : ℝ} (hαsq : α ^ 2 ≤ 1 - α) (hp : 0 ≤ p) :
     α * (α * p) * (1 - p) ≤ p * (1 - α) := by
-  have hbound : α ^ 2 * (1 - p) ≤ 1 - α := by
-    nlinarith [mul_nonneg hp (sq_nonneg α)]
-  nlinarith [mul_le_mul_of_nonneg_left hbound hp]
+  nlinarith [mul_nonneg hp (sq_nonneg α), mul_le_mul_of_nonneg_left hαsq hp]
 
 /-- Fang and Wang's Corollary 1.3, STOC submission 1278, PDF p. 2, gives Talagrand's
 thinning assertion at every `α` within the golden-ratio threshold. -/
 theorem conjecture78At_of_alpha_sq_le {α : ℝ} (hα : 0 ≤ α)
-    (hαsq : α ^ 2 ≤ 1 - α) : Spread.Conjecture78At α := by
-  intro n p hp hp' ν hν A hA
-  have hα' : α < 1 := by nlinarith [sq_nonneg (α - 1)]
-  exact pmf_thinning_le_bernoulli hα hα' hp hp' (mul_nonneg hα hp.le)
-    (alpha_density_condition hαsq hp.le) ν hν hA
+    (hαsq : α ^ 2 ≤ 1 - α) : Spread.Conjecture78At α :=
+  fun _ _ hp hp' ν hν _ hA => pmf_thinning_le_bernoulli hα (by nlinarith [sq_nonneg (α - 1)])
+    hp hp' (mul_nonneg hα hp.le) (alpha_density_condition hαsq hp.le) ν hν hA
 
 /-! ### Actual laws and containing couplings -/
 
@@ -426,8 +353,7 @@ theorem exists_thinning_coupling {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
         (bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩) ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   classical
-  apply PMF.exists_monotone_coupling
-  intro U hU
+  refine PMF.exists_monotone_coupling fun U hU => ?_
   rw [← ENNReal.toReal_le_toReal (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _),
     PMF.toOuterMeasure_toReal_eq_sum_ite, PMF.toOuterMeasure_toReal_eq_sum_ite]
   change (∑ j, (thin μ t ht ht'.le j).toReal * U.indicator (1 : Finset ι → ℝ) j) ≤
@@ -447,8 +373,7 @@ theorem exists_thinning_coupling_explicit_density {t q : ℝ} (ht : 0 < t) (ht' 
   have hd : 0 < 1 - t + t * q := by positivity
   have hp := div_pos (mul_pos ht hq) hd
   have hp' : t * q / (1 - t + t * q) < 1 := (div_lt_one hd).mpr (by linarith)
-  refine ⟨hp.le, hp'.le, ?_⟩
-  apply exists_thinning_coupling ht.le ht' hp hp' hq.le _ μ hspread
+  refine ⟨hp.le, hp'.le, exists_thinning_coupling ht.le ht' hp hp' hq.le ?_ μ hspread⟩
   field_simp
   nlinarith
 
@@ -461,9 +386,8 @@ theorem exists_thinning_coupling_of_alpha {α p : ℝ} (hα : 0 ≤ α)
     ∃ γ : PMF (Finset ι × Finset ι),
       PMF.IsCoupling γ (thin μ α hα (by linarith [sq_nonneg α]))
         (bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩) ∧
-      ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
-  have hα' : α < 1 := by nlinarith [sq_nonneg (α - 1)]
-  exact exists_thinning_coupling hα hα' hp hp' (mul_nonneg hα hp.le)
+      ∀ z ∈ γ.support, z.1 ⊆ z.2 :=
+  exists_thinning_coupling hα (by nlinarith [sq_nonneg (α - 1)]) hp hp' (mul_nonneg hα hp.le)
     (alpha_density_condition hαsq hp.le) μ hspread
 
 end Cslib.Probability.Thinning

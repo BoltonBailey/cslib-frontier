@@ -9,14 +9,8 @@ module
 public import CslibFrontier.Probability.AlmostEntropicCone
 public import Mathlib.GroupTheory.Index
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.GroupTheory.SpecificGroups.Alternating
-import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Subspace-Rank Cones, Group-Characterizable Entropy, and the $S_5$ Ingleton Obstruction
@@ -88,27 +82,19 @@ section SubspaceRank
 @[simp] theorem subspaceRankVec_singleton {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
     [Module F V] (W : Fin n → Submodule F V) (a : Fin n) :
     subspaceRankVec W {a} = (Module.finrank F ↥(W a) : ℝ) := by
-  unfold subspaceRankVec
-  have h : (⨆ i ∈ ({a} : Finset (Fin n)), W i) = W a := by simp
-  rw [h]
+  rw [subspaceRankVec, Finset.iSup_singleton]
 
 /-- Evaluation of `subspaceRankVec` on a pair `{a, b}`. -/
 @[simp] theorem subspaceRankVec_pair {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
     [Module F V] (W : Fin n → Submodule F V) (a b : Fin n) :
     subspaceRankVec W {a, b} = (Module.finrank F ↥(W a ⊔ W b) : ℝ) := by
-  unfold subspaceRankVec
-  have h : (⨆ i ∈ ({a, b} : Finset (Fin n)), W i) = W a ⊔ W b := by
-    rw [Finset.iSup_insert, Finset.iSup_singleton]
-  rw [h]
+  rw [subspaceRankVec, Finset.iSup_insert, Finset.iSup_singleton]
 
 /-- Evaluation of `subspaceRankVec` on a triple `{a, b, c}`. -/
 @[simp] theorem subspaceRankVec_triple {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
     [Module F V] (W : Fin n → Submodule F V) (a b c : Fin n) :
     subspaceRankVec W {a, b, c} = (Module.finrank F ↥(W a ⊔ W b ⊔ W c) : ℝ) := by
-  unfold subspaceRankVec
-  have h : (⨆ i ∈ ({a, b, c} : Finset (Fin n)), W i) = W a ⊔ W b ⊔ W c := by
-    rw [Finset.iSup_insert, Finset.iSup_insert, Finset.iSup_singleton, sup_assoc]
-  rw [h]
+  rw [subspaceRankVec, Finset.iSup_insert, Finset.iSup_insert, Finset.iSup_singleton, sup_assoc]
 
 /-- Submodularity bound for any subspace `U ≤ A ⊓ B` of a finite-dimensional vector space:
 `finrank F U + finrank F (A ⊔ B) ≤ finrank F A + finrank F B`. -/
@@ -116,31 +102,19 @@ theorem finrank_le_of_le_inf {F V : Type*} [DivisionRing F] [AddCommGroup V] [Mo
     [FiniteDimensional F V] {U A B : Submodule F V} (hU : U ≤ A ⊓ B) :
     Module.finrank F ↥U + Module.finrank F ↥(A ⊔ B) ≤
       Module.finrank F ↥A + Module.finrank F ↥B := by
-  have h1 := Submodule.finrank_mono hU
-  have h2 := Submodule.finrank_sup_add_finrank_inf_eq A B
-  omega
+  linarith [Submodule.finrank_mono hU, Submodule.finrank_sup_add_finrank_inf_eq A B]
 
 /-- Every subspace-rank vector over a finite-dimensional vector space is a Shannon polymatroid. -/
 theorem subspaceRankVec_isPolymatroid {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
     [Module F V] [FiniteDimensional F V] (W : Fin n → Submodule F V) :
     IsPolymatroid (subspaceRankVec W) where
-  empty_eq := by
-    unfold subspaceRankVec
-    have hbot : (⨆ i ∈ (∅ : Finset (Fin n)), W i) = ⊥ := by simp
-    rw [hbot]
-    simp
-  mono hST := by
-    unfold subspaceRankVec
-    exact Nat.cast_le.mpr (Submodule.finrank_mono (iSup₂_le fun i hi => le_biSup W (hST hi)))
+  empty_eq := by simp [subspaceRankVec]
+  mono hST := Nat.cast_le.mpr <| Submodule.finrank_mono (iSup₂_le fun _ hi => le_biSup W (hST hi))
   submod S T := by
     unfold subspaceRankVec
-    rw [Finset.iSup_union]
-    have hle : (⨆ i ∈ S ∩ T, W i) ≤ (⨆ i ∈ S, W i) ⊓ (⨆ i ∈ T, W i) :=
-      iSup₂_le fun i hi =>
-        le_inf (le_biSup W (Finset.mem_inter.mp hi).1) (le_biSup W (Finset.mem_inter.mp hi).2)
-    have hnat := finrank_le_of_le_inf hle
-    rw [add_comm] at hnat
-    exact_mod_cast hnat
+    rw [Finset.iSup_union, ← Nat.cast_add, ← Nat.cast_add]
+    exact Nat.cast_le.mpr <| Nat.add_comm .. ▸ finrank_le_of_le_inf (iSup₂_le fun _ hi =>
+      le_inf (le_biSup W (Finset.mem_inter.mp hi).1) (le_biSup W (Finset.mem_inter.mp hi).2))
 
 /-- **Ingleton's inequality for four subspaces over any division ring** ([Ingleton1971]; consulted
 via [Kinser2011], `arXiv:0905.1519v3`, §1.2, eq. (1), p. 2):
@@ -154,22 +128,18 @@ theorem ingleton_ineq_of_subspace_rank {F V : Type*} [DivisionRing F] [AddCommGr
       Module.finrank F ↥(V₂ ⊔ V₃) + Module.finrank F ↥(V₂ ⊔ V₄) := by
   let A : Submodule F V := (V₁ ⊔ V₃) ⊓ (V₂ ⊔ V₃)
   let B : Submodule F V := (V₁ ⊔ V₄) ⊓ (V₂ ⊔ V₄)
-  have h3_le : V₃ ≤ A := le_inf le_sup_right le_sup_right
-  have h4_le : V₄ ≤ B := le_inf le_sup_right le_sup_right
-  have h12_le_A : V₁ ⊓ V₂ ≤ A :=
-    le_inf (inf_le_left.trans le_sup_left) (inf_le_right.trans le_sup_left)
-  have h12_le_B : V₁ ⊓ V₂ ≤ B :=
-    le_inf (inf_le_left.trans le_sup_left) (inf_le_right.trans le_sup_left)
-  have h34_le : Module.finrank F ↥(V₃ ⊔ V₄) ≤ Module.finrank F ↥(A ⊔ B) :=
-    Submodule.finrank_mono (sup_le (h3_le.trans le_sup_left) (h4_le.trans le_sup_right))
-  have hAB := finrank_le_of_le_inf (le_inf h12_le_A h12_le_B)
-  have hA := finrank_le_of_le_inf (le_rfl : A ≤ (V₁ ⊔ V₃) ⊓ (V₂ ⊔ V₃))
-  have hB := finrank_le_of_le_inf (le_rfl : B ≤ (V₁ ⊔ V₄) ⊓ (V₂ ⊔ V₄))
+  have h34 := Submodule.finrank_mono
+    (sup_le ((le_inf le_sup_right le_sup_right : V₃ ≤ A).trans le_sup_left)
+      ((le_inf le_sup_right le_sup_right : V₄ ≤ B).trans le_sup_right))
+  have hAB := finrank_le_of_le_inf
+    (le_inf (le_inf (inf_le_left.trans le_sup_left) (inf_le_right.trans le_sup_left) : V₁ ⊓ V₂ ≤ A)
+      (le_inf (inf_le_left.trans le_sup_left) (inf_le_right.trans le_sup_left) : V₁ ⊓ V₂ ≤ B))
+  have hA := (show (V₁ ⊔ V₃) ⊔ (V₂ ⊔ V₃) = V₁ ⊔ V₂ ⊔ V₃ by ac_nf) ▸
+    finrank_le_of_le_inf (le_rfl : A ≤ _)
+  have hB := (show (V₁ ⊔ V₄) ⊔ (V₂ ⊔ V₄) = V₁ ⊔ V₂ ⊔ V₄ by ac_nf) ▸
+    finrank_le_of_le_inf (le_rfl : B ≤ _)
   have h12 := Submodule.finrank_sup_add_finrank_inf_eq V₁ V₂
-  have hsup3 : (V₁ ⊔ V₃) ⊔ (V₂ ⊔ V₃) = V₁ ⊔ V₂ ⊔ V₃ := by ac_nf
-  have hsup4 : (V₁ ⊔ V₄) ⊔ (V₂ ⊔ V₄) = V₁ ⊔ V₂ ⊔ V₄ := by ac_nf
-  rw [hsup3] at hA
-  rw [hsup4] at hB
+  dsimp only [A, B] at hA hB
   omega
 
 /-- Every `subspaceRankVec W` over a finite-dimensional vector space over a division ring `F`
@@ -179,27 +149,11 @@ theorem ingleton_ineq_subspaceRankVec {n : ℕ} {F V : Type*} [DivisionRing F] [
     [Module F V] [FiniteDimensional F V] (W : Fin n → Submodule F V)
     (A B C D : Finset (Fin n)) :
     0 ≤ ingletonExpr (subspaceRankVec W) C D A B := by
-  let V₁ : Submodule F V := ⨆ i ∈ C, W i
-  let V₂ : Submodule F V := ⨆ i ∈ D, W i
-  let V₃ : Submodule F V := ⨆ i ∈ A, W i
-  let V₄ : Submodule F V := ⨆ i ∈ B, W i
-  have hingR :
-      (Module.finrank F ↥V₁ : ℝ) + (Module.finrank F ↥V₂ : ℝ) +
-        (Module.finrank F ↥(V₃ ⊔ V₄) : ℝ) + (Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₃) : ℝ) +
-        (Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₄) : ℝ) ≤
-      (Module.finrank F ↥(V₁ ⊔ V₂) : ℝ) + (Module.finrank F ↥(V₁ ⊔ V₃) : ℝ) +
-        (Module.finrank F ↥(V₁ ⊔ V₄) : ℝ) + (Module.finrank F ↥(V₂ ⊔ V₃) : ℝ) +
-        (Module.finrank F ↥(V₂ ⊔ V₄) : ℝ) := by
-    exact_mod_cast ingleton_ineq_of_subspace_rank V₁ V₂ V₃ V₄
   dsimp only [ingletonExpr, vecCondMutualInfo, vecMutualInfo, subspaceRankVec]
   repeat rw [Finset.iSup_union]
-  change 0 ≤
-    ((Module.finrank F ↥(V₁ ⊔ V₃) : ℝ) + (Module.finrank F ↥(V₂ ⊔ V₃) : ℝ) -
-      (Module.finrank F ↥V₃ : ℝ) - (Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₃) : ℝ)) +
-    ((Module.finrank F ↥(V₁ ⊔ V₄) : ℝ) + (Module.finrank F ↥(V₂ ⊔ V₄) : ℝ) -
-      (Module.finrank F ↥V₄ : ℝ) - (Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₄) : ℝ)) +
-    ((Module.finrank F ↥V₃ : ℝ) + (Module.finrank F ↥V₄ : ℝ) - (Module.finrank F ↥(V₃ ⊔ V₄) : ℝ)) -
-    ((Module.finrank F ↥V₁ : ℝ) + (Module.finrank F ↥V₂ : ℝ) - (Module.finrank F ↥(V₁ ⊔ V₂) : ℝ))
+  have h := Nat.cast_le (α := ℝ).mpr
+    (ingleton_ineq_of_subspace_rank (⨆ i ∈ C, W i) (⨆ i ∈ D, W i) (⨆ i ∈ A, W i) (⨆ i ∈ B, W i))
+  push_cast at h
   linarith
 
 end SubspaceRank
@@ -247,24 +201,17 @@ theorem subspaceRankCone_sum_mem {n : ℕ} {ι : Type*} (s : Finset ι)
       simp only [Finset.sum_empty]
       exact IsSubspaceRankCone.zero
   | @insert a t ha ih =>
-      have hadd : (fun S => ∑ i ∈ insert a t, g i S) =
-          g a + fun S => ∑ i ∈ t, g i S := by
-        funext S
-        exact Finset.sum_insert ha
-      rw [hadd]
-      exact IsSubspaceRankCone.add (hg a (Finset.mem_insert_self a t))
-        (ih fun i hi => hg i (Finset.mem_insert_of_mem hi))
+      exact (funext fun _ => Finset.sum_insert ha :
+        (fun S => ∑ i ∈ insert a t, g i S) = g a + fun S => ∑ i ∈ t, g i S) ▸
+        IsSubspaceRankCone.add (hg a (Finset.mem_insert_self a t))
+          (ih fun i hi => hg i (Finset.mem_insert_of_mem hi))
 
 /-- Every vector in `LinearEntropicRegion n` lies in `SubspaceRankCone n`. -/
 theorem linearEntropic_subset_subspaceRankCone {n : ℕ} :
     LinearEntropicRegion n ⊆ SubspaceRankCone n := by
   rintro h ⟨F, _, _, m, W, rfl⟩
-  have h2le : (2 : ℝ) ≤ (Fintype.card F : ℝ) := by
-    have hlt : 2 ≤ Fintype.card F := Fintype.one_lt_card
-    exact_mod_cast hlt
-  have hlog : 0 ≤ Real.logb 2 (Fintype.card F : ℝ) :=
-    Real.logb_nonneg (by norm_num) (by linarith)
-  exact IsSubspaceRankCone.smul hlog
+  exact IsSubspaceRankCone.smul
+    (Real.logb_nonneg (by norm_num) (by exact_mod_cast (Fintype.one_lt_card (α := F)).le))
     (IsSubspaceRankCone.of_subspace ⟨F, inferInstance, inferInstance, m, W, rfl⟩)
 
 /-- Every vector in `SubspaceRankCone n` obeys Ingleton's inequality on all four subsets
@@ -273,27 +220,20 @@ theorem ingleton_ineq_subspaceRankCone {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : h ∈ SubspaceRankCone n) (A B C D : Finset (Fin n)) :
     0 ≤ ingletonExpr h C D A B := by
   induction hh with
-  | zero =>
-      unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-      simp
+  | zero => simp [ingletonExpr, vecCondMutualInfo, vecMutualInfo]
   | of_subspace hsub =>
-      rcases hsub with ⟨F, _, _, m, W, rfl⟩
+      obtain ⟨_, _, _, _, W, rfl⟩ := hsub
       exact ingleton_ineq_subspaceRankVec W A B C D
   | @smul c' h' hc _ ih =>
-      have hsc : ingletonExpr (c' • h') C D A B = c' * ingletonExpr h' C D A B := by
-        unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-        simp only [Pi.smul_apply, smul_eq_mul]
-        ring
-      rw [hsc]
+      rw [show ingletonExpr (c' • h') C D A B = c' * ingletonExpr h' C D A B by
+        simp only [ingletonExpr, vecCondMutualInfo, vecMutualInfo, Pi.smul_apply, smul_eq_mul]
+        ring]
       exact mul_nonneg hc ih
   | @add h₁ h₂ _ _ ih₁ ih₂ =>
-      have had : ingletonExpr (h₁ + h₂) C D A B =
-          ingletonExpr h₁ C D A B + ingletonExpr h₂ C D A B := by
-        unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-        simp only [Pi.add_apply]
-        ring
-      rw [had]
-      linarith
+      linarith [show ingletonExpr (h₁ + h₂) C D A B =
+          ingletonExpr h₁ C D A B + ingletonExpr h₂ C D A B by
+        simp only [ingletonExpr, vecCondMutualInfo, vecMutualInfo, Pi.add_apply]
+        ring]
 
 /-- The `n`-variable Ingleton cone: all Shannon polymatroids on `Fin n` satisfying Ingleton's
 inequality on every four subsets `A, B, C, D : Finset (Fin n)`. -/
@@ -304,31 +244,21 @@ inequality on every four subsets `A, B, C, D : Finset (Fin n)`. -/
 theorem subspaceRankCone_subset_ingletonCone (n : ℕ) :
     SubspaceRankCone n ⊆ IngletonCone n := by
   intro h hh
-  refine ⟨?_, fun A B C D => ingleton_ineq_subspaceRankCone hh A B C D⟩
-  have hpm : ∀ {g : Finset (Fin n) → ℝ}, IsSubspaceRankCone n g → IsPolymatroid g := by
-    intro g hg
-    induction hg with
-    | zero => exact ⟨rfl, fun _ => le_rfl, fun _ _ => by simp⟩
-    | of_subspace hsub =>
-        rcases hsub with ⟨F, _, _, m, W, rfl⟩
-        exact subspaceRankVec_isPolymatroid W
-    | @smul c g' hc _ ih =>
-        exact
-          { empty_eq := by simp [ih.empty_eq]
-            mono := fun hST => mul_le_mul_of_nonneg_left (ih.mono hST) hc
-            submod := fun S T => by
-              simp only [Pi.smul_apply, smul_eq_mul, ← mul_add]
-              exact mul_le_mul_of_nonneg_left (ih.submod S T) hc }
-    | @add g₁ g₂ _ _ ih₁ ih₂ =>
-        exact
-          { empty_eq := by simp [ih₁.empty_eq, ih₂.empty_eq]
-            mono := fun hST => add_le_add (ih₁.mono hST) (ih₂.mono hST)
-            submod := fun S T => by
-              have h1 := ih₁.submod S T
-              have h2 := ih₂.submod S T
-              simp only [Pi.add_apply]
-              linarith }
-  exact hpm hh
+  refine ⟨?_, ingleton_ineq_subspaceRankCone hh⟩
+  induction hh with
+  | zero => exact ⟨rfl, fun _ => le_rfl, fun _ _ => by simp⟩
+  | of_subspace hsub =>
+      obtain ⟨_, _, _, _, W, rfl⟩ := hsub
+      exact subspaceRankVec_isPolymatroid W
+  | smul hc _ ih =>
+      exact ⟨by simp [ih.empty_eq], fun hST => mul_le_mul_of_nonneg_left (ih.mono hST) hc,
+        fun S T => by
+          simpa only [Pi.smul_apply, smul_eq_mul, ← mul_add] using
+            mul_le_mul_of_nonneg_left (ih.submod S T) hc⟩
+  | add _ _ ih₁ ih₂ =>
+      exact ⟨by simp [ih₁.empty_eq, ih₂.empty_eq],
+        fun hST => add_le_add (ih₁.mono hST) (ih₂.mono hST),
+        fun S T => by simp only [Pi.add_apply]; linarith [ih₁.submod S T, ih₂.submod S T]⟩
 
 /-- `SubspaceRankCone n` is closed under union-preserving subset-block pullbacks
 `S ↦ h (S.biUnion f)` (finite-field closure part of [Kinser2011], `arXiv:0905.1519v3`,
@@ -341,16 +271,12 @@ theorem subspaceRankCone_pullback {n m : ℕ} (f : Fin m → Finset (Fin n))
   | of_subspace hsub =>
       rcases hsub with ⟨F, _, _, d, W, rfl⟩
       refine IsSubspaceRankCone.of_subspace
-        ⟨F, inferInstance, inferInstance, d, fun j => ⨆ i ∈ f j, W i, ?_⟩
-      funext S
-      unfold subspaceRankVec
-      congr 1
-      refine congrArg (fun U : Submodule F (Fin d → F) => Module.finrank F ↥U) (le_antisymm ?_ ?_)
-      · exact iSup₂_le fun i hi => by
-          rcases Finset.mem_biUnion.mp hi with ⟨j, hj, hij⟩
-          exact (le_biSup W hij).trans (le_biSup (fun j => ⨆ i ∈ f j, W i) hj)
-      · exact iSup₂_le fun j hj => iSup₂_le fun i hij =>
-          le_biSup W (Finset.mem_biUnion.mpr ⟨j, hj, hij⟩)
+        ⟨F, inferInstance, inferInstance, d, fun j => ⨆ i ∈ f j, W i, funext fun S => ?_⟩
+      exact congrArg (fun U : Submodule F (Fin d → F) => (Module.finrank F ↥U : ℝ)) <|
+        le_antisymm (iSup₂_le fun _ hi => let ⟨_, hj, hij⟩ := Finset.mem_biUnion.mp hi
+          (le_biSup W hij).trans (le_biSup (fun j => ⨆ i ∈ f j, W i) hj))
+          (iSup₂_le fun _ hj => iSup₂_le fun _ hij =>
+            le_biSup W (Finset.mem_biUnion.mpr ⟨_, hj, hij⟩))
   | smul hc _ ih => exact IsSubspaceRankCone.smul hc ih
   | add _ _ ih₁ ih₂ => exact IsSubspaceRankCone.add ih₁ ih₂
 
@@ -358,14 +284,9 @@ theorem subspaceRankCone_pullback {n m : ℕ} (f : Fin m → Finset (Fin n))
 theorem subspaceRankCone_pullback_map {n m : ℕ} (f : Fin m → Fin n)
     {h : Finset (Fin n) → ℝ} (hh : h ∈ SubspaceRankCone n) :
     (fun S : Finset (Fin m) => h (S.image f)) ∈ SubspaceRankCone m := by
-  have heq : (fun S : Finset (Fin m) => h (S.image f)) =
-      fun S => h (S.biUnion fun j => {f j}) := by
-    funext S
-    congr 1
-    ext i
-    simp [eq_comm]
-  rw [heq]
-  exact subspaceRankCone_pullback (fun j => {f j}) hh
+  convert subspaceRankCone_pullback (fun j => {f j}) hh using 1
+  funext S
+  simp [Finset.biUnion_singleton]
 
 /-- Group-characterizable entropy vector `S ↦ log₂ [G : ⋂ i ∈ S, H i]` induced by a group `G`
 and `n` subgroups `H : Fin n → Subgroup G` ([ChanYeung2002], consulted via [MaoHassibi2009],
@@ -381,14 +302,10 @@ theorem groupEntVec_eq_logb_card_div {n : ℕ} (G : Type*) [Group G] [Fintype G]
       Real.logb 2 ((Fintype.card G : ℝ) / (Nat.card ↥(⨅ i ∈ S, H i : Subgroup G) : ℝ)) := by
   unfold groupEntVec
   set K : Subgroup G := ⨅ i ∈ S, H i
-  have hmul := Subgroup.card_mul_index K
-  have hG : Nat.card G = Fintype.card G := Nat.card_eq_fintype_card
-  have hKpos : 0 < Nat.card ↥K := by
-    have : Nonempty ↥K := ⟨⟨1, K.one_mem⟩⟩
-    exact Nat.card_pos
-  have hKne : (Nat.card ↥K : ℝ) ≠ 0 := by exact_mod_cast hKpos.ne'
+  have hKne : (Nat.card ↥K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Nat.card_pos.ne'
   congr 1
-  rw [← hG, ← hmul, Nat.cast_mul, mul_div_cancel_left₀ _ hKne]
+  rw [← Nat.card_eq_fintype_card, ← Subgroup.card_mul_index K, Nat.cast_mul,
+    mul_div_cancel_left₀ _ hKne]
 
 /-- Group-characterizable region `Υ_n`: all entropy vectors `groupEntVec G H` realized by a finite
 group `G` and `n` subgroups `H : Fin n → Subgroup G`. -/
@@ -411,41 +328,27 @@ theorem linearEntropic_subset_groupCharacterizable {n : ℕ} :
   let _ : Fintype G := Fintype.ofFinite _
   let toMulSub : Submodule F (Module.Dual F (Fin m → F)) → Subgroup G :=
     fun U => U.toAddSubgroup.toSubgroup
-  refine ⟨G, inferInstance, inferInstance, fun i => toMulSub (W i).dualAnnihilator, ?_⟩
-  funext S
-  unfold groupEntVec
+  refine ⟨G, inferInstance, inferInstance, fun i => toMulSub (W i).dualAnnihilator,
+    funext fun S => ?_⟩
   let U : Submodule F (Fin m → F) := ⨆ i ∈ S, W i
   let _ : Fintype ↥U.dualAnnihilator := Fintype.ofFinite _
-  have hinf : (⨅ i ∈ S, toMulSub (W i).dualAnnihilator) = toMulSub U.dualAnnihilator := by
-    ext x
-    simp only [Subgroup.mem_iInf]
-    change (∀ i ∈ S, Multiplicative.toAdd x ∈ (W i).dualAnnihilator) ↔
-      Multiplicative.toAdd x ∈ U.dualAnnihilator
-    simp only [U, Submodule.dualAnnihilator_iSup_eq, Submodule.mem_iInf]
-  rw [hinf]
-  have hcard_mul := Subgroup.card_mul_index (toMulSub U.dualAnnihilator)
-  have hG_card : Nat.card G = (Fintype.card F) ^ Module.finrank F (Module.Dual F (Fin m → F)) := by
-    rw [Nat.card_eq_fintype_card, Fintype.card_congr Multiplicative.toAdd,
-      Module.card_eq_pow_finrank (K := F)]
-  have hK_card : Nat.card ↥(toMulSub U.dualAnnihilator) =
-      (Fintype.card F) ^ Module.finrank F ↥U.dualAnnihilator := by
-    have heq_t : Nat.card ↥(toMulSub U.dualAnnihilator) = Nat.card ↥U.dualAnnihilator :=
-      Nat.card_congr
-        { toFun := fun x => ⟨Multiplicative.toAdd x.val, x.property⟩
-          invFun := fun x => ⟨Multiplicative.ofAdd x.val, x.property⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-    rw [heq_t, Nat.card_eq_fintype_card, Module.card_eq_pow_finrank (K := F)]
-  have hdual_dim : Module.finrank F (Module.Dual F (Fin m → F)) = Module.finrank F (Fin m → F) :=
-    Subspace.dual_finrank_eq
-  have hsum_rk : Module.finrank F ↥U + Module.finrank F ↥U.dualAnnihilator =
-      Module.finrank F (Fin m → F) := Subspace.finrank_add_finrank_dualAnnihilator_eq U
-  have hindex_eq : (toMulSub U.dualAnnihilator).index = (Fintype.card F) ^ Module.finrank F ↥U := by
-    rw [hK_card, hG_card, hdual_dim, ← hsum_rk, add_comm, pow_add] at hcard_mul
-    exact Nat.eq_of_mul_eq_mul_left (pow_pos Fintype.card_pos _) hcard_mul
-  rw [hindex_eq, Nat.cast_pow, Real.logb_pow]
-  unfold subspaceRankVec
-  ring
+  have hinf : (⨅ i ∈ S, toMulSub (W i).dualAnnihilator) = toMulSub U.dualAnnihilator :=
+    Subgroup.ext fun x => by
+      simp only [Subgroup.mem_iInf]
+      change (∀ i ∈ S, Multiplicative.toAdd x ∈ (W i).dualAnnihilator) ↔
+        Multiplicative.toAdd x ∈ U.dualAnnihilator
+      simp [U, Submodule.dualAnnihilator_iSup_eq]
+  have hindex : (toMulSub U.dualAnnihilator).index = (Fintype.card F) ^ Module.finrank F ↥U := by
+    have hmul := Subgroup.card_mul_index (toMulSub U.dualAnnihilator)
+    rw [Nat.card_congr (Multiplicative.toAdd.subtypeEquiv (p := (· ∈ toMulSub U.dualAnnihilator))
+          (q := (· ∈ U.dualAnnihilator)) fun _ => Iff.rfl),
+      Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, Fintype.card_congr Multiplicative.toAdd,
+      Module.card_eq_pow_finrank (K := F) (V := ↥U.dualAnnihilator),
+      Module.card_eq_pow_finrank (K := F) (V := Module.Dual F (Fin m → F)),
+      Subspace.dual_finrank_eq, ← Subspace.finrank_add_finrank_dualAnnihilator_eq U,
+      add_comm, pow_add] at hmul
+    exact Nat.eq_of_mul_eq_mul_left (pow_pos Fintype.card_pos _) hmul
+  simp only [groupEntVec, subspaceRankVec, hinf, hindex, U, Nat.cast_pow, Real.logb_pow, mul_comm]
 
 private theorem uniform_map_quotient {G : Type*} [Group G] [Fintype G] (K : Subgroup G)
     [Fintype (G ⧸ K)] :
@@ -453,33 +356,20 @@ private theorem uniform_map_quotient {G : Type*} [Group G] [Fintype G] (K : Subg
   classical
   ext q
   obtain ⟨g₀, rfl⟩ := QuotientGroup.mk_surjective q
-  simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-  have hflt : (Finset.univ.filter fun g : G => (g₀ : G ⧸ K) = (g : G ⧸ K)) =
-      (Finset.univ : Finset ↥K).map
-        ⟨fun k => g₀ * k.val, fun _ _ hab => Subtype.ext (mul_left_cancel hab)⟩ := by
-    ext g
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-      eq_comm (a := (g₀ : G ⧸ K)), QuotientGroup.eq]
-    constructor
-    · intro hmem
-      refine ⟨⟨g₀⁻¹ * g, ?_⟩, ?_⟩
-      · have hinv : (g⁻¹ * g₀)⁻¹ = g₀⁻¹ * g := by group
-        exact hinv ▸ K.inv_mem hmem
-      · change g₀ * (g₀⁻¹ * g) = g
-        group
-    · rintro ⟨⟨k, hk⟩, hgk⟩
-      have hgk' : g₀ * k = g := hgk
-      rw [← hgk']
-      have hinv : (g₀ * k)⁻¹ * g₀ = k⁻¹ := by group
-      exact hinv ▸ K.inv_mem hk
-  rw [← Finset.sum_filter, hflt, Finset.sum_const, Finset.card_map, Finset.card_univ,
-    nsmul_eq_mul]
+  simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, ← Finset.sum_filter,
+    Finset.sum_const, nsmul_eq_mul]
+  have hcard : (Finset.univ.filter fun g : G => (g₀ : G ⧸ K) = (g : G ⧸ K)).card =
+      Fintype.card ↥K :=
+    Finset.card_bij (fun g hg => ⟨g₀⁻¹ * g, QuotientGroup.eq.mp (Finset.mem_filter.mp hg).2⟩)
+      (fun _ _ => Finset.mem_univ _)
+      (fun _ _ _ _ h => mul_left_cancel (congrArg Subtype.val h))
+      (fun k _ => ⟨g₀ * k.val, Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, QuotientGroup.eq.mpr (by simp)⟩, Subtype.ext (by group)⟩)
   have hmul : Fintype.card ↥K * Fintype.card (G ⧸ K) = Fintype.card G := by
-    have h1 := Subgroup.card_mul_index K
-    rwa [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, Subgroup.index_eq_card,
-      Nat.card_eq_fintype_card] at h1
+    simpa [Nat.card_eq_fintype_card, Subgroup.index_eq_card] using Subgroup.card_mul_index K
   have hKne : (Fintype.card ↥K : ENNReal) ≠ 0 := by exact_mod_cast Fintype.card_pos.ne'
-  rw [← hmul, Nat.cast_mul, ENNReal.mul_inv (Or.inl hKne) (Or.inl (ENNReal.natCast_ne_top _)),
+  rw [hcard, ← hmul, Nat.cast_mul,
+    ENNReal.mul_inv (Or.inl hKne) (Or.inl (ENNReal.natCast_ne_top _)),
     ← mul_assoc, ENNReal.mul_inv_cancel hKne (ENNReal.natCast_ne_top _), one_mul]
 
 /-- Every group-characterizable entropy vector is entropic
@@ -490,35 +380,25 @@ theorem groupCharacterizable_subset_entropic {n : ℕ} :
     GroupCharacterizableRegion n ⊆ EntropicRegion n := by
   classical
   rintro h ⟨G, _, _, H, rfl⟩
-  let cosetTuple : G → ∀ i : Fin n, G ⧸ H i := fun g i => (g : G ⧸ H i)
-  let P : PMF (∀ i : Fin n, G ⧸ H i) := (PMF.uniformOfFintype G).map cosetTuple
-  have hmem := entVec_mem_entropicRegion P
-  have heq : entVec P = groupEntVec G H := by
-    funext S
-    let K : Subgroup G := ⨅ i ∈ S, H i
-    let _ : Fintype (G ⧸ K) := Fintype.ofFinite _
-    let φ : G ⧸ K → ∀ i : ↥S, G ⧸ H i :=
-      Quotient.lift (fun g i => (g : G ⧸ H i.val)) fun g₁ g₂ hrel => by
-        funext ⟨i, hi⟩
-        have hmemK : g₁⁻¹ * g₂ ∈ K := QuotientGroup.leftRel_apply.mp hrel
-        exact QuotientGroup.eq.mpr ((Subgroup.mem_iInf.mp (Subgroup.mem_iInf.mp hmemK i)) hi)
-    have hφ_inj : Function.Injective φ := by
-      intro q₁ q₂ hq
-      obtain ⟨g₁, rfl⟩ := QuotientGroup.mk_surjective q₁
-      obtain ⟨g₂, rfl⟩ := QuotientGroup.mk_surjective q₂
-      refine QuotientGroup.eq.mpr
-        (Subgroup.mem_iInf.mpr fun i => Subgroup.mem_iInf.mpr fun hi => ?_)
-      exact QuotientGroup.eq.mp (congrFun hq ⟨i, hi⟩)
-    have hcomp : P.map S.restrict =
-        ((PMF.uniformOfFintype G).map (fun g : G => (g : G ⧸ K))).map φ := by
-      rw [PMF.map_comp, PMF.map_comp]
-      rfl
-    unfold entVec groupEntVec
-    rw [hcomp, entropy_map_of_injective _ hφ_inj, uniform_map_quotient K, entropy_uniform]
-    have hcard : Fintype.card (G ⧸ K) = K.index := by
-      rw [← Nat.card_eq_fintype_card, ← Subgroup.index_eq_card]
-    rw [hcard]
-  exact heq ▸ hmem
+  let P : PMF (∀ i : Fin n, G ⧸ H i) := (PMF.uniformOfFintype G).map fun g i => (g : G ⧸ H i)
+  suffices entVec P = groupEntVec G H from this ▸ entVec_mem_entropicRegion P
+  funext S
+  let K : Subgroup G := ⨅ i ∈ S, H i
+  let _ : Fintype (G ⧸ K) := Fintype.ofFinite _
+  let φ : G ⧸ K → ∀ i : ↥S, G ⧸ H i :=
+    Quotient.lift (fun g i => (g : G ⧸ H i.val)) fun _ _ hrel => funext fun ⟨i, hi⟩ =>
+      QuotientGroup.eq.mpr
+        ((Subgroup.mem_iInf.mp (Subgroup.mem_iInf.mp (QuotientGroup.leftRel_apply.mp hrel) i)) hi)
+  have hφ_inj : Function.Injective φ := fun q₁ q₂ hq =>
+    Quotient.inductionOn₂ q₁ q₂ (fun _ _ hq => QuotientGroup.eq.mpr
+      (Subgroup.mem_iInf.mpr fun i => Subgroup.mem_iInf.mpr fun hi =>
+        QuotientGroup.eq.mp (congrFun hq ⟨i, hi⟩))) hq
+  have hcomp : P.map S.restrict =
+      ((PMF.uniformOfFintype G).map (fun g : G => (g : G ⧸ K))).map φ := by
+    rw [PMF.map_comp, PMF.map_comp]
+    rfl
+  simp only [entVec, groupEntVec, hcomp, entropy_map_of_injective _ hφ_inj, uniform_map_quotient K,
+    entropy_uniform, ← Nat.card_eq_fintype_card, ← Subgroup.index_eq_card, K]
 
 /-- Every vector in `SubspaceRankCone n` (`L_n`) lies in `AlmostEntropicCone n`
 (`closure (Γ*_n)`). -/
@@ -529,25 +409,14 @@ theorem subspaceRankCone_subset_almostEntropic {n : ℕ} :
   | zero => exact almostEntropicCone_zero_mem n
   | of_subspace hsub =>
       rcases hsub with ⟨F, _, _, m, W, rfl⟩
-      have hlin : (fun S => Real.logb 2 (Fintype.card F : ℝ) * subspaceRankVec W S) ∈
-          LinearEntropicRegion n := ⟨F, inferInstance, inferInstance, m, W, rfl⟩
-      have halm : (fun S => Real.logb 2 (Fintype.card F : ℝ) * subspaceRankVec W S) ∈
-          AlmostEntropicCone n :=
-        subset_closure
-          (groupCharacterizable_subset_entropic (linearEntropic_subset_groupCharacterizable hlin))
-      have h2le : (2 : ℝ) ≤ (Fintype.card F : ℝ) := by
-        have hlt : 2 ≤ Fintype.card F := Fintype.one_lt_card
-        exact_mod_cast hlt
       have hlog_pos : 0 < Real.logb 2 (Fintype.card F : ℝ) :=
-        Real.logb_pos (by norm_num) (by linarith)
-      have hinv := almostEntropicCone_smul_mem (inv_nonneg.mpr hlog_pos.le) halm
+        Real.logb_pos (by norm_num) (by exact_mod_cast Fintype.one_lt_card (α := F))
       have heq : (Real.logb 2 (Fintype.card F : ℝ))⁻¹ •
-          (fun S => Real.logb 2 (Fintype.card F : ℝ) * subspaceRankVec W S) =
-          subspaceRankVec W := by
-        funext S
-        simp only [Pi.smul_apply, smul_eq_mul]
-        field_simp [hlog_pos.ne']
-      exact heq ▸ hinv
+          (fun S => Real.logb 2 (Fintype.card F : ℝ) * subspaceRankVec W S) = subspaceRankVec W :=
+        funext fun _ => by simp [inv_mul_cancel_left₀ hlog_pos.ne']
+      exact heq ▸ almostEntropicCone_smul_mem (inv_nonneg.mpr hlog_pos.le) <| subset_closure <|
+        groupCharacterizable_subset_entropic <|
+          linearEntropic_subset_groupCharacterizable ⟨F, inferInstance, inferInstance, m, W, rfl⟩
   | smul hc _ ih => exact almostEntropicCone_smul_mem hc ih
   | add _ _ ih₁ ih₂ => exact almostEntropicCone_add_mem ih₁ ih₂
 
@@ -649,16 +518,9 @@ private theorem perm_maps_pair_iff {α : Type*} [DecidableEq α] (p : Equiv.Perm
   · intro h
     have hu := (h u).mpr (Or.inl rfl)
     have hv := (h v).mpr (Or.inr rfl)
-    have hne : p u ≠ p v := fun heq => huv (p.injective heq)
+    have hne : p u ≠ p v := p.injective.ne huv
     rcases hu with hu | hu <;> rcases hv with hv | hv <;> simp_all
-  · intro h x
-    constructor
-    · rintro (hx | hx) <;> rcases h with ⟨hu, hv⟩ | ⟨hu, hv⟩
-      · exact Or.inl (p.injective (hx.trans hu.symm))
-      · exact Or.inr (p.injective (hx.trans hv.symm))
-      · exact Or.inr (p.injective (hx.trans hv.symm))
-      · exact Or.inl (p.injective (hx.trans hu.symm))
-    · rintro (rfl | rfl) <;> rcases h with ⟨hu, hv⟩ | ⟨hu, hv⟩ <;> simp [hu, hv]
+  · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) x <;> simp [p.injective.eq_iff, or_comm]
 
 private theorem mem_s5PartitionSubgroup_iff (fix : Fin 5) (a b c d : Fin 5)
     (p : Equiv.Perm (Fin 5)) (hab : a ≠ b)
@@ -673,17 +535,15 @@ private theorem mem_s5PartitionSubgroup_iff (fix : Fin 5) (a b c d : Fin 5)
   · rintro ⟨hpfix, hp | hp⟩
     · exact ⟨hpfix, Or.inl ((perm_maps_pair_iff p hab).mp fun x => (hp x).1)⟩
     · exact ⟨hpfix, Or.inr ((perm_maps_pair_iff p hab).mp fun x => (hp x).2)⟩
-  · rintro ⟨hpfix, h | h⟩
-    · have hne : ∀ x, p x ≠ fix ↔ x ≠ fix := fun x =>
-        ⟨fun h' hx => h' (hx ▸ hpfix), fun h' hx => h' (p.injective (hx.trans hpfix.symm))⟩
-      have hP := (perm_maps_pair_iff p hab).mpr h
-      exact ⟨hpfix, Or.inl fun x =>
-        ⟨hP x, by rw [(hpart (p x)).1, (hpart x).1, hne x, hP x]⟩⟩
-    · have hne : ∀ x, p x ≠ fix ↔ x ≠ fix := fun x =>
-        ⟨fun h' hx => h' (hx ▸ hpfix), fun h' hx => h' (p.injective (hx.trans hpfix.symm))⟩
-      have hQ := (perm_maps_pair_iff p hab).mpr h
-      exact ⟨hpfix, Or.inr fun x =>
-        ⟨by rw [(hpart (p x)).2, (hpart x).1, hne x, hQ x], hQ x⟩⟩
+  · rintro ⟨hpfix, h⟩
+    have hne : ∀ x, p x ≠ fix ↔ x ≠ fix := fun x =>
+      ⟨fun h' hx => h' (hx ▸ hpfix), fun h' hx => h' (p.injective (hx.trans hpfix.symm))⟩
+    refine ⟨hpfix, ?_⟩
+    rcases h with h | h
+    · have hP := (perm_maps_pair_iff p hab).mpr h
+      exact Or.inl fun x => ⟨hP x, by rw [(hpart (p x)).1, (hpart x).1, hne x, hP x]⟩
+    · have hQ := (perm_maps_pair_iff p hab).mpr h
+      exact Or.inr fun x => ⟨by rw [(hpart (p x)).2, (hpart x).1, hne x, hQ x], hQ x⟩
 
 private theorem mem_s5AffineSubgroup_iff (p : Equiv.Perm (ZMod 5)) :
     p ∈ s5AffineSubgroup ↔ s5AffinePred p = true := by
@@ -692,20 +552,16 @@ private theorem mem_s5AffineSubgroup_iff (p : Equiv.Perm (ZMod 5)) :
   constructor
   · rintro ⟨a, b, ha, hp⟩
     have h0 : p 0 = b := by simpa using hp 0
-    have h1 : p 1 - p 0 = a := by rw [h0, hp 1]; ring
-    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
-    · rw [h1]; exact ha
-    · rw [h1, h0, hp 2]; ring
-    · rw [h1, h0, hp 3]; ring
-    · rw [h1, h0, hp 4]; ring
+    have h1 : p 1 - p 0 = a := by
+      rw [h0, hp 1]
+      ring
+    refine ⟨⟨⟨h1.symm ▸ ha, ?_⟩, ?_⟩, ?_⟩ <;>
+      [rw [h1, h0, hp 2]; rw [h1, h0, hp 3]; rw [h1, h0, hp 4]] <;> ring
   · rintro ⟨⟨⟨ha, h2⟩, h3⟩, h4⟩
     refine ⟨p 1 - p 0, p 0, ha, fun x => ?_⟩
-    fin_cases x
-    · change p 0 = (p 1 - p 0) * 0 + p 0; ring
-    · change p 1 = (p 1 - p 0) * 1 + p 0; ring
-    · change p 2 = (p 1 - p 0) * 2 + p 0; rw [h2]; ring
-    · change p 3 = (p 1 - p 0) * 3 + p 0; rw [h3]; ring
-    · change p 4 = (p 1 - p 0) * 4 + p 0; rw [h4]; ring
+    rcases (by decide +revert : x = 0 ∨ x = 1 ∨ x = 2 ∨ x = 3 ∨ x = 4) with
+      rfl | rfl | rfl | rfl | rfl <;>
+      (try rw [h2]) <;> (try rw [h3]) <;> (try rw [h4]) <;> ring
 
 private theorem mem_s5Subgroups_iff (i : Fin 4) (p : Equiv.Perm (Fin 5)) :
     p ∈ s5Subgroups i ↔ s5Pred i p = true := by
@@ -736,48 +592,23 @@ theorem s5GroupEntVec_mem_groupCharacterizable :
 §IV, p. 8, giving ratio `120 / 128 = 15 / 16`). -/
 theorem ingletonExpr_s5GroupEntVec :
     ingletonExpr s5GroupEntVec {2} {3} {0} {1} = Real.logb 2 (15 / 16) := by
-  have hcardG : (Fintype.card (Equiv.Perm (Fin 5)) : ℝ) = 120 := by
-    rw [Fintype.card_perm, Fintype.card_fin]
-    norm_num
-  have hval : ∀ (S : Finset (Fin 4)) (k : ℕ),
+  have hval : ∀ (S : Finset (Fin 4)) (k : ℕ), k ≠ 0 →
       (Finset.univ.filter fun p : Equiv.Perm (Fin 5) => ∀ i ∈ S, s5Pred i p = true).card = k →
-      s5GroupEntVec S = Real.logb 2 (120 / (k : ℝ)) := fun S k hk => by
-    rw [s5GroupEntVec, groupEntVec_eq_logb_card_div, hcardG, s5_inter_card_eq S, hk]
-  have hA := hval {0} 8 (by decide)
-  have hB := hval {1} 8 (by decide)
-  have hC := hval {2} 20 (by decide)
-  have hD := hval {3} 6 (by decide)
-  have hAB := hval ({0} ∪ {1}) 1 (by decide)
-  have hCA := hval ({2} ∪ {0}) 4 (by decide)
-  have hDA := hval ({3} ∪ {0}) 2 (by decide)
-  have hCB := hval ({2} ∪ {1}) 4 (by decide)
-  have hDB := hval ({3} ∪ {1}) 2 (by decide)
-  have hCD := hval ({2} ∪ {3}) 2 (by decide)
-  have hCDA := hval ({2} ∪ {3} ∪ {0}) 1 (by decide)
-  have hCDB := hval ({2} ∪ {3} ∪ {1}) 1 (by decide)
+      s5GroupEntVec S = Real.logb 2 120 - Real.logb 2 (k : ℝ) := fun S k hk0 hk => by
+    rw [s5GroupEntVec, groupEntVec_eq_logb_card_div, s5_inter_card_eq S, hk,
+      Fintype.card_perm, Fintype.card_fin]
+    norm_num [Real.logb_div (by norm_num : (120 : ℝ) ≠ 0) (Nat.cast_ne_zero.mpr hk0)]
   unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-  rw [hCA, hDA, hA, hCDA, hCB, hDB, hB, hCDB, hAB, hC, hD, hCD]
-  simp only [Nat.cast_ofNat, Nat.cast_one]
-  norm_num only
-  have hadd : Real.logb 2 30 + Real.logb 2 60 + Real.logb 2 30 + Real.logb 2 60 + Real.logb 2 60 =
-      Real.logb 2 (30 * 60 * 30 * 60 * 60) := by
-    rw [Real.logb_mul (by norm_num) (by norm_num), Real.logb_mul (by norm_num) (by norm_num),
-      Real.logb_mul (by norm_num) (by norm_num), Real.logb_mul (by norm_num) (by norm_num)]
-  have hsub : Real.logb 2 120 + Real.logb 2 120 + Real.logb 2 120 + Real.logb 2 6 +
-      Real.logb 2 20 = Real.logb 2 (120 * 120 * 120 * 6 * 20) := by
-    rw [Real.logb_mul (by norm_num) (by norm_num), Real.logb_mul (by norm_num) (by norm_num),
-      Real.logb_mul (by norm_num) (by norm_num), Real.logb_mul (by norm_num) (by norm_num)]
-  have hlin :
-      (Real.logb 2 30 + Real.logb 2 60 - Real.logb 2 15 - Real.logb 2 120) +
-      (Real.logb 2 30 + Real.logb 2 60 - Real.logb 2 15 - Real.logb 2 120) +
-      (Real.logb 2 15 + Real.logb 2 15 - Real.logb 2 120) -
-      (Real.logb 2 6 + Real.logb 2 20 - Real.logb 2 60) =
-      (Real.logb 2 30 + Real.logb 2 60 + Real.logb 2 30 + Real.logb 2 60 + Real.logb 2 60) -
-      (Real.logb 2 120 + Real.logb 2 120 + Real.logb 2 120 + Real.logb 2 6 + Real.logb 2 20) := by
-    ring
-  rw [hlin, hadd, hsub, ← Real.logb_div (by norm_num) (by norm_num)]
-  congr 1
-  norm_num
+  rw [hval ({2} ∪ {0}) 4 (by decide) (by decide), hval ({3} ∪ {0}) 2 (by decide) (by decide),
+    hval ({2} ∪ {3} ∪ {0}) 1 (by decide) (by decide), hval ({2} ∪ {1}) 4 (by decide) (by decide),
+    hval ({3} ∪ {1}) 2 (by decide) (by decide), hval ({2} ∪ {3} ∪ {1}) 1 (by decide) (by decide),
+    hval ({0} ∪ {1}) 1 (by decide) (by decide), hval {2} 20 (by decide) (by decide),
+    hval {3} 6 (by decide) (by decide), hval ({2} ∪ {3}) 2 (by decide) (by decide),
+    show (15 / 16 : ℝ) = (20 * 6) / ((4 : ℝ) ^ (2 : ℕ) * (2 : ℝ) ^ (3 : ℕ)) by norm_num,
+    Real.logb_div (by norm_num) (by norm_num), Real.logb_mul (by norm_num) (by norm_num),
+    Real.logb_mul (by norm_num) (by norm_num), Real.logb_pow, Real.logb_pow]
+  simp only [Nat.cast_ofNat, Nat.cast_one, Real.logb_one]
+  ring
 
 /-- The `S_5` subgroup-lattice witness strictly violates Ingleton's inequality. -/
 theorem s5GroupEntVec_violates_ingleton :
@@ -795,23 +626,15 @@ private theorem exists_groupCharacterizable_not_subspaceRankCone {n : ℕ} (hn :
   let H : Fin n → Subgroup (Equiv.Perm (Fin 5)) := fun i =>
     if h : i.val < 4 then s5Subgroups ⟨i.val, h⟩ else ⊤
   refine ⟨groupEntVec (Equiv.Perm (Fin 5)) H,
-    ⟨Equiv.Perm (Fin 5), inferInstance, inferInstance, H, rfl⟩, fun hL => ?_⟩
-  have hpull : (fun S : Finset (Fin 4) =>
-      groupEntVec (Equiv.Perm (Fin 5)) H (S.image (Fin.castLE hn))) ∈ SubspaceRankCone 4 :=
-    subspaceRankCone_pullback_map (Fin.castLE hn) hL
-  have heq : (fun S : Finset (Fin 4) =>
-      groupEntVec (Equiv.Perm (Fin 5)) H (S.image (Fin.castLE hn))) = s5GroupEntVec := by
-    funext S
-    unfold groupEntVec s5GroupEntVec
-    apply congrArg (fun K : Subgroup (Equiv.Perm (Fin 5)) => Real.logb 2 (K.index : ℝ))
-    ext p
-    simp only [Subgroup.mem_iInf, Finset.mem_image]
-    constructor
-    · intro hp i hi
-      simpa [H, i.isLt] using hp (Fin.castLE hn i) ⟨i, hi, rfl⟩
-    · rintro hp _ ⟨i, hi, rfl⟩
-      simpa [H, i.isLt] using hp i hi
-  exact s5GroupEntVec_not_mem_subspaceRankCone (heq ▸ hpull)
+    ⟨Equiv.Perm (Fin 5), inferInstance, inferInstance, H, rfl⟩, fun hL =>
+    s5GroupEntVec_not_mem_subspaceRankCone ?_⟩
+  convert subspaceRankCone_pullback_map (Fin.castLE hn) hL using 1
+  funext S
+  refine congrArg (fun K : Subgroup (Equiv.Perm (Fin 5)) => Real.logb 2 (K.index : ℝ)) ?_
+  ext p
+  simp only [Subgroup.mem_iInf, Finset.mem_image, forall_exists_index, and_imp,
+    forall_apply_eq_imp_iff₂]
+  exact forall₂_congr fun i _ => by simp [H, i.isLt]
 
 /-- Strict separation `LinearEntropicRegion n ⊂ GroupCharacterizableRegion n` for all `n ≥ 4`. -/
 theorem linearEntropic_ssubset_groupCharacterizable {n : ℕ} (hn : 4 ≤ n) :

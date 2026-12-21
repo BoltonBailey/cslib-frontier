@@ -15,8 +15,6 @@ import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Marton–Samson–Dembo conditional $T_2$ transportation-entropy inequalities
@@ -192,16 +190,22 @@ private theorem condCoordPMF_zero {n : ℕ} {δ : Fin (n + 1) → Type*}
     (pref : ∀ j : Fin (0 : Fin (n + 1)).val,
       δ ⟨j.val, lt_trans j.isLt (0 : Fin (n + 1)).isLt⟩) :
     condCoordPMF P 0 pref = (P.map (splitFinSucc δ)).map Prod.fst := by
-  have hsub : Subsingleton
-      (∀ j : Fin (0 : Fin (n + 1)).val,
-        δ ⟨j.val, lt_trans j.isLt (0 : Fin (n + 1)).isLt⟩) :=
-    ⟨fun _ _ => funext fun j => j.elim0⟩
   have hpair : (P.map fun u => (finPrefix 0 u, u 0)) =
       (PMF.pure pref).bind fun c => ((P.map (splitFinSucc δ)).map Prod.fst).map (c, ·) := by
     rw [PMF.pure_bind, PMF.map_comp, PMF.map_comp]
-    exact congrArg P.map (funext fun u => Prod.ext (Subsingleton.elim _ _) rfl)
+    exact congrArg P.map (funext fun u => Prod.ext (funext fun j => j.elim0) rfl)
   rw [condCoordPMF, hpair,
     conditionalSnd_bind_pair _ _ pref (PMF.support_pure pref ▸ Set.mem_singleton pref)]
+
+private theorem map_eq_bind_splitFinSucc {n : ℕ} {δ : Fin (n + 1) → Type*} {β : Type*}
+    (P : PMF (∀ i : Fin (n + 1), δ i)) (f : (∀ i : Fin (n + 1), δ i) → β) :
+    P.map f = ((P.map (splitFinSucc δ)).map Prod.fst).bind fun x₀ =>
+      (conditionalSnd (P.map (splitFinSucc δ)) x₀).map fun ut =>
+        f ((splitFinSucc δ).symm (x₀, ut)) := by
+  conv_lhs => rw [show P = (P.map (splitFinSucc δ)).map (splitFinSucc δ).symm by
+    rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id], ← bind_conditionalSnd (P.map _)]
+  simp only [PMF.map_bind, PMF.map_comp]
+  rfl
 
 private theorem map_finPrefix_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
     (P : PMF (∀ i : Fin (n + 1), δ i)) (j : Fin n)
@@ -209,15 +213,12 @@ private theorem map_finPrefix_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
     (P.map (finPrefix j.succ)) ((splitPrefixSucc δ j).symm (a₀, pt)) =
       ((P.map (splitFinSucc δ)).map Prod.fst) a₀ *
         ((conditionalSnd (P.map (splitFinSucc δ)) a₀).map (finPrefix j)) pt := by
-  set P' := P.map (splitFinSucc δ)
   have hmap : (P.map (finPrefix j.succ)).map (splitPrefixSucc δ j) =
-      (P'.map Prod.fst).bind fun x₀ =>
-        ((conditionalSnd P' x₀).map (finPrefix j)).map (x₀, ·) := by
-    conv_lhs => rw [show P = P'.map (splitFinSucc δ).symm by
-      rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id], ← bind_conditionalSnd P']
-    simp only [PMF.map_bind, PMF.map_comp]
-    exact congrArg _ (funext fun x₀ => congrArg (conditionalSnd P' x₀).map
-      (funext fun ut => splitPrefixSucc_finPrefix_symm j x₀ ut))
+      ((P.map (splitFinSucc δ)).map Prod.fst).bind fun x₀ =>
+        ((conditionalSnd (P.map (splitFinSucc δ)) x₀).map (finPrefix j)).map (x₀, ·) := by
+    rw [PMF.map_comp, map_eq_bind_splitFinSucc]
+    exact congrArg _ (funext fun x₀ => (congrArg (conditionalSnd _ x₀).map (funext fun ut =>
+      splitPrefixSucc_finPrefix_symm j x₀ ut)).trans (PMF.map_comp ..).symm)
   simpa only [map_equiv_apply, bind_map_prodMk_apply] using congrArg (· (a₀, pt)) hmap
 
 private theorem map_pair_finPrefix_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
@@ -227,22 +228,19 @@ private theorem map_pair_finPrefix_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
       ((P.map (splitFinSucc δ)).map Prod.fst) a₀ *
         ((conditionalSnd (P.map (splitFinSucc δ)) a₀).map fun ut => (finPrefix j ut, ut j))
           (pt, b) := by
-  set P' := P.map (splitFinSucc δ)
-  let e := Equiv.prodCongr (splitPrefixSucc δ j) (Equiv.refl (δ j.succ))
-  have hmap : (P.map fun u => (finPrefix j.succ u, u j.succ)).map e =
-      (P'.map Prod.fst).bind fun x₀ =>
-        ((conditionalSnd P' x₀).map fun ut => (finPrefix j ut, ut j)).map
+  have hmap : (P.map fun u => (finPrefix j.succ u, u j.succ)).map
+      (Equiv.prodCongr (splitPrefixSucc δ j) (Equiv.refl (δ j.succ))) =
+      ((P.map (splitFinSucc δ)).map Prod.fst).bind fun x₀ =>
+        ((conditionalSnd (P.map (splitFinSucc δ)) x₀).map fun ut => (finPrefix j ut, ut j)).map
           (fun pb => ((x₀, pb.1), pb.2)) := by
-    conv_lhs => rw [show P = P'.map (splitFinSucc δ).symm by
-      rw [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id], ← bind_conditionalSnd P']
-    simp only [PMF.map_bind, PMF.map_comp]
-    exact congrArg _ (funext fun x₀ => congrArg (conditionalSnd P' x₀).map
-      (funext fun ut => Prod.ext (splitPrefixSucc_finPrefix_symm j x₀ ut) rfl))
-  have he := congrArg (fun μ : PMF _ => μ ((a₀, pt), b)) hmap
+    rw [PMF.map_comp, map_eq_bind_splitFinSucc]
+    refine congrArg _ (funext fun x₀ => ?_)
+    rw [PMF.map_comp]
+    exact congrArg (conditionalSnd _ x₀).map (funext fun ut =>
+      Prod.ext (splitPrefixSucc_finPrefix_symm j x₀ ut) rfl)
+  have he := congrArg (· ((a₀, pt), b)) hmap
   rw [map_equiv_apply] at he
-  exact he.trans (bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => by
-    cases h
-    exact ⟨rfl, rfl⟩)
+  exact he.trans (bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => by cases h; exact ⟨rfl, rfl⟩)
 
 private theorem condCoordPMF_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
     (P : PMF (∀ i : Fin (n + 1), δ i)) (j : Fin n) (a₀ : δ 0)
@@ -251,21 +249,12 @@ private theorem condCoordPMF_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
     (hpt : pt ∈ ((conditionalSnd (P.map (splitFinSucc δ)) a₀).map (finPrefix j)).support) :
     condCoordPMF P j.succ ((splitPrefixSucc δ j).symm (a₀, pt)) =
       condCoordPMF (conditionalSnd (P.map (splitFinSucc δ)) a₀) j pt := by
-  set P' := P.map (splitFinSucc δ)
-  set pref := (splitPrefixSucc δ j).symm (a₀, pt)
-  have hfst1 : (P.map fun u => (finPrefix j.succ u, u j.succ)).map Prod.fst =
-      P.map (finPrefix j.succ) := PMF.map_comp ..
-  have hfst2 : ((conditionalSnd P' a₀).map fun ut => (finPrefix j ut, ut j)).map Prod.fst =
-      (conditionalSnd P' a₀).map (finPrefix j) := PMF.map_comp ..
-  have hpref_supp :
-      pref ∈ ((P.map fun u => (finPrefix j.succ u, u j.succ)).map Prod.fst).support := by
-    rw [hfst1, PMF.mem_support_iff, map_finPrefix_succ]
-    exact mul_ne_zero ((PMF.mem_support_iff _ _).mp ha₀) ((PMF.mem_support_iff _ _).mp hpt)
-  ext b
-  rw [condCoordPMF, condCoordPMF, conditionalSnd_apply _ pref hpref_supp,
-    conditionalSnd_apply _ pt (by rwa [hfst2]), hfst1, hfst2, map_pair_finPrefix_succ,
-    map_finPrefix_succ,
-    ENNReal.mul_div_mul_left _ _ ((PMF.mem_support_iff _ _).mp ha₀) (PMF.apply_ne_top _ _)]
+  refine conditionalSnd_eq_of_scaled_slices _ _ _ _ 1
+    (((P.map (splitFinSucc δ)).map Prod.fst) a₀) ?_ one_ne_zero ENNReal.one_ne_top fun b => by
+    rw [one_mul, map_pair_finPrefix_succ]
+  rw [show (P.map fun u => (finPrefix j.succ u, u j.succ)).map Prod.fst = P.map (finPrefix j.succ)
+      from PMF.map_comp .., PMF.mem_support_iff, map_finPrefix_succ]
+  exact mul_ne_zero ((PMF.mem_support_iff _ _).mp ha₀) ((PMF.mem_support_iff _ _).mp hpt)
 
 private theorem seqCondSumFin_succ {n : ℕ} {δ : Fin (n + 1) → Type*} [∀ i, Fintype (δ i)]
     (F : ∀ k : Fin (n + 1), PMF (δ k) → PMF (δ k) → ℝ)
@@ -275,31 +264,21 @@ private theorem seqCondSumFin_succ {n : ℕ} {δ : Fin (n + 1) → Type*} [∀ i
         ∑ a₀, (((P.map (splitFinSucc δ)).map Prod.fst) a₀).toReal *
           seqCondSumFin (fun j => F j.succ) (conditionalSnd (P.map (splitFinSucc δ)) a₀)
             (fun j => p j.succ) := by
-  set P' := P.map (splitFinSucc δ)
-  set P₀ := P'.map Prod.fst
-  unfold seqCondSumFin
-  rw [Fin.sum_univ_succ]
+  rw [seqCondSumFin, Fin.sum_univ_succ]
   congr 1
-  · have huniq : Unique
-        (∀ j : Fin (0 : Fin (n + 1)).val,
-          δ ⟨j.val, lt_trans j.isLt (0 : Fin (n + 1)).isLt⟩) :=
+  · have : Unique (∀ j : Fin (0 : Fin (n + 1)).val,
+        δ ⟨j.val, lt_trans j.isLt (0 : Fin (n + 1)).isLt⟩) :=
       ⟨⟨fun j => j.elim0⟩, fun _ => funext fun j => j.elim0⟩
     rw [Fintype.sum_unique, condCoordPMF_zero,
       show ((P.map (finPrefix 0)) default).toReal = 1 from by
         simpa only [Fintype.sum_unique] using sum_toReal (P.map (finPrefix 0)), one_mul]
-  · have hstep (j : Fin n) :
-        ∑ pref, ((P.map (finPrefix j.succ)) pref).toReal * F j.succ (condCoordPMF P j.succ pref)
-            (p j.succ) =
-          ∑ a₀, (P₀ a₀).toReal *
-            ∑ pt, (((conditionalSnd P' a₀).map (finPrefix j)) pt).toReal *
-              F j.succ (condCoordPMF (conditionalSnd P' a₀) j pt) (p j.succ) := by
-      rw [← (splitPrefixSucc δ j).symm.sum_comp, Fintype.sum_prod_type]
-      simp_rw [map_finPrefix_succ, ENNReal.toReal_mul, mul_assoc, ← Finset.mul_sum]
-      exact sum_toReal_mul_congr_support P₀ fun a₀ ha₀ =>
-        sum_toReal_mul_congr_support _ fun pt hpt => by rw [condCoordPMF_succ P j a₀ pt ha₀ hpt]
-    simp_rw [hstep]
+  · simp_rw [seqCondSumFin, Finset.mul_sum]
     rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a₀ _ => (Finset.mul_sum ..).symm
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [← (splitPrefixSucc δ j).symm.sum_comp, Fintype.sum_prod_type]
+    simp_rw [map_finPrefix_succ, ENNReal.toReal_mul, mul_assoc, ← Finset.mul_sum]
+    exact sum_toReal_mul_congr_support _ fun a₀ ha₀ =>
+      sum_toReal_mul_congr_support _ fun pt hpt => by rw [condCoordPMF_succ P j a₀ pt ha₀ hpt]
 
 private theorem support_condCoordPMF_subset {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ i)]
     {P : PMF (∀ i : Fin n, δ i)} {p : ∀ i : Fin n, PMF (δ i)}
@@ -308,12 +287,9 @@ private theorem support_condCoordPMF_subset {n : ℕ} {δ : Fin n → Type*} [�
     (hpref : pref ∈ (P.map (finPrefix k)).support) :
     (condCoordPMF P k pref).support ⊆ (p k).support := by
   intro a ha
-  have hmem : (pref, a) ∈ (P.map fun u => (finPrefix k u, u k)).support :=
-    (mem_support_conditionalSnd_iff _ pref (by rwa [PMF.map_comp]) a).mp ha
-  obtain ⟨u, hu, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-  have huk : u k = a := congrArg Prod.snd heq
-  rw [← huk]
-  exact (mem_support_pi_iff p u).mp (hsupp hu) k
+  obtain ⟨u, hu, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp
+    ((mem_support_conditionalSnd_iff _ pref (by rwa [PMF.map_comp]) a).mp ha)
+  exact (show u k = a from congrArg Prod.snd heq) ▸ (mem_support_pi_iff p u).mp (hsupp hu) k
 
 private theorem support_map_splitFinSucc_subset {n : ℕ} {δ : Fin (n + 1) → Type*}
     [∀ i, Finite (δ i)] {P : PMF (∀ i : Fin (n + 1), δ i)} {p : ∀ i : Fin (n + 1), PMF (δ i)}
@@ -334,16 +310,12 @@ private theorem klSum_pi_eq_seqCondSumFin :
       rw [eq_of_subsingleton P (pi p), klSum_self]
       simp [seqCondSumFin]
   | n + 1, δ, _, P, p, hsupp => by
-      set P' := P.map (splitFinSucc δ)
-      set P₀ := P'.map Prod.fst
-      set pt : ∀ j : Fin n, PMF (δ j.succ) := fun j => p j.succ
       have hsupp' := support_map_splitFinSucc_subset hsupp
       obtain ⟨_, hsuppt⟩ := support_fst_and_conditionalSnd_of_pair_bind hsupp'
       rw [seqCondSumFin_succ, ← klSum_map_equiv P (pi p) (splitFinSucc δ), pi_map_splitFinSucc,
-        klSum_pair_bind_eq P' (p 0) (fun _ => pi pt) hsupp']
-      congr 1
-      exact sum_toReal_mul_congr_support P₀ fun a₀ ha₀ =>
-        klSum_pi_eq_seqCondSumFin (conditionalSnd P' a₀) pt (hsuppt a₀ ha₀)
+        klSum_pair_bind_eq _ (p 0) _ hsupp']
+      exact congrArg _ (sum_toReal_mul_congr_support _ fun a₀ ha₀ =>
+        klSum_pi_eq_seqCondSumFin _ _ (hsuppt a₀ ha₀))
 
 private theorem seqCondSumFin_mono_on_support {n : ℕ} {δ : Fin n → Type*} [∀ i, Fintype (δ i)]
     {F G : ∀ k : Fin n, PMF (δ k) → PMF (δ k) → ℝ}
@@ -359,21 +331,13 @@ private theorem seqCondSumFin_add {n : ℕ} {δ : Fin n → Type*} [∀ i, Finty
     (P : PMF (∀ i : Fin n, δ i)) (p : ∀ i : Fin n, PMF (δ i)) :
     seqCondSumFin F P p + seqCondSumFin G P p =
       seqCondSumFin (fun k μ ν => F k μ ν + G k μ ν) P p := by
-  unfold seqCondSumFin
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun pref _ => by ring
+  simp only [seqCondSumFin, ← Finset.sum_add_distrib, ← mul_add]
 
 private theorem seqCondSumFin_const_mul {n : ℕ} {δ : Fin n → Type*} [∀ i, Fintype (δ i)]
     (c : ℝ) (F : ∀ k : Fin n, PMF (δ k) → PMF (δ k) → ℝ)
     (P : PMF (∀ i : Fin n, δ i)) (p : ∀ i : Fin n, PMF (δ i)) :
     c * seqCondSumFin F P p = seqCondSumFin (fun k μ ν => c * F k μ ν) P p := by
-  unfold seqCondSumFin
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun pref _ => by ring
+  simp only [seqCondSumFin, Finset.mul_sum, mul_left_comm c]
 
 /-! ### Sequential optimal coupling and conditional $T_1$/$T_2$ tensorization -/
 
@@ -400,37 +364,19 @@ private theorem seqCouplingFinSucc_apply (u v : ∀ i : Fin (n + 1), δ i) :
     ⟨Prod.ext (congrArg (·.1.1) h) (congrArg (·.2.1) h),
       Prod.ext (congrArg (·.1.2) h) (congrArg (·.2.2) h)⟩
 
+private theorem conditionalSnd_eq_bind_splitFinSucc {α : Type*}
+    {J : PMF (α × ∀ i : Fin (n + 1), δ i)} {u : α}
+    {μ₀ : PMF (δ 0)} {μt : δ 0 → PMF (∀ j : Fin n, δ j.succ)}
+    (h : ∀ v, J (u, v) = (J.map Prod.fst) u * (μ₀ (v 0) * μt (v 0) (fun j => v j.succ)))
+    (hu : u ∈ (J.map Prod.fst).support) :
+    conditionalSnd J u = (μ₀.bind fun b₀ => (μt b₀).map (b₀, ·)).map (splitFinSucc δ).symm := by
+  ext v
+  apply (ENNReal.mul_right_inj ((PMF.mem_support_iff _ _).mp hu) (PMF.apply_ne_top _ _)).mp
+  rw [marginal_mul_conditionalSnd, h v, map_equiv_apply, Equiv.symm_symm, bind_map_prodMk_apply]
+  rfl
+
 section
 variable [∀ i, Finite (δ i)]
-
-private theorem conditionalSnd_seqCouplingFinSucc_apply
-    (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
-    (hωt : ∀ a₀, IsCoupling (ωt a₀) (conditionalSnd (P.map (splitFinSucc δ)) a₀)
-      (pi fun j : Fin n => p j.succ))
-    {u : ∀ i, δ i} (hu : u ∈ P.support) (v : ∀ i, δ i) :
-    conditionalSnd (seqCouplingFinSucc ω₀ ωt) u v =
-      conditionalSnd ω₀ (u 0) (v 0) *
-        conditionalSnd (ωt (u 0)) (fun j => u j.succ) (fun j => v j.succ) := by
-  set P' := P.map (splitFinSucc δ)
-  have hc := isCoupling_seqCouplingFinSucc hω₀ hωt
-  have hPu : P u = (P'.map Prod.fst) (u 0) * conditionalSnd P' (u 0) (fun j => u j.succ) := by
-    rw [marginal_mul_conditionalSnd]
-    have heq := map_equiv_apply P (splitFinSucc δ) (u 0, fun j => u j.succ)
-    have hinv : (splitFinSucc δ).symm (u 0, fun j => u j.succ) = u := (splitFinSucc δ).left_inv u
-    rw [hinv] at heq
-    exact heq.symm
-  have hPu0 : P u ≠ 0 := (PMF.mem_support_iff P u).mp hu
-  have hm0 : (P'.map Prod.fst) (u 0) ≠ 0 := by
-    rw [hPu, mul_ne_zero_iff] at hPu0
-    exact hPu0.1
-  have hct0 : conditionalSnd P' (u 0) (fun j => u j.succ) ≠ 0 := by
-    rw [hPu, mul_ne_zero_iff] at hPu0
-    exact hPu0.2
-  rw [conditionalSnd_apply _ u (hc.1.symm ▸ hu), hc.1, seqCouplingFinSucc_apply, hPu,
-    conditionalSnd_apply ω₀ (u 0) (hω₀.1.symm ▸ (PMF.mem_support_iff _ _).mpr hm0), hω₀.1,
-    conditionalSnd_apply (ωt (u 0)) (fun j => u j.succ)
-      ((hωt (u 0)).1.symm ▸ (PMF.mem_support_iff _ _).mpr hct0), (hωt (u 0)).1,
-    ENNReal.mul_div_mul_comm (Or.inr (PMF.apply_ne_top _ _)) (Or.inl (PMF.apply_ne_top _ _))]
 
 private theorem conditionalSnd_seqCouplingFinSucc_eq
     (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
@@ -441,10 +387,15 @@ private theorem conditionalSnd_seqCouplingFinSucc_eq
       ((conditionalSnd ω₀ (u 0)).bind fun b₀ =>
         (conditionalSnd (ωt (u 0)) (fun j => u j.succ)).map (b₀, ·)).map
         (splitFinSucc δ).symm := by
-  ext v
-  rw [conditionalSnd_seqCouplingFinSucc_apply hω₀ hωt hu, map_equiv_apply, Equiv.symm_symm,
-    bind_map_prodMk_apply]
-  rfl
+  have hc := isCoupling_seqCouplingFinSucc hω₀ hωt
+  refine conditionalSnd_eq_bind_splitFinSucc (fun v => ?_) (hc.1.symm ▸ hu)
+  have hPu : P u = ((P.map (splitFinSucc δ)).map Prod.fst) (u 0) *
+      conditionalSnd (P.map (splitFinSucc δ)) (u 0) (fun j => u j.succ) := by
+    rw [marginal_mul_conditionalSnd, map_equiv_apply]
+    exact congrArg P ((splitFinSucc δ).left_inv u).symm
+  rw [seqCouplingFinSucc_apply, hc.1, hPu, ← marginal_mul_conditionalSnd ω₀, hω₀.1,
+    ← marginal_mul_conditionalSnd (ωt (u 0)), (hωt (u 0)).1]
+  ac_rfl
 
 omit [∀ i, Finite (δ i)] in
 private theorem map_zero_of_bind_splitFinSucc (μ₀ : PMF (δ 0))
@@ -452,12 +403,17 @@ private theorem map_zero_of_bind_splitFinSucc (μ₀ : PMF (δ 0))
     ((μ₀.bind fun a₀ => (μt a₀).map (a₀, ·)).map (splitFinSucc δ).symm).map
       (fun v => v 0) = μ₀ := by
   rw [PMF.map_comp, PMF.map_bind]
-  have hconst (a₀ : δ 0) :
-      (μt a₀).map (((fun v : ∀ i, δ i => v 0) ∘ (splitFinSucc δ).symm) ∘ (a₀, ·)) =
-        PMF.pure a₀ := by
-    rw [show (((fun v : ∀ i, δ i => v 0) ∘ (splitFinSucc δ).symm) ∘ (a₀, ·)) =
-      Function.const _ a₀ from funext fun _ => rfl, PMF.map_const]
-  simp_rw [PMF.map_comp, hconst, PMF.bind_pure]
+  refine (congrArg μ₀.bind (funext fun a₀ => ?_)).trans (PMF.bind_pure μ₀)
+  rw [PMF.map_comp]
+  exact PMF.map_const (μt a₀) a₀
+
+omit [∀ i, Finite (δ i)] in
+private theorem map_tail_of_bind_splitFinSucc (μ₀ : PMF (δ 0))
+    (μt : δ 0 → PMF (∀ j : Fin n, δ j.succ)) :
+    ((μ₀.bind fun a₀ => (μt a₀).map (a₀, ·)).map (splitFinSucc δ).symm).map
+      (fun v (m : Fin n) => v m.succ) = μ₀.bind μt := by
+  rw [PMF.map_comp, PMF.map_bind]
+  exact congrArg μ₀.bind (funext fun a₀ => (PMF.map_comp ..).trans (PMF.map_id _))
 
 private theorem condDisagree_zero_left
     (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
@@ -466,8 +422,9 @@ private theorem condDisagree_zero_left
     {u : ∀ i, δ i} (hu : u ∈ P.support) :
     ((conditionalSnd (seqCouplingFinSucc ω₀ ωt) u).toOuterMeasure {v | u 0 ≠ v 0}).toReal =
       ((conditionalSnd ω₀ (u 0)).toOuterMeasure {b₀ | u 0 ≠ b₀}).toReal := by
-  have hset : {v : ∀ i, δ i | u 0 ≠ v 0} = (fun v => v 0) ⁻¹' {b₀ | u 0 ≠ b₀} := rfl
-  rw [hset, ← PMF.toOuterMeasure_map_apply, conditionalSnd_seqCouplingFinSucc_eq hω₀ hωt hu,
+  change ((conditionalSnd (seqCouplingFinSucc ω₀ ωt) u).toOuterMeasure
+    ((fun v => v 0) ⁻¹' {b₀ | u 0 ≠ b₀})).toReal = _
+  rw [← PMF.toOuterMeasure_map_apply, conditionalSnd_seqCouplingFinSucc_eq hω₀ hωt hu,
     map_zero_of_bind_splitFinSucc]
 
 private theorem condDisagree_succ_left
@@ -479,49 +436,10 @@ private theorem condDisagree_succ_left
         {v | u j.succ ≠ v j.succ}).toReal =
       ((conditionalSnd (ωt (u 0)) (fun m => u m.succ)).toOuterMeasure
         {vt | u j.succ ≠ vt j}).toReal := by
-  have hmap : (conditionalSnd (seqCouplingFinSucc ω₀ ωt) u).map (fun v (m : Fin n) => v m.succ) =
-      conditionalSnd (ωt (u 0)) (fun m => u m.succ) := by
-    rw [conditionalSnd_seqCouplingFinSucc_eq hω₀ hωt hu, PMF.map_comp, PMF.map_bind]
-    have hconst (b₀ : δ 0) :
-        (conditionalSnd (ωt (u 0)) (fun m => u m.succ)).map
-          (((fun (v : ∀ i, δ i) (m : Fin n) => v m.succ) ∘ (splitFinSucc δ).symm) ∘ (b₀, ·)) =
-        conditionalSnd (ωt (u 0)) (fun m => u m.succ) := by
-      have : (((fun (v : ∀ i, δ i) (m : Fin n) => v m.succ) ∘ (splitFinSucc δ).symm) ∘ (b₀, ·)) =
-          id := funext fun _ => funext fun _ => rfl
-      rw [this, PMF.map_id]
-    simp_rw [PMF.map_comp, hconst]
-    exact PMF.bind_const _ _
-  have hset : {v : ∀ i, δ i | u j.succ ≠ v j.succ} =
-      (fun v (m : Fin n) => v m.succ) ⁻¹' {vt | u j.succ ≠ vt j} := rfl
-  rw [hset, ← PMF.toOuterMeasure_map_apply, hmap]
-
-private theorem conditionalSnd_swap_seqCouplingFinSucc_apply
-    (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
-    (hωt : ∀ a₀, IsCoupling (ωt a₀) (conditionalSnd (P.map (splitFinSucc δ)) a₀)
-      (pi fun j : Fin n => p j.succ))
-    {v : ∀ i, δ i} (hv : v ∈ (pi p).support) (u : ∀ i, δ i) :
-    conditionalSnd ((seqCouplingFinSucc ω₀ ωt).map Prod.swap) v u =
-      conditionalSnd (ω₀.map Prod.swap) (v 0) (u 0) *
-        conditionalSnd ((ωt (u 0)).map Prod.swap) (fun j => v j.succ) (fun j => u j.succ) := by
-  have hc := isCoupling_seqCouplingFinSucc hω₀ hωt
-  have hQv : pi p v = p 0 (v 0) * (pi fun j : Fin n => p j.succ) (fun j => v j.succ) := by
-    rw [pi_apply, pi_apply, Fin.prod_univ_succ]
-  have hQv0 : pi p v ≠ 0 := (PMF.mem_support_iff _ v).mp hv
-  have hq0 : p 0 (v 0) ≠ 0 := by
-    rw [hQv, mul_ne_zero_iff] at hQv0
-    exact hQv0.1
-  have hqt : (pi fun j : Fin n => p j.succ) (fun j => v j.succ) ≠ 0 := by
-    rw [hQv, mul_ne_zero_iff] at hQv0
-    exact hQv0.2
-  rw [conditionalSnd_apply _ v (hc.symm.1.symm ▸ hv), hc.symm.1, map_swap_apply,
-    seqCouplingFinSucc_apply, hQv,
-    conditionalSnd_apply (ω₀.map Prod.swap) (v 0)
-      (hω₀.symm.1.symm ▸ (PMF.mem_support_iff _ _).mpr hq0),
-    hω₀.symm.1, map_swap_apply,
-    conditionalSnd_apply ((ωt (u 0)).map Prod.swap) (fun j => v j.succ)
-      ((hωt (u 0)).symm.1.symm ▸ (PMF.mem_support_iff _ _).mpr hqt),
-    (hωt (u 0)).symm.1, map_swap_apply,
-    ENNReal.mul_div_mul_comm (Or.inr (PMF.apply_ne_top _ _)) (Or.inl (PMF.apply_ne_top _ _))]
+  change ((conditionalSnd (seqCouplingFinSucc ω₀ ωt) u).toOuterMeasure
+    ((fun v (m : Fin n) => v m.succ) ⁻¹' {vt | u j.succ ≠ vt j})).toReal = _
+  rw [← PMF.toOuterMeasure_map_apply, conditionalSnd_seqCouplingFinSucc_eq hω₀ hωt hu,
+    map_tail_of_bind_splitFinSucc, PMF.bind_const]
 
 private theorem conditionalSnd_swap_seqCouplingFinSucc_eq
     (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
@@ -532,10 +450,13 @@ private theorem conditionalSnd_swap_seqCouplingFinSucc_eq
       ((conditionalSnd (ω₀.map Prod.swap) (v 0)).bind fun a₀ =>
         (conditionalSnd ((ωt a₀).map Prod.swap) (fun j => v j.succ)).map (a₀, ·)).map
         (splitFinSucc δ).symm := by
-  ext u
-  rw [conditionalSnd_swap_seqCouplingFinSucc_apply hω₀ hωt hv, map_equiv_apply, Equiv.symm_symm,
-    bind_map_prodMk_apply]
-  rfl
+  have hc := isCoupling_seqCouplingFinSucc hω₀ hωt
+  refine conditionalSnd_eq_bind_splitFinSucc (fun u => ?_) (hc.symm.1.symm ▸ hv)
+  rw [map_swap_apply, seqCouplingFinSucc_apply, hc.symm.1, pi_apply, Fin.prod_univ_succ,
+    ← pi_apply, ← map_swap_apply ω₀, ← marginal_mul_conditionalSnd (ω₀.map Prod.swap), hω₀.symm.1,
+    ← map_swap_apply (ωt (u 0)), ← marginal_mul_conditionalSnd ((ωt (u 0)).map Prod.swap),
+    (hωt (u 0)).symm.1]
+  ac_rfl
 
 private theorem condDisagree_zero_right
     (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
@@ -590,27 +511,22 @@ private theorem condDisagreeSqLeft_seqCouplingFinSucc
   set P' := P.map (splitFinSucc δ)
   have hfac (a₀ : δ 0) (ut : ∀ j : Fin n, δ j.succ) :
       P ((splitFinSucc δ).symm (a₀, ut)) = (P'.map Prod.fst) a₀ * conditionalSnd P' a₀ ut := by
-    rw [marginal_mul_conditionalSnd]
-    exact (map_equiv_apply P (splitFinSucc δ) (a₀, ut)).symm
+    rw [marginal_mul_conditionalSnd, map_equiv_apply]
   unfold condDisagreeSqLeft
   rw [(isCoupling_seqCouplingFinSucc hω₀ hωt).1]
-  simp_rw [Fin.sum_univ_succ, mul_add]
-  rw [Finset.sum_add_distrib]
+  simp_rw [Fin.sum_univ_succ, mul_add, Finset.sum_add_distrib]
   congr 1
   · rw [← optimal_coupling_condDisagreeSq_left hω₀ hdis₀,
       sum_splitFinSucc_toReal_mul_eq P hfac
         (g := fun a₀ _ => ((conditionalSnd ω₀ a₀).toOuterMeasure {b₀ | a₀ ≠ b₀}).toReal ^ 2)
-        fun a₀ ut hu => by
-          rw [condDisagree_zero_left hω₀ hωt hu]
-          rfl]
+        fun a₀ ut hu => by rw [condDisagree_zero_left hω₀ hωt hu]; rfl]
     simp_rw [← Finset.sum_mul, sum_toReal, one_mul]
   · rw [sum_splitFinSucc_toReal_mul_eq P hfac
       (g := fun a₀ ut => ∑ j : Fin n,
         ((conditionalSnd (ωt a₀) ut).toOuterMeasure {vt | ut j ≠ vt j}).toReal ^ 2)
       fun a₀ ut hu => Finset.sum_congr rfl fun j _ => by
-        rw [condDisagree_succ_left hω₀ hωt hu j]
-        rfl]
-    refine Finset.sum_congr rfl fun a₀ _ => by rw [(hωt a₀).1]
+        rw [condDisagree_succ_left hω₀ hωt hu j]; rfl]
+    exact Finset.sum_congr rfl fun a₀ _ => by rw [(hωt a₀).1]
 
 private theorem condDisagree_succ_right
     (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
@@ -622,19 +538,10 @@ private theorem condDisagree_succ_right
       ∑ a₀, (conditionalSnd (ω₀.map Prod.swap) (v 0) a₀).toReal *
         ((conditionalSnd ((ωt a₀).map Prod.swap) (fun m => v m.succ)).toOuterMeasure
           {ut | v j.succ ≠ ut j}).toReal := by
-  have hmap : (conditionalSnd ((seqCouplingFinSucc ω₀ ωt).map Prod.swap) v).map
-        (fun u (m : Fin n) => u m.succ) =
-      (conditionalSnd (ω₀.map Prod.swap) (v 0)).bind fun a₀ =>
-        conditionalSnd ((ωt a₀).map Prod.swap) (fun m => v m.succ) := by
-    rw [conditionalSnd_swap_seqCouplingFinSucc_eq hω₀ hωt hv, PMF.map_comp, PMF.map_bind]
-    refine congrArg _ (funext fun a₀ => ?_)
-    rw [PMF.map_comp]
-    have hid : (((fun (u : ∀ i, δ i) (m : Fin n) => u m.succ) ∘ (splitFinSucc δ).symm) ∘ (a₀, ·)) =
-        id := funext fun _ => funext fun _ => rfl
-    rw [hid, PMF.map_id]
-  have hset : {u : ∀ i, δ i | v j.succ ≠ u j.succ} =
-      (fun u (m : Fin n) => u m.succ) ⁻¹' {ut | v j.succ ≠ ut j} := rfl
-  rw [hset, ← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_bind_apply, tsum_fintype,
+  change ((conditionalSnd ((seqCouplingFinSucc ω₀ ωt).map Prod.swap) v).toOuterMeasure
+    ((fun u (m : Fin n) => u m.succ) ⁻¹' {ut | v j.succ ≠ ut j})).toReal = _
+  rw [← PMF.toOuterMeasure_map_apply, conditionalSnd_swap_seqCouplingFinSucc_eq hω₀ hωt hv,
+    map_tail_of_bind_splitFinSucc, PMF.toOuterMeasure_bind_apply, tsum_fintype,
     ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
       (toOuterMeasure_ne_top _ _)]
   exact Finset.sum_congr rfl fun _ _ => ENNReal.toReal_mul
@@ -648,56 +555,37 @@ private theorem condDisagreeSqRight_tail_le
           {u | v j.succ ≠ u j.succ}).toReal ^ 2 ≤
       ∑ a₀, (((P.map (splitFinSucc δ)).map Prod.fst) a₀).toReal *
         condDisagreeSqRight (ωt a₀) := by
-  set P₀ := (P.map (splitFinSucc δ)).map Prod.fst
   set pt : ∀ j : Fin n, PMF (δ j.succ) := fun j => p j.succ
   let g (a₀ : δ 0) (vt : ∀ j : Fin n, δ j.succ) (j : Fin n) : ℝ :=
     ((conditionalSnd ((ωt a₀).map Prod.swap) vt).toOuterMeasure {ut | vt j ≠ ut j}).toReal
-  let f (v : ∀ i, δ i) (j : Fin n) : ℝ :=
-    ((conditionalSnd ((seqCouplingFinSucc ω₀ ωt).map Prod.swap) v).toOuterMeasure
-      {u | v j.succ ≠ u j.succ}).toReal
-  change ∑ v, (pi p v).toReal * ∑ j : Fin n, f v j ^ 2 ≤ _
   rw [← (splitFinSucc δ).symm.sum_comp, Fintype.sum_prod_type]
   have hterm (b₀ : δ 0) (vt : ∀ j : Fin n, δ j.succ) :
       (pi p ((splitFinSucc δ).symm (b₀, vt))).toReal *
-        ∑ j : Fin n, f ((splitFinSucc δ).symm (b₀, vt)) j ^ 2 ≤
+        ∑ j : Fin n, ((conditionalSnd ((seqCouplingFinSucc ω₀ ωt).map Prod.swap)
+          ((splitFinSucc δ).symm (b₀, vt))).toOuterMeasure
+            {u | vt j ≠ u j.succ}).toReal ^ 2 ≤
       ∑ a₀, (ω₀ (a₀, b₀)).toReal * ((pi pt vt).toReal * ∑ j : Fin n, g a₀ vt j ^ 2) := by
-    have hQeq : pi p ((splitFinSucc δ).symm (b₀, vt)) = p 0 b₀ * pi pt vt :=
-      pi_splitFinSucc_symm b₀ vt
     by_cases hv : (splitFinSucc δ).symm (b₀, vt) ∈ (pi p).support
-    · have hsum_le : ∑ j : Fin n, f ((splitFinSucc δ).symm (b₀, vt)) j ^ 2 ≤
-          ∑ a₀, (conditionalSnd (ω₀.map Prod.swap) b₀ a₀).toReal * ∑ j : Fin n, g a₀ vt j ^ 2 := by
-        have hrew : ∀ j : Fin n, f ((splitFinSucc δ).symm (b₀, vt)) j =
-            ∑ a₀, (conditionalSnd (ω₀.map Prod.swap) b₀ a₀).toReal * g a₀ vt j := fun j =>
-          condDisagree_succ_right hω₀ hωt hv j
-        simp_rw [hrew]
-        exact sum_sq_sum_toReal_mul_le (conditionalSnd (ω₀.map Prod.swap) b₀)
-          (fun a₀ j => g a₀ vt j)
-      refine (mul_le_mul_of_nonneg_left hsum_le ENNReal.toReal_nonneg).trans_eq ?_
-      rw [hQeq, ENNReal.toReal_mul, Finset.mul_sum]
+    · refine (mul_le_mul_of_nonneg_left
+        ((Finset.sum_congr rfl fun j _ =>
+          congrArg (· ^ 2) (condDisagree_succ_right hω₀ hωt hv j)).trans_le
+          (sum_sq_sum_toReal_mul_le (conditionalSnd (ω₀.map Prod.swap) b₀) (fun a₀ j => g a₀ vt j)))
+        ENNReal.toReal_nonneg).trans_eq ?_
+      rw [pi_splitFinSucc_symm, ENNReal.toReal_mul, Finset.mul_sum]
       refine Finset.sum_congr rfl fun a₀ _ => ?_
-      have hmarg : (p 0 b₀).toReal * (conditionalSnd (ω₀.map Prod.swap) b₀ a₀).toReal =
-          (ω₀ (a₀, b₀)).toReal := by
-        rw [← ENNReal.toReal_mul, ← hω₀.symm.1, marginal_mul_conditionalSnd, map_swap_apply]
-      rw [← mul_assoc, mul_comm ((p 0 b₀).toReal * (pi pt vt).toReal), ← mul_assoc,
-        mul_comm _ (p 0 b₀).toReal, hmarg, mul_assoc]
+      rw [← mul_assoc, mul_right_comm _ (pi pt vt).toReal, ← ENNReal.toReal_mul, ← hω₀.symm.1,
+        marginal_mul_conditionalSnd, map_swap_apply, mul_assoc]
     · rw [PMF.mem_support_iff, Classical.not_not] at hv
       rw [hv, ENNReal.toReal_zero, zero_mul]
       exact Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
         (mul_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _))
-  calc _ ≤ ∑ b₀, ∑ vt, ∑ a₀, (ω₀ (a₀, b₀)).toReal *
-            ((pi pt vt).toReal * ∑ j : Fin n, g a₀ vt j ^ 2) :=
-          Finset.sum_le_sum fun b₀ _ => Finset.sum_le_sum fun vt _ => hterm b₀ vt
-    _ = ∑ a₀, (∑ b₀, (ω₀ (a₀, b₀)).toReal) *
-          ∑ vt, (pi pt vt).toReal * ∑ j : Fin n, g a₀ vt j ^ 2 := by
-          rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
-          refine Finset.sum_congr rfl fun a₀ _ => by simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
-    _ = ∑ a₀, (P₀ a₀).toReal * condDisagreeSqRight (ωt a₀) := by
-          refine Finset.sum_congr rfl fun a₀ _ => ?_
-          have hrow : ∑ b₀, (ω₀ (a₀, b₀)).toReal = (P₀ a₀).toReal := by
-            rw [← hω₀.1, map_fst_apply, tsum_fintype,
-              ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _)]
-          unfold condDisagreeSqRight condDisagreeSqLeft
-          rw [hrow, (hωt a₀).symm.1]
+  refine (Finset.sum_le_sum fun b₀ _ => Finset.sum_le_sum fun vt _ => hterm b₀ vt).trans_eq ?_
+  rw [Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun a₀ _ => ?_
+  rw [condDisagreeSqRight, condDisagreeSqLeft, (hωt a₀).symm.1, ← hω₀.1, map_fst_apply,
+    tsum_fintype, ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+  simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
+  rfl
 
 private theorem condDisagreeSqRight_seqCouplingFinSucc
     (hω₀ : IsCoupling ω₀ ((P.map (splitFinSucc δ)).map Prod.fst) (p 0))
@@ -711,16 +599,13 @@ private theorem condDisagreeSqRight_seqCouplingFinSucc
           condDisagreeSqRight (ωt a₀) := by
   unfold condDisagreeSqRight condDisagreeSqLeft
   rw [(isCoupling_seqCouplingFinSucc hω₀ hωt).symm.1]
-  simp_rw [Fin.sum_univ_succ, mul_add]
-  rw [Finset.sum_add_distrib]
+  simp_rw [Fin.sum_univ_succ, mul_add, Finset.sum_add_distrib]
   refine add_le_add (le_of_eq ?_) (condDisagreeSqRight_tail_le hω₀ hωt)
   rw [← optimal_coupling_condDisagreeSq_right hω₀ hdis₀,
     sum_splitFinSucc_toReal_mul_eq (pi p) pi_splitFinSucc_symm
       (g := fun b₀ _ => ((conditionalSnd (ω₀.map Prod.swap) b₀).toOuterMeasure
         {a₀ | a₀ ≠ b₀}).toReal ^ 2)
-      fun b₀ vt hv => by
-        rw [condDisagree_zero_right hω₀ hωt hv]
-        rfl]
+      fun b₀ vt hv => by rw [condDisagree_zero_right hω₀ hωt hv]; rfl]
   simp_rw [← Finset.sum_mul, sum_toReal, one_mul]
 
 private theorem seqCouplingFinSucc_sum_sq_disagree_le_etv
@@ -756,10 +641,14 @@ private theorem exists_martonSeqCoupling_fin :
   | 0, δ, _, P, p, _ => by
       have : Subsingleton (∀ i : Fin 0, δ i) := ⟨fun _ _ => funext fun i => i.elim0⟩
       refine ⟨P.map fun u => (u, u),
-        by simpa only [← eq_of_subsingleton P (pi p)] using IsCoupling.refl P, ?_, ?_, ?_⟩
-      · simp [seqCondSumFin]
-      · simp [condDisagreeSqLeft, seqCondSumFin]
-      · simp [condDisagreeSqRight, condDisagreeSqLeft, seqCondSumFin]
+        by simpa only [← eq_of_subsingleton P (pi p)] using IsCoupling.refl P,
+        by simp [seqCondSumFin],
+        by
+          rw [condDisagreeSqLeft, seqCondSumFin]
+          simp,
+        by
+          rw [condDisagreeSqRight, condDisagreeSqLeft, seqCondSumFin]
+          simp⟩
   | n + 1, δ, _, P, p, hsupp => by
       classical
       set P' := P.map (splitFinSucc δ)
@@ -768,21 +657,19 @@ private theorem exists_martonSeqCoupling_fin :
       obtain ⟨_, hsuppt⟩ :=
         support_fst_and_conditionalSnd_of_pair_bind (support_map_splitFinSucc_subset hsupp)
       obtain ⟨ω₀, hω₀_fst, hω₀_snd, hω₀_dis⟩ := exists_coupling_toReal_eq_dist P₀ (p 0)
-      have hrec : ∀ a₀, ∃ ωt, IsCoupling ωt (conditionalSnd P' a₀) (pi pt) ∧
-          (a₀ ∈ P₀.support →
-            ∑ j : Fin n, (ωt.toOuterMeasure {uv | uv.1 j ≠ uv.2 j}).toReal ^ 2 ≤
-              seqCondSumFin (fun _ μ ν => dist μ ν ^ 2) (conditionalSnd P' a₀) pt ∧
-            condDisagreeSqLeft ωt =
-              seqCondSumFin (fun _ μ ν => oneDimT2 μ ν) (conditionalSnd P' a₀) pt ∧
-            condDisagreeSqRight ωt ≤
-              seqCondSumFin (fun _ μ ν => oneDimT2 ν μ) (conditionalSnd P' a₀) pt) := fun a₀ => by
+      let hih (a₀ : δ 0) (ha₀ : a₀ ∈ P₀.support) :=
+        exists_martonSeqCoupling_fin n (conditionalSnd P' a₀) pt (hsuppt a₀ ha₀)
+      let ωt (a₀ : δ 0) :=
+        if ha₀ : a₀ ∈ P₀.support then (hih a₀ ha₀).choose
+        else indepCoupling (conditionalSnd P' a₀) (pi pt)
+      have hωt_coup (a₀ : δ 0) : IsCoupling (ωt a₀) (conditionalSnd P' a₀) (pi pt) := by
         by_cases ha₀ : a₀ ∈ P₀.support
-        · obtain ⟨ωt, h1, h2, h3, h4⟩ :=
-            exists_martonSeqCoupling_fin n (conditionalSnd P' a₀) pt (hsuppt a₀ ha₀)
-          exact ⟨ωt, h1, fun _ => ⟨h2, h3, h4⟩⟩
-        · exact ⟨indepCoupling (conditionalSnd P' a₀) (pi pt),
-            isCoupling_indepCoupling _ _, fun h => (ha₀ h).elim⟩
-      choose ωt hωt_coup hωt_spec using hrec
+        · rw [show ωt a₀ = (hih a₀ ha₀).choose from dite_eq_left ha₀]
+          exact (hih a₀ ha₀).choose_spec.1
+        · rw [show ωt a₀ = indepCoupling (conditionalSnd P' a₀) (pi pt) from dite_eq_right ha₀]
+          exact isCoupling_indepCoupling _ _
+      have hωt_spec (a₀ : δ 0) (ha₀ : a₀ ∈ P₀.support) :=
+        (show ωt a₀ = (hih a₀ ha₀).choose from dite_eq_left ha₀).symm ▸ (hih a₀ ha₀).choose_spec.2
       refine ⟨seqCouplingFinSucc ω₀ ωt, isCoupling_seqCouplingFinSucc ⟨hω₀_fst, hω₀_snd⟩ hωt_coup,
         seqCouplingFinSucc_sum_sq_disagree_le_etv hω₀_fst hω₀_dis fun a₀ ha₀ =>
           (hωt_spec a₀ ha₀).1, ?_, ?_⟩
@@ -807,35 +694,25 @@ private theorem condDisagreeSqLeft_map_piCongrLeft {n : ℕ} {ι : Type*} [Decid
   have hfst : ω.map Prod.fst = (ωf.map Prod.fst).map ePi := by
     rw [PMF.map_comp, PMF.map_comp]
     rfl
-  have hcond : ∀ u ∈ (ωf.map Prod.fst).support,
-      conditionalSnd ω (ePi u) = (conditionalSnd ωf u).map ePi := fun u hu => by
-    have heu : ePi u ∈ (ω.map Prod.fst).support := by
-      rw [hfst, PMF.support_map]
-      exact ⟨u, hu, rfl⟩
+  have hcond (u : ∀ k : Fin n, α (σ k)) (hu : u ∈ (ωf.map Prod.fst).support) :
+      conditionalSnd ω (ePi u) = (conditionalSnd ωf u).map ePi := by
     ext v
-    rw [conditionalSnd_apply ω (ePi u) heu, hfst, map_equiv_apply (ωf.map Prod.fst) ePi,
-      Equiv.symm_apply_apply]
-    have hω_eval : ω (ePi u, v) = ωf (u, ePi.symm v) := by
-      have h := map_equiv_apply ωf (Equiv.prodCongr ePi ePi) (ePi u, v)
-      change ω (ePi u, v) = ωf (ePi.symm (ePi u), ePi.symm v) at h
-      rwa [Equiv.symm_apply_apply] at h
-    rw [hω_eval, map_equiv_apply (conditionalSnd ωf u) ePi, conditionalSnd_apply ωf u hu]
-  unfold condDisagreeSqLeft
-  rw [← ePi.sum_comp]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [hfst, map_equiv_apply (ωf.map Prod.fst) ePi, Equiv.symm_apply_apply]
-  by_cases hu : u ∈ (ωf.map Prod.fst).support
-  · rw [hcond u hu]
-    congr 1
-    symm
-    refine Fintype.sum_equiv σ _ _ fun k => ?_
-    congr 2
-    rw [PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext v
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, ePi, Equiv.piCongrLeft_apply_apply]
-  · rw [PMF.mem_support_iff, Classical.not_not] at hu
-    simp [hu]
+    rw [conditionalSnd_apply ω (ePi u) (hfst ▸ (PMF.support_map .. ▸ ⟨u, hu, rfl⟩)), hfst,
+      map_equiv_apply _ ePi, Equiv.symm_apply_apply,
+      show ω (ePi u, v) = ωf (u, ePi.symm v) by
+        simpa only [Equiv.prodCongr_symm, Equiv.prodCongr_apply, Prod.map_apply,
+          Equiv.symm_apply_apply] using map_equiv_apply ωf (Equiv.prodCongr ePi ePi) (ePi u, v),
+      map_equiv_apply _ ePi, conditionalSnd_apply ωf u hu]
+  rw [condDisagreeSqLeft, condDisagreeSqLeft, ← ePi.sum_comp]
+  change ∑ u, ((ω.map Prod.fst) (ePi u)).toReal * _ = _
+  simp_rw [hfst, map_equiv_apply (ωf.map Prod.fst) ePi, Equiv.symm_apply_apply]
+  refine sum_toReal_mul_congr_support (ωf.map Prod.fst) fun u hu => ?_
+  rw [hcond u hu, ← σ.sum_comp]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [PMF.toOuterMeasure_map_apply]
+  congr 3
+  ext v
+  simp only [Set.mem_preimage, Set.mem_ofPred_eq, ePi, Equiv.piCongrLeft_apply_apply]
 
 private theorem support_map_piCongrLeft_symm_subset {n : ℕ} {ι : Type*} [Fintype ι]
     {α : ι → Type*} [∀ i, Finite (α i)] (σ : Fin n ≃ ι)
@@ -852,9 +729,8 @@ private theorem seqCondSumFin_le_const_mul_klSum_along {n : ℕ} {ι : Type*} [D
     (hF : ∀ k μ, μ.support ⊆ (p (σ k)).support → F k μ (p (σ k)) ≤ c * klSum μ (p (σ k))) :
     seqCondSumFin F (P.map (Equiv.piCongrLeft α σ).symm) (fun k => p (σ k)) ≤
       c * klSum P (pi p) := by
-  let ePi := (Equiv.piCongrLeft α σ).symm
   have hsupp := support_map_piCongrLeft_symm_subset σ h
-  rw [← klSum_map_equiv P (pi p) ePi, pi_map_piCongrLeft_symm p σ,
+  rw [← klSum_map_equiv P (pi p) (Equiv.piCongrLeft α σ).symm, pi_map_piCongrLeft_symm p σ,
     klSum_pi_eq_seqCondSumFin _ _ hsupp, seqCondSumFin_const_mul]
   exact seqCondSumFin_mono_on_support hsupp hF
 
@@ -868,9 +744,8 @@ theorem expectedCondTVSq_le_half_klSum [DecidableEq ι] (σ : Fin n ≃ ι)
     (P : PMF (∀ i, α i)) (p : ∀ i, PMF (α i)) (h : P.support ⊆ (pi p).support) :
     expectedCondTVSq σ P p ≤ klSum P (pi p) / 2 := by
   rw [expectedCondTVSq]
-  have hle := seqCondSumFin_le_const_mul_klSum_along σ (fun _ μ ν => dist μ ν ^ 2) (1 / 2) h
-    fun _ _ hsub => by linarith [two_mul_dist_sq_le_klSum hsub]
-  linarith [hle]
+  linarith [seqCondSumFin_le_const_mul_klSum_along σ (fun _ μ ν => dist μ ν ^ 2) (1 / 2) h
+    fun _ _ hsub => by linarith [two_mul_dist_sq_le_klSum hsub]]
 
 /-- `expectedCondTVSq σ P p ≤ seqCondT2Left σ P p` along any coordinate ordering `σ`. -/
 theorem expectedCondTVSq_le_seqCondT2Left (σ : Fin n ≃ ι)
@@ -940,37 +815,27 @@ theorem exists_martonSeqCoupling_along [DecidableEq ι] (σ : Fin n ≃ ι)
   have hω_coup : IsCoupling ω P (pi p) := isCoupling_map_piCongrLeft σ hωf_coup
   have hdis_sum : ∑ i : ι, (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}).toReal ^ 2 =
       ∑ k : Fin n, (ωf.toOuterMeasure {uv | uv.1 k ≠ uv.2 k}).toReal ^ 2 := by
-    symm
-    refine Fintype.sum_equiv σ _ _ fun k => ?_
-    congr 2
+    rw [← σ.sum_comp]
+    refine Finset.sum_congr rfl fun k _ => ?_
     rw [PMF.toOuterMeasure_map_apply]
-    congr 1
+    congr 3
     ext ⟨u, v⟩
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, Prod.map_fst, Prod.map_snd, ePi,
       Equiv.symm_symm, Equiv.piCongrLeft_apply_apply]
-  have hmarg_le : ∑ i : ι, dist (P.map fun u => u i) (p i) ^ 2 ≤
-      ∑ i : ι, (ω.toOuterMeasure {uv | uv.1 i ≠ uv.2 i}).toReal ^ 2 :=
-    Finset.sum_le_sum fun i _ => by
-      have hdi := dist_map_eval_le_disagree i hω_coup
-      rw [pi_map_eval] at hdi
-      exact pow_le_pow_left₀ dist_nonneg hdi 2
-  have hleft_eq : condDisagreeSqLeft ω = seqCondT2Left σ P p :=
-    (condDisagreeSqLeft_map_piCongrLeft σ ωf).trans hωf_left
   have hright_le : condDisagreeSqRight ω ≤ seqCondT2RightUpper σ P p := by
     have hswap : ω.map Prod.swap =
         (ωf.map Prod.swap).map (Prod.map (Equiv.piCongrLeft α σ) (Equiv.piCongrLeft α σ)) := by
       rw [PMF.map_comp, PMF.map_comp]
       rfl
-    have hmap : condDisagreeSqRight ω = condDisagreeSqRight ωf := by
-      unfold condDisagreeSqRight
-      rw [hswap]
-      exact condDisagreeSqLeft_map_piCongrLeft σ (ωf.map Prod.swap)
-    exact hmap ▸ hωf_right
-  have hsum_le : condDisagreeSqLeft ω + condDisagreeSqRight ω ≤ 2 * klSum P (pi p) := by
-    rw [hleft_eq]
-    exact (add_le_add le_rfl hright_le).trans
-      (seqCondT2Left_add_rightUpper_le_two_mul_klSum σ P p h)
-  exact ⟨ω, hω_coup, hmarg_le, hdis_sum ▸ hωf_etv, hleft_eq, hright_le, hsum_le⟩
+    rw [condDisagreeSqRight, hswap, condDisagreeSqLeft_map_piCongrLeft]
+    exact hωf_right
+  have hleft : condDisagreeSqLeft ω = seqCondT2Left σ P p :=
+    (condDisagreeSqLeft_map_piCongrLeft σ ωf).trans hωf_left
+  refine ⟨ω, hω_coup, Finset.sum_le_sum fun i _ => pow_le_pow_left₀ dist_nonneg
+      (pi_map_eval p i ▸ dist_map_eval_le_disagree i hω_coup) 2,
+    hdis_sum ▸ hωf_etv, hleft, hright_le, ?_⟩
+  rw [hleft]
+  exact (add_le_add le_rfl hright_le).trans (seqCondT2Left_add_rightUpper_le_two_mul_klSum σ P p h)
 
 /-- **Dembo conditional $T_2$ coupling existence**: under a uniform coordinate support floor
 `θ ≤ p i a` on `(p i).support`, there exists a single coupling `ω` of `P` and `pi p` with
@@ -987,10 +852,8 @@ theorem exists_isCoupling_condDisagreeSq_le_dembo [DecidableEq ι]
       condDisagreeSqLeft ω + condDisagreeSqRight ω ≤ 2 * klSum P (pi p) := by
   let σ : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
   obtain ⟨ω, hω, _, _, hL, hR, hLR⟩ := exists_martonSeqCoupling_along σ P p h
-  refine ⟨ω, hω, ?_, ?_, hLR⟩
-  · rw [hL]
-    exact seqCondT2Left_le_dembo_klSum σ P p h hθ
-  · exact hR.trans (seqCondT2RightUpper_le_dembo_klSum σ P p h hθ)
+  exact ⟨ω, hω, hL ▸ seqCondT2Left_le_dembo_klSum σ P p h hθ,
+    hR.trans (seqCondT2RightUpper_le_dembo_klSum σ P p h hθ), hLR⟩
 
 /-- **Weighted $W_{1, w}$ bound via `expectedCondTVSq`**: refines `sq_weightedWasserstein1_pi_le`
 through the intermediate coordinate-ordered expected squared conditional TV
@@ -1000,9 +863,8 @@ theorem sq_weightedWasserstein1_pi_le_expectedCondTVSq [DecidableEq ι] (σ : Fi
     (h : P.support ⊆ (pi p).support) :
     weightedWasserstein1 w P (pi p) ^ 2 ≤ (∑ i, w i ^ 2) * expectedCondTVSq σ P p := by
   obtain ⟨ω, hω_coup, _, hω_etv, _, _, _⟩ := exists_martonSeqCoupling_along σ P p h
-  have hw2 : 0 ≤ ∑ i, w i ^ 2 := Finset.sum_nonneg fun i _ => sq_nonneg (w i)
   exact (sq_weightedWasserstein1_le_of_isCoupling hw hω_coup).trans
-    (mul_le_mul_of_nonneg_left hω_etv hw2)
+    (mul_le_mul_of_nonneg_left hω_etv (Finset.sum_nonneg fun i _ => sq_nonneg (w i)))
 
 /-- **Sharp uniform Boolean hypercube sandwich**: on `ι → Bool` relative to the uniform product
 `pi (fun _ => PMF.uniformOfFintype Bool)`, along any ordering `σ : Fin n ≃ ι`,
@@ -1015,20 +877,15 @@ theorem uniformBool_marton_sandwich [DecidableEq ι] (σ : Fin n ≃ ι) (P : PM
       2 * expectedCondTVSq σ P U = seqCondT2RightUpper σ P U ∧
       seqCondT2RightUpper σ P U ≤ klSum P (pi U) := by
   intro U
-  let ePi := (Equiv.piCongrLeft (fun _ : ι => Bool) σ).symm
-  have hsupp : P.support ⊆ (pi U).support := fun u _ => by
-    rw [mem_support_pi_iff]
-    intro i
-    simp [U, PMF.mem_support_iff]
-  have hsupp' := support_map_piCongrLeft_symm_subset σ hsupp
+  have hsupp : P.support ⊆ (pi U).support := fun u _ =>
+    (mem_support_pi_iff U u).mpr fun _ => by simp [U, PMF.mem_support_iff]
   refine ⟨expectedCondTVSq_le_seqCondT2Left σ P U hsupp, ?_, ?_, ?_⟩
   · rw [seqCondT2Left, expectedCondTVSq, seqCondSumFin_const_mul]
-    exact seqCondSumFin_mono_on_support hsupp' fun _ μ _ => (oneDimT2_uniformBool_sandwich μ).2.1
+    exact seqCondSumFin_mono_on_support (support_map_piCongrLeft_symm_subset σ hsupp) fun _ μ _ =>
+      (oneDimT2_uniformBool_sandwich μ).2.1
   · rw [expectedCondTVSq, seqCondT2RightUpper, seqCondSumFin_const_mul]
-    unfold seqCondSumFin
-    refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun pref _ => ?_
-    dsimp only
-    rw [(oneDimT2_uniformBool_sandwich (condCoordPMF (P.map ePi) k pref)).2.2.1]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+      congrArg _ (oneDimT2_uniformBool_sandwich _).2.2.1
   · rw [seqCondT2RightUpper]
     simpa only [one_mul] using
       seqCondSumFin_le_const_mul_klSum_along σ (fun _ μ ν => oneDimT2 ν μ) 1 hsupp

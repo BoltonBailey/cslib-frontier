@@ -13,14 +13,8 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Rat.Cast.Lemmas
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Pairwise independent hash families
@@ -122,22 +116,14 @@ private theorem mem_image_iff_card_filter_pos (f : X → Y) (S : Finset X) (y : 
 theorem natCast_sub_mul_sub_one_div_two_le [Field 𝕜] [LinearOrder 𝕜]
     [IsStrictOrderedRing 𝕜] (n : ℕ) :
     (n : 𝕜) - n * (n - 1) / 2 ≤ if 0 < n then 1 else 0 := by
-  rcases n with _ | _ | n
-  · simp
-  · simp
-  · rw [ite_eq_left (Nat.succ_pos _)]
-    push_cast
-    nlinarith
+  rcases n with _ | _ | n <;> simp
+  nlinarith
 
 /-- `n - n (n - 1)` is at most the indicator of `n = 1`. -/
 private theorem natCast_sub_mul_sub_one_le [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
     (n : ℕ) : (n : 𝕜) - n * (n - 1) ≤ if n = 1 then 1 else 0 := by
-  rcases n with _ | _ | n
-  · simp
-  · simp
-  · rw [ite_eq_right (by omega)]
-    push_cast
-    nlinarith
+  rcases n with _ | _ | n <;> simp
+  nlinarith
 
 namespace IsPairwiseIndependentHash
 
@@ -146,10 +132,8 @@ variable {h : ι → X → Y}
 /-- A pairwise independent family with a point `x : X` and a value `y : Y` has a seed. -/
 theorem nonempty (hh : IsPairwiseIndependentHash h) (x : X) (y : Y) : Nonempty ι := by
   have : Nonempty Y := ⟨y⟩
-  obtain ⟨i, -⟩ : ({i | h i x = y} : Finset ι).Nonempty := by
-    rw [← dens_ne_zero, hh.dens_filter_apply_eq]
-    simp [Fintype.card_ne_zero]
-  exact ⟨i⟩
+  exact (dens_ne_zero (s := ({i | h i x = y} : Finset ι)).1
+    (by simp [hh.dens_filter_apply_eq, Fintype.card_ne_zero])).elim fun i _ => ⟨i⟩
 
 /-- Restricting a pairwise independent family along an injective map keeps it pairwise
 independent. -/
@@ -163,12 +147,10 @@ theorem comp (hh : IsPairwiseIndependentHash h) {X' : Type*} {e : X' → X}
 equivalence keeps it pairwise independent. -/
 theorem comp_seedEquiv {ι' : Type*} [Fintype ι'] (hh : IsPairwiseIndependentHash h)
     (e : ι' ≃ ι) : IsPairwiseIndependentHash fun i => h (e i) where
-  dens_filter_apply_eq x y := by
-    rw [Fintype.dens_filter_comp_equiv e fun i => h i x = y]
-    exact hh.dens_filter_apply_eq x y
-  dens_filter_apply_eq_and_apply_eq hx y₁ y₂ := by
-    rw [Fintype.dens_filter_comp_equiv e fun i => h i _ = y₁ ∧ h i _ = y₂]
-    exact hh.dens_filter_apply_eq_and_apply_eq hx y₁ y₂
+  dens_filter_apply_eq x y :=
+    (Fintype.dens_filter_comp_equiv e _).trans (hh.dens_filter_apply_eq x y)
+  dens_filter_apply_eq_and_apply_eq hx y₁ y₂ :=
+    (Fintype.dens_filter_comp_equiv e _).trans (hh.dens_filter_apply_eq_and_apply_eq hx y₁ y₂)
 
 /-- **The mean cell size**: `#{x ∈ S | h i x = y}` has expectation `#S / |Y|`. -/
 theorem expect_card_filter_apply_eq [Semifield 𝕜] [CharZero 𝕜] (hh : IsPairwiseIndependentHash h)
@@ -176,8 +158,7 @@ theorem expect_card_filter_apply_eq [Semifield 𝕜] [CharZero 𝕜] (hh : IsPai
     𝔼 i, (#{x ∈ S | h i x = y} : 𝕜) = #S / Fintype.card Y := by
   simp only [← sum_boole]
   rw [expect_sum_comm]
-  simp only [Fintype.expect_boole, hh.dens_filter_apply_eq, NNRat.cast_inv, NNRat.cast_natCast,
-    sum_const, nsmul_eq_mul, div_eq_mul_inv]
+  simp [Fintype.expect_boole, hh.dens_filter_apply_eq, div_eq_mul_inv]
 
 /-- **The second factorial moment of the cell size**: `N (N - 1)`, the number of ordered pairs of
 distinct elements of the cell `N = #{x ∈ S | h i x = y}`, has expectation `#S (#S - 1) / |Y|²`. -/
@@ -186,23 +167,16 @@ theorem expect_card_filter_mul_card_filter_sub_one [Field 𝕜] [CharZero 𝕜]
     𝔼 i, (#{x ∈ S | h i x = y} : 𝕜) * (#{x ∈ S | h i x = y} - 1) =
       #S * (#S - 1) / Fintype.card Y ^ 2 := by
   classical
-  have hcell : ∀ i, (#{x ∈ S | h i x = y} : 𝕜) * (#{x ∈ S | h i x = y} - 1) =
+  have hcell (i : ι) : (#{x ∈ S | h i x = y} : 𝕜) * (#{x ∈ S | h i x = y} - 1) =
       ∑ p ∈ S.offDiag, if h i p.1 = y ∧ h i p.2 = y then 1 else 0 := by
-    intro i
-    have hoff : {x ∈ S | h i x = y}.offDiag = {p ∈ S.offDiag | h i p.1 = y ∧ h i p.2 = y} := by
-      ext p
-      simp only [mem_offDiag, mem_filter]
-      tauto
-    rw [sum_boole, ← hoff, offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
+    rw [sum_boole, show {p ∈ S.offDiag | h i p.1 = y ∧ h i p.2 = y} = {x ∈ S | h i x = y}.offDiag
+      from Finset.ext fun _ => by simp only [mem_offDiag, mem_filter]; tauto,
+      offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
     ring
-  have hpair : ∀ p ∈ S.offDiag, 𝔼 i, (if h i p.1 = y ∧ h i p.2 = y then 1 else 0 : 𝕜) =
-      ((Fintype.card Y : 𝕜) ^ 2)⁻¹ := by
-    intro p hp
-    rw [Fintype.expect_boole, hh.dens_filter_apply_eq_and_apply_eq (mem_offDiag.1 hp).2.2,
-      NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast]
   simp only [hcell]
-  rw [expect_sum_comm, sum_congr rfl hpair, sum_const, nsmul_eq_mul, offDiag_card,
-    Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
+  rw [expect_sum_comm, sum_congr rfl (g := fun _ => ((Fintype.card Y : 𝕜) ^ 2)⁻¹) fun p hp => by
+      simp [Fintype.expect_boole, hh.dens_filter_apply_eq_and_apply_eq (mem_offDiag.1 hp).2.2],
+    sum_const, nsmul_eq_mul, offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
   ring
 
 private theorem expect_cell_sub_factorialMoment_div [Field 𝕜] [CharZero 𝕜]
@@ -224,12 +198,10 @@ theorem expect_card_filter_sub_sq [Field 𝕜] [CharZero 𝕜] (hh : IsPairwiseI
   have := hh.nonempty x y
   have : Nonempty Y := ⟨y⟩
   have hq : (Fintype.card Y : 𝕜) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
-  have hsq : ∀ i, ((#{x ∈ S | h i x = y} : 𝕜) - #S / Fintype.card Y) ^ 2 =
-      (#{x ∈ S | h i x = y} : 𝕜) * (#{x ∈ S | h i x = y} - 1) +
-        (1 - 2 * (#S / Fintype.card Y)) * #{x ∈ S | h i x = y} +
-        (#S / Fintype.card Y) ^ 2 := fun i => by ring
-  simp only [hsq]
-  rw [expect_add_distrib, expect_add_distrib, ← mul_expect, Fintype.expect_const,
+  simp only [show ∀ n : 𝕜, (n - #S / Fintype.card Y) ^ 2 =
+      n * (n - 1) + (1 - 2 * (#S / Fintype.card Y)) * n + (#S / Fintype.card Y) ^ 2 from
+      fun _ => by ring,
+    expect_add_distrib, ← mul_expect, Fintype.expect_const,
     hh.expect_card_filter_mul_card_filter_sub_one, hh.expect_card_filter_apply_eq]
   field_simp
   ring
@@ -246,8 +218,8 @@ theorem expect_card_filter_sub_sq_le [Field 𝕜] [LinearOrder 𝕜] [IsStrictOr
 theorem dens_filter_le_abs_sub_le [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
     (hh : IsPairwiseIndependentHash h) (S : Finset X) (y : Y) {ε : 𝕜} (hε : 0 < ε) :
     (dens {i | ε ≤ |(#{x ∈ S | h i x = y} : 𝕜) - #S / Fintype.card Y|} : 𝕜) ≤
-      #S / Fintype.card Y / ε ^ 2 := by
-  exact (Fintype.dens_le_abs_le_expect_sq_div_sq
+      #S / Fintype.card Y / ε ^ 2 :=
+  (Fintype.dens_le_abs_le_expect_sq_div_sq
     (fun i => (#{x ∈ S | h i x = y} : 𝕜) - #S / Fintype.card Y) hε).trans
       (div_le_div_of_nonneg_right (hh.expect_card_filter_sub_sq_le S y) (sq_nonneg ε))
 
@@ -255,14 +227,11 @@ theorem dens_filter_le_abs_sub_le [Field 𝕜] [LinearOrder 𝕜] [IsStrictOrder
 `#S / |Y|`. -/
 theorem dens_filter_mem_image_le (hh : IsPairwiseIndependentHash h) (S : Finset X) (y : Y) :
     dens {i | y ∈ S.image (h i)} ≤ #S / Fintype.card Y := by
-  calc dens {i | y ∈ S.image (h i)} = 𝔼 i, (if y ∈ S.image (h i) then 1 else 0 : ℚ≥0) := by
-        rw [Fintype.expect_boole, NNRat.cast_id]
-    _ ≤ 𝔼 i, (#{x ∈ S | h i x = y} : ℚ≥0) := by
-        refine expect_le_expect fun i _ => ?_
-        split_ifs with hi
-        · exact Nat.one_le_cast.2 ((mem_image_iff_card_filter_pos _ _ _).1 hi)
-        · positivity
-    _ = #S / Fintype.card Y := hh.expect_card_filter_apply_eq S y
+  rw [← hh.expect_card_filter_apply_eq S y, ← NNRat.cast_id (dens _), ← Fintype.expect_boole]
+  refine expect_le_expect fun i _ => ?_
+  split_ifs with hi
+  · exact Nat.one_le_cast.2 ((mem_image_iff_card_filter_pos _ _ _).1 hi)
+  · positivity
 
 /-- **Second moment bound**: a nonempty `S` misses `y` with probability at most the inverse
 `|Y| / #S` of the mean cell size. -/
@@ -270,26 +239,15 @@ theorem dens_filter_notMem_image_le (hh : IsPairwiseIndependentHash h) {S : Fins
     (hS : S.Nonempty) (y : Y) :
     dens {i | y ∉ S.image (h i)} ≤ Fintype.card Y / #S := by
   have : Nonempty Y := ⟨y⟩
-  have hμ : (0 : ℚ) < #S / Fintype.card Y := by
-    have := hS.card_pos
-    have := Fintype.card_pos (α := Y)
-    positivity
-  have hsub : ({i | y ∉ S.image (h i)} : Finset ι) ⊆
-      ({i | (#S / Fintype.card Y : ℚ) ≤ |(#{x ∈ S | h i x = y} : ℚ) - #S / Fintype.card Y|} :
-        Finset ι) := by
-    intro i hi
-    rw [mem_filter, mem_image_iff_card_filter_pos, not_lt, Nat.le_zero] at hi
-    rw [mem_filter, hi.2, Nat.cast_zero, zero_sub, abs_neg, abs_of_pos hμ]
-    exact ⟨mem_univ _, le_rfl⟩
+  have hμ : (0 : ℚ) < #S / Fintype.card Y :=
+    div_pos (Nat.cast_pos.2 hS.card_pos) (Nat.cast_pos.2 Fintype.card_pos)
   rw [← NNRat.cast_le (K := ℚ)]
-  calc ((dens {i | y ∉ S.image (h i)} : ℚ≥0) : ℚ) ≤
-        dens {i | (#S / Fintype.card Y : ℚ) ≤
-          |(#{x ∈ S | h i x = y} : ℚ) - #S / Fintype.card Y|} :=
-        NNRat.cast_le.2 (dens_le_dens hsub)
-    _ ≤ #S / Fintype.card Y / (#S / Fintype.card Y) ^ 2 := hh.dens_filter_le_abs_sub_le S y hμ
-    _ = ((Fintype.card Y / #S : ℚ≥0) : ℚ) := by
-        rw [NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]
-        field_simp
+  refine (NNRat.cast_le.2 (dens_le_dens fun i hi => ?_)).trans
+    ((hh.dens_filter_le_abs_sub_le S y hμ).trans_eq ?_)
+  · rw [mem_filter, mem_image_iff_card_filter_pos, not_lt, Nat.le_zero] at hi
+    simp [hi.2, abs_of_pos hμ]
+  · push_cast
+    field_simp
 
 /-- A nonempty `S` hits `y` with probability at least `1 - |Y| / #S`. -/
 theorem one_sub_le_dens_filter_mem_image (hh : IsPairwiseIndependentHash h) {S : Finset X}
@@ -297,41 +255,34 @@ theorem one_sub_le_dens_filter_mem_image (hh : IsPairwiseIndependentHash h) {S :
     1 - Fintype.card Y / #S ≤ dens {i | y ∈ S.image (h i)} := by
   obtain ⟨x, -⟩ := id hS
   have := hh.nonempty x y
-  have hsplit := dens_filter_add_dens_filter_not_eq_dens (s := (univ : Finset ι))
-    (fun i => y ∈ S.image (h i))
-  rw [dens_univ] at hsplit
-  rw [tsub_le_iff_right, ← hsplit]
-  gcongr
-  exact hh.dens_filter_notMem_image_le hS y
+  rw [tsub_le_iff_right, ← dens_univ (α := ι),
+    ← dens_filter_add_dens_filter_not_eq_dens (s := (univ : Finset ι)) (fun i => y ∈ S.image (h i))]
+  exact add_le_add le_rfl (hh.dens_filter_notMem_image_le hS y)
+
+private theorem card_mul_le_of_dens_le {s : Finset ι} {a b : ℕ}
+    (hι : 0 < Fintype.card ι) (hb : 0 < b) (hd : dens s ≤ (a : ℚ≥0) / b) :
+    #s * b ≤ a * Fintype.card ι := by
+  rw [dens_eq_card_div_card, div_le_div_iff₀ (by exact_mod_cast hι) (by exact_mod_cast hb)] at hd
+  exact_mod_cast hd
 
 /-- **First moment bound, in counts**: the seeds for which `S` hits `y`, times `|Y|`, number at
 most `#S` times all seeds. -/
 theorem card_filter_mem_image_mul_le (hh : IsPairwiseIndependentHash h) (S : Finset X) (y : Y) :
     #{i | y ∈ S.image (h i)} * Fintype.card Y ≤ #S * Fintype.card ι := by
-  have hY : 0 < Fintype.card Y := Fintype.card_pos_iff.2 ⟨y⟩
-  rcases S.eq_empty_or_nonempty with rfl | hne
+  rcases S.eq_empty_or_nonempty with rfl | ⟨x, -⟩
   · simp
-  have hι : 0 < Fintype.card ι := by
-    obtain ⟨x, -⟩ := hne
-    have := hh.nonempty x y
-    exact Fintype.card_pos
-  have hd := hh.dens_filter_mem_image_le S y
-  rw [dens_eq_card_div_card, div_le_div_iff₀ (by exact_mod_cast hι) (by exact_mod_cast hY)] at hd
-  exact_mod_cast hd
+  have := hh.nonempty x y
+  exact card_mul_le_of_dens_le Fintype.card_pos (Fintype.card_pos_iff.2 ⟨y⟩)
+    (hh.dens_filter_mem_image_le S y)
 
 /-- **Second moment bound, in counts**: for a nonempty `S`, the seeds for which `S` misses `y`,
 times `#S`, number at most `|Y|` times all seeds. -/
 theorem card_filter_notMem_image_mul_le (hh : IsPairwiseIndependentHash h) {S : Finset X}
     (hS : S.Nonempty) (y : Y) :
     #{i | y ∉ S.image (h i)} * #S ≤ Fintype.card Y * Fintype.card ι := by
-  have hι : 0 < Fintype.card ι := by
-    obtain ⟨x, -⟩ := hS
-    have := hh.nonempty x y
-    exact Fintype.card_pos
-  have hd := hh.dens_filter_notMem_image_le hS y
-  rw [dens_eq_card_div_card, div_le_div_iff₀ (by exact_mod_cast hι)
-    (by exact_mod_cast hS.card_pos)] at hd
-  exact_mod_cast hd
+  obtain ⟨x, -⟩ := id hS
+  have := hh.nonempty x y
+  exact card_mul_le_of_dens_le Fintype.card_pos hS.card_pos (hh.dens_filter_notMem_image_le hS y)
 
 /-- **Large sets are hit**: if `#S ≥ 4 |Y|`, at most a quarter of the seeds miss a target, in
 counts. -/
@@ -339,8 +290,7 @@ theorem four_mul_card_filter_notMem_image_le (hh : IsPairwiseIndependentHash h) 
     (hS : 4 * Fintype.card Y ≤ #S) (y : Y) :
     4 * #{i | y ∉ S.image (h i)} ≤ Fintype.card ι := by
   have hY : 0 < Fintype.card Y := Fintype.card_pos_iff.2 ⟨y⟩
-  have hd' := hh.card_filter_notMem_image_mul_le (S := S) (card_pos.1 (by omega)) y
-  nlinarith
+  nlinarith [hh.card_filter_notMem_image_mul_le (S := S) (card_pos.1 (by omega)) y]
 
 /-- **Small sets are missed**: if `4 #S ≤ |Y|`, at most a quarter of the seeds hit a target, in
 counts. -/
@@ -348,8 +298,7 @@ theorem four_mul_card_filter_mem_image_le (hh : IsPairwiseIndependentHash h) {S 
     (hS : 4 * #S ≤ Fintype.card Y) (y : Y) :
     4 * #{i | y ∈ S.image (h i)} ≤ Fintype.card ι := by
   have hY : 0 < Fintype.card Y := Fintype.card_pos_iff.2 ⟨y⟩
-  have hd' := hh.card_filter_mem_image_mul_le S y
-  nlinarith
+  nlinarith [hh.card_filter_mem_image_mul_le S y]
 
 /-- **Inclusion–exclusion for hitting a target**: `S` hits `y` with probability at least
 `#S / |Y| - #S (#S - 1) / (2 |Y|²)`. -/
@@ -358,9 +307,9 @@ theorem sub_le_dens_filter_mem_image [Field 𝕜] [LinearOrder 𝕜] [IsStrictOr
     (#S : 𝕜) / Fintype.card Y - #S * (#S - 1) / (2 * Fintype.card Y ^ 2) ≤
       (dens {i | y ∈ S.image (h i)} : 𝕜) := by
   rw [← hh.expect_cell_sub_factorialMoment_div S y 2, ← Fintype.expect_boole]
-  refine expect_le_expect fun i _ => ?_
-  simpa only [mem_image_iff_card_filter_pos] using
-    (natCast_sub_mul_sub_one_div_two_le (𝕜 := 𝕜) #{x ∈ S | h i x = y})
+  exact expect_le_expect fun i _ => by
+    simpa only [mem_image_iff_card_filter_pos] using
+      natCast_sub_mul_sub_one_div_two_le (𝕜 := 𝕜) #{x ∈ S | h i x = y}
 
 /-- **The hashing bound in the analysis of the set lower bound protocol** of Goldwasser and Sipser:
 if `2 #S ≤ |Y|`, then `S` hits `y` with probability at least three quarters of the mean cell size
@@ -374,11 +323,8 @@ theorem three_quarters_mul_le_dens_filter_mem_image (hh : IsPairwiseIndependentH
   have hq : (0 : ℚ) < Fintype.card Y := Nat.cast_pos.2 Fintype.card_pos
   have hS' : 2 * (#S : ℚ) ≤ Fintype.card Y := by exact_mod_cast hS
   push_cast
-  rw [div_sub_div _ _ hq.ne' (by positivity), mul_div_assoc', div_le_div_iff₀ (by positivity)
-    (by positivity)]
-  have hs : (0 : ℚ) ≤ #S := (#S).cast_nonneg
-  nlinarith [mul_nonneg (mul_nonneg hs (sq_nonneg (Fintype.card Y : ℚ))) (sub_nonneg.2 hS'),
-    mul_nonneg hs (sq_nonneg (Fintype.card Y : ℚ))]
+  field_simp
+  nlinarith [mul_nonneg (#S).cast_nonneg (sub_nonneg.2 hS')]
 
 /-- **Inclusion–exclusion for a unique preimage**: exactly one element of `S` hits `y` with
 probability at least `#S / |Y| - #S (#S - 1) / |Y|²`. -/
@@ -386,10 +332,10 @@ theorem sub_le_dens_filter_card_filter_eq_one [Field 𝕜] [LinearOrder 𝕜] [I
     (hh : IsPairwiseIndependentHash h) (S : Finset X) (y : Y) :
     (#S : 𝕜) / Fintype.card Y - #S * (#S - 1) / Fintype.card Y ^ 2 ≤
       (dens {i | #{x ∈ S | h i x = y} = 1} : 𝕜) := by
-  have hmean := hh.expect_cell_sub_factorialMoment_div S y (1 : 𝕜)
-  simp only [one_mul, div_one] at hmean
-  rw [← hmean, ← Fintype.expect_boole]
-  exact expect_le_expect fun i _ => natCast_sub_mul_sub_one_le _
+  rw [← Fintype.expect_boole]
+  simpa only [one_mul, div_one] using
+    (hh.expect_cell_sub_factorialMoment_div S y (1 : 𝕜)).symm.trans_le
+      (expect_le_expect fun i _ => by simpa only [div_one] using natCast_sub_mul_sub_one_le _)
 
 /-- **The Valiant–Vazirani lemma**: if `|Y| ≤ 4 #S ≤ 2 |Y|`, then exactly one element of `S` hits
 `y` with probability at least `3 / 16` [Arora and Barak, Section 17.4][AroraBarak09]. -/
@@ -403,7 +349,7 @@ theorem three_sixteenths_le_dens_filter_card_filter_eq_one (hh : IsPairwiseIndep
   have hS₁' : (Fintype.card Y : ℚ) ≤ 4 * #S := by exact_mod_cast hS₁
   have hS₂' : 2 * (#S : ℚ) ≤ Fintype.card Y := by exact_mod_cast hS₂
   push_cast
-  rw [div_sub_div _ _ hq.ne' (by positivity), le_div_iff₀ (by positivity)]
+  field_simp
   nlinarith [mul_nonneg (sub_nonneg.2 hS₁') (sub_nonneg.2 hS₂')]
 
 end IsPairwiseIndependentHash
