@@ -7,22 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.WramOmega
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.WordRAM.Schoening.CounterAmplify
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Trial
 public import CslibFrontier.Algorithms.WordRAM.Schoening.TrialCount
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-public import Mathlib.Analysis.Complex.Exponential
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Probability.PMF.EventBind
 
 /-!
 # Schöning's algorithm on the randomized word RAM
@@ -95,6 +90,7 @@ trial.
 namespace Cslib.Algorithms.WordRAM.Schoening
 
 open Cslib.WordRAM Cslib.WordRAM.Block Cslib.Logic.PL Cslib.Complexity.Schoening
+open Cslib.Probability.PMF (repeatUntil repeatUntil_false_toReal repeatUntil_false_le_exp)
 open Reg
 
 attribute [local wram_arith] trialCoreTime
@@ -105,40 +101,14 @@ variable {n : ℕ}
 
 /-- The output of up to `R` independent trials of Schöning's algorithm, stopping at the first
 success: `true` if some trial found a satisfying assignment. -/
-noncomputable def repeatTrial (φ : CNF (Fin n)) : ℕ → PMF Bool
-  | 0 => PMF.pure false
-  | R + 1 => do
-    let σ ← trial φ
-    if φ.eval σ then pure true else repeatTrial φ R
+noncomputable def repeatTrial (φ : CNF (Fin n)) : ℕ → PMF Bool :=
+  repeatUntil (trial φ) φ.eval
 
 /-- **All `R` trials fail** with probability `(1 - p) ^ R`, where `p` is the success probability of
 one trial. -/
 theorem repeatTrial_false_toReal (φ : CNF (Fin n)) (R : ℕ) :
-    (repeatTrial φ R false).toReal = (1 - succeedProb φ (trial φ)) ^ R := by
-  induction R with
-  | zero => simp [repeatTrial]
-  | succ R ih =>
-    have h := Probability.PMF.toOuterMeasure_bind_toReal (trial φ)
-      (fun σ => if φ.eval σ then PMF.pure true else repeatTrial φ R) {false}
-    simp only [PMF.toOuterMeasure_apply_singleton] at h
-    have hsum : ∑ σ, ((trial φ) σ).toReal * (if φ.eval σ = true then 0 else 1) =
-        1 - succeedProb φ (trial φ) := by
-      have hcongr : ∑ σ, ((trial φ) σ).toReal * (if φ.eval σ = true then 0 else 1) =
-          ((trial φ).toOuterMeasure {σ | φ.eval σ = true}ᶜ).toReal := by
-        rw [Probability.PMF.toOuterMeasure_apply_toReal]
-        exact Finset.sum_congr rfl fun σ _ => by by_cases hσ : φ.eval σ = true <;> simp [hσ]
-      rw [hcongr, succeedProb]
-      linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (trial φ) {σ | φ.eval σ = true}]
-    rw [repeatTrial, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      h, pow_succ]
-    calc ∑ σ, ((trial φ) σ).toReal *
-          ((if φ.eval σ = true then PMF.pure true else repeatTrial φ R) false).toReal
-        = ∑ σ, ((trial φ) σ).toReal * (if φ.eval σ = true then 0 else 1) *
-            (1 - succeedProb φ (trial φ)) ^ R := by
-          refine Finset.sum_congr rfl fun σ _ => ?_
-          by_cases hσ : φ.eval σ = true <;> simp [hσ, ih]
-      _ = (1 - succeedProb φ (trial φ)) ^ R * (1 - succeedProb φ (trial φ)) := by
-          rw [← Finset.sum_mul, hsum, mul_comm]
+    (repeatTrial φ R false).toReal = (1 - succeedProb φ (trial φ)) ^ R :=
+  repeatUntil_false_toReal (trial φ) φ.eval R
 
 /-! ### The program -/
 
@@ -340,12 +310,13 @@ private theorem SetupState.divFloor {φ : CNF (Fin n)} {k c A w d : ℕ} {ds : L
   rw [hy.regs_eq (by decide), h.bLen_eq, length_divDigits]
 
 /-- **A counted loop** of the setup: `j` runs of a body taking the counter digits `ds` to
-`F ds`. -/
-private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb j : ℕ} {lim : Fin 24}
+`F ds`, with every intermediate digit list of length at most `ℓ`. -/
+private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb ℓ j : ℕ} {lim : Fin 24}
     {body : Code .standard 24} (hlim : lim ≠ outer) (hbl : body.Preserves lim)
     (hbo : body.Preserves outer) (F : List ℕ → List ℕ) {ds : List ℕ}
-    (hbody : ∀ i < j, ∀ x, SetupState φ k c A (F^[i] ds) x →
-      ∃ y, ExecWithin w body x y Tb ∧ SetupState φ k c A (F^[i + 1] ds) y)
+    (hbound : ∀ i ≤ j, (F^[i] ds).length ≤ ℓ)
+    (hbody : ∀ ds' x, SetupState φ k c A ds' x → (F ds').length ≤ ℓ →
+      ∃ y, ExecWithin w body x y Tb ∧ SetupState φ k c A (F ds') y)
     (hfit : Fits w j) {x : Data 24} (hx : SetupState φ k c A ds x) (hl : x.regs lim = j) :
     ∃ y, ExecWithin w (repeatCode lim body) x y (j * (Tb + 3) + 3) ∧
       SetupState φ k c A (F^[j] ds) y := by
@@ -358,13 +329,16 @@ private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb j : ℕ} {l
     (fun _ h => h.1)
     (fun x ⟨hxl, hxI⟩ hi => by
       let i := x.regs outer
-      obtain ⟨y, hy, hyI⟩ := hbody i hi x hxI
+      have hb : (F (F^[i] ds)).length ≤ ℓ := by
+        simpa only [Function.iterate_succ_apply'] using hbound (i + 1) hi
+      obtain ⟨y, hy, hyI⟩ := hbody (F^[i] ds) x hxI hb
       have hyo : y.regs outer = i := hy.regs_eq hbo
       have hyl : y.regs lim = j := (hy.regs_eq hbl).trans hxl
       have hinc : ExecWithin w (ram[ outer ← outer + one ] : Code .standard 24) y
           (y.set outer (i + 1)) 1 :=
         WP.execWithin (by wram_exec * [hyI.frame.one_eq]; rfl)
-      refine ⟨_, hy.seq hinc, ⟨by wram_simp [hyl], hyI.set (by decide) _⟩, by wram_simp; rfl⟩)
+      refine ⟨_, hy.seq hinc, ⟨by wram_simp [hyl], ?_⟩, by wram_simp; rfl⟩
+      simpa only [Function.iterate_succ_apply'] using hyI.set (by decide) _)
     (by wram_simp; exact Nat.zero_le j)
     ⟨by wram_simp [hl], by simpa using hx.set (by decide) 0⟩
   refine ⟨y, (h₀.seq hy).mono ?_, hyI⟩
@@ -448,39 +422,35 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     (by decide) _).mulAdd (a := 0) (cy := 3 * n + 1) (Bd := 3 * n + 1) ..) framed with v₀ m₀ hS₀
   -- multiply by `2 (k - 1)`, `n` times
   wram_call (hS₀.repeatCode (w := w) (lim := nReg) (body := numStep₁) (j := n) (Tb := 10 * ℓ + 8)
-    (by decide) (by decide) (by decide) (mulStep (2 * (k - 1))) (fun i hi z hz => by
-      have hb := (hs1 (i + 1) hi).trans hlast
-      rw [Function.iterate_succ_apply'] at hb ⊢
-      obtain ⟨y, hy, hyS⟩ := hz.numStep₁ (w := w) hk (by fits) (by fits)
-      exact ⟨y, hy.mono (by omega), hyS⟩)
+    (by decide) (by decide) (by decide) (mulStep (2 * (k - 1)))
+    (fun i hi => (hs1 i hi).trans hlast)
+    (fun _ _ hz hb => let ⟨y, hy, hyS⟩ := hz.numStep₁ hk (by fits) (by fits)
+      ⟨y, hy.mono (by omega), hyS⟩)
     (by fits) hS₀.frame.nReg_eq)
     with y₁ hS₁
   -- multiply by `k`, `k - 3` times
   wram_call (hS₁.repeatCode (w := w) (lim := kSub) (body := numStep₂) (j := k - 3)
-    (Tb := 10 * ℓ + 8) (by decide) (by decide) (by decide) (mulStep k) (fun i hi z hz => by
-      have hb := (hs2 (i + 1) hi).trans hlast
-      rw [Function.iterate_succ_apply'] at hb ⊢
-      obtain ⟨y, hy, hyS⟩ := hz.numStep₂ (w := w) (by fits) (by fits)
-      exact ⟨y, hy.mono (by omega), hyS⟩)
+    (Tb := 10 * ℓ + 8) (by decide) (by decide) (by decide) (mulStep k)
+    (fun i hi => (hs2 i hi).trans hlast)
+    (fun _ _ hz hb => let ⟨y, hy, hyS⟩ := hz.numStep₂ (by fits) (by fits)
+      ⟨y, hy.mono (by omega), hyS⟩)
     (by fits) hS₁.kSub_eq)
     with y₂ hS₂
   change SetupState φ k c A (numeratorDigits k n) y₂ at hS₂
   -- divide by `k`, `n` times
   wram_call (hS₂.repeatCode (w := w) (lim := nReg) (body := denStep₁) (j := n) (Tb := 20 * ℓ + 13)
-    (by decide) (by decide) (by decide) (ceilStep k) (fun i hi z hz => by
-      have hb := (hs3 (i + 1) hi).trans hlast
-      rw [Function.iterate_succ_apply'] at hb ⊢
-      obtain ⟨y, hy, hyS⟩ := hz.denStep₁ (w := w) hk (by fits) (by fits)
-      exact ⟨y, hy.mono (by omega), hyS⟩)
+    (by decide) (by decide) (by decide) (ceilStep k)
+    (fun i hi => (hs3 i hi).trans hlast)
+    (fun _ _ hz hb => let ⟨y, hy, hyS⟩ := hz.denStep₁ hk (by fits) (by fits)
+      ⟨y, hy.mono (by omega), hyS⟩)
     (by fits) hS₂.frame.nReg_eq)
     with y₃ hS₃
   -- divide by `k - 1`, `k - 3` times
   wram_call (hS₃.repeatCode (w := w) (lim := kSub) (body := denStep₂) (j := k - 3)
-    (Tb := 20 * ℓ + 13) (by decide) (by decide) (by decide) (ceilStep (k - 1)) (fun i hi z hz => by
-      have hb := (hs4 (i + 1) hi).trans hlast
-      rw [Function.iterate_succ_apply'] at hb ⊢
-      obtain ⟨y, hy, hyS⟩ := hz.denStep₂ (w := w) hk (by fits) (by fits)
-      exact ⟨y, hy.mono (by omega), hyS⟩)
+    (Tb := 20 * ℓ + 13) (by decide) (by decide) (by decide) (ceilStep (k - 1))
+    (fun i hi => (hs4 i hi).trans hlast)
+    (fun _ _ hz hb => let ⟨y, hy, hyS⟩ := hz.denStep₂ hk (by fits) (by fits)
+      ⟨y, hy.mono (by omega), hyS⟩)
     (by fits) hS₃.kSub_eq)
     with y₄ hS₄
   -- multiply by `c`
@@ -518,27 +488,12 @@ theorem ampSetup_exec (k c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
       rfl), ?_⟩
   refine ⟨⟨by wram_simp [ampSetupData, Data.init_regs], by wram_simp [ampSetupData],
     by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData],
-    ?_, ?_, fun _ _ => rfl⟩, by wram_simp [ampSetupData], by wram_simp [ampSetupData],
+    holdsList_encodeClauses_init_append (r := 24) [k, c] φ, by simp [length_encode]; omega,
+    fun _ _ => rfl⟩, by wram_simp [ampSetupData], by wram_simp [ampSetupData],
     by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData]; rfl,
     holdsList_nil _ _, by simp, by wram_simp [ampSetupData, Data.init_regs]⟩
-  · intro i
-    change (Data.init (k :: c :: encode φ) : Data 24).mem (4 + i.val) = (encodeClauses φ)[i.val]
-    rw [show 4 + i.val = (3 + i.val) + 1 by omega, Data.init_mem_succ]
-    simp [encode, show 3 + i.val = (i.val + 1) + 1 + 1 by omega]
-  · simp [length_encode]; omega
 
 /-! ### The trials -/
-
-/-- The state at the head of the trial loop: the frame of the trials, the counter digits `ds` at
-`A + n`, `flag = 1` and `out = 0`. -/
-private structure LoopState (φ : CNF (Fin n)) (C A : ℕ) (ds : List ℕ) (x : Data 24) : Prop where
-  frame : Frame φ C A x.mem x
-  bBase_eq : x.regs bBase = A + n
-  bLen_eq : x.regs bLen = ds.length
-  digits : HoldsList (A + n) ds x.mem
-  binary : ∀ d ∈ ds, d ≤ 1
-  flag_eq : x.regs flag = 1
-  out_eq : x.regs out = 0
 
 /-- The postcondition of the trial loop: the frame, and an output `0`, or `1` with a satisfying
 assignment at `A`. -/
@@ -548,98 +503,37 @@ private def LoopPost (φ : CNF (Fin n)) (C A : ℕ) (y : Data 24) : Prop :=
 /-- The trial loop from a counter of value `j` has the law `repeatTrial φ j`. Each trial costs
 `trialCoreTime n E + 30` instructions, amortized: the decrements are paid for by the zero digits
 of the counter. -/
-private theorem ampLoop_law {φ : CNF (Fin n)} {C A w : ℕ} (hw : Fits w (A + 3 * n)) (hA : 1 ≤ A) :
-    ∀ (j : ℕ) (ds : List ℕ) (x : Data 24), LoopState φ C A ds x → Nat.ofDigits 2 ds = j →
-      Fits w (A + n + ds.length) →
-      ExecRandLaw w ampLoop x (LoopPost φ C A)
-        (j * (trialCoreTime n (encodeClauses φ).length + 30) + 9 * ds.count 0 + 30) (j * (4 * n))
-        (fun y => decide (y.regs out = 1)) (repeatTrial φ j)
-  | 0, ds, x, hx, hv, hfit => by
-    have hz : ∀ d ∈ ds, d = 0 := (ofDigits_two_eq_zero_iff ds).mp hv
-    have hc : (Cond.lt zero flag).Holds x := by
-      simp [Cond.holds_lt, hx.frame.zero_eq, hx.flag_eq]
-    obtain ⟨y₁, hy₁, -, hf₁, hm₁⟩ := decCounter_spec hx.frame.zero_eq hx.frame.one_eq hx.bLen_eq
-      (by rw [hx.bBase_eq]; exact hx.digits) (by rw [hx.bBase_eq]; exact hfit)
-    replace hf₁ : y₁.regs found = 0 := by rw [hf₁]; split_ifs; rfl
-    have hz₁ : y₁.regs zero = 0 := (hy₁.regs_eq (by decide)).trans hx.frame.zero_eq
-    have hbody : ExecWithin w ampBody x (y₁.set flag (y₁.regs zero)) (9 * decSteps ds + 4 + 2) :=
-      hy₁.seq (ExecWithin.branch_pos (by simp [Cond.holds_eq, hf₁, hz₁]) ExecWithin.copy)
-    have hcy : ¬(Cond.lt zero flag).Holds (y₁.set flag (y₁.regs zero)) := by
-      simp +decide [Cond.holds_lt, hz₁]
-    have hout : (y₁.set flag (y₁.regs zero)).regs out = 0 := by
-      simp +decide [(hy₁.regs_eq (by decide)).trans hx.out_eq]
-    have hpost : LoopPost φ C A (y₁.set flag (y₁.regs zero)) :=
-      ⟨hx.frame.of_mem_lt (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-        (by regs_frame) fun a ha => by rw [Data.set_mem, hm₁ a (by rw [hx.bBase_eq]; omega)],
-       Or.inl hout⟩
-    have h := ExecRandLaw.of_execWithin (f := fun y => decide (y.regs out = 1))
-      (ExecWithin.loop_iter hc hbody (ExecWithin.loop_exit hcy)) hpost
-    have hsteps := decSteps_add_count_le ds
-    refine (h.congr_law (by simp [hout, repeatTrial])).mono (fun _ h => h) (by omega) (by simp)
-  | j + 1, ds, x, hx, hv, hfit => by
-    have hnz : ¬∀ d ∈ ds, d = 0 := fun h => by
-      rw [(ofDigits_two_eq_zero_iff ds).mpr h] at hv; omega
-    have hc : (Cond.lt zero flag).Holds x := by
-      simp [Cond.holds_lt, hx.frame.zero_eq, hx.flag_eq]
-    obtain ⟨y₁, hy₁, hh₁, hf₁, hm₁⟩ := decCounter_spec hx.frame.zero_eq hx.frame.one_eq hx.bLen_eq
-      (by rw [hx.bBase_eq]; exact hx.digits) (by rw [hx.bBase_eq]; exact hfit)
-    replace hf₁ : y₁.regs found = 1 := by rw [hf₁]; split_ifs; rfl
-    rw [hx.bBase_eq] at hh₁ hm₁
-    have hv₁ : Nat.ofDigits 2 (decDigits ds) = j := by
-      have := ofDigits_decDigits hx.binary (by omega)
-      omega
-    have hz₁ : y₁.regs zero = 0 := (hy₁.regs_eq (by decide)).trans hx.frame.zero_eq
-    have hfr₁ : Frame φ C A y₁.mem y₁ := hx.frame.of_mem_lt (hy₁.regs_eq (by decide))
-      (hy₁.regs_eq (by decide)) (hy₁.regs_eq (by decide)) (hy₁.regs_eq (by decide))
-      (hy₁.regs_eq (by decide)) fun a ha => hm₁ a (by omega)
-    have hb₁ : y₁.regs bBase = A + n := (hy₁.regs_eq (by decide)).trans hx.bBase_eq
-    have hl₁ : y₁.regs bLen = ds.length := (hy₁.regs_eq (by decide)).trans hx.bLen_eq
-    have hfl₁ : y₁.regs flag = 1 := (hy₁.regs_eq (by decide)).trans hx.flag_eq
-    have hcf : ¬(Cond.eq found zero).Holds y₁ := by simp [Cond.holds_eq, hf₁, hz₁]
-    -- one trial
-    have hcore := (((trialCore_law (φ := φ) hw hA hfr₁).withPreserves (i := bBase)
-      (by decide)).withPreserves (i := bLen) (by decide)).withPreserves (i := flag) (by decide)
-    let Q : Data 24 → Prop := fun y => Frame φ C A y₁.mem y ∧ y.regs bBase = A + n ∧
-      y.regs bLen = ds.length ∧
-      y.regs out = (if φ.eval (assignmentAt y.mem A n) then 1 else 0) ∧
-      y.regs flag = (if φ.eval (assignmentAt y.mem A n) then 0 else 1)
-    have hrest := ExecRandLaw.seq_det_right (T₂ := 3)
-      (c₂ := ram[ if out = one then [ flag ← zero ] else [ flag ← one ] ]) (Q := Q) hcore
-      fun y ⟨⟨⟨⟨⟨hy, _⟩, hyo⟩, hyb⟩, hyl⟩, _⟩ => by
-        by_cases he : φ.eval (assignmentAt y.mem A n) = true <;>
-          simp only [he, Bool.false_eq_true, ↓reduceIte] at hyo <;>
-          wram_exec * [hy.one_eq, hy.zero_eq] <;>
-          exact ⟨⟨by struct_frame hy, by wram_simp [hyb, hb₁],
-            by wram_simp [hyl, hl₁], by wram_simp [hyo, he, Bool.false_eq_true, ↓reduceIte],
-            by wram_simp [hy.zero_eq, hy.one_eq, he, Bool.false_eq_true, ↓reduceIte]⟩, rfl⟩
-    have hbody : ExecRandLaw w ampBody x Q
-        (9 * decSteps ds + 4 + (trialCoreTime n (encodeClauses φ).length + 3 + 2)) (4 * n)
-        (fun y => assignmentAt y.mem A n) (trial φ) :=
-      ExecRandLaw.seq_det hy₁ (ExecRandLaw.branch_neg hcf hrest)
-    have h := ExecRandLaw.loop_iter
-      (κ := fun σ => if φ.eval σ then PMF.pure true else repeatTrial φ j)
-      (T₂ := j * (trialCoreTime n (encodeClauses φ).length + 30) +
-        9 * (decDigits ds).count 0 + 30) (R₂ := j * (4 * n))
-      hc hbody fun y ⟨hy, hyb, hyl, hyo, hyf⟩ => by
-        have hmy : ∀ a, A + n ≤ a → y.mem a = y₁.mem a := hy.rest
-        have hdy : HoldsList (A + n) (decDigits ds) y.mem :=
-          by ram_keep hh₁ using hmy
-        by_cases he : φ.eval (assignmentAt y.mem A n) = true
-        · simp only [he, ↓reduceIte] at hyo hyf
-          have hcy : ¬(Cond.lt zero flag).Holds y := by simp [Cond.holds_lt, hyf]
-          have h := ExecRandLaw.loop_exit (w := w) (body := ampBody)
-            (f := fun y => decide (y.regs out = 1)) hcy (P := LoopPost φ C A)
-            ⟨hy.self, Or.inr ⟨hyo, he⟩⟩
-          simp only [he, ↓reduceIte]
-          refine (h.congr_law (by simp [hyo])).mono (fun _ h => h) (by omega) (Nat.zero_le _)
-        · simp only [he, Bool.false_eq_true, ↓reduceIte] at hyo hyf
-          simp only [he, Bool.false_eq_true, ↓reduceIte]
-          exact ampLoop_law hw hA j (decDigits ds) y
-            ⟨hy.self, hyb, by rw [hyl, length_decDigits], hdy, decDigits_digit_le hx.binary, hyf,
-              hyo⟩ hv₁ (by rw [length_decDigits]; exact hfit)
-    have hsteps := decSteps_add_count_le ds
-    refine (h.congr_law rfl).mono (fun _ h => h) ?_ ?_ <;>
-      · simp only [Nat.add_mul, Nat.one_mul]; omega
+private theorem ampLoop_law {φ : CNF (Fin n)} {C A w : ℕ} (hw : Fits w (A + 3 * n)) (hA : 1 ≤ A)
+    (j : ℕ) (ds : List ℕ) (x : Data 24)
+    (hx : CounterAmpState zero one bBase bLen flag out (fun x => Frame φ C A x.mem x)
+      (A + n) ds x)
+    (hv : Nat.ofDigits 2 ds = j) (hfit : Fits w (A + n + ds.length)) :
+    ExecRandLaw w ampLoop x (LoopPost φ C A)
+      (j * (trialCoreTime n (encodeClauses φ).length + 30) + 9 * ds.count 0 + 30) (j * (4 * n))
+      (fun y => decide (y.regs out = 1)) (repeatTrial φ j) := by
+  have h := counterAmpLoop_law (B := .standard) (w := w)
+    (zero := zero) (one := one) (found := found) (bBase := bBase) (bLen := bLen)
+    (flag := flag) (out := out)
+    (decCode := decCounter) (trialBranch := ram[ ⟪trialCore⟫; ⟪setFlagFromOut zero one flag out⟫ ])
+    (Inv := fun x => Frame φ C A x.mem x) (Post := LoopPost φ C A)
+    (obs := fun y => assignmentAt y.mem A n) (ok := φ.eval) (μ := trial φ)
+    (by decide) (by decide) (by decide) (by decide) (fun _ _ => decCounter_spec)
+    (fun _ _ _ hx he hm => hx.of_mem_lt (he.regs_eq (by decide)) (he.regs_eq (by decide))
+      (he.regs_eq (by decide)) (he.regs_eq (by decide)) (he.regs_eq (by decide))
+      fun a ha => hm a (by omega))
+    (fun _ y₁ hy₁ hb₁ hl₁ => by
+      have hcore := ((trialCore_law (φ := φ) hw hA hy₁).withPreserves (i := bBase)
+        (by decide)).withPreserves (i := bLen) (by decide)
+      refine ExecRandLaw.seq_det_right (T₂ := 3) hcore fun y ⟨⟨⟨⟨hy, _⟩, hyo⟩, hyb⟩, hyl⟩ => ?_
+      refine ⟨_, setFlagFromOut_exec hy.zero_eq hy.one_eq hyo, ?_, rfl⟩
+      have hy' : Frame φ C A y₁.mem
+          (y.set flag (if φ.eval (assignmentAt y.mem A n) then 0 else 1)) := by struct_frame hy
+      exact ⟨hy'.self, hy'.rest, hy'.zero_eq, hy'.one_eq, by wram_simp [hyb, hb₁],
+        by wram_simp [hyl, hl₁], by wram_simp [hyo]; rfl, by wram_simp; rfl⟩)
+    (fun y hy ho => ⟨by struct_frame hy, Or.inl (by wram_simp [ho])⟩)
+    (fun _ hy he ho => ⟨hy, Or.inr ⟨ho, he⟩⟩)
+    j ds x hx hv hfit
+  exact h.mono (fun _ h => h) (by nlinarith) le_rfl
 
 /-! ### The algorithm -/
 
@@ -672,31 +566,21 @@ theorem ampProgram_spec (k c : ℕ) (hk : 3 ≤ k) (φ : CNF (Fin n)) {w : ℕ}
   obtain ⟨h₀, hS₀⟩ := ampSetup_exec (w := w) k c φ (by fits)
   rw [← hL] at hS₀
   obtain ⟨y₁, hy₁, hS₁⟩ := countSetup_exec (w := w) hk hS₀ (by fits) (by fits)
-  have hfl : ExecWithin w (ram[ flag ← one ] : Code .standard 24) y₁ (y₁.set flag 1) 1 :=
-    WP.execWithin (by wram_exec * [hS₁.frame.one_eq]; rfl)
   have hlen := length_counterDigits_le hk n c
-  have hstate : LoopState φ 4 (L + 1) (counterDigits k n c) (y₁.set flag 1) :=
-    { frame := by struct_frame hS₁.frame
-      bBase_eq := by wram_simp [hS₁.bBase_eq]
-      bLen_eq := by wram_simp [hS₁.bLen_eq]
-      digits := hS₁.digits
-      binary := hS₁.binary
-      flag_eq := by wram_simp
-      out_eq := by wram_simp [hS₁.out_eq] }
-  have hloop := ampLoop_law (w := w) (φ := φ) (C := 4) (A := L + 1) (by fits) (by omega)
-    (schoeningTrials k n c) (counterDigits k n c) (y₁.set flag 1) hstate
-    (ofDigits_counterDigits hk n c) (by fits)
-  have hall := ExecRandLaw.seq_det h₀ (ExecRandLaw.seq_det hy₁ (ExecRandLaw.seq_det hfl hloop))
   have hcount := List.count_le_length (a := 0) (l := counterDigits k n c)
-  obtain ⟨hhalt, hcalls, hpost, hlaw⟩ := hall.program out (T' := ampTime k n c L)
+  have hstate : CounterAmpState zero one bBase bLen flag out (fun x => Frame φ 4 (L + 1) x.mem x)
+      (L + 1 + n) (counterDigits k n c) (y₁.set flag 1) :=
+    ⟨by struct_frame hS₁.frame, by wram_simp [hS₁.frame.zero_eq], by wram_simp [hS₁.frame.one_eq],
+      by wram_simp [hS₁.bBase_eq], by wram_simp [hS₁.bLen_eq], hS₁.digits, hS₁.binary,
+      by wram_simp, by wram_simp [hS₁.out_eq]⟩
+  exact ampProgram_spec_of_stages h₀ hy₁ hS₁.frame.one_eq
+    (ampLoop_law (w := w) (by fits) (by omega) (schoeningTrials k n c) (counterDigits k n c) _
+      hstate (ofDigits_counterDigits hk n c) (by fits))
+    (fun _ h => h.2)
     (by
       wram_omega [Nat.mul_le_mul_left (schoeningTrials k n c)
         (show trialCoreTime n (encodeClauses φ).length + 30 ≤ 36 * n * L + 66 * n + 12 * L + 43 by
           wram_omega [Nat.mul_le_mul_left (36 * n) hE])])
-    RandCfg.accepts fun _ _ => rfl
-  refine ⟨hhalt, hcalls, fun cfg hcfg => ?_, hlaw⟩
-  obtain ⟨d, rfl, -, hd⟩ := hpost cfg hcfg
-  exact ⟨_, d, rfl, hd⟩
 
 /-- **Failure probability.** The program outputs something other than `1` with probability exactly
 `(1 - p) ^ R`, where `R = schoeningTrials k n c` and `p = succeedProb φ (trial φ)` is the success
@@ -716,14 +600,13 @@ theorem ampProgram_failure_le_exp {k c : ℕ} (hk : 3 ≤ k) {φ : CNF (Fin n)} 
     (hw : Fits w ((k :: c :: encode φ).length + 6 * n + 4 * k + 2 * c + counterLen k n c + 2)) :
     ((evalRand w ampProgram (ampTime k n c (k :: c :: encode φ).length)
       (.init (k :: c :: encode φ))).map RandCfg.accepts false).toReal ≤ Real.exp (-c) := by
-  rw [ampProgram_failure_eq k c hk φ hw]
+  rw [(ampProgram_spec k c hk φ hw).2.2.2]
   have hp := trial_success_of_length_le hk hφ hlen
   simp only [Fintype.card_fin] at hp
   have hk1 : (1 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   set P₀ := (((k : ℝ) - 1) / k) ^ (k - 3) * ((k : ℝ) / (2 * ((k : ℝ) - 1))) ^ n / (3 * n + 1)
     with hP₀
   have hP₀pos : 0 < P₀ := by
-    rw [hP₀]
     have : (0 : ℝ) < k := by linarith
     positivity
   have hinv : (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n *
@@ -731,15 +614,11 @@ theorem ampProgram_failure_le_exp {k c : ℕ} (hk : 3 ≤ k) {φ : CNF (Fin n)} 
     rw [hP₀, inv_div, div_eq_mul_inv (3 * (n : ℝ) + 1), mul_inv, ← inv_pow, ← inv_pow,
       inv_div, inv_div]
     ring
-  have hp1 : succeedProb φ (trial φ) ≤ 1 := by
-    rw [succeedProb]
-    exact Probability.PMF.toOuterMeasure_toReal_le_one _ _
-  refine Real.one_sub_pow_le_exp hp1 ?_
+  refine repeatUntil_false_le_exp hp ?_
   rw [schoeningTrials, hinv]
   push_cast
   calc (c : ℝ) = (P₀⁻¹ * c) * P₀ := by field_simp
     _ ≤ (⌈P₀⁻¹⌉₊ * c) * P₀ := by gcongr; exact Nat.le_ceil _
-    _ ≤ (⌈P₀⁻¹⌉₊ * c) * succeedProb φ (trial φ) := by gcongr
 
 end Cslib.Algorithms.WordRAM.Schoening
 

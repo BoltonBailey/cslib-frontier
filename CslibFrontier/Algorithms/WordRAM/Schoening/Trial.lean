@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
@@ -101,12 +100,22 @@ theorem ScanResult.found_eq {σ : Fin n → Bool} {φ : CNF (Fin n)} {mem : ℕ 
   · have hf : φ.eval σ ≠ true := mt (firstUnsat_eq_none_iff _ _).mpr (by simp [hfu])
     simp [h.1, Bool.eq_false_iff.mpr hf]
 
+/-- On the initial machine data for `pfx ++ encode φ`, the encoded clauses start at address
+`pfx.length + 2`. -/
+theorem holdsList_encodeClauses_init_append {r : ℕ} (pfx : List ℕ) (φ : CNF (Fin n)) :
+    HoldsList (pfx.length + 2) (encodeClauses φ) (Data.init (pfx ++ encode φ) : Data r).mem :=
+  fun i => by
+    change (Data.init (pfx ++ encode φ) : Data r).mem (pfx.length + 2 + i.val) =
+      (encodeClauses φ)[i.val]
+    rw [show pfx.length + 2 + i.val = (pfx.length + 1 + i.val) + 1 by omega, Data.init_mem_succ,
+      List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
+      show pfx.length + 1 + i.val - pfx.length = i.val + 1 by omega]
+    simp [encode]
+
 /-- On the initial machine data for `encode φ`, the encoded clauses start at address `2`. -/
 theorem holdsList_encodeClauses_init {r : ℕ} (φ : CNF (Fin n)) :
-    HoldsList 2 (encodeClauses φ) (Data.init (encode φ) : Data r).mem := fun i => by
-  change (Data.init (encode φ) : Data r).mem (2 + i.val) = (encodeClauses φ)[i.val]
-  rw [show 2 + i.val = (1 + i.val) + 1 by omega, Data.init_mem_succ]
-  simp [encode, Nat.add_comm 1 i.val]
+    HoldsList 2 (encodeClauses φ) (Data.init (encode φ) : Data r).mem :=
+  holdsList_encodeClauses_init_append [] φ
 
 /-! ### The frame of a trial -/
 

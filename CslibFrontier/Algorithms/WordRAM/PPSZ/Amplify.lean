@@ -243,10 +243,9 @@ theorem ampSetup_exec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
       by simp [length_encode]; omega, fun _ _ => rfl⟩⟩
   iterate 7 wram_simp [ampSetupData]
   have hi : i.val < (encodeClauses φ).length := i.isLt
-  have h6 : 6 + i.val = i.val + 1 + 1 + 1 + 1 + 1 + 1 := by omega
   change (ampSetupData s a b c φ).mem (6 + i.val) = (encodeClauses φ)[i.val]
-  rw [ampSetupData_mem, ite_eq_right_iff.mpr (fun h => by simp [length_encode] at h; omega), h6]
-  simp [encode, Data.init_mem_succ]
+  rw [ampSetupData_mem, ite_eq_right (by simp only [List.length_cons, length_encode]; omega)]
+  exact Schoening.holdsList_encodeClauses_init_append (r := 32) [s, a, b, c] φ i
 
 /-! ### The algorithm -/
 
@@ -304,8 +303,6 @@ theorem ampProgram_spec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
     hfr₀.one_eq hDb hDe hDc (by simp only [ppszCounterLen, ← he] at hw ⊢; fits)
   have hfr₁ : RoundFrame φ 6 (L + 1) y₁.mem y₁ :=
     hfr₀.of_exec_mem_lt (by decide) hy₁ fun x hx => hm₁ x (by omega)
-  have hfl : ExecWithin w (ram[ flag ← one ] : Code .standard 32) y₁ (y₁.set flag 1) 1 :=
-    WP.execWithin (by wram_exec * [hfr₁.one_eq]; rfl)
   have hpar : HoldsList (L + 1 + 2 * n) (s :: List.replicate (2 * s) 0) y₁.mem := by
     rintro ⟨i, hi⟩
     simp only [List.length_cons, List.length_replicate] at hi
@@ -332,14 +329,14 @@ theorem ampProgram_spec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
       flag_eq := by simp
       out_eq := by simp +decide [ho₁] }
   -- the rounds
-  have hloop := ampLoopWith_law (w := w) (roundCore_isRoundCore (w := w) (φ := φ) (C := 6)
-    (Tb := L + 1) (s := s) (by fits)) (by fits) (by omega) (ppszRounds a b n c)
-    (ppszDigits a b n c) (y₁.set flag 1) hstate (ofDigits_ppszDigits a b n c)
-    (by simp only [List.length_cons, List.length_replicate, ppszDigits, ← he,
-      ppszCounterLen] at hlen hw ⊢; fits)
-  have hall := ExecRandLaw.seq_det h₀ (ExecRandLaw.seq_det hy₁ (ExecRandLaw.seq_det hfl hloop))
   have hcount := List.count_le_length (a := 0) (l := ppszDigits a b n c)
-  obtain ⟨hhalt, hcalls, hpost, hlaw⟩ := hall.program out (T' := ampTime s a b c n L)
+  exact Schoening.ampProgram_spec_of_stages h₀ hy₁ hfr₁.one_eq
+    (ampLoopWith_law (w := w) (roundCore_isRoundCore (w := w) (φ := φ) (C := 6)
+      (Tb := L + 1) (s := s) (by fits)) (by fits) (by omega) (ppszRounds a b n c)
+      (ppszDigits a b n c) (y₁.set flag 1) hstate (ofDigits_ppszDigits a b n c)
+      (by simp only [List.length_cons, List.length_replicate, ppszDigits, ← he,
+        ppszCounterLen] at hlen hw ⊢; fits))
+    (fun _ h => h.2)
     (by
       have h1 := Nat.mul_le_mul_left n (Nat.add_le_add_right
         (impliedTime_mono s (show (encodeClauses φ).length ≤ L by omega)) 25)
@@ -348,9 +345,6 @@ theorem ampProgram_spec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
           12 * (encodeClauses φ).length + 35 ≤ n * (impliedTime s L + 25) + 12 * L + 41 by omega)
       simp only [ampTime, countSetupTime, ppszCounterLen, ppszDigits, ← he] at hlen hcount ⊢
       omega)
-    RandCfg.accepts fun _ _ => rfl
-  exact ⟨hhalt, hcalls,
-    fun cfg hcfg => (hpost cfg hcfg).elim fun d hd => ⟨_, d, hd.1, hd.2.2⟩, hlaw⟩
 
 /-- **The PPSZ bound for one round** [Hertli][Hertli2011]: on a satisfiable formula with clauses
 of at most `k ≥ 3` literals, one round of PPSZ with `s ≥ ∑ i < h, (k - 1) ^ i` succeeds with

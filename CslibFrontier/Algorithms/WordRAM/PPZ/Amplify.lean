@@ -12,11 +12,9 @@ import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Round
-public import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
+public import CslibFrontier.Algorithms.WordRAM.Schoening.CounterAmplify
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.RealLog
 
@@ -101,6 +99,7 @@ algorithm (`Cslib.Algorithms.WordRAM.PPSZ.ampProgram`) uses both.
 namespace Cslib.Algorithms.WordRAM.PPZ
 
 open Cslib.WordRAM Cslib.WordRAM.Block Cslib.Logic.PL Cslib.Complexity.PPZ
+open Cslib.Probability.PMF (repeatUntil repeatUntil_false_toReal repeatUntil_false_le_exp)
 open Cslib.Algorithms.WordRAM.Schoening (encodeClauses encode assignmentAt length_encode
   decDigits decSteps mulAddDigits)
 open Reg
@@ -125,11 +124,8 @@ noncomputable def roundSuccessProb (φ : CNF (Fin n)) : ℝ := roundSuccessProbW
 /-- The output of up to `R` independent rounds with the oracle `O`, stopping at the first that
 finds a satisfying assignment of `φ`: `true` if some round found one. -/
 noncomputable def repeatRoundWith (O : (Fin n → Option Bool) → Fin n → Option Bool)
-    (φ : CNF (Fin n)) : ℕ → PMF Bool
-  | 0 => PMF.pure false
-  | R + 1 => do
-    let τ ← roundWith O
-    if succeeds φ τ then pure true else repeatRoundWith O φ R
+    (φ : CNF (Fin n)) : ℕ → PMF Bool :=
+  repeatUntil (roundWith O) (succeeds φ)
 
 /-- The output of up to `R` independent rounds of PPZ, stopping at the first success: `true` if
 some round found a satisfying assignment. -/
@@ -139,22 +135,8 @@ noncomputable def repeatRound (φ : CNF (Fin n)) : ℕ → PMF Bool := repeatRou
 success probability of one round. -/
 theorem repeatRoundWith_false_toReal (O : (Fin n → Option Bool) → Fin n → Option Bool)
     (φ : CNF (Fin n)) (R : ℕ) :
-    (repeatRoundWith O φ R false).toReal = (1 - roundSuccessProbWith O φ) ^ R := by
-  induction R with
-  | zero => simp [repeatRoundWith]
-  | succ R ih =>
-    have hbind : repeatRoundWith O φ (R + 1) false =
-        (roundWith O).toOuterMeasure {τ | succeeds φ τ = true}ᶜ *
-          repeatRoundWith O φ R false := by
-      rw [repeatRoundWith, Probability.PMF.monad_bind_eq_bind,
-        Probability.PMF.monad_pure_eq_pure, PMF.bind_apply, PMF.toOuterMeasure_apply,
-        ← ENNReal.tsum_mul_right]
-      refine tsum_congr fun τ => ?_
-      by_cases hτ : succeeds φ τ = true <;> simp [hτ]
-    have hcompl : ((roundWith O).toOuterMeasure {τ | succeeds φ τ = true}ᶜ).toReal =
-        1 - roundSuccessProbWith O φ :=
-      Probability.PMF.toOuterMeasure_toReal_compl (roundWith O) {τ | succeeds φ τ = true}
-    rw [hbind, ENNReal.toReal_mul, ih, hcompl, pow_succ']
+    (repeatRoundWith O φ R false).toReal = (1 - roundSuccessProbWith O φ) ^ R :=
+  repeatUntil_false_toReal (roundWith O) (succeeds φ) R
 
 /-- **All `R` rounds fail** with probability `(1 - p) ^ R`, where `p` is the success probability of
 one round. -/
@@ -196,10 +178,8 @@ theorem sum_le_roundSuccessProbWith (O : (Fin n → Option Bool) → Fin n → O
 then `R` rounds all fail with probability at most `e ^ (-c)`. -/
 theorem repeatRoundWith_false_le_exp {O : (Fin n → Option Bool) → Fin n → Option Bool}
     {φ : CNF (Fin n)} {q c : ℝ} {R : ℕ} (hq : q ≤ roundSuccessProbWith O φ) (hR : c ≤ R * q) :
-    (repeatRoundWith O φ R false).toReal ≤ Real.exp (-c) := by
-  rw [repeatRoundWith_false_toReal]
-  exact Real.one_sub_pow_le_exp (roundSuccessProbWith_le_one O φ)
-    (hR.trans (mul_le_mul_of_nonneg_left hq (Nat.cast_nonneg R)))
+    (repeatRoundWith O φ R false).toReal ≤ Real.exp (-c) :=
+  repeatUntil_false_le_exp hq hR
 
 /-- **The PPZ bound for one round** [Paturi, Pudlák, Zane][PPZ1997]: on a satisfiable formula with
 clauses of at most `k ≥ 1` literals, one round succeeds with probability at least
@@ -370,92 +350,39 @@ theorem ampLoopWith_law {φ : CNF (Fin n)} {C Tb w Tc : ℕ} {S : List ℕ}
       Fits w (Tb + 2 * n + S.length + ds.length) →
       ExecRandLaw w (ampLoopWith core) x (AmpPost φ C Tb)
         (j * (Tc + 12 * (encodeClauses φ).length + 35) + 9 * ds.count 0 + 30) (j * (2 * n))
-        (fun y => decide (y.regs out = 1)) (repeatRoundWith O φ j)
-  | 0, ds, x, hx, hv, hfit => by
-    have hz : ∀ d ∈ ds, d = 0 := (Schoening.ofDigits_two_eq_zero_iff ds).mp hv
-    have hc : (Cond.lt zero flag).Holds x := by
-      simp [Cond.holds_lt, hx.frame.zero_eq, hx.flag_eq]
-    obtain ⟨y₁, hy₁, -, hf₁, hm₁⟩ := decCounter_rename_spec hx.frame.zero_eq hx.frame.one_eq
-      hx.bLen_eq (by rw [hx.bBase_eq]; exact hx.digits) (by rw [hx.bBase_eq]; exact hfit)
-    replace hf₁ : y₁.regs sFound = 0 := by rw [hf₁, ite_eq_left hz]
-    have hz₁ : y₁.regs zero = 0 := by regs_frame
-    have hbody : ExecWithin w (ampBodyWith core) x (y₁.set flag 0)
-        (9 * decSteps ds + 4 + 2) :=
-      WP.execWithin (by refine WP.seq (WP.of_execWithin hy₁ ?_); wram_exec *; rfl)
-    have hout : (y₁.set flag 0).regs out = 0 := by
-      wram_simp [(hy₁.regs_eq (by decide)).trans hx.out_eq]
-    have hpost : AmpPost φ C Tb (y₁.set flag 0) :=
-      ⟨(hx.frame.of_exec_mem_lt (by decide) hy₁ fun a ha =>
-        hm₁ a (by rw [hx.bBase_eq]; omega)).set (by decide) 0, Or.inl hout⟩
-    have h := ExecRandLaw.of_execWithin (f := fun y => decide (y.regs out = 1))
-      (ExecWithin.loop_iter hc hbody (ExecWithin.loop_exit (by simp [Cond.holds_lt]))) hpost
-    have hsteps := Schoening.decSteps_add_count_le ds
-    exact (h.congr_law (by simp [hout, repeatRoundWith])).mono (fun _ h => h) (by omega) (by simp)
-  | j + 1, ds, x, hx, hv, hfit => by
-    have hnz : ¬∀ d ∈ ds, d = 0 := fun h => by
-      rw [(Schoening.ofDigits_two_eq_zero_iff ds).mpr h] at hv; omega
-    have hc : (Cond.lt zero flag).Holds x := by
-      simp [Cond.holds_lt, hx.frame.zero_eq, hx.flag_eq]
-    obtain ⟨y₁, hy₁, hh₁, hf₁, hm₁⟩ := decCounter_rename_spec hx.frame.zero_eq hx.frame.one_eq
-      hx.bLen_eq (by rw [hx.bBase_eq]; exact hx.digits) (by rw [hx.bBase_eq]; exact hfit)
-    replace hf₁ : y₁.regs sFound = 1 := by rw [hf₁, ite_eq_right hnz]
-    rw [hx.bBase_eq] at hh₁ hm₁
-    have hv₁ : Nat.ofDigits 2 (decDigits ds) = j := by
-      linarith [Schoening.ofDigits_decDigits hx.binary (j.succ_pos.trans_eq hv.symm)]
-    have hz₁ : y₁.regs zero = 0 := by regs_frame
-    have hfr₁ : RoundFrame φ C Tb y₁.mem y₁ :=
-      hx.frame.of_exec_mem_lt (by decide) hy₁ fun a ha => hm₁ a (by omega)
-    have hpar₁ : HoldsList (Tb + 2 * n) S y₁.mem :=
-      hx.params.frame fun a _ ha => hm₁ a ha
-    have hb₁ : y₁.regs bBase = Tb + 2 * n + S.length := by regs_frame
-    have hl₁ : y₁.regs bLen = ds.length := by regs_frame
-    have hcf : ¬(Cond.eq sFound zero).Holds y₁ := by simp [Cond.holds_eq, hf₁, hz₁]
-    -- one round
-    have hcore' := (((hcore.law y₁.mem y₁ hfr₁ hpar₁).withPreserves hcore.preserves_bBase)
-      |>.withPreserves hcore.preserves_bLen).withPreserves hcore.preserves_flag
-    let Q : Data 32 → Prop := fun y => RoundFrame φ C Tb y₁.mem y ∧
-      y.regs bBase = Tb + 2 * n + S.length ∧ y.regs bLen = ds.length ∧
-      y.regs out = (if φ.eval (assignmentAt y.mem Tb n) then 1 else 0) ∧
-      y.regs flag = (if φ.eval (assignmentAt y.mem Tb n) then 0 else 1)
-    have hrest := ExecRandLaw.seq_det_right (T₂ := 12 * (encodeClauses φ).length + 5 + 3)
-      (c₂ := ram[ ⟪roundCheck⟫; if out = one then [ flag ← zero ] else [ flag ← one ] ])
-      (Q := Q) hcore' fun y ⟨⟨⟨⟨hy, hyb⟩, hyB⟩, hyL⟩, _⟩ => by
-        refine WP.exists_execWithin (WP.seq ?_)
-        wram_call (roundCheck_exec hw hT hy hyb) framed with v m ⟨rfl, hfz, hzo⟩
-        by_cases he : φ.eval (assignmentAt y.mem Tb n) = true <;>
-          simp only [he, Bool.false_eq_true, ↓reduceIte] at hzo <;>
-          wram_exec * [hzo, hy.one_eq, hy.zero_eq] <;>
-          exact ⟨⟨hfz.set (by decide) _, by wram_simp [hyB, hb₁], by wram_simp [hyL, hl₁],
-            by wram_simp [hzo, he, Bool.false_eq_true, ↓reduceIte],
-            by wram_simp [hy.zero_eq, hy.one_eq, he, Bool.false_eq_true, ↓reduceIte]⟩,
-            by wram_simp⟩
-    have hbody : ExecRandLaw w (ampBodyWith core) x Q
-        (9 * decSteps ds + 4 + (Tc + (12 * (encodeClauses φ).length + 5 + 3) + 2)) (2 * n)
-        (fun y => partialAssignmentAt y.mem Tb n) (roundWith O) :=
-      ExecRandLaw.seq_det hy₁ (ExecRandLaw.branch_neg hcf hrest)
-    have h := ExecRandLaw.loop_iter
-      (κ := fun τ => if succeeds φ τ then PMF.pure true else repeatRoundWith O φ j)
-      (T₂ := j * (Tc + 12 * (encodeClauses φ).length + 35) + 9 * (decDigits ds).count 0 + 30)
-      (R₂ := j * (2 * n))
-      hc hbody fun y ⟨hy, hyb, hyl, hyo, hyf⟩ => by
-        have hdy : HoldsList (Tb + 2 * n + S.length) (decDigits ds) y.mem := by
-          ram_keep hh₁ using hy.rest
-        have hpy : HoldsList (Tb + 2 * n) S y.mem := by ram_keep hpar₁ using hy.rest
-        rw [succeeds_partialAssignmentAt]
-        by_cases he : φ.eval (assignmentAt y.mem Tb n) = true
-        · simp only [he, ↓reduceIte] at hyo hyf ⊢
-          refine ((ExecRandLaw.loop_exit (w := w) (body := ampBodyWith core)
-            (f := fun y => decide (y.regs out = 1)) (by simp [Cond.holds_lt, hyf])
-            (P := AmpPost φ C Tb) ⟨hy.self, Or.inr ⟨hyo, he⟩⟩).congr_law (by simp [hyo])).mono
-            (fun _ h => h) (by omega) (Nat.zero_le _)
-        · simp only [he, Bool.false_eq_true, ↓reduceIte] at hyo hyf ⊢
-          exact ampLoopWith_law hcore hw hT j (decDigits ds) y
-            ⟨hy.self, hpy, hyb, by rw [hyl, Schoening.length_decDigits], hdy,
-              Schoening.decDigits_digit_le hx.binary, hyf, hyo⟩ hv₁
-            (by rw [Schoening.length_decDigits]; exact hfit)
-    have hsteps := Schoening.decSteps_add_count_le ds
-    refine (h.congr_law rfl).mono (fun _ h => h) ?_ ?_ <;> simp only [Nat.add_mul, Nat.one_mul] <;>
-      omega
+        (fun y => decide (y.regs out = 1)) (repeatRoundWith O φ j) := fun j ds x hx hv hfit => by
+  have h := Schoening.counterAmpLoop_law (B := .standard) (w := w)
+    (zero := zero) (one := one) (found := sFound) (bBase := bBase) (bLen := bLen)
+    (flag := flag) (out := out)
+    (decCode := Schoening.decCounter.rename embed)
+    (trialBranch := ram[ ⟪core⟫; ⟪roundCheck⟫; ⟪Schoening.setFlagFromOut zero one flag out⟫ ])
+    (Inv := fun x => RoundFrame φ C Tb x.mem x ∧ HoldsList (Tb + 2 * n) S x.mem)
+    (Post := AmpPost φ C Tb) (obs := fun y => partialAssignmentAt y.mem Tb n)
+    (ok := succeeds φ) (μ := roundWith O)
+    (by decide) (by decide) (by decide) (by decide) (fun _ _ => decCounter_rename_spec)
+    (fun _ _ _ hx he hm => ⟨hx.1.of_exec_mem_lt (by decide) he fun a ha => hm a (by omega),
+      hx.2.frame fun a _ ha => hm a ha⟩)
+    (fun _ y₁ ⟨hfr₁, hpar₁⟩ hb₁ hl₁ => by
+      have hcore' := ((hcore.law y₁.mem y₁ hfr₁ hpar₁).withPreserves hcore.preserves_bBase)
+        |>.withPreserves hcore.preserves_bLen
+      refine ExecRandLaw.seq_det_right (T₂ := 12 * (encodeClauses φ).length + 5 + 3) hcore'
+        fun y ⟨⟨⟨hy, hyb⟩, hyB⟩, hyL⟩ => ?_
+      obtain ⟨z, hz, hzm, hfz, hzo⟩ := roundCheck_exec hw hT hy hyb
+      set z' := z.set flag (if φ.eval (assignmentAt y.mem Tb n) then 0 else 1)
+      have hfz' : RoundFrame φ C Tb y₁.mem z' := hfz.set (by decide) _
+      have hpar' : HoldsList (Tb + 2 * n) S z'.mem := by ram_keep hpar₁ using hfz'.rest
+      have hsuc : succeeds φ (partialAssignmentAt z.mem Tb n) =
+          φ.eval (assignmentAt y.mem Tb n) := by rw [succeeds_partialAssignmentAt, hzm]
+      refine ⟨z', hz.seq (Schoening.setFlagFromOut_exec hfz.zero_eq hfz.one_eq hzo),
+        ⟨⟨hfz'.self, hpar'⟩, fun a ha => hfz'.rest a (by omega), hfz'.zero_eq, hfz'.one_eq,
+        by wram_simp [z', hz.regs_eq (i := bBase) (by decide), hyB, hb₁],
+        by wram_simp [z', hz.regs_eq (i := bLen) (by decide), hyL, hl₁],
+        by wram_simp [z', hzo, hsuc], by wram_simp [z', hsuc]⟩, by simp [z', hzm]⟩)
+    (fun y hy ho => ⟨hy.1.set (by decide) 0, Or.inl (by wram_simp [ho])⟩)
+    (fun _ hy he ho => ⟨hy.1, Or.inr ⟨ho, by rwa [succeeds_partialAssignmentAt] at he⟩⟩)
+    j ds x ⟨⟨hx.frame, hx.params⟩, hx.frame.zero_eq, hx.frame.one_eq, hx.bBase_eq, hx.bLen_eq,
+      hx.digits, hx.binary, hx.flag_eq, hx.out_eq⟩ hv hfit
+  exact h.mono (fun _ h => h) (by nlinarith) le_rfl
 
 /-- **The round loop of PPZ** from a counter of value `j` has the law `repeatRound φ j`. Each round
 costs `ampRoundTime n E` instructions, amortized: the decrements are paid for by the zero digits of
@@ -630,12 +557,9 @@ theorem ampSetup_exec (k c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
       unfold ampSetup ampSetupData ppzExp; wram_exec * [Data.init_regs, hm0, hm1, hm2, hm3]; rfl),
     ⟨by wram_simp [ampSetupData, Data.init_regs], by wram_simp [ampSetupData],
       by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData],
-      by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData], ?_,
+      by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData],
+      Schoening.holdsList_encodeClauses_init_append (r := 32) [k, c] φ,
       by simp [length_encode]; omega, fun _ _ => rfl⟩⟩
-  intro i
-  change (Data.init (k :: c :: encode φ) : Data 32).mem (4 + i.val) = (encodeClauses φ)[i.val]
-  rw [Nat.add_comm 4 i.val, Data.init_mem_succ]
-  simp [encode]
 
 /-- The instruction bound of the counter's setup for `2 ^ e c`. -/
 def countSetupTime (e c : ℕ) : ℕ := 5 * e + 10 * (e + 1 + (Nat.digits 2 c).length) + 13
@@ -742,31 +666,21 @@ theorem ampProgram_spec (k c : ℕ) (hk : 1 ≤ k) (φ : CNF (Fin n)) {w : ℕ}
     simp only [hL, List.length_cons, length_encode]; omega
   have h₀ := (ampSetup_exec (w := w) k c φ (by fits)).1
   obtain ⟨y₁, hy₁, hfr₁, hb₁, hl₁, hh₁, ho₁⟩ := countSetup_exec k c φ hw
-  have hfl : ExecWithin w (ram[ flag ← one ] : Code .standard 32) y₁ (y₁.set flag 1) 1 :=
-    WP.execWithin (by wram_exec * [hfr₁.one_eq]; rfl)
   have hlen := length_ppzDigits_le k n c
-  have hstate : AmpState φ 4 (L + 1) [] (ppzDigits k n c) (y₁.set flag 1) :=
-    ⟨hfr₁.set (by decide) 1, holdsList_nil _ _,
-      by simp +decide [hb₁, hL],
-      by simp +decide [hl₁],
-      hh₁, ppzDigits_binary k n c, by simp,
-      by simp +decide [ho₁]⟩
-  have hloop := ampLoop_law (w := w) (φ := φ) (C := 4) (Tb := L + 1) (by fits) (by omega)
-    (ppzRounds k n c) (ppzDigits k n c) (y₁.set flag 1) hstate (ofDigits_ppzDigits k n c)
-    (by fits)
-  have hall := ExecRandLaw.seq_det h₀ (ExecRandLaw.seq_det hy₁ (ExecRandLaw.seq_det hfl hloop))
   have hcount := List.count_le_length (a := 0) (l := ppzDigits k n c)
-  obtain ⟨hhalt, hcalls, hpost, hlaw⟩ := hall.program out (T' := ampTime k n c L)
+  have hstate : AmpState φ 4 (L + 1) [] (ppzDigits k n c) (y₁.set flag 1) :=
+    ⟨hfr₁.set (by decide) 1, holdsList_nil _ _, by simp +decide [hb₁, hL], by simp +decide [hl₁],
+      hh₁, ppzDigits_binary k n c, by simp, by simp +decide [ho₁]⟩
+  exact Schoening.ampProgram_spec_of_stages h₀ hy₁ hfr₁.one_eq
+    (ampLoop_law (w := w) (by fits) (by omega) (ppzRounds k n c) (ppzDigits k n c) _ hstate
+      (ofDigits_ppzDigits k n c) (by fits))
+    (fun _ h => h.2)
     (by
       have h1 := Nat.mul_le_mul_left n hE
       have hrt : ampRoundTime n (encodeClauses φ).length ≤ n * (28 * L + 40) + 12 * L + 41 := by
         simp only [ampRoundTime, roundCoreTime]; linarith
       have := Nat.mul_le_mul_left (ppzRounds k n c) hrt
       simp only [ampTime, countTime]; omega)
-    RandCfg.accepts fun _ _ => rfl
-  exact ⟨hhalt, hcalls, fun cfg hcfg =>
-    let ⟨d, hcfg', _, hd⟩ := hpost cfg hcfg
-    ⟨_, d, hcfg', hd⟩, hlaw⟩
 
 /-- **Failure probability.** The program outputs something other than `1` with probability exactly
 `(1 - p) ^ R`, where `R = ppzRounds k n c` and `p = roundSuccessProb φ` is the probability that one
