@@ -17,13 +17,10 @@ public import Mathlib.Combinatorics.SimpleGraph.Star
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # The local connection game
@@ -77,6 +74,26 @@ with equality on `P₄` at `α = 2`, where `d = 3 > 2√2`).
 
 ## Main results
 
+* `Cslib.GameTheory.LocalConnection.sum_edist_eq_top_iff`,
+  `Cslib.GameTheory.LocalConnection.sum_edist_eq_ofReal`,
+  `Cslib.GameTheory.LocalConnection.mul_natCast_add_sum_edist_eq_top_iff`,
+  `Cslib.GameTheory.LocalConnection.mul_natCast_add_sum_edist_eq_ofReal`: graph-level extended
+  distance-sum reachability and `ENNReal.ofReal` bridges shared by unilateral and bilateral models.
+* `Cslib.GameTheory.LocalConnection.dist_sup_fromEdgeSet_singleton`,
+  `Cslib.GameTheory.LocalConnection.sum_dist_deleteEdges_top_eq`,
+  `Cslib.GameTheory.LocalConnection.sum_dist_sub_ge_of_shortcut`,
+  `Cslib.GameTheory.LocalConnection.card_mul_le_of_dist_savings`,
+  `Cslib.GameTheory.LocalConnection.ncard_isBridge_le_card_sub_one`,
+  `Cslib.GameTheory.LocalConnection.mul_ncard_edgeSet_le_of_deleteEdges_le`,
+  `Cslib.GameTheory.LocalConnection.networkCost_le_three_mul_diam_mul_of_deleteEdges_le`,
+  `Cslib.GameTheory.LocalConnection.networkECost_le_three_mul_diam_mul`,
+  `Cslib.GameTheory.LocalConnection.networkECost_le_three_mul_diam_mul_of_deleteEdges_le`,
+  `Cslib.GameTheory.LocalConnection.diam_le_sqrt_four_mul_add_one_of_addEdge_le`,
+  `Cslib.GameTheory.LocalConnection.networkECost_le_six_mul_sqrt_add_three_mul`,
+  `Cslib.GameTheory.LocalConnection.diam_le_four_mul_div_sqrt_card_add_nine_of_addEdge_le`:
+  general undirected graph-level single-edge addition/deletion distance, diameter, and
+  Price-of-Anarchy theorems instantiated by both unilateral pure Nash equilibria and bilateral
+  pairwise stable networks.
 * `Cslib.GameTheory.LocalConnection.IsPureNash.connected`,
   `Cslib.GameTheory.LocalConnection.IsPureNash.noDoubleEdges`,
   `Cslib.GameTheory.LocalConnection.IsPureNash.socialECost_eq_networkECost`: every pure Nash
@@ -330,15 +347,27 @@ theorem networkCost_def (α : ℝ) (G : SimpleGraph V) :
     networkCost α G = α * (G.edgeSet.ncard : ℝ) + ∑ u : V, ∑ v : V, (G.dist u v : ℝ) := by
   unfold networkCost; rfl
 
-/-- Player `u` has infinite extended cost if and only if some vertex is unreachable from `u`. -/
-theorem playerECost_eq_top_iff {α : ℝ} {s : Profile V} {u : V} :
-    playerECost α s u = ⊤ ↔ ∃ v : V, ¬ (formedGraph s).Reachable u v := by
-  have hfin : ENNReal.ofReal α * ((s u).neighbors.card : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.mul_ne_top ENNReal.ofReal_ne_top (ENNReal.natCast_ne_top _)
-  simp only [playerECost_def, ENNReal.add_eq_top, hfin, false_or, ENNReal.sum_eq_top, mem_univ,
-    true_and, ENat.toENNReal_eq_top]
+/-- The sum of extended distances from `u` equals `⊤` if and only if some vertex is unreachable
+from `u`. -/
+theorem sum_edist_eq_top_iff {G : SimpleGraph V} {u : V} :
+    (∑ v : V, (G.edist u v : ℝ≥0∞)) = ⊤ ↔ ∃ v : V, ¬ G.Reachable u v := by
+  simp only [ENNReal.sum_eq_top, mem_univ, true_and, ENat.toENNReal_eq_top]
   exact ⟨fun ⟨v, hv⟩ => ⟨v, fun hr => edist_ne_top_iff_reachable.mpr hr hv⟩,
     fun ⟨v, hv⟩ => ⟨v, edist_eq_top_of_not_reachable hv⟩⟩
+
+/-- Adding a finite edge-cost term `ENNReal.ofReal α * k` to `u`'s extended distance sum equals `⊤`
+if and only if some vertex is unreachable from `u`. -/
+theorem mul_natCast_add_sum_edist_eq_top_iff (α : ℝ) (k : ℕ) {G : SimpleGraph V} {u : V} :
+    ENNReal.ofReal α * (k : ℝ≥0∞) + ∑ v : V, (G.edist u v : ℝ≥0∞) = ⊤ ↔
+      ∃ v : V, ¬ G.Reachable u v := by
+  have hfin : ENNReal.ofReal α * (k : ℝ≥0∞) ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.ofReal_ne_top (ENNReal.natCast_ne_top _)
+  rw [ENNReal.add_eq_top, or_iff_right hfin, sum_edist_eq_top_iff]
+
+/-- Player `u` has infinite extended cost if and only if some vertex is unreachable from `u`. -/
+theorem playerECost_eq_top_iff {α : ℝ} {s : Profile V} {u : V} :
+    playerECost α s u = ⊤ ↔ ∃ v : V, ¬ (formedGraph s).Reachable u v :=
+  mul_natCast_add_sum_edist_eq_top_iff α _
 
 theorem playerECost_ne_top_iff {α : ℝ} {s : Profile V} {u : V} :
     playerECost α s u ≠ ⊤ ↔ ∀ v : V, (formedGraph s).Reachable u v := by
@@ -356,11 +385,10 @@ theorem networkECost_eq_top_iff [Nonempty V] {α : ℝ} {G : SimpleGraph V} :
     networkECost α G = ⊤ ↔ ¬ G.Connected := by
   have hfin : ENNReal.ofReal α * (G.edgeSet.ncard : ℝ≥0∞) ≠ ⊤ :=
     ENNReal.mul_ne_top ENNReal.ofReal_ne_top (ENNReal.natCast_ne_top _)
-  rw [SimpleGraph.connected_iff]
-  simp only [networkECost_def, ENNReal.add_eq_top, hfin, false_or, ENNReal.sum_eq_top, mem_univ,
-    true_and, ENat.toENNReal_eq_top, ‹Nonempty V›, and_true, Preconnected, not_forall]
-  exact ⟨fun ⟨u, v, huv⟩ => ⟨u, v, fun hr => edist_ne_top_iff_reachable.mpr hr huv⟩,
-    fun ⟨u, v, huv⟩ => ⟨u, v, edist_eq_top_of_not_reachable huv⟩⟩
+  rw [networkECost_def, ENNReal.add_eq_top, or_iff_right hfin, ENNReal.sum_eq_top,
+    SimpleGraph.connected_iff]
+  simp only [mem_univ, true_and, sum_edist_eq_top_iff, ‹Nonempty V›, and_true, Preconnected,
+    not_forall]
 
 theorem playerCost_nonneg {α : ℝ} (hα : 0 ≤ α) (s : Profile V) (u : V) :
     0 ≤ playerCost α s u := by
@@ -374,20 +402,29 @@ theorem networkCost_nonneg {α : ℝ} (hα : 0 ≤ α) (G : SimpleGraph V) :
     0 ≤ networkCost α G := by
   rw [networkCost_def]; positivity
 
-private theorem sum_edist_eq_ofReal {G : SimpleGraph V} {u : V} (hr : ∀ v, G.Reachable u v) :
+/-- When every vertex is reachable from `u`, the `ℝ≥0∞` sum of extended distances from `u` equals
+`ENNReal.ofReal` of the real sum of graph distances. -/
+theorem sum_edist_eq_ofReal {G : SimpleGraph V} {u : V} (hr : ∀ v, G.Reachable u v) :
     (∑ v : V, (G.edist u v : ℝ≥0∞)) = ENNReal.ofReal (∑ v : V, (G.dist u v : ℝ)) := by
   rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => Nat.cast_nonneg _]
   exact sum_congr rfl fun v _ => by
     rw [← (hr v).coe_dist_eq_edist, ENat.toENNReal_coe, ENNReal.ofReal_natCast]
 
+/-- When `0 ≤ α` and every vertex is reachable from `u`, `ENNReal.ofReal α * k + ∑ v, edist u v`
+equals `ENNReal.ofReal (α * k + ∑ v, dist u v)`. -/
+theorem mul_natCast_add_sum_edist_eq_ofReal {α : ℝ} (hα : 0 ≤ α) (k : ℕ) {G : SimpleGraph V}
+    {u : V} (hr : ∀ v, G.Reachable u v) :
+    ENNReal.ofReal α * (k : ℝ≥0∞) + ∑ v : V, (G.edist u v : ℝ≥0∞) =
+      ENNReal.ofReal (α * (k : ℝ) + ∑ v : V, (G.dist u v : ℝ)) := by
+  rw [ENNReal.ofReal_add (by positivity) (sum_nonneg fun _ _ => Nat.cast_nonneg _),
+    ENNReal.ofReal_mul hα, ENNReal.ofReal_natCast, sum_edist_eq_ofReal hr]
+
 /-- When every vertex is reachable from `u` and `0 ≤ α`, `playerECost` equals `ENNReal.ofReal` of
 `playerCost`. -/
 theorem playerECost_eq_ofReal_of_forall_reachable {α : ℝ} (hα : 0 ≤ α) {s : Profile V} {u : V}
     (hr : ∀ v, (formedGraph s).Reachable u v) :
-    playerECost α s u = ENNReal.ofReal (playerCost α s u) := by
-  rw [playerECost_def, playerCost_def, ENNReal.ofReal_add (by positivity)
-    (sum_nonneg fun _ _ => Nat.cast_nonneg _),
-    ENNReal.ofReal_mul hα, ENNReal.ofReal_natCast, sum_edist_eq_ofReal hr]
+    playerECost α s u = ENNReal.ofReal (playerCost α s u) :=
+  mul_natCast_add_sum_edist_eq_ofReal hα _ hr
 
 theorem playerECost_eq_ofReal_of_connected {α : ℝ} (hα : 0 ≤ α) {s : Profile V}
     (hc : (formedGraph s).Connected) (u : V) :
@@ -965,6 +1002,121 @@ theorem sum_dist_sub_le_of_shortcut {V : Type*} [Fintype V] {G G' : SimpleGraph 
         (sum_image (f := fun w => G.dist x w - G'.dist x w) hinj_on).symm
     _ ≤ ∑ w : V, (G.dist x w - G'.dist x w) := sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
 
+/-- Adding a single edge `s(x, y)` (`x ≠ y`) to a graph `G` changes the shortest-path distance
+from `x` to any vertex `z` reachable from both `x` and `y` to
+`min (G.dist x z) (1 + G.dist y z)`. -/
+theorem dist_sup_fromEdgeSet_singleton {V : Type*} {G : SimpleGraph V} {x y z : V}
+    (hrx : G.Reachable x z) (hry : G.Reachable y z) (hxy : x ≠ y) :
+    (G ⊔ fromEdgeSet {s(x, y)}).dist x z = min (G.dist x z) (1 + G.dist y z) := by
+  let G' := G ⊔ fromEdgeSet {s(x, y)}
+  have hle : G ≤ G' := le_sup_left
+  have hadj' : G'.Adj x y := by
+    simp only [G', sup_adj, fromEdgeSet_adj, Set.mem_singleton_iff, true_and]
+    exact Or.inr hxy
+  have hrx' : G'.Reachable x z := hrx.mono hle
+  refine le_antisymm (le_min (hrx.dist_anti hle) ?_) ?_
+  · have htri : G'.dist x z ≤ G'.dist x y + G'.dist y z := hadj'.reachable.dist_triangle_left z
+    rw [dist_eq_one_iff_adj.mpr hadj'] at htri
+    exact htri.trans (Nat.add_le_add_left (hry.dist_anti hle) 1)
+  · obtain ⟨q, hq_path, hq_len⟩ := hrx'.exists_path_of_dist
+    have htransfer : ∀ {a b : V} (p : G'.Walk a b), s(x, y) ∉ p.edges →
+        G.dist a b ≤ p.length := fun p hp => by
+      have hpG : ∀ e ∈ p.edges, e ∈ G.edgeSet := fun e he => by
+        have hmem := p.edges_subset_edgeSet he
+        induction e using Sym2.ind with
+        | mk a b =>
+          have hadj_ab : G.Adj a b ∨ (s(a, b) = s(x, y) ∧ a ≠ b) := by
+            simpa only [G', mem_edgeSet, sup_adj, fromEdgeSet_adj, Set.mem_singleton_iff] using hmem
+          rcases hadj_ab with hG | ⟨hsym, _⟩
+          · exact hG
+          · exact absurd (hsym ▸ he) hp
+      simpa only [Walk.length_transfer] using G.dist_le (p.transfer G hpG)
+    by_cases hmem : s(x, y) ∈ q.edges
+    · cases q with
+      | nil => simp only [Walk.edges_nil, List.not_mem_nil] at hmem
+      | @cons _ w _ hadj_xw q_tail =>
+        have hnot_tail : s(x, y) ∉ q_tail.edges := fun hm =>
+          ((Walk.cons_isPath_iff hadj_xw q_tail).mp hq_path).2
+            (q_tail.fst_mem_support_of_mem_edges hm)
+        simp only [Walk.edges_cons, List.mem_cons] at hmem
+        have hwy : w = y := by
+          rcases Sym2.eq_iff.mp (hmem.resolve_right hnot_tail) with ⟨_, h⟩ | ⟨_, h⟩
+          · exact h.symm
+          · exact absurd h.symm hxy
+        subst hwy
+        have htail := htransfer q_tail hnot_tail
+        simp only [Walk.length_cons] at hq_len
+        exact min_le_of_right_le (by change 1 + G.dist w z ≤ G'.dist x z; omega)
+    · exact min_le_of_left_le (hq_len ▸ htransfer q hmem)
+
+/-- Deleting a single edge `s(u, v)` (`u ≠ v`) from the complete graph `⊤` increases `u`'s total
+distance sum by exactly `1` whenever every vertex remains reachable from `u`. -/
+theorem sum_dist_deleteEdges_top_eq {V : Type*} [Fintype V] {u v : V} (huv : u ≠ v)
+    (hr : ∀ w : V, ((⊤ : SimpleGraph V).deleteEdges {s(u, v)}).Reachable u w) :
+    (∑ w : V, (((⊤ : SimpleGraph V).deleteEdges {s(u, v)}).dist u w : ℝ)) =
+      (∑ w : V, ((⊤ : SimpleGraph V).dist u w : ℝ)) + 1 := by
+  classical
+  let G' := (⊤ : SimpleGraph V).deleteEdges {s(u, v)}
+  have hv_ge : 2 ≤ G'.dist u v :=
+    (hr v).one_lt_dist_of_ne_of_not_adj huv (by simp [deleteEdges_adj])
+  have hv_le : G'.dist u v ≤ 2 := by
+    obtain ⟨p, _⟩ := (hr v).exists_walk_length_eq_dist
+    cases p with
+    | nil => exact absurd rfl huv
+    | @cons _ w _ hadj_uw _ =>
+      have hwv : w ≠ v := fun h =>
+        (deleteEdges_adj.mp (h ▸ hadj_uw)).2 (Set.mem_singleton_iff.mpr rfl)
+      have hadj_wv : G'.Adj w v := by simp [G', deleteEdges_adj, hwv, hadj_uw.ne.symm, huv.symm]
+      simpa only [Walk.length_cons, Walk.length_nil] using
+        dist_le (Walk.cons hadj_uw (Walk.cons hadj_wv Walk.nil))
+  have hvmem : v ∈ univ.erase u := mem_erase.mpr ⟨huv.symm, mem_univ v⟩
+  rw [← sum_erase_add _ _ (mem_univ u), ← sum_erase_add _ _ (mem_univ u),
+    SimpleGraph.dist_self, SimpleGraph.dist_self, Nat.cast_zero, add_zero, add_zero,
+    ← sum_erase_add _ _ hvmem, ← sum_erase_add _ _ hvmem]
+  have hrest : ∑ w ∈ (univ.erase u).erase v, (G'.dist u w : ℝ) =
+      ∑ w ∈ (univ.erase u).erase v, ((⊤ : SimpleGraph V).dist u w : ℝ) :=
+    sum_congr rfl fun w hw => by
+      obtain ⟨hwv, hwu⟩ := mem_erase.mp hw
+      have hwu := (mem_erase.mp hwu).1
+      have hadj_uw : G'.Adj u w := by simp [G', deleteEdges_adj, hwu.symm, hwv, huv]
+      rw [dist_eq_one_iff_adj.mpr hadj_uw, dist_top_of_ne hwu.symm]
+  rw [hrest, le_antisymm hv_le hv_ge, dist_top_of_ne huv]
+  norm_num
+  ring
+
+/-- If enlarging `G` to `G'` (`G ≤ G'`) reduces `x`'s total real distance sum by at most `α`, then
+any subset `S` of vertices whose distance from `x` drops by at least `c` satisfies `#S * c ≤ α`. -/
+theorem card_mul_le_of_dist_savings {V : Type*} [Fintype V] {α : ℝ} {G G' : SimpleGraph V}
+    (hle : G ≤ G') {x : V} (hr : ∀ w : V, G.Reachable x w)
+    (hbound : (∑ w : V, (G.dist x w : ℝ)) - ∑ w : V, (G'.dist x w : ℝ) ≤ α)
+    {S : Finset V} {c : ℕ} (hsave : ∀ w ∈ S, c ≤ G.dist x w - G'.dist x w) :
+    ((#S * c : ℕ) : ℝ) ≤ α := by
+  have hsub : ∑ w ∈ S, ((G.dist x w : ℝ) - (G'.dist x w : ℝ)) ≤
+      (∑ w : V, (G.dist x w : ℝ)) - ∑ w : V, (G'.dist x w : ℝ) := by
+    rw [← sum_sub_distrib]
+    exact sum_le_univ_sum_of_nonneg fun w =>
+      sub_nonneg.mpr (Nat.cast_le.mpr ((hr w).dist_anti hle))
+  have hnat : ((#S * c : ℕ) : ℝ) ≤ ∑ w ∈ S, ((G.dist x w : ℝ) - (G'.dist x w : ℝ)) := by
+    have h1 : #S * c ≤ ∑ w ∈ S, (G.dist x w - G'.dist x w) := by
+      simpa only [sum_const, smul_eq_mul] using sum_le_sum hsave
+    simpa only [Nat.cast_sum, Nat.cast_sub ((hr _).dist_anti hle)] using
+      (Nat.cast_le (α := ℝ)).mpr h1
+  exact hnat.trans (hsub.trans hbound)
+
+/-- Real-valued form of `sum_dist_sub_le_of_shortcut`: enlarging a connected graph `G` to `G'` with
+`G'.Adj x y` reduces `x`'s total real distance sum by at least
+`(G.dist x y / 2) * (G.dist x y - G.dist x y / 2)`. -/
+theorem sum_dist_sub_ge_of_shortcut {V : Type*} [Fintype V] {G G' : SimpleGraph V}
+    (hc : G.Connected) (hle : G ≤ G') {x y : V} (hadj' : G'.Adj x y) :
+    (((G.dist x y / 2) * (G.dist x y - G.dist x y / 2) : ℕ) : ℝ) ≤
+      (∑ w : V, (G.dist x w : ℝ)) - ∑ w : V, (G'.dist x w : ℝ) := by
+  have hnat := sum_dist_sub_le_of_shortcut hc hle hadj'
+  have hsum_eq : (∑ w : V, (G.dist x w - G'.dist x w)) + ∑ w : V, G'.dist x w =
+      ∑ w : V, G.dist x w := by
+    rw [← sum_add_distrib]
+    exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle)
+  cast_linarith
+
 /-- Arithmetic step turning the half-path shortcut bound `(d / 2) * (d - d / 2) ≤ α` (when `d ≥ 2`)
 into the sharp diameter bound `d ≤ √(4α + 1)`. -/
 theorem nat_le_sqrt_four_mul_add_one_of_half_mul_le {d : ℕ} {α : ℝ} (hα₀ : 0 ≤ α)
@@ -983,6 +1135,44 @@ theorem nat_le_sqrt_four_mul_add_one_of_half_mul_le {d : ℕ} {α : ℝ} (hα₀
     have hd_sq : (d : ℝ) ^ 2 ≤ 4 * α + 1 := by cast_linarith only [hd_sq_nat, hsave_le]
     rw [← Real.sqrt_sq (Nat.cast_nonneg d)]
     exact Real.sqrt_le_sqrt hd_sq
+
+/-- Elementary comparison `√(4α + 1) ≤ 2√α + 1` for `0 ≤ α`. -/
+theorem sqrt_four_mul_add_one_le_two_mul_sqrt_add_one {α : ℝ} (hα₀ : 0 ≤ α) :
+    Real.sqrt (4 * α + 1) ≤ 2 * Real.sqrt α + 1 := by
+  calc Real.sqrt (4 * α + 1)
+      ≤ Real.sqrt ((2 * Real.sqrt α + 1) ^ 2) := Real.sqrt_le_sqrt <| by
+        have := Real.sq_sqrt hα₀
+        have := Real.sqrt_nonneg α
+        nlinarith
+    _ = 2 * Real.sqrt α + 1 := Real.sqrt_sq (by positivity)
+
+/-- **General graph-level sharp diameter bound `√(4α + 1)`**
+([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5, p. 492):
+if a preconnected graph `G` with `0 ≤ α` admits no non-adjacent pair `(u, v)` whose single-edge
+addition `G ⊔ fromEdgeSet {s(u, v)}` strictly reduces both endpoints' total distance sums by more
+than `α`, then `G.diam ≤ √(4α + 1)`. -/
+theorem diam_le_sqrt_four_mul_add_one_of_addEdge_le {V : Type*} [Fintype V] {α : ℝ}
+    (hα₀ : 0 ≤ α) {G : SimpleGraph V} (hc : G.Preconnected)
+    (hadd : ∀ ⦃u v : V⦄, u ≠ v → ¬ G.Adj u v →
+      (∑ w : V, (G.dist u w : ℝ)) -
+          ∑ w : V, ((G ⊔ fromEdgeSet {s(u, v)}).dist u w : ℝ) ≤ α ∨
+      (∑ w : V, (G.dist v w : ℝ)) -
+          ∑ w : V, ((G ⊔ fromEdgeSet {s(u, v)}).dist v w : ℝ) ≤ α) :
+    (G.diam : ℝ) ≤ Real.sqrt (4 * α + 1) := by
+  refine nat_le_sqrt_four_mul_add_one_of_half_mul_le hα₀ fun hd2 => ?_
+  have : Nontrivial V := G.nontrivial_of_diam_ne_zero (by omega)
+  have hc' : G.Connected := ⟨hc⟩
+  obtain ⟨u, v, huv_dist⟩ := G.exists_dist_eq_diam
+  have huv : u ≠ v := fun h => by rw [h, SimpleGraph.dist_self] at huv_dist; omega
+  have hnadj : ¬ G.Adj u v := fun h => by have := dist_eq_one_iff_adj.mpr h; omega
+  have hadj_uv : (G ⊔ fromEdgeSet {s(u, v)}).Adj u v := by
+    simp only [sup_adj, fromEdgeSet_adj, Set.mem_singleton_iff, true_and]
+    exact Or.inr huv
+  rcases hadd huv hnadj with hu | hv
+  · exact (huv_dist ▸ sum_dist_sub_ge_of_shortcut hc' le_sup_left hadj_uv).trans hu
+  · have hsave := sum_dist_sub_ge_of_shortcut hc' le_sup_left hadj_uv.symm
+    rw [SimpleGraph.dist_comm, huv_dist] at hsave
+    exact hsave.trans hv
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
@@ -1300,45 +1490,32 @@ theorem isStableNetwork_top_iff {α : ℝ} (hα₀ : 0 ≤ α) (hV : 3 ≤ Finty
   by_contra! hgt
   let e := (Fintype.equivFin V).symm
   have hadj01 : (formedGraph s).Adj (e ⟨0, by omega⟩) (e ⟨1, by omega⟩) := by
-    rw [hG]
-    simp [e.injective.ne]
+    rw [hG]; simp [e.injective.ne]
   obtain ⟨u, v, hv⟩ : ∃ u v : V, v ∈ s u :=
     (formedGraph_adj.mp hadj01).elim (fun h1 => ⟨_, _, h1⟩) (fun h2 => ⟨_, _, h2⟩)
   have hvu : v ≠ u := LinkSet.ne_of_mem hv
-  have hvmem : v ∈ univ.erase u := mem_erase.mpr ⟨hvu, mem_univ v⟩
-  have hcard_uv : #((univ.erase u).erase v) = Fintype.card V - 2 := by
-    rw [card_erase_of_mem hvmem, card_erase_of_mem (mem_univ u), card_univ]; omega
-  obtain ⟨w, hw⟩ := card_pos.mp (by omega : 0 < #((univ.erase u).erase v))
-  obtain ⟨hwv, hwu⟩ := mem_erase.mp hw
-  have hwu : w ≠ u := (mem_erase.mp hwu).1
-  let s' := Function.update s u ((s u).erase v)
-  have hadj_z : ∀ z : V, z ≠ u → z ≠ v → (formedGraph s').Adj u z := fun z hzu hzv => by
-    have hadj_uz : (formedGraph s).Adj u z := by rw [hG]; simp [hzu.symm]
-    rw [formedGraph_adj] at hadj_uz ⊢
-    simp only [s', Function.update_self, Function.update_of_ne hzu, LinkSet.mem_erase_iff]
-    exact hadj_uz.elim (fun h => Or.inl ⟨hzv, h⟩) Or.inr
-  have hadj_wv : (formedGraph s').Adj w v := by
-    have hadj_s : (formedGraph s).Adj w v := by rw [hG]; simp [hwv]
-    rw [formedGraph_adj] at hadj_s ⊢
-    simpa only [s', Function.update_of_ne hwu, Function.update_of_ne hvu] using hadj_s
-  have hr' : ∀ z : V, (formedGraph s').Reachable u z := fun z =>
-    if hzu : z = u then hzu ▸ Reachable.rfl
-    else if hzv : z = v then hzv ▸ (hadj_z w hwu hwv).reachable.trans hadj_wv.reachable
-    else (hadj_z z hzu hzv).reachable
-  have hle := hs.playerCost_le hα₀ hr'
-  have hdist_uv : (formedGraph s').dist u v ≤ 2 := by
-    simpa only [Walk.length_cons, Walk.length_nil] using
-      dist_le (Walk.cons (hadj_z w hwu hwv) (Walk.cons hadj_wv Walk.nil))
-  have hdist_s' : (∑ z : V, ((formedGraph s').dist u z : ℝ)) ≤
-      ((Fintype.card V - 1 : ℕ) : ℝ) + 1 := by
-    rw [← sum_erase_add _ _ (mem_univ u), SimpleGraph.dist_self, Nat.cast_zero, add_zero,
-      ← sum_erase_add _ _ hvmem]
-    have h1 : ∀ z ∈ (univ.erase u).erase v, ((formedGraph s').dist u z : ℝ) = 1 := fun z hz => by
-      obtain ⟨hzv, hzu⟩ := mem_erase.mp hz
-      rw [dist_eq_one_iff_adj.mpr (hadj_z z (mem_erase.mp hzu).1 hzv), Nat.cast_one]
-    rw [sum_congr rfl h1, sum_const, hcard_uv, nsmul_eq_mul, mul_one]
-    cast_linarith only [hdist_uv, show Fintype.card V - 2 + 1 = Fintype.card V - 1 by omega]
-  rw [playerCost_def, playerCost_def, card_update_erase hv, hG, sum_dist_top_vertex] at hle
+  have hG' : formedGraph (Function.update s u ((s u).erase v)) =
+      (⊤ : SimpleGraph V).deleteEdges {s(u, v)} := by
+    rw [formedGraph_update_erase_eq_deleteEdges (hs.noDoubleEdges (by linarith)) hv, hG]
+  have hr' : ∀ z : V, ((⊤ : SimpleGraph V).deleteEdges {s(u, v)}).Reachable u z := by
+    have hvmem : v ∈ univ.erase u := mem_erase.mpr ⟨hvu, mem_univ v⟩
+    have hcard_uv : #((univ.erase u).erase v) = Fintype.card V - 2 := by
+      rw [card_erase_of_mem hvmem, card_erase_of_mem (mem_univ u), card_univ]; omega
+    obtain ⟨w, hw⟩ := card_pos.mp (by omega : 0 < #((univ.erase u).erase v))
+    obtain ⟨hwv, hwu⟩ := mem_erase.mp hw
+    have hwu : w ≠ u := (mem_erase.mp hwu).1
+    have hadj_z : ∀ z : V, z ≠ u → z ≠ v →
+        ((⊤ : SimpleGraph V).deleteEdges {s(u, v)}).Adj u z := fun z hzu hzv => by
+      simp [deleteEdges_adj, hzu.symm, hzv, hvu.symm]
+    have hadj_wv : ((⊤ : SimpleGraph V).deleteEdges {s(u, v)}).Adj w v := by
+      simp [deleteEdges_adj, hwv, hwu]
+    intro z
+    exact if hzu : z = u then hzu ▸ Reachable.rfl
+      else if hzv : z = v then hzv ▸ (hadj_z w hwu hwv).reachable.trans hadj_wv.reachable
+      else (hadj_z z hzu hzv).reachable
+  have hle := hs.playerCost_le hα₀ (hG' ▸ hr')
+  rw [playerCost_def, playerCost_def, card_update_erase hv, hG', hG,
+    sum_dist_deleteEdges_top_eq hvu.symm hr'] at hle
   linarith
 
 /-! ### Theorem 19.3: Price of stability -/
@@ -1429,7 +1606,21 @@ theorem exists_isPureNash_socialECost_le_four_thirds {α : ℝ} (hα₀ : 0 ≤ 
         · rw [socialECost_eq_top_iff.mpr hc, ENNReal.mul_top (by simp)]
           exact le_top
 
-/-! ### Lemma 19.4: Social cost of a diameter-`d` Nash equilibrium -/
+/-! ### Lemma 19.4: Social cost of a diameter-`d` equilibrium -/
+
+omit [DecidableEq V] in
+private theorem sum_card_criticalDistSet_le {G : SimpleGraph V} (hc : G.Connected) (u : V)
+    (NB : Finset V) (hne : ∀ v ∈ NB, v ≠ u) :
+    (∑ v ∈ NB, (open scoped Classical in
+      #(univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w))) ≤
+      Fintype.card V - 1 := by
+  classical
+  rw [← card_biUnion (pairwiseDisjoint_criticalDistSet hc u NB hne)]
+  refine (card_le_card (t := univ.erase u)
+    (biUnion_subset.mpr fun v _ w hw => mem_erase.mpr ⟨?_, mem_univ w⟩)).trans ?_
+  · rintro rfl
+    simp only [mem_filter, SimpleGraph.dist_self, lt_self_iff_false, and_false] at hw
+  · simp only [card_erase_of_mem (mem_univ u), card_univ, le_refl]
 
 omit [DecidableEq V] in
 /-- Critical-set disjointness summation ([TardosWexler2007], Proof of Lemma 19.4, p. 492):
@@ -1442,69 +1633,128 @@ theorem mul_card_le_two_mul_diam_mul_card_sub_one {α : ℝ} {G : SimpleGraph V}
       ((open scoped Classical in
         #(univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w)) : ℝ)) :
     α * (#NB : ℝ) ≤ (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) := by
-  classical
-  let W : V → Finset V := fun v => open scoped Classical in
-    univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w
-  have hW_sub : ∀ v, W v ⊆ univ.erase u := fun v w hw =>
-    mem_erase.mpr ⟨by
-      rintro rfl
-      simp only [W, mem_filter, SimpleGraph.dist_self, lt_self_iff_false, and_false] at hw,
-      mem_univ w⟩
-  have hW_disj : (NB : Set V).PairwiseDisjoint W :=
-    pairwiseDisjoint_criticalDistSet hc u NB hne
-  have hsum_W_real : (∑ v ∈ NB, (#(W v) : ℝ)) ≤ (Fintype.card V - 1 : ℕ) := by
-    exact_mod_cast (by
-      rw [← card_biUnion hW_disj]
-      simpa only [card_erase_of_mem (mem_univ u), card_univ] using
-        card_le_card (biUnion_subset.mpr fun v _ => hW_sub v) :
-      (∑ v ∈ NB, #(W v)) ≤ Fintype.card V - 1)
+  have hsum_W_real : (∑ v ∈ NB, ((open scoped Classical in
+      #(univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w)) : ℝ)) ≤
+      (Fintype.card V - 1 : ℕ) := by
+    exact_mod_cast sum_card_criticalDistSet_le hc u NB hne
   calc α * (#NB : ℝ)
       = ∑ _v ∈ NB, α := by simp only [sum_const, nsmul_eq_mul]; ring
-    _ ≤ ∑ v ∈ NB, (2 * G.diam : ℝ) * (#(W v) : ℝ) := sum_le_sum hbound
-    _ = (2 * G.diam : ℝ) * ∑ v ∈ NB, (#(W v) : ℝ) := (mul_sum _ _ _).symm
+    _ ≤ ∑ v ∈ NB, (2 * G.diam : ℝ) * ((open scoped Classical in
+        #(univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w)) : ℝ) :=
+        sum_le_sum hbound
+    _ = (2 * G.diam : ℝ) * ∑ v ∈ NB, ((open scoped Classical in
+        #(univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w)) : ℝ) :=
+        (mul_sum _ _ _).symm
     _ ≤ (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) :=
-      mul_le_mul_of_nonneg_left hsum_W_real (by positivity)
+        mul_le_mul_of_nonneg_left hsum_W_real (by positivity)
 
-/-- Non-bridge edges paid for by player `u` in a pure Nash equilibrium `s` (`0 ≤ α`) cost at most
-`2 * d * (n - 1)`, via the disjoint critical shortest-path sets `W v` ([TardosWexler2007], Proof of
-Lemma 19.4, p. 492). -/
-private theorem mul_nonBridge_neighbors_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
-    (hs : IsPureNash α s) (u : V) :
-    α * ((open scoped Classical in
-        #({ v ∈ (s u).neighbors | ¬ (formedGraph s).IsBridge s(u, v) })) : ℝ) ≤
-      (2 * (formedGraph s).diam : ℝ) * (Fintype.card V - 1 : ℕ) := by
+omit [DecidableEq V] in
+/-- A finite connected graph on `n` vertices has at most `n - 1` bridge edges, since every bridge
+belongs to every spanning tree. -/
+theorem ncard_isBridge_le_card_sub_one {G : SimpleGraph V} (hc : G.Connected) :
+    { e ∈ G.edgeSet | G.IsBridge e }.ncard ≤ Fintype.card V - 1 := by
   classical
-  rcases eq_or_lt_of_le hα₀ with rfl | hα_pos
-  · simp only [zero_mul]; positivity
-  · have : Nonempty V := ⟨u⟩
-    let G := formedGraph s
-    have hc : G.Connected := hs.connected
-    have hnd : NoDoubleEdges s := hs.noDoubleEdges hα_pos
-    let NB := { v ∈ (s u).neighbors | ¬ G.IsBridge s(u, v) }
-    have hNB_eq : (open scoped Classical in
-        #({ v ∈ (s u).neighbors | ¬ (formedGraph s).IsBridge s(u, v) })) = #NB := by
-      congr
-    rw [hNB_eq]
-    refine mul_card_le_two_mul_diam_mul_card_sub_one hc u NB
-      (fun v hv => LinkSet.ne_of_mem (mem_filter.mp hv).1) fun v hv_nb => ?_
-    obtain ⟨hv_s, hnot_br⟩ := mem_filter.mp hv_nb
-    let Gv := G.deleteEdges {s(u, v)}
-    have hGv_conn : Gv.Connected := hc.preconnected.connected_deleteEdges_of_not_isBridge hnot_br
-    have hGv_eq : formedGraph (Function.update s u ((s u).erase v)) = Gv :=
-      formedGraph_update_erase_eq_deleteEdges hnd hv_s
-    have hsum_Gv :=
-      sum_dist_deleteEdges_le_add_two_mul_diam hc (formedGraph_adj.mpr (Or.inl hv_s)) hnot_br
-    have hne_le := hs.playerCost_le hα₀ <| by
-      rw [hGv_eq]
-      exact hGv_conn u
-    have hsum_real :
-        (∑ w : V, ((formedGraph (Function.update s u ((s u).erase v))).dist u w : ℝ)) ≤
-        (∑ w : V, (G.dist u w : ℝ)) + (2 * G.diam : ℝ) *
-          ((open scoped Classical in
-            #(univ.filter fun w => G.dist u w < Gv.dist u w)) : ℝ) := by
-      rw [hGv_eq]; exact_mod_cast hsum_Gv
-    rw [playerCost_def, playerCost_def, card_update_erase hv_s] at hne_le
+  obtain ⟨T, hTG, hT⟩ := hc.exists_isTree_le
+  have hsub : { e ∈ G.edgeSet | G.IsBridge e } ⊆ T.edgeSet := by
+    rintro e ⟨_, hbr⟩
+    induction e using Sym2.ind with
+    | mk u v =>
+      by_contra heT
+      exact isBridge_iff.mp hbr <| (hT.connected u v).mono fun a b hab =>
+        deleteEdges_adj.mpr ⟨hTG hab, fun heq => heT (Set.mem_singleton_iff.mp heq ▸ hab)⟩
+  calc { e ∈ G.edgeSet | G.IsBridge e }.ncard
+      ≤ T.edgeSet.ncard := Set.ncard_le_ncard hsub (Set.toFinite _)
+    _ = Fintype.card V - 1 := by
+        rw [ncard_edgeSet_eq_card_edgeFinset]
+        have := hT.card_edgeFinset
+        omega
+
+omit [DecidableEq V] in
+/-- **Edge-cost bound under single-edge deletion stability** ([TardosWexler2007], Proof of
+Lemma 19.4, p. 492): if a finite connected graph `G` of diameter `d` with edge cost `β ≥ 0`
+satisfies `β ≤ Δ_u(e) + Δ_v(e)` for every non-bridge edge `e = s(u, v)`, where `Δ_x(e)` is the
+increase in `x`'s total distance sum upon deleting `e`, then
+`β * |E(G)| ≤ β * (n - 1) + 2 * d * n * (n - 1)`. -/
+theorem mul_ncard_edgeSet_le_of_deleteEdges_le {β : ℝ} (hβ₀ : 0 ≤ β) {G : SimpleGraph V}
+    (hc : G.Connected)
+    (hdel : ∀ ⦃u v : V⦄, G.Adj u v → ¬ G.IsBridge s(u, v) →
+      β ≤ ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist u w : ℝ)) - ∑ w : V, (G.dist u w : ℝ)) +
+          ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist v w : ℝ)) - ∑ w : V, (G.dist v w : ℝ))) :
+    β * (G.edgeSet.ncard : ℝ) ≤
+      β * (Fintype.card V - 1 : ℕ) +
+        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+  classical
+  let Ebr := { e ∈ G.edgeFinset | G.IsBridge e }
+  let Enb := { e ∈ G.edgeFinset | ¬ G.IsBridge e }
+  let NB : V → Finset V := fun u => { v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }
+  let W : V → V → Finset V := fun u v => open scoped Classical in
+    univ.filter fun w => G.dist u w < (G.deleteEdges {s(u, v)}).dist u w
+  have hbr : #Ebr ≤ Fintype.card V - 1 := by
+    have hcoe : (Ebr : Set (Sym2 V)) = { e ∈ G.edgeSet | G.IsBridge e } := by
+      ext e; simp [Ebr]
+    rw [← Set.ncard_coe_finset, hcoe]
+    exact ncard_isBridge_le_card_sub_one hc
+  have hnb_deg : (∑ u : V, #(NB u)) = 2 * #Enb := by
+    let Gnb : SimpleGraph V :=
+      { Adj := fun u v => G.Adj u v ∧ ¬ G.IsBridge s(u, v)
+        symm := ⟨fun _ _ ⟨h1, h2⟩ => ⟨h1.symm, by rwa [Sym2.eq_swap]⟩⟩
+        loopless := ⟨fun v ⟨h, _⟩ => G.loopless.irrefl v h⟩ }
+    have hnb_eq : ∀ u : V, NB u = Gnb.neighborFinset u := fun u => by
+      ext v; simp [NB, Gnb]
+    have henb_eq : Enb = Gnb.edgeFinset := by
+      ext e
+      induction e using Sym2.ind with
+      | mk u v => simp [Enb, Gnb]
+    simp only [hnb_eq, henb_eq, Gnb.card_neighborFinset_eq_degree,
+      Gnb.sum_degrees_eq_twice_card_edges]
+  have hW_sum : (∑ u : V, ∑ v ∈ NB u, (#(W u v) : ℝ)) ≤
+      (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+    have hnat : (∑ u : V, ∑ v ∈ NB u, #(W u v)) ≤ Fintype.card V * (Fintype.card V - 1) :=
+      (sum_le_sum fun u _ => sum_card_criticalDistSet_le hc u (NB u)
+        fun v hv => ((mem_neighborFinset G u v).mp (mem_filter.mp hv).1).ne.symm).trans
+        (by simp only [sum_const, card_univ, smul_eq_mul, le_refl])
+    exact_mod_cast hnat
+  have hswap : (∑ u : V, ∑ v ∈ NB u, (#(W v u) : ℝ)) =
+      ∑ u : V, ∑ v ∈ NB u, (#(W u v) : ℝ) := by
+    simp only [NB, neighborFinset_eq_filter, filter_filter, sum_filter]
+    rw [sum_comm]
+    refine sum_congr rfl fun u _ => sum_congr rfl fun v _ => ?_
+    simp [adj_comm, Sym2.eq_swap]
+  have hside : ∀ {a b : V}, G.Adj a b → ¬ G.IsBridge s(a, b) →
+      (∑ w : V, ((G.deleteEdges {s(a, b)}).dist a w : ℝ)) ≤
+        (∑ w : V, (G.dist a w : ℝ)) + (2 * G.diam : ℝ) * (#(W a b) : ℝ) := fun hadj hnb => by
+    exact_mod_cast sum_dist_deleteEdges_le_add_two_mul_diam hc hadj hnb
+  have hpair : ∀ u : V, ∀ v ∈ NB u,
+      β ≤ (2 * G.diam : ℝ) * ((#(W u v) : ℝ) + (#(W v u) : ℝ)) := by
+    intro u v hv
+    obtain ⟨hadj, hnb⟩ := mem_filter.mp hv
+    rw [mem_neighborFinset] at hadj
+    have h2 := hside hadj.symm (by rwa [Sym2.eq_swap])
+    rw [Sym2.eq_swap] at h2
+    linarith [hside hadj hnb, hdel hadj hnb]
+  have hnb_cost : β * (#Enb : ℝ) ≤
+      (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
+    have hsum_le : (∑ u : V, ∑ _v ∈ NB u, β) ≤
+        ∑ u : V, ∑ v ∈ NB u, (2 * G.diam : ℝ) * ((#(W u v) : ℝ) + (#(W v u) : ℝ)) :=
+      sum_le_sum fun u _ => sum_le_sum fun v hv => hpair u v hv
+    have hlhs : (∑ u : V, ∑ _v ∈ NB u, β) = 2 * (β * (#Enb : ℝ)) := by
+      simp only [sum_const, nsmul_eq_mul, ← sum_mul, ← Nat.cast_sum, hnb_deg, Nat.cast_mul,
+        Nat.cast_ofNat]
+      ring
+    have hrhs : (∑ u : V, ∑ v ∈ NB u, (2 * G.diam : ℝ) * ((#(W u v) : ℝ) + (#(W v u) : ℝ))) =
+        2 * ((2 * G.diam : ℝ) * ∑ u : V, ∑ v ∈ NB u, (#(W u v) : ℝ)) := by
+      simp only [← mul_sum, sum_add_distrib, hswap]
+      ring
+    rw [hlhs, hrhs] at hsum_le
+    have hmul := mul_le_mul_of_nonneg_left hW_sum (by positivity : 0 ≤ (2 * G.diam : ℝ))
     linarith
+  have hsplit : G.edgeSet.ncard = #Ebr + #Enb := by
+    rw [ncard_edgeSet_eq_card_edgeFinset]
+    exact (card_filter_add_card_filter_not _).symm
+  rw [hsplit, Nat.cast_add, mul_add]
+  have hbr_real : β * (#Ebr : ℝ) ≤ β * (Fintype.card V - 1 : ℕ) :=
+    mul_le_mul_of_nonneg_left (by exact_mod_cast hbr) hβ₀
+  linarith
 
 omit [DecidableEq V] in
 /-- In a subsingleton vertex type, `networkCost α G = 0`. -/
@@ -1550,73 +1800,145 @@ theorem networkCost_le_three_mul_diam_mul {β : ℝ} (hβ₀ : 0 ≤ β) {G G' :
     rw [networkCost_eq_zero_of_subsingleton β G hsub,
       diam_eq_zero.mpr (Or.inr hsub), Nat.cast_zero, mul_zero, zero_mul]
 
+omit [DecidableEq V] in
+/-- **General graph-level Lemma 19.4 (real-valued)** ([TardosWexler2007], Lemma 19.4, p. 491):
+every connected graph `G` satisfying the non-bridge deletion-stability condition at edge cost
+`β ≥ 0` has `networkCost β G ≤ 3 * G.diam * networkCost β G'` for every connected `G'`. -/
+theorem networkCost_le_three_mul_diam_mul_of_deleteEdges_le {β : ℝ} (hβ₀ : 0 ≤ β)
+    {G G' : SimpleGraph V} (hc : G.Connected) (hc' : G'.Connected)
+    (hdel : ∀ ⦃u v : V⦄, G.Adj u v → ¬ G.IsBridge s(u, v) →
+      β ≤ ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist u w : ℝ)) - ∑ w : V, (G.dist u w : ℝ)) +
+          ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist v w : ℝ)) - ∑ w : V, (G.dist v w : ℝ))) :
+    networkCost β G ≤ (3 * G.diam : ℝ) * networkCost β G' :=
+  networkCost_le_three_mul_diam_mul hβ₀ hc hc'
+    (mul_ncard_edgeSet_le_of_deleteEdges_le hβ₀ hc hdel)
+
+omit [DecidableEq V] in
+/-- **Extended diameter-based network-cost bound** ([TardosWexler2007], Lemma 19.4, p. 491):
+lifting `networkCost_le_three_mul_diam_mul` to `ℝ≥0∞` for arbitrary competing networks `G'`. -/
+theorem networkECost_le_three_mul_diam_mul {β : ℝ} (hβ₀ : 0 ≤ β) {G : SimpleGraph V}
+    (hc : G.Preconnected)
+    (hedge : β * (G.edgeSet.ncard : ℝ) ≤
+      β * (Fintype.card V - 1 : ℕ) +
+        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ))
+    (G' : SimpleGraph V) :
+    networkECost β G ≤ ((3 * G.diam : ℕ) : ℝ≥0∞) * networkECost β G' := by
+  rcases isEmpty_or_nonempty V with hE | hNE
+  · rw [networkECost_def, Set.eq_empty_of_isEmpty G.edgeSet, Set.ncard_empty]
+    simp
+  · have hconn : G.Connected := ⟨hc⟩
+    by_cases hnt : Nontrivial V
+    · by_cases hc' : G'.Connected
+      · rw [networkECost_eq_ofReal_of_connected hβ₀ hconn,
+          networkECost_eq_ofReal_of_connected hβ₀ hc', ← ENNReal.ofReal_natCast, Nat.cast_mul,
+          Nat.cast_ofNat, ← ENNReal.ofReal_mul (by positivity)]
+        exact ENNReal.ofReal_le_ofReal (networkCost_le_three_mul_diam_mul hβ₀ hconn hc' hedge)
+      · have hd_ne : G.diam ≠ 0 :=
+          diam_ne_zero_of_ediam_ne_top (connected_iff_ediam_ne_top.mp hconn)
+        rw [networkECost_eq_top_iff.mpr hc', ENNReal.mul_top (Nat.cast_ne_zero.mpr (by omega))]
+        exact le_top
+    · rw [networkECost_eq_ofReal_of_connected hβ₀ hconn,
+        networkCost_eq_zero_of_subsingleton β G (not_nontrivial_iff_subsingleton.mp hnt),
+        ENNReal.ofReal_zero]
+      exact zero_le
+
+omit [DecidableEq V] in
+/-- **General graph-level Lemma 19.4 (extended)** ([TardosWexler2007], Lemma 19.4, p. 491):
+every preconnected graph `G` satisfying the non-bridge deletion-stability condition at edge cost
+`β ≥ 0` has `networkECost β G ≤ 3 * G.diam * networkECost β G'` for every graph `G'`. -/
+theorem networkECost_le_three_mul_diam_mul_of_deleteEdges_le {β : ℝ} (hβ₀ : 0 ≤ β)
+    {G : SimpleGraph V} (hc : G.Preconnected)
+    (hdel : ∀ ⦃u v : V⦄, G.Adj u v → ¬ G.IsBridge s(u, v) →
+      β ≤ ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist u w : ℝ)) - ∑ w : V, (G.dist u w : ℝ)) +
+          ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist v w : ℝ)) - ∑ w : V, (G.dist v w : ℝ)))
+    (G' : SimpleGraph V) :
+    networkECost β G ≤ ((3 * G.diam : ℕ) : ℝ≥0∞) * networkECost β G' := by
+  rcases isEmpty_or_nonempty V with hE | hNE
+  · rw [networkECost_def, Set.eq_empty_of_isEmpty G.edgeSet, Set.ncard_empty]
+    simp
+  · exact networkECost_le_three_mul_diam_mul hβ₀ hc
+      (mul_ncard_edgeSet_le_of_deleteEdges_le hβ₀ ⟨hc⟩ hdel) G'
+
+omit [DecidableEq V] in
+/-- **General graph-level `O(√α)` Price of Anarchy**
+([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5, p. 492):
+if a preconnected graph `G` satisfies single-edge deletion stability at edge cost `β ≥ 0` and
+bilateral single-edge addition stability at threshold `α ≥ 0`, then
+`networkECost β G ≤ (6√α + 3) * networkECost β G'` for every network `G'`. -/
+theorem networkECost_le_six_mul_sqrt_add_three_mul {α β : ℝ} (hα₀ : 0 ≤ α) (hβ₀ : 0 ≤ β)
+    {G : SimpleGraph V} (hc : G.Preconnected)
+    (hdel : ∀ ⦃u v : V⦄, G.Adj u v → ¬ G.IsBridge s(u, v) →
+      β ≤ ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist u w : ℝ)) - ∑ w : V, (G.dist u w : ℝ)) +
+          ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist v w : ℝ)) - ∑ w : V, (G.dist v w : ℝ)))
+    (hadd : ∀ ⦃u v : V⦄, u ≠ v → ¬ G.Adj u v →
+      (∑ w : V, (G.dist u w : ℝ)) -
+          ∑ w : V, ((G ⊔ fromEdgeSet {s(u, v)}).dist u w : ℝ) ≤ α ∨
+      (∑ w : V, (G.dist v w : ℝ)) -
+          ∑ w : V, ((G ⊔ fromEdgeSet {s(u, v)}).dist v w : ℝ) ≤ α)
+    (G' : SimpleGraph V) :
+    networkECost β G ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) * networkECost β G' := by
+  have hdiam : (G.diam : ℝ) ≤ 2 * Real.sqrt α + 1 :=
+    (diam_le_sqrt_four_mul_add_one_of_addEdge_le hα₀ hc hadd).trans
+      (sqrt_four_mul_add_one_le_two_mul_sqrt_add_one hα₀)
+  have h3d : (((3 * G.diam : ℕ) : ℝ≥0∞)) ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) := by
+    rw [← ENNReal.ofReal_natCast]
+    exact ENNReal.ofReal_le_ofReal (by cast_linarith only [hdiam])
+  exact (networkECost_le_three_mul_diam_mul_of_deleteEdges_le hβ₀ hc hdel G').trans (by gcongr)
+
+/-- Every pure Nash equilibrium (`0 ≤ α`) satisfies the symmetric single-edge deletion-stability
+condition at edge cost `α`: deleting any non-bridge edge `s(u, v)` increases the combined distance
+sums of `u` and `v` by at least `α`. -/
+theorem IsPureNash.le_deleteEdges_dist_diff {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
+    (hs : IsPureNash α s) ⦃u v : V⦄ (hadj : (formedGraph s).Adj u v)
+    (hnb : ¬ (formedGraph s).IsBridge s(u, v)) :
+    α ≤ ((∑ w : V, (((formedGraph s).deleteEdges {s(u, v)}).dist u w : ℝ)) -
+            ∑ w : V, ((formedGraph s).dist u w : ℝ)) +
+        ((∑ w : V, (((formedGraph s).deleteEdges {s(u, v)}).dist v w : ℝ)) -
+            ∑ w : V, ((formedGraph s).dist v w : ℝ)) := by
+  have : Nonempty V := ⟨u⟩
+  have hc : (formedGraph s).Connected := ⟨hs.preconnected⟩
+  have hdel_conn : ((formedGraph s).deleteEdges {s(u, v)}).Connected :=
+    hc.preconnected.connected_deleteEdges_of_not_isBridge hnb
+  have hnn : ∀ x : V, (0 : ℝ) ≤
+      (∑ w : V, (((formedGraph s).deleteEdges {s(u, v)}).dist x w : ℝ)) -
+        ∑ w : V, ((formedGraph s).dist x w : ℝ) := fun x =>
+    sub_nonneg.mpr <| sum_le_sum fun w _ =>
+      Nat.cast_le.mpr ((hdel_conn x w).dist_anti (deleteEdges_le _))
+  rcases eq_or_lt_of_le hα₀ with rfl | hα_pos
+  · linarith [hnn u, hnn v]
+  · have hnd := hs.noDoubleEdges hα_pos
+    have hown : ∀ {a b : V}, b ∈ s a → ¬ (formedGraph s).IsBridge s(a, b) →
+        α ≤ (∑ w : V, (((formedGraph s).deleteEdges {s(a, b)}).dist a w : ℝ)) -
+          ∑ w : V, ((formedGraph s).dist a w : ℝ) := by
+      intro a b hb hnb'
+      have hconn' := hc.preconnected.connected_deleteEdges_of_not_isBridge hnb'
+      have hG' := formedGraph_update_erase_eq_deleteEdges hnd hb
+      have hle := hs.playerCost_le hα₀ (hG' ▸ hconn' a)
+      rw [playerCost_def, playerCost_def, card_update_erase hb, hG'] at hle
+      linarith
+    rcases formedGraph_adj.mp hadj with hv | hu
+    · linarith [hown hv hnb, hnn v]
+    · have h2 := hown hu (by rwa [Sym2.eq_swap])
+      rw [Sym2.eq_swap] at h2
+      linarith [hnn u]
+
 /-- **Real-valued social-cost bound in terms of equilibrium diameter** ([TardosWexler2007],
 Lemma 19.4, p. 491): if a pure Nash equilibrium `s` (`0 ≤ α`) forms a network of diameter `d`, its
 social cost is at most `3d` times the social cost of any connected profile `s'`. -/
 theorem IsPureNash.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) {s' : Profile V} (hc' : (formedGraph s').Connected) :
     socialCost α s ≤ (3 * (formedGraph s).diam : ℝ) * socialCost α s' := by
-  classical
   have : Nonempty V := hc'.nonempty
-  let G := formedGraph s
-  have hc : G.Connected := hs.connected
-  have hedge_cost : α * (G.edgeSet.ncard : ℝ) ≤
-      α * (Fintype.card V - 1 : ℕ) +
-        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-    rcases eq_or_lt_of_le hα₀ with rfl | hα_pos
-    · simp only [zero_mul, zero_add]; positivity
-    · have hnd : NoDoubleEdges s := hs.noDoubleEdges hα_pos
-      rw [← hnd.sum_card_neighbors_eq, Nat.cast_sum, mul_sum]
-      have hsplit_u : ∀ u : V, (s u).neighbors.card =
-          #{ v ∈ (s u).neighbors | G.IsBridge s(u, v) } +
-            #{ v ∈ (s u).neighbors | ¬ G.IsBridge s(u, v) } :=
-        fun u => (card_filter_add_card_filter_not _).symm
-      simp only [hsplit_u, Nat.cast_add, mul_add, sum_add_distrib]
-      have hbr_sum : (∑ u : V, #{ v ∈ (s u).neighbors | G.IsBridge s(u, v) }) ≤
-          Fintype.card V - 1 := by
-        obtain ⟨T, hTG, hT⟩ := hc.exists_isTree_le
-        let brPairs := univ.sigma fun u => { v ∈ (s u).neighbors | G.IsBridge s(u, v) }
-        rw [← card_sigma univ _]
-        have hinj : ∀ p₁ ∈ brPairs, ∀ p₂ ∈ brPairs,
-            s(p₁.1, p₁.2) = s(p₂.1, p₂.2) → p₁ = p₂ := by
-          rintro ⟨u₁, v₁⟩ hp₁ ⟨u₂, v₂⟩ hp₂ heq
-          rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · rfl
-          · exact False.elim (hnd (mem_filter.mp (mem_sigma.mp hp₁).2).1
-              (mem_filter.mp (mem_sigma.mp hp₂).2).1)
-        have himg_sub : brPairs.image (fun p => s(p.1, p.2)) ⊆ T.edgeFinset := by
-          intro e he
-          obtain ⟨⟨u, v⟩, hp, rfl⟩ := mem_image.mp he
-          obtain ⟨_, hbr⟩ := mem_filter.mp (mem_sigma.mp hp).2
-          rw [mem_edgeFinset]
-          by_contra heT
-          exact isBridge_iff.mp hbr <| (hT.connected u v).mono fun a b hab =>
-            deleteEdges_adj.mpr ⟨hTG hab, fun heq => heT (Set.mem_singleton_iff.mp heq ▸ hab)⟩
-        have hTcard := hT.card_edgeFinset
-        have hle : #brPairs ≤ #T.edgeFinset := card_image_of_injOn hinj ▸ card_le_card himg_sub
-        change #brPairs ≤ _
-        omega
-      have hbr_real : (∑ u : V, α * (#({ v ∈ (s u).neighbors | G.IsBridge s(u, v) }) : ℝ)) ≤
-          α * (Fintype.card V - 1 : ℕ) := by
-        rw [← mul_sum, ← Nat.cast_sum]
-        exact mul_le_mul_of_nonneg_left (by exact_mod_cast hbr_sum) hα₀
-      have hnb_real : (∑ u : V, α * (#({ v ∈ (s u).neighbors | ¬ G.IsBridge s(u, v) }) : ℝ)) ≤
-          (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) :=
-        calc (∑ u : V, α * (#({ v ∈ (s u).neighbors | ¬ G.IsBridge s(u, v) }) : ℝ))
-            ≤ ∑ _u : V, (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) :=
-              sum_le_sum fun u _ => by convert mul_nonBridge_neighbors_le hα₀ hs u using 3
-          _ = (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-              simp only [sum_const, card_univ, nsmul_eq_mul]; ring
-      linarith
   have hnet : networkCost α (formedGraph s') ≤ socialCost α s' := by
     have hle := networkECost_formedGraph_le α hα₀ s'
     rwa [networkECost_eq_ofReal_of_connected hα₀ hc',
       socialECost_eq_ofReal_of_connected hα₀ hc',
       ENNReal.ofReal_le_ofReal_iff (socialCost_nonneg hα₀ s')] at hle
-  calc socialCost α s = networkCost α G := hs.socialCost_eq_networkCost hα₀
-    _ ≤ (3 * G.diam : ℝ) * networkCost α (formedGraph s') :=
-        networkCost_le_three_mul_diam_mul hα₀ hc hc' hedge_cost
-    _ ≤ (3 * G.diam : ℝ) * socialCost α s' :=
+  calc socialCost α s = networkCost α (formedGraph s) := hs.socialCost_eq_networkCost hα₀
+    _ ≤ (3 * (formedGraph s).diam : ℝ) * networkCost α (formedGraph s') :=
+        networkCost_le_three_mul_diam_mul_of_deleteEdges_le hα₀ hs.connected hc'
+          (hs.le_deleteEdges_dist_diff hα₀)
+    _ ≤ (3 * (formedGraph s).diam : ℝ) * socialCost α s' :=
         mul_le_mul_of_nonneg_left hnet (by positivity)
 
 /-- **Extended social-cost bound in terms of equilibrium diameter** ([TardosWexler2007],
@@ -1625,22 +1947,10 @@ Lemma 19.4, p. 491): for every `0 ≤ α`, pure Nash equilibrium `s`, and profil
 theorem IsPureNash.socialECost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) (s' : Profile V) :
     socialECost α s ≤ ((3 * (formedGraph s).diam : ℕ) : ℝ≥0∞) * socialECost α s' := by
-  rcases isEmpty_or_nonempty V with hE | hNE
-  · simp only [socialECost_def, univ_eq_empty, sum_empty, mul_zero, le_refl]
-  · by_cases hnt : Nontrivial V
-    · by_cases hc' : (formedGraph s').Connected
-      · rw [socialECost_eq_ofReal_of_connected hα₀ hs.connected,
-          socialECost_eq_ofReal_of_connected hα₀ hc', ← ENNReal.ofReal_natCast, Nat.cast_mul,
-          Nat.cast_ofNat, ← ENNReal.ofReal_mul (by positivity)]
-        exact ENNReal.ofReal_le_ofReal (hs.socialCost_le_three_mul_diam_mul hα₀ hc')
-      · have hd_ne : (formedGraph s).diam ≠ 0 :=
-          diam_ne_zero_of_ediam_ne_top (connected_iff_ediam_ne_top.mp hs.connected)
-        rw [socialECost_eq_top_iff.mpr hc', ENNReal.mul_top (Nat.cast_ne_zero.mpr (by omega))]
-        exact le_top
-    · rw [socialECost_eq_ofReal_of_connected hα₀ hs.connected, hs.socialCost_eq_networkCost hα₀,
-        networkCost_eq_zero_of_subsingleton α _ (not_nontrivial_iff_subsingleton.mp hnt),
-        ENNReal.ofReal_zero]
-      exact zero_le
+  rw [hs.socialECost_eq_networkECost hα₀]
+  exact (networkECost_le_three_mul_diam_mul_of_deleteEdges_le hα₀ hs.preconnected
+    (hs.le_deleteEdges_dist_diff hα₀) (formedGraph s')).trans
+    (mul_le_mul_right (networkECost_formedGraph_le α hα₀ s') _)
 
 /-! ### Theorem 19.5 and Theorem 19.6: Equilibrium diameter and Price of Anarchy -/
 
@@ -1650,43 +1960,38 @@ def addLink (s : Profile V) (x y : V) : Profile V :=
   Function.update s x (LinkSet.ofFinset x (insert y (s x).neighbors))
 
 omit [Fintype V] in
+/-- Unilaterally adding a link from `x` to `y` adds `s(x, y)` to the formed graph. -/
+theorem formedGraph_addLink (s : Profile V) (x y : V) :
+    formedGraph (addLink s x y) = formedGraph s ⊔ fromEdgeSet {s(x, y)} := by
+  ext a b
+  simp only [formedGraph_adj, addLink, sup_adj, fromEdgeSet_adj, Set.mem_singleton_iff,
+    Sym2.eq_iff]
+  by_cases hax : a = x <;> by_cases hbx : b = x
+  · subst hax hbx
+    simp [LinkSet.notMem_self]
+  · subst hax
+    simp only [Function.update_self, Function.update_of_ne hbx, LinkSet.mem_ofFinset, mem_insert,
+      hbx, ne_eq, not_false_eq_true, true_and, eq_comm (a := a)]
+    tauto
+  · subst hbx
+    simp only [Function.update_of_ne hax, Function.update_self, LinkSet.mem_ofFinset, mem_insert,
+      hax, ne_eq, not_false_eq_true, true_and, eq_comm (a := b)]
+    tauto
+  · simp only [Function.update_of_ne hax, Function.update_of_ne hbx]
+    tauto
+
+omit [Fintype V] in
 /-- Adding a link can only enlarge the formed graph. -/
 theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
-    formedGraph s ≤ formedGraph (addLink s x y) := by
-  intro a b hab
-  have hab_ne : a ≠ b := hab.ne
-  rw [formedGraph_adj] at hab ⊢
-  simp only [addLink]
-  by_cases hax : a = x
-  · subst hax
-    rw [Function.update_self, Function.update_of_ne hab_ne.symm]
-    exact hab.imp (fun h => LinkSet.mem_ofFinset.mpr ⟨hab_ne.symm, mem_insert_of_mem h⟩) id
-  · by_cases hbx : b = x
-    · subst hbx
-      rw [Function.update_of_ne hax, Function.update_self]
-      exact hab.imp id (fun h => LinkSet.mem_ofFinset.mpr ⟨hax, mem_insert_of_mem h⟩)
-    · rwa [Function.update_of_ne hax, Function.update_of_ne hbx]
+    formedGraph s ≤ formedGraph (addLink s x y) :=
+  formedGraph_addLink s x y ▸ le_sup_left
 
 omit [Fintype V] in
 /-- Adding a link from `x` to a distinct vertex `y` makes `x` and `y` adjacent. -/
 theorem adj_addLink {s : Profile V} {x y : V} (hxy : x ≠ y) :
     (formedGraph (addLink s x y)).Adj x y := by
-  rw [formedGraph_adj]
-  left
-  rw [addLink, Function.update_self, LinkSet.mem_ofFinset]
-  exact ⟨hxy.symm, mem_insert_self y _⟩
-
-omit [Fintype V] in
-private theorem dist_addLink_le_one_add {s : Profile V} (hc : (formedGraph s).Connected)
-    {x y : V} (hxy : x ≠ y) (w : V) :
-    (formedGraph (addLink s x y)).dist x w ≤ 1 + (formedGraph s).dist y w := by
-  have hle := formedGraph_le_addLink s x y
-  calc (formedGraph (addLink s x y)).dist x w
-      ≤ (formedGraph (addLink s x y)).dist x y + (formedGraph (addLink s x y)).dist y w :=
-        (hc.mono hle).dist_triangle
-    _ = 1 + (formedGraph (addLink s x y)).dist y w := by
-        rw [dist_eq_one_iff_adj.mpr (adj_addLink hxy)]
-    _ ≤ 1 + (formedGraph s).dist y w := Nat.add_le_add_left ((hc y w).dist_anti hle) 1
+  rw [formedGraph_addLink, sup_adj, fromEdgeSet_adj]
+  exact Or.inr ⟨rfl, hxy⟩
 
 /-- At any pure Nash equilibrium `s` (`0 ≤ α`), adding a single link `(x, y)` saves at most `α` in
 total distance from `x` over any subset `S : Finset V` of targets. -/
@@ -1711,125 +2016,93 @@ theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
   dsimp only [s', addLink] at hsub hcard ⊢
   nlinarith
 
-private theorem sum_dist_sub_addLink_nat_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
-    (hs : IsPureNash α s) (x y : V) (S : Finset V) :
-    ((∑ w ∈ S, ((formedGraph s).dist x w - (formedGraph (addLink s x y)).dist x w) : ℕ) : ℝ) ≤
-      α := by
-  have hle := formedGraph_le_addLink s x y
-  simpa only [Nat.cast_sum, Nat.cast_sub ((hs.preconnected x _).dist_anti hle)] using
-    sum_dist_sub_addLink_le hα₀ hs x y S
-
-private theorem card_mul_le_of_addLink_savings {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
-    (hs : IsPureNash α s) {x y : V} {S : Finset V} {c : ℕ}
-    (hsave : ∀ w ∈ S, c ≤ (formedGraph s).dist x w - (formedGraph (addLink s x y)).dist x w) :
-    ((#S * c : ℕ) : ℝ) ≤ α :=
-  (Nat.cast_le.mpr (by simpa only [sum_const, smul_eq_mul] using sum_le_sum hsave)).trans
-    (sum_dist_sub_addLink_nat_le hα₀ hs x y S)
-
-private theorem socialECost_le_of_diam_le {α B : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
-    (hs : IsPureNash α s) (s' : Profile V) (hB : 3 * ((formedGraph s).diam : ℝ) ≤ B) :
-    socialECost α s ≤ ENNReal.ofReal B * socialECost α s' := by
-  have h3d : (((3 * (formedGraph s).diam : ℕ) : ℝ≥0∞)) ≤ ENNReal.ofReal B := by
-    rw [← ENNReal.ofReal_natCast]
-    exact ENNReal.ofReal_le_ofReal (by cast_linarith only [hB])
-  exact (hs.socialECost_le_three_mul_diam_mul hα₀ s').trans (by gcongr)
-
-private theorem exists_diam_pair_of_ne_zero {α : ℝ} {s : Profile V} (hs : IsPureNash α s)
-    (hd_ne : (formedGraph s).diam ≠ 0) :
-    (formedGraph s).Connected ∧
-      ∃ u v : V, u ≠ v ∧ (formedGraph s).dist u v = (formedGraph s).diam := by
-  have : Nontrivial V := (formedGraph s).nontrivial_of_diam_ne_zero hd_ne
-  obtain ⟨u, v, huv_dist⟩ := (formedGraph s).exists_dist_eq_diam
-  exact ⟨hs.connected, u, v, fun h => hd_ne (by simpa [h] using huv_dist.symm), huv_dist⟩
-
 /-- **Sharp diameter bound `√(4α + 1)` at Nash equilibrium**
 ([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5,
 p. 492): every pure Nash equilibrium for `0 ≤ α` has diameter at most `√(4α + 1)`. -/
 theorem IsPureNash.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) :
-    ((formedGraph s).diam : ℝ) ≤ Real.sqrt (4 * α + 1) := by
-  refine nat_le_sqrt_four_mul_add_one_of_half_mul_le hα₀ fun hd2 => ?_
-  obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by omega)
-  have hsum := sum_dist_sub_le_of_shortcut hc (formedGraph_le_addLink s u v) (adj_addLink huv)
-  rw [huv_dist] at hsum
-  exact (Nat.cast_le.mpr hsum).trans (sum_dist_sub_addLink_nat_le hα₀ hs u v univ)
+    ((formedGraph s).diam : ℝ) ≤ Real.sqrt (4 * α + 1) :=
+  diam_le_sqrt_four_mul_add_one_of_addEdge_le hα₀ hs.preconnected fun u v _ _ =>
+    Or.inl <| by
+      simpa only [formedGraph_addLink, sum_sub_distrib] using
+        sum_dist_sub_addLink_le hα₀ hs u v univ
 
 /-- **Diameter bound `2√α + 1` at Nash equilibrium**
 ([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5,
 p. 492). -/
 theorem IsPureNash.diam_le_two_mul_sqrt_add_one {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) :
-    ((formedGraph s).diam : ℝ) ≤ 2 * Real.sqrt α + 1 := by
-  calc ((formedGraph s).diam : ℝ)
-      ≤ Real.sqrt (4 * α + 1) := hs.diam_le_sqrt_four_mul_add_one hα₀
-    _ ≤ Real.sqrt ((2 * Real.sqrt α + 1) ^ 2) := Real.sqrt_le_sqrt <| by
-        have := Real.sq_sqrt hα₀
-        have := Real.sqrt_nonneg α
-        nlinarith
-    _ = 2 * Real.sqrt α + 1 := Real.sqrt_sq (by positivity)
+    ((formedGraph s).diam : ℝ) ≤ 2 * Real.sqrt α + 1 :=
+  (hs.diam_le_sqrt_four_mul_add_one hα₀).trans (sqrt_four_mul_add_one_le_two_mul_sqrt_add_one hα₀)
 
 /-- **`O(√α)` Price of Anarchy** ([FabrikantLuthraManevaPapadimitriouShenker2003];
 [TardosWexler2007], Theorem 19.5, p. 492): for every `0 ≤ α`, pure Nash equilibrium `s`, and
 profile `s'`, `socialECost α s ≤ (6√α + 3) * socialECost α s'`. -/
 theorem IsPureNash.socialECost_le_six_mul_sqrt_add_three_mul {α : ℝ} (hα₀ : 0 ≤ α)
     {s : Profile V} (hs : IsPureNash α s) (s' : Profile V) :
-    socialECost α s ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) * socialECost α s' :=
-  socialECost_le_of_diam_le hα₀ hs s' (by linarith [hs.diam_le_two_mul_sqrt_add_one hα₀])
+    socialECost α s ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) * socialECost α s' := by
+  rw [hs.socialECost_eq_networkECost hα₀]
+  exact (networkECost_le_six_mul_sqrt_add_three_mul hα₀ hα₀ hs.preconnected
+    (hs.le_deleteEdges_dist_diff hα₀)
+    (fun u v _ _ => Or.inl <| by
+      simpa only [formedGraph_addLink, sum_sub_distrib] using
+        sum_dist_sub_addLink_le hα₀ hs u v univ)
+    (formedGraph s')).trans (mul_le_mul_right (networkECost_formedGraph_le α hα₀ s') _)
 
 /-! ### Theorem 19.6: Diameter `≤ 4α / √n + 9` and `O(1 + α / √n)` Price of Anarchy -/
 
-/-- **Diameter bound `4α / √n + 9` at Nash equilibrium**
-([AlbersEiltsEvenDarMansourRoditty2006]; [TardosWexler2007], Theorem 19.6, pp. 493–494): every pure
-Nash equilibrium for `0 ≤ α` on `n = Fintype.card V` players has diameter at most `4α / √n + 9`. -/
-theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 0 ≤ α)
-    {s : Profile V} (hs : IsPureNash α s) :
-    ((formedGraph s).diam : ℝ) ≤ 4 * α / Real.sqrt (Fintype.card V) + 9 := by
-  let G := formedGraph s
+omit [DecidableEq V] in
+/-- **General graph-level diameter bound `4α / √n + 9`**
+([AlbersEiltsEvenDarMansourRoditty2006]; [TardosWexler2007], Theorem 19.6, pp. 493–494): every
+preconnected graph `G` on `n = Fintype.card V` vertices with `0 ≤ α` such that no single-edge
+addition `G ⊔ fromEdgeSet {s(x, y)}` (`x ≠ y`) reduces `x`'s total distance sum by more than `α`
+has diameter at most `4α / √n + 9`. -/
+theorem diam_le_four_mul_div_sqrt_card_add_nine_of_addEdge_le {α : ℝ} (hα₀ : 0 ≤ α)
+    {G : SimpleGraph V} (hc : G.Preconnected)
+    (hadd : ∀ ⦃x y : V⦄, x ≠ y →
+      (∑ w : V, (G.dist x w : ℝ)) -
+        ∑ w : V, ((G ⊔ fromEdgeSet {s(x, y)}).dist x w : ℝ) ≤ α) :
+    (G.diam : ℝ) ≤ 4 * α / Real.sqrt (Fintype.card V) + 9 := by
+  classical
   let d := G.diam
   by_cases hd9 : d ≤ 9
   · have hnn : 0 ≤ 4 * α / Real.sqrt (Fintype.card V) := by positivity
     cast_linarith only [hd9, hnn]
-  · obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by change d ≠ 0; omega)
-    have : Nonempty V := hc.nonempty
+  · have : Nontrivial V := G.nontrivial_of_diam_ne_zero (by omega)
+    have hconn : G.Connected := ⟨hc⟩
+    obtain ⟨u, v, huv_dist⟩ := G.exists_dist_eq_diam
+    have huv : u ≠ v := fun h => by rw [h, SimpleGraph.dist_self] at huv_dist; omega
     let d' := (d - 1) / 4
     let B : Finset V := univ.filter fun w => G.dist u w ≤ d'
     have hB_pos : 1 ≤ #B := card_pos.mpr ⟨u, mem_filter.mpr ⟨mem_univ u, by simp⟩⟩
     have hB_α_nat : ((#B * (d - 2 * d' - 1) : ℕ) : ℝ) ≤ α :=
-      card_mul_le_of_addLink_savings (x := v) (y := u) hα₀ hs fun w hw => by
+      card_mul_le_of_dist_savings le_sup_left (hc v) (hadd huv.symm) fun w hw => by
         have hduw : G.dist u w ≤ d' := (mem_filter.mp hw).2
+        have htri : G.dist v u ≤ G.dist v w + G.dist u w := by
+          rw [dist_comm (u := u)]; exact hconn.dist_triangle
         have hdvw : d - d' ≤ G.dist v w := by
-          have htri : G.dist v u ≤ G.dist v w + G.dist u w := by
-            rw [dist_comm (u := u)]
-            exact hc.dist_triangle
-          calc d - d' = G.dist v u - d' := by rw [SimpleGraph.dist_comm, huv_dist]
-            _ ≤ G.dist v w + G.dist u w - d' := Nat.sub_le_sub_right htri d'
-            _ ≤ G.dist v w := by omega
-        have hdvw_vu : (formedGraph (addLink s v u)).dist v w ≤ 1 + d' :=
-          calc (formedGraph (addLink s v u)).dist v w
-              ≤ 1 + G.dist u w := dist_addLink_le_one_add hc huv.symm w
-            _ ≤ 1 + d' := by omega
-        change d - 2 * d' - 1 ≤ G.dist v w - (formedGraph (addLink s v u)).dist v w
+          rw [SimpleGraph.dist_comm, huv_dist] at htri; omega
+        have hdvw_vu : (G ⊔ fromEdgeSet {s(v, u)}).dist v w ≤ 1 + d' := by
+          rw [dist_sup_fromEdgeSet_singleton (hc v w) (hc u w) huv.symm]
+          exact (min_le_right _ _).trans (by omega)
         omega
     have hd_sub_B : ((d : ℝ) - 1) * (#B : ℝ) ≤ 2 * α := by
       cast_nlinarith only [hB_α_nat, show d - 1 ≤ 2 * (d - 2 * d' - 1) by omega,
         Nat.sub_add_cancel (by omega : 1 ≤ d)]
-    let p_of : ∀ t : V, G.Walk u t := fun t => (hc.exists_walk_length_eq_dist u t).choose
+    let p_of : ∀ t : V, G.Walk u t := fun t => (hconn.exists_walk_length_eq_dist u t).choose
     have hp_len : ∀ t : V, (p_of t).length = G.dist u t :=
-      fun t => (hc.exists_walk_length_eq_dist u t).choose_spec
+      fun t => (hconn.exists_walk_length_eq_dist u t).choose_spec
     let exitVert : V → V := fun t => (p_of t).getVert d'
     have hexit_prop : ∀ t ∈ Bᶜ,
         exitVert t ∈ B ∧ u ≠ exitVert t ∧ G.dist (exitVert t) t ≤ G.dist u t - d' := by
       intro t ht
       simp only [B, mem_compl, mem_filter, mem_univ, true_and, not_le] at ht
       obtain ⟨hdu, hdt⟩ :=
-        dist_getVert_of_shortest hc (p_of t) (hp_len t) (m := d') (by rw [hp_len t]; omega)
-      refine ⟨mem_filter.mpr ⟨mem_univ _, hdu.le⟩, ?_, ?_⟩
-      · intro hueq
-        change G.dist u (exitVert t) = d' at hdu
-        rw [← hueq, SimpleGraph.dist_self] at hdu
-        omega
-      · rw [hp_len t] at hdt
-        exact hdt.le
+        dist_getVert_of_shortest hconn (p_of t) (hp_len t) (m := d') (by rw [hp_len t]; omega)
+      refine ⟨mem_filter.mpr ⟨mem_univ _, hdu.le⟩, fun hueq => ?_, hp_len t ▸ hdt.le⟩
+      change G.dist u (exitVert t) = d' at hdu
+      rw [← hueq, SimpleGraph.dist_self] at hdu
+      omega
     have hfiber_le : ∀ w ∈ B,
         ((d' - 1 : ℕ) : ℝ) * (#(Bᶜ.filter fun t => exitVert t = w) : ℝ) ≤ α := by
       intro w _
@@ -1841,18 +2114,15 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
         obtain ⟨ht₀_compl, htw₀⟩ := mem_filter.mp ht₀
         have huw : u ≠ w := htw₀ ▸ (hexit_prop t₀ ht₀_compl).2.1
         have hAw_α : ((#Aw * (d' - 1) : ℕ) : ℝ) ≤ α :=
-          card_mul_le_of_addLink_savings (x := u) (y := w) hα₀ hs fun t ht => by
+          card_mul_le_of_dist_savings le_sup_left (hc u) (hadd huw) fun t ht => by
             obtain ⟨ht_compl, htw⟩ := mem_filter.mp ht
             have hgt : d' < G.dist u t := by
               simpa only [B, mem_compl, mem_filter, mem_univ, true_and, not_le] using ht_compl
-            have hdut_uw : (formedGraph (addLink s u w)).dist u t ≤ 1 + (G.dist u t - d') :=
-              calc (formedGraph (addLink s u w)).dist u t
-                  ≤ 1 + G.dist w t := dist_addLink_le_one_add hc huw t
-                _ ≤ 1 + (G.dist u t - d') :=
-                    Nat.add_le_add_left (htw ▸ (hexit_prop t ht_compl).2.2) 1
-            calc d' - 1 = G.dist u t - (1 + (G.dist u t - d')) := by omega
-              _ ≤ G.dist u t - (formedGraph (addLink s u w)).dist u t :=
-                  Nat.sub_le_sub_left hdut_uw _
+            have hdut_uw : (G ⊔ fromEdgeSet {s(u, w)}).dist u t ≤ 1 + (G.dist u t - d') := by
+              rw [dist_sup_fromEdgeSet_singleton (hc u t) (hc w t) huw]
+              exact (min_le_right _ _).trans
+                (Nat.add_le_add_left (htw ▸ (hexit_prop t ht_compl).2.2) 1)
+            omega
         cast_linarith only [hAw_α]
     have hcompl_ineq : ((d' - 1 : ℕ) : ℝ) * (#Bᶜ : ℝ) ≤ α * (#B : ℝ) := by
       calc ((d' - 1 : ℕ) : ℝ) * (#Bᶜ : ℝ)
@@ -1883,18 +2153,32 @@ theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 
     rw [mul_div_assoc]
     cast_linarith only [hd'1_div, show d ≤ 4 * (d' - 1) + 8 by omega]
 
+/-- **Diameter bound `4α / √n + 9` at Nash equilibrium**
+([AlbersEiltsEvenDarMansourRoditty2006]; [TardosWexler2007], Theorem 19.6, pp. 493–494): every pure
+Nash equilibrium for `0 ≤ α` on `n = Fintype.card V` players has diameter at most `4α / √n + 9`. -/
+theorem IsPureNash.diam_le_four_mul_div_sqrt_card_add_nine {α : ℝ} (hα₀ : 0 ≤ α)
+    {s : Profile V} (hs : IsPureNash α s) :
+    ((formedGraph s).diam : ℝ) ≤ 4 * α / Real.sqrt (Fintype.card V) + 9 :=
+  diam_le_four_mul_div_sqrt_card_add_nine_of_addEdge_le hα₀ hs.preconnected fun x y _ => by
+    simpa only [formedGraph_addLink, sum_sub_distrib] using sum_dist_sub_addLink_le hα₀ hs x y univ
+
 /-- **`O(1 + α / √n)` Price of Anarchy** ([AlbersEiltsEvenDarMansourRoditty2006];
 [TardosWexler2007], Theorem 19.6, pp. 493–494): every pure Nash equilibrium `s` for `0 ≤ α` on
 `n = Fintype.card V` players has `socialECost α s ≤ (12α / √n + 27) * socialECost α s'`. -/
 theorem IsPureNash.socialECost_le_twelve_mul_div_sqrt_card_add_twenty_seven_mul {α : ℝ}
     (hα₀ : 0 ≤ α) {s : Profile V} (hs : IsPureNash α s) (s' : Profile V) :
     socialECost α s ≤
-      ENNReal.ofReal (12 * α / Real.sqrt (Fintype.card V) + 27) * socialECost α s' :=
-  socialECost_le_of_diam_le hα₀ hs s' <|
+      ENNReal.ofReal (12 * α / Real.sqrt (Fintype.card V) + 27) * socialECost α s' := by
+  have hB : 3 * ((formedGraph s).diam : ℝ) ≤ 12 * α / Real.sqrt (Fintype.card V) + 27 :=
     calc 3 * ((formedGraph s).diam : ℝ)
         ≤ 3 * (4 * α / Real.sqrt (Fintype.card V) + 9) :=
           mul_le_mul_of_nonneg_left (hs.diam_le_four_mul_div_sqrt_card_add_nine hα₀) (by norm_num)
       _ = 12 * α / Real.sqrt (Fintype.card V) + 27 := by ring
+  have h3d : (((3 * (formedGraph s).diam : ℕ) : ℝ≥0∞)) ≤
+      ENNReal.ofReal (12 * α / Real.sqrt (Fintype.card V) + 27) := by
+    rw [← ENNReal.ofReal_natCast]
+    exact ENNReal.ofReal_le_ofReal (by cast_linarith only [hB])
+  exact (hs.socialECost_le_three_mul_diam_mul hα₀ s').trans (by gcongr)
 
 end PureNash
 

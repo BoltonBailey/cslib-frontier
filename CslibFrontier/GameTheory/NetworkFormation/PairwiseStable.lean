@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -211,29 +210,46 @@ theorem playerCost_nonneg {α : ℝ} (hα : 0 ≤ α) (G : SimpleGraph V) (u : V
   rw [playerCost_def]; positivity
 
 theorem playerECost_eq_top_iff {α : ℝ} {G : SimpleGraph V} {u : V} :
-    playerECost α G u = ⊤ ↔ ∃ v : V, ¬ G.Reachable u v := by
-  have hfin : ENNReal.ofReal α * ((G.neighborSet u).ncard : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.mul_ne_top ENNReal.ofReal_ne_top (ENNReal.natCast_ne_top _)
-  simp only [playerECost_def, ENNReal.add_eq_top, hfin, false_or, ENNReal.sum_eq_top, mem_univ,
-    true_and, ENat.toENNReal_eq_top]
-  exact ⟨fun ⟨v, hv⟩ => ⟨v, fun hr => edist_ne_top_iff_reachable.mpr hr hv⟩,
-    fun ⟨v, hv⟩ => ⟨v, edist_eq_top_of_not_reachable hv⟩⟩
+    playerECost α G u = ⊤ ↔ ∃ v : V, ¬ G.Reachable u v :=
+  mul_natCast_add_sum_edist_eq_top_iff α _
 
 theorem playerECost_eq_ofReal_of_forall_reachable {α : ℝ} (hα : 0 ≤ α) {G : SimpleGraph V} {u : V}
     (hr : ∀ v : V, G.Reachable u v) :
-    playerECost α G u = ENNReal.ofReal (playerCost α G u) := by
-  rw [playerECost_def, playerCost_def,
-    ENNReal.ofReal_add (by positivity) (sum_nonneg fun _ _ => Nat.cast_nonneg _),
-    ENNReal.ofReal_mul hα, ENNReal.ofReal_natCast,
-    ENNReal.ofReal_sum_of_nonneg fun _ _ => Nat.cast_nonneg _]
-  congr 1
-  exact sum_congr rfl fun v _ => by
-    rw [← (hr v).coe_dist_eq_edist, ENat.toENNReal_coe, ENNReal.ofReal_natCast]
+    playerECost α G u = ENNReal.ofReal (playerCost α G u) :=
+  mul_natCast_add_sum_edist_eq_ofReal hα _ hr
 
 theorem playerECost_eq_ofReal_of_connected {α : ℝ} (hα : 0 ≤ α) {G : SimpleGraph V}
     (hc : G.Connected) (u : V) :
     playerECost α G u = ENNReal.ofReal (playerCost α G u) :=
   playerECost_eq_ofReal_of_forall_reachable hα (hc u)
+
+private theorem playerECost_le_deleteEdges_of_isTree {α : ℝ} {G : SimpleGraph V} (hT : G.IsTree)
+    {u v : V} (hadj : G.Adj u v) :
+    playerECost α G u ≤ playerECost α (G.deleteEdges {s(u, v)}) u := by
+  have hbr : G.IsBridge s(u, v) :=
+    (isBridge_iff_forall_cycle_notMem hadj).mpr fun _ p hp _ => hT.isAcyclic p hp
+  rw [playerECost_eq_top_iff.mpr ⟨v, isBridge_iff.mp hbr⟩]
+  exact le_top
+
+private theorem playerECost_addEdge_lt_iff {α : ℝ} (hα₀ : 0 ≤ α) {G : SimpleGraph V}
+    (hc : G.Connected) {u v : V} (huv : u ≠ v) (hnadj : ¬ G.Adj u v) :
+    playerECost α (addEdge G u v) u < playerECost α G u ↔
+      α < (∑ w : V, (G.dist u w : ℝ)) - ∑ w : V, ((addEdge G u v).dist u w : ℝ) := by
+  have hc' : (addEdge G u v).Connected := hc.mono (le_addEdge G u v)
+  rw [playerECost_eq_ofReal_of_connected hα₀ hc' u, playerECost_eq_ofReal_of_connected hα₀ hc u,
+    ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ _ u),
+    playerCost_def, playerCost_def, ncard_neighborSet_addEdge huv hnadj, Nat.cast_add, Nat.cast_one]
+  constructor <;> intro h <;> linarith
+
+private theorem playerECost_lt_addEdge_iff {α : ℝ} (hα₀ : 0 ≤ α) {G : SimpleGraph V}
+    (hc : G.Connected) {u v : V} (huv : u ≠ v) (hnadj : ¬ G.Adj u v) :
+    playerECost α G u < playerECost α (addEdge G u v) u ↔
+      (∑ w : V, (G.dist u w : ℝ)) - ∑ w : V, ((addEdge G u v).dist u w : ℝ) < α := by
+  have hc' : (addEdge G u v).Connected := hc.mono (le_addEdge G u v)
+  rw [playerECost_eq_ofReal_of_connected hα₀ hc u, playerECost_eq_ofReal_of_connected hα₀ hc' u,
+    ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G u),
+    playerCost_def, playerCost_def, ncard_neighborSet_addEdge huv hnadj, Nat.cast_add, Nat.cast_one]
+  constructor <;> intro h <;> linarith
 
 private theorem ncard_neighborSet_eq_card_neighborFinset (G : SimpleGraph V) [DecidableRel G.Adj]
     (u : V) : (G.neighborSet u).ncard = (G.neighborFinset u).card := by
@@ -317,53 +333,35 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
     IsPairwiseStable α (starGraph r) := by
   have hα₀ : 0 ≤ α := by linarith
   have hc := connected_starGraph r
-  refine ⟨fun u v hadj => ?_, fun u v huv hnadj hlt => ?_⟩
-  · have hbr : (starGraph r).IsBridge s(u, v) :=
-      (isBridge_iff_forall_cycle_notMem hadj).mpr fun _ p hp _ =>
-        (isTree_starGraph r).isAcyclic p hp
-    have htop : playerECost α ((starGraph r).deleteEdges {s(u, v)}) u = ⊤ :=
-      playerECost_eq_top_iff.mpr ⟨v, isBridge_iff.mp hbr⟩
-    rw [htop]; exact le_top
-  · -- Neither `u` nor `v` is `r`; adding `(u, v)` reduces `u`'s distance only to `v` (from `2` to
-    -- `1`), saving `1 ≤ α` so `u` cannot strictly improve.
-    have hur : u ≠ r := fun h => hnadj (h ▸ starGraph_adj_center_iff.mpr huv)
-    let G' := addEdge (starGraph r) u v
-    have hc' : G'.Connected := hc.mono (le_addEdge _ _ _)
-    rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
-      playerECost_eq_ofReal_of_connected hα₀ hc u,
-      ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G' u)] at hlt
-    exfalso
-    have hdeg : (G'.neighborSet u).ncard = ((starGraph r).neighborSet u).ncard + 1 :=
-      ncard_neighborSet_addEdge huv hnadj
-    have hdist_ge : ∀ w : V, w ≠ v → (starGraph r).dist u w ≤ G'.dist u w := by
-      intro w hwv
-      rcases eq_or_ne w u with rfl | hwu
-      · simp
-      · rcases eq_or_ne w r with rfl | hwr
-        · rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm)]
-          exact hc'.pos_dist_of_ne hur
-        · have hnot : ¬ G'.Adj u w := by
-            change w ∉ (addEdge (starGraph r) u v).neighborSet u
-            simp [neighborSet_addEdge_of_ne huv, hwv, starGraph_adj, hur, hwr]
-          exact (isUniversal_starGraph_self.dist_le_two u w).trans
-            (hc'.one_lt_dist_of_ne_of_not_adj hwu.symm hnot)
-    have hsum_le : (∑ w : V, ((starGraph r).dist u w : ℝ)) ≤
-        (∑ w : V, (G'.dist u w : ℝ)) + 1 := by
-      classical
-      rw [← sum_erase_add _ _ (mem_univ v), ← sum_erase_add _ _ (mem_univ v)]
-      have hrest : ∑ w ∈ univ.erase v, ((starGraph r).dist u w : ℝ) ≤
-          ∑ w ∈ univ.erase v, (G'.dist u w : ℝ) :=
-        sum_le_sum fun w hw => Nat.cast_le.mpr (hdist_ge w (ne_of_mem_erase hw))
-      have huv1 : G'.dist u v = 1 := dist_eq_one_iff_adj.mpr (adj_addEdge huv)
-      cast_linarith [huv1, (isUniversal_starGraph_self (r := r)).dist_le_two u v]
-    rw [playerCost_def, playerCost_def, hdeg, Nat.cast_add, Nat.cast_one] at hlt
-    linarith
+  refine ⟨fun _ _ hadj => playerECost_le_deleteEdges_of_isTree (isTree_starGraph r) hadj,
+    fun u v huv hnadj hlt => ?_⟩
+  exfalso
+  rw [playerECost_addEdge_lt_iff hα₀ hc huv hnadj] at hlt
+  have hdist_eq : ∀ w : V, w ≠ v →
+      (addEdge (starGraph r) u v).dist u w = (starGraph r).dist u w := by
+    intro w hwv
+    rw [addEdge, dist_sup_fromEdgeSet_singleton (hc u w) (hc v w) huv, min_eq_left_iff]
+    have hvw : 1 ≤ (starGraph r).dist v w := (hc v w).pos_dist_of_ne hwv.symm
+    have huw : (starGraph r).dist u w ≤ 2 := isUniversal_starGraph_self.dist_le_two u w
+    omega
+  have hsum_le : (∑ w : V, ((starGraph r).dist u w : ℝ)) -
+      ∑ w : V, ((addEdge (starGraph r) u v).dist u w : ℝ) ≤ 1 := by
+    classical
+    rw [← sum_erase_add _ _ (mem_univ v), ← sum_erase_add _ _ (mem_univ v)]
+    have hrest : ∑ w ∈ univ.erase v, ((addEdge (starGraph r) u v).dist u w : ℝ) =
+        ∑ w ∈ univ.erase v, ((starGraph r).dist u w : ℝ) :=
+      sum_congr rfl fun w hw => by rw [hdist_eq w (ne_of_mem_erase hw)]
+    rw [hrest]
+    have huv1 : (addEdge (starGraph r) u v).dist u v = 1 :=
+      dist_eq_one_iff_adj.mpr (adj_addEdge huv)
+    cast_linarith only [huv1, (isUniversal_starGraph_self (r := r)).dist_le_two u v]
+  linarith
 
 /-- **The complete graph is pairwise stable for `0 ≤ α ≤ 1`** ([TardosWexler2007], Section 19.5.1,
 p. 507). -/
 theorem isPairwiseStable_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 1) :
     IsPairwiseStable α (⊤ : SimpleGraph V) := by
-  refine ⟨fun u v hadj => ?_, fun u v huv hnadj => False.elim (hnadj huv)⟩
+  refine ⟨fun u v hadj => ?_, fun _ _ huv hnadj => False.elim (hnadj huv)⟩
   let G' := (⊤ : SimpleGraph V).deleteEdges {s(u, v)}
   by_cases htop : playerECost α G' u = ⊤
   · rw [htop]; exact le_top
@@ -373,22 +371,10 @@ theorem isPairwiseStable_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 1) :
     rw [playerECost_eq_ofReal_of_forall_reachable hα₀ (preconnected_top u),
       playerECost_eq_ofReal_of_forall_reachable hα₀ hr',
       ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ G' u),
-      playerCost_def, playerCost_def]
-    have hdeg := ncard_neighborSet_deleteEdges (G := (⊤ : SimpleGraph V)) hadj
+      playerCost_def, playerCost_def, sum_dist_deleteEdges_top_eq hadj.ne hr']
     have hdegR : ((G'.neighborSet u).ncard : ℝ) + 1 =
-        (((⊤ : SimpleGraph V).neighborSet u).ncard : ℝ) := by exact_mod_cast hdeg
-    have hdist_le : (∑ w : V, (((⊤ : SimpleGraph V).dist u w : ℝ))) + 1 ≤
-        ∑ w : V, (G'.dist u w : ℝ) := by
-      classical
-      rw [← sum_erase_add _ _ (mem_univ v), ← sum_erase_add _ _ (mem_univ v)]
-      have hrest : ∑ w ∈ univ.erase v, (((⊤ : SimpleGraph V).dist u w : ℝ)) ≤
-          ∑ w ∈ univ.erase v, (G'.dist u w : ℝ) :=
-        sum_le_sum fun w _ =>
-          Nat.cast_le.mpr ((hr' w).dist_anti (deleteEdges_le _))
-      have hv1 : (⊤ : SimpleGraph V).dist u v = 1 := dist_eq_one_iff_adj.mpr hadj
-      have hv2 : 2 ≤ G'.dist u v :=
-        (hr' v).one_lt_dist_of_ne_of_not_adj hadj.ne (by simp [G', deleteEdges_adj])
-      cast_linarith
+        (((⊤ : SimpleGraph V).neighborSet u).ncard : ℝ) := by
+      exact_mod_cast ncard_neighborSet_deleteEdges (G := (⊤ : SimpleGraph V)) hadj
     nlinarith
 
 /-- **Bilateral price of stability is `1` for all `α ≥ 0`** ([TardosWexler2007], Section 19.5.1,
@@ -413,63 +399,31 @@ end PriceOfStability
 
 section PathPairwiseStable
 
-private theorem pathGraph_isBridge_of_succ {n : ℕ} {u v : Fin n} (huv : u.val + 1 = v.val) :
-    (pathGraph n).IsBridge s(u, v) := by
-  rw [isBridge_iff]
-  rintro ⟨q⟩
-  obtain ⟨d, _, hd1, hd2⟩ := q.exists_boundary_dart {x : Fin n | x.val ≤ u.val}
-    (Set.mem_ofPred_eq.mpr le_rfl) (by simp; omega)
-  have hd_adj := deleteEdges_adj.mp d.adj
-  have hpa := pathGraph_adj.mp hd_adj.1
-  have h1 : d.fst.val ≤ u.val := hd1
-  have h2 : ¬ d.snd.val ≤ u.val := hd2
-  have hfst : d.fst = u := Fin.ext (by omega)
-  have hsnd : d.snd = v := Fin.ext (by omega)
-  exact hd_adj.2 (Set.mem_singleton_iff.mpr (by rw [hfst, hsnd]))
-
 /-- **Every path is pairwise stable for sufficiently large `α`** ([TardosWexler2007], Exercise 19.5,
 p. 513): for every `n ≥ 1` and every `α ≥ n * (n - 1)`, `pathGraph n` is pairwise stable. -/
 theorem isPairwiseStable_pathGraph {n : ℕ} (hn : 1 ≤ n) {α : ℝ}
     (hα : (n : ℝ) * ((n - 1 : ℕ) : ℝ) ≤ α) :
     IsPairwiseStable α (pathGraph n) := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
   have hα₀ : 0 ≤ α := le_trans (by positivity) hα
-  have hc : (pathGraph n).Connected := connected_pathGraph.mpr (by omega)
-  refine ⟨fun u v hadj => ?_, fun u v huv hnadj hlt => ?_⟩
-  · -- Deleting any edge disconnects `pathGraph n`: every path edge is a bridge.
-    have hbr : (pathGraph n).IsBridge s(u, v) :=
-      (pathGraph_adj.mp hadj).elim pathGraph_isBridge_of_succ fun h => by
-        rw [Sym2.eq_swap]; exact pathGraph_isBridge_of_succ h
-    have htop : playerECost α ((pathGraph n).deleteEdges {s(u, v)}) u = ⊤ :=
-      playerECost_eq_top_iff.mpr ⟨v, isBridge_iff.mp hbr⟩
-    rw [htop]; exact le_top
-  · -- Adding any non-edge saves at most `∑_w dist(u, w) ≤ n * (n - 1) ≤ α`, so `u` cannot strictly
-    -- improve.
-    exfalso
-    let G' := addEdge (pathGraph n) u v
-    have hc' : G'.Connected := hc.mono (le_addEdge _ _ _)
-    rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
-      playerECost_eq_ofReal_of_connected hα₀ hc u] at hlt
-    have hcost_lt : playerCost α G' u < playerCost α (pathGraph n) u := by
-      by_contra hge
-      push Not at hge
-      exact hlt.not_ge (ENNReal.ofReal_le_ofReal hge)
-    have hdeg := ncard_neighborSet_addEdge (G := pathGraph n) huv hnadj
-    have hdist_ub : ∑ w : Fin n, ((pathGraph n).dist u w : ℝ) ≤
-        (n : ℝ) * ((n - 1 : ℕ) : ℝ) := by
-      calc ∑ w : Fin n, ((pathGraph n).dist u w : ℝ)
-          ≤ ∑ _w : Fin n, ((n - 1 : ℕ) : ℝ) := sum_le_sum fun w _ => by
-            have hed := edist_pathGraph u w
-            rw [← (hc u w).coe_dist_eq_edist] at hed
-            have hd : (pathGraph n).dist u w = (w : ℕ) - u + (u - w) := Nat.cast_injective hed
-            have hle : (pathGraph n).dist u w ≤ n - 1 := by
-              have hu := u.isLt; have hw := w.isLt; omega
-            exact_mod_cast hle
-        _ = (n : ℝ) * ((n - 1 : ℕ) : ℝ) := by
-            rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    have hdist'_nn : (0 : ℝ) ≤ ∑ w : Fin n, (G'.dist u w : ℝ) :=
-      sum_nonneg fun _ _ => Nat.cast_nonneg _
-    rw [playerCost_def, playerCost_def, hdeg, Nat.cast_add, Nat.cast_one] at hcost_lt
-    linarith
+  have hT : (pathGraph (m + 1)).IsTree := isTree_pathGraph_add_one m
+  refine ⟨fun _ _ hadj => playerECost_le_deleteEdges_of_isTree hT hadj, fun u v huv hnadj hlt => ?_⟩
+  exfalso
+  rw [playerECost_addEdge_lt_iff hα₀ hT.connected huv hnadj] at hlt
+  have hdist_ub : ∑ w : Fin (m + 1), ((pathGraph (m + 1)).dist u w : ℝ) ≤
+      ((m + 1 : ℕ) : ℝ) * ((m + 1 - 1 : ℕ) : ℝ) := by
+    calc ∑ w : Fin (m + 1), ((pathGraph (m + 1)).dist u w : ℝ)
+        ≤ ∑ _w : Fin (m + 1), ((m : ℕ) : ℝ) := sum_le_sum fun w _ => by
+          have hed := edist_pathGraph u w
+          rw [← (hT.connected u w).coe_dist_eq_edist] at hed
+          have hd : (pathGraph (m + 1)).dist u w = (w : ℕ) - u + (u - w) := Nat.cast_injective hed
+          exact_mod_cast (show (pathGraph (m + 1)).dist u w ≤ m by
+            have := u.isLt; have := w.isLt; omega)
+      _ = ((m + 1 : ℕ) : ℝ) * ((m + 1 - 1 : ℕ) : ℝ) := by
+          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.add_sub_cancel]
+  have hdist'_nn : (0 : ℝ) ≤ ∑ w : Fin (m + 1), ((addEdge (pathGraph (m + 1)) u v).dist u w : ℝ) :=
+    sum_nonneg fun _ _ => Nat.cast_nonneg _
+  linarith
 
 end PathPairwiseStable
 
@@ -479,42 +433,40 @@ section BilateralPoAUpper
 
 variable {V : Type*} [Fintype V]
 
-/-- For a connected pairwise stable network `G`, the non-bridge incident edges of each vertex `u`
-cost at most `2 * G.diam * (n - 1)` ([TardosWexler2007], Exercise 19.8 / Lemma 19.4, p. 513). -/
-private theorem mul_nonBridge_degree_le {α : ℝ} (hα₀ : 0 ≤ α) {G : SimpleGraph V}
-    (hc : G.Connected) (hs : IsPairwiseStable α G) (u : V) :
-    α * ((open scoped Classical in
-        #({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) })) : ℝ) ≤
-      (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) := by
-  classical
-  rcases eq_or_lt_of_le hα₀ with rfl | hα_pos
-  · simp only [zero_mul]; positivity
-  · let NB := { v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }
-    have hNB_eq : (open scoped Classical in
-        #({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) })) = #NB := by congr
-    rw [hNB_eq]
-    refine mul_card_le_two_mul_diam_mul_card_sub_one hc u NB
-      (fun v hv => ((mem_neighborFinset G u v).mp (mem_filter.mp hv).1).ne.symm) fun v hv_nb => ?_
-    obtain ⟨hv_adj, hnb⟩ := mem_filter.mp hv_nb
-    have hadj : G.Adj u v := (mem_neighborFinset G u v).mp hv_adj
-    let Gv := G.deleteEdges {s(u, v)}
-    have hGv_conn : Gv.Connected := hc.preconnected.connected_deleteEdges_of_not_isBridge hnb
-    have hsum_Gv := sum_dist_deleteEdges_le_add_two_mul_diam hc hadj hnb
-    have hps := hs.1 hadj
-    rw [playerECost_eq_ofReal_of_connected hα₀ hc u,
-      playerECost_eq_ofReal_of_connected hα₀ hGv_conn u,
-      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ Gv u),
+private theorem IsPairwiseStable.two_mul_le_deleteEdges_dist_diff {α : ℝ} (hα₀ : 0 ≤ α)
+    {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G)
+    ⦃u v : V⦄ (hadj : G.Adj u v) (hnb : ¬ G.IsBridge s(u, v)) :
+    2 * α ≤ ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist u w : ℝ)) - ∑ w : V, (G.dist u w : ℝ)) +
+        ((∑ w : V, ((G.deleteEdges {s(u, v)}).dist v w : ℝ)) - ∑ w : V, (G.dist v w : ℝ)) := by
+  have hside : ∀ {a b : V}, G.Adj a b → ¬ G.IsBridge s(a, b) →
+      α ≤ (∑ w : V, ((G.deleteEdges {s(a, b)}).dist a w : ℝ)) - ∑ w : V, (G.dist a w : ℝ) := by
+    intro a b hab hnb'
+    have hconn' := hc.preconnected.connected_deleteEdges_of_not_isBridge hnb'
+    have hps := hs.1 hab
+    rw [playerECost_eq_ofReal_of_connected hα₀ hc a,
+      playerECost_eq_ofReal_of_connected hα₀ hconn' a,
+      ENNReal.ofReal_le_ofReal_iff (playerCost_nonneg hα₀ _ a),
       playerCost_def, playerCost_def] at hps
-    have hdegR : ((Gv.neighborSet u).ncard : ℝ) + 1 = ((G.neighborSet u).ncard : ℝ) := by
-      exact_mod_cast ncard_neighborSet_deleteEdges hadj
-    have hsumR : (∑ w : V, (Gv.dist u w : ℝ)) ≤
-        (∑ w : V, (G.dist u w : ℝ)) + (2 * G.diam : ℝ) *
-          ((open scoped Classical in
-            #(univ.filter fun w => G.dist u w < Gv.dist u w)) : ℝ) := by
-      exact_mod_cast hsum_Gv
-    dsimp only [Gv] at hps hdegR hsumR ⊢
+    have hdegR : (((G.deleteEdges {s(a, b)}).neighborSet a).ncard : ℝ) + 1 =
+        ((G.neighborSet a).ncard : ℝ) := by
+      exact_mod_cast ncard_neighborSet_deleteEdges hab
     rw [← hdegR, mul_add, mul_one] at hps
     linarith
+  have h2 := hside hadj.symm (by rwa [Sym2.eq_swap])
+  rw [Sym2.eq_swap] at h2
+  linarith [hside hadj hnb]
+
+private theorem IsPairwiseStable.addEdge_dist_diff_le_or {α : ℝ} (hα₀ : 0 ≤ α)
+    {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G)
+    ⦃u v : V⦄ (huv : u ≠ v) (hnadj : ¬ G.Adj u v) :
+    (∑ w : V, (G.dist u w : ℝ)) - ∑ w : V, ((G ⊔ fromEdgeSet {s(u, v)}).dist u w : ℝ) ≤ α ∨
+      (∑ w : V, (G.dist v w : ℝ)) - ∑ w : V, ((G ⊔ fromEdgeSet {s(u, v)}).dist v w : ℝ) ≤ α := by
+  by_contra! hboth
+  have heu := (playerECost_addEdge_lt_iff hα₀ hc huv hnadj).mpr hboth.1
+  have hev := hs.2 huv hnadj heu
+  rw [addEdge_comm, playerECost_lt_addEdge_iff hα₀ hc huv.symm (fun h => hnadj h.symm),
+    addEdge_comm, addEdge] at hev
+  linarith [hboth.2]
 
 /-- **Bilateral Lemma 19.4 (real-valued)** ([TardosWexler2007], Exercise 19.8, p. 513): if a
 connected pairwise stable network `G` (`α ≥ 0`) has diameter `d`, its bilateral social cost is at
@@ -523,55 +475,9 @@ theorem IsPairwiseStable.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0
     {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G)
     {G' : SimpleGraph V} (hc' : G'.Connected) :
     socialCost α G ≤ (3 * G.diam : ℝ) * socialCost α G' := by
-  classical
-  -- Split degree sum into bridge incidences (`≤ 2 (n - 1)`) and non-bridge incidences.
-  have hdeg_split : ∀ u : V, (G.neighborSet u).ncard =
-      #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } +
-        #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } := fun u => by
-    rw [ncard_neighborSet_eq_card_neighborFinset, card_filter_add_card_filter_not]
-  have hbr_sum : (∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) }) ≤
-      2 * (Fintype.card V - 1) := by
-    obtain ⟨T, hTG, hT⟩ := hc.exists_isTree_le
-    have hsub : ∀ u : V,
-        { v ∈ G.neighborFinset u | G.IsBridge s(u, v) } ⊆ T.neighborFinset u := by
-      intro u v hv
-      obtain ⟨_, hbr⟩ := mem_filter.mp hv
-      rw [mem_neighborFinset]
-      by_contra hnot
-      exact isBridge_iff.mp hbr <| (hT.connected u v).mono fun a b hab =>
-        deleteEdges_adj.mpr ⟨hTG hab, fun heq => by
-          rcases Sym2.eq_iff.mp (Set.mem_singleton_iff.mp heq) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact hnot hab
-          · exact hnot hab.symm⟩
-    calc ∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) }
-        ≤ ∑ u : V, #(T.neighborFinset u) := sum_le_sum fun u _ => card_le_card (hsub u)
-      _ = 2 * #T.edgeFinset := by
-          simp only [T.card_neighborFinset_eq_degree, T.sum_degrees_eq_twice_card_edges]
-      _ = 2 * (Fintype.card V - 1) := by have := hT.card_edgeFinset; omega
-  have hedge_deg : α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) ≤
-      2 * α * (Fintype.card V - 1 : ℕ) +
-        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-    simp only [hdeg_split, sum_add_distrib, Nat.cast_add, mul_add]
-    have hbrR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-        2 * α * (Fintype.card V - 1 : ℕ) := by
-      cast_nlinarith
-    have hnbR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-        (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-      rw [Nat.cast_sum, mul_sum]
-      calc ∑ u : V, α * (#({ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) }) : ℝ)
-          ≤ ∑ _u : V, (2 * G.diam : ℝ) * (Fintype.card V - 1 : ℕ) :=
-            sum_le_sum fun u _ => by convert mul_nonBridge_degree_le hα₀ hc hs u using 3
-        _ = (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
-            rw [sum_const, card_univ, nsmul_eq_mul]; ring
-    linarith
-  have hedge_eq : (2 * α) * (G.edgeSet.ncard : ℝ) =
-      α * ((∑ u : V, (G.neighborSet u).ncard : ℕ) : ℝ) := by
-    have h1 := socialCost_eq_networkCost α G
-    rw [socialCost_def, networkCost_def] at h1
-    simp only [playerCost_def, sum_add_distrib, ← mul_sum, ← Nat.cast_sum] at h1
-    linarith
   rw [socialCost_eq_networkCost, socialCost_eq_networkCost]
-  exact networkCost_le_three_mul_diam_mul (by linarith) hc hc' (hedge_eq ▸ hedge_deg)
+  exact networkCost_le_three_mul_diam_mul_of_deleteEdges_le (by linarith) hc hc'
+    (hs.two_mul_le_deleteEdges_dist_diff hα₀ hc)
 
 /-- **Bilateral Lemma 19.4 (extended)** ([TardosWexler2007], Exercise 19.8, p. 513): every connected
 pairwise stable network `G` (`α ≥ 0`) satisfies `socialECost α G ≤ 3 * G.diam * socialECost α G'`.
@@ -579,92 +485,26 @@ pairwise stable network `G` (`α ≥ 0`) satisfies `socialECost α G ≤ 3 * G.d
 theorem IsPairwiseStable.socialECost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ α)
     {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G) (G' : SimpleGraph V) :
     socialECost α G ≤ ((3 * G.diam : ℕ) : ℝ≥0∞) * socialECost α G' := by
-  have : Nonempty V := hc.nonempty
-  by_cases hnt : Nontrivial V
-  · by_cases hc' : G'.Connected
-    · rw [socialECost_eq_networkECost, socialECost_eq_networkECost,
-        networkECost_eq_ofReal_of_connected (by linarith) hc,
-        networkECost_eq_ofReal_of_connected (by linarith) hc',
-        ← socialCost_eq_networkCost, ← socialCost_eq_networkCost,
-        ← ENNReal.ofReal_natCast, Nat.cast_mul, Nat.cast_ofNat,
-        ← ENNReal.ofReal_mul (by positivity)]
-      exact ENNReal.ofReal_le_ofReal (hs.socialCost_le_three_mul_diam_mul hα₀ hc hc')
-    · have hd_ne : G.diam ≠ 0 := diam_ne_zero_of_ediam_ne_top (connected_iff_ediam_ne_top.mp hc)
-      rw [socialECost_eq_networkECost α G', networkECost_eq_top_iff.mpr hc',
-        ENNReal.mul_top (Nat.cast_ne_zero.mpr (by omega))]
-      exact le_top
-  · have : Subsingleton V := not_nontrivial_iff_subsingleton.mp hnt
-    have h0 : socialCost α G = 0 := by
-      have := hs.socialCost_le_three_mul_diam_mul hα₀ hc hc
-      rw [diam_eq_zero.mpr (Or.inr ‹Subsingleton V›), Nat.cast_zero, mul_zero, zero_mul] at this
-      have hnn : 0 ≤ socialCost α G := by
-        rw [socialCost_eq_networkCost]; exact networkCost_nonneg (by linarith) G
-      linarith
-    rw [socialECost_eq_networkECost, networkECost_eq_ofReal_of_connected (by linarith) hc,
-      ← socialCost_eq_networkCost, h0, ENNReal.ofReal_zero]
-    exact zero_le
-
-/-- Real-valued distance savings from adding `s(x, y)` to a connected graph `G`. -/
-private theorem sum_dist_sub_addEdge_ge {G : SimpleGraph V} (hc : G.Connected)
-    {x y : V} (hxy : x ≠ y) :
-    (((G.dist x y / 2) * (G.dist x y - G.dist x y / 2) : ℕ) : ℝ) ≤
-      (∑ w : V, (G.dist x w : ℝ)) - ∑ w : V, ((addEdge G x y).dist x w : ℝ) := by
-  have hle := le_addEdge G x y
-  have hnat := sum_dist_sub_le_of_shortcut hc hle (adj_addEdge hxy)
-  have hsum_eq : (∑ w : V, (G.dist x w - (addEdge G x y).dist x w)) +
-      ∑ w : V, (addEdge G x y).dist x w = ∑ w : V, G.dist x w := by
-    rw [← sum_add_distrib]
-    exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle)
-  cast_linarith
+  rw [socialECost_eq_networkECost, socialECost_eq_networkECost]
+  exact networkECost_le_three_mul_diam_mul_of_deleteEdges_le (by linarith) hc.preconnected
+    (hs.two_mul_le_deleteEdges_dist_diff hα₀ hc) G'
 
 /-- **Bilateral Theorem 19.5 (sharp diameter bound `√(4α + 1)`)** ([TardosWexler2007],
 Exercise 19.8, p. 513): every connected pairwise stable network (`α ≥ 0`) has diameter at most
 `√(4α + 1)`. -/
 theorem IsPairwiseStable.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 ≤ α)
     {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G) :
-    (G.diam : ℝ) ≤ Real.sqrt (4 * α + 1) := by
-  refine nat_le_sqrt_four_mul_add_one_of_half_mul_le hα₀ fun hd2 => ?_
-  have : Nonempty V := hc.nonempty
-  obtain ⟨u, v, huv_dist⟩ := G.exists_dist_eq_diam
-  have huv : u ≠ v := fun h => by rw [h, SimpleGraph.dist_self] at huv_dist; omega
-  have hnadj : ¬ G.Adj u v := fun h => by have := dist_eq_one_iff_adj.mpr h; omega
-  by_contra hgt
-  push Not at hgt
-  let G' := addEdge G u v
-  have hc' : G'.Connected := hc.mono (le_addEdge G u v)
-  have hsave_u := sum_dist_sub_addEdge_ge hc huv
-  rw [huv_dist] at hsave_u
-  have hsave_v := sum_dist_sub_addEdge_ge hc huv.symm
-  rw [SimpleGraph.dist_comm, huv_dist, addEdge_comm] at hsave_v
-  have hdeg_u := ncard_neighborSet_addEdge (G := G) huv hnadj
-  have hdeg_v : (G'.neighborSet v).ncard = (G.neighborSet v).ncard + 1 := by
-    rw [show G' = addEdge G v u from addEdge_comm G u v]
-    exact ncard_neighborSet_addEdge huv.symm (fun h => hnadj h.symm)
-  have hcost_u : playerCost α G' u < playerCost α G u := by
-    rw [playerCost_def, playerCost_def, hdeg_u, Nat.cast_add, Nat.cast_one]
-    linarith
-  have hcost_v : playerCost α G' v < playerCost α G v := by
-    rw [playerCost_def, playerCost_def, hdeg_v, Nat.cast_add, Nat.cast_one]
-    linarith
-  have heu : playerECost α G' u < playerECost α G u := by
-    rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
-      playerECost_eq_ofReal_of_connected hα₀ hc u]
-    exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G' u)).mpr hcost_u
-  have hev := hs.2 huv hnadj heu
-  rw [playerECost_eq_ofReal_of_connected hα₀ hc v,
-    playerECost_eq_ofReal_of_connected hα₀ hc' v] at hev
-  exact hev.not_ge (ENNReal.ofReal_le_ofReal hcost_v.le)
+    (G.diam : ℝ) ≤ Real.sqrt (4 * α + 1) :=
+  diam_le_sqrt_four_mul_add_one_of_addEdge_le hα₀ hc.preconnected
+    (hs.addEdge_dist_diff_le_or hα₀ hc)
 
 /-- **Bilateral Theorem 19.5 (diameter `≤ 2√α + 1`)** ([TardosWexler2007], Exercise 19.8, p. 513).
 -/
 theorem IsPairwiseStable.diam_le_two_mul_sqrt_add_one {α : ℝ} (hα₀ : 0 ≤ α)
     {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G) :
-    (G.diam : ℝ) ≤ 2 * Real.sqrt α + 1 := by
-  calc (G.diam : ℝ)
-      ≤ Real.sqrt (4 * α + 1) := hs.diam_le_sqrt_four_mul_add_one hα₀ hc
-    _ ≤ Real.sqrt ((2 * Real.sqrt α + 1) ^ 2) := Real.sqrt_le_sqrt <| by
-        have := Real.sq_sqrt hα₀; have := Real.sqrt_nonneg α; nlinarith
-    _ = 2 * Real.sqrt α + 1 := Real.sqrt_sq (by positivity)
+    (G.diam : ℝ) ≤ 2 * Real.sqrt α + 1 :=
+  (hs.diam_le_sqrt_four_mul_add_one hα₀ hc).trans
+    (sqrt_four_mul_add_one_le_two_mul_sqrt_add_one hα₀)
 
 /-- **Bilateral Theorem 19.5 (`PoA ≤ 6√α + 3 = O(√α)`)** ([TardosWexler2007], Exercise 19.8,
 p. 513): every connected pairwise stable network (`α ≥ 0`) has bilateral social cost at most
@@ -672,11 +512,9 @@ p. 513): every connected pairwise stable network (`α ≥ 0`) has bilateral soci
 theorem IsPairwiseStable.socialECost_le_six_mul_sqrt_add_three_mul {α : ℝ} (hα₀ : 0 ≤ α)
     {G : SimpleGraph V} (hc : G.Connected) (hs : IsPairwiseStable α G) (G' : SimpleGraph V) :
     socialECost α G ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) * socialECost α G' := by
-  have h3d : (((3 * G.diam : ℕ) : ℝ≥0∞)) ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) := by
-    rw [← ENNReal.ofReal_natCast]
-    refine ENNReal.ofReal_le_ofReal ?_
-    cast_linarith [hs.diam_le_two_mul_sqrt_add_one hα₀ hc]
-  exact (hs.socialECost_le_three_mul_diam_mul hα₀ hc G').trans (by gcongr)
+  rw [socialECost_eq_networkECost, socialECost_eq_networkECost]
+  exact networkECost_le_six_mul_sqrt_add_three_mul hα₀ (by linarith) hc.preconnected
+    (hs.two_mul_le_deleteEdges_dist_diff hα₀ hc) (hs.addEdge_dist_diff_le_or hα₀ hc) G'
 
 end BilateralPoAUpper
 
@@ -709,362 +547,166 @@ private def spiderDepth {m L : ℕ} : Option (Fin m × Fin L) → ℕ
   | none => 0
   | some (_, r) => r.val + 1
 
-/-- Exact distance formula between vertices of `spiderGraph m L`. -/
-private def spiderFormula {m L : ℕ} : Option (Fin m × Fin L) → Option (Fin m × Fin L) → ℕ
-  | none, none => 0
-  | none, some (_, r) => r.val + 1
-  | some (_, r), none => r.val + 1
-  | some (i, r), some (j, s) =>
-      if i = j then (r.val - s.val) + (s.val - r.val) else (r.val + 1) + (s.val + 1)
+private def spiderParent {m L : ℕ} : Option (Fin m × Fin L) → Option (Fin m × Fin L)
+  | none => none
+  | some (i, r) => if h : r.val = 0 then none else some (i, ⟨r.val - 1, by omega⟩)
 
-private theorem spiderFormula_step {m L : ℕ} {x y z : Option (Fin m × Fin L)}
-    (hadj : (spiderGraph m L).Adj x y) :
-    spiderFormula x z ≤ 1 + spiderFormula y z := by
+private theorem isTree_spiderGraph (m L : ℕ) : (spiderGraph m L).IsTree := by
+  have hrk : ∀ x : Option (Fin m × Fin L), x ≠ none →
+      spiderDepth (spiderParent x) < spiderDepth x := by
+    rintro (_ | ⟨i, r⟩) hx
+    · exact absurd rfl hx
+    · dsimp only [spiderParent]
+      split_ifs <;> simp only [spiderDepth] <;> omega
+  have heq : spiderGraph m L = parentGraph (spiderParent (m := m) (L := L)) := by
+    ext (_ | ⟨i, r⟩) (_ | ⟨j, s⟩) <;>
+      rw [parentGraph_adj_of_rank (r := none) (rk := spiderDepth) rfl hrk]
+    · simp [spiderGraph]
+    · simp only [spiderGraph, ne_eq, not_true_eq_false, false_and, reduceCtorEq,
+        not_false_eq_true, true_and, false_or, spiderParent]
+      split_ifs with hs <;> simp [hs]
+    · simp only [spiderGraph, ne_eq, reduceCtorEq, not_false_eq_true, true_and,
+        not_true_eq_false, false_and, or_false, spiderParent]
+      split_ifs with hr <;> simp [hr]
+    · have hpar : ∀ (a b : Fin m) (u v : Fin L),
+          spiderParent (some (a, u)) = some (b, v) ↔ a = b ∧ v.val + 1 = u.val := fun a b u v => by
+        simp only [spiderParent]
+        split_ifs with hu
+        · exact ⟨by simp, fun _ => by omega⟩
+        · simp only [Option.some.injEq, Prod.mk.injEq, Fin.ext_iff]
+          exact and_congr_right fun _ => by omega
+      simp only [spiderGraph, ne_eq, reduceCtorEq, not_false_eq_true, true_and, hpar]
+      tauto
+  rw [heq]
+  exact parentGraph_isTree_of_rank (r := none) (rk := spiderDepth) rfl hrk
+
+theorem connected_spiderGraph (m L : ℕ) : (spiderGraph m L).Connected :=
+  (isTree_spiderGraph m L).connected
+
+private theorem spiderDepth_le_dist_none {m L : ℕ} (x : Option (Fin m × Fin L)) :
+    spiderDepth x ≤ (spiderGraph m L).dist none x := by
+  have hstep : ∀ {a b : Option (Fin m × Fin L)}, (spiderGraph m L).Adj a b →
+      spiderDepth b ≤ spiderDepth a + 1 := by
+    intro a b hab
+    cases a with
+    | none => cases b with | none => exact False.elim hab | some q =>
+        change q.2.val = 0 at hab; simp [spiderDepth, hab]
+    | some p => cases b with | none => simp [spiderDepth] | some q =>
+        rcases hab with ⟨_, h | h⟩ <;> simp only [spiderDepth] <;> omega
+  have hwalk : ∀ {a b : Option (Fin m × Fin L)} (p : (spiderGraph m L).Walk a b),
+      spiderDepth b ≤ spiderDepth a + p.length := by
+    intro a b p
+    induction p with
+    | nil => simp
+    | cons hadj _ ih =>
+      simp only [Walk.length_cons]
+      have := hstep hadj
+      omega
+  obtain ⟨p, hp⟩ := (connected_spiderGraph m L).exists_walk_length_eq_dist none x
+  simpa only [spiderDepth, zero_add, hp] using hwalk p
+
+private theorem dist_spiderGraph_none {m L : ℕ} (x : Option (Fin m × Fin L)) :
+    (spiderGraph m L).dist none x = spiderDepth x := by
+  refine le_antisymm ?_ (spiderDepth_le_dist_none x)
   cases x with
-  | none =>
-    cases y with
-    | none => exact False.elim hadj
-    | some q =>
-      rcases q with ⟨j, s⟩
-      change s.val = 0 at hadj
-      cases z with
-      | none => simp [spiderFormula, hadj]
-      | some w =>
-        rcases w with ⟨k, t⟩
-        simp only [spiderFormula]
-        split_ifs <;> omega
+  | none => simp [spiderDepth]
   | some p =>
-    rcases p with ⟨i, r⟩
-    cases y with
-    | none =>
-      change r.val = 0 at hadj
-      cases z with
-      | none => simp [spiderFormula, hadj]
-      | some w =>
-        rcases w with ⟨k, t⟩
-        simp only [spiderFormula]
-        split_ifs <;> omega
-    | some q =>
-      rcases q with ⟨j, s⟩
-      obtain ⟨rfl, hstep⟩ := hadj
-      cases z with
-      | none => simp only [spiderFormula]; omega
-      | some w =>
-        rcases w with ⟨k, t⟩
-        simp only [spiderFormula]
-        split_ifs <;> omega
+    rcases p with ⟨i, ⟨r, hr⟩⟩
+    induction r with
+    | zero =>
+      have hadj : (spiderGraph m L).Adj none (some (i, ⟨0, hr⟩)) := rfl
+      exact (dist_eq_one_iff_adj.mpr hadj).le
+    | succ r ih =>
+      have hadj : (spiderGraph m L).Adj (some (i, ⟨r, by omega⟩)) (some (i, ⟨r + 1, hr⟩)) :=
+        ⟨rfl, Or.inl rfl⟩
+      have htri := (connected_spiderGraph m L).dist_triangle
+        (u := none) (v := some (i, ⟨r, by omega⟩)) (w := some (i, ⟨r + 1, hr⟩))
+      have h1 := dist_eq_one_iff_adj.mpr hadj
+      have hih := ih (by omega)
+      simp only [spiderDepth] at hih ⊢
+      omega
 
-private theorem spiderFormula_le_walk_length {m L : ℕ} {x z : Option (Fin m × Fin L)}
-    (p : (spiderGraph m L).Walk x z) : spiderFormula x z ≤ p.length := by
-  induction p with
-  | @nil u =>
-    cases u with
-    | none => simp [spiderFormula]
-    | some q => simp [spiderFormula]
-  | @cons _ _ w hadj _ ih =>
-    simp only [Walk.length_cons]
-    have := spiderFormula_step (z := w) hadj
-    omega
-
-private theorem spider_reachable_and_dist_to_none {m L : ℕ} (i : Fin m) :
-    ∀ (r : Fin L),
-      (spiderGraph m L).Reachable none (some (i, r)) ∧
-      (spiderGraph m L).dist none (some (i, r)) ≤ r.val + 1 := by
-  intro ⟨r, hr⟩
-  induction r with
-  | zero =>
-    have hadj : (spiderGraph m L).Adj none (some (i, ⟨0, hr⟩)) := rfl
-    exact ⟨hadj.reachable, (dist_eq_one_iff_adj.mpr hadj).le⟩
-  | succ r ih =>
-    obtain ⟨hreach, hdist⟩ := ih (by omega)
-    have hadj : (spiderGraph m L).Adj (some (i, ⟨r, by omega⟩)) (some (i, ⟨r + 1, hr⟩)) :=
-      ⟨rfl, Or.inl rfl⟩
-    refine ⟨hreach.trans hadj.reachable, ?_⟩
-    have htri := hreach.dist_triangle_left (some (i, ⟨r + 1, hr⟩))
-    have h1 : (spiderGraph m L).dist (some (i, ⟨r, by omega⟩)) (some (i, ⟨r + 1, hr⟩)) = 1 :=
-      dist_eq_one_iff_adj.mpr hadj
-    dsimp only at hdist ⊢
-    omega
-
-theorem connected_spiderGraph (m L : ℕ) : (spiderGraph m L).Connected := by
-  have h0 : ∀ x : Option (Fin m × Fin L), (spiderGraph m L).Reachable none x := fun x => by
-    cases x with
-    | none => exact Reachable.rfl
-    | some p => exact (spider_reachable_and_dist_to_none p.1 p.2).1
-  exact ⟨fun u v => (h0 u).symm.trans (h0 v)⟩
-
-private theorem spider_same_leg_dist_le {m L : ℕ} (i : Fin m) {r s : Fin L} (hrs : r.val ≤ s.val) :
-    (spiderGraph m L).dist (some (i, r)) (some (i, s)) ≤ s.val - r.val := by
-  suffices ∀ d : ℕ, ∀ (hd : r.val + d ≤ s.val),
-      (spiderGraph m L).dist (some (i, r)) (some (i, ⟨r.val + d, by omega⟩)) ≤ d by
-    have h := this (s.val - r.val) (by omega)
-    have heq : (⟨r.val + (s.val - r.val), by omega⟩ : Fin L) = s := Fin.ext (by simp; omega)
-    rwa [heq] at h
-  intro d
-  induction d with
-  | zero =>
-    intro _
-    have heq : (⟨r.val + 0, by omega⟩ : Fin L) = r := Fin.ext (by simp)
-    rw [heq, SimpleGraph.dist_self]
-  | succ d ih =>
-    intro hd
-    have hprev := ih (by omega)
-    have hadj : (spiderGraph m L).Adj (some (i, ⟨r.val + d, by omega⟩))
-        (some (i, ⟨r.val + (d + 1), by omega⟩)) := ⟨rfl, Or.inl rfl⟩
-    have htri := (connected_spiderGraph m L).dist_triangle (u := some (i, r))
-      (v := some (i, ⟨r.val + d, by omega⟩)) (w := some (i, ⟨r.val + (d + 1), by omega⟩))
-    have h1 := dist_eq_one_iff_adj.mpr hadj
-    omega
-
-/-- Exact shortest-path distance in `spiderGraph m L`. -/
-private theorem dist_spiderGraph {m L : ℕ} (x y : Option (Fin m × Fin L)) :
-    (spiderGraph m L).dist x y = spiderFormula x y := by
+private theorem dist_spiderGraph_of_not_leg {m L : ℕ} (i : Fin m) (r : Fin L)
+    {z : Option (Fin m × Fin L)} (hz : ∀ s : Fin L, z ≠ some (i, s)) :
+    (spiderGraph m L).dist (some (i, r)) z = spiderDepth (some (i, r)) + spiderDepth z := by
   have hc := connected_spiderGraph m L
-  obtain ⟨w_walk, hw_len⟩ := hc.exists_walk_length_eq_dist x y
-  have hlb : spiderFormula x y ≤ (spiderGraph m L).dist x y :=
-    hw_len ▸ spiderFormula_le_walk_length w_walk
-  refine le_antisymm ?_ hlb
+  refine le_antisymm ?_ ?_
+  · have htri := hc.dist_triangle (u := some (i, r)) (v := none) (w := z)
+    rw [SimpleGraph.dist_comm (v := none), dist_spiderGraph_none, dist_spiderGraph_none] at htri
+    exact htri
+  · obtain ⟨p, hp⟩ := hc.exists_walk_length_eq_dist (some (i, r)) z
+    let S : Set (Option (Fin m × Fin L)) := { w | ∃ s : Fin L, w = some (i, s) }
+    have hnone : none ∈ p.support := by
+      obtain ⟨d, hd, ⟨s, hfst⟩, hsnd⟩ := p.exists_boundary_dart S ⟨r, rfl⟩ (by simpa [S] using hz)
+      have hadj := d.adj
+      rw [hfst] at hadj
+      cases h : d.snd with
+      | none => exact h ▸ p.dart_snd_mem_support_of_mem_darts hd
+      | some q =>
+        rw [h] at hadj
+        exact absurd ⟨q.2, by rw [h, hadj.1]⟩ hsnd
+    have hlen : (p.takeUntil none hnone).length + (p.dropUntil none hnone).length = p.length := by
+      rw [← Walk.length_append, Walk.take_spec]
+    have h1 : spiderDepth (some (i, r)) ≤ (p.takeUntil none hnone).length := by
+      rw [← dist_spiderGraph_none]
+      simpa only [Walk.length_reverse] using dist_le (p.takeUntil none hnone).reverse
+    have h2 : spiderDepth z ≤ (p.dropUntil none hnone).length :=
+      dist_spiderGraph_none z ▸ dist_le (p.dropUntil none hnone)
+    omega
+
+/-- Adding a non-edge `(x, y)` to `spiderGraph m L` yields distance savings `< α` for the shallower
+endpoint `y` whenever `α > 2 L²`. -/
+private theorem spider_addEdge_dist_savings_lt {m L : ℕ} {α : ℝ} (hα : 2 * (L : ℝ) ^ 2 < α)
+    {x y : Option (Fin m × Fin L)} (hne : x ≠ y) (hdep : spiderDepth y ≤ spiderDepth x) :
+    (∑ z : Option (Fin m × Fin L), ((spiderGraph m L).dist y z : ℝ)) -
+      (∑ z : Option (Fin m × Fin L), ((addEdge (spiderGraph m L) x y).dist y z : ℝ)) < α := by
   cases x with
   | none =>
-    cases y with
-    | none => simp [spiderFormula]
-    | some q => exact (spider_reachable_and_dist_to_none q.1 q.2).2
-  | some p =>
-    rcases p with ⟨i, r⟩
-    cases y with
-    | none =>
-      rw [SimpleGraph.dist_comm]
-      exact (spider_reachable_and_dist_to_none i r).2
-    | some q =>
-      rcases q with ⟨j, s⟩
-      simp only [spiderFormula]
-      split_ifs with hij
-      · subst hij
-        rcases le_total r.val s.val with h | h
-        · exact (spider_same_leg_dist_le i h).trans (by omega)
-        · rw [SimpleGraph.dist_comm]
-          exact (spider_same_leg_dist_le i h).trans (by omega)
-      · have htri := hc.dist_triangle (u := some (i, r)) (v := none) (w := some (j, s))
-        have h1 : (spiderGraph m L).dist (some (i, r)) none ≤ r.val + 1 := by
-          rw [SimpleGraph.dist_comm]; exact (spider_reachable_and_dist_to_none i r).2
-        have h2 : (spiderGraph m L).dist none (some (j, s)) ≤ s.val + 1 :=
-          (spider_reachable_and_dist_to_none j s).2
-        omega
-
-/-- Every edge of `spiderGraph m L` is a bridge (deleting it disconnects the deeper endpoint from
-`none`). -/
-private theorem spiderGraph_isBridge {m L : ℕ} {u v : Option (Fin m × Fin L)}
-    (hadj : (spiderGraph m L).Adj u v) : (spiderGraph m L).IsBridge s(u, v) := by
-  rw [isBridge_iff]
-  intro hr
-  -- Orient `(a, b)` with `a` closer to `none` and `b = some (i, s)` deeper on leg `i`.
-  have hcut : ∀ (i : Fin m) (s : Fin L) (a : Option (Fin m × Fin L)),
-      (spiderGraph m L).Adj a (some (i, s)) →
-      spiderDepth a + 1 = spiderDepth (some (i, s)) →
-      ¬ ((spiderGraph m L).deleteEdges {s(a, some (i, s))}).Reachable a (some (i, s)) := by
-    intro i s a hadj_as hdep ⟨q⟩
-    let S : Set (Option (Fin m × Fin L)) := { x |
-      match x with
-      | none => False
-      | some (j, t) => j = i ∧ s.val ≤ t.val }
-    have ha_not : a ∉ S := by
-      cases a with
-      | none => simp [S]
-      | some p =>
-        rcases p with ⟨j, t⟩
-        dsimp only [spiderDepth] at hdep
-        simp only [S, Set.mem_ofPred_eq]
-        rintro ⟨_, hle⟩; omega
-    have hs_in : (some (i, s) : Option (Fin m × Fin L)) ∈ S :=
-      Set.mem_ofPred_eq.mpr ⟨rfl, le_rfl⟩
-    obtain ⟨d, _, hd1, hd2⟩ := q.exists_boundary_dart Sᶜ ha_not (not_not_intro hs_in)
-    have hd2' : d.snd ∈ S := not_not.mp hd2
-    have hda := deleteEdges_adj.mp d.adj
-    cases hf : d.fst with
-    | none =>
-      cases hs' : d.snd with
-      | none => rw [hs'] at hd2'; exact Set.mem_ofPred_eq.mp hd2'
-      | some q' =>
-        rcases q' with ⟨j, t⟩
-        rw [hf, hs'] at hda
-        have ht0_val : t.val = 0 := hda.1
-        rw [hs'] at hd2'
-        obtain ⟨rfl, hst⟩ := Set.mem_ofPred_eq.mp hd2'
-        have hs0 : s = ⟨0, lt_of_le_of_lt (Nat.zero_le _) s.isLt⟩ := Fin.ext (by simp; omega)
-        have ht0 : t = ⟨0, lt_of_le_of_lt (Nat.zero_le _) t.isLt⟩ := Fin.ext (by simp; omega)
-        have ha_none : a = none := by
-          cases a with
-          | none => rfl
-          | some p => dsimp only [spiderDepth] at hdep; rw [hs0] at hdep; simp at hdep
-        exact hda.2 (Set.mem_singleton_iff.mpr (by rw [ha_none, hs0, ht0]))
-    | some p' =>
-      rcases p' with ⟨j₁, t₁⟩
-      cases hs' : d.snd with
-      | none => rw [hs'] at hd2'; exact Set.mem_ofPred_eq.mp hd2'
-      | some q' =>
-        rcases q' with ⟨j₂, t₂⟩
-        rw [hf, hs'] at hda
-        obtain ⟨rfl, hstep⟩ := hda.1
-        rw [hs'] at hd2'
-        obtain ⟨rfl, hst⟩ := Set.mem_ofPred_eq.mp hd2'
-        have hnot1 : ¬ s.val ≤ t₁.val :=
-          fun h => hd1 (by rw [hf]; exact Set.mem_ofPred_eq.mpr ⟨rfl, h⟩)
-        have ht2_eq : t₂ = s := Fin.ext (by omega)
-        have ht1_val : t₁.val + 1 = s.val := by omega
-        have ha_eq : a = some (j₁, t₁) := by
-          cases a with
-          | none =>
-            dsimp only [spiderDepth] at hdep; omega
-          | some p =>
-            rcases p with ⟨ja, ta⟩
-            obtain ⟨rfl, hstep_a⟩ := hadj_as
-            simp only [spiderDepth] at hdep
-            exact congrArg some (Prod.ext rfl (Fin.ext (by dsimp only; omega)))
-        exact hda.2 (Set.mem_singleton_iff.mpr (by rw [ha_eq, ht2_eq]))
-  cases u with
-  | none =>
-    cases v with
-    | none => exact hadj
-    | some p =>
-      rcases p with ⟨i, s⟩
-      change s.val = 0 at hadj
-      exact hcut i s none hadj (by simp [spiderDepth, hadj]) hr
-  | some p =>
-    rcases p with ⟨i, r⟩
-    cases v with
-    | none =>
-      change r.val = 0 at hadj
-      have hr' : ((spiderGraph m L).deleteEdges {s(none, some (i, r))}).Reachable
-          none (some (i, r)) := by
-        simpa only [Sym2.eq_swap] using hr.symm
-      exact hcut i r none hadj (by simp [spiderDepth, hadj]) hr'
-    | some q =>
-      rcases q with ⟨j, s⟩
-      obtain ⟨rfl, hstep⟩ := hadj
-      rcases hstep with hlt | hgt
-      · exact hcut i s (some (i, r)) ⟨rfl, Or.inl hlt⟩ (by simp [spiderDepth, hlt]) hr
-      · have hr' : ((spiderGraph m L).deleteEdges {s(some (i, s), some (i, r))}).Reachable
-            (some (i, s)) (some (i, r)) := by
-          simpa only [Sym2.eq_swap] using hr.symm
-        exact hcut i r (some (i, s)) ⟨rfl, Or.inl hgt⟩ (by simp [spiderDepth, hgt]) hr'
-
-/-- Adding a non-edge `(x, y)` to `spiderGraph m L` strictly increases the cost of the shallower
-endpoint `y` whenever `α > 2 L²`. -/
-private theorem spider_addEdge_playerCost_lt {m L : ℕ} {α : ℝ} (hα : 2 * (L : ℝ) ^ 2 < α)
-    {x y : Option (Fin m × Fin L)} (hne : x ≠ y) (hnadj : ¬ (spiderGraph m L).Adj x y)
-    (hdep : spiderDepth y ≤ spiderDepth x) :
-    playerCost α (spiderGraph m L) y < playerCost α (addEdge (spiderGraph m L) x y) y := by
-  cases hx : x with
-  | none =>
-    subst hx
     cases y with
     | none => exact absurd rfl hne
     | some p => simp only [spiderDepth] at hdep; omega
   | some p =>
     rcases p with ⟨i, r⟩
-    subst hx
     let G := spiderGraph m L
     let G' := addEdge G (some (i, r)) y
     have hc : G.Connected := connected_spiderGraph m L
-    have hc' : G'.Connected := hc.mono (le_addEdge G _ _)
-    -- Vertices outside leg `i` suffer zero distance reduction from `y` when adding `(x, y)`.
     have hno_save : ∀ z : Option (Fin m × Fin L), (∀ s : Fin L, z ≠ some (i, s)) →
-        G.dist y z ≤ G'.dist y z := by
+        G'.dist y z = G.dist y z := by
       intro z hz_out
-      obtain ⟨q, hq_path, hq_len⟩ := hc'.exists_path_of_dist y z
-      by_cases hmem : s(some (i, r), y) ∈ q.edges
-      · -- Since `q` is a simple path starting at `y`, its unique traversal of `s(x, y)` must be
-        -- its very first edge, leaving a tail walk from `x` to `z` inside `G`.
-        cases q with
-        | nil => simp at hmem
-        | @cons _ w _ hadj_yw q_tail =>
-          have hnot_tail : s(some (i, r), y) ∉ q_tail.edges := fun hm =>
-            ((Walk.cons_isPath_iff hadj_yw q_tail).mp hq_path).2
-              (q_tail.fst_mem_support_of_mem_edges (Sym2.eq_swap ▸ hm))
-          simp only [Walk.edges_cons, List.mem_cons] at hmem
-          have hwx : w = some (i, r) := by
-            rcases Sym2.eq_iff.mp (hmem.resolve_right hnot_tail) with ⟨h1, _⟩ | ⟨h1, _⟩
-            · exact absurd h1 hne
-            · exact h1.symm
-          subst hwx
-          have hqG : ∀ e ∈ q_tail.edges, e ∈ G.edgeSet := by
-            intro e he
-            have hmem' := q_tail.edges_subset_edgeSet he
-            induction e using Sym2.ind with
-            | mk a b =>
-              rcases addEdge_adj.mp ((mem_edgeSet _).mp hmem') with hG | ⟨_, hsym⟩
-              · exact hG
-              · exact absurd (hsym ▸ he) hnot_tail
-          have htail_ge : G.dist (some (i, r)) z ≤ q_tail.length := by
-            simpa only [Walk.length_transfer] using G.dist_le (q_tail.transfer G hqG)
-          have hG_xz : G.dist (some (i, r)) z = spiderDepth (some (i, r)) + spiderDepth z := by
-            rw [dist_spiderGraph]
-            cases z with
-            | none => simp [spiderFormula, spiderDepth]
-            | some w' =>
-              rcases w' with ⟨j, s⟩
-              have hji : i ≠ j := fun h => hz_out s (by rw [h])
-              simp [spiderFormula, spiderDepth, hji]
-          have hG_yz : G.dist y z ≤ spiderDepth y + spiderDepth z := by
-            have htri := hc.dist_triangle (u := y) (v := none) (w := z)
-            have h1 : G.dist y none = spiderDepth y := by
-              rw [dist_spiderGraph]; cases y <;> simp [spiderFormula, spiderDepth]
-            have h2 : G.dist none z = spiderDepth z := by
-              rw [dist_spiderGraph]; cases z <;> simp [spiderFormula, spiderDepth]
-            omega
-          simp only [Walk.length_cons] at hq_len
-          omega
-      · have hqG : ∀ e ∈ q.edges, e ∈ G.edgeSet := by
-          intro e he
-          have hmem' := q.edges_subset_edgeSet he
-          induction e using Sym2.ind with
-          | mk a b =>
-            rcases addEdge_adj.mp ((mem_edgeSet _).mp hmem') with hG | ⟨_, hsym⟩
-            · exact hG
-            · exact absurd (hsym ▸ he) hmem
-        have := G.dist_le (q.transfer G hqG)
-        simp only [Walk.length_transfer] at this
-        omega
-    -- On leg `i` (at most `L` vertices), each distance is at most `2L`.
+      have hG'_eq : G' = G ⊔ fromEdgeSet {s(y, some (i, r))} := by
+        dsimp only [G']; rw [addEdge_comm]; rfl
+      rw [hG'_eq, dist_sup_fromEdgeSet_singleton (hc y z) (hc (some (i, r)) z) hne.symm,
+        min_eq_left_iff]
+      have htri := hc.dist_triangle (u := y) (v := none) (w := z)
+      rw [SimpleGraph.dist_comm (v := none), dist_spiderGraph_none, dist_spiderGraph_none] at htri
+      have hxz : G.dist (some (i, r)) z = spiderDepth (some (i, r)) + spiderDepth z :=
+        dist_spiderGraph_of_not_leg i r hz_out
+      omega
     let legI : Finset (Option (Fin m × Fin L)) :=
       (univ : Finset (Fin L)).image fun s => some (i, s)
     have hleg_card : legI.card ≤ L := card_image_le.trans (by simp)
     have hsum_diff : (∑ z : Option (Fin m × Fin L), (G.dist y z : ℝ)) -
         (∑ z : Option (Fin m × Fin L), (G'.dist y z : ℝ)) ≤ 2 * (L : ℝ) ^ 2 := by
-      rw [← sum_sub_distrib]
-      have hsub_le : ∑ z : Option (Fin m × Fin L), ((G.dist y z : ℝ) - (G'.dist y z : ℝ)) ≤
-          ∑ z ∈ legI, ((G.dist y z : ℝ) - (G'.dist y z : ℝ)) := by
-        rw [← sum_sdiff (subset_univ legI)]
-        have hrest : ∑ z ∈ univ \ legI, ((G.dist y z : ℝ) - (G'.dist y z : ℝ)) ≤ 0 :=
-          sum_nonpos fun z hz => by
-            have hz_out : ∀ s : Fin L, z ≠ some (i, s) := fun s hs =>
-              (mem_sdiff.mp hz).2 (mem_image.mpr ⟨s, mem_univ s, hs.symm⟩)
-            have : (G.dist y z : ℝ) ≤ (G'.dist y z : ℝ) :=
-              Nat.cast_le.mpr (hno_save z hz_out)
-            linarith
-        linarith
-      have hleg_ub : ∑ z ∈ legI, ((G.dist y z : ℝ) - (G'.dist y z : ℝ)) ≤
-          2 * (L : ℝ) ^ 2 := by
-        calc ∑ z ∈ legI, ((G.dist y z : ℝ) - (G'.dist y z : ℝ))
-            ≤ ∑ _z ∈ legI, (2 * (L : ℝ)) := sum_le_sum fun z hz => by
-              obtain ⟨s, _, rfl⟩ := mem_image.mp hz
-              have htri := hc.dist_triangle (u := y) (v := none) (w := some (i, s))
-              have h1 : G.dist y none ≤ L := by
-                rw [dist_spiderGraph]; cases y with
-                | none => simp [spiderFormula]
-                | some q => simp only [spiderFormula]; exact q.2.isLt
-              have h2 : G.dist none (some (i, s)) ≤ L := by
-                rw [dist_spiderGraph]; simp only [spiderFormula]; exact s.isLt
-              cast_linarith only [show G.dist y (some (i, s)) ≤ 2 * L by omega]
-          _ = (legI.card : ℝ) * (2 * (L : ℝ)) := by rw [sum_const, nsmul_eq_mul]
-          _ ≤ (L : ℝ) * (2 * (L : ℝ)) := by
-              cast_nlinarith only [hleg_card]
-          _ = 2 * (L : ℝ) ^ 2 := by ring
-      linarith
-    have hdeg_y : (G'.neighborSet y).ncard = (G.neighborSet y).ncard + 1 := by
-      rw [show G' = addEdge G y (some (i, r)) from addEdge_comm G _ _]
-      exact ncard_neighborSet_addEdge hne.symm (fun h => hnadj h.symm)
-    rw [playerCost_def, playerCost_def, hdeg_y, Nat.cast_add, Nat.cast_one]
+      rw [← sum_sub_distrib, ← sum_sdiff (subset_univ legI)]
+      have hrest : ∑ z ∈ univ \ legI, ((G.dist y z : ℝ) - (G'.dist y z : ℝ)) = 0 :=
+        sum_eq_zero fun z hz => by
+          have hz_out : ∀ s : Fin L, z ≠ some (i, s) := fun s hs =>
+            (mem_sdiff.mp hz).2 (mem_image.mpr ⟨s, mem_univ s, hs.symm⟩)
+          rw [hno_save z hz_out, sub_self]
+      rw [hrest, zero_add]
+      calc ∑ z ∈ legI, ((G.dist y z : ℝ) - (G'.dist y z : ℝ))
+          ≤ ∑ _z ∈ legI, (2 * (L : ℝ)) := sum_le_sum fun z hz => by
+            obtain ⟨s, _, rfl⟩ := mem_image.mp hz
+            have htri := hc.dist_triangle (u := y) (v := none) (w := some (i, s))
+            rw [SimpleGraph.dist_comm (v := none), dist_spiderGraph_none,
+              dist_spiderGraph_none] at htri
+            have hyL : spiderDepth y ≤ L := by cases y with
+              | none => simp [spiderDepth] | some q => exact q.2.isLt
+            have hsL : spiderDepth (some (i, s)) ≤ L := s.isLt
+            cast_linarith only [show G.dist y (some (i, s)) ≤ 2 * L by omega]
+        _ = (legI.card : ℝ) * (2 * (L : ℝ)) := by rw [sum_const, nsmul_eq_mul]
+        _ ≤ (L : ℝ) * (2 * (L : ℝ)) := by cast_nlinarith only [hleg_card]
+        _ = 2 * (L : ℝ) ^ 2 := by ring
     linarith
 
 /-- **Pairwise stability of `spiderGraph m L`** for all `α > 2 L²`: every edge is a bridge, and for
@@ -1072,24 +714,17 @@ every non-edge `(x, y)` the shallower endpoint strictly loses by adding `s(x, y)
 theorem isPairwiseStable_spiderGraph {m L : ℕ} {α : ℝ} (hα : 2 * (L : ℝ) ^ 2 < α) :
     IsPairwiseStable α (spiderGraph m L) := by
   have hα₀ : 0 ≤ α := le_of_lt (lt_of_le_of_lt (by positivity) hα)
-  have hc := connected_spiderGraph m L
-  refine ⟨fun u v hadj => ?_, fun u v huv hnadj hlt => ?_⟩
-  · have htop : playerECost α ((spiderGraph m L).deleteEdges {s(u, v)}) u = ⊤ :=
-      playerECost_eq_top_iff.mpr ⟨v, isBridge_iff.mp (spiderGraph_isBridge hadj)⟩
-    rw [htop]; exact le_top
-  · let G' := addEdge (spiderGraph m L) u v
-    have hc' : G'.Connected := hc.mono (le_addEdge _ _ _)
-    rcases le_total (spiderDepth v) (spiderDepth u) with hdep | hdep
-    · have hstrict := spider_addEdge_playerCost_lt hα huv hnadj hdep
-      rw [playerECost_eq_ofReal_of_connected hα₀ hc v,
-        playerECost_eq_ofReal_of_connected hα₀ hc' v]
-      exact (ENNReal.ofReal_lt_ofReal_iff
-        (by linarith [playerCost_nonneg hα₀ (spiderGraph m L) v])).mpr hstrict
-    · have hstrict := spider_addEdge_playerCost_lt hα huv.symm (fun h => hnadj h.symm) hdep
-      rw [addEdge_comm] at hstrict
-      rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
-        playerECost_eq_ofReal_of_connected hα₀ hc u] at hlt
-      exact absurd hlt (ENNReal.ofReal_le_ofReal hstrict.le).not_gt
+  have hT := isTree_spiderGraph m L
+  refine ⟨fun _ _ hadj => playerECost_le_deleteEdges_of_isTree hT hadj,
+    fun u v huv hnadj hlt => ?_⟩
+  rcases le_total (spiderDepth v) (spiderDepth u) with hdep | hdep
+  · rw [addEdge_comm, playerECost_lt_addEdge_iff hα₀ hT.connected huv.symm (fun h => hnadj h.symm),
+      addEdge_comm]
+    exact spider_addEdge_dist_savings_lt hα huv hdep
+  · rw [playerECost_addEdge_lt_iff hα₀ hT.connected huv hnadj] at hlt
+    have hlt' := spider_addEdge_dist_savings_lt hα huv.symm hdep
+    rw [addEdge_comm] at hlt'
+    linarith
 
 /-- **Refutation of Theorem 19.6 for Jackson–Wolinsky pairwise stability** ([TardosWexler2007],
 Exercise 19.8, p. 513): even under `α < √|V|`, connected pairwise stable networks can have
@@ -1109,10 +744,9 @@ theorem exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card (C : ℝ) :
   let α : ℝ := 3 * (L : ℝ) ^ 2
   have hL2 : 2 ≤ L := le_max_left _ _
   have hL_pos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast (by omega : 0 < L)
-  have hL_gt_3C : 3 * C < (L : ℝ) := by
-    have hK_gt : C < (K : ℝ) := lt_of_le_of_lt (le_max_left _ _) hK
+  have hL_gt_3C : 3 * max C 0 < (L : ℝ) := by
     have h3K : (3 * K + 1 : ℕ) ≤ L := le_max_right _ _
-    cast_linarith only [hK_gt, h3K]
+    cast_linarith only [hK, h3K]
   have hα_pos : 0 < α := by dsimp only [α]; positivity
   have hα_gt : 2 * (L : ℝ) ^ 2 < α := by dsimp only [α]; nlinarith
   have hcard : Fintype.card (Option (Fin m × Fin L)) = 9 * L ^ 4 + 1 := by
@@ -1169,8 +803,9 @@ theorem exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card (C : ℝ) :
             refine sum_congr rfl fun i _ => ?_
             rw [sum_comm (s := univ.erase i)]
             refine sum_congr rfl fun r _ => sum_congr rfl fun j hj => sum_congr rfl fun s _ => ?_
-            rw [dist_spiderGraph]
-            simp only [spiderFormula, (ne_of_mem_erase hj).symm, ↓reduceIte, Nat.cast_add]
+            rw [dist_spiderGraph_of_not_leg i r fun t ht =>
+              ne_of_mem_erase hj (congrArg Prod.fst (Option.some.inj ht))]
+            simp only [spiderDepth, Nat.cast_add]
         _ ≤ ∑ p : Fin m × Fin L, ∑ v : Option (Fin m × Fin L),
               ((spiderGraph m L).dist (some p) v : ℝ) := by
             rw [Fintype.sum_prod_type]
@@ -1195,22 +830,15 @@ theorem exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card (C : ℝ) :
       (Nat.cast_nonneg (α := ℝ) (spiderGraph m L).edgeSet.ncard)]
   refine ⟨m, L, α, hα_pos, hα_lt_sqrt, connected_spiderGraph m L,
     isPairwiseStable_spiderGraph hα_gt, ?_⟩
-  by_cases hC : 0 ≤ C
-  · have hC_opt : C * socialCost α (starGraph (none : Option (Fin m × Fin L))) ≤
-        C * (216 * (L : ℝ) ^ 8) := mul_le_mul_of_nonneg_left hopt_ub hC
-    have hL8_pos : (0 : ℝ) < (L : ℝ) ^ 8 := by positivity
-    have hgap : C * (216 * (L : ℝ) ^ 8) < 72 * (L : ℝ) ^ 9 := by
-      have : (216 * C) * (L : ℝ) ^ 8 < (72 * (L : ℝ)) * (L : ℝ) ^ 8 :=
-        mul_lt_mul_of_pos_right (by linarith) hL8_pos
-      linarith
-    linarith
-  · push Not at hC
-    have hopt_nn : 0 ≤ socialCost α (starGraph (none : Option (Fin m × Fin L))) := by
-      rw [socialCost_eq_networkCost]; exact networkCost_nonneg (by linarith) _
-    have hneg : C * socialCost α (starGraph (none : Option (Fin m × Fin L))) ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg hC.le hopt_nn
-    have hpos : (0 : ℝ) < 72 * (L : ℝ) ^ 9 := by positivity
-    linarith
+  have hopt_nn : 0 ≤ socialCost α (starGraph (none : Option (Fin m × Fin L))) := by
+    rw [socialCost_eq_networkCost]; exact networkCost_nonneg (by linarith) _
+  have h1 : C * socialCost α (starGraph (none : Option (Fin m × Fin L))) ≤
+      max C 0 * (216 * (L : ℝ) ^ 8) :=
+    (mul_le_mul_of_nonneg_right (le_max_left C 0) hopt_nn).trans
+      (mul_le_mul_of_nonneg_left hopt_ub (le_max_right C 0))
+  have hgap : (216 * max C 0) * (L : ℝ) ^ 8 < (72 * (L : ℝ)) * (L : ℝ) ^ 8 :=
+    mul_lt_mul_of_pos_right (by linarith) (by positivity)
+  linarith
 
 end SpiderCounterexample
 
