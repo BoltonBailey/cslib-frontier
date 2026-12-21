@@ -14,7 +14,8 @@ public import CslibFrontier.Foundations.Data.Nat.Radix
 
 ## Main results
 
-* `Nat.ofDigits_finFunctionFinEquiv`: agreement with Mathlib's finite-function numbering.
+* `Cslib.ForMathlib.Nat.ofDigits_finFunctionFinEquiv`: agreement with Mathlib's finite-function
+  numbering.
 
 The weighted-digit identity is the existing `Nat.ofDigits_ofFn_eq_sum` from fixed-length radix
 arithmetic; this module supplies only its bridge to Mathlib's finite-function enumeration.
@@ -22,11 +23,13 @@ arithmetic; this module supplies only its bridge to Mathlib's finite-function en
 
 public section
 
-namespace Nat
+open _root_.Nat
+
+namespace Cslib.ForMathlib.Nat
 
 /-- `finFunctionFinEquiv` uses exactly `ofDigits`'s least-significant-first convention. -/
 theorem ofDigits_finFunctionFinEquiv {b L : ℕ} (f : Fin L → Fin b) :
     ofDigits b (List.ofFn fun i => (f i).val) = (finFunctionFinEquiv f).val :=
   ofDigits_ofFn_eq_sum b _
 
-end Nat
+end Cslib.ForMathlib.Nat

@@ -203,7 +203,7 @@ theorem cost_lowerBoundBy_le {Q : Type → Type} (oracle : {ι : Type} → Q ι 
   have hmem {l r m : ℕ} (hl : lo ≤ l) (hlr : l ≤ r) (hr : r ≤ hi) (hm : r - l + 1 ≤ m) :
       (l, r) ∈ B.filter fun p => p.2 - p.1 + 1 ≤ m := by
     simp only [Finset.mem_filter, B, Finset.mem_product, Finset.mem_Icc]; omega
-  have hT : Nat.DivideConquerBound T 1 2 1 0 fun n => c * n ^ 0 := by
+  have hT : Cslib.ForMathlib.Nat.DivideConquerBound T 1 2 1 0 fun n => c * n ^ 0 := by
     refine ⟨fun m hm => Finset.sup_le fun p hp => ?_,
       fun m hm S hS => Finset.sup_le fun p hp => ?_⟩
     · simp only [Finset.mem_filter] at hp

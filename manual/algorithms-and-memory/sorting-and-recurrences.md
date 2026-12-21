@@ -47,7 +47,7 @@ The proofs use the fooling relations of [Fooling.lean](https://github.com/cslib-
 
 ## Divide-and-conquer recurrences
 
-[MasterTheorem.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Data/Nat/MasterTheorem.lean) solves divide-and-conquer cost recurrences over `ℕ` with explicit constants. `Nat.DivideConquerBound T a b n₀ T₀ f` has two parts:
+[MasterTheorem.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Data/Nat/MasterTheorem.lean) solves divide-and-conquer cost recurrences over `ℕ` with explicit constants. `Cslib.ForMathlib.Nat.DivideConquerBound T a b n₀ T₀ f` has two parts:
 
 - The base bound: `T n ≤ T₀` for `n ≤ n₀`.
 - The recursive step: for `n > n₀`, every `S` that bounds `T` on `[0, ⌈n/b⌉]` gives `T n ≤ a S + f n`.

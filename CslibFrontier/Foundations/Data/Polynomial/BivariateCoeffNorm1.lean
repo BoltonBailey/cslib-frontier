@@ -48,6 +48,7 @@ of cleared-denominator parity-amplifier products.
 namespace Polynomial
 
 open Finset
+open Cslib.ForMathlib.Polynomial (sum_add_le_of_subadditive sum_mul_le_of_submultiplicative)
 
 /-- The total bivariate `ℓ₁` coefficient norm `∑ s ∈ P.support, (P.coeff s).coeffNorm1` of a
 polynomial `P : Polynomial (Polynomial ℤ)`. -/

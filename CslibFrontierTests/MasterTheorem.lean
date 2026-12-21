@@ -25,6 +25,8 @@ lower bounds.
 namespace CslibFrontierTests.MasterTheorem
 
 open Nat
+open Cslib.ForMathlib.Nat (DivideConquerBound DivideConquerLower DivideConquerEq
+  RegularityCondition)
 open Cslib.ForMathlib.Nat.DivideConquerBound
   (le_mul_rpow isBigO_rpow isBigO_pow_mul_log isBigO_pow isBigO_of_regular)
 open Cslib.ForMathlib.Nat.DivideConquerEq

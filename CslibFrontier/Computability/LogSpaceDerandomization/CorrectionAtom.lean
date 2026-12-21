@@ -44,8 +44,8 @@ members of `D` are retained
 (`Cslib.LogSpaceDerandomization.card_filter_incomingGate_lt_one_mul_le`). When `g₀(y) ≠ 0`, the
 hypothesis `p · #D ≤ B` (the preprint's column bound (5.2)) makes this rare too. When `g₀(y) = 0`
 both sides vanish and no bound on `D` is needed. Both gates are then full on half of the draws, and
-the normalization principle (`Finset.expect_mul_div_clip_eq`) applies. The failure bounds use no
-independence between gates.
+the normalization principle (`Cslib.ForMathlib.Finset.expect_mul_div_clip_eq`) applies. The failure
+bounds use no independence between gates.
 
 **The incoming cap** [OpenAI2026LogSpace, (5.18), Lemma 5.6]. If `I = 1` wherever `Q` and `ρ` are
 both nonzero, and `τ` vanishes from `g ≤ 1` on, then on every draw a column has fewer than `K_c`
@@ -91,6 +91,7 @@ open scoped BigOperators
 
 namespace Cslib.LogSpaceDerandomization
 open Matrix
+open Cslib.ForMathlib.Finset (expect_mul_div_clip_eq)
 
 variable {V ι κ : Type*} [Fintype V]
 

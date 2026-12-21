@@ -42,7 +42,7 @@ The gate count is `Karatsuba.gates`:
 
 `gates w = 3 gates ⌈w/2⌉ + 26 ⌈w/2⌉ + 172 w + 34` for `w ≥ 2`.
 
-The master theorem (`Nat.DivideConquerBound`, case 1) solves it to
+The master theorem (`Cslib.ForMathlib.Nat.DivideConquerBound`, case 1) solves it to
 `gates w ≤ 419 · 3 ^ ⌈log₂ w⌉ ≤ 1257 w ^ log₂ 3`.
 
 The existing schoolbook multiplier `Cslib.Circuits.Boolean.Modular.multiply` has at most
@@ -428,12 +428,12 @@ namespace Boolean
 
 namespace Karatsuba
 
-open Cslib.ForMathlib.Nat.DivideConquerBound (le_mul_rpow)
+open Cslib.ForMathlib.Nat (DivideConquerBound)
 
 /-! ### Solving the recurrence -/
 
 private theorem gates_dcBound :
-    Nat.DivideConquerBound gates 3 2 1 1 fun n => 209 * n ^ 1 := by
+    DivideConquerBound gates 3 2 1 1 fun n => 209 * n ^ 1 := by
   refine ⟨fun n hn => ?_, fun n hn S hS => ?_⟩
   · rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp
   · rw [gates_of_two_le (by omega)]
@@ -452,7 +452,7 @@ theorem gates_le_rpow (n : ℕ) : (gates n : ℝ) ≤ 1257 * (n : ℝ) ^ Real.lo
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [gates_zero, Nat.cast_zero]
     positivity
-  · have h := le_mul_rpow gates_dcBound (by norm_num) le_rfl (by norm_num) hn.ne'
+  · have h := gates_dcBound.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
     norm_num at h
     exact h
 

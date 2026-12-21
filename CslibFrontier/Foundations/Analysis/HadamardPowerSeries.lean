@@ -376,6 +376,9 @@ end MainLemma
 section BestPossible
 
 open Polynomial
+open Cslib.ForMathlib.Polynomial (sum_C_mul_le_of_submultiplicative sum_X_mul_eq
+  sum_comp_le_mul_pow sum_eq_sum_range_of_natDegree_le sum_mul_le_of_submultiplicative
+  sum_sub_le_of_subadditive)
 open Cslib.ForMathlib.Polynomial.Chebyshev (one_add_sq_mul_le_eval_T)
 
 /-- The `ℓ₁` coefficient length of a real polynomial `∑ i, |coeff p i|`. -/
@@ -390,23 +393,21 @@ private lemma polyLength_nonneg (p : Polynomial ℝ) : 0 ≤ polyLength p :=
 
 private lemma polyLength_sub_le (p q : Polynomial ℝ) :
     polyLength (p - q) ≤ polyLength p + polyLength q :=
-  Polynomial.sum_sub_le_of_subadditive abs_zero abs_neg abs_add_le p q
+  sum_sub_le_of_subadditive abs_zero abs_neg abs_add_le p q
 
 private lemma polyLength_C_mul_le (c : ℝ) (p : Polynomial ℝ) :
     polyLength (C c * p) ≤ |c| * polyLength p :=
-  Polynomial.sum_C_mul_le_of_submultiplicative abs_zero abs_add_le
-    (fun a b ↦ (abs_mul a b).le) c p
+  sum_C_mul_le_of_submultiplicative abs_zero abs_add_le (fun a b ↦ (abs_mul a b).le) c p
 
 private lemma polyLength_prod_le {ι : Type*} (s : Finset ι) (f : ι → Polynomial ℝ) :
     polyLength (∏ i ∈ s, f i) ≤ ∏ i ∈ s, polyLength (f i) :=
   Finset.le_prod_of_submultiplicative_of_nonneg polyLength polyLength_nonneg polyLength_one.le
-    (Polynomial.sum_mul_le_of_submultiplicative abs_zero abs_add_le fun a b ↦ (abs_mul a b).le)
-    s f
+    (sum_mul_le_of_submultiplicative abs_zero abs_add_le fun a b ↦ (abs_mul a b).le) s f
 
 private lemma polyLength_comp_le_mul_pow {p q : Polynomial ℝ} {B : ℝ} {d : ℕ}
     (hdeg : p.natDegree ≤ d) (hB : 1 ≤ B) (hq : polyLength q ≤ B) :
     polyLength (p.comp q) ≤ polyLength p * B ^ d :=
-  Polynomial.sum_comp_le_mul_pow abs_zero abs_one.le abs_nonneg abs_add_le
+  sum_comp_le_mul_pow abs_zero abs_one.le abs_nonneg abs_add_le
     (fun a b ↦ (abs_mul a b).le) hdeg hB hq
 
 private lemma polyLength_chebyshevT_le (n : ℕ) :
@@ -415,7 +416,7 @@ private lemma polyLength_chebyshevT_le (n : ℕ) :
   | zero => simp [polyLength_one]
   | one =>
     rw [show ((1 : ℕ) : ℤ) = 1 from rfl, Chebyshev.T_one, ← mul_one (X : Polynomial ℝ),
-      polyLength, Polynomial.sum_X_mul_eq abs_zero]
+      polyLength, sum_X_mul_eq abs_zero]
     change polyLength 1 ≤ (3 : ℝ) ^ 1
     rw [polyLength_one]
     norm_num
@@ -428,7 +429,7 @@ private lemma polyLength_chebyshevT_le (n : ℕ) :
       (Chebyshev.T ℝ (k : ℤ))
     have h2 := polyLength_C_mul_le 2 (X * Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ))
     have h3 : polyLength (X * Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) =
-        polyLength (Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) := Polynomial.sum_X_mul_eq abs_zero _
+        polyLength (Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) := sum_X_mul_eq abs_zero _
     rw [abs_of_pos (by norm_num : (0 : ℝ) < 2), h3] at h2
     have : (0 : ℝ) < (3 : ℝ) ^ k := by positivity
     linarith [show (3 : ℝ) ^ (k + 2) = 9 * (3 : ℝ) ^ k by ring,
@@ -512,7 +513,7 @@ private lemma chebyshevBump_polyLength_le (j : ℕ) :
     rw [one_div, abs_inv, abs_of_pos (by linarith)]
     exact inv_le_one_of_one_le₀ hT
   have hsX : polyLength (C s * X) ≤ 4 := by
-    rw [mul_comm, polyLength, Polynomial.sum_X_mul_eq abs_zero, sum_C_index abs_zero,
+    rw [mul_comm, polyLength, sum_X_mul_eq abs_zero, sum_C_index abs_zero,
       abs_of_pos (by linarith)]
     exact hs_le
   have hcomp := (polyLength_comp_le_mul_pow (by simp [m, Chebyshev.natDegree_T] :
@@ -527,7 +528,7 @@ private lemma chebyshevBump_comp_one_sub_polyLength_le (j : ℕ) :
     polyLength ((chebyshevBump j).comp (1 - X)) ≤ (24 : ℝ) ^ (2 ^ j) := by
   have h1X : polyLength ((1 : Polynomial ℝ) - X) ≤ 2 := by
     have hX : polyLength (X : Polynomial ℝ) = 1 := by
-      rw [← mul_one (X : Polynomial ℝ), polyLength, Polynomial.sum_X_mul_eq abs_zero]
+      rw [← mul_one (X : Polynomial ℝ), polyLength, sum_X_mul_eq abs_zero]
       exact polyLength_one
     linarith [polyLength_sub_le (1 : Polynomial ℝ) X, polyLength_one]
   refine (polyLength_comp_le_mul_pow (chebyshevBump_natDegree_le j) (by norm_num) h1X).trans ?_
@@ -565,9 +566,9 @@ theorem best_possible_power_series :
   refine ⟨p, by simp [p], ?_, ?_, fun t ht ↦ ?_⟩
   · simp only [p, q, coeff_X_mul, coeff_zero_eq_eval_zero, eval_prod]
     exact Finset.prod_eq_one fun j _ ↦ by simp [chebyshevBump_eval_one]
-  · rw [← Polynomial.sum_eq_sum_range_of_natDegree_le abs_zero le_rfl]
+  · rw [← sum_eq_sum_range_of_natDegree_le abs_zero le_rfl]
     change polyLength p ≤ M
-    rw [polyLength, Polynomial.sum_X_mul_eq abs_zero]
+    rw [polyLength, sum_X_mul_eq abs_zero]
     have hsum_le : ∑ j ∈ Finset.range (k + 1), 2 ^ j ≤ 2 ^ (k + 1) := by
       rw [Nat.geomSum_eq (by norm_num : 2 ≤ 2) (k + 1), Nat.div_one]
       exact Nat.sub_le _ _

@@ -721,7 +721,7 @@ end AbsHeightAPI
 
 section MahlerWeilIdentity
 
-open scoped Polynomial IntermediateField
+open scoped _root_.Polynomial IntermediateField
 
 /-- The primitive integer minimal polynomial of an element `α` over `ℚ`, obtained as the primitive
 part of an integer normalization of `minpoly ℚ α`. Its leading-coefficient sign is unnormalized
@@ -1169,13 +1169,13 @@ end MahlerWeilIdentity
 
 section MahlerNormsGelfondLiouville
 
-open scoped Polynomial
+open scoped _root_.Polynomial
 
 /-- Coefficient `ℓ¹` upper bound in terms of Mahler measure for complex polynomials:
 `p.sum (fun _ a => ‖a‖) ≤ 2 ^ p.natDegree * p.mahlerMeasure`. -/
 theorem sum_norm_coeff_le_two_pow_mul_mahlerMeasure (p : ℂ[X]) :
     (p.sum fun _ a => ‖a‖) ≤ 2 ^ p.natDegree * p.mahlerMeasure := by
-  rw [Polynomial.sum_eq_sum_range_of_natDegree_le norm_zero le_rfl]
+  rw [Cslib.ForMathlib.Polynomial.sum_eq_sum_range_of_natDegree_le norm_zero le_rfl]
   refine (Finset.sum_le_sum fun i _ => p.norm_coeff_le_choose_mul_mahlerMeasure i).trans_eq ?_
   rw [← Finset.sum_mul]
   norm_cast

@@ -46,6 +46,7 @@ the local Lean API.
 
 @[expose] public section
 
+open Cslib.ForMathlib.Finset (card_filter_div_eq_le)
 open Cslib.ForMathlib.Nat (mem_sqrtPrimeWindow sqrtPrimeWindow sqrt_div_eq_floor_div_sqrt)
 open Cslib.ForMathlib.Real (four_le_sqrt_natCast)
 
@@ -196,7 +197,7 @@ theorem existsUnique_mem_piece (hD : 16 ≤ D) (hg1 : 1 ≤ g) (c : Fin n) :
 numbers of the vertices of the piece number `k` lie in `[k ⌈s/g⌉, (k + 1) ⌈s/g⌉)`. -/
 theorem card_piece_le (hD : 16 ≤ D) (hg1 : 1 ≤ g) (n k : ℕ) :
     (piece n D g k).card ≤ pieceSize D g :=
-  Finset.univ.card_filter_div_eq_le (fun _ _ _ _ h => Fin.ext h) (pieceSize_pos hD hg1) k
+  card_filter_div_eq_le Finset.univ (fun _ _ _ _ h => Fin.ext h) (pieceSize_pos hD hg1) k
 
 /-- Proof of Theorem 17: "so that h ≤ ⌈ng/s⌉". -/
 theorem numPieces_le (hD : 16 ≤ D) (hg1 : 1 ≤ g) :

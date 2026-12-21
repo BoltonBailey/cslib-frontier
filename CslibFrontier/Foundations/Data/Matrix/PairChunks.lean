@@ -110,7 +110,7 @@ theorem rankIn_univ (q : Fin n × Fin n) :
 /-- A chunk has at most `cap` pairs: their ranks are different numbers in `[j cap, (j + 1) cap)`. -/
 theorem card_chunk_le (S : Finset (Fin n × Fin n)) (hcap : 1 ≤ cap) (j : ℕ) :
     (chunk S cap j).card ≤ cap :=
-  S.card_filter_div_eq_le (rankIn_injOn S) hcap j
+  Cslib.ForMathlib.Finset.card_filter_div_eq_le S (rankIn_injOn S) hcap j
 
 /-- The first `⌈|S|/cap⌉` chunks cover `S`, because `|S| ≤ ⌈|S|/cap⌉ cap`. -/
 theorem biUnion_chunk (S : Finset (Fin n × Fin n)) (hcap : 1 ≤ cap) :

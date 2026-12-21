@@ -51,6 +51,8 @@ namespace Cslib.NumberTheory.TuranPowerSum
 
 open scoped BigOperators Polynomial
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (sum_C_mul_le_of_submultiplicative sum_X_mul_eq
+  sum_add_le_of_subadditive sum_mul_le_of_submultiplicative sum_sub_le_of_subadditive)
 
 private noncomputable def firstMainWitnessPoly (w : ℕ → ℂ) (n m : ℕ) : ℂ[X] :=
   X ^ (m + 1) * ∑ k ∈ range n,
@@ -82,14 +84,13 @@ private lemma sum_norm_firstMainWitnessPoly_le {w : ℕ → ℂ} {n m : ℕ}
     ((firstMainWitnessPoly w n m).sum fun _ a => ‖a‖) ≤
       ∑ k ∈ range n, ((m + k).choose k : ℝ) * (2 : ℝ) ^ k := by
   unfold firstMainWitnessPoly
-  refine (Polynomial.sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le _ _).trans ?_
+  refine (sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le _ _).trans ?_
   rw [X_pow_eq_monomial, Polynomial.sum_monomial_index _ _ norm_zero, norm_one, one_mul]
   refine (le_sum_of_subadditive (fun p : ℂ[X] => p.sum fun _ a => ‖a‖)
     (by simp [Polynomial.sum_zero_index])
-    (Polynomial.sum_add_le_of_subadditive norm_zero norm_add_le) _ _).trans
+    (sum_add_le_of_subadditive norm_zero norm_add_le) _ _).trans
     (Finset.sum_le_sum fun k hk => ?_)
-  refine (Polynomial.sum_C_mul_le_of_submultiplicative
-    norm_zero norm_add_le norm_mul_le _ _).trans ?_
+  refine (sum_C_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le _ _).trans ?_
   have hkn : k < n := Finset.mem_range.mp hk
   have hhsymm : ‖w k * MvPolynomial.aeval (fun i : Fin (k + 1) => w i)
       (MvPolynomial.hsymm (Fin (k + 1)) ℂ m)‖ ≤ ((m + k).choose k : ℝ) := by
@@ -102,14 +103,13 @@ private lemma sum_norm_firstMainWitnessPoly_le {w : ℕ → ℂ} {n m : ℕ}
       (fun p : ℂ[X] => p.sum fun _ a => ‖a‖)
       (fun _ => Finset.sum_nonneg fun _ _ => norm_nonneg _)
       (by rw [← C_1, Polynomial.sum_C_index norm_zero, norm_one])
-      (Polynomial.sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le) _ _).trans ?_
+      (sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le) _ _).trans ?_
     refine (Finset.prod_le_prod₀ (g := fun _ => (2 : ℝ))
       (fun _ _ => Finset.sum_nonneg fun _ _ => norm_nonneg _) fun j hj => ?_).trans_eq (by simp)
-    exact (Polynomial.sum_sub_le_of_subadditive norm_zero norm_neg norm_add_le
-      1 (C (w j) * X)).trans <| by
-        rw [← C_1, Polynomial.sum_C_index norm_zero, norm_one, mul_comm,
-          Polynomial.sum_X_mul_eq norm_zero, Polynomial.sum_C_index norm_zero]
-        linarith [hw j ((Finset.mem_range.mp hj).trans hkn)]
+    exact (sum_sub_le_of_subadditive norm_zero norm_neg norm_add_le 1 (C (w j) * X)).trans <| by
+      rw [← C_1, Polynomial.sum_C_index norm_zero, norm_one, mul_comm, sum_X_mul_eq norm_zero,
+        Polynomial.sum_C_index norm_zero]
+      linarith [hw j ((Finset.mem_range.mp hj).trans hkn)]
   exact mul_le_mul hhsymm hprod (Finset.sum_nonneg fun _ _ => norm_nonneg _) (by positivity)
 
 /-- Foundational combinatorial step toward Turán's first main power-sum inequality (after

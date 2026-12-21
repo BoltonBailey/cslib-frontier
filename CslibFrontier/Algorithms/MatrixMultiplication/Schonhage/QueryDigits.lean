@@ -36,6 +36,8 @@ This recurrence and its elementary bounds are original implementation mathematic
 
 namespace Cslib.Algorithms.MatrixMultiplication.Schonhage.QueryDigits
 
+open Cslib.ForMathlib.Nat (ofDigits_finFunctionFinEquiv)
+
 /-- Pack a binary level mask and two compressed base-three offsets into output digits.
 Unused high bits and high offset digits are ignored after the specified depth. -/
 def pack : ℕ → ℕ → ℕ → ℕ → ℕ
@@ -110,7 +112,7 @@ theorem pack_outStrOfPos {L m : ℕ} (hm : m ≤ L) (I J : ℕ) :
           ((if i ∈ innerSetO w then 1 else 0) : Fin 2).val) := by
         congr 2 with i : 1
         by_cases hi : (w i).IsInner <;> simp [innerSetO, hi]
-      _ = (MaskTable.maskCode (innerSetO w)).val := Nat.ofDigits_finFunctionFinEquiv _
+      _ = (MaskTable.maskCode (innerSetO w)).val := ofDigits_finFunctionFinEquiv _
       _ = _ := by
         rw [show innerSetO w = MaskTable.maskSet (MaskTable.selectedMask _) from
           innerSetO_outStrOf _ _ _ _]
@@ -120,14 +122,14 @@ theorem pack_outStrOfPos {L m : ℕ} (hm : m ≤ L) (I J : ℕ) :
         (Cslib.ForMathlib.Finset.card_compl_of_card_eq _ h) k))) = finFunctionFinEquiv.symm v) :
       Nat.ofDigits 3 (((List.ofFn w).filter fun z => ¬z.IsInner).map fun z => (f z).val) =
         v.val := by
-    rw [outer_list w h f, Nat.ofDigits_finFunctionFinEquiv, hf]
+    rw [outer_list w h f, ofDigits_finFunctionFinEquiv, hf]
     exact congrArg Fin.val (finFunctionFinEquiv.apply_symm_apply v)
   have hr := hcoord OutVar.rowIndex (offsetOf L m I) (rowO_outStrOf _ _ _ _ h)
   have hc := hcoord OutVar.colIndex (offsetOf L m J) (colO_outStrOf _ _ _ _ h)
   have ho : Nat.ofDigits 10 ((List.ofFn w).map fun z => (DigitCodes.outputDigits.symm z).val) =
       (finFunctionFinEquiv fun ℓ => DigitCodes.outputDigits.symm (w ℓ)).val := by
     rw [List.map_ofFn]
-    exact Nat.ofDigits_finFunctionFinEquiv (fun ℓ => DigitCodes.outputDigits.symm (w ℓ))
+    exact ofDigits_finFunctionFinEquiv (fun ℓ => DigitCodes.outputDigits.symm (w ℓ))
   simpa only [List.length_ofFn, hm', hr, hc, ho, offsetOf] using pack_output_list (List.ofFn w)
 
 end Cslib.Algorithms.MatrixMultiplication.Schonhage.QueryDigits

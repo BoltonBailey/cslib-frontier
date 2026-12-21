@@ -36,7 +36,8 @@ full environment to the atom's two seeds allows additional shared coordinates in
 
 ## Main results
 
-* `Finset.sum_sum_filter_le_mul_sum_of_card_le`: the finite double-counting inequality.
+* `Cslib.ForMathlib.Finset.sum_sum_filter_le_mul_sum_of_card_le`: the finite double-counting
+  inequality.
 * `Cslib.sourceRelease_le_rowNormPow`, `Cslib.sourceRelease_le_vertexNormPow`: the exact
   `K * (f / u)` cost for a common right table or vector.
 * `Cslib.LogSpaceDerandomization.correctionAtom_sourceRelease_le_rowNormPow`,
@@ -54,7 +55,7 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 /-- A nonnegative weight at a target is counted at most `K` times if that target has at most
 `K` incoming sources. The weight is common to all sources. -/
@@ -74,9 +75,11 @@ theorem sum_sum_filter_le_mul_sum_of_card_le {α β : Type*} (S : Finset α) (T 
       exact_mod_cast hK z hz
     _ = K * ∑ z ∈ T, w z := (mul_sum ..).symm
 
-end Finset
+end Cslib.ForMathlib.Finset
 
 namespace Cslib
+
+open Cslib.ForMathlib.Finset (sum_sum_filter_le_mul_sum_of_card_le)
 
 variable {Ω V : Type*} [Fintype Ω] [Fintype V]
   {s : ℕ} {N u f : ℝ} {X Z Y : Ω → V → Prop}

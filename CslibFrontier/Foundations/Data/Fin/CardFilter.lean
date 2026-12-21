@@ -80,7 +80,7 @@ theorem card_filter_val_Ico {n a b : ℕ} (hbn : b ≤ n) :
 /-- At most `b` indices `i : Fin n` satisfy `(i : ℕ) / b = j` for `0 < b`. -/
 theorem card_filter_div_eq_le {n b : ℕ} (hb : 0 < b) (j : ℕ) :
     #{i : Fin n | (i : ℕ) / b = j} ≤ b :=
-  Finset.univ.card_filter_div_eq_le (fun _ _ _ _ h => Fin.ext h) hb j
+  Cslib.ForMathlib.Finset.card_filter_div_eq_le Finset.univ (fun _ _ _ _ h => Fin.ext h) hb j
 
 /-- The number of strictly increasing pairs `(a, b) : Fin m × Fin m` is `Nat.choose m 2`. -/
 theorem card_lt_pairs_eq_choose_two (m : ℕ) :

@@ -19,19 +19,19 @@ import Mathlib.Tactic.Ring
 /-!
 # The master theorem for divide-and-conquer recurrences
 
-`Nat.DivideConquerBound T a b n₀ T₀ f` says that `T` satisfies the divide-and-conquer inequality
-`T n ≤ a T(⌈n/b⌉) + f n` above the threshold `n₀`, with `T n ≤ T₀` up to `n₀`. The recurrence is
-stated in a form that cost functions satisfy directly. For every `n > n₀`, every `S` that bounds
-`T` on `[0, ⌈n/b⌉]` gives `T n ≤ a S + f n`. Floors, ceilings and several subproblems of
-different sizes up to `⌈n/b⌉` are therefore covered. `T` need not be monotone or satisfy an
-equality.
+`Cslib.ForMathlib.Nat.DivideConquerBound T a b n₀ T₀ f` says that `T` satisfies the
+divide-and-conquer inequality `T n ≤ a T(⌈n/b⌉) + f n` above the threshold `n₀`, with `T n ≤ T₀`
+up to `n₀`. The recurrence is stated in a form that cost functions satisfy directly. For every
+`n > n₀`, every `S` that bounds `T` on `[0, ⌈n/b⌉]` gives `T n ≤ a S + f n`. Floors, ceilings and
+several subproblems of different sizes up to `⌈n/b⌉` are therefore covered. `T` need not be monotone
+or satisfy an equality.
 
 The general bound unrolls the recursion: for `a ≥ 1`, monotone `f` and `n ≤ n₀ b ^ k`,
 
 `T n ≤ a ^ k T₀ + ∑ i < k, a ^ i f (n₀ b ^ (k - i))`
 
-(`Nat.DivideConquerBound.le_sum`). For `f n = c n ^ d` the sum is geometric with ratio `a / b ^ d`,
-and the three cases of the master theorem follow with explicit constants.
+(`Cslib.ForMathlib.Nat.DivideConquerBound.le_sum`). For `f n = c n ^ d` the sum is geometric with
+ratio `a / b ^ d`, and the three cases of the master theorem follow with explicit constants.
 
 `DivideConquerBound` itself imposes no condition on `a`, `b` or `n₀`. Every bound below assumes
 `a ≥ 1`, and the bounds in terms of `n` also assume `b ≥ 2` and `n₀ ≥ 1`. Without them the
@@ -49,20 +49,23 @@ left factor is zero. The `n`-forms use `b ^ ⌈log_b n⌉ ≤ b n` (`Nat.pow_clo
 `O(n ^ log_b a)`, `O(n ^ d log n)` and `O(n ^ d)`, and also proves matching `Θ` bounds across all
 three cases (including case 3 under the general regularity condition).
 
-For case 3 with a general monotone driving function `f`, `Nat.RegularityCondition f a b n₀ p q`
-states the integer regularity condition `p < q` and `q a f(⌊n/b⌋) ≤ p f(n)` for `n > n₀`.
-Unrolling along the exact ceiling chain `⌈n / b ^ i⌉` avoids overshooting `n` to `n₀ b ^ k`
-(which would fail for super-polynomial `f` such as `2 ^ n`), yielding the explicit bound
+For case 3 with a general monotone driving function `f`,
+`Cslib.ForMathlib.Nat.RegularityCondition f a b n₀ p q` states the integer regularity condition
+`p < q` and `q a f(⌊n/b⌋) ≤ p f(n)` for `n > n₀`. Unrolling along the exact ceiling chain
+`⌈n / b ^ i⌉` avoids overshooting `n` to `n₀ b ^ k` (which would fail for super-polynomial `f` such
+as `2 ^ n`), yielding the explicit bound
 `(q - p) f(n₀ + 1) T n ≤ ((q - p) a ^ 2 T₀ + (q - p + a q) f(n₀ + 1)) f n` for `n > n₀`
-(`Nat.DivideConquerBound.sub_mul_le_of_regular`). This bound is trivial when `f (n₀ + 1) = 0`;
-shift `n₀` past a witness `N` with `0 < f N` via `Nat.DivideConquerBound.exists_mono_threshold`
-(or use `Nat.DivideConquerBound.isBigO_of_regular` in
+(`Cslib.ForMathlib.Nat.DivideConquerBound.sub_mul_le_of_regular`). This bound is trivial when
+`f (n₀ + 1) = 0`; shift `n₀` past a witness `N` with `0 < f N` via
+`Cslib.ForMathlib.Nat.DivideConquerBound.exists_mono_threshold` (or use
+`Cslib.ForMathlib.Nat.DivideConquerBound.isBigO_of_regular` in
 `CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics`).
 
-`Nat.DivideConquerLower T a b n₀ T₀ f` is the dual lower recurrence `a T(⌊n/b⌋) + f n ≤ T n` for
-`n > n₀` with `T₀ ≤ T n` on `[1, n₀]`, allowing subproblems of any size in `[⌊n/b⌋, ⌈n/b⌉]`.
-`Nat.DivideConquerEq T a b n₀ Tmin Tmax f` bundles matching upper and lower recurrences, with
-constructors `of_div` and `of_ceilDiv` for exact floor and ceiling recurrences.
+`Cslib.ForMathlib.Nat.DivideConquerLower T a b n₀ T₀ f` is the dual lower recurrence
+`a T(⌊n/b⌋) + f n ≤ T n` for `n > n₀` with `T₀ ≤ T n` on `[1, n₀]`, allowing subproblems of any
+size in `[⌊n/b⌋, ⌈n/b⌉]`. `Cslib.ForMathlib.Nat.DivideConquerEq T a b n₀ Tmin Tmax f` bundles
+matching upper and lower recurrences, with constructors `of_div` and `of_ceilDiv` for exact floor
+and ceiling recurrences.
 
 `Nat.add_mul_two_pow_le_mul_pow_of_halving` (`CslibFrontier.Foundations.Data.Nat.HalvingRecurrence`)
 remains the sharper tool for `b = 2`: it carries a subtracted lower-order term through the
@@ -70,23 +73,33 @@ induction, which some clients need.
 
 ## Main definitions
 
-* `Nat.DivideConquerBound`: the divide-and-conquer upper inequality with threshold and base bound.
-* `Nat.RegularityCondition`: integer regularity condition `q a f(⌊n/b⌋) ≤ p f(n)` with `p < q`.
-* `Nat.DivideConquerLower`: the divide-and-conquer lower inequality with threshold and base bound.
-* `Nat.DivideConquerEq`: matching upper and lower divide-and-conquer recurrences.
+* `Cslib.ForMathlib.Nat.DivideConquerBound`: the divide-and-conquer upper inequality with threshold
+  and base bound.
+* `Cslib.ForMathlib.Nat.RegularityCondition`: integer regularity condition
+  `q a f(⌊n/b⌋) ≤ p f(n)` with `p < q`.
+* `Cslib.ForMathlib.Nat.DivideConquerLower`: the divide-and-conquer lower inequality with threshold
+  and base bound.
+* `Cslib.ForMathlib.Nat.DivideConquerEq`: matching upper and lower divide-and-conquer recurrences.
 
 ## Main results
 
-* `Nat.DivideConquerBound.le_sum`: the unrolled recursion; `Nat.DivideConquerBound.le_geom_sum`
-  for `f n = c n ^ d`.
-* `Nat.DivideConquerBound.sub_mul_le_pow`, `Nat.DivideConquerBound.le_pow_mul`,
-  `Nat.DivideConquerBound.pow_sub_mul_le_pow`: the three polynomial cases for `n ≤ n₀ b ^ k`.
-* `Nat.DivideConquerBound.sub_mul_le_pow_clog`, `Nat.DivideConquerBound.le_mul_pow_mul_clog`,
-  `Nat.DivideConquerBound.pow_sub_mul_le_mul_pow`: the three polynomial cases in terms of `n`.
-* `Nat.DivideConquerBound.sub_mul_le_of_regular`: case 3 under the general regularity condition.
-* `Nat.DivideConquerLower.sum_le`, `Nat.DivideConquerLower.pow_mul_le`,
-  `Nat.DivideConquerLower.pow_log_mul_le`, `Nat.DivideConquerLower.mul_pow_mul_le`,
-  `Nat.DivideConquerLower.le_of_lt`: lower bounds for all three cases.
+* `Cslib.ForMathlib.Nat.DivideConquerBound.le_sum`: the unrolled recursion;
+  `Cslib.ForMathlib.Nat.DivideConquerBound.le_geom_sum` for `f n = c n ^ d`.
+* `Cslib.ForMathlib.Nat.DivideConquerBound.sub_mul_le_pow`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.le_pow_mul`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.pow_sub_mul_le_pow`: the three polynomial cases for
+  `n ≤ n₀ b ^ k`.
+* `Cslib.ForMathlib.Nat.DivideConquerBound.sub_mul_le_pow_clog`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.le_mul_pow_mul_clog`,
+  `Cslib.ForMathlib.Nat.DivideConquerBound.pow_sub_mul_le_mul_pow`: the three polynomial cases in
+  terms of `n`.
+* `Cslib.ForMathlib.Nat.DivideConquerBound.sub_mul_le_of_regular`: case 3 under the general
+  regularity condition.
+* `Cslib.ForMathlib.Nat.DivideConquerLower.sum_le`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.pow_mul_le`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.pow_log_mul_le`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.mul_pow_mul_le`,
+  `Cslib.ForMathlib.Nat.DivideConquerLower.le_of_lt`: lower bounds for all three cases.
 
 ## References
 
@@ -96,9 +109,9 @@ induction, which some clients need.
 
 public section
 
-namespace Nat
+open Finset _root_.Nat
 
-open Finset
+namespace Cslib.ForMathlib.Nat
 
 /-- `T` satisfies the divide-and-conquer inequality `T n ≤ a T(⌈n/b⌉) + f n` above `n₀`, with
 `T n ≤ T₀` up to `n₀`. The recursive step quantifies over every bound `S` of `T` on
@@ -506,4 +519,4 @@ theorem of_ceilDiv {T f : ℕ → ℕ} {a b n₀ Tmin Tmax : ℕ} (hb : 0 < b)
 
 end DivideConquerEq
 
-end Nat
+end Cslib.ForMathlib.Nat

@@ -64,6 +64,9 @@ in lean-canny at commit `970f28a5ecefc1327402ade16c068aa4b1b2c183`.
 namespace Polynomial
 
 open Finset
+open Cslib.ForMathlib.Polynomial (sum_C_mul_le_of_submultiplicative sum_X_mul_eq
+  sum_add_le_of_subadditive sum_comp_le_mul_pow sum_mul_le_of_submultiplicative
+  sum_sub_le_of_subadditive)
 
 /-- The `ℓ₁` coefficient norm `∑ i ∈ p.support, (p.coeff i).natAbs` of an integer polynomial. -/
 def coeffNorm1 (p : ℤ[X]) : ℕ :=

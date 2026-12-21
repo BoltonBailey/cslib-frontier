@@ -24,9 +24,10 @@ of the impulse response:
 
 where the pulse `p` ends at time `a`, the window opens `T ≥ 0` after it and has length `W ≥ 0`,
 and `∫_T^∞ h² ≤ E_T` for the impulse response `h t = C exp (t A) B`
-(`LTISystem.window_integral_bounds_of_tail`). Kernel-checked decay certificates give `E_T` as a
-rational number (`Cslib.LinearAlgebra.DecayInequalities.sq_window_integral_le_of_tailBelow`), so
-the squared bound `(∫ y)² ≤ ‖p‖₁² W E_T` is a rational inequality.
+(`Cslib.ForMathlib.LTISystem.window_integral_bounds_of_tail`). Kernel-checked decay certificates
+give `E_T` as a rational number
+(`Cslib.LinearAlgebra.DecayInequalities.sq_window_integral_le_of_tailBelow`), so the squared bound
+`(∫ y)² ≤ ‖p‖₁² W E_T` is a rational inequality.
 
 **Model and assumptions.**
 
@@ -56,7 +57,7 @@ public section
 open Set MeasureTheory Matrix NormedSpace
 open Cslib.ForMathlib.MeasureTheory (intervalIntegrable_and_integral_abs_le_of_tail)
 
-namespace LTISystem
+namespace Cslib.ForMathlib.LTISystem
 
 variable {n : Type*} [Fintype n] [DecidableEq n] {S : LTISystem n (Fin 1) (Fin 1)}
 
@@ -99,4 +100,4 @@ theorem window_integral_bounds_of_tail {p : ℝ → ℝ} {a T W E : ℝ} (hT : 0
     (aestronglyMeasurable_indicator_responseKernel (S := S)) hg2 hE' hp hpa hW
   exact ⟨h.1, h.2, (intervalIntegral.abs_integral_le_integral_abs (by linarith)).trans h.2⟩
 
-end LTISystem
+end Cslib.ForMathlib.LTISystem

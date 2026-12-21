@@ -63,8 +63,8 @@ formed.
 
 ## Main results
 
-* `Finset.expect_mul_div_clip_eq`, `Cslib.abs_mul_div_clip_le`: bias removal and magnitude bound
-  for dividing by a clipped gate normalizer.
+* `Cslib.ForMathlib.Finset.expect_mul_div_clip_eq`, `Cslib.abs_mul_div_clip_le`: bias removal and
+  magnitude bound for dividing by a clipped gate normalizer.
 * `Cslib.LogSpaceDerandomization.denseAtom_nonneg`: nonnegativity from nonnegative cutoffs and
   gates.
 * `Cslib.LogSpaceDerandomization.expect_denseAtom`,
@@ -86,7 +86,7 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 variable {Ω : Type*}
 
@@ -109,7 +109,7 @@ theorem expect_mul_div_clip_eq {S : Finset Ω} (hS : S.Nonempty) {γ : Ω → �
   simp only [mul_div_assoc]
   rw [← mul_expect, ← expect_div, div_self hpos.ne', mul_one]
 
-end Finset
+end Cslib.ForMathlib.Finset
 
 namespace Cslib
 
@@ -128,6 +128,7 @@ end Cslib
 
 namespace Cslib.LogSpaceDerandomization
 open Matrix
+open Cslib.ForMathlib.Finset (expect_mul_div_clip_eq)
 
 variable {V κ : Type*} [Fintype V]
 

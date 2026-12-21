@@ -61,6 +61,8 @@ namespace Cslib.NumberTheory.TuranPowerSum
 
 open scoped BigOperators Polynomial
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (sum_X_mul_eq sum_add_le_of_subadditive
+  sum_mul_le_of_submultiplicative sum_sub_le_of_subadditive)
 
 /-! ### Chebyshev minimal-deviation bound on `[a, b]` -/
 
@@ -368,11 +370,11 @@ private lemma sum_norm_prod_X_sub_C_le {ι : Type*} (s : Finset ι) (f : ι → 
   refine (Finset.le_prod_of_submultiplicative_of_nonneg (fun p : ℂ[X] => p.sum fun _ a => ‖a‖)
     (fun _ => Finset.sum_nonneg fun _ _ => norm_nonneg _)
     (by rw [← C_1, Polynomial.sum_C_index norm_zero, norm_one])
-    (Polynomial.sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le) _ _).trans <|
+    (sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le) _ _).trans <|
     (Finset.prod_le_prod₀ (g := fun _ => (2 : ℝ))
       (fun _ _ => Finset.sum_nonneg fun _ _ => norm_nonneg _) fun j hj =>
-      (Polynomial.sum_sub_le_of_subadditive norm_zero norm_neg norm_add_le X _).trans <| by
-        rw [← mul_one X, Polynomial.sum_X_mul_eq norm_zero, ← C_1,
+      (sum_sub_le_of_subadditive norm_zero norm_neg norm_add_le X _).trans <| by
+        rw [← mul_one X, sum_X_mul_eq norm_zero, ← C_1,
           Polynomial.sum_C_index norm_zero, Polynomial.sum_C_index norm_zero, norm_one]
         linarith [hf j hj]).trans_eq (by simp only [Finset.prod_const])
 
@@ -388,7 +390,7 @@ private lemma sum_norm_secondMainWitnessPoly_le {n : ℕ} (m : ℕ)
     exact Finset.prod_congr rfl fun j _ => by simp [zExt, j.isLt]
   refine (le_sum_of_subadditive (fun p : ℂ[X] => p.sum fun _ a => ‖a‖)
     (by simp [Polynomial.sum_zero_index])
-    (Polynomial.sum_add_le_of_subadditive norm_zero norm_add_le) _ _).trans <|
+    (sum_add_le_of_subadditive norm_zero norm_add_le) _ _).trans <|
     (Finset.sum_le_sum (g := fun s => r ^ (-(m : ℤ)) * (8 / δ) ^ n * (δ ^ s / (2 : ℝ) ^ (s + 2)))
       fun s hs => ?_).trans ?_
   · have hsk : s < k := Finset.mem_range.mp hs
@@ -399,8 +401,8 @@ private lemma sum_norm_secondMainWitnessPoly_le {n : ℕ} (m : ℕ)
       rw [← Finset.prod_Ico_consecutive _ (Nat.zero_le s) (hsk.trans_le hk).le,
         Nat.Ico_zero_eq_range]
       exact mul_le_mul_of_nonneg_right (prod_range_abs_sub_le_pow hk hsk z hL) hPs_pos.le
-    refine ((Polynomial.sum_mul_le_of_submultiplicative
-      norm_zero norm_add_le norm_mul_le _ _).trans <| mul_le_mul
+    refine ((sum_mul_le_of_submultiplicative norm_zero norm_add_le norm_mul_le _ _).trans <|
+      mul_le_mul
       ((show (C (secondMainCoeff m r z s) * X ^ (m + 1)).sum (fun _ a => ‖a‖) =
           ‖secondMainCoeff m r z s‖ by
         rw [Polynomial.C_mul_X_pow_eq_monomial,

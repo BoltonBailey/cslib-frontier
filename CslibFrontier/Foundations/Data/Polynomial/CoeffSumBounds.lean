@@ -28,23 +28,27 @@ coefficient-length proofs.
 
 ## Main results
 
-* `Polynomial.sum_eq_sum_range_of_natDegree_le`: rewrite the weighted sum over
+* `Cslib.ForMathlib.Polynomial.sum_eq_sum_range_of_natDegree_le`: rewrite the weighted sum over
   `Finset.range (N + 1)` for any `N ≥ p.natDegree`.
-* `Polynomial.sum_X_mul_eq`: multiplying by `X` preserves the weighted coefficient sum.
-* `Polynomial.sum_add_le_of_subadditive`: the size of `p + q` is at most the sum of the sizes.
-* `Polynomial.sum_sub_le_of_subadditive`: the size of `p - q` is at most the sum of the sizes.
-* `Polynomial.sum_mul_le_of_submultiplicative`: the size of `p * q` is at most the product of the
-  sizes.
-* `Polynomial.sum_C_mul_le_of_submultiplicative`: scaling by `C a` scales the size by at most `ν a`.
-* `Polynomial.sum_comp_le_mul_pow`: composition `p.comp q` scales the size by at most `B ^ d`
-  whenever `p.natDegree ≤ d`, `1 ≤ B`, and the size of `q` is at most `B`.
+* `Cslib.ForMathlib.Polynomial.sum_X_mul_eq`: multiplying by `X` preserves the weighted coefficient
+  sum.
+* `Cslib.ForMathlib.Polynomial.sum_add_le_of_subadditive`: the size of `p + q` is at most the sum
+  of the sizes.
+* `Cslib.ForMathlib.Polynomial.sum_sub_le_of_subadditive`: the size of `p - q` is at most the sum
+  of the sizes.
+* `Cslib.ForMathlib.Polynomial.sum_mul_le_of_submultiplicative`: the size of `p * q` is at most the
+  product of the sizes.
+* `Cslib.ForMathlib.Polynomial.sum_C_mul_le_of_submultiplicative`: scaling by `C a` scales the size
+  by at most `ν a`.
+* `Cslib.ForMathlib.Polynomial.sum_comp_le_mul_pow`: composition `p.comp q` scales the size by at
+  most `B ^ d` whenever `p.natDegree ≤ d`, `1 ≤ B`, and the size of `q` is at most `B`.
 -/
 
 public section
 
-namespace Polynomial
+open Finset _root_.Polynomial
 
-open Finset
+namespace Cslib.ForMathlib.Polynomial
 
 variable {R S : Type*} [Semiring R]
 
@@ -68,7 +72,7 @@ theorem sum_X_mul_eq [AddCommMonoid S] {ν : R → S} (h0 : ν 0 = 0) (p : R[X])
       exact (hi rfl).elim
     · rw [coeff_X_mul] at hi
       exact mem_map.mpr ⟨i, mem_support_iff.mpr hi, rfl⟩
-  rw [sum_eq_of_subset _ (fun _ => h0) hsub, sum_map, Polynomial.sum]
+  rw [sum_eq_of_subset _ (fun _ => h0) hsub, sum_map, _root_.Polynomial.sum]
   exact sum_congr rfl fun i _ => congrArg ν (coeff_X_mul p i)
 
 /-- The weighted coefficient sum of a subadditive weight is subadditive. -/
@@ -90,7 +94,7 @@ theorem sum_sub_le_of_subadditive {R : Type*} [Ring R] [AddCommMonoid S] [Partia
   rw [sub_eq_add_neg]
   refine (sum_add_le_of_subadditive h0 hadd p (-q)).trans_eq ?_
   congr 1
-  rw [sum_eq_of_subset _ (fun _ => h0) support_neg.subset, Polynomial.sum]
+  rw [sum_eq_of_subset _ (fun _ => h0) support_neg.subset, _root_.Polynomial.sum]
   exact sum_congr rfl fun i _ => by rw [coeff_neg, hneg]
 
 /-- The weighted coefficient sum of a subadditive, submultiplicative weight is
@@ -146,7 +150,7 @@ theorem sum_comp_le_mul_pow [CommSemiring S] [PartialOrder S] [IsOrderedRing S]
     | succ k ih =>
       rw [pow_succ, pow_succ]
       exact (hNmul _ _).trans (mul_le_mul_of_nonneg_right ih (hNnn q))
-  rw [comp_eq_sum_left, Polynomial.sum]
+  rw [comp_eq_sum_left, _root_.Polynomial.sum]
   refine (le_sum_of_subadditive N hN0.le hNadd _ _).trans ?_
   calc
     ∑ i ∈ p.support, N (C (p.coeff i) * q ^ i)
@@ -159,4 +163,4 @@ theorem sum_comp_le_mul_pow [CommSemiring S] [PartialOrder S] [IsOrderedRing S]
             (pow_le_pow_right₀ hB ((le_natDegree_of_mem_supp i hi).trans hdeg)))
     _ = N p * B ^ d := (sum_mul _ _ _).symm
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

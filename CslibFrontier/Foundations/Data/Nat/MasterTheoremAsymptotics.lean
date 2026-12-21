@@ -23,7 +23,7 @@ import Mathlib.Analysis.Asymptotics.Lemmas
 This module converts the explicit bounds of `CslibFrontier.Foundations.Data.Nat.MasterTheorem` into
 real powers and Mathlib's `Asymptotics.IsBigO` and `Asymptotics.IsTheta`.
 
-For upper bounds `Nat.DivideConquerBound T a b n₀ T₀ f` with `b ≥ 2`:
+For upper bounds `Cslib.ForMathlib.Nat.DivideConquerBound T a b n₀ T₀ f` with `b ≥ 2`:
 
 * `a > b ^ d` with `f n = c n ^ d`:
   `T n ≤ (T₀ + c n₀ ^ d b ^ d / (a - b ^ d)) a n ^ log_b a` for `n₀ ≥ 1` and `n ≠ 0`, and
@@ -36,9 +36,9 @@ For upper bounds `Nat.DivideConquerBound T a b n₀ T₀ f` with `b ≥ 2`:
   `∃ N, 0 < f N`, regularity already implies `f(n) = Ω(n ^ (log_b a + log_b (1 / c)))`, so no
   separate polynomial-growth hypothesis is needed.
 
-For lower bounds `Nat.DivideConquerLower` and matching recurrences `Nat.DivideConquerEq`, this
-module proves the dual `Ω` bounds (`rpow_isBigO`, `pow_mul_log_isBigO`, `isBigO_self`) and matching
-`Θ` bounds across all three cases:
+For lower bounds `Cslib.ForMathlib.Nat.DivideConquerLower` and matching recurrences
+`Cslib.ForMathlib.Nat.DivideConquerEq`, this module proves the dual `Ω` bounds (`rpow_isBigO`,
+`pow_mul_log_isBigO`, `isBigO_self`) and matching `Θ` bounds across all three cases:
 
 * Case 1 (`a > b ^ d`, `1 ≤ Tmin`, `b ≤ n₀ + 1`): `T = Θ(n ^ log_b a)` (`isTheta_rpow`).
 * Case 2 (`a = b ^ d`, `1 ≤ c`): `T = Θ(n ^ d log n)` (`isTheta_pow_mul_log`).

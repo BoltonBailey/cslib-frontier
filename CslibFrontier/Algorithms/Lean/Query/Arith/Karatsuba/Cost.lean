@@ -31,9 +31,9 @@ These counts satisfy
 * `mulCount n < n ^ 2` for `n ≥ 2`: fewer multiplications than the `n ^ 2` coefficient products
   of the schoolbook method.
 
-The multiplication bounds come from the master theorem (`Nat.DivideConquerEq`, case 1); the
-addition bound uses the sharper halving recurrence `Nat.add_mul_two_pow_clog_le_of_halving` for
-its subtracted `2 ^ ⌈log₂ n⌉` term.
+The multiplication bounds come from the master theorem (`Cslib.ForMathlib.Nat.DivideConquerEq`,
+case 1); the addition bound uses the sharper halving recurrence
+`Nat.add_mul_two_pow_clog_le_of_halving` for its subtracted `2 ^ ⌈log₂ n⌉` term.
 The query bounds are packaged as `Cslib.Query.karatsuba_upperBound` and, since every input of
 length `n` attains the exact count, `Cslib.Query.karatsuba_lowerBound`.
 
@@ -69,9 +69,7 @@ variable {α : Type}
 
 namespace Karatsuba
 
-open Cslib.ForMathlib.Nat.DivideConquerBound (le_mul_rpow)
-open Cslib.ForMathlib.Nat.DivideConquerLower (rpow_le_mul)
-open Cslib.ForMathlib.Nat.DivideConquerEq (isTheta_rpow)
+open Cslib.ForMathlib.Nat (DivideConquerEq)
 
 /-! ### The counting recurrences -/
 
@@ -174,7 +172,7 @@ theorem addCount_two_pow (k : ℕ) : 2 * addCount (2 ^ k) + 16 * 2 ^ k = 13 * 3 
 /-! ### Upper bounds -/
 
 private theorem mulCount_dcEq :
-    Nat.DivideConquerEq mulCount 3 2 1 1 1 fun n => 0 * n ^ 0 :=
+    DivideConquerEq mulCount 3 2 1 1 1 fun n => 0 * n ^ 0 :=
   ⟨⟨fun n hn => by rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp,
     fun n hn S hS => by
       rw [mulCount_of_two_le (by omega)]
@@ -253,7 +251,7 @@ theorem mulCount_lt_sq {n : ℕ} (hn : 2 ≤ n) : mulCount n < n ^ 2 := by
 theorem mulCount_le_rpow (n : ℕ) : (mulCount n : ℝ) ≤ 3 * (n : ℝ) ^ Real.logb 2 3 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [mulCount_zero, Nat.cast_zero]; positivity
-  · simpa using le_mul_rpow mulCount_dcEq.upper (by norm_num) le_rfl (by norm_num) hn.ne'
+  · simpa using mulCount_dcEq.upper.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
 
 /-- At most `27 n ^ log₂ 3` arithmetic operations in total. -/
 theorem mulCount_add_addCount_le_rpow (n : ℕ) :
@@ -268,12 +266,12 @@ theorem rpow_le_three_mul_mulCount (n : ℕ) :
     (n : ℝ) ^ Real.logb 2 3 ≤ 3 * mulCount n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · rw [Nat.cast_zero, Real.zero_rpow (Real.logb_pos one_lt_two (by norm_num)).ne']; positivity
-  · simpa using rpow_le_mul mulCount_dcEq.lower (by norm_num) (by norm_num) (by norm_num) hn
+  · simpa using mulCount_dcEq.lower.rpow_le_mul (by norm_num) (by norm_num) (by norm_num) hn
 
 /-- Karatsuba's multiplication count is `Θ(n ^ log₂ 3)`. -/
 theorem mulCount_isTheta :
     (fun n => (mulCount n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ Real.logb 2 3 :=
-  isTheta_rpow mulCount_dcEq (by norm_num) (by norm_num) le_rfl (by norm_num)
+  mulCount_dcEq.isTheta_rpow (by norm_num) (by norm_num) le_rfl (by norm_num)
 
 end Karatsuba
 

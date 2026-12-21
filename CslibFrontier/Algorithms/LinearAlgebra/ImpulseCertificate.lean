@@ -109,6 +109,7 @@ public section
 
 open Set Matrix Mathlib.Tactic.Matrix MeasureTheory
 open Cslib.ForMathlib.Matrix (IsHurwitz)
+open Cslib.ForMathlib.LTISystem (window_integral_bounds_of_tail)
 
 namespace Cslib.LinearAlgebra
 
@@ -508,9 +509,9 @@ that vanishes after time `a`, and the zero-state output `y t = ∫ s, h⁺ (t - 
 `h⁺ = (Set.Ici 0).indicator h`, every window `[a + T, a + T + W]` with `W ≥ 0` satisfies
 `(∫_{a+T}^{a+T+W} |y|)² ≤ ‖p‖₁² W tail` and `(∫_{a+T}^{a+T+W} y)² ≤ ‖p‖₁² W tail`, where
 `‖p‖₁ = ∫ s, |p s|`. With rational `‖p‖₁` and `W` the right-hand side is rational. This is
-`LTISystem.window_integral_bounds_of_tail` with the certified tail; it answers how much a pulse
-that ended at `a` can bias a gated or integrating reading taken `T` later, for a model at rest
-before the pulse and with no direct feedthrough (which `RatLTI.check` enforces). -/
+`Cslib.ForMathlib.LTISystem.window_integral_bounds_of_tail` with the certified tail; it answers how
+much a pulse that ended at `a` can bias a gated or integrating reading taken `T` later, for a model
+at rest before the pulse and with no direct feedthrough (which `RatLTI.check` enforces). -/
 theorem sq_window_integral_le_of_tailBelow {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
     {P : Matrix (Fin n) (Fin n) ℝ} {k : DecayConstants} {τ : ℚ} (h : DecayInequalities S P k τ)
     {tail T : ℚ} {N : ℕ} (hs : k.tailBelow τ tail T N = true) {p : ℝ → ℝ} {a W : ℝ}
@@ -525,7 +526,7 @@ theorem sq_window_integral_le_of_tailBelow {n : ℕ} {S : LTISystem (Fin n) (Fin
   simp only [DecayConstants.tailBelow, Bool.and_eq_true, decide_eq_true_eq] at hs'
   obtain ⟨⟨hT, htail⟩, -⟩ := hs'
   have hT' : (0 : ℝ) ≤ T := by exact_mod_cast hT
-  have hb := LTISystem.window_integral_bounds_of_tail hT'
+  have hb := window_integral_bounds_of_tail hT'
     (h.integrableOn_Ioi_and_integral_Ioi_frobeniusSq_le hT').1
     (h.integral_Ioi_frobeniusSq_le_of_tailBelow hs) hp hpa hW
   have hWt : (0 : ℝ) ≤ W * tail := mul_nonneg hW (by exact_mod_cast htail)
