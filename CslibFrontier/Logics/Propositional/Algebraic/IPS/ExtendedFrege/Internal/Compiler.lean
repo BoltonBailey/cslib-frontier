@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege.Internal.DAG
 import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # Shared-DAG compiler for Extended Frege and Frege proofs into `IPS_LIN`
@@ -31,48 +30,107 @@ variable {V R : Type*} [CommRing R]
 
 /-! ### 1. Variable environment and simultaneous `truthPoly` / Booleanity DAG synthesis -/
 
+private theorem Build.mono {m : ℕ} {S T : Set (MvPolynomial (V ⊕ Fin m) R)} (hST : S ⊆ T)
+    {P : MvPolynomial (V ⊕ Fin m) R} {k : ℕ} (h : Build S P k) : Build T P k :=
+  match h with
+  | .mem hp => .mem (hST hp)
+  | .input u => .input u
+  | .const a => .const a
+  | .add h₁ h₂ => (h₁.mono hST).add (h₂.mono hST)
+  | .mul h₁ h₂ => (h₁.mono hST).mul (h₂.mono hST)
+  | .let_ h₁ h₂ =>
+    (h₁.mono hST).let_
+      (h₂.mono fun _ (h : _ ∈ insert _ S) => h.elim Or.inl fun hx => Or.inr (hST hx))
+
+private structure PureB {m : ℕ} (st : DAGState V R m) (boundDeg : Bool)
+    (p : MvPolynomial V R) (k d : ℕ) where
+  build : Build {Q | st.Has Q} (rename Sum.inl p) k
+  deg : boundDeg = true → p.totalDegree ≤ d
+
+private theorem PureB.mono {m : ℕ} {s t : DAGState V R m} {boundDeg : Bool}
+    {p : MvPolynomial V R} {k d : ℕ} (e : s.Extends t) (a : PureB s boundDeg p k d) :
+    PureB t boundDeg p k d :=
+  ⟨a.build.mono fun _ => e _, a.deg⟩
+
+private theorem PureB.oneSub {m : ℕ} {st : DAGState V R m} {boundDeg : Bool}
+    {p : MvPolynomial V R} {k d : ℕ} (a : PureB st boundDeg p k d) :
+    PureB st boundDeg (1 - p) (k + 4) d :=
+  ⟨rename_one_sub p ▸ Build.oneSub a.build, fun h => by total_degree [a.deg h]⟩
+
+private theorem PureB.mul {m : ℕ} {st : DAGState V R m} {boundDeg : Bool}
+    {p q : MvPolynomial V R} {kp kq dp dq : ℕ}
+    (a : PureB st boundDeg p kp dp) (b : PureB st boundDeg q kq dq) :
+    PureB st boundDeg (p * q) (kp + kq + 1) (dp + dq) :=
+  ⟨(map_mul (rename Sum.inl) p q).symm ▸ a.build.mul b.build,
+    fun h => by total_degree [a.deg h, b.deg h]⟩
+
+private structure LinB (F : List (MvPolynomial V R)) (st : DAGState V R F.length)
+    (boundDeg : Bool) (v : MvPolynomial V R) (k d : ℕ) where
+  poly : MvPolynomial (V ⊕ Fin F.length) R
+  build : Build {Q | st.Has Q} poly k
+  lin : IPS.IsLinearInAxioms poly
+  subst : IPS.substAxioms F poly = v
+  deg : boundDeg = true → poly.totalDegree ≤ d
+
+private noncomputable def LinB.mono {F : List (MvPolynomial V R)} {s t : DAGState V R F.length}
+    {boundDeg : Bool} {v : MvPolynomial V R} {k d : ℕ} (e : s.Extends t)
+    (a : LinB F s boundDeg v k d) : LinB F t boundDeg v k d :=
+  ⟨a.poly, a.build.mono fun _ => e _, a.lin, a.subst, a.deg⟩
+
+private noncomputable def PureB.mulLin {F : List (MvPolynomial V R)} {st : DAGState V R F.length}
+    {boundDeg : Bool} {p v : MvPolynomial V R} {kp kv dp dv : ℕ}
+    (a : PureB st boundDeg p kp dp) (b : LinB F st boundDeg v kv dv) :
+    LinB F st boundDeg (p * v) (kp + kv + 1) (dp + dv) :=
+  ⟨rename Sum.inl p * b.poly, a.build.mul b.build, b.lin.rename_inl_mul p,
+    by rw [substAxioms_mul, substAxioms_rename_inl, b.subst],
+    fun h => by total_degree [a.deg h, b.deg h]⟩
+
+private noncomputable def LinB.add {F : List (MvPolynomial V R)} {st : DAGState V R F.length}
+    {boundDeg : Bool} {v₁ v₂ : MvPolynomial V R} {k₁ k₂ d₁ d₂ : ℕ}
+    (a : LinB F st boundDeg v₁ k₁ d₁) (b : LinB F st boundDeg v₂ k₂ d₂) :
+    LinB F st boundDeg (v₁ + v₂) (k₁ + k₂ + 1) (max d₁ d₂) :=
+  ⟨a.poly + b.poly, a.build.add b.build, a.lin.add b.lin,
+    by rw [substAxioms_add, a.subst, b.subst],
+    fun h => by total_degree [a.deg h, b.deg h]⟩
+
 private def EnvOK {F : List (MvPolynomial V R)} (boundDeg : Bool)
     (st : DAGState V R F.length) (ρ : V → MvPolynomial V R) (dom : Set V) : Prop :=
   ∀ u ∈ dom,
-    st.Has (rename Sum.inl (ρ u)) ∧
-    ∃ B : MvPolynomial (V ⊕ Fin F.length) R,
-      st.Has B ∧ IPS.IsLinearInAxioms B ∧
-      IPS.substAxioms F B = ρ u * (1 - ρ u) ∧
-      (boundDeg = true → (ρ u).totalDegree ≤ 1 ∧ B.totalDegree ≤ 1)
+    PureB st boundDeg (ρ u) 0 1 ∧ Nonempty (LinB F st boundDeg (ρ u * (1 - ρ u)) 0 1)
 
 private theorem envOK_mono {F : List (MvPolynomial V R)} {boundDeg : Bool}
     {s t : DAGState V R F.length} (e : s.Extends t) {ρ : V → MvPolynomial V R} {dom : Set V}
-    (h : EnvOK boundDeg s ρ dom) : EnvOK boundDeg t ρ dom := by
-  intro u hu
-  obtain ⟨hv, B, hB, hlin, hsub, hdeg⟩ := h u hu
-  exact ⟨e _ hv, B, e _ hB, hlin, hsub, hdeg⟩
+    (h : EnvOK boundDeg s ρ dom) : EnvOK boundDeg t ρ dom := fun u hu =>
+  let ⟨hp, ⟨hl⟩⟩ := h u hu
+  ⟨hp.mono e, ⟨hl.mono e⟩⟩
 
-private theorem maybeOneSub {m : ℕ} (st : DAGState V R m) (flip : Bool)
-    {p : MvPolynomial V R} (hp : st.Has (rename Sum.inl p)) :
-    ∃ st' : DAGState V R m, st.Extends st' ∧
-      st'.nodes ≤ st.nodes + (if flip then 4 else 0) ∧
-      st'.Has (rename Sum.inl (if flip then 1 - p else p)) := by
-  cases flip with
-  | false => exact ⟨st, .refl st, by simp, hp⟩
+private theorem dom_step {dom dom₁ dom₂ : Set V} {S₁ S₂ T : List V}
+    (h₁ : ∀ u ∈ dom₁, u ∈ dom ∨ u ∈ S₁) (h₂ : ∀ u ∈ dom₂, u ∈ dom₁ ∨ u ∈ S₂)
+    (hS₁ : ∀ u ∈ S₁, u ∈ T) (hS₂ : ∀ u ∈ S₂, u ∈ T) :
+    ∀ u ∈ dom₂, u ∈ dom ∨ u ∈ T := fun u hu =>
+  (h₂ u hu).elim (fun h => (h₁ u h).imp_right (hS₁ u)) (Or.inr ∘ hS₂ u)
+
+private theorem maybeOneSub {m : ℕ} {st : DAGState V R m} {boundDeg : Bool}
+    {p : MvPolynomial V R} {k d : ℕ} (flip : Bool) (hp : PureB st boundDeg p k d) :
+    ∃ st' : DAGState V R m, st.Extends st' ∧ st'.nodes ≤ st.nodes + k + 4 ∧
+      PureB st' boundDeg (if flip then 1 - p else p) 0 d :=
+  match flip with
+  | false => hp.build.run.elim fun st' ⟨e, hn, hw⟩ => ⟨st', e, by omega, ⟨.mem hw, hp.deg⟩⟩
   | true =>
-    obtain ⟨st', e, hn, hw⟩ := (Build.oneSub (.mem hp)).run
-    exact ⟨st', e, hn, by simpa only [rename_one_sub, ↓reduceIte] using hw⟩
+    hp.oneSub.build.run.elim fun st' ⟨e, hn, hw⟩ => ⟨st', e, by omega, ⟨.mem hw, hp.oneSub.deg⟩⟩
 
 private def PropCompiled [DecidableEq V] (φ : CNF V) (F : List (MvPolynomial V R))
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
     (dom : Set V) (ψ : Proposition V) : Prop :=
-  ∃ (st' : DAGState V R F.length) (dom' : Set V) (B : MvPolynomial (V ⊕ Fin F.length) R),
+  ∃ (st' : DAGState V R F.length) (dom' : Set V),
     st.Extends st' ∧
     st'.nodes ≤ st.nodes + 17 * ψ.size ∧
     EnvOK boundDeg st' ρ dom' ∧
     (∀ u ∈ dom', u ∈ dom ∨ u ∈ ψ.atoms) ∧
     (∀ u ∉ dom', ρ u = if u ∈ φ.vars then X u else 0) ∧
-    st'.Has (rename Sum.inl (aeval ρ (ψ.truthPoly R))) ∧
-    st'.Has B ∧
-    IPS.IsLinearInAxioms B ∧
-    IPS.substAxioms F B = aeval ρ (ψ.truthPoly R) * (1 - aeval ρ (ψ.truthPoly R)) ∧
-    (boundDeg = true →
-      (aeval ρ (ψ.truthPoly R)).totalDegree ≤ ψ.size ∧ B.totalDegree ≤ 2 * ψ.size)
+    PureB st' boundDeg (aeval ρ (ψ.truthPoly R)) 0 ψ.size ∧
+    Nonempty (LinB F st' boundDeg
+      (aeval ρ (ψ.truthPoly R) * (1 - aeval ρ (ψ.truthPoly R))) 0 (2 * ψ.size))
 
 private theorem compileProp_atom [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -80,51 +138,39 @@ private theorem compileProp_atom [DecidableEq V] {φ : CNF V} {F : List (MvPolyn
     (dom : Set V) (henv : EnvOK boundDeg st ρ dom)
     (hunbound : ∀ u ∉ dom, ρ u = if u ∈ φ.vars then X u else 0) (v : V) :
     PropCompiled φ F boundDeg st ρ dom (.atom v) := by
+  have pack {st' dom'} (e : st.Extends st') (hn : st'.nodes ≤ st.nodes + 17)
+      (he : EnvOK boundDeg st' ρ dom') (hd : ∀ u ∈ dom', u ∈ dom ∨ u = v)
+      (hu : ∀ u ∉ dom', ρ u = if u ∈ φ.vars then X u else 0) (hv : v ∈ dom') :
+      PropCompiled φ F boundDeg st ρ dom (.atom v) :=
+    let ⟨hp, ⟨hl⟩⟩ := he v hv
+    ⟨st', dom', e, hn, he,
+      fun u hu' => (hd u hu').imp_right fun h => by simp [Proposition.atoms, h],
+      hu, by simpa [Proposition.size] using hp,
+      ⟨⟨hl.poly, hl.build, hl.lin, by simpa using hl.subst,
+        fun hb => (hl.deg hb).trans (by simp [Proposition.size])⟩⟩⟩
   by_cases hmem : v ∈ dom
-  · obtain ⟨hv, B, hB, hbl, hbs, hbd⟩ := henv v hmem
-    refine ⟨st, dom, B, .refl st, by simp [Proposition.size], henv, fun _ h => Or.inl h,
-      hunbound, by simpa using hv, hB, hbl, by simpa using hbs, fun hb => ?_⟩
-    obtain ⟨hd1, hd2⟩ := hbd hb
-    simp only [Proposition.truthPoly_atom, aeval_X, Proposition.size]
-    exact ⟨hd1, hd2.trans (by omega)⟩
-  · have hdom_ins : ∀ u ∈ insert v dom, u ∈ dom ∨ u ∈ (Proposition.atom v).atoms := fun u hu =>
-      hu.elim (fun h => Or.inr (by simp [Proposition.atoms, h])) Or.inl
-    have hub_ins : ∀ u ∉ insert v dom, ρ u = if u ∈ φ.vars then X u else 0 := fun u hu =>
-      hunbound u fun h => hu (Set.mem_insert_of_mem _ h)
+  · exact pack (.refl st) (by omega) henv (fun _ => Or.inl) hunbound hmem
+  · suffices ∃ st' : DAGState V R F.length, st.Extends st' ∧ st'.nodes ≤ st.nodes + 17 ∧
+        PureB st' boundDeg (ρ v) 0 1 ∧ Nonempty (LinB F st' boundDeg (ρ v * (1 - ρ v)) 0 1) from
+      this.elim fun st' ⟨e, hn, hpv, ⟨hlv⟩⟩ => pack (dom' := insert v dom) e hn
+        (fun u hu => hu.elim (fun h => h ▸ ⟨hpv, ⟨hlv⟩⟩) (envOK_mono e henv u))
+        (fun _ => Or.symm)
+        (fun u hu => hunbound u fun h => hu (Set.mem_insert_of_mem _ h)) (Set.mem_insert v dom)
     by_cases hv : v ∈ φ.vars
     · have hρv : ρ v = X v := by simpa [hv] using hunbound v hmem
       obtain ⟨idx, hidx⟩ := List.mem_iff_get.1 (hboolF v hv)
       obtain ⟨st₁, e₁, hn₁, hw₁⟩ := (Build.input (Sum.inl v)).run (st := st)
       obtain ⟨st₂, e₂, hn₂, hw₂⟩ := (Build.input (Sum.inr idx)).neg.run (st := st₁)
-      have hval : st₂.Has (rename Sum.inl (ρ v)) := by simpa [hρv, rename_X] using e₂ _ hw₁
-      have hbsub : IPS.substAxioms F (-X (Sum.inr idx)) = ρ v * (1 - ρ v) := by
-        rw [hρv, substAxioms_neg, IPS.substAxioms_X_inr, hidx, boolAxiom]
-        ring
-      have hbd : (ρ v).totalDegree ≤ 1 ∧
-          (-X (Sum.inr idx) : MvPolynomial (V ⊕ Fin F.length) R).totalDegree ≤ 1 :=
-        ⟨by total_degree [hρv], by total_degree⟩
-      refine ⟨st₂, insert v dom, -X (Sum.inr idx), e₁.trans e₂,
-        (hn₂.trans (Nat.add_le_add_right hn₁ _)).trans
-          (by simp [Proposition.size, Nat.add_assoc]),
-        fun u hu => hu.elim
-          (fun h => h ▸ ⟨hval, _, hw₂, isLinearInAxioms_neg (IPS.isLinearInAxioms_X_inr idx),
-            hbsub, fun _ => hbd⟩)
-          (envOK_mono (e₁.trans e₂) henv u),
-        hdom_ins, hub_ins, by simpa using hval, hw₂,
-        isLinearInAxioms_neg (IPS.isLinearInAxioms_X_inr idx), by simpa using hbsub, fun _ => ?_⟩
-      simp only [Proposition.truthPoly_atom, aeval_X, Proposition.size]
-      exact ⟨hbd.1, hbd.2.trans (by omega)⟩
+      exact ⟨st₂, e₁.trans e₂, by omega,
+        ⟨.mem (by simpa [hρv, rename_X] using e₂ _ hw₁), fun _ => by total_degree [hρv]⟩,
+        ⟨⟨-X (Sum.inr idx), .mem hw₂, isLinearInAxioms_neg (IPS.isLinearInAxioms_X_inr idx), by
+          rw [hρv, substAxioms_neg, IPS.substAxioms_X_inr, hidx, boolAxiom]
+          ring, fun _ => by total_degree⟩⟩⟩
     · have hρv : ρ v = 0 := by simpa [hv] using hunbound v hmem
       obtain ⟨st₁, e₁, hn₁, hw₁⟩ := (Build.const (0 : R)).run (st := st)
-      have h0 : st₁.Has 0 := by simpa using hw₁
-      exact ⟨st₁, insert v dom, 0, e₁,
-        hn₁.trans (Nat.add_le_add_left (by simp [Proposition.size]) _),
-        fun u hu => hu.elim
-          (fun h => h ▸ ⟨by simpa [hρv] using h0, 0, h0, by simp,
-            by simp [hρv, IPS.substAxioms], fun _ => by simp [hρv]⟩)
-          (envOK_mono e₁ henv u),
-        hdom_ins, hub_ins, by simpa [hρv] using h0, h0, by simp, by simp [hρv, IPS.substAxioms],
-        fun _ => by simp [hρv]⟩
+      rw [map_zero] at hw₁
+      exact ⟨st₁, e₁, by omega, ⟨.mem (by simpa [hρv] using hw₁), fun _ => by simp [hρv]⟩,
+        ⟨⟨0, .mem hw₁, by simp, by simp [hρv, IPS.substAxioms], fun _ => by simp⟩⟩⟩
 
 private theorem compileProp_bin [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     {boundDeg : Bool} {st : DAGState V R F.length} {ρ : V → MvPolynomial V R}
@@ -139,49 +185,28 @@ private theorem compileProp_bin [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
       (∀ u ∉ dom₁, ρ u = if u ∈ φ.vars then X u else 0) →
       PropCompiled φ F boundDeg st₁ ρ dom₁ B) :
     PropCompiled φ F boundDeg st ρ dom ψ := by
-  obtain ⟨st₁, dom₁, BA, e₁, hn₁, he₁, hd₁, hub₁, hvalA, hBA, hblinA, hbsubA, hbdA⟩ := hA
-  obtain ⟨st₂, dom₂, BB, e₂, hn₂, he₂, hd₂, hub₂, hvalB, hBB, hblinB, hbsubB, hbdB⟩ :=
-    hB st₁ dom₁ he₁ hub₁
-  set a : MvPolynomial V R := aeval ρ (A.truthPoly R)
-  set b : MvPolynomial V R := aeval ρ (B.truthPoly R)
-  set a_c : MvPolynomial V R := if flipA then 1 - a else a
-  set b_c : MvPolynomial V R := if flipB then 1 - b else b
-  obtain ⟨st₃, e₃, hn₃, ha₀⟩ := maybeOneSub st₂ flipA (e₂ _ hvalA)
-  obtain ⟨st₄, e₄, hn₄, hb₀⟩ := maybeOneSub st₃ flipB (e₃ _ hvalB)
-  obtain ⟨st₅, e₅, hn₅, hprod⟩ := ((Build.mem (e₄ _ ha₀)).mul (.mem hb₀)).run
-  obtain ⟨st₆, e₆, hn₆, hval⟩ := maybeOneSub st₅ flipOut (by simpa only [← map_mul] using hprod)
-  let e₂₆ : st₂.Extends st₆ := ((e₃.trans e₄).trans e₅).trans e₆
-  let e₄₆ : st₄.Extends st₆ := e₅.trans e₆
-  let Bψ : MvPolynomial (V ⊕ Fin F.length) R :=
-    (rename Sum.inl b_c * rename Sum.inl b_c) * BA + rename Sum.inl a_c * BB
-  obtain ⟨st₇, e₇, hn₇, hBψ⟩ :=
-    ((((Build.mem (e₄₆ _ hb₀)).mul (.mem (e₄₆ _ hb₀))).mul
-      (.mem (e₂₆ _ (e₂ _ hBA)))).add
-      ((Build.mem (e₄₆ _ (e₄ _ ha₀))).mul (.mem (e₂₆ _ hBB)))).run
-  have hval_eq : aeval ρ (ψ.truthPoly R) = if flipOut then 1 - a_c * b_c else a_c * b_c := by
-    rw [htruth]
-    cases flipA <;> cases flipB <;> cases flipOut <;> simp [a, b, a_c, b_c]
-  refine ⟨st₇, dom₂, Bψ, (e₁.trans e₂).trans (e₂₆.trans e₇), ?_,
-    envOK_mono (e₂₆.trans e₇) he₂, fun u hu => ?_, hub₂, hval_eq ▸ e₇ _ hval, hBψ,
-    by simpa only [Bψ, ← map_mul] using (hblinA.rename_inl_mul _).add (hblinB.rename_inl_mul _),
-    ?_, fun hb => ?_⟩
-  · cases flipA <;> cases flipB <;> cases flipOut <;>
-      simp only [↓reduceIte, Bool.false_eq_true] at hn₃ hn₄ hn₆ <;> omega
-  · rcases hd₂ u hu with h1 | h2
-    · exact (hd₁ u h1).imp_right fun h => by simp [hatoms, h]
-    · exact Or.inr (by simp [hatoms, h2])
-  · rw [hval_eq]
-    simp only [Bψ, ← map_mul, substAxioms_add, substAxioms_mul, substAxioms_rename_inl,
-      hbsubA, hbsubB]
-    cases flipA <;> cases flipB <;> cases flipOut <;>
-      simp only [a_c, b_c, ↓reduceIte, Bool.false_eq_true] <;> ring
-  · have ha_deg : a_c.totalDegree ≤ A.size := by cases flipA <;> total_degree [hbdA hb]
-    have hb_deg : b_c.totalDegree ≤ B.size := by cases flipB <;> total_degree [hbdB hb]
-    refine ⟨?_, ?_⟩
-    · rw [hval_eq, hsize]
-      cases flipOut <;> total_degree [ha_deg, hb_deg]
-    · rw [hsize]
-      total_degree [ha_deg, hb_deg, hbdA hb, hbdB hb]
+  obtain ⟨st₁, dom₁, e₁, hn₁, he₁, hd₁, hub₁, pA, ⟨lA⟩⟩ := hA
+  obtain ⟨st₂, dom₂, e₂, hn₂, he₂, hd₂, hub₂, pB, ⟨lB⟩⟩ := hB st₁ dom₁ he₁ hub₁
+  obtain ⟨st₃, e₃, hn₃, pA'⟩ := maybeOneSub flipA (pA.mono e₂)
+  obtain ⟨st₄, e₄, hn₄, pB'⟩ := maybeOneSub flipB (pB.mono e₃)
+  obtain ⟨st₅, e₅, hn₅, pOut⟩ := maybeOneSub flipOut ((pA'.mono e₄).mul pB')
+  let e₂₅ := (e₃.trans e₄).trans e₅
+  let L := (((pB'.mono e₅).mul (pB'.mono e₅)).mulLin (lA.mono (e₂.trans e₂₅))).add
+    ((pA'.mono (e₄.trans e₅)).mulLin (lB.mono e₂₅))
+  obtain ⟨st₆, e₆, hn₆, hBψ⟩ := L.build.run
+  have hval_eq : aeval ρ (ψ.truthPoly R) =
+      let a := if flipA then 1 - aeval ρ (A.truthPoly R) else aeval ρ (A.truthPoly R)
+      let b := if flipB then 1 - aeval ρ (B.truthPoly R) else aeval ρ (B.truthPoly R)
+      if flipOut then 1 - a * b else a * b := by
+    cases flipA <;> cases flipB <;> cases flipOut <;> simp [htruth]
+  refine ⟨st₆, dom₂, (e₁.trans e₂).trans (e₂₅.trans e₆), by omega, envOK_mono (e₂₅.trans e₆) he₂,
+    dom_step hd₁ hd₂ (fun _ h => hatoms ▸ List.mem_append_left _ h)
+      (fun _ h => hatoms ▸ List.mem_append_right _ h), hub₂,
+    hval_eq ▸ ⟨(pOut.mono e₆).build, fun hb => (pOut.deg hb).trans (by omega)⟩,
+    ⟨⟨L.poly, .mem hBψ, L.lin, L.subst.trans ?_, fun hb => (L.deg hb).trans (by omega)⟩⟩⟩
+  rw [hval_eq]
+  cases flipA <;> cases flipB <;> cases flipOut <;>
+    simp only [↓reduceIte, Bool.false_eq_true] <;> ring
 
 private theorem compileProp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -193,65 +218,15 @@ private theorem compileProp [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial
   | atom v => exact compileProp_atom hboolF boundDeg st ρ dom henv hunbound v
   | falsum =>
     obtain ⟨st₁, e₁, hn₁, hw₁⟩ := (Build.const (0 : R)).run (st := st)
-    have h0 : st₁.Has 0 := by simpa using hw₁
-    exact ⟨st₁, dom, 0, e₁, hn₁.trans (Nat.add_le_add_left (by simp [Proposition.size]) _),
-      envOK_mono e₁ henv, fun _ h => Or.inl h, hunbound, by simpa using h0, h0, by simp,
-      by simp [IPS.substAxioms], fun _ => by simp⟩
-  | and A B ihA ihB =>
-    exact compileProp_bin false false false rfl rfl rfl (ihA st dom henv hunbound) ihB
-  | or A B ihA ihB =>
-    exact compileProp_bin true true true rfl rfl rfl (ihA st dom henv hunbound) ihB
-  | imp A B ihA ihB =>
-    exact compileProp_bin false true true rfl rfl rfl (ihA st dom henv hunbound) ihB
+    rw [map_zero] at hw₁
+    exact ⟨st₁, dom, e₁, hn₁.trans (by simp [Proposition.size]), envOK_mono e₁ henv,
+      fun _ => Or.inl, hunbound, ⟨.mem (by simpa using hw₁), fun _ => by simp⟩,
+      ⟨⟨0, .mem hw₁, by simp, by simp [IPS.substAxioms], fun _ => by simp⟩⟩⟩
+  | and _ _ hA hB => exact compileProp_bin false false false rfl rfl rfl (hA _ _ henv hunbound) hB
+  | or _ _ hA hB => exact compileProp_bin true true true rfl rfl rfl (hA _ _ henv hunbound) hB
+  | imp _ _ hA hB => exact compileProp_bin false true true rfl rfl rfl (hA _ _ henv hunbound) hB
 
 /-! ### 2. Compilation of all 9 `Frege.IsAxiom` schemas -/
-
-private theorem buildAxiomS {m : ℕ} {S : Set (MvPolynomial (V ⊕ Fin m) R)}
-    {a b c : MvPolynomial V R} {ba bb bc : MvPolynomial (V ⊕ Fin m) R}
-    (ha : rename Sum.inl a ∈ S) (hb : rename Sum.inl b ∈ S) (hc : rename Sum.inl c ∈ S)
-    (hba : ba ∈ S) (hbb : bb ∈ S) (hbc : bc ∈ S) :
-    Build S
-      (rename Sum.inl ((1 - (a * b) * (1 - c)) * (1 - c) * (1 - b)) * ba +
-        rename Sum.inl ((1 - c) * (1 - c)) *
-          (rename Sum.inl (b * b) * ba + rename Sum.inl a * bb) +
-        rename Sum.inl (a * b) * bc) 26 := by
-  simp only [map_mul, map_sub, map_one]
-  refine (Build.oneSub (.mem hc)).let_ (k₂ := 22) ?_
-  refine ((Build.mem (Set.mem_insert_of_mem _ ha)).mul
-    (.mem (Set.mem_insert_of_mem _ hb))).let_ (k₂ := 21) ?_
-  let S' := insert (rename Sum.inl a * rename Sum.inl b) (insert (1 - rename Sum.inl c) S)
-  have m {P} (h : P ∈ S) : P ∈ S' := by simp [S', h]
-  have h1c : 1 - rename Sum.inl c ∈ S' := by simp [S']
-  have hab : rename Sum.inl a * rename Sum.inl b ∈ S' := by simp [S']
-  exact ((((((Build.oneSub ((Build.mem hab).mul (.mem h1c))).mul (.mem h1c)).mul
-    (Build.oneSub (.mem (m hb)))).mul (.mem (m hba))).add
-    (((Build.mem h1c).mul (.mem h1c)).mul
-      ((((Build.mem (m hb)).mul (.mem (m hb))).mul (.mem (m hba))).add
-        ((Build.mem (m ha)).mul (.mem (m hbb)))))).add
-    ((Build.mem hab).mul (.mem (m hbc))))
-
-private theorem buildAxiomOrElim {m : ℕ} {S : Set (MvPolynomial (V ⊕ Fin m) R)}
-    {a b c : MvPolynomial V R} {ba bb bc : MvPolynomial (V ⊕ Fin m) R}
-    (ha : rename Sum.inl a ∈ S) (hb : rename Sum.inl b ∈ S) (hc : rename Sum.inl c ∈ S)
-    (hba : ba ∈ S) (hbb : bb ∈ S) (hbc : bc ∈ S) :
-    Build S
-      (rename Sum.inl (1 - b * (1 - c)) *
-          (rename Sum.inl ((1 - c) * (1 - c)) * ba + rename Sum.inl a * bc) +
-        rename Sum.inl ((1 - a * (1 - c)) * (1 - a)) *
-          (rename Sum.inl ((1 - c) * (1 - c)) * bb + rename Sum.inl b * bc)) 29 := by
-  simp only [map_mul, map_sub, map_one]
-  refine (Build.oneSub (.mem hc)).let_ (k₂ := 25) ?_
-  refine ((Build.mem (Set.mem_insert (1 - rename Sum.inl c) S)).mul
-    (.mem (Set.mem_insert (1 - rename Sum.inl c) S))).let_ (k₂ := 24) ?_
-  let S' :=
-    insert ((1 - rename Sum.inl c) * (1 - rename Sum.inl c)) (insert (1 - rename Sum.inl c) S)
-  have m {P} (h : P ∈ S) : P ∈ S' := by simp [S', h]
-  have h1c : 1 - rename Sum.inl c ∈ S' := by simp [S']
-  have h1c2 : (1 - rename Sum.inl c) * (1 - rename Sum.inl c) ∈ S' := by simp [S']
-  exact ((Build.oneSub ((Build.mem (m hb)).mul (.mem h1c))).mul
-    (((Build.mem h1c2).mul (.mem (m hba))).add ((Build.mem (m ha)).mul (.mem (m hbc))))).add
-    (((Build.oneSub ((Build.mem (m ha)).mul (.mem h1c))).mul (Build.oneSub (.mem (m ha)))).mul
-      (((Build.mem h1c2).mul (.mem (m hbb))).add ((Build.mem (m hb)).mul (.mem (m hbc)))))
 
 private def AxiomCompiled [DecidableEq V] (φ : CNF V) (F : List (MvPolynomial V R))
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
@@ -267,148 +242,73 @@ private def AxiomCompiled [DecidableEq V] (φ : CNF V) (F : List (MvPolynomial V
     IPS.substAxioms F Q = aeval ρ (ψ.falsityPoly R) ∧
     (boundDeg = true → Q.totalDegree ≤ ψ.size)
 
-private theorem compileAxiom_binMul [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
-    (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
-    (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
-    (dom : Set V) (henv : EnvOK boundDeg st ρ dom)
-    (hunbound : ∀ u ∉ dom, ρ u = if u ∈ φ.vars then X u else 0)
-    (A B ψ : Frege.Formula V) (negateVal : Bool)
-    (hvarsA : ∀ u ∈ A.atoms, u ∈ ψ.atoms) (hvarsB : ∀ u ∈ B.atoms, u ∈ ψ.atoms)
-    (hdeg : 2 * A.size + B.size ≤ ψ.size)
-    (hpoly : ψ.falsityPoly R =
-      cond negateVal (1 - B.truthPoly R) (B.truthPoly R) *
-        (A.truthPoly R * (1 - A.truthPoly R))) :
-    AxiomCompiled φ F boundDeg st ρ dom ψ := by
-  have hApos := Frege.Formula.one_le_size A
-  obtain ⟨st₁, dom₁, BA, e₁, hn₁, he₁, hd₁, hu₁, _, hBA, hlA, hsA, hbdA⟩ :=
-    compileProp hboolF boundDeg st ρ dom henv hunbound A
-  obtain ⟨st₂, dom₂, _, e₂, hn₂, he₂, hd₂, hu₂, hvB, _, _, _, hbdB⟩ :=
-    compileProp hboolF boundDeg st₁ ρ dom₁ he₁ hu₁ B
-  obtain ⟨st₃, e₃, hn₃, hb₀⟩ := maybeOneSub st₂ negateVal hvB
-  obtain ⟨st₄, e₄, hn₄, hQ⟩ := ((Build.mem hb₀).mul (.mem (e₃ _ (e₂ _ hBA)))).run
-  refine ⟨st₄, dom₂, _, (e₁.trans e₂).trans (e₃.trans e₄),
-    by cases negateVal <;> simp only [↓reduceIte, Bool.false_eq_true] at hn₃ <;> omega,
-    envOK_mono (e₃.trans e₄) he₂,
-    fun u hu => (hd₂ u hu).elim (fun h => (hd₁ u h).imp_right (hvarsA u)) (Or.inr ∘ hvarsB u),
-    hu₂, hQ, hlA.rename_inl_mul _, ?_, fun hb => ?_⟩
-  · rw [substAxioms_mul, substAxioms_rename_inl, hsA, hpoly]
-    cases negateVal <;> simp
-  · cases negateVal <;> total_degree [hbdA hb, hbdB hb]
+private theorem axiomCompiled_of_linB [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
+    {boundDeg : Bool} {st st₁ : DAGState V R F.length} {ρ : V → MvPolynomial V R}
+    {dom dom₁ : Set V} {ψ : Frege.Formula V} {v : MvPolynomial V R} {k d : ℕ}
+    (e : st.Extends st₁) (hn : st₁.nodes + k ≤ st.nodes + 17 * ψ.size)
+    (he : EnvOK boundDeg st₁ ρ dom₁) (hdom : ∀ u ∈ dom₁, u ∈ dom ∨ u ∈ ψ.atoms)
+    (hub : ∀ u ∉ dom₁, ρ u = if u ∈ φ.vars then X u else 0)
+    (L : LinB F st₁ boundDeg v k d) (hval : v = aeval ρ (ψ.falsityPoly R))
+    (hdeg : d ≤ ψ.size) : AxiomCompiled φ F boundDeg st ρ dom ψ :=
+  let ⟨st₂, e₂, hn₂, hQ⟩ := L.build.run
+  ⟨st₂, dom₁, L.poly, e.trans e₂, by omega, envOK_mono e₂ he, hdom, hub, hQ, L.lin,
+    L.subst.trans hval, fun h => (L.deg h).trans hdeg⟩
 
-private theorem compileAxiom_andIntro [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
+private theorem compileAxiom_bin [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
     (dom : Set V) (henv : EnvOK boundDeg st ρ dom)
     (hunbound : ∀ u ∉ dom, ρ u = if u ∈ φ.vars then X u else 0)
-    (A B : Frege.Formula V) :
-    AxiomCompiled φ F boundDeg st ρ dom
-      (Frege.Formula.imp A (Frege.Formula.imp B (.and A B))) := by
-  obtain ⟨st₁, dom₁, BA, e₁, hn₁, he₁, hd₁, hu₁, hvA, hBA, hlA, hsA, hbdA⟩ :=
-    compileProp hboolF boundDeg st ρ dom henv hunbound A
-  obtain ⟨st₂, dom₂, BB, e₂, hn₂, he₂, hd₂, hu₂, hvB, hBB, hlB, hsB, hbdB⟩ :=
-    compileProp hboolF boundDeg st₁ ρ dom₁ he₁ hu₁ B
-  obtain ⟨st₃, e₃, hn₃, hQ⟩ :=
-    ((((Build.mem hvB).mul (.mem hvB)).mul (.mem (e₂ _ hBA))).add
-      ((Build.mem (e₂ _ hvA)).mul (.mem hBB))).run
-  refine ⟨st₃, dom₂, _, (e₁.trans e₂).trans e₃, ?_, envOK_mono e₃ he₂,
-    fun u hu => (hd₂ u hu).elim
-      (fun h => (hd₁ u h).imp_right fun h' => by simp [Proposition.atoms, h'])
-      (fun h => Or.inr (by simp [Proposition.atoms, h])),
-    hu₂, hQ, ?_, ?_, fun hb => by total_degree [Proposition.size, hbdA hb, hbdB hb]⟩
-  · simp only [Proposition.size]
-    omega
-  · simpa only [← map_mul] using (hlA.rename_inl_mul _).add (hlB.rename_inl_mul _)
-  · simp only [substAxioms_add, substAxioms_mul, substAxioms_rename_inl, hsA, hsB,
-      Proposition.falsityPoly, Proposition.truthPoly, map_sub, map_one, map_mul]
-    ring
+    (A B ψ : Frege.Formula V) {v : MvPolynomial V R} {k d : ℕ}
+    (mk : ∀ {st'}, PureB st' boundDeg (aeval ρ (A.truthPoly R)) 0 A.size →
+      PureB st' boundDeg (aeval ρ (B.truthPoly R)) 0 B.size →
+      LinB F st' boundDeg (aeval ρ (A.truthPoly R) * (1 - aeval ρ (A.truthPoly R))) 0
+        (2 * A.size) →
+      LinB F st' boundDeg (aeval ρ (B.truthPoly R) * (1 - aeval ρ (B.truthPoly R))) 0
+        (2 * B.size) →
+      LinB F st' boundDeg v k d)
+    (hvarsA : ∀ u ∈ A.atoms, u ∈ ψ.atoms) (hvarsB : ∀ u ∈ B.atoms, u ∈ ψ.atoms)
+    (hk : 17 * A.size + 17 * B.size + k ≤ 17 * ψ.size)
+    (hval : v = aeval ρ (ψ.falsityPoly R)) (hdeg : d ≤ ψ.size) :
+    AxiomCompiled φ F boundDeg st ρ dom ψ :=
+  (compileProp hboolF boundDeg st ρ dom henv hunbound A).elim
+    fun _ ⟨_, e₁, hn₁, he₁, hd₁, hu₁, pA, ⟨lA⟩⟩ =>
+      (compileProp hboolF boundDeg _ ρ _ he₁ hu₁ B).elim
+        fun _ ⟨_, e₂, hn₂, he₂, hd₂, hu₂, pB, ⟨lB⟩⟩ =>
+          axiomCompiled_of_linB (e₁.trans e₂) (by omega) he₂
+            (dom_step hd₁ hd₂ hvarsA hvarsB) hu₂ (mk (pA.mono e₂) pB (lA.mono e₂) lB) hval hdeg
 
 private theorem compileAxiom_tern [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
     (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
     (dom : Set V) (henv : EnvOK boundDeg st ρ dom)
     (hunbound : ∀ u ∉ dom, ρ u = if u ∈ φ.vars then X u else 0)
-    (A B C : Frege.Formula V) (isS : Bool) :
-    AxiomCompiled φ F boundDeg st ρ dom
-      (if isS then
-        Frege.Formula.imp (Frege.Formula.imp A (Frege.Formula.imp B C))
-          (Frege.Formula.imp (Frege.Formula.imp A B) (Frege.Formula.imp A C))
-      else
-        Frege.Formula.imp (Frege.Formula.imp A C)
-          (Frege.Formula.imp (Frege.Formula.imp B C) (Frege.Formula.imp (.or A B) C))) := by
-  obtain ⟨st₁, dom₁, BA, e₁, hn₁, he₁, hd₁, hu₁, hvA, hBA, hlA, hsA, hbdA⟩ :=
-    compileProp hboolF boundDeg st ρ dom henv hunbound A
-  obtain ⟨st₂, dom₂, BB, e₂, hn₂, he₂, hd₂, hu₂, hvB, hBB, hlB, hsB, hbdB⟩ :=
-    compileProp hboolF boundDeg st₁ ρ dom₁ he₁ hu₁ B
-  obtain ⟨st₃, dom₃, BC, e₃, hn₃, he₃, hd₃, hu₃, hvC, hBC, hlC, hsC, hbdC⟩ :=
-    compileProp hboolF boundDeg st₂ ρ dom₂ he₂ hu₂ C
-  have hdom : ∀ u ∈ dom₃, u ∈ dom ∨ u ∈ (if isS then
-      Frege.Formula.imp (Frege.Formula.imp A (Frege.Formula.imp B C))
-        (Frege.Formula.imp (Frege.Formula.imp A B) (Frege.Formula.imp A C))
-    else
-      Frege.Formula.imp (Frege.Formula.imp A C)
-        (Frege.Formula.imp (Frege.Formula.imp B C) (Frege.Formula.imp (.or A B) C))).atoms := by
-    intro u hu
-    rcases hd₃ u hu with h2 | hC
-    · rcases hd₂ u h2 with h1 | hB
-      · exact (hd₁ u h1).imp_right fun hA => by cases isS <;> simp [Proposition.atoms, hA]
-      · exact Or.inr (by cases isS <;> simp [Proposition.atoms, hB])
-    · exact Or.inr (by cases isS <;> simp [Proposition.atoms, hC])
-  let e₁₃ : st₁.Extends st₃ := e₂.trans e₃
-  cases isS with
-  | true =>
-    obtain ⟨st₄, e₄, hn₄, hQ⟩ :=
-      (buildAxiomS (e₁₃ _ hvA) (e₃ _ hvB) hvC (e₁₃ _ hBA) (e₃ _ hBB) hBC).run
-    refine ⟨st₄, dom₃, _, (e₁.trans e₁₃).trans e₄, ?_, envOK_mono e₄ he₃, hdom, hu₃, hQ, ?_, ?_,
-      fun hb => ?_⟩
-    · simp only [↓reduceIte, Proposition.size]
-      omega
-    · exact ((hlA.rename_inl_mul _).add
-        (((hlA.rename_inl_mul _).add (hlB.rename_inl_mul _)).rename_inl_mul _)).add
-        (hlC.rename_inl_mul _)
-    · simp only [substAxioms_add, substAxioms_mul, substAxioms_rename_inl, hsA, hsB, hsC]
-      simp only [↓reduceIte, Proposition.falsityPoly, Frege.Formula.imp, Proposition.truthPoly,
-        map_sub, map_one, map_mul]
-      ring
-    · simp only [↓reduceIte, Proposition.size]
-      total_degree [hbdA hb, hbdB hb, hbdC hb]
-  | false =>
-    obtain ⟨st₄, e₄, hn₄, hQ⟩ :=
-      (buildAxiomOrElim (e₁₃ _ hvA) (e₃ _ hvB) hvC (e₁₃ _ hBA) (e₃ _ hBB) hBC).run
-    refine ⟨st₄, dom₃, _, (e₁.trans e₁₃).trans e₄, ?_, envOK_mono e₄ he₃, hdom, hu₃, hQ, ?_, ?_,
-      fun hb => ?_⟩
-    · simp only [Bool.false_eq_true, ↓reduceIte, Proposition.size]
-      omega
-    · exact (((hlA.rename_inl_mul _).add (hlC.rename_inl_mul _)).rename_inl_mul _).add
-        (((hlB.rename_inl_mul _).add (hlC.rename_inl_mul _)).rename_inl_mul _)
-    · simp only [substAxioms_add, substAxioms_mul, substAxioms_rename_inl, hsA, hsB, hsC]
-      simp only [Bool.false_eq_true, ↓reduceIte, Proposition.falsityPoly, Frege.Formula.imp,
-        Proposition.truthPoly, map_sub, map_one, map_mul]
-      ring
-    · simp only [Bool.false_eq_true, ↓reduceIte, Proposition.size]
-      total_degree [hbdA hb, hbdB hb, hbdC hb]
-
-private theorem compileAxiom_dne [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
-    (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
-    (boundDeg : Bool) (st : DAGState V R F.length) (ρ : V → MvPolynomial V R)
-    (dom : Set V) (henv : EnvOK boundDeg st ρ dom)
-    (hunbound : ∀ u ∉ dom, ρ u = if u ∈ φ.vars then X u else 0)
-    (A : Frege.Formula V) :
-    AxiomCompiled φ F boundDeg st ρ dom
-      (Frege.Formula.imp (Proposition.neg (Proposition.neg A)) A) := by
-  obtain ⟨st₁, dom₁, BA, e₁, hn₁, he₁, hd₁, hu₁, _, hBA, hlA, hsA, hbdA⟩ :=
-    compileProp hboolF boundDeg st ρ dom henv hunbound A
-  refine ⟨st₁, dom₁, BA, e₁, ?_, he₁,
-    fun u hu => (hd₁ u hu).imp_right fun hA => by simp [Proposition.atoms, hA], hu₁, hBA, hlA, ?_,
-    fun hb => ?_⟩
-  · simp only [Proposition.size]
-    omega
-  · rw [hsA, Proposition.falsityPoly, Frege.Formula.imp, Proposition.truthPoly,
-      Proposition.truthPoly_neg, Proposition.truthPoly_neg]
-    simp only [map_sub, map_one, map_mul]
-    ring
-  · have hle := (hbdA hb).2
-    simp only [Proposition.size]
-    omega
+    (A B C ψ : Frege.Formula V) {v : MvPolynomial V R} {k d : ℕ}
+    (mk : ∀ {st'}, PureB st' boundDeg (aeval ρ (A.truthPoly R)) 0 A.size →
+      PureB st' boundDeg (aeval ρ (B.truthPoly R)) 0 B.size →
+      PureB st' boundDeg (aeval ρ (C.truthPoly R)) 0 C.size →
+      LinB F st' boundDeg (aeval ρ (A.truthPoly R) * (1 - aeval ρ (A.truthPoly R))) 0
+        (2 * A.size) →
+      LinB F st' boundDeg (aeval ρ (B.truthPoly R) * (1 - aeval ρ (B.truthPoly R))) 0
+        (2 * B.size) →
+      LinB F st' boundDeg (aeval ρ (C.truthPoly R) * (1 - aeval ρ (C.truthPoly R))) 0
+        (2 * C.size) →
+      LinB F st' boundDeg v k d)
+    (hA : ∀ u ∈ A.atoms, u ∈ ψ.atoms) (hB : ∀ u ∈ B.atoms, u ∈ ψ.atoms)
+    (hC : ∀ u ∈ C.atoms, u ∈ ψ.atoms)
+    (hk : 17 * A.size + 17 * B.size + 17 * C.size + k ≤ 17 * ψ.size)
+    (hval : v = aeval ρ (ψ.falsityPoly R)) (hdeg : d ≤ ψ.size) :
+    AxiomCompiled φ F boundDeg st ρ dom ψ :=
+  (compileProp hboolF boundDeg st ρ dom henv hunbound A).elim
+    fun _ ⟨_, e₁, hn₁, he₁, hd₁, hu₁, pA, ⟨lA⟩⟩ =>
+      (compileProp hboolF boundDeg _ ρ _ he₁ hu₁ B).elim
+        fun _ ⟨_, e₂, hn₂, he₂, hd₂, hu₂, pB, ⟨lB⟩⟩ =>
+          (compileProp hboolF boundDeg _ ρ _ he₂ hu₂ C).elim
+            fun _ ⟨_, e₃, hn₃, he₃, hd₃, hu₃, pC, ⟨lC⟩⟩ =>
+              axiomCompiled_of_linB ((e₁.trans e₂).trans e₃) (by omega) he₃
+                (dom_step (dom_step hd₁ hd₂ hA hB) hd₃ (fun _ => id) hC) hu₃
+                (mk (pA.mono (e₂.trans e₃)) (pB.mono e₃) pC
+                  (lA.mono (e₂.trans e₃)) (lB.mono e₃) lC) hval hdeg
 
 private theorem compileAxiom [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -417,27 +317,35 @@ private theorem compileAxiom [DecidableEq V] {φ : CNF V} {F : List (MvPolynomia
     (hunbound : ∀ u ∉ dom, ρ u = if u ∈ φ.vars then X u else 0)
     {ψ : Frege.Formula V} (hax : Frege.IsAxiom ψ) :
     AxiomCompiled φ F boundDeg st ρ dom ψ := by
+  let bin := compileAxiom_bin hboolF boundDeg st ρ dom henv hunbound
+  let tern := compileAxiom_tern hboolF boundDeg st ρ dom henv hunbound
   refine match hax with
-    | .s A B C => compileAxiom_tern hboolF boundDeg st ρ dom henv hunbound A B C true
-    | .dne A => compileAxiom_dne hboolF boundDeg st ρ dom henv hunbound A
-    | .andIntro A B => compileAxiom_andIntro hboolF boundDeg st ρ dom henv hunbound A B
-    | .orElim A B C => compileAxiom_tern hboolF boundDeg st ρ dom henv hunbound A B C false
-    | .k A B => compileAxiom_binMul hboolF boundDeg st ρ dom henv hunbound A B _ false ?_ ?_ ?_ ?_
-    | .andElimL A B =>
-        compileAxiom_binMul hboolF boundDeg st ρ dom henv hunbound A B _ false ?_ ?_ ?_ ?_
-    | .andElimR A B =>
-        compileAxiom_binMul hboolF boundDeg st ρ dom henv hunbound B A _ false ?_ ?_ ?_ ?_
-    | .orIntroL A B =>
-        compileAxiom_binMul hboolF boundDeg st ρ dom henv hunbound A B _ true ?_ ?_ ?_ ?_
-    | .orIntroR A B =>
-        compileAxiom_binMul hboolF boundDeg st ρ dom henv hunbound B A _ true ?_ ?_ ?_ ?_
+    | .s A B C => tern A B C _ (fun pA pB pC lA lB lC =>
+        (((((pA.mul pB).mul pC.oneSub).oneSub.mul pC.oneSub |>.mul pB.oneSub).mulLin lA).add
+          ((pC.oneSub.mul pC.oneSub).mulLin (((pB.mul pB).mulLin lA).add (pA.mulLin lB)))).add
+          ((pA.mul pB).mulLin lC)) ?_ ?_ ?_ ?_ ?_ ?_
+    | .orElim A B C => tern A B C _ (fun pA pB pC lA lB lC =>
+        ((pB.mul pC.oneSub).oneSub.mulLin
+            (((pC.oneSub.mul pC.oneSub).mulLin lA).add (pA.mulLin lC))).add
+          (((pA.mul pC.oneSub).oneSub.mul pA.oneSub).mulLin
+            (((pC.oneSub.mul pC.oneSub).mulLin lB).add (pB.mulLin lC)))) ?_ ?_ ?_ ?_ ?_ ?_
+    | .dne A => bin A A _ (fun _ _ lA _ => lA) ?_ ?_ ?_ ?_ ?_
+    | .andIntro A B =>
+        bin A B _ (fun pA pB lA lB => ((pB.mul pB).mulLin lA).add (pA.mulLin lB)) ?_ ?_ ?_ ?_ ?_
+    | .k A B => bin A B _ (fun _ pB lA _ => pB.mulLin lA) ?_ ?_ ?_ ?_ ?_
+    | .andElimL A B => bin A B _ (fun _ pB lA _ => pB.mulLin lA) ?_ ?_ ?_ ?_ ?_
+    | .andElimR A B => bin B A _ (fun _ pB lA _ => pB.mulLin lA) ?_ ?_ ?_ ?_ ?_
+    | .orIntroL A B => bin A B _ (fun _ pB lA _ => pB.oneSub.mulLin lA) ?_ ?_ ?_ ?_ ?_
+    | .orIntroR A B => bin B A _ (fun _ pB lA _ => pB.oneSub.mulLin lA) ?_ ?_ ?_ ?_ ?_
   all_goals first
-    | intro _ h
-      simp [Proposition.atoms, h]
-    | simp only [Proposition.size]
-      omega
-    | simp only [Proposition.falsityPoly, Proposition.truthPoly, cond]
-      ring
+    | exact fun _ h => by simp [Proposition.atoms, h]
+    | (simp only [Proposition.size]
+       omega)
+    | (simp only [Proposition.falsityPoly, Proposition.truthPoly, map_sub, map_one, map_mul]
+       ring1)
+    | (simp only [Proposition.falsityPoly, Proposition.truthPoly, map_sub, map_one, map_mul,
+         map_zero]
+       ring)
 
 /-! ### 3. Unified shared-DAG compilation of `EF.IsProof` and `Frege.IsProof` -/
 
@@ -468,6 +376,38 @@ private theorem compileStep_nil [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
     (fun u hu => by simp [hu]), (fun _ h => by cases h), (fun _ _ => rfl),
     (fun _ h => by cases h)⟩
 
+private theorem proofCompiled_cons [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
+    {F : List (MvPolynomial V R)} {st₀ st st' : DAGState V R F.length} {baseDeg : ℕ}
+    {L : List (Frege.Formula V)} {ψ : Frege.Formula V}
+    {ρ ρ' : V → MvPolynomial V R} {dom dom' : Set V} {Qnew : MvPolynomial (V ⊕ Fin F.length) R}
+    (e₀ : st₀.Extends st) (ext : st.Extends st')
+    (hn : st.nodes ≤ st₀.nodes + 23 * Frege.proofSize L)
+    (hn' : st'.nodes ≤ st.nodes + 23 * ψ.size)
+    (henv' : EnvOK boundDeg st' ρ' dom')
+    (hρφ' : ∀ u ∈ φ.vars, ρ' u = X u)
+    (hdom : ∀ u ∈ dom, u ∈ φ.vars ∨ ∃ χ ∈ L, u ∈ χ.atoms)
+    (hdom' : ∀ u ∈ dom', u ∈ dom ∨ u ∈ ψ.atoms)
+    (hub' : ∀ u ∉ dom', ρ' u = if u ∈ φ.vars then X u else 0)
+    (hinv : ∀ ξ ∈ L, ∃ Q : MvPolynomial (V ⊕ Fin F.length) R,
+      st.Has Q ∧ IPS.IsLinearInAxioms Q ∧
+      IPS.substAxioms F Q = aeval ρ (ξ.falsityPoly R) ∧
+      (boundDeg = true → Q.totalDegree ≤ Frege.proofSize L + baseDeg))
+    (hagree : ∀ ξ ∈ L, aeval ρ' (ξ.falsityPoly R) = aeval ρ (ξ.falsityPoly R))
+    (hQnew : st'.Has Qnew) (hlin_new : IPS.IsLinearInAxioms Qnew)
+    (hsub_new : IPS.substAxioms F Qnew = aeval ρ' (ψ.falsityPoly R))
+    (hdeg_new : boundDeg = true → Qnew.totalDegree ≤ Frege.proofSize (ψ :: L) + baseDeg) :
+    ProofCompiled boundDeg φ F st₀ baseDeg (ψ :: L) :=
+  ⟨st', ρ', dom', e₀.trans ext,
+    (Frege.proofSize_cons ψ L).symm ▸
+      (by omega : st'.nodes ≤ st₀.nodes + 23 * (ψ.size + Frege.proofSize L)),
+    henv', hρφ', fun u hu => (hdom' u hu).elim
+      (fun h => (hdom u h).imp_right fun ⟨χ, hχ, huχ⟩ => ⟨χ, List.mem_cons_of_mem _ hχ, huχ⟩)
+      (fun h => Or.inr ⟨ψ, List.mem_cons_self, h⟩), hub', fun ξ hξ =>
+    (List.mem_cons.1 hξ).elim (fun h => h.symm ▸ ⟨Qnew, hQnew, hlin_new, hsub_new, hdeg_new⟩)
+      fun hξ' => (hinv ξ hξ').elim fun Q ⟨hQ, hlin, hsub, hdeg⟩ =>
+        ⟨Q, ext _ hQ, hlin, hsub.trans (hagree ξ hξ').symm,
+          fun hb => (hdeg hb).trans (by simp [Frege.proofSize_cons])⟩⟩
+
 private theorem compileStep_hyp [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
     {F : List (MvPolynomial V R)} {st₀ : DAGState V R F.length} {baseDeg : ℕ}
     (hclause : ClauseHandler φ F st₀ baseDeg) {L : List (Frege.Formula V)} {ψ : Frege.Formula V}
@@ -476,45 +416,26 @@ private theorem compileStep_hyp [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
   obtain ⟨st, ρ, dom, e₀, hn, henv, hρφ, hdom, hub, hinv⟩ := ih
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hψ
   obtain ⟨st', Qc, ext, hnc, hQc, hlin_c, hsub_c, hdeg_c⟩ := hclause st e₀ c hc
-  have hρc : aeval ρ (c.toFormula.falsityPoly R) = c.toFormula.falsityPoly R := by
-    have hcongr : ∀ u ∈ c.toFormula.atoms, ρ u = X u := fun u hu => by
-      obtain ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hu
-      exact hρφ u (CNF.mem_vars.2 ⟨c, hc, b, hb⟩)
-    rw [Proposition.aeval_falsityPoly_congr hcongr, aeval_X_left_apply]
-  have hpos := Frege.Formula.one_le_size c.toFormula
-  refine ⟨st', ρ, dom, e₀.trans ext, ?_, envOK_mono ext henv, hρφ,
-    fun u hu => (hdom u hu).imp_right fun ⟨χ, hχ, huχ⟩ => ⟨χ, List.mem_cons_of_mem _ hχ, huχ⟩,
-    hub, fun ξ hξ => ?_⟩
-  · simp only [Frege.proofSize_cons]
-    omega
-  · rcases List.mem_cons.1 hξ with rfl | hξ'
-    · exact ⟨Qc, hQc, hlin_c, hsub_c.trans hρc.symm, fun _ => hdeg_c.trans (by omega)⟩
-    · obtain ⟨Q, hQ, hlin, hsub, hdeg⟩ := hinv ξ hξ'
-      exact ⟨Q, ext _ hQ, hlin, hsub, fun hb => (hdeg hb).trans (by simp [Frege.proofSize_cons])⟩
+  have := Frege.Formula.one_le_size c.toFormula
+  exact proofCompiled_cons e₀ ext hn (by omega) (envOK_mono ext henv) hρφ hdom (fun _ => Or.inl)
+    hub hinv (fun _ _ => rfl) hQc hlin_c (hsub_c.trans (by
+      rw [Proposition.aeval_falsityPoly_congr fun u hu =>
+        let ⟨b, hb⟩ := Clause.mem_atoms_toFormula.1 hu
+        hρφ u (CNF.mem_vars.2 ⟨c, hc, b, hb⟩), aeval_X_left_apply]))
+    fun _ => hdeg_c.trans (by omega)
 
 private theorem compileStep_ax [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
     {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
     {st₀ : DAGState V R F.length} {baseDeg : ℕ} {L : List (Frege.Formula V)} {ψ : Frege.Formula V}
     (hax : Frege.IsAxiom ψ) (ih : ProofCompiled boundDeg φ F st₀ baseDeg L) :
-    ProofCompiled boundDeg φ F st₀ baseDeg (ψ :: L) := by
-  obtain ⟨st, ρ, dom, e₀, hn, henv, hρφ, hdom, hub, hinv⟩ := ih
-  obtain ⟨st', dom', Qw, ext, hna, henv', hdom', hub', hQw, hlin_w, hsub_w, hdeg_w⟩ :=
-    compileAxiom hboolF boundDeg st ρ dom henv hub hax
-  refine ⟨st', ρ, dom', e₀.trans ext, ?_, henv', hρφ,
-    fun u hu => (hdom' u hu).elim
-      (fun h0 => (hdom u h0).imp_right fun ⟨χ, hχ, huχ⟩ => ⟨χ, List.mem_cons_of_mem _ hχ, huχ⟩)
-      (fun hψ => Or.inr ⟨ψ, List.mem_cons_self, hψ⟩),
-    hub', fun ξ hξ => ?_⟩
-  · simp only [Frege.proofSize_cons]
-    omega
-  · rcases List.mem_cons.1 hξ with rfl | hξ'
-    · refine ⟨Qw, hQw, hlin_w, hsub_w, fun hb => ?_⟩
-      have hle := hdeg_w hb
-      simp only [Frege.proofSize_cons]
-      omega
-    · obtain ⟨Q, hQ, hlin, hsub, hdeg⟩ := hinv ξ hξ'
-      exact ⟨Q, ext _ hQ, hlin, hsub, fun hb => (hdeg hb).trans (by simp [Frege.proofSize_cons])⟩
+    ProofCompiled boundDeg φ F st₀ baseDeg (ψ :: L) :=
+  ih.elim fun _ ⟨_, _, e₀, hn, henv, hρφ, hdom, hub, hinv⟩ =>
+    (compileAxiom hboolF boundDeg _ _ _ henv hub hax).elim fun _ ⟨_, _, ext, hna, henv', hdom',
+        hub', hQw, hlin_w, hsub_w, hdeg_w⟩ =>
+      proofCompiled_cons e₀ ext hn (by omega) henv' hρφ hdom hdom' hub' hinv (fun _ _ => rfl) hQw
+        hlin_w hsub_w fun hb => (hdeg_w hb).trans
+          ((Frege.proofSize_cons ψ L).symm ▸ Nat.le_add_right_of_le (Nat.le_add_right _ _))
 
 private theorem compileStep_mp [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
     {F : List (MvPolynomial V R)}
@@ -526,49 +447,16 @@ private theorem compileStep_mp [DecidableEq V] {boundDeg : Bool} {φ : CNF V}
   obtain ⟨st, ρ, dom, e₀, hn, henv, hρφ, hdom, hub, hinv⟩ := ih
   obtain ⟨Q₁, hQ₁, hl₁, hs₁, hd₁⟩ := hinv ψ hψ
   obtain ⟨Q₂, hQ₂, hl₂, hs₂, hd₂⟩ := hinv (Frege.Formula.imp ψ χ) himp
-  obtain ⟨st₁, dom₁, _, e₁, hn₁, henv₁, hdom₁, hub₁, hvχ, _, _, _, hbdχ⟩ :=
+  obtain ⟨st₁, dom₁, e₁, hn₁, henv₁, hdom₁, hub₁, pχ, _⟩ :=
     compileProp hboolF boundDeg st ρ dom henv hub χ
-  let Qnew : MvPolynomial (V ⊕ Fin F.length) R :=
-    (1 - rename Sum.inl (aeval ρ (χ.truthPoly R))) * Q₁ + Q₂
-  obtain ⟨st₂, e₂, hn₂, hQnew⟩ :=
-    (((Build.oneSub (.mem hvχ)).mul (.mem (e₁ _ hQ₁))).add (.mem (e₁ _ hQ₂))).run
-  have hQnew_eq : Qnew = rename Sum.inl (1 - aeval ρ (χ.truthPoly R)) * Q₁ + Q₂ := by
-    dsimp only [Qnew]
-    rw [rename_one_sub]
-  have hlin_new : IPS.IsLinearInAxioms Qnew := hQnew_eq ▸ (hl₁.rename_inl_mul _).add hl₂
-  have hsub_new : IPS.substAxioms F Qnew = aeval ρ (χ.falsityPoly R) := by
-    rw [hQnew_eq, substAxioms_add, substAxioms_mul, substAxioms_rename_inl,
-      hs₁, hs₂, Proposition.falsityPoly, Proposition.falsityPoly, Proposition.falsityPoly,
-      Frege.Formula.imp, Proposition.truthPoly]
-    simp only [map_sub, map_one, map_mul]
-    ring
-  have hpos := Frege.Formula.one_le_size χ
-  refine ⟨st₂, ρ, dom₁, e₀.trans (e₁.trans e₂), ?_, envOK_mono e₂ henv₁, hρφ,
-    fun u hu => (hdom₁ u hu).elim
-      (fun h0 => (hdom u h0).imp_right fun ⟨ξ, hξ, huξ⟩ => ⟨ξ, List.mem_cons_of_mem _ hξ, huξ⟩)
-      (fun hχ => Or.inr ⟨χ, List.mem_cons_self, hχ⟩),
-    hub₁, fun ξ hξ => ?_⟩
-  · simp only [Frege.proofSize_cons]
-    omega
-  · rcases List.mem_cons.1 hξ with rfl | hξ'
-    · refine ⟨Qnew, hQnew, hlin_new, hsub_new, fun hb => ?_⟩
-      total_degree [Frege.proofSize_cons, hbdχ hb, hd₁ hb, hd₂ hb]
-    · obtain ⟨Q, hQ, hlin, hsub, hdeg⟩ := hinv ξ hξ'
-      exact ⟨Q, e₂ _ (e₁ _ hQ), hlin, hsub,
-        fun hb => (hdeg hb).trans (by simp [Frege.proofSize_cons])⟩
-
-private theorem buildExt {m : ℕ} {S : Set (MvPolynomial (V ⊕ Fin m) R)}
-    {t : MvPolynomial V R} {b : MvPolynomial (V ⊕ Fin m) R}
-    (ht : rename Sum.inl t ∈ S) (hb : b ∈ S) :
-    Build S (rename Sum.inl (2 - t * (1 - t)) * b) 11 := by
-  simp only [map_sub, map_ofNat, map_mul, map_one]
-  have h2 : C (1 : R) + C (1 : R) = (2 : MvPolynomial (V ⊕ Fin m) R) := by
-    rw [map_one, one_add_one_eq_two]
-  rw [← h2]
-  refine (Build.const (1 : R)).let_ (k₂ := 10) ?_
-  exact (((Build.mem (by simp)).add (.mem (by simp))).sub
-    ((Build.mem (by simp [ht])).mul (Build.oneSub (.mem (by simp [ht]))))).mul
-    (.mem (by simp [hb]))
+  let L := (pχ.oneSub.mulLin ⟨Q₁, .mem (e₁ _ hQ₁), hl₁, hs₁, hd₁⟩).add
+    ⟨Q₂, .mem (e₁ _ hQ₂), hl₂, hs₂, hd₂⟩
+  obtain ⟨st₂, e₂, hn₂, hQnew⟩ := L.build.run
+  exact proofCompiled_cons e₀ (e₁.trans e₂) hn (by linarith [Frege.Formula.one_le_size χ])
+    (envOK_mono e₂ henv₁) hρφ hdom hdom₁ hub₁ hinv (fun _ _ => rfl) hQnew L.lin (L.subst.trans (by
+      simp only [Proposition.falsityPoly, Proposition.truthPoly, map_sub, map_one, map_mul]
+      ring))
+    fun hb => (L.deg hb).trans (by simp [Frege.proofSize_cons, Nat.add_assoc])
 
 private theorem compileStep_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolynomial V R)}
     (hboolF : ∀ u ∈ φ.vars, (boolAxiom u : MvPolynomial V R) ∈ F)
@@ -578,54 +466,42 @@ private theorem compileStep_ext [DecidableEq V] {φ : CNF V} {F : List (MvPolyno
     (hvL : ∀ χ ∈ L, v ∉ χ.atoms) (ih : ProofCompiled false φ F st₀ baseDeg L) :
     ProofCompiled false φ F st₀ baseDeg (Frege.Formula.iff (Frege.Formula.var v) ψ :: L) := by
   obtain ⟨st, ρ, dom, e₀, hn, henv, hρφ, hdom, hub, hinv⟩ := ih
-  have hvφ : v ∉ φ.vars := fun h =>
-    let ⟨γ, hγ, hvγ⟩ := CNF.exists_mem_atoms_map_toFormula.2 h
-    hvΓ γ hγ hvγ
-  obtain ⟨st₁, dom₁, Bψ, e₁, hn₁, henv₁, hdom₁, hub₁, hv_val, hBψ, hv_blin, hv_bsub, _⟩ :=
+  obtain ⟨st₁, dom₁, e₁, hn₁, henv₁, hdom₁, hub₁, pψ, ⟨lψ⟩⟩ :=
     compileProp hboolF false st ρ dom henv hub ψ
-  let tψ : MvPolynomial V R := aeval ρ (ψ.truthPoly R)
-  obtain ⟨st₂, e₂, hn₂, hQnew⟩ := (buildExt hv_val hBψ).run
-  let ρ' : V → MvPolynomial V R := Function.update ρ v tψ
+  let tψ := aeval ρ (ψ.truthPoly R)
+  let L := PureB.mulLin (⟨(by simp [map_ofNat] : C (2 : R) - rename Sum.inl (tψ * (1 - tψ)) =
+      rename Sum.inl (2 - tψ * (1 - tψ))) ▸ (Build.const (2 : R)).sub (pψ.mul pψ.oneSub).build,
+    by simp⟩ : PureB st₁ false (2 - tψ * (1 - tψ)) _ 0) lψ
+  obtain ⟨st₂, e₂, hn₂, hQnew⟩ := L.build.run
+  let ρ' := Function.update ρ v tψ
+  have hvφ : v ∉ φ.vars := fun h =>
+    (CNF.exists_mem_atoms_map_toFormula.2 h).elim fun γ ⟨hγ, hvγ⟩ => hvΓ γ hγ hvγ
   have hv_dom₁ : v ∉ dom₁ := fun hv =>
     (hdom₁ v hv).elim (fun h0 => (hdom v h0).elim hvφ fun ⟨χ, hχ, hvχ⟩ => hvL χ hχ hvχ) hvψ
-  have htψ_congr : aeval ρ' (ψ.truthPoly R) = tψ :=
-    Proposition.aeval_truthPoly_congr fun u hu => by
-      update_simp [ρ', fun h : u = v => hvψ (h ▸ hu)]
-  have hsub_new : IPS.substAxioms F (rename Sum.inl (2 - tψ * (1 - tψ)) * Bψ) =
-      aeval ρ' ((Frege.Formula.iff (Frege.Formula.var v) ψ).falsityPoly R) := by
-    rw [substAxioms_mul, substAxioms_rename_inl, hv_bsub, Proposition.falsityPoly,
-      Frege.Formula.iff, Frege.Formula.var]
-    simp only [Proposition.truthPoly, map_sub, map_one, map_mul, aeval_X, htψ_congr,
-      ρ', Function.update_self]
-    ring
-  refine ⟨st₂, ρ', insert v dom₁, e₀.trans (e₁.trans e₂), ?_, fun u hu => ?_,
-    fun u hu => by update_simp [ρ', fun h : u = v => hvφ (h ▸ hu)] using hρφ u hu,
-    fun u hu => ?_, fun u hu => ?_, fun ξ hξ => ?_⟩
-  · simp only [Frege.proofSize_cons, Frege.Formula.size_iff, Proposition.size]
-    omega
-  · rcases hu with rfl | hu₁
-    · exact ⟨by simpa [ρ'] using e₂ _ hv_val, Bψ, e₂ _ hBψ, hv_blin,
-        by simpa [ρ'] using hv_bsub, fun h => by cases h⟩
-    · have huv : u ≠ v := fun h => hv_dom₁ (h ▸ hu₁)
-      obtain ⟨h1, B, hB, hlin, hsub, _⟩ := envOK_mono e₂ henv₁ u hu₁
-      exact ⟨by simpa [ρ', huv] using h1, B, hB, hlin, by simpa [ρ', huv] using hsub,
-        fun h => by cases h⟩
-  · rcases hu with rfl | hu₁
-    · exact Or.inr ⟨Frege.Formula.iff (Frege.Formula.var u) ψ, List.mem_cons_self,
-        by simp [Frege.Formula.iff, Frege.Formula.var, Proposition.atoms]⟩
-    · exact (hdom₁ u hu₁).elim
-        (fun h0 => (hdom u h0).imp_right fun ⟨χ, hχ, huχ⟩ => ⟨χ, List.mem_cons_of_mem _ hχ, huχ⟩)
-        (fun hψ' => Or.inr ⟨Frege.Formula.iff (Frege.Formula.var v) ψ, List.mem_cons_self,
-          by simp [Frege.Formula.iff, Proposition.atoms, hψ']⟩)
-  · have huv : u ≠ v := fun h => hu (h ▸ Set.mem_insert _ _)
-    update_simp [ρ'] using hub₁ u fun h => hu (Set.mem_insert_of_mem _ h)
-  · rcases List.mem_cons.1 hξ with rfl | hξ'
-    · exact ⟨_, hQnew, hv_blin.rename_inl_mul _, hsub_new, fun h => by cases h⟩
-    · obtain ⟨Q, hQ, hlin, hsub, _⟩ := hinv ξ hξ'
-      refine ⟨Q, e₂ _ (e₁ _ hQ), hlin, ?_, fun h => by cases h⟩
-      rw [hsub]
-      exact Proposition.aeval_falsityPoly_congr fun u hu => by
-        update_simp [ρ', fun h : u = v => hvL ξ hξ' (h ▸ hu)]
+  exact proofCompiled_cons (ρ' := ρ') (dom' := insert v dom₁) e₀ (e₁.trans e₂) hn
+    (by simp only [Frege.Formula.size_iff, Proposition.size]
+        omega)
+    (fun u hu => hu.elim
+      (fun h => h ▸ ⟨⟨by simpa [ρ'] using (pψ.mono e₂).build, by simp⟩,
+        ⟨⟨lψ.poly, (lψ.mono e₂).build, lψ.lin, by simpa [ρ'] using lψ.subst, by simp⟩⟩⟩)
+      fun hu₁ => by
+        simpa [ρ', show u ≠ v from fun h => hv_dom₁ (h ▸ hu₁)] using envOK_mono e₂ henv₁ u hu₁)
+    (fun u hu => by update_simp [ρ', fun h : u = v => hvφ (h ▸ hu)] using hρφ u hu) hdom
+    (fun u hu => hu.elim
+      (fun h => Or.inr (by simp [h, Frege.Formula.iff, Frege.Formula.var, Proposition.atoms]))
+      fun hu₁ => (hdom₁ u hu₁).imp_right fun h => by simp [Frege.Formula.iff, Proposition.atoms, h])
+    (fun u hu => by
+      have huv : u ≠ v := fun h => hu (h ▸ Set.mem_insert _ _)
+      update_simp [ρ'] using hub₁ u fun h => hu (Set.mem_insert_of_mem _ h))
+    hinv (fun ξ hξ => Proposition.aeval_falsityPoly_congr fun u hu => by
+      update_simp [ρ', fun h : u = v => hvL ξ hξ (h ▸ hu)])
+    hQnew L.lin (L.subst.trans (by
+      have htψ_congr : aeval ρ' (ψ.truthPoly R) = tψ := Proposition.aeval_truthPoly_congr
+        fun u hu => by update_simp [ρ', fun h : u = v => hvψ (h ▸ hu)]
+      simp only [Proposition.falsityPoly, Frege.Formula.iff, Frege.Formula.var,
+        Proposition.truthPoly, map_sub, map_one, map_mul, aeval_X, htψ_congr, ρ',
+        Function.update_self]
+      ring)) (by simp)
 
 /-- Compile any Extended Frege derivation `EF.IsProof (φ.map Clause.toFormula) ⊥ L` into a
 shared-DAG `ProofCompiled false` certificate. -/

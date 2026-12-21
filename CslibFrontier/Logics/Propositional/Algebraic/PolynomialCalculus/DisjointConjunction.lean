@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Data.ENat.Basic
-import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 /-!
@@ -68,46 +67,6 @@ open MvPolynomial Finset
 
 /-! ### Minimal refutation degree and renaming -/
 
-private theorem enatIInf_le_iff {P : ℕ → Prop} (hmono : ∀ {a b}, a ≤ b → P a → P b) {d : ℕ} :
-    (⨅ e : ℕ, ⨅ (_ : P e), (e : ℕ∞)) ≤ d ↔ P d := by
-  constructor
-  · intro h
-    by_contra hnot
-    have hgt : ∀ e : ℕ, P e → d < e := fun e he => by
-      by_contra hle; exact hnot (hmono (Nat.le_of_not_lt hle) he)
-    have hle : ((d + 1 : ℕ) : ℕ∞) ≤ ⨅ e : ℕ, ⨅ (_ : P e), (e : ℕ∞) :=
-      le_iInf fun e => le_iInf fun he => by exact_mod_cast hgt e he
-    have : d + 1 ≤ d := by exact_mod_cast hle.trans h
-    omega
-  · exact fun hd => iInf_le_of_le d (iInf_le_of_le hd le_rfl)
-
-private theorem enatIInf_eq_min_of_iff {P Q R : ℕ → Prop}
-    (hmonoP : ∀ {a b}, a ≤ b → P a → P b)
-    (hmonoQ : ∀ {a b}, a ≤ b → Q a → Q b)
-    (hmonoR : ∀ {a b}, a ≤ b → R a → R b)
-    (hiff : ∀ d, P d ↔ Q d ∨ R d) :
-    (⨅ d : ℕ, ⨅ (_ : P d), (d : ℕ∞)) =
-      min (⨅ d : ℕ, ⨅ (_ : Q d), (d : ℕ∞)) (⨅ d : ℕ, ⨅ (_ : R d), (d : ℕ∞)) := by
-  refine le_antisymm (le_min ?_ ?_) (le_iInf fun d => le_iInf fun hd => ?_)
-  · exact le_iInf fun d => le_iInf fun hd =>
-      (enatIInf_le_iff hmonoP).mpr ((hiff d).mpr (Or.inl hd))
-  · exact le_iInf fun d => le_iInf fun hd =>
-      (enatIInf_le_iff hmonoP).mpr ((hiff d).mpr (Or.inr hd))
-  · rcases (hiff d).mp hd with h₁ | h₂
-    · exact (min_le_left _ _).trans ((enatIInf_le_iff hmonoQ).mpr h₁)
-    · exact (min_le_right _ _).trans ((enatIInf_le_iff hmonoR).mpr h₂)
-
-private theorem enatIInf_eq_iInf_of_iff {ι : Type*} {P : ℕ → Prop} {Q : ι → ℕ → Prop}
-    (hmonoP : ∀ {a b}, a ≤ b → P a → P b)
-    (hmonoQ : ∀ i {a b}, a ≤ b → Q i a → Q i b)
-    (hiff : ∀ d, P d ↔ ∃ i : ι, Q i d) :
-    (⨅ d : ℕ, ⨅ (_ : P d), (d : ℕ∞)) = ⨅ i : ι, (⨅ d : ℕ, ⨅ (_ : Q i d), (d : ℕ∞)) := by
-  refine le_antisymm (le_iInf fun i => le_iInf fun d => le_iInf fun hd => ?_)
-    (le_iInf fun d => le_iInf fun hd => ?_)
-  · exact (enatIInf_le_iff hmonoP).mpr ((hiff d).mpr ⟨i, hd⟩)
-  · obtain ⟨i, hi⟩ := (hiff d).mp hd
-    exact iInf_le_of_le i ((enatIInf_le_iff (hmonoQ i)).mpr hi)
-
 /-- The minimum `PC` refutation degree of `F`, taking value `⊤` when `F` is unrefutable. -/
 @[expose] noncomputable def minRefutationDegree {V R : Type*} [CommSemiring R]
     (F : List (MvPolynomial V R)) : ℕ∞ :=
@@ -117,15 +76,17 @@ private theorem enatIInf_eq_iInf_of_iff {ι : Type*} {P : ℕ → Prop} {Q : ι 
 theorem minRefutationDegree_le_iff {V R : Type*} [CommSemiring R]
     {F : List (MvPolynomial V R)} {d : ℕ} :
     minRefutationDegree F ≤ d ↔ RefutableInDegree F d :=
-  enatIInf_le_iff fun hle h => h.mono (List.Subset.refl _) hle
+  ⟨fun h => by_contra fun hnot => Nat.not_succ_le_self d <| ENat.natCast_le_natCast.mp <|
+    (le_iInf₂ fun _ he => Nat.cast_le.mpr <| lt_of_not_ge fun hle =>
+      hnot (he.mono (List.Subset.refl _) hle)).trans h,
+   fun hd => iInf₂_le d hd⟩
 
 /-- Over any nontrivial commutative ring, `1 ∈ derivable F d` iff `F` is `PC`-refutable in degree
 at most `d`. -/
 theorem one_mem_derivable_iff {V R : Type*} [CommRing R] [Nontrivial R]
     {F : List (MvPolynomial V R)} {d : ℕ} :
-    (1 : MvPolynomial V R) ∈ derivable F d ↔ RefutableInDegree F d := by
-  rw [mem_derivable]
-  exact ⟨fun h => h.resolve_left one_ne_zero, Or.inr⟩
+    (1 : MvPolynomial V R) ∈ derivable F d ↔ RefutableInDegree F d :=
+  mem_derivable.trans ⟨fun h => h.resolve_left one_ne_zero, Or.inr⟩
 
 /-- Lifting an `IsProof` along a variable renaming preserves proof validity. -/
 theorem IsProof.map_rename {V W R : Type*} [CommSemiring R] (f : V → W)
@@ -142,119 +103,20 @@ theorem IsProof.map_rename {V W R : Type*} [CommSemiring R] (f : V → W)
 
 private theorem totalDegree_rename_eq {V W R : Type*} [CommSemiring R] {f : V → W}
     (hf : Function.Injective f) (p : MvPolynomial V R) :
-    (MvPolynomial.rename f p).totalDegree = p.totalDegree := by
-  classical
-  refine le_antisymm (totalDegree_rename_le f p) ?_
-  rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-  intro m hm
-  have hmem : Finsupp.mapDomain f m ∈ (MvPolynomial.rename f p).support := by
-    rw [mem_support_iff, coeff_rename_mapDomain f hf]
-    exact mem_support_iff.mp hm
-  have hle : (Finsupp.mapDomain f m).sum (fun _ e => e) ≤ (MvPolynomial.rename f p).totalDegree :=
-    MvPolynomial.le_totalDegree hmem
-  rwa [Finsupp.sum_mapDomain_index (fun _ => rfl) (fun _ _ _ => rfl)] at hle
+    (MvPolynomial.rename f p).totalDegree = p.totalDegree :=
+  le_antisymm (totalDegree_rename_le f p) (Finset.sup_le fun m hm =>
+    (Finsupp.sum_mapDomain_index (f := f) (s := m) (h := fun _ e => e)
+      (fun _ => rfl) (fun _ _ _ => rfl)) ▸ MvPolynomial.le_totalDegree
+      (mem_support_iff.mpr ((coeff_rename_mapDomain f hf p m).symm ▸ mem_support_iff.mp hm)))
 
 /-- Renaming variables preserves `PC`-refutability within a given degree bound. -/
 theorem RefutableInDegree.map_rename {V W R : Type*} [CommSemiring R] (f : V → W)
     {F : List (MvPolynomial V R)} {d : ℕ} (h : RefutableInDegree F d) :
-    RefutableInDegree (F.map (MvPolynomial.rename f)) d := by
-  obtain ⟨ls, hls, h1, hd⟩ := h
-  refine ⟨ls.map (MvPolynomial.rename f), hls.map_rename f, ?_, ?_⟩
-  · simpa only [map_one] using List.mem_map_of_mem (f := MvPolynomial.rename f) h1
-  · rw [degree_le_iff]
-    intro q hq
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
-    exact (totalDegree_rename_le f p).trans (degree_le_iff.mp hd p hp)
-
-/-! ### Splitting monomials over `V₁ ⊕ V₂` -/
-
-section SumMono
-
-variable {V₁ V₂ : Type*}
-
-private noncomputable def splitLeft (m : (V₁ ⊕ V₂) →₀ ℕ) : V₁ →₀ ℕ :=
-  m.comapDomain Sum.inl Sum.inl_injective.injOn
-
-private noncomputable def splitRight (m : (V₁ ⊕ V₂) →₀ ℕ) : V₂ →₀ ℕ :=
-  m.comapDomain Sum.inr Sum.inr_injective.injOn
-
-private noncomputable def joinMono (m₁ : V₁ →₀ ℕ) (m₂ : V₂ →₀ ℕ) : (V₁ ⊕ V₂) →₀ ℕ :=
-  m₁.mapDomain Sum.inl + m₂.mapDomain Sum.inr
-
-@[simp] private theorem splitLeft_apply (m : (V₁ ⊕ V₂) →₀ ℕ) (v : V₁) :
-    splitLeft m v = m (Sum.inl v) := rfl
-
-@[simp] private theorem splitRight_apply (m : (V₁ ⊕ V₂) →₀ ℕ) (w : V₂) :
-    splitRight m w = m (Sum.inr w) := rfl
-
-@[simp] private theorem joinMono_apply_inl (m₁ : V₁ →₀ ℕ) (m₂ : V₂ →₀ ℕ) (v : V₁) :
-    joinMono m₁ m₂ (Sum.inl v) = m₁ v := by
-  classical
-  change m₁.mapDomain Sum.inl (Sum.inl v) + m₂.mapDomain Sum.inr (Sum.inl v) = m₁ v
-  rw [Finsupp.mapDomain_apply_of_injective Sum.inl_injective, Finsupp.mapDomain_apply, Finsupp.sum]
-  simp
-
-@[simp] private theorem joinMono_apply_inr (m₁ : V₁ →₀ ℕ) (m₂ : V₂ →₀ ℕ) (w : V₂) :
-    joinMono m₁ m₂ (Sum.inr w) = m₂ w := by
-  classical
-  change m₁.mapDomain Sum.inl (Sum.inr w) + m₂.mapDomain Sum.inr (Sum.inr w) = m₂ w
-  rw [Finsupp.mapDomain_apply_of_injective Sum.inr_injective, Finsupp.mapDomain_apply, Finsupp.sum]
-  simp
-
-@[simp] private theorem splitLeft_joinMono (m₁ : V₁ →₀ ℕ) (m₂ : V₂ →₀ ℕ) :
-    splitLeft (joinMono m₁ m₂) = m₁ := by ext v; simp
-
-@[simp] private theorem splitRight_joinMono (m₁ : V₁ →₀ ℕ) (m₂ : V₂ →₀ ℕ) :
-    splitRight (joinMono m₁ m₂) = m₂ := by ext w; simp
-
-@[simp] private theorem joinMono_split (m : (V₁ ⊕ V₂) →₀ ℕ) :
-    joinMono (splitLeft m) (splitRight m) = m := by ext x; cases x <;> simp
-
-@[simp] private theorem splitLeft_zero : splitLeft (0 : (V₁ ⊕ V₂) →₀ ℕ) = 0 := by ext v; simp
-@[simp] private theorem splitRight_zero : splitRight (0 : (V₁ ⊕ V₂) →₀ ℕ) = 0 := by ext w; simp
-@[simp] private theorem splitLeft_add (a b : (V₁ ⊕ V₂) →₀ ℕ) :
-    splitLeft (a + b) = splitLeft a + splitLeft b := by ext v; simp
-@[simp] private theorem splitRight_add (a b : (V₁ ⊕ V₂) →₀ ℕ) :
-    splitRight (a + b) = splitRight a + splitRight b := by ext w; simp
-
-@[simp] private theorem splitLeft_single_inl (v : V₁) (n : ℕ) :
-    splitLeft (Finsupp.single (Sum.inl v : V₁ ⊕ V₂) n) = Finsupp.single v n := by
-  classical ext v'; by_cases h : v' = v <;> simp [h]
-
-@[simp] private theorem splitRight_single_inl (v : V₁) (n : ℕ) :
-    splitRight (Finsupp.single (Sum.inl v : V₁ ⊕ V₂) n) = 0 := by
-  classical ext w; simp
-
-@[simp] private theorem splitLeft_single_inr (w : V₂) (n : ℕ) :
-    splitLeft (Finsupp.single (Sum.inr w : V₁ ⊕ V₂) n) = 0 := by
-  classical ext v; simp
-
-@[simp] private theorem splitRight_single_inr (w : V₂) (n : ℕ) :
-    splitRight (Finsupp.single (Sum.inr w : V₁ ⊕ V₂) n) = Finsupp.single w n := by
-  classical ext w'; by_cases h : w' = w <;> simp [h]
-
-private theorem degree_eq_splitLeft_add_splitRight (m : (V₁ ⊕ V₂) →₀ ℕ) :
-    m.degree = (splitLeft m).degree + (splitRight m).degree := by
-  conv_lhs => rw [← joinMono_split m]
-  simp [joinMono, map_add, Finsupp.degree_mapDomain]
-
-@[simp] private theorem splitLeft_mapDomain_inl (m : V₁ →₀ ℕ) :
-    splitLeft (Finsupp.mapDomain Sum.inl m : (V₁ ⊕ V₂) →₀ ℕ) = m := by
-  simpa [joinMono] using splitLeft_joinMono (V₂ := V₂) m 0
-
-@[simp] private theorem splitRight_mapDomain_inl (m : V₁ →₀ ℕ) :
-    splitRight (Finsupp.mapDomain Sum.inl m : (V₁ ⊕ V₂) →₀ ℕ) = 0 := by
-  simpa [joinMono] using splitRight_joinMono (V₂ := V₂) m 0
-
-@[simp] private theorem splitLeft_mapDomain_inr (m : V₂ →₀ ℕ) :
-    splitLeft (Finsupp.mapDomain Sum.inr m : (V₁ ⊕ V₂) →₀ ℕ) = 0 := by
-  simpa [joinMono] using splitLeft_joinMono (V₁ := V₁) 0 m
-
-@[simp] private theorem splitRight_mapDomain_inr (m : V₂ →₀ ℕ) :
-    splitRight (Finsupp.mapDomain Sum.inr m : (V₁ ⊕ V₂) →₀ ℕ) = m := by
-  simpa [joinMono] using splitRight_joinMono (V₁ := V₁) 0 m
-
-end SumMono
+    RefutableInDegree (F.map (MvPolynomial.rename f)) d :=
+  let ⟨_, hls, h1, hd⟩ := h
+  ⟨_, hls.map_rename f, by simpa using List.mem_map_of_mem (f := MvPolynomial.rename f) h1,
+    degree_le_iff.mpr fun _ hq => let ⟨p, hp, h⟩ := List.mem_map.mp hq
+      h ▸ (totalDegree_rename_le f p).trans (degree_le_iff.mp hd p hp)⟩
 
 /-! ### Bilinear pairing & disjoint-conjunction degree preservation for `PC` -/
 
@@ -262,56 +124,16 @@ section DisjointPC
 
 variable {V₁ V₂ K : Type*} [Field K]
 
-private noncomputable def bilinEval (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) : MvPolynomial (V₁ ⊕ V₂) K →ₗ[K] K :=
-  (basisMonomials (V₁ ⊕ V₂) K).constr K fun m =>
-    ℓ₁ (monomial (splitLeft m) 1) * ℓ₂ (monomial (splitRight m) 1)
+private noncomputable def splitLeft (m : (V₁ ⊕ V₂) →₀ ℕ) : V₁ →₀ ℕ :=
+  m.comapDomain Sum.inl Sum.inl_injective.injOn
 
-private theorem bilinEval_monomial (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (m : (V₁ ⊕ V₂) →₀ ℕ) (c : K) :
-    bilinEval ℓ₁ ℓ₂ (monomial m c) =
-      c * (ℓ₁ (monomial (splitLeft m) 1) * ℓ₂ (monomial (splitRight m) 1)) := by
-  rw [show monomial m c = c • basisMonomials (V₁ ⊕ V₂) K m by simp [smul_monomial],
-    map_smul, bilinEval, Module.Basis.constr_basis, smul_eq_mul]
-
-private theorem bilinEval_one (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) :
-    bilinEval ℓ₁ ℓ₂ 1 = ℓ₁ 1 * ℓ₂ 1 := by
-  change bilinEval ℓ₁ ℓ₂ (monomial 0 1) = _
-  rw [bilinEval_monomial, one_mul, splitLeft_zero, splitRight_zero]; rfl
-
-private theorem bilinEval_rename_inl (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (f : MvPolynomial V₁ K) :
-    bilinEval ℓ₁ ℓ₂ (MvPolynomial.rename Sum.inl f) = ℓ₁ f * ℓ₂ 1 := by
-  induction f using MvPolynomial.induction_on' with
-  | monomial m c =>
-    rw [rename_monomial, bilinEval_monomial, splitLeft_mapDomain_inl, splitRight_mapDomain_inl,
-      show monomial (0 : V₂ →₀ ℕ) (1 : K) = 1 from rfl,
-      show monomial m c = c • monomial m (1 : K) by simp [smul_monomial],
-      map_smul, smul_eq_mul, mul_assoc]
-  | add p q ihp ihq => simp [map_add, ihp, ihq, add_mul]
-
-private theorem bilinEval_rename_inr (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (g : MvPolynomial V₂ K) :
-    bilinEval ℓ₁ ℓ₂ (MvPolynomial.rename Sum.inr g) = ℓ₁ 1 * ℓ₂ g := by
-  induction g using MvPolynomial.induction_on' with
-  | monomial m c =>
-    rw [rename_monomial, bilinEval_monomial, splitLeft_mapDomain_inr, splitRight_mapDomain_inr,
-      show monomial (0 : V₁ →₀ ℕ) (1 : K) = 1 from rfl,
-      show monomial m c = c • monomial m (1 : K) by simp [smul_monomial],
-      map_smul, smul_eq_mul]
-    ring
-  | add p q ihp ihq => simp [map_add, ihp, ihq, mul_add]
+private noncomputable def splitRight (m : (V₁ ⊕ V₂) →₀ ℕ) : V₂ →₀ ℕ :=
+  m.comapDomain Sum.inr Sum.inr_injective.injOn
 
 private noncomputable def sliceLeft (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) :
     MvPolynomial (V₁ ⊕ V₂) K →ₗ[K] MvPolynomial V₁ K :=
   (basisMonomials (V₁ ⊕ V₂) K).constr K fun m =>
     monomial (splitLeft m) (ℓ₂ (monomial (splitRight m) 1))
-
-private noncomputable def sliceRight (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K) :
-    MvPolynomial (V₁ ⊕ V₂) K →ₗ[K] MvPolynomial V₂ K :=
-  (basisMonomials (V₁ ⊕ V₂) K).constr K fun m =>
-    monomial (splitRight m) (ℓ₁ (monomial (splitLeft m) 1))
 
 private theorem sliceLeft_monomial (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K)
     (m : (V₁ ⊕ V₂) →₀ ℕ) (c : K) :
@@ -320,57 +142,45 @@ private theorem sliceLeft_monomial (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K)
   rw [show monomial m c = c • basisMonomials (V₁ ⊕ V₂) K m by simp [smul_monomial],
     map_smul, sliceLeft, Module.Basis.constr_basis, smul_monomial, smul_eq_mul]
 
-private theorem sliceRight_monomial (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (m : (V₁ ⊕ V₂) →₀ ℕ) (c : K) :
-    sliceRight ℓ₁ (monomial m c) =
-      monomial (splitRight m) (c * ℓ₁ (monomial (splitLeft m) 1)) := by
-  rw [show monomial m c = c • basisMonomials (V₁ ⊕ V₂) K m by simp [smul_monomial],
-    map_smul, sliceRight, Module.Basis.constr_basis, smul_monomial, smul_eq_mul]
+private theorem sliceLeft_rename_inl (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (f : MvPolynomial V₁ K) :
+    sliceLeft ℓ₂ (MvPolynomial.rename Sum.inl f) = ℓ₂ 1 • f := by
+  induction f using MvPolynomial.induction_on' with
+  | monomial m c =>
+    have hR : splitRight (m.mapDomain (Sum.inl : V₁ → V₁ ⊕ V₂)) = 0 :=
+      Finsupp.ext fun w => Finsupp.mapDomain_of_notMem_range m (Sum.inr w) (by simp)
+    rw [rename_monomial, sliceLeft_monomial, splitLeft,
+      Finsupp.comapDomain_mapDomain Sum.inl Sum.inl_injective, hR,
+      show monomial (0 : V₂ →₀ ℕ) (1 : K) = 1 from rfl, smul_monomial, smul_eq_mul, mul_comm]
+  | add p q ihp ihq => simp [map_add, ihp, ihq, smul_add]
 
-private theorem apply_sliceLeft (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
+private theorem apply_sliceLeft_rename_swap (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
     (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (P : MvPolynomial (V₁ ⊕ V₂) K) :
-    ℓ₁ (sliceLeft ℓ₂ P) = bilinEval ℓ₁ ℓ₂ P := by
+    ℓ₂ (sliceLeft ℓ₁ (MvPolynomial.rename Sum.swap P)) = ℓ₁ (sliceLeft ℓ₂ P) := by
   induction P using MvPolynomial.induction_on' with
   | monomial m c =>
-    rw [sliceLeft_monomial, bilinEval_monomial,
-      show monomial (splitLeft m) (c * ℓ₂ (monomial (splitRight m) 1)) =
-        (c * ℓ₂ (monomial (splitRight m) 1)) • monomial (splitLeft m) (1 : K) by
-        simp [smul_monomial],
-      map_smul, smul_eq_mul]
-    ring
-  | add p q ihp ihq => simp [map_add, ihp, ihq]
-
-private theorem apply_sliceRight (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (P : MvPolynomial (V₁ ⊕ V₂) K) :
-    ℓ₂ (sliceRight ℓ₁ P) = bilinEval ℓ₁ ℓ₂ P := by
-  induction P using MvPolynomial.induction_on' with
-  | monomial m c =>
-    rw [sliceRight_monomial, bilinEval_monomial,
-      show monomial (splitRight m) (c * ℓ₁ (monomial (splitLeft m) 1)) =
-        (c * ℓ₁ (monomial (splitLeft m) 1)) • monomial (splitRight m) (1 : K) by
-        simp [smul_monomial],
-      map_smul, smul_eq_mul]
-    ring
+    have hL : splitLeft (m.mapDomain Sum.swap) = splitRight m := Finsupp.ext fun w =>
+      Finsupp.mapDomain_apply_of_injective Sum.swap_injective m (Sum.inr w)
+    have hR : splitRight (m.mapDomain Sum.swap) = splitLeft m := Finsupp.ext fun v =>
+      Finsupp.mapDomain_apply_of_injective Sum.swap_injective m (Sum.inl v)
+    rw [rename_monomial, sliceLeft_monomial, sliceLeft_monomial, hL, hR,
+      ← mul_one (c * ℓ₁ _), ← smul_eq_mul (c * ℓ₁ _), ← smul_monomial,
+      ← mul_one (c * ℓ₂ _), ← smul_eq_mul (c * ℓ₂ _), ← smul_monomial]
+    simp [mul_right_comm]
   | add p q ihp ihq => simp [map_add, ihp, ihq]
 
 private theorem sliceLeft_mul_X_inl (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K) (v : V₁)
     (P : MvPolynomial (V₁ ⊕ V₂) K) :
     sliceLeft ℓ₂ (X (Sum.inl v) * P) = X v * sliceLeft ℓ₂ P := by
+  classical
   induction P using MvPolynomial.induction_on' with
   | monomial m c =>
-    rw [X, monomial_mul_monomial, one_mul, sliceLeft_monomial, sliceLeft_monomial, splitLeft_add,
-      splitRight_add, splitLeft_single_inl, splitRight_single_inl, zero_add, X,
-      monomial_mul_monomial, one_mul]
-  | add p q ihp ihq => simp [mul_add, map_add, ihp, ihq]
-
-private theorem sliceRight_mul_X_inr (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K) (w : V₂)
-    (P : MvPolynomial (V₁ ⊕ V₂) K) :
-    sliceRight ℓ₁ (X (Sum.inr w) * P) = X w * sliceRight ℓ₁ P := by
-  induction P using MvPolynomial.induction_on' with
-  | monomial m c =>
-    rw [X, monomial_mul_monomial, one_mul, sliceRight_monomial, sliceRight_monomial,
-      splitLeft_add, splitRight_add, splitLeft_single_inr, splitRight_single_inr, zero_add, X,
-      monomial_mul_monomial, one_mul]
+    rw [X, monomial_mul_monomial, one_mul, sliceLeft_monomial, sliceLeft_monomial,
+      show splitLeft (Finsupp.single (Sum.inl v : V₁ ⊕ V₂) 1 + m) =
+        Finsupp.single v 1 + splitLeft m from
+          Finsupp.ext fun _ => by simp [splitLeft, Finsupp.single_apply],
+      show splitRight (Finsupp.single (Sum.inl v : V₁ ⊕ V₂) 1 + m) = splitRight m from
+        Finsupp.ext fun _ => by simp [splitRight],
+      X, monomial_mul_monomial, one_mul]
   | add p q ihp ihq => simp [mul_add, map_add, ihp, ihq]
 
 private theorem totalDegree_sliceLeft_le (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K)
@@ -378,27 +188,47 @@ private theorem totalDegree_sliceLeft_le (ℓ₂ : MvPolynomial V₂ K →ₗ[K]
     (sliceLeft ℓ₂ P).totalDegree ≤ P.totalDegree := by
   classical
   conv_lhs => rw [P.as_sum, map_sum]
-  total_degree
-  have := degree_eq_splitLeft_add_splitRight ‹_›
-  total_degree [sliceLeft_monomial]
-
-private theorem totalDegree_sliceRight_le (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K)
-    (P : MvPolynomial (V₁ ⊕ V₂) K) :
-    (sliceRight ℓ₁ P).totalDegree ≤ P.totalDegree := by
-  classical
-  conv_lhs => rw [P.as_sum, map_sum]
-  total_degree
-  have := degree_eq_splitLeft_add_splitRight ‹_›
-  total_degree [sliceRight_monomial]
+  refine totalDegree_finsetSum_le fun m hm =>
+    (sliceLeft_monomial ℓ₂ m _ ▸ totalDegree_monomial_le _ _).trans <|
+      le_trans ?_ (le_totalDegree hm)
+  change ∑ v ∈ (splitLeft m).support, m (Sum.inl v) ≤ ∑ x ∈ m.support, m x
+  rw [← Finset.sum_image (f := m) (g := Sum.inl) fun _ _ _ _ h => Sum.inl_injective h]
+  exact Finset.sum_le_sum_of_subset fun _ hx =>
+    let ⟨_, hv, h⟩ := Finset.mem_image.mp hx
+    h ▸ Finsupp.mem_support_iff.mpr ((Finsupp.mem_support_iff (f := splitLeft m)).mp hv)
 
 private def bilinKernel (F₁ : List (MvPolynomial V₁ K)) (F₂ : List (MvPolynomial V₂ K))
     (d : ℕ) : Submodule K (MvPolynomial (V₁ ⊕ V₂) K) where
   carrier := {P | ∀ (ℓ₁ : MvPolynomial V₁ K →ₗ[K] K) (ℓ₂ : MvPolynomial V₂ K →ₗ[K] K),
     (∀ p ∈ derivable F₁ d, ℓ₁ p = 0) → (∀ q ∈ derivable F₂ d, ℓ₂ q = 0) →
-    bilinEval ℓ₁ ℓ₂ P = 0}
-  zero_mem' _ _ _ _ := map_zero _
-  add_mem' hP hQ ℓ₁ ℓ₂ h₁ h₂ := by rw [map_add, hP ℓ₁ ℓ₂ h₁ h₂, hQ ℓ₁ ℓ₂ h₁ h₂, add_zero]
-  smul_mem' c _ hP ℓ₁ ℓ₂ h₁ h₂ := by rw [map_smul, hP ℓ₁ ℓ₂ h₁ h₂, smul_zero]
+    ℓ₁ (sliceLeft ℓ₂ P) = 0}
+  zero_mem' _ _ _ _ := by simp
+  add_mem' hP hQ ℓ₁ ℓ₂ h₁ h₂ := by simp [hP ℓ₁ ℓ₂ h₁ h₂, hQ ℓ₁ ℓ₂ h₁ h₂]
+  smul_mem' c _ hP ℓ₁ ℓ₂ h₁ h₂ := by simp [hP ℓ₁ ℓ₂ h₁ h₂]
+
+private theorem bilinKernel_swap {F₁ : List (MvPolynomial V₁ K)} {F₂ : List (MvPolynomial V₂ K)}
+    {d : ℕ} {P : MvPolynomial (V₁ ⊕ V₂) K} :
+    MvPolynomial.rename Sum.swap P ∈ bilinKernel F₂ F₁ d ↔ P ∈ bilinKernel F₁ F₂ d :=
+  ⟨fun h ℓ₁ ℓ₂ h₁ h₂ => (apply_sliceLeft_rename_swap ℓ₁ ℓ₂ P).symm.trans (h ℓ₂ ℓ₁ h₂ h₁),
+   fun h ℓ₂ ℓ₁ h₂ h₁ => (apply_sliceLeft_rename_swap ℓ₁ ℓ₂ P).trans (h ℓ₁ ℓ₂ h₁ h₂)⟩
+
+private theorem bilinKernel_rename_inl {F₁ : List (MvPolynomial V₁ K)}
+    {F₂ : List (MvPolynomial V₂ K)} {d : ℕ} {p : MvPolynomial V₁ K}
+    (hp : p ∈ F₁) (hpd : (MvPolynomial.rename (Sum.inl : V₁ → V₁ ⊕ V₂) p).totalDegree ≤ d) :
+    MvPolynomial.rename Sum.inl p ∈ bilinKernel F₁ F₂ d := fun _ _ h₁ _ => by
+  rw [sliceLeft_rename_inl, map_smul,
+    h₁ p (mem_derivable_of_mem hp (totalDegree_rename_eq Sum.inl_injective p ▸ hpd)), smul_zero]
+
+private theorem bilinKernel_mul_X_inl {F₁ : List (MvPolynomial V₁ K)}
+    {F₂ : List (MvPolynomial V₂ K)} {d : ℕ} {v : V₁} {P : MvPolynomial (V₁ ⊕ V₂) K}
+    (hP : P ∈ bilinKernel F₁ F₂ d) (hxd : (X (Sum.inl v) * P).totalDegree ≤ d) :
+    X (Sum.inl v) * P ∈ bilinKernel F₁ F₂ d := fun ℓ₁ ℓ₂ h₁ h₂ => by
+  have hsL : sliceLeft ℓ₂ P ∈ derivable F₁ d := by_contra fun hnm => by
+    obtain ⟨ℓ₁', hne, hker⟩ := (derivable F₁ d).exists_le_ker_of_notMem hnm
+    exact hne (hP ℓ₁' ℓ₂ (fun s hs => hker hs) h₂)
+  rw [sliceLeft_mul_X_inl]
+  exact h₁ _ (X_mul_mem_derivable hsL
+    (sliceLeft_mul_X_inl ℓ₂ v P ▸ (totalDegree_sliceLeft_le ℓ₂ _).trans hxd))
 
 /-- **Disjoint-conjunction degree preservation for `PC` (binary):** over any field `K`,
 the union of two polynomial systems on disjoint variable sets `V₁` and `V₂` admits a
@@ -408,61 +238,41 @@ theorem refutableInDegree_disjoint_iff {F₁ : List (MvPolynomial V₁ K)}
     RefutableInDegree
         (F₁.map (MvPolynomial.rename Sum.inl) ++ F₂.map (MvPolynomial.rename Sum.inr)) d ↔
       RefutableInDegree F₁ d ∨ RefutableInDegree F₂ d := by
-  constructor
-  · rintro ⟨ls, hls, h1, hdeg⟩
-    by_contra hnot
-    push Not at hnot
-    obtain ⟨ℓ₁, hℓ₁_ne, hℓ₁⟩ := (derivable F₁ d).exists_le_ker_of_notMem
-      (fun hm => hnot.1 (one_mem_derivable_iff.mp hm))
-    obtain ⟨ℓ₂, hℓ₂_ne, hℓ₂⟩ := (derivable F₂ d).exists_le_ker_of_notMem
-      (fun hm => hnot.2 (one_mem_derivable_iff.mp hm))
-    have hmem : (1 : MvPolynomial (V₁ ⊕ V₂) K) ∈ bilinKernel F₁ F₂ d :=
-      hls.mem_of_degree_le hdeg (bilinKernel F₁ F₂ d)
-        (fun f hf hfd ℓ₁' ℓ₂' h₁' h₂' => by
-          rcases List.mem_append.mp hf with hf₁ | hf₂
-          · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hf₁
-            rw [bilinEval_rename_inl,
-              h₁' p (mem_derivable_of_mem hp (by simpa [totalDegree_rename_eq Sum.inl_injective p]
-                using hfd)), zero_mul]
-          · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hf₂
-            rw [bilinEval_rename_inr,
-              h₂' q (mem_derivable_of_mem hq (by simpa [totalDegree_rename_eq Sum.inr_injective q]
-                using hfd)), mul_zero])
-        (fun x P hP hxd ℓ₁' ℓ₂' h₁' h₂' => by
-          cases x with
-          | inl v =>
-            have hsL : sliceLeft ℓ₂' P ∈ derivable F₁ d := by_contra fun hnm => by
-              obtain ⟨ℓ₁'', hne, hker⟩ := (derivable F₁ d).exists_le_ker_of_notMem hnm
-              exact hne (by rw [apply_sliceLeft]; exact hP ℓ₁'' ℓ₂' (fun s hs => hker hs) h₂')
-            rw [← apply_sliceLeft, sliceLeft_mul_X_inl]
-            exact h₁' _ (X_mul_mem_derivable hsL
-              (by rw [← sliceLeft_mul_X_inl]; exact (totalDegree_sliceLeft_le ℓ₂' _).trans hxd))
-          | inr w =>
-            have hsR : sliceRight ℓ₁' P ∈ derivable F₂ d := by_contra fun hnm => by
-              obtain ⟨ℓ₂'', hne, hker⟩ := (derivable F₂ d).exists_le_ker_of_notMem hnm
-              exact hne (by rw [apply_sliceRight]; exact hP ℓ₁' ℓ₂'' h₁' (fun s hs => hker hs))
-            rw [← apply_sliceRight, sliceRight_mul_X_inr]
-            exact h₂' _ (X_mul_mem_derivable hsR
-              (by rw [← sliceRight_mul_X_inr]; exact (totalDegree_sliceRight_le ℓ₁' _).trans hxd)))
-        1 h1
-    have h0 := hmem ℓ₁ ℓ₂ (fun s hs => hℓ₁ hs) (fun s hs => hℓ₂ hs)
-    rw [bilinEval_one] at h0
-    exact mul_ne_zero hℓ₁_ne hℓ₂_ne h0
-  · rintro (h₁ | h₂)
-    · exact (h₁.map_rename Sum.inl).mono (List.subset_append_left _ _) le_rfl
-    · exact (h₂.map_rename Sum.inr).mono (List.subset_append_right _ _) le_rfl
+  refine ⟨fun ⟨ls, hls, h1, hdeg⟩ => by_contra fun hnot => ?_, fun h => h.elim
+    (fun h₁ => (h₁.map_rename Sum.inl).mono (List.subset_append_left _ _) le_rfl)
+    (fun h₂ => (h₂.map_rename Sum.inr).mono (List.subset_append_right _ _) le_rfl)⟩
+  obtain ⟨ℓ₁, hℓ₁_ne, hℓ₁⟩ := (derivable F₁ d).exists_le_ker_of_notMem
+    fun hm => hnot (.inl (one_mem_derivable_iff.mp hm))
+  obtain ⟨ℓ₂, hℓ₂_ne, hℓ₂⟩ := (derivable F₂ d).exists_le_ker_of_notMem
+    fun hm => hnot (.inr (one_mem_derivable_iff.mp hm))
+  have h0 := (hls.mem_of_degree_le hdeg (bilinKernel F₁ F₂ d)
+      (fun _ hf hfd => (List.mem_append.mp hf).elim
+        (fun hf₁ => let ⟨_, hp, h⟩ := List.mem_map.mp hf₁
+          h ▸ bilinKernel_rename_inl hp (h ▸ hfd))
+        fun hf₂ => let ⟨q, hq, h⟩ := List.mem_map.mp hf₂
+          h ▸ (bilinKernel_swap.mp <| by
+            rw [MvPolynomial.rename_rename]
+            exact bilinKernel_rename_inl hq
+              ((totalDegree_rename_le Sum.inl q).trans
+                (totalDegree_rename_eq Sum.inr_injective q ▸ h ▸ hfd))))
+      (fun x _ hP hxd => match x with
+        | .inl _ => bilinKernel_mul_X_inl hP hxd
+        | .inr _ => bilinKernel_swap.mp <| by
+          rw [map_mul, rename_X]
+          exact bilinKernel_mul_X_inl (bilinKernel_swap.mpr hP)
+            (by simpa [map_mul, rename_X] using (totalDegree_rename_le Sum.swap _).trans hxd))
+      1 h1) ℓ₁ ℓ₂ (fun _ hs => hℓ₁ hs) (fun _ hs => hℓ₂ hs)
+  rw [show (1 : MvPolynomial (V₁ ⊕ V₂) K) = MvPolynomial.rename Sum.inl 1 from (map_one _).symm,
+    sliceLeft_rename_inl, map_smul, smul_eq_mul] at h0
+  exact mul_ne_zero hℓ₂_ne hℓ₁_ne h0
 
 /-- Exact minimum degree equation for a binary disjoint conjunction in `PC`. -/
 theorem minRefutationDegree_disjoint {F₁ : List (MvPolynomial V₁ K)}
     {F₂ : List (MvPolynomial V₂ K)} :
     minRefutationDegree
         (F₁.map (MvPolynomial.rename Sum.inl) ++ F₂.map (MvPolynomial.rename Sum.inr)) =
-      min (minRefutationDegree F₁) (minRefutationDegree F₂) :=
-  enatIInf_eq_min_of_iff
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    fun _ => refutableInDegree_disjoint_iff
+      min (minRefutationDegree F₁) (minRefutationDegree F₂) := by
+  simp only [minRefutationDegree, refutableInDegree_disjoint_iff, iInf_or, iInf_inf_eq]
 
 /-- Disjoint union of a finite `k`-tuple of polynomial systems embedded into `Σ j : Fin k, V j`. -/
 @[expose] noncomputable def disjointUnionSigma {k : ℕ} {V : Fin k → Type*} {R : Type*}
@@ -481,16 +291,11 @@ private def sigmaSuccEquiv {k : ℕ} (V : Fin (k + 1) → Type*) :
 
 private theorem rename_equiv_refutable_iff {V W R : Type*} [CommSemiring R] (e : V ≃ W)
     {F : List (MvPolynomial V R)} {d : ℕ} :
-    RefutableInDegree (F.map (MvPolynomial.rename e)) d ↔ RefutableInDegree F d := by
-  refine ⟨fun h => ?_, fun h => h.map_rename e⟩
-  have heq : (F.map (MvPolynomial.rename e)).map (MvPolynomial.rename e.symm) = F := by
-    rw [List.map_map]
-    refine List.map_id'' (fun p => ?_) F
-    change MvPolynomial.rename e.symm (MvPolynomial.rename e p) = p
-    rw [MvPolynomial.rename_rename, show (e.symm ∘ e : V → V) = id from funext e.symm_apply_apply,
-      MvPolynomial.rename_id]
-    rfl
-  exact heq ▸ h.map_rename e.symm
+    RefutableInDegree (F.map (MvPolynomial.rename e)) d ↔ RefutableInDegree F d :=
+  ⟨fun h => (show (F.map (MvPolynomial.rename e)).map (MvPolynomial.rename e.symm) = F by
+      simp [List.map_map, Function.comp_def, MvPolynomial.rename_rename,
+        show (fun x : V => x) = id from rfl, MvPolynomial.rename_id]) ▸ h.map_rename e.symm,
+   fun h => h.map_rename e⟩
 
 /-- **Disjoint-conjunction degree preservation for `PC` (`k`-fold):** for any `k : ℕ` and
 polynomial systems `F j` on disjoint variable types `V j`, `⋃ j, F j` is `PC`-refutable in degree
@@ -500,59 +305,29 @@ theorem refutableInDegree_disjointUnionSigma_iff {k : ℕ} {V : Fin k → Type*}
     RefutableInDegree (disjointUnionSigma F) d ↔ ∃ j : Fin k, RefutableInDegree (F j) d := by
   induction k with
   | zero =>
-    refine ⟨fun ⟨ls, hls, h1, _⟩ => ?_, fun ⟨j, _⟩ => Fin.elim0 j⟩
-    obtain ⟨f, hf, _⟩ := hls.exists_eval_ne_zero h1 (fun _ => 0)
-    simp [disjointUnionSigma] at hf
+    exact ⟨fun ⟨_, hls, h1, _⟩ => by simpa [disjointUnionSigma] using hls.exists_eval_ne_zero h1 0,
+      fun ⟨j, _⟩ => Fin.elim0 j⟩
   | succ k ih =>
-    let e := sigmaSuccEquiv V
-    let tailF : ∀ j : Fin k, List (MvPolynomial (V j.succ) K) := fun j => F j.succ
-    let L := (F 0).map (MvPolynomial.rename Sum.inl) ++
-      (disjointUnionSigma tailF).map (MvPolynomial.rename Sum.inr)
-    have hLsub : L.map (MvPolynomial.rename e) ⊆ disjointUnionSigma F := by
-      rintro p hp
-      obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-      rcases List.mem_append.mp hq with h0 | ht
-      · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp h0
-        refine List.mem_flatMap.mpr ⟨0, List.mem_finRange 0, List.mem_map.mpr ⟨f, hf, ?_⟩⟩
-        rw [MvPolynomial.rename_rename]; rfl
-      · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp ht
-        obtain ⟨j, _, hg'⟩ := List.mem_flatMap.mp hg
-        obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hg'
-        refine List.mem_flatMap.mpr ⟨j.succ, List.mem_finRange j.succ,
-          List.mem_map.mpr ⟨f, hf, ?_⟩⟩
-        rw [MvPolynomial.rename_rename, MvPolynomial.rename_rename]; rfl
-    have hRsub : disjointUnionSigma F ⊆ L.map (MvPolynomial.rename e) := by
-      rintro p hp
-      obtain ⟨j, _, hj⟩ := List.mem_flatMap.mp hp
-      obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hj
-      refine Fin.cases ?_ ?_ j f hf
-      · intro f hf
-        refine List.mem_map.mpr ⟨MvPolynomial.rename Sum.inl f,
-          List.mem_append_left _ (List.mem_map_of_mem hf), ?_⟩
-        rw [MvPolynomial.rename_rename]; rfl
-      · intro j f hf
-        refine List.mem_map.mpr ⟨MvPolynomial.rename Sum.inr (MvPolynomial.rename (Sigma.mk j) f),
-          List.mem_append_right _ (List.mem_map_of_mem
-            (List.mem_flatMap.mpr ⟨j, List.mem_finRange j, List.mem_map_of_mem hf⟩)), ?_⟩
-        rw [MvPolynomial.rename_rename, MvPolynomial.rename_rename]; rfl
-    have hequiv : RefutableInDegree (disjointUnionSigma F) d ↔
-        RefutableInDegree (F 0) d ∨ RefutableInDegree (disjointUnionSigma tailF) d :=
-      ⟨fun h => refutableInDegree_disjoint_iff.mp ((rename_equiv_refutable_iff e).mp
-        (h.mono hRsub le_rfl)),
-       fun h => ((rename_equiv_refutable_iff e).mpr
-        (refutableInDegree_disjoint_iff.mpr h)).mono hLsub le_rfl⟩
-    rw [hequiv, ih]
-    exact (Fin.exists_fin_succ (P := fun j => RefutableInDegree (F j) d)).symm
+    rw [show disjointUnionSigma F = ((F 0).map (MvPolynomial.rename Sum.inl) ++
+        (disjointUnionSigma fun j : Fin k => F j.succ).map (MvPolynomial.rename Sum.inr)).map
+        (MvPolynomial.rename (sigmaSuccEquiv V)) by
+      simp only [disjointUnionSigma, List.finRange_succ, List.flatMap_cons, List.flatMap_map,
+        List.map_append, List.map_flatMap, List.map_map]
+      refine congrArg₂ (· ++ ·)
+        (List.map_congr_left fun p _ =>
+          (MvPolynomial.rename_rename Sum.inl (sigmaSuccEquiv V) p).symm)
+        (List.flatMap_congr fun j _ => List.map_congr_left fun p _ => by
+          simp only [Function.comp_apply, MvPolynomial.rename_rename]
+          rfl),
+      rename_equiv_refutable_iff, refutableInDegree_disjoint_iff, ih, Fin.exists_fin_succ]
 
 /-- Exact `k`-fold minimum `PC` refutation degree identity over `ENat`:
 `minRefutationDegree (⋃ j, F j) = ⨅ j, minRefutationDegree (F j)`. -/
 theorem minRefutationDegree_disjointUnionSigma {k : ℕ} {V : Fin k → Type*}
     (F : ∀ j : Fin k, List (MvPolynomial (V j) K)) :
-    minRefutationDegree (disjointUnionSigma F) = ⨅ j : Fin k, minRefutationDegree (F j) :=
-  enatIInf_eq_iInf_of_iff
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    (fun _ _ _ hle h => h.mono (List.Subset.refl _) hle)
-    fun _ => refutableInDegree_disjointUnionSigma_iff
+    minRefutationDegree (disjointUnionSigma F) = ⨅ j : Fin k, minRefutationDegree (F j) := by
+  simp only [minRefutationDegree, refutableInDegree_disjointUnionSigma_iff, iInf_exists]
+  exact iInf_comm
 
 private def literalSumEquiv (V₁ V₂ : Type*) : Literal (V₁ ⊕ V₂) ≃ Literal V₁ ⊕ Literal V₂ where
   toFun | (Sum.inl v, b) => Sum.inl (v, b) | (Sum.inr w, b) => Sum.inr (w, b)
@@ -577,25 +352,17 @@ theorem refutableInDegree_pcr_disjoint_iff {F₁ : List (MvPolynomial (Literal V
     {F₂ : List (MvPolynomial (Literal V₂) K)} {d : ℕ} :
     RefutableInDegree (F₁.map pcrLiftLeft ++ F₂.map pcrLiftRight) d ↔
       RefutableInDegree F₁ d ∨ RefutableInDegree F₂ d := by
-  let e := literalSumEquiv V₁ V₂
-  have hmap : (F₁.map pcrLiftLeft ++ F₂.map pcrLiftRight).map (MvPolynomial.rename e) =
-      F₁.map (MvPolynomial.rename Sum.inl) ++ F₂.map (MvPolynomial.rename Sum.inr) := by
-    simp only [List.map_append, List.map_map, pcrLiftLeft, pcrLiftRight]
-    congr 1 <;> apply List.map_congr_left <;> intro p _ <;>
-      exact MvPolynomial.rename_rename _ _ p
-  rw [← rename_equiv_refutable_iff e, hmap]
-  exact refutableInDegree_disjoint_iff
+  rw [← rename_equiv_refutable_iff (literalSumEquiv V₁ V₂)]
+  convert refutableInDegree_disjoint_iff (F₁ := F₁) (F₂ := F₂)
+  simp only [List.map_append, List.map_map, pcrLiftLeft, pcrLiftRight]
+  congr 1 <;> exact List.map_congr_left fun p _ => MvPolynomial.rename_rename _ _ p
 
 /-- Exact `PCR` minimum refutation degree of a binary disjoint conjunction. -/
 theorem minRefutationDegree_pcr_disjoint {F₁ : List (MvPolynomial (Literal V₁) K)}
     {F₂ : List (MvPolynomial (Literal V₂) K)} :
     minRefutationDegree (F₁.map pcrLiftLeft ++ F₂.map pcrLiftRight) =
-      min (minRefutationDegree F₁) (minRefutationDegree F₂) :=
-  enatIInf_eq_min_of_iff
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    (fun hle h => h.mono (List.Subset.refl _) hle)
-    fun _ => refutableInDegree_pcr_disjoint_iff
+      min (minRefutationDegree F₁) (minRefutationDegree F₂) := by
+  simp only [minRefutationDegree, refutableInDegree_pcr_disjoint_iff, iInf_or, iInf_inf_eq]
 
 end DisjointPC
 

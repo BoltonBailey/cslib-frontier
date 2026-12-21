@@ -136,8 +136,7 @@ variable [CommRing 𝕜]
 variable {C}
 
 theorem ideal_mono {J J' : Finset L} (h : J ⊆ J') : C.ideal J ≤ C.ideal J' :=
-  Ideal.span_mono fun _ hf => hf.imp id fun hf =>
-    let ⟨u, hu, hfu⟩ := Set.mem_iUnion₂.1 hf; Set.mem_iUnion₂.2 ⟨u, h hu, hfu⟩
+  Ideal.span_mono <| Set.union_subset_union_right _ (Set.biUnion_subset_biUnion_left h)
 
 private theorem span_background_le (J : Finset L) : Ideal.span C.background ≤ C.ideal J :=
   Ideal.span_mono Set.subset_union_left
@@ -152,10 +151,8 @@ theorem axiom_mem_ideal {J : Finset L} {u : L} (hu : u ∈ J) {f : (V → Bool) 
 /-- If the background axioms have a common zero, `1` is not in the ideal they generate. -/
 theorem one_notMem_span_background [Nontrivial 𝕜] {x : V → Bool}
     (hx : ∀ g ∈ C.background, g x = 0) :
-    (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background := fun h => by
-  have hle : Ideal.span C.background ≤ RingHom.ker (Pi.evalRingHom (fun _ : V → Bool => 𝕜) x) :=
-    Ideal.span_le.2 fun g hg => by simp [hx g hg]
-  simpa using hle h
+    (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background := fun h =>
+  one_ne_zero <| (Ideal.span_le (I := RingHom.ker (Pi.evalRingHom (fun _ => 𝕜) x)).2 hx) h
 
 end Ideals
 
@@ -211,9 +208,6 @@ theorem mem_touched {S : Finset V} {v : R} :
     v ∈ C.touched S ↔ v ∈ S.image C.cluster ∧ ∃ u : L, v ∈ C.nbrs u := by
   simp [touched, mem_neighbors]
 
-private theorem card_touched_le (S : Finset V) : #(C.touched S) ≤ #S :=
-  (card_le_card inter_subset_left).trans card_image_le
-
 private theorem touched_mono {S T : Finset V} (h : S ⊆ T) : C.touched S ⊆ C.touched T :=
   inter_subset_inter_right (image_subset_image h)
 
@@ -225,10 +219,8 @@ private theorem touched_union [DecidableEq V] (S T : Finset V) :
 `A`. -/
 private theorem disjoint_vars_of_touched_subset [Fintype V] {S : Finset V} {A : Finset R}
     (hS : C.touched S ⊆ A) {v : R} (hv : v ∈ neighbors C.Adj univ) (hvA : v ∉ A) :
-    Disjoint S (C.vars v) := by
-  refine disjoint_left.2 fun i hi hiv => hvA (hS ?_)
-  rw [mem_vars] at hiv
-  exact mem_inter.2 ⟨mem_image.2 ⟨i, hi, hiv⟩, hv⟩
+    Disjoint S (C.vars v) :=
+  disjoint_left.2 fun i hi hiv => hvA (hS (mem_inter.2 ⟨mem_image.2 ⟨i, hi, mem_vars.1 hiv⟩, hv⟩))
 
 end Touched
 
@@ -254,66 +246,46 @@ theorem support_subset_iff {s : ℝ} {A : Finset R} {U : Finset L} :
   simp [support, Finset.sup_le_iff]
 
 theorem support_mono {s : ℝ} {A B : Finset R} (h : A ⊆ B) : C.support s A ⊆ C.support s B :=
-  sup_mono fun J hJ => by
-    simp only [mem_filter, mem_univ, true_and] at hJ ⊢
-    exact ⟨hJ.1, hJ.2.trans h⟩
+  sup_mono fun _ hJ =>
+    mem_filter.2 ⟨mem_univ _, (mem_filter.1 hJ).2.1, (mem_filter.1 hJ).2.2.trans h⟩
 
-/-- Supports do not see right clusters without neighbours. -/
-private theorem support_inter_active (s : ℝ) (A : Finset R) :
-    C.support s (A ∩ neighbors C.Adj univ) = C.support s A := by
-  unfold support
-  congr 1
-  ext J
-  simp only [mem_filter, mem_univ, true_and, subset_inter_iff, and_congr_right_iff]
-  refine fun _ => and_iff_left ?_
-  exact (uniqueNeighbors_subset_neighbors J).trans fun v hv => by
-    obtain ⟨w, -, hw⟩ := mem_neighbors.1 hv
-    exact mem_neighbors.2 ⟨w, mem_univ w, hw⟩
+omit [Fintype L] [DecidableEq L] in
+private theorem neighbors_mono {J J' : Finset L} (h : J ⊆ J') :
+    neighbors C.Adj J ⊆ neighbors C.Adj J' := fun _ hv =>
+  mem_neighbors.2 <| (mem_neighbors.1 hv).imp fun _ hw => ⟨h hw.1, hw.2⟩
 
 /-- The support of the clusters of a monomial, as in the report, is that of its touched
 clusters. -/
 theorem support_image_cluster (s : ℝ) (S : Finset V) :
     C.support s (S.image C.cluster) = C.support s (C.touched S) :=
-  (support_inter_active s _).symm
+  congrArg (Finset.sup · id) <| Finset.ext fun J => by
+    simp only [mem_filter, mem_univ, true_and, touched, subset_inter_iff]
+    simp [boundary, (uniqueNeighbors_subset_neighbors J).trans (neighbors_mono (subset_univ J))]
 
 variable {s c : ℝ}
 
 private theorem pos_of_card_le {K : ℕ} (hs : 1 ≤ s) (hK : (K : ℝ) + 1 ≤ c * s / 2) : 0 < c := by
-  have hs0 : 0 < s := by linarith
-  have hcs : 0 < c * s := by cast_linarith
-  nlinarith
-
-omit [Fintype R] [DecidableEq R] in
-private theorem nonneg_of_card_le (hc : 0 < c) {A : Finset R} (hA : (#A : ℝ) ≤ c * s / 2) :
-    0 ≤ s := by
-  by_contra h
-  have := mul_neg_of_pos_of_neg hc (not_le.1 h)
-  have : (0 : ℝ) ≤ #A := by positivity
-  linarith
+  nlinarith [Nat.cast_nonneg (α := ℝ) K]
 
 omit [Fintype L] [DecidableEq L] in
 /-- The sets in the union defining a support have at most `s / 2` vertices. -/
 private theorem card_le_half (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Finset R}
     (hA : (#A : ℝ) ≤ c * s / 2) {J : Finset L} (hJ : (#J : ℝ) ≤ s) (h : C.boundary J ⊆ A) :
-    c * #J ≤ #A ∧ (#J : ℝ) ≤ s / 2 := by
-  have h₁ := hexp J hJ
-  have h₂ : (#(C.boundary J) : ℝ) ≤ #A := by exact_mod_cast card_le_card h
-  refine ⟨h₁.trans h₂, ?_⟩
-  have : c * #J ≤ c * (s / 2) := by linarith
-  exact le_of_mul_le_mul_left this hc
+    c * #J ≤ #A ∧ (#J : ℝ) ≤ s / 2 :=
+  have h₁ : c * #J ≤ #A := (hexp J hJ).trans (by exact_mod_cast card_le_card h)
+  ⟨h₁, by nlinarith⟩
 
 /-- **Proposition 5.1**, first part: the support of a small set `A` is a set of at most `s`
 vertices whose boundary lies in `A`. -/
 private theorem support_spec (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Finset R}
-    (hA : (#A : ℝ) ≤ c * s / 2) : (#(C.support s A) : ℝ) ≤ s ∧ C.boundary (C.support s A) ⊆ A := by
-  have hs := nonneg_of_card_le hc hA
-  refine sup_induction (p := fun J => (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A)
-    ⟨by simpa using hs, by simp [boundary]⟩ (fun J₁ h₁ J₂ h₂ => ⟨?_, ?_⟩)
-    fun J hJ => (mem_filter.1 hJ).2
-  · have := (card_le_half hexp hc hA h₁.1 h₁.2).2
-    have := (card_le_half hexp hc hA h₂.1 h₂.2).2
-    cast_linarith [card_union_le J₁ J₂]
-  · exact (uniqueNeighbors_union_subset J₁ J₂).trans (union_subset h₁.2 h₂.2)
+    (hA : (#A : ℝ) ≤ c * s / 2) : (#(C.support s A) : ℝ) ≤ s ∧ C.boundary (C.support s A) ⊆ A :=
+  sup_induction (p := fun J => (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A)
+    ⟨by nlinarith [Nat.cast_nonneg (α := ℝ) #A, show (#(⊥ : Finset L) : ℝ) = 0 by simp],
+     by simp [boundary]⟩
+    (fun J₁ h₁ J₂ h₂ => ⟨by cast_linarith [(card_le_half hexp hc hA h₁.1 h₁.2).2,
+        (card_le_half hexp hc hA h₂.1 h₂.2).2, card_union_le J₁ J₂],
+      (uniqueNeighbors_union_subset J₁ J₂).trans (union_subset h₁.2 h₂.2)⟩)
+    fun _ hJ => (mem_filter.1 hJ).2
 
 /-- **Proposition 5.1**: the boundary of the support of a set lies in the set. This needs no
 expansion: the boundary of a union lies in the union of the boundaries. -/
@@ -328,16 +300,11 @@ theorem card_support_le (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Fins
   card_le_half hexp hc hA (support_spec hexp hc hA).1 (support_spec hexp hc hA).2
 
 /-- On a boundary expander with `c > 0`, the empty set has empty support. -/
-theorem support_empty (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) : C.support s ∅ = ∅ := by
-  refine (Finset.sup_eq_bot_iff _ _).2 fun J hJ => ?_
-  obtain ⟨hJs, hJ⟩ := (mem_filter.1 hJ).2
-  have h := hexp J hJs
-  rw [subset_empty.1 hJ, card_empty, Nat.cast_zero] at h
-  have : (#J : ℝ) ≤ 0 := by
-    by_contra h'
-    have := mul_pos hc (not_le.1 h')
-    linarith
-  exact card_eq_zero.1 (by exact_mod_cast le_antisymm this (by positivity))
+theorem support_empty (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) : C.support s ∅ = ∅ :=
+  (Finset.sup_eq_bot_iff _ _).2 fun J hJ => card_eq_zero.1 <| by
+    have h : c * #J ≤ 0 := by
+      simpa [subset_empty.1 (mem_filter.1 hJ).2.2] using hexp J (mem_filter.1 hJ).2.1
+    exact_mod_cast le_antisymm (by nlinarith : (#J : ℝ) ≤ 0) (Nat.cast_nonneg _)
 
 /-- On an `(s, c)`-boundary expander with `c > 0`, for `|A|, |B| ≤ c s / 2`: if `A` lies in `B`
 together with the neighbours of the support of `B`, the support of `A` lies in that of `B`. The size
@@ -345,22 +312,19 @@ bounds give the union of the two supports at most `s` vertices, and its boundary
 (equation (3.5) of [MiksaNordstrom2024]). -/
 theorem support_subset_support (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A B : Finset R}
     (hA : (#A : ℝ) ≤ c * s / 2) (hB : (#B : ℝ) ≤ c * s / 2)
-    (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B := by
-  have h₁ := (card_support_le hexp hc hA).2
-  have h₂ := (card_support_le hexp hc hB).2
-  have hcard : (#(C.support s A ∪ C.support s B) : ℝ) ≤ s := by
-    cast_linarith [card_union_le (C.support s A) (C.support s B)]
-  refine subset_union_left.trans (subset_support hcard fun v hv => ?_)
-  obtain ⟨w, hw, hadj, huniq⟩ := mem_uniqueNeighbors_iff.1 hv
-  by_cases hw₂ : w ∈ C.support s B
-  · exact boundary_support_subset
-      (mem_uniqueNeighbors_of_subset subset_union_right hw₂ hadj huniq)
-  have hw₁ : w ∈ C.support s A := (mem_union.1 hw).resolve_right hw₂
-  rcases mem_union.1 (hAB (boundary_support_subset
-    (mem_uniqueNeighbors_of_subset subset_union_left hw₁ hadj huniq))) with hvB | hvN
-  · exact hvB
-  · obtain ⟨w', hw', hadj'⟩ := mem_neighbors.1 hvN
-    exact absurd (huniq w' (mem_union_right _ hw') hadj' ▸ hw' : w ∈ C.support s B) hw₂
+    (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B :=
+  subset_union_left.trans <| subset_support
+    (by cast_linarith [(card_support_le hexp hc hA).2, (card_support_le hexp hc hB).2,
+      card_union_le (C.support s A) (C.support s B)]) fun v hv =>
+    let ⟨w, hw, hadj, huniq⟩ := mem_uniqueNeighbors_iff.1 hv
+    (em (w ∈ C.support s B)).elim
+      (fun hw₂ => boundary_support_subset
+        (mem_uniqueNeighbors_of_subset subset_union_right hw₂ hadj huniq))
+      fun hw₂ => (mem_union.1 (hAB (boundary_support_subset
+        (mem_uniqueNeighbors_of_subset subset_union_left
+          ((mem_union.1 hw).resolve_right hw₂) hadj huniq)))).resolve_right fun hvN =>
+        let ⟨w', hw', hadj'⟩ := mem_neighbors.1 hvN
+        hw₂ (huniq w' (mem_union_right _ hw') hadj' ▸ hw')
 
 end Supports
 
@@ -383,10 +347,8 @@ omit [Fintype R] in
 /-- An axiom of a cluster not adjacent to `v` does not depend on the variables of `v`. -/
 private theorem restrictOn_axiom (hcomp : C.IsCompatible) {u : L} {f : (V → Bool) → 𝕜}
     (hf : f ∈ C.axioms u) {v : R} (hv : v ∉ C.nbrs u) (b : V → Bool) :
-    restrictOn 𝕜 (C.vars v) b f = f := by
-  funext x
-  rw [restrictOn_apply]
-  exact hcomp u f hf _ _ fun i hi =>
+    restrictOn 𝕜 (C.vars v) b f = f :=
+  funext fun x => (restrictOn_apply (C.vars v) b f x).trans <| hcomp u f hf _ _ fun _ hi =>
     Finset.piecewise_eq_of_notMem _ _ _ fun h => hv (mem_vars.1 h ▸ hi)
 
 omit [Fintype R] in
@@ -397,21 +359,13 @@ private theorem restrictOn_mem_ideal (hcomp : C.IsCompatible) {J J' : Finset L} 
     {b : V → Bool}
     (hbg : ∀ g ∈ C.background, restrictOn 𝕜 (C.vars v) b g = 0 ∨ restrictOn 𝕜 (C.vars v) b g = g)
     (hJ : ∀ u ∈ J, (u ∈ J' ∧ v ∉ C.nbrs u) ∨ ∀ f ∈ C.axioms u, restrictOn 𝕜 (C.vars v) b f = 0)
-    {f : (V → Bool) → 𝕜} (hf : f ∈ C.ideal J) : restrictOn 𝕜 (C.vars v) b f ∈ C.ideal J' := by
-  refine (Ideal.span_le.2 (fun g hg => ?_) :
-      C.ideal J ≤ (C.ideal J').comap (restrictOn 𝕜 (C.vars v) b)) hf
-  rcases hg with hg | hg
-  · rcases hbg g hg with h | h
-    · simp [h]
-    · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
-      rw [h]
-      exact Ideal.subset_span (Or.inl hg)
-  · obtain ⟨u, hu, hg⟩ := Set.mem_iUnion₂.1 hg
-    rcases hJ u hu with ⟨hu', hv⟩ | h
-    · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
-      rw [restrictOn_axiom hcomp hg hv b]
-      exact axiom_mem_ideal hu' hg
-    · simp [h g hg]
+    {f : (V → Bool) → 𝕜} (hf : f ∈ C.ideal J) : restrictOn 𝕜 (C.vars v) b f ∈ C.ideal J' :=
+  (Ideal.span_le (I := (C.ideal J').comap (restrictOn 𝕜 (C.vars v) b)).2 <| Set.union_subset
+    (fun g hg => (hbg g hg).elim (fun h => by simp [h]) fun h => by
+      simpa [h] using span_background_le J' (Ideal.subset_span hg))
+    (Set.iUnion₂_subset fun u hu g hg => (hJ u hu).elim
+      (fun ⟨hu', hv⟩ => by simpa [restrictOn_axiom hcomp hg hv b] using axiom_mem_ideal hu' hg)
+      fun h => by simp [h g hg])) hf
 
 end Restrictions
 
@@ -446,22 +400,25 @@ theorem touched_subset_of_repr_normalForm (hcomp : C.IsCompatible) (hresp : C.Is
     {J : Finset L} {A : Finset R} {g : (V → Bool) → 𝕜}
     (hg : ∀ T, (monomialBasis 𝕜 V).repr g T ≠ 0 → C.touched T ⊆ A) {T : Finset V}
     (hT : (monomialBasis 𝕜 V).repr (normalForm o (C.ideal J) g) T ≠ 0) :
-    C.touched T ⊆ A ∪ neighbors C.Adj J := by
-  intro v hv
-  by_contra hvA
-  rw [mem_union, not_or] at hvA
-  have hvact : v ∈ neighbors C.Adj univ := (mem_inter.1 hv).2
-  obtain ⟨u, -, hu⟩ := mem_neighbors.1 hvact
-  obtain ⟨b, -, hbg⟩ := hresp u v hu
-  have hI : ∀ f ∈ C.ideal J, restrictOn 𝕜 (C.vars v) b f ∈ C.ideal J := fun f hf =>
-    restrictOn_mem_ideal hcomp hbg (fun u' hu' => Or.inl ⟨hu', fun h =>
-      hvA.2 (mem_neighbors.2 ⟨u', hu', h⟩)⟩) hf
-  have hd := normalForm_disjoint hI
-    (fun T' hT' => disjoint_vars_of_touched_subset (hg T' hT') hvact hvA.1) hT
-  obtain ⟨i, hi, hiv⟩ := mem_image.1 (mem_inter.1 hv).1
-  exact disjoint_left.1 hd hi (mem_vars.2 hiv)
+    C.touched T ⊆ A ∪ neighbors C.Adj J := fun v hv => by_contra fun hvA =>
+  let ⟨u, _, hu⟩ := mem_neighbors.1 (mem_inter.1 hv).2
+  let ⟨_, _, hbg⟩ := hresp u v hu
+  let ⟨_, hi, hiv⟩ := mem_image.1 (mem_inter.1 hv).1
+  disjoint_left.1 (normalForm_disjoint (fun _ hf => restrictOn_mem_ideal hcomp hbg
+    (fun u' hu' => .inl ⟨hu', fun h => hvA (mem_union_right _ (mem_neighbors.2 ⟨u', hu', h⟩))⟩) hf)
+    (fun T' hT' => disjoint_vars_of_touched_subset (hg T' hT') (mem_inter.1 hv).2
+      fun h => hvA (mem_union_left _ h)) hT) hi (mem_vars.2 hiv)
 
 variable {o}
+
+omit [DecidableEq L] in
+private theorem touched_subset_of_repr_normalForm_background (hcomp : C.IsCompatible)
+    (hresp : C.IsRespectful) {A : Finset R} {g : (V → Bool) → 𝕜}
+    (hg : ∀ T, (monomialBasis 𝕜 V).repr g T ≠ 0 → C.touched T ⊆ A) {T : Finset V}
+    (hT : (monomialBasis 𝕜 V).repr (normalForm o (Ideal.span C.background) g) T ≠ 0) :
+    C.touched T ⊆ A := by
+  simpa only [neighbors_empty, union_empty] using
+    touched_subset_of_repr_normalForm o hcomp hresp (J := ∅) hg (ideal_empty (C := C) ▸ hT)
 
 /-- **Lemma 3.25** of [MiksaNordstrom2024]: if the monomials of `g` touch only clusters in `A`,
 adding clusters to the support of `A`, up to `s` of them in all, does not change the normal form of
@@ -473,36 +430,26 @@ theorem normalForm_ideal_eq (hcomp : C.IsCompatible) (hresp : C.IsRespectful) {A
     normalForm o (C.ideal U) g = normalForm o (C.ideal (C.support s A)) g := by
   refine normalForm_eq_of_sub_mem (mem_standardSpan_iff.2 fun T hT => ?_)
     (ideal_mono hsub (sub_normalForm_mem g))
-  have hstd₀ := mem_standardSpan_iff.1
-    (normalForm_mem_standardSpan (o := o) (I := C.ideal (C.support s A)) g) T hT
+  have hstd₀ := mem_standardSpan_iff.1 (normalForm_mem_standardSpan g) T hT
   have htouch := touched_subset_of_repr_normalForm o hcomp hresp hg hT
-  suffices ∀ n, ∀ U' : Finset L, C.support s A ⊆ U' → U' ⊆ U → #(U' \ C.support s A) = n →
-      IsStandard o (C.ideal U') T from this _ U hsub subset_rfl rfl
-  intro n
-  induction n with
-  | zero =>
-    intro U' h₁ _ h₃
-    rwa [le_antisymm (sdiff_eq_empty_iff_subset.1 (card_eq_zero.1 h₃)) h₁]
-  | succ n ih =>
-    intro U' h₁ h₂ h₃
-    have hU' : (#U' : ℝ) ≤ s := le_trans (by exact_mod_cast card_le_card h₂) hU
-    obtain ⟨v, hv, hvA⟩ := not_subset.1 fun h => Nat.succ_ne_zero n
-      (h₃.symm.trans (by rw [sdiff_eq_empty_iff_subset.2 (subset_support hU' h), card_empty]))
+  induction hn : #U using Nat.strong_induction_on generalizing U with
+  | _ n ih =>
+    by_cases hsub' : U ⊆ C.support s A
+    · exact le_antisymm hsub' hsub ▸ hstd₀
+    obtain ⟨v, hv, hvA⟩ := not_subset.1 fun h => hsub' (subset_support hU h)
     obtain ⟨F, hF, hadj, huniq⟩ := mem_uniqueNeighbors_iff.1 hv
     have hFJ₀ : F ∉ C.support s A := fun hF₀ => hvA (boundary_support_subset
-      (mem_uniqueNeighbors_of_subset h₁ hF₀ hadj huniq))
-    have hvN : v ∉ neighbors C.Adj (C.support s A) := fun h =>
-      let ⟨w, hw, hadjw⟩ := mem_neighbors.1 h; hFJ₀ (huniq w (h₁ hw) hadjw ▸ hw)
+      (mem_uniqueNeighbors_of_subset hsub hF₀ hadj huniq))
     obtain ⟨b, hbF, hbg⟩ := hresp F v hadj
-    have hTv : Disjoint T (C.vars v) := disjoint_vars_of_touched_subset htouch
-      (mem_neighbors.2 ⟨F, mem_univ F, hadj⟩) (by simp [hvA, hvN])
-    have hI : ∀ f ∈ C.ideal U', restrictOn 𝕜 (C.vars v) b f ∈ C.ideal (U'.erase F) := fun f hf =>
-      restrictOn_mem_ideal hcomp hbg (fun u hu => if huF : u = F then Or.inr (huF ▸ hbF)
-        else Or.inl ⟨mem_erase.2 ⟨huF, hu⟩, fun h => huF (huniq u hu h)⟩) hf
-    exact IsStandard.of_restrictOn hI hTv (ih _ (fun w hw => mem_erase.2 ⟨fun h => hFJ₀ (h ▸ hw),
-      h₁ hw⟩) ((erase_subset F U').trans h₂)
-      (by
-        rw [erase_sdiff_comm, card_erase_of_mem (mem_sdiff.2 ⟨hF, hFJ₀⟩), h₃, Nat.add_sub_cancel]))
+    exact IsStandard.of_restrictOn
+      (fun _ hf => restrictOn_mem_ideal hcomp hbg (fun u hu => if huF : u = F then
+        .inr (huF ▸ hbF) else .inl ⟨mem_erase.2 ⟨huF, hu⟩, fun h => huF (huniq u hu h)⟩) hf)
+      (disjoint_vars_of_touched_subset htouch (mem_neighbors.2 ⟨F, mem_univ F, hadj⟩) fun h =>
+        (mem_union.1 h).elim hvA fun hN =>
+          let ⟨w, hw, hadjw⟩ := mem_neighbors.1 hN
+          hFJ₀ (huniq w (hsub hw) hadjw ▸ hw))
+      (ih #(U.erase F) (hn ▸ card_erase_lt_of_mem hF)
+        (subset_erase.2 ⟨hsub, hFJ₀⟩) (le_trans (by exact_mod_cast card_erase_le) hU) rfl)
 
 /-! ### The operator on monomials -/
 
@@ -513,51 +460,34 @@ theorem reduction_monomial (s : ℝ) (S : Finset V) :
   simpa only [reduction, monomialBasis_apply] using (monomialBasis 𝕜 V).constr_basis 𝕜
     (fun S => normalForm o (C.ideal (C.support s (C.touched S))) (monomial 𝕜 S)) S
 
-variable (C o) in
-private theorem reduction_eq_sum (s : ℝ) (g : (V → Bool) → 𝕜) :
-    C.reduction o s g = ∑ T, (monomialBasis 𝕜 V).repr g T •
-      normalForm o (C.ideal (C.support s (C.touched T))) (monomial 𝕜 T) := by
-  conv_lhs => rw [eq_sum_repr_smul_monomial g]
-  simp only [map_sum, map_smul, reduction_monomial]
-
 omit [Fintype V] [DecidableEq V] in
 private theorem eq_on_lowDegree {D : ℕ} {f g : ((V → Bool) → 𝕜) →ₗ[𝕜] ((V → Bool) → 𝕜)}
     (h : ∀ S : Finset V, #S ≤ D → f (monomial 𝕜 S) = g (monomial 𝕜 S))
-    {p : (V → Bool) → 𝕜} (hp : p ∈ lowDegree 𝕜 V D) : f p = g p := by
-  have hle : lowDegree 𝕜 V D ≤ LinearMap.ker (f - g) := Submodule.span_le.2 fun _ hq => by
-    obtain ⟨S, hS, rfl⟩ := hq
-    simp [h S hS]
-  exact sub_eq_zero.1 (hle hp)
+    {p : (V → Bool) → 𝕜} (hp : p ∈ lowDegree 𝕜 V D) : f p = g p :=
+  sub_eq_zero.1 <| (Submodule.span_le.2 fun _ ⟨S, hS, hq⟩ => by
+    simp [← hq, h S hS] : lowDegree 𝕜 V D ≤ LinearMap.ker (f - g)) hp
 
 /-- The operator does not increase degree. -/
 private theorem reduction_mem_lowDegree {D : ℕ} {g : (V → Bool) → 𝕜} (hg : g ∈ lowDegree 𝕜 V D) :
-    C.reduction o s g ∈ lowDegree 𝕜 V D := by
-  refine (Submodule.span_le.2 ?_ :
+    C.reduction o s g ∈ lowDegree 𝕜 V D :=
+  (Submodule.span_le.2 fun _ ⟨S, hS, hq⟩ =>
+    hq ▸ show C.reduction o s (monomial 𝕜 S) ∈ _ from
+      reduction_monomial C o s S ▸ normalForm_mem_lowDegree (monomial_mem_lowDegree hS) :
     lowDegree 𝕜 V D ≤ (lowDegree 𝕜 V D).comap (C.reduction o s)) hg
-  rintro _ ⟨S, hS, rfl⟩
-  rw [SetLike.mem_coe, Submodule.mem_comap, reduction_monomial]
-  exact normalForm_mem_lowDegree (monomial_mem_lowDegree hS)
-
-omit [DecidableEq V] in
-/-- The only monomial of a monomial is itself. -/
-private theorem eq_of_repr_monomial_ne_zero {S T : Finset V}
-    (h : (monomialBasis 𝕜 V).repr (monomial 𝕜 S) T ≠ 0) : T = S := by
-  classical
-  rw [← monomialBasis_apply, Module.Basis.repr_self, Finsupp.single_apply] at h
-  by_contra hTS
-  exact h (ite_eq_right hTS)
 
 omit [DecidableEq V] [DecidableEq L] in
 private theorem touched_subset_of_repr_monomial {S T : Finset V}
-    (h : (monomialBasis 𝕜 V).repr (monomial 𝕜 S) T ≠ 0) : C.touched T ⊆ C.touched S :=
-  Finset.subset_of_eq (congrArg C.touched (eq_of_repr_monomial_ne_zero h))
+    (h : (monomialBasis 𝕜 V).repr (monomial 𝕜 S) T ≠ 0) : C.touched T ⊆ C.touched S := by
+  classical
+  rw [← monomialBasis_apply, Module.Basis.repr_self, Finsupp.single_apply] at h
+  exact Finset.subset_of_eq (congrArg C.touched (by_contra fun hTS => h (ite_eq_right hTS)))
 
 omit [Field 𝕜] [Fintype V] [DecidableEq V] [DecidableEq L] in
 /-- Monomials of degree at most `K + 1` touch at most `c s / 2` clusters. -/
 private theorem card_touched_le_of_card_le (hK : (K : ℝ) + 1 ≤ c * s / 2) {S : Finset V}
     (hS : #S ≤ K + 1) : (#(C.touched S) : ℝ) ≤ c * s / 2 := by
-  have h : #(C.touched S) ≤ K + 1 := (card_touched_le S).trans hS
-  cast_linarith
+  cast_linarith [((card_le_card (show C.touched S ⊆ S.image C.cluster from inter_subset_left)).trans
+    card_image_le).trans hS]
 
 /-- **The operator as one normal form**: if the support of the clusters touched by each monomial
 of `g` lies in a set `U₀` of at most `s` left vertices, the operator reduces `g` modulo the ideal of
@@ -566,15 +496,12 @@ private theorem reduction_eq_normalForm (hcomp : C.IsCompatible) (hresp : C.IsRe
     {U₀ : Finset L} (hU₀ : (#U₀ : ℝ) ≤ s) {g : (V → Bool) → 𝕜}
     (hg : ∀ T, (monomialBasis 𝕜 V).repr g T ≠ 0 → C.support s (C.touched T) ⊆ U₀) :
     C.reduction o s g = normalForm o (C.ideal U₀) g := by
-  rw [reduction_eq_sum]
-  conv_rhs => rw [eq_sum_repr_smul_monomial g]
-  rw [map_sum]
-  refine sum_congr rfl fun T _ => ?_
-  rw [map_smul]
-  by_cases hT : (monomialBasis 𝕜 V).repr g T = 0
-  · simp [hT]
-  rw [normalForm_ideal_eq hcomp hresp (hg T hT) hU₀ fun _ hT' =>
-    touched_subset_of_repr_monomial hT']
+  nth_rw 1 2 [eq_sum_repr_smul_monomial g]
+  simp only [map_sum, map_smul, reduction_monomial]
+  exact sum_congr rfl fun T _ => by_cases
+    (fun hT : (monomialBasis 𝕜 V).repr g T = 0 => by simp [hT]) fun hT =>
+      congrArg _ (normalForm_ideal_eq (o := o) hcomp hresp (hg T hT) hU₀
+        fun _ => touched_subset_of_repr_monomial).symm
 
 /-- Reducing modulo the background first does not change the operator on functions of degree at
 most `K + 1`: the monomials of the normal form of a monomial touch only its clusters
@@ -582,21 +509,15 @@ most `K + 1`: the monomials of the normal form of a monomial touch only its clus
 private theorem reduction_normalForm (hexp : C.IsBoundaryExpander s c) (hc : 0 < c)
     (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (K : ℝ) + 1 ≤ c * s / 2)
     {g : (V → Bool) → 𝕜} (hg : g ∈ lowDegree 𝕜 V (K + 1)) :
-    C.reduction o s (normalForm o (Ideal.span C.background) g) = C.reduction o s g := by
-  refine eq_on_lowDegree (f := C.reduction o s ∘ₗ normalForm o (Ideal.span C.background))
-    (g := C.reduction o s) (fun S hS => ?_) hg
-  have hA := card_touched_le_of_card_le (C := C) hK hS
-  have hsub : ∀ T, (monomialBasis 𝕜 V).repr
-      (normalForm o (Ideal.span C.background) (monomial 𝕜 S)) T ≠ 0 →
-      C.support s (C.touched T) ⊆ C.support s (C.touched S) := by
-    intro T hT
-    rw [← ideal_empty] at hT
-    have hTS := touched_subset_of_repr_normalForm o hcomp hresp
-      (fun _ hT' => touched_subset_of_repr_monomial hT') hT
-    rw [neighbors_empty, union_empty] at hTS
-    exact support_mono hTS
-  simpa using (reduction_eq_normalForm hcomp hresp (support_spec hexp hc hA).1 hsub).trans
-    (by rw [normalForm_normalForm_of_le (span_background_le _), ← reduction_monomial])
+    C.reduction o s (normalForm o (Ideal.span C.background) g) = C.reduction o s g :=
+  eq_on_lowDegree (f := C.reduction o s ∘ₗ normalForm o (Ideal.span C.background))
+    (g := C.reduction o s) (fun S hS => by
+      simpa only [LinearMap.comp_apply, normalForm_normalForm_of_le (span_background_le _),
+        ← reduction_monomial] using
+        reduction_eq_normalForm (o := o) hcomp hresp
+          (support_spec hexp hc (card_touched_le_of_card_le (C := C) hK hS)).1
+          fun _ hT => support_mono (touched_subset_of_repr_normalForm_background (o := o)
+            hcomp hresp (fun _ => touched_subset_of_repr_monomial) hT)) hg
 
 /-- **The operator vanishes on the axioms**: if the normal form `r` of an axiom of `F_u` modulo the
 background has degree at most `K`, then `R(r) = 0`. The leading monomial of `r` touches every
@@ -610,49 +531,35 @@ private theorem reduction_axiom (hexp : C.IsBoundaryExpander s c) (hs : 1 ≤ s)
     (hdeg : normalForm o (Ideal.span C.background) f ∈ lowDegree 𝕜 V K) :
     C.reduction o s (normalForm o (Ideal.span C.background) f) = 0 := by
   have hc := pos_of_card_le hs hK
-  have hr_touch : ∀ T, (monomialBasis 𝕜 V).repr
-      (normalForm o (Ideal.span C.background) f) T ≠ 0 → C.touched T ⊆ C.nbrs u := fun T hT => by
-    rw [← ideal_empty] at hT
-    have := touched_subset_of_repr_normalForm o hcomp hresp (J := ∅) (fun T' hT' v hv => by
-      obtain ⟨i, hi, rfl⟩ := mem_image.1 (mem_inter.1 hv).1
-      exact (mem_filter.1 (subset_of_repr_ne_zero (T := univ.filter fun j => C.cluster j ∈ C.nbrs u)
-        (fun x y hxy => hcomp u f hf x y fun j hj => hxy j (mem_filter.2 ⟨mem_univ j, hj⟩))
-        hT' hi)).2) hT
-    rwa [neighbors_empty, union_empty] at this
   by_cases hr0 : normalForm o (Ideal.span C.background) f = 0
   · rw [hr0, map_zero]
   obtain ⟨S, hS⟩ := exists_isLeading (o := o) hr0
-  have hnbrs : C.nbrs u ⊆ S.image C.cluster := fun v hv => by
-    by_contra hvS
+  have hnbrs : C.nbrs u ⊆ S.image C.cluster := fun v hv => by_contra fun hvS => by
     obtain ⟨b, hbf, hbg⟩ := hresp u v hv
-    have hI : ∀ g ∈ Ideal.span C.background,
-        restrictOn 𝕜 (C.vars v) b g ∈ Ideal.span C.background := by
-      rw [← ideal_empty]
-      exact fun g hg => restrictOn_mem_ideal hcomp hbg (fun w hw => absurd hw (notMem_empty w)) hg
-    have hmem : restrictOn 𝕜 (C.vars v) b (normalForm o (Ideal.span C.background) f) ∈
-        Ideal.span C.background := by
-      have := hI _ (sub_normalForm_mem (o := o) f)
-      rwa [map_sub, hbf f hf, zero_sub, neg_mem_iff] at this
-    have hzero : restrictOn 𝕜 (C.vars v) b (normalForm o (Ideal.span C.background) f) = 0 := by
-      rw [← normalForm_eq_self (restrictOn_mem_standardSpan (normalForm_mem_standardSpan f)
-        (C.vars v) b), normalForm_eq_zero_of_mem hmem]
     exact (hS.restrictOn (disjoint_left.2 fun i hi hiv =>
-      hvS (mem_image.2 ⟨i, hi, mem_vars.1 hiv⟩)) b).1 (by simp [hzero])
-  have hcard : #(C.nbrs u) ≤ K :=
-    (card_le_card hnbrs).trans (card_image_le.trans (mem_lowDegree_iff_repr.1 hdeg S hS.1))
-  have hJ₀ := (card_support_le hexp hc (by cast_linarith : (#(C.nbrs u) : ℝ) ≤ c * s / 2)).2
+      hvS (mem_image.2 ⟨i, hi, mem_vars.1 hiv⟩)) b).1 <| by
+        simp [(normalForm_eq_self (restrictOn_mem_standardSpan (normalForm_mem_standardSpan f)
+          _ b)).symm.trans <| normalForm_eq_zero_of_mem <| neg_mem_iff.1 <| by
+            simpa [hbf f hf, ideal_empty] using restrictOn_mem_ideal hcomp hbg (J := ∅) (J' := ∅)
+              (f := f - normalForm o (Ideal.span C.background) f) (by simp)
+              (ideal_empty (C := C).symm ▸
+                sub_normalForm_mem (o := o) (I := Ideal.span C.background) f)]
   have hU : (#(insert u (C.support s (C.nbrs u))) : ℝ) ≤ s := by
-    have h₁ := card_insert_le u (C.support s (C.nbrs u))
-    rcases Nat.eq_zero_or_pos #(C.support s (C.nbrs u)) with h₀ | h₀
-    · rw [h₀] at h₁
-      cast_linarith
-    · cast_linarith
-  rw [reduction_eq_normalForm hcomp hresp hU fun T hT =>
-    (support_mono (hr_touch T hT)).trans (subset_insert _ _)]
-  exact normalForm_eq_zero_of_mem <| by
-    rw [← sub_sub_cancel f (normalForm o (Ideal.span C.background) f)]
-    exact sub_mem (axiom_mem_ideal (mem_insert_self _ _) hf)
-      (span_background_le _ (sub_normalForm_mem (o := o) f))
+    have hJ₀ := (card_support_le hexp hc (by
+      cast_linarith [(card_le_card hnbrs).trans
+        (card_image_le.trans (mem_lowDegree_iff_repr.1 hdeg S hS.1))] :
+        (#(C.nbrs u) : ℝ) ≤ c * s / 2)).2
+    rcases Nat.eq_zero_or_pos #(C.support s (C.nbrs u)) with h₀ | h₀ <;>
+      cast_linarith [card_insert_le u (C.support s (C.nbrs u))]
+  exact (reduction_eq_normalForm hcomp hresp hU fun _ hT =>
+    (support_mono (touched_subset_of_repr_normalForm_background hcomp hresp (fun _ hT' _ hv =>
+      let ⟨i, hi, hiv⟩ := mem_image.1 (mem_inter.1 hv).1
+      hiv ▸ (mem_filter.1 (subset_of_repr_ne_zero (T := univ.filter (C.cluster · ∈ C.nbrs u))
+        (fun x y hxy => hcomp u f hf x y fun j hj => hxy j (mem_filter.2 ⟨mem_univ j, hj⟩))
+        hT' hi)).2) hT)).trans (subset_insert _ _)).trans <|
+    normalForm_eq_zero_of_mem <| sub_sub_cancel f (normalForm o (Ideal.span C.background) f) ▸
+      sub_mem (axiom_mem_ideal (mem_insert_self _ _) hf)
+        (span_background_le _ (sub_normalForm_mem (o := o) f))
 
 /-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]): on an `(s, c)`-boundary
 expander with `c > 0` and `K + 1 ≤ c s / 2`, for a compatible and respectful representation and a
@@ -664,43 +571,23 @@ theorem reduction_mul_reduction_monomial (hexp : C.IsBoundaryExpander s c) (hc :
     {T : Finset V} (hT : #T ≤ K) :
     C.reduction o s (monomial 𝕜 {i} * C.reduction o s (monomial 𝕜 T)) =
       C.reduction o s (monomial 𝕜 {i} * monomial 𝕜 T) := by
-  have hiT : #({i} ∪ T) ≤ K + 1 := by
-    rw [singleton_union]
-    exact (card_insert_le i T).trans (Nat.add_le_add_right hT 1)
-  have hA' := card_touched_le_of_card_le (C := C) hK hiT
+  have hA' := card_touched_le_of_card_le (C := C) hK (show #({i} ∪ T) ≤ K + 1 from
+    singleton_union i T ▸ (card_insert_le i T).trans (Nat.add_le_add_right hT 1))
   have hJJ' : C.support s (C.touched T) ⊆ C.support s (C.touched ({i} ∪ T)) :=
     support_mono (touched_mono subset_union_right)
-  have hsub : ∀ U, (monomialBasis 𝕜 V).repr (monomial 𝕜 {i} *
-      normalForm o (C.ideal (C.support s (C.touched T))) (monomial 𝕜 T)) U ≠ 0 →
-      C.support s (C.touched U) ⊆ C.support s (C.touched ({i} ∪ T)) := by
-    intro U hU
-    obtain ⟨U', hU', rfl⟩ := exists_of_repr_monomial_mul_ne_zero hU
-    have hU'T := touched_subset_of_repr_normalForm o hcomp hresp
-      (fun _ hT' => touched_subset_of_repr_monomial hT') hU'
-    have hcard : #U' ≤ K := (o.card_le_of_key_le (repr_normalForm_monomial hU').2).trans hT
-    have hiU' : #({i} ∪ U') ≤ K + 1 := by
-      rw [singleton_union]
-      exact (card_insert_le i U').trans (Nat.add_le_add_right hcard 1)
-    have hA := card_touched_le_of_card_le (C := C) hK hiU'
-    refine support_subset_support hexp hc hA hA' ?_
-    rw [touched_union]
-    refine union_subset ((touched_mono subset_union_left).trans subset_union_left)
-      (hU'T.trans (union_subset_union (touched_mono subset_union_right) fun v hv => ?_))
-    obtain ⟨w, hw, hadj⟩ := mem_neighbors.1 hv
-    exact mem_neighbors.2 ⟨w, hJJ' hw, hadj⟩
-  rw [reduction_monomial, reduction_eq_normalForm hcomp hresp (support_spec hexp hc hA').1 hsub,
+  rw [reduction_monomial, reduction_eq_normalForm hcomp hresp (support_spec hexp hc hA').1
+      (fun U hU => by
+        obtain ⟨U', hU', rfl⟩ := exists_of_repr_monomial_mul_ne_zero hU
+        refine support_subset_support hexp hc
+          (card_touched_le_of_card_le (C := C) hK (singleton_union i U' ▸
+            (card_insert_le i U').trans (Nat.add_le_add_right
+              ((o.card_le_of_key_le (repr_normalForm_monomial hU').2).trans hT) 1)))
+          hA' <| touched_union (C := C) {i} U' ▸
+            union_subset ((touched_mono subset_union_left).trans subset_union_left)
+              ((touched_subset_of_repr_normalForm o hcomp hresp
+                (fun _ => touched_subset_of_repr_monomial) hU').trans
+                (union_subset_union (touched_mono subset_union_right) (neighbors_mono hJJ')))),
     normalForm_mul_normalForm (ideal_mono hJJ'), monomial_mul, reduction_monomial]
-
-/-- **Multiplication by a variable**, for every function of degree at most `K`. -/
-private theorem reduction_mul_reduction (hexp : C.IsBoundaryExpander s c) (hc : 0 < c)
-    (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (K : ℝ) + 1 ≤ c * s / 2) (i : V)
-    {g : (V → Bool) → 𝕜} (hg : g ∈ lowDegree 𝕜 V K) :
-    C.reduction o s (monomial 𝕜 {i} * C.reduction o s g) =
-      C.reduction o s (monomial 𝕜 {i} * g) :=
-  eq_on_lowDegree
-    (f := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}) ∘ₗ C.reduction o s)
-    (g := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}))
-    (fun _ hT => reduction_mul_reduction_monomial hexp hc hcomp hresp hK i hT) hg
 
 /-! ### Lemma 5.3 -/
 
@@ -722,25 +609,21 @@ theorem isPseudoReduction_expansionOperator (hexp : C.IsBoundaryExpander s c)
     rw [expansionOperator_apply, normalForm_congr hq]
     rcases hf with rfl | hf | hf
     · simp
-    · rw [normalForm_eq_zero_of_mem (Ideal.subset_span hf), map_zero]
-    obtain ⟨u, hf⟩ := Set.mem_iUnion.1 hf
-    refine reduction_axiom hexp hs hcomp hresp hK hf ?_
-    have := normalForm_mem_lowDegree (o := o) (I := Ideal.span C.background) q.property
-    rwa [normalForm_congr hq] at this
+    · simp [normalForm_eq_zero_of_mem (Ideal.subset_span hf)]
+    exact reduction_axiom hexp hs hcomp hresp hK (Set.mem_iUnion.1 hf).choose_spec
+      (normalForm_congr hq ▸ normalForm_mem_lowDegree q.property)
   map_bitVal_mul p q i hq hp := by
     have hc := pos_of_card_le hs hK
     rw [expansionOperator_apply] at hp ⊢
-    rw [← monomial_singleton] at hq
-    have hdeg : monomial 𝕜 {i} * normalForm o (Ideal.span C.background) (p : (V → Bool) → 𝕜) ∈
-        lowDegree 𝕜 V (K + 1) := by
-      rw [add_comm]
-      exact mul_mem_lowDegree (monomial_mem_lowDegree (by simp))
-        (normalForm_mem_lowDegree p.property)
-    rw [normalForm_congr hq, ← normalForm_mul_normalForm le_rfl,
-      reduction_normalForm hexp hc hcomp hresp hK hdeg,
-      ← reduction_mul_reduction hexp hc hcomp hresp hK i
-        (normalForm_mem_lowDegree (o := o) (I := Ideal.span C.background) p.property), hp,
-      mul_zero, map_zero]
+    rw [normalForm_congr (monomial_singleton (R := 𝕜) i ▸ hq), ← normalForm_mul_normalForm le_rfl,
+      reduction_normalForm hexp hc hcomp hresp hK
+        (add_comm K 1 ▸ mul_mem_lowDegree (monomial_mem_lowDegree (D := 1) (by simp))
+          (normalForm_mem_lowDegree p.property))]
+    simpa [hp] using (eq_on_lowDegree
+      (f := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}) ∘ₗ C.reduction o s)
+      (g := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}))
+      (fun _ => reduction_mul_reduction_monomial hexp hc hcomp hresp hK i)
+      (normalForm_mem_lowDegree (o := o) (I := Ideal.span C.background) p.property)).symm
 
 /-- **The operator does not increase degree** modulo the background (Lemma 5.3): if `p` is
 congruent modulo the background to a function of degree at most `D`, its image has degree at most
@@ -758,9 +641,8 @@ theorem expansionOperator_monomial {K : ℕ} {S : Finset V} (hS : #S ≤ K)
     (hstd : IsStandard o (Ideal.span C.background) S) :
     C.expansionOperator o s K ⟨monomial 𝕜 S, monomial_mem_lowDegree hS⟩ =
       normalForm o (C.ideal (C.support s (S.image C.cluster))) (monomial 𝕜 S) := by
-  change C.reduction o s (normalForm o (Ideal.span C.background) (monomial 𝕜 S)) = _
-  rw [normalForm_eq_self (monomial_mem_standardSpan hstd), reduction_monomial,
-    support_image_cluster]
+  rw [expansionOperator_apply, normalForm_eq_self (monomial_mem_standardSpan hstd),
+    reduction_monomial, support_image_cluster]
 
 /-- **Equation (13)**: a standard monomial modulo the background whose support is empty is fixed
 by the operator. -/
@@ -776,9 +658,8 @@ monomial is standard and has empty support. -/
 theorem expansionOperator_one (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) (K : ℕ)
     (h1 : (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background) :
     C.expansionOperator o s K ⟨1, one_mem_lowDegree K⟩ = 1 := by
-  simpa [monomial_empty] using
-    expansionOperator_monomial_eq_self (C := C) (o := o) (s := s) (K := K) (S := ∅)
-      (by simp) (isStandard_empty h1) (by simpa using support_empty hexp hc)
+  simpa [monomial_empty] using expansionOperator_monomial_eq_self (C := C) (o := o) (s := s)
+    (K := K) (S := ∅) (by simp) (isStandard_empty h1) (by simpa using support_empty hexp hc)
 
 omit [Fintype L] [DecidableEq L] in
 /-- **The degree lower bound**: on an `(s, c)`-boundary expander with `s ≥ 1` and
@@ -789,15 +670,13 @@ theorem one_notMem_cubeDerivableModulo [Finite L] (hexp : C.IsBoundaryExpander s
     (hK : (K : ℝ) + 1 ≤ c * s / 2)
     (h1 : (1 : (V → Bool) → 𝕜) ∉ Ideal.span C.background) :
     (1 : (V → Bool) → 𝕜) ∉
-      cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K := by
-  classical
-  have := Fintype.ofFinite L
-  have hc := pos_of_card_le hs hK
-  exact (isPseudoReduction_expansionOperator (o := AdmissibleOrder.graded V) hexp hs hcomp hresp
-    hK).one_notMem_cubeDerivableModulo fun h => by
-      have := LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩
-      rw [expansionOperator_one hexp hc K h1, LinearMap.zero_apply] at this
-      exact one_ne_zero this
+      cubeDerivableModulo (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u) K :=
+  letI := Fintype.ofFinite L
+  letI := Classical.decEq L
+  (isPseudoReduction_expansionOperator (o := AdmissibleOrder.graded V) hexp hs hcomp hresp
+    hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
+      (expansionOperator_one hexp (pos_of_card_le hs hK) K h1).symm.trans
+        (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
 
 /-! ### Non-vacuity witness: a single clause -/
 
@@ -809,26 +688,23 @@ private def clause : ClusteredAxioms ℚ (Fin 2) (Fin 1) (Fin 2) where
   cluster := id
   nbrs _ := univ
 
-private theorem clause_boundary_zero : clause.boundary {0} = univ := by
-  ext v
-  simp only [boundary, mem_uniqueNeighbors_iff, adj_iff, mem_singleton, mem_univ, iff_true]
-  exact ⟨0, rfl, mem_univ v, fun _ hw' _ => hw'⟩
+private theorem clause_boundary_zero : clause.boundary {0} = univ :=
+  Finset.ext fun _ => by
+    simp only [mem_univ, iff_true, boundary, mem_uniqueNeighbors_iff]
+    simp [clause]
 
 private theorem clause_subsets_fin_one (J : Finset (Fin 1)) : J = ∅ ∨ J = {0} := by
-  revert J
-  decide
+  fin_cases J <;> decide
 
-private theorem clause_expander : clause.IsBoundaryExpander 3 2 := fun J _ => by
-  rcases clause_subsets_fin_one J with rfl | rfl
-  · simp [boundary]
-  · rw [clause_boundary_zero]
-    norm_num
+private theorem clause_expander : clause.IsBoundaryExpander 3 2 := fun J _ =>
+  (clause_subsets_fin_one J).elim (fun h => by simp [h, boundary]) fun h => by
+    norm_num [h, clause_boundary_zero]
 
 private theorem clause_isCompatible : clause.IsCompatible := fun _ _ _ _ _ hxy =>
   congrArg _ (funext fun i => hxy i (mem_univ i))
 
 private theorem clause_isRespectful : clause.IsRespectful := fun _ v _ =>
-  ⟨fun _ => false, fun f hf => by
+  ⟨fun _ => false, fun _ hf => by
     rw [Set.mem_singleton_iff.1 hf, restrictOn_monomial, ite_eq_right]
     exact fun h => Bool.false_ne_true (h v (mem_inter.2 ⟨mem_univ _, mem_vars.2 rfl⟩)),
     fun g hg => absurd hg (Set.notMem_empty g)⟩
@@ -839,11 +715,6 @@ private theorem clause_one_notMem : (1 : (Fin 2 → Bool) → ℚ) ∉ Ideal.spa
 private theorem clause_isStandard_bot (S : Finset (Fin 2)) :
     IsStandard (AdmissibleOrder.graded (Fin 2)) (⊥ : Ideal ((Fin 2 → Bool) → ℚ)) S :=
   fun _ hg hlead => hlead.1 (by simp [Ideal.mem_bot.1 hg])
-
-private theorem clause_support_zero : clause.support 3 {0} = ∅ :=
-  (clause_subsets_fin_one _).resolve_right fun h' =>
-    absurd ((h' ▸ boundary_support_subset (C := clause) (s := 3) (A := {0}) :
-      clause.boundary {0} ⊆ {0}) (clause_boundary_zero ▸ mem_univ 1)) (by decide)
 
 example : ∀ g : (Fin 2 → Bool) → ℚ, normalForm (AdmissibleOrder.graded (Fin 2)) ⊥ g = g :=
   fun _ => normalForm_eq_self (mem_standardSpan_iff.2 fun S _ => clause_isStandard_bot S)
@@ -869,11 +740,12 @@ example : clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2
   clause.expansionOperator_one clause_expander (by norm_num) 2 clause_one_notMem
 
 example : clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2
-    ⟨monomial ℚ {0}, monomial_mem_lowDegree (by simp)⟩ = monomial ℚ {0} := by
-  refine expansionOperator_monomial_eq_self (by simp) ?_ ?_
-  · simpa [clause, Ideal.span_empty] using clause_isStandard_bot {0}
-  · rw [image_singleton]
-    exact clause_support_zero
+    ⟨monomial ℚ {0}, monomial_mem_lowDegree (by simp)⟩ = monomial ℚ {0} :=
+  expansionOperator_monomial_eq_self (by simp)
+    (by simpa [clause, Ideal.span_empty] using clause_isStandard_bot {0})
+    (image_singleton (f := id) (a := (0 : Fin 2)) ▸ (clause_subsets_fin_one _).resolve_right
+      fun h' => absurd ((h' ▸ boundary_support_subset (C := clause) (s := 3) (A := {0}) :
+        clause.boundary {0} ⊆ {0}) (clause_boundary_zero ▸ mem_univ 1)) (by decide))
 
 example : clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2
     ⟨monomial ℚ univ, monomial_mem_lowDegree (by simp)⟩ = 0 :=

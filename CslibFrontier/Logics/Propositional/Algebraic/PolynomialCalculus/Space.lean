@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import Cslib.Foundations.Semantics.LTS.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
-import Mathlib.Tactic.Ring
 
 /-!
 # Monomial space of polynomial calculus and PCR refutations
@@ -144,9 +143,8 @@ noncomputable def monomials (M : Finset (MvPolynomial V R)) : Finset (V →₀ �
 
 /-- Membership in `monomials M`: a monomial occurs in the support of some polynomial in `M`. -/
 theorem mem_monomials {M : Finset (MvPolynomial V R)} {μ : V →₀ ℕ} :
-    μ ∈ monomials M ↔ ∃ p ∈ M, μ ∈ p.support := by
-  classical
-  simp [monomials]
+    μ ∈ monomials M ↔ ∃ p ∈ M, μ ∈ p.support :=
+  open Classical in Finset.mem_biUnion
 
 /-- The **distinct-monomial space** of a configuration `M`: the number of distinct monomials
 appearing with nonzero coefficient in polynomials of `M`. -/
@@ -164,9 +162,8 @@ polynomials in `M`, counting monomials with multiplicity across distinct lines. 
 
 /-- Distinct-monomial space is bounded above by total monomial space. -/
 theorem monomialSpace_le_totalMonomialSpace (M : Finset (MvPolynomial V R)) :
-    monomialSpace M ≤ totalMonomialSpace M := by
-  classical
-  exact Finset.card_biUnion_le
+    monomialSpace M ≤ totalMonomialSpace M :=
+  open Classical in Finset.card_biUnion_le
 
 /-- The empty configuration has distinct-monomial space `0`. -/
 @[simp] theorem monomialSpace_empty : monomialSpace (∅ : Finset (MvPolynomial V R)) = 0 := by
@@ -179,9 +176,8 @@ theorem monomialSpace_le_totalMonomialSpace (M : Finset (MvPolynomial V R)) :
 
 /-- Distinct-monomial space is monotone under configuration inclusion. -/
 theorem monomialSpace_mono {M N : Finset (MvPolynomial V R)} (h : M ⊆ N) :
-    monomialSpace M ≤ monomialSpace N := by
-  classical
-  exact Finset.card_le_card (Finset.biUnion_subset_biUnion_of_subset_left _ h)
+    monomialSpace M ≤ monomialSpace N :=
+  open Classical in Finset.card_le_card (Finset.biUnion_subset_biUnion_of_subset_left _ h)
 
 /-- Total monomial space is monotone under configuration inclusion. -/
 theorem totalMonomialSpace_mono {M N : Finset (MvPolynomial V R)} (h : M ⊆ N) :
@@ -215,12 +211,15 @@ configuration to one containing `1`, through configurations of total monomial sp
 
 variable {F : List (MvPolynomial V R)} {s t : ℕ}
 
+private theorem mTr_exists_trans {L : LTS (Finset (MvPolynomial V R)) (ConfigMove V R)}
+    {A B C : Finset (MvPolynomial V R)}
+    (h₁ : ∃ ms, L.MTr A ms B) (h₂ : ∃ ms, L.MTr B ms C) : ∃ ms, L.MTr A ms C :=
+  h₁.elim fun _ h₁ => h₂.elim fun _ h₂ => ⟨_, h₁.comp _ h₂⟩
+
 private theorem mTr_mono_of_tr {L₁ L₂ : LTS (Finset (MvPolynomial V R)) (ConfigMove V R)}
     {M M' : Finset (MvPolynomial V R)} {ms : List (ConfigMove V R)}
-    (hrun : L₁.MTr M ms M') (h : ∀ M m M', L₁.Tr M m M' → L₂.Tr M m M') : L₂.MTr M ms M' := by
-  induction hrun with
-  | refl => exact .refl
-  | stepL hstep _ ih => exact .stepL (h _ _ _ hstep) ih
+    (hrun : L₁.MTr M ms M') (h : ∀ M m M', L₁.Tr M m M' → L₂.Tr M m M') : L₂.MTr M ms M' :=
+  hrun.rec .refl fun hstep _ ih => .stepL (h _ _ _ hstep) ih
 
 /-- A run in distinct-monomial space `s` is a run in any larger space `t`. -/
 theorem configLTS_mTr_mono (hst : s ≤ t) {M M' : Finset (MvPolynomial V R)}
@@ -244,38 +243,17 @@ theorem totalConfigLTS_mTr_to_configLTS {M M' : Finset (MvPolynomial V R)}
 /-- Refutability in total monomial space `s` implies refutability in distinct-monomial space `s`. -/
 theorem RefutableInTotalSpace.refutableInSpace (h : RefutableInTotalSpace F s) :
     RefutableInSpace F s :=
-  let ⟨ms, M, hM, h1⟩ := h
-  ⟨ms, M, totalConfigLTS_mTr_to_configLTS hM, h1⟩
+  h.imp fun _ ⟨M, hM, h1⟩ => ⟨M, totalConfigLTS_mTr_to_configLTS hM, h1⟩
 
 /-- Distinct-monomial space refutability is monotone in the space bound. -/
 theorem RefutableInSpace.mono (h : RefutableInSpace F s) (hst : s ≤ t) :
     RefutableInSpace F t :=
-  let ⟨ms, M, hM, h1⟩ := h
-  ⟨ms, M, configLTS_mTr_mono hst hM, h1⟩
+  h.imp fun _ ⟨M, hM, h1⟩ => ⟨M, configLTS_mTr_mono hst hM, h1⟩
 
 /-- Total-monomial space refutability is monotone in the space bound. -/
 theorem RefutableInTotalSpace.mono (h : RefutableInTotalSpace F s) (hst : s ≤ t) :
     RefutableInTotalSpace F t :=
-  let ⟨ms, M, hM, h1⟩ := h
-  ⟨ms, M, totalConfigLTS_mTr_mono hst hM, h1⟩
-
-/-- Every polynomial in a configuration reachable from one of polynomials vanishing at `x`
-vanishes at `x`. -/
-private theorem eval_eq_zero_of_configLTS_mTr {x : V → R} (hx : ∀ f ∈ F, eval x f = 0)
-    {M M' : Finset (MvPolynomial V R)} {ms : List (ConfigMove V R)}
-    (h : (configLTS F s).MTr M ms M') (hM : ∀ p ∈ M, eval x p = 0) :
-    ∀ p ∈ M', eval x p = 0 := by
-  induction h with
-  | refl => exact hM
-  | stepL hstep _ ih =>
-    refine ih fun p hp => ?_
-    cases hstep.1 with
-    | download hf hM' => exact (hM' p).1 hp |>.elim (· ▸ hx _ hf) (hM p)
-    | linear a b hp₁ hq₁ hM' =>
-      exact (hM' p).1 hp |>.elim (fun h => by rw [h]; simp [hM _ hp₁, hM _ hq₁]) (hM p)
-    | mulVar v hp₁ hM' =>
-      exact (hM' p).1 hp |>.elim (fun h => by rw [h]; simp [hM _ hp₁]) (hM p)
-    | erase _ hM' => exact hM p ((hM' p).1 hp).2
+  h.imp fun _ ⟨M, hM, h1⟩ => ⟨M, totalConfigLTS_mTr_mono hst hM, h1⟩
 
 /-- **Soundness**: over a nontrivial commutative semiring, a bounded-space PC refutation rules out
 any common zero of the input polynomials. -/
@@ -283,81 +261,43 @@ theorem RefutableInSpace.exists_eval_ne_zero [Nontrivial R] (h : RefutableInSpac
     ∃ f ∈ F, eval x f ≠ 0 := by
   obtain ⟨ms, M, hM, h1⟩ := h
   by_contra! hx
-  simpa using eval_eq_zero_of_configLTS_mTr hx hM (by simp) 1 h1
-
-/-- Any configuration reached by a run in `configLTS F s` starting from a configuration of
-distinct-monomial space at most `s` has distinct-monomial space at most `s`. -/
-private theorem monomialSpace_le_of_configLTS_mTr {M M' : Finset (MvPolynomial V R)}
-    {ms : List (ConfigMove V R)} (h : (configLTS F s).MTr M ms M') (hM : monomialSpace M ≤ s) :
-    monomialSpace M' ≤ s := by
-  induction h with
-  | refl => exact hM
-  | stepL hstep _ ih => exact ih hstep.2
+  suffices ∀ {A B ns}, (configLTS F s).MTr A ns B → (∀ p ∈ A, eval x p = 0) →
+      ∀ p ∈ B, eval x p = 0 from by simpa using this hM (by simp) 1 h1
+  exact fun htr => htr.rec id fun hstep _ ih hA => ih fun p hp =>
+    match hstep.1 with
+    | .download hf hM' => ((hM' p).1 hp).elim (· ▸ hx _ hf) (hA p)
+    | .linear _ _ hp₁ hq₁ hM' =>
+      ((hM' p).1 hp).elim (fun h => by simp [h, hA _ hp₁, hA _ hq₁]) (hA p)
+    | .mulVar _ hp₁ hM' => ((hM' p).1 hp).elim (fun h => by simp [h, hA _ hp₁]) (hA p)
+    | .erase _ hM' => hA p ((hM' p).1 hp).2
 
 /-- Over a nontrivial commutative semiring, any distinct-monomial space refutation uses space at
 least `1`, since the final configuration supports the constant monomial `1`. -/
 theorem RefutableInSpace.one_le [Nontrivial R] (h : RefutableInSpace F s) : 1 ≤ s := by
   obtain ⟨ms, M, hM, h1⟩ := h
-  have hMle : monomialSpace M ≤ s := monomialSpace_le_of_configLTS_mTr hM (by simp)
-  have h0 : (0 : V →₀ ℕ) ∈ monomials M := mem_monomials.2 ⟨1, h1, by simp⟩
-  exact (Finset.one_le_card.2 ⟨0, h0⟩).trans hMle
+  suffices monomialSpace (∅ : Finset (MvPolynomial V R)) ≤ s → monomialSpace M ≤ s from
+    (Finset.one_le_card.2 ⟨0, mem_monomials.2 ⟨1, h1, by simp⟩⟩).trans (this (by simp))
+  exact hM.rec id fun hstep _ ih _ => ih hstep.2
 
 /-- Erasing polynomials one at a time runs from a configuration to any subset in total monomial
 space bounded by that of the starting configuration. -/
 private theorem exists_totalConfigLTS_mTr_of_subset {M N : Finset (MvPolynomial V R)} (hNM : N ⊆ M)
     (hM : totalMonomialSpace M ≤ s) : ∃ ms, (totalConfigLTS F s).MTr M ms N := by
   classical
-  induction h : (M \ N).card generalizing M with
-  | zero =>
-    obtain rfl : M = N :=
-      (Finset.sdiff_eq_empty_iff_subset.1 (Finset.card_eq_zero.1 h)).antisymm hNM
-    exact ⟨[], .refl⟩
-  | succ n ih =>
-    obtain ⟨p, hp⟩ : (M \ N).Nonempty := Finset.card_pos.1 (by omega)
-    obtain ⟨_, hpN⟩ := Finset.mem_sdiff.1 hp
-    have hsub : N ⊆ M.erase p := fun x hx => Finset.mem_erase.2 ⟨fun hxp => hpN (hxp ▸ hx), hNM hx⟩
-    have hle : totalMonomialSpace (M.erase p) ≤ s :=
-      (totalMonomialSpace_mono (Finset.erase_subset p M)).trans hM
-    obtain ⟨ms, hms⟩ := ih hsub hle
-      (by rw [Finset.erase_sdiff_comm, Finset.card_erase_of_mem hp, h]; rfl)
-    exact ⟨.erase p :: ms, .stepL ⟨ConfigStep.erase p (fun _ => Finset.mem_erase), hle⟩ hms⟩
+  induction h : M \ N using Finset.induction_on generalizing M with
+  | empty => exact ⟨[], ((Finset.sdiff_eq_empty_iff_subset.1 h).antisymm hNM) ▸ .refl⟩
+  | insert p D hpD ih =>
+    have hle := (totalMonomialSpace_mono (Finset.erase_subset p M)).trans hM
+    obtain ⟨ms, hms⟩ := ih
+      (Finset.subset_erase.2 ⟨hNM, (Finset.mem_sdiff.1 (h ▸ Finset.mem_insert_self p D)).2⟩) hle
+      (by rw [Finset.erase_sdiff_comm, h, Finset.erase_insert hpD])
+    exact ⟨.erase p :: ms, .stepL ⟨.erase p (fun _ => Finset.mem_erase), hle⟩ hms⟩
 
 /-- Total monomial space of `insert p M` is at most `totalMonomialSpace M + p.support.card`. -/
 private theorem totalMonomialSpace_insert_le [DecidableEq (MvPolynomial V R)]
     (p : MvPolynomial V R) (M : Finset (MvPolynomial V R)) :
     totalMonomialSpace (insert p M) ≤ totalMonomialSpace M + p.support.card := by
-  by_cases hp : p ∈ M
-  · rw [Finset.insert_eq_of_mem hp]
-    exact Nat.le_add_right _ _
-  · rw [totalMonomialSpace, Finset.sum_insert hp, Nat.add_comm]
-    rfl
-
-/-- Replaying the lines of a `PC.IsProof` in order reaches `ls.toFinset` in total monomial space
-at most `PC.size ls`. -/
-private theorem exists_totalConfigLTS_mTr_toFinset [DecidableEq (MvPolynomial V R)]
-    {ls : List (MvPolynomial V R)} (h : IsProof F ls) :
-    ∃ ms, (totalConfigLTS F (size ls)).MTr ∅ ms ls.toFinset := by
-  have hts : ∀ l : List (MvPolynomial V R), totalMonomialSpace l.toFinset ≤ size l := fun l => by
-    induction l with
-    | nil => simp [totalMonomialSpace, size]
-    | cons p l ih =>
-      rw [List.toFinset_cons, size_cons]
-      exact (totalMonomialSpace_insert_le p l.toFinset).trans (by omega)
-  have hstep {ls : List (MvPolynomial V R)} {p : MvPolynomial V R} {m : ConfigMove V R}
-      (hms : ∃ ms, (totalConfigLTS F (size ls)).MTr ∅ ms ls.toFinset)
-      (h : ConfigStep F ls.toFinset m (insert p ls.toFinset)) :
-      ∃ ms, (totalConfigLTS F (size (p :: ls))).MTr ∅ ms (p :: ls).toFinset :=
-    let ⟨ms, hms⟩ := hms
-    ⟨ms ++ [m], (totalConfigLTS_mTr_mono (by simp [size_cons]) hms).stepR _
-      ⟨by rwa [List.toFinset_cons], hts (p :: ls)⟩⟩
-  induction h with
-  | nil => exact ⟨[], .refl⟩
-  | @mem ls p _ hp ih => exact hstep ih (ConfigStep.download hp fun _ => Finset.mem_insert)
-  | @linear ls p q a b _ hp hq ih =>
-    exact hstep ih (ConfigStep.linear a b (List.mem_toFinset.2 hp) (List.mem_toFinset.2 hq)
-      fun _ => Finset.mem_insert)
-  | @mulVar ls p v _ hp ih =>
-    exact hstep ih (ConfigStep.mulVar v (List.mem_toFinset.2 hp) fun _ => Finset.mem_insert)
+  by_cases hp : p ∈ M <;> simp [totalMonomialSpace, hp, Nat.add_comm]
 
 /-- **Total monomial space is at most proof size**: every PC refutation of monomial size `s` can be
 replayed without erasures in total monomial space `s`. -/
@@ -365,8 +305,23 @@ theorem RefutableInSize.refutableInTotalSpace (h : RefutableInSize F s) :
     RefutableInTotalSpace F s := by
   classical
   obtain ⟨ls, hls, h1, hsize⟩ := h
-  obtain ⟨ms, hms⟩ := exists_totalConfigLTS_mTr_toFinset hls
-  exact ⟨ms, ls.toFinset, totalConfigLTS_mTr_mono hsize hms, List.mem_toFinset.2 h1⟩
+  suffices ∃ ms, (totalConfigLTS F (size ls)).MTr ∅ ms ls.toFinset from
+    this.elim fun ms hms =>
+      ⟨ms, ls.toFinset, totalConfigLTS_mTr_mono hsize hms, List.mem_toFinset.2 h1⟩
+  have hts : ∀ l : List (MvPolynomial V R), totalMonomialSpace l.toFinset ≤ size l :=
+    List.rec (by simp [totalMonomialSpace, size]) fun p l ih => by
+      rw [List.toFinset_cons, size_cons]
+      exact (totalMonomialSpace_insert_le p l.toFinset).trans (by omega)
+  have hstep {ls p m} (hms : ∃ ms, (totalConfigLTS F (size ls)).MTr ∅ ms ls.toFinset)
+      (hs : ConfigStep F ls.toFinset m (insert p ls.toFinset)) :
+      ∃ ms, (totalConfigLTS F (size (p :: ls))).MTr ∅ ms (p :: ls).toFinset :=
+    hms.elim fun ms hms => ⟨ms ++ [m], (totalConfigLTS_mTr_mono (by simp [size_cons]) hms).stepR _
+      ⟨by rwa [List.toFinset_cons], hts _⟩⟩
+  exact hls.rec ⟨[], .refl⟩
+    (fun _ hp ih => hstep ih (.download hp fun _ => Finset.mem_insert))
+    (fun _ _ _ hp hq ih => hstep ih
+      (.linear _ _ (List.mem_toFinset.2 hp) (List.mem_toFinset.2 hq) fun _ => Finset.mem_insert))
+    (fun _ _ hp ih => hstep ih (.mulVar _ (List.mem_toFinset.2 hp) fun _ => Finset.mem_insert))
 
 /-- **Distinct-monomial space is at most proof size**. -/
 theorem RefutableInSize.refutableInSpace (h : RefutableInSize F s) : RefutableInSpace F s :=
@@ -382,18 +337,15 @@ variable {V R : Type*} [CommRing R]
 
 /-- Multiplying a polynomial by `X v` does not increase its number of supported monomials. -/
 private theorem card_support_X_mul_le (v : V) (p : MvPolynomial V R) :
-    (X v * p).support.card ≤ p.support.card := by
-  rw [X]
-  exact card_support_monomial_mul_le _ _ _
+    (X v * p).support.card ≤ p.support.card :=
+  card_support_monomial_mul_le _ _ _
 
 /-- Multiplying a polynomial by a product of variables `∏ a ∈ S, X (f a)` does not increase its
 number of supported monomials. -/
 private theorem card_support_prod_X_mul_le {ι : Type*} (S : Finset ι) (f : ι → V)
     (p : MvPolynomial V R) : ((∏ a ∈ S, X (f a)) * p).support.card ≤ p.support.card := by
   classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | @insert a S haS ih =>
+  exact S.induction_on (by simp) fun a S haS ih => by
     rw [Finset.prod_insert haS, mul_assoc]
     exact (card_support_X_mul_le (f a) _).trans ih
 
@@ -405,16 +357,16 @@ private theorem exists_totalConfigLTS_step_then_subset [DecidableEq (MvPolynomia
     (hstep : ConfigStep F M m (insert r M)) (hsub : N ⊆ insert r M)
     (hs : totalMonomialSpace (insert r M) ≤ s) :
     ∃ ms, (totalConfigLTS F s).MTr M ms N :=
-  let ⟨ms, hms⟩ := exists_totalConfigLTS_mTr_of_subset (F := F) hsub hs
-  ⟨m :: ms, .stepL ⟨hstep, hs⟩ hms⟩
+  (exists_totalConfigLTS_mTr_of_subset (F := F) hsub hs).elim fun ms hms =>
+    ⟨m :: ms, .stepL ⟨hstep, hs⟩ hms⟩
 
 /-- Download an axiom `p ∈ F` into `Base` when `totalMonomialSpace Base + p.support.card ≤ s`. -/
 private theorem exists_totalConfigLTS_download [DecidableEq (MvPolynomial V R)]
     {F : List (MvPolynomial V R)} {Base : Finset (MvPolynomial V R)} {p : MvPolynomial V R}
     (hp : p ∈ F) {s : ℕ} (hs : totalMonomialSpace Base + p.support.card ≤ s) :
     ∃ ms, (totalConfigLTS F s).MTr Base ms (insert p Base) :=
-  have := totalMonomialSpace_insert_le p Base
-  ⟨[.download p], .stepL ⟨ConfigStep.download hp fun _ => Finset.mem_insert, by omega⟩ .refl⟩
+  ⟨[.download p], .stepL ⟨.download hp fun _ => Finset.mem_insert,
+    (totalMonomialSpace_insert_le p Base).trans hs⟩ .refl⟩
 
 /-- Combine `a` and `b` in `insert b (insert a P)` into `r = C c₁ * a + C c₂ * b` and erase both
 temporaries outside `P`. -/
@@ -423,14 +375,12 @@ private theorem exists_totalConfigLTS_linear_replace [DecidableEq (MvPolynomial 
     (c₁ c₂ : R) (hr : C c₁ * a + C c₂ * b = r) {s : ℕ}
     (hs : totalMonomialSpace P + a.support.card + b.support.card + r.support.card ≤ s) :
     ∃ ms, (totalConfigLTS F s).MTr (insert b (insert a P)) ms (insert r P) :=
-  have := totalMonomialSpace_insert_le a P
-  have := totalMonomialSpace_insert_le b (insert a P)
-  have := totalMonomialSpace_insert_le r (insert b (insert a P))
   exists_totalConfigLTS_step_then_subset
-    (ConfigStep.linear c₁ c₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self a P))
+    (.linear c₁ c₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self a P))
       (Finset.mem_insert_self b _) fun _ => by rw [hr, Finset.mem_insert])
-    (Finset.insert_subset_insert _
-      ((Finset.subset_insert a P).trans (Finset.subset_insert b _))) (by omega)
+    (Finset.insert_subset_insert _ ((Finset.subset_insert a P).trans (Finset.subset_insert b _)))
+    (by linarith [totalMonomialSpace_insert_le a P, totalMonomialSpace_insert_le b (insert a P),
+      totalMonomialSpace_insert_le r (insert b (insert a P))])
 
 /-- Multiply `p` sequentially by `X (f a)` for `a ∈ S`, erasing each intermediate polynomial
 immediately after the next multiplication. Starting from `insert p Base`, this reaches
@@ -442,21 +392,15 @@ private theorem exists_totalConfigLTS_prod_mul {ι : Type*} [DecidableEq (MvPoly
     (hs : totalMonomialSpace Base + 2 * p.support.card ≤ s) :
     ∃ ms, (totalConfigLTS F s).MTr (insert p Base) ms (insert ((∏ a ∈ S, X (f a)) * p) Base) := by
   classical
-  induction S using Finset.induction_on with
-  | empty => exact ⟨[], by simp⟩
-  | @insert a S haS ih =>
-    obtain ⟨ms₁, hms₁⟩ := ih
-    let cur : MvPolynomial V R := (∏ b ∈ S, X (f b)) * p
-    let nxt : MvPolynomial V R := X (f a) * cur
-    have hcur : cur.support.card ≤ p.support.card := card_support_prod_X_mul_le S f p
-    have hnxt : nxt.support.card ≤ p.support.card := (card_support_X_mul_le (f a) cur).trans hcur
-    have h1 := totalMonomialSpace_insert_le nxt (insert cur Base)
-    have h2 := totalMonomialSpace_insert_le cur Base
-    obtain ⟨ms₂, hms₂⟩ := exists_totalConfigLTS_step_then_subset (F := F) (s := s) (r := nxt)
-      (ConfigStep.mulVar (f a) (Finset.mem_insert_self cur Base) fun _ => Finset.mem_insert)
-      (Finset.insert_subset_insert nxt (Finset.subset_insert cur Base)) (by omega)
-    rw [Finset.prod_insert haS, mul_assoc]
-    exact ⟨ms₁ ++ ms₂, LTS.MTr.comp _ hms₁ hms₂⟩
+  refine S.induction_on ⟨[], by simp⟩ fun a S haS ih => ?_
+  rw [Finset.prod_insert haS, mul_assoc]
+  set cur := (∏ b ∈ S, X (f b)) * p
+  exact mTr_exists_trans ih <| exists_totalConfigLTS_step_then_subset
+    (.mulVar (f a) (Finset.mem_insert_self cur Base) fun _ => Finset.mem_insert)
+    (Finset.insert_subset_insert _ (Finset.subset_insert cur Base))
+    (by linarith [card_support_prod_X_mul_le S f p, card_support_X_mul_le (f a) cur,
+      totalMonomialSpace_insert_le (X (f a) * cur) (insert cur Base),
+      totalMonomialSpace_insert_le cur Base])
 
 /-- Extend a clause polynomial `c.toPCRPoly R ∈ Base` to `∏ l ∈ T, X l.negate` for any superset
 `c.toFinset ⊆ T`, using at most `2` extra total monomials. -/
@@ -466,11 +410,10 @@ private theorem exists_totalConfigLTS_extend_clause [DecidableEq V]
     {c : Clause V} (hc : c.toPCRPoly R ∈ Base) (T : Finset (Literal V))
     (hsub : c.toFinset ⊆ T) {s : ℕ} (hBase : totalMonomialSpace Base + 2 ≤ s) :
     ∃ ms, (totalConfigLTS F s).MTr Base ms (insert (∏ l ∈ T, X l.negate) Base) := by
-  have hcard := c.card_support_toPCRPoly_le (R := R)
-  obtain ⟨ms, hms⟩ := exists_totalConfigLTS_prod_mul (F := F) (s := s) Base (c.toPCRPoly R)
+  have := c.card_support_toPCRPoly_le (R := R)
+  have h := exists_totalConfigLTS_prod_mul (F := F) (s := s) Base (c.toPCRPoly R)
     (T \ c.toFinset) Std.Sat.Literal.negate (by omega)
-  rw [Finset.insert_eq_of_mem hc, Clause.toPCRPoly_eq_prod, Finset.prod_sdiff hsub] at hms
-  exact ⟨ms, hms⟩
+  rwa [Finset.insert_eq_of_mem hc, Clause.toPCRPoly_eq_prod, Finset.prod_sdiff hsub] at h
 
 /-- Simulate a single resolution inference `c₁.resolvent c₂ v` in configuration-style PCR,
 transforming `P` (containing `c₁.toPCRPoly R` and `c₂.toPCRPoly R`) into
@@ -482,53 +425,46 @@ private theorem exists_totalConfigLTS_resolvent [DecidableEq V]
     (hcomp : PCR.complementAxiom v ∈ F) {s : ℕ} (hP : totalMonomialSpace P + 8 ≤ s) :
     ∃ ms, (totalConfigLTS F s).MTr P ms (insert ((c₁.resolvent c₂ v).toPCRPoly R) P) := by
   let S := (c₁.resolvent c₂ v).toFinset
-  have hleft : c₁.toFinset ⊆ insert (v, true) S := Finset.subset_insert_iff.2 fun _ hl =>
-    List.mem_toFinset.2 <| Clause.mem_resolvent.2 <|
-      .inl ⟨List.mem_toFinset.1 (Finset.mem_of_mem_erase hl), Finset.ne_of_mem_erase hl⟩
-  have hright : c₂.toFinset ⊆ insert (v, false) S := Finset.subset_insert_iff.2 fun _ hl =>
-    List.mem_toFinset.2 <| Clause.mem_resolvent.2 <|
-      .inr ⟨List.mem_toFinset.1 (Finset.mem_of_mem_erase hl), Finset.ne_of_mem_erase hl⟩
+  have hside (b₀ : Bool) : (cond b₀ c₁ c₂).toFinset ⊆ insert (v, b₀) S := fun l hl =>
+    if h : l = (v, b₀) then h ▸ Finset.mem_insert_self _ _ else
+      Finset.mem_insert_of_mem (by
+        cases b₀ <;> simp only [cond, List.mem_toFinset] at hl <;>
+          simp [S, Clause.mem_resolvent, h, hl])
   by_cases hposS : (v, true) ∈ S
   · exact exists_totalConfigLTS_extend_clause h₁ S
-      (by rwa [Finset.insert_eq_of_mem hposS] at hleft) (by omega)
+      (by simpa [Finset.insert_eq_of_mem hposS] using hside true) (by omega)
   by_cases hnegS : (v, false) ∈ S
   · exact exists_totalConfigLTS_extend_clause h₂ S
-      (by rwa [Finset.insert_eq_of_mem hnegS] at hright) (by omega)
+      (by simpa [Finset.insert_eq_of_mem hnegS] using hside false) (by omega)
   let Mpoly : MvPolynomial (Literal V) R := (c₁.resolvent c₂ v).toPCRPoly R
   let a : MvPolynomial (Literal V) R := X (v, false) * Mpoly
   let b : MvPolynomial (Literal V) R := X (v, true) * Mpoly
-  let q : MvPolynomial (Literal V) R := Mpoly * PCR.complementAxiom v
   have hMcard : Mpoly.support.card ≤ 1 := (c₁.resolvent c₂ v).card_support_toPCRPoly_le
-  have ha_card : a.support.card ≤ 1 := (card_support_X_mul_le _ _).trans hMcard
-  have hb_card : b.support.card ≤ 1 := (card_support_X_mul_le _ _).trans hMcard
-  have hab_card : (a + b).support.card ≤ 2 := (card_support_add_le a b).trans (by omega)
-  have hcomp_card : (PCR.complementAxiom (R := R) v).support.card ≤ 3 :=
-    PCR.card_support_complementAxiom_le v
-  have hq_card : q.support.card ≤ 3 :=
-    (card_support_prod_X_mul_le S Std.Sat.Literal.negate _).trans hcomp_card
-  have hprod (b₀ : Bool) (hb₀ : (v, b₀) ∉ S) :
-      (∏ l ∈ insert (v, b₀) S, (X l.negate : MvPolynomial (Literal V) R)) = X (v, !b₀) * Mpoly := by
-    simp [Finset.prod_insert hb₀, Std.Sat.Literal.negate, Mpoly, Clause.toPCRPoly, S]
-  have := totalMonomialSpace_insert_le a P
+  have : a.support.card ≤ 1 ∧ b.support.card ≤ 1 :=
+    ⟨(card_support_X_mul_le _ _).trans hMcard, (card_support_X_mul_le _ _).trans hMcard⟩
+  have hcomp_c := PCR.card_support_complementAxiom_le (R := R) v
+  have := (card_support_add_le a b).trans (by omega : a.support.card + b.support.card ≤ 2)
+  have := (card_support_prod_X_mul_le (R := R) S Std.Sat.Literal.negate _).trans hcomp_c
   have := totalMonomialSpace_insert_le (a + b) P
-  obtain ⟨_, hms₁⟩ := exists_totalConfigLTS_extend_clause (F := F) (s := s) h₁ _ hleft (by omega)
-  obtain ⟨_, hms₂⟩ := exists_totalConfigLTS_extend_clause (F := F) (Base := insert a P) (s := s)
-    (Finset.mem_insert_of_mem h₂) _ hright (by omega)
-  obtain ⟨_, hms₃⟩ := exists_totalConfigLTS_linear_replace (F := F) (P := P) (s := s)
-    (a := a) (b := b) (r := a + b) (1 : R) 1 (by simp) (by omega)
-  obtain ⟨_, hms_c⟩ := exists_totalConfigLTS_download (F := F) (Base := insert (a + b) P) (s := s)
-    hcomp (by omega)
-  obtain ⟨_, hms₄⟩ := exists_totalConfigLTS_prod_mul (F := F) (s := s) (insert (a + b) P)
-    (PCR.complementAxiom v) S Std.Sat.Literal.negate (by omega)
-  obtain ⟨_, hms₅⟩ := exists_totalConfigLTS_linear_replace (F := F) (P := P) (s := s)
-    (a := a + b) (b := q) (r := Mpoly) (1 : R) (-1) (by
-      simp only [map_one, map_neg, one_mul, neg_one_mul, a, b, q, PCR.complementAxiom]
-      ring)
-    (by omega)
-  rw [hprod true hposS] at hms₁
-  rw [hprod false hnegS] at hms₂
-  exact ⟨_, LTS.MTr.comp _ (LTS.MTr.comp _ (LTS.MTr.comp _ hms₁ hms₂) hms₃)
-    (LTS.MTr.comp _ (LTS.MTr.comp _ hms_c hms₄) hms₅)⟩
+  have hext (b₀ : Bool) (hb₀ : (v, b₀) ∉ S) {Q} (hc : (cond b₀ c₁ c₂).toPCRPoly R ∈ Q)
+      (hQ : totalMonomialSpace Q + 2 ≤ s) :
+      ∃ ms, (totalConfigLTS F s).MTr Q ms (insert (cond b₀ a b) Q) := by
+    cases b₀ <;> simpa only [Finset.prod_insert hb₀, Std.Sat.Literal.negate, Mpoly,
+      Clause.toPCRPoly, S, a, b, Bool.not_true, Bool.not_false, Bool.cond_true,
+      Bool.cond_false] using exists_totalConfigLTS_extend_clause (F := F) hc _ (hside _) hQ
+  have h3 := mTr_exists_trans (B := insert b (insert a P))
+    (mTr_exists_trans (B := insert a P) (hext true hposS h₁ (by omega))
+      (hext false hnegS (Finset.mem_insert_of_mem h₂)
+        (by linarith [totalMonomialSpace_insert_le a P])))
+    (exists_totalConfigLTS_linear_replace (r := a + b) (1 : R) 1 (by simp) (by omega))
+  have h4 := mTr_exists_trans
+    (exists_totalConfigLTS_download (Base := insert (a + b) P) (s := s) hcomp (by omega))
+    (exists_totalConfigLTS_prod_mul _ _ S Std.Sat.Literal.negate (by omega))
+  exact mTr_exists_trans h3 <| mTr_exists_trans h4 <|
+    exists_totalConfigLTS_linear_replace (r := Mpoly) (1 : R) (-1) (by
+      simp only [map_one, map_neg, one_mul, neg_one_mul, a, b, Mpoly, Clause.toPCRPoly_eq_prod,
+        S, PCR.complementAxiom]
+      ring) (by omega)
 
 end PCRSimulation
 
@@ -541,10 +477,10 @@ variable {V R : Type*} [DecidableEq V] [Fintype V] [CommRing R]
 /-- **Soundness of PCR space refutations**: a CNF whose twin-variable PCR encoding is refutable
 in bounded distinct-monomial space over any nontrivial commutative ring is unsatisfiable. -/
 theorem CNF.not_satisfiable_of_pcr_refutableInSpace [Nontrivial R] {φ : CNF V} {s : ℕ}
-    (h : PC.RefutableInSpace (φ.toPCRPolys R) s) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  obtain ⟨f, hf, hne⟩ := h.exists_eval_ne_zero (Literal.toPolyAssignment R σ)
-  exact hne ((CNF.eval_eq_true_iff_forall_eval_toPCRPolys_eq_zero φ σ).1 hσ f hf)
+    (h : PC.RefutableInSpace (φ.toPCRPolys R) s) : ¬ φ.Satisfiable :=
+  fun ⟨σ, hσ⟩ =>
+    let ⟨f, hf, hne⟩ := h.exists_eval_ne_zero (Literal.toPolyAssignment R σ)
+    hne ((CNF.eval_eq_true_iff_forall_eval_toPCRPolys_eq_zero φ σ).1 hσ f hf)
 
 /-- **Resolution clause space simulates in PCR total monomial space**
 [AlekhnovichBenSassonRazborovWigderson2002]:
@@ -554,43 +490,29 @@ theorem CNF.RefutableInSpace.pcr_refutableInTotalSpace {φ : CNF V} {s : ℕ}
     (h : φ.RefutableInSpace s) : PC.RefutableInTotalSpace (φ.toPCRPolys R) (s + 8) := by
   classical
   obtain ⟨ms, M, hM, hnil⟩ := h
-  let img (A : Finset (Clause V)) : Finset (MvPolynomial (Literal V) R) :=
-    A.image fun c => c.toPCRPoly R
-  have hsim : ∀ {A B : Finset (Clause V)} {ns : List (ConfigMove V)},
-      (φ.configLTS s).MTr A ns B → A.card ≤ s →
-      ∃ ps, (PC.totalConfigLTS (φ.toPCRPolys R) (s + 8)).MTr (img A) ps (img B) := by
-    intro A B ns htr hA
-    induction htr with
-    | refl => exact ⟨[], .refl⟩
-    | @stepL A m A' ns B hstep hrest ih =>
-      obtain ⟨hstep, hA'⟩ := hstep
-      obtain ⟨ps₂, hps₂⟩ := ih hA'
-      have hcard_img : PC.totalMonomialSpace (img A) ≤ s :=
-        ((Finset.sum_le_card_nsmul _ _ 1 fun p hp => by
-            obtain ⟨c, -, rfl⟩ := Finset.mem_image.1 hp
-            exact c.card_support_toPCRPoly_le).trans_eq (by simp [img])).trans
-          ((Finset.card_image_le (s := A) (f := fun c => c.toPCRPoly R)).trans hA)
-      obtain ⟨ps₁, hps₁⟩ : ∃ ps₁,
-          (PC.totalConfigLTS (φ.toPCRPolys R) (s + 8)).MTr (img A) ps₁ (img A') := by
-        cases hstep with
-        | download hc =>
-          rename_i c
-          simpa only [img, Finset.image_insert] using
-            PC.exists_totalConfigLTS_download (F := φ.toPCRPolys R) (Base := img A)
-              (CNF.toPCRPoly_mem_toPCRPolys hc)
-              ((Nat.add_le_add hcard_img (c.card_support_toPCRPoly_le (R := R))).trans (by omega))
-        | infer v h₁ h₂ _ _ =>
-          simpa only [img, Finset.image_insert] using
-            PC.exists_totalConfigLTS_resolvent (F := φ.toPCRPolys R) (P := img A) (s := s + 8) v
-              (Finset.mem_image_of_mem _ h₁) (Finset.mem_image_of_mem _ h₂)
-              (φ.axioms_subset_toPCRPolys (PCR.complementAxiom_mem_axioms v)) (by omega)
-        | erase c =>
-          exact PC.exists_totalConfigLTS_mTr_of_subset
-            (Finset.image_subset_image (Finset.erase_subset c A)) (by omega)
-      exact ⟨ps₁ ++ ps₂, LTS.MTr.comp _ hps₁ hps₂⟩
-  obtain ⟨ps, hps⟩ := hsim hM (by simp)
-  exact ⟨ps, img M, by simpa [img] using hps,
-    Finset.mem_image.2 ⟨[], hnil, Clause.toPCRPoly_nil⟩⟩
+  let img (A : Finset (Clause V)) := A.image fun c => c.toPCRPoly R
+  suffices ∀ {A B : Finset (Clause V)} {ns : List (ConfigMove V)}, (φ.configLTS s).MTr A ns B →
+      A.card ≤ s → ∃ ps, (PC.totalConfigLTS (φ.toPCRPolys R) (s + 8)).MTr (img A) ps (img B) from
+    this hM (by simp) |>.elim fun ps hps =>
+      ⟨ps, img M, by simpa [img] using hps, Finset.mem_image.2 ⟨[], hnil, Clause.toPCRPoly_nil⟩⟩
+  exact fun htr => htr.rec (fun _ => ⟨[], .refl⟩) fun {A _ _ _ _} hstep _ ih hA =>
+    have hcard : PC.totalMonomialSpace (img A) ≤ s :=
+      (Finset.sum_le_card_nsmul _ _ 1 fun _ hp => (Finset.mem_image.1 hp).elim fun c ⟨_, hc⟩ =>
+        hc ▸ c.card_support_toPCRPoly_le).trans
+        (by simpa [img] using Finset.card_image_le.trans hA)
+    PC.mTr_exists_trans (hstep.1.rec (motive := fun _ C _ =>
+        ∃ ps, (PC.totalConfigLTS (φ.toPCRPolys R) (s + 8)).MTr (img A) ps (img C))
+      (fun {c} hc => by
+        simpa only [img, Finset.image_insert] using PC.exists_totalConfigLTS_download
+          (Base := img A) (s := s + 8) (CNF.toPCRPoly_mem_toPCRPolys hc)
+          (by linarith [c.card_support_toPCRPoly_le (R := R)]))
+      (fun v h₁ h₂ _ _ => by
+        simpa only [img, Finset.image_insert] using PC.exists_totalConfigLTS_resolvent
+          (P := img A) (s := s + 8) v (Finset.mem_image_of_mem _ h₁) (Finset.mem_image_of_mem _ h₂)
+          (φ.axioms_subset_toPCRPolys (PCR.complementAxiom_mem_axioms v)) (by omega))
+      (fun c => PC.exists_totalConfigLTS_mTr_of_subset
+        (Finset.image_subset_image (Finset.erase_subset c A)) (hcard.trans (Nat.le_add_right s 8))))
+      (ih hstep.2)
 
 /-- **Resolution clause space simulates in PCR distinct-monomial space**: every resolution
 refutation of `φ` in clause space `s` translates to a PCR refutation in distinct-monomial space

@@ -16,8 +16,6 @@ import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Convex.Cone.Extension
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.RingTheory.MvPolynomial.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Converse pseudo-expectation duality for sum-of-squares and Positivstellensatz
@@ -156,34 +154,44 @@ private noncomputable def pseudoExpectationOfConeNonneg
     rw [map_neg] at h2
     linarith
 
-private theorem exists_linearMap_nonneg_of_notMem_closure {ι : Type*} [Finite ι]
-    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
-    (W : Submodule ℝ (MvPolynomial σ ℝ)) (b : Module.Basis ι ℝ W)
-    (hC_sub : ∀ p ∈ cone I E d, p ∈ W)
-    {w₀ : W}
-    (hw₀ : b.equivFun w₀ ∉
-      closure (b.equivFun '' {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d})) :
-    ∃ L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ, (∀ p ∈ cone I E d, 0 ≤ L p) ∧ L w₀ < 0 := by
-  have := Fintype.ofFinite ι
-  let S : Set W := {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d}
-  have hS_conv : Convex ℝ S := fun _ hx _ hy _ _ ha hb _ =>
-    add_mem_cone (smul_mem_cone ha hx) (smul_mem_cone hb hy)
-  have hC_conv : Convex ℝ (b.equivFun '' S) := hS_conv.linear_image b.equivFun.toLinearMap
-  obtain ⟨f, s, hfC, hfw⟩ :=
-    geometric_hahn_banach_closed_point hC_conv.closure isClosed_closure hw₀
-  have hs_pos : 0 < s := by simpa using hfC 0 (subset_closure ⟨0, zero_mem_cone, map_zero _⟩)
-  have hf_nonpos : ∀ w ∈ S, f (b.equivFun w) ≤ 0 := fun w hw => by
-    by_contra hy_pos
-    push Not at hy_pos
-    have hlt := hfC _ (subset_closure
-      ⟨(s / f (b.equivFun w)) • w, smul_mem_cone (div_pos hs_pos hy_pos).le hw, map_smul _ _ _⟩)
-    rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hy_pos.ne'] at hlt
-    exact lt_irrefl s hlt
-  obtain ⟨L, hL⟩ := ((-f.toLinearMap).comp b.equivFun.toLinearMap).exists_extend
-  have hL_W (w : W) : L (w : MvPolynomial σ ℝ) = -f (b.equivFun w) := LinearMap.ext_iff.1 hL w
-  exact ⟨L, fun p hp => by
-      simpa only [hL_W ⟨p, hC_sub p hp⟩, neg_nonneg] using hf_nonpos ⟨p, hC_sub p hp⟩ hp,
-    by rw [hL_W]; linarith⟩
+private theorem exists_linearMap_nonneg_of_not_approx [Finite σ]
+    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ} {p₀ : MvPolynomial σ ℝ}
+    (hnot : ¬ ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p₀ - q).coeff m| < ε) :
+    ∃ L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ, (∀ q ∈ cone I E d, 0 ≤ L q) ∧ L p₀ < 0 := by
+  classical
+  by_cases hp₀ : p₀.totalDegree ≤ d
+  · have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
+      (Finsupp.finite_of_degree_le (σ := σ) d).fintype
+    let ev := LinearMap.pi fun m : {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} => lcoeff ℝ m.val
+    have hnotMem : ev p₀ ∉ closure (ev '' cone I E d) := fun hcl => hnot fun ε hε => by
+      obtain ⟨_, ⟨q, hq, rfl⟩, hdist⟩ := Metric.mem_closure_iff.1 hcl ε hε
+      rw [dist_eq_norm, pi_norm_lt_iff hε] at hdist
+      exact ⟨q, hq, fun m => if hm : m.sum (fun _ e => e) ≤ d then by
+        simpa [ev, Real.norm_eq_abs, AddMonoidAlgebra.coeff_sub_apply] using hdist ⟨m, hm⟩
+      else by
+        simpa [AddMonoidAlgebra.coeff_sub_apply,
+          coeff_eq_zero_of_totalDegree_lt (hp₀.trans_lt (Nat.lt_of_not_le hm)),
+          coeff_eq_zero_of_totalDegree_lt
+            ((totalDegree_le_of_mem_cone hq).trans_lt (Nat.lt_of_not_le hm))] using hε⟩
+    obtain ⟨f, s, hfC, hfp⟩ := geometric_hahn_banach_closed_point
+      (Convex.linear_image (fun _ hx _ hy _ _ ha hb _ =>
+        add_mem_cone (smul_mem_cone ha hx) (smul_mem_cone hb hy)) ev).closure
+      isClosed_closure hnotMem
+    have hs : 0 < s := by simpa using hfC 0 (subset_closure ⟨0, zero_mem_cone, map_zero _⟩)
+    exact ⟨(-f.toLinearMap).comp ev, fun q hq =>
+        neg_nonneg.2 (le_of_not_gt fun (hpos : 0 < f (ev q)) =>
+          lt_irrefl s (by
+            simpa [smul_eq_mul, div_mul_cancel₀ _ hpos.ne'] using hfC _
+              (subset_closure ⟨(s / f (ev q)) • q, smul_mem_cone (div_pos hs hpos).le hq,
+                map_smul _ _ _⟩))),
+      by simpa using neg_lt_zero.2 (hs.trans hfp)⟩
+  · obtain ⟨m, hm_supp, hmd⟩ : ∃ m ∈ p₀.support, d < m.sum (fun _ e => e) := by
+      simpa [totalDegree, Finset.sup_le_iff] using hp₀
+    exact ⟨(-p₀.coeff m) • lcoeff ℝ m, fun q hq => by
+        simp [lcoeff_apply,
+          coeff_eq_zero_of_totalDegree_lt ((totalDegree_le_of_mem_cone hq).trans_lt hmd)],
+      by simpa [lcoeff_apply, neg_mul] using
+        neg_lt_zero.2 (mul_self_pos.2 (mem_support_iff.1 hm_supp))⟩
 
 private noncomputable def scalePseudoExpectation
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
@@ -193,90 +201,35 @@ private noncomputable def scalePseudoExpectation
   pseudoExpectationOfConeNonneg ((L 1)⁻¹ • L) (by simp [hL_one.ne']) fun p hp =>
     mul_nonneg (inv_nonneg.2 hL_one.le) (hL_cone p hp)
 
-private theorem exists_shiftPseudoExpectation
-    {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
-    (P₀ : PseudoExpectation I E d)
-    (L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ)
-    (hL_cone : ∀ p ∈ cone I E d, 0 ≤ L p)
-    {p : MvPolynomial σ ℝ} (hp : L p < 0) :
-    ∃ P : PseudoExpectation I E d, P.toLinearMap p < 0 := by
-  by_cases hL1 : 0 < L 1
-  · exact ⟨scalePseudoExpectation L hL_cone hL1, mul_neg_of_pos_of_neg (inv_pos.2 hL1) hp⟩
-  · have hL1_eq : L 1 = 0 := le_antisymm (not_lt.1 hL1) (hL_cone 1 one_mem_cone)
-    let t : ℝ := (|P₀.toLinearMap p| + 1) / (-L p)
-    have ht_pos : 0 < t := div_pos (by positivity) (neg_pos.2 hp)
-    refine ⟨pseudoExpectationOfConeNonneg (P₀.toLinearMap + t • L) (by simp [P₀.map_one, hL1_eq])
-      fun q hq => add_nonneg (P₀.nonneg_of_mem_cone hq) (mul_nonneg ht_pos.le (hL_cone q hq)), ?_⟩
-    have hmul : t * L p = -(|P₀.toLinearMap p| + 1) := by
-      dsimp only [t]; rw [div_neg, neg_mul, div_mul_cancel₀ _ hp.ne]
-    change P₀.toLinearMap p + t * L p < 0
-    linarith [le_abs_self (P₀.toLinearMap p)]
-
-private theorem equivFun_mem_closure_iff {d : ℕ}
-    [Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d}]
-    {I E : Set (MvPolynomial σ ℝ)}
-    {p₀ : MvPolynomial σ ℝ} (hp₀ : p₀.totalDegree ≤ d) :
-    let b : Module.Basis {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} ℝ
-        (restrictTotalDegree σ ℝ d) := basisRestrictSupport ℝ _
-    b.equivFun ⟨p₀, (mem_restrictTotalDegree σ d _).2 hp₀⟩ ∈
-      closure (b.equivFun '' {w : restrictTotalDegree σ ℝ d |
-        (w : MvPolynomial σ ℝ) ∈ cone I E d}) ↔
-      ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p₀ - q).coeff m| < ε := by
-  have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Fintype.ofFinite _
-  dsimp only
-  set b : Module.Basis {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} ℝ
-      (restrictTotalDegree σ ℝ d) := basisRestrictSupport ℝ _
-  have hcoord (w : restrictTotalDegree σ ℝ d) (m : {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d}) :
-      ‖(b.equivFun ⟨p₀, (mem_restrictTotalDegree σ d _).2 hp₀⟩ - b.equivFun w) m‖ =
-        |(p₀ - w.val).coeff m.val| := by
-    rw [Pi.sub_apply, Real.norm_eq_abs, Module.Basis.equivFun_apply, Module.Basis.equivFun_apply,
-      AddMonoidAlgebra.coeff_sub_apply]; rfl
-  rw [Metric.mem_closure_iff]
-  constructor
-  · intro hcl ε hε
-    obtain ⟨_, ⟨w, hw_cone, rfl⟩, hy_dist⟩ := hcl ε hε
-    refine ⟨w.val, hw_cone, fun m => ?_⟩
-    by_cases hmB : m ∈ {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d}
-    · rw [dist_eq_norm, pi_norm_lt_iff hε] at hy_dist
-      simpa only [hcoord w ⟨m, hmB⟩] using hy_dist ⟨m, hmB⟩
-    · have hlt : d < m.sum (fun _ e => e) := Nat.lt_of_not_le hmB
-      have hw_deg : (w : MvPolynomial σ ℝ).totalDegree ≤ d :=
-        (mem_restrictTotalDegree σ d _).1 w.property
-      rw [AddMonoidAlgebra.coeff_sub_apply, coeff_eq_zero_of_totalDegree_lt (hp₀.trans_lt hlt),
-        coeff_eq_zero_of_totalDegree_lt (hw_deg.trans_lt hlt), sub_zero, abs_zero]
-      exact hε
-  · intro happrox ε hε
-    obtain ⟨q, hq_cone, hq_lt⟩ := happrox ε hε
-    let w : restrictTotalDegree σ ℝ d :=
-      ⟨q, (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hq_cone)⟩
-    refine ⟨b.equivFun w, ⟨w, hq_cone, rfl⟩, ?_⟩
-    rw [dist_eq_norm, pi_norm_lt_iff hε]
-    intro m
-    simpa only [hcoord w m] using hq_lt m.val
-
 private theorem nonneg_of_forall_approx_mem_cone [Finite σ]
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (L : MvPolynomial σ ℝ →ₗ[ℝ] ℝ) (hL_cone : ∀ q ∈ cone I E d, 0 ≤ L q)
-    {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d)
+    {p : MvPolynomial σ ℝ}
     (happrox : ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p - q).coeff m| < ε) :
     0 ≤ L p := by
   classical
-  have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
-    (Finsupp.finite_of_degree_le (σ := σ) d).to_subtype
-  have : Fintype {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} := Fintype.ofFinite _
-  let b : Module.Basis {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} ℝ
-      (restrictTotalDegree σ ℝ d) := basisRestrictSupport ℝ _
-  let φ : ({m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} → ℝ) →ₗ[ℝ] ℝ :=
-    (L.comp (restrictTotalDegree σ ℝ d).subtype).comp b.equivFun.symm.toLinearMap
-  have hcl_sub : closure (b.equivFun '' {w : restrictTotalDegree σ ℝ d |
-      (w : MvPolynomial σ ℝ) ∈ cone I E d}) ⊆ φ ⁻¹' Set.Ici (0 : ℝ) := by
-    refine closure_minimal ?_ (isClosed_Ici.preimage φ.continuous_of_finiteDimensional)
-    rintro _ ⟨w, hw, rfl⟩
-    simpa [φ] using hL_cone w.val hw
-  have h0 : 0 ≤ φ (b.equivFun ⟨p, (mem_restrictTotalDegree σ d _).2 hp⟩) :=
-    hcl_sub ((equivFun_mem_closure_iff hp).2 happrox)
-  simpa only [φ, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply,
-    Submodule.coe_subtype] using h0
+  let B := (Finsupp.finite_of_degree_le (σ := σ) d).toFinset
+  have hpB : p.support ⊆ B := fun m hm => (Set.Finite.mem_toFinset _).2 <| show m.degree ≤ d from
+    le_of_not_gt fun hmd =>
+      let ⟨q, hq, hlt⟩ := happrox |p.coeff m| (abs_pos.2 (mem_support_iff.1 hm))
+      lt_irrefl |p.coeff m| (by simpa [AddMonoidAlgebra.coeff_sub_apply,
+        coeff_eq_zero_of_totalDegree_lt ((totalDegree_le_of_mem_cone hq).trans_lt hmd)] using hlt m)
+  let M : ℝ := 1 + ∑ m ∈ B, |L (monomial m 1)|
+  have hM : 0 < M :=
+    add_pos_of_pos_of_nonneg zero_lt_one (Finset.sum_nonneg fun _ _ => abs_nonneg _)
+  refine le_of_forall_pos_lt_add fun δ hδ => ?_
+  obtain ⟨q, hq, hlt⟩ := happrox (δ / M) (div_pos hδ hM)
+  have hle : -(L p - L q) ≤ (δ / M) * ∑ m ∈ B, |L (monomial m 1)| := by
+    rw [← map_sub, (p - q).as_sum, map_sum, ← Finset.sum_neg_distrib, Finset.mul_sum]
+    refine (Finset.sum_le_sum_of_subset_of_nonneg
+        (fun m hm => (Set.Finite.mem_toFinset _).2 <| (le_totalDegree hm).trans <|
+          totalDegree_sub_le (Finset.sup_le fun _ hm => (Set.Finite.mem_toFinset _).1 (hpB hm))
+            (totalDegree_le_of_mem_cone hq))
+        fun _ _ _ => by positivity).trans' <| Finset.sum_le_sum fun m _ => ?_
+    rw [← mul_one ((p - q).coeff m), ← smul_eq_mul, ← smul_monomial, map_smul, smul_eq_mul]
+    exact (neg_le_abs _).trans ((abs_mul ((p - q).coeff m) (L (monomial m 1))).symm ▸
+      mul_le_mul_of_nonneg_right (hlt m).le (abs_nonneg _))
+  nlinarith [hL_cone q hq, div_mul_cancel₀ δ hM.ne']
 
 private theorem abs_neg_one_sub_coeff {α : Type*} (q : MvPolynomial α ℝ) (m : α →₀ ℕ) :
     |((-1 : MvPolynomial α ℝ) - q).coeff m| = |(q + 1).coeff m| := by
@@ -291,29 +244,15 @@ does not lie in the coefficient-wise closure of `cone I E d`. -/
 theorem exists_pseudoExpectation_iff_not_approx_refutable [Finite σ]
     (I E : Set (MvPolynomial σ ℝ)) (d : ℕ) :
     Nonempty (PseudoExpectation I E d) ↔
-      ¬ ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(q + 1).coeff m| < ε := by
-  classical
-  have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
-    (Finsupp.finite_of_degree_le (σ := σ) d).to_subtype
-  constructor
-  · rintro ⟨P⟩ happrox
-    have hneg1 : 0 ≤ P.toLinearMap (-1) := nonneg_of_forall_approx_mem_cone P.toLinearMap
-      (fun _ hq => P.nonneg_of_mem_cone hq) (by simp)
-      (by simpa only [abs_neg_one_sub_coeff] using happrox)
-    rw [map_neg, P.map_one] at hneg1
-    linarith
-  · intro hnot
-    have hw₀ := (equivFun_mem_closure_iff (I := I) (E := E) (d := d) (p₀ := -1) (by simp)).not.2
-      (by simpa only [abs_neg_one_sub_coeff] using hnot)
-    obtain ⟨L, hL_cone, hLw₀⟩ :=
-      exists_linearMap_nonneg_of_notMem_closure (restrictTotalDegree σ ℝ d)
-        (basisRestrictSupport ℝ _)
-        (fun _ hp => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp)) hw₀
-    have hL1 : 0 < L 1 := by
-      change L (-(1 : MvPolynomial σ ℝ)) < 0 at hLw₀
-      rw [map_neg] at hLw₀
-      linarith
-    exact ⟨scalePseudoExpectation L hL_cone hL1⟩
+      ¬ ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(q + 1).coeff m| < ε :=
+  ⟨fun ⟨P⟩ happrox => by
+      linarith [nonneg_of_forall_approx_mem_cone P.toLinearMap (fun _ => P.nonneg_of_mem_cone)
+        (p := -1) (by simpa only [abs_neg_one_sub_coeff] using happrox),
+        map_neg P.toLinearMap 1, P.map_one],
+    fun hnot =>
+      let ⟨L, hL_cone, hLw₀⟩ := exists_linearMap_nonneg_of_not_approx (I := I) (E := E) (d := d)
+        (p₀ := -1) (by simpa only [abs_neg_one_sub_coeff] using hnot)
+      ⟨scalePseudoExpectation L hL_cone (by linarith [map_neg L 1])⟩⟩
 
 /-- Over finitely many variables `σ`, **general-domain closure duality (general `p`)**:
 generalizing the hyperplane-separation step in [Barak and Steurer, lecture "The sos algorithm over
@@ -326,48 +265,23 @@ theorem forall_pseudoExpectation_apply_nonneg_iff [Finite σ]
     (hfeas : Nonempty (PseudoExpectation I E d))
     {p : MvPolynomial σ ℝ} :
     (∀ P : PseudoExpectation I E d, 0 ≤ P.toLinearMap p) ↔
-      ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p - q).coeff m| < ε := by
-  classical
-  by_cases hp : p.totalDegree ≤ d
-  · have : Finite {m : σ →₀ ℕ | m.sum (fun _ e => e) ≤ d} :=
-      (Finsupp.finite_of_degree_le (σ := σ) d).to_subtype
-    constructor
-    · intro hall
-      by_contra hnot
-      have hw₀ := (equivFun_mem_closure_iff (I := I) (E := E) hp).not.2 hnot
-      obtain ⟨L, hL_cone, hLw₀⟩ :=
-        exists_linearMap_nonneg_of_notMem_closure (restrictTotalDegree σ ℝ d)
-          (basisRestrictSupport ℝ _)
-          (fun _ hq => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hq)) hw₀
+      ∀ ε : ℝ, 0 < ε → ∃ q ∈ cone I E d, ∀ m, |(p - q).coeff m| < ε :=
+  ⟨fun hall => by_contra fun hnot => by
+      obtain ⟨L, hL_cone, hLp⟩ := exists_linearMap_nonneg_of_not_approx hnot
       obtain ⟨P₀⟩ := hfeas
-      obtain ⟨P, hPp⟩ := exists_shiftPseudoExpectation P₀ L hL_cone (p := p) hLw₀
-      exact (not_lt_of_ge (hall P)) hPp
-    · intro happrox P
-      exact nonneg_of_forall_approx_mem_cone P.toLinearMap
-        (fun _ hq => P.nonneg_of_mem_cone hq) hp happrox
-  · obtain ⟨m, hm_supp, hmd⟩ : ∃ m ∈ p.support, d < m.sum (fun _ e => e) := by
-      simpa [totalDegree, Finset.sup_le_iff] using hp
-    have hcm : p.coeff m ≠ 0 := mem_support_iff.1 hm_supp
-    have hzero {r : MvPolynomial σ ℝ} (hr : r.totalDegree ≤ d) : lcoeff ℝ m r = 0 :=
-      coeff_eq_zero_of_totalDegree_lt (hr.trans_lt hmd)
-    refine iff_of_false (fun hall => ?_) (fun happrox => ?_)
-    · obtain ⟨P₀⟩ := hfeas
-      let P : PseudoExpectation I E d := pseudoExpectationOfConeNonneg
-        (P₀.toLinearMap + (-(P₀.toLinearMap p + 1) / p.coeff m) • lcoeff ℝ m)
-        (by simp [P₀.map_one, hzero (show (1 : MvPolynomial σ ℝ).totalDegree ≤ d by simp)])
-        fun q hq => by
-          simpa [hzero (totalDegree_le_of_mem_cone hq)] using P₀.nonneg_of_mem_cone hq
-      have hPp : P.toLinearMap p = -1 := by
-        simp only [P, pseudoExpectationOfConeNonneg, LinearMap.add_apply, LinearMap.smul_apply,
-          smul_eq_mul, lcoeff_apply, div_mul_cancel₀ _ hcm]
-        ring
-      linarith [hall P]
-    · obtain ⟨q, hq_cone, hq_lt⟩ := happrox |p.coeff m| (abs_pos.2 hcm)
-      have hlt := hq_lt m
-      rw [AddMonoidAlgebra.coeff_sub_apply,
-        coeff_eq_zero_of_totalDegree_lt ((totalDegree_le_of_mem_cone hq_cone).trans_lt hmd),
-        sub_zero] at hlt
-      exact lt_irrefl _ hlt
+      by_cases hL1 : 0 < L 1
+      · exact not_lt_of_ge (hall (scalePseudoExpectation L hL_cone hL1))
+          (mul_neg_of_pos_of_neg (inv_pos.2 hL1) hLp)
+      · let t : ℝ := (|P₀.toLinearMap p| + 1) / (-L p)
+        have hPp := hall (pseudoExpectationOfConeNonneg (P₀.toLinearMap + t • L)
+          (by simp [P₀.map_one, le_antisymm (not_lt.1 hL1) (hL_cone 1 one_mem_cone)])
+          fun q hq => add_nonneg (P₀.nonneg_of_mem_cone hq)
+            (mul_nonneg (div_pos (by positivity) (neg_pos.2 hLp)).le (hL_cone q hq)))
+        simp only [pseudoExpectationOfConeNonneg, LinearMap.add_apply, LinearMap.smul_apply,
+          smul_eq_mul, t, div_neg, neg_mul, div_mul_cancel₀ _ hLp.ne] at hPp
+        linarith [le_abs_self (P₀.toLinearMap p)],
+    fun happrox P =>
+      nonneg_of_forall_approx_mem_cone P.toLinearMap (fun _ => P.nonneg_of_mem_cone) happrox⟩
 
 end GeneralDomain
 
@@ -377,33 +291,42 @@ section OrderUnit
 
 variable {σ : Type*}
 
-private theorem exists_pseudoExpectation_of_riesz
+private theorem exists_pseudoExpectation_of_span_nonneg
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (W : Submodule ℝ (MvPolynomial σ ℝ))
     (hC_sub : ∀ p ∈ cone I E d, p ∈ W)
     (hunit : ∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d)
-    (f : W →ₗ.[ℝ] ℝ)
-    (hu : (⟨1, hC_sub 1 one_mem_cone⟩ : W) ∈ f.domain)
-    (hf1 : f ⟨⟨1, hC_sub 1 one_mem_cone⟩, hu⟩ = 1)
-    (hnonneg : ∀ x : f.domain, ((x : W) : MvPolynomial σ ℝ) ∈ cone I E d → 0 ≤ f x) :
-    ∃ P : PseudoExpectation I E d, ∀ x : f.domain, P.toLinearMap x.val = f x := by
+    {p : MvPolynomial σ ℝ} (hpW : p ∈ W) (α : ℝ)
+    (hnonneg : ∀ a b : ℝ, C a + b • p ∈ cone I E d → 0 ≤ a + b * α) :
+    ∃ P : PseudoExpectation I E d, P.toLinearMap p = α := by
   let s : PointedCone ℝ W :=
-    { carrier := {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d}
-      zero_mem' := zero_mem_cone
-      add_mem' := fun hx hy => add_mem_cone hx hy
-      smul_mem' := fun c _ hx => smul_mem_cone c.val_nonneg hx }
-  have hdense : ∀ y : W, ∃ x : f.domain, (x : W) + y ∈ s := fun y => by
-    obtain ⟨M, hM⟩ := hunit (-y) (W.neg_mem y.property)
-    refine ⟨⟨M • ⟨1, hC_sub 1 one_mem_cone⟩, f.domain.smul_mem M hu⟩, ?_⟩
-    change M • (1 : MvPolynomial σ ℝ) + (y : MvPolynomial σ ℝ) ∈ cone I E d
-    simpa only [smul_eq_C_mul, mul_one, sub_neg_eq_add] using hM
-  obtain ⟨g, hg_eq, hg_cone⟩ := riesz_extension s f hnonneg hdense
+    ⟨⟨⟨{x : W | (x : MvPolynomial σ ℝ) ∈ cone I E d}, fun hx hy => add_mem_cone hx hy⟩,
+      zero_mem_cone⟩, fun c _ hx => smul_mem_cone c.val_nonneg hx⟩
+  let φ : ℝ × ℝ →ₗ[ℝ] W := (LinearMap.fst ℝ ℝ ℝ).smulRight ⟨1, hC_sub 1 one_mem_cone⟩ +
+    (LinearMap.snd ℝ ℝ ℝ).smulRight ⟨p, hpW⟩
+  let ψ : ℝ × ℝ →ₗ[ℝ] ℝ := LinearMap.fst ℝ ℝ ℝ + α • LinearMap.snd ℝ ℝ ℝ
+  have hker : LinearMap.ker φ ≤ LinearMap.ker ψ := fun x hx => LinearMap.mem_ker.2 <| by
+    have h0 : C x.1 + x.2 • p = 0 := by simpa [φ, smul_eq_C_mul] using congrArg Subtype.val hx
+    have hψ : ψ x = x.1 + x.2 * α := by simp [ψ, mul_comm]
+    linarith [hnonneg x.1 x.2 (h0.symm ▸ zero_mem_cone),
+      hnonneg (-x.1) (-x.2) (by simpa [map_neg, neg_smul, ← neg_add, h0] using zero_mem_cone)]
+  let f₀ : LinearMap.range φ →ₗ[ℝ] ℝ :=
+    ((LinearMap.ker φ).liftQ ψ hker).comp φ.quotKerEquivRange.symm.toLinearMap
+  have hf_app (x : ℝ × ℝ) : f₀ ⟨φ x, LinearMap.mem_range_self φ x⟩ = x.1 + x.2 * α := by
+    simp [f₀, LinearMap.quotKerEquivRange_symm_apply_image, ψ, mul_comm]
+  obtain ⟨g, hg_eq, hg_cone⟩ := riesz_extension s ⟨LinearMap.range φ, f₀⟩
+    (fun ⟨_, ⟨⟨a, b⟩, rfl⟩⟩ hx => show 0 ≤ f₀ ⟨φ (a, b), LinearMap.mem_range_self φ (a, b)⟩ from
+      hf_app (a, b) ▸ hnonneg a b (by simpa [s, φ, smul_eq_C_mul] using hx))
+    fun y => let ⟨M, hM⟩ := hunit (-y) (W.neg_mem y.property)
+      ⟨⟨φ (M, 0), LinearMap.mem_range_self φ (M, 0)⟩,
+        by simpa [s, φ, smul_eq_C_mul, sub_neg_eq_add] using hM⟩
   obtain ⟨L, hL⟩ := g.exists_extend
-  have hL_W (w : W) : L (w : MvPolynomial σ ℝ) = g w := LinearMap.ext_iff.1 hL w
-  refine ⟨pseudoExpectationOfConeNonneg L ?_ ?_, fun x => (hL_W x.val).trans (hg_eq x)⟩
-  · exact (hL_W ⟨1, hC_sub 1 one_mem_cone⟩).trans
-      ((hg_eq ⟨⟨1, hC_sub 1 one_mem_cone⟩, hu⟩).trans hf1)
-  · exact fun p hp => (hL_W ⟨p, hC_sub p hp⟩).symm ▸ hg_cone ⟨p, hC_sub p hp⟩ hp
+  have hL_eq (x : ℝ × ℝ) : L (φ x) = x.1 + x.2 * α :=
+    (LinearMap.ext_iff.1 hL (φ x)).trans
+      ((hg_eq ⟨φ x, LinearMap.mem_range_self φ x⟩).trans (hf_app x))
+  exact ⟨pseudoExpectationOfConeNonneg L (by simpa [φ] using hL_eq (1, 0))
+      fun q hq => (LinearMap.ext_iff.1 hL ⟨q, hC_sub q hq⟩).symm ▸ hg_cone ⟨q, hC_sub q hq⟩ hq,
+    by simpa [pseudoExpectationOfConeNonneg, φ] using hL_eq (0, 1)⟩
 
 /-- **Order-unit exact refutation duality:** over an arbitrary variable type `σ`, if `W` is a
 subspace containing `cone I E d` on which `1` is an order unit
@@ -415,31 +338,15 @@ theorem exists_pseudoExpectation_iff_of_orderUnit
     (W : Submodule ℝ (MvPolynomial σ ℝ))
     (hC_sub : ∀ p ∈ cone I E d, p ∈ W)
     (hunit : ∀ w ∈ W, ∃ M : ℝ, C M - w ∈ cone I E d) :
-    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d := by
-  refine ⟨fun ⟨P⟩ => P.not_refutableInDegree, fun hnot => ?_⟩
-  let u : W := ⟨1, hC_sub 1 one_mem_cone⟩
-  have hu_ne : u ≠ 0 := fun h => one_ne_zero (congrArg Subtype.val h)
-  let f : W →ₗ.[ℝ] ℝ := LinearPMap.mkSpanSingleton u (1 : ℝ) hu_ne
-  have hu_dom : u ∈ f.domain := Submodule.mem_span_singleton_self u
-  obtain ⟨P, _⟩ := exists_pseudoExpectation_of_riesz W hC_sub hunit f hu_dom
-    (LinearPMap.mkSpanSingleton_apply ℝ ℝ hu_ne (1 : ℝ)) fun x hx => by
-      obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.1 x.property
-      have hfx : f x = c := by
-        rw [show x = c • ⟨u, hu_dom⟩ from Subtype.ext hc.symm, f.map_smul,
-          LinearPMap.mkSpanSingleton_apply ℝ ℝ hu_ne (1 : ℝ), smul_eq_mul, mul_one]
-      rw [hfx]
-      by_contra hc_neg
-      have hpos : 0 < -c := neg_pos.2 (lt_of_not_ge hc_neg)
-      have hCc : C c ∈ cone I E d := by
-        simpa [u, ← hc, smul_eq_C_mul] using hx
-      have hcmul : (-c)⁻¹ * c = -1 := by
-        rw [inv_neg, neg_mul, inv_mul_cancel₀ (by linarith)]
-      have hneg1 : (-1 : MvPolynomial σ ℝ) ∈ cone I E d := by
-        rw [show (-1 : MvPolynomial σ ℝ) = (-c)⁻¹ • C c by
-          rw [smul_eq_C_mul, ← map_mul, hcmul, map_neg, map_one]]
-        exact smul_mem_cone (inv_pos.2 hpos).le hCc
-      exact hnot (neg_one_mem_cone_iff.1 hneg1)
-  exact ⟨P⟩
+    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d :=
+  ⟨fun ⟨P⟩ => P.not_refutableInDegree, fun hnot =>
+    let ⟨P, _⟩ := exists_pseudoExpectation_of_span_nonneg W hC_sub hunit W.zero_mem 0
+      fun a _ ha => by
+      simp only [smul_zero, add_zero, mul_zero] at ha ⊢
+      exact by_contra fun ha_neg => hnot <| neg_one_mem_cone_iff.1 <| by
+        simpa [smul_eq_C_mul, ← map_mul, inv_neg, inv_mul_cancel₀ (by linarith : a ≠ 0)] using
+          smul_mem_cone (inv_pos.2 (by linarith : 0 < -a)).le ha
+    ⟨P⟩⟩
 
 /-- **Order-unit minimum attainment and supremum duality** ([Atserias and Hakoniemi, Section 5,
 Theorem 19, p. 24:16][AtseriasHakoniemi2019]): over an arbitrary variable type `σ`, if `W` is a
@@ -457,64 +364,25 @@ theorem exists_pseudoExpectation_isLUB_of_orderUnit
       IsLUB {r : ℝ | p - C r ∈ cone I E d} (P.toLinearMap p) ∧
       ∀ Q : PseudoExpectation I E d, P.toLinearMap p ≤ Q.toLinearMap p := by
   let S : Set ℝ := {r : ℝ | p - C r ∈ cone I E d}
-  obtain ⟨M, hM⟩ := hunit (-p) (W.neg_mem hpW)
-  have hS_ne : S.Nonempty := ⟨-M, by simpa [S, sub_eq_add_neg, add_comm] using hM⟩
+  obtain ⟨⟨M, hM⟩, ⟨P₀⟩⟩ := And.intro (hunit (-p) (W.neg_mem hpW)) hfeas
   have hS_ub (Q : PseudoExpectation I E d) : Q.toLinearMap p ∈ upperBounds S := fun r hr => by
     linarith [Q.nonneg_of_mem_cone hr, map_sub Q.toLinearMap p (C r), Q.map_C r]
-  obtain ⟨P₀⟩ := hfeas
-  let α : ℝ := sSup S
-  have hα : IsLUB S α := isLUB_csSup hS_ne ⟨P₀.toLinearMap p, hS_ub P₀⟩
-  suffices ∃ P : PseudoExpectation I E d, P.toLinearMap p = α from
-    let ⟨P, hPp⟩ := this
-    ⟨P, hPp.symm ▸ hα, fun Q => hPp.symm ▸ hα.2 (hS_ub Q)⟩
-  let u : W := ⟨1, hC_sub 1 one_mem_cone⟩
-  let w : W := ⟨p, hpW⟩
-  by_cases hw : w ∈ ℝ ∙ u
-  · obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.1 hw
-    have hp_eq : p = C c := by simpa [u, w, smul_eq_C_mul] using (congrArg Subtype.val hc).symm
-    exact ⟨P₀, le_antisymm
-      (by simpa [hp_eq] using hα.1 (by simp [S, hp_eq, zero_mem_cone]))
-      (hα.2 (hS_ub P₀))⟩
-  · have hu_ne : u ≠ 0 := fun h => one_ne_zero (congrArg Subtype.val h)
-    let f₁ : W →ₗ.[ℝ] ℝ := LinearPMap.mkSpanSingleton u (1 : ℝ) hu_ne
-    let f : W →ₗ.[ℝ] ℝ := f₁.supSpanSingleton w α hw
-    have hu_dom : u ∈ f.domain := Submodule.mem_sup_left (Submodule.mem_span_singleton_self u)
-    have hf1 : f ⟨u, hu_dom⟩ = 1 :=
-      (LinearPMap.supSpanSingleton_apply_mk_of_mem f₁ α hw _).trans
-        (LinearPMap.mkSpanSingleton_apply ℝ ℝ hu_ne 1)
-    obtain ⟨P, hP⟩ := exists_pseudoExpectation_of_riesz W hC_sub hunit f hu_dom hf1 fun x hx => by
-      rcases Submodule.mem_sup.1 x.property with ⟨x₁, hx₁, x₂, hx₂, hxeq⟩
-      obtain ⟨a, rfl⟩ := Submodule.mem_span_singleton.1 hx₁
-      obtain ⟨b, rfl⟩ := Submodule.mem_span_singleton.1 hx₂
-      have hfx : f x = a + b * α := by
-        rw [show x = ⟨a • u + b • w, Submodule.mem_sup.2 ⟨a • u, hx₁, b • w, hx₂, rfl⟩⟩ from
-          Subtype.ext hxeq.symm, LinearPMap.supSpanSingleton_apply_mk f₁ w α hw (a • u) hx₁ b,
-          LinearPMap.mkSpanSingleton'_apply]
-        simp [smul_eq_mul]
-      have hpoly : C a + b • p ∈ cone I E d := by simpa [u, w, ← hxeq, smul_eq_C_mul] using hx
-      have hscale (c : ℝ) : c • (C a + b • p) = C (c * a) + (c * b) • p := by
-        rw [smul_add, smul_smul, smul_eq_C_mul, ← map_mul]
-      rw [hfx]
-      rcases lt_trichotomy b 0 with hb | rfl | hb
-      · have hpos : 0 < -b := neg_pos.2 hb
-        have hupper : C (a / (-b)) - p ∈ cone I E d := by
-          have := smul_mem_cone (inv_pos.2 hpos).le hpoly
-          rwa [hscale, show (-b)⁻¹ * a = a / (-b) by ring,
-            show (-b)⁻¹ * b = -1 by rw [inv_neg, neg_mul, inv_mul_cancel₀ hb.ne],
-            neg_one_smul, ← sub_eq_add_neg] at this
-        have hα_le : α ≤ a / (-b) := hα.2 fun r hr => by
-          have hC : 0 ≤ a / (-b) - r := by
-            simpa using P₀.nonneg_of_mem_cone (add_mem_cone hupper hr)
-          linarith
-        linarith [(le_div_iff₀ hpos).1 hα_le]
-      · linarith [P₀.nonneg_of_mem_cone (by simpa using hpoly), P₀.map_C a]
-      · have hmem : -(a / b) ∈ S := by
-          have := smul_mem_cone (inv_pos.2 hb).le hpoly
-          rwa [hscale, inv_mul_cancel₀ hb.ne', one_smul, show b⁻¹ * a = a / b by ring,
-            add_comm, ← sub_neg_eq_add, ← map_neg] at this
-        linarith [(le_div_iff₀ hb).1 (neg_le.1 (hα.1 hmem))]
-    exact ⟨P, (hP ⟨w, Submodule.mem_sup_right (Submodule.mem_span_singleton_self w)⟩).trans
-      (LinearPMap.supSpanSingleton_apply_self f₁ α hw)⟩
+  have hα : IsLUB S (sSup S) :=
+    isLUB_csSup ⟨-M, by simpa [S, sub_eq_add_neg, add_comm] using hM⟩ ⟨P₀.toLinearMap p, hS_ub P₀⟩
+  obtain ⟨P, hPp⟩ := exists_pseudoExpectation_of_span_nonneg W hC_sub hunit hpW (sSup S)
+    fun a b hpoly => by
+    rcases lt_trichotomy b 0 with hb | rfl | hb
+    · have hα_le : sSup S ≤ a / (-b) := hα.2 fun r hr => (le_div_iff₀ (by linarith)).2 <| by
+        have h := P₀.nonneg_of_mem_cone
+          (add_mem_cone (smul_mem_cone (by linarith : 0 ≤ -b) hr) hpoly)
+        simp only [map_add, map_smul, map_sub, P₀.map_C, smul_eq_mul] at h
+        linarith
+      linarith [(le_div_iff₀ (by linarith : 0 < -b)).1 hα_le]
+    · linarith [P₀.nonneg_of_mem_cone (by simpa using hpoly), P₀.map_C a]
+    · linarith [(le_div_iff₀ hb).1 (neg_le.1 <| hα.1 <| by
+        simpa [S, smul_add, smul_smul, inv_mul_cancel₀ hb.ne', div_eq_inv_mul, C_mul',
+          sub_eq_add_neg, add_comm] using smul_mem_cone (inv_pos.2 hb).le hpoly)]
+  exact ⟨P, hPp.symm ▸ hα, fun Q => hPp.symm ▸ hα.2 (hS_ub Q)⟩
 
 /-- **Order-unit `+ ε` certifiability duality** ([Barak and Steurer, lecture "The sos algorithm
 over general domains" (§5.2), Theorem 8, pp. 4–5][BarakSteurer2016]; [Atserias and Hakoniemi,
@@ -531,31 +399,21 @@ theorem forall_pseudoExpectation_apply_nonneg_of_orderUnit
     {p : MvPolynomial σ ℝ} (hpW : p ∈ W) :
     (∀ P : PseudoExpectation I E d, 0 ≤ P.toLinearMap p) ↔
       ∀ ε : ℝ, 0 < ε → p + C ε ∈ cone I E d := by
-  constructor
-  · intro hall ε hε
-    by_cases hfeas : Nonempty (PseudoExpectation I E d)
-    · obtain ⟨P, hLUB, _⟩ :=
-        exists_pseudoExpectation_isLUB_of_orderUnit W hC_sub hunit hfeas hpW
-      obtain ⟨r, hr, hlt⟩ := hLUB.exists_between (by linarith [hall P] : -ε < P.toLinearMap p)
-      rw [show p + C ε = (p - C r) + C (r + ε) by rw [map_add]; ring]
-      exact add_mem_cone hr (C_nonneg_mem_cone (by linarith))
-    · have hneg1 : (-1 : MvPolynomial σ ℝ) ∈ cone I E d :=
-        neg_one_mem_cone_iff.2 (not_not.1 fun hn =>
-          hfeas ((exists_pseudoExpectation_iff_of_orderUnit W hC_sub hunit).2 hn))
-      obtain ⟨M, hMp⟩ := hunit (-p) (W.neg_mem hpW)
-      let M' := max M 0
-      have hid : p + C ε = (C M' - -p) + M' • (-1 : MvPolynomial σ ℝ) + C ε := by
-        rw [smul_eq_C_mul]; ring
-      rw [hid]
-      exact add_mem_cone
-        (add_mem_cone (C_sub_mem_cone_of_le (le_max_left M 0) hMp)
-          (smul_mem_cone (le_max_right M 0) hneg1))
-        (C_nonneg_mem_cone hε.le)
-  · intro hcert P
-    refine le_of_forall_pos_lt_add fun ε hε => ?_
-    have hP0 := P.nonneg_of_mem_cone (hcert (ε / 2) (half_pos hε))
-    rw [map_add, P.map_C] at hP0
-    linarith
+  refine ⟨fun hall ε hε => ?_, fun hcert P => le_of_forall_pos_lt_add fun ε hε => by
+    linarith [P.nonneg_of_mem_cone (hcert (ε / 2) (half_pos hε)),
+      map_add P.toLinearMap p (C (ε / 2)), P.map_C (ε / 2)]⟩
+  by_cases hfeas : Nonempty (PseudoExpectation I E d)
+  · obtain ⟨P, hLUB, _⟩ := exists_pseudoExpectation_isLUB_of_orderUnit W hC_sub hunit hfeas hpW
+    obtain ⟨r, hr, hlt⟩ := hLUB.exists_between (by linarith [hall P] : -ε < P.toLinearMap p)
+    exact (by rw [map_add, ← add_assoc, sub_add_cancel] : (p - C r) + C (r + ε) = p + C ε) ▸
+      add_mem_cone hr (C_nonneg_mem_cone (by linarith))
+  · have hneg1 : (-1 : MvPolynomial σ ℝ) ∈ cone I E d := neg_one_mem_cone_iff.2 <|
+      not_not.1 fun hn => hfeas ((exists_pseudoExpectation_iff_of_orderUnit W hC_sub hunit).2 hn)
+    obtain ⟨M, hMp⟩ := hunit (-p) (W.neg_mem hpW)
+    exact (show (C (max M 0) - -p) + (max M 0) • (-1 : MvPolynomial σ ℝ) + C ε = p + C ε by
+        rw [sub_neg_eq_add, smul_eq_C_mul, mul_neg_one, add_comm (C _), add_neg_cancel_right]) ▸
+      add_mem_cone (add_mem_cone (C_sub_mem_cone_of_le (le_max_left M 0) hMp)
+        (smul_mem_cone (le_max_right M 0) hneg1)) (C_nonneg_mem_cone hε.le)
 
 end OrderUnit
 
@@ -570,40 +428,27 @@ private noncomputable def eqSpan (E : Set (MvPolynomial σ ℝ)) (d : ℕ) :
   Submodule.span ℝ {p | ∃ g ∈ E, ∃ h : MvPolynomial σ ℝ, (h * g).totalDegree ≤ d ∧ h * g = p}
 
 private theorem eqSpan_le_eqIdeal {E : Set (MvPolynomial σ ℝ)} {d : ℕ} {e : MvPolynomial σ ℝ}
-    (he : e ∈ eqSpan E d) : e ∈ eqIdeal E d := by
-  induction he using Submodule.span_induction with
-  | mem _ h => rcases h with ⟨g, hg, h, hdeg, rfl⟩; exact mul_mem_eqIdeal_of_mem hg hdeg
-  | zero => exact zero_mem _
-  | add _ _ _ _ ih₁ ih₂ => exact add_mem ih₁ ih₂
-  | smul a _ _ ih =>
-    rw [smul_eq_C_mul]
-    exact eqIdeal_mono Set.Subset.rfl (by simp) (mul_mem_eqIdeal (C a) ih)
+    (he : e ∈ eqSpan E d) : e ∈ eqIdeal E d :=
+  Submodule.span_induction (fun _ ⟨_, hg, _, hdeg, h⟩ => h ▸ mul_mem_eqIdeal_of_mem hg hdeg)
+    (zero_mem _) (fun _ _ _ _ => add_mem)
+    (fun a _ _ ih =>
+      smul_eq_C_mul _ a ▸ eqIdeal_mono Set.Subset.rfl (by simp) (mul_mem_eqIdeal (C a) ih))
+    he
 
 private theorem mem_cone_sup_of_even_factors {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (hdeg : Even d ∨ ∀ f ∈ I, Even f.totalDegree) {p : MvPolynomial σ ℝ}
     (hp : p ∈ cone I E d) : p ∈ eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2)) := by
   rcases hdeg with hd_even | hI_even
   · rw [Nat.mul_div_cancel' (even_iff_two_dvd.1 hd_even)]
-    exact Submodule.mem_sup_right
-      ((mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp))
+    exact Submodule.mem_sup_right <|
+      (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp)
   · refine cone_induction (P := (· ∈ eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2))))
       (Submodule.add_mem _)
       (fun {h g} hg hgd => Submodule.mem_sup_left (Submodule.subset_span ⟨g, hg, h, hgd, rfl⟩))
       (fun t hf _ htd => Submodule.mem_sup_right ((mem_restrictTotalDegree σ _ _).2 ?_)) hp
-    have hsum_even : Even (∑ f ∈ t.factors, f.totalDegree) :=
-      Finset.sum_induction _ Even (fun _ _ => Even.add) Even.zero fun f hft => hI_even f (hf hft)
-    obtain ⟨r, hr⟩ : Even t.degree := by
-      rw [Summand.degree_def]; exact Even.add (even_two_mul _) hsum_even
+    obtain ⟨r, hr⟩ : Even t.degree := Summand.degree_def t ▸ (even_two_mul _).add
+      (Finset.sum_induction _ Even (fun _ _ => Even.add) Even.zero fun f hft => hI_even f (hf hft))
     exact t.totalDegree_toPoly_le.trans (by omega)
-
-private theorem exists_peel_of_degree_eq_succ {m : σ →₀ ℕ} {n : ℕ}
-    (hm : m.degree = n + 1) :
-    ∃ (v : σ) (m' : σ →₀ ℕ), m = Finsupp.single v 1 + m' ∧ m'.degree = n := by
-  obtain ⟨g, hgm, hg⟩ := Finsupp.exists_le_degree_eq m 1 (by omega)
-  obtain ⟨v, rfl⟩ : g ∈ Set.range (fun a : σ => Finsupp.single a 1) :=
-    Finsupp.range_single_one.symm.subset hg
-  obtain ⟨m', rfl⟩ := le_iff_exists_add.1 hgm
-  exact ⟨v, m', rfl, by rw [map_add, Finsupp.degree_single] at hm; omega⟩
 
 /-- **Box-constraint exact Positivstellensatz refutation duality:** over an arbitrary variable type
 `σ`, if `X v ∈ I` and `1 - X v ∈ I` for every `v : σ`, then in every degree `d : ℕ`, a degree-`d`
@@ -628,31 +473,28 @@ theorem exists_pseudoExpectation_cnfIneqs_iff [DecidableEq σ]
     Nonempty (PseudoExpectation (cnfIneqs φ) E d) ↔ ¬ RefutableInDegree (cnfIneqs φ) E d :=
   exists_pseudoExpectation_iff_of_box fun v => ⟨X_mem_cnfIneqs φ v, one_sub_X_mem_cnfIneqs φ v⟩
 
-private theorem sq_bounded_monomial_sq {I E : Set (MvPolynomial σ ℝ)} {d k : ℕ}
-    (hk2 : 2 * k ≤ d)
-    (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2) :
-    ∀ n : ℕ, n ≤ k → ∀ s : σ →₀ ℕ, s.degree = n →
-      ∃ M : ℝ, C M - (monomial s 1) ^ 2 ∈ cone I E d
-  | 0, _, s, hs => by
-    obtain rfl := (Finsupp.degree_eq_zero_iff s).1 hs
-    exact ⟨1, by simpa using zero_mem_cone⟩
-  | n + 1, hn, s, hs => by
-    obtain ⟨v, s', hs_split, hs'_sum⟩ := exists_peel_of_degree_eq_succ hs
-    obtain ⟨M', hM'_cone⟩ := sq_bounded_monomial_sq hk2 hsq n (by omega) s' hs'_sum
-    obtain ⟨R, hR_cone⟩ := hsq v
-    let R' : ℝ := max R 0
-    have hR'_cone : C R' - X v ^ 2 ∈ cone I E 2 := C_sub_mem_cone_of_le (le_max_left R 0) hR_cone
-    have hdeg_s' : (monomial s' (1 : ℝ)).totalDegree ≤ n :=
-      (totalDegree_monomial_le s' 1).trans hs'_sum.le
-    have hmul_cone : (monomial s' 1) ^ 2 * (C R' - X v ^ 2) ∈ cone I E d :=
-      cone_mono le_rfl le_rfl (by omega) (sq_mul_mem_cone hR'_cone)
-    have hs_mon : (monomial s (1 : ℝ)) = X v * monomial s' 1 := by
-      rw [hs_split, X, monomial_mul_monomial, one_mul]
-    refine ⟨R' * M', ?_⟩
-    rw [show C (R' * M') - (monomial s 1) ^ 2 =
-        R' • (C M' - (monomial s' 1) ^ 2) + (monomial s' 1) ^ 2 * (C R' - X v ^ 2) by
-      rw [hs_mon, map_mul, smul_eq_C_mul]; ring]
-    exact add_mem_cone (smul_mem_cone (le_max_right R 0) hM'_cone) hmul_cone
+private theorem sq_bounded_monomial_sq {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
+    (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2) (s : σ →₀ ℕ) (hs : 2 * s.degree ≤ d) :
+    ∃ M : ℝ, C M - (monomial s 1) ^ 2 ∈ cone I E d := by
+  classical
+  have hmem : ∀ t : Multiset σ, 2 * t.card ≤ d →
+      ∃ M : ℝ, C M - (monomial t.toFinsupp 1) ^ 2 ∈ cone I E d :=
+    fun t => Multiset.induction_on t
+      (fun _ => ⟨1, by simpa using zero_mem_cone⟩) fun v t ih ht => by
+      obtain ⟨⟨M', hM'⟩, ⟨R, hR⟩⟩ := And.intro (ih (by linarith [Multiset.card_cons v t])) (hsq v)
+      have hdeg_t : (monomial t.toFinsupp (1 : ℝ)).totalDegree ≤ t.card :=
+        (totalDegree_monomial_le _ _).trans (by simp)
+      refine ⟨max R 0 * M', (show C (max R 0 * M') - (monomial (v ::ₘ t).toFinsupp 1) ^ 2 =
+          max R 0 • (C M' - (monomial t.toFinsupp 1) ^ 2) +
+            (monomial t.toFinsupp 1) ^ 2 * (C (max R 0) - X v ^ 2) by
+        rw [← Multiset.singleton_add, map_add, Multiset.toFinsupp_singleton,
+          (by rw [X, monomial_mul_monomial, one_mul] :
+            monomial (Finsupp.single v 1 + t.toFinsupp) (1 : ℝ) = X v * monomial t.toFinsupp 1),
+          map_mul, smul_eq_C_mul]
+        ring) ▸ add_mem_cone (smul_mem_cone (le_max_right R 0) hM')
+          (cone_mono le_rfl le_rfl (by linarith [Multiset.card_cons v t])
+            (sq_mul_mem_cone (C_sub_mem_cone_of_le (le_max_left R 0) hR)))⟩
+  simpa using hmem s.toMultiset (Finsupp.card_toMultiset s ▸ hs)
 
 private theorem sq_bounded_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)} {d k : ℕ}
     (hk2 : 2 * k ≤ d)
@@ -664,27 +506,24 @@ private theorem sq_bounded_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)} 
   have hdeg_add : (a + b).degree = a.degree + b.degree := map_add Finsupp.degree a b
   have ha : a.degree ≤ k := by omega
   have hb : b.degree ≤ k := by omega
-  obtain ⟨Ma, hMa_cone⟩ := sq_bounded_monomial_sq hk2 hsq a.degree ha a rfl
-  obtain ⟨Mb, hMb_cone⟩ := sq_bounded_monomial_sq hk2 hsq b.degree hb b rfl
-  have hdeg_a : (monomial a (1 : ℝ)).totalDegree ≤ k := (totalDegree_monomial_le _ _).trans ha
-  have hdeg_b : (monomial b (1 : ℝ)).totalDegree ≤ k := (totalDegree_monomial_le _ _).trans hb
-  have hprod (x y : MvPolynomial σ ℝ) (hx : x.totalDegree ≤ k) (hy : y.totalDegree ≤ k)
-      (hMx : C Ma - x ^ 2 ∈ cone I E d) (hMy : C Mb - y ^ 2 ∈ cone I E d) :
-      C ((Ma + Mb) / 2) + x * y ∈ cone I E d := by
-    have hsq_mem : (x + y) ^ 2 ∈ cone I E d := sq_mem_cone (by
-      have := (totalDegree_add x y).trans (max_le hx hy); omega)
-    have hhalf : (C (1 / 2 : ℝ) * 2 : MvPolynomial σ ℝ) = 1 := by
-      rw [← map_ofNat C 2, ← map_mul]; norm_num
-    have hid : C ((Ma + Mb) / 2) + x * y =
-        (1 / 2 : ℝ) • ((x + y) ^ 2 + (C Ma - x ^ 2) + (C Mb - y ^ 2)) := by
-      rw [show (Ma + Mb) / 2 = (1 / 2 : ℝ) * (Ma + Mb) by ring, map_mul, map_add, smul_eq_C_mul]
-      linear_combination -(x * y) * hhalf
-    rw [hid]
-    exact smul_mem_cone (by norm_num) (add_mem_cone (add_mem_cone hsq_mem hMx) hMy)
-  have hmon : monomial (a + b) (1 : ℝ) = monomial a 1 * monomial b 1 := by simp
-  refine ⟨(Ma + Mb) / 2, hmon ▸ hprod _ _ hdeg_a hdeg_b hMa_cone hMb_cone, ?_⟩
-  simpa only [hmon, mul_neg, sub_eq_add_neg] using
-    hprod _ (-monomial b 1) hdeg_a (by simpa using hdeg_b) hMa_cone (by simpa using hMb_cone)
+  obtain ⟨Ma, hMa⟩ := sq_bounded_monomial_sq (d := d) hsq a (by omega)
+  obtain ⟨Mb, hMb⟩ := sq_bounded_monomial_sq (d := d) hsq b (by omega)
+  have hprod (y : MvPolynomial σ ℝ) (hy : y.totalDegree ≤ k) (hMy : C Mb - y ^ 2 ∈ cone I E d) :
+      C ((Ma + Mb) / 2) + monomial a 1 * y ∈ cone I E d :=
+    (show C ((Ma + Mb) / 2) + monomial a 1 * y =
+        (2⁻¹ : ℝ) • ((monomial a 1 + y) ^ 2 + (C Ma - (monomial a 1) ^ 2) + (C Mb - y ^ 2)) by
+      rw [show (monomial a 1 + y) ^ 2 + (C Ma - (monomial a 1) ^ 2) + (C Mb - y ^ 2) =
+          C (Ma + Mb) + (2 : ℝ) • (monomial a 1 * y) by
+        rw [map_add, smul_eq_C_mul, map_ofNat]
+        ring, smul_add, smul_smul, inv_mul_cancel₀ two_ne_zero, one_smul,
+        smul_eq_C_mul, ← map_mul, mul_comm 2⁻¹, div_eq_mul_inv]) ▸
+    smul_mem_cone (by norm_num) (add_mem_cone (add_mem_cone (sq_mem_cone <|
+      (Nat.mul_le_mul_left 2
+        (totalDegree_add_le ((totalDegree_monomial_le _ _).trans ha) hy)).trans hk2)
+      hMa) hMy)
+  have hdb : (monomial b (1 : ℝ)).totalDegree ≤ k := (totalDegree_monomial_le _ _).trans hb
+  exact ⟨(Ma + Mb) / 2, by simpa using hprod _ hdb hMb,
+    by simpa [sub_eq_add_neg] using hprod (-monomial b 1) (by simpa using hdb) (by simpa using hMb)⟩
 
 private theorem sq_bounded_orderUnit {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (hsq : ∀ v : σ, ∃ R : ℝ, C R - X v ^ 2 ∈ cone I E 2) :
@@ -694,24 +533,18 @@ private theorem sq_bounded_orderUnit {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
   obtain ⟨M, _, hMp⟩ := exists_nonneg_const_sub_mem_cone_of_monomial_two_sided (I := I) (E := E)
     (d := d) (p := p) fun m hm => sq_bounded_monomial_two_sided (Nat.mul_div_le d 2) hsq
       ((le_totalDegree hm).trans ((mem_restrictTotalDegree σ (2 * (d / 2)) p).1 hp))
-  exact ⟨M, by
-    rw [show C M - (e + p) = -e + (C M - p) by ring]
-    exact add_mem_cone (eqIdeal_le_cone (neg_mem (eqSpan_le_eqIdeal he))) hMp⟩
+  exact ⟨M, (show C M - (e + p) = -e + (C M - p) by ring) ▸
+    add_mem_cone (eqIdeal_le_cone (neg_mem (eqSpan_le_eqIdeal he))) hMp⟩
 
 private theorem sq_bounded_of_ball [Fintype σ] {I E : Set (MvPolynomial σ ℝ)} {R : ℝ}
     (hball : C R - ∑ v, X v ^ 2 ∈ I) (v : σ) :
     ∃ R' : ℝ, C R' - X v ^ 2 ∈ cone I E 2 := by
   classical
-  refine ⟨R, ?_⟩
-  have hsum_deg : (C R - ∑ w, X w ^ 2 : MvPolynomial σ ℝ).totalDegree ≤ 2 := by total_degree
-  have hrem : ∑ w ∈ Finset.univ.erase v, X w ^ 2 ∈ cone I E 2 :=
-    sum_mem_cone _ fun w _ => sq_mem_cone (by simp)
-  have hid : C R - X v ^ 2 = (C R - ∑ w, X w ^ 2) + ∑ w ∈ Finset.univ.erase v, X w ^ 2 := by
-    rw [← Finset.add_sum_erase Finset.univ (fun w : σ => (X w : MvPolynomial σ ℝ) ^ 2)
-      (Finset.mem_univ v)]
-    ring
-  rw [hid]
-  exact add_mem_cone (mem_cone_of_mem_I hball hsum_deg) hrem
+  exact ⟨R, (show C R - X v ^ 2 = (C R - ∑ w, X w ^ 2) + ∑ w ∈ Finset.univ.erase v, X w ^ 2 by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ v)]
+      ring) ▸
+    add_mem_cone (mem_cone_of_mem_I hball (by total_degree))
+      (sum_mem_cone _ fun w _ => sq_mem_cone (by simp))⟩
 
 /-- **Archimedean Positivstellensatz refutation duality** ([Atserias and Hakoniemi, Section 5,
 Theorem 19 (p. 24:16) and Lemmas 20–22 (p. 24:17)][AtseriasHakoniemi2019]; compare [Barak and
@@ -789,11 +622,8 @@ private theorem exists_pseudoExpectation_psatz_iff {F : List (MvPolynomial σ �
 private theorem totalDegree_killCompl_le {S : Finset σ} (p : MvPolynomial σ ℝ) :
     (killCompl (Subtype.val_injective (p := (· ∈ S))) p).totalDegree ≤ p.totalDegree := by
   classical
-  refine Finset.sup_le fun m hm => ?_
-  rw [support_killCompl, Finset.mem_preimage] at hm
-  change m.degree ≤ p.totalDegree
-  rw [← Finsupp.degree_mapDomain Subtype.val m]
-  exact le_totalDegree hm
+  exact Finset.sup_le fun m hm => (Finsupp.degree_mapDomain Subtype.val m).symm.trans_le
+    (le_totalDegree (Finset.mem_preimage.1 (support_killCompl (p := p) _ ▸ hm)))
 
 private theorem rename_killCompl_eq {S : Finset σ} {f : MvPolynomial σ ℝ}
     (hf : (f.vars : Set σ) ⊆ S) :
@@ -810,7 +640,7 @@ private theorem map_mem_cone_empty {α β : Type*}
     (hp : p ∈ Psatz.cone ∅ E d) : φ p ∈ Psatz.cone ∅ E' d :=
   Psatz.map_mem_cone φ hdeg (fun _ h => False.elim h) (fun hg hd => by
     rw [map_mul]
-    exact Psatz.mul_mem_cone_of_mem_E (hE _ hg) (by rw [← map_mul]; exact (hdeg _).trans hd)) hp
+    exact Psatz.mul_mem_cone_of_mem_E (hE _ hg) ((map_mul φ _ _).symm ▸ (hdeg _).trans hd)) hp
 
 private noncomputable def PseudoExpectation.comap {α β : Type*}
     (φ : MvPolynomial α ℝ →ₐ[ℝ] MvPolynomial β ℝ)
@@ -822,10 +652,10 @@ private noncomputable def PseudoExpectation.comap {α β : Type*}
   map_one := by simp [P.map_one]
   map_sq_nonneg s hs := by
     simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, map_pow]
-    exact P.map_sq_nonneg (φ s) (by have := hdeg s; omega)
+    exact P.map_sq_nonneg (φ s) ((Nat.mul_le_mul_left 2 (hdeg s)).trans hs)
   map_mul_eq_zero g hg q hqg := by
     simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, map_mul]
-    exact P.map_mul_eq_zero (φ g) (hF g hg) (φ q) (by rw [← map_mul]; exact (hdeg _).trans hqg)
+    exact P.map_mul_eq_zero (φ g) (hF g hg) (φ q) ((map_mul φ _ _).symm ▸ (hdeg _).trans hqg)
 
 private theorem rename_mem_of_mem_map_killCompl {S : Finset σ} {F : List (MvPolynomial σ ℝ)}
     (hF : ∀ g ∈ F, (g.vars : Set σ) ⊆ S) {g' : MvPolynomial S ℝ}
@@ -833,6 +663,18 @@ private theorem rename_mem_of_mem_map_killCompl {S : Finset σ} {F : List (MvPol
     rename (Subtype.val : S → σ) g' ∈ F := by
   rcases List.mem_map.1 hg' with ⟨g, hg, rfl⟩
   simpa [rename_killCompl_eq (hF g hg)] using hg
+
+private noncomputable def PseudoExpectation.restrict {S : Finset σ} {F : List (MvPolynomial σ ℝ)}
+    (hF : ∀ g ∈ F, (g.vars : Set σ) ⊆ S) {d : ℕ} (P : PseudoExpectation F d) :
+    PseudoExpectation (F.map (killCompl (R := ℝ) (Subtype.val_injective (p := (· ∈ S))))) d :=
+  P.comap (rename Subtype.val) (totalDegree_rename_le Subtype.val)
+    fun _ hg' => rename_mem_of_mem_map_killCompl hF hg'
+
+private noncomputable def PseudoExpectation.extend {S : Finset σ} {F : List (MvPolynomial σ ℝ)}
+    {d : ℕ}
+    (P : PseudoExpectation (F.map (killCompl (R := ℝ) (Subtype.val_injective (p := (· ∈ S))))) d) :
+    PseudoExpectation F d :=
+  P.comap (killCompl Subtype.val_injective) totalDegree_killCompl_le fun _ => List.mem_map_of_mem
 
 private theorem approx_mem_cone_empty_iff_killCompl {S : Finset σ}
     {F : List (MvPolynomial σ ℝ)} (hF : ∀ g ∈ F, (g.vars : Set σ) ⊆ S)
@@ -845,24 +687,18 @@ private theorem approx_mem_cone_empty_iff_killCompl {S : Finset σ}
         ∀ m, |(killCompl (R := ℝ) (Subtype.val_injective (p := (· ∈ S))) p - q).coeff m| < ε := by
   set π := killCompl (R := ℝ) (Subtype.val_injective (p := (· ∈ S)))
   set ι := rename (R := ℝ) (Subtype.val : S → σ)
-  constructor
-  · intro h ε hε
-    obtain ⟨q, hq_cone, hq_lt⟩ := h ε hε
-    refine ⟨π q, map_mem_cone_empty π totalDegree_killCompl_le
-      (fun g hg => List.mem_map_of_mem hg) hq_cone, fun m => ?_⟩
-    rw [← map_sub, coeff_killCompl]
-    exact hq_lt (m.mapDomain Subtype.val)
-  · intro h ε hε
-    obtain ⟨q, hq_cone, hq_lt⟩ := h ε hε
-    refine ⟨ι q, map_mem_cone_empty ι (totalDegree_rename_le Subtype.val)
-      (fun _ hg' => rename_mem_of_mem_map_killCompl hF hg') hq_cone, fun m => ?_⟩
-    rw [show p - ι q = ι (π p - q) by rw [map_sub, rename_killCompl_eq hp]]
-    by_cases hm : (ι (π p - q)).coeff m = 0
-    · rw [hm, abs_zero]
-      exact hε
-    · obtain ⟨u, rfl, _⟩ := coeff_rename_ne_zero Subtype.val (π p - q) m hm
-      rw [coeff_rename_mapDomain _ Subtype.val_injective]
-      exact hq_lt u
+  refine ⟨fun h ε hε =>
+      let ⟨q, hq, hlt⟩ := h ε hε
+      ⟨π q, map_mem_cone_empty π totalDegree_killCompl_le (fun _ => List.mem_map_of_mem) hq,
+        fun m => by simpa only [π, ← map_sub, coeff_killCompl] using hlt (m.mapDomain Subtype.val)⟩,
+    fun h ε hε =>
+      let ⟨q, hq, hlt⟩ := h ε hε
+      ⟨ι q, map_mem_cone_empty ι (totalDegree_rename_le Subtype.val)
+        (fun _ => rename_mem_of_mem_map_killCompl hF) hq, fun m => by
+          rw [show p - ι q = ι (π p - q) by rw [map_sub, rename_killCompl_eq hp]]
+          exact if hm : (ι (π p - q)).coeff m = 0 then by simpa only [hm, abs_zero] using hε
+          else let ⟨u, hu, _⟩ := coeff_rename_ne_zero Subtype.val (π p - q) m hm
+            hu ▸ (coeff_rename_mapDomain _ Subtype.val_injective (π p - q) u).symm ▸ hlt u⟩⟩
 
 /-- **General-domain closure duality (case `f = -1`) for `SOS` equation systems** (generalizing
 the hyperplane-separation step of [Barak and Steurer, lecture "The sos algorithm over general
@@ -879,26 +715,12 @@ theorem exists_pseudoExpectation_iff_not_approx_refutable
   let S : Finset σ := F.toFinset.biUnion MvPolynomial.vars
   have hF : ∀ g ∈ F, (g.vars : Set σ) ⊆ S := fun g hg =>
     Finset.coe_subset.2 (Finset.subset_biUnion_of_mem MvPolynomial.vars (List.mem_toFinset.2 hg))
-  let π := killCompl (R := ℝ) (Subtype.val_injective (p := (· ∈ S)))
-  let ι := rename (R := ℝ) (Subtype.val : S → σ)
-  have hfeas : Nonempty (PseudoExpectation F d) ↔ Nonempty (PseudoExpectation (F.map π) d) :=
-    ⟨fun ⟨P⟩ => ⟨P.comap ι (totalDegree_rename_le Subtype.val)
-        (fun _ hg' => rename_mem_of_mem_map_killCompl hF hg')⟩,
-      fun ⟨P'⟩ => ⟨P'.comap π totalDegree_killCompl_le fun g hg => List.mem_map_of_mem hg⟩⟩
-  have happrox := approx_mem_cone_empty_iff_killCompl (d := d) (p := -1) hF (by simp)
-  rw [map_neg, map_one] at happrox
-  calc Nonempty (PseudoExpectation F d)
-      ↔ Nonempty (PseudoExpectation (F.map π) d) := hfeas
-    _ ↔ Nonempty (Psatz.PseudoExpectation ∅ {g | g ∈ F.map π} d) :=
-        exists_pseudoExpectation_psatz_iff
-    _ ↔ ¬ ∀ ε : ℝ, 0 < ε →
-          ∃ q ∈ Psatz.cone (∅ : Set (MvPolynomial S ℝ)) {g | g ∈ F.map π} d,
-            ∀ m, |(q + 1).coeff m| < ε :=
-        Psatz.exists_pseudoExpectation_iff_not_approx_refutable ∅ {g | g ∈ F.map π} d
-    _ ↔ ¬ ∀ ε : ℝ, 0 < ε →
-          ∃ q ∈ Psatz.cone (∅ : Set (MvPolynomial σ ℝ)) {g | g ∈ F} d,
-            ∀ m, |(q + 1).coeff m| < ε := by
-        simpa only [π, Psatz.abs_neg_one_sub_coeff] using happrox.not.symm
+  exact ((⟨Nonempty.map (·.restrict hF), Nonempty.map (·.extend)⟩ :
+      Nonempty (PseudoExpectation F d) ↔ _).trans
+    (exists_pseudoExpectation_psatz_iff.trans
+      (Psatz.exists_pseudoExpectation_iff_not_approx_refutable ∅ _ d))).trans
+    (by simpa only [map_neg, map_one, Psatz.abs_neg_one_sub_coeff] using
+      (approx_mem_cone_empty_iff_killCompl (d := d) (p := -1) hF (by simp)).not.symm)
 
 /-- **General-domain closure duality (general `p`) for `SOS` equation systems**: over an arbitrary
 variable type `σ`, assuming a degree-`d` pseudo-expectation exists, `0 ≤ E p` for all degree-`d`
@@ -913,29 +735,18 @@ theorem forall_pseudoExpectation_apply_nonneg_iff
           ∀ m, |(p - q).coeff m| < ε := by
   classical
   let S : Finset σ := p.vars ∪ F.toFinset.biUnion MvPolynomial.vars
-  have hpS : (p.vars : Set σ) ⊆ S := Finset.coe_subset.2 Finset.subset_union_left
-  have hF : ∀ g ∈ F, (g.vars : Set σ) ⊆ S := fun g hg =>
-    Finset.coe_subset.2
-      ((Finset.subset_biUnion_of_mem MvPolynomial.vars (List.mem_toFinset.2 hg)).trans
-        Finset.subset_union_right)
-  let π := killCompl (R := ℝ) (Subtype.val_injective (p := (· ∈ S)))
-  let ι := rename (R := ℝ) (Subtype.val : S → σ)
-  have hfeas' : Nonempty (Psatz.PseudoExpectation ∅ {g | g ∈ F.map π} d) :=
-    let ⟨P⟩ := hfeas
-    ⟨(P.comap ι (totalDegree_rename_le Subtype.val)
-      (fun _ hg' => rename_mem_of_mem_map_killCompl hF hg')).psatz⟩
-  have hlhs : (∀ E : PseudoExpectation F d, 0 ≤ E.toLinearMap p) ↔
-      ∀ P' : Psatz.PseudoExpectation ∅ {g | g ∈ F.map π} d, 0 ≤ P'.toLinearMap (π p) := by
-    constructor
-    · intro h P'
-      simpa [PseudoExpectation.comap] using
-        h (P'.sos.comap π totalDegree_killCompl_le fun g hg => List.mem_map_of_mem hg)
-    · intro h E
-      have := h (E.comap ι (totalDegree_rename_le Subtype.val)
-        (fun _ hg' => rename_mem_of_mem_map_killCompl hF hg')).psatz
-      simpa [PseudoExpectation.comap, ι, π, rename_killCompl_eq hpS] using this
-  exact (hlhs.trans (Psatz.forall_pseudoExpectation_apply_nonneg_iff hfeas' (p := π p))).trans
-    (approx_mem_cone_empty_iff_killCompl hF hpS).symm
+  have hF : ∀ g ∈ F, (g.vars : Set σ) ⊆ S := fun g hg => Finset.coe_subset.2 <|
+    (Finset.subset_biUnion_of_mem MvPolynomial.vars (List.mem_toFinset.2 hg)).trans
+      Finset.subset_union_right
+  exact (Iff.trans
+    ⟨fun h P' => by simpa [PseudoExpectation.extend, PseudoExpectation.comap] using h P'.sos.extend,
+      fun h E => by
+        simpa [PseudoExpectation.restrict, PseudoExpectation.comap,
+          rename_killCompl_eq (Finset.coe_subset.2 Finset.subset_union_left)] using
+          h (E.restrict hF).psatz⟩
+    (Psatz.forall_pseudoExpectation_apply_nonneg_iff
+      (hfeas.map fun P => (P.restrict hF).psatz))).trans
+    (approx_mem_cone_empty_iff_killCompl hF (Finset.coe_subset.2 Finset.subset_union_left)).symm
 
 /-- **Squared-variable-bounded exact `SOS` refutation duality (every degree `d : ℕ`, even or odd):**
 over an arbitrary variable type `σ`, if `C R - X v ^ 2` lies in the degree-`2` SoS cone of `F` for
@@ -957,17 +768,14 @@ Theorem 19, pp. 8–9][BarakSteurer2016] for arbitrary `f`). -/
 theorem exists_pseudoExpectation_iff_of_boolAxioms
     {F : List (MvPolynomial σ ℝ)} {d : ℕ}
     (hbool : ∀ v : σ, (X v ^ 2 - X v : MvPolynomial σ ℝ) ∈ F) :
-    Nonempty (PseudoExpectation F d) ↔ ¬ RefutableInDegree F d := by
-  refine exists_pseudoExpectation_iff_of_sq_bounded fun v => ⟨1, ?_⟩
-  have hid : (C 1 - X v ^ 2 : MvPolynomial σ ℝ) =
-      C (-2) * (X v ^ 2 - X v) + (X v - 1) ^ 2 := by
-    simp only [map_one, map_neg, map_ofNat]
-    ring
-  rw [hid]
-  refine Psatz.add_mem_cone (Psatz.mul_mem_cone_of_mem_E (hbool v) ?_) (Psatz.sq_mem_cone ?_)
-  · total_degree
-  · have h : (X v - 1 : MvPolynomial σ ℝ).totalDegree ≤ 1 := by total_degree
-    exact Nat.mul_le_mul_left 2 h
+    Nonempty (PseudoExpectation F d) ↔ ¬ RefutableInDegree F d :=
+  exists_pseudoExpectation_iff_of_sq_bounded fun v => ⟨1,
+    (show (C 1 - X v ^ 2 : MvPolynomial σ ℝ) = C (-2) * (X v ^ 2 - X v) + (X v - 1) ^ 2 by
+      simp only [map_one, map_neg, map_ofNat]
+      ring) ▸
+    Psatz.add_mem_cone (Psatz.mul_mem_cone_of_mem_E (hbool v) (by total_degree))
+      (Psatz.sq_mem_cone (Nat.mul_le_mul_left 2
+        (by total_degree : (X v - 1 : MvPolynomial σ ℝ).totalDegree ≤ 1)))⟩
 
 /-- **Exact `SOS` refutation duality (`f = -1` case) on `{±1}^n`:** over an arbitrary variable
 type `σ`, if `X v ^ 2 - 1 ∈ F` for every variable `v : σ`, then in every degree `d : ℕ`, a
@@ -978,14 +786,11 @@ Theorem 19, pp. 8–9][BarakSteurer2016] for arbitrary `f`). -/
 theorem exists_pseudoExpectation_iff_of_pmOne
     {F : List (MvPolynomial σ ℝ)} {d : ℕ}
     (hpm : ∀ v : σ, (X v ^ 2 - 1 : MvPolynomial σ ℝ) ∈ F) :
-    Nonempty (PseudoExpectation F d) ↔ ¬ RefutableInDegree F d := by
-  refine exists_pseudoExpectation_iff_of_sq_bounded fun v => ⟨1, ?_⟩
-  have hid : (C 1 - X v ^ 2 : MvPolynomial σ ℝ) = (-1) * (X v ^ 2 - 1) := by
-    simp only [map_one]
-    ring
-  rw [hid]
-  refine Psatz.mul_mem_cone_of_mem_E (hpm v) ?_
-  total_degree
+    Nonempty (PseudoExpectation F d) ↔ ¬ RefutableInDegree F d :=
+  exists_pseudoExpectation_iff_of_sq_bounded fun v => ⟨1,
+    (show (-1) * (X v ^ 2 - 1) = (C 1 - X v ^ 2 : MvPolynomial σ ℝ) by
+      simp only [map_one, neg_mul, one_mul, neg_sub]) ▸
+      Psatz.mul_mem_cone_of_mem_E (hpm v) (by total_degree)⟩
 
 end SOS
 
