@@ -14,11 +14,8 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
-import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.Nat.Sqrt
 
 /-!
 # The $\mathbb{F}_p$-Rank Property: Largeness and Finite Tradeoffs Against AC⁰[p]
@@ -135,33 +132,20 @@ theorem zeroSumMatrixMod_eq_sign_mul_subsetMobius (p a : ℕ) (h : (ι → Bool)
       (-1 : ZMod p) ^ #(I.val ∪ J.val)ᶜ *
         subsetMobius (fun T => h fun i => decide (i ∈ T)) (I.val ∪ J.val)ᶜ := by
   rw [zeroSumMatrixMod_apply, subsetMobius, mul_sum]
-  refine (sum_nbij' (fun x => univ.filter fun i => x i = true) (fun T i => decide (i ∈ T))
-    ?_ ?_ ?_ ?_ ?_)
-  · intro x hx
-    exact mem_powerset.mpr fun i hi => mem_compl.mpr fun hiIJ =>
-      Bool.false_ne_true (((mem_filter.mp hx).2 i hiIJ).symm.trans (mem_filter.mp hi).2)
-  · intro T hT
-    exact mem_filter.mpr ⟨mem_univ _, fun i hiIJ =>
-      decide_eq_false fun hiT => (mem_compl.mp (mem_powerset.mp hT hiT)) hiIJ⟩
-  · intro x _; funext i; simp
-  · intro T _; ext i; simp
-  · intro x hx
-    set S := (I.val ∪ J.val)ᶜ
-    set T := univ.filter fun i => x i = true
-    have hTS : T ⊆ S := fun i hi => mem_compl.mpr fun hiIJ =>
-      Bool.false_ne_true (((mem_filter.mp hx).2 i hiIJ).symm.trans (mem_filter.mp hi).2)
-    have hcard_le : #T ≤ #S := card_le_card hTS
-    have hsign : (-1 : ZMod p) ^ #S * (-1 : ZMod p) ^ (#S - #T) = (-1 : ZMod p) ^ #T := by
-      have hdecomp : #S = (#S - #T) + #T := (Nat.sub_add_cancel hcard_le).symm
-      calc (-1 : ZMod p) ^ #S * (-1 : ZMod p) ^ (#S - #T)
-          = (-1 : ZMod p) ^ ((#S - #T) + #T) * (-1 : ZMod p) ^ (#S - #T) := by rw [← hdecomp]
-        _ = ((-1 : ZMod p) ^ (#S - #T) * (-1 : ZMod p) ^ (#S - #T)) * (-1 : ZMod p) ^ #T := by
-            rw [pow_add]; ring
-        _ = ((-1 : ZMod p) * (-1 : ZMod p)) ^ (#S - #T) * (-1 : ZMod p) ^ #T := by rw [← mul_pow]
-        _ = (-1 : ZMod p) ^ #T := by simp
-    have hfx : (fun i => decide (i ∈ T)) = x := funext fun i => by simp [T]
-    have hwt : weight x = #T := rfl
-    rw [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, ← mul_assoc, hsign, hfx, hwt]
+  refine sum_nbij' (fun x => univ.filter fun i => x i = true) (fun T i => decide (i ∈ T))
+    (fun _ hx => mem_powerset.mpr fun _ hi => mem_compl.mpr fun hiIJ =>
+      Bool.false_ne_true (((mem_filter.mp hx).2 _ hiIJ).symm.trans (mem_filter.mp hi).2))
+    (fun _ hT => mem_filter.mpr ⟨mem_univ _, fun _ hiIJ =>
+      decide_eq_false fun hiT => (mem_compl.mp (mem_powerset.mp hT hiT)) hiIJ⟩)
+    (fun _ _ => funext fun _ => by simp) (fun _ _ => Finset.ext fun _ => by simp) fun x hx => ?_
+  set S := (I.val ∪ J.val)ᶜ
+  set T := univ.filter fun i => x i = true
+  have hcard_le : #T ≤ #S := card_le_card fun _ hi => mem_compl.mpr fun hiIJ =>
+    Bool.false_ne_true (((mem_filter.mp hx).2 _ hiIJ).symm.trans (mem_filter.mp hi).2)
+  rw [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, ← mul_assoc, ← pow_add,
+    show #S + (#S - #T) = 2 * (#S - #T) + #T by omega, pow_add, pow_mul, neg_one_sq, one_pow,
+    one_mul, show (fun i => decide (i ∈ T)) = x from funext fun _ => by simp [T]]
+  rfl
 
 /-- The signed zero-sum matrix is additive. -/
 theorem zeroSumMatrixMod_add (p a : ℕ) (g h : (ι → Bool) → ZMod p) :
@@ -197,18 +181,12 @@ theorem rank_zeroSumMatrixMod_le_card {p a : ℕ} [Fact p.Prime] {h : (ι → Bo
       if ∀ i ∈ J.val, x.val i = false then (-1 : ZMod p) ^ weight x.val * h x.val else 0
   have hUV : zeroSumMatrixMod p a h = U * V := by
     ext I J
-    have hterm : ∀ x : E, U I x * V x J =
-        if ∀ i ∈ I.val ∪ J.val, x.val i = false then (-1 : ZMod p) ^ weight x.val *
-          h x.val else 0 := by
-      intro x
-      simp only [U, V, Matrix.of_apply, forall_mem_union]
-      split_ifs <;> simp_all
-    rw [zeroSumMatrixMod_apply, Matrix.mul_apply, sum_filter, Fintype.sum_congr _ _ hterm,
-      sum_coe_sort E fun x => if ∀ i ∈ I.val ∪ J.val, x i = false then
-        (-1 : ZMod p) ^ weight x * h x else 0]
-    exact (sum_subset (subset_univ E) fun x _ hx => by rw [hE x hx, mul_zero, ite_self]).symm
-  rw [hUV]
-  exact (Matrix.rank_mul_le_left U V).trans ((Matrix.rank_le_card_width U).trans_eq
+    rw [zeroSumMatrixMod_apply, Matrix.mul_apply, sum_filter]
+    refine (sum_subset (subset_univ E) fun x _ hx => by rw [hE x hx, mul_zero, ite_self]).symm.trans
+      ((sum_coe_sort E _).symm.trans (Fintype.sum_congr _ _ fun x => ?_))
+    simp only [U, V, Matrix.of_apply, forall_mem_union]
+    split_ifs <;> simp_all
+  exact hUV ▸ (Matrix.rank_mul_le_left U V).trans ((Matrix.rank_le_card_width U).trans_eq
     (Fintype.card_coe E))
 
 /-- Points vanishing on `I ∪ J` of weight `|ι| - a` occur only when `I = J` and `x` is the
@@ -216,29 +194,44 @@ indicator of `Iᶜ`. -/
 private theorem zeroSum_and_weight_eq_iff {a : ℕ} (I J : {I : Finset ι // #I = a}) (x : ι → Bool) :
     ((∀ i ∈ I.val ∪ J.val, x i = false) ∧ weight x = Fintype.card ι - a) ↔
       I = J ∧ x = fun i => decide (i ∉ I.val) := by
-  constructor
-  · rintro ⟨hx, hw⟩
-    set S := univ.filter fun i => x i = false
-    have hSw : #S = Fintype.card ι - weight x := card_filter_eq_false_eq_card_sub_weight x
-    have hwle : weight x ≤ Fintype.card ι := weight_le x
-    have haI : a ≤ Fintype.card ι := I.property ▸ card_le_univ I.val
-    have hS : #S = a := by omega
+  refine ⟨fun ⟨hx, hw⟩ => ?_, fun ⟨hIJ, hx⟩ => ?_⟩
+  · set S := univ.filter fun i => x i = false
+    have hS : #S = a := by
+      have : #S = Fintype.card ι - weight x := card_filter_eq_false_eq_card_sub_weight x
+      have := weight_le x
+      have : a ≤ Fintype.card ι := I.property ▸ card_le_univ I.val
+      omega
     have hI : I.val = S := eq_of_subset_of_card_le
-      (fun i hi => mem_filter.mpr ⟨mem_univ i, hx i (mem_union_left _ hi)⟩)
-      (by rw [hS, I.property])
+      (fun _ hi => mem_filter.mpr ⟨mem_univ _, hx _ (mem_union_left _ hi)⟩) (hS ▸ I.property.ge)
     have hJ : J.val = S := eq_of_subset_of_card_le
-      (fun i hi => mem_filter.mpr ⟨mem_univ i, hx i (mem_union_right _ hi)⟩)
-      (by rw [hS, J.property])
+      (fun _ hi => mem_filter.mpr ⟨mem_univ _, hx _ (mem_union_right _ hi)⟩) (hS ▸ J.property.ge)
     refine ⟨Subtype.ext (hI.trans hJ.symm), funext fun i => ?_⟩
     rw [hI]
     cases hxi : x i <;> simp [S, hxi]
-  · rintro ⟨rfl, rfl⟩
-    refine ⟨fun i hi => by simpa using hi, ?_⟩
-    have hfalse : (univ.filter fun i => decide (i ∉ I.val) = false) = I.val := by ext; simp
-    have h1 := card_filter_eq_false_eq_card_sub_weight fun i => decide (i ∉ I.val)
-    have h2 := weight_le fun i => decide (i ∉ I.val)
-    rw [hfalse, I.property] at h1
-    omega
+  · subst hIJ hx
+    exact ⟨fun _ hi => by simpa using hi, by
+      rw [show weight (fun i => decide (i ∉ I.val)) = #I.valᶜ from
+        congrArg Finset.card (Finset.ext fun _ => by simp), card_compl, I.property]⟩
+
+/-- Any function vanishing off weight `|ι| - a` has diagonal signed zero-sum matrix. -/
+private theorem zeroSumMatrixMod_eq_diagonal_of_weight {p a : ℕ} {h : (ι → Bool) → ZMod p}
+    (hh : ∀ x, weight x ≠ Fintype.card ι - a → h x = 0) :
+    zeroSumMatrixMod p a h =
+      Matrix.diagonal fun I =>
+        (-1 : ZMod p) ^ (Fintype.card ι - a) * h (fun i => decide (i ∉ I.val)) := by
+  ext I J
+  rw [zeroSumMatrixMod_apply, Matrix.diagonal_apply]
+  rcases eq_or_ne I J with rfl | hIJ
+  · simp only [↓reduceIte]
+    let xI : ι → Bool := fun i => decide (i ∉ I.val)
+    have hxI := (zeroSum_and_weight_eq_iff I I xI).mpr ⟨rfl, rfl⟩
+    rw [sum_eq_single_of_mem xI (mem_filter.mpr ⟨mem_univ _, hxI.1⟩) fun x hx hne => by
+      rw [hh x fun hw => hne ((zeroSum_and_weight_eq_iff I I x).mp ⟨(mem_filter.mp hx).2, hw⟩).2,
+        mul_zero], hxI.2]
+  · simp only [hIJ, ↓reduceIte]
+    exact sum_eq_zero fun x hx => by
+      rw [hh x fun hw => hIJ ((zeroSum_and_weight_eq_iff I J x).mp ⟨(mem_filter.mp hx).2, hw⟩).1,
+        mul_zero]
 
 /-- **The signed identity witness**: the signed zero-sum matrix at level `a` of the indicator of
 points of weight `|ι| - a` (exactly `a` zeros) is `(-1)^{|ι| - a} • 1`. -/
@@ -246,23 +239,11 @@ theorem zeroSumMatrixMod_decide_weight (p a : ℕ) :
     zeroSumMatrixMod (ι := ι) p a
         (fun x => bitVal (ZMod p) (decide (weight x = Fintype.card ι - a))) =
       (-1 : ZMod p) ^ (Fintype.card ι - a) • 1 := by
-  ext I J
-  rw [zeroSumMatrixMod_apply, Matrix.smul_apply, smul_eq_mul]
-  rcases eq_or_ne I J with rfl | hIJ
-  · rw [Matrix.one_apply_eq, mul_one]
-    let xI : ι → Bool := fun i => decide (i ∉ I.val)
-    have hxI := (zeroSum_and_weight_eq_iff I I xI).mpr ⟨rfl, rfl⟩
-    refine (sum_eq_single_of_mem xI (mem_filter.mpr ⟨mem_univ _, hxI.1⟩)
-      fun x hx hne => ?_).trans ?_
-    · rw [show decide (weight x = Fintype.card ι - a) = false from decide_eq_false
-        (fun hw => hne ((zeroSum_and_weight_eq_iff I I x).mp ⟨(mem_filter.mp hx).2, hw⟩).2),
-        bitVal_false, mul_zero]
-    · rw [hxI.2, decide_eq_true_eq.mpr rfl, bitVal_true, mul_one]
-  · rw [Matrix.one_apply_ne hIJ, mul_zero]
-    exact sum_eq_zero fun x hx => by
-      rw [show decide (weight x = Fintype.card ι - a) = false from decide_eq_false
-        (fun hw => hIJ ((zeroSum_and_weight_eq_iff I J x).mp ⟨(mem_filter.mp hx).2, hw⟩).1),
-        bitVal_false, mul_zero]
+  rw [zeroSumMatrixMod_eq_diagonal_of_weight fun _ hx => by simp [hx], Matrix.smul_one_eq_diagonal]
+  congr 1
+  funext I
+  rw [((zeroSum_and_weight_eq_iff I I _).mpr ⟨rfl, rfl⟩).2]
+  simp
 
 end MatrixMod
 
@@ -290,18 +271,13 @@ private theorem rank_one_finsetLenMod (p : ℕ) [Fact p.Prime] (n a : ℕ) :
 full rank `C(n, a)`. -/
 theorem decide_weight_mem_rankTestMod (p : ℕ) [Fact p.Prime] (a : ℕ) :
     (fun x : BitString n => decide (weight x = n - a)) ∈ rankTestMod p n a := by
-  have h := zeroSumMatrixMod_decide_weight (ι := Fin n) p a
-  rw [Fintype.card_fin] at h
   set M := zeroSumMatrixMod p a fun x : BitString n => bitVal (ZMod p) (decide (weight x = n - a))
   have hsq : M * M = 1 := by
-    rw [h, Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← mul_pow]
-    simp
-  have hrank : n.choose a ≤ M.rank := by
-    rw [← rank_one_finsetLenMod p n a, ← hsq]
-    exact Matrix.rank_mul_le_left M M
-  rw [mem_rankTestMod]
-  change n.choose a ≤ 2 * M.rank
-  omega
+    rw [show M = (-1 : ZMod p) ^ (n - a) • 1 from by
+      simpa using zeroSumMatrixMod_decide_weight (ι := Fin n) p a]
+    simp [smul_smul, ← mul_pow]
+  exact (rank_one_finsetLenMod p n a ▸ hsq ▸ Matrix.rank_mul_le_left M M).trans
+    (Nat.le_mul_of_pos_left _ two_pos)
 
 /-- Largeness of the $\mathbb{F}_p$-rank test for every prime `p`: at least half of all
 `n`-bit Boolean functions pass `rankTestMod p n a`. -/
@@ -309,64 +285,28 @@ theorem two_pow_two_pow_le_two_mul_ncard_rankTestMod (p : ℕ) [Fact p.Prime] (n
     2 ^ 2 ^ n ≤ 2 * (rankTestMod p n a).ncard := by
   set g : BooleanFunction n := fun x => decide (weight x = n - a)
   set φ : BooleanFunction n → BooleanFunction n := fun f x => f x ^^ g x
-  have hφ : Function.Involutive φ := fun f => funext fun x => by
+  have hφ : Function.Involutive φ := fun _ => funext fun _ => by
     simp only [φ, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
   have hcover (f : BooleanFunction n) : f ∈ rankTestMod p n a ∨ φ f ∈ rankTestMod p n a := by
     let D := zeroSumMatrixMod p a (fun x => bitVal (ZMod p) (f x)) -
       zeroSumMatrixMod p a (fun x => bitVal (ZMod p) (φ f x))
-    have hD_sub : D =
-      zeroSumMatrixMod p a (fun x => bitVal (ZMod p) (f x) - bitVal (ZMod p) (φ f x)) :=
-      (zeroSumMatrixMod_sub p a _ _).symm
-    have hD_diag : ∀ I J, D I J = if I = J then
-        (-1 : ZMod p) ^ (n - a) * (if f (fun i => decide (i ∉ I.val)) then 1 else -1) else 0 := by
-      intro I J
-      rw [hD_sub, zeroSumMatrixMod_apply]
-      rcases eq_or_ne I J with rfl | hIJ
-      · simp only [↓reduceIte]
-        let xI : BitString n := fun i => decide (i ∉ I.val)
-        have hxI := (zeroSum_and_weight_eq_iff I I xI).mpr ⟨rfl, rfl⟩
-        rw [Fintype.card_fin] at hxI
-        rw [Finset.sum_eq_single xI]
-        · rw [hxI.2]
-          congr 1
-          have hgI : g xI = true := decide_eq_true hxI.2
-          cases hfx : f xI <;> simp [φ, hgI, hfx]
-        · intro x hx hne
-          have hx0 : ∀ i ∈ I.val ∪ I.val, x i = false := by
-            simpa only [mem_filter, mem_univ, true_and] using hx
-          have hgw : g x = false := decide_eq_false fun hw =>
-            hne ((zeroSum_and_weight_eq_iff I I x).mp ⟨hx0, by rwa [Fintype.card_fin]⟩).2
-          simp [φ, hgw]
-        · intro hnot
-          exact absurd (by simpa only [mem_filter, mem_univ, true_and] using hxI.1) hnot
-      · simp only [hIJ, ↓reduceIte]
-        exact sum_eq_zero fun x hx => by
-          have hx0 : ∀ i ∈ I.val ∪ J.val, x i = false := by
-            simpa only [mem_filter, mem_univ, true_and] using hx
-          have hgw : g x = false := decide_eq_false fun hw =>
-            hIJ ((zeroSum_and_weight_eq_iff I J x).mp ⟨hx0, by rwa [Fintype.card_fin]⟩).1
-          simp [φ, hgw]
     have hD_sq : D * D = 1 := by
-      ext I J
-      rw [Matrix.mul_apply, Finset.sum_eq_single I]
-      · rw [hD_diag I I, hD_diag I J]
-        simp only [↓reduceIte]
-        rcases eq_or_ne I J with rfl | hIJ
-        · simp only [↓reduceIte, Matrix.one_apply_eq]
-          cases f (fun i => decide (i ∉ I.val)) <;> simp [← mul_pow]
-        · simp only [hIJ, ↓reduceIte, Matrix.one_apply_ne hIJ, mul_zero]
-      · intro K _ hKI
-        rw [hD_diag I K]
-        simp only [hKI.symm, ↓reduceIte, zero_mul]
-      · intro h; exact absurd (Finset.mem_univ I) h
-    have hrank_full : n.choose a ≤ D.rank := by
-      rw [← rank_one_finsetLenMod p n a, ← hD_sq]
-      exact Matrix.rank_mul_le_left D D
-    have hsub_le : D.rank ≤
-        (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (f x)).rank +
-        (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (φ f x)).rank :=
-      Matrix.rank_sub_le _ _
-    simp only [mem_rankTestMod]; omega
+      rw [show D = zeroSumMatrixMod p a (fun x => bitVal (ZMod p) (f x) - bitVal (ZMod p) (φ f x))
+          from (zeroSumMatrixMod_sub p a _ _).symm,
+        zeroSumMatrixMod_eq_diagonal_of_weight fun x hx => by
+          simp [φ, g, decide_eq_false (show weight x ≠ n - a by simpa using hx)],
+        Fintype.card_fin, Matrix.diagonal_mul_diagonal, ← Matrix.diagonal_one]
+      congr 1
+      funext I
+      have hgI : g (fun i => decide (i ∉ I.val)) = true :=
+        decide_eq_true (by simpa using ((zeroSum_and_weight_eq_iff I I _).mpr ⟨rfl, rfl⟩).2)
+      simp only [φ, hgI, Bool.xor_true]
+      cases f (fun i => decide (i ∉ I.val)) <;> simp [← mul_pow]
+    have := (rank_one_finsetLenMod p n a ▸ hD_sq ▸ Matrix.rank_mul_le_left D D).trans
+      (Matrix.rank_sub_le (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (f x))
+        (zeroSumMatrixMod p a fun x => bitVal (ZMod p) (φ f x)))
+    simp only [mem_rankTestMod]
+    omega
   have hcard := (Set.ncard_le_ncard
     (show (Set.univ : Set (BooleanFunction n)) ⊆ rankTestMod p n a ∪ φ ⁻¹' rankTestMod p n a from
       fun f _ => hcover f) (Set.toFinite _)).trans (Set.ncard_union_le _ _)
@@ -386,16 +326,12 @@ theorem rankMod_mul_two_pow_le_size {p : ℕ} [Fact p.Prime] {f : BooleanFunctio
   classical
   obtain ⟨Q, hQ, herr⟩ :=
     Cslib.Circuits.Boolean.Smolensky.exists_lowDegree_approx (R := ZMod p) (p := p) hℓ C
-  have heval : ∀ x, C.eval (Unbounded.extInterpretation (modGate p)) x 0 = f x := fun x =>
-    congrFun (hC x) 0
-  simp only [heval] at herr
-  set E := univ.filter fun x => Q x ≠ bitVal (ZMod p) (f x)
+  simp only [show ∀ x, C.eval (Unbounded.extInterpretation (modGate p)) x 0 = f x from
+    fun x => congrFun (hC x) 0] at herr
   have hsub := zeroSumMatrixMod_sub p a (fun x => bitVal (ZMod p) (f x)) Q
   rw [zeroSumMatrixMod_eq_zero_of_mem_lowDegree hQ (by rwa [Fintype.card_fin]), sub_zero] at hsub
-  refine (Nat.mul_le_mul_right _
-    (hsub ▸ rank_zeroSumMatrixMod_le_card (E := E) fun x hx => ?_)).trans herr
-  simp only [E, mem_filter, mem_univ, true_and, not_not] at hx
-  rw [Pi.sub_apply, hx, sub_self]
+  exact (Nat.mul_le_mul_right _ (hsub ▸ rank_zeroSumMatrixMod_le_card
+    (E := univ.filter fun x => Q x ≠ bitVal (ZMod p) (f x)) fun x hx => by simp_all)).trans herr
 
 /-- Arithmetic core of the Smolensky rank–size tradeoff at level `⌈n / 2⌉ - s`: from
 `100 * s ^ 2 ≤ n + 1`, `C(n, ⌈n / 2⌉ - s) ≤ 2 * rk`, and `rk * 2 ^ ℓ ≤ M * 2 ^ n`, deduces
@@ -405,23 +341,19 @@ theorem two_mul_two_pow_le_of_rank_bound {n s rk ℓ M : ℕ} (h : 100 * s ^ 2 �
     2 * 2 ^ ℓ ≤ 5 * (n + 1) * M := by
   have hb : 4 * 2 ^ n ≤ 5 * (n + 1) * n.choose ((n + 1) / 2 - s) := by
     rcases Nat.eq_zero_or_pos s with rfl | hs
-    · have hsum : 2 ^ n ≤ (n + 1) * n.choose (n / 2) := calc
-        2 ^ n = ∑ k ∈ range (n + 1), n.choose k := (Nat.sum_range_choose n).symm
-        _ ≤ ∑ _k ∈ range (n + 1), n.choose (n / 2) :=
-          sum_le_sum fun k _ => Nat.choose_le_middle k n
-        _ = (n + 1) * n.choose (n / 2) := by rw [sum_const, card_range, smul_eq_mul]
+    · have hsum : 2 ^ n ≤ (n + 1) * n.choose (n / 2) :=
+        Nat.sum_range_choose n ▸ (sum_le_sum fun k _ => Nat.choose_le_middle k n).trans_eq (by simp)
       rw [Nat.sub_zero, Nat.choose_symm_of_eq_add (show n = (n + 1) / 2 + n / 2 by omega),
         Nat.mul_assoc]
       omega
     · exact four_mul_two_pow_le_mul_choose_sub hs h
-  have key : 2 * 2 ^ n * (2 * 2 ^ ℓ) ≤ 2 * 2 ^ n * (5 * (n + 1) * M) := by
-    calc 2 * 2 ^ n * (2 * 2 ^ ℓ) = 4 * 2 ^ n * 2 ^ ℓ := by ring
-      _ ≤ 5 * (n + 1) * n.choose ((n + 1) / 2 - s) * 2 ^ ℓ := Nat.mul_le_mul_right _ hb
-      _ ≤ 5 * (n + 1) * (2 * rk) * 2 ^ ℓ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hchoose)
-      _ = 2 * (5 * (n + 1)) * (rk * 2 ^ ℓ) := by ring
-      _ ≤ 2 * (5 * (n + 1)) * (M * 2 ^ n) := Nat.mul_le_mul_left _ hrk
-      _ = 2 * 2 ^ n * (5 * (n + 1) * M) := by ring
-  exact Nat.le_of_mul_le_mul_left key (by positivity)
+  refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 2 * 2 ^ n)
+  calc 2 * 2 ^ n * (2 * 2 ^ ℓ) = 4 * 2 ^ n * 2 ^ ℓ := by ring
+    _ ≤ 5 * (n + 1) * (2 * rk) * 2 ^ ℓ :=
+        Nat.mul_le_mul_right _ (hb.trans (Nat.mul_le_mul_left _ hchoose))
+    _ = 2 * (5 * (n + 1)) * (rk * 2 ^ ℓ) := by ring
+    _ ≤ 2 * (5 * (n + 1)) * (M * 2 ^ n) := Nat.mul_le_mul_left _ hrk
+    _ = 2 * 2 ^ n * (5 * (n + 1) * M) := by ring
 
 /-- Size–depth tradeoff for `rankTestMod p` at level `⌈n/2⌉ - s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTestMod {p : ℕ} [Fact p.Prime] {f : BooleanFunction n}
@@ -448,17 +380,12 @@ def rankPropertyMod (p : ℕ) [Fact p.Prime] (n : ℕ) : Set (BooleanFunction n)
 implies `k ≤ g`. -/
 theorem middleSliceGap_bounds {n k : ℕ} (h : 100 * k ^ 2 ≤ n) :
     100 * (Nat.sqrt n / 10) ^ 2 ≤ n ∧ k ≤ Nat.sqrt n / 10 := by
-  set g := Nat.sqrt n / 10
-  have h10 : 10 * g ≤ Nat.sqrt n := by rw [mul_comm]; exact Nat.div_mul_le_self _ 10
-  have hsq : 100 * g ^ 2 ≤ n :=
-    calc 100 * g ^ 2 = (10 * g) ^ 2 := by ring
-      _ ≤ Nat.sqrt n ^ 2 := Nat.pow_le_pow_left h10 2
+  refine ⟨?_, (Nat.le_div_iff_mul_le (by norm_num)).mpr ?_⟩
+  · calc 100 * (Nat.sqrt n / 10) ^ 2 = (10 * (Nat.sqrt n / 10)) ^ 2 := by ring
+      _ ≤ Nat.sqrt n ^ 2 := Nat.pow_le_pow_left (Nat.mul_div_le _ 10) 2
       _ ≤ n := Nat.sqrt_le' n
-  have hgap : k ≤ g := by
-    have h1 : 10 * k ≤ Nat.sqrt n :=
-      Nat.le_sqrt'.mpr (by rw [show (10 * k) ^ 2 = 100 * k ^ 2 by ring]; exact h)
-    exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-  exact ⟨hsq, hgap⟩
+  · rw [mul_comm]
+    exact Nat.le_sqrt'.mpr (by linarith [show (10 * k) ^ 2 = 100 * k ^ 2 by ring])
 
 /-- Size–depth tradeoff for `rankPropertyMod p` at level `⌈m / 2⌉ - ⌊√(m + 1)⌋ / 10`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankPropertyMod {p : ℕ} [Fact p.Prime] {m d ℓ : ℕ}
@@ -486,80 +413,45 @@ private theorem rankLengthMod_beats_size {p : ℕ} [Fact p.Prime] (d x : ℕ) :
     5 * (rankLengthMod p d x + 1) * 2 ^ x < 2 * 2 ^ (2 ^ rankExponentMod p d x) := by
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   set e := rankExponentMod p d x
-  have hp_pow : p - 1 ≤ 2 ^ (Nat.log 2 p + 1) := by
-    have := Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) p; omega
-  have hw_le : ((p - 1) * 2 ^ e) ^ d ≤ 2 ^ (d * (Nat.log 2 p + 1 + e)) := by
-    calc ((p - 1) * 2 ^ e) ^ d
-        ≤ (2 ^ (Nat.log 2 p + 1) * 2 ^ e) ^ d := by gcongr
-      _ = (2 ^ (Nat.log 2 p + 1 + e)) ^ d := by rw [← pow_add]
-      _ = 2 ^ (d * (Nat.log 2 p + 1 + e)) := by rw [← pow_mul, mul_comm]
-  have h100 : 100 * (((p - 1) * 2 ^ e) ^ d + 1) ^ 2 + 1 ≤
-      401 * 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) := by
+  set lp := Nat.log 2 p
+  have h100 : rankLengthMod p d x + 1 ≤ 401 * 2 ^ (2 * d * (lp + 1 + e)) := by
     set w := ((p - 1) * 2 ^ e) ^ d
     have hw1 : 1 ≤ w := Nat.one_le_pow _ _ (Nat.mul_pos (by omega) (Nat.two_pow_pos e))
-    have h1 : 100 * (w + 1) ^ 2 + 1 ≤ 401 * (w * w) := by nlinarith
-    have h2 : w * w ≤ 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) := by
-      calc w * w ≤ 2 ^ (d * (Nat.log 2 p + 1 + e)) * 2 ^ (d * (Nat.log 2 p + 1 + e)) :=
-            Nat.mul_le_mul hw_le hw_le
-        _ = 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) := by rw [← pow_add]; congr 1; ring
-    exact h1.trans (Nat.mul_le_mul_left 401 h2)
-  have hexp : 10 + 2 * d * (Nat.log 2 p + 1 + e) + x ≤ 2 ^ e := by
-    set g := Nat.log 2 x
-    set lp := Nat.log 2 p
-    have hx : x < 2 ^ (g + 1) := Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) x
-    have hg : g + 1 ≤ 2 ^ (g + 1) := Nat.lt_two_pow_self.le
-    have hdl : 2 * d * (lp + 2) < 2 ^ (2 * d * (lp + 2)) := Nat.lt_two_pow_self
-    have he_def : e = (g + 1) + 2 * d * (lp + 2) + 2 * d * (lp + 2) + 7 := by
-      dsimp only [e, rankExponentMod, g, lp]; ring
-    have h2e : 2 ^ e = 128 * 2 ^ (g + 1) * (2 ^ (2 * d * (lp + 2)) * 2 ^ (2 * d * (lp + 2))) := by
-      rw [he_def, pow_add, pow_add, pow_add]; norm_num; ring
-    set A := 2 ^ (g + 1)
-    set B := 2 ^ (2 * d * (lp + 2))
-    have hA : 1 ≤ A := Nat.one_le_two_pow
-    have hB : 1 ≤ B := Nat.one_le_two_pow
-    have h2dB : 2 * d ≤ B := by
-      have : 2 * d ≤ 2 * d * (lp + 2) := Nat.le_mul_of_pos_right _ (by omega)
-      omega
-    have hterm1 : 2 * d * (g + 1) ≤ A * (B * B) := by
-      have h1 : 2 * d * (g + 1) ≤ B * A := Nat.mul_le_mul h2dB hg
-      have h2 : B * A ≤ A * (B * B) := by
-        calc B * A = A * B := mul_comm _ _
-          _ ≤ A * (B * B) := Nat.mul_le_mul_left A (Nat.le_mul_self B)
-      omega
-    have hterm2 : 2 * d * (lp + 1) ≤ A * (B * B) := by
-      have h1 : 2 * d * (lp + 1) ≤ B := by
-        have : 2 * d * (lp + 1) ≤ 2 * d * (lp + 2) := by gcongr; omega
-        omega
-      have h2 : B ≤ A * (B * B) := by
-        calc B ≤ B * B := Nat.le_mul_self B
-          _ ≤ A * (B * B) := Nat.le_mul_of_pos_left _ hA
-      omega
-    have hterm3 : 2 * d * (4 * d * (lp + 2)) ≤ 2 * (A * (B * B)) := by
-      have h1 : 2 * d * (4 * d * (lp + 2)) = 2 * ((2 * d) * (2 * d * (lp + 2))) := by ring
-      have h2 : (2 * d) * (2 * d * (lp + 2)) ≤ B * B := Nat.mul_le_mul h2dB hdl.le
-      have h3 : B * B ≤ A * (B * B) := Nat.le_mul_of_pos_left _ hA
-      omega
-    have hterm4 : 2 * d * 7 ≤ 7 * (A * (B * B)) := by
-      have h1 : B ≤ A * (B * B) := (Nat.le_mul_self B).trans (Nat.le_mul_of_pos_left _ hA)
-      omega
-    have hterm5 : 10 + x ≤ 11 * (A * (B * B)) := by
-      have h1 : 1 ≤ A * (B * B) := Nat.mul_pos hA (Nat.mul_pos hB hB)
-      have h2 : A ≤ A * (B * B) := Nat.le_mul_of_pos_right A (Nat.mul_pos hB hB)
-      omega
-    have hsum : 10 + 2 * d * (lp + 1 + e) + x =
-        (10 + x) + 2 * d * (g + 1) + 2 * d * (lp + 1) + 2 * d * (4 * d * (lp + 2)) + 2 * d * 7 := by
-      rw [he_def]; ring
-    rw [h2e, hsum]
+    have hp_le : p - 1 ≤ 2 ^ (lp + 1) :=
+      (Nat.sub_le p 1).trans (Nat.lt_pow_succ_log_self (by norm_num) p).le
+    have h2 : w ^ 2 ≤ 2 ^ (2 * d * (lp + 1 + e)) :=
+      (Nat.pow_le_pow_left (Nat.pow_le_pow_left (Nat.mul_le_mul_right _ hp_le) d) 2).trans_eq
+        (by rw [← pow_add, ← pow_mul, ← pow_mul,
+          show (lp + 1 + e) * (d * 2) = 2 * d * (lp + 1 + e) by ring])
+    change 100 * (w + 1) ^ 2 + 1 ≤ _
     nlinarith
+  have hexp : 10 + 2 * d * (lp + 1 + e) + x ≤ 2 ^ e := by
+    set g := Nat.log 2 x
+    set a := 2 * d * (lp + 2)
+    have he : e = g + 2 * a + 8 := by
+      dsimp only [e, rankExponentMod, g, lp, a]
+      ring
+    have h2d : 2 * d + 1 ≤ 2 ^ a :=
+      Nat.succ_le_of_lt ((Nat.le_mul_of_pos_right _ (by omega)).trans_lt Nat.lt_two_pow_self)
+    have hlin : 10 + x + a + e ≤ 2 ^ (g + a + 8) := by
+      have : x < 2 ^ (g + a + 1) := (Nat.lt_pow_succ_log_self (by norm_num) x).trans_le
+        (Nat.pow_le_pow_right (by norm_num) (by omega))
+      have : g + a + 1 < 2 ^ (g + a + 1) := Nat.lt_two_pow_self
+      rw [show g + a + 8 = (g + a + 1) + 7 by omega, pow_add]
+      omega
+    have hdlp : 2 * d * (lp + 1) ≤ a := Nat.mul_le_mul_left (2 * d) (by omega)
+    calc 10 + 2 * d * (lp + 1 + e) + x
+        ≤ (2 * d + 1) * (10 + x + a + e) := by nlinarith
+      _ ≤ 2 ^ a * 2 ^ (g + a + 8) := Nat.mul_le_mul h2d hlin
+      _ = 2 ^ e := by rw [← pow_add, show a + (g + a + 8) = e by omega]
   calc 5 * (rankLengthMod p d x + 1) * 2 ^ x
-      ≤ 5 * (401 * 2 ^ (2 * d * (Nat.log 2 p + 1 + e))) * 2 ^ x := by
-        unfold rankLengthMod; exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h100)
-    _ < 2 ^ 11 * 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) * 2 ^ x := by
+      ≤ 5 * (401 * 2 ^ (2 * d * (lp + 1 + e))) * 2 ^ x := by gcongr
+    _ < 2 ^ 11 * 2 ^ (2 * d * (lp + 1 + e)) * 2 ^ x := by
         rw [← mul_assoc, mul_assoc (5 * 401), mul_assoc (2 ^ 11)]
         exact Nat.mul_lt_mul_of_pos_right (by norm_num) (by positivity)
-    _ = 2 ^ (11 + 2 * d * (Nat.log 2 p + 1 + e) + x) := by rw [pow_add, pow_add]
-    _ ≤ 2 ^ (1 + 2 ^ e) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    _ = 2 * 2 ^ (2 ^ e) := by rw [pow_add, pow_one]
+    _ ≤ 2 * 2 ^ (2 ^ e) := by
+        rw [← pow_add, ← pow_add, ← pow_succ']
+        exact Nat.pow_le_pow_right (by norm_num) (by omega)
 
 /-- Polylogarithmic length bound: for `x ≥ 1`, `rankLengthMod p d x + 1` is `O_{p, d}(x^{2d})`. -/
 theorem rankLengthMod_add_one_le {p : ℕ} [Fact p.Prime] {d x : ℕ} (hx : 1 ≤ x) :
@@ -567,22 +459,17 @@ theorem rankLengthMod_add_one_le {p : ℕ} [Fact p.Prime] {d x : ℕ} (hx : 1 �
       401 * ((p - 1) * 2 ^ (4 * d * (Nat.log 2 p + 2) + 8)) ^ (2 * d) * x ^ (2 * d) := by
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   unfold rankLengthMod rankExponentMod
-  have hlog : 2 ^ Nat.log 2 x ≤ x := Nat.pow_log_le_self 2 (by omega)
   set c := 4 * d * (Nat.log 2 p + 2) + 8
-  have hℓ : (p - 1) * 2 ^ (Nat.log 2 x + c) ≤ ((p - 1) * 2 ^ c) * x := by
-    rw [pow_add]
-    calc (p - 1) * (2 ^ Nat.log 2 x * 2 ^ c)
-        = ((p - 1) * 2 ^ c) * 2 ^ Nat.log 2 x := by ring
-      _ ≤ ((p - 1) * 2 ^ c) * x := Nat.mul_le_mul_left _ hlog
   set w := ((p - 1) * 2 ^ (Nat.log 2 x + c)) ^ d
   have hw : 1 ≤ w := Nat.one_le_pow _ _ (Nat.mul_pos (by omega) (Nat.two_pow_pos _))
   have hww : w * w ≤ (((p - 1) * 2 ^ c) * x) ^ (2 * d) := by
     rw [← sq, ← pow_mul, mul_comm d 2]
-    exact Nat.pow_le_pow_left hℓ _
-  have h100 : 100 * (w + 1) ^ 2 + 1 ≤ 401 * (w * w) := by nlinarith
-  calc 100 * (w + 1) ^ 2 + 1 ≤ 401 * (w * w) := h100
-    _ ≤ 401 * (((p - 1) * 2 ^ c) * x) ^ (2 * d) := Nat.mul_le_mul_left _ hww
-    _ = 401 * ((p - 1) * 2 ^ c) ^ (2 * d) * x ^ (2 * d) := by rw [mul_pow, mul_assoc]
+    refine Nat.pow_le_pow_left ?_ _
+    rw [pow_add, show (p - 1) * (2 ^ Nat.log 2 x * 2 ^ c) = ((p - 1) * 2 ^ c) * 2 ^ Nat.log 2 x
+      by ring]
+    exact Nat.mul_le_mul_left _ (Nat.pow_log_le_self 2 (by omega))
+  exact (show 100 * (w + 1) ^ 2 + 1 ≤ 401 * (w * w) by nlinarith).trans
+    ((Nat.mul_le_mul_left _ hww).trans_eq (by rw [mul_pow, mul_assoc]))
 
 /-- Explicit usefulness against constant-depth `MOD_p` circuits: at `rankLengthMod p d x`, no
 circuit of depth `≤ d` and size `≤ 2^x` computes a function in `rankPropertyMod p`. -/
@@ -592,12 +479,9 @@ theorem notMem_rankPropertyMod_rankLengthMod_of_computes {p : ℕ} [Fact p.Prime
     (hC : C.Computes (Unbounded.extInterpretation (modGate p)) (single f)) :
     f ∉ rankPropertyMod p (rankLengthMod p d x) := by
   intro hf
-  have hℓ : 1 ≤ 2 ^ rankExponentMod p d x := Nat.one_le_two_pow
-  have hm : 100 * (((p - 1) * 2 ^ rankExponentMod p d x) ^ d + 1) ^ 2 ≤
-    rankLengthMod p d x + 1 := by
-    unfold rankLengthMod; omega
-  have htrade := two_mul_two_pow_le_size_of_mem_rankPropertyMod hℓ hm hf hC hCd
-  have hlt := rankLengthMod_beats_size (p := p) d x
+  have := two_mul_two_pow_le_size_of_mem_rankPropertyMod Nat.one_le_two_pow
+    (Nat.le_succ (rankLengthMod p d x)) hf hC hCd
+  have := rankLengthMod_beats_size (p := p) d x
   have : 5 * (rankLengthMod p d x + 1) * C.size ≤ 5 * (rankLengthMod p d x + 1) * 2 ^ x := by gcongr
   omega
 

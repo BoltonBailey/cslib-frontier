@@ -25,11 +25,7 @@ import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # `ACC⁰ ∘ THR` circuits: linear threshold bottom layers, weight-counting codes, and simulation
@@ -107,39 +103,24 @@ the threshold and all weights of `g`. Always at least `1`. -/
 @[expose] def maxWeightBits (g : IntLTF n) : ℕ :=
   max (g.threshold.natAbs.size + 1) (Finset.univ.sup fun i => (g.weights i).natAbs.size + 1)
 
-/-- `g.maxWeightBits` is at least `1`. -/
-private theorem one_le_maxWeightBits (g : IntLTF n) : 1 ≤ g.maxWeightBits :=
-  le_trans (Nat.le_add_left 1 _) (le_max_left _ _)
-
-private theorem natAbs_lt_pow_of_length_encIntBin_le {z : ℤ} {W : ℕ}
-    (hz : (encIntBin z).length ≤ W) : z.natAbs < 2 ^ (W - 1) := by
-  rw [length_encIntBin] at hz
-  exact (Nat.lt_size_self z.natAbs).trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
-
 /-- Every weight's `encIntBin` length is at most `g.maxWeightBits`. -/
 theorem length_encIntBin_weight_le (g : IntLTF n) (i : Fin n) :
-    (encIntBin (g.weights i)).length ≤ g.maxWeightBits := by
-  rw [length_encIntBin]
-  exact le_trans (Finset.le_sup (f := fun j => (g.weights j).natAbs.size + 1) (Finset.mem_univ i))
-    (le_max_right _ _)
+    (encIntBin (g.weights i)).length ≤ g.maxWeightBits :=
+  (length_encIntBin _).trans_le <|
+    (le_sup (f := fun j => (g.weights j).natAbs.size + 1) (mem_univ i)).trans (le_max_right _ _)
 
 /-- The threshold's `encIntBin` length is at most `g.maxWeightBits`. -/
 theorem length_encIntBin_threshold_le (g : IntLTF n) :
-    (encIntBin g.threshold).length ≤ g.maxWeightBits := by
-  rw [length_encIntBin]
-  exact le_max_left _ _
+    (encIntBin g.threshold).length ≤ g.maxWeightBits :=
+  (length_encIntBin _).trans_le (le_max_left _ _)
 
 /-- A uniform absolute bound `B` on weights and threshold implies `maxWeightBits ≤ B.size + 1`. -/
 theorem maxWeightBits_le_of_abs_le (g : IntLTF n) {B : ℕ}
     (hw : ∀ i, |g.weights i| ≤ B) (ht : |g.threshold| ≤ B) :
-    g.maxWeightBits ≤ B.size + 1 := by
-  have habs (z : ℤ) (hz : |z| ≤ B) : z.natAbs.size + 1 ≤ B.size + 1 := by
-    have hnat : z.natAbs ≤ B := by
-      rw [Int.abs_eq_natAbs] at hz
-      exact_mod_cast hz
-    exact Nat.add_le_add_right (Nat.size_le_size hnat) 1
-  exact max_le (habs g.threshold ht)
-    (Finset.sup_le fun i _ => habs (g.weights i) (hw i))
+    g.maxWeightBits ≤ B.size + 1 :=
+  have h (z : ℤ) (hz : |z| ≤ B) : z.natAbs.size + 1 ≤ B.size + 1 :=
+    Nat.add_le_add_right (Nat.size_le_size (Int.ofNat_le.mp (Int.abs_eq_natAbs z ▸ hz))) 1
+  max_le (h _ ht) (Finset.sup_le fun i _ => h _ (hw i))
 
 /-- Hardwire the first `k` inputs of `g : IntLTF (k + n)` to `p : BitString k` by shifting the
 threshold down by the active prefix weight sum. -/
@@ -150,38 +131,26 @@ threshold down by the active prefix weight sum. -/
 /-- Hardwiring a prefix into an `IntLTF` evaluates the original gate on `Fin.append p x`. -/
 @[simp] theorem eval_hardwirePrefix (p : BitString k) (g : IntLTF (k + n)) (x : BitString n) :
     (g.hardwirePrefix p).eval x = g.eval (Fin.append p x) := by
-  simp only [eval, hardwirePrefix]
-  rw [Fin.sum_univ_add]
-  simp only [Fin.append_left, Fin.append_right]
-  exact decide_eq_decide.mpr ⟨fun h => by linarith, fun h => by linarith⟩
+  simp only [eval, hardwirePrefix, Fin.sum_univ_add, Fin.append_left, Fin.append_right,
+    sub_le_iff_le_add']
 
 /-- Hardwiring `k` prefix bits increases `maxWeightBits` by at most `(k + 1).size`. -/
 theorem maxWeightBits_hardwirePrefix_le (p : BitString k) (g : IntLTF (k + n)) :
     (g.hardwirePrefix p).maxWeightBits ≤ g.maxWeightBits + (k + 1).size := by
   set W := g.maxWeightBits
-  have hW1 : 1 ≤ W := g.one_le_maxWeightBits
-  have hsum : (∑ i : Fin k, if p i then g.weights (Fin.castAdd n i) else 0).natAbs ≤
-      k * 2 ^ (W - 1) := by
-    refine (Int.natAbs_sum_le _ _).trans ?_
-    refine (Finset.sum_le_sum (g := fun _ => 2 ^ (W - 1)) fun i _ => ?_).trans_eq (by simp)
-    split_ifs
-    · exact (natAbs_lt_pow_of_length_encIntBin_le (g.length_encIntBin_weight_le _)).le
-    · simp
-  have hnew_t : (g.hardwirePrefix p).threshold.natAbs < 2 ^ ((k + 1).size + (W - 1)) := by
-    have htri := Int.natAbs_sub_le g.threshold
-      (∑ i : Fin k, if p i then g.weights (Fin.castAdd n i) else 0)
-    have ht := natAbs_lt_pow_of_length_encIntBin_le g.length_encIntBin_threshold_le
-    have hmul : (k + 1) * 2 ^ (W - 1) < 2 ^ ((k + 1).size + (W - 1)) := by
-      rw [pow_add]
-      exact Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self (k + 1)) (by positivity)
-    exact lt_of_le_of_lt (htri.trans (Nat.add_le_add_left hsum _)) (by nlinarith)
-  have htsize : (g.hardwirePrefix p).threshold.natAbs.size + 1 ≤ W + (k + 1).size := by
-    have := Nat.size_le.mpr hnew_t
-    omega
-  refine max_le htsize (Finset.sup_le fun i _ => ?_)
-  have hi := g.length_encIntBin_weight_le (Fin.natAdd k i)
-  rw [length_encIntBin] at hi
-  exact hi.trans (Nat.le_add_right _ _)
+  have hW1 : 1 ≤ W := le_trans (Nat.le_add_left 1 _) (le_max_left _ _)
+  have hlt (z : ℤ) (hz : (encIntBin z).length ≤ W) : z.natAbs < 2 ^ (W - 1) :=
+    Nat.size_le.mp (Nat.le_sub_of_add_le (length_encIntBin z ▸ hz))
+  have htsize : (g.hardwirePrefix p).threshold.natAbs.size ≤ (k + 1).size + (W - 1) :=
+    Nat.size_le.mpr <| ((Int.natAbs_sub_le _ _).trans_lt <|
+      (Nat.add_lt_add_of_lt_of_le (hlt _ g.length_encIntBin_threshold_le)
+        ((Int.natAbs_sum_le _ _).trans <| (sum_le_sum (g := fun _ => 2 ^ (W - 1)) fun i _ => by
+          cases p i <;> simp [(hlt _ (g.length_encIntBin_weight_le _)).le]).trans_eq
+          (by simp))).trans_eq
+        (Nat.add_comm _ _ ▸ (Nat.succ_mul k (2 ^ (W - 1))).symm)).trans <|
+      pow_add 2 _ _ ▸ Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self (k + 1)) (by positivity)
+  refine max_le (by omega) (Finset.sup_le fun i _ => ((length_encIntBin _).symm.trans_le
+    (g.length_encIntBin_weight_le (Fin.natAdd k i))).trans (Nat.le_add_right _ _))
 
 end IntLTF
 
@@ -265,9 +234,8 @@ shifting each bottom threshold gate's threshold: zero extra gates and zero extra
 /-- Hardwiring `k` prefix bits increases `C.maxWeightBits` by at most `(k + 1).size`. -/
 theorem maxWeightBits_hardwirePrefix_le (p : BitString k) (C : AccThrCircuit (k + n) m_out) :
     (C.hardwirePrefix p).maxWeightBits ≤ C.maxWeightBits + (k + 1).size :=
-  Finset.sup_le fun j _ =>
-    ((C.bottom j).maxWeightBits_hardwirePrefix_le p).trans
-      (Nat.add_le_add_right (C.maxWeightBits_bottom_le j) _)
+  Finset.sup_le fun j _ => ((C.bottom j).maxWeightBits_hardwirePrefix_le p).trans
+    (Nat.add_le_add_right (C.maxWeightBits_bottom_le j) _)
 
 /-- Compose an `Unbounded.extSignature` circuit `T` on top of `C`, keeping the bottom threshold
 layer unchanged. -/
@@ -292,8 +260,7 @@ layer unchanged. -/
 @[simp] theorem size_compTop (C : AccThrCircuit n r)
     (T : Circuit Unbounded.extSignature r m_out) :
     (C.compTop T).size = C.size + T.size := by
-  simp only [size, compTop, Circuit.size_comp]
-  omega
+  simp only [size, compTop, Circuit.size_comp, Nat.add_left_comm, Nat.add_comm]
 
 /-- Top composition adds top depths: `(C.compTop T).topDepth ≤ T.depth + C.topDepth`. -/
 theorem topDepth_compTop_le (C : AccThrCircuit n r)
@@ -322,10 +289,8 @@ copies of `C.top` in parallel with zero extra top depth. -/
 @[simp] theorem eval_evalTable (C : AccThrCircuit (k + n) 1) (P : ℕ)
     (bits : Fin P → BitString k) (m : ℕ) (x : BitString n) (a : Fin P) :
     (C.evalTable P bits).eval m x a = C.eval m (Fin.append (bits a) x) 0 := by
-  simp only [eval, evalTable, Circuit.eval_pi, Circuit.eval_comp, Circuit.eval_wiring]
-  refine congrArg (fun v => C.top.eval (Unbounded.extInterpretation (modGate m)) v 0)
-    (funext fun j => ?_)
-  simp only [Function.comp_apply, Equiv.symm_apply_apply, IntLTF.eval_hardwirePrefix]
+  simp only [eval, evalTable, Circuit.eval_pi, Circuit.eval_comp, Circuit.eval_wiring,
+    Function.comp_def, Equiv.symm_apply_apply, IntLTF.eval_hardwirePrefix]
 
 /-- `C.evalTable P bits` has `P * C.bottomCount` bottom gates. -/
 @[simp] theorem bottomCount_evalTable (C : AccThrCircuit (k + n) 1) (P : ℕ)
@@ -337,23 +302,22 @@ copies of `C.top` in parallel with zero extra top depth. -/
     (bits : Fin P → BitString k) :
     (C.evalTable P bits).size = P * C.size := by
   simp only [size, evalTable, Circuit.size_pi, Circuit.size_comp, Circuit.size_wiring, zero_add,
-    Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  ring
+    Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_add]
 
 /-- `C.evalTable P bits` adds zero top depth. -/
 theorem topDepth_evalTable_le (C : AccThrCircuit (k + n) 1) (P : ℕ)
     (bits : Fin P → BitString k) :
     (C.evalTable P bits).topDepth ≤ C.topDepth := by
   dsimp only [topDepth, evalTable]
-  refine Circuit.depth_pi_le _ fun _ => (Circuit.depth_comp_le C.top _).trans_eq ?_
-  rw [Circuit.depth_wiring, add_zero]
+  exact Circuit.depth_pi_le _ fun _ =>
+    (Circuit.depth_comp_le C.top _).trans_eq (by rw [Circuit.depth_wiring, add_zero])
 
 /-- `C.evalTable P bits` increases `maxWeightBits` by at most `(k + 1).size`. -/
 theorem maxWeightBits_evalTable_le (C : AccThrCircuit (k + n) 1) (P : ℕ)
     (bits : Fin P → BitString k) :
     (C.evalTable P bits).maxWeightBits ≤ C.maxWeightBits + (k + 1).size :=
-  Finset.sup_le fun idx _ =>
-    ((C.bottom (finProdFinEquiv.symm idx).2).maxWeightBits_hardwirePrefix_le _).trans
+  Finset.sup_le fun i _ =>
+    ((C.bottom (finProdFinEquiv.symm i).2).maxWeightBits_hardwirePrefix_le _).trans
       (Nat.add_le_add_right (C.maxWeightBits_bottom_le _) _)
 
 /-- Parallel copy expansion of `C : AccThrCircuit (k + n) 1` over all `2 ^ k` prefix assignments
@@ -391,27 +355,15 @@ Hamming weights of `C.copyExpand` over all `x : BitString n`. -/
 theorem card_sat_eq_sum_weight_copyExpand (C : AccThrCircuit (k + n) 1) (m : ℕ) :
     #{y : BitString (k + n) | C.eval m y 0 = true} =
       ∑ x : BitString n, BitString.weight (C.copyExpand.eval m x) := by
-  let e : (Fin (2 ^ k) × BitString n) ≃ BitString (k + n) :=
-    (Equiv.prodCongr (BitString.equivFin k).symm (Equiv.refl _)).trans
-      { toFun := fun p => Fin.append p.1 p.2
-        invFun := fun y => (fun i => y (Fin.castAdd n i), fun i => y (Fin.natAdd k i))
-        left_inv := fun ⟨p, x⟩ => Prod.ext (funext fun i => Fin.append_left p x i)
-          (funext fun i => Fin.append_right p x i)
-        right_inv := fun y => funext fun i =>
-          Fin.addCases (fun j => Fin.append_left _ _ j) (fun j => Fin.append_right _ _ j) i }
-  calc #{y : BitString (k + n) | C.eval m y 0 = true}
-      = ∑ y : BitString (k + n), (C.eval m y 0).toNat := by
-        rw [Finset.card_filter]
-        exact Finset.sum_congr rfl fun y _ => by cases C.eval m y 0 <;> simp
-    _ = ∑ p : Fin (2 ^ k) × BitString n, (C.eval m (e p) 0).toNat :=
-        (Fintype.sum_equiv e _ _ fun _ => rfl).symm
-    _ = ∑ x : BitString n, ∑ a : Fin (2 ^ k), (C.copyExpand.eval m x a).toNat := by
-        rw [Fintype.sum_prod_type_right]
-        exact Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun a _ => by
-          simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
-            Prod.map_apply, Equiv.coe_fn_mk, eval_copyExpand]
-    _ = ∑ x : BitString n, BitString.weight (C.copyExpand.eval m x) :=
-        Finset.sum_congr rfl fun x _ => (BitString.weight_eq_sum_toNat _).symm
+  let e := (Equiv.prodCongr (BitString.equivFin k).symm (Equiv.refl (BitString n))).trans
+    (Fin.appendEquiv k n)
+  rw [Finset.card_filter,
+    (Fintype.sum_equiv e (fun p => (C.eval m (e p) 0).toNat) _ fun p => by
+      cases C.eval m (e p) 0 <;> rfl).symm,
+    Fintype.sum_prod_type_right]
+  simp only [e, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply, Prod.map_apply,
+    BitString.weight_eq_sum_toNat, eval_copyExpand]
+  rfl
 
 /-- Prefix OR-expansion of `C : AccThrCircuit (k + n) 1`: duplicates shifted bottom gates
 `2 ^ k * C.bottomCount` and combines the `2 ^ k` top copies with a single unbounded `OR` gate,
@@ -424,24 +376,17 @@ theorem eval_orExpand (C : AccThrCircuit (k + n) 1) (m : ℕ) (x : BitString n) 
     C.orExpand.eval m x 0 = true ↔ ∃ p : BitString k, C.eval m (Fin.append p x) 0 = true := by
   simp only [orExpand, eval_compTop, Circuit.eval_oneGate, Unbounded.extInterpretation_ac,
     Unbounded.interpretation_or, id_eq, eval_copyExpand, decide_eq_true_eq]
-  exact ⟨fun ⟨a, ha⟩ => ⟨(BitString.equivFin k).symm a, ha⟩,
-    fun ⟨p, hp⟩ => ⟨BitString.equivFin k p, by simpa only [Equiv.symm_apply_apply] using hp⟩⟩
+  exact ((BitString.equivFin k).exists_congr_left
+    (p := fun p => C.eval m (Fin.append p x) 0 = true)).symm
 
 /-- `C.orExpand` preserves satisfiability. -/
 theorem exists_eval_orExpand_iff (C : AccThrCircuit (k + n) 1) (m : ℕ) :
     (∃ x : BitString n, C.orExpand.eval m x 0 = true) ↔
       ∃ y : BitString (k + n), C.eval m y 0 = true := by
-  constructor
-  · rintro ⟨x, hx⟩
-    obtain ⟨p, hp⟩ := (C.eval_orExpand m x).mp hx
-    exact ⟨Fin.append p x, hp⟩
-  · rintro ⟨y, hy⟩
-    refine ⟨fun i => y (Fin.natAdd k i),
-      (C.eval_orExpand m _).mpr ⟨fun i => y (Fin.castAdd n i), ?_⟩⟩
-    have heq : Fin.append (fun i => y (Fin.castAdd n i)) (fun i => y (Fin.natAdd k i)) = y :=
-      funext fun i => Fin.addCases (fun j => Fin.append_left _ _ j)
-        (fun j => Fin.append_right _ _ j) i
-    rwa [heq]
+  simp only [eval_orExpand]
+  exact ⟨fun ⟨x, p, h⟩ => ⟨Fin.append p x, h⟩,
+    fun ⟨y, hy⟩ => ⟨BitString.sndBits y, BitString.fstBits y, by
+      rwa [BitString.append_fstBits_sndBits]⟩⟩
 
 /-- `C.orExpand` has `2 ^ k * C.bottomCount` bottom gates. -/
 @[simp] theorem bottomCount_orExpand (C : AccThrCircuit (k + n) 1) :
@@ -454,12 +399,10 @@ theorem exists_eval_orExpand_iff (C : AccThrCircuit (k + n) 1) (m : ℕ) :
 
 /-- `C.orExpand` increases top depth by at most `1`. -/
 theorem topDepth_orExpand_le (C : AccThrCircuit (k + n) 1) :
-    C.orExpand.topDepth ≤ C.topDepth + 1 := by
-  have h1 := C.copyExpand.topDepth_compTop_le (Circuit.oneGate (.ac (.or (2 ^ k))) id)
-  have h2 := C.topDepth_copyExpand_le
-  rw [Circuit.depth_oneGate] at h1
-  rw [orExpand]
-  omega
+    C.orExpand.topDepth ≤ C.topDepth + 1 :=
+  (C.copyExpand.topDepth_compTop_le _).trans <|
+    (Nat.add_le_add_left C.topDepth_copyExpand_le _).trans_eq
+      (by rw [Circuit.depth_oneGate, Nat.add_comm])
 
 /-- `C.orExpand` increases `maxWeightBits` by at most `(k + 1).size`. -/
 theorem maxWeightBits_orExpand_le (C : AccThrCircuit (k + n) 1) :
@@ -510,23 +453,16 @@ theorem exists_intLTF_equiv (C : RealAccThrCircuit n m_out) :
       (∀ j, |(C'.bottom j).threshold| ≤ (n + 1).factorial) := by
   choose w t heq _ _ hw ht _ using fun j =>
     WeightedThreshold.exists_intLtfEval_eq_ltfEval (C.bottom j).weights (C.bottom j).threshold
-  refine ⟨⟨C.bottomCount, fun j => ⟨w j, t j⟩, C.top⟩, fun m x => ?_, rfl, rfl, rfl,
-    fun j i => ?_, fun j => ?_⟩
-  · simp only [AccThrCircuit.eval, eval]
-    congr 1
-    funext j
-    have hsumZ : (∑ i : Fin n, if x i then w j i else 0) =
-        ∑ i : Fin n, w j i * ((x i).toNat : ℤ) :=
-      Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-    have hsumR : (∑ i : Fin n, if x i then (C.bottom j).weights i else 0) =
-        ∑ i : Fin n, (C.bottom j).weights i * ((x i).toNat : ℝ) :=
-      Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-    simpa only [IntLTF.eval, RealLTF.eval, WeightedThreshold.intLtfEval, WeightedThreshold.ltfEval,
-      hsumZ, hsumR] using heq j x
-  · rw [Int.abs_eq_natAbs]
-    exact_mod_cast hw j i
-  · rw [Int.abs_eq_natAbs]
-    exact_mod_cast ht j
+  refine ⟨⟨C.bottomCount, fun j => ⟨w j, t j⟩, C.top⟩,
+    fun m x => congrArg (C.top.eval (Unbounded.extInterpretation (modGate m))) (funext fun j => ?_),
+    rfl, rfl, rfl,
+    fun j i => Int.abs_eq_natAbs _ ▸ Int.ofNat_le.mpr (hw j i),
+    fun j => Int.abs_eq_natAbs _ ▸ Int.ofNat_le.mpr (ht j)⟩
+  have hite {α : Type} [Semiring α] (f : Fin n → α) :
+      (∑ i, if x i then f i else 0) = ∑ i, f i * (x i).toNat :=
+    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
+  simpa only [IntLTF.eval, RealLTF.eval, WeightedThreshold.intLtfEval, WeightedThreshold.ltfEval,
+    hite] using heq j x
 
 end RealAccThrCircuit
 
@@ -597,33 +533,21 @@ has exactly `n` weights and the top circuit code decodes with `code.bottom.lengt
         top := top }
   else none
 
-private theorem ofCode_eq_some_of_eq {n m_out b : ℕ} {c : AccThrCode}
-    (hb : c.bottom.length = b) (hw : ∀ g ∈ c.bottom, g.weights.length = n)
-    (top : Circuit Unbounded.extSignature b m_out) (htop : c.top = top.code)
-    (bot : Fin b → IntLTF n)
-    (hbot : ∀ j : Fin b, c.bottom[j.val]'(hb.symm ▸ j.isLt) = (bot j).code) :
-    ofCode n m_out c = some ⟨b, bot, top⟩ := by
-  cases c with
-  | mk bottom topCode =>
-    dsimp only at hb hw htop hbot
-    subst hb htop
-    rw [ofCode, dite_eq_left hw, Circuit.ofCode_code, Option.map_some, Option.some.injEq]
-    congr 1
-    funext j
-    have hj := hbot j
-    cases hbj : bot j with
-    | mk ws th =>
-      simp only [IntLTF.code, hbj] at hj
-      simp only [hj, List.getElem_ofFn]
-
 /-- Decoding inverts coding for `AccThrCircuit`. -/
-@[simp] theorem ofCode_code (C : AccThrCircuit n m_out) : ofCode n m_out C.code = some C :=
-  ofCode_eq_some_of_eq (by simp [code])
-    (fun g hg => by
-      simp only [code, List.mem_ofFn] at hg
-      obtain ⟨j, rfl⟩ := hg
-      simp [IntLTF.code])
-    C.top rfl C.bottom (fun j => by simp [code])
+@[simp] theorem ofCode_code (C : AccThrCircuit n m_out) : ofCode n m_out C.code = some C := by
+  rcases C with ⟨b, bot, top⟩
+  have hw : ∀ g ∈ (List.ofFn fun j => (bot j).code), g.weights.length = n := by simp [IntLTF.code]
+  have hlen : (List.ofFn fun j => (bot j).code).length = b := List.length_ofFn
+  have hbot (j : Fin b) : (List.ofFn fun j => (bot j).code)[j.val]'(hlen.symm ▸ j.isLt) =
+      (bot j).code := by simp
+  rw [ofCode, code]
+  dsimp only
+  rw [dite_eq_left hw]
+  generalize (List.ofFn fun j => (bot j).code) = L at hw hlen hbot ⊢
+  subst hlen
+  simp only [Circuit.ofCode_code, Option.map_some, Option.some.injEq, AccThrCircuit.mk.injEq,
+    heq_eq_eq, true_and, and_true]
+  exact funext fun j => by simp only [hbot j, IntLTF.code, List.getElem_ofFn]
 
 /-- Any `AccThrCode` accepted by `ofCode` equals the code of the decoded circuit. -/
 theorem code_of_ofCode_eq_some {c : AccThrCode} {C : AccThrCircuit n m_out}
@@ -631,18 +555,13 @@ theorem code_of_ofCode_eq_some {c : AccThrCode} {C : AccThrCircuit n m_out}
   rw [ofCode] at h
   split_ifs at h with hw
   obtain ⟨top, htop, rfl⟩ := Option.map_eq_some_iff.mp h
-  cases c with
-  | mk bottom topCode =>
-    have hgate (g : IntLTFCode) (hg : g.weights.length = n) :
-        (⟨fun i : Fin n => g.weights[i.val]'(i.isLt.trans_eq hg.symm), g.threshold⟩ :
-          IntLTF n).code = g := by
-      cases g with
-      | mk ws th =>
-        simp only [IntLTF.code, IntLTFCode.mk.injEq, and_true]
-        exact List.ext_getElem (by simp [hg]) fun i hi₁ hi₂ => by simp
-    simp only [code, AccThrCode.mk.injEq]
-    refine ⟨List.ext_getElem (by simp) fun j h₁ h₂ => ?_, Circuit.code_of_ofCode_eq_some htop⟩
-    simpa only [List.getElem_ofFn] using hgate bottom[j] (hw _ (List.getElem_mem h₂))
+  rcases c with ⟨bottom, topCode⟩
+  simp only [code, AccThrCode.mk.injEq]
+  refine ⟨List.ext_getElem (by simp) fun j _ hj => ?_, Circuit.code_of_ofCode_eq_some htop⟩
+  rcases hg : bottom[j] with ⟨ws, th⟩
+  have hws : ws.length = n := by simpa [hg] using hw _ (List.getElem_mem hj)
+  simp only [List.getElem_ofFn, IntLTF.code, hg, IntLTFCode.mk.injEq, and_true]
+  exact List.ext_getElem (by simp [hws]) fun _ _ _ => by simp
 
 /-- Coding of `AccThrCircuit` is injective. -/
 theorem code_injective : Function.Injective (code : AccThrCircuit n m_out → AccThrCode) :=
@@ -670,52 +589,37 @@ theorem length_encAccThrCircuit_eq {m_out : ℕ} (c : Σ n, AccThrCircuit n m_ou
 
 /-- The encoding length is at least the number of inputs `c.1`. -/
 theorem le_length_encAccThrCircuit {m_out : ℕ} (c : Σ n, AccThrCircuit n m_out) :
-    c.1 ≤ (encAccThrCircuit m_out c).length := by
-  rw [length_encAccThrCircuit_eq]
-  omega
+    c.1 ≤ (encAccThrCircuit m_out c).length :=
+  length_encAccThrCircuit_eq c ▸ by omega
 
 /-- The encoding length is at least the total gate count `c.2.size`. -/
 theorem size_le_length_encAccThrCircuit {m_out : ℕ} (c : Σ n, AccThrCircuit n m_out) :
     c.2.size ≤ (encAccThrCircuit m_out c).length := by
-  have hb : c.2.bottomCount ≤ (encList encIntLTFCode c.2.code.bottom).length := by
-    have h := SizedListEncoding.length_le (encA := encIntLTFCode)
-      (encL := encList encIntLTFCode) c.2.code.bottom
-    rwa [AccThrCircuit.code, List.length_ofFn] at h
-  have ht : c.2.top.size ≤ (Circuit.encCode Unbounded.encExtOp c.2.code.top).length := by
-    have h := SizedListEncoding.length_le (encA := Circuit.encGate Unbounded.encExtOp)
+  have hb := SizedListEncoding.length_le (encA := encIntLTFCode)
+    (encL := encList encIntLTFCode) c.2.code.bottom
+  have ht := Circuit.length_code_fst c.2.top ▸
+    SizedListEncoding.length_le (encA := Circuit.encGate Unbounded.encExtOp)
       (encL := encList (Circuit.encGate Unbounded.encExtOp)) c.2.top.code.1
-    rw [Circuit.length_code_fst] at h
-    change c.2.top.size ≤ (Circuit.encCode Unbounded.encExtOp c.2.top.code).length
-    rw [Circuit.encCode, length_encProd]
-    omega
-  rw [length_encAccThrCircuit_eq, encAccThrCode_apply, encAccThrCodeFields, length_encProd,
-    AccThrCircuit.size]
-  dsimp only
+  simp only [length_encAccThrCircuit_eq, encAccThrCode_apply, encAccThrCodeFields,
+    Circuit.encCode, length_encProd, AccThrCircuit.size, AccThrCircuit.code,
+    List.length_ofFn] at hb ht ⊢
   omega
 
 /-- The encoding length is at least `c.2.maxWeightBits` (faithfully charging weight bit-lengths). -/
 theorem maxWeightBits_le_length_encAccThrCircuit {m_out : ℕ} (c : Σ n, AccThrCircuit n m_out) :
-    c.2.maxWeightBits ≤ (encAccThrCircuit m_out c).length := by
-  refine Finset.sup_le fun j _ => ?_
-  have hgate : (encIntLTFCode (c.2.bottom j).code).length ≤ (encAccThrCircuit m_out c).length := by
-    have hmem : (c.2.bottom j).code ∈ c.2.code.bottom := by
-      simp [AccThrCircuit.code]
-    have h1 := SizedListEncoding.length_elem_le (encA := encIntLTFCode)
-      (encL := encList encIntLTFCode) c.2.code.bottom _ hmem
-    have h2 := encAccThrCode_bottom_length_le c.2.code
-    rw [length_encAccThrCircuit_eq]
-    omega
-  refine max_le ?_ (Finset.sup_le fun i _ => ?_)
-  · have h := encIntLTFCode_threshold_length_le (c.2.bottom j).code
-    rw [IntLTF.code, length_encIntBin] at h
-    exact h.trans hgate
-  · have hmem : (c.2.bottom j).weights i ∈ (c.2.bottom j).code.weights := by
-      simp [IntLTF.code]
-    have h1 := SizedListEncoding.length_elem_le (encA := encIntBin)
-      (encL := encList encIntBin) (c.2.bottom j).code.weights _ hmem
-    have h2 := encIntLTFCode_weights_length_le (c.2.bottom j).code
-    rw [length_encIntBin] at h1
-    exact (h1.trans h2).trans hgate
+    c.2.maxWeightBits ≤ (encAccThrCircuit m_out c).length :=
+  Finset.sup_le fun j _ =>
+    have hgate : (encIntLTFCode (c.2.bottom j).code).length ≤ (encAccThrCircuit m_out c).length :=
+      (SizedListEncoding.length_elem_le (encA := encIntLTFCode) (encL := encList encIntLTFCode)
+        c.2.code.bottom (c.2.bottom j).code (by simp [AccThrCircuit.code])).trans <|
+        (encAccThrCode_bottom_length_le c.2.code).trans <| by
+          rw [length_encAccThrCircuit_eq]
+          omega
+    max_le ((length_encIntBin _ ▸ encIntLTFCode_threshold_length_le _).trans hgate)
+      (Finset.sup_le fun i _ => ((length_encIntBin _ ▸ SizedListEncoding.length_elem_le
+        (encA := encIntBin) (encL := encList encIntBin) (c.2.bottom j).code.weights
+        ((c.2.bottom j).weights i) (by simp [IntLTF.code])).trans
+          (encIntLTFCode_weights_length_le _)).trans hgate)
 
 /-- The top `Unbounded.extSignature` circuit's `encExtCircuit` encoding is no longer than
 `encAccThrCircuit`. -/
@@ -723,25 +627,19 @@ theorem length_encExtCircuit_top_le_encAccThrCircuit {m_out : ℕ}
     (c : Σ n, AccThrCircuit n m_out) :
     (Unbounded.encExtCircuit m_out ⟨c.2.bottomCount, c.2.top⟩).length ≤
       (encAccThrCircuit m_out c).length := by
-  have hb : c.2.bottomCount ≤
-      (encList encIntLTFCode (List.ofFn fun j => (c.2.bottom j).code)).length := by
-    have h := SizedListEncoding.length_le (encA := encIntLTFCode)
-      (encL := encList encIntLTFCode) (List.ofFn fun j => (c.2.bottom j).code)
-    rwa [List.length_ofFn] at h
+  have hb := SizedListEncoding.length_le (encA := encIntLTFCode)
+    (encL := encList encIntLTFCode) (List.ofFn fun j => (c.2.bottom j).code)
   simp only [Unbounded.encExtCircuit, Circuit.encCircuit_apply, length_encAccThrCircuit_eq,
     encAccThrCode_apply, encAccThrCodeFields, Circuit.encCode, length_encProd, encUnary_apply,
-    List.length_replicate, AccThrCircuit.code]
+    List.length_replicate, AccThrCircuit.code, List.length_ofFn] at hb ⊢
   omega
 
 /-- Bit-size bound on Muroga's factorial weight bound `(n + 1)!`:
 `((n + 1)!).size ≤ (n + 1) * (log₂ (n + 1) + 1)`. -/
 theorem size_weightBound_le (n : ℕ) :
-    (n + 1).factorial.size ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) := by
-  rw [Nat.size_le]
-  exact (WeightedThreshold.factorial_succ_le_two_pow n).trans_lt
-    (Nat.pow_lt_pow_right one_lt_two (by
-      rw [Nat.add_one_mul]
-      omega))
+    (n + 1).factorial.size ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) :=
+  Nat.size_le.mpr <| (WeightedThreshold.factorial_succ_le_two_pow n).trans_lt
+    (Nat.pow_lt_pow_right one_lt_two (by nlinarith))
 
 /-- Weight-bit bound on an `AccThrCircuit` whose bottom weights and thresholds are bounded in
 absolute value by Muroga's factorial bound `(n + 1).factorial`. -/
@@ -749,34 +647,29 @@ theorem maxWeightBits_le_of_weightBound {n m_out : ℕ} (C : AccThrCircuit n m_o
     (hw : ∀ j i, |(C.bottom j).weights i| ≤ (n + 1).factorial)
     (ht : ∀ j, |(C.bottom j).threshold| ≤ (n + 1).factorial) :
     C.maxWeightBits ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) + 1 :=
-  Finset.sup_le fun j _ =>
-    ((C.bottom j).maxWeightBits_le_of_abs_le (hw j) (ht j)).trans
-      (Nat.add_le_add_right (size_weightBound_le n) 1)
+  Finset.sup_le fun j _ => ((C.bottom j).maxWeightBits_le_of_abs_le (hw j) (ht j)).trans
+    (Nat.add_le_add_right (size_weightBound_le n) 1)
 
 /-- Bound the `encIntLTFCode` length of a bottom gate in terms of `n` and `maxWeightBits`. -/
 private theorem length_encIntLTFCode_le {n : ℕ} (g : IntLTF n) :
     (encIntLTFCode g.code).length ≤ (4 * n + 1) * (g.maxWeightBits + 1) := by
-  have hws : (encList encIntBin g.code.weights).length ≤ n * (2 * g.maxWeightBits + 1) := by
-    have h := length_encList_le encIntBin g.code.weights (b := g.maxWeightBits) fun w hw => by
-      simp only [IntLTF.code, List.mem_ofFn] at hw
-      obtain ⟨i, rfl⟩ := hw
-      exact g.length_encIntBin_weight_le i
-    simpa [IntLTF.code] using h
-  have hth : (encIntBin g.code.threshold).length ≤ g.maxWeightBits :=
-    g.length_encIntBin_threshold_le
-  rw [encIntLTFCode_apply, encIntLTFCodeFields, length_encProd]
-  dsimp only
-  nlinarith
+  have hws := length_encList_le encIntBin g.code.weights (b := g.maxWeightBits) fun w hw =>
+    let ⟨i, hi⟩ := List.mem_ofFn.mp hw
+    hi ▸ g.length_encIntBin_weight_le i
+  simp only [encIntLTFCode_apply, encIntLTFCodeFields, length_encProd, IntLTF.code,
+    List.length_ofFn] at hws ⊢
+  nlinarith [g.length_encIntBin_threshold_le]
 
 /-- Replace `MOD_0` gates by unbounded `OR` and deduplicate every wire list. -/
-private def modZeroNormLine {n g : ℕ} :
-    Line Unbounded.extSignature n g → Line Unbounded.extSignature n g
-  | ⟨.ac op, w⟩ =>
-    let l := Unbounded.dedupLine ⟨op, w⟩
-    ⟨.ac l.op, l.wires⟩
-  | ⟨.gate k, w⟩ =>
-    let l := Unbounded.dedupLine ⟨.or k, w⟩
-    ⟨.ac l.op, l.wires⟩
+private def modZeroToAcLine {n g : ℕ} :
+    Line Unbounded.extSignature n g → Line Unbounded.signature n g
+  | ⟨.ac op, w⟩ => ⟨op, w⟩
+  | ⟨.gate k, w⟩ => ⟨.or k, w⟩
+
+private def modZeroNormLine {n g : ℕ} (line : Line Unbounded.extSignature n g) :
+    Line Unbounded.extSignature n g :=
+  let l := Unbounded.dedupLine (modZeroToAcLine line)
+  ⟨.ac l.op, l.wires⟩
 
 private theorem exists_top_length_encCode_le {b m_out : ℕ} (q : ℕ)
     (T : Circuit Unbounded.extSignature b m_out) :
@@ -788,28 +681,16 @@ private theorem exists_top_length_encCode_le {b m_out : ℕ} (q : ℕ)
       (Circuit.encCode Unbounded.encExtOp T'.code).length ≤
         32 * (max q 1 * (b + T.size) + 1) * (b + T.size + 1) * (T.size + m_out + 1) := by
   rcases Nat.eq_zero_or_pos q with rfl | hq
-  · refine ⟨T.mapLines modZeroNormLine, Circuit.eval_mapLines (fun line x gates => ?_) T, rfl,
-      Circuit.depth_mapLines_le (fun line depths => ?_) T, ?_⟩
-    · obtain ⟨op, w⟩ := line
-      cases op with
-      | ac op₀ => exact Unbounded.eval_dedupLine ⟨op₀, w⟩ x gates
-      | gate k =>
-        exact (Unbounded.eval_dedupLine ⟨.or k, w⟩ x gates).trans (by
-          simp only [Line.eval, Unbounded.extInterpretation_gate, modGate_zero])
-    · obtain ⟨op, w⟩ := line
-      cases op with
-      | ac op₀ => exact Unbounded.depth_dedupLine_le ⟨op₀, w⟩ depths
-      | gate k => exact Unbounded.depth_dedupLine_le ⟨.or k, w⟩ depths
-    · have harity : ∀ k, Unbounded.extSignature.Arity
-          ((T.mapLines modZeroNormLine).program.lines k).op ≤ 1 * (b + T.size) := fun k => by
-        rw [Nat.one_mul]
-        exact Program.arity_lines_mapLines_le (B := id) (fun _ _ h => h)
-          (fun ⟨op, w⟩ => by
-            cases op with
-            | ac op₀ => exact Unbounded.arity_dedupLine_le ⟨op₀, w⟩
-            | gate k => exact Unbounded.arity_dedupLine_le ⟨.or k, w⟩)
-          T.program k
-      simpa using Unbounded.length_encCode_le_of_arity_le (T.mapLines modZeroNormLine) harity
+  · refine ⟨T.mapLines modZeroNormLine,
+      Circuit.eval_mapLines (fun ⟨op, w⟩ x g => by
+        cases op <;> simpa [modZeroNormLine, modZeroToAcLine, Line.eval,
+          Unbounded.extInterpretation_gate, modGate_zero] using
+          Unbounded.eval_dedupLine (modZeroToAcLine ⟨_, w⟩) x g) T,
+      rfl, Circuit.depth_mapLines_le (fun ⟨op, w⟩ d => by
+        cases op <;> exact Unbounded.depth_dedupLine_le (modZeroToAcLine ⟨_, w⟩) d) T,
+      by simpa using Unbounded.length_encCode_le_of_arity_le (T.mapLines modZeroNormLine) fun k =>
+        Program.arity_lines_mapLines_le (B := id) (fun _ _ h => h) (fun ⟨op, w⟩ => by
+          cases op <;> exact Unbounded.arity_dedupLine_le (modZeroToAcLine ⟨_, w⟩)) T.program k⟩
   · simpa [Nat.max_eq_left hq] using Unbounded.exists_length_encCode_le hq T
 
 /-- **Short weight-counting codes for `AccThrCircuit`**: for any modulus `q : ℕ`, normalizing the
@@ -829,27 +710,19 @@ theorem AccThrCircuit.exists_length_encCode_le {n m_out : ℕ} (q : ℕ)
         20 * C.bottomCount * (n + 1) * (C.maxWeightBits + 1) + 1 +
           32 * (max q 1 * C.size + 1) * (C.size + 1) * (C.top.size + m_out + 1) := by
   obtain ⟨T', hTe, hTs, hTd, hTc⟩ := exists_top_length_encCode_le q C.top
-  refine ⟨⟨C.bottomCount, C.bottom, T'⟩, funext fun x => ?_, rfl, by simp [size, hTs], hTd, rfl, ?_⟩
-  · simp only [eval, hTe]
-  · have hbot : (encList encIntLTFCode (List.ofFn fun j => (C.bottom j).code)).length ≤
-        C.bottomCount * (2 * ((4 * n + 1) * (C.maxWeightBits + 1)) + 1) := by
-      have h := length_encList_le encIntLTFCode (List.ofFn fun j => (C.bottom j).code)
-        (b := (4 * n + 1) * (C.maxWeightBits + 1)) fun g hg => by
-          obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hg
-          exact (length_encIntLTFCode_le (C.bottom j)).trans
-            (Nat.mul_le_mul_left _ (Nat.add_le_add_right (C.maxWeightBits_bottom_le j) 1))
-      simpa only [List.length_ofFn] using h
-    have hgate_le : 2 * ((4 * n + 1) * (C.maxWeightBits + 1)) + 1 ≤
-        10 * (n + 1) * (C.maxWeightBits + 1) := by nlinarith
-    have hbot2 : 2 * (encList encIntLTFCode (List.ofFn fun j => (C.bottom j).code)).length ≤
-        20 * C.bottomCount * (n + 1) * (C.maxWeightBits + 1) := by
-      have hmul := Nat.mul_le_mul_left C.bottomCount hgate_le
-      nlinarith
-    rw [encAccThrCode_apply, encAccThrCodeFields, length_encProd]
-    dsimp only [code]
-    have hsz : C.bottomCount + C.top.size = C.size := rfl
-    rw [hsz] at hTc
-    omega
+  refine ⟨⟨C.bottomCount, C.bottom, T'⟩, funext fun x => by simp only [eval, hTe], rfl,
+    by simp [size, hTs], hTd, rfl, ?_⟩
+  have hbot := length_encList_le encIntLTFCode (List.ofFn fun j => (C.bottom j).code)
+    (b := (4 * n + 1) * (C.maxWeightBits + 1)) fun g hg =>
+      let ⟨j, hj⟩ := List.mem_ofFn.mp hg
+      hj ▸ (length_encIntLTFCode_le (C.bottom j)).trans
+        (Nat.mul_le_mul_left _ (Nat.add_le_add_right (C.maxWeightBits_bottom_le j) 1))
+  rw [List.length_ofFn] at hbot
+  rw [encAccThrCode_apply, encAccThrCodeFields, length_encProd, code]
+  rw [← size] at hTc
+  nlinarith [Nat.mul_le_mul_left C.bottomCount
+    (show 2 * ((4 * n + 1) * (C.maxWeightBits + 1)) + 1 ≤ 10 * (n + 1) * (C.maxWeightBits + 1) by
+      nlinarith)]
 
 /-- **Short weight-counting codes for `RealAccThrCircuit`**: discretizing via Muroga's factorial
 weight bound (`exists_intLTF_equiv`) and normalizing the top fan-in
@@ -870,17 +743,13 @@ theorem RealAccThrCircuit.exists_length_encAccThrCircuit_le {n m_out : ℕ} (q :
   obtain ⟨C₀, he₀, hb₀, hs₀, hd₀, hw₀, ht₀⟩ := C.exists_intLTF_equiv
   obtain ⟨C', he', hb', hs', hd', hm', hlen⟩ := C₀.exists_length_encCode_le q
   have hbits := maxWeightBits_le_of_weightBound C₀ hw₀ ht₀
-  have htop_sz : C₀.top.size = C.top.size := by
-    simp only [AccThrCircuit.size, size] at hs₀
-    omega
   refine ⟨C', he'.trans (funext fun x => he₀ q x), hb'.trans hb₀, hs'.trans hs₀,
     hd'.trans hd₀.le, hm'.symm ▸ hbits, ?_⟩
   rw [length_encAccThrCircuit_eq]
   dsimp only
-  rw [htop_sz, hs₀, hb₀] at hlen
-  have hmul : 20 * C.bottomCount * (n + 1) * (C₀.maxWeightBits + 1) ≤
-      20 * C.bottomCount * (n + 1) * ((n + 1) * (Nat.log 2 (n + 1) + 1) + 2) :=
-    Nat.mul_le_mul_left _ (by omega)
+  rw [show C₀.top.size = C.top.size from by grind [AccThrCircuit.size, size], hs₀, hb₀] at hlen
+  have := Nat.mul_le_mul_left (20 * C.bottomCount * (n + 1))
+    (show C₀.maxWeightBits + 1 ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) + 2 by omega)
   omega
 
 /-! ### De Morgan simulation of `AccThrCircuit` and `RealAccThrCircuit` -/
@@ -889,43 +758,23 @@ theorem RealAccThrCircuit.exists_length_encAccThrCircuit_le {n m_out : ℕ} (q :
 private abbrev IntLTF.toIntThresholdOp {n : ℕ} (g : IntLTF n) : IntThreshold.Op :=
   ⟨n, g.weights, g.threshold - 1⟩
 
-private theorem IntLTF.eval_toIntThresholdOp_deMorganCircuit {n : ℕ} (g : IntLTF n)
-    (x : BitString n) :
-    g.toIntThresholdOp.deMorganCircuit.eval Boolean.interpretation x 0 = g.eval x := by
-  rw [IntThreshold.Op.eval_deMorganCircuit]
-  simp only [IntThreshold.interpretation, toIntThresholdOp, IntLTF.eval]
-  have hsum : (∑ i, g.weights i * ((x i).toNat : ℤ)) = ∑ i, if x i then g.weights i else 0 :=
-    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-  rw [hsum]
-  exact decide_eq_decide.mpr ⟨fun h => by omega, fun h => by omega⟩
-
 private theorem IntLTF.width_toIntThresholdOp_le {n : ℕ} (g : IntLTF n) :
     g.toIntThresholdOp.width ≤ g.maxWeightBits + Nat.log 2 (n + 1) + 3 := by
   set W := g.maxWeightBits
-  have hW1 : 1 ≤ W := g.one_le_maxWeightBits
-  have hbound (z : ℤ) (hz : (encIntBin z).length ≤ W) : |z| ≤ (2 ^ (W - 1) : ℕ) := by
-    rw [Int.abs_eq_natAbs]
-    exact_mod_cast (IntLTF.natAbs_lt_pow_of_length_encIntBin_le hz).le
-  have hw (i : Fin n) : |g.weights i| ≤ (2 ^ W : ℕ) :=
-    (hbound _ (g.length_encIntBin_weight_le i)).trans
-      (by exact_mod_cast Nat.pow_le_pow_right (by norm_num : 1 ≤ 2) (by omega : W - 1 ≤ W))
-  have ht : |g.threshold - 1| ≤ (2 ^ W : ℕ) := by
-    have h1 := hbound _ g.length_encIntBin_threshold_le
-    have hpow : ((2 ^ W : ℕ) : ℤ) = ((2 ^ (W - 1) : ℕ) : ℤ) * 2 := by
-      exact_mod_cast (by rw [← pow_succ, Nat.sub_add_cancel hW1] : 2 ^ W = 2 ^ (W - 1) * 2)
-    have hpos : (1 : ℤ) ≤ ((2 ^ (W - 1) : ℕ) : ℤ) := by exact_mod_cast Nat.one_le_two_pow
-    rw [abs_le] at h1 ⊢
-    constructor <;> linarith
-  refine (g.toIntThresholdOp.width_le (B := 2 ^ W) hw ht).trans (Nat.size_le.mpr ?_)
+  have hlt (z : ℤ) (hz : (encIntBin z).length ≤ W) : |z| < (2 ^ W : ℕ) :=
+    Int.abs_eq_natAbs z ▸
+      Int.ofNat_lt.mpr (Nat.size_le.mp ((Nat.le_add_right _ 1).trans (length_encIntBin z ▸ hz)))
+  refine (g.toIntThresholdOp.width_le (B := 2 ^ W)
+    (fun i => (hlt _ (g.length_encIntBin_weight_le i)).le)
+    (by grind [abs_lt.mp (hlt _ g.length_encIntBin_threshold_le), abs_le])).trans
+    (Nat.size_le.mpr ?_)
   have h1 : 2 * n + 2 < 2 ^ (Nat.log 2 (n + 1) + 2) := by
-    have := Nat.lt_pow_succ_log_self one_lt_two (n + 1)
-    have : 2 ^ (Nat.log 2 (n + 1) + 2) = 2 ^ (Nat.log 2 (n + 1) + 1) * 2 := pow_succ _ _
-    omega
-  have h2 : 2 ^ W + 1 ≤ 2 ^ (W + 1) := by linarith [Nat.one_le_two_pow (n := W), pow_succ 2 W]
-  have hmul := lt_of_le_of_lt (Nat.mul_le_mul_left (2 * n + 2) h2)
-    (Nat.mul_lt_mul_of_pos_right h1 (by positivity))
+    rw [pow_succ]
+    grind [Nat.lt_pow_succ_log_self one_lt_two (n + 1)]
   simpa only [← pow_add, show Nat.log 2 (n + 1) + 2 + (W + 1) = W + Nat.log 2 (n + 1) + 3 by omega]
-    using hmul
+    using (Nat.mul_le_mul_left (2 * n + 2)
+      (by linarith [Nat.one_le_two_pow (n := W), pow_succ 2 W] : 2 ^ W + 1 ≤ 2 ^ (W + 1))).trans_lt
+      (Nat.mul_lt_mul_of_pos_right h1 (by positivity))
 
 /-- **De Morgan simulation of `AccThrCircuit`**: every `AccThrCircuit` has an equivalent fan-in-two
 De Morgan circuit of size polynomial in `n`, `bottomCount`, `top.size`, `maxWeightBits`, and `m`,
@@ -941,40 +790,27 @@ theorem AccThrCircuit.exists_deMorgan_simulation {n m_out : ℕ} (m : ℕ)
         (2 + 21 * Nat.clog 2 (max m 1 * C.size + 1)) * C.topDepth +
           (9 + 2 * Nat.clog 2 (C.maxWeightBits + Nat.log 2 (n + 1) + 5) +
             12 * Nat.clog 2 (n + 1)) := by
-  let B : Circuit Boolean.signature n C.bottomCount :=
-    Circuit.pi fun j => (C.bottom j).toIntThresholdOp.deMorganCircuit
   obtain ⟨T, hTe, hTs, hTd⟩ := Unbounded.exists_deMorgan_simulation_modGate m C.top
   have hw (j : Fin C.bottomCount) : (C.bottom j).toIntThresholdOp.width + 2 ≤
       C.maxWeightBits + Nat.log 2 (n + 1) + 5 := by
-    have h1 := (C.bottom j).width_toIntThresholdOp_le
-    have h2 := C.maxWeightBits_bottom_le j
-    omega
-  refine ⟨T.comp B, funext fun x => ?_, ?_, ?_⟩
-  · rw [Circuit.eval_comp, hTe, AccThrCircuit.eval]
-    congr 1
-    funext j
-    simp only [B, Circuit.eval_pi, IntLTF.eval_toIntThresholdOp_deMorganCircuit]
-  · have hBsz : B.size ≤
-        C.bottomCount * (70 * (n + 1) * (C.maxWeightBits + Nat.log 2 (n + 1) + 5) ^ 2) := by
-      dsimp only [B]
-      rw [Circuit.size_pi]
-      refine (Finset.sum_le_sum (g := fun _ =>
-        70 * (n + 1) * (C.maxWeightBits + Nat.log 2 (n + 1) + 5) ^ 2) fun j _ => ?_).trans_eq
-          (by simp)
-      refine (IntThreshold.Op.size_deMorganCircuit_le _).trans ?_
-      have := hw j
-      gcongr
-    rw [Circuit.size_comp]
-    exact Nat.add_le_add hBsz hTs
-  · have hBd : B.depth ≤
-        9 + 2 * Nat.clog 2 (C.maxWeightBits + Nat.log 2 (n + 1) + 5) + 12 * Nat.clog 2 (n + 1) := by
-      refine Circuit.depth_pi_le _ fun j => ?_
-      have hclog := Nat.clog_mono_right 2 (hw j)
-      have h : (C.bottom j).toIntThresholdOp.deMorganCircuit.depth ≤
-          9 + 2 * Nat.clog 2 ((C.bottom j).toIntThresholdOp.width + 2) + 12 * Nat.clog 2 (n + 1) :=
-        IntThreshold.Op.depth_deMorganCircuit_le (C.bottom j).toIntThresholdOp
-      omega
-    exact (Circuit.depth_comp_le T B).trans (Nat.add_le_add hTd hBd)
+    grind [(C.bottom j).width_toIntThresholdOp_le, C.maxWeightBits_bottom_le j]
+  refine ⟨T.comp (Circuit.pi fun j => (C.bottom j).toIntThresholdOp.deMorganCircuit),
+    funext fun x => (Circuit.eval_comp ..).trans <| hTe ▸ congrArg _ (funext fun j => by
+      simp only [Circuit.eval_pi, IntThreshold.Op.eval_deMorganCircuit, IntThreshold.interpretation,
+        IntLTF.toIntThresholdOp, IntLTF.eval,
+        show (∑ i, (C.bottom j).weights i * ((x i).toNat : ℤ)) =
+          ∑ i, if x i then (C.bottom j).weights i else 0 from
+          Finset.sum_congr rfl fun i _ => by cases x i <;> simp]
+      exact decide_eq_decide.mpr (by omega)),
+    (Circuit.size_comp ..).trans_le <| Nat.add_le_add ((Circuit.size_pi ..).trans_le <|
+      (Finset.sum_le_sum (g := fun _ =>
+        70 * (n + 1) * (C.maxWeightBits + Nat.log 2 (n + 1) + 5) ^ 2) fun j _ =>
+          (IntThreshold.Op.size_deMorganCircuit_le _).trans <|
+            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hw j) 2)).trans_eq (by simp)) hTs,
+    (Circuit.depth_comp_le T _).trans <| Nat.add_le_add hTd (Circuit.depth_pi_le _ fun j =>
+      (IntThreshold.Op.depth_deMorganCircuit_le _).trans <|
+        Nat.add_le_add_right (Nat.add_le_add_left
+          (Nat.mul_le_mul_left 2 (Nat.clog_mono_right 2 (hw j))) 9) _)⟩
 
 /-- **De Morgan simulation of `RealAccThrCircuit`**: discretizing bottom real weights to `(n + 1)!`
 via `exists_intLTF_equiv` and simulating via `AccThrCircuit.exists_deMorgan_simulation` yields a
@@ -993,32 +829,18 @@ theorem RealAccThrCircuit.exists_deMorgan_simulation {n m_out : ℕ} (m : ℕ)
             12 * Nat.clog 2 (n + 1)) := by
   obtain ⟨C', he', hb', hs', hd', hw', ht'⟩ := C.exists_intLTF_equiv
   obtain ⟨D, hDe, hDs, hDd⟩ := C'.exists_deMorgan_simulation m
-  have hbits := maxWeightBits_le_of_weightBound C' hw' ht'
-  have hlog : Nat.log 2 (n + 1) ≤ Nat.log 2 (n + 2) := Nat.log_mono_right (by omega)
   have hW : C'.maxWeightBits + Nat.log 2 (n + 1) + 5 ≤
       7 * (n + 1) * (Nat.log 2 (n + 2) + 1) := by
-    have hL : 1 ≤ Nat.log 2 (n + 2) + 1 := Nat.le_add_left 1 _
-    have h1 : (n + 1) * (Nat.log 2 (n + 1) + 1) ≤ (n + 1) * (Nat.log 2 (n + 2) + 1) :=
-      Nat.mul_le_mul_left _ (by omega)
-    nlinarith
-  have htop_sz : C'.top.size = C.top.size := by
-    simp only [AccThrCircuit.size, size] at hs'
-    omega
-  refine ⟨D, hDe.trans (funext fun x => he' m x), ?_, ?_⟩
-  · rw [htop_sz, hs', hb'] at hDs
-    refine hDs.trans (Nat.add_le_add_right ?_ _)
-    have hsq : (C'.maxWeightBits + Nat.log 2 (n + 1) + 5) ^ 2 ≤
-        (7 * (n + 1) * (Nat.log 2 (n + 2) + 1)) ^ 2 := Nat.pow_le_pow_left hW 2
-    have hmul : 70 * (n + 1) * (C'.maxWeightBits + Nat.log 2 (n + 1) + 5) ^ 2 ≤
-        3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2 := by
-      calc 70 * (n + 1) * (C'.maxWeightBits + Nat.log 2 (n + 1) + 5) ^ 2
-          ≤ 70 * (n + 1) * (7 * (n + 1) * (Nat.log 2 (n + 2) + 1)) ^ 2 :=
-            Nat.mul_le_mul_left _ hsq
-        _ = 3430 * (n + 1) ^ 3 * (Nat.log 2 (n + 2) + 1) ^ 2 := by ring
-    exact Nat.mul_le_mul_left _ hmul
-  · rw [hs', hd'] at hDd
-    have hclog := Nat.clog_mono_right 2 hW
-    omega
+    have := maxWeightBits_le_of_weightBound C' hw' ht'
+    nlinarith [Nat.mul_le_mul_left (n + 1)
+      (Nat.add_le_add_right (Nat.log_mono_right (b := 2) (by omega : n + 1 ≤ n + 2)) 1)]
+  rw [show C'.top.size = C.top.size from by grind [AccThrCircuit.size, size], hs', hb'] at hDs
+  rw [hs', hd'] at hDd
+  exact ⟨D, hDe.trans (funext fun x => he' m x),
+    hDs.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _
+      ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hW 2)).trans_eq (by ring))) _),
+    hDd.trans (Nat.add_le_add_left (Nat.add_le_add_right
+      (Nat.add_le_add_left (Nat.mul_le_mul_left 2 (Nat.clog_mono_right 2 hW)) 9) _) _)⟩
 
 /-! ### Checked boundary and semantics witnesses -/
 
@@ -1037,11 +859,9 @@ private example :
 private example :
     let g : RealLTF 2 := ⟨![(-3 / 2 : ℝ), 5 / 2], 1⟩
     g.eval ![true, true] = true ∧ g.eval ![true, false] = false := by
-  constructor
-  · simp [RealLTF.eval, Fin.sum_univ_two]
-    norm_num
-  · simp [RealLTF.eval, Fin.sum_univ_two]
-    norm_num
+  simp only [RealLTF.eval, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_fin_one, ↓reduceIte, decide_eq_true_eq, decide_eq_false_iff_not]
+  norm_num
 
 /-- Concrete non-trivial `AccThrCircuit` (`MOD_2` over two negative-weight `IntLTF` gates):
 both accepting and rejecting inputs, `hardwirePrefix`, `orExpand` (accepting and rejecting),
@@ -1057,17 +877,12 @@ private example :
     (C.orExpand (k := 1)).eval 2 ![false] 0 = true ∧
     (C₀.orExpand (k := 1)).eval 2 ![false] 0 = false ∧
     AccThrCircuit.ofCode 2 1 (decAccThrCode.decode (encAccThrCode C.code)) = some C := by
-  refine ⟨by decide, by decide, by decide, ?_, ?_, ?_⟩
-  · exact (AccThrCircuit.eval_orExpand _ 2 ![false]).mpr ⟨![true], by decide⟩
-  · rw [Bool.eq_false_iff, ne_eq, AccThrCircuit.eval_orExpand]
-    rintro ⟨p, hp⟩
-    rcases Bool.eq_false_or_eq_true (p 0) with h0 | h0
-    · have hp' : p = ![true] := funext fun i => Subsingleton.elim i 0 ▸ h0
-      subst hp'
-      exact Bool.noConfusion (hp.symm.trans (by decide : _ = false))
-    · have hp' : p = ![false] := funext fun i => Subsingleton.elim i 0 ▸ h0
-      subst hp'
-      exact Bool.noConfusion (hp.symm.trans (by decide : _ = false))
-  · rw [decAccThrCode.decode_enc, AccThrCircuit.ofCode_code]
+  refine ⟨by decide, by decide, by decide,
+    (AccThrCircuit.eval_orExpand _ 2 ![false]).mpr ⟨![true], by decide⟩, ?_,
+    by rw [decAccThrCode.decode_enc, AccThrCircuit.ofCode_code]⟩
+  rw [Bool.eq_false_iff, ne_eq, AccThrCircuit.eval_orExpand]
+  rintro ⟨p, hp⟩
+  have hp' : p = ![p 0] := funext (Fin.cases rfl fun j => j.elim0)
+  cases h0 : p 0 <;> rw [hp', h0] at hp <;> exact absurd hp (by decide)
 
 end Cslib.Circuits.Boolean

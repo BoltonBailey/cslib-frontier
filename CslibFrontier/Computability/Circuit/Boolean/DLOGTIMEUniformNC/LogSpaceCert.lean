@@ -21,8 +21,6 @@ import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Logspace uniformity certificate for the shared power-of-2 `TCⁱ` / `ACⁱ[q]` compiler
@@ -85,97 +83,71 @@ private theorem rawLen_add_one_lt_two_pow_logSpaceParam
 
 private theorem inputs_add_size_le_rawLen (C : ∀ n, Circuit Unbounded.extSignature n 1) (n : ℕ) :
     n + (C n).size ≤ (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length := by
-  have hsz : (C n).size ≤
-      (encList (Circuit.encGate Unbounded.encExtOp) (C n).code.1).length := by
-    rw [← Circuit.length_code_fst]
-    exact length_le_length_encList (Circuit.encGate Unbounded.encExtOp) (C n).code.1
+  have hsz := Circuit.length_code_fst (C n) ▸
+    length_le_length_encList (Circuit.encGate Unbounded.encExtOp) (C n).code.1
   change n + (C n).size ≤
     (encProd encUnary (Circuit.encCode Unbounded.encExtOp) (n, (C n).code)).length
   enc_len [Circuit.encCode]
 
 private theorem inputs_add_size_le_two_pow_logSpaceParam
     (C : ∀ n, Circuit Unbounded.extSignature n 1) (n : ℕ) :
-    n + (C n).size ≤ 2 ^ logSpaceParam C n := by
-  have h1 := inputs_add_size_le_rawLen C n
-  have h2 := rawLen_add_one_lt_two_pow_logSpaceParam C n
-  omega
+    n + (C n).size ≤ 2 ^ logSpaceParam C n :=
+  (inputs_add_size_le_rawLen C n).trans
+    (Nat.lt_of_succ_lt (rawLen_add_one_lt_two_pow_logSpaceParam C n)).le
 
 /-- The source circuit size `(C n).size` is bounded by `2 ^ logSpaceParam C n`. -/
 theorem size_le_two_pow_logSpaceParam (C : ∀ n, Circuit Unbounded.extSignature n 1) (n : ℕ) :
-    (C n).size ≤ 2 ^ logSpaceParam C n := by
-  have := inputs_add_size_le_two_pow_logSpaceParam C n
-  omega
+    (C n).size ≤ 2 ^ logSpaceParam C n :=
+  (Nat.le_add_left _ n).trans (inputs_add_size_le_two_pow_logSpaceParam C n)
 
 private theorem fanInAtMost_two_pow_logSpaceParam
     (C : ∀ n, Circuit Unbounded.extSignature n 1) (n : ℕ) :
     (C n).FanInAtMost (2 ^ logSpaceParam C n) := by
   refine Program.fanInAtMost_iff.mpr fun g => ?_
-  have hmem : ((C n).program.lines g).code ∈ (C n).code.1 := by
-    change ((C n).program.lines g).code ∈ (C n).program.code
-    rw [Program.code_eq_ofFn_lines]
-    exact List.mem_ofFn.mpr ⟨g, rfl⟩
-  have hrow := length_le_encList_of_mem (Circuit.encGate Unbounded.encExtOp) hmem
-  have hgate : ((C n).program.lines g).code.2.length ≤
+  have h1 := length_le_length_encList encNat ((C n).program.lines g).code.2
+  have h2 := length_le_encList_of_mem (Circuit.encGate Unbounded.encExtOp)
+    (show ((C n).program.lines g).code ∈ (C n).code.1 by
+      rw [Circuit.code, Program.code_eq_ofFn_lines]
+      exact List.mem_ofFn.mpr ⟨g, rfl⟩)
+  have h3 : ((C n).program.lines g).code.2.length ≤
       (Circuit.encGate Unbounded.encExtOp ((C n).program.lines g).code).length := by
-    have hwires := length_le_length_encList encNat ((C n).program.lines g).code.2
     enc_len [Circuit.encGate]
-  have hraw : (encList (Circuit.encGate Unbounded.encExtOp) (C n).code.1).length ≤
-      (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length := by
-    change _ ≤ (encProd encUnary (Circuit.encCode Unbounded.encExtOp) (n, (C n).code)).length
+  have h4 : (encList (Circuit.encGate Unbounded.encExtOp) (C n).code.1).length ≤
+      (encProd encUnary (Circuit.encCode Unbounded.encExtOp) (n, (C n).code)).length := by
     enc_len [Circuit.encCode]
-  have hlt := rawLen_add_one_lt_two_pow_logSpaceParam C n
   change Unbounded.extSignature.Arity ((C n).program.lines g).op ≤ _
   rw [← Line.length_code_snd]
-  omega
+  exact (h3.trans (h2.trans h4)).trans
+    (Nat.lt_of_succ_lt (rawLen_add_one_lt_two_pow_logSpaceParam C n)).le
 
 /-! ### Part 2: Logspace uniformity of `compiledCircuit` via `blockGatePow_inSpace` -/
-
-private theorem two_pow_max_three_size (m : ℕ) : max 8 (2 ^ m.size) = 2 ^ max 3 m.size :=
-  (Monotone.map_max (f := (2 ^ ·)) (fun _ _ h => Nat.pow_le_pow_right two_pos h) (a := 3)
-    (b := m.size)).symm
-
-private theorem two_pow_max_three_size_le (m : ℕ) : 2 ^ max 3 m.size ≤ 8 * (m + 1) := by
-  by_cases h : m.size ≤ 3
-  · rw [max_eq_left h]
-    have h8 : (2 ^ 3 : ℕ) = 8 := by decide
-    omega
-  · rw [max_eq_right (by omega : 3 ≤ m.size)]
-    have hle : 2 ^ (m.size - 1) ≤ m :=
-      Nat.not_lt.mp (by rw [← Nat.size_le]; omega)
-    have hpow : 2 ^ m.size = 2 * 2 ^ (m.size - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel (by omega)]
-    omega
 
 private theorem length_encNat_le_of_le_raw1 (C : ∀ n, Circuit Unbounded.extSignature n 1)
     {A e n m : ℕ}
     (hraw1 : (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1 ≤ (A + 1) * (n + 1) ^ e)
     (hm : m ≤ (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1) :
-    (encNat m).length ≤ ((A + 1).size + 2 * e + 1) * (Nat.log2 (encUnary n).length + 1) := by
-  have hsz : (encNat m).length ≤
-      (encNat ((Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1)).length := by
-    simp only [length_encNat_eq_size]
-    exact Nat.size_le_size hm
-  exact hsz.trans (by
-    simpa only [encUnary_apply, List.length_replicate] using length_encNat_le_of_le_mul_pow hraw1)
+    (encNat m).length ≤ ((A + 1).size + 2 * e + 1) * (Nat.log2 (encUnary n).length + 1) :=
+  (by simpa only [length_encNat_eq_size] using Nat.size_le_size hm :
+      (encNat m).length ≤ (encNat ((Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1)).length).trans
+    (by
+      simpa only [encUnary_apply, List.length_replicate] using length_encNat_le_of_le_mul_pow hraw1)
 
-private theorem opToKind_eq (op : Unbounded.ExtOp) :
-    (if op.toNat = 0 then 0 else (op.toNat - 1) % 3 + 1) = (TC0GateKind.ofExtOp op).toNat := by
-  cases op with
-  | ac a =>
-    cases a with
-    | not => rfl
-    | and m => simp [Unbounded.ExtOp.toNat, TC0GateKind.ofExtOp, TC0GateKind.toNat]
-    | or m => simp [Unbounded.ExtOp.toNat, TC0GateKind.ofExtOp, TC0GateKind.toNat]
-  | gate m => simp [Unbounded.ExtOp.toNat, TC0GateKind.ofExtOp, TC0GateKind.toNat]
+private theorem exists_rawLen_add_one_poly (C : ∀ n, Circuit Unbounded.extSignature n 1)
+    (hgen : ComputableInLogSpace
+      (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
+      encUnary (Unbounded.encExtCircuit 1)) :
+    ∃ A e, ∀ n, (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1 ≤ (A + 1) * (n + 1) ^ e := by
+  obtain ⟨A, e, hlen⟩ := hgen.polyBounded_length.exists_le
+  refine ⟨A, e, fun n => ?_⟩
+  have h1 : (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length ≤ A * (n + 1) ^ e := by
+    simpa only [encUnary_apply, List.length_replicate] using hlen n
+  nlinarith [Nat.one_le_pow e (n + 1) (Nat.succ_pos n)]
 
 private theorem getD_code_fst {n : ℕ} (C : Circuit Unbounded.extSignature n 1) (g : ℕ) :
     C.code.1[g]?.getD (.ac .not, []) =
       if hg : g < C.size then (C.program.lines ⟨g, hg⟩).code else (.ac .not, []) := by
-  split_ifs with hg
-  · have hg' : g < C.code.1.length := Circuit.length_code_fst C ▸ hg
-    rw [List.getElem?_eq_getElem hg', Option.getD_some]
-    simp only [Circuit.code, Program.code_eq_ofFn_lines, List.getElem_ofFn]
-  · rw [List.getElem?_eq_none (by rw [Circuit.length_code_fst]; omega), Option.getD_none]
+  by_cases hg : g < C.size <;>
+    simp [Circuit.code, Program.code_eq_ofFn_lines, hg]
 
 private theorem getElem?_code_wires {n : ℕ} (C : Circuit Unbounded.extSignature n 1) (g j : ℕ) :
     (C.code.1[g]?.getD (.ac .not, [])).2[j]? =
@@ -185,14 +157,7 @@ private theorem getElem?_code_wires {n : ℕ} (C : Circuit Unbounded.extSignatur
         else none
       else none := by
   rw [getD_code_fst]
-  split_ifs with hg hj
-  · have hj' : j < (List.ofFn fun i => ((C.program.lines ⟨g, hg⟩).wires i).toNat).length := by
-      simpa only [List.length_ofFn] using hj
-    simp only [Line.code, List.getElem?_eq_getElem hj', List.getElem_ofFn]
-  · have hj' : (List.ofFn fun i => ((C.program.lines ⟨g, hg⟩).wires i).toNat).length ≤ j := by
-      simpa only [List.length_ofFn] using Nat.le_of_not_lt hj
-    simp only [Line.code, List.getElem?_eq_none hj']
-  · rfl
+  split_ifs <;> simp [Line.code, *]
 
 private theorem sourceKind_eq_code {n : ℕ} (C : Circuit Unbounded.extSignature n 1) (g : ℕ) :
     sourceKind C g =
@@ -201,7 +166,11 @@ private theorem sourceKind_eq_code {n : ℕ} (C : Circuit Unbounded.extSignature
   dsimp only [sourceKind]
   rw [getD_code_fst]
   by_cases hg : g < C.size
-  · rw [dite_eq_left hg, dite_eq_left hg, Line.code, opToKind_eq]
+  · rw [dite_eq_left hg, dite_eq_left hg, Line.code]
+    exact (show ∀ op : Unbounded.ExtOp, (TC0GateKind.ofExtOp op).toNat =
+        if op.toNat = 0 then 0 else (op.toNat - 1) % 3 + 1 by
+      rintro ((_ | _ | _) | _) <;>
+        simp [Unbounded.ExtOp.toNat, TC0GateKind.ofExtOp, TC0GateKind.toNat]) _
   · rw [dite_eq_right hg, dite_eq_right hg]
     rfl
 
@@ -217,13 +186,12 @@ private theorem sourceHasEdge_eq_code {n : ℕ} (C : Circuit Unbounded.extSignat
 private theorem rAndPow_inSpace :
     ComputableInSpaceWithOutput (fun m : ℕ => (max 3 m.size, 2 ^ max 3 m.size))
       encNat (encProd encNat encNat) fun m => (encNat m).length := by
-  have hsz : ComputableInSpaceWithOutput Nat.size encNat encNat fun m => (encNat m).length :=
-    natSize
-  have hpow := budget_twoPow hsz (.of_le fun m => by simp only [length_encNat_eq_size, le_rfl])
+  have hpow := budget_twoPow natSize (.of_le fun _ => by simp only [length_encNat_eq_size, le_rfl])
   refine (show ComputableInSpaceWithOutput
       (fun m : ℕ => (if 3 < m.size then m.size else 3, if 8 < 2 ^ m.size then 2 ^ m.size else 8))
       encNat (encProd encNat encNat) fun m => (encNat m).length by space).of_enc_eq fun m => ?_
-  rw [← two_pow_max_three_size]
+  rw [show 2 ^ max 3 m.size = max 8 (2 ^ m.size) from
+    Monotone.map_max (f := (2 ^ ·)) (fun _ _ h => Nat.pow_le_pow_right two_pos h)]
   congr 1
   ext <;> simp only [max_def] <;> split_ifs <;> omega
 
@@ -253,38 +221,6 @@ private def geomOutOf (mode : ExtGateMode) (p : (ℕ × ℕ) × (ℕ × ℕ)) : 
   let idx0 := loc % stPow % p2
   ⟨n, r, powR, g, loc, idx0 / powR, idx0 % powR⟩
 
-private theorem geomOutOf_inSpace (mode : ExtGateMode) :
-    ComputableInSpaceWithOutput (geomOutOf mode)
-      (encProd (encProd encNat encNat) (encProd encNat encNat)) encGeomOut
-      fun p => (encProd (encProd encNat encNat) (encProd encNat encNat) p).length := by
-  space [geomOutOf, stagePow]
-
-private theorem opNatToKind_inSpace :
-    ComputableInSpaceWithOutput (fun k : ℕ => if k = 0 then 0 else (k - 1) % 3 + 1)
-      encNat encNat fun k => (encNat k).length := by
-  space
-
-private theorem optEqNat_inSpace :
-    ComputableInSpaceWithOutput (fun p : Option ℕ × ℕ => p.1.isSome && decide (p.1.getD 0 = p.2))
-      (encProd (encOption encNat) encNat) encBool
-      fun p => (encProd (encOption encNat) encNat p).length := by
-  space
-
-private theorem blockGateFromParts_inSpace (mode : ExtGateMode) :
-    ComputableInSpaceWithOutput (fun p : GeomOut × (ℕ × Bool) =>
-        blockGatePow mode p.1.n p.1.r p.1.powR p.1.g p.2.1 p.2.2 p.1.loc)
-      (encProd encGeomOut (encProd encNat encBool)) encGate
-      fun p => (encProd encGeomOut (encProd encNat encBool) p).length :=
-  blockGatePow_inSpace mode (by space) (by space) (by space) (by space) (by space) (by space)
-    (by space)
-
-private theorem mapWirePow_out_inSpace (mode : ExtGateMode) :
-    ComputableInSpaceWithOutput
-      (fun p : (ℕ × (ℕ × ℕ)) × ℕ => mapWirePow mode p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat
-      fun p => (encProd (encProd encNat (encProd encNat encNat)) encNat p).length := by
-  space [mapWirePow, stagePow]
-
 private theorem rPow_logSpace (C : ∀ n, Circuit Unbounded.extSignature n 1)
     (hgen : ComputableInLogSpace
       (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
@@ -295,42 +231,37 @@ private theorem rPow_logSpace (C : ∀ n, Circuit Unbounded.extSignature n 1)
       K * (Nat.log2 (encUnary n).length + 1)) ∧
     (∃ A e, ∀ n, (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1 ≤ (A + 1) * (n + 1) ^ e ∧
       2 ^ logSpaceParam C n ≤ 16 * (A + 1) * (n + 1) ^ e) := by
-  obtain ⟨A, e, hlen_raw⟩ := hgen.polyBounded_length.exists_le
-  have hraw1_poly (n : ℕ) :
-      (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1 ≤ (A + 1) * (n + 1) ^ e := by
-    have hpos : 1 ≤ (n + 1) ^ e := Nat.one_le_pow e (n + 1) (Nat.succ_pos n)
-    have h1 : (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length ≤ A * (n + 1) ^ e := by
-      simpa only [encUnary_apply, List.length_replicate] using hlen_raw n
-    nlinarith
+  obtain ⟨A, e, hraw1_poly⟩ := exists_rawLen_add_one_poly C hgen
   have hpowR_poly (n : ℕ) : 2 ^ logSpaceParam C n ≤ 16 * (A + 1) * (n + 1) ^ e := by
-    have h1 := two_pow_max_three_size_le ((Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1)
-    have h2 := hraw1_poly n
-    have hpos : 1 ≤ (n + 1) ^ e := Nat.one_le_pow e (n + 1) (Nat.succ_pos n)
-    dsimp only [logSpaceParam]
+    set m := (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1
+    have hms : 0 < m.size := Nat.size_pos.2 (Nat.succ_pos _)
+    have hpred : 2 ^ (m.size - 1) ≤ m :=
+      Nat.not_lt.mp (mt Nat.size_le.2 (Nat.not_le.2 (Nat.sub_lt hms Nat.one_pos)))
+    have h1 : 2 ^ m.size ≤ 2 * m := by
+      rw [show 2 ^ m.size = 2 * 2 ^ (m.size - 1) by rw [← pow_succ', Nat.sub_add_cancel hms]]
+      omega
+    have h2 : 2 ^ logSpaceParam C n ≤ 8 * m :=
+      ((Monotone.map_max (f := (2 ^ ·)) (fun _ _ h => Nat.pow_le_pow_right two_pos h)).trans_le
+        (max_le_max_left 8 h1)).trans (max_le (by omega) (by omega))
+    have h3 : m ≤ (A + 1) * (n + 1) ^ e := hraw1_poly n
     nlinarith
   have hraw1_log_len : ∃ K, ∀ n,
       (encNat ((Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1)).length ≤
         K * (Nat.log2 (encUnary n).length + 1) :=
     ⟨(A + 1).size + 2 * e + 1, fun n => length_encNat_le_of_le_raw1 C (hraw1_poly n) le_rfl⟩
-  have hraw1_un : ComputableInLogSpace
-      (fun n => (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1) encUnary encUnary := by
-    have hraw_len := ComputableInLogSpace.bitsLength.comp hgen.encoding_comp
-    have h1 : ComputableInLogSpace (fun _ : ℕ => 1) encUnary encUnary := by logspace
-    exact (ComputableInLogSpace.unaryAdd hraw_len h1).congr_fun fun _ => rfl
   have hraw1_bin : ComputableInLogSpace
       (fun n => (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1) encUnary encNat :=
-    hraw1_un.unaryToBinary
-  have hrPow_ls : ComputableInLogSpace
-      (fun n => (logSpaceParam C n, 2 ^ logSpaceParam C n)) encUnary (encProd encNat encNat) :=
-    (comp_logSpace_of_length_log hraw1_bin hraw1_log_len rAndPow_inSpace).congr_fun fun _ => rfl
-  have hrPow_len : ∃ K, ∀ n,
-      (encProd encNat encNat (logSpaceParam C n, 2 ^ logSpaceParam C n)).length ≤
-        K * (Nat.log2 (encUnary n).length + 1) := by
-    obtain ⟨K, hK⟩ := length_log_of_inSpace
-      (f := fun n => (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1)
-      hraw1_log_len rAndPow_inSpace
-    exact ⟨K, fun n => by dsimp only [logSpaceParam]; exact hK n⟩
-  exact ⟨hrPow_ls, hrPow_len, ⟨A, e, fun n => ⟨hraw1_poly n, hpowR_poly n⟩⟩⟩
+    ((ComputableInLogSpace.unaryAdd (ComputableInLogSpace.bitsLength.comp hgen.encoding_comp)
+      (by logspace)).congr_fun fun _ => rfl).unaryToBinary
+  obtain ⟨K, hK⟩ := length_log_of_inSpace
+    (f := fun n => (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1)
+    hraw1_log_len rAndPow_inSpace
+  exact ⟨(comp_logSpace_of_length_log hraw1_bin hraw1_log_len rAndPow_inSpace).congr_fun
+      fun _ => rfl,
+    ⟨K, fun n => by
+      dsimp only [logSpaceParam]
+      exact hK n⟩,
+    ⟨A, e, fun n => ⟨hraw1_poly n, hpowR_poly n⟩⟩⟩
 
 private theorem totalGates_logSpace (mode : ExtGateMode)
     (C : ∀ n, Circuit Unbounded.extSignature n 1)
@@ -341,30 +272,17 @@ private theorem totalGates_logSpace (mode : ExtGateMode)
         K * (Nat.log2 (encUnary n).length + 1))
     {A e : ℕ} (hpowR_poly : ∀ n, 2 ^ logSpaceParam C n ≤ 16 * (A + 1) * (n + 1) ^ e) :
     ComputableInLogSpace (fun n => totalGates mode (logSpaceParam C n)) encUnary encUnary := by
-  have htotal_inSpace : ComputableInSpaceWithOutput
-      (fun q : ℕ × ℕ => q.2 * (4 * stagePow mode q.2))
-      (encProd encNat encNat) encNat fun q => (encProd encNat encNat q).length := by
-    space [stagePow]
-  have htotal_bin : ComputableInLogSpace
-      (fun n => totalGates mode (logSpaceParam C n)) encUnary encNat :=
-    (comp_logSpace_of_length_log hrPow hrPow_len htotal_inSpace).congr_fun fun _ => rfl
-  let B := (16 * (A + 1)) ^ 4 * (4 * 2 ^ (7 + mode.qPad))
-  refine htotal_bin.toUnary_of_polyBounded
-    ⟨fun x => B * (x + 1) ^ (4 * e), by fun_prop, fun n => ?_⟩
+  refine ((comp_logSpace_of_length_log hrPow hrPow_len (by space [stagePow] :
+      ComputableInSpaceWithOutput (fun q : ℕ × ℕ => q.2 * (4 * stagePow mode q.2)) _ _ _)).congr_fun
+      fun _ => rfl).toUnary_of_polyBounded
+    ⟨fun x => (16 * (A + 1)) ^ 4 * (4 * 2 ^ (7 + mode.qPad)) * (x + 1) ^ (4 * e),
+      by fun_prop, fun n => ?_⟩
   dsimp only [totalGates, stagePow]
   rw [encUnary_apply, List.length_replicate]
-  have h4 : (2 ^ logSpaceParam C n) ^ 4 ≤ (16 * (A + 1) * (n + 1) ^ e) ^ 4 :=
-    Nat.pow_le_pow_left (hpowR_poly n) 4
-  have hlhs : 2 ^ logSpaceParam C n *
-      (4 * (2 ^ logSpaceParam C n * 2 ^ logSpaceParam C n * 2 ^ logSpaceParam C n *
-        2 ^ (7 + mode.qPad))) = (2 ^ logSpaceParam C n) ^ 4 * (4 * 2 ^ (7 + mode.qPad)) := by
-    ring
-  have hrhs : (16 * (A + 1) * (n + 1) ^ e) ^ 4 * (4 * 2 ^ (7 + mode.qPad)) =
-      B * (n + 1) ^ (4 * e) := by
-    dsimp only [B]
-    ring
-  rw [hlhs, ← hrhs]
-  exact Nat.mul_le_mul_right _ h4
+  calc _ = (2 ^ logSpaceParam C n) ^ 4 * (4 * 2 ^ (7 + mode.qPad)) := by ring
+    _ ≤ (16 * (A + 1) * (n + 1) ^ e) ^ 4 * (4 * 2 ^ (7 + mode.qPad)) :=
+      Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (hpowR_poly n) 4)
+    _ = _ := by ring
 
 private theorem geomFn_logSpace (mode : ExtGateMode)
     (C : ∀ n, Circuit Unbounded.extSignature n 1)
@@ -379,35 +297,32 @@ private theorem geomFn_logSpace (mode : ExtGateMode)
     (∃ K, ∀ p, (encGeomOut (geomFn p)).length ≤
       K * (Nat.log2 (encProd encUnary encUnary p).length + 1)) := by
   intro geomFn
-  let encP : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
-  have hp1_bin : ComputableInLogSpace (fun p : ℕ × ℕ => p.1) encP encNat :=
-    (show ComputableInLogSpace (fun p : ℕ × ℕ => p.1) encP encUnary by logspace).unaryToBinary
-  have hp2_bin : ComputableInLogSpace (fun p : ℕ × ℕ => p.2) encP encNat :=
-    (show ComputableInLogSpace (fun p : ℕ × ℕ => p.2) encP encUnary by logspace).unaryToBinary
-  have hcore_p : ComputableInLogSpace
-      (fun p : ℕ × ℕ => ((p.1, p.2), (logSpaceParam C p.1, 2 ^ logSpaceParam C p.1)))
-      encP (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
-    logspace
+  let encP := encProd encUnary encUnary
+  let encCore := encProd (encProd encNat encNat) (encProd encNat encNat)
+  have hp1_bin := (ComputableInLogSpace.fst encUnary encUnary).unaryToBinary
+  have hp2_bin := (ComputableInLogSpace.snd encUnary encUnary).unaryToBinary
   have hcore_len : ∃ K, ∀ p : ℕ × ℕ,
-      (encProd (encProd encNat encNat) (encProd encNat encNat)
-        ((p.1, p.2), (logSpaceParam C p.1, 2 ^ logSpaceParam C p.1))).length ≤
+      (encCore ((p.1, p.2), (logSpaceParam C p.1, 2 ^ logSpaceParam C p.1))).length ≤
         K * (Nat.log2 (encP p).length + 1) := by
     obtain ⟨Kr, hKr⟩ := hrPow_len
     refine ⟨9 + Kr, fun p => ?_⟩
     have hfst := length_le_encProd_left encUnary encUnary p
-    have hsnd := length_le_encProd_right encUnary encUnary p
     have hlog1 : Nat.log2 (encUnary p.1).length ≤ Nat.log2 (encP p).length := Nat.log2_mono_le hfst
     have hnL : (encNat p.1).length ≤ Nat.log2 (encP p).length + 1 :=
       length_encNat_le_log2 (by simpa only [encUnary_apply, List.length_replicate] using hfst)
     have hiL : (encNat p.2).length ≤ Nat.log2 (encP p).length + 1 :=
-      length_encNat_le_log2 (by simpa only [encUnary_apply, List.length_replicate] using hsnd)
+      length_encNat_le_log2 (by
+        simpa only [encUnary_apply, List.length_replicate] using
+          length_le_encProd_right encUnary encUnary p)
     have hrL := (hKr p.1).trans (Nat.mul_le_mul_left Kr (Nat.succ_le_succ hlog1))
-    simp only [length_encProd] at hrL ⊢
+    simp only [encCore, length_encProd] at hrL ⊢
     nlinarith
-  exact ⟨comp_logSpace_of_length_log hcore_p hcore_len (geomOutOf_inSpace mode),
+  have hin : ComputableInSpaceWithOutput (geomOutOf mode) encCore encGeomOut
+      (fun x => (encCore x).length) := by space [geomOutOf, stagePow]
+  exact ⟨comp_logSpace_of_length_log (by logspace) hcore_len hin,
     length_log_of_inSpace
       (f := fun p : ℕ × ℕ => ((p.1, p.2), (logSpaceParam C p.1, 2 ^ logSpaceParam C p.1)))
-      hcore_len (geomOutOf_inSpace mode)⟩
+      hcore_len hin⟩
 
 private theorem wireOpt_length_log (C : ∀ n, Circuit Unbounded.extSignature n 1)
     {A e : ℕ}
@@ -416,25 +331,21 @@ private theorem wireOpt_length_log (C : ∀ n, Circuit Unbounded.extSignature n 
     ∃ K, ∀ p : ℕ × ℕ,
       (encOption encNat (((C p.1).code.1[gFn p]?.getD (.ac .not, [])).2[jFn p]?)).length ≤
         K * (Nat.log2 (encProd encUnary encUnary p).length + 1) := by
-  let encP : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
   let Kw := (A + 1).size + 2 * e + 1
   refine ⟨Kw + 2, fun p => ?_⟩
-  have hlog1 : Nat.log2 (encUnary p.1).length ≤ Nat.log2 (encP p).length :=
-    Nat.log2_mono_le (length_le_encProd_left encUnary encUnary p)
   rw [getElem?_code_wires]
   split_ifs with hg hj
   · have hw_le : (((C p.1).program.lines ⟨gFn p, hg⟩).wires ⟨jFn p, hj⟩).toNat ≤
         (Unbounded.encExtCircuit 1 ⟨p.1, C p.1⟩).length + 1 := by
-      have h1 := (((C p.1).program.lines ⟨gFn p, hg⟩).wires ⟨jFn p, hj⟩).toNat_lt
-      have h2 := inputs_add_size_le_rawLen C p.1
+      have := (((C p.1).program.lines ⟨gFn p, hg⟩).wires ⟨jFn p, hj⟩).toNat_lt
+      have := inputs_add_size_le_rawLen C p.1
       omega
     have hsz := (length_encNat_le_of_le_raw1 C (hraw1_poly p.1) hw_le).trans
-      (Nat.mul_le_mul_left Kw (Nat.succ_le_succ hlog1))
+      (Nat.mul_le_mul_left Kw (Nat.succ_le_succ
+        (Nat.log2_mono_le (length_le_encProd_left encUnary encUnary p))))
     simp only [encOption_some, List.length_cons]
     nlinarith
-  all_goals
-    simp only [encOption_none, List.length_nil]
-    exact Nat.zero_le _
+  all_goals simp [encOption_none]
 
 private theorem gateFn_parts_length_log (mode : ExtGateMode)
     (C : ∀ n, Circuit Unbounded.extSignature n 1)
@@ -458,8 +369,7 @@ private theorem gateFn_parts_length_log (mode : ExtGateMode)
     split_ifs with hg
     · cases TC0GateKind.ofExtOp ((C p.1).program.lines ⟨(geomFn p).g, hg⟩).op <;> decide
     · omega
-  have hkg : (encGeomOut (geomFn p)).length ≤
-      Kg * (Nat.log2 (encProd encUnary encUnary p).length + 1) := hKg p
+  have hkg := hKg p
   simp only [length_encProd, encBool_apply, List.length_singleton] at hkg ⊢
   nlinarith
 
@@ -469,14 +379,10 @@ private theorem extCircuitCode_logSpace
       (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
       encUnary (Unbounded.encExtCircuit 1)) :
     ComputableInLogSpace (fun n => (C n).code) encUnary
-      (encProd (encList (Circuit.encGate Unbounded.encExtOp)) (encList encNat)) := by
-  have hunpack : ComputableInLogSpace
-      (fun c : Σ n, Circuit Unbounded.extSignature n 1 => (c.1, c.2.code))
-      (Unbounded.encExtCircuit 1)
-      (encProd encUnary
-        (encProd (encList (Circuit.encGate Unbounded.encExtOp)) (encList encNat))) :=
-    ComputableInLogSpace.of_eq fun _ => rfl
-  exact ComputableInLogSpace.snd' (hunpack.comp hgen)
+      (encProd (encList (Circuit.encGate Unbounded.encExtOp)) (encList encNat)) :=
+  ComputableInLogSpace.snd' ((ComputableInLogSpace.of_eq
+    (f := fun c : Σ n, Circuit Unbounded.extSignature n 1 => (c.1, c.2.code))
+    (encIn := Unbounded.encExtCircuit 1) fun _ => rfl).comp hgen)
 
 private theorem geomProj_logSpace {geomFn : ℕ × ℕ → GeomOut} {proj : GeomOut → ℕ}
     (hgeom : ComputableInLogSpace geomFn (encProd encUnary encUnary) encGeomOut)
@@ -521,73 +427,51 @@ private theorem gateFn_logSpace (mode : ExtGateMode)
   obtain ⟨hj_bin, _⟩ := geomProj_logSpace hgeom_p hgeom_p_len (by space) (proj := GeomOut.j)
   obtain ⟨hv_bin, hv_len⟩ := geomProj_logSpace hgeom_p hgeom_p_len (by space) (proj := GeomOut.v)
   have hg_un : ComputableInLogSpace (fun p => (geomFn p).g) encP encUnary :=
-    hg_bin.toUnary_of_polyBounded ⟨fun x => x + 1, by fun_prop, fun p => by
-      have hp2 : p.2 ≤ (encP p).length := by
+    hg_bin.toUnary_of_polyBounded ⟨fun x => x + 1, by fun_prop, fun p =>
+      (Nat.div_le_self p.2 _).trans (Nat.le_succ_of_le (by
         simpa only [encUnary_apply, List.length_replicate] using
-          length_le_encProd_right encUnary encUnary p
-      exact (Nat.div_le_self p.2 _).trans (Nat.le_succ_of_le hp2)⟩
+          length_le_encProd_right encUnary encUnary p))⟩
   have hj_un : ComputableInLogSpace (fun p => (geomFn p).j) encP encUnary :=
-    hj_bin.toUnary_of_polyBounded ⟨fun x => 16 * (A + 1) * (x + 1) ^ e, by fun_prop, fun p => by
-      have hpos : 0 < 2 ^ logSpaceParam C p.1 := Nat.two_pow_pos _
-      have hj_lt : (geomFn p).j < 2 ^ logSpaceParam C p.1 :=
-        (Nat.div_lt_iff_lt_mul hpos).mpr (Nat.mod_lt _ (Nat.mul_pos hpos hpos))
-      have hp1 : p.1 ≤ (encP p).length := by
-        simpa only [encUnary_apply, List.length_replicate] using
-          length_le_encProd_left encUnary encUnary p
-      exact (hj_lt.le.trans (hbounds p.1).2).trans
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.succ_le_succ hp1) e))⟩
-  have hcode_n := extCircuitCode_logSpace C hgen
-  have hgates_n : ComputableInLogSpace (fun n => (C n).code.1) encUnary
-      (encList (Circuit.encGate Unbounded.encExtOp)) := by
-    logspace
-  have hgates_p : ComputableInLogSpace (fun p : ℕ × ℕ => (C p.1).code.1) encP
-      (encList (Circuit.encGate Unbounded.encExtOp)) := by
-    logspace
-  have hgate_p : ComputableInLogSpace
-      (fun p => (C p.1).code.1[(geomFn p).g]?.getD (.ac .not, [])) encP
-      (Circuit.encGate Unbounded.encExtOp) := by
-    have hopt := ComputableInLogSpace.getElem?' hgates_p hg_un
-    have hgetD := ComputableInLogSpace.optionGetD
-      (encOut := Circuit.encGate Unbounded.encExtOp)
-      ((Unbounded.ExtOp.ac .not, []) : Unbounded.ExtOp × List ℕ)
-    logspace
-  have hopNat_un : ComputableInLogSpace
-      (fun p => ((C p.1).code.1[(geomFn p).g]?.getD (.ac .not, [])).1.toNat) encP encUnary := by
-    have hfst : ComputableInLogSpace
-        (fun p => ((C p.1).code.1[(geomFn p).g]?.getD (.ac .not, [])).1)
-        encP Unbounded.encExtOp := by
-      logspace
-    have htoNat : ComputableInLogSpace Unbounded.ExtOp.toNat Unbounded.encExtOp encUnary :=
-      ComputableInLogSpace.of_eq fun _ => rfl
-    logspace
+    hj_bin.toUnary_of_polyBounded ⟨fun x => 16 * (A + 1) * (x + 1) ^ e, by fun_prop, fun p =>
+      ((Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr
+        (Nat.mod_lt _ (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)))).le.trans
+        ((hbounds p.1).2.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+          (Nat.succ_le_succ (by simpa only [encUnary_apply, List.length_replicate] using
+            length_le_encProd_left encUnary encUnary p)) e)))⟩
+  have hgate_p := (ComputableInLogSpace.optionGetD (encOut := Circuit.encGate Unbounded.encExtOp)
+    ((Unbounded.ExtOp.ac .not, []) : Unbounded.ExtOp × List ℕ)).comp
+    (ComputableInLogSpace.getElem?'
+      ((ComputableInLogSpace.fst' (extCircuitCode_logSpace C hgen)).comp
+        (ComputableInLogSpace.fst encUnary encUnary)) hg_un)
+  have hopNat_un := (ComputableInLogSpace.of_eq (f := Unbounded.ExtOp.toNat)
+    (encIn := Unbounded.encExtOp) (encMid := encUnary) fun _ => rfl).comp
+    (ComputableInLogSpace.fst' hgate_p)
   obtain ⟨_, Kk, _, hKk⟩ := hopNat_un.unaryToBinary_inSpace
   have hkind_p : ComputableInLogSpace (fun p => sourceKind (C p.1) (geomFn p).g) encP encNat :=
-    (comp_logSpace_of_length_log hopNat_un.unaryToBinary ⟨Kk, hKk⟩
-      opNatToKind_inSpace).congr_fun fun p => sourceKind_eq_code (C p.1) (geomFn p).g
-  have hwires_p : ComputableInLogSpace
-      (fun p => ((C p.1).code.1[(geomFn p).g]?.getD (.ac .not, [])).2) encP (encList encNat) := by
-    logspace
-  have hwireOpt_p := ComputableInLogSpace.getElem?' hwires_p hj_un
-  have hwirePair_len : ∃ K, ∀ p,
-      (encProd (encOption encNat) encNat
-        (((C p.1).code.1[(geomFn p).g]?.getD (.ac .not, [])).2[(geomFn p).j]?,
-          (geomFn p).v)).length ≤ K * (Nat.log2 (encP p).length + 1) := by
-    obtain ⟨K1, hK1⟩ := wireOpt_length_log C (fun n => (hbounds n).1)
-      (fun p => (geomFn p).g) (fun p => (geomFn p).j)
-    obtain ⟨K2, hK2⟩ := hv_len
-    refine ⟨2 * K1 + K2 + 1, fun p => ?_⟩
-    simp only [length_encProd]
-    have h1 := hK1 p
-    have h2 := hK2 p
-    nlinarith
+    (comp_logSpace_of_length_log hopNat_un.unaryToBinary ⟨Kk, hKk⟩ (by space :
+      ComputableInSpaceWithOutput
+        (fun k : ℕ => if k = 0 then 0 else (k - 1) % 3 + 1) _ _ _)).congr_fun
+      fun p => sourceKind_eq_code (C p.1) (geomFn p).g
+  have hwireOpt_p := ComputableInLogSpace.getElem?' (ComputableInLogSpace.snd' hgate_p) hj_un
+  obtain ⟨K1, hK1⟩ := wireOpt_length_log C (fun n => (hbounds n).1)
+    (fun p => (geomFn p).g) (fun p => (geomFn p).j)
+  obtain ⟨K2, hK2⟩ := hv_len
   have hedge_p : ComputableInLogSpace
       (fun p => sourceHasEdge (C p.1) (geomFn p).g (geomFn p).j (geomFn p).v) encP encBool :=
-    (comp_logSpace_of_length_log (by logspace) hwirePair_len
-      optEqNat_inSpace).congr_fun fun p =>
-      sourceHasEdge_eq_code (C p.1) (geomFn p).g (geomFn p).j (geomFn p).v
-  have hparts_len := gateFn_parts_length_log mode C hgeom_p_len
-  exact (comp_logSpace_of_length_log (by logspace)
-    hparts_len (blockGateFromParts_inSpace mode)).congr_fun fun _ => rfl
+    (comp_logSpace_of_length_log (ComputableInLogSpace.pair hwireOpt_p hv_bin)
+      ⟨2 * K1 + K2 + 1, fun p => by
+        rw [length_encProd]
+        dsimp only [Function.comp_apply]
+        nlinarith [hK1 p, hK2 p]⟩
+      (by space : ComputableInSpaceWithOutput
+        (fun p : Option ℕ × ℕ => p.1.isSome && decide (p.1.getD 0 = p.2))
+        (encProd (encOption encNat) encNat) _ _)).congr_fun
+      fun p => sourceHasEdge_eq_code (C p.1) (geomFn p).g (geomFn p).j (geomFn p).v
+  exact (comp_logSpace_of_length_log (by logspace) (gateFn_parts_length_log mode C hgeom_p_len)
+    (blockGatePow_inSpace mode (by space) (by space) (by space) (by space) (by space) (by space)
+      (by space) : ComputableInSpaceWithOutput (fun p : GeomOut × (ℕ × Bool) =>
+        blockGatePow mode p.1.n p.1.r p.1.powR p.1.g p.2.1 p.2.2 p.1.loc) _ _ _)).congr_fun
+    fun _ => rfl
 
 private theorem outWire_logSpace (mode : ExtGateMode)
     (C : ∀ n, Circuit Unbounded.extSignature n 1)
@@ -605,42 +489,30 @@ private theorem outWire_logSpace (mode : ExtGateMode)
       (fun n => [mapWirePow mode n (logSpaceParam C n) (2 ^ logSpaceParam C n)
         ((C n).outputs 0).toNat])
       encUnary (encList encNat) := by
-  have hout0 : ComputableInLogSpace (fun n => ((C n).outputs 0).toNat) encUnary encNat := by
-    have hcode_n := extCircuitCode_logSpace C hgen
-    have houts : ComputableInLogSpace (fun n => (C n).code.2) encUnary (encList encNat) := by
-      logspace
-    have hhead : ComputableInLogSpace (fun n => (C n).code.2.headD 0) encUnary encNat := by
-      have hhd := ComputableInLogSpace.listHeadD (encOut := encNat) 0
-      logspace
-    refine hhead.congr_fun fun n => ?_
-    simp only [Circuit.code, List.ofFn_succ, List.ofFn_zero, Fin.isValue, List.headD_cons]
-  have hid_bin : ComputableInLogSpace (fun n : ℕ => n) encUnary encNat :=
-    ComputableInLogSpace.id.unaryToBinary
-  have houtArgs : ComputableInLogSpace
-      (fun n => ((n, (logSpaceParam C n, 2 ^ logSpaceParam C n)), ((C n).outputs 0).toNat))
-      encUnary (encProd (encProd encNat (encProd encNat encNat)) encNat) := by
-    logspace
-  have houtArgs_len : ∃ K, ∀ n,
-      (encProd (encProd encNat (encProd encNat encNat)) encNat
-        ((n, (logSpaceParam C n, 2 ^ logSpaceParam C n)), ((C n).outputs 0).toNat)).length ≤
-        K * (Nat.log2 (encUnary n).length + 1) := by
-    obtain ⟨Kr, hKr⟩ := hrPow_len
-    refine ⟨7 + 2 * Kr + ((A + 1).size + 2 * e + 1), fun n => ?_⟩
-    have hnL : (encNat n).length ≤ Nat.log2 (encUnary n).length + 1 := by
-      simpa only [encUnary_apply, List.length_replicate] using length_encNat_le_log2 (j := n) le_rfl
-    have hrpL := hKr n
-    have ho_le : ((C n).outputs 0).toNat ≤ (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1 :=
-      (lt_of_lt_of_le ((C n).outputs 0).toNat_lt
-        (Nat.le_succ_of_le (inputs_add_size_le_rawLen C n))).le
-    have hoL := length_encNat_le_of_le_raw1 C (hraw1_poly n) ho_le
-    simp only [length_encProd] at hrpL ⊢
-    nlinarith
-  have houtW : ComputableInLogSpace
-      (fun n => mapWirePow mode n (logSpaceParam C n) (2 ^ logSpaceParam C n)
-        ((C n).outputs 0).toNat) encUnary encNat :=
-    (comp_logSpace_of_length_log houtArgs houtArgs_len (mapWirePow_out_inSpace mode)).congr_fun
-      fun _ => rfl
-  exact ComputableInLogSpace.listSingleton.comp houtW
+  have hout0 : ComputableInLogSpace (fun n => ((C n).outputs 0).toNat) encUnary encNat :=
+    ((ComputableInLogSpace.listHeadD (encOut := encNat) 0).comp
+      (ComputableInLogSpace.snd' (extCircuitCode_logSpace C hgen))).congr_fun fun n => by
+        simp only [Function.comp_apply, Circuit.code, List.ofFn_succ, List.ofFn_zero, Fin.isValue,
+          List.headD_cons]
+  have hid_bin := ComputableInLogSpace.id.unaryToBinary
+  obtain ⟨Kr, hKr⟩ := hrPow_len
+  exact ComputableInLogSpace.listSingleton.comp
+    ((comp_logSpace_of_length_log
+      (ComputableInLogSpace.pair (ComputableInLogSpace.pair hid_bin hrPow) hout0)
+      ⟨7 + 2 * Kr + ((A + 1).size + 2 * e + 1), fun n => by
+        have hnL : (encNat n).length ≤ Nat.log2 (encUnary n).length + 1 := by
+          simpa only [encUnary_apply, List.length_replicate] using
+            length_encNat_le_log2 (j := n) le_rfl
+        have hrpL := hKr n
+        have hoL := length_encNat_le_of_le_raw1 C (hraw1_poly n)
+          (lt_of_lt_of_le ((C n).outputs 0).toNat_lt
+            (Nat.le_succ_of_le (inputs_add_size_le_rawLen C n))).le
+        simp only [length_encProd] at hrpL ⊢
+        nlinarith⟩
+      (by space [mapWirePow, stagePow] : ComputableInSpaceWithOutput
+        (fun p : (ℕ × (ℕ × ℕ)) × ℕ => mapWirePow mode p.1.1 p.1.2.1 p.1.2.2 p.2)
+        (encProd (encProd encNat (encProd encNat encNat)) encNat) _ _)).congr_fun
+      fun _ => rfl)
 
 /-- **Logspace uniformity certificate for `DLOGTIMEUniformNC.compiledCircuit`**:
 for any `L`-uniform extended-circuit family `C`, compiling `C n` with `r = logSpaceParam C n`
@@ -656,20 +528,18 @@ theorem computableInLogSpace_compiledCircuit (mode : ExtGateMode)
         (⟨n, compiledCircuit mode (C n) (three_le_logSpaceParam C n)
           (size_le_two_pow_logSpaceParam C n)⟩ : Σ n, Circuit signature n 1))
       encUnary (encCircuit 1) := by
-  obtain ⟨hrPow, hrPow_len, A, e, hbounds⟩ := rPow_logSpace C hgen
-  have htotal_un := totalGates_logSpace mode C hrPow hrPow_len fun n => (hbounds n).2
-  have hgateFn_p := gateFn_logSpace mode C hgen hrPow hrPow_len hbounds
+  obtain ⟨hrPow, hrPow_len, _, _, hbounds⟩ := rPow_logSpace C hgen
   have hcompileGates : ComputableInLogSpace
       (fun n => compileGates mode n (logSpaceParam C n) (C n)) encUnary (encList encGate) :=
-    ComputableInLogSpace.map_range htotal_un hgateFn_p
+    ComputableInLogSpace.map_range
+      (totalGates_logSpace mode C hrPow hrPow_len fun n => (hbounds n).2)
+      (gateFn_logSpace mode C hgen hrPow hrPow_len hbounds)
   have houtList := outWire_logSpace mode C hgen hrPow hrPow_len fun n => (hbounds n).1
-  have hfull : ComputableInLogSpace
+  refine (show ComputableInLogSpace
       (fun n => (n, (compileGates mode n (logSpaceParam C n) (C n),
         [mapWirePow mode n (logSpaceParam C n) (2 ^ logSpaceParam C n)
           ((C n).outputs 0).toNat])))
-      encUnary (encProd encUnary encCode) := by
-    logspace
-  refine hfull.congr fun n => ?_
+      encUnary (encProd encUnary encCode) by logspace).congr fun n => ?_
   rw [encCircuit_apply, code_compiledCircuit]
 
 /-! ### Part 3: `L`-uniform depth-reduction headlines via the shared compiler -/
@@ -681,20 +551,11 @@ theorem LogspaceUniformDepthClass_ext_subset_LogspaceUniformNC_succ (mode : ExtG
     LogspaceUniformDepthClass mode.interp Unbounded.encExtOp (fun n => (Nat.log 2 n + 1) ^ i) ⊆
       LogspaceUniformNC (i + 1) := by
   rintro L ⟨C, hgen, d, hC⟩
-  obtain ⟨A, e, hlen_raw⟩ := hgen.polyBounded_length.exists_le
-  let D : ∀ n, Circuit signature n 1 := fun n =>
-    compiledCircuit mode (C n) (three_le_logSpaceParam C n) (size_le_two_pow_logSpaceParam C n)
+  obtain ⟨A, e, hraw⟩ := exists_rawLen_add_one_poly C hgen
   let K_r : ℕ := (A + 1).size + 2 * e + 4
   have hr_le (n : ℕ) : logSpaceParam C n ≤ K_r * (Nat.log 2 n + 1) := by
-    have hpos : 1 ≤ (n + 1) ^ e := Nat.one_le_pow e (n + 1) (Nat.succ_pos n)
-    have hraw : (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1 ≤ (A + 1) * (n + 1) ^ e := by
-      have h1 : (Unbounded.encExtCircuit 1 ⟨n, C n⟩).length ≤ A * (n + 1) ^ e := by
-        simpa only [encUnary_apply, List.length_replicate] using hlen_raw n
-      nlinarith
-    have hsz : ((Unbounded.encExtCircuit 1 ⟨n, C n⟩).length + 1).size ≤
-        ((A + 1).size + 2 * e + 1) * (Nat.log 2 n + 1) := by
-      have h := length_encNat_le_of_le_raw1 C hraw le_rfl
-      rwa [length_encNat_eq_size, encUnary_apply, List.length_replicate, Nat.log2_eq_log_two] at h
+    have hsz := length_encNat_le_of_le_raw1 C (hraw n) le_rfl
+    rw [length_encNat_eq_size, encUnary_apply, List.length_replicate, Nat.log2_eq_log_two] at hsz
     dsimp only [logSpaceParam, K_r]
     exact max_le (by nlinarith [Nat.succ_pos (Nat.log 2 n)])
       (hsz.trans (Nat.mul_le_mul_right _ (by omega)))
@@ -706,19 +567,17 @@ theorem LogspaceUniformDepthClass_ext_subset_LogspaceUniformNC_succ (mode : ExtG
     have hL : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
     have hr := hr_le n
     rcases mode with _ | _ | _ | q' <;> dsimp only [blockDepth, D_blk] <;> nlinarith
-  refine ⟨D, computableInLogSpace_compiledCircuit mode C hgen, D_blk * d,
-    fun n => ⟨fun x => ?_, ?_⟩⟩
-  · exact (eval_compiledCircuit mode (C n) (three_le_logSpaceParam C n)
-      (inputs_add_size_le_two_pow_logSpaceParam C n)
-      (fanInAtMost_two_pow_logSpaceParam C n) x).trans ((hC n).1 x)
-  · calc (D n).depth
-        ≤ blockDepth mode (logSpaceParam C n) * (C n).depth :=
-          depth_compiledCircuit_le mode (C n) (three_le_logSpaceParam C n)
-            (size_le_two_pow_logSpaceParam C n)
-      _ ≤ (D_blk * (Nat.log 2 n + 1)) * (d * (Nat.log 2 n + 1) ^ i) :=
-          Nat.mul_le_mul (hD_blk n) (hC n).2
-      _ = D_blk * d * (Nat.log 2 n + 1) ^ (i + 1) := by
-          rw [pow_succ']
-          ring
+  refine ⟨fun n => compiledCircuit mode (C n) (three_le_logSpaceParam C n)
+      (size_le_two_pow_logSpaceParam C n),
+    computableInLogSpace_compiledCircuit mode C hgen, D_blk * d, fun n => ⟨fun x =>
+      (eval_compiledCircuit mode (C n) (three_le_logSpaceParam C n)
+        (inputs_add_size_le_two_pow_logSpaceParam C n)
+        (fanInAtMost_two_pow_logSpaceParam C n) x).trans ((hC n).1 x), ?_⟩⟩
+  calc _ ≤ blockDepth mode (logSpaceParam C n) * (C n).depth :=
+        depth_compiledCircuit_le mode (C n) (three_le_logSpaceParam C n)
+          (size_le_two_pow_logSpaceParam C n)
+    _ ≤ (D_blk * (Nat.log 2 n + 1)) * (d * (Nat.log 2 n + 1) ^ i) :=
+        Nat.mul_le_mul (hD_blk n) (hC n).2
+    _ = D_blk * d * (Nat.log 2 n + 1) ^ (i + 1) := by ring
 
 end Cslib.Circuits.Boolean.DLOGTIMEUniformNC

@@ -14,9 +14,6 @@ public import Cslib.Computability.Circuit.Boolean.Basic
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Black-box permutation-oracle circuits and zero-log-loss lower bound
@@ -130,19 +127,13 @@ theorem OracleProgram.totalWires_eq {w₀ w : ℕ} (p : OracleProgram n w₀ w) 
   induction p with
   | nil => simp [OracleProgram.gateCount, OracleProgram.oracleCount]
   | cons step rest ih =>
-      cases step with
-      | gate op args =>
-          simp only [OracleStep.width, OracleProgram.gateCount, OracleProgram.oracleCount] at ih ⊢
-          omega
-      | oracle args =>
-          simp only [OracleStep.width, OracleProgram.gateCount, OracleProgram.oracleCount] at ih ⊢
-          rw [Nat.add_mul, Nat.one_mul]
-          omega
+    cases step <;>
+      simp only [OracleStep.width, OracleProgram.gateCount, OracleProgram.oracleCount,
+        Nat.add_mul, Nat.one_mul] at ih ⊢ <;> omega
 
 /-- An oracle program never reduces the number of wires. -/
 theorem OracleProgram.le_totalWires {w₀ w : ℕ} (p : OracleProgram n w₀ w) : w₀ ≤ w := by
-  have := p.totalWires_eq
-  omega
+  grind [p.totalWires_eq]
 
 /-- Initial wires retain their values after evaluating an oracle program. -/
 theorem OracleProgram.eval_castLE {w₀ w : ℕ} (p : OracleProgram n w₀ w)
@@ -151,13 +142,9 @@ theorem OracleProgram.eval_castLE {w₀ w : ℕ} (p : OracleProgram n w₀ w)
   induction p with
   | nil => rfl
   | cons step rest ih =>
-      simp only [OracleProgram.eval]
-      have hidx : Fin.castLE (OracleProgram.cons step rest).le_totalWires i =
-          Fin.castLE rest.le_totalWires (Fin.castAdd step.width i) := Fin.ext rfl
-      rw [hidx, ih]
-      cases step with
-      | gate op args => exact Fin.append_left vals _ i
-      | oracle args => exact Fin.append_left vals _ i
+    rw [OracleProgram.eval, show Fin.castLE (OracleProgram.cons step rest).le_totalWires i =
+      Fin.castLE rest.le_totalWires (Fin.castAdd step.width i) from rfl, ih]
+    cases step <;> exact Fin.append_left vals _ i
 
 end OracleProgramOps
 
@@ -201,46 +188,25 @@ theorem permOracleCircuit_wires_ge_mul_of_bitFlip (c : PermOracleCircuit n k)
       c.eval (bitFlipPerm n) x =
         blockMap (bitFlipPerm n : BitString n → BitString n)^[(2 ^ n).factorial - 1] k x) :
     k * n ≤ c.gateCount + c.oracleCount * n := by
-  have heval_not : ∀ (x : BitString (k * n)) (i : Fin (k * n)),
-      c.eval (bitFlipPerm n) x i = !x i := by
-    intro x i
+  have heval_not (x : BitString (k * n)) (i : Fin (k * n)) : c.eval (bitFlipPerm n) x i = !x i := by
     rw [hc x, perm_bitString_iterate_factorial_sub_one]
-    change (!(x (finProdFinEquiv ((finProdFinEquiv.symm i).1, (finProdFinEquiv.symm i).2)))) = !x i
-    rw [Prod.mk.eta, Equiv.apply_symm_apply]
-  -- No output wire can be an input wire, since `c` negates every coordinate on `0^{k * n}`.
-  have hout_ge : ∀ i : Fin (k * n), k * n ≤ (c.outputs i).val := by
-    intro i
+    exact congrArg (!x ·) (Equiv.apply_symm_apply finProdFinEquiv i)
+  have hout_ge (i : Fin (k * n)) : k * n ≤ (c.outputs i).val := by
     by_contra hlt
-    have hlt' : (c.outputs i).val < k * n := Nat.lt_of_not_ge hlt
-    let j : Fin (k * n) := ⟨(c.outputs i).val, hlt'⟩
-    have hwire : c.outputs i = Fin.castLE c.program.le_totalWires j := Fin.ext rfl
     have h0 := heval_not (fun _ => false) i
-    simp only [PermOracleCircuit.eval, hwire, OracleProgram.eval_castLE, Bool.not_false] at h0
-    exact Bool.false_ne_true h0
-  -- All `k * n` output wires must be distinct, witnessed by unit indicator inputs.
-  have hout_inj : Function.Injective c.outputs := by
-    intro i₁ i₂ heq
-    let x : BitString (k * n) := fun j => decide (j = i₁)
-    have h1 := heval_not x i₁
-    have h2 := heval_not x i₂
-    have hsame : c.eval (bitFlipPerm n) x i₁ = c.eval (bitFlipPerm n) x i₂ := by
-      simp only [PermOracleCircuit.eval, heq]
-    have hx_eq : x i₁ = x i₂ := Bool.not_inj (h1.symm.trans (hsame.trans h2))
-    simp only [x, decide_true, true_eq_decide_iff] at hx_eq
-    exact hx_eq.symm
+    exact Bool.false_ne_true <| by
+      rwa [PermOracleCircuit.eval, show c.outputs i =
+        Fin.castLE c.program.le_totalWires ⟨_, Nat.lt_of_not_ge hlt⟩ from rfl,
+        OracleProgram.eval_castLE] at h0
+  have hout_inj : Function.Injective c.outputs := fun i₁ i₂ heq => by
+    have h := Bool.not_inj ((heval_not (fun j => decide (j = i₁)) i₁).symm.trans
+      ((congrArg (c.program.eval _ _) heq).trans (heval_not (fun j => decide (j = i₁)) i₂)))
+    simpa [eq_comm] using h
   have htw : c.totalWires = k * n + c.gateCount + c.oracleCount * n := c.program.totalWires_eq
-  let f : Fin (k * n) → Fin (c.gateCount + c.oracleCount * n) := fun i =>
-    ⟨(c.outputs i).val - k * n, by
-      have hlt := (c.outputs i).isLt
-      have hge := hout_ge i
-      omega⟩
-  have hf_inj : Function.Injective f := by
-    intro i₁ i₂ heq
-    have hval : (c.outputs i₁).val - k * n = (c.outputs i₂).val - k * n := congrArg Fin.val heq
-    have h1 := hout_ge i₁
-    have h2 := hout_ge i₂
-    exact hout_inj (Fin.ext (by omega))
-  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hf_inj
+  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective
+    (fun i : Fin (k * n) => (⟨(c.outputs i).val - k * n,
+      by grind [(c.outputs i).isLt, hout_ge i]⟩ : Fin (c.gateCount + c.oracleCount * n)))
+    fun i₁ i₂ heq => hout_inj (Fin.ext (by grind [congrArg Fin.val heq, hout_ge i₁, hout_ge i₂]))
 
 /-- If a `PermOracleCircuit n k` computes batched permutation inversion for every permutation
 `π : Equiv.Perm (BitString n)`, then `k * n ≤ c.gateCount + c.oracleCount * n` (and hence
@@ -266,16 +232,7 @@ private def opToFin : Boolean.Op → Fin 5
   | .or => 4
 
 private theorem opToFin_injective : Function.Injective opToFin := by
-  intro a b h
-  cases a with
-  | const va =>
-      cases va <;> cases b with
-      | const vb => cases vb <;> simp_all [opToFin]
-      | not | and | or => simp [opToFin] at h
-  | not | and | or =>
-      cases b with
-      | const vb => cases vb <;> simp [opToFin] at h
-      | not | and | or => simp_all [opToFin]
+  rintro (⟨_ | _⟩ | _ | _ | _) (⟨_ | _⟩ | _ | _ | _) h <;> simp_all [opToFin]
 
 section WireEncoding
 
@@ -293,27 +250,21 @@ private theorem length_encodeWires {d : ℕ} (args : Fin d → Fin w) :
   induction d with
   | zero => simp [encodeWires]
   | succ d ih =>
-      simp only [encodeWires, List.length_append, Cslib.BitString.length_finIdxBits, ih]
-      ring
+    simp [encodeWires, Cslib.BitString.length_finIdxBits, ih, Nat.succ_mul, Nat.add_comm]
 
 private theorem encodeWires_inj_of_append {d : ℕ}
     {args₁ args₂ : Fin d → Fin w} {t₁ t₂ : List Bool}
     (h : encodeWires hw args₁ ++ t₁ = encodeWires hw args₂ ++ t₂) :
     args₁ = args₂ ∧ t₁ = t₂ := by
   induction d with
-  | zero =>
-      simp only [encodeWires, List.nil_append] at h
-      exact ⟨funext fun i => Fin.elim0 i, h⟩
+  | zero => exact ⟨funext fun i => Fin.elim0 i, by simpa [encodeWires] using h⟩
   | succ d ih =>
-      simp only [encodeWires, List.append_assoc] at h
-      have hlen : (Cslib.BitString.finIdxBits W (Fin.castLE hw (args₁ 0))).length =
-          (Cslib.BitString.finIdxBits W (Fin.castLE hw (args₂ 0))).length := by
-        simp only [Cslib.BitString.length_finIdxBits]
-      obtain ⟨hhead, htail⟩ := List.append_inj h hlen
-      have h0 : args₁ 0 = args₂ 0 :=
-        Fin.castLE_injective hw (Cslib.BitString.finIdxBits_injective W hhead)
-      obtain ⟨hrest, ht⟩ := ih htail
-      refine ⟨funext fun i => Fin.cases h0 (fun j => congrFun hrest j) i, ht⟩
+    simp only [encodeWires, List.append_assoc] at h
+    obtain ⟨hhead, htail⟩ := List.append_inj h (by simp [Cslib.BitString.length_finIdxBits])
+    obtain ⟨hrest, ht⟩ := ih htail
+    exact ⟨funext (Fin.cases
+      (Fin.castLE_injective hw (Cslib.BitString.finIdxBits_injective W hhead))
+      (congrFun hrest)), ht⟩
 
 end WireEncoding
 
@@ -338,40 +289,27 @@ private theorem encodeProgram_eq_of_append {n W w₀ : ℕ} :
       {w₂ : ℕ} (hw₂ : w₂ ≤ W) (p₂ : OracleProgram n w₀ w₂)
       {t₁ t₂ : List Bool},
       encodeProgram hw₁ p₁ ++ t₁ = encodeProgram hw₂ p₂ ++ t₂ →
-      w₁ = w₂ ∧ HEq p₁ p₂ ∧ t₁ = t₂
-  | _, _, .nil, _, _, .nil, _, _, heq => by
-      simp only [encodeProgram, List.cons_append, List.nil_append, List.cons.injEq, true_and] at heq
-      exact ⟨rfl, HEq.rfl, heq⟩
-  | _, _, .nil, _, _, .cons (.gate _ _) _, _, _, heq => by simp [encodeProgram] at heq
-  | _, _, .nil, _, _, .cons (.oracle _) _, _, _, heq => by simp [encodeProgram] at heq
-  | _, _, .cons (.gate _ _) _, _, _, .nil, _, _, heq => by simp [encodeProgram] at heq
-  | _, _, .cons (.oracle _) _, _, _, .nil, _, _, heq => by simp [encodeProgram] at heq
-  | _, _, .cons (.gate _ _) _, _, _, .cons (.oracle _) _, _, _, heq => by
-      simp [encodeProgram] at heq
-  | _, _, .cons (.oracle _) _, _, _, .cons (.gate _ _) _, _, _, heq => by
-      simp [encodeProgram] at heq
-  | _, hw₁, .cons (.gate op₁ args₁) rest₁, _, hw₂, .cons (.gate op₂ args₂) rest₂, _, _, heq => by
-      simp only [encodeProgram, List.append_assoc, List.cons_append, List.cons.injEq,
-        true_and] at heq
-      have hlen_op : (Cslib.BitString.finIdxBits 5 (opToFin op₁)).length =
-          (Cslib.BitString.finIdxBits 5 (opToFin op₂)).length := by
-        simp only [Cslib.BitString.length_finIdxBits]
-      obtain ⟨hop_bits, hrest1⟩ := List.append_inj heq hlen_op
-      have hop : op₁ = op₂ := opToFin_injective (Cslib.BitString.finIdxBits_injective 5 hop_bits)
-      subst hop
-      obtain ⟨hargs, hrest2⟩ := encodeWires_inj_of_append _ hrest1
-      subst hargs
-      obtain ⟨hw_eq, hrest_heq, ht⟩ := encodeProgram_eq_of_append hw₁ rest₁ hw₂ rest₂ hrest2
-      subst hw_eq
+      w₁ = w₂ ∧ HEq p₁ p₂ ∧ t₁ = t₂ := by
+  intro w₁ hw₁ p₁
+  induction p₁ with
+  | nil =>
+    rintro w₂ hw₂ (_ | ⟨⟨_, _⟩ | ⟨_⟩, _⟩) t₁ t₂ heq <;>
+      simp only [encodeProgram, List.cons_append, List.nil_append, List.cons.injEq, true_and,
+        Bool.false_eq_true, false_and] at heq
+    exact ⟨rfl, HEq.rfl, heq⟩
+  | cons step₁ rest₁ ih =>
+    rintro w₂ hw₂ (_ | ⟨⟨op₂, args₂⟩ | ⟨args₂⟩, rest₂⟩) t₁ t₂ heq <;>
+      cases step₁ <;>
+      simp only [encodeProgram, List.append_assoc, List.cons_append, List.nil_append,
+        List.cons.injEq, true_and, Bool.false_eq_true, Bool.true_eq_false, false_and] at heq
+    · obtain ⟨hop_bits, hrest1⟩ := List.append_inj heq (by simp [Cslib.BitString.length_finIdxBits])
+      obtain rfl := opToFin_injective (Cslib.BitString.finIdxBits_injective 5 hop_bits)
+      obtain ⟨rfl, hrest2⟩ := encodeWires_inj_of_append _ hrest1
+      obtain ⟨rfl, hrest_heq, ht⟩ := ih hw₁ hw₂ rest₂ hrest2
       obtain rfl := eq_of_heq hrest_heq
       exact ⟨rfl, HEq.rfl, ht⟩
-  | _, hw₁, .cons (.oracle args₁) rest₁, _, hw₂, .cons (.oracle args₂) rest₂, _, _, heq => by
-      simp only [encodeProgram, List.append_assoc, List.cons_append, List.cons.injEq,
-        true_and] at heq
-      obtain ⟨hargs, hrest2⟩ := encodeWires_inj_of_append _ heq
-      subst hargs
-      obtain ⟨hw_eq, hrest_heq, ht⟩ := encodeProgram_eq_of_append hw₁ rest₁ hw₂ rest₂ hrest2
-      subst hw_eq
+    · obtain ⟨rfl, hrest2⟩ := encodeWires_inj_of_append _ heq
+      obtain ⟨rfl, hrest_heq, ht⟩ := ih hw₁ hw₂ rest₂ hrest2
       obtain rfl := eq_of_heq hrest_heq
       exact ⟨rfl, HEq.rfl, ht⟩
 
@@ -380,39 +318,19 @@ private theorem length_encodeProgram_le {n w₀ w : ℕ} (hw : w ≤ 2 ^ (3 * n)
     (encodeProgram hw p).length ≤
       p.gateCount * (6 * n + 5) + p.oracleCount * (3 * n * n + 2) + 1 := by
   have hclogW : Nat.clog 2 (2 ^ (3 * n)) = 3 * n := Nat.clog_pow 2 (3 * n) (by norm_num)
-  have hclog5 : Nat.clog 2 5 = 3 := by decide
   induction p with
   | nil => simp [encodeProgram, OracleProgram.gateCount, OracleProgram.oracleCount]
   | cons step rest ih =>
-      cases step with
-      | gate op args =>
-          have harity : Boolean.signature.Arity op ≤ 2 := by
-            cases op <;> simp
-          have hlen_step :
-              (encodeProgram hw (.cons (.gate op args) rest)).length =
-                2 + 3 + Boolean.signature.Arity op * (3 * n) + (encodeProgram hw rest).length := by
-            simp [encodeProgram, Cslib.BitString.length_finIdxBits, length_encodeWires, hclogW,
-              hclog5]
-            omega
-          simp only [OracleProgram.gateCount, OracleProgram.oracleCount]
-          have harity_mul : Boolean.signature.Arity op * (3 * n) ≤ 6 * n := by
-            calc Boolean.signature.Arity op * (3 * n)
-                ≤ 2 * (3 * n) := Nat.mul_le_mul_right (3 * n) harity
-              _ = 6 * n := by ring
-          have hih := ih hw
-          rw [hlen_step, Nat.add_mul, Nat.one_mul]
-          omega
-      | oracle args =>
-          have hlen_step :
-              (encodeProgram hw (.cons (.oracle args) rest)).length =
-                2 + n * (3 * n) + (encodeProgram hw rest).length := by
-            simp [encodeProgram, length_encodeWires, hclogW]
-            omega
-          simp only [OracleProgram.gateCount, OracleProgram.oracleCount]
-          have hih := ih hw
-          have hmul : n * (3 * n) = 3 * n * n := by ring
-          rw [hlen_step, hmul, Nat.add_mul, Nat.one_mul]
-          omega
+    cases step with
+    | gate op args =>
+      simp only [encodeProgram, List.length_append, List.length_cons,
+        Cslib.BitString.length_finIdxBits, length_encodeWires, hclogW,
+        show Nat.clog 2 5 = 3 by decide, OracleProgram.gateCount, OracleProgram.oracleCount]
+      nlinarith [ih hw, show Boolean.signature.Arity op ≤ 2 by cases op <;> simp]
+    | oracle args =>
+      simp only [encodeProgram, List.length_append, List.length_cons,
+        length_encodeWires, hclogW, OracleProgram.gateCount, OracleProgram.oracleCount]
+      nlinarith [ih hw]
 
 /-- Raw prefix-free bitstring encoding of a `PermOracleCircuit n k` (program + all `k * n` output
 wire pointers). -/
@@ -425,45 +343,23 @@ private theorem totalWires_le_two_pow_three_mul {n k s G : ℕ}
     (c : PermOracleCircuit n k) (hc : c.cost s ≤ G) :
     c.totalWires ≤ 2 ^ (3 * n) := by
   have htw : c.totalWires = k * n + c.gateCount + c.oracleCount * n := c.program.totalWires_eq
-  have hcost_n : c.gateCount + c.oracleCount * n ≤ G :=
-    (Nat.add_le_add_left (Nat.mul_le_mul_left c.oracleCount hs) c.gateCount).trans hc
-  have h2G : c.totalWires ≤ 2 * G := by omega
-  calc c.totalWires ≤ 2 * G := h2G
-    _ ≤ 2 * 2 ^ (2 * n) := Nat.mul_le_mul_left 2 hG_le
-    _ = 2 ^ (2 * n + 1) := by rw [pow_succ']
-    _ ≤ 2 ^ (3 * n) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have h2G : c.totalWires ≤ 2 * G := by nlinarith [show c.gateCount + c.oracleCount * s ≤ G from hc]
+  exact h2G.trans ((Nat.mul_le_mul_left 2 hG_le).trans
+    ((pow_succ' 2 (2 * n)).symm.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))))
 
 private theorem length_encodeCircuitRaw_le {n k s G : ℕ}
     (hn : 1 ≤ n) (hk : 1 ≤ k) (hs : n ≤ s) (hknG : k * n ≤ G) (hG_le : G ≤ 2 ^ (2 * n))
     (c : PermOracleCircuit n k) (hc : c.cost s ≤ G) :
     (encodeCircuitRaw c (totalWires_le_two_pow_three_mul hn hs hknG hG_le c hc)).length ≤
       18 * G * n := by
-  have hw := totalWires_le_two_pow_three_mul hn hs hknG hG_le c hc
-  have hclogW : Nat.clog 2 (2 ^ (3 * n)) = 3 * n := Nat.clog_pow 2 (3 * n) (by norm_num)
-  have hprog : (encodeProgram hw c.program).length ≤
-      c.gateCount * (6 * n + 5) + c.oracleCount * (3 * n * n + 2) + 1 :=
-    length_encodeProgram_le hw c.program
-  have hout : (encodeWires hw c.outputs).length = (k * n) * (3 * n) := by
-    rw [length_encodeWires, hclogW]
-  have hG_ge1 : 1 ≤ G := le_trans (Nat.mul_le_mul hk hn) hknG
-  have h1 : 6 * n + 5 ≤ 11 * n := by omega
-  have h2 : 3 * n * n + 2 ≤ 11 * n * s := by
-    have hns : n * n ≤ n * s := Nat.mul_le_mul_left n hs
-    have hn2 : 1 ≤ n * n := Nat.mul_le_mul hn hn
-    nlinarith
-  have h3 : c.gateCount * (6 * n + 5) + c.oracleCount * (3 * n * n + 2) ≤ 11 * G * n := by
-    calc c.gateCount * (6 * n + 5) + c.oracleCount * (3 * n * n + 2)
-        ≤ c.gateCount * (11 * n) + c.oracleCount * (11 * n * s) :=
-          Nat.add_le_add (Nat.mul_le_mul_left _ h1) (Nat.mul_le_mul_left _ h2)
-      _ = (c.gateCount + c.oracleCount * s) * (11 * n) := by ring
-      _ ≤ G * (11 * n) := Nat.mul_le_mul_right (11 * n) hc
-      _ = 11 * G * n := by ring
-  have h4 : (k * n) * (3 * n) ≤ 3 * G * n := by
-    calc (k * n) * (3 * n) ≤ G * (3 * n) := Nat.mul_le_mul_right (3 * n) hknG
-      _ = 3 * G * n := by ring
-  have h5 : 1 ≤ G * n := Nat.mul_le_mul hG_ge1 hn
-  simp only [encodeCircuitRaw, List.length_append, hout]
-  linarith
+  have hprog := length_encodeProgram_le (totalWires_le_two_pow_three_mul hn hs hknG hG_le c hc)
+    c.program
+  simp only [encodeCircuitRaw, List.length_append, length_encodeWires,
+    Nat.clog_pow 2 (3 * n) (by norm_num)]
+  have hcost : c.program.gateCount + c.program.oracleCount * s ≤ G := hc
+  nlinarith [Nat.mul_le_mul hk hn, Nat.mul_le_mul hn hs, Nat.mul_le_mul hn hn,
+    Nat.mul_le_mul_left c.program.gateCount (show 6 * n + 5 ≤ 11 * n by omega),
+    Nat.mul_le_mul_left c.program.oracleCount (show 3 * n * n + 2 ≤ 11 * n * s by nlinarith)]
 
 /-- Padded fixed-width `BitString (18 * G * n)` encoding of a `PermOracleCircuit n k`. -/
 private def encodeCircuitBits {n k G : ℕ} (c : PermOracleCircuit n k)
@@ -476,15 +372,11 @@ private theorem ofFn_encodeCircuitBits {n k G : ℕ} (c : PermOracleCircuit n k)
     List.ofFn (encodeCircuitBits (G := G) c hw) =
       encodeCircuitRaw c hw ++
         List.replicate (18 * G * n - (encodeCircuitRaw c hw).length) false := by
-  refine List.ext_getElem ?_ ?_
-  · simp only [List.length_ofFn, List.length_append, List.length_replicate]
-    omega
-  · intro i h₁ h₂
-    simp only [List.getElem_ofFn, encodeCircuitBits]
-    by_cases hi : i < (encodeCircuitRaw c hw).length
-    · simp only [hi, ↓reduceDIte, List.getElem_append_left hi]
-    · have hi' : (encodeCircuitRaw c hw).length ≤ i := Nat.le_of_not_lt hi
-      simp only [hi, ↓reduceDIte, List.getElem_append_right hi', List.getElem_replicate]
+  refine List.ext_getElem (by simp [hlen]) fun i _ _ => ?_
+  simp only [List.getElem_ofFn, encodeCircuitBits]
+  split_ifs with hi
+  · exact (List.getElem_append_left hi).symm
+  · simp [List.getElem_append_right (Nat.le_of_not_lt hi)]
 
 private theorem encodeCircuitBits_injective {n k G : ℕ}
     {c₁ c₂ : PermOracleCircuit n k}
@@ -493,22 +385,15 @@ private theorem encodeCircuitBits_injective {n k G : ℕ}
     (hlen₂ : (encodeCircuitRaw c₂ hw₂).length ≤ 18 * G * n)
     (heq : encodeCircuitBits (G := G) c₁ hw₁ = encodeCircuitBits (G := G) c₂ hw₂) :
     c₁ = c₂ := by
-  have hlist : List.ofFn (encodeCircuitBits (G := G) c₁ hw₁) =
-      List.ofFn (encodeCircuitBits (G := G) c₂ hw₂) := congrArg List.ofFn heq
+  have hlist := congrArg List.ofFn heq
   rw [ofFn_encodeCircuitBits c₁ hw₁ hlen₁, ofFn_encodeCircuitBits c₂ hw₂ hlen₂] at hlist
-  simp only [encodeCircuitRaw, List.append_assoc] at hlist
-  obtain ⟨htw, hprog_heq, htail⟩ :=
-    encodeProgram_eq_of_append hw₁ c₁.program hw₂ c₂.program hlist
-  cases c₁ with
-  | mk w₁ p₁ out₁ =>
-      cases c₂ with
-      | mk w₂ p₂ out₂ =>
-          dsimp only at htw hprog_heq htail
-          subst htw
-          obtain rfl := eq_of_heq hprog_heq
-          obtain ⟨hout, _⟩ := encodeWires_inj_of_append hw₁ htail
-          subst hout
-          rfl
+  rcases c₁ with ⟨w₁, p₁, out₁⟩
+  rcases c₂ with ⟨w₂, p₂, out₂⟩
+  obtain ⟨rfl, hprog_heq, htail⟩ := encodeProgram_eq_of_append hw₁ p₁ hw₂ p₂
+    (by simpa only [encodeCircuitRaw, List.append_assoc] using hlist)
+  obtain rfl := eq_of_heq hprog_heq
+  obtain ⟨rfl, _⟩ := encodeWires_inj_of_append hw₁ htail
+  rfl
 
 /-- Transport a permutation of `Fin (2 ^ n)` along `BitString.equivFin n` to `BitString n`. -/
 private def permOfFinPerm (n : ℕ) (π : Equiv.Perm (Fin (2 ^ n))) : Equiv.Perm (BitString n) :=
@@ -535,10 +420,7 @@ private theorem OracleProgram.eval_toQueryTree {n : ℕ} {α : Type} {w₀ w : �
       finish (p.eval (fun u => (BitString.equivFin n).symm (π (BitString.equivFin n u))) vals) := by
   induction p with
   | nil => rfl
-  | cons step rest ih =>
-      cases step with
-      | gate op args => exact ih _ finish
-      | oracle args => exact ih _ finish
+  | cons step rest ih => cases step <;> exact ih _ finish
 
 /-- Compile a `PermOracleCircuit n k` with `c.oracleCount ≤ Q` and a `k`-tuple
 `B : Fin k ↪ Fin (2 ^ n)` into a depth-`Q` `QueryTree` returning `Fin k → Fin (2 ^ n)`. -/
@@ -558,13 +440,9 @@ private theorem PermOracleCircuit.eval_toQueryTree {n k Q : ℕ} (c : PermOracle
         blockMap (permOfFinPerm n π : BitString n → BitString n)^[(2 ^ n).factorial - 1] k x)
     (B : Fin k ↪ Fin (2 ^ n)) (j : Fin k) :
     (c.toQueryTree hcQ B).eval π j = π.symm (B j) := by
-  dsimp only [PermOracleCircuit.toQueryTree]
-  rw [QueryTree.eval_weaken, OracleProgram.eval_toQueryTree]
-  change BitString.equivFin n
-      (BitString.block (c.eval (permOfFinPerm n π)
-        (BitString.blocksEquiv.symm fun j' => (BitString.equivFin n).symm (B j'))) j) =
-    π.symm (B j)
-  rw [hc_correct, perm_bitString_iterate_factorial_sub_one (permOfFinPerm n π), block_blockMap,
+  rw [PermOracleCircuit.toQueryTree, QueryTree.eval_weaken, OracleProgram.eval_toQueryTree]
+  change BitString.equivFin n (BitString.block (c.eval (permOfFinPerm n π) _) j) = π.symm (B j)
+  rw [hc_correct, perm_bitString_iterate_factorial_sub_one, block_blockMap,
     BitString.block_blocksEquiv_symm]
   simp [permOfFinPerm]
 
@@ -587,141 +465,62 @@ theorem permOracleCircuit_batch_inversion_lower_bound {n k s G : ℕ} {ε : ℝ}
         c.eval π x = blockMap (π : BitString n → BitString n)^[(2 ^ n).factorial - 1] k x) :
     (ε / 100) * min ((2 : ℝ) ^ n) (Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n)) ≤ (G : ℝ) := by
   classical
-  -- Phase 1: Establish `k * n ≤ G` via `bitFlipPerm` and discharge `G > 2 ^ (2 * n)`.
-  have he_lt : Real.exp 1 < 3 := by linarith [Real.exp_one_lt_d9]
   have hn_ge : 33 ≤ n := (large_n_bounds_of_eps hε_pos hε_lt hn_large).le_n
-  have hn_pos_nat : 1 ≤ n := by omega
-  have hs_pos_nat : 1 ≤ s := le_trans hn_pos_nat hs
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn_pos_nat
-  have hs_pos : (0 : ℝ) < (s : ℝ) := by exact_mod_cast hs_pos_nat
-  have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hknG : k * n ≤ G := by
-    obtain ⟨c_flip, hc_cost, hc_eval⟩ := hcircuit (bitFlipPerm n)
-    have hwires := permOracleCircuit_wires_ge_mul_of_bitFlip c_flip hc_eval
-    have hle : c_flip.gateCount + c_flip.oracleCount * n ≤ c_flip.cost s :=
-      Nat.add_le_add_left (Nat.mul_le_mul_left c_flip.oracleCount hs) c_flip.gateCount
-    exact hwires.trans (hle.trans hc_cost)
-  have hG_pos_nat : 1 ≤ G := le_trans (Nat.mul_le_mul hk_pos hn_pos_nat) hknG
+  have hn_pos : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
+  have hs_pos : (0 : ℝ) < s := by exact_mod_cast (show 0 < s by omega)
+  obtain ⟨cf, hcf_cost, hcf_eval⟩ := hcircuit (bitFlipPerm n)
+  have hknG : k * n ≤ G := (permOracleCircuit_wires_ge_mul_of_bitFlip cf hcf_eval).trans
+    ((Nat.add_le_add_left (Nat.mul_le_mul_left _ hs) _).trans hcf_cost)
   by_cases hG_huge : 2 ^ (2 * n) < G
-  · have hG_ge : (2 : ℝ) ^ n ≤ (G : ℝ) := by
-      have hnat : 2 ^ n ≤ G :=
-        (Nat.pow_le_pow_right (by norm_num) (by omega : n ≤ 2 * n)).trans hG_huge.le
-      exact_mod_cast hnat
-    have h1 : (ε / 100) * (2 : ℝ) ^ n ≤ (2 : ℝ) ^ n := by
-      nlinarith
-    exact (mul_le_mul_of_nonneg_left (min_le_left _ _) (by positivity)).trans (h1.trans hG_ge)
-  -- Phase 2: Set `S = 18 * G * n` and `Q = ⌊G / s⌋`, and discharge the high-query regime.
-  · have hG_le : G ≤ 2 ^ (2 * n) := Nat.le_of_not_lt hG_huge
-    set S : ℕ := 18 * G * n
-    set Q : ℕ := G / s
-    have hQs_le_G : (Q : ℝ) * (s : ℝ) ≤ (G : ℝ) := by
-      exact_mod_cast Nat.div_mul_le_self G s
-    have hQ_le_div : (Q : ℝ) ≤ (G : ℝ) / (s : ℝ) := (le_div_iff₀ hs_pos).mpr hQs_le_G
-    by_cases hQ_high : (ε / (32 * Real.exp 1)) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) < (Q : ℝ)
-    · have hG_gt :
-          (ε / (32 * Real.exp 1)) * ((s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ))) ≤ (G : ℝ) := by
-        have hmul := mul_le_mul_of_nonneg_right hQ_high.le hs_pos.le
-        linarith
-      have hsqrt_le : Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) ≤
-          (s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) := by
-        have hk0 : (0 : ℝ) < k := by exact_mod_cast hk_pos
-        have hs1 : (1 : ℝ) ≤ s := by exact_mod_cast hs_pos_nat
-        real_log [hk_le]
-      have hconst : ε / 100 ≤ ε / (32 * Real.exp 1) := by
-        rw [div_le_div_iff₀ (by norm_num : (0 : ℝ) < 100) (by positivity)]
-        exact mul_le_mul_of_nonneg_left (by linarith) hε_pos.le
-      have h1 : (ε / 100) * Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) ≤ (G : ℝ) := by
-        calc (ε / 100) * Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n)
-            ≤ (ε / (32 * Real.exp 1)) * ((s : ℝ) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ))) :=
-              mul_le_mul hconst hsqrt_le (Real.sqrt_nonneg _) (by positivity)
-          _ ≤ (G : ℝ) := hG_gt
-      exact (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)).trans h1
-    -- Phase 3: Encode witness circuits into `S` advice bits, compile to depth-`Q` trees,
-    -- and apply `oracle_batch_inversion_tradeoff`.
-    · have hQ_le : (Q : ℝ) ≤ (ε / (32 * Real.exp 1)) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ)) :=
-        le_of_not_gt hQ_high
-      let circ : Equiv.Perm (Fin (2 ^ n)) → PermOracleCircuit n k :=
-        fun π => Classical.choose (hcircuit (permOfFinPerm n π))
-      have hcirc_cost : ∀ π, (circ π).cost s ≤ G :=
-        fun π => (Classical.choose_spec (hcircuit (permOfFinPerm n π))).1
-      have hcirc_eval : ∀ π x, (circ π).eval (permOfFinPerm n π) x =
-          blockMap (permOfFinPerm n π : BitString n → BitString n)^[(2 ^ n).factorial - 1] k x :=
-        fun π => (Classical.choose_spec (hcircuit (permOfFinPerm n π))).2
-      have hcirc_wires : ∀ π, (circ π).totalWires ≤ 2 ^ (3 * n) :=
-        fun π => totalWires_le_two_pow_three_mul hn_pos_nat hs hknG hG_le (circ π) (hcirc_cost π)
-      have hcirc_len : ∀ π, (encodeCircuitRaw (circ π) (hcirc_wires π)).length ≤ S :=
-        fun π => length_encodeCircuitRaw_le hn_pos_nat hk_pos hs hknG hG_le (circ π) (hcirc_cost π)
-      let advice : Equiv.Perm (Fin (2 ^ n)) → BitString S :=
-        fun π => encodeCircuitBits (G := G) (circ π) (hcirc_wires π)
-      let alg : BitString S → (Fin k ↪ Fin (2 ^ n)) →
-          QueryTree (Fin (2 ^ n)) (Fin (2 ^ n)) (Fin k → Fin (2 ^ n)) Q :=
-        fun a B =>
-          if h : ∃ c : PermOracleCircuit n k, ∃ hc : c.cost s ≤ G,
-              encodeCircuitBits (G := G) c
-                (totalWires_le_two_pow_three_mul hn_pos_nat hs hknG hG_le c hc) = a then
-            let c := Classical.choose h
-            have hc : c.cost s ≤ G := (Classical.choose_spec h).1
-            have hcQ : c.oracleCount ≤ Q :=
-              (Nat.le_div_iff_mul_le hs_pos_nat).mpr
-                ((Nat.le_add_left (c.oracleCount * s) c.gateCount).trans hc)
-            c.toQueryTree hcQ B
-          else
-            .ret fun _ => ⟨0, Nat.two_pow_pos n⟩
-      have halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j) := by
-        intro π B j
-        have hex : ∃ c : PermOracleCircuit n k, ∃ hc : c.cost s ≤ G,
-            encodeCircuitBits (G := G) c
-              (totalWires_le_two_pow_three_mul hn_pos_nat hs hknG hG_le c hc) = advice π :=
-          ⟨circ π, hcirc_cost π, rfl⟩
-        simp only [alg, hex, ↓reduceDIte]
-        set c := Classical.choose hex
-        have hc : c.cost s ≤ G := (Classical.choose_spec hex).1
-        have hcode : encodeCircuitBits (G := G) c
-            (totalWires_le_two_pow_three_mul hn_pos_nat hs hknG hG_le c hc) = advice π :=
-          (Classical.choose_spec hex).2
-        have hce : c = circ π := encodeCircuitBits_injective
-          (length_encodeCircuitRaw_le hn_pos_nat hk_pos hs hknG hG_le c hc)
-          (hcirc_len π) hcode
-        exact c.eval_toQueryTree _ π (hce ▸ hcirc_eval π) B j
-      have htrade := oracle_batch_inversion_tradeoff hε_pos hε_lt hn_large hk_pos hk_le hQ_le
-        advice alg halg
-      -- Phase 4: Cancel the factor of `n` and convert the tradeoff into a bound on `G`.
-      have hS1_le : (S : ℝ) + 1 ≤ (75 / 4 : ℝ) * (G : ℝ) * (n : ℝ) := by
-        have hS_real : (S : ℝ) = 18 * (G : ℝ) * (n : ℝ) := by exact_mod_cast rfl
-        have hGn : (2 : ℝ) ≤ (G : ℝ) * (n : ℝ) := by
-          have : 2 ≤ G * n := by
-            have := Nat.mul_le_mul hG_pos_nat hn_ge
-            omega
-          exact_mod_cast this
-        linarith
-      rcases htrade with h1 | ⟨_, h2⟩
-      · have hG_ge : (ε / 100) * (2 : ℝ) ^ n ≤ (G : ℝ) := by
-          have hmul : (3 * ε / 16) * (2 : ℝ) ^ n * (n : ℝ) ≤
-              (75 / 4 : ℝ) * (G : ℝ) * (n : ℝ) := by linarith
-          have hdiv := le_of_mul_le_mul_right hmul hn_pos
-          linarith
-        exact (mul_le_mul_of_nonneg_left (min_le_left _ _) (by positivity)).trans hG_ge
-      · have hprod : ((S : ℝ) + 1) * (Q : ℝ) ≤
-            ((75 / 4 : ℝ) * (G : ℝ) * (n : ℝ)) * ((G : ℝ) / (s : ℝ)) :=
-          mul_le_mul hS1_le hQ_le_div (Nat.cast_nonneg Q) (by positivity)
-        have hcomb : (ε ^ 2 / 8) * (k : ℝ) * (2 : ℝ) ^ n * (n : ℝ) ≤
-            ((75 / 4 : ℝ) * (G : ℝ) * ((G : ℝ) / (s : ℝ))) * (n : ℝ) := by linarith
-        have hno_n := le_of_mul_le_mul_right hcomb hn_pos
-        have hmul_s := mul_le_mul_of_nonneg_right hno_n hs_pos.le
-        have hrhs : (75 / 4 : ℝ) * (G : ℝ) * ((G : ℝ) / (s : ℝ)) * (s : ℝ) =
-            (75 / 4 : ℝ) * (G : ℝ) ^ 2 := by
-          field_simp [hs_pos.ne']
-        rw [hrhs] at hmul_s
-        have hG_sq : ((ε / 100) * Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n)) ^ 2 ≤
-            (G : ℝ) ^ 2 := by
-          rw [mul_pow, Real.sq_sqrt (by positivity)]
-          have hcoef : (1 / 10000 : ℝ) * (ε ^ 2 * (k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) ≤
-              (1 / 150 : ℝ) * (ε ^ 2 * (k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) :=
-            mul_le_mul_of_nonneg_right (by norm_num) (by positivity)
-          linarith
-        have hG_ge : (ε / 100) * Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n) ≤ (G : ℝ) := by
-          nlinarith [sq_nonneg ((G : ℝ) - (ε / 100) * Real.sqrt ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n)),
-            Nat.cast_nonneg (α := ℝ) G, Real.sqrt_nonneg ((k : ℝ) * (s : ℝ) * (2 : ℝ) ^ n)]
-        exact (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)).trans hG_ge
+  · nlinarith [min_le_left ((2 : ℝ) ^ n) (Real.sqrt ((k : ℝ) * s * 2 ^ n)),
+      show (0 : ℝ) < 2 ^ n by positivity,
+      show (2 : ℝ) ^ n ≤ G by
+        exact_mod_cast (Nat.pow_le_pow_right (by norm_num) (by omega : n ≤ 2 * n)).trans
+          hG_huge.le]
+  have hG_le : G ≤ 2 ^ (2 * n) := Nat.le_of_not_lt hG_huge
+  have hQs_le_G : ((G / s : ℕ) : ℝ) * s ≤ G := by exact_mod_cast Nat.div_mul_le_self G s
+  by_cases hQ_high : (ε / (32 * Real.exp 1)) * (2 : ℝ) ^ ((1 - ε) * n) < (G / s : ℕ)
+  · have hsqrt : Real.sqrt ((k : ℝ) * s * 2 ^ n) ≤ s * (2 : ℝ) ^ ((1 - ε) * n) := by
+      have : (0 : ℝ) < k := by exact_mod_cast hk_pos
+      have : (1 : ℝ) ≤ s := by exact_mod_cast (show 1 ≤ s by omega)
+      real_log [hk_le]
+    nlinarith [min_le_right ((2 : ℝ) ^ n) (Real.sqrt ((k : ℝ) * s * 2 ^ n)),
+      mul_le_mul_of_nonneg_right hQ_high.le hs_pos.le,
+      mul_le_mul (show ε / 100 ≤ ε / (32 * Real.exp 1) from
+        div_le_div_of_nonneg_left hε_pos.le (by positivity) (by linarith [Real.exp_one_lt_d9]))
+        hsqrt (Real.sqrt_nonneg _) (by positivity)]
+  let T := {c : PermOracleCircuit n k // c.cost s ≤ G}
+  let enc : T → BitString (18 * G * n) := fun ⟨c, hc⟩ =>
+    encodeCircuitBits c (totalWires_le_two_pow_three_mul (by omega) hs hknG hG_le c hc)
+  have henc_inj : Function.Injective enc := fun ⟨c₁, hc₁⟩ ⟨c₂, hc₂⟩ h =>
+    Subtype.ext (encodeCircuitBits_injective
+      (length_encodeCircuitRaw_le (by omega) hk_pos hs hknG hG_le c₁ hc₁)
+      (length_encodeCircuitRaw_le (by omega) hk_pos hs hknG hG_le c₂ hc₂) h)
+  let circ (π : Equiv.Perm (Fin (2 ^ n))) : T :=
+    ⟨(hcircuit (permOfFinPerm n π)).choose, (hcircuit (permOfFinPerm n π)).choose_spec.1⟩
+  have : Nonempty T := ⟨circ 1⟩
+  let alg (a : BitString (18 * G * n)) (B : Fin k ↪ Fin (2 ^ n)) :=
+    let ⟨c, hc⟩ := Function.invFun enc a
+    c.toQueryTree ((Nat.le_div_iff_mul_le (by omega)).mpr ((Nat.le_add_left _ _).trans hc)) B
+  have htrade := oracle_batch_inversion_tradeoff hε_pos hε_lt hn_large hk_pos hk_le
+    (le_of_not_gt hQ_high) (fun π => enc (circ π)) alg fun π B j => by
+      simpa only [alg, Function.leftInverse_invFun henc_inj (circ π)] using
+        (circ π).val.eval_toQueryTree _ π (hcircuit (permOfFinPerm n π)).choose_spec.2 B j
+  have hS1 : ((18 * G * n : ℕ) : ℝ) + 1 ≤ (75 / 4 : ℝ) * G * n := by
+    have : (2 : ℝ) ≤ (G : ℝ) * n := by exact_mod_cast (show 2 ≤ G * n by nlinarith)
+    push_cast
+    linarith
+  rcases htrade with h1 | ⟨_, h2⟩
+  · nlinarith [min_le_left ((2 : ℝ) ^ n) (Real.sqrt ((k : ℝ) * s * 2 ^ n)),
+      le_of_mul_le_mul_right (by linarith : (3 * ε / 16) * 2 ^ n * n ≤ (75 / 4) * G * n) hn_pos]
+  · have hmul_s := le_of_mul_le_mul_right (by
+      linarith [mul_le_mul hS1 hQs_le_G (by positivity) (by positivity),
+        mul_le_mul_of_nonneg_right h2 hs_pos.le] :
+        ((ε ^ 2 / 8) * k * s * 2 ^ n) * n ≤ ((75 / 4 : ℝ) * G ^ 2) * n) hn_pos
+    have hG_sq : ((ε / 100) * Real.sqrt ((k : ℝ) * s * 2 ^ n)) ^ 2 ≤ G ^ 2 := by
+      rw [mul_pow, Real.sq_sqrt (by positivity)]
+      nlinarith [show (0 : ℝ) ≤ ε ^ 2 * k * s * 2 ^ n by positivity]
+    exact (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)).trans
+      (abs_le_of_sq_le_sq' hG_sq (Nat.cast_nonneg G)).2
 
 end Cslib.Circuits.Boolean.Iteration

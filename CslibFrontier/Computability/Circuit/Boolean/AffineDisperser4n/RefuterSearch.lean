@@ -53,11 +53,8 @@ open Cslib.Complexity.XORSAT.Dense Cslib.Circuits Cslib.BitString
 /-! ### List utilities -/
 
 private theorem mem_allAssignments : ∀ {d : ℕ} {A : List Bool}, A.length = d → A ∈ allAssignments d
-  | 0, A, h => by simp [allAssignments, List.eq_nil_of_length_eq_zero h]
-  | d + 1, [], h => by simp at h
-  | d + 1, b :: A, h => by
-    have hA : A ∈ allAssignments d := mem_allAssignments (by simpa using h)
-    cases b <;> simp [allAssignments, hA]
+  | 0, [], _ => by simp [allAssignments]
+  | d + 1, b :: A, h => by cases b <;> simp [allAssignments, mem_allAssignments (by simpa using h)]
 
 /-- There are `2^d` assignments of length `d`. -/
 theorem length_allAssignments : ∀ d : ℕ, (allAssignments d).length = 2 ^ d
@@ -72,35 +69,28 @@ theorem getD_allAssignments : ∀ {d i : ℕ}, i < 2 ^ d → ∀ j < d,
   | d + 1, i, hi, j, _ => by
     have hlen : ((allAssignments d).map (false :: ·)).length = 2 ^ d := by
       rw [List.length_map, length_allAssignments]
-    have hrec : ∀ {i : ℕ}, i < 2 ^ d → ∃ A, (allAssignments d)[i]? = some A ∧
-        ∀ j < d, A[j]?.getD false = i.testBit (d - 1 - j) := fun {i} hlt => by
-      have hA := List.getElem?_eq_getElem ((length_allAssignments d).symm ▸ hlt)
-      refine ⟨_, hA, fun j hj => ?_⟩
-      have h := getD_allAssignments hlt j hj
-      simp only [List.getD_eq_getElem?_getD, hA, Option.getD_some] at h
-      exact h
-    simp only [allAssignments, List.getD_eq_getElem?_getD]
+    rw [List.getD_eq_getElem?_getD (l := allAssignments (d + 1)),
+      List.getElem?_eq_getElem ((length_allAssignments (d + 1)).symm ▸ hi), Option.getD_some]
     rcases Nat.lt_or_ge i (2 ^ d) with hlt | hge
-    · obtain ⟨A, hA, hbits⟩ := hrec hlt
-      rw [List.getElem?_append_left (hlen.symm ▸ hlt), List.getElem?_map, hA, Option.map_some,
-        Option.getD_some]
+    · have hA := List.getElem?_eq_getElem ((length_allAssignments d).symm ▸ hlt)
+      simp only [allAssignments, List.getElem_append_left (hlen.symm ▸ hlt), List.getElem_map]
       cases j with
       | zero => simpa using (Nat.testBit_lt_two_pow hlt).symm
       | succ j =>
-        rw [List.getElem?_cons_succ, hbits j (by omega)]
-        congr 1
-        omega
+        simpa [List.getD_eq_getElem?_getD, hA, show d - (j + 1) = d - 1 - j by omega] using
+          getD_allAssignments hlt j (by omega)
     · obtain ⟨x, rfl⟩ := Nat.exists_eq_add_of_le hge
-      have hlt : x < 2 ^ d := by rw [pow_succ] at hi; omega
-      obtain ⟨A, hA, hbits⟩ := hrec hlt
-      rw [List.getElem?_append_right (hlen.symm ▸ hge), hlen, Nat.add_sub_cancel_left,
-        List.getElem?_map, hA, Option.map_some, Option.getD_some]
+      have hlt : x < 2 ^ d := by grind [pow_succ]
+      have hA := List.getElem?_eq_getElem ((length_allAssignments d).symm ▸ hlt)
+      have hle : ((allAssignments d).map (false :: ·)).length ≤ 2 ^ d + x := by omega
+      simp only [allAssignments, List.getElem_append_right hle, hlen, Nat.add_sub_cancel_left,
+        List.getElem_map]
       cases j with
       | zero => simp [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hlt]
       | succ j =>
-        rw [List.getElem?_cons_succ, hbits j (by omega), Nat.testBit_two_pow_add_gt (by omega)]
-        congr 1
-        omega
+        rw [List.getD_cons_succ, Nat.testBit_two_pow_add_gt (by omega)]
+        simpa [List.getD_eq_getElem?_getD, hA, show d - (j + 1) = d - 1 - j by omega] using
+          getD_allAssignments hlt j (by omega)
 
 /-! ### `findPair` and `terminalVal` -/
 
@@ -110,21 +100,15 @@ variable {n : ℕ}
 theorem findPair_spec {S : State n} {x : ℕ} {pr : ZeroPair} (h : findPair S x = some pr) :
     pr ∈ S.pairs ∧ (pr.fst = x ∨ pr.snd = x) := by
   obtain ⟨r, -, hr⟩ := List.exists_of_findSome?_eq_some h
-  have hmem := List.mem_of_find?_eq_some hr
-  have hp := List.find?_some hr
-  refine ⟨by simpa using hp, ?_⟩
-  simp only [pairCandidates, List.mem_map] at hmem
-  obtain ⟨t, -, rfl⟩ := hmem
+  refine ⟨by simpa using List.find?_some hr, ?_⟩
+  obtain ⟨t, -, rfl⟩ := List.mem_map.1 (List.mem_of_find?_eq_some hr)
   unfold pairCandidate
   split <;> simp
 
 /-- A gate found by `findReader S G` is a gate of `S` other than `G` that reads `G`. -/
 theorem findReader_spec {S : State n} {G K : ℕ} (h : findReader S G = some K) :
-    K ∈ S.gates ∧ K ≠ G ∧ (S.gate K).Reads G := by
-  unfold findReader at h
-  have hp := List.find?_some h
-  simp only [decide_eq_true_eq] at hp
-  exact ⟨(Finset.mem_sort _).1 (List.mem_of_find?_eq_some h), hp⟩
+    K ∈ S.gates ∧ K ≠ G ∧ (S.gate K).Reads G :=
+  ⟨(Finset.mem_sort _).1 (List.mem_of_find?_eq_some h), by simpa using List.find?_some h⟩
 
 /-- On a valid state, `findPair S x` finds a pair whenever `x` belongs to one. -/
 theorem findPair_isSome {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
@@ -132,15 +116,15 @@ theorem findPair_isSome {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
     (hpr : pr ∈ S.pairs) {x : ℕ} (hx : pr.Contains x) : (findPair S x).isSome := by
   have hmem := hS.pair_mem pr hpr
   obtain ⟨fst, b₁, snd, b₂⟩ := pr
-  rcases hx with hx | hx <;> simp only at hx <;> subst hx
-  · exact List.findSome?_isSome_iff.2 ⟨snd, (Finset.mem_sort _).2 hmem.2.1,
-      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, by
-        cases b₁ <;> cases b₂ <;> simp [pairCandidates, pairCandidate, List.range_succ],
-        by simpa using hpr⟩⟩
-  · exact List.findSome?_isSome_iff.2 ⟨fst, (Finset.mem_sort _).2 hmem.1,
-      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, by
-        cases b₁ <;> cases b₂ <;> simp [pairCandidates, pairCandidate, List.range_succ],
-        by simpa using hpr⟩⟩
+  have hgo (r : ℕ) (hr : r ∈ S.params)
+      (hc : ⟨fst, b₁, snd, b₂⟩ ∈ pairCandidates x r) : (findPair S x).isSome :=
+    List.findSome?_isSome_iff.2 ⟨r, (Finset.mem_sort _).2 hr,
+      List.find?_isSome.2 ⟨⟨fst, b₁, snd, b₂⟩, hc, by simpa using hpr⟩⟩
+  rcases hx with rfl | rfl
+  · exact hgo snd hmem.2.1 (by
+      cases b₁ <;> cases b₂ <;> simp [pairCandidates, pairCandidate, List.range_succ])
+  · exact hgo fst hmem.1 (by
+      cases b₁ <;> cases b₂ <;> simp [pairCandidates, pairCandidate, List.range_succ])
 
 private theorem eq_of_findPair_eq_some {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
     {x : ℕ}
@@ -157,8 +141,7 @@ theorem isFstOfAnyPair_eq_true_iff {f : BooleanFunction n} {S : State n} (hS : S
     {x : ℕ} : isFstOfAnyPair S x = true ↔ ∃ pr ∈ S.pairs, pr.fst = x := by
   unfold isFstOfAnyPair
   rcases h : findPair S x with _ | pr
-  · simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-    exact fun pr hpr hx => by simpa [h] using findPair_isSome hS hpr (Or.inl hx)
+  · exact ⟨by simp, fun ⟨pr, hpr, hx⟩ => by simpa [h] using findPair_isSome hS hpr (Or.inl hx)⟩
   · simp only [decide_eq_true_eq]
     exact ⟨fun hx => ⟨pr, (findPair_spec h).1, hx⟩,
       fun ⟨pr', hpr', hx⟩ => eq_of_findPair_eq_some hS h hpr' hx ▸ hx⟩
@@ -171,42 +154,35 @@ theorem terminalVal_fst {f : BooleanFunction n} {S : State n} (hS : S.Valid f) (
   obtain rfl := eq_of_findPair_eq_some hS h' hpr rfl
   simp [terminalVal, h']
 
-private theorem findIdx?_eq_some_of_nodup {L : List ℕ} (hL : L.Nodup) {j : ℕ} (hj : j < L.length) :
-    L.findIdx? (· = L[j]) = some j := by
-  rw [List.findIdx?_eq_some_iff_getElem]
-  exact ⟨hj, decide_eq_true rfl, fun k hk =>
-    mt of_decide_eq_true ((hL.getElem_inj_iff (hi := hk.trans hj) (hj := hj)).not.2 hk.ne)⟩
-
 /-- `terminalVal` gives entry `j` of a duplicate-free list that is not the first member of a pair
 the entry `j` of the assignment. -/
 theorem terminalVal_of_getElem {S : State n} {L : List ℕ} (hL : L.Nodup) (A : List Bool)
     {j : ℕ} (hj : j < L.length) (hfst : isFstOfAnyPair S L[j] = false) :
     terminalVal S L A L[j] = A.getD j false := by
+  have hidx : L.findIdx? (· = L[j]) = some j := List.findIdx?_eq_some_iff_getElem.2
+    ⟨hj, decide_eq_true rfl, fun k hk =>
+      mt of_decide_eq_true ((hL.getElem_inj_iff (hi := hk.trans hj) (hj := hj)).not.2 hk.ne)⟩
   unfold terminalVal
-  rw [findIdx?_eq_some_of_nodup hL hj]
   rcases h : findPair S L[j] with _ | pr
-  · rfl
+  · simp [hidx]
   · simp only [isFstOfAnyPair, h, decide_eq_false_iff_not] at hfst
-    simp [hfst]
-
-private theorem isAffine_getD_ofFn {d : ℕ} (i : ℕ) :
-    IsAffine fun u : BitString d => (List.ofFn u).getD i false := fun _ _ _ => by
-  by_cases hi : i < d
-  · simp [List.getD_eq_getElem?_getD, hi]
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi, ↓reduceDIte, Option.getD_none]
-    rfl
+    simp [hidx, hfst]
 
 private theorem isAffine_terminalVal {d : ℕ} (S : State n) (L : List ℕ) (x : ℕ) :
     IsAffine fun u : BitString d => terminalVal S L (List.ofFn u) x := by
+  have hidx : IsAffine fun u : BitString d =>
+      match L.findIdx? (· = x) with | some i => (List.ofFn u).getD i false | none => false := by
+    rcases L.findIdx? (· = x) with _ | i
+    · exact isAffine_const rfl
+    · exact fun _ _ _ => by
+        by_cases hi : i < d <;> simp [List.getD_eq_getElem?_getD, hi, BooleanRing.add_self]
   unfold terminalVal
   rcases findPair S x with _ | pr
-  · cases L.findIdx? (· = x)
-    exacts [isAffine_const rfl, isAffine_getD_ofFn _]
+  · exact hidx
   · by_cases h : pr.fst = x
     · simpa [h] using isAffine_const (BooleanRing.add_self pr.fstBias)
     · simp only [h, ite_false]
-      cases L.findIdx? (· = x)
-      exacts [isAffine_const rfl, isAffine_getD_ofFn _]
+      exact hidx
 
 /-! ### The free parameters -/
 
@@ -227,25 +203,10 @@ private theorem length_freeParams {f : BooleanFunction n} {S : State n} (hS : S.
     (freeParams S).length = S.a := by
   rw [← List.toFinset_card_of_nodup (nodup_freeParams S),
     ← hS.card_sdiff_image ZeroPair.fst (fun _ _ => Or.inl rfl)]
-  refine congrArg Finset.card (Finset.ext fun x => ?_)
-  simp [← Bool.not_eq_true, isFstOfAnyPair_eq_true_iff hS]
+  exact congrArg Finset.card (Finset.ext fun x => by
+    simp [← Bool.not_eq_true, isFstOfAnyPair_eq_true_iff hS])
 
 /-! ### The generic search -/
-
-private theorem inj_of_coords {d : ℕ} {S : State n} (σ : List Bool → ℕ → Bool) {L : List ℕ}
-    (hLp : ∀ x ∈ L, x ∈ S.params) (hlen : L.length = d)
-    (hcoord : ∀ A j (hj : j < L.length), σ A L[j] = A.getD j false) :
-    ∀ u v : BitString d, (∀ j ∈ S.params, σ (List.ofFn u) j = σ (List.ofFn v) j) → u = v := by
-  intro u v h
-  funext ⟨j, hj⟩
-  have hj' : j < L.length := hlen ▸ hj
-  have := h L[j] (hLp _ (List.getElem_mem hj'))
-  rw [hcoord _ _ hj', hcoord _ _ hj'] at this
-  simpa [List.getD_eq_getElem?_getD, hj] using this
-
-private theorem locus_of_fst {S : State n} {σ : ℕ → Bool}
-    (hfst : ∀ pr ∈ S.pairs, σ pr.fst = pr.fstBias) : S.Locus σ := fun pr hpr =>
-  ZeroPair.holds_of_eq_bias (x := pr.fst) (Or.inl rfl) (by simp [ZeroPair.bias, hfst pr hpr])
 
 private theorem findSome_isSome_of_family {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
     (f : BitString n → Bool) (hf : IsAffineDisperser f d) {S : State n}
@@ -259,85 +220,90 @@ private theorem findSome_isSome_of_family {d : ℕ} (C : Circuit (fullSignature 
       let x_vec : BitString n := S.phi fun y =>
         if decide (y ∈ S.params) then σ A y else evaluateAux S y (σ A)
       if C.eval fullInterpretation x_vec 0 != f x_vec then some x_vec else none).isSome := by
-  set g : BitString d → BitString n := fun u => S.phi (σ (List.ofFn u)) with hg_def
-  have hgaff : IsAffine g :=
-    hS.phi_affine.comp fun x y z => funext fun i => hσ i x y z
-  have hginj : Function.Injective g := fun u v h =>
-    inj_of_coords σ hLp hlen hcoord u v (hS.phi_injective _ _ h)
-  have hval : ∀ w, C.eval fullInterpretation (g w) 0 = b := by
-    intro w
+  let g : BitString d → BitString n := fun u => S.phi (σ (List.ofFn u))
+  have hval : ∀ w, C.eval fullInterpretation (g w) 0 = b := fun w => by
     obtain ⟨val, hv, hcons⟩ := hS.wf.exists_consistent (σ (List.ofFn w))
-    have hlv : S.Locus val := fun pr hpr =>
-      (ZeroPair.holds_congr (hv _ (hS.pair_mem pr hpr).1)
-        (hv _ (hS.pair_mem pr hpr).2.1)).2 (hlocus _ pr hpr)
     simpa only [hout _ val hcons hv, hS.phi_congr val _ hv] using
-      (hS.computes val hcons hlv).symm
-  obtain ⟨u, v, huv⟩ := hf g hgaff hginj
-  have hx : ∀ w, (S.phi fun y => if decide (y ∈ S.params) then σ (List.ofFn w) y else
-      evaluateAux S y (σ (List.ofFn w))) = g w :=
-    fun w => hS.phi_congr _ _ fun j hj => by simp [hj]
+      (hS.computes val hcons fun pr hpr =>
+        (ZeroPair.holds_congr (hv _ (hS.pair_mem pr hpr).1)
+          (hv _ (hS.pair_mem pr hpr).2.1)).2 (hlocus _ pr hpr)).symm
+  obtain ⟨u, v, huv⟩ := hf g (hS.phi_affine.comp fun x y z => funext (hσ · x y z))
+    fun u v h => funext fun ⟨j, hj⟩ => by
+      simpa [hcoord _ _ (hlen ▸ hj), List.getD_eq_getElem?_getD, hj] using
+        hS.phi_injective _ _ h L[j] (hLp _ (List.getElem_mem (hlen ▸ hj)))
   obtain ⟨w, hw⟩ : ∃ w, C.eval fullInterpretation (g w) 0 ≠ f (g w) :=
     if hu : C.eval fullInterpretation (g u) 0 = f (g u) then
       ⟨v, fun hv => huv (by rw [← hu, ← hv, hval, hval])⟩
     else ⟨u, hu⟩
   refine List.findSome?_isSome_iff.2 ⟨List.ofFn w, mem_allAssignments (by simp), ?_⟩
-  rw [hx w]
-  simp [hw]
+  rw [hS.phi_congr _ (σ (List.ofFn w)) fun j hj => by simp [hj]]
+  simp [g, hw]
 
-private theorem terminalVal_coord {S : State n} {L : List ℕ} (hLn : L.Nodup)
-    (hLF : ∀ x ∈ L, x ∈ freeParams S) (A : List Bool) (j : ℕ) (hj : j < L.length) :
-    terminalVal S L A L[j] = A.getD j false :=
-  terminalVal_of_getElem hLn A hj (mem_freeParams.1 (hLF _ (List.getElem_mem hj))).2
+private theorem mem_freeParams_iff {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
+    {x : ℕ} : x ∈ freeParams S ↔ x ∈ S.params ∧ ∀ pr ∈ S.pairs, pr.fst ≠ x := by
+  simp [← Bool.not_eq_true, isFstOfAnyPair_eq_true_iff hS]
 
-private theorem take_props {S : State n} {L₀ : List ℕ} (hn : L₀.Nodup)
-    (hF : ∀ x ∈ L₀, x ∈ freeParams S)
-    {d : ℕ} (hd : d ≤ L₀.length) :
-    (L₀.take d).Nodup ∧ (∀ x ∈ L₀.take d, x ∈ freeParams S) ∧ (L₀.take d).length = d :=
-  ⟨hn.sublist (List.take_sublist _ _), fun x hx => hF x (List.mem_of_mem_take hx),
-    by rw [List.length_take]; omega⟩
-
-private theorem fst_ne_of_mem_freeParams {f : BooleanFunction n} {S : State n} (hS : S.Valid f)
-    {p : ℕ} (hp : p ∈ freeParams S) {pr : ZeroPair} (hpr : pr ∈ S.pairs) : pr.fst ≠ p := by
-  rintro rfl
-  have := (mem_freeParams.1 hp).2
-  rw [← Bool.not_eq_true, isFstOfAnyPair_eq_true_iff hS] at this
-  exact this ⟨pr, hpr, rfl⟩
-
-/-- The search over the free parameters `L` with `terminalVal` succeeds when the output is
+/-- The search over the first `d` free parameters with `terminalVal` succeeds when the output is
 constant on the corresponding consistent assignments. -/
-private theorem findSome_isSome_terminalVal {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
-    (f : BitString n → Bool) (hf : IsAffineDisperser f d) {S : State n}
-    (hS : S.Valid (fun x => C.eval fullInterpretation x 0)) {L : List ℕ}
-    (hL : L.Nodup ∧ (∀ x ∈ L, x ∈ freeParams S) ∧ L.length = d) (b : Bool)
-    (hout : ∀ A val, S.Consistent val → (∀ j ∈ S.params, val j = terminalVal S L A j) →
+private theorem findSome_isSome_terminalVal {d : ℕ} {C : Circuit (fullSignature 2 Bool) n 1}
+    {f : BitString n → Bool} (hf : IsAffineDisperser f d) {S : State n}
+    (hS : S.Valid (fun x => C.eval fullInterpretation x 0)) (hd : d ≤ S.a) (b : Bool)
+    (hout : ∀ A val, S.Consistent val →
+      (∀ j ∈ S.params, val j = terminalVal S ((freeParams S).take d) A j) →
       S.out.eval val = b) :
     ((allAssignments d).findSome? fun A =>
       let x_vec : BitString n := S.phi fun y =>
-        if decide (y ∈ S.params) then terminalVal S L A y else evaluateAux S y (terminalVal S L A)
+        if decide (y ∈ S.params) then terminalVal S ((freeParams S).take d) A y
+        else evaluateAux S y (terminalVal S ((freeParams S).take d) A)
       if C.eval fullInterpretation x_vec 0 != f x_vec then some x_vec else none).isSome :=
-  findSome_isSome_of_family C f hf hS (fun A => terminalVal S L A) (isAffine_terminalVal S L)
-    (fun x hx => (mem_freeParams.1 (hL.2.1 x hx)).1) hL.2.2 (terminalVal_coord hL.1 hL.2.1)
-    (fun A => locus_of_fst fun _ hpr => terminalVal_fst hS L A hpr) b hout
+  findSome_isSome_of_family C f hf hS (fun A => terminalVal S ((freeParams S).take d) A)
+    (isAffine_terminalVal S _) (fun _ hx => (mem_freeParams.1 (List.mem_of_mem_take hx)).1)
+    (by simp [length_freeParams hS, hd])
+    (fun A j hj =>
+      terminalVal_of_getElem ((nodup_freeParams S).sublist (List.take_sublist _ _)) A hj
+        (mem_freeParams.1 (List.mem_of_mem_take (List.getElem_mem hj))).2)
+    (fun A pr hpr => ZeroPair.holds_of_eq_bias (x := pr.fst) (Or.inl rfl)
+      (by simp [ZeroPair.bias, terminalVal_fst hS _ A hpr])) b hout
 
-private theorem filter_ne_take_props {f : BooleanFunction n} {S : State n} (hS : S.Valid f) {p : ℕ}
-    (hp : p ∈ freeParams S) {d : ℕ} (hd : d < S.a) :
-    ((((freeParams S).filter (fun x => decide (x ≠ p))).take d).Nodup ∧
-      (∀ x ∈ ((freeParams S).filter (fun x => decide (x ≠ p))).take d, x ∈ freeParams S) ∧
-      (((freeParams S).filter (fun x => decide (x ≠ p))).take d).length = d) ∧
-      ∀ x ∈ ((freeParams S).filter (fun x => decide (x ≠ p))).take d, x ≠ p := by
-  refine ⟨?_, fun x hx => by simpa using (List.mem_filter.1 (List.mem_of_mem_take hx)).2⟩
-  refine take_props ((nodup_freeParams S).filter _) (fun x hx => (List.mem_filter.1 hx).1) ?_
-  have hfe : (freeParams S).filter (fun x => decide (x ≠ p)) = (freeParams S).erase p := by
-    rw [(nodup_freeParams S).erase_eq_filter]
-    congr 1
-  rw [hfe, List.length_erase_of_mem hp, length_freeParams hS]
-  omega
+/-- The search over `d` free parameters avoiding `q ∈ freeParams S` succeeds for any affine
+parameter family `σ` agreeing with `terminalVal` on those free parameters and satisfying the locus
+with constant output. -/
+private theorem findSome_isSome_filter {d : ℕ} {C : Circuit (fullSignature 2 Bool) n 1}
+    {f : BitString n → Bool} (hf : IsAffineDisperser f d) {S : State n}
+    (hS : S.Valid (fun x => C.eval fullInterpretation x 0)) {q : ℕ} (hq : q ∈ freeParams S)
+    (ha : d < S.a) (σ : List Bool → ℕ → Bool)
+    (hσ : ∀ x, IsAffine fun u : BitString d => σ (List.ofFn u) x)
+    (hagree : ∀ A x, x ∈ freeParams S → x ≠ q →
+      σ A x = terminalVal S (((freeParams S).filter (· ≠ q)).take d) A x)
+    (hlocus : ∀ A pr, pr ∈ S.pairs →
+      σ A pr.fst = terminalVal S (((freeParams S).filter (· ≠ q)).take d) A pr.fst ∨
+        pr.Holds (σ A))
+    (b : Bool)
+    (hout : ∀ A val, S.Consistent val → (∀ j ∈ S.params, val j = σ A j) → S.out.eval val = b) :
+    ((allAssignments d).findSome? fun A =>
+      let x_vec : BitString n := S.phi fun y =>
+        if decide (y ∈ S.params) then σ A y else evaluateAux S y (σ A)
+      if C.eval fullInterpretation x_vec 0 != f x_vec then some x_vec else none).isSome := by
+  have hlen : (((freeParams S).filter (· ≠ q)).take d).length = d := by
+    rw [List.length_take, show (freeParams S).filter (· ≠ q) = (freeParams S).erase q from
+        (((nodup_freeParams S).erase_eq_filter q).trans (by congr 1)).symm,
+      List.length_erase_of_mem hq, length_freeParams hS]
+    omega
+  refine findSome_isSome_of_family C f hf hS σ hσ
+    (fun _ hx => (mem_freeParams.1 (List.mem_filter.1 (List.mem_of_mem_take hx)).1).1) hlen
+    (fun A j hj => by
+      obtain ⟨hxf, hxq⟩ := List.mem_filter.1 (List.mem_of_mem_take (List.getElem_mem hj))
+      rw [hagree A _ hxf (by simpa using hxq)]
+      exact terminalVal_of_getElem (((nodup_freeParams S).filter _).sublist (List.take_sublist _ _))
+        A hj (mem_freeParams.1 hxf).2)
+    (fun A pr hpr => (hlocus A pr hpr).elim (fun h => ZeroPair.holds_of_eq_bias (x := pr.fst)
+      (Or.inl rfl) (by simp [ZeroPair.bias, h, terminalVal_fst hS _ A hpr])) id) b hout
 
 /-- The search pinning the free parameter `t` to `c A`, and reading the other parameters with
 `terminalVal` over `d` further free parameters, succeeds when the output is constant on the
 corresponding consistent assignments. -/
-private theorem findSome_isSome_pin {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
-    (f : BitString n → Bool) (hf : IsAffineDisperser f d) {S : State n}
+private theorem findSome_isSome_pin {d : ℕ} {C : Circuit (fullSignature 2 Bool) n 1}
+    {f : BitString n → Bool} (hf : IsAffineDisperser f d) {S : State n}
     (hS : S.Valid (fun x => C.eval fullInterpretation x 0)) {t : ℕ} (ht : t ∈ freeParams S)
     (ha : d < S.a) (c : List Bool → Bool) (hc : IsAffine fun u : BitString d => c (List.ofFn u))
     (b : Bool) (hout : ∀ A val, S.Consistent val → (∀ j ∈ S.params, val j =
@@ -348,30 +314,14 @@ private theorem findSome_isSome_pin {d : ℕ} (C : Circuit (fullSignature 2 Bool
         terminalVal S (((freeParams S).filter (· ≠ t)).take d) A y
       let x_vec : BitString n := S.phi fun y =>
         if decide (y ∈ S.params) then σ y else evaluateAux S y σ
-      if C.eval fullInterpretation x_vec 0 != f x_vec then some x_vec else none).isSome := by
-  obtain ⟨hL, hLt⟩ := filter_ne_take_props hS ht ha
-  refine findSome_isSome_of_family C f hf hS
+      if C.eval fullInterpretation x_vec 0 != f x_vec then some x_vec else none).isSome :=
+  findSome_isSome_filter hf hS ht ha
     (fun A y => if y = t then c A else terminalVal S (((freeParams S).filter (· ≠ t)).take d) A y)
-    (fun x => ?_) (fun x hx => (mem_freeParams.1 (hL.2.1 x hx)).1) hL.2.2 (fun A j hj => ?_)
-    (fun A => locus_of_fst fun pr hpr => ?_) b hout
-  · by_cases hx : x = t
-    · simpa [hx] using hc
-    · simpa [hx] using isAffine_terminalVal S _ x
-  · rw [ite_eq_right (hLt _ (List.getElem_mem hj))]
-    exact terminalVal_coord hL.1 hL.2.1 A j hj
-  · rw [ite_eq_right (fst_ne_of_mem_freeParams hS ht hpr)]
-    exact terminalVal_fst hS _ A hpr
-
-private theorem op_const_of_not_isAffineOp :
-    ∀ op : Bool → Bool → Bool, ¬ IsAffineOp op →
-      op (decide ((op true false == op true true) = true)) false =
-        op (decide ((op true false == op true true) = true)) true := by
-  intro op h
-  simp only [beq_iff_eq]
-  rw [and_form_spec h (decide (op true false = op true true)) false,
-    and_form_spec h (decide (op true false = op true true)) true]
-  cases decide (op true false = op true true) <;>
-    cases decide (op false true = op true true) <;> rfl
+    (fun x => by
+      by_cases hx : x = t <;> simpa [hx] using by
+        first | exact hc | exact isAffine_terminalVal S _ x)
+    (fun _ _ _ hne => ite_eq_right hne)
+    (fun _ pr hpr => Or.inl (ite_eq_right (((mem_freeParams_iff hS).1 ht).2 pr hpr))) b hout
 
 /-- `fixArg g w` fixes the argument `w` of a non-affine gate to a value making it constant. -/
 theorem fixArg_spec {g : Gate} (hg : ¬ IsAffineOp g.op) {a w : ℕ} (haw : a ≠ w)
@@ -379,30 +329,24 @@ theorem fixArg_spec {g : Gate} (hg : ¬ IsAffineOp g.op) {a w : ℕ} (haw : a �
     (val : ℕ → Bool) (hw : val w = (fixArg g w).1) : g.eval val = (fixArg g w).2 := by
   obtain ⟨α, β, γ, H⟩ := exists_and_form hg
   rcases hargs with ⟨hl, hr⟩ | ⟨hl, hr⟩
-  · simp only [fixArg, hr, ite_true] at hw ⊢
-    rw [Gate.eval_of_args hl hr, hw, H false false, H true false, H, H]
-    cases α <;> cases β <;> cases γ <;> cases val a <;> decide
-  · have hr' : g.right ≠ .node w := by rw [hr]; simpa using haw
-    simp only [fixArg, hr', ite_false] at hw ⊢
-    rw [Gate.eval_of_args hl hr, hw, H false false, H false true, H, H]
-    cases α <;> cases β <;> cases γ <;> cases val a <;> decide
+  all_goals simp only [fixArg, Gate.eval_of_args hl hr, hr, H, Arg.node.injEq, haw,
+    ite_true, ite_false] at hw ⊢
+  all_goals rw [hw]
+  all_goals cases α <;> cases β <;> cases γ <;> cases val a <;> decide
 
 /-- Inversion of `findAndOnPair S = some (G, p)`. -/
 theorem findAndOnPair_eq_some {S : State n} {G p : ℕ} (h : findAndOnPair S = some (G, p)) :
     G ∈ S.gates ∧ ¬ IsAffineOp (S.gate G).op ∧ S.Paired p ∧ ∃ w, p ≠ w ∧ p ∈ S.params ∧
       w ∈ S.params ∧ (S.gate G).Reads p ∧ (S.gate G).Reads w ∧ otherArg (S.gate G) p = w := by
   obtain ⟨G', hx, hg⟩ := List.exists_of_findSome?_eq_some h
-  have hG' : G' ∈ S.gates := (Finset.mem_sort (· ≤ ·)).1 hx
   split_ifs at hg with hna
-  rcases hl : (S.gate G').left with _ | p'
-  · simp [hl] at hg
-  rcases hr : (S.gate G').right with _ | w'
-  · simp [hl, hr] at hg
-  simp only [hl, hr] at hg
+  rcases hl : (S.gate G').left with _ | p' <;> rcases hr : (S.gate G').right with _ | w'
+  all_goals simp only [hl, hr] at hg
+  all_goals try cases hg
   split_ifs at hg with hc hp hw <;> cases hg
-  · exact ⟨hG', hna, hp, w', hc.1, hc.2.1, hc.2.2, Or.inl hl, Or.inr hr,
+  · exact ⟨(Finset.mem_sort _).1 hx, hna, hp, w', hc.1, hc.2.1, hc.2.2, Or.inl hl, Or.inr hr,
       by simp [otherArg, hl, hr]⟩
-  · exact ⟨hG', hna, hw, p', fun h => hc.1 h.symm, hc.2.2, hc.2.1, Or.inr hr, Or.inl hl,
+  · exact ⟨(Finset.mem_sort _).1 hx, hna, hw, p', hc.1.symm, hc.2.2, hc.2.1, Or.inr hr, Or.inl hl,
       by simp [otherArg, hl, hr, hc.1]⟩
 
 /-- On a terminal state whose output reads the name `u` outside the parameters, a gate found by
@@ -426,45 +370,42 @@ theorem terminal_gate {S : State n} {u : ℕ} (hterm : chooseStep? S = none)
   unfold chooseStep? at hterm
   simp only [hu, hup, ite_false, hAOP] at hterm
   repeat' split at hterm
-  all_goals try (simp at hterm; done)
   all_goals first
     | exact absurd hne ‹¬S.gates.Nonempty›
     | exact ⟨Option.eq_none_iff_forall_ne_some.2 ‹_›,
         Option.eq_none_iff_forall_ne_some.2 ‹_›,
         Nat.eq_zero_of_not_pos ‹_›, ‹u = S.gates.min' _›⟩
+    | simp at hterm
 
 private theorem terminal_gate_shape {f : BooleanFunction n} {S : State n} (hS : S.Valid f) {u : ℕ}
     (hterm : chooseStep? S = none) (hu : S.out.arg = .node u) (hup : u ∉ S.params)
     (hAOP : findAndOnPair S = none) (hne : S.gates.Nonempty) :
-    ∃ t₁ t₂, (S.gate (S.gates.min' hne)).left = .node t₁ ∧
-      (S.gate (S.gates.min' hne)).right = .node t₂ ∧ t₁ ∈ S.params ∧ ¬ S.Paired t₁ ∧
-      ¬ IsAffineOp (S.gate (S.gates.min' hne)).op ∧ u = S.gates.min' hne := by
+    ∃ t₁ t₂ α β γ, (S.gate (S.gates.min' hne)).left = .node t₁ ∧
+      (S.gate (S.gates.min' hne)).right = .node t₂ ∧ t₁ ∈ freeParams S ∧
+      (∀ a b, (S.gate (S.gates.min' hne)).op a b = (((a ^^ α) && (b ^^ β)) ^^ γ)) ∧
+      u = S.gates.min' hne := by
   obtain ⟨h1, hm, haux, huG⟩ := terminal_gate hterm hu hup hAOP hne
-  set G := S.gates.min' hne with hG_def
+  set G := S.gates.min' hne
   have hG : G ∈ S.gates := Finset.min'_mem _ _
-  have hGs : G ∈ S.gates.sort (· ≤ ·) := (Finset.mem_sort _).2 hG
-  obtain ⟨t₁, t₂, hl, hr, h12⟩ :
-      ∃ t₁ t₂, (S.gate G).left = .node t₁ ∧ (S.gate G).right = .node t₂ ∧ t₁ ≠ t₂ := by
-    have hdeg := List.find?_eq_none.1 h1 G hGs
-    unfold isDegenerate at hdeg
-    rcases hl : (S.gate G).left with b₁ | t₁ <;> rcases hr : (S.gate G).right with b₂ | t₂ <;>
-      simp only [hl, hr, not_true_eq_false, decide_eq_true_eq] at hdeg
-    exact ⟨t₁, t₂, rfl, rfl, hdeg⟩
-  have hnotgate : ∀ t, (S.gate G).Reads t → t ∉ S.gates := fun t ht htg =>
+  have hdeg := List.find?_eq_none.1 h1 G ((Finset.mem_sort _).2 hG)
+  unfold isDegenerate at hdeg
+  rcases hl : (S.gate G).left with _ | t₁ <;> rcases hr : (S.gate G).right with _ | t₂
+  all_goals simp only [hl, hr, not_true_eq_false, decide_eq_true_eq] at hdeg
+  have hnotgate (t : ℕ) (ht : (S.gate G).Reads t) : t ∉ S.gates := fun htg =>
     absurd (hS.wf.reads_lt G hG t htg ht) (not_lt.2 (Finset.min'_le _ _ htg))
   have hparam {t : ℕ} (ht : (S.gate G).Reads t) : t ∈ S.params := by
     have hta : t ∉ S.aux := fun h => by
       rcases ht with ht | ht <;> simp [State.auxIn, State.auxArg, ht, h] at haux
     simpa [live, hnotgate t ht, hta] using hS.wf.reads_live G hG t ht
-  have ht₁p := hparam (Or.inl hl)
-  have ht₂p := hparam (Or.inr hr)
   have hnaff : ¬ IsAffineOp (S.gate G).op := by
-    have := List.find?_eq_none.1 hm G hGs
-    simpa [hl, hr, isGate, hnotgate t₁ (Or.inl hl), hnotgate t₂ (Or.inr hr)] using this
-  have hpaired : ¬ S.Paired t₁ := fun hp => by
-    have := List.findSome?_eq_none_iff.1 hAOP G hGs
-    simp [hl, hr, hnaff, ht₁p, ht₂p, h12, hp] at this
-  exact ⟨t₁, t₂, hl, hr, ht₁p, hpaired, hnaff, huG⟩
+    simpa [hl, hr, isGate, hnotgate t₁ (Or.inl hl), hnotgate t₂ (Or.inr hr)] using
+      List.find?_eq_none.1 hm G ((Finset.mem_sort _).2 hG)
+  obtain ⟨α, β, γ, H⟩ := exists_and_form hnaff
+  exact ⟨t₁, t₂, α, β, γ, rfl, rfl, (mem_freeParams_iff hS).2 ⟨hparam (Or.inl hl),
+    fun pr hpr heq => by
+      simpa [hl, hr, hnaff, hparam (Or.inl hl), hparam (Or.inr hr), hdeg,
+        show S.Paired t₁ from ⟨pr, hpr, Or.inl heq⟩] using
+        List.findSome?_eq_none_iff.1 hAOP G ((Finset.mem_sort _).2 hG)⟩, H, huG⟩
 
 /-- On a valid terminal state of the refuter for the function of `C` with `d < S.a`, the final
 search of `findCounterexample` succeeds. -/
@@ -475,148 +416,70 @@ theorem findCounterexample_isSome {d : ℕ} (C : Circuit (fullSignature 2 Bool) 
     (hrep : ∀ u ∈ S.aux, S.AffineIn u (findAffineRep S u).1 (findAffineRep S u).2) :
     (findCounterexample C f d S).isSome := by
   unfold findCounterexample candidateFamily
-  split
-  · rename_i b hb
-    exact findSome_isSome_terminalVal C f hf hS
-      (take_props (nodup_freeParams S) (fun _ h => h) (by rw [length_freeParams hS]; omega))
-      (b ^^ S.out.neg) fun _ _ _ _ => by simp [Lit.eval, hb, Arg.eval]
-  · rename_i u hu
-    split
-    · rename_i hcase
-      split
-      rename_i c_out T_out hpair
-      have hAff : S.AffineIn u c_out T_out := by
-        by_cases hup : u ∈ S.params
-        · simp only [hup, decide_true, ite_true, Prod.mk.injEq] at hpair
-          obtain ⟨rfl, rfl⟩ := hpair
-          exact affineIn_param hup
-        · simp only [hup, decide_false, Bool.false_eq_true, ite_false] at hpair
-          have hg : S.gates = ∅ := by simpa [hup] using hcase
-          have hu_aux : u ∈ S.aux := by simpa [live, hup, hg] using hS.wf.out_live u hu
-          simpa only [hpair] using hrep u hu_aux
-      dsimp only
-      split
-      · rename_i pivot hpiv
-        have hpF : pivot ∈ freeParams S := List.mem_of_find?_eq_some hpiv
-        have hpT : pivot ∈ T_out := by simpa using List.find?_some hpiv
-        set L := ((freeParams S).filter (fun x => decide (x ≠ pivot))).take d with hL_def
-        refine findSome_isSome_pin C f hf hS hpF ha (fun A => c_out ^^ S.out.neg ^^
-            List.foldl (fun acc y => acc ^^ terminalVal S L A y) false
-              ({x ∈ T_out | x ≠ pivot}.sort (· ≤ ·))) ?_ false ?_
-        · simp only [foldl_xor_sort_eq_sum]
-          exact isAffine_const_add_sum
-            (σ := fun u : BitString d => fun y => terminalVal S L (List.ofFn u) y)
-            (fun a b c => funext fun y => isAffine_terminalVal S L y a b c)
-            (c_out ^^ S.out.neg) {x ∈ T_out | x ≠ pivot}
-        · intro A val hcons hval
-          simp only [Lit.eval, hu, Arg.eval, hAff.2 val hcons.1]
-          rw [← Finset.add_sum_erase _ _ hpT, hval pivot (hAff.1 hpT), ite_eq_left rfl,
-            foldl_xor_sort_eq_sum, Finset.filter_ne',
-            Finset.sum_congr rfl fun y hy => (hval y (hAff.1 (Finset.mem_of_mem_erase hy))).trans
-              (ite_eq_right (Finset.ne_of_mem_erase hy))]
-          cases c_out <;> cases S.out.neg <;>
-            cases ∑ y ∈ T_out.erase pivot, terminalVal S L A y <;> rfl
-      · rename_i hpiv
-        have hnot : ∀ v ∈ freeParams S, v ∉ T_out := fun v hv => by
-          simpa using List.find?_eq_none.1 hpiv v hv
-        refine findSome_isSome_terminalVal C f hf hS
-          (take_props (nodup_freeParams S) (fun _ h => h) (by rw [length_freeParams hS]; omega))
-          ((c_out + ∑ y ∈ T_out, terminalVal S ((freeParams S).take d) [] y) ^^ S.out.neg)
-          fun A val hcons hval => ?_
-        have hsum : ∑ y ∈ T_out, val y =
-            ∑ y ∈ T_out, terminalVal S ((freeParams S).take d) [] y := by
-          refine Finset.sum_congr rfl fun y hy => ?_
-          have hyp := hAff.1 hy
-          obtain ⟨pr, hpr, rfl⟩ := (isFstOfAnyPair_eq_true_iff hS).1
-            (Bool.eq_true_of_not_eq_false fun h => hnot y (mem_freeParams.2 ⟨hyp, h⟩) hy)
-          rw [hval _ hyp, terminalVal_fst hS _ _ hpr, terminalVal_fst hS _ _ hpr]
-        simp only [Lit.eval, hu, Arg.eval, hAff.2 val hcons.1, hsum]
-    · rename_i hcase
-      have hup : u ∉ S.params := fun h => by simp [h] at hcase
-      split
-      · rename_i G p hAOP
-        have huG : u = G := terminal_andOnPair hterm hu hup hAOP
-        obtain ⟨hG, hna, hp, w, hpw, hppar, -, hGp, hGw, -⟩ := findAndOnPair_eq_some hAOP
-        obtain ⟨pr₀, hpr₀, hc₀⟩ := hp
-        obtain ⟨pr, hpr_eq⟩ := Option.isSome_iff_exists.1 (findPair_isSome hS hpr₀ hc₀)
-        obtain ⟨hprm, hprp⟩ := findPair_spec hpr_eq
-        simp only [hpr_eq]
-        have ⟨hpr_fst_par, hpr_snd_par, hpr_ne⟩ := hS.pair_mem pr hprm
-        have hsndF : pr.snd ∈ freeParams S := mem_freeParams.2 ⟨hpr_snd_par, by
-          rw [← Bool.not_eq_true, isFstOfAnyPair_eq_true_iff hS]
-          rintro ⟨pr', hpr', heq⟩
-          exact (eq_or_ne pr' pr).elim (fun h => hpr_ne (h ▸ heq))
-            fun h => (hS.pairs_disjoint pr' hpr' pr hprm h).2.1 heq⟩
-        set L := ((freeParams S).filter (fun x => decide (x ≠ pr.snd))).take d
-        obtain ⟨hLp, hLne⟩ := filter_ne_take_props hS hsndF ha
-        have hL_not_pr : ∀ x ∈ L, x ≠ p ∧ x ≠ pr.partner p := fun x hx => by
-          have hxf : x ≠ pr.fst := (fst_ne_of_mem_freeParams hS (hLp.2.1 x hx) hprm).symm
-          have hxs : x ≠ pr.snd := hLne x hx
-          exact ⟨hprp.elim (· ▸ hxf) (· ▸ hxs),
-            (pr.contains_partner hprp).elim (· ▸ hxf) (· ▸ hxs)⟩
-        have hr_ne_p : pr.partner p ≠ p := pr.partner_ne hpr_ne hprp
-        refine findSome_isSome_of_family C f hf hS
-          (fun A y => if y = p then (fixArg (S.gate G) p).1
-            else if y = pr.partner p then pr.partnerBias p
-            else terminalVal S L A y)
-          ?_ (fun x hx => (mem_freeParams.1 (hLp.2.1 x hx)).1) hLp.2.2 ?_ ?_
-          ((fixArg (S.gate G) p).2 ^^ S.out.neg) ?_
-        · intro x
-          by_cases hxp : x = p
-          · simpa [hxp] using isAffine_const (BooleanRing.add_self _)
-          · by_cases hxr : x = pr.partner p
-            · simpa [hxr, hr_ne_p] using isAffine_const (BooleanRing.add_self _)
-            · simpa [hxp, hxr] using isAffine_terminalVal S L x
-        · intro A j hj
-          obtain ⟨h1, h2⟩ := hL_not_pr _ (List.getElem_mem hj)
-          rw [ite_eq_right h1, ite_eq_right h2]
-          exact terminalVal_coord hLp.1 hLp.2.1 A j hj
-        · intro A pr' hpr'
-          by_cases hsame : pr' = pr
-          · subst hsame
-            exact ZeroPair.holds_of_eq_partnerBias hprp (by simp [hr_ne_p])
-          · obtain ⟨hd₁, hd₂, -⟩ := hS.pairs_disjoint pr' hpr' pr hprm hsame
-            refine ZeroPair.holds_of_eq_bias (x := pr'.fst) (Or.inl rfl) ?_
-            rw [ite_eq_right (hprp.elim (· ▸ hd₁) (· ▸ hd₂)),
-              ite_eq_right ((pr.contains_partner hprp).elim (· ▸ hd₁) (· ▸ hd₂)),
-              terminalVal_fst hS L A hpr']
-            simp [ZeroPair.bias]
-        · intro A val hcons hval
-          have hvp : val p = (fixArg (S.gate G) p).1 := by rw [hval p hppar, ite_eq_left rfl]
-          simp only [Lit.eval, hu, huG, Arg.eval, hcons.2 G hG,
-            fixArg_spec hna hpw.symm (Gate.args_of_reads hpw.symm hGw hGp) val hvp]
-      · rename_i hAOP_not
-        have hAOP : findAndOnPair S = none :=
-          Option.eq_none_iff_forall_ne_some.2 fun x hx => hAOP_not x.1 x.2 hx
-        split
-        · rename_i hne
-          obtain ⟨t₁, t₂, hl, hr, ht₁p, ht₁u, hnaff, huG⟩ :=
-            terminal_gate_shape hS hterm hu hup hAOP hne
-          have ht₁F : t₁ ∈ freeParams S := mem_freeParams.2 ⟨ht₁p, Bool.eq_false_iff.2 fun h =>
-            let ⟨pr, hpr, heq⟩ := (isFstOfAnyPair_eq_true_iff hS).1 h
-            ht₁u ⟨pr, hpr, Or.inl heq⟩⟩
-          simp only [hl]
-          set op := (S.gate (S.gates.min' hne)).op with hop
-          refine findSome_isSome_pin C f hf hS ht₁F ha
-            (fun _ => decide ((op true false == op true true) = true))
-            (Cslib.BitString.isAffine_const (BooleanRing.add_self _))
-            (op (decide ((op true false == op true true) = true)) false ^^ S.out.neg)
-            fun A val hcons hval => ?_
-          have h1 : val t₁ = decide ((op true false == op true true) = true) := by
-            rw [hval _ ht₁p, ite_eq_left rfl]
-          simp only [Lit.eval, hu, Arg.eval, huG, hcons.2 _ (Finset.min'_mem _ hne), Gate.eval,
-            hl, hr, h1, ← hop]
-          congr 1
-          cases val t₂ <;> [rfl; exact (op_const_of_not_isAffineOp op hnaff).symm]
-        · rename_i hne
-          exact (hne (Finset.card_pos.1 (Nat.pos_of_ne_zero fun h => by simp [h] at hcase))).elim
+  rcases hu : S.out.arg with b | u
+  · exact findSome_isSome_terminalVal hf hS ha.le (b ^^ S.out.neg)
+      fun _ _ _ _ => by simp [Lit.eval, hu, Arg.eval]
+  dsimp only
+  by_cases hcase : (decide (u ∈ S.params) || S.gates.card == 0) = true
+  · rw [ite_eq_left hcase]
+    set p := if decide (u ∈ S.params) = true then (false, ({u} : Finset ℕ)) else findAffineRep S u
+    have hAff : S.AffineIn u p.1 p.2 :=
+      if hup : u ∈ S.params then by simpa [p, hup] using affineIn_param hup
+      else by simpa [p, hup] using hrep u (by
+        simpa [live, hup, show S.gates = ∅ by simpa [hup] using hcase] using hS.wf.out_live u hu)
+    rcases hpiv : (freeParams S).find? (fun v => decide (v ∈ p.2)) with _ | pivot
+    · exact findSome_isSome_terminalVal hf hS ha.le
+        ((p.1 + ∑ y ∈ p.2, terminalVal S [] [] y) ^^ S.out.neg) fun A val hcons hval => by
+        rw [Lit.eval, hu, Arg.eval, hAff.2 val hcons.1, Finset.sum_congr rfl fun y hy => ?_]
+        obtain ⟨pr, hpr, rfl⟩ := (isFstOfAnyPair_eq_true_iff hS).1 (Bool.ne_false_iff.1 fun h => by
+          simpa [hy] using List.find?_eq_none.1 hpiv y (mem_freeParams.2 ⟨hAff.1 hy, h⟩))
+        rw [hval _ (hAff.1 hy), terminalVal_fst hS _ _ hpr, terminalVal_fst hS _ _ hpr]
+    · have hpT : pivot ∈ p.2 := by simpa using List.find?_some hpiv
+      exact findSome_isSome_pin hf hS (List.mem_of_find?_eq_some hpiv) ha _ (by
+          simp only [foldl_xor_sort_eq_sum]
+          exact isAffine_const_add_sum (σ := fun u : BitString d => terminalVal S _ (List.ofFn u))
+            (fun a b c => funext fun y => isAffine_terminalVal S _ y a b c) (p.1 ^^ S.out.neg) _)
+        false fun A val hcons hval => by
+        rw [Lit.eval, hu, Arg.eval, hAff.2 val hcons.1, ← Finset.add_sum_erase _ _ hpT,
+          hval pivot (hAff.1 hpT), ite_eq_left rfl, foldl_xor_sort_eq_sum, Finset.filter_ne',
+          Finset.sum_congr rfl fun y hy => (hval y (hAff.1 (Finset.mem_erase.1 hy).2)).trans
+            (ite_eq_right (Finset.mem_erase.1 hy).1)]
+        cases p.1 <;> cases S.out.neg <;> cases ∑ y ∈ p.2.erase pivot, terminalVal S _ A y <;> rfl
+  · rw [ite_eq_right hcase]
+    have hup : u ∉ S.params := fun h => by simp [h] at hcase
+    rcases hAOP : findAndOnPair S with _ | ⟨G, p⟩
+    · have hne : S.gates.Nonempty := Finset.ne_empty_iff_nonempty.1 fun h => by simp [h] at hcase
+      obtain ⟨t₁, t₂, α, β, γ, hl, hr, ht₁, H, huG⟩ := terminal_gate_shape hS hterm hu hup hAOP hne
+      rw [dite_eq_left hne, hl]
+      exact findSome_isSome_pin hf hS ht₁ ha _ (isAffine_const (BooleanRing.add_self _))
+        (γ ^^ S.out.neg) fun A val hcons hval => by
+        simp only [Lit.eval, hu, Arg.eval, huG, hcons.2 _ (Finset.min'_mem _ hne), Gate.eval,
+          hl, hr, hval _ (mem_freeParams.1 ht₁).1, ↓reduceIte, H]
+        cases α <;> cases β <;> cases γ <;> cases val t₂ <;> cases S.out.neg <;> decide
+    · obtain ⟨hG, hna, ⟨pr₀, hpr₀, hc₀⟩, w, hpw, hp, -, hGp, hGw, -⟩ := findAndOnPair_eq_some hAOP
+      obtain ⟨pr, hpr_eq⟩ := Option.isSome_iff_exists.1 (findPair_isSome hS hpr₀ hc₀)
+      obtain ⟨hprm, hprp⟩ := findPair_spec hpr_eq
+      have ⟨_, hpr_snd_par, hne⟩ := hS.pair_mem pr hprm
+      have hnp {x} (h1 : x ≠ pr.fst) (h2 : x ≠ pr.snd) : x ≠ p ∧ x ≠ pr.partner p :=
+        ⟨hprp.elim (· ▸ h1) (· ▸ h2), (pr.contains_partner hprp).elim (· ▸ h1) (· ▸ h2)⟩
+      have hd {pr'} (h' : pr' ∈ S.pairs) (hn : pr' ≠ pr) := hS.pairs_disjoint pr' h' pr hprm hn
+      simp only [hpr_eq]
+      exact findSome_isSome_filter hf hS ((mem_freeParams_iff hS).2 ⟨hpr_snd_par,
+          fun pr' h' e => if h : pr' = pr then hne (h ▸ e) else (hd h' h).2.1 e⟩) ha _
+        (fun x => by split_ifs <;> first
+          | exact isAffine_const (BooleanRing.add_self _) | exact isAffine_terminalVal S _ x)
+        (fun _ x hxf hxs => by simp [hnp (((mem_freeParams_iff hS).1 hxf).2 pr hprm).symm hxs])
+        (fun _ pr' h' => if h : pr' = pr then
+          Or.inr (h.symm ▸ ZeroPair.holds_of_eq_partnerBias hprp (by simp [pr.partner_ne hne hprp]))
+        else Or.inl (by simp [hnp (hd h' h).1 (hd h' h).2.1]))
+        ((fixArg (S.gate G) p).2 ^^ S.out.neg) fun A val hcons hval => by
+        rw [Lit.eval, hu, terminal_andOnPair hterm hu hup hAOP, Arg.eval, hcons.2 G hG,
+          fixArg_spec hna hpw.symm (Gate.args_of_reads hpw.symm hGw hGp) val (by simp [hval p hp])]
 
 /-- A terminal state has at most `2^d` candidates. -/
 theorem length_candidates_le (d : ℕ) (S : State n) : (candidates d S).length ≤ 2 ^ d := by
   unfold candidates
-  split
-  · rw [List.length_map, length_allAssignments]
-  · exact Nat.zero_le _
+  cases candidateFamily d S <;> simp [length_allAssignments]
 
 /-- The search returns the first candidate on which `C` and `f` disagree. -/
 theorem findCounterexample_eq_find? {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
@@ -624,9 +487,8 @@ theorem findCounterexample_eq_find? {d : ℕ} (C : Circuit (fullSignature 2 Bool
     findCounterexample C f d S =
       (candidates d S).find? fun x => C.eval fullInterpretation x 0 != f x := by
   unfold findCounterexample candidates
-  cases candidateFamily d S with
-  | none => rfl
-  | some σ => rw [List.find?_eq_findSome?_guard, List.findSome?_map]; rfl
+  cases candidateFamily d S <;>
+    simp [List.find?_eq_findSome?_guard, List.findSome?_map, Function.comp_def]
 
 /-- Every input returned by `findCounterexample` is a counterexample. -/
 theorem findCounterexample_spec {d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)

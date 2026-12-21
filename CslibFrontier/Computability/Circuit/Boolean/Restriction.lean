@@ -113,34 +113,27 @@ theorem comp_eq_some_iff {i : ι} {b : Bool} :
   cases h₁ : ρ₁ i <;> simp [comp, h₁]
 
 /-- Composing on the left with the empty partial assignment is the identity. -/
-@[simp] theorem empty_comp (ρ : PartialAssignment ι) : empty.comp ρ = ρ := by
-  funext i
-  simp [comp]
+@[simp] theorem empty_comp (ρ : PartialAssignment ι) : empty.comp ρ = ρ :=
+  rfl
 
 /-- Composing on the right with the empty partial assignment is the identity. -/
-@[simp] theorem comp_empty (ρ : PartialAssignment ι) : ρ.comp empty = ρ := by
-  funext i
-  cases h : ρ i <;> simp [comp, h]
+@[simp] theorem comp_empty (ρ : PartialAssignment ι) : ρ.comp empty = ρ :=
+  funext fun i => by cases h : ρ i <;> simp [comp, h]
 
 /-- Sequential composition of partial assignments is associative. -/
 theorem comp_assoc (ρ₁ ρ₂ ρ₃ : PartialAssignment ι) :
-    (ρ₁.comp ρ₂).comp ρ₃ = ρ₁.comp (ρ₂.comp ρ₃) := by
-  funext i
-  cases h₁ : ρ₁ i <;> simp [comp, h₁]
+    (ρ₁.comp ρ₂).comp ρ₃ = ρ₁.comp (ρ₂.comp ρ₃) :=
+  funext fun i => by cases h₁ : ρ₁ i <;> simp [comp, h₁]
 
 /-- Sequential composition is idempotent. -/
-@[simp] theorem comp_self (ρ : PartialAssignment ι) : ρ.comp ρ = ρ := by
-  funext i
-  cases h : ρ i <;> simp [comp, h]
+@[simp] theorem comp_self (ρ : PartialAssignment ι) : ρ.comp ρ = ρ :=
+  funext fun i => by cases h : ρ i <;> simp [comp, h]
 
 /-- **Semantic composition law**: filling with `ρ₁.comp ρ₂` first fills with `ρ₂` and then with
 `ρ₁`. -/
 @[simp] theorem fill_comp (ρ₁ ρ₂ : PartialAssignment ι) (x : ι → Bool) :
-    (ρ₁.comp ρ₂).fill x = ρ₁.fill (ρ₂.fill x) := by
-  funext i
-  cases h₁ : ρ₁ i with
-  | none => cases h₂ : ρ₂ i <;> simp [fill, comp, h₁, h₂]
-  | some b₁ => simp [fill, comp, h₁]
+    (ρ₁.comp ρ₂).fill x = ρ₁.fill (ρ₂.fill x) :=
+  funext fun i => by cases h₁ : ρ₁ i <;> simp [fill, comp, h₁]
 
 /-- `ρ₁.comp ρ₂` always extends its left factor `ρ₁`. -/
 theorem extends_comp_left (ρ₁ ρ₂ : PartialAssignment ι) : (ρ₁.comp ρ₂).Extends ρ₁ :=
@@ -148,29 +141,14 @@ theorem extends_comp_left (ρ₁ ρ₂ : PartialAssignment ι) : (ρ₁.comp ρ�
 
 /-- If `ρ₁` extends `ρ₂`, composing `ρ₁` with `ρ₂` on the right changes nothing. -/
 theorem comp_of_extends {ρ₁ ρ₂ : PartialAssignment ι} (h : ρ₁.Extends ρ₂) :
-    ρ₁.comp ρ₂ = ρ₁ := by
-  funext i
-  cases h₁ : ρ₁ i with
-  | some b => simp [comp, h₁]
-  | none =>
-    cases h₂ : ρ₂ i with
-    | none => simp [comp, h₁, h₂]
-    | some b =>
-      have := h i b h₂
-      simp [h₁] at this
+    ρ₁.comp ρ₂ = ρ₁ :=
+  funext fun i => by cases h₂ : ρ₂ i <;> simp [comp, h₂, h i]
 
 /-- Algebraic characterization of `Extends`: `ρ₁.comp ρ₂ = ρ₂` iff `ρ₂` extends `ρ₁`. -/
 theorem comp_eq_right_iff_extends {ρ₁ ρ₂ : PartialAssignment ι} :
-    ρ₁.comp ρ₂ = ρ₂ ↔ ρ₂.Extends ρ₁ := by
-  constructor
-  · intro heq i b hi
-    have h := congrFun heq i
-    simpa [comp, hi] using h.symm
-  · intro h
-    funext i
-    cases h₁ : ρ₁ i with
-    | none => simp [comp, h₁]
-    | some b => simp [comp, h₁, h i b h₁]
+    ρ₁.comp ρ₂ = ρ₂ ↔ ρ₂.Extends ρ₁ :=
+  ⟨fun heq i b hi => by simpa [comp, hi] using (congrFun heq i).symm,
+    fun h => funext fun i => by cases h₁ : ρ₁ i <;> simp [comp, h₁, h i]⟩
 
 /-- If `ρ₁` extends `ρ₂`, filling with `ρ₁` after `ρ₂` is the same as filling with `ρ₁`. -/
 theorem fill_fill_of_extends_right {ρ₁ ρ₂ : PartialAssignment ι} (h : ρ₁.Extends ρ₂)
@@ -183,40 +161,34 @@ variable [DecidableEq ι]
 
 /-- Assigning `S` to `a` on `ρ` equals composing `empty.assign S a` on the left of `ρ`. -/
 theorem assign_eq_comp (ρ : PartialAssignment ι) (S : Finset ι) (a : ι → Bool) :
-    ρ.assign S a = (empty.assign S a).comp ρ := by
-  funext i
-  by_cases hi : i ∈ S <;> simp [hi]
+    ρ.assign S a = (empty.assign S a).comp ρ :=
+  funext fun i => by by_cases hi : i ∈ S <;> simp [hi]
 
 variable [Fintype ι]
 
 /-- The free coordinates of `ρ₁.comp ρ₂` are those left free by both `ρ₁` and `ρ₂`. -/
 @[simp] theorem free_comp (ρ₁ ρ₂ : PartialAssignment ι) :
-    (ρ₁.comp ρ₂).free = ρ₁.free ∩ ρ₂.free := by
-  ext i
-  simp only [mem_free, mem_inter, comp_apply]
-  cases ρ₁ i <;> cases ρ₂ i <;> simp
+    (ρ₁.comp ρ₂).free = ρ₁.free ∩ ρ₂.free :=
+  Finset.ext fun i => by cases ρ₁ i <;> cases ρ₂ i <;> simp
 
 /-- The support of `ρ₁.comp ρ₂` is the union of the supports of `ρ₁` and `ρ₂`. -/
 @[simp] theorem support_comp (ρ₁ ρ₂ : PartialAssignment ι) :
-    (ρ₁.comp ρ₂).support = ρ₁.support ∪ ρ₂.support := by
-  ext i
-  simp only [mem_support, mem_union, comp_apply]
-  cases ρ₁ i <;> cases ρ₂ i <;> simp
+    (ρ₁.comp ρ₂).support = ρ₁.support ∪ ρ₂.support :=
+  Finset.ext fun i => by cases ρ₁ i <;> cases ρ₂ i <;> simp
 
 /-- Assigning free coordinates `S ⊆ ρ.free` agrees with right composition
 `ρ.comp (empty.assign S a)`. -/
 theorem comp_assign_of_subset_free {S : Finset ι} (hS : S ⊆ ρ.free) (a : ι → Bool) :
-    ρ.comp (empty.assign S a) = ρ.assign S a := by
-  funext i
-  by_cases hi : i ∈ S
-  · simp [hi, mem_free.mp (hS hi)]
-  · cases hρ : ρ i <;> simp [hi, hρ]
+    ρ.comp (empty.assign S a) = ρ.assign S a :=
+  funext fun i => by
+    by_cases hi : i ∈ S
+    · simp [hi, mem_free.mp (hS hi)]
+    · simp [hi]
 
 /-- Fixing the coordinates of `S` adds `S` to the support. -/
 @[simp] theorem support_assign (ρ : PartialAssignment ι) (S : Finset ι) (a : ι → Bool) :
-    (ρ.assign S a).support = ρ.support ∪ S := by
-  ext i
-  by_cases hi : i ∈ S <;> simp [hi]
+    (ρ.assign S a).support = ρ.support ∪ S :=
+  Finset.ext fun i => by by_cases hi : i ∈ S <;> simp [hi]
 
 /-- The support of `outside Y z` is the complement of `Y`. -/
 @[simp] theorem support_outside (Y : Finset ι) (z : ι → Bool) :
@@ -254,25 +226,19 @@ theorem Compatible.symm (h : ρ₁.Compatible ρ₂) : ρ₂.Compatible ρ₁ :=
 
 /-- Partial assignments with disjoint supports are compatible. -/
 theorem compatible_of_disjoint_support [Fintype ι] (h : Disjoint ρ₁.support ρ₂.support) :
-    ρ₁.Compatible ρ₂ := fun i _ _ h₁ h₂ =>
-  absurd (mem_support.mpr (by rw [h₂]; rfl))
-    (Finset.disjoint_left.mp h (mem_support.mpr (by rw [h₁]; rfl)))
+    ρ₁.Compatible ρ₂ :=
+  fun _ _ _ h₁ h₂ =>
+    (Finset.disjoint_left.mp h (mem_support.mpr (h₁.symm ▸ Option.isSome_some))
+      (mem_support.mpr (h₂.symm ▸ Option.isSome_some))).elim
 
 /-- **Compatibility equals commutativity of composition**: two partial assignments are compatible
 if and only if `ρ₁.comp ρ₂ = ρ₂.comp ρ₁`. -/
-theorem compatible_iff_comp_comm : ρ₁.Compatible ρ₂ ↔ ρ₁.comp ρ₂ = ρ₂.comp ρ₁ := by
-  constructor
-  · intro h
-    funext i
-    cases h₁ : ρ₁ i with
-    | none => cases h₂ : ρ₂ i <;> simp [comp, h₁, h₂]
-    | some b₁ =>
-      cases h₂ : ρ₂ i with
-      | none => simp [comp, h₁, h₂]
-      | some b₂ => simp [comp, h₁, h₂, h i b₁ b₂ h₁ h₂]
-  · intro hcomm i b₁ b₂ h₁ h₂
-    have h := congrFun hcomm i
-    simpa [comp, h₁, h₂] using h
+theorem compatible_iff_comp_comm : ρ₁.Compatible ρ₂ ↔ ρ₁.comp ρ₂ = ρ₂.comp ρ₁ :=
+  ⟨fun h => funext fun i => by
+      cases h₁ : ρ₁ i <;> cases h₂ : ρ₂ i <;>
+        simp only [comp, h₁, h₂, Option.none_or, Option.or_none, Option.some_or, Option.some.injEq]
+      exact h i _ _ h₁ h₂,
+    fun hcomm i b₁ b₂ h₁ h₂ => by simpa [comp, h₁, h₂] using congrFun hcomm i⟩
 
 /-- Compatible partial assignments commute under `comp`. -/
 theorem Compatible.comp_comm (h : ρ₁.Compatible ρ₂) : ρ₁.comp ρ₂ = ρ₂.comp ρ₁ :=
@@ -284,9 +250,8 @@ theorem comp_comm_of_disjoint_support [Fintype ι] (h : Disjoint ρ₁.support �
   (compatible_of_disjoint_support h).comp_comm
 
 /-- When `ρ₁` and `ρ₂` are compatible, `ρ₁.comp ρ₂` also extends `ρ₂`. -/
-theorem Compatible.extends_comp_right (h : ρ₁.Compatible ρ₂) : (ρ₁.comp ρ₂).Extends ρ₂ := by
-  rw [h.comp_comm]
-  exact extends_comp_left ρ₂ ρ₁
+theorem Compatible.extends_comp_right (h : ρ₁.Compatible ρ₂) : (ρ₁.comp ρ₂).Extends ρ₂ :=
+  h.comp_comm ▸ extends_comp_left ρ₂ ρ₁
 
 /-- **Join characterization in the information order**: when `ρ₁` and `ρ₂` are compatible,
 `ρ₁.comp ρ₂` is their least upper bound under `Extends`. -/
@@ -303,14 +268,11 @@ theorem compatible_iff_exists_extends :
 
 /-- Two partial assignments are compatible iff some total input agrees with both. -/
 theorem compatible_iff_exists_agrees :
-    ρ₁.Compatible ρ₂ ↔ ∃ x : ι → Bool, ρ₁.Agrees x ∧ ρ₂.Agrees x := by
-  constructor
-  · intro h
-    refine ⟨(ρ₁.comp ρ₂).fill fun _ => false, ?_, ?_⟩
-    · exact (extends_comp_left ρ₁ ρ₂).agrees (agrees_fill _ _)
-    · exact h.extends_comp_right.agrees (agrees_fill _ _)
-  · rintro ⟨x, h₁, h₂⟩ i b₁ b₂ hb₁ hb₂
-    exact (h₁ i b₁ hb₁).symm.trans (h₂ i b₂ hb₂)
+    ρ₁.Compatible ρ₂ ↔ ∃ x : ι → Bool, ρ₁.Agrees x ∧ ρ₂.Agrees x :=
+  ⟨fun h => ⟨(ρ₁.comp ρ₂).fill fun _ => false,
+      (extends_comp_left ρ₁ ρ₂).agrees (agrees_fill _ _),
+      h.extends_comp_right.agrees (agrees_fill _ _)⟩,
+    fun ⟨_, h₁, h₂⟩ i b₁ b₂ hb₁ hb₂ => (h₁ i b₁ hb₁).symm.trans (h₂ i b₂ hb₂)⟩
 
 /-- An input agrees with the join of two compatible partial assignments iff it agrees with both. -/
 theorem Compatible.agrees_comp_iff (h : ρ₁.Compatible ρ₂) (x : ι → Bool) :
@@ -354,44 +316,39 @@ variable [DecidableEq ι]
 
 /-- The support of `single i b` is the singleton `{i}`. -/
 @[simp] theorem support_single [Fintype ι] (i : ι) (b : Bool) :
-    (single i b).support = {i} := by
-  ext j
-  by_cases h : j = i <;> simp [h]
+    (single i b).support = {i} :=
+  Finset.ext fun j => by by_cases h : j = i <;> simp [h]
 
 /-- An input agrees with `single i b` iff its `i`-th bit is `b`. -/
 @[simp] theorem agrees_single_iff (i : ι) (b : Bool) (x : ι → Bool) :
-    (single i b).Agrees x ↔ x i = b := by
-  refine ⟨fun h => h i b (single_self i b), fun hx j c hj => ?_⟩
-  by_cases hji : j = i
-  · subst hji
-    have : b = c := by simpa using hj
-    exact this ▸ hx
-  · simp [hji] at hj
+    (single i b).Agrees x ↔ x i = b :=
+  ⟨fun h => h i b (single_self i b), fun hx j c hj => by
+    by_cases hji : j = i
+    · subst hji
+      have : b = c := by simpa using hj
+      exact this ▸ hx
+    · simp [hji] at hj⟩
 
 /-- `ρ` extends `single i b` iff `ρ i = some b`. -/
 @[simp] theorem extends_single_iff (ρ : PartialAssignment ι) (i : ι) (b : Bool) :
-    ρ.Extends (single i b) ↔ ρ i = some b := by
-  refine ⟨fun h => h i b (single_self i b), fun hρ j c hj => ?_⟩
-  by_cases hji : j = i
-  · subst hji
-    have : b = c := by simpa using hj
-    exact this ▸ hρ
-  · simp [hji] at hj
+    ρ.Extends (single i b) ↔ ρ i = some b :=
+  ⟨fun h => h i b (single_self i b), fun hρ j c hj => by
+    by_cases hji : j = i
+    · subst hji
+      have : b = c := by simpa using hj
+      exact this ▸ hρ
+    · simp [hji] at hj⟩
 
 /-- `single i b` is compatible with `ρ` iff `ρ` does not fix `i` to `!b`. -/
 theorem compatible_single_iff (i : ι) (b : Bool) (ρ : PartialAssignment ι) :
-    (single i b).Compatible ρ ↔ ρ i ≠ some (!b) := by
-  constructor
-  · intro h hρ
-    have := h i b (!b) (single_self i b) hρ
-    cases b <;> cases this
-  · intro hρ j b₁ b₂ hj₁ hj₂
+    (single i b).Compatible ρ ↔ ρ i ≠ some (!b) :=
+  ⟨fun h hρ => (by cases b <;> cases h i _ _ (single_self i _) hρ), fun hρ j b₁ b₂ hj₁ hj₂ => by
     by_cases hji : j = i
     · subst hji
       have : b = b₁ := by simpa using hj₁
       subst this
       cases b <;> cases b₂ <;> simp_all
-    · simp [hji] at hj₁
+    · simp [hji] at hj₁⟩
 
 /-- `single i b` is compatible with any partial assignment leaving `i` free. -/
 theorem compatible_single_of_eq_none {i : ι} {b : Bool} {ρ : PartialAssignment ι}
@@ -400,11 +357,8 @@ theorem compatible_single_of_eq_none {i : ι} {b : Bool} {ρ : PartialAssignment
 
 /-- Left-composing `single i b` updates coordinate `i` to `some b`. -/
 theorem single_comp_eq_update (ρ : PartialAssignment ι) (i : ι) (b : Bool) :
-    (single i b).comp ρ = update ρ i (some b) := by
-  funext j
-  by_cases hji : j = i
-  · subst hji; simp
-  · simp [hji]
+    (single i b).comp ρ = update ρ i (some b) :=
+  funext fun j => by by_cases hji : j = i <;> simp [hji]
 
 /-- Right-composing `single i b` onto a restriction leaving `i` free updates `i` to `some b`. -/
 theorem comp_single_of_eq_none {ρ : PartialAssignment ι} {i : ι} {b : Bool}
@@ -438,58 +392,45 @@ theorem ofList_singleton (i : ι) (b : Bool) : ofList [(i, b)] = single i b :=
 
 /-- Concatenating binding lists corresponds to sequential composition `comp`. -/
 theorem ofList_append (l₁ l₂ : List (ι × Bool)) :
-    ofList (l₁ ++ l₂) = (ofList l₁).comp (ofList l₂) := by
-  induction l₁ with
-  | nil => simp
-  | cons p t ih =>
-    rcases p with ⟨i, b⟩
-    funext j
-    by_cases hji : j = i
-    · subst hji; simp
-    · simp [ih, hji]
+    ofList (l₁ ++ l₂) = (ofList l₁).comp (ofList l₂) :=
+  match l₁ with
+  | [] => rfl
+  | (i, _) :: t => funext fun j => by by_cases hji : j = i <;> simp [ofList_append t l₂, hji]
 
 /-- Pointwise evaluation of `ofList` is `List.lookup`. -/
-theorem ofList_eq_lookup (l : List (ι × Bool)) (i : ι) : ofList l i = l.lookup i := by
-  induction l with
-  | nil => rfl
-  | cons p t ih =>
-    rcases p with ⟨j, b⟩
+theorem ofList_eq_lookup (l : List (ι × Bool)) (i : ι) : ofList l i = l.lookup i :=
+  match l with
+  | [] => rfl
+  | (j, _) :: t => by
     by_cases hij : i = j
-    · subst hij; simp
-    · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hij, hij, ih]
+    · subst hij
+      simp
+    · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hij, hij, ofList_eq_lookup t]
 
 /-- For a variable-nodup binding list, every member `(i, b) ∈ l` is fixed to `some b`. -/
 theorem ofList_of_mem_of_nodup {l : List (ι × Bool)} (hnd : (l.map Prod.fst).Nodup)
     {i : ι} {b : Bool} (h : (i, b) ∈ l) : ofList l i = some b := by
-  induction l with
-  | nil => simp at h
-  | cons p t ih =>
-    rcases p with ⟨j, c⟩
+  match l, hnd, h with
+  | (j, c) :: t, hnd, h =>
     obtain ⟨hjt, ht⟩ := List.nodup_cons.mp hnd
-    rcases List.mem_cons.mp h with heq | hmem
-    · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-      simp
+    rcases List.mem_cons.mp h with ⟨rfl, rfl⟩ | hmem
+    · simp
     · have hij : i ≠ j := fun heq => hjt (heq ▸ List.mem_map.mpr ⟨(i, b), hmem, rfl⟩)
-      simpa [hij] using ih ht hmem
+      simpa [hij] using ofList_of_mem_of_nodup ht hmem
 
 /-- A coordinate is left free by `ofList l` iff it does not appear in `l`. -/
 theorem ofList_eq_none_iff {l : List (ι × Bool)} {i : ι} :
     ofList l i = none ↔ i ∉ l.map Prod.fst := by
-  rw [ofList_eq_lookup]
-  induction l with
-  | nil => simp
-  | cons p t ih =>
-    rcases p with ⟨j, b⟩
-    by_cases hij : i = j
-    · subst hij; simp
-    · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hij, hij, ih]
+  rw [ofList_eq_lookup, List.lookup_eq_none_iff]
+  simp only [bne_iff_ne, ne_eq, List.mem_map, not_exists, not_and]
+  exact ⟨fun h p hp hpi => h p hp hpi.symm, fun h p hp hpi => h p hp hpi.symm⟩
 
 /-- The support of `ofList l` is the set of coordinates appearing in `l`. -/
 @[simp] theorem support_ofList [Fintype ι] (l : List (ι × Bool)) :
-    (ofList l).support = (l.map Prod.fst).toFinset := by
-  ext i
-  simp only [mem_support, Option.isSome_iff_ne_none, ne_eq, ofList_eq_none_iff, List.mem_toFinset,
-    not_not]
+    (ofList l).support = (l.map Prod.fst).toFinset :=
+  Finset.ext fun _ => by
+    simp only [mem_support, Option.isSome_iff_ne_none, ne_eq, ofList_eq_none_iff, List.mem_toFinset,
+      not_not]
 
 /-- The free coordinates of `ofList l` are those not appearing in `l`. -/
 @[simp] theorem free_ofList [Fintype ι] (l : List (ι × Bool)) :
@@ -498,29 +439,18 @@ theorem ofList_eq_none_iff {l : List (ι × Bool)} {i : ι} :
 
 /-- For a variable-nodup binding list, agreement with `ofList l` is satisfaction of all bindings. -/
 theorem agrees_ofList_of_nodup {l : List (ι × Bool)} (hnd : (l.map Prod.fst).Nodup) (x : ι → Bool) :
-    (ofList l).Agrees x ↔ ∀ p ∈ l, x p.1 = p.2 := by
-  constructor
-  · intro h p hp
-    exact h p.1 p.2 (ofList_of_mem_of_nodup hnd hp)
-  · intro h i b hi
-    induction l with
-    | nil => simp at hi
-    | cons p t ih =>
-      rcases p with ⟨j, c⟩
-      rcases eq_or_ne i j with rfl | hij
-      · have hcb : c = b := by simpa using hi
-        exact hcb ▸ h (i, c) List.mem_cons_self
-      · exact ih (List.nodup_cons.mp hnd).2 (fun q hq => h q (List.mem_cons_of_mem _ hq))
-          (by simpa [hij] using hi)
+    (ofList l).Agrees x ↔ ∀ p ∈ l, x p.1 = p.2 :=
+  ⟨fun h p hp => h p.1 p.2 (ofList_of_mem_of_nodup hnd hp),
+    fun h i b hi => by
+      obtain ⟨_, _, hl, -⟩ := List.lookup_eq_some_iff.mp (ofList_eq_lookup l i ▸ hi)
+      exact h (i, b) (hl ▸ List.mem_append_right _ List.mem_cons_self)⟩
 
 /-- Filling with `ofList l` folds single-coordinate updates right-to-left (earlier entries win). -/
 theorem fill_ofList (l : List (ι × Bool)) (x : ι → Bool) :
-    (ofList l).fill x = l.foldr (fun p y => update y p.1 p.2) x := by
-  induction l with
-  | nil => rfl
-  | cons p t ih =>
-    rcases p with ⟨i, b⟩
-    simp [ih]
+    (ofList l).fill x = l.foldr (fun p y => update y p.1 p.2) x :=
+  match l with
+  | [] => rfl
+  | (_, _) :: t => by simp [fill_ofList t]
 
 end DecidableEq
 
@@ -552,9 +482,8 @@ variable {ι β : Type*}
 /-- **Function restriction composition law**: restricting `f` by `ρ₁` and then by `ρ₂` equals
 restricting `f` by `ρ₁.comp ρ₂`. -/
 theorem restrictFn_comp (f : (ι → Bool) → β) (ρ₁ ρ₂ : PartialAssignment ι) :
-    restrictFn (restrictFn f ρ₁) ρ₂ = restrictFn f (ρ₁.comp ρ₂) := by
-  funext x
-  simp
+    restrictFn (restrictFn f ρ₁) ρ₂ = restrictFn f (ρ₁.comp ρ₂) :=
+  funext fun _ => by simp
 
 /-- On inputs agreeing with `ρ`, `restrictFn f ρ` coincides with `f`. -/
 theorem restrictFn_eq_of_agrees {f : (ι → Bool) → β} {ρ : PartialAssignment ι} {x : ι → Bool}
@@ -564,33 +493,25 @@ theorem restrictFn_eq_of_agrees {f : (ι → Bool) → β} {ρ : PartialAssignme
 /-- Restricting only coordinates outside a dependence set `S` leaves `f` unchanged. -/
 theorem restrictFn_eq_self_of_dependsOn {f : (ι → Bool) → β} {S : Set ι}
     (hf : DependsOn f S) {ρ : PartialAssignment ι} (hρ : ∀ i ∈ S, ρ i = none) :
-    restrictFn f ρ = f := by
-  funext x
-  exact hf fun i hi => PartialAssignment.fill_of_eq_none (hρ i hi) x
+    restrictFn f ρ = f :=
+  funext fun x => hf fun i hi => PartialAssignment.fill_of_eq_none (hρ i hi) x
 
 /-- **Support shrinkage under restriction**: if `f` depends only on `S`, then `restrictFn f ρ`
 depends only on the coordinates of `S` left free by `ρ`. -/
 theorem dependsOn_restrictFn {f : (ι → Bool) → β} {S : Set ι}
     (hf : DependsOn f S) (ρ : PartialAssignment ι) :
-    DependsOn (restrictFn f ρ) (S ∩ {i | ρ i = none}) := by
-  intro x y hxy
-  refine hf fun i hi => ?_
-  cases hρ : ρ i with
-  | none =>
-    rw [PartialAssignment.fill_of_eq_none hρ, PartialAssignment.fill_of_eq_none hρ]
-    exact hxy i ⟨hi, hρ⟩
-  | some b =>
-    rw [PartialAssignment.fill_of_eq_some hρ, PartialAssignment.fill_of_eq_some hρ]
+    DependsOn (restrictFn f ρ) (S ∩ {i | ρ i = none}) :=
+  fun _ _ hxy => hf fun i hi => by
+    cases hρ : ρ i with
+    | none => simpa [hρ] using hxy i ⟨hi, hρ⟩
+    | some _ => simp [hρ]
 
 /-- Finite-domain specialization of `dependsOn_restrictFn` in terms of `ρ.free`. -/
 theorem dependsOn_restrictFn_inter_free [Fintype ι] {f : (ι → Bool) → β} {S : Set ι}
     (hf : DependsOn f S) (ρ : PartialAssignment ι) :
     DependsOn (restrictFn f ρ) (S ∩ (ρ.free : Set ι)) := by
-  have hset : S ∩ (ρ.free : Set ι) = S ∩ {i | ρ i = none} := by
-    ext i
-    simp [PartialAssignment.mem_free]
-  rw [hset]
-  exact dependsOn_restrictFn hf ρ
+  simpa only [show S ∩ (ρ.free : Set ι) = S ∩ {i | ρ i = none} from Set.ext fun _ => by simp]
+    using dependsOn_restrictFn hf ρ
 
 /-- Predicate that `f` collapses to a constant function after applying restriction `ρ`. -/
 @[expose] def IsConstAfter (f : (ι → Bool) → β) (ρ : PartialAssignment ι) : Prop :=
@@ -599,25 +520,22 @@ theorem dependsOn_restrictFn_inter_free [Fintype ι] {f : (ι → Bool) → β} 
 /-- **Subcube characterization of constant collapse**: `f` becomes constant under `ρ` iff it takes
 a single value on all inputs agreeing with `ρ`. -/
 theorem isConstAfter_iff_forall_agrees {f : (ι → Bool) → β} {ρ : PartialAssignment ι} :
-    IsConstAfter f ρ ↔ ∃ c : β, ∀ x : ι → Bool, ρ.Agrees x → f x = c := by
-  constructor
-  · rintro ⟨c, hc⟩
-    exact ⟨c, fun x hx => (restrictFn_eq_of_agrees hx).symm.trans (hc x)⟩
-  · rintro ⟨c, hc⟩
-    exact ⟨c, fun x => hc (ρ.fill x) (ρ.agrees_fill x)⟩
+    IsConstAfter f ρ ↔ ∃ c : β, ∀ x : ι → Bool, ρ.Agrees x → f x = c :=
+  ⟨fun ⟨c, hc⟩ => ⟨c, fun x hx => (restrictFn_eq_of_agrees hx).symm.trans (hc x)⟩,
+    fun ⟨c, hc⟩ => ⟨c, fun x => hc (ρ.fill x) (ρ.agrees_fill x)⟩⟩
 
 /-- `f` becomes constant under `ρ` iff any two inputs in the subcube of `ρ` give the same output. -/
 theorem isConstAfter_iff_eq_of_agrees {f : (ι → Bool) → β} {ρ : PartialAssignment ι} :
-    IsConstAfter f ρ ↔ ∀ x y : ι → Bool, ρ.Agrees x → ρ.Agrees y → f x = f y := by
-  rw [isConstAfter_iff_forall_agrees]
-  refine ⟨fun ⟨c, hc⟩ x y hx hy => (hc x hx).trans (hc y hy).symm, fun h => ?_⟩
-  exact ⟨f (ρ.fill fun _ => false), fun x hx => h x _ hx (ρ.agrees_fill _)⟩
+    IsConstAfter f ρ ↔ ∀ x y : ι → Bool, ρ.Agrees x → ρ.Agrees y → f x = f y :=
+  isConstAfter_iff_forall_agrees.trans
+    ⟨fun ⟨_, hc⟩ x y hx hy => (hc x hx).trans (hc y hy).symm,
+      fun h => ⟨f (ρ.fill fun _ => false), fun x hx => h x _ hx (ρ.agrees_fill _)⟩⟩
 
 /-- Constant collapse is upward-closed under `PartialAssignment.Extends`. -/
 theorem IsConstAfter.of_extends {f : (ι → Bool) → β} {ρ ρ' : PartialAssignment ι}
-    (h : IsConstAfter f ρ) (hext : ρ'.Extends ρ) : IsConstAfter f ρ' := by
-  obtain ⟨c, hc⟩ := isConstAfter_iff_forall_agrees.mp h
-  exact isConstAfter_iff_forall_agrees.mpr ⟨c, fun x hx => hc x (hext.agrees hx)⟩
+    (h : IsConstAfter f ρ) (hext : ρ'.Extends ρ) : IsConstAfter f ρ' :=
+  let ⟨c, hc⟩ := isConstAfter_iff_forall_agrees.mp h
+  isConstAfter_iff_forall_agrees.mpr ⟨c, fun x hx => hc x (hext.agrees hx)⟩
 
 /-- Sequential composition law for constant collapse. -/
 theorem isConstAfter_restrictFn_iff {f : (ι → Bool) → β} {ρ₁ ρ₂ : PartialAssignment ι} :
@@ -627,27 +545,21 @@ theorem isConstAfter_restrictFn_iff {f : (ι → Bool) → β} {ρ₁ ρ₂ : Pa
 /-- Fixing every coordinate on which `f` depends forces `f` to a constant. -/
 theorem isConstAfter_of_dependsOn_isSome {f : (ι → Bool) → β} {S : Set ι}
     (hf : DependsOn f S) {ρ : PartialAssignment ι} (hS : ∀ i ∈ S, (ρ i).isSome) :
-    IsConstAfter f ρ := by
-  refine ⟨f (ρ.fill fun _ => false), fun x => ?_⟩
-  refine dependsOn_restrictFn hf ρ fun i hi => ?_
-  have hsome := hS i hi.1
-  rw [hi.2] at hsome
-  simp at hsome
+    IsConstAfter f ρ :=
+  ⟨f (ρ.fill fun _ => false), fun _ => dependsOn_restrictFn hf ρ fun i ⟨hi, (hnone : ρ i = none)⟩ =>
+    absurd (hS i hi) (by simp [hnone])⟩
 
 /-- Over finitely many coordinates, `f` collapses to a constant under `ρ` iff the restricted
 function has decision-tree complexity `0`. -/
 theorem isConstAfter_iff_decisionTree_complexity_eq_zero [Finite ι] {f : (ι → Bool) → β}
     {ρ : PartialAssignment ι} :
-    IsConstAfter f ρ ↔ DecisionTree.complexity (restrictFn f ρ) = 0 := by
-  constructor
-  · rintro ⟨c, hc⟩
-    exact Nat.le_zero.mp
-      (DecisionTree.complexity_le_depth (t := DecisionTree.leaf c) fun x => (hc x).symm)
-  · intro h0
-    obtain ⟨t, ht, hd⟩ := DecisionTree.exists_computes_depth_eq_complexity (restrictFn f ρ)
-    cases t with
-    | leaf c => exact ⟨c, fun x => (ht x).symm⟩
-    | node _ _ _ => simp [h0] at hd
+    IsConstAfter f ρ ↔ DecisionTree.complexity (restrictFn f ρ) = 0 :=
+  ⟨fun ⟨c, hc⟩ => Nat.le_zero.mp
+      (DecisionTree.complexity_le_depth (t := DecisionTree.leaf c) fun x => (hc x).symm),
+    fun h0 =>
+      match DecisionTree.exists_computes_depth_eq_complexity (restrictFn f ρ) with
+      | ⟨.leaf c, ht, _⟩ => ⟨c, fun x => (ht x).symm⟩
+      | ⟨.node _ _ _, _, hd⟩ => by simp [h0] at hd⟩
 
 end Cslib.Circuits.Boolean
 
@@ -661,51 +573,38 @@ variable {ι β : Type*}
 
 /-- Restricting a decision tree by the empty partial assignment leaves it unchanged. -/
 @[simp] theorem restrict_empty (t : DecisionTree ι β) :
-    t.restrict PartialAssignment.empty = t := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ => simp [restrict, ih₀, ih₁]
+    t.restrict PartialAssignment.empty = t :=
+  match t with
+  | .leaf _ => rfl
+  | .node _ t₀ t₁ => by simp [restrict, restrict_empty t₀, restrict_empty t₁]
 
 /-- **Decision-tree syntactic composition law**: restricting a decision tree sequentially by `ρ₁`
 and `ρ₂` equals restricting it by `ρ₁.comp ρ₂`. -/
 theorem restrict_comp (t : DecisionTree ι β) (ρ₁ ρ₂ : PartialAssignment ι) :
-    (t.restrict ρ₁).restrict ρ₂ = t.restrict (ρ₁.comp ρ₂) := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [restrict, PartialAssignment.comp_apply]
-    cases h₁ : ρ₁ i with
-    | some b => cases b <;> simp [ih₀, ih₁]
-    | none =>
-      simp only [restrict, Option.none_or]
-      cases h₂ : ρ₂ i with
-      | some b => cases b <;> simp [ih₀, ih₁]
-      | none => simp [ih₀, ih₁]
+    (t.restrict ρ₁).restrict ρ₂ = t.restrict (ρ₁.comp ρ₂) :=
+  match t with
+  | .leaf _ => rfl
+  | .node i t₀ t₁ => by
+    rcases h₁ : ρ₁ i with _ | _ | _
+    · rcases h₂ : ρ₂ i with _ | _ | _ <;>
+        simp [restrict, h₁, h₂, restrict_comp t₀, restrict_comp t₁]
+    · simp [restrict, h₁, restrict_comp t₀]
+    · simp [restrict, h₁, restrict_comp t₁]
 
 /-- A restricted decision tree only queries coordinates left free by `ρ`. -/
 theorem eq_none_of_mem_queries_restrict [DecidableEq ι] {ρ : PartialAssignment ι}
     {t : DecisionTree ι β} {x : ι → Bool} {i : ι} (hi : i ∈ (t.restrict ρ).queries x) :
-    ρ i = none := by
-  induction t with
-  | leaf b => simp [restrict] at hi
-  | node j t₀ t₁ ih₀ ih₁ =>
-    simp only [restrict] at hi
-    cases hρ : ρ j with
-    | some b =>
-      rw [hρ] at hi
-      cases b
-      · exact ih₀ (by simpa using hi)
-      · exact ih₁ (by simpa using hi)
-    | none =>
-      rw [hρ] at hi
-      simp only [queries_node, Finset.mem_insert] at hi
+    ρ i = none :=
+  match t, hi with
+  | .leaf _, hi => by simp [restrict] at hi
+  | .node j t₀ t₁, hi => by
+    rcases hρ : ρ j with _ | _ | _
+    · simp only [restrict, hρ, queries_node, Finset.mem_insert] at hi
       rcases hi with rfl | hsub
       · exact hρ
-      · cases hx : x j
-        · rw [hx] at hsub
-          exact ih₀ (by simpa using hsub)
-        · rw [hx] at hsub
-          exact ih₁ (by simpa using hsub)
+      · cases hx : x j <;> exact eq_none_of_mem_queries_restrict (by simpa [hx] using hsub)
+    · exact eq_none_of_mem_queries_restrict (by simpa [restrict, hρ] using hi)
+    · exact eq_none_of_mem_queries_restrict (by simpa [restrict, hρ] using hi)
 
 /-- Finite-domain form of `eq_none_of_mem_queries_restrict`: queried variables lie in `ρ.free`. -/
 theorem queries_restrict_subset_free [Fintype ι] [DecidableEq ι] (ρ : PartialAssignment ι)
@@ -722,78 +621,43 @@ open Cslib.BitString
 
 variable {n : ℕ}
 
-private theorem mkNot_mkNot_of_const_or_simplified {F : Formula Boolean.signature n}
-    (hF : (∃ b, F = const b) ∨ F.IsSimplified) : mkNot (mkNot F) = F := by
-  rcases hF with ⟨b, rfl⟩ | hS
-  · simp
-  · cases hS <;> rfl
-
-private theorem restrict_mkNot {F : Formula Boolean.signature n}
-    (hF : (∃ b, F = const b) ∨ F.IsSimplified) (ρ : PartialAssignment (Fin n)) :
-    (mkNot F).restrict ρ = mkNot (F.restrict ρ) := by
-  rcases hF with ⟨b, rfl⟩ | hS
-  · rfl
-  · cases hS with
-    | input i => rfl
-    | not_input i =>
-      exact (mkNot_mkNot_of_const_or_simplified (restrict_eq_const_or_isSimplified ρ _)).symm
-    | and _ _ => rfl
-    | or _ _ => rfl
-    | not_and _ _ =>
-      exact (mkNot_mkNot_of_const_or_simplified (restrict_eq_const_or_isSimplified ρ _)).symm
-    | not_or _ _ =>
-      exact (mkNot_mkNot_of_const_or_simplified (restrict_eq_const_or_isSimplified ρ _)).symm
-
-private theorem restrict_mkAnd (F G : Formula Boolean.signature n)
-    (ρ : PartialAssignment (Fin n)) :
-    (mkAnd F G).restrict ρ = mkAnd (F.restrict ρ) (G.restrict ρ) := by
-  rcases eq_const_or_constValue?_eq_none F with ⟨_ | _, rfl⟩ | hF <;>
-    rcases eq_const_or_constValue?_eq_none G with ⟨_ | _, rfl⟩ | hG
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp [mkAnd, hF, hG]
-
-private theorem restrict_mkOr (F G : Formula Boolean.signature n)
-    (ρ : PartialAssignment (Fin n)) :
-    (mkOr F G).restrict ρ = mkOr (F.restrict ρ) (G.restrict ρ) := by
-  rcases eq_const_or_constValue?_eq_none F with ⟨_ | _, rfl⟩ | hF <;>
-    rcases eq_const_or_constValue?_eq_none G with ⟨_ | _, rfl⟩ | hG
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp
-  · simp [mkOr, hF, hG]
-
 /-- **De Morgan formula syntactic composition law**: restricting a formula sequentially by `ρ₁`
 and `ρ₂` equals restricting it by `ρ₁.comp ρ₂`. -/
 theorem restrict_comp (F : Formula Boolean.signature n)
     (ρ₁ ρ₂ : PartialAssignment (Fin n)) :
     (F.restrict ρ₁).restrict ρ₂ = F.restrict (ρ₁.comp ρ₂) := by
   induction F with
-  | input i =>
-    cases h₁ : ρ₁ i with
-    | none => simp [h₁]
-    | some b => simp [h₁]
+  | input i => cases h₁ : ρ₁ i <;> simp [h₁]
   | gate op args ih =>
     cases op with
-    | const b => rfl
+    | const _ => rfl
     | not =>
-      rw [gate_not_eq, restrict_not, restrict_not,
-        restrict_mkNot (restrict_eq_const_or_isSimplified ρ₁ _) ρ₂, ih 0]
+      rw [gate_not_eq, restrict_not, restrict_not, ← ih 0]
+      have h0 := restrict_eq_const_or_isSimplified ρ₁ (args 0)
+      have hnn : ∀ {H : Formula Boolean.signature n},
+          ((∃ b, H = const b) ∨ H.IsSimplified) → H.mkNot.mkNot = H
+        | _, .inl ⟨_, rfl⟩ => by simp
+        | _, .inr hS => by cases hS <;> rfl
+      generalize (args 0).restrict ρ₁ = G at h0 ⊢
+      rcases h0 with ⟨_, rfl⟩ | hS
+      · rfl
+      · cases hS with
+        | input _ | and _ _ | or _ _ => rfl
+        | not_input _ | not_and _ _ | not_or _ _ =>
+          simp only [restrict_not]
+          exact (hnn (restrict_eq_const_or_isSimplified ρ₂ _)).symm
     | and =>
-      rw [gate_and_eq, restrict_and, restrict_and, restrict_mkAnd, ih 0, ih 1]
+      rw [gate_and_eq, restrict_and, restrict_and, ← ih 0, ← ih 1]
+      generalize (args 0).restrict ρ₁ = F₀, (args 1).restrict ρ₁ = G₀
+      rcases eq_const_or_constValue?_eq_none F₀ with ⟨_ | _, rfl⟩ | hF <;>
+        rcases eq_const_or_constValue?_eq_none G₀ with ⟨_ | _, rfl⟩ | hG <;>
+        solve | simp | simp [mkAnd, hF, hG]
     | or =>
-      rw [gate_or_eq, restrict_or, restrict_or, restrict_mkOr, ih 0, ih 1]
+      rw [gate_or_eq, restrict_or, restrict_or, ← ih 0, ← ih 1]
+      generalize (args 0).restrict ρ₁ = F₀, (args 1).restrict ρ₁ = G₀
+      rcases eq_const_or_constValue?_eq_none F₀ with ⟨_ | _, rfl⟩ | hF <;>
+        rcases eq_const_or_constValue?_eq_none G₀ with ⟨_ | _, rfl⟩ | hG <;>
+        solve | simp | simp [mkOr, hF, hG]
 
 /-- Restricting a De Morgan formula by the empty partial assignment is idempotent. -/
 theorem restrict_empty_idem (F : Formula Boolean.signature n) :
@@ -814,47 +678,29 @@ variable {V : Type*}
 /-- Restricting a CNF formula by the empty partial assignment leaves it unchanged. -/
 @[simp] theorem CNF.restrictBy_empty (φ : CNF V) :
     φ.restrictBy PartialAssignment.empty = φ := by
-  unfold CNF.restrictBy
-  have h1 :
-      (φ.filter fun c =>
-        decide (∀ l ∈ c, (PartialAssignment.empty : PartialAssignment V) l.1 ≠ some l.2)) = φ :=
-    List.filter_eq_self.mpr fun _ _ => by simp
-  rw [h1]
-  exact (List.map_congr_left fun c _ => List.filter_eq_self.mpr fun _ _ => by simp).trans
-    (List.map_id φ)
+  simp [CNF.restrictBy, show (List.filter fun _ : Literal V => true) = id from funext fun _ => by
+    simp]
 
 /-- **CNF syntactic composition law**: restricting a CNF formula sequentially by `ρ₁` and `ρ₂`
 equals restricting it by `ρ₁.comp ρ₂`. -/
 theorem CNF.restrictBy_comp (φ : CNF V) (ρ₁ ρ₂ : PartialAssignment V) :
     (φ.restrictBy ρ₁).restrictBy ρ₂ = φ.restrictBy (ρ₁.comp ρ₂) := by
   unfold CNF.restrictBy
-  rw [List.filter_map, List.map_map]
-  have hfilt :
-      (φ.filter fun c => decide (∀ l ∈ c, ρ₁ l.1 ≠ some l.2)).filter
-          ((fun c => decide (∀ l ∈ c, ρ₂ l.1 ≠ some l.2)) ∘
-            List.filter fun l => decide (ρ₁ l.1 = none)) =
-        φ.filter fun c => decide (∀ l ∈ c, (ρ₁.comp ρ₂) l.1 ≠ some l.2) := by
-    rw [List.filter_filter]
-    refine List.filter_congr fun c _ => ?_
+  rw [List.filter_map, List.map_map, List.filter_filter]
+  congr 1
+  · funext c
+    simp only [Function.comp_apply, List.filter_filter]
+    exact List.filter_congr fun l _ => by cases h₁ : ρ₁ l.1 <;> cases h₂ : ρ₂ l.1 <;> simp [h₁, h₂]
+  · refine List.filter_congr fun c _ => ?_
     rw [Bool.eq_iff_iff, Bool.and_eq_true]
     simp only [Function.comp_apply, decide_eq_true_eq, List.mem_filter, and_imp]
     simp only [PartialAssignment.comp_apply]
-    constructor
-    · rintro ⟨h₂, h₁⟩ l hl
-      cases hρ₁ : ρ₁ l.1 with
-      | none => simpa [hρ₁] using h₂ l hl hρ₁
-      | some b => simpa [hρ₁] using h₁ l hl
-    · intro h
-      refine ⟨fun l hl hnone => ?_, fun l hl => ?_⟩
-      · simpa [hnone] using h l hl
-      · cases hρ₁ : ρ₁ l.1 with
-        | none => simp
-        | some b => simpa [hρ₁] using h l hl
-  rw [hfilt]
-  refine List.map_congr_left fun c _ => ?_
-  simp only [Function.comp_apply, List.filter_filter]
-  refine List.filter_congr fun l _ => ?_
-  cases h₁ : ρ₁ l.1 <;> cases h₂ : ρ₂ l.1 <;> simp [h₁, h₂]
+    exact ⟨fun ⟨h₂, h₁⟩ l hl => by
+        cases hρ₁ : ρ₁ l.1 with
+        | none => simpa [hρ₁] using h₂ l hl hρ₁
+        | some _ => simpa [hρ₁] using h₁ l hl,
+      fun h => ⟨fun l hl hnone => by simpa [hnone] using h l hl,
+        fun l hl h' => h l hl (by simp [h'])⟩⟩
 
 /-- Syntactic restriction of a DNF formula by a partial assignment `ρ`: terms falsified by `ρ`
 (containing a literal `(v, b)` with `ρ v = some (!b)`) are dropped, and literals on variables
@@ -876,44 +722,35 @@ theorem DNF.negate_restrictBy (φ : DNF V) (ρ : PartialAssignment V) :
     (φ.restrictBy ρ).negate = φ.negate.restrictBy ρ := by
   unfold DNF.restrictBy CNF.restrictBy DNF.negate Term.negate
   rw [List.filter_map, List.map_map, List.map_map]
-  congr 1
-  · funext t
-    simp [Function.comp_def, List.filter_map]
-  · refine List.filter_congr fun t _ => ?_
-    simp only [Function.comp_apply, decide_eq_decide, List.mem_map, forall_exists_index, and_imp]
-    exact ⟨fun h _ a ha hEq => hEq ▸ h a ha, fun h a ha => h (a.1, !a.2) a ha rfl⟩
+  exact congrArg₂ List.map (funext fun _ => by simp [Function.comp_def, List.filter_map])
+    (List.filter_congr fun _ _ => by simp [Function.comp_apply, and_comm])
 
 /-- **De Morgan duality for restriction (CNF to DNF)**: negating a restricted CNF equals
 restricting its negated DNF. -/
 theorem CNF.negate_restrictBy (φ : CNF V) (ρ : PartialAssignment V) :
     (φ.restrictBy ρ).negate = φ.negate.restrictBy ρ := by
-  have h := DNF.negate_restrictBy φ.negate ρ
-  rw [CNF.negate_negate] at h
-  have := congrArg CNF.negate h
-  simpa only [DNF.negate_negate] using this.symm
+  simpa [CNF.negate_negate] using (congrArg CNF.negate (DNF.negate_restrictBy φ.negate ρ)).symm
 
 /-- **Semantic evaluation of `DNF.restrictBy`**: evaluating `φ.restrictBy ρ` on `x` equals
 evaluating `φ` on `ρ.fill x`. -/
 @[simp] theorem DNF.eval_restrictBy_fill (φ : DNF V) (ρ : PartialAssignment V) (x : V → Bool) :
-    (φ.restrictBy ρ).eval x = φ.eval (ρ.fill x) := by
-  have h := CNF.eval_restrictBy_fill (φ := φ.negate) (ρ := ρ) x
-  rw [← DNF.negate_restrictBy, DNF.eval_negate, DNF.eval_negate] at h
-  exact Bool.not_inj h
+    (φ.restrictBy ρ).eval x = φ.eval (ρ.fill x) :=
+  Bool.not_inj (by
+    simpa [← DNF.negate_restrictBy] using CNF.eval_restrictBy_fill (φ := φ.negate) (ρ := ρ) x)
 
 /-- Restricting a DNF formula by the empty partial assignment leaves it unchanged. -/
 @[simp] theorem DNF.restrictBy_empty (φ : DNF V) :
     φ.restrictBy PartialAssignment.empty = φ := by
-  have h := congrArg CNF.negate (DNF.negate_restrictBy φ PartialAssignment.empty)
-  simpa [CNF.restrictBy_empty] using h
+  simpa [CNF.restrictBy_empty] using
+    congrArg CNF.negate (DNF.negate_restrictBy φ PartialAssignment.empty)
 
 /-- **DNF syntactic composition law**: restricting a DNF sequentially by `ρ₁` and `ρ₂` equals
 restricting it by `ρ₁.comp ρ₂`. -/
 theorem DNF.restrictBy_comp (φ : DNF V) (ρ₁ ρ₂ : PartialAssignment V) :
     (φ.restrictBy ρ₁).restrictBy ρ₂ = φ.restrictBy (ρ₁.comp ρ₂) := by
   have h : ((φ.restrictBy ρ₁).restrictBy ρ₂).negate = (φ.restrictBy (ρ₁.comp ρ₂)).negate := by
-    rw [DNF.negate_restrictBy, DNF.negate_restrictBy, DNF.negate_restrictBy, CNF.restrictBy_comp]
-  have := congrArg CNF.negate h
-  simpa only [DNF.negate_negate] using this
+    simp only [DNF.negate_restrictBy, CNF.restrictBy_comp]
+  simpa only [DNF.negate_negate] using congrArg CNF.negate h
 
 /-- Every literal remaining in `φ.restrictBy ρ` lies on a coordinate left free by `ρ`. -/
 theorem DNF.eq_none_of_mem_restrictBy {φ : DNF V} {ρ : PartialAssignment V} {t : Term V}
@@ -923,23 +760,19 @@ theorem DNF.eq_none_of_mem_restrictBy {φ : DNF V} {ρ : PartialAssignment V} {t
 
 /-- Restriction does not increase the number of terms in a DNF. -/
 theorem DNF.length_restrictBy_le (φ : DNF V) (ρ : PartialAssignment V) :
-    (φ.restrictBy ρ).length ≤ φ.length := by
-  unfold DNF.restrictBy
-  rw [List.length_map]
-  exact List.length_filter_le _ _
+    (φ.restrictBy ρ).length ≤ φ.length :=
+  (List.length_map _).trans_le (List.length_filter_le _ _)
 
 /-- Restriction does not increase term width in a DNF. -/
 theorem DNF.length_le_of_mem_restrictBy {φ : DNF V} {ρ : PartialAssignment V} {k : ℕ}
-    (hlen : ∀ t ∈ φ, t.length ≤ k) : ∀ t ∈ φ.restrictBy ρ, t.length ≤ k := by
-  intro t ht
+    (hlen : ∀ t ∈ φ, t.length ≤ k) : ∀ t ∈ φ.restrictBy ρ, t.length ≤ k := fun _ ht => by
   obtain ⟨u, hu, -, rfl⟩ := DNF.mem_restrictBy.mp ht
   exact (List.length_filter_le _ _).trans (hlen u hu)
 
 /-- Restriction preserves variable-nodup terms in a DNF. -/
 theorem DNF.nodup_of_mem_restrictBy {φ : DNF V} {ρ : PartialAssignment V}
     (hnd : ∀ t ∈ φ, (t.map Prod.fst).Nodup) :
-    ∀ t ∈ φ.restrictBy ρ, (t.map Prod.fst).Nodup := by
-  intro t ht
+    ∀ t ∈ φ.restrictBy ρ, (t.map Prod.fst).Nodup := fun _ ht => by
   obtain ⟨u, hu, -, rfl⟩ := DNF.mem_restrictBy.mp ht
   exact ((List.filter_sublist (l := u)).map Prod.fst).nodup (hnd u hu)
 

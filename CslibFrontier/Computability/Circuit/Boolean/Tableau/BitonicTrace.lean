@@ -77,27 +77,13 @@ open Turing MultiTapeNTM Cslib.BitonicSort
 
 theorem outView_append_toList (l : List Bool) (o : Option Bool) :
     outView (l ++ o.toList) = outViewStep (outView l) o := by
-  cases l with
-  | nil => cases o with
-    | none => rfl
-    | some b => cases b <;> rfl
-  | cons a tl =>
-    cases tl with
-    | nil =>
-      cases a <;> cases o <;> rfl
-    | cons b tl' =>
-      cases o <;> simp only [Option.toList, List.cons_append, outView, outViewStep]
+  rcases l with _ | ⟨a, _ | ⟨b, tl⟩⟩
+  · rcases o with _ | (_ | _) <;> rfl
+  · cases a <;> cases o <;> rfl
+  · cases o <;> simp only [Option.toList, List.cons_append, outView, outViewStep]
 
 theorem outView_eq_one_iff (l : List Bool) : outView l = 1 ↔ l = [true] := by
-  cases l with
-  | nil => decide
-  | cons a tl =>
-    cases tl with
-    | nil => cases a <;> decide
-    | cons b tl' =>
-      constructor
-      · intro h; simp only [outView] at h; cases h
-      · intro h; cases h
+  rcases l with _ | ⟨_ | _, _ | ⟨_, _⟩⟩ <;> simp [outView]
 
 /-- Symbol on the read-only input tape `x` at shifted position `pos : ℕ` (`0` and `x.length + 1`
 are blank, `1 ≤ pos ≤ x.length` reads `some x[pos - 1]`). -/
@@ -113,7 +99,8 @@ theorem inputSymAt_eq_cfg_inputSymbol {k : ℕ} {State : Type*} {x : List Bool}
   split_ifs with h1 h2
   · exact (inputSymbol_eq_none_of_boundary (.inl h1)).symm
   · exact (inputSymbolInner (cfg.inputPos.val - 1) (by omega) (by omega)).symm
-  · exact (inputSymbol_eq_none_of_boundary (.inr (by have := cfg.inputPos.isLt; omega))).symm
+  · exact (inputSymbol_eq_none_of_boundary
+      (.inr (Nat.eq_of_le_of_lt_succ (Nat.not_lt.1 h2) cfg.inputPos.isLt))).symm
 
 /-- Valid transition record of a `MultiTapeNTM k Bool State`: either a running step satisfying
 `ntm.Tr`, or a halted self-loop (`curState = none`, no moves, no writes, no output). -/
@@ -237,8 +224,7 @@ private theorem lastWriteAt_eq_of_last {α β : Type*} [DecidableEq α] {N : ℕ
   | succ t ih =>
     rw [lastWriteAt]
     by_cases heq : t₁.val = t
-    · have hfin : (⟨t, ht⟩ : Fin N) = t₁ := Fin.ext heq.symm
-      rw [hfin, ite_eq_left hpos]
+    · rw [show (⟨t, ht⟩ : Fin N) = t₁ from Fin.ext heq.symm, ite_eq_left hpos]
     · have hlt : t₁.val < t := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.1 ht₁) heq
       rw [ite_eq_right (hgap ⟨t, ht⟩ hlt (Nat.lt_succ_self t))]
       exact ih (Nat.le_of_succ_le ht) hlt fun s h1 h2 => hgap s h1 (Nat.lt_succ_of_lt h2)
@@ -252,26 +238,22 @@ private theorem lastWriteAt_congr_pos {α₁ α₂ β : Type*} [DecidableEq α�
   | zero => rfl
   | succ t ih =>
     simp only [lastWriteAt, hiff ⟨t, ht⟩ (Nat.lt_succ_self t)]
-    split_ifs
-    · rfl
-    · exact ih (Nat.le_of_succ_le ht) fun s hs => hiff s (Nat.lt_succ_of_lt hs)
+    split_ifs <;> first
+      | rfl
+      | exact ih (Nat.le_of_succ_le ht) fun s hs => hiff s (Nat.lt_succ_of_lt hs)
 
 private theorem tapeRecKey_lt_iff {m : ℕ} (r₁ r₂ : TapeRec m) :
     tapeRecKey r₁ < tapeRecKey r₂ ↔
       r₁.pos < r₂.pos ∨ (r₁.pos = r₂.pos ∧ r₁.time < r₂.time) := by
   dsimp only [tapeRecKey]
-  have h1 := r₁.time.isLt; have h2 := r₂.time.isLt
-  constructor
-  · intro h
-    rcases lt_trichotomy r₁.pos r₂.pos with hlt | heq | hgt
-    · exact Or.inl hlt
-    · exact Or.inr ⟨heq, Fin.lt_def.2 (by rw [heq] at h; omega)⟩
-    · have : (r₂.pos.val + 1) * 2 ^ m ≤ r₁.pos.val * 2 ^ m := Nat.mul_le_mul_right _ hgt
-      rw [Nat.add_mul, Nat.one_mul] at this; omega
-  · rintro (hlt | ⟨heq, hlt⟩)
-    · have : (r₁.pos.val + 1) * 2 ^ m ≤ r₂.pos.val * 2 ^ m := Nat.mul_le_mul_right _ hlt
-      rw [Nat.add_mul, Nat.one_mul] at this; omega
-    · rw [heq]; exact Nat.add_lt_add_left hlt _
+  have h1 := r₁.time.isLt
+  have h2 := r₂.time.isLt
+  rcases lt_trichotomy r₁.pos r₂.pos with hlt | heq | hgt
+  · have := Nat.succ_mul r₁.pos.val (2 ^ m) ▸ Nat.mul_le_mul_right (2 ^ m) hlt
+    exact iff_of_true (by omega) (.inl hlt)
+  · simp only [heq, Nat.add_lt_add_iff_left, lt_self_iff_false, false_or, true_and, Fin.lt_def]
+  · have := Nat.succ_mul r₂.pos.val (2 ^ m) ▸ Nat.mul_le_mul_right (2 ^ m) hgt
+    exact iff_of_false (by omega) (by simp [hgt.not_gt, hgt.ne'])
 
 private theorem apply_workTapes_eq_ite {k : ℕ} {State : Type*} {ntm : MultiTapeNTM k Bool State}
     {x : List Bool} (tr : ValidTrans ntm) (cfg : Cfg k Bool State x) (j : Fin k) (z : ℤ)
@@ -280,23 +262,36 @@ private theorem apply_workTapes_eq_ite {k : ℕ} {State : Type*} {ntm : MultiTap
       if cfg.workTapePos j = z then tr.writtenSym j else cfg.workTapes j z := by
   rw [Action.apply_workTapes_eq_ite]
   by_cases hz : cfg.workTapePos j = z
-  · subst hz
-    rw [ite_eq_left rfl, ite_eq_left rfl, ValidTrans.writtenSym, hwk]
-    rfl
-  · rw [ite_eq_right (Ne.symm hz), ite_eq_right hz]
+  · simp [hz, ValidTrans.writtenSym, hwk, Cfg.workTapeSymbols]
+  · simp [hz, Ne.symm hz]
 
 private theorem ValidTrans.apply_of_halted {k : ℕ} {State : Type*}
     {ntm : MultiTapeNTM k Bool State} {x : List Bool} (tr : ValidTrans ntm)
     (c : Cfg k Bool State x) (htr : tr.curState = none) (hc : c.state = none) :
     tr.action.apply c = c := by
-  have hval := tr.valid; rw [htr] at hval
-  obtain ⟨has, hai, hao, haw⟩ := hval
-  apply Cfg.ext
-  · simp only [Action.apply_state, has, hc]
-  · simp only [Action.apply_inputPos, hai, moveInputPos_zero]
-  · funext j z; simp only [Action.apply_workTapes, haw]
-  · funext j; simp only [Action.apply_workTapePos, haw, SignType.coe_zero, add_zero]
-  · simp only [Action.apply_output, hao, Option.toList_none, List.append_nil]
+  obtain ⟨has, hai, hao, haw⟩ := htr ▸ tr.valid
+  ext <;> simp [has, hc, hai, hao, haw]
+
+private theorem ValidTrans.step_iff {k : ℕ} {State : Type*}
+    {ntm : MultiTapeNTM k Bool State} {x : List Bool} {c c' : Cfg k Bool State x} :
+    ntm.Step c c' ↔ ∃ tr : ValidTrans ntm, tr.curState = c.state ∧ tr.inSym = c.inputSymbol ∧
+      tr.workSyms = c.workTapeSymbols ∧ tr.action.apply c = c' := by
+  constructor
+  · intro hstep
+    rcases hq : c.state with _ | q
+    · exact ⟨⟨none, _, _, ⟨0, fun _ => (none, 0), none, none⟩, rfl, rfl, rfl, fun _ => rfl⟩,
+        rfl, rfl, rfl,
+        (ValidTrans.apply_of_halted _ _ rfl hq).trans ((step_of_halt hq).1 hstep).symm⟩
+    · simp only [MultiTapeNTM.Step, hq] at hstep
+      obtain ⟨act, hTr, ha⟩ := hstep
+      exact ⟨⟨some q, _, _, act, hTr⟩, rfl, rfl, rfl, ha.symm⟩
+  · rintro ⟨tr, hst, hin, hwk, rfl⟩
+    rcases hq : tr.curState with _ | q
+    · exact (step_of_halt (hst.symm.trans hq)).2 (tr.apply_of_halted _ hq (hst.symm.trans hq))
+    · have hTr := tr.valid
+      rw [hq] at hTr
+      simp only [MultiTapeNTM.Step, ← hst, hq]
+      exact ⟨tr.action, by rwa [← hin, ← hwk], rfl⟩
 
 /-- The local first/adjacent memory checks on `xorBitonicSort tapeRecKey m true init` hold if and
 only if every record's `readSym` equals the last `writtenSym` at the same position before its
@@ -314,79 +309,195 @@ private theorem sorted_mem_checks_iff {m : ℕ} (init : Fin (2 ^ m) → TapeRec 
         lastWriteAt (fun s => (init s).pos) (fun s => (init s).writtenSym)
           (init t).pos t.val t.isLt.le := by
   intro sorted
-  have hperm : (List.ofFn sorted).Perm (List.ofFn init) :=
-    xorBitonicSort_perm tapeRecKey m true init
-  have hsorted_eq : ∀ u, sorted u = init (sorted u).time := fun u => by
-    obtain ⟨t, ht⟩ := List.mem_ofFn.1 (hperm.subset (List.mem_ofFn.2 ⟨u, rfl⟩))
-    rw [← ht, htime]
-  have hsurj : Function.Surjective (fun u => (sorted u).time) := fun t => by
-    obtain ⟨u, hu⟩ := List.mem_ofFn.1 (hperm.symm.subset (List.mem_ofFn.2 ⟨t, rfl⟩))
-    exact ⟨u, by dsimp only; rw [hu, htime]⟩
-  let e : Fin (2 ^ m) ≃ Fin (2 ^ m) :=
-    Equiv.ofBijective _ ⟨Finite.injective_iff_surjective.2 hsurj, hsurj⟩
-  have he_eq : ∀ u, sorted u = init (e u) := hsorted_eq
-  have hstrict : StrictMono (fun u => tapeRecKey (init (e u))) := by
-    have hmono : Monotone (fun u => tapeRecKey (init (e u))) := fun u v huv => by
-      dsimp only
-      rw [← he_eq u, ← he_eq v]
-      exact monotone_xorBitonicSort tapeRecKey m init huv
-    refine hmono.strictMono_of_injective fun u v huv => e.injective (Fin.ext ?_)
-    have hmod := congrArg (· % 2 ^ m) huv
-    simpa only [tapeRecKey, htime, Nat.mul_add_mod_self_right,
-      Nat.mod_eq_of_lt (e u).isLt, Nat.mod_eq_of_lt (e v).isLt] using hmod
-  have hkey_lt : ∀ {a b : Fin (2 ^ m)},
-      (init a).pos = (init b).pos → a.val < b.val → (e.symm a).val < (e.symm b).val :=
-    fun hpos hlt => hstrict.lt_iff_lt.1 (by
-      rw [e.apply_symm_apply, e.apply_symm_apply, tapeRecKey_lt_iff]
-      exact Or.inr ⟨hpos, by rw [htime, htime]; exact hlt⟩)
-  have hexp0 :
+  have hperm : (List.ofFn sorted).Perm (List.ofFn init) := xorBitonicSort_perm ..
+  have hsurj : Function.Surjective (fun u => (sorted u).time) := fun t =>
+    let ⟨u, hu⟩ := List.mem_ofFn.1 (hperm.symm.subset (List.mem_ofFn.2 ⟨t, rfl⟩))
+    ⟨u, (congrArg TapeRec.time hu).trans (htime t)⟩
+  let e := Equiv.ofBijective _ ⟨Finite.injective_iff_surjective.2 hsurj, hsurj⟩
+  have he_eq (u : Fin (2 ^ m)) : sorted u = init (e u) :=
+    let ⟨t, ht⟩ := List.mem_ofFn.1 (hperm.subset (List.mem_ofFn.2 ⟨u, rfl⟩))
+    ht.symm.trans (congrArg init ((htime t).symm.trans (congrArg TapeRec.time ht)))
+  have he_inv (s : Fin (2 ^ m)) : sorted (e.symm s) = init s :=
+    (he_eq _).trans (congrArg init (e.apply_symm_apply s))
+  have hstrict : StrictMono (fun u => tapeRecKey (sorted u)) :=
+    (show Monotone (fun u => tapeRecKey (sorted u)) from
+      monotone_xorBitonicSort tapeRecKey m init).strictMono_of_injective fun u v huv =>
+      e.injective (Fin.ext (by
+        have hmod := congrArg (· % 2 ^ m) huv
+        simp only [tapeRecKey, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (sorted u).time.isLt,
+          Nat.mod_eq_of_lt (sorted v).time.isLt] at hmod
+        exact hmod))
+  have hkey_iff {u v : Fin (2 ^ m)} :
+      u.val < v.val ↔ (sorted u).pos < (sorted v).pos ∨
+        (sorted u).pos = (sorted v).pos ∧ (e u).val < (e v).val := by
+    rw [← Fin.lt_def, ← hstrict.lt_iff_lt, tapeRecKey_lt_iff]
+    rfl
+  have hlt_u (u : Fin (2 ^ m)) {s : Fin (2 ^ m)} (hp : (init s).pos = (sorted u).pos)
+      (hs : s.val < (e u).val) : (e.symm s).val < u.val :=
+    (hkey_iff (u := e.symm s) (v := u)).2
+      (.inr ⟨by rwa [he_inv], by simpa only [e.apply_symm_apply] using hs⟩)
+  have hexp (u : ℕ) (hu : u < 2 ^ m) :
       lastWriteAt (fun s => (init s).pos) (fun s => (init s).writtenSym)
-        (init (e ⟨0, Nat.two_pow_pos m⟩)).pos (e ⟨0, Nat.two_pow_pos m⟩).val
-        (e ⟨0, Nat.two_pow_pos m⟩).isLt.le = none :=
-    lastWriteAt_eq_none _ fun s hs hpos =>
-      Nat.not_lt_zero _ (by simpa only [e.symm_apply_apply] using hkey_lt hpos hs)
-  have hexp_succ : ∀ (u : ℕ) (hu : u + 1 < 2 ^ m),
-      let t₁ := e ⟨u, by omega⟩
-      let t₂ := e ⟨u + 1, hu⟩
-      lastWriteAt (fun s => (init s).pos) (fun s => (init s).writtenSym)
-        (init t₂).pos t₂.val t₂.isLt.le =
-        if (init t₂).pos = (init t₁).pos then (init t₁).writtenSym else none := by
-    intro u hu t₁ t₂
-    have hlt12 := (tapeRecKey_lt_iff _ _).1
-      (hstrict (show (⟨u, by omega⟩ : Fin _) < ⟨u + 1, hu⟩ from Nat.lt_succ_self u))
-    by_cases hsame : (init t₂).pos = (init t₁).pos
-    · rw [ite_eq_left hsame]
-      have ht1_lt : t₁.val < t₂.val := by
-        rcases hlt12 with hlt | ⟨_, hlt⟩
-        · exact absurd hsame.symm (ne_of_lt hlt)
-        · rwa [htime, htime] at hlt
-      refine lastWriteAt_eq_of_last _ ht1_lt hsame.symm fun s h1 h2 hpos => ?_
-      have hu1 : u < (e.symm s).val := by
-        simpa only [t₁, e.symm_apply_apply] using hkey_lt (hsame.symm.trans hpos.symm) h1
-      have hu2 : (e.symm s).val < u + 1 := by
-        simpa only [t₂, e.symm_apply_apply] using hkey_lt hpos h2
-      omega
-    · rw [ite_eq_right hsame]
-      refine lastWriteAt_eq_none _ fun s hs hpos => ?_
-      have hu_lt : (e.symm s).val < u + 1 := by
-        simpa only [t₂, e.symm_apply_apply] using hkey_lt hpos hs
-      have hu_le : e.symm s ≤ ⟨u, by omega⟩ := Fin.mk_le_mk.2 (Nat.lt_succ_iff.1 hu_lt)
-      have hle1 : ¬ tapeRecKey (init t₁) < tapeRecKey (init s) := by
-        simpa only [e.apply_symm_apply] using not_lt.2 (hstrict.monotone hu_le)
-      rw [tapeRecKey_lt_iff] at hle1
-      rcases hlt12 with hlt | ⟨heq, _⟩
-      · exact hle1 (Or.inl (hpos ▸ hlt))
-      · exact hsame heq.symm
-  rw [← e.forall_congr_right]
-  constructor
-  · rintro ⟨h0, hadj⟩ ⟨u, hu⟩
+        (sorted ⟨u, hu⟩).pos (e ⟨u, hu⟩).val (e ⟨u, hu⟩).isLt.le =
+        match u with
+        | 0 => none
+        | u + 1 =>
+          if (sorted ⟨u + 1, hu⟩).pos = (sorted ⟨u, by omega⟩).pos then
+            (sorted ⟨u, by omega⟩).writtenSym else none := by
     cases u with
-    | zero => simpa only [he_eq, hexp0] using h0
-    | succ u => simpa only [he_eq, hexp_succ u hu] using hadj u hu
-  · intro hall
-    refine ⟨?_, fun u hu => ?_⟩
-    · simpa only [he_eq, hexp0] using hall ⟨0, Nat.two_pow_pos m⟩
-    · simpa only [he_eq, hexp_succ u hu] using hall ⟨u + 1, hu⟩
+    | zero => exact lastWriteAt_eq_none _ fun s hs hpos => Nat.not_lt_zero _ (hlt_u ⟨0, hu⟩ hpos hs)
+    | succ u =>
+      dsimp only
+      have hlt12 := (hkey_iff (u := ⟨u, by omega⟩) (v := ⟨u + 1, hu⟩)).1 (Nat.lt_succ_self u)
+      split_ifs with hsame
+      · exact (lastWriteAt_eq_of_last (t₁ := e ⟨u, by omega⟩) _
+          (hlt12.elim (fun h => absurd hsame.symm h.ne) fun ⟨_, h⟩ => h)
+          (by rw [← he_eq, hsame]) fun s h1 h2 hpos =>
+            Nat.not_lt.2 (Nat.lt_succ_iff.1 (hlt_u ⟨u + 1, hu⟩ hpos h2))
+              ((hkey_iff (u := ⟨u, by omega⟩) (v := e.symm s)).2 (.inr
+                ⟨by rw [he_inv, hpos, hsame], by simpa only [e.apply_symm_apply] using h1⟩))).trans
+          (congrArg TapeRec.writtenSym (he_eq _).symm)
+      · exact lastWriteAt_eq_none _ fun s hs hpos =>
+          Nat.not_lt.2 (Nat.lt_succ_iff.1 (hlt_u ⟨u + 1, hu⟩ hpos hs))
+            ((hkey_iff (u := ⟨u, by omega⟩) (v := e.symm s)).2 (.inl
+              ((he_inv s).symm ▸ hpos.symm ▸ hlt12.resolve_right fun ⟨heq, _⟩ => hsame heq.symm)))
+  rw [← e.forall_congr_right, Fin.forall_iff]
+  simp only [← he_eq, hexp]
+  exact ⟨fun ⟨h0, hadj⟩ u hu => match u with | 0 => h0 | u + 1 => hadj u hu,
+    fun hall => ⟨hall 0 (Nat.two_pow_pos m), fun u hu => hall (u + 1) hu⟩⟩
+
+private def mkSortLayers {m : ℕ} (init : Fin (2 ^ m) → TapeRec m) :
+    Fin (numBitonicLayers m + 1) → Fin (2 ^ m) → TapeRec m :=
+  fun ℓ => applyBitonicLayers tapeRecKey m true ((bitonicLayerParams m).take ℓ.val) init
+
+private theorem sortLayer_last_of_step {m : ℕ}
+    (layers : Fin (numBitonicLayers m + 1) → Fin (2 ^ m) → TapeRec m)
+    (hstep : ∀ ℓ : Fin (numBitonicLayers m),
+      let p := (bitonicLayerParams m)[ℓ.val]'(ℓ.isLt.trans_eq (length_bitonicLayerParams m).symm)
+      layers ℓ.succ = xorBitonicLayer tapeRecKey m (bitonicDir m true p.1) (p.1 - p.2)
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (mem_bitonicLayerParams_lt (List.getElem_mem _)).1)
+        (layers ℓ.castSucc)) :
+    layers (Fin.last _) = xorBitonicSort tapeRecKey m true (layers 0) := by
+  suffices ∀ (ℓ : ℕ) (hℓ : ℓ ≤ numBitonicLayers m),
+      layers ⟨ℓ, Nat.lt_succ_of_le hℓ⟩ = mkSortLayers (layers 0) ⟨ℓ, Nat.lt_succ_of_le hℓ⟩ by
+    exact (this _ le_rfl).trans
+      (by simp [mkSortLayers, xorBitonicSort, ← length_bitonicLayerParams])
+  intro ℓ
+  induction ℓ with
+  | zero => exact fun _ => rfl
+  | succ ℓ ih =>
+    intro hℓ
+    exact (hstep ⟨ℓ, hℓ⟩).trans ((congrArg _ (ih (Nat.le_of_succ_le hℓ))).trans
+      (applyBitonicLayers_take_succ tapeRecKey m true (layers 0) ⟨ℓ, hℓ⟩ _).symm)
+
+private theorem workSyms_iff_lastWriteAt {k m : ℕ} {State : Type*}
+    {ntm : MultiTapeNTM k Bool State} {x : List Bool}
+    (c : Fin (2 ^ m) → Cfg k Bool State x) (tr : Fin (2 ^ m) → ValidTrans ntm)
+    (wPos : Fin k → Fin (2 ^ m) → Fin (2 ^ (m + 1)))
+    (hc0 : c ⟨0, Nat.two_pow_pos m⟩ = ntm.initCfg x)
+    (hcS : ∀ (t : ℕ) (ht : t + 1 < 2 ^ m),
+      c ⟨t + 1, ht⟩ = (tr ⟨t, by omega⟩).action.apply (c ⟨t, by omega⟩))
+    (hwPos : ∀ j t, ((wPos j t).val : ℤ) = (c t).workTapePos j + 2 ^ m) :
+    (∀ j t, (tr t).workSyms j = (c t).workTapeSymbols j) ↔
+    (∀ j t, (tr t).workSyms j =
+      lastWriteAt (wPos j) (fun s => (tr s).writtenSym j) (wPos j t) t.val t.isLt.le) := by
+  have hshift (j : Fin k) (t : Fin (2 ^ m)) :
+      lastWriteAt (fun s => (c s).workTapePos j) (fun s => (tr s).writtenSym j)
+        ((c t).workTapePos j) t.val t.isLt.le =
+      lastWriteAt (wPos j) (fun s => (tr s).writtenSym j) (wPos j t) t.val t.isLt.le :=
+    lastWriteAt_congr_pos _ fun s _ => by
+      have h1 := hwPos j s
+      have h2 := hwPos j t
+      simp only [Fin.ext_iff]
+      omega
+  have hstep (j : Fin k) (t : ℕ) (ht : t < 2 ^ m)
+      (hprev : ∀ s : Fin (2 ^ m), s.val < t → (tr s).workSyms j = (c s).workTapeSymbols j) :
+      ∀ z, (c ⟨t, ht⟩).workTapes j z =
+        lastWriteAt (fun s => (c s).workTapePos j) (fun s => (tr s).writtenSym j) z t ht.le := by
+    induction t with
+    | zero => exact fun _ => hc0.symm ▸ rfl
+    | succ t ih =>
+      intro z
+      rw [hcS t ht, apply_workTapes_eq_ite _ _ j z (hprev ⟨t, by omega⟩ (Nat.lt_succ_self t)),
+        ih (by omega) (fun s hs => hprev s (Nat.lt_succ_of_lt hs)) z, lastWriteAt]
+  refine ⟨fun h j ⟨t, ht⟩ =>
+    (h j ⟨t, ht⟩).trans ((hstep j t ht (fun s _ => h j s) _).trans (hshift j ⟨t, ht⟩)),
+    fun h j ⟨t, ht⟩ => ?_⟩
+  induction t using Nat.strong_induction_on with
+  | _ t ih =>
+    exact (h j ⟨t, ht⟩).trans ((hshift j ⟨t, ht⟩).symm.trans
+      (hstep j t ht (fun s hs => ih s.val hs s.isLt) _).symm)
+
+private theorem valid_iff_cfgTrace {k m : ℕ} {State : Type*}
+    {ntm : MultiTapeNTM k Bool State} {x : List Bool} {hm : 1 ≤ m}
+    (c : Fin (2 ^ m) → Cfg k Bool State x) (w : BitonicTraceWitness ntm x m)
+    (hc0 : c ⟨0, Nat.two_pow_pos m⟩ = ntm.initCfg x)
+    (hcS : ∀ (t : ℕ) (ht : t + 1 < 2 ^ m),
+      c ⟨t + 1, ht⟩ = (w.trans ⟨t, by omega⟩).action.apply (c ⟨t, by omega⟩))
+    (hlay0 : ∀ j t, w.sortLayer j 0 t =
+      ⟨w.workPos j t, t, (w.trans t).workSyms j, (w.trans t).writtenSym j⟩)
+    (hlayS : ∀ (j : Fin k) (ℓ : Fin (numBitonicLayers m)),
+      let p := (bitonicLayerParams m)[ℓ.val]'(ℓ.isLt.trans_eq (length_bitonicLayerParams m).symm)
+      w.sortLayer j ℓ.succ = xorBitonicLayer tapeRecKey m (bitonicDir m true p.1) (p.1 - p.2)
+        (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (mem_bitonicLayerParams_lt (List.getElem_mem _)).1)
+        (w.sortLayer j ℓ.castSucc)) :
+    w.Valid hm ↔
+      (∀ t, (w.trans t).curState = (c t).state) ∧ (∀ t, w.outV t = outView (c t).output) ∧
+      (∀ t, w.inPos t = (c t).inputPos) ∧
+      (∀ j t, ((w.workPos j t).val : ℤ) = (c t).workTapePos j + 2 ^ m) ∧
+      (∀ t, (w.trans t).inSym = (c t).inputSymbol) ∧
+      (∀ j t, (w.trans t).workSyms j = (c t).workTapeSymbols j) ∧
+      (c ⟨2 ^ m - 1, Nat.sub_lt (Nat.two_pow_pos m) Nat.one_pos⟩).Halted ∧
+      (c ⟨2 ^ m - 1, Nat.sub_lt (Nat.two_pow_pos m) Nat.one_pos⟩).output = [true] := by
+  have hsort j := sortLayer_last_of_step (w.sortLayer j) (hlayS j)
+  constructor
+  · intro hv
+    have hinv (t : ℕ) (ht : t < 2 ^ m) :
+        (w.trans ⟨t, ht⟩).curState = (c ⟨t, ht⟩).state ∧
+        w.outV ⟨t, ht⟩ = outView (c ⟨t, ht⟩).output ∧
+        w.inPos ⟨t, ht⟩ = (c ⟨t, ht⟩).inputPos ∧
+        ∀ j, ((w.workPos j ⟨t, ht⟩).val : ℤ) = (c ⟨t, ht⟩).workTapePos j + 2 ^ m := by
+      induction t with
+      | zero =>
+        rw [hc0]
+        exact ⟨hv.init_state, hv.init_outV, hv.init_inPos, fun j => by
+          simpa [MultiTapeNTM.initCfg, Cfg.init] using congrArg Int.ofNat (hv.init_workPos j)⟩
+      | succ t ih =>
+        obtain ⟨hst, houtV, hinP, hwkP⟩ := ih (by omega)
+        refine ⟨by simp [hv.step_state t ht, hcS t ht],
+          by simp only [hv.step_outV t ht, hcS t ht, Action.apply_output, outView_append_toList,
+            houtV],
+          by simp [hv.step_inPos t ht, hcS t ht, hinP], fun j => ?_⟩
+        simp only [hv.step_workPos j t ht, hcS t ht, Action.apply_workTapePos, hwkP j]
+        omega
+    have hwkP (j : Fin k) (t : Fin (2 ^ m)) := (hinv t.val t.isLt).2.2.2 j
+    refine ⟨fun t => (hinv t.val t.isLt).1, fun t => (hinv t.val t.isLt).2.1,
+      fun t => (hinv t.val t.isLt).2.2.1, hwkP,
+      fun t => (hv.in_read t).trans ((hinv t.val t.isLt).2.2.1 ▸ inputSymAt_eq_cfg_inputSymbol _),
+      (workSyms_iff_lastWriteAt c w.trans w.workPos hc0 hcS hwkP).2 fun j t => by
+        simpa only [hlay0] using (sorted_mem_checks_iff (w.sortLayer j 0) fun s => by rw [hlay0]).1
+          (hsort j ▸ ⟨hv.sorted_first j, hv.sorted_adj j⟩) t,
+      (hinv _ _).1.symm.trans hv.accept_state,
+      (outView_eq_one_iff _).1 ((hinv _ _).2.1.symm.trans hv.accept_outV)⟩
+  · rintro ⟨hst, houtV, hinP, hwkP, hin, hwk, hhalt, hout⟩
+    have hmem j := (sorted_mem_checks_iff (w.sortLayer j 0) fun s => by rw [hlay0]).2 fun t => by
+      simpa only [hlay0] using (workSyms_iff_lastWriteAt c w.trans w.workPos hc0 hcS hwkP).1 hwk j t
+    refine ⟨(hst _).trans (congrArg Cfg.state hc0),
+      (houtV _).trans (congrArg (fun d => outView d.output) hc0),
+      (hinP _).trans (congrArg Cfg.inputPos hc0),
+      fun j => by
+        have h := hwkP j ⟨0, Nat.two_pow_pos m⟩
+        simp only [hc0, MultiTapeNTM.initCfg, Cfg.init, zero_add] at h
+        exact_mod_cast h,
+      (hst _).trans hhalt, (houtV _).trans ((outView_eq_one_iff _).2 hout),
+      fun t ht => by simp [hst, hcS t ht],
+      fun t ht => by simp only [houtV, hcS t ht, Action.apply_output, outView_append_toList],
+      fun t ht => by simp [hinP, hcS t ht], fun j t ht => ?_,
+      fun t => (hin t).trans ((hinP t).symm ▸ (inputSymAt_eq_cfg_inputSymbol _).symm),
+      hlay0, hlayS, fun j => by simpa only [hsort j] using (hmem j).1,
+      fun j => by simpa only [hsort j] using (hmem j).2⟩
+    simp only [hwkP, hcS t ht, Action.apply_workTapePos]
+    omega
 
 /-- **Main Combinatorial Equivalence (Bitonic-Sort Memory Verification):**
 For any `k`-work-tape `MultiTapeNTM`, input `x`, and `m ≥ 1`, an accepting `2 ^ m - 1`-step
@@ -397,226 +508,60 @@ theorem acceptsAtTime_iff_exists_bitonicTraceWitness {k : ℕ} {State : Type*}
       ∃ w : BitonicTraceWitness ntm x m, w.Valid hm := by
   have h2m_pos : 0 < 2 ^ m := Nat.two_pow_pos m
   constructor
-  · -- Completeness: extract a valid `BitonicTraceWitness` from an accepting `ComputationPath`
-    rintro ⟨p, htime, hhalt, hout⟩
+  · rintro ⟨p, htime, hhalt, hout⟩
     have hlen : p.length = 2 ^ m - 1 := htime
-    let hcfg : Fin (2 ^ m) → Cfg k Bool State x := fun t => p.toFun ⟨t.val, by omega⟩
-    have hcfg0 : hcfg ⟨0, h2m_pos⟩ = ntm.initCfg x := by
-      have h0 : (⟨0, by omega⟩ : Fin (p.length + 1)) = 0 := Fin.ext rfl
-      dsimp only [hcfg]; rw [h0]; exact p.head_eq
-    have hcfglast : hcfg ⟨2 ^ m - 1, Nat.sub_lt h2m_pos Nat.one_pos⟩ = p.last := by
-      dsimp only [hcfg, RelSeries.last]; congr 1; exact Fin.ext (by simp only [Fin.val_last]; omega)
-    have hpos_bd : ∀ (j : Fin k) (t : Fin (2 ^ m)), |(hcfg t).workTapePos j| ≤ t.val := by
-      intro j ⟨t, ht⟩
+    let hcfg (t : Fin (2 ^ m)) := p.toFun ⟨t.val, by omega⟩
+    have hcfg0 : hcfg ⟨0, h2m_pos⟩ = ntm.initCfg x := p.head_eq
+    have hcfglast : hcfg ⟨2 ^ m - 1, Nat.sub_lt h2m_pos Nat.one_pos⟩ = p.last :=
+      congrArg p.toFun (Fin.ext (Fin.val_last _ ▸ hlen.symm))
+    have hpos_bd (j : Fin k) (t : ℕ) (ht : t < 2 ^ m) : |(hcfg ⟨t, ht⟩).workTapePos j| ≤ t := by
       induction t with
       | zero =>
-        rw [hcfg0]
-        simp only [MultiTapeNTM.initCfg, Cfg.init, abs_zero, Nat.cast_zero, le_refl]
+        rw [show hcfg ⟨0, ht⟩ = ntm.initCfg x from hcfg0]
+        simp [MultiTapeNTM.initCfg, Cfg.init]
       | succ t ih =>
-        have hstep : ntm.Step (hcfg ⟨t, by omega⟩) (hcfg ⟨t + 1, ht⟩) := p.step ⟨t, by omega⟩
-        have hmv := abs_le.mp (Step.workTapePos_le hstep j)
-        have hih := abs_le.mp (ih (by omega))
-        dsimp only at hih ⊢
-        exact abs_le.mpr (by constructor <;> push_cast <;> omega)
-    let haltAct : Action k Bool State := ⟨0, fun _ => (none, 0), none, none⟩
-    have htrans_ex : ∀ t : Fin (2 ^ m), ∃ tr : ValidTrans ntm,
-        tr.curState = (hcfg t).state ∧
-        tr.inSym = (hcfg t).inputSymbol ∧
-        tr.workSyms = (hcfg t).workTapeSymbols ∧
-        (∀ ht' : t.val + 1 < 2 ^ m, tr.action.apply (hcfg t) = hcfg ⟨t.val + 1, ht'⟩) := by
-      intro t
-      rcases hq : (hcfg t).state with _ | q
-      · let trH : ValidTrans ntm :=
-          ⟨none, (hcfg t).inputSymbol, (hcfg t).workTapeSymbols, haltAct,
-            ⟨rfl, rfl, rfl, fun _ => rfl⟩⟩
-        exact ⟨trH, rfl, rfl, rfl, fun ht' =>
-          (trH.apply_of_halted (hcfg t) rfl hq).trans
-            ((step_of_halt hq).mp (p.step ⟨t.val, by omega⟩)).symm⟩
-      · have ht' : t.val + 1 < 2 ^ m := by
-          by_contra hge
-          have hlast : t = ⟨2 ^ m - 1, Nat.sub_lt h2m_pos Nat.one_pos⟩ :=
-            Fin.ext (by dsimp only; have := t.isLt; omega)
-          rw [hlast, hcfglast] at hq
-          exact absurd (hq.symm.trans hhalt) (Option.some_ne_none q)
-        have hstep : ntm.Step (hcfg t) (hcfg ⟨t.val + 1, ht'⟩) := p.step ⟨t.val, by omega⟩
-        simp only [MultiTapeNTM.Step, hq] at hstep
-        obtain ⟨act, hTr, happly⟩ := hstep
-        exact ⟨⟨some q, (hcfg t).inputSymbol, (hcfg t).workTapeSymbols, act, hTr⟩,
-          rfl, rfl, rfl, fun _ => happly.symm⟩
-    choose tr htr_st htr_in htr_wk htr_apply using htrans_ex
-    have hpos_range : ∀ (j : Fin k) (t : Fin (2 ^ m)),
-        (0 : ℤ) ≤ (hcfg t).workTapePos j + (2 ^ m : ℤ) ∧
-        (hcfg t).workTapePos j + (2 ^ m : ℤ) < (2 ^ (m + 1) : ℤ) := fun j t => by
-      have hbd := abs_le.1 (hpos_bd j t)
-      have ht_lt : ((t.val : ℕ) : ℤ) < (2 ^ m : ℤ) := by exact_mod_cast t.isLt
-      have hpow : (2 ^ (m + 1) : ℤ) = (2 ^ m : ℤ) + (2 ^ m : ℤ) := by rw [pow_succ]; omega
-      omega
-    let wPos : Fin k → Fin (2 ^ m) → Fin (2 ^ (m + 1)) := fun j t =>
-      ⟨((hcfg t).workTapePos j + (2 ^ m : ℤ)).toNat, by
-        have ⟨hlo, hhi⟩ := hpos_range j t
-        have hlt_int : ((((hcfg t).workTapePos j + (2 ^ m : ℤ)).toNat : ℕ) : ℤ) <
-            ((2 ^ (m + 1) : ℕ) : ℤ) := by
-          rw [Int.toNat_of_nonneg hlo]; exact_mod_cast hhi
-        exact_mod_cast hlt_int⟩
-    have hwPos_val : ∀ j t, ((wPos j t).val : ℤ) = (hcfg t).workTapePos j + (2 ^ m : ℤ) :=
-      fun j t => Int.toNat_of_nonneg (hpos_range j t).1
-    let initLayer : Fin k → Fin (2 ^ m) → TapeRec m := fun j t =>
-      ⟨wPos j t, t, (tr t).workSyms j, (tr t).writtenSym j⟩
-    let layers : Fin k → Fin (numBitonicLayers m + 1) → Fin (2 ^ m) → TapeRec m :=
-      fun j ℓ =>
-        applyBitonicLayers tapeRecKey m true ((bitonicLayerParams m).take ℓ.val) (initLayer j)
-    have hcell_inv : ∀ (j : Fin k) (z : ℤ) (t : Fin (2 ^ m)),
-        (hcfg t).workTapes j z =
-          lastWriteAt (fun s => (hcfg s).workTapePos j) (fun s => (tr s).writtenSym j)
-            z t.val t.isLt.le := fun j z ⟨t, ht⟩ => by
-      induction t with
-      | zero => rw [hcfg0]; rfl
-      | succ t ih =>
-        rw [← htr_apply ⟨t, by omega⟩ ht,
-          apply_workTapes_eq_ite _ _ j z (congrFun (htr_wk _) j), ih (by omega), lastWriteAt]
-    have hmem : ∀ j : Fin k,
-        (layers j (Fin.last _) ⟨0, h2m_pos⟩).readSym = none ∧
-        ∀ (u : ℕ) (hu : u + 1 < 2 ^ m),
-          let prev := layers j (Fin.last _) ⟨u, by omega⟩
-          let curr := layers j (Fin.last _) ⟨u + 1, hu⟩
-          curr.readSym = if curr.pos = prev.pos then prev.writtenSym else none := fun j => by
-      have hlast_eq : layers j (Fin.last _) = xorBitonicSort tapeRecKey m true (initLayer j) := by
-        dsimp only [layers, xorBitonicSort]
-        rw [Fin.val_last, ← length_bitonicLayerParams, List.take_length]
-      rw [hlast_eq]
-      refine (sorted_mem_checks_iff (initLayer j) (fun _ => rfl)).2 fun t => ?_
-      dsimp only [initLayer]
-      rw [htr_wk t]
-      change (hcfg t).workTapes j ((hcfg t).workTapePos j) = _
-      rw [hcell_inv j ((hcfg t).workTapePos j) t]
-      refine lastWriteAt_congr_pos _ fun s _ => ?_
-      have h1 := hwPos_val j s; have h2 := hwPos_val j t
-      exact ⟨fun h => Fin.ext (by omega), fun h => by have := congrArg Fin.val h; omega⟩
-    exact ⟨⟨tr, fun t => outView (hcfg t).output, fun t => (hcfg t).inputPos, wPos, layers⟩,
-      { init_state := by dsimp only; rw [htr_st, hcfg0]; rfl
-        init_outV := by dsimp only; rw [hcfg0]; rfl
-        init_inPos := by dsimp only; rw [hcfg0]; rfl
-        init_workPos := fun j => by
-          have h := hwPos_val j ⟨0, h2m_pos⟩
-          rw [hcfg0] at h; simp only [MultiTapeNTM.initCfg, Cfg.init, zero_add] at h
-          exact_mod_cast h
-        accept_state := by dsimp only; rw [htr_st, hcfglast]; exact hhalt
-        accept_outV := by dsimp only; rw [hcfglast, hout]; rfl
-        step_state := fun t ht => by dsimp only; rw [htr_st, ← htr_apply ⟨t, by omega⟩ ht]; rfl
-        step_outV := fun t ht => by
-          dsimp only; rw [← htr_apply ⟨t, by omega⟩ ht, Action.apply_output, outView_append_toList]
-        step_inPos := fun t ht => by dsimp only; rw [← htr_apply ⟨t, by omega⟩ ht]; rfl
-        step_workPos := fun j t ht => by
-          dsimp only
-          rw [hwPos_val, hwPos_val, ← htr_apply ⟨t, by omega⟩ ht, Action.apply_workTapePos]
-          dsimp only; omega
-        in_read := fun t => by dsimp only; rw [htr_in, inputSymAt_eq_cfg_inputSymbol]
-        layer0 := fun j t => rfl
-        layer_step := fun j ℓ =>
-          applyBitonicLayers_take_succ tapeRecKey m true (initLayer j) ℓ _
-        sorted_first := fun j => (hmem j).1
-        sorted_adj := fun j => (hmem j).2 }⟩
-  · -- Soundness: reconstruct an accepting `2 ^ m - 1`-step `ComputationPath` from a valid witness
-    rintro ⟨w, hv⟩
-    have hsort_eq : ∀ j : Fin k,
-        w.sortLayer j (Fin.last _) = xorBitonicSort tapeRecKey m true (w.sortLayer j 0) :=
-      fun j => by
-      have hrec : ∀ (ℓ : ℕ) (hℓ : ℓ ≤ numBitonicLayers m),
-          w.sortLayer j ⟨ℓ, Nat.lt_succ_of_le hℓ⟩ =
-            applyBitonicLayers tapeRecKey m true ((bitonicLayerParams m).take ℓ)
-              (w.sortLayer j 0) := by
-        intro ℓ
-        induction ℓ with
-        | zero => intro _; rfl
-        | succ ℓ ih =>
-          intro hℓ
-          change w.sortLayer j (⟨ℓ, hℓ⟩ : Fin _).succ = _
-          rw [hv.layer_step j ⟨ℓ, hℓ⟩,
-            applyBitonicLayers_take_succ tapeRecKey m true (w.sortLayer j 0) ⟨ℓ, hℓ⟩]
-          exact congrArg _ (ih (Nat.le_of_succ_le hℓ))
-      rw [show Fin.last (numBitonicLayers m) = ⟨numBitonicLayers m, Nat.lt_succ_self _⟩ from rfl,
-        hrec _ le_rfl, xorBitonicSort, List.take_of_length_le (length_bitonicLayerParams m).le]
-    have hread_wk_at : ∀ (j : Fin k) (t : Fin (2 ^ m)),
-        (w.trans t).workSyms j =
-          lastWriteAt (w.workPos j) (fun s => (w.trans s).writtenSym j)
-            (w.workPos j t) t.val t.isLt.le := fun j t => by
-      have hspec := (sorted_mem_checks_iff (w.sortLayer j 0) fun s => by rw [hv.layer0]).1
-        (hsort_eq j ▸ ⟨hv.sorted_first j, hv.sorted_adj j⟩) t
-      simpa only [hv.layer0] using hspec
-    let cfgAt : (t : ℕ) → t < 2 ^ m → Cfg k Bool State x :=
-      fun t => Nat.rec (fun _ => ntm.initCfg x)
-        (fun t ih ht => (w.trans ⟨t, by omega⟩).action.apply (ih (by omega))) t
-    have hcfgAtS : ∀ (t : ℕ) {ht : t + 1 < 2 ^ m},
-        cfgAt (t + 1) ht = (w.trans ⟨t, by omega⟩).action.apply (cfgAt t (by omega)) :=
-      fun _ {_} => rfl
-    have hread_wk_of : ∀ (t : ℕ) (ht : t < 2 ^ m),
-        (∀ j, (cfgAt t ht).workTapePos j = ((w.workPos j ⟨t, ht⟩).val : ℤ) - (2 ^ m : ℤ)) →
-        (∀ j z, (cfgAt t ht).workTapes j z =
-          lastWriteAt (fun s => ((w.workPos j s).val : ℤ) - (2 ^ m : ℤ))
-            (fun s => (w.trans s).writtenSym j) z t ht.le) →
-        ∀ j : Fin k, (w.trans ⟨t, ht⟩).workSyms j = (cfgAt t ht).workTapeSymbols j :=
-      fun t ht hwkP hwkT j => by
-        change _ = (cfgAt t ht).workTapes j ((cfgAt t ht).workTapePos j)
-        rw [hwkT j _, hwkP j, hread_wk_at j ⟨t, ht⟩]
-        exact lastWriteAt_congr_pos _ fun s _ => ⟨fun h => by rw [h], fun h => Fin.ext (by omega)⟩
-    have hinv : ∀ (t : ℕ) (ht : t < 2 ^ m),
-        (cfgAt t ht).state = (w.trans ⟨t, ht⟩).curState ∧
-        outView (cfgAt t ht).output = w.outV ⟨t, ht⟩ ∧
-        (cfgAt t ht).inputPos = w.inPos ⟨t, ht⟩ ∧
-        (∀ j, (cfgAt t ht).workTapePos j = ((w.workPos j ⟨t, ht⟩).val : ℤ) - (2 ^ m : ℤ)) ∧
-        (∀ j z, (cfgAt t ht).workTapes j z =
-          lastWriteAt (fun s => ((w.workPos j s).val : ℤ) - (2 ^ m : ℤ))
-            (fun s => (w.trans s).writtenSym j) z t ht.le) := by
-      intro t
-      induction t with
-      | zero =>
-        intro ht
-        refine ⟨hv.init_state.symm, hv.init_outV.symm, hv.init_inPos.symm, fun j => ?_,
-          fun _ _ => rfl⟩
-        change (0 : ℤ) = ((w.workPos j ⟨0, ht⟩).val : ℤ) - (2 ^ m : ℤ)
-        have h0 : ((w.workPos j ⟨0, ht⟩).val : ℤ) = (2 ^ m : ℤ) := by
-          exact_mod_cast hv.init_workPos j
+        have := abs_le.1 (Step.workTapePos_le
+          (show ntm.Step (hcfg ⟨t, by omega⟩) (hcfg ⟨t + 1, ht⟩) from p.step ⟨t, by omega⟩) j)
+        have := abs_le.1 (ih (by omega))
+        exact abs_le.2 (by constructor <;> push_cast <;> omega)
+    choose tr htr_st htr_in htr_wk htr_apply using fun t : Fin (2 ^ m) =>
+      ValidTrans.step_iff.1 (show ntm.Step (hcfg t)
+          (if ht' : t.val + 1 < 2 ^ m then hcfg ⟨t.val + 1, ht'⟩ else hcfg t) by
+        split_ifs with ht'
+        · exact p.step ⟨t.val, by omega⟩
+        · exact (step_of_halt (((congrArg hcfg (show t = ⟨2 ^ m - 1, _⟩ from
+            Fin.ext (Nat.eq_of_le_of_lt_succ (Nat.sub_le_iff_le_add.2 (Nat.not_lt.1 ht'))
+              ((Nat.sub_add_cancel h2m_pos).symm ▸ t.isLt)))).trans hcfglast) ▸ hhalt)).2 rfl)
+    have hpos_rg (j : Fin k) : ∀ t : Fin (2 ^ m),
+        (0 : ℤ) ≤ (hcfg t).workTapePos j + 2 ^ m ∧ (hcfg t).workTapePos j + 2 ^ m < 2 ^ (m + 1)
+      | ⟨t, ht⟩ => by
+        have := abs_le.1 (hpos_bd j t ht)
+        have : (t : ℤ) < 2 ^ m := by exact_mod_cast ht
+        rw [pow_succ]
         omega
-      | succ t ih =>
-        intro ht
-        obtain ⟨hst, houtV, hinP, hwkP, hwkT⟩ := ih (by omega)
-        have hread_wk := hread_wk_of t (by omega) hwkP hwkT
-        refine ⟨?_, ?_, ?_, fun j => ?_, fun j z => ?_⟩
-        · exact (Action.apply_state _ _).trans (hv.step_state t ht).symm
-        · rw [hcfgAtS t (ht := ht), Action.apply_output, outView_append_toList, houtV,
-            ← hv.step_outV t ht]
-        · exact (Action.apply_inputPos _ _).trans (by rw [hinP, ← hv.step_inPos t ht])
-        · rw [hcfgAtS t (ht := ht), Action.apply_workTapePos]
-          dsimp only; rw [hwkP j]; have := hv.step_workPos j t ht; omega
-        · rw [hcfgAtS t (ht := ht), apply_workTapes_eq_ite _ _ j z (hread_wk j), hwkP j,
-            hwkT j z, lastWriteAt]
-    have hstep_rel : ∀ t : Fin (2 ^ m - 1),
-        ntm.Step (cfgAt t.val (by omega)) (cfgAt (t.val + 1) (by omega)) := fun t => by
-      obtain ⟨hst, _, hinP, hwkP, hwkT⟩ := hinv t.val (by omega)
-      have hread_in : (w.trans ⟨t.val, by omega⟩).inSym = (cfgAt t.val (by omega)).inputSymbol := by
-        rw [hv.in_read, ← hinP, inputSymAt_eq_cfg_inputSymbol]
-      rcases hq : (w.trans ⟨t.val, by omega⟩).curState with _ | q
-      · rw [step_of_halt (hst.trans hq)]
-        exact (w.trans ⟨t.val, by omega⟩).apply_of_halted _ hq (hst.trans hq)
-      · have hwk_eq : (w.trans ⟨t.val, by omega⟩).workSyms =
-            (cfgAt t.val (by omega)).workTapeSymbols :=
-          funext (hread_wk_of t.val (by omega) hwkP hwkT)
-        have hTr := (w.trans ⟨t.val, by omega⟩).valid; rw [hq] at hTr
-        simp only [MultiTapeNTM.Step, hst, hq]
-        exact ⟨(w.trans ⟨t.val, by omega⟩).action, by rwa [← hread_in, ← hwk_eq], rfl⟩
-    let p : ntm.ComputationPath x :=
-      { length := 2 ^ m - 1
-        toFun := fun i => cfgAt i.val (by omega)
-        step := hstep_rel
-        head_eq := rfl }
-    obtain ⟨hst_last, hout_last, -, -, -⟩ := hinv (2 ^ m - 1) (Nat.sub_lt h2m_pos Nat.one_pos)
-    refine ⟨p, rfl, ?_, ?_⟩
-    · change (p.toFun (Fin.last (2 ^ m - 1))).state = none
-      simp only [p, Fin.val_last]
-      rw [hst_last, hv.accept_state]
-    · rw [← outView_eq_one_iff]
-      change outView (p.toFun (Fin.last (2 ^ m - 1))).output = 1
-      simp only [p, Fin.val_last]
-      rw [hout_last, hv.accept_outV]
+    let wPos j t : Fin (2 ^ (m + 1)) :=
+      ⟨((hcfg t).workTapePos j + 2 ^ m).toNat,
+        (Int.toNat_lt (hpos_rg j t).1).2 (by exact_mod_cast (hpos_rg j t).2)⟩
+    let initL j t : TapeRec m := ⟨wPos j t, t, (tr t).workSyms j, (tr t).writtenSym j⟩
+    exact ⟨⟨tr, fun t => outView (hcfg t).output, fun t => (hcfg t).inputPos, wPos,
+      fun j => mkSortLayers (initL j)⟩,
+      (valid_iff_cfgTrace hcfg _ hcfg0
+        (fun t ht => by simpa only [ht, ↓reduceDIte] using (htr_apply ⟨t, by omega⟩).symm)
+        (fun _ _ => rfl)
+        (fun j ℓ => applyBitonicLayers_take_succ tapeRecKey m true (initL j) ℓ _)).2
+        ⟨htr_st, fun _ => rfl, fun _ => rfl, fun j t => Int.toNat_of_nonneg (hpos_rg j t).1,
+          htr_in, fun j t => congrFun (htr_wk t) j, hcfglast.symm ▸ hhalt, hcfglast.symm ▸ hout⟩⟩
+  · rintro ⟨w, hv⟩
+    let cfgAt : ℕ → Cfg k Bool State x :=
+      Nat.rec (ntm.initCfg x) fun t c =>
+        if ht : t < 2 ^ m then (w.trans ⟨t, ht⟩).action.apply c else c
+    have hcfgS (t : ℕ) (ht : t + 1 < 2 ^ m) :
+        cfgAt (t + 1) = (w.trans ⟨t, by omega⟩).action.apply (cfgAt t) :=
+      dite_eq_left (by omega)
+    obtain ⟨hst, _, _, _, hin, hwk, hhalt, hout⟩ :=
+      (valid_iff_cfgTrace (fun t => cfgAt t.val) w rfl hcfgS hv.layer0 hv.layer_step).1 hv
+    exact ⟨⟨⟨2 ^ m - 1, fun i => cfgAt i.val, fun t =>
+      ValidTrans.step_iff.2 ⟨w.trans ⟨t.val, by omega⟩, hst _, hin _, funext fun j => hwk j _,
+        (hcfgS t.val (by omega)).symm⟩⟩, rfl⟩, rfl, hhalt, hout⟩
 
 end Cslib.Circuits.Boolean.Tableau

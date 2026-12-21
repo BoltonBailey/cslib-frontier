@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Kleene
 public import CslibFrontier.Computability.Circuit.Weft
-public import CslibFrontier.Computability.Circuit.Encoding.Layer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+public import CslibFrontier.Computability.Circuit.Encoding.Layer -- shake: keep
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -188,9 +184,8 @@ theorem getD_kleeneEval_overrideGates {n : ℕ} {gates : List (Op × List ℕ)}
       if claimable g = some true ∧ (n + j, true) ∈ claims then some true
       else if claimable g = some false ∧ (n + j, false) ∈ claims then some false
       else kleeneOp g.1 (g.2.map ((kleeneEval ρ (overrideGates n claims gates)).getD · none)) := by
-  have hg' : (overrideGates n claims gates)[j]? = some (overrideGate n claims g j) := by
-    rw [getElem?_overrideGates, hg, Option.map_some]
-  rw [getD_kleeneEval_add hρ (isCodeFrom_overrideGates h claims) hg', overrideGate]
+  rw [getD_kleeneEval_add hρ (isCodeFrom_overrideGates h claims)
+    (by rw [getElem?_overrideGates, hg, Option.map_some]), overrideGate]
   split_ifs <;> simp [kleeneOp, kleeneAnd, kleeneOr]
 
 /-- The Boolean value of a gate, for an input list of length `n`. -/
@@ -202,10 +197,6 @@ private theorem getD_evalCode_add {n : ℕ} {gates : List (Op × List ℕ)}
         ((evalCode interpretation false x gates).getD · false) := by
   subst hx
   exact getD_evalCode interpretation false x h hg
-
-private theorem claimable_gateAt_add {n : ℕ} {gates : List (Op × List ℕ)} {j : ℕ} {g : Op × List ℕ}
-    (hg : gates[j]? = some g) : claimable (gateAt n gates (n + j)) = claimable g := by
-  rw [gateAt_add hg]
 
 /-! ### Soundness -/
 
@@ -223,27 +214,27 @@ theorem approx_override {n : ℕ} {gates : List (Op × List ℕ)}
   induction w using Nat.strong_induction_on with
   | _ w ih =>
     rcases Nat.lt_or_ge w n with hw | hw
-    · rw [getD_kleeneEval_of_lt _ _ (by rw [hρ]; exact hw), getD_claimInputs _ hw, claimInput]
+    · rw [getD_kleeneEval_of_lt _ _ (hρ.symm ▸ hw), getD_claimInputs _ hw, claimInput]
       split_ifs with h₁ h₂
-      · exact approx_some.2 (hcl _ h₁ (Or.inl hw)).symm
-      · exact approx_some.2 (hcl _ h₂ (Or.inl hw)).symm
+      · exact approx_some.2 (hcl _ h₁ (.inl hw)).symm
+      · exact approx_some.2 (hcl _ h₂ (.inl hw)).symm
       · exact approx_none _
     obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hw
     rcases hg : gates[j]? with _ | g
-    · have := List.getElem?_eq_none_iff.1 hg
-      rw [List.getD_eq_default _ _ (by rw [length_kleeneEval, hρ, length_overrideGates]; omega)]
+    · rw [List.getD_eq_default _ _
+        (by simp [length_kleeneEval, hρ, List.getElem?_eq_none_iff.1 hg])]
       exact approx_none _
     rw [getD_kleeneEval_overrideGates h hρ claims hg]
     split_ifs with h₁ h₂
-    · exact approx_some.2 (hcl _ h₁.2 (Or.inr ((claimable_gateAt_add hg).trans h₁.1))).symm
-    · exact approx_some.2 (hcl _ h₂.2 (Or.inr ((claimable_gateAt_add hg).trans h₂.1))).symm
+    · exact approx_some.2 (hcl _ h₁.2 (.inr (gateAt_add hg ▸ h₁.1))).symm
+    · exact approx_some.2 (hcl _ h₂.2 (.inr (gateAt_add hg ▸ h₂.1))).symm
     obtain ⟨hj, rfl⟩ := List.getElem?_eq_some_iff.1 hg
     obtain ⟨harity, hlt⟩ := h.getElem j hj
     rw [getD_evalCode_add h hx hg, ← ofFn_elim_eq_map none _ _ harity]
     refine kleeneInterpretation_approx _ _ _ fun a => ?_
     rcases ha : gates[j].2[a.val]? with _ | i
     · exact approx_none _
-    · exact ih i (by have := hlt i (List.mem_of_getElem? ha); omega)
+    · exact ih i (hlt i (List.mem_of_getElem? ha))
 
 /-- A claimable gate has the value it can be claimed to have exactly when all its arguments do. -/
 theorem getD_evalCode_eq_iff_of_claimable {n : ℕ} {gates : List (Op × List ℕ)}
@@ -260,13 +251,8 @@ theorem getD_evalCode_eq_iff_of_claimable {n : ℕ} {gates : List (Op × List �
   | and m | or m =>
     obtain rfl := Option.some.inj hb
     simp only [Op.arity] at hlen
-    simp only [interpretation_and, interpretation_or, decide_eq_true_iff, decide_eq_false_iff_not,
-      not_exists]
-    refine ⟨fun hall c hc => ?_, fun hall i => ?_⟩
-    · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-      simpa [List.getElem?_eq_getElem hi] using hall ⟨i, by omega⟩
-    · simpa [List.getElem?_eq_getElem (i.isLt.trans_eq hlen.symm)] using
-        hall _ (List.getElem_mem (i.isLt.trans_eq hlen.symm))
+    subst hlen
+    simp [interpretation_and, interpretation_or, List.mem_iff_getElem, Fin.forall_iff]
 
 /-- **Soundness of the certificate check.** If claims are valid for wire `o` and every check of a
 claim holds on an input, the input makes wire `o` true. -/
@@ -276,22 +262,19 @@ theorem eval_of_claimsValid {d n : ℕ} {gates : List (Op × List ℕ)}
     (hchecks : ∀ e ∈ claims.flatMap (claimChecks n gates),
       (evalCode interpretation false x gates).getD e.1 false = e.2) :
     (evalCode interpretation false x gates).getD o false = true := by
-  have hcl : ∀ c ∈ claims, (c.1 < n ∨ claimable (gateAt n gates c.1) = some c.2) →
-      (evalCode interpretation false x gates).getD c.1 false = c.2 := by
-    intro c hc hcases
-    rcases Nat.lt_or_ge c.1 n with hlt | hge
-    · exact hchecks c (List.mem_flatMap.2 ⟨c, hc, by simp [claimChecks, hlt]⟩)
-    · obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le hge
-      have hb := hcases.resolve_left hge.not_gt
-      rcases hg : gates[j]? with _ | g
-      · simp [gateAt, hj, List.getD_eq_getElem?_getD, hg, claimable] at hb
-      rw [hj, gateAt_add hg] at hb
-      rw [hj, getD_evalCode_eq_iff_of_claimable h hx hg hb]
-      exact fun c' hc' => hchecks (c', c.2) (List.mem_flatMap.2
-        ⟨c, hc, by simp [claimChecks, hj, gateAt_add hg, hb, Nat.not_lt.2 (Nat.le_add_right n j),
-          hc']⟩)
   simp only [claimsValid, Bool.and_eq_true, decide_eq_true_eq] at hvalid
-  exact (approx_some.1 (hvalid.1 ▸ approx_override h hx hcl o)).symm
+  refine (approx_some.1 (hvalid.1 ▸ approx_override h hx (fun c hc hcases => ?_) o)).symm
+  rcases Nat.lt_or_ge c.1 n with hlt | hge
+  · exact hchecks c (List.mem_flatMap.2 ⟨c, hc, by simp [claimChecks, hlt]⟩)
+  · obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le hge
+    have hb := hcases.resolve_left hge.not_gt
+    rcases hg : gates[j]? with _ | g
+    · simp [gateAt, hj, List.getD_eq_getElem?_getD, hg, claimable] at hb
+    rw [hj, gateAt_add hg] at hb
+    rw [hj, getD_evalCode_eq_iff_of_claimable h hx hg hb]
+    exact fun c' hc' => hchecks (c', c.2) (List.mem_flatMap.2
+      ⟨c, hc, by simp [claimChecks, hj, gateAt_add hg, hb, Nat.not_lt.2 (Nat.le_add_right n j),
+        hc']⟩)
 
 /-! ### Small depths and the inputs that determine a wire -/
 
@@ -312,15 +295,14 @@ theorem getD_smallDepths_add {d n : ℕ} {gates : List (Op × List ℕ)}
 
 theorem getD_smallDepths_of_lt (d n : ℕ) (gates : List (Op × List ℕ)) {w : ℕ} (hw : w < n) :
     (smallDepths d n gates).getD w (d + 1) = 0 := by
-  have hpre : List.replicate n 0 <+: smallDepths d n gates := by
-    unfold smallDepths
-    generalize List.replicate n 0 = x
-    induction gates generalizing x with
-    | nil => exact List.prefix_refl _
-    | cons g gates ih => exact (List.prefix_append _ _).trans (ih _)
-  obtain ⟨t, ht⟩ := hpre
-  rw [← ht, List.getD_append _ _ _ _ (by simpa using hw)]
-  simp [List.getD_eq_getElem?_getD, hw]
+  suffices ∀ x, x <+: gates.foldl
+      (fun sd g => sd ++ [smallDepthOp d g.1 (g.2.map (sd.getD · (d + 1)))]) x by
+    obtain ⟨t, ht⟩ := this (List.replicate n 0)
+    rw [smallDepths, ← ht, List.getD_append _ _ _ _ (by simpa using hw)]
+    simp [List.getD_eq_getElem?_getD, hw]
+  induction gates with
+  | nil => exact fun _ => List.prefix_refl _
+  | cons _ _ ih => exact fun _ => (List.prefix_append _ _).trans (ih _)
 
 theorem length_smallDepths (d n : ℕ) (gates : List (Op × List ℕ)) :
     (smallDepths d n gates).length = n + gates.length := by
@@ -329,15 +311,14 @@ theorem length_smallDepths (d n : ℕ) (gates : List (Op × List ℕ)) :
   generalize List.replicate n 0 = x
   induction gates generalizing x with
   | nil => simp
-  | cons g gates ih =>
+  | cons _ _ ih =>
     rw [List.foldl_cons, ih, List.length_append, List.length_singleton, List.length_cons]
     omega
 
 private theorem le_maxTwo {l : List ℕ} (hl : l.length ≤ 2) {v : ℕ} (hv : v ∈ l) : v ≤ maxTwo l := by
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hv
-  unfold maxTwo
   rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;>
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
+    simp [maxTwo, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
 
 private theorem maxTwo_le {l : List ℕ} {D : ℕ} (h : ∀ v ∈ l, v ≤ D) : maxTwo l ≤ D :=
   max_le (List.getD_le_of_forall_le h 0) (List.getD_le_of_forall_le h 1)
@@ -353,7 +334,6 @@ theorem exists_determining {d n : ℕ} {gates : List (Op × List ℕ)}
         (∀ s ∈ S, ρ.getD s none = some (x.getD s false)) →
         (kleeneEval ρ gates).getD w none =
           some ((evalCode interpretation false x gates).getD w false) := by
-  have harity := length_eq_arity_of_isCodeFrom h
   induction w using Nat.strong_induction_on generalizing D with
   | _ w ih =>
     rcases Nat.lt_or_ge w n with hwn | hwn
@@ -362,45 +342,35 @@ theorem exists_determining {d n : ℕ} {gates : List (Op × List ℕ)}
       exact hS w (Finset.mem_singleton_self w)
     obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hwn
     rcases hg : gates[j]? with _ | g
-    · have := List.getElem?_eq_none_iff.1 hg
-      rw [List.getD_eq_default _ _ (by rw [length_smallDepths]; omega)] at hw
+    · rw [List.getD_eq_default _ _
+        (by simp [length_smallDepths, List.getElem?_eq_none_iff.1 hg])] at hw
       omega
-    obtain ⟨hj, hgj⟩ := List.getElem?_eq_some_iff.1 hg
+    obtain ⟨hj, rfl⟩ := List.getElem?_eq_some_iff.1 hg
     obtain ⟨hlen, hlt⟩ := h.getElem j hj
-    rw [hgj] at hlen hlt
-    rw [getD_smallDepths_add h hg, smallDepthOp] at hw
+    rw [getD_smallDepths_add h hg, smallDepthOp, List.length_map] at hw
     split_ifs at hw with h2
-    · have h2' : g.2.length ≤ 2 := by simpa using h2
-      have hchild : ∀ c ∈ g.2, (smallDepths d n gates).getD c (d + 1) ≤ D - 1 ∧ c < n + j := by
-        intro c hc
-        have := le_maxTwo h2
-          (List.mem_map_of_mem (f := ((smallDepths d n gates).getD · (d + 1))) hc)
-        have hc' := hlt c hc
-        have hmin := min_le_iff.1 hw
-        omega
-      choose! S hScard hSlt hSdet using fun c (hc : c ∈ g.2) =>
-        ih c (hchild c hc).2 (D := D - 1) (hchild c hc).1 (by omega)
-      have hD1 : 1 ≤ D := by
-        rcases min_le_iff.1 hw with h' | h' <;> omega
-      refine ⟨g.2.toFinset.biUnion S, ?_, ?_, fun x ρ hx hρ hagree => ?_⟩
-      · calc (g.2.toFinset.biUnion S).card ≤ ∑ c ∈ g.2.toFinset, (S c).card :=
-              Finset.card_biUnion_le
-          _ ≤ ∑ _c ∈ g.2.toFinset, 2 ^ (D - 1) :=
-              Finset.sum_le_sum fun c hc => hScard c (List.mem_toFinset.1 hc)
-          _ = g.2.toFinset.card * 2 ^ (D - 1) := by rw [Finset.sum_const, smul_eq_mul]
-          _ ≤ 2 * 2 ^ (D - 1) :=
-              Nat.mul_le_mul_right _ ((List.toFinset_card_le _).trans h2')
-          _ = 2 ^ D := by rw [← pow_succ', Nat.sub_add_cancel hD1]
-      · exact fun s hs => let ⟨c, hc, hs⟩ := Finset.mem_biUnion.1 hs
-          hSlt c (List.mem_toFinset.1 hc) s hs
-      · have hcs : ∀ c ∈ g.2, (kleeneEval ρ gates).getD c none =
-            some ((evalCode interpretation false x gates).getD c false) := fun c hc =>
-          hSdet c hc x ρ hx hρ fun s hs => hagree s
-            (Finset.mem_biUnion.2 ⟨c, List.mem_toFinset.2 hc, hs⟩)
-        have hmap : g.2.map (fun a => some ((evalCode interpretation false x gates).getD a false)) =
-            (g.2.map ((evalCode interpretation false x gates).getD · false)).map some :=
-          List.map_map.symm
-        rw [getD_kleeneEval_add hρ h hg, getD_evalCode_add h hx hg, List.map_congr_left hcs, hmap,
+    · have hmin := min_le_iff.1 hw
+      choose! S hScard hSlt hSdet using fun c (hc : c ∈ gates[j].2) =>
+        ih c (hlt c hc) (D := D - 1)
+          (by
+            have := le_maxTwo (by simpa only [List.length_map] using h2)
+              (List.mem_map_of_mem (f := ((smallDepths d n gates).getD · (d + 1))) hc)
+            omega)
+          (by omega)
+      refine ⟨gates[j].2.toFinset.biUnion S, ?_,
+        fun s hs => (Finset.mem_biUnion.1 hs).elim fun c ⟨hc, hs⟩ =>
+          hSlt c (List.mem_toFinset.1 hc) s hs,
+        fun x ρ hx hρ hagree => ?_⟩
+      · refine (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun c hc =>
+          hScard c (List.mem_toFinset.1 hc))).trans ?_
+        simpa only [Finset.sum_const, smul_eq_mul] using
+          (Nat.mul_le_mul_right (2 ^ (D - 1)) ((List.toFinset_card_le _).trans h2)).trans_eq
+            (by rw [← pow_succ', Nat.sub_add_cancel (by omega)])
+      · rw [getD_kleeneEval_add hρ h hg, getD_evalCode_add h hx hg,
+          (List.map_congr_left fun c hc => hSdet c hc x ρ hx hρ fun s hs =>
+            hagree s (Finset.mem_biUnion.2 ⟨c, List.mem_toFinset.2 hc, hs⟩)).trans
+            (List.map_map (g := some)
+              (f := ((evalCode interpretation false x gates).getD · false))).symm,
           ← ofFn_elim_eq_map (σ := signature) false _ _ hlen, List.map_ofFn,
           ← kleeneInterpretation_some]
         rfl
@@ -421,24 +391,20 @@ theorem getD_smallDepths_le {d n : ℕ} {gates : List (Op × List ℕ)}
     rcases Nat.lt_or_ge w n with hwn | hwn
     · simpa only [getD_smallDepths_of_lt _ _ _ hwn] using Nat.zero_le _
     obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hwn
-    obtain ⟨g, hg⟩ : ∃ g, gates[j]? = some g := ⟨_, List.getElem?_eq_getElem (by omega)⟩
-    obtain ⟨hj, hgj⟩ := List.getElem?_eq_some_iff.1 hg
-    obtain ⟨hlen, hlt⟩ := h.getElem j hj
-    rw [hgj] at hlen hlt
-    have hcost := (cost_le_getD_evalCode_depth (largeGateCost signature) h hg).trans_eq hwd
-    have h2 : g.2.length ≤ 2 := by
-      rw [hlen]
+    have hg : gates[j]? = some gates[j] := List.getElem?_eq_getElem (by omega)
+    obtain ⟨hlen, hlt⟩ := h.getElem j (by omega)
+    have h2 : gates[j].2.length ≤ 2 := by
+      have hcost := (cost_le_getD_evalCode_depth (largeGateCost signature) h hg).trans_eq hwd
       unfold largeGateCost at hcost
+      rw [hlen]
       split_ifs at hcost <;> omega
-    have hone := cost_le_getD_evalCode_depth 1 h hg
-    simp only [Pi.one_apply] at hone
     simp only [getD_smallDepths_add h hg, smallDepthOp, List.length_map, h2, ↓reduceIte]
-    refine (min_le_right _ _).trans (Nat.add_le_of_le_sub hone (maxTwo_le fun v hv => ?_))
+    refine (min_le_right _ _).trans
+      (Nat.add_le_of_le_sub (cost_le_getD_evalCode_depth 1 h hg) (maxTwo_le fun v hv => ?_))
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hv
-    have h1 := getD_evalCode_depth_le 1 h hg hc
-    have h0 := getD_evalCode_depth_le (largeGateCost signature) h hg hc
-    simp only [Pi.one_apply] at h1
-    have := ih c (by have := hlt c hc; omega) (by have := hlt c hc; omega) (by omega)
+    have h1 : _ + 1 ≤ _ := getD_evalCode_depth_le 1 h hg hc
+    have := getD_evalCode_depth_le (largeGateCost signature) h hg hc
+    have := ih c (hlt c hc) ((hlt c hc).trans hw) (by omega)
     omega
 
 /-! ### Completeness -/
@@ -457,13 +423,19 @@ theorem getD_kleeneEval_overrideGates_eq {n : ℕ} {gates : List (Op × List ℕ
 
 /-- A conjunction with a false argument, or a disjunction with a true one, is known. -/
 private theorem kleeneOp_of_claimable {g : Op × List ℕ} {b : Bool} (hb : claimable g = some b)
-    {l : List (Option Bool)} (hl : some (!b) ∈ l) : kleeneOp g.1 l = some (!b) := by
-  rcases g with ⟨_ | m | m, args⟩
-  · simp [claimable] at hb
-  · obtain rfl := Option.some.inj hb
-    exact kleeneAnd_of_mem hl
-  · obtain rfl := Option.some.inj hb
-    exact kleeneOr_of_mem hl
+    {l : List (Option Bool)} (hl : some (!b) ∈ l) : kleeneOp g.1 l ≠ none := by
+  rcases g with ⟨_ | m | m, args⟩ <;> cases b <;>
+    simp_all [claimable, kleeneOp, kleeneAnd_of_mem, kleeneOr_of_mem]
+
+private theorem getD_kleeneEval_overrideGates_ne_none {n : ℕ} {gates : List (Op × List ℕ)}
+    (h : Program.IsCodeFrom signature n 0 gates) (claims : List (ℕ × Bool)) {j : ℕ}
+    {g : Op × List ℕ} (hg : gates[j]? = some g)
+    (hne : kleeneOp g.1 (g.2.map ((kleeneEval (claimInputs n claims)
+      (overrideGates n claims gates)).getD · none)) ≠ none) :
+    (kleeneEval (claimInputs n claims) (overrideGates n claims gates)).getD (n + j) none ≠
+      none := by
+  rw [getD_kleeneEval_overrideGates h (length_claimInputs n claims) claims hg]
+  split_ifs <;> first | exact Option.some_ne_none _ | exact hne
 
 /-- **Claims for a wire.** A wire of weft at most one and depth at most `d` has a list of at most
 `2 ^ depth` correct claims whose checks are at small depth at most `d`, such that with any correct
@@ -485,102 +457,66 @@ theorem exists_claims {d n : ℕ} {gates : List (Op × List ℕ)}
       ∀ claims : List (ℕ × Bool), cl ⊆ claims →
         (∀ c ∈ claims, (evalCode interpretation false x gates).getD c.1 false = c.2) →
         (kleeneEval (claimInputs n claims) (overrideGates n claims gates)).getD w none ≠ none := by
-  have hρ (claims : List (ℕ × Bool)) := length_claimInputs n claims
+  set v := evalCode interpretation false x gates
   induction w using Nat.strong_induction_on with
   | _ w ih =>
     rcases Nat.lt_or_ge w n with hwn | hwn
-    · refine ⟨[(w, (evalCode interpretation false x gates).getD w false)],
-        by simpa using Nat.one_le_two_pow,
-        fun c hc => ?_, fun e he => ?_, fun claims hsub _ => ?_⟩
-      · exact List.mem_singleton.1 hc ▸ ⟨hw, rfl⟩
-      · simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, claimChecks, hwn,
-          ↓reduceIte, List.mem_singleton] at he
-        exact he ▸ (getD_smallDepths_of_lt _ _ _ hwn).le.trans (Nat.zero_le _)
-      · have hmem := hsub (List.mem_singleton_self _)
-        rw [getD_kleeneEval_of_lt _ _ (by rw [hρ]; exact hwn), getD_claimInputs _ hwn,
-          claimInput]
-        split_ifs <;> try exact Option.some_ne_none _
-        cases hb : (evalCode interpretation false x gates).getD w false <;>
-          rw [hb] at hmem <;> contradiction
+    · refine ⟨[(w, v.getD w false)], by simpa using Nat.one_le_two_pow, by simp [hw], fun e he =>
+        (by simpa only [List.flatMap_singleton, claimChecks, hwn, ↓reduceIte,
+          List.mem_singleton] using he : e = _) ▸ (getD_smallDepths_of_lt d n gates hwn).symm ▸
+          Nat.zero_le d, fun claims hsub _ => ?_⟩
+      have hmem := hsub (List.mem_singleton_self _)
+      rw [getD_kleeneEval_of_lt _ _ (by simp [hwn]), getD_claimInputs _ hwn, claimInput]
+      cases hb : v.getD w false <;> split_ifs <;> simp_all
     obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hwn
-    have hj : j < gates.length := by omega
-    obtain ⟨g, hg⟩ : ∃ g, gates[j]? = some g := ⟨_, List.getElem?_eq_getElem hj⟩
-    have hgj : gates[j] = g := (List.getElem?_eq_some_iff.1 hg).2
-    obtain ⟨hlen, hlt⟩ := h.getElem j hj
-    rw [hgj] at hlen hlt
-    have hwdc : ∀ c ∈ g.2, (evalCode (depthInterpretation (largeGateCost signature)) 0
-        (List.replicate n 0) gates).getD c 0 + largeGateCost signature g.1 ≤ 1 :=
-      fun c hc => (getD_evalCode_depth_le _ h hg hc).trans hwd
-    have hdpc : ∀ c ∈ g.2,
-        (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-          gates).getD c 0 + 1 ≤
-          (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-            gates).getD (n + j) 0 :=
-      fun c hc => getD_evalCode_depth_le 1 h hg hc
-    have hcw : ∀ c ∈ g.2, c < n + j := fun c hc => by have := hlt c hc; omega
-    set v := evalCode interpretation false x gates with hv_def
+    obtain ⟨g, hg⟩ : ∃ g, gates[j]? = some g := ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    obtain ⟨hlen, hlt⟩ := (List.getElem?_eq_some_iff.1 hg).2 ▸ h.getElem j (by omega)
+    have hwdc (c : ℕ) (hc : c ∈ g.2) := (getD_evalCode_depth_le _ h hg hc).trans hwd
+    have hdpc (c : ℕ) (hc : c ∈ g.2) : _ + 1 ≤ _ := getD_evalCode_depth_le 1 h hg hc
+    have ihc (c : ℕ) (hc : c ∈ g.2) := ih c (hlt c hc) ((hlt c hc).trans hw)
+      ((Nat.le_add_right _ _).trans (hwdc c hc)) ((Nat.le_succ _).trans ((hdpc c hc).trans hdp))
     by_cases hlarge : 2 < g.2.length
     · have hcost : largeGateCost signature g.1 = 1 := by grind [largeGateCost]
-      have hsd : ∀ c ∈ g.2, (smallDepths d n gates).getD c (d + 1) ≤ d := fun c hc => by
-        have := getD_smallDepths_le (d := d) (w := c) h (by have := hcw c hc; omega)
-          (by have := hwdc c hc; omega)
-        have := hdpc c hc
-        omega
       obtain ⟨b0, hb0⟩ : ∃ b0, claimable g = some b0 := by
         obtain ⟨_ | _ | _, args⟩ := g
         · exact absurd (hlarge.trans_eq hlen) (by simp [Op.arity])
         all_goals exact ⟨_, rfl⟩
       by_cases hvb : v.getD (n + j) false = b0
-      · refine ⟨[(n + j, b0)], ?_, fun c hc => ?_, fun e he => ?_, fun claims hsub _ => ?_⟩
-        · simpa only [List.length_singleton] using Nat.one_le_two_pow
-        · rw [List.mem_singleton] at hc; subst hc; exact ⟨hw, hvb⟩
-        · have hnj : ¬n + j < n := Nat.not_lt.2 (Nat.le_add_right n j)
-          simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, claimChecks, hnj,
-            gateAt_add hg, hb0, ↓reduceIte, List.mem_map] at he
-          obtain ⟨c, hc, rfl⟩ := he
-          exact hsd c hc
-        · have hmem := hsub (List.mem_singleton_self _)
-          rw [getD_kleeneEval_overrideGates h (hρ claims) claims hg]
-          cases b0 <;> simp [hb0, hmem]
-      · obtain ⟨c, hc, hvc⟩ : ∃ c ∈ g.2, v.getD c false = !b0 := by
-          by_contra! hcon
-          exact hvb ((getD_evalCode_eq_iff_of_claimable h hx hg hb0).2 fun c hc => by
-            cases b0 <;> simpa using hcon c hc)
-        obtain ⟨cl, hcl_len, hcl_corr, hcl_chk, hcl_fin⟩ := ih c (hcw c hc)
-          (by have := hcw c hc; omega) (by have := hwdc c hc; omega)
-          (by have := hdpc c hc; omega)
-        refine ⟨cl,
-          hcl_len.trans (Nat.pow_le_pow_right Nat.zero_lt_two (by have := hdpc c hc; omega)),
-          hcl_corr, hcl_chk, fun claims hsub hcorr => ?_⟩
-        have hκc := getD_kleeneEval_overrideGates_eq h hx hcorr (hcl_fin claims hsub hcorr)
-        rw [getD_kleeneEval_overrideGates h (hρ claims) claims hg]
-        split_ifs <;> try exact Option.some_ne_none _
-        rw [kleeneOp_of_claimable hb0 (List.mem_map.2 ⟨c, hc, hκc.trans (congrArg some hvc)⟩)]
-        exact Option.some_ne_none _
-    · rw [not_lt] at hlarge
-      choose! CL hCL_len hCL_corr hCL_chk hCL_fin using fun c (hc : c ∈ g.2) =>
-        ih c (hcw c hc) (by have := hcw c hc; omega) (by have := hwdc c hc; omega)
-          (by have := hdpc c hc; omega)
-      refine ⟨g.2.flatMap CL, ?_, List.forall_mem_flatMap.2 hCL_corr, ?_,
-        fun claims hsub hcorr => ?_⟩
-      · have hX := cost_le_getD_evalCode_depth 1 h hg
-        simp only [Pi.one_apply] at hX
-        rw [List.length_flatMap]
-        refine (List.sum_le_length_nsmul _ _ (List.forall_mem_map.2 fun c hc => (hCL_len c hc).trans
-          (Nat.pow_le_pow_right (by decide) (Nat.le_sub_one_of_lt (hdpc c hc))))).trans ?_
-        rw [List.length_map, smul_eq_mul]
-        exact (Nat.mul_le_mul_right _ hlarge).trans_eq (by rw [← pow_succ', Nat.sub_add_cancel hX])
-      · simpa only [List.flatMap_assoc] using List.forall_mem_flatMap.2 hCL_chk
-      · have hkc : ∀ c ∈ g.2, (kleeneEval (claimInputs n claims)
-            (overrideGates n claims gates)).getD c none = some (v.getD c false) := fun c hc =>
-          getD_kleeneEval_overrideGates_eq h hx hcorr (hCL_fin c hc claims
-            (fun c' hc' => hsub (List.mem_flatMap.2 ⟨c, hc, hc'⟩)) hcorr)
-        rw [getD_kleeneEval_overrideGates h (hρ claims) claims hg]
-        split_ifs <;> try exact Option.some_ne_none _
-        have hmap : g.2.map (fun a => some (v.getD a false)) =
-            (g.2.map (v.getD · false)).map some := List.map_map.symm
-        rw [List.map_congr_left hkc, hmap]
-        exact kleeneOp_map_some_ne_none g.1 (by rw [List.length_map]; exact hlen)
+      · refine ⟨[(n + j, b0)], by simpa using Nat.one_le_two_pow,
+          fun c hc => List.mem_singleton.1 hc ▸ ⟨hw, hvb⟩, fun e he => ?_, fun claims hsub _ => by
+            rw [getD_kleeneEval_overrideGates h (length_claimInputs n claims) claims hg]
+            cases b0 <;> simp [hb0, hsub (List.mem_singleton_self _)]⟩
+        obtain ⟨c, hc, rfl⟩ := List.mem_map.1 (by
+          simpa only [List.flatMap_singleton, claimChecks, Nat.not_lt.2 (Nat.le_add_right n j),
+            gateAt_add hg, hb0, ↓reduceIte] using he)
+        exact (getD_smallDepths_le (d := d) (w := c) h ((hlt c hc).trans hw)
+          (Nat.le_zero.1 (Nat.le_of_succ_le_succ
+            ((Nat.add_le_add_left hcost.ge _).trans (hwdc c hc))))).trans
+          ((Nat.le_succ _).trans ((hdpc c hc).trans hdp))
+      · obtain ⟨c, hc, hvc⟩ : ∃ c ∈ g.2, v.getD c false ≠ b0 := by
+          simpa only [v, getD_evalCode_eq_iff_of_claimable h hx hg hb0, not_forall,
+            Classical.not_imp, exists_prop] using hvb
+        obtain ⟨cl, hlen', hcorr', hchk', hfin'⟩ := ihc c hc
+        exact ⟨cl, hlen'.trans (Nat.pow_le_pow_right two_pos ((Nat.le_succ _).trans (hdpc c hc))),
+          hcorr', hchk', fun claims hsub hcorr => getD_kleeneEval_overrideGates_ne_none h claims hg
+            (kleeneOp_of_claimable hb0 (List.mem_map.2 ⟨c, hc,
+              (getD_kleeneEval_overrideGates_eq h hx hcorr (hfin' claims hsub hcorr)).trans
+                (congrArg some (Bool.eq_not_iff.2 hvc))⟩))⟩
+    · choose! CL hCL_len hCL_corr hCL_chk hCL_fin using ihc
+      refine ⟨g.2.flatMap CL, ?_, List.forall_mem_flatMap.2 hCL_corr,
+        by simpa only [List.flatMap_assoc] using List.forall_mem_flatMap.2 hCL_chk,
+        fun claims hsub hcorr => getD_kleeneEval_overrideGates_ne_none h claims hg ?_⟩
+      · have h1 : 1 ≤ _ := cost_le_getD_evalCode_depth 1 h hg
+        refine (List.length_flatMap ▸ List.sum_le_length_nsmul _ _ (List.forall_mem_map.2
+          fun c hc => (hCL_len c hc).trans (Nat.pow_le_pow_right two_pos
+            (Nat.le_sub_one_of_lt (hdpc c hc))))).trans ?_
+        simpa only [List.length_map, smul_eq_mul] using
+          (Nat.mul_le_mul_right _ (Nat.le_of_not_lt hlarge)).trans_eq
+            (by rw [← pow_succ', Nat.sub_add_cancel h1])
+      · rw [(List.map_congr_left fun c hc => getD_kleeneEval_overrideGates_eq h hx hcorr
+            (hCL_fin c hc claims (fun _ h' => hsub (List.mem_flatMap.2 ⟨c, hc, h'⟩)) hcorr)).trans
+          (List.map_map (g := some) (f := (v.getD · false))).symm]
+        exact kleeneOp_map_some_ne_none g.1 ((List.length_map ..).trans hlen)
 
 /-- Correct claims give correct checks. -/
 theorem checks_correct {n : ℕ} {gates : List (Op × List ℕ)}
@@ -653,16 +589,13 @@ private theorem computableInPolyTime_claimInputs
   simp only [claimInput_eq]
   polytime
 
-private theorem computableInPolyTime_opNat :
-    ComputableInPolyTime (fun g : Op × List ℕ => g.1.toNat) (Circuit.encGate encOp) encUnary :=
-  (ComputableInPolyTime.fst _ _).of_enc_eq fun _ => rfl
-
 @[local fun_prop]
 private theorem computableInPolyTime_claimFlag {f : γ → Op × List ℕ} {b : γ → Bool}
     (hf : ComputableInPolyTime f encIn (Circuit.encGate encOp))
     (hb : ComputableInPolyTime b encIn encBool) :
     ComputableInPolyTime (fun a => claimFlag (f a).1 (b a)) encIn encBool := by
-  have hop := computableInPolyTime_opNat.comp hf
+  have hop : ComputableInPolyTime (fun a => (f a).1.toNat) encIn encUnary :=
+    ((ComputableInPolyTime.fst _ _).comp hf).of_enc_eq fun _ => rfl
   unfold claimFlag
   polytime
 
@@ -718,21 +651,16 @@ private theorem computableInPolyTime_smallDepths (d : ℕ)
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp))) :
     ComputableInPolyTime (fun a => smallDepths d (nf a) (gf a)) encIn (encList encUnary) := by
-  have hstep : ComputableInPolyTime
-      (fun p : List ℕ × (Op × List ℕ) =>
-        p.1 ++ [smallDepthOp d p.2.1 (p.2.2.map (p.1.getD · (d + 1)))])
-      (encProd (encList encUnary) (Circuit.encGate encOp)) (encList encUnary) := by
-    refine ComputableInPolyTime.listAppend' (by fun_prop)
+  refine ComputableInPolyTime.foldl_of_bounded_growth (encA := Circuit.encGate encOp) hg
+    (ComputableInPolyTime.replicate hn (ComputableInPolyTime.const 0)) ?_
+    (growth := 2 * (d + 1) + 5) fun sd g => ?_
+  · exact ComputableInPolyTime.listAppend' (by fun_prop)
       (ComputableInPolyTime.cons' ((computableInPolyTime_smallDepthOp d).comp
-        (ComputableInPolyTime.mapWithInput (by fun_prop) ?_)) (by fun_prop))
-    exact ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary)
-      (d + 1) (by fun_prop) (by fun_prop)
-  unfold smallDepths
-  exact ComputableInPolyTime.foldl_of_bounded_growth hg
-    (ComputableInPolyTime.replicate hn (ComputableInPolyTime.const 0)) hstep
-    (growth := 2 * (d + 1) + 5) fun sd g => by
-      have := smallDepthOp_le d g.1 (g.2.map (sd.getD · (d + 1)))
-      enc_len [encList_append, List.append_nil]
+        (ComputableInPolyTime.mapWithInput (by fun_prop)
+          (ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary)
+            (d + 1) (by fun_prop) (by fun_prop)))) (by fun_prop))
+  · have := smallDepthOp_le d g.1 (g.2.map (sd.getD · (d + 1)))
+    enc_len [encList_append, List.append_nil]
 
 /-- **The certificate check is polynomial-time**, for a fixed depth bound `d` and inputs, gates,
 output and claims computed in polynomial time. -/

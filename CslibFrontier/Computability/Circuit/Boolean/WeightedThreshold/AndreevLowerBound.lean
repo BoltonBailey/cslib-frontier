@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
 public import CslibFrontier.Foundations.Combinatorics.Hoeffding
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Algebra.Order.Field.GeomSum
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
@@ -87,15 +87,12 @@ theorem andreevParities_embedUpdate_andreevLiveVar (b m : ℕ) (σ : Fin b → F
     andreevParities b m (embedUpdate (andreevLiveVar b m σ) w u) =
       u + andreevResidualParities b m σ w := by
   funext j
-  change parityOn univ (fun t => embedUpdate (andreevLiveVar b m σ) w u (andreevBlockVar b m j t)) =
-    (u j ^^ andreevResidualParities b m σ w j)
-  rw [parityOn_eq_xor_erase (mem_univ (σ j))]
-  congr 1
-  · exact embedUpdate_emb (andreevLiveVar_injective b m σ) w u j
-  · refine parityOn_congr fun t ht => embedUpdate_of_notMem w u ?_
-    simp only [mem_image, mem_univ, true_and, not_exists]; intro j' hj'
-    obtain ⟨rfl, h2⟩ := andreevBlockVar_joint_injective b m j' (σ j') j t hj'
-    exact (mem_erase.mp ht).1 h2.symm
+  rw [andreevParities, parity, parityOn_eq_xor_erase (mem_univ (σ j))]
+  refine congrArg₂ (· ^^ ·) (embedUpdate_emb (andreevLiveVar_injective b m σ) w u j)
+    (parityOn_congr fun t ht => embedUpdate_of_notMem w u fun hmem => ?_)
+  obtain ⟨j', -, hj'⟩ := mem_image.mp hmem
+  obtain ⟨rfl, h2⟩ := andreevBlockVar_joint_injective b m j' (σ j') j t hj'
+  exact (mem_erase.mp ht).1 h2.symm
 
 /-- Along `u ↦ embedUpdate (andreevLiveVar b m σ) w u`, `andreev b m` reads the shifted table. -/
 theorem andreev_embedUpdate_andreevLiveVar (b m : ℕ) (σ : Fin b → Fin m)
@@ -113,8 +110,7 @@ def andreevTableCoords (b m : ℕ) : Finset (Fin (2 ^ b + b * m)) :=
 
 /-- `andreevTableCoords b m` has cardinality `2 ^ b`. -/
 @[simp] theorem card_andreevTableCoords (b m : ℕ) : #(andreevTableCoords b m) = 2 ^ b := by
-  rw [andreevTableCoords, card_image_of_injective _ (andreevTableIndex_injective b m), card_univ,
-    Fintype.card_fin]
+  simp [andreevTableCoords, card_image_of_injective _ (andreevTableIndex_injective b m)]
 
 /-- Involution translating the truth-table coordinates by `andreevResidualParities b m σ w`. -/
 def andreevShiftResidual (b m : ℕ) (σ : Fin b → Fin m)
@@ -130,16 +126,14 @@ def andreevShiftResidual (b m : ℕ) (σ : Fin b → Fin m)
 
 /-- `andreevShiftResidual b m σ` is an involution. -/
 theorem andreevShiftResidual_involutive (b m : ℕ) (σ : Fin b → Fin m) :
-    Function.Involutive (andreevShiftResidual b m σ) := fun w => by
-  funext i
-  refine Fin.addCases (fun idx => ?_)
-    (fun v => by simp only [andreevShiftResidual, andreevTranslateTableFun_natAdd]) i
-  exact show andreevShiftResidual b m σ (andreevShiftResidual b m σ w) (andreevTableIndex b m idx) =
-    w (andreevTableIndex b m idx) by
-      have h := andreevResidualParities_andreevShiftResidual b m σ w
-      rw [andreevShiftResidual] at h
-      simp only [andreevShiftResidual, andreevTranslateTableFun_tableIndex, Bool.xor_false, h,
-        Equiv.symm_apply_apply, Cslib.BitString.add_cancel_right, Equiv.apply_symm_apply]
+    Function.Involutive (andreevShiftResidual b m σ) := fun w => funext <|
+  Fin.addCases (fun idx => by
+    have h := andreevResidualParities_andreevShiftResidual b m σ w
+    rw [andreevShiftResidual] at h
+    simp only [andreevShiftResidual, andreevTranslateTableFun_castAdd, Bool.xor_false, h,
+      Equiv.symm_apply_apply, Cslib.BitString.add_cancel_right, Equiv.apply_symm_apply,
+      andreevTableIndex])
+    fun v => by simp only [andreevShiftResidual, andreevTranslateTableFun_natAdd]
 
 /-- Involution XNORing each table coordinate `idx` with `h ((BitString.equivFin b).symm idx)`. -/
 def andreevAlignTable (b m : ℕ) (h : BitString b → Bool)
@@ -149,12 +143,11 @@ def andreevAlignTable (b m : ℕ) (h : BitString b → Bool)
 
 /-- `andreevAlignTable b m h` is an involution. -/
 theorem andreevAlignTable_involutive (b m : ℕ) (h : BitString b → Bool) :
-    Function.Involutive (andreevAlignTable b m h) := fun w => by
-  funext i; refine Fin.addCases (fun idx => ?_)
-    (fun v => by simp only [andreevAlignTable, Fin.addCases_right]) i
-  change andreevAlignTable b m h (andreevAlignTable b m h w) (andreevTableIndex b m idx) = _
-  simp only [andreevAlignTable, andreevTableIndex, Fin.addCases_left]
-  cases w (Fin.castAdd (b * m) idx) <;> cases h ((BitString.equivFin b).symm idx) <;> rfl
+    Function.Involutive (andreevAlignTable b m h) := fun w => funext <|
+  Fin.addCases (fun idx => by
+    simp only [andreevAlignTable, andreevTableIndex, Fin.addCases_left]
+    cases w (Fin.castAdd (b * m) idx) <;> cases h ((BitString.equivFin b).symm idx) <;> rfl)
+    fun v => by simp only [andreevAlignTable, Fin.addCases_right]
 
 /-- Composite permutation on `BitString (2 ^ b + b * m)`. -/
 def andreevSubcubePerm (b m : ℕ) (σ : Fin b → Fin m) (h : BitString b → Bool) :
@@ -174,9 +167,7 @@ theorem card_subcube_agree_andreev_eq_card_tableCoords_true (b m : ℕ) (σ : Fi
     andreevAlignTable, andreevShiftResidual, andreevTranslateTableFun_castAdd, Bool.xor_false,
     andreevTableIndex, Fin.addCases_left, Equiv.symm_apply_apply,
     andreev_embedUpdate_andreevLiveVar, andreevTable]
-  cases h u <;>
-    cases w (Fin.castAdd (b * m) (BitString.equivFin b (u + andreevResidualParities b m σ w))) <;>
-      decide
+  cases h u <;> cases w _ <;> decide
 
 /-- **Subcube Hoeffding Tail Bound** for a fixed function `h : BitString b → Bool`. -/
 theorem card_subcube_agree_andreev_le (b m : ℕ) (σ : Fin b → Fin m) (h : BitString b → Bool)
@@ -203,12 +194,10 @@ theorem card_exists_mem_agree_andreev_le (b m : ℕ) (σ : Fin b → Fin m)
   classical
   refine ((Nat.cast_le (α := ℝ)).mpr ((card_le_card (t := H.biUnion fun h => univ.filter fun w =>
       t ≤ (#{u : BitString b | h u = andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ) -
-        (2 : ℝ) ^ b / 2) fun w hw => by
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion] at hw ⊢; exact hw).trans
-    card_biUnion_le)).trans ?_
+        (2 : ℝ) ^ b / 2) fun w hw => by simpa using hw).trans card_biUnion_le)).trans ?_
   rw [Nat.cast_sum]
-  refine (sum_le_sum fun h _ => card_subcube_agree_andreev_le b m σ h ht).trans_eq ?_
-  rw [sum_const, nsmul_eq_mul]; ring
+  exact (sum_le_sum fun h _ => card_subcube_agree_andreev_le b m σ h ht).trans_eq
+    (by simp [mul_assoc, mul_left_comm])
 
 /-! ### Simultaneous union bound over all surviving gate counts `q < 2 ^ b` -/
 
@@ -242,33 +231,17 @@ theorem card_exists_lt_two_pow_isDepthTwoOverWeights_agree_andreev_le (b m : ℕ
       univ.filter fun w => ∃ h : BitString b → Bool, IsDepthTwoOverWeights W q h ∧
         α * Real.sqrt q + β ≤
           (#{u : BitString b | h u = andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ) -
-            (2 : ℝ) ^ b / 2) fun w hw => by
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_range] at hw ⊢; exact hw).trans
-    card_biUnion_le)).trans ?_
-  rw [Nat.cast_sum]; unfold andreevWeightTail; rw [mul_sum]
+            (2 : ℝ) ^ b / 2) fun w hw => by simpa using hw).trans card_biUnion_le)).trans ?_
+  rw [Nat.cast_sum, andreevWeightTail, mul_sum]
   refine sum_le_sum fun q _ => ?_
-  have hfamily := card_exists_mem_agree_andreev_le b m σ
-    (univ.filter (IsDepthTwoOverWeights W q))
-    (add_nonneg (mul_nonneg hα (Real.sqrt_nonneg (q : ℝ))) hβ)
-  have hfamily' : (#{w : BitString (2 ^ b + b * m) | ∃ h : BitString b → Bool,
-      IsDepthTwoOverWeights W q h ∧ α * Real.sqrt q + β ≤
-        (#{u : BitString b | h u = andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ) -
-          (2 : ℝ) ^ b / 2} : ℝ) ≤ (2 : ℝ) ^ (2 ^ b + b * m) *
-      (#(univ.filter (IsDepthTwoOverWeights W q)) : ℝ) *
-        Real.exp (-(2 * (α * Real.sqrt q + β) ^ 2 / (2 : ℝ) ^ b)) := by
-    simpa only [mem_filter, mem_univ, true_and] using hfamily
-  refine hfamily'.trans ?_
-  have hH : (#(univ.filter (IsDepthTwoOverWeights W q)) : ℝ) ≤
-      (andreevWeightCount b M q : ℝ) := by
-    have hcount := card_isDepthTwoOverWeights_le (κ := Fin b) W q
-    rw [Fintype.card_fin] at hcount
-    have hle : ((2 ^ b + 1) * min (#W + 1) ((2 ^ b + 1) ^ b)) ^ q *
-        (2 ^ b + 1) ^ (q + b + 1) ≤ andreevWeightCount b M q := by
-      unfold andreevWeightCount
-      gcongr
-    exact (Nat.cast_le (α := ℝ)).mpr (hcount.trans hle)
+  have hfam := card_exists_mem_agree_andreev_le b m σ (univ.filter (IsDepthTwoOverWeights W q))
+    (t := α * Real.sqrt q + β) (by positivity)
+  simp only [mem_filter, mem_univ, true_and] at hfam
+  refine hfam.trans ?_
   rw [mul_assoc]
   gcongr
+  exact_mod_cast (Fintype.card_fin b ▸ card_isDepthTwoOverWeights_le (κ := Fin b) W q).trans
+    (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.mul_le_mul_left _ hM) q))
 
 /-! ### Simultaneous subcube averaging via Cauchy–Schwarz -/
 
@@ -289,76 +262,52 @@ theorem card_eval_eq_andreev_le_of_unforced_mean_le {b m : ℕ} (hm : 0 < m)
   classical
   have hα0 : 0 ≤ α := (by positivity : (0 : ℝ) ≤ Real.sqrt ((2 : ℝ) ^ b) / 2).trans hα
   have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
-  set T := andreevWeightTail b M α β with hT
-  set N : ℝ := (2 : ℝ) ^ (2 ^ b + b * m) with hN
-  set A : ℝ := (#{w : BitString (2 ^ b + b * m) | f w = andreev b m w} : ℝ) with hA
-  have hcardW : (Fintype.card (BitString (2 ^ b + b * m)) : ℝ) = N := by
-    rw [hN, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; push_cast; rfl
-  let agree (σ : Fin b → Fin m) (w : BitString (2 ^ b + b * m)) : ℝ :=
-    (#{u : BitString b | f (embedUpdate (andreevLiveVar b m σ) w u) =
-      andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ)
-  have hσ_step (σ : Fin b → Fin m) : (2 : ℝ) ^ b * A ≤ N * ((2 : ℝ) ^ b / 2 + β) +
-      α * (∑ w : BitString (2 ^ b + b * m), Real.sqrt (U σ w : ℝ)) + N * T * (2 : ℝ) ^ b := by
-    let Bad : Finset (BitString (2 ^ b + b * m)) :=
-      univ.filter fun w => ∃ q < 2 ^ b, ∃ h : BitString b → Bool,
+  set T := andreevWeightTail b M α β
+  set N : ℝ := (2 : ℝ) ^ (2 ^ b + b * m)
+  set A : ℝ := (#{w : BitString (2 ^ b + b * m) | f w = andreev b m w} : ℝ)
+  set C : ℝ := (Fintype.card (Fin b → Fin m) : ℝ)
+  have hcardW : (Fintype.card (BitString (2 ^ b + b * m)) : ℝ) = N := by simp [N]
+  let agree σ w : ℝ := (#{u : BitString b | f (embedUpdate (andreevLiveVar b m σ) w u) =
+    andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ)
+  have hsum_σ : (∑ _σ : Fin b → Fin m, (2 : ℝ) ^ b * A) ≤
+      ∑ σ : Fin b → Fin m, (N * ((2 : ℝ) ^ b / 2 + β) +
+        α * (∑ w : BitString (2 ^ b + b * m), Real.sqrt (U σ w : ℝ)) + N * T * (2 : ℝ) ^ b) :=
+    sum_le_sum fun σ _ => by
+      let Bad := univ.filter fun w : BitString (2 ^ b + b * m) => ∃ q < 2 ^ b, ∃ h,
         IsDepthTwoOverWeights (W σ) q h ∧ α * Real.sqrt q + β ≤
-          (#{u : BitString b | h u = andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ) -
-            (2 : ℝ) ^ b / 2
-    have hpt (w : BitString (2 ^ b + b * m)) : agree σ w ≤ ((2 : ℝ) ^ b / 2 + β) +
-        α * Real.sqrt (U σ w : ℝ) + if w ∈ Bad then (2 : ℝ) ^ b else 0 := by
-      have hle_2b : agree σ w ≤ (2 : ℝ) ^ b := by
-        dsimp [agree]
-        exact_mod_cast (card_le_univ _).trans_eq
-          (by simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool])
-      have hrest : 0 ≤ α * Real.sqrt (U σ w : ℝ) := mul_nonneg hα0 (Real.sqrt_nonneg _)
-      by_cases hbad : w ∈ Bad
-      · simp only [hbad, ↓reduceIte]; linarith only [hle_2b, hrest, hβ, h2b_pos]
-      · simp only [hbad, ↓reduceIte, add_zero]
-        by_cases hlt : U σ w < 2 ^ b
-        · have hng : ¬ (α * Real.sqrt (U σ w : ℝ) + β ≤ agree σ w - (2 : ℝ) ^ b / 2) := fun hge =>
-            hbad (mem_filter.mpr ⟨mem_univ w, U σ w, hlt, _, hU σ w, hge⟩)
-          linarith only [lt_of_not_ge hng]
-        · have h2b_le : (2 : ℝ) ^ b ≤ (U σ w : ℝ) := by exact_mod_cast not_lt.mp hlt
-          have hhalf : (2 : ℝ) ^ b / 2 ≤ α * Real.sqrt (U σ w : ℝ) := by
-            rw [show (2 : ℝ) ^ b / 2 = (Real.sqrt ((2 : ℝ) ^ b) / 2) * Real.sqrt ((2 : ℝ) ^ b) by
-              rw [div_mul_eq_mul_div, Real.mul_self_sqrt h2b_pos.le]]
-            gcongr
-          linarith only [hle_2b, hhalf, hβ]
-    have hsum_eq : (∑ w, agree σ w) = (2 : ℝ) ^ b * A := by
-      have hnat := sum_card_filter_embedUpdate (andreevLiveVar_injective b m σ)
-        (fun w' => f w' = andreev b m w')
-      rw [Fintype.card_fin] at hnat; dsimp [agree]; rw [hA]; exact_mod_cast hnat
-    have hBad_le : (#Bad : ℝ) ≤ N * T :=
-      card_exists_lt_two_pow_isDepthTwoOverWeights_agree_andreev_le b m σ (W σ) (hM σ) hα0 hβ
-    have hsum_le := sum_le_sum fun w (_ : w ∈ univ) => hpt w
-    rw [hsum_eq, sum_add_distrib, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, hcardW,
-      ← mul_sum, sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul] at hsum_le
-    linarith only [hsum_le, mul_le_mul_of_nonneg_right hBad_le h2b_pos.le]
-  set C : ℝ := (Fintype.card (Fin b → Fin m) : ℝ) with hC
-  have hC_pos : 0 < C := by
-    rw [hC, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]; positivity
-  have hsum_σ := sum_le_sum fun σ (_ : σ ∈ univ) => hσ_step σ
-  rw [sum_const, card_univ, nsmul_eq_mul, sum_add_distrib, sum_add_distrib, sum_const, sum_const,
-    card_univ, nsmul_eq_mul, nsmul_eq_mul, ← mul_sum, ← hC] at hsum_σ
+          (#{u | h u = andreev b m (embedUpdate (andreevLiveVar b m σ) w u)} : ℝ) - 2 ^ b / 2
+      have hsum_le := sum_le_sum (s := (univ : Finset (BitString (2 ^ b + b * m)))) fun w _ =>
+        show agree σ w ≤ (2 : ℝ) ^ b / 2 + β + α * Real.sqrt (U σ w : ℝ) +
+            if w ∈ Bad then (2 : ℝ) ^ b else 0 by
+          have hle_2b : agree σ w ≤ (2 : ℝ) ^ b := by
+            simpa using (Nat.cast_le (α := ℝ)).mpr (card_filter_le (univ : Finset (BitString b)) _)
+          split_ifs with hbad
+          · linarith only [hle_2b, mul_nonneg hα0 (Real.sqrt_nonneg (U σ w : ℝ)), hβ, h2b_pos]
+          · by_cases hlt : U σ w < 2 ^ b
+            · linarith only [not_le.mp fun hge =>
+                hbad (mem_filter.mpr ⟨mem_univ w, U σ w, hlt, _, hU σ w, hge⟩)]
+            · linarith only [hle_2b, hβ, show (2 : ℝ) ^ b / 2 ≤ α * Real.sqrt (U σ w : ℝ) by
+                real_log [hα, show (2 : ℝ) ^ b ≤ (U σ w : ℝ) by exact_mod_cast not_lt.mp hlt]]
+      simp only [show (∑ w, agree σ w) = (2 : ℝ) ^ b * A by
+          simpa [agree, A] using congrArg (Nat.cast (R := ℝ))
+            (sum_card_filter_embedUpdate (andreevLiveVar_injective b m σ)
+              (fun w' => f w' = andreev b m w')),
+        sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, hcardW, ← mul_sum,
+        sum_ite_mem, univ_inter] at hsum_le
+      linarith only [hsum_le, mul_le_mul_of_nonneg_right
+        (card_exists_lt_two_pow_isDepthTwoOverWeights_agree_andreev_le b m σ (W σ) (hM σ) hα0 hβ)
+        h2b_pos.le]
+  simp only [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, ← mul_sum] at hsum_σ
   have hcs : (∑ σ : Fin b → Fin m, ∑ w : BitString (2 ^ b + b * m), Real.sqrt (U σ w : ℝ)) ≤
       C * N * Real.sqrt B := by
-    have hcard : (#(univ : Finset ((Fin b → Fin m) × BitString (2 ^ b + b * m))) : ℝ) = C * N := by
-      rw [card_univ, Fintype.card_prod, Nat.cast_mul, hcardW]
-    have h := sum_sqrt_le_card_mul_sqrt
+    simpa [C, hcardW, Fintype.sum_prod_type] using sum_sqrt_le_card_mul_sqrt
       (univ : Finset ((Fin b → Fin m) × BitString (2 ^ b + b * m)))
       (F := fun p => (U p.1 p.2 : ℝ)) (fun _ _ => by positivity) hB0
-      (by rw [hcard, Fintype.sum_prod_type]; exact hmean)
-    rwa [hcard, Fintype.sum_prod_type] at h
-  have hfinal : C * ((2 : ℝ) ^ b * A) ≤
-      C * ((2 : ℝ) ^ b * (N * (1 / 2 + (α * Real.sqrt B + β) / (2 : ℝ) ^ b + T))) := by
-    have hexp : C * ((2 : ℝ) ^ b * (N * (1 / 2 + (α * Real.sqrt B + β) / (2 : ℝ) ^ b + T))) =
-        C * (N * ((2 : ℝ) ^ b / 2 + β)) + α * (C * N * Real.sqrt B) + C * (N * T * (2 : ℝ) ^ b)
-          := by
-      have hdiv : (2 : ℝ) ^ b * ((α * Real.sqrt B + β) / (2 : ℝ) ^ b) = α * Real.sqrt B + β :=
-        mul_div_cancel₀ _ h2b_pos.ne'
-      linear_combination C * N * hdiv
-    rw [hexp]; linarith only [hsum_σ, mul_le_mul_of_nonneg_left hcs hα0]
-  exact le_of_mul_le_mul_left (le_of_mul_le_mul_left hfinal hC_pos) h2b_pos
+      (by simpa [C, hcardW, Fintype.sum_prod_type] using hmean)
+  refine le_of_mul_le_mul_left (le_of_mul_le_mul_left ?_
+    (by simpa [C] using pow_pos (Nat.cast_pos.mpr hm) b : 0 < C)) h2b_pos
+  linear_combination hsum_σ + mul_le_mul_of_nonneg_left hcs hα0 -
+    C * N * mul_div_cancel₀ (α * Real.sqrt B + β) h2b_pos.ne'
 
 /-- Squaring step: a correlation bound with excess `2 ^ b * (ε - T) - β ≥ 0` over the deviation
 offset gives `(2 ^ b * (ε - T) - β) ^ 2 ≤ α ^ 2 * B`. -/
@@ -368,13 +317,10 @@ theorem sq_le_of_corr_le {b n : ℕ} {α β ε T B : ℝ} (hB0 : 0 ≤ B)
       (2 : ℝ) ^ n * (1 / 2 + (α * Real.sqrt B + β) / (2 : ℝ) ^ b + T)) :
     ((2 : ℝ) ^ b * (ε - T) - β) ^ 2 ≤ α ^ 2 * B := by
   have h1 := le_of_mul_le_mul_left hbound (by positivity : (0 : ℝ) < (2 : ℝ) ^ n)
-  have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
   have h2 : (2 : ℝ) ^ b * (ε - T) - β ≤ α * Real.sqrt B := by
-    have h1' : ε - T ≤ (α * Real.sqrt B + β) / (2 : ℝ) ^ b := by linarith only [h1]
-    rw [le_div_iff₀' h2b_pos] at h1'
-    linarith only [h1']
-  calc ((2 : ℝ) ^ b * (ε - T) - β) ^ 2 ≤ (α * Real.sqrt B) ^ 2 := pow_le_pow_left₀ hpos h2 2
-    _ = α ^ 2 * B := by rw [mul_pow, Real.sq_sqrt hB0]
+    linarith only [(le_div_iff₀' (by positivity : (0 : ℝ) < (2 : ℝ) ^ b)).mp
+      (by linarith only [h1] : ε - T ≤ (α * Real.sqrt B + β) / (2 : ℝ) ^ b)]
+  simpa only [mul_pow, Real.sq_sqrt hB0] using pow_le_pow_left₀ hpos h2 2
 
 /-! ### Explicit deviation scales -/
 
@@ -396,64 +342,36 @@ tail is at most `(1 / 2) ^ (b + 6)`. -/
 theorem andreevWeightTail_scale_le (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     andreevWeightTail b M (andreevWeightScale b M) (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤
       (1 / 2 : ℝ) ^ (b + 6) := by
-  set x : ℝ := (2 : ℝ) ^ b with hx
+  set x : ℝ := (2 : ℝ) ^ b
   have hx_pos : 0 < x := by positivity
-  have hx1 : 1 ≤ x := one_le_pow₀ (by norm_num)
-  have hM1 : (1 : ℝ) ≤ M := by exact_mod_cast hM
-  have hlogM : 0 ≤ Real.log M := Real.log_nonneg hM1
-  set A : ℝ := (b : ℝ) + 2 + Real.log M with hA
+  have hx1' : x + 1 ≤ 2 * x := by linarith only [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := b)]
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
+  have hlogM : 0 ≤ Real.log M := Real.log_nonneg (by exact_mod_cast hM)
+  set A : ℝ := (b : ℝ) + 2 + Real.log M
   set α := andreevWeightScale b M
-  have hα_sq : α ^ 2 = x * A := andreevWeightScale_sq b hM
-  have hα0 : 0 ≤ α := Real.sqrt_nonneg _
-  set β := ((b : ℝ) + 2) * Real.sqrt x with hβ
-  have hβ_sq : β ^ 2 = ((b : ℝ) + 2) ^ 2 * x := by rw [hβ, mul_pow, Real.sq_sqrt hx_pos.le]
-  have hβ0 : 0 ≤ β := by positivity
-  set K : ℝ := Real.exp (-(2 * ((b : ℝ) + 2) ^ 2)) with hK
-  set r : ℝ := (x + 1) ^ 2 * M * Real.exp (-(2 * A)) with hr
+  set β := ((b : ℝ) + 2) * Real.sqrt x
+  set K : ℝ := Real.exp (-(2 * ((b : ℝ) + 2) ^ 2))
+  set r : ℝ := (x + 1) ^ 2 * M * Real.exp (-(2 * A))
   have hterm (q : ℕ) : (andreevWeightCount b M q : ℝ) *
       Real.exp (-(2 * (α * Real.sqrt q + β) ^ 2 / x)) ≤ (x + 1) ^ (b + 1) * K * r ^ q := by
-    have hsq : α ^ 2 * q + β ^ 2 ≤ (α * Real.sqrt q + β) ^ 2 := by
-      rw [add_sq, mul_pow α, Real.sq_sqrt (Nat.cast_nonneg q)]
-      linarith only [mul_nonneg (mul_nonneg hα0 (Real.sqrt_nonneg q)) hβ0]
-    have hexp : Real.exp (-(2 * (α * Real.sqrt q + β) ^ 2 / x)) ≤
-        Real.exp (-(2 * A)) ^ q * K := by
-      rw [hK, ← Real.exp_natCast_mul, ← Real.exp_add]
-      refine Real.exp_le_exp.mpr ?_
-      have hval : 2 * (α ^ 2 * q + β ^ 2) / x = 2 * A * q + 2 * ((b : ℝ) + 2) ^ 2 := by
-        rw [hα_sq, hβ_sq]; field_simp
-      have hdiv : 2 * (α ^ 2 * q + β ^ 2) / x ≤ 2 * (α * Real.sqrt q + β) ^ 2 / x :=
-        div_le_div_of_nonneg_right (by linarith only [hsq]) hx_pos.le
-      rw [show (q : ℝ) * -(2 * A) = -(2 * A * q) by ring]
-      linarith only [hval, hdiv]
-    have hcount : (andreevWeightCount b M q : ℝ) = ((x + 1) ^ 2 * M) ^ q * (x + 1) ^ (b + 1) := by
-      unfold andreevWeightCount
-      push_cast
-      rw [← hx]
-      simp only [pow_add, mul_pow]
-      rw [pow_two, mul_pow]
-      ring
-    rw [hcount]
-    calc ((x + 1) ^ 2 * M) ^ q * (x + 1) ^ (b + 1) *
-          Real.exp (-(2 * (α * Real.sqrt q + β) ^ 2 / x))
-        ≤ ((x + 1) ^ 2 * M) ^ q * (x + 1) ^ (b + 1) * (Real.exp (-(2 * A)) ^ q * K) := by gcongr
-      _ = (x + 1) ^ (b + 1) * K * r ^ q := by simp only [hr, mul_pow]; ring
-  have hr0 : 0 ≤ r := by positivity
+    have harg : x * (A * q + ((b : ℝ) + 2) ^ 2) ≤ (α * Real.sqrt q + β) ^ 2 := by
+      rw [add_sq (α * Real.sqrt q) β, mul_pow α, Real.sq_sqrt (Nat.cast_nonneg q),
+        andreevWeightScale_sq b hM, mul_pow ((b : ℝ) + 2), Real.sq_sqrt hx_pos.le]
+      dsimp only [A, x]
+      linarith only [show 0 ≤ α * Real.sqrt q * β from
+        mul_nonneg (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)) (by positivity)]
+    real_log [andreevWeightCount, r, K, x,
+      show -(2 * (α * Real.sqrt q + β) ^ 2 / x) ≤ -(2 * A) * q + -(2 * ((b : ℝ) + 2) ^ 2) by
+        rw [mul_div_assoc]
+        linarith only [(le_div_iff₀' hx_pos).mpr harg]]
   have hr_le : r ≤ 1 / 4 := by
-    have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
-    have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
     real_log [r, A, x, hx1', h2e, hlogM, show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
-  have hgeom : (∑ q ∈ range (2 ^ b), r ^ q) ≤ 4 / 3 := by
-    rw [range_eq_Ico]
-    refine (geom_sum_Ico_le_of_lt_one hr0 (by linarith only [hr_le])).trans ?_
-    rw [pow_zero, div_le_iff₀ (by linarith only [hr_le])]; linarith only [hr_le]
-  have hT : andreevWeightTail b M α β ≤ (x + 1) ^ (b + 1) * K * (4 / 3) := by
-    unfold andreevWeightTail
-    refine (sum_le_sum fun q _ => hterm q).trans ?_
-    rw [← mul_sum]
-    exact mul_le_mul_of_nonneg_left hgeom (by positivity)
-  refine hT.trans ?_
-  have hx1' : x + 1 ≤ 2 * x := by linarith only [hx1]
-  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith only [Real.add_one_le_exp 1]
+  have hgeom : (∑ q ∈ range (2 ^ b), r ^ q) ≤ 4 / 3 :=
+    (range_eq_Ico _ ▸ geom_sum_Ico_le_of_lt_one (by positivity) (by linarith only [hr_le])).trans <|
+      (div_le_iff₀ (by linarith only [hr_le])).mpr
+        ((pow_zero r).symm ▸ (by linarith only [hr_le] : (1 : ℝ) ≤ 4 / 3 * (1 - r)))
+  refine ((sum_le_sum fun q _ => hterm q).trans <| (mul_sum ..).symm.trans_le <|
+    mul_le_mul_of_nonneg_left hgeom (by positivity)).trans ?_
   real_log [K, x, hx1', h2e, show (4 / 3 : ℝ) ≤ 2 by norm_num,
     show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
 
@@ -467,33 +385,18 @@ theorem excess_ge_of_three_mul_div_sqrt_le {b M : ℕ} (hM : 1 ≤ M) {ε : ℝ}
       ((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b) := by
   have hx : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
   have hs : 0 < Real.sqrt ((2 : ℝ) ^ b) := by positivity
-  have hsq := Real.sq_sqrt hx.le
-  have hs_le : Real.sqrt ((2 : ℝ) ^ b) ≤ (2 : ℝ) ^ b := by
-    real_log [show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b]
   have ht : andreevWeightTail b M (andreevWeightScale b M)
-      (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤
-      ((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b) := by
-    refine (andreevWeightTail_scale_le b hM).trans ?_
-    have hp : (1 / 2 : ℝ) ^ (b + 6) ≤ (1 / 2 : ℝ) ^ b :=
-      pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
-    simp only [one_div, inv_pow] at hp ⊢
-    refine hp.trans ((inv_anti₀ hs hs_le).trans ?_)
-    rw [← one_div]
-    exact div_le_div_of_nonneg_right (by cast_linarith only) hs.le
-  have hε' := (div_le_iff₀ hs).mp hε
-  have hβ : 3 * (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤ (2 : ℝ) ^ b * ε := by
-    calc 3 * (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b))
-        = 3 * ((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b) := by ring
-      _ ≤ ε * Real.sqrt ((2 : ℝ) ^ b) * Real.sqrt ((2 : ℝ) ^ b) := by gcongr
-      _ = (2 : ℝ) ^ b * ε := by rw [mul_assoc, ← sq, hsq, mul_comm]
-  have ht' : 3 * andreevWeightTail b M (andreevWeightScale b M)
-      (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤ ε := by
-    linarith only [ht, show 3 * (((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b)) ≤ ε by
-      rwa [← mul_div_assoc]]
-  have htail := mul_le_mul_of_nonneg_left ht' hx.le
-  rw [← mul_left_comm] at htail
-  rw [mul_sub]
-  linarith only [hβ, htail]
+      (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤ ((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b) :=
+    (andreevWeightTail_scale_le b hM).trans <| by
+      real_log [show (0 : ℝ) ≤ (b : ℝ) from Nat.cast_nonneg b,
+        show (1 : ℝ) ≤ (b : ℝ) + 2 by cast_linarith only]
+  have h1 : 3 * ((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b) ≤ ε * (2 : ℝ) ^ b := by
+    simpa only [mul_assoc, Real.mul_self_sqrt hx.le] using
+      mul_le_mul_of_nonneg_right ((div_le_iff₀ hs).mp hε) hs.le
+  nlinarith [h1, mul_le_mul_of_nonneg_left
+    (by linarith only [ht, mul_div_assoc (3 : ℝ) _ _ ▸ hε] :
+      3 * andreevWeightTail b M (andreevWeightScale b M)
+        (((b : ℝ) + 2) * Real.sqrt ((2 : ℝ) ^ b)) ≤ ε) hx.le]
 
 /-! ### Depth-two gate and wire correlation and lower bounds -/
 
@@ -506,16 +409,12 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_size {b m : ℕ} (hm : 0 < m)
         (α * Real.sqrt (4 * (1 / (m : ℝ)) * (c.size : ℝ) * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ))
           + β) / (2 : ℝ) ^ b + andreevWeightTail b (c.size + 1) α β) := by
   classical
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
   exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _
-    (fun _ => (min_le_left _ _).trans
-      (Nat.add_le_add_right (card_circuitLiveWeights_le_size c o _) 1)) _
-    (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
-      (andreevLiveVar_injective b m σ))
-    (by
-      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
-      simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
-        sum_circuitUnforcedConstCount_blockLiveSet_le c o _
-          (andreevBlockVar_joint_injective b m))
+    (fun _ => (min_le_left _ _).trans (Nat.succ_le_succ (card_circuitLiveWeights_le_size c o _))) _
+    (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o (andreevLiveVar_injective b m σ))
+    (by simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
+      sum_circuitUnforcedConstCount_blockLiveSet_le c o _ (andreevBlockVar_joint_injective b m))
 
 /-- Explicit gate lower bound with separate slope and offset. -/
 theorem size_ge_of_card_eval_eq_andreev_ge {b m : ℕ} (hm : 0 < m)
@@ -541,19 +440,10 @@ private theorem scale_bound_of_sq_le {b r : ℕ} {ε A B D : ℝ} (hA : 0 ≤ A)
   have h := (pow_le_pow_left₀ (by positivity) hex 2).trans
     (hsq (sqrt_two_pow_div_two_le_andreevWeightScale b (by omega)) (by positivity)
       ((by positivity : 0 ≤ (2 : ℝ) ^ b * ε / 3).trans hex))
-  rw [andreevWeightScale_sq b (by omega)] at h
-  simp only [Nat.cast_add, Nat.cast_one] at h
-  have hmul := mul_le_mul_of_nonneg_left h hA
-  have h1 : A * ((2 : ℝ) ^ b * ((b : ℝ) + 2 + Real.log (r + 1)) * B) =
-      (2 : ℝ) ^ b * (4 * ((b : ℝ) + 2 + Real.log (r + 1)) * (r : ℝ) * D) := by
-    calc A * ((2 : ℝ) ^ b * ((b : ℝ) + 2 + Real.log (r + 1)) * B)
-        = (2 : ℝ) ^ b * ((b : ℝ) + 2 + Real.log (r + 1)) * (A * B) := by ring
-      _ = (2 : ℝ) ^ b * (4 * ((b : ℝ) + 2 + Real.log (r + 1)) * (r : ℝ) * D) := by
-        rw [hAB]; ring
-  have hLHS : A * ((2 : ℝ) ^ b * ε / 3) ^ 2 = (2 : ℝ) ^ b * (A * (2 : ℝ) ^ b * ε ^ 2 / 9) := by
-    ring
-  rw [h1, hLHS] at hmul
-  linarith only [le_of_mul_le_mul_left hmul (by positivity : (0 : ℝ) < (2 : ℝ) ^ b)]
+  rw [andreevWeightScale_sq b (by omega), Nat.cast_add, Nat.cast_one] at h
+  refine le_of_mul_le_mul_left (a := (2 : ℝ) ^ b) ?_ (by positivity)
+  linear_combination 9 * mul_le_mul_of_nonneg_left h hA +
+    9 * (2 : ℝ) ^ b * ((b : ℝ) + 2 + Real.log (r + 1)) * hAB
 
 /-- Canonical gate bound: the counting loss is `b + 2 + log (c.size + 1)`.
 For polynomial resources this is linear in `b`, saving one logarithm over unrestricted LTF
@@ -579,16 +469,12 @@ theorem card_eval_eq_andreev_le_of_depth_le_two_wireCount {b m : ℕ} (hm : 0 < 
         (α * Real.sqrt (4 * (c.wireCount : ℝ) * (1 / (m : ℝ)) * Real.sqrt (1 / (m : ℝ))) + β) /
           (2 : ℝ) ^ b + andreevWeightTail b (c.wireCount + 1) α β) := by
   classical
-  exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _
-    (fun _ => (min_le_left _ _).trans
-      (Nat.add_le_add_right (card_circuitLiveWeights_le_wireCount c o _) 1)) _
-    (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
-      (andreevLiveVar_injective b m σ))
-    (by
-      have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
-      simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
-        sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
-          (andreevBlockVar_joint_injective b m))
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
+  exact card_eval_eq_andreev_le_of_unforced_mean_le hm hα hβ (by positivity) _ _ (fun _ =>
+    (min_le_left _ _).trans (Nat.succ_le_succ (card_circuitLiveWeights_le_wireCount c o _))) _
+    (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o (andreevLiveVar_injective b m σ))
+    (by simpa only [Fintype.card_fin, univ_image_andreevLiveVar_eq_blockLiveSet] using
+      sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _ (andreevBlockVar_joint_injective b m))
 
 /-- Explicit wire lower bound with separate slope and offset. -/
 theorem wireCount_ge_of_card_eval_eq_andreev_ge {b m : ℕ} (hm : 0 < m)
@@ -613,12 +499,10 @@ theorem wireCount_ge_of_card_eval_eq_andreev_ge_of_le_eps {b m : ℕ} (hm : 0 < 
     (m : ℝ) * Real.sqrt (m : ℝ) * (2 : ℝ) ^ b * ε ^ 2 ≤
       36 * ((b : ℝ) + 2 + Real.log (c.wireCount + 1)) * (c.wireCount : ℝ) := by
   have hm0 : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hAB : (m : ℝ) * Real.sqrt m *
-      (4 * (c.wireCount : ℝ) * (1 / (m : ℝ)) * Real.sqrt (1 / (m : ℝ))) =
-      4 * (c.wireCount : ℝ) * 1 := by
-    rw [Real.sqrt_div' _ hm0.le, Real.sqrt_one]
-    field_simp
-  simpa only [mul_one] using scale_bound_of_sq_le (by positivity) hε hAB
+  simpa only [mul_one] using scale_bound_of_sq_le (A := (m : ℝ) * Real.sqrt m) (D := 1)
+    (by positivity) hε (by
+      rw [Real.sqrt_div' _ hm0.le, Real.sqrt_one]
+      field_simp)
     fun hα hβ hp => wireCount_ge_of_card_eval_eq_andreev_ge hm hα hβ c hd o hp hcorr
 
 private theorem card_eval_eq_andreev_of_computes {b m : ℕ}
@@ -626,9 +510,9 @@ private theorem card_eval_eq_andreev_of_computes {b m : ℕ}
     (hcomp : c.Computes interpretation (single (andreev b m))) :
     (2 : ℝ) ^ (2 ^ b + b * m) * (1 / 2 + 1 / 2) ≤
       (#{w : BitString (2 ^ b + b * m) | c.eval interpretation w 0 = andreev b m w} : ℝ) := by
-  have hall : (univ.filter fun w => c.eval interpretation w 0 = andreev b m w) = univ :=
-    filter_true_of_mem fun w _ => congrFun (hcomp w) 0
-  rw [hall, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+  rw [filter_true_of_mem (p := fun w => c.eval interpretation w 0 = andreev b m w)
+      fun w _ => congrFun (hcomp w) 0, card_univ, Fintype.card_fun, Fintype.card_fin,
+    Fintype.card_bool]
   cast_linarith
 
 /-- Exact computation specializes the improved average-case bound at `ε = 1 / 2`. -/
@@ -660,21 +544,20 @@ private theorem resource_bound_of_log_bound (b r : ℕ) {A ε D : ℝ} (_ : 0 �
     A * (2 : ℝ) ^ b * ε ^ 2 ≤ 144 * ((b : ℝ) + 2) * r * D := by
   by_cases hr : r < 2 ^ (3 * b)
   · have hlog : Real.log ((r : ℝ) + 1) ≤ 3 * (b : ℝ) := by
-      have hr' : (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) := by cast_linarith
-      real_log [hr', Real.two_pow_le_exp (3 * b)]
-    exact hsmall.trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-      (by linarith only [hlog] : 36 * ((b : ℝ) + 2 + Real.log (r + 1)) ≤ 144 * ((b : ℝ) + 2))
-      (Nat.cast_nonneg r)) hD)
-  · have hε0 : 0 ≤ ε :=
-      (by positivity : 0 ≤ 3 * ((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b)).trans hε
-    have hεsq : ε ^ 2 ≤ 1 := pow_le_one₀ hε0 hε1
-    have hr' : (2 : ℝ) ^ (3 * b) ≤ r := by exact_mod_cast not_lt.mp hr
-    calc A * (2 : ℝ) ^ b * ε ^ 2
-        ≤ ((2 : ℝ) ^ b * (2 : ℝ) ^ b * D) * (2 : ℝ) ^ b * 1 := by gcongr
-      _ = (2 : ℝ) ^ (3 * b) * D := by rw [Nat.mul_comm 3 b, pow_mul]; ring
-      _ ≤ (r : ℝ) * D := mul_le_mul_of_nonneg_right hr' hD
-      _ ≤ 144 * ((b : ℝ) + 2) * r * D := mul_le_mul_of_nonneg_right
-          (le_mul_of_one_le_left (Nat.cast_nonneg r) (by cast_linarith only)) hD
+      real_log [show (r : ℝ) + 1 ≤ (2 : ℝ) ^ (3 * b) by cast_linarith, Real.two_pow_le_exp (3 * b)]
+    have hcoeff : 36 * ((b : ℝ) + 2 + Real.log (r + 1)) ≤ 144 * ((b : ℝ) + 2) := by
+      linarith only [hlog]
+    exact hsmall.trans (by gcongr)
+  · have hεsq : ε ^ 2 ≤ 1 := pow_le_one₀
+      ((by positivity : 0 ≤ 3 * ((b : ℝ) + 2) / Real.sqrt ((2 : ℝ) ^ b)).trans hε) hε1
+    have hle : A * (2 : ℝ) ^ b * ε ^ 2 ≤ (2 : ℝ) ^ (3 * b) * D := by
+      refine (by gcongr :
+        A * (2 : ℝ) ^ b * ε ^ 2 ≤ ((2 : ℝ) ^ b * (2 : ℝ) ^ b * D) * (2 : ℝ) ^ b * 1).trans_eq ?_
+      rw [Nat.mul_comm 3 b, pow_mul]
+      ring
+    exact hle.trans (mul_le_mul_of_nonneg_right
+      ((show (2 : ℝ) ^ (3 * b) ≤ r by exact_mod_cast not_lt.mp hr).trans
+        (le_mul_of_one_le_left (Nat.cast_nonneg r) (by cast_linarith only))) hD)
 
 /-- Explicit gate bound with a linear counting loss in `b`, valid when `m ≤ 2 ^ b`.
 At `b * m = 2 ^ b` this gives `Ω(ε² n^(3/2) / log² n)`. -/
@@ -685,19 +568,13 @@ theorem size_ge_of_card_eval_eq_andreev_ge_of_le_two_pow {b m : ℕ} (hm : 0 < m
     (hcorr : (2 : ℝ) ^ (2 ^ b + b * m) * (1 / 2 + ε) ≤
       (#{w : BitString (2 ^ b + b * m) | c.eval interpretation w o = andreev b m w} : ℝ)) :
     (m : ℝ) * (2 : ℝ) ^ b * ε ^ 2 ≤
-      144 * ((b : ℝ) + 2) * (c.size : ℝ) * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ) := by
-  have hmN' : (m : ℝ) ≤ (2 : ℝ) ^ b := by exact_mod_cast hmN
-  have hN1 : (1 : ℝ) ≤ (2 : ℝ) ^ b := one_le_pow₀ (by norm_num)
-  have hs1 : (1 : ℝ) ≤ Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ) := Real.one_le_sqrt.mpr
-    (by exact_mod_cast (show 1 ≤ 2 ^ b + b * m by have := Nat.one_le_two_pow (n := b); omega))
-  have hA : (m : ℝ) ≤ (2 : ℝ) ^ b * (2 : ℝ) ^ b * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ) := by
-    have h1 : 1 ≤ (2 : ℝ) ^ b * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ) :=
-      one_le_mul_of_one_le_of_one_le hN1 hs1
-    calc (m : ℝ) ≤ (2 : ℝ) ^ b * 1 := by rw [mul_one]; exact hmN'
-      _ ≤ (2 : ℝ) ^ b * ((2 : ℝ) ^ b * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ)) := by gcongr
-      _ = (2 : ℝ) ^ b * (2 : ℝ) ^ b * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ) := by ring
-  exact resource_bound_of_log_bound b c.size (Nat.cast_nonneg m) (by positivity) hA hε hε1
-    (size_ge_of_card_eval_eq_andreev_ge_of_le_eps hm hε c hd o hcorr)
+      144 * ((b : ℝ) + 2) * (c.size : ℝ) * Real.sqrt ((2 ^ b + b * m : ℕ) : ℝ) :=
+  resource_bound_of_log_bound b c.size (Nat.cast_nonneg m) (by positivity)
+    (by real_log [show (m : ℝ) ≤ (2 : ℝ) ^ b by exact_mod_cast hmN,
+      show (1 : ℝ) ≤ (2 : ℝ) ^ b from one_le_pow₀ (by norm_num),
+      (show (1 : ℝ) ≤ ((2 ^ b + b * m : ℕ) : ℝ) by
+        exact_mod_cast (Nat.one_le_two_pow (n := b)).trans (Nat.le_add_right _ _))])
+    hε hε1 (size_ge_of_card_eval_eq_andreev_ge_of_le_eps hm hε c hd o hcorr)
 
 /-- Explicit active-wire bound with linear counting loss in `b`.
 At `b * m = 2 ^ b` this gives `Ω(ε² n^(5/2) / log^(5/2) n)`. -/
@@ -709,15 +586,10 @@ theorem wireCount_ge_of_card_eval_eq_andreev_ge_of_le_two_pow {b m : ℕ} (hm : 
       (#{w : BitString (2 ^ b + b * m) | c.eval interpretation w o = andreev b m w} : ℝ)) :
     (m : ℝ) * Real.sqrt (m : ℝ) * (2 : ℝ) ^ b * ε ^ 2 ≤
       144 * ((b : ℝ) + 2) * (c.wireCount : ℝ) := by
-  have hmN' : (m : ℝ) ≤ (2 : ℝ) ^ b := by exact_mod_cast hmN
-  have hsN : Real.sqrt (m : ℝ) ≤ (2 : ℝ) ^ b :=
-    Real.sqrt_le_iff.2 ⟨by positivity,
-      hmN'.trans (le_self_pow₀ (one_le_pow₀ (by norm_num)) two_ne_zero)⟩
-  have hA : (m : ℝ) * Real.sqrt (m : ℝ) ≤ (2 : ℝ) ^ b * (2 : ℝ) ^ b * 1 := by
-    rw [mul_one]
-    exact mul_le_mul hmN' hsN (Real.sqrt_nonneg _) (by positivity)
   simpa only [mul_one] using resource_bound_of_log_bound b c.wireCount (D := 1)
-    (by positivity) zero_le_one hA hε hε1
+    (by positivity) zero_le_one
+    (by real_log [show (m : ℝ) ≤ (2 : ℝ) ^ b by exact_mod_cast hmN,
+      show (1 : ℝ) ≤ (2 : ℝ) ^ b from one_le_pow₀ (by norm_num)]) hε hε1
     (by simpa only [mul_one] using
       wireCount_ge_of_card_eval_eq_andreev_ge_of_le_eps hm hε c hd o hcorr)
 

@@ -124,18 +124,16 @@ theorem point_eq (j : Fin R) (x : BitVec n)
 theorem length_le_period (hf : Function.Injective f) (j : Fin R) :
     chart.stop j - chart.start j ≤ cycleLength f (BitVec.ofNat n (chart.start j)) := by
   let x := BitVec.ofNat n (chart.start j)
-  have hdepth := transientDepth_eq_zero_of_mem_periodicPts f (hf.mem_periodicPts x)
   have hp : f^[cycleLength f x] x = x := by
-    simpa only [hdepth, Function.iterate_zero_apply] using (isPeriodicPt_cycleLength f x).eq
+    simpa [transientDepth_eq_zero_of_mem_periodicPts f (hf.mem_periodicPts x)] using
+      (isPeriodicPt_cycleLength f x).eq
   by_contra hlen
   have he := congrArg BitVec.toNat (hp ▸ chart.path j _ (by lia))
-  have hfit : chart.start j + cycleLength f x < 2 ^ n := by
-    have := chart.stop_le j
-    lia
+  have hfit : chart.start j + cycleLength f x < 2 ^ n :=
+    lt_of_lt_of_le (by lia) (chart.stop_le j)
   simp only [x, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (chart.start_lt j),
     Nat.mod_eq_of_lt hfit] at he
-  have := cycleLength_pos f x
-  lia
+  grind [cycleLength_pos f x]
 
 end CounterIntervalChart
 
@@ -144,30 +142,14 @@ private noncomputable def counterIntervalStarts (f : BitVec n → BitVec n) : Fi
   insert 0 (((disagreement f (fun x => x + 1)).image
     (fun x => x.toNat + 1)).filter fun a => a < 2 ^ n)
 
-private theorem counterIntervalStarts_bound (f : BitVec n → BitVec n) :
-    (counterIntervalStarts f).card ≤ (disagreement f (fun x => x + 1)).card + 1 := by
-  classical
-  exact (Finset.card_insert_le _ _).trans
-    (Nat.add_le_add_right ((Finset.card_filter_le _ _).trans Finset.card_image_le) 1)
-
-private theorem counterIntervalStarts_lt (f : BitVec n → BitVec n) {a : ℕ}
-    (ha : a ∈ counterIntervalStarts f) : a < 2 ^ n := by
-  classical
-  rcases Finset.mem_insert.mp ha with rfl | ha
-  · exact Nat.two_pow_pos n
-  · exact (Finset.mem_filter.mp ha).2
-
 /-- The next start, or the upper endpoint of the whole universe. -/
 def nextBoundary (S : Finset ℕ) (N a : ℕ) : ℕ :=
   (insert N (S.filter fun b => a < b)).min' (by simp)
 
 private theorem nextBoundary_gt (S : Finset ℕ) {N a : ℕ} (ha : a < N) :
-    a < nextBoundary S N a := by
-  rcases Finset.mem_insert.mp (Finset.min'_mem (insert N (S.filter fun b => a < b)) (by simp)) with
-    he | he
-  · change nextBoundary S N a = N at he
-    exact he.symm ▸ ha
-  · exact (Finset.mem_filter.mp he).2
+    a < nextBoundary S N a :=
+  (Finset.mem_insert.mp (Finset.min'_mem _ (by simp))).elim
+    (fun he => by rwa [show nextBoundary S N a = N from he]) fun he => (Finset.mem_filter.mp he).2
 
 private theorem nextBoundary_le (S : Finset ℕ) (N a : ℕ) : nextBoundary S N a ≤ N :=
   Finset.min'_le _ _ (by simp)
@@ -181,14 +163,13 @@ theorem nextBoundary_le_of_mem (S : Finset ℕ) (N a b : ℕ)
 private theorem exists_covering_interval (S : Finset ℕ) {N x : ℕ}
     (hzero : 0 ∈ S) (hx : x < N) :
     ∃ a ∈ S, a ≤ x ∧ x < nextBoundary S N a := by
-  let before := S.filter fun a => a ≤ x
+  let before := S.filter (· ≤ x)
   let a := before.max' ⟨0, by simp [before, hzero]⟩
   obtain ⟨haS, hax⟩ := Finset.mem_filter.mp (Finset.max'_mem before _)
   refine ⟨a, haS, hax, ?_⟩
   by_contra! h
-  rcases Finset.mem_insert.mp (Finset.min'_mem (insert N (S.filter fun b => a < b)) (by simp)) with
-    he | he
-  · exact (he.symm.trans_le h).not_gt hx
+  rcases Finset.mem_insert.mp (Finset.min'_mem (insert N (S.filter (a < ·))) (by simp)) with he | he
+  · exact ((he : nextBoundary S N a = N).symm.trans_le h).not_gt hx
   · exact (Finset.le_max' before _ (Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp he).1, h⟩)).not_gt
       (nextBoundary_gt S (hax.trans_lt hx))
 
@@ -198,43 +179,43 @@ private theorem counterInterval_step (f : BitVec n → BitVec n) {a i : ℕ}
     f (BitVec.ofNat n i) = BitVec.ofNat n (i + 1) := by
   classical
   have hiN : i + 1 < 2 ^ n := hi.trans_le (nextBoundary_le _ _ _)
-  have hnot : BitVec.ofNat n i ∉ disagreement f (fun x => x + 1) := fun hbad => by
-    have hstart : i + 1 ∈ counterIntervalStarts f := Finset.mem_insert_of_mem
-      (Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨BitVec.ofNat n i, hbad,
-        by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by lia : i < 2 ^ n)]⟩, hiN⟩)
-    have := nextBoundary_le_of_mem _ (2 ^ n) a (i + 1) hstart (by lia)
-    lia
-  simpa only [mem_disagreement, not_not, BitVec.ofNat_add, BitVec.ofNat_eq_ofNat] using hnot
+  suffices hnot : BitVec.ofNat n i ∉ disagreement f (· + 1) by
+    simpa only [mem_disagreement, not_not, BitVec.ofNat_add, BitVec.ofNat_eq_ofNat] using hnot
+  intro hbad
+  have hstart : i + 1 ∈ counterIntervalStarts f := Finset.mem_insert_of_mem <|
+    Finset.mem_filter.mpr ⟨Finset.mem_image.mpr ⟨BitVec.ofNat n i, hbad,
+      by simp [Nat.mod_eq_of_lt (by omega : i < 2 ^ n)]⟩, hiN⟩
+  exact hi.not_ge (nextBoundary_le_of_mem _ (2 ^ n) a (i + 1) hstart (by omega))
 
 /-- Every sparse counter modification has a chart of at most `r+1` intervals.
 This existence theorem does not charge a preprocessing algorithm. -/
 theorem exists_counterIntervalChart (f : BitVec n → BitVec n) :
     ∃ R ≤ (disagreement f (fun x => x + 1)).card + 1, Nonempty (CounterIntervalChart f R) := by
   classical
-  let S := counterIntervalStarts f
-  let e : Fin S.card ≃ S := (Fintype.equivFinOfCardEq (by simp)).symm
-  let start := fun j : Fin S.card => (e j).val
-  let stop := fun j => nextBoundary S (2 ^ n) (start j)
-  have hs (j : Fin S.card) : start j < 2 ^ n := counterIntervalStarts_lt f (e j).property
-  refine ⟨S.card, counterIntervalStarts_bound f, ⟨{
-    start := start
-    stop := stop
-    start_lt_stop := fun j => nextBoundary_gt S (hs j)
-    stop_le := fun j => nextBoundary_le S _ _
-    covers := ?_
-    path := ?_ }⟩⟩
-  · intro x
-    obtain ⟨a, ha, hlo, hhi⟩ := exists_covering_interval S
-      (show 0 ∈ S by simp [S, counterIntervalStarts]) x.isLt
-    exact ⟨e.symm ⟨a, ha⟩, by simpa only [start, Equiv.apply_symm_apply] using hlo,
-      by simpa only [stop, start, Equiv.apply_symm_apply] using hhi⟩
-  · intro j d hd
-    induction d with
-    | zero => simp
-    | succ d ih =>
-      rw [Function.iterate_succ_apply', ih (by lia)]
-      simpa only [Nat.add_assoc] using counterInterval_step f (a := start j) (i := start j + d)
-        (Nat.le_add_right _ _) (by dsimp only [stop, S] at hd ⊢; omega)
+  let e : Fin (counterIntervalStarts f).card ≃ counterIntervalStarts f :=
+    (Fintype.equivFinOfCardEq (by simp)).symm
+  let start (j : Fin (counterIntervalStarts f).card) := (e j).val
+  have hs (j : Fin (counterIntervalStarts f).card) : (e j).val < 2 ^ n :=
+    (Finset.mem_insert.mp (e j).property).elim (·.symm ▸ Nat.two_pow_pos n) fun h =>
+      (Finset.mem_filter.mp h).2
+  refine ⟨(counterIntervalStarts f).card, (Finset.card_insert_le _ _).trans
+    (Nat.add_le_add_right ((Finset.card_filter_le _ _).trans Finset.card_image_le) 1),
+    ⟨{ start := start
+       stop := fun j => nextBoundary (counterIntervalStarts f) (2 ^ n) (start j)
+       start_lt_stop := fun j => nextBoundary_gt _ (hs j)
+       stop_le := fun j => nextBoundary_le _ _ _
+       covers := fun x => by
+         obtain ⟨a, ha, hlo, hhi⟩ :=
+           exists_covering_interval (counterIntervalStarts f) (by simp [counterIntervalStarts])
+             x.isLt
+         exact ⟨e.symm ⟨a, ha⟩, by simpa [start] using hlo, by simpa [start] using hhi⟩
+       path := fun j d hd => by
+         induction d with
+         | zero => simp
+         | succ d ih =>
+           rw [Function.iterate_succ_apply', ih (by lia)]
+           simpa only [Nat.add_assoc] using counterInterval_step f (a := start j) (i := start j + d)
+             (Nat.le_add_right _ _) (by omega) }⟩⟩
 
 end Cslib.Circuits.Boolean.Iteration
 
@@ -261,17 +242,14 @@ abbrev chartWidth (n : ℕ) := n + 2
 /-- Every cycle length of a map on `BitVec n` is at most `2 ^ n`. -/
 theorem cycleLength_le_words (f : BitVec n → BitVec n) (x : BitVec n) :
     cycleLength f x ≤ 2 ^ n := by
-  have h := transientDepth_add_cycleLength_le_card f x
-  rw [(Fintype.card_congr BitVec.equivFin.toEquiv).trans (Fintype.card_fin _)] at h
-  lia
+  simpa [Fintype.card_congr BitVec.equivFin.toEquiv] using
+    (Nat.le_add_left _ _).trans (transientDepth_add_cycleLength_le_card f x)
 
 /-- Any natural number `a ≤ 2 ^ n` fits without wraparound in `BitVec (chartWidth n)`. -/
 theorem chart_ofNat_toNat {a : ℕ} (ha : a ≤ 2 ^ n) :
-    (BitVec.ofNat (chartWidth n) a).toNat = a := by
-  have := Nat.two_pow_pos n
-  apply Nat.mod_eq_of_lt
-  simp only [chartWidth, Nat.pow_succ]
-  lia
+    (BitVec.ofNat (chartWidth n) a).toNat = a :=
+  Nat.mod_eq_of_lt (lt_of_le_of_lt ha
+    (Nat.pow_lt_pow_right (by decide) (Nat.lt_add_of_pos_right (by decide) : n < chartWidth n)))
 
 private theorem chart_setWidth_toNat (x : BitVec n) :
     (x.setWidth (chartWidth n)).toNat = x.toNat := by
@@ -336,12 +314,10 @@ def offset (j : Fin R) (x : BitVec n) : BitVec (chartWidth n) :=
 
 private theorem offset_toNat (j : Fin R) (x : BitVec n) (hx : chart.start j ≤ x.toNat) :
     (chart.offset j x).toNat = x.toNat - chart.start j := by
-  have hw := chart_setWidth_toNat x
-  have hs := chart_ofNat_toNat (chart.start_lt j).le
-  have hle : (BitVec.ofNat (chartWidth n) (chart.start j)).toNat ≤
-      (x.setWidth (chartWidth n)).toNat := by rwa [hs, hw]
-  unfold offset
-  rw [BitVec.toNat_sub_of_le hle, hw, hs]
+  rw [offset, BitVec.toNat_sub_of_le (by
+      simpa only [BitVec.le_def, chart_setWidth_toNat, chart_ofNat_toNat (chart.start_lt j).le]
+        using hx),
+    chart_setWidth_toNat, chart_ofNat_toNat (chart.start_lt j).le]
 
 /-- Canonical coordinates predicted by one interval. -/
 noncomputable def encodedRow (j : Fin R) (x : BitVec n) :
@@ -354,21 +330,15 @@ private theorem encodedRow_spec (hf : Function.Injective f) (j : Fin R) (x : Bit
   obtain ⟨hlo, hhi⟩ := (chart.contains_iff j x).mp hx
   have hpath : f^[x.toNat - chart.start j] (chart.first j) = x := chart.point_eq j x hlo hhi
   have hd : x.toNat - chart.start j < cycleLength f (chart.first j) :=
-    (show x.toNat - chart.start j < chart.stop j - chart.start j by lia).trans_le
-      (chart.length_le_period hf j)
-  have he : addResidue (chart.period j) (chart.initialPhase j)
-      (chart.offset j x) = BitVec.ofNat (chartWidth n) (phase f x) := by
-    apply BitVec.eq_of_toNat_eq
-    rw [toNat_addResidue _ _ _ (by simpa using phase_lt f (chart.first j))
-      (by simpa only [period_toNat, chart.offset_toNat j x hlo] using hd),
+    lt_of_lt_of_le (by lia) (chart.length_le_period hf j)
+  have he : addResidue (chart.period j) (chart.initialPhase j) (chart.offset j x) =
+      BitVec.ofNat (chartWidth n) (phase f x) := BitVec.eq_of_toNat_eq <| by
+    rw [toNat_addResidue _ _ _ (by simpa using phase_lt f _)
+      (by simpa [chart.offset_toNat j x hlo] using hd),
       initialPhase_toNat, period_toNat, chart.offset_toNat j x hlo, ← phase_iterate, hpath,
       chart_ofNat_toNat ((phase_lt f x).le.trans (cycleLength_le_words f x))]
-  have hc : canonicalCycle f (chart.first j) = canonicalCycle f x := by
-    rw [← hpath, canonicalCycle_iterate]
-  have hl : cycleLength f (chart.first j) = cycleLength f x := by
-    rw [← hpath, cycleLength_iterate]
-  rw [encodedRow, wordCycleLabel, he, hc]
-  simp only [period, hl]
+  rw [encodedRow, wordCycleLabel, he, ← hpath, canonicalCycle_iterate]
+  simp only [period, cycleLength_iterate]
 
 /-- Encode by selecting any interval containing the input. -/
 noncomputable def encode (x : BitVec n) : BitString (n + (chartWidth n + chartWidth n)) :=
@@ -426,14 +396,11 @@ private theorem phaseDistance_toNat (j : Fin R) (p : BitVec (chartWidth n))
       (p.toNat + cycleLength f (chart.first j) -
         phase f (chart.first j) % cycleLength f (chart.first j)) %
         cycleLength f (chart.first j) := by
-  rw [phaseDistance, toNat_addResidue]
-  · rw [period_toNat, negativePhase_toNat, Nat.add_mod_mod, Nat.mod_eq_of_lt (phase_lt f _)]
-    congr 1
-    have := phase_lt f (chart.first j)
-    lia
-  · simpa only [period_toNat] using hp
-  · simpa only [negativePhase_toNat, period_toNat] using Nat.mod_lt
-      (cycleLength f (chart.first j) - phase f (chart.first j)) (cycleLength_pos f _)
+  rw [phaseDistance, toNat_addResidue _ _ _ (by simpa using hp)
+    (by simpa using Nat.mod_lt _ (cycleLength_pos f _)),
+    period_toNat, negativePhase_toNat, Nat.add_mod_mod, Nat.mod_eq_of_lt (phase_lt f _)]
+  congr 1
+  grind [phase_lt f (chart.first j)]
 
 /-- The decoded distance is exactly the numerical offset within a containing interval. -/
 private theorem phaseDistance_of_contains (hf : Function.Injective f) (j : Fin R) (y : BitVec n)
@@ -441,19 +408,16 @@ private theorem phaseDistance_of_contains (hf : Function.Injective f) (j : Fin R
     (chart.phaseDistance j (BitVec.ofNat (chartWidth n) (phase f y))).toNat =
       y.toNat - chart.start j := by
   obtain ⟨hlo, hhi⟩ := (chart.contains_iff j y).mp hy
-  have hpath := chart.point_eq j y hlo hhi
-  have hd : y.toNat - chart.start j < cycleLength f (chart.first j) :=
-    (show y.toNat - chart.start j < chart.stop j - chart.start j by lia).trans_le
-      (chart.length_le_period hf j)
+  have hpath : f^[y.toNat - chart.start j] (chart.first j) = y := chart.point_eq j y hlo hhi
   have hl : cycleLength f y = cycleLength f (chart.first j) := by
-    rw [← hpath, cycleLength_iterate]; rfl
+    rw [← hpath, cycleLength_iterate]
   have hp := chart_ofNat_toNat ((phase_lt f y).le.trans (cycleLength_le_words f y))
-  rw [chart.phaseDistance_toNat j _ (by rw [hp]; simpa only [← hl] using phase_lt f y), hp]
-  apply Nat.add_sub_mod_mod_eq_of_modEq (cycleLength_pos f _) hd
+  rw [chart.phaseDistance_toNat j _ (by simpa only [hp, ← hl] using phase_lt f y), hp]
+  refine Nat.add_sub_mod_mod_eq_of_modEq (cycleLength_pos f _)
+    (lt_of_lt_of_le (by lia) (chart.length_le_period hf j)) ?_
   have hphase := phase_iterate f (chart.first j) (y.toNat - chart.start j)
-  change phase f (f^[y.toNat - chart.start j] (BitVec.ofNat n (chart.start j))) = _ at hphase
   rw [hpath] at hphase
-  simp only [Nat.ModEq, hphase, Nat.add_comm, Nat.mod_mod]
+  simp [Nat.ModEq, hphase, Nat.add_comm]
 
 /-- On a matching cycle, the decoded distance really reaches the requested state. -/
 private theorem phaseDistance_hit (hf : Function.Injective f) (j : Fin R) (y : BitVec n)
@@ -463,11 +427,9 @@ private theorem phaseDistance_hit (hf : Function.Injective f) (j : Fin R) (y : B
   have hy := hf.mem_periodicPts y
   obtain ⟨t, ht⟩ := (exists_iterate_eq_iff_canonicalCycle_eq f (chart.first j) y hy).mpr hc
   have hp := chart_ofNat_toNat ((phase_lt f y).le.trans (cycleLength_le_words f y))
-  have hz : transientDepth f (chart.first j) = 0 :=
-    transientDepth_eq_zero_of_mem_periodicPts f (hf.mem_periodicPts _)
   rw [chart.phaseDistance_toNat j _
     (hp.trans_lt ((phase_lt f y).trans_eq (by rw [← ht, cycleLength_iterate]))), hp]
-  simpa only [cyclicDistance, hz, Nat.add_zero, Nat.zero_add] using
+  simpa [cyclicDistance, transientDepth_eq_zero_of_mem_periodicPts f (hf.mem_periodicPts _)] using
     (cyclic_first_hit f (chart.first j) y hy hc).1
 
 /-- Recover the word by adding the phase distance to the interval start. -/
@@ -487,7 +449,8 @@ private theorem decodeFlag_of_contains (hf : Function.Injective f) (j : Fin R) (
     chart.decodeFlag j (canonicalCycle f y) (BitVec.ofNat (chartWidth n) (phase f y)) = true := by
   obtain ⟨hlo, hhi⟩ := (chart.contains_iff j y).mp hy
   have hc : canonicalCycle f y = canonicalCycle f (chart.first j) := by
-    rw [← chart.point_eq j y hlo hhi, canonicalCycle_iterate]; rfl
+    rw [← chart.point_eq j y hlo hhi, canonicalCycle_iterate]
+    rfl
   simp only [decodeFlag, hc, decide_true, Bool.true_and, BitVec.ult, decide_eq_true_eq,
     chart.phaseDistance_of_contains hf j y hy, length_toNat]
   lia
@@ -511,12 +474,12 @@ theorem decode_spec (hf : Function.Injective f) (y : BitVec n) :
     chart.decode (canonicalCycle f y) (BitVec.ofNat (chartWidth n) (phase f y)) =
       fun i => y.getLsbD i.val := by
   obtain ⟨j, hlo, hhi⟩ := chart.covers y
-  have hj := chart.decodeFlag_of_contains hf j y ((chart.contains_iff j y).mpr ⟨hlo, hhi⟩)
   obtain ⟨k, _, hk, hout⟩ := chooseRecord_spec
     (fun j => chart.decodeFlag j (canonicalCycle f y) (BitVec.ofNat (chartWidth n) (phase f y)))
     (fun (j : Fin R) (i : Fin n) =>
       (chart.decodedRow j (BitVec.ofNat (chartWidth n) (phase f y))).getLsbD i.val)
-    (fun _ => false) R ⟨j, j.isLt, hj⟩
+    (fun _ => false) R
+    ⟨j, j.isLt, chart.decodeFlag_of_contains hf j y ((chart.contains_iff j y).mpr ⟨hlo, hhi⟩)⟩
   exact hout.trans (by rw [chart.decodedRow_spec hf k y hk])
 
 end Cslib.Circuits.Boolean.Iteration.CounterIntervalChart
@@ -543,37 +506,28 @@ theorem synthesis_encode (s : Set (BitString a → Bool)) (x : BitString a → B
     (hx : wordWires x ⊆ s) (hc : ∀ b : Bool, (fun _ : BitString a => b) ∈ s) :
     Synthesis Boolean.interpretation s (wires fun z => chart.encode (x z))
       (R * (220 * (n + 3))) := by
-  let wide := fun z => (x z).setWidth (chartWidth n)
+  let wide z := (x z).setWidth (chartWidth n)
   have hw := wordWires_setWidth_subset (v := chartWidth n) (s := s) (value := x) hx (hc false)
-  have hrow (j : Fin R) : Synthesis Boolean.interpretation s
-      ({fun z => chart.contains j (x z)} ∪ wires (fun z => chart.encodedRow j (x z)))
-      (200 * (n + 3)) := by
-    have hlo := Synthesis.word_ult (s := s) wide
-      (fun _ => BitVec.ofNat (chartWidth n) (chart.start j))
-      (fun i => hw ⟨i, rfl⟩) (fun _ => hc _)
-    have hhi := Synthesis.word_ult (s := s) wide
-      (fun _ => BitVec.ofNat (chartWidth n) (chart.stop j))
-      (fun i => hw ⟨i, rfl⟩) (fun _ => hc _)
-    have hflag := hlo.not.and hhi
-    have hoff := Synthesis.word_sub (s := s) wide
-      (fun _ => BitVec.ofNat (chartWidth n) (chart.start j)) (fun i => hw ⟨i, rfl⟩) (fun _ => hc _)
-    let s1 := s ∪ wordWires (fun z => chart.offset j (x z))
-    have hmod := synthesis_addResidue s1
-      (fun _ => chart.period j) (fun _ => chart.initialPhase j) (fun z => chart.offset j (x z))
-      (by rintro _ ⟨i, rfl⟩; exact Or.inl (hc _))
-      (by rintro _ ⟨i, rfl⟩; exact Or.inl (hc _)) (fun _ h => Or.inr h)
-    let phase := fun z => addResidue (chart.period j) (chart.initialPhase j)
-      (chart.offset j (x z))
-    have hout := labelBits_wires_subset (n := n) (s1 ∪ wordWires phase)
-      (fun _ i => (canonicalCycle f (chart.first j)).getLsbD i.val) (fun _ => chart.period j) phase
-      (by rintro _ ⟨i, rfl⟩; exact Or.inl (Or.inl (hc _)))
-      (by rintro _ ⟨i, rfl⟩; exact Or.inl (Or.inl (hc _))) (fun _ h => Or.inr h)
-    have hrecord := hoff.trans (hmod.trans (Synthesis.of_subset hout))
-    exact (hflag.union hrecord).mono Set.Subset.rfl Set.Subset.rfl (by dsimp [chartWidth]; lia)
-  have h := synthesis_flaggedRecords s (fun j z => chart.contains j (x z))
-    (fun j z => chart.encodedRow j (x z)) (200 * (n + 3)) (hc false) hrow
-  exact h.mono Set.Subset.rfl Set.Subset.rfl
-    (Nat.mul_le_mul_left R (by dsimp [chartWidth]; lia))
+  refine (synthesis_flaggedRecords s (fun j z => chart.contains j (x z))
+    (fun j z => chart.encodedRow j (x z)) (200 * (n + 3)) (hc false) fun j => ?_).mono
+    .rfl .rfl (Nat.mul_le_mul_left R (by grind))
+  let s1 := s ∪ wordWires (fun z => chart.offset j (x z))
+  have hflag := (Synthesis.word_ult (s := s) wide
+    (fun _ => BitVec.ofNat (chartWidth n) (chart.start j)) (fun i => hw ⟨i, rfl⟩)
+    (fun _ => hc _)).not.and (Synthesis.word_ult (s := s) wide
+      (fun _ => BitVec.ofNat (chartWidth n) (chart.stop j)) (fun i => hw ⟨i, rfl⟩) (fun _ => hc _))
+  have hrec := (Synthesis.word_sub (s := s) wide
+    (fun _ => BitVec.ofNat (chartWidth n) (chart.start j)) (fun i => hw ⟨i, rfl⟩)
+    (fun _ => hc _)).trans ((synthesis_addResidue s1 (fun _ => chart.period j)
+      (fun _ => chart.initialPhase j) (fun z => chart.offset j (x z))
+      (fun _ ⟨_, h⟩ => h ▸ Or.inl (hc _)) (fun _ ⟨_, h⟩ => h ▸ Or.inl (hc _))
+      (fun _ => Or.inr)).trans (Synthesis.of_subset (labelBits_wires_subset (n := n)
+        (s1 ∪ wordWires fun z =>
+          addResidue (chart.period j) (chart.initialPhase j) (chart.offset j (x z)))
+        (fun _ i => (canonicalCycle f (chart.first j)).getLsbD i.val) (fun _ => chart.period j) _
+        (fun _ ⟨_, h⟩ => h ▸ Or.inl (Or.inl (hc _))) (fun _ ⟨_, h⟩ => h ▸ Or.inl (Or.inl (hc _)))
+        (fun _ => Or.inr))))
+  exact (hflag.union hrec).mono .rfl .rfl (by grind)
 
 /-- Synthesize the interval-chart decoding `chart.decode` using at most `R * (150 * (n + 3))`
 gates. -/
@@ -583,29 +537,22 @@ theorem synthesis_decode (s : Set (BitString a → Bool))
     (hc : ∀ b : Bool, (fun _ : BitString a => b) ∈ s) :
     Synthesis Boolean.interpretation s (wires fun z => chart.decode (rep z) (p z))
       (R * (150 * (n + 3))) := by
-  have hrow (j : Fin R) : Synthesis Boolean.interpretation s
-      ({fun z => chart.decodeFlag j (rep z) (p z)} ∪
-        wordWires (fun z => chart.decodedRow j (p z))) (140 * (n + 3)) := by
-    let dist := fun z => chart.phaseDistance j (p z)
-    have hd := synthesis_addResidue s (fun _ => chart.period j) p
-      (fun _ => chart.negativePhase j) (by rintro _ ⟨i, rfl⟩; exact hc _) hp
-      (by rintro _ ⟨i, rfl⟩; exact hc _)
-    let src := s ∪ wordWires dist
-    have hrep := Synthesis.word_eq_const (s := src) rep
-      (fun i => Or.inl (hr ⟨i, rfl⟩)) (canonicalCycle f (chart.first j))
-    have hlt := Synthesis.word_ult (s := src) dist (fun _ => chart.length j)
-      (fun i => Or.inr ⟨i, rfl⟩) (fun _ => Or.inl (hc _))
-    have hflag := hrep.and hlt
-    have hn := wordWires_setWidth_subset (v := n) (s := src) (value := dist)
-      (fun _ h => Or.inr h) (Or.inl (hc false))
-    have hv := Synthesis.word_add (s := src) (fun _ => BitVec.ofNat n (chart.start j))
-      (fun z => (dist z).setWidth n) (fun _ => Or.inl (hc _)) (fun i => hn ⟨i, rfl⟩)
-    exact (hd.trans (hflag.union hv)).mono Set.Subset.rfl Set.Subset.rfl
-      (by dsimp [chartWidth]; lia)
-  have h := synthesis_flaggedRecords s (fun j z => chart.decodeFlag j (rep z) (p z))
-    (fun j z i => (chart.decodedRow j (p z)).getLsbD i.val) (140 * (n + 3)) (hc false) hrow
-  exact h.mono Set.Subset.rfl Set.Subset.rfl
-    (Nat.mul_le_mul_left R (by lia))
+  refine (synthesis_flaggedRecords s (fun j z => chart.decodeFlag j (rep z) (p z))
+    (fun j z i => (chart.decodedRow j (p z)).getLsbD i.val)
+    (140 * (n + 3)) (hc false) fun j => ?_).mono
+    .rfl .rfl (Nat.mul_le_mul_left R (by lia))
+  let dist z := chart.phaseDistance j (p z)
+  let src := s ∪ wordWires dist
+  have hn := wordWires_setWidth_subset (v := n) (s := src) (value := dist)
+    (fun _ => Or.inr) (Or.inl (hc false))
+  exact ((synthesis_addResidue s (fun _ => chart.period j) p (fun _ => chart.negativePhase j)
+      (fun _ ⟨_, h⟩ => h ▸ hc _) hp (fun _ ⟨_, h⟩ => h ▸ hc _)).trans
+    (((Synthesis.word_eq_const (s := src) rep (fun i => Or.inl (hr ⟨i, rfl⟩))
+        (canonicalCycle f (chart.first j))).and (Synthesis.word_ult (s := src) dist
+          (fun _ => chart.length j) (fun i => Or.inr ⟨i, rfl⟩) (fun _ => Or.inl (hc _)))).union
+      (Synthesis.word_add (s := src) (fun _ => BitVec.ofNat n (chart.start j))
+        (fun z => (dist z).setWidth n) (fun _ => Or.inl (hc _)) (fun i => hn ⟨i, rfl⟩)))).mono
+    .rfl .rfl (by grind)
 
 end Cslib.Circuits.Boolean.Iteration.CounterIntervalChart
 
@@ -638,28 +585,20 @@ def advanceCycleLabel (r : BitString (n + (chartWidth n + chartWidth n)))
 theorem advanceCycleLabel_spec (f : BitVec n → BitVec n) (x : BitVec n) (bits : Fin m → Bool) :
     advanceCycleLabel (wordCycleLabel f x) bits =
       wordCycleLabel f (f^[(BitString.equivBitVec bits).toNat] x) := by
-  let ell := BitVec.ofNat (chartWidth n) (cycleLength f x)
-  let p := BitVec.ofNat (chartWidth n) (phase f x)
-  have hel : ell.toNat = cycleLength f x := chart_ofNat_toNat (cycleLength_le_words f x)
-  have hp : p.toNat = phase f x := chart_ofNat_toNat
-    ((phase_lt f x).le.trans (cycleLength_le_words f x))
-  have hpos : 0 < ell.toNat := by rw [hel]; exact cycleLength_pos f x
-  have hwide : 2 * ell.toNat ≤ 2 ^ chartWidth n := by
-    rw [hel]
-    have := cycleLength_le_words f x
-    simp only [chartWidth, Nat.pow_succ]
-    lia
-  have hrem := toNat_streamRemainder ell bits hpos hwide
-  have hphase : addResidue ell p (streamRemainder ell bits) =
-      BitVec.ofNat (chartWidth n) (phase f (f^[(BitString.equivBitVec bits).toNat] x)) := by
-    apply BitVec.eq_of_toNat_eq
-    rw [toNat_addResidue _ _ _ (by rw [hp, hel]; exact phase_lt f x)
-      (by rw [hrem]; exact Nat.mod_lt _ hpos), hrem, hp, hel]
-    rw [chart_ofNat_toNat ((phase_lt f _).le.trans (cycleLength_le_words f _)),
-      phase_iterate, Nat.add_mod_mod]
+  have hel := chart_ofNat_toNat (cycleLength_le_words f x)
+  have hp := chart_ofNat_toNat ((phase_lt f x).le.trans (cycleLength_le_words f x))
+  have hpos : 0 < (BitVec.ofNat (chartWidth n) (cycleLength f x)).toNat :=
+    hel.symm ▸ cycleLength_pos f x
+  have hrem := toNat_streamRemainder (BitVec.ofNat (chartWidth n) (cycleLength f x)) bits hpos (by
+    rw [hel, chartWidth, Nat.pow_succ, Nat.pow_succ]
+    linarith [cycleLength_le_words f x])
   simp only [advanceCycleLabel, wordCycleLabel, labelRepresentative_labelBits,
     labelLength_labelBits, labelPhase_labelBits, canonicalCycle_iterate, cycleLength_iterate]
-  exact congrArg (labelBits (fun i => (canonicalCycle f x).getLsbD i.val) ell) hphase
+  refine congrArg (labelBits _ _) (BitVec.eq_of_toNat_eq ?_)
+  rw [toNat_addResidue _ _ _ (by simpa only [hp, hel] using phase_lt f x)
+    (by simpa only [hrem] using Nat.mod_lt _ hpos), hrem, hp, hel,
+    chart_ofNat_toNat ((phase_lt f _).le.trans (cycleLength_le_words f _)),
+    phase_iterate, Nat.add_mod_mod]
 
 /-- Streaming is performed once after the input's cycle length is selected. -/
 theorem synthesis_advanceCycleLabel (s : Set (BitString a → Bool))
@@ -668,26 +607,24 @@ theorem synthesis_advanceCycleLabel (s : Set (BitString a → Bool))
     (hb : ∀ j, (fun z => bits z j) ∈ s) (hz : (fun _ => false) ∈ s) :
     Synthesis Boolean.interpretation s (wires fun z => advanceCycleLabel (r z) (bits z))
       (200 * (n + 3) * (m + 1)) := by
-  let ell := fun z => labelLength (r z)
-  let p := fun z => labelPhase (r z)
-  let rem := fun z => streamRemainder (ell z) (bits z)
-  have he : wordWires ell ⊆ s := by
-    rintro _ ⟨i, rfl⟩
+  let ell z := labelLength (r z)
+  let p z := labelPhase (r z)
+  let rem z := streamRemainder (ell z) (bits z)
+  have he : wordWires ell ⊆ s := fun _ ⟨_, h⟩ => h ▸ by
     simpa only [ell, labelLength, BitString.getLsbD_equivBitVec] using hr ⟨_, rfl⟩
-  have hp : wordWires p ⊆ s := by
-    rintro _ ⟨i, rfl⟩
+  have hp : wordWires p ⊆ s := fun _ ⟨_, h⟩ => h ▸ by
     simpa only [p, labelPhase, BitString.getLsbD_equivBitVec] using hr ⟨_, rfl⟩
   have hrem := synthesis_streamRemainder s ell bits (fun i => he ⟨i, rfl⟩) hb hz
-  let src := s ∪ wordWires rem
-  have hadd := synthesis_addResidue src ell p rem
-    (fun _ h => Or.inl (he h)) (fun _ h => Or.inl (hp h)) (fun _ h => Or.inr h)
-  let newPhase := fun z => addResidue (ell z) (p z) (rem z)
-  have hout := labelBits_wires_subset (src ∪ wordWires newPhase)
-    (fun z => labelRepresentative (r z)) ell newPhase
-    (by rintro _ ⟨i, rfl⟩; exact Or.inl (Or.inl (hr ⟨_, rfl⟩)))
-    (fun _ h => Or.inl (Or.inl (he h))) (fun _ h => Or.inr h)
-  exact (hrem.trans (hadd.trans (Synthesis.of_subset hout))).mono
-    Set.Subset.rfl Set.Subset.rfl (by dsimp [chartWidth]; nlinarith [Nat.zero_le (n * m)])
+  have hadd := synthesis_addResidue (s ∪ wordWires rem) ell p rem
+    (fun _ h => Or.inl (he h)) (fun _ h => Or.inl (hp h)) (fun _ => Or.inr)
+  have hout := labelBits_wires_subset
+    ((s ∪ wordWires rem) ∪ wordWires fun z => addResidue (ell z) (p z) (rem z))
+    (fun z => labelRepresentative (r z)) ell _
+    (fun _ ⟨_, h⟩ => h ▸ Or.inl (Or.inl (hr ⟨_, rfl⟩)))
+    (fun _ h => Or.inl (Or.inl (he h))) (fun _ => Or.inr)
+  refine (hrem.trans (hadd.trans (Synthesis.of_subset hout))).mono .rfl .rfl ?_
+  dsimp only [chartWidth]
+  nlinarith
 
 end Cslib.Circuits.Boolean.Iteration
 
@@ -717,53 +654,39 @@ theorem CounterIntervalChart.variable_time {f : BitVec n → BitVec n}
         (f^[(BitString.equivBitVec (fun j => z (Fin.natAdd n j))).toNat]
           (BitString.equivBitVec fun j => z (Fin.castAdd m j))).getLsbD i.val) ∧
       out.size ≤ 1000 * (n + 3) * (R + m) := by
-  let x := fun z : BitString (n + m) => BitString.equivBitVec fun i => z (Fin.castAdd m i)
-  let bits := fun z : BitString (n + m) => fun j : Fin m => z (Fin.natAdd n j)
+  let x (z : BitString (n + m)) := BitString.equivBitVec fun i => z (Fin.castAdd m i)
+  let bits (z : BitString (n + m)) (j : Fin m) := z (Fin.natAdd n j)
   let constants : Set (BitString (n + m) → Bool) := {fun _ => false, fun _ => true}
   let src := inputs (n + m) ∪ constants
   have hc (b : Bool) : (fun _ : BitString (n + m) => b) ∈ src := by
     cases b <;> simp [src, constants]
-  have hconst : Synthesis Boolean.interpretation (inputs (n + m)) constants 2 :=
-    (Synthesis.const false).union (Synthesis.const true)
-  have hx : wordWires x ⊆ src := by
-    rintro _ ⟨i, rfl⟩
-    simpa only [x, BitString.getLsbD_equivBitVec] using
-      (show (fun z : BitString (n + m) => z (Fin.castAdd m i)) ∈ src
-      from Or.inl ⟨_, rfl⟩)
-  let encoded := fun z => chart.encode (x z)
-  have henc := chart.synthesis_encode src x hx hc
-  let s1 := src ∪ wires encoded
-  have hadv := synthesis_advanceCycleLabel s1 encoded bits (fun _ h => Or.inr h)
-    (fun j => Or.inl (Or.inl ⟨_, rfl⟩)) (Or.inl (hc false))
-  let advanced := fun z => advanceCycleLabel (encoded z) (bits z)
-  let s2 := s1 ∪ wires advanced
-  let rep := fun z => BitString.equivBitVec (labelRepresentative (advanced z))
-  let p := fun z => labelPhase (advanced z)
-  have hrep : wordWires rep ⊆ s2 := by
-    rintro _ ⟨i, rfl⟩
-    simpa only [rep, BitString.getLsbD_equivBitVec, labelRepresentative] using
-      (show (fun z => advanced z (Fin.castAdd (chartWidth n + chartWidth n) i)) ∈ s2
-        from Or.inr ⟨_, rfl⟩)
-  have hp : wordWires p ⊆ s2 := by
-    rintro _ ⟨i, rfl⟩
-    simpa only [p, labelPhase, BitString.getLsbD_equivBitVec] using
-      (show (fun z => advanced z (Fin.natAdd n (Fin.natAdd (chartWidth n) i))) ∈ s2
-        from Or.inr ⟨_, rfl⟩)
-  have hdec := chart.synthesis_decode s2 rep p hrep hp (fun b => Or.inl (Or.inl (hc b)))
-  obtain ⟨out, hout, hs⟩ := (hconst.trans (henc.trans (hadv.trans hdec))).exists_circuit_outputs
-  refine ⟨out, ?_, ?_⟩
-  · intro z
-    rw [hout z]
-    dsimp only [rep, p, advanced, encoded]
+  let encoded z := chart.encode (x z)
+  let advanced z := advanceCycleLabel (encoded z) (bits z)
+  have henc := chart.synthesis_encode src x
+    (fun _ ⟨i, h⟩ => Or.inl ⟨Fin.castAdd m i, h ▸ funext fun _ => by
+      simp only [x, BitString.getLsbD_equivBitVec]⟩) hc
+  have hadv := synthesis_advanceCycleLabel (src ∪ wires encoded) encoded bits (fun _ => Or.inr)
+    (fun j => Or.inl (Or.inl ⟨Fin.natAdd n j, rfl⟩)) (Or.inl (hc false))
+  have hdec := chart.synthesis_decode ((src ∪ wires encoded) ∪ wires advanced)
+    (fun z => BitString.equivBitVec (labelRepresentative (advanced z)))
+    (fun z => labelPhase (advanced z))
+    (fun _ ⟨i, h⟩ => Or.inr ⟨Fin.castAdd (chartWidth n + chartWidth n) i, h ▸ funext fun _ => by
+      simp only [labelRepresentative, BitString.getLsbD_equivBitVec]⟩)
+    (fun _ ⟨i, h⟩ => Or.inr ⟨Fin.natAdd n (Fin.natAdd (chartWidth n) i), h ▸ funext fun _ => by
+      simp only [labelPhase, BitString.getLsbD_equivBitVec]⟩)
+    (fun b => Or.inl (Or.inl (hc b)))
+  obtain ⟨out, hout, hs⟩ :=
+    (((Synthesis.const false).union (Synthesis.const true)).trans
+      (henc.trans (hadv.trans hdec))).exists_circuit_outputs
+  refine ⟨out, fun z => ?_, ?_⟩
+  · rw [hout z]
+    dsimp only [advanced, encoded]
     rw [chart.encode_spec hf, advanceCycleLabel_spec]
     simp only [wordCycleLabel, labelRepresentative_labelBits, BitString.equivBitVec_getLsbD,
       labelPhase_labelBits, chart.decode_spec hf]
     rfl
   · obtain ⟨j, _, _⟩ := chart.covers 0
-    have hR : 1 ≤ R := by have := j.isLt; lia
-    have hRk : n + 3 ≤ R * (n + 3) := Nat.le_mul_of_pos_left _ hR
-    nlinarith only [hs, hRk, show 2 ≤ n + 3 by lia,
-      Nat.zero_le (R * (n + 3)), Nat.zero_le (m * (n + 3))]
+    nlinarith [Nat.le_mul_of_pos_left (n + 3) (Fin.pos j)]
 
 /-- Every sparsely edited counter permutation has an additive live-time bound.
 Both the time and initial state are inputs; no edit-list or chart certificate is
@@ -785,20 +708,13 @@ theorem sparse_counter_labels (f : Equiv.Perm (BitVec n)) :
       out.size ≤ 500 * (n + 3) * ((disagreement f (fun x => x + 1)).card + 1) := by
   obtain ⟨R, hR, ⟨chart⟩⟩ := exists_counterIntervalChart (f : BitVec n → BitVec n)
   let constants : Set (BitString n → Bool) := {fun _ => false, fun _ => true}
-  let src := inputs n ∪ constants
-  have hc (b : Bool) : (fun _ : BitString n => b) ∈ src := by cases b <;> simp [src, constants]
-  have hw : wordWires (fun x : BitString n => BitString.equivBitVec x) ⊆ src := by
-    rintro _ ⟨i, rfl⟩
-    simpa only [BitString.getLsbD_equivBitVec] using
-      (show (fun x : BitString n => x i) ∈ src from Or.inl ⟨i, rfl⟩)
-  have hconst : Synthesis Boolean.interpretation (inputs n) constants 2 :=
-    (Synthesis.const false).union (Synthesis.const true)
-  have henc := chart.synthesis_encode src (⇑BitString.equivBitVec) hw hc
-  obtain ⟨out, hout, hs⟩ := (hconst.trans henc).exists_circuit_outputs
-  refine ⟨out, fun x => (hout x).trans (chart.encode_spec f.injective _), ?_⟩
-  have hb := Nat.mul_le_mul_right (220 * (n + 3)) hR
-  nlinarith only [hs, hb, Nat.zero_le (n * (disagreement f (fun x => x + 1)).card),
-    Nat.zero_le n, Nat.zero_le (disagreement f (fun x => x + 1)).card]
+  have henc := chart.synthesis_encode (inputs n ∪ constants) (⇑BitString.equivBitVec)
+    (fun _ ⟨i, h⟩ => Or.inl ⟨i, h ▸ funext fun _ => (BitString.getLsbD_equivBitVec _ _).symm⟩)
+    (fun b => by cases b <;> simp [constants])
+  obtain ⟨out, hout, hs⟩ :=
+    (((Synthesis.const false).union (Synthesis.const true)).trans henc).exists_circuit_outputs
+  exact ⟨out, fun x => (hout x).trans (chart.encode_spec f.injective _),
+    by nlinarith [Nat.mul_le_mul_right (220 * (n + 3)) hR]⟩
 
 /-- Charged coordinate changes preserve the additive live-time bound. -/
 theorem sparse_coordinate_variable_time (f g e : Equiv.Perm (BitVec n))
@@ -815,45 +731,38 @@ theorem sparse_coordinate_variable_time (f g e : Equiv.Perm (BitVec n))
           (BitString.equivBitVec fun j => z (Fin.castAdd m j))).getLsbD i.val) ∧
       out.size ≤ encode.size + decode.size +
         1000 * (n + 3) * ((disagreement f g).card + m + 1) := by
-  have hr := disagreement_semiconj_card (f : BitVec n → BitVec n) g e (· + 1) hcycle
   let conjugate := e.permCongrHom f
   obtain ⟨middle, hm, hs⟩ := sparse_counter_variable_time conjugate m
-  change middle.size ≤ 1000 * (n + 3) *
-    ((disagreement (e ∘ f ∘ e.symm) (fun x => x + 1)).card + m + 1) at hs
-  rw [hr] at hs
-  let x := fun z : BitString (n + m) => fun i : Fin n => z (Fin.castAdd m i)
-  let bits := fun z : BitString (n + m) => fun j : Fin m => z (Fin.natAdd n j)
-  let encoded := fun z => encode.eval Boolean.interpretation (x z)
-  have henc := Synthesis.circuit (I := Boolean.interpretation) (s := inputs (n + m))
-    encode (fun i z => x z i) (fun _ => ⟨_, rfl⟩)
-  let s1 := inputs (n + m) ∪ wires encoded
-  let args := fun z => Fin.append (encoded z) (bits z)
-  have hargs (i : Fin (n + m)) : (fun z => args z i) ∈ s1 := by
-    induction i using Fin.addCases with
-    | left i => exact Or.inr ⟨i, by simp only [args, Fin.append_left]⟩
-    | right i => exact Or.inl ⟨_, by simp only [args, Fin.append_right]; rfl⟩
-  let mid := fun z => middle.eval Boolean.interpretation (args z)
-  have hmid := Synthesis.circuit (I := Boolean.interpretation) (s := s1)
-    middle (fun i z => args z i) hargs
-  have hdec := Synthesis.circuit (I := Boolean.interpretation) (s := s1 ∪ wires mid)
-    decode (fun i z => mid z i) (fun i => Or.inr ⟨i, rfl⟩)
-  obtain ⟨out, hout, ho⟩ := (henc.trans (hmid.trans hdec)).exists_circuit_outputs
-  have hconj : Function.Semiconj (e : BitVec n → BitVec n) f conjugate := by
-    intro x
-    simp only [conjugate, Equiv.permCongrHom_coe, Equiv.permCongr_apply, Equiv.symm_apply_apply]
-  refine ⟨out, ?_, by lia⟩
-  intro z
+  rw [show (disagreement (conjugate : BitVec n → BitVec n) (· + 1)).card = (disagreement f g).card
+    from disagreement_semiconj_card (f : BitVec n → BitVec n) g e (· + 1) hcycle] at hs
+  let x (z : BitString (n + m)) (i : Fin n) := z (Fin.castAdd m i)
+  let bits (z : BitString (n + m)) (j : Fin m) := z (Fin.natAdd n j)
+  let encoded z := encode.eval Boolean.interpretation (x z)
+  let args z := Fin.append (encoded z) (bits z)
+  let mid z := middle.eval Boolean.interpretation (args z)
+  obtain ⟨out, hout, ho⟩ :=
+    ((Synthesis.circuit (I := Boolean.interpretation) (s := inputs (n + m))
+        encode (fun i z => x z i) (fun _ => ⟨_, rfl⟩)).trans
+      ((Synthesis.circuit (I := Boolean.interpretation) (s := inputs (n + m) ∪ wires encoded)
+          middle (fun i z => args z i) fun i => Fin.addCases
+            (fun i => Or.inr ⟨i, funext fun z => by simp [args]⟩)
+            (fun i => Or.inl ⟨Fin.natAdd n i, funext fun z => by simp [args, bits]⟩) i).trans
+        (Synthesis.circuit (I := Boolean.interpretation)
+          (s := (inputs (n + m) ∪ wires encoded) ∪ wires mid) decode (fun i z => mid z i)
+          (fun i => Or.inr ⟨i, rfl⟩)))).exists_circuit_outputs
+  refine ⟨out, fun z => ?_, by lia⟩
+  have hmid_eval : mid z = fun i =>
+      ((conjugate : BitVec n → BitVec n)^[(BitString.equivBitVec (bits z)).toNat]
+        (e (BitString.equivBitVec (x z)))).getLsbD i.val := by
+    simpa only [mid, args, encoded, Fin.append_left, Fin.append_right, he (x z),
+      BitString.equivBitVec_getLsbD] using hm (args z)
   rw [hout z]
   change decode.eval Boolean.interpretation (mid z) = _
-  rw [hd (mid z)]
-  dsimp only [mid]
-  rw [hm (args z)]
-  simp only [args, Fin.append_left, Fin.append_right, BitString.equivBitVec_getLsbD]
-  change (fun i : Fin n => (e.symm (conjugate^[(BitString.equivBitVec (bits z)).toNat]
-    (BitString.equivBitVec (encode.eval Boolean.interpretation (x z))))).getLsbD i.val) = _
-  rw [he (x z), BitString.equivBitVec_getLsbD,
-    ← hconj.iterate_right ((BitString.equivBitVec (bits z)).toNat) (BitString.equivBitVec (x z)),
-    Equiv.symm_apply_apply]
+  rw [hd (mid z), hmid_eval]
+  dsimp only
+  rw [BitString.equivBitVec_getLsbD,
+    ← (show Function.Semiconj (e : BitVec n → BitVec n) f conjugate from
+      fun v => by simp [conjugate]).iterate_right _ _, Equiv.symm_apply_apply]
 
 end Cslib.Circuits.Boolean.Iteration
 

@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.LogSpace
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -78,29 +76,20 @@ private theorem code_negLayer (N : ℕ) :
     (negLayer N).code =
       (List.ofFn fun i : Fin N => (Op.not, [i.val]),
         (List.ofFn fun i : Fin N => i.val) ++ (List.ofFn fun i : Fin N => N + i.val)) := by
-  have hs : Circuit.shiftCodeWire N 0 = id := funext fun w => by
-    simp [Circuit.shiftCodeWire]
   rw [negLayer, Circuit.code_append, Circuit.code_wiring, Circuit.code_pi_oneGate]
-  simp only [Circuit.appendCode, hs, List.nil_append, List.map_id, List.map_ofFn,
-    Function.comp_def, id_eq, List.length_nil]
-  rfl
+  simp [Circuit.appendCode, Circuit.shiftCodeWire, Function.comp_def]
 
 private theorem compCodeWire_negLayer (N w : ℕ) :
     Circuit.compCodeWire N (negLayer N).code w = w := by
   rw [Circuit.compCodeWire, code_negLayer]
   simp only [List.length_append, List.length_ofFn]
-  by_cases h1 : w < N
-  · rw [ite_eq_left (by omega : w < N + N), List.getD_eq_getElem?_getD,
-      List.getElem?_append_left (by simp [h1]), List.getElem?_ofFn, dite_eq_left h1]
-    rfl
-  · by_cases h2 : w < N + N
-    · rw [ite_eq_left h2, List.getD_eq_getElem?_getD,
-        List.getElem?_append_right (by simp; omega), List.length_ofFn, List.getElem?_ofFn,
-        dite_eq_left (by omega)]
-      change N + (w - N) = w
-      omega
-    · rw [ite_eq_right h2]
-      omega
+  split_ifs with h2
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [h2]), Option.getD_some]
+    by_cases h1 : w < N
+    · simp [List.getElem_append_left, h1]
+    · rw [List.getElem_append_right (by simpa using Nat.le_of_not_lt h1)]
+      simp [show N + (w - N) = w by omega]
+  · omega
 
 /-- One clause gate on `N + N` literal wires (inputs followed by their negations). -/
 private def clauseGate {N : ℕ} (act : Bool) (l : List (Fin N × Bool)) :
@@ -121,15 +110,13 @@ private def clauseGate {N : ℕ} (act : Bool) (l : List (Fin N × Bool)) :
 private theorem code_clauseGate {N : ℕ} (act : Bool) (l : List (Fin N × Bool)) :
     (clauseGate act l).code = ([dnfClauseRow act l], [N + N]) := by
   cases act with
-  | false =>
-    simp [clauseGate, dnfClauseRow, Circuit.code_oneGate]
+  | false => simp [clauseGate, dnfClauseRow, Circuit.code_oneGate]
   | true =>
     simp only [clauseGate, dnfClauseRow, ↓reduceIte, Circuit.code_oneGate, Prod.mk.injEq,
       List.cons.injEq, and_true, true_and]
-    refine List.ext_getElem (by simp) fun k hk₁ hk₂ => ?_
-    have hk : k < l.length := by simpa using hk₂
+    refine List.ext_getElem (by simp) fun k _ hk₂ => ?_
     simp only [List.getElem_ofFn, List.getElem_map]
-    cases (l[k]'hk).2 <;> simp [Nat.add_comm]
+    cases (l[k]'(by simpa using hk₂)).2 <;> simp [Nat.add_comm]
 
 /-- Depth-3 unbounded-fan-in DNF circuit with `M` clauses on `N` Boolean inputs. -/
 def dnfCircuit (M : ℕ) (active : Fin M → ℕ → Bool)
@@ -148,20 +135,12 @@ theorem eval_dnfCircuit_eq_true_iff (M : ℕ) (active : Fin M → ℕ → Bool)
   | false => simp [clauseGate]
   | true =>
     simp only [clauseGate, ↓reduceIte, Circuit.eval_oneGate, interpretation_and,
-      decide_eq_true_eq, true_and]
-    refine ⟨fun h p hp => ?_, fun h k => ?_⟩
-    · obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hp
-      have hk' := h ⟨k, hk⟩
-      cases hb : ((lits j N)[k]'hk).2 <;>
-        simp only [Fin.getElem_fin, hb, Bool.false_eq_true, ↓reduceIte,
-          eval_negLayer_left, eval_negLayer_right, Bool.not_eq_true'] at hk' <;>
-        exact hk'
-    · have hk := h (lits j N)[k.val] (List.getElem_mem k.isLt)
-      cases hb : (lits j N)[k.val].2
-      · simp only [Bool.false_eq_true, ↓reduceIte, eval_negLayer_right]
-        simp [hk, hb]
-      · simp only [↓reduceIte, eval_negLayer_left]
-        exact hk.trans hb
+      decide_eq_true_eq, true_and, List.forall_mem_iff_forall_getElem, Fin.forall_iff]
+    refine forall_congr' fun k => forall_congr' fun hk => ?_
+    cases (lits j N)[k].2
+    · simp only [Fin.getElem_fin, Bool.false_eq_true, ↓reduceIte, eval_negLayer_right,
+        Bool.not_eq_true']
+    · simp only [Fin.getElem_fin, ↓reduceIte, eval_negLayer_left]
 
 /-- Every `dnfCircuit` has depth at most `3`. -/
 theorem depth_dnfCircuit_le (M : ℕ) (active : Fin M → ℕ → Bool)
@@ -177,27 +156,17 @@ theorem code_dnfCircuit (M : ℕ) (active : Fin M → ℕ → Bool)
           (List.ofFn fun j : Fin M => dnfClauseRow (active j N) (lits j N))) ++
           [(Op.or M, List.ofFn fun j : Fin M => N + N + j.val)],
         [N + N + M]) := by
-  rw [dnfCircuit, Circuit.code_comp, Circuit.compCode]
-  have hid : Circuit.compCodeWire N (negLayer N).code = id := funext (compCodeWire_negLayer N)
-  rw [hid, Circuit.code_comp, Circuit.compCode, Circuit.code_oneGate,
+  rw [dnfCircuit, Circuit.code_comp, Circuit.compCode,
+    show Circuit.compCodeWire N (negLayer N).code = id from funext (compCodeWire_negLayer N),
+    Circuit.code_comp, Circuit.compCode, Circuit.code_oneGate,
     Circuit.code_pi_singleton _ (fun j => dnfClauseRow (active j N) (lits j N))
       (fun j => code_clauseGate _ _), code_negLayer]
-  have hcw (j : Fin M) :
-      Circuit.compCodeWire (N + N)
-        (List.ofFn fun j : Fin M => dnfClauseRow (active j N) (lits j N),
-          (List.range M).map (N + N + ·)) j.val = N + N + j.val := by
-    simp [Circuit.compCodeWire, List.getD_eq_getElem?_getD, j.isLt]
-  have hcwM :
-      Circuit.compCodeWire (N + N)
-        (List.ofFn fun j : Fin M => dnfClauseRow (active j N) (lits j N),
-          (List.range M).map (N + N + ·)) M = N + N + M := by
-    simp [Circuit.compCodeWire]
-  simp only [List.map_id, List.map_cons, List.map_nil, List.map_ofFn, Function.comp_def,
-    List.append_assoc, Prod.mk.injEq, List.cons.injEq, and_true]
-  refine ⟨?_, hcwM⟩
-  simp only [List.map_id', List.map_append, List.map_cons, List.map_nil,
-    List.append_cancel_left_eq, List.cons.injEq, Prod.mk.injEq, true_and, and_true]
-  exact congrArg List.ofFn (funext hcw)
+  simp only [List.map_id, List.map_append, List.map_cons, List.map_nil,
+    List.map_ofFn, Function.comp_def, List.append_assoc, Prod.mk.injEq, List.cons.injEq,
+    List.append_cancel_left_eq, true_and, and_true]
+  exact ⟨congrArg List.ofFn (funext fun j => by
+    simp [Circuit.compCodeWire, List.getD_eq_getElem?_getD, j.isLt]),
+    by simp [Circuit.compCodeWire]⟩
 
 end Unbounded
 
@@ -206,30 +175,36 @@ theorem computableInLogSpace_listOfFn {β : Type} {enc : β ↪ List Bool} :
     ∀ {k : ℕ} (f : Fin k → ℕ → β),
       (∀ i : Fin k, ComputableInLogSpace (f i) encUnary enc) →
       ComputableInLogSpace (fun n => List.ofFn fun i : Fin k => f i n) encUnary (encList enc)
-  | 0, _, _ => by
-    have hconst : ComputableInLogSpace (fun _ : ℕ => ([] : List β)) encUnary (encList enc) :=
-      ComputableInLogSpace.const ([] : List β)
-    simpa only [List.ofFn_zero] using hconst
+  | 0, _, _ => (ComputableInLogSpace.const []).congr_fun fun _ => rfl
   | _ + 1, f, hf =>
     (ComputableInLogSpace.listCons (hf 0)
       (computableInLogSpace_listOfFn (fun i => f i.succ) fun i => hf i.succ)).congr_fun
       fun _ => List.ofFn_succ
 
-private theorem computableInLogSpace_dnfOrRow (M : ℕ → ℕ)
-    (hM : ComputableInLogSpace M encUnary encUnary) :
-    ComputableInLogSpace
-      (fun N => [(Unbounded.Op.or (M N), List.ofFn fun j : Fin (M N) => N + N + j.val)])
-      encUnary (encList (Circuit.encGate Unbounded.encOp)) := by
-  have horWires : ComputableInLogSpace (fun N => List.ofFn fun j : Fin (M N) => N + N + j.val)
-      encUnary (encList encNat) :=
-    (ComputableInLogSpace.map_range hM (ComputableInLogSpace.unaryToBinary (by
-      have h : ComputableInLogSpace (fun p : ℕ × ℕ => p.1 + p.1 + p.2)
-          (encProd encUnary encUnary) encUnary := by logspace
-      exact h))).congr_fun fun _ => by rw [List.map_range_eq_ofFn]
-  have horOp : ComputableInLogSpace (fun N => Unbounded.Op.or (M N)) encUnary Unbounded.encOp :=
-    (show ComputableInLogSpace (fun N : ℕ => 2 * M N + 2) encUnary encUnary by logspace).congr
-      fun _ => rfl
-  exact ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.pair horOp horWires)
+private theorem isLogspaceUniform_dnfCircuit (M : ℕ → ℕ)
+    (act : (N : ℕ) → Fin (M N) → ℕ → Bool)
+    (lits : (N : ℕ) → Fin (M N) → (N' : ℕ) → List (Fin N' × Bool))
+    (hM : ComputableInLogSpace M encUnary encUnary)
+    (hclauses : ComputableInLogSpace
+      (fun N => List.ofFn fun j : Fin (M N) => Unbounded.dnfClauseRow (act N j N) (lits N j N))
+      encUnary (encList (Circuit.encGate Unbounded.encOp))) :
+    Circuit.IsLogspaceUniform Unbounded.encOp
+      fun N => Unbounded.dnfCircuit (M N) (act N) (lits N) N :=
+  (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
+    (ComputableInLogSpace.pair
+      (ComputableInLogSpace.listAppend
+        (ComputableInLogSpace.listAppend Unbounded.computableInLogSpace_inputNegations hclauses)
+        (ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.pair
+          ((by logspace : ComputableInLogSpace (fun N : ℕ => 2 * M N + 2) encUnary encUnary).congr
+            (g := fun N => Unbounded.Op.or (M N)) (encOut := Unbounded.encOp) fun _ => rfl)
+          ((ComputableInLogSpace.map_range hM (ComputableInLogSpace.unaryToBinary
+            (by logspace : ComputableInLogSpace (fun p : ℕ × ℕ => p.1 + p.1 + p.2)
+              (encProd encUnary encUnary) encUnary))).congr_fun fun _ => by
+            rw [List.map_range_eq_ofFn]))))
+      (ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary
+        (by logspace : ComputableInLogSpace (fun N : ℕ => N + N + M N) encUnary encUnary))))).congr
+    fun N => by
+      simp only [Circuit.encCircuit_apply, Unbounded.code_dnfCircuit, Function.comp_apply]
 
 /-- **Logspace-uniform `AC⁰` membership via fixed-clause DNF**: any language whose length-`N`
 slices match a finite-indexed `Unbounded.dnfCircuit` with logspace-computable clause rows
@@ -247,24 +222,14 @@ theorem mem_LogspaceUniformAC_zero_of_dnf {ι : Type} [Finite ι] (L : Language 
   let e : ι ≃ Fin M := Fintype.equivFin ι
   let act' (j : Fin M) := active (e.symm j)
   let lits' (j : Fin M) := lits (e.symm j)
-  have hclauses := computableInLogSpace_listOfFn _ fun j => hcode (e.symm j)
-  have hout : ComputableInLogSpace (fun N => [N + N + M]) encUnary (encList encNat) :=
-    ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary (by
-      have h : ComputableInLogSpace (fun N : ℕ => N + N + M) encUnary encUnary := by logspace
-      exact h))
-  have hunif : Circuit.IsLogspaceUniform Unbounded.encOp (Unbounded.dnfCircuit M act' lits') :=
-    (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
-      (ComputableInLogSpace.pair
-        (ComputableInLogSpace.listAppend
-          (ComputableInLogSpace.listAppend Unbounded.computableInLogSpace_inputNegations hclauses)
-          (computableInLogSpace_dnfOrRow (fun _ => M) (ComputableInLogSpace.const M)))
-        hout)).congr fun N => by rw [Circuit.encCircuit_apply, Unbounded.code_dnfCircuit]
-  refine ⟨Unbounded.dnfCircuit M act' lits', hunif, 3, fun N => ⟨?_, ?_⟩⟩
-  · refine Circuit.computes_single_iff.mpr fun x => ?_
-    rw [Bool.eq_iff_iff, Unbounded.eval_dnfCircuit_eq_true_iff, Language.slice_eq_true_iff,
-      ← heval N x]
-    exact ⟨fun ⟨j, h⟩ => ⟨e.symm j, h⟩, fun ⟨j, h⟩ => ⟨e j, by simpa [act', lits'] using h⟩⟩
-  · simpa using Unbounded.depth_dnfCircuit_le M act' lits' N
+  refine ⟨Unbounded.dnfCircuit M act' lits',
+    isLogspaceUniform_dnfCircuit (fun _ => M) (fun _ => act') (fun _ => lits')
+      (ComputableInLogSpace.const M) (computableInLogSpace_listOfFn _ fun j => hcode (e.symm j)),
+    3, fun N => ⟨Circuit.computes_single_iff.mpr fun x => ?_,
+      by simpa using Unbounded.depth_dnfCircuit_le M act' lits' N⟩⟩
+  rw [Bool.eq_iff_iff, Unbounded.eval_dnfCircuit_eq_true_iff, Language.slice_eq_true_iff,
+    ← heval N x]
+  exact ⟨fun ⟨j, h⟩ => ⟨e.symm j, h⟩, fun ⟨j, h⟩ => ⟨e j, by simpa [act', lits'] using h⟩⟩
 
 /-- **Logspace-uniform `AC⁰` membership via input-length-dependent DNF**: generalization of
 `mem_LogspaceUniformAC_zero_of_dnf` where the clause count `M N` grows logspace-computably
@@ -281,51 +246,24 @@ theorem mem_LogspaceUniformAC_zero_of_dnf_range (L : Language Bool) (M : ℕ →
   let act' (N : ℕ) (j : Fin (M N)) (_ : ℕ) : Bool := active N j.val
   let lits' (N : ℕ) (j : Fin (M N)) (N' : ℕ) : List (Fin N' × Bool) :=
     if h : N' = N then (lits N j.val).map fun p => (Fin.cast h.symm p.1, p.2) else []
-  let C (N : ℕ) : Circuit Unbounded.signature N 1 :=
-    Unbounded.dnfCircuit (M N) (act' N) (lits' N) N
-  have hclauses : ComputableInLogSpace
-      (fun N => List.ofFn fun j : Fin (M N) =>
-        Unbounded.dnfClauseRow (act' N j N) (lits' N j N))
-      encUnary (encList (Circuit.encGate Unbounded.encOp)) :=
-    (ComputableInLogSpace.map_range hM hcode).congr_fun fun N => by
-      simp [List.map_range_eq_ofFn, act', lits']
-  have hout : ComputableInLogSpace (fun N => [N + N + M N]) encUnary (encList encNat) :=
-    ComputableInLogSpace.listSingleton.comp (ComputableInLogSpace.unaryToBinary (by
-      have h : ComputableInLogSpace (fun N : ℕ => N + N + M N) encUnary encUnary := by logspace
-      exact h))
-  have hunif : Circuit.IsLogspaceUniform Unbounded.encOp C :=
-    (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
-      (ComputableInLogSpace.pair
-        (ComputableInLogSpace.listAppend
-          (ComputableInLogSpace.listAppend Unbounded.computableInLogSpace_inputNegations hclauses)
-          (computableInLogSpace_dnfOrRow M hM))
-        hout)).congr fun N => by rw [Circuit.encCircuit_apply, Unbounded.code_dnfCircuit]
-  refine ⟨C, hunif, 3, fun N => ⟨?_, ?_⟩⟩
-  · refine Circuit.computes_single_iff.mpr fun x => ?_
-    rw [Bool.eq_iff_iff, Unbounded.eval_dnfCircuit_eq_true_iff, Language.slice_eq_true_iff,
-      ← heval N x]
-    constructor
-    · rintro ⟨j, hj, hall⟩
-      refine ⟨j.val, j.isLt, hj, fun p hp => ?_⟩
-      exact hall (Fin.cast rfl p.1, p.2) (by
-        simp only [lits', ↓reduceDIte, List.mem_map]
-        exact ⟨p, hp, rfl⟩)
-    · rintro ⟨j, hj, hact, hall⟩
-      refine ⟨⟨j, hj⟩, hact, fun p hp => ?_⟩
-      simp only [lits', ↓reduceDIte, List.mem_map] at hp
-      obtain ⟨q, hq, hpeq⟩ := hp
-      rw [← hpeq]
-      exact hall q hq
-  · simpa using Unbounded.depth_dnfCircuit_le (M N) (act' N) (lits' N) N
+  refine ⟨fun N => Unbounded.dnfCircuit (M N) (act' N) (lits' N) N,
+    isLogspaceUniform_dnfCircuit M act' lits' hM
+      ((ComputableInLogSpace.map_range hM hcode).congr_fun fun N => by
+        simp [List.map_range_eq_ofFn, act', lits']),
+    3, fun N => ⟨Circuit.computes_single_iff.mpr fun x => ?_,
+      by simpa using Unbounded.depth_dnfCircuit_le (M N) (act' N) (lits' N) N⟩⟩
+  rw [Bool.eq_iff_iff, Unbounded.eval_dnfCircuit_eq_true_iff, Language.slice_eq_true_iff,
+    ← heval N x]
+  exact ⟨fun ⟨j, h⟩ => ⟨j.val, j.isLt, by simpa [act', lits'] using h⟩,
+    fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by simpa [act', lits'] using h⟩⟩
 
 /-! ### Prefix-bounded query languages over `encProd encUnary` -/
 
-private theorem delimit_encUnary (j : ℕ) :
-    delimit (encUnary j) = List.replicate (2 * j) true ++ [false] := by
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    rw [encUnary_apply, List.replicate_succ, delimit_cons, ← encUnary_apply, ih,
+private theorem delimit_encUnary :
+    ∀ j : ℕ, delimit (encUnary j) = List.replicate (2 * j) true ++ [false]
+  | 0 => rfl
+  | j + 1 => by
+    rw [encUnary_apply, List.replicate_succ, delimit_cons, ← encUnary_apply, delimit_encUnary j,
       show 2 * (j + 1) = (2 * j + 1) + 1 by omega, List.replicate_succ, List.replicate_succ]
     rfl
 
@@ -336,42 +274,22 @@ theorem ofFn_eq_encProd_encUnary_encBits_iff {N : ℕ} (x : BitString N) (j : �
       ∃ hlen : 2 * j < N, (∀ r : Fin N, r.val < 2 * j → x r = true) ∧
         x ⟨2 * j, hlen⟩ = false ∧ w = (List.ofFn x).drop (2 * j + 1) := by
   rw [encProd_apply, encBits_apply, delimit_encUnary]
-  constructor
-  · intro heq
-    have hlen : 2 * j < N := by
-      have := congrArg List.length heq
-      simp only [List.length_ofFn, List.length_append, List.length_replicate,
-        List.length_singleton] at this
-      omega
-    refine ⟨hlen, fun r hr => ?_, ?_, ?_⟩
-    · have hg := congrArg (fun l : List Bool => l[r.val]?) heq
-      rw [List.getElem?_ofFn, dite_eq_left r.isLt, List.append_assoc,
-        List.getElem?_append_left (by simp [hr])] at hg
-      simpa [hr] using hg
-    · have hg := congrArg (fun l : List Bool => l[2 * j]?) heq
-      rw [List.getElem?_ofFn, dite_eq_left hlen, List.append_assoc,
-        List.getElem?_append_right (by simp)] at hg
-      simpa using hg
-    · have hd := congrArg (List.drop (2 * j + 1)) heq
-      have hnil : (List.replicate (2 * j) true ++ [false]).drop (2 * j + 1) = [] :=
-        List.drop_eq_nil_of_le (by simp)
-      rw [List.drop_append, hnil] at hd
-      simpa using hd.symm
-  · rintro ⟨hlen, hones, hzero, rfl⟩
-    rw [List.append_assoc, List.singleton_append]
-    refine List.ext_getElem (by simp; omega) fun r hr₁ hr₂ => ?_
-    simp only [List.length_ofFn] at hr₁
-    by_cases hlt : r < 2 * j
-    · rw [List.getElem_ofFn, List.getElem_append_left (by simpa using hlt)]
-      simpa using hones ⟨r, hr₁⟩ hlt
-    · by_cases heq : r = 2 * j
-      · subst heq
-        rw [List.getElem_ofFn, List.getElem_append_right (by simp)]
-        simpa using hzero
-      · have hge : 2 * j ≤ r := by omega
-        have hpos : r - 2 * j = (r - (2 * j + 1)) + 1 := by omega
-        have hadd : 2 * j + 1 + (r - (2 * j + 1)) = r := by omega
-        simp [List.getElem_append_right, hge, hpos, hadd]
+  refine ⟨fun heq => ?_, fun ⟨hlen, hones, hzero, hweq⟩ => ?_⟩
+  · have hN : N = 2 * j + (w.length + 1) := by simpa [Nat.add_assoc] using congrArg List.length heq
+    refine ⟨by omega, fun r hr => ?_, ?_, by simp [heq, List.drop_append]⟩
+    · simpa [heq, List.append_assoc, List.getElem_append_left, hr] using
+        (List.getElem_ofFn (f := x) (i := r.val) (by simp [r.isLt])).symm
+    · simpa [heq, List.append_assoc, List.getElem_append_right] using
+        (List.getElem_ofFn (f := x) (i := 2 * j) (by simp [show 2 * j < N by omega])).symm
+  · subst hweq
+    conv_lhs => rw [← List.take_append_drop (2 * j + 1) (List.ofFn x)]
+    congr 1
+    refine List.ext_getElem (by simp [Nat.min_eq_left (show 2 * j + 1 ≤ N by omega)])
+      fun r _ hr₂ => ?_
+    simp only [List.getElem_take, List.getElem_ofFn]
+    rcases lt_or_eq_of_le (Nat.le_of_lt_succ (by simpa using hr₂)) with hlt | rfl
+    · simpa [List.getElem_append_left, hlt] using hones ⟨r, by omega⟩ hlt
+    · simpa [List.getElem_append_right] using hzero
 
 /-- Logspace computability of a fixed-length DNF clause row whose activation predicate is
 logspace-computable and whose literals are fixed signs on the first `L` input wires. -/
@@ -383,25 +301,18 @@ theorem computableInLogSpace_fixedDNFClause (L : ℕ) (cond : ℕ → Bool)
         (lits N).map (fun p => if p.2 then p.1.val else N + p.1.val) =
           List.ofFn fun r : Fin L => if sign r then r.val else N + r.val) :
     ComputableInLogSpace (fun N => Unbounded.dnfClauseRow (cond N) (lits N))
-      encUnary (Circuit.encGate Unbounded.encOp) := by
-  have hwires : ComputableInLogSpace
-      (fun N : ℕ => List.ofFn fun r : Fin L => if sign r then r.val else N + r.val)
-      encUnary (encList encNat) :=
-    computableInLogSpace_listOfFn _ fun r => by
-      cases sign r
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ComputableInLogSpace.unaryToBinary (by
-          have h : ComputableInLogSpace (fun N : ℕ => N + r.val) encUnary encUnary := by logspace
-          exact h)
-      · simpa using ComputableInLogSpace.const r.val
-  refine (ComputableInLogSpace.ite hcond
-    (ComputableInLogSpace.pair (ComputableInLogSpace.const (Unbounded.Op.and L)) hwires)
-    (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun N => ?_
-  cases hc : cond N with
-  | false => simp [Unbounded.dnfClauseRow]
-  | true =>
-    obtain ⟨hlen, hmap⟩ := hlits N hc
-    simp [Unbounded.dnfClauseRow, hlen, hmap]
+      encUnary (Circuit.encGate Unbounded.encOp) :=
+  (ComputableInLogSpace.ite hcond
+    (ComputableInLogSpace.pair (ComputableInLogSpace.const (Unbounded.Op.and L))
+      (computableInLogSpace_listOfFn (fun r N => if sign r then r.val else N + r.val) fun r => by
+        cases sign r
+        · simpa using ComputableInLogSpace.unaryToBinary
+            (by logspace : ComputableInLogSpace (fun N : ℕ => N + r.val) encUnary encUnary)
+        · simpa using ComputableInLogSpace.const r.val))
+    (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun N => by
+      cases hc : cond N with
+      | false => simp [Unbounded.dnfClauseRow]
+      | true => simp [Unbounded.dnfClauseRow, hlits N hc]
 
 private def prefixBitsLen (j : ℕ) (ob : Option Bool) : ℕ :=
   if ob.isSome then 2 * j + 2 else 2 * j + 1
@@ -429,94 +340,81 @@ theorem mem_LogspaceUniformAC_zero_prefixBits (M : ℕ) (P : Fin M → Option Bo
       prefixBitsLen j.val ob ≤ N := by
     cases ob <;> simp [prefixBitsAct, prefixBitsLen] at hc ⊢ <;> omega
   refine mem_LogspaceUniformAC_zero_of_dnf (ι := Fin M × Option Bool) _ (prefixBitsAct P)
-    prefixBitsLits (fun ⟨j, ob⟩ => ?_) (fun N x => ?_)
-  · refine computableInLogSpace_fixedDNFClause (prefixBitsLen j.val ob) (prefixBitsAct P (j, ob))
+    prefixBitsLits (fun ⟨j, ob⟩ => computableInLogSpace_fixedDNFClause (prefixBitsLen j.val ob)
+      (prefixBitsAct P (j, ob))
       ((ComputableInLogSpace.bool_and (ComputableInLogSpace.const (P j ob)) (by
         cases ob <;> dsimp [Option.isSome] <;> logspace)).congr_fun fun _ => rfl)
-      (fun r => prefixBitsSign j.val ob r.val) (prefixBitsLits (j, ob)) fun N hc => ?_
-    simp only [prefixBitsLits, hact_le j ob N hc, ↓reduceDIte, List.length_ofFn, List.map_ofFn,
-      true_and]
-    exact congrArg List.ofFn (funext fun _ => by simp)
-  · constructor
-    · rintro ⟨⟨j, ob⟩, hc, hall⟩
-      have hle := hact_le j ob N hc
-      have h2j : 2 * j.val < prefixBitsLen j.val ob := by cases ob <;> simp [prefixBitsLen]
-      simp only [prefixBitsLits, hle, ↓reduceDIte, List.mem_ofFn, forall_exists_index,
-        forall_apply_eq_imp_iff] at hall
-      refine ⟨j, (List.ofFn x).drop (2 * j.val + 1),
-        (ofFn_eq_encProd_encUnary_encBits_iff x j.val _).mpr
-          ⟨by omega, fun r hr => by simpa [prefixBitsSign, hr] using hall ⟨r.val, by omega⟩,
-           by simpa [prefixBitsSign] using hall ⟨2 * j.val, h2j⟩, rfl⟩, ?_⟩
-      rw [List.head?_drop, List.getElem?_ofFn]
-      cases ob with
-      | none =>
-        simp only [prefixBitsAct, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-          Bool.and_eq_true, decide_eq_true_eq] at hc
-        simpa [show ¬ 2 * j.val + 1 < N by omega] using hc.1
-      | some b =>
-        simp only [prefixBitsAct, Option.isSome_some, ↓reduceIte, Bool.and_eq_true,
-          decide_eq_true_eq] at hc
-        simpa [hc.2, show x ⟨2 * j.val + 1, hc.2⟩ = b by
-          simpa [prefixBitsSign, show ¬ 2 * j.val + 1 < 2 * j.val by omega,
-            show 2 * j.val + 1 ≠ 2 * j.val by omega] using
-            hall ⟨2 * j.val + 1, by simp [prefixBitsLen]⟩] using hc.1
-    · rintro ⟨j, w, hxeq, hP⟩
-      obtain ⟨hlen, hones, hzero, rfl⟩ := (ofFn_eq_encProd_encUnary_encBits_iff x j.val w).mp hxeq
-      rw [List.head?_drop, List.getElem?_ofFn] at hP
-      let ob := if h : 2 * j.val + 1 < N then some (x ⟨2 * j.val + 1, h⟩) else none
-      have hle : prefixBitsLen j.val ob ≤ N := by
-        by_cases h1 : 2 * j.val + 1 < N <;> simp [ob, h1, prefixBitsLen] <;> omega
-      refine ⟨(j, ob), by
-        rw [show prefixBitsAct P (j, ob) N = (P j ob && _) from rfl, hP, Bool.true_and]
-        by_cases h1 : 2 * j.val + 1 < N
-        · simp [ob, h1]
-        · simp [ob, show N = 2 * j.val + 1 by omega], ?_⟩
-      simp only [prefixBitsLits, hle, ↓reduceDIte, List.mem_ofFn, forall_exists_index,
-        forall_apply_eq_imp_iff]
-      intro r
-      by_cases hr1 : r.val < 2 * j.val
-      · simp [prefixBitsSign, hr1, hones ⟨r.val, by omega⟩ hr1]
-      · by_cases hr2 : r.val = 2 * j.val
-        · simp [prefixBitsSign, hr2, hzero]
-        · have h1 : 2 * j.val + 1 < N ∧ r.val = 2 * j.val + 1 := by
-            have := r.isLt
-            by_cases h : 2 * j.val + 1 < N <;> simp [ob, h, prefixBitsLen] at this <;> omega
-          simp [prefixBitsSign, hr1, hr2, ob, h1.1,
-            show (⟨r.val, by omega⟩ : Fin N) = ⟨2 * j.val + 1, h1.1⟩ from Fin.ext h1.2]
+      (fun r => prefixBitsSign j.val ob r.val) (prefixBitsLits (j, ob)) fun N hc => by
+        simp [prefixBitsLits, hact_le j ob N hc, Function.comp_def]) fun N x => ?_
+  change _ ↔ ∃ (j : Fin M) (x' : List Bool),
+    List.ofFn x = encProd encUnary encBits (j.val, x') ∧ P j x'.head? = true
+  simp only [ofFn_eq_encProd_encUnary_encBits_iff, Prod.exists]
+  refine exists_congr fun j => ?_
+  trans ∃ hlen : 2 * j.val < N, (∀ r : Fin N, r.val < 2 * j.val → x r = true) ∧
+      x ⟨2 * j.val, hlen⟩ = false ∧ P j ((List.ofFn x).drop (2 * j.val + 1)).head? = true
+  swap
+  · exact ⟨fun ⟨h, h1, h2, hP⟩ => ⟨_, ⟨h, h1, h2, rfl⟩, hP⟩,
+      fun ⟨_, ⟨h, h1, h2, rfl⟩, hP⟩ => ⟨h, h1, h2, hP⟩⟩
+  have hpref (h2j : 2 * j.val < N) (ob : Option Bool) :
+      (∀ r : Fin (2 * j.val + 1), x ⟨r.val, by omega⟩ = prefixBitsSign j.val ob r.val) ↔
+        (∀ r : Fin N, r.val < 2 * j.val → x r = true) ∧ x ⟨2 * j.val, h2j⟩ = false :=
+    ⟨fun h => ⟨fun r hr => by simpa [prefixBitsSign, hr] using h ⟨r.val, by omega⟩,
+        by simpa [prefixBitsSign] using h ⟨2 * j.val, by omega⟩⟩,
+      fun ⟨h1, h0⟩ r => by
+        rcases lt_or_eq_of_le (Nat.le_of_lt_succ r.isLt) with hlt | hr
+        · simp [prefixBitsSign, hlt, h1 ⟨r.val, by omega⟩ hlt]
+        · simp [prefixBitsSign, hr, h0]⟩
+  simp only [List.head?_drop, List.getElem?_ofFn, Option.exists, prefixBitsAct, prefixBitsLits,
+    prefixBitsLen, Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
+    Bool.and_eq_true, decide_eq_true_eq]
+  rcases lt_trichotomy (2 * j.val + 1) N with hlt | heq | hgt
+  · simp only [show N ≠ 2 * j.val + 1 by omega, and_false, false_and, false_or, hlt, and_true,
+      show 2 * j.val + 2 ≤ N by omega, ↓reduceDIte, List.mem_ofFn, forall_exists_index,
+      forall_apply_eq_imp_iff, Fin.val_cast]
+    refine ⟨fun ⟨b, hP, hall⟩ => ?_, fun ⟨_, h1, h0, hP⟩ =>
+      ⟨x ⟨2 * j.val + 1, hlt⟩, hP, fun r => ?_⟩⟩
+    · obtain ⟨h1, h0⟩ := (hpref (by omega) (some b)).1 fun r => hall r.castSucc
+      have hxb : x ⟨2 * j.val + 1, hlt⟩ = b := by
+        simpa [prefixBitsSign, show ¬ 2 * j.val + 1 < 2 * j.val by omega,
+          show 2 * j.val + 1 ≠ 2 * j.val by omega] using hall (Fin.last _)
+      exact ⟨by omega, h1, h0, hxb ▸ hP⟩
+    · rcases lt_or_eq_of_le (Nat.le_of_lt_succ r.isLt) with hr' | hr'
+      · exact (hpref (by omega) _).2 ⟨h1, h0⟩ ⟨r.val, hr'⟩
+      · simp [prefixBitsSign, hr', show ¬ 2 * j.val + 1 < 2 * j.val by omega]
+  · simp only [show (N = 2 * j.val + 1) ↔ True from iff_true_intro heq.symm, and_true,
+      show ¬ 2 * j.val + 1 < N by omega, and_false, false_and, exists_false, or_false,
+      show 2 * j.val + 1 ≤ N by omega, ↓reduceDIte, List.mem_ofFn, forall_exists_index,
+      forall_apply_eq_imp_iff, Fin.val_cast, hpref (by omega : 2 * j.val < N)]
+    exact ⟨fun ⟨hP, h1, h0⟩ => ⟨by omega, h1, h0, hP⟩, fun ⟨_, h1, h0, hP⟩ => ⟨hP, h1, h0⟩⟩
+  · simp [show ¬ 2 * j.val + 1 < N by omega,
+      show N ≠ 2 * j.val + 1 by omega, show ¬ 2 * j.val < N by omega]
 
 private theorem unaryQuery_dnf_iff (P : ℕ → ℕ → Bool) (N : ℕ) (x : BitString N) :
     (∃ j < N, (P j (N - (2 * j + 1)) && decide (2 * j < N)) = true ∧
       ∀ p ∈ List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j)), x p.1 = p.2) ↔
       ∃ j m : ℕ, List.ofFn x = encProd encUnary encUnary (j, m) ∧ P j m = true := by
-  constructor
-  · rintro ⟨j, _, hc, hall⟩
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff] at hall
-    refine ⟨j, N - (2 * j + 1), (ofFn_eq_encProd_encUnary_encBits_iff x j _).mpr
-      ⟨hc.2, fun r hr => by simpa [show r.val ≠ 2 * j by omega] using hall r,
-       by simpa using hall ⟨2 * j, hc.2⟩, ?_⟩, hc.1⟩
-    refine List.ext_getElem (by simp) fun r _ hr₂ => ?_
-    simpa [encUnary_apply, show 2 * j + 1 + r ≠ 2 * j by omega] using
-      (hall ⟨2 * j + 1 + r, by simp at hr₂; omega⟩).symm
-  · rintro ⟨j, m, hxeq, hP⟩
-    obtain ⟨hlen, hones, hzero, hdrop⟩ :=
-      (ofFn_eq_encProd_encUnary_encBits_iff x j (encUnary m)).mp hxeq
-    have hm : m = N - (2 * j + 1) := by
-      have := congrArg List.length hdrop; simp at this; omega
-    refine ⟨j, by omega, by simp [hP, hlen, ← hm], ?_⟩
-    simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
-    intro r
-    by_cases hlt : r.val < 2 * j
-    · simp [show r.val ≠ 2 * j by omega, hones r hlt]
-    · by_cases heq : r.val = 2 * j
-      · simp [show r = ⟨2 * j, hlen⟩ from Fin.ext heq, hzero]
-      · have hrk : r.val - (2 * j + 1) < m := by
-          have := congrArg List.length hdrop; simp at this; omega
-        have hg := congrArg (fun l : List Bool => l[r.val - (2 * j + 1)]?) hdrop
-        rw [encUnary_apply, List.getElem?_replicate, ite_eq_left hrk, List.getElem?_drop,
-          show 2 * j + 1 + (r.val - (2 * j + 1)) = r.val by omega,
-          List.getElem?_ofFn, dite_eq_left r.isLt, Option.some.injEq] at hg
-        simp [heq, hg.symm]
+  have hrep (j m : ℕ) :
+      encProd encUnary encUnary (j, m) =
+        List.ofFn fun r : Fin (2 * j + 1 + m) => decide (r.val ≠ 2 * j) := by
+    rw [encProd_apply, delimit_encUnary, encUnary_apply, List.append_assoc, List.singleton_append]
+    refine List.ext_getElem (by simp [Nat.add_assoc, Nat.add_comm]) fun r _ _ => ?_
+    rcases lt_trichotomy r (2 * j) with hlt | rfl | hgt
+    · simp [List.getElem_append_left, hlt, Nat.ne_of_lt hlt]
+    · simp [List.getElem_append_right]
+    · rw [List.getElem_append_right (by simpa only [List.length_replicate] using Nat.le_of_lt hgt)]
+      simp only [List.length_replicate, List.getElem_ofFn, ne_eq, Nat.ne_of_gt hgt,
+        not_false_eq_true, decide_true, List.getElem_cons, show r - 2 * j ≠ 0 by omega,
+        ↓reduceDIte, List.getElem_replicate]
+  simp only [hrep, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
+    Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨fun ⟨j, _, ⟨hP, h2j⟩, hall⟩ => ⟨j, N - (2 * j + 1),
+      List.ext_getElem (by simp [show 2 * j + 1 + (N - (2 * j + 1)) = N by omega])
+        fun r hr₁ _ => by simpa using hall ⟨r, by simpa using hr₁⟩, hP⟩,
+    fun ⟨j, m, hxeq, hP⟩ => by
+      have hN : N = 2 * j + 1 + m := by simpa using congrArg List.length hxeq
+      exact ⟨j, by omega, ⟨by simpa [show N - (2 * j + 1) = m by omega] using hP, by omega⟩,
+        fun r => by simpa [List.getElem?_ofFn, r.isLt, show r.val < 2 * j + 1 + m by omega]
+          using congrArg (·[r.val]?) hxeq⟩⟩
 
 /-- Any language of pairs `encProd encUnary encUnary (j, m)` decided by a logspace-computable
 predicate `P j m` on unary inputs belongs to `LogspaceUniformAC 0`. -/
@@ -531,58 +429,44 @@ theorem mem_LogspaceUniformAC_zero_unaryQuery (P : ℕ → ℕ → Bool)
     List.ofFn fun r : Fin N => (r, decide (r.val ≠ 2 * j))
   refine mem_LogspaceUniformAC_zero_of_dnf_range _ id active lits .id ?_
     (fun N x => unaryQuery_dnf_iff P N x)
-  have hsub : ComputableInLogSpace (fun p : ℕ × ℕ => p.1 - (2 * p.2 + 1))
-      (encProd encUnary encUnary) encUnary := by logspace
-  have hp : ComputableInLogSpace (fun p : ℕ × ℕ => P p.2 (p.1 - (2 * p.2 + 1)))
-      (encProd encUnary encUnary) encBool :=
-    hP.comp (ComputableInLogSpace.pair (ComputableInLogSpace.snd encUnary encUnary) hsub)
-  have hlt : ComputableInLogSpace (fun p : ℕ × ℕ => decide (2 * p.2 < p.1))
-      (encProd encUnary encUnary) encBool := by logspace
-  have hcond : ComputableInLogSpace (fun p : ℕ × ℕ => active p.1 p.2)
-      (encProd encUnary encUnary) encBool :=
-    ComputableInLogSpace.bool_and hp hlt
-  have hop : ComputableInLogSpace (fun p : ℕ × ℕ => Unbounded.Op.and p.1)
-      (encProd encUnary encUnary) Unbounded.encOp :=
-    (show ComputableInLogSpace (fun p : ℕ × ℕ => 2 * p.1 + 1)
-        (encProd encUnary encUnary) encUnary by logspace).congr fun _ => rfl
   have hbody : ComputableInLogSpace
       (fun q : (ℕ × ℕ) × ℕ => if decide (q.2 = 2 * q.1.2) then q.1.1 + q.2 else q.2)
       (encProd (encProd encUnary encUnary) encUnary) encNat :=
     ComputableInLogSpace.unaryToBinary (ComputableInLogSpace.ite (by logspace)
       (by logspace) (by logspace))
-  have hwires := ComputableInLogSpace.map_range
-    (ComputableInLogSpace.fst encUnary encUnary) hbody
-  refine (ComputableInLogSpace.ite hcond (ComputableInLogSpace.pair hop hwires)
+  refine (ComputableInLogSpace.ite
+    (show ComputableInLogSpace (fun p : ℕ × ℕ => active p.1 p.2) (encProd encUnary encUnary) encBool
+      from ComputableInLogSpace.bool_and
+        (hP.comp (ComputableInLogSpace.pair (ComputableInLogSpace.snd encUnary encUnary)
+          (by logspace))) (by logspace))
+    (ComputableInLogSpace.pair
+      ((by logspace : ComputableInLogSpace (fun p : ℕ × ℕ => 2 * p.1 + 1)
+        (encProd encUnary encUnary) encUnary).congr (g := fun p => Unbounded.Op.and p.1)
+        (encOut := Unbounded.encOp) fun _ => rfl)
+      (ComputableInLogSpace.map_range (ComputableInLogSpace.fst encUnary encUnary) hbody))
     (ComputableInLogSpace.const (Unbounded.Op.or 0, ([] : List ℕ)))).congr_fun fun p => ?_
-  cases hc : active p.1 p.2 with
-  | false => simp [Unbounded.dnfClauseRow]
+  cases active p.1 p.2 with
+  | false => rfl
   | true =>
-    simp only [Unbounded.dnfClauseRow, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq,
-      true_and]
-    refine List.ext_getElem (by simp) fun r hr₁ hr₂ => ?_
+    simp only [Unbounded.dnfClauseRow, ↓reduceIte, lits, List.length_ofFn, Prod.mk.injEq, true_and]
+    refine List.ext_getElem (by simp) fun r _ _ => ?_
     simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
     by_cases hr : r = 2 * p.2 <;> simp [hr]
 
-private theorem computableInLogSpace_finLookup (M : ℕ) (P : Fin M → Bool) :
-    ComputableInLogSpace (fun j : ℕ => if h : j < M then P ⟨j, h⟩ else false)
-      encUnary encBool := by
-  induction M with
-  | zero =>
-    exact (ComputableInLogSpace.const false :
-      ComputableInLogSpace (fun _ : ℕ => false) encUnary encBool).congr_fun fun j => by
-        simp
-  | succ M ih =>
-    have hstep := ComputableInLogSpace.ite
+private theorem computableInLogSpace_finLookup :
+    ∀ (M : ℕ) (P : Fin M → Bool),
+      ComputableInLogSpace (fun j : ℕ => if h : j < M then P ⟨j, h⟩ else false)
+        encUnary encBool
+  | 0, _ => (ComputableInLogSpace.const false).congr_fun fun _ => by simp
+  | M + 1, P =>
+    (ComputableInLogSpace.ite
       (by logspace : ComputableInLogSpace (fun j : ℕ => decide (j = M)) encUnary encBool)
       (ComputableInLogSpace.const (P (Fin.last M)))
-      (ih fun i => P i.castSucc)
-    refine hstep.congr_fun fun j => ?_
-    by_cases hjm : j = M
-    · subst hjm
-      simp [Fin.last]
-    · by_cases hjlt : j < M
-      · simp [hjm, hjlt, Nat.lt_succ_of_lt hjlt]
-      · simp [hjm, hjlt, show ¬ j < M + 1 by omega]
+      (computableInLogSpace_finLookup M fun i => P i.castSucc)).congr_fun fun j => by
+        rcases lt_trichotomy j M with hlt | rfl | hgt
+        · simp [Nat.ne_of_lt hlt, hlt, Nat.lt_succ_of_lt hlt]
+        · simp [Fin.last]
+        · simp [Nat.ne_of_gt hgt, show ¬ j < M by omega, show ¬ j < M + 1 by omega]
 
 /-- Any language of pairs `encProd encUnary encUnary (j, k)` constrained by a bounded index `j < M`
 belongs to `LogspaceUniformAC 0`. -/
@@ -591,21 +475,13 @@ theorem mem_LogspaceUniformAC_zero_prefixUnary (M : ℕ) (P : Fin M → Bool) :
       w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) ∈
       LogspaceUniformAC 0 := by
   let Q : ℕ → ℕ → Bool := fun j _ => if h : j < M then P ⟨j, h⟩ else false
-  have hQ : ComputableInLogSpace (fun p : ℕ × ℕ => Q p.1 p.2)
-      (encProd encUnary encUnary) encBool :=
-    (computableInLogSpace_finLookup M P).comp (ComputableInLogSpace.fst encUnary encUnary)
-  have hlang : ({w : List Bool | ∃ (j : Fin M) (k : ℕ),
-      w = encProd encUnary encUnary (j.val, k) ∧ P j = true} : Language Bool) =
-      {w : List Bool | ∃ (j m : ℕ), w = encProd encUnary encUnary (j, m) ∧ Q j m = true} := by
-    ext w
-    constructor
-    · rintro ⟨j, k, hw, hP⟩
-      exact ⟨j.val, k, hw, by simp [Q, j.isLt, hP]⟩
-    · rintro ⟨j, m, hw, hQ'⟩
-      by_cases hj : j < M
-      · exact ⟨⟨j, hj⟩, m, hw, by simpa [Q, hj] using hQ'⟩
-      · simp [Q, hj] at hQ'
-  rw [hlang]
-  exact mem_LogspaceUniformAC_zero_unaryQuery Q hQ
+  convert mem_LogspaceUniformAC_zero_unaryQuery Q
+    ((computableInLogSpace_finLookup M P).comp (ComputableInLogSpace.fst encUnary encUnary)) using 1
+  exact Set.ext fun _ =>
+    ⟨fun ⟨j, k, hw, hP⟩ => ⟨j.val, k, hw, by simp [Q, j.isLt, hP]⟩,
+      fun ⟨j, m, hw, hQ⟩ => by
+        dsimp only [Q] at hQ
+        split_ifs at hQ with hj
+        exact ⟨⟨j, hj⟩, m, hw, hQ⟩⟩
 
 end Cslib.Circuits.Boolean
