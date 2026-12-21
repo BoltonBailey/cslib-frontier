@@ -76,20 +76,13 @@ theorem abs_measureReal_pi_gaussianMixture_cyclic_sub_le [NeZero d] (π : Measur
     |(Measure.pi fun _ : Fin N => gaussianMixture π (fun τ k => s₀ (k - τ)) v).real A -
         (Measure.pi fun _ : Fin N => gaussianMixture π (fun τ k => s₁ (k - τ)) v).real A| ≤
       √(1 - Real.exp (-(N * (∑ k, (s₀ k - s₁ k) ^ 2) / (4 * σsq)))) := by
-  have hS : 0 ≤ ∑ k, (s₀ k - s₁ k) ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
+  have hS : 0 ≤ ∑ k, (s₀ k - s₁ k) ^ 2 := by positivity
   have h := abs_measureReal_pi_gaussianMixture_sub_le_of_diag π
     (M₀ := fun _ τ k => s₀ (k - τ)) (M₁ := fun _ τ k => s₁ (k - τ))
     (a := √(∑ k, (s₀ k - s₁ k) ^ 2)) hσ hv (fun _ τ => by
       rw [Real.sq_sqrt hS]
       exact ((Equiv.subRight τ).sum_comp fun k => (s₀ k - s₁ k) ^ 2).le) hA
   rwa [Real.sq_sqrt hS] at h
-
-/-- Under the uniform law on `n + 1` shifts, each has probability `1 / (n + 1)`. -/
-private theorem uniformOn_real_singleton (n : ℕ) (t : Fin (n + 1)) :
-    (uniformOn (Set.univ : Set (Fin (n + 1)))).real {t} = 1 / (n + 1) := by
-  rw [measureReal_def, uniformOn_univ, Measure.count_singleton]
-  simp only [Fintype.card_fin, one_div, ENNReal.toReal_inv]
-  rw [ENNReal.toReal_natCast, Nat.cast_add_one]
 
 /-- **Shifted copies that coincide for consecutive shifts.** Let the shift be uniform on `n + 1`
 positions, and let the component means satisfy `M₁ j u = M₀ j (u + 1)` for every shift `u` but
@@ -104,31 +97,24 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_succ (n : ℕ)
     |(Measure.pi fun j => gaussianMixture (uniformOn Set.univ) (M₀ j) v).real A -
         (Measure.pi fun j => gaussianMixture (uniformOn Set.univ) (M₁ j) v).real A| ≤
       √(2 * N * (1 / (n + 1))) := by
+  have hunif (t : Fin (n + 1)) :
+      (uniformOn (Set.univ : Set (Fin (n + 1)))).real {t} = 1 / (n + 1) := by
+    simp [measureReal_def, uniformOn_univ, ENNReal.toReal_add]
   refine abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling _ (σsq := v)
     (NNReal.coe_pos.2 (pos_iff_ne_zero.2 hv)) le_rfl
     (π := fun _ t t' => if t = t' + 1 then 1 / (n + 1) else 0)
-    (fun _ => ⟨fun t t' => ?_, fun t => ?_, fun t' => ?_⟩) (fun j => ?_) hA
-  · split_ifs <;> positivity
-  · simp only [uniformOn_real_singleton, eq_comm (a := t), ← eq_sub_iff_add_eq]
+    (fun _ => ⟨fun _ _ => by split_ifs <;> positivity,
+      fun t => by simp [hunif, eq_comm (a := t), ← eq_sub_iff_add_eq],
+      fun _ => by simp [hunif]⟩) (fun j => ?_) hA
+  rw [Finset.sum_comm]
+  simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  refine (Finset.sum_le_sum fun t' _ => ?_).trans_eq (by simp :
+    ∑ t' : Fin (n + 1), (if t' = Fin.last n then (1 / (n + 1) : ℝ) else 0) = 1 / (n + 1))
+  split_ifs with ht
+  · exact mul_le_of_le_one_right (by positivity) (min_le_left _ _)
+  · obtain ⟨u, rfl⟩ := Fin.exists_castSucc_eq.2 ht
+    rw [Fin.coeSucc_eq_succ, ← hM j u]
     simp
-  · simp [uniformOn_real_singleton]
-  · have hterm (t' : Fin (n + 1)) : (1 / (n + 1) : ℝ) *
-        min 1 ((∑ k, (M₀ j (t' + 1) k - M₁ j t' k) ^ 2) / (8 * (v : ℝ))) ≤
-        if t' = Fin.last n then (1 / (n + 1) : ℝ) else 0 := by
-      split_ifs with ht
-      · exact mul_le_of_le_one_right (by positivity) (min_le_left _ _)
-      · obtain ⟨u, rfl⟩ := Fin.exists_castSucc_eq.2 ht
-        rw [Fin.coeSucc_eq_succ, ← hM j u]
-        simp
-    calc ∑ t, ∑ t', (if t = t' + 1 then (1 / (n + 1) : ℝ) else 0) *
-          min 1 ((∑ k, (M₀ j t k - M₁ j t' k) ^ 2) / (8 * (v : ℝ)))
-        = ∑ t' : Fin (n + 1), (1 / (n + 1) : ℝ) *
-            min 1 ((∑ k, (M₀ j (t' + 1) k - M₁ j t' k) ^ 2) / (8 * (v : ℝ))) := by
-          rw [Finset.sum_comm]
-          simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-      _ ≤ ∑ t' : Fin (n + 1), if t' = Fin.last n then (1 / (n + 1) : ℝ) else 0 :=
-          Finset.sum_le_sum fun t' _ => hterm t'
-      _ = 1 / (n + 1) := by simp
 
 /-- **A one-sample delay under a uniform shift.** Let the shift be uniform on the first `n + 1`
 positions of `Fin d`, let secret `0`'s trace be the signal `s` cyclically delayed by the shift,
@@ -142,12 +128,10 @@ theorem abs_measureReal_pi_gaussianMixture_delay_sub_le [NeZero d] {n : ℕ} (hn
         (Measure.pi fun _ : Fin N => gaussianMixture (uniformOn Set.univ)
           (fun (τ : Fin (n + 1)) k => s (k - Fin.castLE hn τ - 1)) v).real A| ≤
       √(2 * N * (1 / (n + 1))) := by
-  refine abs_measureReal_pi_gaussianMixture_sub_le_of_succ n hv (fun _ u => ?_) hA
-  have h1 : Fin.castLE hn u.castSucc + 1 = Fin.castLE hn u.succ := by
-    ext
-    rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Fin.val_castLE, Fin.val_castLE,
-      Fin.val_castSucc, Fin.val_succ, Nat.mod_eq_of_lt (by omega)]
-  funext k
-  rw [sub_sub, h1]
+  refine abs_measureReal_pi_gaussianMixture_sub_le_of_succ n hv (fun _ u => funext fun k => ?_) hA
+  rw [sub_sub]
+  congr 2
+  ext
+  simp [Fin.val_add, Nat.add_mod_mod, Nat.mod_eq_of_lt (show u.val + 1 < d by omega)]
 
 end Cslib.Probability

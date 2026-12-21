@@ -48,43 +48,29 @@ theorem majority_error_bound {Ω ι : Type*} [MeasurableSpace Ω]
     (he : ∀ i ∈ s, 1 / 2 + ε ≤ ∫ ω, X i ω ∂μ) :
     μ {ω | ∑ i ∈ s, X i ω ≤ (s.card : ℝ) / 2} ≤
       ENNReal.ofReal (1 / (4 * ε ^ 2 * s.card)) := by
-  have hcard : (0 : ℝ) < s.card := by exact_mod_cast hs.card_pos
-  have hmem (i) (hi : i ∈ s) : MemLp (X i) 2 μ :=
-    memLp_of_bounded (hb i hi) (hm i hi).aestronglyMeasurable 2
-  let total : Ω → ℝ := ∑ i ∈ s, X i
-  have htotal : MemLp total 2 μ := memLp_finsetSum' _ (fun i hi => hmem i hi)
-  have hmean : (s.card : ℝ) * (1 / 2 + ε) ≤ ∫ ω, total ω ∂μ := by
-    simp only [total, Finset.sum_apply]
-    rw [integral_finsetSum]
-    · simpa [mul_add] using Finset.sum_le_sum he
-    · exact fun i hi => (hmem i hi).integrable (by norm_num)
-  have hvar : variance total μ ≤ (s.card : ℝ) / 4 := by
-    rw [show total = ∑ i ∈ s, X i from rfl, IndepFun.variance_sum hmem hi]
-    calc
-      _ ≤ ∑ _i ∈ s, (1 / 4 : ℝ) := by
-        apply Finset.sum_le_sum
-        intro i hi
-        convert variance_le_sq_of_bounded (hb i hi) (hm i hi) using 1
-        norm_num
-      _ = _ := by simp only [Finset.sum_const, nsmul_eq_mul]; ring
+  have hcard : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
+  have hmem (i) (h : i ∈ s) : MemLp (X i) 2 μ :=
+    memLp_of_bounded (hb i h) (hm i h).aestronglyMeasurable 2
+  have hmean : (s.card : ℝ) * (1 / 2 + ε) ≤ ∫ ω, (∑ i ∈ s, X i) ω ∂μ := by
+    simp only [Finset.sum_apply]
+    rw [integral_finsetSum _ fun i h => (hmem i h).integrable one_le_two]
+    simpa [mul_add] using Finset.sum_le_sum he
+  have hvar : variance (∑ i ∈ s, X i) μ ≤ (s.card : ℝ) / 4 := by
+    rw [IndepFun.variance_sum hmem hi]
+    refine (Finset.sum_le_sum fun i h => variance_le_sq_of_bounded (hb i h) (hm i h)).trans_eq ?_
+    simp only [Finset.sum_const, nsmul_eq_mul]
+    ring
   calc
     μ {ω | ∑ i ∈ s, X i ω ≤ (s.card : ℝ) / 2} ≤
-        μ {ω | ε * s.card ≤ |total ω - ∫ ω, total ω ∂μ|} := by
-      apply measure_mono
-      intro ω hω
-      have hω' : total ω ≤ (s.card : ℝ) / 2 := by simpa [total] using hω
-      have hneg : total ω - ∫ ω, total ω ∂μ ≤ 0 := by
-        nlinarith [mul_pos hε hcard]
-      change ε * s.card ≤ |total ω - ∫ ω, total ω ∂μ|
-      rw [abs_of_nonpos hneg]
-      nlinarith
-    _ ≤ ENNReal.ofReal (variance total μ / (ε * s.card) ^ 2) :=
-      meas_ge_le_variance_div_sq htotal (mul_pos hε hcard)
+        μ {ω | ε * s.card ≤ |(∑ i ∈ s, X i) ω - ∫ ω, (∑ i ∈ s, X i) ω ∂μ|} :=
+      measure_mono fun ω hω => by
+        have hω' : (∑ i ∈ s, X i) ω ≤ (s.card : ℝ) / 2 := by simpa using hω
+        change ε * s.card ≤ |(∑ i ∈ s, X i) ω - ∫ ω, (∑ i ∈ s, X i) ω ∂μ|
+        nlinarith [neg_le_abs ((∑ i ∈ s, X i) ω - ∫ ω, (∑ i ∈ s, X i) ω ∂μ)]
+    _ ≤ ENNReal.ofReal (variance (∑ i ∈ s, X i) μ / (ε * s.card) ^ 2) :=
+      meas_ge_le_variance_div_sq (memLp_finsetSum' _ hmem) (by positivity)
     _ ≤ ENNReal.ofReal (1 / (4 * ε ^ 2 * s.card)) := by
-      apply ENNReal.ofReal_le_ofReal
-      calc
-        _ ≤ ((s.card : ℝ) / 4) / (ε * s.card) ^ 2 :=
-          div_le_div_of_nonneg_right hvar (sq_nonneg _)
-        _ = _ := by field_simp
+      refine ENNReal.ofReal_le_ofReal ((div_le_div_of_nonneg_right hvar (sq_nonneg _)).trans_eq ?_)
+      field_simp
 
 end Cslib.Probability

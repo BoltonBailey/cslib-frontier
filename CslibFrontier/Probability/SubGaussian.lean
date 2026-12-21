@@ -226,23 +226,18 @@ private theorem lintegral_exp_mul_sq_gaussianReal {a : ℝ} (ha : a < 1 / 2) :
     ∫⁻ x, ENNReal.ofReal (Real.exp (a * x ^ 2)) ∂gaussianReal 0 1 =
       ENNReal.ofReal (Real.sqrt (1 - 2 * a))⁻¹ := by
   have hb : 0 < 1 / 2 - a := by linarith
-  have hpt (x : ℝ) : gaussianPDF 0 1 x * ENNReal.ofReal (Real.exp (a * x ^ 2)) =
-      ENNReal.ofReal ((Real.sqrt (2 * Real.pi))⁻¹ * Real.exp (-(1 / 2 - a) * x ^ 2)) := by
-    have hexp : -(x - 0) ^ 2 / (2 * ((1 : ℝ≥0) : ℝ)) + a * x ^ 2 = -(1 / 2 - a) * x ^ 2 := by
-      push_cast; ring
-    rw [gaussianPDF, gaussianPDFReal, ← ENNReal.ofReal_mul (by positivity), mul_assoc,
-      ← Real.exp_add, hexp, NNReal.coe_one, mul_one]
   rw [gaussianReal_of_var_ne_zero 0 one_ne_zero,
-    lintegral_withDensity_eq_lintegral_mul _ (measurable_gaussianPDF 0 1) (by fun_prop)]
-  simp only [Pi.mul_apply, hpt]
-  rw [← ofReal_integral_eq_lintegral_ofReal ((integrable_exp_neg_mul_sq hb).const_mul _)
-    (ae_of_all _ fun _ => by positivity), integral_const_mul, integral_gaussian]
+    lintegral_withDensity_eq_lintegral_mul _ (measurable_gaussianPDF 0 1) (by fun_prop),
+    lintegral_congr fun x => by
+      rw [Pi.mul_apply, gaussianPDF, gaussianPDFReal, ← ENNReal.ofReal_mul (by positivity),
+        mul_assoc, ← Real.exp_add, NNReal.coe_one, mul_one,
+        show -(x - 0) ^ 2 / (2 * 1) + a * x ^ 2 = -(1 / 2 - a) * x ^ 2 by ring],
+    ← ofReal_integral_eq_lintegral_ofReal ((integrable_exp_neg_mul_sq hb).const_mul _)
+      (ae_of_all _ fun _ => by positivity),
+    integral_const_mul, integral_gaussian]
   congr 1
-  have h2 : (0 : ℝ) < 1 - 2 * a := by linarith
-  rw [show Real.pi / (1 / 2 - a) = 2 * Real.pi / (1 - 2 * a) by
-      rw [div_eq_div_iff hb.ne' h2.ne']; ring,
-    Real.sqrt_div' _ h2.le]
-  have : 0 < Real.sqrt (2 * Real.pi) := by positivity
+  rw [← Real.sqrt_inv, ← Real.sqrt_inv, ← Real.sqrt_mul (by positivity)]
+  congr 1
   field_simp
 
 /-- **The exponential moment of a square**: if `X` is sub-Gaussian with variance proxy `c` under
@@ -255,27 +250,22 @@ theorem HasSubgaussianMGF.lintegral_exp_mul_sq_le {Ω : Type*} {mΩ : Measurable
       ENNReal.ofReal (Real.sqrt (1 - 2 * s * c))⁻¹ := by
   set t := Real.sqrt (2 * s)
   have ht : t ^ 2 = 2 * s := Real.sq_sqrt (by positivity)
-  -- `exp (s y²)` is the moment-generating function of a standard Gaussian at `t y`.
   have hgauss (y : ℝ) : ENNReal.ofReal (Real.exp (s * y ^ 2)) =
       ∫⁻ x, ENNReal.ofReal (Real.exp (t * y * x)) ∂gaussianReal 0 1 := by
     rw [← ofReal_integral_eq_lintegral_ofReal (integrable_exp_mul_gaussianReal _)
-      (ae_of_all _ fun _ => (Real.exp_pos _).le)]
-    have h := congrFun (mgf_fun_id_gaussianReal (μ := 0) (v := 1)) (t * y)
-    simp only [mgf] at h
-    rw [h]
+      (ae_of_all _ fun _ => by positivity),
+      show ∫ x, Real.exp (t * y * x) ∂gaussianReal 0 1 =
+        Real.exp (0 * (t * y) + (1 : ℝ≥0) * (t * y) ^ 2 / 2) from
+        congrFun (mgf_fun_id_gaussianReal (μ := 0) (v := 1)) (t * y), NNReal.coe_one]
     congr 2
-    push_cast
     linear_combination -(y ^ 2 / 2) * ht
-  have hmeas : AEMeasurable (Function.uncurry fun ω x => ENNReal.ofReal (Real.exp (t * X ω * x)))
-      (μ.prod (gaussianReal 0 1)) :=
-    (Real.measurable_exp.comp_aemeasurable
-      ((hX.aemeasurable.comp_fst.const_mul t).mul measurable_snd.aemeasurable)).ennreal_ofReal
   calc ∫⁻ ω, ENNReal.ofReal (Real.exp (s * X ω ^ 2)) ∂μ
-      = ∫⁻ ω, ∫⁻ x, ENNReal.ofReal (Real.exp (t * X ω * x)) ∂gaussianReal 0 1 ∂μ :=
-        lintegral_congr fun ω => hgauss (X ω)
-    _ = ∫⁻ x, ∫⁻ ω, ENNReal.ofReal (Real.exp (t * x * X ω)) ∂μ ∂gaussianReal 0 1 := by
-        rw [lintegral_lintegral_swap hmeas]
-        exact lintegral_congr fun x => lintegral_congr fun ω => by rw [mul_right_comm]
+      = ∫⁻ x, ∫⁻ ω, ENNReal.ofReal (Real.exp (t * x * X ω)) ∂μ ∂gaussianReal 0 1 := by
+        rw [lintegral_congr fun ω => hgauss (X ω),
+          lintegral_lintegral_swap (Real.measurable_exp.comp_aemeasurable
+            ((hX.aemeasurable.comp_fst.const_mul t).mul
+              measurable_snd.aemeasurable)).ennreal_ofReal]
+        exact lintegral_congr fun _ => lintegral_congr fun _ => by rw [mul_right_comm]
     _ ≤ ∫⁻ x, ENNReal.ofReal (Real.exp ((s * c) * x ^ 2)) ∂gaussianReal 0 1 := by
         refine lintegral_mono fun x =>
           (Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_le
@@ -285,93 +275,32 @@ theorem HasSubgaussianMGF.lintegral_exp_mul_sq_le {Ω : Type*} {mΩ : Measurable
     _ = ENNReal.ofReal (Real.sqrt (1 - 2 * s * c))⁻¹ := by
         rw [lintegral_exp_mul_sq_gaussianReal (by linarith), mul_assoc]
 
-private theorem two_add_sq_le_exp_add_exp_neg (u : ℝ) :
-    2 + u ^ 2 ≤ Real.exp u + Real.exp (-u) := by
-  suffices hpos : ∀ r : ℝ, 0 ≤ r → 2 + r ^ 2 ≤ Real.exp r + Real.exp (-r) by
-    have hc := hpos |u| (abs_nonneg u)
-    rw [sq_abs] at hc
-    rcases le_total 0 u with h0 | h0
-    · simpa only [abs_of_nonneg h0] using hc
-    · simpa only [abs_of_nonpos h0, neg_neg, add_comm (Real.exp (-u))] using hc
-  intro r hr
-  let g : ℝ → ℝ := fun s => Real.exp s + Real.exp (-s) - 2 - s ^ 2
-  let g' : ℝ → ℝ := fun s => Real.exp s - Real.exp (-s) - 2 * s
-  have hdg' (s : ℝ) : HasDerivAt g' (Real.exp s + Real.exp (-s) - 2) s := by
-    have h1 := ((Real.hasDerivAt_exp s).sub (((hasDerivAt_id s).neg).exp)).sub
-      ((hasDerivAt_id s).const_mul 2)
-    have heq : Real.exp s - Real.exp (-s) * -1 - 2 * 1 = Real.exp s + Real.exp (-s) - 2 := by ring
-    exact heq ▸ h1
-  have hdg'0 (s : ℝ) : 0 ≤ Real.exp s + Real.exp (-s) - 2 := by
-    have h1 : Real.exp (s / 2) * Real.exp (-(s / 2)) = 1 := by rw [← Real.exp_add]; simp
-    have h2 : Real.exp s = Real.exp (s / 2) ^ 2 := by rw [sq, ← Real.exp_add]; ring_nf
-    have h3 : Real.exp (-s) = Real.exp (-(s / 2)) ^ 2 := by rw [sq, ← Real.exp_add]; ring_nf
-    nlinarith [sq_nonneg (Real.exp (s / 2) - Real.exp (-(s / 2)))]
-  have hg'_mono : Monotone g' := monotone_of_deriv_nonneg (fun s => (hdg' s).differentiableAt)
-    fun s => (hdg' s).deriv.symm ▸ hdg'0 s
-  have hdg (s : ℝ) : HasDerivAt g (g' s) s := by
-    have h1 := (((Real.hasDerivAt_exp s).add (((hasDerivAt_id s).neg).exp)).sub_const 2).sub
-      (hasDerivAt_pow 2 s)
-    have heq : Real.exp s + Real.exp (-s) * -1 - (2 : ℕ) * s ^ (2 - 1) = g' s := by
-      dsimp [g']; ring
-    exact heq ▸ h1
-  have hg_mono : MonotoneOn g (Set.Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun s _ => (hdg s).continuousAt.continuousWithinAt)
-      (fun s _ => (hdg s).differentiableAt.differentiableWithinAt)
-      fun s hs => by
-        rw [(hdg s).deriv]
-        rw [interior_Ici] at hs
-        simpa [g'] using hg'_mono hs.le
-  have h0 := hg_mono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hr) hr
-  dsimp only [g] at h0; norm_num at h0; linarith
-
 /-- A `c`-sub-Gaussian random variable on a probability space has variance at most `c`. -/
 theorem HasSubgaussianMGF.variance_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
     [IsProbabilityMeasure P] {X : Ω → ℝ} {c : ℝ≥0} (h : HasSubgaussianMGF X c P) :
     variance X P ≤ (c : ℝ) := by
-  have hmem : MemLp X 2 P := by simpa using h.memLp (2 : ℝ≥0)
-  have hbound (t : ℝ) (ht : 0 < t) :
-      ∫ ω, X ω ^ 2 ∂P ≤ 2 * (Real.exp ((c : ℝ) * t ^ 2 / 2) - 1) / t ^ 2 := by
-    have hint1 : Integrable (fun ω => 1 + t ^ 2 * X ω ^ 2 / 2) P :=
-      (integrable_const 1).add ((hmem.integrable_sq.const_mul (t ^ 2)).div_const 2)
-    have hneg_int : Integrable (fun ω => Real.exp (-t * X ω)) P := h.integrable_exp_mul (-t)
-    have hint2 : Integrable (fun ω => (Real.exp (t * X ω) + Real.exp (-t * X ω)) / 2) P :=
-      ((h.integrable_exp_mul t).add hneg_int).div_const 2
-    have hle := integral_mono hint1 hint2 fun ω => by
-      have hc := two_add_sq_le_exp_add_exp_neg (t * X ω)
-      rw [mul_pow, ← neg_mul] at hc; linarith
-    rw [integral_add (integrable_const 1) ((hmem.integrable_sq.const_mul _).div_const 2),
-      integral_const, integral_div, integral_const_mul, integral_div,
-      integral_add (h.integrable_exp_mul t) hneg_int] at hle
-    have hm1 : ∫ ω, Real.exp (t * X ω) ∂P ≤ Real.exp ((c : ℝ) * t ^ 2 / 2) := h.mgf_le t
-    have hm2 : ∫ ω, Real.exp (-t * X ω) ∂P ≤ Real.exp ((c : ℝ) * t ^ 2 / 2) := by
-      have h2 := h.mgf_le (-t)
-      rw [mgf, neg_sq] at h2; exact h2
-    simp only [probReal_univ, smul_eq_mul, mul_one] at hle
-    rw [le_div_iff₀ (sq_pos_of_pos ht)]; linarith
-  have hd : HasDerivAt (fun s : ℝ => Real.exp ((c : ℝ) * s / 2)) ((c : ℝ) / 2) 0 := by
-    have h0 := (((hasDerivAt_id (0 : ℝ)).const_mul (c : ℝ)).div_const 2).exp
-    have heq : Real.exp ((c : ℝ) * 0 / 2) * ((c : ℝ) * 1 / 2) = (c : ℝ) / 2 := by simp
-    exact heq ▸ h0
-  have htend : Filter.Tendsto (fun s : ℝ => 2 * (Real.exp ((c : ℝ) * s / 2) - 1) / s)
-      (nhdsWithin 0 (Set.Ioi 0)) (nhds (c : ℝ)) := by
-    have h2 := hd.tendsto_slope_zero_right.const_mul 2
-    have hfn :
-        (fun x : ℝ => 2 * (x⁻¹ • (Real.exp ((c : ℝ) * (0 + x) / 2) -
-          Real.exp ((c : ℝ) * 0 / 2)))) =
-        fun s : ℝ => 2 * (Real.exp ((c : ℝ) * s / 2) - 1) / s := by
-      ext s; simp only [zero_add, mul_zero, zero_div, Real.exp_zero, smul_eq_mul]; ring
-    rw [hfn, show 2 * ((c : ℝ) / 2) = (c : ℝ) by ring] at h2
-    exact h2
-  have hsq_tend : Filter.Tendsto (fun n : ℕ => ((n : ℝ) + 1)⁻¹ ^ 2) Filter.atTop
-      (nhdsWithin 0 (Set.Ioi 0)) := by
-    refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
-      (Filter.Eventually.of_forall fun _ => Set.mem_Ioi.mpr (by positivity))
-    simpa using (tendsto_inv_atTop_zero.comp (Filter.tendsto_atTop_add_const_right Filter.atTop
-      (1 : ℝ) tendsto_natCast_atTop_atTop)).pow 2
-  exact (variance_le_expectation_sq h.aestronglyMeasurable).trans
-    (ge_of_tendsto (htend.comp hsq_tend)
-      (Filter.Eventually.of_forall fun n => hbound (((n : ℝ) + 1)⁻¹) (by positivity)))
+  refine (variance_le_expectation_sq h.aestronglyMeasurable).trans ?_
+  set V := ∫ ω, X ω ^ 2 ∂P
+  change V ≤ c
+  by_contra! hVc
+  have hV : 0 < V := c.coe_nonneg.trans_lt hVc
+  set s := (V - c) / (2 * c * V + 1)
+  have hs : 0 < s := div_pos (by linarith) (by positivity)
+  have hsd : (2 * (c : ℝ) * V + 1) * s = V - c := mul_div_cancel₀ _ (by positivity)
+  have hsc : 2 * s * c < 1 := by nlinarith [c.coe_nonneg]
+  have hsq := (by simpa using h.memLp (2 : ℝ≥0) : MemLp X 2 P).integrable_sq
+  have hle : 1 + s * V ≤ (Real.sqrt (1 - 2 * s * c))⁻¹ := by
+    rw [← ENNReal.ofReal_le_ofReal_iff (by positivity),
+      show 1 + s * V = ∫ ω, (1 + s * X ω ^ 2) ∂P by
+        simp [V, integral_add (integrable_const 1) (hsq.const_mul s), integral_const_mul],
+      ofReal_integral_eq_lintegral_ofReal (f := fun ω => 1 + s * X ω ^ 2)
+        ((integrable_const 1).add (hsq.const_mul s)) (ae_of_all _ fun _ => by positivity)]
+    exact (lintegral_mono fun ω =>
+      ENNReal.ofReal_le_ofReal (by linarith [Real.add_one_le_exp (s * X ω ^ 2)])).trans
+      (h.lintegral_exp_mul_sq_le hs.le hsc)
+  have hsqle := pow_le_pow_left₀ (by positivity) hle 2
+  rw [inv_pow, Real.sq_sqrt (by linarith), ← one_div, le_div_iff₀ (by linarith)] at hsqle
+  nlinarith [sq_nonneg (s * V), sq_nonneg s]
 
 /-- Two-sided Chernoff tail bound `μ.real {ω | t ≤ |X ω|} ≤ 2 * exp (-t² / (2 * c))` from
 `HasSubgaussianMGF X c μ`. -/

@@ -92,34 +92,32 @@ instance (V : S → Ω → Fin m → U) (s : S) : IsProbabilityMeasure (viewLaw 
     smul_eq_mul, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   exact ENNReal.mul_inv_cancel (by simp) (by simp)
 
-/-- Averages over the view law are averages over the randomness. -/
-theorem sum_measureReal_viewLaw_mul [Fintype U] (V : S → Ω → Fin m → U)
-    (s : S) (h : (Fin m → U) → ℝ) :
-    ∑ x, (viewLaw V s).real {x} * h x = (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, h (V s ω) := by
-  classical
-  have hreal (x : Fin m → U) : (viewLaw V s).real {x} =
-      ∑ ω, (Fintype.card Ω : ℝ)⁻¹ * if V s ω = x then 1 else 0 := by
-    rw [measureReal_def, viewLaw, FunLike.coe_sum, Finset.sum_apply,
-      ENNReal.toReal_sum fun ω _ => by
-        rw [smul_apply, smul_eq_mul]; exact ENNReal.mul_ne_top (by simp) (measure_ne_top _ _)]
-    refine sum_congr rfl fun ω _ => ?_
-    rw [smul_apply, smul_eq_mul, ENNReal.toReal_mul, Measure.dirac_apply' _
-      (measurableSet_singleton x)]
-    by_cases hx : V s ω = x <;> simp [hx, Set.indicator]
-  simp only [hreal, sum_mul, mul_assoc, ite_mul, one_mul, zero_mul]
-  rw [sum_comm, mul_sum]
-  exact sum_congr rfl fun ω _ => by simp
-
 omit [Nonempty Ω] [MeasurableSpace U] [MeasurableSingletonClass U] in
 /-- The `π`-average of a function is its average over the randomness through `g`. -/
 private theorem sum_marginal_mul [Fintype U] [DecidableEq U] (g : Ω → U) (f : U → ℝ) :
     ∑ u, ((Fintype.card Ω : ℝ)⁻¹ * ∑ ω, if g ω = u then 1 else 0) * f u =
       (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, f (g ω) := by
-  simp only [sum_mul, mul_assoc, ite_mul, one_mul, zero_mul, ← mul_sum]
-  congr 1
+  simp only [mul_sum, sum_mul, mul_assoc]
   rw [sum_comm]
-  exact sum_congr rfl fun ω _ => by simp
+  simp
 
+omit [Nonempty Ω] in
+/-- Averages over the view law are averages over the randomness. -/
+theorem sum_measureReal_viewLaw_mul [Fintype U] (V : S → Ω → Fin m → U)
+    (s : S) (h : (Fin m → U) → ℝ) :
+    ∑ x, (viewLaw V s).real {x} * h x = (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, h (V s ω) := by
+  classical
+  rcases isEmpty_or_nonempty Ω with hΩ | hΩ
+  · simp [viewLaw]
+  convert sum_marginal_mul (V s) h using 3 with x
+  simp only [measureReal_def, viewLaw, FunLike.coe_sum, Finset.sum_apply, smul_apply, smul_eq_mul,
+    mul_sum]
+  rw [ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (by simp) (measure_ne_top _ _)]
+  refine sum_congr rfl fun ω _ => ?_
+  by_cases hx : V s ω = x <;>
+    simp [Measure.dirac_apply' _ (measurableSet_singleton x), hx]
+
+omit [Nonempty Ω] in
 /-- **Equidistributed views give secret-independent marginals.** If the view of component `i`
 under secret `s` is a fixed function `g` of a re-parametrization of the randomness, then the
 marginal of that component under `s` is the law of `g ω`. -/
@@ -130,17 +128,6 @@ theorem viewLaw_marginal [Fintype U] [DecidableEq U] {V : S → Ω → Fin m →
   obtain ⟨e, he⟩ := hV
   rw [sum_measureReal_viewLaw_mul V s fun x => h (x i), sum_marginal_mul]
   simp only [he, e.sum_comp fun ω => h (g ω)]
-
-omit [Nonempty Ω] in
-/-- A point of positive mass under the view law is a view. -/
-private theorem exists_eq_of_viewLaw_ne_zero {V : S → Ω → Fin m → U} {s : S} {x : Fin m → U}
-    (hx : viewLaw V s {x} ≠ 0) : ∃ ω, V s ω = x := by
-  by_contra! h
-  refine hx ?_
-  simp only [viewLaw, FunLike.coe_sum, Finset.sum_apply, smul_apply, smul_eq_mul]
-  refine sum_eq_zero fun ω _ => ?_
-  rw [Measure.dirac_apply' _ (measurableSet_singleton x),
-    Set.indicator_of_notMem (fun hω => h ω (Set.mem_singleton_iff.mp hω)), mul_zero]
 
 /-- **Masked gadgets with equidistributed views are pairwise close (Rényi order 2).** A gadget
 with `n + 1` leakage components draws its randomness uniformly on `Ω` afresh for every trace;
@@ -163,7 +150,6 @@ theorem pairwiseClose_pi_gaussianMixture_gadget [Fintype U] {n : ℕ}
       (fun s => Measure.pi fun j => gaussianMixture (viewLaw V s) (fun x => ∑ i, ℓ j i (x i)) v)
       (N * componentCost n A σsq + Real.log (1 / δ)) (ENNReal.ofReal δ) := by
   classical
-  -- the leakage with unreachable views sent to the average
   set ℓ' : Fin N → Fin (n + 1) → U → Fin d → ℝ := fun j i u =>
     if u ∈ Set.range (g i) then ℓ j i u
     else fun k => (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, ℓ j i (g i ω) k
@@ -173,29 +159,23 @@ theorem pairwiseClose_pi_gaussianMixture_gadget [Fintype U] {n : ℕ}
     rw [gaussianMixture_eq_sum, gaussianMixture_eq_sum]
     refine sum_congr rfl fun x _ => ?_
     by_cases hx : viewLaw V s {x} = 0
-    · rw [hx, zero_smul, zero_smul]
-    obtain ⟨ω, rfl⟩ := exists_eq_of_viewLaw_ne_zero hx
-    have hr (i : Fin (n + 1)) : V s ω i ∈ Set.range (g i) := by
-      obtain ⟨e, he⟩ := hV s i
-      exact ⟨e ω, (he ω).symm⟩
+    · simp [hx]
+    obtain ⟨ω, rfl⟩ : ∃ ω, V s ω = x := by
+      by_contra! h
+      exact hx <| by simp [viewLaw, Measure.dirac_apply' _ (measurableSet_singleton x), h]
+    have hr (i : Fin (n + 1)) : V s ω i ∈ Set.range (g i) :=
+      (hV s i).elim fun e he => ⟨e ω, (he ω).symm⟩
     simp only [ℓ', hr, ite_true]
-  have hA' (j : Fin N) (i : Fin (n + 1)) (u : U) :
-      ∑ k, (ℓ' j i u k - (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, ℓ' j i (g i ω) k) ^ 2 ≤ A i ^ 2 := by
-    have hg (ω : Ω) : ℓ' j i (g i ω) = ℓ j i (g i ω) := by
-      simp only [ℓ', Set.mem_range_self, ite_true]
-    simp only [hg]
-    by_cases hu : u ∈ Set.range (g i)
-    · obtain ⟨ω₀, rfl⟩ := hu
-      rw [hg]
-      exact hA j i ω₀
-    · simp only [ℓ', hu, ite_false, sub_self]
-      simpa using sq_nonneg (A i)
   simp only [hmix]
   exact pairwiseClose_pi_gaussianMixture_components (U := fun _ => U) (viewLaw V)
-      (fun i u => (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, if g i ω = u then 1 else 0)
-      (fun s i h => viewLaw_marginal (hV s i) h) hσ hv
-      (fun j i u => by
-        simpa only [sum_marginal_mul (g i) fun u' => ℓ' j i u' _] using hA' j i u) hδ
+    (fun i u => (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, if g i ω = u then 1 else 0)
+    (fun s i h => viewLaw_marginal (hV s i) h) hσ hv
+    (fun j i u => by
+      simp only [sum_marginal_mul (g i) fun u' => ℓ' j i u' _, ℓ', Set.mem_range_self, ite_true]
+      split_ifs with hu
+      · obtain ⟨ω₀, rfl⟩ := hu
+        exact hA j i ω₀
+      · simpa using sq_nonneg (A i)) hδ
 
 end Views
 
@@ -232,23 +212,14 @@ private def domIndepInv₁ (s : F × F) : Fin 4 → F × F × F → F × F × F 
     fun p => (p.1, s.2 - p.2.1, p.2.2),
     fun p => (s.1 - p.1, p.2.1, p.2.2)]
 
-private theorem domIndepInv₁_view (s : F × F) (i : Fin 4) (ω : F × F × F) :
-    domIndepInv₁ s i (domIndepView₁ s ω i) = ω := by
-  obtain ⟨a, b, z⟩ := ω
-  fin_cases i <;> simp [domIndepView₁, domIndepInv₁]
-
-private theorem domIndepView_inv₁ (s : F × F) (i : Fin 4) (p : F × F × F) :
-    domIndepView₁ s (domIndepInv₁ s i p) i = p := by
-  obtain ⟨a, b, z⟩ := p
-  fin_cases i <;> simp [domIndepView₁, domIndepInv₁]
-
 /-- **Component-level first-order security of the DOM-independent multiplier.** Over any ring,
 under glitches and register transitions across two evaluations, every component's view is a
 permutation of the randomness, whatever the pair of secrets. -/
 theorem domIndepView_equidistributed (s : Fin 2 → F × F) (i : Fin 4) :
     ∃ e : (Fin 2 → F × F × F) ≃ (Fin 2 → F × F × F), ∀ ω, domIndepView s ω i = e ω :=
   ⟨Equiv.piCongrRight fun e => ⟨fun ω => domIndepView₁ (s e) ω i, domIndepInv₁ (s e) i,
-    domIndepInv₁_view (s e) i, domIndepView_inv₁ (s e) i⟩, fun _ => rfl⟩
+    fun ⟨_, _, _⟩ => by fin_cases i <;> simp [domIndepView₁, domIndepInv₁],
+    fun ⟨_, _, _⟩ => by fin_cases i <;> simp [domIndepView₁, domIndepInv₁]⟩, fun _ => rfl⟩
 
 end DomIndep
 
@@ -296,21 +267,6 @@ private def domDepReInv (s : F × F) : Fin 6 → F × F × F × F → F × F × 
     fun p => (s.1 - p.1, s.2 - p.2.1, p.2.2.1 - (s.2 - p.2.1),
       p.2.2.2 - p.1 * (p.2.2.1 - (s.2 - p.2.1)))]
 
-private theorem domDepView₁_eq (s : F × F) (ω : F × F × F × F) (i : Fin 6) :
-    domDepView₁ s ω i = domDepShape i (domDepRe s i ω) := by
-  obtain ⟨a, b, c, d⟩ := ω
-  fin_cases i <;> rfl
-
-private theorem domDepReInv_re (s : F × F) (i : Fin 6) (ω : F × F × F × F) :
-    domDepReInv s i (domDepRe s i ω) = ω := by
-  obtain ⟨a, b, c, d⟩ := ω
-  fin_cases i <;> simp [domDepRe, domDepReInv]
-
-private theorem domDepRe_reInv (s : F × F) (i : Fin 6) (p : F × F × F × F) :
-    domDepRe s i (domDepReInv s i p) = p := by
-  obtain ⟨a, b, c, d⟩ := p
-  fin_cases i <;> simp [domDepRe, domDepReInv]
-
 /-- **Component-level first-order security of the DOM-dependent multiplier.** Over any ring, under
 glitches and register transitions across two evaluations, every component's view is a fixed shape
 of a permutation of the randomness, whatever the pair of secrets. -/
@@ -318,8 +274,9 @@ theorem domDepView_equidistributed (s : Fin 2 → F × F) (i : Fin 6) :
     ∃ e : (Fin 2 → F × F × F × F) ≃ (Fin 2 → F × F × F × F), ∀ ω,
       domDepView s ω i = (fun ω e => domDepShape i (ω e)) (e ω) :=
   ⟨Equiv.piCongrRight fun e => ⟨domDepRe (s e) i, domDepReInv (s e) i,
-    domDepReInv_re (s e) i, domDepRe_reInv (s e) i⟩,
-    fun ω => funext fun e => domDepView₁_eq (s e) (ω e) i⟩
+    fun ⟨_, _, _, _⟩ => by fin_cases i <;> simp [domDepRe, domDepReInv],
+    fun ⟨_, _, _, _⟩ => by fin_cases i <;> simp [domDepRe, domDepReInv]⟩,
+    fun ω => funext fun e => match ω e with | (_, _, _, _) => by fin_cases i <;> rfl⟩
 
 end DomDep
 
@@ -397,19 +354,6 @@ private example :
         (univ.filter fun ω => domDepShape i ω = u).card := by
   decide +kernel
 
-/-- A leakage function with values in `[0, 1]` stays within `1` of its average. -/
-private theorem sq_sub_avg_le_one {Ω V : Type*} [Fintype Ω] [Nonempty Ω] (f : V → ℝ)
-    (hf : ∀ u, 0 ≤ f u ∧ f u ≤ 1) (g : Ω → V) (u : V) :
-    (f u - (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, f (g ω)) ^ 2 ≤ 1 ^ 2 := by
-  have hc : (0 : ℝ) < Fintype.card Ω := by exact_mod_cast Fintype.card_pos
-  have h0 : 0 ≤ (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, f (g ω) :=
-    mul_nonneg (by positivity) (sum_nonneg fun ω _ => (hf _).1)
-  have h1 : (Fintype.card Ω : ℝ)⁻¹ * ∑ ω, f (g ω) ≤ 1 := by
-    rw [inv_mul_le_iff₀ hc, mul_one]
-    exact (sum_le_sum fun ω _ => (hf _).2).trans_eq (by simp)
-  obtain ⟨a, b⟩ := hf u
-  nlinarith
-
 /-- **A DOM-independent multiplier leaking `[0, 1]`-valued functions of its views** is pairwise
 close with the cost of `A = 1` for every component: the hypotheses of
 `pairwiseClose_pi_gaussianMixture_domIndep` are satisfiable. -/
@@ -422,6 +366,12 @@ private example {F : Type*} [Ring F] [Fintype F] [MeasurableSpace F]
       (N * componentCost 3 (fun _ => 1) 1 + Real.log (1 / δ)) (ENNReal.ofReal δ) :=
   pairwiseClose_pi_gaussianMixture_domIndep (ℓ := fun j i u _ => ℓ j i u) one_pos hv
     (fun j i u => by
-      simpa using sq_sub_avg_le_one (ℓ j i) (hℓ j i) (id : (Fin 2 → F × F × F) → _) u) hδ
+      have h0 : 0 ≤ (Fintype.card (Fin 2 → F × F × F) : ℝ)⁻¹ * ∑ ω, ℓ j i ω :=
+        mul_nonneg (by positivity) (sum_nonneg fun ω _ => (hℓ j i ω).1)
+      have h1 : (Fintype.card (Fin 2 → F × F × F) : ℝ)⁻¹ * ∑ ω, ℓ j i ω ≤ 1 :=
+        (inv_mul_le_iff₀ (by positivity)).2 <|
+          (sum_le_sum fun ω _ => (hℓ j i ω).2).trans_eq (by simp)
+      simp only [Fin.sum_univ_one]
+      nlinarith [hℓ j i u]) hδ
 
 end Cslib.Probability

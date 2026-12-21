@@ -12,9 +12,6 @@ public import CslibFrontier.Probability.PMF.Variance
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # The median-of-means estimator
@@ -88,35 +85,20 @@ theorem pmf_medianOfMeans_abs_sub_gt_le {α : Type*} [Fintype α] (p : PMF α)
     (hvar : 3 * PMF.variance p g ≤ (K : ℝ) * ε ^ 2) :
     ((medianOfMeansPMF p r K).toOuterMeasure
       {ω | ε < |medianOfMeans g ω - PMF.expect p g|}).toReal ≤ (8 / 9) ^ r := by
-  have hbatch :
-      ((PMF.iid p K).toOuterMeasure
-        {v | ε < |(𝔼 l, g (v l)) - PMF.expect p g|}).toReal ≤ 1 / 3 := by
-    rcases hε.eq_or_lt with rfl | hε'
-    · have h0 : PMF.variance p g = 0 := le_antisymm (by linarith) (PMF.variance_nonneg p g)
-      have hconst : ∀ x ∈ p.support, g x = PMF.expect p g := fun x hx => by
-        have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
-          mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).mp h0 x (mem_univ x)
-        have hpos : (p x).toReal ≠ 0 :=
-          ENNReal.toReal_ne_zero.mpr ⟨(p.mem_support_iff x).mp hx, p.apply_ne_top x⟩
-        exact sub_eq_zero.mp <| (pow_eq_zero_iff two_ne_zero).mp <|
-          (mul_eq_zero.mp hterm).resolve_left hpos
-      have : Nonempty (Fin K) := ⟨⟨0, hK⟩⟩
-      have hzero : (PMF.iid p K).toOuterMeasure
-          {v | (0 : ℝ) < |(𝔼 l, g (v l)) - PMF.expect p g|} = 0 :=
-        PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun v hv => by
-          have hv' : ∀ l, g (v l) = PMF.expect p g :=
-            fun l => hconst (v l) ((PMF.mem_support_iid_iff p v).mp hv l)
-          simp [hv']
-      rw [hzero, ENNReal.toReal_zero]
-      positivity
-    · have hdenom : 0 < (K : ℝ) * ε ^ 2 := mul_pos (Nat.cast_pos.mpr hK) (sq_pos_of_pos hε')
-      refine (PMF.iid_expect_abs_sub_gt_le p hK g hε').trans ?_
-      rw [div_le_div_iff₀ hdenom (by norm_num : (0 : ℝ) < 3)]
-      linarith
-  have hmed := pmf_iid_abs_median_sub_gt_le (PMF.iid p K)
-    (fun v => 𝔼 l, g (v l)) hbatch (by norm_num) r
-  simpa only [medianOfMeansPMF, medianOfMeans,
-    show (4 * (1 / 3 : ℝ) * (1 - 1 / 3)) = 8 / 9 by norm_num] using hmed
+  refine (pmf_iid_abs_median_sub_gt_le (PMF.iid p K) (fun v => 𝔼 l, g (v l)) (q := 1 / 3)
+    ?_ (by norm_num) r).trans_eq (by norm_num)
+  rcases hε.eq_or_lt with rfl | hε'
+  · have h0 : PMF.variance (PMF.iid p K) (fun v => 𝔼 l, g (v l)) = 0 := by
+      rw [PMF.variance_iid_expect p hK, le_antisymm (by linarith) (PMF.variance_nonneg p g),
+        zero_div]
+    rw [PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun v hv => ?_, ENNReal.toReal_zero]
+    · positivity
+    · have hterm := (sum_eq_zero_iff_of_nonneg fun _ _ => by positivity).mp h0 v (mem_univ _)
+      have hp := ENNReal.toReal_ne_zero.mpr ⟨(PMF.mem_support_iff _ v).mp hv, PMF.apply_ne_top _ v⟩
+      rw [PMF.expect_iid_expect p hK] at hterm
+      simp [sq_eq_zero_iff.mp ((mul_eq_zero.mp hterm).resolve_left hp)]
+  · exact (PMF.iid_expect_abs_sub_gt_le p hK g hε').trans <|
+      (div_le_iff₀ (by positivity)).mpr (by linarith)
 
 /-- Simultaneous weighted-`PMF` median-of-means bound over a finite index type `β`: if every
 `j : β` satisfies `3 * PMF.variance p (g j) ≤ K * ε ^ 2`, then the probability that any `j : β`
@@ -138,11 +120,11 @@ variable {Ω : Type*} [Fintype Ω]
 /-- The average of `k` independent samples of `g` has `k` times smaller variance. -/
 theorem expect_expect_sub_sq [Nonempty Ω] {k : ℕ} [NeZero k] (g : Ω → ℝ) :
     𝔼 ω : Fin k → Ω, (𝔼 l, g (ω l) - 𝔼 x, g x) ^ 2 = (𝔼 x, (g x - 𝔼 y, g y) ^ 2) / k := by
-  have h := PMF.variance_iid_expect (PMF.uniformOfFintype Ω) (NeZero.pos k) g
-  rw [PMF.variance, PMF.expect_iid_expect _ (NeZero.pos k), PMF.iid_uniformOfFintype,
-    PMF.expect_uniformOfFintype, PMF.variance_uniformOfFintype] at h
-  rw [← PMF.expect_uniformOfFintype]
-  exact h
+  have hμ : 𝔼 v : Fin k → Ω, 𝔼 l, g (v l) = 𝔼 x, g x := by
+    simpa only [PMF.iid_uniformOfFintype, PMF.expect_uniformOfFintype] using
+      PMF.expect_iid_expect (PMF.uniformOfFintype Ω) (NeZero.pos k) g
+  simpa only [PMF.iid_uniformOfFintype, PMF.variance_uniformOfFintype, hμ] using
+    PMF.variance_iid_expect (PMF.uniformOfFintype Ω) (NeZero.pos k) g
 
 /-- **Median of means** [AlonMatiasSzegedy1999, Theorem 2.2]: if `g` has variance at most
 `k t² / 3` (`0 ≤ t`), the median of `2 r` averages of `k` independent samples of `g` is farther
@@ -152,10 +134,9 @@ theorem dens_abs_medianOfMeans_sub_gt_le [Nonempty Ω] {r k : ℕ} [NeZero k] (g
     (dens {ω : Fin (2 * r) → Fin k → Ω | t < |medianOfMeans g ω - 𝔼 x, g x|} : ℝ) ≤
       (8 / 9) ^ r := by
   classical
-  have h := pmf_medianOfMeans_abs_sub_gt_le (PMF.uniformOfFintype Ω) (r := r) (NeZero.pos k) g
-    ht (by rwa [PMF.variance_uniformOfFintype])
-  rw [medianOfMeansPMF, PMF.iid_uniformOfFintype, PMF.iid_uniformOfFintype,
-    PMF.expect_uniformOfFintype, PMF.toOuterMeasure_uniformOfFintype_toReal] at h
-  simpa only [Finset.nnratCast_dens, Set.mem_ofPred_eq] using h
+  simpa only [medianOfMeansPMF, PMF.iid_uniformOfFintype, PMF.expect_uniformOfFintype,
+    PMF.toOuterMeasure_uniformOfFintype_toReal, Finset.nnratCast_dens, Set.mem_ofPred_eq] using
+    pmf_medianOfMeans_abs_sub_gt_le (PMF.uniformOfFintype Ω) (r := r) (NeZero.pos k) g ht
+      (by rwa [PMF.variance_uniformOfFintype])
 
 end Cslib.Probability

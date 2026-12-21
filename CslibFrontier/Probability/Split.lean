@@ -75,10 +75,8 @@ theorem split_eq_bind (p : PMF α) (c : α → ℕ) : split p c = p.bind (splitK
 /-- The cell `⟨i, j⟩` has mass `p(i) / (c i + 1)`. -/
 theorem split_apply (p : PMF α) (c : α → ℕ) (z : Σ i, Fin (c i + 1)) :
     split p c z = p z.1 / (c z.1 + 1 : ℕ) := by
-  obtain ⟨i, j⟩ := z
-  rw [split, show splitKernel c = fun i => (PMF.uniformOfFintype (Fin (c i + 1))).map (Sigma.mk i)
-      from rfl, bind_sigma_apply]
-  simp [PMF.uniformOfFintype_apply, div_eq_mul_inv]
+  simpa [split, splitKernel, PMF.uniformOfFintype_apply, div_eq_mul_inv] using
+    bind_sigma_apply p (fun i => PMF.uniformOfFintype (Fin (c i + 1))) z.1 z.2
 
 /-- The real mass of the cell `⟨i, j⟩` is `p(i) / (c i + 1)`. -/
 theorem split_apply_toReal (p : PMF α) (c : α → ℕ) (z : Σ i, Fin (c i + 1)) :
@@ -91,9 +89,7 @@ variable [Fintype α]
 /-- The split domain has `|α| + ∑ c` points. -/
 theorem card_sigma_split (c : α → ℕ) :
     Fintype.card (Σ i, Fin (c i + 1)) = Fintype.card α + ∑ i, c i := by
-  simp only [Fintype.card_sigma, Fintype.card_fin, sum_add_distrib, sum_const, card_univ,
-    smul_eq_mul, mul_one]
-  ring
+  simp [Fintype.card_sigma, sum_add_distrib, add_comm]
 
 /-- Splitting preserves statistical distance [Diakonikolas–Kane, Fact 2.5][DiakonikolasKane2016].
 -/
@@ -102,17 +98,17 @@ theorem dist_split (p q : PMF α) (c : α → ℕ) : dist (split p c) (split q c
   congr 1
   refine sum_congr rfl fun i _ => ?_
   simp only [split_apply_toReal, ← sub_div, abs_div, sum_const, card_univ, Fintype.card_fin,
-    nsmul_eq_mul, abs_of_pos (by positivity : (0 : ℝ) < c i + 1)]
-  push_cast; field_simp
+    nsmul_eq_mul, Nat.cast_add, Nat.cast_one, abs_of_pos (by positivity : (0 : ℝ) < c i + 1)]
+  field_simp
 
 /-- The collision probability of a split distribution. -/
 theorem collisionProbability_split (p : PMF α) (c : α → ℕ) :
     collisionProbability (split p c) = ∑ i, (p i).toReal ^ 2 / (c i + 1) := by
   rw [collisionProbability_eq_sum, Fintype.sum_sigma]
   refine sum_congr rfl fun i _ => ?_
-  simp only [split_apply_toReal, div_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have : (0 : ℝ) < c i + 1 := by positivity
-  push_cast; field_simp
+  simp only [split_apply_toReal, div_pow, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+    Nat.cast_add, Nat.cast_one]
+  field_simp
 
 omit [Fintype α] in
 /-- More cells give a smaller collision probability
@@ -122,8 +118,8 @@ theorem collisionProbability_split_antitone [Finite α] (p : PMF α) {c c' : α 
     collisionProbability (split p c') ≤ collisionProbability (split p c) := by
   have := Fintype.ofFinite α
   simp only [collisionProbability_split]
-  exact sum_le_sum fun i _ => div_le_div_of_nonneg_left (sq_nonneg _) (by positivity)
-    (by exact_mod_cast Nat.add_le_add_right (h i) 1)
+  gcongr with i
+  exact h i
 
 variable [DecidableEq α]
 
@@ -135,14 +131,11 @@ theorem sum_iid_mul_collisionProbability_split_le (μ : PMF α) (m : ℕ) :
       1 / (m + 1) := by
   simp only [collisionProbability_split, mul_sum]
   rw [Finset.sum_comm]
-  calc ∑ i, ∑ x, (iid μ m x).toReal * ((μ i).toReal ^ 2 / (occurrenceCount x i + 1))
-      = ∑ i, (μ i).toReal * ((μ i).toReal *
-          ∑ x, (iid μ m x).toReal / (occurrenceCount x i + 1)) :=
-        sum_congr rfl fun i _ => by
-          rw [mul_sum, mul_sum]
-          exact sum_congr rfl fun _ _ => by ring
-    _ ≤ 1 / (m + 1) := sum_toReal_mul_le_of_support μ fun i _ => by
-        rw [le_div_iff₀ (by positivity), mul_comm]
-        exact mul_sum_iid_mul_inv_occurrenceCount_le μ m i
+  refine (sum_congr rfl fun i _ => show _ =
+      (μ i).toReal * ((μ i).toReal * ∑ x, (iid μ m x).toReal / (occurrenceCount x i + 1)) by
+    simp only [mul_sum]
+    exact sum_congr rfl fun _ _ => by ring).trans_le (sum_toReal_mul_le_of_support μ fun i _ => ?_)
+  rw [le_div_iff₀ (by positivity), mul_comm]
+  exact mul_sum_iid_mul_inv_occurrenceCount_le μ m i
 
 end Cslib.Probability.PMF

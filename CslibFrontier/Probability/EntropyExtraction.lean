@@ -88,11 +88,11 @@ theorem IsTwoUniversal.leftover_hash_conditional_of_heavy_probability [Nonempty 
         ((source info).toOuterMeasure {x | mass < (source info x).toReal}).toReal) +
           Real.sqrt (Fintype.card Output * (2 * mass)) / 2 := by
   rw [dist_bind_pair]
-  have h := Finset.sum_le_sum (s := Finset.univ) (fun info _ =>
-    mul_le_mul_of_nonneg_left (hhash.leftover_hash_of_heavy_probability (source info) hmass)
-      (ENNReal.toReal_nonneg (a := side info)))
   simpa only [mul_add, Finset.sum_add_distrib, mul_left_comm, ← Finset.mul_sum,
-    ← Finset.sum_mul, sum_toReal, one_mul] using h
+    ← Finset.sum_mul, sum_toReal, one_mul] using
+    Finset.sum_le_sum (s := Finset.univ) fun info _ =>
+      mul_le_mul_of_nonneg_left (hhash.leftover_hash_of_heavy_probability (source info) hmass)
+        (ENNReal.toReal_nonneg (a := side info))
 
 /-- The smoothed conditional leftover hash bound for a joint source. Both experiments preserve
 its public marginal and reveal the independent hash seed. -/
@@ -136,19 +136,12 @@ theorem IsTwoUniversal.leftover_hash_pi_conditional [Nonempty Output]
           (2 * (2 : ℝ) ^ (-((∑ i, conditionalEntropy (joint i)) - ε)))) / 2 := by
   let jointTuple := (PMF.pi joint).map
     (fun outcome => (fun i => (outcome i).1, fun i => (outcome i).2))
-  let mass := (2 : ℝ) ^ (-((∑ i, conditionalEntropy (joint i)) - ε))
   have h := hhash.leftover_hash_joint_of_heavy_probability jointTuple
-    (show 0 ≤ mass by positivity)
-  have hmarginal : jointTuple.map Prod.fst = PMF.pi (fun i => (joint i).map Prod.fst) := by
-    dsimp only [jointTuple]
-    rw [pi_joint_eq_bind_conditionalSnd, map_fst_bind_pair]
-  have hbad : (jointTuple.toOuterMeasure
-      {pair | mass < (conditionalSnd jointTuple pair.1 pair.2).toReal}).toReal ≤
-        Real.exp (-2 * ε ^ 2 / (Fintype.card ι * bound ^ 2)) :=
-    pi_conditional_mass_gt joint hbound hmass hε
-  rw [hmarginal] at h
-  have hfinal := h.trans (add_le_add
-    (mul_le_mul_of_nonneg_left hbad (by norm_num : (0 : ℝ) ≤ 2)) le_rfl)
-  simpa only [jointTuple, mass, PMF.bind_map, Function.comp_def] using hfinal
+    (mass := (2 : ℝ) ^ (-((∑ i, conditionalEntropy (joint i)) - ε))) (by positivity)
+  rw [(congrArg (·.map Prod.fst) (pi_joint_eq_bind_conditionalSnd joint)).trans
+    (map_fst_bind_pair _ _)] at h
+  simp only [jointTuple, PMF.bind_map, Function.comp_def] at h
+  exact h.trans (add_le_add
+    (mul_le_mul_of_nonneg_left (pi_conditional_mass_gt joint hbound hmass hε) zero_le_two) le_rfl)
 
 end Cslib.Probability

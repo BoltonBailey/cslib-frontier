@@ -54,89 +54,51 @@ theorem sum_abs_joint_sub_prod_le [Nonempty A] [Nonempty B] (R : A → Ω) (σ :
       (univ.filter fun x => R x = ω).card / Fintype.card A * (1 / Fintype.card B)| ≤
         ε + 2 * ((univ.filter fun x => R x ∉ T).card / Fintype.card A) := by
   classical
-  set a : ℝ := (Fintype.card A : ℝ)
-  set nb : ℝ := (Fintype.card B : ℝ)
-  have ha : 0 < a := Nat.cast_pos.2 Fintype.card_pos
-  have hb : 0 < nb := Nat.cast_pos.2 Fintype.card_pos
-  -- the cells and their fibers
-  set c : Ω → ℝ := fun ω => ((univ.filter fun x => R x = ω).card : ℝ)
-  set f : Ω → B → ℝ := fun ω z => ((univ.filter fun x => R x = ω ∧ σ x = z).card : ℝ)
+  have ha : (0 : ℝ) < Fintype.card A := Nat.cast_pos.2 Fintype.card_pos
+  have hb : (0 : ℝ) < Fintype.card B := Nat.cast_pos.2 Fintype.card_pos
+  let c : Ω → ℝ := fun ω => ((univ.filter fun x => R x = ω).card : ℝ)
+  let f : Ω → B → ℝ := fun ω z => ((univ.filter fun x => R x = ω ∧ σ x = z).card : ℝ)
   have hfsum (ω : Ω) : ∑ z, f ω z = c ω := by
-    simp only [f, c]
-    rw [← Nat.cast_sum]
-    congr 1
-    simpa only [filter_filter] using (card_eq_sum_card_fiberwise
-      (s := univ.filter fun x => R x = ω) (fun x _ => mem_univ (σ x))).symm
-  have hcsum : ∑ ω, c ω = a := by
-    simp only [c, a]
-    rw [← Nat.cast_sum, ← card_eq_sum_card_fiberwise (fun x _ => mem_univ (R x)), card_univ]
-  have hterm (ω : Ω) (z : B) : |f ω z / a - c ω / a * (1 / nb)| = |f ω z - c ω / nb| / a := by
-    rw [show f ω z / a - c ω / a * (1 / nb) = (f ω z - c ω / nb) / a by field_simp, abs_div,
-      abs_of_pos ha]
-  change ∑ ω, ∑ z, |f ω z / a - c ω / a * (1 / nb)| ≤
-    ε + 2 * (((univ.filter fun x => R x ∉ T).card : ℝ) / a)
-  simp only [hterm]
-  rw [← sum_filter_add_sum_filter_not univ (fun ω => ω ∈ T)]
-  have h1 : ∑ ω ∈ univ.filter (fun ω => ω ∈ T), ∑ z, |f ω z - c ω / nb| / a ≤
-      ∑ ω ∈ univ.filter (fun ω => ω ∈ T), ε * (c ω / a) := by
-    refine sum_le_sum fun ω hω => ?_
-    have hωT := (mem_filter.1 hω).2
-    calc ∑ z, |f ω z - c ω / nb| / a ≤ ∑ _z : B, ε * (c ω / nb) / a :=
-          sum_le_sum fun z _ => div_le_div_of_nonneg_right (hfib ω hωT z) ha.le
-      _ = ε * (c ω / a) := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
-          field_simp
-          simp only [nb]
-          ring
-  have h2 : ∑ ω ∈ univ.filter (fun ω => ω ∉ T), ∑ z, |f ω z - c ω / nb| / a ≤
-      ∑ ω ∈ univ.filter (fun ω => ω ∉ T), 2 * (c ω / a) := by
-    refine sum_le_sum fun ω _ => ?_
-    calc ∑ z, |f ω z - c ω / nb| / a ≤ ∑ z, (f ω z + c ω / nb) / a := by
-          refine sum_le_sum fun z _ => div_le_div_of_nonneg_right ?_ ha.le
-          have hf : 0 ≤ f ω z := Nat.cast_nonneg _
-          have hc : 0 ≤ c ω / nb := div_nonneg (Nat.cast_nonneg _) hb.le
-          rw [abs_le]
-          constructor <;> linarith
-      _ = 2 * (c ω / a) := by
-          rw [← sum_div, sum_add_distrib, hfsum, sum_const, card_univ, nsmul_eq_mul]
-          field_simp
-          ring
-  have hT : ∑ ω ∈ univ.filter (fun ω => ω ∈ T), ε * (c ω / a) ≤ ε := by
-    rw [← mul_sum]
-    refine mul_le_of_le_one_right hε ?_
-    calc ∑ ω ∈ univ.filter (fun ω => ω ∈ T), c ω / a ≤ ∑ ω, c ω / a :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun ω _ _ =>
-            div_nonneg (Nat.cast_nonneg _) ha.le
-      _ = 1 := by rw [← sum_div, hcsum, div_self ha.ne']
-  have hnT : ∑ ω ∈ univ.filter (fun ω => ω ∉ T), 2 * (c ω / a) =
-      2 * ((univ.filter fun x => R x ∉ T).card / a) := by
-    rw [← mul_sum, ← sum_div]
-    congr 2
-    simp only [c]
-    rw [← Nat.cast_sum]
-    congr 1
-    let U := univ.filter fun ω => ω ∉ T
-    have hm : (↑(univ.filter fun x => R x ∉ T) : Set A).MapsTo R U :=
-      fun _ hx => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hx).2⟩
-    rw [card_eq_sum_card_fiberwise hm]
-    refine sum_congr rfl fun ω hω => ?_
-    congr 1
-    ext x
-    simp only [mem_filter, mem_univ, true_and]
-    exact ⟨fun h => ⟨h ▸ (mem_filter.mp hω).2, h⟩, And.right⟩
-  linarith
+    simpa only [f, c, ← Nat.cast_sum, filter_filter] using congrArg (Nat.cast (R := ℝ))
+      (card_eq_sum_card_fiberwise (s := univ.filter fun x => R x = ω) (fun _ _ => mem_univ _)).symm
+  have hcsum (S : Finset Ω) : ∑ ω ∈ S, c ω = ((univ.filter fun x => R x ∈ S).card : ℝ) := by
+    simpa only [c, ← Nat.cast_sum] using congrArg (Nat.cast (R := ℝ))
+      (sum_card_fiberwise_eq_card_filter univ S R)
+  rw [show (∑ ω, ∑ z, |f ω z / Fintype.card A - c ω / Fintype.card A * (1 / Fintype.card B)|) =
+      (∑ ω, ∑ z, |f ω z - c ω / Fintype.card B|) / Fintype.card A by
+    simp only [sum_div]
+    refine sum_congr rfl fun ω _ => sum_congr rfl fun z _ => ?_
+    rw [show f ω z / Fintype.card A - c ω / Fintype.card A * (1 / Fintype.card B) =
+      (f ω z - c ω / Fintype.card B) / Fintype.card A by ring, abs_div, abs_of_pos ha]]
+  rw [div_le_iff₀ ha, add_mul, mul_assoc, div_mul_cancel₀ _ ha.ne', ← sum_add_sum_compl T]
+  refine add_le_add ?_ ?_
+  · calc
+      _ ≤ ∑ ω ∈ T, ∑ _z : B, ε * (c ω / Fintype.card B) :=
+        sum_le_sum fun ω hω => sum_le_sum fun z _ => hfib ω hω z
+      _ = ε * ∑ ω ∈ T, c ω := by
+        simp only [sum_const, card_univ, nsmul_eq_mul, ← mul_sum,
+          mul_left_comm (Fintype.card B : ℝ), mul_div_cancel₀ _ hb.ne']
+      _ ≤ ε * Fintype.card A := by
+        gcongr
+        rw [hcsum]
+        exact Nat.cast_le.2 (card_le_univ _)
+  · calc
+      _ ≤ ∑ ω ∈ Tᶜ, ∑ z, (f ω z + c ω / Fintype.card B) := sum_le_sum fun ω _ =>
+        sum_le_sum fun z _ => by
+          simpa only [abs_of_nonneg (show 0 ≤ f ω z by positivity),
+            abs_of_nonneg (show 0 ≤ c ω / Fintype.card B by positivity)] using
+            abs_sub (f ω z) (c ω / Fintype.card B)
+      _ = 2 * ∑ ω ∈ Tᶜ, c ω := by
+        simp only [sum_add_distrib, hfsum, sum_const, card_univ, nsmul_eq_mul,
+          mul_div_cancel₀ _ hb.ne', two_mul]
+      _ = _ := by simp only [hcsum, mem_compl]
 
 /-- **Deterministic maps do not increase `L¹` distances.** -/
 theorem sum_abs_push_le {α β : Type} [Fintype α] [Fintype β] [DecidableEq β] (g : α → β)
     (p q : α → ℝ) :
     ∑ y, |∑ x ∈ univ.filter (fun x => g x = y), p x - ∑ x ∈ univ.filter (fun x => g x = y), q x|
       ≤ ∑ x, |p x - q x| := by
-  calc ∑ y, |∑ x ∈ univ.filter (fun x => g x = y), p x -
-        ∑ x ∈ univ.filter (fun x => g x = y), q x|
-      = ∑ y, |∑ x ∈ univ.filter (fun x => g x = y), (p x - q x)| := by
-        simp only [sum_sub_distrib]
-    _ ≤ ∑ y, ∑ x ∈ univ.filter (fun x => g x = y), |p x - q x| :=
-        sum_le_sum fun y _ => abs_sum_le_sum_abs _ _
-    _ = ∑ x, |p x - q x| := sum_fiberwise univ g _
+  simp_rw [← sum_sub_distrib]
+  exact (sum_le_sum fun _ _ => abs_sum_le_sum_abs _ _).trans_eq (sum_fiberwise univ g _)
 
 end Cslib.HashStep

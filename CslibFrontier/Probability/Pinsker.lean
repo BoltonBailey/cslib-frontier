@@ -58,41 +58,22 @@ theorem ofReal_two_mul_sq_measureReal_sub_le_klDiv {mα : MeasurableSpace α}
   · simp [hkl]
   rw [ENNReal.ofReal_le_iff_le_toReal hkl]
   set δ := μ.real s - ν.real s
-  set t := 4 * δ
   let X : α → ℝ := s.indicator fun _ => 1
-  have hX : Measurable X := measurable_const.indicator hs
-  have hXmem (x : α) : X x ∈ Set.Icc (0 : ℝ) 1 := by
-    by_cases hx : x ∈ s <;> simp [X, hx]
-  have hexp : Integrable (fun x => Real.exp (t * X x)) ν :=
-    ((integrable_const 1).add ((integrable_const (Real.exp t - 1)).indicator hs)).congr
+  have hY : HasSubgaussianMGF (fun x => X x - ν.real s) ((‖(1 : ℝ) - 0‖₊ / 2) ^ 2) ν := by
+    have h := hasSubgaussianMGF_of_mem_Icc (μ := ν) (X := X) (a := 0) (b := 1)
+      (measurable_const.indicator hs).aemeasurable
       (ae_of_all _ fun x => by by_cases hx : x ∈ s <;> simp [X, hx])
-  have hfμ : Integrable (fun x => t * X x) μ := ((integrable_const 1).indicator hs).const_mul t
-  have hgibbs := integral_le_toReal_klDiv_add_log_integral_exp hkl hfμ hexp
-  -- Hoeffding's lemma for the indicator of `s` under `ν`.
-  have hmean : ∫ x, X x ∂ν = ν.real s := by
-    rw [integral_indicator_const (1 : ℝ) hs, smul_eq_mul, mul_one]
-  have hhoeffding : ∫ x, Real.exp (t * X x) ∂ν ≤ Real.exp (t * ν.real s + t ^ 2 / 8) := by
-    have h := (hasSubgaussianMGF_of_mem_Icc (μ := ν) hX.aemeasurable (ae_of_all _ hXmem)).mgf_le t
-    rw [hmean, show (fun x => X x - ν.real s) = fun x => X x + -ν.real s from
-      funext fun _ => sub_eq_add_neg _ _, mgf_add_const] at h
-    rw [mgf] at h
-    calc ∫ x, Real.exp (t * X x) ∂ν
-        = ((∫ x, Real.exp (t * X x) ∂ν) * Real.exp (t * -ν.real s)) *
-            Real.exp (t * ν.real s) := by
-          rw [mul_assoc, ← Real.exp_add]; simp
-      _ ≤ Real.exp ((‖(1 : ℝ) - 0‖₊ / 2) ^ 2 * t ^ 2 / 2) * Real.exp (t * ν.real s) :=
-          mul_le_mul_of_nonneg_right h (Real.exp_pos _).le
-      _ = Real.exp (t * ν.real s + t ^ 2 / 8) := by
-          rw [← Real.exp_add, sub_zero, nnNorm_one]
-          congr 1
-          push_cast
-          ring
-  have hlog : Real.log (∫ x, Real.exp (t * X x) ∂ν) ≤ t * ν.real s + t ^ 2 / 8 :=
-    (Real.log_le_iff_le_exp (integral_exp_pos hexp)).mpr hhoeffding
-  have hint_f : ∫ x, t * X x ∂μ = t * μ.real s := by
-    rw [integral_const_mul, integral_indicator_const (1 : ℝ) hs, smul_eq_mul, mul_one]
-  rw [hint_f] at hgibbs
-  nlinarith [sq_nonneg δ]
+    rwa [integral_indicator_const (1 : ℝ) hs, smul_eq_mul, mul_one] at h
+  have hgibbs := integral_le_toReal_klDiv_add_log_integral_exp hkl
+    (f := fun x => 4 * δ * (X x - ν.real s))
+    ((((integrable_const 1).indicator hs).sub (integrable_const _)).const_mul (4 * δ))
+    (hY.integrable_exp_mul (4 * δ))
+  have hcgf := hY.cgf_le (4 * δ)
+  norm_num [cgf, mgf] at hcgf
+  rw [integral_const_mul, integral_sub ((integrable_const 1).indicator hs) (integrable_const _),
+    integral_indicator_const (1 : ℝ) hs, integral_const, probReal_univ, smul_eq_mul, smul_eq_mul,
+    mul_one, one_mul] at hgibbs
+  nlinarith
 
 /-- **Pinsker's inequality** with Mathlib's total variation distance `tvDist`, which takes values
 in `[0, 2]` for probability measures: `tvDist μ ν ^ 2 / 2 ≤ klDiv μ ν`, the divergence in nats. It
@@ -101,10 +82,9 @@ theorem ofReal_tvDist_sq_div_two_le_klDiv {mα : MeasurableSpace α}
     (μ ν : Measure α) [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
     ENNReal.ofReal (tvDist μ ν ^ 2 / 2) ≤ klDiv μ ν := by
   obtain ⟨s, hs⟩ := exists_isHahnDecomposition μ ν
-  have h := ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs.measurableSet
   rw [hs.tvDist_eq, probReal_compl_eq_one_sub hs.measurableSet,
     probReal_compl_eq_one_sub (μ := ν) hs.measurableSet]
-  convert h using 2
+  convert ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs.measurableSet using 2
   ring
 
 /-- **Pinsker's inequality**, advantage form: if `klDiv μ ν ≤ K` (in nats), then every measurable
@@ -115,11 +95,8 @@ theorem abs_measureReal_sub_le_sqrt_of_klDiv_le {mα : MeasurableSpace α} {μ �
   have h := (ofReal_two_mul_sq_measureReal_sub_le_klDiv (μ := μ) (ν := ν) hs).trans hK
   rcases le_or_gt K 0 with hK0 | hK0
   · rw [ENNReal.ofReal_of_nonpos hK0, nonpos_iff_eq_zero, ENNReal.ofReal_eq_zero] at h
-    have hzero : μ.real s - ν.real s = 0 := by nlinarith [sq_nonneg (μ.real s - ν.real s)]
-    rw [hzero, abs_zero]
-    exact Real.sqrt_nonneg _
+    exact (abs_eq_zero.2 (by nlinarith)).trans_le (by positivity)
   · rw [ENNReal.ofReal_le_ofReal_iff hK0.le] at h
-    rw [← Real.sqrt_sq_eq_abs]
-    exact Real.sqrt_le_sqrt (by linarith)
+    exact (Real.sqrt_sq_eq_abs _).symm.trans_le (Real.sqrt_le_sqrt (by linarith))
 
 end Cslib.Probability

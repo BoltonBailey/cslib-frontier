@@ -12,11 +12,8 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # The isolation lemma
@@ -92,15 +89,12 @@ def Ambiguous (val : W → G) (w : U → W) (F : Finset (Finset U)) (i : U) : Pr
 private theorem exists_ambiguous_of_card_ne_one (val : W → G) (w : U → W)
     {F : Finset (Finset U)} (hF : F.Nonempty) (h : (minWeightSets val w F).card ≠ 1) :
     ∃ i, Ambiguous val w F i := by
-  classical
-  obtain ⟨S, hS, T, hT, hST⟩ := one_lt_card.1
-    (lt_of_le_of_ne (card_pos.2 (minWeightSets_nonempty val w hF)) (Ne.symm h))
-  obtain ⟨i, hi⟩ : ∃ i, ¬(i ∈ S ↔ i ∈ T) := by
-    by_contra! h'
-    exact hST (ext h')
-  by_cases hiS : i ∈ S
-  · exact ⟨i, ⟨S, hS, hiS⟩, T, hT, fun hiT => hi ⟨fun _ => hiT, fun _ => hiS⟩⟩
-  · exact ⟨i, ⟨T, hT, by tauto⟩, S, hS, hiS⟩
+  obtain ⟨S, hS, T, hT, hST⟩ := one_lt_card.1 <|
+    lt_of_le_of_ne (card_pos.2 (minWeightSets_nonempty val w hF)) h.symm
+  by_contra! hno
+  exact hST <| ext fun i =>
+    ⟨fun hi => by_contra fun hi' => hno i ⟨⟨S, hS, hi⟩, T, hT, hi'⟩,
+     fun hi => by_contra fun hi' => hno i ⟨⟨T, hT, hi⟩, S, hS, hi'⟩⟩
 
 omit [LinearOrder G] in
 /-- Labels that differ only at `i` give the same weight to the sets without `i`. -/
@@ -115,9 +109,9 @@ theorem setWeight_add_eq_of_mem {val : W → G} {w w' : U → W} {i : U}
     (hw : ∀ j, j ≠ i → w j = w' j) {S : Finset U} (hi : i ∈ S) :
     setWeight val w S + val (w' i) = setWeight val w' S + val (w i) := by
   classical
-  have herase : ∑ j ∈ S.erase i, val (w j) = ∑ j ∈ S.erase i, val (w' j) :=
-    setWeight_eq_of_notMem hw (notMem_erase i S)
-  rw [setWeight, setWeight, ← add_sum_erase _ _ hi, ← add_sum_erase _ _ hi, herase]
+  rw [setWeight, setWeight, ← add_sum_erase _ _ hi, ← add_sum_erase _ _ hi,
+    show ∑ j ∈ S.erase i, val (w j) = ∑ j ∈ S.erase i, val (w' j) from
+      setWeight_eq_of_notMem hw (notMem_erase i S)]
   ac_rfl
 
 variable [IsOrderedCancelAddMonoid G]
@@ -129,10 +123,9 @@ private theorem val_le_of_mem_of_notMem {val : W → G} {w w' : U → W} {F : Fi
     (hiS : i ∈ S) (hT : T ∈ minWeightSets val w' F) (hiT : i ∉ T) :
     val (w i) ≤ val (w' i) := by
   rw [mem_minWeightSets] at hS hT
-  have hA : setWeight val w S ≤ setWeight val w' S :=
-    (hS.2 _ hT.1).trans ((setWeight_eq_of_notMem (val := val) hw hiT).trans_le (hT.2 _ hS.1))
-  exact le_of_add_le_add_left ((add_le_add_left hA _).trans_eq
-    (setWeight_add_eq_of_mem hw hiS).symm)
+  exact le_of_add_le_add_left <| (add_le_add_left
+    ((hS.2 _ hT.1).trans ((setWeight_eq_of_notMem hw hiT).trans_le (hT.2 _ hS.1))) _).trans_eq
+    (setWeight_add_eq_of_mem hw hiS).symm
 
 /-- **At most one label makes an element ambiguous**, once the other labels are fixed: both
 labels give the sets containing `i` the minimum weight of the sets without `i`. -/
@@ -152,17 +145,14 @@ private theorem card_ambiguous_mul_le (hval : Function.Injective val) (F : Finse
     (i : U) :
     (univ.filter fun w : U → W => Ambiguous val w F i).card * Fintype.card W ≤
       Fintype.card (U → W) := by
-  rw [← card_univ (α := W), ← card_product, ← card_univ (α := U → W)]
-  refine card_le_card_of_injOn (fun p => Function.update p.1 i p.2) (fun _ _ => mem_univ _) ?_
-  rintro ⟨w, x⟩ hwx ⟨w', x'⟩ hwx' heq
-  simp only [coe_product, coe_filter, mem_univ, true_and, Set.mem_prod, Set.mem_ofPred_eq,
-    coe_univ, Set.mem_univ, and_true] at hwx hwx'
-  have hw : ∀ j, j ≠ i → w j = w' j := fun j hj => by
+  rw [← Fintype.card_subtype, ← Fintype.card_prod]
+  refine Fintype.card_le_of_injective (fun ⟨⟨w, _⟩, x⟩ => Function.update w i x) ?_
+  rintro ⟨⟨w, hw⟩, x⟩ ⟨⟨w', hw'⟩, x'⟩ heq
+  have hne : ∀ j, j ≠ i → w j = w' j := fun j hj => by
     simpa [Function.update_of_ne hj] using congrFun heq j
-  refine Prod.ext (funext fun j => ?_) (by simpa using congrFun heq i)
-  rcases eq_or_ne j i with rfl | hj
-  · exact hval (val_eq_of_ambiguous hw hwx hwx')
-  · exact hw j hj
+  exact Prod.ext (Subtype.ext <| funext fun j =>
+    if hj : j = i then hj.symm ▸ hval (val_eq_of_ambiguous hne hw hw') else hne j hj)
+    (by simpa using congrFun heq i)
 
 open Classical in
 /-- **The isolation lemma** [Mulmuley, Vazirani and Vazirani][MulmuleyVaziraniVazirani1987]:
@@ -173,21 +163,14 @@ theorem dens_minWeightSets_card_ne_one_le [Nonempty W] (hval : Function.Injectiv
     {F : Finset (Finset U)} (hF : F.Nonempty) :
     dens (univ.filter fun w : U → W => (minWeightSets val w F).card ≠ 1) ≤
       Fintype.card U / Fintype.card W := by
+  rw [dens, div_le_div_iff₀ (by simp [Fintype.card_pos]) (by simp [Fintype.card_pos])]
   have hsub : (univ.filter fun w : U → W => (minWeightSets val w F).card ≠ 1) ⊆
       univ.biUnion fun i => univ.filter fun w => Ambiguous val w F i := fun w hw =>
     let ⟨i, hi⟩ := exists_ambiguous_of_card_ne_one val w hF (mem_filter.1 hw).2
     mem_biUnion.2 ⟨i, mem_univ _, mem_filter.2 ⟨mem_univ _, hi⟩⟩
-  have hcard : (univ.filter fun w : U → W => (minWeightSets val w F).card ≠ 1).card *
-      Fintype.card W ≤ Fintype.card U * Fintype.card (U → W) :=
-    calc _ ≤ (∑ i, (univ.filter fun w : U → W => Ambiguous val w F i).card) * Fintype.card W :=
-          Nat.mul_le_mul_right _ ((card_le_card hsub).trans card_biUnion_le)
-      _ = ∑ i, (univ.filter fun w : U → W => Ambiguous val w F i).card * Fintype.card W :=
-          Finset.sum_mul _ _ _
-      _ ≤ ∑ _i : U, Fintype.card (U → W) :=
-          sum_le_sum fun i _ => card_ambiguous_mul_le hval F i
-      _ = _ := by simp
-  rw [dens, div_le_div_iff₀ (by simp [Fintype.card_pos]) (by simp [Fintype.card_pos])]
-  exact_mod_cast hcard
+  exact_mod_cast (Nat.mul_le_mul_right _ ((card_le_card hsub).trans card_biUnion_le)).trans <|
+    (Finset.sum_mul ..).trans_le <|
+      (sum_le_sum fun i _ => card_ambiguous_mul_le hval F i).trans_eq (by simp)
 
 open Classical in
 /-- **The isolation lemma**, for success: a nonempty family has a unique set of minimum weight with
@@ -196,12 +179,9 @@ theorem one_sub_le_dens_minWeightSets_card_eq_one [Nonempty W] (hval : Function.
     {F : Finset (Finset U)} (hF : F.Nonempty) :
     1 - (Fintype.card U / Fintype.card W : ℚ≥0) ≤
       dens (univ.filter fun w : U → W => (minWeightSets val w F).card = 1) := by
-  have hsplit := dens_filter_add_dens_filter_not_eq_dens (s := (univ : Finset (U → W)))
-    fun w => (minWeightSets val w F).card = 1
-  rw [dens_univ] at hsplit
-  rw [tsub_le_iff_right, ← hsplit]
-  gcongr
-  exact dens_minWeightSets_card_ne_one_le hval hF
+  rw [tsub_le_iff_right, ← (dens_filter_add_dens_filter_not_eq_dens
+    (s := (univ : Finset (U → W))) fun w => (minWeightSets val w F).card = 1).trans dens_univ]
+  exact add_le_add_right (dens_minWeightSets_card_ne_one_le hval hF) _
 
 open Classical in
 /-- **Mulmuley, Vazirani and Vazirani**: with weights drawn uniformly and independently from
@@ -212,12 +192,9 @@ theorem half_le_dens_minWeightSets_card_eq_one {N : ℕ} [NeZero N] (hN : 2 * Fi
     1 / 2 ≤ dens (univ.filter fun w : U → Fin N =>
       (minWeightSets (fun x => x.val + 1) w F).card = 1) := by
   refine le_trans ?_ (one_sub_le_dens_minWeightSets_card_eq_one
-    (val := fun x : Fin N => x.val + 1) (fun x y h => Fin.ext (by simpa using h)) hF)
-  rw [Fintype.card_fin]
-  have hle : (Fintype.card U : ℚ≥0) / N ≤ 1 / 2 :=
-    (div_le_div_iff₀ (by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne N)) (by norm_num)).2
-      (by exact_mod_cast (by omega : Fintype.card U * 2 ≤ 1 * N))
-  calc (1 : ℚ≥0) / 2 = 1 - 1 / 2 := eq_tsub_of_add_eq (add_halves 1)
-    _ ≤ 1 - Fintype.card U / N := tsub_le_tsub_left hle 1
+    (val := fun x : Fin N => x.val + 1) (fun _ _ h => Fin.ext (Nat.succ.inj h)) hF)
+  rw [Fintype.card_fin, eq_tsub_of_add_eq (add_halves (1 : ℚ≥0))]
+  exact tsub_le_tsub_left ((div_le_div_iff₀ (by exact_mod_cast NeZero.pos N) (by norm_num)).2
+    (by exact_mod_cast (by omega : Fintype.card U * 2 ≤ 1 * N))) 1
 
 end Cslib.Probability

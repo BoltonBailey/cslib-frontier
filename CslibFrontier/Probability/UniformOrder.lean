@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Data.Finset.Max
 
 /-!
@@ -43,18 +42,6 @@ open Finset
 
 namespace Cslib.Probability
 
-private theorem swap_least {α β : Type*} [DecidableEq α] [LinearOrder β]
-    {S : Finset α} {a b : α} (hb : b ∈ S) {σ : α ≃ β}
-    (hσ : ∀ w ∈ S, w ≠ a → σ a < σ w) :
-    ∀ w ∈ S, w ≠ b → ((Equiv.swap a b).trans σ) b < ((Equiv.swap a b).trans σ) w := by
-  intro w hw hwb
-  simp only [Equiv.trans_apply, Equiv.swap_apply_right]
-  by_cases hwa : w = a
-  · rw [hwa, Equiv.swap_apply_left]
-    exact hσ b hb (fun h => hwb (hwa.trans h.symm))
-  · rw [Equiv.swap_apply_of_ne_of_ne hwa hwb]
-    exact hσ w hw hwa
-
 variable {α β : Type*} [Fintype α] [DecidableEq α] [Fintype β] [DecidableEq β] [LinearOrder β]
 
 /-- In a uniform random bijection `σ : α ≃ β` into a linear order `β`, each element of a nonempty
@@ -63,42 +50,37 @@ theorem card_filter_least_mul_card {S : Finset α} {u : α} (hu : u ∈ S) :
     (univ.filter fun σ : α ≃ β => ∀ w ∈ S, w ≠ u → σ u < σ w).card * S.card =
       Fintype.card (α ≃ β) := by
   set E : α → Finset (α ≃ β) := fun x => univ.filter fun σ => ∀ w ∈ S, w ≠ x → σ x < σ w
-  have heq : ∀ x ∈ S, (E x).card = (E u).card := by
-    intro x hx
-    refine card_equiv (Equiv.equivCongr (Equiv.swap x u) (Equiv.refl _)) fun σ => ?_
-    simp only [E, mem_filter, mem_univ, true_and, Equiv.equivCongr_apply_apply, Equiv.refl_apply,
-      Equiv.symm_swap]
-    constructor
-    · exact swap_least hu
-    · intro h
-      simpa [Equiv.swap_comm u x] using swap_least hx (σ := (Equiv.swap x u).trans σ) h
+  have heq : ∀ x ∈ S, (E x).card = (E u).card := fun x hx =>
+    card_equiv (Equiv.equivCongr (Equiv.swap x u) (Equiv.refl _)) fun σ => by
+      simp only [E, mem_filter, mem_univ, true_and, Equiv.equivCongr_apply_apply,
+        Equiv.refl_apply, Equiv.symm_swap, Equiv.swap_apply_right]
+      refine (Equiv.swap x u).forall_congr fun w => ?_
+      have hmem : Equiv.swap x u w ∈ S ↔ w ∈ S := by
+        rw [Equiv.swap_apply_def]
+        split_ifs <;> simp_all
+      simp [hmem, Equiv.swap_apply_eq_iff]
   have hcover : (univ : Finset (α ≃ β)) = S.biUnion E := by
     ext σ
-    simp only [mem_univ, mem_biUnion, true_iff]
+    simp only [E, mem_univ, mem_biUnion, mem_filter, true_and, true_iff]
     obtain ⟨x, hx, hmin⟩ := S.exists_min_image σ ⟨u, hu⟩
-    refine ⟨x, hx, ?_⟩
-    simp only [E, mem_filter, mem_univ, true_and]
-    exact fun w hw hwx => lt_of_le_of_ne (hmin w hw) (fun h => hwx (σ.injective h).symm)
-  have hdisj : (S : Set α).PairwiseDisjoint E := by
-    intro x _ y _ hxy
-    refine disjoint_left.2 fun σ hx hy => ?_
-    simp only [E, mem_filter, mem_univ, true_and] at hx hy
-    exact lt_asymm (hx y ‹_› (Ne.symm hxy)) (hy x ‹_› hxy)
+    exact ⟨x, hx, fun w hw hwx => lt_of_le_of_ne (hmin w hw) fun h => hwx (σ.injective h).symm⟩
+  have hdisj : (S : Set α).PairwiseDisjoint E := fun x _ y _ hxy =>
+    disjoint_left.2 fun σ hx hy => by
+      simp only [E, mem_filter, mem_univ, true_and] at hx hy
+      exact lt_asymm (hx y ‹_› hxy.symm) (hy x ‹_› hxy)
   change (E u).card * S.card = _
-  rw [← card_univ, hcover, card_biUnion hdisj, sum_congr rfl heq, sum_const, smul_eq_mul, mul_comm]
+  rw [← card_univ, hcover, card_biUnion hdisj, sum_congr rfl heq, sum_const, mul_comm]
+  rfl
 
 /-- In a uniform random bijection `σ : α ≃ β` into a linear order `β`, each element of a nonempty
 subset `S ⊆ α` is the greatest element of `S` for exactly a `1 / |S|` fraction of the bijections. -/
 theorem card_filter_greatest_mul_card {S : Finset α} {u : α} (hu : u ∈ S) :
     (univ.filter fun σ : α ≃ β => ∀ w ∈ S, w ≠ u → σ w < σ u).card * S.card =
       Fintype.card (α ≃ β) := by
-  have hequiv : (univ.filter fun σ : α ≃ β => ∀ w ∈ S, w ≠ u → σ w < σ u).card =
-      (univ.filter fun σ : α ≃ OrderDual β => ∀ w ∈ S, w ≠ u → σ u < σ w).card := by
-    refine card_equiv (Equiv.equivCongr (Equiv.refl α) OrderDual.toDual) fun σ => ?_
-    simp only [mem_filter, mem_univ, true_and, Equiv.equivCongr_apply_apply, Equiv.refl_symm,
-      Equiv.refl_apply, OrderDual.toDual_lt_toDual]
-  rw [hequiv, card_filter_least_mul_card (β := OrderDual β) hu]
-  exact Fintype.card_congr (Equiv.equivCongr (Equiv.refl α) OrderDual.toDual)
+  let e : (α ≃ β) ≃ (α ≃ OrderDual β) := Equiv.equivCongr (Equiv.refl α) OrderDual.toDual
+  rw [card_equiv (t := univ.filter fun σ : α ≃ OrderDual β => ∀ w ∈ S, w ≠ u → σ u < σ w) e
+    fun σ => by simp [e], card_filter_least_mul_card (β := OrderDual β) hu]
+  exact Fintype.card_congr e
 
 omit [Fintype β] [DecidableEq β] [LinearOrder β] in
 /-- In a uniform random permutation of a finite linear order `α`, each element of a nonempty
@@ -124,12 +106,8 @@ theorem card_filter_perm_symm_greatest_mul_card [LinearOrder α] {S : Finset α}
     (hu : u ∈ S) :
     (univ.filter fun π : Equiv.Perm α => ∀ w ∈ S, w ≠ u → π.symm w < π.symm u).card * S.card =
       (Fintype.card α).factorial := by
-  have hequiv : (univ.filter fun π : Equiv.Perm α => ∀ w ∈ S, w ≠ u → π.symm w < π.symm u).card =
-      (univ.filter fun σ : Equiv.Perm α => ∀ w ∈ S, w ≠ u → σ w < σ u).card := by
-    refine card_equiv (Equiv.symmEquiv α α) fun π => ?_
-    simp only [mem_filter, mem_univ, true_and]
-    rfl
-  rw [hequiv]
+  rw [card_equiv (t := univ.filter fun σ : Equiv.Perm α => ∀ w ∈ S, w ≠ u → σ w < σ u)
+    (Equiv.symmEquiv α α) fun π => by simp [Equiv.symmEquiv]]
   exact card_filter_perm_greatest_mul_card hu
 
 end Cslib.Probability

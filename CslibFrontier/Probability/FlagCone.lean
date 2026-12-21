@@ -74,31 +74,27 @@ theorem dist_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x y : FlagSpace K J D) :
 
 theorem pairing_zero (x z : FlagSpace K J D) :
     pairing (zero D) x z = x.toFlag.pairing z.toFlag D := by
-  rw [pairing, dist_sq, dist_sq, dist_sq]
-  change (Flag.zeroFlag.sqDist _ D + Flag.zeroFlag.sqDist _ D - _) / 2 = _
-  rw [Flag.sqDist_comm Flag.zeroFlag, Flag.sqDist_comm Flag.zeroFlag, Flag.sqDist_zeroFlag,
-    Flag.sqDist_zeroFlag, Flag.sqDist]
+  simp only [pairing, dist_sq, zero, Flag.sqDist_comm Flag.zeroFlag, Flag.sqDist_zeroFlag]
+  rw [Flag.sqDist]
   ring
 
 theorem dist_dilate_sq {τ : ℝ} (hτ : 0 ≤ τ) (x z : FlagSpace K J D) :
     dist x (dilate D τ z) ^ 2 =
       dist (zero D) x ^ 2 - 2 * τ * pairing (zero D) x z + τ ^ 2 * dist (zero D) z ^ 2 := by
-  rw [pairing_zero, dist_sq, dist_sq, dist_sq]
-  simp only [dilate, zero]
-  rw [Flag.sqDist_comm Flag.zeroFlag, Flag.sqDist_comm Flag.zeroFlag, Flag.sqDist_zeroFlag,
-    Flag.sqDist_zeroFlag, Flag.sqDist, Flag.pairing_dilate_left, Flag.pairing_dilate_right,
+  rw [pairing_zero]
+  simp only [dist_sq, dilate, zero, Flag.sqDist_comm Flag.zeroFlag, Flag.sqDist_zeroFlag]
+  rw [Flag.sqDist, Flag.pairing_dilate_left, Flag.pairing_dilate_right,
     Flag.pairing_dilate_right, max_eq_left hτ]
   ring
 
 /-- **Grid midpoints satisfy the CN inequality.** -/
 theorem exists_mid (x v : FlagSpace K J D) : ∃ m : FlagSpace K J D, ∀ z : FlagSpace K J D,
     dist z m ^ 2 ≤
-      (1 - 1 / 2) * dist z x ^ 2 + 1 / 2 * dist z v ^ 2 - 1 / 2 * (1 - 1 / 2) * dist x v ^ 2 := by
-  have h0 : (0 : ℝ) ≤ 1 / 2 := by norm_num
-  have h1 : (1 / 2 : ℝ) ≤ 1 := by norm_num
-  refine ⟨⟨Flag.comb x.toFlag v.toFlag (sub_nonneg.mpr h1) h0⟩, fun z => ?_⟩
-  simp only [dist_sq]
-  exact Flag.sqDist_comb_le_cn x.toFlag v.toFlag z.toFlag h0 h1
+      (1 - 1 / 2) * dist z x ^ 2 + 1 / 2 * dist z v ^ 2 - 1 / 2 * (1 - 1 / 2) * dist x v ^ 2 :=
+  ⟨⟨Flag.comb x.toFlag v.toFlag (sub_nonneg.mpr (by norm_num : (1 / 2 : ℝ) ≤ 1))
+    (by norm_num : (0 : ℝ) ≤ 1 / 2)⟩, fun z => by
+    simpa only [dist_sq] using
+      Flag.sqDist_comb_le_cn x.toFlag v.toFlag z.toFlag (by norm_num) (by norm_num)⟩
 
 end FlagSpace
 
@@ -125,8 +121,7 @@ theorem pairing_base (x y : FlagCompletion D) : pairing (base D) x y = pair D x 
     simp only [pairing]
     fun_prop
   | ih a b =>
-    rw [pair_coe, ← FlagSpace.pairing_zero, base]
-    simp only [pairing, Completion.dist_eq]
+    simp only [pair_coe, ← FlagSpace.pairing_zero, base, pairing, Completion.dist_eq]
 
 /-- **Centering of the site flags** [OpenAI2026HamiltonianPermanent, Equation (10.2)]. Let `f`
 scale distances of a complete CAT(0) space by `c` and send `o` to the zero flag. If `o` is a
@@ -139,20 +134,18 @@ theorem sum_pair_nonpos {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] {ι : 
   have hconv : MidConvex (range f) := by
     rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩
     exact ⟨mid a b, eq_mid_of_dist
-      (by rw [hf, hf, dist_mid_left]; ring) (by rw [hf, hf, dist_mid_right]; ring)⟩
+      (by simp only [hf, dist_mid_left, mul_div_assoc])
+      (by simp only [hf, dist_mid_right, mul_div_assoc])⟩
   have hmin : ∀ q ∈ range f, ∑ i, dist (base D) (f (y i)) ^ 2 ≤ ∑ i, dist q (f (y i)) ^ 2 := by
     rintro _ ⟨w, rfl⟩
-    have h := hbar w
-    simp only [one_mul] at h
     simp only [← ho, hf, mul_pow, ← mul_sum]
     refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg c)
-    have : 0 ≤ (∑ _i : ι, (1 : ℝ)) * dist w o ^ 2 :=
-      mul_nonneg (sum_nonneg fun _ _ => zero_le_one) (sq_nonneg _)
-    linarith
-  have hcent := (cone D).centered_of_forall_le (fun i => f (y i))
-    (forall_sum_dist_sq_le_of_midConvex hconv _
-      (fun i => ⟨y i, rfl⟩) hmin) Q
-  simpa only [cone_tip, pairing_base] using hcent
+    have h := hbar w
+    simp only [one_mul, sum_const, card_univ, nsmul_eq_mul, mul_one] at h
+    linarith [mul_nonneg (Nat.cast_nonneg (Fintype.card ι)) (sq_nonneg (dist w o))]
+  simpa only [cone_tip, pairing_base] using
+    (cone D).centered_of_forall_le (fun i => f (y i))
+      (forall_sum_dist_sq_le_of_midConvex hconv _ (fun i => ⟨y i, rfl⟩) hmin) Q
 
 end FlagCompletion
 

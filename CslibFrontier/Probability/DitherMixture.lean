@@ -122,49 +122,32 @@ private theorem sum_coupling_le_integral (μ : Measure T) (c₀ c₁ : T → Fin
     ∑ t, ∑ t', π t t' * Real.exp (-(∑ k, (c₀ t k - c₁ t' k) ^ 2) / (8 * v)) ≤
       ∫ x, √(mixDensity (fun t => μ.real {t}) c₀ v x) *
         √(mixDensity (fun t => μ.real {t}) c₁ v x) := by
-  have hint (t t' : T) : Integrable fun x => √(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x) :=
-    integrable_sqrt_mul_sqrt (gaussProd_nonneg _ _) (gaussProd_nonneg _ _)
-      (integrable_gaussProd _ v) (integrable_gaussProd _ v)
-  have hsum : Integrable fun x => ∑ t, ∑ t', π t t' *
-      (√(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x)) :=
-    integrable_finsetSum _ fun t _ => integrable_finsetSum _ fun t' _ => (hint t t').const_mul _
-  calc ∑ t, ∑ t', π t t' * Real.exp (-(∑ k, (c₀ t k - c₁ t' k) ^ 2) / (8 * v))
-      = ∫ x, ∑ t, ∑ t', π t t' * (√(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x)) := by
-        rw [integral_finsetSum _ fun t _ => integrable_finsetSum _ fun t' _ =>
-          (hint t t').const_mul _]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        rw [integral_finsetSum _ fun t' _ => (hint t t').const_mul _]
-        refine Finset.sum_congr rfl fun t' _ => ?_
-        rw [integral_const_mul]
-        exact congrArg _ (integral_sqrt_prod_gaussianPDFReal_mul_sqrt _ _ hv).symm
-    _ ≤ ∫ x, √(mixDensity (fun t => μ.real {t}) c₀ v x) *
-          √(mixDensity (fun t => μ.real {t}) c₁ v x) := by
-      refine integral_mono hsum (integrable_sqrt_mul_sqrt
-        (mixDensity_nonneg (fun _ => measureReal_nonneg) c₀ v)
-        (mixDensity_nonneg (fun _ => measureReal_nonneg) c₁ v)
-        (integrable_mixDensity _ c₀ v) (integrable_mixDensity _ c₁ v)) fun x => ?_
-      have key (t t' : T) : π t t' * (√(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x)) =
-          √(π t t' * gaussProd (c₀ t) v x) * √(π t t' * gaussProd (c₁ t') v x) := by
-        rw [Real.sqrt_mul (hπ0 t t'), Real.sqrt_mul (hπ0 t t')]
-        linear_combination (-(√(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x))) *
-          Real.mul_self_sqrt (hπ0 t t')
-      have h₀ : ∑ p : T × T, π p.1 p.2 * gaussProd (c₀ p.1) v x =
-          mixDensity (fun t => μ.real {t}) c₀ v x := by
-        rw [Fintype.sum_prod_type, mixDensity]
-        exact Finset.sum_congr rfl fun t _ => by
-          dsimp only
-          rw [← Finset.sum_mul, hπ₁]
-      have h₁ : ∑ p : T × T, π p.1 p.2 * gaussProd (c₁ p.2) v x =
-          mixDensity (fun t => μ.real {t}) c₁ v x := by
-        rw [Fintype.sum_prod_type, Finset.sum_comm, mixDensity]
-        exact Finset.sum_congr rfl fun t' _ => by
-          dsimp only
-          rw [← Finset.sum_mul, hπ₂]
-      simp only [key]
-      rw [← h₀, ← h₁, ← Fintype.sum_prod_type (f := fun p : T × T =>
-        √(π p.1 p.2 * gaussProd (c₀ p.1) v x) * √(π p.1 p.2 * gaussProd (c₁ p.2) v x))]
-      exact Real.sum_sqrt_mul_sqrt_le _ (fun p => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _))
-        fun p => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _)
+  have hint (p : T × T) :
+      Integrable fun x => π p.1 p.2 * (√(gaussProd (c₀ p.1) v x) * √(gaussProd (c₁ p.2) v x)) :=
+    (integrable_sqrt_mul_sqrt (gaussProd_nonneg _ _) (gaussProd_nonneg _ _)
+      (integrable_gaussProd _ v) (integrable_gaussProd _ v)).const_mul _
+  rw [← Fintype.sum_prod_type (f := fun p : T × T =>
+    π p.1 p.2 * Real.exp (-(∑ k, (c₀ p.1 k - c₁ p.2 k) ^ 2) / (8 * v)))]
+  simp only [← integral_sqrt_prod_gaussianPDFReal_mul_sqrt _ _ hv, ← integral_const_mul]
+  change ∑ p : T × T, ∫ x, π p.1 p.2 * (√(gaussProd (c₀ p.1) v x) * √(gaussProd (c₁ p.2) v x)) ≤ _
+  rw [← integral_finsetSum _ fun p _ => hint p]
+  refine integral_mono (integrable_finsetSum _ fun p _ => hint p)
+    (integrable_sqrt_mul_sqrt (mixDensity_nonneg (fun _ => measureReal_nonneg) c₀ v)
+      (mixDensity_nonneg (fun _ => measureReal_nonneg) c₁ v)
+      (integrable_mixDensity _ c₀ v) (integrable_mixDensity _ c₁ v)) fun x => ?_
+  have hcs := Real.sum_sqrt_mul_sqrt_le
+    (f := fun p : T × T => π p.1 p.2 * gaussProd (c₀ p.1) v x)
+    (g := fun p : T × T => π p.1 p.2 * gaussProd (c₁ p.2) v x) Finset.univ
+    (fun _ => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _))
+    (fun _ => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _))
+  refine le_trans (le_of_eq (Finset.sum_congr rfl fun p _ => ?_)) (hcs.trans_eq ?_)
+  · rw [Real.sqrt_mul (hπ0 _ _), Real.sqrt_mul (hπ0 _ _), mul_mul_mul_comm,
+      Real.mul_self_sqrt (hπ0 _ _)]
+  · simp only [Fintype.sum_prod_type, mixDensity]
+    congr 2
+    · simp only [← Finset.sum_mul, hπ₁]
+    · rw [Finset.sum_comm]
+      simp only [← Finset.sum_mul, hπ₂]
 
 /-! ### Couplings of finite weights -/
 
@@ -214,40 +197,24 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
     |(Measure.pi fun j => gaussianMixture μ (M₀ j) v).real A -
         (Measure.pi fun j => gaussianMixture μ (M₁ j) v).real A| ≤
       √(1 - (1 - h) ^ (2 * N)) := by
-  have hv0 : v ≠ 0 := by
-    rintro rfl
-    simp only [NNReal.coe_zero] at hv
-    linarith
+  have hv0 : v ≠ 0 := (NNReal.coe_pos.1 (hσ.trans_le hv)).ne'
   rw [pi_gaussianMixture_eq_withDensity (fun _ => μ) M₀ hv0,
     pi_gaussianMixture_eq_withDensity (fun _ => μ) M₁ hv0,
     volume_pi]
-  -- per trace, the affinity is at least `1 - h`
-  have hB (j : Fin N) :
-      1 - h ≤ ∫ x, √(mixDensity (fun t => μ.real {t}) (M₀ j) v x) *
-        √(mixDensity (fun t => μ.real {t}) (M₁ j) v x) := by
-    refine le_trans ?_ (sum_coupling_le_integral μ _ _ hv0 (hπ j).nonneg (hπ j).sum_right
-      (hπ j).sum_left)
-    have hπ1 : ∑ t, ∑ t', π j t t' = 1 := by
-      simp only [(hπ j).sum_right, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
-    have hj := hh j
-    simp only [mul_sub, mul_one, Finset.sum_sub_distrib, hπ1] at hj
-    refine (by linarith : 1 - h ≤ _).trans (Finset.sum_le_sum fun t _ =>
-      Finset.sum_le_sum fun t' _ => mul_le_mul_of_nonneg_left ?_ ((hπ j).nonneg t t'))
-    rw [Real.exp_le_exp, neg_div, neg_div, neg_le_neg_iff]
-    exact div_le_div_of_nonneg_left (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
-      (by linarith)
-  exact abs_measureReal_pi_withDensity_sub_le_of_affinity
+  refine abs_measureReal_pi_withDensity_sub_le_of_affinity
     (q := fun x j => mixDensity (fun t => μ.real {t}) (cond x (M₁ j) (M₀ j)) v)
     (fun _ _ z => mixDensity_nonneg (fun _ => measureReal_nonneg) _ _ z)
     (fun _ _ => integrable_mixDensity _ _ _)
-    (fun _ _ => integral_mixDensity (by simp) _ hv0) hh1 hB hA
-
-/-- `1 - exp (-x / c) ≤ min 1 (x / c)`. -/
-private theorem one_sub_exp_neg_div_le_min (x c : ℝ) :
-    1 - Real.exp (-x / c) ≤ min 1 (x / c) := by
-  rw [neg_div]
-  exact le_min (by linarith [Real.exp_pos (-(x / c))])
-    (by linarith [Real.add_one_le_exp (-(x / c))])
+    (fun _ _ => integral_mixDensity (by simp) _ hv0) hh1 (fun j => ?_) hA
+  refine le_trans ?_ (sum_coupling_le_integral μ _ _ hv0 (hπ j).nonneg (hπ j).sum_right
+    (hπ j).sum_left)
+  have hj := hh j
+  simp only [mul_sub, mul_one, Finset.sum_sub_distrib, (hπ j).sum_right,
+    sum_measureReal_singleton, Finset.coe_univ, probReal_univ, neg_div] at hj
+  simp only [Bool.cond_false, Bool.cond_true, neg_div]
+  refine (by linarith : 1 - h ≤ _).trans ?_
+  gcongr with t _ t' _
+  exact (hπ j).nonneg t t'
 
 /-- **The coupling bound, relaxed.** In the setting of
 `Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le_of_coupling`, if under every trace
@@ -262,26 +229,19 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling (μ : Measure
     |(Measure.pi fun j => gaussianMixture μ (M₀ j) v).real A -
         (Measure.pi fun j => gaussianMixture μ (M₁ j) v).real A| ≤
       √(2 * N * h) := by
-  have hle (j : Fin N) : ∑ t, ∑ t', π j t t' *
-      (1 - Real.exp (-(∑ k, (M₀ j t k - M₁ j t' k) ^ 2) / (8 * σsq))) ≤ min h 1 := by
-    have hπ1 : ∑ t, ∑ t', π j t t' = 1 := by
-      simp only [(hπ j).sum_right, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
-    have hterm (t t' : T) := one_sub_exp_neg_div_le_min
-      (∑ k, (M₀ j t k - M₁ j t' k) ^ 2) (8 * σsq)
-    refine le_min ((Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun t' _ =>
-      mul_le_mul_of_nonneg_left (hterm t t') ((hπ j).nonneg t t')).trans (hh j)) ?_
-    refine (Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun t' _ =>
-      mul_le_mul_of_nonneg_left ((hterm t t').trans (min_le_left _ _))
-        ((hπ j).nonneg t t')).trans ?_
-    simp only [mul_one, hπ1, le_refl]
-  refine (abs_measureReal_pi_gaussianMixture_sub_le_of_coupling μ hσ hv hπ hle
-    (min_le_right _ _) hA).trans (Real.sqrt_le_sqrt ?_)
-  have hb := one_add_mul_le_pow (a := -min h 1) (by linarith [min_le_right h 1]) (2 * N)
-  rw [← sub_eq_add_neg] at hb
-  push_cast at hb
-  have : (2 * N : ℝ) * min h 1 ≤ 2 * N * h :=
-    mul_le_mul_of_nonneg_left (min_le_left _ _) (by positivity)
-  linarith
+  refine (abs_measureReal_pi_gaussianMixture_sub_le_of_coupling μ hσ hv hπ (h := min h 1)
+    (fun j => le_min (le_trans ?_ (hh j)) ?_) (min_le_right _ _) hA).trans (Real.sqrt_le_sqrt ?_)
+  · gcongr with t _ t' _
+    · exact (hπ j).nonneg t t'
+    · rw [neg_div]
+      exact le_min (sub_le_self _ (by positivity))
+        (by linarith [Real.add_one_le_exp (-((∑ k, (M₀ j t k - M₁ j t' k) ^ 2) / (8 * σsq)))])
+  · refine (Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun t' _ =>
+      mul_le_of_le_one_right ((hπ j).nonneg t t') (sub_le_self _ (by positivity))).trans_eq ?_
+    simp only [(hπ j).sum_right, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
+  · have hb := one_add_mul_le_pow (a := -min h 1) (by linarith [min_le_right h 1]) (2 * N)
+    rw [← sub_eq_add_neg, Nat.cast_mul, Nat.cast_ofNat] at hb
+    nlinarith [min_le_left h 1, Nat.cast_nonneg (α := ℝ) N]
 
 /-- **The relaxed bound with rational data.** Let the weights `w = μ {·}`, the couplings `π j`,
 the component means, `σsq` and `h` be rational. In the setting of
@@ -298,11 +258,10 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_rat (μ : Measure T)
     {A : Set (Fin N → Fin d → ℝ)} (hA : MeasurableSet A) :
     |(Measure.pi fun j => gaussianMixture μ (fun t k => (M₀ j t k : ℝ)) v).real A -
         (Measure.pi fun j => gaussianMixture μ (fun t k => (M₁ j t k : ℝ)) v).real A| ≤
-      √(2 * N * (h : ℝ)) := by
-  have hw : (fun t => μ.real {t}) = fun t => (w t : ℝ) := funext hμ
-  exact abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling μ
+      √(2 * N * (h : ℝ)) :=
+  abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling μ
     (π := fun j t t' => (π j t t' : ℝ)) (by exact_mod_cast hσ) hv
-    (fun j => hw ▸ (hπ j).ratCast) (fun j => by exact_mod_cast hh j) hA
+    (fun j => funext hμ ▸ (hπ j).ratCast) (fun j => by exact_mod_cast hh j) hA
 
 /-! ### The diagonal coupling -/
 
@@ -320,22 +279,16 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_diag (μ : Measure T) [IsPr
         (Measure.pi fun j => gaussianMixture μ (M₁ j) v).real A| ≤
       √(1 - Real.exp (-(N * a ^ 2 / (4 * σsq)))) := by
   classical
-  have hdiag : IsWeightCoupling (fun t => μ.real {t})
-      fun t t' => if t = t' then μ.real {t} else 0 :=
-    ⟨fun t t' => by split_ifs <;> simp [measureReal_nonneg], fun t => by simp,
-      fun t' => by simp⟩
-  refine (abs_measureReal_pi_gaussianMixture_sub_le_of_coupling μ hσ hv (fun _ => hdiag)
+  refine (abs_measureReal_pi_gaussianMixture_sub_le_of_coupling μ hσ hv
+    (π := fun _ t t' => if t = t' then μ.real {t} else 0)
+    (fun _ => ⟨fun _ _ => by split_ifs <;> positivity, fun _ => by simp, fun _ => by simp⟩)
     (h := 1 - Real.exp (-a ^ 2 / (8 * σsq))) (fun j => ?_)
-    (by linarith [Real.exp_pos (-a ^ 2 / (8 * σsq))]) hA).trans_eq ?_
-  · simp only [ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-    calc ∑ t, μ.real {t} * (1 - Real.exp (-(∑ k, (M₀ j t k - M₁ j t k) ^ 2) / (8 * σsq)))
-        ≤ ∑ t, μ.real {t} * (1 - Real.exp (-a ^ 2 / (8 * σsq))) := by
-          refine Finset.sum_le_sum fun t _ => mul_le_mul_of_nonneg_left ?_ measureReal_nonneg
-          rw [sub_le_sub_iff_left, Real.exp_le_exp, neg_div, neg_div, neg_le_neg_iff]
-          exact div_le_div_of_nonneg_right (hs j t) (by positivity)
-      _ = 1 - Real.exp (-a ^ 2 / (8 * σsq)) := by
-          rw [← Finset.sum_mul, sum_measureReal_singleton, Finset.coe_univ, probReal_univ,
-            one_mul]
+    (sub_le_self _ (by positivity)) hA).trans_eq ?_
+  · simp only [ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ite_true, neg_div]
+    trans ∑ t, μ.real {t} * (1 - Real.exp (-(a ^ 2 / (8 * σsq))))
+    · gcongr with t _
+      exact hs j t
+    · rw [← Finset.sum_mul, sum_measureReal_singleton, Finset.coe_univ, probReal_univ, one_mul]
   · rw [sub_sub_cancel, ← Real.exp_natCast_mul]
     congr 3
     push_cast

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
-import Mathlib.Analysis.SpecificLimits.Basic
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformEval
 
@@ -50,42 +48,28 @@ open Cslib.Probability.PMF
 variable {Seed Input Image Output : Type*}
   [Fintype Seed] [Fintype Input] [Finite Image] [Fintype Output]
 
-private theorem sum_isolation_error_le (size count : ℕ) (hsize : 0 < size) :
+private theorem sum_isolation_error_le (size count : ℕ) :
     (∑ i ∈ Finset.range count, min 1 ((size - 1 : ℕ) / (2 : ℝ) ^ (i + 1))) ≤
       Real.logb 2 size + 2 := by
   let cutoff := Nat.log 2 size
-  let mass : ℝ := size - 1
-  have hmass : 0 ≤ mass := sub_nonneg.2 (Nat.one_le_cast.2 hsize)
-  have hcast : (size - 1 : ℕ) = mass := by simp [mass, Nat.cast_sub (by lia : 1 ≤ size)]
-  have htail : (∑ i ∈ Finset.range count, mass / (2 : ℝ) ^ (cutoff + i + 1)) ≤
-      mass / 2 ^ cutoff := by
-    calc
-      _ = mass / 2 ^ (cutoff + 1) * ∑ i ∈ Finset.range count, (1 / (2 : ℝ)) ^ i := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [show cutoff + i + 1 = (cutoff + 1) + i by lia, pow_add, div_pow, one_pow]
-        field_simp
-      _ ≤ mass / 2 ^ (cutoff + 1) * 2 :=
-        mul_le_mul_of_nonneg_left (sum_geometric_two_le count) (by positivity)
-      _ = _ := by rw [pow_succ]; field_simp
-  have hratio : mass / (2 : ℝ) ^ cutoff ≤ 2 := by
-    have hr : (size : ℝ) < 2 ^ (cutoff + 1) :=
-      mod_cast Nat.lt_pow_succ_log_self Nat.one_lt_two size
-    rw [div_le_iff₀ (by positivity)]
-    dsimp [mass]
-    linarith [pow_succ (2 : ℝ) cutoff]
+  have hmass : ((size - 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (cutoff + 1) := by
+    exact_mod_cast (Nat.sub_le size 1).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two size).le
   calc
-    _ ≤ ∑ i ∈ Finset.range (cutoff + count), min 1 (mass / (2 : ℝ) ^ (i + 1)) := by
-      rw [hcast]
-      exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono (by lia))
-        fun i _ _ => le_min (by norm_num) (by positivity)
-    _ = (∑ i ∈ Finset.range cutoff, min 1 (mass / (2 : ℝ) ^ (i + 1))) +
-        ∑ i ∈ Finset.range count, min 1 (mass / (2 : ℝ) ^ (cutoff + i + 1)) :=
+    _ ≤ ∑ i ∈ Finset.range (cutoff + count), min 1 ((size - 1 : ℕ) / (2 : ℝ) ^ (i + 1)) :=
+      Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono (Nat.le_add_left _ _))
+        fun _ _ _ => le_min zero_le_one (by positivity)
+    _ = (∑ i ∈ Finset.range cutoff, min 1 ((size - 1 : ℕ) / (2 : ℝ) ^ (i + 1))) +
+        ∑ i ∈ Finset.range count, min 1 ((size - 1 : ℕ) / (2 : ℝ) ^ (cutoff + i + 1)) :=
       Finset.sum_range_add _ _ _
-    _ ≤ cutoff + mass / 2 ^ cutoff :=
-      add_le_add ((Finset.sum_le_sum fun i _ => min_le_left _ _).trans_eq (by simp))
-        ((Finset.sum_le_sum fun i _ => min_le_right _ _).trans htail)
-    _ ≤ Real.logb 2 size + 2 := add_le_add (Real.natLog_le_logb size 2) hratio
+    _ ≤ (∑ _i ∈ Finset.range cutoff, (1 : ℝ)) + ∑ i ∈ Finset.range count, (1 / (2 : ℝ)) ^ i :=
+      add_le_add (Finset.sum_le_sum fun _ _ => min_le_left _ _)
+        (Finset.sum_le_sum fun i _ => (min_le_right _ _).trans <| by
+          rw [div_le_iff₀ (by positivity), show cutoff + i + 1 = i + (cutoff + 1) by omega,
+            pow_add, one_div, inv_pow, inv_mul_cancel_left₀ (by positivity)]
+          exact hmass)
+    _ ≤ Real.logb 2 size + 2 := by
+      simpa only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one, Nat.cast_ofNat] using
+        add_le_add (Real.natLog_le_logb size 2) (sum_geometric_two_le count)
 
 omit [Finite Image] in
 open Classical in
@@ -95,15 +79,13 @@ theorem IsTwoUniversal.fiber_collision_le {seed : PMF Seed} {hash : Seed → Inp
     (hhash : IsTwoUniversal seed hash) (f : Input → Image) (x : Input) :
     (∑ s, if ∃ y, y ≠ x ∧ f y = f x ∧ hash s y = hash s x then (seed s).toReal else 0) ≤
       min 1 ((Nat.card {y // f y = f x} - 1 : ℕ) / (Fintype.card Output : ℝ)) := by
-  apply le_min
-  · calc
-      _ ≤ ∑ s, (seed s).toReal := Finset.sum_le_sum (fun s _ => by
-        split_ifs <;> simp only [le_refl, ENNReal.toReal_nonneg])
-      _ = 1 := sum_toReal seed
-  · have h := hhash.collision_with_set_le (Finset.univ.filter (fun y => f y = f x)) x
-    have hx : x ∈ Finset.univ.filter (fun y => f y = f x) := by simp
-    simpa only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.card_erase_of_mem hx,
-      ← Fintype.card_subtype, Nat.card_eq_fintype_card, and_comm, and_left_comm, and_assoc] using h
+  refine le_min
+    ((Finset.sum_le_sum fun _ _ => by split_ifs <;> simp [ENNReal.toReal_nonneg]).trans_eq
+      (sum_toReal seed)) ?_
+  simpa only [Finset.mem_filter, Finset.mem_univ, true_and,
+    Finset.card_erase_of_mem (by simp : x ∈ Finset.univ.filter (fun y => f y = f x)),
+    ← Fintype.card_subtype, Nat.card_eq_fintype_card, and_comm, and_left_comm, and_assoc] using
+    hhash.collision_with_set_le (Finset.univ.filter (fun y => f y = f x)) x
 
 omit [Fintype Seed] in
 /-- Conditional entropy after revealing the seed, the function image, and the hash value is
@@ -117,37 +99,22 @@ theorem IsTwoUniversal.conditionalEntropy_hash_le [Finite Seed] {seed : PMF Seed
         min 1 ((Nat.card {y // f y = f x} - 1 : ℕ) / (Fintype.card Output : ℝ)) := by
   classical
   let := Fintype.ofFinite Seed
-  let pair := seed.bind (fun s => source.map (s, ·))
-  let observe (p : Seed × Input) := (p.1, f p.2, hash p.1 p.2)
   have hcollision (s : Seed) (x : Input) :
-      (∃ p : Seed × Input, p ≠ (s, x) ∧ observe p = observe (s, x)) ↔
+      (∃ p : Seed × Input, p ≠ (s, x) ∧ (p.1, f p.2, hash p.1 p.2) = (s, f x, hash s x)) ↔
         ∃ y, y ≠ x ∧ f y = f x ∧ hash s y = hash s x := by
-    constructor
-    · rintro ⟨⟨t, y⟩, hne, heq⟩
-      obtain ⟨rfl, heq⟩ := Prod.mk.inj heq
-      exact ⟨y, fun hy => hne (hy ▸ rfl), Prod.mk.inj heq⟩
-    · rintro ⟨y, hy, hf, hh⟩
-      exact ⟨(s, y), fun heq => hy (congrArg Prod.snd heq), by simp [observe, hf, hh]⟩
-  have hmass (s : Seed) (x : Input) : (pair (s, x)).toReal =
-      (seed s).toReal * (source x).toReal := by
-    simp only [pair, bind_map_prodMk_apply, ENNReal.toReal_mul]
-  have h := conditionalEntropy_map_le_collision pair observe (fun p => predicate p.1 p.2)
-  simp only [Fintype.sum_prod_type, hmass, hcollision, Fintype.card_bool,
-    Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] at h
-  have hjoint : pair.map (fun p => (observe p, predicate p.1 p.2)) =
-      seed.bind (fun s => source.map (fun x => ((s, f x, hash s x), predicate s x))) := by
-    simp only [pair, observe, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [hjoint] at h
-  apply h.trans
-  calc
-    _ = ∑ x, (source x).toReal *
-        ∑ s, if ∃ y, y ≠ x ∧ f y = f x ∧ hash s y = hash s x then (seed s).toReal else 0 := by
-      rw [Finset.sum_comm]
-      congr 2 with x
-      simp only [Finset.mul_sum, mul_ite, mul_one, mul_zero,
-        mul_comm (seed _).toReal (source x).toReal]
-    _ ≤ _ := Finset.sum_le_sum (fun x _ =>
-      mul_le_mul_of_nonneg_left (hhash.fiber_collision_le f x) ENNReal.toReal_nonneg)
+    simp [Prod.exists, Prod.ext_iff]
+  have h := conditionalEntropy_map_le_collision (seed.bind fun s => source.map (s, ·))
+    (fun p => (p.1, f p.2, hash p.1 p.2)) (fun p => predicate p.1 p.2)
+  simp only [Fintype.sum_prod_type, hcollision, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, bind_map_prodMk_apply, ENNReal.toReal_mul, Fintype.card_bool,
+    Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_ite, mul_one,
+    mul_zero] at h
+  refine h.trans ?_
+  rw [Finset.sum_comm]
+  exact Finset.sum_le_sum fun x _ => by
+    simpa only [Finset.mul_sum, mul_ite, mul_zero, mul_comm (source x).toReal (seed _).toReal] using
+      mul_le_mul_of_nonneg_left (hhash.fiber_collision_le f x)
+        (ENNReal.toReal_nonneg (a := source x))
 
 omit [Fintype Seed] [Fintype Output] in
 /-- Averaging over hash lengths `1, …, count` leaves at most the average logarithmic fiber size
@@ -160,7 +127,7 @@ theorem mean_conditionalEntropy_hash_le [Finite Seed] (count : ℕ) [NeZero coun
       (fun x => ((s, f x, hash i s x), predicate i s x))))) / count ≤
       ((∑ x, (source x).toReal * Real.logb 2 (Nat.card {y // f y = f x})) + 2) / count := by
   classical
-  apply div_le_div_of_nonneg_right _ (Nat.cast_pos.2 (NeZero.pos count)).le
+  refine div_le_div_of_nonneg_right ?_ (Nat.cast_pos.2 (NeZero.pos count)).le
   calc
     _ ≤ ∑ i : Fin count, ∑ x, (source x).toReal *
         min 1 ((Nat.card {y // f y = f x} - 1 : ℕ) / (2 : ℝ) ^ (i.val + 1)) :=
@@ -169,14 +136,12 @@ theorem mean_conditionalEntropy_hash_le [Finite Seed] (count : ℕ) [NeZero coun
     _ = ∑ x, (source x).toReal * ∑ i ∈ Finset.range count,
         min 1 ((Nat.card {y // f y = f x} - 1 : ℕ) / (2 : ℝ) ^ (i + 1)) := by
       rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun i =>
-        min 1 ((Nat.card {y // f y = f x} - 1 : ℕ) / (2 : ℝ) ^ (i + 1))) count]
-    _ ≤ ∑ x, (source x).toReal * (Real.logb 2 (Nat.card {y // f y = f x}) + 2) := by
-      exact Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-        (sum_isolation_error_le _ _ (Nat.card_pos_iff.2 ⟨⟨⟨x, rfl⟩⟩, inferInstance⟩))
-        ENNReal.toReal_nonneg
-    _ = _ := by simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul]
+      simp_rw [← Finset.mul_sum, ← Fin.sum_univ_eq_sum_range]
+    _ ≤ _ := by
+      simpa only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul] using
+        Finset.sum_le_sum (s := Finset.univ) fun x _ => mul_le_mul_of_nonneg_left
+          (sum_isolation_error_le (Nat.card {y // f y = f x}) count)
+          (ENNReal.toReal_nonneg (a := source x))
 
 omit [Fintype Seed] [Fintype Output] in
 /-- The averaged bound applies to the actual joint experiment with a public uniform hash
@@ -190,10 +155,9 @@ theorem conditionalEntropy_random_hash_le [Finite Seed] (count : ℕ) [NeZero co
         ((⟨i, (s, f x, hash i s x)⟩ : Σ i : Fin count, Seed × Image × (Fin (i.val + 1) → Bool)),
           predicate i s x))))) ≤
       ((∑ x, (source x).toReal * Real.logb 2 (Nat.card {y // f y = f x})) + 2) / count := by
-  let kernel (i : Fin count) := seed.bind (fun s => source.map
-    (fun x => ((s, f x, hash i s x), predicate i s x)))
-  have havg := conditionalEntropy_bind_sigma (PMF.uniformOfFintype (Fin count)) kernel
-  simp only [kernel, PMF.map_bind, PMF.map_comp, Function.comp_def,
+  have havg := conditionalEntropy_bind_sigma (PMF.uniformOfFintype (Fin count))
+    fun i => seed.bind fun s => source.map fun x => ((s, f x, hash i s x), predicate i s x)
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def,
     PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin] at havg
   exact havg.trans_le (mean_conditionalEntropy_hash_le count seed source f hash hhash predicate)
 

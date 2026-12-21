@@ -12,6 +12,7 @@ import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 public import Mathlib.Algebra.Order.Group.Int
@@ -97,23 +98,18 @@ theorem intBox_nonempty (γ : ℕ) : (intBox ι γ).Nonempty :=
 /-- The box `[-γ, γ]^ι` has `(2 γ + 1) ^ |ι|` points. -/
 theorem card_intBox (γ : ℕ) : (intBox ι γ).card = (2 * γ + 1) ^ Fintype.card ι := by
   rw [intBox, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ, Int.card_Icc]
-  congr 1
-  omega
+  exact congrArg (· ^ _) (by omega)
 
 /-- Boxes grow with their radius. -/
-theorem intBox_mono {γ γ' : ℕ} (h : γ ≤ γ') : intBox ι γ ⊆ intBox ι γ' := fun z hz => by
-  simp only [mem_intBox] at hz ⊢
-  exact fun i => (hz i).trans (by exact_mod_cast h)
+theorem intBox_mono {γ γ' : ℕ} (h : γ ≤ γ') : intBox ι γ ⊆ intBox ι γ' := fun _ hz =>
+  mem_intBox.2 fun i => (mem_intBox.1 hz i).trans (by exact_mod_cast h)
 
 /-- Removing a vector of sup norm at most `β` from the inner box `[-(γ - β), γ - β]^ι` stays in
 the outer box `[-γ, γ]^ι`. -/
 theorem sub_mem_intBox {γ β : ℕ} (hβ : β ≤ γ) {z v : ι → ℤ} (hz : z ∈ intBox ι (γ - β))
-    (hv : v ∈ intBox ι β) : z - v ∈ intBox ι γ := by
-  simp only [mem_intBox, Pi.sub_apply, Nat.cast_sub hβ] at hz hv ⊢
-  intro i
-  calc |z i - v i| ≤ |z i| + |v i| := abs_sub _ _
-    _ ≤ (γ - β) + β := add_le_add (hz i) (hv i)
-    _ = γ := sub_add_cancel _ _
+    (hv : v ∈ intBox ι β) : z - v ∈ intBox ι γ :=
+  mem_intBox.2 fun i =>
+    (abs_sub _ _).trans <| by grind [mem_intBox.1 hz i, mem_intBox.1 hv i]
 
 end IntBox
 
@@ -136,8 +132,7 @@ variable {B S : Finset α} {hB : B.Nonempty} {v : α}
 theorem mem_of_some_mem_support_shiftReject {z : α}
     (h : some z ∈ (shiftReject B S hB v).support) : z ∈ S := by
   obtain ⟨y, -, hy⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-  split_ifs at hy with hyS
-  · exact Option.some_injective _ hy ▸ hyS
+  grind
 
 /-- **Rejection sampling, accepted values.** If every accepted value `z ∈ S` comes from some
 `z - v ∈ B`, then each `z ∈ S` is output with probability `1 / |B|`, whatever the shift. -/
@@ -155,26 +150,24 @@ probability exactly `1 - |S| / |B|`, whatever the shift. -/
 theorem shiftReject_apply_none (hv : ∀ z ∈ S, z - v ∈ B) :
     shiftReject B S hB v none = 1 - (S.card : ℝ≥0∞) / B.card := by
   have hsome : ∑' z, shiftReject B S hB v (some z) = S.card / B.card := by
-    simp_rw [shiftReject_apply_some hv]
-    rw [tsum_eq_sum (s := S) fun z hz => by simp [hz], Finset.sum_ite_mem, Finset.inter_self,
-      Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    rw [tsum_eq_sum (s := S) fun z hz => by simp [shiftReject_apply_some hv, hz]]
+    simp [shiftReject_apply_some hv, div_eq_mul_inv]
   have htotal := (shiftReject B S hB v).tsum_coe
   rw [tsum_eq_add_tsum_ite none, ← (Option.some_injective α).tsum_eq
     fun | none, ho => by simp at ho | some z, _ => ⟨z, rfl⟩] at htotal
   simp only [reduceCtorEq, ite_false, hsome] at htotal
   exact ENNReal.eq_sub_of_add_eq
-    (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by simpa using hB.ne_empty)) htotal
+    (ENNReal.div_ne_top (by finiteness) (by simpa using hB.ne_empty)) htotal
 
 /-- **Rejection sampling lemma** (exact form). Given acceptance, the output is uniform on `S`:
 the probability of `some z` is the acceptance probability `|S| / |B|` times the uniform
 probability of `z` in `S`. -/
 theorem shiftReject_apply_some_eq_mul (hv : ∀ z ∈ S, z - v ∈ B) (hS : S.Nonempty) (z : α) :
     shiftReject B S hB v (some z) = (S.card : ℝ≥0∞) / B.card * uniformOfFinset S hS z := by
-  rw [shiftReject_apply_some hv, uniformOfFinset_apply]
-  split_ifs with hz
-  · rw [div_eq_mul_inv, mul_comm (S.card : ℝ≥0∞), mul_assoc, ENNReal.mul_inv_cancel
-      (by simpa using hS.ne_empty) (ENNReal.natCast_ne_top _), mul_one]
-  · rw [mul_zero]
+  by_cases hz : z ∈ S
+  · simp only [shiftReject_apply_some hv, uniformOfFinset_apply, hz, ↓reduceIte, div_eq_mul_inv]
+    rw [mul_right_comm, ENNReal.mul_inv_cancel (by simp [hS.ne_empty]) (by finiteness), one_mul]
+  · simp [shiftReject_apply_some hv, uniformOfFinset_apply, hz]
 
 /-- With probability `min(size, keep)/size`, draw a fresh value from `p`; otherwise return
 `none`. The gate uses a uniform finite index and is independent of the returned value. -/
@@ -191,25 +184,19 @@ theorem shiftReject_eq_sampleWithRatio (hv : ∀ z ∈ S, z - v ∈ B) (hS : S.N
       sampleWithRatio (uniformOfFinset S hS) S.card B.card (Finset.card_pos.mpr hB) := by
   classical
   have : NeZero B.card := ⟨(Finset.card_pos.mpr hB).ne'⟩
-  let coin := (PMF.uniformOfFintype (Fin B.card)).map fun i => decide (i.val < S.card)
-  have hcard : S.card ≤ B.card :=
-    Finset.card_le_card_of_injOn (· - v) hv fun _ _ _ _ => sub_left_inj.mp
-  have htrue : coin true = (S.card : ℝ≥0∞) / B.card :=
-    (uniformFin_decide_lt B.card S.card).trans (by rw [min_eq_right hcard])
-  have hfalse : coin false = 1 - (S.card : ℝ≥0∞) / B.card :=
-    htrue ▸ ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top _ _)
-      ((add_comm _ _).trans (PMF.apply_true_add_apply_false _))
-  ext (_ | z) <;> change _ = (coin.bind fun b => if b then _ else _) _ <;>
-    rw [PMF.bind_bool_apply, htrue, hfalse]
+  have htrue := (uniformFin_decide_lt B.card S.card).trans <|
+    by rw [min_eq_right (Finset.card_le_card_of_injOn (· - v) hv fun _ _ _ _ => sub_left_inj.mp)]
+  have hfalse : _ = 1 - (S.card : ℝ≥0∞) / B.card := htrue ▸ ENNReal.eq_sub_of_add_eq
+    (PMF.apply_ne_top _ _) ((add_comm _ _).trans (PMF.apply_true_add_apply_false _))
+  ext (_ | z) <;> dsimp only [sampleWithRatio] <;> rw [PMF.bind_bool_apply, htrue, hfalse]
   · simp [shiftReject_apply_none hv, PMF.map_apply]
   · simp [shiftReject_apply_some_eq_mul hv hS, map_apply_of_injective _ (Option.some_injective _)]
 
 /-- The output law of rejection sampling is the same for all admissible shifts. -/
 theorem shiftReject_eq {v' : α} (hv : ∀ z ∈ S, z - v ∈ B) (hv' : ∀ z ∈ S, z - v' ∈ B) :
     shiftReject B S hB v = shiftReject B S hB v' := by
-  ext (_ | z)
-  · rw [shiftReject_apply_none hv, shiftReject_apply_none hv']
-  · rw [shiftReject_apply_some hv, shiftReject_apply_some hv']
+  ext (_ | z) <;> simp [shiftReject_apply_none hv, shiftReject_apply_none hv',
+    shiftReject_apply_some hv, shiftReject_apply_some hv']
 
 end Shift
 
@@ -238,10 +225,7 @@ theorem boxReject_of_lt (h : γ < β) : boxReject ι γ β v = PMF.pure none := 
 private theorem card_div_card_intBox (γ β : ℕ) :
     ((intBox ι (γ - β)).card : ℝ≥0∞) / (intBox ι γ).card =
       ((2 * (γ - β) + 1 : ℕ) / (2 * γ + 1 : ℝ≥0∞)) ^ Fintype.card ι := by
-  rw [card_intBox, card_intBox, Nat.cast_pow, Nat.cast_pow, div_eq_mul_inv, div_eq_mul_inv, mul_pow,
-    ENNReal.inv_pow]
-  push_cast
-  rfl
+  simp [card_intBox, div_eq_mul_inv, mul_pow, ENNReal.inv_pow]
 
 /-- **Box rejection sampling, accepted values.** If `‖v‖∞ ≤ β ≤ γ`, the sampler accepts with
 probability `((2 (γ - β) + 1) / (2 γ + 1)) ^ |ι|`, and given acceptance its value is uniform
@@ -270,44 +254,30 @@ theorem boxReject_eq {v' : ι → ℤ} (hβ : β ≤ γ) (hv : v ∈ intBox ι �
 /-- Any accepted value witnesses that the acceptance box is nonempty (`β ≤ γ`). -/
 theorem le_of_some_mem_support_boxReject {z : ι → ℤ}
     (h : some z ∈ (boxReject ι γ β v).support) : β ≤ γ := by
-  have hmem := mem_of_some_mem_support_shiftReject h
   by_contra hlt
-  simp only [hlt, ↓reduceIte, Finset.notMem_empty] at hmem
+  simpa [hlt] using mem_of_some_mem_support_shiftReject h
 
 /-- Accepted values lie in the inner box (and witness `β ≤ γ`, see
 `le_of_some_mem_support_boxReject`). -/
 theorem mem_intBox_of_some_mem_support_boxReject {z : ι → ℤ}
     (h : some z ∈ (boxReject ι γ β v).support) : z ∈ intBox ι (γ - β) := by
-  have hmem := mem_of_some_mem_support_shiftReject h
-  simpa only [le_of_some_mem_support_boxReject h, ↓reduceIte] using hmem
+  simpa only [le_of_some_mem_support_boxReject h, ↓reduceIte] using
+    mem_of_some_mem_support_shiftReject h
 
 /-- **Abort bound.** If `‖v‖∞ ≤ β ≤ γ`, the sampler aborts with probability at most
 `2 |ι| β / (2 γ + 1)`, by Bernoulli's inequality. -/
 theorem boxReject_apply_none_le (hβ : β ≤ γ) (hv : v ∈ intBox ι β) :
     boxReject ι γ β v none ≤ 2 * Fintype.card ι * β / (2 * γ + 1) := by
   rw [boxReject_apply_none hβ hv, tsub_le_iff_right]
-  set m := Fintype.card ι
-  have hb : (0 : ℝ) < 2 * γ + 1 := by positivity
-  have hreal : (1 : ℝ) ≤ 2 * m * β / (2 * γ + 1) +
-      (((2 * (γ - β) + 1 : ℕ) : ℝ) / (2 * γ + 1)) ^ m := by
-    have hx : ((2 * (γ - β) + 1 : ℕ) : ℝ) / (2 * γ + 1) = 1 + -(2 * β / (2 * γ + 1)) := by
-      rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub hβ]
-      field_simp
-      ring
-    have hbern := one_add_mul_le_pow (a := -(2 * (β : ℝ) / (2 * γ + 1))) (by
-      rw [neg_le_neg_iff, div_le_iff₀ hb]
-      linarith [(Nat.cast_le (α := ℝ)).mpr hβ]) m
-    rw [hx]
-    have : (m : ℝ) * -(2 * β / (2 * γ + 1)) = -(2 * m * β / (2 * γ + 1)) := by ring
-    linarith
-  have hlhs : ENNReal.ofReal (2 * m * β / (2 * γ + 1) +
-      (((2 * (γ - β) + 1 : ℕ) : ℝ) / (2 * γ + 1)) ^ m) =
-      2 * m * β / (2 * γ + 1) + ((2 * (γ - β) + 1 : ℕ) / (2 * γ + 1 : ℝ≥0∞)) ^ m := by
-    rw [ENNReal.ofReal_add (by positivity) (by positivity), ENNReal.ofReal_div_of_pos hb,
-      ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_div_of_pos hb]
-    norm_cast
-  rw [← hlhs, ← ENNReal.ofReal_one]
-  exact ENNReal.ofReal_le_ofReal hreal
+  ennreal_to_real
+  have hβ' : (β : ℝ) ≤ γ := Nat.cast_le.mpr hβ
+  have hd : (0 : ℝ) < 2 * γ + 1 := by positivity
+  have hbern := one_add_mul_le_pow (a := -(2 * (β : ℝ) / (2 * γ + 1)))
+    (neg_le_neg ((div_le_iff₀ hd).2 (by linarith))) (Fintype.card ι)
+  rw [show ((2 * (γ - β) + 1 : ℕ) : ℝ) / (2 * γ + 1) = 1 + -(2 * β / (2 * γ + 1)) by
+    push_cast [hβ]
+    grind]
+  grind
 
 end Box
 

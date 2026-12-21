@@ -68,8 +68,8 @@ theorem integral_le_toReal_klDiv_add_log_integral_exp {μ ν : Measure α} [IsPr
   have := isProbabilityMeasure_tilted hfν
   have hgibbs := integral_llr_add_sub_measure_univ_nonneg
     (hac.trans (absolutelyContinuous_tilted hfν)) (integrable_llr_tilted_right hac hfμ hint hfν)
-  simp only [probReal_univ, add_sub_cancel_right] at hgibbs
-  rw [integral_llr_tilted_right hac hfμ hfν hint] at hgibbs
+  simp only [probReal_univ, add_sub_cancel_right,
+    integral_llr_tilted_right hac hfμ hfν hint] at hgibbs
   rw [toReal_klDiv_of_measure_eq hac (by simp)]
   linarith
 
@@ -80,70 +80,53 @@ theorem integrable_of_lintegral_exp_ne_top {μ ν : Measure α} [IsProbabilityMe
     [IsProbabilityMeasure ν] (hkl : klDiv μ ν ≠ ⊤) {f : α → ℝ} (hfm : Measurable f)
     (hf0 : ∀ x, 0 ≤ f x) (hexp : ∫⁻ x, ENNReal.ofReal (Real.exp (f x)) ∂ν ≠ ⊤) :
     Integrable f μ := by
-  set C := (klDiv μ ν).toReal + Real.log (∫⁻ x, ENNReal.ofReal (Real.exp (f x)) ∂ν).toReal
-  set g : ℕ → α → ℝ := fun n x => min (f x) n
-  have hgm (n : ℕ) : Measurable (g n) := hfm.min measurable_const
-  have hg0 (n : ℕ) (x : α) : 0 ≤ g n x := le_min (hf0 x) (Nat.cast_nonneg n)
-  have hgi (n : ℕ) : Integrable (g n) μ :=
-    Integrable.of_mem_Icc 0 n (hgm n).aemeasurable
-      (ae_of_all _ fun x => ⟨hg0 n x, min_le_right _ _⟩)
-  have hbound (n : ℕ) : ∫ x, g n x ∂μ ≤ C := by
-    have hei : Integrable (fun x => Real.exp (g n x)) ν :=
-      Integrable.of_mem_Icc 0 (Real.exp n) (hgm n).exp.aemeasurable
-        (ae_of_all _ fun x => ⟨(Real.exp_pos _).le, Real.exp_le_exp.2 (min_le_right _ _)⟩)
-    refine (integral_le_toReal_klDiv_add_log_integral_exp hkl (hgi n) hei).trans
-      (add_le_add_right (Real.log_le_log (integral_exp_pos hei) ?_) _)
-    rw [integral_eq_lintegral_of_nonneg_ae (ae_of_all _ fun x => (Real.exp_pos _).le)
-      hei.aestronglyMeasurable]
-    exact ENNReal.toReal_mono hexp (lintegral_mono fun x =>
-      ENNReal.ofReal_le_ofReal (Real.exp_le_exp.2 (min_le_left _ _)))
-  have hsup (x : α) : ⨆ n : ℕ, ENNReal.ofReal (g n x) = ENNReal.ofReal (f x) := by
-    refine le_antisymm (iSup_le fun n => ENNReal.ofReal_le_ofReal (min_le_left _ _)) ?_
-    obtain ⟨n, hn⟩ := exists_nat_ge (f x)
-    exact le_iSup_of_le n (ENNReal.ofReal_le_ofReal (le_min le_rfl hn))
-  have hlin : ∫⁻ x, ENNReal.ofReal (f x) ∂μ ≤ ENNReal.ofReal C := by
-    calc ∫⁻ x, ENNReal.ofReal (f x) ∂μ
-        = ∫⁻ x, ⨆ n : ℕ, ENNReal.ofReal (g n x) ∂μ := lintegral_congr fun x => (hsup x).symm
-      _ = ⨆ n : ℕ, ∫⁻ x, ENNReal.ofReal (g n x) ∂μ :=
-          lintegral_iSup (fun n => (hgm n).ennreal_ofReal) fun n n' h x =>
-            ENNReal.ofReal_le_ofReal (min_le_min_left _ (Nat.cast_le.2 h))
-      _ ≤ ENNReal.ofReal C := iSup_le fun n => by
-          rw [← ofReal_integral_eq_lintegral_ofReal (hgi n) (ae_of_all _ (hg0 n))]
-          exact ENNReal.ofReal_le_ofReal (hbound n)
-  exact ⟨hfm.aestronglyMeasurable,
-    (hasFiniteIntegral_iff_ofReal (ae_of_all _ hf0)).2 (hlin.trans_lt ENNReal.ofReal_lt_top)⟩
+  have hf_exp : Integrable (fun x => Real.exp (f x)) ν :=
+    ⟨by fun_prop, (hasFiniteIntegral_iff_ofReal (ae_of_all _ fun _ => by positivity)).2 hexp.lt_top⟩
+  refine ⟨hfm.aestronglyMeasurable, (hasFiniteIntegral_iff_ofReal (ae_of_all _ hf0)).2 ?_⟩
+  rw [lintegral_congr fun x => le_antisymm
+        (Exists.elim (exists_nat_ge (f x)) fun n hn =>
+          le_iSup_of_le n (ENNReal.ofReal_le_ofReal (le_min le_rfl hn)))
+        (iSup_le fun _ => ENNReal.ofReal_le_ofReal (min_le_left _ _)),
+    lintegral_iSup (fun n => (hfm.min measurable_const).ennreal_ofReal)
+      fun _ _ h x => ENNReal.ofReal_le_ofReal (min_le_min_left _ (Nat.cast_le.2 h))]
+  refine (iSup_le fun n => ?_).trans_lt
+    (ENNReal.ofReal_lt_top (r := (klDiv μ ν).toReal + Real.log (∫ x, Real.exp (f x) ∂ν)))
+  have hgi : Integrable (fun x => min (f x) n) μ :=
+    .of_mem_Icc 0 n (by fun_prop)
+      (ae_of_all _ fun x => ⟨le_min (hf0 x) (by positivity), min_le_right _ _⟩)
+  have hei : Integrable (fun x => Real.exp (min (f x) n)) ν :=
+    .of_mem_Icc 0 (Real.exp n) (by fun_prop)
+      (ae_of_all _ fun x => ⟨by positivity, Real.exp_le_exp.2 (min_le_right _ _)⟩)
+  rw [← ofReal_integral_eq_lintegral_ofReal hgi
+    (ae_of_all _ fun x => le_min (hf0 x) (by positivity))]
+  refine ENNReal.ofReal_le_ofReal
+    ((integral_le_toReal_klDiv_add_log_integral_exp hkl hgi hei).trans
+      (add_le_add_right (Real.log_le_log (integral_exp_pos hei)
+        (integral_mono hei hf_exp fun _ => Real.exp_le_exp.2 (min_le_left _ _))) _))
 
 section Dirac
 
-variable [MeasurableSingletonClass α] {ν : Measure α} [IsProbabilityMeasure ν] {a : α}
+variable [MeasurableSingletonClass α] {ν : Measure α}
 
-omit [IsProbabilityMeasure ν] in
-private theorem dirac_absolutelyContinuous (ha : ν {a} ≠ 0) : Measure.dirac a ≪ ν := by
-  intro s hs
-  have hnot : a ∉ s := fun h => ha (measure_mono_null (Set.singleton_subset_iff.mpr h) hs)
-  rw [Measure.dirac_apply, Set.indicator_of_notMem hnot]
-
-/-- The log-likelihood ratio of a point mass at its atom is `-log ν {a}`. -/
-private theorem llr_dirac_self (ha : ν {a} ≠ 0) :
-    llr (Measure.dirac a) ν a = -Real.log (ν.real {a}) := by
-  have hmass := congrArg (fun μ : Measure α => μ {a})
-    (Measure.withDensity_rnDeriv_eq _ ν (dirac_absolutelyContinuous ha))
-  rw [withDensity_apply _ (measurableSet_singleton a), lintegral_singleton,
-    Measure.dirac_apply_of_mem (Set.mem_singleton a)] at hmass
-  rw [llr, ENNReal.eq_inv_of_mul_eq_one_left hmass, ENNReal.toReal_inv, Real.log_inv,
-    measureReal_def]
+private theorem dirac_absolutelyContinuous {a : α} (ha : ν {a} ≠ 0) : Measure.dirac a ≪ ν :=
+  fun _ hs => by
+    rw [Measure.dirac_apply, Set.indicator_of_notMem
+      fun h => ha (measure_mono_null (Set.singleton_subset_iff.2 h) hs)]
 
 /-- The divergence of a point mass at an atom of `ν` is finite. -/
-theorem klDiv_dirac_ne_top (ha : ν {a} ≠ 0) : klDiv (Measure.dirac a) ν ≠ ⊤ := by
-  refine klDiv_ne_top (dirac_absolutelyContinuous ha) (integrable_dirac ?_)
-  rw [llr_dirac_self ha]
-  exact eNorm_lt_top
+theorem klDiv_dirac_ne_top {a : α} (ha : ν {a} ≠ 0) :
+    klDiv (Measure.dirac a) ν ≠ ⊤ :=
+  klDiv_ne_top (dirac_absolutelyContinuous ha) (integrable_dirac eNorm_lt_top)
 
 /-- The divergence of a point mass at an atom `a` of `ν` is `log (1 / ν {a})`, in nats. -/
-theorem toReal_klDiv_dirac (ha : ν {a} ≠ 0) :
+theorem toReal_klDiv_dirac [IsProbabilityMeasure ν] {a : α} (ha : ν {a} ≠ 0) :
     (klDiv (Measure.dirac a) ν).toReal = -Real.log (ν.real {a}) := by
-  rw [toReal_klDiv_of_measure_eq (dirac_absolutelyContinuous ha) (by simp), integral_dirac,
-    llr_dirac_self ha]
+  have hac := dirac_absolutelyContinuous ha
+  have hmass := congrArg (· {a}) (Measure.withDensity_rnDeriv_eq _ ν hac)
+  rw [withDensity_apply _ (measurableSet_singleton a), lintegral_singleton,
+    Measure.dirac_apply_of_mem (Set.mem_singleton a)] at hmass
+  rw [toReal_klDiv_of_measure_eq hac (by simp), integral_dirac, llr,
+    ENNReal.eq_inv_of_mul_eq_one_left hmass, ENNReal.toReal_inv, Real.log_inv, measureReal_def]
 
 end Dirac
 
