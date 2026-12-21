@@ -43,7 +43,8 @@ binomial expansion of `(p + (1 - p)) ^ n = 1` (`Cslib.choose_mul_pow_le_mode`).
   `exp (n h(w / n)) ≤ (n + 1) C(n, w)`.
 * `Cslib.exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow`: the `q`-ary lower bound
   `exp (n H_q(e / n)) ≤ (n + 1) C(n, e) (q - 1) ^ e`.
-* `Cslib.qaryEntropy_le_log`: `H_q(p) ≤ log q` for `q ≥ 2` and `0 ≤ p ≤ 1`.
+* `Cslib.qaryEntropy_le_log`, `Cslib.qaryEntropy_one_sub_one_div`: `H_q(p) ≤ log q` for `q ≥ 2`
+  and `0 ≤ p ≤ 1`, with equality at `1 - 1/q`.
 * `Cslib.binEntropy_le_mul_log_exp_one_div`: `h(y) ≤ y log (e / y)`.
 
 ## References
@@ -205,18 +206,23 @@ theorem exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow {q n e : ℕ}
     ((div_le_one (Nat.cast_pos.2 hn0)).2 (by exact_mod_cast hen))]
   real_log [exp_mul_binEntropy_le_succ_mul_choose hen]
 
-/-- **Upper bound on the `q`-ary entropy**: for `q ≥ 2` and `0 ≤ p ≤ 1`,
-`H_q(p) ≤ log q` (in nats), via Gibbs' inequality `log x ≤ x - 1`. -/
+/-- For an alphabet of size `q ≥ 2`, entropy at the uniform distribution is `log q`. -/
+theorem qaryEntropy_one_sub_one_div {q : ℕ} (hq : 2 ≤ q) :
+    qaryEntropy q (1 - 1 / q) = log q := by
+  have hq' : 1 < (q : ℝ) := by exact_mod_cast (show 1 < q from hq)
+  have hq₀ := zero_lt_one.trans hq'
+  have hp : 0 ≤ 1 - 1 / (q : ℝ) := sub_nonneg.mpr ((div_le_one hq₀).mpr hq'.le)
+  rw [qaryEntropy_eq q hp (sub_le_self _ (by positivity)),
+    binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog, negMulLog, sub_sub_cancel,
+    show 1 - 1 / (q : ℝ) = (q - 1) / q by field_simp]
+  real_log
+
+/-- For `q ≥ 2` and `0 ≤ p ≤ 1`, the `q`-ary entropy is at most `log q` nats. -/
 theorem qaryEntropy_le_log {q : ℕ} (hq : 2 ≤ q) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     qaryEntropy q p ≤ log q := by
-  have hq0 : (0 : ℝ) < q := by cast_linarith
-  have hq1 : (0 : ℝ) < q - 1 := by cast_linarith
-  rcases hp0.eq_or_lt with rfl | hp0'
-  · simp [log_nonneg (by cast_linarith : (1 : ℝ) ≤ q)]
-  rcases hp1.eq_or_lt with rfl | hp1'
-  · simpa using log_le_log hq1 (by linarith)
-  rw [qaryEntropy_eq q hp0 hp1, binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog, negMulLog]
-  real_log [mul_log_sub_log_le hp0' (by positivity : (0 : ℝ) < (q - 1) / q),
-    mul_log_sub_log_le (sub_pos.2 hp1') (by positivity : (0 : ℝ) < 1 / q)]
+  rw [← qaryEntropy_one_sub_one_div hq]
+  rcases le_total p (1 - 1 / (q : ℝ)) with h | h
+  · exact (qaryEntropy_strictMonoOn hq).monotoneOn ⟨hp0, h⟩ ⟨hp0.trans h, le_rfl⟩ h
+  · exact (qaryEntropy_strictAntiOn hq).antitoneOn ⟨le_rfl, h.trans hp1⟩ ⟨h, hp1⟩ h
 
 end Cslib
