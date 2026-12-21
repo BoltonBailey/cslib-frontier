@@ -8,8 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir
-import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.Completeness
-import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.PolyBounds
+import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir.BadCache
 import CslibFrontierTests.Crypto.KZG
 import CslibFrontier.Tactic.RealizePPT
 
@@ -18,8 +17,9 @@ import CslibFrontier.Tactic.RealizePPT
 
 External-module non-vacuity and soundness-experiment tests for
 `CslibFrontier.Crypto.Protocols.Plookup.KZG`, `CslibFrontier.Crypto.Protocols.Plookup.AGM`, and
-Part 1 of Fiat–Shamir compilation (`Plookup.FiatShamir.Completeness` and
-`Plookup.FiatShamir.PolyBounds`) using `CslibFrontierTests.Crypto.KZG.testPairing`:
+Parts 1–2 of Fiat–Shamir compilation (`Plookup.FiatShamir.Completeness`,
+`Plookup.FiatShamir.PolyBounds`, `Plookup.FiatShamir.Reduction`, and
+`Plookup.FiatShamir.BadCache`) using `CslibFrontierTests.Crypto.KZG.testPairing`:
 
 1. **Completeness at concrete challenges (`p = 7`)**: `plookupKZG_complete` at
    `(β, γ, v, ζ) = (0, γ, 1, 0)` for a `γ` with nonzero grand-product denominators, witnessing that
@@ -875,3 +875,158 @@ example :
       evalTensor_slice_aggSubTensor 1 (10 : ZMod 37) 1 1 1 0 fP tP 0 0 zP 0
   · rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
     norm_num
+
+/-! ## Concrete Witnesses for Fiat–Shamir Plookup (`Reduction` and `BadCache`) -/
+
+private noncomputable def zeroFSAlgProof (P : PairingGroupFamily)
+    (pub : PlookupKZGPublicInput P) : PlookupFSAlgProof :=
+  let c0 := P.G₀.encode pub.desc 0
+  let s0 : PlookupSlotWord := ⟨0, c0⟩
+  { proof := ⟨c0, c0, c0, c0, c0, ⟨s0, s0, s0, s0, s0, s0, s0, s0, s0, s0⟩⟩
+    coeffsF := [0]
+    coeffsH₁ := [0]
+    coeffsH₂ := [0]
+    coeffsZ := [0]
+    coeffsQ := [0] }
+
+private noncomputable def sampleFSProver (P : PairingGroupFamily) : PlookupFSAlgebraicProver P where
+  run _ pub := do
+    let c0 := P.G₀.encode pub.desc 0
+    let q : PlookupFSAlgQuery :=
+      .beta ((encPlookupKZGPublicInput P) pub) c0 c0 c0 [0] [0] [0]
+    let _ ← List.take 0 <$> Cslib.ProbOracleComp.query ((), encPlookupFSAlgQuery q)
+    return zeroFSAlgProof P pub
+
+private theorem sampleFSProver_isPPT (P : PairingGroupFamily) :
+    (sampleFSProver P).IsPPT := by
+  have hencPub : ComputableInPolyTime (fun x : ℕ × PlookupKZGPublicInput P =>
+      (encPlookupKZGPublicInput P) x.2)
+      (encProd encUnary (encPlookupKZGPublicInput P)) encBits :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (encPlookupKZGPublicInput P)
+        (encPlookupKZGPublicInput P) encBits).comp (by realize_ppt)
+  have hencQ : ComputableInPolyTime encPlookupFSAlgQuery encPlookupFSAlgQuery encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hc0 : ComputableInPolyTime (fun x : ℕ × PlookupKZGPublicInput P =>
+      P.G₀.encode x.2.desc 0)
+      (encProd encUnary (encPlookupKZGPublicInput P)) encBits :=
+    P.G₀.computableInPolyTime_encode_zero (by realize_ppt)
+  have hq : ComputableInPolyTime (fun x : ℕ × PlookupKZGPublicInput P =>
+      encPlookupFSAlgQuery
+        (.beta ((encPlookupKZGPublicInput P) x.2) (P.G₀.encode x.2.desc 0)
+          (P.G₀.encode x.2.desc 0) (P.G₀.encode x.2.desc 0) [0] [0] [0]))
+      (encProd encUnary (encPlookupKZGPublicInput P)) encBits := by
+    refine hencQ.comp ?_
+    have hbeta : ComputableInPolyTime (fun t : List Bool × List Bool × List Bool × List Bool ×
+        List ℕ × List ℕ × List ℕ =>
+        PlookupFSAlgQuery.beta t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1 t.2.2.2.2.2.1
+          t.2.2.2.2.2.2)
+        (encProd encBits (encProd encBits (encProd encBits (encProd encBits
+          (encProd (encList encNat) (encProd (encList encNat) (encList encNat)))))))
+        encPlookupFSAlgQuery := by
+      have hsymm : ComputableInPolyTime plookupFSAlgQueryEquiv.symm
+          encPlookupFSAlgQueryPayload encPlookupFSAlgQuery :=
+        ComputableInPolyTime.of_eq fun s => by
+          change encPlookupFSAlgQueryPayload
+            (encPlookupFSAlgQuery_toSum (plookupFSAlgQueryEquiv.symm s)) = _
+          have hs : encPlookupFSAlgQuery_toSum = plookupFSAlgQueryEquiv := rfl
+          rw [hs, Equiv.apply_symm_apply]
+      have hinl : ComputableInPolyTime
+          (fun t : List Bool × List Bool × List Bool × List Bool × List ℕ × List ℕ × List ℕ =>
+            (Sum.inl t : _))
+          (encProd encBits (encProd encBits (encProd encBits (encProd encBits
+            (encProd (encList encNat) (encProd (encList encNat) (encList encNat)))))))
+          encPlookupFSAlgQueryPayload := by
+        dsimp only [encPlookupFSAlgQueryPayload]
+        realize_ppt
+      exact hsymm.comp hinl
+    exact hbeta.comp (hencPub.prod (hc0.prod (hc0.prod (hc0.prod
+      ((ComputableInPolyTime.const [0]).prod
+        ((ComputableInPolyTime.const [0]).prod (ComputableInPolyTime.const [0])))))))
+  have hprf : ComputableInPolyTime (fun x : ℕ × PlookupKZGPublicInput P =>
+      zeroFSAlgProof P x.2)
+      (encProd encUnary (encPlookupKZGPublicInput P)) encPlookupFSAlgProof := by
+    realize_ppt [zeroFSAlgProof]
+  rw [PlookupFSAlgebraicProver.IsPPT]
+  dsimp only [sampleFSProver]
+  exact (Cslib.Probability.IsOraclePPTOn.query_take () hq
+    (ComputableInPolyTime.const 0)).bind_with (hprf.comp (by realize_ppt)).isOraclePPTOn
+
+/-- Concrete Part 2 algebraic-prover, statistical-closeness, and unconditional until-bad witnesses
+over `testPairing` (`p = 37, d = 1, tSrs = 2, ω = 10`):
+1. `sampleFSProver testPairing` satisfies `PlookupFSAlgebraicProver.IsPPT`.
+2. `isQueryBounded_fsCombinedComp` bounds `fsCombinedComp` by `5`, and
+   `closeTo_runWith_fsSampleExp_fsUnif` gives `≤ 1 / 16 < 1` at `n = 4`.
+3. `toOuterMeasure_runWith_fsUnifStep_bad_le` gives `< 1` bad-cache bound `18 / 37 < 1` on `p = 37`
+   (`K = 1, d = 1, tSrs = 2`).
+4. `cacheRepsValid_runWith_fsUnifStep` holds across all supported executions of `sampleFSProver`. -/
+example :
+    let powers37 := testPairing.G₀.powerTable p37 2 (3 : ZMod 37)
+    let pub37 : PlookupKZGPublicInput testPairing :=
+      ⟨p37, powers37, testPairing.G₁.encode p37 (testPairing.G₁.generator p37),
+        testPairing.G₁.encode p37 ((3 : ZMod 37) • testPairing.G₁.generator p37), 1, 10, [1, 1, 1]⟩
+    let prog := (sampleFSProver testPairing).run 4 pub37
+    let tV : Fin 3 → ZMod 37 := ![1, 1, 1]
+    let tP : (ZMod 37)[X] := C 1
+    (sampleFSProver testPairing).IsPPT ∧
+      (fsCombinedComp [] prog).IsQueryBounded 5 ∧
+      CloseTo
+        (Cslib.ProbOracleComp.runWith
+          (fun (_, b) s => ProbComp.eval (fsSampleExpStep testPairing 4 p37 powers37 b s)) prog [])
+        (Cslib.ProbOracleComp.runWith (fun (_, b) s => fsUnifStep testPairing p37 powers37 b s)
+          prog [])
+        ((1 : ℝ≥0∞) * (1 / (2 : ℝ≥0∞) ^ 4)) ∧
+      ((1 : ℝ≥0∞) * (1 / (2 : ℝ≥0∞) ^ 4) < 1) ∧
+      (Cslib.ProbOracleComp.runWith (fun (_, b) s => fsUnifStep testPairing p37 powers37 b s)
+        prog []).toOuterMeasure
+          {x | @BadCache (testPairing.G₀.order p37) ⟨testPairing.G₀.prime_order p37⟩
+            2 1 (10 : ZMod 37) tV tP x.2} ≤ (18 : ℝ≥0∞) / 37 ∧
+      ((18 : ℝ≥0∞) / 37 < 1) ∧
+      (∀ algPrf c,
+        (algPrf, c) ∈ (Cslib.ProbOracleComp.runWith
+          (fun (_, b) s => fsUnifStep testPairing p37 powers37 b s) prog []).support →
+        CacheRepsValid testPairing p37 2 powers37 c) := by
+  intro powers37 pub37 prog tV tP
+  have hQ1 : prog.IsQueryBounded 1 := by
+    dsimp only [prog, sampleFSProver]
+    exact (((Cslib.ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      Cslib.OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
+      Cslib.OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  have hlen37 : powers37.length = 2 + 1 := testPairing.G₀.length_powerTable p37 2 (3 : ZMod 37)
+  have hp37 : ∀ e ∈ powers37, e ∈ Set.range (testPairing.G₀.encode p37) := fun e he => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
+    exact ⟨_, (testPairing.G₀.getElem_powerTable p37 2 (3 : ZMod 37) hi).symm⟩
+  refine ⟨sampleFSProver_isPPT testPairing,
+    isQueryBounded_fsCombinedComp [] hQ1,
+    by simpa using closeTo_runWith_fsSampleExp_fsUnif testPairing 4 p37 powers37 hQ1, ?_, ?_, ?_,
+    fun _ _ hmem => cacheRepsValid_runWith_fsUnifStep testPairing p37 2 powers37 hlen37 hp37 prog
+      hmem⟩
+  · rw [one_mul, ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+    norm_num
+  · have hbad := toOuterMeasure_runWith_fsUnifStep_bad_le testPairing p37 2 1 powers37 hlen37 hp37
+      (10 : ZMod 37) tV (tP := tP) (by simp [tP]) prog hQ1
+    have hnum : ((1 * (4 * 1 + 3 * 2 + 3 * 1 + 5) : ℕ) : ℝ≥0∞) / testPairing.G₀.order p37 =
+        (18 : ℝ≥0∞) / 37 := by norm_num
+    exact hbad.trans hnum.le
+  · rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+    norm_num
+
+/-- Sharp boundary check for `eq_of_pairConflictPoint_none`:
+1. In-bounds (`p = 7, tSrs = 2`, `tSrs + 1 = 3 ≤ 7`): `pairConflictPoint 7 3 ([], [1, 2, 0])
+   ([], [1, 2]) = none` implies `ofNatCoeffList 7 [1, 2, 0] = ofNatCoeffList 7 [1, 2]`.
+2. Out-of-bounds (`p = 3, tSrs = 3`, `tSrs + 1 = 4 > 3`): `X ^ 3 + 2 * X` (`[0, 2, 0, 1]`) and `0`
+   (`[]`) agree at every point of `ZMod 3`, so `pairConflictPoint 3 4 ([], [0, 2, 0, 1]) ([], [])
+   = none` even though `ofNatCoeffList 3 [0, 2, 0, 1] ≠ ofNatCoeffList 3 []` (proving the
+   `tSrs + 1 ≤ q` guard is necessary). -/
+example :
+    (pairConflictPoint 7 3 ([], [1, 2, 0]) ([], [1, 2]) = none ∧
+      Polynomial.ofNatCoeffList 7 [1, 2, 0] = Polynomial.ofNatCoeffList 7 [1, 2]) ∧
+    (pairConflictPoint 3 4 ([], [0, 2, 0, 1]) ([], []) = none ∧
+      Polynomial.ofNatCoeffList 3 [0, 2, 0, 1] ≠ Polynomial.ofNatCoeffList 3 []) := by
+  have : Fact (Nat.Prime 3) := ⟨by decide⟩
+  have h7 : pairConflictPoint 7 3 ([], [1, 2, 0]) ([], [1, 2]) = none := by decide
+  have h3 : pairConflictPoint 3 4 ([], [0, 2, 0, 1]) ([], []) = none := by decide
+  refine ⟨⟨h7, eq_of_pairConflictPoint_none (q := 7) (tSrs := 2) (by decide) [] (by decide)
+    (by decide) h7⟩, h3, fun heq => ?_⟩
+  have hc := congrArg (fun p : (ZMod 3)[X] => p.coeff 3) heq
+  simp [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList] at hc

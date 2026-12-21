@@ -373,12 +373,18 @@ end GameAndVerifier
 
 section Reduction
 
-/-- Word-level honest KZG opening slot from a candidate SRS-basis coefficient list `coeffs`. -/
-private noncomputable def honestSlotWord (P : PairingGroupFamily) (inp : QSDHInput P)
-    (coeffs : List ℕ) (z : ℕ) : PlookupSlotWord :=
-  let q := P.G₀.order inp.desc
+/-- Word-level honest KZG opening slot from a candidate SRS-basis coefficient list `coeffs` and
+power-table words `powers`. -/
+noncomputable def boundedKZGOpenSlot (P : PairingGroupFamily) (desc : P.G₀.Desc)
+    (powers : List (List Bool)) (coeffs : List ℕ) (z : ℕ) : PlookupSlotWord :=
+  let q := P.G₀.order desc
   let res := polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
-  ⟨res.2, P.G₀.evalPowers (P.G₀.elemLenBound inp.desc) inp.desc res.1 inp.powers⟩
+  ⟨res.2, P.G₀.evalPowers (P.G₀.elemLenBound desc) desc res.1 powers⟩
+
+/-- Word-level KZG commitment to the interpolated lookup table polynomial over `powers`. -/
+noncomputable def plookupTableCommitWord (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+    (n : ℕ) (desc : P.G₀.Desc) (powers : List (List Bool)) : List Bool :=
+  P.G₀.evalPowers (P.G₀.elemLenBound desc) desc (plookupTableInterpCoeffs P spec n desc) powers
 
 /-- All ten deterministic honest word-level KZG opening slots constructed from the prover's
 coefficient vectors and `coeffsT` at `ζ % q` and `(ω * ζ) % q`. -/
@@ -388,16 +394,16 @@ private noncomputable def honestPlookupOpenings (P : PairingGroupFamily) (inp : 
   let q := P.G₀.order inp.desc
   let z := ζ % q
   let zs := (ω * ζ) % q
-  ⟨honestSlotWord P inp c₁.coeffsF z,
-    honestSlotWord P inp coeffsT z,
-    honestSlotWord P inp coeffsT zs,
-    honestSlotWord P inp c₁.coeffsH₁ z,
-    honestSlotWord P inp c₁.coeffsH₁ zs,
-    honestSlotWord P inp c₁.coeffsH₂ z,
-    honestSlotWord P inp c₁.coeffsH₂ zs,
-    honestSlotWord P inp c₂.coeffsZ z,
-    honestSlotWord P inp c₂.coeffsZ zs,
-    honestSlotWord P inp c₃.coeffsQ z⟩
+  ⟨boundedKZGOpenSlot P inp.desc inp.powers c₁.coeffsF z,
+    boundedKZGOpenSlot P inp.desc inp.powers coeffsT z,
+    boundedKZGOpenSlot P inp.desc inp.powers coeffsT zs,
+    boundedKZGOpenSlot P inp.desc inp.powers c₁.coeffsH₁ z,
+    boundedKZGOpenSlot P inp.desc inp.powers c₁.coeffsH₁ zs,
+    boundedKZGOpenSlot P inp.desc inp.powers c₁.coeffsH₂ z,
+    boundedKZGOpenSlot P inp.desc inp.powers c₁.coeffsH₂ zs,
+    boundedKZGOpenSlot P inp.desc inp.powers c₂.coeffsZ z,
+    boundedKZGOpenSlot P inp.desc inp.powers c₂.coeffsZ zs,
+    boundedKZGOpenSlot P inp.desc inp.powers c₃.coeffsQ z⟩
 
 /-- Assemble a `PlookupTranscriptBreak` candidate pairing the prover's openings `op` with the
 deterministic honest openings `honestPlookupOpenings`. -/
@@ -405,7 +411,7 @@ private noncomputable def buildAGMTranscriptBreak (P : PairingGroupFamily) (spec
     (n : ℕ) (inp : QSDHInput P) (c₁ : PlookupAlgCommit₁) (c₂ : PlookupAlgCommit₂)
     (c₃ : PlookupAlgCommit₃) (ζ : ℕ) (op : PlookupOpenWords) : PlookupTranscriptBreak :=
   let coeffsT := plookupTableInterpCoeffs P spec n inp.desc
-  let commT := P.G₀.evalPowers (P.G₀.elemLenBound inp.desc) inp.desc coeffsT inp.powers
+  let commT := plookupTableCommitWord P spec n inp.desc inp.powers
   ⟨⟨c₁.commF, commT, c₁.commH₁, c₁.commH₂, c₂.commZ, c₃.commQ⟩, spec.ω n inp.desc, ζ,
     op, honestPlookupOpenings P inp coeffsT c₁ c₂ c₃ (spec.ω n inp.desc) ζ⟩
 
@@ -457,21 +463,22 @@ theorem computableInPolyTime_plookupTableInterpCoeffs (P : PairingGroupFamily)
   have hnodes := PrimeOrderGroupFamily.computableInPolyTime_powVecWord hq hlen hω
   exact FieldOps.zmodBinOps_isPolyTime.interp hq hnodes htab
 
-@[local fun_prop]
-private theorem computableInPolyTime_honestSlotWord (P : PairingGroupFamily) {γ : Type}
-    {encIn : γ ↪ List Bool} {pinp : γ → QSDHInput P} {pcoeffs : γ → List ℕ} {pz : γ → ℕ}
-    (hinp : ComputableInPolyTime pinp encIn (encQSDHInput P))
+/-- `boundedKZGOpenSlot` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_boundedKZGOpenSlot (P : PairingGroupFamily) {γ : Type}
+    {encIn : γ ↪ List Bool} {pdesc : γ → P.G₀.Desc} {ppowers : γ → List (List Bool)}
+    {pcoeffs : γ → List ℕ} {pz : γ → ℕ}
+    (hdesc : ComputableInPolyTime pdesc encIn P.G₀.encDesc)
+    (hpows : ComputableInPolyTime ppowers encIn (encList encBits))
     (hcoeffs : ComputableInPolyTime pcoeffs encIn (encList encNat))
     (hz : ComputableInPolyTime pz encIn encNat) :
-    ComputableInPolyTime (fun x => honestSlotWord P (pinp x) (pcoeffs x) (pz x))
+    ComputableInPolyTime
+      (fun x => boundedKZGOpenSlot P (pdesc x) (ppowers x) (pcoeffs x) (pz x))
       encIn encPlookupSlotWord := by
-  have hdesc : ComputableInPolyTime (fun x => (pinp x).desc) encIn P.G₀.encDesc := by realize_ppt
-  have hpows : ComputableInPolyTime (fun x => (pinp x).powers) encIn (encList encBits) := by
-    realize_ppt
   have hq := P.G₀.computableInPolyTime_order.comp hdesc
   have hdiv : ComputableInPolyTime
-      (fun x => polyDivLinear (P.G₀.order (pinp x).desc)
-        (PrimeOrderGroupFamily.negModNat (P.G₀.order (pinp x).desc) (pz x)) (pcoeffs x))
+      (fun x => polyDivLinear (P.G₀.order (pdesc x))
+        (PrimeOrderGroupFamily.negModNat (P.G₀.order (pdesc x)) (pz x)) (pcoeffs x))
       encIn (encProd (encList encNat) encNat) :=
     computableInPolyTime_polyDivLinear hq
       (PrimeOrderGroupFamily.computableInPolyTime_negModNat hq hz) hcoeffs
@@ -480,6 +487,20 @@ private theorem computableInPolyTime_honestSlotWord (P : PairingGroupFamily) {γ
   have hmk : ComputableInPolyTime (fun p : ℕ × List Bool => (⟨p.1, p.2⟩ : PlookupSlotWord))
       (encProd encNat encBits) encPlookupSlotWord := by realize_ppt
   exact (hmk.comp (hdiv.snd'.prod heval)).of_enc_eq fun _ => rfl
+
+/-- `plookupTableCommitWord` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_plookupTableCommitWord (P : PairingGroupFamily)
+    (spec : PlookupKZGSpec P) {γ : Type} {encIn : γ ↪ List Bool}
+    {pn : γ → ℕ} {pdesc : γ → P.G₀.Desc} {ppowers : γ → List (List Bool)}
+    (hn : ComputableInPolyTime pn encIn encUnary)
+    (hdesc : ComputableInPolyTime pdesc encIn P.G₀.encDesc)
+    (hpows : ComputableInPolyTime ppowers encIn (encList encBits)) :
+    ComputableInPolyTime
+      (fun x => plookupTableCommitWord P spec (pn x) (pdesc x) (ppowers x))
+      encIn encBits :=
+  P.G₀.computableInPolyTime_evalPowers (computableInPolyTime_elemLenBound P.G₀ hdesc) hdesc
+    (computableInPolyTime_plookupTableInterpCoeffs P spec hn hdesc) hpows
 
 @[local fun_prop]
 private theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFamily)
@@ -503,7 +524,6 @@ private theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFa
         (encProd encPlookupAlgCommit₂
           (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords)))))
   have hn : ComputableInPolyTime (fun x : T => x.1) encIn encUnary := by realize_ppt
-  have hinp : ComputableInPolyTime (fun x : T => x.2.1) encIn (encQSDHInput P) := by realize_ppt
   have hdesc : ComputableInPolyTime (fun x : T => x.2.1.desc) encIn P.G₀.encDesc := by realize_ppt
   have hpows : ComputableInPolyTime
       (fun x : T => x.2.1.powers) encIn (encList encBits) := by realize_ppt
@@ -513,8 +533,7 @@ private theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFa
   have hω : ComputableInPolyTime
       (fun x : T => spec.ω x.1 x.2.1.desc) encIn encNat := spec.ω_ppt.comp (hn.prod hdesc)
   have hinterp := computableInPolyTime_plookupTableInterpCoeffs P spec hn hdesc
-  have hcap := computableInPolyTime_elemLenBound P.G₀ hdesc
-  have hcommT := P.G₀.computableInPolyTime_evalPowers hcap hdesc hinterp hpows
+  have hcommT := computableInPolyTime_plookupTableCommitWord P spec hn hdesc hpows
   realize_ppt [buildAGMTranscriptBreak, honestPlookupOpenings]
 
 private theorem isPPT_plookupAGMToTranscriptBreak (P : PairingGroupFamily)
@@ -557,7 +576,9 @@ private theorem powerTable_eq_ofFn (P : PairingGroupFamily) (desc : P.G₀.Desc)
     rw [P.G₀.getElem_powerTable desc tSrs τ (by simpa [P.G₀.length_powerTable] using hi1),
       List.getElem_ofFn]
 
-private theorem groupMsmWord_powerTable_eq_kzgCommit (P : PairingGroupFamily) (desc : P.G₀.Desc)
+/-- Multi-scalar multiplication against the `G₀` power table matches `kzgCommit` of
+`ofNatCoeffList`. -/
+theorem groupMsmWord_powerTable_eq_kzgCommit (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (tSrs : ℕ) (τ : ZMod (P.G₀.order desc)) (coeffs : List ℕ) :
     P.G₀.groupMsmWord desc coeffs (P.G₀.powerTable desc tSrs τ) =
       P.G₀.encode desc
@@ -665,45 +686,43 @@ private noncomputable def inpOfSpec (P : PairingGroupFamily) (spec : PlookupKZGS
     (n : ℕ) (desc : P.G₀.Desc) (τ : ZMod (P.G₀.order desc)) : QSDHInput P :=
   ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
 
-private theorem honestSlotWord_valid {P : PairingGroupFamily} (spec : PlookupKZGSpec P)
-    {n : ℕ} {desc : P.G₀.Desc} (τ : ZMod (P.G₀.order desc)) {comm : List Bool}
-    {coeffs : List ℕ} (hlen : coeffs.length ≤ spec.tSrs n + 1)
-    (hcomm : comm = P.G₀.groupMsmWord desc coeffs (P.G₀.powerTable desc (spec.tSrs n) τ))
-    (z : ℕ) :
-    IsValidEncodedKZGSlot P desc (spec.tSrs n) τ comm (z : ZMod (P.G₀.order desc))
-        (honestSlotWord P (inpOfSpec P spec n desc τ) coeffs (z % P.G₀.order desc)) ∧
-      ((honestSlotWord P (inpOfSpec P spec n desc τ) coeffs (z % P.G₀.order desc)).val :
-          ZMod (P.G₀.order desc)) =
-        (Polynomial.ofNatCoeffList (P.G₀.order desc) coeffs).eval
-          (z : ZMod (P.G₀.order desc)) := by
+/-- Validity, evaluation, and canonical remainder bound for `boundedKZGOpenSlot` against a valid
+degree-`≤ deg` algebraic representation on `P.G₀.powerTable desc deg τ`. -/
+theorem boundedKZGOpenSlot_valid (P : PairingGroupFamily) (desc : P.G₀.Desc) (deg : ℕ)
+    (τ : ZMod (P.G₀.order desc)) (comm : List Bool) {coeffs : List ℕ}
+    (hrep : IsValidKZGAlgebraicRep P desc deg (P.G₀.powerTable desc deg τ) comm coeffs) (z : ℕ) :
+    let q := P.G₀.order desc
+    let slot := boundedKZGOpenSlot P desc (P.G₀.powerTable desc deg τ) coeffs z
+    IsValidEncodedKZGSlot P desc deg τ comm (z : ZMod q) slot ∧
+      (slot.val : ZMod q) = (Polynomial.ofNatCoeffList q coeffs).eval (z : ZMod q) ∧
+      slot.val < q := by
   let q := P.G₀.order desc
   have : Fact q.Prime := ⟨P.G₀.prime_order desc⟩
   let f := Polynomial.ofNatCoeffList q coeffs
-  let srs := KZGSRS.setup P desc (spec.tSrs n) τ
-  have hdiv := PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) (z % q) coeffs
-  rw [ZMod.natCast_mod] at hdiv
-  have hdeg : f.natDegree ≤ spec.tSrs n := natDegree_ofNatCoeffList_le hlen
+  let srs := KZGSRS.setup P desc deg τ
+  have hdiv := PairingGroupFamily.polyDivLinear_negModNat_spec (q := q) z coeffs
+  have hdeg : f.natDegree ≤ deg := natDegree_ofNatCoeffList_le hrep.1
   refine ⟨⟨kzgCommit srs f, (kzgOpenSingle srs f (z : ZMod q)).proof,
-    hcomm.trans (groupMsmWord_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ coeffs), ?_, ?_⟩,
-    hdiv.2⟩
-  · simpa only [honestSlotWord, inpOfSpec, ZMod.natCast_mod] using
-      evalPowers_kzgOpenSingle_eq P desc (spec.tSrs n) τ hlen (z % q)
-  · simp only [honestSlotWord, inpOfSpec]
+    hrep.2.trans (groupMsmWord_powerTable_eq_kzgCommit P desc deg τ coeffs), ?_, ?_⟩,
+    hdiv.2, polyDivLinear_rem_lt (Fact.out : Nat.Prime q).pos coeffs⟩
+  · simpa only [boundedKZGOpenSlot] using evalPowers_kzgOpenSingle_eq P desc deg τ hrep.1 z
+  · simp only [boundedKZGOpenSlot]
     rw [hdiv.2]
     exact kzgVerifySingle_openSingle τ hdeg (z : ZMod q)
 
-private theorem buildAGMTranscriptBreak_commT_eq {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
+/-- `plookupTableCommitWord` over `P.G₀.powerTable desc (spec.tSrs n) τ` equals the encoded KZG
+commitment to the interpolated lookup table polynomial. -/
+theorem plookupTableCommitWord_eq_kzgCommit {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
     {n : ℕ} {desc : P.G₀.Desc} (hdesc : desc ∈ (spec.setup n).support)
     (τ : ZMod (P.G₀.order desc)) :
-    let coeffsT := plookupTableInterpCoeffs P spec n desc
     let tPoly := plookupInterp (spec.d n) (spec.ω n desc : ZMod (P.G₀.order desc))
       (plookupTableVec spec n desc)
-    P.G₀.evalPowers (P.G₀.elemLenBound desc) desc coeffsT
-        (P.G₀.powerTable desc (spec.tSrs n) τ) =
+    plookupTableCommitWord P spec n desc (P.G₀.powerTable desc (spec.tSrs n) τ) =
       P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ) tPoly) := by
-  intro coeffsT tPoly
+  intro tPoly
   have htSpec := plookupTableInterpCoeffs_spec hdesc (P := P) (spec := spec) (n := n)
-  rw [evalPowers_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ coeffsT htSpec.1, htSpec.2]
+  rw [plookupTableCommitWord,
+    evalPowers_powerTable_eq_kzgCommit P desc (spec.tSrs n) τ _ htSpec.1, htSpec.2]
 
 private theorem honestPlookupOpenings_valid_and_evals {P : PairingGroupFamily}
     {spec : PlookupKZGSpec P} {n : ℕ} {desc : P.G₀.Desc}
@@ -725,27 +744,33 @@ private theorem honestPlookupOpenings_valid_and_evals {P : PairingGroupFamily}
           (Polynomial.ofNatCoeffList (P.G₀.order desc) c₃.coeffsQ) := by
   rcases hrep with ⟨hF, hH₁, hH₂, hZ, hQ⟩
   have htSpec := plookupTableInterpCoeffs_spec hdesc (P := P) (spec := spec) (n := n)
-  have hcommT : P.G₀.evalPowers (P.G₀.elemLenBound desc) desc
-      (plookupTableInterpCoeffs P spec n desc) (P.G₀.powerTable desc (spec.tSrs n) τ) =
+  have hcommT : plookupTableCommitWord P spec n desc (P.G₀.powerTable desc (spec.tSrs n) τ) =
       P.G₀.groupMsmWord desc (plookupTableInterpCoeffs P spec n desc)
         (P.G₀.powerTable desc (spec.tSrs n) τ) := by
-    rw [buildAGMTranscriptBreak_commT_eq hdesc τ, ← htSpec.2,
+    rw [plookupTableCommitWord_eq_kzgCommit hdesc τ, ← htSpec.2,
       groupMsmWord_powerTable_eq_kzgCommit]
-  have sF := honestSlotWord_valid spec τ hF.1 hF.2 ζ.val
-  have sT := honestSlotWord_valid spec τ htSpec.1 hcommT ζ.val
-  have sTS := honestSlotWord_valid spec τ htSpec.1 hcommT (spec.ω n desc * ζ.val)
-  have sH₁ := honestSlotWord_valid spec τ hH₁.1 hH₁.2 ζ.val
-  have sH₁S := honestSlotWord_valid spec τ hH₁.1 hH₁.2 (spec.ω n desc * ζ.val)
-  have sH₂ := honestSlotWord_valid spec τ hH₂.1 hH₂.2 ζ.val
-  have sH₂S := honestSlotWord_valid spec τ hH₂.1 hH₂.2 (spec.ω n desc * ζ.val)
-  have sZ := honestSlotWord_valid spec τ hZ.1 hZ.2 ζ.val
-  have sZS := honestSlotWord_valid spec τ hZ.1 hZ.2 (spec.ω n desc * ζ.val)
-  have sQ := honestSlotWord_valid spec τ hQ.1 hQ.2 ζ.val
+  have htRep : IsValidKZGAlgebraicRep P desc (spec.tSrs n)
+      (P.G₀.powerTable desc (spec.tSrs n) τ)
+      (plookupTableCommitWord P spec n desc (P.G₀.powerTable desc (spec.tSrs n) τ))
+      (plookupTableInterpCoeffs P spec n desc) := ⟨htSpec.1, hcommT⟩
+  let q := P.G₀.order desc
+  let sv := boundedKZGOpenSlot_valid P desc (spec.tSrs n) τ
+  have sF := sv _ hF (ζ.val % q)
+  have sT := sv _ htRep (ζ.val % q)
+  have sTS := sv _ htRep ((spec.ω n desc * ζ.val) % q)
+  have sH₁ := sv _ hH₁ (ζ.val % q)
+  have sH₁S := sv _ hH₁ ((spec.ω n desc * ζ.val) % q)
+  have sH₂ := sv _ hH₂ (ζ.val % q)
+  have sH₂S := sv _ hH₂ ((spec.ω n desc * ζ.val) % q)
+  have sZ := sv _ hZ (ζ.val % q)
+  have sZS := sv _ hZ ((spec.ω n desc * ζ.val) % q)
+  have sQ := sv _ hQ (ζ.val % q)
+  simp only [ZMod.natCast_mod] at sF sT sTS sH₁ sH₁S sH₂ sH₂S sZ sZS sQ
   refine ⟨⟨sF.1, sT.1, sTS.1, sH₁.1, sH₁S.1, sH₂.1, sH₂S.1, sZ.1, sZS.1, sQ.1⟩, ?_⟩
   dsimp only [buildAGMTranscriptBreak, honestPlookupOpenings, plookupOpenWordsToEvals,
-    plookupKZGEvals]
-  rw [show (inpOfSpec P spec n desc τ).desc = desc from rfl, sF.2, sT.2, sTS.2, sH₁.2,
-    sH₁S.2, sH₂.2, sH₂S.2, sZ.2, sZS.2, sQ.2, htSpec.2]
+    plookupKZGEvals, inpOfSpec]
+  rw [sF.2.1, sT.2.1, sTS.2.1, sH₁.2.1, sH₁S.2.1, sH₂.2.1, sH₂S.2.1, sZ.2.1, sZS.2.1, sQ.2.1,
+    htSpec.2]
   simp only [ZMod.natCast_zmod_val, Nat.cast_mul]
 
 private theorem exists_mem_support_bind_apply_true_le {α : Type*} (μ : PMF α)
@@ -851,7 +876,7 @@ private theorem agm_escape_eval_eq_of_not_break {P : PairingGroupFamily} {spec :
       (inpOfSpec P spec n desc τ) (plookupTableInterpCoeffs P spec n desc) c₁ c₂ c₃
       (spec.ω n desc) ζ.val) := fun hdis =>
     hnoBrk ⟨by simpa only [buildAGMTranscriptBreak, inpOfSpec,
-      buildAGMTranscriptBreak_commT_eq hdesc τ] using hopen, hopen₂, hdis⟩
+      plookupTableCommitWord_eq_kzgCommit hdesc τ] using hopen, hopen₂, hdis⟩
   simp only [PlookupOpeningsDisagree, not_or, not_ne_iff] at hagree
   rcases hagree with ⟨hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ⟩
   simp only [buildAGMTranscriptBreak, q, ω, show (inpOfSpec P spec n desc τ).desc = desc from rfl,
