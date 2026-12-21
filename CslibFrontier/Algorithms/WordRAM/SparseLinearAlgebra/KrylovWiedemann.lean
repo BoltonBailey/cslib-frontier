@@ -13,11 +13,10 @@ public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedema
 public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann.ProjectedStep
 
 import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann.AdaptiveRound
-import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Ring
 
 /-!
 # Sparse Linear Algebra on Word-RAM: Projected-Krylov Step and Adaptive Solver
@@ -164,22 +163,15 @@ theorem krylov_solvable_iff (A : Matrix (Fin n) (Fin n) K) (b : Fin n → K) :
         (Polynomial.aeval A (Polynomial.divX (minpolyVec A b))).mulVec b ≠ 0 ∧
           A *ᵥ (Polynomial.aeval A (Polynomial.divX (minpolyVec A b))).mulVec b = 0) := by
   set f := minpolyVec A b
-  refine ⟨⟨fun hc0 => ?_, fun ⟨x, hx, hAx⟩ => ?_⟩, aeval_divX_kernel_of_coeff_zero A b⟩
-  -- Forward direction: `f.coeff 0 ≠ 0` yields an explicit solution in `krylovSubspace A b`.
-  · refine ⟨(-f.coeff 0)⁻¹ • (Polynomial.aeval A f.divX).mulVec b,
+  refine ⟨⟨fun hc0 => ⟨(-f.coeff 0)⁻¹ • (Polynomial.aeval A f.divX).mulVec b,
       Submodule.smul_mem _ _ ((mem_krylovSubspace_iff_exists_aeval A b _).mpr ⟨f.divX, rfl⟩),
-      aeval_divX_sol A b hc0⟩
-  -- Converse direction: a Krylov solution gives `f ∣ X * g - 1`, forcing `f.coeff 0 ≠ 0`.
-  · obtain ⟨g, rfl⟩ := (mem_krylovSubspace_iff_exists_aeval A b x).mp hx
-    obtain ⟨q, hq⟩ := (aeval_mulVec_eq_zero_iff A b (X * g - 1)).mp <| by
-      rw [map_sub, map_mul, map_one, Polynomial.aeval_X, sub_mulVec, ← mulVec_mulVec, one_mulVec,
-        hAx, sub_self]
-    have hc := congr_arg (fun p : K[X] => p.coeff 0) hq
-    simp only [Polynomial.coeff_sub, Polynomial.mul_coeff_zero, Polynomial.coeff_X_zero,
-      zero_mul, AddMonoidAlgebra.coeff_one_zero, zero_sub] at hc
-    intro hc0
-    rw [hc0, zero_mul] at hc
-    exact neg_ne_zero.mpr one_ne_zero hc
+      aeval_divX_sol A b hc0⟩,
+    fun ⟨x, hx, hAx⟩ hc0 => ?_⟩, aeval_divX_kernel_of_coeff_zero A b⟩
+  obtain ⟨g, rfl⟩ := (mem_krylovSubspace_iff_exists_aeval A b x).mp hx
+  obtain ⟨q, hq⟩ := (aeval_mulVec_eq_zero_iff A b (X * g - 1)).mp <| by
+    simp [sub_mulVec, ← mulVec_mulVec, hAx]
+  have := congr_arg (fun p : K[X] => p.coeff 0) hq
+  simp [f, hc0] at this
 
 /-- **Universal Existence of a Krylov-Separating Functional.** Over every field `K` (including
 `ZMod 2`) and for every `A` and `b`, there exists a linear functional `u : Fin n → K` such that
@@ -192,64 +184,40 @@ theorem exists_isKrylovSeparating (A : Matrix (Fin n) (Fin n) K) (b : Fin n → 
   set f := minpolyVec A b
   set d := f.natDegree
   have hf_mon : f.Monic := minpolyVec_monic A b
-  have hd_le : d ≤ n := natDegree_minpolyVec_le A b
   by_cases hd0 : d = 0
-  · refine ⟨0, fun g _ => ?_⟩
-    have hf1 : f = 1 := Polynomial.eq_one_of_monic_natDegree_zero hf_mon hd0
-    have hb0 : b = 0 := by
-      have h0 : (Polynomial.aeval A f).mulVec b = 0 := aeval_minpolyVec_mulVec A b
-      rwa [hf1, map_one, one_mulVec] at h0
-    rw [hb0, mulVec_zero]
-  · -- Phase 1: construct a linear functional picking out the `(d - 1)`-th Krylov basis vector.
-    let v : Fin d → (Fin n → K) := fun j => (A ^ j.val) *ᵥ b
-    have hli : LinearIndependent K v := linearIndependent_krylovIterates A b
-    let S : Submodule K (Fin n → K) := Submodule.span K (Set.range v)
-    let B : Module.Basis (Fin d) K S := Module.Basis.span hli
-    let ψ : S →ₗ[K] K := B.constr K (fun j : Fin d => if j.val = d - 1 then (1 : K) else 0)
-    obtain ⟨T, hcompl⟩ := Submodule.exists_isCompl S
-    let φ : (Fin n → K) →ₗ[K] K := ψ.comp (S.projectionOnto T hcompl)
-    let u : Fin n → K := fun i => φ (Pi.single i (1 : K))
-    have hu_dot : ∀ w : Fin n → K, u ⬝ᵥ w = φ w := fun w => by
-      have hw : w = ∑ i : Fin n, w i • Pi.single i (1 : K) := by
-        ext k
-        simp [Finset.sum_apply, Pi.single_apply]
-      conv_rhs => rw [hw]
-      rw [map_sum]
-      simp only [map_smul, smul_eq_mul, dotProduct, u]
-      exact Finset.sum_congr rfl fun i _ => mul_comm _ _
-    have hu_v : ∀ j : ℕ, j < d → u ⬝ᵥ ((A ^ j) *ᵥ b) = if j = d - 1 then 1 else 0 :=
-      fun j hj => by
-        rw [hu_dot]
-        change ψ (S.projectionOnto T hcompl
-          (⟨v ⟨j, hj⟩, Submodule.subset_span (Set.mem_range_self _)⟩ : S)) = _
-        rw [Submodule.projectionOnto_apply_left hcompl, ← Module.Basis.span_apply hli,
-          Module.Basis.constr_basis]
-    -- Phase 2: show any polynomial annihilating the first `2 * n` shifted projections reduces to
-    -- `0` modulo `f`.
-    refine ⟨u, fun g hg => ?_⟩
-    set r := g %ₘ f
-    have hmod : (Polynomial.aeval A g).mulVec b = (Polynomial.aeval A r).mulVec b :=
-      (aeval_modByMonic_mulVec_of_ann A b (aeval_minpolyVec_mulVec A b) g).symm
+  · have hb0 : b = 0 := by
+      simpa [show minpolyVec A b = 1 from
+          Polynomial.eq_one_of_monic_natDegree_zero hf_mon hd0] using
+        aeval_minpolyVec_mulVec A b
+    exact ⟨0, fun _ _ => by simp [hb0]⟩
+  · let T := Fintype.linearCombination K fun j : Fin d => (A ^ j.val) *ᵥ b
+    obtain ⟨g, hg⟩ := T.exists_leftInverse_of_injective <| LinearMap.ker_eq_bot.mpr
+      (linearIndependent_krylovIterates A b).fintypeLinearCombination_injective
+    let u : Fin n → K := LinearMap.toMatrix' g ⟨d - 1, by omega⟩
+    have hu_v (j : ℕ) (hj : j < d) : u ⬝ᵥ ((A ^ j) *ᵥ b) = if j = d - 1 then 1 else 0 := by
+      change (LinearMap.toMatrix' g *ᵥ ((A ^ j) *ᵥ b)) ⟨d - 1, by omega⟩ = _
+      rw [LinearMap.toMatrix'_mulVec]
+      simpa [T, Pi.single_apply, Fin.ext_iff, eq_comm] using
+        (congr_fun (LinearMap.congr_fun hg (Pi.single ⟨j, hj⟩ 1)) ⟨d - 1, by omega⟩).symm
+    refine ⟨u, fun p hp => ?_⟩
+    set r := p %ₘ f
+    have hmod : (Polynomial.aeval A p).mulVec b = (Polynomial.aeval A r).mulVec b :=
+      (aeval_modByMonic_mulVec_of_ann A b (aeval_minpolyVec_mulVec A b) p).symm
     rw [hmod]
-    suffices hr0 : r = 0 by rw [hr0, map_zero, zero_mulVec]
+    suffices r = 0 by simp [this]
     by_contra hr
-    have hdeg_lt : r.natDegree < d := by
-      have hlt := Polynomial.degree_modByMonic_lt g hf_mon
-      rw [Polynomial.degree_eq_natDegree hr,
-        Polynomial.degree_eq_natDegree hf_mon.ne_zero] at hlt
-      exact WithBot.coe_lt_coe.mp hlt
-    set e := r.natDegree
-    set k := d - 1 - e
-    have h0 := hg k (by omega)
-    rw [annihilatesSeq_of_mul_vec, hmod, ← annihilatesSeq_of_mul_vec, Finset.sum_range_succ] at h0
-    have hprefix : ∑ j ∈ Finset.range e, r.coeff j * (u ⬝ᵥ ((A ^ (k + j)) *ᵥ b)) = 0 :=
+    have hdeg : r.natDegree < d :=
+      Polynomial.natDegree_modByMonic_lt p hf_mon fun h1 => hd0 (by simp [d, h1])
+    have : d ≤ n := natDegree_minpolyVec_le A b
+    have h0 := hp (d - 1 - r.natDegree) (by omega)
+    rw [annihilatesSeq_of_mul_vec, hmod, ← annihilatesSeq_of_mul_vec, Finset.sum_range_succ,
       Finset.sum_eq_zero fun j hj => by
-        have hj' := Finset.mem_range.mp hj
-        rw [hu_v (k + j) (by omega)]
-        simp [show k + j ≠ d - 1 by omega]
-    rw [hprefix, zero_add, hu_v (k + e) (by omega)] at h0
-    simp only [show k + e = d - 1 by omega, ↓reduceIte, mul_one] at h0
-    exact Polynomial.leadingCoeff_ne_zero.mpr hr h0
+        have := Finset.mem_range.mp hj
+        rw [hu_v _ (by omega)]
+        simp [show d - 1 - r.natDegree + j ≠ d - 1 by omega],
+      zero_add, hu_v _ (by omega)] at h0
+    exact Polynomial.leadingCoeff_ne_zero.mpr hr
+      (by simpa [show d - 1 - r.natDegree + r.natDegree = d - 1 by omega] using h0)
 
 end AlgebraicHeadlines
 
@@ -265,112 +233,67 @@ theorem exists_invertible_krylov_blind_of_card_lt {K : Type*} [Field K] [Decidab
       (Finset.univ.filter fun ij : Fin n × Fin n => A ij.fst ij.snd ≠ 0).card ≤ 3 * n ∧
       (minpolyVec A b).natDegree = 2 ∧
       ∀ u ∈ U, ∀ k : ℕ, u ⬝ᵥ ((A ^ k) *ᵥ b) = u ⬝ᵥ b := by
-  -- Phase 1: find a nonzero vector `w₁` orthogonal to every functional in `U`.
-  let L : (Fin n → K) →ₗ[K] (U → K) :=
-    { toFun := fun w u => u.val ⬝ᵥ w
-      map_add' := fun w₁ w₂ => funext fun u => dotProduct_add u.val w₁ w₂
-      map_smul' := fun c w => funext fun u => dotProduct_smul c u.val w }
-  have hker : LinearMap.ker L ≠ ⊥ := fun hbot => by
-    have hfin : Module.finrank K (U → K) < Module.finrank K (Fin n → K) := by simp [hU]
+  have hker : LinearMap.ker (Matrix.mulVecLin fun u : U => u.val) ≠ ⊥ := fun hbot => by
     have hle := LinearMap.finrank_le_finrank_of_injective (LinearMap.ker_eq_bot.mp hbot)
+    simp only [Module.finrank_pi, Fintype.card_coe, Fintype.card_fin] at hle
     omega
   obtain ⟨w₁, hw₁_ker, hw₁_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker
   have hw₁_orth : ∀ u ∈ U, u ⬝ᵥ w₁ = 0 := fun u hu =>
     congr_fun (LinearMap.mem_ker.mp hw₁_ker) ⟨u, hu⟩
-  obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin n, w₁ i₀ ≠ 0 := Function.ne_iff.mp hw₁_ne
-  obtain ⟨i₁, hi₁⟩ : ∃ i₁ : Fin n, i₁ ≠ i₀ :=
-    if h0 : i₀ = ⟨0, by omega⟩ then ⟨⟨1, by omega⟩, by simp [h0, Fin.ext_iff]⟩
-    else ⟨⟨0, by omega⟩, Ne.symm h0⟩
-  -- Phase 2: build the rank-1 unipotent matrix `A = I + w₁ vᵀ` with `v ⬝ᵥ w₁ = 0` and `v ⬝ᵥ b = 1`.
+  obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hw₁_ne
+  have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.mpr hn
+  obtain ⟨i₁, hi₁⟩ := exists_ne i₀
   let v : Fin n → K := Pi.single i₁ (1 : K) - Pi.single i₀ (w₁ i₁ / w₁ i₀)
   let b : Fin n → K := Pi.single i₁ (1 : K)
   let N : Matrix (Fin n) (Fin n) K := Matrix.vecMulVec w₁ v
   let A : Matrix (Fin n) (Fin n) K := 1 + N
-  have hv_w₁ : v ⬝ᵥ w₁ = 0 := by
-    simp [v, sub_dotProduct, single_dotProduct, div_mul_cancel₀ _ hi₀]
-  have hv_b : v ⬝ᵥ b = 1 := by
-    simp [v, b, dotProduct_single, hi₁]
-  have hN2 : N * N = 0 := by
-    ext i j
-    simp only [N, Matrix.mul_apply, Matrix.vecMulVec_apply, Matrix.zero_apply]
-    have hfact : ∑ k : Fin n, w₁ i * v k * (w₁ k * v j) = w₁ i * (v ⬝ᵥ w₁) * v j := by
-      simp only [dotProduct, Finset.mul_sum, Finset.sum_mul]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    rw [hfact, hv_w₁, mul_zero, zero_mul]
-  have hdet : IsUnit A.det := (Matrix.isUnit_iff_isUnit_det A).mp
-    ⟨⟨A, 1 - N,
-      by
-        simp only [A, mul_sub, add_mul, one_mul, mul_one, hN2]
-        abel,
-      by
-        simp only [A, sub_mul, mul_add, one_mul, mul_one, hN2]
-        abel⟩, rfl⟩
-  have hApow : ∀ k : ℕ, A ^ k = 1 + (k : K) • N := fun k => by
+  have hv_w₁ : v ⬝ᵥ w₁ = 0 := by simp [v, sub_dotProduct, single_dotProduct, div_mul_cancel₀ _ hi₀]
+  have hv_b : v ⬝ᵥ b = 1 := by simp [v, b, dotProduct_single, hi₁]
+  have hN2 : N * N = 0 := by simp [N, Matrix.vecMulVec_mul_vecMulVec, hv_w₁]
+  have hAb : ∀ k : ℕ, (A ^ k) *ᵥ b = b + (k : K) • w₁ := fun k => by
     induction k with
     | zero => simp
     | succ k ih =>
-      calc
-        A ^ (k + 1) = (1 + (k : K) • N) * (1 + N) := by rw [pow_succ, ih]
-        _ = 1 + N + (k : K) • N + (k : K) • (N * N) := by
-          simp only [add_mul, mul_add, one_mul, mul_one, smul_mul_assoc]
-          abel
-        _ = 1 + ((k + 1 : ℕ) : K) • N := by
-          rw [hN2, smul_zero, add_zero, Nat.cast_add, Nat.cast_one, add_smul, one_smul]
-          abel
-  have hNb : N *ᵥ b = w₁ := funext fun i => by
-    simpa only [N, mulVec, dotProduct, Matrix.vecMulVec_apply, mul_assoc, ← Finset.mul_sum,
-      mul_one] using congr_arg (w₁ i * ·) hv_b
-  have hAb : ∀ k : ℕ, (A ^ k) *ᵥ b = b + (k : K) • w₁ := fun k => by
-    rw [hApow k, add_mulVec, one_mulVec, smul_mulVec, hNb]
-  have hblind : ∀ u ∈ U, ∀ k : ℕ, u ⬝ᵥ ((A ^ k) *ᵥ b) = u ⬝ᵥ b := fun u hu k => by
-    rw [hAb k, dotProduct_add, dotProduct_smul, hw₁_orth u hu, smul_zero, add_zero]
-  -- Phase 3: bound the sparsity of `A` by `3 * n` and certify `(minpolyVec A b).natDegree = 2`.
-  have hnnz : (Finset.univ.filter fun ij : Fin n × Fin n => A ij.fst ij.snd ≠ 0).card ≤ 3 * n := by
-    let S (g : Fin n → Fin n) := Finset.univ.image fun i : Fin n => (i, g i)
-    have hsub : (Finset.univ.filter fun ij : Fin n × Fin n => A ij.fst ij.snd ≠ 0) ⊆
-        S id ∪ (S (fun _ => i₀) ∪ S (fun _ => i₁)) := by
-      rintro ⟨i, j⟩ hij
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hij
-      by_contra hnot
-      simp only [Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and, S, id,
-        Prod.mk.injEq] at hnot
-      push Not at hnot
-      obtain ⟨hnot_diag, hnot_i0, hnot_i1⟩ := hnot
-      have hne_diag : i ≠ j := hnot_diag i rfl
-      have hne_i0 : j ≠ i₀ := (hnot_i0 i rfl).symm
-      have hne_i1 : j ≠ i₁ := (hnot_i1 i rfl).symm
-      exact hij (by simp [A, N, Matrix.vecMulVec_apply, v, hne_diag, hne_i0, hne_i1])
-    have hcard (g : Fin n → Fin n) : (S g).card ≤ n := Finset.card_image_le.trans (by simp)
-    have h1 := hcard id
-    have h2 := hcard (fun _ => i₀)
-    have h3 := hcard (fun _ => i₁)
-    finset_card
-  have hdeg2 : (minpolyVec A b).natDegree = 2 := by
-    set f := minpolyVec A b
-    have haeval_sub : Polynomial.aeval A (X - C 1 : K[X]) = N := by simp [A]
-    have hann2 : (Polynomial.aeval A ((X - C 1 : K[X]) ^ 2)).mulVec b = 0 := by
-      rw [map_pow, haeval_sub, sq, hN2, zero_mulVec]
+      rw [pow_succ', ← mulVec_mulVec, ih, mulVec_add, mulVec_smul]
+      simp only [A, N, add_mulVec, one_mulVec, Matrix.vecMulVec_mulVec, hv_b, hv_w₁,
+        MulOpposite.op_zero, MulOpposite.op_one, zero_smul, one_smul, add_zero,
+        Nat.cast_add, Nat.cast_one, add_smul]
+      abel
+  refine ⟨A, b, (Matrix.isUnit_iff_isUnit_det A).mp ⟨⟨A, 1 - N,
+      by simp [A, mul_sub, add_mul, hN2], by simp [A, sub_mul, mul_add, hN2]⟩, rfl⟩, ?_, ?_,
+    fun u hu k => by
+      rw [hAb k, dotProduct_add, dotProduct_smul, hw₁_orth u hu, smul_zero, add_zero]⟩
+  · refine ((Finset.card_le_card fun ⟨i, j⟩ h => ?_).trans
+      (Finset.card_biUnion_le (s := Finset.univ)
+        (t := fun i : Fin n => ({(i, i), (i, i₀), (i, i₁)} : Finset _)))).trans
+      ((Finset.sum_le_sum (g := fun _ => 3) fun _ _ => by finset_card).trans (by simp [mul_comm]))
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
+      Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq] at h ⊢
+    refine ⟨i, ?_⟩
+    by_contra hnot
+    simp only [not_or, not_and, true_implies] at hnot
+    exact h (by simp [A, N, Matrix.vecMulVec_apply, v, Ne.symm hnot.1, hnot.2.1, hnot.2.2])
+  · set f := minpolyVec A b
     have hdeg_le : f.natDegree ≤ 2 := by
       simpa only [Polynomial.natDegree_pow, Polynomial.natDegree_X_sub_C, mul_one] using
-        Polynomial.natDegree_le_of_dvd ((aeval_mulVec_eq_zero_iff A b _).mp hann2)
+        Polynomial.natDegree_le_of_dvd
+          ((aeval_mulVec_eq_zero_iff A b ((X - C 1) ^ 2)).mp (by simp [A, sq, hN2]))
           (pow_ne_zero 2 (Polynomial.X_sub_C_ne_zero 1))
-    have hf_monic : f.Monic := minpolyVec_monic A b
+    have hf_mon : f.Monic := minpolyVec_monic A b
     have hf_ann : (Polynomial.aeval A f).mulVec b = 0 := aeval_minpolyVec_mulVec A b
     interval_cases hfd : f.natDegree
-    · rw [Polynomial.eq_one_of_monic_natDegree_zero hf_monic hfd, map_one, one_mulVec] at hf_ann
-      exact absurd (hf_ann ▸ (by simp [b] : b i₁ = 1)) zero_ne_one
-    · have hlc : f.coeff 1 = 1 := hfd ▸ hf_monic.leadingCoeff
-      have hf_eq : f = X + C (f.coeff 0) := by
-        simpa [hlc] using
+    · exact absurd
+        (by simpa [Polynomial.eq_one_of_monic_natDegree_zero hf_mon hfd, b] using
+          congr_fun hf_ann i₁)
+        (one_ne_zero : (1 : K) ≠ 0)
+    · have hf_eq : f = X + C (f.coeff 0) := by
+        simpa [(congrArg f.coeff hfd.symm).trans hf_mon.leadingCoeff] using
           Polynomial.eq_X_add_C_of_degree_le_one (Polynomial.degree_le_of_natDegree_le hfd.le)
-      have hAb1 : A *ᵥ b = b + w₁ := by simpa using hAb 1
-      have hbi0 : b i₀ = 0 := by simp [b, Ne.symm hi₁]
-      rw [hf_eq, map_add, Polynomial.aeval_X, Polynomial.aeval_C, add_mulVec,
-        Algebra.algebraMap_eq_smul_one, smul_mulVec, one_mulVec, hAb1] at hf_ann
-      have heval := congr_fun hf_ann i₀
-      exact absurd (by simpa [hbi0] using heval) hi₀
+      rw [hf_eq] at hf_ann
+      exact absurd (by
+        simpa [add_mulVec, Algebra.algebraMap_eq_smul_one, smul_mulVec, A, N,
+          Matrix.vecMulVec_apply, v, b, hi₁.symm] using congr_fun hf_ann i₀) hi₀
     · rfl
-  exact ⟨A, b, hdet, hnnz, hdeg2, hblind⟩
 
 /-! ## Output specification and decoding theorems -/
 
@@ -404,26 +327,25 @@ theorem adaptiveKrylovOutput_entries_lt (S : SparseModPSystem) [Fact S.modulus.P
     (∀ (j : ℕ) (hj : j ≤ (minpolyVec S.toMatrix S.toRhs).natDegree),
       (adaptiveKrylovOutput S)[S.dim + j + 2]'(by simp [adaptiveKrylovOutput]; omega) <
         S.modulus) := by
-  constructor
-  · intro i
-    simp only [adaptiveKrylovOutput, List.getElem_cons_succ]
-    rw [List.getElem_append_left (by simp)]
-    simp only [List.getElem_map, List.getElem_finRange]
-    exact ZMod.val_lt _
-  · intro j hj
-    simp only [adaptiveKrylovOutput, List.getElem_cons_succ]
-    rw [List.getElem_append_right (by simp)]
-    simp only [List.length_map, List.length_finRange, Nat.add_sub_cancel_left,
-      List.getElem_map, List.getElem_range]
-    exact ZMod.val_lt _
+  exact ⟨fun i => by
+      simp only [adaptiveKrylovOutput, List.getElem_cons_succ]
+      rw [List.getElem_append_left (by simp)]
+      simp only [List.getElem_map, List.getElem_finRange]
+      exact ZMod.val_lt _,
+    fun j hj => by
+      simp only [adaptiveKrylovOutput, List.getElem_cons_succ]
+      rw [List.getElem_append_right (by simp)]
+      simp only [List.length_map, List.length_finRange, Nat.add_sub_cancel_left,
+        List.getElem_map, List.getElem_range]
+      exact ZMod.val_lt _⟩
 
 /-- The output word list `adaptiveKrylovOutput S` has exact length
 `S.dim + (minpolyVec S.toMatrix S.toRhs).natDegree + 3`. -/
 theorem adaptiveKrylovOutput_length (S : SparseModPSystem) [Fact S.modulus.Prime] :
     (adaptiveKrylovOutput S).length =
       S.dim + (minpolyVec S.toMatrix S.toRhs).natDegree + 3 := by
-  simp [adaptiveKrylovOutput]
-  omega
+  simp only [adaptiveKrylovOutput, List.length_cons, List.length_append, List.length_map,
+    List.length_finRange, List.length_range]; omega
 
 /-- Decoding the status word of `adaptiveKrylovOutput S` recovers `adaptiveKrylovStatus S`. -/
 theorem decodeAdaptiveStatus_adaptiveKrylovOutput (S : SparseModPSystem)
@@ -434,16 +356,9 @@ theorem decodeAdaptiveStatus_adaptiveKrylovOutput (S : SparseModPSystem)
 /-- Decoding the vector slice of `adaptiveKrylovOutput S` recovers `adaptiveKrylovVec S`. -/
 theorem decodeAdaptiveVec_adaptiveKrylovOutput (S : SparseModPSystem)
     [Fact S.modulus.Prime] :
-    decodeAdaptiveVec S (adaptiveKrylovOutput S) = adaptiveKrylovVec S := by
-  funext i
-  have hi : i.val < ((List.finRange S.dim).map fun j => (adaptiveKrylovVec S j).val).length := by
-    simp
-  simp only [decodeAdaptiveVec, adaptiveKrylovOutput, List.getD_eq_getElem?_getD,
-    List.getElem?_cons_succ]
-  rw [List.getElem?_append_left hi, List.getElem?_map,
-    List.getElem?_eq_getElem (by simp : i.val < (List.finRange S.dim).length),
-    List.getElem_finRange]
-  simp
+    decodeAdaptiveVec S (adaptiveKrylovOutput S) = adaptiveKrylovVec S := funext fun i => by
+  dsimp only [decodeAdaptiveVec, adaptiveKrylovOutput]
+  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left]
 
 /-- Decoding the degree word of `adaptiveKrylovOutput S` recovers
 `(minpolyVec S.toMatrix S.toRhs).natDegree` exactly. -/
@@ -458,25 +373,17 @@ theorem adaptiveKrylovOutput_coeff (S : SparseModPSystem) [Fact S.modulus.Prime]
     (j : ℕ) (hj : j ≤ (minpolyVec S.toMatrix S.toRhs).natDegree) :
     ((adaptiveKrylovOutput S).getD (S.dim + j + 2) 0 : ZMod S.modulus) =
       (minpolyVec S.toMatrix S.toRhs).coeff j := by
-  set f := minpolyVec S.toMatrix S.toRhs
-  have hlen : ((List.finRange S.dim).map fun i => (adaptiveKrylovVec S i).val).length = S.dim := by
-    simp
-  simp only [adaptiveKrylovOutput, List.getD_eq_getElem?_getD, List.getElem?_cons_succ]
-  rw [List.getElem?_append_right (by rw [hlen]; omega), hlen, Nat.add_sub_cancel_left,
-    List.getElem?_map, List.getElem?_eq_getElem (by simp; omega), List.getElem_range]
-  simp [f]
+  dsimp only [adaptiveKrylovOutput]
+  simp [List.getD_eq_getElem?_getD, Nat.lt_succ_of_le hj]
 
 /-- Decoding the polynomial slice of `adaptiveKrylovOutput S` recovers
 `minpolyVec S.toMatrix S.toRhs` exactly (degree and all coefficients). -/
 theorem decodeAdaptivePoly_adaptiveKrylovOutput (S : SparseModPSystem) [Fact S.modulus.Prime] :
     decodeAdaptivePoly S (adaptiveKrylovOutput S) = minpolyVec S.toMatrix S.toRhs := by
-  set f := minpolyVec S.toMatrix S.toRhs
-  unfold decodeAdaptivePoly
-  rw [decodeAdaptiveDeg_adaptiveKrylovOutput S]
-  conv_rhs => rw [f.as_sum_range]
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have hk_le : k ≤ f.natDegree := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-  rw [adaptiveKrylovOutput_coeff S k hk_le]
+  rw [decodeAdaptivePoly, decodeAdaptiveDeg_adaptiveKrylovOutput]
+  conv_rhs => rw [(minpolyVec S.toMatrix S.toRhs).as_sum_range]
+  exact Finset.sum_congr rfl fun k hk => by
+    rw [adaptiveKrylovOutput_coeff S k (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))]
 
 /-- The decoded status word of `adaptiveKrylovOutput S` is always `1` (solved) or `2` (nonzero
 kernel witness). -/
@@ -484,8 +391,7 @@ theorem decodeAdaptiveStatus_adaptiveKrylovOutput_cases (S : SparseModPSystem)
     [Fact S.modulus.Prime] :
     decodeAdaptiveStatus (adaptiveKrylovOutput S) = 1 ∨
       decodeAdaptiveStatus (adaptiveKrylovOutput S) = 2 := by
-  rw [decodeAdaptiveStatus_adaptiveKrylovOutput]
-  unfold adaptiveKrylovStatus
+  rw [decodeAdaptiveStatus_adaptiveKrylovOutput, adaptiveKrylovStatus]
   split_ifs <;> simp
 
 /-- `adaptiveKrylovOutput S` reports status `1` if and only if
@@ -494,9 +400,8 @@ theorem decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff (S : SparseModPSyst
     [Fact S.modulus.Prime] :
     decodeAdaptiveStatus (adaptiveKrylovOutput S) = 1 ↔
       (minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 := by
-  rw [decodeAdaptiveStatus_adaptiveKrylovOutput]
-  unfold adaptiveKrylovStatus
-  split_ifs with h <;> simp [h]
+  rw [decodeAdaptiveStatus_adaptiveKrylovOutput, adaptiveKrylovStatus]
+  split_ifs <;> simp [*]
 
 /-- `adaptiveKrylovOutput S` reports status `2` if and only if
 `(minpolyVec S.toMatrix S.toRhs).coeff 0 = 0`. -/
@@ -504,9 +409,8 @@ theorem decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff (S : SparseModPSyst
     [Fact S.modulus.Prime] :
     decodeAdaptiveStatus (adaptiveKrylovOutput S) = 2 ↔
       (minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 := by
-  rw [decodeAdaptiveStatus_adaptiveKrylovOutput]
-  unfold adaptiveKrylovStatus
-  split_ifs with h <;> simp [h]
+  rw [decodeAdaptiveStatus_adaptiveKrylovOutput, adaptiveKrylovStatus]
+  split_ifs <;> simp [*]
 
 /-- Whenever `adaptiveKrylovOutput S` reports status `1`, its decoded vector solves
 `S.toMatrix *ᵥ x = S.toRhs`. -/
@@ -514,13 +418,9 @@ theorem adaptiveKrylovOutput_sol_of_status_eq_one (S : SparseModPSystem)
     [Fact S.modulus.Prime]
     (h1 : decodeAdaptiveStatus (adaptiveKrylovOutput S) = 1) :
     S.toMatrix *ᵥ decodeAdaptiveVec S (adaptiveKrylovOutput S) = S.toRhs := by
-  have hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 :=
-    (decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff S).mp h1
+  have hc0 := (decodeAdaptiveStatus_adaptiveKrylovOutput_eq_one_iff S).mp h1
   rw [decodeAdaptiveVec_adaptiveKrylovOutput]
-  unfold adaptiveKrylovVec
-  dsimp only
-  simp only [hc0, ↓reduceIte]
-  exact aeval_divX_sol S.toMatrix S.toRhs hc0
+  simpa [adaptiveKrylovVec, hc0] using aeval_divX_sol S.toMatrix S.toRhs hc0
 
 /-- Whenever `adaptiveKrylovOutput S` reports status `2`, its decoded vector is a nonzero kernel
 witness of `S.toMatrix`. -/
@@ -529,13 +429,9 @@ theorem adaptiveKrylovOutput_kernel_of_status_eq_two (S : SparseModPSystem)
     (h2 : decodeAdaptiveStatus (adaptiveKrylovOutput S) = 2) :
     decodeAdaptiveVec S (adaptiveKrylovOutput S) ≠ 0 ∧
       S.toMatrix *ᵥ decodeAdaptiveVec S (adaptiveKrylovOutput S) = 0 := by
-  have hc0 : (minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 :=
-    (decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff S).mp h2
+  have hc0 := (decodeAdaptiveStatus_adaptiveKrylovOutput_eq_two_iff S).mp h2
   rw [decodeAdaptiveVec_adaptiveKrylovOutput]
-  unfold adaptiveKrylovVec
-  dsimp only
-  simp only [hc0, ↓reduceIte]
-  exact (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0
+  simpa [adaptiveKrylovVec, hc0] using (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0
 
 /-- Whenever `S.toMatrix` is invertible, `adaptiveKrylovOutput S` unconditionally reports status
 `1`. -/
@@ -664,47 +560,19 @@ private theorem adaptive_time_arith {n m d p : ℕ} (hn : 1 ≤ n) (hd : d ≤ n
       adaptiveKrylovTime n m d p - (6 * n + 6 * d + 48) := by
   unfold adaptiveKrylovTime spmvTime
   generalize Nat.log 2 p = lg at *
-  refine Nat.le_sub_of_add_le (le_trans (show _ ≤
-      d * (2 * n * (13 * m + 10 * n + 24) + 13 * m + 101 * n + 9 * lg + 284) +
-        (d - 1) * (13 * m + 21 * n + 27) + 14 * d + 32 * n + 9 * lg + 180 by omega) ?_)
-  cases d with
-  | zero =>
-    simp only [Nat.zero_sub, zero_mul, Nat.max_eq_left (by decide : 0 ≤ 1)]
-    have h2n : 0 ≤ 2 * n * (19 * m + 14 * n + 12) := Nat.zero_le _
-    omega
-  | succ d' =>
-    have hmax : max 1 (d' + 1) = d' + 1 := by omega
-    have hsub : d' + 1 - 1 = d' := Nat.add_sub_cancel d' 1
-    rw [hmax, hsub]
-    have hrhs : (3 * (d' + 1) + 2) * n * (19 * m + 14 * n + 12) + 64 * n * (d' + 1) +
-        24 * n ^ 2 + (d' + 1 + 1) * (18 * lg + 29) + 96 * n + 380 =
-        (57 * d' * n + 95 * n) * m + 42 * d' * n ^ 2 + 94 * n ^ 2 + 100 * d' * n +
-        220 * n + 29 * d' + (18 * d' + 36) * lg + 438 := by ring
-    have hlhs : (d' + 1) * (2 * n * (13 * m + 10 * n + 24) + 13 * m + 101 * n + 9 * lg + 284) +
-        d' * (13 * m + 21 * n + 27) + 14 * (d' + 1) + 32 * n + 9 * lg + 180 =
-        (26 * d' * n + 26 * n + 26 * d' + 13) * m + 20 * d' * n ^ 2 + 20 * n ^ 2 +
-        170 * d' * n + 181 * n + 325 * d' + (9 * d' + 18) * lg + 478 := by ring
-    rw [hrhs, hlhs]
-    have hm1 : (26 * d' * n + 26 * n + 26 * d' + 13) * m ≤ (57 * d' * n + 95 * n) * m := by
-      refine Nat.mul_le_mul_right m ?_
-      have hd_dn : 26 * d' ≤ 26 * (d' * n) := Nat.mul_le_mul_left 26 (Nat.le_mul_of_pos_right d' hn)
-      have ha1 : 26 * d' * n = 26 * (d' * n) := Nat.mul_assoc ..
-      have ha2 : 57 * d' * n = 57 * (d' * n) := Nat.mul_assoc ..
-      omega
-    have hlg_ge : 9 * d' + 18 ≤ (9 * d' + 18) * lg := Nat.le_mul_of_pos_right _ hlg
-    have hlg_sp : (18 * d' + 36) * lg = (9 * d' + 18) * lg + (9 * d' + 18) * lg := by ring
-    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hd
-    have hpoly : 20 * d' * n ^ 2 + 20 * n ^ 2 + 170 * d' * n + 181 * n + 325 * d' + 478 ≤
-        42 * d' * n ^ 2 + 94 * n ^ 2 + 100 * d' * n + 220 * n + 29 * d' +
-          (9 * d' + 18) + 438 := by
-      subst hk
-      rcases d' with _ | _ | d''
-      · exact Nat.le_of_add_right_le (le_of_eq (show _ + (74 * k ^ 2 + 187 * k + 91) = _ by ring))
-      · exact Nat.le_of_add_right_le (le_of_eq (show _ + (96 * k ^ 2 + 353 * k + 13) = _ by ring))
-      · exact Nat.le_of_add_right_le (le_of_eq (show _ +
-          (22 * d'' ^ 3 + 180 * d'' ^ 2 + 308 * d'' + 163 +
-            (22 * d'' + 118) * k ^ 2 + (44 * d'' ^ 2 + 298 * d'' + 607) * k) = _ by ring))
-    omega
+  refine Nat.le_sub_of_add_le ?_
+  rcases d with _ | _ | _ | d
+  · simp only [Nat.zero_sub, zero_mul, Nat.max_eq_left (by decide : 0 ≤ 1)]
+    nlinarith
+  · simp only [Nat.max_eq_right (by decide : 1 ≤ 1), Nat.sub_self, zero_mul]
+    nlinarith [Nat.mul_le_mul_right m (show 1 ≤ n by omega)]
+  · simp only [Nat.max_eq_right (by decide : 1 ≤ 2)]
+    nlinarith [Nat.mul_le_mul_right m (show 2 ≤ n by omega)]
+  · rw [Nat.max_eq_right (by omega : 1 ≤ d + 3), Nat.add_sub_cancel]
+    nlinarith [Nat.mul_le_mul_right m (show 26 * (d + 2) * n + 26 * n + 26 * (d + 2) + 13 ≤
+        57 * (d + 2) * n + 95 * n by nlinarith),
+      Nat.mul_le_mul_left (d + 2) (show 3 * n ≤ n ^ 2 by nlinarith),
+      Nat.le_mul_of_pos_right (9 * (d + 2) + 18) hlg]
 
 private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (hn_pos : 0 < S.dim) (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
@@ -729,107 +597,56 @@ private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
       y.regs rStatus = adaptiveKrylovStatus S ∧
       HoldsVec (CSR.dbase S.dim S.rows + 2 * S.dim) S.dim S.modulus y.mem (adaptiveKrylovVec S) ∧
       HoldsPoly (CSR.dbase S.dim S.rows + 6 * S.dim) (minpolyVec S.toMatrix S.toRhs).natDegree
-        S.modulus y.mem (minpolyVec S.toMatrix S.toRhs) ∧
-      decodePoly S y = minpolyVec S.toMatrix S.toRhs ∧
-      ((minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 →
-        y.regs rStatus = 1 ∧ S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
-      ((minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 →
-        y.regs rStatus = 2 ∧ decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) := by
+        S.modulus y.mem (minpolyVec S.toMatrix S.toRhs) := by
   set dbase := CSR.dbase S.dim S.rows
   set f := minpolyVec S.toMatrix S.toRhs
-  let Fpost := (Block.mk (dbase + 2 * S.dim) (2 * S.dim)).footprint ∪
-    (Block.mk (dbase + 7 * S.dim + 1) (S.dim + 1)).footprint
   have hf_mon : f.Monic := minpolyVec_monic S.toMatrix S.toRhs
   have hd_le : f.natDegree ≤ S.dim := natDegree_minpolyVec_le S.toMatrix S.toRhs
   by_cases hd0 : f.natDegree = 0
-  -- Case 1: `f = 1` (`b = 0`) — zero the solution buffer and return `status = 1`.
-  · have hf1 : f = 1 := Polynomial.eq_one_of_monic_natDegree_zero hf_mon hd0
-    have hb0 : S.toRhs = 0 := by
-      simpa only [show minpolyVec S.toMatrix S.toRhs = 1 from hf1, map_one, one_mulVec] using
-        aeval_minpolyVec_mulVec S.toMatrix S.toRhs
+  · have hf1 : minpolyVec S.toMatrix S.toRhs = 1 :=
+      Polynomial.eq_one_of_monic_natDegree_zero hf_mon hd0
     wram_exec * [adaptivePostLoop, h1.trans hd0]
-    wram_call (callVecZero (len := S.dim) (dstBase := dbase + 2 * S.dim) (hmod.of_le (by omega))
-      (hspace.of_le (by omega)) (by wram_simp) (by wram_simp)) with z1 ⟨hz1_z, hmod1, hfr1⟩
+    wram_call (callVecZero (len := S.dim) (dstBase := dbase + 2 * S.dim)) with
+      z1 ⟨hz1_z, hmod1, hfr1⟩
     wram_simp at hz1_z hmod1
     wram_exec *
-    have hF1 := holdsPoly_frame hF (Block.disj_left (by omega)) hmod1
-    have hx0 : HoldsVec (dbase + 2 * S.dim) S.dim S.modulus z1.mem 0 :=
-      fun i => by simpa using hz1_z i.val i.isLt
-    exact ⟨by simpa using Modifies.mono (Finset.subset_union_left.trans'
-        (Block.footprint_subset le_rfl (by omega))) hmod1,
-      by regs_frame,
-      by simp [adaptiveKrylovStatus, show minpolyVec S.toMatrix S.toRhs = 1 from hf1],
-      by simpa [adaptiveKrylovVec, show minpolyVec S.toMatrix S.toRhs = 1 from hf1,
-        Polynomial.divX_one] using hx0, by simpa using hF1,
-      decodePoly_eq_of_holdsPoly (by regs_frame) (by simpa using hF1),
-      fun _ => ⟨by wram_simp, by
-        rw [decodeVec_set, decodeVec_eq_of_holdsVec hx0, mulVec_zero, hb0]⟩,
-      fun hc0 => by simp [hf1] at hc0⟩
-  -- Case 2: `1 ≤ f.natDegree` — reverse `f`, evaluate `(aeval A f.divX) *ᵥ b`, and branch on
-  -- `f.coeff 0`.
+    exact ⟨by mem_frame, by regs_frame, by simp [adaptiveKrylovStatus, hf1],
+      fun i => by simpa [adaptiveKrylovVec, hf1, Polynomial.divX_one] using hz1_z i.val i.isLt,
+      by struct_frame hF⟩
   · have hd_pos : 1 ≤ f.natDegree := by omega
-    obtain ⟨hf_1n, hf_2n, -, -, -, -, hf_7n, hf_7n1, -, -, -, -, h2n_eq, -, -, -, h7n1_eq, -, -⟩ :=
-      layout_fits_10n dbase S.dim (hspace.of_le (by omega))
-    obtain ⟨hf_3n, hf_4n, hf_5n, hf_6n, h6n_eq⟩ :=
-      layout_fits_6n_chain dbase S.dim (hspace.of_le (by omega))
-    have h1_ne : x.regs 1 ≠ 0 := by
-      rw [h1]
-      exact hd0
-    wram_exec * [adaptivePostLoop, h1_ne, h7n1_eq]
+    have h2n_eq : dbase + S.dim + S.dim = dbase + 2 * S.dim := by omega
+    have h6n_eq : dbase + 2 * S.dim + S.dim + S.dim + S.dim + S.dim = dbase + 6 * S.dim := by omega
+    have h7n1_eq : dbase + 6 * S.dim + S.dim + 1 = dbase + 7 * S.dim + 1 := by omega
+    wram_exec * [adaptivePostLoop, h1.trans_ne hd0, h7n1_eq]
     wram_call (call11 (by decide : 7 ≤ 21) (revCopyCode_exec (d := f.natDegree)
       (srcBase := dbase + 6 * S.dim) (dstBase := dbase + 7 * S.dim + 1)
-      (hspace.of_le (by omega)) (hspace.of_le (by omega)) (Or.inr (by omega)) hF
+      (by fits) (by fits) (Or.inr (by omega)) hF
       (c11 11 (by wram_simp)) (c11 12 (by wram_simp)) (c11 13 (by wram_simp))))
       with z1 ⟨⟨h1_C, hmod1⟩, hfr1⟩
     wram_simp at h1_C hmod1
-    have hF_z1 := holdsPoly_frame hF (Block.disj_right (by omega)) hmod1
     wram_exec * [h7n1_eq]
-    wram_call (hornerRevCode_exec S (inBase := dbase) (outBase := dbase + 2 * S.dim)
-      (tmpBase := dbase + 3 * S.dim) (cBase := dbase + 7 * S.dim + 1) (K := f.natDegree - 1)
-      (by simp [hf_mon.leadingCoeff]) hmod
-      (hspace.of_le (by omega)) (hspace.of_le (by omega)) (hspace.of_le (by omega))
-      (hspace.of_le (by omega)) (by omega) (by omega)
-      (Or.inr (by omega)) (Or.inr (by omega)) (Or.inl (by omega)) (Or.inl (by omega))
-      (Or.inl (by omega)) (holdsCSR_frame hcsr (Block.le_of_mem_footprint (by omega)) hmod1)
-      (holdsVec_frame hb (Block.disj_right (by omega)) hmod1) (fun j hj => h1_C j (by omega))
-      (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp)
-      (by wram_simp) (by wram_simp)) with z2 ⟨hz2_x, hmod2, -, h2_1, h2_2, h2_3, h2_4⟩
-    wram_simp at h2_1 h2_4 hmod2
-    rw [revPoly_pred_revPoly hd_pos] at hz2_x
-    have hmod2_b := Modifies.of_union_block_subset (b := dbase + 2 * S.dim) (l := 2 * S.dim)
-      le_rfl (by omega) (by omega) (by omega) hmod2
-    have hF_z2 := holdsPoly_frame hF_z1 (Block.disj_left (by omega)) hmod2_b
-    have hmod_12 : Modifies Fpost x.mem z2.mem :=
-      Modifies.trans_self (Modifies.mono (Finset.subset_union_right.trans'
-        (Block.footprint_subset le_rfl (by omega))) hmod1)
-        (Modifies.mono Finset.subset_union_left hmod2_b)
-    have hf0_val : z2.mem (dbase + 6 * S.dim) = (f.coeff 0).val := by
-      simpa using hF_z2.coeff_mem 0 (Nat.zero_le _)
-    by_cases hc0 : f.coeff 0 = 0
-    · wram_exec * [h2n_eq, h6n_eq, show z2.mem (dbase + 6 * S.dim) = 0 by simpa [hc0] using hf0_val]
-      refine ⟨by simpa using hmod_12, by regs_frame,
-        by wram_simp [adaptiveKrylovStatus, hc0, f],
-        by simpa [adaptiveKrylovVec, hc0, f] using hz2_x, by simpa using hF_z2,
-        decodePoly_eq_of_holdsPoly (by regs_frame) (by simpa using hF_z2),
-        fun hne => absurd hc0 hne, fun _ => ?_⟩
-      obtain ⟨hz_ne, hAz⟩ := (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0
-      exact ⟨by wram_simp, decodeVec_eq_of_holdsVec hz2_x ▸ hz_ne,
-        decodeVec_eq_of_holdsVec hz2_x ▸ hAz⟩
-    · wram_exec * [h2n_eq, h6n_eq, hf0_val, (ZMod.val_ne_zero _).mpr hc0]
-      wram_call (scaleByNegInvCode_exec S hc0 hmod (hspace.of_le (by omega)) hz2_x
-        (by wram_simp [h2_2]) (by wram_simp [h2_3]) (by wram_simp; rfl) (by wram_simp [hf0_val]))
-        with z4 ⟨h4_x, hmod4, hfr4⟩
-      wram_simp at h4_x hmod4
-      have hF_z4 := holdsPoly_frame hF_z2 (Block.disj_left (by omega)) hmod4
-      wram_exec *
-      refine ⟨by simpa using Modifies.trans_self hmod_12 (Modifies.mono
-          (Finset.subset_union_left.trans' (Block.footprint_subset le_rfl (by omega))) hmod4),
-        by regs_frame, by wram_simp [adaptiveKrylovStatus, hc0, f],
-        by simpa [adaptiveKrylovVec, hc0, f] using h4_x, by simpa using hF_z4,
-        decodePoly_eq_of_holdsPoly (by regs_frame) (by simpa using hF_z4),
-        fun _ => ⟨by wram_simp, ?_⟩, fun h0 => absurd h0 hc0⟩
-      rw [decodeVec_set, decodeVec_eq_of_holdsVec h4_x]
-      exact aeval_divX_sol S.toMatrix S.toRhs hc0
+    wram_call (hornerRevCode_exec S (v₀ := S.toRhs)
+      (C := Cslib.LinearRecurringSeq.revPoly f.natDegree f) (by simp [hf_mon.leadingCoeff]))
+      with z2 ⟨hz2_x, hmod2, -, h2_1, h2_2, h2_3, h2_4⟩
+    · wram_simp at h2_1 h2_4 hmod2
+      rw [revPoly_pred_revPoly hd_pos] at hz2_x
+      have hF_z2 : HoldsPoly (dbase + 6 * S.dim) f.natDegree S.modulus z2.mem f := by
+        struct_frame hF
+      have hf0_val : z2.mem (dbase + 6 * S.dim) = (f.coeff 0).val := by
+        simpa using hF_z2.coeff_mem 0 (Nat.zero_le _)
+      by_cases hc0 : f.coeff 0 = 0
+      · wram_exec * [h2n_eq, h6n_eq,
+          show z2.mem (dbase + 6 * S.dim) = 0 by simpa [hc0] using hf0_val]
+        exact ⟨by mem_frame, by regs_frame, by wram_simp [adaptiveKrylovStatus, hc0, f],
+          by simpa [adaptiveKrylovVec, hc0, f] using hz2_x, by simpa using hF_z2⟩
+      · wram_exec * [h2n_eq, h6n_eq, hf0_val, (ZMod.val_ne_zero _).mpr hc0]
+        wram_call (scaleByNegInvCode_exec S hc0 hmod) with z4 ⟨h4_x, hmod4, hfr4⟩
+        wram_simp at h4_x hmod4
+        wram_exec *
+        exact ⟨by mem_frame, by regs_frame, by wram_simp [adaptiveKrylovStatus, hc0, f],
+          by simpa [adaptiveKrylovVec, hc0, f] using h4_x, by struct_frame hF_z2⟩
+    · exact holdsCSR_frame hcsr (Block.le_of_mem_footprint (by omega)) hmod1
+    · mem_frame [HoldsVec]
 
 private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
     [Fact S.modulus.Prime] {xVec : Fin S.dim → ZMod S.modulus}
@@ -854,92 +671,51 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
           ((List.finRange S.dim).map (fun i => (xVec i).val) ++
             (List.range ((minpolyVec S.toMatrix S.toRhs).natDegree + 1)).map
               (fun j => ((minpolyVec S.toMatrix S.toRhs).coeff j).val)) := by
-  obtain ⟨hfit_1, -, hfit_3, hfit_4, hmem1, hmem_m, hdbase_eq, hfit_n3, hfit_2m, hfit_2mn,
-    hfit_db⟩ := csr_dbase_layout S hcsr (hspace.of_le (by omega))
+  obtain ⟨-, -, -, -, hmem1, hmem_m, hdbase_eq, -, -, -, -⟩ :=
+    csr_dbase_layout (w := w) S hcsr (by fits)
   set dbase := CSR.dbase S.dim S.rows
   set f := minpolyVec S.toMatrix S.toRhs
   set outBase := dbase + 7 * S.dim + 1
   have hd_le : f.natDegree ≤ S.dim := natDegree_minpolyVec_le S.toMatrix S.toRhs
-  obtain ⟨hf_1n, hf_2n, -, -, -, -, hf_7n, hf_7n1, -, -, -, -, h2n_eq, -, -, -, h7n1_eq, -, -⟩ :=
-    layout_fits_10n dbase S.dim (hspace.of_le (by omega))
-  obtain ⟨hfit_6n_3, hfit_6n_4, hfit_6n_5, hfit_6n_6, h6n_chain⟩ :=
-    layout_fits_6n_chain dbase S.dim (hspace.of_le (by omega))
-  -- Phase 1: write `[len, status, deg]` header and copy solution vector and polynomial coeffs.
-  wram_exec * [packAdaptiveOutput, hmem1, hmem_m, hdbase_eq, h2n_eq, h6n_chain, h7n1_eq,
-    show dbase + 7 * S.dim + 1 = outBase from rfl, show outBase + 1 + 1 = outBase + 2 by omega,
+  wram_exec * [packAdaptiveOutput, hmem1, hmem_m, hdbase_eq,
+    show dbase + S.dim + S.dim = dbase + 2 * S.dim by omega,
+    show dbase + 2 * S.dim + S.dim + S.dim + S.dim + S.dim = dbase + 6 * S.dim by omega,
+    show dbase + 6 * S.dim + S.dim + 1 = outBase by omega,
+    show outBase + 1 + 1 = outBase + 2 by omega,
     show outBase + 2 + 1 = outBase + 3 by omega]
-  set m0 := Function.update x.mem outBase (S.dim + f.natDegree + 3)
-  set m1 := Function.update m0 (outBase + 1) status
-  set m2 := Function.update m1 (outBase + 2) f.natDegree
-  have hw012 : Modifies (Block.mk outBase (S.dim + f.natDegree + 4)).footprint x.mem m2 :=
-    Modifies.trans_self (Modifies.trans_self (Modifies.write_of_owns ⟨by omega, by omega⟩ _)
-      (Modifies.write_of_owns ⟨by omega, by omega⟩ _))
-      (Modifies.write_of_owns ⟨by omega, by omega⟩ _)
-  wram_call (callVecCopy (len := S.dim) (srcBase := dbase + 2 * S.dim) (dstBase := outBase + 3)
-    hfit_1 (hspace.of_le (by omega)) (hspace.of_le (by dsimp only [outBase]; omega))
-    (Or.inr (by dsimp only [outBase]; omega)) (by wram_simp) (by wram_simp) (by wram_simp))
-    with z1 ⟨hcop1, hmod1, hfr1⟩
+  wram_call callVecCopy with z1 ⟨hcop1, hmod1, hfr1⟩
   wram_simp at hcop1 hmod1
   wram_exec *
-  wram_call (callVecCopy (len := f.natDegree + 1) (srcBase := dbase + 6 * S.dim)
-    (dstBase := outBase + 3 + S.dim) hfit_1 (hspace.of_le (by omega))
-    (hspace.of_le (by dsimp only [outBase]; omega)) (Or.inr (by dsimp only [outBase]; omega))
-    (by wram_simp) (by wram_simp) (by wram_simp)) with y ⟨hcop2, hmod2, hfr2⟩
+  wram_call callVecCopy with y ⟨hcop2, hmod2, hfr2⟩
   wram_simp at hcop2 hmod2
-  have hmod01 : Modifies (Block.mk outBase (S.dim + f.natDegree + 4)).footprint x.mem z1.mem :=
-    Modifies.trans_self hw012 (Modifies.of_block_subset (by omega) (by omega) hmod1)
-  have hmod_all : Modifies (Block.mk outBase (S.dim + f.natDegree + 4)).footprint x.mem y.mem :=
-    Modifies.trans_self hmod01 (Modifies.of_block_subset (by omega) (by omega) hmod2)
   have hy_out : y.regs rOut = outBase := by regs_frame
-  -- Phase 2: certify the packed `outputList` word-by-word.
-  refine ⟨by wram_simp; omega, hmod_all, by regs_frame, by regs_frame, hy_out,
-    holdsVec_frame hx (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all,
-    holdsPoly_frame hF (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
+  refine ⟨by wram_simp; omega, by mem_frame, by regs_frame, by regs_frame, hy_out,
+    by mem_frame [HoldsVec], by struct_frame, ?_⟩
   rw [hy_out, outputList_eq_iff]
-  refine ⟨?_, fun ⟨idx, hidx⟩ => ?_⟩
-  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-      Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
-    simp only [List.length_cons, List.length_append, List.length_map,
-      List.length_finRange, List.length_range]
-    dsimp only [f]
-    omega
-  · cases idx with
-    | zero =>
-      dsimp only [Block.read]
-      rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-        Nat.add_zero, Function.update_of_ne (by omega), Function.update_self]
-      rfl
-    | succ i1 =>
-      cases i1 with
-      | zero =>
-        dsimp only [Block.read]
-        rw [hmod2 _ (Block.notMem_footprint (by omega)),
-          hmod1 _ (Block.notMem_footprint (by omega)),
-          Nat.add_assoc outBase 1 1, Function.update_self]
-        rfl
-      | succ k =>
-        have hk_lt : k < S.dim + (f.natDegree + 1) := by
-          simp only [List.length_cons, List.length_append, List.length_map,
-            List.length_finRange, List.length_range] at hidx
-          omega
-        dsimp only [Block.read]
-        change y.mem (outBase + 1 + (k + 2)) =
-          ((List.finRange S.dim).map (fun i => (xVec i).val) ++
-            (List.range (f.natDegree + 1)).map (fun j => (f.coeff j).val))[k]'(by simp; omega)
-        by_cases hkn : k < S.dim
-        · rw [List.getElem_append_left (by simp [hkn])]
-          simp only [List.getElem_map, List.getElem_finRange]
-          have haddr : outBase + 1 + (k + 2) = outBase + 3 + k := by omega
-          rw [haddr, hmod2 _ (Block.notMem_footprint (by omega)), hcop1 k hkn]
-          wram_simp
-          exact hx ⟨k, hkn⟩
-        · have hj : k - S.dim < f.natDegree + 1 := by omega
-          rw [List.getElem_append_right (by simp; omega)]
-          simp only [List.length_map, List.length_finRange, List.getElem_map, List.getElem_range]
-          have haddr : outBase + 1 + (k + 2) = outBase + 3 + S.dim + (k - S.dim) := by omega
-          rw [haddr, hcop2 (k - S.dim) hj,
-            hmod01 _ (Block.notMem_footprint (by dsimp only [outBase]; omega)),
-            hF.coeff_mem (k - S.dim) (Nat.lt_succ_iff.mp hj)]
+  refine ⟨by simp only [show y.mem outBase = S.dim + f.natDegree + 3 by mem_frame, f,
+      List.length_cons, List.length_append, List.length_map, List.length_finRange,
+      List.length_range]; omega,
+    fun ⟨idx, hidx⟩ => ?_⟩
+  dsimp only at hidx
+  simp only [List.length_cons, List.length_append, List.length_map, List.length_finRange,
+    List.length_range] at hidx
+  match idx with
+  | 0 => simpa [Block.read] using (show y.mem (outBase + 1) = status by mem_frame)
+  | 1 => simpa [Block.read] using (show y.mem (outBase + 2) = f.natDegree by mem_frame)
+  | k + 2 =>
+    simp only [Block.read, Fin.getElem_fin, List.getElem_cons_succ, List.getElem_append,
+      List.length_map, List.length_finRange]
+    split_ifs with hkn
+    · have := hcop1 k hkn
+      have := hx ⟨k, hkn⟩
+      simp only [List.getElem_map, List.getElem_finRange,
+        show outBase + 1 + (k + 2) = outBase + 3 + k by omega]
+      mem_frame
+    · have := hcop2 (k - S.dim) (by omega)
+      have := hF.coeff_mem (k - S.dim) (by omega)
+      simp only [List.getElem_map, List.getElem_range,
+        show outBase + 1 + (k + 2) = outBase + 3 + S.dim + (k - S.dim) by omega]
+      mem_frame
 
 private theorem adaptiveKrylovCore_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (hcan : S.IsCanonical) (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
@@ -955,57 +731,44 @@ private theorem adaptiveKrylovCore_exec {w : ℕ} (S : SparseModPSystem) [Fact S
       y.regs rStatus = adaptiveKrylovStatus S ∧
       HoldsVec (CSR.dbase S.dim S.rows + 2 * S.dim) S.dim S.modulus y.mem (adaptiveKrylovVec S) ∧
       HoldsPoly (CSR.dbase S.dim S.rows + 6 * S.dim) (minpolyVec S.toMatrix S.toRhs).natDegree
-        S.modulus y.mem (minpolyVec S.toMatrix S.toRhs) ∧
-      decodePoly S y = minpolyVec S.toMatrix S.toRhs ∧
-      ((minpolyVec S.toMatrix S.toRhs).coeff 0 ≠ 0 →
-        y.regs rStatus = 1 ∧ S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
-      ((minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 →
-        y.regs rStatus = 2 ∧ decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) := by
+        S.modulus y.mem (minpolyVec S.toMatrix S.toRhs) := by
   have hcsr0 := holdsCSR_init_adaptive S hcan
   have hb0 := holdsVec_rhs_init_adaptive S hcan
-  obtain ⟨hfit_1, hfit_2, hfit_3, hfit_4, hmem1, hmem_m, hdbase_eq, hf_n3, hf_2m, hf_2mn,
-    hf_db⟩ := csr_dbase_layout S hcsr0 (hspace.of_le (by omega))
+  obtain ⟨-, -, -, -, hmem1, hmem_m, hdbase_eq, -, -, -, -⟩ :=
+    csr_dbase_layout (w := w) S hcsr0 (by fits)
   set dbase := CSR.dbase S.dim S.rows
   set x₀ : Data 32 := Data.init (encodeAdaptiveInput S)
   set f := minpolyVec S.toMatrix S.toRhs
   by_cases hn0 : S.dim = 0
-  -- Trivial `n = 0` case: `f = 1`, store `F[0] = 1` and return `status = 1`.
   · have hmv1 : f = 1 := Polynomial.eq_one_of_monic_natDegree_zero (minpolyVec_monic _ _)
       (Nat.le_zero.mp (hn0 ▸ natDegree_minpolyVec_le S.toMatrix S.toRhs))
     wram_exec * [adaptiveKrylovCore, mem_two_init_adaptive S, hmem1, hn0,
       show x₀.mem 3 = CSR.m S.dim S.rows by simpa only [hn0, zero_add] using hmem_m,
       show CSR.m S.dim S.rows + CSR.m S.dim S.rows + 4 = dbase by simpa [hn0] using hdbase_eq]
     have hw : Modifies (Block.mk dbase (10 * S.dim + 32)).footprint x₀.mem
-        (Function.update x₀.mem dbase 1) := Modifies.write_of_owns ⟨by omega, by omega⟩ _
-    have hF0 : HoldsPoly (dbase + 6 * S.dim) f.natDegree S.modulus (Function.update x₀.mem dbase 1)
-        f := ⟨le_rfl, fun j hj => by
-      simpa [Nat.le_zero.mp (by simpa [hmv1] using hj), hn0, hmv1] using (ZMod.val_one _).symm⟩
+        (Function.update x₀.mem dbase 1) := by mem_frame
     exact ⟨by simp only [hmv1, Polynomial.natDegree_one, adaptiveKrylovTime, spmvTime]; omega,
-      by simpa, holdsCSR_frame hcsr0 (Block.le_of_mem_footprint le_rfl) (by simpa),
+      by simpa using hw,
+      holdsCSR_frame hcsr0 (Block.le_of_mem_footprint le_rfl) (by simpa using hw),
       by simp [rDeg, hmv1], by simp [adaptiveKrylovStatus, show minpolyVec _ _ = 1 from hmv1],
-      fun i => Fin.elim0 (hn0 ▸ i), by simpa using hF0, decodePoly_eq_of_holdsPoly
-        (by simp [rDeg, hmv1]) (by simpa using hF0),
-      fun _ => ⟨by wram_simp, funext fun i => Fin.elim0 (hn0 ▸ i)⟩, fun h => by simp [hmv1] at h⟩
-  -- Phase 1: initialize `F = 1`, `y = b`, and find the first nonzero entry `i₀` of `y`.
-  · obtain ⟨hf_1n, hf_2n, hf_3n, hf_4n, hf_5n, hf_6n, -, -, -, -, -, -, h2n_eq, h3n_eq, h4n_eq,
-      h6n_eq, -, -, -⟩ := layout_fits_10n dbase S.dim (hspace.of_le (by omega))
-    wram_exec * [adaptiveKrylovCore, mem_two_init_adaptive S, hmem1, hn0, hmem_m, hdbase_eq,
-      h2n_eq, h3n_eq, h4n_eq, h6n_eq]
-    wram_call (callVecCopy (len := S.dim) (srcBase := dbase) (dstBase := dbase + S.dim) hfit_1 hf_1n
-      (hspace.of_le (by omega)) (Or.inr (by omega)) (by wram_simp) (by wram_simp) (by wram_simp))
-      with z1 ⟨hcop1, hmod1, hfr1⟩
+      fun i => Fin.elim0 (hn0 ▸ i),
+      ⟨le_rfl, fun j hj => by
+        simpa [Nat.le_zero.mp (by simpa [hmv1] using hj), hn0, hmv1] using (ZMod.val_one _).symm⟩⟩
+  · wram_exec * [adaptiveKrylovCore, mem_two_init_adaptive S, hmem1, hn0, hmem_m, hdbase_eq,
+      show dbase + S.dim + S.dim = dbase + 2 * S.dim by omega,
+      show dbase + 2 * S.dim + S.dim = dbase + 3 * S.dim by omega,
+      show dbase + 3 * S.dim + S.dim = dbase + 4 * S.dim by omega,
+      show dbase + 4 * S.dim + S.dim + S.dim = dbase + 6 * S.dim by omega]
+    wram_call callVecCopy with z1 ⟨hcop1, hmod1, hfr1⟩
     wram_simp at hcop1 hmod1
     wram_exec *
-    wram_call (callFindNonzero (n := S.dim) (aBase := dbase + S.dim) hfit_1 (hspace.of_le
-      (by omega)) (by wram_simp) (by wram_simp)) with z2 ⟨h2_le, h2_z, h2_nz, h2_mem, hfr2⟩
+    wram_call callFindNonzero with z2 ⟨h2_le, h2_z, h2_nz, h2_mem, hfr2⟩
     wram_simp at h2_z h2_nz h2_mem
     wram_exec *
-    -- Phase 2: run the coordinate-adaptive factor-accumulation loop under potential
-    -- `(deg f - deg g) * Bunit`.
     let Bunit : ℕ := 2 * S.dim * (13 * CSR.m S.dim S.rows + 10 * S.dim + 24) +
       13 * CSR.m S.dim S.rows + 101 * S.dim + 9 * Nat.log 2 S.modulus + 284
     let I (g : Polynomial (ZMod S.modulus)) (z : Data 32) : Prop :=
-      g.Monic ∧ g ∣ f ∧ HoldsCSR S z.mem ∧ HoldsVec dbase S.dim S.modulus z.mem S.toRhs ∧
+      g.Monic ∧ g ∣ f ∧
       HoldsVec (dbase + S.dim) S.dim S.modulus z.mem
         ((Polynomial.aeval S.toMatrix g).mulVec S.toRhs) ∧
       HoldsPoly (dbase + 6 * S.dim) g.natDegree S.modulus z.mem g ∧
@@ -1013,58 +776,49 @@ private theorem adaptiveKrylovCore_exec {w : ℕ} (S : SparseModPSystem) [Fact S
       AdaptiveState S g.natDegree z
     refine WP.of_loop_potential_state I (fun g => (f.natDegree - g.natDegree) * Bunit)
       ?_ (s := 1) ?_ ?_
-    · rintro g z ⟨hg_mon, hg_dvd, hzcsr, hzb, hzy, hzF, hzm, hst⟩ hc
-      have hr3 := hst.regN
-      have hi0_lt : z.regs 9 < S.dim := by simpa only [Cond.holds_lt, hr3] using hc
+    · rintro g z ⟨hg_mon, hg_dvd, hzy, hzF, hzm, hst⟩ hc
+      have hi0_lt : z.regs 9 < S.dim := by simpa only [Cond.holds_lt, hst.regN] using hc
       obtain ⟨h, z', hh_mon, hh_pos, hgh_dvd, he, hmod_r, hy', hF', hrest⟩ :=
         adaptiveRound_exec S (i₀ := ⟨z.regs 9, hi0_lt⟩) hg_mon hg_dvd
           (fun h0 => hst.nonzero_at hi0_lt (by simpa [h0, dbase] using hzy ⟨z.regs 9, hi0_lt⟩))
-          hmod hspace hzcsr hzy hzF hst.regDeg hst.regMod hst.regN hst.regDbase hst.regY
+          hmod hspace (holdsCSR_frame hcsr0 (Block.le_of_mem_footprint (by omega)) hzm)
+          hzy hzF hst.regDeg hst.regMod hst.regN hst.regDbase hst.regY
           hst.regX hst.regV hst.regSeq rfl
       have := Polynomial.natDegree_mul hg_mon.ne_zero hh_mon.ne_zero
       have : (g * h).natDegree ≤ f.natDegree :=
         Polynomial.natDegree_le_of_dvd hgh_dvd (minpolyVec_monic _ _).ne_zero
-      refine ⟨g * h, z', _, he, ⟨hg_mon.mul hh_mon, hgh_dvd,
-        holdsCSR_frame hzcsr (Block.le_of_mem_footprint (by omega)) hmod_r,
-        holdsVec_frame hzb (Block.disj_right (by omega)) hmod_r,
-        hy', hF', Modifies.trans_self hzm hmod_r, hrest⟩, ?_⟩
-      have hdeg_diff : f.natDegree - g.natDegree =
-          h.natDegree + (f.natDegree - (g * h).natDegree) := by omega
-      rw [hdeg_diff, Nat.add_mul]
-      exact Nat.add_le_add_right (by simp only [Bunit, Nat.mul_add]; omega) _
-    · have hm0 : Modifies (Block.mk (dbase + S.dim) (9 * S.dim + 4)).footprint x₀.mem z2.mem :=
-        h2_mem.symm ▸ Modifies.trans_self (Modifies.write_of_owns ⟨by omega, by omega⟩ _)
-          (Modifies.of_block_subset le_rfl (by omega) hmod1)
-      refine ⟨Polynomial.monic_one, one_dvd _,
-        holdsCSR_frame hcsr0 (Block.le_of_mem_footprint (by omega)) hm0,
-        holdsVec_frame hb0 (Block.disj_right (by omega)) hm0, fun i => by
+      refine ⟨g * h, z', _, he, ⟨hg_mon.mul hh_mon, hgh_dvd, hy', hF', by mem_frame, hrest⟩, ?_⟩
+      simp only [
+        show f.natDegree - g.natDegree = h.natDegree + (f.natDegree - (g * h).natDegree) by omega,
+        Bunit, Nat.add_mul, Nat.mul_add]
+      omega
+    · refine ⟨Polynomial.monic_one, one_dvd _, fun i => by
           simpa [h2_mem, hcop1 i.val i.isLt, Function.update_of_ne
             (show dbase + i.val ≠ dbase + 6 * S.dim by omega)] using hb0 i,
         ⟨by simp, fun j hj => by
           simpa [Nat.le_zero.mp (by simpa using hj), h2_mem, hmod1 (dbase + 6 * S.dim)
             (Block.notMem_footprint (by omega))] using (ZMod.val_one _).symm⟩,
-        by simpa using hm0,
+        by mem_frame,
         ⟨by wram_simp * [Polynomial.natDegree_one], by regs_frame, by regs_frame,
           by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
           by wram_simp [h2_le], by simpa [h2_mem] using h2_z, by simpa [h2_mem] using h2_nz⟩⟩
-    -- Phase 3: on loop exit `g = f`; run `adaptivePostLoop` to compute the solution or kernel
-    -- vector.
-    · rintro g z ⟨hg_mon, hg_dvd, hzcsr, hzb, hzy, hzF, hzm, hst⟩ hstop
-      have hr3 := hst.regN
+    · rintro g z ⟨hg_mon, hg_dvd, hzy, hzF, hzm, h1, h2, h3, h4, -, h6, h7, -, h10, -, hzb, -⟩ hstop
       obtain rfl : g = f := Polynomial.eq_of_monic_of_associated hg_mon (minpolyVec_monic _ _)
         (associated_of_dvd_dvd hg_dvd <| (aeval_mulVec_eq_zero_iff S.toMatrix S.toRhs g).mp <|
-          funext fun i => (ZMod.val_eq_zero _).mp <| hzy i ▸ hst.zero_before i.val
-            (i.isLt.trans_le (not_lt.mp (by simpa only [Cond.holds_lt, hr3] using hstop))))
-      wram_call (adaptivePostLoop_exec S (Nat.pos_of_ne_zero hn0) hmod hspace hzcsr hzb hzF
-        hst.regDeg hst.regMod hst.regN hst.regDbase hst.regX hst.regV hst.regF)
-        with y ⟨hmod_p, hy_deg, hy_st, hy_vec, hy_F, hdec_p, hnz_c0, hz_c0⟩
-      have hmod_all := Modifies.trans_self
-        (Modifies.of_block_subset (b₂ := dbase) (l₂ := 10 * S.dim + 32) (by omega) (by omega) hzm)
-        (Modifies.of_union_block_subset (by omega) (by omega) (by omega) (by omega) hmod_p)
-      refine ⟨?_, hmod_all, holdsCSR_frame hcsr0 (Block.le_of_mem_footprint le_rfl) hmod_all,
-        hy_deg, hy_st, hy_vec, hy_F, hdec_p, hnz_c0, hz_c0⟩
-      simpa only [Bunit, Polynomial.natDegree_one, Nat.sub_zero] using adaptive_time_arith
-        (Nat.pos_of_ne_zero hn0) (natDegree_minpolyVec_le _ _) prime_one_le_log2
+          funext fun i => (ZMod.val_eq_zero _).mp <| hzy i ▸ hzb i.val
+            (i.isLt.trans_le (not_lt.mp (by simpa only [Cond.holds_lt, h3] using hstop))))
+      wram_call (adaptivePostLoop_exec S (Nat.pos_of_ne_zero hn0) hmod hspace
+        (holdsCSR_frame hcsr0 (Block.le_of_mem_footprint (Nat.le_add_right _ _)) hzm))
+        with y ⟨hmod_p, hy_deg, hy_st, hy_vec, hy_F⟩
+      · have hmod_all : Modifies (Block.mk dbase (10 * S.dim + 32)).footprint x₀.mem y.mem := by
+          mem_frame
+        refine ⟨?_, hmod_all, holdsCSR_frame hcsr0 (Block.le_of_mem_footprint le_rfl) hmod_all,
+          hy_deg, hy_st, hy_vec, hy_F⟩
+        simpa only [Bunit, Polynomial.natDegree_one, Nat.sub_zero] using adaptive_time_arith
+          (Nat.pos_of_ne_zero hn0) (natDegree_minpolyVec_le _ _) prime_one_le_log2
+      · mem_frame [HoldsVec]
+
+attribute [local wram_arith] adaptiveKrylovTime spmvTime
 
 /-- **Unconditional Deterministic Coordinate-Adaptive Krylov Solver
 (`O((d + 1) n (n + m) + (d + 1) log p)` Time, Zero Randomness).** Starts from standard
@@ -1096,31 +850,21 @@ theorem adaptiveKrylovCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus
         y.regs rStatus = 1 ∧ S.toMatrix *ᵥ decodeVec S y = S.toRhs) ∧
       ((minpolyVec S.toMatrix S.toRhs).coeff 0 = 0 →
         y.regs rStatus = 2 ∧ decodeVec S y ≠ 0 ∧ S.toMatrix *ᵥ decodeVec S y = 0) := by
-  obtain ⟨z, he1, hmod1, hcsr1, hdeg1, hst1, hx1, hF1, -, hnz1, hz1⟩ :=
+  obtain ⟨z, he1, hmod1, hcsr1, hdeg1, hst1, hx1, hF1⟩ :=
     adaptiveKrylovCore_exec S hcan hmod hspace
   obtain ⟨y, he2, hmod2, hy_st, hy_deg, hy_out, hy_x, hy_F, hy_list⟩ :=
     packAdaptiveOutput_exec S hspace hcsr1 hx1 hF1 hst1 hdeg1
-  set f := minpolyVec S.toMatrix S.toRhs
-  have hd_le : f.natDegree ≤ S.dim := natDegree_minpolyVec_le S.toMatrix S.toRhs
-  have hge : 6 * S.dim + 6 * f.natDegree + 48 ≤
-      adaptiveKrylovTime S.dim (CSR.m S.dim S.rows) f.natDegree S.modulus := by
-    unfold adaptiveKrylovTime spmvTime
-    have h1 : 6 * S.dim + 6 * f.natDegree + 48 ≤ 96 * S.dim + 380 := by omega
-    omega
-  have hdec_eq : decodeVec S y = decodeVec S z := by
-    rw [decodeVec_eq_of_holdsVec hy_x, decodeVec_eq_of_holdsVec hx1]
-  refine ⟨y, (he1.seq he2).mono (by omega),
-    Modifies.trans_self hmod1
-      (Modifies.of_block_subset (by omega) (by omega) hmod2),
-    hy_out, hy_list, hy_deg, decodePoly_eq_of_holdsPoly hy_deg hy_F,
-    fun i => by rw [hy_x i]; exact ZMod.val_lt _,
-    fun j hj => by rw [hy_F.coeff_mem j hj]; exact ZMod.val_lt _,
-    fun hc0 => by
-      obtain ⟨hs1, hsol⟩ := hnz1 hc0
-      exact ⟨by omega, hdec_eq ▸ hsol⟩,
-    fun hc0 => by
-      obtain ⟨hs2, hne, hker⟩ := hz1 hc0
-      exact ⟨by omega, hdec_eq ▸ hne, hdec_eq ▸ hker⟩⟩
+  have hd_le := natDegree_minpolyVec_le S.toMatrix S.toRhs
+  exact ⟨y, (he1.seq he2).mono (by wram_omega),
+    by mem_frame, hy_out, hy_list, hy_deg, decodePoly_eq_of_holdsPoly hy_deg hy_F,
+    fun i => hy_x i ▸ ZMod.val_lt _,
+    fun j hj => hy_F.coeff_mem j hj ▸ ZMod.val_lt _,
+    fun hc0 => ⟨by simpa [adaptiveKrylovStatus, hc0] using hy_st,
+      by simpa [decodeVec_eq_of_holdsVec hy_x, adaptiveKrylovVec, hc0] using
+        aeval_divX_sol S.toMatrix S.toRhs hc0⟩,
+    fun hc0 => ⟨by simpa [adaptiveKrylovStatus, hc0] using hy_st,
+      by simpa [decodeVec_eq_of_holdsVec hy_x, adaptiveKrylovVec, hc0] using
+        (krylov_solvable_iff S.toMatrix S.toRhs).2 hc0⟩⟩
 
 /-- **Compiled Coordinate-Adaptive Krylov Solver (`ExecutesList` from `State.init`).**
 Halts within `adaptiveKrylovTime n m d p + 1 = O((d + 1) n (n + m) + (d + 1) log p)` instructions
@@ -1133,18 +877,12 @@ theorem adaptiveKrylovProgram_executesList {w : ℕ} (S : SparseModPSystem) [Fac
         (minpolyVec S.toMatrix S.toRhs).natDegree S.modulus + 1,
       ExecutesList w adaptiveKrylovProgram (State.init (encodeAdaptiveInput S))
         (adaptiveKrylovOutput S) steps := by
-  have hd_le : (minpolyVec S.toMatrix S.toRhs).natDegree ≤ S.dim :=
-    natDegree_minpolyVec_le S.toMatrix S.toRhs
+  have hd_le := natDegree_minpolyVec_le S.toMatrix S.toRhs
   obtain ⟨y, ⟨steps, hsteps, hexec⟩, -, hy_out, hy_list, -, -, -, -, -, -⟩ :=
     adaptiveKrylovCode_exec S hcan hmod hspace
-  have hfit_out : Fits w (y.regs rOut + (outputList y.mem (y.regs rOut)).length) := by
-    rw [hy_list, hy_out]
-    simp only [adaptiveKrylovOutput, List.length_cons, List.length_append, List.length_map,
-      List.length_finRange, List.length_range]
-    exact hspace.of_le (by omega)
-  refine ⟨steps + 1, Nat.add_le_add_right hsteps 1, ?_⟩
-  have hex := hexec.executesList rOut hfit_out
-  rwa [hy_list] at hex
+  refine ⟨steps + 1, Nat.add_le_add_right hsteps 1, hy_list ▸ hexec.executesList rOut ?_⟩
+  rw [hy_list, hy_out, adaptiveKrylovOutput_length]
+  fits
 
 /-- Fixed-program `Program.ComputesListInTime` certificate for unconditional deterministic
 coordinate-adaptive Krylov solving (`O((d + 1) n (n + m) + (d + 1) log p)` time).

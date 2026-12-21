@@ -12,9 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Code
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Phase2Attractor
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.PermEval
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -90,27 +87,18 @@ variable {sg mg : ℕ} {z : ℤ}
 
 /-- The magnitude of a canonical sign-magnitude representation equals `z.natAbs`. -/
 theorem IsCanonSM.natAbs_eq (h : IsCanonSM sg mg z) : mg = z.natAbs := by
-  obtain ⟨hsg, _, hdec⟩ := h
-  subst hdec
-  rcases hsg with rfl | rfl
-  · simp [decodeSM]
-  · simp [decodeSM]
+  obtain ⟨rfl | rfl, _, rfl⟩ := h <;> simp [decodeSM]
 
 /-- A canonical sign-magnitude representation of a nonnegative integer has sign `0`. -/
 theorem IsCanonSM.of_nonneg (h : IsCanonSM sg mg z) (hz : 0 ≤ z) :
     sg = 0 ∧ (mg : ℤ) = z := by
-  obtain ⟨hsg, hpos, hdec⟩ := h
-  rcases hsg with rfl | rfl
-  · exact ⟨rfl, by simpa [decodeSM] using hdec⟩
-  · have hmg : 0 < mg := hpos rfl
-    simp only [decodeSM, one_ne_zero, ↓reduceIte] at hdec
-    omega
+  obtain ⟨rfl | rfl, hpos, rfl⟩ := h
+  · exact ⟨rfl, rfl⟩
+  · exact absurd hz (by simp [decodeSM, (hpos rfl).ne'])
 
 /-- A canonical sign-magnitude pair encodes a strictly negative integer iff `sg = 1 ∧ 0 < mg`. -/
 theorem IsCanonSM.neg_iff (h : IsCanonSM sg mg z) : (sg = 1 ∧ 0 < mg) ↔ z < 0 := by
-  obtain ⟨hsg, hpos, hdec⟩ := h
-  subst hdec
-  rcases hsg with rfl | rfl
+  obtain ⟨rfl | rfl, hpos, rfl⟩ := h
   · simp [decodeSM]
   · simp [decodeSM, hpos rfl]
 
@@ -137,18 +125,12 @@ theorem MatCanonSM.of_modifies {p : SSGParams} {S : Set ℕ} {s t : Memory.State
     (hmod : Memory.Modifies S s t)
     (hdisj : ∀ a ∈ S, a < matSignBase p ∨ nextSignBase p ≤ a)
     (hm : MatCanonSM p f s) :
-    MatCanonSM p f t := by
-  intro a b
-  have ha := a.isLt
-  have hb := b.isLt
-  have hmul : a.val * (p.r + 1) + b.val < p.r * (p.r + 1) := by stride_omega
-  have hmem_eq : ∀ addr, matSignBase p ≤ addr → addr < nextSignBase p → t.mem addr = s.mem addr :=
-    fun addr hlo hhi =>
-      hmod.2 addr (by wram_omega) fun hmem => by
-        rcases hdisj addr hmem with h1 | h2
-        · omega
-        · omega
-  rw [hmem_eq _ (by wram_omega) (by wram_omega), hmem_eq _ (by wram_omega) (by wram_omega)]
+    MatCanonSM p f t := fun a b => by
+  have hmul : a.val * (p.r + 1) + b.val < p.r * (p.r + 1) := by stride_omega [a.isLt, b.isLt]
+  have heq (addr : ℕ) (hlo : matSignBase p ≤ addr) (hhi : addr < nextSignBase p) :
+      t.mem addr = s.mem addr :=
+    hmod.2 addr (by wram_omega) fun h => (hdisj addr h).elim (by omega) (by omega)
+  rw [heq _ (by wram_omega) (by wram_omega), heq _ (by wram_omega) (by wram_omega)]
   exact hm a b
 
 /-! ## Stage 1 program and Word-RAM realization -/
@@ -229,77 +211,14 @@ seeds `reach[i] = 1` iff `0 < permRhs π i`. -/
 def buildMatProg (p : SSGParams) : Memory.Prog ℕ :=
   iterate buildMatRowStep p p.r 0
 
-private structure ZeroRowSafe (w : ℕ) (d : RowInitArgs × ℕ) (s : Memory.State) : Prop where
-  base : ssgBaseSafe w d.1.params s
-  row_lt : d.1.row < d.1.params.r
-  col_le : d.2 ≤ d.1.params.r
-
-private structure DecMatEntrySafe (w : ℕ) (d : MatCellArgs) (s : Memory.State) : Prop where
-  base : ssgBaseSafe w d.params s
-  row_lt : d.row < d.params.r
-  col_le : d.col ≤ d.params.r
-  mag_le : s.mem (matMagBase d.params + (d.row * (d.params.r + 1) + d.col)) ≤ 2
-
-private structure MaybeDecMatSafe (w : ℕ) (d : MatCellArgs) (s : Memory.State) : Prop where
-  base : ssgBaseSafe w d.params s
-  row_lt : d.row < d.params.r
-  mag_le : 0 < d.col → d.col ≤ d.params.r →
-    s.mem (matMagBase d.params + (d.row * (d.params.r + 1) + (d.col - 1))) ≤ 2
-
-private structure BuildMatRowLookups (w : ℕ) (p : SSGParams) (i : ℕ) (s : Memory.State)
-    (pi u l r' rkl rkr : ℕ) : Prop where
-  pi_eq :
-    (Function.update
-      ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)).mem
-      (matMagBase p + (i * (p.r + 1) + i)) 2) (permBase p + i) = pi
-  u_eq :
-    (Function.update
-      ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)).mem
-      (matMagBase p + (i * (p.r + 1) + i)) 2) (randBase p + pi) = u
-  l_eq :
-    (Function.update
-      ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)).mem
-      (matMagBase p + (i * (p.r + 1) + i)) 2) (avgLAddr p u) = l
-  r'_eq :
-    (Function.update
-      ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)).mem
-      (matMagBase p + (i * (p.r + 1) + i)) 2) (avgRAddr p u) = r'
-  rkl_eq :
-    (Function.update
-      ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)).mem
-      (matMagBase p + (i * (p.r + 1) + i)) 2) (rankBase p + l) = rkl
-  rkr_eq :
-    (Function.update
-      ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)).mem
-      (matMagBase p + (i * (p.r + 1) + i)) 2) (rankBase p + r') = rkr
-  pi_lt : pi < p.r
-  u_lt : u < p.n
-  l_lt : l < p.n
-  r'_lt : r' < p.n
-  rkl_le : rkl ≤ p.r + 1
-  rkr_le : rkr ≤ p.r + 1
-  dec1_safe :
-    let s0 := (Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)
-    let m1 := Function.update s0.mem (matMagBase p + (i * (p.r + 1) + i)) 2
-    let mutRhs := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-    let s2 : Memory.State :=
-      ⟨Function.update (Function.update m1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-        (reachBase p + i) (if 0 < mutRhs then 1 else 0), s0.frontier⟩
-    MaybeDecMatSafe w ⟨p, i, rkl⟩ s2
-  dec2_safe :
-    let s0 := (Memory.spec 0).clientState s (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0)
-    let m1 := Function.update s0.mem (matMagBase p + (i * (p.r + 1) + i)) 2
-    let mutRhs := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-    let s2 : Memory.State :=
-      ⟨Function.update (Function.update m1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-        (reachBase p + i) (if 0 < mutRhs then 1 else 0), s0.frontier⟩
-    MaybeDecMatSafe w ⟨p, i, rkr⟩ ((Memory.spec 0).clientState s2 (maybeDecMat ⟨p, i, rkl⟩))
-
-private structure BuildMatRowSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop where
-  base : ssgBaseSafe w d.1 s
-  row_lt : d.2 < d.1.r
-  zero_safe : iterationSafe zeroRowStep ZeroRowSafe w ⟨d.1, d.2⟩ (d.1.r + 1) 0 s
-  lookups : ∃ pi u l r' rkl rkr, BuildMatRowLookups w d.1 d.2 s pi u l r' rkl rkr
+private def BuildMatRowSafe (w : ℕ) (d : SSGParams × ℕ) (s : Memory.State) : Prop :=
+  let m1 := Function.update
+    ((Memory.spec 0).clientState s (iterate zeroRowStep ⟨d.1, d.2⟩ (d.1.r + 1) 0)).mem
+    (matMagBase d.1 + (d.2 * (d.1.r + 1) + d.2)) 2
+  let pi := m1 (permBase d.1 + d.2)
+  let u := m1 (randBase d.1 + pi)
+  ssgBaseSafe w d.1 s ∧ d.2 < d.1.r ∧ pi < d.1.r ∧ u < d.1.n ∧
+    m1 (avgLAddr d.1 u) < d.1.n ∧ m1 (avgRAddr d.1 u) < d.1.n
 
 /-- Word-width and address safety precondition for `buildMatProg`. -/
 def BuildMatSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
@@ -307,35 +226,35 @@ def BuildMatSafe (w : ℕ) (p : SSGParams) (s : Memory.State) : Prop :=
 
 private theorem realizes_zeroRowStep :
     Realizes .exact zeroRowStep WordEncoding.encode WordEncoding.encode
-      ZeroRowSafe (fun _ _ => 0) := by
+      (fun _ _ _ => True) (fun _ _ => 0) := by
   unfold zeroRowStep
-  realize
+  realize with hv
   all_goals
-    obtain ⟨⟨hw, _, hrn, hsn, _⟩, hi, hj⟩ := h
-    exact hw.of_le (by stride_omega)
+    rcases hv with ⟨⟨h1, _⟩, ⟨h2, _⟩, _⟩
+    dsimp only [StateTransitionSpec.stepFn, Memory.step_write, Memory.valid] at h1 h2
+    fits
 
 private theorem realizes_decMatEntry :
     Realizes .exact decMatEntry WordEncoding.encode WordEncoding.encode
-      DecMatEntrySafe (fun _ _ => 0) := by
+      (fun _ _ _ => True) (fun _ _ => 0) := by
   unfold decMatEntry
-  realize
+  realize with hv
   all_goals
-    obtain ⟨⟨hw, _, hrn, hsn, _⟩, hi, hj, hm⟩ := h
+    rcases hv with ⟨h1, h2, h3⟩
+    dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2 h3
     first
     | omega
-    | exact hw.of_le (by stride_omega)
+    | fits
+    | wram_omega
+    | ( simp_all only [↓reduceIte]
+        exact h3.1.2 )
 
 private theorem realizes_maybeDecMat :
     Realizes .exact maybeDecMat WordEncoding.encode WordEncoding.encode
-      MaybeDecMatSafe (fun _ _ => 0) := by
+      (fun _ _ _ => True) (fun _ _ => 0) := by
   unfold maybeDecMat
   realize [realizes_decMatEntry]
-  · obtain ⟨_, _, _⟩ := h
-    omega
-  · obtain ⟨hbase, hi, hm⟩ := h
-    refine ⟨hbase, hi, ?_, hm (by omega) (by omega)⟩
-    dsimp only
-    omega
+  omega
 
 private theorem realizes_buildMatRowStep :
     Realizes .exact buildMatRowStep WordEncoding.encode WordEncoding.encode
@@ -343,16 +262,8 @@ private theorem realizes_buildMatRowStep :
   unfold buildMatRowStep
   realize [realizes_zeroRowStep, realizes_maybeDecMat]
   all_goals
-    obtain ⟨⟨hw, _, hrn, hsn, _⟩, hi, hzero, pi, u, l, r', rkl, rkr,
-      ⟨hpi, hu, hl, hr', hrkl, hrkr, hpi_lt, hu_lt, hl_lt, hr_lt, hrkl_le, hrkr_le, hm1, hm2⟩⟩ := h
-    dsimp only at hpi hu hl hr' hrkl hrkr hm1 hm2 ⊢
-    try simp only [hpi, hu, hl, hr', hrkl, hrkr]
-    first
-    | exact hzero
-    | exact hm1
-    | exact hm2
-    | omega
-    | exact hw.of_le (by stride_omega)
+    obtain ⟨⟨hw, _, hrn, hsn, _⟩, hi, hpi, hu, hl, hr'⟩ := h
+    first | omega | exact hw.of_le (by stride_omega)
 
 /-- `Basis.exact` realization certificate for `buildMatProg`. -/
 theorem realizes_buildMatProg :
@@ -373,65 +284,33 @@ private theorem decMatEntry_spec {w : ℕ} {p : SSGParams} {i j : ℕ} {z : ℤ}
       fun _ t =>
         IsCanonSM (t.mem (matSignBase p + (i * (p.r + 1) + j)))
           (t.mem (matMagBase p + (i * (p.r + 1) + j))) (z - 1) ∧
-        t.mem (matMagBase p + (i * (p.r + 1) + j)) ≤ 3 ∧
         ∀ a, a ≠ matSignBase p + (i * (p.r + 1) + j) →
           a ≠ matMagBase p + (i * (p.r + 1) + j) → t.mem a = s.mem a := by
   obtain ⟨hw, _, hrn, hsn, hfr⟩ := hbase
   have hmul : i * (p.r + 1) + j < p.r * (p.r + 1) := by stride_omega
-  obtain ⟨hsg, hpos, hdec⟩ := hsm
-  have hfit1 : Fits w 1 := hw.of_le (by wram_omega)
-  have hfit_sub : Fits w (s.mem (matMagBase p + (i * (p.r + 1) + j)) - 1) :=
-    hw.of_le (by wram_omega)
-  have hfit_add : Fits w (s.mem (matMagBase p + (i * (p.r + 1) + j)) + 1) :=
-    hw.of_le (by wram_omega)
   unfold decMatEntry
-  -- Case split on current sign and zero-magnitude boundary.
-  by_cases h0 : s.mem (matSignBase p + (i * (p.r + 1) + j)) = 0
-  · rw [h0] at hdec
-    simp only [decodeSM, ↓reduceIte] at hdec
-    by_cases h1 : s.mem (matMagBase p + (i * (p.r + 1) + j)) = 0
-    · framed_triple [h0, h1]
-      refine ⟨⟨Or.inr (by update_simp), fun _ => ?_, ?_⟩, ?_, fun a ha1 ha2 => by update_simp⟩
-      · update_simp
-        omega
-      · update_simp
-        rw [h1] at hdec
-        simp only [decodeSM, one_ne_zero, ↓reduceIte]
-        omega
-      · update_simp
-        omega
-    · framed_triple [h0, h1]
-      refine ⟨⟨Or.inl ?_, fun h => ?_, ?_⟩, ?_, fun a _ ha2 => by update_simp⟩
-      · update_simp
-        exact h0
-      · update_simp at h
-        omega
-      · update_simp
-        simp only [h0, decodeSM, ↓reduceIte]
-        omega
-      · update_simp
-        omega
-  · have hsg1 : s.mem (matSignBase p + (i * (p.r + 1) + j)) = 1 := hsg.resolve_left h0
-    rw [hsg1] at hdec
-    simp only [decodeSM, one_ne_zero, ↓reduceIte] at hdec
-    framed_triple [h0]
-    refine ⟨⟨Or.inr ?_, fun _ => ?_, ?_⟩, ?_, fun a _ ha2 => by update_simp⟩
-    · update_simp
-      exact hsg1
-    · update_simp
-      omega
-    · update_simp
-      simp only [hsg1, decodeSM, one_ne_zero, ↓reduceIte]
-      omega
-    · update_simp
-      omega
+  obtain ⟨h0 | h1, hpos, rfl⟩ := hsm
+  · by_cases hm0 : s.mem (matMagBase p + (i * (p.r + 1) + j)) = 0
+    · framed_triple [h0, hm0]
+      refine ⟨?_, fun a ha1 ha2 => by update_simp⟩
+      update_simp
+      exact ⟨Or.inr rfl, fun _ => Nat.one_pos, by simp [decodeSM, h0, hm0]⟩
+    · framed_triple [h0, hm0]
+      refine ⟨?_, fun a _ ha2 => Function.update_of_ne ha2 _ _⟩
+      update_simp
+      exact ⟨Or.inl h0, by simp [h0], by simp only [decodeSM, h0, ↓reduceIte]; omega⟩
+  · framed_triple [show s.mem (matSignBase p + (i * (p.r + 1) + j)) ≠ 0 by omega]
+    refine ⟨?_, fun a _ ha2 => Function.update_of_ne ha2 _ _⟩
+    update_simp
+    exact ⟨Or.inr h1, fun _ => Nat.succ_pos _,
+      by simp only [decodeSM, h1, one_ne_zero, ↓reduceIte]; omega⟩
 
 private theorem maybeDecMat_spec {w : ℕ} {p : SSGParams} {i rk : ℕ}
     {rowZ : ℕ → ℤ} {s : Memory.State}
     (hbase : ssgBaseSafe w p s) (hi : i < p.r)
     (hrow : ∀ j ≤ p.r, IsCanonSM (s.mem (matSignBase p + (i * (p.r + 1) + j)))
       (s.mem (matMagBase p + (i * (p.r + 1) + j))) (rowZ j))
-    (hm_le : 0 < rk → rk ≤ p.r → s.mem (matMagBase p + (i * (p.r + 1) + (rk - 1))) ≤ 2) :
+    (hz : 0 < rk → rk ≤ p.r → |rowZ (rk - 1)| ≤ 2) :
     Memory.FramedTriple w s (maybeDecMat ⟨p, i, rk⟩) 4 (Set.Ico (reachBase p) (metaBase p))
       fun _ t =>
         (∀ j ≤ p.r, IsCanonSM (t.mem (matSignBase p + (i * (p.r + 1) + j)))
@@ -439,40 +318,34 @@ private theorem maybeDecMat_spec {w : ℕ} {p : SSGParams} {i rk : ℕ}
           (rowZ j - if 0 < rk ∧ rk ≤ p.r ∧ j = rk - 1 then 1 else 0)) ∧
         ∀ a, (∀ j ≤ p.r, a ≠ matSignBase p + (i * (p.r + 1) + j) ∧
             a ≠ matMagBase p + (i * (p.r + 1) + j)) → t.mem a = s.mem a := by
-  unfold maybeDecMat
-  dsimp only
+  dsimp only [maybeDecMat]
   split_ifs with hcond
   · have hjm : rk - 1 ≤ p.r := by omega
-    refine (decMatEntry_spec hbase hi hjm (hrow (rk - 1) hjm)
-      (hm_le hcond.1 hcond.2)).mono le_rfl fun _ t ⟨hdec, _, hother⟩ => ⟨fun j hj => ?_, ?_⟩
-    · by_cases hjeq : j = rk - 1
-      · subst hjeq
-        rw [ite_eq_left ⟨hcond.1, hcond.2, rfl⟩]
-        exact hdec
-      · rw [ite_eq_right (fun ⟨_, _, h⟩ => hjeq h), sub_zero]
-        rw [hother _ (by omega) (by stride_omega), hother _ (by stride_omega) (by omega)]
-        exact hrow j hj
-    · intro a ha
-      exact hother a (ha (rk - 1) hjm).1 (ha (rk - 1) hjm).2
+    refine (decMatEntry_spec hbase hi hjm (hrow _ hjm) (Int.ofNat_le.mp <|
+      (hrow _ hjm).natAbs_eq.symm ▸ Int.natCast_natAbs _ ▸ hz hcond.1 hcond.2)).mono
+      le_rfl fun _ t ⟨hdec, hother⟩ =>
+        ⟨fun j hj => ?_, fun a ha => hother a (ha _ hjm).1 (ha _ hjm).2⟩
+    by_cases hjeq : j = rk - 1
+    · simpa [hjeq, hcond.1, hcond.2] using hdec
+    · rw [ite_eq_right fun ⟨_, _, h⟩ => hjeq h, sub_zero,
+        hother _ (by omega) (by stride_omega), hother _ (by stride_omega) (by omega)]
+      exact hrow j hj
   · exact (Memory.FramedTriple.pure (S := Set.Ico (reachBase p) (metaBase p))
       ⟨fun j hj => by
-        rw [ite_eq_right (fun ⟨h1, h2, _⟩ => hcond ⟨h1, h2⟩), sub_zero]
-        exact hrow j hj,
+        simpa [ite_eq_right fun h : 0 < rk ∧ rk ≤ p.r ∧ j = rk - 1 => hcond ⟨h.1, h.2.1⟩] using
+          hrow j hj,
         fun _ _ => rfl⟩).mono (Nat.zero_le _) fun _ _ h => h
 
 private theorem zeroRow_spec {w : ℕ} {p : SSGParams} {i : ℕ} {t : Memory.State}
     (hi : i < p.r) (ht_base : ssgBaseSafe w p t) :
-    iterationSafe zeroRowStep ZeroRowSafe w ⟨p, i⟩ (p.r + 1) 0 t ∧
-      Memory.FramedTriple w t (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0) (2 * (p.r + 1))
-        (Set.Ico (reachBase p) (metaBase p))
-        fun _ t' =>
-          (∀ j ≤ p.r, t'.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 ∧
-            t'.mem (matMagBase p + (i * (p.r + 1) + j)) = 0) ∧
-          (∀ a, (∀ j ≤ p.r, a ≠ matSignBase p + (i * (p.r + 1) + j) ∧
-            a ≠ matMagBase p + (i * (p.r + 1) + j)) → t'.mem a = t.mem a) := by
-  have ⟨hw, _, _, _, _⟩ := ht_base
-  have hfit0 : Fits w 0 := hw.of_le (by wram_omega)
-  exact Memory.FramedTriple.iterate
+    Memory.FramedTriple w t (iterate zeroRowStep ⟨p, i⟩ (p.r + 1) 0) (2 * (p.r + 1))
+      (Set.Ico (reachBase p) (metaBase p))
+      fun _ t' =>
+        (∀ j ≤ p.r, t'.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 ∧
+          t'.mem (matMagBase p + (i * (p.r + 1) + j)) = 0) ∧
+        (∀ a, (∀ j ≤ p.r, a ≠ matSignBase p + (i * (p.r + 1) + j) ∧
+          a ≠ matMagBase p + (i * (p.r + 1) + j)) → t'.mem a = t.mem a) :=
+  (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
     (fun k jj t' => jj = k ∧
       (∀ j < k, t'.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 ∧
         t'.mem (matMagBase p + (i * (p.r + 1) + j)) = 0) ∧
@@ -481,205 +354,18 @@ private theorem zeroRow_spec {w : ℕ} {p : SSGParams} {i : ℕ} {t : Memory.Sta
     ⟨rfl, fun _ h => by omega, fun _ _ => rfl⟩
     (fun k hk jj t' ⟨hjj, hdone, hkeep⟩ hmod' => by
       subst jj
-      have ht'_base := ssgBaseSafe_of_modifies ht_base hmod'
-      have ⟨_, _, _, _, hfr_t'⟩ := ht'_base
+      have ⟨hw, _, _, _, hfr_t'⟩ := ssgBaseSafe_of_modifies ht_base hmod'
       have hmul : i * (p.r + 1) + k < p.r * (p.r + 1) := by stride_omega
-      refine ⟨⟨ht'_base, hi, Nat.le_of_lt_succ hk⟩, ?_⟩
+      refine ⟨trivial, ?_⟩
       unfold zeroRowStep
       framed_triple
-      refine ⟨rfl, fun j hj => ?_, fun a ha => ?_⟩
-      · by_cases hjk : j = k
-        · subst hjk
-          exact ⟨by update_simp, by update_simp⟩
-        · have hmul_j : i * (p.r + 1) + j < p.r * (p.r + 1) := by stride_omega
-          update_simp using hdone j (by omega)
-      · obtain ⟨h1, h2⟩ := ha k (by omega)
-        update_simp
-        exact hkeep a fun j hj => ha j (by omega))
-    (fun _ t' ⟨_, hdone, hkeep⟩ _ =>
-      ⟨fun j hj => hdone j (by omega), fun a ha => hkeep a fun j hj => ha j (by omega)⟩)
-
-private theorem buildMatRow_init_row {p : SSGParams} {i mutRhs : ℕ} {t0 : Memory.State}
-    (hi : i < p.r) (ht0_z : ∀ j ≤ p.r,
-      t0.mem (matSignBase p + (i * (p.r + 1) + j)) = 0 ∧
-      t0.mem (matMagBase p + (i * (p.r + 1) + j)) = 0) :
-    ∀ j ≤ p.r,
-      IsCanonSM
-        (Function.update
-          (Function.update (Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2)
-            (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-          (reachBase p + i) (if 0 < mutRhs then 1 else 0)
-          (matSignBase p + (i * (p.r + 1) + j)))
-        (Function.update
-          (Function.update (Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2)
-            (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
-          (reachBase p + i) (if 0 < mutRhs then 1 else 0)
-          (matMagBase p + (i * (p.r + 1) + j)))
-        (if j = i then 2 else if j = p.r then (mutRhs : ℤ) else 0) := by
-  intro j hj
-  have hmul_ii : i * (p.r + 1) + i < p.r * (p.r + 1) := by stride_omega
-  have hmul_ir : i * (p.r + 1) + p.r < p.r * (p.r + 1) := by stride_omega
-  have hmul_j : i * (p.r + 1) + j < p.r * (p.r + 1) := by stride_omega
-  by_cases hjr : j = p.r
-  · subst hjr
-    update_simp
-    rw [(ht0_z p.r hj).1]
-    exact IsCanonSM.ofNat _
-  · by_cases hji : j = i
-    · subst j
-      update_simp
-      rw [(ht0_z i hj).1]
-      exact IsCanonSM.ofNat _
-    · update_simp
-      rw [(ht0_z j hj).1, (ht0_z j hj).2]
-      exact IsCanonSM.ofNat _
-
-private theorem buildMatRow_m2_of_dec {p : SSGParams} {i rkl mutRhs : ℕ} (rkr : ℕ)
-    {t3 : Memory.State}
-    (ht3_row : ∀ j ≤ p.r, IsCanonSM (t3.mem (matSignBase p + (i * (p.r + 1) + j)))
-      (t3.mem (matMagBase p + (i * (p.r + 1) + j)))
-      ((if j = i then 2 else if j = p.r then (mutRhs : ℤ) else 0) -
-        if 0 < rkl ∧ rkl ≤ p.r ∧ j = rkl - 1 then 1 else 0)) :
-    0 < rkr → rkr ≤ p.r → t3.mem (matMagBase p + (i * (p.r + 1) + (rkr - 1))) ≤ 2 := fun h1 h2 => by
-  have hnat := (ht3_row (rkr - 1) (by omega)).natAbs_eq
-  rw [ite_eq_right (by omega : rkr - 1 ≠ p.r)] at hnat
-  have hz : (t3.mem (matMagBase p + (i * (p.r + 1) + (rkr - 1))) : ℤ) ≤ 2 := by
-    rw [hnat, Int.natCast_natAbs, abs_le]
-    split_ifs <;> omega
-  exact_mod_cast hz
-
-private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.game.r)}
-    {i : Fin inst.game.r} {t t0 t4 : Memory.State}
-    (hprev_m : ∀ i' : Fin inst.game.r, i'.val < i.val → ∀ j : Fin (inst.game.r + 1),
-      IsCanonSM (t.mem (matSignBase (pInst inst) + (i'.val * (inst.game.r + 1) + j.val)))
-        (t.mem (matMagBase (pInst inst) + (i'.val * (inst.game.r + 1) + j.val)))
-        (rawPermEntry inst.game π i' j))
-    (hprev_r : ∀ i' : Fin inst.game.r, i'.val < i.val →
-      t.mem (reachBase (pInst inst) + i'.val) = if 0 < inst.game.permRhs π i' then 1 else 0)
-    (ht0_keep : ∀ a, (∀ j ≤ inst.game.r,
-      a ≠ matSignBase (pInst inst) + (i.val * (inst.game.r + 1) + j) ∧
-      a ≠ matMagBase (pInst inst) + (i.val * (inst.game.r + 1) + j)) → t0.mem a = t.mem a)
-    (ht4_row : ∀ j ≤ inst.game.r,
-      IsCanonSM (t4.mem (matSignBase (pInst inst) + (i.val * (inst.game.r + 1) + j)))
-        (t4.mem (matMagBase (pInst inst) + (i.val * (inst.game.r + 1) + j)))
-        (((if j = i.val then 2
-          else if j = inst.game.r then
-            (((if inst.game.permRank π (inst.game.avgLeft (inst.game.randomVertex (π i))) =
-                inst.game.r + 1 then 1 else 0) +
-              (if inst.game.permRank π (inst.game.avgRight (inst.game.randomVertex (π i))) =
-                inst.game.r + 1 then 1 else 0) : ℕ) : ℤ)
-          else 0) -
-          if 0 < inst.game.permRank π (inst.game.avgLeft (inst.game.randomVertex (π i))) ∧
-            inst.game.permRank π (inst.game.avgLeft (inst.game.randomVertex (π i))) ≤ inst.game.r ∧
-            j = inst.game.permRank π (inst.game.avgLeft (inst.game.randomVertex (π i))) - 1
-          then 1 else 0) -
-          if 0 < inst.game.permRank π (inst.game.avgRight (inst.game.randomVertex (π i))) ∧
-            inst.game.permRank π (inst.game.avgRight (inst.game.randomVertex (π i))) ≤ inst.game.r ∧
-            j = inst.game.permRank π (inst.game.avgRight (inst.game.randomVertex (π i))) - 1
-          then 1 else 0))
-    (ht4_other : ∀ a, (∀ j ≤ inst.game.r,
-      a ≠ matSignBase (pInst inst) + (i.val * (inst.game.r + 1) + j) ∧
-      a ≠ matMagBase (pInst inst) + (i.val * (inst.game.r + 1) + j)) →
-      t4.mem a =
-        Function.update
-          (Function.update
-            (Function.update t0.mem
-              (matMagBase (pInst inst) + (i.val * (inst.game.r + 1) + i.val)) 2)
-            (matMagBase (pInst inst) + (i.val * (inst.game.r + 1) + inst.game.r))
-            ((if inst.game.permRank π (inst.game.avgLeft (inst.game.randomVertex (π i))) =
-                inst.game.r + 1 then 1 else 0) +
-              (if inst.game.permRank π (inst.game.avgRight (inst.game.randomVertex (π i))) =
-                inst.game.r + 1 then 1 else 0)))
-          (reachBase (pInst inst) + i.val)
-          (if 0 < (if inst.game.permRank π (inst.game.avgLeft (inst.game.randomVertex (π i))) =
-              inst.game.r + 1 then 1 else 0) +
-            (if inst.game.permRank π (inst.game.avgRight (inst.game.randomVertex (π i))) =
-              inst.game.r + 1 then 1 else 0)
-          then 1 else 0) a) :
-    (∀ i' : Fin inst.game.r, i'.val < i.val + 1 → ∀ j : Fin (inst.game.r + 1),
-      IsCanonSM (t4.mem (matSignBase (pInst inst) + (i'.val * (inst.game.r + 1) + j.val)))
-        (t4.mem (matMagBase (pInst inst) + (i'.val * (inst.game.r + 1) + j.val)))
-        (rawPermEntry inst.game π i' j)) ∧
-    (∀ i' : Fin inst.game.r, i'.val < i.val + 1 →
-      t4.mem (reachBase (pInst inst) + i'.val) =
-        if 0 < inst.game.permRhs π i' then 1 else 0) := by
-  set p := pInst inst
-  have hpr : p.r = inst.game.r := rfl
-  have hi := i.isLt
-  set u := inst.game.randomVertex (π i)
-  set rkl := inst.game.permRank π (inst.game.avgLeft u)
-  set rkr := inst.game.permRank π (inst.game.avgRight u)
-  set mutRhs : ℕ := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
-  have hrow_neq : ∀ (i' : Fin inst.game.r) (j : Fin (inst.game.r + 1)), i'.val ≠ i.val →
-      ∀ j' ≤ p.r, i'.val * (p.r + 1) + j.val ≠ i.val * (p.r + 1) + j' := fun i' j hne j' hj' heq =>
-    hne (congrArg Fin.val
-      ((List.fin_mul_add_inj (x₁ := i') (x₂ := i) (y₁ := j) (y₂ := ⟨j', Nat.lt_succ_of_le hj'⟩)).mp
-        heq).1)
-  refine ⟨fun i' hi' j => ?_, fun i' hi' => ?_⟩
-  · -- Matrix entries: row `i` matches `rawPermEntry`, earlier rows are preserved from `t`.
-    by_cases hieq : i'.val = i.val
-    · have hi'_eq : i' = i := Fin.ext hieq
-      subst i'
-      have hsm := ht4_row j.val (Nat.le_of_lt_succ j.isLt)
-      have hz_eq : (((if j.val = i.val then 2 else if j.val = p.r then (mutRhs : ℤ) else 0) -
-          if 0 < rkl ∧ rkl ≤ p.r ∧ j.val = rkl - 1 then 1 else 0) -
-          if 0 < rkr ∧ rkr ≤ p.r ∧ j.val = rkr - 1 then 1 else 0) =
-          rawPermEntry inst.game π i j := by
-        dsimp only [rawPermEntry]
-        by_cases hj : j.val < inst.game.r
-        · rw [dite_eq_left hj]
-          have h1 : (0 < rkl ∧ rkl ≤ p.r ∧ j.val = rkl - 1) ↔ rkl = j.val + 1 := by omega
-          have h2 : (0 < rkr ∧ rkr ≤ p.r ∧ j.val = rkr - 1) ↔ rkr = j.val + 1 := by omega
-          simp only [h1, h2, halfAvgMMatrix, SimpleStochasticGame.permMatrix,
-            Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply, Matrix.of_apply,
-            smul_eq_mul, Fin.ext_iff, u, rkl, rkr]
-          rw [ite_eq_right (by omega : j.val ≠ p.r)]
-          split_ifs <;> omega
-        · have hjr : j.val = p.r := by
-            have := j.isLt
-            omega
-          rw [dite_eq_right hj, ite_eq_right (by omega : j.val ≠ i.val), ite_eq_left hjr,
-            ite_eq_right (by omega), ite_eq_right (by omega)]
-          simp only [mutRhs, SimpleStochasticGame.permRhs, u, rkl, rkr, p]
-          split_ifs <;> omega
-      exact hz_eq ▸ hsm
-    · have hneq {b : ℕ} (hb : b = matSignBase p ∨ b = matMagBase p) : ∀ j' ≤ p.r,
-          b + (i'.val * (p.r + 1) + j.val) ≠ matSignBase p + (i.val * (p.r + 1) + j') ∧
-          b + (i'.val * (p.r + 1) + j.val) ≠ matMagBase p + (i.val * (p.r + 1) + j') :=
-        fun j' hj' => by
-          have hi'_lt := i'.isLt
-          have hj_lt := j.isLt
-          have hne := hrow_neq i' j hieq j' hj'
-          rcases hb with rfl | rfl
-          · exact ⟨by stride_omega, by stride_omega⟩
-          · exact ⟨by stride_omega, by stride_omega⟩
-      change IsCanonSM (t4.mem (matSignBase p + (i'.val * (p.r + 1) + j.val)))
-        (t4.mem (matMagBase p + (i'.val * (p.r + 1) + j.val))) (rawPermEntry inst.game π i' j)
-      rw [ht4_other _ (hneq (.inl rfl)), ht4_other _ (hneq (.inr rfl))]
-      have hne_ir := hrow_neq i' j hieq p.r le_rfl
-      have hne_ii := hrow_neq i' j hieq i.val (Nat.le_of_lt hi)
-      have hi'_lt := i'.isLt
-      have hj_lt := j.isLt
-      have hmul1 : i'.val * (p.r + 1) + j.val < p.r * (p.r + 1) := by stride_omega
-      have hmul_ii : i.val * (p.r + 1) + i.val < p.r * (p.r + 1) := by stride_omega
-      have hmul_ir : i.val * (p.r + 1) + p.r < p.r * (p.r + 1) := by stride_omega
-      update_simp
-      rw [ht0_keep _ (hneq (.inl rfl)), ht0_keep _ (hneq (.inr rfl))]
-      exact hprev_m i' (by omega) j
-  · -- Reachability flags: row `i` is seeded from `mutRhs`, earlier rows are preserved.
-    have hi'_lt := i'.isLt
-    rw [ht4_other _ fun j' hj' => ⟨by stride_omega, by stride_omega⟩]
-    by_cases hieq : i'.val = i.val
-    · have hi'_eq : i' = i := Fin.ext hieq
-      subst i'
-      update_simp
-      have hiff : 0 < mutRhs ↔ 0 < inst.game.permRhs π i := by
-        simp only [mutRhs, SimpleStochasticGame.permRhs, u, rkl, rkr, p]
-        split_ifs <;> omega
-      simp only [hiff]
-    · update_simp
-      rw [ht0_keep _ fun j' hj' => ⟨by stride_omega, by stride_omega⟩]
-      exact hprev_r i' (by omega)
+      exact ⟨rfl, Nat.forall_lt_succ_right.2
+        ⟨fun j hj => by update_simp using hdone j hj, by update_simp, by update_simp⟩,
+        fun a ha => by
+          have ⟨h1, h2⟩ := ha k (Nat.lt_succ_self k)
+          update_simp using hkeep a fun j hj => ha j (Nat.lt_succ_of_lt hj)⟩)
+    fun _ t' ⟨_, hdone, hkeep⟩ _ =>
+      ⟨fun j hj => hdone j (by omega), fun a ha => hkeep a fun j hj => ha j (by omega)⟩).2
 
 private theorem buildMatRowStep_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} {i : ℕ}
     {t : Memory.State} (hi : i < (pInst inst).r) (ht_base : ssgBaseSafe w (pInst inst) t)
@@ -707,86 +393,90 @@ private theorem buildMatRowStep_spec {inst : SSGInstance} {w : ℕ} {l : List �
   set p := pInst inst
   have ⟨hw, hwpow, hrn, hsn, hfr_t⟩ := ht_base
   let π := permOfList ht_perm.1
-  -- Step 1: Zero row `i` of `matSign` and `matMag`.
-  have hZero := zeroRow_spec hi ht_base
-  obtain ⟨_, t0, _, ht0_st, hft_z, ht0_mod, ht0_z, ht0_keep⟩ := hZero.2.exists_eq
-  have ht0_base := ssgBaseSafe_of_modifies ht_base ht0_mod
-  have ⟨_, _, _, _, hfr_t0⟩ := ht0_base
+  obtain ⟨_, t0, -, ht0_st, hft_z, ht0_mod, ht0_z, ht0_keep⟩ := (zeroRow_spec hi ht_base).exists_eq
+  have ht0_base@⟨_, _, _, _, hfr_t0⟩ := ssgBaseSafe_of_modifies ht_base ht0_mod
   have hmul_ii : i * (p.r + 1) + i < p.r * (p.r + 1) := by stride_omega
   have hmul_ir : i * (p.r + 1) + p.r < p.r * (p.r + 1) := by stride_omega
-  let t1 : Memory.State :=
-    ⟨Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2, t0.frontier⟩
-  have ht1_out : ∀ a, a < matSignBase p → t1.mem a = t.mem a := fun a ha => by
-    dsimp only [t1]
-    update_simp
-    exact ht0_keep a fun j hj => ⟨by stride_omega, by stride_omega⟩
-  -- Step 2: Resolve the six CSR/attractor lookups for row `i`.
+  let m1 := Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2
+  have hread {a v : ℕ} (ha : a < matSignBase p) (hv : t.mem a = v) : m1 a = v :=
+    ((Function.update_of_ne (by wram_omega) _ _).trans <|
+      ht0_keep a fun _ _ => ⟨by wram_omega, by wram_omega⟩).trans hv
   let iFin : Fin inst.game.r := ⟨i, hi⟩
   let u := inst.game.randomVertex (π iFin)
-  let lV := inst.game.avgLeft u
-  let rV := inst.game.avgRight u
-  let rkl := inst.game.permRank π lV
-  let rkr := inst.game.permRank π rV
-  have hpi_lt : (π iFin).val < inst.game.r := (π iFin).isLt
-  have hu_lt : u.val < inst.game.n := u.isLt
-  have hl_lt : lV.val < inst.game.n := lV.isLt
-  have hr_lt : rV.val < inst.game.n := rV.isLt
-  have hpi_eq : t1.mem (permBase p + i) = (π iFin).val :=
-    (ht1_out _ (by wram_omega)).trans
-      ((ht_perm.2 i hi).trans (permOfList_apply_val ht_perm.1 iFin).symm)
-  have hu_eq : t1.mem (randBase p + (π iFin).val) = u.val :=
-    (ht1_out _ (by wram_omega)).trans (ht_rand (π iFin))
-  have hl_eq : t1.mem (avgLAddr p u.val) = lV.val :=
-    (ht1_out _ (by wram_omega)).trans (ht_in.avgL u)
-  have hr_eq : t1.mem (avgRAddr p u.val) = rV.val :=
-    (ht1_out _ (by wram_omega)).trans (ht_in.avgR u)
-  have hrkl_eq : t1.mem (rankBase p + lV.val) = rkl :=
-    (ht1_out _ (by wram_omega)).trans (ht_attr.rank_eq lV)
-  have hrkr_eq : t1.mem (rankBase p + rV.val) = rkr :=
-    (ht1_out _ (by wram_omega)).trans (ht_attr.rank_eq rV)
-  -- Step 3: Write the RHS and reach flag, then apply both `maybeDecMat` calls.
+  let lv := inst.game.avgLeft u
+  let rv := inst.game.avgRight u
+  let rkl := inst.game.permRank π lv
+  let rkr := inst.game.permRank π rv
+  have hpi_eq : m1 (permBase p + i) = (π iFin).val :=
+    hread (by wram_omega) ((ht_perm.2 i hi).trans (permOfList_apply_val ht_perm.1 iFin).symm)
+  have hu_eq : m1 (randBase p + (π iFin).val) = u.val :=
+    hread (by wram_omega [(π iFin).isLt]) (ht_rand _)
+  have hl_eq : m1 (avgLAddr p u.val) = lv.val := hread (by wram_omega [u.isLt]) (ht_in.avgL u)
+  have hr_eq : m1 (avgRAddr p u.val) = rv.val := hread (by wram_omega [u.isLt]) (ht_in.avgR u)
+  have hrkl : m1 (rankBase p + lv.val) = rkl := hread (by wram_omega [lv.isLt]) (ht_attr.rank_eq _)
+  have hrkr : m1 (rankBase p + rv.val) = rkr := hread (by wram_omega [rv.isLt]) (ht_attr.rank_eq _)
   let mutRhs : ℕ := (if rkl = p.r + 1 then 1 else 0) + (if rkr = p.r + 1 then 1 else 0)
   let t2 : Memory.State :=
-    ⟨Function.update (Function.update t1.mem (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
+    ⟨Function.update (Function.update m1 (matMagBase p + (i * (p.r + 1) + p.r)) mutRhs)
       (reachBase p + i) (if 0 < mutRhs then 1 else 0), t0.frontier⟩
-  have ht2_base : ssgBaseSafe w p t2 := ⟨hw, hwpow, hrn, hsn, hfr_t0⟩
-  have ht2_row := buildMatRow_init_row (mutRhs := mutRhs) hi ht0_z
-  have ht2_m2 : 0 < rkl → rkl ≤ p.r →
-      t2.mem (matMagBase p + (i * (p.r + 1) + (rkl - 1))) ≤ 2 :=
-    buildMatRow_m2_of_dec (rkl := 0) rkl fun j hj => by simpa [t2, t1] using ht2_row j hj
-  have hDec1 := maybeDecMat_spec ht2_base hi ht2_row ht2_m2
-  obtain ⟨_, t3, _, ht3_st, hft_d1, hd1_mod, ht3_row, ht3_keep⟩ := hDec1.exists_eq
-  have ht3_base := ssgBaseSafe_of_modifies ht2_base hd1_mod
-  have ht3_m2 := buildMatRow_m2_of_dec rkr ht3_row
-  have hDec2 := maybeDecMat_spec ht3_base hi ht3_row ht3_m2
-  obtain ⟨_, t4, _, _, hft_d2, -, ht4_row, ht4_keep⟩ := hDec2.exists_eq
-  refine ⟨?_, ?_⟩
-  · refine ⟨ht_base, hi, hZero.1, (π iFin).val, u.val, lV.val, rV.val, rkl, rkr, ?_⟩
-    subst ht0_st ht3_st
-    exact ⟨hpi_eq, hu_eq, hl_eq, hr_eq, hrkl_eq, hrkr_eq, hpi_lt, hu_lt, hl_lt, hr_lt,
-      inst.game.permRank_le π lV, inst.game.permRank_le π rV, ⟨ht2_base, hi, ht2_m2⟩,
-      ⟨ht3_base, hi, ht3_m2⟩⟩
-  · have hmut_le : mutRhs ≤ 2 := by
-      dsimp only [mutRhs]
-      split_ifs <;> omega
-    have hfit2 : Fits w 2 := hw.of_le (by wram_omega)
-    have hfit_mut : Fits w mutRhs := hw.of_le (by wram_omega)
-    have hfit_reach : Fits w (if 0 < mutRhs then 1 else 0) :=
-      hw.of_le (by
-        have : (if 0 < mutRhs then 1 else 0) ≤ 1 := by split_ifs <;> decide
-        wram_omega)
-    have hpost := buildMatRowPost (i := iFin) hprev_m hprev_r ht0_keep ht4_row fun a ha =>
-      (ht4_keep a ha).trans (ht3_keep a ha)
-    dsimp only [t1] at hpi_eq hu_eq hl_eq hr_eq hrkl_eq hrkr_eq
-    dsimp only [t2, t1] at hft_d1
-    have hwalk : Memory.FramedTriple w t (buildMatRowStep (p, i)) (2 * p.r + 20)
-        (Set.Ico (reachBase p) (metaBase p)) fun idx t' => idx = i + 1 ∧ t' = t4 := by
-      have hpr : p.r = inst.game.r := rfl
-      have hpn : p.n = inst.game.n := rfl
-      clear_value u lV rV rkl rkr iFin π t1 t2
+  have ht2_row j (hj : j ≤ p.r) : IsCanonSM (t2.mem (matSignBase p + (i * (p.r + 1) + j)))
+      (t2.mem (matMagBase p + (i * (p.r + 1) + j)))
+      (if j = i then 2 else if j = p.r then (mutRhs : ℤ) else 0) := by
+    dsimp only [t2, m1]
+    split_ifs <;> update_simp <;> rw [(ht0_z j hj).1] <;>
+      (try rw [(ht0_z j hj).2]) <;> exact IsCanonSM.ofNat _
+  obtain ⟨_, t3, -, -, hft_d1, hd1_mod, ht3_row, ht3_k⟩ := (maybeDecMat_spec (rk := rkl) (s := t2)
+    ht0_base hi ht2_row fun _ _ => abs_le.mpr (by split_ifs <;> omega)).exists_eq
+  obtain ⟨_, t4, -, -, hft_d2, -, ht4_row, ht4_k⟩ := (maybeDecMat_spec (rk := rkr)
+    (ssgBaseSafe_of_modifies (s := t2) ht0_base hd1_mod) hi ht3_row
+    fun _ _ => abs_le.mpr (by split_ifs <;> omega)).exists_eq
+  have ⟨hpr, hpn⟩ : p.r = inst.game.r ∧ p.n = inst.game.n := ⟨rfl, rfl⟩
+  refine ⟨⟨ht_base, hi, by
+    rw [ht0_st, show Function.update t0.mem (matMagBase p + (i * (p.r + 1) + i)) 2 = m1 from rfl,
+      hpi_eq, hu_eq, hl_eq, hr_eq]
+    exact ⟨(π iFin).isLt, u.isLt, lv.isLt, rv.isLt⟩⟩, ?_⟩
+  have hfit_mut : Fits w mutRhs := hw.of_le ((by grind : mutRhs ≤ 2).trans (by wram_omega))
+  have hfit_reach : Fits w (if 0 < mutRhs then 1 else 0) := hw.of_le (by split_ifs <;> wram_omega)
+  have hout a (hr : ∀ j' ≤ p.r, a ≠ matSignBase p + (i * (p.r + 1) + j') ∧
+      a ≠ matMagBase p + (i * (p.r + 1) + j')) :
+      t4.mem a = if a = reachBase p + i then (if 0 < mutRhs then 1 else 0) else t.mem a := by
+    simp only [ht4_k a hr, ht3_k a hr, t2, m1, Function.update_apply, (hr p.r le_rfl).2,
+      (hr i hi.le).2, ↓reduceIte, ht0_keep a hr]
+  refine (by
+      dsimp only [t2, m1] at hft_d1 hpi_eq hu_eq hl_eq hr_eq hrkl hrkr
+      clear ht2_row hd1_mod ht3_row ht3_k ht4_row ht4_k ht0_st ht0_z ht0_keep hread hout
+      clear_value u lv rv rkl rkr iFin π t2 m1
       unfold buildMatRowStep
-      framed_triple [hpi_eq, hu_eq, hl_eq, hr_eq, hrkl_eq, hrkr_eq]
-    exact hwalk.mono le_rfl fun _ _ ⟨h1, h2⟩ => ⟨h1, h2 ▸ hpost⟩
+      framed_triple [hpi_eq, hu_eq, hl_eq, hr_eq, hrkl, hrkr] :
+    Memory.FramedTriple w t (buildMatRowStep (p, i)) (2 * p.r + 20)
+      (Set.Ico (reachBase p) (metaBase p)) fun idx t' => idx = i + 1 ∧ t' = t4).mono
+    le_rfl fun _ _ ⟨h1, h2⟩ => ⟨h1, h2 ▸ ?_, h2 ▸ ?_⟩
+  · intro i' hi' j
+    by_cases hieq : i'.val = i
+    · obtain rfl : i' = iFin := Fin.ext hieq
+      convert ht4_row j.val (Nat.le_of_lt_succ j.isLt) using 1
+      by_cases hj : j.val < inst.game.r
+      · simp only [rawPermEntry, dite_eq_left hj, ite_eq_right (by omega : j.val ≠ p.r),
+          halfAvgMMatrix, SimpleStochasticGame.permMatrix, Matrix.sub_apply, Matrix.smul_apply,
+          Matrix.one_apply, Matrix.of_apply, smul_eq_mul, Fin.ext_iff, u, lv, rv, rkl, rkr, iFin, π]
+        split_ifs <;> omega
+      · simp only [rawPermEntry, dite_eq_right hj, show j.val = p.r by omega, ↓reduceIte,
+          mutRhs, SimpleStochasticGame.permRhs, u, lv, rv, rkl, rkr, iFin, π, p]
+        split_ifs <;> omega
+    · have hk {b : ℕ} (hb : b = matSignBase p ∨ b = matMagBase p) :
+          t4.mem (b + (i'.val * (p.r + 1) + j.val)) = t.mem (b + (i'.val * (p.r + 1) + j.val)) := by
+        rcases hb with rfl | rfl <;>
+          rw [hout _ fun _ _ => ⟨by stride_omega [i'.isLt, j.isLt],
+            by stride_omega [i'.isLt, j.isLt]⟩, ite_eq_right (by stride_omega [i'.isLt, j.isLt])]
+      exact hk (.inl rfl) ▸ hk (.inr rfl) ▸ hprev_m i' (by omega) j
+  · intro i' hi'
+    rw [hout _ fun _ _ => ⟨by stride_omega [i'.isLt], by stride_omega [i'.isLt]⟩]
+    by_cases hieq : i'.val = i
+    · simp only [show i' = iFin from Fin.ext hieq, ↓reduceIte, mutRhs,
+        SimpleStochasticGame.permRhs, u, lv, rv, rkl, rkr, iFin, π, p]
+      split_ifs <;> omega
+    · rw [ite_eq_right (by wram_omega)]
+      exact hprev_r i' (by omega)
 
 /-- Functional and `(2 * r + 20) * r` memory-cost specification for `buildMatProg`. -/
 theorem buildMatProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} {s₀ : Memory.State}
@@ -803,7 +493,6 @@ theorem buildMatProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} {s₀ : 
             t.mem (reachBase (pInst inst) + i.val) =
               if 0 < inst.game.permRhs (permOfList hperm.1) i then 1 else 0) := by
   set p := pInst inst
-  have ⟨_, _, _, _, hfr⟩ := hbase
   exact Memory.FramedTriple.iterate
     (fun k idx t => idx = k ∧
       (∀ i : Fin inst.game.r, i.val < k → ∀ j : Fin (inst.game.r + 1),
@@ -816,15 +505,13 @@ theorem buildMatProg_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ} {s₀ : 
     ⟨rfl, fun _ h => by omega, fun _ h => by omega⟩
     (fun i hi idx t ⟨hidx, hprev_m, hprev_r⟩ hmod => by
       subst idx
-      have ht_base := ssgBaseSafe_of_modifies hbase hmod
-      have ht_in := hin.of_modifies_Ico hfr hmod (by wram_omega)
-      have ht_rand := hrand.of_modifies_Ico hfr hmod (by wram_omega)
-      have ht_perm := hperm.of_modifies_Ico hfr hmod (by wram_omega)
-      have ht_attr := hattr.of_modifies hfr hmod fun a ha =>
-        Or.inr (by
-          have := (Set.mem_Ico.mp ha).1
-          wram_omega)
-      exact buildMatRowStep_spec hi ht_base ht_in ht_rand ht_perm ht_attr hprev_m hprev_r)
+      exact buildMatRowStep_spec hi (ssgBaseSafe_of_modifies hbase hmod)
+        (hin.of_modifies_Ico hbase.2.2.2.2 hmod (by wram_omega))
+        (hrand.of_modifies_Ico hbase.2.2.2.2 hmod (by wram_omega))
+        (hperm.of_modifies_Ico hbase.2.2.2.2 hmod (by wram_omega))
+        (hattr.of_modifies hbase.2.2.2.2 hmod fun a ha =>
+          Or.inr (by wram_omega [(Set.mem_Ico.mp ha).1]))
+        hprev_m hprev_r)
     (fun _ t ⟨_, hm, hr⟩ _ => ⟨fun i => hm i i.isLt, fun i => hr i i.isLt⟩)
 
 end Cslib.Algorithms.WordRAM.StochasticGame

@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import Mathlib.Algebra.Order.Ring.GeomSum
 
 /-!
@@ -128,45 +128,6 @@ private def parityCode : Code .standard 48 :=
     (.seq (.loop (.lt pK pLim) (ram[ pA ← pA ^^^ pX; pX ← pX >>> pOne; pK ← pK + pOne ]))
       (ram[ pA ← pA &&& pOne ]))
 
-private theorem foldl_xor_lt {w X : ℕ} (hX : X < 2 ^ w) (k : ℕ) :
-    (List.range k).foldl (fun a j => a ^^^ (X >>> j)) 0 < 2 ^ w := by
-  induction k with
-  | zero => exact Nat.two_pow_pos w
-  | succ k ih =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact Nat.xor_lt_two_pow ih ((Nat.shiftRight_le _ _).trans_lt hX)
-
-/-- **Parity.** With a word `X` in `pX`, the number `K` of bits in `pLim` and `1` in `pOne`,
-`parityCode` leaves `parityWord K X` in `pA` within `5 K + 5` instructions, at every width at
-which `X` and `K` fit. It keeps the memory and every register other than `pX`, `pK` and `pA`. -/
-private theorem exec_parityCode {w K X : ℕ} (x : Data 48) (hX : x.regs pX = X)
-    (hK : x.regs pLim = K)
-    (hone : x.regs pOne = 1) (hfX : Fits w X) (hfK : Fits w K) (hf1 : Fits w 1) :
-    ∃ y, ExecWithin w parityCode x y (5 * K + 5) ∧ y.mem = x.mem ∧
-      y.regs pA = parityWord K X ∧
-      ∀ i : Fin 48, i ≠ pX → i ≠ pK → i ≠ pA → y.regs i = x.regs i := by
-  have hpres : ∀ i : Fin 48, i ≠ pX → i ≠ pK → i ≠ pA → parityCode.Preserves i := by decide
-  obtain ⟨y, hy, hm, ha⟩ : ∃ y, ExecWithin w parityCode x y (5 * K + 5) ∧ y.mem = x.mem ∧
-      y.regs pA = parityWord K X := by
-    wram_exec * [parityCode]
-    wram_loop_count
-      (fun k z => z.mem = x.mem ∧ z.regs pA = (List.range k).foldl (fun a j => a ^^^ (X >>> j)) 0 ∧
-        z.regs pX = X >>> k) limit K cost 3 [hK, hX]
-    · exact ⟨rfl, rfl⟩
-    · intro k hk v m hidx ⟨hm, hA, hx⟩
-      subst hm
-      have f₁ := foldl_xor_lt hfX (k + 1)
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil] at f₁
-      wram_exec * [hidx, hA, hx, hone]
-      refine ⟨by wram_simp, by wram_simp, ?_, by wram_simp; rw [← Nat.shiftRight_add]⟩
-      wram_simp
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    · intro v m hidx ⟨hm, hA, hx⟩
-      subst hm
-      wram_exec * [hidx, hA, hone]
-      exact ⟨by wram_simp, by wram_simp [parityWord]⟩
-  exact ⟨y, hy, hm, ha, fun i h₁ h₂ h₃ => hy.regs_eq (hpres i h₁ h₂ h₃)⟩
-
 /-! ### The free parameters -/
 
 /-- The name scanned. -/
@@ -190,28 +151,11 @@ private theorem freeStep_words {d Y : ℕ} (F W x : ℕ) (hY : Y < 2 ^ d) :
       (W ||| ((Y >>> (d - 1)) &&& ((F >>> x) &&& 1)) <<< x,
         (Y <<< ((F >>> x) &&& 1)) &&& (2 ^ d - 1)) := by
   rw [Nat.shiftRight_and_one, freeStep, Nat.and_two_pow_sub_one_eq_mod]
-  cases hb : F.testBit x
+  cases F.testBit x
   · simp [Nat.mod_eq_of_lt hY]
   · simp only [↓reduceIte, Bool.toNat_true, Nat.shiftRight_and_one, Nat.shiftLeft_eq, pow_one,
       Nat.mul_comm Y 2]
     cases Y.testBit (d - 1) <;> simp
-
-private theorem foldl_freeStep_lt {N d F i : ℕ} (hi : i < 2 ^ d) {k : ℕ} (hk : k ≤ N) :
-    ((List.range k).foldl (freeStep d F) (0, i)).1 < 2 ^ N ∧
-      ((List.range k).foldl (freeStep d F) (0, i)).2 < 2 ^ d := by
-  induction k with
-  | zero => exact ⟨Nat.two_pow_pos N, hi⟩
-  | succ k ih =>
-    obtain ⟨h₁, h₂⟩ := ih (by omega)
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    refine ⟨?_, freeStep_snd_lt h₂ k⟩
-    rcases hs : (List.range k).foldl (freeStep d F) (0, i) with ⟨W, Y⟩
-    rw [hs] at h₁
-    rw [freeStep]
-    split_ifs
-    · exact Nat.or_lt_two_pow h₁ (Nat.pow_lt_pow_right (by decide) (by omega))
-    · simpa using h₁
-    · exact h₁
 
 open SReg in
 /-- One name of the scan of the free parameters (`freeStep_words`). -/
@@ -229,47 +173,34 @@ scan `freeLoop` leaves `freeScan N d F i` in `fW` within `11 N + 2` instructions
 private theorem exec_freeLoop {w N d F i : ℕ} (x : Data 48) (hN : x.regs SReg.argN = N)
     (hF : x.regs SReg.free = F) (h1 : x.regs pOne = 1) (hd : x.regs fDm1 = d - 1)
     (hm : x.regs fMask = 2 ^ d - 1) (hx : x.regs fX = 0) (hW : x.regs fW = 0)
-    (hY : x.regs fY = i) (hi : i < 2 ^ d) (hdw : d < w) (hw : N + 2 ≤ w) (hFw : F < 2 ^ w) :
-    ∃ y, ExecWithin w freeLoop x y (N * 11 + 2) ∧ y.mem = x.mem ∧
-      y.regs fW = freeScan N d F i ∧
-      ∀ j : Fin 48, j ≠ fH → j ≠ fT → j ≠ fW → j ≠ fY → j ≠ fX → y.regs j = x.regs j := by
-  have hNw : (2 : ℕ) ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have hdw2 : (2 : ℕ) ^ (d + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have hf1 : Fits w 1 := Nat.one_lt_two_pow (by omega)
-  have hpres : ∀ j : Fin 48, j ≠ fH → j ≠ fT → j ≠ fW → j ≠ fY → j ≠ fX → freeLoop.Preserves j := by
-    decide
-  obtain ⟨y, hy, hmy, hWy⟩ : ∃ y, ExecWithin w freeLoop x y (N * 11 + 2) ∧ y.mem = x.mem ∧
-      y.regs fW = freeScan N d F i := by
-    wram_loop_count
-      (fun k z => z.mem = x.mem ∧ z.regs fW = ((List.range k).foldl (freeStep d F) (0, i)).1 ∧
-        z.regs fY = ((List.range k).foldl (freeStep d F) (0, i)).2) limit N cost 9 [hx, hW, hY]
-    · exact ⟨rfl, rfl⟩
-    · intro k hlt v m hk ⟨hmz, hWz, hYz⟩
-      subst hmz
-      obtain ⟨b₁, b₂⟩ := foldl_freeStep_lt (N := N) (F := F) hi (Nat.le_of_lt hlt)
-      obtain ⟨c₁, c₂⟩ := foldl_freeStep_lt (N := N) (F := F) hi (Nat.succ_le_of_lt hlt)
-      have hstep : (List.range (k + 1)).foldl (freeStep d F) (0, i) =
-          freeStep d F ((List.range k).foldl (freeStep d F) (0, i)) k := by
-        rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      rw [hstep] at c₁ c₂
-      rcases hs : (List.range k).foldl (freeStep d F) (0, i) with ⟨W, Y⟩
-      rw [hs] at hWz hYz b₁ b₂ c₁ c₂ hstep
-      rw [freeStep_words F W k b₂] at c₁ c₂ hstep
-      have hNw' : N < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw
-      have hH : (F >>> k) &&& 1 ≤ 1 := Nat.and_le_right
-      have hT : (Y >>> (d - 1)) &&& ((F >>> k) &&& 1) ≤ 1 := Nat.and_le_right.trans hH
-      have f₅ : Fits w (((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k) := by
-        rw [Fits, Nat.shiftLeft_eq]
-        nat_log
-      have f₆ : Fits w (W ||| ((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k) := c₁.trans_le hNw
-      have f₇ : Fits w (Y <<< ((F >>> k) &&& 1)) := by
-        rw [Fits, Nat.shiftLeft_eq]
-        nat_log
-      wram_exec * [freeBody, hF, h1, hd, hm, hk, hWz, hYz]
-      exact ⟨by wram_simp, by wram_simp, by wram_simp [hstep], by wram_simp [hstep]⟩
-    · intro v m hk ⟨hmz, hWz, _⟩
-      exact ⟨by omega, hmz, by rw [hWz, freeScan]⟩
-  exact ⟨y, hy, hmy, hWy, fun j h₁ h₂ h₃ h₄ h₅ => hy.regs_eq (hpres j h₁ h₂ h₃ h₄ h₅)⟩
+    (hY : x.regs fY = i) (hi : i < 2 ^ d) (hdw : d < w) (hw : N + 2 ≤ w) (hFw : Fits w F) :
+    ∃ y, ExecWithin w freeLoop x y (N * 11 + 2) ∧
+      y.regs fW = freeScan N d F i ∧ freeScan N d F i < 2 ^ N := by
+  wram_loop_count
+    (fun k z => z.regs fW = ((List.range k).foldl (freeStep d F) (0, i)).1 ∧
+      z.regs fY = ((List.range k).foldl (freeStep d F) (0, i)).2 ∧
+      ((List.range k).foldl (freeStep d F) (0, i)).1 < 2 ^ N ∧
+      ((List.range k).foldl (freeStep d F) (0, i)).2 < 2 ^ d) limit N cost 9 [hx, hW, hY]
+  · exact ⟨rfl, rfl, Nat.two_pow_pos N, hi⟩
+  · intro k hlt v m hk ⟨hWz, hYz, hWlt, hYlt⟩
+    rcases hs : (List.range k).foldl (freeStep d F) (0, i) with ⟨W, Y⟩
+    simp only [hs] at hWz hYz hWlt hYlt
+    have hTlt : ((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k < 2 ^ N := Nat.shiftLeft_eq .. ▸
+      ((Nat.mul_le_mul_right _ (Nat.and_le_right.trans Nat.and_le_right)).trans
+        (Nat.one_mul _).le).trans_lt (Nat.pow_lt_pow_right (by decide) hlt)
+    have hW'lt : W ||| ((Y >>> (d - 1)) &&& ((F >>> k) &&& 1)) <<< k < 2 ^ N :=
+      Nat.or_lt_two_pow hWlt hTlt
+    have f₇ : Fits w (Y <<< ((F >>> k) &&& 1)) := Nat.shiftLeft_eq .. ▸
+      (Nat.mul_le_mul_left Y (Nat.pow_le_pow_right (by decide) (Nat.and_le_right : _ ≤ 1))).trans_lt
+        ((Nat.mul_lt_mul_of_pos_right hYlt (by decide)).trans_le
+          (Nat.pow_succ _ _ ▸ Nat.pow_le_pow_right (by decide) (by omega)))
+    wram_exec * [freeBody, hF, h1, hd, hm, hk, hWz, hYz]
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, hs,
+      freeStep_words F W k hYlt]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp, hW'lt,
+      Nat.and_le_right.trans_lt (Nat.sub_lt (Nat.two_pow_pos d) one_pos)⟩
+  · intro _ _ _ ⟨hWz, _, hWlt, _⟩
+    exact ⟨by omega, hWz, hWlt⟩
 
 /-! ### The assignment word -/
 
@@ -290,28 +221,27 @@ private def rowParityCode (row : Fin 48) : Code .standard 48 :=
 
 /-- **A masked row.** With the word `S` in `fS`, a row `r` in `row` (a pin row or `gR`), `N + 1`
 in `pLim` and `1` in `pOne`, `rowParityCode row` leaves `parityWord (N + 1) (r &&& S)` in `pA`
-within `5 N + 11` instructions, keeping the memory and every register but `pX`, `pK`, `pA`. -/
+within `5 N + 11` instructions. -/
 private theorem exec_rowParityCode {w N S r : ℕ} {row : Fin 48}
-    (hrow : row = SReg.row₁ ∨ row = SReg.row₂ ∨ row = gR) (x : Data 48) (hS : x.regs fS = S)
-    (hr : x.regs row = r) (hK : x.regs pLim = N + 1) (h1 : x.regs pOne = 1) (hw : N + 2 ≤ w)
-    (hfS : S < 2 ^ w) :
-    ∃ y, ExecWithin w (rowParityCode row) x y (5 * N + 11) ∧ y.mem = x.mem ∧
-      y.regs pA = parityWord (N + 1) (r &&& S) ∧
-      ∀ j : Fin 48, j ≠ pX → j ≠ pK → j ≠ pA → y.regs j = x.regs j := by
-  have f₀ : Fits w (r &&& S) := Nat.lt_of_le_of_lt Nat.and_le_right hfS
-  obtain ⟨y₁, e₁, m₁, X₁, r₁⟩ : ∃ y, ExecWithin w (ram[ pX ← row &&& fS ] :
-      Code .standard 48) x y 1 ∧ y.mem = x.mem ∧ y.regs pX = r &&& S ∧
-      ∀ j : Fin 48, j ≠ pX → y.regs j = x.regs j := by
-    rcases hrow with rfl | rfl | rfl
-    all_goals
-      wram_exec * [hS, hr]
-      exact ⟨rfl, by wram_simp, fun j h₁ => by
-        wram_simp⟩
-  have := fits_self w
-  obtain ⟨y₂, e₂, m₂, A₂, r₂⟩ := exec_parityCode y₁ X₁ (by regs_frame) (by regs_frame) f₀
-    (by fits) (Nat.one_lt_two_pow (by omega))
-  exact ⟨y₂, (e₁.seq e₂).mono (by omega), by rw [m₂, m₁], A₂,
-    fun j h₁ h₂ h₃ => by rw [r₂ j h₁ h₂ h₃, r₁ j h₁]⟩
+    (x : Data 48) (hS : x.regs fS = S) (hr : x.regs row = r) (hK : x.regs pLim = N + 1)
+    (h1 : x.regs pOne = 1) (hw : N + 2 ≤ w) (hfS : Fits w S) :
+    ∃ y, ExecWithin w (rowParityCode row) x y (5 * N + 11) ∧
+      y.regs pA = parityWord (N + 1) (r &&& S) := by
+  have f₀ : Fits w (r &&& S) := Nat.and_le_right.trans_lt hfS
+  wram_exec * [rowParityCode, parityCode, hS, hr]
+  wram_loop_count
+    (fun k z => z.regs pA = (List.range k).foldl (fun a j => a ^^^ ((r &&& S) >>> j)) 0 ∧
+      z.regs pX = (r &&& S) >>> k ∧ z.regs pA < 2 ^ w) limit (N + 1) cost 3 [hK]
+  · exact ⟨rfl, rfl, Nat.two_pow_pos w⟩
+  · intro k hk v m hidx ⟨hA, hx, hAlt⟩
+    have f₁ := Nat.xor_lt_two_pow (hA ▸ hAlt) ((Nat.shiftRight_le _ k).trans_lt f₀)
+    wram_exec * [hidx, hA, hx, h1]
+    exact ⟨by wram_simp,
+      by wram_simp [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil],
+      by wram_simp [← Nat.shiftRight_add], by wram_simp [f₁]⟩
+  · intro v m hidx ⟨hA, _, hAlt⟩
+    wram_exec * [hidx, hA, h1]
+    wram_simp [parityWord]
 
 /-- One pin: the name of the mask `pin` in `fH` is set to the parity of `row &&& fS`. -/
 private def pinCode (pin row : Fin 48) : Code .standard 48 :=
@@ -324,33 +254,18 @@ private theorem exec_pinCode {w N S V m r : ℕ} {pin row : Fin 48}
     (hreg : (pin = SReg.pin₁ ∧ row = SReg.row₁) ∨ (pin = SReg.pin₂ ∧ row = SReg.row₂))
     (x : Data 48) (hS : x.regs fS = S) (hV : x.regs fH = V) (hm : x.regs pin = m)
     (hr : x.regs row = r) (hK : x.regs pLim = N + 1) (h1 : x.regs pOne = 1)
-    (hw : N + 2 ≤ w) (hfS : S < 2 ^ w) (hfV : V < 2 ^ w) (hfm : m < 2 ^ w) :
-    ∃ y, ExecWithin w (pinCode pin row) x y (5 * N + 15) ∧ y.mem = x.mem ∧
-      y.regs fH = andNot V m ||| parityWord (N + 1) (r &&& S) * m ∧
-      ∀ j : Fin 48, j ≠ pX → j ≠ pK → j ≠ pA → j ≠ fT → j ≠ fU → j ≠ fH →
-        y.regs j = x.regs j := by
-  obtain ⟨y₂, e₂, m₂, A₂, r₂⟩ := exec_rowParityCode
-    (hreg.elim (fun h => .inl h.2) (fun h => .inr (.inl h.2))) x hS hr hK h1 hw hfS
-  -- `pin` is a register argument, so the frame of `exec_rowParityCode` needs its three premises
-  -- explicitly; they hold for both pins
-  have hpin : pin ≠ pX ∧ pin ≠ pK ∧ pin ≠ pA := by
-    rcases hreg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
-  have hV₂ : y₂.regs fH = V := by regs_frame
-  have hm₂ : y₂.regs pin = m := (r₂ pin hpin.1 hpin.2.1 hpin.2.2).trans hm
-  have hpar : parityWord (N + 1) (r &&& S) ≤ 1 := parityWord_le _ _
+    (hw : N + 2 ≤ w) (hfS : Fits w S) (hfV : Fits w V) (hfm : Fits w m) :
+    ∃ y, ExecWithin w (pinCode pin row) x y (5 * N + 15) ∧
+      y.regs fH = andNot V m ||| parityWord (N + 1) (r &&& S) * m := by
   have g₁ : Fits w (parityWord (N + 1) (r &&& S) * m) :=
-    Nat.lt_of_le_of_lt ((Nat.mul_le_mul_right _ hpar).trans (Nat.one_mul _).le) hfm
-  obtain ⟨y₃, e₃, m₃, H₃, r₃⟩ : ∃ y, ExecWithin w (ram[ fT ← pA * pin; fU ← fH &&& pin;
-      fH ← fH ^^^ fU; fH ← fH ||| fT ] : Code .standard 48) y₂ y 4 ∧ y.mem = y₂.mem ∧
-      y.regs fH = andNot V m ||| parityWord (N + 1) (r &&& S) * m ∧
-      ∀ j : Fin 48, j ≠ fT → j ≠ fU → j ≠ fH → y.regs j = y₂.regs j := by
-    rcases hreg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    all_goals
-      wram_exec * [A₂, hV₂, hm₂]
-      exact ⟨rfl, by wram_simp; rfl, fun j h₁ h₂ h₃ => by
-        wram_simp⟩
-  exact ⟨y₃, (e₂.seq e₃).mono (by omega), by rw [m₃, m₂], H₃,
-    fun j h₁ h₂ h₃ h₄ h₅ h₆ => by rw [r₃ j h₄ h₅ h₆, r₂ j h₁ h₂ h₃]⟩
+    ((Nat.mul_le_mul_right _ (parityWord_le _ _)).trans (Nat.one_mul _).le).trans_lt hfm
+  rcases hreg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  all_goals
+    refine WP.exists_execWithin ?_
+    unfold pinCode
+    wram_call (exec_rowParityCode (N := N) (S := S) (r := r)) with y₂ hA₂
+    wram_exec * [hA₂]
+    wram_simp [andNot]
 
 private theorem pinWord_lt {N base V pin row : ℕ} (hV : V < 2 ^ N) (hp : pin < 2 ^ N) :
     pinWord N base V pin row < 2 ^ N :=
@@ -376,7 +291,7 @@ private def assignCode : Code .standard 48 :=
 /-- **The assignment word.** With the family `W` in its six registers, the name bound `N` in
 `SReg.argN`, the dimension `d` in `SReg.dim`, `2 ^ d` in `SReg.limit`, and an index `i < 2 ^ d` in
 `SReg.index`, `assignCode` leaves `W.assign N d i` in `fH` within `21 N + 43` instructions, and
-`1` and `N + 1` in `pOne` and `pLim`. It keeps the memory and every register from `18` on. -/
+`1` and `N + 1` in `pOne` and `pLim`. -/
 private theorem exec_assignCode (d : ℕ) {w N i : ℕ} {W : FamilyWords} (x : Data 48)
     (hN : x.regs SReg.argN = N) (hfree : x.regs SReg.free = W.free)
     (hfixed : x.regs SReg.fixed = W.fixed) (hp₁ : x.regs SReg.pin₁ = W.pin₁)
@@ -385,58 +300,20 @@ private theorem exec_assignCode (d : ℕ) {w N i : ℕ} {W : FamilyWords} (x : D
     (hdim : x.regs SReg.dim = d) (hlim : x.regs SReg.limit = 2 ^ d) (hi : i < 2 ^ d)
     (hdw : d < w) (hw : N + 2 ≤ w) (lfree : W.free < 2 ^ N) (lfixed : W.fixed < 2 ^ N)
     (lp₁ : W.pin₁ < 2 ^ N) (lp₂ : W.pin₂ < 2 ^ N) :
-    ∃ y, ExecWithin w assignCode x y (21 * N + 43) ∧ y.mem = x.mem ∧
+    ∃ y, ExecWithin w assignCode x y (21 * N + 43) ∧
       y.regs fH = W.assign N d i ∧ W.assign N d i < 2 ^ N ∧ y.regs pOne = 1 ∧
-      y.regs pLim = N + 1 ∧ ∀ j : Fin 48, 18 ≤ j.val → y.regs j = x.regs j := by
+      y.regs pLim = N + 1 := by
   have hNw : (2 : ℕ) ^ N ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have hNw1 : (2 : ℕ) ^ (N + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have hdw2 : (2 : ℕ) ^ d < 2 ^ w := Nat.pow_lt_pow_right (by decide) hdw
-  -- the constants
-  obtain ⟨y₁, e₁, m₁, o₁, d₁, k₁, l₁, x₁, w₁, i₁⟩ : ∃ y, ExecWithin w candInit x y 7 ∧
-      y.mem = x.mem ∧ y.regs pOne = 1 ∧ y.regs fDm1 = d - 1 ∧ y.regs fMask = 2 ^ d - 1 ∧
-      y.regs pLim = N + 1 ∧ y.regs fX = 0 ∧ y.regs fW = 0 ∧ y.regs fY = i := by
-    have hdw' : d < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hdw2.le
-    have hNw' : N + 1 < 2 ^ w := Nat.lt_of_lt_of_le Nat.lt_two_pow_self hNw1
-    wram_exec * [candInit, hN, hidx, hdim, hlim]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp⟩
-  have hc : ∀ j : Fin 48, 12 ≤ j.val → candInit.Preserves j := by decide
-  have r₁ : ∀ j : Fin 48, 12 ≤ j.val → y₁.regs j = x.regs j := fun j hj => e₁.regs_eq (hc j hj)
-  -- the free parameters
-  obtain ⟨y₂, e₂, m₂, W₂, r₂⟩ := exec_freeLoop (w := w) (N := N) (d := d) (F := W.free) (i := i)
-    y₁ (by regs_frame) (by regs_frame) o₁ d₁ k₁ x₁ w₁ i₁ hi hdw hw
-    (lfree.trans_le hNw)
-  have hbase : W.fixed ||| freeScan N d W.free i < 2 ^ N := by
-    refine Nat.or_lt_two_pow lfixed ?_
-    rw [freeScan]
-    exact (foldl_freeStep_lt hi le_rfl).1
-  -- the base word
-  obtain ⟨y₃, e₃, m₃, S₃, H₃, r₃⟩ : ∃ y, ExecWithin w candMid y₂ y 4 ∧ y.mem = y₂.mem ∧
-      y.regs fS = W.base N d i ||| 2 ^ N ∧ y.regs fH = W.base N d i ∧
-      ∀ j : Fin 48, j ≠ fV → j ≠ fS → j ≠ fH → y.regs j = y₂.regs j := by
-    have kfix : y₂.regs SReg.fixed = W.fixed := by regs_frame
-    have kN : y₂.regs SReg.argN = N := by regs_frame
-    have k1 : y₂.regs pOne = 1 := by regs_frame
-    wram_exec * [candMid, kfix, kN, k1, W₂]
-    exact ⟨rfl, by wram_simp; rw [Nat.one_shiftLeft]; rfl, by wram_simp; rfl,
-      fun j h₁ h₂ h₃ => by
-        wram_simp⟩
-  have hbase' : W.base N d i < 2 ^ N := hbase
-  have o₃ : y₃.regs pOne = 1 := by regs_frame
-  have l₃ : y₃.regs pLim = N + 1 := by regs_frame
-  -- the second pin, then the first
-  obtain ⟨y₄, e₄, m₄, H₄, r₄⟩ := exec_pinCode (w := w) (N := N) (.inr ⟨rfl, rfl⟩) y₃ S₃ H₃
-    (by regs_frame) (by regs_frame) l₃ o₃ hw (by fits)
-    (hbase'.trans_le hNw) (lp₂.trans_le hNw)
-  have hV₄ : pinWord N (W.base N d i) (W.base N d i) W.pin₂ W.row₂ < 2 ^ N :=
-    pinWord_lt hbase' lp₂
-  obtain ⟨y₅, e₅, m₅, H₅, r₅⟩ := exec_pinCode (w := w) (N := N) (.inl ⟨rfl, rfl⟩) y₄
-    (by regs_frame) H₄ (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    hw (by fits) (hV₄.trans_le hNw) (lp₁.trans_le hNw)
-  have hc' : ∀ j : Fin 48, 18 ≤ j.val → assignCode.Preserves j := by decide
-  have e := e₁.seq (e₂.seq (e₃.seq (e₄.seq e₅)))
-  exact ⟨y₅, e.mono (by omega), by rw [m₅, m₄, m₃, m₂, m₁], H₅, pinWord_lt hV₄ lp₁,
-    by regs_frame, by regs_frame, fun j hj => e.regs_eq (hc' j hj)⟩
+  wram_exec * [assignCode, candInit, hN, hidx, hdim, hlim]
+  wram_call exec_freeLoop with y₂ ⟨W₂, hWlt⟩
+  have hbase : W.base N d i < 2 ^ N := Nat.or_lt_two_pow lfixed hWlt
+  have hbaseS : Fits w (W.base N d i ||| 2 ^ N) := by fits
+  wram_exec * [candMid, W₂, Nat.one_shiftLeft]
+  wram_call (exec_pinCode (.inr ⟨rfl, rfl⟩)) [hbaseS] with y₄ H₄
+  have hV₄ := pinWord_lt (base := W.base N d i) (row := W.row₂) hbase lp₂
+  wram_call (exec_pinCode (.inl ⟨rfl, rfl⟩))
+    [H₄, hbaseS, show Fits w _ from hV₄.trans_le hNw] with y₅ H₅
+  exact ⟨by omega, H₅, pinWord_lt hV₄ lp₁, by regs_frame, by regs_frame⟩
 
 /-! ### The point word -/
 
@@ -464,62 +341,47 @@ private def pointBody : Code .standard 48 :=
 private def pointCode : Code .standard 48 :=
   .seq pointInit (.loop (.lt gI SReg.numIn) pointBody)
 
-/-- **The point word.** With an assignment word `A < 2 ^ N` in `fH`, on the image of `P`,
-`pointCode` leaves `pCandidateWord N P A` in `SReg.point` within `n (5 N + 18) + 12`
-instructions. It keeps the memory and every register from `18` on other than `SReg.point`. -/
-private theorem exec_pointCode {w b N E n A : ℕ} {P : PackedState} (x : Data 48)
-    (hb : x.regs SReg.base = b) (hN : x.regs SReg.argN = N) (hE : x.regs SReg.numE = E)
-    (hn : x.regs SReg.numIn = n) (hA : x.regs fH = A) (h1 : x.regs pOne = 1)
-    (hK : x.regs pLim = N + 1) (hw : N + 2 ≤ w) (hnN : n ≤ N) (hAN : A < 2 ^ N)
-    (haddr : Fits w (b + 5 + 3 * N + E + n)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
-    (hP : CodeOK N E n P) :
-    ∃ y, ExecWithin w pointCode x y (n * (5 * N + 18) + 12) ∧ y.mem = x.mem ∧
-      y.regs SReg.point = pCandidateWord N P A ∧ y.regs pOne = 1 ∧
-      ∀ j : Fin 48, 18 ≤ j.val → j ≠ SReg.point → y.regs j = x.regs j := by
-  have hNw1 : (2 : ℕ) ^ (N + 1) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have hnw : (2 : ℕ) ^ n ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have hSlt : A ||| 2 ^ N < 2 ^ w :=
-    (Nat.or_lt_two_pow (hAN.trans (Nat.pow_lt_pow_right (by decide) (by omega)))
-      (Nat.pow_lt_pow_right (by decide) (by omega))).trans_le hNw1
-  have hAw : Fits w A := hAN.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-  obtain ⟨R, hR⟩ : ∃ R, R = b + (N + N + N + 5) + E := ⟨_, rfl⟩
-  let val (k : ℕ) : Bool := rowEval N (P.phiRows.getD k 0) A.testBit
-  -- the program writes no register from `18` on other than the point word, nor `pOne`
-  have hpres : ∀ j : Fin 48, 18 ≤ j.val → j ≠ SReg.point → pointCode.Preserves j := by decide
-  obtain ⟨y, hy, hmy, hpy⟩ : ∃ y, ExecWithin w pointCode x y (n * (5 * N + 18) + 12) ∧
-      y.mem = x.mem ∧ y.regs SReg.point = pCandidateWord N P A := by
-    wram_exec * [pointCode, pointInit, hb, hN, hE, hA, h1]
-    wram_loop_count
-      (fun k z => z.mem = x.mem ∧ z.regs SReg.point = ∑ i ∈ Finset.range k, (val i).toNat * 2 ^ i ∧
-        z.regs gAd = R + k) limit n cost (5 * N + 16) [hn]
-    · exact ⟨rfl, by omega⟩
-    · intro k hk v m hidx ⟨hm, hp, ha⟩
-      subst hm
-      have hrow : x.mem (R + k) = P.phiRows.getD k 0 := by
-        rw [hR, show b + (N + N + N + 5) + E + k = b + 5 + 3 * N + E + k by omega]
-        exact hI.phiRow (by rw [hP.phiRows_length]; exact hk)
-      wram_exec * [pointBody, ha, hrow]
-      wram_call (exec_rowParityCode (.inr (.inr rfl)) _ (S := A ||| 2 ^ N)
-        (r := P.phiRows.getD k 0) _ _ _ _ hw hSlt) framed [Nat.one_shiftLeft, hK, h1]
-        with v' m' ⟨hm', hA', -⟩
-      rw [parityWord_row] at hA'
-      have hsum : ∑ i ∈ Finset.range (k + 1), (val i).toNat * 2 ^ i < 2 ^ (k + 1) :=
+attribute [local wram_arith] workEnd nameBound Layout.top Layout.pairAddr Layout.phiAddr
+  Layout.eqnAddr
+
+/-- **The point word.** With an assignment word `A < 2 ^ L.N` in `fH`, on the image of `P`,
+`pointCode` leaves `pCandidateWord L.N P A` in `SReg.point` within `L.n (5 L.N + 18) + 12`
+instructions. -/
+private theorem exec_pointCode {w A : ℕ} {L : Layout} {P : PackedState} (x : Data 48)
+    (hb : x.regs SReg.base = L.base) (hN : x.regs SReg.argN = L.N) (hE : x.regs SReg.numE = L.E)
+    (hn : x.regs SReg.numIn = L.n) (hA : x.regs fH = A) (h1 : x.regs pOne = 1)
+    (hK : x.regs pLim = L.N + 1) (hw : L.N + 2 ≤ w) (hnN : L.n ≤ L.N) (hAN : A < 2 ^ L.N)
+    (haddr : Fits w (L.phiAddr L.n)) (hI : Stored L P x.mem) (hP : CodeOK L.N L.E L.n P) :
+    ∃ y, ExecWithin w pointCode x y (L.n * (5 * L.N + 18) + 12) ∧
+      y.regs SReg.point = pCandidateWord L.N P A := by
+  have hSlt : Fits w (A ||| 2 ^ L.N) := by fits
+  let val (k : ℕ) : Bool := rowEval L.N (P.phiRows.getD k 0) A.testBit
+  wram_exec * [pointCode, pointInit, hb, hN, hE, hA, h1]
+  wram_loop_count
+    (fun k z => z.mem = x.mem ∧ z.regs SReg.point = ∑ i ∈ Finset.range k, (val i).toNat * 2 ^ i ∧
+      z.regs gAd = L.base + (L.N + L.N + L.N + 5) + L.E + k) limit L.n cost (5 * L.N + 16) [hn]
+  · rfl
+  · rintro k hk v m hidx ⟨rfl, hp, ha⟩
+    have hrow : x.mem (L.base + (L.N + L.N + L.N + 5) + L.E + k) = P.phiRows.getD k 0 :=
+      (congrArg x.mem (by wram_omega)).trans (hI.phiRow (hP.phiRows_length ▸ hk))
+    wram_exec * [pointBody, ha, hrow]
+    wram_call (exec_rowParityCode (S := A ||| 2 ^ L.N)) [Nat.one_shiftLeft, hK, h1, hSlt]
+      with z₁ hA'
+    rw [parityWord_row] at hA'
+    have hsum : Fits w ((∑ i ∈ Finset.range k, (val i).toNat * 2 ^ i) + (val k).toNat * 2 ^ k) :=
+      (Finset.sum_range_succ (fun i => (val i).toNat * 2 ^ i) k ▸
         (Finset.sum_le_sum fun i _ =>
           mul_le_of_le_one_left (Nat.zero_le _) (Bool.toNat_le _)).trans_lt
-          (Nat.geomSum_lt le_rfl fun i hi => Finset.mem_range.1 hi)
-      rw [Finset.sum_range_succ] at hsum
-      have hk1 : (2 : ℕ) ^ (k + 1) ≤ 2 ^ w :=
-        (Nat.pow_le_pow_right (by decide) (Nat.succ_le_of_lt hk)).trans hnw
-      have hsh : (val k).toNat <<< k = (val k).toNat * 2 ^ k := Nat.shiftLeft_eq _ _
-      wram_exec * [hA', hidx, hp, ha, h1]
-      refine ⟨by wram_simp, by wram_simp [hm'], by wram_simp; rw [Finset.sum_range_succ, hsh],
-        by wram_simp; omega⟩
-    · intro v m hidx ⟨hm, hp, ha⟩
-      refine ⟨?_, hm, by rw [hp, pCandidateWord, hP.phiRows_length]⟩
-      have : n * (5 * N + 16 + 2) = n * (5 * N + 18) := rfl
-      omega
-  exact ⟨y, hy, hmy, hpy, (hy.regs_eq (by decide)).trans h1,
-    fun j hj hp => hy.regs_eq (hpres j hj hp)⟩
+          (Nat.geomSum_lt le_rfl fun _ hi => Finset.mem_range.1 hi)).trans_le
+        (Nat.pow_le_pow_right (by decide) (by omega))
+    wram_exec * [hA', hidx, hp, ha, h1, Nat.shiftLeft_eq]
+    exact ⟨by wram_simp, by mem_frame, by wram_simp [Finset.sum_range_succ, val],
+      by
+        wram_simp
+        omega⟩
+  · rintro _ _ _ ⟨_, hp, _⟩
+    exact ⟨by simp only [Nat.add_assoc, Nat.reduceAdd]; omega,
+      by rw [hp, pCandidateWord, hP.phiRows_length]⟩
 
 /-! ### The circuit on a word of wire values
 
@@ -539,25 +401,20 @@ private def circuitWord (n : ℕ) (L : List LineWords) (x j : ℕ) : ℕ :=
 private theorem circuitWord_succ (n : ℕ) (L : List LineWords) (x j : ℕ) :
     circuitWord n L x (j + 1) = circuitWord n L x j |||
       lineBit (circuitWord n L x j) (L.getD j ⟨0, 0, 0⟩) <<< (n + j) := by
-  rw [circuitWord, List.range_succ, List.foldl_append]
-  rfl
-
-private theorem lineBit_le (X : ℕ) (t : LineWords) : lineBit X t ≤ 1 :=
-  Nat.and_le_right
+  simp only [circuitWord, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 private theorem lineBit_shiftLeft_lt (X : ℕ) (t : LineWords) (k : ℕ) :
-    lineBit X t <<< k < 2 ^ (k + 1) := by
-  rw [Nat.shiftLeft_eq]
-  exact Nat.lt_of_le_of_lt ((Nat.mul_le_mul_right _ (lineBit_le X t)).trans (Nat.one_mul _).le)
-    (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self k))
+    lineBit X t <<< k < 2 ^ (k + 1) :=
+  Nat.shiftLeft_eq .. ▸
+    ((Nat.mul_le_mul_right _ Nat.and_le_right).trans (Nat.one_mul _).le).trans_lt
+      (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self k))
 
 private theorem circuitWord_lt {n x : ℕ} (hx : x < 2 ^ n) (L : List LineWords) :
     ∀ j, circuitWord n L x j < 2 ^ (n + j)
   | 0 => hx
-  | j + 1 => by
-    rw [circuitWord_succ]
-    exact Nat.or_lt_two_pow ((circuitWord_lt hx L j).trans
-      (Nat.pow_lt_pow_right (by decide) (by omega))) (lineBit_shiftLeft_lt _ _ _)
+  | j + 1 => circuitWord_succ .. ▸ Nat.or_lt_two_pow
+    ((circuitWord_lt hx L j).trans (Nat.pow_lt_pow_right (by decide) (by omega)))
+    (lineBit_shiftLeft_lt ..)
 
 private theorem circuitWord_append (n : ℕ) (L L₂ : List LineWords) (x : ℕ) :
     ∀ j ≤ L.length, circuitWord n (L ++ L₂) x j = circuitWord n L x j
@@ -572,23 +429,13 @@ private theorem lineBit_lineWords {g : ℕ} (line : Line (fullSignature 2 Bool) 
     (hX : ∀ w : Wire n g, X.testBit w.toNat = Wire.elim x gates w) :
     lineBit X (lineWords line) = (line.eval fullInterpretation x gates).toNat := by
   rcases line with ⟨op | c, w⟩
-  · rw [lineWords_fn]
-    have htt := ttOf_lt fun a b => op ![a, b]
-    have h4 : (ttOf fun a b => op ![a, b]) >>> 4 = 0 := by
-      rw [Nat.shiftRight_eq_div_pow]
-      exact Nat.div_eq_of_lt htt
-    have hidx : ∀ a b : Bool, a.toNat + a.toNat + b.toNat = idx a b := fun a b => by
-      rw [idx]
-      omega
-    simp only [lineBit, Nat.shiftRight_and_one, hX, h4, Nat.zero_and, Nat.or_zero, hidx,
-      testBit_ttOf]
-    congr 1
-    change op _ = op _
-    congr 1
-    funext k
-    fin_cases k <;> rfl
-  · rw [lineWords_con]
-    simp only [lineBit, Nat.shiftRight_and_one]
+  · simp only [lineWords_fn, lineBit, Nat.shiftRight_and_one, hX,
+      (Nat.shiftRight_eq_div_pow _ 4).trans (Nat.div_eq_of_lt (ttOf_lt _)),
+      Nat.zero_and, Nat.or_zero,
+      show ∀ a b : Bool, a.toNat + a.toNat + b.toNat = idx a b from fun a b => by
+        simp only [idx]; omega, testBit_ttOf]
+    exact congrArg (Bool.toNat ∘ op) (funext fun k => by fin_cases k <;> rfl)
+  · simp only [lineWords_con, lineBit, Nat.shiftRight_and_one]
     cases c <;> cases X.testBit 0 <;> rfl
 
 /-- **The circuit on words, by lines.** After the lines of a program, the word of wire values
@@ -598,29 +445,23 @@ private theorem circuitWord_program :
       (∀ t : Fin n, (circuitWord n (progWords p) (pointWord x) g).testBit t = x t) ∧
       ∀ j : Fin g, (circuitWord n (progWords p) (pointWord x) g).testBit (n + j) =
         p.eval fullInterpretation x j
-  | _, .empty, x => ⟨fun t => Cslib.BitString.testBit_equivFin x t, fun j => j.elim0⟩
+  | _, .empty, x => ⟨Cslib.BitString.testBit_equivFin x, fun j => j.elim0⟩
   | _, @Program.gate _ _ g p line, x => by
     obtain ⟨h₁, h₂⟩ := circuitWord_program p x
     have hl := length_progWords p
-    have hlt := circuitWord_lt (n := n) (Cslib.BitString.equivFin n x).isLt (progWords p) g
     rw [progWords_gate, circuitWord_succ, circuitWord_append _ _ _ _ g hl.ge,
-      List.getD_append_right _ _ _ _ hl.le, hl, Nat.sub_self, List.getD_cons_zero]
-    have hbit := lineBit_lineWords line (circuitWord n (progWords p) (pointWord x) g) x
-      (p.eval fullInterpretation x) fun w => by
-        cases w with
-        | input i => simpa using h₁ i
-        | gate j => simpa using h₂ j
-    rw [hbit]
-    refine ⟨fun t => ?_, fun j => ?_⟩
-    · rw [Nat.testBit_or, Nat.testBit_shiftLeft, h₁,
-        decide_eq_false (by have := t.isLt; omega), Bool.false_and, Bool.or_false]
-    · refine Fin.lastCases ?_ (fun j => ?_) j
-      · rw [Program.eval_gate_last, Fin.val_last, Nat.testBit_or, Nat.testBit_shiftLeft,
-          Nat.testBit_lt_two_pow hlt, Bool.false_or, decide_eq_true (le_refl _), Bool.true_and,
-          Nat.sub_self]
-        cases line.eval fullInterpretation x (p.eval fullInterpretation x) <;> rfl
-      · rw [Program.eval_gate_castSucc, Fin.val_castSucc, Nat.testBit_or, Nat.testBit_shiftLeft,
-          h₂, decide_eq_false (by have := j.isLt; omega), Bool.false_and, Bool.or_false]
+      List.getD_append_right _ _ _ _ hl.le, hl, Nat.sub_self, List.getD_cons_zero,
+      lineBit_lineWords line _ x (p.eval fullInterpretation x)
+        (fun | .input i => h₁ i | .gate j => h₂ j)]
+    refine ⟨fun t => by
+        simp [Nat.testBit_or, Nat.testBit_shiftLeft, h₁, show ¬ n + g ≤ t.val by omega],
+      Fin.lastCases ?_ fun j => by
+        simp [Program.eval_gate_castSucc, Nat.testBit_or, Nat.testBit_shiftLeft, h₂,
+          show ¬ n + g ≤ n + j.val by omega]⟩
+    simp only [Program.eval_gate_last, Fin.val_last, Nat.testBit_or, Nat.testBit_shiftLeft,
+      Nat.testBit_lt_two_pow (circuitWord_lt (Cslib.BitString.equivFin n x).isLt _ g),
+      Bool.false_or, le_refl, decide_true, Bool.true_and, Nat.sub_self]
+    cases line.eval fullInterpretation x (p.eval fullInterpretation x) <;> rfl
 
 /-- **The circuit on words.** The bit of the output wire, after all lines, is the value of the
 circuit. -/
@@ -629,11 +470,7 @@ private theorem circuitWord_circuit (C : Circuit (fullSignature 2 Bool) n 1) (x 
       (C.eval fullInterpretation x 0).toNat := by
   obtain ⟨h₁, h₂⟩ := circuitWord_program C.program x
   rw [Nat.shiftRight_and_one]
-  congr 1
-  change _ = Wire.elim x (C.program.eval fullInterpretation x) (C.outputs 0)
-  cases C.outputs 0 with
-  | input i => simpa using h₁ i
-  | gate j => simpa using h₂ j
+  cases ho : C.outputs 0 <;> simp [Circuit.eval, ho, h₁, h₂]
 
 /-- The line index. -/
 private abbrev cJ : Fin 48 := 19
@@ -682,59 +519,55 @@ family and the state of the search) and the four registers of the image. -/
 abbrev SReg.Kept (j : Fin 48) : Prop :=
   32 ≤ j.val ∨ j.val = 18 ∨ j.val = 27 ∨ j.val = 28 ∨ j.val = 29
 
-/-- **The circuit on the memory.** With the lines `L` of the input in the cells from `3` on, their
-number `s` in cell `2` and the number `o` of the output wire after them, a point word
-`pt < 2 ^ n` in `SReg.point`, `circuitCode` leaves bit `o` of `circuitWord n L pt s` in
-`SReg.value` within `23 s + 11` instructions. -/
-private theorem exec_circuitCode {w n s o pt : ℕ} (L : List LineWords) (x : Data 48)
-    (hn : x.regs SReg.numIn = n) (hpt : x.regs SReg.point = pt) (h1 : x.regs pOne = 1)
-    (hs : x.mem 2 = s)
-    (hlines : ∀ j < s, x.mem (3 + 3 * j) = (L.getD j ⟨0, 0, 0⟩).tag ∧
-      x.mem (3 + 3 * j + 1) = (L.getD j ⟨0, 0, 0⟩).left ∧
-      x.mem (3 + 3 * j + 1 + 1) = (L.getD j ⟨0, 0, 0⟩).right)
-    (ho : x.mem (3 + 3 * s) = o) (hw : n + s + 2 ≤ w) (h3 : 3 ≤ w) (haddr : Fits w (4 + 3 * s))
-    (htag : ∀ j < s, Fits w (L.getD j ⟨0, 0, 0⟩).tag) (hpn : pt < 2 ^ n) :
-    ∃ y, ExecWithin w circuitCode x y (23 * s + 11) ∧ y.mem = x.mem ∧
-      y.regs SReg.value = (circuitWord n L pt s >>> o) &&& 1 ∧
-      ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.value → y.regs j = x.regs j := by
-  have hnsw : (2 : ℕ) ^ (n + s) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
-  have h8 : (8 : ℕ) ≤ 2 ^ w := Nat.pow_le_pow_right (n := 2) (by decide) h3
-  have hw2 : w < 2 ^ w := Nat.lt_two_pow_self
-  have hXlt : ∀ k ≤ s, circuitWord n L pt k < 2 ^ w := fun k hk =>
-    (circuitWord_lt hpn L k).trans_le ((Nat.pow_le_pow_right (by decide) (by omega)).trans hnsw)
-  -- the program writes no register of `SReg.Kept` other than the value
-  have hpres : ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.value → circuitCode.Preserves j := by decide
-  obtain ⟨y, hy, hmy, hvy⟩ : ∃ y, ExecWithin w circuitCode x y (23 * s + 11) ∧ y.mem = x.mem ∧
-      y.regs SReg.value = (circuitWord n L pt s >>> o) &&& 1 := by
-    wram_exec * [circuitCode, circInit, hpt, hs]
-    wram_loop_count
-      (fun k z => z.mem = x.mem ∧ z.regs SReg.value = circuitWord n L pt k ∧
-        z.regs cAd = 3 + 3 * k) limit s cost 21
-    · exact rfl
-    · intro k hk v m hidx ⟨hm, hv, ha⟩
-      subst hm
-      obtain ⟨t₁, t₂, t₃⟩ := hlines k hk
-      have hstep := circuitWord_succ n L pt k
-      generalize hX : circuitWord n L pt k = X at hv hstep
-      generalize ht : L.getD k ⟨0, 0, 0⟩ = t at t₁ t₂ t₃ hstep
-      have hXw : X < 2 ^ w := hX ▸ hXlt k hk.le
-      have htg : Fits w t.tag := ht ▸ htag k hk
-      have hX' : X ||| lineBit X t <<< (n + k) < 2 ^ w := hstep ▸ hXlt (k + 1) hk
-      rw [lineBit] at hX'
-      have f₁ : Fits w ((((t.tag >>> (((X >>> t.left) &&& 1) + ((X >>> t.left) &&& 1) +
-          ((X >>> t.right) &&& 1))) ||| ((t.tag >>> 4) &&& t.tag)) &&& 1) <<< (n + k)) :=
-        (lineBit_shiftLeft_lt X t (n + k)).trans_le
-          ((Nat.pow_le_pow_right (by decide) (by omega)).trans hnsw)
-      wram_exec * [circBody, hidx, hv, ha, t₁, t₂, t₃, hn, h1]
-      refine ⟨by wram_simp, by wram_simp, ?_, by wram_simp; omega⟩
-      wram_simp
-      rw [hstep, lineBit]
-    · intro v m hidx ⟨hm, hv, ha⟩
-      subst hm
-      have hXs : Fits w (circuitWord n L pt s) := hXlt s le_rfl
-      wram_exec * [circFin, hidx, hv, ha, ho, h1]
-      exact ⟨by wram_simp, by wram_simp⟩
-  exact ⟨y, hy, hmy, hvy, fun j hj hv => hy.regs_eq (hpres j hj hv)⟩
+/-- **The circuit on the memory.** With `encode C` below `(layout C).base` and `pointWord p` in
+`SReg.point`, `circuitCode` leaves the value of `C` at `p` in `SReg.value` within
+`23 * C.size + 11` instructions. -/
+private theorem exec_circuitCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
+    (p : BitString n) (x : Data 48) (hn : x.regs SReg.numIn = n)
+    (hpt : x.regs SReg.point = pointWord p) (h1 : x.regs pOne = 1) (hw : FitsWidth C w)
+    (hin : ∀ a < (layout C).base, x.mem a = (Data.init (encode C) : Data 48).mem a) :
+    ∃ y, ExecWithin w circuitCode x y (23 * C.size + 11) ∧
+      y.regs SReg.value = (C.eval fullInterpretation p 0).toNat := by
+  have hWE := fits_workEnd C hw
+  dsimp only [workEnd, layout] at hin hWE
+  have hwN : n + C.size + 2 ≤ w := hw.1
+  have h18 : (18 : ℕ) ≤ 2 ^ w :=
+    (by decide : 18 ≤ 2 ^ 7).trans (Nat.pow_le_pow_right (by decide) hw.2)
+  have haddr : Fits w (4 + 3 * C.size) := hWE.of_le (by wram_omega)
+  have hXlt : ∀ k ≤ C.size, circuitWord n (progWords C.program) (pointWord p) k < 2 ^ w :=
+    fun k hk =>
+      (circuitWord_lt (Cslib.BitString.equivFin n p).isLt _ k).trans_le
+        (Nat.pow_le_pow_right (by decide) (by omega))
+  obtain ⟨ilines, iout⟩ := init_encode_lines (r := 48) C
+  wram_exec * [circuitCode, circInit, hpt,
+    (hin 2 (by omega)).trans (init_encode_header (r := 48) C).2.1]
+  wram_loop_count
+    (fun k z => z.mem = x.mem ∧
+      z.regs SReg.value = circuitWord n (progWords C.program) (pointWord p) k ∧
+      z.regs cAd = 3 + 3 * k) limit C.size cost 21
+  · rfl
+  · rintro k hk v m hidx ⟨rfl, hv, ha⟩
+    have t₁ := (hin (3 + 3 * k) (by omega)).trans (ilines k hk).1
+    have t₂ := (hin (3 + 3 * k + 1) (by omega)).trans (ilines k hk).2.1
+    have t₃ := (hin (3 + 3 * k + 2) (by omega)).trans (ilines k hk).2.2
+    have htg : Fits w ((progWords C.program).getD k ⟨0, 0, 0⟩).tag :=
+      (List.getD_eq_getElem _ _ (length_progWords C.program ▸ hk) ▸
+        (mem_progWords C.program _ (List.getElem_mem _)).1).trans_le h18
+    generalize hX : circuitWord n (progWords C.program) (pointWord p) k = X at hv
+    generalize ht : (progWords C.program).getD k ⟨0, 0, 0⟩ = t at t₁ t₂ t₃ htg
+    have hXw : X < 2 ^ w := hX ▸ hXlt k hk.le
+    have f₁ : Fits w (lineBit X t <<< (n + k)) :=
+      (lineBit_shiftLeft_lt X t (n + k)).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+    rw [lineBit] at f₁
+    wram_exec * [circBody, hidx, hv, ha, t₁, t₂, show x.mem (3 + 3 * k + 1 + 1) = t.right from t₃,
+      hn, h1]
+    exact ⟨by wram_simp, by wram_simp, by wram_simp [circuitWord_succ, hX, ht, lineBit],
+      by wram_simp; omega⟩
+  · rintro v m hidx ⟨rfl, hv, ha⟩
+    have hXs : Fits w (circuitWord n (progWords C.program) (pointWord p) C.size) :=
+      hXlt C.size le_rfl
+    wram_exec * [circFin, hidx, hv, ha, (hin (3 + 3 * C.size) (by omega)).trans iout, h1]
+    wram_simp [circuitWord_circuit]
 
 /-! ### One candidate -/
 
@@ -783,43 +616,22 @@ theorem exec_candidateCode (d : ℕ) (C : Circuit (fullSignature 2 Bool) n 1) {w
       y.regs SReg.value = (C.eval fullInterpretation p 0).toNat ∧
       ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.point → j ≠ SReg.value → y.regs j = x.regs j := by
   have hWE := fits_workEnd C hw
-  obtain ⟨hwN, hw7⟩ := hw
-  have hNn : nameBound C = n + C.size := rfl
-  have hbase : (layout C).base = 4 + 3 * C.size := rfl
-  have hwe : workEnd C = (layout C).base + 5 + 5 * nameBound C + eqnBound C + n + C.size := rfl
-  rw [hwe] at hWE
-  obtain ⟨ilines, iout⟩ := init_encode_lines (r := 48) C
-  obtain ⟨-, i₂, -⟩ := init_encode_header (r := 48) C
-  -- the assignment word
-  obtain ⟨y₁, e₁, m₁, A₁, lA, o₁, l₁, r₁⟩ := exec_assignCode d (w := w) (N := nameBound C)
-    (i := i) (W := W) x hN hfree hfixed hp₁ hr₁ hp₂ hr₂ hidx hdim hlim hi hdw hwN lfree lfixed lp₁
-    lp₂
-  -- the point word
-  obtain ⟨y₂, e₂, m₂, P₂, k1, r₂⟩ := exec_pointCode (w := w) (P := P) y₁
-    (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) A₁ o₁ l₁ hwN (by omega) lA
-    (by fits) (m₁ ▸ hI) hP
-  rw [hp] at P₂
-  -- the circuit
-  obtain ⟨y₃, e₃, m₃, V₃, r₃⟩ := exec_circuitCode (w := w) (n := n) (s := C.size)
-    (o := (C.outputs 0).toNat) (pt := pointWord p) (progWords C.program) y₂
-    (by regs_frame) P₂ k1
-    (by rw [m₂, m₁, hin 2 (by omega), i₂])
-    (fun j hj => by
-      obtain ⟨h0, h1, h2⟩ := ilines j hj
-      rw [m₂, m₁, hin _ (by omega), hin _ (by omega), hin _ (by omega)]
-      exact ⟨h0, h1, h2⟩)
-    (by rw [m₂, m₁, hin _ (by omega), iout]) (by omega) (by omega) (by fits)
-    (fun j hj => by
-      have hl := length_progWords C.program
-      have := (mem_progWords C.program _ (List.getD_eq_getElem (progWords C.program) ⟨0, 0, 0⟩
-        (hl.symm ▸ hj) ▸ List.getElem_mem (hl.symm ▸ hj))).1
-      exact Nat.lt_of_lt_of_le (by omega : _ < 128) (Nat.pow_le_pow_right (n := 2) (by decide) hw7))
-    (Cslib.BitString.equivFin n p).isLt
-  rw [circuitWord_circuit] at V₃
   have hc : ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.point → j ≠ SReg.value →
-      candidateCode.Preserves j := by decide
-  have e := e₁.seq (e₂.seq e₃)
-  exact ⟨y₃, e.mono (by simp only [pointTime, circuitEvalTime]; omega), by rw [m₃, m₂, m₁],
-    by regs_frame, V₃, fun j hj hp' hv => e.regs_eq (hc j hj hp' hv)⟩
+      assignCode.Preserves j ∧ pointCode.Preserves j ∧ circuitCode.Preserves j := by decide
+  refine WP.exists_execWithin ?_
+  unfold candidateCode
+  wram_call (exec_assignCode d (W := W)) [hi, hdw, hw.1, lfree, lfixed, lp₁, lp₂]
+    with y₁ ⟨A₁, lA, o₁, l₁⟩
+  wram_call (exec_pointCode (L := ⟨(layout C).base, nameBound C, eqnBound C, n⟩) (P := P))
+      [hw.1, Nat.le_add_right n C.size, lA,
+        show Fits w (Layout.phiAddr ⟨(layout C).base, nameBound C, eqnBound C, n⟩ n) from
+          hWE.of_le (by dsimp only [workEnd, layout]; wram_omega),
+        (by mem_frame : y₁.mem = x.mem) ▸ hI, hP] with y₂ P₂
+  wram_call (exec_circuitCode C p)
+      [P₂.trans hp, hw, fun a ha => (by mem_frame : y₂.mem = x.mem).symm ▸ hin a ha] with y₃ V₃
+  exact ⟨by simp only [pointTime, circuitEvalTime]; omega, by mem_frame, by regs_frame, V₃,
+    fun j hj hp' hv => by
+      have ⟨h1, h2, h3⟩ := hc j hj hp' hv
+      regs_frame⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

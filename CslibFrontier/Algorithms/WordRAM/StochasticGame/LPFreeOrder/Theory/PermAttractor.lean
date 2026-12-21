@@ -80,26 +80,16 @@ random-cut graph). -/
   (G.maxAttrStep)^[G.n] T
 
 private theorem maxAttrStep_inc (G : SimpleStochasticGame) (S : Finset (Fin G.n)) :
-    S ⊆ G.maxAttrStep S := by
-  intro u hu
-  rw [mem_maxAttrStep_iff]
-  exact Or.inl hu
+    S ⊆ G.maxAttrStep S :=
+  fun u hu => (G.mem_maxAttrStep_iff S u).mpr (Or.inl hu)
 
-private theorem maxAttrStep_mono (G : SimpleStochasticGame) : Monotone G.maxAttrStep := by
-  intro S T hST u hu
-  rw [mem_maxAttrStep_iff] at hu ⊢
-  rcases hu with h | h
-  · exact Or.inl (hST h)
-  · right
-    cases ht : G.vtype u with
-    | sink0 | sink1 | avg => simp only [ht] at h
-    | max =>
-      simp only [ht] at h
-      obtain ⟨w, hw, hwS⟩ := h
-      exact ⟨w, hw, hST hwS⟩
-    | min =>
-      simp only [ht] at h
-      exact fun w hw => hST (h w hw)
+private theorem maxAttrStep_mono (G : SimpleStochasticGame) : Monotone G.maxAttrStep :=
+  fun _ _ hST u hu => by
+    rw [mem_maxAttrStep_iff] at hu ⊢
+    exact hu.imp (hST ·) fun h => by
+      cases ht : G.vtype u <;> simp only [ht] at h ⊢
+      · exact match h with | ⟨w, hw, hwS⟩ => ⟨w, hw, hST hwS⟩
+      · exact fun w hw => hST (h w hw)
 
 /-- `maxAttr G T` is a fixed point of `maxAttrStep`. -/
 theorem maxAttr_fixed (G : SimpleStochasticGame) (T : Finset (Fin G.n)) :
@@ -110,35 +100,14 @@ theorem maxAttr_fixed (G : SimpleStochasticGame) (T : Finset (Fin G.n)) :
 theorem subset_maxAttr (G : SimpleStochasticGame) (T : Finset (Fin G.n)) : T ⊆ G.maxAttr T :=
   iterate_mono_subset G.maxAttrStep_inc T G.n
 
-private theorem maxAttr_mono (G : SimpleStochasticGame) {T₁ T₂ : Finset (Fin G.n)} (h : T₁ ⊆ T₂) :
-    G.maxAttr T₁ ⊆ G.maxAttr T₂ := by
-  unfold maxAttr
-  have haux : ∀ k, (G.maxAttrStep)^[k] T₁ ⊆ (G.maxAttrStep)^[k] T₂ := by
-    intro k
-    induction k with
-    | zero => exact h
-    | succ k ih =>
-      rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-      exact G.maxAttrStep_mono ih
-  exact haux G.n
-
 private theorem maxAttr_mem_cut_iff (G : SimpleStochasticGame) (T : Finset (Fin G.n))
     {u : Fin G.n} (hcut : G.vtype u = .sink0 ∨ G.vtype u = .sink1 ∨ G.vtype u = .avg) :
-    u ∈ G.maxAttr T ↔ u ∈ T := by
-  constructor
-  · intro hu
-    have haux : ∀ k, u ∈ (G.maxAttrStep)^[k] T → u ∈ T := by
-      intro k
-      induction k with
-      | zero => exact id
-      | succ k ih =>
-        intro hk
-        rw [Function.iterate_succ_apply', mem_maxAttrStep_iff] at hk
-        rcases hk with h | h
-        · exact ih h
-        · rcases hcut with ht | ht | ht <;> simp [ht] at h
-    exact haux G.n hu
-  · exact fun hu => G.subset_maxAttr T hu
+    u ∈ G.maxAttr T ↔ u ∈ T :=
+  ⟨Nat.rec (motive := fun k => u ∈ (G.maxAttrStep)^[k] T → u ∈ T) id
+    (fun _ ih => by
+      rw [Function.iterate_succ_apply', mem_maxAttrStep_iff]
+      rcases hcut with ht | ht | ht <;> simp only [ht, or_false] <;> exact ih) G.n,
+    fun hu => G.subset_maxAttr T hu⟩
 
 /-- Computable attractor distance: smallest `t ≤ G.n` such that `u ∈ maxAttrStep^[t] T` (or
 `G.n + 1` if `u ∉ maxAttr T`). -/
@@ -153,38 +122,21 @@ private structure MaxAttrDistSpec (G : SimpleStochasticGame) (T : Finset (Fin G.
 
 private theorem maxAttrDist_spec (G : SimpleStochasticGame) (T : Finset (Fin G.n)) {u : Fin G.n}
     (hu : u ∈ G.maxAttr T) : G.MaxAttrDistSpec T u := by
-  have hex : ∃ t ∈ List.range (G.n + 1), decide (u ∈ (G.maxAttrStep)^[t] T) = true :=
-    ⟨G.n, List.mem_range.mpr (Nat.lt_succ_self G.n), decide_eq_true hu⟩
-  obtain ⟨t, hfind⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-  have hdist : G.maxAttrDist T u = t := by
-    unfold maxAttrDist
-    rw [hfind, Option.getD_some]
-  have hmem := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
-  have hsat : u ∈ (G.maxAttrStep)^[t] T := of_decide_eq_true (by simpa using List.find?_some hfind)
-  refine ⟨hdist ▸ Nat.lt_succ_iff.mp hmem, hdist ▸ hsat, fun s hs => ?_⟩
-  rw [hdist] at hs
-  obtain ⟨_, pre, suf, hrange, hpre⟩ := List.find?_eq_some_iff_append.mp hfind
-  have hs_mem : s ∈ pre := by
-    have hs_in : s ∈ pre ++ t :: suf := hrange ▸ List.mem_range.mpr (by omega)
-    rcases List.mem_append.mp hs_in with hp | hts
-    · exact hp
-    · exfalso
-      have hpw : (pre ++ t :: suf).Pairwise (· < ·) := hrange ▸ List.pairwise_lt_range
-      rcases List.mem_cons.mp hts with rfl | hsuf
-      · omega
-      · obtain ⟨_, hpw2, _⟩ := List.pairwise_append.mp hpw
-        have hlt := (List.pairwise_cons.mp hpw2).1 s hsuf
-        omega
-  have hf := hpre s hs_mem
-  simpa using hf
+  obtain ⟨t, hfind⟩ := Option.isSome_iff_exists.mp
+    ((List.find?_isSome (p := fun t => decide (u ∈ (G.maxAttrStep)^[t] T))).mpr
+      ⟨G.n, List.mem_range.mpr (Nat.lt_succ_self G.n), decide_eq_true hu⟩)
+  obtain ⟨hsat, i, hi, hit, hlt⟩ := List.find?_eq_some_iff_getElem.mp hfind
+  simp only [List.length_range, List.getElem_range] at hi hit hlt
+  subst hit
+  have hdist : G.maxAttrDist T u = i := by simp [maxAttrDist, hfind]
+  exact ⟨hdist ▸ Nat.lt_succ_iff.mp hi, hdist ▸ of_decide_eq_true hsat,
+    fun s hs => by simpa using hlt s (hdist ▸ hs)⟩
 
 private theorem maxAttrDist_le_of_mem (G : SimpleStochasticGame) (T : Finset (Fin G.n))
     {u : Fin G.n} {t : ℕ} (ht : t ≤ G.n) (hu : u ∈ (G.maxAttrStep)^[t] T) :
-    G.maxAttrDist T u ≤ t := by
-  have huA : u ∈ G.maxAttr T := iterate_le_subset G.maxAttrStep_inc T ht hu
-  by_contra hlt
-  push Not at hlt
-  exact (G.maxAttrDist_spec T huA).notMem_lt t hlt hu
+    G.maxAttrDist T u ≤ t :=
+  Nat.le_of_not_lt fun hlt =>
+    (G.maxAttrDist_spec T (iterate_le_subset G.maxAttrStep_inc T ht hu)).notMem_lt t hlt hu
 
 /-! ## Nested permutation targets, ranks, and induced strategies -/
 
@@ -236,150 +188,82 @@ theorem mem_permTarget_iff (k : ℕ) (u : Fin G.n) :
       G.vtype u = .sink1 ∨ ∃ j : Fin G.r, k ≤ j.val ∧ G.randomVertex (π j) = u := by
   simp [permTarget]
 
-private theorem permTarget_antitone {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
-    G.permTarget π k₂ ⊆ G.permTarget π k₁ := by
-  intro u hu
-  rw [mem_permTarget_iff] at hu ⊢
-  rcases hu with h1 | ⟨j, hj, rfl⟩
-  · exact Or.inl h1
-  · exact Or.inr ⟨j, le_trans h hj, rfl⟩
-
 private theorem permAttr_antitone {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
     G.permAttr π k₂ ⊆ G.permAttr π k₁ :=
-  G.maxAttr_mono (G.permTarget_antitone π h)
+  G.maxAttrStep_mono.iterate G.n fun u hu => by
+    simp only [mem_permTarget_iff] at hu ⊢
+    exact hu.imp id fun ⟨j, hj, hju⟩ => ⟨j, le_trans h hj, hju⟩
 
 /-- Every vertex's nested attractor rank is at most `G.r + 1`. -/
-theorem permRank_le (u : Fin G.n) : G.permRank π u ≤ G.r + 1 := by
-  unfold permRank
-  calc ((List.range (G.r + 1)).filter _).length ≤ (List.range (G.r + 1)).length :=
-        List.length_filter_le _ _
-    _ = G.r + 1 := List.length_range
+theorem permRank_le (u : Fin G.n) : G.permRank π u ≤ G.r + 1 :=
+  (List.length_filter_le _ _).trans_eq List.length_range
 
 /-- For `k ≤ G.r`, `k < permRank G π u` holds iff `u` belongs to the `k`-th nested attractor. -/
 theorem lt_permRank_iff_mem_permAttr (u : Fin G.n) {k : ℕ} (hk : k ≤ G.r) :
     k < G.permRank π u ↔ u ∈ G.permAttr π k := by
-  -- The filtered prefix of `List.range n` for a downward-closed predicate has length `> k`
-  -- iff `P k`.
-  have haux : ∀ n : ℕ, ∀ (P : ℕ → Bool), (∀ a b, a ≤ b → P b = true → P a = true) →
-      ∀ k < n, k < ((List.range n).filter P).length ↔ P k = true := by
-    intro n P hP
-    induction n with
-    | zero =>
-      intro k hk
-      omega
-    | succ n ih =>
-      intro k hk
-      rw [List.range_succ, List.filter_append, List.length_append, List.filter_cons,
-        List.filter_nil]
-      cases hPn : P n with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, List.length_nil, Nat.add_zero]
-        by_cases hkn : k < n
-        · exact ih k hkn
-        · have heq : k = n := by omega
-          subst heq
-          simp only [hPn, Bool.false_eq_true, iff_false]
-          have hle : ((List.range k).filter P).length ≤ k :=
-            (List.length_filter_le _ _).trans (by simp)
-          omega
-      | true =>
-        have hall : ∀ j < n, P j = true := fun j hj => hP j n (Nat.le_of_lt hj) hPn
-        have hfull : (List.range n).filter P = List.range n :=
-          List.filter_eq_self.mpr fun j hj => hall j (List.mem_range.mp hj)
-        rw [hfull, List.length_range]
-        simp only [↓reduceIte, List.length_singleton]
-        by_cases hkn : k < n
-        · simp [hk, hall k hkn]
-        · have heq : k = n := by omega
-          subst heq
-          simp [hPn]
-  simpa [permRank] using haux (G.r + 1) (fun j => decide (u ∈ G.permAttr π j))
-    (fun a b hab hb => decide_eq_true (G.permAttr_antitone π hab (decide_eq_true_eq.mp hb)))
-    k (Nat.lt_succ_of_le hk)
+  let L := (List.range (G.r + 1)).filter fun j => decide (u ∈ G.permAttr π j)
+  rw [show G.permRank π u = L.toFinset.card from
+    (List.toFinset_card_of_nodup (List.nodup_range.filter _)).symm]
+  refine ⟨fun hlt => by_contra fun hu => Nat.not_lt.mpr
+      ((Finset.card_le_card fun j hj => ?_).trans_eq (Finset.card_range k)) hlt,
+    fun hu => (Finset.card_range (k + 1)).symm.trans_le (Finset.card_le_card fun j hj => ?_)⟩
+  · simp only [L, List.mem_toFinset, List.mem_filter, List.mem_range, decide_eq_true_eq] at hj
+    exact Finset.mem_range.mpr (Nat.lt_of_not_ge fun hkj => hu (G.permAttr_antitone π hkj hj.2))
+  · have := Finset.mem_range.mp hj
+    simp only [L, List.mem_toFinset, List.mem_filter, List.mem_range, decide_eq_true_eq]
+    exact ⟨by omega, G.permAttr_antitone π (by omega) hu⟩
 
 /-- Every `sink0` vertex has nested attractor rank `0`. -/
-theorem permRank_sink0 {u : Fin G.n} (hu : G.vtype u = .sink0) : G.permRank π u = 0 := by
-  by_contra hne
-  have hpos : 0 < G.permRank π u := Nat.pos_of_ne_zero hne
-  have hmem := (G.lt_permRank_iff_mem_permAttr π u (Nat.zero_le G.r)).mp hpos
-  rw [permAttr, G.maxAttr_mem_cut_iff _ (Or.inl hu), mem_permTarget_iff] at hmem
-  rcases hmem with h1 | ⟨j, _, hj⟩
-  · rw [hu] at h1
-    cases h1
-  · have havg := G.vtype_randomVertex (π j)
-    rw [hj, hu] at havg
-    cases havg
+theorem permRank_sink0 {u : Fin G.n} (hu : G.vtype u = .sink0) : G.permRank π u = 0 :=
+  Nat.eq_zero_of_not_pos fun hpos => by
+    have hmem := (G.lt_permRank_iff_mem_permAttr π u (Nat.zero_le G.r)).mp hpos
+    rw [permAttr, G.maxAttr_mem_cut_iff _ (Or.inl hu), mem_permTarget_iff] at hmem
+    rcases hmem with h1 | ⟨j, _, rfl⟩ <;> simp_all [G.vtype_randomVertex]
 
 /-- Every `sink1` vertex has nested attractor rank `G.r + 1`. -/
 theorem permRank_sink1 {u : Fin G.n} (hu : G.vtype u = .sink1) :
-    G.permRank π u = G.r + 1 := by
-  have hle := G.permRank_le π u
-  have hgt : G.r < G.permRank π u :=
-    (G.lt_permRank_iff_mem_permAttr π u le_rfl).mpr
-      (G.subset_maxAttr _ ((G.mem_permTarget_iff π G.r u).mpr (Or.inl hu)))
-  omega
+    G.permRank π u = G.r + 1 :=
+  le_antisymm (G.permRank_le π u)
+    ((G.lt_permRank_iff_mem_permAttr π u le_rfl).mpr
+      (G.subset_maxAttr _ ((G.mem_permTarget_iff π G.r u).mpr (Or.inl hu))))
 
 /-- The `i`-th random vertex in `π`-order has nested attractor rank `i.val + 1`. -/
 theorem permRank_randomVertex (i : Fin G.r) :
     G.permRank π (G.randomVertex (π i)) = i.val + 1 := by
-  have hgt : i.val < G.permRank π (G.randomVertex (π i)) :=
-    (G.lt_permRank_iff_mem_permAttr π _ (Nat.le_of_lt i.isLt)).mpr
-      (G.subset_maxAttr _ ((G.mem_permTarget_iff π i.val _).mpr (Or.inr ⟨i, le_rfl, rfl⟩)))
-  have hnot : ¬(i.val + 1 < G.permRank π (G.randomVertex (π i))) := by
-    intro hlt
-    have hmem := (G.lt_permRank_iff_mem_permAttr π _ (Nat.succ_le_of_lt i.isLt)).mp hlt
-    rw [permAttr, G.maxAttr_mem_cut_iff _ (Or.inr (Or.inr (G.vtype_randomVertex (π i)))),
-      mem_permTarget_iff] at hmem
-    rcases hmem with h1 | ⟨j, hj, heq⟩
-    · have havg := G.vtype_randomVertex (π i)
-      rw [h1] at havg
-      cases havg
-    · have hij : j = i := π.injective (G.randomVertex_injective heq)
-      subst hij
-      omega
-  omega
+  refine le_antisymm (Nat.le_of_not_lt fun hlt => ?_)
+    ((G.lt_permRank_iff_mem_permAttr π _ i.isLt.le).mpr
+      (G.subset_maxAttr _ ((G.mem_permTarget_iff π i.val _).mpr (Or.inr ⟨i, le_rfl, rfl⟩))))
+  have hmem := (G.lt_permRank_iff_mem_permAttr π _ i.isLt).mp hlt
+  rw [permAttr, G.maxAttr_mem_cut_iff _ (Or.inr (Or.inr (G.vtype_randomVertex (π i)))),
+    mem_permTarget_iff] at hmem
+  rcases hmem with h1 | ⟨j, hj, heq⟩
+  · simp [G.vtype_randomVertex] at h1
+  · exact absurd (congrArg Fin.val (π.injective (G.randomVertex_injective heq))) (by omega)
 
 /-- `permMaxStrategy G π` is a valid positional MAX strategy. -/
-theorem permMaxStrategy_isMax : G.IsMaxStrategy (G.permMaxStrategy π) := by
-  intro u _
+theorem permMaxStrategy_isMax : G.IsMaxStrategy (G.permMaxStrategy π) := fun u _ => by
   dsimp only [permMaxStrategy]
-  cases G.permRank π u with
-  | zero => exact List.head_mem (G.adj_ne_nil u)
-  | succ k =>
-    dsimp only
-    cases hf : (G.adj u).find?
-        (fun w => decide
-          (G.maxAttrDist (G.permTarget π k) w < G.maxAttrDist (G.permTarget π k) u)) with
-    | none => exact List.head_mem (G.adj_ne_nil u)
-    | some w => exact List.mem_of_find?_eq_some hf
+  cases G.permRank π u <;> dsimp only
+  · exact List.head_mem (G.adj_ne_nil u)
+  · cases hf : (G.adj u).find? _ <;>
+      first | exact List.head_mem (G.adj_ne_nil u) | exact List.mem_of_find?_eq_some hf
 
 /-- `permMinStrategy G π` is a valid positional MIN strategy. -/
-theorem permMinStrategy_isMin : G.IsMinStrategy (G.permMinStrategy π) := by
-  intro u _
+theorem permMinStrategy_isMin : G.IsMinStrategy (G.permMinStrategy π) := fun u _ => by
   dsimp only [permMinStrategy]
   split_ifs
-  · cases hf : (G.adj u).find? (fun w => decide (w ∉ G.permAttr π (G.permRank π u))) with
-    | none => exact List.head_mem (G.adj_ne_nil u)
-    | some w => exact List.mem_of_find?_eq_some hf
+  · cases hf : (G.adj u).find? _ <;>
+      first | exact List.head_mem (G.adj_ne_nil u) | exact List.mem_of_find?_eq_some hf
   · exact List.head_mem (G.adj_ne_nil u)
 
 /-- Every neighbor of a `max` vertex has nested attractor rank at most the vertex's own rank. -/
 theorem permRank_adj_le_of_max {u w : Fin G.n} (hu : G.vtype u = .max) (hw : w ∈ G.adj u) :
     G.permRank π w ≤ G.permRank π u := by
-  by_contra hlt
-  push Not at hlt
-  have hle : G.permRank π u ≤ G.r := by
-    have hrk := G.permRank_le π w
-    omega
-  have hw_in : w ∈ G.permAttr π (G.permRank π u) :=
-    (G.lt_permRank_iff_mem_permAttr π w hle).mp hlt
-  have hu_in : u ∈ G.permAttr π (G.permRank π u) := by
-    rw [permAttr, ← G.maxAttr_fixed, mem_maxAttrStep_iff]
-    right
-    simp only [hu]
-    exact ⟨w, hw, hw_in⟩
-  have hgt := (G.lt_permRank_iff_mem_permAttr π u hle).mpr hu_in
-  omega
+  refine Nat.le_of_not_lt fun hlt => Nat.lt_irrefl (G.permRank π u) ?_
+  have hle : G.permRank π u ≤ G.r := Nat.le_of_lt_succ (lt_of_lt_of_le hlt (G.permRank_le π w))
+  refine (G.lt_permRank_iff_mem_permAttr π u hle).mpr ?_
+  rw [permAttr, ← G.maxAttr_fixed, mem_maxAttrStep_iff, hu]
+  exact Or.inr ⟨w, hw, (G.lt_permRank_iff_mem_permAttr π w hle).mp hlt⟩
 
 private theorem permAttr_step_pred {u : Fin G.n} {k : ℕ} (hrk : G.permRank π u = k + 1)
     (hnot1 : G.vtype u ≠ .sink1) (hnotAvg : G.vtype u ≠ .avg) :
@@ -393,32 +277,19 @@ private theorem permAttr_step_pred {u : Fin G.n} {k : ℕ} (hrk : G.permRank π 
       | .min =>
         ∀ w ∈ G.adj u,
           w ∈ (G.maxAttrStep)^[G.maxAttrDist (G.permTarget π k) u - 1] (G.permTarget π k) := by
-  have hk : k ≤ G.r := by
-    have hle := G.permRank_le π u
-    omega
-  have hu_in : u ∈ G.permAttr π k := (G.lt_permRank_iff_mem_permAttr π u hk).mp (by omega)
-  have hspec := G.maxAttrDist_spec (G.permTarget π k) hu_in
-  have hu_notT : u ∉ G.permTarget π k := by
-    rw [mem_permTarget_iff]
-    rintro (h1 | ⟨j, _, hj⟩)
-    · exact hnot1 h1
-    · exact hnotAvg (hj ▸ G.vtype_randomVertex (π j))
-  have hd_pos : 0 < G.maxAttrDist (G.permTarget π k) u := by
-    cases hz : G.maxAttrDist (G.permTarget π k) u with
-    | zero =>
-      have hmem := hspec.mem_dist
-      rw [hz] at hmem
-      exact absurd hmem hu_notT
-    | succ _ => exact Nat.succ_pos _
-  obtain ⟨t, ht⟩ := Nat.exists_eq_succ_of_ne_zero hd_pos.ne'
-  have hu_nott : u ∉ (G.maxAttrStep)^[t] (G.permTarget π k) := hspec.notMem_lt t (by omega)
-  have hu_step : u ∈ G.maxAttrStep ((G.maxAttrStep)^[t] (G.permTarget π k)) := by
-    simpa [ht, Function.iterate_succ_apply'] using hspec.mem_dist
-  rw [mem_maxAttrStep_iff] at hu_step
-  have hstep' := hu_step.resolve_left hu_nott
-  have ht_eq : G.maxAttrDist (G.permTarget π k) u - 1 = t := by omega
-  refine ⟨hk, hspec.le_n, hd_pos, ?_⟩
-  simpa only [ht_eq] using hstep'
+  have hk : k ≤ G.r := Nat.le_of_lt_succ (by have := G.permRank_le π u; omega)
+  have hspec := G.maxAttrDist_spec (G.permTarget π k)
+    ((G.lt_permRank_iff_mem_permAttr π u hk).mp (by omega))
+  cases hd : G.maxAttrDist (G.permTarget π k) u with
+  | zero =>
+    rcases (G.mem_permTarget_iff π k u).mp (by simpa [hd] using hspec.mem_dist) with
+      h1 | ⟨j, _, rfl⟩
+    · exact absurd h1 hnot1
+    · exact absurd (G.vtype_randomVertex (π j)) hnotAvg
+  | succ t =>
+    have hmem := hspec.mem_dist
+    rw [hd, Function.iterate_succ_apply', mem_maxAttrStep_iff] at hmem
+    exact ⟨hk, hd ▸ hspec.le_n, Nat.succ_pos t, hmem.resolve_left (hspec.notMem_lt t (by omega))⟩
 
 /-- Every neighbor of a `min` vertex has nested attractor rank at least the vertex's own rank. -/
 theorem permRank_le_adj_of_min {u w : Fin G.n} (hu : G.vtype u = .min) (hw : w ∈ G.adj u) :
@@ -427,56 +298,16 @@ theorem permRank_le_adj_of_min {u w : Fin G.n} (hu : G.vtype u = .min) (hw : w �
   | zero => exact Nat.zero_le _
   | succ k =>
     obtain ⟨hk, hd_le, _, hstep⟩ := G.permAttr_step_pred π hru (by simp [hu]) (by simp [hu])
-    simp only [hu] at hstep
-    have hw_in : w ∈ G.permAttr π k :=
-      iterate_le_subset G.maxAttrStep_inc _ (by omega) (hstep w hw)
-    have hgt := (G.lt_permRank_iff_mem_permAttr π w hk).mpr hw_in
-    omega
-
-private theorem permMaxStrategy_dist_lt {u : Fin G.n} (hu : G.vtype u = .max)
-    {k : ℕ} (hrk : G.permRank π u = k + 1) :
-    G.maxAttrDist (G.permTarget π k) (G.permMaxStrategy π u) <
-      G.maxAttrDist (G.permTarget π k) u ∧
-    G.permRank π (G.permMaxStrategy π u) = k + 1 := by
-  obtain ⟨hk, hd_le, hd_pos, hstep⟩ := G.permAttr_step_pred π hrk (by simp [hu]) (by simp [hu])
-  simp only [hu] at hstep
-  obtain ⟨w₀, hw₀_adj, hw₀_t⟩ := hstep
-  have hw₀_dist : G.maxAttrDist (G.permTarget π k) w₀ < G.maxAttrDist (G.permTarget π k) u := by
-    have hle := G.maxAttrDist_le_of_mem (G.permTarget π k) (by omega) hw₀_t
-    omega
-  have hex : ∃ w ∈ G.adj u,
-      decide (G.maxAttrDist (G.permTarget π k) w < G.maxAttrDist (G.permTarget π k) u) = true :=
-    ⟨w₀, hw₀_adj, decide_eq_true hw₀_dist⟩
-  obtain ⟨w, hfind⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-  have hσ_eq : G.permMaxStrategy π u = w := by simp [permMaxStrategy, hrk, hfind]
-  have hw_adj : w ∈ G.adj u := List.mem_of_find?_eq_some hfind
-  have hw_dist : G.maxAttrDist (G.permTarget π k) w < G.maxAttrDist (G.permTarget π k) u :=
-    of_decide_eq_true (by simpa using List.find?_some hfind)
-  have hw_in : w ∈ G.permAttr π k := by
-    by_contra hnot
-    have hdist_eq : G.maxAttrDist (G.permTarget π k) w = G.n + 1 := by
-      unfold maxAttrDist
-      have hnone : (List.range (G.n + 1)).find?
-          (fun s => decide (w ∈ (G.maxAttrStep)^[s] (G.permTarget π k))) = none := by
-        rw [List.find?_eq_none]
-        intro s hs
-        simp only [decide_eq_true_eq]
-        intro hws
-        exact hnot (iterate_le_subset G.maxAttrStep_inc _
-          (Nat.lt_succ_iff.mp (List.mem_range.mp hs)) hws)
-      simp [hnone]
-    omega
-  have hle_rk := G.permRank_adj_le_of_max π hu hw_adj
-  have hge_rk := (G.lt_permRank_iff_mem_permAttr π w hk).mpr hw_in
-  rw [hσ_eq]
-  exact ⟨hw_dist, by omega⟩
+    rw [hu] at hstep
+    exact (G.lt_permRank_iff_mem_permAttr π w hk).mpr
+      (iterate_le_subset G.maxAttrStep_inc _ (by omega) (hstep w hw))
 
 private theorem permMin_adj_dist_lt {u : Fin G.n} (hu : G.vtype u = .min)
     {k : ℕ} (hrk : G.permRank π u = k + 1) {w : Fin G.n} (hw : w ∈ G.adj u) :
     G.maxAttrDist (G.permTarget π k) w < G.maxAttrDist (G.permTarget π k) u := by
   obtain ⟨_, hd_le, hd_pos, hstep⟩ := G.permAttr_step_pred π hrk (by simp [hu]) (by simp [hu])
-  simp only [hu] at hstep
-  have hle := G.maxAttrDist_le_of_mem (G.permTarget π k) (by omega) (hstep w hw)
+  rw [hu] at hstep
+  have := G.maxAttrDist_le_of_mem (G.permTarget π k) (by omega) (hstep w hw)
   omega
 
 /-- At every MIN vertex `u`, `permMinStrategy G π` preserves `permRank` and strictly decreases
@@ -486,43 +317,23 @@ theorem permMinStrategy_rank_and_dist {u : Fin G.n} (hu : G.vtype u = .min) :
     ∀ k, G.permRank π u = k + 1 →
       G.maxAttrDist (G.permTarget π k) (G.permMinStrategy π u) <
         G.maxAttrDist (G.permTarget π k) u := by
-  have hrk_eq : G.permRank π (G.permMinStrategy π u) = G.permRank π u := by
-    by_cases hle : G.permRank π u ≤ G.r
-    · have hu_not : u ∉ G.permAttr π (G.permRank π u) := by
-        intro hmem
-        have hgt := (G.lt_permRank_iff_mem_permAttr π u hle).mpr hmem
-        omega
-      have hex : ∃ w ∈ G.adj u, decide (w ∉ G.permAttr π (G.permRank π u)) = true := by
-        by_contra hnone
-        push Not at hnone
-        have hall : ∀ w ∈ G.adj u, w ∈ G.permAttr π (G.permRank π u) := fun w hw => by
-          have hw' := hnone w hw
-          simpa using hw'
-        apply hu_not
-        rw [permAttr, ← G.maxAttr_fixed, mem_maxAttrStep_iff]
-        right
-        simp only [hu]
-        exact hall
-      obtain ⟨w, hfind⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-      have hρ_eq : G.permMinStrategy π u = w := by
-        dsimp only [permMinStrategy]
-        rw [ite_eq_left hle, hfind]
-        rfl
-      have hw_adj : w ∈ G.adj u := List.mem_of_find?_eq_some hfind
-      have hw_not : w ∉ G.permAttr π (G.permRank π u) :=
-        of_decide_eq_true (by simpa using List.find?_some hfind)
-      have hge := G.permRank_le_adj_of_min π hu hw_adj
-      have hlt_not : ¬(G.permRank π u < G.permRank π w) := fun hlt =>
-        hw_not ((G.lt_permRank_iff_mem_permAttr π w hle).mp hlt)
-      rw [hρ_eq]
-      omega
-    · have htop : G.permRank π u = G.r + 1 := by
-        have hle_u := G.permRank_le π u
-        omega
-      have hge := G.permRank_le_adj_of_min π hu (G.permMinStrategy_isMin π u hu)
-      have hle' := G.permRank_le π (G.permMinStrategy π u)
-      omega
-  exact ⟨hrk_eq, fun k hrk => G.permMin_adj_dist_lt π hu hrk (G.permMinStrategy_isMin π u hu)⟩
+  refine ⟨?_, fun k hrk => G.permMin_adj_dist_lt π hu hrk (G.permMinStrategy_isMin π u hu)⟩
+  by_cases hle : G.permRank π u ≤ G.r
+  · have hex : ∃ w ∈ G.adj u, decide (w ∉ G.permAttr π (G.permRank π u)) = true := by
+      by_contra hnone
+      push Not at hnone
+      refine Nat.lt_irrefl (G.permRank π u) ((G.lt_permRank_iff_mem_permAttr π u hle).mpr ?_)
+      rw [permAttr, ← G.maxAttr_fixed, mem_maxAttrStep_iff, hu]
+      exact Or.inr fun w hw => of_not_not fun h => hnone w hw (decide_eq_true h)
+    obtain ⟨w, hfind⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
+    rw [show G.permMinStrategy π u = w by
+      simp only [permMinStrategy, hle, ↓reduceIte, hfind, Option.getD_some]]
+    exact le_antisymm
+      (Nat.le_of_not_lt fun hlt => (by simpa using List.find?_some hfind : w ∉ _)
+        ((G.lt_permRank_iff_mem_permAttr π w hle).mp hlt))
+      (G.permRank_le_adj_of_min π hu (List.mem_of_find?_eq_some hfind))
+  · exact le_antisymm ((G.permRank_le π _).trans (Nat.lt_of_not_ge hle))
+      (G.permRank_le_adj_of_min π hu (G.permMinStrategy_isMin π u hu))
 
 end PermRanks
 
@@ -549,13 +360,30 @@ theorem permMaxStrategy_isAttrWitness (G : SimpleStochasticGame) (π : Equiv.Per
   isMax := G.permMaxStrategy_isMax π
   max_step u hu hpos := by
     obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-    obtain ⟨hdist, hrk'⟩ := G.permMaxStrategy_dist_lt π hu hk
-    refine ⟨by omega, ?_⟩
-    simpa only [hk, hrk', Nat.succ_sub_one, Nat.add_sub_cancel] using hdist
+    obtain ⟨hk_le, hd_le, hd_pos, hstep⟩ := G.permAttr_step_pred π hk (by simp [hu]) (by simp [hu])
+    obtain ⟨w₀, hw₀_adj, hw₀_t⟩ := by simpa [hu] using hstep
+    obtain ⟨w, hfind⟩ := Option.isSome_iff_exists.mp
+      ((List.find?_isSome (p := fun w =>
+          decide (G.maxAttrDist (G.permTarget π k) w < G.maxAttrDist (G.permTarget π k) u))).mpr
+        ⟨w₀, hw₀_adj, decide_eq_true
+          (Nat.lt_of_le_of_lt (G.maxAttrDist_le_of_mem _ (by omega) hw₀_t) (by omega))⟩)
+    have hw_dist : G.maxAttrDist (G.permTarget π k) w < G.maxAttrDist (G.permTarget π k) u :=
+      of_decide_eq_true (by simpa using List.find?_some hfind)
+    have hw_in : w ∈ G.permAttr π k := by_contra fun hw_out => by
+      have : G.maxAttrDist (G.permTarget π k) w = G.n + 1 := by
+        simp [maxAttrDist, List.find?_eq_none.mpr fun s hs hws =>
+          hw_out (iterate_le_subset G.maxAttrStep_inc _
+            (Nat.lt_succ_iff.mp (List.mem_range.mp hs)) (of_decide_eq_true hws))]
+      omega
+    have hle_w := G.permRank_adj_le_of_max π hu (List.mem_of_find?_eq_some hfind)
+    have hge_w := (G.lt_permRank_iff_mem_permAttr π w hk_le).mpr hw_in
+    have hrkw : G.permRank π w = k + 1 := by omega
+    simpa only [permMaxStrategy, hk, hfind, Option.getD_some, hrkw, Nat.succ_sub_one,
+      Nat.add_sub_cancel, true_and] using hw_dist
   min_step u hu hpos w hw hrkw := by
     obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-    have hdist := G.permMin_adj_dist_lt π hu hk hw
-    simpa only [hk, hrkw, Nat.succ_sub_one, Nat.add_sub_cancel] using hdist
+    simpa only [hk, hrkw, Nat.succ_sub_one, Nat.add_sub_cancel] using
+      G.permMin_adj_dist_lt π hu hk hw
 
 end SimpleStochasticGame
 

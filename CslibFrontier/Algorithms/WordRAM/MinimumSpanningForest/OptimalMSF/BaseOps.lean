@@ -11,8 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -300,16 +298,8 @@ private instance : WordEncoding Stride4Words := ⟨4, encStride4Words⟩
 theorem selBuf_holds_append {m selBase : ℕ} {l₁ l₂ : List (Fin m)} {mem : ℕ → ℕ}
     (h₁ : ∀ j (hj : j < l₁.length), mem (selBase + j) = l₁[j].val)
     (h₂ : ∀ j (hj : j < l₂.length), mem (selBase + l₁.length + j) = l₂[j].val) :
-    ∀ j (hj : j < (l₁ ++ l₂).length), mem (selBase + j) = (l₁ ++ l₂)[j].val := by
-  intro j hj
-  by_cases hj1 : j < l₁.length
-  · rw [List.getElem_append_left hj1]
-    exact h₁ j hj1
-  · rw [List.length_append] at hj
-    rw [List.getElem_append_right (Nat.le_of_not_lt hj1)]
-    have heq : selBase + j = selBase + l₁.length + (j - l₁.length) := by omega
-    rw [heq]
-    exact h₂ (j - l₁.length) (by omega)
+    ∀ j (hj : j < (l₁ ++ l₂).length), mem (selBase + j) = (l₁ ++ l₂)[j].val := fun j hj => by
+  grind
 
 /-! ### `appendSelIdsProg`: Append Edge IDs from Stride-4 Array -/
 
@@ -326,12 +316,8 @@ private theorem realizes_appendSelIdBody : Realizes .exact
     appendSelIdBody WordEncoding.encode WordEncoding.encode
     appendSelIdBodySafe (fun _ _ => 0) := by
   unfold appendSelIdBody
-  realize with hv
-  all_goals
-    rcases h with ⟨h16, hfit2, h1, h2⟩
-    rcases hv with ⟨hr, ⟨hw, _⟩, _⟩
-    dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at hr hw
-    fits [hmem.frontier_fits]
+  realize
+  all_goals fits [h.1, h.2.1, h.2.2.1, h.2.2.2, hmem.frontier_fits]
 
 /-- Append `a.count` original edge IDs (`e.id`) from stride-4 source array `a.srcBase` into
 `a.dstBase` starting at offset `a.dstOff`, returning `a.dstOff + a.count`. -/
@@ -355,46 +341,32 @@ private theorem appendSelIdsProg_word_spec {w srcBase dstBase dstOff count : ℕ
         res = dstOff + count ∧ s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
         ((srcBase + 4 * count ≤ dstBase + dstOff ∨ dstBase + dstOff + count ≤ srcBase) →
           ∀ j < count, s'.mem (dstBase + dstOff + j) = s.mem (srcBase + 4 * j + 3)) :=
-  forRangeFoldProg_framed (w := w) (body := appendSelIdBody)
-    (bodySafe := appendSelIdBodySafe) (env := ⟨srcBase, dstBase⟩) (c := 2) (n := count)
-    (init := dstOff) (S := Set.Ico (dstBase + dstOff) (dstBase + dstOff + count))
-    (fun k a t => a = dstOff + k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+  forRangeFoldProg_framed (S := Set.Ico (dstBase + dstOff) (dstBase + dstOff + count))
+    (fun k a t => (a = dstOff + k ∧ t.frontier = s.frontier ∧
       ((srcBase + 4 * count ≤ dstBase + dstOff ∨ dstBase + dstOff + count ≤ srcBase) →
-        ∀ j < k, t.mem (dstBase + dstOff + j) = s.mem (srcBase + 4 * j + 3)))
-    ⟨rfl, rfl, hwf, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk a t ⟨ha, htfr, hwt, hpref⟩ ⟨_, hframe⟩ => by
+        ∀ j < k, t.mem (dstBase + dstOff + j) = s.mem (srcBase + 4 * j + 3))) ∧
+      Memory.WellFormed w t)
+    ⟨⟨rfl, rfl, by simp⟩, hwf⟩
+    (fun k hk a t ⟨⟨ha, htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
       subst a
-      refine ⟨?_, ?_⟩
-      · dsimp only [appendSelIdBodySafe]
-        exact ⟨h16, by fits, by omega, by omega⟩
-      have htri : Memory.FramedTriple w t (appendSelIdBody ((⟨srcBase, dstBase⟩, k), dstOff + k))
-          2 (Set.Ico (dstBase + dstOff) (dstBase + dstOff + count)) fun r t' =>
-            r = dstOff + (k + 1) ∧ t'.frontier = s.frontier ∧
-            ((srcBase + 4 * count ≤ dstBase + dstOff ∨ dstBase + dstOff + count ≤ srcBase) →
-              ∀ j < k + 1, t'.mem (dstBase + dstOff + j) = s.mem (srcBase + 4 * j + 3)) := by
-        unfold appendSelIdBody
-        framed_walk
-        all_goals try exact hwt.mem_fits _
-        refine ⟨Nat.add_assoc _ _ _, htfr, fun hd j hj => ?_⟩
-        dsimp only
-        rw [Function.update_apply]
-        split_ifs
-        · rw [show j = k by omega]
-          exact hframe _ (by omega) (by region_omega)
-        · exact hpref hd j (by omega)
-      exact (htri.wellFormed hwt).mono le_rfl fun _ _ ⟨⟨hr, hfr, hv⟩, hwt'⟩ =>
-        ⟨hr, hfr, hwt', hv⟩)
-    fun _ _ h _ => h
+      refine ⟨by dsimp only [appendSelIdBodySafe]; exact ⟨h16, by fits, by omega, by omega⟩,
+        Memory.FramedTriple.wellFormed hwt ?_⟩
+      unfold appendSelIdBody
+      framed_walk
+      all_goals try exact hwt.mem_fits _
+      exact ⟨Nat.add_assoc _ _ _, htfr, fun hd => Nat.forall_lt_succ_right.2
+        ⟨fun j hj => by update_simp using hpref hd j hj,
+         by update_simp using hframe (srcBase + 4 * k + 3) (by omega) (by region_omega)⟩⟩)
+    fun _ _ ⟨⟨h1, h2, h3⟩, h4⟩ _ => ⟨h1, h2, h4, h3⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `appendSelIdsProg`. -/
 theorem realizes_appendSelIdsProg : Realizes .exact
     appendSelIdsProg
     (WordEncoding.encode (α := AppendSelIdsArgs)) (WordEncoding.encode (α := ℕ))
     appendSelIdsProgSafe (fun _ _ => 0) := by
-  have hloop := realizes_forRangeFoldProg realizes_appendSelIdBody fun _ _ =>
-    one_le_memoryCost_liftBind _ _ _
   unfold appendSelIdsProg
-  realize [hloop]
+  realize [realizes_forRangeFoldProg realizes_appendSelIdBody fun _ _ =>
+    one_le_memoryCost_liftBind _ _ _]
   exact (appendSelIdsProg_word_spec h.1 hmem h.2.1 h.2.2).1
 
 /-- Framed specification for `appendSelIdsProg`: copies `srcEs[j].id` into
@@ -415,22 +387,16 @@ theorem appendSelIdsProg_spec {w n srcBase dstBase dstOff : ℕ}
         res = dstOff + srcEs.length ∧
         s'.frontier = s.frontier ∧
         Memory.WellFormed w s' ∧
-        ∀ j (hj : j < srcEs.length), s'.mem (dstBase + dstOff + j) = srcEs[j].id := by
-  refine (appendSelIdsProg_word_spec h16 hwf hin_lt hdst_lt).2.mono le_rfl
-    fun res s' ⟨hres, hfr, hwf', hvals⟩ =>
+        ∀ j (hj : j < srcEs.length), s'.mem (dstBase + dstOff + j) = srcEs[j].id :=
+  (appendSelIdsProg_word_spec h16 hwf hin_lt hdst_lt).2.mono le_rfl
+    fun _ _ ⟨hres, hfr, hwf', hvals⟩ =>
       ⟨hres, hfr, hwf', fun j hj => (hvals hdisj j hj).trans (hin j hj).2.2.2⟩
 
 /-! ### Private Stride-4 Read/Write Helpers -/
 
-private def stride4At (base idx : ℕ) (ew : Stride4Words) (mem : ℕ → ℕ) : Prop :=
-  mem (base + 4 * idx) = ew.u ∧ mem (base + 4 * idx + 1) = ew.v ∧
-    mem (base + 4 * idx + 2) = ew.wt ∧ mem (base + 4 * idx + 3) = ew.eid
-
-private theorem stride4At_congr {base idx : ℕ} {ew : Stride4Words} {m₁ m₂ : ℕ → ℕ}
-    (heq : ∀ q < 4, m₂ (base + 4 * idx + q) = m₁ (base + 4 * idx + q))
-    (h : stride4At base idx ew m₁) : stride4At base idx ew m₂ :=
-  ⟨(heq 0 (by decide)).trans h.1, (heq 1 (by decide)).trans h.2.1,
-    (heq 2 (by decide)).trans h.2.2.1, (heq 3 (by decide)).trans h.2.2.2⟩
+private def stride4At {n : ℕ} (base idx : ℕ) (e : IndexedEdge n) (mem : ℕ → ℕ) : Prop :=
+  mem (base + 4 * idx) = e.u.val ∧ mem (base + 4 * idx + 1) = e.v.val ∧
+    mem (base + 4 * idx + 2) = e.weight ∧ mem (base + 4 * idx + 3) = e.id
 
 private def writeStride4 (d : (ℕ × ℕ) × Stride4Words) : Memory.Prog Unit := do
   Memory.write (d.1.1 + 4 * d.1.2) d.2.u
@@ -444,25 +410,10 @@ private theorem realizes_writeStride4 : Realizes .exact
   unfold writeStride4
   realize with hv
   all_goals
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
-      Memory.step_write, Memory.valid]
+    simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
+      StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
+      StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid]
   all_goals fits
-
-private theorem writeStride4_spec {w dst idx : ℕ} {ew : Stride4Words} {s : Memory.State}
-    (hwf : Memory.WellFormed w s)
-    (hu : Fits w ew.u) (hv : Fits w ew.v) (hwt : Fits w ew.wt) (heid : Fits w ew.eid)
-    (hlt : dst + 4 * idx + 3 < s.frontier) :
-    let S := Set.Ico (dst + 4 * idx) (dst + 4 * idx + 4)
-    Memory.FramedTriple w s (writeStride4 ((dst, idx), ew)) 4 S fun () s' =>
-      s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-      stride4At dst idx ew s'.mem := by
-  unfold writeStride4
-  framed_walk
-  refine ⟨rfl, ⟨hwf.frontier_fits, fun a => ?_⟩, ?_⟩
-  · simp only [Function.update_apply]; split_ifs <;> first | assumption | exact hwf.mem_fits a
-  · dsimp only [stride4At]; refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp
 
 private def readStride4 (d : ℕ × ℕ) : Memory.Prog Stride4Words := do
   let u ← Memory.read (d.1 + 4 * d.2)
@@ -477,101 +428,62 @@ private theorem realizes_readStride4 : Realizes .exact
   unfold readStride4
   realize with hv
   all_goals
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
+    simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.step_read, Memory.valid]
   all_goals fits
 
-private theorem readStride4_spec {w base idx : ℕ} {s : Memory.State}
-    (hlt : base + 4 * idx + 3 < s.frontier) :
-    Memory.FramedTriple w s (readStride4 (base, idx)) 4 ∅ fun res s' =>
-      res = ⟨s.mem (base + 4 * idx), s.mem (base + 4 * idx + 1),
-        s.mem (base + 4 * idx + 2), s.mem (base + 4 * idx + 3)⟩ ∧ s' = s := by
-  unfold readStride4
-  framed_triple
-
-private theorem stride4WriteAfterRead_ft {w cRead outBase k frEnd : ℕ} {t : Memory.State}
-    {rd : Memory.Prog Stride4Words} {adj : Stride4Words → Stride4Words}
-    {ewRead ewGoal : Stride4Words}
-    (hwt : Memory.WellFormed w t) (hfr : t.frontier = frEnd) (hlt : outBase + 4 * k + 3 < frEnd)
-    (hr : Memory.FramedTriple w t rd cRead ∅ fun ew t₁ => ew = ewRead ∧ t₁ = t)
-    (hadj : adj ewRead = ewGoal)
-    (hu : Fits w ewGoal.u) (hv : Fits w ewGoal.v) (hwtF : Fits w ewGoal.wt)
-    (heid : Fits w ewGoal.eid) :
-    let Sk := Set.Ico (outBase + 4 * k) (outBase + 4 * k + 4)
-    Memory.FramedTriple w t (rd >>= fun ew => writeStride4 ((outBase, k), adj ew))
-      (cRead + 4) Sk fun () t' =>
-        t'.frontier = frEnd ∧ Memory.WellFormed w t' ∧
-        stride4At outBase k ewGoal t'.mem := by
-  refine Memory.FramedTriple.call_eq hr (Set.empty_subset _) ?_
-  rw [hadj]
-  exact (writeStride4_spec (w := w) (dst := outBase) (idx := k) hwt hu hv hwtF heid
-    (by rw [hfr]; exact hlt)).mono le_rfl fun _ _ ⟨hfr', hwt', hstr⟩ =>
-      ⟨hfr'.trans hfr, hwt', hstr⟩
-
-private theorem stride4_loop_framed_spec {w count stepCost outBase : ℕ} {Γ : Type}
+private theorem stride4_loop_framed_spec {w n stepCost outBase : ℕ} {Γ : Type}
     {s : Memory.State} (env : Γ) (body : Γ × ℕ → Memory.Prog Unit)
-    (P : Prop) (target : ℕ → Stride4Words)
-    (hwf : Memory.WellFormed w s) (hout_le : outBase + 4 * count ≤ s.frontier)
-    (hbody_spec : ∀ k < count, ∀ t : Memory.State,
+    (es : List (IndexedEdge n)) (hwf : Memory.WellFormed w s)
+    (hout_le : outBase + 4 * es.length ≤ s.frontier)
+    (hbody_spec : ∀ k (hk : k < es.length), ∀ t : Memory.State,
       t.frontier = s.frontier → Memory.WellFormed w t →
-      (∀ x < s.frontier, x ∉ Set.Ico outBase (outBase + 4 * count) → t.mem x = s.mem x) →
+      (∀ x < s.frontier, x ∉ Set.Ico outBase (outBase + 4 * es.length) → t.mem x = s.mem x) →
       Memory.FramedTriple w t (body (env, k)) stepCost
         (Set.Ico (outBase + 4 * k) (outBase + 4 * k + 4)) fun () t' =>
-          t'.frontier = s.frontier ∧ Memory.WellFormed w t' ∧
-          (P → stride4At outBase k (target k) t'.mem)) :
-    Memory.FramedTriple w s (forRangeProg body env count) (stepCost * count)
-      (Set.Ico outBase (outBase + 4 * count)) fun () s' =>
+          t'.frontier = s.frontier ∧ stride4At outBase k es[k] t'.mem) :
+    Memory.FramedTriple w s (forRangeProg body env es.length) (stepCost * es.length)
+      (Set.Ico outBase (outBase + 4 * es.length)) fun () s' =>
         s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-        (P → ∀ i < count, stride4At outBase i (target i) s'.mem) :=
-  forRangeProg_framed_triple (w := w) (body := body) (env := env) (c := stepCost) (n := count)
-    (S := Set.Ico outBase (outBase + 4 * count))
+        HoldsIndexedEdges outBase es s'.mem :=
+  forRangeProg_framed_triple (S := Set.Ico outBase (outBase + 4 * es.length))
     (fun k t => t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-      (P → ∀ i < k, stride4At outBase i (target i) t.mem))
-    ⟨rfl, hwf, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk t ⟨htfr, hwt, hpref⟩ ⟨_, hframe⟩ => by
-      have hft_s := hbody_spec k hk t htfr hwt hframe
-      refine Memory.FramedTriple.weaken hft_s (by region_omega) fun () t' hq hm => ?_
-      obtain ⟨ht'fr, hwt', hstr⟩ := hq
-      refine ⟨ht'fr, hwt', fun hP i hi => ?_⟩
-      by_cases hik : i = k
-      · subst i; exact hstr hP
-      · exact stride4At_congr (fun q hq => hm.mem_eq_of_not_mem (by rw [htfr]; omega)
-          (by region_omega)) (hpref hP i (by omega)))
-    fun _ h _ => h
+      ∀ i (hi : i < es.length), i < k → stride4At outBase i es[i] t.mem)
+    ⟨rfl, hwf, by simp⟩
+    (fun k hk t ⟨htfr, hwt, hpref⟩ ⟨_, hframe⟩ =>
+      ((hbody_spec k hk t htfr hwt hframe).wellFormed hwt).weaken (by region_omega)
+        fun () t' ⟨⟨ht'fr, hstr⟩, hwt'⟩ hm =>
+          ⟨ht'fr, hwt', fun i hi hik => by
+            rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hik) with hlt | rfl
+            · obtain ⟨h0, h1, h2, h3⟩ := hpref i hi hlt
+              refine ⟨?_, ?_, ?_, ?_⟩ <;>
+                exact (hm.mem_eq_of_not_mem (by rw [htfr]; omega) (by region_omega)).trans
+                  (by assumption)
+            · exact hstr⟩)
+    fun _ ⟨h1, h2, h3⟩ _ => ⟨h1, h2, fun i hi => h3 i hi hi⟩
 
-private theorem allocDirty_stride4_loop_spec {w count stepCost : ℕ} {Γ : Type} {s : Memory.State}
-    (ctx : ℕ → Γ) (body : Γ × ℕ → Memory.Prog Unit)
-    (target : ℕ → Stride4Words)
-    (hwf : Memory.WellFormed w s) (hfit : Fits w (s.frontier + 4 * count))
-    (hbody_spec : ∀ k < count, ∀ t : Memory.State,
-      t.frontier = s.frontier + 4 * count → Memory.WellFormed w t →
+private theorem allocDirty_stride4_loop_spec {w n stepCost : ℕ} {Γ : Type} {s : Memory.State}
+    (ctx : ℕ → Γ) (body : Γ × ℕ → Memory.Prog Unit) (es : List (IndexedEdge n))
+    (hwf : Memory.WellFormed w s) (hfit : Fits w (s.frontier + 4 * es.length))
+    (hbody_spec : ∀ k (hk : k < es.length), ∀ t : Memory.State,
+      t.frontier = s.frontier + 4 * es.length → Memory.WellFormed w t →
       (∀ x < s.frontier, t.mem x = s.mem x) →
       Memory.FramedTriple w t (body (ctx s.frontier, k)) stepCost
         (Set.Ico (s.frontier + 4 * k) (s.frontier + 4 * k + 4)) fun () t' =>
-          t'.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w t' ∧
-          stride4At s.frontier k (target k) t'.mem) :
+          t'.frontier = s.frontier + 4 * es.length ∧ stride4At s.frontier k es[k] t'.mem) :
     Memory.FramedTriple w s
-      (Memory.allocDirty (4 * count) >>= fun ob =>
-        forRangeProg body (ctx ob) count >>= fun _ => pure ob)
-      (stepCost * count + 1) ∅ fun outBase s' =>
-        outBase = s.frontier ∧ s'.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w s' ∧
-        ∀ i < count, stride4At outBase i (target i) s'.mem := by
-  have h : Memory.FramedTriple w ⟨s.mem, s.frontier + 4 * count⟩
-      (forRangeProg body (ctx s.frontier) count) (stepCost * count)
-      (Set.Ico s.frontier (s.frontier + 4 * count)) fun () s' =>
-        s'.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w s' ∧
-        ∀ i < count, stride4At s.frontier i (target i) s'.mem :=
-    (stride4_loop_framed_spec (w := w) (s := ⟨s.mem, s.frontier + 4 * count⟩)
-      (outBase := s.frontier) (env := ctx s.frontier) body True target
-      ⟨hfit, hwf.mem_fits⟩ le_rfl fun k hk t htfr hwt hframe =>
-        (hbody_spec k hk t htfr hwt fun x hx =>
-          hframe x (by dsimp only; omega) (by region_omega)).mono le_rfl
-          fun () t' ⟨h1, h2, h3⟩ => ⟨h1, h2, fun _ => h3⟩).mono le_rfl
-      fun () t' ⟨h1, h2, h3⟩ => ⟨h1, h2, h3 trivial⟩
+      (Memory.allocDirty (4 * es.length) >>= fun ob =>
+        forRangeProg body (ctx ob) es.length >>= fun _ => pure ob)
+      (stepCost * es.length + 1) ∅ fun outBase s' =>
+        outBase = s.frontier ∧ s'.frontier = s.frontier + 4 * es.length ∧
+        Memory.WellFormed w s' ∧ HoldsIndexedEdges outBase es s'.mem := by
+  have h := stride4_loop_framed_spec (w := w) (s := ⟨s.mem, s.frontier + 4 * es.length⟩)
+    (outBase := s.frontier) (ctx s.frontier) body es ⟨hfit, hwf.mem_fits⟩ le_rfl
+    fun k hk t htfr hwt hframe =>
+      hbody_spec k hk t htfr hwt fun x hx => hframe x (by dsimp only; omega) (by region_omega)
   refine Memory.FramedTriple.frame_empty_of_ge_frontier
-    (S := Set.Ico s.frontier (s.frontier + 4 * count)) ?_ fun _ ha => ha.1
+    (S := Set.Ico s.frontier (s.frontier + 4 * es.length)) ?_ fun _ ha => ha.1
   framed_walk
   exact ⟨rfl, clientState_width _ _ _ ▸ h.post⟩
 
@@ -610,42 +522,13 @@ def retagIndexedProg (a : RetagEdgesArgs) : Memory.Prog ℕ := do
 @[expose] def retagIndexedProgSafe (w : ℕ) (a : RetagEdgesArgs) (s : Memory.State) : Prop :=
   Fits w 16 ∧ a.srcBase + 4 * a.count ≤ s.frontier ∧ Fits w (s.frontier + 4 * a.count)
 
-private theorem retagIndexedProg_word_spec {w srcBase count : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s)
-    (hin_lt : srcBase + 4 * count ≤ s.frontier) (hfit : Fits w (s.frontier + 4 * count)) :
-    Memory.FramedTriple w s (retagIndexedProg ⟨srcBase, count⟩) (8 * count + 1) ∅
-      fun outBase s' =>
-        outBase = s.frontier ∧ s'.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w s' ∧
-        ∀ i < count, stride4At outBase i
-          ⟨s.mem (srcBase + 4 * i), s.mem (srcBase + 4 * i + 1),
-            s.mem (srcBase + 4 * i + 2), i⟩ s'.mem := by
-  dsimp only [retagIndexedProg]
-  refine allocDirty_stride4_loop_spec (ctx := fun ob => RetagEnv.mk srcBase ob) retagBody
-    (fun i => ⟨s.mem (srcBase + 4 * i), s.mem (srcBase + 4 * i + 1),
-      s.mem (srcBase + 4 * i + 2), i⟩)
-    hwf hfit fun k hk t htfr hwt hframe => ?_
-  have hr := readStride4_spec (w := w) (base := srcBase) (idx := k) (s := t) (by rw [htfr]; omega)
-  have hsrc_mem : ∀ q < 4, t.mem (srcBase + 4 * k + q) = s.mem (srcBase + 4 * k + q) :=
-    fun q hq => hframe _ (by omega)
-  let ewGoal : Stride4Words := ⟨s.mem (srcBase + 4 * k), s.mem (srcBase + 4 * k + 1),
-    s.mem (srcBase + 4 * k + 2), k⟩
-  exact stride4WriteAfterRead_ft (w := w) (cRead := 4) (outBase := s.frontier) (k := k)
-    (frEnd := s.frontier + 4 * count) (adj := fun ew => ⟨ew.u, ew.v, ew.wt, k⟩) (ewGoal := ewGoal)
-    hwt htfr (by omega) hr
-    (by
-      have h0 : t.mem (srcBase + 4 * k) = s.mem (srcBase + 4 * k) := by
-        simpa using hsrc_mem 0 (by decide)
-      dsimp only [ewGoal]
-      rw [h0, hsrc_mem 1 (by decide), hsrc_mem 2 (by decide)])
-    (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (show Fits w k by fits)
-
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `retagIndexedProg`. -/
 theorem realizes_retagIndexedProg : Realizes .exact
     retagIndexedProg (WordEncoding.encode (α := RetagEdgesArgs)) (WordEncoding.encode (α := ℕ))
     retagIndexedProgSafe (fun _ _ => 0) := by
   unfold retagIndexedProg
   realize [realizes_retagLoop]
-  all_goals first | exact h.1 | (have h16 := h.1; have hf := h.2.2; fits)
+  all_goals first | exact h.1 | fits [h.1, h.2.2]
 
 /-- Framed specification for `retagIndexedProg`: allocates `4 * es.length` dirty words at
 `s.frontier`, copies `es` with edge IDs retagged `0 .. es.length - 1`, leaving all cells below
@@ -661,13 +544,19 @@ theorem retagIndexedProg_spec {w n srcBase : ℕ} {es : List (IndexedEdge n)}
         s'.frontier = s.frontier + 4 * es.length ∧
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges outBase (es.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩) s'.mem := by
-  refine (retagIndexedProg_word_spec hwf hin_lt hfit).mono le_rfl
-    fun outBase s' ⟨hout, hfr, hwf', hvals⟩ => ⟨hout, hfr, hwf', fun i hi => ?_⟩
-  have hi_len : i < es.length := by simpa using hi
-  obtain ⟨hu, hv, hw, _⟩ := hin i hi_len
-  obtain ⟨h0, h1, h2, h3⟩ := hvals i hi_len
-  simp only [List.getElem_mapIdx]
-  exact ⟨h0.trans hu, h1.trans hv, h2.trans hw, h3⟩
+  let es' : List (IndexedEdge n) := es.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩
+  have hlen : es'.length = es.length := List.length_mapIdx ..
+  unfold retagIndexedProg
+  rw [← hlen]
+  refine allocDirty_stride4_loop_spec (ctx := fun ob => RetagEnv.mk srcBase ob) retagBody es'
+    hwf (hlen ▸ hfit) fun k hk t htfr hwt hframe => ?_
+  obtain ⟨hu, hv, hw, _⟩ := hin k (hlen ▸ hk)
+  unfold retagBody readStride4 writeStride4
+  framed_walk
+  all_goals try exact hwt.mem_fits _
+  refine ⟨htfr, ?_⟩
+  simp only [stride4At, es', List.getElem_mapIdx]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> exact (hframe _ (by omega)).trans (by assumption)
 
 /-! ### `copyStride4Prog` & `concatThreeProg` via `ArrayOps` / `RecordOps` -/
 
@@ -679,25 +568,12 @@ private def edgeToRecord {n : ℕ} (e : IndexedEdge n) : Fin 4 → ℕ
 
 private theorem holdsIndexedEdges_iff_holdsRecords {n : ℕ} (base : ℕ)
     (es : List (IndexedEdge n)) (mem : ℕ → ℕ) :
-    HoldsIndexedEdges base es mem ↔ HoldsRecords 4 base (es.map edgeToRecord) mem := by
-  constructor
-  · intro h i hi j
-    have hi' : i < es.length := by simpa using hi
-    obtain ⟨hu, hv, hw, hid⟩ := h i hi'
-    rcases j with ⟨_ | _ | _ | _ | k, hj⟩
-    · simp only [List.getElem_map, edgeToRecord, Nat.add_zero]; exact hu
-    · simp only [List.getElem_map, edgeToRecord]; exact hv
-    · simp only [List.getElem_map, edgeToRecord]; exact hw
-    · simp only [List.getElem_map, edgeToRecord]; exact hid
-    · omega
-  · intro h i hi
-    have hi' : i < (es.map edgeToRecord).length := by simpa using hi
-    have h0 := h i hi' 0
-    have h1 := h i hi' 1
-    have h2 := h i hi' 2
-    have h3 := h i hi' 3
-    simp only [List.getElem_map, edgeToRecord] at h0 h1 h2 h3
-    exact ⟨h0, h1, h2, h3⟩
+    HoldsIndexedEdges base es mem ↔ HoldsRecords 4 base (es.map edgeToRecord) mem :=
+  ⟨fun h i hi j => by fin_cases j <;> simp [edgeToRecord, h i (by simpa using hi)],
+   fun h i hi =>
+     have h' := h i (by simpa using hi)
+     ⟨by simpa [edgeToRecord] using h' 0, by simpa [edgeToRecord] using h' 1,
+      by simpa [edgeToRecord] using h' 2, by simpa [edgeToRecord] using h' 3⟩⟩
 
 /-- Copy `a.count` stride-4 edges from `a.srcBase` to `a.dstBase` starting at edge offset
 `a.dstOff` via `Memory.copy`, returning `a.dstOff + a.count`. -/
@@ -738,22 +614,14 @@ theorem copyStride4Prog_spec {w n srcBase dstBase dstOff : ℕ}
         s'.frontier = s.frontier ∧
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges (dstBase + 4 * dstOff) srcEs s'.mem := by
-  have hrows := (holdsIndexedEdges_iff_holdsRecords srcBase srcEs s.mem).mp hin
-  have hc := HoldsRecords.copy (w := w) (stride := 4) (src := srcBase)
-    (dst := dstBase + 4 * dstOff) (rows := srcEs.map edgeToRecord) (s := s)
-    (by simp only [List.length_map]; rcases hdisj with h | h <;> [left; right] <;> omega)
-    (by simp only [List.length_map]; exact hin_lt)
-    (by simp only [List.length_map]; omega)
-    hwf hrows
+  have hc := HoldsRecords.copy (dst := dstBase + 4 * dstOff)
+    (by simp only [List.length_map]; omega) (by simpa using hin_lt)
+    (by simp only [List.length_map]; omega) hwf
+    ((holdsIndexedEdges_iff_holdsRecords srcBase srcEs s.mem).mp hin)
   simp only [List.length_map] at hc
-  have hprog : copyStride4Prog ⟨srcBase, dstBase, dstOff, srcEs.length⟩ =
-      (Memory.copy srcBase (dstBase + 4 * dstOff) (4 * srcEs.length) >>= fun _ =>
-        pure (dstOff + srcEs.length)) := rfl
-  rw [hprog]
-  refine (Memory.FramedTriple.bind_same (hc.mono le_rfl fun _ s' ⟨hfr, hwf', hrows'⟩ =>
-    Memory.FramedTriple.pure (c := 0) (a := dstOff + srcEs.length)
-      ⟨rfl, hfr, hwf', (holdsIndexedEdges_iff_holdsRecords _ _ _).mpr hrows'⟩)).frame_mono
-    (fun x hx => by simp only [Set.mem_Ico] at hx ⊢; omega) |>.mono (by omega) fun _ _ h => h
+  exact (hc.call (c₂ := 0) (by region_omega) fun _ _ ⟨hfr, hwf', hrows'⟩ _ =>
+    .pure ⟨rfl, hfr, hwf', (holdsIndexedEdges_iff_holdsRecords _ _ _).mpr hrows'⟩).mono
+    (by omega) fun _ _ => id
 
 /-- Concatenate three stride-4 edge arrays into a newly dirty-allocated `Block` via
 `RecordOps.concatRecordsProg`. -/
@@ -772,11 +640,7 @@ theorem realizes_concatThreeProg : Realizes .exact
     concatThreeProgSafe (fun _ _ => 0) := by
   unfold concatThreeProg
   realize [realizes_concatRecordsProg]
-  all_goals first
-    | exact h.2.2.1
-    | exact h.2.2.2.1
-    | exact h.2.2.2.2
-    | (have h16 := h.1; have hfit := h.2.1; fits)
+  all_goals first | exact h.2.2.1 | exact h.2.2.2.1 | exact h.2.2.2.2 | fits [h.1, h.2.1]
 
 /-- Framed specification for `concatThreeProg`: concatenates `L1`, `L2`, and `L3` into a freshly
 dirty-allocated stride-4 `Block` at `s.frontier`, leaving all cells below `s.frontier` untouched
@@ -797,20 +661,15 @@ theorem concatThreeProg_spec {w n base1 base2 base3 : ℕ}
         s'.frontier = s.frontier + 4 * tot ∧
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges blk.base (L1 ++ L2 ++ L3) s'.mem := by
-  have hR1 := (holdsIndexedEdges_iff_holdsRecords base1 L1 s.mem).mp h1
-  have hR2 := (holdsIndexedEdges_iff_holdsRecords base2 L2 s.mem).mp h2
-  have hR3 := (holdsIndexedEdges_iff_holdsRecords base3 L3 s.mem).mp h3
-  have hc := concatRecordsProg_spec (w := w) (stride := 4)
-    (srcA := base1) (srcB := base2) (srcC := base3)
-    (rowsA := L1.map edgeToRecord) (rowsB := L2.map edgeToRecord)
-    (rowsC := L3.map edgeToRecord) hwf
-    hR1 (by simpa using h1_lt) hR2 (by simpa using h2_lt) hR3 (by simpa using h3_lt)
+  have hc := concatRecordsProg_spec hwf
+    ((holdsIndexedEdges_iff_holdsRecords _ _ _).mp h1) (by simpa using h1_lt)
+    ((holdsIndexedEdges_iff_holdsRecords _ _ _).mp h2) (by simpa using h2_lt)
+    ((holdsIndexedEdges_iff_holdsRecords _ _ _).mp h3) (by simpa using h3_lt)
     (by simpa using hfit)
   simp only [List.length_map] at hc
-  refine hc.mono (by omega) fun blk s' ⟨hblk, hal, hfr, hwf', hrows⟩ =>
-    ⟨hblk, hal, hfr, hwf', ?_⟩
-  rw [holdsIndexedEdges_iff_holdsRecords, List.map_append, List.map_append]
-  exact hrows
+  exact hc.mono (by omega) fun blk s' ⟨hblk, hal, hfr, hwf', hrows⟩ =>
+    ⟨hblk, hal, hfr, hwf', (holdsIndexedEdges_iff_holdsRecords _ _ _).mpr
+      (by simpa only [List.map_append] using hrows)⟩
 
 /-! ### `liftEdgesProg`: Lift Local Stride-4 Edges to Global Vertices -/
 
@@ -823,30 +682,6 @@ private def liftEdgeRead (d : LiftEdgesEnv × ℕ) : Memory.Prog Stride4Words :=
   let eid ← Memory.read (d.1.srcBase + 4 * d.2 + 3)
   pure ⟨u', v', wt, eid⟩
 
-private theorem realizes_liftEdgeRead : Realizes .exact
-    liftEdgeRead WordEncoding.encode WordEncoding.encode
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
-  unfold liftEdgeRead
-  realize with hv
-  all_goals
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-      Memory.step_read, Memory.valid]
-  all_goals fits
-
-private theorem liftEdgeRead_spec {w srcBase liftBase dstBase idx : ℕ} {s : Memory.State}
-    (hlt : srcBase + 4 * idx + 3 < s.frontier)
-    (hu_lt : liftBase + s.mem (srcBase + 4 * idx) < s.frontier)
-    (hv_lt : liftBase + s.mem (srcBase + 4 * idx + 1) < s.frontier) :
-    let e : LiftEdgesEnv := ⟨srcBase, liftBase, dstBase⟩
-    Memory.FramedTriple w s (liftEdgeRead (e, idx)) 6 ∅ fun res s' =>
-      res = ⟨s.mem (liftBase + s.mem (srcBase + 4 * idx)),
-        s.mem (liftBase + s.mem (srcBase + 4 * idx + 1)),
-        s.mem (srcBase + 4 * idx + 2), s.mem (srcBase + 4 * idx + 3)⟩ ∧ s' = s := by
-  unfold liftEdgeRead
-  framed_triple
-
 private def liftEdgeBody (d : LiftEdgesEnv × ℕ) : Memory.Prog Unit := do
   let ew ← liftEdgeRead d
   writeStride4 ((d.1.dstBase, d.2), ew)
@@ -856,9 +691,13 @@ private theorem realizes_liftEdgeLoop : Realizes .exact
     WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
   realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
     (by
-      unfold liftEdgeBody
-      realize [realizes_liftEdgeRead, realizes_writeStride4]
-      exact h)
+      unfold liftEdgeBody liftEdgeRead
+      realize [realizes_writeStride4] with hv
+      all_goals
+        simp_all only [StateTransitionSpec.clientHistory, bind_assoc,
+          StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
+          StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid]
+      all_goals fits)
     (fun _ _ => one_le_memoryCost_read_bind)
     fun _ _ _ _ _ h16 _ _ _ => h16
 
@@ -878,74 +717,13 @@ def liftEdgesProg (a : LiftEdgesArgs) : Memory.Prog ℕ := do
       a.liftBase + s.mem (a.srcBase + 4 * k + 1) < s.frontier) ∧
     a.dstBase + 4 * (a.dstOff + a.count) ≤ s.frontier
 
-private theorem liftEdgesProg_word_spec {w srcBase liftBase dstBase dstOff count : ℕ}
-    {s : Memory.State} (hwf : Memory.WellFormed w s)
-    (hsrc_lt : srcBase + 4 * count ≤ s.frontier)
-    (hdisj_e : srcBase + 4 * count ≤ dstBase + 4 * dstOff ∨
-      dstBase + 4 * (dstOff + count) ≤ srcBase)
-    (hlb : ∀ k < count, liftBase + s.mem (srcBase + 4 * k) < s.frontier ∧
-      liftBase + s.mem (srcBase + 4 * k + 1) < s.frontier)
-    (hdst_lt : dstBase + 4 * (dstOff + count) ≤ s.frontier) :
-    let S := Set.Ico (dstBase + 4 * dstOff) (dstBase + 4 * (dstOff + count))
-    Memory.FramedTriple w s (liftEdgesProg ⟨srcBase, liftBase, dstBase, dstOff, count⟩)
-      (10 * count) S fun res s' =>
-        res = dstOff + count ∧ s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-        ((∀ k < count, liftBase + s.mem (srcBase + 4 * k) ∉ S ∧
-          liftBase + s.mem (srcBase + 4 * k + 1) ∉ S) →
-          ∀ i < count, stride4At (dstBase + 4 * dstOff) i
-            ⟨s.mem (liftBase + s.mem (srcBase + 4 * i)),
-              s.mem (liftBase + s.mem (srcBase + 4 * i + 1)),
-              s.mem (srcBase + 4 * i + 2), s.mem (srcBase + 4 * i + 3)⟩ s'.mem) := by
-  let S := Set.Ico (dstBase + 4 * dstOff) (dstBase + 4 * (dstOff + count))
-  have hS_eq : Set.Ico (dstBase + 4 * dstOff) (dstBase + 4 * dstOff + 4 * count) = S := by
-    dsimp only [S]; congr 1; omega
-  have h := (stride4_loop_framed_spec (w := w) (outBase := dstBase + 4 * dstOff)
-    (env := ⟨srcBase, liftBase, dstBase + 4 * dstOff⟩) liftEdgeBody
-    (∀ j < count, liftBase + s.mem (srcBase + 4 * j) ∉ S ∧
-      liftBase + s.mem (srcBase + 4 * j + 1) ∉ S)
-    (fun i => ⟨s.mem (liftBase + s.mem (srcBase + 4 * i)),
-      s.mem (liftBase + s.mem (srcBase + 4 * i + 1)),
-      s.mem (srcBase + 4 * i + 2), s.mem (srcBase + 4 * i + 3)⟩)
-    hwf (by omega) fun k hk t htfr hwt hframe => by
-      have hsrc_mem : ∀ q < 4, t.mem (srcBase + 4 * k + q) = s.mem (srcBase + 4 * k + q) :=
-        fun q hq => hframe _ (by omega) (by region_omega)
-      have hlu_eq : t.mem (srcBase + 4 * k) = s.mem (srcBase + 4 * k) := by
-        simpa using hsrc_mem 0 (by decide)
-      have hlv_eq := hsrc_mem 1 (by decide)
-      have hu_lt : liftBase + t.mem (srcBase + 4 * k) < t.frontier := by
-        rw [hlu_eq, htfr]; exact (hlb k hk).1
-      have hv_lt : liftBase + t.mem (srcBase + 4 * k + 1) < t.frontier := by
-        rw [hlv_eq, htfr]; exact (hlb k hk).2
-      have hr := liftEdgeRead_spec (w := w) (srcBase := srcBase) (liftBase := liftBase)
-        (dstBase := dstBase + 4 * dstOff) (idx := k) (s := t) (by omega) hu_lt hv_lt
-      unfold liftEdgeBody
-      refine hr.call_eq (c₂ := 4) (Set.empty_subset _)
-        ((writeStride4_spec (w := w) (dst := dstBase + 4 * dstOff) (idx := k) hwt
-          (by fits) (by fits) (by fits) (by fits) (by omega)).mono le_rfl
-          fun () t' ⟨hfr', hwt', hstr⟩ => ⟨hfr'.trans htfr, hwt', fun hl => ?_⟩)
-      have hl0 : t.mem (liftBase + s.mem (srcBase + 4 * k)) =
-          s.mem (liftBase + s.mem (srcBase + 4 * k)) :=
-        hframe _ (by have := (hlb k hk).1; omega) (hS_eq.symm ▸ (hl k hk).1)
-      have hl1 : t.mem (liftBase + s.mem (srcBase + 4 * k + 1)) =
-          s.mem (liftBase + s.mem (srcBase + 4 * k + 1)) :=
-        hframe _ (by have := (hlb k hk).2; omega) (hS_eq.symm ▸ (hl k hk).2)
-      dsimp only [stride4At] at hstr ⊢
-      rw [hlu_eq, hlv_eq, hl0, hl1, hsrc_mem 2 (by decide), hsrc_mem 3 (by decide)] at hstr
-      exact hstr).frame_mono (fun _ hx => hS_eq ▸ hx)
-  dsimp only [liftEdgesProg]
-  exact Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) h subset_rfl
-    fun _ _ ⟨hfr, hw, hv⟩ _ => Memory.FramedTriple.pure ⟨rfl, hfr, hw, hv⟩)
-    (by omega) fun _ _ => id
-
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `liftEdgesProg`. -/
 theorem realizes_liftEdgesProg : Realizes .exact
     liftEdgesProg (WordEncoding.encode (α := LiftEdgesArgs)) (WordEncoding.encode (α := ℕ))
     liftEdgesProgSafe (fun _ _ => 0) := by
   unfold liftEdgesProg
   realize [realizes_liftEdgeLoop]
-  all_goals
-    obtain ⟨h16, _, _, _, hdst⟩ := h
-    first | exact h16 | fits [h16, hmem.frontier_fits]
+  all_goals first | exact h.1 | fits [h.1, h.2.2.2.2, hmem.frontier_fits]
 
 /-- Framed specification for `liftEdgesProg`: writes `C` with endpoints lifted through `lift`
 into `dstBase + 4 * dstOff`, modifying only
@@ -972,57 +750,34 @@ theorem liftEdgesProg_spec {w nLoc nGlob srcBase liftBase dstBase dstOff : ℕ}
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges (dstBase + 4 * dstOff)
           (C.map fun x => (⟨lift x.u, lift x.v, x.weight, x.id⟩ : IndexedEdge nGlob)) s'.mem := by
-  have hlb : ∀ k < C.length, liftBase + s.mem (srcBase + 4 * k) < s.frontier ∧
-      liftBase + s.mem (srcBase + 4 * k + 1) < s.frontier := fun k hk => by
-    obtain ⟨hu, hv⟩ := hin.endpoints_lt k hk
-    exact ⟨by omega, by omega⟩
-  have hnl : ∀ k < C.length,
-      liftBase + s.mem (srcBase + 4 * k) ∉
-        Set.Ico (dstBase + 4 * dstOff) (dstBase + 4 * (dstOff + C.length)) ∧
-      liftBase + s.mem (srcBase + 4 * k + 1) ∉
-        Set.Ico (dstBase + 4 * dstOff) (dstBase + 4 * (dstOff + C.length)) := fun k hk => by
-    obtain ⟨hu, hv, _, _⟩ := hin k hk
-    rw [hu, hv]
-    simp only [Set.mem_Ico]
-    have h1 := C[k].u.isLt
-    have h2 := C[k].v.isLt
-    rcases hdisj_l with hdl | hdr <;> exact ⟨by omega, by omega⟩
-  refine (liftEdgesProg_word_spec hwf hin_lt hdisj_e hlb hdst_lt).mono le_rfl
-    fun res s' ⟨hres, hfr, hwf', hvals⟩ => ⟨hres, hfr, hwf', fun i hi => ?_⟩
-  have hi' : i < C.length := by simpa using hi
-  obtain ⟨hu, hv, hw, hid⟩ := hin i hi'
-  obtain ⟨h0, h1, h2, h3⟩ := hvals hnl i hi'
-  simp only [List.getElem_map]
-  rw [hu, hlift C[i].u] at h0
-  rw [hv, hlift C[i].v] at h1
-  exact ⟨h0, h1, h2.trans hw, h3.trans hid⟩
+  let C' := C.map fun x => (⟨lift x.u, lift x.v, x.weight, x.id⟩ : IndexedEdge nGlob)
+  have hlen : C'.length = C.length := List.length_map ..
+  have hloop := stride4_loop_framed_spec (stepCost := 10) (outBase := dstBase + 4 * dstOff)
+    (env := ⟨srcBase, liftBase, dstBase + 4 * dstOff⟩) liftEdgeBody C' hwf (by omega)
+    fun k hk t htfr hwt hframe => by
+      obtain ⟨hu, hv, hw, hid⟩ := hin k (hlen ▸ hk)
+      have hu_lt := C[k].u.isLt
+      have hv_lt := C[k].v.isLt
+      have hu' := (hframe _ (by omega) (by region_omega)).trans hu
+      have hv' := (hframe _ (by omega) (by region_omega)).trans hv
+      unfold liftEdgeBody liftEdgeRead writeStride4
+      framed_walk [hu', hv']
+      all_goals try exact hwt.mem_fits _
+      refine ⟨htfr, ?_⟩
+      simp only [stride4At, C', List.getElem_map]
+      have := hlift C[k].u
+      have := hlift C[k].v
+      refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;>
+        exact (hframe _ (by omega) (by region_omega)).trans (by assumption)
+  rw [hlen] at hloop
+  exact hloop.call (c₂ := 0) (by region_omega) fun _ _ ⟨hfr, hwf', hes⟩ _ =>
+    .pure ⟨rfl, hfr, hwf', hes⟩
 
 /-! ### `liftHRemProg`: Gather Selected `H_rem` Edges by Original Identifier -/
 
 private def liftHRemRead (d : (ℕ × ℕ) × ℕ) : Memory.Prog Stride4Words := do
   let idx ← Memory.read (d.1.2 + 4 * d.2 + 3)
   readStride4 (d.1.1, idx)
-
-private theorem realizes_liftHRemRead : Realizes .exact
-    liftHRemRead WordEncoding.encode WordEncoding.encode
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
-  unfold liftHRemRead
-  realize [realizes_readStride4] with hv
-  all_goals
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-      Memory.step_read, Memory.valid]
-  fits
-
-private theorem liftHRemRead_spec {w hRemBase msfBase idx : ℕ} {s : Memory.State}
-    (hmsf_lt : msfBase + 4 * idx + 3 < s.frontier)
-    (hrem_lt : hRemBase + 4 * s.mem (msfBase + 4 * idx + 3) + 3 < s.frontier) :
-    let eIdx := s.mem (msfBase + 4 * idx + 3)
-    Memory.FramedTriple w s (liftHRemRead ((hRemBase, msfBase), idx)) 5 ∅ fun res s' =>
-      res = ⟨s.mem (hRemBase + 4 * eIdx), s.mem (hRemBase + 4 * eIdx + 1),
-        s.mem (hRemBase + 4 * eIdx + 2), s.mem (hRemBase + 4 * eIdx + 3)⟩ ∧ s' = s :=
-  Memory.FramedTriple.read_bind hmsf_lt (readStride4_spec hrem_lt)
 
 private def liftHRemBody (d : LiftHRemEnv × ℕ) : Memory.Prog Unit := do
   let ew ← liftHRemRead ((d.1.hRemBase, d.1.msfBase), d.2)
@@ -1033,9 +788,13 @@ private theorem realizes_liftHRemLoop : Realizes .exact
     WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
   realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
     (by
-      unfold liftHRemBody
-      realize [realizes_liftHRemRead, realizes_writeStride4]
-      exact h)
+      unfold liftHRemBody liftHRemRead
+      realize [realizes_readStride4, realizes_writeStride4] with hv
+      all_goals
+        simp_all only [StateTransitionSpec.clientHistory, bind_assoc,
+          StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
+          StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid]
+      fits)
     (fun _ _ => one_le_memoryCost_read_bind)
     fun _ _ _ _ _ h16 _ _ _ => h16
 
@@ -1052,57 +811,13 @@ def liftHRemProg (a : LiftHRemArgs) : Memory.Prog ℕ := do
     (∀ k < a.count, a.hRemBase + 4 * s.mem (a.msfBase + 4 * k + 3) + 4 ≤ s.frontier) ∧
     Fits w (s.frontier + 4 * a.count)
 
-private theorem liftHRemProg_word_spec {w hRemBase msfBase count : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s)
-    (hmsf_lt : msfBase + 4 * count ≤ s.frontier)
-    (hids_lt : ∀ k < count, hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 4 ≤ s.frontier)
-    (hfit : Fits w (s.frontier + 4 * count)) :
-    Memory.FramedTriple w s (liftHRemProg ⟨hRemBase, msfBase, count⟩) (9 * count + 1) ∅
-      fun outBase s' =>
-        outBase = s.frontier ∧ s'.frontier = s.frontier + 4 * count ∧ Memory.WellFormed w s' ∧
-        ∀ i < count,
-          let eIdx := s.mem (msfBase + 4 * i + 3)
-          stride4At outBase i ⟨s.mem (hRemBase + 4 * eIdx), s.mem (hRemBase + 4 * eIdx + 1),
-            s.mem (hRemBase + 4 * eIdx + 2), s.mem (hRemBase + 4 * eIdx + 3)⟩ s'.mem := by
-  dsimp only [liftHRemProg]
-  refine allocDirty_stride4_loop_spec (ctx := fun ob => LiftHRemEnv.mk hRemBase msfBase ob)
-    liftHRemBody
-    (fun i =>
-      let eIdx := s.mem (msfBase + 4 * i + 3)
-      ⟨s.mem (hRemBase + 4 * eIdx), s.mem (hRemBase + 4 * eIdx + 1),
-        s.mem (hRemBase + 4 * eIdx + 2), s.mem (hRemBase + 4 * eIdx + 3)⟩)
-    hwf hfit fun k hk t htfr hwt hframe => ?_
-  have hidx_eq : t.mem (msfBase + 4 * k + 3) = s.mem (msfBase + 4 * k + 3) :=
-    hframe _ (by omega)
-  have hrem_bound := hids_lt k hk
-  have hrem_mem : ∀ q < 4, t.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + q) =
-      s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + q) := fun q hq =>
-    hframe _ (by omega)
-  have hr := liftHRemRead_spec (w := w) (hRemBase := hRemBase) (msfBase := msfBase)
-    (idx := k) (s := t) (by rw [htfr]; omega) (by rw [htfr, hidx_eq]; omega)
-  let ewGoal : Stride4Words :=
-    ⟨s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3)),
-      s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 1),
-      s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 2),
-      s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 3)⟩
-  exact stride4WriteAfterRead_ft (w := w) (cRead := 5) (outBase := s.frontier) (k := k)
-    (frEnd := s.frontier + 4 * count) (adj := id) (ewGoal := ewGoal)
-    hwt htfr (by omega) hr
-    (by
-      have hrem0 : t.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3)) =
-          s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3)) := by
-        simpa using hrem_mem 0 (by decide)
-      dsimp only [id, ewGoal]
-      rw [hidx_eq, hrem0, hrem_mem 1 (by decide), hrem_mem 2 (by decide), hrem_mem 3 (by decide)])
-    (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _)
-
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `liftHRemProg`. -/
 theorem realizes_liftHRemProg : Realizes .exact
     liftHRemProg (WordEncoding.encode (α := LiftHRemArgs)) (WordEncoding.encode (α := ℕ))
     liftHRemProgSafe (fun _ _ => 0) := by
   unfold liftHRemProg
   realize [realizes_liftHRemLoop]
-  all_goals first | exact h.1 | (have h16 := h.1; have hf := h.2.2.2; fits)
+  all_goals first | exact h.1 | fits [h.1, h.2.2.2]
 
 /-- Framed specification for `liftHRemProg`: allocates `4 * H_msf.length` dirty words at
 `s.frontier` and gathers `H_rem[e.id]` for each `e ∈ H_msf`, leaving all cells below `s.frontier`
@@ -1123,20 +838,20 @@ theorem liftHRemProg_spec {w n nA hRemBase msfBase : ℕ}
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges outBase
           (H_msf.pmap (fun e he => H_rem[e.id]'(hids e he)) (fun _ he => he)) s'.mem := by
-  have hids_lt : ∀ k < H_msf.length,
-      hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 4 ≤ s.frontier := fun k hk => by
-    have hid_eq := (hmsf k hk).2.2.2
-    have hlt := hids H_msf[k] (List.getElem_mem hk)
-    omega
-  refine (liftHRemProg_word_spec hwf hmsf_lt hids_lt hfit).mono le_rfl
-    fun outBase s' ⟨hout, hfr, hwf', hvals⟩ => ⟨hout, hfr, hwf', fun i hi => ?_⟩
-  have hi_len : i < H_msf.length := by simpa using hi
-  have hid_eq := (hmsf i hi_len).2.2.2
-  have hlt := hids H_msf[i] (List.getElem_mem hi_len)
-  obtain ⟨hu, hv, hw, hid⟩ := hrem H_msf[i].id hlt
-  obtain ⟨h0, h1, h2, h3⟩ := hvals i hi_len
-  simp only [List.getElem_pmap]
-  rw [hid_eq] at h0 h1 h2 h3
-  exact ⟨h0.trans hu, h1.trans hv, h2.trans hw, h3.trans hid⟩
+  let H' := H_msf.pmap (fun e he => H_rem[e.id]'(hids e he)) (fun _ he => he)
+  have hlen : H'.length = H_msf.length := List.length_pmap ..
+  unfold liftHRemProg
+  rw [← hlen]
+  refine allocDirty_stride4_loop_spec (ctx := fun ob => LiftHRemEnv.mk hRemBase msfBase ob)
+    liftHRemBody H' hwf (hlen ▸ hfit) fun k hk t htfr hwt hframe => ?_
+  have hid_eq := (hframe _ (by omega)).trans (hmsf k (hlen ▸ hk)).2.2.2
+  have hlt := hids H_msf[k] (List.getElem_mem (hlen ▸ hk))
+  obtain ⟨hu, hv, hw, hid⟩ := hrem H_msf[k].id hlt
+  unfold liftHRemBody liftHRemRead readStride4 writeStride4
+  framed_walk [hid_eq]
+  all_goals try exact hwt.mem_fits _
+  refine ⟨htfr, ?_⟩
+  simp only [stride4At, H', List.getElem_pmap]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> exact (hframe _ (by omega)).trans (by assumption)
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.Quicksort
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.OrderStatistic
 
 /-!
@@ -107,88 +108,21 @@ open Cslib.Algorithms.WordRAM.Quicksort (memSlice length_memSlice getElem_memSli
 for every `m : ℕ`. -/
 private theorem four_mul_sum_max_le : ∀ m : ℕ,
     4 * ∑ r ∈ Finset.range m, max r (m - 1 - r) ≤ 3 * m ^ 2
-  | 0 => by simp
-  | 1 => by simp
+  | 0 | 1 => by simp
   | m + 2 => by
     have ih := four_mul_sum_max_le m
-    rw [Finset.sum_range_succ, Finset.sum_range_succ']
-    have hmid : ∑ r ∈ Finset.range m, max (r + 1) (m + 2 - 1 - (r + 1)) =
-        (∑ r ∈ Finset.range m, max r (m - 1 - r)) + m :=
-      (Finset.sum_congr rfl fun r hr => by
-        rw [Finset.mem_range] at hr; omega :
-          ∑ r ∈ Finset.range m, max (r + 1) (m + 2 - 1 - (r + 1)) =
-            ∑ r ∈ Finset.range m, (max r (m - 1 - r) + 1)).trans
-        (by rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one])
-    rw [hmid, show max 0 (m + 2 - 1 - 0) = m + 1 by omega,
-      show max (m + 1) (m + 2 - 1 - (m + 1)) = m + 1 by omega,
-      show (m + 2) ^ 2 = m ^ 2 + 4 * m + 4 by ring]
-    omega
+    rw [Finset.sum_range_succ, Finset.sum_range_succ',
+      Finset.sum_congr rfl fun r hr =>
+        show max (r + 1) (m + 2 - 1 - (r + 1)) = max r (m - 1 - r) + 1 by
+          simp only [Finset.mem_range] at hr
+          omega,
+      Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
+    have hsq : (m + 2) ^ 2 = m ^ 2 + 4 * m + 4 := by ring
+    grind
 
 /-- Linear expected-time potential `Φ(m) = 0` for `m < 2` and `80 * m` for `m ≥ 2`. -/
 private def expSubCost (m : ℕ) : ℕ :=
   if m < 2 then 0 else 80 * m
-
-private theorem expSubCost_le (m : ℕ) : expSubCost m ≤ 80 * m := by
-  unfold expSubCost
-  split_ifs <;> omega
-
-/-! ## Order-statistic characterization and word-size bound -/
-
-private theorem countP_ge_succ_of_prefix {l : List ℕ} {k : ℕ} (hk : k < l.length) {p : ℕ → Bool}
-    (h : ∀ i (hi : i < l.length), i ≤ k → p (l[i]'hi) = true) :
-    k + 1 ≤ l.countP p := by
-  have htake : (l.take (k + 1)).countP p = k + 1 := by
-    rw [List.countP_eq_length.mpr fun _ hx => by
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
-      simp only [List.length_take] at hi
-      simpa only [List.getElem_take] using h i (by omega) (by omega), List.length_take]
-    omega
-  rw [← htake]
-  exact (List.take_sublist _ _).countP_le
-
-private theorem countP_le_of_suffix {l : List ℕ} (k : ℕ) {p : ℕ → Bool}
-    (h : ∀ i (hi : i < l.length), k ≤ i → p (l[i]'hi) = false) :
-    l.countP p ≤ k := by
-  have hdrop : (l.drop k).countP p = 0 := List.countP_eq_zero.mpr fun _ hx => by
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hx
-    simp only [List.length_drop] at hj
-    simp [List.getElem_drop, h (k + j) (by omega) (by omega)]
-  have hcount := List.countP_append (p := p) (l₁ := l.take k) (l₂ := l.drop k)
-  rw [List.take_append_drop, hdrop, add_zero] at hcount
-  rw [hcount]
-  exact List.countP_le_length.trans (by simp)
-
-/-- If `xs` is a permutation of `ys` partitioned around index `k < ys.length` so that
-`xs[i] ≤ xs[k]` for `i < k` and `xs[k] ≤ xs[i]` for `k < i < xs.length`, then `xs[k]` equals the
-`k`-th sorted element `ys.mergeSort[k]` (regardless of duplicate keys). -/
-private theorem eq_mergeSort_getElem_of_perm_of_partitioned {xs ys : List ℕ} {k : ℕ}
-    (hperm : xs.Perm ys) (hk : k < ys.length)
-    (hleft : ∀ i (hi : i < k),
-      xs[i]'(by have := hperm.length_eq; omega) ≤ xs[k]'(by have := hperm.length_eq; omega))
-    (hright : ∀ i, k < i → (hi : i < xs.length) →
-      xs[k]'(by have := hperm.length_eq; omega) ≤ xs[i]'hi) :
-    xs[k]'(by rw [hperm.length_eq]; exact hk) =
-      ys.mergeSort[k]'(by rw [List.length_mergeSort]; exact hk) := by
-  have hkx : k < xs.length := hperm.length_eq ▸ hk
-  have hks : k < ys.mergeSort.length := (List.length_mergeSort ys).symm ▸ hk
-  have hstat : ys.IsOrderStatistic (· ≤ ·) k xs[k] := by
-    refine ⟨hperm.subset (List.getElem_mem hkx), ?_, ?_⟩
-    · rw [← hperm.countP_eq]
-      exact countP_le_of_suffix k fun i hi hki => decide_eq_false fun hn =>
-        hn (hki.eq_or_lt.elim (fun h => by subst h; exact le_rfl) fun h => hright i h hi)
-    · rw [← hperm.countP_eq]
-      exact countP_ge_succ_of_prefix hkx fun i _ hik => decide_eq_true <|
-        hik.eq_or_lt.elim (fun h => by subst h; exact le_rfl) (hleft i)
-  exact hstat.unique (List.isOrderStatistic_getElem_of_perm (List.mergeSort_perm ys _)
-    (List.pairwise_mergeSort' (· ≤ ·) ys) hks)
-
-/-- `logWidth 2 n ≤ w` suffices to fit every address up to `n + 2` for all `n : ℕ`. -/
-private theorem fits_add_two {n w : ℕ} (hw : logWidth 2 n ≤ w) :
-    Fits w (n + 2) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Fits.mono (w := 2) (by decide) (by simpa [logWidth] using hw)
-  · exact (fits_of_lt_pow (k := 2) (n := n)
-      (by rw [show (n + 1) ^ 2 = n * n + 2 * n + 1 by ring]; nlinarith)).mono hw
 
 /-! ## Structured WordRAM quickselect program (`r = 16`) -/
 
@@ -345,93 +279,21 @@ private structure SelectInv (w vbase n k : ℕ) (s₀ : List ℕ) (mem₀ : ℕ 
   /-- `hi` is an order cut of `[vbase, vbase + n)`. -/
   cut_hi : IsCut vbase n (x.regs hi) x.mem
 
-private theorem perm_global_of_sub {vbase n vlo vhi : ℕ} {mem₁ mem₂ : ℕ → ℕ}
-    (hlo : vbase ≤ vlo) (hhi : vhi ≤ vbase + n) (hle : vlo ≤ vhi)
+private theorem cut_preserved {vbase n vlo vhi cut : ℕ} {mem₁ mem₂ : ℕ → ℕ}
+    (hlo : vbase ≤ vlo) (hhi : vhi ≤ vbase + n) (hside : cut ≤ vlo ∨ vhi ≤ cut)
     (hperm : (memSlice vlo vhi mem₂).Perm (memSlice vlo vhi mem₁))
-    (hmod : Modifies (Finset.Ico vlo vhi) mem₁ mem₂) :
-    (memSlice vbase (vbase + n) mem₂).Perm (memSlice vbase (vbase + n) mem₁) := by
-  have hsub (a b : ℕ) (ha : ∀ x, a ≤ x → x < b → ¬(vlo ≤ x ∧ x < vhi)) :
-      memSlice a b mem₂ = memSlice a b mem₁ :=
-    memSlice_congr fun x h1 h2 => hmod x (by rw [Finset.mem_Ico]; exact ha x h1 h2)
-  rw [memSlice_append hlo (by omega) mem₂, memSlice_append hle hhi mem₂,
-    memSlice_append hlo (by omega) mem₁, memSlice_append hle hhi mem₁,
-    hsub vbase vlo (fun _ _ _ => by omega), hsub vhi (vbase + n) (fun _ _ _ => by omega)]
-  exact List.Perm.append_left _ (hperm.append_right _)
-
-private theorem cut_preserved_lo {vbase n vlo vhi : ℕ} {mem₁ mem₂ : ℕ → ℕ}
-    (hhi : vhi ≤ vbase + n)
-    (hperm : (memSlice vlo vhi mem₂).Perm (memSlice vlo vhi mem₁))
-    (hmod : Modifies (Finset.Ico vlo vhi) mem₁ mem₂)
-    (hcut : IsCut vbase n vlo mem₁) :
-    IsCut vbase n vlo mem₂ := fun a b ha1 ha2 hb1 hb2 => by
-  rw [hmod a (by rw [Finset.mem_Ico]; omega)]
-  by_cases hb_hi : b < vhi
-  · obtain ⟨b', hb'1, hb'2, heq⟩ := mem_memSlice_iff.mp <|
-      hperm.mem_iff.mp (mem_memSlice_iff.mpr ⟨b, hb1, hb_hi, rfl⟩)
-    exact heq ▸ hcut a b' ha1 ha2 hb'1 (by omega)
-  · rw [hmod b (by rw [Finset.mem_Ico]; omega)]; exact hcut a b ha1 ha2 hb1 hb2
-
-private theorem cut_preserved_hi {vbase n vlo vhi : ℕ} {mem₁ mem₂ : ℕ → ℕ}
-    (hlo : vbase ≤ vlo)
-    (hperm : (memSlice vlo vhi mem₂).Perm (memSlice vlo vhi mem₁))
-    (hmod : Modifies (Finset.Ico vlo vhi) mem₁ mem₂)
-    (hcut : IsCut vbase n vhi mem₁) :
-    IsCut vbase n vhi mem₂ := fun a b ha1 ha2 hb1 hb2 => by
-  rw [hmod b (by rw [Finset.mem_Ico]; omega)]
-  by_cases ha_lo : vlo ≤ a
-  · obtain ⟨a', ha'1, ha'2, heq⟩ := mem_memSlice_iff.mp <|
-      hperm.mem_iff.mp (mem_memSlice_iff.mpr ⟨a, ha_lo, ha2, rfl⟩)
-    exact heq ▸ hcut a' b (by omega) ha'2 hb1 hb2
-  · rw [hmod a (by rw [Finset.mem_Ico]; omega)]; exact hcut a b ha1 ha2 hb1 hb2
-
-/-- Any boundary `t` inside `[vlt, vgt]` after 3-way partitioning `[vlo, vhi)` is a global cut of
-`[vbase, vbase + n)`. -/
-private theorem cut_of_between_lt_gt {vbase n vlo vlt vgt vhi vpiv t : ℕ} {mem : ℕ → ℕ}
-    (hbnd : vlo ≤ vlt ∧ vlt ≤ t ∧ t ≤ vgt ∧ vgt ≤ vhi)
-    (hcut_lo : IsCut vbase n vlo mem)
-    (hcut_hi : IsCut vbase n vhi mem)
-    (hlt_z : ∀ a, vlo ≤ a → a < vlt → mem a < vpiv)
-    (heq_z : ∀ a, vlt ≤ a → a < vgt → mem a = vpiv)
-    (hgt_z : ∀ a, vgt ≤ a → a < vhi → vpiv < mem a) :
-    IsCut vbase n t mem := fun a b ha1 ha2 hb1 hb2 => by
-  by_cases ha_lo : a < vlo
-  · exact hcut_lo a b ha1 ha_lo (by omega) hb2
-  · by_cases hb_hi : vhi ≤ b
-    · exact hcut_hi a b ha1 (by omega) hb_hi hb2
-    · have ha_le : mem a ≤ vpiv := if h : a < vlt then (hlt_z a (by omega) h).le
-        else (heq_z a (by omega) (by omega)).le
-      have hb_ge : vpiv ≤ mem b := if h : b < vgt then (heq_z b (by omega) h).symm.le
-        else (hgt_z b (by omega) (by omega)).le
-      exact ha_le.trans hb_ge
-
-/-- Deterministic execution of `narrowRange` after 3-way partition exit (`≤ 6` steps). -/
-private theorem narrowRange_spec {w vbase n k vlo vlt vgt vhi vpiv : ℕ}
-    {s₀ : List ℕ} {mem₀ : ℕ → ℕ} {x : Data 16}
-    (hone : x.regs one = 1) (htarget : x.regs target = vbase + k)
-    (hlo : x.regs lo = vlo) (hlo1 : x.regs lo1 = vlo + 1) (hhi : x.regs hi = vhi)
-    (hlt_r : x.regs lt = vlt) (hgt_r : x.regs gt = vgt)
-    (hfit : Fits w (vbase + n))
-    (hbase_lo : vbase ≤ vlo) (hlo_t : vlo ≤ vbase + k)
-    (ht_hi : vbase + k < vhi) (hhi_end : vhi ≤ vbase + n)
-    (hlg : vlo ≤ vlt ∧ vlt < vgt ∧ vgt ≤ vhi)
-    (hperm : (memSlice vbase (vbase + n) x.mem).Perm s₀)
-    (hmod : Modifies (Finset.Ico vbase (vbase + n)) mem₀ x.mem)
-    (hcut_lo : IsCut vbase n vlo x.mem) (hcut_hi : IsCut vbase n vhi x.mem)
-    (hlt_z : ∀ a, vlo ≤ a → a < vlt → x.mem a < vpiv)
-    (heq_z : ∀ a, vlt ≤ a → a < vgt → x.mem a = vpiv)
-    (hgt_z : ∀ a, vgt ≤ a → a < vhi → vpiv < x.mem a) :
-    ∃ y t_nr, Exec w narrowRange x y t_nr ∧ t_nr ≤ 6 ∧
-      SelectInv w vbase n k s₀ mem₀ y ∧
-      (y.regs hi - y.regs lo = vlt - vlo ∨
-       y.regs hi - y.regs lo = 1 ∨
-       y.regs hi - y.regs lo = vhi - vgt) := by
-  have hcut (t : ℕ) (h₁ : vlt ≤ t) (h₂ : t ≤ vgt) : IsCut vbase n t x.mem :=
-    cut_of_between_lt_gt ⟨hlg.1, h₁, h₂, hlg.2.2⟩ hcut_lo hcut_hi hlt_z heq_z hgt_z
-  wram_exec [narrowRange, hone, htarget, hlo, hlo1, hhi, hlt_r, hgt_r]
-  all_goals
-    refine ⟨⟨?_, ?_, ?_, hfit, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
-    all_goals wram_simp [hone, htarget, hlo, hlo1, hhi, true_or, or_true]
-  all_goals first | assumption | omega | (refine hcut _ ?_ ?_ <;> omega)
+    (hmod : Modifies (Finset.Ico vlo vhi) mem₁ mem₂) (hcut : IsCut vbase n cut mem₁) :
+    IsCut vbase n cut mem₂ := fun a b ha1 ha2 hb1 hb2 => by
+  have lift {x : ℕ} (h1 : vbase ≤ x) (h2 : x < vbase + n) :
+      ∃ x', vbase ≤ x' ∧ x' < vbase + n ∧ (x < cut ↔ x' < cut) ∧ mem₂ x = mem₁ x' :=
+    if hx : vlo ≤ x ∧ x < vhi then
+      let ⟨x', _, _, heq⟩ :=
+        mem_memSlice_iff.mp (hperm.mem_iff.mp (mem_memSlice_iff.mpr ⟨x, hx.1, hx.2, rfl⟩))
+      ⟨x', by omega, by omega, by omega, heq.symm⟩
+    else ⟨x, h1, h2, Iff.rfl, hmod x (by simpa [Finset.mem_Ico] using hx)⟩
+  obtain ⟨a', _, _, _, hae⟩ := lift ha1 (by omega)
+  obtain ⟨b', _, _, _, hbe⟩ := lift (by omega) hb2
+  exact hae ▸ hbe ▸ hcut a' b' (by omega) (by omega) (by omega) (by omega)
 
 /-- Deterministic specification of `partitionAndNarrow` for a sampled pivot offset
 `off < x.regs hi - x.regs lo` when `2 ≤ x.regs hi - x.regs lo`
@@ -448,51 +310,63 @@ private theorem partitionAndNarrow_spec {w vbase n k : ℕ} {s₀ : List ℕ} {m
        y.regs hi - y.regs lo =
           (memSlice (x.regs lo) (x.regs hi) x.mem).countP (x.mem (x.regs lo + off) < ·)) ∧
       y.regs hi - y.regs lo < x.regs hi - x.regs lo := by
-  let vlo := x.regs lo; let vhi := x.regs hi
-  have hlo : x.regs Quicksort.Reg.lo = vlo := rfl
-  have hhi : x.regs Quicksort.Reg.hi = vhi := rfl
-  have hfit_end := hI.fits_end; have hhi_end := hI.hi_le_end; have hbase_lo := hI.base_le_lo
+  have ⟨_, _, _, hfit_end, hbase_lo, hlo_tgt, htgt_hi, hhi_end, _, _, _, _⟩ := hI
+  have ⟨hlo, hhi⟩ :
+      x.regs Quicksort.Reg.lo = x.regs lo ∧ x.regs Quicksort.Reg.hi = x.regs hi := ⟨rfl, rfl⟩
   wram_exec [partitionAndNarrow, Quicksort.partInit, hlo, hhi, htmp]
   refine WP.Exact.name fun p₀ hp₀ => ?_
-  have hp₀_inv : Quicksort.PartInv w vlo vhi (x.mem (vlo + off)) p₀.mem p₀ := by
+  have hp₀_inv :
+      Quicksort.PartInv w (x.regs lo) (x.regs hi) (x.mem (x.regs lo + off)) p₀.mem p₀ := by
     subst hp₀
     refine ⟨?_, ?_, ?_, ?_, hfit_end.of_le hhi_end, ?_, ?_, ?_, ?_, .refl _, .refl _ _, ?_, ?_, ?_⟩
     all_goals wram_simp [hI.one_eq, hlo, hhi]
     all_goals omega
   obtain ⟨y_p, ⟨t_loop, ht_loop, e_loop⟩, hIp, hcg_eq⟩ := Quicksort.partLoop_spec hp₀_inv
     (by wram_simp [hp₀]) (by wram_simp [hp₀]) (by wram_simp [hp₀])
-  rw [show p₀.mem = x.mem by subst hp₀; rfl] at hIp
+  rw [show p₀.mem = x.mem by wram_simp [hp₀]] at hIp
   refine WP.Exact.of_exec e_loop ?_
-  have heq_gt : ∀ a, y_p.regs lt ≤ a → a < y_p.regs gt → y_p.mem a = x.mem (vlo + off) :=
-    fun a h1 h2 => hIp.eq_zone a h1 (hcg_eq ▸ h2)
-  obtain ⟨hlt_gt, hcnt_lt, hcnt_gt⟩ := partition_counts_and_lt
+  have heq_gt a (h1 : y_p.regs lt ≤ a) (h2 : a < y_p.regs gt) := hIp.eq_zone a h1 (hcg_eq ▸ h2)
+  obtain ⟨(hlt_gt : y_p.regs lt < y_p.regs gt), hcnt_lt, hcnt_gt⟩ := partition_counts_and_lt
     ⟨hIp.lo_le_lt, hIp.lt_le_cur.trans_eq hcg_eq, hIp.gt_le_hi⟩ hIp.perm hIp.lt_zone heq_gt
-    hIp.gt_zone (mem_memSlice_iff.mpr ⟨vlo + off, by omega, by omega, rfl⟩)
-  have hmod_yp : Modifies (Finset.Ico vbase (vbase + n)) mem₀ y_p.mem := fun a ha => by
-    rw [Finset.mem_Ico] at ha
-    exact (hIp.modifies a (by rw [Finset.mem_Ico]; omega)).trans
-      (hI.modifies a (by rw [Finset.mem_Ico]; exact ha))
-  refine WP.Exact.mono (narrowRange_spec hIp.one_eq
-    ((e_loop.regs_eq (by decide)).trans (by wram_simp [hp₀, hI.target_eq]))
-    hIp.lo_eq ((e_loop.regs_eq (by decide)).trans (by wram_simp [hp₀, hI.lo1_eq]; rfl))
-    hIp.hi_eq rfl rfl hfit_end hbase_lo hI.lo_le_target hI.target_lt_hi hhi_end
-    ⟨hIp.lo_le_lt, hlt_gt, hIp.gt_le_hi⟩
-    ((perm_global_of_sub hbase_lo hhi_end (by omega) hIp.perm hIp.modifies).trans hI.perm) hmod_yp
-    (cut_preserved_lo hhi_end hIp.perm hIp.modifies hI.cut_lo)
-    (cut_preserved_hi hbase_lo hIp.perm hIp.modifies hI.cut_hi)
-    hIp.lt_zone heq_gt hIp.gt_zone) ?_
-  rintro y t_nr ⟨ht_nr, hIy, hcases⟩
-  have h1 : vlo ≤ y_p.regs lt := hIp.lo_le_lt; have h2 : y_p.regs gt ≤ vhi := hIp.gt_le_hi
-  have hlt_gt' : y_p.regs lt < y_p.regs gt := hlt_gt
-  have hcl : y_p.regs lt - vlo = _ := hcnt_lt; have hcg : vhi - y_p.regs gt = _ := hcnt_gt
-  refine ⟨by omega, hIy, by rwa [← hcl, ← hcg], by rcases hcases with h | h | h <;> omega⟩
+    hIp.gt_zone (mem_memSlice_iff.mpr ⟨x.regs lo + off, by omega, by omega, rfl⟩)
+  have hperm_yp : (memSlice vbase (vbase + n) y_p.mem).Perm s₀ := by
+    have hmod (z : ℕ) (hz : z < x.regs lo ∨ x.regs hi ≤ z) :=
+      hIp.modifies z (by simp only [Finset.mem_Ico]; omega)
+    have hsplit (m : ℕ → ℕ) := (memSlice_append hbase_lo (by omega) m).trans <|
+      congrArg (_ ++ ·) (memSlice_append (a := x.regs lo) (b := x.regs hi) (by omega) hhi_end m)
+    rw [hsplit y_p.mem, memSlice_congr (a := vbase) fun z _ h => hmod z (.inl h),
+      memSlice_congr (b := vbase + n) fun z h _ => hmod z (.inr h)]
+    exact (List.Perm.append_left _ (hIp.perm.append_right _)).trans (hsplit x.mem ▸ hI.perm)
+  have hcut_lo := cut_preserved hbase_lo hhi_end (.inl le_rfl) hIp.perm hIp.modifies hI.cut_lo
+  have hcut_hi := cut_preserved hbase_lo hhi_end (.inr le_rfl) hIp.perm hIp.modifies hI.cut_hi
+  have hlt_lo : x.regs lo ≤ y_p.regs lt := hIp.lo_le_lt
+  have hgt_hi : y_p.regs gt ≤ x.regs hi := hIp.gt_le_hi
+  have hcut (t : ℕ) (h₁ : y_p.regs lt ≤ t) (h₂ : t ≤ y_p.regs gt) : IsCut vbase n t y_p.mem :=
+    fun a b ha1 ha2 hb1 hb2 =>
+      if ha : a < x.regs lo then hcut_lo a b ha1 ha (by omega) hb2
+      else if hb : x.regs hi ≤ b then hcut_hi a b ha1 (by omega) hb hb2
+      else (if h : a < y_p.regs lt then (hIp.lt_zone a (by omega) h).le
+        else (heq_gt a (by omega) (by omega)).le).trans
+          (if h : b < y_p.regs gt then (heq_gt b (by omega) h).symm.le
+           else (hIp.gt_zone b (show y_p.regs gt ≤ b by omega) (by omega)).le)
+  have htgt : y_p.regs target = vbase + k :=
+    (e_loop.regs_eq (by decide)).trans (by wram_simp [hp₀, hI.target_eq])
+  have hlo1 : y_p.regs lo1 = x.regs lo + 1 :=
+    (e_loop.regs_eq (by decide)).trans (by wram_simp [hp₀, hI.lo1_eq])
+  wram_exec [narrowRange, hIp.one_eq, htgt, hIp.lo_eq, hlo1, hIp.hi_eq]
+  all_goals
+    refine ⟨⟨?_, ?_, ?_, hfit_end, ?_, ?_, ?_, ?_, hperm_yp, fun a ha =>
+      (hIp.modifies a fun h => ha (Finset.Ico_subset_Ico hbase_lo hhi_end h)).trans
+        (hI.modifies a ha), ?_, ?_⟩, ?_, ?_⟩
+    all_goals wram_simp [hIp.one_eq, htgt, hIp.lo_eq, hlo1, hIp.hi_eq, hlo, hhi,
+      ← hcnt_lt, ← hcnt_gt, true_or, or_true]
+  all_goals first | assumption | (refine hcut _ ?_ ?_ <;> omega) | omega
 
 /-- The loop condition `lo1 < hi` of `selectStep` leaves a window of at least two elements. -/
 private theorem two_le_hi_sub_lo {w vbase n k : ℕ} {s₀ : List ℕ} {mem₀ : ℕ → ℕ} {x : Data 16}
     (hI : SelectInv w vbase n k s₀ mem₀ x) (hc : (Cond.lt lo1 hi).Holds x) :
     2 ≤ x.regs hi - x.regs lo := by
-  have hlt : x.regs lo1 < x.regs hi := by simpa only [Cond.holds_lt] using hc
-  rw [hI.lo1_eq] at hlt; omega
+  simp only [Cond.holds_lt, hI.lo1_eq] at hc; omega
 
 /-- Execute `samplePivot` to sample a uniform offset `off : Fin (hi - lo - 1 + 1)` into `tmp`. -/
 private theorem samplePivot_spec {w : ℕ} {x : Data 16} (hlo1 : x.regs lo1 = x.regs lo + 1)
@@ -501,23 +375,18 @@ private theorem samplePivot_spec {w : ℕ} {x : Data 16} (hlo1 : x.regs lo1 = x.
       ((fun off : Fin (x.regs hi - x.regs lo - 1 + 1) => (x.set tmp off.val, 2)) <$>
         ProbComp.unifFin (x.regs hi - x.regs lo - 1)) := by
   let s₁ := x.set tmp (x.regs hi - x.regs lo - 1)
-  have hsub : x.regs hi - (x.regs lo + 1) = x.regs hi - x.regs lo - 1 := by omega
   have esub : Exec w (.op (.bin .sub tmp hi lo1)) x s₁ 1 := by
-    simpa only [s₁, hlo1, BinOp.eval, hsub] using
+    simpa only [s₁, hlo1, BinOp.eval,
+      show x.regs hi - (x.regs lo + 1) = x.regs hi - x.regs lo - 1 by omega] using
       Exec.bin (w := w) (f := .sub) (d := tmp) (i := hi) (j := lo1) (x := x)
         (hfit.of_le (by simp only [hlo1, BinOp.eval]; omega))
-  have hs₁_tmp : s₁.regs tmp = x.regs hi - x.regs lo - 1 := by simp [s₁]
   have erand : ExecRand (B := .standard) w (.rand tmp tmp) s₁
       (ProbComp.unifFin (x.regs hi - x.regs lo - 1) >>= fun off => pure (s₁.set tmp off.val, 1)) :=
-    hs₁_tmp ▸ ExecRand.rand (hfit.of_le (by rw [hs₁_tmp]; omega))
-  have heq : (fun z : Data 16 × ℕ => (z.1, 1 + z.2)) <$>
-      (ProbComp.unifFin (x.regs hi - x.regs lo - 1) >>= fun off => pure (s₁.set tmp off.val, 1)) =
-      (fun off : Fin (x.regs hi - x.regs lo - 1 + 1) => (x.set tmp off.val, 2)) <$>
-        ProbComp.unifFin (x.regs hi - x.regs lo - 1) := by
-    simp only [← bind_pure_comp, bind_assoc, pure_bind]
-    refine congrArg (ProbComp.unifFin _ >>= ·) (funext fun off => ?_)
-    exact congrArg pure (Prod.ext (Data.ext (by simp [s₁, Function.update_idem]) rfl) rfl)
-  simpa only [samplePivot, heq] using esub.seqRand erand
+    (Data.set_regs_self x tmp (x.regs hi - x.regs lo - 1)) ▸
+      ExecRand.rand (hfit.of_le (by simp only [s₁, Data.set_regs_self]; omega))
+  simpa only [samplePivot, ← bind_pure_comp, bind_assoc, pure_bind,
+    show ∀ off : Fin (x.regs hi - x.regs lo - 1 + 1), s₁.set tmp off.val = x.set tmp off.val from
+      fun off => Data.ext (by simp [s₁, Function.update_idem]) rfl] using esub.seqRand erand
 
 /-- Randomized specification of `selectStep` when `lo1 < hi` holds (`2 ≤ hi - lo`). -/
 private theorem selectStep_spec {w vbase n k : ℕ} {s₀ : List ℕ} {mem₀ : ℕ → ℕ} {x : Data 16}
@@ -531,30 +400,21 @@ private theorem selectStep_spec {w vbase n k : ℕ} {s₀ : List ℕ} {mem₀ : 
         SelectInv w vbase n k s₀ mem₀ (y off) ∧
         (let u := memSlice (x.regs lo) (x.regs hi) x.mem
          let pivVal := u[off.val]'(by
-           rw [length_memSlice]; have := two_le_hi_sub_lo hI hc; have := off.isLt; omega)
+           simp only [u, length_memSlice]
+           grind [two_le_hi_sub_lo hI hc, off.isLt])
          ((y off).regs hi - (y off).regs lo = u.countP (· < pivVal) ∨
           (y off).regs hi - (y off).regs lo = 1 ∨
           (y off).regs hi - (y off).regs lo = u.countP (pivVal < ·))) ∧
         (y off).regs hi - (y off).regs lo < x.regs hi - x.regs lo := by
   have hm2 := two_le_hi_sub_lo hI hc
-  have hpn_all (off : Fin (x.regs hi - x.regs lo - 1 + 1)) := by
-    have hI_off : SelectInv w vbase n k s₀ mem₀ (x.set tmp off.val) := by
-      refine ⟨?_, ?_, ?_, hI.fits_end, ?_, ?_, ?_, ?_, hI.perm, hI.modifies, ?_, ?_⟩
-      all_goals wram_simp [hI.one_eq, hI.target_eq, hI.lo1_eq, hI.base_le_lo, hI.lo_le_target,
-        hI.target_lt_hi, hI.hi_le_end, hI.cut_lo, hI.cut_hi]
-    exact partitionAndNarrow_spec hI_off (off := off.val) (by wram_simp; exact hm2)
-      (by wram_simp; have := off.isLt; omega) (by wram_simp)
-  choose y t hspec using hpn_all
+  choose y t hspec using fun off : Fin (x.regs hi - x.regs lo - 1 + 1) =>
+    partitionAndNarrow_spec (by struct_frame hI : SelectInv w vbase n k s₀ mem₀ (x.set tmp off.val))
+      (off := off.val) (by simpa using hm2) (by wram_simp; grind [off.isLt]) (by wram_simp)
   refine ⟨y, t, execRand_seq_det_map (samplePivot_spec hI.lo1_eq
     (hI.fits_end.of_le hI.hi_le_end)) fun off => (hspec off).1, fun off => ?_⟩
-  obtain ⟨-, ht_le, hIy, hcases, hlt⟩ := hspec off
-  have hhi_s : (x.set tmp off.val).regs hi = x.regs hi := by wram_simp
-  have hlo_s : (x.set tmp off.val).regs lo = x.regs lo := by wram_simp
-  rw [hhi_s, hlo_s] at ht_le hcases hlt
-  rw [Data.set_mem] at hcases
-  refine ⟨ht_le, hIy, ?_, hlt⟩
-  simpa only [getElem_memSlice (by have := off.isLt; omega : off.val < x.regs hi - x.regs lo)]
-    using hcases
+  simpa only [Data.set_regs_of_ne (by decide : hi ≠ tmp),
+    Data.set_regs_of_ne (by decide : lo ≠ tmp), Data.set_mem,
+    getElem_memSlice (by grind [off.isLt] : off.val < x.regs hi - x.regs lo)] using (hspec off).2
 
 /-- Quadratic worst-case potential `0` for `m < 2` and `10 * m ^ 2` for `m ≥ 2`. -/
 private def stepPotential (x : Data 16) : ℕ :=
@@ -577,31 +437,15 @@ private theorem selectStep_worstCase {w vbase n k : ℕ} {s₀ : List ℕ} {mem�
         R_b + callPotential y ≤ callPotential x) T_b R_b := by
   have hm2 := two_le_hi_sub_lo hI hc
   obtain ⟨y, t, hexec, hspec⟩ := selectStep_spec hI hc
-  let m := x.regs hi - x.regs lo
+  set m := x.regs hi - x.regs lo
   refine ⟨11 * m + 15, 1, ⟨_, hexec,
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin (m - 1)),
     fun z hz => ?_⟩⟩
   obtain ⟨off, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
   obtain ⟨ht_le, hIy, -, hm_lt⟩ := hspec off
-  have hstep : 11 * m + 15 + 2 + stepPotential (y off) ≤ stepPotential x := by
-    change 11 * m + 15 + 2 + stepPotential (y off) ≤ if m < 2 then 0 else 10 * m ^ 2
-    simp only [show ¬m < 2 by omega, ↓reduceIte]
-    dsimp only [stepPotential]
-    split_ifs with hlt
-    · nlinarith
-    · have : ((y off).regs hi - (y off).regs lo) ^ 2 ≤ (m - 1) ^ 2 :=
-        Nat.pow_le_pow_left (by omega) 2
-      obtain ⟨d, hd⟩ : ∃ d, m = d + 3 := ⟨m - 3, by omega⟩
-      rw [hd] at this ⊢; nlinarith
-  exact ⟨⟨hIy, hstep, by simp only [callPotential]; omega⟩, by dsimp only; omega⟩
-
-private theorem sum_expCost_pivot_le (u : List ℕ) :
-    u.length * (20 * u.length) + 80 * ∑ off : Fin u.length,
-      max (u.countP (· < u[off.val])) (u.countP (u[off.val] < ·)) ≤
-      80 * u.length * u.length := by
-  have hpiv := sum_countP_pivot_le max (fun ha hb => max_le_max ha hb) u
-  have hfour := four_mul_sum_max_le u.length
-  nlinarith
+  refine ⟨⟨hIy, ?_, by simp only [callPotential]; omega⟩, by dsimp only; omega⟩
+  dsimp only [stepPotential]
+  split_ifs <;> zify <;> nlinarith
 
 private theorem selectStep_drift {w vbase n k : ℕ} {s₀ : List ℕ} {mem₀ : ℕ → ℕ} {x : Data 16}
     (hI : SelectInv w vbase n k s₀ mem₀ x) (hc : (Cond.lt lo1 hi).Holds x) :
@@ -616,38 +460,28 @@ private theorem selectStep_drift {w vbase n k : ℕ} {s₀ : List ℕ} {mem₀ :
   have hlen_u : u.length = m := length_memSlice _ _ _
   refine ⟨_, hexec, fun z hz => ?_, ?_⟩
   · obtain ⟨off, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-    obtain ⟨-, hIy, -, hm_lt⟩ := hspec off
-    exact ⟨hIy, by simp only [callPotential]; omega⟩
-  · rw [ProbComp.expect_map, ProbComp.expect_unifFin, expPotential]
+    exact ⟨(hspec off).2.1, by simp only [callPotential]; grind [(hspec off).2.2.2]⟩
+  · rw [ProbComp.expect_map, ProbComp.expect_unifFin]
+    refine ENNReal.div_le_of_le_mul ?_
+    dsimp only [expPotential]
+    norm_cast
     let pivMax (off : Fin (m - 1 + 1)) : ℕ :=
-      max (u.countP (· < u[off.val]'(by rw [hlen_u]; have := off.isLt; omega)))
-          (u.countP (u[off.val]'(by rw [hlen_u]; have := off.isLt; omega) < ·))
+      let p := u[off.val]'(by simp only [hlen_u]; grind [off.isLt])
+      max (u.countP (· < p)) (u.countP (p < ·))
+    refine (Finset.sum_le_sum fun off _ => (by
+      obtain ⟨ht_le, -, hcases, -⟩ := hspec off
+      rcases hcases with h | h | h <;> rw [h] <;>
+        simp only [expSubCost, pivMax, u] <;> split_ifs <;> omega :
+      2 + t off + 2 + expSubCost ((y off).regs hi - (y off).regs lo) ≤
+        20 * m + 80 * pivMax off)).trans ?_
+    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin, smul_eq_mul, ← Finset.mul_sum]
     have hm_eq : m - 1 + 1 = u.length := by omega
-    have hsum : ∑ off : Fin (m - 1 + 1),
-        (2 + t off + 2 + expSubCost ((y off).regs hi - (y off).regs lo)) ≤ expSubCost m * m :=
-      calc _ ≤ ∑ off : Fin (m - 1 + 1), (20 * m + 80 * pivMax off) :=
-            Finset.sum_le_sum fun off _ => by
-              obtain ⟨ht_le, -, hcases, -⟩ := hspec off
-              rcases hcases with h | h | h <;> rw [h] <;>
-                simp only [expSubCost, pivMax, u] <;> split_ifs <;> omega
-        _ = (m - 1 + 1) * (20 * m) + 80 * ∑ off, pivMax off := by
-            simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-              Fintype.card_fin, smul_eq_mul, Finset.mul_sum]
-        _ ≤ 80 * m * m := by
-            rw [Fintype.sum_equiv (finCongr hm_eq) pivMax
-              (fun off => max (u.countP (· < u[off.val])) (u.countP (u[off.val] < ·)))
-              fun _ => rfl]
-            simpa only [hm_eq, hlen_u] using sum_expCost_pivot_le u
-        _ = expSubCost m * m := by simp only [expSubCost, show ¬m < 2 by omega, ↓reduceIte]
-    calc _ ≤ ((expSubCost m * m : ℕ) : ℝ≥0∞) / m := by
-          have : ∑ off : Fin (m - 1 + 1), (((2 + t off : ℕ) : ℝ≥0∞) + 2 + expPotential (y off)) =
-              ((∑ off : Fin (m - 1 + 1), (2 + t off + 2 +
-                expSubCost ((y off).regs hi - (y off).regs lo)) : ℕ) : ℝ≥0∞) := by
-            unfold expPotential; push_cast; rfl
-          dsimp only; rw [this, show ((m - 1 : ℕ) : ℝ≥0∞) + 1 = m by norm_cast; omega]; gcongr
-      _ = expSubCost m := by
-          rw [Nat.cast_mul]; exact ENNReal.mul_div_cancel_right (by positivity)
-            (ENNReal.natCast_ne_top m)
+    rw [Fintype.sum_equiv (finCongr hm_eq) pivMax
+      (fun off => max (u.countP (· < u[off.val])) (u.countP (u[off.val] < ·))) fun _ => rfl,
+      show expSubCost m = 80 * m by simp only [expSubCost, show ¬m < 2 by omega, ↓reduceIte]]
+    nlinarith [sum_countP_pivot_le max (fun ha hb => max_le_max ha hb) u,
+      four_mul_sum_max_le u.length]
 
 /-- Deterministic `5`-step execution of `selectSetup`. -/
 private theorem selectSetup_spec {w : ℕ} {x : Data 16}
@@ -673,21 +507,28 @@ private theorem SelectInv.exit_post {w vbase n k : ℕ} {s₀ : List ℕ} {mem�
     (∀ i < k, y.mem (vbase + i) ≤ y.mem (vbase + k)) ∧
     (∀ i, k < i → i < n → y.mem (vbase + k) ≤ y.mem (vbase + i)) := by
   have hnlt : ¬(y.regs lo + 1 < y.regs hi) := by simpa only [Cond.holds_lt, hIy.lo1_eq] using hnc
-  have := hIy.lo_le_target; have := hIy.target_lt_hi
-  have hlo_eq : y.regs lo = vbase + k := by omega
-  have hhi_eq : y.regs hi = vbase + k + 1 := by omega
-  have hleft : ∀ i < k, y.mem (vbase + i) ≤ y.mem (vbase + k) := fun i hik =>
-    hIy.cut_lo (vbase + i) (vbase + k) (by omega) (by omega) (by omega) (by omega)
-  have hright : ∀ i, k < i → i < n → y.mem (vbase + k) ≤ y.mem (vbase + i) := fun i hki hin =>
-    hIy.cut_hi (vbase + k) (vbase + i) (by omega) (by omega) (by omega) (by omega)
-  refine ⟨?_, hleft, hright⟩
-  rw [← getElem_memSlice (a := vbase) (b := vbase + n) (mem := y.mem) (i := k) (by omega)]
-  exact eq_mergeSort_getElem_of_perm_of_partitioned hIy.perm (by omega)
-    (fun i hik => by
-      rw [getElem_memSlice (by omega), getElem_memSlice (by omega)]; exact hleft i hik)
-    (fun i hki hi_len => by
-      rw [length_memSlice] at hi_len
-      rw [getElem_memSlice (by omega), getElem_memSlice hi_len]; exact hright i hki (by omega))
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _⟩ := hIy
+  have hstat : s₀.IsOrderStatistic (· ≤ ·) k (y.mem (vbase + k)) := by
+    refine ⟨hIy.perm.subset (mem_memSlice_iff.mpr ⟨vbase + k, by omega, by omega, rfl⟩), ?_, ?_⟩
+    · rw [← hIy.perm.countP_eq, memSlice_append (by omega : vbase ≤ vbase + k) (by omega),
+        List.countP_append,
+        List.countP_eq_zero (l := memSlice (vbase + k) (vbase + n) y.mem).mpr fun _ hx => ?_,
+        add_zero]
+      · exact List.countP_le_length.trans (by simp)
+      · obtain ⟨j, h1, h2, rfl⟩ := mem_memSlice_iff.mp hx
+        simpa using (eq_or_lt_of_le h1).elim (· ▸ le_rfl) fun h =>
+          hIy.cut_hi (vbase + k) j (by omega) (by omega) (by omega) h2
+    · rw [← hIy.perm.countP_eq, memSlice_append (by omega : vbase ≤ vbase + k + 1) (by omega),
+        List.countP_append, List.countP_eq_length.mpr fun _ hx => ?_, length_memSlice]
+      · omega
+      · obtain ⟨j, h1, h2, rfl⟩ := mem_memSlice_iff.mp hx
+        exact decide_eq_true <|
+          (eq_or_lt_of_le (show j ≤ vbase + k by omega)).elim (· ▸ le_rfl) fun h =>
+            hIy.cut_lo j (vbase + k) h1 (by omega) (by omega) (by omega)
+  exact ⟨hstat.unique (List.isOrderStatistic_getElem_of_perm (List.mergeSort_perm s₀ _)
+      (List.pairwise_mergeSort' (· ≤ ·) s₀) (by simpa [hs₀_len] using hk)),
+    fun i hik => hIy.cut_lo (vbase + i) (vbase + k) (by omega) (by omega) (by omega) (by omega),
+    fun i hki hin => hIy.cut_hi (vbase + k) (vbase + i) (by omega) (by omega) (by omega) (by omega)⟩
 
 /-- **Specification of `selectSlice` on an arbitrary slice `[vbase, vbase + n)`.**
 When `k = x.regs rk < x.regs len = n`, `Fits w (x.regs base + x.regs len)`, and every slice entry
@@ -716,45 +557,37 @@ theorem selectSlice_spec {w : ℕ} {x : Data 16}
         (∀ i < n, Fits w (y.mem (vbase + i))))
       (10 * n ^ 2 + 8) (n - 1) ∧
     expectedCodeTime w selectSlice x ≤ ((80 * n + 8 : ℕ) : ℝ≥0∞) := by
-  dsimp only
-  let vbase := x.regs base; let n := x.regs len; let k := x.regs rk
-  let s₀ := memSlice vbase (vbase + n) x.mem
+  intro vbase n k s₀
   obtain ⟨x_init, e_setup, _, hx_lo, hx_hi, hI_init⟩ := selectSetup_spec hk hfit
-  have hstep_init : stepPotential x_init ≤ 10 * n ^ 2 := by
-    simp only [stepPotential, hx_hi, hx_lo, Nat.add_sub_cancel_left]; split_ifs <;> nlinarith
   have hloop_wc := (ExecRandWithin.loop_potential (SelectInv w vbase n k s₀ x.mem) stepPotential
     callPotential (fun _ hs hc => selectStep_worstCase hs hc) hI_init).mono (fun _ h => h)
-    (by omega : stepPotential x_init + 2 ≤ 10 * n ^ 2 + 2)
-    (show callPotential x_init ≤ n - 1 by
-      simp only [callPotential, hx_hi, hx_lo, Nat.add_sub_cancel_left]; exact le_rfl)
-  refine ⟨((e_setup.within.execRandWithin rfl).seq fun _ hy => by
-      subst hy
-      exact hloop_wc.seq fun y ⟨hIy, hnc⟩ => by
+    (show stepPotential x_init + 2 ≤ 10 * n ^ 2 + 2 by
+      simp only [stepPotential, hx_hi, hx_lo, Nat.add_sub_cancel_left]
+      split_ifs <;> nlinarith)
+    (show callPotential x_init ≤ n - 1 by simp [callPotential, hx_hi, hx_lo, n])
+  refine ⟨((e_setup.within.execRandWithin rfl).seq (fun
+      | _, rfl => hloop_wc.seq fun y ⟨hIy, hnc⟩ => by
         obtain ⟨hval, hleft, hright⟩ := hIy.exit_post hnc (by simp [s₀]) hk
-        have hy_fit : ∀ i < n, Fits w (y.mem (vbase + i)) := fun i hi => by
-          obtain ⟨a, ha1, ha2, ha⟩ := mem_memSlice_iff.mp <|
-            hIy.perm.subset (mem_memSlice_iff.mpr ⟨vbase + i, by omega, by omega, rfl⟩)
-          have hfa := hslice_fit (a - vbase) (by omega)
-          rwa [Nat.add_sub_cancel' ha1, ha] at hfa
         exact (ExecWithin.load (w := w) (d := ans) (a := target) (x := y)).execRandWithin
-          ⟨by wram_simp [hIy.target_eq, hval]; rfl,
-            hIy.perm, hval, hleft, hright, hIy.modifies, hy_fit⟩).mono
-    (fun _ h => h) (by dsimp [n]; omega) (by dsimp [n]; omega), ?_⟩
+          ⟨by simpa [hIy.target_eq] using hval, hIy.perm, hval, hleft, hright, hIy.modifies,
+            fun i hi => by
+              obtain ⟨a, ha1, _, ha⟩ := mem_memSlice_iff.mp <|
+                hIy.perm.subset (mem_memSlice_iff.mpr ⟨vbase + i, by omega, by omega, rfl⟩)
+              simpa [vbase, Nat.add_sub_cancel' ha1, ha] using
+                hslice_fit (a - vbase) (by omega)⟩)).mono
+    (fun _ h => h) (by omega) (by omega), ?_⟩
   obtain ⟨⟨m_loop, hm_loop⟩, hloop_exp⟩ := expectedCodeTime_loop_le_of_drift
     (SelectInv w vbase n k s₀ x.mem) callPotential expPotential hI_init
     fun _ hs hc => selectStep_drift hs hc
   have hexp_init : expPotential x_init ≤ (80 * n : ℕ) := by
     simp only [expPotential, hx_hi, hx_lo, Nat.add_sub_cancel_left]
-    exact_mod_cast expSubCost_le n
-  rw [selectSlice, expectedCodeTime_seq_of_exec e_setup, expectedCodeTime_seq hm_loop]
-  have hload_exp : ProbComp.expect m_loop
-      (fun z => expectedCodeTime (B := .standard) w (.op (.load ans target)) z.1) = 1 := by
-    rw [← ProbComp.expect_const m_loop 1]
-    exact ProbComp.expect_congr_on_support fun _ _ => expectedCodeTime_op rfl
-  rw [hload_exp]
-  calc ((5 : ℕ) : ℝ≥0∞) + (expectedCodeTime w _ x_init + 1)
-      ≤ ((5 : ℕ) : ℝ≥0∞) + ((80 * n : ℕ) + 2 + 1) := by gcongr; exact hloop_exp.trans (by gcongr)
-    _ = ((80 * n + 8 : ℕ) : ℝ≥0∞) := by push_cast; ring
+    exact_mod_cast (show expSubCost n ≤ 80 * n by grind [expSubCost])
+  rw [selectSlice, expectedCodeTime_seq_of_exec e_setup, expectedCodeTime_seq hm_loop,
+    ProbComp.expect_congr_on_support fun _ _ => expectedCodeTime_op rfl, ProbComp.expect_const]
+  refine (add_le_add_right
+    (add_le_add_left (hloop_exp.trans (add_le_add_left hexp_init 2)) 1) _).trans_eq ?_
+  push_cast
+  ring
 
 /-! ## Top-level `program` specifications on `State.init (k :: input)` -/
 
@@ -766,11 +599,9 @@ theorem loadHeader_spec {w k : ℕ} {input : List ℕ} (hfit : InputFits w (k ::
       x_hdr.regs one = 1 ∧
       x_hdr.regs rk = k ∧
       x_hdr.regs len = input.length := by
-  have hfit_len1 : Fits w (input.length + 1) := by
-    simpa only [List.length_cons] using hfit.1
-  wram_exec [loadHeader,
-    Data.init_regs, Data.init_mem_zero, Data.init_mem_succ, List.getD_cons_zero,
-    List.length_cons]
+  have hfit_len1 : Fits w (input.length + 1) := by simpa only [List.length_cons] using hfit.1
+  wram_exec [loadHeader, Data.init_regs, Data.init_mem_zero, Data.init_mem_succ,
+    List.getD_cons_zero, List.length_cons]
   wram_simp
 
 /-- Structured `7`-step execution of `code` when `input.length ≤ k`. -/
@@ -807,12 +638,13 @@ theorem quickselect_out_of_range {w k : ℕ} {input : List ℕ}
     simpa only [program, State.init, hy_ans] using
       e_code.runRand_program ans (T := worstCaseTime input.length)
         (by simp only [worstCaseTime]; omega)
-  refine ⟨hexecutes, fun cfg hcfg => ?_, by rw [RandCallsBounded, hrun]; exact .pure _ 0,
-    fun cfg hcfg => ?_, by simpa only [Nat.cast_ofNat] using hexecutes.expectedTime_eq⟩
-  · rw [hrun] at hcfg; cases OracleComp.eq_of_mem_supportWith_pure hcfg; exact ⟨0, y_out, rfl⟩
-  · have hbnd := runRand_bounded_init hfit hcfg
-    rw [hrun] at hcfg; cases OracleComp.eq_of_mem_supportWith_pure hcfg
-    exact ⟨y_out, rfl, hbnd.2, hmem_out⟩
+  refine ⟨hexecutes,
+    fun cfg hcfg => (OracleComp.eq_of_mem_supportWith_pure (hrun ▸ hcfg)).symm ▸ ⟨0, y_out, rfl⟩,
+    by simpa only [RandCallsBounded, hrun] using OracleComp.IsCostBounded.pure _ 0,
+    fun cfg hcfg => ⟨y_out, OracleComp.eq_of_mem_supportWith_pure (hrun ▸ hcfg),
+      (OracleComp.eq_of_mem_supportWith_pure (hrun ▸ hcfg) ▸ runRand_bounded_init hfit hcfg).2,
+      hmem_out⟩,
+    by simpa only [Nat.cast_ofNat] using hexecutes.expectedTime_eq⟩
 
 /-- Structured `ExecRandWithin` and linear `expectedCodeTime` specification for `code` when
 `k < input.length`. -/
@@ -831,51 +663,44 @@ theorem code_spec {w k : ℕ} {input : List ℕ}
       (10 * input.length ^ 2 + 14) (input.length - 1) ∧
     expectedCodeTime w code (Data.init (k :: input)) ≤
       ((80 * input.length + 14 : ℕ) : ℝ≥0∞) := by
-  let n := input.length
-  have hfit_end : Fits w (2 + n) := Nat.add_comm 2 n ▸ fits_add_two hw
+  have hfit_end : Fits w (2 + input.length) :=
+    (fits_of_lt_pow (k := 2) (n := input.length) (by nlinarith)).mono hw
   obtain ⟨x_hdr, e_hdr, hmem_hdr, hone_hdr, hrk_hdr, hlen_hdr⟩ := loadHeader_spec hfit
   have hc_pos : (Cond.lt rk len).Holds x_hdr := by
-    simp only [Cond.holds_lt, hrk_hdr, hlen_hdr]; exact hk
+    simpa only [Cond.holds_lt, hrk_hdr, hlen_hdr] using hk
   let x_base := x_hdr.set base 2
   have e_base : Exec w (.op (.bin .add base one one)) x_hdr x_base 1 := by
     simpa only [x_base, hone_hdr, BinOp.eval] using
       Exec.bin (w := w) (f := .add) (d := base) (i := one) (j := one) (x := x_hdr)
         (hfit_end.of_le (by simp only [hone_hdr, BinOp.eval]; omega))
-  have hrk_b : x_base.regs rk = k := by wram_simp [x_base, hrk_hdr]
-  have hlen_b : x_base.regs len = n := by wram_simp [x_base, hlen_hdr]; rfl
-  have hbase_b : x_base.regs base = 2 := by wram_simp [x_base]
-  have hslice_init : memSlice 2 (n + 2) (Data.init (r := 16) (k :: input)).mem = input :=
-    List.ext_getElem (by simp [n]) fun i _ h2 => by
-      rw [getElem_memSlice (by omega), show 2 + i = (i + 1) + 1 by omega]
-      simp [Data.init_mem_succ, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
-  have hslice_fit : ∀ i < x_base.regs len, Fits w (x_base.mem (x_base.regs base + i)) := by
-    intro i hi
-    rw [hlen_b] at hi
-    rw [hbase_b,
-      show x_base.mem = (Data.init (r := 16) (k :: input)).mem by rw [Data.set_mem, hmem_hdr],
-      show 2 + i = (i + 1) + 1 by omega, Data.init_mem_succ, List.getD_eq_getElem?_getD,
-      List.getElem?_cons_succ, List.getElem?_eq_getElem hi, Option.getD_some]
-    exact hfit.2 _ (List.mem_cons_of_mem _ (List.getElem_mem hi))
+  have hmem_i i (hi : i < input.length) :
+      (Data.init (r := 16) (k :: input)).mem (2 + i) = input[i] := by
+    simp [show 2 + i = (i + 1) + 1 by omega, Data.init_mem_succ, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hi]
+  have hslice_init : memSlice 2 (input.length + 2) (Data.init (r := 16) (k :: input)).mem = input :=
+    List.ext_getElem (by simp) fun i _ hi => by
+      simpa [getElem_memSlice (by omega : i < input.length + 2 - 2)] using hmem_i i hi
+  have hlen_b : x_base.regs len = input.length := by wram_simp [x_base, hlen_hdr]
   obtain ⟨hslice_wc, hslice_exp⟩ := selectSlice_spec (w := w) (x := x_base)
-    (by rw [hrk_b, hlen_b]; exact hk) (by rw [hbase_b, hlen_b]; exact hfit_end) hslice_fit
-  have hthen_wc := ((e_base.within.execRandWithin rfl).seq fun _ hy => by
-      subst hy; exact hslice_wc).mono
+    (by simpa [x_base, hrk_hdr, hlen_hdr] using hk)
+    (by simpa [x_base, hlen_hdr] using hfit_end) fun i hi => by
+      wram_simp [x_base, hlen_hdr] at hi
+      wram_simp [x_base, hmem_hdr, hmem_i i hi]
+      exact hfit.2 _ (List.mem_cons_of_mem _ (List.getElem_mem hi))
+  refine ⟨((e_hdr.within.execRandWithin rfl).seq (fun
+      | _, rfl => ExecRandWithin.branch_pos (neg := ram[ ans ← #0 ]) hc_pos
+          ((e_base.within.execRandWithin rfl).seq (fun | _, rfl => hslice_wc)))).mono
     (fun y hy => by
-      simp only [hbase_b, hlen_b, hrk_b, x_base, Data.set_mem, hmem_hdr, Nat.add_comm 2 n,
-        hslice_init] at hy
-      exact And.intro hy.1 (And.intro hy.2.1 (And.intro hy.2.2.1
-        (And.intro hy.2.2.2.1 (And.intro hy.2.2.2.2.1 hy.2.2.2.2.2.1)))))
-    (by rw [hlen_b]; omega : 1 + (10 * x_base.regs len ^ 2 + 8) ≤ 10 * n ^ 2 + 9)
-    (by rw [hlen_b]; omega : 0 + (x_base.regs len - 1) ≤ n - 1)
-  refine ⟨((e_hdr.within.execRandWithin rfl).seq fun _ hy => by
-      subst hy; exact ExecRandWithin.branch_pos (neg := ram[ ans ← #0 ]) hc_pos hthen_wc).mono
-    (fun _ h => h) (by dsimp [n]; omega) (by dsimp [n]; omega), ?_⟩
+      wram_simp [x_base, hlen_hdr, hrk_hdr, hmem_hdr,
+        Nat.add_comm 2 input.length, hslice_init] at hy
+      exact ⟨hy.1, hy.2.1, hy.2.2.1, hy.2.2.2.1, hy.2.2.2.2.1, hy.2.2.2.2.2.1⟩)
+    (by simp only [hlen_b]; omega) (by simp only [hlen_b]; omega), ?_⟩
   rw [code, expectedCodeTime_seq_of_exec e_hdr, expectedCodeTime_branch_pos hc_pos,
     expectedCodeTime_seq_of_exec e_base]
-  rw [hlen_b] at hslice_exp
-  calc ((4 : ℕ) : ℝ≥0∞) + (((1 : ℕ) : ℝ≥0∞) + expectedCodeTime w selectSlice x_base + 1)
-      ≤ ((4 : ℕ) : ℝ≥0∞) + (((1 : ℕ) : ℝ≥0∞) + ((80 * n + 8 : ℕ) : ℝ≥0∞) + 1) := by gcongr
-    _ = ((80 * n + 14 : ℕ) : ℝ≥0∞) := by push_cast; ring
+  refine (add_le_add_right
+    (add_le_add_left (add_le_add_right (hlen_b ▸ hslice_exp) _) 1) _).trans_eq ?_
+  push_cast
+  ring
 
 /-- **In-place randomized quickselect: correctness, zero auxiliary space, worst-case bounds,
 `rand`-call bound, and linear expected running time.**
@@ -918,11 +743,11 @@ theorem quickselect_correct_and_bounds {w k : ℕ} {input : List ℕ}
   obtain ⟨m_code, hm_code, -, -⟩ := hcode_wc
   refine ⟨hHalts, hCalls, fun cfg hcfg => ?_, ?_⟩
   · obtain ⟨y, hcfg_eq, hy_ans, hperm, hy_k, hleft, hright, hmod⟩ := hPost cfg hcfg
-    rw [hy_ans] at hcfg_eq
-    have hb := runRand_bounded_init hfit hcfg; rw [hcfg_eq] at hb
-    exact ⟨y, hcfg_eq, hb.2, hperm, hy_k, hleft, hright, hmod⟩
+    exact ⟨y, hy_ans ▸ hcfg_eq, ((hy_ans ▸ hcfg_eq) ▸ runRand_bounded_init hfit hcfg).2,
+      hperm, hy_k, hleft, hright, hmod⟩
   · rw [program, State.init, expectedCodeTime_program hm_code ans]
-    exact (add_le_add_left hcode_exp 1).trans_eq <| by
-      simp only [expectedTimeBound]; push_cast; ring
+    refine (add_le_add_left hcode_exp 1).trans_eq ?_
+    simp only [expectedTimeBound, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+    ring
 
 end Cslib.Algorithms.WordRAM.Quickselect

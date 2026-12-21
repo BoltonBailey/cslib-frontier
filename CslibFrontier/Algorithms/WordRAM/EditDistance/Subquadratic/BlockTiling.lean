@@ -15,7 +15,6 @@ import CslibFrontier.Algorithms.Lean.EditDistance.Unit
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Differential DP Invariant and `t × t` Block-Tiling Equivalence for Edit Distance
@@ -82,19 +81,10 @@ private theorem editDistTable_comm {α : Type*} [DecidableEq α] (x y : List α)
     editDistTable x y i j = editDistTable y x j i :=
   editDist_unit_comm (x.take i) (y.take j)
 
-/-- Top border of `editDistTable`: `D(0, j) = j` for `j ≤ |y|`. -/
 private theorem editDistTable_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j : ℕ}
     (hj : j ≤ y.length) : editDistTable x y 0 j = j := by
-  simp only [editDistTable, List.take_zero, editDist_nil_left]
-  have hins : (Costs.unit (α := α)).ins = fun _ => 1 := rfl
-  rw [hins, List.map_const', List.sum_replicate_nat, mul_one, List.length_take]
-  omega
-
-/-- Left border of `editDistTable`: `D(i, 0) = i` for `i ≤ |x|`. -/
-private theorem editDistTable_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : ℕ}
-    (hi : i ≤ x.length) : editDistTable x y i 0 = i := by
-  rw [editDistTable_comm]
-  exact editDistTable_zero_left hi
+  simp only [editDistTable, List.take_zero, editDist_nil_left, Costs.unit, List.map_const',
+    List.sum_replicate_nat, mul_one, List.length_take]; omega
 
 /-- Interior Wagner–Fischer recurrence on prefix-indexed `editDistTable`. -/
 private theorem editDistTable_succ_succ {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
@@ -102,67 +92,30 @@ private theorem editDistTable_succ_succ {α : Type*} [DecidableEq α] {x y : Lis
     editDistTable x y (i + 1) (j + 1) =
       min ((if x[i] = y[j] then 0 else 1) + editDistTable x y i j)
         (min (1 + editDistTable x y i (j + 1)) (1 + editDistTable x y (i + 1) j)) := by
-  have hx : (x.take (i + 1)).reverse = x[i] :: (x.take i).reverse := by
-    rw [List.take_succ_eq_append_getElem hi, List.reverse_append, List.reverse_singleton,
+  have htake {l : List α} {k : ℕ} (hk : k < l.length) :
+      (l.take (k + 1)).reverse = l[k] :: (l.take k).reverse := by
+    simp only [List.take_succ_eq_append_getElem hk, List.reverse_append, List.reverse_singleton,
       List.singleton_append]
-  have hy : (y.take (j + 1)).reverse = y[j] :: (y.take j).reverse := by
-    rw [List.take_succ_eq_append_getElem hj, List.reverse_append, List.reverse_singleton,
-      List.singleton_append]
-  unfold editDistTable
-  rw [← editDist_reverse Costs.unit (x.take (i + 1)) (y.take (j + 1)), hx, hy,
-    editDist_cons_cons, ← hy, ← hx,
-    editDist_reverse, editDist_reverse, editDist_reverse]
-  simp only [Costs.unit_sub, Costs.unit_del, Costs.unit_ins]
+  simp only [editDistTable]
+  rw [← editDist_reverse Costs.unit, htake hi, htake hj, editDist_cons_cons,
+    ← htake hi, ← htake hj, editDist_reverse, editDist_reverse, editDist_reverse]
+  rfl
 
-/-- Bottom-right entry of `editDistTable` equals canonical `editDist Costs.unit x y`. -/
-private theorem editDistTable_full {α : Type*} [DecidableEq α] (x y : List α) :
-    editDistTable x y x.length y.length = editDist Costs.unit x y := by
-  simp only [editDistTable, List.take_length]
-
-private theorem editDist_unit_cons_left_diff {α : Type*} [DecidableEq α] (a : α) (x y : List α) :
-    editDist Costs.unit (a :: x) y ≤ editDist Costs.unit x y + 1 ∧
-      editDist Costs.unit x y ≤ editDist Costs.unit (a :: x) y + 1 := by
-  constructor
-  · have h := editDist_cons_left_le Costs.unit a x y
-    simp only [Costs.unit_del] at h
-    omega
-  · have htri := editDist_unit_triangle x (a :: x) y
-    have hstep : editDist Costs.unit x (a :: x) ≤ 1 := by
-      have h := editDist_cons_right_le Costs.unit a x x
-      simp only [Costs.unit_ins, editDist_unit_self] at h
-      omega
-    omega
-
-private theorem editDist_unit_append_singleton_right {α : Type*} [DecidableEq α]
-    (x y : List α) (b : α) :
-    editDist Costs.unit x (y ++ [b]) ≤ editDist Costs.unit x y + 1 ∧
-      editDist Costs.unit x y ≤ editDist Costs.unit x (y ++ [b]) + 1 := by
-  rw [editDist_unit_comm x (y ++ [b]), editDist_unit_comm x y,
-    ← editDist_reverse Costs.unit (y ++ [b]) x, ← editDist_reverse Costs.unit y x,
-    List.reverse_append, List.reverse_singleton, List.singleton_append]
-  exact editDist_unit_cons_left_diff b y.reverse x.reverse
-
-/-- **Horizontal Lipschitz invariant (`{-1, 0, +1}`):** Adjacent horizontal entries of the canonical
-unit-cost edit-distance DP table differ by at most `1`. -/
-private theorem editDistTable_horiz_lipschitz {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
-    |(editDistTable x y i (j + 1) : ℤ) - (editDistTable x y i j : ℤ)| ≤ 1 := by
+/-- Adjacent horizontal entries of `editDistTable` differ by at most `1`. -/
+private theorem editDistTable_horiz_diff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+    editDistTable x y i (j + 1) ≤ editDistTable x y i j + 1 ∧
+      editDistTable x y i j ≤ editDistTable x y i (j + 1) + 1 := by
   by_cases hj : j < y.length
-  · unfold editDistTable
-    rw [List.take_succ_eq_append_getElem hj]
-    have ⟨h1, h2⟩ := editDist_unit_append_singleton_right (x.take i) (y.take j) y[j]
-    rw [abs_le]
-    omega
-  · have heq : y.take (j + 1) = y.take j := by
-      rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
-    simp only [editDistTable, heq, sub_self, abs_zero]
-    norm_num
-
-/-- **Vertical Lipschitz invariant (`{-1, 0, +1}`):** Adjacent vertical entries of the canonical
-unit-cost edit-distance DP table differ by at most `1`. -/
-private theorem editDistTable_vert_lipschitz {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
-    |(editDistTable x y (i + 1) j : ℤ) - (editDistTable x y i j : ℤ)| ≤ 1 := by
-  rw [editDistTable_comm x y (i + 1) j, editDistTable_comm x y i j]
-  exact editDistTable_horiz_lipschitz y x j i
+  · have hstep : editDist Costs.unit (y.take j) (y.take (j + 1)) ≤ 1 := by
+      rw [← editDist_reverse Costs.unit, List.take_succ_eq_append_getElem hj, List.reverse_append,
+        List.reverse_singleton, List.singleton_append]
+      simpa using editDist_cons_right_le Costs.unit y[j] (y.take j).reverse (y.take j).reverse
+    have h1 := editDist_unit_triangle (x.take i) (y.take j) (y.take (j + 1))
+    have h2 := editDist_unit_triangle (x.take i) (y.take (j + 1)) (y.take j)
+    rw [editDist_unit_comm (y.take (j + 1))] at h2
+    dsimp only [editDistTable]; omega
+  · simp only [editDistTable, List.take_of_length_le (by omega : y.length ≤ j + 1),
+      List.take_of_length_le (by omega : y.length ≤ j)]; omega
 
 /-- Shifted horizontal DP step difference `D(i, j + 1) - D(i, j) + 1 ∈ {0, 1, 2}`. -/
 def horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
@@ -172,47 +125,31 @@ def horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
 def vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDistTable x y (i + 1) j + 1 - editDistTable x y i j
 
+private theorem vertDiff_eq_horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+    vertDiff x y i j = horizDiff y x j i := by
+  simp only [vertDiff, horizDiff, editDistTable, editDist_unit_comm]
+
 /-- Every shifted horizontal step difference lies in `{0, 1, 2}`. -/
 theorem horizDiff_le_two {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     horizDiff x y i j ≤ 2 := by
-  have h := abs_le.mp (editDistTable_horiz_lipschitz x y i j)
-  unfold horizDiff
-  omega
+  have := editDistTable_horiz_diff x y i j
+  dsimp only [horizDiff]; omega
 
 /-- Every shifted vertical step difference lies in `{0, 1, 2}`. -/
 theorem vertDiff_le_two {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
-    vertDiff x y i j ≤ 2 := by
-  have h := abs_le.mp (editDistTable_vert_lipschitz x y i j)
-  unfold vertDiff
-  omega
-
-/-- Recovering `D(i, j + 1) + 1` from `D(i, j)` and `horizDiff x y i j`. -/
-private theorem editDistTable_add_horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
-    editDistTable x y i j + horizDiff x y i j = editDistTable x y i (j + 1) + 1 := by
-  have h := abs_le.mp (editDistTable_horiz_lipschitz x y i j)
-  unfold horizDiff
-  omega
-
-/-- Recovering `D(i + 1, j) + 1` from `D(i, j)` and `vertDiff x y i j`. -/
-private theorem editDistTable_add_vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
-    editDistTable x y i j + vertDiff x y i j = editDistTable x y (i + 1) j + 1 := by
-  have h := abs_le.mp (editDistTable_vert_lipschitz x y i j)
-  unfold vertDiff
-  omega
+    vertDiff x y i j ≤ 2 :=
+  vertDiff_eq_horizDiff x y i j ▸ horizDiff_le_two y x j i
 
 /-- Top-row shifted horizontal differences are identically `2` (representing `+1`). -/
 theorem horizDiff_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j : ℕ}
     (hj : j < y.length) : horizDiff x y 0 j = 2 := by
-  unfold horizDiff
-  rw [editDistTable_zero_left (by omega), editDistTable_zero_left (by omega)]
+  rw [horizDiff, editDistTable_zero_left (by omega), editDistTable_zero_left (by omega)]
   omega
 
 /-- Left-column shifted vertical differences are identically `2` (representing `+1`). -/
 theorem vertDiff_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : ℕ}
-    (hi : i < x.length) : vertDiff x y i 0 = 2 := by
-  unfold vertDiff
-  rw [editDistTable_zero_right (by omega), editDistTable_zero_right (by omega)]
-  omega
+    (hi : i < x.length) : vertDiff x y i 0 = 2 :=
+  vertDiff_eq_horizDiff x y i 0 ▸ horizDiff_zero_left hi
 
 namespace FourRussiansTiling
 
@@ -233,103 +170,39 @@ end FourRussiansTiling
 
 open FourRussiansTiling
 
-private theorem cellDiag_comm (eq : Bool) (hIn vIn : ℕ) :
-    cellDiag eq hIn vIn = cellDiag eq vIn hIn := by
-  unfold cellDiag
-  cases eq <;> simp [Bool.or_comm]
-
-/-- `cellHOut` always lies in `{0, 1, 2}`. -/
-private theorem cellHOut_le_two (eq : Bool) (hIn vIn : ℕ) :
-    cellHOut eq hIn vIn ≤ 2 := by
-  unfold cellHOut cellDiag
-  by_cases hcond : (eq || decide (hIn = 0) || decide (vIn = 0)) = true
-  · rw [ite_eq_left hcond]
-    omega
-  · rw [ite_eq_right hcond]
-    have hv0 : vIn ≠ 0 := by
-      intro hz
-      subst hz
-      simp at hcond
-    omega
-
-/-- `cellVOut` always lies in `{0, 1, 2}`. -/
-private theorem cellVOut_le_two (eq : Bool) (hIn vIn : ℕ) :
-    cellVOut eq hIn vIn ≤ 2 := by
-  have heq : cellVOut eq hIn vIn = cellHOut eq vIn hIn := by
-    unfold cellVOut cellHOut
-    rw [cellDiag_comm]
-  rw [heq]
-  exact cellHOut_le_two eq vIn hIn
-
-/-- Exact single-cell diagonal identity on `editDistTable`. -/
-private theorem editDistTable_diag_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
-    (hi : i < x.length) (hj : j < y.length) :
-    editDistTable x y (i + 1) (j + 1) =
-      editDistTable x y i j +
-        cellDiag (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j) := by
-  have hh := editDistTable_add_horizDiff x y i j
-  have hv := editDistTable_add_vertDiff x y i j
-  have hrec := editDistTable_succ_succ hi hj
-  unfold cellDiag
-  by_cases hab : x[i] = y[j]
-  · simp only [hab, ↓reduceIte, decide_true, Bool.true_or] at hrec ⊢
-    omega
-  · simp only [hab, ↓reduceIte, decide_false, Bool.false_or] at hrec ⊢
-    by_cases hh0 : horizDiff x y i j = 0
-    · simp only [hh0, decide_true, Bool.true_or, ↓reduceIte]
-      omega
-    · by_cases hv0 : vertDiff x y i j = 0
-      · simp only [hh0, hv0, decide_false, decide_true, Bool.false_or, ↓reduceIte]
-        omega
-      · simp only [hh0, hv0, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-        omega
-
 /-- Exact single-cell bottom horizontal difference update. -/
 theorem horizDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
     (hi : i < x.length) (hj : j < y.length) :
     horizDiff x y (i + 1) j =
       cellHOut (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j) := by
-  have hdiag := editDistTable_diag_eq hi hj
-  have hv := editDistTable_add_vertDiff x y i j
-  have hv2 := vertDiff_le_two x y i j
-  set d := cellDiag (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j)
-  change editDistTable x y (i + 1) (j + 1) + 1 - editDistTable x y (i + 1) j =
-    d + 2 - vertDiff x y i j
-  omega
+  have hh := editDistTable_horiz_diff x y i j
+  have hv := editDistTable_horiz_diff y x j i
+  have hrec := editDistTable_succ_succ hi hj
+  simp only [horizDiff, vertDiff, cellHOut, cellDiag, editDistTable_comm y x] at hv ⊢; grind
 
 /-- Exact single-cell right vertical difference update. -/
 theorem vertDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
     (hi : i < x.length) (hj : j < y.length) :
     vertDiff x y i (j + 1) =
       cellVOut (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j) := by
-  have hdiag := editDistTable_diag_eq hi hj
-  have hh := editDistTable_add_horizDiff x y i j
-  have hh2 := horizDiff_le_two x y i j
-  set d := cellDiag (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j)
-  change editDistTable x y (i + 1) (j + 1) + 1 - editDistTable x y i (j + 1) =
-    d + 2 - horizDiff x y i j
-  omega
-
-/-- Prefix telescoping sum along row `i` of `editDistTable`. -/
-private theorem editDistTable_add_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α)
-    (i k : ℕ) :
-    editDistTable x y i k + k =
-      editDistTable x y i 0 + ∑ j ∈ Finset.range k, horizDiff x y i j := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.sum_range_succ]
-    have hstep := editDistTable_add_horizDiff x y i k
-    omega
+  rw [vertDiff_eq_horizDiff, horizDiff_succ_eq hj hi]
+  simp only [vertDiff_eq_horizDiff, cellVOut, cellHOut, cellDiag, eq_comm (a := y[j])]; grind
 
 /-- Exact recovery of canonical `editDist Costs.unit x y` from the final-row shifted horizontal
 differences `horizDiff x y |x| j`. -/
 theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α) :
     editDist Costs.unit x y =
       x.length + (∑ j ∈ Finset.range y.length, horizDiff x y x.length j) - y.length := by
-  have hsum := editDistTable_add_eq_sum_horizDiff x y x.length y.length
-  rw [editDistTable_full, editDistTable_zero_right le_rfl] at hsum
-  omega
+  have h (k : ℕ) : editDistTable x y x.length k + k =
+      x.length + ∑ j ∈ Finset.range k, horizDiff x y x.length j := by
+    induction k with
+    | zero => simpa [editDistTable_comm] using editDistTable_zero_left (x := y) (y := x) le_rfl
+    | succ k ih =>
+      have := editDistTable_horiz_diff x y x.length k
+      rw [Finset.sum_range_succ, horizDiff]
+      omega
+  have := h y.length
+  simp only [editDistTable, List.take_length] at this; omega
 
 /-! ## Section 2: Exact `t × t` Block Transition Function and Tiling Equivalence -/
 
@@ -386,23 +259,10 @@ private theorem rowStepPrefix_hRow_le_two {α : Type*} [DecidableEq α] {t : ℕ
       (rowStepPrefix a v hIn vLeft k hk).hRow c ≤ 2
   | 0, _, _, hc => absurd hc (Nat.not_lt_zero _)
   | k + 1, hk, c, hc => by
-    dsimp only [rowStepPrefix]
-    by_cases hck : c = ⟨k, hk⟩
-    · subst hck
-      rw [Function.update_self]
-      exact cellHOut_le_two _ _ _
-    · rw [Function.update_of_ne hck]
-      have hlt : c.val < k := by
-        have hne : c.val ≠ k := fun h => hck (Fin.ext h)
-        omega
-      exact rowStepPrefix_hRow_le_two a v hIn vLeft k (Nat.le_of_succ_le hk) c hlt
-
-private theorem rowStepPrefix_vRight_le_two {α : Type*} [DecidableEq α] {t : ℕ} (a : α)
-    (v : Fin t → α) (hIn : Fin t → ℕ) (vLeft : ℕ) :
-    ∀ (k : ℕ) (hk : k ≤ t), 1 ≤ k →
-      (rowStepPrefix a v hIn vLeft k hk).vRight ≤ 2
-  | 0, _, h1 => absurd h1 (by decide)
-  | _ + 1, _, _ => cellVOut_le_two _ _ _
+    by_cases h : c = ⟨k, hk⟩
+    · simp only [rowStepPrefix, h, Function.update_self, cellHOut, cellDiag]; grind
+    · simpa only [rowStepPrefix, Function.update_of_ne h] using
+        rowStepPrefix_hRow_le_two a v hIn vLeft k (Nat.le_of_succ_le hk) c (by grind)
 
 /-- Output right-edge differences of `blockTransitionPrefix` always lie in `{0, 1, 2}`. -/
 theorem blockTransitionPrefix_vOut_le_two {α : Type*} [DecidableEq α] {t : ℕ}
@@ -411,24 +271,20 @@ theorem blockTransitionPrefix_vOut_le_two {α : Type*} [DecidableEq α] {t : ℕ
       (blockTransitionPrefix u v hIn vIn r hr).vOut i ≤ 2
   | 0, _, _ => Nat.zero_le 2
   | r + 1, hr, i => by
-    dsimp only [blockTransitionPrefix]
-    by_cases hir : i = ⟨r, hr⟩
-    · subst hir
-      rw [Function.update_self]
-      exact rowStepPrefix_vRight_le_two _ _ _ _ t le_rfl (by omega)
-    · rw [Function.update_of_ne hir]
-      exact blockTransitionPrefix_vOut_le_two u v hIn vIn r (Nat.le_of_succ_le hr) i
+    obtain ⟨t', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : t ≠ 0)
+    by_cases h : i = ⟨r, hr⟩
+    · simp only [blockTransitionPrefix, rowStepPrefix, h, Function.update_self, cellVOut,
+        cellDiag]; grind
+    · simpa only [blockTransitionPrefix, Function.update_of_ne h] using
+        blockTransitionPrefix_vOut_le_two u v hIn vIn r (Nat.le_of_succ_le hr) i
 
 /-- Output bottom differences of `blockTransition` always lie in `{0, 1, 2}`. -/
 theorem blockTransition_hOut_le_two {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) (c : Fin t) :
-    (blockTransition u v hIn vIn).hOut c ≤ 2 := by
-  unfold blockTransition
-  cases t with
-  | zero => exact c.elim0
-  | succ t' =>
-    dsimp only [blockTransitionPrefix]
-    exact rowStepPrefix_hRow_le_two _ _ _ _ (t' + 1) le_rfl c c.isLt
+    (blockTransition u v hIn vIn).hOut c ≤ 2 :=
+  match t, c with
+  | 0, c => c.elim0
+  | t' + 1, c => rowStepPrefix_hRow_le_two _ _ _ _ (t' + 1) le_rfl c c.isLt
 
 private theorem rowStepPrefix_eq_diffs {α : Type*} [DecidableEq α] {x y : List α}
     {i j₀ t : ℕ} (hi : i < x.length) (hj : j₀ + t ≤ y.length)
@@ -440,26 +296,18 @@ private theorem rowStepPrefix_eq_diffs {α : Type*} [DecidableEq α] {x y : List
         else horizDiff x y i (j₀ + c.val)) ∧
       (rowStepPrefix x[i] v hIn (vertDiff x y i j₀) k hk).vRight =
         vertDiff x y i (j₀ + k)
-  | 0, _ => ⟨fun c => by simp only [rowStepPrefix, Nat.not_lt_zero, ↓reduceIte, hh],
-      by simp only [rowStepPrefix, Nat.add_zero]⟩
+  | 0, _ => ⟨fun c => by simp [rowStepPrefix, hh], by simp [rowStepPrefix]⟩
   | k + 1, hk => by
     obtain ⟨ihH, ihV⟩ := rowStepPrefix_eq_diffs hi hj v hv hIn hh k (Nat.le_of_succ_le hk)
-    have hOld : (rowStepPrefix x[i] v hIn (vertDiff x y i j₀) k (Nat.le_of_succ_le hk)).hRow
-        ⟨k, hk⟩ = horizDiff x y i (j₀ + k) := by
-      simpa only [Nat.lt_irrefl, ↓reduceIte] using ihH ⟨k, hk⟩
-    have hvEq : v ⟨k, hk⟩ = y[j₀ + k]'(by omega) := hv ⟨k, hk⟩
-    refine ⟨fun c => ?_, ?_⟩
-    · dsimp only [rowStepPrefix]
-      by_cases hck : c = ⟨k, hk⟩
-      · subst hck
-        rw [Function.update_self, hOld, ihV, hvEq, ite_eq_left (Nat.lt_succ_self k)]
-        exact (horizDiff_succ_eq hi (by omega)).symm
-      · have hne : c.val ≠ k := fun h => hck (Fin.ext h)
-        rw [Function.update_of_ne hck, ihH c]
-        exact if_congr (by omega) rfl rfl
-    · dsimp only [rowStepPrefix]
-      rw [hOld, ihV, hvEq, ← Nat.add_assoc]
-      exact (vertDiff_succ_eq hi (by omega)).symm
+    have hOld := ihH ⟨k, hk⟩
+    simp only [Nat.lt_irrefl, ↓reduceIte] at hOld
+    refine ⟨fun c => ?_, by simpa only [rowStepPrefix, hOld, ihV, hv, ← Nat.add_assoc] using
+        (vertDiff_succ_eq hi (by omega)).symm⟩
+    by_cases h1 : c = ⟨k, hk⟩
+    · subst h1
+      simpa only [rowStepPrefix, Function.update_self, Nat.lt_succ_self, ↓reduceIte, hOld, ihV,
+        hv] using (horizDiff_succ_eq hi (by omega)).symm
+    · simp only [rowStepPrefix, Function.update_of_ne h1, ihH c]; grind
 
 private theorem blockTransitionPrefix_eq_diffs {α : Type*} [DecidableEq α] {x y : List α}
     {i₀ j₀ t : ℕ} (hi : i₀ + t ≤ x.length) (hj : j₀ + t ≤ y.length)
@@ -478,24 +326,13 @@ private theorem blockTransitionPrefix_eq_diffs {α : Type*} [DecidableEq α] {x 
   | r + 1, hr => by
     obtain ⟨ihH, ihV⟩ :=
       blockTransitionPrefix_eq_diffs hi hj u v hu hv hIn vIn hh hvi r (Nat.le_of_succ_le hr)
-    have hrow := rowStepPrefix_eq_diffs (i := i₀ + r) (j₀ := j₀) (by omega) hj v hv
-      (blockTransitionPrefix u v hIn vIn r (Nat.le_of_succ_le hr)).hOut ihH t le_rfl
-    have huEq : u ⟨r, hr⟩ = x[i₀ + r]'(by omega) := hu ⟨r, hr⟩
-    have hvEq : vIn ⟨r, hr⟩ = vertDiff x y (i₀ + r) j₀ := hvi ⟨r, hr⟩
-    refine ⟨fun c => ?_, fun idx hidx => ?_⟩
-    · dsimp only [blockTransitionPrefix]
-      rw [huEq, hvEq]
-      simpa only [c.isLt, ↓reduceIte, Nat.add_assoc] using hrow.1 c
-    · dsimp only [blockTransitionPrefix]
-      by_cases hir : idx = ⟨r, hr⟩
-      · subst hir
-        rw [Function.update_self, huEq, hvEq]
-        exact hrow.2
-      · rw [Function.update_of_ne hir]
-        have hlt : idx.val < r := by
-          have : idx.val ≠ r := fun h => hir (Fin.ext h)
-          omega
-        exact ihV idx hlt
+    have hrow := rowStepPrefix_eq_diffs (i := i₀ + r) (j₀ := j₀) (by omega) hj v hv _ ihH t le_rfl
+    refine ⟨fun c => by simpa only [blockTransitionPrefix, hu, hvi, c.isLt, ↓reduceIte,
+        Nat.add_assoc] using hrow.1 c, fun idx hidx => ?_⟩
+    by_cases hir : idx = ⟨r, hr⟩
+    · subst hir
+      simpa only [blockTransitionPrefix, Function.update_self, hu, hvi] using hrow.2
+    · simpa only [blockTransitionPrefix, Function.update_of_ne hir] using ihV idx (by grind)
 
 /-- **Exact `t × t` block transition theorem:** On any `t × t` subgrid `[i₀, i₀ + t] × [j₀, j₀ + t]`
 of the canonical `editDistTable x y`, `blockTransition` recovers the exact bottom horizontal and
@@ -522,11 +359,9 @@ namespace FourRussiansTiling
 
 /-- Padded block columns always cover `n` whenever `t ≥ 1`. -/
 theorem le_colBlocks_mul {t n : ℕ} (ht : 1 ≤ t) : n ≤ colBlocks t n * t := by
-  unfold colBlocks
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · exact Nat.zero_le _
-  · rw [Nat.mul_comm]
-    stride_omega
+  · simp only [colBlocks, Nat.mul_comm _ t]; stride_omega
 
 /-- Target string padded on the right with `0` to exact block multiple `colBlocks t |y| * t`. -/
 @[expose] def padTarget (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (y : List (Fin σ)) : List (Fin σ) :=
@@ -546,37 +381,23 @@ theorem colBlocks_le {t n : ℕ} (ht : 1 ≤ t) : colBlocks t n ≤ n :=
 /-- Exact length of the block-padded target string `padTarget`. -/
 theorem length_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (ht : 1 ≤ t) (y : List (Fin σ)) :
     (padTarget σ hσ t y).length = colBlocks t y.length * t := by
-  unfold padTarget
-  rw [List.length_append, List.length_replicate]
   have := le_colBlocks_mul (n := y.length) ht
-  omega
-
-private theorem padTarget_take {σ t : ℕ} (hσ : 1 ≤ σ) (y : List (Fin σ)) {k : ℕ}
-    (hk : k ≤ y.length) : (padTarget σ hσ t y).take k = y.take k := by
-  unfold padTarget
-  rw [List.take_append_of_le_length hk]
+  simp only [padTarget, List.length_append, List.length_replicate]; omega
 
 /-- Indexing into `padTarget` returns `y[j]` for `j < y.length` and `0` in the padding suffix. -/
 theorem padTarget_getElem {σ t : ℕ} (hσ : 1 ≤ σ) (y : List (Fin σ))
     {j : ℕ} (hj : j < (padTarget σ hσ t y).length) :
     (padTarget σ hσ t y)[j] = if h : j < y.length then y[j]'h else ⟨0, hσ⟩ := by
-  unfold padTarget at hj ⊢
-  by_cases h : j < y.length
-  · rw [dite_eq_left h, List.getElem_append_left h]
-  · rw [dite_eq_right h, List.getElem_append_right (by omega), List.getElem_replicate]
-
-private theorem editDistTable_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (x y : List (Fin σ))
-    {i j : ℕ} (hj : j ≤ y.length) :
-    editDistTable x (padTarget σ hσ t y) i j = editDistTable x y i j := by
-  unfold editDistTable
-  rw [padTarget_take hσ y hj]
+  simp only [padTarget] at hj ⊢
+  split_ifs with h <;> simp [List.getElem_append, h]
 
 /-- Padding `y` on the right leaves all horizontal differences at columns `j < |y|` unchanged. -/
 theorem horizDiff_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (x y : List (Fin σ))
     {i j : ℕ} (hj : j < y.length) :
     horizDiff x (padTarget σ hσ t y) i j = horizDiff x y i j := by
-  unfold horizDiff
-  rw [editDistTable_padTarget hσ x y (by omega), editDistTable_padTarget hσ x y (by omega)]
+  simp only [horizDiff, editDistTable, padTarget,
+    List.take_append_of_le_length (by omega : j + 1 ≤ y.length),
+    List.take_append_of_le_length (by omega : j ≤ y.length)]
 
 namespace FourRussiansTiling
 
@@ -635,32 +456,21 @@ private theorem tileBlockRow_eq_diffs {α : Type*} [DecidableEq α] {x yPad : Li
         else horizDiff x yPad (p * t) (q.val * t + c.val)) ∧
       (∀ r : Fin t, (tileBlockRow u vBlocks hBlocks k hk).vRight r =
         vertDiff x yPad (p * t + r.val) (k * t))
-  | 0, _ =>
-    ⟨fun q c => by simp only [tileBlockRow, Nat.not_lt_zero, ↓reduceIte, hh],
-      fun r => by
-        simp only [tileBlockRow, zero_mul]
-        exact (vertDiff_zero_right (by nlinarith [r.isLt])).symm⟩
+  | 0, _ => ⟨fun q c => by simp [tileBlockRow, hh], fun r => by
+      simpa only [tileBlockRow, zero_mul] using (vertDiff_zero_right (by stride_omega)).symm⟩
   | k + 1, hk => by
     obtain ⟨ihH, ihV⟩ :=
       tileBlockRow_eq_diffs hp hQ u hu vBlocks hv hBlocks hh k (Nat.le_of_succ_le hk)
-    let qk : Fin Q := ⟨k, hk⟩
-    have hOld : ∀ c : Fin t,
-        (tileBlockRow u vBlocks hBlocks k (Nat.le_of_succ_le hk)).hBlocks qk c =
-          horizDiff x yPad (p * t) (k * t + c.val) := fun c => by
-      simpa only [qk, Nat.lt_irrefl, ↓reduceIte] using ihH qk c
+    have hOld (c : Fin t) := ihH ⟨k, hk⟩ c
+    simp only [Nat.lt_irrefl, ↓reduceIte] at hOld
     obtain ⟨hblkH, hblkV⟩ := blockTransition_eq_diffs (x := x) (y := yPad) (i₀ := p * t)
-      (j₀ := k * t) (by nlinarith) (by nlinarith) u (vBlocks qk) hu (hv qk) _ _ hOld ihV
-    refine ⟨fun q c => ?_, fun r => ?_⟩
-    · dsimp only [tileBlockRow]
-      by_cases hqq : q = qk
-      · subst hqq
-        rw [Function.update_self, ite_eq_left (Nat.lt_succ_self k)]
-        simpa only [Nat.add_mul, one_mul] using hblkH c
-      · have hne : q.val ≠ k := fun h => hqq (Fin.ext h)
-        rw [Function.update_of_ne hqq, ihH q c]
-        exact if_congr (by omega) rfl rfl
-    · dsimp only [tileBlockRow]
-      simpa only [Nat.add_mul, one_mul] using hblkV r
+      (j₀ := k * t) (by nlinarith) (by nlinarith) u (vBlocks ⟨k, hk⟩) hu (hv ⟨k, hk⟩) _ _ hOld ihV
+    refine ⟨fun q c => ?_, fun r => by simpa only [tileBlockRow, add_mul, one_mul] using hblkV r⟩
+    by_cases h1 : q = ⟨k, hk⟩
+    · subst h1
+      simpa only [tileBlockRow, Function.update_self, Nat.lt_succ_self, ↓reduceIte,
+        Nat.add_mul, one_mul] using hblkH c
+    · simp only [tileBlockRow, Function.update_of_ne h1, ihH q c]; grind
 
 /-- Sweeping `p` block rows of `Q` `t × t` blocks yields the exact shifted horizontal differences on
 row `p * t` across `yPad`. -/
@@ -673,14 +483,12 @@ theorem tileAllBlockRows_eq_diffs {α : Type*} [DecidableEq α] {x yPad : List �
     ∀ (p : ℕ) (hp : p ≤ P) (q : Fin Q) (c : Fin t),
       tileAllBlockRows uBlocks vBlocks p hp q c = horizDiff x yPad (p * t) (q.val * t + c.val)
   | 0, _, q, c => by
-    simp only [tileAllBlockRows, zero_mul]
-    exact (horizDiff_zero_left (by stride_omega)).symm
+    simpa only [tileAllBlockRows, zero_mul] using (horizDiff_zero_left (by stride_omega)).symm
   | p + 1, hp, q, c => by
-    have ih := tileAllBlockRows_eq_diffs hP hQ uBlocks hu vBlocks hv p (Nat.le_of_succ_le hp)
     obtain ⟨hrowH, _⟩ := tileBlockRow_eq_diffs (p := p) (by nlinarith) hQ (uBlocks ⟨p, hp⟩)
-      (hu ⟨p, hp⟩) vBlocks hv _ ih Q le_rfl
-    dsimp only [tileAllBlockRows]
-    simpa only [q.isLt, ↓reduceIte] using hrowH q c
+      (hu ⟨p, hp⟩) vBlocks hv _
+      (tileAllBlockRows_eq_diffs hP hQ uBlocks hu vBlocks hv p (Nat.le_of_succ_le hp)) Q le_rfl
+    simpa only [tileAllBlockRows, q.isLt, ↓reduceIte] using hrowH q c
 
 /-- Sweeping `r` remainder rows from row `i₀` yields the exact shifted horizontal differences on
 row `i₀ + r`. -/
@@ -691,14 +499,13 @@ theorem sweepRemainderRows_eq_diffs {α : Type*} [DecidableEq α] (x y : List α
       sweepRemainderRows x y i₀ hInit r hr j = horizDiff x y (i₀ + r) j.val
   | 0, _, j => by simpa only [sweepRemainderRows, Nat.add_zero] using hH j
   | r + 1, hr, j => by
-    have ih := sweepRemainderRows_eq_diffs x y i₀ hInit hH r (by omega)
     obtain ⟨hstepH, _⟩ := rowStepPrefix_eq_diffs (x := x) (y := y) (i := i₀ + r) (j₀ := 0)
-      (by omega) (by simp) (fun j' : Fin y.length => y[j'.val]) (fun _ => by simp)
-      _ (fun j' => by simpa only [Nat.zero_add] using ih j') y.length le_rfl
-    dsimp only [sweepRemainderRows]
-    have hv0 : (2 : ℕ) = vertDiff x y (i₀ + r) 0 := (vertDiff_zero_right (by omega)).symm
-    rw [hv0]
-    simpa only [j.isLt, ↓reduceIte, Nat.zero_add, Nat.add_assoc] using hstepH j
+      (by omega) (by simp) (fun j' : Fin y.length => y[j'.val]) (fun _ => by simp) _
+      (fun j' => by simpa only [Nat.zero_add] using
+        sweepRemainderRows_eq_diffs x y i₀ hInit hH r (by omega) j') y.length le_rfl
+    simpa only [sweepRemainderRows,
+      (vertDiff_zero_right (x := x) (y := y) (i := i₀ + r) (by omega)).symm,
+      j.isLt, ↓reduceIte, Nat.zero_add, Nat.add_assoc] using hstepH j
 
 /-! ## Section 3: Radix Encoding and Decoding Bridges for Block Lookup Tables -/
 
@@ -730,13 +537,9 @@ theorem sweepRemainderRows_eq_diffs {α : Type*} [DecidableEq α] (x y : List α
 theorem flatBlockIdx_lt {σ t uCode vCode hInCode vInCode : ℕ}
     (hu : uCode < σ ^ t) (hv : vCode < σ ^ t) (hh : hInCode < 3 ^ t) (hvi : vInCode < 3 ^ t) :
     flatBlockIdx σ t uCode vCode hInCode vInCode < (3 ^ t * σ ^ t) * (3 ^ t * σ ^ t) := by
-  unfold flatBlockIdx
   have h1 : uCode * σ ^ t + vCode < σ ^ t * σ ^ t := by nlinarith
   have h2 : (uCode * σ ^ t + vCode) * 3 ^ t + hInCode < (σ ^ t * σ ^ t) * 3 ^ t := by nlinarith
-  have h3 : ((uCode * σ ^ t + vCode) * 3 ^ t + hInCode) * 3 ^ t + vInCode <
-      ((σ ^ t * σ ^ t) * 3 ^ t) * 3 ^ t := by nlinarith
-  have hcomm : ((σ ^ t * σ ^ t) * 3 ^ t) * 3 ^ t = (3 ^ t * σ ^ t) * (3 ^ t * σ ^ t) := by ring
-  omega
+  dsimp only [flatBlockIdx]; nlinarith
 
 /-- Decoding a flat block index below `(3 ^ t * σ ^ t)²` recovers valid bounded components. -/
 theorem flatBlockIdx_decode {σ t idx : ℕ}
@@ -751,24 +554,12 @@ theorem flatBlockIdx_decode {σ t idx : ℕ}
     let uCode := q2 / ps
     uCode < ps ∧ vCode < ps ∧ hInCode < p3 ∧ vInCode < p3 ∧
       flatBlockIdx σ t uCode vCode hInCode vInCode = idx := by
-  dsimp only
   have hp3 : 0 < 3 ^ t := Nat.pow_pos (by decide)
   have hps : 0 < σ ^ t := Nat.pos_of_ne_zero fun h => by simp [h] at hidx
-  have hvi : idx % 3 ^ t < 3 ^ t := Nat.mod_lt _ hp3
-  have hh : idx / 3 ^ t % 3 ^ t < 3 ^ t := Nat.mod_lt _ hp3
-  have hv : idx / 3 ^ t / 3 ^ t % σ ^ t < σ ^ t := Nat.mod_lt _ hps
-  have hq1 : idx / 3 ^ t < 3 ^ t * (σ ^ t * σ ^ t) := by
-    rw [Nat.div_lt_iff_lt_mul hp3]
-    have : 3 ^ t * (σ ^ t * σ ^ t) * 3 ^ t = (3 ^ t * σ ^ t) * (3 ^ t * σ ^ t) := by ring
-    omega
-  have hq2 : idx / 3 ^ t / 3 ^ t < σ ^ t * σ ^ t := by
-    rw [Nat.div_lt_iff_lt_mul hp3]
-    have : σ ^ t * σ ^ t * 3 ^ t = 3 ^ t * (σ ^ t * σ ^ t) := by ring
-    omega
-  have hu : idx / 3 ^ t / 3 ^ t / σ ^ t < σ ^ t := (Nat.div_lt_iff_lt_mul hps).mpr hq2
-  refine ⟨hu, hv, hh, hvi, ?_⟩
-  unfold flatBlockIdx
-  rw [Nat.div_add_mod', Nat.div_add_mod', Nat.div_add_mod']
+  refine ⟨?_, Nat.mod_lt _ hps, Nat.mod_lt _ hp3, Nat.mod_lt _ hp3, ?_⟩
+  · rw [Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (by positivity)]
+    nlinarith
+  · simp only [flatBlockIdx, Nat.div_add_mod']
 
 /-- Round-trip decoding of `flatBlockIdx` recovers the four component codes. -/
 theorem flatBlockIdx_decode_eq {σ t uC vC hInC vInC : ℕ}
@@ -776,21 +567,9 @@ theorem flatBlockIdx_decode_eq {σ t uC vC hInC vInC : ℕ}
     let idx := flatBlockIdx σ t uC vC hInC vInC
     idx % 3 ^ t = vInC ∧ idx / 3 ^ t % 3 ^ t = hInC ∧
       idx / 3 ^ t / 3 ^ t % σ ^ t = vC ∧ idx / 3 ^ t / 3 ^ t / σ ^ t = uC := by
-  intro idx
-  dsimp only [idx, flatBlockIdx]
-  have hdiv1 : (((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t + vInC) / 3 ^ t =
-      (uC * σ ^ t + vC) * 3 ^ t + hInC := by stride_omega
-  have hdiv2 : (((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t + vInC) / 3 ^ t / 3 ^ t =
-      uC * σ ^ t + vC := by
-    rw [hdiv1]
-    stride_omega
-  refine ⟨by stride_omega, ?_, ?_, ?_⟩
-  · rw [hdiv1]
-    stride_omega
-  · rw [hdiv2]
-    stride_omega
-  · rw [hdiv2]
-    stride_omega
+  have hdiv {a b m : ℕ} (hb : b < m) : (a * m + b) / m = a := by stride_omega
+  simp only [flatBlockIdx, hdiv hvi, hdiv hh, hdiv hv, Nat.mul_add_mod_self_right,
+    Nat.mod_eq_of_lt hvi, Nat.mod_eq_of_lt hh, Nat.mod_eq_of_lt hv, and_self]
 
 /-- Every Horner prefix of `flatBlockIdx` is bounded by the final flat index. -/
 theorem flatBlockIdx_prefix_le (σ t uC vC hInC vInC : ℕ) :
@@ -799,16 +578,11 @@ theorem flatBlockIdx_prefix_le (σ t uC vC hInC vInC : ℕ) :
     (uC * σ ^ t + vC) * 3 ^ t ≤ flatBlockIdx σ t uC vC hInC vInC ∧
     (uC * σ ^ t + vC) * 3 ^ t + hInC ≤ flatBlockIdx σ t uC vC hInC vInC ∧
     ((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t ≤ flatBlockIdx σ t uC vC hInC vInC := by
-  unfold flatBlockIdx
   have hp3 : 1 ≤ 3 ^ t := Nat.one_le_pow t 3 (by decide)
-  have h1 : uC * σ ^ t ≤ uC * σ ^ t + vC := Nat.le_add_right _ _
-  have h2 : uC * σ ^ t + vC ≤ (uC * σ ^ t + vC) * 3 ^ t := Nat.le_mul_of_pos_right _ hp3
-  have h3 : (uC * σ ^ t + vC) * 3 ^ t ≤ (uC * σ ^ t + vC) * 3 ^ t + hInC := Nat.le_add_right _ _
-  have h4 : (uC * σ ^ t + vC) * 3 ^ t + hInC ≤
-      ((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t := Nat.le_mul_of_pos_right _ hp3
-  have h5 : ((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t ≤
-      ((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t + vInC := Nat.le_add_right _ _
-  exact ⟨h1.trans (h2.trans (h3.trans (h4.trans h5))),
-    h2.trans (h3.trans (h4.trans h5)), h3.trans (h4.trans h5), h4.trans h5, h5⟩
+  have h5 := Nat.le_add_right (((uC * σ ^ t + vC) * 3 ^ t + hInC) * 3 ^ t) vInC
+  have h4 := (Nat.le_mul_of_pos_right _ hp3).trans h5
+  have h3 := (Nat.le_add_right _ hInC).trans h4
+  have h2 := (Nat.le_mul_of_pos_right _ hp3).trans h3
+  exact ⟨(Nat.le_add_right _ vC).trans h2, h2, h3, h4, h5⟩
 
 end Cslib.Algorithms.WordRAM.EditDistance

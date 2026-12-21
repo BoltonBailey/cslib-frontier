@@ -93,13 +93,6 @@ structure Emission (Q : Finset ℕ) (Λ : ℕ) (e : Entry) (x y : Data 128)
   registers : ∀ i : Fin 128, 64 ≤ i.val → i ≠ selected → i ≠ heap →
     i ≠ outputCount → i ≠ temporary → (i.val < 88 ∨ 96 ≤ i.val) → y.regs i = x.regs i
 
-/-- A register fact that holds after both delivery blocks holds after the selected one. -/
-private theorem delivered_regs (published : Bool) (b : Data 128) {i : Fin 128} {v : ℕ}
-    (hg : (deliveryState b).regs i = v) (hl : (localDeliveryState b).regs i = v) :
-    (if published then deliveryState b else localDeliveryState b).regs i = v := by
-  cases published
-  exacts [hl, hg]
-
 /-- Shared semantic readback after either actual delivery block. The publication flag selects
 fixed code; it is not runtime advice. The private-table fit is required only for publication. -/
 theorem emission_readback {n : ℕ} (published : Bool) (x : Data 128) (e : Entry)
@@ -120,107 +113,49 @@ theorem emission_readback {n : ℕ} (published : Bool) (x : Data 128) (e : Entry
       (if published then deliveryState b else localDeliveryState b) published) := by
   have hbp (i : Fin 128) (hi : 64 ≤ i.val := by decide) (hne : i ≠ selected := by decide) :
       b.regs i = x.regs i := (hb i hi).trans (hu i hi hne)
-  have hL : NodePacking.layout ((nodeState b).comap kernel) = recordLayout x M := by
-    rw [nodeState_layout, hb selected (by decide), hus]
-    exact recordLayout_congr x b M fun i hi hne => hbp i hi hne
-  have houtb : NodePacking.Output (NodePacking.layout ((nodeState b).comap kernel))
-      e.read u.mem b.mem := by simpa only [hL] using hout
+  have hL : NodePacking.layout ((nodeState b).comap kernel) = recordLayout x M :=
+    (nodeState_layout b).trans <|
+      (congrArg (recordLayout b) ((hb selected (by decide)).trans hus)).trans <|
+        recordLayout_congr x b M fun i hi hne => hbp i hi hne
   have hd : NodePacking.Output (recordLayout x M) e.read
       (if published then Function.update u.mem (b.regs outputs + b.regs outputCount)
         (recordLayout x M).packed else u.mem)
       (if published then deliveryState b else localDeliveryState b).mem := by
-    cases published with
-    | false =>
-      change NodePacking.Output (recordLayout x M) e.read u.mem (localDeliveryState b).mem
-      exact (localDeliveryState_mem b).symm ▸ hout
-    | true =>
-      change NodePacking.Output (recordLayout x M) e.read
-        (Function.update u.mem (b.regs outputs + b.regs outputCount) (recordLayout x M).packed)
-        (deliveryState b).mem
-      have htb : b.regs outputs + b.regs outputCount < b.regs heap := by
-        simpa only [hbp outputs, hbp outputCount, hbp heap] using htable rfl
-      simpa only [hL] using delivery_output b e.read u.mem houtb htb
+    cases published
+    · exact hout
+    · simpa only [↓reduceIte, hL] using delivery_output b e.read u.mem (hL.symm ▸ hout)
+        (by simpa only [hbp outputs, hbp outputCount, hbp heap] using htable rfl)
   have hMexact : M = (e.task.node (Nat.primesLE (x.regs limit)) (x.regs digits)).M := by
     simpa only [hl.2.2, e.image_read, Math.Task.node, Entry.task] using hM
   have hnodeExact : NodePacking.node (recordLayout x M) e.read =
       e.task.node (Nat.primesLE (x.regs limit)) (x.regs digits) := by
-    simp only [NodePacking.node, recordLayout, hl.2.2, e.image_read, Math.Task.node,
-      Entry.task]
-    exact congrArg (fun q => Cslib.Algorithms.ThreeSum.ChanHe.Node.mk
-      (e.data 0).toFinset (e.data 1).toFinset (e.data 2).toFinset q) hMexact
-  choose zs hnd hsets hcounts hdata using hd.heavy
-  have hsets' (j : Fin 3) : (zs j).toFinset =
-      Cslib.Algorithms.ThreeSum.ChanHe.heavy (e.task.sets j) M := by
+    simp only [NodePacking.node, recordLayout, hl.2.2, e.image_read, Math.Task.node, Entry.task,
+      hMexact]
+  choose zs hnd hsets _ hdata using hd.heavy
+  have hsets' j : (zs j).toFinset = Cslib.Algorithms.ThreeSum.ChanHe.heavy (e.task.sets j) M := by
     simpa only [recordLayout, hl.2.2, e.image_read, Entry.task] using hsets j
-  have hlen (j : Fin 3) : (zs j).length ≤ (e.data j).length := by
-    have hh := hsets' j ▸ Cslib.Algorithms.ThreeSum.ChanHe.heavy_subset (e.task.sets j) M
-    simpa only [Entry.task, List.toFinset_card_of_nodup (hnd j),
-      List.toFinset_card_of_nodup (hv.1 j)] using Finset.card_le_card hh
-  refine ⟨⟨M, hMexact, hMpos, hMle, zs, hnd, hsets', hlen, ?_, ?_,
-    fun j i => hdata j i.val i.isLt, ?_, ?_, ?_, ?_, b.mem,
-    fun p hp => (hout.frame p (Or.inl hp)).trans (hprefix p hp), ?_, ?_⟩⟩
-  · intro j
-    rw [delivered_regs published b (deliveryState_heavy_length b j)
-      (localDeliveryState_heavy_length b j), hL, hout.heavy_card j, ← hsets j]
-    exact List.toFinset_card_of_nodup (hnd j)
-  · intro j
-    rw [delivered_regs published b (deliveryState_heavy_base b j)
-      (localDeliveryState_heavy_base b j), hL]
-  · intro i
-    have hp := hd.packed i.val i.isLt
-    rw [hnodeExact] at hp
-    simpa only [Block.read, recordLayout] using hp
-  · rw [delivered_regs published b (deliveryState_packed b) (localDeliveryState_packed b), hL]
-  · cases published with
-    | false => exact (localDeliveryState_count b).trans (hbp outputCount)
-    | true => exact (deliveryState_count b).trans (congrArg (· + 1) (hbp outputCount))
-  · rw [delivered_regs published b (deliveryState_heap b) (localDeliveryState_heap b), hL]
-  · cases published with
-    | false => exact localDeliveryState_mem b
-    | true =>
-      change (deliveryState b).mem =
-        Function.update b.mem (x.regs outputs + x.regs outputCount) (recordLayout x M).packed
-      rw [deliveryState_mem, hbp outputs, hbp outputCount]
-      congr 1
-      exact (deliveryState_packed b).trans (congrArg NodePacking.Layout.packed hL)
-  · intro i hi hsel hh hc ht hw
-    cases published
-    exacts [(localDeliveryState_preserves b i hh ht hw).trans (hbp i hi hsel),
-      (deliveryState_preserves b i hh hc ht hw).trans (hbp i hi hsel)]
-
-/-- Execute both complete searches and the complete node construction for an actual loaded
-entry. All heavy witnesses come from the executed memory and all control work is charged. -/
-theorem emit_entry {w n : ℕ} (x : Data 128) (e : Entry) (hl : e.Loaded x)
-    (hv : e.Valid n (x.regs magnitude)) (hs : e.Stored x.mem)
-    (hm : 2 ≤ x.regs limit)
-    (hmod : GenericRAM.Signed.Fits w ((x.regs limit ^ 2 : ℕ) : ℤ))
-    (hbudget : Fits (w + 2) (Modulus.budget ((modulusState x).comap kernel)))
-    (hnode : ∀ M, 1 ≤ M → M ≤ x.regs limit ^ 2 →
-      GenericRAM.Signed.Fits w ((recordLayout x M).budget : ℤ))
-    (hN : 2 * x.regs limit ^ 2 ≤ x.regs groups)
-    (hcard : x.regs primeCount = (Nat.primesLE (x.regs limit)).card)
-    (hbefore : x.regs bitmap + x.regs limit < x.regs heap)
-    (hbitmap : ∀ q ≤ x.regs limit,
-      x.mem (x.regs bitmap + q) = if q.Prime then 1 else 0)
-    (hvalues : ∀ j i, i < (e.data j).length → GenericRAM.Signed.Fits w (e.read j i))
-    (hsrc : ∀ j, e.source j + (e.data j).length ≤ x.regs heap)
-    (hone : x.regs one = 1)
-    (htable : x.regs outputs + x.regs outputCount < x.regs heap) :
-    ∃ y, ExecWithin (w + 2) visit x y
-      (visitTime n (x.regs limit) (x.regs groups)) ∧
-      Nonempty (Emission (Nat.primesLE (x.regs limit)) (x.regs digits) e x y) := by
-  classical
-  obtain ⟨M, u, b, he, hu, hus, hprefix, hout, hb, hMpos, hMle, hM⟩ :=
-    visit_exec x e.read hm hmod hbudget hnode hN hcard hbefore hbitmap
-      (by simpa only [hl.2.2] using hvalues)
-      (by intro j i hi; exact hv.natAbs_le j i ((hl.2.2 j) ▸ hi))
-      (by simpa only [hl.2.1, hl.2.2] using hsrc)
-      (by simpa only [hl.2.1, hl.2.2] using hs.input)
-      (by intro j; simpa only [hl.2.2] using e.read_injOn j (hv.1 j)) hone htable
-  refine ⟨deliveryState b, he.mono (visit_cost_le x n (x.regs limit) (x.regs groups) M
-    (by intro j; rw [hl.2.2]; exact hv.length_le j) le_rfl le_rfl hMle), ?_⟩
-  exact emission_readback true x e hl hv M u b hu hus hprefix hout hb hMpos hMle hM
-    (fun _ => htable)
+  have hmem : (deliveryState b).mem =
+      Function.update b.mem (x.regs outputs + x.regs outputCount) (recordLayout x M).packed := by
+    rw [deliveryState_mem, hbp outputs, hbp outputCount]
+    exact congrArg (Function.update b.mem _) ((deliveryState_packed b).trans (congrArg _ hL))
+  refine ⟨⟨M, hMexact, hMpos, hMle, zs, hnd, hsets',
+    fun j => (List.toFinset_card_of_nodup (hnd j)).symm.trans_le <|
+      (Finset.card_le_card
+        (hsets' j ▸ Cslib.Algorithms.ThreeSum.ChanHe.heavy_subset (e.task.sets j) M)).trans_eq
+        (List.toFinset_card_of_nodup (hv.1 j)),
+    fun j => ?_, fun j => ?_, fun j i => hdata j i.val i.isLt,
+    fun i => hnodeExact ▸ hd.packed i.val i.isLt, ?_, ?_, ?_, b.mem,
+    fun p hp => (hout.frame p (.inl hp)).trans (hprefix p hp), ?_,
+    fun i hi hsel hh hc ht hw => ?_⟩⟩ <;> cases published <;>
+    first
+    | exact (localDeliveryState_preserves b _ ‹_› ‹_› ‹_›).trans (hbp _ ‹_› ‹_›)
+    | exact (deliveryState_preserves b _ ‹_› ‹_› ‹_› ‹_›).trans (hbp _ ‹_› ‹_›)
+    | simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Bool.toNat_true, Nat.add_zero,
+        deliveryState_heavy_length, localDeliveryState_heavy_length, deliveryState_heavy_base,
+        localDeliveryState_heavy_base, deliveryState_packed, localDeliveryState_packed,
+        deliveryState_count, localDeliveryState_count, deliveryState_heap, localDeliveryState_heap,
+        hmem, localDeliveryState_mem, hL, hout.heavy_card, ← hsets,
+        fun j => List.toFinset_card_of_nodup (hnd j), hbp outputCount]
 
 section EmissionFrame
 
@@ -234,34 +169,24 @@ theorem Emission.prefix_preserved {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) (p : ℕ) (hp : p < x.regs heap)
     (hne : p ≠ x.regs outputs + x.regs outputCount) : y.mem p = x.mem p := by
-  have hm := h.memory
-  cases published <;> simp_all [h.prefixMemory p hp]
+  cases published <;> simp [h.memory, h.prefixMemory p hp, hne]
 
 /-- All persistent caller parameters survive the actual complete visit. -/
 theorem Emission.controls {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
-    (h : Emission Q Λ e x y published) {a : Arena} (hc : a.Controls x) : a.Controls y := by
-  apply hc.congr
-  intro i hi
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-  apply h.registers i <;>
-    first | omega | (intro he; have := congrArg Fin.val he; norm_num at this; omega)
+    (h : Emission Q Λ e x y published) {a : Arena} (hc : a.Controls x) : a.Controls y :=
+  hc.congr fun i hi => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+    apply h.registers i <;> grind
 
 /-- The current root record survives the visit until the actual child-preparation instructions. -/
 theorem Emission.loaded {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) (hl : e.Loaded x) : e.Loaded y := by
   have hs (i : Fin 7) : y.regs (slot i) = x.regs (slot i) := by
-    apply h.registers <;>
-      first | (dsimp [slot]; omega) |
-        (intro he; have := congrArg Fin.val he; dsimp [slot] at this; omega)
-  refine ⟨(hs 0).trans hl.1, ?_, ?_⟩
-  · intro j
-    fin_cases j
-    exacts [(hs 1).trans (hl.2.1 0), (hs 3).trans (hl.2.1 1), (hs 5).trans (hl.2.1 2)]
-  · intro j
-    fin_cases j
-    exacts [(hs 2).trans (hl.2.2 0), (hs 4).trans (hl.2.2 1), (hs 6).trans (hl.2.2 2)]
+    fin_cases i <;> apply h.registers <;> decide
+  exact ⟨(hs 0).trans hl.1, fun j => by fin_cases j <;> exact (hs _).trans (hl.2.1 _),
+    fun j => by fin_cases j <;> exact (hs _).trans (hl.2.2 _)⟩
 
 /-- Old input columns below the stack or above the output table cannot be overwritten by the
 single native pointer store, and both actual kernels preserve the old prefix. -/
@@ -270,14 +195,9 @@ theorem Emission.stored {Q : Finset ℕ} {Λ : ℕ} {e d : Entry}
     (h : Emission Q Λ e x y published) {a : Arena} (ha : a.Separated) (hc : a.Controls x)
     (hs : d.Stored x.mem) (hg : d.Around a.stack (a.floor - a.stack))
     (hend : ∀ j, d.source j + (d.data j).length ≤ x.regs heap)
-    (htable : x.regs outputs + x.regs outputCount < a.floor) : d.Stored y.mem := by
-  apply hs.congr
-  intro j i hi
-  apply h.prefix_preserved _ (by have := hend j; omega)
-  have ht : x.regs outputs = a.table := hc.2.2.2.2.2.2.1
-  have hstack := ha.2.1
-  have hfloor := ha.2.2.1
-  rcases hg j with hj | hj <;> omega
+    (htable : x.regs outputs + x.regs outputCount < a.floor) : d.Stored y.mem :=
+  hs.congr fun j i hi => h.prefix_preserved _ ((Nat.add_lt_add_left hi _).trans_le (hend j)) <| by
+    rcases hg j with hj | hj <;> grind [Arena.Controls, Arena.Separated]
 
 /-- Top-first native child entries with the three actual compact heavy buffers. -/
 def Emission.children {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
@@ -291,20 +211,17 @@ private theorem Emission.forall_children {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool} (h : Emission Q Λ e x y published)
     {P : Entry → Prop}
     (hc : ∀ j : Fin 3, P (e.child j ((recordLayout x h.M).heavy j) (h.lists j))) :
-    ∀ d ∈ h.children, P d := by
-  intro d hd
+    ∀ d ∈ h.children, P d := fun d hd => by
   simp only [Emission.children, List.mem_cons, List.not_mem_nil, or_false] at hd
-  rcases hd with rfl | rfl | rfl
-  exacts [hc 0, hc 1, hc 2]
+  rcases hd with rfl | rfl | rfl <;> exact hc _
 
 /-- Actual heavy-buffer readback represents exactly the existing ordered three-child recursion. -/
 theorem Emission.children_tasks {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) :
-    h.children.map Entry.task = e.task.children Q Λ (e.fuel - 1) := by
-  simp only [Emission.children, List.map_cons, List.map_nil]
-  exact e.task_children Q Λ (recordLayout x h.M).heavy h.lists fun j => by
-    rw [h.sets j, h.exactModulus]
+    h.children.map Entry.task = e.task.children Q Λ (e.fuel - 1) :=
+  e.task_children Q Λ (recordLayout x h.M).heavy h.lists fun j =>
+    (h.sets j).trans (h.exactModulus ▸ rfl)
 
 /-- Each of the actual three heavy-child arrays retains the existing admissibility promises. -/
 theorem Emission.children_valid {Q : Finset ℕ} {Λ n U : ℕ} {e : Entry}
@@ -324,40 +241,30 @@ theorem Emission.children_stored {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
 theorem Emission.heap_mono {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) : x.regs heap ≤ y.regs heap := by
-  rw [h.heap_eq, recordLayout_endpoint]
-  omega
+  simp only [h.heap_eq, recordLayout_endpoint]; omega
 
 /-- Every live child column ends before the packed tail, including unchanged parent columns. -/
 theorem Emission.children_ends_packed {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) (hl : e.Loaded x)
     (hend : ∀ j, e.source j + (e.data j).length ≤ x.regs heap) :
-    ∀ d ∈ h.children, ∀ k, d.source k + (d.data k).length ≤ (recordLayout x h.M).packed := by
-  have hpacked : x.regs heap ≤ (recordLayout x h.M).packed := by
-    dsimp only [recordLayout]; stride_omega
-  have heavyEnd (j : Fin 3) :
-      (recordLayout x h.M).heavy j + (h.lists j).length ≤ (recordLayout x h.M).packed :=
-    calc (recordLayout x h.M).heavy j + (h.lists j).length
-        ≤ (recordLayout x h.M).heavy j + (recordLayout x h.M).n j := by
-          apply Nat.add_le_add_left
-          simpa only [recordLayout, hl.2.2] using h.length_le j
-      _ ≤ (recordLayout x h.M).packed := (recordLayout x h.M).heavy_end_le_packed j
-  refine h.forall_children fun j k => ?_
-  by_cases he : k = j
-  · subst k
-    simpa only [Entry.child, Function.update_self] using heavyEnd j
-  · simpa only [Entry.child, Function.update_of_ne he] using (hend k).trans hpacked
+    ∀ d ∈ h.children, ∀ k, d.source k + (d.data k).length ≤ (recordLayout x h.M).packed :=
+  h.forall_children fun j k => by
+    rcases eq_or_ne k j with rfl | he
+    · simpa only [Entry.child, Function.update_self] using
+        (Nat.add_le_add_left ((h.length_le k).trans_eq (hl.2.2 k).symm) _).trans
+          ((recordLayout x h.M).heavy_end_le_packed k)
+    · simpa only [Entry.child, Function.update_of_ne he] using
+        (hend k).trans (by dsimp only [recordLayout]; stride_omega)
 
 /-- Every actual child column lies below the advanced native allocation frontier. -/
 theorem Emission.children_ends {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) (hl : e.Loaded x)
     (hend : ∀ j, e.source j + (e.data j).length ≤ x.regs heap) :
-    ∀ d ∈ h.children, ∀ k, d.source k + (d.data k).length ≤ y.regs heap := by
-  intro d hd k
-  apply (h.children_ends_packed hl hend d hd k).trans
-  rw [h.heap_eq]
-  stride_omega
+    ∀ d ∈ h.children, ∀ k, d.source k + (d.data k).length ≤ y.regs heap :=
+  fun d hd k => (h.children_ends_packed hl hend d hd k).trans <| by
+    simp only [h.heap_eq]; stride_omega
 
 /-- Every new heavy child begins above the reserved stack/table gap. -/
 theorem Emission.children_around {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
@@ -365,23 +272,16 @@ theorem Emission.children_around {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     (h : Emission Q Λ e x y published) {base capacity : ℕ} (hg : e.Around base capacity)
     (hfloor : base + capacity ≤ x.regs heap) :
     ∀ d ∈ h.children, d.Around base capacity :=
-  h.forall_children fun j => by
-    apply hg.child
-    have hb : x.regs heap ≤ (recordLayout x h.M).descriptor j :=
-      (recordLayout x h.M).base_le_descriptor j
-    dsimp only [NodePacking.Layout.heavy]
-    omega
+  h.forall_children fun j => hg.child _ _ <|
+    (hfloor.trans ((recordLayout x h.M).base_le_descriptor j)).trans (Nat.le_succ _)
 
 /-- The exact native words prepared for the three pushes are the new semantic child records. -/
 theorem Emission.children_words {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     {x y : Data 128} {published : Bool}
     (h : Emission Q Λ e x y published) (hl : e.Loaded x) :
     childWords y 0 ++ childWords y 1 ++ childWords y 2 = h.children.flatMap Entry.words := by
-  rw [Entry.child_words (h.loaded hl) _ _ h.bases h.lengths 0,
-    Entry.child_words (h.loaded hl) _ _ h.bases h.lengths 1,
-    Entry.child_words (h.loaded hl) _ _ h.bases h.lengths 2]
-  simp only [Emission.children, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-    List.append_assoc]
+  simp only [Emission.children, Entry.child_words (h.loaded hl) _ _ h.bases h.lengths,
+    List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
 
 /-- The complete visit retains the actual pending stack, including its native pointer and
 length registers; its sole external memory store lies above the stack reservation. -/
@@ -393,18 +293,11 @@ theorem Emission.stack {Q : Finset ℕ} {Λ w : ℕ} {e : Entry}
     (hend : a.stack + a.capacity ≤ x.regs heap) :
     WordStack.Rep w a.stack a.capacity vs (y.comap Traversal.registers) := by
   have hregs (i : Fin 9) : y.regs (Traversal.registers i) = x.regs (Traversal.registers i) := by
-    apply h.registers <;>
-      first | (dsimp [Traversal.registers]; omega) |
-        (intro he; have := congrArg Fin.val he; dsimp [Traversal.registers] at this; omega)
-  have ht : x.regs outputs = a.table := hc.2.2.2.2.2.2.1
-  refine ⟨⟨fun i => hy.1 (Traversal.registers i), hy.2⟩, (hregs WordStack.ptr).trans hr.pointer,
-    (hregs WordStack.len).trans hr.length_eq, hr.capacity_le, ?_⟩
-  intro i
-  have hi : i.val < a.capacity := lt_of_lt_of_le i.isLt hr.capacity_le
-  change y.mem (a.stack + i.val) = _
-  rw [h.prefix_preserved _ (by omega)
-    (by have := ha.2.1; omega)]
-  exact hr.contents i
+    fin_cases i <;> apply h.registers <;> decide
+  exact ⟨⟨fun i => hy.1 _, hy.2⟩, (hregs _).trans hr.pointer, (hregs _).trans hr.length_eq,
+    hr.capacity_le, fun i => (h.prefix_preserved _
+      ((Nat.add_lt_add_left (i.isLt.trans_le hr.capacity_le) _).trans_le hend)
+      (by grind [Arena.Controls, Arena.Separated, i.isLt, hr.capacity_le])).trans (hr.contents i)⟩
 
 /-- Append the actual newly emitted packed pointer and array to the retained output sequence. -/
 theorem Emission.output {Q : Finset ℕ} {Λ : ℕ} {e : Entry} {x y : Data 128}
@@ -417,31 +310,18 @@ theorem Emission.output {Q : Finset ℕ} {Λ : ℕ} {e : Entry} {x y : Data 128}
     (htable : a.table + ns.length < a.floor) (hfloor : a.floor ≤ x.regs heap) :
     StoredNodes a.U a.N a.table
       (ns ++ [((recordLayout x h.M).packed, e.task.node Q Λ)]) y.mem := by
-  have hm : y.mem = Function.update h.before (x.regs outputs + x.regs outputCount)
-      (recordLayout x h.M).packed := by simpa using h.memory
-  have hU : x.regs magnitude = a.U := hc.2.2.1
-  have hN : x.regs groups = a.N := hc.2.2.2.1
-  have ht : x.regs outputs = a.table := hc.2.2.2.2.2.2.1
+  have hm : y.mem = Function.update h.before (a.table + ns.length) (recordLayout x h.M).packed := by
+    simpa only [↓reduceIte, hc.2.2.2.2.2.2.1, hcount] using h.memory
   have hpacked : x.regs heap ≤ (recordLayout x h.M).packed := by
-    dsimp only [recordLayout]; stride_omega
-  have hbefore : StoredNodes a.U a.N a.table ns h.before := by
-    apply hs.congr
-    · intro p _ hp
-      exact h.prefixMemory p (by omega)
-    · intro i u hu
-      exact h.prefixMemory _ (by have := (hbounds i).2; omega)
-  have hnew : (Block.mk (recordLayout x h.M).packed (4 * a.N)).Realizes h.before
-      (fun i => Signed.encode ((e.task.node Q Λ).oneArray a.U i.val)) := by
-    intro i
-    have hi : i.val < 4 * x.regs groups := by simpa only [hN] using i.isLt
-    have hp := h.packed ⟨i.val, hi⟩
-    change y.mem ((recordLayout x h.M).packed + i.val) = _ at hp
-    have hne : (recordLayout x h.M).packed + i.val ≠ x.regs outputs + x.regs outputCount := by
-      rw [ht, hcount]; omega
-    rw [hm, Function.update_of_ne hne] at hp
-    simpa only [Block.read, hU] using hp
-  rw [hm, ht, hcount]
-  exact hbefore.append hnew (by intro i; have := (hbounds i).1; omega) (by omega)
+    dsimp only [recordLayout]
+    stride_omega
+  rw [hm]
+  refine (hs.frame ⟨by omega, fun i => (hbounds i).2⟩ h.prefixMemory).append (fun i => ?_)
+    (fun i => htable.trans_le (hbounds i).1) (by omega)
+  have hp : y.mem ((recordLayout x h.M).packed + i.val) = _ :=
+    h.packed ⟨i.val, hc.2.2.2.1.symm ▸ i.isLt⟩
+  rw [hm, Function.update_of_ne (by omega)] at hp
+  simpa only [Block.read, hc.2.2.1] using hp
 
 /-- For a live entry, the actual heavy children and emitted node are the exact finite step. -/
 theorem Emission.math_step {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
@@ -451,15 +331,14 @@ theorem Emission.math_step {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     Math.step Q Λ e.task (es.map Entry.task) =
       ((h.children ++ es).map Entry.task, some (e.task.node Q Λ)) := by
   have hempty : ¬e.task.empty := by
-    simp only [Math.Task.empty, Entry.task, List.toFinset_eq_empty_iff]
-    rintro (he | he | he)
-    exacts [hn 0 (he ▸ rfl), hn 1 (he ▸ rfl), hn 2 (he ▸ rfl)]
-  rw [List.map_append, h.children_tasks]
+    simp only [Math.Task.empty, Entry.task, List.toFinset_eq_empty_iff,
+      List.eq_nil_iff_length_eq_zero]
+    grind
   cases he : e.fuel with
-  | zero => exact (hf he).elim
+  | zero => exact absurd he hf
   | succ f =>
-    have hfuel : e.task.fuel = f + 1 := he
-    simp only [Math.step, hfuel, hempty, ↓reduceIte, Nat.add_sub_cancel]
+    simp only [Math.step, show e.task.fuel = f + 1 from he, hempty, ↓reduceIte, List.map_append,
+      h.children_tasks, he, Nat.add_sub_cancel]
 
 /-- Shared worklist consequences of a live emission: potential decrease, stack-depth and
 serialized-capacity bounds, pending validity and gap avoidance, preorder output step, and the
@@ -487,31 +366,20 @@ theorem Emission.worklist_step {a : Arena} {e : Entry} {es : List Entry} {p q : 
         h' + Math.potential ((em.children ++ es).map Entry.task) *
           allocationSize a.n a.m a.N ≤ a.ceiling := by
   have mathStep := em.math_step es hf hn
-  have hdec : Math.potential ((em.children ++ es).map Entry.task) + 1 ≤
-      Math.potential ((e :: es).map Entry.task) := by
-    have hstep := Math.potential_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
-    rwa [mathStep] at hstep
-  have depth : Math.Bounded a.fuel ((em.children ++ es).map Entry.task) := by
-    have hd := Math.bounded_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task) hdepth
-    rwa [mathStep] at hd
-  refine ⟨hdec, depth, ?_,
-    fun d hd => (List.mem_append.mp hd).elim (em.children_valid (hvalid e (by simp)) d)
-      (hvalid d ∘ .tail e),
-    fun d hd => (List.mem_append.mp hd).elim
-      (em.children_around (haround e (by simp)) (by have := ha.2.1; have := ha.2.2.1; omega) d)
-      (haround d ∘ .tail e),
-    ?_, fun h' hh' => ?_⟩
-  · have hd : (em.children ++ es).length ≤ 2 * a.fuel + 1 := by
-      simpa only [List.length_map] using depth.length_le
-    simp only [Emission.children, List.length_append, List.length_cons, List.length_nil] at hd
-    have := ha.2.2.2; rw [length_serialized]; omega
-  · have he := Math.output_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
-    rw [mathStep] at he
-    simpa only [List.map_cons, Option.toList_some, List.singleton_append] using he
-  · have halloc := allocation_le p a.n a.m a.N em.M
-      (fun j => (hl.2.2 j).trans_le ((hvalid e (by simp)).length_le j))
-      hc.2.2.2.1.le (by simpa only [hc.1] using em.upper)
-    stride_omega
+  have hdec := Math.potential_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
+  have depth := Math.bounded_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task) hdepth
+  simp only [mathStep, ← List.map_cons] at hdec depth
+  refine ⟨hdec, depth, by grind [depth.length_le, ha.2.2.2, Emission.children, length_serialized],
+    List.forall_mem_append.2
+      ⟨em.children_valid (hvalid e (.head _)), fun d hd => hvalid d (.tail e hd)⟩,
+    List.forall_mem_append.2 ⟨em.children_around (haround e (.head _)) (by grind [Arena.Separated]),
+      fun d hd => haround d (.tail e hd)⟩,
+    by simpa only [mathStep, List.map_cons, Option.toList_some, List.singleton_append] using
+      Math.output_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task), fun h' hh' => ?_⟩
+  have halloc := allocation_le p a.n a.m a.N em.M
+    (fun j => (hl.2.2 j).trans_le ((hvalid e (.head _)).length_le j))
+    hc.2.2.2.1.le (by simpa only [hc.1] using em.upper)
+  stride_omega
 
 end EmissionFrame
 
@@ -526,49 +394,6 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
 open Cslib.WordRAM
 
 /-! ### Actual Chan–He emissions for an in-place consumer -/
-
-/-- Execute the complete kernels and local delivery, with no table or counter premise. -/
-theorem emit_local_entry {w n : ℕ} (x : Data 128) (e : Entry) (hl : e.Loaded x)
-    (hv : e.Valid n (x.regs magnitude)) (hs : e.Stored x.mem)
-    (hm : 2 ≤ x.regs limit)
-    (hmod : GenericRAM.Signed.Fits w ((x.regs limit ^ 2 : ℕ) : ℤ))
-    (hbudget : Fits (w + 2) (Modulus.budget ((modulusState x).comap kernel)))
-    (hnode : ∀ M, 1 ≤ M → M ≤ x.regs limit ^ 2 →
-      GenericRAM.Signed.Fits w ((recordLayout x M).budget : ℤ))
-    (hN : 2 * x.regs limit ^ 2 ≤ x.regs groups)
-    (hcard : x.regs primeCount = (Nat.primesLE (x.regs limit)).card)
-    (hbefore : x.regs bitmap + x.regs limit < x.regs heap)
-    (hbitmap : ∀ q ≤ x.regs limit,
-      x.mem (x.regs bitmap + q) = if q.Prime then 1 else 0)
-    (hvalues : ∀ j i, i < (e.data j).length → GenericRAM.Signed.Fits w (e.read j i))
-    (hsrc : ∀ j, e.source j + (e.data j).length ≤ x.regs heap)
-    (hone : x.regs one = 1) :
-    ∃ y, ExecWithin (w + 2) localVisit x y
-      (visitTime n (x.regs limit) (x.regs groups)) ∧
-      Nonempty (Emission (Nat.primesLE (x.regs limit)) (x.regs digits) e x y false) := by
-  classical
-  obtain ⟨M, u, b, he, hu, hus, hprefix, hout, hb, hMpos, hMle, hM⟩ :=
-    construct_exec x e.read hm hmod hbudget hnode hN hcard hbefore hbitmap
-      (by simpa only [hl.2.2] using hvalues)
-      (by intro j i hi; exact hv.natAbs_le j i ((hl.2.2 j) ▸ hi))
-      (by simpa only [hl.2.1, hl.2.2] using hsrc)
-      (by simpa only [hl.2.1, hl.2.2] using hs.input)
-      (by intro j; simpa only [hl.2.2] using e.read_injOn j (hv.1 j))
-  have hbL : recordLayout b (b.regs selected) = recordLayout x M := by
-    rw [hb selected (by decide), hus]
-    exact recordLayout_congr x b M fun i hi hne => by regs_frame
-  have hEnd : Fits (w + 2) (b.regs heap + 3 + 2 *
-      (b.regs (slot 2) + b.regs (slot 4) + b.regs (slot 6)) +
-      4 * b.regs groups + b.regs selected) := by
-    rw [← recordLayout_endpoint, hbL]
-    exact (Signed.unsigned_fits_of_signed (hnode M hMpos hMle)).of_le (recordLayout x M).bounds.1
-  have hd := deliverLocal_exec b (by regs_frame) hEnd
-  refine ⟨localDeliveryState b, (he.seq hd.within).mono ?_, ?_⟩
-  · have ht := visit_cost_le x n (x.regs limit) (x.regs groups) M
-      (by intro j; rw [hl.2.2]; exact hv.length_le j) le_rfl le_rfl hMle
-    omega
-  · exact emission_readback false x e hl hv M u b hu hus hprefix hout hb hMpos hMle hM
-      (by intro h; cases h)
 
 /-- One admission interface for the fixed catalogue and local-consumer programs. Only the
 catalogue specialization needs a table-address fit. The flag selects fixed code before input. -/
@@ -592,20 +417,82 @@ theorem emit_with_publication {w n : ℕ} (published : Bool) (x : Data 128) (e :
     ∃ y, ExecWithin (w + 2) (if published then visit else localVisit) x y
       (visitTime n (x.regs limit) (x.regs groups)) ∧
       Nonempty (Emission (Nat.primesLE (x.regs limit)) (x.regs digits) e x y published) := by
-  cases published with
-  | false =>
-    simpa using emit_local_entry x e hl hv hs hm hmod hbudget hnode hN hcard hbefore
-      hbitmap hvalues hsrc hone
-  | true =>
-    simpa using emit_entry x e hl hv hs hm hmod hbudget hnode hN hcard hbefore
-      hbitmap hvalues hsrc hone (htable rfl)
+  have hcost M hMle := visit_cost_le x n (x.regs limit) (x.regs groups) M
+    (fun j => hl.2.2 j ▸ hv.length_le j) le_rfl le_rfl hMle
+  cases published
+  case' true =>
+    obtain ⟨M, u, b, he, hu, hus, hprefix, hout, hb, hMpos, hMle, hM⟩ :=
+      visit_exec x e.read hm hmod hbudget hnode hN hcard hbefore hbitmap
+        (fun j i hi => hvalues j i (hl.2.2 j ▸ hi)) (fun j i hi => hv.natAbs_le j i (hl.2.2 j ▸ hi))
+        (fun j => hl.2.1 j ▸ hl.2.2 j ▸ hsrc j)
+        (fun j i hi => hl.2.1 j ▸ hs.input j i (hl.2.2 j ▸ hi))
+        (fun j => hl.2.2 j ▸ e.read_injOn j (hv.1 j)) hone (htable rfl)
+    have hrun := he.mono (hcost M hMle)
+  case' false =>
+    obtain ⟨M, u, b, he, hu, hus, hprefix, hout, hb, hMpos, hMle, hM⟩ :=
+      construct_exec x e.read hm hmod hbudget hnode hN hcard hbefore hbitmap
+        (fun j i hi => hvalues j i (hl.2.2 j ▸ hi)) (fun j i hi => hv.natAbs_le j i (hl.2.2 j ▸ hi))
+        (fun j => hl.2.1 j ▸ hl.2.2 j ▸ hsrc j)
+        (fun j i hi => hl.2.1 j ▸ hs.input j i (hl.2.2 j ▸ hi))
+        (fun j => hl.2.2 j ▸ e.read_injOn j (hv.1 j))
+    have hrun := (he.seq (deliverLocal_exec b (by regs_frame) <| by
+      rw [← recordLayout_endpoint, hb selected (by decide), hus,
+        recordLayout_congr x b M fun i hi hne => by regs_frame]
+      exact (Signed.unsigned_fits_of_signed (hnode M hMpos hMle)).of_le
+        (recordLayout x M).bounds.1).within).mono (Nat.le_trans (by omega) (hcost M hMle))
+  all_goals
+    exact ⟨_, hrun, emission_readback _ x e hl hv M u b hu hus hprefix hout hb hMpos hMle hM htable⟩
+
+/-- Execute both complete searches and the complete node construction for an actual loaded
+entry. All heavy witnesses come from the executed memory and all control work is charged. -/
+theorem emit_entry {w n : ℕ} (x : Data 128) (e : Entry) (hl : e.Loaded x)
+    (hv : e.Valid n (x.regs magnitude)) (hs : e.Stored x.mem)
+    (hm : 2 ≤ x.regs limit)
+    (hmod : GenericRAM.Signed.Fits w ((x.regs limit ^ 2 : ℕ) : ℤ))
+    (hbudget : Fits (w + 2) (Modulus.budget ((modulusState x).comap kernel)))
+    (hnode : ∀ M, 1 ≤ M → M ≤ x.regs limit ^ 2 →
+      GenericRAM.Signed.Fits w ((recordLayout x M).budget : ℤ))
+    (hN : 2 * x.regs limit ^ 2 ≤ x.regs groups)
+    (hcard : x.regs primeCount = (Nat.primesLE (x.regs limit)).card)
+    (hbefore : x.regs bitmap + x.regs limit < x.regs heap)
+    (hbitmap : ∀ q ≤ x.regs limit,
+      x.mem (x.regs bitmap + q) = if q.Prime then 1 else 0)
+    (hvalues : ∀ j i, i < (e.data j).length → GenericRAM.Signed.Fits w (e.read j i))
+    (hsrc : ∀ j, e.source j + (e.data j).length ≤ x.regs heap)
+    (hone : x.regs one = 1)
+    (htable : x.regs outputs + x.regs outputCount < x.regs heap) :
+    ∃ y, ExecWithin (w + 2) visit x y
+      (visitTime n (x.regs limit) (x.regs groups)) ∧
+      Nonempty (Emission (Nat.primesLE (x.regs limit)) (x.regs digits) e x y) :=
+  emit_with_publication true x e hl hv hs hm hmod hbudget hnode hN hcard hbefore hbitmap
+    hvalues hsrc hone fun _ => htable
+
+/-- Execute the complete kernels and local delivery, with no table or counter premise. -/
+theorem emit_local_entry {w n : ℕ} (x : Data 128) (e : Entry) (hl : e.Loaded x)
+    (hv : e.Valid n (x.regs magnitude)) (hs : e.Stored x.mem)
+    (hm : 2 ≤ x.regs limit)
+    (hmod : GenericRAM.Signed.Fits w ((x.regs limit ^ 2 : ℕ) : ℤ))
+    (hbudget : Fits (w + 2) (Modulus.budget ((modulusState x).comap kernel)))
+    (hnode : ∀ M, 1 ≤ M → M ≤ x.regs limit ^ 2 →
+      GenericRAM.Signed.Fits w ((recordLayout x M).budget : ℤ))
+    (hN : 2 * x.regs limit ^ 2 ≤ x.regs groups)
+    (hcard : x.regs primeCount = (Nat.primesLE (x.regs limit)).card)
+    (hbefore : x.regs bitmap + x.regs limit < x.regs heap)
+    (hbitmap : ∀ q ≤ x.regs limit,
+      x.mem (x.regs bitmap + q) = if q.Prime then 1 else 0)
+    (hvalues : ∀ j i, i < (e.data j).length → GenericRAM.Signed.Fits w (e.read j i))
+    (hsrc : ∀ j, e.source j + (e.data j).length ≤ x.regs heap)
+    (hone : x.regs one = 1) :
+    ∃ y, ExecWithin (w + 2) localVisit x y
+      (visitTime n (x.regs limit) (x.regs groups)) ∧
+      Nonempty (Emission (Nat.primesLE (x.regs limit)) (x.regs digits) e x y false) :=
+  emit_with_publication false x e hl hv hs hm hmod hbudget hnode hN hcard hbefore hbitmap
+    hvalues hsrc hone nofun
 
 /-- Local delivery preserves every old prefix cell, with no excluded table address. -/
 theorem Emission.local_prefix {Q : Finset ℕ} {Λ : ℕ} {e : Entry} {x y : Data 128}
     (h : Emission Q Λ e x y false) (p : ℕ) (hp : p < x.regs heap) : y.mem p = x.mem p := by
-  have hm : y.mem = h.before := by simpa using h.memory
-  rw [hm]
-  exact h.prefixMemory p hp
+  simpa [h.memory] using h.prefixMemory p hp
 
 /-! ### Deriving every native visit fit from the worklist envelope -/
 
@@ -619,34 +506,21 @@ theorem emit_admitted (published : Bool) {a : Arena} {w : ℕ} (x : Data 128) (e
     (htable : published = true → x.regs outputs + x.regs outputCount < x.regs heap) :
     ∃ y, ExecWithin (w + 2) (if published then visit else localVisit) x y (visitTime a.n a.m a.N) ∧
       Nonempty (Emission (Nat.primesLE a.m) a.Λ e x y published) := by
-  rcases hc with ⟨hm, hΛ, hU, hN, hb, hcard, ht, hstack, hcap, hz, hone⟩
-  obtain ⟨h₀, h₁, h₂, -⟩ := ha
+  rcases hc with ⟨hm, hΛ, hU, hN, hb, hcard, -, -, -, -, hone⟩
   have hsum := envelope_ge_sum a.ceiling a.n a.m a.Λ a.U a.N
-  have hbound {z : ℤ} (hz : z.natAbs ≤ envelope a.ceiling a.n a.m a.Λ a.U a.N) :
-      GenericRAM.Signed.Fits w z := GenericRAM.Signed.Fits.of_natAbs_le hw.2.2 hz
-  have hunsigned := Signed.unsigned_fits_of_signed hw.2.2
-  have hlen (j : Fin 3) : x.regs (arrayLength j) ≤ a.n := by
-    rw [hl.2.2]; exact hv.length_le j
-  have hsource (j : Fin 3) : x.regs (arraySource j) + x.regs (arrayLength j) ≤ a.ceiling := by
-    rw [hl.2.1, hl.2.2]; exact (hsrc j).trans hheap
-  have hbitmapBase : x.regs bitmap ≤ a.ceiling := by rw [hb]; omega
-  obtain ⟨y, he, hem⟩ := emit_with_publication published x e hl (by simpa only [hU] using hv) hs
-    (by rw [hm]; exact hw.1)
-    (by apply hbound; simp only [hm, Int.natAbs_natCast]; omega)
-    (hunsigned.of_le (modulus_budget_le_envelope x a.ceiling a.n a.m a.Λ a.U a.N hheap
-      hsource hlen hm.le hΛ.le
-      (by rw [hcard]; exact Nat.card_primesLE_le a.m) hbitmapBase))
-    (fun M _ hM => hbound (by
-      simp only [Int.natAbs_natCast]
-      exact node_budget_le_envelope x a.ceiling a.n a.m a.Λ a.U a.N M hheap hlen
-        (by simpa only [hm] using hM) hU.le hN.le))
-    (by rw [hm, hN]; exact hw.2.1)
-    (by rw [hm, hcard])
-    (by rw [hb, hm]; omega)
+  have hlen (j : Fin 3) : x.regs (arrayLength j) ≤ a.n := hl.2.2 j ▸ hv.length_le j
+  have hfit {z : ℤ} := GenericRAM.Signed.Fits.of_natAbs_le (z := z) hw.2.2
+  simpa only [hm, hN, hΛ] using emit_with_publication published x e hl (hU.symm ▸ hv) hs
+    (hm.symm ▸ hw.1) (hfit (by simp only [hm, Int.natAbs_natCast]; omega))
+    ((Signed.unsigned_fits_of_signed hw.2.2).of_le
+      (modulus_budget_le_envelope x a.ceiling a.n a.m a.Λ a.U a.N hheap
+        (fun j => hl.2.1 j ▸ hl.2.2 j ▸ (hsrc j).trans hheap) hlen hm.le hΛ.le
+        (hcard.symm ▸ Nat.card_primesLE_le a.m) (by grind [Arena.Separated])))
+    (fun M _ hM => hfit (by simpa only [Int.natAbs_natCast] using
+      node_budget_le_envelope x a.ceiling a.n a.m a.Λ a.U a.N M hheap hlen (hm ▸ hM) hU.le hN.le))
+    (hm.symm ▸ hN.symm ▸ hw.2.1) (hm.symm ▸ hcard) (by grind [Arena.Separated])
     (by simpa only [Arena.Bitmap, hm, hb] using hbitmap)
-    (fun j i hi => hbound ((hv.natAbs_le j i hi).trans (by omega)))
-    hsrc hone htable
-  exact ⟨y, by simpa only [hm, hN] using he, by simpa only [hm, hΛ] using hem⟩
+    (fun j i hi => hfit ((hv.natAbs_le j i hi).trans (by omega))) hsrc hone htable
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
 
