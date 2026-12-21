@@ -143,6 +143,115 @@ class CheckAxiomsTests(unittest.TestCase):
                 res_nd.stderr,
             )
 
+            # 3. Incremental mode over a real Lake split `.olean`/`.olean.private` build with a
+            # non-`public` (private) `import` MUST catch disallowed axioms in the imported module.
+            mod.write_text(
+                "module\npublic theorem pub_clean : True := trivial\n",
+                encoding="utf-8",
+            )
+            priv_bad = repo / "CslibFrontier" / "PrivBad.lean"
+            priv_bad.write_text(
+                "module\npublic axiom hiddenPrivAxiom : False\n",
+                encoding="utf-8",
+            )
+            consumer = repo / "CslibFrontier" / "Consumer.lean"
+            consumer.write_text(
+                "module\nimport CslibFrontier.PrivBad\n"
+                "public theorem uses_priv_bad : False := hiddenPrivAxiom\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["lake", "build"], cwd=repo, check=True, capture_output=True)
+            self.assertTrue((build_dir / "CslibFrontier" / "Consumer.olean.private").is_file())
+            res_priv = self._run_check(repo, build_dir, "--modules", "CslibFrontier.Consumer")
+            self.assertEqual(res_priv.returncode, 1, res_priv.stdout + res_priv.stderr)
+            self.assertIn("hiddenPrivAxiom", res_priv.stderr)
+
+            # Unrelated clean module still passes in incremental mode on the same split build.
+            res_clean = self._run_check(repo, build_dir, "--modules", "CslibFrontier.Target")
+            self.assertEqual(res_clean.returncode, 0, res_clean.stdout + res_clean.stderr)
+            self.assertIn("incremental, 1 requested", res_clean.stdout)
+
+    def test_incremental_modules_and_modules_file_catch_direct_and_transitive_axioms(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test-check-axioms-inc-") as tmp:
+            root = Path(tmp)
+            src = root / "src"
+            build = root / "build"
+            (src / "CslibFrontier").mkdir(parents=True)
+
+            (src / "CslibFrontier" / "Base.lean").write_text(
+                "module\npublic theorem base_ok : True := trivial\n",
+                encoding="utf-8",
+            )
+            (src / "CslibFrontier" / "Derived.lean").write_text(
+                "module\npublic import CslibFrontier.Base\n"
+                "public theorem derived_ok : True := base_ok\n",
+                encoding="utf-8",
+            )
+            (src / "CslibFrontier" / "Barrel.lean").write_text(
+                "module\npublic import CslibFrontier.Base\n",
+                encoding="utf-8",
+            )
+            (src / "CslibFrontier" / "Bad.lean").write_text(
+                "module\npublic axiom syntheticAxiom : False\n",
+                encoding="utf-8",
+            )
+            (src / "CslibFrontier" / "UsesBad.lean").write_text(
+                "module\npublic import CslibFrontier.Bad\n"
+                "public theorem fromBad : False := syntheticAxiom\n",
+                encoding="utf-8",
+            )
+            for rel in (
+                "CslibFrontier/Base.lean",
+                "CslibFrontier/Derived.lean",
+                "CslibFrontier/Barrel.lean",
+                "CslibFrontier/Bad.lean",
+                "CslibFrontier/UsesBad.lean",
+            ):
+                self._compile_fixture(src, build, rel)
+
+            # 1. Incremental `--modules` audits requested module + transitive closure without
+            # loading unrelated modules (so `Bad.lean` does not taint `Derived`).
+            ok_inc = self._run_check(src, build, "--modules", "CslibFrontier.Derived")
+            self.assertEqual(ok_inc.returncode, 0, ok_inc.stdout + ok_inc.stderr)
+            self.assertIn("Axiom audit passed (incremental, 1 requested):", ok_inc.stdout)
+            self.assertIn("across 2 CslibFrontier modules", ok_inc.stdout)
+
+            # 2. `--modules-file` works with blank lines and barrel-only modules.
+            mods_file = root / "mods.txt"
+            mods_file.write_text("\nCslibFrontier.Derived\n  CslibFrontier.Barrel  \n", encoding="utf-8")
+            ok_file = self._run_check(src, build, "--modules-file", str(mods_file))
+            self.assertEqual(ok_file.returncode, 0, ok_file.stdout + ok_file.stderr)
+            self.assertIn("incremental, 2 requested", ok_file.stdout)
+
+            # 3. Direct custom axiom is caught in incremental mode.
+            bad_direct = self._run_check(src, build, "--modules", "CslibFrontier.Bad")
+            self.assertEqual(bad_direct.returncode, 1, bad_direct.stdout + bad_direct.stderr)
+            self.assertIn("syntheticAxiom", bad_direct.stderr)
+
+            # 4. Transitive custom axiom in an imported module is caught in incremental mode.
+            bad_trans = self._run_check(src, build, "--module", "CslibFrontier.UsesBad")
+            self.assertEqual(bad_trans.returncode, 1, bad_trans.stdout + bad_trans.stderr)
+            self.assertIn("syntheticAxiom", bad_trans.stderr)
+
+            # 5. Fail-closed on out-of-root module, empty modules file, and bare `--modules`.
+            out_of_root = self._run_check(src, build, "--modules", "OtherRoot.Foo")
+            self.assertNotEqual(out_of_root.returncode, 0)
+            self.assertIn("outside CslibFrontier", out_of_root.stderr)
+
+            empty_file = root / "empty.txt"
+            empty_file.write_text("   \n\n", encoding="utf-8")
+            empty_res = self._run_check(src, build, "--modules-file", str(empty_file))
+            self.assertNotEqual(empty_res.returncode, 0)
+            self.assertIn("no modules specified", empty_res.stderr)
+
+            bare_flag = self._run_check(src, build, "--modules")
+            self.assertNotEqual(bare_flag.returncode, 0)
+            self.assertIn("missing module name(s)", bare_flag.stderr)
+
+            empty_root = self._run_check(src, build, "--root-name", "")
+            self.assertNotEqual(empty_root.returncode, 0)
+            self.assertIn("empty module name", empty_root.stderr)
+
     def test_empty_directory_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="test-check-axioms-empty-") as tmp:
             src = Path(tmp) / "src"

@@ -30,6 +30,7 @@ env:
   CACHE_RECOVERY_GENERATION: ${{ vars.CACHE_RECOVERY_GENERATION || '0' }}
   COMPLEXITYLIB_CACHE_URLS: ${{ vars.COMPLEXITYLIB_CACHE_URLS }}
   DISABLE_CACHE_RESTORE: ${{ vars.DISABLE_CACHE_RESTORE }}
+  FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}
   LAKE_NO_CACHE: ${{ vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1' }}
   MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
 
@@ -977,7 +978,7 @@ jobs:
         run: |
           set -e
           BASE=$(bash scripts/ci/comparison_base.sh)
-          python3 -B scripts/ci/run_post_build.py --base "$BASE"
+          python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check
       - name: "Post-build audits (SigSnapshot fast-lane)"
         if: >-
           ${{ !cancelled() &&

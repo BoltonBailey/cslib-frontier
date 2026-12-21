@@ -84,11 +84,13 @@ private def checkDeclarationAxioms (kenv : @& Kernel.Environment) (allowed : @& 
     | some (.ctorInfo v) =>
       st := pushExpr verifiedClean v.type st
     | some (.recInfo v) =>
-      st := pushExpr verifiedClean v.type st
+      st := v.rules.foldl (fun st r => pushExpr verifiedClean r.rhs st)
+        (pushExpr verifiedClean v.type st)
     | some (.inductInfo v) =>
       st := v.ctors.foldl (fun st ctor => pushConst verifiedClean ctor st)
         (pushExpr verifiedClean v.type st)
-    | none => pure ()
+    | none =>
+      disallowed := disallowed.insert (`missingConstant ++ c)
   if disallowed.isEmpty then
     let mut verifiedClean := verifiedClean
     for u in st.queue do
@@ -106,30 +108,101 @@ private def discoverLeanModules (rootName : Name) (rootDir : System.FilePath) : 
     modsRef.modify (·.push (rootName ++ mod))
   return (← modsRef.get).qsort Name.lt
 
-/-- Parse `--src-dir DIR` and optional `--root-name NAME` CLI flags. -/
-private def parseArgs (args : List String) : IO (System.FilePath × Name) := do
-  let rec go (srcDir : System.FilePath) (rootName : Name) : List String → IO (System.FilePath × Name)
-    | [] => pure (srcDir, rootName)
-    | "--src-dir" :: dir :: rest => go dir rootName rest
+/-- Parsed CLI options for `check_axioms`. -/
+private structure Config where
+  srcDir : System.FilePath := "."
+  rootName : Name := `CslibFrontier
+  modules : Array Name := #[]
+  modulesFiles : Array System.FilePath := #[]
+  explicitMode : Bool := false
+
+/-- Parse `--src-dir DIR`, `--root-name NAME`, and incremental `--module`/`--modules`/`--modules-file` flags. -/
+private def parseArgs (args : List String) : IO Config := do
+  let mut cfg : Config := {}
+  let mut rest := args
+  while !rest.isEmpty do
+    match rest with
+    | "--src-dir" :: dir :: tail =>
+      cfg := { cfg with srcDir := dir }
+      rest := tail
     | ["--src-dir"] => throw <| IO.userError "missing directory after --src-dir"
-    | "--root-name" :: name :: rest => go srcDir name.toName rest
+    | "--root-name" :: name :: tail =>
+      let root := name.toName
+      if root.isAnonymous then
+        throw <| IO.userError "invalid empty module name after --root-name"
+      cfg := { cfg with rootName := root }
+      rest := tail
     | ["--root-name"] => throw <| IO.userError "missing module name after --root-name"
+    | "--module" :: name :: tail =>
+      cfg := { cfg with modules := cfg.modules.push name.toName, explicitMode := true }
+      rest := tail
+    | ["--module"] => throw <| IO.userError "missing module name after --module"
+    | "--modules" :: tail =>
+      let mut mods : Array Name := #[]
+      let mut cur := tail
+      while !cur.isEmpty do
+        match cur with
+        | arg :: more =>
+          if arg.startsWith "--" then
+            break
+          mods := mods.push arg.toName
+          cur := more
+        | [] => break
+      if mods.isEmpty then
+        throw <| IO.userError "missing module name(s) after --modules"
+      cfg := { cfg with modules := cfg.modules ++ mods, explicitMode := true }
+      rest := cur
+    | "--modules-file" :: path :: tail =>
+      cfg := { cfg with modulesFiles := cfg.modulesFiles.push path, explicitMode := true }
+      rest := tail
+    | ["--modules-file"] => throw <| IO.userError "missing file path after --modules-file"
     | arg :: _ => throw <| IO.userError s!"unknown argument: {arg}"
-  go "." `CslibFrontier args
+    | [] => break
+  return cfg
+
+/-- Load, validate, and deterministically sort explicitly requested modules. -/
+private def loadExplicitModules (cfg : Config) : IO (Array Name) := do
+  let mut seen : NameHashSet := {}
+  let addMod (seen : NameHashSet) (raw : String) : IO NameHashSet := do
+    let trimmed := raw.trimAscii.toString
+    if trimmed.isEmpty then
+      return seen
+    let mod := trimmed.toName
+    if mod.isAnonymous then
+      throw <| IO.userError s!"axiom audit: invalid module name {repr trimmed}"
+    unless cfg.rootName.isPrefixOf mod do
+      throw <| IO.userError s!"axiom audit: module {mod} is outside {cfg.rootName}"
+    return seen.insert mod
+  for mod in cfg.modules do
+    if mod.isAnonymous then
+      throw <| IO.userError "axiom audit: empty module name"
+    unless cfg.rootName.isPrefixOf mod do
+      throw <| IO.userError s!"axiom audit: module {mod} is outside {cfg.rootName}"
+    seen := seen.insert mod
+  for path in cfg.modulesFiles do
+    let content ← IO.FS.readFile path
+    for line in content.splitOn "\n" do
+      seen ← addMod seen line
+  let mods := seen.toArray.qsort Name.lt
+  if mods.isEmpty then
+    throw <| IO.userError "axiom audit: no modules specified"
+  return mods
 
 /-- Audit every declaration in `env` belonging to modules under `rootName`. -/
-private def auditEnvironment (env : Environment) (rootName : Name) (expectedModules : Nat) :
-    IO UInt32 := do
+private def auditEnvironment (env : Environment) (rootName : Name) (expectedModules : Nat)
+    (requiredModules : Option (Array Name) := none) : IO UInt32 := do
   let env := env.setExporting false
   let kenv := env.toKernelEnv
   let allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
   let mut moduleCount := 0
   let mut declarationCount := 0
+  let mut auditedModules : NameHashSet := {}
   let mut verifiedClean : NameHashSet := {}
   let mut failures : Array String := #[]
   for (moduleName, data) in env.header.moduleNames.zip env.header.moduleData do
     if rootName.isPrefixOf moduleName then
       moduleCount := moduleCount + 1
+      auditedModules := auditedModules.insert moduleName
       unless data.constNames.size == data.constants.size do
         failures := failures.push s!"axiom audit: malformed declaration table for {moduleName}"
         continue
@@ -142,31 +215,51 @@ private def auditEnvironment (env : Environment) (rootName : Name) (expectedModu
         verifiedClean := clean'
         unless disallowed.isEmpty do
           failures := failures.push s!"axiom audit: {name} from {moduleName} depends on {disallowed}"
-  if moduleCount != expectedModules then
-    IO.eprintln s!"error: axiom audit: expected {expectedModules} {rootName} module(s), audited {moduleCount}"
-    return 1
-  if moduleCount == 0 || declarationCount == 0 then
-    IO.eprintln s!"error: axiom audit: no {rootName} declarations found"
-    return 1
+  match requiredModules with
+  | none =>
+    if moduleCount != expectedModules then
+      IO.eprintln s!"error: axiom audit: expected {expectedModules} {rootName} module(s), audited {moduleCount}"
+      return 1
+    if moduleCount == 0 || declarationCount == 0 then
+      IO.eprintln s!"error: axiom audit: no {rootName} declarations found"
+      return 1
+  | some req =>
+    for m in req do
+      unless auditedModules.contains m do
+        IO.eprintln s!"error: axiom audit: requested module {m} was not loaded"
+        return 1
+    if moduleCount == 0 then
+      IO.eprintln s!"error: axiom audit: no {rootName} modules loaded"
+      return 1
   if !failures.isEmpty then
     for msg in failures do
       IO.eprintln s!"error: {msg}"
     return 1
-  IO.println s!"Axiom audit passed: {declarationCount} declarations across {moduleCount} {rootName} modules."
+  match requiredModules with
+  | none =>
+    IO.println s!"Axiom audit passed: {declarationCount} declarations across {moduleCount} {rootName} modules."
+  | some req =>
+    IO.println s!"Axiom audit passed (incremental, {req.size} requested): {declarationCount} declarations across {moduleCount} {rootName} modules."
   return 0
 
 end CslibFrontierScripts.CheckAxioms
 
 /-- Entrypoint for `lake exe check_axioms`. -/
 unsafe def main (args : List String) : IO UInt32 := do
-  let (srcDir, rootName) ← CslibFrontierScripts.CheckAxioms.parseArgs args
+  let cfg ← CslibFrontierScripts.CheckAxioms.parseArgs args
   let searchPath ← Lean.addSearchPathFromEnv (← Lean.getBuiltinSearchPath (← Lean.findSysroot))
   Lean.searchPathRef.set searchPath
-  let libDir := rootName.components.foldl (fun p c => p / c.toString) srcDir
-  let mods ← CslibFrontierScripts.CheckAxioms.discoverLeanModules rootName libDir
-  if mods.isEmpty then
-    IO.eprintln s!"error: axiom audit: no Lean modules found under {libDir}"
-    return 1
+  let (mods, requiredModules) ←
+    if cfg.explicitMode then
+      let mods ← CslibFrontierScripts.CheckAxioms.loadExplicitModules cfg
+      pure (mods, some mods)
+    else
+      let libDir := cfg.rootName.components.foldl (fun p c => p / c.toString) cfg.srcDir
+      let mods ← CslibFrontierScripts.CheckAxioms.discoverLeanModules cfg.rootName libDir
+      if mods.isEmpty then
+        IO.eprintln s!"error: axiom audit: no Lean modules found under {libDir}"
+        return 1
+      pure (mods, none)
   let imports := mods.map fun m => ({ module := m } : Lean.Import)
   Lean.withImportModules imports {} (trustLevel := 1024) fun env =>
-    CslibFrontierScripts.CheckAxioms.auditEnvironment env rootName mods.size
+    CslibFrontierScripts.CheckAxioms.auditEnvironment env cfg.rootName mods.size requiredModules

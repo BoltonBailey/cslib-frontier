@@ -257,6 +257,216 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertIn("--scan-output", by_name["Named assumptions (whole library)"].command)
 
 
+class IncrementalAxiomGatingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        env_patch = patch.dict(os.environ, {"FORCE_FULL_CI": ""}, clear=False)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        tmp = tempfile.TemporaryDirectory(prefix="post-build-axioms-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "CslibFrontier/Complexity").mkdir(parents=True)
+        (self.root / "CslibFrontier/Complexity/Sample.lean").write_text(
+            "module\npublic theorem sample_ok : True := trivial\n", encoding="utf-8"
+        )
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/reduction_witnesses_baseline.json").write_text("{}\n", encoding="utf-8")
+        self.tmp_dir = self.root / "tmp"
+        self.tmp_dir.mkdir()
+
+    def test_pull_request_uses_incremental_check_axioms_and_keeps_security_checks(self) -> None:
+        changed = ("CslibFrontier/Complexity/Sample.lean",)
+        self.assertFalse(runner.needs_full_axiom_scan(changed, root=self.root))
+        mods = runner.changed_axiom_modules(changed, root=self.root)
+        self.assertEqual(mods, ("CslibFrontier.Complexity.Sample",))
+
+        selected = runner.select_checks(
+            "pull_request", "abc1234", changed_files=changed, root=self.root
+        )
+        names = [c.name for c, _ in selected]
+        self.assertIn("Security premise report (changed modules)", names)
+        self.assertIn("Reduction witness ratchet (changed modules)", names)
+        self.assertIn("Named assumptions (whole library)", names)
+        self.assertIn("check_axioms", names)
+
+        tasks = runner._plan_tasks(
+            selected, root=self.root, tmp_dir=self.tmp_dir, axiom_modules=mods
+        )
+        task_ids = {t.task_id for t in tasks}
+        self.assertIn(runner.SECURITY_BUNDLE_KEY, task_ids)
+        ax_task = next(t for t in tasks if t.name == "check_axioms")
+        self.assertIn("--modules-file", ax_task.command)
+        mods_file = Path(ax_task.command[ax_task.command.index("--modules-file") + 1])
+        self.assertEqual(mods_file.read_text(encoding="utf-8").splitlines(), list(mods))
+
+    def test_docs_only_pr_skips_only_check_axioms(self) -> None:
+        changed = ("README.md",)
+        selected = runner.select_checks(
+            "pull_request", "abc1234", changed_files=changed, root=self.root
+        )
+        names = [c.name for c, _ in selected]
+        self.assertIn("Security premise report (changed modules)", names)
+        self.assertNotIn("check_axioms", names)
+
+    def test_metaprogram_syntax_simproc_notation_in_prefix_meta_and_attrs_force_full_scan(self) -> None:
+        samples = {
+            "macro": 'module\nmacro "m" : tactic => `(tactic| trivial)\n',
+            "simproc": "module\nsimproc myProc (_) := fun _ => pure .continue\n",
+            "dsimproc": "module\ndsimproc myDProc (_) := fun _ => pure .continue\n",
+            "builtin_simproc": "module\nbuiltin_simproc myBProc (_) := fun _ => pure .continue\n",
+            "simproc_decl": "module\nsimproc_decl myDecl (_)\n",
+            "notation": 'module\nnotation "foo" => True\n',
+            "notation3": 'module\nnotation3 "foo" => True\n',
+            "infixl": 'module\ninfixl:65 " +++ " => Nat.add\n',
+            "prefix": 'module\nprefix:75 "~~~" => Not\n',
+            "postfix": 'module\npostfix:max "!!!" => id\n',
+            "open_in_macro": 'module\nopen Nat in macro "m" : tactic => `(tactic| trivial)\n',
+            "open_in_elab": 'module\nopen Lean in elab "e" : tactic => pure ()\n',
+            "open_in_syntax": 'module\nopen Lean in syntax "s" : tactic\n',
+            "open_in_initialize": "module\nopen Lean in initialize pure ()\n",
+            "meta_protected": "module\nmeta protected def f : Nat := 0\n",
+            "meta_noncomputable": "module\nmeta noncomputable def f : Nat := 0\n",
+            "meta_scoped": "module\nmeta scoped def f : Nat := 0\n",
+            "meta_local": "module\nmeta local def f : Nat := 0\n",
+            "meta_class": "module\nmeta class C where\n",
+            "meta_mutual": "module\nmeta mutual\ndef f : Nat := 0\nend\n",
+            "meta_newline": "module\nmeta\n  def f : Nat := 0\n",
+            "attr_term_elab": "module\n@[term_elab foo] def myElab := 0\n",
+            "attr_builtin_term_elab": "module\n@[builtin_term_elab foo] def myElab := 0\n",
+            "attr_tactic": "module\n@[tactic foo] def myTac := 0\n",
+            "attr_builtin_tactic": "module\n@[builtin_tactic foo] def myTac := 0\n",
+            "attr_command_elab": "module\n@[command_elab foo] def myCmd := 0\n",
+            "attr_builtin_command_elab": "module\n@[builtin_command_elab foo] def myCmd := 0\n",
+            "attr_macro": "module\n@[macro foo] def myMac := 0\n",
+            "attr_builtin_macro": "module\n@[builtin_macro foo] def myMac := 0\n",
+            "attr_simproc": "module\n@[simproc] def mySp := 0\n",
+            "attr_dsimproc": "module\n@[dsimproc] def myDsp := 0\n",
+            "attr_app_delab": "module\n@[app_delab foo] def myDelab := 0\n",
+            "attr_builtin_app_delab": "module\n@[builtin_app_delab foo] def myDelab := 0\n",
+            "attr_delab": "module\n@[delab app.foo] def myDelab := 0\n",
+            "attr_builtin_delab": "module\n@[builtin_delab app.foo] def myDelab := 0\n",
+            "attr_app_unexpander": "module\n@[app_unexpander foo] def myUnexp := 0\n",
+            "attr_builtin_app_unexpander": "module\n@[builtin_app_unexpander foo] def myUnexp := 0\n",
+            "command_attr_simproc": "module\nattribute [simproc] foo\n",
+        }
+        for label, content in samples.items():
+            with self.subTest(label=label):
+                rel = f"CslibFrontier/Complexity/Meta_{label}.lean"
+                (self.root / rel).write_text(content, encoding="utf-8")
+                self.assertTrue(runner.needs_full_axiom_scan((rel,), root=self.root), label)
+
+    def test_comments_docstrings_and_strings_do_not_trigger_false_positive_metaprogram(self) -> None:
+        rel = "CslibFrontier/Complexity/DocProse.lean"
+        (self.root / rel).write_text(
+            "module\n"
+            "/-! Discusses prefix notation, postfix syntax, macro expansion, and meta theory. -/\n"
+            "-- initialize and simproc mentioned in a line comment\n"
+            'public def label : String := "notation prefix macro syntax"\n'
+            "public theorem prose_ok : True := trivial\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(runner.needs_full_axiom_scan((rel,), root=self.root))
+
+    def test_full_axiom_scan_triggers_force_full_ci_and_non_pr_events_never_skip(self) -> None:
+        for trigger in (
+            ".github/workflows/lean_action_ci.yml",
+            "scripts/CheckAxioms.lean",
+            "scripts/ci/comparison_base.sh",
+            "scripts/ci/run_post_build.py",
+            "CslibFrontierTests/Axioms.lean",
+            "CslibFrontier/Tactic/PolyTime.lean",
+            "lakefile.lean",
+            "lakefile.toml",
+            "lake-manifest.json",
+            "lean-toolchain",
+        ):
+            with self.subTest(trigger=trigger):
+                self.assertTrue(runner.needs_full_axiom_scan((trigger,), root=self.root))
+                selected = runner.select_checks(
+                    "pull_request", "abc1234", changed_files=(trigger,), root=self.root
+                )
+                self.assertIn("check_axioms", [c.name for c, _ in selected])
+
+        for val in ("1", "true", "TRUE"):
+            with self.subTest(FORCE_FULL_CI=val):
+                with patch.dict(os.environ, {"FORCE_FULL_CI": val}, clear=False):
+                    self.assertTrue(
+                        runner.needs_full_axiom_scan(
+                            ("CslibFrontier/Complexity/Sample.lean",), root=self.root
+                        )
+                    )
+                    selected = runner.select_checks(
+                        "pull_request", "abc1234", changed_files=("README.md",), root=self.root
+                    )
+                    self.assertIn("check_axioms", [c.name for c, _ in selected])
+                    direct_skip = runner.select_checks(
+                        "pull_request", "abc1234", skip_check_axioms=True
+                    )
+                    self.assertIn("check_axioms", [c.name for c, _ in direct_skip])
+
+        for event, base in (
+            ("merge_group", "abc1234"),
+            ("push", ""),
+            ("workflow_dispatch", ""),
+            ("local", "origin/main"),
+        ):
+            with self.subTest(event=event):
+                selected = runner.select_checks(
+                    event, base, changed_files=("README.md",), root=self.root
+                )
+                self.assertIn("check_axioms", [c.name for c, _ in selected])
+
+    def test_workflow_exposes_force_full_ci_to_post_build_audits(self) -> None:
+        wf = (runner.ROOT / ".github/workflows/lean_action_ci.yml").read_text(encoding="utf-8")
+        # Top-level workflow `env:` must expose `FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}`
+        # so both `Post-build audits` and `Post-build audits (SigSnapshot fast-lane)` inherit it.
+        jobs_idx = wf.index("\njobs:\n")
+        top_header = wf[:jobs_idx]
+        self.assertIn("  FORCE_FULL_CI: ${{ vars.FORCE_FULL_CI }}\n", top_header)
+        self.assertIn('name: "Post-build audits"', wf)
+        self.assertIn('name: "Post-build audits (SigSnapshot fast-lane)"', wf)
+
+    def test_fail_closed_on_missing_or_empty_changed_files_and_bad_git_ref(self) -> None:
+        for changed in (None, ()):
+            with self.subTest(changed=changed):
+                self.assertTrue(runner.needs_full_axiom_scan(changed, root=self.root))
+                selected = runner.select_checks(
+                    "pull_request", "abc1234", changed_files=changed, root=self.root
+                )
+                self.assertIn("check_axioms", [c.name for c, _ in selected])
+        self.assertIsNone(runner.detect_changed_files(self.root, "not-a-git-repo"))
+        self.assertIsNone(runner.detect_changed_files(self.root, ""))
+
+    def test_detect_changed_files_in_git_repo_includes_added_modified_deleted_and_untracked(self) -> None:
+        repo = self.root / "gitrepo"
+        repo.mkdir()
+        git_env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True, env=git_env)
+        (repo / "keep.txt").write_text("v1\n", encoding="utf-8")
+        (repo / "remove.txt").write_text("bye\n", encoding="utf-8")
+        subprocess.run(["git", "add", "keep.txt", "remove.txt"], cwd=repo, check=True, env=git_env)
+        subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=repo, check=True, env=git_env)
+        base_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        (repo / "keep.txt").write_text("v2\n", encoding="utf-8")
+        (repo / "remove.txt").unlink()
+        (repo / "added.txt").write_text("new\n", encoding="utf-8")
+        subprocess.run(["git", "add", "added.txt"], cwd=repo, check=True, env=git_env)
+        (repo / "untracked.txt").write_text("u\n", encoding="utf-8")
+        self.assertEqual(
+            runner.detect_changed_files(repo, base_sha),
+            ("added.txt", "keep.txt", "remove.txt", "untracked.txt"),
+        )
+        self.assertIsNone(runner.detect_changed_files(repo, "0" * 40))
+
+
 class SchedulerTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory(prefix="run-post-build-")
