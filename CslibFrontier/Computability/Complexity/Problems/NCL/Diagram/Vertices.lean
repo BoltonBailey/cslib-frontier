@@ -46,21 +46,19 @@ def vertexEquiv : {a b : List Color} → (D : Diagram Γ a b) → D.Vtx I ≃ Fi
 private theorem get_map_append_left {α β γ : Type*} (l : List α) (r : List β)
     (f : α → γ) (g : β → γ) (i : Fin l.length) (j : Fin (l.map f ++ r.map g).length)
     (hj : j.val = i.val) : (l.map f ++ r.map g).get j = f (l.get i) := by
-  have hj' : j = ⟨i.val, by
-      simp only [List.length_append, List.length_map]; have := i.isLt; omega⟩ :=
-    Fin.ext hj
-  rw [hj']
-  simp only [List.get_eq_getElem]
-  rw [List.getElem_append_left (by simp), List.getElem_map]
+  have hj' : j = ⟨i.val, (List.length_append ..).symm ▸ (List.length_map ..).symm ▸
+      Nat.lt_add_right _ i.isLt⟩ := Fin.ext hj
+  subst hj'
+  exact (List.getElem_append_left ((List.length_map _).symm ▸ i.isLt)).trans (List.getElem_map ..)
 
 private theorem get_map_append_right {α β γ : Type*} (l : List α) (r : List β)
     (f : α → γ) (g : β → γ) (i : Fin r.length) (j : Fin (l.map f ++ r.map g).length)
     (hj : j.val = l.length + i.val) : (l.map f ++ r.map g).get j = g (r.get i) := by
-  have hj' : j = ⟨l.length + i.val, by
-      simp only [List.length_append, List.length_map]; have := i.isLt; omega⟩ := Fin.ext hj
-  rw [hj']
-  simp only [List.get_eq_getElem]
-  rw [List.getElem_append_right (by simp only [List.length_map]; omega)]
+  have hj' : j = ⟨l.length + i.val, (List.length_append ..).symm ▸ (List.length_map ..).symm ▸
+      (List.length_map ..).symm ▸ Nat.add_lt_add_left i.isLt _⟩ := Fin.ext hj
+  subst hj'
+  change (l.map f ++ r.map g)[l.length + i.val] = g r[i.val]
+  rw [List.getElem_append_right ((List.length_map _).symm ▸ Nat.le_add_right _ _)]
   simp only [List.length_map, Nat.add_sub_cancel_left, List.getElem_map]
 
 /-- Reading the numbered vertex gives exactly its interpreted constraint vertex. -/

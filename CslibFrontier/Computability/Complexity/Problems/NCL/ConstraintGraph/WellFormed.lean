@@ -12,7 +12,6 @@ public import Mathlib.Data.Multiset.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Sum
-import Mathlib.Algebra.Order.Group.Multiset
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -65,9 +64,9 @@ theorem portMultiset_get (vs : List (Vertex E)) :
   induction vs with
   | nil => simp [portMultiset]
   | cons v vs ih =>
-    simp only [portMultiset, List.length_cons, Fin.sum_univ_succ, List.get_eq_getElem,
+    simp only [portMultiset, List.length_cons, Fin.sum_univ_succ,
       List.flatMap_cons, ← Multiset.coe_add]
-    congr 1
+    exact congrArg ((↑v.ports : Multiset (WeightedPort E)) + ·) ih
 
 /-- Ports of two graphs embedded in a common edge type add with multiplicity. -/
 theorem portMultiset_sumElim_map {V₁ V₂ E₁ E₂ : Type*} [Fintype V₁] [Fintype V₂]

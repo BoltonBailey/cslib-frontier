@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossInsertion
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AtomProgram
-import CslibFrontier.Foundations.Data.List.FlatMapPositions
-import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
 import Mathlib.Data.List.GetD
 
 /-!
@@ -68,24 +66,16 @@ private theorem row_accepted (r : Rel) (m n : ℕ) :
       atomBoundaryCertificate n⟩ : State Rel).Accepted := by
   let w := Witness.atom (fun _ : Rel => n) (fun _ _ => true) r
   let f := fun v : Fin n ⊕ Fin 0 => m + (finSumFinEquiv v).val
-  have hinj : Function.Injective f := by
-    intro x y h
-    apply finSumFinEquiv.injective
-    apply Fin.ext
-    dsimp only [f] at h
-    omega
+  have hinj : Function.Injective f := fun _ _ h =>
+    finSumFinEquiv.injective (Fin.ext (by dsimp only [f] at h; omega))
   have hports : (List.ofFn (Sum.inl : Fin n → Fin n ⊕ Fin 0)).map f = List.range' m n := by
     rw [List.range'_eq_map_range, List.ofFn_eq_map, ← List.map_coe_finRange_eq_range,
       List.map_map, List.map_map]
     rfl
-  let v := w.relabel f (fun _ _ _ _ he => hinj he)
+  let v := w.relabel f fun _ _ _ _ he => hinj he
   have hv := v.accepted
-  have hc : v.certificate = atomBoundaryCertificate n := by
-    dsimp only [v]
-    erw [Witness.relabel_certificate]
-    rfl
+  rw [show v.certificate = atomBoundaryCertificate n from Witness.relabel_certificate ..] at hv
   refine ⟨List.nodup_range', ?_⟩
-  rw [hc] at hv
   simpa only [w, CSP.PPGadget.atom, CSP.relabel, Constraint.relabel, List.map_cons, List.map_nil,
     hports] using hv
 
@@ -105,17 +95,14 @@ private theorem init_fields (F : CSP Rel ℕ) :
       I.rotation.successor.length = 4 * F.vars.length ∧
       ∀ v ∈ I.rotation.successor, v < 4 * F.vars.length := by
   induction F using List.reverseRecOn with
-  | nil =>
-    refine ⟨rfl, rfl, ?_, rfl, by simp [initializeOccurrences]⟩
-    exact ⟨List.nodup_nil, rfl⟩
+  | nil => exact ⟨rfl, rfl, ⟨List.nodup_nil, rfl⟩, rfl, by simp [initializeOccurrences]⟩
   | append_singleton F c ih =>
     let I := initializeOccurrences F
     let n := c.scope.length
     let m := (CSP.vars F).length
     obtain ⟨hrows, hprefix, haccepted, _, hentries⟩ := ih
     have hv : I.body.vars = List.range m := by
-      rw [hrows, rowsFrom_vars]
-      exact List.range_eq_range'.symm
+      rw [hrows, rowsFrom_vars, ← List.range_eq_range']
     have hm : I.body.occurrences.length = m := by
       rw [← CSP.vars_length_eq_occurrences, hv, List.length_range]
     have hp : I.ports.length = m := by rw [hprefix, List.length_range]
@@ -126,16 +113,13 @@ private theorem init_fields (F : CSP Rel ℕ) :
     have hJP : J.ports.length = n := by simp only [J, List.length_range']
     have hd : List.Disjoint (I.body.vars ++ I.ports) (J.body.vars ++ J.ports) := by
       rw [hv, hprefix]
-      apply List.disjoint_left.mpr
-      intro z hz hzz
+      refine List.disjoint_left.mpr fun z hz hzz => ?_
       have h1 : z < m := by simpa only [List.mem_append, List.mem_range, m, or_self] using hz
-      have h2 : m ≤ z := by
-        have h : z ∈ List.range' m n := by simpa [J, CSP.vars] using hzz
-        exact (List.mem_range'_1.mp h).1
+      have h2 : m ≤ z := (List.mem_range'_1.mp (by simpa [J, CSP.vars] using hzz)).1
       omega
     have hports : I.ports ++ J.ports = List.range (m + n) := by
       rw [hprefix, List.range_add, ← List.range'_eq_map_range]
-    have hnodup : (I.ports ++ J.ports).Nodup := by rw [hports]; exact List.nodup_range
+    have hnodup : (I.ports ++ J.ports).Nodup := hports ▸ List.nodup_range
     let wi : Witness I.body I.ports := ⟨I.rotation, haccepted.2⟩
     let wj : Witness J.body J.ports := ⟨J.rotation, hj.2⟩
     let table := appendRawCertificate m m n n I.rotation J.rotation
@@ -152,28 +136,20 @@ private theorem init_fields (F : CSP Rel ℕ) :
       rw [hm, hp]
     have hsize : (CSP.vars (F ++ [c])).length = m + n := by
       simp only [CSP.vars, List.flatMap_append, List.flatMap_singleton, List.length_append, m, n]
-    have hlen : table.successor.length = 4 * (m + n) := by
-      change (appendRawCertificate m m n n I.rotation J.rotation).successor.length = _
-      rw [length_appendRawCertificate]
-      omega
-    have hleft (a : ℕ) (ha : a ∈ I.rotation.successor) : a < 2 * (m + m) := by
-      have h : a < 4 * m := hentries a ha
-      omega
-    have hright (a : ℕ) (ha : a ∈ J.rotation.successor) : a < 2 * (n + n) := by
-      have h := entries_atomBoundaryCertificate_lt n a ha
-      omega
     rw [hstate]
     change I.body ++ J.body = rowsFrom 0 (F ++ [c]) ∧ _ ∧ _ ∧ _ ∧ _
-    refine ⟨?_, ?_, ⟨hnodup, hcheck⟩, ?_, ?_⟩
+    refine ⟨?_, hsize ▸ hports, ⟨hnodup, hcheck⟩, ?_, ?_⟩
     · rw [hrows, rowsFrom_append]
       simp only [J, m, n, rowsFrom, Nat.zero_add]
     · rw [hsize]
-      exact hports
-    · rw [hsize]
-      exact hlen
+      change (appendRawCertificate m m n n I.rotation J.rotation).successor.length = _
+      rw [length_appendRawCertificate]
+      omega
     · intro v hv'
       rw [hsize]
-      have h := entries_appendRawCertificate_lt m m n n I.rotation J.rotation hleft hright v hv'
+      have h := entries_appendRawCertificate_lt m m n n I.rotation J.rotation
+        (fun a ha => by have := hentries a ha; omega)
+        (fun a ha => by have := entries_atomBoundaryCertificate_lt n a ha; omega) v hv'
       omega
 
 private theorem rowsFrom_length (m : ℕ) (F : CSP Rel ℕ) : (rowsFrom m F).length = F.length := by
@@ -283,20 +259,14 @@ theorem recover_initializeOccurrences (sem : Rel → List Bool → Bool) (F : CS
       F.vars.getD i 0 = F.vars.getD j 0 → η i = η j) :
     F.eval sem (fun v => if v ∈ F.vars then η (F.vars.idxOf v) else false) = true := by
   let σ := fun v => if v ∈ F.vars then η (F.vars.idxOf v) else false
-  have hp : ∀ k < F.vars.length, η k = σ (F.vars.getD k 0) := by
-    intro k hk
-    let v := F.vars.getD k 0
-    have hv : v ∈ F.vars := by
-      dsimp only [v]
-      rw [List.getD_eq_getElem _ _ hk]
-      exact List.getElem_mem _
+  have hp : ∀ k < F.vars.length, η k = σ (F.vars.getD k 0) := fun k hk => by
+    have hv : F.vars.getD k 0 ∈ F.vars := List.getD_eq_getElem _ _ hk ▸ List.getElem_mem hk
     have hi := List.idxOf_lt_length_of_mem hv
-    have hread : F.vars.getD (F.vars.idxOf v) 0 = v := by
+    have hread : F.vars.getD (F.vars.idxOf (F.vars.getD k 0)) 0 = F.vars.getD k 0 := by
       rw [List.getD_eq_getElem _ _ hi, List.getElem_idxOf hi]
     dsimp only [σ]
     rw [ite_eq_left hv]
-    exact he k (F.vars.idxOf v) hk hi hread.symm
-  rw [eval_initializeOccurrences_of_projection sem F η σ hp] at ht
-  exact ht
+    exact he k _ hk hi hread.symm
+  rwa [eval_initializeOccurrences_of_projection sem F η σ hp] at ht
 
 end Cslib.Complexity.CSP.CrossInsertion

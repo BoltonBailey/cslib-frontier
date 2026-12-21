@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.CrossingRows
 public import Mathlib.Data.Nat.Dist
-import Mathlib.Logic.Function.Basic
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -260,21 +259,17 @@ private noncomputable def sourceRows {E : Type*} (color : Port E → Color) (own
       RowLabeling (planarizeAlong Cell.expand (Sources.vertices color vs).diagram)
         (row ∘ sourceVertexOrigin color vs) [] ((Sources.vertexLabels vs).map owner)
   | [], _, _ => ⟨Labeling.id [] [] rfl, fun v => v.elim⟩
-  | v :: vs, row, h => by
+  | v :: vs, row, h =>
       let first := sourceRows_one color (v.ports.map WeightedPort.port) v.minInflow owner (row 0)
         (by
           intro tag ht
           obtain ⟨p, hp, rfl⟩ := List.mem_map.mp ht
           exact h 0 p hp)
       let rest := sourceRows color owner vs (fun i => row i.succ) (fun i p hp => h i.succ p hp)
-      change RowLabeling
-        ((Cell.expand (Cell.source ((v.ports.map WeightedPort.port).map color) v.minInflow)).tensor
-          (planarizeAlong Cell.expand (Sources.vertices color vs).diagram))
-        (row ∘ Sum.elim (fun _ => 0) (fun w => (sourceVertexOrigin color vs w).succ)) _ _
-      erw [Sum.comp_elim]
-      simpa only [Function.comp_def, Sources.vertexLabels, List.flatMap_cons, List.map_append,
-        List.nil_append] using
-        first.tensor rest
+      let R := (first.tensor rest).castLabels (List.nil_append [])
+        (by simp only [Sources.vertexLabels, List.flatMap_cons, List.map_append])
+      (Sum.comp_elim row (fun _ => (0 : Fin (v :: vs).length))
+        (fun w => (sourceVertexOrigin color vs w).succ)).symm ▸ R
 
 private noncomputable def capRows {E : Type*} (color : E → Color) (owner : E → ℕ) :
     ∀ es : List E,
@@ -282,25 +277,23 @@ private noncomputable def capRows {E : Type*} (color : E → Color) (owner : E �
         (owner ∘ capVertexOrigin color es)
         ((Sinks.pairLabels es).map fun p => owner p.edge) []
   | [] => ⟨Labeling.id [] [] rfl, fun v => v.elim⟩
-  | e :: es => by
+  | e :: es =>
       let first := capRows_one (color e) (owner e)
       let rest := capRows color owner es
-      change RowLabeling ((Gadgets.Wire.cap (color e)).tensor
-        (planarizeAlong Cell.expand (Sinks.caps color es).diagram))
-        (owner ∘ Sum.elim (fun _ => e) (capVertexOrigin color es)) _ _
-      erw [Sum.comp_elim]
-      simpa only [Function.comp_def, Sinks.pairLabels, List.flatMap_cons, List.map_append,
-        List.map_cons, List.map_nil, List.nil_append, List.append_nil] using first.tensor rest
+      let R := (first.tensor rest).castLabels
+        (by simp only [Sinks.pairLabels, List.flatMap_cons, List.map_append,
+          List.map_cons, List.map_nil])
+        (List.nil_append [])
+      (Sum.comp_elim owner (fun _ => e) (capVertexOrigin color es)).symm ▸ R
 
 private theorem atRow_map_get {Label : Type*} (pairs : List (Label × Label))
     (owner : Label → ℕ) (i : Fin pairs.length) :
     atRow (pairs.map (Prod.map owner owner)) i.val =
-      min (owner (pairs.get i).1) (owner (pairs.get i).2) := by
-  have hi : i.val < (pairs.map (Prod.map owner owner)).length := by
-    simpa only [List.length_map] using i.isLt
+      min (owner pairs[i.val].1) (owner pairs[i.val].2) := by
+  have hi : i.val < (pairs.map (Prod.map owner owner)).length := (List.length_map _).symm ▸ i.isLt
   unfold atRow
-  rw [← List.getElem_eq_getD (h := hi) (0, 0)]
-  simp only [List.getElem_map, Prod.map, List.get_eq_getElem]
+  rw [← List.getElem_eq_getD (h := hi) (0, 0), List.getElem_map]
+  rfl
 
 private noncomputable def wiringRows {m : ℕ} (vs : List (Vertex (Fin m))) (color : Fin m → Color)
     (hw : ConstraintGraph.WellFormed (fun i : Fin vs.length => vs.get i))

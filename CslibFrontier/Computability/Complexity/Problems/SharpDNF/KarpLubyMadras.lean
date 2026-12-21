@@ -14,13 +14,9 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Chernoff
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Karp–Luby–Madras estimator for #DNF
@@ -232,8 +228,12 @@ theorem eval_trial_true_toReal (φ : DNF V) :
         true).toReal = (firstCount φ i : ℝ) / 2 ^ (CNF.numVars φ - minWidth φ) := by
     rw [ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_map_apply]
     ennreal_to_real
-    erw [(card_filter_not_any_take_and_drop (padding φ i) (CNF.numVars φ) (firstHit φ i)).trans
-      (card_filter_firstHit φ hi)]
+    have hcard : (Finset.univ.filter fun r : Fin (padding φ i + CNF.numVars φ) → Bool =>
+        accepts φ i (List.ofFn r) = true).card = 2 ^ (φ.getD i []).varWidth * firstCount φ i :=
+      (congrArg Finset.card (Finset.filter_congr fun _ _ => Iff.rfl)).trans <|
+        (card_filter_not_any_take_and_drop (padding φ i) (CNF.numVars φ) (firstHit φ i)).trans
+          (card_filter_firstHit φ hi)
+    rw [hcard]
     by_cases hF : firstCount φ i = 0
     · simp [hF]
     obtain ⟨y, hy⟩ := Finset.card_pos.1 (Nat.pos_of_ne_zero hF)
@@ -245,23 +245,25 @@ theorem eval_trial_true_toReal (φ : DNF V) :
     have hpad : padding φ i + CNF.numVars φ =
         (φ.getD i []).varWidth + (CNF.numVars φ - minWidth φ) := by dsimp only [padding]; omega
     rw [hpad, pow_add]
-    push_cast; field_simp
+    push_cast
+    field_simp
   simp only [trial, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map,
     PMF.bind_apply_toReal, Function.comp_apply, PMF.uniformOfFintype_apply, Fintype.card_fin]
   ennreal_to_real
   let g (i : ℕ) := (ProbComp.eval (if i < φ.length then
     accepts φ i <$> BitString.sampleList (padding φ i + CNF.numVars φ) else pure false)
       true).toReal
-  rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range g,
-    ← Finset.sum_range_add_sum_Ico _ (lt_dyadicSize φ.length).le]
   have hhead : ∑ i ∈ Finset.range φ.length, g i =
       ∑ i ∈ Finset.range φ.length, (firstCount φ i : ℝ) / 2 ^ (CNF.numVars φ - minWidth φ) :=
     Finset.sum_congr rfl fun i hi => by
       simpa only [g, Finset.mem_range.1 hi, ↓reduceIte] using hterm i (Finset.mem_range.1 hi)
   have htail : ∑ i ∈ Finset.Ico φ.length (dyadicSize φ.length), g i = 0 :=
     Finset.sum_eq_zero fun i hi => by simp [g, not_lt.2 (Finset.mem_Ico.1 hi).1]
-  rw [hhead, htail, add_zero, ← Finset.sum_div, ← sum_firstCount φ]
-  push_cast; ring
+  rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range g,
+    ← Finset.sum_range_add_sum_Ico _ (lt_dyadicSize φ.length).le,
+    hhead, htail, add_zero, ← Finset.sum_div, ← sum_firstCount φ]
+  push_cast
+  ring
 
 /-! ### The estimator -/
 

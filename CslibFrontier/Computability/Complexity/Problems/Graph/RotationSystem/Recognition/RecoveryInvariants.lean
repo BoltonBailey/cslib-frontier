@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Size
 
 /-!
 # Finite invariants of candidate recovery
@@ -163,11 +160,8 @@ theorem length_enc_recoverWord {I : FixedRotationInput} {v : ℕ} {word : List �
     (encList encNat word).length ≤ 2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) := by
   obtain ⟨_, hm, hl⟩ := recoverWord_invariant h
   have hw := hl.trans (length_fiber_le I.graph v)
-  have hb : ∀ d ∈ word, (encNat d).length ≤ 2 * I.graph.edges.length := by
-    intro d hd
-    have hlt := (mem_fiber.mp (hm d hd)).1
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le_self _).trans hlt.le
+  have hb : ∀ d ∈ word, (encNat d).length ≤ 2 * I.graph.edges.length :=
+    fun d hd => (length_encNat_le_self _).trans (mem_fiber.mp (hm d hd)).1.le
   exact (length_encList_le encNat word hb).trans (by nlinarith)
 
 /-- A raw block step grows storage by at most one bounded dart. Failure discards the block.
@@ -183,10 +177,7 @@ theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (L
     | some result =>
       rcases advance_some hs with ⟨_, rfl⟩ | ⟨d, hd, _, rfl⟩
       · omega
-      · have hlt := (mem_fiber.mp (mem_remaining.mp hd).1).1
-        have hb : (encNat d).length ≤ 2 * I.graph.edges.length := by
-          rw [encNat_apply, Nat.size_eq_bits_len]
-          exact (Nat.size_le_self _).trans hlt.le
+      · have hb := (length_encNat_le_self _).trans (mem_fiber.mp (mem_remaining.mp hd).1).1.le
         enc_len [encList_append]
 
 /-- Prescribing an order keeps the original graph unchanged. -/
@@ -227,22 +218,18 @@ theorem completeVertex_some {I J : FixedRotationInput} {v : ℕ}
     J.graph = I.graph ∧ J.orders.length = I.orders.length ∧
       (encFixedRotationInput J).length ≤ (encFixedRotationInput I).length + I.orders.length *
         (2 * (2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) + 1)) := by
-  unfold completeVertex at h
-  simp only [Option.elim_some] at h
+  simp only [completeVertex, Option.elim_some] at h
   split at h
-  · have hj := Option.some.inj h
-    subst J
+  · cases h
     exact ⟨rfl, rfl, Nat.le_add_right _ _⟩
   · cases hw : recoverWord I v with
     | none => simp [hw] at h
     | some word =>
-      simp only [hw, Option.elim_some] at h
-      have hj := Option.some.inj h
+      simp only [hw, Option.elim_some, Option.some.injEq] at h
       subst J
       refine ⟨rfl, length_prescribe_orders .., (length_enc_prescribe_le I v word).trans ?_⟩
-      apply Nat.add_le_add_left
-      apply Nat.mul_le_mul_left
-      exact Nat.mul_le_mul_left 2 (Nat.add_le_add_right (length_enc_recoverWord hw) 1)
+      exact Nat.add_le_add_left (Nat.mul_le_mul_left _
+        (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (length_enc_recoverWord hw) 1))) _
 
 /-- One outer step's explicit all-raw encoded-storage growth budget. -/
 @[expose] def outerGrowth (I : FixedRotationInput) : ℕ :=
@@ -305,11 +292,9 @@ theorem getD_prescribe_other (I : FixedRotationInput) (v u : ℕ) (word : List �
 theorem completeVertex_preserves {I J : FixedRotationInput} {v : ℕ}
     (h : completeVertex (some I) v = some J) : PreservesOrders I J := by
   intro u word hu
-  unfold completeVertex at h
-  simp only [Option.elim_some] at h
+  simp only [completeVertex, Option.elim_some] at h
   split at h
-  · have hj := Option.some.inj h
-    subst J
+  · cases h
     exact hu
   · rename_i hfree
     have huv : u ≠ v := by
@@ -318,11 +303,9 @@ theorem completeVertex_preserves {I J : FixedRotationInput} {v : ℕ}
     cases hw : recoverWord I v with
     | none => simp [hw] at h
     | some w =>
-      simp only [hw, Option.elim_some] at h
-      have hj := Option.some.inj h
+      simp only [hw, Option.elim_some, Option.some.injEq] at h
       subst J
-      rw [getD_prescribe_other I v u w huv]
-      exact hu
+      rwa [getD_prescribe_other I v u w huv]
 
 /-- Full-order table guard implies the literal `Realizes` equations on the decoded rotation. -/
 theorem verifyFixed_realizes {I : FixedRotationInput} {c : RotationCertificate}
@@ -368,14 +351,12 @@ theorem mem_recover_successor_lt {I : FixedRotationInput} {c : RotationCertifica
     (h : recover I = some c) {d : ℕ} (hd : d ∈ c.successor) : d < 2 * I.graph.edges.length := by
   have hlen := length_recover_successor h
   obtain ⟨hrot, _⟩ := (RotationCertificate.verifyGenusZero_eq_true_iff _ _).mp (recover_sound h).1
-  obtain ⟨i, hi⟩ := List.mem_iff_get.mp hd
-  let dart := (Dart.indexEquiv I.graph).symm ⟨i.val, by omega⟩
-  have hidx : dart.index = i.val := congrArg Fin.val
-    ((Dart.indexEquiv I.graph).apply_symm_apply ⟨i.val, by omega⟩)
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hd
+  let dart := (Dart.indexEquiv I.graph).symm ⟨i, by omega⟩
+  have hidx : dart.index = i := congrArg Fin.val
+    ((Dart.indexEquiv I.graph).apply_symm_apply ⟨i, by omega⟩)
   have hvalue := RotationCertificate.index_decode_rotate hrot dart
-  rw [hidx, List.getD_eq_getElem _ _ i.isLt] at hvalue
-  have hget : c.successor[i.val] = d := by simpa only [List.get_eq_getElem] using hi
-  rw [hget] at hvalue
+  rw [hidx, List.getD_eq_getElem _ _ hi] at hvalue
   rw [← hvalue]
   exact (Dart.indexEquiv I.graph _).isLt
 
@@ -385,13 +366,9 @@ theorem length_enc_recover_le {I : FixedRotationInput} {c : RotationCertificate}
     (h : recover I = some c) :
     (encRotationCertificate c).length ≤
         2 * I.graph.edges.length * (4 * I.graph.edges.length + 1) := by
-  have hbits : ∀ d ∈ c.successor, (encNat d).length ≤ 2 * I.graph.edges.length := by
-    intro d hd
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le_self _).trans (mem_recover_successor_lt h hd).le
-  have hb := length_encList_le encNat c.successor hbits
+  have hb := length_encList_le encNat c.successor
+    (fun d hd => (length_encNat_le_self _).trans (mem_recover_successor_lt h hd).le)
   rw [length_recover_successor h] at hb
-  change (encList encNat c.successor).length ≤ _
   exact hb.trans (by nlinarith)
 
 /-- Successful candidate recovery supplies the existing numerical feasibility predicate,

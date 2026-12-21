@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCompile
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
-public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths.Occupancy
-public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence.Compact
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Range
@@ -701,8 +699,8 @@ theorem routes_endpoints (φ : CNF ℕ) {i : ℕ}
       ⟨positions φ, routes φ⟩ (SAT.incidenceGraph (formula φ)).edges[i].1) := by
   simp only [incidenceGraph_formula] at hi ⊢
   have hir : i < (routes φ).length := by rwa [routes_length, incidenceGraph_formula]
-  simpa only [List.get_eq_getElem, List.getD_eq_getElem _ _ hir] using
-    (raw_routes_endpoints φ).get hi hir
+  rw [List.getD_eq_getElem _ _ hir]
+  exact (raw_routes_endpoints φ).get hi hir
 
 /-! ### Variable-route contact and macrocell interiors -/
 
@@ -1055,7 +1053,7 @@ theorem variable_clause_positions_disjoint (φ : CNF ℕ) :
     have hlen : 2 ≤ r.length := routes_length_ge_two φ r hr
     rw [List.head?_eq_getElem?, List.getElem?_eq_getElem (by omega)] at hhead'
     rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem (by omega)] at hlast
-    have hidx := (routes_regular φ r hr).2.1.eq_of_getElem_eq (by omega) (by omega)
+    have := (routes_regular φ r hr).2.1.eq_of_getElem_eq (by omega) (by omega)
       (Option.some.inj (hhead'.trans hlast.symm))
     omega
   · obtain ⟨ci, hci, rfl⟩ := List.mem_map.mp horiginal
@@ -1082,10 +1080,9 @@ private theorem lastStep_mem {φ : CNF ℕ} {o : Occurrence ℕ}
   have hk : r.length - 2 < r.consecutivePairs.length := by grind
   suffices r.consecutivePairs[r.length - 2] = lastStep r from this ▸ List.getElem_mem hk
   rw [List.getElem_zip, List.getElem_tail]
-  refine Prod.ext ((List.getD_eq_getElem r (0, 0) (by omega)).symm) ?_
-  dsimp only [lastStep]
-  rw [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, List.getElem?_eq_getElem (by omega),
-    Option.getD_some]
+  refine Prod.ext (List.getD_eq_getElem r (0, 0) (by omega)).symm ?_
+  rw [lastStep, List.getLastD_eq_getLast?, List.getLast?_eq_getElem?,
+    List.getElem?_eq_getElem (by omega), Option.getD_some]
   change r[r.length - 2 + 1] = r[r.length - 1]
   congr 1
   omega
@@ -1591,18 +1588,18 @@ theorem routes_contacts {φ : CNF ℕ}
       ∃ v ∈ (SAT.incidenceGraph (formula φ)).vertices,
         (v = (SAT.incidenceGraph (formula φ)).edges[k].1 ∨
           v = (SAT.incidenceGraph (formula φ)).edges[k].2) ∧
-        a = Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ v := by
-    rcases ha with ha | ha
-    · exact ⟨_, (SAT.incidenceGraph_endpoints (List.getElem_mem hk)).2, Or.inr rfl,
-        Option.some.inj (ha.symm.trans (routes_endpoints φ hk).1)⟩
-    · exact ⟨_, (SAT.incidenceGraph_endpoints (List.getElem_mem hk)).1, Or.inl rfl,
-        Option.some.inj (ha.symm.trans (routes_endpoints φ hk).2)⟩
+        a = Graph.drawingPosition (SAT.incidenceGraph (formula φ)) ⟨positions φ, routes φ⟩ v :=
+    ha.elim
+      (fun h => ⟨_, (SAT.incidenceGraph_endpoints (List.getElem_mem hk)).2, Or.inr rfl,
+        Option.some.inj (h.symm.trans (routes_endpoints φ hk).1)⟩)
+      (fun h => ⟨_, (SAT.incidenceGraph_endpoints (List.getElem_mem hk)).1, Or.inl rfl,
+        Option.some.inj (h.symm.trans (routes_endpoints φ hk).2)⟩)
   obtain ⟨a, hpa, ha, hb⟩ := route_contacts hw hv
     (indexed_route_mem hi) (indexed_route_mem hj) hne hp hq
   obtain ⟨v, hv', hvi, hav⟩ := end_decl hi ha
   obtain ⟨w, hw', hwj, haw⟩ := end_decl hj hb
-  have heq := drawingPosition_injective hw hv hv' hw' (hav.symm.trans haw)
-  exact ⟨v, hv', hvi, heq ▸ hwj, hpa.trans (congrArg realPoint hav)⟩
+  exact ⟨v, hv', hvi, drawingPosition_injective hw hv hv' hw' (hav.symm.trans haw) ▸ hwj,
+    hpa.trans (congrArg realPoint hav)⟩
 
 /-- The actual paired-port compiler supplies a continuous planar orthogonal drawing.
 The only assumptions are source width and literal-occurrence bounds of three. -/

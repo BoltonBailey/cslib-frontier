@@ -42,7 +42,7 @@ theorem valid_freePrefix (G : Graph) (k : ℕ)
     contradiction
   rw [getD_freePrefix G k v hd hv] at hw
   split at hw
-  · contradiction
+  · cases hw
   · cases hw
     exact ⟨nodup_fiber G v, fun _ => Iff.rfl⟩
 
@@ -102,6 +102,16 @@ theorem endpoint_split_connector (I : FixedRotationInput) (v : ℕ) (block : Lis
   rw [Dart.vertex_index]
   exact edgeEndpoint_split_connector I v block side
 
+private theorem endpoint_split_connector_false (I : FixedRotationInput) (v : ℕ) (block : List ℕ) :
+    (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length) 0 =
+      I.graph.vertices.length := by
+  simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ↓reduceIte] using
+    endpoint_split_connector I v block false
+
+private theorem endpoint_split_connector_true (I : FixedRotationInput) (v : ℕ) (block : List ℕ) :
+    (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length + 1) 0 = v := by
+  simpa only [Bool.toNat_true, ↓reduceIte] using endpoint_split_connector I v block true
+
 private theorem endpoint_lt {I : FixedRotationInput} (hI : Valid I) {d : ℕ}
     (hd : d < 2 * I.graph.edges.length) :
     I.graph.incidenceVertices.getD d 0 < I.graph.vertices.length := by
@@ -129,22 +139,18 @@ theorem mem_fiber_split_hub {I : FixedRotationInput} (hI : Valid I) {v : ℕ}
       · exact Or.inl ‹_›
       · have := endpoint_lt hI ho
         omega
-    · have hlen := length_split_edges I v block
+    · have := length_split_edges I v block
       rcases (by omega : d = 2 * I.graph.edges.length ∨ d = 2 * I.graph.edges.length + 1) with
         rfl | rfl
       · exact Or.inr rfl
-      · have hx : (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length + 1) 0 =
-            v := by
-          simpa only [Bool.toNat_true, ↓reduceIte] using endpoint_split_connector I v block true
-        rw [hx] at he
+      · rw [endpoint_split_connector_true] at he
         omega
   · rintro (hb' | rfl)
     · have hd := (mem_fiber.mp (hb d hb')).1
       refine mem_fiber.mpr ⟨by simp only [length_split_edges]; omega, ?_⟩
       rw [endpoint_split_old I v block d hd, redirectEnd_eq, ite_eq_left hb']
     · exact mem_fiber.mpr ⟨by simp only [length_split_edges]; omega,
-        by simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ↓reduceIte] using
-          endpoint_split_connector I v block false⟩
+        endpoint_split_connector_false I v block⟩
 
 /-- A different old vertex retains exactly its original dart fiber. -/
 theorem mem_fiber_split_other {I : FixedRotationInput} {v u : ℕ}
@@ -156,26 +162,20 @@ theorem mem_fiber_split_other {I : FixedRotationInput} {v u : ℕ}
         I.graph.incidenceVertices.getD d 0 = u := by
     rw [endpoint_split_old I v block d hd, redirectEnd_eq]
     by_cases hmem : d ∈ block
-    · simp only [hmem, ↓reduceIte, (mem_fiber.mp (hb d hmem)).2]; omega
+    · simp only [hmem, ↓reduceIte, (mem_fiber.mp (hb d hmem)).2]
+      omega
     · simp only [hmem, ↓reduceIte]
   constructor
   · intro hd
     obtain ⟨hd, he⟩ := mem_fiber.mp hd
     by_cases ho : d < 2 * I.graph.edges.length
     · exact mem_fiber.mpr ⟨ho, (old ho).mp he⟩
-    · have hlen := length_split_edges I v block
+    · have := length_split_edges I v block
       rcases (by omega : d = 2 * I.graph.edges.length ∨ d = 2 * I.graph.edges.length + 1) with
         rfl | rfl
-      · have hx : (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length) 0 =
-            I.graph.vertices.length := by
-          simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ↓reduceIte] using
-            endpoint_split_connector I v block false
-        rw [hx] at he
+      · rw [endpoint_split_connector_false] at he
         omega
-      · have hx : (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length + 1) 0 =
-            v := by
-          simpa only [Bool.toNat_true, ↓reduceIte] using endpoint_split_connector I v block true
-        rw [hx] at he
+      · rw [endpoint_split_connector_true] at he
         exact (huv he.symm).elim
   · intro hd
     obtain ⟨hd, he⟩ := mem_fiber.mp hd
@@ -189,30 +189,21 @@ theorem valid_split {I : FixedRotationInput} (hI : Valid I) {v : ℕ}
   have hwidth : I.orders.length = I.graph.vertices.length := hI.2.2.1
   refine ⟨by simp [split], ?_, by simp [split, hwidth], ?_⟩
   · intro w hw
-    obtain ⟨i, hi⟩ := List.mem_iff_get.mp hw
-    have hd : i.val < 2 * (I.graph.edges.length + 1) := by
-      simpa only [incidenceVertices_length, length_split_edges] using i.isLt
-    have hread : (split I v block).graph.incidenceVertices.getD i.val 0 = w := by
-      rw [List.getD_eq_getElem _ _ i.isLt]
-      simpa only [List.get_eq_getElem] using hi
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hw
+    have hd : i < 2 * (I.graph.edges.length + 1) := by
+      simpa only [incidenceVertices_length, length_split_edges] using hi
+    have hread : (split I v block).graph.incidenceVertices.getD i 0 =
+        (split I v block).graph.incidenceVertices[i] := List.getD_eq_getElem _ _ hi
     rw [length_split_vertices]
-    by_cases ho : i.val < 2 * I.graph.edges.length
-    · rw [endpoint_split_old I v block i.val ho, redirectEnd_eq] at hread
+    by_cases ho : i < 2 * I.graph.edges.length
+    · rw [endpoint_split_old I v block i ho, redirectEnd_eq] at hread
       have hlt := endpoint_lt hI ho
       split at hread <;> omega
-    · rcases (by omega :
-        i.val = 2 * I.graph.edges.length ∨ i.val = 2 * I.graph.edges.length + 1) with
+    · rcases (by omega : i = 2 * I.graph.edges.length ∨ i = 2 * I.graph.edges.length + 1) with
         hc | hc
-      · have hx : (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length) 0 =
-            I.graph.vertices.length := by
-          simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ↓reduceIte] using
-            endpoint_split_connector I v block false
-        rw [hc, hx] at hread
+      · have := hread.symm.trans (hc ▸ endpoint_split_connector_false I v block)
         omega
-      · have hx : (split I v block).graph.incidenceVertices.getD (2 * I.graph.edges.length + 1) 0 =
-            v := by
-          simpa only [Bool.toNat_true, ↓reduceIte] using endpoint_split_connector I v block true
-        rw [hc, hx] at hread
+      · have := hread.symm.trans (hc ▸ endpoint_split_connector_true I v block)
         omega
   · intro u word hw
     by_cases hu : u < I.graph.vertices.length
@@ -220,26 +211,26 @@ theorem valid_split {I : FixedRotationInput} (hI : Valid I) {v : ℕ}
       change (I.orders ++ [some (block ++ [2 * I.graph.edges.length])]).getD u none =
         some word at hw
       rw [List.getD_eq_getElem _ _
-        (by simp only [List.length_append, List.length_singleton]; omega)] at hw
-      simp only [List.getElem_append, hul, ↓reduceDIte] at hw
-      have hread : I.orders.getD u none = some word := by rwa [List.getD_eq_getElem _ _ hul]
+        (by simp only [List.length_append, List.length_singleton]; omega),
+        List.getElem_append_left hul, ← List.getD_eq_getElem _ _ hul] at hw
       have huv : u ≠ v := by
         rintro rfl
-        rw [hfree] at hread; contradiction
-      obtain ⟨hn, hm⟩ := hI.2.2.2 u word hread
+        rw [hfree] at hw
+        cases hw
+      obtain ⟨hn, hm⟩ := hI.2.2.2 u word hw
       exact ⟨hn, fun d => (hm d).trans (mem_fiber_split_other hu huv hb d).symm⟩
     · have hult : u < (split I v block).orders.length := Nat.lt_of_not_ge fun hge => by
-        rw [List.getD_eq_default _ _ hge] at hw; contradiction
+        rw [List.getD_eq_default _ _ hge] at hw
+        cases hw
       have heq : u = I.graph.vertices.length := by
-        simp only [split, List.length_append, List.length_singleton, hwidth] at hult; omega
+        simp only [split, List.length_append, List.length_singleton, hwidth] at hult
+        omega
       subst u
       change (I.orders ++ [some (block ++ [2 * I.graph.edges.length])]).getD
-        I.graph.vertices.length none =
-        some word at hw
-      rw [← hwidth, List.getD_eq_getElem _ _
-        (by simp only [List.length_append, List.length_singleton]; omega)] at hw
-      simp only [List.getElem_append, lt_self_iff_false, ↓reduceDIte, Nat.sub_self,
-        List.getElem_cons_zero, Option.some.injEq] at hw
+        I.graph.vertices.length none = some word at hw
+      rw [← hwidth, List.getD_eq_getElem _ _ (by simp)] at hw
+      simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero,
+        Option.some.injEq] at hw
       subst word
       exact ⟨by simpa using hnd.concat fun hd => by have := (mem_fiber.mp (hb _ hd)).1; omega,
         fun d => by rw [List.mem_append, List.mem_singleton, mem_fiber_split_hub hI hv hb]⟩

@@ -152,14 +152,9 @@ theorem normalize_two (rho p p' : ℚ) (w w' : List Bool) :
       let b ← ProbComp.bernoulliRat (rho / p')
       pure ((if a then [w] else []) ++ (if b then [w'] else []))) := by
     simp only [normalize, List.filterMapM, List.filterMapM.loop, bind_assoc, pure_bind]
-    congr 1
-    funext a
-    cases a <;> simp only [Bool.false_eq_true, ite_false, ite_true,
-      List.nil_append, List.cons_append]
-    all_goals
-      congr 1
-      funext b
-      cases b <;> rfl
+    refine congrArg (ProbComp.bernoulliRat (rho / p) >>= ·) (funext fun a => ?_)
+    cases a <;>
+      exact congrArg (ProbComp.bernoulliRat (rho / p') >>= ·) (funext fun b => by cases b <;> rfl)
   rw [h, ProbComp.evalRat_bind, Fintype.sum_bool]
   simp [ProbComp.evalRat_map]
 
@@ -276,17 +271,18 @@ theorem mem_support_sampleState {x : Instance} {params : SamplerParameters}
     by_cases hr : r < params.batchSize * params.batches
     · rw [Array.getElem?_eq_getElem (by simpa using hlen2 ▸ hr), Option.getD_some] at hw
       have hsm := (ProbComp.support_eval _).symm.subset
-        ((List.forall₂_iff_get.mp hsampleList).2 r (hlen1 ▸ hr) (hlen2 ▸ hr))
+        (hsampleList.get (hlen1 ▸ hr) (hlen2 ▸ hr))
       obtain ⟨_, hp⟩ := mem_of_mem_support_normalize hsm hw
       obtain ⟨_, hw1, rfl, -⟩ := List.mem_map.mp hp
       have hst := (ProbComp.support_eval _).symm.subset
-        ((List.forall₂_iff_get.mp hstaged).2 r (by simpa using hr) (hlen1 ▸ hr))
-      simp only [List.get_eq_getElem, List.getElem_range] at hst
+        (hstaged.get (by simpa using hr) (hlen1 ▸ hr))
+      rw [show (List.range (params.batchSize * params.batches)).get ⟨r, by simpa using hr⟩ = r from
+        List.getElem_range _] at hst
       split_ifs at hst with hact
       · obtain ⟨p, hp'⟩ := mem_of_mem_support_normalize hst hw1
         exact ⟨hact, reachable_of_mem_candidates hp'⟩
       · supp_cases hst
-        simp [hst] at hw1
+        exact nomatch (hst ▸ hw1)
     · simp [List.getElem?_eq_none (by omega : sampleList.length ≤ r)] at hw
   exact ⟨by simpa using hlen2,
     fun r hact => List.eq_nil_iff_forall_not_mem.mpr fun w hw => by
@@ -344,17 +340,13 @@ theorem runCore_length_zero {x : Instance} {params : SamplerParameters}
     (hlen : x.length = 0) (hcap : params.batchSize * params.batches < params.sampleCap) :
     runCore x params = pure (acceptedWordCount x : ℚ) := by
   rcases x with ⟨states, length, start, accept, transition⟩
-  dsimp only at hlen
-  subst hlen
+  cases hlen
   by_cases hsa : start = accept
   · subst hsa
-    have hcount : acceptedWordCount ⟨states, 0, start, start, transition⟩ = 1 := by
-      simp [acceptedWordCount, Instance.reachable]
-    rw [hcount]
-    simp [runCore, initialSamples, Instance.reachableAtLength, Nat.not_le.mpr hcap]
-  · have hcount : acceptedWordCount ⟨states, 0, start, accept, transition⟩ = 0 := by
-      simp [acceptedWordCount, Instance.reachable, hsa]
-    rw [hcount, Nat.cast_zero]
+    simp [acceptedWordCount, Instance.reachable, runCore, initialSamples,
+      Instance.reachableAtLength, Nat.not_le.mpr hcap]
+  · rw [show acceptedWordCount ⟨states, 0, start, accept, transition⟩ = 0 by
+      simp [acceptedWordCount, Instance.reachable, hsa], Nat.cast_zero]
     exact runCore_eq_pure_zero (Or.inr (by simp [Instance.reachableAtLength, hsa]))
 
 /-- Advance one layer of the per-replica clipped sampler, permanently discarding any replica whose
@@ -396,17 +388,13 @@ theorem runClippedCore_length_zero {x : Instance} {params : SamplerParameters}
     (hlen : x.length = 0) (hcap : 1 < params.sampleCap) :
     runClippedCore x params = pure (acceptedWordCount x : ℚ) := by
   rcases x with ⟨states, length, start, accept, transition⟩
-  dsimp only at hlen
-  subst hlen
+  cases hlen
   by_cases hsa : start = accept
   · subst hsa
-    have hcount : acceptedWordCount ⟨states, 0, start, start, transition⟩ = 1 := by
-      simp [acceptedWordCount, Instance.reachable]
-    rw [hcount]
-    simp [runClippedCore, initialSamples, Instance.reachableAtLength, Nat.not_le.mpr hcap]
-  · have hcount : acceptedWordCount ⟨states, 0, start, accept, transition⟩ = 0 := by
-      simp [acceptedWordCount, Instance.reachable, hsa]
-    rw [hcount, Nat.cast_zero]
+    simp [acceptedWordCount, Instance.reachable, runClippedCore, initialSamples,
+      Instance.reachableAtLength, Nat.not_le.mpr hcap]
+  · rw [show acceptedWordCount ⟨states, 0, start, accept, transition⟩ = 0 by
+      simp [acceptedWordCount, Instance.reachable, hsa], Nat.cast_zero]
     exact runClippedCore_eq_pure_zero (Or.inr (by simp [Instance.reachableAtLength, hsa]))
 
 /-- Parameters for the finite-history analysis with inverse relative error `p`.

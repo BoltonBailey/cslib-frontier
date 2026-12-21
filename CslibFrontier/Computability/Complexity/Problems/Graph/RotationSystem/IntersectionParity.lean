@@ -120,16 +120,13 @@ theorem dart_ne (i : Fin P.count) : P.dart i false ≠ P.dart i true := by
 theorem sum_ports (f : Dart G → Bool) :
     (∑ i : Fin P.count, (f (P.dart i false) + f (P.dart i true))) =
       ∑ d : Dart G, if x d.1 = true then f d else 0 := by
-  classical
   rw [← Finset.sum_filter, Finset.sum_subtype (p := fun d => x d.1 = true) _ (fun _ => by simp) f]
   simpa only [Fintype.sum_prod_type, Fintype.sum_bool, dart, add_comm] using
     Equiv.sum_comp P.ports (fun d => f d.val)
 
 include P in
 /-- Exactly-once closed passage data have even parity at every original vertex. -/
-theorem vertexEven : G.VertexEven x := by
-  classical
-  intro v
+theorem vertexEven : G.VertexEven x := fun v => by
   have h := P.sum_ports (fun d => if d.vertex = v then true else false)
   have hz : (∑ i : Fin P.count,
       ((if (P.dart i false).vertex = v then true else false) +
@@ -191,7 +188,6 @@ private theorem pow_injective_to_distance (a b : Dart G) (h : a.vertex = b.verte
       rw [← Equiv.Perm.mul_apply, ← pow_add, Nat.sub_add_cancel hj]
     _ = b := r.pow_rotationDistance a b h
 
-open Classical in
 /-- The literal directed cyclic interval `(a,b]`: rotate forward from `a` to the first `b`,
 excluding `a` and including `b`. For alternating passages all four darts are distinct, so
 including the terminal dart makes no difference. Different endpoint vertices give `∅`. -/
@@ -201,7 +197,6 @@ including the terminal dart makes no difference. Different endpoint vertices giv
 /-- Every dart of the rotation interval is at its starting vertex. -/
 theorem vertex_of_mem_rotationInterval (a b d : Dart G)
     (hd : d ∈ r.rotationInterval a b) : d.vertex = a.vertex := by
-  classical
   obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp hd
   exact (r.sameCycle_iff _ _).mp
     (Equiv.Perm.sameCycle_pow_right.mpr
@@ -211,7 +206,6 @@ theorem vertex_of_mem_rotationInterval (a b d : Dart G)
 theorem sum_rotationInterval (a b : Dart G) (h : a.vertex = b.vertex)
     (q : Dart G → Bool) :
     (∑ d ∈ r.rotationInterval a b, (q d + q (r.rotate.symm d))) = q b + q a := by
-  classical
   rw [rotationInterval, Finset.sum_image]
   · have hstep (k : ℕ) : r.rotate.symm ((r.rotate ^ (k + 1)) a) = (r.rotate ^ k) a := by
       rw [pow_succ', Equiv.Perm.mul_apply, Equiv.symm_apply_apply]
@@ -244,11 +238,10 @@ theorem sum_faceBoundary_rotationInterval (q : r.Face → Bool) (a b : Dart G)
   simp only [r.faceBoundary_rotate]
   exact r.sum_rotationInterval a b h (fun d => q (Quotient.mk _ d))
 
-open Classical in
 /-- Two directed passages alternate in the literal rotation when their four actual darts
 are distinct, they share a vertex, and exactly one end of the first is in the directed
 interval between the second's ends. No reflection quotient is taken. -/
-@[expose] noncomputable def Alternates (a b c d : Dart G) : Prop :=
+@[expose] def Alternates (a b c d : Dart G) : Prop :=
   a ≠ b ∧ c ≠ d ∧ a ≠ c ∧ a ≠ d ∧ b ≠ c ∧ b ≠ d ∧
     a.vertex = b.vertex ∧ c.vertex = d.vertex ∧ a.vertex = c.vertex ∧
     ((a ∈ r.rotationInterval c d) ↔ (b ∉ r.rotationInterval c d))
@@ -262,7 +255,6 @@ theorem alternates_eq_interval (a b c d : Dart G)
     (hw : c.vertex = d.vertex) :
     decide (r.Alternates a b c d) =
       decide (a ∈ r.rotationInterval c d) + decide (b ∈ r.rotationInterval c d) := by
-  classical
   by_cases hvc : a.vertex = c.vertex
   · by_cases ha : a ∈ r.rotationInterval c d <;>
       by_cases hb : b ∈ r.rotationInterval c d <;>
@@ -289,7 +281,6 @@ theorem sum_alternates_eq_interval {x y : Fin G.edges.length → Bool}
     (∑ i : Fin P.count, decide (r.Alternates
       (P.dart i false) (P.dart i true) (Q.dart j false) (Q.dart j true))) =
       ∑ d ∈ r.rotationInterval (Q.dart j false) (Q.dart j true), x d.1 := by
-  classical
   calc
     _ = ∑ i : Fin P.count,
         (decide (P.dart i false ∈ r.rotationInterval (Q.dart j false) (Q.dart j true)) +
@@ -340,24 +331,12 @@ theorem intersectionParity_eq_decide_alternates_of_unique_shared_passages
     (hunique : ∀ i j, (P.dart i false).vertex = (Q.dart j false).vertex → i = i₀ ∧ j = j₀) :
     r.intersectionParity P Q = decide (r.Alternates
       (P.dart i₀ false) (P.dart i₀ true) (Q.dart j₀ false) (Q.dart j₀ true)) := by
-  have hpair (i : Fin P.count) (j : Fin Q.count)
-      (h : r.Alternates (P.dart i false) (P.dart i true) (Q.dart j false) (Q.dart j true)) :
-      i = i₀ ∧ j = j₀ := by
-    obtain ⟨_, _, _, _, _, _, _, _, hv, _⟩ := h
-    exact hunique i j hv
   unfold intersectionParity
   rw [Finset.sum_eq_single j₀, Finset.sum_eq_single i₀]
-  · intro i _ hi
-    apply decide_eq_false
-    intro h
-    exact hi (hpair i j₀ h).1
+  · exact fun i _ hi => decide_eq_false fun h => hi (hunique i j₀ h.2.2.2.2.2.2.2.2.1).1
   · simp
-  · intro j _ hj
-    apply Finset.sum_eq_zero
-    intro i _
-    apply decide_eq_false
-    intro h
-    exact hj (hpair i j h).2
+  · exact fun j _ hj => Finset.sum_eq_zero fun i _ =>
+      decide_eq_false fun h => hj (hunique i j h.2.2.2.2.2.2.2.2.1).2
   · simp
 
 /-- Face-boundary support has even total intersection with every edge-disjoint closed
@@ -367,7 +346,6 @@ theorem intersectionParity_faceBoundary {x y : Fin G.edges.length → Bool}
     (P : ClosedPassages G x) (Q : ClosedPassages G y)
     (hdisj : ∀ e, x e = true → y e = true → False)
     (q : r.Face → Bool) (hq : r.faceBoundary q = x) : r.intersectionParity P Q = false := by
-  classical
   have hf (d : Dart G) (hd : y d.1 = true) :
       q (Quotient.mk _ d) = q (Quotient.mk _ d.reverse) := by
     have hx : x d.1 = false := Bool.eq_false_iff.mpr fun hx => hdisj d.1 hx hd

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CheckGens
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
-import Mathlib.Algebra.BigOperators.Group.Multiset.Basic
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -41,7 +40,7 @@ variable {Γ : List Color → List Color → Type}
 
 private def boundaryPorts {E : Type*} (a : List Color) (f : Fin a.length → E) (d : Bool) :
     Multiset (WeightedPort E) :=
-  ↑(List.ofFn (fun i => ⟨⟨f i, d⟩, (a.get i).weight⟩) : List (WeightedPort E))
+  ↑(List.ofFn (fun i => ⟨⟨f i, d⟩, a[i].weight⟩) : List (WeightedPort E))
 private def createdPorts : {a b : List Color} → (D : Diagram Γ a b) → Bool →
     Multiset (WeightedPort D.Edge)
   | _, b, .gen _, d => boundaryPorts b Sum.inr d
@@ -162,7 +161,7 @@ private theorem portBalance_of_checkGens (I : Interp Γ) {a b : List Color}
   | swap x y =>
     simp only [PortBalance, vertexList, listedPorts, List.flatMap_nil, Multiset.coe_nil,
       createdPorts, zero_add, add_zero, boundaryPorts, bottom, List.ofFn_succ, Fin.rev,
-      List.get_eq_getElem, List.ofFn_zero, Multiset.coe_eq_coe]
+      List.ofFn_zero, Multiset.coe_eq_coe]
     exact List.Perm.swap ..
   | comp D₁ D₂ ih₁ ih₂ =>
     simp only [checkGens, Bool.and_eq_true] at h
@@ -226,6 +225,7 @@ theorem ports_genVertex (a b : List Color) (need : ℕ) :
       ∑ j : Fin b.length, {⟨⟨Sum.inr j, false⟩, (b.get j).weight⟩} := by
   rw [← boundaryPorts_eq_sum, ← boundaryPorts_eq_sum]
   simp only [genVertex, boundaryPorts, List.ofFn_eq_map, Multiset.coe_add]
+  rfl
 
 /-- Closing every boundary wire by an opposite endpoint gives two consistent ports per wire. -/
 theorem portMultiset_add_boundary (I : Interp Γ) {a b : List Color} (D : Diagram Γ a b)

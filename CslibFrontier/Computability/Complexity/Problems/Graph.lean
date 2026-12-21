@@ -363,9 +363,9 @@ theorem enumeratesBool_eq_true_iff {V p : List ℕ} :
   have hnodup : (∀ e ∈ p.zipIdx, p.idxOf e.1 = e.2) ↔ p.Nodup := by
     constructor
     · intro h
-      rw [List.nodup_iff_injective_get]
+      rw [List.nodup_iff_injective_getElem]
       rintro ⟨i, hi⟩ ⟨j, hj⟩ hij
-      simp only [List.get_eq_getElem] at hij
+      dsimp only at hij
       have hi' : p.idxOf p[i] = i := h (p[i], i) (List.mem_zipIdx_iff_getElem?.2 (by simp))
       have hj' : p.idxOf p[j] = j := h (p[j], j) (List.mem_zipIdx_iff_getElem?.2 (by simp))
       rw [hij] at hi'

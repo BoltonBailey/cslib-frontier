@@ -8,6 +8,7 @@ module
 -- upstream: local-only (ordinary-import tests for drawings with crossings)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.IntersectionParity
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import Mathlib.Data.Fin.VecNotation

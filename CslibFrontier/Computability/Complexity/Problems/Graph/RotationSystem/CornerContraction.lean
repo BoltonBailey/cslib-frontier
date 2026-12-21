@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContraction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
-import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 
 /-!
 # Contracting an edge inserted at two corners
@@ -41,7 +40,8 @@ theorem rotate_contractLastEdge_insertEdge {G : Graph} (r : RotationSystem G)
     ((r.insertEdge h k).contractLastEdge hk).rotate =
       (Dart.relabelEquiv G (Function.update id h.vertex k.vertex)).permCongr
         (r.rotate * swap h k) := by
-  erw [rotate_contractLastEdge, contractLastEdge_coordinates]
+  refine (rotate_contractLastEdge (r.insertEdge h k) hk).trans ?_
+  rw [contractLastEdge_coordinates]
   change removeNone (removeNone
     ((Dart.relabelEquiv G (Function.update id h.vertex k.vertex)).optionCongr.optionCongr.permCongr
       ((cornerDartEquiv h k).permCongr ((r.insertEdge h k).rotate *
@@ -53,8 +53,7 @@ theorem rotate_contractLastEdge_insertEdge {G : Graph} (r : RotationSystem G)
       rw [Equiv.permCongr_apply, (cornerDartEquiv h k).injective.map_swap, swap_comm]
       simp [newCornerDart]
   rw [hs, removeNone_permCongr_option, removeNone_permCongr_option,
-    removeNone_twice_insertAfter_mul_swap r.rotate h k
-      (fun he => hk (congrArg Dart.vertex he))]
+    removeNone_twice_insertAfter_mul_swap r.rotate h k fun he => hk (congrArg Dart.vertex he)]
 
 /-- The contracted connector gives exactly the existing directed vertex-merge rotation. -/
 theorem contractLastEdge_insertEdge {G : Graph} (r : RotationSystem G)

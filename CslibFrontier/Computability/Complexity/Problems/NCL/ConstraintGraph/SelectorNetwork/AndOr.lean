@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Cells
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Legality
-public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Incidence
+import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Incidence
 
 /-!
 # Compiling selector networks to AND/OR graphs
@@ -103,7 +103,7 @@ private theorem port_injective (v : Vert U C R) : Function.Injective (port N A v
     · exact absurd (Sum.inl.inj h).symm (of_decide_eq_true (List.mem_filter.mp (input_mem _ j)).2).2
     · exact congrArg Sum.inr (Subsingleton.elim (α := Fin 1) i j)
   · rintro (i | i) (j | j) h
-    · exact congrArg Sum.inl (input_injective _ ((N.branches_nodup).filter _) (Sum.inr.inj h))
+    · exact congrArg Sum.inl (input_injective _ (N.branches_nodup.filter _) (Sum.inr.inj h))
     · cases h
     · cases h
     · exact congrArg Sum.inr (Subsingleton.elim (α := Fin 1) i j)
@@ -111,7 +111,7 @@ private theorem port_injective (v : Vert U C R) : Function.Injective (port N A v
     · exact i.elim0
     · exact i.elim0
     · exact j.elim0
-    · have hij := decide_eq_decide.mp (congrArg Prod.snd (Sum.inr.inj h))
+    · have := decide_eq_decide.mp (congrArg Prod.snd (Sum.inr.inj h))
       have : i.val < 2 ∧ j.val < 2 := ⟨i.isLt, j.isLt⟩
       exact congrArg Sum.inr (Fin.ext (by omega))
 
@@ -126,8 +126,8 @@ private theorem source_row (u : U) (s : Edge C R → Bool) :
       (polarity N A (.inl u) + s) (port N A (.inl u) (.inl i)) =
         s (.inl (input (rowInputs N A u) i)) := by
     have hc := (of_decide_eq_true (List.mem_filter.mp (input_mem (rowInputs N A u) i)).2).2
-    simp only [input, List.get_eq_getElem, Fin.val_cast] at hc ⊢
-    simp [port, polarity, hc, Pi.add_apply, Bool.add_eq_xor]
+    change (polarity N A (.inl u) + s) (.inl (input (rowInputs N A u) i)) = _
+    simp [polarity, hc, Pi.add_apply, Bool.add_eq_xor]
   have ho : (polarity N A (.inl u) + s) (port N A (.inl u) (.inr 0)) =
       !(s (.inl (A.character u))) := by simp [port, polarity, Pi.add_apply, Bool.add_eq_xor]
   simp only [Function.comp_apply, hi, ho, Bool.not_eq_false']
@@ -285,13 +285,14 @@ private theorem endpoint_boundary (v : Vert U C R) (x : Boundary N A v) :
   rcases v with u | (c | r)
   · rcases x with i | i
     · have hc := of_decide_eq_true (List.mem_filter.mp (input_mem (rowInputs N A u) i)).2
-      simp only [input, List.get_eq_getElem, Fin.val_cast] at hc
-      simp [port, direction, polarity, hc.2, endpoints, hc.1]
+      change N.endpoints.endpoint (.inl (input (rowInputs N A u) i))
+        (polarity N A (.inl u) (.inl (input (rowInputs N A u) i)) ^^ true) = .inl u
+      simp [polarity, hc.2, endpoints, hc.1]
     · simp [port, direction, polarity, endpoints, A.row_character]
   · rcases x with i | i
     · have hc := of_decide_eq_true (List.mem_filter.mp (input_mem (N.incident c) i)).2
-      simp only [input, List.get_eq_getElem, Fin.val_cast] at hc
-      simpa [port, direction, polarity, endpoints] using hc
+      change N.endpoints.endpoint (.inr (input (N.incident c) i)) (false ^^ true) = .inr (.inl c)
+      simpa [endpoints] using hc
     · rfl
   · rcases x with i | i
     · exact i.elim0
@@ -312,8 +313,10 @@ private theorem boundaryEnd_surjective : Function.Surjective (boundaryEnd N A) :
       · exact ⟨⟨.inl (N.row c), .inr 0⟩, by simp [boundaryEnd, port, direction, polarity, ← hc]⟩
       · obtain ⟨i, hi⟩ := exists_input (rowInputs N A (N.row c))
           (List.mem_filter.mpr ⟨N.characters_complete c, decide_eq_true ⟨rfl, hc⟩⟩)
-        simp only [input, List.get_eq_getElem, Fin.val_cast] at hi
-        exact ⟨⟨.inl (N.row c), .inl i⟩, by simp [boundaryEnd, port, direction, polarity, hi, hc]⟩
+        refine ⟨⟨.inl (N.row c), .inl i⟩, ?_⟩
+        change (Sum.inl (input (rowInputs N A (N.row c)) i),
+          polarity N A (.inl (N.row c)) (.inl (input (rowInputs N A (N.row c)) i)) ^^ true) = _
+        simp [hi, polarity, hc]
   · cases b
     · cases d
       exacts [⟨⟨.inr (.inr r), .inr 0⟩, rfl⟩, ⟨⟨.inr (.inr r), .inr 1⟩, rfl⟩]
@@ -331,23 +334,24 @@ private theorem local_portMultiset (v : Vert U C R) :
           {⟨⟨Sum.inr e, true⟩, (cell N A v).diagram.edgeWeight e⟩}) := by
   have ht (i : Fin (cell N A v).top.length) : ((cell N A v).top.get i).weight = 2 := by
     match v with
-    | .inl _ | .inr (.inl _) => simp [Cell.top, List.get_eq_getElem, Color.weight]
+    | .inl _ | .inr (.inl _) =>
+      exact congrArg Color.weight (Gadgets.OrTree.getElem_bundle _ i)
     | .inr (.inr _) => exact i.elim0
   have hb (i : Fin (cell N A v).bottom.length) : ((cell N A v).bottom.get i).weight = 2 := by
     match v with
     | .inl _ | .inr (.inl _) =>
       exact congrArg Color.weight (List.mem_singleton.mp (List.get_mem _ i))
     | .inr (.inr r) =>
-      have hi := List.get_mem (cell N A (.inr (.inr r))).bottom i
-      simp only [Cell.bottom, List.mem_cons, List.not_mem_nil, or_false, or_self] at hi
-      exact congrArg Color.weight hi
+      exact congrArg Color.weight (by
+        simpa only [Cell.bottom, List.mem_cons, List.not_mem_nil, or_false, or_self] using
+          List.get_mem (cell N A (.inr (.inr r))).bottom i)
   rw [localGraph, ConstraintGraph.portMultiset_reorient,
     Diagram.Replacement.portMultiset_boundary _ _ (cell N A v).checkPorts]
   simp only [ports_genVertex, ← Multiset.coe_mapAddMonoidHom, map_add, map_sum,
     Fintype.sum_sum_type]
-  simp only [Multiset.coe_mapAddMonoidHom, Multiset.map_singleton, ht, hb, WeightedPort.map,
-    WeightedPort.reorient, Port.map, Port.reorient, Sum.elim_inl, Sum.elim_inr, Bool.false_xor,
-    direction]
+  simp only [Multiset.coe_mapAddMonoidHom, Multiset.map_singleton, ht, hb,
+    WeightedPort.map, WeightedPort.reorient, Port.map, Port.reorient, Sum.elim_inl, Sum.elim_inr,
+    Bool.false_xor, direction]
 
 /-- A shared local port retains the original edge's endpoint and reference direction. -/
 private theorem local_shared_endpoint (v : Vert U C R) (w : (cell N A v).diagram.Vtx Prim.interp)
@@ -361,7 +365,7 @@ private theorem local_shared_endpoint (v : Vert U C R) (w : (cell N A v).diagram
   · obtain ⟨x, _, hx⟩ := Multiset.mem_sum.mp hm
     rw [Multiset.mem_singleton.mp hx] at he ⊢
     exact Sum.inl.inj he ▸ endpoint_boundary N A v x
-  · obtain ⟨x, _, hx⟩ := Multiset.mem_sum.mp hm
+  · obtain ⟨_, _, hx⟩ := Multiset.mem_sum.mp hm
     rcases Multiset.mem_add.mp hx with hx | hx <;> simp [Multiset.mem_singleton.mp hx] at he
 
 /-- The original source cell containing an implementation port of the indicated direction. -/
@@ -373,8 +377,6 @@ private theorem local_shared_endpoint (v : Vert U C R) (w : (cell N A v).diagram
 theorem cellEndpoint_of_mem (v : TargetVertex N A) (p : WeightedPort (Edge C R ⊕ Private N A))
     (hp : p ∈ (graph N A v).ports) : cellEndpoint N A p.port.edge p.port.dir = v.1 := by
   rcases v with ⟨v, w⟩
-  change p ∈ ((localGraph N A v w).ports.map
-    (WeightedPort.map (Sum.map id (Sigma.mk v)))) at hp
   obtain ⟨p, hp', rfl⟩ := List.mem_map.mp hp
   rcases he : p.port.edge with e | e
   · simpa only [WeightedPort.map, Port.map, he, Sum.map_inl, id_eq, cellEndpoint] using
@@ -389,22 +391,16 @@ theorem wellFormed [Fintype U] [Fintype C] [Fintype R] : (graph N A).WellFormed 
       ({⟨⟨Sum.inl (port N A v x), direction N A v x⟩, 2⟩} :
         Multiset (WeightedPort (Edge C R ⊕ Private N A)))) =
       ∑ e : Edge C R, ({⟨⟨Sum.inl e, false⟩, 2⟩} + {⟨⟨Sum.inl e, true⟩, 2⟩}) := by
-    have h := Fintype.sum_equiv eqv
-      (fun x => ({⟨⟨Sum.inl (port N A x.1 x.2), direction N A x.1 x.2⟩, 2⟩} :
-        Multiset (WeightedPort (Edge C R ⊕ Private N A))))
-      (fun x => {⟨⟨Sum.inl x.1, x.2⟩, 2⟩}) (fun _ => rfl)
-    simpa only [Fintype.sum_sigma, Fintype.sum_prod_type, Fintype.sum_bool, add_comm] using h
-  have hlocal (v : Vert U C R) :
-      Multiset.map (WeightedPort.map (Sum.map id (Sigma.mk v))) (localGraph N A v).portMultiset =
-      (∑ x : Boundary N A v, {⟨⟨Sum.inl (port N A v x), direction N A v x⟩, 2⟩}) +
-      ∑ e : Diagram.Replacement.Inner (cell N A v).openSim,
-        ({⟨⟨Sum.inr (⟨v, e⟩ : Private N A), false⟩, (cell N A v).diagram.edgeWeight e⟩} +
-          {⟨⟨Sum.inr (⟨v, e⟩ : Private N A), true⟩, (cell N A v).diagram.edgeWeight e⟩}) := by
-    rw [local_portMultiset, ← Multiset.coe_mapAddMonoidHom, map_add, map_sum, map_sum]
-    simp [WeightedPort.map, Port.map, Sum.map]
+    simpa only [Fintype.sum_sigma, Fintype.sum_prod_type, Fintype.sum_bool, add_comm] using
+      Fintype.sum_equiv eqv
+        (fun x => ({⟨⟨Sum.inl (port N A x.1 x.2), direction N A x.1 x.2⟩, 2⟩} :
+          Multiset (WeightedPort (Edge C R ⊕ Private N A))))
+        (fun x => {⟨⟨Sum.inl x.1, x.2⟩, 2⟩}) (fun _ => rfl)
   refine ⟨Sum.elim (fun _ => 2) (fun e => (cell N A e.1).diagram.edgeWeight e.2), ?_⟩
   rw [graph, ConstraintGraph.Replacement.portMultiset_graph]
-  simp_rw [hlocal]
+  simp_rw [local_portMultiset, ← Multiset.coe_mapAddMonoidHom, map_add, map_sum]
+  simp only [Multiset.coe_mapAddMonoidHom, Multiset.map_add, Multiset.map_singleton,
+    WeightedPort.map, Port.map, Sum.map_inl, Sum.map_inr, id_eq]
   rw [Finset.sum_add_distrib, hboundary]
   simp only [Fintype.sum_sum_type, Fintype.sum_sigma, Sum.elim_inl, Sum.elim_inr]
 

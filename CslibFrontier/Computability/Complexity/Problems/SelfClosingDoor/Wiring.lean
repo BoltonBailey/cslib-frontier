@@ -71,8 +71,7 @@ private theorem project_step {doors : List Door} {arcs : List Tunnel} {s t : Sta
   obtain ⟨hs, i, hp, rfl⟩ := h
   have hv := project_valid (arcs := arcs) hs
   by_cases hi : i.val < doors.length
-  · have hd : (doors ++ arcs.map diode)[i.val] = doors[i.val] :=
-      List.getElem_append_left hi
+  · have hd : (doors ++ arcs.map diode)[i.val] = doors[i.val] := List.getElem_append_left hi
     have hb : (s.bits.take doors.length).getD i.val false = s.bits.getD i.val false := by
       simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hi]
     exact .inr (.inl ⟨hv, ⟨i.val, hi⟩,
@@ -92,10 +91,10 @@ private theorem project_step {doors : List Door} {arcs : List Tunnel} {s t : Sta
         (by simpa only [project, Fin.getElem_fin, hd, hbit, diode, Door.tunnel,
           Bool.false_eq_true, ↓reduceIte] using hp)
         (by simpa only [project, hbit] using hb.symm))
-    · refine .inr (.inr ⟨hv, arcs[i.val - doors.length], List.getElem_mem hk,
+    · exact .inr (.inr ⟨hv, arcs[i.val - doors.length], List.getElem_mem hk,
         by simpa only [project, Fin.getElem_fin, hd, hbit, diode, Door.tunnel, ↓reduceIte] using hp,
-        State.ext ?_ (by simpa only [project, hbit] using hb)⟩)
-      simp only [project, Fin.getElem_fin, hd, diode, Door.tunnel, ↓reduceIte]
+        State.ext (by simp only [project, Fin.getElem_fin, hd, diode, Door.tunnel, ↓reduceIte])
+          (by simpa only [project, hbit] using hb)⟩)
 
 /-- Forgetting auxiliary diode bits maps complete paths to paths with directed wiring. -/
 private theorem project_reachable {doors : List Door} {arcs : List Tunnel} {s t : State}
@@ -148,21 +147,19 @@ private theorem lift_arc {doors : List Door} {arcs : List Tunnel} (s : State)
     ∃ aux', aux'.length = arcs.length ∧
       SelfClosingDoor.Reachable (doors ++ arcs.map diode) ⟨s.location, s.bits ++ aux⟩
         ⟨a.target, s.bits ++ aux'⟩ := by
-  obtain ⟨k, rfl⟩ := List.mem_iff_get.1 ha
-  rw [List.get_eq_getElem] at hp ⊢
-  cases hb : aux.getD k.val false with
+  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 ha
+  cases hb : aux.getD k false with
   | true =>
-    exact ⟨aux.set k.val false, by simp [hlen],
-      .single (by simpa using diode_step s hs aux hlen k true hb hp)⟩
+    exact ⟨aux.set k false, by simp [hlen],
+      .single (by simpa using diode_step s hs aux hlen ⟨k, hk⟩ true hb hp)⟩
   | false =>
-    let aux' := aux.set k.val true
-    have hb' : aux'.getD k.val false = true := by
-      simp [aux', List.getD_eq_getElem?_getD,
-        List.getElem?_set_self (by omega : k.val < aux.length)]
-    exact ⟨aux'.set k.val false, by simp [aux', hlen],
+    let aux' := aux.set k true
+    have hb' : aux'.getD k false = true := by
+      simp [aux', List.getD_eq_getElem?_getD, List.getElem?_set_self (by omega : k < aux.length)]
+    exact ⟨aux'.set k false, by simp [aux', hlen],
       (Relation.ReflTransGen.single
-        (by simpa [← hp] using diode_step s hs aux hlen k false hb hp)).tail
-        (by simpa [aux'] using diode_step s hs aux' (by simp [aux', hlen]) k true hb' hp)⟩
+        (by simpa [← hp] using diode_step s hs aux hlen ⟨k, hk⟩ false hb hp)).tail
+        (by simpa [aux'] using diode_step s hs aux' (by simp [aux', hlen]) ⟨k, hk⟩ true hb' hp)⟩
 
 /-- Every wired step lifts while retaining the principal bits and some auxiliary diode bits. -/
 private theorem lift_step {doors : List Door} {arcs : List Tunnel} {s t : State}
