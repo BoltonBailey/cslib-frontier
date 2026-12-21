@@ -232,29 +232,6 @@ private theorem sum_weighted_norm_pow_four_le {ι : Type*} [Fintype ι]
         exact mul_le_mul_of_nonneg_right (hwM p) (by positivity)
     _ = M * ∑ p : ι, ‖S p‖ ^ 4 := (Finset.mul_sum ..).symm
 
-/-- Bijection identifying the additive energy of `graph(φ|_H)` with additive quadruples in `H⁴`
-that simultaneously preserve `φ`. -/
-private theorem card_graph_addEnergy_eq {n : ℕ} (H : Finset (Fin n → ZMod 2))
-    (φ : (Fin n → ZMod 2) → (Fin n → ZMod 2)) :
-    (((H ×ˢ H) ×ˢ (H ×ˢ H)).filter fun ((a, b), (c, d)) =>
-        a + b = c + d ∧ φ a + φ b = φ c + φ d).card =
-      Finset.addEnergy (H.image fun h => (h, φ h)) (H.image fun h => (h, φ h)) := by
-  classical
-  rw [Finset.addEnergy_eq_card_filter]
-  refine Finset.card_bij (fun ((a, b), (c, d)) _ => (((a, φ a), (b, φ b)), ((c, φ c), (d, φ d))))
-    ?_ ?_ ?_
-  · rintro ⟨⟨a, b⟩, ⟨c, d⟩⟩ ht
-    simp only [mem_filter, mem_product] at ht ⊢
-    exact ⟨⟨⟨mem_image_of_mem _ ht.1.1.1, mem_image_of_mem _ ht.1.1.2⟩,
-      ⟨mem_image_of_mem _ ht.1.2.1, mem_image_of_mem _ ht.1.2.2⟩⟩, Prod.ext ht.2.1 ht.2.2⟩
-  · intro _ _ _ _ h
-    simp only [Prod.mk.injEq] at h
-    exact Prod.ext (Prod.ext h.1.1.1 h.1.2.1) (Prod.ext h.2.1.1 h.2.2.1)
-  · rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq
-    simp only [mem_filter, mem_product, mem_image] at hq
-    obtain ⟨⟨⟨⟨a, ha, rfl⟩, ⟨b, hb, rfl⟩⟩, ⟨⟨c, hc, rfl⟩, ⟨d, hd, rfl⟩⟩⟩, heq⟩ := hq
-    exact ⟨((a, b), (c, d)), by simpa [ha, hb, hc, hd] using Prod.ext_iff.mp heq, rfl⟩
-
 /-- Fourth-moment character expansion of the additive energy of `graph(φ|_H)` over `𝔽₂ⁿ × 𝔽₂ⁿ`. -/
 private theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n → ZMod 2))
     (φ : (Fin n → ZMod 2) → (Fin n → ZMod 2)) :
@@ -302,7 +279,7 @@ private theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n
       simp [ha, hb, ← pow_add, two_mul]
   · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Complex.ofReal_mul,
       Complex.ofReal_pow, Complex.ofReal_ofNat, Complex.ofReal_natCast, mul_comm,
-      ← card_graph_addEnergy_eq H φ]
+      Cslib.addEnergy_image_graph_eq_card H φ]
 
 /-- Step 2 of the `U³` inverse theorem (Gowers 4th-moment Cauchy–Schwarz):
 `(∑_{h ∈ H} ‖f̂_{Δ_h}(φ h)‖²)⁴ ≤ 2ⁿ · E^+(graph(φ|_H))`. -/
@@ -448,8 +425,6 @@ private theorem exists_affine_graph_fiber {n : ℕ}
   classical
   obtain ⟨g₀, hg₀⟩ := hΓ'_ne
   let A₀ := g₀ +ᵥ Γ'
-  have h0A₀ : (0 : (Fin n → ZMod 2) × (Fin n → ZMod 2)) ∈ A₀ :=
-    mem_vadd_finset.mpr ⟨g₀, hg₀, add_self_zmod2 g₀⟩
   have hA₀_card : A₀.card = Γ'.card := Finset.card_image_of_injective Γ' (add_right_injective g₀)
   have hA₀_dbl : ((A₀ + A₀).card : ℝ) ≤ K * (A₀.card : ℝ) := by
     rwa [vadd_add_vadd_eq_sub_zmod2, hA₀_card]
@@ -464,7 +439,7 @@ private theorem exists_affine_graph_fiber {n : ℕ}
   have hK₀_le : (K₀.card : ℝ) ≤ K * (2 : ℝ) ^ Nat.floor (K ^ 4) :=
     le_of_mul_le_mul_right ((show (K₀.card : ℝ) * (A₀.card : ℝ) ≤
         ((univ.filter fun p => p ∈ U).card : ℝ) by exact_mod_cast hK₀_card).trans
-      (card_submodule_span_le_of_doubling A₀ h0A₀ hA₀_dbl))
+      (Cslib.card_submodule_span_le_of_doubling A₀ ⟨g₀ +ᵥ g₀, vadd_mem_vadd_finset hg₀⟩ hA₀_dbl))
       (Nat.cast_pos.mpr (hA₀_card ▸ Finset.Nonempty.card_pos ⟨g₀, hg₀⟩))
   let fiber : (Fin n → ZMod 2) → Finset ((Fin n → ZMod 2) × (Fin n → ZMod 2)) :=
     fun v => Γ'.filter fun p => p.snd = M p.fst + (M g₀.fst + g₀.snd + v)

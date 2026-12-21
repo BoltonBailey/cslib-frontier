@@ -18,18 +18,16 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Additive Energy, Robust Linear Bogolyubov, and Ruzsa's Torsion Freiman over `𝔽₂ⁿ`
+# Additive Energy and Robust Linear Bogolyubov over `𝔽₂ⁿ`
 
 This module builds the Fourier and additive-combinatorial primitives over `𝔽₂ⁿ = Fin n → ZMod 2`
-atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`), Mathlib's
-`Finset.pluennecke_ruzsa_inequality_nsmul_add`, and `QuadraticVariety`:
+atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`) and `QuadraticVariety`:
 
 1. **Fourier bridge (`zmodPiChar_zmod2_apply`, `fourierCoeff_zmod2_eq`):** identifies
    `Cslib.Fourier.zmodPiChar α x` with `zmod2SignC (α ⬝ᵥ x)`.
@@ -37,10 +35,6 @@ atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`), Mathlib's
    ECCC TR26-360 / arXiv:2612.09000):** any dense set `A ⊆ 𝔽₂ⁿ` (`|A| ≥ α 2ⁿ`) has a large
    subspace `U = R^⊥` of dimension at least `n - 4 / α³` whose every element `u ∈ U` has at
    least `α⁵ 2^(3n)` four-fold additive representations `x₁ + x₂ + x₃ + x₄ = u` in `A⁴`.
-3. **Ruzsa's Torsion Freiman Theorem over `𝔽₂`-vector spaces
-   (`card_submodule_span_le_of_doubling`):**
-   every subset `A` containing `0` with `|A + A| ≤ K |A|` generates a subspace `span(A)` of
-   cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`.
 
 ## Main definitions
 
@@ -53,13 +47,11 @@ atop `Cslib.Fourier` (`fourierCoeff`, `zmodPiChar`), Mathlib's
 
 * `zmodPiChar_zmod2_apply`: `Cslib.Fourier.zmodPiChar α x = zmod2SignC (dotProduct α x)`.
 * `robust_linear_bogolyubov` (Lemma 5.6 / `lem:rob_Bog` of TR26-360).
-* `card_submodule_span_le_of_doubling`: Ruzsa's torsion Freiman theorem over `𝔽₂`.
 
 ## References
 
 * D. Castro-Silva, A. Golovnev, T. Gur, and J. Wolf, *A Quadratic Bogolyubov Theorem and Quantum
   Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000 (Dec 2026), §5.3.
-* I. Z. Ruzsa, *An analog of Freiman's theorem in groups*, Astérisque 258:323–326, 1999.
 -/
 
 set_option autoImplicit false
@@ -433,192 +425,5 @@ theorem robust_linear_bogolyubov {n : ℕ} (A : Finset (Fin n → ZMod 2)) {α :
       nlinarith [pow_pos hα0 3]
     rw [hsplit]
     linarith
-
-/-! ### Ruzsa's Torsion Freiman Theorem over `𝔽₂`-vector spaces -/
-
-/-- Every element in the `𝔽₂`-span of a finite set `A` containing `0` lies in `k • A` for some
-`k ≥ 2`. -/
-private theorem mem_nsmul_of_mem_span_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [DecidableEq E] {A : Finset E} (h0 : (0 : E) ∈ A) {x : E}
-    (hx : x ∈ Submodule.span (ZMod 2) (A : Set E)) :
-    ∃ k : ℕ, 2 ≤ k ∧ x ∈ k • A := by
-  rw [Submodule.mem_span_finset] at hx
-  obtain ⟨f, _, rfl⟩ := hx
-  have hsum : ∀ (s : Finset E), (∀ a ∈ s, a ∈ A) → ∃ k : ℕ, (∑ a ∈ s, f a • a) ∈ k • A := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty => intro _; exact ⟨0, by simp⟩
-    | @insert a s ha ih =>
-      intro hs
-      obtain ⟨k, hk⟩ := ih fun b hb => hs b (mem_insert_of_mem hb)
-      rw [Finset.sum_insert ha]
-      rcases ZMod.eq_zero_or_one (f a) with hf0 | hf1
-      · exact ⟨k, by simpa [hf0] using hk⟩
-      · refine ⟨k + 1, ?_⟩
-        rw [hf1, one_smul, succ_nsmul, add_comm a]
-        exact Finset.add_mem_add hk (hs a (mem_insert_self a s))
-  obtain ⟨k, hk⟩ := hsum A (fun _ h => h)
-  have hmono : ∀ m : ℕ, ∀ y ∈ m • A, y ∈ (m + 1) • A := fun m y hy => by
-    rw [succ_nsmul]
-    simpa using Finset.add_mem_add hy h0
-  exact ⟨k + 2, by omega, hmono (k + 1) _ (hmono k _ hk)⟩
-
-/-- Cardinality of the `𝔽₂`-span of a finite set `T` is at most `2 ^ |T|`. -/
-private theorem card_submodule_span_finset_le_two_pow {E : Type*} [AddCommGroup E]
-    [Module (ZMod 2) E] [Fintype E] (T : Finset E)
-    [DecidablePred fun x : E => x ∈ Submodule.span (ZMod 2) (T : Set E)] :
-    (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (T : Set E)).card ≤ 2 ^ T.card := by
-  classical
-  have hsurj : (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (T : Set E)) ⊆
-      (univ : Finset (T → ZMod 2)).image fun c => ∑ t : T, c t • t.val := by
-    intro x hx
-    have hmem := (mem_filter.mp hx).right
-    rw [Submodule.mem_span_finset] at hmem
-    obtain ⟨f, _, rfl⟩ := hmem
-    refine mem_image.mpr ⟨fun t => f t.val, mem_univ _, ?_⟩
-    exact Finset.sum_coe_sort T (fun t => f t • t)
-  calc (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (T : Set E)).card
-      ≤ ((univ : Finset (T → ZMod 2)).image fun c => ∑ t : T, c t • t.val).card :=
-        Finset.card_le_card hsurj
-    _ ≤ (univ : Finset (T → ZMod 2)).card := Finset.card_image_le
-    _ = 2 ^ T.card := by simp [ZMod.card]
-
-/-- Maximal disjoint-translate cover for Ruzsa's torsion Freiman theorem over `𝔽₂`: given `0 ∈ A`
-and `|A + A| ≤ K |A|`, there exists `T ⊆ 3 • A` with `|T| ≤ ⌊K⁴⌋` and `3 • A ⊆ span(T) + 2 • A`. -/
-private theorem exists_disjoint_translate_cover {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [DecidableEq E] (A : Finset E) (h0 : (0 : E) ∈ A) {K : ℝ}
-    (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
-    ∃ T : Finset E, T.card ≤ Nat.floor (K ^ 4) ∧
-      ∀ x ∈ 3 • A, ∃ s ∈ Submodule.span (ZMod 2) (T : Set E), ∃ w ∈ 2 • A, s + w = x := by
-  classical
-  have hAne : A.Nonempty := ⟨0, h0⟩
-  have hApos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hAne.card_pos
-  have hPR : ((4 • A).card : ℝ) ≤ K ^ 4 * (A.card : ℝ) := by
-    have hq := Finset.pluennecke_ruzsa_inequality_nsmul_add hAne A 4
-    have hr' : (((4 • A).card : ℚ≥0) : ℝ) ≤
-        (((((A + A).card : ℚ≥0) / (A.card : ℚ≥0)) ^ 4 * (A.card : ℚ≥0) : ℚ≥0) : ℝ) := by
-      exact_mod_cast hq
-    have hr : ((4 • A).card : ℝ) ≤ (((A + A).card : ℝ) / (A.card : ℝ)) ^ 4 * (A.card : ℝ) := by
-      simpa [NNRat.cast_pow, NNRat.cast_div, NNRat.cast_mul, NNRat.cast_natCast] using hr'
-    exact hr.trans (mul_le_mul_of_nonneg_right
-      (pow_le_pow_left₀ (by positivity) ((div_le_iff₀ hApos).mpr hdouble) 4) hApos.le)
-  let goodT : Finset (Finset E) :=
-    (3 • A).powerset.filter fun T => (T : Set E).PairwiseDisjoint fun t => t +ᵥ A
-  have hgood_ne : goodT.Nonempty := ⟨∅, mem_filter.mpr ⟨empty_mem_powerset _, by simp⟩⟩
-  obtain ⟨T, hT_mem, hT_max⟩ := Finset.exists_max_image goodT Finset.card hgood_ne
-  have hT_sub : T ⊆ 3 • A := mem_powerset.mp (mem_filter.mp hT_mem).left
-  have hT_disj : (T : Set E).PairwiseDisjoint fun t => t +ᵥ A := (mem_filter.mp hT_mem).right
-  refine ⟨T, ?_, ?_⟩
-  · have hbi : (T.biUnion fun t => t +ᵥ A) ⊆ 4 • A := by
-      intro x hx
-      rcases mem_biUnion.mp hx with ⟨t, ht, hxt⟩
-      rcases mem_vadd_finset.mp hxt with ⟨a, ha, rfl⟩
-      rw [show (4 : ℕ) • A = 3 • A + A from succ_nsmul A 3]
-      exact Finset.add_mem_add (hT_sub ht) ha
-    have hcard_vadd : ∀ t : E, (t +ᵥ A).card = A.card := fun t => by
-      refine Finset.card_bij (fun y _ => y - t)
-        (fun y hy => by
-          rcases mem_vadd_finset.mp hy with ⟨a, ha, rfl⟩
-          simpa [vadd_eq_add] using ha)
-        (fun _ _ _ _ h => sub_left_injective h)
-        (fun a ha => ⟨t +ᵥ a, vadd_mem_vadd_finset ha, by simp [vadd_eq_add]⟩)
-    have hcard_bi : (T.biUnion fun t => t +ᵥ A).card = T.card * A.card := by
-      rw [Finset.card_biUnion hT_disj]
-      simp_rw [hcard_vadd, Finset.sum_const, smul_eq_mul]
-    have hle : (T.card : ℝ) * (A.card : ℝ) ≤ K ^ 4 * (A.card : ℝ) :=
-      (by exact_mod_cast hcard_bi.symm : _ = ((T.biUnion fun t => t +ᵥ A).card : ℝ)).trans_le
-        ((by exact_mod_cast Finset.card_le_card hbi : _ ≤ ((4 • A).card : ℝ)).trans hPR)
-    exact Nat.le_floor (le_of_mul_le_mul_right hle hApos)
-  · intro x hx
-    have hhit : ∃ t ∈ T, ¬ Disjoint (x +ᵥ A) (t +ᵥ A) := by
-      by_contra hno
-      push Not at hno
-      by_cases hxT : x ∈ T
-      · exact (Finset.not_disjoint_iff.mpr
-          ⟨x +ᵥ (0 : E), vadd_mem_vadd_finset h0, vadd_mem_vadd_finset h0⟩) (hno x hxT)
-      · have hins : insert x T ∈ goodT := by
-          refine mem_filter.mpr ⟨mem_powerset.mpr (insert_subset hx hT_sub), ?_⟩
-          intro u hu v hv huv
-          rcases mem_insert.mp (mem_coe.mp hu) with rfl | huT <;>
-            rcases mem_insert.mp (mem_coe.mp hv) with rfl | hvT
-          · exact absurd rfl huv
-          · exact hno v hvT
-          · exact (hno u huT).symm
-          · exact hT_disj huT hvT huv
-        have hle := hT_max (insert x T) hins
-        rw [Finset.card_insert_of_notMem hxT] at hle
-        omega
-    obtain ⟨t, htT, hnd⟩ := hhit
-    obtain ⟨y, hyx, hyt⟩ := Finset.not_disjoint_iff.mp hnd
-    rcases mem_vadd_finset.mp hyx with ⟨a₁, ha₁, rfl⟩
-    rcases mem_vadd_finset.mp hyt with ⟨a₂, ha₂, heq⟩
-    simp only [vadd_eq_add] at heq
-    have ha12 : a₁ + a₁ = 0 := by
-      have h := add_smul (1 : ZMod 2) (1 : ZMod 2) a₁
-      simpa [show (1 : ZMod 2) + 1 = 0 by decide] using h.symm
-    have hx_eq : t + (a₁ + a₂) = x := by
-      calc t + (a₁ + a₂) = (t + a₂) + a₁ := by abel
-        _ = (x + a₁) + a₁ := by rw [heq]
-        _ = x + (a₁ + a₁) := by abel
-        _ = x := by rw [ha12, add_zero]
-    exact ⟨t, Submodule.subset_span htT, a₁ + a₂,
-      by rw [two_nsmul]; exact Finset.add_mem_add ha₁ ha₂, hx_eq⟩
-
-/-- Induction extending `3 • A ⊆ span(T) + 2 • A` to all `k • A` (`k ≥ 2`). -/
-private theorem nsmul_subset_span_add_two_nsmul {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [DecidableEq E] {A T : Finset E}
-    (h3 : ∀ x ∈ 3 • A, ∃ s ∈ Submodule.span (ZMod 2) (T : Set E), ∃ w ∈ 2 • A, s + w = x)
-    {k : ℕ} (hk : 2 ≤ k) :
-    ∀ x ∈ k • A, ∃ s ∈ Submodule.span (ZMod 2) (T : Set E), ∃ w ∈ 2 • A, s + w = x := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hk
-  clear hk
-  induction m with
-  | zero =>
-    intro x hx
-    exact ⟨0, Submodule.zero_mem _, x, hx, zero_add x⟩
-  | succ m ih =>
-    intro x hx
-    rw [show m + 1 + 2 = (m + 2) + 1 by omega, succ_nsmul] at hx
-    rcases Finset.mem_add.mp hx with ⟨y, hy, a, ha, rfl⟩
-    obtain ⟨s, hs, z, hz, rfl⟩ := ih y hy
-    have hza : z + a ∈ 3 • A := by
-      rw [show (3 : ℕ) • A = 2 • A + A from succ_nsmul A 2]
-      exact Finset.add_mem_add hz ha
-    obtain ⟨s', hs', w, hw, hzw⟩ := h3 (z + a) hza
-    exact ⟨s + s', Submodule.add_mem _ hs hs', w, hw, by rw [add_assoc, hzw, add_assoc]⟩
-
-/-- **Ruzsa's Torsion Freiman Theorem over `𝔽₂`**: if `A` is a finite subset of a finite
-`𝔽₂`-vector space containing `0` with `|A + A| ≤ K |A|`, then the `𝔽₂`-linear span of
-`A` has cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`. -/
-theorem card_submodule_span_le_of_doubling {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [Fintype E] [DecidableEq E] (A : Finset E) (h0 : (0 : E) ∈ A) {K : ℝ}
-    (hdouble : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
-    [DecidablePred fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)] :
-    ((univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ) ≤
-      K * (2 : ℝ) ^ (Nat.floor (K ^ 4)) * (A.card : ℝ) := by
-  classical
-  obtain ⟨T, hT_card, h3⟩ := exists_disjoint_translate_cover A h0 hdouble
-  let spanT : Finset E := univ.filter fun x => x ∈ Submodule.span (ZMod 2) (T : Set E)
-  have hspan_sub : (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)) ⊆
-      spanT + 2 • A := fun x hx => by
-    obtain ⟨k, hk2, hxk⟩ := mem_nsmul_of_mem_span_zmod2 h0 (mem_filter.mp hx).right
-    obtain ⟨s, hs, w, hw, rfl⟩ := nsmul_subset_span_add_two_nsmul h3 hk2 x hxk
-    exact Finset.add_mem_add (mem_filter.mpr ⟨mem_univ _, hs⟩) hw
-  have hcard_le : (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card ≤
-      2 ^ Nat.floor (K ^ 4) * (A + A).card := by
-    calc (univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card
-        ≤ (spanT + 2 • A).card := Finset.card_le_card hspan_sub
-      _ ≤ spanT.card * (2 • A).card := Finset.card_add_le
-      _ = spanT.card * (A + A).card := by rw [two_nsmul]
-      _ ≤ 2 ^ Nat.floor (K ^ 4) * (A + A).card :=
-          Nat.mul_le_mul_right _
-            ((card_submodule_span_finset_le_two_pow T).trans
-              (Nat.pow_le_pow_right (by omega) hT_card))
-  calc ((univ.filter fun x : E => x ∈ Submodule.span (ZMod 2) (A : Set E)).card : ℝ)
-      ≤ ((2 ^ Nat.floor (K ^ 4) * (A + A).card : ℕ) : ℝ) := by exact_mod_cast hcard_le
-    _ = (2 : ℝ) ^ Nat.floor (K ^ 4) * ((A + A).card : ℝ) := by norm_cast
-    _ ≤ (2 : ℝ) ^ Nat.floor (K ^ 4) * (K * (A.card : ℝ)) :=
-        mul_le_mul_of_nonneg_left hdouble (by positivity)
-    _ = K * (2 : ℝ) ^ Nat.floor (K ^ 4) * (A.card : ℝ) := by ring
 
 end Cslib.BooleanAnalysis.QuadraticBogolyubov

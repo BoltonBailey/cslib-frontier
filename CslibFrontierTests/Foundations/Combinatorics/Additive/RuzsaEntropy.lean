@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -87,7 +87,7 @@ private def z5Pair : Finset (ZMod 5) := {0, 1}
 private lemma z5Pair_nonempty : z5Pair.Nonempty := ⟨0, by decide⟩
 
 private lemma z5Pair_energy : E[z5Pair, z5Pair] = 6 := by
-  rw [addEnergy_eq_sum_sub_sq]
+  rw [Cslib.addEnergy_eq_sum_sub_sq]
   decide
 
 example : E[z5Pair, z5Pair] < z5Pair.card ^ 3 := by
@@ -279,9 +279,9 @@ example : combRuzsaDist (∅ : Finset (ZMod 4)) z4Even = 0 := by
 
 /-! ### 5. Axiom audits (std-3 only) -/
 
-/-- info: 'Cslib.Combinatorics.Additive.addEnergy_eq_sum_sub_sq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Cslib.addEnergy_eq_sum_sub_sq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.Additive.addEnergy_eq_sum_sub_sq
+#print axioms Cslib.addEnergy_eq_sum_sub_sq
 
 /-- info: 'Cslib.Combinatorics.Additive.addEnergy_le_card_mul_card_mul_min' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

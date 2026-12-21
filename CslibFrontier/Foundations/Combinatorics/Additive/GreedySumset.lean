@@ -12,13 +12,11 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijt
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Module.ZMod
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
-import Mathlib.Combinatorics.Additive.RuzsaCovering
-import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 /-!
 # Greedy covers in terms of the size of the sumset
@@ -693,14 +691,9 @@ private theorem prime_step {J : Type*} [Fintype J] [Nonempty J]
 
 variable {X Y : Finset G} {K : ℕ}
 private theorem sum_diff_card (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X)
-    (m n : ℕ) : #(m • X - n • X) ≤ K ^ (m + n) * #X := by
-  have hy : Y.Nonempty := card_pos.mp (he ▸ card_pos.mpr hne)
-  have h : (#(Y + X) / #Y : ℚ≥0) ≤ K := by
-    rw [div_le_iff₀ (by positivity), add_comm, ← he]
-    exact_mod_cast hk
-  rw [he]
-  exact_mod_cast (pluennecke_ruzsa_inequality_nsmul_sub_nsmul_add hy X m n).trans
-    (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) h (m + n)) (by positivity))
+    (m n : ℕ) : #(m • X - n • X) ≤ K ^ (m + n) * #X :=
+  he ▸ Cslib.card_nsmul_sub_nsmul_le_of_card_add_le_nat (card_pos.mp (he ▸ card_pos.mpr hne))
+    (by rwa [add_comm, ← he]) m n
 
 private theorem triple_sum (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X) :
     #(X + Y + X) ≤ K ^ 4 * #X := by
@@ -713,13 +706,11 @@ private theorem triple_sum (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ 
 
 private theorem cover_difference (hne : X.Nonempty) (he : #X = #Y) (hk : #(X + Y) ≤ K * #X) :
     ∃ C : Finset G, #C ≤ K ^ 5 ∧ (X - X) + (X - X) ⊆ C + (X - X) := by
-  have h := sum_diff_card hne he hk 3 2
-  rw [show (3 : ℕ) = 2 + 1 by rfl, add_smul, one_smul, two_smul] at h
-  have h' : #((X - X) + (X - X) + X) ≤ K ^ 5 * #X := by
-    rwa [sub_add_sub_comm, sub_add_eq_add_sub]
-  obtain ⟨C, _, hc, hcov⟩ := ruzsa_covering_add (K := (K ^ 5 : ℕ)) (A := X - X + (X - X))
-    hne (by exact_mod_cast h')
-  exact ⟨C, by exact_mod_cast hc, hcov⟩
+  obtain ⟨C, _, hc, hcov⟩ := Cslib.exists_ruzsa_covering_nsmul_sub_nsmul
+    (card_pos.mp (he ▸ card_pos.mpr hne)) he.ge (K := (K : ℝ))
+    (by rw [add_comm, ← he]; exact_mod_cast hk) 2 2
+  exact ⟨C, by simpa only [← Nat.cast_pow, Nat.floor_natCast] using hc,
+    by rwa [two_nsmul, ← sub_add_sub_comm] at hcov⟩
 
 -- A binary digit costs two covering sets, one for the units bit
 -- and one for the doubled part of the dilate.
