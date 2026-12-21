@@ -108,17 +108,21 @@ theorem arcRecord_group (a : Fin n × Fin (2 ^ j)) (b : BitString (shrinkBits j 
     rw [← raw, arcGroup, Equiv.symm_apply_apply, Sum.elim_inr]
     exact congrArg Prod.snd (motif hm)
 
+/-- The fiber at a numbered key splits into the heavy and motif fibers of that bundle. -/
+def arcGroupFiber (b : Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2)
+    (BitString r) (2 ^ j)) :
+    {i // step.arcGroup i = bundleNumber n j r b} ≃
+      {a // step.geometry.heavyBundle a = b} ⊕ {a // step.geometry.assignedBundle a = b} :=
+  let group := Sum.elim step.geometry.heavyBundle step.geometry.assignedBundle
+  let fiber : {u // step.arcGroup u = bundleNumber n j r b} ≃ {e // group e = b} :=
+    Equiv.subtypeEquiv step.splitClass.symm (fun _ => (bundleNumber n j r).injective.eq_iff)
+  fiber.trans Equiv.subtypeSum
+
 /-- Exactly one thick–thick quarter and three CD quarters are emitted at each key. -/
 theorem card_arcGroup (v : Fin (bundleCount n j r)) :
     Nat.card {i // step.arcGroup i = v} = 4 * quarter (2 ^ j) := by
-  let b := (bundleNumber n j r).symm v
-  let group : step.geometry.Heavy ⊕ step.geometry.Motif → _ :=
-    Sum.elim step.geometry.heavyBundle step.geometry.assignedBundle
-  let fiber : {i // step.arcGroup i = v} ≃ {e // group e = b} :=
-    Equiv.subtypeEquiv step.splitClass.symm (fun _ => (bundleNumber n j r).eq_symm_apply.symm)
-  rw [Nat.card_congr fiber, Nat.card_congr Equiv.subtypeSum, Nat.card_sum]
-  change Nat.card {a // step.geometry.heavyBundle a = b} +
-      Nat.card {a // step.geometry.assignedBundle a = b} = _
+  obtain ⟨b, rfl⟩ := (bundleNumber n j r).surjective v
+  rw [Nat.card_congr (step.arcGroupFiber b), Nat.card_sum]
   rw [step.geometry.card_heavyBundle, step.geometry.card_assignedBundle]
   change quarter (2 ^ j) + 3 * quarter (2 ^ j) = 4 * quarter (2 ^ j)
   omega
