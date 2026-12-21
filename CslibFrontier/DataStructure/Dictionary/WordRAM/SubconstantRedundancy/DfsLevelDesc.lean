@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Per-Level Runtime Descriptors (`LevelDesc`) and `sub3` Bitstream Layout
@@ -225,25 +223,16 @@ private abbrev LevelDesc.ofOctets (g0 g1 g2 : FieldOctet) : LevelDesc :=
     sub3RelOff := g2.f7 }
 
 private theorem LevelDesc.ofOctets_toOctets (d : LevelDesc) :
-    LevelDesc.ofOctets d.toOctet0 d.toOctet1 d.toOctet2 = d := by
-  cases d
+    LevelDesc.ofOctets d.toOctet0 d.toOctet1 d.toOctet2 = d :=
   rfl
 
 private theorem LevelDesc.fieldsLt_iff_octets {fb : ℕ} {d : LevelDesc} :
     d.FieldsLt fb ↔ d.toOctet0.FieldsLt fb ∧ d.toOctet1.FieldsLt fb ∧ d.toOctet2.FieldsLt fb := by
-  dsimp only [LevelDesc.FieldsLt, FieldOctet.FieldsLt, LevelDesc.toOctet0, LevelDesc.toOctet1,
-    LevelDesc.toOctet2]
-  tauto
+  simp only [LevelDesc.FieldsLt, FieldOctet.FieldsLt, and_assoc]
 
 private def readFieldOctetPure (base bitPos width w : ℕ) (mem : ℕ → ℕ) : FieldOctet :=
-  ⟨readBitsAt base bitPos width w mem,
-   readBitsAt base (bitPos + width) width w mem,
-   readBitsAt base (bitPos + 2 * width) width w mem,
-   readBitsAt base (bitPos + 3 * width) width w mem,
-   readBitsAt base (bitPos + 4 * width) width w mem,
-   readBitsAt base (bitPos + 5 * width) width w mem,
-   readBitsAt base (bitPos + 6 * width) width w mem,
-   readBitsAt base (bitPos + 7 * width) width w mem⟩
+  let r k := readBitsAt base (bitPos + k * width) width w mem
+  ⟨r 0, r 1, r 2, r 3, r 4, r 5, r 6, r 7⟩
 
 private theorem readFieldOctetPure_congr {base off width w : ℕ} {mem₁ mem₂ : ℕ → ℕ}
     (heq : ∀ k < 8,
@@ -251,15 +240,7 @@ private theorem readFieldOctetPure_congr {base off width w : ℕ} {mem₁ mem₂
         readBitsAt base (off + k * width) width w mem₂) :
     readFieldOctetPure base off width w mem₁ = readFieldOctetPure base off width w mem₂ := by
   dsimp only [readFieldOctetPure]
-  congr 1
-  · simpa only [Nat.zero_mul, Nat.add_zero] using heq 0 (by decide)
-  · simpa only [Nat.one_mul] using heq 1 (by decide)
-  · exact heq 2 (by decide)
-  · exact heq 3 (by decide)
-  · exact heq 4 (by decide)
-  · exact heq 5 (by decide)
-  · exact heq 6 (by decide)
-  · exact heq 7 (by decide)
+  congr 1 <;> exact heq _ (by decide)
 
 private def readFieldOctetGenProg (a : BitAccess) : Memory.Prog FieldOctet := do
   let f0 ← readBitsAtGenProg a
@@ -293,45 +274,30 @@ private theorem readFieldOctet_spec (a : BitAccess) (s : Memory.State) :
     memoryCost (readFieldOctetGenProg a) s = 16 ∧
     (Memory.spec 0).clientResult s (readFieldOctetGenProg a) =
       readFieldOctetPure a.base a.bitPos a.width a.wordBits s.mem := by
-  dsimp only [readFieldOctetGenProg, readFieldOctetPure]
-  refine ⟨?_, ?_, ?_⟩
-  · iterate 8 rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
-    rfl
-  · iterate 8 rw [memoryCost_bind', clientState_readBitsAtGenProg, memoryCost_readBitsAtGenProg]
-    rw [memoryCost_pure]
-  · iterate 8 rw [StateTransitionSpec.clientResult_bind, clientResult_readBitsAtGenProg,
-      clientState_readBitsAtGenProg]
-    rfl
+  simp [-bind_pure_comp, readFieldOctetGenProg, readFieldOctetPure,
+    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure,
+    clientState_readBitsAtGenProg, memoryCost_bind', memoryCost_pure]
 
 private theorem realizes_readFieldOctetGen :
     Realizes .exact readFieldOctetGenProg WordEncoding.encode WordEncoding.encode
       OctetAccessPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen]
   all_goals
-    obtain ⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩ := h
-    have hw_pos : 0 < w := lt_of_lt_of_le hfb_pos hfb_w
-    subst hw_eq
+    obtain ⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩ := h
     repeat rw [clientState_readBitsAtGenProg] at *
     try dsimp only [BitAccessPre] at *
-    first
-    | exact ⟨totalBits, rfl, hw_pos, hfb_w, by omega, hfr⟩
-    | wram_omega
+    first | exact ⟨totalBits, rfl, hfb_pos.trans_le hfb_w, hfb_w, by omega, hfr⟩ | wram_omega
 
 private theorem realizes_writeFieldOctetGen :
     Realizes .exact writeFieldOctetGenProg WordEncoding.encode WordEncoding.encode
       (fun w (a, o) s => OctetAccessPre w a s ∧ o.FieldsLt a.width) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizes_writeBitsAtGen] cases ⟨a, o⟩
   all_goals
-    rcases d with ⟨a, o⟩
-    obtain ⟨⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩,
-      ho0, ho1, ho2, ho3, ho4, ho5, ho6, ho7⟩ := h
-    have hw_pos : 0 < w := lt_of_lt_of_le hfb_pos hfb_w
-    subst hw_eq
+    obtain ⟨⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_tb, hfr⟩, _⟩ := h
     repeat rw [clientState_writeBitsAtGenProg] at *
     dsimp only [BitAccessPre] at *
-    first
-    | exact ⟨totalBits, rfl, hw_pos, hfb_w, by omega, hfr⟩
-    | wram_omega
+    first | exact ⟨totalBits, rfl, hfb_pos.trans_le hfb_w, hfb_w, by omega, hfr⟩ | wram_omega
 
 private theorem readFieldOctet_framedTriple {w totalBits : ℕ} {a : BitAccess} {s : Memory.State}
     (hw_eq : a.wordBits = w) (hfb_pos : 0 < a.width) (hbd : a.bitPos + 8 * a.width ≤ totalBits)
@@ -342,21 +308,8 @@ private theorem readFieldOctet_framedTriple {w totalBits : ℕ} {a : BitAccess} 
   subst hw_eq
   dsimp only [readFieldOctetGenProg, readFieldOctetPure] at *
   change Memory.FramedTriple wordBits s _ (2 + (2 + (2 + (2 + (2 + (2 + (2 + (2 + 0)))))))) ∅ _
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base bitPos width (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + width) width (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + 2 * width) width
-    (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + 3 * width) width
-    (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + 4 * width) width
-    (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + 5 * width) width
-    (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + 6 * width) width
-    (by omega) hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind hw_pos base (bitPos + 7 * width) width
-    (by omega) hfr ?_
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  iterate 8 (refine readBitsAtGenProg_framedTriple_bind hw_pos _ _ _ (by omega) hfr ?_)
+  exact Memory.FramedTriple.pure ⟨by simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul], rfl⟩
 
 private def FieldSlicePost (w streamBase off len : ℕ)
     (P : (ℕ → ℕ) → Prop) (s₀ : Memory.State) (_ : Unit) (t : Memory.State) : Prop :=
@@ -364,124 +317,68 @@ private def FieldSlicePost (w streamBase off len : ℕ)
   (∀ off' width, (off' + width ≤ off ∨ off + len ≤ off') →
     readBitsAt streamBase off' width w t.mem = readBitsAt streamBase off' width w s₀.mem)
 
-private def writeFieldListProg (streamBase off fb w : ℕ) : ℕ → List ℕ → Memory.Prog Unit
-  | _, [] => pure ()
-  | k, [v] => writeBitsAtGenProg (⟨streamBase, off + k * fb, fb, w⟩, v)
-  | k, v :: v' :: vs =>
-    writeBitsAtGenProg (⟨streamBase, off + k * fb, fb, w⟩, v) >>= fun _ =>
-      writeFieldListProg streamBase off fb w (k + 1) (v' :: vs)
+private theorem writeField_ft {w totalBits streamBase off pos fb v : ℕ} {s₀ : Memory.State}
+    (hoff : pos = off) (hfb_w : fb ≤ w) (hpos : pos < totalBits) (hv : v < 2 ^ fb)
+    (hwf : Memory.WellFormed w s₀) (hfr : streamBase + packedWords totalBits 1 w ≤ s₀.frontier) :
+    Memory.FramedTriple w s₀ (writeBitsAtGenProg (⟨streamBase, pos, fb, w⟩, v)) 4
+      (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
+      (FieldSlicePost w streamBase off fb (fun m => readBitsAt streamBase pos fb w m = v) s₀) := by
+  subst hoff
+  exact (writeBitsAtGenProg_framedTriple_unit hfb_w hpos hwf hfr).mono le_rfl fun _ _ ⟨_, ht⟩ =>
+    ht.symm ▸ ⟨rfl, hwf.writeBitsAt hfb_w v, readBitsAt_writeBitsAt_self _ _ _ _ _ hv,
+      fun _ _ hd => readBitsAt_writeBitsAt_of_disjoint (pos_of_packedWords_le hwf hfr) hd.symm _ _⟩
 
-private theorem writeFieldSlice_bind {w totalBits streamBase off₁ off₂ len₁ len₂ c₁ c₂ : ℕ}
-    {P₁ P₂ : (ℕ → ℕ) → Prop} {p₁ : Memory.Prog Unit} {p₂ : Memory.Prog Unit} {s₀ : Memory.State}
-    (hoff : off₂ = off₁ + len₁)
+private theorem writeFieldSlice_bind {w totalBits streamBase off₁ len₁ len₂ c₁ c₂ : ℕ}
+    {P₁ P₂ : (ℕ → ℕ) → Prop} {p₁ p₂ : Memory.Prog Unit} {s₀ : Memory.State}
     (hp1 : Memory.FramedTriple w s₀ p₁ c₁
       (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
       (FieldSlicePost w streamBase off₁ len₁ P₁ s₀))
     (hp2 : ∀ s₁ : Memory.State, FieldSlicePost w streamBase off₁ len₁ P₁ s₀ () s₁ →
       Memory.FramedTriple w s₁ p₂ c₂
         (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
-        (FieldSlicePost w streamBase off₂ len₂ P₂ s₁))
+        (FieldSlicePost w streamBase (off₁ + len₁) len₂ P₂ s₁))
     (hpres : ∀ m₀ m₁,
       (∀ off' width, off₁ ≤ off' → off' + width ≤ off₁ + len₁ →
         readBitsAt streamBase off' width w m₁ = readBitsAt streamBase off' width w m₀) →
       P₁ m₀ → P₁ m₁) :
     Memory.FramedTriple w s₀ (p₁ >>= fun _ => p₂) (c₁ + c₂)
       (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
-      (FieldSlicePost w streamBase off₁ (len₁ + len₂) (fun m => P₁ m ∧ P₂ m) s₀) := by
-  subst hoff
-  refine FramedTriple.bind_same (hp1.mono le_rfl fun _ t₁ ht1 =>
-    (hp2 t₁ ht1).mono le_rfl fun _ t₂ ht2 => ?_)
-  obtain ⟨hfr1, _, hp1_1, hdisj1⟩ := ht1
-  obtain ⟨hfr2, hwf2, hp2_2, hdisj2⟩ := ht2
-  refine ⟨hfr2.trans hfr1, hwf2, ⟨hpres _ _ (fun off' width _ hle =>
-    hdisj2 off' width (Or.inl hle)) hp1_1, hp2_2⟩, fun off' width hdisj => ?_⟩
-  rcases hdisj with hle | hge
-  · exact (hdisj2 off' width (Or.inl (by omega))).trans (hdisj1 off' width (Or.inl hle))
-  · exact (hdisj2 off' width (Or.inr (by omega))).trans (hdisj1 off' width (Or.inr (by omega)))
+      (FieldSlicePost w streamBase off₁ (len₁ + len₂) (fun m => P₁ m ∧ P₂ m) s₀) :=
+  FramedTriple.bind_same (hp1.mono le_rfl fun _ t₁ ht1 =>
+    (hp2 t₁ ht1).mono le_rfl fun _ t₂ ⟨hfr2, hwf2, hp2_2, hdisj2⟩ =>
+      ⟨hfr2.trans ht1.1, hwf2,
+        ⟨hpres _ _ (fun _ _ _ hle => hdisj2 _ _ (Or.inl hle)) ht1.2.2.1, hp2_2⟩,
+        fun off' width hdisj => hdisj.elim
+          (fun hle => (hdisj2 _ _ (Or.inl (by omega))).trans (ht1.2.2.2 _ _ (Or.inl hle)))
+          (fun hge => (hdisj2 _ _ (Or.inr (by omega))).trans (ht1.2.2.2 _ _ (Or.inr (by omega))))⟩)
 
-private theorem writeFieldList_ft {w totalBits streamBase off fb k : ℕ} {vs : List ℕ}
-    {s₀ : Memory.State} (hfb_pos : 0 < fb) (hfb_w : fb ≤ w) (hne : vs ≠ [])
-    (hbd : off + (k + vs.length) * fb ≤ totalBits) (hwf : Memory.WellFormed w s₀)
-    (hfr : streamBase + packedWords totalBits 1 w ≤ s₀.frontier)
-    (hvs : ∀ v ∈ vs, v < 2 ^ fb) :
-    Memory.FramedTriple w s₀ (writeFieldListProg streamBase off fb w k vs) (4 * vs.length)
-      (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
-      (FieldSlicePost w streamBase (off + k * fb) (vs.length * fb)
-        (fun m => ∀ i (_ : i < vs.length),
-          readBitsAt streamBase (off + (k + i) * fb) fb w m = vs[i]) s₀) := by
-  induction vs generalizing k s₀ with
-  | nil => contradiction
-  | cons v vs ih =>
-    have h1 : Memory.FramedTriple w s₀
-        (writeBitsAtGenProg (⟨streamBase, off + k * fb, fb, w⟩, v)) 4
-        (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
-        (FieldSlicePost w streamBase (off + k * fb) fb
-          (fun m => readBitsAt streamBase (off + k * fb) fb w m = v) s₀) := by
-      have hk_bd : off + k * fb < totalBits := by
-        have hlen : 0 < (v :: vs).length := List.length_pos_iff.mpr (List.cons_ne_nil v vs)
-        stride_omega
-      refine (writeBitsAtGenProg_framedTriple_unit hfb_w hk_bd hwf hfr).mono le_rfl
-        fun _ _ ⟨_, ht⟩ => ht.symm ▸ ⟨rfl, hwf.writeBitsAt hfb_w v,
-          readBitsAt_writeBitsAt_self _ _ _ _ _ (hvs v (by simp only [List.mem_cons, true_or])),
-          fun _ _ hd => readBitsAt_writeBitsAt_of_disjoint
-            (pos_of_packedWords_le hwf hfr) hd.symm s₀.mem v⟩
-    cases vs with
-    | nil =>
-      dsimp only [writeFieldListProg]
-      rw [show 4 * [v].length = 4 from Nat.mul_one 4,
-        show [v].length * fb = fb from Nat.one_mul fb]
-      refine h1.mono le_rfl fun _ _ ⟨hfr', hwf', hr, hd⟩ => ⟨hfr', hwf', fun i hi => by
-        obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
-        simpa only [Nat.add_zero, List.getElem_cons_zero] using hr, hd⟩
-    | cons v' vs' =>
-      dsimp only [writeFieldListProg]
-      rw [show 4 * (v :: v' :: vs').length = 4 + 4 * (v' :: vs').length from
-          Nat.mul_succ 4 _ ▸ Nat.add_comm _ 4,
-        show (v :: v' :: vs').length * fb = fb + (v' :: vs').length * fb from
-          Nat.succ_mul _ fb ▸ Nat.add_comm _ fb]
-      refine (writeFieldSlice_bind (by rw [Nat.succ_mul, Nat.add_assoc]) h1
-        (fun s₁ ⟨hfr1, hwf1, _⟩ => ih (k := k + 1) (List.cons_ne_nil v' vs')
-          (by simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm 1] using hbd)
-          hwf1 (hfr1.symm ▸ hfr) (fun x hx => hvs x (List.mem_cons.mpr (Or.inr hx))))
-        (fun _ _ hc hr => hr ▸ hc (off + k * fb) fb le_rfl le_rfl)).mono le_rfl
-        fun _ _ ⟨hfr', hwf', ⟨e0, et⟩, hd⟩ => ⟨hfr', hwf', fun i hi => by
-          rcases i with _ | i
-          · simpa only [Nat.add_zero, List.getElem_cons_zero] using e0
-          · simpa only [List.getElem_cons_succ, Nat.add_assoc, Nat.add_comm 1 i] using
-              et i (Nat.lt_of_succ_lt_succ hi), hd⟩
-
-private theorem writeFieldOctet_ft {w totalBits streamBase off fb : ℕ} {o : FieldOctet}
-    {s₀ : Memory.State} (hfb_pos : 0 < fb) (hfb_w : fb ≤ w) (hbd : off + 8 * fb ≤ totalBits)
-    (hwf : Memory.WellFormed w s₀) (hfr : streamBase + packedWords totalBits 1 w ≤ s₀.frontier)
-    (ho : o.FieldsLt fb) :
-    Memory.FramedTriple w s₀ (writeFieldOctetGenProg (⟨streamBase, off, fb, w⟩, o)) 32
+private theorem writeFieldOctet_ft {w totalBits streamBase off pos fb : ℕ} {o : FieldOctet}
+    {s₀ : Memory.State} (hoff : pos = off) (hfb_pos : 0 < fb) (hfb_w : fb ≤ w)
+    (hbd : pos + 8 * fb ≤ totalBits) (hwf : Memory.WellFormed w s₀)
+    (hfr : streamBase + packedWords totalBits 1 w ≤ s₀.frontier) (ho : o.FieldsLt fb) :
+    Memory.FramedTriple w s₀ (writeFieldOctetGenProg (⟨streamBase, pos, fb, w⟩, o)) 32
       (Set.Ico streamBase (streamBase + packedWords totalBits 1 w))
       (FieldSlicePost w streamBase off (8 * fb)
-        (fun m => readFieldOctetPure streamBase off fb w m = o) s₀) := by
+        (fun m => readFieldOctetPure streamBase pos fb w m = o) s₀) := by
+  subst hoff
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := ho
-  have hl := writeFieldList_ft (k := 0) (vs := [o.f0, o.f1, o.f2, o.f3, o.f4, o.f5, o.f6, o.f7])
-    hfb_pos hfb_w (List.cons_ne_nil _ _)
-    (by simpa only [Nat.zero_add, List.length_cons, List.length_nil] using hbd) hwf hfr
-    (fun v hv => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-      rcases hv with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> assumption)
-  simp only [writeFieldListProg, List.length_cons, List.length_nil, Nat.zero_mul,
-    Nat.add_zero, Nat.zero_add, Nat.one_mul] at hl
-  change Memory.FramedTriple w s₀ (writeFieldOctetGenProg (⟨streamBase, off, fb, w⟩, o)) 32
-    (Set.Ico streamBase (streamBase + packedWords totalBits 1 w)) _ at hl
-  refine hl.mono le_rfl fun _ _ ⟨hfr', hwf', hr, hdisj⟩ => ⟨hfr', hwf', by
-    cases o
-    dsimp only [readFieldOctetPure]
-    congr 1
-    · simpa only [Nat.zero_mul, Nat.add_zero, List.getElem_cons_zero] using hr 0 (by decide)
-    · simpa only [Nat.one_mul, List.getElem_cons_succ, List.getElem_cons_zero] using
-        hr 1 (by decide)
-    · exact hr 2 (by decide)
-    · exact hr 3 (by decide)
-    · exact hr 4 (by decide)
-    · exact hr 5 (by decide)
-    · exact hr 6 (by decide)
-    · exact hr 7 (by decide), hdisj⟩
+  let r p m := readBitsAt streamBase p fb w m
+  dsimp only [writeFieldOctetGenProg]
+  refine (?_ : Memory.FramedTriple w s₀ _ (4 + (4 + (4 + (4 + (4 + (4 + (4 + 4))))))) _
+    (FieldSlicePost w streamBase pos (fb + (fb + (fb + (fb + (fb + (fb + (fb + fb)))))))
+      (fun m => r pos m = o.f0 ∧ r (pos + fb) m = o.f1 ∧ r (pos + 2 * fb) m = o.f2 ∧
+        r (pos + 3 * fb) m = o.f3 ∧ r (pos + 4 * fb) m = o.f4 ∧ r (pos + 5 * fb) m = o.f5 ∧
+        r (pos + 6 * fb) m = o.f6 ∧ r (pos + 7 * fb) m = o.f7) s₀)).mono le_rfl
+    fun _ _ ⟨hfr', hwf', ⟨e0, e1, e2, e3, e4, e5, e6, e7⟩, hd⟩ =>
+      ⟨hfr', hwf', by simp [readFieldOctetPure, r, e0, e1, e2, e3, e4, e5, e6, e7],
+        fun _ _ hor => hd _ _ (by omega)⟩
+  iterate 7
+    refine writeFieldSlice_bind
+      (writeField_ft (totalBits := totalBits) (by omega) hfb_w (by omega) (by assumption)
+        (by assumption) (by omega))
+      (fun _ ⟨_, _, _⟩ => ?_) (fun _ _ hc hr => hr ▸ hc _ _ (by omega) (by omega))
+  exact writeField_ft (totalBits := totalBits) (by omega) hfb_w (by omega) h7 (by assumption)
+    (by omega)
 
 /-- Shared safety domain for `readLevelDescGenProg` and `writeLevelDescGenProg`. -/
 @[expose] def LevelDescAccessPre (w : ℕ) (loc : LevelDescLoc) (s : Memory.State) : Prop :=
@@ -508,10 +405,8 @@ private theorem readLevelDescPure_eq_octets (loc : LevelDescLoc) (mem : ℕ → 
           loc.wordBits mem)
         (readFieldOctetPure loc.streamBase (off0 + 16 * loc.fieldBits) loc.fieldBits
           loc.wordBits mem) := by
-  dsimp only [readLevelDescPure, readFieldOctetPure, LevelDesc.ofOctets]
-  simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul, Nat.add_assoc, ← Nat.add_mul,
-    show ∀ a : ℕ, 8 * a + a = 9 * a from fun a => by omega,
-    show ∀ a : ℕ, 16 * a + a = 17 * a from fun a => by omega]
+  simp only [readLevelDescPure, readFieldOctetPure, LevelDesc.ofOctets, Nat.add_assoc,
+    ← Nat.add_mul]
 
 /-- Parameter-free `Memory.Prog` reading the `LevelDesc` record at `loc`. -/
 def readLevelDescGenProg (loc : LevelDescLoc) : Memory.Prog LevelDesc := do
@@ -539,26 +434,11 @@ theorem readLevelDesc_state_and_cost (loc : LevelDescLoc) (s : Memory.State) :
     memoryCost (readLevelDescGenProg loc) s = 48 ∧
     (Memory.spec 0).clientResult s (readLevelDescGenProg loc) =
       readLevelDescPure loc s.mem := by
-  let off0 := loc.descBaseOff + loc.level * (24 * loc.fieldBits)
-  obtain ⟨hs0, hc0, hr0⟩ := readFieldOctet_spec
-    ⟨loc.streamBase, off0, loc.fieldBits, loc.wordBits⟩ s
-  obtain ⟨hs1, hc1, hr1⟩ := readFieldOctet_spec
-    ⟨loc.streamBase, off0 + 8 * loc.fieldBits, loc.fieldBits, loc.wordBits⟩ s
-  obtain ⟨hs2, hc2, hr2⟩ := readFieldOctet_spec
-    ⟨loc.streamBase, off0 + 16 * loc.fieldBits, loc.fieldBits, loc.wordBits⟩ s
-  dsimp only [readLevelDescGenProg]
-  rw [readLevelDescPure_eq_octets]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [StateTransitionSpec.clientState_bind, hs0, hr0,
-      StateTransitionSpec.clientState_bind, hs1, hr1,
-      StateTransitionSpec.clientState_bind, hs2, hr2,
-      StateTransitionSpec.clientState_pure]
-  · dsimp only [off0] at hs0 hc0 hr0 hs1 hc1 hr1 hs2 hc2 hr2
-    prog_cost [hs0, hc0, hr0, hs1, hc1, hr1, hs2, hc2, hr2]
-  · rw [StateTransitionSpec.clientResult_bind, hs0, hr0,
-      StateTransitionSpec.clientResult_bind, hs1, hr1,
-      StateTransitionSpec.clientResult_bind, hr2,
-      StateTransitionSpec.clientResult_pure]
+  simp [-bind_pure_comp, readLevelDescGenProg, readLevelDescPure_eq_octets,
+    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_pure,
+    memoryCost_bind', memoryCost_pure, fun a s => (readFieldOctet_spec a s).1,
+    fun a s => (readFieldOctet_spec a s).2.1, fun a s => (readFieldOctet_spec a s).2.2]
 
 /-- `Memory.FramedTriple` specification for `readLevelDescGenProg` (`cost ≤ 48`, read-only `∅`). -/
 theorem readLevelDesc_framedTriple {w totalBits : ℕ} {loc : LevelDescLoc} {s : Memory.State}
@@ -571,27 +451,16 @@ theorem readLevelDesc_framedTriple {w totalBits : ℕ} {loc : LevelDescLoc} {s :
   rw [Nat.succ_mul] at hbd
   dsimp only [readLevelDescGenProg]
   rw [readLevelDescPure_eq_octets]
-  set off0 := loc.descBaseOff + loc.level * (24 * loc.fieldBits)
-  have h0 := readFieldOctet_framedTriple (s := s)
-    (a := ⟨loc.streamBase, off0, loc.fieldBits, loc.wordBits⟩) rfl hfb_pos (by
-      dsimp only [off0]
-      omega) hw_pos hfr
-  have h1 := readFieldOctet_framedTriple (s := s) (a := ⟨loc.streamBase, off0 + 8 * loc.fieldBits,
-    loc.fieldBits, loc.wordBits⟩) rfl hfb_pos (by
-      dsimp only [off0]
-      omega) hw_pos hfr
-  have h2 := readFieldOctet_framedTriple (s := s) (a := ⟨loc.streamBase, off0 + 16 * loc.fieldBits,
-    loc.fieldBits, loc.wordBits⟩) rfl hfb_pos (by
-      dsimp only [off0]
-      omega) hw_pos hfr
-  framed_triple
+  change Memory.FramedTriple _ s _ (16 + (16 + (16 + 0))) ∅ _
+  iterate 3
+    refine FramedTriple.call_eq
+      (readFieldOctet_framedTriple rfl hfb_pos (by wram_omega) hw_pos hfr) subset_rfl ?_
+  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 private theorem writeFieldOctet_frontier (x : BitAccess × FieldOctet) (s : Memory.State) :
     ((Memory.spec 0).clientState s (writeFieldOctetGenProg x)).frontier = s.frontier := by
-  rcases x with ⟨a, o⟩
-  dsimp only [writeFieldOctetGenProg]
-  iterate 7 rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
-  rw [clientState_writeBitsAtGenProg]
+  simp [writeFieldOctetGenProg, StateTransitionSpec.clientState_bind,
+    clientState_writeBitsAtGenProg]
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `readLevelDescGenProg`. -/
 theorem realizes_readLevelDescGen :
@@ -599,37 +468,30 @@ theorem realizes_readLevelDescGen :
       LevelDescAccessPre (fun _ _ => 0) := by
   realize [realizes_readFieldOctetGen]
   all_goals
-    obtain ⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩ := h
-    subst hw_eq
+    obtain ⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩ := h
     rw [Nat.succ_mul] at hbd hfit_bd
-    have h24 : 24 ≤ 24 * d.fieldBits := Nat.le_mul_of_pos_right 24 hfb_pos
     repeat rw [(readFieldOctet_spec _ _).1] at *
     try dsimp only [OctetAccessPre] at *
     first
     | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by wram_omega, hfr⟩
-    | wram_omega
+    | wram_omega [Nat.le_mul_of_pos_right 24 hfb_pos]
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writeLevelDescGenProg`. -/
 theorem realizes_writeLevelDescGen :
     Realizes .exact writeLevelDescGenProg WordEncoding.encode WordEncoding.encode
       (fun w (loc, desc) s => LevelDescAccessPre w loc s ∧ desc.FieldsLt loc.fieldBits)
       (fun _ _ => 0) := by
-  realize [realizes_writeFieldOctetGen]
+  realize [realizes_writeFieldOctetGen] cases ⟨loc, desc⟩
   all_goals
-    rcases d with ⟨loc, desc⟩
-    dsimp only at *
-    obtain ⟨⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩, hdesc⟩ := h
-    rcases hdesc with ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11,
-      f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩
-    subst hw_eq
+    obtain ⟨⟨totalBits, rfl, hfb_pos, hfb_w, hbd, hfit_bd, hfr⟩, hdesc⟩ := h
+    obtain ⟨ho0, ho1, ho2⟩ := LevelDesc.fieldsLt_iff_octets.mp hdesc
     rw [Nat.succ_mul] at hbd hfit_bd
-    have h24 : 24 ≤ 24 * loc.fieldBits := Nat.le_mul_of_pos_right 24 hfb_pos
-    dsimp only [OctetAccessPre, LevelDesc.toOctet0, LevelDesc.toOctet1,
-      LevelDesc.toOctet2, FieldOctet.FieldsLt] at *
+    dsimp only [OctetAccessPre] at *
     repeat rw [writeFieldOctet_frontier] at *
     first
     | exact ⟨totalBits, rfl, hfb_pos, hfb_w, by omega, by wram_omega, hfr⟩
-    | wram_omega
+    | assumption
+    | wram_omega [Nat.le_mul_of_pos_right 24 hfb_pos]
 
 /-- `Memory.FramedTriple` specification for `writeLevelDescGenProg` (`cost ≤ 96`), establishing
 frontier preservation, well-formedness, `readLevelDescPure` read-back, and preservation of every
@@ -651,35 +513,28 @@ theorem writeLevelDesc_framedTriple {w totalBits : ℕ} {loc : LevelDescLoc} {de
           readBitsAt loc.streamBase off width w s₀.mem) := by
   subst hw_eq
   obtain ⟨ho0, ho1, ho2⟩ := LevelDesc.fieldsLt_iff_octets.mp hdesc
+  rw [Nat.succ_mul] at hbd
   set off0 := loc.descBaseOff + loc.level * (24 * loc.fieldBits)
-  have hbd' : off0 + 24 * loc.fieldBits ≤ totalBits := by
-    rw [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at hbd
-    exact hbd
   dsimp only [writeLevelDescGenProg]
-  have hcg : ∀ {a : ℕ} {o : FieldOctet} {m₀ m₁ : ℕ → ℕ},
-      (∀ off' width, a ≤ off' → off' + width ≤ a + 8 * loc.fieldBits →
+  have hcg {a o m₀ m₁}
+      (hc : ∀ off' width, a ≤ off' → off' + width ≤ a + 8 * loc.fieldBits →
         readBitsAt loc.streamBase off' width loc.wordBits m₁ =
-          readBitsAt loc.streamBase off' width loc.wordBits m₀) →
-      readFieldOctetPure loc.streamBase a loc.fieldBits loc.wordBits m₀ = o →
-        readFieldOctetPure loc.streamBase a loc.fieldBits loc.wordBits m₁ = o :=
-    fun hc he => he ▸ readFieldOctetPure_congr fun k hk => hc _ _ (by omega) (by stride_omega)
-  refine (writeFieldSlice_bind rfl
-    (writeFieldOctet_ft (off := off0) hfb_pos hfb_w (by omega) hwf hfr ho0)
-    (fun s₁ ⟨hfr1, hwf1, _⟩ => writeFieldSlice_bind (by ring)
-      (writeFieldOctet_ft (off := off0 + 8 * loc.fieldBits) hfb_pos hfb_w (by omega)
-        hwf1 (hfr1.symm ▸ hfr) ho1)
-      (fun s₂ ⟨hfr2, hwf2, _⟩ =>
-        writeFieldOctet_ft (off := off0 + 16 * loc.fieldBits) hfb_pos hfb_w (by omega) hwf2
-          (hfr2.symm ▸ hfr1.symm ▸ hfr) ho2)
-      (fun _ _ hc he => hcg hc he))
-    (fun _ _ hc he => hcg hc he)).mono le_rfl fun _ _ ⟨hfr', hwf', ⟨e0, e1, e2⟩, hdisj⟩ =>
-    ⟨hfr', hwf', by
-      rw [readLevelDescPure_eq_octets]
-      dsimp only
-      rw [e0, e1, e2, LevelDesc.ofOctets_toOctets],
-      fun off width hor => hdisj off width (hor.imp id fun hge => by
-        rw [Nat.add_mul, Nat.one_mul] at hge
-        omega)⟩
+          readBitsAt loc.streamBase off' width loc.wordBits m₀)
+      (he : readFieldOctetPure loc.streamBase a loc.fieldBits loc.wordBits m₀ = o) :
+      readFieldOctetPure loc.streamBase a loc.fieldBits loc.wordBits m₁ = o :=
+    he ▸ readFieldOctetPure_congr fun k hk => hc _ _ (by omega) (by stride_omega)
+  refine (writeFieldSlice_bind
+    (writeFieldOctet_ft rfl hfb_pos hfb_w (by omega) hwf hfr ho0)
+    (fun _ ⟨hfr1, hwf1, _⟩ => writeFieldSlice_bind
+      (writeFieldOctet_ft rfl hfb_pos hfb_w (by omega) hwf1 (hfr1.symm ▸ hfr) ho1)
+      (fun _ ⟨hfr2, hwf2, _⟩ => writeFieldOctet_ft (by omega) hfb_pos hfb_w (by omega) hwf2
+        (hfr2.symm ▸ hfr1.symm ▸ hfr) ho2)
+      fun _ _ => hcg)
+    fun _ _ => hcg).mono le_rfl ?_
+  rintro _ _ ⟨hfr', hwf', ⟨e0, e1, e2⟩, hdisj⟩
+  exact ⟨hfr', hwf',
+    by simp only [readLevelDescPure_eq_octets, e0, e1, e2, LevelDesc.ofOctets_toOctets],
+    fun _ _ hor => hdisj _ _ (hor.imp id fun hge => by stride_omega)⟩
 
 /-! ## Section 2: `SharedEvalScalars` and runtime `buildStepCoordGenProg` -/
 
@@ -856,10 +711,8 @@ theorem realizes_buildStepCoordGen :
       BuildStepCoordPre (fun _ _ => 0) := by
   realize
   all_goals
-    obtain ⟨hw1, _hdt⟩ := h
-    have h2 : 2 < 2 ^ w :=
-      lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right Nat.two_pos hw1)
-    wram_omega
+    obtain ⟨hw1, _⟩ := h
+    wram_omega [lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right Nat.two_pos hw1)]
 
 /-- Pure result equation for `buildStepCoordGenProg`. -/
 @[simp] theorem clientResult_buildStepCoordGenProg (a : BuildStepCoordArgs) (s : Memory.State) :
@@ -937,42 +790,22 @@ theorem sub3RelOff_add_level_le_total (P : TreeSchedule) (leafSubBits : ℕ) {j 
     sub3RelOff P leafSubBits j +
       (P.numNodes j / P.numNodes 3) * sub3NodeBits P leafSubBits j ≤
       sub3TotalBits P leafSubBits := by
-  dsimp only [sub3RelOff, sub3TotalBits]
-  have hsplit : Finset.Icc 3 P.depth = Finset.Ico 3 j ∪ Finset.Icc j P.depth := by
-    ext m
-    simp only [mem_Icc, mem_union, mem_Ico]
+  rw [sub3RelOff, add_comm, ← Finset.sum_insert
+    (f := fun m => (P.numNodes m / P.numNodes 3) * sub3NodeBits P leafSubBits m) (by simp)]
+  exact Finset.sum_le_sum_of_subset fun m hm => by
+    simp only [mem_insert, mem_Ico, mem_Icc] at hm ⊢
     omega
-  have hdisj : Disjoint (Finset.Ico 3 j) (Finset.Icc j P.depth) := by
-    rw [Finset.disjoint_left]
-    intro m hm1 hm2
-    simp only [mem_Ico, mem_Icc] at hm1 hm2
-    omega
-  rw [hsplit, Finset.sum_union hdisj]
-  refine Nat.add_le_add_left ?_ _
-  exact Finset.single_le_sum
-    (f := fun m => (P.numNodes m / P.numNodes 3) * sub3NodeBits P leafSubBits m)
-    (fun _ _ => Nat.zero_le _) (mem_Icc.mpr ⟨le_rfl, hjd⟩)
 
 /-- Every schedule with `3 ≤ P.depth` has strictly positive `sub3TotalBits`. -/
 theorem sub3TotalBits_pos (P : TreeSchedule) (leafSubBits : ℕ) (h3 : 3 ≤ P.depth) :
     0 < sub3TotalBits P leafSubBits := by
-  have h1 : (P.numNodes 3 / P.numNodes 3) * sub3NodeBits P leafSubBits 3 ≤
-      sub3TotalBits P leafSubBits :=
-    Finset.single_le_sum
-      (f := fun m => (P.numNodes m / P.numNodes 3) * sub3NodeBits P leafSubBits m)
-      (fun _ _ => Nat.zero_le _) (mem_Icc.mpr ⟨le_rfl, h3⟩)
-  rw [Nat.div_self (P.numNodes_pos 3), one_mul] at h1
-  have hid_pos : 0 < FeistelPerm.idCompressorSeedBits (P.idBits 3) (P.idCompRightUniv 3) := by
-    rw [FeistelPerm.idCompressorSeedBits_eq]
-    dsimp only [trinomialDeg]
-    have hp : 0 < 3 ^ trinomialStep (P.idCompRightUniv 3) (P.idBits 3) :=
-      Nat.pow_pos (by decide)
-    omega
-  have hnh : FeistelPerm.idCompressorSeedBits (P.idBits 3) (P.idCompRightUniv 3) ≤
-      sub3NodeBits P leafSubBits 3 := by
-    dsimp only [sub3NodeBits, TreeSchedule.nodeHashSeedBits]
-    rw [ite_eq_right (by decide : (3 : ℕ) ≠ 0)]
-    omega
+  have h1 := Finset.single_le_sum
+    (f := fun m => (P.numNodes m / P.numNodes 3) * sub3NodeBits P leafSubBits m)
+    (fun _ _ => Nat.zero_le _) (mem_Icc.mpr ⟨le_rfl, h3⟩)
+  change _ ≤ sub3TotalBits P leafSubBits at h1
+  simp only [Nat.div_self (P.numNodes_pos 3), one_mul, sub3NodeBits, TreeSchedule.nodeHashSeedBits,
+    ite_eq_right (by decide : (3 : ℕ) ≠ 0), FeistelPerm.idCompressorSeedBits_eq, trinomialDeg] at h1
+  have h2 : 0 < 3 ^ trinomialStep (P.idCompRightUniv 3) (P.idBits 3) := Nat.pow_pos (by decide)
   omega
 
 /-- Layout bit-offset schedule passed to `mkCanonicalLevelDesc`. -/
@@ -1052,17 +885,12 @@ theorem LevelDescTableRep.congr {P : TreeSchedule} {lo : LayoutOffsets}
       readBitsAt streamBase off fb w mem' = readBitsAt streamBase off fb w mem) :
     LevelDescTableRep P lo streamBase descBaseOff fb w n_clmul mem' := by
   intro ℓ hℓ
-  rw [← h ℓ hℓ, readLevelDescPure_eq_octets, readLevelDescPure_eq_octets]
-  have ho : ∀ gOff, descBaseOff + ℓ * (24 * fb) ≤ gOff →
-      gOff + 8 * fb ≤ descBaseOff + (P.depth + 1) * (24 * fb) →
-      readFieldOctetPure streamBase gOff fb w mem' =
-        readFieldOctetPure streamBase gOff fb w mem := fun gOff hlo hhi =>
-    readFieldOctetPure_congr fun k hk => heq _ (by omega) (by stride_omega)
-  dsimp only
-  congr 1
-  · exact ho _ le_rfl (by stride_omega)
-  · exact ho _ (by omega) (by stride_omega)
-  · exact ho _ (by omega) (by stride_omega)
+  have hk : ∀ k < 24, readBitsAt streamBase (descBaseOff + ℓ * (24 * fb) + k * fb) fb w mem' =
+      readBitsAt streamBase (descBaseOff + ℓ * (24 * fb) + k * fb) fb w mem := fun k hk =>
+    heq _ (by omega) (by stride_omega)
+  rw [← h ℓ hℓ]
+  dsimp only [readLevelDescPure]
+  congr 1 <;> exact hk _ (by decide)
 
 /-- Every `LevelDescTableRep` table has positive descriptor field bit width (`0 < fb`). -/
 theorem LevelDescTableRep.fieldBits_pos {P : TreeSchedule} {lo : LayoutOffsets}
@@ -1092,40 +920,22 @@ theorem buildStepCoord_canonical_eq (P : TreeSchedule) (lo : LayoutOffsets)
       mkStepCoordParams P m w streamBase pBase pStride cBase cStride
         clmulBase scratchBase n_clmul := by
   intro sc dm dsucc arg
-  have hpre : BuildStepCoordPre w arg s := by
-    refine ⟨hw, fun hu1 => ?_⟩
-    dsimp only [arg, sc, dm, mkCanonicalScalars, mkCanonicalLevelDesc,
-      LevelDesc.toStepParent] at hu1
-    by_cases hdt : P.usesDoubleTabRouter m
-    · have hany : ((Finset.range P.depth).filter fun ℓ => P.usesDoubleTabRouter ℓ).Nonempty :=
-        ⟨m, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hm, hdt⟩⟩
-      have hc_pos : 0 < FeistelPerm.childRouterChars P.epsInv := by
-        rw [FeistelPerm.childRouterChars_eq]
-        have := le_max_right P.epsInv 1
-        omega
-      have hfit_all := hdt_fit hdt
-      have h2r_le : 2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv ≤
-          2 * FeistelPerm.childRouterRep P.epsInv P.alphaInv *
-            FeistelPerm.childRouterChars P.epsInv :=
-        Nat.le_mul_of_pos_right _ hc_pos
-      dsimp only [arg, sc, mkCanonicalScalars] at hfit_all ⊢
-      simp only [hany, ↓reduceIte]
-      exact ⟨by wram_omega, hfit_all⟩
-    · have huse : ¬(m < P.depth ∧ P.usesDoubleTabRouter m) := fun h => hdt h.2
-      rw [decide_eq_false huse] at hu1
-      simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one] at hu1
-  refine ⟨hpre, ?_⟩
   rw [clientResult_buildStepCoordGenProg]
-  unfold mkStepCoordParams mkRouterTemplate mkRouterEvalParams mkIdTriParams
+  unfold BuildStepCoordPre mkStepCoordParams mkRouterTemplate mkRouterEvalParams mkIdTriParams
   dsimp only [arg, sc, dm, dsucc, mkCanonicalScalars, mkCanonicalLevelDesc,
     LevelDesc.toStepParent, LevelDesc.toStepChild]
   by_cases hdt : P.usesDoubleTabRouter m
-  · have huse : m < P.depth ∧ P.usesDoubleTabRouter m := ⟨hm, hdt⟩
-    have hany : ((Finset.range P.depth).filter fun ℓ => P.usesDoubleTabRouter ℓ).Nonempty :=
+  · have hany : ((Finset.range P.depth).filter fun ℓ => P.usesDoubleTabRouter ℓ).Nonempty :=
       ⟨m, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hm, hdt⟩⟩
-    simp only [hm, h1, show 1 ≤ m + 1 by omega, and_self, hany, hdt, ↓reduceIte, decide_true]
+    have hc_pos : 0 < FeistelPerm.childRouterChars P.epsInv := by
+      rw [FeistelPerm.childRouterChars_eq]
+      omega
+    refine ⟨⟨hw, fun _ => ?_⟩, ?_⟩
+    · simp only [hany, ↓reduceIte]
+      exact ⟨(hdt_fit hdt).of_le (Nat.le_mul_of_pos_right _ hc_pos), hdt_fit hdt⟩
+    · simp only [hm, h1, show 1 ≤ m + 1 by omega, and_self, hany, hdt, ↓reduceIte, decide_true]
   · simp only [hm, h1, show 1 ≤ m + 1 by omega, and_self, hdt, and_false, decide_false,
-      Bool.false_eq_true, ↓reduceIte, zero_ne_one]
+      Bool.false_eq_true, ↓reduceIte, zero_ne_one, false_implies, hw]
 
 /-! ### Non-vacuity witness -/
 

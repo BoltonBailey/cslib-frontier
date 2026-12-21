@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabBijection
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -67,8 +67,7 @@ theorem gmFrame_writeGMProg_ite {U V w n_max h_space base idx val : ℕ}
       (if P then writeGMProg U V w n_max h_space ((base, idx), val) else pure () :
         Memory.Prog Unit)) := by
   split_ifs with hP
-  · exact gmFrame_writeGMProg hw (hidx hP) s
-  · exact GmFrame.refl s
+  exacts [gmFrame_writeGMProg hw (hidx hP) s, GmFrame.refl s]
 
 theorem gmAt_writeGMProg_ite {U V w n_max h_space base idx val : ℕ}
     (P : Prop) [Decidable P] (hw : 0 < w)
@@ -80,8 +79,7 @@ theorem gmAt_writeGMProg_ite {U V w n_max h_space base idx val : ℕ}
       if P then Function.update (gmAt base U V w n_max h_space s.mem) idx val
       else gmAt base U V w n_max h_space s.mem := by
   split_ifs with hP
-  · exact gmAt_writeGMProg hw (hidx hP) (hval hP) s
-  · rfl
+  exacts [gmAt_writeGMProg hw (hidx hP) (hval hP) s, rfl]
 
 theorem writeGMProg_ite_effect {U V w n_max h_space base idx val : ℕ}
     (P : Prop) [Decidable P] (hw : 0 < w)
@@ -117,20 +115,6 @@ private theorem gmSlabMeta_lt {n_max p : ℕ} (hb_pos : 0 < bucketBits n_max)
   ⟨gmSlabOwnerBIdx_lt hb_pos hp, gmSlabOwnerSIdx_lt hb_pos hp,
     gmSlabBelowIdx_lt hb_pos hp, gmSlabAboveIdx_lt hb_pos hp⟩
 
-private theorem gmSlabMeta_ge (n_max p : ℕ) :
-    gmSlabMetaBase n_max ≤ gmSlabOwnerBIdx n_max p ∧
-    gmSlabMetaBase n_max ≤ gmSlabOwnerSIdx n_max p ∧
-    gmSlabMetaBase n_max ≤ gmSlabBelowIdx n_max p ∧
-    gmSlabMetaBase n_max ≤ gmSlabAboveIdx n_max p := by
-  unfold gmSlabOwnerBIdx gmSlabOwnerSIdx gmSlabBelowIdx gmSlabAboveIdx
-  exact ⟨by omega, by omega, by omega, by omega⟩
-
-private theorem readGM_eq {U V w n_max h_space base idx : ℕ} (s : Memory.State)
-    (hidx : idx < globalMetaLen n_max) (val : ℕ)
-    (hval : gmAt base U V w n_max h_space s.mem idx = val) :
-    (Memory.spec 0).clientResult s (readGMProg U V w n_max h_space (base, idx)) = val :=
-  (clientResult_readGMProg s hidx).trans hval
-
 /-! ## Section 2: Slice-polymorphic `gmPushSlabProg` (`GmParams`) -/
 
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -161,9 +145,7 @@ theorem memoryCost_gmPushSlabProg_le (d : (GmParams × ℕ) × ℕ) (s : Memory.
     memoryCost (gmPushSlabProg d) s ≤ 38 := by
   rcases d with ⟨⟨gp, base⟩, b⟩
   dsimp only [gmPushSlabProg]
-  simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readGmSliceProg,
-    memoryCost_writeGmSliceProg]
-  split_ifs <;> simp only [memoryCost_writeGmSliceProg, memoryCost_pure] <;> omega
+  prog_cost [memoryCost_readGmSliceProg, memoryCost_writeGmSliceProg]
 
 /-- Precondition for slice-polymorphic `gmPushSlabProg`. -/
 @[expose]
@@ -176,77 +158,8 @@ def GmPushSlabPre (w : ℕ) : (GmParams × ℕ) × ℕ → Memory.State → Prop
     gm 0 < maxFullSlabs gp.nMax ∧
     0 < bucketBits gp.nMax
 
-/-- Under `SlabBijection` and `gm 0 < maxFullSlabs N` (`b < numBuckets N`), `gmPushSlabProg` runs
-in `memoryCost ≤ 38` (`memoryCost_gmPushSlabProg_le`), satisfies `GmSliceFrame`, and updates
-`gmSliceAt` to `gmPushSlab N gm b`. -/
-theorem gmPushSlabProg_effect {w N off base b : ℕ}
-    (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
-    (s : Memory.State)
-    (hslab : SlabBijection N (gmSliceAt (base + off) N w s.mem)
-      (fun b' => gmSliceAt (base + off) N w s.mem (gmQIdx b'))
-      (gmSliceAt (base + off) N w s.mem 0))
-    (hp_lt : gmSliceAt (base + off) N w s.mem 0 < maxFullSlabs N) :
-    let s' := (Memory.spec 0).clientState s (gmPushSlabProg ((mkGmParams w N off, base), b))
-    GmSliceFrame (base + off) N w s s' ∧
-    gmSliceAt (base + off) N w s'.mem =
-      gmPushSlab N (gmSliceAt (base + off) N w s.mem) b := by
-  intro s'
-  set gm := gmSliceAt (base + off) N w s.mem
-  set q_b := gm (gmQIdx b)
-  set p_new := gm 0
-  set top_old := gm (gmSlabTopIdx b)
-  have hq_idx_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
-  have h0_lt := zero_lt_globalMetaLen N
-  have htop_idx_lt : 4 + 3 * b + 2 < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
-  obtain ⟨hownB_lt, hownS_lt, hbel_lt, -⟩ := gmSlabMeta_lt hb_pos hp_lt
-  have habv_lt : 0 < q_b → gmSlabMetaBase N + 4 * top_old + 3 < globalMetaLen N :=
-    fun hq_pos => gmSlabAboveIdx_lt hb_pos ((hslab.top_lt hb hq_pos).trans hp_lt)
-  have hdir_lt : q_b < dirSlabsPerBucket N →
-      gmSlabDirBase N + b * dirSlabsPerBucket N + q_b < globalMetaLen N :=
-    fun hdir => gmSlabDirIdx_lt hb_pos hb hdir
-  have hmax_le := maxFullSlabs_le N
-  have hq_le_p := q_le_nslabs_of_slabBijection hslab hb
-  have hb_val_lt : b < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by omega)
-  have hq1_val_lt : q_b + 1 < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hp1_val_lt : p_new + 1 < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  dsimp +instances only [s', gmPushSlabProg, succinct_param_simps]
-  have hq_rd : (Memory.spec 0).clientResult s
-      (readGmSliceProg ((mkGmParams w N off, base), 4 + 3 * b)) = q_b :=
-    clientResult_readGmSliceProg s hq_idx_lt
-  have h0_rd : (Memory.spec 0).clientResult s
-      (readGmSliceProg ((mkGmParams w N off, base), 0)) = p_new :=
-    clientResult_readGmSliceProg s h0_lt
-  have htop_rd : (Memory.spec 0).clientResult s
-      (readGmSliceProg ((mkGmParams w N off, base), 4 + 3 * b + 2)) = top_old :=
-    clientResult_readGmSliceProg s htop_idx_lt
-  rw [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg, hq_rd,
-    StateTransitionSpec.clientState_bind, clientState_readGmSliceProg, h0_rd,
-    StateTransitionSpec.clientState_bind, clientState_readGmSliceProg, htop_rd]
-  repeat rw [StateTransitionSpec.clientState_bind]
-  refine ⟨?_, ?_⟩
-  · exact gmSliceFrame_writeGmSliceProg hw hownB_lt s
-      |>.trans (gmSliceFrame_writeGmSliceProg hw hownS_lt _)
-      |>.trans (gmSliceFrame_writeGmSliceProg hw hbel_lt _)
-      |>.trans (gmSliceFrame_writeGmSliceProg_ite _ hw habv_lt _)
-      |>.trans (gmSliceFrame_writeGmSliceProg_ite _ hw hdir_lt _)
-      |>.trans (gmSliceFrame_writeGmSliceProg hw htop_idx_lt _)
-      |>.trans (gmSliceFrame_writeGmSliceProg hw hq_idx_lt _)
-      |>.trans (gmSliceFrame_writeGmSliceProg hw h0_lt _)
-  · rw [gmSliceAt_writeGmSliceProg hw h0_lt hp1_val_lt,
-      gmSliceAt_writeGmSliceProg hw hq_idx_lt hq1_val_lt,
-      gmSliceAt_writeGmSliceProg hw htop_idx_lt (gmSliceAt_lt ..),
-      gmSliceAt_writeGmSliceProg_ite _ hw hdir_lt (fun _ => gmSliceAt_lt ..),
-      gmSliceAt_writeGmSliceProg_ite _ hw habv_lt (fun _ => gmSliceAt_lt ..),
-      gmSliceAt_writeGmSliceProg hw hbel_lt (gmSliceAt_lt ..),
-      gmSliceAt_writeGmSliceProg hw hownS_lt (gmSliceAt_lt ..),
-      gmSliceAt_writeGmSliceProg hw hownB_lt hb_val_lt]
-    rfl
-
 /-- Bounds for the reads and writes of `gmPushSlabProg`, stated on the results of its reads;
-shared by `realizesBounded_gmPushSlab` and `validProg_gmPushSlab`. -/
+shared by `gmPushSlabProg_effect`, `realizesBounded_gmPushSlab`, and `validProg_gmPushSlab`. -/
 private theorem gmPushSlab_bounds {w N off base b : ℕ} {s : Memory.State}
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
     (hslab : SlabBijection N (gmSliceAt (base + off) N w s.mem)
@@ -270,32 +183,59 @@ private theorem gmPushSlab_bounds {w N off base b : ℕ} {s : Memory.State}
       gmSlabDirBase N + b * dirSlabsPerBucket N + e_qb < globalMetaLen N) ∧
     e_qb + 1 ≤ N ∧
     e_pnew + 1 ≤ N := by
-  have hq_idx_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
-  have h0_lt := zero_lt_globalMetaLen N
-  have htop_idx_lt : 4 + 3 * b + 2 < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
-  intro gp e_qb s1 e_pnew s2 e_top
-  have heqb : e_qb = gmSliceAt (base + off) N w s.mem (gmQIdx b) :=
-    clientResult_readGmSliceProg s hq_idx_lt
-  have hepnew : e_pnew = gmSliceAt (base + off) N w s.mem 0 :=
-    clientResult_readGmSliceProg s h0_lt
-  have hetop : e_top = gmSliceAt (base + off) N w s.mem (gmSlabTopIdx b) :=
-    clientResult_readGmSliceProg s htop_idx_lt
+  have hq_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
+  have htop_lt : 4 + 3 * b + 2 < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
   obtain ⟨hownB_lt, hownS_lt, hbel_lt, -⟩ := gmSlabMeta_lt hb_pos hp_lt
-  have hq_le_p := q_le_nslabs_of_slabBijection hslab hb
-  have hmax_le := maxFullSlabs_le N
-  rw [heqb, hepnew, hetop]
-  exact ⟨hq_idx_lt, h0_lt, htop_idx_lt, hownB_lt, hownS_lt, hbel_lt,
-    fun hq_pos => gmSlabAboveIdx_lt hb_pos ((hslab.top_lt hb hq_pos).trans hp_lt),
-    gmSlabDirIdx_lt hb_pos hb, by omega, by omega⟩
+  simp only [clientState_readGmSliceProg, clientResult_readGmSliceProg s hq_lt,
+    clientResult_readGmSliceProg s (zero_lt_globalMetaLen N),
+    clientResult_readGmSliceProg s htop_lt]
+  exact ⟨hq_lt, zero_lt_globalMetaLen N, htop_lt, hownB_lt, hownS_lt, hbel_lt,
+    fun hq => gmSlabAboveIdx_lt hb_pos ((hslab.top_lt hb hq).trans hp_lt),
+    gmSlabDirIdx_lt hb_pos hb,
+    by wram_omega [q_le_nslabs_of_slabBijection hslab hb, maxFullSlabs_le N],
+    Nat.succ_le_of_lt (hp_lt.trans_le (maxFullSlabs_le N))⟩
+
+/-- Under `SlabBijection` and `gm 0 < maxFullSlabs N` (`b < numBuckets N`), `gmPushSlabProg` runs
+in `memoryCost ≤ 38` (`memoryCost_gmPushSlabProg_le`), satisfies `GmSliceFrame`, and updates
+`gmSliceAt` to `gmPushSlab N gm b`. -/
+theorem gmPushSlabProg_effect {w N off base b : ℕ}
+    (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
+    (s : Memory.State)
+    (hslab : SlabBijection N (gmSliceAt (base + off) N w s.mem)
+      (fun b' => gmSliceAt (base + off) N w s.mem (gmQIdx b'))
+      (gmSliceAt (base + off) N w s.mem 0))
+    (hp_lt : gmSliceAt (base + off) N w s.mem 0 < maxFullSlabs N) :
+    let s' := (Memory.spec 0).clientState s (gmPushSlabProg ((mkGmParams w N off, base), b))
+    GmSliceFrame (base + off) N w s s' ∧
+    gmSliceAt (base + off) N w s'.mem =
+      gmPushSlab N (gmSliceAt (base + off) N w s.mem) b := by
+  obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
+    gmPushSlab_bounds hb_pos hb hslab hp_lt
+  dsimp only [gmPushSlabProg]
+  simp only [succinct_param_simps, StateTransitionSpec.clientState_bind,
+    clientState_readGmSliceProg, clientResult_readGmSliceProg s hq,
+    clientResult_readGmSliceProg s h0, clientResult_readGmSliceProg s htop]
+    at hownB hownS hbel habv hdir hq_le hp_le ⊢
+  refine ⟨(((((((gmSliceFrame_writeGmSliceProg hw hownB s).trans
+    (gmSliceFrame_writeGmSliceProg hw hownS _)).trans
+    (gmSliceFrame_writeGmSliceProg hw hbel _)).trans
+    (gmSliceFrame_writeGmSliceProg_ite _ hw habv _)).trans
+    (gmSliceFrame_writeGmSliceProg_ite _ hw hdir _)).trans
+    (gmSliceFrame_writeGmSliceProg hw htop _)).trans
+    (gmSliceFrame_writeGmSliceProg hw hq _)).trans (gmSliceFrame_writeGmSliceProg hw h0 _), ?_⟩
+  have hb_lt := lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by omega : b ≤ globalMetaLen N)
+  simp (disch := with_reducible first
+      | assumption | exact gmSliceAt_lt .. | exact (fun _ => gmSliceAt_lt ..)
+      | exact lt_two_pow_globalPtrBits_of_le_n_max ‹_›)
+    only [gmSliceAt_writeGmSliceProg, gmSliceAt_writeGmSliceProg_ite]
+  rfl
 
 theorem realizesBounded_gmPushSlab :
     RealizesBounded .exact gmPushSlabProg
       (WordEncoding.encode (α := (GmParams × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       GmPushSlabPre (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readGmSlice
-  have hwgm := realizesBounded_writeGmSlice
   unfold gmPushSlabProg
-  realize
+  realize [realizesBounded_readGmSlice, realizesBounded_writeGmSlice]
   all_goals
     rcases d with ⟨⟨gp, base⟩, b⟩
     obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hslab, hb, hp_lt, hb_pos⟩ := h
@@ -368,6 +308,32 @@ def GmPopSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → 
       GmPopSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
   ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
+/-- Bounds for the reads and writes of `gmUnlinkTopSlabProg`, stated on the results of its reads;
+shared by `gmUnlinkTopSlabProg_effect`, `realizes_gmUnlinkTopSlabGen`, and
+`validProg_gmUnlinkTopSlab`. -/
+theorem gmUnlinkTopSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+    (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
+        (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
+        (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
+      d.2 < numBuckets n_max ∧
+      1 ≤ gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx d.2) ∧
+      0 < bucketBits n_max) :
+    let e_qb := (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2))
+    let s1 := (Memory.spec 0).clientState s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2))
+    let e_pdel := (Memory.spec 0).clientResult s1
+      (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 2))
+    4 + 3 * d.2 < globalMetaLen n_max ∧
+    4 + 3 * d.2 + 2 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * e_pdel + 2 < globalMetaLen n_max ∧
+    1 ≤ e_qb := by
+  rcases h with ⟨hslab, hb, hq_pos, hb_pos⟩
+  have hq_lt : 4 + 3 * d.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
+  have htop_lt : 4 + 3 * d.2 + 2 < globalMetaLen n_max := gmSlabTopIdx_lt hb_pos hb
+  simp only [clientState_readGMProg, clientResult_readGMProg s hq_lt,
+    clientResult_readGMProg s htop_lt]
+  exact ⟨hq_lt, htop_lt,
+    gmSlabBelowIdx_lt hb_pos ((hslab.top_lt hb hq_pos).trans_le hslab.nslabs_le), hq_pos⟩
+
 theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
     (s : Memory.State)
@@ -386,59 +352,20 @@ theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem =
       gmUnlinkTopSlab n_max (gmAt base U V w n_max h_space s.mem) b := by
-  intro s'
-  set gm := gmAt base U V w n_max h_space s.mem
-  set q_b := gm (gmQIdx b)
-  set p_del := gm (gmSlabTopIdx b)
-  have hq_idx_lt : 4 + 3 * b < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  have htop_idx_lt : 4 + 3 * b + 2 < globalMetaLen n_max := gmSlabTopIdx_lt hb_pos hb
-  have hbel_idx_lt : gmSlabMetaBase n_max + 4 * p_del + 2 < globalMetaLen n_max :=
-    gmSlabBelowIdx_lt hb_pos (lt_of_lt_of_le (hslab.top_lt hb hq_pos) hslab.nslabs_le)
-  have hq1_val_lt : q_b - 1 < 2 ^ globalPtrBits n_max :=
-    lt_of_le_of_lt (Nat.sub_le _ _) (gmAt_lt ..)
-  simp only [s', gmUnlinkTopSlabProg, gmUnlinkTopSlabGenProg, readGMGenProg_mk, writeGMGenProg_mk,
-    p_gmSlabMetaBase_mk]
-  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-    clientState_readGMProg, readGM_eq s hq_idx_lt q_b rfl,
-    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-    clientState_readGMProg, readGM_eq s htop_idx_lt p_del rfl,
-    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-    clientState_readGMProg, clientResult_readGMProg s hbel_idx_lt]
-  repeat rw [StateTransitionSpec.clientState_bind]
-  rw [StateTransitionSpec.clientState_pure, StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  obtain ⟨hq_lt, htop_lt, hbel_lt, -⟩ :=
+    gmUnlinkTopSlab_bounds (U := U) (V := V) (w₀ := w) (h_space := h_space) (d := (base, b))
+      ⟨hslab, hb, hq_pos, hb_pos⟩
+  simp only [gmUnlinkTopSlabProg, gmUnlinkTopSlabGenProg, readGMGenProg_mk, writeGMGenProg_mk,
+    p_gmSlabMetaBase_mk, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientState_bind, clientState_readGMProg,
+    clientResult_readGMProg s hq_lt, clientResult_readGMProg s htop_lt] at hbel_lt ⊢
+  simp only [clientResult_readGMProg s hbel_lt, StateTransitionSpec.clientState_pure,
+    StateTransitionSpec.clientResult_pure]
   refine ⟨rfl, GmFrame.effect hw
-    ((gmFrame_writeGMProg hw htop_idx_lt s).trans (gmFrame_writeGMProg hw hq_idx_lt _)) ?_⟩
-  rw [gmAt_writeGMProg hw hq_idx_lt hq1_val_lt, gmAt_writeGMProg hw htop_idx_lt (gmAt_lt ..)]
+    ((gmFrame_writeGMProg hw htop_lt s).trans (gmFrame_writeGMProg hw hq_lt _)) ?_⟩
+  rw [gmAt_writeGMProg hw hq_lt ((Nat.sub_le _ _).trans_lt (gmAt_lt ..)),
+    gmAt_writeGMProg hw htop_lt (gmAt_lt ..)]
   rfl
-
-/-- Bounds for the reads and writes of `gmUnlinkTopSlabProg`, stated on the results of its reads;
-shared by `realizes_gmUnlinkTopSlabGen` and `validProg_gmUnlinkTopSlab`. -/
-theorem gmUnlinkTopSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
-    (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
-        (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
-        (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
-      d.2 < numBuckets n_max ∧
-      1 ≤ gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx d.2) ∧
-      0 < bucketBits n_max) :
-    let e_qb := (Memory.spec 0).clientResult s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2))
-    let s1 := (Memory.spec 0).clientState s (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2))
-    let e_pdel := (Memory.spec 0).clientResult s1
-      (readGMProg U V w₀ n_max h_space (d.1, 4 + 3 * d.2 + 2))
-    4 + 3 * d.2 < globalMetaLen n_max ∧
-    4 + 3 * d.2 + 2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * e_pdel + 2 < globalMetaLen n_max ∧
-    1 ≤ e_qb := by
-  rcases h with ⟨hslab, hb, hq_pos, hb_pos⟩
-  set gm := gmAt d.1 U V w₀ n_max h_space s.mem
-  have hq_idx_lt : 4 + 3 * d.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  have htop_idx_lt : 4 + 3 * d.2 + 2 < globalMetaLen n_max := gmSlabTopIdx_lt hb_pos hb
-  intro e_qb s1 e_pdel
-  have heqb : e_qb = gm (gmQIdx d.2) := clientResult_readGMProg s hq_idx_lt
-  have hepdel : e_pdel = gm (gmSlabTopIdx d.2) := clientResult_readGMProg s htop_idx_lt
-  have hp_del_cap := lt_of_lt_of_le (hslab.top_lt hb hq_pos) hslab.nslabs_le
-  rw [hepdel, heqb]
-  exact ⟨hq_idx_lt, htop_idx_lt, gmSlabBelowIdx_lt hb_pos hp_del_cap, hq_pos⟩
 
 theorem realizes_gmUnlinkTopSlabGen :
     Realizes .exact gmUnlinkTopSlabGenProg
@@ -491,23 +418,9 @@ theorem gmRelinkMovedSlab_preserves_meta {n_max : ℕ} (gmA : ℕ → ℕ) {p_de
     gm₂ 0 = gmA 0 ∧
     gm₂ (gmQIdx (gmA (gmSlabOwnerBIdx n_max p_last))) =
       gmA (gmQIdx (gmA (gmSlabOwnerBIdx n_max p_last))) ∧
-    (∀ idx, gmSlabMetaBase n_max ≤ idx → gm₂ idx = gmA idx) := by
-  dsimp only
-  set b₀ := gmA (gmSlabOwnerBIdx n_max p_last)
-  set s₀ := gmA (gmSlabOwnerSIdx n_max p_last)
-  have hpres (idx : ℕ) (ht : idx ≠ gmSlabTopIdx b₀)
-      (hd : s₀ < dirSlabsPerBucket n_max → idx ≠ gmSlabDirIdx n_max b₀ s₀) :
-      gmRelinkMovedSlab n_max gmA p_del p_last idx = gmA idx := by
-    dsimp only [gmRelinkMovedSlab, b₀, s₀]
-    split_ifs with _ h2 h2
-    · exact (Function.update_of_ne ht p_del _).trans (Function.update_of_ne (hd h2) p_del gmA)
-    · exact Function.update_of_ne ht p_del gmA
-    · exact Function.update_of_ne (hd h2) p_del gmA
-    · rfl
-  simp only [gmQIdx, gmSlabTopIdx, gmSlabDirIdx, gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase,
-    gmSlabDirBase] at hpres ⊢
-  exact ⟨hpres 0 (by omega) fun _ => by omega, hpres _ (by omega) fun _ => by omega,
-    fun idx hidx => hpres idx (by omega) fun _ => by stride_omega⟩
+    (∀ idx, gmSlabMetaBase n_max ≤ idx → gm₂ idx = gmA idx) :=
+  ⟨by update_simp [gmRelinkMovedSlab], by update_simp [gmRelinkMovedSlab],
+    fun _ _ => by update_simp [gmRelinkMovedSlab]⟩
 
 theorem gmCompactSlab_eq_parts {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
     (hlt : p_del < gmA 0 - 1)
@@ -517,10 +430,7 @@ theorem gmCompactSlab_eq_parts {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
         (gmRelinkMovedSlab n_max gmA p_del (gmA 0 - 1)) p_del (gmA 0 - 1))
       0 (gmA 0 - 1) = gmCompactSlab n_max gmA p_del := by
   rcases gmRelinkMovedSlab_preserves_meta gmA (p_del := p_del) hb_last with ⟨_, hpQ, hpGe⟩
-  obtain ⟨hB, hS, hBel, hAbv⟩ := gmSlabMeta_ge n_max (gmA 0 - 1)
-  unfold gmLinkMovedNeighbors gmCompactSlab
-  dsimp only
-  rw [ite_eq_left hlt, hpGe _ hB, hpGe _ hS, hpGe _ hBel, hpGe _ hAbv, hpQ]
+  simp (disch := wram_omega) only [gmLinkMovedNeighbors, gmCompactSlab, ite_eq_left hlt, hpQ, hpGe]
   rfl
 
 /-- Parameter-free `Memory.Prog` helper performing `gmRelinkMovedSlab` for
@@ -552,9 +462,8 @@ theorem memoryCost_gmRelinkMovedSlabProg_le (U V w n_max h_space : ℕ) (d : (�
     memoryCost (gmRelinkMovedSlabProg U V w n_max h_space d) s ≤ 14 := by
   dsimp only [gmRelinkMovedSlabProg, gmRelinkMovedSlabGenProg]
   simp only [ite_dirSlabs_mk]
-  simp only [readGMGenProg_mk, writeGMGenProg_mk, p_gmSlabMetaBase_mk, p_dirSlabs_mk,
-    p_gmSlabDirBase_mk, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readGMProg]
-  split_ifs <;> (simp only [memoryCost_writeGMProg, memoryCost_pure]) <;> omega
+  prog_cost [readGMGenProg_mk, writeGMGenProg_mk, p_gmSlabMetaBase_mk, p_dirSlabs_mk,
+    p_gmSlabDirBase_mk, memoryCost_readGMProg, memoryCost_writeGMProg]
 
 /-- Pure bounds invariant for `gmRelinkMovedSlabProg` and `gmLinkMovedNeighborsProg`. -/
 @[expose]
@@ -591,55 +500,9 @@ def GmMovedSlabGenPre (w : ℕ) : DictParams × ((ℕ × ℕ) × ℕ) → Memory
     GmMovedSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
       GmMovedSlabPre U V w₀ n_max h_space w (dictArgBase d) (dictArgIdx d) d.2 s := Iff.rfl
 
-theorem gmRelinkMovedSlabProg_effect {U V w n_max h_space base p_del p_last : ℕ}
-    (hw : 0 < w) (hb_pos : 0 < bucketBits n_max)
-    (s : Memory.State)
-    (hpre : GmMovedSlabInv U V w n_max h_space base p_del p_last s) :
-    let s' := (Memory.spec 0).clientState s
-      (gmRelinkMovedSlabProg U V w n_max h_space ((base, p_del), p_last))
-    s'.frontier = s.frontier ∧
-    (∀ a, ¬(base + offGM U V w n_max h_space ≤ a ∧
-        a < base + totalSpace U V w n_max h_space) → s'.mem a = s.mem a) ∧
-    quotAt base U w n_max h_space s'.mem = quotAt base U w n_max h_space s.mem ∧
-    valAt base U V w n_max h_space s'.mem = valAt base U V w n_max h_space s.mem ∧
-    lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
-    gmAt base U V w n_max h_space s'.mem =
-      gmRelinkMovedSlab n_max (gmAt base U V w n_max h_space s.mem) p_del p_last := by
-  intro s'
-  rcases hpre with ⟨hp_del_cap, hp_last_cap, hb_last, _, _, _⟩
-  set gm := gmAt base U V w n_max h_space s.mem
-  set b_last := gm (gmSlabOwnerBIdx n_max p_last)
-  set s_last := gm (gmSlabOwnerSIdx n_max p_last)
-  set q_last := gm (gmQIdx b_last)
-  obtain ⟨hownB_last_lt, hownS_last_lt, -, -⟩ := gmSlabMeta_lt hb_pos hp_last_cap
-  have hq_last_lt : 4 + 3 * b_last < globalMetaLen n_max := gmQIdx_lt hb_pos hb_last
-  have hdir_lt : s_last < dirSlabsPerBucket n_max →
-      gmSlabDirBase n_max + b_last * dirSlabsPerBucket n_max + s_last < globalMetaLen n_max :=
-    fun hdir => gmSlabDirIdx_lt hb_pos hb_last hdir
-  have htop_lt : s_last + 1 = q_last → 4 + 3 * b_last + 2 < globalMetaLen n_max :=
-    fun _ => gmSlabTopIdx_lt hb_pos hb_last
-  have hmax_le := maxFullSlabs_le n_max
-  have hp_del_val_lt : p_del < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  dsimp only [s', gmRelinkMovedSlabProg, gmRelinkMovedSlabGenProg]
-  simp only [ite_dirSlabs_mk]
-  simp only [readGMGenProg_mk, writeGMGenProg_mk,
-    p_gmSlabMetaBase_mk, p_dirSlabs_mk, p_gmSlabDirBase_mk]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hownB_last_lt b_last rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hownS_last_lt s_last rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hq_last_lt q_last rfl,
-    StateTransitionSpec.clientState_bind]
-  refine GmFrame.effect hw
-    ((gmFrame_writeGMProg_ite _ hw hdir_lt s).trans (gmFrame_writeGMProg_ite _ hw htop_lt _)) ?_
-  rw [gmAt_writeGMProg_ite _ hw htop_lt (fun _ => hp_del_val_lt),
-    gmAt_writeGMProg_ite _ hw hdir_lt (fun _ => hp_del_val_lt)]
-  rfl
-
 /-- Bounds for the reads and writes of `gmRelinkMovedSlabProg`, stated on the results of its
-reads; shared by `realizes_gmRelinkMovedSlabGen` and `validProg_gmRelinkMovedSlab`. -/
+reads; shared by `gmRelinkMovedSlabProg_effect`, `realizes_gmRelinkMovedSlabGen`, and
+`validProg_gmRelinkMovedSlab`. -/
 theorem gmRelinkMovedSlab_bounds {U V w₀ n_max h_space base p_del p_last : ℕ}
     {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
     (h : GmMovedSlabInv U V w₀ n_max h_space base p_del p_last s) :
@@ -661,14 +524,40 @@ theorem gmRelinkMovedSlab_bounds {U V w₀ n_max h_space base p_del p_last : ℕ
     e_slast + 1 ≤ n_max ∧
     (e_slast + 1 = e_qlast → 4 + 3 * e_blast + 2 < globalMetaLen n_max) := by
   rcases h with ⟨_, hp_last_cap, hb_last, hs_le, _⟩
-  set gm := gmAt base U V w₀ n_max h_space s.mem
   obtain ⟨hownB_lt, hownS_lt, -, -⟩ := gmSlabMeta_lt hb_pos hp_last_cap
-  intro e_blast s1 e_slast s2 e_qlast
-  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max p_last) := clientResult_readGMProg s hownB_lt
-  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max p_last) := clientResult_readGMProg s hownS_lt
-  rw [heblast, heslast]
+  simp only [clientState_readGMProg, clientResult_readGMProg s hownB_lt,
+    clientResult_readGMProg s hownS_lt]
   exact ⟨hownB_lt, hownS_lt, gmQIdx_lt hb_pos hb_last, gmSlabDirIdx_lt hb_pos hb_last,
     hs_le, fun _ => gmSlabTopIdx_lt hb_pos hb_last⟩
+
+theorem gmRelinkMovedSlabProg_effect {U V w n_max h_space base p_del p_last : ℕ}
+    (hw : 0 < w) (hb_pos : 0 < bucketBits n_max)
+    (s : Memory.State)
+    (hpre : GmMovedSlabInv U V w n_max h_space base p_del p_last s) :
+    let s' := (Memory.spec 0).clientState s
+      (gmRelinkMovedSlabProg U V w n_max h_space ((base, p_del), p_last))
+    s'.frontier = s.frontier ∧
+    (∀ a, ¬(base + offGM U V w n_max h_space ≤ a ∧
+        a < base + totalSpace U V w n_max h_space) → s'.mem a = s.mem a) ∧
+    quotAt base U w n_max h_space s'.mem = quotAt base U w n_max h_space s.mem ∧
+    valAt base U V w n_max h_space s'.mem = valAt base U V w n_max h_space s.mem ∧
+    lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
+    gmAt base U V w n_max h_space s'.mem =
+      gmRelinkMovedSlab n_max (gmAt base U V w n_max h_space s.mem) p_del p_last := by
+  obtain ⟨hlast0, hlast1, hq_lt, hdir_lt, -, htop_lt⟩ := gmRelinkMovedSlab_bounds hb_pos hpre
+  have hp_del_lt : p_del < 2 ^ globalPtrBits n_max :=
+    lt_two_pow_globalPtrBits_of_le_n_max (hpre.1.le.trans (maxFullSlabs_le n_max))
+  dsimp only [gmRelinkMovedSlabProg, gmRelinkMovedSlabGenProg]
+  simp only [ite_dirSlabs_mk]
+  simp only [readGMGenProg_mk, writeGMGenProg_mk, p_gmSlabMetaBase_mk, p_dirSlabs_mk,
+    p_gmSlabDirBase_mk, StateTransitionSpec.clientState_bind, clientState_readGMProg,
+    clientResult_readGMProg s hlast0, clientResult_readGMProg s hlast1] at hq_lt hdir_lt htop_lt ⊢
+  simp only [clientResult_readGMProg s hq_lt] at htop_lt ⊢
+  refine GmFrame.effect hw
+    ((gmFrame_writeGMProg_ite _ hw hdir_lt s).trans (gmFrame_writeGMProg_ite _ hw htop_lt _)) ?_
+  rw [gmAt_writeGMProg_ite _ hw htop_lt fun _ => hp_del_lt,
+    gmAt_writeGMProg_ite _ hw hdir_lt fun _ => hp_del_lt]
+  rfl
 
 theorem realizes_gmRelinkMovedSlabGen :
     Realizes .exact gmRelinkMovedSlabGenProg
@@ -678,7 +567,7 @@ theorem realizes_gmRelinkMovedSlabGen :
   realizeDictWith [gmMovedSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
   all_goals
     obtain ⟨hdict, hinv⟩ := h
-    obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
+    have hb_pos : 0 < bucketBits n_max := hinv.2.2.2.2.2.2
     obtain ⟨hlast0, hlast1, hq, hdir, hs_next, htop⟩ := gmRelinkMovedSlab_bounds hb_pos hinv
     dictSide
 
@@ -715,75 +604,12 @@ def gmLinkMovedNeighborsProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × �
 theorem memoryCost_gmLinkMovedNeighborsProg_le (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ)
     (s : Memory.State) :
     memoryCost (gmLinkMovedNeighborsProg U V w n_max h_space d) s ≤ 34 := by
-  simp only [gmLinkMovedNeighborsProg, gmLinkMovedNeighborsGenProg, readGMGenProg_mk,
-    writeGMGenProg_mk, p_gmSlabMetaBase_mk, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-    memoryCost_readGMProg, memoryCost_writeGMProg]
-  split_ifs <;> (simp only [memoryCost_writeGMProg, memoryCost_pure]) <;> omega
-
-theorem gmLinkMovedNeighborsProg_effect {U V w n_max h_space base p_del p_last : ℕ}
-    (hw : 0 < w) (hb_pos : 0 < bucketBits n_max)
-    (s : Memory.State)
-    (hpre : GmMovedSlabInv U V w n_max h_space base p_del p_last s) :
-    let s' := (Memory.spec 0).clientState s
-      (gmLinkMovedNeighborsProg U V w n_max h_space ((base, p_del), p_last))
-    s'.frontier = s.frontier ∧
-    (∀ a, ¬(base + offGM U V w n_max h_space ≤ a ∧
-        a < base + totalSpace U V w n_max h_space) → s'.mem a = s.mem a) ∧
-    quotAt base U w n_max h_space s'.mem = quotAt base U w n_max h_space s.mem ∧
-    valAt base U V w n_max h_space s'.mem = valAt base U V w n_max h_space s.mem ∧
-    lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
-    gmAt base U V w n_max h_space s'.mem =
-      gmLinkMovedNeighbors n_max (gmAt base U V w n_max h_space s.mem) p_del p_last := by
-  intro s'
-  rcases hpre with ⟨hp_del_cap, hp_last_cap, hb_last, _, hbel_cap, habv_cap, _⟩
-  set gm := gmAt base U V w n_max h_space s.mem
-  set b_last := gm (gmSlabOwnerBIdx n_max p_last)
-  set s_last := gm (gmSlabOwnerSIdx n_max p_last)
-  set bel_last := gm (gmSlabBelowIdx n_max p_last)
-  set abv_last := gm (gmSlabAboveIdx n_max p_last)
-  set q_last := gm (gmQIdx b_last)
-  obtain ⟨hownB_last_lt, hownS_last_lt, hbel_last_lt, habv_last_lt⟩ :=
-    gmSlabMeta_lt hb_pos hp_last_cap
-  obtain ⟨hownB_del_lt, hownS_del_lt, hbel_del_lt, habv_del_lt⟩ :=
-    gmSlabMeta_lt hb_pos hp_del_cap
-  have hq_last_lt : 4 + 3 * b_last < globalMetaLen n_max := gmQIdx_lt hb_pos hb_last
-  have habv_bel_lt : 0 < s_last →
-      gmSlabMetaBase n_max + 4 * bel_last + 3 < globalMetaLen n_max :=
-    fun hs => gmSlabAboveIdx_lt hb_pos (hbel_cap hs)
-  have hbel_abv_lt : s_last + 1 < q_last →
-      gmSlabMetaBase n_max + 4 * abv_last + 2 < globalMetaLen n_max :=
-    fun hs => gmSlabBelowIdx_lt hb_pos (habv_cap hs)
-  have hmax_le := maxFullSlabs_le n_max
-  have hp_del_val_lt : p_del < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  simp only [s', gmLinkMovedNeighborsProg, gmLinkMovedNeighborsGenProg, readGMGenProg_mk,
-    writeGMGenProg_mk, p_gmSlabMetaBase_mk]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hownB_last_lt b_last rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hownS_last_lt s_last rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hbel_last_lt bel_last rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s habv_last_lt abv_last rfl,
-    StateTransitionSpec.clientState_bind, clientState_readGMProg,
-    readGM_eq s hq_last_lt q_last rfl]
-  repeat rw [StateTransitionSpec.clientState_bind]
-  refine GmFrame.effect hw ?_ ?_
-  · exact gmFrame_writeGMProg_ite _ hw habv_bel_lt s
-      |>.trans (gmFrame_writeGMProg_ite _ hw hbel_abv_lt _)
-      |>.trans (gmFrame_writeGMProg hw hownB_del_lt _)
-      |>.trans (gmFrame_writeGMProg hw hownS_del_lt _)
-      |>.trans (gmFrame_writeGMProg hw hbel_del_lt _)
-      |>.trans (gmFrame_writeGMProg hw habv_del_lt _)
-  · rw [gmAt_writeGMProg hw habv_del_lt (gmAt_lt ..), gmAt_writeGMProg hw hbel_del_lt (gmAt_lt ..),
-      gmAt_writeGMProg hw hownS_del_lt (gmAt_lt ..), gmAt_writeGMProg hw hownB_del_lt (gmAt_lt ..),
-      gmAt_writeGMProg_ite _ hw hbel_abv_lt (fun _ => hp_del_val_lt),
-      gmAt_writeGMProg_ite _ hw habv_bel_lt (fun _ => hp_del_val_lt)]
-    rfl
+  prog_cost [gmLinkMovedNeighborsProg, gmLinkMovedNeighborsGenProg, readGMGenProg_mk,
+    writeGMGenProg_mk, p_gmSlabMetaBase_mk, memoryCost_readGMProg, memoryCost_writeGMProg]
 
 /-- Bounds for the reads and writes of `gmLinkMovedNeighborsProg`, stated on the results of its
-reads; shared by `realizes_gmLinkMovedNeighborsGen` and `validProg_gmLinkMovedNeighbors`. -/
+reads; shared by `gmLinkMovedNeighborsProg_effect`, `realizes_gmLinkMovedNeighborsGen`, and
+`validProg_gmLinkMovedNeighbors`. -/
 theorem gmLinkMovedNeighbors_bounds {U V w₀ n_max h_space base p_del p_last : ℕ}
     {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
     (h : GmMovedSlabInv U V w₀ n_max h_space base p_del p_last s) :
@@ -818,22 +644,49 @@ theorem gmLinkMovedNeighbors_bounds {U V w₀ n_max h_space base p_del p_last : 
     gmSlabMetaBase n_max + 4 * p_del + 2 < globalMetaLen n_max ∧
     gmSlabMetaBase n_max + 4 * p_del + 3 < globalMetaLen n_max := by
   rcases h with ⟨hp_del_cap, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, _⟩
-  set gm := gmAt base U V w₀ n_max h_space s.mem
   obtain ⟨hownB_lt, hownS_lt, hbel_lt, habv_lt⟩ := gmSlabMeta_lt hb_pos hp_last_cap
   obtain ⟨hdel0, hdel1, hdel2, hdel3⟩ := gmSlabMeta_lt hb_pos hp_del_cap
-  intro e_blast s1 e_slast s2 e_bellast s3 e_abvlast s4 e_qlast
-  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max p_last) := clientResult_readGMProg s hownB_lt
-  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max p_last) := clientResult_readGMProg s hownS_lt
-  have hebellast : e_bellast = gm (gmSlabBelowIdx n_max p_last) := clientResult_readGMProg s hbel_lt
-  have heabvlast : e_abvlast = gm (gmSlabAboveIdx n_max p_last) := clientResult_readGMProg s habv_lt
-  have hq_lt : 4 + 3 * gm (gmSlabOwnerBIdx n_max p_last) < globalMetaLen n_max :=
-    gmQIdx_lt hb_pos hb_last
-  have heqlast : e_qlast = gm (gmQIdx (gm (gmSlabOwnerBIdx n_max p_last))) := by
-    dsimp only [e_qlast]; rw [heblast]; exact clientResult_readGMProg s hq_lt
-  rw [heblast, heslast, hebellast, heabvlast, heqlast]
+  have hq_lt : 4 + 3 * gmAt base U V w₀ n_max h_space s.mem (gmSlabMetaBase n_max + 4 * p_last) <
+      globalMetaLen n_max := gmQIdx_lt hb_pos hb_last
+  simp only [clientState_readGMProg, clientResult_readGMProg s hownB_lt,
+    clientResult_readGMProg s hownS_lt, clientResult_readGMProg s hbel_lt,
+    clientResult_readGMProg s habv_lt]
+  rw [clientResult_readGMProg s hq_lt]
   exact ⟨hownB_lt, hownS_lt, hbel_lt, habv_lt, hq_lt,
     fun hs => gmSlabAboveIdx_lt hb_pos (hbel_cap hs), hs_le,
     fun hs => gmSlabBelowIdx_lt hb_pos (habv_cap hs), hdel0, hdel1, hdel2, hdel3⟩
+
+theorem gmLinkMovedNeighborsProg_effect {U V w n_max h_space base p_del p_last : ℕ}
+    (hw : 0 < w) (hb_pos : 0 < bucketBits n_max)
+    (s : Memory.State)
+    (hpre : GmMovedSlabInv U V w n_max h_space base p_del p_last s) :
+    let s' := (Memory.spec 0).clientState s
+      (gmLinkMovedNeighborsProg U V w n_max h_space ((base, p_del), p_last))
+    s'.frontier = s.frontier ∧
+    (∀ a, ¬(base + offGM U V w n_max h_space ≤ a ∧
+        a < base + totalSpace U V w n_max h_space) → s'.mem a = s.mem a) ∧
+    quotAt base U w n_max h_space s'.mem = quotAt base U w n_max h_space s.mem ∧
+    valAt base U V w n_max h_space s'.mem = valAt base U V w n_max h_space s.mem ∧
+    lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
+    gmAt base U V w n_max h_space s'.mem =
+      gmLinkMovedNeighbors n_max (gmAt base U V w n_max h_space s.mem) p_del p_last := by
+  obtain ⟨hlast0, hlast1, hlast2, hlast3, hq_lt, habv_bel, -, hbel_abv,
+    hdel0, hdel1, hdel2, hdel3⟩ := gmLinkMovedNeighbors_bounds hb_pos hpre
+  have hp_del_lt : p_del < 2 ^ globalPtrBits n_max :=
+    lt_two_pow_globalPtrBits_of_le_n_max (hpre.1.le.trans (maxFullSlabs_le n_max))
+  simp only [gmLinkMovedNeighborsProg, gmLinkMovedNeighborsGenProg, readGMGenProg_mk,
+    writeGMGenProg_mk, p_gmSlabMetaBase_mk, StateTransitionSpec.clientState_bind,
+    clientState_readGMProg, clientResult_readGMProg s hlast0, clientResult_readGMProg s hlast1,
+    clientResult_readGMProg s hlast2, clientResult_readGMProg s hlast3]
+    at hq_lt habv_bel hbel_abv ⊢
+  simp only [clientResult_readGMProg s hq_lt] at hbel_abv ⊢
+  refine GmFrame.effect hw ((((((gmFrame_writeGMProg_ite _ hw habv_bel s).trans
+    (gmFrame_writeGMProg_ite _ hw hbel_abv _)).trans (gmFrame_writeGMProg hw hdel0 _)).trans
+    (gmFrame_writeGMProg hw hdel1 _)).trans (gmFrame_writeGMProg hw hdel2 _)).trans
+    (gmFrame_writeGMProg hw hdel3 _)) ?_
+  simp (disch := with_reducible first | assumption | exact gmAt_lt .. | exact (fun _ => hp_del_lt))
+    only [gmAt_writeGMProg, gmAt_writeGMProg_ite]
+  rfl
 
 theorem realizes_gmLinkMovedNeighborsGen :
     Realizes .exact gmLinkMovedNeighborsGenProg
@@ -843,7 +696,7 @@ theorem realizes_gmLinkMovedNeighborsGen :
   realizeDictWith [gmMovedSlabGenPre_mk] using [realizes_readGMGen, realizes_writeGMGen]
   all_goals
     obtain ⟨hdict, hinv⟩ := h
-    obtain ⟨-, -, -, -, -, -, hb_pos⟩ := id hinv
+    have hb_pos : 0 < bucketBits n_max := hinv.2.2.2.2.2.2
     obtain ⟨hlast0, hlast1, hlast2, hlast3, hq, hbelow, hs_next, habove,
       hdel0, hdel1, hdel2, hdel3⟩ := gmLinkMovedNeighbors_bounds hb_pos hinv
     dictSide
@@ -874,15 +727,10 @@ def gmCompactSlabProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog
 theorem memoryCost_gmCompactSlabProg_le (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (gmCompactSlabProg U V w n_max h_space d) s ≤ 54 := by
   simp only [gmCompactSlabProg, gmCompactSlabGenProg, readGMGenProg_mk,
-    gmRelinkMovedSlabGenProg_mk, gmLinkMovedNeighborsGenProg_mk, writeGMGenProg_mk]
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readGMProg]
-  split_ifs with hlt
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_writeGMProg]
-    exact (Nat.add_le_add_left (Nat.add_le_add
-      (memoryCost_gmRelinkMovedSlabProg_le _ _ _ _ _ _ _)
-      (Nat.add_le_add_right (memoryCost_gmLinkMovedNeighborsProg_le _ _ _ _ _ _ _) _)) _).trans
-      (by decide)
-  · rw [memoryCost_writeGMProg]; omega
+    gmRelinkMovedSlabGenProg_mk, gmLinkMovedNeighborsGenProg_mk, writeGMGenProg_mk,
+    ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readGMProg]
+  split_ifs <;> simp only [memoryCost_bind, memoryCost_writeGMProg] <;>
+    grind [memoryCost_gmRelinkMovedSlabProg_le, memoryCost_gmLinkMovedNeighborsProg_le]
 
 /-- Pure bounds invariant for `gmCompactSlabProg`. -/
 @[expose]
@@ -925,14 +773,9 @@ theorem gmMovedSlabInv_after_relink {U V w₀ n_max h_space base p_del p_last : 
       ((Memory.spec 0).clientState s
         (gmRelinkMovedSlabProg U V w₀ n_max h_space ((base, p_del), p_last))) := by
   obtain ⟨_, _, _, _, _, hgm⟩ := gmRelinkMovedSlabProg_effect hw hb_pos s hinv
-  rcases hinv with ⟨hp_del_cap, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, _⟩
-  rcases gmRelinkMovedSlab_preserves_meta
-    (gmAt base U V w₀ n_max h_space s.mem) (p_del := p_del) hb_last with ⟨_, hpQ, hpGe⟩
-  obtain ⟨hB, hS, hBel, hAbv⟩ := gmSlabMeta_ge n_max p_last
-  unfold GmMovedSlabInv
-  dsimp only
-  rw [hgm, hpGe _ hB, hpGe _ hS, hpGe _ hBel, hpGe _ hAbv, hpQ]
-  exact ⟨hp_del_cap, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, hb_pos⟩
+  obtain ⟨_, hpQ, hpGe⟩ := gmRelinkMovedSlab_preserves_meta
+    (gmAt base U V w₀ n_max h_space s.mem) (p_del := p_del) hinv.2.2.1
+  simpa (disch := wram_omega) only [GmMovedSlabInv, hgm, hpQ, hpGe] using hinv
 
 theorem gmMovedSlabPre_after_relink {U V w₀ n_max h_space w base p_del p_last : ℕ}
     {s : Memory.State} (hw : 0 < w₀)
@@ -955,33 +798,24 @@ theorem gmCompactSlabProg_effect {U V w n_max h_space base p_del : ℕ}
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem =
       gmCompactSlab n_max (gmAt base U V w n_max h_space s.mem) p_del := by
-  intro s'
-  rcases hpre with ⟨h0_pos, h0_le, _, hcond⟩
-  set gm := gmAt base U V w n_max h_space s.mem
-  set p_last := gm 0 - 1
   have h0_lt := zero_lt_globalMetaLen n_max
-  have hmax_le := maxFullSlabs_le n_max
-  have hp_last_val_lt : p_last < 2 ^ globalPtrBits n_max :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  simp only [s', gmCompactSlabProg, gmCompactSlabGenProg, readGMGenProg_mk,
-    gmRelinkMovedSlabGenProg_mk, gmLinkMovedNeighborsGenProg_mk, writeGMGenProg_mk]
-  have hres : (Memory.spec 0).clientResult s (readGMProg U V w n_max h_space (base, 0)) - 1 =
-      p_last := by rw [clientResult_readGMProg s h0_lt]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg, hres]
-  by_cases hlt : p_del < p_last
-  · have hm1 := hcond hlt
+  have hp_last_lt : gmAt base U V w n_max h_space s.mem 0 - 1 < 2 ^ globalPtrBits n_max :=
+    (Nat.sub_le _ 1).trans_lt (gmAt_lt ..)
+  simp only [gmCompactSlabProg, gmCompactSlabGenProg, readGMGenProg_mk,
+    gmRelinkMovedSlabGenProg_mk, gmLinkMovedNeighborsGenProg_mk, writeGMGenProg_mk,
+    StateTransitionSpec.clientState_bind, clientState_readGMProg, clientResult_readGMProg s h0_lt]
+  split_ifs with hlt
+  · have hm1 := hpre.2.2.2 hlt
     obtain ⟨hf1, hout1, -, -, -, hg1⟩ := gmRelinkMovedSlabProg_effect hw hb_pos s hm1
     obtain ⟨hf2, hout2, -, -, -, hg2⟩ :=
       gmLinkMovedNeighborsProg_effect hw hb_pos _ (gmMovedSlabInv_after_relink hw hb_pos hm1)
-    rw [ite_eq_left hlt, StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind]
-    refine GmFrame.effect hw ((GmFrame.mk hf1 hout1).trans ⟨hf2, hout2⟩
-      |>.trans (gmFrame_writeGMProg hw h0_lt _)) ?_
-    rw [gmAt_writeGMProg hw h0_lt hp_last_val_lt, hg2, hg1]
-    exact gmCompactSlab_eq_parts gm hlt hm1.2.2.1
-  · rw [ite_eq_right hlt]
-    refine GmFrame.effect hw (gmFrame_writeGMProg hw h0_lt s) ?_
-    unfold gmCompactSlab
-    rw [ite_eq_right hlt, gmAt_writeGMProg hw h0_lt hp_last_val_lt]
+    simp only [StateTransitionSpec.clientState_bind]
+    refine GmFrame.effect hw
+      (((GmFrame.mk hf1 hout1).trans ⟨hf2, hout2⟩).trans (gmFrame_writeGMProg hw h0_lt _)) ?_
+    rw [gmAt_writeGMProg hw h0_lt hp_last_lt, hg2, hg1]
+    exact gmCompactSlab_eq_parts _ hlt hm1.2.2.1
+  · refine GmFrame.effect hw (gmFrame_writeGMProg hw h0_lt s) ?_
+    rw [gmCompactSlab, ite_eq_right hlt, gmAt_writeGMProg hw h0_lt hp_last_lt]
 
 theorem realizes_gmCompactSlabGen :
     Realizes .exact gmCompactSlabGenProg
@@ -992,12 +826,14 @@ theorem realizes_gmCompactSlabGen :
     gmRelinkMovedSlabGenProg_mk, gmLinkMovedNeighborsGenProg_mk] using
     [realizes_readGMGen, realizes_writeGMGen, realizes_gmRelinkMovedSlabGen,
       realizes_gmLinkMovedNeighborsGen]
-  all_goals try exact h.1
-  all_goals try exact zero_lt_globalMetaLen n_max
-  all_goals rw [clientResult_readGMProg s (zero_lt_globalMetaLen n_max)] at *
-  all_goals try exact h.2.1
-  · exact h.2.2.2.2 hc
-  · exact gmMovedSlabPre_after_relink hw (h.2.2.2.2 hc)
+  all_goals first
+    | exact h.1
+    | exact zero_lt_globalMetaLen n_max
+    | (rw [clientResult_readGMProg s (zero_lt_globalMetaLen n_max)] at *
+       first
+       | exact h.2.1
+       | exact h.2.2.2.2 hc
+       | exact gmMovedSlabPre_after_relink hw (h.2.2.2.2 hc))
 
 /-- Parameter-free `Memory.Prog` operation popping the top slab of bucket `b = d.2.2` at
 `base = d.2.1` and compacting the physical slab pool. -/
@@ -1018,9 +854,9 @@ def gmPopSlabProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) : Memory.Prog Uni
 
 theorem memoryCost_gmPopSlabProg_le (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (gmPopSlabProg U V w n_max h_space d) s ≤ 68 := by
-  simp only [gmPopSlabProg, gmPopSlabGenProg, gmUnlinkTopSlabGenProg_mk, gmCompactSlabGenProg_mk]
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_gmUnlinkTopSlabProg]
-  exact (Nat.add_le_add_left (memoryCost_gmCompactSlabProg_le _ _ _ _ _ _ _) _).trans (by decide)
+  simp only [gmPopSlabProg, gmPopSlabGenProg, gmUnlinkTopSlabGenProg_mk, gmCompactSlabGenProg_mk,
+    ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_gmUnlinkTopSlabProg]
+  grind [memoryCost_gmCompactSlabProg_le]
 
 /-- Pure slab-compaction bounds after unlinking bucket `b`'s top slab from a `SlabBijection`. -/
 theorem gmUnlinkTopSlab_compactBounds {n_max b : ℕ} {gm : ℕ → ℕ}
@@ -1044,35 +880,19 @@ theorem gmUnlinkTopSlab_compactBounds {n_max b : ℕ} {gm : ℕ → ℕ}
       (0 < s_last → bel_last < maxFullSlabs n_max) ∧
       (s_last + 1 < q_last → abv_last < maxFullSlabs n_max) ∧
       0 < bucketBits n_max) := by
-  intro p_del gm'
-  rcases gmUnlinkTopSlab_fields gm hb with ⟨hu0, _, _, huQ, _, huGe, _⟩
-  have hdir_le : gmSlabDirBase n_max ≤ gmSlabMetaBase n_max := by wram_omega
-  obtain ⟨hB, hS, hBel, hAbv⟩ := gmSlabMeta_ge n_max (gm 0 - 1)
-  have hp_del_lt : p_del < gm 0 := hslab.top_lt hb hq_pos
-  dsimp only [gm']
-  rw [hu0]
+  rcases gmUnlinkTopSlab_fields gm hb with ⟨hu0, -, -, huQ, -, huGe, -⟩
+  have hp_del_lt := hslab.top_lt hb hq_pos
+  simp (disch := wram_omega) only [hu0, huGe]
   refine ⟨by omega, hslab.nslabs_le, hp_del_lt, fun _ => ?_⟩
-  rw [huGe _ (hdir_le.trans hB), huGe _ (hdir_le.trans hS),
-    huGe _ (hdir_le.trans hBel), huGe _ (hdir_le.trans hAbv)]
   obtain ⟨hb_last, hs_last, hptr_last⟩ := hslab.owner_valid (gm 0 - 1) (by omega)
-  have hq_last_le : gm (gmQIdx (gm (gmSlabOwnerBIdx n_max (gm 0 - 1)))) ≤ gm 0 :=
-    q_le_nslabs_of_slabBijection hslab hb_last
-  have hmax_le : maxFullSlabs n_max ≤ n_max := maxFullSlabs_le n_max
-  refine ⟨lt_of_lt_of_le hp_del_lt hslab.nslabs_le,
-    lt_of_lt_of_le (by omega : gm 0 - 1 < gm 0) hslab.nslabs_le,
-    hb_last, by have := hslab.nslabs_le; omega, ?_, ?_, hb_pos⟩
-  · intro hs_pos
-    rw [← hptr_last, hslab.below_eq _ hb_last _ hs_last hs_pos]
-    exact hslab.ptr_lt_maxFullSlabs hb_last (by omega)
-  · intro hs_lt_q
-    rw [huQ _ hb_last] at hs_lt_q
-    have hs1_lt : gm (gmSlabOwnerSIdx n_max (gm 0 - 1)) + 1 <
-        gm (gmQIdx (gm (gmSlabOwnerBIdx n_max (gm 0 - 1)))) := by
-      split_ifs at hs_lt_q with hbeq
-      · rw [hbeq]; omega
-      · exact hs_lt_q
-    rw [← hptr_last, hslab.above_eq _ hb_last _ hs_last hs1_lt]
-    exact hslab.ptr_lt_maxFullSlabs hb_last hs1_lt
+  refine ⟨hp_del_lt.trans_le hslab.nslabs_le,
+    (Nat.sub_lt (by omega) Nat.zero_lt_one).trans_le hslab.nslabs_le, hb_last,
+    by wram_omega [q_le_nslabs_of_slabBijection hslab hb_last, maxFullSlabs_le n_max,
+      hslab.nslabs_le],
+    fun hs_pos => (hptr_last ▸ hslab.below_eq _ hb_last _ hs_last hs_pos) ▸
+      hslab.ptr_lt_maxFullSlabs hb_last (by omega),
+    fun hs_lt_q => (hptr_last ▸ hslab.above_eq _ hb_last _ hs_last (by grind)) ▸
+      hslab.ptr_lt_maxFullSlabs hb_last (by grind), hb_pos⟩
 
 theorem gmCompactSlabInv_of_slabBijection {U V w₀ n_max h_space base b : ℕ}
     (hw : 0 < w₀) (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max)
@@ -1086,10 +906,8 @@ theorem gmCompactSlabInv_of_slabBijection {U V w₀ n_max h_space base b : ℕ}
       ((Memory.spec 0).clientState s (gmUnlinkTopSlabProg U V w₀ n_max h_space (base, b))) := by
   obtain ⟨hres, _, _, _, _, _, hgm⟩ :=
     gmUnlinkTopSlabProg_effect (U := U) (V := V) (h_space := h_space) hw hb_pos hb s hslab hq_pos
-  unfold GmCompactSlabInv GmMovedSlabInv
-  dsimp only
-  rw [hres, hgm]
-  exact gmUnlinkTopSlab_compactBounds hb_pos hb hslab hq_pos
+  simpa only [GmCompactSlabInv, GmMovedSlabInv, hres, hgm] using
+    gmUnlinkTopSlab_compactBounds hb_pos hb hslab hq_pos
 
 theorem gmCompactSlabPre_of_gmPopSlabPre {U V w₀ n_max h_space w base b : ℕ} {s : Memory.State}
     (hw : 0 < w₀)
@@ -1123,17 +941,14 @@ theorem gmPopSlabProg_effect {U V w n_max h_space base b : ℕ}
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem =
       gmPopSlab n_max (gmAt base U V w n_max h_space s.mem) b := by
-  intro s'
   obtain ⟨hres, hf1, hout1, -, -, -, hg1⟩ :=
     gmUnlinkTopSlabProg_effect (U := U) (V := V) (h_space := h_space) hw hb_pos hb s hslab hq_pos
   obtain ⟨hf2, hout2, -, -, -, hg2⟩ := gmCompactSlabProg_effect hw hb_pos _
     (gmCompactSlabInv_of_slabBijection hw hb_pos hb s hslab hq_pos)
-  simp only [s', gmPopSlabProg, gmPopSlabGenProg, gmUnlinkTopSlabGenProg_mk,
-    gmCompactSlabGenProg_mk]
-  rw [StateTransitionSpec.clientState_bind]
-  refine GmFrame.effect hw ((GmFrame.mk hf1 hout1).trans ⟨hf2, hout2⟩) ?_
-  rw [hg2, hg1, hres]
-  rfl
+  simp only [gmPopSlabProg, gmPopSlabGenProg, gmUnlinkTopSlabGenProg_mk, gmCompactSlabGenProg_mk,
+    StateTransitionSpec.clientState_bind]
+  exact GmFrame.effect hw ((GmFrame.mk hf1 hout1).trans ⟨hf2, hout2⟩)
+    (by rw [hg2, hg1, hres, gmPopSlab])
 
 theorem realizes_gmPopSlabGen :
     Realizes .exact gmPopSlabGenProg
@@ -1143,7 +958,6 @@ theorem realizes_gmPopSlabGen :
   unfold gmPopSlabGenProg
   realizeDictWith [gmPopSlabGenPre_mk, gmCompactSlabGenPre_mk, gmUnlinkTopSlabGenProg_mk]
     using [realizes_gmUnlinkTopSlabGen, realizes_gmCompactSlabGen]
-  · exact h
-  · exact gmCompactSlabPre_of_gmPopSlabPre hw h
+  exacts [h, gmCompactSlabPre_of_gmPopSlabPre hw h]
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

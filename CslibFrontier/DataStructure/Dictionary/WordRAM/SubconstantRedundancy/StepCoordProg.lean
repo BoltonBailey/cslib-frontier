@@ -17,7 +17,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -119,12 +118,10 @@ private theorem routerRound_seedBitOff_fits {w rOff zVal : ℕ} {rt : RouterEval
     {s : Memory.State} (hr_pre : RouterRoundPre w (setRouterBitOff rt rOff, zVal) s) :
     Fits w rOff := by
   dsimp only [RouterRoundPre] at hr_pre
-  by_cases h1 : rt.usesDoubleTab = 1
-  · rw [ite_eq_left h1] at hr_pre
-    obtain ⟨_, _, _, _, _, hfit_end, _, _⟩ := hr_pre
+  split_ifs at hr_pre
+  · obtain ⟨_, _, _, _, _, hfit_end, _, _⟩ := hr_pre
     fits [setRouterBitOff]
-  · rw [ite_eq_right h1] at hr_pre
-    obtain ⟨_, _, hvp, _⟩ := hr_pre
+  · obtain ⟨_, _, hvp, _⟩ := hr_pre
     fits [hvp.fits_totalBits, hvp.seed_end_le, setRouterBitOff]
 
 /-- Forward edge `m → m + 1` coordinate step `⟨u_m, id_m, q_m⟩ ↦ ⟨u_next, id_next, q_next⟩`. -/
@@ -218,25 +215,12 @@ theorem stepCoordFwdGenProg_framedTriple {w totalBitsR t_stepR U_R totalBitsI t_
       fun r t =>
         r = ⟨u_next, id_next, q_next⟩ ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
   subst hf_r
-  have hcomp := routerThenId_framedTriple
-    (zR := (⟨c.id >>> sp.branchBitsM, hxR_lt⟩ : Fin U_R))
-    (zI := ⟨(c.id >>> sp.branchBitsM) >>> sp.childIdTemplate.sOut, hprimR_lt⟩)
-    (xL' := (c.id >>> sp.branchBitsM) &&& (2 ^ sp.childIdTemplate.sOut - 1))
-    (fun r0 r1 => (⟨(c.node <<< sp.branchBitsM) + ((c.id &&& (2 ^ sp.branchBitsM - 1)) ^^^ r0),
-      r1.1, (c.quot <<< sp.remBitsM) + ((c.id >>> sp.branchBitsM) >>> sp.childIdTemplate.sOut)⟩ :
-        LevelCoordWord))
-    hr hxR_fit hxR_deg hvpI htabI hprimR_fit hprimR_deg hfit_degI hwf₀ hdisj_stream hdisj_clmul
-    (fun r0 => idCompressorGenProg
-      ({ sp.childIdTemplate with
-          seedBitOff := sp.childBaseBitOff +
-            ((c.node <<< sp.branchBitsM) + ((c.id &&& (2 ^ sp.branchBitsM - 1)) ^^^ r0)) *
-              sp.childNodeSeedBits },
-        ((c.id >>> sp.branchBitsM) &&& (2 ^ sp.childIdTemplate.sOut - 1),
-          (c.id >>> sp.branchBitsM) >>> sp.childIdTemplate.sOut)))
-    (fun r0 hf => by
-      dsimp only
-      rw [hf])
-  simpa only [stepCoordFwdGenProg, Nat.shiftLeft_eq, one_mul] using hcomp
+  dsimp only [stepCoordFwdGenProg]
+  simp only [Nat.one_shiftLeft]
+  exact routerThenId_framedTriple (zR := (⟨c.id >>> sp.branchBitsM, hxR_lt⟩ : Fin U_R))
+    (zI := ⟨(c.id >>> sp.branchBitsM) >>> sp.childIdTemplate.sOut, hprimR_lt⟩) _ hr hxR_fit hxR_deg
+    hvpI htabI hprimR_fit hprimR_deg hfit_degI hwf₀ hdisj_stream hdisj_clmul _ fun _ hf => by
+      rw [hf]
 
 /-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `stepCoordFwdGenProg`. -/
 theorem realizes_stepCoordFwdGen :
@@ -244,42 +228,18 @@ theorem realizes_stepCoordFwdGen :
       (WordEncoding.encode (α := StepCoordParams × LevelCoordWord))
       (WordEncoding.encode (α := LevelCoordWord))
       StepCoordFwdPre (fun _ _ => 0) := by
-  realize [realizes_routerRoundGen, realizes_idCompressorGen]
-  all_goals (
-    rcases d with ⟨sp, c⟩
+  realize [realizes_routerRoundGen, realizes_idCompressorGen] cases ⟨sp, c⟩
+  all_goals
     obtain ⟨hbm_lt, hqn_fit, hr_pre, hcont⟩ := h
-    have hid_pre := hcont _ rfl
-    have hid_pre' := hid_pre
-    obtain ⟨hun_fit, totalBitsI, t_stepI, hvpI, _⟩ := hid_pre'
-    have hpow_bm : Fits w (2 ^ sp.branchBitsM) := Nat.pow_lt_pow_right Nat.one_lt_two hbm_lt
-    have hpow_is : Fits w (2 ^ sp.childIdTemplate.sOut) :=
-      Nat.pow_lt_pow_right Nat.one_lt_two hvpI.sOut_lt_w
-    have hrOff :
-        Fits w (sp.parentBaseBitOff + c.node * sp.parentNodeSeedBits + sp.parentIdSeedBits) :=
-      routerRound_seedBitOff_fits hr_pre
-    have hcoff_fit :
-        Fits w (sp.childBaseBitOff +
-          ((c.node <<< sp.branchBitsM) + ((c.id &&& (2 ^ sp.branchBitsM - 1)) ^^^
-            (Memory.spec 0).clientResult s (routerRoundGenProg
-              (setRouterBitOff sp.routerTemplate
-                (sp.parentBaseBitOff + c.node * sp.parentNodeSeedBits + sp.parentIdSeedBits),
-                c.id >>> sp.branchBitsM)))) * sp.childNodeSeedBits) :=
-      hvpI.fits_totalBits.of_le (by
-        have := hvpI.seed_end_le
-        dsimp only at this
-        omega)
-    dsimp only at *
-    simp only [Nat.shiftLeft_eq, one_mul] at *)
+    obtain ⟨hun_fit, hid_pre⟩ := hcont _ rfl
+    have ⟨_, _, hvpI, _⟩ := hid_pre
+    have hseed := hvpI.seed_end_le
+    dsimp only at hseed hun_fit hqn_fit ⊢
+    simp only [Nat.one_shiftLeft] at *
   all_goals first
-    | exact hpow_bm
-    | exact hpow_is
-    | exact Nat.one_le_two_pow
-    | exact hrOff
-    | exact hr_pre
-    | exact hun_fit
-    | exact hcoff_fit
-    | exact hid_pre.2
-    | exact hqn_fit
+    | exact hid_pre
+    | wram_omega [hbm_lt, hvpI.sOut_lt_w, hvpI.fits_totalBits, hseed,
+        routerRound_seedBitOff_fits hr_pre, hun_fit, hqn_fit]
 
 /-- Inverse edge `m + 1 → m` coordinate step `⟨u_next, id_next, q_next⟩ ↦ ⟨u_m, id_m, q_m⟩`. -/
 def stepCoordInvGenProg : StepCoordParams × LevelCoordWord → Memory.Prog LevelCoordWord
@@ -373,23 +333,19 @@ theorem stepCoordInvGenProg_framedTriple {w totalBitsI t_stepI U_I totalBitsR t_
       fun r t => r = ⟨u_m, id_m, c.quot >>> sp.remBitsM⟩ ∧
         t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
   subst hprimL
-  let u_m := c.node >>> sp.branchBitsM
-  let rp := setRouterBitOff sp.routerTemplate
-    (sp.parentBaseBitOff + u_m * sp.parentNodeSeedBits + sp.parentIdSeedBits)
-  have hcomp := idThenRouter_framedTriple
+  dsimp only [stepCoordInvGenProg]
+  simp only [Nat.one_shiftLeft]
+  exact idThenRouter_framedTriple
     (tp_id := { sp.childIdTemplate with
       seedBitOff := sp.childBaseBitOff + c.node * sp.childNodeSeedBits })
-    (xL' := c.id) (zI := ⟨c.quot &&& (2 ^ sp.remBitsM - 1), hrem_lt⟩)
-    (rp := rp) (zR := ⟨_, hxR_lt⟩)
-    (fun pL f_r => (⟨u_m, ((c.node &&& (2 ^ sp.branchBitsM - 1)) ^^^ f_r) +
-      ((pL + ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut)) <<<
-        sp.branchBitsM),
+    (xL' := c.id) (zI := ⟨c.quot &&& (2 ^ sp.remBitsM - 1), hrem_lt⟩) (zR := ⟨_, hxR_lt⟩)
+    (fun pL f_r => (⟨c.node >>> sp.branchBitsM, ((c.node &&& (2 ^ sp.branchBitsM - 1)) ^^^ f_r) +
+      ((pL + ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut)) <<< sp.branchBitsM),
       c.quot >>> sp.remBitsM⟩ : LevelCoordWord))
     hvpI htabI hrem_fit hrem_deg hfit_degI hwf₀ hr hxR_fit hxR_deg hdisj_stream hdisj_clmul
-    (fun r => routerRoundGenProg
-      (rp, r.1 + ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut)))
-    (fun pL hpL => by rw [hpL])
-  simpa only [stepCoordInvGenProg, Nat.shiftLeft_eq, one_mul] using hcomp
+    (fun r => routerRoundGenProg (_, r.1 + ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<<
+      sp.childIdTemplate.sOut)))
+    fun _ hpL => by rw [hpL]
 
 /-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `stepCoordInvGenProg`. -/
 theorem realizes_stepCoordInvGen :
@@ -397,55 +353,20 @@ theorem realizes_stepCoordInvGen :
       (WordEncoding.encode (α := StepCoordParams × LevelCoordWord))
       (WordEncoding.encode (α := LevelCoordWord))
       StepCoordInvPre (fun _ _ => 0) := by
-  realize [realizes_idCompressorGen, realizes_routerRoundGen]
-  all_goals (
-    rcases d with ⟨sp, c⟩
+  realize [realizes_idCompressorGen, realizes_routerRoundGen] cases ⟨sp, c⟩
+  all_goals
     obtain ⟨hbm_lt, hrm_lt, hid_pre, hcont⟩ := h
-    have hid_pre' := hid_pre
-    obtain ⟨totalBitsI, t_stepI, hvpI, _⟩ := hid_pre'
+    have ⟨_, _, hvpI, _⟩ := hid_pre
+    have hseed := hvpI.seed_end_le
     obtain ⟨hr_pre, hidm_fit⟩ := hcont _ rfl
-    have hpow_rm : Fits w (2 ^ sp.remBitsM) := Nat.pow_lt_pow_right Nat.one_lt_two hrm_lt
-    have hpow_bm : Fits w (2 ^ sp.branchBitsM) := Nat.pow_lt_pow_right Nat.one_lt_two hbm_lt
-    have hcoff_fit : Fits w (sp.childBaseBitOff + c.node * sp.childNodeSeedBits) :=
-      hvpI.fits_totalBits.of_le (by
-        have := hvpI.seed_end_le
-        dsimp only at this
-        omega)
-    have hrOff :
-        Fits w (sp.parentBaseBitOff + (c.node >>> sp.branchBitsM) * sp.parentNodeSeedBits +
-          sp.parentIdSeedBits) :=
-      routerRound_seedBitOff_fits hr_pre
-    have hxR_le : ((Memory.spec 0).clientResult s
-        (idCompressorGenProg ({ sp.childIdTemplate with
-          seedBitOff := sp.childBaseBitOff + c.node * sp.childNodeSeedBits },
-          (c.id, c.quot &&& (2 ^ sp.remBitsM - 1))))).1 +
-        ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut) ≤
-        (((Memory.spec 0).clientResult s
-          (idCompressorGenProg ({ sp.childIdTemplate with
-            seedBitOff := sp.childBaseBitOff + c.node * sp.childNodeSeedBits },
-            (c.id, c.quot &&& (2 ^ sp.remBitsM - 1))))).1 +
-          ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut)) <<<
-          sp.branchBitsM := by
-      rw [Nat.shiftLeft_eq _ sp.branchBitsM]
-      exact Nat.le_mul_of_pos_right _ (Nat.two_pow_pos sp.branchBitsM)
-    have hxR_fit : Fits w (((Memory.spec 0).clientResult s
-        (idCompressorGenProg ({ sp.childIdTemplate with
-          seedBitOff := sp.childBaseBitOff + c.node * sp.childNodeSeedBits },
-          (c.id, c.quot &&& (2 ^ sp.remBitsM - 1))))).1 +
-        ((c.quot &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut)) :=
-      hidm_fit.of_le (hxR_le.trans (Nat.le_add_left _ _))
-    dsimp only at *
-    simp only [Nat.shiftLeft_eq, one_mul] at *)
+    dsimp only at hseed ⊢
+    simp only [Nat.one_shiftLeft] at *
   all_goals first
-    | exact hpow_rm
-    | exact hpow_bm
-    | exact Nat.one_le_two_pow
-    | exact hcoff_fit
-    | exact hid_pre
-    | exact hxR_fit
-    | exact hrOff
-    | exact hr_pre
-    | exact hidm_fit
+    | assumption
+    | wram_omega [hbm_lt, hrm_lt, hvpI.fits_totalBits, hseed,
+        routerRound_seedBitOff_fits hr_pre, hidm_fit]
+    | exact hidm_fit.of_le (le_trans ((Nat.shiftLeft_eq _ sp.branchBitsM).symm ▸
+        Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)) (Nat.le_add_left _ _))
 
 /-! ## Section 2: Forward-then-inverse round-trip correctness -/
 
@@ -553,58 +474,36 @@ theorem stepCoord_roundtrip_framedTriple
         (trinomialEvalCost tp_id.halfLimbs tp_id.kDeg + routerRoundCost rp))
       (routerScratchSet w rp ∪ triScratchSet w tp_id)
       fun r t => r = c ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
-  have hF := stepCoordFwdGenProg_framedTriple (sp := sp) (c := c) (hxR_lt := hxR_lt)
+  refine (stepCoordFwdGenProg_framedTriple (sp := sp) (c := c) (hxR_lt := hxR_lt)
     hr hxR_fit hxR_deg f_r hf_r hvpI htabI hprimR_lt hprimR_fit hprimR_deg hfit_degI
-    hwf₀ hdisj_stream hdisj_clmul
-  refine hF.call subset_rfl fun c₁ t₁ ⟨hc₁, hfr₁, hwf₁⟩ hmod₁ => ?_
+    hwf₀ hdisj_stream hdisj_clmul).call subset_rfl fun _ t₁ ⟨hc₁, hfr₁, hwf₁⟩ hmod₁ => ?_
   rw [hc₁]
-  set xR := c.id >>> sp.branchBitsM
-  set primR := xR >>> sp.childIdTemplate.sOut
-  set u_next := (c.node <<< sp.branchBitsM) + ((c.id &&& (2 ^ sp.branchBitsM - 1)) ^^^ f_r)
-  set rOff := sp.parentBaseBitOff + c.node * sp.parentNodeSeedBits + sp.parentIdSeedBits
-  set rp := setRouterBitOff sp.routerTemplate rOff
-  let tp_id : TrinomialEvalParams :=
-    { sp.childIdTemplate with seedBitOff := sp.childBaseBitOff + u_next * sp.childNodeSeedBits }
   obtain ⟨hθI, htab₁, hr₁', hdisj_sR⟩ := routerId_roundtrip_transport hr hvpI htabI hmod₁
     hdisj_stream hdisj_clmul hdisj_rstream hdisj_rclmul
-  obtain ⟨hu_mod, hu_div⟩ := pack_unpack_roundtrip (q := c.node) (stepCoord_xor_lt hf_lt)
+  obtain ⟨hu_mod, hu_div⟩ :=
+    pack_unpack_roundtrip (q := c.node) (stepCoord_xor_lt (a := c.id) hf_lt)
   obtain ⟨hq_mod, hq_div⟩ := pack_unpack_roundtrip (q := c.quot) hprimR_rem
-  have hxR_rec := Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft xR sp.childIdTemplate.sOut
-  have hc_rec := Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft c.id sp.branchBitsM
-  set f_id := (trinomialPolyHash t_stepI tp_id.kDeg U_I tp_id.sOut
-    (extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs
-      tp_id.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem) ⟨primR, hprimR_lt⟩).val
-  have hu_off : sp.parentBaseBitOff + (u_next >>> sp.branchBitsM) * sp.parentNodeSeedBits +
-      sp.parentIdSeedBits = rOff := by
-    dsimp only [u_next, rOff]
-    rw [hu_div]
-  have hxR_eq : (xR &&& (2 ^ sp.childIdTemplate.sOut - 1)) +
-      (((c.quot <<< sp.remBitsM) + primR) &&& (2 ^ sp.remBitsM - 1)) <<<
-        sp.childIdTemplate.sOut = xR := by
-    dsimp only [primR]
-    rw [hq_mod, hxR_rec]
-  have hInv := stepCoordInvGenProg_framedTriple (U_R := U_R) (sp := sp)
-    (c := ⟨u_next, (xR &&& (2 ^ sp.childIdTemplate.sOut - 1)) ^^^ f_id,
-      (c.quot <<< sp.remBitsM) + primR⟩)
-    (hrem_lt := hq_mod.symm ▸ hprimR_lt) (hvpI := hvpI.with_frontier hfr₁.symm.le)
-    (htabI := htab₁) (hq_mod.symm ▸ hprimR_fit) (hq_mod.symm ▸ hprimR_deg) hfit_degI
-    (xR &&& (2 ^ sp.childIdTemplate.sOut - 1))
+  have hxR_eq := hq_mod.symm ▸ Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft
+    (c.id >>> sp.branchBitsM) sp.childIdTemplate.sOut
+  refine ((stepCoordInvGenProg_framedTriple (U_R := U_R) (sp := sp)
+    (hrem_lt := hq_mod.symm ▸ hprimR_lt) (hvpI := hvpI.with_frontier hfr₁.symm.le) (htabI := htab₁)
+    (hq_mod.symm ▸ hprimR_fit) (hq_mod.symm ▸ hprimR_deg) hfit_degI
+    ((c.id >>> sp.branchBitsM) &&& (2 ^ sp.childIdTemplate.sOut - 1))
     (by
       dsimp only
-      rw [hθI, show (⟨_, hq_mod.symm ▸ hprimR_lt⟩ : Fin U_I) = ⟨primR, hprimR_lt⟩ from
-          Fin.ext hq_mod,
+      rw [hθI, show (⟨_, hq_mod.symm ▸ hprimR_lt⟩ : Fin U_I) = ⟨_, hprimR_lt⟩ from Fin.ext hq_mod,
         Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
-    (hxR_eq.symm ▸ hxR_lt) (by simpa only [hu_off] using hr₁')
+    (hxR_eq.symm ▸ hxR_lt) (by simpa only [hu_div] using hr₁')
     (fun h0 => hxR_eq.symm ▸ hxR_fit h0) (fun h0 => hxR_eq.symm ▸ hxR_deg h0)
-    hdisj_rstream hdisj_rclmul hwf₁
-  refine (hInv.frame_mono (by simpa only [hu_off] using (Set.union_comm _ _).subset)).mono
+    hdisj_rstream hdisj_rclmul hwf₁).frame_mono
+      (by simpa only [hu_div] using (Set.union_comm _ _).subset)).mono
     le_rfl fun r t ⟨hr_res, hfr, hwf⟩ => ⟨hr_res ▸ ?_, hfr.trans hfr₁, hwf⟩
-  have hf0_eq := hr.eval_eq_of_modifies (hr.w_pos hwf₀) hmod₁ hdisj_sR ⟨xR, hxR_lt⟩
   dsimp only
-  rw [setRouterBitOff_eval_congr sp.routerTemplate (z₂ := ⟨xR, hxR_lt⟩) hu_off
-      (by simpa only [hq_mod] using hxR_rec) hr.deg_eq,
-    hf0_eq, ← hf_r, hu_div, hq_div, hu_mod, hq_mod, hxR_rec, Nat.xor_assoc, Nat.xor_self,
-    Nat.xor_zero, hc_rec]
+  rw [setRouterBitOff_eval_congr sp.routerTemplate (z₂ := ⟨_, hxR_lt⟩) (by rw [hu_div]) hxR_eq
+      hr.deg_eq,
+    hr.eval_eq_of_modifies (hr.w_pos hwf₀) hmod₁ hdisj_sR ⟨_, hxR_lt⟩, ← hf_r, hu_div, hq_div,
+    hu_mod, hxR_eq, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero,
+    Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft]
 
 /-! ## Section 3: Refinement of `TreeRouting.lean` coordinate equivalences -/
 
@@ -614,10 +513,10 @@ theorem stepCoord_xR_lt {P : TreeSchedule} {m : ℕ} (h1 : 1 ≤ m) (hm : m < P.
     (id_m : Fin (2 ^ P.idBits m)) :
     id_m.val >>> P.branchBits m < P.routerRightUniv m := by
   have hstep := P.idBits_step_le m h1 hm
-  dsimp only [TreeSchedule.routerRightUniv]
-  rw [ite_eq_right (by omega), Nat.shiftRight_eq_div_pow]
-  refine Nat.div_lt_of_lt_mul (id_m.isLt.trans_eq ?_)
-  rw [← Nat.pow_add, Nat.add_sub_cancel' (by omega)]
+  simp only [TreeSchedule.routerRightUniv, ite_eq_right (by omega : m ≠ 0),
+    Nat.shiftRight_eq_div_pow]
+  exact Nat.div_lt_of_lt_mul
+    (id_m.isLt.trans_eq (by rw [← Nat.pow_add, Nat.add_sub_cancel' (by omega)]))
 
 /-- Bitwise shift bound: the quotient remainder bits of `id_m` fit in
 `P.idCompRightUniv (m + 1)`. -/
@@ -626,12 +525,10 @@ theorem stepCoord_primR_lt {P : TreeSchedule} {m : ℕ} (h1 : 1 ≤ m) (hm : m <
     (id_m.val >>> P.branchBits m) >>> P.idBits (m + 1) < P.idCompRightUniv (m + 1) := by
   have hstep := P.idBits_step_le m h1 hm
   have hxR := stepCoord_xR_lt h1 hm id_m
-  dsimp only [TreeSchedule.idCompRightUniv, TreeSchedule.remBits]
-  rw [ite_eq_right (by omega), Nat.shiftRight_eq_div_pow]
-  refine Nat.div_lt_of_lt_mul (hxR.trans_eq ?_)
-  dsimp only [TreeSchedule.routerRightUniv]
-  rw [ite_eq_right (by omega), ← Nat.pow_add, show m + 1 - 1 = m from by omega,
-    Nat.add_sub_cancel' (by omega)]
+  simp only [TreeSchedule.idCompRightUniv, TreeSchedule.remBits, TreeSchedule.routerRightUniv,
+    ite_eq_right (by omega : ¬m + 1 ≤ 1), ite_eq_right (by omega : m ≠ 0),
+    Nat.shiftRight_eq_div_pow, show m + 1 - 1 = m from by omega] at hxR ⊢
+  exact Nat.div_lt_of_lt_mul (hxR.trans_eq (by rw [← Nat.pow_add, Nat.add_sub_cancel' (by omega)]))
 
 /-- Coordinate-wise decomposition of `TreeSchedule.SeedAssignment.stepCoordEquiv` into
 `P.routerRound`, `FeistelPerm.idCompressorRound`, and
@@ -654,11 +551,7 @@ theorem stepCoordEquiv_coords {P : TreeSchedule} (seeds : P.SeedAssignment) {m :
       c'.quot = TreeSchedule.SeedAssignment.quotMergeEquiv h1 (c.quot, rem_m) := by
   intro c' xR_val primR_val rSeed idSeed
   have hstep := P.idBits_step_le m h1 hm
-  have hsL : P.branchBits m ≤ P.idBits m := by omega
-  have hRight : 2 ^ (P.idBits m - P.branchBits m) = P.routerRightUniv m := by
-    dsimp only [TreeSchedule.routerRightUniv]
-    rw [ite_eq_right (by omega)]
-  rcases (⟨m - 1, by omega⟩ : ∃ k, m = k + 1) with ⟨k, rfl⟩
+  rcases Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0) with ⟨k, rfl⟩
   rcases hpNext : seeds.routeIdToPrimEquiv h1 hm (c.node, c.id) with ⟨pn_u, pn_L, pn_R⟩
   rcases hps : seeds.primSuccToIdRemEquiv h1 hm ⟨pn_u, pn_L, pn_R⟩ with ⟨u_next, id_next, rem_m⟩
   obtain ⟨hap1, hap2, hap3⟩ := hps ▸ seeds.primSuccToIdRemEquiv_apply h1 hm ⟨pn_u, pn_L, pn_R⟩
@@ -667,29 +560,23 @@ theorem stepCoordEquiv_coords {P : TreeSchedule} (seeds : P.SeedAssignment) {m :
     simpa only [c', hpNext, hps] using
       TreeSchedule.SeedAssignment.stepCoordEquiv_apply seeds h1 hm c
   have hcn : c'.node = u_next := congrArg TreeSchedule.LevelCoord.node hstep_app
-  have hu : c'.node.val = (c.node.val <<< P.branchBits (k + 1)) +
-      ((c.id.val &&& (2 ^ P.branchBits (k + 1) - 1)) ^^^
-        (P.routerRound (k + 1) rSeed ⟨xR_val, stepCoord_xR_lt h1 hm c.id⟩).val) := by
-    have hfst := hpNext ▸ seeds.routeIdToPrimEquiv_fst h1 hm hsL hRight (c.node, c.id)
+  have hsplit := hpNext ▸ seeds.routeIdToPrimEquiv_snd h1 hm (c.node, c.id)
+  refine ⟨?_, ?_, rem_m, hap3.trans hsplit.2, congrArg TreeSchedule.LevelCoord.quot hstep_app⟩
+  · have hfst := hpNext ▸ seeds.routeIdToPrimEquiv_fst h1 hm (by omega)
+      (by simp only [TreeSchedule.routerRightUniv, ite_eq_right (by omega : k + 1 ≠ 0)])
+      (c.node, c.id)
     rw [hcn, hap1, hfst, P.val_childNodeEquiv, FeistelPerm.val_feistelHead]
     congr 2
     · simp only [FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply, Fin.val_cast,
         FeistelPerm.val_mixedDomainEquiv_fst, FeistelQuotient.keyLow,
         Nat.and_two_pow_sub_one_eq_mod]
-    · congr 2
-      ext
-      simp only [xR_val, FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply,
-        Fin.val_cast, FeistelPerm.val_mixedDomainEquiv_snd, FeistelQuotient.keyQuotient,
-        Nat.shiftRight_eq_div_pow]
-  have hsplit := hpNext ▸ seeds.routeIdToPrimEquiv_snd h1 hm (c.node, c.id)
-  have hid : c'.id.val = (xR_val &&& (2 ^ P.idBits (k + 2) - 1)) ^^^
-      (FeistelPerm.idCompressorRound (P.idBits (k + 2)) (P.idCompRightUniv (k + 2))
-        idSeed ⟨primR_val, stepCoord_primR_lt h1 hm c.id⟩).val := by
-    rw [congrArg TreeSchedule.LevelCoord.id hstep_app, hap2,
-      FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair, FeistelPerm.val_feistelHead,
-      ← hap1, ← hcn, show pn_L.val = xR_val &&& (2 ^ P.idBits (k + 2) - 1) from hsplit.1,
+    · exact congrArg (fun x => (P.routerRound (k + 1) rSeed x).val) (Fin.ext (by
+        simp only [xR_val, FeistelPerm.bitDomainEquiv, Equiv.trans_apply, finCongr_apply,
+          Fin.val_cast, FeistelPerm.val_mixedDomainEquiv_snd, FeistelQuotient.keyQuotient,
+          Nat.shiftRight_eq_div_pow]))
+  · rw [congrArg TreeSchedule.LevelCoord.id hstep_app, hap2, FeistelPerm.idCompressorPerm_apply,
+      FeistelPerm.feistelPair, FeistelPerm.val_feistelHead, ← hap1, ← hcn, hsplit.1,
       show pn_R = ⟨primR_val, stepCoord_primR_lt h1 hm c.id⟩ from Fin.ext hsplit.2]
-  exact ⟨hu, hid, rem_m, hap3.trans hsplit.2, congrArg TreeSchedule.LevelCoord.quot hstep_app⟩
 
 private theorem stepCoord_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignment) {m : ℕ}
     (h1 : 1 ≤ m) (hm : m < P.depth) {streamBase baseM bitsM baseS bitsS n_clmul w : ℕ}
@@ -714,13 +601,9 @@ private theorem stepCoord_fwd_coords {P : TreeSchedule} (seeds : P.SeedAssignmen
     c'.quot.val = (c.quot.val <<< P.remBits m) + primR_val := by
   intro c' xR_val primR_val rSeed idSeed
   obtain ⟨hu, hid, rem_m, hrem, hq_eq⟩ := stepCoordEquiv_coords seeds h1 hm c
-  have hr_seed : P.routerSeedOfNodeSeed hm (seeds.seed m hm.le c.node) = rSeed := by
-    rw [hm_seed, routerSeedOfNodeSeed_extractNodeSeed P (by omega) hm]
-  have hm1' : P.idSeedOfNodeSeed (seeds.seed (m + 1) hm c'.node) = idSeed := by
-    rw [hm1_seed, idSeedOfNodeSeed_extractNodeSeed P]
-  have hq : c'.quot.val = (c.quot.val <<< P.remBits m) + primR_val := by
-    rw [hq_eq, TreeSchedule.SeedAssignment.val_quotMergeEquiv, hrem]
-  exact ⟨hr_seed ▸ hu, hm1' ▸ hid, hq⟩
+  rw [hm_seed, routerSeedOfNodeSeed_extractNodeSeed P (by omega) hm] at hu
+  rw [hm1_seed, idSeedOfNodeSeed_extractNodeSeed P] at hid
+  exact ⟨hu, hid, by rw [hq_eq, TreeSchedule.SeedAssignment.val_quotMergeEquiv, hrem]⟩
 
 /-- `stepCoordFwdGenProg` refines `TreeSchedule.SeedAssignment.stepCoordEquiv` on seeds extracted
 via `extractNodeSeed`. -/
@@ -767,56 +650,27 @@ theorem stepCoordFwdGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
       (routerScratchSet w rp ∪ triScratchSet w tp_id)
       fun r t => r = ⟨c'.node.val, c'.id.val, c'.quot.val⟩ ∧
         t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
+  rcases sp with ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _, _, sOutI⟩⟩
+  have his : sOutI = P.idBits (m + 1) := hI_lay.sOut_eq
+  subst hbm hrm hpis his
+  dsimp only at *
   set c' := seeds.stepCoordEquiv h1 hm c
   obtain ⟨hu_eq, hid_eq, hq_eq⟩ := stepCoord_fwd_coords seeds h1 hm c hm_seed hm1_seed
   have hr_val := routerLevelLayout_valid hR_lay
-  have hxR_lt : c.id.val >>> sp.branchBitsM < P.routerRightUniv m :=
-    hbm ▸ stepCoord_xR_lt h1 hm c.id
-  have hprimR_lt : (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) <
-      P.idCompRightUniv (m + 1) := stepCoord_primR_lt h1 hm c.id
-  have hf_r_eq := routerRound_eq_extractRouterSeed (mem := s₀.mem) hR_lay.toRouterLevelAgree
-    hr_val.deg_eq ⟨c.id.val >>> sp.branchBitsM, hxR_lt⟩
-  have hid_comp := idCompressor_eq_extractIdSeed (w := w) (mem := s₀.mem)
-    hI_lay.toTrinomialLevelAgree hI_lay.vp.two_mul_halfLimbs_mul_cEff
-    ⟨(c.id.val >>> P.branchBits m) >>> P.idBits (m + 1), hprimR_lt⟩
-  have hu_eq' : c.node.val <<< sp.branchBitsM +
-      ((c.id.val &&& (2 ^ sp.branchBitsM - 1)) ^^^
-        (P.routerRound m (extractRouterSeed P m streamBase
-          (sp.parentBaseBitOff + c.node.val * sp.parentNodeSeedBits + sp.parentIdSeedBits)
-          n_clmul w s₀.mem) ⟨c.id.val >>> sp.branchBitsM, hxR_lt⟩).val) = c'.node.val := by
-    simp only [hbm, hpis]
-    exact hu_eq.symm
-  have his : sp.childIdTemplate.sOut = P.idBits (m + 1) := hI_lay.sOut_eq
-  have hft := stepCoordFwdGenProg_framedTriple (sp := sp)
-    (c := ⟨c.node.val, c.id.val, c.quot.val⟩) (hxR_lt := hxR_lt)
-    hr_val (fun _ => hxR_fit)
-    (fun _ => hbm.symm ▸ lt_two_pow_trinomialDeg (stepCoord_xR_lt h1 hm c.id))
-    _ hf_r_eq (hu_eq'.symm ▸ hI_lay.vp) hI_lay.tab (hbm ▸ his ▸ hprimR_lt)
-    (hxR_fit.of_le (Nat.shiftRight_le _ _))
-    (lt_two_pow_trinomialDeg (hbm ▸ his ▸ hprimR_lt))
-    (idLevelLayout_fit_deg hI_lay) hwf₀ hdisj_stream hdisj_clmul
-  refine hft.mono le_rfl fun r t ⟨hr, hfr, hwf⟩ => ⟨?_, hfr, hwf⟩
+  have hxR_lt := stepCoord_xR_lt h1 hm c.id
+  have hprimR_lt := stepCoord_primR_lt h1 hm c.id
+  refine (stepCoordFwdGenProg_framedTriple (c := ⟨c.node.val, c.id.val, c.quot.val⟩)
+    (hxR_lt := hxR_lt) hr_val (fun _ => hxR_fit) (fun _ => lt_two_pow_trinomialDeg hxR_lt) _
+    (routerRound_eq_extractRouterSeed (mem := s₀.mem) hR_lay.toRouterLevelAgree hr_val.deg_eq
+      ⟨_, hxR_lt⟩)
+    (hu_eq ▸ hI_lay.vp) hI_lay.tab hprimR_lt (hxR_fit.of_le (Nat.shiftRight_le _ _))
+    (lt_two_pow_trinomialDeg hprimR_lt) (idLevelLayout_fit_deg hI_lay) hwf₀ hdisj_stream
+    hdisj_clmul).mono le_rfl fun r t ⟨hr, hfr, hwf⟩ => ⟨?_, hfr, hwf⟩
   rw [hr, LevelCoordWord.mk.injEq]
-  refine ⟨hu_eq', ?_, ?_⟩
-  · dsimp only
-    dsimp only at hid_comp
-    have hθ := congrArg (fun u => extractTrinomialSeed sp.childIdTemplate.streamBase
-        (sp.childBaseBitOff + u * sp.childNodeSeedBits) sp.childIdTemplate.cEff
-        sp.childIdTemplate.halfLimbs sp.childIdTemplate.kDeg
-        (trinomialStep (P.idCompRightUniv (m + 1)) (P.idBits (m + 1))) w
-        hI_lay.vp.two_mul_halfLimbs_mul_cEff s₀.mem) hu_eq'
-    have hfin : (⟨(c.id.val >>> sp.branchBitsM) >>> sp.childIdTemplate.sOut,
-        hbm ▸ his ▸ hprimR_lt⟩ : Fin (P.idCompRightUniv (m + 1))) =
-        ⟨(c.id.val >>> P.branchBits m) >>> P.idBits (m + 1), hprimR_lt⟩ :=
-      Fin.ext (by
-        dsimp only
-        rw [hbm, his])
-    have htri_eq := congrArg Fin.val (congrArg₂
-      (trinomialPolyHash (trinomialStep (P.idCompRightUniv (m + 1)) (P.idBits (m + 1)))
-        sp.childIdTemplate.kDeg (P.idCompRightUniv (m + 1)) sp.childIdTemplate.sOut) hθ hfin)
-    rw [htri_eq, ← hid_comp, hbm, his, ← hid_eq]
-  · dsimp only
-    rw [hrm, hbm, his, ← hq_eq]
+  refine ⟨hu_eq.symm, ?_, hq_eq.symm⟩
+  dsimp only [c'] at hI_lay ⊢
+  simp only [← hu_eq, hid_eq, idCompressor_eq_extractIdSeed (w := w) (mem := s₀.mem)
+    hI_lay.toTrinomialLevelAgree hI_lay.vp.two_mul_halfLimbs_mul_cEff ⟨_, hprimR_lt⟩]
 
 /-- `stepCoordInvGenProg` refines `(TreeSchedule.SeedAssignment.stepCoordEquiv).symm` on seeds
 extracted via `extractNodeSeed`. -/
@@ -864,6 +718,9 @@ theorem stepCoordInvGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
       (triScratchSet w tp_id ∪ routerScratchSet w rp)
       fun r t => r = ⟨c.node.val, c.id.val, c.quot.val⟩ ∧
         t.frontier = s₀.frontier ∧ Memory.WellFormed w t := by
+  rcases sp with ⟨_, _, _, _, _, _, _, rT, ⟨_, _, _, _, _, _, _, _, _, sOutI⟩⟩
+  have his : sOutI = P.idBits (m + 1) := hI_lay.sOut_eq
+  subst hbm hrm hpis his
   set c := (seeds.stepCoordEquiv h1 hm).symm c'
   have hfwd : seeds.stepCoordEquiv h1 hm c = c' := (seeds.stepCoordEquiv h1 hm).apply_symm_apply c'
   obtain ⟨hu_eq, hid_eq, hq_eq⟩ := stepCoord_fwd_coords seeds h1 hm c hm_seed
@@ -872,55 +729,34 @@ theorem stepCoordInvGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
   have hr_val := routerLevelLayout_valid hR_lay
   have hxR_lt := stepCoord_xR_lt h1 hm c.id
   have hprimR_lt := stepCoord_primR_lt h1 hm c.id
-  have hprimR_rem : (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) < 2 ^ P.remBits m := by
+  obtain ⟨hq_mod, hq_div⟩ := pack_unpack_roundtrip (q := c.quot.val) (by
     simpa only [TreeSchedule.idCompRightUniv, ite_eq_right (by omega : ¬m + 1 ≤ 1),
-      show m + 1 - 1 = m from by omega] using hprimR_lt
-  obtain ⟨hq_mod, hq_div⟩ := pack_unpack_roundtrip (q := c.quot.val) hprimR_rem
+      show m + 1 - 1 = m from by omega] using hprimR_lt)
   obtain ⟨hu_mod, hu_div⟩ := pack_unpack_roundtrip (q := c.node.val) (stepCoord_xor_lt (Fin.isLt _))
-  have hrem_eq : c'.quot.val &&& (2 ^ sp.remBitsM - 1) =
-      (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) := by rw [hq_eq, hrm, hq_mod]
-  have hqc_eq : c'.quot.val >>> sp.remBitsM = c.quot.val := by rw [hq_eq, hrm, hq_div]
-  have hum_eq : c'.node.val >>> sp.branchBitsM = c.node.val := by rw [hu_eq, hbm, hu_div]
-  have his : sp.childIdTemplate.sOut = P.idBits (m + 1) := hI_lay.sOut_eq
-  have hxR_rec : ((c.id.val >>> P.branchBits m) &&& (2 ^ P.idBits (m + 1) - 1)) +
-      ((c'.quot.val &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut) =
-      c.id.val >>> P.branchBits m := by
-    rw [hrem_eq, his]
-    exact Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft _ _
-  have hrem_lt := hrem_eq ▸ hprimR_lt
-  have hft := stepCoordInvGenProg_framedTriple (totalBitsR := totalBitsR) (sp := sp)
-    (c := ⟨c'.node.val, c'.id.val, c'.quot.val⟩) (hrem_lt := hrem_lt)
-    hI_lay.vp hI_lay.tab (hrem_eq ▸ hbm ▸ hxR_fit.of_le (Nat.shiftRight_le _ _))
-    (lt_two_pow_trinomialDeg hrem_lt) (idLevelLayout_fit_deg hI_lay)
-    ((c.id.val >>> P.branchBits m) &&& (2 ^ P.idBits (m + 1) - 1))
-    (by
+  have hrem_eq := hq_eq.symm ▸ hq_mod
+  have hum_eq := hu_eq.symm ▸ hu_div
+  have hxR_rec := hrem_eq.symm ▸ Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft
+    (c.id.val >>> P.branchBits m) (P.idBits (m + 1))
+  have hft := stepCoordInvGenProg_framedTriple (totalBitsR := totalBitsR)
+    (c := ⟨c'.node.val, c'.id.val, c'.quot.val⟩) (hrem_lt := hrem_eq ▸ hprimR_lt)
+    hI_lay.vp hI_lay.tab (hrem_eq ▸ hxR_fit.of_le (Nat.shiftRight_le _ _))
+    (lt_two_pow_trinomialDeg (hrem_eq ▸ hprimR_lt)) (idLevelLayout_fit_deg hI_lay) _ (by
       dsimp only
-      rw [hid_eq, show (⟨_, hprimR_lt⟩ : Fin (P.idCompRightUniv (m + 1))) = ⟨_, hrem_lt⟩ from
-          Fin.ext hrem_eq.symm,
-        idCompressor_eq_extractIdSeed (w := w) (mem := s₀.mem) hI_lay.toTrinomialLevelAgree
-          hI_lay.vp.two_mul_halfLimbs_mul_cEff ⟨_, hrem_lt⟩,
-        Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
+      rw [hid_eq, show (⟨_, hprimR_lt⟩ : Fin (P.idCompRightUniv (m + 1))) = ⟨_, hrem_eq ▸ hprimR_lt⟩
+        from Fin.ext hrem_eq.symm, idCompressor_eq_extractIdSeed hI_lay.toTrinomialLevelAgree
+        hI_lay.vp.two_mul_halfLimbs_mul_cEff _, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero])
     (hxR_rec.symm ▸ hxR_lt) (by simpa only [hum_eq] using hr_val)
-    (fun _ => by
-      dsimp only
-      rwa [hxR_rec, ← hbm])
-    (fun _ => by
-      dsimp only
-      rw [hxR_rec]
-      exact lt_two_pow_trinomialDeg hxR_lt)
+    (fun _ => hxR_rec.symm ▸ hxR_fit) (fun _ => hxR_rec.symm ▸ lt_two_pow_trinomialDeg hxR_lt)
     hdisj_stream hdisj_clmul hwf₀
   refine (hft.frame_mono (by simpa only [hum_eq] using subset_rfl)).mono le_rfl
     fun r t ⟨hr, hfr, hwf⟩ => ⟨?_, hfr, hwf⟩
-  have hf_r_eq := routerRound_eq_extractRouterSeed (mem := s₀.mem) hR_lay.toRouterLevelAgree
-    hr_val.deg_eq ⟨c.id.val >>> P.branchBits m, hxR_lt⟩
   rw [hr, LevelCoordWord.mk.injEq]
-  refine ⟨hum_eq, ?_, hqc_eq⟩
+  refine ⟨hum_eq, ?_, hq_eq.symm ▸ hq_div⟩
   dsimp only
-  rw [setRouterBitOff_eval_congr sp.routerTemplate (z₂ := ⟨_, hxR_lt⟩) (by rw [hum_eq])
-      hxR_rec hr_val.deg_eq,
-    ← hf_r_eq, hpis, hu_eq, hbm, hu_mod,
-    Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, hxR_rec,
-    Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft c.id.val (P.branchBits m)]
+  rw [setRouterBitOff_eval_congr rT (z₂ := ⟨_, hxR_lt⟩) (by rw [hum_eq]) hxR_rec hr_val.deg_eq,
+    ← routerRound_eq_extractRouterSeed hR_lay.toRouterLevelAgree hr_val.deg_eq ⟨_, hxR_lt⟩,
+    hu_eq, hu_mod, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, hxR_rec,
+    Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 

@@ -183,8 +183,7 @@ and `compGmAt metaBase U w N` (at `gmBase = metaBase + offCompGM ...`). -/
 theorem gmSliceAt_lt (gmBase N w : ℕ) (mem : ℕ → ℕ) (idx : ℕ) :
     gmSliceAt gmBase N w mem idx < 2 ^ globalPtrBits N := by
   unfold gmSliceAt
-  split_ifs
-  exacts [readPacked_lt .., by positivity]
+  split_ifs <;> first | exact readPacked_lt .. | positivity
 
 /-- Exact frontier covering the `GlobalMeta` slice at `base + off`. -/
 @[expose, wram_arith] def gmFrontier (base off N w : ℕ) : ℕ :=
@@ -223,13 +222,7 @@ end GmSliceFrame
 
 /-- `GlobalMeta` always has at least one entry (`0 < globalMetaLen N`). -/
 theorem zero_lt_globalMetaLen (N : ℕ) : 0 < globalMetaLen N := by
-  unfold globalMetaLen
-  omega
-
-/-- When `0 < bucketBits N`, `8 ≤ N`. -/
-private theorem eight_le_of_bucketBits_pos {N : ℕ} (hb : 0 < bucketBits N) : 8 ≤ N :=
-  (Nat.pow_le_pow_left (two_le_slabScale N) 3).trans
-    ((Nat.le_mul_of_pos_left _ (numBuckets_pos N)).trans (numBuckets_mul_slabScale_cubed_le hb))
+  simp only [globalMetaLen]; omega
 
 /-- Word fit for `x ≤ max N 1` under `0 < w` and `N < 2 ^ w`. -/
 theorem fits_of_le_max_n_one_gm {w N x : ℕ} (hw : 0 < w) (hN : N < 2 ^ w) (hx : x ≤ max N 1) :
@@ -244,7 +237,9 @@ theorem fits_of_le_globalMetaLen_gm {w N x : ℕ} (hb_pos : 0 < bucketBits N) (h
 /-- Word fit for any small constant `c ≤ 8` in the multi-bucket regime (`0 < bucketBits N`). -/
 theorem fits_const_of_bucketBits_pos {w N c : ℕ} (hb_pos : 0 < bucketBits N) (hN : N < 2 ^ w)
     (hc : c ≤ 8) : Fits w c :=
-  lt_of_le_of_lt (hc.trans (eight_le_of_bucketBits_pos hb_pos)) hN
+  lt_of_le_of_lt (hc.trans ((Nat.pow_le_pow_left (two_le_slabScale N) 3).trans
+    ((Nat.le_mul_of_pos_left _ (numBuckets_pos N)).trans
+      (numBuckets_mul_slabScale_cubed_le hb_pos)))) hN
 
 theorem effBucketCap_eq_dirSlabs_mul_slabSize {n_max : ℕ} (hb : 0 < bucketBits n_max) :
     effBucketCap n_max = dirSlabsPerBucket n_max * slabSize n_max := by
@@ -254,10 +249,8 @@ theorem effBucketCap_eq_dirSlabs_mul_slabSize {n_max : ℕ} (hb : 0 < bucketBits
 
 private theorem dirSlabsPerBucket_pos_of_pos {n_max : ℕ} (hb : 0 < bucketBits n_max) :
     0 < dirSlabsPerBucket n_max := by
-  have hS := two_le_slabScale n_max
-  unfold dirSlabsPerBucket
-  rw [ite_eq_right hb.ne']
-  omega
+  have := two_le_slabScale n_max
+  simp only [dirSlabsPerBucket, ite_eq_right hb.ne']; omega
 
 /-- A non-empty bucket in the multi-bucket regime always has at least one tail item
 (`1 ≤ gm (gmRIdx b)`). -/
@@ -265,11 +258,32 @@ theorem pos_gmRIdx_of_pos_bCount {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
     (hb_pos : 0 < bucketBits n_max) (hinv : SlotStoreInv n_max gm)
     (hb : b < numBuckets n_max) (hbc : 1 ≤ bCount n_max gm b) :
     1 ≤ gm (gmRIdx b) := by
-  unfold bCount at hbc
-  simp only [hb_pos.ne', ↓reduceIte, hb] at hbc
-  by_cases hq : 0 < gm (gmQIdx b)
-  · exact (hinv.multi_r_bounds hb_pos b hb).2 hq
-  · simpa [show gm (gmQIdx b) = 0 by omega] using hbc
+  have := (hinv.multi_r_bounds hb_pos b hb).2
+  simp only [bCount, hb_pos.ne', ↓reduceIte, hb] at hbc
+  grind
+
+/-- Multi-bucket `GlobalMeta` index and capacity bounds for bucket `b` under `SlotStoreInv`. -/
+private theorem multi_bCount_bounds {N b : ℕ} {gm : ℕ → ℕ}
+    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (hinv : SlotStoreInv N gm) :
+    4 + 3 * b < globalMetaLen N ∧ 4 + 3 * b + 1 < globalMetaLen N ∧
+      gm (4 + 3 * b) * slabSize N + gm (4 + 3 * b + 1) = bCount N gm b ∧
+      gm (4 + 3 * b) * slabSize N + gm (4 + 3 * b + 1) ≤ N ∧
+      gm (4 + 3 * b) * slabSize N ≤ N := by
+  have hbc : gm (4 + 3 * b) * slabSize N + gm (4 + 3 * b + 1) = bCount N gm b := by
+    simp only [bCount, hb_pos.ne', ↓reduceIte, hb, gmQIdx, gmRIdx]
+  have hle := bCount_le_n_max hinv b
+  exact ⟨gmQIdx_lt hb_pos hb, gmRIdx_lt hb_pos hb, hbc, by omega, by omega⟩
+
+/-- In the multi-bucket regime, every active tail pointer is at most `N - 1`. -/
+private theorem SlotStoreInv.tailPtr_le_sub_one {N b r : ℕ} {gm : ℕ → ℕ}
+    (hinv : SlotStoreInv N gm) (hb_pos : 0 < bucketBits N)
+    (hb : b < numBuckets N) (hr : r < gm (gmRIdx b)) :
+    gm (gmTailPtrIdx N b r) ≤ N - 1 := by
+  have ht_lt := (hinv.multi_tail hb_pos).ptr_lt b hb r hr
+  rw [← (hinv.multi_tail hb_pos).ntails_eq] at ht_lt
+  have := hinv.multi_total_le hb_pos
+  have := one_le_n_max_of_bucketBits_pos hb_pos
+  wram_omega [ht_lt]
 
 /-- In a bucket whose full slabs hold at least `effBucketCap` items, the last directory slot is
 in range of `GlobalMeta`, stores the bucket's last directory slab, and that slab is below the
@@ -281,16 +295,14 @@ private theorem SlotStoreInv.lastDirSlab_ptr {n_max : ℕ} {gm : ℕ → ℕ} (h
         globalMetaLen n_max ∧
       gm (gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + (dirSlabsPerBucket n_max - 1)) =
         slabPtrOf n_max gm b (dirSlabsPerBucket n_max - 1) ∧
-      slabPtrOf n_max gm b (dirSlabsPerBucket n_max - 1) < maxFullSlabs n_max := by
+      gmSlabMetaBase n_max + 4 * slabPtrOf n_max gm b (dirSlabsPerBucket n_max - 1) + 3 <
+        globalMetaLen n_max := by
   have hdir_pos := dirSlabsPerBucket_pos_of_pos hb_pos
-  have hs_last_dir : dirSlabsPerBucket n_max - 1 < dirSlabsPerBucket n_max := by omega
-  rw [effBucketCap_eq_dirSlabs_mul_slabSize hb_pos] at hcap
-  have hdir_le_q : dirSlabsPerBucket n_max ≤ gm (gmQIdx b) :=
-    Nat.le_of_mul_le_mul_right hcap (slabSize_pos n_max)
-  have hs_last_q : dirSlabsPerBucket n_max - 1 < gm (gmQIdx b) := by omega
-  have hslab := hinv.multi_slab hb_pos
-  exact ⟨gmSlabDirIdx_lt hb_pos hb hs_last_dir, hslab.dir_eq b hb _ hs_last_q hs_last_dir,
-    hslab.ptr_lt_maxFullSlabs hb hs_last_q⟩
+  have hdir_le := Nat.le_of_mul_le_mul_right
+    (effBucketCap_eq_dirSlabs_mul_slabSize hb_pos ▸ hcap) (slabSize_pos n_max)
+  exact ⟨gmSlabDirIdx_lt hb_pos hb (by omega),
+    (hinv.multi_slab hb_pos).dir_eq b hb _ (by omega) (by omega),
+    gmSlabAboveIdx_lt hb_pos ((hinv.multi_slab hb_pos).ptr_lt_maxFullSlabs hb (by omega))⟩
 
 /-! ## Section 3: Packed `GlobalMeta` slice primitives (`readGmSliceProg`, `writeGmSliceProg`) -/
 
@@ -351,8 +363,7 @@ theorem gmSliceFrame_writeGmSliceProg_ite {w N off base idx val : ℕ}
       (if P then writeGmSliceProg (((mkGmParams w N off, base), idx), val)
         else pure () : Memory.Prog Unit)) := by
   split_ifs with hP
-  · exact gmSliceFrame_writeGmSliceProg hw (hidx hP) s
-  · exact GmSliceFrame.refl s
+  exacts [gmSliceFrame_writeGmSliceProg hw (hidx hP) s, GmSliceFrame.refl s]
 
 theorem gmSliceAt_writeGmSliceProg_ite {w N off base idx val : ℕ}
     (P : Prop) [Decidable P] (hw : 0 < w)
@@ -364,17 +375,15 @@ theorem gmSliceAt_writeGmSliceProg_ite {w N off base idx val : ℕ}
       if P then Function.update (gmSliceAt (base + off) N w s.mem) idx val
       else gmSliceAt (base + off) N w s.mem := by
   split_ifs with hP
-  · exact gmSliceAt_writeGmSliceProg hw (hidx hP) (hval hP) s
-  · rfl
+  exacts [gmSliceAt_writeGmSliceProg hw (hidx hP) (hval hP) s, rfl]
 
 theorem realizesBounded_readGmSlice :
     RealizesBounded .exact readGmSliceProg
       (WordEncoding.encode (α := (GmParams × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w ((gp, base), idx) _ => GmEnv w gp base ∧ idx < globalMetaLen gp.nMax)
       (fun _ _ => 0) := by
-  have hrp := realizesBounded_readPackedGen
   unfold readGmSliceProg
-  realize
+  realize [realizesBounded_readPackedGen]
   rcases d with ⟨⟨gp, base⟩, idx⟩
   obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hidx⟩ := h
   exact ⟨globalMetaLen N, rfl, hw, globalPtrBits_le_of_lt_pow le_rfl hN, hidx, hfit⟩
@@ -384,9 +393,8 @@ theorem realizesBounded_writeGmSlice :
       (WordEncoding.encode (α := ((GmParams × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (((gp, base), idx), _val) _ => GmEnv w gp base ∧ idx < globalMetaLen gp.nMax)
       (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePackedGen
   unfold writeGmSliceProg
-  realize
+  realize [realizesBounded_writePackedGen]
   rcases d with ⟨⟨⟨gp, base⟩, idx⟩, val⟩
   obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hidx⟩ := h
   exact ⟨globalMetaLen N, rfl, hw, globalPtrBits_le_of_lt_pow le_rfl hN, hidx, hfit⟩
@@ -453,18 +461,16 @@ theorem clientResult_gmReadBucketCountProg {w N off base b : ℕ} (s : Memory.St
     (hb : b < numBuckets N) :
     (Memory.spec 0).clientResult s (gmReadBucketCountProg ((mkGmParams w N off, base), b)) =
       bCount N (gmSliceAt (base + off) N w s.mem) b := by
-  simp only [gmReadBucketCountProg, succinct_param_simps, bCount]
+  dsimp +instances only [gmReadBucketCountProg, succinct_param_simps, bCount]
   by_cases hb0 : bucketBits N = 0
-  · have hb_eq : b = 0 := by simpa [numBuckets, hb0] using hb
-    simp only [hb0, ↓reduceIte, hb_eq]
-    exact clientResult_readGmSliceProg s (zero_lt_globalMetaLen N)
+  · simpa only [hb0, ↓reduceIte, show b = 0 by simpa [numBuckets, hb0] using hb] using
+      clientResult_readGmSliceProg (w := w) (off := off) (base := base) s (zero_lt_globalMetaLen N)
   · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-    simp only [hb0, ↓reduceIte, hb]
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-      clientResult_readGmSliceProg (idx := 4 + 3 * b) s (gmQIdx_lt hb_pos hb),
-      StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-      clientResult_readGmSliceProg (idx := 4 + 3 * b + 1) s (gmRIdx_lt hb_pos hb)]
-    rfl
+    have hq : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
+    have hr : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
+    simp only [hb0, ↓reduceIte, hb, StateTransitionSpec.clientResult_bind,
+      clientState_readGmSliceProg, clientResult_readGmSliceProg s hq,
+      clientResult_readGmSliceProg s hr, StateTransitionSpec.clientResult_pure, gmQIdx, gmRIdx]
 
 theorem realizesBounded_gmReadBucketCount :
     RealizesBounded .exact gmReadBucketCountProg
@@ -474,36 +480,30 @@ theorem realizesBounded_gmReadBucketCount :
         SlotStoreInv gp.nMax (gmSliceAt (base + gp.offGM) gp.nMax gp.w s.mem) ∧
         b < numBuckets gp.nMax)
       (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readGmSlice
   unfold gmReadBucketCountProg
-  realize
+  realize [realizesBounded_readGmSlice]
   all_goals
     rcases d with ⟨⟨gp, base⟩, b⟩
-    obtain ⟨henv, hinv, hb⟩ := h
-    obtain ⟨N, off, hwidth, hbound, rfl, hfit⟩ := henv
+    obtain ⟨⟨N, off, hwidth, hbound, rfl, hfit⟩, hinv, hb⟩ := h
     have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hwidth, hbound, rfl, hfit⟩
+    have h0 := zero_lt_globalMetaLen N
     simp only [succinct_param_simps] at *
     try
       have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hc
-      have hq : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
-      have hr : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
-  all_goals try gmSide hwidth hbound
-  · exact zero_lt_globalMetaLen N
-  · rw [clientState_readGmSliceProg, clientResult_readGmSliceProg _ hq,
-      clientResult_readGmSliceProg _ hr]
-    have hbc := bCount_le_n_max hinv b
-    simp only [bCount, hc, ↓reduceIte, hb, gmQIdx, gmRIdx] at hbc
-    exact fits_of_le_max_n_one_gm hwidth hbound (by omega)
+      obtain ⟨hq, hr, -, hbc_le, -⟩ := multi_bCount_bounds hb_pos hb hinv
+      try rw [clientState_readGmSliceProg] at *
+      try rw [clientResult_readGmSliceProg s hq] at *
+      try rw [clientResult_readGmSliceProg s hr] at *
+    gmSide hwidth hbound
 
 theorem validProg_gmReadBucketCount {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w) (hb : b < numBuckets N) :
     ValidProg w (gmFrontier base off N w) s
       (gmReadBucketCountProg ((mkGmParams w N off, base), b)) := by
   dsimp +instances only [gmReadBucketCountProg, succinct_param_simps]
-  by_cases hb0 : bucketBits N = 0
-  · rw [ite_eq_left hb0]; exact validProg_readGmSlice hw (zero_lt_globalMetaLen N)
-  · rw [ite_eq_right hb0]
-    have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
+  split_ifs with hb0
+  · exact validProg_readGmSlice hw (zero_lt_globalMetaLen N)
+  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
     have hq_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
     have hr_lt : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
     valid_prog
@@ -545,28 +545,20 @@ theorem clientResult_gmLastSlotOfProg {w N off base b : ℕ} (s : Memory.State)
     (Memory.spec 0).clientResult s (gmLastSlotOfProg ((mkGmParams w N off, base), b)) =
       slotOf N (gmSliceAt (base + off) N w s.mem) b
         (bCount N (gmSliceAt (base + off) N w s.mem) b - 1) := by
-  let gm := gmSliceAt (base + off) N w s.mem
-  simp only [gmLastSlotOfProg, succinct_param_simps]
-  rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
+  dsimp +instances only [gmLastSlotOfProg, succinct_param_simps, slotOf, bCount]
+  by_cases hb0 : bucketBits N = 0
   · have hb_eq : b = 0 := by simpa [numBuckets, hb0] using hb
-    simp only [hb0, ↓reduceIte, StateTransitionSpec.clientResult_bind,
-      clientResult_readGmSliceProg s (zero_lt_globalMetaLen N)]
-    unfold slotOf bCount
-    simp only [hb0, ↓reduceIte, hb_eq]
-    rfl
-  · have hr_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-    have hne : bucketBits N ≠ 0 := hb_pos.ne'
-    simp only [hne, ↓reduceIte]
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-      clientResult_readGmSliceProg (idx := 4 + 3 * b + 1) s (gmRIdx_lt hb_pos hb),
-      StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-      clientResult_readGmSliceProg s (lastTailPtrIdx_lt_gm hb_pos hinv hb)]
-    unfold slotOf bCount
-    simp only [hne, ↓reduceIte, hb]
-    have hsub : gm (gmQIdx b) * slabSize N + gm (gmRIdx b) - 1 - gm (gmQIdx b) * slabSize N =
-        gm (gmRIdx b) - 1 := by omega
-    rw [ite_eq_right (by omega), hsub]
-    rfl
+    simp only [hb0, ↓reduceIte, hb_eq, StateTransitionSpec.clientResult_bind,
+      clientResult_readGmSliceProg s (zero_lt_globalMetaLen N),
+      StateTransitionSpec.clientResult_pure]
+  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
+    have hr_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
+    have hr : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
+    simp only [hb0, ↓reduceIte, hb, StateTransitionSpec.clientResult_bind,
+      clientState_readGmSliceProg, clientResult_readGmSliceProg s hr,
+      clientResult_readGmSliceProg s (lastTailPtrIdx_lt_gm hb_pos hinv hb),
+      StateTransitionSpec.clientResult_pure, gmQIdx, gmRIdx, gmTailPtrIdx, gmTailPtrFlatIdx]
+    rw [ite_eq_right (by wram_omega), Nat.add_sub_assoc (by wram_omega), Nat.add_sub_cancel_left]
 
 theorem realizesBounded_gmLastSlotOf :
     RealizesBounded .exact gmLastSlotOfProg
@@ -577,36 +569,27 @@ theorem realizesBounded_gmLastSlotOf :
         b < numBuckets gp.nMax ∧
         1 ≤ bCount gp.nMax (gmSliceAt (base + gp.offGM) gp.nMax gp.w s.mem) b)
       (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readGmSlice
   unfold gmLastSlotOfProg
-  realize
+  realize [realizesBounded_readGmSlice]
   all_goals
     rcases d with ⟨⟨gp, base⟩, b⟩
-    obtain ⟨henv, hinv, hb, hbc⟩ := h
-    obtain ⟨N, off, hw, hN, rfl, hfit⟩ := henv
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hinv, hb, hbc⟩ := h
     have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
+    have h0 := zero_lt_globalMetaLen N
     simp only [succinct_param_simps] at *
     try
       have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hc
       have hr : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
-      have hr_pos := pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
-      have hptr : gmTailPtrBase N + (b * tailCapPerBucket N +
-          (gmSliceAt (base + off) N w s.mem (4 + 3 * b + 1) - 1)) < globalMetaLen N :=
-        lastTailPtrIdx_lt_gm hb_pos hinv hb
+      have hr_pos : 1 ≤ gmSliceAt (base + off) N w s.mem (4 + 3 * b + 1) :=
+        pos_gmRIdx_of_pos_bCount hb_pos hinv hb hbc
+      have hptr := lastTailPtrIdx_lt_gm hb_pos hinv hb
+      try simp only [clientState_readGmSliceProg] at *
+      try rw [clientResult_readGmSliceProg s hr] at *
+      try rw [clientResult_readGmSliceProg s hptr] at *
   all_goals try gmSide hw hN
-  · exact zero_lt_globalMetaLen N
-  · rw [clientResult_readGmSliceProg s (zero_lt_globalMetaLen N)]
-    have hb_eq : b = 0 := by simpa [numBuckets, hc] using hb
-    unfold bCount at hbc; simpa only [hc, ↓reduceIte, hb_eq] using hbc
-  · rw [clientResult_readGmSliceProg s hr]; exact hr_pos
-  · rw [clientResult_readGmSliceProg s hr]; exact fits_of_le_globalMetaLen_gm hb_pos hN hptr.le
-  · rw [clientResult_readGmSliceProg s hr]; exact hptr
-  · rw [clientState_readGmSliceProg, clientResult_readGmSliceProg s hr,
-      clientResult_readGmSliceProg s hptr]
-    have ht_lt := (hinv.multi_tail hb_pos).ptr_lt b hb
-      (gmSliceAt (base + off) N w s.mem (gmRIdx b) - 1) (by omega)
-    have htot := hinv.multi_total_le hb_pos
-    wram_omega [ht_lt]
+  · simpa only [clientResult_readGmSliceProg s h0, bCount, hc, ↓reduceIte,
+      show b = 0 by simpa [numBuckets, hc] using hb] using hbc
+  · exact hinv.tailPtr_le_sub_one hb_pos hb (by wram_omega)
 
 theorem validProg_gmLastSlotOf {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w)
@@ -614,27 +597,14 @@ theorem validProg_gmLastSlotOf {w N off base b : ℕ} {s : Memory.State}
     (hb : b < numBuckets N) :
     ValidProg w (gmFrontier base off N w) s (gmLastSlotOfProg ((mkGmParams w N off, base), b)) := by
   dsimp +instances only [gmLastSlotOfProg, succinct_param_simps]
-  by_cases hb0 : bucketBits N = 0
-  · rw [ite_eq_left hb0]
-    have h0 : 0 < globalMetaLen N := zero_lt_globalMetaLen N
-    valid_prog
-  · rw [ite_eq_right hb0]
-    have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
+  split_ifs with hb0
+  · exact validProg_bind (validProg_readGmSlice hw (zero_lt_globalMetaLen N)) (validProg_pure _)
+  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
     have hr_lt : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
     valid_prog with [clientState_readGmSliceProg, clientResult_readGmSliceProg]
     exact lastTailPtrIdx_lt_gm hb_pos hinv hb
 
 /-! ## Section 6: `gmResolveOvfStepProg` -/
-
-private theorem div_succ_of_sub_mod_eq_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K = 0) :
-    (j + 1) / K = j / K + 1 ∧ (j / K + 1) * K = j + 1 := by
-  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.mul_comm _ K]; stride_omega
-  exact ⟨by rw [hj_eq, Nat.mul_div_cancel _ hK], hj_eq.symm⟩
-
-private theorem div_succ_of_sub_mod_ne_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K ≠ 0) :
-    (j + 1) / K = j / K := by
-  rw [show j + 1 = (j % K + 1) + K * (j / K) by stride_omega,
-    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by stride_omega), Nat.zero_add]
 
 /-- Single-step Phase-2 overflow slot resolver on the `GlobalMeta` slice `(gp, base)`, returning
 `(slotOf N gm b j, p_next)` where `p_next` advances along `slabAbove` at full-slab boundaries
@@ -669,12 +639,10 @@ theorem clientState_gmResolveOvfStepProg
     (d : ((GmParams × ℕ) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (gmResolveOvfStepProg d) = s := by
   rcases d with ⟨⟨⟨gp, base⟩, b⟩, ⟨j, p_cur⟩⟩
-  simp only [gmResolveOvfStepProg, pure_bind]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg]
-  split_ifs <;> first
-    | (rw [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg,
-        StateTransitionSpec.clientState_pure])
-    | exact StateTransitionSpec.clientState_pure ..
+  simp only [gmResolveOvfStepProg, pure_bind, StateTransitionSpec.clientState_bind,
+    clientState_readGmSliceProg]
+  split_ifs <;> simp only [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg,
+    StateTransitionSpec.clientState_pure]
 
 theorem memoryCost_gmResolveOvfStepProg_pos
     (d : ((GmParams × ℕ) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
@@ -701,6 +669,15 @@ theorem memoryCost_gmResolveOvfStepProg_le
     (j < gm (gmQIdx b) * slabSize gp.nMax →
       p_cur = slabPtrOf gp.nMax gm b (j / slabSize gp.nMax))
 
+private theorem gmResolveOvfStep_aboveIdx_lt {N : ℕ} {gm : ℕ → ℕ} {b j p_cur : ℕ}
+    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (hinv : SlotStoreInv N gm)
+    (hp : j < gm (gmQIdx b) * slabSize N → p_cur = slabPtrOf N gm b (j / slabSize N))
+    (hj1 : j + 1 < gm (gmQIdx b) * slabSize N) :
+    gmSlabMetaBase N + 4 * p_cur + 3 < globalMetaLen N :=
+  gmSlabAboveIdx_lt hb_pos (hp (Nat.lt_of_succ_lt hj1) ▸
+    (hinv.multi_slab hb_pos).ptr_lt_maxFullSlabs hb
+      ((Nat.div_lt_iff_lt_mul (slabSize_pos N)).2 (Nat.lt_of_succ_lt hj1)))
+
 /-- Deterministic formula for `clientResult` of `gmResolveOvfStepProg`, depending on memory only
 through `gm = gmSliceAt (base + off) N w s.mem`. -/
 private theorem clientResult_gmResolveOvfStepProg_exact {w N off base b j p_cur : ℕ}
@@ -717,46 +694,28 @@ private theorem clientResult_gmResolveOvfStepProg_exact {w N off base b j p_cur 
             j + 1 < gm (gmQIdx b) * slabSize N then
           gm (gmSlabAboveIdx N p_cur)
         else p_cur) := by
-  intro gm
-  have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
-  have hK : 0 < slabSize N := slabSize_pos N
   have hq_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
-  have hslab := hinv.multi_slab hb_pos
-  have hslot_slab : ∀ hj : j < gm (gmQIdx b) * slabSize N,
-      p_cur * slabSize N + (slabSize N - 1 - j % slabSize N) = slotOf N gm b j := fun hj => by
-    unfold slotOf; rw [ite_eq_right hb0, ite_eq_left hj, hp hj]
-  simp only [gmResolveOvfStepProg, succinct_param_simps, pure_bind]
-  rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-    clientResult_readGmSliceProg s hq_lt, show 4 + 3 * b = gmQIdx b from rfl]
-  by_cases hj_slab : j < gm (gmQIdx b) * slabSize N
-  · rw [ite_eq_left hj_slab]
-    by_cases hoff : slabSize N - 1 - j % slabSize N = 0
-    · rw [ite_eq_left hoff]
-      by_cases hj1_slab : j + 1 < gm (gmQIdx b) * slabSize N
-      · rw [ite_eq_left hj1_slab]
-        have hs_lt := (Nat.div_lt_iff_lt_mul hK).2 hj_slab
-        have habv_lt : gmSlabMetaBase N + 4 * p_cur + 3 < globalMetaLen N :=
-          gmSlabAboveIdx_lt hb_pos (hp hj_slab ▸ hslab.ptr_lt_maxFullSlabs hb hs_lt)
-        rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-          clientResult_readGmSliceProg s habv_lt]
-        simp only [StateTransitionSpec.clientResult_pure, hj_slab, hoff, hj1_slab, and_self,
-          ↓reduceIte]
-        rw [← hslot_slab hj_slab, hoff]; rfl
-      · rw [ite_eq_right hj1_slab]
-        simp only [StateTransitionSpec.clientResult_pure, hj1_slab, and_false, ↓reduceIte,
-          hslot_slab hj_slab]
-    · rw [ite_eq_right hoff]
-      simp only [StateTransitionSpec.clientResult_pure, hoff, false_and, and_false, ↓reduceIte,
-        hslot_slab hj_slab]
-  · rw [ite_eq_right hj_slab]
-    obtain ⟨-, hr_cap⟩ := hinv.tailOffset_lt hb_pos hb hj_bc hj_slab
-    have hptr_lt : gmTailPtrBase N + (b * tailCapPerBucket N +
-        (j - gm (gmQIdx b) * slabSize N)) < globalMetaLen N := gmTailPtrIdx_lt hb_pos hb hr_cap
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-      clientResult_readGmSliceProg s hptr_lt]
-    simp only [StateTransitionSpec.clientResult_pure, hj_slab, false_and, ↓reduceIte]
-    congr 1
-    unfold slotOf; rw [ite_eq_right hb0, ite_eq_right hj_slab]; rfl
+  simp only [gmResolveOvfStepProg, succinct_param_simps, pure_bind,
+    StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
+    clientResult_readGmSliceProg s hq_lt, slotOf, hb_pos.ne', ↓reduceIte, gmQIdx]
+  by_cases hj : j < gmSliceAt (base + off) N w s.mem (4 + 3 * b) * slabSize N
+  · simp only [hj, true_and, ↓reduceIte]
+    by_cases h : slabSize N - 1 - j % slabSize N = 0 ∧
+        j + 1 < gmSliceAt (base + off) N w s.mem (4 + 3 * b) * slabSize N
+    · have habv_lt := gmResolveOvfStep_aboveIdx_lt hb_pos hb hinv hp h.2
+      simp only [h.1, h.2, and_self, ↓reduceIte, StateTransitionSpec.clientResult_bind,
+        clientState_readGmSliceProg, clientResult_readGmSliceProg s habv_lt,
+        StateTransitionSpec.clientResult_pure, gmSlabAboveIdx, ← hp hj]
+    · simp only [h, ↓reduceIte]
+      split_ifs <;> first
+        | exact absurd ⟨‹_›, ‹_›⟩ h
+        | simp only [StateTransitionSpec.clientResult_pure, hp hj]
+  · have hptr_lt : gmTailPtrBase N + (b * tailCapPerBucket N +
+        (j - gmSliceAt (base + off) N w s.mem (4 + 3 * b) * slabSize N)) < globalMetaLen N :=
+      gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hj).2
+    simp only [hj, false_and, ↓reduceIte, StateTransitionSpec.clientResult_bind,
+      clientState_readGmSliceProg, clientResult_readGmSliceProg s hptr_lt,
+      StateTransitionSpec.clientResult_pure, gmTailPtrIdx, gmTailPtrFlatIdx]
 
 theorem clientResult_gmResolveOvfStepProg {w N off base b j p_cur : ℕ} (s : Memory.State)
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
@@ -772,20 +731,22 @@ theorem clientResult_gmResolveOvfStepProg {w N off base b j p_cur : ℕ} (s : Me
       res.2 = slabPtrOf N gm b ((j + 1) / slabSize N)) := by
   intro gm res
   rw [show res = _ from clientResult_gmResolveOvfStepProg_exact s hb_pos hb hj_bc hinv hp]
-  dsimp only [gm]
   refine ⟨rfl, fun hj1 => ?_⟩
   have hK := slabSize_pos N
-  have hj_slab : j < gmSliceAt (base + off) N w s.mem (gmQIdx b) * slabSize N :=
-    Nat.lt_of_succ_lt hj1
-  by_cases hoff : slabSize N - 1 - j % slabSize N = 0
-  · simp only [hj_slab, hoff, hj1, and_self, ↓reduceIte]
-    have ⟨hdiv_eq, hmul_eq⟩ := div_succ_of_sub_mod_eq_zero hK hoff
-    have hs_lt := (Nat.div_lt_iff_lt_mul hK).2 hj_slab
-    have hs1_lt : j / slabSize N + 1 < gmSliceAt (base + off) N w s.mem (gmQIdx b) :=
-      (Nat.mul_lt_mul_right hK).mp (hmul_eq ▸ hj1)
-    rw [hp hj_slab, (hinv.multi_slab hb_pos).above_eq b hb _ hs_lt hs1_lt, hdiv_eq]
-  · simp only [hoff, false_and, and_false, ↓reduceIte]
-    rw [hp hj_slab, div_succ_of_sub_mod_ne_zero hK hoff]
+  have hj : j < gm (gmQIdx b) * slabSize N := by omega
+  dsimp only [gm]
+  split_ifs with h
+  · rcases h with ⟨-, hoff, -⟩
+    have hmul : (j / slabSize N + 1) * slabSize N = j + 1 := by
+      rw [Nat.mul_comm]
+      stride_omega
+    rw [hp hj, (hinv.multi_slab hb_pos).above_eq b hb _
+      ((Nat.div_lt_iff_lt_mul hK).2 hj) ((Nat.mul_lt_mul_right hK).mp (hmul ▸ hj1)),
+      ← hmul, Nat.mul_div_cancel _ hK]
+  · have hoff : slabSize N - 1 - j % slabSize N ≠ 0 := fun h0 => h ⟨hj, h0, hj1⟩
+    rw [hp hj, show j + 1 = (j % slabSize N + 1) + slabSize N * (j / slabSize N) by stride_omega,
+      Nat.add_mul_div_left _ _ hK,
+      Nat.div_eq_of_lt (by omega : j % slabSize N + 1 < slabSize N), Nat.zero_add]
 
 /-- Cross-width agreement for `gmResolveOvfStepProg`: two slices with equal `gmSliceAt` produce
 the exact same `(phys, p_next)` pair regardless of word width or base offset. -/
@@ -805,82 +766,37 @@ theorem clientResult_gmResolveOvfStepProg_congr
     clientResult_gmResolveOvfStepProg_exact s₂ hb_pos hb (hgm ▸ hj_bc) (hgm ▸ hinv) (hgm ▸ hp),
     hgm]
 
-private theorem gmResolveOvfStep_aboveIdx_lt {N : ℕ} {gm : ℕ → ℕ} {b j p_cur : ℕ}
-    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (hinv : SlotStoreInv N gm)
-    (hp : j < gm (gmQIdx b) * slabSize N → p_cur = slabPtrOf N gm b (j / slabSize N))
-    (hj1 : j + 1 < gm (gmQIdx b) * slabSize N) :
-    gmSlabMetaBase N + 4 * p_cur + 3 < globalMetaLen N := by
-  have hj := Nat.lt_of_succ_lt hj1
-  have hs := (Nat.div_lt_iff_lt_mul (slabSize_pos N)).2 hj
-  exact gmSlabAboveIdx_lt hb_pos (hp hj ▸ (hinv.multi_slab hb_pos).ptr_lt_maxFullSlabs hb hs)
-
-private theorem gmResolveOvfStep_slab_fits {w N off base b j p_cur : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
-    (hinv : SlotStoreInv N (gmSliceAt (base + off) N w s.mem))
-    (hp : j < gmSliceAt (base + off) N w s.mem (gmQIdx b) * slabSize N →
-      p_cur = slabPtrOf N (gmSliceAt (base + off) N w s.mem) b (j / slabSize N))
-    (hc : j < gmSliceAt (base + off) N w s.mem (gmQIdx b) * slabSize N) :
-    Fits w (p_cur * slabSize N + (slabSize N - 1 - j % slabSize N)) := by
-  have hK := slabSize_pos N
-  have hslab := hinv.multi_slab hb_pos
-  have hp_lt : p_cur < gmSliceAt (base + off) N w s.mem 0 := by
-    rw [hp hc, hslab.nslabs_eq]
-    exact hslab.ptr_lt b hb _ ((Nat.div_lt_iff_lt_mul hK).2 hc)
-  exact fits_of_le_max_n_one_gm hw hN (by stride_omega [hinv.multi_total_le hb_pos])
-
-private theorem gmResolveOvfStep_tail_le {N : ℕ} {gm : ℕ → ℕ} {b j : ℕ}
-    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (hj_bc : j < bCount N gm b)
-    (hinv : SlotStoreInv N gm) (hc : ¬j < gm (gmQIdx b) * slabSize N) :
-    gm (gmTailPtrBase N + (b * tailCapPerBucket N + (j - gm (gmQIdx b) * slabSize N))) ≤
-      N - 1 := by
-  obtain ⟨hr_lt, _⟩ := hinv.tailOffset_lt hb_pos hb hj_bc hc
-  have htail := hinv.multi_tail hb_pos
-  have ht_lt : gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) < gm 1 := by
-    rw [htail.ntails_eq]; exact htail.ptr_lt b hb _ hr_lt
-  have htot := hinv.multi_total_le hb_pos
-  have hn_pos := one_le_n_max_of_bucketBits_pos hb_pos
-  wram_omega [ht_lt]
-
 theorem realizesBounded_gmResolveOvfStep :
     RealizesBounded .exact gmResolveOvfStepProg
       (WordEncoding.encode (α := ((GmParams × ℕ) × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       GmResolveOvfStepPre
       (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readGmSlice
   unfold gmResolveOvfStepProg
-  realize
+  realize [realizesBounded_readGmSlice]
   all_goals
     rcases d with ⟨⟨⟨gp, base⟩, b⟩, ⟨j, p_cur⟩⟩
-    obtain ⟨henv, hb_pos, hb, hj_bc, hinv, hp⟩ := h
-    obtain ⟨N, off, hw, hN, rfl, hfit⟩ := henv
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hb_pos, hb, hj_bc, hinv, hp⟩ := h
     have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
     have hK := slabSize_pos N
     simp only [succinct_param_simps] at *
-    have hq_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
-    try rw [clientState_readGmSliceProg] at *
+    obtain ⟨hq_lt, -, -, -, hqK_le⟩ := multi_bCount_bounds hb_pos hb hinv
+    try simp only [clientState_readGmSliceProg] at *
     try rw [clientResult_readGmSliceProg s hq_lt] at *
-  all_goals try gmSide hw hN
-  · have hbc := bCount_le_n_max hinv b
-    unfold bCount at hbc; simp only [hb_pos.ne', ↓reduceIte, hb, gmQIdx] at hbc
-    exact fits_of_le_max_n_one_gm hw hN (by omega)
-  · exact hK.ne'
-  · have := Nat.mod_lt j hK; omega
-  · exact gmResolveOvfStep_slab_fits hw hN hb_pos hb hinv hp hc
-  · have hbc := bCount_le_n_max hinv b
-    exact fits_of_le_max_n_one_gm hw hN (by omega)
-  · exact fits_of_le_globalMetaLen_gm hb_pos hN
-      (gmResolveOvfStep_aboveIdx_lt hb_pos hb hinv hp hc).le
-  · exact gmResolveOvfStep_aboveIdx_lt hb_pos hb hinv hp hc
-  · omega
-  · exact fits_of_le_globalMetaLen_gm hb_pos hN
-      (gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hc).2).le
-  · exact gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hc).2
-  · have hptr_lt : gmTailPtrBase N + (b * tailCapPerBucket N +
+    try have := gmResolveOvfStep_aboveIdx_lt hb_pos hb hinv hp ‹_›
+    try have hptr_lt : gmTailPtrBase N + (b * tailCapPerBucket N +
         (j - gmSliceAt (base + off) N w s.mem (4 + 3 * b) * slabSize N)) < globalMetaLen N :=
-      gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hc).2
-    rw [clientResult_readGmSliceProg s hptr_lt]
-    exact gmResolveOvfStep_tail_le hb_pos hb hj_bc hinv hc
+      gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc ‹_›).2
+  all_goals try gmSide hw hN
+  · exact hK.ne'
+  · exact Nat.le_sub_one_of_lt (Nat.mod_lt j hK)
+  · have hp_lt := (hinv.multi_slab hb_pos).ptr_lt b hb _ ((Nat.div_lt_iff_lt_mul hK).2 hc)
+    rw [← hp hc, ← (hinv.multi_slab hb_pos).nslabs_eq] at hp_lt
+    exact fits_of_le_max_n_one_gm hw hN (by stride_omega [hinv.multi_total_le hb_pos])
+  · exact fits_of_le_max_n_one_gm hw hN (by wram_omega [bCount_le_n_max hinv b])
+  · omega
+  · rw [clientResult_readGmSliceProg s hptr_lt]
+    exact hinv.tailPtr_le_sub_one hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hc).1
 
 theorem validProg_gmResolveOvfStep {w N off base b j p_cur : ℕ} {s : Memory.State}
     (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
@@ -926,26 +842,15 @@ slice `(gp, base)`. -/
 theorem clientState_gmInitOvfSearchProg (d : (GmParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (gmInitOvfSearchProg d) = s := by
   rcases d with ⟨⟨gp, base⟩, b⟩
-  simp only [gmInitOvfSearchProg, pure_bind]
-  rw [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg,
-    StateTransitionSpec.clientState_bind, clientState_readGmSliceProg]
-  split_ifs <;> first
-    | (rw [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg,
-        StateTransitionSpec.clientState_bind, clientState_readGmSliceProg,
-        StateTransitionSpec.clientState_pure])
-    | exact StateTransitionSpec.clientState_pure ..
+  simp only [gmInitOvfSearchProg, pure_bind, StateTransitionSpec.clientState_bind,
+    clientState_readGmSliceProg]
+  split_ifs <;> simp only [StateTransitionSpec.clientState_bind, clientState_readGmSliceProg,
+    StateTransitionSpec.clientState_pure]
 
 theorem memoryCost_gmInitOvfSearchProg_le (d : (GmParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (gmInitOvfSearchProg d) s ≤ 8 := by
   rcases d with ⟨⟨gp, base⟩, b⟩
   prog_cost [gmInitOvfSearchProg, clientState_readGmSliceProg, memoryCost_readGmSliceProg]
-
-private theorem gmInitOvfSearch_bCount_eq {N b : ℕ} {gm : ℕ → ℕ}
-    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) :
-    4 + 3 * b < globalMetaLen N ∧ 4 + 3 * b + 1 < globalMetaLen N ∧
-      gm (4 + 3 * b) * slabSize N + gm (4 + 3 * b + 1) = bCount N gm b :=
-  ⟨gmQIdx_lt hb_pos hb, gmRIdx_lt hb_pos hb, by
-    unfold bCount gmQIdx gmRIdx; simp only [hb_pos.ne', ↓reduceIte, hb]⟩
 
 /-- Deterministic formula for `clientResult` of `gmInitOvfSearchProg`, depending on memory only
 through `gm = gmSliceAt (base + off) N w s.mem`. -/
@@ -958,49 +863,30 @@ private theorem clientResult_gmInitOvfSearchProg_exact {w N off base b : ℕ} (s
           slabPtrOf N gm b (effBucketCap N / slabSize N)
         else 0,
         bCount N gm b - effBucketCap N) := by
-  intro gm
-  dsimp only [gm]
-  have hK := slabSize_pos N
-  obtain ⟨hq_lt, hr_lt, hbc_eq⟩ :=
-    gmInitOvfSearch_bCount_eq (gm := gmSliceAt (base + off) N w s.mem) hb_pos hb
-  have hbc_le := bCount_le_n_max hinv b
+  obtain ⟨hq_lt, hr_lt, hbc_eq, hbc_le, -⟩ := multi_bCount_bounds hb_pos hb hinv
   dsimp +instances only [gmInitOvfSearchProg, succinct_param_simps]
-  simp only [pure_bind]
-  rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-    clientResult_readGmSliceProg s hq_lt, StateTransitionSpec.clientResult_bind,
-    clientState_readGmSliceProg, clientResult_readGmSliceProg s hr_lt]
-  simp only [hbc_eq]
+  simp only [pure_bind, StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
+    clientResult_readGmSliceProg s hq_lt, clientResult_readGmSliceProg s hr_lt, hbc_eq]
   by_cases hcap_c : min N (effBucketCap N) < bCount N (gmSliceAt (base + off) N w s.mem) b
-  · rw [ite_eq_left hcap_c]
-    have hcap_eq : min N (effBucketCap N) = effBucketCap N := by omega
-    rw [hcap_eq] at hcap_c ⊢
+  · rw [ite_eq_left hcap_c, min_eq_right (by omega)]
+    have hcap_c' : effBucketCap N < bCount N (gmSliceAt (base + off) N w s.mem) b := by omega
     by_cases hcap_q : effBucketCap N < gmSliceAt (base + off) N w s.mem (4 + 3 * b) * slabSize N
-    · rw [ite_eq_left hcap_q]
-      have hcap_dir := effBucketCap_eq_dirSlabs_mul_slabSize hb_pos
-      have hdir_lt_q : dirSlabsPerBucket N < gmSliceAt (base + off) N w s.mem (4 + 3 * b) :=
-        (Nat.mul_lt_mul_right hK).mp (by rwa [← hcap_dir])
-      obtain ⟨hdir_lt, hp_eq, hp_lt⟩ := hinv.lastDirSlab_ptr hb_pos hb hcap_q.le
-      have habv_lt : gmSlabMetaBase N + 4 * slabPtrOf N (gmSliceAt (base + off) N w s.mem) b
-          (dirSlabsPerBucket N - 1) + 3 < globalMetaLen N := gmSlabAboveIdx_lt hb_pos hp_lt
-      rw [StateTransitionSpec.clientResult_bind, clientState_readGmSliceProg,
-        clientResult_readGmSliceProg s hdir_lt, hp_eq, StateTransitionSpec.clientResult_bind,
-        clientState_readGmSliceProg, clientResult_readGmSliceProg s habv_lt]
-      simp only [StateTransitionSpec.clientResult_pure, gmQIdx, hcap_c, hcap_q, and_self,
-        ↓reduceIte]
+    · have hcap_dir := effBucketCap_eq_dirSlabs_mul_slabSize hb_pos
+      obtain ⟨hdir_lt, hp_eq, habv_lt⟩ := hinv.lastDirSlab_ptr hb_pos hb hcap_q.le
+      simp only [hcap_c', hcap_q, and_self, ↓reduceIte, StateTransitionSpec.clientResult_bind,
+        clientState_readGmSliceProg, clientResult_readGmSliceProg s hdir_lt, hp_eq,
+        clientResult_readGmSliceProg s habv_lt, StateTransitionSpec.clientResult_pure, gmQIdx]
       congr 1
-      have hdir_pos := dirSlabsPerBucket_pos_of_pos hb_pos
-      rw [show gmSlabMetaBase N + 4 * slabPtrOf N (gmSliceAt (base + off) N w s.mem) b
-          (dirSlabsPerBucket N - 1) + 3 =
-          gmSlabAboveIdx N (slabPtrOf N (gmSliceAt (base + off) N w s.mem) b
-            (dirSlabsPerBucket N - 1)) from rfl,
-        (hinv.multi_slab hb_pos).above_eq b hb _ (by wram_omega) (by wram_omega),
-        Nat.sub_add_cancel hdir_pos, hcap_dir, Nat.mul_div_cancel _ hK]
-    · rw [ite_eq_right hcap_q]
-      simp only [StateTransitionSpec.clientResult_pure, gmQIdx, hcap_q, and_false, ↓reduceIte]
-  · rw [ite_eq_right hcap_c]
-    have hno : ¬effBucketCap N < bCount N (gmSliceAt (base + off) N w s.mem) b := by omega
-    simp only [StateTransitionSpec.clientResult_pure, hno, false_and, ↓reduceIte]
-    exact Prod.ext rfl (by omega)
+      have hdir_lt_q := (Nat.mul_lt_mul_right (slabSize_pos N)).mp (hcap_dir ▸ hcap_q)
+      rw [show gmSlabMetaBase N + 4 * _ + 3 = gmSlabAboveIdx N _ from rfl,
+        (hinv.multi_slab hb_pos).above_eq b hb _
+          (by wram_omega [dirSlabsPerBucket_pos_of_pos hb_pos])
+          (by wram_omega [dirSlabsPerBucket_pos_of_pos hb_pos]),
+        Nat.sub_add_cancel (dirSlabsPerBucket_pos_of_pos hb_pos),
+        hcap_dir, Nat.mul_div_cancel _ (slabSize_pos N)]
+    · simp only [hcap_q, and_false, ↓reduceIte, StateTransitionSpec.clientResult_pure, gmQIdx]
+  · simp only [hcap_c, ↓reduceIte, StateTransitionSpec.clientResult_pure]
+    exact Prod.ext (by rw [ite_eq_right (by omega)]) (by omega)
 
 theorem clientResult_gmInitOvfSearchProg {w N off base b : ℕ} (s : Memory.State)
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
@@ -1011,9 +897,7 @@ theorem clientResult_gmInitOvfSearchProg {w N off base b : ℕ} (s : Memory.Stat
     (effBucketCap N < bCount N gm b →
       effBucketCap N < gm (gmQIdx b) * slabSize N →
       res.1 = slabPtrOf N gm b (effBucketCap N / slabSize N)) := by
-  intro gm res
-  rw [show res = _ from clientResult_gmInitOvfSearchProg_exact s hb_pos hb hinv]
-  dsimp only [gm]
+  rw [clientResult_gmInitOvfSearchProg_exact s hb_pos hb hinv]
   exact ⟨rfl, fun hc hq => by simp only [hc, hq, and_self, ↓reduceIte]⟩
 
 /-- Cross-width agreement for `gmInitOvfSearchProg`: two slices with equal `gmSliceAt` produce the
@@ -1037,14 +921,9 @@ private theorem gmInitOvfSearch_aboveIdx_lt {w N off base b : ℕ} {s : Memory.S
         (readGmSliceProg ((mkGmParams w N off, base),
           gmSlabDirBase N + b * dirSlabsPerBucket N + (dirSlabsPerBucket N - 1))) + 3 <
       globalMetaLen N := by
-  have hbc := bCount_le_n_max hinv b
-  unfold bCount at hbc
-  simp only [hb_pos.ne', ↓reduceIte, hb, gmQIdx] at hbc
-  have hcap_le : effBucketCap N ≤ gmSliceAt (base + off) N w s.mem (4 + 3 * b) * slabSize N := by
-    omega
-  obtain ⟨hdir_lt, hp_eq, hp_lt⟩ := hinv.lastDirSlab_ptr hb_pos hb hcap_le
-  rw [clientResult_readGmSliceProg s hdir_lt, hp_eq]
-  exact gmSlabAboveIdx_lt hb_pos hp_lt
+  have hqK_le := (multi_bCount_bounds hb_pos hb hinv).2.2.2.2
+  obtain ⟨hdir_lt, hp_eq, habv_lt⟩ := hinv.lastDirSlab_ptr hb_pos hb (by wram_omega)
+  simpa only [clientResult_readGmSliceProg s hdir_lt, hp_eq] using habv_lt
 
 theorem realizesBounded_gmInitOvfSearch :
     RealizesBounded .exact gmInitOvfSearchProg
@@ -1055,47 +934,33 @@ theorem realizesBounded_gmInitOvfSearch :
         b < numBuckets gp.nMax ∧
         SlotStoreInv gp.nMax (gmSliceAt (base + gp.offGM) gp.nMax gp.w s.mem))
       (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readGmSlice
   unfold gmInitOvfSearchProg
-  realize
+  realize [realizesBounded_readGmSlice]
   all_goals
     rcases d with ⟨⟨gp, base⟩, b⟩
-    obtain ⟨henv, hb_pos, hb, hinv⟩ := h
-    obtain ⟨N, off, hw, hN, rfl, hfit⟩ := henv
+    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hb_pos, hb, hinv⟩ := h
     have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
     simp only [succinct_param_simps] at *
-    have hq_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
-    have hr_lt : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
+    obtain ⟨hq_lt, hr_lt, -, hbc_le, hqK_le⟩ := multi_bCount_bounds hb_pos hb hinv
     have hdir_lt : gmSlabDirBase N + b * dirSlabsPerBucket N + (dirSlabsPerBucket N - 1) <
         globalMetaLen N :=
-      gmSlabDirIdx_lt hb_pos hb
-        (Nat.sub_lt (dirSlabsPerBucket_pos_of_pos hb_pos) Nat.zero_lt_one)
-    try rw [clientState_readGmSliceProg] at *
+      gmSlabDirIdx_lt hb_pos hb (Nat.sub_lt (dirSlabsPerBucket_pos_of_pos hb_pos) Nat.zero_lt_one)
+    try simp only [clientState_readGmSliceProg] at *
     try rw [clientResult_readGmSliceProg s hq_lt] at *
     try rw [clientResult_readGmSliceProg s hr_lt] at *
+    try have := gmInitOvfSearch_aboveIdx_lt hb_pos hb hinv ‹_›
   all_goals try gmSide hw hN
-  · have hbc := bCount_le_n_max hinv b
-    unfold bCount at hbc; simp only [hb_pos.ne', ↓reduceIte, hb, gmQIdx] at hbc
-    exact fits_of_le_max_n_one_gm hw hN (by omega)
-  · have hbc := bCount_le_n_max hinv b
-    unfold bCount at hbc; simp only [hb_pos.ne', ↓reduceIte, hb, gmQIdx, gmRIdx] at hbc
-    exact fits_of_le_max_n_one_gm hw hN (by omega)
-  · exact le_of_lt hc
-  · exact fits_of_le_globalMetaLen_gm hb_pos hN (gmInitOvfSearch_aboveIdx_lt hb_pos hb hinv hc).le
-  · exact gmInitOvfSearch_aboveIdx_lt hb_pos hb hinv hc
+  exact le_of_lt hc
 
 theorem validProg_gmInitOvfSearch {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
     (hinv : SlotStoreInv N (gmSliceAt (base + off) N w s.mem)) :
     ValidProg w (gmFrontier base off N w) s
       (gmInitOvfSearchProg ((mkGmParams w N off, base), b)) := by
-  obtain ⟨hq_lt, hr_lt, hbc_eq⟩ :=
-    gmInitOvfSearch_bCount_eq (gm := gmSliceAt (base + off) N w s.mem) hb_pos hb
-  have hbc_le := bCount_le_n_max hinv b
+  obtain ⟨hq_lt, hr_lt, hbc_eq, hbc_le, -⟩ := multi_bCount_bounds hb_pos hb hinv
   simp only [gmInitOvfSearchProg, succinct_param_simps, pure_bind]
   valid_prog with [clientState_readGmSliceProg, clientResult_readGmSliceProg, hbc_eq]
-  · have : min N (effBucketCap N) = effBucketCap N := by omega
-    exact (hinv.lastDirSlab_ptr hb_pos hb (by unfold gmQIdx; omega)).1
+  · exact (hinv.lastDirSlab_ptr hb_pos hb (by wram_omega)).1
   · exact gmInitOvfSearch_aboveIdx_lt hb_pos hb hinv ‹_›
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

@@ -14,9 +14,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
-import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Least Free-Slot and Aligned-Range Search for Height-5 `B`-ary `RadixFreeTree`
@@ -77,72 +75,6 @@ def freeTreeFindAtGenProg : (h : ℕ) → FreeTreeParams × ℕ → Memory.Prog 
 def freeTreeFindGenProg : FreeTreeParams × ℕ → Memory.Prog ℕ :=
   freeTreeFindAtGenProg 5
 
-private theorem freeTreeFindAt_succ_lt_pow {B k w c childOff : ℕ}
-    (hc : c < B) (hco : childOff < B ^ (k + 1)) (hp6 : B ^ (k + 2) < 2 ^ w) :
-    c * B ^ (k + 1) + childOff < 2 ^ w :=
-  calc c * B ^ (k + 1) + childOff < c * B ^ (k + 1) + B ^ (k + 1) :=
-        Nat.add_lt_add_left hco _
-    _ = (c + 1) * B ^ (k + 1) := by ring
-    _ ≤ B * B ^ (k + 1) := Nat.mul_le_mul_right _ hc
-    _ = B ^ (k + 2) := by
-        rw [Nat.pow_succ B (k + 1)]
-        ring
-    _ < 2 ^ w := hp6
-
-private theorem realizesBounded_freeTreeFindAt_succ {k : ℕ} (hh : k + 1 < 6)
-    (ih : RealizesBounded .exact (freeTreeFindAtGenProg k)
-      (appendWords freeTreeParamsWords wordWords) (WordEncoding.encode (α := ℕ))
-      (fun w (p, nodeIdx) s => p.frp.w = w ∧ p.Valid s.frontier ∧
-        (nodeIdx + 1) * p.B ^ (k + 1) ≤ (p.maxNodeIdx + 1) * p.B ∧ FRTablesRep p.frp s.mem)
-      (fun _ _ => 0)) :
-    RealizesBounded .exact (freeTreeFindAtGenProg (k + 1))
-      (appendWords freeTreeParamsWords wordWords) (WordEncoding.encode (α := ℕ))
-      (fun w (p, nodeIdx) s => p.frp.w = w ∧ p.Valid s.frontier ∧
-        (nodeIdx + 1) * p.B ^ (k + 2) ≤ (p.maxNodeIdx + 1) * p.B ∧ FRTablesRep p.frp s.mem)
-      (fun _ _ => 0) := by
-  have hp := realizesBounded_powLit (k + 1)
-  have hdef : freeTreeFindAtGenProg (k + 1) = (fun d => do
-      let powH ← powLitProg (k + 1) d.1.B
-      if d.2 ≤ d.1.maxNodeIdx then do
-        let c ← nodeFirstZeroProg ((d.1, k + 1), d.2)
-        if c < d.1.B then do
-          let childOff ← freeTreeFindAtGenProg k (d.1, d.2 * d.1.B + c)
-          if childOff < powH then pure (c * powH + childOff)
-          else pure (d.1.B * powH)
-        else pure (d.1.B * powH)
-      else pure (d.1.B * powH)) := by
-    funext ⟨p, nodeIdx⟩
-    rfl
-  rw [hdef]
-  realize [hp, realizesBounded_nodeFirstZero, ih]
-  all_goals (
-    rcases d with ⟨p, nodeIdx⟩
-    dsimp only at *
-    obtain ⟨hwEq, hv, hbd, hrep⟩ := h
-    subst hwEq
-    have ha := valid_arith hv
-    have hnd := node_le_maxNodeIdx hv.B_pos hbd
-    obtain ⟨hp5, hp6, h26⟩ := freeTreeAt_w_bounds hv hh
-    have hnfz := nodeFirstZero_framedTriple hv hrep hh hnd
-    have hnfz_st : (Memory.spec 0).clientState s (nodeFirstZeroProg ((p, k + 1), nodeIdx)) = s := by
-      rw [← clientState_width p.frp.w]
-      exact hnfz.2.post.1
-    simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w, hnfz_st] at *)
-  all_goals first
-    | exact hv
-    | exact hrep
-    | exact ha.1
-    | exact hp5
-    | exact hnfz.1.1
-    | exact (by omega : k + 1 < 6).trans h26
-    | exact (by
-        rw [← Nat.pow_succ']
-        exact hp6)
-    | exact (child_le_maxNodeIdx hv.B_pos (by assumption) hbd).trans_lt
-        (Nat.lt_of_succ_lt ha.2.2.2.2.1)
-    | exact child_bd_le (p := p) (h := k) ⟨_, by assumption⟩ hbd
-    | exact freeTreeFindAt_succ_lt_pow (by assumption) (by assumption) hp6
-
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `freeTreeFindAtGenProg h`. -/
 theorem realizesBounded_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     RealizesBounded .exact (freeTreeFindAtGenProg h)
@@ -152,27 +84,41 @@ theorem realizesBounded_freeTreeFindAt : ∀ h : ℕ, h < 6 →
         FRTablesRep p.frp s.mem)
       (fun _ _ => 0)
   | 0, hh => by
-    have hdef : freeTreeFindAtGenProg 0 = fun d =>
-        if d.2 ≤ d.1.maxNodeIdx then nodeFirstZeroProg ((d.1, 0), d.2)
-        else pure d.1.B := by
-      funext ⟨p, nodeIdx⟩
-      rfl
-    rw [hdef]
+    change RealizesBounded .exact
+      (fun d : FreeTreeParams × ℕ => freeTreeFindAtGenProg 0 (d.1, d.2)) _ _ _ _
+    simp only [freeTreeFindAtGenProg]
     realize [realizesBounded_nodeFirstZero]
+    all_goals
+      rcases d with ⟨p, nodeIdx⟩
+      dsimp only at *
+      obtain ⟨rfl, hv, hbd, hrep⟩ := h
+      first
+        | exact rfl | exact hv | exact hrep
+        | exact (nodeFirstZero_framedTriple hv hrep hh (node_le_maxNodeIdx hv.B_pos hbd)).1.1
+  | k + 1, hh => by
+    change RealizesBounded .exact
+      (fun d : FreeTreeParams × ℕ => freeTreeFindAtGenProg (k + 1) (d.1, d.2)) _ _ _ _
+    simp only [freeTreeFindAtGenProg]
+    realize [realizesBounded_powLit (k + 1), realizesBounded_nodeFirstZero,
+      realizesBounded_freeTreeFindAt k (by omega)]
     all_goals (
       rcases d with ⟨p, nodeIdx⟩
       dsimp only at *
-      obtain ⟨hwEq, hv, hbd, hrep⟩ := h
-      subst hwEq
+      obtain ⟨rfl, hv, hbd, hrep⟩ := h
       have ha := valid_arith hv
-      have hnd := node_le_maxNodeIdx hv.B_pos hbd)
+      have hnd := node_le_maxNodeIdx hv.B_pos hbd
+      obtain ⟨hp5, hp6, h26⟩ := freeTreeAt_w_bounds hv hh
+      have hnfz := nodeFirstZero_framedTriple hv hrep hh hnd
+      have hnfz_st : (Memory.spec 0).clientState s (nodeFirstZeroProg ((p, k + 1), nodeIdx)) = s :=
+        (clientState_width p.frp.w _ _).symm.trans hnfz.2.post.1
+      simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w, hnfz_st] at *)
     all_goals first
-      | exact rfl
-      | exact hv
-      | exact hrep
-      | exact (nodeFirstZero_framedTriple hv hrep hh hnd).1.1
-  | k + 1, hh =>
-    realizesBounded_freeTreeFindAt_succ hh (realizesBounded_freeTreeFindAt k (by omega))
+      | exact hv | exact hrep | exact ha.1 | exact hp5 | exact hnfz.1.1
+      | exact (by omega : k + 1 < 6).trans h26
+      | exact (child_le_maxNodeIdx hv.B_pos (by assumption) hbd).trans_lt
+          (Nat.lt_of_succ_lt ha.2.2.2.2.1)
+      | exact child_bd_le (p := p) (h := k) ⟨_, by assumption⟩ hbd
+      | stride_omega [show p.B ^ (k + 2) = p.B * p.B ^ (k + 1) from Nat.pow_succ']
 
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `freeTreeFindGenProg`. -/
 theorem realizesBounded_freeTreeFindGen :
@@ -184,71 +130,6 @@ theorem realizesBounded_freeTreeFindGen :
       (fun _ _ => 0) :=
   realizesBounded_freeTreeFindAt 5 (by decide)
 
-private theorem freeTreeFindAt_succ_some {p : FreeTreeParams} {h nodeIdx c : ℕ}
-    {s : Memory.State}
-    (hbd : (nodeIdx + 1) * p.B ^ (h + 2) ≤ (p.maxNodeIdx + 1) * p.B)
-    (hvalid : (extractFreeTreeAt p s.mem (h + 1) nodeIdx).Valid)
-    (hc : c < p.B)
-    (hhead : (BitString.positions fun i : Fin p.B =>
-      !memBit (p.frp.base + p.offTree + (h + 1) * p.regWords) p.frp.w s.mem
-        (nodeIdx * p.B + i.val)).head? = some ⟨c, hc⟩) :
-    ∃ slot, (extractFreeTreeAt p s.mem h (nodeIdx * p.B + c)).findFree? = some slot ∧
-      slot < p.B ^ (h + 1) ∧
-      (nodeIdx * p.B + c + 1) * p.B ^ (h + 1) ≤ (p.maxNodeIdx + 1) * p.B ∧
-      (extractFreeTreeAt p s.mem h (nodeIdx * p.B + c)).Valid := by
-  have hbd' := child_bd_le ⟨c, hc⟩ hbd
-  have hch_v := hvalid.1 ⟨c, hc⟩
-  have hch_has : (extractFreeTreeAt p s.mem h (nodeIdx * p.B + c)).hasFree = true := by
-    have hmem_pos := List.mem_of_head? hhead
-    rw [BitString.mem_positions] at hmem_pos
-    exact (hvalid.2 ⟨c, hc⟩).symm.trans hmem_pos
-  have hcpl := FreeSlotTree.findFree?_complete _ hch_v hch_has
-  have hsome : ((extractFreeTreeAt p s.mem h (nodeIdx * p.B + c)).findFree?).isSome = true := by
-    rw [Option.isSome_iff_ne_none]
-    intro hnone
-    rw [hnone] at hcpl
-    obtain ⟨_, hi⟩ := hcpl
-    cases hi
-  obtain ⟨slot, hfind⟩ := Option.isSome_iff_exists.mp hsome
-  exact ⟨slot, hfind,
-    FreeSlotTree.isFree_lt _ _ (FreeSlotTree.findFree?_sound _ hch_v hfind), hbd', hch_v⟩
-
-private theorem freeTreeFindAt_head_some {p : FreeTreeParams} {lvl nodeIdx : ℕ} {mem : ℕ → ℕ}
-    (hc : firstZeroNodePure p lvl nodeIdx p.B mem < p.B) :
-    (BitString.positions fun i : Fin p.B =>
-      !memBit (p.frp.base + p.offTree + lvl * p.regWords) p.frp.w mem
-        (nodeIdx * p.B + i.val)).head? =
-      some ⟨firstZeroNodePure p lvl nodeIdx p.B mem, hc⟩ := by
-  have hfz := firstZeroNodePure_eq_head? (p := p) (lvl := lvl) (nodeIdx := nodeIdx)
-    (mem := mem)
-  cases hd : (BitString.positions fun i : Fin p.B =>
-      !memBit (p.frp.base + p.offTree + lvl * p.regWords) p.frp.w mem
-        (nodeIdx * p.B + i.val)).head? with
-  | none =>
-    rw [hd] at hfz
-    dsimp only at hfz
-    omega
-  | some j =>
-    rw [hd] at hfz
-    dsimp only at hfz
-    exact congrArg some (Fin.ext hfz.symm)
-
-private theorem freeTreeFindAt_head_none {p : FreeTreeParams} {lvl nodeIdx : ℕ} {mem : ℕ → ℕ}
-    (hnc : ¬firstZeroNodePure p lvl nodeIdx p.B mem < p.B) :
-    (BitString.positions fun i : Fin p.B =>
-      !memBit (p.frp.base + p.offTree + lvl * p.regWords) p.frp.w mem
-        (nodeIdx * p.B + i.val)).head? = none := by
-  have hfz := firstZeroNodePure_eq_head? (p := p) (lvl := lvl) (nodeIdx := nodeIdx)
-    (mem := mem)
-  cases hd : (BitString.positions fun i : Fin p.B =>
-      !memBit (p.frp.base + p.offTree + lvl * p.regWords) p.frp.w mem
-        (nodeIdx * p.B + i.val)).head? with
-  | none => rfl
-  | some j =>
-    rw [hd] at hfz
-    dsimp only at hfz
-    exact absurd j.isLt (by omega)
-
 private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     ∀ {p : FreeTreeParams} {nodeIdx : ℕ} {s : Memory.State},
       p.Valid s.frontier → FRTablesRep p.frp s.mem →
@@ -259,17 +140,13 @@ private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
           t = s ∧ res = ((extractFreeTreeAt p s.mem h nodeIdx).findFree?).getD (p.B ^ (h + 1))
   | 0, hh, p, nodeIdx, s, hv, hrep, hbd, _ => by
     have hnd := node_le_maxNodeIdx hv.B_pos hbd
-    have hnfz := (nodeFirstZero_framedTriple (lvl := 0) (nodeIdx := nodeIdx) hv hrep hh hnd).2
     unfold freeTreeFindAtGenProg
     simp only [hnd, ↓reduceIte]
-    refine hnfz.mono (le_of_eq (by ring)) fun _ _ h => ⟨h.1, ?_⟩
+    refine (nodeFirstZero_framedTriple (lvl := 0) (nodeIdx := nodeIdx) hv hrep hh hnd).2.mono
+      (by omega) fun _ _ h => ⟨h.1, ?_⟩
     rw [h.2, firstZeroNodePure_eq_head?, Nat.pow_one]
-    simp only [extractFreeTreeAt, FreeSlotTree.findFree?]
-    rw [Nat.zero_mul, Nat.add_zero]
-    cases (BitString.positions fun i : Fin p.B =>
-        !memBit (p.frp.base + p.offTree) p.frp.w s.mem (nodeIdx * p.B + i.val)).head?
-    · rfl
-    · rfl
+    simp only [extractFreeTreeAt, FreeSlotTree.findFree?, Nat.zero_mul, Nat.add_zero]
+    cases (BitString.positions _).head? <;> rfl
   | h + 1, hh, p, nodeIdx, s, hv, hrep, hbd, hvalid => by
     have hnd := node_le_maxNodeIdx hv.B_pos hbd
     have hpow := (powLitProg_framedTriple p.frp.w (h + 1) p.B s).mono
@@ -278,28 +155,32 @@ private theorem framedTriple_freeTreeFindAt : ∀ h : ℕ, h < 6 →
     have hnfz := (nodeFirstZero_framedTriple (lvl := h + 1) (nodeIdx := nodeIdx)
       hv hrep hh hnd).2.mono (Q' := fun res t => res = c ∧ t = s)
       le_rfl fun _ _ h => ⟨h.2, h.1⟩
+    set f : Fin p.B → Bool := fun i =>
+      !memBit (p.frp.base + p.offTree + (h + 1) * p.regWords) p.frp.w s.mem (nodeIdx * p.B + i.val)
+    have hc_eq : c = match (BitString.positions f).head? with
+      | some j => j.val
+      | none => p.B := firstZeroNodePure_eq_head?
     unfold freeTreeFindAtGenProg
-    framed_triple [hnd]
-    · rename_i hc
-      have hhead := freeTreeFindAt_head_some (p := p) (lvl := h + 1) (nodeIdx := nodeIdx)
-        (mem := s.mem) hc
-      change _ = some (⟨c, hc⟩ : Fin p.B) at hhead
-      obtain ⟨slot, hfind, hslot_lt, hbd', hch_v⟩ :=
-        freeTreeFindAt_succ_some hbd hvalid hc hhead
-      have ih := (framedTriple_freeTreeFindAt h (by omega) hv hrep hbd' hch_v).mono
-        (Q' := fun res t => res = slot ∧ t = s) le_rfl fun _ _ ⟨ht, hr⟩ =>
-        ⟨by rw [hr, hfind, Option.getD_some], ht⟩
-      framed_triple [hslot_lt]
-      exact ⟨rfl, by simp only [extractFreeTreeAt, FreeSlotTree.findFree?, hhead, hfind,
-        Option.getD_some]⟩
-    · rename_i hc
-      have hnone := freeTreeFindAt_head_none (p := p) (lvl := h + 1) (nodeIdx := nodeIdx)
-        (mem := s.mem) hc
-      exact ⟨rfl, by
-        simp [extractFreeTreeAt, FreeSlotTree.findFree?, hnone]
-        ring⟩
-    · simp only [Nat.max_eq_left (Nat.zero_le _)]
-      exact le_of_eq (by ring)
+    cases hhead : (BitString.positions f).head? with
+    | none =>
+      rw [hhead] at hc_eq
+      dsimp only [f] at hhead
+      framed_triple [hnd, hc_eq, Nat.lt_irrefl]
+      · exact ⟨rfl, by simp [extractFreeTreeAt, FreeSlotTree.findFree?, hhead, Nat.pow_succ']⟩
+      · stride_omega
+    | some j =>
+      rw [hhead] at hc_eq
+      have hch_has : (extractFreeTreeAt p s.mem h (nodeIdx * p.B + j.val)).hasFree = true :=
+        (hvalid.2 j).symm.trans (BitString.mem_positions.mp (List.mem_of_head? hhead))
+      dsimp only [f] at hhead
+      obtain ⟨slot, hfind⟩ := FreeSlotTree.findFree?_complete _ (hvalid.1 j) hch_has
+      have hlt := FreeSlotTree.isFree_lt _ _ (FreeSlotTree.findFree?_sound _ (hvalid.1 j) hfind)
+      have ih := (framedTriple_freeTreeFindAt h (by omega) hv hrep
+        (child_bd_le j hbd) (hvalid.1 j)).mono (Q' := fun res t => res = slot ∧ t = s)
+        le_rfl fun _ _ ⟨ht, hr⟩ => ⟨by rw [hr, hfind, Option.getD_some], ht⟩
+      framed_triple [hnd, hc_eq, j.isLt, hlt]
+      · exact ⟨rfl, by simp [extractFreeTreeAt, FreeSlotTree.findFree?, hhead, hfind]⟩
+      · stride_omega
 
 /-- `Memory.FramedTriple` specification for `freeTreeFindGenProg`: returns the least free slot
 `< p.B ^ 6` matching `FreeSlotTree.findFree?` (`p.B ^ 6` if full) within `42 * p.nodeChunks`. -/
@@ -324,11 +205,8 @@ theorem freeTreeFindGenProg_spec {p : FreeTreeParams} {treeIdx : ℕ} {s : Memor
         ((extractFreeTree p s.mem treeIdx).findFree?).getD (p.B ^ 6) ∧
       (Memory.spec 0).clientState s (freeTreeFindGenProg (p, treeIdx)) = s := by
   have h := framedTriple_freeTreeFindGen hv hrep htree hvalid
-  refine ⟨h.validHistory, ?_, ?_⟩
-  · rw [← clientResult_width p.frp.w]
-    exact h.post.2
-  · rw [← clientState_width p.frp.w]
-    exact h.post.1
+  exact ⟨h.validHistory, (clientResult_width p.frp.w _ _).symm.trans h.post.2,
+    (clientState_width p.frp.w _ _).symm.trans h.post.1⟩
 
 /-! ## Section 2: Aligned-Bin Free-Slot Search (`freeTreeFindInRangeGenProg`) -/
 
@@ -359,47 +237,12 @@ private theorem binSlice_in_bounds {p : FreeTreeParams} {s : Memory.State}
     (htree : (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B)
     (hbs : binStart < p.B ^ 6) :
     (p.frp.base + p.offTree) + (treeIdx * p.B ^ 6 + binStart) / p.frp.w + 1 < s.frontier := by
-  have ha := valid_arith hv
   have hlt : treeIdx * p.B ^ 6 + binStart < (p.maxNodeIdx + 1) * p.B := by
-    calc treeIdx * p.B ^ 6 + binStart < treeIdx * p.B ^ 6 + p.B ^ 6 := Nat.add_lt_add_left hbs _
-      _ = (treeIdx + 1) * p.B ^ 6 := by ring
-      _ ≤ (p.maxNodeIdx + 1) * p.B := htree
-  have hdiv2 : (treeIdx * p.B ^ 6 + binStart) / p.frp.w + 2 ≤ p.regWords :=
-    (Nat.add_le_add_right (Nat.div_le_div_right hlt.le) 2).trans hv.regWords_ge
-  have htb := hv.tree_in_bounds
-  have h1r : 1 * p.regWords ≤ 6 * p.regWords := Nat.mul_le_mul_right _ (by decide)
+    stride_omega [Nat.add_one_mul treeIdx (p.B ^ 6)]
+  have hdiv2 := (Nat.add_le_add_right (Nat.div_le_div_right (c := p.frp.w) hlt.le) 2).trans
+    hv.regWords_ge
+  have := hv.tree_in_bounds
   omega
-
-private theorem freeTreeFindInRange_post_read {p : FreeTreeParams} {treeIdx hintSlot binSz : ℕ}
-    {s : Memory.State} (hv : p.Valid s.frontier)
-    (htree : (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B)
-    (hhs : hintSlot < p.B ^ 6) :
-    let binStart := (hintSlot / binSz) * binSz
-    let len := if binSz ≤ p.B ^ 6 - binStart then binSz else p.B ^ 6 - binStart
-    let bitIdx := treeIdx * p.B ^ 6 + binStart
-    (Memory.spec 0).clientState s (readBitSliceGenProg
-      ((p.frp.base + p.offTree, (bitIdx / p.frp.w, bitIdx % p.frp.w)), (len, p.frp.w))) = s := by
-  have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
-  have hps := framedTriple_readBitSliceGen (w := p.frp.w)
-    (k := if binSz ≤ p.B ^ 6 - (hintSlot / binSz) * binSz
-      then binSz else p.B ^ 6 - (hintSlot / binSz) * binSz)
-    (wVal := p.frp.w) (bOff := (treeIdx * p.B ^ 6 + (hintSlot / binSz) * binSz) % p.frp.w)
-    (binSlice_in_bounds hv htree hbs)
-  dsimp only
-  rw [← clientState_width p.frp.w]
-  exact hps.post.1
-
-private theorem freeTreeFindInRange_pos_fit {B hintSlot binSz pos w : ℕ}
-    (hB6 : B ^ 6 < 2 ^ w) (hhs : hintSlot < B ^ 6)
-    (hpos : pos < (if binSz ≤ B ^ 6 - (hintSlot / binSz) * binSz
-      then binSz else B ^ 6 - (hintSlot / binSz) * binSz)) :
-    (hintSlot / binSz) * binSz + pos < 2 ^ w := by
-  have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
-  have hle : (if binSz ≤ B ^ 6 - (hintSlot / binSz) * binSz
-      then binSz else B ^ 6 - (hintSlot / binSz) * binSz) ≤ B ^ 6 - (hintSlot / binSz) * binSz := by
-    split_ifs <;> omega
-  have hlt : (hintSlot / binSz) * binSz + pos < B ^ 6 := by omega
-  exact hlt.trans hB6
 
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `freeTreeFindInRangeGenProg`. -/
 theorem realizesBounded_freeTreeFindInRangeGen :
@@ -409,149 +252,29 @@ theorem realizesBounded_freeTreeFindInRangeGen :
       (fun w (p, treeIdx, _, _) s => p.frp.w = w ∧ p.Valid s.frontier ∧
         (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B ∧ FRTablesRep p.frp s.mem)
       (fun _ _ => 0) := by
-  have hp6 := realizesBounded_powLit 6
-  realize [realizesBounded_freeTreeFindGen, hp6, realizesBounded_readBitSliceGen,
-    realizesBounded_lookupFirstZeroSlice]
+  realize [realizesBounded_freeTreeFindGen, realizesBounded_powLit 6,
+    realizesBounded_readBitSliceGen, realizesBounded_lookupFirstZeroSlice]
   all_goals (
     rcases d with ⟨p, treeIdx, hintSlot, binSz⟩
     dsimp only at *
-    obtain ⟨hwEq, hv, htree, hrep⟩ := h
-    subst hwEq
+    obtain ⟨rfl, hv, htree, hrep⟩ := h
     have ha := valid_arith hv
-    have hmn_fit := hv.maxNode_fit
-    have h4bw := hv.frp_valid.four_b_lt_w
-    have hbw : p.frp.b < 2 ^ p.frp.w := (by omega : p.frp.b < p.frp.w).trans Nat.lt_two_pow_self
-    have hB6 := hv.B6_lt
-    have hB := ha.2.2.2.1
-    have hmn := ha.2.2.2.2.1
-    have h1w : 1 < 2 ^ p.frp.w := Nat.one_lt_two_pow ha.1.ne'
-    have htb := hv.tree_in_bounds
     have htr_le := node_le_maxNodeIdx (h := 5) hv.B_pos htree
-    have hfr : s.frontier < 2 ^ p.frp.w := hmem.frontier_fits
-    try simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w] at *
-    try unfold Fits)
+    try simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w,
+      clientState_readBitSliceGenProg] at *)
   all_goals first
-    | omega
-    | (have hhs : hintSlot < p.B ^ 6 := by assumption
-       have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
-       exact ((Nat.add_lt_add_left hbs (treeIdx * p.B ^ 6)).trans_le (by
-         rw [← Nat.succ_mul]
-         exact htree)).trans hmn_fit)
-    | exact freeTreeFindInRange_pos_fit (hintSlot := hintSlot) (binSz := binSz) hv.B6_lt
-        (by assumption) (by assumption)
-    | (have hhs : hintSlot < p.B ^ 6 := by assumption
-       have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
+    | exact hv.frp_valid | exact hv | exact hrep | exact htree
+    | (have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt (by assumption)
        refine ⟨ha.1, rfl, ?_, Nat.mod_lt _ ha.1, binSlice_in_bounds hv htree hbs⟩
        split_ifs <;> omega)
-    | exact ((Nat.div_mul_le_self hintSlot binSz).trans_lt (by assumption)).le
-    | (have hhs : hintSlot < p.B ^ 6 := by assumption
-       have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
-       split_ifs <;> omega)
-    | (rw [freeTreeFindInRange_post_read hv htree (by assumption)]
-       exact hv.frp_valid)
+    | (have hbs := (Nat.div_mul_le_self hintSlot binSz).trans_lt (by assumption)
+       split_ifs at * <;>
+         stride_omega [hv.B6_lt, hv.maxNode_fit, hv.tree_in_bounds, hv.frp_valid.four_b_lt_w,
+           hmem.frontier_fits, Nat.add_one_mul treeIdx (p.B ^ 6)])
+    | stride_omega [hv.B6_lt, hv.maxNode_fit, hv.tree_in_bounds, hv.frp_valid.four_b_lt_w,
+        hmem.frontier_fits, Nat.add_one_mul treeIdx (p.B ^ 6)]
 
-private theorem findInRange_slice_testBit {p : FreeTreeParams} {treeIdx binStart len j : ℕ}
-    {frontier : ℕ} (mem : ℕ → ℕ) (hv : p.Valid frontier)
-    (hlen : len ≤ p.frp.b) (hj : j < len) :
-    let bitIdx := treeIdx * p.B ^ 6 + binStart
-    (readBitSlice (p.frp.base + p.offTree) (bitIdx / p.frp.w) (bitIdx % p.frp.w) len p.frp.w
-      mem).testBit j =
-      memBit (p.frp.base + p.offTree) p.frp.w mem (bitIdx + j) := by
-  dsimp only
-  have ha := valid_arith hv
-  have hmod := Nat.mod_lt (treeIdx * p.B ^ 6 + binStart) ha.1
-  rw [testBit_readBitSlice hmod (hlen.trans ha.2.2.1) mem hj, memBit]
-  have hdiv : (treeIdx * p.B ^ 6 + binStart) / p.frp.w * p.frp.w +
-      (treeIdx * p.B ^ 6 + binStart) % p.frp.w = treeIdx * p.B ^ 6 + binStart := by
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  rw [hdiv]
-
-private theorem findInRange_select0_none {p : FreeTreeParams} {treeIdx binStart binSz frontier : ℕ}
-    (s : Memory.State) (hv : p.Valid frontier) (hbz : binSz ≠ 0) (hbs_lt : binStart < p.B ^ 6)
-    (hlen_le : min binSz (p.B ^ 6 - binStart) ≤ p.frp.b)
-    (hs0 : FourRussians.select0 (min binSz (p.B ^ 6 - binStart))
-      ⟨readBitSlice (p.frp.base + p.offTree) ((treeIdx * p.B ^ 6 + binStart) / p.frp.w)
-        ((treeIdx * p.B ^ 6 + binStart) % p.frp.w) (min binSz (p.B ^ 6 - binStart))
-        p.frp.w s.mem % 2 ^ min binSz (p.B ^ 6 - binStart),
-        Nat.mod_lt _ (Nat.two_pow_pos _)⟩ 0 = none) :
-    Fin.find? (fun r : Fin (p.B ^ 6) =>
-      (extractFreeTree p s.mem treeIdx).isFree r.val &&
-        decide (binSz = 0 ∨ (binStart ≤ r.val ∧ r.val < binStart + binSz))) = none := by
-  set len := min binSz (p.B ^ 6 - binStart)
-  set bitIdx := treeIdx * p.B ^ 6 + binStart
-  set slice := readBitSlice (p.frp.base + p.offTree) (bitIdx / p.frp.w) (bitIdx % p.frp.w)
-    len p.frp.w s.mem
-  have hlen0 : (BitString.positions (fun i : Fin len =>
-      !((BitString.equivFin len).symm ⟨slice % 2 ^ len,
-        Nat.mod_lt _ (Nat.two_pow_pos _)⟩ i))).length = 0 :=
-    Nat.eq_zero_of_le_zero (List.getElem?_eq_none_iff.mp hs0)
-  rw [Fin.find?_eq_none_iff]
-  intro r
-  by_cases hr : binStart ≤ r.val ∧ r.val < binStart + binSz
-  · have hj : r.val - binStart < len := by omega
-    have hnm : (⟨r.val - binStart, hj⟩ : Fin len) ∉ BitString.positions (fun i : Fin len =>
-        !((BitString.equivFin len).symm ⟨slice % 2 ^ len,
-          Nat.mod_lt _ (Nat.two_pow_pos _)⟩ i)) := by
-      rw [List.length_eq_zero_iff.mp hlen0]
-      exact List.not_mem_nil
-    have htb : slice.testBit (r.val - binStart) = true := by
-      simpa [BitString.mem_positions, BitString.equivFin_symm_apply, Nat.testBit_mod_two_pow,
-        hj] using hnm
-    have hm := (findInRange_slice_testBit s.mem hv hlen_le hj).symm.trans htb
-    rw [Nat.add_assoc, Nat.add_sub_cancel' hr.1] at hm
-    simp [isFree_extractFreeTree hv.B_pos, r.isLt, hm, hbz, hr]
-  · simp [hbz, hr]
-
-private theorem findInRange_select0_some {p : FreeTreeParams} {treeIdx binStart binSz frontier : ℕ}
-    (s : Memory.State) (hv : p.Valid frontier) (hbz : binSz ≠ 0)
-    (hlen_le : min binSz (p.B ^ 6 - binStart) ≤ p.frp.b)
-    {j₀ : Fin (min binSz (p.B ^ 6 - binStart))}
-    (hs0 : FourRussians.select0 (min binSz (p.B ^ 6 - binStart))
-      ⟨readBitSlice (p.frp.base + p.offTree) ((treeIdx * p.B ^ 6 + binStart) / p.frp.w)
-        ((treeIdx * p.B ^ 6 + binStart) % p.frp.w) (min binSz (p.B ^ 6 - binStart))
-        p.frp.w s.mem % 2 ^ min binSz (p.B ^ 6 - binStart),
-        Nat.mod_lt _ (Nat.two_pow_pos _)⟩ 0 = some j₀) :
-    Fin.find? (fun r : Fin (p.B ^ 6) =>
-      (extractFreeTree p s.mem treeIdx).isFree r.val &&
-        decide (binSz = 0 ∨ (binStart ≤ r.val ∧ r.val < binStart + binSz))) =
-      some ⟨binStart + j₀.val, by
-        have := j₀.isLt
-        have : min binSz (p.B ^ 6 - binStart) ≤ p.B ^ 6 - binStart := Nat.min_le_right _ _
-        omega⟩ := by
-  let len := min binSz (p.B ^ 6 - binStart)
-  let bitIdx := treeIdx * p.B ^ 6 + binStart
-  let slice := readBitSlice (p.frp.base + p.offTree) (bitIdx / p.frp.w) (bitIdx % p.frp.w)
-    len p.frp.w s.mem
-  let wLen : Fin (2 ^ len) := ⟨slice % 2 ^ len, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
-  have hj₀_sb : slice.testBit j₀.val = false := by
-    simpa [wLen, Nat.testBit_mod_two_pow, j₀.isLt] using
-      FourRussians.select0_sound len wLen 0 j₀ hs0
-  have hj₀_mb := (findInRange_slice_testBit s.mem hv hlen_le j₀.isLt).symm.trans hj₀_sb
-  have hj₀_bin : j₀.val < binSz := lt_of_lt_of_le j₀.isLt (Nat.min_le_left _ _)
-  have hsum_lt : binStart + j₀.val < p.B ^ 6 := by
-    have : len ≤ p.B ^ 6 - binStart := Nat.min_le_right _ _
-    omega
-  have hrk0 := FourRussians.rank0_select0 len wLen 0 j₀ hs0
-  rw [Nat.add_assoc] at hj₀_mb
-  rw [Fin.find?_eq_some_iff]
-  refine ⟨by simp [isFree_extractFreeTree hv.B_pos, hsum_lt, hj₀_mb, hj₀_bin], ?_⟩
-  intro r hr
-  have hr_lt : r.val < binStart + j₀.val := Fin.lt_def.mp hr
-  by_cases hrb : binStart ≤ r.val
-  · have hk : r.val - binStart < j₀.val := by omega
-    have hk_len : r.val - binStart < len := hk.trans j₀.isLt
-    have hnil0 : (List.range j₀.val).filter (fun j => !wLen.val.testBit j) = [] :=
-      List.length_eq_zero_iff.mp hrk0
-    have hni : r.val - binStart ∉ (List.range j₀.val).filter (fun j => !wLen.val.testBit j) :=
-      hnil0 ▸ List.not_mem_nil
-    have htb : slice.testBit (r.val - binStart) = true := by
-      simpa [List.mem_filter, List.mem_range, hk, wLen, Nat.testBit_mod_two_pow, hk_len] using hni
-    have hm := (findInRange_slice_testBit s.mem hv hlen_le hk_len).symm.trans htb
-    rw [Nat.add_assoc, Nat.add_sub_cancel' hrb] at hm
-    simp [isFree_extractFreeTree hv.B_pos, hm, hbz]
-  · simp [hbz, hrb]
-
-private theorem findInRange_nonzero_tail {p : FreeTreeParams}
+private theorem findInRange_nonzero_ft {p : FreeTreeParams}
     {treeIdx binStart binSz frontier : ℕ} {s : Memory.State}
     (hv : p.Valid frontier) (hbz : binSz ≠ 0) (hbs_lt : binStart < p.B ^ 6)
     (hlen_le : min binSz (p.B ^ 6 - binStart) ≤ p.frp.b) :
@@ -560,84 +283,45 @@ private theorem findInRange_nonzero_tail {p : FreeTreeParams}
     let slice := readBitSlice (p.frp.base + p.offTree) (bitIdx / p.frp.w) (bitIdx % p.frp.w)
       len p.frp.w s.mem
     let fz := firstZeroSliceEntry p.frp.b len slice
-    Memory.FramedTriple p.frp.w s
-      (if fz < len then pure (binStart + fz) else pure (p.B ^ 6)) 0 ∅ fun res t =>
-        t = s ∧
-        res = ((Fin.find? fun r : Fin (p.B ^ 6) =>
-          (extractFreeTree p s.mem treeIdx).isFree r.val &&
-            decide (binSz = 0 ∨ (binStart ≤ r.val ∧ r.val < binStart + binSz))).map
-              Fin.val).getD (p.B ^ 6) := by
-  dsimp only [firstZeroSliceEntry]
-  cases hs0 : FourRussians.select0 (min binSz (p.B ^ 6 - binStart))
-      ⟨readBitSlice (p.frp.base + p.offTree) ((treeIdx * p.B ^ 6 + binStart) / p.frp.w)
-        ((treeIdx * p.B ^ 6 + binStart) % p.frp.w) (min binSz (p.B ^ 6 - binStart))
-        p.frp.w s.mem % 2 ^ min binSz (p.B ^ 6 - binStart),
-        Nat.mod_lt _ (Nat.two_pow_pos _)⟩ 0 with
+    (if fz < len then binStart + fz else p.B ^ 6) =
+      ((Fin.find? fun r : Fin (p.B ^ 6) =>
+        (extractFreeTree p s.mem treeIdx).isFree r.val &&
+          decide (binSz = 0 ∨ (binStart ≤ r.val ∧ r.val < binStart + binSz))).map
+            Fin.val).getD (p.B ^ 6) := by
+  intro len bitIdx slice fz
+  rw [show (fun r : Fin (p.B ^ 6) => _) = fun r => if binStart ≤ r.val ∧ r.val < binStart + binSz
+      then !slice.testBit (r.val - binStart) else false from funext fun r => by
+    split_ifs with hr
+    · dsimp only [slice, bitIdx]
+      rw [testBit_readBitSlice (Nat.mod_lt _ (valid_arith hv).1)
+          (hlen_le.trans (valid_arith hv).2.2.1) s.mem (by omega), Nat.mul_comm _ p.frp.w,
+        Nat.div_add_mod, Nat.add_assoc (treeIdx * p.B ^ 6), Nat.add_sub_cancel' hr.1]
+      simp [isFree_extractFreeTree hv.B_pos, r.isLt, memBit, hbz, hr]
+    · simp [hbz, hr]]
+  set wLen : Fin (2 ^ len) := ⟨slice % 2 ^ len, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+  cases hs0 : FourRussians.select0 len wLen 0 with
   | none =>
-    have hnone := findInRange_select0_none s hv hbz hbs_lt hlen_le hs0
-    have hnl : ¬(p.frp.b < min binSz (p.B ^ 6 - binStart)) := not_lt.mpr hlen_le
-    simp only [Option.map_none, Option.getD_none, hnl, ↓reduceIte]
-    refine Memory.FramedTriple.pure ⟨rfl, ?_⟩
-    simp only [hbz, false_or] at hnone ⊢
-    rw [hnone]
-    rfl
+    have h0 := Nat.not_lt.mpr (List.getElem?_eq_none_iff.mp hs0)
+    rw [show Fin.find? _ = none from Fin.find?_eq_none_iff.mpr fun r => by
+      split_ifs with hr
+      · have hj : r.val - binStart < len := by omega
+        simpa [BitString.mem_positions, BitString.equivFin_symm_apply, wLen,
+          Nat.testBit_mod_two_pow, hj] using
+          (h0 ∘ List.length_pos_of_mem : (⟨r.val - binStart, hj⟩ : Fin len) ∉ _)
+      · rfl]
+    simp [fz, firstZeroSliceEntry, wLen, hs0, not_lt.mpr (show len ≤ p.frp.b from hlen_le)]
   | some j₀ =>
-    have hj₀ : j₀.val < min binSz (p.B ^ 6 - binStart) := j₀.isLt
-    have hsome := findInRange_select0_some s hv hbz hlen_le hs0
-    simp only [Option.map_some, Option.getD_some, hj₀, ↓reduceIte]
-    refine Memory.FramedTriple.pure ⟨rfl, ?_⟩
-    simp only [hbz, false_or] at hsome ⊢
-    rw [hsome]
-    rfl
-
-private theorem findInRange_nonzero_ft {p : FreeTreeParams} {treeIdx hintSlot binSz : ℕ}
-    {s : Memory.State} (hv : p.Valid s.frontier) (hrep : FRTablesRep p.frp s.mem)
-    (htree : (treeIdx + 1) * p.B ^ 6 ≤ (p.maxNodeIdx + 1) * p.B)
-    (hbz : binSz ≠ 0) (hbs : binSz ≤ p.frp.b) (hhs : hintSlot < p.B ^ 6) :
-    let binStart := (hintSlot / binSz) * binSz
-    Memory.FramedTriple p.frp.w s
-      (freeTreeFindInRangeGenProg (p, (treeIdx, (hintSlot, binSz))))
-      (42 * p.nodeChunks) ∅ fun res t =>
-        t = s ∧
-        res = ((Fin.find? fun r : Fin (p.B ^ 6) =>
-          (extractFreeTree p s.mem treeIdx).isFree r.val &&
-            decide (binSz = 0 ∨ (binStart ≤ r.val ∧ r.val < binStart + binSz))).map
-              Fin.val).getD (p.B ^ 6) := by
-  intro binStart
-  have hbs_lt : binStart < p.B ^ 6 := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
-  have hlen_le : min binSz (p.B ^ 6 - binStart) ≤ p.frp.b := (Nat.min_le_left _ _).trans hbs
-  let len := min binSz (p.B ^ 6 - binStart)
-  let bitIdx := treeIdx * p.B ^ 6 + binStart
-  let slice := readBitSlice (p.frp.base + p.offTree) (bitIdx / p.frp.w) (bitIdx % p.frp.w)
-    len p.frp.w s.mem
-  have hpow := (powLitProg_framedTriple p.frp.w 6 p.B s).mono
-    (Q' := fun res t => res = p.B ^ 6 ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
-  have hps := (framedTriple_readBitSliceGen (w := p.frp.w) (k := len) (wVal := p.frp.w)
-    (bOff := bitIdx % p.frp.w) (binSlice_in_bounds hv htree hbs_lt)).mono
-    (Q' := fun res t => res = slice ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
-  have hfz := (framedTriple_lookupFirstZeroSlice (x := slice) hv.frp_valid hrep hlen_le).mono
-    (Q' := fun res t => res = firstZeroSliceEntry p.frp.b len slice ∧ t = s)
-    le_rfl fun _ _ h => ⟨h.2, h.1⟩
-  have hlen_min :
-      (if binSz ≤ p.B ^ 6 - (hintSlot / binSz) * binSz
-        then binSz else p.B ^ 6 - (hintSlot / binSz) * binSz) = len := by
-    dsimp only [len, binStart]
-    split_ifs <;> omega
-  have hnc : 1 ≤ p.nodeChunks := by
-    have := hv.B_pos
-    have := hv.B_le_chunks
-    rcases Nat.eq_zero_or_pos p.nodeChunks with h0 | hpos
-    · simp_all
-    · omega
-  have htail := findInRange_nonzero_tail (treeIdx := treeIdx) (s := s) hv hbz hbs_lt hlen_le
-  simp only [hbz] at htail
-  unfold freeTreeFindInRangeGenProg
-  simp only [hbz, ↓reduceIte]
-  refine (Memory.FramedTriple.mono (c := 0 + (2 + (2 + 0))) ?_ (by omega) fun _ _ => id)
-  framed_triple_step
-  simp only [hbs, hhs, htree, and_self, ↓reduceIte, hlen_min]
-  iterate 2 framed_triple_step
-  exact htail
+    have h0 := Nat.not_lt.mpr (FourRussians.rank0_select0 len wLen 0 j₀ hs0).le
+    rw [show Fin.find? _ = some ⟨binStart + j₀.val, by grind⟩ from Fin.find?_eq_some_iff.mpr ⟨by
+      simpa [wLen, Nat.testBit_mod_two_pow, j₀.isLt, j₀.isLt.trans_le (Nat.min_le_left _ _)] using
+        FourRussians.select0_sound len wLen 0 j₀ hs0,
+    fun r hr => by
+      split_ifs with hr'
+      · have hk : r.val - binStart < j₀.val := by grind
+        simpa [List.mem_filter, List.mem_range, hk, wLen, Nat.testBit_mod_two_pow,
+          hk.trans j₀.isLt] using (h0 ∘ List.length_pos_of_mem : r.val - binStart ∉ _)
+      · rfl⟩]
+    simp [fz, firstZeroSliceEntry, wLen, hs0, j₀.isLt]
 
 /-- `Memory.FramedTriple` specification for `freeTreeFindInRangeGenProg`: returns the least
 free slot in `[binStart, binStart + binSz)` when `0 < binSz ≤ p.frp.b` (or globally when
@@ -659,15 +343,40 @@ theorem framedTriple_freeTreeFindInRangeGen {p : FreeTreeParams} {treeIdx hintSl
   intro binStart
   by_cases hbz : binSz = 0
   · subst hbz
-    have hft := framedTriple_freeTreeFindGen hv hrep htree hvalid
     unfold freeTreeFindInRangeGenProg
     simp only [↓reduceIte]
-    refine hft.mono le_rfl fun _ _ h => ⟨h.1, ?_⟩
+    refine (framedTriple_freeTreeFindGen hv hrep htree hvalid).mono le_rfl fun _ _ h => ⟨h.1, ?_⟩
     rw [h.2, FreeSlotTree.findFree?_eq_fin_find? hvalid]
     simp
   · obtain rfl | ⟨hbs, hhs⟩ := hbin
     · exact absurd rfl hbz
-    · exact findInRange_nonzero_ft hv hrep htree hbz hbs hhs
+    · have hbs_lt : binStart < p.B ^ 6 := (Nat.div_mul_le_self hintSlot binSz).trans_lt hhs
+      have hlen_le : min binSz (p.B ^ 6 - binStart) ≤ p.frp.b := (Nat.min_le_left _ _).trans hbs
+      let len := min binSz (p.B ^ 6 - binStart)
+      let bitIdx := treeIdx * p.B ^ 6 + binStart
+      let slice := readBitSlice (p.frp.base + p.offTree) (bitIdx / p.frp.w) (bitIdx % p.frp.w)
+        len p.frp.w s.mem
+      have hpow := (powLitProg_framedTriple p.frp.w 6 p.B s).mono
+        (Q' := fun res t => res = p.B ^ 6 ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
+      have hps := (framedTriple_readBitSliceGen (w := p.frp.w) (k := len) (wVal := p.frp.w)
+        (bOff := bitIdx % p.frp.w) (binSlice_in_bounds hv htree hbs_lt)).mono
+        (Q' := fun res t => res = slice ∧ t = s) le_rfl fun _ _ h => ⟨h.2, h.1⟩
+      have hfz := (framedTriple_lookupFirstZeroSlice (x := slice) hv.frp_valid hrep hlen_le).mono
+        (Q' := fun res t => res = firstZeroSliceEntry p.frp.b len slice ∧ t = s)
+        le_rfl fun _ _ h => ⟨h.2, h.1⟩
+      have hlen_min : (if binSz ≤ p.B ^ 6 - (hintSlot / binSz) * binSz
+          then binSz else p.B ^ 6 - (hintSlot / binSz) * binSz) = len := by grind
+      have hnc : 1 ≤ p.nodeChunks := Nat.pos_of_mul_pos_right (hv.B_pos.trans_le hv.B_le_chunks)
+      unfold freeTreeFindInRangeGenProg
+      simp only [hbz, ↓reduceIte]
+      refine (Memory.FramedTriple.mono (c := 0 + (2 + (2 + 0))) ?_ (by omega) fun _ _ => id)
+      framed_triple_step
+      simp only [hbs, hhs, htree, and_self, ↓reduceIte, hlen_min]
+      iterate 2 framed_triple_step
+      have heq := findInRange_nonzero_ft (treeIdx := treeIdx) (s := s) hv hbz hbs_lt hlen_le
+      dsimp only at heq
+      simp only [hbz] at heq
+      split_ifs at heq ⊢ <;> exact Memory.FramedTriple.pure ⟨rfl, heq⟩
 
 /-- Pure specification corollary of `framedTriple_freeTreeFindInRangeGen`. -/
 theorem freeTreeFindInRangeGenProg_spec {p : FreeTreeParams} {treeIdx hintSlot binSz : ℕ}
@@ -687,11 +396,8 @@ theorem freeTreeFindInRangeGenProg_spec {p : FreeTreeParams} {treeIdx hintSlot b
       (Memory.spec 0).clientState s
         (freeTreeFindInRangeGenProg (p, (treeIdx, (hintSlot, binSz)))) = s := by
   have h := framedTriple_freeTreeFindInRangeGen hv hrep htree hvalid hbin
-  refine ⟨h.validHistory, ?_, ?_⟩
-  · rw [← clientResult_width p.frp.w]
-    exact h.post.2
-  · rw [← clientState_width p.frp.w]
-    exact h.post.1
+  exact ⟨h.validHistory, (clientResult_width p.frp.w _ _).symm.trans h.post.2,
+    (clientState_width p.frp.w _ _).symm.trans h.post.1⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree
 

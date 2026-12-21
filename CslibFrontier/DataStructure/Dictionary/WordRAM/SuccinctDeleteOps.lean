@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctBucketOps
-import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -108,11 +107,9 @@ theorem searchBucketProg_found_imp_pos_bCount {U V w₀ n_max h_space w : ℕ}
       searchResFound
         ((Memory.spec 0).clientResult s (searchBucketProg U V w₀ n_max h_space d)) = 1) :
     1 ≤ bCount n_max (gmAt (ovfQueryBase d) U V w₀ n_max h_space s.mem) (ovfQueryBucket d) := by
-  rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
-  have hres := (searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).2.2
-  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound, ovfSearchIdx] at hres ⊢
-  dsimp only [searchResFound] at hfound
-  split_ifs at hres <;> omega
+  obtain ⟨L, hchain, hc_lt⟩ := h.chain_exists
+  have hres := (searchBucketProg_spec h.env h.bucket_lt h.micro_lt h.slotStoreInv hchain hc_lt).2.2
+  split_ifs at hres <;> grind
 
 theorem realizes_deletePrepGen :
     Realizes .exact deletePrepGenProg
@@ -120,26 +117,19 @@ theorem realizes_deletePrepGen :
       (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
       SearchMicroChainGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [searchMicroChainGenPre_mk, lmEntryBase, lmEntryBucket,
-    searchBucketGenProg_mk, searchResFound, bucketCallBase, bucketCallBucket] using
+  realizeDictWith [searchMicroChainGenPre_mk, lmEntryBase, lmEntryBucket, searchBucketGenProg_mk,
+    searchResFound, bucketCallBase, bucketCallBucket] using
     [realizes_searchBucketGen, realizesBounded_gmLastSlotOf.toRealizes, realizes_readQuotGen]
-  all_goals rcases d with ⟨⟨⟨base, b⟩, q_target⟩, m⟩
-  · exact h
-  · exact fits_const_of_dictEnv h.env (by decide)
-  · exact h.env.toGmEnv
-  · rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
-    rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
-    exact hslot
-  · exact h.bucket_lt
-  · rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
-    rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
-    exact searchBucketProg_found_imp_pos_bCount ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩ hc
-  · exact h.env
-  · rcases h with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
-    rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
-    have hbc := searchBucketProg_found_imp_pos_bCount ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩ hc
-    rw [clientResult_gmLastSlotOfProg s hslot hb hbc]
-    exact (slotOf_lt_and_injective hslot).1 b hb _ (Nat.sub_lt hbc Nat.one_pos)
+  all_goals
+    obtain ⟨L, hchain, hc_lt⟩ := h.chain_exists
+    try rw [(searchBucketProg_spec h.env h.bucket_lt h.micro_lt h.slotStoreInv hchain hc_lt).1]
+    try first
+      | exact h | exact h.env | exact h.env.toGmEnv | exact h.slotStoreInv | exact h.bucket_lt
+      | exact fits_const_of_dictEnv h.env (by decide)
+      | exact searchBucketProg_found_imp_pos_bCount h hc
+  have hbc := searchBucketProg_found_imp_pos_bCount h hc
+  exact (clientResult_gmLastSlotOfProg s h.slotStoreInv h.bucket_lt hbc).symm ▸
+    (slotOf_lt_and_injective h.slotStoreInv).1 _ h.bucket_lt _ (Nat.sub_lt hbc Nat.one_pos)
 
 section
 
@@ -171,50 +161,32 @@ theorem deletePrepProg_bucket_spec {U V w₀ n_max h_space w base b q_target m :
        else
          found = 0 ∧ q_last = 0) := by
   intro gm d prog
-  have ⟨hsb_st, hsb_cost, hres⟩ :=
+  obtain ⟨hsb_st, hsb_cost, hres⟩ :=
     searchBucketProg_bucket_spec hinv henv hb hm_eq hm_lt (q_target := q_target)
-  dsimp only at hsb_st hsb_cost hres
   rcases hsb_val : (Memory.spec 0).clientResult s
-      (searchBucketProg U V w₀ n_max h_space d) with ⟨⟨found, j_del⟩, phys_del⟩
-  rw [hsb_val] at hres
-  dsimp only [searchResFound, searchResIdx] at hres
-  rcases hprep : (Memory.spec 0).clientResult s prog with ⟨⟨⟨found', j_del'⟩, phys_del'⟩, q_last'⟩
-  refine ⟨found', j_del', phys_del', q_last', rfl, ?_⟩
-  dsimp only [prog, d] at hprep ⊢
-  simp only [deletePrepProg, deletePrepGenProg, searchBucketGenProg_mk, dpToGmParams_mk,
-    readQuotGenProg_mk, bucketCallBase, bucketCallBucket, pure_bind] at hprep ⊢
-  rw [StateTransitionSpec.clientResult_bind, hsb_st, hsb_val] at hprep
-  rw [StateTransitionSpec.clientState_bind, memoryCost_bind_of_clientState_eq hsb_st, hsb_st,
-    hsb_val]
-  dsimp only [searchResFound] at hprep ⊢
+      (searchBucketProg U V w₀ n_max h_space (((base, b), q_target), m)) with
+    ⟨⟨found, j_del⟩, phys_del⟩
   by_cases hex : ∃ j < bCount n_max gm b,
       quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm b j) = q_target
-  · rw [ite_eq_left hex] at hres
-    rcases hres with ⟨hf1, hj_lt, hq_match, hphys_eq⟩
-    have hbc : 1 ≤ bCount n_max gm b := by dsimp only [gm] at *; omega
-    have hlast_lt : slotOf n_max gm b (bCount n_max gm b - 1) < n_max :=
-      (slotOf_lt_and_injective hinv.hslot).1 b hb _ (by dsimp only [gm] at *; omega)
-    have hc2 := memoryCost_gmLastSlotOfProg_le
-      ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b) s
-    rw [ite_eq_left hf1, StateTransitionSpec.clientResult_bind, clientState_gmLastSlotOfProg,
-      clientResult_gmLastSlotOfProg s hinv.hslot hb hbc, gmSliceAt_dict_eq,
-      StateTransitionSpec.clientResult_bind, clientState_readQuotProg,
-      clientResult_readQuotProg s hlast_lt, StateTransitionSpec.clientResult_pure] at hprep
-    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hprep
-    rw [ite_eq_left hf1, ite_eq_left hex, StateTransitionSpec.clientState_bind,
-      memoryCost_bind_of_clientState_eq (clientState_gmLastSlotOfProg ..),
-      clientState_gmLastSlotOfProg,
-      StateTransitionSpec.clientState_bind,
-      memoryCost_bind_of_clientState_eq (clientState_readQuotProg ..), clientState_readQuotProg,
-      StateTransitionSpec.clientState_pure, memoryCost_readQuotProg, memoryCost_pure]
-    exact ⟨rfl, by dsimp only [gm] at *; omega, quotAt_lt base U w₀ n_max h_space s.mem _,
-      hf1, hj_lt, hq_match, hphys_eq, rfl⟩
-  · rw [ite_eq_right hex] at hres
-    have hnf : found ≠ 1 := by omega
-    rw [ite_eq_right hnf, StateTransitionSpec.clientResult_pure] at hprep
-    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hprep
-    rw [ite_eq_right hnf, ite_eq_right hex, StateTransitionSpec.clientState_pure, memoryCost_pure]
-    exact ⟨rfl, by dsimp only [gm] at *; omega, Nat.two_pow_pos _, rfl, rfl⟩
+  · obtain ⟨rfl, hj_lt, hq_match, hphys_eq⟩ := ite_eq_left hex ▸ hsb_val ▸ hres
+    dsimp only [searchResIdx] at hj_lt hq_match hphys_eq
+    have hbc : 1 ≤ bCount n_max gm b := Nat.zero_lt_of_lt hj_lt
+    have := memoryCost_gmLastSlotOfProg_le (s := s)
+      ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b)
+    refine ⟨1, j_del, phys_del,
+      quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm b (bCount n_max gm b - 1)), ?_⟩
+    simp [prog, d, gm, deletePrepProg, deletePrepGenProg, bucketCallBase, bucketCallBucket,
+      hsb_st, hsb_val, searchResFound, client_simps, clientState_gmLastSlotOfProg,
+      clientResult_gmLastSlotOfProg s hinv.hslot hb hbc, gmSliceAt_dict_eq, readQuotGenProg_mk,
+      clientState_readQuotProg, memoryCost_readQuotProg, hex, hj_lt, hq_match, hphys_eq, quotAt_lt,
+      clientResult_readQuotProg s
+        ((slotOf_lt_and_injective hinv.hslot).1 b hb _ (Nat.sub_lt hbc Nat.one_pos))]
+    omega
+  · rcases (ite_eq_right hex ▸ hsb_val ▸ hres) with rfl
+    refine ⟨0, 0, 0, 0, ?_⟩
+    simp [prog, d, gm, deletePrepProg, deletePrepGenProg, hsb_st, hsb_val, searchResFound,
+      client_simps, hex]
+    omega
 
 end
 
@@ -268,18 +240,11 @@ theorem deleteSwapGenProg_mk (U V w n_max h_space : ℕ) (d : DeleteSwapArgs) :
 theorem memoryCost_deleteSwapProg_le (U V w n_max h_space : ℕ)
     (d : DeleteSwapArgs) (s : Memory.State) :
     memoryCost (deleteSwapProg U V w n_max h_space d) s ≤ 50 := by
-  let s₁ := (Memory.spec 0).clientState s
-    (unlinkIfIndexedProg U V w n_max h_space (((d.base, d.bucket), d.microLast), d.lastIdx))
-  have h1 := memoryCost_unlinkIfIndexedProg_le U V w n_max h_space
-    (((d.base, d.bucket), d.microLast), d.lastIdx) s
-  have h2 := memoryCost_copyLastPayloadProg_le U V w n_max h_space ((d.base, d.bucket), d.phys) s₁
-  have h3 := memoryCost_prependIfIndexedProg_le U V w n_max h_space
-    (((d.base, d.bucket), d.microLast), d.idx)
-    ((Memory.spec 0).clientState s₁
-      (copyLastPayloadProg U V w n_max h_space ((d.base, d.bucket), d.phys)))
-  dsimp only [s₁] at h2 h3
-  prog_cost [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
-    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk]
+  simp only [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
+    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk, memoryCost_bind']
+  exact (add_le_add (memoryCost_unlinkIfIndexedProg_le ..)
+    (add_le_add (memoryCost_copyLastPayloadProg_le ..)
+      (memoryCost_prependIfIndexedProg_le ..))).trans (by decide)
 
 /-- Precondition for `deleteSwapProg` in `Realizes`. -/
 @[expose]
@@ -336,12 +301,10 @@ theorem deleteSwapPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteSwapArgs
     CopyLastPayloadPre U V w₀ n_max h_space w ((d.base, d.bucket), d.phys) s₁ ∧
     PrependIfIndexedPre U V w₀ n_max h_space w (((d.base, d.bucket), d.microLast), d.idx) s₂ := by
   rcases hpre with ⟨hdenv, hslot, hb, hm_last, hbc, hphys, hj_last, L, hval, hmem_if⟩
-  have hw := (dictEnvGen_mk_bounds hdenv).1
-  have ⟨_, _, _, _, hgm_u, L₁, hval₁, _⟩ :=
-    unlinkIfIndexedProg_allChainsValid hw hb hm_last hj_last hval hmem_if
-  have ⟨_, _, _, _, hlm_c, _⟩ :=
-    copyLastPayloadProg_effect (phys_del := d.phys) hw (hgm_u.symm ▸ hslot) hb (hgm_u.symm ▸ hbc)
-      hphys
+  have ⟨_, _, _, _, hgm_u, L₁, hval₁, _⟩ := unlinkIfIndexedProg_allChainsValid
+    (dictEnvGen_mk_bounds hdenv).1 hb hm_last hj_last hval hmem_if
+  have ⟨_, _, _, _, hlm_c, _⟩ := copyLastPayloadProg_effect (phys_del := d.phys)
+    (dictEnvGen_mk_bounds hdenv).1 (hgm_u.symm ▸ hslot) hb (hgm_u.symm ▸ hbc) hphys
   exact ⟨unlinkIfIndexedPre_of_allChainsValid hdenv hb hm_last hval hmem_if,
     ⟨hdenv, hgm_u.symm ▸ hslot, hb, hgm_u.symm ▸ hbc, hphys⟩,
     ⟨hdenv, hb, hm_last, hlm_c.symm ▸ (hval₁.1 d.bucket hb d.microLast hm_last).head_le_cap⟩⟩
@@ -352,14 +315,11 @@ theorem realizes_deleteSwapGen :
       (WordEncoding.encode (α := Unit))
       DeleteSwapGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [deleteSwapGenPre_mk,
-    unlinkIfIndexedGenPre_mk, unlinkIfIndexedGenProg_mk,
-    copyLastPayloadGenPre_mk, copyLastPayloadGenProg_mk,
-    prependIfIndexedGenPre_mk, prependIfIndexedGenProg_mk] using
+  realizeDictWith [deleteSwapGenPre_mk, unlinkIfIndexedGenPre_mk, unlinkIfIndexedGenProg_mk,
+    copyLastPayloadGenPre_mk, copyLastPayloadGenProg_mk, prependIfIndexedGenPre_mk,
+    prependIfIndexedGenProg_mk] using
     [realizes_unlinkIfIndexedGen, realizes_copyLastPayloadGen, realizes_prependIfIndexedGen]
-  · exact (deleteSwapPre_steps h).1
-  · exact (deleteSwapPre_steps h).2.1
-  · exact (deleteSwapPre_steps h).2.2
+  exacts [(deleteSwapPre_steps h).1, (deleteSwapPre_steps h).2.1, (deleteSwapPre_steps h).2.2]
 
 section
 
@@ -398,34 +358,18 @@ theorem deleteSwapProg_effect
         j ∈ L' b' m' ↔
           (j ∈ L b' m' ∧ ¬(b' = b ∧ j = j_last)) ∨
           (b' = b ∧ m' = m_last ∧ j = j_del ∧ j_del < effBucketCap n_max)) := by
-  intro gm s'
-  let s₁ := (Memory.spec 0).clientState s
-    (unlinkIfIndexedProg U V w₀ n_max h_space (((base, b), m_last), j_last))
   have ⟨hf_u, hout_u, hq_u, hv_u, hgm_u, L₁, hval₁, hmem₁⟩ :=
     unlinkIfIndexedProg_allChainsValid hw hb hm_last hj_last hval hmem_last
-  let s₂ := (Memory.spec 0).clientState s₁
-    (copyLastPayloadProg U V w₀ n_max h_space ((base, b), phys_del))
-  have ⟨hf_c, hout_c, hq_c, hv_c, hlm_c, hgm_c⟩ :=
-    copyLastPayloadProg_effect (s := s₁) hw (hgm_u.symm ▸ hslot) hb (hgm_u.symm ▸ hbc) hphys_del
-  have hj_not₁ : ∀ m' < numMicroPerBucket n_max, j_del ∉ L₁ b m' := fun m' hm' hin =>
-    hj_not m' hm' ((hmem₁ b hb m' hm' j_del).mp hin).1
-  have ⟨hf_p, hout_p, hq_p, hv_p, hgm_p, L₂, hval₂, hmem₂⟩ :=
-    prependIfIndexedProg_allChainsValid (s := s₂) hw hb hm_last hj_del (hval₁.of_lm_eq hlm_c)
-      hj_not₁
-  have hs' : s' = (Memory.spec 0).clientState s₂
-      (prependIfIndexedProg U V w₀ n_max h_space (((base, b), m_last), j_del)) := by
-    simp only [s', deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
-      copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk]
-    repeat rw [StateTransitionSpec.clientState_bind]
-  rw [hs']
+  have ⟨hf_c, hout_c, hq_c, hv_c, hlm_c, hgm_c⟩ := copyLastPayloadProg_effect (phys_del := phys_del)
+    hw (hgm_u.symm ▸ hslot) hb (hgm_u.symm ▸ hbc) hphys_del
+  have ⟨hf_p, hout_p, hq_p, hv_p, hgm_p, L₂, hval₂, hmem₂⟩ := prependIfIndexedProg_allChainsValid hw
+    hb hm_last hj_del (hval₁.of_lm_eq hlm_c)
+    fun m' hm' h => hj_not m' hm' ((hmem₁ b hb m' hm' _).mp h).1
+  simp only [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
+    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk, StateTransitionSpec.clientState_bind]
   exact ⟨by rw [hf_p, hf_c, hf_u],
-    fun a ha => by
-      have ha_lm : ¬(base + offLM U V w₀ n_max h_space ≤ a ∧
-          a < base + offGM U V w₀ n_max h_space) := by wram_omega [ha]
-      rw [hout_p a ha_lm, hout_c a ha, hout_u a ha_lm],
-    by rw [hgm_p, hgm_c, hgm_u],
-    by rw [hq_p, hq_c, hgm_u, hq_u],
-    by rw [hv_p, hv_c, hgm_u, hv_u],
+    fun a ha => by rw [hout_p a (by wram_omega [ha]), hout_c a ha, hout_u a (by wram_omega [ha])],
+    by rw [hgm_p, hgm_c, hgm_u], by rw [hq_p, hq_c, hgm_u, hq_u], by rw [hv_p, hv_c, hgm_u, hv_u],
     L₂, hval₂, fun b' hb' m' hm' j => by rw [hmem₂ b' hb' m' hm' j, hmem₁ b' hb' m' hm' j]⟩
 
 end
@@ -537,24 +481,18 @@ theorem deleteFoundPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteFoundAr
         ((Memory.spec 0).clientState s₁ (deleteSwapProg U V w₀ n_max h_space d_swap))) := by
   intro s₁ c_b j_last d_swap
   rcases hpre with ⟨hdenv, hslot, hb, hm, hm_last, hj_bc, hphys, L, hval, hmem_del, hmem_last⟩
-  have hw := (dictEnvGen_mk_bounds hdenv).1
-  have hj_n : d.idx < n_max := lt_of_lt_of_le hj_bc (bCount_le_n_max hslot d.bucket)
-  have ⟨_, _, _, _, hgm_u, L₁, hval₁, hmem₁⟩ :=
-    unlinkIfIndexedProg_allChainsValid hw hb hm hj_n hval hmem_del
-  have hbc_pos : 1 ≤ c_b := by omega
+  have hcb_le := bCount_le_n_max hslot d.bucket
+  have hbc := Nat.zero_lt_of_lt hj_bc
+  have ⟨_, _, _, _, hgm_u, L₁, hval₁, hmem₁⟩ := unlinkIfIndexedProg_allChainsValid
+    (dictEnvGen_mk_bounds hdenv).1 hb hm (hj_bc.trans_le hcb_le) hval hmem_del
   refine ⟨unlinkIfIndexedPre_of_allChainsValid hdenv hb hm hval hmem_del, hgm_u,
-    ⟨hdenv, hgm_u.symm ▸ hslot, hb, hgm_u.symm ▸ hbc_pos⟩, fun hc => ?_⟩
-  have hj_last_n : j_last < n_max := by have := bCount_le_n_max hslot d.bucket; omega
-  have hmem_last₁ : j_last < effBucketCap n_max → j_last ∈ L₁ d.bucket d.microLast :=
-    fun hj_cap => (hmem₁ d.bucket hb d.microLast hm_last j_last).mpr
-      ⟨hmem_last hj_cap, fun ⟨_, heq⟩ => by omega⟩
-  have hsw := deleteSwapProg_effect (phys_del := d.phys) hw (hgm_u.symm ▸ hslot) hb hm_last
-    (hgm_u.symm ▸ hbc_pos) hphys hj_n hj_last_n hval₁ hmem_last₁
-    (fun m' hm' hin => ((hmem₁ d.bucket hb m' hm' d.idx).mp hin).2 ⟨rfl, rfl⟩)
-  have hgm_sw := hsw.2.2.1.trans hgm_u
-  exact ⟨⟨hdenv, hgm_u.symm ▸ hslot, hb, hm_last, hgm_u.symm ▸ hbc_pos, hphys, hj_last_n,
-      L₁, hval₁, hmem_last₁⟩,
-    ⟨hdenv, hgm_sw.symm ▸ hslot, hb, hgm_sw.symm ▸ hbc_pos⟩⟩
+    ⟨hdenv, hgm_u.symm ▸ hslot, hb, hgm_u.symm ▸ hbc⟩, fun hc => ?_⟩
+  have hmem_last₁ h := (hmem₁ d.bucket hb d.microLast hm_last j_last).mpr ⟨hmem_last h, by grind⟩
+  have hgm_sw := (deleteSwapProg_effect (phys_del := d.phys) (dictEnvGen_mk_bounds hdenv).1
+    (hgm_u.symm ▸ hslot) hb hm_last (hgm_u.symm ▸ hbc) hphys (by omega) (by grind) hval₁ hmem_last₁
+    fun m' hm' hin => ((hmem₁ d.bucket hb m' hm' d.idx).mp hin).2 ⟨rfl, rfl⟩).2.2.1.trans hgm_u
+  exact ⟨⟨hdenv, hgm_u.symm ▸ hslot, hb, hm_last, hgm_u.symm ▸ hbc, hphys, by grind, L₁, hval₁,
+      hmem_last₁⟩, ⟨hdenv, hgm_sw.symm ▸ hslot, hb, hgm_sw.symm ▸ hbc⟩⟩
 
 theorem realizes_deleteFoundGen :
     Realizes .exact deleteFoundGenProg
@@ -562,27 +500,18 @@ theorem realizes_deleteFoundGen :
       (WordEncoding.encode (α := Unit))
       DeleteFoundGenPre
       (fun _ _ => 0) := by
-  realizeDictWith [deleteFoundGenPre_mk,
-    unlinkIfIndexedGenPre_mk, unlinkIfIndexedGenProg_mk,
-    deleteSwapGenPre_mk, deleteSwapGenProg_mk,
-    popBackSlotGenPre_mk, popBackSlotGenProg_mk] using
+  realizeDictWith [deleteFoundGenPre_mk, unlinkIfIndexedGenPre_mk, unlinkIfIndexedGenProg_mk,
+    deleteSwapGenPre_mk, deleteSwapGenProg_mk, popBackSlotGenPre_mk, popBackSlotGenProg_mk] using
     [realizes_unlinkIfIndexedGen, realizesBounded_gmReadBucketCount.toRealizes,
       realizes_deleteSwapGen, realizes_popBackSlotGen]
-  · exact (deleteFoundPre_steps h).1
-  · exact h.1.toGmEnv
-  swap
-  · exact h.2.2.1
   all_goals
-    obtain ⟨_, hgm_u, hpop_no, hswap_branch⟩ := deleteFoundPre_steps h
-  · exact hpop_no.2.1
-  · rw [clientResult_gmReadBucketCountProg _ h.2.2.1, gmSliceAt_dict_eq]; exact hpop_no.2.2.2
-  rotate_right 1
-  · rw [clientState_gmReadBucketCountProg]; exact hpop_no
-  all_goals
-    rw [clientState_gmReadBucketCountProg]
-    rw [clientResult_gmReadBucketCountProg _ h.2.2.1, gmSliceAt_dict_eq, hgm_u] at hc ⊢
-  · exact (hswap_branch hc).1
-  · exact (hswap_branch hc).2
+    obtain ⟨hu, hgm_u, hpop_no, hswap_branch⟩ := deleteFoundPre_steps h
+    try rw [clientState_gmReadBucketCountProg]
+    try rw [clientResult_gmReadBucketCountProg _ h.2.2.1, gmSliceAt_dict_eq]
+    try rw [clientResult_gmReadBucketCountProg _ h.2.2.1, gmSliceAt_dict_eq, hgm_u] at hc
+    try rw [hgm_u]
+  exacts [hu, h.1.toGmEnv, hpop_no.2.1, h.2.2.1, hgm_u ▸ hpop_no.2.2.2,
+    (hswap_branch hc).1, (hswap_branch hc).2, hpop_no]
 
 /-- Input arguments for Phase 2 (`deleteFinishProg`) of bucket-level deletion. -/
 structure DeleteFinishArgs where
@@ -727,100 +656,63 @@ private theorem deleteFoundProg_prePop_spec
           j < j_last ∧ j < effBucketCap n_max ∧
           mOf (quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm₀ b (idxMap j))) = m') := by
   intro gm₀ phys_del j_last idxMap prog
-  have hj_last_lt : j_last < bCount n_max gm₀ b := by wram_omega
-  have hbc_pos : 1 ≤ bCount n_max gm₀ b := by omega
-  have hphys_del_lt : phys_del < n_max := (slotOf_lt_and_injective hinv.hslot).1 b hb _ hj_del_lt
-  have hj_del_n : j_del < n_max := lt_of_lt_of_le hj_del_lt (bCount_le_n_max hinv.hslot b)
-  have hj_last_n : j_last < n_max := lt_of_lt_of_le hj_last_lt (bCount_le_n_max hinv.hslot b)
-  have hmem_del : j_del < effBucketCap n_max → j_del ∈ L b m := fun hcap =>
-    (hinv.hchain_mem b hb m hm_lt j_del).mpr ⟨hj_del_lt, hcap, hq_del ▸ hm_eq.symm⟩
-  let s₁ := (Memory.spec 0).clientState s
-    (unlinkIfIndexedProg U V w₀ n_max h_space (((base, b), m), j_del))
+  have hcb_le := bCount_le_n_max hinv.hslot b
+  have hbc_pos : 1 ≤ bCount n_max gm₀ b := Nat.zero_lt_of_lt hj_del_lt
+  have hj_last_lt : j_last < bCount n_max gm₀ b := Nat.sub_lt hbc_pos Nat.one_pos
+  obtain ⟨hslot_lt, hinj⟩ := slotOf_lt_and_injective hinv.hslot
+  let s₁ :=
+    (Memory.spec 0).clientState s (unlinkIfIndexedProg U V w₀ n_max h_space (((base, b), m), j_del))
   have ⟨hf_u1, hout_u1, hq_u1, hv_u1, hgm_u1, L₁, hval₁, hmem₁⟩ :=
-    unlinkIfIndexedProg_allChainsValid hw hb hm_lt hj_del_n hinv.hchains hmem_del
-  have hc_u1 := memoryCost_unlinkIfIndexedProg_le U V w₀ n_max h_space (((base, b), m), j_del) s
-  have hc_bc := memoryCost_gmReadBucketCountProg_le
-    ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b) s₁
-  let d_swap : DeleteSwapArgs :=
-    { base := base, bucket := b, idx := j_del, phys := phys_del,
-      microLast := m_last, lastIdx := j_last }
-  let tail := if j_del < j_last then do
-    deleteSwapProg U V w₀ n_max h_space d_swap
-    popBackSlotProg U V w₀ n_max h_space (base, b)
-  else popBackSlotProg U V w₀ n_max h_space (base, b)
-  have hst_base : (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s₁ tail := by
-    simp only [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
-      dpToGmParams_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, pure_bind]
-    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb,
-      gmSliceAt_dict_eq, hgm_u1]
-  have hcost_base : memoryCost prog s ≤ 16 + memoryCost tail s₁ := by
-    dsimp only [s₁, j_last, phys_del, gm₀] at hc_u1 hc_bc ⊢
-    prog_cost [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
-      dpToGmParams_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, s₁, j_last, gm₀,
-      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb,
-      gmSliceAt_dict_eq, hgm_u1]
+    unlinkIfIndexedProg_allChainsValid hw hb hm_lt (hj_del_lt.trans_le hcb_le) hinv.hchains
+      (fun hcap => (hinv.hchain_mem b hb m hm_lt j_del).mpr ⟨hj_del_lt, hcap, hq_del ▸ hm_eq.symm⟩)
+  simp only [prog, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk, dpToGmParams_mk,
+    deleteSwapGenProg_mk, popBackSlotGenProg_mk, pure_bind, client_simps,
+    clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg _ hb,
+    gmSliceAt_dict_eq, hgm_u1]
   by_cases hlt : j_del < j_last
-  · have hmem_last : j_last < effBucketCap n_max → j_last ∈ L₁ b m_last := fun hcap =>
-      (hmem₁ b hb m_last hm_last_lt j_last).mpr
-        ⟨(hinv.hchain_mem b hb m_last hm_last_lt j_last).mpr ⟨hj_last_lt, hcap, hm_last_eq.symm⟩,
-          fun ⟨_, heq⟩ => by omega⟩
-    have hj_not : ∀ m' < numMicroPerBucket n_max, j_del ∉ L₁ b m' := fun m' hm' hin =>
-      ((hmem₁ b hb m' hm' j_del).mp hin).2 ⟨rfl, rfl⟩
-    let s_mid := (Memory.spec 0).clientState s₁ (deleteSwapProg U V w₀ n_max h_space d_swap)
-    have ⟨hf_sw, hout_sw, hgm_sw, hq_sw, hv_sw, L_mid, hval_mid, hmem_mid⟩ :=
+  · have ⟨hf_sw, hout_sw, hgm_sw, hq_sw, hv_sw, L_mid, hval_mid, hmem_mid⟩ :=
       deleteSwapProg_effect (phys_del := phys_del) (s := s₁) hw (hgm_u1.symm ▸ hinv.hslot) hb
-        hm_last_lt (hgm_u1.symm ▸ hbc_pos) hphys_del_lt hj_del_n hj_last_n hval₁ hmem_last hj_not
-    have hinj := (slotOf_lt_and_injective hinv.hslot).2
-    dsimp only [tail] at hst_base hcost_base
-    rw [ite_eq_left hlt] at hst_base hcost_base
-    rw [hgm_u1, hq_u1] at hq_sw
-    rw [hgm_u1, hv_u1] at hv_sw
-    change quotAt base U w₀ n_max h_space s_mid.mem = _ at hq_sw
-    change valAt base U V w₀ n_max h_space s_mid.mem = _ at hv_sw
-    have hc_sw := memoryCost_deleteSwapProg_le U V w₀ n_max h_space d_swap s₁
-    refine ⟨s_mid, L_mid, by rw [hst_base, StateTransitionSpec.clientState_bind],
-      by
-        rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind] at hcost_base
-        wram_omega,
+        hm_last_lt (hgm_u1.symm ▸ hbc_pos) (hslot_lt _ hb _ hj_del_lt) (hj_del_lt.trans_le hcb_le)
+        (hj_last_lt.trans_le hcb_le) hval₁ (fun hc => (hmem₁ b hb m_last hm_last_lt _).mpr
+          ⟨(hinv.hchain_mem b hb m_last hm_last_lt _).mpr ⟨hj_last_lt, hc, hm_last_eq.symm⟩,
+            by grind⟩)
+        (fun m' hm' hin => ((hmem₁ b hb m' hm' j_del).mp hin).2 ⟨rfl, rfl⟩)
+    simp only [s₁, hgm_u1, hq_u1, hv_u1] at hq_sw hv_sw
+    rw [ite_eq_left hlt, ite_eq_left hlt]
+    simp only [client_simps]
+    refine ⟨(Memory.spec 0).clientState s₁
+        (deleteSwapProg U V w₀ n_max h_space ⟨base, b, j_del, phys_del, m_last, j_last⟩),
+      L_mid, rfl, (add_le_add (memoryCost_unlinkIfIndexedProg_le ..) (add_le_add
+        (memoryCost_gmReadBucketCountProg_le ..) (add_le_add (memoryCost_deleteSwapProg_le ..)
+          le_rfl))).trans (by simpa only [← Nat.add_assoc] using
+            Nat.add_le_add_right (by decide : 12 + 4 + 50 ≤ 66) _),
       hf_sw.trans hf_u1, fun a ha => (hout_sw a ha).trans (hout_u1 a (by wram_omega [ha])),
-      hgm_sw.trans hgm_u1, fun b' hb' hne j hj => ?_, fun j hj => ?_, hval_mid,
+      hgm_sw.trans hgm_u1,
+      fun b' hb' hne j hj => by simp [s₁, hq_sw, hv_sw, phys_del, gm₀,
+        Function.update_of_ne fun h => hne (hinj _ hb' _ hj _ hb _ hj_del_lt h).1],
+      fun j hj => by
+        have heq : slotOf n_max gm₀ b j = phys_del ↔ j = j_del :=
+          ⟨fun h => (hinj _ hb _ (hj.trans hj_last_lt) _ hb _ hj_del_lt h).2, fun h => h ▸ rfl⟩
+        simp only [s₁, idxMap, hq_sw, hv_sw, j_last, gm₀, Function.update_apply, heq]
+        split_ifs <;> exact ⟨rfl, rfl⟩,
+      hval_mid,
       fun b' hb' hne m' hm' j => by simp [hmem_mid b' hb' m' hm' j, hmem₁ b' hb' m' hm' j, hne],
-      fun m' hm' j => ?_⟩
-    · have hne_s : slotOf n_max gm₀ b' j ≠ phys_del :=
-        fun heq => hne (hinj b' hb' j hj b hb j_del hj_del_lt heq).1
-      simp [hq_sw, hv_sw, Function.update_of_ne hne_s]
-    · rcases eq_or_ne j j_del with rfl | hjeq
-      · simp [idxMap, hq_sw, hv_sw, phys_del, j_last, gm₀]
-      · have hne_s : slotOf n_max gm₀ b j ≠ phys_del := fun heq =>
-          hjeq (hinj b hb j (hj.trans hj_last_lt) b hb j_del hj_del_lt heq).2
-        simp [idxMap, hjeq, hq_sw, hv_sw, Function.update_of_ne hne_s]
-    · rw [hmem_mid b hb m' hm' j, hmem₁ b hb m' hm' j, hinv.hchain_mem b hb m' hm' j]
-      rcases eq_or_ne j j_del with rfl | hjeq
-      · simp only [idxMap, ite_eq_left rfl, true_and, not_true_eq_false, and_false, false_and,
-          false_or]
-        exact ⟨fun ⟨hm', hcap⟩ => ⟨hlt, hcap, hm' ▸ hm_last_eq.symm⟩,
-          fun ⟨_, hcap, hm'⟩ => ⟨hm'.symm.trans hm_last_eq.symm, hcap⟩⟩
-      · simp only [idxMap, ite_eq_right hjeq]
-        refine ⟨?_, fun ⟨hj_lt, hcap, hm_j⟩ => .inl ⟨⟨⟨hj_lt.trans hj_last_lt, hcap, hm_j⟩,
-          fun ⟨_, h⟩ => hjeq h⟩, fun ⟨_, h⟩ => hj_lt.ne h⟩⟩
-        rintro (⟨⟨⟨hj_bc, hcap, hm_j⟩, _⟩, hne_last⟩ | ⟨_, _, rfl, _⟩)
-        · exact ⟨by wram_omega [show j ≠ j_last from fun h => hne_last ⟨trivial, h⟩], hcap, hm_j⟩
-        · exact (hjeq rfl).elim
-  · dsimp only [tail] at hst_base hcost_base
-    rw [ite_eq_right hlt] at hst_base hcost_base
-    have hidx (j : ℕ) (hj : j < j_last) : idxMap j = j := ite_eq_right (by omega)
-    refine ⟨s₁, L₁, hst_base, by omega, hf_u1,
-      fun a ha => hout_u1 a (by wram_omega [ha]), hgm_u1,
+      fun m' hm' j => by
+        simp only [hmem_mid b hb m' hm' j, hmem₁ b hb m' hm' j,
+          hinv.hchain_mem b hb m' hm' j, idxMap]
+        split_ifs <;> grind⟩
+  · rw [ite_eq_right hlt, ite_eq_right hlt]
+    refine ⟨s₁, L₁, rfl, (add_le_add (memoryCost_unlinkIfIndexedProg_le ..) (add_le_add
+        (memoryCost_gmReadBucketCountProg_le ..) le_rfl)).trans
+        (by simpa only [← Nat.add_assoc] using
+          Nat.add_le_add_right (by decide : 12 + 4 ≤ 66) _),
+      hf_u1, fun a ha => hout_u1 a (by wram_omega [ha]), hgm_u1,
       fun _ _ _ _ _ => ⟨by rw [hq_u1], by rw [hv_u1]⟩,
-      fun j hj => by rw [hidx j hj, hq_u1, hv_u1]; exact ⟨rfl, rfl⟩,
+      fun j hj => by simp [s₁, idxMap, show j ≠ j_del by omega, hq_u1, hv_u1],
       hval₁, fun b' hb' hne m' hm' j => by simp [hmem₁ b' hb' m' hm' j, hne],
-      fun m' hm' j => ?_⟩
-    rw [hmem₁ b hb m' hm' j, hinv.hchain_mem b hb m' hm' j]
-    refine ⟨fun ⟨⟨hj_bc, hcap, hm_j⟩, hne⟩ => ?_, fun ⟨hj_lt, hcap, hm_j⟩ =>
-      ⟨⟨hj_lt.trans hj_last_lt, hcap, hidx j hj_lt ▸ hm_j⟩, fun ⟨_, heq⟩ => by omega⟩⟩
-    have hlt_last : j < j_last := by wram_omega [show j ≠ j_del from fun h => hne ⟨rfl, h⟩]
-    exact ⟨hlt_last, hcap, (hidx j hlt_last).symm ▸ hm_j⟩
+      fun m' hm' j => by
+        simp only [hmem₁ b hb m' hm' j, hinv.hchain_mem b hb m' hm' j, idxMap]
+        split_ifs <;> grind⟩
 
 /-- Transport `BucketStateInv` across removing slot `j_del` (quotient `q_target`) from bucket `b`,
 where surviving indices in `b` are mapped by `idxMap j = if j = j_del then j_last else j`. -/
@@ -874,58 +766,47 @@ private theorem bucketStateInv_deleteAt
   let gm₀ := gmAt base U V w₀ n_max h_space s.mem
   let j_last := bCount n_max gm₀ b - 1
   let idxMap : ℕ → ℕ := fun j => if j = j_del then j_last else j
-  have hidx_lt : ∀ j < j_last, idxMap j < bCount n_max gm₀ b ∧ idxMap j ≠ j_del := fun j hj => by
-    dsimp only [idxMap]; split_ifs <;> omega
-  have hidx_inj : ∀ j₁ < j_last, ∀ j₂ < j_last, idxMap j₁ = idxMap j₂ → j₁ = j₂ :=
-    fun j₁ hj₁ j₂ hj₂ heq => by dsimp only [idxMap] at heq; split_ifs at heq <;> omega
-  have hq_ne_target : ∀ j < j_last,
+  have hidx : ∀ j < j_last, idxMap j < bCount n_max gm₀ b ∧ idxMap j ≠ j_del ∧
+      ∀ j₂ < j_last, idxMap j = idxMap j₂ → j = j₂ := by grind
+  have hq_ne_target {j} (hj : j < j_last) :
       quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm₀ b (idxMap j)) ≠ q_target :=
-    fun j hj heq => (hidx_lt j hj).2
-      (hinv.hnodup_q b hb _ (hidx_lt j hj).1 j_del hj_del_lt (heq.trans hq_del.symm))
-  refine ⟨hslot', hchains',
-    fun b' hb' m' hm' j => ?_, fun b' hb' j₁ hj₁ j₂ hj₂ hq_eq => ?_,
+    fun heq => (hidx j hj).2.1
+      (hinv.hnodup_q b hb _ (hidx j hj).1 j_del hj_del_lt (heq.trans hq_del.symm))
+  refine ⟨hslot', hchains', fun b' hb' m' hm' j => ?_, fun b' hb' j₁ hj₁ j₂ hj₂ hq_eq => ?_,
     fun b' hb' j hj => ?_, fun b' hb' q => ?_⟩
   · rcases eq_or_ne b' b with rfl | hbeq
     · rw [hmem_b' m' hm' j, hbc_b']
       exact and_congr_right fun hj => by simp [(hold_b' j hj).1]
-    · rw [hmem_other' b' hb' hbeq m' hm' j, hinv.hchain_mem b' hb' m' hm' j,
-        hbc_other' b' hb' hbeq]
+    · rw [hmem_other' _ hb' hbeq m' hm' j, hinv.hchain_mem _ hb' m' hm' j, hbc_other' _ hb' hbeq]
       exact and_congr_right fun hj => by simp [(hold_other' b' hb' hbeq j hj).1]
   · rcases eq_or_ne b' b with rfl | hbeq
     · rw [hbc_b'] at hj₁ hj₂
-      rw [(hold_b' j₁ hj₁).1, (hold_b' j₂ hj₂).1] at hq_eq
-      exact hidx_inj j₁ hj₁ j₂ hj₂
-        (hinv.hnodup_q b' hb' _ (hidx_lt j₁ hj₁).1 _ (hidx_lt j₂ hj₂).1 hq_eq)
+      exact (hidx j₁ hj₁).2.2 j₂ hj₂ (hinv.hnodup_q b' hb' _ (hidx j₁ hj₁).1 _
+        (hidx j₂ hj₂).1 (by rwa [← (hold_b' j₁ hj₁).1, ← (hold_b' j₂ hj₂).1]))
     · rw [hbc_other' b' hb' hbeq] at hj₁ hj₂
-      rw [(hold_other' b' hb' hbeq j₁ hj₁).1, (hold_other' b' hb' hbeq j₂ hj₂).1] at hq_eq
-      exact hinv.hnodup_q b' hb' j₁ hj₁ j₂ hj₂ hq_eq
+      exact hinv.hnodup_q b' hb' j₁ hj₁ j₂ hj₂
+        (by rwa [← (hold_other' b' hb' hbeq j₁ hj₁).1, ← (hold_other' b' hb' hbeq j₂ hj₂).1])
   · rcases eq_or_ne b' b with rfl | hbeq
     · rw [hbc_b'] at hj
-      rw [(hold_b' j hj).1, (hold_b' j hj).2, Function.update_self,
-        Function.update_of_ne (hq_ne_target j hj)]
-      exact hinv.hmap_some b' hb' _ (hidx_lt j hj).1
+      simpa [idxMap, j_last, gm₀, (hold_b' j hj).1, (hold_b' j hj).2, hq_ne_target hj] using
+        hinv.hmap_some b' hb' _ (hidx j hj).1
     · rw [hbc_other' b' hb' hbeq] at hj
-      rw [(hold_other' b' hb' hbeq j hj).1, (hold_other' b' hb' hbeq j hj).2,
-        Function.update_of_ne hbeq]
-      exact hinv.hmap_some b' hb' j hj
+      simpa [(hold_other' b' hb' hbeq j hj).1, (hold_other' b' hb' hbeq j hj).2, hbeq] using
+        hinv.hmap_some b' hb' j hj
   · rcases eq_or_ne b' b with rfl | hbeq
-    · rw [Function.update_self, hbc_b']
-      rcases eq_or_ne q q_target with rfl | hqeq
-      · simp only [Function.update_self, Option.isSome_none, Bool.false_eq_true, false_iff,
-          not_exists, not_and]
-        exact fun j hj hq => hq_ne_target j hj ((hold_b' j hj).1 ▸ hq)
-      · rw [Function.update_of_ne hqeq, hinv.hmap_dom b' hb' q]
+    · rcases eq_or_ne q q_target with rfl | hqeq
+      · simpa [hbc_b'] using fun j hj hq => hq_ne_target hj ((hold_b' j hj).1 ▸ hq)
+      · rw [Function.update_self, Function.update_of_ne hqeq, hbc_b', hinv.hmap_dom b' hb' q]
         refine ⟨fun ⟨k, hk, hq_k⟩ => ?_,
-          fun ⟨j, hj, hq_j⟩ => ⟨idxMap j, (hidx_lt j hj).1, (hold_b' j hj).1 ▸ hq_j⟩⟩
+          fun ⟨j, hj, hq_j⟩ => ⟨idxMap j, (hidx j hj).1, (hold_b' j hj).1 ▸ hq_j⟩⟩
         have hk_ne : k ≠ j_del := fun heq => hqeq (hq_k.symm.trans (heq ▸ hq_del))
-        rcases eq_or_ne k j_last with rfl | hk_last
-        · have hdl : j_del < j_last := by wram_omega
-          exact ⟨j_del, hdl, by rw [(hold_b' j_del hdl).1, ite_eq_left rfl]; exact hq_k⟩
-        · have hkl : k < j_last := by wram_omega
-          exact ⟨k, hkl, by rw [(hold_b' k hkl).1, ite_eq_right hk_ne]; exact hq_k⟩
+        refine ⟨if k = j_last then j_del else k, by grind, ?_⟩
+        rw [(hold_b' _ (by grind)).1]
+        convert hq_k using 2
+        grind
     · rw [Function.update_of_ne hbeq, hbc_other' b' hb' hbeq, hinv.hmap_dom b' hb' q]
-      exact exists_congr fun j => and_congr_right fun hj => by
-        simp [(hold_other' b' hb' hbeq j hj).1]
+      exact exists_congr fun j =>
+        and_congr_right fun hj => by simp [(hold_other' b' hb' hbeq j hj).1]
 
 /-- Pure state effect, `BucketStateInv` preservation, and amortized `memoryCost` bound of
 `deleteFinishProg` following `deletePrepProg` under `BucketStateInv`. -/
@@ -958,70 +839,46 @@ theorem deleteFinishProg_bucket_spec {U V w₀ n_max h_space w base b q_target m
     memoryCost (deleteFinishProg U V w₀ n_max h_space d_fin) s + 66 * slotPotential n_max gm' ≤
       66 * slotPotential n_max gm₀ + 240 := by
   intro gm₀ m_last d_fin s' gm' B'
-  have hw := (dictEnvGen_mk_bounds henv).1
   obtain ⟨found', j_del', phys_del', q_last', hprep_eq', _, _, hq_lt, hprep⟩ :=
     deletePrepProg_bucket_spec hinv henv hb hm_eq hm_lt (q_target := q_target)
-  have heq_prep : (((found', j_del'), phys_del'), q_last') =
-      (((found, j_del), phys_del), q_last) := hprep_eq'.symm.trans hprep_eq
-  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := heq_prep
-  have hm_last_lt : m_last < numMicroPerBucket n_max := hmOf_lt q_last hq_lt
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hprep_eq'.symm.trans hprep_eq
+  have hm_last_lt := hmOf_lt q_last hq_lt
   by_cases hex : ∃ j < bCount n_max gm₀ b,
       quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm₀ b j) = q_target
-  · rw [ite_eq_left hex] at hprep
-    rcases hprep with ⟨hf1, hj_del_lt, hq_del, hphys_del_eq, hq_last_eq⟩
-    have hsome : (B b q_target).isSome := (hinv.hmap_dom b hb q_target).mpr hex
-    have hm_last_eq : m_last = mOf (quotAt base U w₀ n_max h_space s.mem
-        (slotOf n_max gm₀ b (bCount n_max gm₀ b - 1))) := congrArg mOf hq_last_eq
-    have hpre_fin : DeleteFinishPre U V w₀ n_max h_space w d_fin s := by
-      dsimp only [DeleteFinishPre, DeleteFoundPre, DeleteFinishArgs.toFound, d_fin, gm₀] at *
-      exact ⟨henv, fun _ => ⟨henv, hinv.hslot, hb, hm_lt, hm_last_lt, hj_del_lt,
-        hphys_del_eq ▸ (slotOf_lt_and_injective hinv.hslot).1 b hb _ hj_del_lt,
-        L, hinv.hchains,
-        fun hc => (hinv.hchain_mem b hb m hm_lt _).mpr ⟨hj_del_lt, hc, hq_del ▸ hm_eq.symm⟩,
-        fun hc => (hinv.hchain_mem b hb m_last hm_last_lt _).mpr
-          ⟨by omega, hc, hm_last_eq.symm⟩⟩⟩
+  · rcases (ite_eq_left hex ▸ hprep) with ⟨hf1, hj_del_lt, hq_del, hphys_del_eq, hq_last_eq⟩
     obtain ⟨s_mid, L_mid, hst_mid, hcost_mid, hf_mid, hout_mid, hgm_mid,
         hold_other_mid, hold_b_mid, hval_mid, hmem_other_mid, hmem_b_mid⟩ :=
-      deleteFoundProg_prePop_spec hw hinv hb hm_eq hm_lt hm_last_lt hj_del_lt hq_del hm_last_eq
-    have ⟨hf_pop, hout_pop, hlm_pop, hslot', htot', hbc_b', hbc_other', hold_pop, hcost_pop⟩ :=
-      popBackSlotProg_effect hw s_mid (hgm_mid.symm ▸ hinv.hslot) hb (by rw [hgm_mid]; omega)
-    have hfin : deleteFinishProg U V w₀ n_max h_space d_fin = deleteFoundProg U V w₀ n_max h_space
-        { base := base, bucket := b, idx := j_del, phys := slotOf n_max gm₀ b j_del,
-          micro := m, microLast := m_last } := by
-      simp only [d_fin, deleteFinishProg, deleteFinishGenProg, deleteFoundGenProg_mk, pure_bind]
-      rw [ite_eq_left hf1, hphys_del_eq]
-    have hs'_eq : s' = (Memory.spec 0).clientState s_mid
-        (popBackSlotProg U V w₀ n_max h_space (base, b)) := by rw [← hst_mid, ← hfin]
-    have hcost_fin : memoryCost (deleteFinishProg U V w₀ n_max h_space d_fin) s ≤
-        66 + memoryCost (popBackSlotProg U V w₀ n_max h_space (base, b)) s_mid := hfin ▸ hcost_mid
-    rw [← hs'_eq] at hf_pop hout_pop hlm_pop hslot' htot' hbc_b' hbc_other' hold_pop hcost_pop
+      deleteFoundProg_prePop_spec (dictEnvGen_mk_bounds henv).1 hinv hb hm_eq hm_lt hm_last_lt
+        hj_del_lt hq_del (congrArg mOf hq_last_eq)
+    obtain ⟨hf_pop, hout_pop, hlm_pop, hslot', htot', hbc_b', hbc_other', hold_pop, hcost_pop⟩ :=
+      popBackSlotProg_effect (dictEnvGen_mk_bounds henv).1 s_mid (hgm_mid.symm ▸ hinv.hslot) hb
+        (hgm_mid.symm ▸ Nat.zero_lt_of_lt hj_del_lt)
+    have hfin : deleteFinishProg U V w₀ n_max h_space d_fin =
+        deleteFoundProg U V w₀ n_max h_space
+          ⟨base, b, j_del, slotOf n_max gm₀ b j_del, m, mOf q_last⟩ := by
+      simp [d_fin, m_last, gm₀, deleteFinishProg, deleteFinishGenProg, hf1, hphys_del_eq]
     rw [hgm_mid] at htot' hbc_b' hbc_other' hold_pop hcost_pop
-    exact ⟨hpre_fin, hf_pop.trans hf_mid, fun a ha => (hout_pop a ha).trans (hout_mid a ha),
-      ⟨L_mid, bucketStateInv_deleteAt hinv hb hj_del_lt hq_del hslot'
-        (hval_mid.of_lm_eq hlm_pop) hbc_b' hbc_other'
-        (fun b' hb' hne j hj =>
-          let hp := hold_pop b' hb' j (by rwa [hbc_other' b' hb' hne])
-          let hm := hold_other_mid b' hb' hne j hj
-          ⟨hp.1.trans hm.1, hp.2.trans hm.2⟩)
-        (fun j hj =>
-          let hp := hold_pop b hb j (by rwa [hbc_b'])
-          let hm := hold_b_mid j hj
-          ⟨hp.1.trans hm.1, hp.2.trans hm.2⟩)
-        hmem_other_mid hmem_b_mid⟩,
-      by rw [ite_eq_left hsome]; wram_omega,
-      by wram_omega⟩
-  · rw [ite_eq_right hex] at hprep
-    have hnot_some : ¬(B b q_target).isSome := mt (hinv.hmap_dom b hb q_target).mp hex
-    have hB_eq : B' = B := by
-      simp only [B', Function.update_eq_self_iff, Option.not_isSome_iff_eq_none.mp hnot_some]
-    have hnf : found ≠ 1 := ne_of_eq_of_ne hprep.1 (by decide)
-    have hfin : deleteFinishProg U V w₀ n_max h_space d_fin = pure () := by
-      simp only [d_fin, deleteFinishProg, deleteFinishGenProg, pure_bind, ite_eq_right hnf]
-    have hs'_eq : s' = s := congrArg ((Memory.spec 0).clientState s) hfin
-    exact ⟨⟨henv, fun h => absurd h hnf⟩,
-      hs'_eq ▸ rfl, fun _ _ => hs'_eq ▸ rfl, ⟨L, hs'_eq.symm ▸ hB_eq.symm ▸ hinv⟩,
-      by simp only [gm', gm₀, hs'_eq, ite_eq_right hnot_some],
-      by simp only [gm', gm₀, hs'_eq, hfin, memoryCost_pure]; omega⟩
+    simp only [s', gm', hfin, hst_mid, ite_eq_left ((hinv.hmap_dom b hb q_target).mpr hex),
+      DeleteFinishPre, DeleteFoundPre, d_fin, gm₀, m_last]
+    refine ⟨⟨henv, fun _ => ⟨henv, hinv.hslot, hb, hm_lt, hm_last_lt, hj_del_lt,
+        hphys_del_eq ▸ (slotOf_lt_and_injective hinv.hslot).1 b hb _ hj_del_lt, L, hinv.hchains,
+        fun hc => (hinv.hchain_mem b hb m hm_lt _).mpr ⟨hj_del_lt, hc, hq_del ▸ hm_eq.symm⟩,
+        fun hc => (hinv.hchain_mem b hb m_last hm_last_lt _).mpr
+          ⟨by omega, hc, (congrArg mOf hq_last_eq).symm⟩⟩⟩,
+      hf_pop.trans hf_mid, fun a ha => (hout_pop a ha).trans (hout_mid a ha),
+      ⟨L_mid, bucketStateInv_deleteAt hinv hb hj_del_lt hq_del hslot' (hval_mid.of_lm_eq hlm_pop)
+        hbc_b' hbc_other'
+        (fun b' hb' hne j hj => let hp := hold_pop b' hb' j (by rwa [hbc_other' b' hb' hne])
+          ⟨hp.1.trans (hold_other_mid b' hb' hne j hj).1,
+            hp.2.trans (hold_other_mid b' hb' hne j hj).2⟩)
+        (fun j hj => let hp := hold_pop b hb j (by rwa [hbc_b'])
+          ⟨hp.1.trans (hold_b_mid j hj).1, hp.2.trans (hold_b_mid j hj).2⟩)
+        hmem_other_mid hmem_b_mid⟩, by omega, by omega⟩
+  · rcases (ite_eq_right hex ▸ hprep) with ⟨hf0, _⟩
+    have hnot : ¬(B b q_target).isSome := mt (hinv.hmap_dom b hb q_target).mp hex
+    have hB_eq : B' = B := by simp [B', Option.not_isSome_iff_eq_none.mp hnot]
+    simpa [s', gm', gm₀, hB_eq, d_fin, deleteFinishProg, deleteFinishGenProg, hf0, client_simps,
+      hnot, DeleteFinishPre, henv] using ⟨L, hinv⟩
 
 end
 
