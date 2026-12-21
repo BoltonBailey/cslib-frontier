@@ -11,11 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -54,6 +50,20 @@ infrastructure to multilinear and `r`-global `2`-to-`2m` inequalities.
 
 ## Main results
 
+* `Cslib.BitString.biasedTwoPoint_pow_four_eq`: exact one-coordinate fourth moment of an affine
+  function of `biasedBasis p`.
+* `Cslib.BitString.bernoulliAverage_mul_sq_le`: weighted Cauchy–Schwarz inequality under
+  `bernoulliAverage p`.
+* `Cslib.BitString.biasedNoiseOp_one`, `Cslib.BitString.biasedNoiseOp_of_isEmpty`,
+  `Cslib.BitString.biasedNoiseOp_comp_arrowCongr`, `Cslib.BitString.biasedNoiseOp_cons`:
+  identity, empty-cube, coordinate-reindexing, and coordinate-splitting identities for
+  `biasedNoiseOp`.
+* `Cslib.BitString.bernoulliAverage_sq_eq_biasedSplit`: orthogonal `L²` decomposition of a
+  function along coordinate `0`.
+* `Cslib.BitString.bernoulliAverage_biasedNoiseOp_pow_four_step`,
+  `Cslib.BitString.bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint_mul`,
+  `Cslib.BitString.bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint`: general `p`-biased
+  `(2, 4)` hypercontractivity tensorization from a one-coordinate bound to any finite cube.
 * `Cslib.BitString.pq_pow_mul_bernoulliAverage_iteratedDiff_sq`: spectral identity
   `(p (1 - p)) ^ |T| 𝔼_p[(Δ_T f)²] = ∑_{S ⊇ T} f̂_p(S)²`.
 * `Cslib.BitString.two_param_bilinear_two_to_four`: two-parameter bilinear `2`-to-`4` kernel
@@ -115,6 +125,16 @@ theorem biasedBasis_pow_four_mean (hp : 0 < p) (hp1 : p < 1) :
     (1 - p) * biasedBasis p false ^ 4 + p * biasedBasis p true ^ 4 = 1 + biasedSkew p ^ 2 := by
   grind [biasedBasis_mean p, biasedBasis_sq_mean hp hp1,
     biasedBasis_sq_eq hp hp1 false, biasedBasis_sq_eq hp hp1 true]
+
+/-- Exact one-coordinate fourth moment of an affine function of `biasedBasis p`:
+`𝔼_p[(a + b φ_p)⁴] = a⁴ + 6 a² b² + 4 λ_p a b³ + (1 + λ_p²) b⁴`. -/
+theorem biasedTwoPoint_pow_four_eq (hp : 0 < p) (hp1 : p < 1) (a b : ℝ) :
+    (1 - p) * (a + b * biasedBasis p false) ^ 4 +
+      p * (a + b * biasedBasis p true) ^ 4 =
+      a ^ 4 + 6 * a ^ 2 * b ^ 2 + 4 * biasedSkew p * a * b ^ 3 +
+        (1 + biasedSkew p ^ 2) * b ^ 4 := by
+  grind [biasedBasis_mean p, biasedBasis_sq_mean hp hp1,
+    biasedBasis_cube_mean hp hp1, biasedBasis_pow_four_mean hp hp1]
 
 /-- The square of `biasedSkew p` multiplied by `p (1 - p)` is `(1 - 2 p)²`. -/
 theorem pq_mul_biasedSkew_sq (hp : 0 < p) (hp1 : p < 1) :
@@ -189,6 +209,23 @@ theorem bernoulliAverage_nonneg {p : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1)
     {f : (ι → Bool) → ℝ} (hf : ∀ x, 0 ≤ f x) : 0 ≤ bernoulliAverage p f := by
   simpa only [bernoulliAverage_const] using bernoulliAverage_mono hp hp1 hf
 
+/-- Weighted Cauchy–Schwarz inequality under `bernoulliAverage p` for `0 ≤ p ≤ 1`. -/
+theorem bernoulliAverage_mul_sq_le {p : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1)
+    (u v : (ι → Bool) → ℝ) :
+    bernoulliAverage p (fun x => u x * v x) ^ 2 ≤
+      bernoulliAverage p (fun x => u x ^ 2) * bernoulliAverage p (fun x => v x ^ 2) := by
+  have hw (x : ι → Bool) : 0 ≤ bernoulliWeight p x :=
+    prod_nonneg fun _ _ => by split_ifs <;> linarith
+  have h := Finset.sum_mul_sq_le_sq_mul_sq univ
+    (fun x => √(bernoulliWeight p x) * u x) (fun x => √(bernoulliWeight p x) * v x)
+  have hsq (w : (ι → Bool) → ℝ) :
+      ∑ x, (√(bernoulliWeight p x) * w x) ^ 2 = bernoulliAverage p fun x => w x ^ 2 :=
+    sum_congr rfl fun x _ => by rw [mul_pow, Real.sq_sqrt (hw x)]
+  have hmul : ∑ x, (√(bernoulliWeight p x) * u x) * (√(bernoulliWeight p x) * v x) =
+      bernoulliAverage p fun x => u x * v x :=
+    sum_congr rfl fun x _ => by rw [mul_mul_mul_comm, Real.mul_self_sqrt (hw x)]
+  simpa only [hsq, hmul] using h
+
 /-- The `p`-biased noise operator `(T_ρ f)(x) = ∑_S ρ ^ |S| f̂_p(S) φ_S(x)`. -/
 @[expose] noncomputable def biasedNoiseOp (p ρ : ℝ) (f : (ι → Bool) → ℝ) (x : ι → Bool) : ℝ :=
   ∑ S, ρ ^ S.card * biasedFourierCoeff p f S * biasedChi p S x
@@ -204,6 +241,25 @@ theorem biasedNoiseOp_zero (p : ℝ) (f : (ι → Bool) → ℝ) (x : ι → Boo
     biasedNoiseOp p 0 f x = bernoulliAverage p f := by
   rw [biasedNoiseOp, sum_eq_single ∅ (fun S _ hS => by simp [hS]) (by simp)]
   simp
+
+/-- At `ρ = 1` and `0 < p < 1`, the `p`-biased noise operator is the identity. -/
+theorem biasedNoiseOp_one {p : ℝ} (hp : 0 < p) (hp1 : p < 1) (f : (ι → Bool) → ℝ) :
+    biasedNoiseOp p 1 f = f :=
+  funext fun x => by
+    simp only [biasedNoiseOp, one_pow, one_mul, sum_biasedFourierCoeff_mul_biasedChi hp hp1]
+
+/-- On the cube over no coordinates, the `p`-biased noise operator is the identity. -/
+theorem biasedNoiseOp_of_isEmpty [IsEmpty ι] (p ρ : ℝ) (f : (ι → Bool) → ℝ)
+    (x : ι → Bool) :
+    biasedNoiseOp p ρ f x = f x := by
+  have hu : (univ : Finset (Finset ι)) = {∅} := by
+    ext S
+    simp only [mem_univ, mem_singleton, true_iff, eq_empty_iff_forall_notMem]
+    exact IsEmpty.elim ‹IsEmpty ι›
+  simp only [biasedNoiseOp, hu, sum_singleton, card_empty, pow_zero, one_mul,
+    biasedChi_empty, mul_one, biasedFourierCoeff_empty, bernoulliAverage,
+    Fintype.sum_unique, bernoulliWeight, Fintype.prod_empty, one_mul]
+  exact congrArg f (Subsingleton.elim _ _)
 
 /-- Extracting the `S`-th biased Fourier coefficient of a linear combination of characters. -/
 private theorem biasedFourierCoeff_sum_mul_biasedChi {p : ℝ} (hp : 0 < p) (hp1 : p < 1)
@@ -430,6 +486,36 @@ theorem sum_biasedFourierCoeff_sq_le_of_isGlobal {p r : ℝ} (hp : 0 < p) (hp1 :
 
 end Operators
 
+section Reindex
+
+/-- Coordinate reindexing identity for biased characters. -/
+private theorem biasedChi_reindex {ι κ : Type*}
+    (e : ι ≃ κ) (p : ℝ) (S : Finset κ) (x : ι → Bool) :
+    biasedChi p (S.map e.symm.toEmbedding) x = biasedChi p S (fun j => x (e.symm j)) := by
+  simp [biasedChi]
+
+/-- Coordinate reindexing identity for biased Fourier coefficients. -/
+theorem biasedFourierCoeff_reindex {ι κ : Type*} [Fintype ι] [Fintype κ]
+    [DecidableEq ι] [DecidableEq κ] (e : ι ≃ κ) (p : ℝ) (f : (κ → Bool) → ℝ) (S : Finset κ) :
+    biasedFourierCoeff p (fun x : ι → Bool => f (fun j => x (e.symm j)))
+      (S.map e.symm.toEmbedding) = biasedFourierCoeff p f S := by
+  unfold biasedFourierCoeff
+  simp_rw [biasedChi_reindex]
+  exact bernoulliAverage_reindex e p (fun y => f y * biasedChi p S y)
+
+/-- The `p`-biased noise operator commutes with coordinate reindexing. -/
+theorem biasedNoiseOp_comp_arrowCongr {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] (e : ι ≃ κ) (p ρ : ℝ) (f : (κ → Bool) → ℝ)
+    (x : ι → Bool) :
+    biasedNoiseOp p ρ (fun y : ι → Bool => f fun j => y (e.symm j)) x =
+      biasedNoiseOp p ρ f fun j => x (e.symm j) := by
+  unfold biasedNoiseOp
+  rw [← (Equiv.finsetCongr e.symm).sum_comp]
+  refine sum_congr rfl fun S _ => ?_
+  simp only [Equiv.finsetCongr_apply, card_map, biasedFourierCoeff_reindex, biasedChi_reindex]
+
+end Reindex
+
 section CoordinateSplit
 
 /-- The `0`-th coordinate conditional mean `f₀(x') = (1 - p) f(false, x') + p f(true, x')`. -/
@@ -476,17 +562,42 @@ private theorem biasedChi_consSet {n : ℕ} (p : ℝ) (S : Finset (Fin n)) (b : 
   rw [consSet, biasedChi, prod_insert (zero_notMem_liftSet S), Fin.cons_zero]
   exact congrArg (biasedBasis p b * ·) (biasedChi_liftSet p S b x)
 
+/-- Expresses `biasedSplitOne` directly as a `biasedBasis`-weighted combination for every `p`. -/
+private theorem biasedSplitOne_eq_biasedBasis_sum {n : ℕ} (p : ℝ)
+    (f : (Fin (n + 1) → Bool) → ℝ) (x : Fin n → Bool) :
+    biasedSplitOne p f x =
+      (1 - p) * biasedBasis p false * f (Fin.cons false x) +
+        p * biasedBasis p true * f (Fin.cons true x) := by
+  rw [biasedSplitOne, biasedBasis, biasedBasis, biasedStd, signVal_false, signVal_true]
+  by_cases h : 0 < p * (1 - p)
+  · have hne : √(p * (1 - p)) ≠ 0 := (Real.sqrt_pos.2 h).ne'
+    field_simp
+    grind [Real.sq_sqrt h.le]
+  · simp [Real.sqrt_eq_zero_of_nonpos (not_lt.1 h)]
+
+private theorem biasedFourierCoeff_liftSet {n : ℕ} (p : ℝ) (f : (Fin (n + 1) → Bool) → ℝ)
+    (S : Finset (Fin n)) :
+    biasedFourierCoeff p f (liftSet S) = biasedFourierCoeff p (biasedSplitZero p f) S := by
+  simp only [biasedFourierCoeff, bernoulliAverage_cons, biasedChi_liftSet, biasedSplitZero,
+    add_mul, bernoulliAverage_add, ← bernoulliAverage_const_mul]
+  congr 1 <;> exact congrArg (bernoulliAverage p) (funext fun z => by ring)
+
+private theorem biasedFourierCoeff_consSet {n : ℕ} (p : ℝ) (f : (Fin (n + 1) → Bool) → ℝ)
+    (S : Finset (Fin n)) :
+    biasedFourierCoeff p f (consSet S) = biasedFourierCoeff p (biasedSplitOne p f) S := by
+  simp only [biasedFourierCoeff, bernoulliAverage_cons, biasedChi_consSet,
+    biasedSplitOne_eq_biasedBasis_sum, add_mul, bernoulliAverage_add,
+    ← bernoulliAverage_const_mul]
+  congr 1 <;> exact congrArg (bernoulliAverage p) (funext fun z => by ring)
+
 /-- Fourier coefficients of `biasedSplitZero p f` are the coefficients of `f` on subsets
 avoiding coordinate `0`. -/
 theorem biasedFourierCoeff_biasedSplitZero {n : ℕ} {p : ℝ} (hp : 0 < p) (hp1 : p < 1)
     (f : (Fin (n + 1) → Bool) → ℝ) (S : Finset (Fin n)) :
     biasedFourierCoeff p (biasedSplitZero p f) S =
       biasedFourierCoeff p f (S.map (Fin.succEmb n)) := by
-  symm
-  simp only [biasedFourierCoeff, bernoulliAverage_cons, biasedSplit_decomp hp hp1 f,
-    show S.map (Fin.succEmb n) = liftSet S from rfl, biasedChi_liftSet, add_mul, mul_assoc,
-    bernoulliAverage_add, bernoulliAverage_const_mul]
-  grind [biasedBasis_mean p]
+  have _ := And.intro hp hp1
+  exact (biasedFourierCoeff_liftSet p f S).symm
 
 /-- Fourier coefficients of `biasedSplitOne p f` are the coefficients of `f` on subsets
 containing coordinate `0`. -/
@@ -494,16 +605,8 @@ theorem biasedFourierCoeff_biasedSplitOne {n : ℕ} {p : ℝ} (hp : 0 < p) (hp1 
     (f : (Fin (n + 1) → Bool) → ℝ) (S : Finset (Fin n)) :
     biasedFourierCoeff p (biasedSplitOne p f) S =
       biasedFourierCoeff p f (insert 0 (S.map (Fin.succEmb n))) := by
-  symm
-  have hrew (b : Bool) (x : Fin n → Bool) :
-      (biasedSplitZero p f x + biasedBasis p b * biasedSplitOne p f x) *
-        (biasedBasis p b * biasedChi p S x) =
-      biasedBasis p b * (biasedSplitZero p f x * biasedChi p S x) +
-        biasedBasis p b ^ 2 * (biasedSplitOne p f x * biasedChi p S x) := by ring
-  simp only [biasedFourierCoeff, bernoulliAverage_cons, biasedSplit_decomp hp hp1 f,
-    show insert 0 (S.map (Fin.succEmb n)) = consSet S from rfl, biasedChi_consSet, hrew,
-    bernoulliAverage_add, bernoulliAverage_const_mul]
-  grind [biasedBasis_mean p, biasedBasis_sq_mean hp hp1]
+  have _ := And.intro hp hp1
+  exact (biasedFourierCoeff_consSet p f S).symm
 
 /-- Splitting a sum over `Finset (Fin (n + 1))` by membership of `0`. -/
 private theorem sum_finset_fin_succ {n : ℕ} (F : Finset (Fin (n + 1)) → ℝ) :
@@ -525,19 +628,143 @@ private theorem sum_finset_fin_succ {n : ℕ} (F : Finset (Fin (n + 1)) → ℝ)
     sum_map, sum_map]
   rfl
 
-/-- Splitting `biasedNoiseOp` along coordinate `0`. -/
-private theorem biasedNoiseOp_cons {n : ℕ} {p : ℝ} (hp : 0 < p) (hp1 : p < 1) (ρ : ℝ)
-    (f : (Fin (n + 1) → Bool) → ℝ) (b : Bool) (x : Fin n → Bool) :
+/-- Splitting the `p`-biased noise operator along coordinate `0`:
+`(T_ρ f)(b, x) = (T_ρ f₀)(x) + φ_p(b) · ρ (T_ρ f₁)(x)`. -/
+theorem biasedNoiseOp_cons {n : ℕ} (p ρ : ℝ) (f : (Fin (n + 1) → Bool) → ℝ)
+    (b : Bool) (x : Fin n → Bool) :
     biasedNoiseOp p ρ f (Fin.cons b x) =
       biasedNoiseOp p ρ (biasedSplitZero p f) x +
         biasedBasis p b * (ρ * biasedNoiseOp p ρ (biasedSplitOne p f) x) := by
   unfold biasedNoiseOp
   rw [sum_finset_fin_succ, mul_sum, mul_sum]
   congr 1 <;> refine sum_congr rfl fun S' _ => ?_
-  · rw [biasedChi_liftSet, liftSet, card_map, ← biasedFourierCoeff_biasedSplitZero hp hp1]
-  · rw [biasedChi_consSet, consSet, card_insert_of_notMem (zero_notMem_liftSet S'), liftSet,
-      card_map, ← biasedFourierCoeff_biasedSplitOne hp hp1, pow_succ]
+  · rw [biasedChi_liftSet, biasedFourierCoeff_liftSet, liftSet, card_map]
+  · rw [biasedChi_consSet, biasedFourierCoeff_consSet, consSet,
+      card_insert_of_notMem (zero_notMem_liftSet S'), liftSet, card_map, pow_succ]
     ring
+
+/-- Orthogonal `L²` decomposition of `f` along coordinate `0` into `biasedSplitZero` and
+`biasedSplitOne`. -/
+theorem bernoulliAverage_sq_eq_biasedSplit {n : ℕ} {p : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1)
+    (f : (Fin (n + 1) → Bool) → ℝ) :
+    bernoulliAverage p (fun x => f x ^ 2) =
+      bernoulliAverage p (fun x => biasedSplitZero p f x ^ 2) +
+        bernoulliAverage p (fun x => biasedSplitOne p f x ^ 2) := by
+  rw [bernoulliAverage_cons, ← bernoulliAverage_const_mul, ← bernoulliAverage_const_mul,
+    ← bernoulliAverage_add, ← bernoulliAverage_add]
+  refine congrArg (bernoulliAverage p) (funext fun x => ?_)
+  simp only [biasedSplitZero, biasedSplitOne, mul_pow,
+    Real.sq_sqrt (mul_nonneg hp (sub_nonneg.2 hp1))]
+  ring
+
+/-- One-coordinate `(2, 4)` tensorization step: given a one-coordinate bound
+`𝔼_p[(a + ρ b φ_p)⁴] ≤ C (a² + b²)²` (`C ≥ 0`) and `(2, 4)` bounds on `biasedSplitZero p f` and
+`biasedSplitOne p f` with factor `K ≥ 0`, the `(2, 4)` bound lifts to `f` with factor `C * K`. -/
+theorem bernoulliAverage_biasedNoiseOp_pow_four_step {n : ℕ} {p ρ C K : ℝ}
+    (hp : 0 ≤ p) (hp1 : p ≤ 1) (hC : 0 ≤ C) (hK : 0 ≤ K)
+    (h1 : ∀ a b : ℝ,
+      (1 - p) * (a + ρ * b * biasedBasis p false) ^ 4 +
+        p * (a + ρ * b * biasedBasis p true) ^ 4 ≤ C * (a ^ 2 + b ^ 2) ^ 2)
+    {f : (Fin (n + 1) → Bool) → ℝ}
+    (h0 : bernoulliAverage p (fun x => biasedNoiseOp p ρ (biasedSplitZero p f) x ^ 4) ≤
+      K * bernoulliAverage p (fun x => biasedSplitZero p f x ^ 2) ^ 2)
+    (h1' : bernoulliAverage p (fun x => biasedNoiseOp p ρ (biasedSplitOne p f) x ^ 4) ≤
+      K * bernoulliAverage p (fun x => biasedSplitOne p f x ^ 2) ^ 2) :
+    bernoulliAverage p (fun x => biasedNoiseOp p ρ f x ^ 4) ≤
+      (C * K) * bernoulliAverage p (fun x => f x ^ 2) ^ 2 := by
+  set g₀ := biasedNoiseOp p ρ (biasedSplitZero p f)
+  set g₁ := biasedNoiseOp p ρ (biasedSplitOne p f)
+  have hstep : bernoulliAverage p (fun x => biasedNoiseOp p ρ f x ^ 4) ≤
+      C * (bernoulliAverage p (fun y => g₀ y ^ 4) +
+        2 * bernoulliAverage p (fun y => g₀ y ^ 2 * g₁ y ^ 2) +
+        bernoulliAverage p (fun y => g₁ y ^ 4)) := by
+    rw [bernoulliAverage_cons]
+    simp_rw [biasedNoiseOp_cons]
+    rw [← bernoulliAverage_const_mul, ← bernoulliAverage_const_mul, ← bernoulliAverage_add]
+    refine (bernoulliAverage_mono hp hp1 fun y => by
+      simpa only [mul_comm (biasedBasis p _), mul_assoc, mul_left_comm ρ] using
+        h1 (g₀ y) (g₁ y)).trans_eq ?_
+    simp_rw [show ∀ y, C * (g₀ y ^ 2 + g₁ y ^ 2) ^ 2 =
+      C * g₀ y ^ 4 + (2 * C * (g₀ y ^ 2 * g₁ y ^ 2) + C * g₁ y ^ 4) from fun _ => by ring,
+      bernoulliAverage_add, bernoulliAverage_const_mul]
+    ring
+  have hcs : bernoulliAverage p (fun y => g₀ y ^ 2 * g₁ y ^ 2) ^ 2 ≤
+      bernoulliAverage p (fun y => g₀ y ^ 4) * bernoulliAverage p (fun y => g₁ y ^ 4) := by
+    have h4 (u : (Fin n → Bool) → ℝ) :
+        (fun y => (u y ^ 2) ^ 2) = fun y => u y ^ 4 := funext fun y => by ring
+    have h := bernoulliAverage_mul_sq_le hp hp1 (fun y => g₀ y ^ 2) (fun y => g₁ y ^ 2)
+    rwa [h4 g₀, h4 g₁] at h
+  have hX := bernoulliAverage_nonneg hp hp1 fun y => sq_nonneg (biasedSplitZero p f y)
+  have hY := bernoulliAverage_nonneg hp hp1 fun y => sq_nonneg (biasedSplitOne p f y)
+  have hB := bernoulliAverage_nonneg hp hp1 fun y => show 0 ≤ g₁ y ^ 4 by positivity
+  have hM : bernoulliAverage p (fun y => g₀ y ^ 2 * g₁ y ^ 2) ≤
+      K * (bernoulliAverage p (fun y => biasedSplitZero p f y ^ 2) *
+        bernoulliAverage p (fun y => biasedSplitOne p f y ^ 2)) :=
+    le_of_sq_le_sq (hcs.trans ((mul_le_mul h0 h1' hB (by positivity)).trans_eq (by ring)))
+      (by positivity)
+  have hsum : bernoulliAverage p (fun y => g₀ y ^ 4) +
+      2 * bernoulliAverage p (fun y => g₀ y ^ 2 * g₁ y ^ 2) +
+      bernoulliAverage p (fun y => g₁ y ^ 4) ≤
+      K * (bernoulliAverage p (fun y => biasedSplitZero p f y ^ 2) +
+        bernoulliAverage p (fun y => biasedSplitOne p f y ^ 2)) ^ 2 := by
+    nlinarith [h0, h1', hM]
+  rw [bernoulliAverage_sq_eq_biasedSplit hp hp1 f]
+  exact hstep.trans <| (mul_le_mul_of_nonneg_left hsum hC).trans_eq (by ring)
+
+/-- Inductive `(2, 4)` tensorization on `Fin n` from a one-coordinate bound with factor `C ≥ 0`. -/
+private theorem bernoulliAverage_biasedNoiseOp_pow_four_le_fin {p ρ C : ℝ}
+    (hp : 0 ≤ p) (hp1 : p ≤ 1) (hC : 0 ≤ C)
+    (h1 : ∀ a b : ℝ,
+      (1 - p) * (a + ρ * b * biasedBasis p false) ^ 4 +
+        p * (a + ρ * b * biasedBasis p true) ^ 4 ≤ C * (a ^ 2 + b ^ 2) ^ 2) :
+    ∀ {n : ℕ} (f : (Fin n → Bool) → ℝ),
+      bernoulliAverage p (fun x => biasedNoiseOp p ρ f x ^ 4) ≤
+        C ^ n * bernoulliAverage p (fun x => f x ^ 2) ^ 2
+  | 0, f => by
+    simp only [pow_zero, one_mul, biasedNoiseOp_of_isEmpty, bernoulliAverage,
+      Fintype.sum_unique, bernoulliWeight, Fintype.prod_empty, one_mul]
+    exact le_of_eq (by ring)
+  | n + 1, f => by
+    rw [pow_succ']
+    exact bernoulliAverage_biasedNoiseOp_pow_four_step hp hp1 hC (pow_nonneg hC n) h1
+      (bernoulliAverage_biasedNoiseOp_pow_four_le_fin hp hp1 hC h1 (biasedSplitZero p f))
+      (bernoulliAverage_biasedNoiseOp_pow_four_le_fin hp hp1 hC h1 (biasedSplitOne p f))
+
+/-- **General `p`-biased `(2, 4)` hypercontractivity tensorization (with per-coordinate factor)**:
+for `0 ≤ p ≤ 1` and `0 ≤ C`, if the one-coordinate inequality
+`𝔼_p[(a + ρ b φ_p)⁴] ≤ C (a² + b²)²` holds for all `a, b ∈ ℝ`, then
+`𝔼_p[(T_ρ^{(p)} f)⁴] ≤ C ^ |ι| (𝔼_p[f²])²` holds on every finite Boolean cube `ι → Bool`. -/
+theorem bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint_mul
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {p ρ C : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1) (hC : 0 ≤ C)
+    (h1 : ∀ a b : ℝ,
+      (1 - p) * (a + ρ * b * biasedBasis p false) ^ 4 +
+        p * (a + ρ * b * biasedBasis p true) ^ 4 ≤ C * (a ^ 2 + b ^ 2) ^ 2)
+    (f : (ι → Bool) → ℝ) :
+    bernoulliAverage p (fun x => biasedNoiseOp p ρ f x ^ 4) ≤
+      C ^ Fintype.card ι * bernoulliAverage p (fun x => f x ^ 2) ^ 2 := by
+  let e : Fin (Fintype.card ι) ≃ ι := (Fintype.equivFin ι).symm
+  let f' : (Fin (Fintype.card ι) → Bool) → ℝ := fun x => f fun j => x (e.symm j)
+  have h := bernoulliAverage_biasedNoiseOp_pow_four_le_fin hp hp1 hC h1 f'
+  simp_rw [f', biasedNoiseOp_comp_arrowCongr e] at h
+  rwa [bernoulliAverage_reindex e p fun y => biasedNoiseOp p ρ f y ^ 4,
+    bernoulliAverage_reindex e p fun y => f y ^ 2] at h
+
+/-- **General `p`-biased `(2, 4)` hypercontractivity tensorization**: for `0 ≤ p ≤ 1`, if the
+one-coordinate inequality `𝔼_p[(a + ρ b φ_p)⁴] ≤ (a² + b²)²` holds for all `a, b ∈ ℝ`, then
+`𝔼_p[(T_ρ^{(p)} f)⁴] ≤ (𝔼_p[f²])²` holds on every finite Boolean cube `ι → Bool`. -/
+theorem bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {p ρ : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1)
+    (h1 : ∀ a b : ℝ,
+      (1 - p) * (a + ρ * b * biasedBasis p false) ^ 4 +
+        p * (a + ρ * b * biasedBasis p true) ^ 4 ≤ (a ^ 2 + b ^ 2) ^ 2)
+    (f : (ι → Bool) → ℝ) :
+    bernoulliAverage p (fun x => biasedNoiseOp p ρ f x ^ 4) ≤
+      bernoulliAverage p (fun x => f x ^ 2) ^ 2 := by
+  simpa only [one_pow, one_mul] using
+    bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint_mul hp hp1 zero_le_one
+      (fun a b => by simpa only [one_mul] using h1 a b) f
 
 end CoordinateSplit
 
@@ -647,7 +874,7 @@ private theorem two_param_bilinear_step {n : ℕ} {p : ℝ} (hp : 0 < p) (hp1 : 
         biasedNoiseOp p ρ (biasedSplitOne p g) x ^ 2 *
         biasedNoiseOp p ρ (biasedSplitOne p h) x ^ 2) := by
   rw [bernoulliAverage_cons]
-  simp_rw [biasedNoiseOp_cons hp hp1]
+  simp_rw [biasedNoiseOp_cons]
   simp only [← bernoulliAverage_const_mul, ← bernoulliAverage_add]
   refine bernoulliAverage_mono hp.le hp1.le fun x => ?_
   refine (one_coord_two_param_bound hp hp1 ht _ _ _ _).trans_eq ?_
@@ -704,7 +931,7 @@ private theorem two_param_bilinear_fin {p : ℝ} (hp : 0 < p) (hp1 : p < 1) {ρ 
   | zero =>
     intro g h
     have hdef : (default : Finset (Fin 0)) = ∅ := Subsingleton.elim _ _
-    simp [bernoulliAverage, bernoulliWeight, biasedNoiseOp, hdef]
+    simp [bernoulliAverage, bernoulliWeight, biasedNoiseOp_of_isEmpty, hdef]
   | succ n ih =>
     intro g h
     have hγ : 0 ≤ twoParamGamma ρ t := by
@@ -716,32 +943,6 @@ private theorem two_param_bilinear_fin {p : ℝ} (hp : 0 < p) (hp1 : p < 1) {ρ 
     refine (two_param_bilinear_step hp hp1 ht g h).trans ?_
     rw [two_param_bilinear_sum_split hp hp1]
     gcongr <;> apply ih
-
-/-- Coordinate reindexing identity for biased characters. -/
-private theorem biasedChi_reindex {ι κ : Type*}
-    (e : ι ≃ κ) (p : ℝ) (S : Finset κ) (x : ι → Bool) :
-    biasedChi p (S.map e.symm.toEmbedding) x = biasedChi p S (fun j => x (e.symm j)) := by
-  simp [biasedChi]
-
-/-- Coordinate reindexing identity for biased Fourier coefficients. -/
-theorem biasedFourierCoeff_reindex {ι κ : Type*} [Fintype ι] [Fintype κ]
-    [DecidableEq ι] [DecidableEq κ] (e : ι ≃ κ) (p : ℝ) (f : (κ → Bool) → ℝ) (S : Finset κ) :
-    biasedFourierCoeff p (fun x : ι → Bool => f (fun j => x (e.symm j)))
-      (S.map e.symm.toEmbedding) = biasedFourierCoeff p f S := by
-  unfold biasedFourierCoeff
-  simp_rw [biasedChi_reindex]
-  exact bernoulliAverage_reindex e p (fun y => f y * biasedChi p S y)
-
-/-- Coordinate reindexing identity for the `p`-biased noise operator. -/
-private theorem biasedNoiseOp_reindex {ι κ : Type*} [Fintype ι] [Fintype κ]
-    [DecidableEq ι] [DecidableEq κ] (e : ι ≃ κ) (p ρ : ℝ) (f : (κ → Bool) → ℝ)
-    (x : ι → Bool) :
-    biasedNoiseOp p ρ (fun y : ι → Bool => f (fun j => y (e.symm j))) x =
-      biasedNoiseOp p ρ f (fun j => x (e.symm j)) := by
-  unfold biasedNoiseOp
-  rw [← (Equiv.finsetCongr e.symm).sum_comp]
-  refine sum_congr rfl fun S _ => ?_
-  simp only [Equiv.finsetCongr_apply, card_map, biasedFourierCoeff_reindex, biasedChi_reindex]
 
 /-- **Two-parameter bilinear `2`-to-`4` `p`-biased kernel inequality**: for every `0 < p < 1`,
 `ρ : ℝ`, `t > 0`, and `g, h : (ι → Bool) → ℝ`,
@@ -756,7 +957,7 @@ theorem two_param_bilinear_two_to_four {ι : Type*} [Fintype ι] [DecidableEq ι
   let g' : (Fin (Fintype.card ι) → Bool) → ℝ := fun x => g (fun j => x (e.symm j))
   let h' : (Fin (Fintype.card ι) → Bool) → ℝ := fun x => h (fun j => x (e.symm j))
   rw [← bernoulliAverage_reindex e p]
-  simp_rw [← biasedNoiseOp_reindex e]
+  simp_rw [← biasedNoiseOp_comp_arrowCongr e]
   refine (two_param_bilinear_fin hp hp1 ht (Fintype.card ι) g' h').trans_eq ?_
   rw [← (Equiv.finsetCongr e.symm).sum_comp]
   refine sum_congr rfl fun U _ => ?_
@@ -880,13 +1081,7 @@ private theorem zero_slack_one_coord_extremizer {p ρ : ℝ} (hp : 0 < p) (hp1 :
   have h13 : 1 - 3 * ρ ^ 2 ≠ 0 := by linarith
   have hlam : biasedSkew p ≠ 0 := div_ne_zero (fun h => hphalf (by linarith))
     (Real.sqrt_pos.2 (mul_pos hp (by linarith))).ne'
-  have hleft : (1 - p) * (1 + ρ * c * biasedBasis p false) ^ 4 +
-      p * (1 + ρ * c * biasedBasis p true) ^ 4 =
-      (1 - p) * ((1 + biasedBasis p false * (ρ * c)) ^ 2 *
-        (1 + biasedBasis p false * (ρ * c)) ^ 2) +
-      p * ((1 + biasedBasis p true * (ρ * c)) ^ 2 *
-        (1 + biasedBasis p true * (ρ * c)) ^ 2) := by ring
-  rw [hleft, one_coord_fourth_expect hp hp1, zeroSlackBeta]
+  rw [biasedTwoPoint_pow_four_eq hp hp1 1 (ρ * c), zeroSlackBeta]
   grind
 
 /-- **Exact equality on `biasedExtremizer`**: when `0 < p < 1`, `p ≠ 1 / 2`, and `0 < ρ` with
@@ -1211,27 +1406,19 @@ theorem global_two_to_four_of_quartic {ι : Type*} [Fintype ι] [DecidableEq ι]
     bernoulliAverage p (fun x => biasedNoiseOp p ρ f x ^ 4) ≤
       bernoulliAverage p (fun x => f x ^ 2) ^ 2 := by
   rcases hρ.eq_or_lt with rfl | hρ0
-  · simp_rw [biasedNoiseOp_zero, bernoulliAverage_const,
-      bernoulliAverage_sq_eq_sum_biasedFourierCoeff_sq hp hp1, ← biasedFourierCoeff_empty p f]
-    have hle : biasedFourierCoeff p f ∅ ^ 2 ≤ ∑ S : Finset ι, biasedFourierCoeff p f S ^ 2 :=
-      Finset.single_le_sum (fun _ _ => sq_nonneg _) (mem_univ ∅)
-    nlinarith [sq_nonneg (biasedFourierCoeff p f ∅)]
+  · refine bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint hp.le hp1.le (fun a b => ?_) f
+    nlinarith [sq_nonneg a, sq_nonneg b]
   · by_cases hphalf : p = 1 / 2
     · subst hphalf
-      norm_num at hquart
-      have h3ρ : 3 * ρ ^ 2 < 1 := by
-        nlinarith [sq_nonneg ρ, sq_pos_of_pos hr, pow_pos hρ0 4]
-      set t := ρ ^ 2 / (1 - 3 * ρ ^ 2)
-      have ht : 0 < t := div_pos (sq_pos_of_pos hρ0) (by linarith)
-      have hγ : twoParamGamma ρ t = 1 := by
-        clear hf
-        rw [twoParamGamma]
-        grind
-      have hβ : twoParamBeta (1 / 2) ρ t ≤ 1 := by
-        norm_num [twoParamBeta, biasedSkew]
-        nlinarith [sq_nonneg ρ]
-      refine global_two_to_four_of_param hp hp1 hρ0 ht hf hγ.le ?_
-      rw [hγ, one_pow, max_eq_left (sub_nonpos.2 hβ), zero_mul, add_zero]
+      have h3ρ : 3 * ρ ^ 2 ≤ 1 := by
+        norm_num at hquart
+        nlinarith [sq_nonneg ρ, sq_nonneg r, sq_nonneg (ρ ^ 2)]
+      refine bernoulliAverage_biasedNoiseOp_pow_four_le_of_twoPoint hp.le hp1.le (fun a b => ?_) f
+      rw [biasedTwoPoint_pow_four_eq hp hp1 a (ρ * b)]
+      have hsk : biasedSkew (1 / 2) = 0 := by norm_num [biasedSkew]
+      have hρ4 : ρ ^ 4 ≤ 1 := by nlinarith [sq_nonneg ρ]
+      rw [hsk]
+      nlinarith [sq_nonneg (a * b), sq_nonneg (b ^ 2)]
     · exact global_two_to_four_quartic_unbalanced hp hp1 hphalf hr hρ0 hquart hf
 
 /-- `L^4`-to-`L^2` norm form of `global_two_to_four_of_quartic`. -/
