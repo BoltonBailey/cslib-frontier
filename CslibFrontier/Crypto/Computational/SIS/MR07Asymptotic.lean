@@ -12,12 +12,10 @@ public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -119,23 +117,25 @@ private theorem exists_inv_pow_le_sisEll2Advantage_and_pos {P : SISParams} {F : 
   refine ⟨c, (hc.and_eventually (eventually_ge_atTop 1)).mono fun κ ⟨hκ, hκ1⟩ => ?_⟩
   have hadv_pos : 0 < sisEll2Advantage (P.q κ) (P.β κ : ℝ) (F κ) :=
     lt_of_lt_of_le (div_pos zero_lt_one (pow_pos (by exact_mod_cast hκ1) c)) hκ
-  have hmem : true ∈ (ProbComp.eval (sisEll2Experiment (P.q κ) (P.β κ : ℝ) (F κ))).support := by
-    rw [PMF.mem_support_iff]
-    exact fun h0 => by simp [sisEll2Advantage, Game.succProbability, h0] at hadv_pos
-  supp_cases hmem [sisEll2Experiment] with ⟨A, z, _, hz⟩
+  have hmem : true ∈ (ProbComp.eval (sisEll2Experiment (P.q κ) (P.β κ : ℝ) (F κ))).support :=
+    (PMF.mem_support_iff _ _).mpr fun h0 => by
+      simp only [sisEll2Advantage, Game.succProbability, h0, ENNReal.toNNReal_zero,
+        lt_self_iff_false] at hadv_pos
+  simp only [sisEll2Experiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hmem
+  obtain ⟨A, -, z, -, hmem⟩ := hmem
   obtain ⟨hz_ne, hsum, _⟩ := (SIS.isEll2Solution_nat_iff A (P.β κ) z).mp
-    (@of_decide_eq_true _ (Classical.propDecidable _) hz.symm)
+    (@of_decide_eq_true _ (Classical.propDecidable _) hmem.symm)
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hz_ne
-  have hβ1 : 1 ≤ P.β κ := Nat.pos_of_ne_zero fun hβ0 => by
-    have hle := Finset.single_le_sum (f := fun j => z j ^ 2)
-      (fun j _ => sq_nonneg _) (Finset.mem_univ i)
-    have hpos : 0 < z i ^ 2 := sq_pos_of_ne_zero (by simpa using hi)
-    have h0 : z i ^ 2 ≤ 0 := hle.trans (by simpa [hβ0] using hsum)
-    linarith
-  have hadvκ : 1 / ((κ + 1 : ℝ) ^ c) ≤ (sisEll2Advantage (P.q κ) (P.β κ : ℝ) (F κ) : ℝ) :=
+  have hβ1 : 1 ≤ P.β κ := Nat.pos_of_ne_zero fun hβ0 => not_lt_of_ge
+    ((Finset.single_le_sum (f := fun j => z j ^ 2)
+      (fun _ _ => sq_nonneg _) (Finset.mem_univ i)).trans
+      (by simpa only [hβ0, Nat.cast_zero, zero_pow two_ne_zero] using hsum))
+    (sq_pos_of_ne_zero (by simpa only [Pi.zero_apply] using hi))
+  exact ⟨Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt), hβ1,
     (one_div_le_one_div_of_le (pow_pos (by exact_mod_cast hκ1) c)
-      (pow_le_pow_left₀ (Nat.cast_nonneg κ) (by linarith) c)).trans (by exact_mod_cast hκ)
-  exact ⟨Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt), hβ1, hadvκ⟩
+      (pow_le_pow_left₀ (Nat.cast_nonneg κ) (le_add_of_nonneg_right zero_le_one) c)).trans
+      (by exact_mod_cast hκ)⟩
 
 /-- Intermediate step toward [MicciancioRegev2007], Corollary 5.13 (§5.3, p. 25): if `P`
 satisfies `MR07ParamPolyTime` and eventually meets `1 ≤ n` and `64 * n² * m * β² ≤ q²`,
@@ -190,7 +190,7 @@ private theorem mr07Eps_smoothing_factor_le {P : SISParams} (hP : MR07ParamPolyT
   refine ⟨Real.sqrt ((M : ℝ) / Real.pi), fun κ hnκ hmκ hβκ => ?_⟩
   rw [← Real.sqrt_mul (by positivity), div_mul_eq_mul_div]
   refine Real.sqrt_le_sqrt (div_le_div_of_nonneg_right ?_ Real.pi_pos.le)
-  have hε := mr07Eps_pos κ c hmκ hβκ
+  have := mr07Eps_pos κ c hmκ hβκ
   have : (0 : ℝ) < P.n κ := Nat.cast_pos.mpr hnκ
   rw [← Real.log_pow]
   refine Real.log_le_log (by positivity) ?_
@@ -198,21 +198,17 @@ private theorem mr07Eps_smoothing_factor_le {P : SISParams} (hP : MR07ParamPolyT
     400 * (P.β κ : ℝ) * (P.m κ : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c) by unfold mr07Eps; field_simp]
   exact_mod_cast show 2 * P.n κ * (1 + 400 * P.β κ * (P.m κ) ^ 2 * (κ + 1) ^ c) ≤ (κ + 2) ^ M
       from by
+    have := hbn κ
+    have := hbβ κ
+    have := hbm κ
     have h1 : 1 ≤ (κ + 1) ^ (dβ + 2 * dm + c) := Nat.one_le_pow _ _ (Nat.succ_pos κ)
-    have hinner : 1 + 400 * P.β κ * (P.m κ) ^ 2 * (κ + 1) ^ c ≤
-        (1 + 400 * aβ * am ^ 2) * (κ + 1) ^ (dβ + 2 * dm + c) := by
-      have := hbβ κ
-      have := hbm κ
-      calc 1 + 400 * P.β κ * (P.m κ) ^ 2 * (κ + 1) ^ c
-          ≤ (κ + 1) ^ (dβ + 2 * dm + c) +
-              400 * (aβ * (κ + 1) ^ dβ) * (am * (κ + 1) ^ dm) ^ 2 * (κ + 1) ^ c := by gcongr
-        _ = (1 + 400 * aβ * am ^ 2) * (κ + 1) ^ (dβ + 2 * dm + c) := by
-            rw [mul_pow, ← pow_mul, mul_comm dm 2, pow_add, pow_add]; ring
     calc 2 * P.n κ * (1 + 400 * P.β κ * (P.m κ) ^ 2 * (κ + 1) ^ c)
-        ≤ 2 * (an * (κ + 1) ^ dn) *
-            ((1 + 400 * aβ * am ^ 2) * (κ + 1) ^ (dβ + 2 * dm + c)) := by
-          have := hbn κ; gcongr
-      _ = A * (κ + 1) ^ D := by rw [show D = dn + (dβ + 2 * dm + c) by omega, pow_add]; ring
+        ≤ 2 * (an * (κ + 1) ^ dn) * ((κ + 1) ^ (dβ + 2 * dm + c) +
+            400 * (aβ * (κ + 1) ^ dβ) * (am * (κ + 1) ^ dm) ^ 2 * (κ + 1) ^ c) := by gcongr
+      _ = A * (κ + 1) ^ D := by
+            rw [mul_pow, ← pow_mul, mul_comm dm 2, show D = dn + (dβ + 2 * dm + c) by omega,
+              pow_add, pow_add, pow_add]
+            ring
       _ ≤ (κ + 2) ^ Nat.clog 2 A * (κ + 2) ^ D :=
           Nat.mul_le_mul ((Nat.le_pow_clog (by decide) A).trans (Nat.pow_le_pow_left (by omega) _))
             (Nat.pow_le_pow_left (by omega) D)
@@ -250,25 +246,20 @@ theorem mr07GIVPReduction_solves_sivp_frequently {P : SISParams} {γ : ℕ → �
   obtain ⟨C, hC⟩ := mr07Eps_smoothing_factor_le hP c
   refine ⟨c, isPPTOn_mr07GIVPReduction hP c hF,
     (hc.and_eventually ((hn.and hq).and (hγ (8 * C)))).mono
-      fun κ ⟨⟨hmκ, hβκ, hadvκ⟩, ⟨hnκ, hqκ⟩, hγκ⟩ B hB => ?_⟩
-  refine (mr07GIVPReduction_succProb_ge P c F κ hnκ hmκ hβκ hqκ hadvκ B hB).trans
-    (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun T ⟨S, hT, hGIVP⟩ => ⟨S, hT, ?_⟩)
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  have : NeZero (P.n κ) := ⟨by omega⟩
-  have hlem33 := ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
-    (intLattice B) (mr07Eps (P.m κ) (P.β κ) κ c) (mr07Eps_pos κ c hmκ hβκ)
-  have hlam_eq := congrArg (ZLattice.successiveMinimum (intLattice B)) (finrank_intLattice hB)
-  rw [finrank_euclideanSpace_fin, ← hlam_eq] at hlem33
-  have hSIVP_raw : SIVP.IsSolution _ (intLattice B) (intColCast B S hB) :=
-    hGIVP.of_param_le (by positivity) hlem33
-  refine hSIVP_raw.mono ?_
-  have hC' := mul_le_mul_of_nonneg_left (hC κ hnκ hmκ hβκ)
-    (by positivity : 0 ≤ 8 * (P.β κ : ℝ) * Real.sqrt (P.n κ))
-  have h_eq :
-      8 * (P.β κ : ℝ) * Real.sqrt (P.n κ) * (C * Real.sqrt (Real.log ((κ : ℝ) + 2))) =
-        8 * C * Real.sqrt (Real.log ((κ : ℝ) + 2)) * (P.β κ : ℝ) *
-          Real.sqrt (P.n κ) := by ring
-  linarith [hC', hγκ, h_eq]
+      fun κ ⟨⟨hmκ, hβκ, hadvκ⟩, ⟨hnκ, hqκ⟩, hγκ⟩ B hB =>
+      (mr07GIVPReduction_succProb_ge P c F κ hnκ hmκ hβκ hqκ hadvκ B hB).trans
+        (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun T ⟨S, hT, hGIVP⟩ => ⟨S, hT, by
+          have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+          have : NeZero (P.n κ) := ⟨by omega⟩
+          have hlem33 := ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
+            (intLattice B) (mr07Eps (P.m κ) (P.β κ) κ c) (mr07Eps_pos κ c hmκ hβκ)
+          rw [finrank_euclideanSpace_fin, ← congrArg (ZLattice.successiveMinimum (intLattice B))
+            (finrank_intLattice hB)] at hlem33
+          exact SIVP.IsSolution.mono (hGIVP.of_param_le (by positivity) hlem33) <|
+            (mul_le_mul_of_nonneg_left (hC κ hnκ hmκ hβκ)
+              (by positivity : 0 ≤ 8 * (P.β κ : ℝ) * Real.sqrt (P.n κ))).trans
+              ((le_of_eq (show _ = 8 * C * Real.sqrt (Real.log ((κ : ℝ) + 2)) * (P.β κ : ℝ) *
+                Real.sqrt (P.n κ) by ring)).trans hγκ)⟩)⟩
 
 /-! ### 2. Worst-Case `SIVP` Hardness and Average-Case Consequences -/
 
@@ -391,9 +382,16 @@ supporting collision resistance from worst-case `SIVP_γ` for any `γ(n) = ω(n 
   hq κ := ⟨by positivity⟩
 
 /-- `mr07AjtaiParams` is polynomial-time computable in the unary/binary MR07 schedule. -/
-theorem mr07ParamPolyTime_mr07AjtaiParams : MR07ParamPolyTime mr07AjtaiParams :=
-  ⟨by realize_ppt [mr07AjtaiParams], by realize_ppt [mr07AjtaiParams],
-    by realize_ppt [mr07AjtaiParams], by realize_ppt [mr07AjtaiParams]⟩
+theorem mr07ParamPolyTime_mr07AjtaiParams : MR07ParamPolyTime mr07AjtaiParams := by
+  have hn : ComputableInPolyTime mr07AjtaiParams.n encUnary encUnary := unary_add' id' (const 1)
+  have hm : ComputableInPolyTime mr07AjtaiParams.m encUnary encUnary :=
+    unary_mul' (unary_mul' (const 16) hn)
+      (unary_add' (binary_clog_two.comp (unary_to_binary.comp hn)) (const 2))
+  have hq : ComputableInPolyTime mr07AjtaiParams.q encUnary encNat :=
+    binary_mul' (binary_mul' (const 16) (unary_to_binary.comp hn)) (unary_to_binary.comp hm)
+  have hβ : ComputableInPolyTime mr07AjtaiParams.β encUnary encUnary :=
+    unary_add' (unary_sqrt.comp hm) (const 1)
+  exact ⟨hn, hm, hβ, hq⟩
 
 /-- Shared upper bound `mr07AjtaiParams.β κ ≤ 2 * Nat.sqrt (mr07AjtaiParams.m κ)`. -/
 private lemma mr07AjtaiParams_β_le_two_mul_sqrt (κ : ℕ) :
@@ -446,8 +444,8 @@ theorem mr07AjtaiParams_compresses (κ : ℕ) :
       _ = 2 ^ (3 * L + 9) := by rw [← pow_mul, ← pow_add, ← pow_add]; congr 1; omega
   have hexp_lt : n * (3 * L + 9) < mr07AjtaiParams.m κ := by
     change n * (3 * L + 9) < 16 * n * (L + 2)
-    have hn1 : 1 ≤ n := Nat.succ_pos κ
-    nlinarith
+    rw [mul_comm 16 n, mul_assoc]
+    exact Nat.mul_lt_mul_of_pos_left (show 3 * L + 9 < 16 * (L + 2) by omega) (Nat.succ_pos κ)
   calc (mr07AjtaiParams.q κ) ^ n ≤ (2 ^ (3 * L + 9)) ^ n := Nat.pow_le_pow_left hq_le n
     _ = 2 ^ (n * (3 * L + 9)) := by rw [← pow_mul, Nat.mul_comm]
     _ < 2 ^ (mr07AjtaiParams.m κ) := Nat.pow_lt_pow_right (by decide : 1 < 2) hexp_lt
@@ -464,24 +462,24 @@ theorem mr07AjtaiParams_smoothing_bound (κ : ℕ) :
   have hlog3 : (1 : ℝ) < Real.log 3 :=
     (Real.lt_log_iff_exp_lt (by norm_num)).mpr (Real.exp_one_lt_d9.trans (by norm_num))
   have hlogn : (1 : ℝ) < Real.log ((n : ℝ) + 2) :=
-    hlog3.trans_le (Real.log_le_log (by norm_num) (by cast_linarith only [hn1]))
+    hlog3.trans_le (Real.log_le_log (by norm_num) (by exact_mod_cast Nat.add_le_add_right hn1 2))
   have hclog_le : ((Nat.clog 2 n + 2 : ℕ) : ℝ) ≤ 5 * Real.log ((n : ℝ) + 2) := by
     rcases eq_or_lt_of_le hn1 with hn_eq | hn2
     · rw [← hn_eq, Nat.clog_one_right]
       norm_num
-      linarith
+      linarith only [hlog3]
     · have hk1 : 1 ≤ Nat.clog 2 n := Nat.clog_pos (by decide : 1 < 2) hn2
-      have hpow_lt : (2 : ℝ) ^ (Nat.clog 2 n - 1) < (n : ℝ) + 2 := by
-        exact_mod_cast (Nat.pow_pred_clog_lt_self 2 (by omega)).trans (by omega : n < n + 2)
       have hlog_lt : ((Nat.clog 2 n - 1 : ℕ) : ℝ) * Real.log 2 < Real.log ((n : ℝ) + 2) := by
-        simpa [Real.log_pow] using Real.log_lt_log (by positivity) hpow_lt
-      have hlog2 : (1 / 2 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
-      have hcast : ((Nat.clog 2 n + 2 : ℕ) : ℝ) = ((Nat.clog 2 n - 1 : ℕ) : ℝ) + 3 := by
-        exact_mod_cast (show Nat.clog 2 n + 2 = (Nat.clog 2 n - 1) + 3 by omega)
-      rw [hcast]
-      nlinarith [hlog2, hlogn, hlog_lt, Nat.cast_nonneg (α := ℝ) (Nat.clog 2 n - 1)]
-  have hm_sqrt :
-      Real.sqrt (m : ℝ) ≤ 9 * Real.sqrt (n : ℝ) * Real.sqrt (Real.log ((n : ℝ) + 2)) := by
+        simpa only [Real.log_pow] using Real.log_lt_log (by positivity)
+          (show (2 : ℝ) ^ (Nat.clog 2 n - 1) < (n : ℝ) + 2 by
+            exact_mod_cast (Nat.pow_pred_clog_lt_self 2 (by omega)).trans (by omega : n < n + 2))
+      have hhalf := mul_le_mul_of_nonneg_left (show (1 / 2 : ℝ) ≤ Real.log 2 by
+        linarith only [Real.log_two_gt_d9]) (Nat.cast_nonneg (α := ℝ) (Nat.clog 2 n - 1))
+      rw [show ((Nat.clog 2 n + 2 : ℕ) : ℝ) = ((Nat.clog 2 n - 1 : ℕ) : ℝ) + 3 by
+        exact_mod_cast (show Nat.clog 2 n + 2 = (Nat.clog 2 n - 1) + 3 by omega)]
+      linarith only [hhalf, hlog_lt, hlogn]
+  have hm_sqrt : Real.sqrt (m : ℝ) ≤
+      9 * Real.sqrt (n : ℝ) * Real.sqrt (Real.log ((n : ℝ) + 2)) := by
     rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 9), ← Real.sqrt_mul (by norm_num),
       ← Real.sqrt_mul (by positivity)]
     refine Real.sqrt_le_sqrt ?_
@@ -492,17 +490,19 @@ theorem mr07AjtaiParams_smoothing_bound (κ : ℕ) :
     have hm_le := mul_le_mul_of_nonneg_left hclog_le (by positivity : (0 : ℝ) ≤ 16 * (n : ℝ))
     have hnn : 0 ≤ (n : ℝ) * Real.log ((n : ℝ) + 2) :=
       mul_nonneg (Nat.cast_nonneg n) (zero_le_one.trans hlogn.le)
-    linarith
-  have hβ_two : (mr07AjtaiParams.β κ : ℝ) ≤ 2 * Real.sqrt (m : ℝ) := by
-    have hsq_le : (Nat.sqrt m : ℝ) ≤ Real.sqrt (m : ℝ) := by
-      rw [← Real.sqrt_sq (Nat.cast_nonneg _)]
-      exact Real.sqrt_le_sqrt (by exact_mod_cast Nat.sqrt_le' m)
-    cast_linarith only [mr07AjtaiParams_β_le_two_mul_sqrt κ, hsq_le]
-  have hlog_mono : Real.sqrt (Real.log ((κ : ℝ) + 2)) ≤ Real.sqrt (Real.log ((n : ℝ) + 2)) :=
-    Real.sqrt_le_sqrt (Real.log_le_log (by positivity) (by dsimp only [n]; cast_linarith))
+    linarith only [hm_eq, hm_le, hnn]
+  have hsq_le : (Nat.sqrt m : ℝ) ≤ Real.sqrt (m : ℝ) :=
+    (Real.sqrt_sq (Nat.cast_nonneg _)).symm.trans_le
+      (Real.sqrt_le_sqrt (show (Nat.sqrt m : ℝ) ^ 2 ≤ (m : ℝ) by exact_mod_cast Nat.sqrt_le' m))
   have hβ_le : (mr07AjtaiParams.β κ : ℝ) ≤
       2 * (9 * Real.sqrt (n : ℝ) * Real.sqrt (Real.log ((n : ℝ) + 2))) :=
-    hβ_two.trans (by gcongr)
+    ((Nat.cast_le.mpr (mr07AjtaiParams_β_le_two_mul_sqrt κ)).trans
+      ((by simp only [Nat.cast_mul, Nat.cast_ofNat] :
+          ((2 * Nat.sqrt m : ℕ) : ℝ) = 2 * (Nat.sqrt m : ℝ)).trans_le
+        (mul_le_mul_of_nonneg_left hsq_le two_pos.le))).trans (by gcongr)
+  have hlog_mono : Real.sqrt (Real.log ((κ : ℝ) + 2)) ≤ Real.sqrt (Real.log ((n : ℝ) + 2)) :=
+    Real.sqrt_le_sqrt (Real.log_le_log (by positivity)
+      (by exact_mod_cast Nat.add_le_add_right (Nat.le_succ κ) 2))
   calc Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) * Real.sqrt (n : ℝ)
       ≤ Real.sqrt (Real.log ((n : ℝ) + 2)) *
           (2 * (9 * Real.sqrt (n : ℝ) * Real.sqrt (Real.log ((n : ℝ) + 2)))) *
@@ -532,24 +532,17 @@ theorem collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams {γ : ℕ → ℝ}
       (ajtaiWordHash mr07AjtaiParams)
       (fun _ d s => s.length == mr07AjtaiParams.m d.secParam) := by
   refine collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard
-    mr07ParamPolyTime_mr07AjtaiParams
-    (Eventually.of_forall Nat.succ_pos)
+    mr07ParamPolyTime_mr07AjtaiParams (Eventually.of_forall Nat.succ_pos)
     (Eventually.of_forall mr07AjtaiParams_hq_bound)
     (Eventually.of_forall mr07AjtaiParams_sqrt_m_le_β) (fun C => ?_) hSIVP
   filter_upwards [hγ (18 * max C 0)] with κ hκ
-  have hbd := mr07AjtaiParams_smoothing_bound κ
   have h0 : 0 ≤ max C 0 := le_max_right C 0
-  calc C * Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
-        Real.sqrt (mr07AjtaiParams.n κ)
-      = C * (Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
-          Real.sqrt (mr07AjtaiParams.n κ)) := by ring
-    _ ≤ max C 0 * (Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
-          Real.sqrt (mr07AjtaiParams.n κ)) := by gcongr; exact le_max_left C 0
-    _ ≤ max C 0 * (18 * (mr07AjtaiParams.n κ : ℝ) *
-          Real.log ((mr07AjtaiParams.n κ : ℝ) + 2)) := by gcongr
-    _ = (18 * max C 0) * (mr07AjtaiParams.n κ : ℝ) *
-          Real.log ((mr07AjtaiParams.n κ : ℝ) + 2) := by ring
-    _ ≤ γ κ := hκ
+  have h1 := mul_le_mul_of_nonneg_right (le_max_left C 0)
+    (by positivity : 0 ≤ Real.sqrt (Real.log ((κ : ℝ) + 2)) * (mr07AjtaiParams.β κ : ℝ) *
+      Real.sqrt (mr07AjtaiParams.n κ))
+  have h2 := mul_le_mul_of_nonneg_left (mr07AjtaiParams_smoothing_bound κ) h0
+  exact ((mul_assoc C _ _).symm ▸ (mul_assoc C _ _).symm ▸ h1).trans
+    ((h2.trans_eq (by ring)).trans hκ)
 
 /-! ### 3. Asymptotic `IncGDD`-to-`ℓ₂`-SIS Step (Theorem 5.9) -/
 
@@ -581,7 +574,7 @@ enc_structure enc : IncGDDBasisInput where
 
 end IncGDDBasisInput
 
-attribute [local irreducible] IncGDDBasisInput.enc
+attribute [local irreducible] IncGDDBasisInput.enc GIVPInput.enc IncGDDInput.enc
 open scoped IncGDDBasisInput GIVPInput IncGDDInput
 
 private theorem eventually_le_mr07Eps {P : SISParams} (hP : MR07ParamPolyTime P) (c : ℕ)
@@ -591,9 +584,9 @@ private theorem eventually_le_mr07Eps {P : SISParams} (hP : MR07ParamPolyTime P)
   have hmP := hP.hm.polynomiallyBounded
   have hβP := hP.hβ.polynomiallyBounded
   let denom : ℕ → ℕ := fun κ => 400 * (P.β κ + 1) * (P.m κ + 1) ^ 2 * (κ + 1) ^ c
-  have hdenP : PolynomiallyBounded denom := by
-    dsimp only [denom]
-    fun_prop
+  have hdenP : PolynomiallyBounded denom :=
+    ((((PolynomiallyBounded.const 400).mul (hβP.add (.const 1))).mul
+      ((hmP.add (.const 1)).pow 2)).mul ((PolynomiallyBounded.id.add (.const 1)).pow c))
   refine (hε_neg.eventually_le_inv_polynomial hdenP
       (fun κ => by dsimp only [denom]; positivity)).mono fun κ hκ hmκ hβκ => ?_
   have hle : (400 * (P.β κ : ℝ) * (P.m κ : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c)) ≤ (denom κ : ℝ) := by
@@ -612,18 +605,21 @@ private def mr07IncGDDInput (P : SISParams) (c : ℕ) (inp : IncGDDBasisInput) :
     mr07Prec (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c,
     mr07MaxTrials (P.n inp.secParam) (P.m inp.secParam) (P.β inp.secParam) inp.secParam c, L⟩
 
+attribute [local irreducible] mr07ErrBits in
 private theorem computableInPolyTime_mr07IncGDDInput {P : SISParams} (hP : MR07ParamPolyTime P)
     (c : ℕ) :
     ComputableInPolyTime (mr07IncGDDInput P c) IncGDDBasisInput.enc IncGDDInput.enc := by
   obtain ⟨_, hL, hPrec, hMaxT, _⟩ := computableInPolyTime_mr07GIVPSchedules hP c
+  have hid := id' (encIn := IncGDDBasisInput.enc)
+  have hsec := IncGDDBasisInput.enc_secParam_polyTime hid
+  have hB := IncGDDBasisInput.enc_basisB_polyTime hid
   have hG : ComputableInPolyTime (fun inp : IncGDDBasisInput =>
-      (⟨inp.secParam, inp.basisB⟩ : GIVPInput)) IncGDDBasisInput.enc GIVPInput.enc := by
-    realize_ppt
-  have hL' := hL.comp hG
-  have hPrec' := hPrec.comp hG
-  have hMaxT' := hMaxT.comp hG
-  simp only [Function.comp_def] at hL' hPrec' hMaxT'
-  realize_ppt [mr07IncGDDInput]
+      (⟨inp.secParam, inp.basisB⟩ : GIVPInput)) IncGDDBasisInput.enc GIVPInput.enc :=
+    GIVPInput.enc_mk_polyTime hsec hB
+  exact IncGDDInput.enc_mk_polyTime hsec hB
+    (IncGDDBasisInput.enc_basisS_polyTime hid) (IncGDDBasisInput.enc_target_polyTime hid)
+    (IncGDDBasisInput.enc_rSq_polyTime hid)
+    (const 1) (hL.comp hG) (hPrec.comp hG) (hMaxT.comp hG) (hL.comp hG)
 
 /-- **Asymptotic `IncGDD`-to-`ℓ₂`-SIS reduction step.** Step toward `[MicciancioRegev2007]`
 Theorem 5.9 (§5.2, pp. 22–24), not the cited endpoint: this formalizes uniform strict-PPT
@@ -656,10 +652,9 @@ theorem sisEll2_of_no_ppt_incGDDSolver {P : SISParams} (hP : MR07ParamPolyTime P
   intro F hF
   by_contra hadv
   obtain ⟨c, hc⟩ := exists_inv_pow_le_sisEll2Advantage_and_pos hadv
-  have hmP := hP.hm.polynomiallyBounded
-  have hβP := hP.hβ.polynomiallyBounded
   obtain ⟨C, d₀, hCd⟩ := polynomiallyBounded_iff_le.mp
-    (show PolynomiallyBounded (fun κ => 24 * P.β κ * P.m κ * (κ + 1) ^ c) by fun_prop)
+    ((((PolynomiallyBounded.const 24).mul hP.hβ.polynomiallyBounded).mul
+      hP.hm.polynomiallyBounded).mul ((PolynomiallyBounded.id.add (.const 1)).pow c))
   have hev := ((((hn.and hq).and hε_pos).and (eventually_le_mr07Eps hP c hε_neg)).and
     (hHard (fun inp => singleIncGDDCall P F (mr07IncGDDInput P c inp))
       ((isPPTOn_singleIncGDDCall hP hF).preprocess (computableInPolyTime_mr07IncGDDInput hP c))
@@ -669,8 +664,8 @@ theorem sisEll2_of_no_ppt_incGDDSolver {P : SISParams} (hP : MR07ParamPolyTime P
   have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
   set ε₀ := mr07Eps (P.m κ) (P.β κ) κ c
   have hε₀_pos : 0 < ε₀ := mr07Eps_pos κ c hmκ hβκ
-  have hη_le := ZLattice.smoothingParameter_anti (intLattice B) (by exact_mod_cast hεκ)
-    (hε_le hmκ hβκ)
+  have hη_le :=
+    ZLattice.smoothingParameter_anti (intLattice B) (by exact_mod_cast hεκ) (hε_le hmκ hβκ)
   have hr_pos : 0 < Real.sqrt (rSq : ℝ) := Real.sqrt_pos.mpr (by exact_mod_cast hrSq)
   have hdual : gaussianMass (LinearMap.BilinForm.dualSubmodule
       (innerₗ (EuclideanSpace ℝ (Fin (P.n κ)))) (intLattice B))
@@ -682,26 +677,25 @@ theorem sisEll2_of_no_ppt_incGDDSolver {P : SISParams} (hP : MR07ParamPolyTime P
         hval.radius_gt.le))
   obtain ⟨hε₀_le, hpSingle⟩ := mr07_singleCall_succProb_ge (m := P.m κ) (β := P.β κ) κ c
     hmκ hβκ hadvκ (mr07_singleCall_eta_le κ c hnκ hmκ hβκ)
-  have hε₀_half : ε₀ ≤ 1 / 2 :=
-    hε₀_le.trans <| (div_le_div_of_nonneg_left (by norm_num) (by norm_num : (0 : ℝ) < 400)
+  have hε₀_half : ε₀ ≤ 1 / 2 := hε₀_le.trans <|
+    (div_le_div_of_nonneg_left (by norm_num) (by norm_num : (0 : ℝ) < 400)
       (by linarith [le_max_left (1 : ℝ) (Real.sqrt (P.m κ))])).trans (by norm_num)
   let inp := mr07IncGDDInput P c ⟨κ, RowTable.ofMatrix B, RowTable.ofMatrix S, t, rSq⟩
-  have hclose := closeTo_eval_singleIncGDDCall_idealIncGDDStep P F inp
-    hnκ hmκ hβκ hrSq (by dsimp only [inp, mr07IncGDDInput, mr07ErrBits]; omega)
-    (mr07_hprec_ok κ c hnκ hmκ hβκ) B S hB hS hSB rfl rfl hε₀_pos.le hε₀_half hdual
+  have hclose := closeTo_eval_singleIncGDDCall_idealIncGDDStep P F inp hnκ hmκ hβκ hrSq
+    (by dsimp only [inp, mr07IncGDDInput, mr07ErrBits]; omega) (mr07_hprec_ok κ c hnκ hmκ hβκ)
+    B S hB hS hSB rfl rfl hε₀_pos.le hε₀_half hdual
   have hsucc := incGDD_succProb_of_closeTo_idealIncGDDStep hnκ hmκ B S hB hS hSB
     (by exact_mod_cast hβκ) hg hr_pos hε₀_pos.le hε₀_le
     (mr07SingleCallErr_nonneg _ _ _ _ _ _ hε₀_pos.le hε₀_half) hqκ hdual
     (ratListToEuclidean (P.n κ) t) (F κ)
     ((ProbComp.eval (singleIncGDDCall P F inp)).map (listToEuclidean (P.n κ))) hclose
   rw [Nat.floor_natCast, PMF.toOuterMeasure_map_apply] at hsucc
-  have hpow_le : 12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) * ((κ + 1 : ℝ) ^ c) ≤
-      (κ + 1 : ℝ) ^ (d₀ + C) := by
+  have hpow_le :
+      12 * (2 * (P.β κ : ℝ) * (P.m κ : ℝ)) * ((κ + 1 : ℝ) ^ c) ≤ (κ + 1 : ℝ) ^ (d₀ + C) := by
     have h3R : (24 * P.β κ * P.m κ * (κ + 1) ^ c : ℕ) ≤ (κ + 1) ^ (d₀ + C) :=
-      (hCd κ).trans <| by
-        rw [pow_add, mul_comm ((κ + 1) ^ d₀)]
-        exact Nat.mul_le_mul_right _
-          ((Nat.le_of_lt Nat.lt_two_pow_self).trans (Nat.pow_le_pow_left (by omega) C))
+      (hCd κ).trans <| (pow_add (κ + 1) d₀ C).symm ▸ (mul_comm C ((κ + 1) ^ d₀) ▸
+        Nat.mul_le_mul_left ((κ + 1) ^ d₀)
+          (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (show 2 ≤ κ + 1 by omega) C)))
     linarith [show (24 : ℝ) * (P.β κ : ℝ) * (P.m κ : ℝ) * ((κ + 1 : ℝ) ^ c) ≤
       (κ + 1 : ℝ) ^ (d₀ + C) by exact_mod_cast h3R]
   exact not_lt_of_ge ((one_div_le_one_div_of_le (by positivity) hpow_le).trans

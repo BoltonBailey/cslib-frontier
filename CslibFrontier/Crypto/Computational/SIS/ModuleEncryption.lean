@@ -8,11 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.Module
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
 
 /-!
 # Ring-LWE and Module-LWE Public-Key Encryption
@@ -173,11 +168,11 @@ def decodePolyMsg {n q : ℕ} (w : Fin n → ZMod q) : Fin n → Bool :=
 
 @[simp] theorem decodePolyMsg_apply_eq_false_iff {n q : ℕ} (w : Fin n → ZMod q) (i : Fin n) :
     decodePolyMsg w i = false ↔ (SIS.liftCentered w i).natAbs ≤ q / 4 := by
-  simp [decodePolyMsg]
+  simp only [decodePolyMsg, decide_eq_false_iff_not, not_lt]
 
 @[simp] theorem decodePolyMsg_apply_eq_true_iff {n q : ℕ} (w : Fin n → ZMod q) (i : Fin n) :
     decodePolyMsg w i = true ↔ q / 4 < (SIS.liftCentered w i).natAbs := by
-  simp [decodePolyMsg]
+  simp only [decodePolyMsg, decide_eq_true_eq]
 
 /-- **Bounded-error decoding correctness for `encodePolyMsg` and `decodePolyMsg`**: if
 `4 * B + 2 < q` and every coefficient of the integer error polynomial `err : Fin n → ℤ` satisfies
@@ -189,22 +184,22 @@ theorem decodePolyMsg_encodePolyMsg_add_noise {n q B : ℕ} (hB : 4 * B + 2 < q)
   have : NeZero q := ⟨by omega⟩
   funext i
   have hbi := herr i
+  have hlift {v : ℤ} (hmod : (encodePolyMsg q m + fun j => (err j : ZMod q)) i = v)
+      (hlo : -(q : ℤ) < v * 2) (hhi : v * 2 ≤ q) :
+      SIS.liftCentered (encodePolyMsg q m + fun j => (err j : ZMod q)) i = v :=
+    (ZMod.valMinAbs_spec _ _).mpr ⟨hmod, hlo, hhi⟩
   cases hmi : m i
-  · have hlift : SIS.liftCentered (encodePolyMsg q m + fun j => (err j : ZMod q)) i = err i :=
-      (ZMod.valMinAbs_spec _ _).mpr ⟨by simp [encodePolyMsg, hmi], by omega, by omega⟩
-    rw [decodePolyMsg_apply_eq_false_iff, hlift]; omega
+  · rw [decodePolyMsg_apply_eq_false_iff,
+      hlift (v := err i) (by simp [encodePolyMsg, hmi]) (by omega) (by omega)]
+    omega
   · rw [decodePolyMsg_apply_eq_true_iff]
-    by_cases hwrap : (((q / 2 : ℕ) : ℤ) + err i) * 2 ≤ (q : ℤ)
-    · have hlift : SIS.liftCentered (encodePolyMsg q m + fun j => (err j : ZMod q)) i =
-          ((q / 2 : ℕ) : ℤ) + err i :=
-        (ZMod.valMinAbs_spec _ _).mpr ⟨by simp [encodePolyMsg, hmi, -Int.natCast_ediv], by omega,
-          hwrap⟩
-      rw [hlift]; omega
-    · have hlift : SIS.liftCentered (encodePolyMsg q m + fun j => (err j : ZMod q)) i =
-          ((q / 2 : ℕ) : ℤ) + err i - (q : ℤ) :=
-        (ZMod.valMinAbs_spec _ _).mpr ⟨by simp [encodePolyMsg, hmi, -Int.natCast_ediv], by omega,
-          by omega⟩
-      rw [hlift]; omega
+    by_cases hwrap : (((q / 2 : ℕ) : ℤ) + err i) * 2 ≤ q
+    · rw [hlift (v := ((q / 2 : ℕ) : ℤ) + err i)
+        (by simp [encodePolyMsg, hmi, -Int.natCast_ediv]) (by omega) hwrap]
+      omega
+    · rw [hlift (v := ((q / 2 : ℕ) : ℤ) + err i - q)
+        (by simp [encodePolyMsg, hmi, -Int.natCast_ediv]) (by omega) (by omega)]
+      omega
 
 /-- Bounded-error decoding correctness stated with `|err i| ≤ B`. -/
 theorem decodePolyMsg_encodePolyMsg_add_noise_of_abs_le {n q B : ℕ} (hB : 4 * B + 2 < q)
@@ -302,9 +297,8 @@ theorem moduleLWEDecrypt_phase_eq {k n q : ℕ}
         innerPoly (moduleLWEEncrypt (moduleLWEKeyGen A s e) r e₁ e₂ m).1 s =
       encodePolyMsg q m + (innerPoly e r - innerPoly e₁ s + e₂) := by
   simp only [moduleLWEEncrypt_fst, moduleLWEEncrypt_snd, moduleLWEKeyGen_fst, moduleLWEKeyGen_snd]
-  have hcancel := innerPoly_moduleSISMap_add_sub A s e₁ r e
-  abel_nf at hcancel ⊢
-  linear_combination hcancel
+  rw [add_comm _ (encodePolyMsg q m), add_sub_assoc, add_sub_right_comm,
+    innerPoly_moduleSISMap_add_sub]
 
 /-- Combined integer decryption error polynomial `innerPoly e r - innerPoly e₁ s + e₂` over
 `ℤ[X] / (X^n + 1)`. -/
@@ -349,9 +343,9 @@ theorem abs_moduleLWEErrorPoly_le {k n B_s B_r B_e : ℕ}
     |moduleLWEErrorPoly s r e e₁ e₂ i| ≤
       (k * n * B_e * B_r + k * n * B_e * B_s + B_e : ℕ) := by
   simp only [moduleLWEErrorPoly, Pi.add_apply, Pi.sub_apply, Nat.cast_add, Nat.cast_mul]
-  linarith [abs_innerPoly_le he hr i, abs_innerPoly_le he₁ hs i, he₂ i,
-    abs_add_le (innerPoly e r i - innerPoly e₁ s i) (e₂ i),
-    abs_sub (innerPoly e r i) (innerPoly e₁ s i)]
+  exact (abs_add_le _ _).trans <| add_le_add
+    ((abs_sub _ _).trans (add_le_add (abs_innerPoly_le he hr i) (abs_innerPoly_le he₁ hs i)))
+    (he₂ i)
 
 /-- **Bounded-noise decryption correctness (general `B_s, B_r, B_e` bounds)**: when `s, r, e, e₁`
 and `e₂` satisfy the centered `ℓ_∞` bounds `B_s, B_r, B_e` and
@@ -391,8 +385,9 @@ theorem moduleLWEDecrypt_moduleLWEEncrypt_eq {k n q B_s B_r B_e : ℕ}
     (he₂ : SIS.inInfNormBound B_e e₂)
     (m : Fin n → Bool) :
     moduleLWEDecrypt s (moduleLWEEncrypt (moduleLWEKeyGen A s e) r e₁ e₂ m) = m := by
-  have := Nat.mul_le_mul_left (k * n * B_e) hBs
-  exact moduleLWEDecrypt_moduleLWEEncrypt_eq_of_bounds (by nlinarith) A hs hr he he₁ he₂ m
+  have hmul : k * n * B_e * B_s ≤ k * n * B_e * B_r := Nat.mul_le_mul_left _ hBs
+  rw [two_mul, add_mul, add_mul, add_mul] at hq
+  exact moduleLWEDecrypt_moduleLWEEncrypt_eq_of_bounds (by omega) A hs hr he he₁ he₂ m
 
 /-! ### Part 4: Public-Key Pseudorandomness and Module-LWE Advantage Bounds for Ciphertexts -/
 
@@ -537,11 +532,11 @@ theorem uniformKeyEncryptionLaw_eq_sampleLaw_map (k n q : ℕ) [NeZero q]
       (ModuleLWE.sampleLaw (PMF.uniformOfFintype (Fin k → Fin n → ZMod q))
         (PMF.pi fun _ : Fin (k + 1) => noise)).map (maskExtendedSampleEquiv m) := by
   unfold uniformKeyEncryptionLaw ModuleLWE.sampleLaw
-  simp only [pmf_norm]
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
   congr 1 with r : 1
-  rw [PMF.pi_fin_succ k noise]
-  relabel_uniform (extendPublicKeyEquiv k n q) with pk
-  simp only [pmf_norm, extendPublicKeyEquiv, Equiv.coe_fn_mk, extendCiphertext_moduleLWEEncrypt]
+  rw [PMF.pi_fin_succ k noise, ← PMF.uniformOfFintype_map_equiv (extendPublicKeyEquiv k n q)]
+  simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def, extendPublicKeyEquiv, Equiv.coe_fn_mk,
+    extendCiphertext_moduleLWEEncrypt]
   rfl
 
 /-- Masking the second component of a uniform `(k + 1) × k` Module-LWE sample by
@@ -616,14 +611,14 @@ theorem hybridEncryptionView_eq_sampleLaw_map (k n q : ℕ) [NeZero q]
     hybridEncryptionView k n q noise m =
       (ModuleLWE.sampleLaw (PMF.uniformOfFintype (Fin k → Fin n → ZMod q))
         (PMF.pi fun _ : Fin (k + 1) => noise)).map (unextendMaskedSample m) := by
-  have hcomm :
-      hybridEncryptionView k n q noise m =
-        (uniformKeyEncryptionLaw k n q noise m).map
-          (fun p => (unextendPublicKeyMatrix p.1, unextendCiphertext p.2)) := by
-    simp only [hybridEncryptionView, encryptionViewOfKeyLaw, uniformKeyEncryptionLaw, pmf_norm,
-      unextendPublicKeyMatrix_extendPublicKeyMatrix, unextendCiphertext_extendCiphertext]
-    rw [PMF.bind_comm]
-  rw [hcomm, uniformKeyEncryptionLaw_eq_sampleLaw_map, PMF.map_comp]; rfl
+  rw [show unextendMaskedSample m =
+      (fun p => (unextendPublicKeyMatrix p.1, unextendCiphertext p.2)) ∘
+        maskExtendedSampleEquiv m from rfl,
+    ← PMF.map_comp, ← uniformKeyEncryptionLaw_eq_sampleLaw_map]
+  simp only [hybridEncryptionView, encryptionViewOfKeyLaw, uniformKeyEncryptionLaw,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map,
+    unextendPublicKeyMatrix_extendPublicKeyMatrix, unextendCiphertext_extendCiphertext]
+  exact PMF.bind_comm _ _ _
 
 /-- Pushing forward the uniform `(k + 1) × k` sample distribution under `unextendMaskedSample m`
 yields `uniformEncryptionView k n q` for every message `m`. -/
@@ -657,21 +652,14 @@ theorem advantage_realEncryptionView_uniform_le {k n q : ℕ} [NeZero q]
         ((PMF.uniformOfFintype
           (Matrix (Fin (k + 1)) (Fin k) (Fin n → ZMod q) ×
             (Fin (k + 1) → Fin n → ZMod q))).bind (D ∘ unextendMaskedSample m)) := by
-  have hreal :
-      (realEncryptionView k n q noise m).bind D =
-        (ModuleLWE.sampleLaw (PMF.uniformOfFintype (Fin k → Fin n → ZMod q))
-            (PMF.pi fun _ : Fin k => noise)).bind fun pk =>
-          (encryptionViewOfKeyLaw (PMF.pure pk) noise m).bind D := by
-    simp only [pmf_norm, realEncryptionView, moduleLWEPublicKeyLaw_eq_sampleLaw,
-      encryptionViewOfKeyLaw]
-  have hhyb1 :
-      (hybridEncryptionView k n q noise m).bind D =
-        (PMF.uniformOfFintype (ModuleLWEPublicKey k n q)).bind fun pk =>
-          (encryptionViewOfKeyLaw (PMF.pure pk) noise m).bind D := by
-    simp only [pmf_norm, hybridEncryptionView, encryptionViewOfKeyLaw]
-  rw [← hreal, ← hhyb1,
-    ← PMF.bind_map _ (unextendMaskedSample m) D, ← hybridEncryptionView_eq_sampleLaw_map,
-    ← PMF.bind_map _ (unextendMaskedSample m) D, uniformSample_map_unextendMaskedSample]
+  have hbind (pkLaw : PMF (ModuleLWEPublicKey k n q)) :
+      (encryptionViewOfKeyLaw pkLaw noise m).bind D =
+        pkLaw.bind fun pk => (encryptionViewOfKeyLaw (PMF.pure pk) noise m).bind D := by
+    simp only [encryptionViewOfKeyLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.bind_bind, PMF.pure_bind]
+  rw [← hbind, ← hbind, ← PMF.bind_map _ (unextendMaskedSample m) D,
+    ← hybridEncryptionView_eq_sampleLaw_map, ← PMF.bind_map _ (unextendMaskedSample m) D,
+    uniformSample_map_unextendMaskedSample]
   exact Game.advantage_triangle _ ((hybridEncryptionView k n q noise m).bind D) _
 
 /-- **Two-message CPA distinguishing bound via `uniformEncryptionView`**: for any two messages
@@ -687,6 +675,7 @@ theorem advantage_realEncryptionView_msg_le {k n q : ℕ} [NeZero q]
         ((uniformEncryptionView k n q).bind D) +
       Game.advantage ((realEncryptionView k n q noise m₁).bind D)
         ((uniformEncryptionView k n q).bind D) := by
-  game_trans ((uniformEncryptionView k n q).bind D) using [le_rfl, le_rfl]
+  rw [Game.advantage_comm ((realEncryptionView k n q noise m₁).bind D)]
+  exact Game.advantage_triangle _ ((uniformEncryptionView k n q).bind D) _
 
 end Cslib.Crypto

@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Classical random-oracle reduction from self-target solutions to Module-SIS
@@ -166,15 +165,11 @@ private theorem solution_of_fork (A : Matrix (Fin d) (Fin (k + 1)) (Fin n → ZM
     IsSolution A (2 * radius) (y - y') := by
   simp only [accepts, decide_eq_true_eq] at hy hy'
   refine ⟨fun hz => hc (by rw [hy.2, hy'.2, sub_eq_zero.mp hz]), fun i j => ?_, ?_⟩
-  · change |y i j - y' i j| ≤ _
-    calc
-      _ ≤ |y i j| + |y' i j| := abs_sub _ _
-      _ ≤ (radius : ℤ) + radius := add_le_add (hy.1 i j) (hy'.1 i j)
-      _ = _ := by push_cast; ring
-  · have hcast : (fun i j => ((y - y') i j : ZMod q)) =
-        (fun i j => (y i j : ZMod q)) - fun i j => (y' i j : ZMod q) :=
-      funext₂ fun _ _ => Int.cast_sub _ _
-    rw [hcast]
+  · exact (abs_sub (y i j) (y' i j)).trans <|
+      (add_le_add (hy.1 i j) (hy'.1 i j)).trans_eq (by rw [Nat.cast_mul, Nat.cast_ofNat, two_mul])
+  · rw [show (fun i j => ((y - y') i j : ZMod q)) =
+        (fun i j => (y i j : ZMod q)) - fun i j => (y' i j : ZMod q) from
+        funext₂ fun _ _ => Int.cast_sub _ _]
     exact add_right_cancel (b := product A y')
       (by simpa only [product, ← moduleSISMap_add, sub_add_cancel, zero_add] using hprod)
 
@@ -199,7 +194,7 @@ private theorem oneRun (A : Matrix (Fin d) (Fin (k + 1)) (Fin n → ZMod q))
   change (((interpret (fun p => aux (Sum.inr p)) B).run (([], []), [])).bind _) = _
   rw [← hrun, PMF.bind_map]
   congr 1 with ⟨⟨msg, y⟩, cache⟩
-  simp [ForkingReduction.finishGame, check]
+  simp only [ForkingReduction.finishGame, check, Function.comp_def, Bool.and_true]
 
 private def collides (expand : C → Option (Fin n → ZMod q)) (c c' : C) : Bool :=
   decide (c ≠ c' ∧ (expand c).isSome ∧ expand c = expand c')
@@ -229,10 +224,10 @@ private theorem fork_collision_le (fallback : C) (expand : C → Option (Fin n �
       (fun r => r.1.2.challenge) (fun s h j hj => ?_) (collides expand)
   unfold forkingAlgorithm at hj ⊢
   generalize hrun : runWithAnswers _ _ (List.ofFn h) = run at hj ⊢
-  obtain ⟨⟨pos, outcome⟩, queries⟩ := run
-  obtain ⟨_, hnamed⟩ := ForkingReduction.runWithAnswers_program _ noSigner (check A expand radius)
-    (noProgrammed A expand radius) (forger (adv A s)) [] _ hrun
-  simpa only [List.getD_ofFn] using (hnamed j (validIndex_eq_some hj).1).2.1.symm
+  simpa only [List.getD_ofFn] using
+    ((ForkingReduction.runWithAnswers_program _ noSigner (check A expand radius)
+      (noProgrammed A expand radius) (forger (adv A s)) [] _ hrun).2 j
+      (validIndex_eq_some hj).1).2.1.symm
 
 /-- Classical self-target success with a uniform digest oracle and deterministic partial
 challenge expansion. A fork extracting two distinct polynomials gives a Module-SIS solution
@@ -250,41 +245,45 @@ theorem success_le_fork_digest (expand : C → Option (Fin n → ZMod q)) (radiu
   let first := matrices.bind fun A => coins.map (A, ·)
   let succ := (matrices.bind fun A => (reductionLaw fallback expand radius Q coins adv A).map
     fun w => decide (IsSolution A (2 * radius) w)) true
-  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first noSigner
-    (fun s => check s.1 expand radius) (fun s => noProgrammed s.1 expand radius)
-    (fun s => forger (adv s.1 s.2)) (fun _ => []) (fun s => bounded (hQ s.1 s.2))
-    (fallback := fallback) (ε := 0) (succ := succ + collisionMass expand) (by simp)
-    (p := (matrices.bind (game expand radius coins adv)) true)
-    (by simp [first, game, oneRun, pmf_norm])
-  have hf : (Forking.fork first (forkingAlgorithm fallback (Q + 1)
-      fun s => ForkingReduction.program noSigner (check s.1 expand radius)
-        (forger (adv s.1 s.2)) [])).map Option.isSome true ≤ succ + collisionMass expand := by
-    have hfork : Forking.fork first (forkingAlgorithm fallback (Q + 1)
-          fun s => ForkingReduction.program noSigner (check s.1 expand radius)
-            (forger (adv s.1 s.2)) []) =
-        matrices.bind (fun A => fork fallback expand radius Q coins adv A) := by
-      simp only [first, fork, replay, Forking.fork, pmf_norm, Function.comp_def]
-      rfl
-    rw [hfork, PMF.map_bind]
-    refine Probability.PMF.bind_apply_le_add_const_on_support _ _ fun A _ =>
-      le_trans ?_ (add_le_add le_rfl (fork_collision_le fallback expand radius Q coins adv A))
-    simp only [reductionLaw, PMF.map_comp]
-    simp only [← PMF.bind_pure_comp]
-    refine Probability.PMF.bind_apply_le_add_on_support _ _ fun result hr => ?_
-    rcases result with _ | ⟨j, ⟨⟨_, a⟩, _⟩, ⟨⟨_, b⟩, _⟩⟩
-    · simp [difference]
-    · obtain ⟨_, _, he, hc, ha, hb⟩ := ForkingReduction.exists_of_mem_support_fork
-        (first := coins) noSigner (fun _ => check A expand radius)
-        (fun _ => noProgrammed A expand radius) (fun s => forger (adv A s)) (fun _ => []) hr
-      by_cases hsame : expand a.challenge = expand b.challenge
-      · have hbad : collides expand a.challenge b.challenge = true :=
-          decide_eq_true ⟨hc, by rw [(of_decide_eq_true ha).2]; rfl, hsame⟩
-        simp [hbad]
-      · simp [Function.comp_def, difference,
-          solution_of_fork A expand hsame (congrArg Point.product he) ha hb]
-  simpa [succ] using h hf (ENNReal.add_ne_top.mpr
-    ⟨PMF.apply_ne_top _ _, ne_top_of_le_ne_top ENNReal.one_ne_top
-      (Finset.sup_le fun _ _ => PMF.coe_le_one _ _)⟩)
+  simpa only [succ, ENNReal.toReal_zero, add_zero] using
+    ForkingReduction.toReal_le_add_sqrt_fork_of_le first noSigner
+      (fun s => check s.1 expand radius) (fun s => noProgrammed s.1 expand radius)
+      (fun s => forger (adv s.1 s.2)) (fun _ => []) (fun s => bounded (hQ s.1 s.2))
+      (fallback := fallback) (ε := 0) (succ := succ + collisionMass expand) ENNReal.zero_ne_top
+      (p := (matrices.bind (game expand radius coins adv)) true)
+      (by
+        simp only [first, oneRun, pmf_norm, PMF.bind_map, Function.comp_def, add_zero]
+        exact le_rfl)
+      (by
+        have hfork : Forking.fork first (forkingAlgorithm fallback (Q + 1) fun s =>
+              ForkingReduction.program noSigner (check s.1 expand radius)
+                (forger (adv s.1 s.2)) []) =
+            matrices.bind (fun A => fork fallback expand radius Q coins adv A) := by
+          simp only [first, fork, replay, Forking.fork, pmf_norm, Function.comp_def]
+          rfl
+        rw [hfork, PMF.map_bind]
+        refine Probability.PMF.bind_apply_le_add_const_on_support _ _ fun A _ =>
+          le_trans ?_ (add_le_add le_rfl (fork_collision_le fallback expand radius Q coins adv A))
+        simp only [reductionLaw, PMF.map_comp]
+        simp only [← PMF.bind_pure_comp]
+        refine Probability.PMF.bind_apply_le_add_on_support _ _ fun result hr => ?_
+        rcases result with _ | ⟨j, ⟨⟨_, a⟩, _⟩, ⟨⟨_, b⟩, _⟩⟩
+        · simp only [Function.comp_apply, Option.isSome_none, PMF.pure_apply, Bool.true_eq_false,
+            ↓reduceIte, zero_le]
+        · obtain ⟨_, _, he, hc, ha, hb⟩ := ForkingReduction.exists_of_mem_support_fork
+            (first := coins) noSigner (fun _ => check A expand radius)
+            (fun _ => noProgrammed A expand radius) (fun s => forger (adv A s)) (fun _ => []) hr
+          by_cases hsame : expand a.challenge = expand b.challenge
+          · have hbad : collides expand a.challenge b.challenge = true :=
+              decide_eq_true ⟨hc, by rw [(of_decide_eq_true ha).2]; rfl, hsame⟩
+            simp only [Function.comp_apply, Option.isSome_some, Option.any_some, hbad,
+              PMF.pure_apply_self]
+            exact le_add_of_nonneg_left zero_le
+          · simp only [Option.isSome_some, Function.comp_def, difference,
+              solution_of_fork A expand hsame (congrArg Point.product he) ha hb, decide_true,
+              PMF.pure_apply_self, le_self_add])
+      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ne_top_of_le_ne_top ENNReal.one_ne_top
+        (Finset.sup_le fun _ _ => PMF.coe_le_one _ _)⟩)
 
 /-- For ideal challenges embedded in the ring, different replies always produce different
 last coordinates. The bound recovers the classical Dilithium §6.1 fork with zero collision loss. -/
@@ -297,7 +296,11 @@ theorem success_le_fork (encode : C ↪ (Fin n → ZMod q)) (radius Q : ℕ)
         ((matrices.bind fun A => (reductionLaw fallback (some ∘ encode) radius Q coins adv A).map
           fun w => decide (IsSolution A (2 * radius) w)) true).toReal) := by
   have hm : collisionMass (some ∘ encode) = 0 := le_antisymm
-    (Finset.sup_le fun c _ => by simp [collides, Function.comp_def, encode.injective.eq_iff]) bot_le
+    (Finset.sup_le fun c _ => by
+      simp only [collides, Function.comp_def, Option.isSome_some, true_and, Option.some.injEq,
+        encode.injective.eq_iff, ne_eq, not_and_self_iff, decide_false, PMF.map_apply,
+        Bool.true_eq_false, ↓reduceIte, tsum_zero]
+      exact le_rfl) bot_le
   simpa only [hm, add_zero] using
     success_le_fork_digest (some ∘ encode) radius Q matrices coins adv hQ fallback
 

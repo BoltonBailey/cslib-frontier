@@ -15,8 +15,8 @@ public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo
@@ -24,11 +24,8 @@ import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Ajtai's hash function and collision finding
@@ -303,15 +300,23 @@ private theorem computableInPolyTime_encodeVec_binaryVec_sub :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
         SIS.encodeVec (binaryVec p.1 p.2.1 - binaryVec p.1 p.2.2))
       (encProd encUnary (encProd encBits encBits)) encBits := by
-  have h : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      (List.range p.1).map fun i =>
+  open ComputableInPolyTime in
+  let encB2 := encProd encBits encBits
+  let encP := encProd encUnary encB2
+  have hboolZ : ComputableInPolyTime (fun b : Bool => (b.toNat : ℤ)) encBool encIntBin :=
+    of_finite _
+  have hb := (snd encUnary encB2).comp (fst encP encUnary)
+  refine (mapWithInput
+      (f := fun (p : ℕ × List Bool × List Bool) i =>
         ((p.2.1.getD i false).toNat : ℤ) - ((p.2.2.getD i false).toNat : ℤ))
-      (encProd encUnary (encProd encBits encBits)) (encList encIntBin) := by
-    realize_ppt
-  convert h.encoding_comp using 1
-  funext ⟨m, s₁, s₂⟩
-  refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun _ _ _ => ?_)
-  simp [binaryVec, BitString.ofList]
+      (unary_range' (fst encUnary encB2)) <| intBin_sub'
+      (hboolZ.comp (bitsGetDWithInput ((fst encBits encBits).comp hb) (snd encP encUnary) false))
+      (hboolZ.comp (bitsGetDWithInput ((snd encBits encBits).comp hb) (snd encP encUnary) false)))
+    |>.encoding_comp.of_enc_eq fun ⟨m, s₁, s₂⟩ =>
+    congrArg (encList encIntBin) (List.ext_getElem (by simp only [List.length_map,
+      List.length_range, List.length_ofFn]) fun _ _ _ => by
+      simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Pi.sub_apply, binaryVec,
+        BitString.ofList, List.getD_eq_getElem?_getD])
 
 /-- `ajtaiWordCollisionToSIS` is a PPT SIS solver when the collision finder is uniform strict PPT
 and `P.m` is computable in polynomial time. -/
@@ -319,12 +324,22 @@ theorem isPPT_ajtaiWordCollisionToSIS (hm : ComputableInPolyTime P.m encUnary en
     {F : CollisionFinderFor P.Input}
     (hF : IsPPTOn (encProd encUnary P.encInput) (encProd encBits encBits) fun p => F p.1 p.2) :
     (ajtaiWordCollisionToSIS P F).IsPPT := by
-  have _ := SISParams.computableInPolyTime_secParam (P := P)
-  have _ := computableInPolyTime_encodeVec_binaryVec_sub
-  refine (by realize_ppt : IsPPTOn P.encInput encBits fun x =>
-    (fun w => SIS.encodeVec (binaryVec (P.m x.secParam) w.1 - binaryVec (P.m x.secParam) w.2)) <$>
-      F x.secParam x).congr fun _ => by
-    simp [ajtaiWordCollisionToSIS, collisionToSIS]
+  open ComputableInPolyTime in
+  have hsec := SISParams.computableInPolyTime_secParam (P := P)
+  have hpost : ComputableInPolyTime
+      (fun p : P.Input × List Bool × List Bool =>
+        SIS.encodeVec (binaryVec (P.m p.1.secParam) p.2.1 - binaryVec (P.m p.1.secParam) p.2.2))
+      (encProd P.encInput (encProd encBits encBits)) encBits :=
+    computableInPolyTime_encodeVec_binaryVec_sub.comp
+      ((hm.comp (hsec.comp (fst P.encInput (encProd encBits encBits)))).prod
+        (snd P.encInput (encProd encBits encBits)))
+  refine ((hF.preprocess (hsec.prod id')).map_with
+      (f := fun x w =>
+        SIS.encodeVec (binaryVec (P.m x.secParam) w.1 - binaryVec (P.m x.secParam) w.2))
+      hpost).congr fun _ => ?_
+  simp only [ajtaiWordCollisionToSIS, collisionToSIS, ProbComp.eval_map, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_map, Function.comp_def]
+  rfl
 
 /-- **Ajtai's hash family is collision resistant under SIS** ([GoldreichGoldwasserHalevi1996],
 Theorem 2, p. 4). Let `P` be a SIS parameter family whose column count `P.m` is computable in
@@ -399,14 +414,10 @@ theorem subEncodedVecs_encodeVec {m : ℕ} (u v : Fin m → ℤ) :
 /-- `subEncodedVecs` is computable in deterministic polynomial time. -/
 theorem computableInPolyTime_subEncodedVecs :
     ComputableInPolyTime subEncodedVecs (encProd encBits encBits) encBits := by
-  have _ := (Decoder.list Decoder.intBin).computableInPolyTime
-  have hlist : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (((Decoder.list Decoder.intBin).decode p.1).zip
-          ((Decoder.list Decoder.intBin).decode p.2)).map fun q => q.1 - q.2)
-      (encProd encBits encBits) (encList encIntBin) := by
-    realize_ppt
-  exact hlist.encoding_comp
+  open ComputableInPolyTime in
+  have hdec := (Decoder.list Decoder.intBin).computableInPolyTime
+  have hzip := (zip encIntBin encIntBin).comp ((hdec.comp (fst _ _)).prod (hdec.comp (snd _ _)))
+  exact (mapWithInput hzip (intBin_sub.comp (snd _ _))).encoding_comp
 
 /-- `collisionToSIS` is a uniform strict PPT SIS solver whenever the typed collision finder `F` is
 uniform strict PPT, with no extra assumptions on `P`. -/
@@ -458,8 +469,9 @@ theorem computableInPolyTime_ajtaiWordValid
     (hm : ComputableInPolyTime P.m encUnary encUnary) :
     ComputableInPolyTime (fun p : P.Input × List Bool => ajtaiWordValid P p.1 p.2)
       (encProd P.encInput encBits) encBool := by
-  have _ := SISParams.computableInPolyTime_secParam (P := P)
-  realize_ppt [ajtaiWordValid]
+  open ComputableInPolyTime in
+  exact unary_beq (length_bits_comp (snd _ _))
+    (hm.comp ((SISParams.computableInPolyTime_secParam (P := P)).comp (fst _ _)))
 
 /-- Digest-space validity predicate for Ajtai's word hash family: accepts exactly the canonical
 `SIS.encodeResidueVec` encodings of vectors in `ℤ_q^n` for key `d`. -/
@@ -500,14 +512,20 @@ theorem computableInPolyTime_ajtaiDigestValid
     (hq : ComputableInPolyTime P.q encUnary encNat) :
     ComputableInPolyTime (fun p : P.Input × List Bool => ajtaiDigestValid P p.1 p.2)
       (encProd P.encInput encBits) encBool := by
-  have _ := SISParams.computableInPolyTime_secParam (P := P)
-  have _ := (Decoder.list Decoder.nat).computableInPolyTime
-  have henc : ComputableInPolyTime
-      (fun p : P.Input × List Bool => encList encNat ((Decoder.list Decoder.nat).decode p.2))
-      (encProd P.encInput encBits) encBits :=
-    ((Decoder.list Decoder.nat).computableInPolyTime.comp
-      (ComputableInPolyTime.snd P.encInput encBits)).encoding_comp
-  realize_ppt [ajtaiDigestValid]
+  open ComputableInPolyTime in
+  let encIn := encProd P.encInput encBits
+  have hsec := (SISParams.computableInPolyTime_secParam (P := P)).comp (fst P.encInput encBits)
+  have hres : ComputableInPolyTime
+      (fun p : P.Input × List Bool => (Decoder.list Decoder.nat).decode p.2)
+      encIn (encList encNat) :=
+    (Decoder.list Decoder.nat).computableInPolyTime.comp (snd P.encInput encBits)
+  have hq' : ComputableInPolyTime (fun q : (P.Input × List Bool) × ℕ => P.q q.1.1.secParam)
+      (encProd encIn encNat) encNat := (hq.comp hsec).comp (fst encIn encNat)
+  exact bool_and'
+    (bool_and' (beq (encB := encBits) hres.encoding_comp (snd P.encInput encBits))
+      (unary_beq (length_list' hres) (hn.comp hsec)))
+    (allWithInput (test := fun p r => decide (r < P.q p.1.secParam)) hres
+      (binary_lt' (snd encIn encNat) hq'))
 
 /-- Read the row-major residue lists of `x.matrix` directly from `P.encInput x`. -/
 private theorem computableInPolyTime_matrixRows :
@@ -553,17 +571,25 @@ theorem computableInPolyTime_ajtaiWordHash
     ComputableInPolyTime
       (fun p : P.Input × List Bool => SIS.encodeResidueVec (ajtaiWordHash P p.1 p.2))
       (encProd P.encInput encBits) encBits := by
-  have _ := SISParams.computableInPolyTime_secParam (P := P)
-  have _ := computableInPolyTime_matrixRows (P := P)
-  have hrows : ComputableInPolyTime
-      (fun p : P.Input × List Bool =>
-        evalAjtaiWordRows (P.q p.1.secParam)
-          (List.ofFn fun i => List.ofFn fun j => (p.1.matrix i j).val) p.2)
-      (encProd P.encInput encBits) (encList encNat) := by
-    realize_ppt [evalAjtaiWordRows]
-  convert hrows.encoding_comp using 1
-  funext ⟨d, s⟩
-  exact congrArg (encList encNat) (evalAjtaiWordRows_ofFn d s).symm
+  open ComputableInPolyTime in
+  let encIn := encProd P.encInput encBits
+  let encRow := encProd encIn (encList encNat)
+  let encPair := encProd encNat encUnary
+  exact (mapWithInput
+    (f := fun (p : P.Input × List Bool) (row : List ℕ) =>
+      (row.zipIdx.map fun x => if p.2.getD x.2 false then x.1 else 0).sum % P.q p.1.secParam)
+    ((computableInPolyTime_matrixRows (P := P)).comp (fst P.encInput encBits))
+    (binary_mod' (binary_sum.comp (mapWithInput
+      (f := fun (q : (P.Input × List Bool) × List ℕ) (x : ℕ × ℕ) =>
+        if q.1.2.getD x.2 false then x.1 else 0)
+      ((zipIdx encNat).comp (snd encIn (encList encNat)))
+      (ite (bitsGetDWithInput
+            (((snd P.encInput encBits).comp (fst encIn (encList encNat))).comp (fst encRow encPair))
+          ((snd encNat encUnary).comp (snd encRow encPair)) false)
+        ((fst encNat encUnary).comp (snd encRow encPair)) (const 0))))
+      (hq.comp ((SISParams.computableInPolyTime_secParam (P := P)).comp
+        ((fst P.encInput encBits).comp (fst encIn (encList encNat))))))).encoding_comp.of_enc_eq
+    fun ⟨d, s⟩ => congrArg (encList encNat) (evalAjtaiWordRows_ofFn d s).symm
 
 /-- Testing whether `(s₁, s₂)` is a valid collision for `ajtaiWordHash P` under key `d` is
 computable in polynomial time when `P.m` is unary polynomial-time and `P.q` is binary
@@ -576,17 +602,18 @@ theorem computableInPolyTime_isCollisionFor_ajtaiWordHash
         isCollisionFor (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam)
           p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encUnary (encProd P.encInput (encProd encBits encBits))) encBool := by
-  have _ := computableInPolyTime_ajtaiWordValid hm
-  have _ := computableInPolyTime_ajtaiWordHash hq
-  have h : ComputableInPolyTime
-      (fun p : ℕ × P.Input × List Bool × List Bool =>
-        ajtaiWordValid P p.2.1 p.2.2.1 && ajtaiWordValid P p.2.1 p.2.2.2 &&
-          (p.2.2.1 != p.2.2.2) &&
-          (SIS.encodeResidueVec (ajtaiWordHash P p.2.1 p.2.2.1) ==
-            SIS.encodeResidueVec (ajtaiWordHash P p.2.1 p.2.2.2)))
-      (encProd encUnary (encProd P.encInput (encProd encBits encBits))) encBool := by
-    realize_ppt
-  refine h.of_enc_eq fun ⟨κ, d, s₁, s₂⟩ => congrArg encBool ?_
+  open ComputableInPolyTime in
+  let encB2 := encProd encBits encBits
+  let encIB2 := encProd P.encInput encB2
+  have hd := (fst P.encInput encB2).comp (snd encUnary encIB2)
+  have hs1 := (fst encBits encBits).comp ((snd P.encInput encB2).comp (snd encUnary encIB2))
+  have hs2 := (snd encBits encBits).comp ((snd P.encInput encB2).comp (snd encUnary encIB2))
+  have hval := computableInPolyTime_ajtaiWordValid hm
+  have hhash := computableInPolyTime_ajtaiWordHash hq
+  refine (bool_and' (bool_and'
+      (bool_and' (hval.comp (hd.prod hs1)) (hval.comp (hd.prod hs2))) (bne hs1 hs2))
+    (beq (encB := encBits) (hhash.comp (hd.prod hs1)) (hhash.comp (hd.prod hs2)))).of_enc_eq
+    fun ⟨κ, d, s₁, s₂⟩ => congrArg encBool ?_
   simp only [isCollisionFor, ajtaiWordValid]
   congr 1
   rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
@@ -603,8 +630,12 @@ theorem isPPTOn_collisionExperiment_ajtaiWordHash
     IsPPTOn (encProd encUnary P.encInput) encBool fun p =>
       collisionExperiment (ajtaiWordHash P)
         (fun _ d s => s.length == P.m d.secParam) F p.1 p.2 := by
-  have _ := computableInPolyTime_isCollisionFor_ajtaiWordHash hm hq
-  realize_ppt [collisionExperiment]
+  open ComputableInPolyTime in
+  let encB2 := encProd encBits encBits
+  let encKI := encProd encUnary P.encInput
+  exact hF.bind_with ((computableInPolyTime_isCollisionFor_ajtaiWordHash hm hq).comp <|
+    ((fst encUnary P.encInput).comp (fst encKI encB2)).prod
+      (((snd encUnary P.encInput).comp (fst encKI encB2)).prod (snd encKI encB2))).isPPTOn
 
 end Family
 
@@ -689,18 +720,9 @@ theorem isPPTOn_ajtaiSetupPowTwo {w : ℕ → ℕ} (hq : ∀ κ, P.q κ = 2 ^ w 
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPTOn encUnary P.encInput (ajtaiSetupPowTwo P w hq) := by
   rw [isPPTOn_iff_encoded]
-  have hraw : IsPPTOn encUnary encBits fun κ =>
-      (fun rows => delimit (encUnary κ) ++ encList (encList encNat) rows) <$>
-        OracleComp.replicate (P.n κ)
-          (OracleComp.replicate (P.m κ) (ProbComp.sampleBinaryNat (w κ))) := by
-    have _ : IsPPTOn encUnary encNat (fun κ => ProbComp.sampleBinaryNat (w κ)) :=
-      isPPTOn_sampleBinaryNat.preprocess hw
-    have hpack : ComputableInPolyTime
-        (fun p : ℕ × List (List ℕ) => delimit (encUnary p.1) ++ encList (encList encNat) p.2)
-        (encProd encUnary (encList (encList encNat))) encBits :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    realize_ppt
-  refine hraw.congr fun κ => ?_
+  refine ((((isPPTOn_sampleBinaryNat.preprocess hw).replicate hm).replicate hn).map_with
+      (f := fun κ rows => delimit (encUnary κ) ++ encList (encList encNat) rows)
+      (ComputableInPolyTime.of_eq fun _ => rfl)).congr fun κ => ?_
   rw [ajtaiSetupPowTwo, ProbComp.eval_map, ProbComp.eval_map, ProbComp.eval_map,
     eval_replicate_replicate_sampleBinaryNat_eq (hq κ), PMF.map_comp, PMF.map_comp, PMF.map_comp]
   congr 1 with A : 1
@@ -719,12 +741,10 @@ theorem isPPTOn_collisionGame_ajtaiWordHash_powTwo {w : ℕ → ℕ} (hq : ∀ �
     IsPPTOn encUnary encBool (fun κ => do
       let d ← ajtaiSetupPowTwo P w hq κ
       collisionExperiment (ajtaiWordHash P)
-        (fun _ d s => s.length == P.m d.secParam) F κ d) := by
-  have hqPoly : ComputableInPolyTime P.q encUnary encNat :=
-    (ComputableInPolyTime.binary_two_pow.comp hw).of_enc_eq fun κ => congrArg encNat (hq κ)
-  have _ := isPPTOn_ajtaiSetupPowTwo hq hn hm hw
-  have _ := isPPTOn_collisionExperiment_ajtaiWordHash hm hqPoly hF
-  realize_ppt
+        (fun _ d s => s.length == P.m d.secParam) F κ d) :=
+  (isPPTOn_ajtaiSetupPowTwo hq hn hm hw).bind_with <|
+    isPPTOn_collisionExperiment_ajtaiWordHash hm
+      ((ComputableInPolyTime.binary_two_pow.comp hw).of_enc_eq fun κ => congrArg encNat (hq κ)) hF
 
 private theorem eval_ajtaiSetupApprox (precision : ℕ → ℕ) (κ : ℕ) :
     ProbComp.eval (ajtaiSetupApprox P precision κ) =
@@ -757,8 +777,8 @@ theorem closeTo_ajtaiSetup_ajtaiSetupApprox (precision : ℕ → ℕ) (κ : ℕ)
           gcongr
     _ = (P.n κ : ℝ≥0∞) * P.m κ / 2 ^ precision κ := by
           rw [pow_add, mul_comm (2 ^ (P.q κ).size), ENNReal.mul_div_mul_right]
-          · positivity
-          · finiteness
+          · exact pow_ne_zero _ two_ne_zero
+          · exact ENNReal.pow_ne_top ENNReal.ofNat_ne_top
 
 /-- `ajtaiSetupApprox` is a uniform strict PPT key generator for arbitrary positive binary moduli
 when `P.n`, `P.m`, and `precision` are unary polynomial-time and `P.q` is binary
@@ -770,22 +790,14 @@ theorem isPPTOn_ajtaiSetupApprox {precision : ℕ → ℕ}
     (hprec : ComputableInPolyTime precision encUnary encUnary) :
     IsPPTOn encUnary P.encInput (ajtaiSetupApprox P precision) := by
   rw [isPPTOn_iff_encoded]
-  have hraw : IsPPTOn encUnary encBits fun κ =>
-      (fun rows => delimit (encUnary κ) ++ encList (encList encNat) rows) <$>
-        OracleComp.replicate (P.n κ)
-          (OracleComp.replicate (P.m κ)
-            (ProbComp.sampleModNat ((P.q κ).size + precision κ) (P.q κ))) := by
-    have _ : IsPPTOn encUnary encNat
-        (fun κ => ProbComp.sampleModNat ((P.q κ).size + precision κ) (P.q κ)) :=
-      isPPTOn_sampleModNat (by realize_ppt) hq
-    have hpack : ComputableInPolyTime
-        (fun p : ℕ × List (List ℕ) => delimit (encUnary p.1) ++ encList (encList encNat) p.2)
-        (encProd encUnary (encList (encList encNat))) encBits :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    realize_ppt
-  refine hraw.congr fun κ => ?_
+  refine ((((isPPTOn_sampleModNat
+      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.binary_size.comp hq) hprec) hq
+    ).replicate hm).replicate hn).map_with
+      (f := fun κ rows => delimit (encUnary κ) ++ encList (encList encNat) rows)
+      (ComputableInPolyTime.of_eq fun _ => rfl)).congr fun κ => ?_
   rw [ajtaiSetupApprox, ProbComp.eval_map, ProbComp.eval_map, ProbComp.eval_map,
-    eval_replicate_replicate_sampleModNat, PMF.map_comp, PMF.map_comp, PMF.map_comp]
+    Function.comp_apply, eval_replicate_replicate_sampleModNat, PMF.map_comp, PMF.map_comp,
+    PMF.map_comp]
   congr 1 with A : 1
   simp only [Function.comp_apply, SISParams.encInput_apply, SIS.encodeMatrix]
   rw [inputOfRows_ofFn P κ A]
@@ -803,10 +815,9 @@ theorem isPPTOn_collisionGame_ajtaiWordHash_approx {precision : ℕ → ℕ}
     IsPPTOn encUnary encBool (fun κ => do
       let d ← ajtaiSetupApprox P precision κ
       collisionExperiment (ajtaiWordHash P)
-        (fun _ d s => s.length == P.m d.secParam) F κ d) := by
-  have _ := isPPTOn_ajtaiSetupApprox hn hm hq hprec
-  have _ := isPPTOn_collisionExperiment_ajtaiWordHash hm hq hF
-  realize_ppt
+        (fun _ d s => s.length == P.m d.secParam) F κ d) :=
+  (isPPTOn_ajtaiSetupApprox hn hm hq hprec).bind_with
+    (isPPTOn_collisionExperiment_ajtaiWordHash hm hq hF)
 
 /-- **Ajtai's hash family remains collision resistant under its approximate strict-PPT key
 generator** for arbitrary positive binary moduli `P.q`. Drawing each matrix entry via
@@ -823,30 +834,16 @@ theorem SIS.collisionResistantForOn_ajtaiWordHash_approxSetup
     (hβ : ∀ κ, 1 ≤ P.β κ) (hSIS : SIS P) :
     CollisionResistantForOn P.encInput (fun κ => ProbComp.eval (ajtaiSetupApprox P id κ))
       (ajtaiWordHash P) (fun _ d s => s.length == P.m d.secParam) := by
-  have hCR := hSIS.collisionResistantForOn_ajtaiWordHash hm hβ
-  have hmPoly : PolynomiallyBounded P.m := by
-    obtain ⟨p, hp, hle⟩ := hm.polyBounded_length
-    obtain ⟨c, d, hcd⟩ := Cslib.polynomiallyBounded_iff_le.mp hp
-    exact Cslib.polynomiallyBounded_iff_le.mpr ⟨c, d, fun κ => by
-      simpa only [encUnary_apply, List.length_replicate] using (hle κ).trans (hcd _)⟩
-  have herrNeg : Negligible fun κ => ((P.n κ * P.m κ : ℕ) : ℝ≥0) / 2 ^ κ :=
-    (hn.mul hmPoly).negligible_div_two_pow
-  refine CollisionResistantForOn.of_negligible fun F hF => ?_
-  refine negligible_of_le ((hCR.negligible F hF).add herrNeg) fun κ => ?_
+  refine CollisionResistantForOn.of_negligible fun F hF =>
+    negligible_of_le (((hSIS.collisionResistantForOn_ajtaiWordHash hm hβ).negligible F hF).add
+      (hn.mul hm.polynomiallyBounded).negligible_div_two_pow) fun κ => ?_
   have hclose : CloseTo (ajtaiSetup P κ) (ProbComp.eval (ajtaiSetupApprox P id κ))
       ((((P.n κ * P.m κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
     convert closeTo_ajtaiSetup_ajtaiSetupApprox id κ using 1
     rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
       ENNReal.coe_ofNat, Nat.cast_mul, id_eq]
-  have hadv : Game.advantage
-      (collisionGameFor (fun κ => ProbComp.eval (ajtaiSetupApprox P id κ)) (ajtaiWordHash P)
-        (fun _ d s => s.length == P.m d.secParam) F κ)
-      (collisionGameFor (ajtaiSetup P) (ajtaiWordHash P)
-        (fun _ d s => s.length == P.m d.secParam) F κ) ≤
-      ((P.n κ * P.m κ : ℕ) : ℝ≥0) / 2 ^ κ := by
-    rw [Game.advantage_comm]
-    exact Game.advantage_bind_le_of_closeTo hclose _
-  exact Game.succProbability_le_add_of_advantage_le hadv
+  exact Game.succProbability_le_add_of_advantage_le <|
+    (Game.advantage_comm _ _).trans_le (Game.advantage_bind_le_of_closeTo hclose _)
 
 end SetupSampling
 
