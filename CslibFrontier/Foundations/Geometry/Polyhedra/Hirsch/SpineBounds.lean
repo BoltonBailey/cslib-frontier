@@ -87,24 +87,16 @@ private theorem extract (hr : r.Finer old) (hi : w.place i ∈ area) {b : Budget
     (hu : p.prob (fun x => (old.test area (!d) (flat D.step) i).Covers (draw.available x)) ≤ U) :
     p.prob (fun x => (r.test area (!d) (sharp D b) i).Covers (draw.thin x) ∧
       ¬∃ s ∈ book gate area d D r i b, s ⊆ draw.thin x) ≤ error K D M A U fresh.rate := by
-  let a := fun j => b + flat (j * D.step)
-  have zero : a 0 = b := by ext; simp [a, flat]
-  have next : ∀ j, a j + flat D.step ≤ a (j + 1) := by
-    intro j x
-    simp [a, flat, add_mul, add_assoc]
-  have bound : ∀ j ≤ K + 2, a j ≤ flat D.max := by
-    intro j hj x
-    exact Nat.add_le_add (hb x) (Nat.mul_le_mul_right _ hj)
-  let paths := fun j => r.test area (!d) (a j) i
-  have hs := serves hr i _ _ (bound (K + 1) (by omega)) (next (K + 1)) L.available
-  have he := draw.extract hs (r.test area (!d) (flat D.near) i) paths
-    (fun j _ => Round.test_mono _ _ _ _ (by rw [zero]; exact le_self_add))
-    (fun _ h => h)
-    (fun j hj =>
-      L.discard (L.bounds _ hr _ hi _ _ (bound _ (by omega)) (next j)) hr hi (Nat.le_succ _))
+  let a j := b + flat (j * D.step)
+  have zero : a 0 = b := funext fun _ => by simp [a, flat]
+  have next j : a j + flat D.step ≤ a (j + 1) := fun _ => by simp [a, flat, add_mul, add_assoc]
+  have bnd {j} (hj : j ≤ K + 2) : a j ≤ flat D.max := fun x =>
+    Nat.add_le_add (hb x) (Nat.mul_le_mul_right _ hj)
+  have he := draw.extract (serves hr i _ _ (bnd (by omega)) (next (K + 1)) L.available)
+    (r.test area (!d) (flat D.near) i) (fun j => r.test area (!d) (a j) i)
+    (fun _ _ => Round.test_mono _ _ _ _ (zero.symm ▸ le_self_add)) (fun _ h => h)
+    (fun j hj => L.discard (L.bounds _ hr _ hi _ _ (bnd (by omega)) (next j)) hr hi (Nat.le_succ _))
     ((p.mono fun _ h => hr.test (le_add_self.trans (next (K + 1))) _ h).trans hu)
-  change p.prob (fun x => (r.test area (!d) (sharp D b) i).Covers (draw.thin x) ∧
-      ¬∃ s ∈ book gate area d D r i (a 0), s ⊆ draw.thin x) ≤ error K D M A U fresh.rate at he
   rwa [zero] at he
 
 open Classical in
@@ -115,16 +107,13 @@ theorem neutral (hr : r.Finer old) (hi : w.place i ∈ area)
     {U : ℝ}
       (hu : p.prob (fun x => (old.test area (!d) (flat D.step) i).Covers (draw.available x)) ≤ U) :
     p.prob (fun x => (r.test area (!d) (flat D.max) i).Covers (draw.thin x)) ≤
-      error K D M A U fresh.rate + pins.mass (band gate area d D r i) := by
+      error K D M A U fresh.rate + pins.mass (band gate area d D r i) :=
   have hb := (range_depth w d D i).2
-  have h := L.extract draw hr hi hb hu
-  apply le_trans _ ((p.either _ _).trans (add_le_add h (pins.family (band gate area d D r i))))
-  apply p.mono
-  intro x hc
-  by_cases hh : ∃ s ∈ band gate area d D r i, s ⊆ draw.thin x
-  · obtain ⟨s, hs, hh⟩ := hh
-    exact .inr ⟨s, hs, hh.trans (draw.pinned x)⟩
-  · exact .inl ⟨Round.test_mono _ _ _ _ (fun j => Nat.add_le_add_right (hb j) _) _ hc, hh⟩
+  (p.mono fun x hc =>
+    if hh : ∃ s ∈ band gate area d D r i, s ⊆ draw.thin x then
+      .inr (hh.imp fun _ ⟨hs, hh⟩ => ⟨hs, hh.trans (draw.pinned x)⟩)
+    else .inl ⟨Round.test_mono _ _ _ _ (fun j => Nat.add_le_add_right (hb j) _) _ hc, hh⟩).trans
+    ((p.either _ _).trans (add_le_add (L.extract draw hr hi hb hu) (pins.family _)))
 
 open Classical in
 include L in
@@ -133,20 +122,14 @@ shares a board place with some key of `s`. -/
 private theorem same_site (hr : r.Finer old) (hs : s ∈ book gate area d D r i (flat D.limit))
     (hn : ¬r.Straddles d s area i) (ho : r.On area d i j) {x : Ω}
     (hx : s ⊆ draw.thin x) (hj : j ∈ draw.thin x) : w.place j ∈ s.image w.place := by
-  obtain ⟨path, b, ht, hb, hmiss⟩ := Round.missed_ray ho.info.2.2.1 hn
-  have small : b ≤ flat 1 := le_self_add.trans (hb.le.trans (w.ahead_one d i))
-  have cost : b + flat D.step ≤ flat D.limit := by
-    intro k
-    have := small k
-    have := D.order
-    simp only [Depths.near, flat, Pi.add_apply] at *
-    omega
-  have hc := hr.test le_rfl _ (ht.carry hmiss (mem.mp hs).2.1 cost)
+  obtain ⟨_, b, ht, hb, hmiss⟩ := Round.missed_ray ho.info.2.2.1 hn
   obtain ⟨y, hy⟩ := draw.old x
   have pass : draw.thin x ⊆ gate.pass y := Finset.inter_subset_left.trans hy
   obtain ⟨l, hl, hh⟩ := L.available y j ho.info.2.1 (gate.screen _ _ (pass hj))
-  obtain ⟨g, hg, hm⟩ := hc l hl
-  exact Finset.mem_image.mpr ⟨g, hm, hh g hg (pass (hx hm))⟩
+  exact (hr.test le_rfl _ (ht.carry hmiss (mem.mp hs).2.1 fun k => by
+    have ⟨_, _⟩ : _ ∧ _ := ⟨(le_self_add.trans (hb.le.trans (w.ahead_one d i))) k, D.order⟩
+    simp only [Depths.near, flat, Pi.add_apply] at *; omega) l hl).elim
+    fun g ⟨hg, hm⟩ => Finset.mem_image.mpr ⟨g, hm, hh g hg (pass (hx hm))⟩
 
 open Classical in
 include L in
@@ -160,46 +143,29 @@ theorem joint_hit (hr : r.Finer old) (hi : w.place i ∈ area) {err U : ℝ}
       r.Straddles d (draw.thin x) area i) ≤
       error K D M A U fresh.rate + err + K * pins.rate * M := by
   let B := book gate area d D r i (flat D.limit)
-  let C := B.filter fun s => r.Straddles d s area i
-  let E := fun s x => s ⊆ draw.thin x ∧ r.Straddles d (draw.thin x) area i ∧ ¬r.Straddles d s area i
-  have each : ∀ s ∈ B, p.prob (E s) ≤ K * pins.rate * pins.weight s := by
-    intro s hs
-    let t := Finset.univ.filter fun j => r.On area d i j ∧ w.place j ∈ s.image w.place ∧ j ∉ s
-    have dis : Disjoint t s := Finset.disjoint_left.mpr fun _ h => (Finset.mem_filter.mp h).2.2.2
-    have card : t.card ≤ K := by
-      have eq : (t.image w.place).card = t.card := Finset.card_image_iff.mpr (by
-        intro u hu v hv he
-        exact (Finset.mem_filter.mp hu).2.1.unique (Finset.mem_filter.mp hv).2.1 he)
-      have sub : t.image w.place ⊆ s.image w.place := by
-        rintro _ hz
-        obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hz
-        exact (Finset.mem_filter.mp hg).2.2.1
-      rw [← eq]
-      exact (Finset.card_le_card sub).trans (Finset.card_image_le.trans (mem.mp hs).1)
-    apply le_trans _ ((pins.extra_hit s t dis).trans (mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr card) pins.pos.le) (pins.positive s).le))
-    apply p.mono
-    rintro x ⟨hx, ⟨j, hj, ho⟩, hn⟩
-    exact ⟨hx.trans (draw.pinned x), j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ho,
-      L.same_site draw hr hs hn ho hx hj, fun h => hn ⟨j, h, ho⟩⟩, draw.pinned x hj⟩
-  have hsum : p.prob (fun x => ∃ s ∈ B, E s x) ≤ K * pins.rate * M := by
-    apply ((p.union_finset B E).trans (Finset.sum_le_sum each)).trans
-    rw [← Finset.mul_sum]
-    exact mul_le_mul_of_nonneg_left (L.bound hr hi (fun _ => base)).mass
-      (mul_nonneg (by positivity) pins.pos.le)
-  have hex :=
-    L.extract draw hr hi (b := flat D.limit) (fun _ => D.order.2.2.2.1.trans (Nat.le_succ _)) hu
-  have hh := (p.either _ _).trans (add_le_add hex ((pins.family C).trans he))
-  apply le_trans _ ((p.either _ _).trans (add_le_add hh hsum))
-  apply p.mono
-  rintro x ⟨hc, ho⟩
-  by_cases hs : ∃ s ∈ B, s ⊆ draw.thin x
-  swap
-  · exact .inl (.inl ⟨Round.test_mono _ _ _ _ (range_depth w d D i).1 _ hc, hs⟩)
-  obtain ⟨s, hs, hx⟩ := hs
-  by_cases hn : r.Straddles d s area i
-  · exact .inl (.inr ⟨s, Finset.mem_filter.mpr ⟨hs, hn⟩, hx.trans (draw.pinned x)⟩)
-  · exact .inr ⟨s, hs, hx, ho, hn⟩
+  let E s x := s ⊆ draw.thin x ∧ r.Straddles d (draw.thin x) area i ∧ ¬r.Straddles d s area i
+  exact (p.mono fun x ⟨hc, ho⟩ => if hs : ∃ s ∈ B, s ⊆ draw.thin x then
+      hs.elim fun s ⟨hs, hx⟩ => if hn : r.Straddles d s area i then
+        .inl (.inr ⟨s, Finset.mem_filter.mpr ⟨hs, hn⟩, hx.trans (draw.pinned x)⟩)
+      else .inr ⟨s, hs, hx, ho, hn⟩
+    else .inl (.inl ⟨Round.test_mono _ _ _ _ (range_depth w d D i).1 _ hc, hs⟩)).trans
+    ((p.either _ _).trans (add_le_add ((p.either _ _).trans (add_le_add
+      (L.extract draw hr hi (fun _ => D.order.2.2.2.1.trans (Nat.le_succ _)) hu)
+      ((pins.family _).trans he)))
+      (((p.union_finset B E).trans (Finset.sum_le_sum fun s hs => by
+        let t := Finset.univ.filter fun j => r.On area d i j ∧ w.place j ∈ s.image w.place ∧ j ∉ s
+        exact (p.mono fun x ⟨hx, ⟨j, hj, ho⟩, hn⟩ => ⟨hx.trans (draw.pinned x), j,
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, ho, L.same_site draw hr hs hn ho hx hj,
+            fun h => hn ⟨j, h, ho⟩⟩, draw.pinned x hj⟩).trans
+          ((pins.extra_hit s t (Finset.disjoint_left.mpr fun _ h =>
+            (Finset.mem_filter.mp h).2.2.2)).trans (mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ((Finset.card_le_card_of_injOn w.place
+              (fun _ h => (Finset.mem_filter.mp h).2.2.1) (fun _ hu _ hv he =>
+                (Finset.mem_filter.mp hu).2.1.unique (Finset.mem_filter.mp hv).2.1 he)).trans
+              (Finset.card_image_le.trans (mem.mp hs).1))) pins.pos.le)
+            (pins.positive s).le)))).trans ((Finset.mul_sum ..).symm.trans_le
+        (mul_le_mul_of_nonneg_left (L.bound hr hi fun _ => base).mass
+          (mul_nonneg (by positivity) pins.pos.le))))))
 
 end Board.Ledger
 end Cslib.Polyhedra.Hirsch.Layer

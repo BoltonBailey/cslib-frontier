@@ -96,36 +96,6 @@ def gap (idx : Index) (side : Bool) := place.center idx + if side then 1 else -1
 `site`. -/
 def tangent (site time : ℝ) := 2 * site * place.axis time - site ^ 2
 
-/-- Inside `place.window idx`, the center tangent exceeds any tangent at distance at least `1`
-from `place.center idx` by at least `1 / 2`. -/
-private theorem dominates {idx : Index} {site time : ℝ} (ht : time ∈ place.window idx)
-    (hs : 1 ≤ |place.center idx - site|) :
-    place.tangent site time + 1 / 2 ≤ place.tangent (place.center idx) time := by
-  change |place.axis time - place.center idx| ≤ 1 / 4 at ht
-  rw [abs_le] at ht
-  unfold tangent
-  rcases le_abs.mp hs with hh | hh <;> nlinarith
-
-/-- Every barrier site `place.gap other side` lies at distance at least `1` from every center
-`place.center idx`. -/
-private theorem gap_separated (idx other : Index) (side : Bool) :
-    1 ≤ |place.center idx - place.gap other side| := by
-  by_cases he : idx = other
-  · subst other
-    cases side <;> simp [gap]
-  have hs := place.separated he
-  cases side <;> simp only [gap, Bool.false_eq_true, ↓reduceIte] <;> grind
-
-/-- Outside `place.influence idx`, one of the two flanking gap tangents exceeds the center
-tangent by at least `1`. -/
-private theorem dominated {idx : Index} {time : ℝ} (ht : time ∉ place.influence idx) :
-    ∃ side, place.tangent (place.center idx) time + 1 ≤ place.tangent (place.gap idx side) time :=
-      by
-  change ¬ |place.axis time - place.center idx| < 1 at ht
-  rcases le_abs.mp (le_of_not_gt ht) with hh | hh
-  · exact ⟨true, by simp only [tangent, gap, ↓reduceIte]; linarith⟩
-  · exact ⟨false, by simp only [tangent, gap, Bool.false_eq_true, ↓reduceIte]; linarith⟩
-
 variable (block : Blocking Coord Row)
 
 /-- Unshifted right-hand side of `block`'s `row` evaluated at copy `idx`'s local time. -/
@@ -141,18 +111,17 @@ def Bounded (cap bound : ℝ) : Prop :=
 `[-cap, cap]`. -/
 theorem bounded [Finite Index] [Finite Row] (cap : ℝ) :
     ∃ bound, 0 < bound ∧ place.Bounded block cap bound := by
-  have hh : ∀ pair : Index × Row, ∃ val, ∀ time ∈ Icc (-cap) cap,
-      |place.raw block pair.1 pair.2 time| ≤ val := by
-    intro pair
-    have hc : Continuous (fun time => |place.raw block pair.1 pair.2 time|) := by
-      unfold raw localTime axis
-      fun_prop
-    obtain ⟨val, hv⟩ := (isCompact_Icc.image hc).bddAbove
-    exact ⟨val, fun _ ht => hv (mem_image_of_mem _ ht)⟩
-  choose val hv using hh
-  obtain ⟨bound, hb⟩ := (Set.finite_range val).bddAbove
-  exact ⟨max 1 bound, lt_of_lt_of_le zero_lt_one (le_max_left _ _), fun idx row time ht =>
-    ((hv (idx, row) time (abs_le.mp ht)).trans (hb (mem_range_self _))).trans (le_max_right _ _)⟩
+  obtain ⟨bound, hb⟩ := (Set.finite_range fun p : Index × Row =>
+    |2 * block.slope p.2 * place.speed| * cap + |place.raw block p.1 p.2 0|).bddAbove
+  refine ⟨max 1 bound, zero_lt_one.trans_le (le_max_left ..), fun idx row time ht => ?_⟩
+  have h1 : |place.raw block idx row time| ≤
+      |2 * block.slope row * place.speed| * |time| + |place.raw block idx row 0| := by
+    simpa only [show place.raw block idx row time =
+      2 * block.slope row * place.speed * time + place.raw block idx row 0 by
+        simp only [raw, localTime, axis]; ring, abs_mul] using
+      abs_add_le (2 * block.slope row * place.speed * time) (place.raw block idx row 0)
+  nlinarith [ht, abs_nonneg (2 * block.slope row * place.speed),
+    hb (mem_range_self (idx, row)), le_max_right (1 : ℝ) bound]
 
 /-- Row index type for the overlay system: copy rows (`Index × Row`) and flanking coordinate
 barrier rows (`Index × Bool × Coord`). -/
@@ -171,8 +140,7 @@ def height (bound : ℝ) (row : Rows Index Coord Row) (time : ℝ) : ℝ :=
 private theorem affine (bound : ℝ) (row : Rows Index Coord Row) (time : ℝ) :
     (place.height block bound row 1 - place.height block bound row 0) * time +
       place.height block bound row 0 = place.height block bound row time := by
-  rcases row with ⟨idx, src⟩ | ⟨idx, side, coord⟩ <;>
-    simp only [height, raw, localTime, tangent, axis] <;> ring
+  rcases row with ⟨_, _⟩ | ⟨_, _, _⟩ <;> simp only [height, raw, localTime, tangent, axis] <;> ring
 
 variable [Nonempty Index]
 
@@ -195,10 +163,8 @@ def overlay (bound : ℝ) : Blocking Coord (Rows Index Coord Row) where
   individual idx := ⟨.inr (Classical.arbitrary _, false, idx), 1, one_pos, (one_smul _ _).symm⟩
 
 /-- Overlaying a unit-weight blocking system yields a unit-weight blocking system. -/
-theorem unit (hu : block.UnitWeights) (bound : ℝ) : (place.overlay block bound).UnitWeights := by
-  rintro (pair | triple)
-  · exact hu _
-  · rfl
+theorem unit (hu : block.UnitWeights) (bound : ℝ) : (place.overlay block bound).UnitWeights :=
+  Sum.rec (fun _ => hu _) fun _ => rfl
 
 /-- Parabolic vertical shift `8 * bound * place.tangent (place.center idx) time` added to
 copy `idx`. -/
@@ -210,15 +176,21 @@ coordinates. -/
 def decode (bound : ℝ) (idx : Index) (pt : Timed Coord) : Timed Coord :=
   (place.localTime idx pt.1, pt.2 - fun _ => place.shift bound idx pt.1)
 
+/-- Explicit formula for the slack of a copy row `.inl (idx, row)`. -/
+private theorem inl_slack (bound : ℝ) (idx : Index) (row : Row) (pt : Timed Coord) :
+    (place.overlay block bound).slack (.inl (idx, row)) pt =
+      block.coeff row pt.2 - (place.raw block idx row pt.1 + place.shift bound idx pt.1) := by
+  simp only [Blocking.slack, overlay, affine]
+  rfl
+
 /-- Under `UnitWeights`, the slack of copy row `.inl (idx, row)` equals the slack of `row` at
 the decoded point `place.decode bound idx pt`. -/
 private theorem copy_slack (hu : block.UnitWeights) (bound : ℝ) (idx : Index) (row : Row)
     (pt : Timed Coord) :
     (place.overlay block bound).slack (.inl (idx, row)) pt =
       block.slack row (place.decode bound idx pt) := by
-  simp only [Blocking.slack, overlay, affine, decode, map_sub, hu.constant]
-  unfold height raw shift
-  ring
+  rw [inl_slack]
+  simp only [Blocking.slack, decode, map_sub, hu.constant, raw]; ring
 
 /-- Explicit formula for the slack of a flanking barrier row `.inr (idx, side, coord)`. -/
 private theorem blank_slack (bound : ℝ) (idx : Index) (side : Bool) (coord : Coord) (pt
@@ -230,16 +202,6 @@ private theorem blank_slack (bound : ℝ) (idx : Index) (side : Bool) (coord : C
 
 variable {bound cap : ℝ} {pt : Timed Coord} {idx : Index}
 
-/-- Decoding any feasible point of the overlay yields a feasible point of the base system
-`block`. -/
-private theorem decode_feasible (hu : block.UnitWeights)
-    (hp : pt ∈ (place.overlay block bound).system.body) :
-    place.decode bound idx pt ∈ block.system.body := by
-  apply (block.feasible _).mpr
-  intro row
-  rw [← place.copy_slack block hu]
-  exact ((place.overlay block bound).feasible _).mp hp _
-
 /-- At any feasible point with `|pt.1| ≤ cap`, an active copy row for `idx` forces `pt.1` to
 lie in `place.influence idx`. -/
 theorem copy_influence (hu : block.UnitWeights) (hb : 0 < bound)
@@ -248,17 +210,16 @@ theorem copy_influence (hu : block.UnitWeights) (hb : 0 < bound)
     (ha : Sum.inl (idx, row) ∈ (place.overlay block bound).system.active pt) :
     pt.1 ∈ place.influence idx := by
   by_contra hn
-  obtain ⟨side, hs⟩ := place.dominated hn
-  have hh := mul_le_mul_of_nonneg_left hs (by positivity : 0 ≤ 8 * bound)
-  have hl : ∀ coord, 8 * bound * place.tangent (place.gap idx side) pt.1 ≤ pt.2 coord := by
-    intro coord
-    have hv := ((place.overlay block bound).feasible _).mp hp (.inr (idx, side, coord))
-    rwa [blank_slack, sub_nonneg] at hv
-  have he := ((place.overlay block bound).tight _ _).mp ha
-  simp only [Blocking.slack, overlay, affine] at he
-  change block.coeff row pt.2 - (place.raw block idx row pt.1 +
-    8 * bound * place.tangent (place.center idx) pt.1) = 0 at he
-  linarith [hu.lower row hl, (abs_le.mp (hm idx row _ ht)).2]
+  obtain ⟨side, hs⟩ : ∃ side, place.tangent (place.center idx) pt.1 + 1 ≤
+      place.tangent (place.gap idx side) pt.1 :=
+    (le_abs.mp (not_lt.mp (show ¬ |place.axis pt.1 - place.center idx| < 1 from hn))).elim
+      (fun _ => ⟨true, by simp only [tangent, gap, ↓reduceIte]; linarith⟩)
+      (fun _ => ⟨false, by simp only [tangent, gap, Bool.false_eq_true, ↓reduceIte]; linarith⟩)
+  have hl (coord : Coord) : 8 * bound * place.tangent (place.gap idx side) pt.1 ≤ pt.2 coord :=
+    sub_nonneg.mp <| place.blank_slack block bound idx side coord pt ▸
+      ((place.overlay block bound).feasible _).mp hp _
+  have he := place.inl_slack block bound idx row pt ▸ ((place.overlay block bound).tight _ _).mp ha
+  simp only [shift] at he; nlinarith [hu.lower row hl, (abs_le.mp (hm idx row _ ht)).2]
 
 /-- Inside `place.window idx` (with `|pt.1| ≤ cap`), every overlay row not belonging to copy
 `idx` has strictly positive slack whenever `place.decode bound idx pt` is feasible. -/
@@ -267,27 +228,27 @@ private theorem strict_other (hu : block.UnitWeights) (hb : 0 < bound) (hm
     (ht : |pt.1| ≤ cap) (hw : pt.1 ∈ place.window idx)
     (hp : place.decode bound idx pt ∈ block.system.body) (row : Rows Index Coord Row)
     (hn : ∀ src, row ≠ .inl (idx, src)) : 0 < (place.overlay block bound).slack row pt := by
-  have hl : ∀ coord, place.shift bound idx pt.1 - bound ≤ pt.2 coord := by
-    intro coord
+  have hl (coord : Coord) : place.shift bound idx pt.1 - bound ≤ pt.2 coord := by
     obtain ⟨src, he⟩ := hu.individual coord
     have hh := (block.feasible _).mp hp src
-    rw [Blocking.slack, he] at hh
-    change 0 ≤ pt.2 coord - place.shift bound idx pt.1 - place.raw block idx src pt.1 at hh
-    linarith [(abs_le.mp (hm idx src _ ht)).1]
-  have hd : ∀ site, 1 ≤ |place.center idx - site| →
+    simp only [Blocking.slack, he] at hh; linarith [(abs_le.mp (hm idx src _ ht)).1,
+      show 0 ≤ pt.2 coord - place.shift bound idx pt.1 - place.raw block idx src pt.1 from hh]
+  have hd (site : ℝ) (hs : 1 ≤ |place.center idx - site|) :
       8 * bound * place.tangent site pt.1 + 4 * bound ≤ place.shift bound idx pt.1 := by
-    intro site hs
-    unfold shift
-    linarith [mul_le_mul_of_nonneg_left (place.dominates hw hs) (by positivity : 0 ≤ 8 * bound)]
+    have := abs_le.mp (show |place.axis pt.1 - place.center idx| ≤ 1 / 4 from hw)
+    have hdom : place.tangent site pt.1 + 1 / 2 ≤ place.tangent (place.center idx) pt.1 := by
+      rcases le_abs.mp hs with _ | _ <;> simp only [tangent] <;> nlinarith
+    simp only [shift]; nlinarith
   rcases row with ⟨other, src⟩ | ⟨other, side, coord⟩
-  · have he : idx ≠ other := by rintro rfl; exact hn src rfl
-    have hh := hd _ (le_trans (by norm_num) (place.separated he))
-    simp only [Blocking.slack, overlay, affine]
-    change 0 < block.coeff src pt.2 - (place.raw block other src pt.1 +
-      8 * bound * place.tangent (place.center other) pt.1)
-    linarith [hu.lower src hl, (abs_le.mp (hm other src _ ht)).2]
+  · rw [inl_slack, shift]
+    linarith [hd _ (le_trans (by norm_num) (place.separated fun h => hn src (h ▸ rfl))),
+      hu.lower src hl, (abs_le.mp (hm other src _ ht)).2]
   · rw [blank_slack]
-    linarith [hd _ (place.gap_separated idx other side), hl coord]
+    have hsep : 1 ≤ |place.center idx - place.gap other side| := by
+      rcases eq_or_ne idx other with rfl | h
+      · cases side <;> simp [gap]
+      · cases side <;> simp only [gap, Bool.false_eq_true, ↓reduceIte] <;> grind [place.separated h]
+    linarith [hd _ hsep, hl coord]
 
 /-- Inside `place.window idx` (with `|pt.1| ≤ cap`), decoding sends admissible points of the
 overlay system into admissible points of `block`. -/
@@ -296,21 +257,19 @@ theorem decode_admissible [Finite Coord] (hu : block.UnitWeights) (hb : 0 < boun
     {viable : Set Coord → Prop} {limit : ℕ}
     (hp : pt ∈ (place.overlay block bound).admissible viable limit) :
     place.decode bound idx pt ∈ block.admissible viable limit := by
-  have hf := place.decode_feasible block hu (idx := idx) hp.1
-  apply block.admissible_of_tight hp hf
-  ext normal
-  constructor
-  · rintro ⟨src, hs, rfl⟩
-    refine ⟨.inl (idx, src), ?_, rfl⟩
-    rwa [Blocking.tight, copy_slack _ _ hu, ← Blocking.tight]
-  · rintro ⟨row, hr, rfl⟩
-    have hex : ∃ src, row = .inl (idx, src) := by
-      by_contra! hn
-      exact (place.strict_other block hu hb hm ht hw hf row hn).ne'
-        (((place.overlay block bound).tight _ _).mp hr)
-    obtain ⟨src, rfl⟩ := hex
-    refine ⟨src, ?_, rfl⟩
-    rwa [Blocking.tight, copy_slack _ _ hu, ← Blocking.tight] at hr
+  have hf : place.decode bound idx pt ∈ block.system.body := (block.feasible _).mpr fun row =>
+    place.copy_slack block hu bound idx row pt ▸ ((place.overlay block bound).feasible _).mp hp.1 _
+  refine block.admissible_of_tight hp hf (Set.ext fun normal => ⟨fun ⟨src, hs, h⟩ =>
+    ⟨.inl (idx, src), ((place.overlay block bound).tight _ _).mpr <|
+      (place.copy_slack block hu bound idx src pt).trans ((block.tight _ _).mp hs), h⟩, ?_⟩)
+  rintro ⟨row, hr, rfl⟩
+  obtain ⟨src, rfl⟩ : ∃ src, row = .inl (idx, src) := by
+    by_contra! hn
+    exact (place.strict_other block hu hb hm ht hw hf row hn).ne'
+      (((place.overlay block bound).tight _ _).mp hr)
+  exact ⟨src, (block.tight _ _).mpr <|
+    (place.copy_slack block hu bound idx src pt).symm.trans
+      (((place.overlay block bound).tight _ _).mp hr), rfl⟩
 
 end Placement
 end Cslib.Polyhedra.Hirsch

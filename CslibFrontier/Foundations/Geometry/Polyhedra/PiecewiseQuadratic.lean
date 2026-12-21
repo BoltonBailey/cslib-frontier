@@ -52,7 +52,7 @@ piecewise-quadratic (PQ) functions on compact polyhedra in the style of [RourkeS
 public section
 
 open scoped BigOperators
-open Set
+open Set Finset
 open Cslib.ForMathlib.Finsupp (eq_zero_or_single_or_add_single_of_sum_le_two)
 
 namespace Cslib.Polyhedra
@@ -89,10 +89,9 @@ theorem IsQuadraticOn.const (S : Set E) (c : ℝ) : IsQuadraticOn (fun _ => c) S
 theorem IsQuadraticOn.add {f g : E → ℝ} {S : Set E}
     (hf : IsQuadraticOn f S) (hg : IsQuadraticOn g S) :
     IsQuadraticOn (fun x => f x + g x) S :=
-  let ⟨n₁, a₁, b₁, hf'⟩ := hf
-  let ⟨n₂, a₂, b₂, hg'⟩ := hg
-  ⟨n₁ + n₂, Fin.addCases a₁ a₂, Fin.addCases b₁ b₂, fun x hx => by
-    simp [hf' hx, hg' hx, Fin.sum_univ_add]⟩
+  hf.elim fun n₁ ⟨a₁, b₁, h₁⟩ => hg.elim fun n₂ ⟨a₂, b₂, h₂⟩ =>
+    ⟨n₁ + n₂, Fin.addCases a₁ a₂, Fin.addCases b₁ b₂, fun _ hx => by
+      simp [h₁ hx, h₂ hx, Fin.sum_univ_add]⟩
 
 theorem IsQuadraticOn.neg {f : E → ℝ} {S : Set E} (hf : IsQuadraticOn f S) :
     IsQuadraticOn (fun x => -f x) S :=
@@ -105,32 +104,24 @@ theorem IsQuadraticOn.sub {f g : E → ℝ} {S : Set E}
 
 theorem IsQuadraticOn.smul (c : ℝ) {f : E → ℝ} {S : Set E} (hf : IsQuadraticOn f S) :
     IsQuadraticOn (fun x => c * f x) S :=
-  let ⟨n, a, b, hf'⟩ := hf
-  ⟨n, fun i => c • a i, b, fun x hx => by simp [hf' hx, mul_assoc, Finset.mul_sum]⟩
+  match hf with | ⟨n, a, b, h⟩ => ⟨n, c • a, b, fun _ hx => by simp [h hx, mul_assoc, mul_sum]⟩
 
 theorem IsQuadraticOn.sum {ι : Type*} (s : Finset ι) {f : ι → E → ℝ} {S : Set E}
     (hf : ∀ i ∈ s, IsQuadraticOn (f i) S) :
-    IsQuadraticOn (fun x => ∑ i ∈ s, f i x) S := by
-  classical
-  induction s using Finset.induction with
-  | empty =>
-    exact (IsQuadraticOn.const S 0).congr fun _ _ => Finset.sum_empty
-  | @insert a s ha ih =>
-    exact ((hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))).congr fun _ _ => Finset.sum_insert ha
+    IsQuadraticOn (fun x => ∑ i ∈ s, f i x) S :=
+  (sum_induction f (IsQuadraticOn · S) (fun _ _ => .add) (.const S 0) hf).congr
+    fun _ _ => (Finset.sum_apply _ _ _).symm
 
 theorem IsQuadraticOn.mul_of_isAffineOn {f g : E → ℝ} {S : Set E}
     (hf : IsAffineOn f S) (hg : IsAffineOn g S) :
     IsQuadraticOn (fun x => f x * g x) S :=
-  let ⟨af, haf⟩ := hf
-  let ⟨ag, hag⟩ := hg
-  ⟨1, fun _ => af, fun _ => ag, fun x hx => by simp [haf hx, hag hx]⟩
+  hf.elim fun a ha => hg.elim fun b hb =>
+    ⟨1, fun _ => a, fun _ => b, fun _ hx => by simp [ha hx, hb hx]⟩
 
 theorem IsQuadraticOn.comp_affineMap {g : F → ℝ} {T : Set F}
     (hg : IsQuadraticOn g T) (a : E →ᵃ[ℝ] F) {S : Set E} (hmaps : MapsTo a S T) :
     IsQuadraticOn (g ∘ a) S :=
-  let ⟨n, u, v, hu⟩ := hg
-  ⟨n, fun i => (u i).comp a, fun i => (v i).comp a, fun _ hx => hu (hmaps hx)⟩
+  match hg with | ⟨n, u, v, h⟩ => ⟨n, (u · |>.comp a), (v · |>.comp a), fun _ hx => h (hmaps hx)⟩
 
 end BasicQuadratic
 
@@ -139,28 +130,18 @@ section PolynomialAndQuadraticMap
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 theorem IsQuadraticOn.continuousOn [FiniteDimensional ℝ E] {f : E → ℝ} {S : Set E}
-    (hf : IsQuadraticOn f S) : ContinuousOn f S := by
-  obtain ⟨n, a, b, h⟩ := hf
-  exact (continuousOn_finsetSum Finset.univ fun i _ =>
+    (hf : IsQuadraticOn f S) : ContinuousOn f S :=
+  hf.elim fun _ ⟨a, b, h⟩ => (continuousOn_finsetSum _ fun i _ =>
     ((a i).continuous_of_finiteDimensional.mul
       (b i).continuous_of_finiteDimensional).continuousOn).congr h
 
 private lemma isQuadraticOn_of_quadraticMap [FiniteDimensional ℝ E]
     (Q : QuadraticMap ℝ E ℝ) (S : Set E) : IsQuadraticOn Q S := by
-  obtain ⟨B, hB⟩ := Q.exists_companion
-  have hQB (x : E) : Q x = (1 / 2 : ℝ) * B x x := by
-    have h := hB x x
-    rw [← two_smul ℝ x, Q.map_smul, smul_eq_mul] at h
-    linarith
+  let : Invertible (2 : ℝ) := invertibleOfNonzero two_ne_zero
   let b := Module.finBasis ℝ E
-  refine (IsQuadraticOn.sum Finset.univ fun i _ => IsQuadraticOn.sum Finset.univ fun j _ =>
-    IsQuadraticOn.mul_of_isAffineOn
-      (IsAffineOn.affineMap (((1 / 2 : ℝ) * B (b j) (b i)) • (b.coord i).toAffineMap) S)
-      (IsAffineOn.affineMap (b.coord j).toAffineMap S)).congr fun x _ => ?_
-  rw [hQB x]
-  conv_lhs => rw [← b.sum_repr x]
-  sum_ring [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
-    FunLike.coe_smul, LinearMap.coe_toAffineMap, Module.Basis.coord_apply, Pi.smul_apply]
+  refine ⟨_, fun i => (b.coord i).toAffineMap, fun i => (Q.associated (b i)).toAffineMap,
+    fun x _ => by simpa [-Module.Basis.sum_repr, Q.associated_eq_self_apply ℝ] using
+      (congrArg (Q.associated · x) (b.sum_repr x)).symm⟩
 
 /-- On a finite-dimensional real normed space, `IsQuadraticOn f S` holds if and only if `f` agrees
 on `S` with the sum of a `QuadraticMap` and an `AffineMap`. -/
@@ -168,41 +149,25 @@ theorem isQuadraticOn_iff_quadraticMap_add_affineMap [FiniteDimensional ℝ E]
     {f : E → ℝ} {S : Set E} :
     IsQuadraticOn f S ↔
       ∃ (Q : QuadraticMap ℝ E ℝ) (L : E →ᵃ[ℝ] ℝ), Set.EqOn f (fun x => Q x + L x) S := by
-  constructor
-  · rintro ⟨n, a, b, hf⟩
-    let B : LinearMap.BilinMap ℝ E ℝ :=
-      LinearMap.mk₂ ℝ (fun x y => ∑ i : Fin n, (a i).linear x * (b i).linear y)
-        (fun _ _ _ => by simp only [map_add, add_mul, Finset.sum_add_distrib])
-        (fun _ _ _ => by simp only [map_smul, smul_eq_mul, Finset.mul_sum, mul_assoc])
-        (fun _ _ _ => by simp only [map_add, mul_add, Finset.sum_add_distrib])
-        (fun _ _ _ => by sum_ring [map_smul, smul_eq_mul])
-    let Llin : E →ₗ[ℝ] ℝ :=
-      ∑ i : Fin n, (b i 0 • (a i).linear + a i 0 • (b i).linear)
-    let L : E →ᵃ[ℝ] ℝ := Llin.toAffineMap + AffineMap.const ℝ E (∑ i : Fin n, a i 0 * b i 0)
-    refine ⟨B.toQuadraticMap, L, fun x hx => ?_⟩
-    rw [hf hx]
-    have ha (i : Fin n) := congrFun (AffineMap.decomp (a i)) x
-    have hb (i : Fin n) := congrFun (AffineMap.decomp (b i)) x
-    sum_ring [LinearMap.BilinMap.toQuadraticMap_apply, LinearMap.mk₂_apply, FunLike.coe_add,
-      Pi.add_apply, LinearMap.coe_toAffineMap, LinearMap.sum_apply, LinearMap.add_apply,
-      LinearMap.smul_apply, smul_eq_mul, AffineMap.const_apply, B, L, Llin, ha, hb]
-  · rintro ⟨Q, L, hQL⟩
-    exact ((isQuadraticOn_of_quadraticMap Q S).add (IsQuadraticOn.affineMap L S)).congr hQL
+  refine ⟨fun ⟨n, a, b, hf⟩ => ?_, fun ⟨Q, L, hQL⟩ =>
+    ((isQuadraticOn_of_quadraticMap Q S).add (.affineMap L S)).congr hQL⟩
+  refine ⟨∑ i, QuadraticMap.linMulLin (a i).linear (b i).linear,
+    (∑ i, (b i 0 • (a i).linear + a i 0 • (b i).linear)).toAffineMap +
+      AffineMap.const ℝ E (∑ i, a i 0 * b i 0), fun x hx => ?_⟩
+  sum_ring [hf hx, FunLike.coe_sum, Finset.sum_apply, QuadraticMap.linMulLin_apply, FunLike.coe_add,
+    Pi.add_apply, LinearMap.coe_toAffineMap, LinearMap.sum_apply, LinearMap.add_apply,
+    LinearMap.smul_apply, smul_eq_mul, AffineMap.const_apply,
+    fun i => congrFun (a i).decomp x, fun i => congrFun (b i).decomp x]
 
 private lemma affineMap_eq_mvPolynomial_basis {ι : Type*} [Finite ι]
     (e : Module.Basis ι ℝ E) (a : E →ᵃ[ℝ] ℝ) :
     ∃ p : MvPolynomial ι ℝ, p.totalDegree ≤ 1 ∧
       ∀ x, MvPolynomial.eval (e.equivFun x) p = a x := by
-  classical
-  let := Fintype.ofFinite ι
-  let p : MvPolynomial ι ℝ :=
-    (∑ i : ι, MvPolynomial.C (a.linear (e i)) * MvPolynomial.X i) + MvPolynomial.C (a 0)
-  refine ⟨p, ?_, fun x => ?_⟩
-  · total_degree
-  · simp only [p, map_add, map_sum, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
-      Module.Basis.equivFun_apply]
-    conv_rhs => rw [congrFun (AffineMap.decomp a) x, ← e.sum_repr x]
-    simp only [Pi.add_apply, map_sum, map_smul, smul_eq_mul, mul_comm]
+  have := Fintype.ofFinite ι
+  refine ⟨(∑ i, MvPolynomial.C (a.linear (e i)) * MvPolynomial.X i) + MvPolynomial.C (a 0),
+    by total_degree, fun x => ?_⟩
+  conv_rhs => rw [congrFun (AffineMap.decomp a) x, ← e.sum_repr x]
+  simp [-Module.Basis.sum_repr, mul_comm]
 
 /-- On a finite-dimensional real normed space equipped with a finite basis `e`, `f` is quadratic on
 `S` if and only if it agrees on `S` with a multivariate polynomial of `totalDegree ≤ 2` in the
@@ -211,34 +176,19 @@ theorem isQuadraticOn_iff_mvPolynomial_basis {ι : Type*} [Finite ι]
     (e : Module.Basis ι ℝ E) {f : E → ℝ} {S : Set E} :
     IsQuadraticOn f S ↔ ∃ p : MvPolynomial ι ℝ, p.totalDegree ≤ 2 ∧
       Set.EqOn f (fun x => MvPolynomial.eval (e.equivFun x) p) S := by
-  classical
-  let := Fintype.ofFinite ι
-  constructor
-  · rintro ⟨n, a, b, hf⟩
-    choose pa hpa hpa_eq using fun i => affineMap_eq_mvPolynomial_basis e (a i)
+  refine ⟨fun ⟨n, a, b, hf⟩ => ?_, fun ⟨p, hp, hpf⟩ => ?_⟩
+  · choose pa hpa hpa_eq using fun i => affineMap_eq_mvPolynomial_basis e (a i)
     choose pb hpb hpb_eq using fun i => affineMap_eq_mvPolynomial_basis e (b i)
-    refine ⟨∑ i : Fin n, pa i * pb i, ?_, fun x hx => ?_⟩
-    · total_degree
-    · simp only [hf hx, map_sum, map_mul, hpa_eq, hpb_eq]
-  · rintro ⟨p, hp, hpf⟩
-    refine IsQuadraticOn.congr (IsQuadraticOn.sum p.support
-      (f := fun m x => MvPolynomial.eval (e.equivFun x) (MvPolynomial.monomial m (p.coeff m)))
-      fun m hm => ?_) ?_
-    · have hmdeg : m.sum (fun _ k => k) ≤ 2 :=
-        (Finset.le_sup (f := fun s : ι →₀ ℕ => s.sum fun _ k => k) hm).trans hp
-      rcases eq_zero_or_single_or_add_single_of_sum_le_two hmdeg with
-        rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
-      · exact (IsQuadraticOn.const S (p.coeff 0)).congr fun x _ => by simp
-      · exact (IsQuadraticOn.affineMap
-          (p.coeff (Finsupp.single i 1) • (e.coord i).toAffineMap) S).congr fun x _ => by
-            simp [MvPolynomial.eval_monomial]
-      · exact (IsQuadraticOn.mul_of_isAffineOn
-          (IsAffineOn.affineMap
-            (p.coeff (Finsupp.single i 1 + Finsupp.single j 1) • (e.coord i).toAffineMap) S)
-          (IsAffineOn.affineMap (e.coord j).toAffineMap S)).congr fun x _ => by
-            simp [MvPolynomial.eval_monomial, Finsupp.prod_add_index', pow_add, mul_assoc]
-    · exact fun x hx => (hpf hx).trans <| by
-        simpa only [map_sum] using congrArg (MvPolynomial.eval (e.equivFun x)) p.as_sum
+    exact ⟨∑ i : Fin n, pa i * pb i, by total_degree,
+      fun _ hx => by simp only [hf hx, map_sum, map_mul, hpa_eq, hpb_eq]⟩
+  · refine (IsQuadraticOn.sum p.support (f := fun m x => p.coeff m * m.prod (e.equivFun x · ^ ·))
+      fun m hm => .smul (p.coeff m) ?_).congr hpf
+    rcases eq_zero_or_single_or_add_single_of_sum_le_two ((Finset.le_sup hm).trans hp) with
+      rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
+    · exact (IsQuadraticOn.const S 1).congr fun _ _ => by simp
+    · exact (IsQuadraticOn.affineMap (e.coord i).toAffineMap S).congr fun _ _ => by simp
+    · exact ⟨1, fun _ => (e.coord i).toAffineMap, fun _ => (e.coord j).toAffineMap,
+        fun _ _ => by simp [Finsupp.prod_add_index', pow_add]⟩
 
 /-- Variant of `isQuadraticOn_iff_mvPolynomial_basis` using `Module.finBasis ℝ E`. -/
 theorem isQuadraticOn_iff_mvPolynomial [FiniteDimensional ℝ E] {f : E → ℝ} {S : Set E} :
@@ -289,8 +239,7 @@ section FiniteDimPQ
 variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
 
 theorem IsPQOn.isPolyhedron {P : Set E} {f : E → ℝ} (hf : IsPQOn P f) : IsPolyhedron P :=
-  let ⟨C, hC, _⟩ := hf
-  isPolyhedron_iff_exists_polytopalComplex.2 ⟨C, hC⟩
+  hf.elim fun C ⟨hC, _⟩ => isPolyhedron_iff_exists_polytopalComplex.2 ⟨C, hC⟩
 
 theorem isPQOn_iff_simplicialComplex {P : Set E} {f : E → ℝ} :
     IsPQOn P f ↔ ∃ K : Geometry.SimplicialComplex ℝ E, K.faces.Finite ∧ K.space = P ∧
@@ -324,8 +273,7 @@ open Classical in
 theorem IsPQOn.piecewise_union {P Q : Set E} {f g : E → ℝ} (hf : IsPQOn P f) (hg : IsPQOn Q g)
     (hagree : ∀ x ∈ P ∩ Q, f x = g x) :
     IsPQOn (P ∪ Q) (fun x => if x ∈ P then f x else g x) :=
-  isPiecewiseOn_piecewise_union (fun hsub hq => hq.mono hsub)
-    (fun heq hq => hq.congr heq) hf hg hagree
+  isPiecewiseOn_piecewise_union (fun h => (·.mono h)) (fun h => (·.congr h)) hf hg hagree
 
 theorem IsPQOn.restrict {P Q : Set E} {f : E → ℝ} (hf : IsPQOn P f)
     (hQ : IsPolyhedron Q) (hQP : Q ⊆ P) : IsPQOn Q f :=
@@ -335,13 +283,11 @@ theorem IsPQOn.exists_common_complex {P : Set E} {f g : E → ℝ}
     (hf : IsPQOn P f) (hg : IsPQOn P g) :
     ∃ C : PolytopalComplex E, C.space = P ∧
       (∀ Q ∈ C.cells, IsQuadraticOn f Q) ∧ (∀ Q ∈ C.cells, IsQuadraticOn g Q) :=
-  isPiecewiseOn_exists_common_complex (fun hsub hu => hu.mono hsub)
-    (fun hsub hv => hv.mono hsub) hf hg
+  isPiecewiseOn_exists_common_complex (fun h => (·.mono h)) (fun h => (·.mono h)) hf hg
 
 theorem IsPQOn.add {P : Set E} {f g : E → ℝ} (hf : IsPQOn P f) (hg : IsPQOn P g) :
     IsPQOn P (fun x => f x + g x) :=
-  (hf.exists_common_complex hg).imp fun _ ⟨hC, hqf, hqg⟩ =>
-    ⟨hC, fun Q hQ => (hqf Q hQ).add (hqg Q hQ)⟩
+  (hf.exists_common_complex hg).imp fun _ ⟨h, a, b⟩ => ⟨h, fun _ hQ => (a _ hQ).add (b _ hQ)⟩
 
 theorem IsPQOn.sub {P : Set E} {f g : E → ℝ} (hf : IsPQOn P f) (hg : IsPQOn P g) :
     IsPQOn P (fun x => f x - g x) :=
@@ -349,13 +295,9 @@ theorem IsPQOn.sub {P : Set E} {f g : E → ℝ} (hf : IsPQOn P f) (hg : IsPQOn 
 
 theorem IsPQOn.sum {ι : Type*} (s : Finset ι) {P : Set E} (hP : IsPolyhedron P)
     {f : ι → E → ℝ} (hf : ∀ i ∈ s, IsPQOn P (f i)) :
-    IsPQOn P (fun x => ∑ i ∈ s, f i x) := by
-  classical
-  induction s using Finset.induction with
-  | empty => exact (IsPQOn.const hP 0).congr fun _ _ => Finset.sum_empty
-  | @insert a s ha ih =>
-    exact ((hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))).congr fun _ _ => Finset.sum_insert ha
+    IsPQOn P (fun x => ∑ i ∈ s, f i x) :=
+  (sum_induction f (IsPQOn P) (fun _ _ => .add) (.const hP 0) hf).congr
+    fun _ _ => (Finset.sum_apply _ _ _).symm
 
 /-- The pointwise product of two real-valued PL functions on `P` is PQ on `P` (cited in issue #4325
 notes as `STOC 1056 Lemma 3.1`, unverified against the primary manuscript). -/
@@ -374,13 +316,11 @@ theorem IsPQOn.sum_mul_of_isPLOn {ι : Type*} (s : Finset ι) {P : Set E} (hP : 
 theorem IsPQOn.comp_isPLOn [NormedAddCommGroup F] [NormedSpace ℝ F] [FiniteDimensional ℝ F]
     {P : Set E} {T : Set F} {f : E → F} {g : F → ℝ}
     (hf : IsPLOn P f) (hg : IsPQOn T g) (hmaps : MapsTo f P T) :
-    IsPQOn P (g ∘ f) := by
-  rcases hg with ⟨CT, hCT, hq_g⟩
-  obtain ⟨D, hDsp, hDcell⟩ := hf.exists_preimage_complex CT
-  refine ⟨D, hDsp.trans (hCT ▸ Set.inter_eq_left.2 hmaps), fun S hS => ?_⟩
-  obtain ⟨⟨a, ha⟩, R, hR, hsubR⟩ := hDcell S hS
-  exact ((hq_g R hR).comp_affineMap a fun x hx => hsubR ⟨x, hx, ha hx⟩).congr
-    fun x hx => by simp only [Function.comp_apply, ha hx]
+    IsPQOn P (g ∘ f) :=
+  hg.elim fun CT ⟨hCT, hq⟩ => (hf.exists_preimage_complex CT).imp fun _ ⟨hDsp, hDcell⟩ =>
+    ⟨hDsp.trans (hCT ▸ inter_eq_left.2 hmaps), fun S hS =>
+      let ⟨⟨a, ha⟩, R, hR, hsub⟩ := hDcell S hS
+      ((hq R hR).comp_affineMap a fun _ hx => hsub ⟨_, hx, ha hx⟩).congr ha.comp_left⟩
 
 /-- Every PQ function admits a finite triangulation on each simplex of which it agrees with an
 `MvPolynomial` of `totalDegree ≤ 2` in the coordinates of a given basis `e`. -/
@@ -391,7 +331,6 @@ theorem IsPQOn.exists_triangulation_mvPolynomial_basis {ι : Type*} [Finite ι]
         ∀ s ∈ K.faces, (p s).totalDegree ≤ 2 ∧
           Set.EqOn f (fun x => MvPolynomial.eval (e.equivFun x) (p s))
             (convexHull ℝ (s : Set E)) := by
-  classical
   obtain ⟨K, hfin, hsp, hquad⟩ := isPQOn_iff_simplicialComplex.1 hf
   choose! p hp heq using fun s hs => (isQuadraticOn_iff_mvPolynomial_basis e).1 (hquad s hs)
   exact ⟨K, hfin, hsp, p, fun s hs => ⟨hp s hs, heq s hs⟩⟩
@@ -406,6 +345,17 @@ theorem IsPQOn.exists_triangulation_mvPolynomial_pi {d : ℕ} {P : Set (Fin d �
             (convexHull ℝ (s : Set (Fin d → ℝ))) :=
   hf.exists_triangulation_mvPolynomial_basis (Pi.basisFun ℝ (Fin d))
 
+private lemma IsPQOn.exists_cell_list {β : Type*} [Nonempty β] {P : Set E} {f : E → ℝ}
+    (hf : IsPQOn P f) {R : Set E → β → Prop} (hR : ∀ S, IsQuadraticOn f S → ∃ d, R S d) :
+    ∃ L : List (Set E × β), (∀ p ∈ L, IsPolytope p.1 ∧ R p.1 p.2) ∧
+      (⋃ S ∈ L.map Prod.fst, S) = P := by
+  classical
+  obtain ⟨K, hfin, rfl, hq⟩ := isPQOn_iff_simplicialComplex.1 hf
+  choose! d hd using fun s hs => hR _ (hq s hs)
+  exact ⟨hfin.toFinset.toList.map fun s : Finset E => (convexHull ℝ (s : Set E), d s), fun _ h =>
+    (List.mem_map.1 h).elim fun s ⟨hs, h⟩ => h ▸ ⟨isPolytope_convexHull s.finite_toSet,
+      hd s (by simpa using hs)⟩, Set.ext fun _ => by simp [Geometry.SimplicialComplex.space]⟩
+
 /-- Every PQ function on `P` can be presented as a finite list of convex polytope cells covering
 `P` together with a multivariate polynomial of `totalDegree ≤ 2` (in coordinates of basis `e`)
 matching `f` on each cell. -/
@@ -414,14 +364,9 @@ theorem IsPQOn.exists_cell_list_mvPolynomial_basis {ι : Type*} [Finite ι]
     ∃ L : List (Set E × MvPolynomial ι ℝ),
       (∀ S p, (S, p) ∈ L → IsPolytope S ∧ p.totalDegree ≤ 2 ∧
         Set.EqOn f (fun x => MvPolynomial.eval (e.equivFun x) p) S) ∧
-      (⋃ S ∈ L.map Prod.fst, S) = P := by
-  classical
-  obtain ⟨K, hfin, hsp, p, hp⟩ := hf.exists_triangulation_mvPolynomial_basis e
-  refine ⟨hfin.toFinset.toList.map (fun s : Finset E => (convexHull ℝ (s : Set E), p s)), ?_, ?_⟩
-  · rintro _ _ hSq
-    rcases List.mem_map.1 hSq with ⟨s, hs, ⟨⟩⟩
-    exact ⟨isPolytope_convexHull s.finite_toSet, hp s (by simpa using hs)⟩
-  · exact Set.ext fun _ => by simp [← hsp, Geometry.SimplicialComplex.space]
+      (⋃ S ∈ L.map Prod.fst, S) = P :=
+  (hf.exists_cell_list fun _ h => (isQuadraticOn_iff_mvPolynomial_basis e).1 h).imp
+    fun _ ⟨h1, h2⟩ => ⟨fun _ _ => h1 _, h2⟩
 
 /-- Specialization of `IsPQOn.exists_cell_list_mvPolynomial_basis` to `Module.finBasis ℝ E`. -/
 theorem IsPQOn.exists_cell_list_mvPolynomial {P : Set E} {f : E → ℝ} (hf : IsPQOn P f) :
@@ -447,15 +392,11 @@ cell. -/
 theorem IsPQOn.exists_cell_list_quadraticMap {P : Set E} {f : E → ℝ} (hf : IsPQOn P f) :
     ∃ L : List (Set E × QuadraticMap ℝ E ℝ × (E →ᵃ[ℝ] ℝ)),
       (∀ S Q L', (S, Q, L') ∈ L → IsPolytope S ∧ Set.EqOn f (fun x => Q x + L' x) S) ∧
-      (⋃ S ∈ L.map Prod.fst, S) = P := by
-  classical
-  rcases hf with ⟨C, hC, hquad⟩
-  choose! Q L hQL using fun S hS => isQuadraticOn_iff_quadraticMap_add_affineMap.1 (hquad S hS)
-  refine ⟨C.finite_cells.toFinset.toList.map (fun S : Set E => (S, Q S, L S)), ?_, ?_⟩
-  · rintro _ _ _ hmem
-    obtain ⟨S₀, hS₀, rfl, rfl, rfl⟩ := List.mem_map.1 hmem
-    exact ⟨C.isPolytope_of_mem (by simpa using hS₀), hQL _ (by simpa using hS₀)⟩
-  · exact Set.ext fun _ => by simp [← hC, PolytopalComplex.mem_space_iff]
+      (⋃ S ∈ L.map Prod.fst, S) = P :=
+  (hf.exists_cell_list (R := fun S (p : QuadraticMap ℝ E ℝ × (E →ᵃ[ℝ] ℝ)) =>
+    Set.EqOn f (fun x => p.1 x + p.2 x) S) fun _ h =>
+    (isQuadraticOn_iff_quadraticMap_add_affineMap.1 h).elim fun Q ⟨L, hQL⟩ => ⟨(Q, L), hQL⟩).imp
+    fun _ ⟨h1, h2⟩ => ⟨fun _ _ _ => h1 _, h2⟩
 
 end FiniteDimPQ
 

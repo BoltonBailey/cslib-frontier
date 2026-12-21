@@ -69,15 +69,6 @@ theorem shore_inj {d e : Bool} {i : I} (h : w.Shore d i) (h' : w.Shore e i) : d 
   cases d <;> cases e <;> simp_all [Shore]
 
 open Classical in
-/-- A `d`-step that leaves its current site lands on the `(!d)`-shore of the adjacent site. -/
-private theorem shore_cross {i : I} {d : Bool} (hi : w.live i) (h : w.place
-    (w.step i d) ≠ w.place i) :
-    w.Shore (!d) (w.step i d) := by
-  have := w.east i hi
-  have := w.west i hi
-  cases d <;> simp [place, Shore] at * <;> omega
-
-open Classical in
 /-- Inductive relation `w.Ray area d i j`: `j` is reachable from `i` by taking zero or more
 live `d`-steps `w.step · d` while staying inside `area`. -/
 inductive Ray (area : Set ℕ) (d : Bool) : I → I → Prop
@@ -89,19 +80,15 @@ variable {w} {area : Set ℕ} {d : Bool} {i j k g : I}
 
 open Classical in
 /-- Transitivity of directed rays inside `area`. -/
-private theorem Ray.join (h : w.Ray area d i j) (h' : w.Ray area d j k) : w.Ray area d i k := by
-  induction h with
-  | self => exact h'
-  | go hi hl ht ih => exact .go hi hl (ih h')
+private theorem Ray.join (h : w.Ray area d i j) (h' : w.Ray area d j k) : w.Ray area d i k :=
+  h.rec (motive := fun i j _ => w.Ray area d j k → w.Ray area d i k)
+    id (fun hi hl _ ih h' => .go hi hl (ih h')) h'
 
 open Classical in
 /-- Following a `d`-ray weakly increases the directed layer coordinate `w.loc d`. -/
-theorem Ray.forward (h : w.Ray area d i j) : w.loc d i ≤ w.loc d j := by
-  induction h with
-  | self => rfl
-  | go hi hl ht ih =>
-    rw [w.loc_step d hl] at ih
-    omega
+theorem Ray.forward (h : w.Ray area d i j) : w.loc d i ≤ w.loc d j :=
+  h.rec (motive := fun i j _ => w.loc d i ≤ w.loc d j)
+    le_rfl fun _ hl _ ih => Nat.le_of_succ_le ((w.loc_step d hl).symm.trans_le ih)
 
 open Classical in
 /-- Two vertices `j` and `k` on the same `d`-ray from `i` with `w.loc d j ≤ w.loc d k` are
@@ -110,38 +97,9 @@ theorem Ray.ordered (h : w.Ray area d i j) (h' : w.Ray area d i k)
     (hle : w.loc d j ≤ w.loc d k) : w.Ray area d j k := by
   induction h with
   | self => exact h'
-  | go hi hl ht ih =>
-    cases h' with
-    | self =>
-      have := ht.forward
-      rw [w.loc_step d hl] at this
-      omega
+  | go _ hl ht ih => cases h' with
+    | self => exact absurd ((w.loc_step d hl).symm.trans_le ht.forward) (Nat.not_lt.mpr hle)
     | go _ _ ht' => exact ih ht' hle
-
-open Classical in
-/-- A `d`-ray between two vertices of equal directed layer coordinate `w.loc d` must be trivial. -/
-private theorem Ray.eq_of_loc (h : w.Ray area d i j) (he : w.loc d i = w.loc d j) : i = j := by
-  cases h with
-  | self => rfl
-  | go hi hl ht =>
-    have := ht.forward
-    rw [w.loc_step d hl] at this
-    omega
-
-open Classical in
-/-- From any vertex in `area`, the `d`-ray reaches a terminating vertex satisfying
-`Round.Ends w area d`. -/
-private theorem Ray.reach (w : Board I n) (area : Set ℕ) (d : Bool) : ∀ i, w.place i ∈ area →
-    ∃ j, w.Ray area d i j ∧ Round.Ends w area d j := by
-  apply w.induct
-  intro i ih hi
-  by_cases hl : w.live i
-  swap
-  · exact ⟨i,.self,.inl ⟨hi, hl⟩⟩
-  by_cases hj : w.place (w.step i d) ∈ area
-  · obtain ⟨j, ht, he⟩ := ih hl d hj
-    exact ⟨j,.go hi hl ht, he⟩
-  · exact ⟨_,.go hi hl .self,.inr ⟨hj, w.shore_cross hl (fun he => hj (he.symm ▸ hi))⟩⟩
 
 namespace Round
 
@@ -161,52 +119,46 @@ the `d`-ray from `i`, and has strictly larger `w.loc d` than `i`. -/
 theorem On.info (h : r.On area d i g) : w.Shore d g ∧ w.place g ∈ area ∧
     w.Ray area d i g ∧ w.loc d i < w.loc d g := by
   obtain ⟨u, hr, hu, hm, rfl⟩ := h
-  obtain ⟨hm, hl⟩ := r.middle _ _ hm
-  obtain ⟨hg, he⟩ := w.middle_step hm hl d
-  exact ⟨hg, he.symm ▸ hu, hr.join (.go hu hl .self), by
-    rw [w.loc_step d hl]; exact Nat.lt_succ_of_le hr.forward⟩
+  have ⟨hm', hl⟩ := r.middle _ _ hm
+  exact ⟨(w.middle_step hm' hl d).1, (w.middle_step hm' hl d).2.symm ▸ hu,
+    hr.join (.go hu hl .self), (w.loc_step d hl).symm ▸ Nat.lt_succ_of_le hr.forward⟩
 
 open Classical in
 /-- If `i` lies on the `d`-shore and `g` is on the `d`-ray from `i`, then
 `w.num d i < w.num d g`. -/
 theorem On.strict (h : r.On area d i g) (hi : w.Shore d i) : w.num d i < w.num d g := by
-  have := h.info.2.2.2
-  have := (w.shore_loc d i).mp hi
-  unfold num
-  omega
+  have ⟨_, _⟩ : _ ∧ _ := ⟨h.info.2.2.2, (w.shore_loc d i).mp hi⟩
+  simp only [num]; omega
 
 open Classical in
 /-- Prepending a `d`-ray from `i` to `j` preserves `r.On area d`. -/
-theorem On.extend (h : r.On area d j g) (hr : w.Ray area d i j) : r.On area d i g := by
-  obtain ⟨u, h, hu, hm, he⟩ := h
-  exact ⟨u, hr.join h, hu, hm, he⟩
+theorem On.extend (h : r.On area d j g) (hr : w.Ray area d i j) : r.On area d i g :=
+  h.imp fun _ ⟨h, hu, hm, he⟩ => ⟨hr.join h, hu, hm, he⟩
 
 open Classical in
 /-- If `g` lies on the `d`-ray from `i` and `j` is an earlier vertex on that ray with
 `w.num d j < w.num d g`, then `g` also lies on the `d`-ray from `j`. -/
 theorem On.later (h : r.On area d i g) (hr : w.Ray area d i j) (hj : w.num d j < w.num d g) :
-    r.On area d j g := by
-  obtain ⟨u, h, hu, hm, rfl⟩ := h
-  refine ⟨u, hr.ordered h ?_, hu, hm, rfl⟩
-  have := w.loc_step d (r.middle _ _ hm).2
-  unfold num at hj
-  omega
+    r.On area d j g :=
+  h.imp fun _ ⟨h, hu, hm, he⟩ => ⟨hr.ordered h (by
+    have := he ▸ w.loc_step d (r.middle _ _ hm).2
+    simp only [num] at hj; omega), hu, hm, he⟩
 
 open Classical in
 /-- At most one key at a given site can lie on the `d`-ray from `i`. -/
 theorem On.unique (h : r.On area d i j) (h' : r.On area d i k) (he : w.place j = w.place k) : j =
     k := by
-  have he' := (w.same d j k).mpr he
-  have := (w.shore_loc d j).mp h.info.1
-  have := (w.shore_loc d k).mp h'.info.1
-  have hh : w.loc d j = w.loc d k := by unfold num at he'; omega
-  exact (h.info.2.2.1.ordered h'.info.2.2.1 hh.le).eq_of_loc hh
+  have ⟨h1, _, _⟩ : _ ∧ _ ∧ _ :=
+    ⟨(w.same d j k).mpr he, (w.shore_loc d j).mp h.info.1, (w.shore_loc d k).mp h'.info.1⟩
+  have hh : w.loc d j = w.loc d k := by simp only [num] at h1; omega
+  match h.info.2.2.1.ordered h'.info.2.2.1 hh.le with
+  | .self => rfl
+  | .go _ hl ht => exact absurd ((w.loc_step d hl).symm.trans_le ht.forward) (Nat.not_lt.mpr hh.ge)
 
 open Classical in
 /-- Every key on a ray of a finer round `q` is also on the corresponding ray of `r`. -/
-theorem Finer.on {q : w.Round} (h : q.Finer r) (hg : q.On area d i g) : r.On area d i g := by
-  obtain ⟨u, hr, hu, hm, he⟩ := hg
-  exact ⟨u, hr, hu, h.marks _ _ hm, he⟩
+theorem Finer.on {q : w.Round} (h : q.Finer r) (hg : q.On area d i g) : r.On area d i g :=
+  hg.imp fun _ ⟨hr, hu, hm, he⟩ => ⟨hr, hu, h.marks _ _ hm, he⟩
 
 open Classical in
 /-- Traces any `d`-ray from `i` to `j` as a `Round.Trip` whose budget satisfies
@@ -216,34 +168,35 @@ theorem trace (r : w.Round) (h : w.Ray area d i j) :
     ∃ path b, r.Trip area i j b path ∧ b + w.ahead d j = w.ahead d i ∧
       ∀ g ∈ path, r.On area d i g ∧ w.loc d g ≤ w.loc d j := by
   induction h with
-  | self => exact ⟨[], 0,.nil, zero_add _, by simp⟩
-  | go hi hl ht ih =>
-    obtain ⟨l, b, hb, he, hg⟩ := ih
-    refine ⟨_, _,.go hi (r.basic hl d) le_rfl hb, by rw [add_assoc, he, w.ahead_step d hl], ?_⟩
-    intro g hm
-    rcases List.mem_append.mp hm with hh | hh
-    · obtain ⟨hc, rfl⟩ := r.charge_mem.mp hh
-      exact ⟨⟨_,.self, hi, hc, rfl⟩, ht.forward⟩
-    · exact ⟨(hg _ hh).1.extend (.go hi hl .self), (hg _ hh).2⟩
+  | self => exact ⟨[], 0, .nil, zero_add _, by simp⟩
+  | go hi hl ht ih => exact ih.elim fun _ ⟨_, hb, he, hg⟩ =>
+      ⟨_, _, .go hi (r.basic hl d) le_rfl hb, by rw [add_assoc, he, w.ahead_step d hl],
+        fun _ hm => (List.mem_append.mp hm).elim
+          (fun hh => ⟨⟨_, .self, hi, (r.charge_mem.mp hh).1, (r.charge_mem.mp hh).2.symm⟩,
+            (r.charge_mem.mp hh).2 ▸ ht.forward⟩)
+          fun hh => ⟨(hg _ hh).1.extend (.go hi hl .self), (hg _ hh).2⟩⟩
 
 open Classical in
 /-- Every vertex `i` in `area` admits a terminating `flat 1`-budget test path whose charged keys
 all lie on the `d`-ray from `i`. -/
 theorem spine (r : w.Round) (hi : w.place i ∈ area) (d : Bool) :
-    ∃ l ∈ r.test area d (flat 1) i, ∀ g ∈ l, r.On area d i g := by
-  obtain ⟨j, hj, he⟩ := Ray.reach w area d i hi
-  obtain ⟨l, b, ht, hb, hg⟩ := r.trace hj
-  exact ⟨l, ⟨j, he, ht.more (le_self_add.trans (hb.le.trans (w.ahead_one d i)))⟩, fun g h =>
-    (hg g h).1⟩
+    ∃ l ∈ r.test area d (flat 1) i, ∀ g ∈ l, r.On area d i g :=
+  (w.induct (fun i => w.place i ∈ area → ∃ j, w.Ray area d i j ∧ Round.Ends w area d j)
+    (fun i ih hi => if hl : w.live i then if hj : w.place (w.step i d) ∈ area then
+        (ih hl d hj).imp fun _ h => ⟨.go hi hl h.1, h.2⟩
+      else ⟨_, .go hi hl .self,
+        .inr ⟨hj, by cases d <;> grind [place, Shore, w.east i hl, w.west i hl]⟩⟩
+      else ⟨i, .self, .inl ⟨hi, hl⟩⟩) i hi).elim fun j ⟨hj, he⟩ =>
+    (r.trace hj).imp fun _ ⟨_, ht, hb, hg⟩ =>
+      ⟨⟨j, he, ht.more (le_self_add.trans (hb.le.trans (w.ahead_one d i)))⟩, (hg · · |>.1)⟩
 
 open Classical in
 /-- Any cover `s` of `r.test area d b i` with `flat 1 ≤ b` contains a key on the `d`-ray from
 `i`. -/
 theorem hits {s : Finset I} {b : Budget} (hi : w.place i ∈ area) (hb : flat 1 ≤ b)
-    (hc : (r.test area d b i).Covers s) : ∃ g ∈ s, r.On area d i g := by
-  obtain ⟨l, hl, hh⟩ := r.spine hi d
-  obtain ⟨g, hg, hm⟩ := test_mono _ _ _ _ hb _ hc _ hl
-  exact ⟨g, hm, hh _ hg⟩
+    (hc : (r.test area d b i).Covers s) : ∃ g ∈ s, r.On area d i g :=
+  (r.spine hi d).elim fun _ ⟨hl, hh⟩ =>
+    (test_mono _ _ _ _ hb _ hc _ hl).imp fun _ h => ⟨h.2, hh _ h.1⟩
 
 open Classical in
 /-- If `s` precedes `t` along `r.paths area b i` (`flat 1 ≤ b`) and `g ∈ t` lies on the `d`-ray
@@ -254,18 +207,13 @@ theorem On.first {s t : Finset I} {b : Budget} (h : r.On area d i g) (hg : g ∈
   obtain ⟨u, hr, hu, hm, rfl⟩ := h
   obtain ⟨l, a, ht, he, hh⟩ := r.trace hr
   have hl := (r.middle _ _ hm).2
-  have hf : a + atLayer (w.layer u) ≤ b := by
-    rw [← w.ahead_step d hl, ← add_assoc] at he
-    exact le_self_add.trans (he.le.trans ((w.ahead_one d i).trans hb))
-  have path := (ht.append (.step hu (r.basic hl d))).more hf
-  simp only [charge, ite_eq_left hm] at path
-  obtain ⟨j, hj, hjs⟩ := hs l _ [] ⟨_, path⟩ hg
-  obtain ⟨ho, hj'⟩ := hh _ hj
-  refine ⟨j, hjs, ho, ?_⟩
-  have := (w.shore_loc d j).mp ho.info.1
-  have := w.loc_step d hl
-  unfold num
-  omega
+  refine (hs l _ [] ⟨_, by
+    simpa [charge, hm] using (ht.append (.step hu (r.basic hl d))).more (le_self_add.trans
+      (((add_assoc a _ _).trans ((congrArg (a + ·) (w.ahead_step d hl)).trans he)).le.trans
+        ((w.ahead_one d i).trans hb)))⟩ hg).imp fun j ⟨hj, hjs⟩ => ⟨hjs, (hh _ hj).1, ?_⟩
+  have ⟨_, _, _⟩ : _ ∧ _ ∧ _ :=
+    ⟨(hh _ hj).2, (w.shore_loc d j).mp (hh _ hj).1.info.1, w.loc_step d hl⟩
+  simp only [num]; omega
 
 end Round
 end Cslib.Polyhedra.Hirsch.Layer.Board

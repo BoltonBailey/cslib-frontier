@@ -67,13 +67,11 @@ variable {E F G : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 theorem IsAffineOn.congr {f f' : E → F} {S : Set E} (h : IsAffineOn f S)
     (heq : Set.EqOn f' f S) : IsAffineOn f' S :=
-  let ⟨g, hg⟩ := h
-  ⟨g, fun _ hx => (heq hx).trans (hg hx)⟩
+  h.imp fun _ hg => heq.trans hg
 
 theorem IsAffineOn.mono {f : E → F} {S T : Set E} (hST : S ⊆ T) (h : IsAffineOn f T) :
     IsAffineOn f S :=
-  let ⟨g, hg⟩ := h
-  ⟨g, hg.mono hST⟩
+  h.imp fun _ hg => hg.mono hST
 
 theorem isAffineOn_empty (f : E → F) : IsAffineOn f ∅ :=
   ⟨AffineMap.const ℝ E 0, fun _ h => False.elim h⟩
@@ -88,41 +86,30 @@ theorem IsAffineOn.affineMap (g : E →ᵃ[ℝ] F) (S : Set E) : IsAffineOn g S 
   ⟨g, fun _ _ => rfl⟩
 
 theorem IsAffineOn.add {f g : E → F} {S : Set E} (hf : IsAffineOn f S) (hg : IsAffineOn g S) :
-    IsAffineOn (fun x => f x + g x) S := by
-  rcases hf with ⟨a, ha⟩
-  rcases hg with ⟨b, hb⟩
-  exact ⟨a + b, fun x hx => by simp only [FunLike.coe_add, Pi.add_apply, ha hx, hb hx]⟩
+    IsAffineOn (fun x => f x + g x) S :=
+  hf.elim fun a ha => hg.elim fun b hb => ⟨a + b, fun _ hx => congrArg₂ (· + ·) (ha hx) (hb hx)⟩
 
 theorem IsAffineOn.neg {f : E → F} {S : Set E} (hf : IsAffineOn f S) :
-    IsAffineOn (fun x => -f x) S := by
-  rcases hf with ⟨a, ha⟩
-  exact ⟨-a, fun x hx => by simp only [FunLike.coe_neg, Pi.neg_apply, ha hx]⟩
+    IsAffineOn (fun x => -f x) S :=
+  hf.elim fun a ha => ⟨-a, fun _ hx => congrArg (-·) (ha hx)⟩
 
 theorem IsAffineOn.sub {f g : E → F} {S : Set E} (hf : IsAffineOn f S) (hg : IsAffineOn g S) :
     IsAffineOn (fun x => f x - g x) S :=
   (hf.add hg.neg).congr fun _ _ => sub_eq_add_neg _ _
 
 theorem IsAffineOn.smul {f : E → F} {S : Set E} (c : ℝ) (hf : IsAffineOn f S) :
-    IsAffineOn (fun x => c • f x) S := by
-  rcases hf with ⟨a, ha⟩
-  exact ⟨c • a, fun x hx => by simp only [FunLike.coe_smul, Pi.smul_apply, ha hx]⟩
+    IsAffineOn (fun x => c • f x) S :=
+  hf.elim fun a ha => ⟨c • a, fun _ hx => congrArg (c • ·) (ha hx)⟩
 
 theorem IsAffineOn.sum {ι : Type*} (s : Finset ι) {f : ι → E → F} {S : Set E}
     (hf : ∀ i ∈ s, IsAffineOn (f i) S) :
-    IsAffineOn (fun x => ∑ i ∈ s, f i x) S := by
-  classical
-  induction s using Finset.induction with
-  | empty => simpa using IsAffineOn.const S (0 : F)
-  | @insert a s ha ih =>
-    have h1 := hf a (Finset.mem_insert_self a s)
-    have h2 := ih fun i hi => hf i (Finset.mem_insert_of_mem hi)
-    exact (h1.add h2).congr fun x _ => by rw [Finset.sum_insert ha]
+    IsAffineOn (fun x => ∑ i ∈ s, f i x) S :=
+  (sum_induction f (IsAffineOn · S) (fun _ _ => IsAffineOn.add) (.const S 0) hf).congr
+    fun _ _ => (Finset.sum_apply _ _ _).symm
 
 theorem IsAffineOn.prodMk {f : E → F} {g : E → G} {S : Set E} (hf : IsAffineOn f S)
-    (hg : IsAffineOn g S) : IsAffineOn (fun x => (f x, g x)) S := by
-  rcases hf with ⟨a, ha⟩
-  rcases hg with ⟨b, hb⟩
-  exact ⟨a.prod b, fun x hx => Prod.ext (ha hx) (hb hx)⟩
+    (hg : IsAffineOn g S) : IsAffineOn (fun x => (f x, g x)) S :=
+  hf.elim fun a ha => hg.elim fun b hb => ⟨a.prod b, fun _ hx => Prod.ext (ha hx) (hb hx)⟩
 
 theorem IsAffineOn.fst (S : Set (E × F)) : IsAffineOn (Prod.fst : E × F → E) S :=
   ⟨AffineMap.fst, fun _ _ => rfl⟩
@@ -133,25 +120,21 @@ theorem IsAffineOn.snd (S : Set (E × F)) : IsAffineOn (Prod.snd : E × F → F)
 theorem IsAffineOn.pi {ι : Type*} [Fintype ι] {H : ι → Type*}
     [∀ i, NormedAddCommGroup (H i)] [∀ i, NormedSpace ℝ (H i)] {f : ∀ i, E → H i}
     {S : Set E} (hf : ∀ i, IsAffineOn (f i) S) :
-    IsAffineOn (fun x i => f i x) S := by
-  choose g hg using hf
-  exact ⟨AffineMap.pi g, fun x hx => funext fun i => hg i hx⟩
+    IsAffineOn (fun x i => f i x) S :=
+  ⟨AffineMap.pi fun i => (hf i).choose, fun _ hx => funext fun i => (hf i).choose_spec hx⟩
 
 theorem IsAffineOn.comp {f : E → F} {g : F → G} {S : Set E} {T : Set F}
     (hf : IsAffineOn f S) (hg : IsAffineOn g T) (hST : MapsTo f S T) :
-    IsAffineOn (g ∘ f) S := by
-  rcases hf with ⟨a, ha⟩
-  rcases hg with ⟨b, hb⟩
-  exact ⟨b.comp a, fun x hx => (hb (hST hx)).trans (congrArg b (ha hx))⟩
+    IsAffineOn (g ∘ f) S :=
+  hf.elim fun a ha => hg.elim fun b hb => ⟨b.comp a, (hb.comp_right hST).trans ha.comp_left⟩
 
 theorem IsAffineOn.map_convex_combo {f : E → F} {S : Set E} (hf : IsAffineOn f S)
     {x y : E} (hx : x ∈ S) (hy : y ∈ S) {a b : ℝ} (hab : a + b = 1)
     (hxy : a • x + b • y ∈ S) :
     f (a • x + b • y) = a • f x + b • f y := by
   rcases hf with ⟨g, hg⟩
-  have ha : a = 1 - b := eq_sub_of_add_eq hab
-  rw [hg hxy, hg hx, hg hy, ha, ← AffineMap.lineMap_apply_module, g.apply_lineMap,
-    AffineMap.lineMap_apply_module]
+  rw [hg hxy, hg hx, hg hy, eq_sub_of_add_eq hab, ← AffineMap.lineMap_apply_module,
+    g.apply_lineMap, AffineMap.lineMap_apply_module]
 
 end BasicAffine
 
@@ -161,10 +144,8 @@ variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   [NormedAddCommGroup F] [NormedSpace ℝ F]
 
 theorem IsAffineOn.image_isPolytope {f : E → F} {P : Set E}
-    (hP : IsPolytope P) (hf : IsAffineOn f P) : IsPolytope (f '' P) := by
-  rcases hf with ⟨g, hg⟩
-  rw [Set.EqOn.image_eq hg]
-  exact hP.image g
+    (hP : IsPolytope P) (hf : IsAffineOn f P) : IsPolytope (f '' P) :=
+  hf.elim fun g hg => hg.image_eq ▸ hP.image g
 
 /-- Shared schema for functions on a compact polyhedron `P` satisfying a local cell predicate
 `PropCell` on every cell of a finite polytopal complex covering `P`. -/
@@ -176,20 +157,18 @@ omit [NormedAddCommGroup F] [NormedSpace ℝ F] in
 theorem isPiecewiseOn_congr {PropCell : (E → F) → Set E → Prop}
     (hcongr : ∀ {g g' : E → F} {S : Set E}, Set.EqOn g' g S → PropCell g S → PropCell g' S)
     {P : Set E} {f f' : E → F} (hf : IsPiecewiseOn PropCell P f) (heq : Set.EqOn f' f P) :
-    IsPiecewiseOn PropCell P f' := by
-  rcases hf with ⟨C, hC, hprop⟩
-  exact ⟨C, hC, fun Q hQ => hcongr (heq.mono (hC ▸ C.subset_space hQ)) (hprop Q hQ)⟩
+    IsPiecewiseOn PropCell P f' :=
+  hf.imp fun C ⟨hC, h⟩ => ⟨hC, fun _ hQ => hcongr (heq.mono (hC ▸ C.subset_space hQ)) (h _ hQ)⟩
 
 omit [NormedSpace ℝ F] in
 theorem isPiecewiseOn_continuousOn {PropCell : (E → F) → Set E → Prop}
     (hcont : ∀ {g : E → F} {S : Set E}, PropCell g S → ContinuousOn g S)
     {P : Set E} {f : E → F} (hf : IsPiecewiseOn PropCell P f) : ContinuousOn f P := by
-  rcases hf with ⟨C, rfl, hprop⟩
-  rw [PolytopalComplex.space, Set.biUnion_eq_iUnion]
-  have : Finite C.cells := C.finite_cells.to_subtype
-  exact (locallyFinite_of_finite fun Q : C.cells => (Q : Set E)).continuousOn_iUnion
-    (fun Q => (C.isPolytope_of_mem Q.property).isClosed)
-    (fun Q => hcont (hprop Q Q.property))
+  rcases hf with ⟨C, rfl, h⟩
+  have := C.finite_cells.to_subtype
+  rw [PolytopalComplex.space, biUnion_eq_iUnion]
+  exact (locallyFinite_of_finite _).continuousOn_iUnion
+    (fun Q => (C.isPolytope_of_mem Q.property).isClosed) fun Q => hcont (h Q Q.property)
 
 /-- A map `f : E → F` is **piecewise-linear on `P`** (`IsPLOn P f`) if `P` is a compact
 polyhedron admitted as the space of a finite polytopal complex on whose cells `f` is affine. -/
@@ -200,25 +179,32 @@ theorem IsPLOn.congr {P : Set E} {f f' : E → F} (hf : IsPLOn P f) (heq : Set.E
     IsPLOn P f' :=
   isPiecewiseOn_congr (fun heq hg => hg.congr heq) hf heq
 
-theorem IsPLOn.neg {P : Set E} {f : E → F} (hf : IsPLOn P f) : IsPLOn P (fun x => -f x) := by
-  rcases hf with ⟨C, hC, haff⟩
-  exact ⟨C, hC, fun Q hQ => (haff Q hQ).neg⟩
+theorem IsPLOn.neg {P : Set E} {f : E → F} (hf : IsPLOn P f) : IsPLOn P (fun x => -f x) :=
+  hf.imp fun _ ⟨hC, h⟩ => ⟨hC, fun _ hQ => (h _ hQ).neg⟩
 
 theorem IsPLOn.smul {P : Set E} (c : ℝ) {f : E → F} (hf : IsPLOn P f) :
-    IsPLOn P (fun x => c • f x) := by
-  rcases hf with ⟨C, hC, haff⟩
-  exact ⟨C, hC, fun Q hQ => (haff Q hQ).smul c⟩
+    IsPLOn P (fun x => c • f x) :=
+  hf.imp fun _ ⟨hC, h⟩ => ⟨hC, fun _ hQ => (h _ hQ).smul c⟩
 
 omit [NormedAddCommGroup F] [NormedSpace ℝ F] in
 theorem isPiecewiseOn_empty (PropCell : (E → F) → Set E → Prop) (f : E → F) :
-    IsPiecewiseOn PropCell (∅ : Set E) f := by
-  refine ⟨PolytopalComplex.empty, PolytopalComplex.space_empty, fun Q hQ => ?_⟩
-  obtain ⟨x, hx⟩ := PolytopalComplex.empty.nonempty_of_mem hQ
-  have hxsp := PolytopalComplex.empty.subset_space hQ hx
-  simp only [PolytopalComplex.space_empty, Set.mem_empty_iff_false] at hxsp
+    IsPiecewiseOn PropCell (∅ : Set E) f :=
+  ⟨.empty, PolytopalComplex.space_empty, fun _ hQ =>
+    (PolytopalComplex.empty.nonempty_of_mem hQ).elim fun _ hx =>
+      (PolytopalComplex.space_empty (E := E) ▸ PolytopalComplex.empty.subset_space hQ hx).elim⟩
 
 theorem isPLOn_empty (f : E → F) : IsPLOn (∅ : Set E) f :=
   isPiecewiseOn_empty IsAffineOn f
+
+private lemma biUnion_cells_inter_preimage (CP : PolytopalComplex E) (CF : PolytopalComplex F)
+    {f : E → F} {g : Set E → E → F} (hg : ∀ Q ∈ CP.cells, Set.EqOn f (g Q) Q) :
+    (⋃ S ∈ (fun p : Set E × Set F => p.1 ∩ g p.1 ⁻¹' p.2) '' (CP.cells ×ˢ CF.cells), S) =
+      CP.space ∩ f ⁻¹' CF.space := by
+  ext x
+  simp only [biUnion_image, mem_iUnion, mem_prod, Prod.exists, mem_inter_iff, Set.mem_preimage,
+    PolytopalComplex.mem_space_iff, exists_prop]
+  exact ⟨fun ⟨Q, R, ⟨hQ, hR⟩, hxQ, hxR⟩ => ⟨⟨Q, hQ, hxQ⟩, ⟨R, hR, hg Q hQ hxQ ▸ hxR⟩⟩,
+    fun ⟨⟨Q, hQ, hxQ⟩, ⟨R, hR, hxR⟩⟩ => ⟨Q, R, ⟨hQ, hR⟩, hxQ, hg Q hQ hxQ ▸ hxR⟩⟩
 
 end GeneralTarget
 
@@ -231,57 +217,36 @@ theorem isPiecewiseOn_iff_simplicialComplex {F : Type*} {PropCell : (E → F) �
     {P : Set E} {f : E → F} :
     IsPiecewiseOn PropCell P f ↔
       ∃ K : Geometry.SimplicialComplex ℝ E, K.faces.Finite ∧ K.space = P ∧
-        ∀ s ∈ K.faces, PropCell f (convexHull ℝ (s : Set E)) := by
-  constructor
-  · rintro ⟨C, rfl, hprop⟩
-    refine ⟨C.barycentricSubdivision, C.barycentricSubdivision_faces_finite,
-      C.barycentricSubdivision_space, fun s hs => ?_⟩
-    obtain ⟨Q, hQ, hsub⟩ := C.barycentricSubdivision_simplex_subset hs
-    exact hmono hsub (hprop Q hQ)
-  · rintro ⟨K, hfin, rfl, hprop⟩
-    refine ⟨PolytopalComplex.ofSimplicialComplex K hfin,
-      PolytopalComplex.space_ofSimplicialComplex K hfin, ?_⟩
-    rw [PolytopalComplex.cells_ofSimplicialComplex]
-    rintro _ ⟨s, hs, rfl⟩
-    exact hprop s hs
+        ∀ s ∈ K.faces, PropCell f (convexHull ℝ (s : Set E)) :=
+  ⟨fun ⟨C, hC, hp⟩ => ⟨C.barycentricSubdivision, C.barycentricSubdivision_faces_finite,
+      C.barycentricSubdivision_space.trans hC, fun _ hs =>
+        (C.barycentricSubdivision_simplex_subset hs).elim fun _ ⟨hQ, hsub⟩ => hmono hsub (hp _ hQ)⟩,
+    fun ⟨K, hfin, hK, hp⟩ => ⟨.ofSimplicialComplex K hfin,
+      (PolytopalComplex.space_ofSimplicialComplex K hfin).trans hK, fun _ h =>
+        (PolytopalComplex.cells_ofSimplicialComplex K hfin ▸ h).elim fun _ ⟨h, e⟩ => e ▸ hp _ h⟩⟩
 
 theorem isPiecewiseOn_iff_finite_polytope_cover {F : Type*} {PropCell : (E → F) → Set E → Prop}
     (hmono : ∀ {g : E → F} {S T : Set E}, T ⊆ S → PropCell g S → PropCell g T)
     {P : Set E} {f : E → F} :
     IsPiecewiseOn PropCell P f ↔ ∃ ℱ : Set (Set E), ℱ.Finite ∧
-      (∀ Q ∈ ℱ, IsPolytope Q ∧ PropCell f Q) ∧ P = ⋃ Q ∈ ℱ, Q := by
-  constructor
-  · rintro ⟨C, rfl, hprop⟩
-    exact ⟨C.cells, C.finite_cells, fun Q hQ => ⟨C.isPolytope_of_mem hQ, hprop Q hQ⟩, rfl⟩
-  · rintro ⟨ℱ, hℱ, hcov, rfl⟩
-    have hpoly : ∀ Q ∈ ℱ, IsPolytope Q := fun Q hQ => (hcov Q hQ).1
-    refine ⟨PolytopalComplex.ofFinitePolytopes hℱ hpoly,
-      PolytopalComplex.space_ofFinitePolytopes hℱ hpoly, fun S hS => ?_⟩
-    obtain ⟨Q, hQ, hSQ⟩ := PolytopalComplex.ofFinitePolytopes_cell_subset hℱ hpoly hS
-    exact hmono hSQ (hcov Q hQ).2
+      (∀ Q ∈ ℱ, IsPolytope Q ∧ PropCell f Q) ∧ P = ⋃ Q ∈ ℱ, Q :=
+  ⟨fun ⟨C, hC, hp⟩ => ⟨C.cells, C.finite_cells, fun Q hQ => ⟨C.isPolytope_of_mem hQ, hp Q hQ⟩,
+      hC.symm⟩,
+    fun ⟨_, hℱ, hcov, hP⟩ => ⟨.ofFinitePolytopes hℱ fun _ h => (hcov _ h).1,
+      (PolytopalComplex.space_ofFinitePolytopes hℱ _).trans hP.symm, fun _ hS =>
+        (PolytopalComplex.ofFinitePolytopes_cell_subset hℱ _ hS).elim fun _ ⟨hQ, hSQ⟩ =>
+          hmono hSQ (hcov _ hQ).2⟩⟩
 
 theorem isPiecewiseOn_of_finiteCover {F : Type*} {PropCell : (E → F) → Set E → Prop}
     (hmono : ∀ {g : E → F} {S T : Set E}, T ⊆ S → PropCell g S → PropCell g T)
     {ι : Type*} [Finite ι] {P : Set E} {Q : ι → Set E}
     {f : E → F} (hcov : (⋃ i, Q i) = P) (hf : ∀ i, IsPiecewiseOn PropCell (Q i) f) :
     IsPiecewiseOn PropCell P f := by
-  classical
   choose C hC using hf
-  let ℱ : Set (Set E) := ⋃ i, (C i).cells
-  have hℱ : ℱ.Finite := Set.finite_iUnion fun i => (C i).finite_cells
-  refine (isPiecewiseOn_iff_finite_polytope_cover (PropCell := PropCell) hmono).2
-    ⟨ℱ, hℱ, fun R hR => ?_, ?_⟩
-  · rcases Set.mem_iUnion.1 hR with ⟨i, hi⟩
-    exact ⟨(C i).isPolytope_of_mem hi, (hC i).2 R hi⟩
-  · rw [← hcov]
-    ext x
-    simp only [Set.mem_iUnion, ℱ]
-    constructor
-    · rintro ⟨i, hi⟩
-      obtain ⟨R, hR, hxR⟩ := PolytopalComplex.mem_space_iff.1 ((hC i).1.symm ▸ hi)
-      exact ⟨R, ⟨i, hR⟩, hxR⟩
-    · rintro ⟨R, ⟨i, hi⟩, hxR⟩
-      exact ⟨i, (hC i).1 ▸ (C i).subset_space hi hxR⟩
+  exact (isPiecewiseOn_iff_finite_polytope_cover (PropCell := PropCell) hmono).2
+    ⟨⋃ i, (C i).cells, Set.finite_iUnion fun i => (C i).finite_cells,
+      fun R hR => (mem_iUnion.1 hR).elim fun i hi => ⟨(C i).isPolytope_of_mem hi, (hC i).2 R hi⟩,
+      (hcov.symm.trans (iUnion_congr fun i => (hC i).1.symm)).trans (biUnion_iUnion _ _).symm⟩
 
 open Classical in
 theorem isPiecewiseOn_piecewise_union {F : Type*} {PropCell : (E → F) → Set E → Prop}
@@ -290,39 +255,25 @@ theorem isPiecewiseOn_piecewise_union {F : Type*} {PropCell : (E → F) → Set 
     {P Q : Set E} {f g : E → F}
     (hf : IsPiecewiseOn PropCell P f) (hg : IsPiecewiseOn PropCell Q g)
     (hagree : ∀ x ∈ P ∩ Q, f x = g x) :
-    IsPiecewiseOn PropCell (P ∪ Q) (fun x => if x ∈ P then f x else g x) := by
-  let h := fun x => if x ∈ P then f x else g x
-  have hP : IsPiecewiseOn PropCell P h := isPiecewiseOn_congr hcongr hf fun x hx => ite_eq_left hx
-  have hQ : IsPiecewiseOn PropCell Q h := isPiecewiseOn_congr hcongr hg fun x hx => by
-    dsimp only [h]
-    split_ifs with hxP
-    exacts [hagree x ⟨hxP, hx⟩, rfl]
-  refine isPiecewiseOn_of_finiteCover (PropCell := PropCell) (f := h) hmono
-    Set.union_eq_iUnion.symm fun b => ?_
-  cases b
-  exacts [hQ, hP]
+    IsPiecewiseOn PropCell (P ∪ Q) (fun x => if x ∈ P then f x else g x) :=
+  isPiecewiseOn_of_finiteCover (PropCell := PropCell) (f := fun x => if x ∈ P then f x else g x)
+    hmono Set.union_eq_iUnion.symm fun
+    | true => isPiecewiseOn_congr hcongr hf fun _ hx => ite_eq_left hx
+    | false => isPiecewiseOn_congr hcongr hg fun x hx =>
+        if hxP : x ∈ P then (ite_eq_left hxP).trans (hagree x ⟨hxP, hx⟩) else ite_eq_right hxP
 
 theorem isPiecewiseOn_restrict {F : Type*} {PropCell : (E → F) → Set E → Prop}
     (hmono : ∀ {g : E → F} {S T : Set E}, T ⊆ S → PropCell g S → PropCell g T)
     {P Q : Set E} {f : E → F} (hf : IsPiecewiseOn PropCell P f)
     (hQ : IsPolyhedron Q) (hQP : Q ⊆ P) : IsPiecewiseOn PropCell Q f := by
-  rcases hf with ⟨CP, hCP, hprop⟩
-  obtain ⟨CQ, hCQ⟩ := isPolyhedron_iff_exists_polytopalComplex.1 hQ
-  let ℱ : Set (Set E) := (fun p : Set E × Set E => p.1 ∩ p.2) '' (CP.cells ×ˢ CQ.cells)
-  refine (isPiecewiseOn_iff_finite_polytope_cover (PropCell := PropCell) hmono).2
-    ⟨ℱ, (CP.finite_cells.prod CQ.finite_cells).image _, ?_, ?_⟩
-  · rintro _ ⟨⟨RP, RQ⟩, ⟨hRP, hRQ⟩, rfl⟩
-    exact ⟨(CP.isPolytope_of_mem hRP).inter (CQ.isPolytope_of_mem hRQ),
-      hmono inter_subset_left (hprop RP hRP)⟩
-  · ext x
-    simp only [Set.mem_iUnion, Set.mem_image, Set.mem_prod, Prod.exists, exists_prop, ℱ]
-    constructor
-    · intro hxQ
-      obtain ⟨RP, hRP, hxRP⟩ := PolytopalComplex.mem_space_iff.1 (hCP.symm ▸ hQP hxQ)
-      obtain ⟨RQ, hRQ, hxRQ⟩ := PolytopalComplex.mem_space_iff.1 (hCQ.symm ▸ hxQ)
-      exact ⟨RP ∩ RQ, ⟨RP, RQ, ⟨hRP, hRQ⟩, rfl⟩, hxRP, hxRQ⟩
-    · rintro ⟨_, ⟨RP, RQ, ⟨_, hRQ⟩, rfl⟩, _, hxRQ⟩
-      exact hCQ ▸ CQ.subset_space hRQ hxRQ
+  rcases hf with ⟨CP, rfl, hprop⟩
+  obtain ⟨CQ, rfl⟩ := isPolyhedron_iff_exists_polytopalComplex.1 hQ
+  exact (isPiecewiseOn_iff_finite_polytope_cover (PropCell := PropCell) hmono).2 ⟨_,
+    (CP.finite_cells.prod CQ.finite_cells).image _,
+    fun _ ⟨⟨RP, RQ⟩, ⟨hRP, hRQ⟩, h⟩ => h ▸ ⟨(CP.isPolytope_of_mem hRP).inter
+      (CQ.isPolytope_of_mem hRQ), hmono inter_subset_left (hprop RP hRP)⟩,
+    (inter_eq_right.2 hQP).symm.trans
+      (biUnion_cells_inter_preimage CP CQ (f := id) (g := fun _ => id) fun _ _ _ _ => rfl).symm⟩
 
 theorem isPiecewiseOn_exists_common_complex {F G : Type*}
     {Prop₁ : (E → F) → Set E → Prop} {Prop₂ : (E → G) → Set E → Prop}
@@ -332,20 +283,13 @@ theorem isPiecewiseOn_exists_common_complex {F G : Type*}
     (hf : IsPiecewiseOn Prop₁ P f) (hg : IsPiecewiseOn Prop₂ P g) :
     ∃ C : PolytopalComplex E, C.space = P ∧
       (∀ Q ∈ C.cells, Prop₁ f Q) ∧ (∀ Q ∈ C.cells, Prop₂ g Q) := by
-  rcases hf with ⟨Cf, hCf, hp₁⟩
-  rcases hg with ⟨Cg, hCg, hp₂⟩
-  have hsp : Cf.space = Cg.space := hCf.trans hCg.symm
-  obtain ⟨K, hKfin, hKsp, href⟩ := exists_common_refinement Cf Cg hsp
-  refine ⟨PolytopalComplex.ofSimplicialComplex K hKfin, ?_, ?_, ?_⟩
-  · rw [PolytopalComplex.space_ofSimplicialComplex, hKsp, hCf]
-  · rw [PolytopalComplex.cells_ofSimplicialComplex]
-    rintro _ ⟨s, hs, rfl⟩
-    obtain ⟨Rf, hRf, hsub⟩ := (href s hs).1
-    exact hmono₁ hsub (hp₁ Rf hRf)
-  · rw [PolytopalComplex.cells_ofSimplicialComplex]
-    rintro _ ⟨s, hs, rfl⟩
-    obtain ⟨Rg, hRg, hsub⟩ := (href s hs).2
-    exact hmono₂ hsub (hp₂ Rg hRg)
+  obtain ⟨⟨Cf, rfl, hp₁⟩, Cg, hCg, hp₂⟩ := And.intro hf hg
+  obtain ⟨K, hKfin, hKsp, href⟩ := exists_common_refinement Cf Cg hCg.symm
+  refine ⟨.ofSimplicialComplex K hKfin, by simp [hKsp], ?_, ?_⟩ <;>
+    simp only [PolytopalComplex.cells_ofSimplicialComplex, mem_image, forall_exists_index,
+      and_imp, forall_apply_eq_imp_iff₂]
+  · exact fun s hs => (href s hs).1.elim fun _ ⟨hR, hsub⟩ => hmono₁ hsub (hp₁ _ hR)
+  · exact fun s hs => (href s hs).2.elim fun _ ⟨hR, hsub⟩ => hmono₂ hsub (hp₂ _ hR)
 
 end SchemaFiniteDim
 
@@ -355,13 +299,11 @@ variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensi
   [NormedAddCommGroup F] [NormedSpace ℝ F]
 
 theorem IsPLOn.isPolyhedron {P : Set E} {f : E → F} (hf : IsPLOn P f) : IsPolyhedron P :=
-  let ⟨C, hC, _⟩ := hf
-  isPolyhedron_iff_exists_polytopalComplex.2 ⟨C, hC⟩
+  hf.elim fun C ⟨hC, _⟩ => isPolyhedron_iff_exists_polytopalComplex.2 ⟨C, hC⟩
 
 theorem IsAffineOn.continuousOn {f : E → F} {S : Set E} (hf : IsAffineOn f S) :
-    ContinuousOn f S := by
-  rcases hf with ⟨g, hg⟩
-  exact g.continuous_of_finiteDimensional.continuousOn.congr hg
+    ContinuousOn f S :=
+  hf.elim fun g hg => g.continuous_of_finiteDimensional.continuousOn.congr hg
 
 theorem isPLOn_iff_simplicialComplex {P : Set E} {f : E → F} :
     IsPLOn P f ↔ ∃ K : Geometry.SimplicialComplex ℝ E, K.faces.Finite ∧ K.space = P ∧
@@ -373,9 +315,8 @@ theorem isPLOn_iff_finite_polytope_cover {P : Set E} {f : E → F} :
       (∀ Q ∈ ℱ, IsPolytope Q ∧ IsAffineOn f Q) ∧ P = ⋃ Q ∈ ℱ, Q :=
   isPiecewiseOn_iff_finite_polytope_cover (fun hsub hg => hg.mono hsub)
 
-theorem IsPLOn.affineMap {P : Set E} (hP : IsPolyhedron P) (g : E →ᵃ[ℝ] F) : IsPLOn P g := by
-  obtain ⟨C, hC⟩ := isPolyhedron_iff_exists_polytopalComplex.1 hP
-  exact ⟨C, hC, fun Q _ => IsAffineOn.affineMap g Q⟩
+theorem IsPLOn.affineMap {P : Set E} (hP : IsPolyhedron P) (g : E →ᵃ[ℝ] F) : IsPLOn P g :=
+  (isPolyhedron_iff_exists_polytopalComplex.1 hP).imp fun _ hC => ⟨hC, fun Q _ => .affineMap g Q⟩
 
 theorem IsPLOn.const {P : Set E} (hP : IsPolyhedron P) (c : F) :
     IsPLOn P (fun _ => c) :=
@@ -395,8 +336,7 @@ open Classical in
 theorem IsPLOn.piecewise_union {P Q : Set E} {f g : E → F} (hf : IsPLOn P f) (hg : IsPLOn Q g)
     (hagree : ∀ x ∈ P ∩ Q, f x = g x) :
     IsPLOn (P ∪ Q) (fun x => if x ∈ P then f x else g x) :=
-  isPiecewiseOn_piecewise_union (fun hsub hu => hu.mono hsub)
-    (fun heq hu => hu.congr heq) hf hg hagree
+  isPiecewiseOn_piecewise_union (fun h => (·.mono h)) (fun h => (·.congr h)) hf hg hagree
 
 theorem IsPLOn.restrict {P Q : Set E} {f : E → F} (hf : IsPLOn P f)
     (hQ : IsPolyhedron Q) (hQP : Q ⊆ P) : IsPLOn Q f :=
@@ -407,13 +347,11 @@ theorem IsPLOn.exists_common_complex {G : Type*} [NormedAddCommGroup G] [NormedS
     (hf : IsPLOn P f) (hg : IsPLOn P g) :
     ∃ C : PolytopalComplex E, C.space = P ∧
       (∀ Q ∈ C.cells, IsAffineOn f Q) ∧ (∀ Q ∈ C.cells, IsAffineOn g Q) :=
-  isPiecewiseOn_exists_common_complex (fun hsub hu => hu.mono hsub)
-    (fun hsub hv => hv.mono hsub) hf hg
+  isPiecewiseOn_exists_common_complex (fun h => (·.mono h)) (fun h => (·.mono h)) hf hg
 
 theorem IsPLOn.add {P : Set E} {f g : E → F} (hf : IsPLOn P f) (hg : IsPLOn P g) :
-    IsPLOn P (fun x => f x + g x) := by
-  obtain ⟨C, hC, haff_f, haff_g⟩ := hf.exists_common_complex hg
-  exact ⟨C, hC, fun Q hQ => (haff_f Q hQ).add (haff_g Q hQ)⟩
+    IsPLOn P (fun x => f x + g x) :=
+  (hf.exists_common_complex hg).imp fun _ ⟨h, a, b⟩ => ⟨h, fun _ hQ => (a _ hQ).add (b _ hQ)⟩
 
 theorem IsPLOn.sub {P : Set E} {f g : E → F} (hf : IsPLOn P f) (hg : IsPLOn P g) :
     IsPLOn P (fun x => f x - g x) :=
@@ -421,20 +359,14 @@ theorem IsPLOn.sub {P : Set E} {f g : E → F} (hf : IsPLOn P f) (hg : IsPLOn P 
 
 theorem IsPLOn.sum {ι : Type*} (s : Finset ι) {P : Set E} (hP : IsPolyhedron P)
     {f : ι → E → F} (hf : ∀ i ∈ s, IsPLOn P (f i)) :
-    IsPLOn P (fun x => ∑ i ∈ s, f i x) := by
-  classical
-  induction s using Finset.induction with
-  | empty => exact (IsPLOn.const hP (0 : F)).congr fun _ _ => Finset.sum_empty
-  | @insert a s ha ih =>
-    have h1 := hf a (Finset.mem_insert_self a s)
-    have h2 := ih fun i hi => hf i (Finset.mem_insert_of_mem hi)
-    exact (h1.add h2).congr fun x _ => Finset.sum_insert ha
+    IsPLOn P (fun x => ∑ i ∈ s, f i x) :=
+  (sum_induction f (IsPLOn P) (fun _ _ => IsPLOn.add) (.const hP 0) hf).congr
+    fun _ _ => (Finset.sum_apply _ _ _).symm
 
 theorem IsPLOn.prodMk {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
     {P : Set E} {f : E → F} {g : E → G}
-    (hf : IsPLOn P f) (hg : IsPLOn P g) : IsPLOn P (fun x => (f x, g x)) := by
-  obtain ⟨C, hC, haff_f, haff_g⟩ := hf.exists_common_complex hg
-  exact ⟨C, hC, fun Q hQ => (haff_f Q hQ).prodMk (haff_g Q hQ)⟩
+    (hf : IsPLOn P f) (hg : IsPLOn P g) : IsPLOn P (fun x => (f x, g x)) :=
+  (hf.exists_common_complex hg).imp fun _ ⟨h, a, b⟩ => ⟨h, fun _ hQ => (a _ hQ).prodMk (b _ hQ)⟩
 
 theorem IsPLOn.fst [FiniteDimensional ℝ F] {P : Set (E × F)} (hP : IsPolyhedron P) :
     IsPLOn P (Prod.fst : E × F → E) :=
@@ -449,51 +381,28 @@ theorem IsPLOn.pi {ι : Type*} [Fintype ι] {H : ι → Type*}
     {P : Set E} (hP : IsPolyhedron P)
     {f : ∀ i, E → H i} (hf : ∀ i, IsPLOn P (f i)) :
     IsPLOn P (fun x i => f i x) := by
-  rcases isEmpty_or_nonempty ι with hemp | hne
-  · exact (IsPLOn.const hP fun i => (hemp.false i).elim).congr fun _ _ =>
-      funext fun i => (hemp.false i).elim
+  rcases isEmpty_or_nonempty ι with hemp | _
+  · exact (IsPLOn.const hP isEmptyElim).congr fun _ _ => funext isEmptyElim
   · choose C hC using hf
     obtain ⟨K, hKfin, hKsp, href⟩ :=
       exists_common_refinement_of_finite_complexes C fun i => (hC i).1
-    refine ⟨PolytopalComplex.ofSimplicialComplex K hKfin, ?_, ?_⟩
-    · rw [PolytopalComplex.space_ofSimplicialComplex, hKsp]
-    · rw [PolytopalComplex.cells_ofSimplicialComplex]
-      rintro _ ⟨s, hs, rfl⟩
-      refine IsAffineOn.pi fun i => ?_
-      obtain ⟨R, hR, hsub⟩ := href s hs i
-      exact ((hC i).2 R hR).mono hsub
+    exact isPLOn_iff_simplicialComplex.2 ⟨K, hKfin, hKsp, fun s hs => IsAffineOn.pi fun i =>
+      (href s hs i).elim fun _ ⟨hR, hsub⟩ => ((hC i).2 _ hR).mono hsub⟩
 
 theorem IsPLOn.min {P : Set E} {f g : E → ℝ} (hf : IsPLOn P f) (hg : IsPLOn P g) :
     IsPLOn P (fun x => min (f x) (g x)) := by
-  classical
-  obtain ⟨C, hC, haff_f, haff_g⟩ := hf.exists_common_complex hg
-  have hcov : (⋃ Q : C.finite_cells.toFinset, (Q : Set E)) = P := by
-    rw [← hC]
-    ext x
-    simp only [Set.mem_iUnion, PolytopalComplex.mem_space_iff, Subtype.exists,
-      Set.Finite.mem_toFinset, exists_prop]
-  refine IsPLOn.of_finiteCover hcov fun Q => ?_
-  have hQpoly : IsPolytope (Q : Set E) :=
-    C.isPolytope_of_mem (C.finite_cells.mem_toFinset.1 Q.property)
-  rcases haff_f (Q : Set E) (C.finite_cells.mem_toFinset.1 Q.property) with ⟨a, ha⟩
-  rcases haff_g (Q : Set E) (C.finite_cells.mem_toFinset.1 Q.property) with ⟨b, hb⟩
-  let Q₁ := (Q : Set E) ∩ {x | ∀ m ∈ ({a - b} : Set (E →ᵃ[ℝ] ℝ)), m x ≤ 0}
-  let Q₂ := (Q : Set E) ∩ {x | ∀ m ∈ ({b - a} : Set (E →ᵃ[ℝ] ℝ)), m x ≤ 0}
-  have hQ₁ : IsPolytope Q₁ := hQpoly.inter_setOf_le (finite_singleton _)
-  have hQ₂ : IsPolytope Q₂ := hQpoly.inter_setOf_le (finite_singleton _)
-  have hcovQ : (⋃ t : Bool, if t then Q₁ else Q₂) = (Q : Set E) := by
-    ext x
-    simp only [Set.mem_iUnion, Bool.exists_bool, ↓reduceIte, Q₁, Q₂, mem_inter_iff,
-      Set.mem_ofPred_eq, Set.mem_singleton_iff, forall_eq, FunLike.coe_sub, Pi.sub_apply,
-      sub_nonpos]
-    exact ⟨fun h => h.elim And.left And.left,
-      fun hx => (le_total (b x) (a x)).imp (⟨hx, ·⟩) (⟨hx, ·⟩)⟩
-  refine IsPLOn.of_finiteCover hcovQ fun t => ?_
-  cases t
-  · refine (IsPLOn.affineMap hQ₂.isPolyhedron b).congr fun x ⟨hxQ, hxle⟩ => ?_
-    rw [ha hxQ, hb hxQ, min_eq_right (sub_nonpos.1 (hxle _ rfl))]
-  · refine (IsPLOn.affineMap hQ₁.isPolyhedron a).congr fun x ⟨hxQ, hxle⟩ => ?_
-    rw [ha hxQ, hb hxQ, min_eq_left (sub_nonpos.1 (hxle _ rfl))]
+  obtain ⟨C, rfl, hf', hg'⟩ := hf.exists_common_complex hg
+  have := C.finite_cells.to_subtype
+  refine IsPLOn.of_finiteCover (biUnion_eq_iUnion _ _).symm fun Q => ?_
+  obtain ⟨⟨a, ha⟩, b, hb⟩ := And.intro (hf' Q Q.property) (hg' Q Q.property)
+  let D := (PolytopalComplex.ofPolytope (C.isPolytope_of_mem Q.property)).splitComplex (a - b)
+  have hD : D.space = Q :=
+    (PolytopalComplex.space_splitComplex _ _).trans (PolytopalComplex.space_ofPolytope _)
+  refine ⟨D, hD, fun R hR => ?_⟩
+  have hr : R ⊆ Q := hD ▸ D.subset_space hR
+  exact (PolytopalComplex.splitComplex_signs hR).elim
+    (fun h => ⟨a, fun x hx => by simpa [ha (hr hx), hb (hr hx)] using sub_nonpos.1 (h x hx)⟩)
+    (fun h => ⟨b, fun x hx => by simpa [ha (hr hx), hb (hr hx)] using sub_nonneg.1 (h x hx)⟩)
 
 theorem IsPLOn.max {P : Set E} {f g : E → ℝ} (hf : IsPLOn P f) (hg : IsPLOn P g) :
     IsPLOn P (fun x => max (f x) (g x)) :=
@@ -505,28 +414,15 @@ theorem IsPLOn.abs {P : Set E} {f : E → ℝ} (hf : IsPLOn P f) :
 
 theorem IsPLOn.finset_sup' {ι : Type*} (s : Finset ι) (hs : s.Nonempty) {P : Set E}
     {f : ι → E → ℝ} (hf : ∀ i ∈ s, IsPLOn P (f i)) :
-    IsPLOn P (fun x => s.sup' hs fun i => f i x) := by
-  classical
-  induction hs using Finset.Nonempty.cons_induction with
-  | singleton a =>
-    exact (hf a (Finset.mem_singleton_self a)).congr fun x _ => by rw [Finset.sup'_singleton]
-  | cons a t ha ht ih =>
-    have ha_pl := hf a (Finset.mem_cons_self a t)
-    have ht_pl := ih fun i hi => hf i (Finset.mem_cons_of_mem hi)
-    exact (ha_pl.max ht_pl).congr fun x _ => by rw [Finset.sup'_cons]
-
-private lemma finset_inf'_eq_neg_sup' {ι : Type*} (s : Finset ι) (hs : s.Nonempty) (g : ι → ℝ) :
-    s.inf' hs g = -(s.sup' hs fun i => -g i) := by
-  induction hs using Finset.Nonempty.cons_induction with
-  | singleton a => simp only [Finset.inf'_singleton, Finset.sup'_singleton, neg_neg]
-  | cons a t ha ht ih =>
-    rw [Finset.inf'_cons (H := ht), Finset.sup'_cons (H := ht), neg_sup, neg_neg, ih]
+    IsPLOn P (fun x => s.sup' hs fun i => f i x) :=
+  (Finset.sup'_induction hs f (p := IsPLOn P) (fun _ ha _ hb => ha.max hb) hf).congr
+    fun _ _ => (Finset.sup'_apply hs f _).symm
 
 theorem IsPLOn.finset_inf' {ι : Type*} (s : Finset ι) (hs : s.Nonempty) {P : Set E}
     {f : ι → E → ℝ} (hf : ∀ i ∈ s, IsPLOn P (f i)) :
     IsPLOn P (fun x => s.inf' hs fun i => f i x) :=
-  (IsPLOn.finset_sup' s hs fun i hi => (hf i hi).neg).neg.congr fun x _ =>
-    finset_inf'_eq_neg_sup' s hs fun i => f i x
+  (Finset.inf'_induction hs f (p := IsPLOn P) (fun _ ha _ hb => ha.min hb) hf).congr
+    fun _ _ => (Finset.inf'_apply hs f _).symm
 
 /-- Pull back a finite polytopal complex `CF` covering a target region along a PL map `f : E → F`
 defined on `P` to get a finite polytopal complex covering `P ∩ f ⁻¹' CF.space`, on each cell of
@@ -535,76 +431,39 @@ theorem IsPLOn.exists_preimage_complex [FiniteDimensional ℝ F] {P : Set E} {f 
     (hf : IsPLOn P f) (CF : PolytopalComplex F) :
     ∃ D : PolytopalComplex E, D.space = P ∩ f ⁻¹' CF.space ∧
       ∀ S ∈ D.cells, IsAffineOn f S ∧ ∃ R ∈ CF.cells, f '' S ⊆ R := by
-  classical
-  rcases hf with ⟨CP, hCP, haff⟩
-  let aOf : Set E → E →ᵃ[ℝ] F := fun Q =>
-    if h : Q ∈ CP.cells then (haff Q h).choose else AffineMap.const ℝ E 0
-  have haOf : ∀ Q ∈ CP.cells, Set.EqOn f (aOf Q) Q := fun Q hQ => by
-    simpa only [aOf, dite_eq_left hQ] using (haff Q hQ).choose_spec
-  let ℱ : Set (Set E) :=
-    (fun p : Set E × Set F => p.1 ∩ (aOf p.1) ⁻¹' p.2) '' (CP.cells ×ˢ CF.cells)
+  rcases hf with ⟨CP, rfl, haff⟩
+  choose! aOf haOf using haff
+  let ℱ := (fun p : Set E × Set F => p.1 ∩ aOf p.1 ⁻¹' p.2) '' (CP.cells ×ˢ CF.cells)
   have hℱ : ℱ.Finite := (CP.finite_cells.prod CF.finite_cells).image _
-  have hpoly : ∀ S ∈ ℱ, IsPolytope S := by
-    rintro _ ⟨⟨Q, R⟩, ⟨hQ, hR⟩, rfl⟩
-    exact (CP.isPolytope_of_mem hQ).preimage_inter (CF.isPolytope_of_mem hR) (aOf Q)
-  let D := PolytopalComplex.ofFinitePolytopes hℱ hpoly
-  refine ⟨D, ?_, fun S hS => ?_⟩
-  · rw [PolytopalComplex.space_ofFinitePolytopes hℱ hpoly]
-    ext x
-    simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_iUnion, Set.mem_image, Set.mem_prod,
-      Prod.exists, exists_prop, ℱ]
-    constructor
-    · rintro ⟨_, ⟨Q, R, ⟨hQ, hR⟩, rfl⟩, hxQ, haxR⟩
-      exact ⟨hCP ▸ CP.subset_space hQ hxQ, haOf Q hQ hxQ ▸ CF.subset_space hR haxR⟩
-    · rintro ⟨hxP, hfxCF⟩
-      obtain ⟨Q, hQ, hxQ⟩ := PolytopalComplex.mem_space_iff.1 (hCP.symm ▸ hxP)
-      obtain ⟨R, hR, hfxR⟩ := PolytopalComplex.mem_space_iff.1 hfxCF
-      exact ⟨Q ∩ (aOf Q) ⁻¹' R, ⟨Q, R, ⟨hQ, hR⟩, rfl⟩,
-        hxQ, Set.mem_preimage.2 (by rw [← haOf Q hQ hxQ]; exact hfxR)⟩
-  · obtain ⟨S₀, hS₀ℱ, hSS₀⟩ := PolytopalComplex.ofFinitePolytopes_cell_subset hℱ hpoly hS
-    rcases hS₀ℱ with ⟨⟨Q, R⟩, ⟨hQ, hR⟩, rfl⟩
-    have hsubQ : S ⊆ Q := hSS₀.trans inter_subset_left
-    have hsubR : S ⊆ (aOf Q) ⁻¹' R := hSS₀.trans inter_subset_right
-    refine ⟨(haff Q hQ).mono hsubQ, R, hR, ?_⟩
-    rintro _ ⟨x, hx, rfl⟩
-    exact haOf Q hQ (hsubQ hx) ▸ hsubR hx
+  have hpoly : ∀ S ∈ ℱ, IsPolytope S := fun _ ⟨⟨Q, R⟩, ⟨hQ, hR⟩, h⟩ =>
+    h ▸ (CP.isPolytope_of_mem hQ).preimage_inter (CF.isPolytope_of_mem hR) (aOf Q)
+  refine ⟨.ofFinitePolytopes hℱ hpoly, (PolytopalComplex.space_ofFinitePolytopes hℱ hpoly).trans
+    (biUnion_cells_inter_preimage CP CF haOf), fun S hS => ?_⟩
+  obtain ⟨_, ⟨⟨Q, R⟩, ⟨hQ, hR⟩, rfl⟩, h⟩ := PolytopalComplex.ofFinitePolytopes_cell_subset hℱ _ hS
+  exact ⟨⟨aOf Q, (haOf Q hQ).mono (h.trans inter_subset_left)⟩, R, hR,
+    fun _ ⟨_, hx, hEq⟩ => hEq ▸ haOf Q hQ (h hx).1 ▸ (h hx).2⟩
 
 theorem IsPLOn.comp [FiniteDimensional ℝ F] {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
     {P : Set E} {T : Set F} {f : E → F} {g : F → G}
     (hf : IsPLOn P f) (hg : IsPLOn T g) (hmaps : MapsTo f P T) :
-    IsPLOn P (g ∘ f) := by
-  rcases hg with ⟨CT, hCT, haff_g⟩
-  obtain ⟨D, hDsp, hDcell⟩ := hf.exists_preimage_complex CT
-  have hsp : D.space = P := by
-    rw [hDsp, hCT]
-    ext x
-    exact ⟨fun hx => hx.1, fun hx => ⟨hx, hmaps hx⟩⟩
-  refine ⟨D, hsp, fun S hS => ?_⟩
-  obtain ⟨haffS, R, hR, hsubR⟩ := hDcell S hS
-  exact haffS.comp (haff_g R hR) fun x hx => hsubR (Set.mem_image_of_mem f hx)
+    IsPLOn P (g ∘ f) :=
+  hg.elim fun CT ⟨hCT, haff_g⟩ => (hf.exists_preimage_complex CT).imp fun _ ⟨hDsp, hDcell⟩ =>
+    ⟨hDsp.trans (hCT ▸ inter_eq_left.2 hmaps), fun S hS =>
+      let ⟨hS', R, hR, hsub⟩ := hDcell S hS
+      hS'.comp (haff_g R hR) fun _ hx => hsub ⟨_, hx, rfl⟩⟩
 
 omit [FiniteDimensional ℝ E] in
 theorem IsPLOn.image_isPolyhedron [FiniteDimensional ℝ F] {P : Set E} {f : E → F}
-    (hf : IsPLOn P f) : IsPolyhedron (f '' P) := by
-  rcases hf with ⟨C, rfl, haff⟩
-  rw [isPolyhedron_iff_finite_union_polytopes]
-  refine ⟨(fun Q => f '' Q) '' C.cells, C.finite_cells.image _, ?_, ?_⟩
-  · rintro _ ⟨Q, hQ, rfl⟩
-    exact (haff Q hQ).image_isPolytope (C.isPolytope_of_mem hQ)
-  · ext y
-    simp only [Set.mem_image, PolytopalComplex.mem_space_iff, Set.mem_iUnion, exists_prop]
-    constructor
-    · rintro ⟨x, ⟨Q, hQ, hxQ⟩, rfl⟩
-      exact ⟨f '' Q, ⟨Q, hQ, rfl⟩, x, hxQ, rfl⟩
-    · rintro ⟨_, ⟨Q, hQ, rfl⟩, x, hxQ, rfl⟩
-      exact ⟨x, ⟨Q, hQ, hxQ⟩, rfl⟩
+    (hf : IsPLOn P f) : IsPolyhedron (f '' P) :=
+  hf.elim fun C ⟨hC, haff⟩ => hC ▸ isPolyhedron_iff_finite_union_polytopes.2
+    ⟨(f '' ·) '' C.cells, C.finite_cells.image _,
+      fun _ ⟨Q, hQ, hEq⟩ => hEq ▸ (haff Q hQ).image_isPolytope (C.isPolytope_of_mem hQ),
+      by rw [PolytopalComplex.space, Set.image_iUnion₂, Set.biUnion_image]⟩
 
 theorem IsPLOn.preimage_inter_isPolyhedron [FiniteDimensional ℝ F] {P : Set E} {Q : Set F}
-    {f : E → F} (hf : IsPLOn P f) (hQ : IsPolyhedron Q) : IsPolyhedron (P ∩ f ⁻¹' Q) := by
-  obtain ⟨CQ, hCQ⟩ := isPolyhedron_iff_exists_polytopalComplex.1 hQ
-  obtain ⟨D, hDsp, _⟩ := hf.exists_preimage_complex CQ
-  rw [hCQ] at hDsp
-  exact isPolyhedron_iff_exists_polytopalComplex.2 ⟨D, hDsp⟩
+    {f : E → F} (hf : IsPLOn P f) (hQ : IsPolyhedron Q) : IsPolyhedron (P ∩ f ⁻¹' Q) :=
+  isPolyhedron_iff_exists_polytopalComplex.2 <| (isPolyhedron_iff_exists_polytopalComplex.1 hQ).elim
+    fun CQ hCQ => (hf.exists_preimage_complex CQ).imp fun _ h => hCQ ▸ h.1
 
 /-- Given a PL map `f : E → F` on `P` and a finite polytopal complex `CF` covering `f '' P`, there
 is a finite triangulation `KE` of `P` on whose every simplex `f` is affine and maps into a single
@@ -616,13 +475,11 @@ theorem exists_triangulation_of_isPLOn_compatible [FiniteDimensional ℝ F] {P :
       ∀ s ∈ KE.faces, IsAffineOn f (convexHull ℝ (s : Set E)) ∧
         ∃ R ∈ CF.cells, f '' convexHull ℝ (s : Set E) ⊆ R := by
   obtain ⟨D, hDsp, hDcell⟩ := hf.exists_preimage_complex CF
-  refine ⟨D.barycentricSubdivision, D.barycentricSubdivision_faces_finite, ?_, fun s hs => ?_⟩
-  · rw [D.barycentricSubdivision_space, hDsp]
-    ext x
-    exact ⟨fun hx => hx.1, fun hx => ⟨hx, hcov (Set.mem_image_of_mem f hx)⟩⟩
-  · obtain ⟨S, hSD, hsS⟩ := D.barycentricSubdivision_simplex_subset hs
-    obtain ⟨haffS, R, hR, hsubR⟩ := hDcell S hSD
-    exact ⟨haffS.mono hsS, R, hR, (Set.image_mono hsS).trans hsubR⟩
+  exact ⟨D.barycentricSubdivision, D.barycentricSubdivision_faces_finite,
+    (D.barycentricSubdivision_space.trans hDsp).trans (inter_eq_left.2 (image_subset_iff.1 hcov)),
+    fun _ hs => let ⟨S, hSD, hsS⟩ := D.barycentricSubdivision_simplex_subset hs
+      let ⟨haffS, R, hR, hsubR⟩ := hDcell S hSD
+      ⟨haffS.mono hsS, R, hR, (image_mono hsS).trans hsubR⟩⟩
 
 end FiniteDim
 

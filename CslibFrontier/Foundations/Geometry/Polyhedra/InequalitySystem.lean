@@ -9,11 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Polytope
 public import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
-import Mathlib.Topology.Order.Basic
-import Mathlib.Topology.Instances.Real.Lemmas
-import Mathlib.Tactic.Module
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Systems of linear inequalities and their faces
@@ -141,26 +136,19 @@ variable {sys} {first last point dir : Space} {rows : Set Row}
 
 /-- The difference of two points at which a set of rows is active keeps those rows tight. -/
 theorem sub_mem_directions (hf : rows ⊆ sys.active first) (hl : rows ⊆ sys.active last) :
-    first - last ∈ sys.directions rows := by
-  refine sys.mem_directions.mpr fun row hr => ?_
-  rw [map_sub, show sys.normal row first = _ from hf hr,
-    show sys.normal row last = _ from hl hr, sub_self]
+    first - last ∈ sys.directions rows :=
+  sys.mem_directions.mpr fun _ hr =>
+    (map_sub ..).trans (sub_eq_zero.mpr (Eq.trans (hf hr) (Eq.symm (hl hr))))
 
 /-- The locus of a set of rows spans only directions that keep those rows tight. -/
 theorem vectorSpan_locus_le :
-    vectorSpan ℝ (sys.locus rows) ≤ sys.directions rows := by
-  rw [vectorSpan_def, Submodule.span_le]
-  rintro _ ⟨first, hf, last, hl, rfl⟩
-  exact sub_mem_directions hf.2 hl.2
+    vectorSpan ℝ (sys.locus rows) ≤ sys.directions rows :=
+  Submodule.span_le.mpr fun _ ⟨_, hf, _, hl, h⟩ => h ▸ sub_mem_directions hf.2 hl.2
 
 /-- The body of a system is convex. -/
-theorem convex_body (sys : InequalitySystem Space Row) : Convex ℝ sys.body := by
-  intro first hf last hl left right hleft hright hsum row
-  rw [map_add, map_smul, map_smul, smul_eq_mul, smul_eq_mul]
-  calc
-    _ = left * sys.rhs row + right * sys.rhs row := by rw [← add_mul, hsum, one_mul]
-    _ ≤ _ := add_le_add (mul_le_mul_of_nonneg_left (hf row) hleft)
-      (mul_le_mul_of_nonneg_left (hl row) hright)
+theorem convex_body (sys : InequalitySystem Space Row) : Convex ℝ sys.body :=
+  fun _ hf _ hl _ _ ha hb hab row =>
+    (convex_Ici _).linear_preimage (sys.normal row) (hf row) (hl row) ha hb hab
 
 /-- At a point strictly between two points of the body, the active rows are those active at both
 endpoints. -/
@@ -170,30 +158,17 @@ theorem active_openSegment (hf : first ∈ sys.body) (hl : last ∈ sys.body)
   obtain ⟨left, right, hleft, hright, hsum, rfl⟩ := hp
   ext row
   simp only [active, mem_ofPred_eq, mem_inter_iff, map_add, map_smul, smul_eq_mul]
-  have eqn : left * sys.rhs row + right * sys.rhs row = sys.rhs row := by
-    rw [← add_mul, hsum, one_mul]
-  constructor
-  · intro heq
-    constructor
-    · apply le_antisymm _ (hf row)
-      apply le_of_mul_le_mul_left _ hleft
-      linarith [mul_le_mul_of_nonneg_left (hl row) hright.le]
-    · apply le_antisymm _ (hl row)
-      apply le_of_mul_le_mul_left _ hright
-      linarith [mul_le_mul_of_nonneg_left (hf row) hleft.le]
-  · rintro ⟨he, he'⟩
-    rw [he, he', eqn]
+  have h1 := (add_mul left right (sys.rhs row)).symm.trans (by rw [hsum, one_mul])
+  exact ⟨fun _ => ⟨by nlinarith [hf row, hl row], by nlinarith [hf row, hl row]⟩,
+    fun ⟨h2, h3⟩ => by rw [h2, h3, h1]⟩
 
 /-- Every locus is a face of the body. -/
 theorem isPolytopeFace_locus (sys : InequalitySystem Space Row) (rows : Set Row) :
-    IsPolytopeFace sys.body (sys.locus rows) := by
-  refine ⟨⟨fun _ hp => hp.1, fun _ hf _ hl _ hp hseg => ⟨hf, ?_⟩⟩, ?_⟩
-  · exact hp.2.trans ((active_openSegment hf hl hseg).subset.trans inter_subset_left)
-  · intro first hf last hl left right hleft hright hsum
-    refine ⟨sys.convex_body hf.1 hl.1 hleft hright hsum, fun row hr => ?_⟩
-    change sys.normal row _ = _
-    rw [map_add, map_smul, map_smul, show sys.normal row first = _ from hf.2 hr,
-      show sys.normal row last = _ from hl.2 hr, ← add_smul, hsum, one_smul]
+    IsPolytopeFace sys.body (sys.locus rows) :=
+  ⟨⟨fun _ hp => hp.1, fun _ hf _ hl _ hp hseg =>
+    ⟨hf, hp.2.trans ((active_openSegment hf hl hseg).subset.trans inter_subset_left)⟩⟩,
+    fun _ hf _ hl _ _ ha hb hab => ⟨sys.convex_body hf.1 hl.1 ha hb hab, fun row hr =>
+      (convex_singleton _).linear_preimage (sys.normal row) (hf.2 hr) (hl.2 hr) ha hb hab⟩⟩
 
 variable [Finite Row]
 
@@ -205,53 +180,37 @@ theorem exists_pos_step (hp : point ∈ sys.body)
     ∃ scale : ℝ, 0 < scale ∧ point + scale • dir ∈ sys.body ∧
       sys.active (point + scale • dir) =
         {row ∈ sys.active point | sys.normal row dir = 0} := by
-  have hev : ∀ᶠ scale : ℝ in 𝓝 0, ∀ row ∉ sys.active point,
-      sys.rhs row < sys.normal row (point + scale • dir) := by
-    apply eventually_all.mpr
-    intro row
-    by_cases hr : row ∈ sys.active point
-    · exact Eventually.of_forall fun _ hn => (hn hr).elim
-    have hlt : sys.rhs row < sys.normal row point := lt_of_le_of_ne (hp row) (Ne.symm hr)
-    have hc : Continuous (fun scale : ℝ => sys.normal row point + scale * sys.normal row dir) :=
-      continuous_const.add (continuous_id.mul continuous_const)
-    have hh := hc.continuousAt (x := (0 : ℝ))
-    filter_upwards [hh.eventually (eventually_gt_nhds (by simpa using hlt))] with scale hs _
-    simpa using hs
-  obtain ⟨scale, hs, he⟩ := (eventually_mem_nhdsWithin.and
-    (hev.filter_mono nhdsWithin_le_nhds) : ∀ᶠ scale in 𝓝[>] (0 : ℝ), scale ∈ Ioi 0 ∧ _).exists
-  change 0 < scale at hs
-  refine ⟨scale, hs, ?_, ?_⟩
-  · intro row
-    by_cases hr : row ∈ sys.active point
-    · rw [map_add, map_smul, smul_eq_mul, show sys.normal row point = _ from hr]
-      exact le_add_of_nonneg_right (mul_nonneg hs.le (hd row hr))
-    · exact (he row hr).le
-  · ext row
-    by_cases hr : row ∈ sys.active point
-    · change sys.normal row point = sys.rhs row at hr
-      simp [active, hr, hs.ne']
-    · exact iff_of_false (he row hr).ne' (fun hh => hr hh.1)
+  classical
+  obtain ⟨scale, hs, he⟩ := (eventually_mem_nhdsWithin.and <| nhdsWithin_le_nhds <|
+    eventually_all.mpr fun row => eventually_imp_distrib_left.mpr fun hr =>
+      (show IsOpen {s : ℝ | sys.rhs row < sys.normal row (point + s • dir)} by
+        simpa only [map_add, map_smul, smul_eq_mul, Pi.add_apply, Pi.mul_apply, id_eq] using
+          isOpen_lt continuous_const (continuous_const.add (continuous_id.mul continuous_const))
+      ).mem_nhds <| by simpa using lt_of_le_of_ne (hp row) (Ne.symm hr)
+    : ∀ᶠ s in 𝓝[>] (0 : ℝ), s ∈ Ioi 0 ∧ _).exists
+  exact ⟨scale, hs, fun row => if hr : row ∈ sys.active point then by
+      simpa [show sys.normal row point = _ from hr] using
+        le_add_of_nonneg_right (a := sys.rhs row) (mul_nonneg hs.out.le (hd row hr))
+    else (he row hr).le, Set.ext fun row => if hr : row ∈ sys.active point then by
+      simp [active, show sys.normal row point = _ from hr, hs.ne']
+    else iff_of_false (he row hr).ne' fun h => hr h.1⟩
 
 /-- From a point of the body, a short step along a direction keeping its active rows tight stays
 in the locus of those rows. -/
 theorem exists_pos_step_mem_locus (hp : point ∈ sys.body)
     (hd : dir ∈ sys.directions (sys.active point)) :
     ∃ scale : ℝ, 0 < scale ∧ point + scale • dir ∈ sys.locus (sys.active point) := by
-  have hz := sys.mem_directions.mp hd
-  obtain ⟨scale, hs, hf, he⟩ := exists_pos_step hp (fun row hr => (hz row hr).ge)
-  exact ⟨scale, hs, hf, he.symm ▸ fun row hr => ⟨hr, hz row hr⟩⟩
+  obtain ⟨scale, hs, hf, he⟩ := exists_pos_step hp fun r hr => (sys.mem_directions.mp hd r hr).ge
+  exact ⟨scale, hs, hf, he.symm ▸ fun r hr => ⟨hr, sys.mem_directions.mp hd r hr⟩⟩
 
 /-- The locus of the rows active at a point of the body spans exactly the directions that keep
 those rows tight. -/
 theorem vectorSpan_active (hp : point ∈ sys.body) :
     vectorSpan ℝ (sys.locus (sys.active point)) = sys.directions (sys.active point) := by
-  apply le_antisymm vectorSpan_locus_le
-  intro dir hd
+  refine le_antisymm vectorSpan_locus_le fun dir hd => ?_
   obtain ⟨scale, hs, hf⟩ := exists_pos_step_mem_locus hp hd
-  have hh := vsub_mem_vectorSpan ℝ hf
-    (show point ∈ sys.locus (sys.active point) from ⟨hp, Subset.rfl⟩)
-  rw [vsub_eq_sub, add_sub_cancel_left] at hh
-  simpa [smul_smul, hs.ne'] using (vectorSpan ℝ _).smul_mem scale⁻¹ hh
+  simpa [vsub_eq_sub, smul_smul, hs.ne'] using
+    (vectorSpan ℝ _).smul_mem scale⁻¹ (vsub_mem_vectorSpan ℝ hf ⟨hp, Subset.rfl⟩)
 
 /-- An extreme subset of the body containing a point contains the locus of the rows active
 there. -/
@@ -260,43 +219,31 @@ theorem locus_minimal {face : Set Space} (he : IsExtreme ℝ sys.body face) (hp 
   intro first hf
   obtain ⟨scale, hs, hl⟩ := exists_pos_step_mem_locus (he.subset hp)
     (sub_mem_directions (first := point) Subset.rfl hf.2)
-  apply he.left_mem_of_mem_openSegment hf.1 hl.1 hp
-  have hpos : 0 < 1 + scale := by linarith
-  refine ⟨scale / (1 + scale), 1 / (1 + scale), div_pos hs hpos,
-    div_pos one_pos hpos, by rw [← add_div, add_comm scale, div_self hpos.ne'], ?_⟩
-  match_scalars <;> field_simp
-  ring
+  exact he.left_mem_of_mem_openSegment hf.1 hl.1 hp ⟨scale / (1 + scale), 1 / (1 + scale),
+    div_pos hs (by linarith), div_pos one_pos (by linarith), by grind, by match_scalars <;> grind⟩
 
 /-- Every nonempty face of the body is the locus of the rows active at one of its points. -/
 theorem face_eq_locus {face : Set Space} (hf : IsPolytopeFace sys.body face)
     (hne : face.Nonempty) :
     ∃ point ∈ face, face = sys.locus (sys.active point) := by
   obtain ⟨point, hp, hmin⟩ := (measure fun point => (sys.active point).ncard).wf.has_min face hne
-  refine ⟨point, hp, Subset.antisymm ?_ (locus_minimal hf.1 hp)⟩
-  intro last hl
+  refine ⟨point, hp, Subset.antisymm (fun last hl => ⟨hf.1.subset hl, ?_⟩) (locus_minimal hf.1 hp)⟩
   let : Invertible (2 : ℝ) := invertibleOfNonzero two_ne_zero
-  have hm := hf.2.midpoint_mem hp hl
-  have he := active_openSegment (hf.1.subset hp) (hf.1.subset hl)
-    (midpoint_mem_openSegment point last (𝕜 := ℝ))
   have hc : (sys.active point).ncard ≤ (sys.active (midpoint ℝ point last)).ncard :=
-    Nat.le_of_not_gt (hmin _ hm)
-  rw [he] at hc
-  have eqn := Set.eq_of_subset_of_ncard_le inter_subset_left hc
-  exact ⟨hf.1.subset hl, eqn.symm.subset.trans inter_subset_right⟩
+    Nat.le_of_not_gt (hmin _ (hf.2.midpoint_mem hp hl))
+  exact (Set.eq_of_subset_of_ncard_le inter_subset_left
+    (active_openSegment (hf.1.subset hp) (hf.1.subset hl)
+      (midpoint_mem_openSegment (𝕜 := ℝ) point last) ▸ hc)).symm.subset.trans inter_subset_right
 
 /-- A point of the body is a vertex if and only if no nonzero direction keeps its active rows
 tight. -/
 theorem vertex_iff (hp : point ∈ sys.body) :
     point ∈ sys.body.extremePoints ℝ ↔ sys.directions (sys.active point) = ⊥ := by
   rw [← vectorSpan_active hp, vectorSpan_eq_bot_iff_subsingleton]
-  constructor
-  · intro hv
-    have he : IsExtreme ℝ sys.body {point} :=
-      ⟨singleton_subset_iff.mpr hp, by rintro _ hf _ hl _ rfl hs; exact hv.2 hf hl hs⟩
-    exact subsingleton_singleton.anti (locus_minimal he (mem_singleton point))
-  · intro hh
-    refine ⟨hp, fun _ hf _ hl hs => hh ?_ ⟨hp, Subset.rfl⟩⟩
-    exact ⟨hf, (active_openSegment hf hl hs).subset.trans inter_subset_left⟩
+  exact ⟨fun hv => subsingleton_singleton.anti <| locus_minimal
+      ⟨singleton_subset_iff.mpr hp, fun _ hf _ hl _ h hs => h ▸ hv.2 hf hl (h ▸ hs)⟩ rfl,
+    fun hh => ⟨hp, fun _ hf _ hl hs =>
+      hh ⟨hf, (active_openSegment hf hl hs).subset.trans inter_subset_left⟩ ⟨hp, Subset.rfl⟩⟩⟩
 
 end InequalitySystem
 
@@ -304,8 +251,7 @@ end InequalitySystem
 theorem InequalitySystem.isClosed_body {Space : Type*} {Row : Type*} [NormedAddCommGroup Space]
     [NormedSpace ℝ Space] [FiniteDimensional ℝ Space] (sys : InequalitySystem Space Row) :
     IsClosed sys.body := by
-  simp only [InequalitySystem.body, ofPred_forall]
-  exact isClosed_iInter fun row =>
+  simpa only [InequalitySystem.body, ofPred_forall] using isClosed_iInter fun row =>
     isClosed_le continuous_const (sys.normal row).continuous_of_finiteDimensional
 
 end Cslib.Polyhedra

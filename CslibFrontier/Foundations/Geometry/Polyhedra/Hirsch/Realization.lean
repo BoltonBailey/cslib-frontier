@@ -93,24 +93,17 @@ theorem Agree.compare {Q₁ Q₂ : Network u I} {f g : X → I} {e : Equiv.Perm 
     (h₁ : Q.Agree Q₁ f p R i) (h₂ : Q.Agree Q₂ g p R i)
     (he : ∀ j ∈ Q.ball p R i, e (f j) = g j) : Q₁.Agree Q₂ e p R (f i) := by
   induction R generalizing i with
-  | zero => exact True.intro
+  | zero => trivial
   | succ R ih =>
-    have eq := he i ((Q.edges p).root _ i)
-    simp only [Agree, eq]
-    refine ⟨h₁.1.symm.trans h₂.1, h₁.2.1.symm.trans h₂.2.1, ?_, ?_⟩
-    · intro d hl
-      have hl' := h₁.2.1.mpr hl
-      obtain ⟨e₁, a₁⟩ := h₁.2.2.1 d hl'
-      obtain ⟨e₂, a₂⟩ := h₂.2.2.1 d hl'
-      rw [← e₁, ← e₂]
-      have hh := fun j hj => he j (basic_sub hl' d hj)
-      exact ⟨hh _ ((Q.edges p).root _ _), ih a₁ a₂ hh⟩
-    · intro a ha
-      obtain ⟨e₁, a₁⟩ := h₁.2.2.2 a ha
-      obtain ⟨e₂, a₂⟩ := h₂.2.2.2 a ha
-      rw [← e₁, ← e₂]
-      have hh := fun j hj => he j (slot_sub ha hj)
-      exact ⟨hh _ ((Q.edges p).root _ _), ih a₁ a₂ hh⟩
+    simp only [Agree, he i ((Q.edges p).root _ i)]
+    have step {x y₁ y₂} (hsub : Q.ball p R x ⊆ Q.ball p (R + 1) i)
+        (p₁ : f x = y₁ ∧ Q.Agree Q₁ f p R x) (p₂ : g x = y₂ ∧ Q.Agree Q₂ g p R x) :
+        e y₁ = y₂ ∧ Q₁.Agree Q₂ e p R y₁ :=
+      p₁.1 ▸ p₂.1 ▸ ⟨he x (hsub ((Q.edges p).root _ x)), ih p₁.2 p₂.2 fun j hj => he j (hsub hj)⟩
+    exact ⟨h₁.1.symm.trans h₂.1, h₁.2.1.symm.trans h₂.2.1,
+      fun d hl => step (basic_sub (h₁.2.1.mpr hl) d)
+        (h₁.2.2.1 d (h₁.2.1.mpr hl)) (h₂.2.2.1 d (h₁.2.1.mpr hl)),
+      fun a ha => step (slot_sub ha) (h₁.2.2.2 a ha) (h₂.2.2.2 a ha)⟩
 
 open Classical in
 /-- If `f` and `g` induce the same equivalence relation on a finite set `A`, there is a
@@ -118,16 +111,11 @@ permutation `e : Equiv.Perm I` satisfying `e (f i) = g i` for all `i ∈ A`. -/
 theorem permute (A : Finset X) (f g : X → I)
     (he : ∀ i ∈ A, ∀ j ∈ A, f i = f j ↔ g i = g j) :
     ∃ e : Equiv.Perm I, ∀ i ∈ A, e (f i) = g i := by
-  let S := A.image f
-  have ex : ∀ y : ↥S, ∃ i ∈ A, f i = y.val := fun y => Finset.mem_image.mp y.property
-  choose rep hr hf using ex
-  have inj : Function.Injective (fun y => g (rep y)) := fun x y h =>
-    Subtype.ext ((hf x).symm.trans (((he _ (hr x) _ (hr y)).mpr h).trans (hf y)))
-  obtain ⟨e, hh⟩ :=
-    Equiv.Perm.exists_extending_pair (fun y : ↥S => y.val) _ Subtype.val_injective inj
-  refine ⟨e, fun i hi => ?_⟩
-  let y : ↥S := ⟨f i, Finset.mem_image_of_mem _ hi⟩
-  exact (hh y).trans ((he _ (hr y) _ hi).mp (hf y))
+  choose rep hr hf using fun y : ↥(A.image f) => Finset.mem_image.mp y.property
+  obtain ⟨e, hh⟩ := Equiv.Perm.exists_extending_pair Subtype.val (g ∘ rep) Subtype.val_injective
+    fun x y h => Subtype.ext ((hf x).symm.trans (((he _ (hr x) _ (hr y)).mpr h).trans (hf y)))
+  exact ⟨e, fun i hi =>
+    (hh ⟨f i, Finset.mem_image_of_mem _ hi⟩).trans ((he _ (hr _) _ hi).mp (hf _))⟩
 
 open Classical in
 /-- Consistency conditions enabling `Q` to descend along `f : X → I` on a finite subset `A`:
@@ -152,70 +140,39 @@ open Classical in
 theorem Consistent.realize {A : Finset X} {f : X → I} {rank : X → ℕ} (h : Q.Consistent p A f rank)
     (x : X) : ∃ N : Network u I, ∀ R i, Q.ball p R i ⊆ A → Q.Agree N f p R i := by
   let B := A.image f
-  have choose : ∀ b, ∃ i, (b ∈ B → i ∈ A) ∧ (b ∈ Set.range f → f i = b) := by
-    intro b
-    by_cases hb : b ∈ B
-    · obtain ⟨i, hi, he⟩ := Finset.mem_image.mp hb
-      exact ⟨i, fun _ => hi, fun _ => he⟩
-    by_cases hh : b ∈ Set.range f
-    · exact ⟨hh.choose, fun h => (hb h).elim, fun _ => hh.choose_spec⟩
-    · exact ⟨x, fun h => (hb h).elim, fun h => (hh h).elim⟩
-  choose rep mem eq using choose
-  have key : ∀ i, f (rep (f i)) = f i := fun i => eq _ ⟨i, rfl⟩
-  have layer := fun i => h.layer _ _ (key i)
-  have ht := fun i => h.height _ _ (key i)
-  let board : Board I (u.a ^ u.h) := {
-    layer := fun b => Q.w.layer (rep b)
-    bound := fun b => Q.w.bound _
-    live := fun b => b ∈ B ∧ Q.w.live (rep b)
-    step := fun b d => f (Q.w.step (rep b) d)
-    west := fun b hb => by
-      rw [layer]
-      exact Q.w.west _ hb.2
-    east := fun b hb => by
-      rw [layer]
-      exact Q.w.east _ hb.2
-    rank := fun b => rank (rep b)
-    decrease := by
-      intro b hb d
-      rw [ht]
-      have hh := h.falls _ (mem _ hb.1) (.inl d)
-      simp only [edges, ite_eq_left hb.2] at hh
-      exact hh (fun he => (Q.w.decrease _ hb.2 d).ne (congrArg Q.w.rank he)) }
-  let N : Network u I := {
-    w := board
-    slot := fun a b => if b ∈ B ∧ u.phase a < p then f (Q.slot a (rep b)) else b
-    same := fun a b => by split <;> simp [board, layer, Q.same]
-    jump := by
-      intro a b hn
-      split at hn
-      · rename_i hh
-        have ne : Q.slot a (rep b) ≠ rep b := by
-          intro he
-          apply hn
-          have hmem : b ∈ Set.range f := by
-            obtain ⟨i, _, hi⟩ := Finset.mem_image.mp hh.1
-            exact ⟨i, hi⟩
-          rw [he, eq b hmem]
-        have hd := h.falls _ (mem _ hh.1) (.inr a)
-        simp only [edges, ite_eq_left hh.2] at hd
-        simp only [ite_eq_left hh, board, ht]
-        exact ⟨⟨hh.1, (Q.jump _ _ ne).1⟩, hd ne⟩
-      · contradiction }
-  refine ⟨N, fun R => ?_⟩
-  induction R with
-  | zero => exact fun _ _ => True.intro
-  | succ R ih =>
-    intro i hi
+  choose rep mem eq using (fun b =>
+    if hb : b ∈ B then (Finset.mem_image.mp hb).imp fun _ h => ⟨fun _ => h.1, fun _ => h.2⟩
+    else if hh : b ∈ Set.range f then ⟨hh.choose, fun h => (hb h).elim, fun _ => hh.choose_spec⟩
+    else ⟨x, fun h => (hb h).elim, fun h => (hh h).elim⟩ :
+      ∀ b, ∃ i, (b ∈ B → i ∈ A) ∧ (b ∈ Set.range f → f i = b))
+  have key i : f (rep (f i)) = f i := eq _ ⟨i, rfl⟩
+  have layer i := h.layer _ _ (key i)
+  have ht i := h.height _ _ (key i)
+  let N : Network u I :=
+    ⟨⟨fun b => Q.w.layer (rep b), fun _ => Q.w.bound _, fun b => b ∈ B ∧ Q.w.live (rep b),
+      fun b d => f (Q.w.step (rep b) d),
+      fun _ hb => (congrArg (· + 1) (layer _)).trans (Q.w.west _ hb.2),
+      fun _ hb => (layer _).trans (Q.w.east _ hb.2), fun b => rank (rep b),
+      fun b hb d => (ht _).trans_lt <| by
+        simpa [edges, hb.2] using h.falls _ (mem _ hb.1) (.inl d) (by
+          simpa [edges, hb.2] using fun he => (Q.w.decrease _ hb.2 d).ne (congrArg Q.w.rank he))⟩,
+    fun a b => if b ∈ B ∧ u.phase a < p then f (Q.slot a (rep b)) else b,
+    fun _ _ => by split <;> simp [layer, Q.same], fun a b hn => by
+      have hh : b ∈ B ∧ u.phase a < p := of_not_not fun hc => hn (ite_eq_right hc)
+      have ne : Q.slot a (rep b) ≠ rep b := fun he => hn (by
+        simp [hh, he, eq b ((Finset.mem_image.mp hh.1).imp fun _ => And.right)])
+      simp only [ite_eq_left hh, ht]
+      exact ⟨⟨hh.1, (Q.jump _ _ ne).1⟩, by
+        simpa [edges, hh.2] using
+          h.falls _ (mem _ hh.1) (.inr a) (by simpa [edges, hh.2] using ne)⟩⟩
+  exact ⟨N, fun R => Nat.rec (fun _ _ => trivial) (fun _ ih i hi =>
     have hm := hi ((Q.edges p).root _ i)
     have hb : f i ∈ B := Finset.mem_image_of_mem _ hm
-    have live := h.live _ _ (key i)
     have next := h.next i hm _ (mem _ hb) (key i).symm
-    refine ⟨(layer i).symm, by simp [N, board, hb, live], ?_, ?_⟩
-    · intro d hl
-      exact ⟨by simpa [N, board, edges, hl, live.mpr hl] using next (.inl d),
-        ih _ ((basic_sub hl d).trans hi)⟩
-    · intro a ha
-      exact ⟨by simpa [N, edges, hb, ha] using next (.inr a), ih _ ((slot_sub ha).trans hi)⟩
+    ⟨(layer i).symm, by simp [N, hb, h.live _ _ (key i)],
+      fun d hl => ⟨by simpa [N, edges, hl, (h.live _ _ (key i)).mpr hl] using next (.inl d),
+        ih _ ((basic_sub hl d).trans hi)⟩,
+      fun a ha => ⟨by simpa [N, edges, hb, ha] using next (.inr a),
+        ih _ ((slot_sub ha).trans hi)⟩⟩) R⟩
 
 end Cslib.Polyhedra.Hirsch.Layer.Board.Network

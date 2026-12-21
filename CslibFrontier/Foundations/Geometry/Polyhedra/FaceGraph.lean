@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Analysis.Convex.KreinMilman
-import Mathlib.LinearAlgebra.Basis.Prod
 
 /-!
 # Face graphs of convex bodies
@@ -94,32 +93,25 @@ lie on a common face of affine dimension `1`, an edge. -/
 theorem faceGraph_one_adj_iff {body : Set Space} {first last : Vertex body} :
     (faceGraph body 1).Adj first last ↔ first ≠ last ∧
       ∃ face, IsPolytopeFace body face ∧ affineDim face = 1 ∧ first.val ∈ face ∧
-        last.val ∈ face := by
-  constructor
-  · rintro ⟨hn, face, hf, hd, hx, hy⟩
-    have hne : affineDim face ≠ 0 := by
-      intro hz
-      have he := (vectorSpan_eq_bot_iff_subsingleton ℝ).mp (Submodule.finrank_eq_zero.mp hz)
-      exact hn (Subtype.ext (he hx hy))
-    exact ⟨hn, face, hf, by omega, hx, hy⟩
-  · rintro ⟨hn, face, hf, hd, hx, hy⟩
-    exact ⟨hn, face, hf, hd.le, hx, hy⟩
+        last.val ∈ face :=
+  ⟨fun ⟨hn, face, hf, hd, hx, hy⟩ => ⟨hn, face, hf, hd.antisymm <| Nat.pos_of_ne_zero fun hz =>
+    hn <| Subtype.ext <| (vectorSpan_eq_bot_iff_subsingleton ℝ).mp
+      (Submodule.finrank_eq_zero.mp hz) hx hy, hx, hy⟩,
+    fun ⟨hn, face, hf, hd, hx, hy⟩ => ⟨hn, face, hf, hd.le, hx, hy⟩⟩
 
 omit [FiniteDimensional ℝ Space] in
 /-- Face graphs grow with the level. -/
 theorem faceGraph_mono (body : Set Space) {small large : ℕ} (hm : small ≤ large) :
-    faceGraph body small ≤ faceGraph body large := by
-  rintro _ _ ⟨hn, face, hf, hd, hx, hy⟩
-  exact ⟨hn, face, hf, hd.trans hm, hx, hy⟩
+    faceGraph body small ≤ faceGraph body large :=
+  fun _ _ ⟨hn, face, hf, hd, hx, hy⟩ => ⟨hn, face, hf, hd.trans hm, hx, hy⟩
 
 /-- A linear functional attains its maximum over a nonempty compact set at a vertex. -/
 theorem exists_vertex_forall_le {body : Set Space} (hc : IsCompact body) (hne : body.Nonempty)
     (obj : Space →ₗ[ℝ] ℝ) :
     ∃ vertex : Vertex body, ∀ point ∈ body, obj point ≤ obj vertex.val := by
-  let lin := LinearMap.toContinuousLinearMap obj
-  have he := ContinuousLinearMap.toExposed.isExposed (l := lin) (A := body)
-  obtain ⟨point, hp, hm⟩ := hc.exists_isMaxOn hne lin.continuous.continuousOn
-  obtain ⟨best, hb⟩ := (he.isCompact hc).extremePoints_nonempty ⟨point, hp, hm⟩
+  have he := ContinuousLinearMap.toExposed.isExposed (l := obj.toContinuousLinearMap) (A := body)
+  obtain ⟨best, hb⟩ := (he.isCompact hc).extremePoints_nonempty
+    (hc.exists_isMaxOn hne obj.continuous_of_finiteDimensional.continuousOn)
   exact ⟨⟨best, he.isExtreme.extremePoints_subset_extremePoints hb⟩, hb.1.2⟩
 
 namespace InequalitySystem
@@ -129,11 +121,9 @@ variable {sys : InequalitySystem Space Row}
 /-- Every locus of a system with compact body is compact. -/
 theorem isCompact_locus (hc : IsCompact sys.body) (rows : Set Row) :
     IsCompact (sys.locus rows) := by
-  have he : sys.locus rows = sys.body ∩ ⋂ row ∈ rows, {p | sys.normal row p = sys.rhs row} := by
-    ext point
-    simp [locus, active, subset_def]
-  rw [he]
-  exact hc.inter_right (isClosed_iInter fun row => isClosed_iInter fun _ =>
+  have he : sys.locus rows = sys.body ∩ ⋂ row ∈ rows, {p | sys.normal row p = sys.rhs row} :=
+    Set.ext fun _ => by simp [locus, active, subset_def]
+  exact he ▸ hc.inter_right (isClosed_biInter fun row _ =>
     isClosed_eq (sys.normal row).continuous_of_finiteDimensional continuous_const)
 
 variable [Finite Row]
@@ -149,49 +139,31 @@ theorem IsRegular.improving_edge (reg : sys.IsRegular) (hc : IsCompact sys.body)
   let := Fintype.ofFinite rows
   choose dir hd using fun pivot : rows => reg start.val start.property.1
     (fun row => if row = pivot.val then sys.normal row (target - start.val) else 0)
-  have he : ∑ pivot, dir pivot = target - start.val := by
-    apply sub_eq_zero.mp
-    have hz : (∑ pivot, dir pivot) - (target - start.val) ∈ sys.directions rows := by
-      refine sys.mem_directions.mpr fun row hr => ?_
-      rw [map_sub, map_sum, Finset.sum_eq_single (⟨row, hr⟩ : rows)]
-      · simp [hd _ row hr]
-      · intro other _ hn
-        rw [hd _ row hr, ite_eq_right (fun eqn => hn (Subtype.ext eqn.symm))]
-      · simp
-    rw [show sys.directions rows = ⊥ from (vertex_iff start.property.1).mp start.property] at hz
-    exact hz
+  have he : ∑ pivot, dir pivot = target - start.val := sub_eq_zero.mp <| (Submodule.mem_bot ℝ).mp <|
+    (vertex_iff start.property.1).mp start.property ▸ sys.mem_directions.mpr fun row hr => by
+      rw [map_sub, map_sum, Finset.sum_eq_single_of_mem (⟨row, hr⟩ : rows) (Finset.mem_univ _)
+        fun _ _ hn => (hd _ row hr).trans (ite_eq_right fun e => hn (Subtype.ext e.symm))]
+      simp [hd _ row hr]
   obtain ⟨pivot, -, himp⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
-    (f := fun pivot => obj (dir pivot)) (by rw [← map_sum, he, map_sub]; linarith)
-  have hn : ∀ row ∈ rows, 0 ≤ sys.normal row (dir pivot) := by
-    intro row hr
+    (f := fun p => obj (dir p)) (by simpa [← map_sum, he] using sub_pos.mpr hi)
+  obtain ⟨scale, hs, hp, ha⟩ := exists_pos_step start.property.1 fun row hr => by
     rw [hd pivot row hr]
-    split
-    · rw [map_sub, show sys.normal row start.val = _ from hr]
-      exact sub_nonneg.mpr (ht row)
+    split_ifs
+    · simpa [show sys.normal row start.val = _ from hr] using ht row
     · exact le_rfl
-  obtain ⟨scale, hs, hp, ha⟩ := exists_pos_step start.property.1 hn
   let keep := rows \ {pivot.val}
-  have hstart : start.val ∈ sys.locus keep := ⟨start.property.1, sdiff_subset⟩
-  have hpoint : start.val + scale • dir pivot ∈ sys.locus keep := by
-    refine ⟨hp, ?_⟩
-    rw [ha]
-    intro row hr
-    exact ⟨hr.1, (hd pivot row hr.1).trans (ite_eq_right hr.2)⟩
+  have hpoint : start.val + scale • dir pivot ∈ sys.locus keep :=
+    ⟨hp, ha ▸ fun row hr => ⟨hr.1, (hd pivot row hr.1).trans (ite_eq_right hr.2)⟩⟩
   obtain ⟨best, hb⟩ := exists_vertex_forall_le (isCompact_locus hc keep) ⟨_, hpoint⟩ obj
-  have hf := sys.isPolytopeFace_locus keep
-  let finish : Vertex sys.body :=
-    ⟨best.val, hf.1.extremePoints_subset_extremePoints best.property⟩
-  have hlt : obj start.val < obj finish.val := by
-    apply lt_of_lt_of_le _ (hb _ hpoint)
-    rw [map_add, map_smul, smul_eq_mul]
-    exact lt_add_of_pos_right _ (mul_pos hs himp)
-  have hdim : affineDim (sys.locus keep) ≤ 1 := by
-    have hh := reg.dim_locus start.property.1 hstart.2
-    have hk : keep.ncard + 1 = rows.ncard := ncard_sdiff_singleton_add_one pivot.property
-    have hv : rows.ncard = _ := (reg.vertex_card start.property.1).mp start.property
-    omega
-  exact ⟨finish, ⟨fun heq => hlt.ne (congrArg (fun v => obj v.val) heq),
-    _, hf, hdim, hstart, best.property.1⟩, hlt⟩
+  have hlt : obj start.val < obj best.val := lt_of_lt_of_le
+    (by simpa [smul_eq_mul] using mul_pos hs himp) (hb _ hpoint)
+  exact ⟨⟨best.val, (sys.isPolytopeFace_locus keep).1.extremePoints_subset_extremePoints
+      best.property⟩,
+    ⟨fun heq => hlt.ne (congrArg (fun v => obj v.val) heq), _, sys.isPolytopeFace_locus keep,
+      by grind [reg.dim_locus start.property.1 sdiff_subset,
+        ncard_sdiff_singleton_add_one pivot.property,
+        (reg.vertex_card start.property.1).mp start.property],
+      ⟨start.property.1, sdiff_subset⟩, best.property.1⟩, hlt⟩
 
 /-- For a regular system with finitely many rows and compact body, every face graph of level at
 least `1` is preconnected. -/
@@ -202,30 +174,21 @@ theorem IsRegular.preconnected (reg : sys.IsRegular) (hc : IsCompact sys.body)
   let rows := sys.active target.val
   let := Fintype.ofFinite rows
   let obj := -(∑ row : rows, sys.normal row)
-  let reach := {v | (faceGraph sys.body moves).Reachable start v}
   let : Finite (Vertex sys.body) := sys.finite_vertices.to_subtype
-  obtain ⟨best, hb, hmax⟩ := exists_max_image reach (fun v => obj v.val) (toFinite reach)
-    ⟨start, SimpleGraph.Reachable.refl _⟩
-  have hle : obj target.val ≤ obj best.val := by
-    by_contra! hn
-    obtain ⟨next, hadj, hlt⟩ := reg.improving_edge hc obj best target.property.1 hn
-    exact hlt.not_ge (hmax next (hb.trans ((faceGraph_mono _ hm) hadj).reachable))
-  have hh : ∀ row : rows, sys.normal row target.val ≤ sys.normal row best.val := by
-    intro row
-    rw [show sys.normal row target.val = _ from row.property]
-    exact best.property.1 row
-  have he : ∑ row : rows, sys.normal row target.val = ∑ row : rows, sys.normal row best.val :=
-    le_antisymm (Finset.sum_le_sum (fun row _ => hh row))
-      (by simpa [obj, LinearMap.sum_apply] using hle)
-  have hsub : rows ⊆ sys.active best.val := by
-    intro row hr
-    have heq := (Finset.sum_eq_sum_iff_of_le (fun row _ => hh row)).mp he
-      (⟨row, hr⟩ : rows) (Finset.mem_univ _)
-    exact heq.symm.trans hr
-  have hd := sub_mem_directions (sys := sys) (first := target.val) Subset.rfl hsub
-  rw [(vertex_iff target.property.1).mp target.property] at hd
-  have heq : target = best := Subtype.ext (sub_eq_zero.mp hd)
-  rwa [heq]
+  obtain ⟨best, hb, hmax⟩ := exists_max_image {v | (faceGraph sys.body moves).Reachable start v}
+    (fun v => obj v.val) (toFinite _) ⟨start, SimpleGraph.Reachable.refl _⟩
+  have hle : obj target.val ≤ obj best.val := by_contra fun hn =>
+    let ⟨next, hadj, hlt⟩ := reg.improving_edge hc obj best target.property.1 (lt_of_not_ge hn)
+    hlt.not_ge (hmax next (hb.trans ((faceGraph_mono _ hm) hadj).reachable))
+  have hh (row : rows) : sys.normal row target.val ≤ sys.normal row best.val :=
+    (show sys.normal row target.val = _ from row.property).symm ▸ best.property.1 row
+  have hsub : rows ⊆ sys.active best.val := fun r hr =>
+    ((Finset.sum_eq_sum_iff_of_le fun r _ => hh r).mp
+      (le_antisymm (Finset.sum_le_sum fun r _ => hh r)
+        (by simpa [obj, LinearMap.sum_apply] using hle)) ⟨r, hr⟩ (Finset.mem_univ _)).symm.trans hr
+  have hd := (vertex_iff target.property.1).mp target.property ▸
+    sub_mem_directions (sys := sys) (first := target.val) Subset.rfl hsub
+  exact Subtype.ext (sub_eq_zero.mp hd) ▸ hb
 
 end InequalitySystem
 
