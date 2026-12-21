@@ -21,6 +21,7 @@ supplies either a semantic progress invariant or a register holding the row numb
 
 * `ExecWithin.loop_permuteRows` tracks a semantic row number under an arbitrary guard.
 * `ExecWithin.loop_scatterRows` uses a register counter and returns its final value.
+* `ExecWithin.loop_scatterWords` writes a single word at each permuted destination.
 * `ExecWithin.loop_checkRows` emits records in order and accumulates a Boolean verdict.
 -/
 
@@ -109,6 +110,30 @@ theorem loop_scatterRows {B : Basis} {r w ticks count width : ℕ} (visit : Code
       obtain ⟨y, run, valid, inc, written⟩ := step j z hz.2 hz.1 frame
       exact ⟨y, run, ⟨valid, inc⟩, written⟩)
   exact ⟨y, run, fixed, done, saved, frame⟩
+
+/-- Scatter a single word per visit. Both sides of the output interval remain available
+for reads throughout the scan, and the final state retains the register invariant. -/
+theorem loop_scatterWords {B : Basis} {r w ticks count : ℕ} (visit : Code B r)
+    (index limit : Fin r) (x : Data r) (base : ℕ)
+    (dest : Equiv.Perm (Fin count)) (word : Fin count → ℕ)
+    (state : Data r → Prop) (initial : state x) (zero : x.regs index = 0)
+    (stop : ∀ z, state z → z.regs limit = count)
+    (step : ∀ (j : Fin count) z, z.regs index = j.val → state z →
+      (∀ a, a < base ∨ base + count ≤ a → z.mem a = x.mem a) →
+      ∃ y, ExecWithin w visit z y ticks ∧ state y ∧ y.regs index = j.val + 1 ∧
+        y.mem = Function.update z.mem (base + (dest j).val) (word j)) :
+    ∃ y, ExecWithin w (.loop (.lt index limit) visit) x y ((ticks + 2) * count + 2) ∧
+      state y ∧ y.regs index = count ∧
+      (∀ i, y.mem (base + (dest i).val) = word i) ∧
+      ∀ a, a < base ∨ base + count ≤ a → y.mem a = x.mem a := by
+  obtain ⟨y, run, fixed, done, cells, frame⟩ := loop_scatterRows (ticks := ticks) visit
+    index limit x base dest (fun i (_ : Fin 1) => word i) state initial zero stop (by
+      intro i z atIndex valid frame
+      rw [Nat.one_mul] at frame ⊢
+      exact step i z atIndex valid frame)
+  rw [Nat.one_mul] at frame
+  refine ⟨y, run, fixed, done, fun i => ?_, frame⟩
+  simpa only [Nat.one_mul, Fin.val_zero, Nat.add_zero] using cells i 0
 
 /-- A scan that checks each row and emits a fixed-width result, including on rejection.
 The local step specifies just the stored words and the frame. The final bit is one

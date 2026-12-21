@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeA
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RecordScan
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Materializing all ordered shrinking bundles on the native machine
@@ -199,8 +198,8 @@ theorem exec {w table cache base : ℕ} (x : Data 21) :
   have flat (v : Fin (bundleCount n j r)) (k : Fin len) :
       (finProdFinEquiv (v, k)).val = v.val * len + k.val := by
     change k.val + len * v.val = _; ac_rfl
-  obtain ⟨y, run, _, _, written, frame⟩ := ExecWithin.loop_scatterRows (ticks := 13 * len + 22)
-    body cursor size a base step.orderedDestination (fun i => ![(step.gatheredArc i).val])
+  obtain ⟨y, run, _, _, written, frame⟩ := ExecWithin.loop_scatterWords (ticks := 13 * len + 22)
+    body cursor size a base step.orderedDestination (fun i => (step.gatheredArc i).val)
     (Layout table cache len total base) cfg start (fun _ l => l.totAt) (by
     intro i z idx layout frame
     obtain ⟨⟨v,h⟩, rfl⟩ := finProdFinEquiv.surjective i
@@ -221,19 +220,17 @@ theorem exec {w table cache base : ℕ} (x : Data 21) :
       rw [old _ (inside k), read]) key
       before beforeKeys room
     refine ⟨y, run, lay, done.trans (congrArg (· + 1) ord.symm), ?_⟩
-    rw [orderedDestination_pair, gatheredArc_pair, Nat.one_mul]
+    rw [orderedDestination_pair, gatheredArc_pair]
     rw [flat]
     exact mem)
-  rw [Nat.one_mul] at frame
   have clock : 3 + ((13 * len + 24) * total + 2) ≤ (13 * len + 24) * total + 5 := by omega
   refine ⟨y, (initRun.seq run).mono clock, ?_, fun z hz => (frame z hz).trans (congrFun am z)⟩
   intro v h
   let order := step.orderedAt v
   let item := sourceAt step.arcGroup step.card_arcGroup v
   let k := item.symm (order h)
-  have eq := written (finProdFinEquiv (v, k)) 0
-  simp only [orderedDestination_pair, gatheredArc_pair, Nat.one_mul, Fin.val_zero, Nat.add_zero,
-    Matrix.cons_val_zero, flat] at eq
+  have eq := written (finProdFinEquiv (v, k))
+  simp only [orderedDestination_pair, gatheredArc_pair, flat] at eq
   change y.mem (base + (v.val * len + (order.symm (item k)).val)) = (item k).val.val at eq
   rw [show item k = order h from item.apply_symm_apply _, order.symm_apply_apply] at eq
   exact eq

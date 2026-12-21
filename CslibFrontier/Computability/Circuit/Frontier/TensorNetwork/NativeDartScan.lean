@@ -111,18 +111,15 @@ theorem exec {R n p r restored pad w ticks base : ℕ} {D : Type}
     refine ⟨y, full.mono (Nat.add_comm 4 ticks).le, tick, ?_, ?_⟩
     · exact fun k hk => (full.regs_eq (keep k hk)).trans (cfg k hk)
     · rw [write, amem]
-  obtain ⟨y, run, _, _, table, frame⟩ := ExecWithin.loop_scatterRows (ticks := ticks + 4)
-    visit cursor stop x base (Equiv.refl _) (fun i => ![word (ordinal.symm i)]) config
+  obtain ⟨y, run, _, _, table, frame⟩ := ExecWithin.loop_scatterWords (ticks := ticks + 4)
+    visit cursor stop x base (Equiv.refl _) (fun i => word (ordinal.symm i)) config
     (fun _ _ => rfl) start (fun _ cfg => (cfg stop fixedStop).trans limit) (by
       intro i z ix cfg prior
       obtain ⟨y, run, tick, next, write⟩ := step z i ix cfg (fun k hk => prior k (.inl hk))
-      rw [Nat.one_mul]
       exact ⟨y, run, next, tick, write⟩)
-  rw [Nat.one_mul] at frame
   refine ⟨y, run, ?_, frame⟩
   intro a
-  simpa only [Equiv.refl_apply, Equiv.symm_apply_apply, Nat.one_mul, Fin.val_zero,
-    Nat.add_zero, Matrix.cons_val_zero] using table (ordinal a) 0
+  simpa only [Equiv.refl_apply, Equiv.symm_apply_apply] using table (ordinal a)
 
 end NativeDartScan
 

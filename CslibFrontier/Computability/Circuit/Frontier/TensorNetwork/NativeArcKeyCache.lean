@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeA
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcRows
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.RecordScan
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Cache every physical comparison key in a dense arc-indexed table
@@ -56,8 +55,8 @@ theorem scan_exec {w base : ℕ} (x : Data 34) (start : x.regs 0 = 0)
         y.mem (base + u.val) = step.recordComparison (step.arcGroup u) u) ∧
       ∀ z, z < base ∨ base + arcCount n j r ≤ z → y.mem z = x.mem z := by
   let key := fun u => step.recordComparison (step.arcGroup u) u
-  obtain ⟨y, run, _, done, table, saved⟩ := ExecWithin.loop_scatterRows (ticks := 57)
-    body cursor count x base (Equiv.refl _) (fun i => ![key i])
+  obtain ⟨y, run, _, done, table, saved⟩ := ExecWithin.loop_scatterWords (ticks := 57)
+    body cursor count x base (Equiv.refl _) key
     (NativeArcRows.Layout T j r _ base) cfg start (fun _ c => c 15 (by decide) (by decide)) (by
       intro u v idx layout frame
       have cnt : v.regs count = arcCount n j r := layout 15 (by decide) (by decide)
@@ -78,7 +77,6 @@ theorem scan_exec {w base : ℕ} (x : Data 34) (start : x.regs 0 = 0)
         apply WP.execWithin
         wram_exec [save, rz, rb, ro, addr, next]
         rfl
-      rw [Nat.one_mul]
       refine ⟨_, query.seq saved, ?_, rfl, ?_⟩
       · intro h lo hi
         have hc : h ≠ cursor := fun e => by subst h; contradiction
@@ -89,10 +87,7 @@ theorem scan_exec {w base : ℕ} (x : Data 34) (start : x.regs 0 = 0)
         rw [mem, val]
         rfl
   )
-  rw [Nat.one_mul] at saved
-  refine ⟨y, run, done, fun u => ?_, saved⟩
-  simpa only [Equiv.refl_apply, Nat.one_mul, Fin.val_zero, Nat.add_zero, Matrix.cons_val_zero]
-    using table u 0
+  exact ⟨y, run, done, table, saved⟩
 
 end NativeKeyCache
 

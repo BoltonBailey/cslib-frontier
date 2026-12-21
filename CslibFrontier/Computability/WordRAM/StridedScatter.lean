@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.RecordScan
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.PreservesMask
 
 /-!
@@ -65,8 +64,8 @@ theorem exec {len w keyBase wordBase delta base : ℕ} (dest : Fin len ≃ Fin l
       ∀ k, k < base ∨ base + len ≤ k → y.mem k = mem k := by
   let x := initial len keyBase wordBase delta base mem
   let cfg (v : Data 10) := ∀ k : Fin 10, 0 < k.val ∧ k.val < 7 → v.regs k = x.regs k
-  obtain ⟨y, run, _, _, written, frame⟩ := ExecWithin.loop_scatterRows (ticks := 8)
-    visit cursor count x base dest (fun i (_ : Fin 1) => f i) cfg (fun _ _ => rfl) rfl
+  obtain ⟨y, run, _, _, written, frame⟩ := ExecWithin.loop_scatterWords (ticks := 8)
+    visit cursor count x base dest f cfg (fun _ _ => rfl) rfl
     (fun v h => h count (by decide)) (by
       intro i v cur layout before
       have arg (k : Fin 10) (hk : 0 < k.val ∧ k.val < 7 := by decide) := layout k hk
@@ -90,13 +89,9 @@ theorem exec {len w keyBase wordBase delta base : ℕ} (dest : Fin len ≃ Fin l
         apply WP.exists_execWithin
         wram_exec [visit, cur, ka, wa, da, ba, un, key, word, keyFit, wordFit, offset, addr, succ]
         exact ⟨rfl, rfl⟩
-      refine ⟨z, ex, fun k hk => ?_, inc, ?_⟩
-      · exact (ex.regs_eq (Code.preserves_of_preservesAllPred
-          (P := fun h => 0 < h.val ∧ h.val < 7) (by decide) k hk)).trans (layout k hk)
-      · rw [Nat.one_mul]
-        exact updated)
-  rw [Nat.one_mul] at frame
-  refine ⟨y, run, fun i => ?_, frame⟩
-  simpa only [Nat.one_mul, Fin.val_zero, Nat.add_zero] using written i 0
+      refine ⟨z, ex, fun k hk => ?_, inc, updated⟩
+      exact (ex.regs_eq (Code.preserves_of_preservesAllPred
+        (P := fun h => 0 < h.val ∧ h.val < 7) (by decide) k hk)).trans (layout k hk))
+  exact ⟨y, run, written, frame⟩
 
 end Cslib.WordRAM.StridedScatter
