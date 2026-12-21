@@ -83,18 +83,14 @@ section Helpers
 variable {r : ℕ}
 
 private theorem eq_of_forall_testBit_lt {a b q : ℕ} (ha : a < 2 ^ q) (hb : b < 2 ^ q)
-    (h : ∀ j : Fin q, a.testBit j.val = b.testBit j.val) : a = b := by
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  by_cases hi : i < q
-  · exact h ⟨i, hi⟩
-  · have hpow : 2 ^ q ≤ 2 ^ i := Nat.pow_le_pow_right two_pos (not_lt.1 hi)
-    rw [Nat.testBit_eq_false_of_lt (ha.trans_le hpow),
-      Nat.testBit_eq_false_of_lt (hb.trans_le hpow)]
+    (h : ∀ j : Fin q, a.testBit j.val = b.testBit j.val) : a = b :=
+  Nat.eq_of_testBit_eq fun i => if hi : i < q then h ⟨i, hi⟩ else by
+    have hp : 2 ^ q ≤ 2 ^ i := Nat.pow_le_pow_right two_pos (not_lt.1 hi)
+    rw [Nat.testBit_eq_false_of_lt (ha.trans_le hp), Nat.testBit_eq_false_of_lt (hb.trans_le hp)]
 
 /-- Grid layer `1` is a valid layer index whenever `0 < r`. -/
-theorem layer1_lt (hr : 0 < r) : 1 < 2 ^ (r - 2) * r + 1 := by
-  have : 1 ≤ 2 ^ (r - 2) * r := Nat.mul_pos Nat.one_le_two_pow hr
-  omega
+theorem layer1_lt (hr : 0 < r) : 1 < 2 ^ (r - 2) * r + 1 :=
+  Nat.lt_succ_of_le (Nat.mul_pos Nat.one_le_two_pow hr)
 
 /-- Number of grid blocks `2 ^ (r - 2)` expressed as `32 * 2 ^ (r - 7)` for `r ≥ 10`. -/
 theorem two_pow_sub_two_eq (hr10 : 10 ≤ r) : 2 ^ (r - 2) = 32 * 2 ^ (r - 7) := by
@@ -129,10 +125,8 @@ instance (r : ℕ) : Fintype (XorPath r) :=
       left_inv := fun ⟨_, _⟩ => rfl
       right_inv := fun ⟨_, _⟩ => rfl }
 
-private theorem pos_of_lt_gridTop {l : ℕ} (hl : l < 2 ^ (r - 2) * r) : 0 < r := by
-  cases r
-  · simp only [zero_tsub, pow_zero, mul_zero, Nat.not_lt_zero] at hl
-  · exact Nat.succ_pos _
+private theorem pos_of_lt_gridTop {l : ℕ} (hl : l < 2 ^ (r - 2) * r) : 0 < r :=
+  Nat.pos_of_ne_zero fun h => by simp [h] at hl
 
 /-- Column visited by path `P` at grid layer `l` (saturating at `P.xTop` above the top layer). -/
 def pathGrid (P : XorPath r) (l : ℕ) : GridCol r :=
@@ -146,15 +140,13 @@ def pathGrid (P : XorPath r) (l : ℕ) : GridCol r :=
   else P.xTop
 termination_by 2 ^ (r - 2) * r - l
 
-@[local simp]
-private theorem pathGrid_top (P : XorPath r) : pathGrid P (2 ^ (r - 2) * r) = P.xTop := by
-  rw [pathGrid]
-  simp only [lt_irrefl, ↓reduceDIte]
-
 private theorem pathGrid_of_ge_top (P : XorPath r) {l : ℕ} (hl : 2 ^ (r - 2) * r ≤ l) :
     pathGrid P l = P.xTop := by
   rw [pathGrid]
   simp only [not_lt.2 hl, ↓reduceDIte]
+
+private theorem pathGrid_top (P : XorPath r) : pathGrid P (2 ^ (r - 2) * r) = P.xTop :=
+  pathGrid_of_ge_top P le_rfl
 
 private theorem pathGrid_step (P : XorPath r) {l : ℕ} (hl : l < 2 ^ (r - 2) * r) :
     pathGrid P l =
@@ -170,54 +162,47 @@ private theorem pathGrid_testBit_step (P : XorPath r) {l : ℕ} (hl : l < 2 ^ (r
     (pathGrid P l).val.testBit i =
       ((pathGrid P (l + 1)).val.testBit i ^^ (P.steps ⟨l, hl⟩ && decide (i = l % r))) := by
   rw [pathGrid_step P hl]
-  cases P.steps ⟨l, hl⟩
-  · simp
-  · simp only [↓reduceIte, Bool.true_and, Nat.testBit_xor, Nat.testBit_two_pow, eq_comm]
+  cases P.steps ⟨l, hl⟩ <;> simp [Nat.testBit_xor, Nat.testBit_two_pow, eq_comm]
 
-private theorem pathGrid_eq_of_steps_eq_ge (P Q : XorPath r) (htop : P.xTop = Q.xTop)
-    {m : ℕ} (hsteps : ∀ k : Fin (2 ^ (r - 2) * r), m ≤ k.val → P.steps k = Q.steps k) :
-    ∀ l, m ≤ l → pathGrid P l = pathGrid Q l := by
-  intro l hl
-  by_cases hle : l ≤ 2 ^ (r - 2) * r
-  · revert hl
-    induction hle using Nat.decreasingInduction with
-    | self =>
-      intro _
-      simp only [pathGrid_top, htop]
-    | of_succ k hk ih =>
-      intro hmk
-      rw [pathGrid_step P hk, pathGrid_step Q hk, hsteps ⟨k, hk⟩ hmk, ih (by omega)]
-  · rw [pathGrid_of_ge_top P (not_le.1 hle).le, pathGrid_of_ge_top Q (not_le.1 hle).le, htop]
-
-private theorem pathGrid_eq_of_steps_false (P : XorPath r) {a b : ℕ} (hb : b ≤ 2 ^ (r - 2) * r)
-    (hfalse : ∀ k : Fin (2 ^ (r - 2) * r), a ≤ k.val → k.val < b → P.steps k = false) :
-    ∀ l, a ≤ l → l ≤ b → pathGrid P l = pathGrid P b := by
-  intro l ha hlb
-  revert ha
+private theorem pathGrid_xor_of_steps_eq {P Q : XorPath r} {a b : ℕ} (hb : b ≤ 2 ^ (r - 2) * r)
+    {δ : GridCol r} (hbase : (pathGrid P b).val = (pathGrid Q b).val ^^^ δ.val)
+    (hsteps : ∀ k : Fin (2 ^ (r - 2) * r), a ≤ k.val → k.val < b → P.steps k = Q.steps k) :
+    ∀ l ≤ b, a ≤ l → (pathGrid P l).val = (pathGrid Q l).val ^^^ δ.val := fun l hlb => by
   induction hlb using Nat.decreasingInduction with
-  | self =>
-    intro _
-    rfl
+  | self => exact fun _ => hbase
   | of_succ k hk ih =>
     intro hak
     have hk' : k < 2 ^ (r - 2) * r := lt_of_lt_of_le hk hb
-    rw [pathGrid_step P hk', hfalse ⟨k, hk'⟩ hak hk]
-    simpa only [Bool.false_eq_true, ↓reduceIte] using ih (by omega)
-
-private theorem pathGrid_xor_of_steps_eq {P Q : XorPath r} {m : ℕ} (hm : m ≤ 2 ^ (r - 2) * r)
-    {δ : GridCol r} (hbase : (pathGrid P m).val = (pathGrid Q m).val ^^^ δ.val)
-    (hsteps : ∀ k : Fin (2 ^ (r - 2) * r), k.val < m → P.steps k = Q.steps k) :
-    ∀ l ≤ m, (pathGrid P l).val = (pathGrid Q l).val ^^^ δ.val := by
-  intro l hl
-  induction hl using Nat.decreasingInduction with
-  | self => exact hbase
-  | of_succ k hk ih =>
-    have hk' : k < 2 ^ (r - 2) * r := lt_of_lt_of_le hk hm
-    rw [pathGrid_step P hk', pathGrid_step Q hk', hsteps ⟨k, hk'⟩ hk]
+    rw [pathGrid_step P hk', pathGrid_step Q hk', hsteps ⟨k, hk'⟩ hak hk]
     cases Q.steps ⟨k, hk'⟩
-    · simpa only [Bool.false_eq_true, ↓reduceIte] using ih
-    · simp only [↓reduceIte, ih]
+    · simp [ih (by omega)]
+    · simp only [↓reduceIte, ih (by omega)]
       rw [Nat.xor_assoc, Nat.xor_comm δ.val, ← Nat.xor_assoc]
+
+private theorem pathGrid_eq_of_steps_eq_ge (P Q : XorPath r) (htop : P.xTop = Q.xTop)
+    {m : ℕ} (hsteps : ∀ k : Fin (2 ^ (r - 2) * r), m ≤ k.val → P.steps k = Q.steps k) :
+    ∀ l, m ≤ l → pathGrid P l = pathGrid Q l := fun l hl => by
+  by_cases hle : l ≤ 2 ^ (r - 2) * r
+  · exact Fin.ext (by
+      simpa using pathGrid_xor_of_steps_eq le_rfl (δ := ⟨0, Nat.two_pow_pos r⟩)
+        (by simp [pathGrid_top, htop]) (fun k hk _ => hsteps k hk) l hle hl)
+  · rw [pathGrid_of_ge_top P (by omega), pathGrid_of_ge_top Q (by omega), htop]
+
+private theorem pathGrid_constFalse (x : GridCol r) (l : ℕ) :
+    pathGrid (⟨x, fun _ => false⟩ : XorPath r) l = x := by
+  by_cases hle : l ≤ 2 ^ (r - 2) * r
+  · induction hle using Nat.decreasingInduction with
+    | self => exact pathGrid_top _
+    | of_succ k hk ih => simp [pathGrid_step _ hk, ih]
+  · exact pathGrid_of_ge_top _ (by omega)
+
+private theorem pathGrid_eq_of_steps_false (P : XorPath r) {a b : ℕ} (hb : b ≤ 2 ^ (r - 2) * r)
+    (hfalse : ∀ k : Fin (2 ^ (r - 2) * r), a ≤ k.val → k.val < b → P.steps k = false)
+    {l : ℕ} (ha : a ≤ l) (hlb : l ≤ b) : pathGrid P l = pathGrid P b :=
+  Fin.ext (by
+    simpa [pathGrid_constFalse] using pathGrid_xor_of_steps_eq
+      (Q := ⟨pathGrid P b, fun _ => false⟩) hb (δ := ⟨0, Nat.two_pow_pos r⟩)
+      (by simp [pathGrid_constFalse]) hfalse l hlb ha)
 
 /-! ### 3. Blocks, `shiftBlock`, and `isOnPath` -/
 
@@ -249,9 +234,7 @@ theorem shiftBlock_idem (P : XorPath r) (j : ℕ) (δ : GridCol r) :
   cases P
   simp only [shiftBlock, XorPath.mk.injEq, true_and]
   funext k
-  split_ifs
-  · simp only [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-  · rfl
+  split_ifs <;> simp
 
 /-- For a valid block `j < 2 ^ (r - 2)`, `shiftBlock P j` is injective in the mask `δ`. -/
 theorem shiftBlock_inj (hr : 0 < r) (P : XorPath r) {j : ℕ} (hj : j < 2 ^ (r - 2)) :
@@ -259,41 +242,29 @@ theorem shiftBlock_inj (hr : 0 < r) (P : XorPath r) {j : ℕ} (hj : j < 2 ^ (r -
   intro δ₁ δ₂ h
   refine Fin.ext (eq_of_forall_testBit_lt δ₁.isLt δ₂.isLt fun i => ?_)
   have hk : j * r + i.val < 2 ^ (r - 2) * r := by nlinarith [i.isLt]
-  have hdiv : (j * r + i.val) / r = j := by
-    rw [Nat.add_comm, Nat.mul_comm j r, Nat.add_mul_div_left _ _ hr, Nat.div_eq_of_lt i.isLt,
-      Nat.zero_add]
-  have hmod : (j * r + i.val) % r = i.val := by
-    rw [Nat.add_comm, Nat.mul_comm j r, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt i.isLt]
   have hstep := congrArg (fun Q : XorPath r => Q.steps ⟨j * r + i.val, hk⟩) h
-  simp only [shiftBlock, hdiv, hmod, ↓reduceIte] at hstep
-  exact (by decide : ∀ a b c : Bool, Bool.xor a b = Bool.xor a c → b = c) _ _ _ hstep
+  simp only [shiftBlock, Nat.mul_comm j r, Nat.mul_add_div hr, Nat.div_eq_of_lt i.isLt,
+    Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt, ↓reduceIte] at hstep
+  grind
 
 private theorem pathGrid_shiftBlock_of_ge (P : XorPath r) (j : ℕ) (δ : GridCol r)
     {l : ℕ} (hl : (j + 1) * r ≤ l) : pathGrid (shiftBlock P j δ) l = pathGrid P l :=
   pathGrid_eq_of_steps_eq_ge (shiftBlock P j δ) P rfl (fun k hk => by
-    have hdiv : k.val / r ≠ j := fun heq => by
-      have := Nat.div_add_mod k.val r
-      have := Nat.mod_lt k.val (pos_of_lt_gridTop k.isLt)
-      rw [heq, mul_comm r j] at *
-      nlinarith
-    simp only [shiftBlock, hdiv, ↓reduceIte]) l hl
+    simp [shiftBlock, Nat.ne_of_gt ((Nat.le_div_iff_mul_le (pos_of_lt_gridTop k.isLt)).2 hk)]) l hl
 
 private theorem pathGrid_testBit_of_steps_xor (P Q : XorPath r)
     {a b : ℕ} (hb : b ≤ 2 ^ (r - 2) * r) (hlen : b - a ≤ r) (δ : GridCol r)
     (hsteps : ∀ k : Fin (2 ^ (r - 2) * r), a ≤ k.val → k.val < b →
       P.steps k = (Q.steps k ^^ δ.val.testBit (k.val % r)))
     (htop : pathGrid P b = pathGrid Q b) :
-    ∀ l, a ≤ l → l ≤ b → ∀ i,
+    ∀ l ≤ b, a ≤ l → ∀ i,
       (pathGrid P l).val.testBit i =
         ((pathGrid Q l).val.testBit i ^^
-          (decide (∃ k < b, l ≤ k ∧ k % r = i) && δ.val.testBit i)) := by
-  intro l ha hlb
-  revert ha
+          (decide (∃ k < b, l ≤ k ∧ k % r = i) && δ.val.testBit i)) := fun l hlb => by
   induction hlb using Nat.decreasingInduction with
   | self =>
     intro _ i
-    have hnot : ¬ ∃ k < b, b ≤ k ∧ k % r = i := fun ⟨_, h2, h1, _⟩ => by omega
-    simp [htop, hnot]
+    simp [htop, show ¬ ∃ k < b, b ≤ k ∧ k % r = i from fun ⟨_, _, _, _⟩ => by omega]
   | of_succ m hm ih =>
     intro ham i
     have htop_m : m < 2 ^ (r - 2) * r := lt_of_lt_of_le hm hb
@@ -301,42 +272,37 @@ private theorem pathGrid_testBit_of_steps_xor (P Q : XorPath r)
       hsteps ⟨m, htop_m⟩ ham hm]
     by_cases hi : i = m % r
     · subst hi
+      have hnot : ¬ ∃ k < b, m + 1 ≤ k ∧ k % r = m % r := fun ⟨k, hk2, hk1, hmod⟩ => by
+        have : b ≤ a + r := by omega
+        rcases le_or_gt (k / r) (m / r) with h | h <;>
+          nlinarith [Nat.div_add_mod k r, Nat.div_add_mod m r]
       have hex : ∃ k < b, m ≤ k ∧ k % r = m % r := ⟨m, hm, le_rfl, rfl⟩
-      have hnot : ¬ ∃ k < b, m + 1 ≤ k ∧ k % r = m % r := by
-        rintro ⟨k, hk2, hk1, hmod⟩
-        have := Nat.div_add_mod k r
-        have := Nat.div_add_mod m r
-        rcases le_or_gt (k / r) (m / r) with hdiv | hdiv
-        · have h1 := Nat.mul_le_mul_left r hdiv
-          omega
-        · have h1 := Nat.mul_le_mul_left r hdiv
-          rw [Nat.mul_succ] at h1
-          omega
-      rw [decide_eq_true hex, decide_eq_false hnot]
-      simp only [Bool.true_and, Bool.false_and, Bool.xor_false, Bool.and_true, decide_true]
-      cases Q.steps ⟨m, htop_m⟩ <;> cases δ.val.testBit (m % r) <;>
-        cases (pathGrid Q (m + 1)).val.testBit (m % r) <;> rfl
-    · have heq : (∃ k < b, m + 1 ≤ k ∧ k % r = i) ↔ (∃ k < b, m ≤ k ∧ k % r = i) :=
+      grind
+    · simp only [show (∃ k < b, m + 1 ≤ k ∧ k % r = i) ↔ (∃ k < b, m ≤ k ∧ k % r = i) from
         ⟨fun ⟨k, h2, h1, h3⟩ => ⟨k, h2, by omega, h3⟩,
-         fun ⟨k, h2, h1, h3⟩ => ⟨k, h2, by grind, h3⟩⟩
-      simp only [hi, decide_false, Bool.and_false, Bool.xor_false, heq]
+         fun ⟨k, h2, h1, h3⟩ => ⟨k, h2, by grind, h3⟩⟩,
+        hi, decide_false, Bool.and_false, Bool.xor_false]
+
+private theorem pathGrid_block_xor (hr : 0 < r) {P Q : XorPath r} {j : ℕ} (hj : j < 2 ^ (r - 2))
+    (δ : GridCol r) (htop : pathGrid P ((j + 1) * r) = pathGrid Q ((j + 1) * r))
+    (hsteps : ∀ k : Fin (2 ^ (r - 2) * r), j * r ≤ k.val → k.val < (j + 1) * r →
+      P.steps k = (Q.steps k ^^ δ.val.testBit (k.val % r))) :
+    (pathGrid P (j * r)).val = (pathGrid Q (j * r)).val ^^^ δ.val :=
+  eq_of_forall_testBit_lt (pathGrid _ _).isLt
+    (Nat.xor_lt_two_pow (pathGrid Q _).isLt δ.isLt) fun i => by
+    rw [pathGrid_testBit_of_steps_xor P Q (by nlinarith)
+      (by rw [Nat.add_one_mul, Nat.add_sub_cancel_left]) δ hsteps htop _ (by nlinarith) le_rfl,
+      Nat.testBit_xor, decide_eq_true (exists_mod_in_block j i), Bool.true_and]
 
 private theorem pathGrid_shiftBlock_of_le (hr : 0 < r) (P : XorPath r)
     {j : ℕ} (hj : j < 2 ^ (r - 2)) (δ : GridCol r) {l : ℕ} (hl : l ≤ j * r) :
-    (pathGrid (shiftBlock P j δ) l).val = (pathGrid P l).val ^^^ δ.val := by
-  have hbase : (pathGrid (shiftBlock P j δ) (j * r)).val = (pathGrid P (j * r)).val ^^^ δ.val := by
-    refine eq_of_forall_testBit_lt (pathGrid _ _).isLt
-      (Nat.xor_lt_two_pow (pathGrid P (j * r)).isLt δ.isLt) fun i => ?_
-    rw [pathGrid_testBit_of_steps_xor (shiftBlock P j δ) P (a := j * r) (b := (j + 1) * r)
-      (by nlinarith) (by rw [Nat.add_one_mul, Nat.add_sub_cancel_left]) δ
-      (fun k hk1 hk2 => by
-        have hdiv : k.val / r = j := by rw [Nat.div_eq_of_lt_le] <;> nlinarith
-        simp only [shiftBlock, hdiv, ↓reduceIte])
-      (pathGrid_shiftBlock_of_ge P j δ le_rfl) (j * r) le_rfl (by nlinarith) i.val,
-      Nat.testBit_xor, decide_eq_true (exists_mod_in_block j i), Bool.true_and]
-  exact pathGrid_xor_of_steps_eq (by nlinarith) hbase (fun k hk => by
-    have hdiv : k.val / r ≠ j := Nat.ne_of_lt (Nat.div_lt_of_lt_mul (mul_comm j r ▸ hk))
-    simp only [shiftBlock, hdiv, ↓reduceIte]) l hl
+    (pathGrid (shiftBlock P j δ) l).val = (pathGrid P l).val ^^^ δ.val :=
+  pathGrid_xor_of_steps_eq (a := 0) (by nlinarith)
+    (pathGrid_block_xor hr hj δ (pathGrid_shiftBlock_of_ge P j δ le_rfl) fun k h1 h2 => by
+      simp [shiftBlock, show k.val / r = j by rw [Nat.div_eq_of_lt_le] <;> nlinarith])
+    (fun k _ hk => by
+      simp [shiftBlock, Nat.ne_of_lt (Nat.div_lt_of_lt_mul (mul_comm j r ▸ hk))])
+    l hl (Nat.zero_le l)
 
 /-- Path indicator on vertices of `XorDagVertex r`. -/
 def isOnPath (P : XorPath r) : XorDagVertex r → Bool
@@ -352,23 +318,11 @@ private theorem isOnPath_grid_zero (P : XorPath r) (x : GridCol r) :
   simp [isOnPath]
 
 private theorem isOnPath_sink (hr : 0 < r) (P : XorPath r) : isOnPath P (xorSink r hr) = true := by
-  simp only [isOnPath, xorSink, Nat.sub_zero, decide_eq_true_eq]
-  exact Nat.div_eq_of_lt P.xTop.isLt
+  simp [isOnPath, xorSink, Nat.div_eq_of_lt P.xTop.isLt]
 
 private theorem le_grid_level_of_block_lt {j : ℕ} {l : Fin (2 ^ (r - 2) * r + 1)}
-    {x : GridCol r} (hv : j < blockOfVertex r (.grid l x)) : (j + 1) * r ≤ l.val := by
-  have hr : 0 < r := by
-    cases r
-    · simp only [blockOfVertex, Nat.div_zero] at hv
-      omega
-    · exact Nat.succ_pos _
-  simp only [blockOfVertex] at hv
-  have hmul : r * (j + 1) ≤ r * (l.val / r) := Nat.mul_le_mul_left r hv
-  have := Nat.div_add_mod l.val r
-  have := Nat.mod_lt l.val hr
-  rw [mul_comm r (j + 1), mul_comm r (l.val / r)] at hmul
-  rw [mul_comm r (l.val / r)] at *
-  omega
+    {x : GridCol r} (hv : j < blockOfVertex r (.grid l x)) : (j + 1) * r ≤ l.val :=
+  (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero fun h => by simp [blockOfVertex, h] at hv)).1 hv
 
 /-- Shifting block `j` leaves `isOnPath` unchanged on every vertex strictly above block `j`. -/
 theorem isOnPath_shiftBlock_gt {P : XorPath r} {j : ℕ} {δ : GridCol r} {v : XorDagVertex r}
@@ -382,57 +336,37 @@ theorem isOnPath_grid_lt_inj (hr : 0 < r) {P : XorPath r} {j : ℕ} (hj : j < 2 
     {v : XorDagVertex r} (hv : blockOfVertex r v < j) {δ₁ δ₂ : GridCol r}
     (h₁ : isOnPath (shiftBlock P j δ₁) v = true) (h₂ : isOnPath (shiftBlock P j δ₂) v = true) :
     δ₁ = δ₂ := by
-  cases v with
-  | tree _ _ =>
-    simp only [blockOfVertex] at hv
+  rcases v with ⟨l, x⟩ | ⟨_, _⟩
+  · simp only [isOnPath, decide_eq_true_eq] at h₁ h₂
+    have hlt := (Nat.lt_mul_of_div_lt hv hr).le
+    have h1 := (congrArg Fin.val h₁.2).trans (pathGrid_shiftBlock_of_le hr P hj δ₁ hlt)
+    have h2 := (congrArg Fin.val h₂.2).trans (pathGrid_shiftBlock_of_le hr P hj δ₂ hlt)
+    exact Fin.ext (by
+      simpa [← Nat.xor_assoc] using congrArg ((pathGrid P l.val).val ^^^ ·) (h1.symm.trans h2))
+  · simp only [blockOfVertex] at hv
     omega
-  | grid l x =>
-    have hlt : l.val < j * r := Nat.lt_mul_of_div_lt hv hr
-    simp only [isOnPath, decide_eq_true_eq] at h₁ h₂
-    have hval₁ := (congrArg Fin.val h₁.2).trans (pathGrid_shiftBlock_of_le hr P hj δ₁ hlt.le)
-    have hval₂ := (congrArg Fin.val h₂.2).trans (pathGrid_shiftBlock_of_le hr P hj δ₂ hlt.le)
-    refine Fin.ext ?_
-    calc δ₁.val = (pathGrid P l.val).val ^^^ ((pathGrid P l.val).val ^^^ δ₁.val) := by
-          rw [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
-      _ = (pathGrid P l.val).val ^^^ ((pathGrid P l.val).val ^^^ δ₂.val) := by rw [← hval₁, hval₂]
-      _ = δ₂.val := by rw [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
 
 private theorem isOnPath_pred (hr : 0 < r) (P : XorPath r) {v u₁ u₂ : XorDagVertex r}
     (hv : xorPreds r v = some (u₁, u₂)) (hon : isOnPath P v = true)
     (hnot1 : ∀ x : GridCol r, v ≠ .grid ⟨1, layer1_lt hr⟩ x) :
     isOnPath P u₁ = true ∨ isOnPath P u₂ = true := by
   rcases v with ⟨⟨_ | _ | k', hk⟩, x⟩ | ⟨⟨d, hd⟩, ⟨i, hi⟩⟩
-  · simp only [xorPreds, reduceCtorEq] at hv
+  · cases hv
   · exact absurd rfl (hnot1 x)
-  · simp only [isOnPath, decide_eq_true_eq] at hon
-    obtain ⟨_, rfl⟩ := hon
-    simp only [xorPreds, Option.some.injEq, Prod.mk.injEq] at hv
-    obtain ⟨rfl, rfl⟩ := hv
+  · obtain ⟨_, rfl⟩ := of_decide_eq_true hon
+    cases hv
     have hpg := pathGrid_step P (show k' + 1 < 2 ^ (r - 2) * r by omega)
-    cases hb : P.steps ⟨k' + 1, by omega⟩
-    · simp only [hb, Bool.false_eq_true, ↓reduceIte] at hpg
-      exact Or.inl (by simp [isOnPath, hpg.symm])
-    · simp only [hb, ↓reduceIte] at hpg
-      exact Or.inr (by simp [isOnPath, hpg.symm])
-  · simp only [isOnPath, decide_eq_true_eq] at hon
+    cases hb : P.steps ⟨k' + 1, by omega⟩ <;> simp [isOnPath, hpg, hb]
+  · have hon' : P.xTop.val / 2 ^ (r - d) = i := of_decide_eq_true hon
     rw [xorPreds] at hv
-    split_ifs at hv with hd1
-    · simp only [Option.some.injEq, Prod.mk.injEq] at hv
-      obtain ⟨rfl, rfl⟩ := hv
-      have hpow : 2 ^ (r - d) = 2 ^ (r - (d + 1)) * 2 := by
-        rw [show r - d = (r - (d + 1)) + 1 by omega, pow_succ]
-      have hdiv2 : (P.xTop.val / 2 ^ (r - (d + 1))) / 2 = i := by
-        rw [Nat.div_div_eq_div_mul, ← hpow, hon]
-      rcases (by omega : P.xTop.val / 2 ^ (r - (d + 1)) = 2 * i ∨
-          P.xTop.val / 2 ^ (r - (d + 1)) = 2 * i + 1) with hm | hm <;>
-        simp [isOnPath, hm]
-    · simp only [Option.some.injEq, Prod.mk.injEq] at hv
-      obtain ⟨rfl, rfl⟩ := hv
-      rw [show r - d = 1 by omega, pow_one] at hon
+    split_ifs at hv with hd1 <;> cases hv
+    · have : (P.xTop.val / 2 ^ (r - (d + 1))) / 2 = i := by
+        rw [Nat.div_div_eq_div_mul, ← pow_succ, show r - (d + 1) + 1 = r - d by omega, hon']
+      grind [isOnPath]
+    · rw [show r - d = 1 by omega, pow_one] at hon'
       have hge1 : 1 ≤ 2 ^ (r - 2) * r := Nat.mul_pos Nat.one_le_two_pow hr
-      rcases (by omega : P.xTop.val = 2 * i ∨ P.xTop.val = 2 * i + 1) with hm | hm
-      · exact Or.inl (by simp [isOnPath, hge1, Fin.ext_iff, hm])
-      · exact Or.inr (by simp [isOnPath, hge1, Fin.ext_iff, hm])
+      simp only [isOnPath, hge1, true_and, decide_eq_true_eq, Fin.ext_iff, pathGrid_top]
+      omega
 
 /-! ### 4. Stone truth assignments, red-variable lookup, and falsified-clause lemma -/
 
@@ -452,14 +386,12 @@ theorem stoneAssign_inl (π : StoneEmb r) (P : XorPath r) (ρ : StoneColor r)
 @[simp]
 theorem stoneAssign_inr_image (π : StoneEmb r) (P : XorPath r) (ρ : StoneColor r)
     (v : XorDagVertex r) : stoneAssign π P ρ (.inr (π v)) = !(isOnPath P v) := by
-  dsimp only [stoneAssign]
-  exact π.injective.extend_apply _ _ v
+  simp [stoneAssign, π.injective.extend_apply]
 
 /-- Red-variable evaluation of `stoneAssign` on a stone outside the image of `π`. -/
 theorem stoneAssign_inr_notMem (π : StoneEmb r) (P : XorPath r) (ρ : StoneColor r)
-    {s : StoneId r} (hs : ∀ v, π v ≠ s) : stoneAssign π P ρ (.inr s) = ρ s := by
-  dsimp only [stoneAssign]
-  exact Function.extend_apply' _ _ _ fun ⟨v, hv⟩ => hs v hv
+    {s : StoneId r} (hs : ∀ v, π v ≠ s) : stoneAssign π P ρ (.inr s) = ρ s :=
+  Function.extend_apply' (fun v => !(isOnPath P v)) ρ s fun ⟨v, hv⟩ => hs v hv
 
 /-- Vertex whose stone's red-variable is queried by `var`, if any. -/
 noncomputable def redVertOfVar (π : StoneEmb r) : StoneV r → Option (XorDagVertex r)
@@ -473,31 +405,22 @@ theorem redVertOfVar_eq_some_iff (π : StoneEmb r) {var : StoneV r} {v : XorDagV
   cases var with
   | inl _ => simp [redVertOfVar]
   | inr stone =>
-    simp only [redVertOfVar, Sum.inr.injEq]
-    constructor
-    · intro h
-      by_cases hex : ∃ w, π w = stone
-      · obtain ⟨w, rfl⟩ := hex
-        rw [π.injective.extend_apply some (fun _ => none) w] at h
-        exact congrArg π (Option.some.inj h)
-      · rw [Function.extend_apply' _ _ _ hex] at h
-        cases h
-    · rintro rfl
-      exact π.injective.extend_apply some (fun _ => none) v
+    simp only [redVertOfVar, Function.extend_def]
+    split_ifs with hex
+    · rw [Option.some.injEq, Sum.inr.injEq, ← π.injective.eq_iff, hex.choose_spec, eq_comm]
+    · simp [show stone ≠ π v from fun h => hex ⟨v, h.symm⟩]
 
 /-- Any variable not mapped to a vertex stone by `redVertOfVar π` has path-independent
 `stoneAssign`. -/
 theorem stoneAssign_eq_of_redVertOfVar_none (π : StoneEmb r) (P Q : XorPath r) (ρ : StoneColor r)
     {var : StoneV r} (h : redVertOfVar π var = none) :
-    stoneAssign π P ρ var = stoneAssign π Q ρ var := by
-  cases var with
-  | inl p => rfl
-  | inr stone =>
-    have hnot : ∀ v, π v ≠ stone := fun v hv => by
-      have := (redVertOfVar_eq_some_iff π (var := .inr stone) (v := v)).2 (congrArg Sum.inr hv.symm)
-      rw [h] at this
-      cases this
-    rw [stoneAssign_inr_notMem π P ρ hnot, stoneAssign_inr_notMem π Q ρ hnot]
+    stoneAssign π P ρ var = stoneAssign π Q ρ var :=
+  match var, h with
+  | .inl _, _ => rfl
+  | .inr stone, h =>
+    have hnot : ∀ v, π v ≠ stone := fun v hv =>
+      Option.some_ne_none v (((redVertOfVar_eq_some_iff π (v := v)).2 (hv ▸ rfl)).symm.trans h)
+    (stoneAssign_inr_notMem π P ρ hnot).trans (stoneAssign_inr_notMem π Q ρ hnot).symm
 
 /-- Overwrite the binary stone address of the active layer-1 vertex on `P'` with `s₀`. -/
 noncomputable def overwriteAssign (π : StoneEmb r) (P' : XorPath r) (ρ : StoneColor r)
@@ -521,14 +444,6 @@ theorem overwriteAssign_inr (π : StoneEmb r) (P' : XorPath r) (ρ : StoneColor 
     (hl1 : 1 < 2 ^ (r - 2) * r + 1) (s₀ s : StoneId r) :
     overwriteAssign π P' ρ hl1 s₀ (.inr s) = stoneAssign π P' ρ (.inr s) := by rfl
 
-private theorem xorPreds_eq_none_grid {v : XorDagVertex r} (h : xorPreds r v = none) :
-    ∃ x, v = .grid 0 x := by
-  rcases v with ⟨⟨_ | _, hk⟩, x⟩ | ⟨⟨d, hd⟩, ⟨i, hi⟩⟩
-  · exact ⟨x, rfl⟩
-  · simp only [xorPreds, reduceCtorEq] at h
-  · rw [xorPreds] at h
-    split_ifs at h
-
 private theorem binaryStoneCNF_falsifies_layer1_of_color (hr : 0 < r) (P : XorPath r)
     (f : XorDagVertex r → StoneId r) {σ : StoneV r → Bool}
     (hbit : ∀ v j, σ (.inl (v, j)) = (f v).val.testBit j.val)
@@ -539,35 +454,28 @@ private theorem binaryStoneCNF_falsifies_layer1_of_color (hr : 0 < r) (P : XorPa
       ∀ l ∈ stoneNeq (stoneBits r) (.grid ⟨1, hl1⟩ (pathGrid P 1))
           (f (.grid ⟨1, hl1⟩ (pathGrid P 1))), l ∈ c := by
   have hl1 : 1 < 2 ^ (r - 2) * r + 1 := layer1_lt hr
-  have hneq : ∀ v s, (∀ j : Fin (stoneBits r), σ (.inl (v, j)) = s.val.testBit j.val) →
-      s = f v := fun v s hs =>
-    Fin.ext (eq_of_forall_testBit_lt s.isLt (f v).isLt fun j => (hs j).symm.trans (hbit v j))
+  have hneq : ∀ v s, (∀ j : Fin (stoneBits r), σ (.inl (v, j)) = s.val.testBit j.val) → s = f v :=
+    fun v s hs => Fin.ext (eq_of_forall_testBit_lt s.isLt (f v).isLt
+      fun j => (hs j).symm.trans (hbit v j))
   rcases mem_binaryStoneCNF_iff.1 hc with
     ⟨v, hvnone, s, rfl⟩ | ⟨v, u₁, u₂, hxp, s₃, s₁, s₂, rfl⟩ | ⟨s, rfl⟩
   · simp only [stoneSourceClause_eval_false_iff, stoneNeq_eval_false_iff] at heval
-    obtain ⟨x, rfl⟩ := xorPreds_eq_none_grid hvnone
-    have hs := hneq _ s heval.1
-    have := heval.2
-    rw [hs, hred, isOnPath_grid_zero] at this
-    exact absurd this (by decide)
+    rcases v with ⟨⟨_ | _, _⟩, x⟩ | ⟨⟨_, _⟩, ⟨_, _⟩⟩
+    · simp [hneq _ s heval.1, hred, isOnPath_grid_zero] at heval
+    · cases hvnone
+    · rw [xorPreds] at hvnone
+      split_ifs at hvnone
   · simp only [stoneInternalClause_eval_false_iff, stoneNeq_eval_false_iff] at heval
-    obtain ⟨hs₃_eq, hs₁_eq, hs₂_eq, hr₁, hr₂, hr₃⟩ := heval
-    have hs₃ := hneq v s₃ hs₃_eq
-    have hs₁ := hneq u₁ s₁ hs₁_eq
-    have hs₂ := hneq u₂ s₂ hs₂_eq
-    simp only [hs₁, hs₂, hs₃, hred, Bool.not_eq_false', Bool.not_eq_true'] at hr₁ hr₂ hr₃
-    have hv_eq : ∃ x, v = .grid ⟨1, hl1⟩ x := by_contra fun hnot =>
-      (isOnPath_pred hr P hxp hr₃ fun x heq => hnot ⟨x, heq⟩).elim (by grind) (by grind)
-    obtain ⟨x, rfl⟩ := hv_eq
-    simp only [isOnPath, decide_eq_true_eq] at hr₃
-    obtain ⟨_, rfl⟩ := hr₃
-    exact ⟨hl1, by simp [stoneInternalClause, hs₃],
-      fun l hl => by simp [stoneInternalClause, hs₃, hl]⟩
+    have h3 := hneq v s₃ heval.1
+    simp only [h3, hneq u₁ s₁ heval.2.1, hneq u₂ s₂ heval.2.2.1, hred, Bool.not_eq_false',
+      Bool.not_eq_true'] at heval
+    obtain ⟨x, rfl⟩ : ∃ x, v = .grid ⟨1, hl1⟩ x := by_contra fun hnot =>
+      (isOnPath_pred hr P hxp heval.2.2.2.2.2 fun x heq => hnot ⟨x, heq⟩).elim (by grind) (by grind)
+    obtain ⟨_, rfl⟩ := of_decide_eq_true heval.2.2.2.2.2
+    exact ⟨hl1, by simp [stoneInternalClause, h3],
+      fun l hl => by simp [stoneInternalClause, h3, hl]⟩
   · simp only [stoneSinkClause_eval_false_iff, stoneNeq_eval_false_iff] at heval
-    have hs := hneq (xorSink r hr) s heval.1
-    have := heval.2
-    rw [hs, hred, isOnPath_sink] at this
-    exact absurd this (by decide)
+    simp [hneq _ s heval.1, hred, isOnPath_sink] at heval
 
 /-- Any clause of `binaryStoneCNF` falsified by `stoneAssign π P ρ` must be an internal clause at
 the active layer-1 vertex `.grid 1 (pathGrid P 1)`. -/
@@ -590,21 +498,16 @@ theorem deadRed_overwrite_contradiction (hr : 0 < r) (π : StoneEmb r) (P' : Xor
     (hc₁ : c.eval (overwriteAssign π P' ρ₁ hl1 s₀) = false)
     (hc₂ : c.eval (overwriteAssign π P' ρ₂ hl1 s₀) = false) : False := by
   let v₁ : XorDagVertex r := .grid ⟨1, hl1⟩ (pathGrid P' 1)
-  let f : XorDagVertex r → StoneId r := fun v => if v = v₁ then s₀ else π v
-  obtain ⟨hl1', hmem, _⟩ := binaryStoneCNF_falsifies_layer1_of_color hr P' f
-    (fun v j => by by_cases hv : v = v₁ <;> simp [overwriteAssign, f, v₁, hv])
+  obtain ⟨hl1', hmem, _⟩ := binaryStoneCNF_falsifies_layer1_of_color hr P'
+    (fun v => if v = v₁ then s₀ else π v)
+    (fun v j => by split_ifs <;> simp [overwriteAssign, v₁, *])
     (fun v => by
-      by_cases hv : v = v₁
-      · subst hv
-        simp [f, v₁, stoneAssign_inr_notMem π P' ρ₁ hs₀_not, hρ₁, isOnPath]
-      · simp [f, hv]) hc_mem hc₁
-  have hfeq : f (.grid ⟨1, hl1'⟩ (pathGrid P' 1)) = s₀ := by simp [f, v₁]
-  rw [hfeq] at hmem
-  have htrue : c.eval (overwriteAssign π P' ρ₂ hl1 s₀) = true :=
-    (Clause.eval_eq_true_iff _ _).2 ⟨_, hmem, by
-      simp [stoneAssign_inr_notMem π P' ρ₂ hs₀_not, hρ₂]⟩
-  rw [hc₂] at htrue
-  exact absurd htrue (by decide)
+      split_ifs with hv
+      · simp [hv, v₁, stoneAssign_inr_notMem π P' ρ₁ hs₀_not, hρ₁, isOnPath]
+      · simp) hc_mem hc₁
+  exact Bool.false_ne_true (hc₂.symm.trans
+    ((Clause.eval_eq_true_iff (overwriteAssign π P' ρ₂ hl1 s₀) c).2
+      ⟨_, by simpa [v₁] using hmem, by simp [stoneAssign_inr_notMem π P' ρ₂ hs₀_not, hρ₂]⟩))
 
 /-! ### 5. Bit-mixing involution and clean-block path rerouting -/
 
@@ -619,16 +522,7 @@ private theorem mixMask_testBit {l : ℕ} (a b : GridCol r) (i : Fin r) :
       if i.val = 0 ∨ l ≤ i.val then a.val.testBit i.val else b.val.testBit i.val := by
   simp only [mixMask, Nat.testBit_xor, Nat.testBit_and, Nat.testBit_shiftLeft,
     Nat.testBit_two_pow_sub_one, ge_iff_le]
-  by_cases h : i.val = 0 ∨ l ≤ i.val
-  · have hcond : (decide (1 ≤ i.val) && decide (i.val - 1 < l - 1)) = false := by
-      rcases h with h0 | hl
-      · simp [h0]
-      · simp [show ¬ i.val - 1 < l - 1 by omega]
-    simp [h, hcond]
-  · have hcond : (decide (1 ≤ i.val) && decide (i.val - 1 < l - 1)) = true := by
-      simp [show 1 ≤ i.val by omega, show i.val - 1 < l - 1 by omega]
-    simp only [h, hcond, Bool.true_and, ↓reduceIte]
-    cases a.val.testBit i.val <;> cases b.val.testBit i.val <;> rfl
+  split_ifs with h <;> grind
 
 private theorem mixMask_mixMask {l : ℕ} (a b : GridCol r) :
     mixMask r l (mixMask r l a b) (mixMask r l b a) = a :=
@@ -662,9 +556,8 @@ def reroutePath (P : XorPath r) (jStar : ℕ) (y v_x : GridCol r) : XorPath r wh
 
 private theorem pathGrid_reroutePath_of_ge (P : XorPath r) (jStar : ℕ) (y v_x : GridCol r)
     {l : ℕ} (hl : (jStar + 1) * r ≤ l) : pathGrid (reroutePath P jStar y v_x) l = pathGrid P l :=
-  pathGrid_eq_of_steps_eq_ge (reroutePath P jStar y v_x) P rfl (fun k hk => by
-    dsimp only [reroutePath]
-    exact ite_eq_left_iff.2 fun h => absurd hk h) l hl
+  pathGrid_eq_of_steps_eq_ge (reroutePath P jStar y v_x) P rfl
+    (fun _ hk => by simp [reroutePath, hk]) l hl
 
 /-- Rerouting through clean block `jStar` preserves `isOnPath` strictly above block `jStar`. -/
 theorem isOnPath_reroutePath_gt {P : XorPath r} {jStar : ℕ} {y v_x : GridCol r}
@@ -675,30 +568,15 @@ theorem isOnPath_reroutePath_gt {P : XorPath r} {jStar : ℕ} {y v_x : GridCol r
     simp only [isOnPath, pathGrid_reroutePath_of_ge P jStar y v_x (le_grid_level_of_block_lt hv)]
   | tree _ _ => rfl
 
-private theorem pathGrid_constFalse (x : GridCol r) (l : ℕ) :
-    pathGrid (⟨x, fun _ => false⟩ : XorPath r) l = x := by
-  by_cases hlt : l ≤ 2 ^ (r - 2) * r
-  · exact (pathGrid_eq_of_steps_false ⟨x, fun _ => false⟩ le_rfl (fun _ _ _ => rfl) l
-      (Nat.zero_le l) hlt).trans (pathGrid_top _)
-  · exact pathGrid_of_ge_top _ (by omega)
-
 private theorem pathGrid_reroutePath_topBlock (hr : 0 < r) (P : XorPath r)
     {jStar : ℕ} (hj : jStar < 2 ^ (r - 2)) (y v_x : GridCol r) :
     pathGrid (reroutePath P jStar y v_x) (jStar * r) = y := by
   let z := pathGrid P ((jStar + 1) * r)
-  let Q : XorPath r := ⟨z, fun _ => false⟩
-  let δ : GridCol r := ⟨z.val ^^^ y.val, Nat.xor_lt_two_pow z.isLt y.isLt⟩
-  refine Fin.ext (eq_of_forall_testBit_lt (pathGrid _ _).isLt y.isLt fun i => ?_)
-  rw [pathGrid_testBit_of_steps_xor (reroutePath P jStar y v_x) Q (a := jStar * r)
-    (b := (jStar + 1) * r) (by nlinarith) (by rw [Nat.add_one_mul, Nat.add_sub_cancel_left]) δ
-    (fun k hk1 hk2 => by
-      simp only [reroutePath, not_le.2 hk2, hk1, ↓reduceIte, Q, δ, Bool.false_xor,
-        Nat.testBit_xor, z])
+  have h := pathGrid_block_xor hr hj (Q := ⟨z, fun _ => false⟩)
+    ⟨z.val ^^^ y.val, Nat.xor_lt_two_pow z.isLt y.isLt⟩
     ((pathGrid_reroutePath_of_ge P jStar y v_x le_rfl).trans (pathGrid_constFalse z _).symm)
-    (jStar * r) le_rfl (by nlinarith) i.val, pathGrid_constFalse,
-    decide_eq_true (exists_mod_in_block jStar i)]
-  simp only [Bool.true_and, δ, Nat.testBit_xor]
-  cases z.val.testBit i.val <;> cases y.val.testBit i.val <;> rfl
+    fun k h1 h2 => by simp [reroutePath, not_le.2 h2, h1, Nat.testBit_xor, z]
+  exact Fin.ext (by simpa [pathGrid_constFalse, ← Nat.xor_assoc] using h)
 
 /-- Between layers `r + 1` and `jStar * r`, `reroutePath P jStar y v_x` stays on column `y`. -/
 theorem pathGrid_reroutePath_col (hr : 0 < r) (P : XorPath r) {jStar : ℕ}
@@ -706,40 +584,29 @@ theorem pathGrid_reroutePath_col (hr : 0 < r) (P : XorPath r) {jStar : ℕ}
     pathGrid (reroutePath P jStar y v_x) l = y :=
   (pathGrid_eq_of_steps_false (reroutePath P jStar y v_x) (a := r + 1) (b := jStar * r)
     (by nlinarith) (fun k hk1 hk2 => by
-      simp only [reroutePath, show ¬ (jStar + 1) * r ≤ k.val by nlinarith,
-        show ¬ jStar * r ≤ k.val by omega, show r < k.val by omega, ↓reduceIte]) l h1 h2).trans
+      simp [reroutePath, show ¬ (jStar + 1) * r ≤ k.val by nlinarith,
+        show ¬ jStar * r ≤ k.val by omega, show r < k.val by omega]) h1 h2).trans
     (pathGrid_reroutePath_topBlock hr P hj y v_x)
 
 /-- Inside block `0` (`1 ≤ l ≤ r`), `reroutePath P jStar y v_x` visits `mixMask r l v_x y`. -/
 theorem pathGrid_reroutePath_low (hr : 0 < r) (P : XorPath r) {jStar : ℕ} (hj2 : 2 ≤ jStar)
     (hj : jStar < 2 ^ (r - 2)) (y v_x : GridCol r) {l : ℕ} (h1 : 1 ≤ l) (h2 : l ≤ r) :
     pathGrid (reroutePath P jStar y v_x) l = mixMask r l v_x y := by
-  let Q : XorPath r := ⟨y, fun _ => false⟩
-  let δ : GridCol r := ⟨y.val ^^^ v_x.val, Nat.xor_lt_two_pow y.isLt v_x.isLt⟩
   refine Fin.ext (eq_of_forall_testBit_lt (pathGrid _ l).isLt (mixMask r l v_x y).isLt fun i => ?_)
-  rw [pathGrid_testBit_of_steps_xor (reroutePath P jStar y v_x) Q (a := 1) (b := r + 1)
-    (by nlinarith) (by omega) δ
+  rw [pathGrid_testBit_of_steps_xor (reroutePath P jStar y v_x) ⟨y, fun _ => false⟩ (a := 1)
+    (b := r + 1) (by nlinarith) (by omega) ⟨y.val ^^^ v_x.val, Nat.xor_lt_two_pow y.isLt v_x.isLt⟩
     (fun k hk1 hk2 => by
-      simp only [reroutePath, show ¬ (jStar + 1) * r ≤ k.val by nlinarith,
-        show ¬ jStar * r ≤ k.val by nlinarith, show ¬ r < k.val by omega, hk1, ↓reduceIte,
-        Q, δ, Bool.false_xor, Nat.testBit_xor])
+      simp [reroutePath, show ¬ (jStar + 1) * r ≤ k.val by nlinarith,
+        show ¬ jStar * r ≤ k.val by nlinarith, show ¬ r < k.val by omega, hk1, Nat.testBit_xor])
     ((pathGrid_reroutePath_col hr P hj y v_x le_rfl (by nlinarith)).trans
-      (pathGrid_constFalse y _).symm) l h1 (by omega) i.val, pathGrid_constFalse, mixMask_testBit]
-  have hiff : (∃ k < r + 1, l ≤ k ∧ k % r = i.val) ↔ i.val = 0 ∨ l ≤ i.val := by
-    refine ⟨fun ⟨k, hk2, hk1, hmod⟩ => ?_, fun h => h.elim
-      (fun hi0 => ⟨r, Nat.lt_succ_self r, h2, by rw [Nat.mod_self, hi0]⟩)
-      (fun hli => ⟨i.val, by omega, hli, Nat.mod_eq_of_lt i.isLt⟩)⟩
-    by_cases hkr : k = r
-    · left
-      subst hkr
-      simpa only [Nat.mod_self] using hmod.symm
-    · rw [Nat.mod_eq_of_lt (by omega : k < r)] at hmod
-      exact Or.inr (by omega)
-  simp only [hiff, δ, Nat.testBit_xor]
-  by_cases h : i.val = 0 ∨ l ≤ i.val
-  · simp only [h, decide_true, Bool.true_and, ↓reduceIte]
-    cases y.val.testBit i.val <;> cases v_x.val.testBit i.val <;> rfl
-  · simp only [h, decide_false, Bool.false_and, Bool.xor_false, ↓reduceIte]
+      (pathGrid_constFalse y _).symm) l (by omega) h1 i.val, pathGrid_constFalse, mixMask_testBit]
+  have hiff : (∃ k < r + 1, l ≤ k ∧ k % r = i.val) ↔ i.val = 0 ∨ l ≤ i.val :=
+    ⟨fun ⟨k, hk2, hk1, hmod⟩ => if hkr : k = r then Or.inl (by simpa [hkr] using hmod.symm)
+      else Or.inr ((Nat.mod_eq_of_lt (by omega : k < r) ▸ hmod) ▸ hk1),
+     fun h => h.elim (fun hi0 => ⟨r, Nat.lt_succ_self r, h2, by simp [hi0]⟩)
+       (fun hli => ⟨i.val, by omega, hli, Nat.mod_eq_of_lt i.isLt⟩)⟩
+  simp only [hiff, Nat.testBit_xor]
+  grind
 
 /-- At grid layer `1`, `reroutePath P jStar y v_x` lands at target column `v_x`. -/
 theorem pathGrid_reroutePath_one (hr : 0 < r) (P : XorPath r) {jStar : ℕ} (hj2 : 2 ≤ jStar)

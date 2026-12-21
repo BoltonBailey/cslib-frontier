@@ -126,25 +126,22 @@ theorem derives : {c : Clause V} → φ.Derivation c → φ.Derives c
 /-- A tree-like derivation gives a proof with at most as many lines as it has nodes. -/
 theorem exists_isProof : {c : Clause V} → (d : φ.Derivation c) →
     ∃ ls, φ.IsProof ls ∧ c ∈ ls ∧ ls.length ≤ d.size
-  | _, mem hc => ⟨[_], IsProof.nil.mem hc, List.mem_singleton_self _, le_rfl⟩
-  | _, resolvent v d₁ d₂ hv₁ hv₂ => by
-    obtain ⟨ls₁, h₁, hc₁, hl₁⟩ := d₁.exists_isProof
-    obtain ⟨ls₂, h₂, hc₂, hl₂⟩ := d₂.exists_isProof
-    refine ⟨_, (h₁.append h₂).resolvent v (List.mem_append_left _ hc₁)
-      (List.mem_append_right _ hc₂) hv₁ hv₂, List.mem_cons_self, ?_⟩
-    simp only [List.length_cons, List.length_append, size_resolvent]
-    omega
+  | _, mem hc => ⟨[_], IsProof.nil.mem hc, .head _, le_rfl⟩
+  | _, resolvent v d₁ d₂ hv₁ hv₂ =>
+    let ⟨_, h₁, hc₁, hl₁⟩ := d₁.exists_isProof
+    let ⟨_, h₂, hc₂, hl₂⟩ := d₂.exists_isProof
+    ⟨_, (h₁.append h₂).resolvent v (List.mem_append_left _ hc₁)
+      (List.mem_append_right _ hc₂) hv₁ hv₂, .head _,
+      by grind [List.length_cons, List.length_append, size_resolvent]⟩
 
 /-- A tree-like refutation of `s` nodes gives a refutation of at most `s` lines. -/
 theorem refutableInSize (d : φ.Derivation []) : φ.RefutableInSize d.size :=
-  let ⟨ls, h, hnil, hlen⟩ := d.exists_isProof
-  ⟨ls, h, hnil, hlen⟩
+  d.exists_isProof
 
 /-- A clause derived from `φ` with `v` fixed does not mention `v`. -/
 theorem fst_ne_of_restrict {v : V} {b : Bool} (d : (φ.restrict v b).Derivation c)
     {l : Literal V} (hl : l ∈ c) : l.1 ≠ v :=
-  let ⟨_, h, hc, _⟩ := d.exists_isProof
-  h.fst_ne_of_restrict hc hl
+  d.exists_isProof.elim fun _ ⟨h, hc, _⟩ => h.fst_ne_of_restrict hc hl
 
 /-- **Restricting a tree-like derivation.** A tree-like derivation from `φ` of a clause without the
 literal `(v, b)` becomes a tree-like derivation from `φ` with `v` fixed to `b`, with at most as many
@@ -154,29 +151,25 @@ theorem restrict (v : V) (b : Bool) (d : φ.Derivation c) (hvc : (v, b) ∉ c) :
       d'.size ≤ d.size := by
   induction d with
   | mem hc =>
-    exact ⟨_, .mem (mem_restrict.2 ⟨_, hc, hvc, rfl⟩), fun l hl => (List.mem_filter.1 hl).1,
-      le_rfl⟩
-  | @resolvent c₁ c₂ u d₁ d₂ hu₁ hu₂ ih₁ ih₂ =>
-    by_cases hv₁ : (v, b) ∈ c₁
-    · -- `v = u` and `b = true`: the second premise will do
+    exact ⟨_, .mem (mem_restrict.2 ⟨_, hc, hvc, rfl⟩), fun _ h => (List.mem_filter.1 h).1, le_rfl⟩
+  | @resolvent c₁ c₂ u d₁ d₂ _ _ ih₁ ih₂ =>
+    if hv₁ : (v, b) ∈ c₁ then
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Clause.eq_of_mem_of_notMem_resolvent_left hv₁ hvc)
-      obtain ⟨c₂', d₂', hsub₂, hsize₂⟩ :=
-        ih₂ fun hv₂ => hvc (Clause.mem_resolvent.2 (Or.inr ⟨hv₂, by simp⟩))
-      exact ⟨c₂', d₂', Clause.subset_resolvent_right hsub₂ fun hv => d₂'.fst_ne_of_restrict hv rfl,
-        by rw [size_resolvent]; omega⟩
-    by_cases hv₂ : (v, b) ∈ c₂
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Clause.eq_of_mem_of_notMem_resolvent_right hv₂ hvc)
-      obtain ⟨c₁', d₁', hsub₁, hsize₁⟩ := ih₁ hv₁
-      exact ⟨c₁', d₁', Clause.subset_resolvent_left hsub₁ fun hv => d₁'.fst_ne_of_restrict hv rfl,
-        by rw [size_resolvent]; omega⟩
-    obtain ⟨c₁', d₁', hsub₁, hsize₁⟩ := ih₁ hv₁
-    obtain ⟨c₂', d₂', hsub₂, hsize₂⟩ := ih₂ hv₂
-    by_cases hu₁' : (u, true) ∈ c₁'
-    · by_cases hu₂' : (u, false) ∈ c₂'
-      · exact ⟨_, .resolvent u d₁' d₂' hu₁' hu₂', Clause.resolvent_subset_resolvent hsub₁ hsub₂,
-          by simp only [size_resolvent]; omega⟩
-      · exact ⟨c₂', d₂', Clause.subset_resolvent_right hsub₂ hu₂', by rw [size_resolvent]; omega⟩
-    · exact ⟨c₁', d₁', Clause.subset_resolvent_left hsub₁ hu₁', by rw [size_resolvent]; omega⟩
+      exact (ih₂ fun h => hvc (Clause.mem_resolvent.2 (.inr ⟨h, by simp⟩))).imp fun _ ⟨e, h, _⟩ =>
+        ⟨e, Clause.subset_resolvent_right h (e.fst_ne_of_restrict · rfl), by grind [size_resolvent]⟩
+    else if hv₂ : (v, b) ∈ c₂ then
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Clause.eq_of_mem_of_notMem_resolvent_right hv₂ hvc)
+      exact (ih₁ hv₁).imp fun _ ⟨e, h, _⟩ =>
+        ⟨e, Clause.subset_resolvent_left h (e.fst_ne_of_restrict · rfl), by grind [size_resolvent]⟩
+    else
+      obtain ⟨c₁', e₁, h₁, _⟩ := ih₁ hv₁
+      obtain ⟨c₂', e₂, h₂, _⟩ := ih₂ hv₂
+      if hu₁' : (u, true) ∈ c₁' then
+        if hu₂' : (u, false) ∈ c₂' then
+          exact ⟨_, .resolvent u e₁ e₂ hu₁' hu₂', Clause.resolvent_subset_resolvent h₁ h₂,
+            by grind [size_resolvent]⟩
+        else exact ⟨c₂', e₂, Clause.subset_resolvent_right h₂ hu₂', by grind [size_resolvent]⟩
+      else exact ⟨c₁', e₁, Clause.subset_resolvent_left h₁ hu₁', by grind [size_resolvent]⟩
 
 /-- **Relabelling back a tree-like derivation.** Along an injective map `f`, a tree-like derivation
 from `φ.relabel f` is a relabelled tree-like derivation from `φ` with the same number of nodes:
@@ -185,24 +178,22 @@ every variable it mentions is `f` of a variable of `φ`, and resolving on `f u` 
 theorem exists_of_relabel {W : Type*} [DecidableEq W] {f : V → W} (hf : Function.Injective f) :
     {c : Clause W} → (d : (φ.relabel f).Derivation c) →
       ∃ (c' : Clause V) (d' : φ.Derivation c'), c'.relabel f = c ∧ d'.size = d.size
-  | _, mem hc => by
-    obtain ⟨c', hc', rfl⟩ := List.mem_map.1 hc
-    exact ⟨c', .mem hc', rfl, rfl⟩
+  | _, mem hc => (List.mem_map.1 hc).imp fun _ ⟨hc', heq⟩ => ⟨.mem hc', heq, rfl⟩
   | _, resolvent v d₁ d₂ hv₁ hv₂ => by
-    obtain ⟨c₁, d₁', rfl, hs₁⟩ := exists_of_relabel hf d₁
-    obtain ⟨c₂, d₂', rfl, hs₂⟩ := exists_of_relabel hf d₂
+    obtain ⟨_, d₁', rfl, hs₁⟩ := exists_of_relabel hf d₁
+    obtain ⟨_, d₂', rfl, hs₂⟩ := exists_of_relabel hf d₂
     obtain ⟨u, hu₁, rfl⟩ := Clause.mem_relabel_iff.1 hv₁
     obtain ⟨u', hu₂, hfu⟩ := Clause.mem_relabel_iff.1 hv₂
-    obtain rfl : u = u' := (hf hfu).symm
-    exact ⟨_, .resolvent u d₁' d₂' hu₁ hu₂, Clause.relabel_resolvent hf .., by simp [hs₁, hs₂]⟩
+    exact ⟨_, .resolvent u d₁' d₂' hu₁ (hf hfu ▸ hu₂),
+      Clause.relabel_resolvent hf .., by simp [hs₁, hs₂]⟩
 
 /-- A tree-like refutation of `φ.relabel f`, for injective `f`, gives a tree-like refutation of `φ`
 with the same number of nodes. -/
 theorem exists_size_eq_of_relabel {W : Type*} [DecidableEq W] {f : V → W}
     (hf : Function.Injective f) (d : (φ.relabel f).Derivation []) :
     ∃ d' : φ.Derivation [], d'.size = d.size := by
-  obtain ⟨c', d', hc', hs⟩ := exists_of_relabel hf d
-  obtain rfl : c' = [] := List.map_eq_nil_iff.1 hc'
+  obtain ⟨_, d', hc', hs⟩ := exists_of_relabel hf d
+  obtain rfl := List.map_eq_nil_iff.1 hc'
   exact ⟨d', hs⟩
 
 /-! ### Decision trees -/
@@ -219,17 +210,13 @@ theorem two_mul_leafCount_toDecisionTree :
     {c : Clause V} → (d : φ.Derivation c) → 2 * d.toDecisionTree.leafCount = d.size + 1
   | _, mem _ => rfl
   | _, resolvent _ d₁ d₂ _ _ => by
-    have h₁ := d₁.two_mul_leafCount_toDecisionTree
-    have h₂ := d₂.two_mul_leafCount_toDecisionTree
-    simp only [toDecisionTree, DecisionTree.leafCount, size_resolvent]
-    omega
+    grind [toDecisionTree, DecisionTree.leafCount, size_resolvent,
+      d₁.two_mul_leafCount_toDecisionTree, d₂.two_mul_leafCount_toDecisionTree]
 
 /-- A tree-like derivation has at most as many leaves as nodes. -/
 theorem leafCount_toDecisionTree_le_size {c : Clause V} (d : φ.Derivation c) :
     d.toDecisionTree.leafCount ≤ d.size := by
-  have := d.two_mul_leafCount_toDecisionTree
-  have := d.size_pos
-  omega
+  grind [d.two_mul_leafCount_toDecisionTree, d.size_pos]
 
 /-- On an assignment falsifying the conclusion of a tree-like derivation, its decision tree reaches
 a clause of the formula falsified by the assignment. -/
@@ -237,31 +224,22 @@ theorem eval_toDecisionTree : {c : Clause V} → (d : φ.Derivation c) → {σ :
     c.eval σ = false →
       d.toDecisionTree.eval σ ∈ φ ∧ (d.toDecisionTree.eval σ).eval σ = false
   | _, mem hc, _, hσ => ⟨hc, hσ⟩
-  | _, resolvent (c₁ := c₁) (c₂ := c₂) v d₁ d₂ _ _, σ, hσ => by
-    have hσ' := (Clause.eval_eq_false_iff σ _).1 hσ
+  | _, resolvent v d₁ d₂ _ _, σ, hσ => by
+    have h0 := (Clause.eval_eq_false_iff σ _).1 hσ
     simp only [toDecisionTree, DecisionTree.eval]
-    -- the premise resolved on the literal that `σ v` falsifies is falsified by `σ`
     cases hv : σ v
-    · refine d₁.eval_toDecisionTree ((Clause.eval_eq_false_iff σ _).2 fun l hl => ?_)
-      by_cases hlv : l = (v, true)
-      · rw [hlv, hv, Bool.not_true]
-      · exact hσ' l (Clause.mem_resolvent.2 (Or.inl ⟨hl, hlv⟩))
-    · refine d₂.eval_toDecisionTree ((Clause.eval_eq_false_iff σ _).2 fun l hl => ?_)
-      by_cases hlv : l = (v, false)
-      · rw [hlv, hv, Bool.not_false]
-      · exact hσ' l (Clause.mem_resolvent.2 (Or.inr ⟨hl, hlv⟩))
+    · exact d₁.eval_toDecisionTree <| (Clause.eval_eq_false_iff σ _).2 fun l hl =>
+        if h : l = (v, true) then by simp [h, hv] else h0 l (Clause.mem_resolvent.2 (.inl ⟨hl, h⟩))
+    · exact d₂.eval_toDecisionTree <| (Clause.eval_eq_false_iff σ _).2 fun l hl =>
+        if h : l = (v, false) then by simp [h, hv] else h0 l (Clause.mem_resolvent.2 (.inr ⟨hl, h⟩))
 
 end Derivation
 
 /-- A derivable clause has a tree-like derivation, unfolding each shared premise into its own
 subtree. -/
-theorem Derives.nonempty_derivation (h : φ.Derives c) : Nonempty (φ.Derivation c) := by
-  induction h with
-  | mem hc => exact ⟨.mem hc⟩
-  | resolvent v _ _ hv₁ hv₂ ih₁ ih₂ =>
-    obtain ⟨d₁⟩ := ih₁
-    obtain ⟨d₂⟩ := ih₂
-    exact ⟨.resolvent v d₁ d₂ hv₁ hv₂⟩
+theorem Derives.nonempty_derivation (h : φ.Derives c) : Nonempty (φ.Derivation c) :=
+  h.rec (fun hc => ⟨.mem hc⟩) fun v _ _ hv₁ hv₂ ih₁ ih₂ =>
+    ih₁.elim fun d₁ => ih₂.elim fun d₂ => ⟨.resolvent v d₁ d₂ hv₁ hv₂⟩
 
 /-- A clause is derivable from `φ` if and only if it has a tree-like derivation from `φ`. -/
 theorem derives_iff_nonempty_derivation : φ.Derives c ↔ Nonempty (φ.Derivation c) :=
@@ -315,12 +293,10 @@ omit [DecidableEq V] in
 /-- If the negation of `l` is among `(u, s) :: π` and `l` is not `(u, !s)`, it is among `π`. -/
 theorem _root_.Cslib.Logic.PL.Literal.negate_mem_of_mem_cons {π : List (Literal V)} {u : V}
     {s : Bool} {l : Literal V} (h : Std.Sat.Literal.negate l ∈ (u, s) :: π) (hne : l ≠ (u, !s)) :
-    Std.Sat.Literal.negate l ∈ π := by
-  rcases List.mem_cons.1 h with h | h
-  · obtain ⟨a, b⟩ := l
-    simp only [Std.Sat.Literal.negate, Prod.mk.injEq] at h
-    exact absurd (by rw [← h.1, ← h.2, Bool.not_not]) hne
-  · exact h
+    Std.Sat.Literal.negate l ∈ π :=
+  (List.mem_cons.1 h).resolve_left fun heq => hne <|
+    Prod.ext (congrArg Prod.fst heq : l.1 = u)
+      ((Bool.not_not l.2).symm.trans (congrArg Bool.not (congrArg Prod.snd heq : (!l.2) = s)))
 
 /-- The induction behind `DecisionTree.FindsFalsifiedClause.exists_derivation`: if `t` finds a
 falsified clause of `φ` on the assignments extending the consistent literals `π`, then it
@@ -333,71 +309,38 @@ private theorem exists_derivation_of_eval (φ : CNF V) :
       ∃ (c : Clause V) (d : φ.Derivation c), (∀ l ∈ c, (l.1, !l.2) ∈ π) ∧
         d.size + 1 ≤ 2 * t.leafCount ∧ d.toDecisionTree.rank ≤ t.rank
   | .leaf c, π, hπ, ht => by
-    -- the assignment setting the variables of `π` as `π` does, and the others to `false`
     let σ₀ : V → Bool := fun x => decide ((x, true) ∈ π)
-    have hσ₀ : ∀ l ∈ π, σ₀ l.1 = l.2 := by
-      rintro ⟨x, _ | _⟩ hl
-      · simpa [σ₀] using fun h => hπ x h hl
-      · simpa [σ₀] using hl
-    refine ⟨c, .mem (ht σ₀ hσ₀).1, fun ⟨u, a⟩ hl => ?_, le_rfl, le_rfl⟩
-    by_contra hna
-    -- setting `u` to `a` extends `π` and satisfies `c`
-    have hext : ∀ l ∈ π, Function.update σ₀ u a l.1 = l.2 := by
-      rintro ⟨x, a'⟩ hl'
-      by_cases hxu : x = u
-      · subst hxu
-        rw [Function.update_self]
-        cases a <;> cases a' <;> simp_all
-      · rw [Function.update_of_ne hxu]
-        exact hσ₀ _ hl'
-    have := (Clause.eval_eq_false_iff _ c).1 (ht _ hext).2 _ hl
-    simp at this
+    have hσ₀ : ∀ l ∈ π, σ₀ l.1 = l.2 := fun ⟨_, b⟩ _ => by
+      cases b <;> simp only [σ₀, decide_eq_false_iff_not, decide_eq_true_eq] <;> grind
+    refine ⟨c, .mem (ht σ₀ hσ₀).1, fun ⟨u, a⟩ hl => by_contra fun hna => ?_, le_rfl, le_rfl⟩
+    have := (ht (Function.update σ₀ u a) fun ⟨_, _⟩ _ => by grind [Function.update_apply]).2
+    simpa using (Clause.eval_eq_false_iff _ c).1 this _ hl
   | .node u t₀ t₁, π, hπ, ht => by
-    have hcount : t₀.leafCount + t₁.leafCount = (DecisionTree.node u t₀ t₁).leafCount := rfl
     have hr₀ := DecisionTree.rank_left_le_rank_node u t₀ t₁
     have hr₁ := DecisionTree.rank_right_le_rank_node u t₀ t₁
-    by_cases hu₁ : (u, true) ∈ π
-    · obtain ⟨c, d, hc, hsize, hrank⟩ := exists_derivation_of_eval φ t₁ π hπ fun σ hσ => by
-        simpa [DecisionTree.eval, hσ _ hu₁] using ht σ hσ
-      exact ⟨c, d, hc, by omega, hrank.trans hr₁⟩
-    by_cases hu₀ : (u, false) ∈ π
-    · obtain ⟨c, d, hc, hsize, hrank⟩ := exists_derivation_of_eval φ t₀ π hπ fun σ hσ => by
-        simpa [DecisionTree.eval, hσ _ hu₀] using ht σ hσ
-      exact ⟨c, d, hc, by omega, hrank.trans hr₀⟩
-    -- query `u` afresh: derive from both answers and resolve on `u` if necessary
-    have hπ' (s : Bool) (hs : (u, !s) ∉ π) :
-        ∀ v, (v, true) ∈ (u, s) :: π → (v, false) ∉ (u, s) :: π := by
-      intro v hv hv'
-      rcases List.mem_cons.1 hv with h | h <;> rcases List.mem_cons.1 hv' with h' | h'
-      · cases h.trans h'.symm
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; exact hs h'
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h'; exact hs h
-      · exact hπ v h h'
-    have hπ₀ := hπ' false hu₁
-    have hπ₁ := hπ' true hu₀
-    obtain ⟨c₀, d₀, hc₀, hsize₀, hrank₀⟩ := exists_derivation_of_eval φ t₀ ((u, false) :: π) hπ₀
-      fun σ hσ => by
-        have hσu : σ u = false := hσ _ List.mem_cons_self
-        simpa [DecisionTree.eval, hσu] using ht σ fun l hl => hσ l (List.mem_cons_of_mem _ hl)
-    obtain ⟨c₁, d₁, hc₁, hsize₁, hrank₁⟩ := exists_derivation_of_eval φ t₁ ((u, true) :: π) hπ₁
-      fun σ hσ => by
-        have hσu : σ u = true := hσ _ List.mem_cons_self
-        simpa [DecisionTree.eval, hσu] using ht σ fun l hl => hσ l (List.mem_cons_of_mem _ hl)
-    -- a literal of `c₀` other than `(u, true)` is falsified by `π`, and likewise for `c₁`
-    have hc₀' : ∀ l ∈ c₀, l ≠ (u, true) → (l.1, !l.2) ∈ π := fun l hl hne =>
-      Literal.negate_mem_of_mem_cons (s := false) (hc₀ l hl) hne
-    have hc₁' : ∀ l ∈ c₁, l ≠ (u, false) → (l.1, !l.2) ∈ π := fun l hl hne =>
-      Literal.negate_mem_of_mem_cons (s := true) (hc₁ l hl) hne
-    by_cases hv₀ : (u, true) ∈ c₀
-    · by_cases hv₁ : (u, false) ∈ c₁
-      · refine ⟨_, .resolvent u d₀ d₁ hv₀ hv₁, fun l hl => ?_, ?_,
-          DecisionTree.rank_node_le_rank_node hrank₀ hrank₁⟩
-        · rcases Clause.mem_resolvent.1 hl with ⟨hl, hne⟩ | ⟨hl, hne⟩
-          exacts [hc₀' l hl hne, hc₁' l hl hne]
-        · rw [Derivation.size_resolvent]
-          omega
-      · exact ⟨c₁, d₁, fun l hl => hc₁' l hl fun h => hv₁ (h ▸ hl), by omega, hrank₁.trans hr₁⟩
-    · exact ⟨c₀, d₀, fun l hl => hc₀' l hl fun h => hv₀ (h ▸ hl), by omega, hrank₀.trans hr₀⟩
+    if hu₁ : (u, true) ∈ π then
+      exact (exists_derivation_of_eval φ t₁ π hπ fun σ hσ => by
+        simpa [DecisionTree.eval, hσ _ hu₁] using ht σ hσ).imp fun _ ⟨d, hc, _, hr⟩ =>
+        ⟨d, hc, by grind [DecisionTree.leafCount], hr.trans hr₁⟩
+    else if hu₀ : (u, false) ∈ π then
+      exact (exists_derivation_of_eval φ t₀ π hπ fun σ hσ => by
+        simpa [DecisionTree.eval, hσ _ hu₀] using ht σ hσ).imp fun _ ⟨d, hc, _, hr⟩ =>
+        ⟨d, hc, by grind [DecisionTree.leafCount], hr.trans hr₀⟩
+    else
+      obtain ⟨c₀, d₀, hc₀, _, hk₀⟩ := exists_derivation_of_eval φ t₀ ((u, false) :: π) (by grind)
+        fun σ hσ => by simpa [DecisionTree.eval, hσ _ (.head _)] using ht σ (hσ · <| .tail _ ·)
+      obtain ⟨c₁, d₁, hc₁, _, hk₁⟩ := exists_derivation_of_eval φ t₁ ((u, true) :: π) (by grind)
+        fun σ hσ => by simpa [DecisionTree.eval, hσ _ (.head _)] using ht σ (hσ · <| .tail _ ·)
+      if hv₀ : (u, true) ∈ c₀ then
+        if hv₁ : (u, false) ∈ c₁ then
+          exact ⟨_, .resolvent u d₀ d₁ hv₀ hv₁,
+            fun _ _ => by grind [Clause.mem_resolvent, Literal.negate_mem_of_mem_cons],
+            by grind [Derivation.size_resolvent, DecisionTree.leafCount],
+            DecisionTree.rank_node_le_rank_node hk₀ hk₁⟩
+        else exact ⟨c₁, d₁, fun _ _ => by grind [Literal.negate_mem_of_mem_cons],
+          by grind [DecisionTree.leafCount], hk₁.trans hr₁⟩
+      else exact ⟨c₀, d₀, fun _ _ => by grind [Literal.negate_mem_of_mem_cons],
+        by grind [DecisionTree.leafCount], hk₀.trans hr₀⟩
 
 end CNF
 
@@ -407,8 +350,7 @@ of leaves, whose decision tree has rank at most that of the given tree. -/
 theorem _root_.Cslib.DecisionTree.FindsFalsifiedClause.exists_derivation_rank_le {φ : CNF V}
     {t : DecisionTree V (Clause V)} (ht : t.FindsFalsifiedClause φ) :
     ∃ d : φ.Derivation [], d.size + 1 ≤ 2 * t.leafCount ∧ d.toDecisionTree.rank ≤ t.rank := by
-  obtain ⟨c, d, hc, hsize, hrank⟩ :=
-    CNF.exists_derivation_of_eval φ t [] (by simp) fun σ _ => ht σ
+  obtain ⟨c, d, hc, hsize, hrank⟩ := CNF.exists_derivation_of_eval φ t [] (by simp) fun σ _ => ht σ
   obtain rfl : c = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by simpa using hc l hl
   exact ⟨d, hsize, hrank⟩
 
@@ -436,44 +378,33 @@ refutation of at most `2 ^ b` nodes, is refutable in width at most `k + b`. -/
 theorem RefutableInWidth.of_derivation {φ : CNF V} {k b : ℕ}
     (hk : ∀ c ∈ φ, c.width ≤ k) {c : Clause V} (d : φ.Derivation c) (hc : c = [])
     (hd : d.size ≤ 2 ^ b) : φ.RefutableInWidth (k + b) :=
-  match d, hc, hd with
-  | .mem hmem, hc, _ => by
-    subst hc
-    exact ⟨[[]], IsProof.nil.mem hmem, List.mem_singleton_self _, by simp⟩
-  | @Derivation.resolvent _ _ _ c₁ c₂ v d₁ d₂ _ _, hc, hd => by
+  match c, d, hc, hd with
+  | _, .mem hmem, rfl, _ => ⟨[[]], IsProof.nil.mem hmem, .head _, by simp⟩
+  | _, @Derivation.resolvent _ _ _ c₁ c₂ v d₁ d₂ _ _, hc, hd => by
     simp only [Derivation.size_resolvent] at hd
-    -- the premises are the unit clauses of `v` and of its negation
-    have hnil : ∀ l, l ∉ c₁.resolvent c₂ v := fun l => by simp [hc]
-    have hl₁ (l) (hl : l ∈ c₁) := Clause.eq_of_mem_of_notMem_resolvent_left hl (hnil l)
-    have hl₂ (l) (hl : l ∈ c₂) := Clause.eq_of_mem_of_notMem_resolvent_right hl (hnil l)
-    obtain ⟨c₁', d₁', hsub₁, hsize₁⟩ := d₁.restrict v false fun h => by simpa using hl₁ _ h
-    obtain ⟨c₂', d₂', hsub₂, hsize₂⟩ := d₂.restrict v true fun h => by simpa using hl₂ _ h
-    obtain rfl : c₁' = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl =>
-      d₁'.fst_ne_of_restrict hl (by rw [hl₁ l (hsub₁ l hl)])
-    obtain rfl : c₂' = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl =>
-      d₂'.fst_ne_of_restrict hl (by rw [hl₂ l (hsub₂ l hl)])
+    have rnil (γ : Bool) {c : Clause V} (d' : φ.Derivation c) (hl : ∀ l ∈ c, l = (v, !γ)) :
+        ∃ d'' : (φ.restrict v γ).Derivation [], d''.size ≤ d'.size := by
+      obtain ⟨c', d'', hs, hsz⟩ := d'.restrict v γ fun h => by simpa using hl _ h
+      obtain rfl := List.eq_nil_iff_forall_not_mem.2 fun l hm =>
+        d''.fst_ne_of_restrict hm (by rw [hl l (hs l hm)])
+      exact ⟨d'', hsz⟩
+    obtain ⟨d₁', _⟩ := rnil false d₁ fun _ hl =>
+      Clause.eq_of_mem_of_notMem_resolvent_left hl (hc ▸ List.not_mem_nil)
+    obtain ⟨d₂', _⟩ := rnil true d₂ fun _ hl =>
+      Clause.eq_of_mem_of_notMem_resolvent_right hl (hc ▸ List.not_mem_nil)
     rcases b with _ | b
-    · have := d₁.size_pos
-      simp only [pow_zero] at hd
-      omega
-    have hφ : ∀ c ∈ φ, c.width ≤ k + b + 1 := fun c hc => (hk c hc).trans (by omega)
-    -- each subtree refutes a restriction; the smaller one has at most `2 ^ b` nodes
-    have restricted (γ : Bool) (d' : (φ.restrict v γ).Derivation []) (b' : ℕ)
-        (hsmall : d'.size < d₁.size + d₂.size + 1) (hsize : d'.size ≤ 2 ^ b') :
-        (φ.restrict v γ).RefutableInWidth (k + b') :=
-      of_derivation (φ := φ.restrict v γ) (fun _ hc => width_le_of_mem_restrict hk hc) d' rfl hsize
-    have hleft := Nat.lt_succ_of_le (hsize₁.trans (Nat.le_add_right d₁.size d₂.size))
-    have hright := Nat.lt_succ_of_le (hsize₂.trans (Nat.le_add_left d₂.size d₁.size))
-    rcases le_or_gt d₁.size (2 ^ b) with h₁ | h₁
-    · exact .of_restrict (w := k + b) (b := false) hφ
-        (restricted _ d₁' b hleft (hsize₁.trans h₁))
-        (restricted _ d₂' (b + 1) hright (hright.le.trans hd))
-    · have h₂ : d₂.size ≤ 2 ^ b := by rw [pow_succ] at hd; omega
-      exact .of_restrict (w := k + b) (b := true) hφ
-        (restricted _ d₂' b hright (hsize₂.trans h₂))
-        (restricted _ d₁' (b + 1) hleft (hleft.le.trans hd))
+    · grind [d₁.size_pos]
+    have go (γ : Bool) (e₁ : (φ.restrict v γ).Derivation []) (e₂ : (φ.restrict v !γ).Derivation [])
+        (h1 : e₁.size < d₁.size + d₂.size + 1) (h2 : e₂.size < d₁.size + d₂.size + 1)
+        (hb1 : e₁.size ≤ 2 ^ b) (hb2 : e₂.size ≤ 2 ^ (b + 1)) :=
+      RefutableInWidth.of_restrict (w := k + b) (b := γ) (fun c hc => (hk c hc).trans (by omega))
+        (of_derivation (k := k) (b := b) (fun _ => width_le_of_mem_restrict hk) e₁ rfl hb1)
+        (of_derivation (k := k) (b := b + 1) (fun _ => width_le_of_mem_restrict hk) e₂ rfl hb2)
+    if h₁ : d₁.size ≤ 2 ^ b then
+      exact go false d₁' d₂' (by omega) (by omega) (by omega) (by omega)
+    else exact go true d₂' d₁' (by omega) (by omega) (by rw [pow_succ] at hd; omega) (by omega)
 termination_by d.size
-decreasing_by simpa only [Derivation.size_resolvent] using hsmall
+decreasing_by all_goals simpa only [Derivation.size_resolvent] using ‹_›
 
 end CNF
 

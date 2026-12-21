@@ -93,47 +93,53 @@ private def RegDAGState.snocMem {φ : CNF E} (S : RegDAGState φ) (c : Clause E)
   valid i := by
     by_cases hi : i.val < S.size
     · exact dagStepValid_snocDAGStep_lt S.step S.valid (.mem c) i hi
-    · have hs : snocDAGStep S.step (.mem c) i = .mem c := by simp [snocDAGStep, hi]
-      simpa [DAGStepValid, hs] using hc
+    · simpa [DAGStepValid, snocDAGStep, hi] using hc
 
 private theorem statePath_of_step_eq_lt {φ : CNF E} {S S' : RegDAGState φ}
     (hstep : ∀ (i : Fin S'.size) (hi : i.val < S.size), S'.step i = S.step ⟨i.val, hi⟩) :
-    ∀ (i : Fin S'.size) (vs : List E), StatePath S' i vs →
-      ∀ hi : i.val < S.size, StatePath S ⟨i.val, hi⟩ vs := by
-  intro i vs hp
-  induction hp with
-  | @mem j c hm =>
-    intro hj
-    exact .mem ((hstep j hj).symm.trans hm)
-  | @resolve_left j v l r vs hm _ ih =>
-    intro hj
-    exact .resolve_left ((hstep j hj).symm.trans hm) (ih (Nat.lt_trans l.isLt hj))
-  | @resolve_right j v l r vs hm _ ih =>
-    intro hj
-    exact .resolve_right ((hstep j hj).symm.trans hm) (ih (Nat.lt_trans r.isLt hj))
+    ∀ {i : Fin S'.size} {vs : List E}, StatePath S' i vs →
+      ∀ hi : i.val < S.size, StatePath S ⟨i.val, hi⟩ vs
+  | _, _, .mem hm, hj => .mem ((hstep _ hj).symm.trans hm)
+  | _, _, .resolve_left (l := l) hm hs, hj =>
+    .resolve_left ((hstep _ hj).symm.trans hm)
+      (statePath_of_step_eq_lt hstep hs (Nat.lt_trans l.isLt hj))
+  | _, _, .resolve_right (r := r) hm hs, hj =>
+    .resolve_right ((hstep _ hj).symm.trans hm)
+      (statePath_of_step_eq_lt hstep hs (Nat.lt_trans r.isLt hj))
+
+private theorem statePath_eq_nil_of_mem {φ : CNF E} {S : RegDAGState φ} {i : Fin S.size}
+    {c : Clause E} (hs : S.step i = .mem c) {vs : List E} : StatePath S i vs → vs = []
+  | .mem _ => rfl
+  | .resolve_left hm _ | .resolve_right hm _ => nomatch hs.symm.trans hm
+
+private theorem statePath_of_resolve {φ : CNF E} {S : RegDAGState φ} {i : Fin S.size}
+    {v : E} {l r : Fin i.val} (hs : S.step i = .resolve v l r) {vs : List E} :
+    StatePath S i vs →
+    ∃ vs', vs = v :: vs' ∧
+      (StatePath S ⟨l.val, Nat.lt_trans l.isLt i.isLt⟩ vs' ∨
+       StatePath S ⟨r.val, Nat.lt_trans r.isLt i.isLt⟩ vs')
+  | .mem hm => nomatch hs.symm.trans hm
+  | .resolve_left hm hsub =>
+    match DAGStep.resolve.inj (hs.symm.trans hm) with | ⟨rfl, rfl, _⟩ => ⟨_, rfl, Or.inl hsub⟩
+  | .resolve_right hm hsub =>
+    match DAGStep.resolve.inj (hs.symm.trans hm) with | ⟨rfl, _, rfl⟩ => ⟨_, rfl, Or.inr hsub⟩
 
 private theorem RegDAGState.snocMem_regularIn {φ : CNF E} {S : RegDAGState φ} {c : Clause E}
     (hc : c ∈ φ) {A : Finset E} (hreg : S.RegularIn A) :
-    (S.snocMem c hc).RegularIn A := by
-  intro i vs hp
-  by_cases hi : i.val < S.size
-  · exact hreg ⟨i.val, hi⟩ vs (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) i vs hp hi)
-  · have hs : (S.snocMem c hc).step i = .mem c := by simp [RegDAGState.snocMem, snocDAGStep, hi]
-    cases hp with
-    | mem _ => exact ⟨List.nodup_nil, fun _ h => by cases h⟩
-    | resolve_left hm _ => exact nomatch hs.symm.trans hm
-    | resolve_right hm _ => exact nomatch hs.symm.trans hm
+    (S.snocMem c hc).RegularIn A := fun i vs hp =>
+  if hi : i.val < S.size then
+    hreg ⟨i.val, hi⟩ vs (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) hp hi)
+  else
+    statePath_eq_nil_of_mem (c := c) (by simp [RegDAGState.snocMem, snocDAGStep, hi]) hp ▸
+      ⟨List.nodup_nil, fun _ h => nomatch h⟩
 
 private theorem RegDAGState.snocMem_widthLe {φ : CNF E} {S : RegDAGState φ} {c : Clause E}
     (hc : c ∈ φ) {w : ℕ} (hw : S.WidthLe w) (hcw : c.width ≤ w) :
-    (S.snocMem c hc).WidthLe w := by
-  intro i
-  by_cases hi : i.val < S.size
-  · dsimp only [RegDAGState.snocMem]
-    rw [dagClause_snocDAGStep_lt _ _ i hi]
-    exact hw ⟨i.val, hi⟩
-  · have hs : (S.snocMem c hc).step i = .mem c := by simp [RegDAGState.snocMem, snocDAGStep, hi]
-    rw [dagClause_mem _ hs]
+    (S.snocMem c hc).WidthLe w := fun i =>
+  if hi : i.val < S.size then dagClause_snocDAGStep_lt S.step (.mem c) i hi ▸ hw ⟨i.val, hi⟩
+  else by
+    rw [dagClause_mem _ (show (S.snocMem c hc).step i = .mem c by
+      simp [RegDAGState.snocMem, snocDAGStep, hi])]
     exact hcw
 
 /-- Append a valid resolution step `.resolve e l r` to `S`. -/
@@ -145,9 +151,7 @@ private def RegDAGState.snocResolve {φ : CNF E} (S : RegDAGState φ) (e : E)
   valid i := by
     by_cases hi : i.val < S.size
     · exact dagStepValid_snocDAGStep_lt S.step S.valid (.resolve e l r) i hi
-    · have hs : snocDAGStep S.step (.resolve e l r) i =
-          .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by simp [snocDAGStep, hi]
-      simp only [DAGStepValid, hs]
+    · simp only [DAGStepValid, snocDAGStep, hi, ↓reduceDIte]
       rw [dagClause_snocDAGStep_lt S.step _ _ l.isLt, dagClause_snocDAGStep_lt S.step _ _ r.isLt]
       exact ⟨hl, hr⟩
 
@@ -156,42 +160,23 @@ private theorem statePath_snocResolve_last {φ : CNF E} {S : RegDAGState φ} {e 
     (hr : (e, false) ∈ dagClause S.step r) {i : Fin (S.snocResolve e l r hl hr).size}
     (hi : ¬ i.val < S.size) {vs : List E} (hp : StatePath (S.snocResolve e l r hl hr) i vs) :
     ∃ vs', vs = e :: vs' ∧ (StatePath S l vs' ∨ StatePath S r vs') := by
-  have hs : (S.snocResolve e l r hl hr).step i =
-      .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by
-    simp [RegDAGState.snocResolve, snocDAGStep, hi]
-  have hlift : ∀ {k : Fin i.val} {t : Fin S.size} {vs' : List E},
-      k.val = t.val →
-      StatePath (S.snocResolve e l r hl hr) ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩ vs' →
-      StatePath S t vs' := by
-    intro k t vs' hkt hp'
-    have htmp := statePath_of_step_eq_lt (S := S) (S' := S.snocResolve e l r hl hr)
-      (fun _ hj => dite_eq_left hj) _ vs' hp' (hkt ▸ t.isLt)
-    have hfin : (⟨k.val, hkt ▸ t.isLt⟩ : Fin S.size) = t := Fin.ext hkt
-    exact hfin ▸ htmp
-  cases hp with
-  | mem hm => exact nomatch hs.symm.trans hm
-  | @resolve_left _ v l' r' vs' hm hp' =>
-    rw [hs] at hm
-    injection hm with hveq hleq _
-    subst hveq
-    exact ⟨vs', rfl, Or.inl (hlift (congrArg Fin.val hleq).symm hp')⟩
-  | @resolve_right _ v l' r' vs' hm hp' =>
-    rw [hs] at hm
-    injection hm with hveq _ hreq
-    subst hveq
-    exact ⟨vs', rfl, Or.inr (hlift (congrArg Fin.val hreq).symm hp')⟩
+  obtain ⟨vs', rfl, hsub⟩ := statePath_of_resolve
+    (show (S.snocResolve e l r hl hr).step i = .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ by
+      simp [RegDAGState.snocResolve, snocDAGStep, hi]) hp
+  have hst {j} (h : StatePath (S.snocResolve e l r hl hr) j vs') (hj : j.val < S.size) :=
+    statePath_of_step_eq_lt (fun _ h => dite_eq_left h) h hj
+  exact ⟨vs', rfl, hsub.imp (hst · l.isLt) (hst · r.isLt)⟩
 
 private theorem dagClause_snocResolve_last {φ : CNF E} {S : RegDAGState φ} {e : E}
     {l r : Fin S.size} (hl : (e, true) ∈ dagClause S.step l)
     (hr : (e, false) ∈ dagClause S.step r) :
     dagClause (S.snocResolve e l r hl hr).step ⟨S.size, Nat.lt_succ_self _⟩ =
       (dagClause S.step l).resolvent (dagClause S.step r) e := by
-  have hs : (S.snocResolve e l r hl hr).step ⟨S.size, Nat.lt_succ_self _⟩ =
-      .resolve e ⟨l.val, l.isLt⟩ ⟨r.val, r.isLt⟩ := by
-    simp [RegDAGState.snocResolve, snocDAGStep]
-  rw [dagClause_resolve _ hs]
-  dsimp only [RegDAGState.snocResolve]
-  rw [dagClause_snocDAGStep_lt S.step _ _ l.isLt, dagClause_snocDAGStep_lt S.step _ _ r.isLt]
+  rw [dagClause_resolve _ (show (S.snocResolve e l r hl hr).step ⟨S.size, Nat.lt_succ_self _⟩ =
+    .resolve e l r by simp [RegDAGState.snocResolve, snocDAGStep])]
+  exact congrArg₂ (fun x y => x.resolvent y e)
+    (dagClause_snocDAGStep_lt S.step (.resolve e l r) ⟨l.val, Nat.lt_succ_of_lt l.isLt⟩ l.isLt)
+    (dagClause_snocDAGStep_lt S.step (.resolve e l r) ⟨r.val, Nat.lt_succ_of_lt r.isLt⟩ r.isLt)
 
 private theorem RegDAGState.snocResolve_regularIn {φ : CNF E} {S : RegDAGState φ} {e : E}
     {l r : Fin S.size} (hl : (e, true) ∈ dagClause S.step l)
@@ -199,40 +184,22 @@ private theorem RegDAGState.snocResolve_regularIn {φ : CNF E} {S : RegDAGState 
     (hreg : S.RegularIn A) (he : e ∈ A)
     (hlnot : ∀ vs, StatePath S l vs → e ∉ vs)
     (hrnot : ∀ vs, StatePath S r vs → e ∉ vs) :
-    (S.snocResolve e l r hl hr).RegularIn A := by
-  intro i vs hp
+    (S.snocResolve e l r hl hr).RegularIn A := fun i vs hp => by
   by_cases hi : i.val < S.size
-  · exact hreg ⟨i.val, hi⟩ vs (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) i vs hp hi)
+  · exact hreg ⟨i.val, hi⟩ vs (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) hp hi)
   · obtain ⟨vs', rfl, hch⟩ := statePath_snocResolve_last hl hr hi hp
-    have hfinish : ∀ {t : Fin S.size} (hpath : StatePath S t vs'),
-        e ∉ vs' → (e :: vs').Nodup ∧ ∀ x ∈ e :: vs', x ∈ A := by
-      intro t hpath henot
-      obtain ⟨hnd, hsub⟩ := hreg t vs' hpath
-      refine ⟨List.nodup_cons.2 ⟨henot, hnd⟩, fun x hx => ?_⟩
-      rcases List.mem_cons.1 hx with rfl | hx'
-      · exact he
-      · exact hsub x hx'
-    rcases hch with hpath | hpath
-    · exact hfinish hpath (hlnot vs' hpath)
-    · exact hfinish hpath (hrnot vs' hpath)
+    rcases hch with h | h <;>
+      exact ⟨List.nodup_cons.2 ⟨by first | exact hlnot _ h | exact hrnot _ h, (hreg _ vs' h).1⟩,
+        fun x hx => (List.mem_cons.1 hx).elim (· ▸ he) ((hreg _ vs' h).2 x)⟩
 
 private theorem RegDAGState.snocResolve_widthLe {φ : CNF E} {S : RegDAGState φ} {e : E}
     {l r : Fin S.size} (hl : (e, true) ∈ dagClause S.step l)
     (hr : (e, false) ∈ dagClause S.step r) {w : ℕ} (hw : S.WidthLe w)
     (hresw : ((dagClause S.step l).resolvent (dagClause S.step r) e).width ≤ w) :
-    (S.snocResolve e l r hl hr).WidthLe w := by
-  intro i
-  by_cases hi : i.val < S.size
-  · dsimp only [RegDAGState.snocResolve]
-    rw [dagClause_snocDAGStep_lt _ _ i hi]
-    exact hw ⟨i.val, hi⟩
-  · have hs : (S.snocResolve e l r hl hr).step i =
-        .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by
-      simp [RegDAGState.snocResolve, snocDAGStep, hi]
-    rw [dagClause_resolve _ hs]
-    dsimp only [RegDAGState.snocResolve]
-    rw [dagClause_snocDAGStep_lt S.step _ _ l.isLt, dagClause_snocDAGStep_lt S.step _ _ r.isLt]
-    exact hresw
+    (S.snocResolve e l r hl hr).WidthLe w := fun i =>
+  if hi : i.val < S.size then dagClause_snocDAGStep_lt S.step (.resolve e l r) i hi ▸ hw ⟨i.val, hi⟩
+  else (Fin.ext (Nat.le_antisymm (Nat.lt_succ_iff.1 i.isLt) (Nat.not_lt.1 hi)) :
+    i = ⟨S.size, Nat.lt_succ_self _⟩) ▸ dagClause_snocResolve_last hl hr ▸ hresw
 
 /-- Disjoint concatenation of two `RegDAGState` step arrays (shifting indices of `s₂` by `m₁`). -/
 def appendStep {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁) → DAGStep E i.val)
@@ -262,8 +229,7 @@ private theorem appendStep_right_mem {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁) �
     {c : Clause E}
     (h0 : s₂ ⟨i.val - m₁, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩ = .mem c) :
     appendStep s₁ s₂ i = .mem c := by
-  dsimp only [appendStep]
-  rw [dite_eq_right hi, h0]
+  simp only [appendStep, hi, ↓reduceDIte, h0]
 
 omit [DecidableEq E] in
 private theorem appendStep_right_resolve {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁) → DAGStep E i.val)
@@ -276,8 +242,7 @@ private theorem appendStep_right_resolve {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁
           (Nat.add_sub_of_le (Nat.not_lt.1 hi))⟩
         ⟨m₁ + r.val, Nat.lt_of_lt_of_eq (Nat.add_lt_add_left r.isLt m₁)
           (Nat.add_sub_of_le (Nat.not_lt.1 hi))⟩ := by
-  dsimp only [appendStep]
-  rw [dite_eq_right hi, h0]
+  simp only [appendStep, hi, ↓reduceDIte, h0]
 
 private theorem dagClause_appendStep_right {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁) → DAGStep E i.val)
     (s₂ : (j : Fin m₂) → DAGStep E j.val) (i : Fin (m₁ + m₂)) :
@@ -288,42 +253,23 @@ private theorem dagClause_appendStep_right {m₁ m₂ : ℕ} (s₁ : (i : Fin m�
   | _ i ih =>
     intro hi
     cases h0 : s₂ ⟨i.val - m₁, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩ with
-    | mem c =>
-      have hs := appendStep_right_mem s₁ s₂ hi h0
-      rw [dagClause_mem _ hs, dagClause_mem s₂ h0]
+    | mem c => rw [dagClause_mem _ (appendStep_right_mem s₁ s₂ hi h0), dagClause_mem s₂ h0]
     | resolve v l r =>
-      have hs := appendStep_right_resolve s₁ s₂ hi h0
-      rw [dagClause_resolve _ hs, dagClause_resolve s₂ h0]
-      have hl_lt : m₁ + l.val < i.val :=
-        Nat.lt_of_lt_of_eq (Nat.add_lt_add_left l.isLt m₁) (Nat.add_sub_of_le (Nat.not_lt.1 hi))
-      have hr_lt : m₁ + r.val < i.val :=
-        Nat.lt_of_lt_of_eq (Nat.add_lt_add_left r.isLt m₁) (Nat.add_sub_of_le (Nat.not_lt.1 hi))
-      have ihl := ih ⟨m₁ + l.val, Nat.lt_trans hl_lt i.isLt⟩ hl_lt
-        (Nat.not_lt.2 (Nat.le_add_right m₁ l.val))
-      have ihr := ih ⟨m₁ + r.val, Nat.lt_trans hr_lt i.isLt⟩ hr_lt
-        (Nat.not_lt.2 (Nat.le_add_right m₁ r.val))
-      have hfl : (⟨m₁ + l.val - m₁, Nat.sub_lt_left_of_lt_add (Nat.le_add_right m₁ l.val)
-          (Nat.lt_trans hl_lt i.isLt)⟩ : Fin m₂) =
-          ⟨l.val, Nat.lt_trans l.isLt (Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt)⟩ :=
-        Fin.ext (Nat.add_sub_cancel_left m₁ l.val)
-      have hfr : (⟨m₁ + r.val - m₁, Nat.sub_lt_left_of_lt_add (Nat.le_add_right m₁ r.val)
-          (Nat.lt_trans hr_lt i.isLt)⟩ : Fin m₂) =
-          ⟨r.val, Nat.lt_trans r.isLt (Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt)⟩ :=
-        Fin.ext (Nat.add_sub_cancel_left m₁ r.val)
-      rw [hfl] at ihl
-      rw [hfr] at ihr
-      exact congrArg₂ (fun x y => x.resolvent y v) ihl ihr
+      have hrec (c : Fin (i.val - m₁)) :
+          dagClause (appendStep s₁ s₂) ⟨m₁ + c.val, by omega⟩ = dagClause s₂ ⟨c.val, by omega⟩ :=
+        (ih _ (show m₁ + c.val < i.val by omega) (Nat.not_lt.2 (Nat.le_add_right m₁ c.val))).trans
+          (congrArg (dagClause s₂) (Fin.ext (Nat.add_sub_cancel_left m₁ c.val)))
+      rw [dagClause_resolve _ (appendStep_right_resolve s₁ s₂ hi h0), dagClause_resolve s₂ h0,
+        hrec l, hrec r]
 
 /-- Derived clause at shifted right index `m₁ + j` in `appendStep s₁ s₂`
 matches `dagClause s₂ j`. -/
 theorem dagClause_appendStep_right_add {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁) → DAGStep E i.val)
     (s₂ : (j : Fin m₂) → DAGStep E j.val) (j : Fin m₂) :
     dagClause (appendStep s₁ s₂) ⟨m₁ + j.val, Nat.add_lt_add_left j.isLt m₁⟩ =
-      dagClause s₂ j := by
-  rw [dagClause_appendStep_right s₁ s₂ ⟨m₁ + j.val, Nat.add_lt_add_left j.isLt m₁⟩
-    (Nat.not_lt.2 (Nat.le_add_right m₁ j.val))]
-  congr 1
-  exact Fin.ext (Nat.add_sub_cancel_left m₁ j.val)
+      dagClause s₂ j :=
+  (dagClause_appendStep_right s₁ s₂ _ (Nat.not_lt.2 (Nat.le_add_right m₁ j.val))).trans
+    (congrArg (dagClause s₂) (Fin.ext (Nat.add_sub_cancel_left m₁ j.val)))
 
 /-- Disjoint concatenation of two `RegDAGState`s (shifting indices of `S₂` by `S₁.size`). -/
 @[expose] def RegDAGState.append {φ : CNF E} (S₁ S₂ : RegDAGState φ) : RegDAGState φ where
@@ -331,104 +277,57 @@ theorem dagClause_appendStep_right_add {m₁ m₂ : ℕ} (s₁ : (i : Fin m₁) 
   step := appendStep S₁.step S₂.step
   valid i := by
     by_cases hi : i.val < S₁.size
-    · refine dagStepValid_of_step_eq_lt le_rfl (Nat.le_add_right S₁.size S₂.size)
-        (fun _ hk => ?_) hi (S₁.valid ⟨i.val, hi⟩)
-      dsimp only [appendStep]
-      rw [dite_eq_left hk]
+    · exact dagStepValid_of_step_eq_lt le_rfl (Nat.le_add_right S₁.size S₂.size)
+        (fun _ hk => by simp only [appendStep, hk, ↓reduceDIte]) hi (S₁.valid ⟨i.val, hi⟩)
     · let j : Fin S₂.size := ⟨i.val - S₁.size, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩
       have hv := S₂.valid j
       cases h0 : S₂.step j with
-      | mem c =>
-        have hs := appendStep_right_mem S₁.step S₂.step hi h0
-        simpa [DAGStepValid, hs, h0] using hv
+      | mem c => simpa only [DAGStepValid, appendStep_right_mem S₁.step S₂.step hi h0, h0] using hv
       | resolve v l r =>
-        have hs := appendStep_right_resolve S₁.step S₂.step hi h0
-        simp only [DAGStepValid, hs]
-        simp only [DAGStepValid, h0] at hv
-        rw [dagClause_appendStep_right_add S₁.step S₂.step ⟨l.val, Nat.lt_trans l.isLt j.isLt⟩,
+        simpa only [DAGStepValid, appendStep_right_resolve S₁.step S₂.step hi h0, h0,
+          dagClause_appendStep_right_add S₁.step S₂.step ⟨l.val, Nat.lt_trans l.isLt j.isLt⟩,
           dagClause_appendStep_right_add S₁.step S₂.step ⟨r.val, Nat.lt_trans r.isLt j.isLt⟩]
-        exact hv
+          using hv
 
-private theorem statePath_append_right_spec {φ : CNF E} {S₁ S₂ : RegDAGState φ}
-    {k : Fin (S₁.append S₂).size} (hk : ¬ (k.val < S₁.size)) :
-    let hk2 : k.val - S₁.size < S₂.size :=
-      Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hk) k.isLt
-    (∃ c, (S₁.append S₂).step k = .mem c ∧ S₂.step ⟨k.val - S₁.size, hk2⟩ = .mem c) ∨
-    (∃ (v : E) (l' r' : Fin (k.val - S₁.size)),
-      (S₁.append S₂).step k = .resolve v
-        ⟨S₁.size + l'.val, Nat.lt_of_lt_of_eq (Nat.add_lt_add_left l'.isLt S₁.size)
-          (Nat.add_sub_of_le (Nat.not_lt.1 hk))⟩
-        ⟨S₁.size + r'.val, Nat.lt_of_lt_of_eq (Nat.add_lt_add_left r'.isLt S₁.size)
-          (Nat.add_sub_of_le (Nat.not_lt.1 hk))⟩ ∧
-      S₂.step ⟨k.val - S₁.size, hk2⟩ = .resolve v l' r') := by
-  intro hk2
-  cases h0 : S₂.step ⟨k.val - S₁.size, hk2⟩ with
-  | mem c => exact Or.inl ⟨c, appendStep_right_mem S₁.step S₂.step hk h0, rfl⟩
-  | resolve v l' r' => exact Or.inr ⟨v, l', r', appendStep_right_resolve S₁.step S₂.step hk h0, rfl⟩
-
-private theorem statePath_append_right {φ : CNF E} {S₁ S₂ : RegDAGState φ} :
-    ∀ (i : Fin (S₁.append S₂).size) (vs : List E), StatePath (S₁.append S₂) i vs →
+private theorem statePath_append_right {φ : CNF E} {S₁ S₂ : RegDAGState φ}
+    (i : Fin (S₁.append S₂).size) :
+    ∀ {vs : List E}, StatePath (S₁.append S₂) i vs →
       ∀ hi : ¬ (i.val < S₁.size),
         StatePath S₂ ⟨i.val - S₁.size, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩ vs := by
-  have hcast : ∀ {k : Fin (S₁.append S₂).size} (hk : ¬ k.val < S₁.size)
-      {c : Fin k.val} {c' : Fin (k.val - S₁.size)} {vs : List E},
-      c.val = S₁.size + c'.val →
-      (∀ h : ¬ c.val < S₁.size, StatePath S₂ ⟨c.val - S₁.size,
-        Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 h) (Nat.lt_trans c.isLt k.isLt)⟩ vs) →
-      StatePath S₂ ⟨c'.val, Nat.lt_trans c'.isLt
-        (Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hk) k.isLt)⟩ vs := by
-    intro k hk c c' vs hcv ih
-    convert ih (by omega) using 1
-    exact Fin.ext (Nat.eq_sub_of_add_eq' hcv.symm)
-  intro i vs hp
-  induction hp with
-  | @mem k c hm =>
-    intro hk
-    rcases statePath_append_right_spec hk with ⟨_, h1, h2⟩ | ⟨_, _, _, h1, _⟩
-    · injection h1.symm.trans hm with hcd
-      exact .mem (hcd ▸ h2)
-    · exact nomatch h1.symm.trans hm
-  | @resolve_left k v l r vs hm _ ih =>
-    intro hk
-    rcases statePath_append_right_spec hk with ⟨_, h1, _⟩ | ⟨w, l', r', h1, h2⟩
-    · exact nomatch h1.symm.trans hm
-    · injection h1.symm.trans hm with hvw hleq _
-      subst hvw
-      exact .resolve_left h2 (hcast hk (congrArg Fin.val hleq).symm ih)
-  | @resolve_right k v l r vs hm _ ih =>
-    intro hk
-    rcases statePath_append_right_spec hk with ⟨_, h1, _⟩ | ⟨w, l', r', h1, h2⟩
-    · exact nomatch h1.symm.trans hm
-    · injection h1.symm.trans hm with hvw _ hreq
-      subst hvw
-      exact .resolve_right h2 (hcast hk (congrArg Fin.val hreq).symm ih)
+  induction i using Fin.strong_induction_on with
+  | _ i ih =>
+    intro vs hp hi
+    cases h0 : S₂.step ⟨i.val - S₁.size, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩ with
+    | mem c =>
+      exact statePath_eq_nil_of_mem (appendStep_right_mem S₁.step S₂.step hi h0) hp ▸ .mem h0
+    | resolve v l r =>
+      obtain ⟨vs', rfl, hsub⟩ :=
+        statePath_of_resolve (appendStep_right_resolve S₁.step S₂.step hi h0) hp
+      have hi_lt : i.val < S₁.size + S₂.size := i.isLt
+      have hrec (c : Fin (i.val - S₁.size))
+          (h : StatePath (S₁.append S₂) ⟨S₁.size + c.val, by omega⟩ vs') :
+          StatePath S₂ ⟨c.val, by omega⟩ vs' :=
+        (Fin.ext (Nat.add_sub_cancel_left S₁.size c.val) :
+          (⟨S₁.size + c.val - S₁.size, _⟩ : Fin S₂.size) = ⟨c.val, by omega⟩) ▸
+          ih _ (show S₁.size + c.val < i.val by omega) h
+            (Nat.not_lt.2 (Nat.le_add_right S₁.size c.val))
+      exact hsub.elim (fun h => .resolve_left h0 (hrec l h)) (fun h => .resolve_right h0 (hrec r h))
 
 /-- Concatenation `S₁.append S₂` is regular in `A₁ ∪ A₂` whenever `S₁`, `S₂` are regular
 in `A₁`, `A₂`. -/
 theorem RegDAGState.append_regularIn {φ : CNF E} {S₁ S₂ : RegDAGState φ}
     {A₁ A₂ : Finset E} (h₁ : S₁.RegularIn A₁) (h₂ : S₂.RegularIn A₂) :
-    (S₁.append S₂).RegularIn (A₁ ∪ A₂) := by
-  intro i vs hp
-  by_cases hi : i.val < S₁.size
-  · obtain ⟨hnd, hsub⟩ := h₁ ⟨i.val, hi⟩ vs
-      (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) i vs hp hi)
-    exact ⟨hnd, fun e he => Finset.mem_union_left _ (hsub e he)⟩
-  · have hi2 : i.val - S₁.size < S₂.size :=
-      Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt
-    obtain ⟨hnd, hsub⟩ := h₂ ⟨i.val - S₁.size, hi2⟩ vs (statePath_append_right i vs hp hi)
-    exact ⟨hnd, fun e he => Finset.mem_union_right _ (hsub e he)⟩
+    (S₁.append S₂).RegularIn (A₁ ∪ A₂) := fun i vs hp =>
+  if hi : i.val < S₁.size then
+    h₁.mono subset_union_left ⟨i.val, hi⟩ vs
+      (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) hp hi)
+  else h₂.mono subset_union_right _ vs (statePath_append_right i hp hi)
 
 /-- Concatenation `S₁.append S₂` preserves clause width bound `w`. -/
 theorem RegDAGState.append_widthLe {φ : CNF E} {S₁ S₂ : RegDAGState φ}
-    {w : ℕ} (h₁ : S₁.WidthLe w) (h₂ : S₂.WidthLe w) : (S₁.append S₂).WidthLe w := by
-  intro i
-  by_cases hi : i.val < S₁.size
-  · dsimp only [RegDAGState.append]
-    rw [dagClause_appendStep_left S₁.step S₂.step i hi]
-    exact h₁ ⟨i.val, hi⟩
-  · dsimp only [RegDAGState.append]
-    rw [dagClause_appendStep_right S₁.step S₂.step i hi]
-    exact h₂ _
+    {w : ℕ} (h₁ : S₁.WidthLe w) (h₂ : S₂.WidthLe w) : (S₁.append S₂).WidthLe w := fun i =>
+  if hi : i.val < S₁.size then dagClause_appendStep_left S₁.step S₂.step i hi ▸ h₁ ⟨i.val, hi⟩
+  else dagClause_appendStep_right S₁.step S₂.step i hi ▸ h₂ _
 
 /-- Extension relation between two `RegDAGState`s: `S₂` extends `S₁` on all existing nodes
 `< S₁.size`, preserving their clauses and resolution paths. -/
@@ -461,7 +360,7 @@ private theorem RegDAGState.extends_snocMem {φ : CNF E} (S : RegDAGState φ) (c
     (hc : c ∈ φ) : S.Extends (S.snocMem c hc) where
   size_le := Nat.le_succ _
   clause_eq i := dagClause_snocDAGStep_lt S.step (.mem c) ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ i.isLt
-  path_eq i vs hp := statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) _ vs hp i.isLt
+  path_eq i _ hp := statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) hp i.isLt
 
 private theorem RegDAGState.extends_snocResolve {φ : CNF E} (S : RegDAGState φ) (e : E)
     (l r : Fin S.size) (hl : (e, true) ∈ dagClause S.step l)
@@ -469,7 +368,7 @@ private theorem RegDAGState.extends_snocResolve {φ : CNF E} (S : RegDAGState φ
   size_le := Nat.le_succ _
   clause_eq i := dagClause_snocDAGStep_lt S.step (.resolve e l r) ⟨i.val,
       Nat.lt_succ_of_lt i.isLt⟩ i.isLt
-  path_eq i vs hp := statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) _ vs hp i.isLt
+  path_eq i _ hp := statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) hp i.isLt
 
 private theorem elim_branch_leaf {φ : CNF E} {avoid : Finset E} {e : E} {rest : List E}
     (he_rest : e ∉ rest) {base : Finset (Literal E)} {S S₁ : RegDAGState φ}
@@ -484,28 +383,13 @@ private theorem elim_branch_leaf {φ : CNF E} {avoid : Finset E} {e : E} {rest :
         l ∈ insert (e, !b) base ∨ ∃ x ∈ rest, l = (x, !β x)) ∧
       (∀ vs, StatePath S₁ i vs → ∀ x ∈ avoid, x ∉ vs) := by
   obtain ⟨j, hjc, hjp⟩ := hleaf β fun x hx => by
-    have hxe : x ≠ e := fun h => hx (h ▸ List.mem_cons_self)
-    have hxr : x ∉ rest := fun h => hx (List.mem_cons_of_mem e h)
-    rw [hβ x hxr, Function.update_of_ne hxe]
-  let j' : Fin S₁.size := ⟨j.val, Nat.lt_of_lt_of_le j.isLt hex.size_le⟩
-  refine ⟨j', fun l hl => ?_, fun vs hp x hx => hjp vs (hex.path_eq j vs hp) x hx⟩
-  rw [hex.clause_eq j] at hl
-  rcases hjc l hl with hb | ⟨x, hx, rfl⟩
-  · exact Or.inl (Finset.mem_insert_of_mem hb)
-  · rcases List.mem_cons.1 hx with hxe | hxr
-    · rw [hxe, hβ e he_rest, Function.update_self]
-      exact Or.inl (Finset.mem_insert_self _ _)
-    · exact Or.inr ⟨x, hxr, rfl⟩
-
-private theorem resolvent_subset_of_mem_insert {c₀ c₁ : Clause E} {e : E}
-    {base : Finset (Literal E)}
-    (h₀ : ∀ l ∈ c₀, l ∈ insert (e, true) base)
-    (h₁ : ∀ l ∈ c₁, l ∈ insert (e, false) base) :
-    ∀ l ∈ c₀.resolvent c₁ e, l ∈ base := by
-  intro l hl
-  rcases Clause.mem_resolvent.1 hl with ⟨hl₀, hne⟩ | ⟨hl₁, hne⟩
-  · exact (Finset.mem_insert.1 (h₀ l hl₀)).resolve_left hne
-  · exact (Finset.mem_insert.1 (h₁ l hl₁)).resolve_left hne
+    rw [hβ x (hx ∘ .tail e), Function.update_of_ne fun (h : x = e) => hx (h ▸ List.mem_cons_self)]
+  exact ⟨⟨j.val, Nat.lt_of_lt_of_le j.isLt hex.size_le⟩, fun l hl =>
+    (hjc l (hex.clause_eq j ▸ hl)).elim (Or.inl ∘ mem_insert_of_mem) fun ⟨x, hx, hxl⟩ =>
+      (List.mem_cons.1 hx).elim
+        (fun hxe => Or.inl (by simp [hxl, hxe, hβ e he_rest]))
+        (fun hxr => Or.inr ⟨x, hxr, hxl⟩),
+    fun vs hp => hjp vs (hex.path_eq j vs hp)⟩
 
 /-- Binary resolution tree eliminating a `Nodup` list `ls` of variables (in `avoid ∩ glob`)
 from clauses supported in `base ∪ ls`, adding at most `2 ^ ls.length - 1` resolution steps while
@@ -529,67 +413,63 @@ theorem exists_elim_list {φ : CNF E} (glob avoid : Finset E) (w : ℕ) :
           S'.RegularIn glob ∧
           S'.WidthLe w ∧
           (∀ l ∈ dagClause S'.step i, l ∈ base) ∧
-          (∀ vs, StatePath S' i vs → ∀ x ∈ avoid, x ∈ vs → x ∈ ls) := by
-  intro ls
+          (∀ vs, StatePath S' i vs → ∀ x ∈ avoid, x ∈ vs → x ∈ ls) := fun ls => by
   induction ls with
   | nil =>
-    intro base _ _ _ _ S α hreg hw hleaf
-    obtain ⟨i, hcl, hp⟩ := hleaf α fun _ _ => rfl
-    exact ⟨S, i, RegDAGState.Extends.refl S, by simp, hreg, hw,
-      fun l hl => (hcl l hl).elim id (fun ⟨_, h, _⟩ => nomatch h),
-      fun vs hpath x hx hxv => absurd hxv (hp vs hpath x hx)⟩
+    exact fun base _ _ _ _ S α hreg hw hleaf =>
+      let ⟨i, hcl, hp⟩ := hleaf α fun _ _ => rfl
+      ⟨S, i, RegDAGState.Extends.refl S, by simp, hreg, hw,
+        (fun l hl => (hcl l hl).elim id fun ⟨_, h, _⟩ => nomatch h),
+        fun vs hpath x hx hxv => absurd hxv (hp vs hpath x hx)⟩
   | cons e rest ih =>
-    intro base hnd hglob havoid hwb S α hreg hw hleaf
+    intro base hnd hglob havoid hb S α hreg hw hleaf
     rw [List.nodup_cons] at hnd
-    have he_avoid : e ∈ avoid := havoid e List.mem_cons_self
-    have hglob_r : ∀ x ∈ rest, x ∈ glob := fun x hx => hglob x (List.mem_cons_of_mem e hx)
-    have havoid_r : ∀ x ∈ rest, x ∈ avoid := fun x hx => havoid x (List.mem_cons_of_mem e hx)
-    have hwb_ins : ∀ b : Bool, (insert (e, !b) base).card + rest.length ≤ w := fun b => by
-      have := Finset.card_insert_le (e, !b) base
-      simp only [List.length_cons] at hwb
-      omega
+    have hwb_ins (b : Bool) : (insert (e, !b) base).card + rest.length ≤ w :=
+      (Nat.add_le_add_right (card_insert_le _ _) _).trans
+        (by simp only [List.length_cons] at hb; omega)
     obtain ⟨S₁, i₀, hex1, hsz1, hreg1, hw1, hcl0, hpath0⟩ :=
-      ih (insert (e, true) base) hnd.2 hglob_r havoid_r (hwb_ins false) S
-        (Function.update α e false) hreg hw
-        (elim_branch_leaf hnd.1 (RegDAGState.Extends.refl S) hleaf false)
+      ih (insert (e, true) base) hnd.2 (fun x hx => hglob x (.tail e hx))
+        (fun x hx => havoid x (.tail e hx)) (hwb_ins false) S (Function.update α e false)
+        hreg hw (elim_branch_leaf hnd.1 (RegDAGState.Extends.refl S) hleaf false)
     obtain ⟨S₂, i₁, hex2, hsz2, hreg2, hw2, hcl1, hpath1⟩ :=
-      ih (insert (e, false) base) hnd.2 hglob_r havoid_r (hwb_ins true) S₁
-        (Function.update α e true) hreg1 hw1 (elim_branch_leaf hnd.1 hex1 hleaf true)
+      ih (insert (e, false) base) hnd.2 (fun x hx => hglob x (.tail e hx))
+        (fun x hx => havoid x (.tail e hx)) (hwb_ins true) S₁ (Function.update α e true)
+        hreg1 hw1 (elim_branch_leaf hnd.1 hex1 hleaf true)
     let i₀' : Fin S₂.size := ⟨i₀.val, Nat.lt_of_lt_of_le i₀.isLt hex2.size_le⟩
-    have hcl0' : ∀ l ∈ dagClause S₂.step i₀', l ∈ insert (e, true) base :=
-      fun l hl => hcl0 l (hex2.clause_eq i₀ ▸ hl)
-    have hpath0' : ∀ vs, StatePath S₂ i₀' vs → ∀ x ∈ avoid, x ∈ vs → x ∈ rest :=
-      fun vs hp x hx hxv => hpath0 vs (hex2.path_eq i₀ vs hp) x hx hxv
-    have h2pow : 2 ^ (e :: rest).length = 2 ^ rest.length + 2 ^ rest.length := by
-      simp only [List.length_cons, Nat.pow_succ, Nat.mul_two]
-    by_cases he0 : (e, true) ∈ dagClause S₂.step i₀'
-    · by_cases he1 : (e, false) ∈ dagClause S₂.step i₁
-      · let S₃ := S₂.snocResolve e i₀' i₁ he0 he1
-        let i₃ : Fin S₃.size := ⟨S₂.size, Nat.lt_succ_self _⟩
-        have hcl₃ := dagClause_snocResolve_last he0 he1
-        have hcl₃_sub : ∀ l ∈ dagClause S₃.step i₃, l ∈ base :=
-          fun l hl => resolvent_subset_of_mem_insert hcl0' hcl1 l (hcl₃ ▸ hl)
-        have hwidth₃ : (dagClause S₃.step i₃).width ≤ w :=
-          (Finset.card_le_card fun l hl => hcl₃_sub l (List.mem_toFinset.1 hl)).trans (by omega)
-        have hreg₃ : S₃.RegularIn glob :=
-          S₂.snocResolve_regularIn he0 he1 hreg2 (hglob e List.mem_cons_self)
-            (fun vs hp hev => hnd.1 (hpath0' vs hp e he_avoid hev))
-            (fun vs hp hev => hnd.1 (hpath1 vs hp e he_avoid hev))
-        have hw₃ : S₃.WidthLe w := S₂.snocResolve_widthLe he0 he1 hw2 (hcl₃ ▸ hwidth₃)
-        refine ⟨S₃, i₃, (hex1.trans hex2).trans (S₂.extends_snocResolve e i₀' i₁ he0 he1),
-          show S₂.size + 1 + 1 ≤ S.size + 2 ^ (e :: rest).length from by omega, hreg₃, hw₃,
-          hcl₃_sub, fun vs hp x hx hxv => ?_⟩
-        obtain ⟨vs', rfl, hch⟩ := statePath_snocResolve_last he0 he1 (Nat.lt_irrefl _) hp
-        rcases List.mem_cons.1 hxv with rfl | hxv'
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem e (hch.elim (fun h => hpath0' vs' h x hx hxv')
-            (fun h => hpath1 vs' h x hx hxv'))
-      · refine ⟨S₂, i₁, hex1.trans hex2, by omega, hreg2, hw2, fun l hl => ?_,
-          fun vs hp x hx hxv => List.mem_cons_of_mem e (hpath1 vs hp x hx hxv)⟩
-        exact (Finset.mem_insert.1 (hcl1 l hl)).resolve_left fun h => he1 (h ▸ hl)
-    · refine ⟨S₂, i₀', hex1.trans hex2, by omega, hreg2, hw2, fun l hl => ?_,
-        fun vs hp x hx hxv => List.mem_cons_of_mem e (hpath0' vs hp x hx hxv)⟩
-      exact (Finset.mem_insert.1 (hcl0' l hl)).resolve_left fun h => he0 (h ▸ hl)
+    have hcl0' l (hl : l ∈ dagClause S₂.step i₀') := hcl0 l (hex2.clause_eq i₀ ▸ hl)
+    have hpath0' vs (hp : StatePath S₂ i₀' vs) := hpath0 vs (hex2.path_eq i₀ vs hp)
+    have hpow : 2 ^ (e :: rest).length = 2 * 2 ^ rest.length := by simp [Nat.pow_succ, Nat.mul_comm]
+    have hkeep {b : Bool} {j : Fin S₂.size} (hnb : (e, b) ∉ dagClause S₂.step j)
+        (hcl : ∀ l ∈ dagClause S₂.step j, l ∈ insert (e, b) base) :
+        ∀ l ∈ dagClause S₂.step j, l ∈ base :=
+      fun l hl => (mem_insert.1 (hcl l hl)).resolve_left fun h => hnb (h ▸ hl)
+    if he0 : (e, true) ∉ dagClause S₂.step i₀' then
+      exact ⟨S₂, i₀', hex1.trans hex2, by omega, hreg2, hw2, hkeep he0 hcl0',
+        fun vs h x hx hxv => .tail e (hpath0' vs h x hx hxv)⟩
+    else if he1 : (e, false) ∉ dagClause S₂.step i₁ then
+      exact ⟨S₂, i₁, hex1.trans hex2, by omega, hreg2, hw2, hkeep he1 hcl1,
+        fun vs h x hx hxv => .tail e (hpath1 vs h x hx hxv)⟩
+    else
+      let he0' := not_not.1 he0
+      let he1' := not_not.1 he1
+      let S₃ := S₂.snocResolve e i₀' i₁ he0' he1'
+      have hcl₃ := dagClause_snocResolve_last he0' he1'
+      have hcl₃_sub : ∀ l ∈ dagClause S₃.step ⟨S₂.size, Nat.lt_succ_self _⟩, l ∈ base := fun l hl =>
+        (Clause.mem_resolvent.1 (hcl₃ ▸ hl)).elim
+          (fun ⟨h, hne⟩ => (mem_insert.1 (hcl0' l h)).resolve_left hne)
+          (fun ⟨h, hne⟩ => (mem_insert.1 (hcl1 l h)).resolve_left hne)
+      exact ⟨S₃, ⟨S₂.size, Nat.lt_succ_self _⟩,
+        (hex1.trans hex2).trans (S₂.extends_snocResolve e i₀' i₁ he0' he1'),
+        show S₂.size + 1 + 1 ≤ S.size + 2 ^ (e :: rest).length from by omega,
+        S₂.snocResolve_regularIn he0' he1' hreg2 (hglob e List.mem_cons_self)
+          (fun vs hp hev => hnd.1 (hpath0' vs hp e (havoid e List.mem_cons_self) hev))
+          (fun vs hp hev => hnd.1 (hpath1 vs hp e (havoid e List.mem_cons_self) hev)),
+        S₂.snocResolve_widthLe he0' he1' hw2 (hcl₃ ▸
+          (card_le_card fun l hl => hcl₃_sub l (List.mem_toFinset.1 hl)).trans (by omega)),
+        hcl₃_sub, fun vs hp x hx hxv =>
+          let ⟨vs', hvs, hch⟩ := statePath_snocResolve_last he0' he1' (Nat.lt_irrefl _) hp
+          (List.mem_cons.1 (show x ∈ e :: vs' from hvs ▸ hxv)).elim (· ▸ .head _) fun hxv' =>
+            .tail e (hch.elim (fun h => hpath0' vs' h x hx hxv') (fun h => hpath1 vs' h x hx hxv'))⟩
 
 /-- Append a list of axiom clauses from `φ` to `S`. -/
 theorem exists_add_axioms {φ : CNF E} (glob : Finset E) (w : ℕ) (S : RegDAGState φ)
@@ -598,39 +478,25 @@ theorem exists_add_axioms {φ : CNF E} (glob : Finset E) (w : ℕ) (S : RegDAGSt
       ∃ S' : RegDAGState φ, S.Extends S' ∧ S'.size = S.size + cs.length ∧
         S'.RegularIn glob ∧ S'.WidthLe w ∧
         ∀ c ∈ cs, ∃ i : Fin S'.size, dagClause S'.step i = c ∧
-          ∀ vs, StatePath S' i vs → vs = [] := by
-  intro cs
+          ∀ vs, StatePath S' i vs → vs = [] := fun cs => by
   induction cs with
-  | nil =>
-    intro _ _
-    exact ⟨S, RegDAGState.Extends.refl S, by simp, hreg, hw, fun _ h => by cases h⟩
+  | nil => exact fun _ _ => ⟨S, RegDAGState.Extends.refl S, by simp, hreg, hw, fun _ h => nomatch h⟩
   | cons c rest ih =>
     intro hmem hcw
     obtain ⟨S₁, hex1, hsz1, hreg1, hw1, hrest⟩ :=
-      ih (fun d hd => hmem d (List.mem_cons_of_mem c hd))
-        (fun d hd => hcw d (List.mem_cons_of_mem c hd))
+      ih (fun d hd => hmem d (.tail c hd)) (fun d hd => hcw d (.tail c hd))
     have hc : c ∈ φ := hmem c List.mem_cons_self
-    let S₂ := S₁.snocMem c hc
-    refine ⟨S₂, hex1.trans (S₁.extends_snocMem c hc), ?_,
+    have hs : (S₁.snocMem c hc).step ⟨S₁.size, Nat.lt_succ_self _⟩ = .mem c := by
+      simp [RegDAGState.snocMem, snocDAGStep]
+    exact ⟨S₁.snocMem c hc, hex1.trans (S₁.extends_snocMem c hc),
+      by simp only [RegDAGState.snocMem, List.length_cons]; omega,
       S₁.snocMem_regularIn hc hreg1, S₁.snocMem_widthLe hc hw1 (hcw c List.mem_cons_self),
-      fun d hd => ?_⟩
-    · simp only [S₂, RegDAGState.snocMem, List.length_cons]
-      omega
-    · rcases List.mem_cons.1 hd with rfl | hd'
-      · refine ⟨⟨S₁.size, Nat.lt_succ_self _⟩, ?_, fun vs hp => ?_⟩
-        · have hs : S₂.step ⟨S₁.size, Nat.lt_succ_self _⟩ = .mem d := by
-            simp [S₂, RegDAGState.snocMem, snocDAGStep]
-          exact dagClause_mem _ hs
-        · have hs : S₂.step ⟨S₁.size, Nat.lt_succ_self _⟩ = .mem d := by
-            simp [S₂, RegDAGState.snocMem, snocDAGStep]
-          cases hp with
-          | mem _ => rfl
-          | resolve_left hm _ => exact nomatch hs.symm.trans hm
-          | resolve_right hm _ => exact nomatch hs.symm.trans hm
-      · obtain ⟨i, hci, hpi⟩ := hrest d hd'
-        let i' : Fin S₂.size := ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩
-        exact ⟨i', (S₁.extends_snocMem c hc).clause_eq i |>.trans hci,
-          fun vs hp => hpi vs ((S₁.extends_snocMem c hc).path_eq i vs hp)⟩
+      fun d hd => (List.mem_cons.1 hd).elim
+        (fun h => ⟨⟨S₁.size, Nat.lt_succ_self _⟩, (dagClause_mem _ hs).trans h.symm,
+          fun _ => statePath_eq_nil_of_mem hs⟩)
+        fun hd' => let ⟨i, hci, hpi⟩ := hrest d hd'
+          ⟨⟨i.val, Nat.lt_succ_of_lt i.isLt⟩, (S₁.extends_snocMem c hc).clause_eq i |>.trans hci,
+            fun vs hp => hpi vs ((S₁.extends_snocMem c hc).path_eq i vs hp)⟩⟩
 
 end RegularDAGBuilder
 

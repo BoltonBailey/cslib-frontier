@@ -122,11 +122,7 @@ the shared and `B`-private variables. -/
     (y : Y → Bool) (z : Z → Bool) :
     (A.appendShared B).eval (Sum.elim a (Sum.elim y z)) =
       (A.eval (Sum.elim a y) && B.eval (Sum.elim a z)) := by
-  have hA : Sum.elim a (Sum.elim y z) ∘ Sum.map id Sum.inl = Sum.elim a y :=
-    funext fun | .inl _ => rfl | .inr _ => rfl
-  have hB : Sum.elim a (Sum.elim y z) ∘ Sum.map id Sum.inr = Sum.elim a z :=
-    funext fun | .inl _ => rfl | .inr _ => rfl
-  rw [CNF.appendShared, CNF.eval_append, CNF.eval_relabel, CNF.eval_relabel, hA, hB]
+  simp [CNF.appendShared, Sum.elim_comp_map]
 
 /-- A Boolean function `f` of the shared variables is an **interpolant** of `A(x, y)` and
 `B(x, z)` when `A(x, y) → f(x)` and `f(x) → ¬B(x, z)` are valid: `f` is true on every assignment
@@ -142,10 +138,8 @@ model of `B`. So `f a = false` certifies that `A(a, ·)` is unsatisfiable, and `
 theorem CNF.IsInterpolant.not_satisfiable {A : CNF (X ⊕ Y)} {B : CNF (X ⊕ Z)}
     {f : (X → Bool) → Bool} (h : A.IsInterpolant B f) : ¬ (A.appendShared B).Satisfiable := by
   rintro ⟨σ, hσ⟩
-  have hσ' : σ = Sum.elim (σ ∘ Sum.inl)
-      (Sum.elim (σ ∘ Sum.inr ∘ Sum.inl) (σ ∘ Sum.inr ∘ Sum.inr)) :=
-    funext fun | .inl _ => rfl | .inr (.inl _) => rfl | .inr (.inr _) => rfl
-  rw [hσ', CNF.eval_appendShared, Bool.and_eq_true] at hσ
+  rw [← Sum.elim_comp_inl_inr σ, ← Sum.elim_comp_inl_inr (σ ∘ Sum.inr),
+    CNF.eval_appendShared, Bool.and_eq_true] at hσ
   exact Bool.noConfusion ((h.1 _ _ hσ.1).symm.trans (h.2 _ _ hσ.2))
 
 /-- **Craig interpolation for CNF formulas.** `A(x, y)` and `B(x, z)` have an interpolant exactly
@@ -154,77 +148,10 @@ a model of `A` is one. This interpolant need not be easy to compute. -/
 theorem CNF.exists_isInterpolant_iff {A : CNF (X ⊕ Y)} {B : CNF (X ⊕ Z)} :
     (∃ f, A.IsInterpolant B f) ↔ ¬ (A.appendShared B).Satisfiable := by
   classical
-  refine ⟨fun ⟨_, h⟩ => h.not_satisfiable, fun h => ?_⟩
-  exact ⟨fun a => decide (∃ y, A.eval (Sum.elim a y) = true),
-    fun a y hA => decide_eq_true ⟨y, hA⟩, fun a z hB => decide_eq_false fun ⟨y, hA⟩ =>
-      h ⟨Sum.elim a (Sum.elim y z), by rw [CNF.eval_appendShared, hA, hB, Bool.and_self]⟩⟩
-
-/-! ### Refutations guide circuit synthesis -/
-
-section Synthesis
-
-variable {V : Type*} {σ : Signature} {U : Type*} {I : Interpretation σ U} {n : ℕ}
-
-/-- Adding a line related to `f` to lines related to functions in `T` gives lines related to
-functions in `T ∪ {f}`. -/
-private theorem forall_mem_cons_union {Good : Clause V → ((Fin n → U) → U) → Prop}
-    {ls : List (Clause V)} {c : Clause V} {T : Set ((Fin n → U) → U)} {f : (Fin n → U) → U}
-    (hls : ∀ e ∈ ls, ∃ g ∈ T, Good e g) (hc : Good c f) :
-    ∀ e ∈ c :: ls, ∃ g ∈ T ∪ {f}, Good e g :=
-  List.forall_mem_cons.2 ⟨⟨f, Set.mem_union_right _ rfl, hc⟩,
-    fun e he => (hls e he).imp fun _ ⟨hg, hge⟩ => ⟨Set.mem_union_left _ hg, hge⟩⟩
-
-variable [DecidableEq V]
-
-/-- **Proof-guided synthesis.** Let `Good c f` relate clauses to functions. Suppose every clause
-of `φ` is related to a function synthesized with `cost` gates, and whenever two clauses are related
-to `f₁` and `f₂`, their resolvent is related to a function synthesized from `f₁` and `f₂` with
-`cost` further gates. Then the lines of a proof from `φ` are related to functions synthesized
-together with `cost` gates per line. -/
-private theorem IsProof.exists_synthesis {φ : CNF V} {ls : List (Clause V)}
-    (Good : Clause V → ((Fin n → U) → U) → Prop) {cost : ℕ}
-    (hmem : ∀ c ∈ φ, ∃ f, Good c f ∧ Synthesis I (inputs n) {f} cost)
-    (hres : ∀ (c₁ c₂ : Clause V) (v : V) (f₁ f₂ : (Fin n → U) → U), (v, true) ∈ c₁ →
-      (v, false) ∈ c₂ → Good c₁ f₁ → Good c₂ f₂ →
-        ∃ f, Good (c₁.resolvent c₂ v) f ∧ Synthesis I (inputs n ∪ {f₁, f₂}) {f} cost)
-    (h : φ.IsProof ls) :
-    ∃ T, Synthesis I (inputs n) T (cost * ls.length) ∧ ∀ c ∈ ls, ∃ f ∈ T, Good c f := by
-  induction h with
-  | nil => exact ⟨∅, Synthesis.of_subset (Set.empty_subset _), by simp⟩
-  | @mem ls c _ hc ih =>
-    obtain ⟨T, hT, hgood⟩ := ih
-    obtain ⟨f, hf, hs⟩ := hmem c hc
-    refine ⟨T ∪ {f}, ?_, forall_mem_cons_union hgood hf⟩
-    rw [List.length_cons, Nat.mul_succ]
-    exact hT.comp (hs.mono Set.subset_union_left Set.Subset.rfl le_rfl)
-  | @resolvent ls c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
-    obtain ⟨T, hT, hgood⟩ := ih
-    obtain ⟨f₁, hf₁, hg₁⟩ := hgood c₁ h₁
-    obtain ⟨f₂, hf₂, hg₂⟩ := hgood c₂ h₂
-    obtain ⟨f, hf, hs⟩ := hres c₁ c₂ v f₁ f₂ hv₁ hv₂ hg₁ hg₂
-    have hsub : inputs n ∪ {f₁, f₂} ⊆ inputs n ∪ T :=
-      Set.union_subset_union_right _ (Set.insert_subset_iff.2
-        ⟨hf₁, Set.singleton_subset_iff.2 hf₂⟩)
-    refine ⟨T ∪ {f}, ?_, forall_mem_cons_union hgood hf⟩
-    rw [List.length_cons, Nat.mul_succ]
-    exact hT.comp (hs.mono hsub Set.Subset.rfl le_rfl)
-
-/-- Proof-guided synthesis of a circuit for a function related to the empty clause, when the
-proof is a refutation. -/
-private theorem IsProof.exists_circuit {φ : CNF V} {ls : List (Clause V)}
-    (Good : Clause V → ((Fin n → U) → U) → Prop) {cost : ℕ}
-    (hmem : ∀ c ∈ φ, ∃ f, Good c f ∧ Synthesis I (inputs n) {f} cost)
-    (hres : ∀ (c₁ c₂ : Clause V) (v : V) (f₁ f₂ : (Fin n → U) → U), (v, true) ∈ c₁ →
-      (v, false) ∈ c₂ → Good c₁ f₁ → Good c₂ f₂ →
-        ∃ f, Good (c₁.resolvent c₂ v) f ∧ Synthesis I (inputs n ∪ {f₁, f₂}) {f} cost)
-    (h : φ.IsProof ls) (hnil : [] ∈ ls) :
-    ∃ f, Good [] f ∧ ∃ C : Circuit σ n 1, C.Computes I (single f) ∧
-      C.size ≤ cost * ls.length := by
-  obtain ⟨T, hT, hgood⟩ := IsProof.exists_synthesis Good hmem hres h
-  obtain ⟨f, hf, hgf⟩ := hgood [] hnil
-  exact ⟨f, hgf, (hT.mono Set.Subset.rfl (Set.singleton_subset_iff.2 hf) le_rfl).exists_circuit⟩
-
-end Synthesis
+  exact ⟨fun ⟨_, h⟩ => h.not_satisfiable, fun h =>
+    ⟨fun a => decide (∃ y, A.eval (Sum.elim a y) = true), fun a y hA => decide_eq_true ⟨y, hA⟩,
+      fun a z hB => decide_eq_false fun ⟨y, hA⟩ =>
+        h ⟨Sum.elim a (Sum.elim y z), by simp [hA, hB]⟩⟩⟩
 
 /-! ### Partial assignments satisfying clauses -/
 
@@ -260,10 +187,8 @@ private theorem Satisfies.resolvent_right {ρ : V → Option Bool} {c₁ c₂ : 
 
 /-- A partial assignment satisfying both premises satisfies the resolvent. -/
 private theorem Satisfies.resolvent {ρ : V → Option Bool} {c₁ c₂ : Clause V} {v : V}
-    (h₁ : Satisfies ρ c₁) (h₂ : Satisfies ρ c₂) : Satisfies ρ (c₁.resolvent c₂ v) := by
-  by_cases hv : ρ v = some true
-  · exact h₂.resolvent_right (by simp [hv])
-  · exact h₁.resolvent_left hv
+    (h₁ : Satisfies ρ c₁) (h₂ : Satisfies ρ c₂) : Satisfies ρ (c₁.resolvent c₂ v) :=
+  if hv : ρ v = some true then h₂.resolvent_right (by simp [hv]) else h₁.resolvent_left hv
 
 end Satisfies
 
@@ -312,30 +237,27 @@ variable {ρA : (X → Bool) → (Y → Bool) → X ⊕ (Y ⊕ Z) → Option Boo
 
 /-- At the empty clause the invariant is the interpolation property. -/
 private theorem isInterpolant_of_good {f : (X → Bool) → Bool} (h : Good ρA ρB A B [] f) :
-    A.IsInterpolant B f := by
-  refine ⟨fun a y hA => ?_, fun a z hB => ?_⟩
-  · by_contra hf
-    simpa [Satisfies] using h.1 a y hA (Bool.eq_false_iff.2 hf)
-  · by_contra hf
-    simpa [Satisfies] using h.2 a z hB (Bool.eq_true_of_not_eq_false hf)
+    A.IsInterpolant B f :=
+  ⟨fun a y hA => Bool.eq_true_of_not_eq_false fun hf => by simpa [Satisfies] using h.1 a y hA hf,
+   fun a z hB => Bool.eq_false_iff.2 fun hf => by simpa [Satisfies] using h.2 a z hB hf⟩
 
 /-- A clause of `A` gets the constant `false`, if `ρA a y` satisfies every literal of it true at
 `(a, y)`. -/
 private theorem good_false {d : Clause (X ⊕ Y)} (hd : d ∈ A)
     (hρ : ∀ a y, ∀ l ∈ d, Sum.elim a y l.1 = l.2 → ρA a y (Sum.map id Sum.inl l.1) = some l.2) :
-    Good ρA ρB A B (d.relabel (Sum.map id Sum.inl)) fun _ => false := by
-  refine ⟨fun a y hA _ => ?_, fun _ _ _ hf => Bool.noConfusion hf⟩
-  obtain ⟨l, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1 hA d hd)
-  exact satisfies_relabel hl (hρ a y l hl he)
+    Good ρA ρB A B (d.relabel (Sum.map id Sum.inl)) fun _ => false :=
+  ⟨fun a y hA _ =>
+    let ⟨l, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1 hA d hd)
+    satisfies_relabel hl (hρ a y l hl he), fun _ _ _ hf => Bool.noConfusion hf⟩
 
 /-- A clause of `B` gets the constant `true`, if `ρB a z` satisfies every literal of it true at
 `(a, z)`. -/
 private theorem good_true {d : Clause (X ⊕ Z)} (hd : d ∈ B)
     (hρ : ∀ a z, ∀ l ∈ d, Sum.elim a z l.1 = l.2 → ρB a z (Sum.map id Sum.inr l.1) = some l.2) :
-    Good ρA ρB A B (d.relabel (Sum.map id Sum.inr)) fun _ => true := by
-  refine ⟨fun _ _ _ hf => Bool.noConfusion hf, fun a z hB _ => ?_⟩
-  obtain ⟨l, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1 hB d hd)
-  exact satisfies_relabel hl (hρ a z l hl he)
+    Good ρA ρB A B (d.relabel (Sum.map id Sum.inr)) fun _ => true :=
+  ⟨fun _ _ _ hf => Bool.noConfusion hf, fun a z hB _ =>
+    let ⟨l, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1 hB d hd)
+    satisfies_relabel hl (hρ a z l hl he)⟩
 
 /-! ### The invariant as a public notion -/
 
@@ -362,14 +284,12 @@ theorem CNF.IsInterpolantAt.isInterpolant {f : (X → Bool) → Bool}
 /-- A clause of `A` has the interpolant `false`. -/
 theorem CNF.isInterpolantAt_relabel_inl {d : Clause (X ⊕ Y)} (hd : d ∈ A) :
     A.IsInterpolantAt B (d.relabel (Sum.map id Sum.inl)) fun _ => false :=
-  good_false (ρA := leftPart) (ρB := rightPart) hd fun _ _ l _ he => by
-    rcases l with ⟨_ | _, b⟩ <;> simpa [leftPart] using he
+  good_false hd fun _ _ ⟨v, _⟩ _ he => by cases v <;> simpa [leftPart] using he
 
 /-- A clause of `B` has the interpolant `true`. -/
 theorem CNF.isInterpolantAt_relabel_inr {d : Clause (X ⊕ Z)} (hd : d ∈ B) :
     A.IsInterpolantAt B (d.relabel (Sum.map id Sum.inr)) fun _ => true :=
-  good_true (ρA := leftPart) (ρB := rightPart) hd fun _ _ l _ he => by
-    rcases l with ⟨_ | _, b⟩ <;> simpa [rightPart] using he
+  good_true hd fun _ _ ⟨v, _⟩ _ he => by cases v <;> simpa [rightPart] using he
 
 /-! ### The monotone invariant -/
 
@@ -405,13 +325,11 @@ theorem CNF.isMonotoneInterpolantAt_relabel_inl {pos : Bool}
     (hd : d ∈ A) :
     A.IsMonotoneInterpolantAt B pos (d.relabel (Sum.map id Sum.inl)) fun _ => false := by
   cases pos
-  · exact good_false hd fun _ _ l _ he => by
-      rcases l with ⟨_ | _, b⟩ <;> simpa [leftPart] using he
-  · refine good_false hd fun a _ l hl he => ?_
-    rcases l with ⟨i | _, b⟩
-    · obtain rfl := hpos rfl d hd i b hl
-      simpa [leftPos] using he
-    · simpa [leftPos] using he
+  · exact good_false hd fun _ _ l _ he => by rcases l with ⟨_ | _, b⟩ <;> simpa [leftPart] using he
+  · exact good_false hd fun _ _ l hl he => by
+      rcases l with ⟨i | _, b⟩
+      · simpa [leftPos, hpos rfl d hd i b hl] using he
+      · simpa [leftPos] using he
 
 /-- A clause of `B` has the monotone interpolant `true`, if the shared variables occur only
 negatively in `B` when `pos = false`. -/
@@ -420,13 +338,11 @@ theorem CNF.isMonotoneInterpolantAt_relabel_inr {pos : Bool}
     (hd : d ∈ B) :
     A.IsMonotoneInterpolantAt B pos (d.relabel (Sum.map id Sum.inr)) fun _ => true := by
   cases pos
-  · refine good_true hd fun a _ l hl he => ?_
-    rcases l with ⟨i | _, b⟩
-    · obtain rfl := hneg rfl d hd i b hl
-      simpa [rightNeg] using he
-    · simpa [rightNeg] using he
-  · exact good_true hd fun _ _ l _ he => by
-      rcases l with ⟨_ | _, b⟩ <;> simpa [rightPart] using he
+  · exact good_true hd fun _ _ l hl he => by
+      rcases l with ⟨i | _, b⟩
+      · simpa [rightNeg, hneg rfl d hd i b hl] using he
+      · simpa [rightNeg] using he
+  · exact good_true hd fun _ _ l _ he => by rcases l with ⟨_ | _, b⟩ <;> simpa [rightPart] using he
 
 variable [DecidableEq X] [DecidableEq Y] [DecidableEq Z]
 
@@ -434,72 +350,39 @@ variable [DecidableEq X] [DecidableEq Y] [DecidableEq Z]
 private theorem good_or (hρB : ∀ a z j, ρB a z (.inr (.inl j)) = none) {c₁ c₂ : Clause _}
     {f₁ f₂ : (X → Bool) → Bool} (j : Y) (h₁ : Good ρA ρB A B c₁ f₁)
     (h₂ : Good ρA ρB A B c₂ f₂) :
-    Good ρA ρB A B (c₁.resolvent c₂ (.inr (.inl j))) fun a => f₁ a || f₂ a := by
-  refine ⟨fun a y hA hf => ?_, fun a z hB hf => ?_⟩
-  · rw [Bool.or_eq_false_iff] at hf
-    exact (h₁.1 a y hA hf.1).resolvent (h₂.1 a y hA hf.2)
-  · rcases Bool.or_eq_true_iff.1 hf with hf | hf
-    · exact (h₁.2 a z hB hf).resolvent_left (by simp [hρB])
-    · exact (h₂.2 a z hB hf).resolvent_right (by simp [hρB])
+    Good ρA ρB A B (c₁.resolvent c₂ (.inr (.inl j))) fun a => f₁ a || f₂ a :=
+  ⟨fun a y hA hf =>
+    (h₁.1 a y hA (Bool.or_eq_false_iff.1 hf).1).resolvent
+      (h₂.1 a y hA (Bool.or_eq_false_iff.1 hf).2),
+   fun a z hB hf => (Bool.or_eq_true_iff.1 hf).elim
+      (fun h => (h₁.2 a z hB h).resolvent_left (by simp [hρB]))
+      fun h => (h₂.2 a z hB h).resolvent_right (by simp [hρB])⟩
 
 /-- A resolution on a `B`-private variable gets the conjunction of the premises' gates. -/
 private theorem good_and (hρA : ∀ a y k, ρA a y (.inr (.inr k)) = none) {c₁ c₂ : Clause _}
     {f₁ f₂ : (X → Bool) → Bool} (k : Z) (h₁ : Good ρA ρB A B c₁ f₁)
     (h₂ : Good ρA ρB A B c₂ f₂) :
-    Good ρA ρB A B (c₁.resolvent c₂ (.inr (.inr k))) fun a => f₁ a && f₂ a := by
-  refine ⟨fun a y hA hf => ?_, fun a z hB hf => ?_⟩
-  · rcases Bool.and_eq_false_iff.1 hf with hf | hf
-    · exact (h₁.1 a y hA hf).resolvent_left (by simp [hρA])
-    · exact (h₂.1 a y hA hf).resolvent_right (by simp [hρA])
-  · rw [Bool.and_eq_true] at hf
-    exact (h₁.2 a z hB hf.1).resolvent (h₂.2 a z hB hf.2)
+    Good ρA ρB A B (c₁.resolvent c₂ (.inr (.inr k))) fun a => f₁ a && f₂ a :=
+  ⟨fun a y hA hf => (Bool.and_eq_false_iff.1 hf).elim
+      (fun h => (h₁.1 a y hA h).resolvent_left (by simp [hρA]))
+      fun h => (h₂.1 a y hA h).resolvent_right (by simp [hρA]),
+   fun a z hB hf =>
+    (h₁.2 a z hB (Bool.and_eq_true_iff.1 hf).1).resolvent
+      (h₂.2 a z hB (Bool.and_eq_true_iff.1 hf).2)⟩
 
-/-- A resolution on a shared variable `xᵢ` gets the selector `if xᵢ then g₂ else g₁` of the
-premises' gates: if `a i = false`, the literal `xᵢ` of `c₁` is false and the gate of `c₁` is
-selected; otherwise the literal `¬xᵢ` of `c₂` is false and the gate of `c₂` is. -/
-private theorem good_sel {c₁ c₂ : Clause _} {f₁ f₂ : (X → Bool) → Bool} (i : X)
-    (h₁ : Good leftPart rightPart A B c₁ f₁) (h₂ : Good leftPart rightPart A B c₂ f₂) :
-    Good leftPart rightPart A B (c₁.resolvent c₂ (.inl i))
-      fun a => (!a i && f₁ a) || (a i && f₂ a) := by
-  refine ⟨fun a y hA hf => ?_, fun a z hB hf => ?_⟩ <;>
-    cases hi : a i <;> simp only [hi, Bool.not_false, Bool.not_true, Bool.true_and,
-      Bool.false_and, Bool.or_false, Bool.false_or] at hf
-  · exact (h₁.1 a y hA hf).resolvent_left (by simp [leftPart, hi])
-  · exact (h₂.1 a y hA hf).resolvent_right (by simp [leftPart, hi])
-  · exact (h₁.2 a z hB hf).resolvent_left (by simp [rightPart, hi])
-  · exact (h₂.2 a z hB hf).resolvent_right (by simp [rightPart, hi])
-
-/-- When the shared variables occur only positively in `A`, a resolution on a shared variable `xᵢ`
-gets the monotone gate `(xᵢ ∨ g₁) ∧ g₂`. It differs from the selector only when `a i = false`,
-`g₁ = true` and `g₂ = false`; then the premise `c₂` is seen by `A` without its literal `¬xᵢ`, so
-it serves for the resolvent as well. -/
-private theorem good_posSel {c₁ c₂ : Clause _} {f₁ f₂ : (X → Bool) → Bool} (i : X)
-    (h₁ : Good leftPos rightPart A B c₁ f₁) (h₂ : Good leftPos rightPart A B c₂ f₂) :
-    Good leftPos rightPart A B (c₁.resolvent c₂ (.inl i)) fun a => (a i || f₁ a) && f₂ a := by
-  refine ⟨fun a y hA hf => ?_, fun a z hB hf => ?_⟩ <;> cases hi : a i <;>
-    simp only [hi, Bool.false_or, Bool.true_or, Bool.true_and, Bool.and_eq_false_iff,
-      Bool.and_eq_true] at hf
-  · exact hf.elim (fun hf => (h₁.1 a y hA hf).resolvent_left (by simp [leftPos, hi]))
-      fun hf => (h₂.1 a y hA hf).resolvent_right (by simp [leftPos, hi])
-  · exact (h₂.1 a y hA hf).resolvent_right (by simp [leftPos, hi])
-  · exact (h₁.2 a z hB hf.1).resolvent_left (by simp [rightPart, hi])
-  · exact (h₂.2 a z hB hf).resolvent_right (by simp [rightPart, hi])
-
-/-- When the shared variables occur only negatively in `B`, a resolution on a shared variable `xᵢ`
-gets the monotone gate `(xᵢ ∧ g₂) ∨ g₁`. It differs from the selector only when `a i = true`,
-`g₁ = true` and `g₂ = false`; then the premise `c₁` is seen by `B` without its literal `xᵢ`, so
-it serves for the resolvent as well. -/
-private theorem good_negSel {c₁ c₂ : Clause _} {f₁ f₂ : (X → Bool) → Bool} (i : X)
-    (h₁ : Good leftPart rightNeg A B c₁ f₁) (h₂ : Good leftPart rightNeg A B c₂ f₂) :
-    Good leftPart rightNeg A B (c₁.resolvent c₂ (.inl i)) fun a => (a i && f₂ a) || f₁ a := by
-  refine ⟨fun a y hA hf => ?_, fun a z hB hf => ?_⟩ <;> cases hi : a i <;>
-    simp only [hi, Bool.false_and, Bool.true_and, Bool.false_or, Bool.or_eq_false_iff,
-      Bool.or_eq_true_iff] at hf
-  · exact (h₁.1 a y hA hf).resolvent_left (by simp [leftPart, hi])
-  · exact (h₂.1 a y hA hf.1).resolvent_right (by simp [leftPart, hi])
-  · exact (h₁.2 a z hB hf).resolvent_left (by simp [rightNeg, hi])
-  · exact hf.elim (fun hf => (h₂.2 a z hB hf).resolvent_right (by simp [rightNeg, hi]))
-      fun hf => (h₁.2 a z hB hf).resolvent_left (by simp [rightNeg, hi])
+/-- Combining two premises on a shared variable `xᵢ` via any Boolean connective `g` whose false
+outputs route to a premise surviving `ρA` and whose true outputs route to one surviving `ρB`. -/
+private theorem good_shared {g : Bool → Bool → Bool → Bool} {c₁ c₂ : Clause _}
+    {f₁ f₂ : (X → Bool) → Bool} (i : X) (h₁ : Good ρA ρB A B c₁ f₁) (h₂ : Good ρA ρB A B c₂ f₂)
+    (hL : ∀ a y, g (a i) (f₁ a) (f₂ a) = false →
+      (f₁ a = false ∧ ρA a y (.inl i) ≠ some true) ∨ (f₂ a = false ∧ ρA a y (.inl i) ≠ some false))
+    (hR : ∀ a z, g (a i) (f₁ a) (f₂ a) = true →
+      (f₁ a = true ∧ ρB a z (.inl i) ≠ some true) ∨ (f₂ a = true ∧ ρB a z (.inl i) ≠ some false)) :
+    Good ρA ρB A B (c₁.resolvent c₂ (.inl i)) fun a => g (a i) (f₁ a) (f₂ a) :=
+  ⟨fun a y hA hf => (hL a y hf).elim (fun ⟨h, hn⟩ => (h₁.1 a y hA h).resolvent_left hn)
+      fun ⟨h, hn⟩ => (h₂.1 a y hA h).resolvent_right hn,
+   fun a z hB hf => (hR a z hf).elim (fun ⟨h, hn⟩ => (h₁.2 a z hB h).resolvent_left hn)
+      fun ⟨h, hn⟩ => (h₂.2 a z hB h).resolvent_right hn⟩
 
 /-- A resolution on a shared variable `xᵢ` has the interpolant `if xᵢ then f₂ else f₁`, for
 interpolants `f₁` and `f₂` at its premises. -/
@@ -507,7 +390,9 @@ theorem CNF.IsInterpolantAt.resolvent_inl {c₁ c₂ : Clause (X ⊕ (Y ⊕ Z))}
     {f₁ f₂ : (X → Bool) → Bool} (i : X) (h₁ : A.IsInterpolantAt B c₁ f₁)
     (h₂ : A.IsInterpolantAt B c₂ f₂) :
     A.IsInterpolantAt B (c₁.resolvent c₂ (.inl i)) fun a => (!a i && f₁ a) || (a i && f₂ a) :=
-  good_sel i h₁ h₂
+  good_shared (g := fun x b₁ b₂ => (!x && b₁) || (x && b₂)) i h₁ h₂
+    (fun a _ => by cases h : a i <;> cases f₁ a <;> cases f₂ a <;> simp [leftPart, h])
+    (fun a _ => by cases h : a i <;> cases f₁ a <;> cases f₂ a <;> simp [rightPart, h])
 
 /-- A resolution on an `A`-private variable has the interpolant `f₁ ∨ f₂`, for interpolants `f₁`
 and `f₂` at its premises. -/
@@ -532,7 +417,9 @@ theorem CNF.IsMonotoneInterpolantAt.resolvent_inl_true {c₁ c₂ : Clause (X �
     {f₁ f₂ : (X → Bool) → Bool} (i : X) (h₁ : A.IsMonotoneInterpolantAt B true c₁ f₁)
     (h₂ : A.IsMonotoneInterpolantAt B true c₂ f₂) :
     A.IsMonotoneInterpolantAt B true (c₁.resolvent c₂ (.inl i)) fun a => (a i || f₁ a) && f₂ a :=
-  good_posSel i h₁ h₂
+  good_shared (g := fun x b₁ b₂ => (x || b₁) && b₂) i h₁ h₂
+    (fun a _ => by cases h : a i <;> cases f₁ a <;> cases f₂ a <;> simp [leftPos, h])
+    (fun a _ => by cases h : a i <;> cases f₁ a <;> cases f₂ a <;> simp [rightPart, h])
 
 /-- For `pos = false`, a resolution on a shared variable `xᵢ` has the monotone interpolant
 `(xᵢ ∧ f₂) ∨ f₁`, for monotone interpolants `f₁` and `f₂` at its premises. -/
@@ -540,7 +427,9 @@ theorem CNF.IsMonotoneInterpolantAt.resolvent_inl_false {c₁ c₂ : Clause (X �
     {f₁ f₂ : (X → Bool) → Bool} (i : X) (h₁ : A.IsMonotoneInterpolantAt B false c₁ f₁)
     (h₂ : A.IsMonotoneInterpolantAt B false c₂ f₂) :
     A.IsMonotoneInterpolantAt B false (c₁.resolvent c₂ (.inl i)) fun a => (a i && f₂ a) || f₁ a :=
-  good_negSel i h₁ h₂
+  good_shared (g := fun x b₁ b₂ => (x && b₂) || b₁) i h₁ h₂
+    (fun a _ => by cases h : a i <;> cases f₁ a <;> cases f₂ a <;> simp [leftPart, h])
+    (fun a _ => by cases h : a i <;> cases f₁ a <;> cases f₂ a <;> simp [rightNeg, h])
 
 /-- A resolution on an `A`-private variable has the monotone interpolant `f₁ ∨ f₂`, for monotone
 interpolants `f₁` and `f₂` at its premises. -/
@@ -576,49 +465,63 @@ private theorem exists_circuit_of_good {σ : Signature} {I : Interpretation σ B
     (hρA : ∀ a y k, ρA a y (.inr (.inr k)) = none) (hρB : ∀ a z j, ρB a z (.inr (.inl j)) = none)
     (hA : ∀ d ∈ A, Good ρA ρB A B (d.relabel (Sum.map id Sum.inl)) fun _ => false)
     (hB : ∀ d ∈ B, Good ρA ρB A B (d.relabel (Sum.map id Sum.inr)) fun _ => true)
-    (hconst : ∀ b, Synthesis I (inputs n) {fun _ => b} cost)
-    (hor : ∀ f₁ f₂ : (Fin n → Bool) → Bool,
-      Synthesis I (inputs n ∪ {f₁, f₂}) {fun a => f₁ a || f₂ a} cost)
-    (hand : ∀ f₁ f₂ : (Fin n → Bool) → Bool,
-      Synthesis I (inputs n ∪ {f₁, f₂}) {fun a => f₁ a && f₂ a} cost)
-    (hshared : ∀ (i : Fin n) (c₁ c₂ : Clause (Fin n ⊕ (Y ⊕ Z))) (f₁ f₂ : (Fin n → Bool) → Bool),
+    (hconst : ∀ b, Synthesis I (inputs n) {fun _ => b} 1)
+    (hor : ∀ {S} {f₁ f₂ : (Fin n → Bool) → Bool},
+      Synthesis I S {f₁} 0 → Synthesis I S {f₂} 0 → Synthesis I S {fun a => f₁ a || f₂ a} 1)
+    (hand : ∀ {S} {f₁ f₂ : (Fin n → Bool) → Bool},
+      Synthesis I S {f₁} 0 → Synthesis I S {f₂} 0 → Synthesis I S {fun a => f₁ a && f₂ a} 1)
+    (hshared : ∀ {S c₁ c₂ f₁ f₂} (i : Fin n),
       Good ρA ρB A B c₁ f₁ → Good ρA ρB A B c₂ f₂ →
-        ∃ f, Good ρA ρB A B (c₁.resolvent c₂ (.inl i)) f ∧
-          Synthesis I (inputs n ∪ {f₁, f₂}) {f} cost)
+      Synthesis I S {f₁} 0 → Synthesis I S {f₂} 0 → Synthesis I S {fun a => a i} 0 →
+        ∃ f, Good ρA ρB A B (c₁.resolvent c₂ (.inl i)) f ∧ Synthesis I S {f} (cost + 1))
     {ls : List (Clause (Fin n ⊕ (Y ⊕ Z)))} (h : (A.appendShared B).IsProof ls) (hnil : [] ∈ ls) :
-    ∃ C : Circuit σ n 1, C.size ≤ cost * ls.length ∧
+    ∃ C : Circuit σ n 1, C.size ≤ (cost + 1) * ls.length ∧
       A.IsInterpolant B fun a => C.eval I a 0 := by
-  have hmem (c : Clause (Fin n ⊕ (Y ⊕ Z))) (hc : c ∈ A.appendShared B) :
-      ∃ f, Good ρA ρB A B c f ∧ Synthesis I (inputs n) {f} cost := by
-    rcases List.mem_append.1 hc with hc | hc <;> obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hc
-    exacts [⟨_, hA d hd, hconst false⟩, ⟨_, hB d hd, hconst true⟩]
-  have hres (c₁ c₂ : Clause (Fin n ⊕ (Y ⊕ Z))) (v : Fin n ⊕ (Y ⊕ Z))
-      (f₁ f₂ : (Fin n → Bool) → Bool) (_ : (v, true) ∈ c₁) (_ : (v, false) ∈ c₂)
-      (h₁ : Good ρA ρB A B c₁ f₁) (h₂ : Good ρA ρB A B c₂ f₂) :
-      ∃ f, Good ρA ρB A B (c₁.resolvent c₂ v) f ∧
-        Synthesis I (inputs n ∪ {f₁, f₂}) {f} cost := by
-    rcases v with i | j | k
-    exacts [hshared i c₁ c₂ f₁ f₂ h₁ h₂, ⟨_, good_or hρB j h₁ h₂, hor f₁ f₂⟩,
-      ⟨_, good_and hρA k h₁ h₂, hand f₁ f₂⟩]
-  obtain ⟨f, hf, C, hC, hsize⟩ := IsProof.exists_circuit (Good ρA ρB A B) hmem hres h hnil
-  have hCf : (fun a => C.eval I a 0) = f := funext fun a => by rw [hC a, single_apply]
-  exact ⟨C, hsize, hCf ▸ isInterpolant_of_good hf⟩
+  let P (ls' : List _) := ∃ T, Synthesis I (inputs n) T ((cost + 1) * ls'.length) ∧
+    ∀ c ∈ ls', ∃ f ∈ T, Good ρA ρB A B c f
+  have hstep {ls' c T S f k} (hT : Synthesis I (inputs n) T ((cost + 1) * ls'.length))
+      (hg : ∀ e ∈ ls', ∃ g ∈ T, Good ρA ρB A B e g) (hS : S ⊆ inputs n ∪ T) (hk : k ≤ cost + 1)
+      (hf : Good ρA ρB A B c f) (hs : Synthesis I S {f} k) : P (c :: ls') :=
+    ⟨T ∪ {f},
+      by simpa only [List.length_cons, Nat.mul_succ] using hT.comp (hs.mono hS Set.Subset.rfl hk),
+      List.forall_mem_cons.2 ⟨⟨f, Set.mem_union_right _ rfl, hf⟩,
+        fun e he => (hg e he).imp fun _ ⟨h, hge⟩ => ⟨Set.mem_union_left _ h, hge⟩⟩⟩
+  have hsyn : P ls := by
+    clear hnil
+    induction h with
+    | nil => exact ⟨∅, Synthesis.of_subset (Set.empty_subset _), by simp⟩
+    | @mem _ _ _ hc ih =>
+      obtain ⟨T, hT, hg⟩ := ih
+      rcases List.mem_append.1 hc with hc | hc <;> obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hc
+      exacts [hstep hT hg Set.subset_union_left (Nat.succ_pos _) (hA d hd) (hconst false),
+        hstep hT hg Set.subset_union_left (Nat.succ_pos _) (hB d hd) (hconst true)]
+    | @resolvent _ c₁ c₂ v _ h₁ h₂ _ _ ih =>
+      obtain ⟨T, hT, hg⟩ := ih
+      obtain ⟨f₁, hf₁, hg₁⟩ := hg c₁ h₁
+      obtain ⟨f₂, hf₂, hg₂⟩ := hg c₂ h₂
+      rcases v with i | j | k
+      · obtain ⟨f, hf, hs⟩ := hshared (S := inputs n ∪ T) i hg₁ hg₂ (Synthesis.of_mem (Or.inr hf₁))
+          (Synthesis.of_mem (Or.inr hf₂)) (Synthesis.of_mem (Or.inl ⟨i, rfl⟩))
+        exact hstep hT hg Set.Subset.rfl le_rfl hf hs
+      · exact hstep hT hg Set.Subset.rfl (Nat.succ_pos _) (good_or hρB j hg₁ hg₂)
+          (hor (Synthesis.of_mem (Or.inr hf₁)) (Synthesis.of_mem (Or.inr hf₂)))
+      · exact hstep hT hg Set.Subset.rfl (Nat.succ_pos _) (good_and hρA k hg₁ hg₂)
+          (hand (Synthesis.of_mem (Or.inr hf₁)) (Synthesis.of_mem (Or.inr hf₂)))
+  obtain ⟨T, hT, hg⟩ := hsyn
+  obtain ⟨f, hf, hgf⟩ := hg [] hnil
+  obtain ⟨C, hC, hsize⟩ :=
+    (hT.mono Set.Subset.rfl (Set.singleton_subset_iff.2 hf) le_rfl).exists_circuit
+  exact ⟨C, hsize, (funext fun a => by rw [hC a, single_apply] : f = fun a => C.eval I a 0) ▸
+    isInterpolant_of_good hgf⟩
 
-/-- The two premises' gates are available to the gate of their resolvent. -/
-private theorem synthesis_fst {σ : Signature} {I : Interpretation σ Bool}
-    (f₁ f₂ : (Fin n → Bool) → Bool) : Synthesis I (inputs n ∪ {f₁, f₂}) {f₁} 0 :=
-  Synthesis.of_mem (Or.inr (Or.inl rfl))
-
-/-- The two premises' gates are available to the gate of their resolvent. -/
-private theorem synthesis_snd {σ : Signature} {I : Interpretation σ Bool}
-    (f₁ f₂ : (Fin n → Bool) → Bool) : Synthesis I (inputs n ∪ {f₁, f₂}) {f₂} 0 :=
-  Synthesis.of_mem (Or.inr (Or.inr rfl))
-
-/-- The shared variables are available to the gate of every resolvent. -/
-private theorem synthesis_input {σ : Signature} {I : Interpretation σ Bool}
-    (f₁ f₂ : (Fin n → Bool) → Bool) (i : Fin n) :
-    Synthesis I (inputs n ∪ {f₁, f₂}) {fun a => a i} 0 :=
-  Synthesis.of_mem (Or.inl ⟨i, rfl⟩)
+private theorem exists_circuit_of_refutable {σ : Signature} {I : Interpretation σ Bool} {k s : ℕ}
+    (h : (A.appendShared B).RefutableInSize s)
+    (hf : ∀ {ls}, (A.appendShared B).IsProof ls → [] ∈ ls →
+      ∃ C : Circuit σ n 1, C.size ≤ k * ls.length ∧ A.IsInterpolant B fun a => C.eval I a 0) :
+    ∃ C : Circuit σ n 1, C.size ≤ k * s ∧ A.IsInterpolant B fun a => C.eval I a 0 :=
+  let ⟨_, hp, hnil, hlen⟩ := h
+  let ⟨C, hs, hC⟩ := hf hp hnil
+  ⟨C, hs.trans (Nat.mul_le_mul_left k hlen), hC⟩
 
 /-! ### The general interpolant -/
 
@@ -629,44 +532,22 @@ gates. -/
 theorem CNF.IsProof.exists_interpolant {ls : List (Clause (Fin n ⊕ (Y ⊕ Z)))}
     (h : (A.appendShared B).IsProof ls) (hnil : [] ∈ ls) :
     ∃ C : Circuit Boolean.signature n 1, C.size ≤ 4 * ls.length ∧
-      A.IsInterpolant B fun a => C.eval Boolean.interpretation a 0 := by
-  exact exists_circuit_of_good (ρA := leftPart) (ρB := rightPart) (fun _ _ _ => rfl)
+      A.IsInterpolant B fun a => C.eval Boolean.interpretation a 0 :=
+  exists_circuit_of_good (ρA := leftPart) (ρB := rightPart) (cost := 3) (fun _ _ _ => rfl)
     (fun _ _ _ => rfl) (fun _ hd => isInterpolantAt_relabel_inl hd)
-    (fun _ hd => isInterpolantAt_relabel_inr hd)
-    (fun b => (Synthesis.const b).mono Set.Subset.rfl Set.Subset.rfl (by omega))
-    (fun f₁ f₂ => ((synthesis_fst f₁ f₂).or (synthesis_snd f₁ f₂)).mono Set.Subset.rfl
-      Set.Subset.rfl (by omega))
-    (fun f₁ f₂ => ((synthesis_fst f₁ f₂).and (synthesis_snd f₁ f₂)).mono Set.Subset.rfl
-      Set.Subset.rfl (by omega))
-    (fun i _ _ f₁ f₂ h₁ h₂ => ⟨_, good_sel i h₁ h₂,
-      (((synthesis_input f₁ f₂ i).not.and (synthesis_fst f₁ f₂)).or
-        ((synthesis_input f₁ f₂ i).and (synthesis_snd f₁ f₂))).mono Set.Subset.rfl
-        Set.Subset.rfl (by omega)⟩) h hnil
+    (fun _ hd => isInterpolantAt_relabel_inr hd) Synthesis.const Synthesis.or Synthesis.and
+    (fun i h₁ h₂ s₁ s₂ si => ⟨_, CNF.IsInterpolantAt.resolvent_inl i h₁ h₂,
+      (si.not.and s₁).or (si.and s₂)⟩) h hnil
 
 /-- **Feasible interpolation for resolution**, by refutation size: if `A(x, y) ∧ B(x, z)` has a
 resolution refutation with at most `s` lines, then `A` and `B` have an interpolant computed by a
 De Morgan circuit with at most `4 s` gates. -/
 theorem CNF.RefutableInSize.exists_interpolant {s : ℕ} (h : (A.appendShared B).RefutableInSize s) :
     ∃ C : Circuit Boolean.signature n 1, C.size ≤ 4 * s ∧
-      A.IsInterpolant B fun a => C.eval Boolean.interpretation a 0 := by
-  obtain ⟨ls, h, hnil, hlen⟩ := h
-  obtain ⟨C, hsize, hC⟩ := h.exists_interpolant hnil
-  exact ⟨C, hsize.trans (Nat.mul_le_mul_left 4 hlen), hC⟩
+      A.IsInterpolant B fun a => C.eval Boolean.interpretation a 0 :=
+  exists_circuit_of_refutable h fun hp hnil => hp.exists_interpolant hnil
 
 /-! ### The monotone interpolant -/
-
-/-- The monotone basis supplies constants, disjunctions and conjunctions within two gates. -/
-private theorem monotone_gates :
-    (∀ b, Synthesis Monotone.interpretation (inputs n) {fun _ => b} 2) ∧
-    (∀ f₁ f₂ : (Fin n → Bool) → Bool,
-      Synthesis Monotone.interpretation (inputs n ∪ {f₁, f₂}) {fun a => f₁ a || f₂ a} 2) ∧
-    ∀ f₁ f₂ : (Fin n → Bool) → Bool,
-      Synthesis Monotone.interpretation (inputs n ∪ {f₁, f₂}) {fun a => f₁ a && f₂ a} 2 :=
-  ⟨fun b => (Synthesis.monotone_const b).mono Set.Subset.rfl Set.Subset.rfl (by omega),
-    fun f₁ f₂ => (Synthesis.monotone_or (synthesis_fst f₁ f₂) (synthesis_snd f₁ f₂)).mono
-      Set.Subset.rfl Set.Subset.rfl (by omega),
-    fun f₁ f₂ => (Synthesis.monotone_and (synthesis_fst f₁ f₂) (synthesis_snd f₁ f₂)).mono
-      Set.Subset.rfl Set.Subset.rfl (by omega)⟩
 
 /-- **Monotone feasible interpolation for resolution**, when the shared variables occur only
 positively in `A` [Pudlák, Theorem 2][Pudlak1997], [Krajíček, Theorem 6.1][Krajicek1997]. A
@@ -676,16 +557,14 @@ theorem CNF.IsProof.exists_monotone_interpolant_of_positive
     {ls : List (Clause (Fin n ⊕ (Y ⊕ Z)))} (h : (A.appendShared B).IsProof ls) (hnil : [] ∈ ls)
     (hpos : ∀ d ∈ A, ∀ i b, (.inl i, b) ∈ d → b = true) :
     ∃ C : Circuit Monotone.signature n 1, C.size ≤ 2 * ls.length ∧
-      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 := by
-  obtain ⟨hconst, hor, hand⟩ := monotone_gates (n := n)
-  exact exists_circuit_of_good (ρA := leftPos) (ρB := rightPart) (fun _ _ _ => rfl)
-    (fun _ _ _ => rfl) (fun _ hd => isMonotoneInterpolantAt_relabel_inl (pos := true)
-      (fun _ => hpos) hd)
-    (fun _ hd => isMonotoneInterpolantAt_relabel_inr (pos := true) nofun hd) hconst hor hand
-    (fun i _ _ f₁ f₂ h₁ h₂ => ⟨_, good_posSel i h₁ h₂,
-      (Synthesis.monotone_and (Synthesis.monotone_or (synthesis_input f₁ f₂ i)
-        (synthesis_fst f₁ f₂)) (synthesis_snd f₁ f₂)).mono Set.Subset.rfl Set.Subset.rfl
-        (by omega)⟩) h hnil
+      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 :=
+  exists_circuit_of_good (ρA := leftPos) (ρB := rightPart) (cost := 1) (fun _ _ _ => rfl)
+    (fun _ _ _ => rfl)
+    (fun _ hd => isMonotoneInterpolantAt_relabel_inl (pos := true) (fun _ => hpos) hd)
+    (fun _ hd => isMonotoneInterpolantAt_relabel_inr (pos := true) nofun hd)
+    Synthesis.monotone_const Synthesis.monotone_or Synthesis.monotone_and
+    (fun i h₁ h₂ s₁ s₂ si => ⟨_, CNF.IsMonotoneInterpolantAt.resolvent_inl_true i h₁ h₂,
+      (si.monotone_or s₁).monotone_and s₂⟩) h hnil
 
 /-- **Monotone feasible interpolation for resolution**, when the shared variables occur only
 negatively in `B` [Pudlák, Theorem 2][Pudlak1997], [Krajíček, Theorem 6.1][Krajicek1997]. A
@@ -695,26 +574,21 @@ theorem CNF.IsProof.exists_monotone_interpolant_of_negative
     {ls : List (Clause (Fin n ⊕ (Y ⊕ Z)))} (h : (A.appendShared B).IsProof ls) (hnil : [] ∈ ls)
     (hneg : ∀ d ∈ B, ∀ i b, (.inl i, b) ∈ d → b = false) :
     ∃ C : Circuit Monotone.signature n 1, C.size ≤ 2 * ls.length ∧
-      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 := by
-  obtain ⟨hconst, hor, hand⟩ := monotone_gates (n := n)
-  exact exists_circuit_of_good (ρA := leftPart) (ρB := rightNeg) (fun _ _ _ => rfl)
+      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 :=
+  exists_circuit_of_good (ρA := leftPart) (ρB := rightNeg) (cost := 1) (fun _ _ _ => rfl)
     (fun _ _ _ => rfl) (fun _ hd => isMonotoneInterpolantAt_relabel_inl (pos := false) nofun hd)
     (fun _ hd => isMonotoneInterpolantAt_relabel_inr (pos := false) (fun _ => hneg) hd)
-    hconst hor hand
-    (fun i _ _ f₁ f₂ h₁ h₂ => ⟨_, good_negSel i h₁ h₂,
-      (Synthesis.monotone_or (Synthesis.monotone_and (synthesis_input f₁ f₂ i)
-        (synthesis_snd f₁ f₂)) (synthesis_fst f₁ f₂)).mono Set.Subset.rfl Set.Subset.rfl
-        (by omega)⟩) h hnil
+    Synthesis.monotone_const Synthesis.monotone_or Synthesis.monotone_and
+    (fun i h₁ h₂ s₁ s₂ si => ⟨_, CNF.IsMonotoneInterpolantAt.resolvent_inl_false i h₁ h₂,
+      (si.monotone_and s₂).monotone_or s₁⟩) h hnil
 
 /-- **Monotone feasible interpolation for resolution**, by refutation size, when the shared
 variables occur only positively in `A`. -/
 theorem CNF.RefutableInSize.exists_monotone_interpolant_of_positive {s : ℕ}
     (h : (A.appendShared B).RefutableInSize s) (hpos : ∀ d ∈ A, ∀ i b, (.inl i, b) ∈ d → b = true) :
     ∃ C : Circuit Monotone.signature n 1, C.size ≤ 2 * s ∧
-      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 := by
-  obtain ⟨ls, h, hnil, hlen⟩ := h
-  obtain ⟨C, hsize, hC⟩ := h.exists_monotone_interpolant_of_positive hnil hpos
-  exact ⟨C, hsize.trans (Nat.mul_le_mul_left 2 hlen), hC⟩
+      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 :=
+  exists_circuit_of_refutable h fun hp hnil => hp.exists_monotone_interpolant_of_positive hnil hpos
 
 /-- **Monotone feasible interpolation for resolution**, by refutation size, when the shared
 variables occur only negatively in `B`. -/
@@ -722,10 +596,8 @@ theorem CNF.RefutableInSize.exists_monotone_interpolant_of_negative {s : ℕ}
     (h : (A.appendShared B).RefutableInSize s)
     (hneg : ∀ d ∈ B, ∀ i b, (.inl i, b) ∈ d → b = false) :
     ∃ C : Circuit Monotone.signature n 1, C.size ≤ 2 * s ∧
-      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 := by
-  obtain ⟨ls, h, hnil, hlen⟩ := h
-  obtain ⟨C, hsize, hC⟩ := h.exists_monotone_interpolant_of_negative hnil hneg
-  exact ⟨C, hsize.trans (Nat.mul_le_mul_left 2 hlen), hC⟩
+      A.IsInterpolant B fun a => C.eval Monotone.interpretation a 0 :=
+  exists_circuit_of_refutable h fun hp hnil => hp.exists_monotone_interpolant_of_negative hnil hneg
 
 end Interpolant
 

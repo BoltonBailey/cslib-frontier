@@ -207,12 +207,10 @@ theorem shared_lt {n : ℕ} {A : CNF (ℕ ⊕ Y)} {B : CNF (ℕ ⊕ Z)}
     (hA : ∀ d ∈ A, ∀ i b, (.inl i, b) ∈ d → i < n) (hB : ∀ d ∈ B, ∀ i b, (.inl i, b) ∈ d → i < n) :
     ∀ d ∈ ls, ∀ i b, (.inl i, b) ∈ d → i < n := by
   intro d hd i b hl
-  obtain ⟨e, he, sign, hle⟩ := CNF.mem_vars.1 (h.fst_mem_vars hd hl)
+  obtain ⟨e, he, s, hle⟩ := CNF.mem_vars.1 (h.fst_mem_vars hd hl)
   rcases List.mem_append.1 he with he | he <;> obtain ⟨d', hd', rfl⟩ := List.mem_map.1 he <;>
-    obtain ⟨_ | _, hl', hi⟩ := Clause.mem_relabel_iff.1 hle <;>
-    simp only [Sum.map_inl, Sum.map_inr, id_eq, reduceCtorEq, Sum.inl.injEq] at hi
-  · exact hA d' hd' _ sign (hi ▸ hl')
-  · exact hB d' hd' _ sign (hi ▸ hl')
+    obtain ⟨_ | _, hl', hi⟩ := Clause.mem_relabel_iff.1 hle <;> cases hi
+  exacts [hA d' hd' _ s hl', hB d' hd' _ s hl']
 
 end CNF.IsProof
 
@@ -224,35 +222,34 @@ section Polymorphic
 
 variable {V Y Z : Type*}
 
+/-- Membership in `candidates lines`: valid indexed premises with a literal on `pivot` in `left`. -/
+private theorem mem_candidates_iff {lines : List (Clause V)} {t : Step V} :
+    t ∈ candidates lines ↔
+      ∃ (h₁ : t.leftIndex < lines.length) (h₂ : t.rightIndex < lines.length),
+        lines[t.leftIndex] = t.left ∧ lines[t.rightIndex] = t.right ∧
+          ∃ b, (t.pivot, b) ∈ t.left := by
+  rcases t with ⟨c₁, i₁, c₂, i₂, v⟩
+  simp only [candidates, List.mem_flatMap, List.mem_map, List.mem_zipIdx_iff_getElem?,
+    List.getElem?_eq_some_iff, Step.mk.injEq, Prod.exists]
+  exact ⟨fun ⟨_, _, ⟨h₁, hc₁⟩, _, _, ⟨h₂, hc₂⟩, _, b, hb, rfl, rfl, rfl, rfl, rfl⟩ =>
+      ⟨h₁, h₂, hc₁, hc₂, b, hb⟩,
+    fun ⟨h₁, h₂, hc₁, hc₂, b, hb⟩ =>
+      ⟨c₁, i₁, ⟨h₁, hc₁⟩, c₂, i₂, ⟨h₂, hc₂⟩, v, b, hb, rfl, rfl, rfl, rfl, rfl⟩⟩
+
 /-- A found step resolves its indexed premises to the requested clause. -/
 private theorem findStep_spec [DecidableEq V] {lines : List (Clause V)} {c : Clause V}
     {t : Step V} (ht : findStep lines c = some t) :
     ∃ (h₁ : t.leftIndex < lines.length) (h₂ : t.rightIndex < lines.length),
       lines[t.leftIndex] = t.left ∧ lines[t.rightIndex] = t.right ∧
         (t.pivot, true) ∈ t.left ∧ (t.pivot, false) ∈ t.right ∧
-        t.left.resolvent t.right t.pivot = c := by
-  have htest := List.find?_some ht
-  simp only [decide_eq_true_eq] at htest
-  obtain ⟨⟨c₁, i₁⟩, he₁, hm⟩ := List.mem_flatMap.1 (List.mem_of_find?_eq_some ht)
-  obtain ⟨⟨c₂, i₂⟩, he₂, hm⟩ := List.mem_flatMap.1 hm
-  obtain ⟨⟨v, _⟩, -, rfl⟩ := List.mem_map.1 hm
-  obtain ⟨-, h₁, hc₁⟩ := List.mem_zipIdx he₁
-  obtain ⟨-, h₂, hc₂⟩ := List.mem_zipIdx he₂
-  simp only [Nat.zero_add, Nat.sub_zero] at h₁ h₂ hc₁ hc₂
-  exact ⟨h₁, h₂, hc₁.symm, hc₂.symm, htest⟩
-
-/-- A resolution step among the lines is a candidate. -/
-private theorem mem_candidates_of_getElem {lines : List (Clause V)} {k₁ k₂ : ℕ}
-    (h₁ : k₁ < lines.length) (h₂ : k₂ < lines.length) {v : V} (hv : (v, true) ∈ lines[k₁]) :
-    (⟨lines[k₁], k₁, lines[k₂], k₂, v⟩ : Step V) ∈ candidates lines := by
-  refine List.mem_flatMap.2 ⟨(lines[k₁], k₁), List.mem_zipIdx_iff_getElem?.2 (by simp),
-    List.mem_flatMap.2 ⟨(lines[k₂], k₂), List.mem_zipIdx_iff_getElem?.2 (by simp),
-      List.mem_map.2 ⟨(v, true), hv, rfl⟩⟩⟩
+        t.left.resolvent t.right t.pivot = c :=
+  let ⟨h₁, h₂, hc₁, hc₂, _⟩ := mem_candidates_iff.1 (List.mem_of_find?_eq_some ht)
+  let htest := List.find?_some ht
+  ⟨h₁, h₂, hc₁, hc₂, of_decide_eq_true htest⟩
 
 private theorem wire_lt_of_lt {s n m k : ℕ} (hs : 0 < s) (hk : k < m) :
     n + s * k + (s - 1) < n + s * m := by
-  have hmk := Nat.mul_le_mul_left s (Nat.succ_le_of_lt hk)
-  rw [Nat.mul_succ] at hmk
+  have := Nat.mul_succ s k ▸ Nat.mul_le_mul_left s hk
   omega
 
 variable {σ : Signature.{v}} [DecidableEq Y] [DecidableEq Z]
@@ -275,12 +272,12 @@ theorem gatesOf_append_singleton {Op : Type*} (s : ℕ) (constOp : Bool → Op)
     gatesOf s constOp step n A B (lines ++ [c]) =
       gatesOf s constOp step n A B lines ++ lineGatesOf s constOp step n A B lines c := by
   rw [gatesOf, List.zipIdx_append, List.flatMap_append, gatesOf]
-  congr 1
-  · refine List.flatMap_congr fun ⟨d, k⟩ he => ?_
-    dsimp only
-    have := (List.mem_zipIdx he).2.1
-    rw [List.take_append_of_le_length (by omega)]
-  · simp
+  simp only [List.zipIdx_singleton, Nat.zero_add, List.flatMap_cons, List.flatMap_nil,
+    List.append_nil, List.take_left']
+  exact congrArg (· ++ _) <| List.flatMap_congr fun ⟨d, k⟩ he =>
+    congrArg (lineGatesOf s constOp step n A B · d) <|
+      List.take_append_of_le_length
+        (Nat.le_of_lt (by simpa only [Nat.zero_add] using (List.mem_zipIdx he).2.1))
 
 /-- Fixed-stride extraction emits `s * lines.length` gates. -/
 theorem length_gatesOf {Op : Type*} {s : ℕ} (constOp : Bool → Op)
@@ -290,10 +287,9 @@ theorem length_gatesOf {Op : Type*} {s : ℕ} (constOp : Bool → Op)
     (lines : List (Clause (ℕ ⊕ (Y ⊕ Z)))) :
     (gatesOf s constOp step n A B lines).length = s * lines.length := by
   induction lines using List.reverseRecOn with
-  | nil => simp [gatesOf]
-  | append_singleton lines c ih =>
-    rw [gatesOf_append_singleton, List.length_append, ih, length_lineGatesOf constOp hstep,
-      List.length_append, List.length_singleton, Nat.mul_succ]
+  | nil => rfl
+  | append_singleton _ _ ih =>
+    simp [gatesOf_append_singleton, ih, length_lineGatesOf constOp hstep, Nat.mul_succ]
 
 /-- Replicated nullary gates read no wires and are well formed from any index. -/
 private theorem isCodeFrom_replicate_const {op : σ.Op} (hop : σ.Arity op = 0) (n m k : ℕ) :
@@ -315,11 +311,9 @@ theorem isCodeFrom_lineGatesOf {s n : ℕ} {constOp : Bool → σ.Op}
     (hvars : ∀ d ∈ lines, ∀ i b, (.inl i, b) ∈ d → i < n) :
     Program.IsCodeFrom σ n (s * lines.length) (lineGatesOf s constOp step n A B lines c) := by
   unfold lineGatesOf
-  split_ifs with hA hB
-  · exact isCodeFrom_replicate_const (hconst false) _ _ _
-  · exact isCodeFrom_replicate_const (hconst true) _ _ _
+  split_ifs <;> try exact isCodeFrom_replicate_const (hconst _) _ _ _
   rcases hfind : findStep lines c with _ | t
-  · exact isCodeFrom_replicate_const (hconst false) _ _ _
+  · exact isCodeFrom_replicate_const (hconst _) _ _ _
   obtain ⟨h₁, h₂, hc₁, -, hpivot, -, -⟩ := findStep_spec hfind
   exact hstep_code (wire_lt_of_lt hs h₁) (wire_lt_of_lt hs h₂)
     fun i hi => hvars t.left (hc₁ ▸ List.getElem_mem _) i true (hi ▸ hpivot)
@@ -338,10 +332,10 @@ theorem isCodeFrom_gatesOf {s n : ℕ} {constOp : Bool → σ.Op}
   induction lines using List.reverseRecOn with
   | nil => trivial
   | append_singleton lines c ih =>
-    rw [gatesOf_append_singleton, Program.isCodeFrom_append, length_gatesOf constOp hstep_len,
-      Nat.zero_add]
-    exact ⟨ih fun d hd => hvars d (List.mem_append_left _ hd),
-      isCodeFrom_lineGatesOf hs hconst hstep_code fun d hd => hvars d (List.mem_append_left _ hd)⟩
+    have hv d hd := hvars d (List.mem_append_left _ hd)
+    simpa only [gatesOf_append_singleton, Program.isCodeFrom_append,
+      length_gatesOf constOp hstep_len, Nat.zero_add] using
+      ⟨ih hv, isCodeFrom_lineGatesOf hs hconst hstep_code hv⟩
 
 /-- The value of wire `w` after evaluating the gates `G` under `I` with the `n` inputs set by
 `a`. -/
@@ -353,18 +347,16 @@ def wireValue (I : Interpretation σ Bool) (n : ℕ) (G : List (σ.Op × List �
 theorem wireValue_append_of_lt {I : Interpretation σ Bool} {n : ℕ}
     {G G' : List (σ.Op × List ℕ)} {w : ℕ} (hw : w < n + G.length) (a : ℕ → Bool) :
     wireValue I n (G ++ G') w a = wireValue I n G w a := by
-  unfold wireValue
-  rw [evalCode_append]
   obtain ⟨t, ht⟩ := prefix_evalCode I false (evalCode I false (List.ofFn fun i : Fin n => a i) G) G'
-  rw [← ht, List.getD_append _ _ _ _ (by simpa using hw)]
+  simpa only [wireValue, evalCode_append, ← ht] using
+    List.getD_append _ t false w (by simpa using hw)
 
 /-- Input wire `i` carries shared variable `i`. -/
 theorem wireValue_input {I : Interpretation σ Bool} {n : ℕ} {G : List (σ.Op × List ℕ)} {i : ℕ}
     (hi : i < n) (a : ℕ → Bool) : wireValue I n G i a = a i := by
-  unfold wireValue
   obtain ⟨t, ht⟩ := prefix_evalCode I false (List.ofFn fun i : Fin n => a i) G
-  rw [← ht, List.getD_append _ _ _ _ (by simpa using hi)]
-  simp [hi]
+  simpa [wireValue, ← ht, hi] using
+    List.getD_append (List.ofFn fun i : Fin n => a i) t false i (by simpa using hi)
 
 /-- The value of a gate of a well-formed code is its operation applied to the values of its
 arguments. -/
@@ -373,18 +365,16 @@ private theorem wireValue_gate (I : Interpretation σ Bool) {n : ℕ} {G : List 
     (hg : G[j]? = some (op, args)) (a : ℕ → Bool) :
     wireValue I n G (n + j) a =
       I op fun k => args[k.val]?.elim false fun v => wireValue I n G v a := by
-  have h := getD_evalCode I false (List.ofFn fun i : Fin n => a i) (by simpa using hG) hg
-  unfold wireValue
-  simpa only [List.length_ofFn] using h
+  simpa only [wireValue, List.length_ofFn] using
+    getD_evalCode I false (List.ofFn fun i : Fin n => a i) (by simpa using hG) hg
 
 /-- The value of gate `j` of a block appended to well-formed gates. -/
 theorem wireValue_block (I : Interpretation σ Bool) {n : ℕ} {G blk : List (σ.Op × List ℕ)}
     (hcode : Program.IsCodeFrom σ n 0 (G ++ blk)) {j : ℕ} {op : σ.Op} {args : List ℕ}
     (hg : blk[j]? = some (op, args)) (a : ℕ → Bool) :
     wireValue I n (G ++ blk) (n + G.length + j) a =
-      I op fun k => args[k.val]?.elim false fun v => wireValue I n (G ++ blk) v a := by
-  rw [Nat.add_assoc]
-  exact wireValue_gate I hcode (by rw [List.getElem?_append_right (by omega)]; simpa using hg) a
+      I op fun k => args[k.val]?.elim false fun v => wireValue I n (G ++ blk) v a :=
+  Nat.add_assoc n G.length j ▸ wireValue_gate I hcode (by simp [List.getElem?_append_right, hg]) a
 
 /-- Evaluating a binary gate `(op, [w₁, w₂])` at offset `j` in an appended block when both wires
 come from earlier gates or inputs (`w₁, w₂ < n + G.length`). -/
@@ -393,24 +383,22 @@ theorem wireValue_block_two (I : Interpretation σ Bool) (j : ℕ) (op : σ.Op) 
     (hg : blk[j]? = some (op, [w₁, w₂])) (hw₁ : w₁ < n + G.length) (hw₂ : w₂ < n + G.length)
     (a : ℕ → Bool) :
     wireValue I n (G ++ blk) (n + G.length + j) a =
-      I op fun k => [wireValue I n G w₁ a, wireValue I n G w₂ a][k.val]?.getD false := by
-  rw [wireValue_block I hcode hg a]
-  congr 1; funext k
-  match k.val with
-  | 0 => exact wireValue_append_of_lt hw₁ a
-  | 1 => exact wireValue_append_of_lt hw₂ a
-  | _ + 2 => rfl
+      I op fun k => [wireValue I n G w₁ a, wireValue I n G w₂ a][k.val]?.getD false :=
+  (wireValue_block I hcode hg a).trans <| congrArg (I op) <| funext fun k =>
+    match k.val with
+    | 0 => wireValue_append_of_lt hw₁ a
+    | 1 => wireValue_append_of_lt hw₂ a
+    | _ + 2 => rfl
 
 private theorem wireValue_replicate_const {I : Interpretation σ Bool} {s n : ℕ}
     {constOp : Bool → σ.Op} {G : List (σ.Op × List ℕ)} (hs : 0 < s)
     (hconst_eval : ∀ b f, I (constOp b) f = b) (b : Bool)
     (hcode : Program.IsCodeFrom σ n 0 (G ++ List.replicate s (constOp b, []))) :
     wireValue I n (G ++ List.replicate s (constOp b, [])) (n + G.length + (s - 1)) =
-      fun _ => b := by
-  funext a
-  have hget : (List.replicate s (constOp b, ([] : List ℕ)))[s - 1]? = some (constOp b, []) := by
-    simp [Nat.sub_lt hs Nat.one_pos]
-  rw [wireValue_block I hcode hget, hconst_eval]
+      fun _ => b :=
+  funext fun a => by
+    rw [wireValue_block I hcode (op := constOp b) (args := [])
+        (by simp [Nat.sub_lt hs Nat.one_pos]), hconst_eval]
 
 /-- **Polymorphic soundness and decoding for fixed-stride interpolant code builders.** Given a
 clause-level invariant `Inv` preserved by `step` on resolution steps, `gatesOf` and `outputWireOf`
@@ -445,116 +433,64 @@ theorem ofCode_gatesOf {I : Interpretation σ Bool} {s n : ℕ} {constOp : Bool 
         (gatesOf s constOp step n A B ls.reverse, [outputWireOf s n ls.reverse]) = some C ∧
       C.size = s * ls.length ∧
       A.IsInterpolant B fun a => C.eval I (fun i => a i) 0 := by
-  have hvars := h.shared_lt hA hB
-  have hvars' : ∀ d ∈ ls.reverse, ∀ i b, (.inl i, b) ∈ d → i < n :=
-    fun d hd => hvars d (List.mem_reverse.1 hd)
-  have happend {lines : List (Clause (ℕ ⊕ (Y ⊕ Z)))} {c : Clause (ℕ ⊕ (Y ⊕ Z))}
-      (hv : ∀ d ∈ lines ++ [c], ∀ i b, (.inl i, b) ∈ d → i < n)
-      (hinv : ∀ k (hk : k < lines.length), Inv lines[k]
-        (wireValue I n (gatesOf s constOp step n A B lines) (n + s * k + (s - 1))))
-      (hc : c ∈ A.appendShared B ∨ ∃ c₁ ∈ lines, ∃ c₂ ∈ lines, ∃ v,
-        (v, true) ∈ c₁ ∧ (v, false) ∈ c₂ ∧ c = c₁.resolvent c₂ v) :
-      ∀ k (hk : k < (lines ++ [c]).length), Inv (lines ++ [c])[k]
-        (wireValue I n (gatesOf s constOp step n A B (lines ++ [c])) (n + s * k + (s - 1))) := by
-    set G := gatesOf s constOp step n A B lines
-    have hG : G.length = s * lines.length := length_gatesOf constOp hstep_len n A B lines
-    have hcode : Program.IsCodeFrom σ n 0 (G ++ lineGatesOf s constOp step n A B lines c) := by
-      rw [← gatesOf_append_singleton]
-      exact isCodeFrom_gatesOf hs hconst hstep_len hstep_code hv
-    intro k hk
-    rw [List.length_append, List.length_singleton] at hk
+  let G := gatesOf s constOp step n A B
+  let P (ls' : List _) := ∀ k (hk : k < ls'.reverse.length),
+    Inv ls'.reverse[k] (wireValue I n (G ls'.reverse) (n + s * k + (s - 1)))
+  have hwf {ls'} (hp : (A.appendShared B).IsProof ls') :
+      Program.IsCodeFrom σ n 0 (gatesOf s constOp step n A B ls'.reverse) :=
+    isCodeFrom_gatesOf hs hconst hstep_len hstep_code
+      (hp.shared_lt hA hB · <| List.mem_reverse.1 ·)
+  have hrep {G'} b := wireValue_replicate_const (n := n) (G := G') hs hconst_eval b
+  have hstep {ls' c} (hp : (A.appendShared B).IsProof (c :: ls')) (hinv : P ls')
+      (hc : c ∉ A.relabel (Sum.map id Sum.inl) → c ∉ B.relabel (Sum.map id Sum.inr) →
+        findStep ls'.reverse c ≠ none) : P (c :: ls') := fun k hk => by
+    simp only [P, G, List.reverse_cons, List.length_append, List.length_singleton] at hinv hk ⊢
+    have hG := length_gatesOf constOp hstep_len n A B ls'.reverse
     rcases Nat.lt_succ_iff_lt_or_eq.1 hk with hk | rfl
-    · have hval : wireValue I n (gatesOf s constOp step n A B (lines ++ [c]))
-          (n + s * k + (s - 1)) = wireValue I n G (n + s * k + (s - 1)) := funext fun a => by
-        rw [gatesOf_append_singleton]
-        exact wireValue_append_of_lt (hG ▸ wire_lt_of_lt hs hk) a
-      simpa only [List.getElem_append_left hk, hval] using hinv k hk
-    · simp only [List.getElem_concat_length, gatesOf_append_singleton]
-      have hbase : n + s * lines.length = n + G.length := by rw [hG]
-      by_cases hcA : c ∈ A.relabel (Sum.map id Sum.inl)
-      · have hline : lineGatesOf s constOp step n A B lines c =
-            List.replicate s (constOp false, []) := by simp only [lineGatesOf, hcA, ↓reduceIte]
-        rw [hline] at hcode ⊢
-        obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hcA
-        rw [hbase, wireValue_replicate_const hs hconst_eval false hcode]
-        exact hInv_inl hd
-      by_cases hcB : c ∈ B.relabel (Sum.map id Sum.inr)
-      · have hline : lineGatesOf s constOp step n A B lines c =
-            List.replicate s (constOp true, []) := by simp only [lineGatesOf, hcA, hcB, ↓reduceIte]
-        rw [hline] at hcode ⊢
-        obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hcB
-        rw [hbase, wireValue_replicate_const hs hconst_eval true hcode]
-        exact hInv_inr hd
-      rcases hfind : findStep lines c with _ | t
-      · exfalso
-        rcases hc with hc | ⟨c₁, hc₁, c₂, hc₂, v, hv₁, hv₂, rfl⟩
-        · rcases List.mem_append.1 hc with hc | hc
-          exacts [hcA hc, hcB hc]
-        · obtain ⟨k₁, hk₁, rfl⟩ := List.getElem_of_mem hc₁
-          obtain ⟨k₂, hk₂, rfl⟩ := List.getElem_of_mem hc₂
-          exact List.find?_eq_none.1 hfind _ (mem_candidates_of_getElem hk₁ hk₂ hv₁)
-            (by simp [hv₁, hv₂])
-      obtain ⟨h₁, h₂, hc₁, hc₂, hpivot, -, hres⟩ := findStep_spec hfind
-      have hline : lineGatesOf s constOp step n A B lines c =
-          step (n + G.length) (n + s * t.leftIndex + (s - 1))
-            (n + s * t.rightIndex + (s - 1)) t.pivot := by
-        simp only [lineGatesOf, hcA, hcB, ↓reduceIte, hfind, Option.elim_some, hbase]
-      have hw₁ : n + s * t.leftIndex + (s - 1) < n + G.length := hG ▸ wire_lt_of_lt hs h₁
-      have hw₂ : n + s * t.rightIndex + (s - 1) < n + G.length := hG ▸ wire_lt_of_lt hs h₂
-      rw [hline] at hcode ⊢
-      rw [hbase]
-      obtain ⟨c₁, k₁, c₂, k₂, v⟩ := t
-      dsimp only at h₁ h₂ hc₁ hc₂ hpivot hres hw₁ hw₂ hcode ⊢
-      subst c
-      exact hInv_step hw₁ hw₂
-        (fun i hi => hv c₁ (List.mem_append_left _ (hc₁ ▸ List.getElem_mem _)) i true (hi ▸ hpivot))
-        hcode (hc₁ ▸ hinv k₁ h₁) (hc₂ ▸ hinv k₂ h₂)
-  have hrev : ∀ {ls' : List (Clause (ℕ ⊕ (Y ⊕ Z)))}, (A.appendShared B).IsProof ls' →
-      (∀ d ∈ ls', ∀ i b, (.inl i, b) ∈ d → i < n) →
-      ∀ k (hk : k < ls'.reverse.length), Inv ls'.reverse[k]
-        (wireValue I n (gatesOf s constOp step n A B ls'.reverse) (n + s * k + (s - 1))) := by
-    intro ls' hp hv
+    · simpa only [List.getElem_append_left hk, gatesOf_append_singleton,
+        funext (wireValue_append_of_lt (hG ▸ wire_lt_of_lt hs hk))] using hinv k hk
+    · have hcode := gatesOf_append_singleton s constOp step n A B ls'.reverse c ▸
+        List.reverse_cons (a := c) (as := ls') ▸ hwf hp
+      simp only [List.getElem_concat_length, gatesOf_append_singleton, lineGatesOf] at hcode ⊢
+      split_ifs at hcode ⊢ with hcA hcB
+      · obtain ⟨_, hd, rfl⟩ := List.mem_map.1 hcA
+        simpa only [← hG, hrep false hcode, Clause.relabel] using hInv_inl hd
+      · obtain ⟨_, hd, rfl⟩ := List.mem_map.1 hcB
+        simpa only [← hG, hrep true hcode, Clause.relabel] using hInv_inr hd
+      · obtain ⟨t, hfind⟩ := Option.ne_none_iff_exists'.1 (hc hcA hcB)
+        obtain ⟨h₁, h₂, hc₁, hc₂, hpivot, -, hres⟩ := findStep_spec hfind
+        simp only [hfind, Option.elim_some, ← hG] at hcode ⊢
+        exact hres ▸ hInv_step (hG ▸ wire_lt_of_lt hs h₁) (hG ▸ wire_lt_of_lt hs h₂)
+          (fun i hi => hp.shared_lt hA hB _
+            (.tail c (List.mem_reverse.1 (hc₁ ▸ List.getElem_mem _))) i true (hi ▸ hpivot))
+          hcode (hc₁ ▸ hinv _ h₁) (hc₂ ▸ hinv _ h₂)
+  have hinv_ls : ∀ {ls'}, (A.appendShared B).IsProof ls' → P ls' := fun hp => by
     induction hp with
-    | nil => intro k hk; simp at hk
-    | @mem ls' c _ hc ih =>
-      rw [List.reverse_cons]
-      exact happend (fun d hd => hv d (by simpa [or_comm] using hd))
-        (ih fun d hd => hv d (List.mem_cons_of_mem _ hd)) (Or.inl hc)
-    | @resolvent ls' c₁ c₂ v _ h₁ h₂ hv₁ hv₂ ih =>
-      rw [List.reverse_cons]
-      exact happend (fun d hd => hv d (by simpa [or_comm] using hd))
-        (ih fun d hd => hv d (List.mem_cons_of_mem _ hd))
-        (Or.inr ⟨c₁, List.mem_reverse.2 h₁, c₂, List.mem_reverse.2 h₂, v, hv₁, hv₂, rfl⟩)
-  set k := (ls.reverse.map List.isEmpty).idxOf true with hk_def
-  have hk : k < ls.reverse.length := by
-    simpa only [List.length_map] using List.idxOf_lt_length_of_mem (a := true)
-      (l := ls.reverse.map List.isEmpty) (List.mem_map.2 ⟨[], List.mem_reverse.2 hnil, rfl⟩)
-  have hempty : ls.reverse[k] = [] := List.isEmpty_iff.1 <| by
-    rw [← List.getElem_map List.isEmpty]
-    exact List.getElem_idxOf (by rw [List.length_map]; exact hk)
-  have hcode := isCodeFrom_gatesOf (A := A) (B := B) hs hconst hstep_len hstep_code hvars'
+    | nil => exact fun _ hk => absurd hk (Nat.not_lt_zero _)
+    | @mem _ _ hp hc ih => exact hstep (hp.mem hc) ih fun a b _ => (List.mem_append.1 hc).elim a b
+    | @resolvent _ c₁ c₂ v hp h₁ h₂ hv₁ hv₂ ih =>
+      obtain ⟨k₁, hk₁, hc₁⟩ := List.getElem_of_mem (List.mem_reverse.2 h₁)
+      obtain ⟨k₂, hk₂, hc₂⟩ := List.getElem_of_mem (List.mem_reverse.2 h₂)
+      exact hstep (hp.resolvent v h₁ h₂ hv₁ hv₂) ih fun _ _ hnone =>
+        List.find?_eq_none.1 hnone ⟨c₁, k₁, c₂, k₂, v⟩
+          (mem_candidates_iff.2 ⟨hk₁, hk₂, hc₁, hc₂, true, hv₁⟩)
+          (by simpa only [decide_eq_true_eq] using ⟨hv₁, hv₂, trivial⟩)
+  have hk := List.idxOf_lt_length_of_mem
+    ((List.mem_map (f := List.isEmpty)).2 ⟨[], List.mem_reverse.2 hnil, List.isEmpty_nil⟩)
+  have hk' := List.length_map (f := List.isEmpty) ▸ hk
   have hlen := length_gatesOf constOp hstep_len n A B ls.reverse
-  set code := (gatesOf s constOp step n A B ls.reverse, [outputWireOf s n ls.reverse])
-  have hsome : (Circuit.ofCode n 1 code : Option (Circuit σ n 1)).isSome := by
-    rw [Circuit.isSome_ofCode_iff]
-    refine ⟨hcode, rfl, ?_⟩
-    simp only [code, outputWireOf, List.mem_singleton, forall_eq, hlen]
-    rw [← hk_def]
-    exact wire_lt_of_lt hs hk
-  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.1 hsome
+  obtain ⟨C, hC⟩ := Option.isSome_iff_exists.1 <| (Circuit.isSome_ofCode_iff (σ := σ) (n := n)
+    (m := 1) (code := (G ls.reverse, [outputWireOf s n ls.reverse]))).2 ⟨hwf h, rfl, by
+      simpa only [G, outputWireOf, List.mem_singleton, forall_eq, hlen] using wire_lt_of_lt hs hk'⟩
   have hCcode := Circuit.code_of_ofCode_eq_some hC
-  refine ⟨C, hC, ?_, ?_⟩
-  · rw [← Circuit.length_code_fst, hCcode]
-    simp only [code, hlen, List.length_reverse]
-  · have hout : (C.outputs 0).toNat = n + s * k + (s - 1) := by
-      have := congrArg (fun c => c.2) hCcode
-      simp only [Circuit.code, code, outputWireOf, List.ofFn_succ, List.ofFn_zero] at this
-      exact (List.cons.inj this).1
-    have hinv := hrev h hvars k hk
-    rw [hempty] at hinv
-    convert hInv_empty hinv using 2 with a
-    rw [Circuit.eval_eq_getD C I false, hout, hCcode]
-    rfl
+  have hout : (C.outputs 0).toNat = outputWireOf s n ls.reverse :=
+    (List.cons.inj (congrArg Prod.snd hCcode)).1
+  exact ⟨C, hC, by simpa only [G, hCcode, hlen, List.length_reverse] using C.length_code_fst.symm,
+    (funext fun (a : ℕ → Bool) => by
+      simpa only [hout, outputWireOf, hCcode, wireValue] using
+        C.eval_eq_getD I false (fun i => a i) 0).symm ▸
+      hInv_empty ((List.isEmpty_iff.1 ((List.getElem_map _).symm.trans (List.getElem_idxOf hk))) ▸
+        hinv_ls h _ hk')⟩
 
 end Polymorphic
 
@@ -622,29 +558,21 @@ theorem CNF.IsProof.ofCode_interpolantCode {n : ℕ} {A : CNF (ℕ ⊕ Y)} {B : 
   refine Interpolant.ofCode_gatesOf (Inv := A.IsInterpolantAt B) (by decide) (fun _ => rfl)
     (fun _ _ => rfl) Interpolant.length_resolventGates Interpolant.isCodeFrom_resolventGates
     (fun hd => CNF.isInterpolantAt_relabel_inl hd) (fun hd => CNF.isInterpolantAt_relabel_inr hd)
-    (fun h0 => h0.isInterpolant) ?_ h hnil hA hB
-  intro G w₁ w₂ c₁ c₂ v hw₁ hw₂ hv hcode hg₁ hg₂
+    (fun h0 => h0.isInterpolant) (fun {G w₁ w₂ _ _ v} hw₁ hw₂ hv hcode hg₁ hg₂ => ?_) h hnil hA hB
   rcases v with i | j | k
-  · have hi := hv i rfl
-    convert hg₁.resolvent_inl i hg₂ using 1
+  · convert hg₁.resolvent_inl i hg₂ using 1
     funext a
-    have e₀ := Interpolant.wireValue_block interpretation hcode (j := 0) (op := .not)
-      (args := [i]) rfl a
-    have e₁ := Interpolant.wireValue_block interpretation hcode (j := 1) (op := .and)
-      (args := [n + G.length, w₁]) rfl a
-    have e₂ := Interpolant.wireValue_block interpretation hcode (j := 2) (op := .and)
-      (args := [i, w₂]) rfl a
-    have e₃ := Interpolant.wireValue_block interpretation hcode (j := 3) (op := .or)
-      (args := [n + G.length + 1, n + G.length + 2]) rfl a
-    simp only [Nat.add_zero] at e₀
-    rw [e₃]
-    simp only [interpretation, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.elim,
-      Fin.isValue, Fin.val_zero, Fin.val_one] at e₀ e₁ e₂ e₃ ⊢
-    rw [e₁, e₂, e₀, Interpolant.wireValue_input hi, Interpolant.wireValue_append_of_lt hw₁,
+    have b {j op args}
+        (hg : (Interpolant.resolventGates (n + G.length) w₁ w₂ (.inl i))[j]? = some (op, args)) :=
+      Interpolant.wireValue_block interpretation hcode hg a
+    simp only [b (j := 3) rfl, b (j := 1) rfl, b (j := 2) rfl,
+      Nat.add_zero (n + G.length) ▸ b (j := 0) rfl, interpretation, List.getElem?_cons_zero,
+      List.getElem?_cons_succ, Option.elim, Fin.isValue, Fin.val_zero, Fin.val_one,
+      Interpolant.wireValue_input (hv i rfl), Interpolant.wireValue_append_of_lt hw₁,
       Interpolant.wireValue_append_of_lt hw₂]
-  · convert hg₁.resolvent_inr_inl j hg₂ using 1
-    exact funext (Interpolant.wireValue_block_two interpretation 3 .or hcode rfl hw₁ hw₂)
-  · convert hg₁.resolvent_inr_inr k hg₂ using 1
-    exact funext (Interpolant.wireValue_block_two interpretation 3 .and hcode rfl hw₁ hw₂)
+  · exact (funext (Interpolant.wireValue_block_two interpretation 3 .or hcode rfl hw₁ hw₂)).symm ▸
+      hg₁.resolvent_inr_inl j hg₂
+  · exact (funext (Interpolant.wireValue_block_two interpretation 3 .and hcode rfl hw₁ hw₂)).symm ▸
+      hg₁.resolvent_inr_inr k hg₂
 
 end Cslib.Logic.PL

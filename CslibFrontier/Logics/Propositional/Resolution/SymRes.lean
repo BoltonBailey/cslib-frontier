@@ -115,17 +115,15 @@ theorem IsProof.isSymProof [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
 lines. -/
 theorem RefutableInSize.symRefutableInSize [DecidableEq V] {φ : CNF V} {s : ℕ}
     (h : φ.RefutableInSize s) : φ.SymRefutableInSize s :=
-  let ⟨ls, hp, hnil, hlen⟩ := h
-  ⟨ls, hp.isSymProof, hnil, hlen⟩
+  h.imp fun _ h => ⟨h.1.isSymProof, h.2⟩
 
 private theorem eval_comp_of_isSymmetry [DecidableEq V] {φ : CNF V} {π : Equiv.Perm V}
     (hπ : φ.IsSymmetry π) {σ : V → Bool} (hσ : φ.eval σ = true) :
-    φ.eval (σ ∘ π) = true := by
-  rw [eval_eq_true_iff] at hσ ⊢
-  intro c hc
-  obtain ⟨d, hd, hfin⟩ := hπ c hc
-  rw [← Clause.eval_relabel]
-  exact Clause.eval_eq_true_of_subset hfin.superset (hσ d hd)
+    φ.eval (σ ∘ π) = true :=
+  (eval_eq_true_iff _ φ).2 fun c hc =>
+    let ⟨d, hd, hfin⟩ := hπ c hc
+    (Clause.eval_relabel _ _ _).symm ▸
+      Clause.eval_eq_true_of_subset hfin.superset ((eval_eq_true_iff σ φ).1 hσ d hd)
 
 /-- **Soundness of `SymRes`**: a `SymRes`-refutable formula is unsatisfiable. -/
 theorem SymRefutableInSize.not_satisfiable [DecidableEq V] {φ : CNF V} {s : ℕ}
@@ -133,31 +131,29 @@ theorem SymRefutableInSize.not_satisfiable [DecidableEq V] {φ : CNF V} {s : ℕ
   rintro ⟨σ, hσ⟩
   obtain ⟨ls, hp, hnil, -⟩ := h
   have hholds := hp.holds (Sem := fun c => ∀ τ, φ.eval τ = true → c.eval τ = true)
-    (fun c hc τ hτ => (eval_eq_true_iff τ φ).1 hτ c hc)
-    (fun r hr hp' τ hτ => by
-      rcases hr with hr | ⟨c, π, hπ, rfl⟩
-      · exact resolutionRules_sound hr fun p hp'' => hp' p hp'' τ hτ
-      · rw [Clause.eval_relabel]
-        exact hp' c List.mem_cons_self (τ ∘ π) (eval_comp_of_isSymmetry hπ hτ))
+    (fun c hc τ hτ => (eval_eq_true_iff τ φ).1 hτ c hc) fun r hr hp' τ hτ => match r, hr with
+      | _, .inl hr => resolutionRules_sound hr fun p hp'' => hp' p hp'' τ hτ
+      | _, .inr ⟨c, π, hπ, rfl⟩ => (Clause.eval_relabel _ _ _).symm ▸
+          hp' c (.head _) (τ ∘ π) (eval_comp_of_isSymmetry hπ hτ)
   simpa using hholds [] hnil σ hσ
 
 private theorem IsSymmetry.map_mem_vars [DecidableEq V] {φ : CNF V} {π : Equiv.Perm V}
     (hπ : φ.IsSymmetry π) {v : V} (hv : v ∈ φ.vars) : π v ∈ φ.vars := by
   obtain ⟨c, hc, b, hvb⟩ := mem_vars.1 hv
   obtain ⟨d, hd, hfin⟩ := hπ c hc
-  have hmem : (π v, b) ∈ c.relabel π := Clause.mem_relabel_iff.2 ⟨v, hvb, rfl⟩
-  exact mem_vars.2 ⟨d, hd, b, List.mem_toFinset.1 (hfin ▸ List.mem_toFinset.2 hmem)⟩
+  exact mem_vars.2 ⟨d, hd, b, List.mem_toFinset.1 <| hfin ▸ List.mem_toFinset.2 <|
+    Clause.mem_relabel_iff.2 ⟨v, hvb, rfl⟩⟩
 
 private theorem IsSymProof.fst_mem_vars [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
     (h : φ.IsSymProof ls) {c : Clause V} (hc : c ∈ ls) {l : Literal V} (hl : l ∈ c) :
     l.1 ∈ φ.vars :=
   h.holds (Sem := fun d => ∀ x ∈ d, x.1 ∈ φ.vars)
     (fun d hd x hx => mem_vars.2 ⟨d, hd, x.2, hx⟩)
-    (fun _ hr hp' x hx => by
-      rcases hr with hr | ⟨c₀, π, hπ, rfl⟩
-      · exact resolutionRules_fst_mem hr hp' hx
-      · obtain ⟨u, hu, heq⟩ := Clause.mem_relabel_iff.1 hx
-        exact heq ▸ hπ.map_mem_vars (hp' c₀ List.mem_cons_self (u, x.2) hu))
+    (fun r hr hp' x hx => match r, hr with
+      | _, .inl hr => resolutionRules_fst_mem hr hp' hx
+      | _, .inr ⟨c₀, π, hπ, rfl⟩ =>
+        let ⟨u, hu, heq⟩ := Clause.mem_relabel_iff.1 hx
+        heq ▸ hπ.map_mem_vars (hp' c₀ (.head _) (u, x.2) hu))
     c hc l hl
 
 /-- **Support-rigid collapse**: if every global symmetry of `φ` fixes all variables occurring in
@@ -165,42 +161,24 @@ private theorem IsSymProof.fst_mem_vars [DecidableEq V] {φ : CNF V} {ls : List 
 theorem symRefutableInSize_iff_refutableInSize_of_rigid [DecidableEq V] {φ : CNF V} {s : ℕ}
     (hrigid : ∀ π : Equiv.Perm V, φ.IsSymmetry π → ∀ v ∈ φ.vars, π v = v) :
     φ.SymRefutableInSize s ↔ φ.RefutableInSize s := by
-  refine ⟨?_, RefutableInSize.symRefutableInSize⟩
-  have hstrip : ∀ {ls : List (Clause V)}, φ.IsSymProof ls →
-      ∃ ls' : List (Clause V),
-        φ.IsProof ls' ∧ ls'.length ≤ ls.length ∧ ∀ c ∈ ls, c ∈ ls' := by
-    intro ls hp
-    induction hp with
-    | nil => exact ⟨[], .nil, le_rfl, by simp⟩
-    | @hyp _ c _ hc ih =>
-      obtain ⟨ls', hp', hlen', hsub⟩ := ih
-      exact ⟨c :: ls', hp'.mem hc, Nat.succ_le_succ hlen',
-        fun x hx => (List.mem_cons.1 hx).elim (· ▸ List.mem_cons_self)
-          fun hx' => List.mem_cons_of_mem _ (hsub x hx')⟩
-    | @step ls₀ r hp₀ hr hprem ih =>
-      obtain ⟨ls', hp', hlen', hsub⟩ := ih
-      rcases hr with ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩ | ⟨c, π, hπ, rfl⟩
-      · exact ⟨c₁.resolvent c₂ v :: ls',
-          hp'.resolvent v (hsub c₁ (hprem c₁ List.mem_cons_self))
-            (hsub c₂ (hprem c₂ (List.mem_cons_of_mem _ List.mem_cons_self))) hv₁ hv₂,
-          Nat.succ_le_succ hlen',
-          fun x hx => (List.mem_cons.1 hx).elim (· ▸ List.mem_cons_self)
-            fun hx' => List.mem_cons_of_mem _ (hsub x hx')⟩
-      · have hc : c ∈ ls₀ := hprem c List.mem_cons_self
-        have hrel : c.relabel π = c := by
-          unfold Clause.relabel
-          rw [List.map_congr_left (g := id) fun l hl => ?_, List.map_id]
-          rcases l with ⟨v, b⟩
-          simp only [Prod.map_apply, id_eq, Prod.mk.injEq, and_true]
-          exact hrigid π hπ v (IsSymProof.fst_mem_vars hp₀ hc hl)
-        refine ⟨ls', hp', hlen'.trans (Nat.le_succ _), fun x hx => ?_⟩
-        rcases List.mem_cons.1 hx with rfl | hx
-        · rw [hrel]
-          exact hsub c hc
-        · exact hsub x hx
-  rintro ⟨ls, hp, hnil, hlen⟩
-  obtain ⟨ls', hp', hlen', hsub⟩ := hstrip hp
-  exact ⟨ls', hp', hsub [] hnil, hlen'.trans hlen⟩
+  refine ⟨fun ⟨ls, hp, hnil, hlen⟩ => ?_, RefutableInSize.symRefutableInSize⟩
+  suffices ∀ {ls}, φ.IsSymProof ls →
+      ∃ ls', φ.IsProof ls' ∧ ls'.length ≤ ls.length ∧ ∀ c ∈ ls, c ∈ ls' by
+    obtain ⟨ls', hp', hlen', hsub⟩ := this hp
+    exact ⟨ls', hp', hsub [] hnil, hlen'.trans hlen⟩
+  intro ls hp
+  induction hp
+  · exact ⟨[], .nil, le_rfl, by simp⟩
+  all_goals obtain ⟨ls', hp', hlen', hs⟩ := ‹∃ _, _›
+  · exact ⟨_ :: ls', hp'.mem ‹_›, Nat.succ_le_succ hlen', by grind⟩
+  · rename_i hp₀ hr hp _
+    rcases hr with ⟨c₁, c₂, v, hv₁, hv₂, rfl⟩ | ⟨c, π, hπ, rfl⟩
+    · exact ⟨_, hp'.resolvent v (hs _ (hp _ (.head _))) (hs _ (hp _ (.tail _ (.head _)))) hv₁ hv₂,
+        Nat.succ_le_succ hlen', by grind⟩
+    · have hrel : c.relabel π = c := by
+        rw [Clause.relabel, List.map_congr_left (g := id) fun ⟨v, _⟩ hl => by
+          simp [hrigid π hπ v (IsSymProof.fst_mem_vars hp₀ (hp c (.head _)) hl)], List.map_id]
+      exact ⟨ls', hp', hlen'.trans (Nat.le_succ _), by grind [hp c (.head _)]⟩
 
 /-! ### Quadratic `SymRes` upper bound on `PHP^{n+1}_n` -/
 
@@ -214,31 +192,17 @@ private theorem isSymmetry_pigeonhole_prodCongr {m n : ℕ}
     (pigeonhole m n).IsSymmetry (Equiv.prodCongr σP σH) := by
   intro c hc
   rcases mem_pigeonhole.1 hc with ⟨i, rfl⟩ | ⟨i, i', j, hii', rfl⟩
-  · refine ⟨pigeonClause n (σP i), mem_pigeonhole.2 (Or.inl ⟨σP i, rfl⟩), ?_⟩
+  · refine ⟨pigeonClause n (σP i), mem_pigeonhole.2 (.inl ⟨σP i, rfl⟩), ?_⟩
     ext ⟨⟨p, h⟩, b⟩
     simp only [List.mem_toFinset, Clause.mem_relabel_iff, pigeonClause, List.mem_map,
       List.mem_finRange, true_and, Prod.mk.injEq, Equiv.prodCongr_apply]
-    constructor
-    · rintro ⟨⟨p₀, h₀⟩, ⟨j₀, hij₀, rfl⟩, hmap⟩
-      rcases Prod.mk.inj hij₀ with ⟨rfl, rfl⟩
-      rcases Prod.mk.inj hmap with ⟨rfl, rfl⟩
-      exact ⟨σH j₀, ⟨rfl, rfl⟩, rfl⟩
-    · rintro ⟨j₀, ⟨rfl, rfl⟩, rfl⟩
-      exact ⟨(i, σH.symm j₀), ⟨σH.symm j₀, rfl, rfl⟩,
-        Prod.ext rfl (Equiv.apply_symm_apply σH j₀)⟩
-  · have hne : σP i ≠ σP i' := fun h => hii'.ne (σP.injective h)
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · refine ⟨holeClause (σP i) (σP i') (σH j),
-        mem_pigeonhole.2 (Or.inr ⟨σP i, σP i', σH j, hlt, rfl⟩), ?_⟩
-      ext l
-      simp only [holeClause, Clause.relabel, List.map_cons, List.map_nil, Prod.map_apply, id_eq,
-        Equiv.prodCongr_apply, List.toFinset_cons, List.toFinset_nil]
-    · refine ⟨holeClause (σP i') (σP i) (σH j),
-        mem_pigeonhole.2 (Or.inr ⟨σP i', σP i, σH j, hgt, rfl⟩), ?_⟩
-      ext l
-      simp only [holeClause, Clause.relabel, List.map_cons, List.map_nil, Prod.map_apply, id_eq,
-        Equiv.prodCongr_apply, List.toFinset_cons, List.toFinset_nil, Finset.mem_insert]
-      tauto
+    exact ⟨fun ⟨_, ⟨j₀, h1, h2⟩, h3⟩ => ⟨σH j₀, by grind⟩,
+      fun ⟨j₀, h1, h2⟩ => ⟨(i, σH.symm j₀), ⟨σH.symm j₀, by grind⟩, by grind⟩⟩
+  · rcases lt_or_gt_of_ne (σP.injective.ne hii'.ne) with h | h
+    · exact ⟨holeClause (σP i) (σP i') (σH j), mem_pigeonhole.2 (.inr ⟨_, _, _, h, rfl⟩), by
+        ext; simp [holeClause, Clause.relabel]⟩
+    · exact ⟨holeClause (σP i') (σP i) (σH j), mem_pigeonhole.2 (.inr ⟨_, _, _, h, rfl⟩), by
+        ext; simp [holeClause, Clause.relabel, or_comm]⟩
 
 private def IsPHPTailClause (n k : ℕ) (c : Clause (Fin (n + 1) × Fin n)) : Prop :=
   ∀ l ∈ c, ∃ (i : Fin (n + 1)) (j : Fin n), i.val ≤ k ∧ k ≤ j.val ∧ l = ((i, j), true)
@@ -248,6 +212,40 @@ private def IsPHPHoleElim (n k : ℕ) (p₀ : Fin (n + 1)) (h : Fin n)
   ∀ l ∈ c, l = ((p₀, h), false) ∨
     ∃ (i : Fin (n + 1)) (j : Fin n), i.val ≤ k ∧ k + 1 ≤ j.val ∧ l = ((i, j), true)
 
+private theorem php_sym_elim_range {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ls : List (Clause V)} (hp : φ.IsSymProof ls) {d₀ : Clause V} (hd₀_mem : d₀ ∈ ls)
+    {Q : Literal V → Prop} {m a : ℕ} (v : ℕ → V)
+    (hd₀ : ∀ l ∈ d₀, Q l ∨ ∃ i < m, l = (v i, true))
+    (hstep : ∀ r < m, ∀ ls', φ.IsSymProof ls' → (∀ c ∈ ls, c ∈ ls') →
+      ∃ ext, φ.IsSymProof (ext ++ ls') ∧ ext.length ≤ a ∧
+        ∃ h ∈ ext ++ ls', ∀ l ∈ h, l = (v r, false) ∨ Q l) :
+    ∃ ext, φ.IsSymProof (ext ++ ls) ∧ ext.length ≤ (a + 1) * m ∧
+      ∃ d ∈ ext ++ ls, ∀ l ∈ d, Q l := by
+  induction m generalizing Q with
+  | zero => exact ⟨[], hp, by simp, d₀, hd₀_mem, fun l hl => (hd₀ l hl).resolve_right (by simp)⟩
+  | succ m ih =>
+    obtain ⟨ext₁, hp₁, hlen₁, d, hdm, hd⟩ := ih (Q := fun l => Q l ∨ l = (v m, true))
+      (fun l hl => (hd₀ l hl).elim (fun h => .inl (.inl h)) fun ⟨i, hi, h⟩ =>
+        if hm : i = m then .inl (.inr (hm ▸ h)) else .inr ⟨i, by omega, h⟩)
+      (fun r hr ls' hp' hs =>
+        let ⟨ext, hpE, hlenE, h, hh, hprop⟩ := hstep r (Nat.lt_succ_of_lt hr) ls' hp' hs
+        ⟨ext, hpE, hlenE, h, hh, fun l hl => (hprop l hl).imp_right .inl⟩)
+    if hmem : (v m, true) ∈ d then
+      obtain ⟨ext₂, hp₂, hlen₂, h, hh, hp⟩ := hstep m (Nat.lt_succ_self m) _ hp₁
+        fun _ hc => List.mem_append_right _ hc
+      rw [← List.append_assoc] at hp₂ hh
+      if hneg : (v m, false) ∈ h then
+        exact ⟨d.resolvent h (v m) :: (ext₂ ++ ext₁),
+          lineProof_resolvent Set.subset_union_left hp₂ (v m)
+            (by simpa only [List.append_assoc] using List.mem_append_right ext₂ hdm) hh hmem hneg,
+          by simp only [List.length_cons, List.length_append, Nat.mul_succ]; omega, _, .head _,
+          fun l hl => (Clause.mem_resolvent.1 hl).elim
+            (fun p => (hd l p.1).resolve_right p.2) (fun p => (hp l p.1).resolve_left p.2)⟩
+      else exact ⟨ext₂ ++ ext₁, hp₂, by simp only [List.length_append, Nat.mul_succ]; omega,
+        h, hh, fun l hl => (hp l hl).resolve_left fun e => hneg (e ▸ hl)⟩
+    else exact ⟨ext₁, hp₁, by simp only [Nat.mul_succ]; omega, d, hdm,
+      fun l hl => (hd l hl).resolve_right fun e => hmem (e ▸ hl)⟩
+
 private theorem php_sym_elim_hole (n : ℕ) {k : ℕ} (hk : k < n)
     {ls : List (Clause (Fin (n + 1) × Fin n))} (hp : (pigeonhole (n + 1) n).IsSymProof ls)
     {gk : Clause (Fin (n + 1) × Fin n)} (hgk_mem : gk ∈ ls) (hgk : IsPHPTailClause n k gk) :
@@ -256,55 +254,19 @@ private theorem php_sym_elim_hole (n : ℕ) {k : ℕ} (hk : k < n)
       ∃ hh₀ ∈ extA ++ ls, IsPHPHoleElim n k ⟨k + 1, by omega⟩ ⟨k, hk⟩ hh₀ := by
   let p₀ : Fin (n + 1) := ⟨k + 1, by omega⟩
   let h₀ : Fin n := ⟨k, hk⟩
-  suffices ∀ r ≤ k + 1, ∃ extA : List (Clause (Fin (n + 1) × Fin n)),
-      (pigeonhole (n + 1) n).IsSymProof (extA ++ ls) ∧ extA.length ≤ 2 * r ∧
-      ∃ d ∈ extA ++ ls, ∀ l ∈ d,
-        l = ((p₀, h₀), false) ∨
-        (∃ i : Fin (n + 1), r ≤ i.val ∧ i.val ≤ k ∧ l = ((i, h₀), true)) ∨
-        (∃ (i : Fin (n + 1)) (j : Fin n), i.val ≤ k ∧ k + 1 ≤ j.val ∧ l = ((i, j), true)) by
-    obtain ⟨extA, hpA, hlenA, hh₀, hh₀_mem, hh₀_prop⟩ := this (k + 1) le_rfl
-    refine ⟨extA, hpA, hlenA, hh₀, hh₀_mem, fun l hl => ?_⟩
-    rcases hh₀_prop l hl with hneg | ⟨i, hri, hik, -⟩ | htail
-    · exact Or.inl hneg
-    · omega
-    · exact Or.inr htail
-  intro r hr
-  induction r with
-  | zero =>
-    refine ⟨[], hp, Nat.zero_le _, gk, hgk_mem, fun l hl => ?_⟩
-    obtain ⟨i, j, hik, hkj, rfl⟩ := hgk l hl
-    by_cases hj : j.val = k
-    · exact Or.inr (Or.inl ⟨i, Nat.zero_le _, hik, by rw [show j = h₀ from Fin.ext hj]⟩)
-    · exact Or.inr (Or.inr ⟨i, j, hik, by omega, rfl⟩)
-  | succ r ih =>
-    obtain ⟨extA, hpA, hlenA, d, hd_mem, hd⟩ := ih (by omega)
-    let i₀ : Fin (n + 1) := ⟨r, by omega⟩
-    by_cases hmem : ((i₀, h₀), true) ∈ d
-    · have hi₀_lt : i₀ < p₀ := by simp only [Fin.lt_def, i₀, p₀]; omega
-      let ax := holeClause i₀ p₀ h₀
-      have hax : ax ∈ pigeonhole (n + 1) n := mem_pigeonhole.2 (Or.inr ⟨i₀, p₀, h₀, hi₀_lt, rfl⟩)
-      let d' := d.resolvent ax (i₀, h₀)
-      refine ⟨d' :: ax :: extA,
-        lineProof_resolvent Set.subset_union_left (hpA.hyp hax) (i₀, h₀)
-          (List.mem_cons_of_mem _ hd_mem) List.mem_cons_self
-          hmem List.mem_cons_self,
-        by simp only [List.length_cons]; omega, d', List.mem_cons_self, fun l hl => ?_⟩
-      rcases Clause.mem_resolvent.1 hl with ⟨hld, hne⟩ | ⟨hlax, hne⟩
-      · rcases hd l hld with rfl | ⟨i, hri, hik, rfl⟩ | htail
-        · exact Or.inl rfl
-        · have hir : i.val ≠ r := fun heq => hne (by rw [show i = i₀ from Fin.ext heq])
-          exact Or.inr (Or.inl ⟨i, by omega, hik, rfl⟩)
-        · exact Or.inr (Or.inr htail)
-      · simp only [ax, holeClause, List.mem_cons, List.not_mem_nil, or_false] at hlax
-        rcases hlax with rfl | rfl
-        · exact absurd rfl hne
-        · exact Or.inl rfl
-    · refine ⟨extA, hpA, by omega, d, hd_mem, fun l hl => ?_⟩
-      rcases hd l hl with rfl | ⟨i, hri, hik, rfl⟩ | htail
-      · exact Or.inl rfl
-      · have hir : i.val ≠ r := fun heq => hmem (by rwa [← show i = i₀ from Fin.ext heq])
-        exact Or.inr (Or.inl ⟨i, by omega, hik, rfl⟩)
-      · exact Or.inr (Or.inr htail)
+  let v : ℕ → Fin (n + 1) × Fin n := fun r => (⟨min r n, by omega⟩, h₀)
+  refine php_sym_elim_range hp hgk_mem (a := 1) (m := k + 1) v
+    (fun l hl => ?_) fun r hr _ hp' _ => ?_
+  · obtain ⟨i, j, hi, hj, rfl⟩ := hgk l hl
+    if hjk : j.val = k then
+      exact .inr ⟨i.val, by omega, by grind [Fin.ext_iff]⟩
+    else exact .inl (.inr ⟨i, j, hi, by omega, rfl⟩)
+  · let i₀ : Fin (n + 1) := ⟨r, by omega⟩
+    have hax : holeClause i₀ p₀ h₀ ∈ pigeonhole (n + 1) n :=
+      mem_pigeonhole.2 (.inr ⟨i₀, p₀, h₀, by simp [Fin.lt_def, i₀, p₀]; omega, rfl⟩)
+    exact ⟨[holeClause i₀ p₀ h₀], hp'.hyp hax, le_rfl, holeClause i₀ p₀ h₀, .head _, fun l hl => by
+      simp only [holeClause, List.mem_cons, List.not_mem_nil, or_false] at hl
+      exact hl.imp (fun h => by simp [v, i₀, h, show min r n = r by omega]) .inl⟩
 
 private theorem php_sym_mirror_holes (n : ℕ) {k : ℕ} (hk : k < n)
     {ls : List (Clause (Fin (n + 1) × Fin n))} (hp : (pigeonhole (n + 1) n).IsSymProof ls)
@@ -314,17 +276,13 @@ private theorem php_sym_mirror_holes (n : ℕ) {k : ℕ} (hk : k < n)
       (pigeonhole (n + 1) n).IsSymProof (extB ++ ls) ∧ extB.length ≤ k ∧
       ∀ j : Fin n, j.val ≤ k →
         ∃ hj ∈ extB ++ ls, IsPHPHoleElim n k ⟨k + 1, by omega⟩ j hj := by
-  let p₀ : Fin (n + 1) := ⟨k + 1, by omega⟩
   let h₀ : Fin n := ⟨k, hk⟩
-  suffices ∀ r ≤ k, ∃ extB : List (Clause (Fin (n + 1) × Fin n)),
-      (pigeonhole (n + 1) n).IsSymProof (extB ++ ls) ∧ extB.length ≤ r ∧
-      ∀ j : Fin n, j.val < r → ∃ hj ∈ extB ++ ls, IsPHPHoleElim n k p₀ j hj by
+  suffices ∀ r ≤ k, ∃ extB, (pigeonhole (n + 1) n).IsSymProof (extB ++ ls) ∧ extB.length ≤ r ∧
+      ∀ j : Fin n, j.val < r → ∃ hj ∈ extB ++ ls, IsPHPHoleElim n k ⟨k + 1, by omega⟩ j hj by
     obtain ⟨extB, hpB, hlenB, hcovB⟩ := this k le_rfl
-    refine ⟨extB, hpB, hlenB, fun j hj => ?_⟩
-    by_cases hlt : j.val < k
-    · exact hcovB j hlt
-    · exact ⟨hh₀, List.mem_append_right _ hh₀_mem,
-        (show j = h₀ from Fin.ext (by dsimp only [h₀]; omega)) ▸ hh₀_elim⟩
+    exact ⟨extB, hpB, hlenB, fun j hj => if hlt : j.val < k then hcovB j hlt
+      else ⟨hh₀, List.mem_append_right _ hh₀_mem,
+        (Fin.ext (by dsimp [h₀]; omega) : j = h₀) ▸ hh₀_elim⟩⟩
   intro r hr
   induction r with
   | zero => exact ⟨[], hp, le_rfl, fun j hj => by omega⟩
@@ -334,33 +292,16 @@ private theorem php_sym_mirror_holes (n : ℕ) {k : ℕ} (hk : k < n)
     let π := Equiv.prodCongr (Equiv.refl (Fin (n + 1))) (Equiv.swap j₀ h₀)
     refine ⟨hh₀.relabel π :: extB,
       symRuleStep hpB π (isSymmetry_pigeonhole_prodCongr _ _) (List.mem_append_right _ hh₀_mem),
-      by simp only [List.length_cons]; omega, fun j hj => ?_⟩
-    by_cases hjr : j.val < r
-    · obtain ⟨c, hc_mem, hc⟩ := hcovB j hjr
-      exact ⟨c, List.mem_cons_of_mem _ hc_mem, hc⟩
-    · have hjeq : j = j₀ := Fin.ext (by dsimp only [j₀]; omega)
-      subst hjeq
-      refine ⟨hh₀.relabel π, List.mem_cons_self, fun ⟨⟨p, q⟩, b⟩ hl => ?_⟩
-      obtain ⟨⟨p', q'⟩, hl₀, heq⟩ := Clause.mem_relabel_iff.1 hl
-      simp only [π, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply, Prod.mk.injEq] at heq
-      rcases heq with ⟨rfl, rfl⟩
-      rcases hh₀_elim _ hl₀ with hneg | ⟨i, j', hik, hkj', heq'⟩
-      · rcases Prod.mk.inj hneg with ⟨hpq, rfl⟩
-        rcases Prod.mk.inj hpq with ⟨rfl, rfl⟩
-        exact Or.inl (by
-          rw [show (⟨k, hk⟩ : Fin n) = h₀ from rfl, Equiv.swap_apply_right])
-      · rcases Prod.mk.inj heq' with ⟨hpq, rfl⟩
-        rcases Prod.mk.inj hpq with ⟨rfl, rfl⟩
-        have hqj₀ : q' ≠ j₀ := fun h => by
-          have hval := congrArg Fin.val h
-          dsimp only [j₀] at hval
-          omega
-        have hqh₀ : q' ≠ h₀ := fun h => by
-          have hval := congrArg Fin.val h
-          dsimp only [h₀] at hval
-          omega
-        rw [Equiv.swap_apply_of_ne_of_ne hqj₀ hqh₀]
-        exact Or.inr ⟨p', q', hik, hkj', rfl⟩
+      by simp only [List.length_cons]; omega, fun j hj =>
+        if hjr : j.val < r then let ⟨c, hm, hc⟩ := hcovB j hjr; ⟨c, .tail _ hm, hc⟩
+        else ⟨hh₀.relabel π, .head _, (Fin.ext (by dsimp [j₀]; omega) : j = j₀) ▸ fun _ hl => by
+          obtain ⟨⟨p', q'⟩, hl₀, heq⟩ := Clause.mem_relabel_iff.1 hl
+          rcases hh₀_elim _ hl₀ with hneg | ⟨i, j', hik, hkj', heq'⟩
+          · exact .inl (by simp [π, h₀] at heq; grind)
+          · have hsw : Equiv.swap j₀ h₀ j' = j' := Equiv.swap_apply_of_ne_of_ne
+              (ne_of_apply_ne Fin.val (by dsimp [j₀]; omega))
+              (ne_of_apply_ne Fin.val (by dsimp [h₀]; omega))
+            exact .inr ⟨i, j', hik, hkj', by simp [π] at heq; grind⟩⟩⟩
 
 private theorem php_sym_resolve_pigeon (n : ℕ) {k : ℕ} (hk : k < n)
     {ls : List (Clause (Fin (n + 1) × Fin n))} (hp : (pigeonhole (n + 1) n).IsSymProof ls)
@@ -371,73 +312,24 @@ private theorem php_sym_resolve_pigeon (n : ℕ) {k : ℕ} (hk : k < n)
       ∃ gk' ∈ extC ++ ls, IsPHPTailClause n (k + 1) gk' := by
   let p₀ : Fin (n + 1) := ⟨k + 1, by omega⟩
   let pc := pigeonClause n p₀
-  have hpBase : (pigeonhole (n + 1) n).IsSymProof (pc :: ls) :=
-    hp.hyp (mem_pigeonhole.2 (Or.inl ⟨p₀, rfl⟩))
-  suffices ∀ r ≤ k + 1, ∃ extC : List (Clause (Fin (n + 1) × Fin n)),
-      (pigeonhole (n + 1) n).IsSymProof (extC ++ (pc :: ls)) ∧ extC.length ≤ r ∧
-      ∃ d ∈ extC ++ (pc :: ls), ∀ l ∈ d,
-        (∃ j : Fin n, r ≤ j.val ∧ j.val ≤ k ∧ l = ((p₀, j), true)) ∨
-        (∃ (i : Fin (n + 1)) (j : Fin n), i.val ≤ k + 1 ∧ k + 1 ≤ j.val ∧ l = ((i, j), true)) by
-    obtain ⟨extC, hpC, hlenC, gk', hgk'_mem, hgk'⟩ := this (k + 1) le_rfl
-    refine ⟨extC ++ [pc], by simpa only [List.append_assoc, List.singleton_append] using hpC,
-      by simp only [List.length_append, List.length_singleton]; omega,
-      gk', by simpa only [List.append_assoc, List.singleton_append] using hgk'_mem, fun l hl => ?_⟩
-    rcases hgk' l hl with ⟨j, hrj, hjk, -⟩ | htail
-    · omega
-    · exact htail
-  intro r hr
-  induction r with
-  | zero =>
-    refine ⟨[], hpBase, le_rfl, pc, List.mem_cons_self, fun l hl => ?_⟩
-    simp only [pc, pigeonClause, List.mem_map, List.mem_finRange, true_and] at hl
-    obtain ⟨j, rfl⟩ := hl
-    by_cases hjk : j.val ≤ k
-    · exact Or.inl ⟨j, Nat.zero_le _, hjk, rfl⟩
-    · exact Or.inr ⟨p₀, j, le_rfl, by omega, rfl⟩
-  | succ r ih =>
-    obtain ⟨extC, hpC, hlenC, d, hd_mem, hd⟩ := ih (by omega)
-    let j₀ : Fin n := ⟨r, by omega⟩
-    by_cases hmem : ((p₀, j₀), true) ∈ d
-    · obtain ⟨hj, hhj_mem, hhj⟩ := hcov j₀ (by dsimp only [j₀]; omega)
-      have hhj_in : hj ∈ extC ++ (pc :: ls) :=
-        List.mem_append_right _ (List.mem_cons_of_mem _ hhj_mem)
-      by_cases hneg : ((p₀, j₀), false) ∈ hj
-      · let d' := d.resolvent hj (p₀, j₀)
-        refine ⟨d' :: extC,
-          lineProof_resolvent Set.subset_union_left hpC (p₀, j₀) hd_mem hhj_in hmem hneg,
-          by simp only [List.length_cons]; omega, d', List.mem_cons_self, fun l hl => ?_⟩
-        rcases Clause.mem_resolvent.1 hl with ⟨hld, hne⟩ | ⟨hlhj, hne⟩
-        · rcases hd l hld with ⟨j, hrj, hjk, rfl⟩ | htail
-          · have hjr : j.val ≠ r := fun heq => hne (by rw [show j = j₀ from Fin.ext heq])
-            exact Or.inl ⟨j, by omega, hjk, rfl⟩
-          · exact Or.inr htail
-        · rcases hhj l hlhj with hfalse | ⟨i, j, hik, hkj, rfl⟩
-          · exact absurd hfalse hne
-          · exact Or.inr ⟨i, j, by omega, hkj, rfl⟩
-      · refine ⟨extC, hpC, by omega, hj, hhj_in, fun l hl => ?_⟩
-        rcases hhj l hl with hfalse | ⟨i, j, hik, hkj, rfl⟩
-        · exact absurd (hfalse ▸ hl) hneg
-        · exact Or.inr ⟨i, j, by omega, hkj, rfl⟩
-    · refine ⟨extC, hpC, by omega, d, hd_mem, fun l hl => ?_⟩
-      rcases hd l hl with ⟨j, hrj, hjk, rfl⟩ | htail
-      · have hjr : j.val ≠ r := fun heq => hmem (by rwa [← show j = j₀ from Fin.ext heq])
-        exact Or.inl ⟨j, by omega, hjk, rfl⟩
-      · exact Or.inr htail
-
-private theorem php_sym_step (n : ℕ) {k : ℕ} (hk : k < n)
-    {ls : List (Clause (Fin (n + 1) × Fin n))} (hp : (pigeonhole (n + 1) n).IsSymProof ls)
-    {gk : Clause (Fin (n + 1) × Fin n)} (hgk_mem : gk ∈ ls) (hgk : IsPHPTailClause n k gk) :
-    ∃ ext : List (Clause (Fin (n + 1) × Fin n)),
-      (pigeonhole (n + 1) n).IsSymProof (ext ++ ls) ∧
-      ext.length ≤ 4 * (k + 1) ∧
-      ∃ gk' ∈ ext ++ ls, IsPHPTailClause n (k + 1) gk' := by
-  obtain ⟨extA, hpA, hlenA, hh₀, hh₀_mem, hh₀_elim⟩ := php_sym_elim_hole n hk hp hgk_mem hgk
-  obtain ⟨extB, hpB, hlenB, hcov⟩ := php_sym_mirror_holes n hk hpA hh₀_mem hh₀_elim
-  obtain ⟨extC, hpC, hlenC, gk', hgk'_mem, hgk'⟩ := php_sym_resolve_pigeon n hk hpB hcov
-  refine ⟨extC ++ (extB ++ extA), by simpa only [List.append_assoc] using hpC, ?_,
-    gk', by simpa only [List.append_assoc] using hgk'_mem, hgk'⟩
-  simp only [List.length_append]
-  omega
+  let v : ℕ → Fin (n + 1) × Fin n := fun r => (p₀, ⟨min r (n - 1), by omega⟩)
+  obtain ⟨extC, hpC, hlenC, gk', hgk'_mem, hgk'⟩ :=
+    php_sym_elim_range (Q := fun l => ∃ (i : Fin (n + 1)) (j : Fin n),
+        i.val ≤ k + 1 ∧ k + 1 ≤ j.val ∧ l = ((i, j), true))
+      (hp.hyp (mem_pigeonhole.2 (.inl ⟨p₀, rfl⟩))) (.head _) (a := 0) (m := k + 1) v
+      (fun l hl => by
+        obtain ⟨j, _, rfl⟩ := List.mem_map.1 hl
+        if hjk : j.val ≤ k then
+          exact .inr ⟨j.val, by omega, by simp [v, show min j.val (n - 1) = j.val by omega]⟩
+        else exact .inl ⟨p₀, j, le_rfl, by omega, rfl⟩)
+      (fun r hr _ hp' hs =>
+        let ⟨hj, hhj_mem, hhj⟩ := hcov ⟨r, by omega⟩ (Nat.le_of_lt_succ hr)
+        ⟨[], hp', le_rfl, hj, hs hj (.tail _ hhj_mem), fun l hl =>
+          (hhj l hl).elim (fun h => .inl (by simp [v, p₀, h, show min r (n - 1) = r by omega]))
+            fun ⟨i, j, _, hkj, h⟩ => .inr ⟨i, j, by omega, hkj, h⟩⟩)
+  exact ⟨extC ++ [pc], by simpa only [List.append_assoc, List.singleton_append] using hpC,
+    by simp only [List.length_append, List.length_singleton]; omega,
+    gk', by simpa only [List.append_assoc, List.singleton_append] using hgk'_mem, hgk'⟩
 
 /-- **Quadratic `(2 * n ^ 2 + 2 * n + 1)`-line `SymRes` refutation upper bound for `PHP^{n+1}_n`**
 (adaptation of [Urquhart1999, §2 and §3 Theorem 3.2, pp. 178–180], which credits
@@ -448,28 +340,24 @@ all-lines metric `SymRefutableInSize` (charging axiom introductions, resolution 
 symmetry applications, rather than counting inferences only). -/
 theorem symRefutableInSize_pigeonhole_succ (n : ℕ) :
     (CNF.pigeonhole (n + 1) n).SymRefutableInSize (2 * n ^ 2 + 2 * n + 1) := by
-  have hloop : ∀ k ≤ n, ∃ ls : List (Clause (Fin (n + 1) × Fin n)),
-      (pigeonhole (n + 1) n).IsSymProof ls ∧ ls.length ≤ 2 * k ^ 2 + 2 * k + 1 ∧
-      ∃ gk ∈ ls, IsPHPTailClause n k gk := by
-    intro k hk
-    induction k with
-    | zero =>
-      let c₀ := pigeonClause n (0 : Fin (n + 1))
-      refine ⟨[c₀], LineProof.nil.hyp (mem_pigeonhole.2 (Or.inl ⟨0, rfl⟩)), by simp,
-        c₀, List.mem_cons_self, fun l hl => ?_⟩
-      simp only [c₀, pigeonClause, List.mem_map, List.mem_finRange, true_and] at hl
-      obtain ⟨j, rfl⟩ := hl
-      exact ⟨0, j, le_rfl, Nat.zero_le _, rfl⟩
-    | succ k ih =>
-      obtain ⟨ls, hp, hlen, gk, hgk_mem, hgk⟩ := ih (by omega)
-      obtain ⟨ext, hp', hlen_ext, gk', hgk'_mem, hgk'⟩ := php_sym_step n hk hp hgk_mem hgk
-      refine ⟨ext ++ ls, hp', ?_, gk', hgk'_mem, hgk'⟩
-      rw [List.length_append]
-      nlinarith
-  obtain ⟨ls, hp, hlen, gn, hgn_mem, hgn⟩ := hloop n le_rfl
-  have hnil : gn = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
-    obtain ⟨_, j, -, hnj, -⟩ := hgn l hl
-    exact absurd j.isLt (not_lt.2 hnj)
-  exact ⟨ls, hp, hnil ▸ hgn_mem, hlen⟩
+  suffices ∀ k ≤ n, ∃ ls, (pigeonhole (n + 1) n).IsSymProof ls ∧
+      ls.length ≤ 2 * k ^ 2 + 2 * k + 1 ∧ ∃ gk ∈ ls, IsPHPTailClause n k gk by
+    obtain ⟨ls, hp, hlen, gn, hgn_mem, hgn⟩ := this n le_rfl
+    exact ⟨ls, hp, (List.eq_nil_iff_forall_not_mem.2 fun l hl =>
+      let ⟨_, j, _, hnj, _⟩ := hgn l hl; absurd j.isLt (not_lt.2 hnj)) ▸ hgn_mem, hlen⟩
+  intro k hk
+  induction k with
+  | zero =>
+    exact ⟨[pigeonClause n 0], LineProof.nil.hyp (mem_pigeonhole.2 (.inl ⟨0, rfl⟩)), by simp,
+      _, .head _, fun l hl =>
+        let ⟨j, _, h⟩ := List.mem_map.1 hl
+        ⟨0, j, le_rfl, Nat.zero_le _, h.symm⟩⟩
+  | succ k ih =>
+    obtain ⟨ls, hp, hlen, gk, hgk_mem, hgk⟩ := ih (by omega)
+    obtain ⟨extA, hpA, _, hh₀, hh₀_mem, hh₀_elim⟩ := php_sym_elim_hole n hk hp hgk_mem hgk
+    obtain ⟨extB, hpB, _, hcov⟩ := php_sym_mirror_holes n hk hpA hh₀_mem hh₀_elim
+    obtain ⟨extC, hpC, _, gk', hgk'_mem, hgk'⟩ := php_sym_resolve_pigeon n hk hpB hcov
+    exact ⟨extC ++ (extB ++ (extA ++ ls)), hpC, by simp only [List.length_append]; nlinarith,
+      gk', hgk'_mem, hgk'⟩
 
 end Cslib.Logic.PL.CNF

@@ -69,77 +69,45 @@ def chunkSet {α : Type} (a : Chunks α) (i : ℕ) (x : Option α) : Chunks α :
 theorem chunkGet_empty {α : Type} (j : ℕ) : chunkGet (#[] : Chunks α) j = none := by
   simp [chunkGet]
 
-private theorem lrat_nat_eq_iff_div_mod_256 (j i : ℕ) :
-    j = i ↔ j / 256 = i / 256 ∧ j % 256 = i % 256 := by
-  refine ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun ⟨h₁, h₂⟩ => ?_⟩
-  rw [← Nat.div_add_mod j 256, ← Nat.div_add_mod i 256, h₁, h₂]
+private theorem chunkGet_modify {α : Type} (a : Chunks α) (i j : ℕ) (x : Option α)
+    (f : Array (Option α) → Array (Option α))
+    (hf : ∀ c, (f c).getD (j % 256) none = if j % 256 = i % 256 then x else c.getD (j % 256) none)
+    (hbound : i / 256 < a.size ∨ x = none) :
+    chunkGet (a.modify (i / 256) f) j = if j = i then x else chunkGet a j := by
+  simp only [chunkGet, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
+  split
+  · cases ha : a[j / 256]? with
+    | none =>
+      have hx := hbound.resolve_left fun h => by
+        simp [Array.getElem?_eq_getElem (by omega : j / 256 < a.size)] at ha
+      split <;> simp [hx]
+    | some c =>
+      simp only [Option.map_some, Option.getD_some, ← Array.getD_eq_getD_getElem?, hf]
+      split <;> split <;> first | rfl | omega
+  · rw [ite_eq_right (by omega)]
 
 theorem chunkGet_chunkSet {α : Type} (a : Chunks α) (i j : ℕ) (x : Option α) :
     chunkGet (chunkSet a i x) j = if j = i then x else chunkGet a j := by
-  unfold chunkGet chunkSet
-  dsimp only
-  generalize ha' : (if i / 256 < a.size then a else a ++ Array.replicate (i / 256 + 1 - a.size) #[])
-    = a'
-  have hgrow : ∀ k, a'.getD k #[] = a.getD k #[] := fun k => by
-    rw [← ha']
-    split
-    · rfl
-    · simp only [Array.getD_eq_getD_getElem?, Array.getElem?_append, Array.getElem?_replicate]
-      split
-      · rfl
-      · split <;> simp [Array.getElem?_eq_none (by omega : a.size ≤ k)]
-  have hsize : i / 256 < a'.size := by
-    rw [← ha']
-    split
-    · assumption
-    · simp; omega
-  have hdecomp := lrat_nat_eq_iff_div_mod_256 j i
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify]
-  by_cases hk : i / 256 = j / 256
-  · rw [ite_eq_left hk, ← hk, Array.getElem?_eq_getElem hsize]
-    simp only [Option.map_some, Option.getD_some]
-    have ha_get : a'[i / 256]'hsize = a'.getD (i / 256) #[] := by
-      simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsize]
-    rw [ha_get, hgrow, ← Array.getD_eq_getD_getElem?, Array.getD_setGrow]
-    by_cases hj : j = i
-    · subst hj; simp
-    · have : ¬ j % 256 = i % 256 := fun h => hj (hdecomp.2 ⟨hk.symm, h⟩)
-      simp only [hj, this, ↓reduceIte, Array.getD_eq_getD_getElem?, hk]
-  · rw [ite_eq_right hk]
-    have hj : ¬ j = i := fun h => hk (by rw [h])
-    simp only [hj, ↓reduceIte]
-    have := hgrow (j / 256)
-    simp only [Array.getD_eq_getD_getElem?] at this
-    rw [this]
+  dsimp only [chunkSet]
+  rw [chunkGet_modify _ i j x _ (fun c => Array.getD_setGrow c _ _ none x)
+    (.inl (by split <;> grind))]
+  split
+  · rfl
+  · split <;> [rfl; (simp only [chunkGet, Array.getD_eq_getD_getElem?]; grind)]
 
 /-- Clearing the entry `i` of a chunked index, in place: nothing changes if `i` is past the end. -/
 def chunkClear {α : Type} (a : Chunks α) (i : ℕ) : Chunks α :=
   a.modify (i / 256) fun c => c.setIfInBounds (i % 256) none
 
 theorem chunkGet_chunkClear {α : Type} (a : Chunks α) (i j : ℕ) :
-    chunkGet (chunkClear a i) j = if j = i then none else chunkGet a j := by
-  unfold chunkGet chunkClear
-  have hdecomp := lrat_nat_eq_iff_div_mod_256 j i
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify]
-  by_cases hk : i / 256 = j / 256
-  · rw [ite_eq_left hk, ← hk]
-    cases ha : a[i / 256]? with
-    | none => split <;> rfl
-    | some c =>
-      simp only [Option.map_some, Option.getD_some, Array.getElem?_setIfInBounds]
-      by_cases hj : j = i
-      · subst hj; simp only [↓reduceIte]; split <;> rfl
-      · have : ¬ i % 256 = j % 256 := fun h => hj (hdecomp.2 ⟨hk.symm, h.symm⟩)
-        simp [hj, this]
-  · rw [ite_eq_right hk]
-    have hj : ¬ j = i := fun h => hk (by rw [h])
-    simp [hj]
+    chunkGet (chunkClear a i) j = if j = i then none else chunkGet a j :=
+  chunkGet_modify a i j none _ (fun c => Array.getD_setIfInBounds_self c _ _ none) (.inr rfl)
 
 /-- Clearing the entries `is` of a chunked index, in place. -/
 theorem chunkGet_foldl_chunkClear {α : Type} (is : List ℕ) (a : Chunks α) (j : ℕ) :
     chunkGet (is.foldl chunkClear a) j = if j ∈ is then none else chunkGet a j := by
   induction is generalizing a with
-  | nil => simp
+  | nil => rfl
   | cons i is ih =>
     rw [List.foldl_cons, ih, chunkGet_chunkClear]
     by_cases h₁ : j ∈ is <;> by_cases h₂ : j = i <;> simp [h₁, h₂]
@@ -154,10 +122,7 @@ theorem chunkGet_chunkIndexOf {α : Type} : ∀ (db : List (ℕ × α)) (i : ℕ
   | [], i => chunkGet_empty i
   | e :: db, i => by
     rw [chunkIndexOf, chunkGet_chunkSet, chunkGet_chunkIndexOf db i, List.find?_cons]
-    by_cases h : i = e.1
-    · subst h; simp
-    · simp only [h, ↓reduceIte]
-      rw [show (e.1 == i) = false by simpa using Ne.symm h]
+    grind
 
 /-! ### Hints built by resolution -/
 
@@ -175,27 +140,22 @@ literals false under `t'`, so the shared rule applies. -/
 theorem propagateHints_mono {db : List (ℕ × Clause ℕ)} :
     ∀ {t t' : List (Literal ℕ)} {hs : List ℕ}, (∀ l ∈ t, l ∈ t') →
       propagateHints db t hs = true → propagateHints db t' hs = true
-  | _, _, [], _, h => by simp [propagateHints_nil] at h
-  | t, t', i :: hs, ht, h => by
+  | _, _, [], _, h => absurd h (by simp [propagateHints_nil])
+  | t, _, i :: _, ht, h => by
     rw [propagateHints_cons] at h
-    cases hf : db.find? (·.1 == i) with
-    | none => simp [hf] at h
-    | some e =>
-      simp only [hf] at h
-      cases hr : e.2.residual t with
-      | empty =>
-        have hall := Clause.residual_eq_empty_iff.1 hr
-        exact propagateHints_cons_of_forall_ne (l := (0, true)) hf
-          (fun m hm _ => ht _ (hall m hm)) fun hl hn => absurd (ht _ (hall _ hl)) hn
-      | unit l =>
-        obtain ⟨-, -, hothers⟩ := Clause.residual_eq_unit_iff.1 hr
-        rw [hr] at h
-        exact propagateHints_cons_of_forall_ne hf (fun m hm hne => ht _ (hothers m hm hne))
-          fun _ _ => propagateHints_mono (fun x hx => by
-            rcases List.mem_cons.1 hx with rfl | hx
-            · exact List.mem_cons_self
-            · exact List.mem_cons_of_mem _ (ht x hx)) h
-      | other => simp [hr] at h
+    rcases hf : db.find? (·.1 == i) with _ | e
+    · simp [hf] at h
+    simp only [hf] at h
+    rcases hr : e.2.residual t with _ | l | _
+    · exact propagateHints_cons_of_forall_ne (l := (0, true)) hf
+        (fun m hm _ => ht _ (Clause.residual_eq_empty_iff.1 hr m hm))
+        fun hl hn => absurd (ht _ (Clause.residual_eq_empty_iff.1 hr _ hl)) hn
+    · exact propagateHints_cons_of_forall_ne hf
+        (fun m hm hne => ht _ ((Clause.residual_eq_unit_iff.1 hr).2.2 m hm hne))
+        fun _ _ => propagateHints_mono
+          (fun _ hx => (List.mem_cons.1 hx).elim (· ▸ .head _) fun hx => .tail _ (ht _ hx))
+          (by simpa [hr] using h)
+    · simp [hr] at h
 
 /-- **Hints refuting the clauses containing `C`**: from the negation of any clause containing the
 literals `C`, unit propagation along `hints` in `db` reaches a conflict. -/
@@ -223,10 +183,9 @@ holds. -/
 theorem resolve (h : RupHints db C hints) {r : ℕ} {R : Clause ℕ} {l : Literal ℕ}
     (hR : db.find? (·.1 == r) = some (r, R)) (hRC : ∀ y ∈ R, y ≠ l → C' y)
     (hC : ∀ y, C y → y = l.negate ∨ C' y) : RupHints db C' (r :: hints) := fun t ht =>
-  propagateHints_cons_unit hR (fun y hy hne => ht y (hRC y hy hne)) <| h _ fun y hy => by
-    rcases hC y hy with rfl | hy
-    · simp [Std.Sat.Literal.negate]
-    · exact List.mem_cons_of_mem _ (ht y hy)
+  propagateHints_cons_unit hR (fun y hy hne => ht y (hRC y hy hne)) <| h _ fun y hy =>
+    (hC y hy).elim (fun h => h ▸ by simp [Std.Sat.Literal.negate])
+      fun hy => List.mem_cons_of_mem _ (ht y hy)
 
 /-- Hints refuting the clauses containing `C` refute a clause `D` containing `C` as a RUP step. -/
 theorem propagateHints_eq (h : RupHints db C hints) {D : Clause ℕ} (hD : ∀ y, C y → y ∈ D) :
@@ -302,11 +261,9 @@ theorem clause?_eq (log : LRATLog φ) (i : ℕ) :
 
 theorem find?_of_clause? {log : LRATLog φ} {i : ℕ} {c : Clause ℕ} (h : log.clause? i = some c) :
     log.db.find? (·.1 == i) = some (i, c) := by
-  simp only [clause?_eq, Option.map_eq_some_iff] at h
-  obtain ⟨e, he, rfl⟩ := h
-  have := List.find?_some he
-  simp only [beq_iff_eq] at this
-  rw [he, ← this]
+  obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 (log.clause?_eq i ▸ h)
+  have h1 : e.1 = i := by simpa using List.find?_some he
+  rw [he, ← h1]
 
 /-- A clause of the log uses variables of `φ`. -/
 theorem vars_mem_of_clause? {log : LRATLog φ} {i : ℕ} {c : Clause ℕ} (h : log.clause? i = some c) :
@@ -376,13 +333,8 @@ theorem clause?_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
 /-- Adding a RUP clause extends the log. -/
 theorem extends_addRup {log : LRATLog φ} {c : Clause ℕ} {hints : List ℕ}
     {hprop : propagateHints log.db (c.map Std.Sat.Literal.negate) hints = true}
-    {hvars : ∀ l ∈ c, l.1 ∈ φ.vars} : log.Extends (log.addRup c hints hprop hvars) := by
-  intro i c' h
-  have hi := lt_next_of_clause? h
-  rw [clause?_eq] at h ⊢
-  simp only [addRup, List.find?_cons]
-  rw [show (log.next == i) = false by simp; omega]
-  exact h
+    {hvars : ∀ l ∈ c, l.1 ∈ φ.vars} : log.Extends (log.addRup c hints hprop hvars) :=
+  fun _ _ h => by simpa [clause?_eq, addRup, (lt_next_of_clause? h).ne'] using h
 
 /-- **A `1024`-bucket table** of clause numbers for fast membership tests without allocating an
 array spanning `max - min` (which reaches hundreds of thousands of slots on long runs when an old
@@ -396,14 +348,13 @@ def idBuckets (ids : List ℕ) : Array (List ℕ) :=
 
 private theorem inBuckets_modify (b : Array (List ℕ)) (hb : b.size = 1024) (j i : ℕ) :
     inBuckets (b.modify (j % 1024) (j :: ·)) i = ((i == j) || inBuckets b i) := by
-  unfold inBuckets
-  have hi : i % 1024 < b.size := by rw [hb]; exact Nat.mod_lt _ (by decide)
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_modify, Array.getElem?_eq_getElem hi,
-    Option.getD_some]
-  by_cases hmod : j % 1024 = i % 1024
-  · simp only [hmod, ↓reduceIte, Option.map_some, Option.getD_some, List.contains_cons]
-  · have hij : (i == j) = false := beq_false_of_ne fun e => hmod (e ▸ rfl)
-    simp [hmod, hij]
+  have hi : i % 1024 < b.size := Nat.lt_of_lt_of_eq (Nat.mod_lt i (by decide)) hb.symm
+  simp only [inBuckets, Array.getD_eq_getD_getElem?, Array.getElem?_modify,
+    Array.getElem?_eq_getElem hi, Option.getD_some]
+  if hmod : j % 1024 = i % 1024 then
+    simp only [hmod, ↓reduceIte, Option.map_some, Option.getD_some, List.contains_cons]
+  else
+    simp [hmod, beq_false_of_ne fun e : i = j => hmod (e ▸ rfl)]
 
 private theorem inBuckets_foldl (ids : List ℕ) (b : Array (List ℕ)) (hb : b.size = 1024) (i : ℕ) :
     inBuckets (ids.foldl (fun b j => b.modify (j % 1024) (j :: ·)) b) i =
@@ -417,8 +368,7 @@ private theorem inBuckets_foldl (ids : List ℕ) (b : Array (List ℕ)) (hb : b.
 theorem inBuckets_idBuckets (ids : List ℕ) (i : ℕ) :
     inBuckets (idBuckets ids) i = ids.contains i := by
   rw [idBuckets, inBuckets_foldl _ _ (by simp)]
-  have hi : i % 1024 < 1024 := Nat.mod_lt _ (by decide)
-  simp [inBuckets, Array.getD_eq_getD_getElem?, hi]
+  simp [inBuckets, Array.getD_eq_getD_getElem?, Nat.mod_lt i (by decide : 0 < 1024)]
 
 /-- Removing repeated clause numbers via a `1024`-bucket table, preserving order. -/
 def dedupIds (ids : List ℕ) : List ℕ :=
@@ -435,37 +385,27 @@ private theorem dedupIds_go_spec (l : List ℕ) (seen : Array (List ℕ)) (acc :
     (hs : seen.size = 1024) (hseen : ∀ y, inBuckets seen y = true ↔ y ∈ acc) (hnd : acc.Nodup) :
     (∀ y, y ∈ dedupIds.go l seen acc ↔ y ∈ acc ∨ y ∈ l) ∧ (dedupIds.go l seen acc).Nodup := by
   induction l generalizing seen acc with
-  | nil => exact ⟨fun y => by simp [dedupIds.go], List.nodup_reverse.2 hnd⟩
+  | nil => exact ⟨fun _ => by simp [dedupIds.go], List.nodup_reverse.2 hnd⟩
   | cons i l ih =>
     rw [dedupIds.go]
     split
     · rename_i hi
-      have hia : i ∈ acc := (hseen i).1 hi
-      obtain ⟨hmem, hnd'⟩ := ih seen acc hs hseen hnd
-      refine ⟨fun y => (hmem y).trans ⟨fun h => h.imp id (List.mem_cons_of_mem _), fun h => ?_⟩,
-        hnd'⟩
-      rcases h with h | h
-      · exact .inl h
-      · rcases List.mem_cons.1 h with rfl | h
-        · exact .inl hia
-        · exact .inr h
+      exact (ih seen acc hs hseen hnd).imp_left fun h y => (h y).trans
+        ⟨fun h => h.imp_right (.tail _),
+          fun h => h.elim .inl fun h => (List.mem_cons.1 h).elim (· ▸ .inl ((hseen i).1 hi)) .inr⟩
     · rename_i hi
-      have hia : i ∉ acc := fun h => hi ((hseen i).2 h)
-      have hseen' : ∀ y, inBuckets (seen.modify (i % 1024) (i :: ·)) y = true ↔ y ∈ i :: acc := by
-        intro y
-        rw [inBuckets_modify seen hs, Bool.or_eq_true, beq_iff_eq, hseen, List.mem_cons]
-      obtain ⟨hmem, hnd'⟩ := ih _ (i :: acc) (by simp [hs]) hseen' (List.nodup_cons.2 ⟨hia, hnd⟩)
-      refine ⟨fun y => (hmem y).trans ?_, hnd'⟩
-      simp only [List.mem_cons, or_assoc, or_left_comm]
+      exact (ih (seen.modify (i % 1024) (i :: ·)) (i :: acc) (by simp [hs])
+        (fun y => by simp [inBuckets_modify seen hs, hseen])
+        (List.nodup_cons.2 ⟨fun h => hi ((hseen i).2 h), hnd⟩)).imp_left fun h y =>
+          (h y).trans (by simp only [List.mem_cons, or_assoc, or_left_comm])
 
 private theorem inBuckets_replicate_nil (y : ℕ) :
     inBuckets (Array.replicate 1024 []) y = true ↔ y ∈ ([] : List ℕ) := by
-  have hy : y % 1024 < 1024 := Nat.mod_lt _ (by decide)
-  simp [inBuckets, Array.getD_eq_getD_getElem?, hy]
+  simp [inBuckets, Array.getD_eq_getD_getElem?, Nat.mod_lt y (by decide : 0 < 1024)]
 
 theorem mem_dedupIds {ids : List ℕ} {x : ℕ} : x ∈ dedupIds ids ↔ x ∈ ids := by
-  rw [dedupIds]
-  simpa using (dedupIds_go_spec ids _ [] (by simp) inBuckets_replicate_nil List.nodup_nil).1 x
+  simpa [dedupIds] using
+    (dedupIds_go_spec ids _ [] (by simp) inBuckets_replicate_nil List.nodup_nil).1 x
 
 theorem nodup_dedupIds (ids : List ℕ) : (dedupIds ids).Nodup :=
   (dedupIds_go_spec ids _ [] (by simp) inBuckets_replicate_nil List.nodup_nil).2
@@ -477,9 +417,8 @@ def eraseIds (db : List (ℕ × Clause ℕ)) (ids : List ℕ) : List (ℕ × Cla
   db.filter fun e => !inBuckets marks e.1
 
 theorem eraseIds_eq (db : List (ℕ × Clause ℕ)) (ids : List ℕ) :
-    eraseIds db ids = db.filter fun e => !ids.contains e.1 := by
-  unfold eraseIds
-  exact List.filter_congr fun e _ => by rw [inBuckets_idBuckets]
+    eraseIds db ids = db.filter fun e => !ids.contains e.1 :=
+  List.filter_congr fun e _ => by rw [inBuckets_idBuckets]
 
 /-- **Deleting clauses** from the log. An empty list deletes nothing and adds no step. The index
 entries are cleared in place (`chunkClear`), so deleting a number that names no clause does not
@@ -520,9 +459,7 @@ def delete (log : LRATLog φ) (ids : List ℕ) : LRATLog φ :=
 theorem clause?_delete {log : LRATLog φ} {ids : List ℕ} {i : ℕ} (hi : i ∉ ids) :
     (log.delete ids).clause? i = log.clause? i := by
   unfold delete
-  split
-  · rfl
-  · rw [clause?, chunkGet_foldl_chunkClear, ite_eq_right hi, clause?]
+  split <;> simp [clause?, chunkGet_foldl_chunkClear, hi]
 
 /-- Append a candidate empty-clause step without checking its hints.
 `checkLRUP_finish` proves acceptance when propagation reaches a conflict. -/
@@ -534,7 +471,7 @@ def finish (log : LRATLog φ) (hints : List ℕ) :
 theorem checkLRUP_finish {log : LRATLog φ} {hints : List ℕ}
     (h : propagateHints log.db [] hints = true) : φ.checkLRUP (log.finish hints) = true := by
   rw [checkLRUP, finish, List.toList_toArray, log.run]
-  simpa [checkLRUPAux] using h
+  exact h
 
 end LRATLog
 
