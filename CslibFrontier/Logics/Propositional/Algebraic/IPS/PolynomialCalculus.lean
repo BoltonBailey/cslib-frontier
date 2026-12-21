@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
-import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -75,38 +74,25 @@ section ZeroFreePC
 
 variable {V R : Type*} [CommSemiring R]
 
-private theorem exists_nonzero_step {F ls ls' : List (MvPolynomial V R)} {r : MvPolynomial V R}
-    (hls' : PC.IsProof F ls') (hmem : ∀ p ∈ ls, p ≠ 0 → p ∈ ls') (hnz : ∀ p ∈ ls', p ≠ 0)
-    (hlen : ls'.length ≤ PC.size ls) (hsize : PC.size ls' ≤ PC.size ls)
-    (hdeg : PC.degree ls' ≤ PC.degree ls)
-    (hstep : r ≠ 0 → PC.IsProof F (r :: ls')) :
+private theorem exists_nonzero_step {F ls : List (MvPolynomial V R)} {r : MvPolynomial V R}
+    (ih : ∃ ls', PC.IsProof F ls' ∧ (∀ p ∈ ls, p ≠ 0 → p ∈ ls') ∧ (∀ p ∈ ls', p ≠ 0) ∧
+      ls'.length ≤ PC.size ls ∧ PC.size ls' ≤ PC.size ls ∧ PC.degree ls' ≤ PC.degree ls)
+    (hstep : ∀ ls', PC.IsProof F ls' → (∀ p ∈ ls, p ≠ 0 → p ∈ ls') → r ≠ 0 →
+      PC.IsProof F (r :: ls')) :
     ∃ ls'', PC.IsProof F ls'' ∧
       (∀ p ∈ r :: ls, p ≠ 0 → p ∈ ls'') ∧
       (∀ p ∈ ls'', p ≠ 0) ∧
       ls''.length ≤ PC.size (r :: ls) ∧
       PC.size ls'' ≤ PC.size (r :: ls) ∧
       PC.degree ls'' ≤ PC.degree (r :: ls) := by
+  obtain ⟨ls', hls', hmem, hnz, hlen, hsize, hdeg⟩ := ih
   by_cases hr0 : r = 0
-  · refine ⟨ls', hls', fun u hu hu0 => ?_, hnz, hlen.trans (by simp), hsize.trans (by simp),
-      hdeg.trans (by simp)⟩
-    rcases List.mem_cons.1 hu with rfl | hu'
-    · exact absurd hr0 hu0
-    · exact hmem u hu' hu0
-  · have hpos : 1 ≤ r.support.card :=
-      Finset.card_pos.mpr (MvPolynomial.support_nonempty.mpr hr0)
-    refine ⟨r :: ls', hstep hr0, fun u hu hu0 => ?_, fun u hu => ?_, ?_, ?_, ?_⟩
-    · rcases List.mem_cons.1 hu with rfl | hu'
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (hmem u hu' hu0)
-    · rcases List.mem_cons.1 hu with rfl | hu'
-      · exact hr0
-      · exact hnz u hu'
-    · simp only [List.length_cons, PC.size_cons]
-      omega
-    · simp only [PC.size_cons]
-      omega
-    · simp only [PC.degree_cons]
-      exact max_le_max_left _ hdeg
+  · exact ⟨ls', hls', by grind, hnz, hlen.trans (Nat.le_add_left _ _),
+      hsize.trans (Nat.le_add_left _ _), hdeg.trans (le_max_right _ _)⟩
+  · have := Finset.card_pos.2 (support_nonempty.2 hr0)
+    exact ⟨r :: ls', hstep ls' hls' hmem hr0, by grind, by grind,
+      by simp only [List.length_cons, PC.size_cons]; omega,
+      Nat.add_le_add_left hsize _, max_le_max_left _ hdeg⟩
 
 /-- Stripping zero lines from a Polynomial Calculus proof produces a zero-free proof containing
 every nonzero line of the original proof, with length at most `PC.size ls` and neither size nor
@@ -119,31 +105,18 @@ theorem PC.IsProof.exists_nonzero {F ls : List (MvPolynomial V R)} (h : PC.IsPro
       PC.size ls' ≤ PC.size ls ∧
       PC.degree ls' ≤ PC.degree ls := by
   induction h with
-  | nil =>
-    exact ⟨[], .nil, fun _ hp => by simp at hp, fun _ hp => by simp at hp,
-      le_rfl, le_rfl, le_rfl⟩
-  | @mem ls p _ hp ih =>
-    obtain ⟨ls', hls', hmem, hnz, hlen, hsize, hdeg⟩ := ih
-    exact exists_nonzero_step hls' hmem hnz hlen hsize hdeg fun _ => hls'.mem hp
+  | nil => exact ⟨[], .nil, by simp, by simp, le_rfl, le_rfl, le_rfl⟩
+  | mem _ hp ih => exact exists_nonzero_step ih fun _ hls' _ _ => hls'.mem hp
   | @linear ls p q a b _ hp hq ih =>
-    obtain ⟨ls', hls', hmem, hnz, hlen, hsize, hdeg⟩ := ih
-    refine exists_nonzero_step hls' hmem hnz hlen hsize hdeg fun hr0 => ?_
-    by_cases hp0 : p = 0
-    · by_cases hq0 : q = 0
-      · exact absurd (by simp [hp0, hq0]) hr0
-      · have hrq : C a * p + C b * q = C 0 * q + C b * q := by simp [hp0]
-        rw [hrq]
-        exact hls'.linear 0 b (hmem q hq hq0) (hmem q hq hq0)
-    · by_cases hq0 : q = 0
-      · have hrp : C a * p + C b * q = C a * p + C 0 * p := by simp [hq0]
-        rw [hrp]
-        exact hls'.linear a 0 (hmem p hp hp0) (hmem p hp hp0)
-      · exact hls'.linear a b (hmem p hp hp0) (hmem q hq hq0)
-  | @mulVar ls p v _ hp ih =>
-    obtain ⟨ls', hls', hmem, hnz, hlen, hsize, hdeg⟩ := ih
-    refine exists_nonzero_step hls' hmem hnz hlen hsize hdeg fun hr0 => ?_
-    have hp0 : p ≠ 0 := fun h0 => hr0 (by simp [h0])
-    exact hls'.mulVar v (hmem p hp hp0)
+    refine exists_nonzero_step ih fun _ hls' hmem hr0 => ?_
+    by_cases hp0 : p = 0 <;> by_cases hq0 : q = 0
+    · simp [hp0, hq0] at hr0
+    · simpa [hp0] using hls'.linear 0 b (hmem q hq hq0) (hmem q hq hq0)
+    · simpa [hq0] using hls'.linear a 0 (hmem p hp hp0) (hmem p hp hp0)
+    · exact hls'.linear a b (hmem p hp hp0) (hmem q hq hq0)
+  | mulVar v _ hp ih =>
+    exact exists_nonzero_step ih fun _ hls' hmem hr0 =>
+      hls'.mulVar v (hmem _ hp fun h0 => hr0 (by simp [h0]))
 
 end ZeroFreePC
 
@@ -166,42 +139,28 @@ theorem IsLinearInAxioms.substZero_eq_zero {m : ℕ} {P : MvPolynomial (V ⊕ Fi
   classical
   rw [P.as_sum, substZero, map_sum]
   refine Finset.sum_eq_zero fun d hd => ?_
-  have hsum := hP d hd
-  have hex : ∃ i : Fin m, d (Sum.inr i) ≠ 0 := by
-    by_contra! hall
-    have : (∑ i : Fin m, d (Sum.inr i)) = 0 := Finset.sum_eq_zero fun i _ => hall i
-    omega
-  obtain ⟨i, hi⟩ := hex
-  rw [aeval_monomial, algebraMap_eq, Finsupp.prod]
-  have hmem : (Sum.inr i : V ⊕ Fin m) ∈ d.support := Finsupp.mem_support_iff.2 hi
-  have hzero : (∏ x ∈ d.support, (Sum.elim X (0 : Fin m → MvPolynomial V R) x) ^ d x) = 0 :=
-    Finset.prod_eq_zero hmem (by simp [zero_pow hi])
-  rw [hzero, mul_zero]
+  obtain ⟨i, -, hi⟩ := Finset.exists_ne_zero_of_sum_ne_zero ((hP d hd).symm ▸ Nat.one_ne_zero)
+  rw [aeval_monomial, algebraMap_eq, Finsupp.prod,
+    Finset.prod_eq_zero (Finsupp.mem_support_iff.2 hi) (by simp [zero_pow hi]), mul_zero]
 
 /-- The zero polynomial is vacuously linear in the axiom placeholders. -/
 @[simp] theorem isLinearInAxioms_zero {m : ℕ} :
-    IsLinearInAxioms (0 : MvPolynomial (V ⊕ Fin m) R) := fun _ hd => by
-  simp at hd
+    IsLinearInAxioms (0 : MvPolynomial (V ⊕ Fin m) R) :=
+  fun _ hd => by simp at hd
 
 /-- A single placeholder variable `X (Sum.inr i)` is linear in the axiom placeholders. -/
 theorem isLinearInAxioms_X_inr {m : ℕ} (i : Fin m) :
     IsLinearInAxioms (X (Sum.inr i) : MvPolynomial (V ⊕ Fin m) R) := by
   classical
   intro d hd
-  have hd_eq : d = Finsupp.single (Sum.inr i) 1 :=
-    Finset.mem_singleton.1
-      (support_monomial_subset (s := Finsupp.single (Sum.inr i : V ⊕ Fin m) 1) (a := (1 : R)) hd)
-  subst hd_eq
+  rcases Finset.mem_singleton.1 (support_monomial_subset (a := (1 : R)) hd) with rfl
   simp [Finsupp.single_apply]
 
 /-- Linearity in the axiom placeholders is closed under addition. -/
 theorem IsLinearInAxioms.add {m : ℕ} {P Q : MvPolynomial (V ⊕ Fin m) R}
     (hP : IsLinearInAxioms P) (hQ : IsLinearInAxioms Q) : IsLinearInAxioms (P + Q) := by
   classical
-  intro d hd
-  rcases Finset.mem_union.1 (support_add hd) with h | h
-  · exact hP d h
-  · exact hQ d h
+  exact fun d hd => (Finset.mem_union.1 (support_add hd)).elim (hP d) (hQ d)
 
 /-- Linearity in the axiom placeholders is closed under multiplying by any polynomial in the input
 variables `V` alone (embedded via `rename Sum.inl`). -/
@@ -210,12 +169,12 @@ theorem IsLinearInAxioms.rename_inl_mul {m : ℕ} (p : MvPolynomial V R)
     IsLinearInAxioms (rename Sum.inl p * Q) := by
   classical
   intro d hd
-  obtain ⟨e₁, he₁, e₂, he₂, rfl⟩ := Finset.mem_add.1 (support_mul _ _ hd)
-  rw [support_rename_of_injective Sum.inl_injective, Finset.mem_image] at he₁
-  obtain ⟨b, -, rfl⟩ := he₁
-  have hinr (i : Fin m) :
-      Finsupp.mapDomain (Sum.inl : V → V ⊕ Fin m) b (Sum.inr i) = 0 :=
-    Finsupp.mapDomain_of_notMem_range b (Sum.inr i) fun ⟨_, h⟩ => nomatch h
+  obtain ⟨_, he₁, e₂, he₂, rfl⟩ := Finset.mem_add.1 (support_mul _ _ hd)
+  obtain ⟨b, -, rfl⟩ :=
+    Finset.mem_image.1 (by rwa [support_rename_of_injective Sum.inl_injective] at he₁)
+  have hinr (i : Fin m) :=
+    Finsupp.mapDomain_of_notMem_range (f := (Sum.inl : V → V ⊕ Fin m)) b (Sum.inr i)
+      fun ⟨_, h⟩ => nomatch h
   simpa [add_apply, hinr] using hQ e₂ he₂
 
 /-- Linearity in the axiom placeholders is closed under scalar multiplication `C a * Q`. -/
@@ -252,187 +211,130 @@ degree at most `d`. -/
 /-- Raising the size budget preserves `IPS.RefutableInLinearSize`. -/
 theorem RefutableInLinearSize.mono {F : List (MvPolynomial V R)} {s t : ℕ}
     (h : RefutableInLinearSize F s) (hst : s ≤ t) : RefutableInLinearSize F t :=
-  let ⟨C, hC, hs⟩ := h
-  ⟨C, hC, hs.trans hst⟩
+  h.imp fun _ ⟨hC, hs⟩ => ⟨hC, hs.trans hst⟩
 
 /-- Forgetting linearity gives `IPS.RefutableInSize`. -/
 theorem RefutableInLinearSize.refutableInSize {F : List (MvPolynomial V R)} {s : ℕ}
     (h : RefutableInLinearSize F s) : RefutableInSize F s :=
-  let ⟨C, hC, hs⟩ := h
-  ⟨C, hC.1, hs⟩
+  h.imp fun _ ⟨hC, hs⟩ => ⟨hC.1, hs⟩
 
 /-- Raising the size and degree budgets preserves `IPS.RefutableInLinearSizeAndDegree`. -/
 theorem RefutableInLinearSizeAndDegree.mono {F : List (MvPolynomial V R)} {s s' d d' : ℕ}
     (h : RefutableInLinearSizeAndDegree F s d) (hs : s ≤ s') (hd : d ≤ d') :
     RefutableInLinearSizeAndDegree F s' d' :=
-  let ⟨C, hC, hCs, hCd⟩ := h
-  ⟨C, hC, hCs.trans hs, hCd.trans hd⟩
+  h.imp fun _ ⟨hC, hCs, hCd⟩ => ⟨hC, hCs.trans hs, hCd.trans hd⟩
 
 /-- Forgetting the degree bound gives `IPS.RefutableInLinearSize`. -/
 theorem RefutableInLinearSizeAndDegree.refutableInLinearSize {F : List (MvPolynomial V R)}
     {s d : ℕ} (h : RefutableInLinearSizeAndDegree F s d) : RefutableInLinearSize F s :=
-  let ⟨C, hC, hs, _⟩ := h
-  ⟨C, hC, hs⟩
+  h.imp fun _ ⟨hC, hs, _⟩ => ⟨hC, hs⟩
 
 /-- Forgetting linearity gives `IPS.RefutableInSizeAndDegree`. -/
 theorem RefutableInLinearSizeAndDegree.refutableInSizeAndDegree {F : List (MvPolynomial V R)}
     {s d : ℕ} (h : RefutableInLinearSizeAndDegree F s d) : RefutableInSizeAndDegree F s d :=
-  let ⟨C, hC, hs, hd⟩ := h
-  ⟨C, hC.1, hs, hd⟩
+  h.imp fun _ ⟨hC, hs, hd⟩ => ⟨hC.1, hs, hd⟩
 
 /-! ### Direct DAG compilation of `PC` proofs into `IPS_LIN` certificates -/
-
-private theorem trace_mapInputs {σ : Signature} {n n' g : ℕ} (f : Fin n → Fin n')
-    (p : Program σ n g) {U : Type*} (I : Interpretation σ U) (x : Fin n' → U) (w : Wire n g) :
-    (p.mapInputs f).trace I x (w.mapInputs f) = p.trace I (x ∘ f) w := by
-  cases w with
-  | input i => rfl
-  | gate k =>
-    simp only [Wire.mapInputs_gate, Program.trace_gateWire, Program.gateFunction,
-      Program.eval_mapInputs]
 
 private theorem trace_mapInputs_snoc {σ : Signature} {n g : ℕ} {α U : Type*}
     (p : Program σ n g) (I : Interpretation σ U) (f : α → U) (wire : Fin n → α) (u : α)
     (w : Wire n g) :
     (p.mapInputs Fin.castSucc).trace I (f ∘ Fin.snoc wire u) (w.mapInputs Fin.castSucc) =
       p.trace I (f ∘ wire) w := by
-  rw [trace_mapInputs]
-  congr 1
-  funext i
-  simp [Fin.snoc_castSucc]
+  cases w <;>
+    simp [Program.gateFunction, Program.eval_mapInputs, Function.comp_def, Fin.snoc_castSucc]
+
+private def scaleProg {n g : ℕ} (p : Program (arithSignature R) n g) (a : R) (w : Wire n g) :
+    Program (arithSignature R) n (g + 2) :=
+  (p.gate ⟨.const a, Fin.elim0⟩).gate ⟨.mul, ![.gate (Fin.last g), w.castSucc]⟩
+
+private theorem trace_scaleProg_last {m n g : ℕ} (p : Program (arithSignature R) n g) (a : R)
+    (w : Wire n g) (x : Fin n → MvPolynomial (V ⊕ Fin m) R) :
+    (scaleProg p a w).trace (arithInterpretationWith R C) x (.gate (Fin.last (g + 1))) =
+      C a * p.trace (arithInterpretationWith R C) x w := by
+  simp only [scaleProg, Program.trace_gate_last, arithInterpretationWith,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Program.trace_gate_castSucc]
+
+private theorem trace_scaleProg_castSucc {m n g : ℕ} (p : Program (arithSignature R) n g) (a : R)
+    (w u : Wire n g) (x : Fin n → MvPolynomial (V ⊕ Fin m) R) :
+    (scaleProg p a w).trace (arithInterpretationWith R C) x u.castSucc.castSucc =
+      p.trace (arithInterpretationWith R C) x u := by
+  simp [scaleProg]
 
 /-- Compilation invariant for a `PC` derivation `ls` from `F`: a shared arithmetic program with
 total node count `n + g ≤ 5 * ls.length` exposing a linear-in-axioms lift of every line of `ls`
 of formal degree at most `ls.length`. -/
 private def CompiledPC (F ls : List (MvPolynomial V R)) : Prop :=
-  ∃ (n g : ℕ) (wire : Fin n → V ⊕ Fin F.length) (p : Program (arithSignature R) n g)
-    (out : Fin ls.length → Wire n g),
+  ∃ (n g : ℕ) (wire : Fin n → V ⊕ Fin F.length) (p : Program (arithSignature R) n g),
     n + g ≤ 5 * ls.length ∧
-    ∀ k : Fin ls.length,
-      let Q := p.trace (arithInterpretationWith R C) (X ∘ wire) (out k)
-      IsLinearInAxioms Q ∧ substAxioms F Q = ls.get k ∧ Q.totalDegree ≤ ls.length
+    ∀ q ∈ ls, ∃ w : Wire n g,
+      let Q := p.trace (arithInterpretationWith R C) (X ∘ wire) w
+      IsLinearInAxioms Q ∧ substAxioms F Q = q ∧ Q.totalDegree ≤ ls.length
 
-private theorem compiledPC_mem {F ls : List (MvPolynomial V R)} {q : MvPolynomial V R}
-    (ih : CompiledPC F ls) (hq : q ∈ F) : CompiledPC F (q :: ls) := by
-  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
-  obtain ⟨idx, hidx⟩ := List.mem_iff_get.1 hq
-  let out' : Fin (q :: ls).length → Wire (n + 1) g :=
-    Fin.cases (.input (Fin.last n)) (fun k => (out k).mapInputs Fin.castSucc)
-  refine ⟨n + 1, g, Fin.snoc wire (Sum.inr idx), p.mapInputs Fin.castSucc, out', ?_, fun k => ?_⟩
-  · rw [List.length_cons]
-    omega
-  refine Fin.cases ?_ (fun k' => ?_) k
-  · dsimp only [out', Fin.cases_zero]
-    rw [Program.trace_input, Function.comp_apply, Fin.snoc_last]
-    refine ⟨isLinearInAxioms_X_inr idx, ?_, by total_degree⟩
-    simpa using hidx
-  · dsimp only [out', Fin.cases_succ]
-    rw [trace_mapInputs_snoc]
-    obtain ⟨hlin, hsub, hdeg⟩ := hinv k'
-    exact ⟨hlin, hsub, hdeg.trans (Nat.le_succ _)⟩
-
-private theorem compiledPC_linear {F ls : List (MvPolynomial V R)} {q₁ q₂ : MvPolynomial V R}
-    (a b : R) (ih : CompiledPC F ls) (hq₁ : q₁ ∈ ls) (hq₂ : q₂ ∈ ls) :
-    CompiledPC F ((C a * q₁ + C b * q₂) :: ls) := by
-  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
-  set I : Interpretation (arithSignature R) (MvPolynomial (V ⊕ Fin F.length) R) :=
-    arithInterpretationWith R C
-  obtain ⟨k₁, hk₁⟩ := List.mem_iff_get.1 hq₁
-  obtain ⟨k₂, hk₂⟩ := List.mem_iff_get.1 hq₂
-  let p₁ := p.gate ⟨.const a, Fin.elim0⟩
-  let wa : Wire n (g + 1) := .gate (Fin.last g)
-  let p₂ := p₁.gate ⟨.mul, ![wa, (out k₁).castSucc]⟩
-  let wmul₁ : Wire n (g + 2) := .gate (Fin.last (g + 1))
-  let p₃ := p₂.gate ⟨.const b, Fin.elim0⟩
-  let wb : Wire n (g + 3) := .gate (Fin.last (g + 2))
-  let p₄ := p₃.gate ⟨.mul, ![wb, (out k₂).castSucc.castSucc.castSucc]⟩
-  let wmul₂ : Wire n (g + 4) := .gate (Fin.last (g + 3))
-  let p₅ := p₄.gate ⟨.add, ![wmul₁.castSucc.castSucc, wmul₂]⟩
-  let liftWire (w : Wire n g) : Wire n (g + 5) :=
-    w.castSucc.castSucc.castSucc.castSucc.castSucc
-  have htr_lift (w : Wire n g) :
-      p₅.trace I (X ∘ wire) (liftWire w) = p.trace I (X ∘ wire) w := by
-    simp only [liftWire, p₅, p₄, p₃, p₂, p₁, Program.trace_gate_castSucc]
-  have htr_new :
-      p₅.trace I (X ∘ wire) (.gate (Fin.last (g + 4))) =
-        C a * p.trace I (X ∘ wire) (out k₁) + C b * p.trace I (X ∘ wire) (out k₂) := by
-    have ha : p₁.trace I (X ∘ wire) wa = C a := by
-      simp [p₁, wa, I, Line.eval, arithInterpretationWith]
-    have hmul₁ : p₂.trace I (X ∘ wire) wmul₁ = C a * p.trace I (X ∘ wire) (out k₁) := by
-      simp only [p₂, wmul₁, Program.trace_gate_last, I, arithInterpretationWith,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, ha,
-        Program.trace_gate_castSucc, p₁]
-    have hb : p₃.trace I (X ∘ wire) wb = C b := by
-      simp [p₃, wb, I, Line.eval, arithInterpretationWith]
-    have hmul₂ : p₄.trace I (X ∘ wire) wmul₂ = C b * p.trace I (X ∘ wire) (out k₂) := by
-      simp only [p₄, wmul₂, Program.trace_gate_last, I, arithInterpretationWith,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, hb,
-        Program.trace_gate_castSucc, p₃, p₂, p₁]
-    simp only [p₅, Program.trace_gate_last, I, arithInterpretationWith, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, Program.trace_gate_castSucc, hmul₁, hmul₂,
-      p₄, p₃]
-  let out' : Fin ((C a * q₁ + C b * q₂) :: ls).length → Wire n (g + 5) :=
-    Fin.cases (.gate (Fin.last (g + 4))) (fun k => liftWire (out k))
-  refine ⟨n, g + 5, wire, p₅, out', ?_, fun k => ?_⟩
-  · rw [List.length_cons]
-    omega
-  refine Fin.cases ?_ (fun k' => ?_) k
-  · dsimp only [out', Fin.cases_zero]
-    rw [htr_new]
-    obtain ⟨hlin₁, hsub₁, hdeg₁⟩ := hinv k₁
-    obtain ⟨hlin₂, hsub₂, hdeg₂⟩ := hinv k₂
-    refine ⟨(hlin₁.C_mul a).add (hlin₂.C_mul b), ?_, ?_⟩
-    · simp only [substAxioms, map_add, map_mul, aeval_C, algebraMap_eq]
-      change C a * substAxioms F (p.trace I (X ∘ wire) (out k₁)) +
-        C b * substAxioms F (p.trace I (X ∘ wire) (out k₂)) = _
-      rw [hsub₁, hsub₂, hk₁, hk₂]
-      rfl
-    · total_degree
-  · dsimp only [out', Fin.cases_succ]
-    rw [htr_lift]
-    obtain ⟨hlin, hsub, hdeg⟩ := hinv k'
-    exact ⟨hlin, hsub, hdeg.trans (Nat.le_succ _)⟩
-
-private theorem compiledPC_mulVar {F ls : List (MvPolynomial V R)} {q : MvPolynomial V R}
-    (v : V) (ih : CompiledPC F ls) (hq : q ∈ ls) : CompiledPC F ((X v * q) :: ls) := by
-  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := ih
-  set I : Interpretation (arithSignature R) (MvPolynomial (V ⊕ Fin F.length) R) :=
-    arithInterpretationWith R C
-  obtain ⟨k₁, hk₁⟩ := List.mem_iff_get.1 hq
-  let p₂ : Program (arithSignature R) (n + 1) (g + 1) :=
-    (p.mapInputs Fin.castSucc).gate ⟨.mul, ![.input (Fin.last n), (out k₁).mapInputs Fin.castSucc]⟩
-  let out' : Fin ((X v * q) :: ls).length → Wire (n + 1) (g + 1) :=
-    Fin.cases (.gate (Fin.last g)) (fun k => ((out k).mapInputs Fin.castSucc).castSucc)
-  refine ⟨n + 1, g + 1, Fin.snoc wire (Sum.inl v), p₂, out', ?_, fun k => ?_⟩
-  · rw [List.length_cons]
-    omega
-  refine Fin.cases ?_ (fun k' => ?_) k
-  · dsimp only [out', Fin.cases_zero]
-    have htr : p₂.trace I (X ∘ Fin.snoc wire (Sum.inl v)) (.gate (Fin.last g)) =
-        X (Sum.inl v) * p.trace I (X ∘ wire) (out k₁) := by
-      simp only [p₂, Program.trace_gate_last, I, arithInterpretationWith, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, Program.trace_input, Function.comp_apply,
-        Fin.snoc_last, trace_mapInputs_snoc]
-    rw [htr]
-    obtain ⟨hlin₁, hsub₁, hdeg₁⟩ := hinv k₁
-    refine ⟨hlin₁.X_inl_mul v, ?_, ?_⟩
-    · simp only [substAxioms, map_mul, aeval_X, Sum.elim_inl]
-      change X v * substAxioms F (p.trace I (X ∘ wire) (out k₁)) = _
-      rw [hsub₁, hk₁]
-      rfl
-    · total_degree
-  · dsimp only [out', Fin.cases_succ]
-    rw [Program.trace_gate_castSucc, trace_mapInputs_snoc]
-    obtain ⟨hlin, hsub, hdeg⟩ := hinv k'
-    exact ⟨hlin, hsub, hdeg.trans (Nat.le_succ _)⟩
+private theorem CompiledPC.cons {F ls : List (MvPolynomial V R)} {n n' g g' : ℕ}
+    {wire : Fin n → V ⊕ Fin F.length} (wire' : Fin n' → V ⊕ Fin F.length)
+    {p : Program (arithSignature R) n g} (p' : Program (arithSignature R) n' g')
+    {r : MvPolynomial V R} {Qnew : MvPolynomial (V ⊕ Fin F.length) R}
+    (wnew : Wire n' g') (lift : Wire n g → Wire n' g')
+    (hsize : n + g ≤ 5 * ls.length)
+    (hinv : ∀ q ∈ ls, ∃ w : Wire n g,
+      let Q := p.trace (arithInterpretationWith R C) (X ∘ wire) w
+      IsLinearInAxioms Q ∧ substAxioms F Q = q ∧ Q.totalDegree ≤ ls.length)
+    (hadd : n' + g' ≤ n + g + 5)
+    (hlift : ∀ w, p'.trace (arithInterpretationWith R C) (X ∘ wire') (lift w) =
+      p.trace (arithInterpretationWith R C) (X ∘ wire) w)
+    (htr : p'.trace (arithInterpretationWith R C) (X ∘ wire') wnew = Qnew)
+    (hlin : IsLinearInAxioms Qnew) (hsub : substAxioms F Qnew = r)
+    (hdeg : Qnew.totalDegree ≤ ls.length + 1) :
+    CompiledPC F (r :: ls) := by
+  refine ⟨n', g', wire', p', by simp only [List.length_cons]; omega, fun q hq => ?_⟩
+  rcases List.mem_cons.1 hq with rfl | hq
+  · exact ⟨wnew, htr.symm ▸ ⟨hlin, hsub, hdeg⟩⟩
+  · obtain ⟨w, h⟩ := hinv q hq
+    exact ⟨lift w, (hlift w).symm ▸ ⟨h.1, h.2.1, h.2.2.trans (Nat.le_succ _)⟩⟩
 
 private theorem pc_compile_program {F ls : List (MvPolynomial V R)} (h : PC.IsProof F ls) :
     CompiledPC F ls := by
   induction h with
-  | nil => exact ⟨0, 0, Fin.elim0, .empty, fun k => k.elim0, le_rfl, fun k => k.elim0⟩
-  | mem _ hq ih => exact compiledPC_mem ih hq
-  | linear a b _ hq₁ hq₂ ih => exact compiledPC_linear a b ih hq₁ hq₂
-  | mulVar v _ hq ih => exact compiledPC_mulVar v ih hq
+  | nil => exact ⟨0, 0, Fin.elim0, .empty, le_rfl, fun _ h => nomatch h⟩
+  | mem _ hq ih =>
+    obtain ⟨n, g, wire, p, hsize, hinv⟩ := ih
+    obtain ⟨idx, rfl⟩ := List.mem_iff_get.1 hq
+    exact CompiledPC.cons (Fin.snoc wire (Sum.inr idx)) (p.mapInputs Fin.castSucc)
+      (.input (Fin.last n)) (Wire.mapInputs Fin.castSucc) hsize hinv (by omega)
+      (trace_mapInputs_snoc p _ X wire _) (by simp [Fin.snoc_last])
+      (isLinearInAxioms_X_inr idx) (substAxioms_X_inr F idx) (by total_degree)
+  | linear a b _ hq₁ hq₂ ih =>
+    obtain ⟨n, g, wire, p, hsize, hinv⟩ := ih
+    obtain ⟨w₁, hlin₁, hsub₁, hdeg₁⟩ := hinv _ hq₁
+    obtain ⟨w₂, hlin₂, hsub₂, hdeg₂⟩ := hinv _ hq₂
+    let p₁ := scaleProg p a w₁
+    let p₂ := scaleProg p₁ b w₂.castSucc.castSucc
+    let p₃ := p₂.gate
+      ⟨.add, ![(Wire.gate (Fin.last (g + 1))).castSucc.castSucc, .gate (Fin.last (g + 3))]⟩
+    exact CompiledPC.cons wire p₃ (.gate (Fin.last (g + 4)))
+      (fun w => w.castSucc.castSucc.castSucc.castSucc.castSucc) hsize hinv (by omega)
+      (fun _ => by simp [p₃, p₂, p₁, trace_scaleProg_castSucc])
+      (by simp only [p₃, p₂, p₁, Program.trace_gate_last, arithInterpretationWith,
+        Matrix.cons_val_zero, Matrix.cons_val_one, trace_scaleProg_last, trace_scaleProg_castSucc])
+      ((hlin₁.C_mul a).add (hlin₂.C_mul b))
+      (by simpa only [substAxioms, map_add, map_mul, aeval_C, algebraMap_eq] using
+        congrArg₂ (fun x y => C a * x + C b * y) hsub₁ hsub₂)
+      (by total_degree)
+  | mulVar v _ hq ih =>
+    obtain ⟨n, g, wire, p, hsize, hinv⟩ := ih
+    obtain ⟨w₁, hlin₁, hsub₁, hdeg₁⟩ := hinv _ hq
+    let p₂ := (p.mapInputs Fin.castSucc).gate
+      ⟨.mul, ![.input (Fin.last n), w₁.mapInputs Fin.castSucc]⟩
+    exact CompiledPC.cons (Fin.snoc wire (Sum.inl v)) p₂ (.gate (Fin.last g))
+      (fun w => (w.mapInputs Fin.castSucc).castSucc) hsize hinv (by omega)
+      (fun _ => by simp [p₂, trace_mapInputs_snoc])
+      (by simp only [p₂, Program.trace_gate_last, arithInterpretationWith, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Program.trace_input, Function.comp_apply, Fin.snoc_last,
+        trace_mapInputs_snoc])
+      (hlin₁.X_inl_mul v)
+      (by simpa only [substAxioms, map_mul, aeval_X, Sum.elim_inl] using congrArg (X v * ·) hsub₁)
+      (by total_degree)
 
 /-- **Line-linear `PC ≤ IPS_LIN` DAG simulation**: over any commutative semiring `R`, every line
 `q ∈ ls` of a Polynomial Calculus proof `PC.IsProof F ls` compiles into a linear-in-axioms `IPS`
@@ -441,21 +343,13 @@ theorem exists_isLinearProof_of_pc_length {F ls : List (MvPolynomial V R)} (h : 
     {q : MvPolynomial V R} (hq : q ∈ ls) :
     ∃ C : Certificate V R F.length,
       IsLinearProof F C q ∧ C.size ≤ 5 * ls.length ∧ C.degree ≤ ls.length := by
-  obtain ⟨n, g, wire, p, out, hsize, hinv⟩ := pc_compile_program h
-  obtain ⟨k, hk⟩ := List.mem_iff_get.1 hq
-  let cert : Certificate V R F.length := ⟨n, wire, { program := p, outputs := fun _ => out k }⟩
-  have hpoly : cert.poly = p.trace (arithInterpretationWith R C) (X ∘ wire) (out k) := by
-    simp only [Certificate.poly, Circuit.rename_polynomial, Circuit.eval, Function.comp_apply, cert]
-  obtain ⟨hlin, hsub, hdeg⟩ := hinv k
-  refine ⟨cert, ⟨⟨?_, ?_⟩, ?_⟩, hsize, ?_⟩
-  · rw [hpoly]
-    exact hlin.substZero_eq_zero
-  · rw [hpoly, hsub, hk]
-  · rw [hpoly]
-    exact hlin
-  · unfold Certificate.degree
-    rw [hpoly]
-    exact hdeg
+  obtain ⟨n, g, wire, p, hsize, hinv⟩ := pc_compile_program h
+  obtain ⟨w, hlin, hsub, hdeg⟩ := hinv q hq
+  let cert : Certificate V R F.length := ⟨n, wire, ⟨p, fun _ => w⟩⟩
+  have hpoly : cert.poly = p.trace (arithInterpretationWith R C) (X ∘ wire) w :=
+    Circuit.rename_polynomial cert.circuit wire 0
+  exact ⟨cert, ⟨⟨hpoly ▸ hlin.substZero_eq_zero, hpoly ▸ hsub⟩, hpoly ▸ hlin⟩, hsize,
+    show cert.poly.totalDegree ≤ ls.length from hpoly ▸ hdeg⟩
 
 /-- **`PC / PCR ≤ IPS_LIN` simulation (size and degree)** [GrochowPitassi2018]: over any nontrivial
 commutative semiring `R`, every Polynomial Calculus refutation of `F` of size at most `s` compiles

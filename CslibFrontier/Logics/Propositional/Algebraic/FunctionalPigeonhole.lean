@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-
 /-!
 # Algebraic functional pigeonhole principle (`algFPHP`)
 
@@ -63,17 +61,15 @@ variable {m n : ℕ} {R : Type*} [CommRing R]
 /-- Every constraint of `algFPHPConstraints m n R` has total degree at most `2`. -/
 theorem totalDegree_le_two_of_mem_algFPHPConstraints {p : MvPolynomial (Fin m × Fin n) R}
     (hp : p ∈ algFPHPConstraints m n R) : p.totalDegree ≤ 2 := by
-  rcases mem_algFPHPConstraints.1 hp with ⟨i, rfl⟩ | ⟨i, j, j', _, rfl⟩ | ⟨i, i', j, _, rfl⟩
+  rcases mem_algFPHPConstraints.1 hp with ⟨i, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
   · exact (totalDegree_algPHPPigeonPoly_le i).trans (by decide)
-  · exact totalDegree_X_mul_X_le (i, j) (i, j')
-  · exact totalDegree_X_mul_X_le (i, j) (i', j)
+  all_goals exact totalDegree_X_mul_X_le _ _
 
 /-- Every axiom of `algFPHP m n R` has total degree at most `2`. -/
 theorem totalDegree_le_two_of_mem_algFPHP {p : MvPolynomial (Fin m × Fin n) R}
-    (hp : p ∈ algFPHP m n R) : p.totalDegree ≤ 2 := by
-  rcases mem_algFPHP.1 hp with h | ⟨v, rfl⟩
-  · exact totalDegree_le_two_of_mem_algFPHPConstraints h
-  · exact totalDegree_boolAxiom_le v
+    (hp : p ∈ algFPHP m n R) : p.totalDegree ≤ 2 :=
+  (mem_algFPHP.1 hp).elim totalDegree_le_two_of_mem_algFPHPConstraints fun ⟨v, h⟩ =>
+    h ▸ totalDegree_boolAxiom_le v
 
 /-- When `n = 0 < m`, `1` is directly an axiom of `algFPHP m 0 R`. -/
 theorem one_mem_algFPHP_zero (hm : 0 < m) :
@@ -87,75 +83,52 @@ end Membership
 
 section Semantics
 
+open Cslib.BitString
+
 private theorem bitPoint_pigeonIndicator {m n : ℕ} (R : Type*) [CommRing R]
     (f : Fin m → Fin n) (i : Fin m) (j : Fin n) :
-    Cslib.BitString.bitPoint (pigeonIndicator f) (i, j) = if j = f i then (1 : R) else 0 := by
-  simp only [Cslib.BitString.bitPoint, pigeonIndicator, Cslib.BitString.bitVal]
-  by_cases h : j = f i <;> simp [h]
+    bitPoint (pigeonIndicator f) (i, j) = if j = f i then (1 : R) else 0 := by
+  simp [bitPoint, pigeonIndicator, bitVal]
 
-private theorem bitPoint_pigeonIndicator_of_ne {m n : ℕ} (R : Type*) [CommRing R]
-    {f : Fin m → Fin n} {i : Fin m} {j : Fin n} (h : j ≠ f i) :
-    Cslib.BitString.bitPoint (pigeonIndicator f) (i, j) = (0 : R) := by
-  simp only [bitPoint_pigeonIndicator, h, ↓reduceIte]
+private theorem bitPoint_injective {V R : Type*} [CommRing R] [Nontrivial R] :
+    Function.Injective (bitPoint : (V → Bool) → V → R) := fun x y h => funext fun v => by
+  have := congrFun h v
+  cases hx : x v <;> cases hy : y v <;> simp_all [bitPoint]
+
+private theorem injective_of_eval_algFPHP {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
+    {a : Fin m × Fin n → R} (ha : ∀ p ∈ algFPHP m n R, eval a p = 0)
+    {f : Fin m → Fin n} (hf1 : ∀ i, a (i, f i) = 1) : Function.Injective f :=
+  fun i i' hii' => by_contra fun hne => one_ne_zero (α := R) <| by
+    simpa [hf1 i, show a (i', f i) = 1 from hii' ▸ hf1 i'] using
+      ha _ (algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP hne (f i)))
 
 private theorem pigeonIndicator_eval_eq_zero {m n : ℕ} {R : Type*} [CommRing R]
     {f : Fin m → Fin n} (hf : Function.Injective f) {p : MvPolynomial (Fin m × Fin n) R}
     (hp : p ∈ algFPHP m n R) :
-    eval (Cslib.BitString.bitPoint (pigeonIndicator f)) p = 0 := by
+    eval (bitPoint (pigeonIndicator f)) p = 0 := by
   rcases mem_algFPHP.1 hp with h | ⟨v, rfl⟩
-  · rcases mem_algFPHPConstraints.1 h with ⟨i, rfl⟩ | ⟨i, j, j', hjj', rfl⟩ |
-        ⟨i, i', j, hii', rfl⟩
-    · simp [algPHPPigeonPoly, bitPoint_pigeonIndicator, Finset.sum_ite_eq']
-    · simp only [map_mul, eval_X]
-      by_cases hj : j = f i
-      · rw [bitPoint_pigeonIndicator_of_ne R (fun e => hjj'.ne (hj.trans e.symm)), mul_zero]
-      · rw [bitPoint_pigeonIndicator_of_ne R hj, zero_mul]
-    · simp only [map_mul, eval_X]
-      by_cases hi : j = f i
-      · rw [bitPoint_pigeonIndicator_of_ne R (fun e => hii'.ne (hf (hi.symm.trans e))), mul_zero]
-      · rw [bitPoint_pigeonIndicator_of_ne R hi, zero_mul]
+  · rcases mem_algFPHPConstraints.1 h with ⟨i, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;>
+      simp only [algPHPPigeonPoly, eval_sumEqOnePoly, map_mul, eval_X, bitPoint_pigeonIndicator,
+        Finset.sum_ite_eq', Finset.mem_univ, ite_true, sub_self] <;> grind [hf.eq_iff]
   · exact eval_boolAxiom _ v
 
 private theorem exists_injective_eq_bitPoint {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
     {a : Fin m × Fin n → R} (ha_bin : ∀ v, a v = 0 ∨ a v = 1)
     (ha : ∀ p ∈ algFPHP m n R, eval a p = 0) :
-    ∃ f : Fin m → Fin n, Function.Injective f ∧
-      a = Cslib.BitString.bitPoint (pigeonIndicator f) := by
-  have hfunc (i : Fin m) {j j' : Fin n} (hne : j ≠ j') (h1 : a (i, j) = 1) : a (i, j') = 0 := by
-    simpa [h1] using ha _ (algPHPFunctionalityAxiom_mem_algFPHP i hne)
-  have hex (i : Fin m) : ∃ j : Fin n, a (i, j) = 1 := by
-    by_contra! hnone
-    have hp := ha _ (algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP i))
-    simp [algPHPPigeonPoly, fun j => (ha_bin (i, j)).resolve_right (hnone j)] at hp
-  choose f hf1 using hex
-  refine ⟨f, fun i i' hii' => by_contra fun hne => ?_, funext fun ⟨i, j⟩ => ?_⟩
-  · have hmul : a (i, f i) * a (i', f i) = 0 := by
-      simpa using ha _ (algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP hne (f i)))
-    rw [hf1 i, hii', hf1 i', one_mul] at hmul
-    exact one_ne_zero hmul
-  · rw [bitPoint_pigeonIndicator]
-    split_ifs with h
-    · exact h ▸ hf1 i
-    · exact hfunc i (Ne.symm h) (hf1 i)
-
-private theorem pigeonIndicator_eq_of_bitPoint_eq {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
-    {f g : Fin m → Fin n}
-    (h : Cslib.BitString.bitPoint (pigeonIndicator f) =
-      (Cslib.BitString.bitPoint (pigeonIndicator g) : Fin m × Fin n → R)) :
-    f = g := by
-  funext i
-  have hfi := congrFun h (i, f i)
-  by_cases hfg : f i = g i
-  · exact hfg
-  · simp [Cslib.BitString.bitPoint, pigeonIndicator, hfg] at hfi
+    ∃ f : Fin m → Fin n, Function.Injective f ∧ a = bitPoint (pigeonIndicator f) := by
+  choose f hf1 using fun i : Fin m => by_contra fun h : ¬ ∃ j : Fin n, a (i, j) = 1 => by
+    simpa [algPHPPigeonPoly, fun j => (ha_bin (i, j)).resolve_right fun hj => h ⟨j, hj⟩] using
+      ha _ (algPHP_sublist_algFPHP.subset (algPHPPigeonPoly_mem_algPHP i))
+  exact ⟨f, injective_of_eval_algFPHP ha hf1, funext fun ⟨i, j⟩ => by
+    by_cases h : j = f i
+    · simp [bitPoint_pigeonIndicator, h, hf1 i]
+    · simpa [bitPoint_pigeonIndicator, h, hf1 i] using
+        ha _ (algPHPFunctionalityAxiom_mem_algFPHP i (Ne.symm h))⟩
 
 private theorem pigeonIndicator_injective {m n : ℕ} :
-    Function.Injective (pigeonIndicator : (Fin m → Fin n) → Fin m × Fin n → Bool) := by
-  intro f g h
-  funext i
-  have hfi := congrFun h (i, f i)
-  simp only [pigeonIndicator, decide_true] at hfi
-  exact of_decide_eq_true hfi.symm
+    Function.Injective (pigeonIndicator : (Fin m → Fin n) → Fin m × Fin n → Bool) :=
+  fun f g h => funext fun i => of_decide_eq_true
+    (show decide (f i = g i) = true by simpa [pigeonIndicator] using (congrFun h (i, f i)).symm)
 
 /-- Over any commutative ring, an injective map `f : Fin m → Fin n` yields a Boolean solution of
 `algFPHP m n R`. -/
@@ -168,27 +141,19 @@ theorem isBoolSolution_algFPHP_pigeonIndicator {m n : ℕ} {R : Type*} [CommRing
 `algFPHP m n R` iff `f` is injective. -/
 theorem isBoolSolution_algFPHP_pigeonIndicator_iff {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
     (f : Fin m → Fin n) :
-    IsBoolSolution (algFPHP m n R) (pigeonIndicator f) ↔ Function.Injective f := by
-  refine ⟨fun h => ?_, isBoolSolution_algFPHP_pigeonIndicator⟩
-  intro i i' hii'
-  by_contra hne
-  have hp := h _ (algPHP_sublist_algFPHP.subset (algPHPHoleAxiom_mem_algPHP hne (f i)))
-  simp only [map_mul, eval_X, Cslib.BitString.bitPoint, pigeonIndicator, decide_true,
-    Cslib.BitString.bitVal_true, hii', one_mul] at hp
-  exact one_ne_zero hp
+    IsBoolSolution (algFPHP m n R) (pigeonIndicator f) ↔ Function.Injective f :=
+  ⟨fun h => injective_of_eval_algFPHP h fun i => by simp [bitPoint_pigeonIndicator],
+   isBoolSolution_algFPHP_pigeonIndicator⟩
 
 /-- Over any nontrivial commutative ring, a Boolean assignment satisfies `algFPHP m n R` iff it is
 `pigeonIndicator f` for some injective `f : Fin m → Fin n`. -/
 theorem isBoolSolution_algFPHP_iff {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
     (x : Fin m × Fin n → Bool) :
     IsBoolSolution (algFPHP m n R) x ↔
-      ∃ f : Fin m → Fin n, Function.Injective f ∧ x = pigeonIndicator f := by
-  refine ⟨fun hx => ?_, fun ⟨_, hf, hx⟩ => hx ▸ isBoolSolution_algFPHP_pigeonIndicator hf⟩
-  rcases exists_injective_eq_bitPoint
-      (fun v => by cases hxv : x v <;> simp [Cslib.BitString.bitPoint, hxv]) hx with ⟨f, hf, hpt⟩
-  refine ⟨f, hf, funext fun v => ?_⟩
-  have hv := congrFun hpt v
-  cases hxv : x v <;> cases hfv : pigeonIndicator f v <;> simp_all [Cslib.BitString.bitPoint]
+      ∃ f : Fin m → Fin n, Function.Injective f ∧ x = pigeonIndicator f :=
+  ⟨fun h => (exists_injective_eq_bitPoint (fun v => by cases e : x v <;> simp [bitPoint, e]) h).imp
+      fun _ ⟨hf, hpt⟩ => ⟨hf, bitPoint_injective hpt⟩,
+   fun ⟨_, hf, hx⟩ => hx ▸ isBoolSolution_algFPHP_pigeonIndicator hf⟩
 
 /-- Equivalence between Boolean solutions of `algFPHP m n R` and embeddings `Fin m ↪ Fin n`,
 over any nontrivial commutative ring `R`. -/
@@ -198,17 +163,11 @@ noncomputable def boolSolutionEquivEmbedding (m n : ℕ) (R : Type*) [CommRing R
     let hex := (isBoolSolution_algFPHP_iff s.val).1 s.property
     ⟨Classical.choose hex, (Classical.choose_spec hex).1⟩
   invFun e := ⟨pigeonIndicator e, isBoolSolution_algFPHP_pigeonIndicator e.injective⟩
-  left_inv := by
-    rintro ⟨x, hx⟩
-    ext v
-    have hspec := (isBoolSolution_algFPHP_iff (R := R) x).1 hx
-    exact congrFun (Classical.choose_spec hspec).2.symm v
-  right_inv e := by
-    refine DFunLike.ext _ _ fun i => ?_
-    have hspec := Classical.choose_spec
-      ((isBoolSolution_algFPHP_iff (R := R) (pigeonIndicator e)).1
-        (isBoolSolution_algFPHP_pigeonIndicator e.injective))
-    exact congrFun (pigeonIndicator_injective hspec.2.symm) i
+  left_inv s := Subtype.ext
+    (Classical.choose_spec ((isBoolSolution_algFPHP_iff (R := R) s.val).1 s.property)).2.symm
+  right_inv e := DFunLike.ext' <| pigeonIndicator_injective
+    (Classical.choose_spec ((isBoolSolution_algFPHP_iff (R := R) (pigeonIndicator e)).1
+      (isBoolSolution_algFPHP_pigeonIndicator e.injective))).2.symm
 
 /-- The embedding assigned by `boolSolutionEquivEmbedding` represents the Boolean solution. -/
 theorem pigeonIndicator_boolSolutionEquivEmbedding {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
@@ -222,14 +181,15 @@ theorem boolSolutionEquivEmbedding_symm_val {m n : ℕ} {R : Type*} [CommRing R]
     Subtype.val ((boolSolutionEquivEmbedding m n R).symm e) = pigeonIndicator e := by
   rfl
 
+private theorem exists_iff_le_of_equiv_embedding {α : Type*} {P : α → Prop} {m n : ℕ}
+    (e : {x : α // P x} ≃ (Fin m ↪ Fin n)) : (∃ x, P x) ↔ m ≤ n :=
+  ⟨fun ⟨x, h⟩ => Fintype.card_fin m ▸ Fintype.card_fin n ▸ Fintype.card_le_of_embedding (e ⟨x, h⟩),
+   fun hmn => ⟨_, (e.symm ⟨Fin.castLE hmn, Fin.castLE_injective hmn⟩).property⟩⟩
+
 /-- `algFPHP m n R` has a Boolean solution iff `m ≤ n`, over any nontrivial commutative ring. -/
 theorem exists_isBoolSolution_algFPHP_iff {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R] :
-    (∃ x : Fin m × Fin n → Bool, IsBoolSolution (algFPHP m n R) x) ↔ m ≤ n := by
-  refine ⟨fun ⟨x, hx⟩ => ?_, fun hmn =>
-    ⟨pigeonIndicator (Fin.castLE hmn),
-      isBoolSolution_algFPHP_pigeonIndicator (Fin.castLE_injective hmn)⟩⟩
-  rcases (isBoolSolution_algFPHP_iff (R := R) x).1 hx with ⟨f, hf, _⟩
-  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hf
+    (∃ x : Fin m × Fin n → Bool, IsBoolSolution (algFPHP m n R) x) ↔ m ≤ n :=
+  exists_iff_le_of_equiv_embedding (boolSolutionEquivEmbedding m n R)
 
 /-- Over any integral domain, an arbitrary assignment `a : Fin m × Fin n → R` is a common zero of
 `algFPHP m n R` iff it equals `bitPoint (pigeonIndicator f)` for some injective `f : Fin m → Fin n`.
@@ -238,15 +198,12 @@ theorem eval_algFPHP_eq_zero_iff {m n : ℕ} {R : Type*} [CommRing R] [IsDomain 
     (a : Fin m × Fin n → R) :
     (∀ p ∈ algFPHP m n R, eval a p = 0) ↔
       ∃ f : Fin m → Fin n, Function.Injective f ∧
-        a = Cslib.BitString.bitPoint (pigeonIndicator f) := by
-  refine ⟨fun ha => exists_injective_eq_bitPoint (fun v => ?_) ha,
-    fun ⟨_, hf, ha⟩ _ hp => ha ▸ pigeonIndicator_eval_eq_zero hf hp⟩
-  have hv := ha _ (algPHP_sublist_algFPHP.subset (boolAxiom_mem_algPHP v))
-  simp only [boolAxiom, map_sub, map_pow, eval_X] at hv
-  have hmul : a v * (a v - 1) = 0 :=
-    calc a v * (a v - 1) = a v ^ 2 - a v := by ring
-      _ = 0 := hv
-  exact (mul_eq_zero.1 hmul).imp_right sub_eq_zero.1
+        a = Cslib.BitString.bitPoint (pigeonIndicator f) :=
+  ⟨fun ha => exists_injective_eq_bitPoint (fun v =>
+    (mul_eq_zero.1 <| by
+      simpa [boolAxiom, mul_sub, sq] using
+        ha _ (algPHP_sublist_algFPHP.subset (boolAxiom_mem_algPHP v))).imp_right sub_eq_zero.1) ha,
+   fun ⟨_, hf, ha⟩ _ hp => ha ▸ pigeonIndicator_eval_eq_zero hf hp⟩
 
 /-- Equivalence between arbitrary common zeros of `algFPHP m n R` and embeddings `Fin m ↪ Fin n`,
 over any integral domain `R`. -/
@@ -256,19 +213,13 @@ noncomputable def commonZeroEquivEmbedding (m n : ℕ) (R : Type*) [CommRing R] 
     let hex := (eval_algFPHP_eq_zero_iff s.val).1 s.property
     ⟨Classical.choose hex, (Classical.choose_spec hex).1⟩
   invFun e :=
-    ⟨Cslib.BitString.bitPoint (pigeonIndicator e),
-      fun _ hp => pigeonIndicator_eval_eq_zero e.injective hp⟩
-  left_inv := by
-    rintro ⟨a, ha⟩
-    ext v
-    have hspec := (eval_algFPHP_eq_zero_iff a).1 ha
-    exact congrFun (Classical.choose_spec hspec).2.symm v
-  right_inv e := by
-    refine DFunLike.ext _ _ fun i => ?_
-    have hspec := Classical.choose_spec
-      ((eval_algFPHP_eq_zero_iff (Cslib.BitString.bitPoint (pigeonIndicator e) :
-        Fin m × Fin n → R)).1 (fun _ hp => pigeonIndicator_eval_eq_zero e.injective hp))
-    exact congrFun (pigeonIndicator_eq_of_bitPoint_eq (R := R) hspec.2.symm) i
+    ⟨bitPoint (pigeonIndicator e), fun _ hp => pigeonIndicator_eval_eq_zero e.injective hp⟩
+  left_inv s := Subtype.ext
+    (Classical.choose_spec ((eval_algFPHP_eq_zero_iff s.val).1 s.property)).2.symm
+  right_inv e := DFunLike.ext' <| pigeonIndicator_injective <| bitPoint_injective (R := R)
+    (Classical.choose_spec ((eval_algFPHP_eq_zero_iff
+      (bitPoint (pigeonIndicator e) : Fin m × Fin n → R)).1
+      (fun _ hp => pigeonIndicator_eval_eq_zero e.injective hp))).2.symm
 
 /-- The embedding assigned by `commonZeroEquivEmbedding` represents the common zero. -/
 theorem bitPoint_commonZeroEquivEmbedding {m n : ℕ} {R : Type*} [CommRing R] [IsDomain R]
@@ -285,12 +236,8 @@ theorem commonZeroEquivEmbedding_symm_val {m n : ℕ} {R : Type*} [CommRing R] [
 
 /-- `algFPHP m n R` has a common zero in an integral domain `R` iff `m ≤ n`. -/
 theorem exists_commonZero_algFPHP_iff {m n : ℕ} {R : Type*} [CommRing R] [IsDomain R] :
-    (∃ a : Fin m × Fin n → R, ∀ p ∈ algFPHP m n R, eval a p = 0) ↔ m ≤ n := by
-  refine ⟨fun ⟨a, ha⟩ => ?_, fun hmn =>
-    ⟨Cslib.BitString.bitPoint (pigeonIndicator (Fin.castLE hmn)),
-      fun _ hp => pigeonIndicator_eval_eq_zero (Fin.castLE_injective hmn) hp⟩⟩
-  rcases (eval_algFPHP_eq_zero_iff (R := R) a).1 ha with ⟨f, hf, _⟩
-  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hf
+    (∃ a : Fin m × Fin n → R, ∀ p ∈ algFPHP m n R, eval a p = 0) ↔ m ≤ n :=
+  exists_iff_le_of_equiv_embedding (commonZeroEquivEmbedding m n R)
 
 end Semantics
 
@@ -308,20 +255,18 @@ theorem pc_refutableInDegree_algFPHP_zero {m : ℕ} (hm : 0 < m) (R : Type*) [Co
 /-- Soundness: when `m ≤ n`, `algFPHP m n R` has no Polynomial Calculus refutation of any degree
 over any nontrivial commutative ring `R`. -/
 theorem not_pc_refutableInDegree_algFPHP {m n : ℕ} {R : Type*} [CommRing R] [Nontrivial R]
-    (h : m ≤ n) (d : ℕ) : ¬ PC.RefutableInDegree (algFPHP m n R) d := fun href => by
-  rcases (exists_isBoolSolution_algFPHP_iff (R := R)).2 h with ⟨x, hx⟩
-  rw [algFPHP_eq_append_boolAxioms] at href
-  exact href.not_isBoolSolution x ((isBoolSolution_algFPHP_iff_constraints x).1 hx)
+    (h : m ≤ n) (d : ℕ) : ¬ PC.RefutableInDegree (algFPHP m n R) d := fun href =>
+  let ⟨x, hx⟩ := (exists_isBoolSolution_algFPHP_iff (R := R)).2 h
+  (algFPHP_eq_append_boolAxioms (R := R) ▸ href).not_isBoolSolution x
+    ((isBoolSolution_algFPHP_iff_constraints x).1 hx)
 
 /-- Completeness over fields: when `n < m`, `algFPHP m n K` has a Polynomial Calculus refutation
 of degree at most `m * n + 2`. -/
 theorem pc_refutableInDegree_algFPHP_of_lt {m n : ℕ} {K : Type*} [Field K] (h : n < m) :
     PC.RefutableInDegree (algFPHP m n K) (m * n + 2) := by
-  have hcard : m * n + 2 = Fintype.card (Fin m × Fin n) + 2 := by simp
-  rw [algFPHP_eq_append_boolAxioms, hcard]
-  exact (PC.refutableInDegree_iff (D := 2)
-    fun _ hf => totalDegree_le_two_of_mem_algFPHPConstraints hf).2 fun x hx =>
-      h.not_ge (exists_isBoolSolution_algFPHP_iff.1
+  simpa only [algFPHP_eq_append_boolAxioms, Fintype.card_prod, Fintype.card_fin] using
+    (PC.refutableInDegree_iff (D := 2) fun _ => totalDegree_le_two_of_mem_algFPHPConstraints).2
+      fun x hx => h.not_ge ((exists_isBoolSolution_algFPHP_iff (R := K)).1
         ⟨x, (isBoolSolution_algFPHP_iff_constraints x).2 hx⟩)
 
 /-- Over any field, `algFPHP m n K` is refutable in Polynomial Calculus iff `n < m`. -/

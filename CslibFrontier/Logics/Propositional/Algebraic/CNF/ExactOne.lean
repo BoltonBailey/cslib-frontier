@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Tactic.CircuitBound
-import Mathlib.Tactic.Ring
 
 /-!
 # Product and linear encodings of an exact-one constraint in PCR
@@ -45,8 +44,8 @@ namespace Cslib.Logic.PL.PCR
 
 open Algebraic MvPolynomial
 
-attribute [local circuit_bound] card_support_add_le card_support_X_le_one totalDegree_add
-  totalDegree_mul totalDegree_X_le
+attribute [local circuit_bound] card_support_add_le card_support_mul_le card_support_X_le_one
+  totalDegree_add totalDegree_mul totalDegree_X_le totalDegree_finsetProd
 
 variable {ι V R : Type*} [CommRing R]
 
@@ -58,35 +57,29 @@ section
 
 variable {F : List (MvPolynomial V R)} {p q r : MvPolynomial V R} {S T d e w : ℕ}
 
-private theorem Bounded.mono (h : Bounded F p S d) {S' d' : ℕ} (hs : S ≤ S') (hd : d ≤ d') :
-    Bounded F p S' d' := by
-  obtain ⟨ls, hls, hp, hs', hd'⟩ := h
-  exact ⟨ls, hls, hp, hs'.trans hs, hd'.trans hd⟩
-
 private theorem Bounded.input (hp : p ∈ F) (hs : p.support.card ≤ S) (hd : p.totalDegree ≤ d) :
     Bounded F p S d :=
   ⟨[p], PC.IsProof.nil.mem hp, List.mem_cons_self, by simpa using hs, by simpa using hd⟩
 
 private theorem Bounded.mulVar (h : Bounded F p S d) (u : V) (hw : p.support.card ≤ w) :
-    Bounded F (X u * p) (S + w) (d + 1) := by
-  obtain ⟨ls, hls, hp, hs, hd⟩ := h
-  refine ⟨X u * p :: ls, hls.mulVar u hp, List.mem_cons_self,
-    by circuit_bound [PC.size_cons, support_X_mul, Finset.card_map], ?_⟩
+    Bounded F (X u * p) (S + w) (d + 1) :=
+  let ⟨ls, hls, hp, hs, hd⟩ := h
   have := PC.degree_le_iff.mp hd p hp
-  circuit_bound [PC.degree_cons]
+  ⟨X u * p :: ls, hls.mulVar u hp, List.mem_cons_self,
+    by circuit_bound [PC.size_cons], by circuit_bound [PC.degree_cons]⟩
 
 private theorem Bounded.linear (h : Bounded F p S d) (h' : Bounded F q T e)
-    (a b : R) (eq : C a * p + C b * q = r) (hw : r.support.card ≤ w) :
-    Bounded F r (S + T + w) (max d e) := by
-  obtain ⟨ls, hls, hp, hs, hd⟩ := h
-  obtain ⟨ms, hms, hq, ht, he⟩ := h'
-  refine ⟨r :: (ls ++ ms), eq ▸ (hls.append hms).linear a b
-    (List.mem_append_left _ hp) (List.mem_append_right _ hq), List.mem_cons_self,
-    by circuit_bound [PC.size_cons, PC.size_append], ?_⟩
+    (a b : R) (eq : C a * p + C b * q = r) {S' d' : ℕ}
+    (hS : S + T + r.support.card ≤ S') (hd' : max d e ≤ d') :
+    Bounded F r S' d' :=
+  let ⟨ls, hls, hp, hs, hd⟩ := h
+  let ⟨ms, hms, hq, ht, he⟩ := h'
   have := PC.degree_le_iff.mp hd _ hp
   have := PC.degree_le_iff.mp he _ hq
-  rw [PC.degree_cons, ← eq]
-  circuit_bound [PC.degree_append, totalDegree_C]
+  ⟨r :: (ls ++ ms), eq ▸ (hls.append hms).linear a b
+    (List.mem_append_left _ hp) (List.mem_append_right _ hq), List.mem_cons_self,
+    by circuit_bound [PC.size_cons, PC.size_append],
+    by circuit_bound [PC.degree_cons, ← eq, PC.degree_append, totalDegree_C]⟩
 
 end
 
@@ -103,40 +96,35 @@ private noncomputable abbrev linearRow (s : Finset ι) (v : ι → V) : MvPolyno
 @[circuit_bound] private theorem card_negProd (s : Finset ι) (v : ι → V) :
     (negProd (R := R) s v).support.card ≤ 1 := by
   classical
-  erw [negProd, ← monomial_sum_one]
-  exact card_support_monomial_le_one _ _
+  simpa only [negProd, X, ← monomial_sum_one] using card_support_monomial_le_one _ _
 
 @[circuit_bound] private theorem card_linearRow (s : Finset ι) (v : ι → V) :
     (linearRow (R := R) s v).support.card ≤ s.card + 1 := by
   classical
-  have h1 : (1 : MvPolynomial (Literal V) R).support.card ≤ 1 := card_support_monomial_le_one 0 1
-  have hsum : (∑ j ∈ s, X (v j, true) : MvPolynomial (Literal V) R).support.card ≤ s.card :=
-    ((Finset.card_le_card support_sum).trans Finset.card_biUnion_le).trans
-      (by circuit_bound [Finset.sum_const, smul_eq_mul])
-  circuit_bound [linearRow, sumEqOnePoly]
+  exact (card_sub _ _).trans <| Nat.add_comm 1 s.card ▸ Nat.add_le_add
+    (card_support_monomial_le_one 0 1) (((Finset.card_le_card support_sum).trans
+      Finset.card_biUnion_le).trans (by circuit_bound [Finset.sum_const, smul_eq_mul]))
 
 private noncomputable def pivot (P : MvPolynomial (Literal V) R) (u : V) :=
   X (u, false) * P - P + X (u, true)
 
-private theorem card_pivot {P : MvPolynomial (Literal V) R} (hP : P.support.card ≤ 1) (u : V) :
-    (pivot P u).support.card ≤ 3 := by
-  circuit_bound [pivot, support_X_mul, Finset.card_map]
+@[circuit_bound] private theorem card_pivot (s : Finset ι) (v : ι → V) (u : V) :
+    (pivot (negProd (R := R) s v) u).support.card ≤ 3 := by
+  circuit_bound [pivot]
 
 variable {F : List (MvPolynomial (Literal V) R)}
 
+private theorem bounded_complement (u : V) (hu : complementAxiom u ∈ F) {S : ℕ} (hS : 3 ≤ S) :
+    Bounded F (complementAxiom u) S 1 :=
+  Bounded.input hu ((card_support_complementAxiom_le u).trans hS) (totalDegree_complementAxiom_le u)
+
 private theorem derives_correction (u v : V) (hc : complementAxiom v ∈ F)
     (hp : X (u, true) * X (v, true) ∈ F) :
-    Bounded F (X (u, true) - X (v, false) * X (u, true)) 9 2 := by
-  have hcomp := Bounded.input hc (card_support_complementAxiom_le v)
-    (totalDegree_complementAxiom_le v)
-  have hmul := hcomp.mulVar (u, true) (card_support_complementAxiom_le v)
-  have hpair : Bounded F (X (u, true) * X (v, true)) 1 2 := Bounded.input hp
-    (by simpa only [support_X_mul, Finset.card_map] using card_support_X_le_one (R := R) (v, true))
-    (totalDegree_X_mul_X_le _ _)
-  apply hpair.linear hmul (w := 2) 1 (-1)
-  · simp only [map_one, map_neg, one_mul, neg_one_mul, complementAxiom]
-    ring
-  · circuit_bound [support_X_mul, Finset.card_map]
+    Bounded F (X (u, true) - X (v, false) * X (u, true)) 9 2 :=
+  (Bounded.input hp (S := 1) (by circuit_bound) (totalDegree_X_mul_X_le _ _)).linear
+    ((bounded_complement v hc le_rfl).mulVar (u, true) (card_support_complementAxiom_le v)) 1 (-1)
+    (by simp only [map_one, map_neg, one_mul, neg_one_mul, complementAxiom]; ring)
+    (by circuit_bound) (by decide)
 
 /-- Construct one pivot, paying at most fifteen monomials per earlier coordinate. -/
 private theorem derives_pivot (s : Finset ι) (v : ι → V) (u : V) (hu : complementAxiom u ∈ F)
@@ -146,22 +134,16 @@ private theorem derives_pivot (s : Finset ι) (v : ι → V) (u : V) (hu : compl
   classical
   induction s using Finset.induction with
   | empty =>
-    have heq : pivot (negProd (R := R) (∅ : Finset ι) v) u = complementAxiom u := by
-      simp only [pivot, negProd, Finset.prod_empty, mul_one, complementAxiom]
-      ring
-    rw [heq]
-    simpa using Bounded.input hu (card_support_complementAxiom_le u)
-      (totalDegree_complementAxiom_le u)
+    simpa [pivot, complementAxiom, sub_eq_add_neg, add_assoc, add_comm, add_left_comm] using
+      bounded_complement u hu le_rfl
   | insert j s hj ih =>
-    have old := ih (fun k hk => hc k (Finset.mem_insert_of_mem hk))
-      (fun k hk => hp k (Finset.mem_insert_of_mem hk))
-    have shift := old.mulVar (v j, false) (card_pivot (card_negProd s v) u)
-    have corr := derives_correction u (v j) (hc j (Finset.mem_insert_self ..))
-      (hp j (Finset.mem_insert_self ..))
-    have step := shift.linear corr 1 1 (r := pivot (negProd (insert j s) v) u) (by
-      simp only [map_one, one_mul, pivot, negProd, Finset.prod_insert hj]
-      ring) (card_pivot (card_negProd _ _) u)
-    apply step.mono <;> rw [Finset.card_insert_of_notMem hj] <;> omega
+    have hsub := Finset.subset_insert j s
+    exact ((ih (fun k hk => hc k (hsub hk)) (fun k hk => hp k (hsub hk))).mulVar (v j, false)
+      (card_pivot s v u)).linear (derives_correction u (v j)
+        (hc j (Finset.mem_insert_self ..)) (hp j (Finset.mem_insert_self ..))) 1 1
+      (by simp only [map_one, one_mul, pivot, negProd, Finset.prod_insert hj]; ring)
+      (by circuit_bound [Finset.card_insert_of_notMem hj])
+      (by simp [Finset.card_insert_of_notMem hj])
 
 /-- The successive pivots telescope to the product minus the linear row equation. -/
 private theorem derives_rowDifference (s : Finset ι) (v : ι → V) (hs : s.Nonempty)
@@ -171,30 +153,17 @@ private theorem derives_rowDifference (s : Finset ι) (v : ι → V) (hs : s.Non
   classical
   induction hs using Finset.Nonempty.cons_induction with
   | singleton j =>
-    have heq : negProd (R := R) {j} v - linearRow {j} v = complementAxiom (v j) := by
-      simp only [negProd, linearRow, sumEqOnePoly, Finset.prod_singleton, Finset.sum_singleton,
-        complementAxiom]
-      ring
-    rw [heq, Finset.card_singleton]
-    exact Bounded.input (hc j (Finset.mem_singleton_self _))
-      ((card_support_complementAxiom_le _).trans (by decide)) (totalDegree_complementAxiom_le _)
+    simpa [sumEqOnePoly, complementAxiom, sub_eq_add_neg, add_assoc, add_comm, add_left_comm] using
+      bounded_complement (v j) (hc j (Finset.mem_singleton_self _)) (by decide)
   | cons j s hj _ ih =>
-    simp only [Finset.cons_eq_insert] at hc hp ⊢
-    have sub := Finset.subset_insert j s
-    have old := ih (fun k hk => hc k (sub hk))
-      (fun k hk l hl => hp k (sub hk) l (sub hl))
-    have next := derives_pivot s v (v j) (hc j (Finset.mem_insert_self ..))
-      (fun k hk => hc k (sub hk))
-      (fun k hk => hp j (Finset.mem_insert_self ..) k (sub hk) (by rintro rfl; exact hj hk))
-    have step := old.linear next 1 1
-      (r := negProd (insert j s) v - linearRow (insert j s) v) (by
-        simp only [map_one, one_mul, pivot, negProd, linearRow, sumEqOnePoly, Finset.prod_insert hj,
-          Finset.sum_insert hj]
-        ring) (w := (insert j s).card + 2) (by circuit_bound)
-    apply step.mono
-    · circuit_bound [Finset.card_insert_of_notMem hj, pow_two]
-    · rw [Finset.card_insert_of_notMem hj]
-      omega
+    have hsub := Finset.subset_cons hj
+    have hc' k hk := hc k (hsub hk)
+    exact (ih hc' fun k hk l hl => hp k (hsub hk) l (hsub hl)).linear
+      (derives_pivot s v (v j) (hc j (Finset.mem_cons_self ..)) hc'
+        fun k hk => hp j (Finset.mem_cons_self ..) k (hsub hk) fun h => hj (h ▸ hk)) 1 1
+      (by simp only [map_one, one_mul, pivot, negProd, linearRow, sumEqOnePoly,
+        Finset.prod_cons, Finset.sum_cons]; ring)
+      (by circuit_bound [Finset.card_cons, pow_two]) (by simp [Finset.card_insert_of_notMem hj])
 
 private theorem row_interderivation (s : Finset ι) (v : ι → V)
     (hc : ∀ j ∈ s, complementAxiom (v j) ∈ F)
@@ -202,25 +171,16 @@ private theorem row_interderivation (s : Finset ι) (v : ι → V)
     (linearRow s v ∈ F → Bounded F (negProd s v) (10 * (s.card + 1) ^ 2) s.card) ∧
     (negProd s v ∈ F → Bounded F (linearRow s v) (10 * (s.card + 1) ^ 2) s.card) := by
   rcases s.eq_empty_or_nonempty with rfl | hs
-  · have h (h1 : (1 : MvPolynomial (Literal V) R) ∈ F) : Bounded F 1 10 0 :=
-      Bounded.input h1 ((card_support_monomial_le_one 0 1).trans (by decide)) (by simp)
-    simpa [linearRow, negProd] using And.intro h h
-  have hpdeg : (negProd (R := R) s v).totalDegree ≤ s.card :=
-    (totalDegree_finsetProd _ _).trans (by circuit_bound [Finset.sum_const, smul_eq_mul])
-  have hldeg : (linearRow (R := R) s v).totalDegree ≤ s.card :=
-    (totalDegree_sumEqOnePoly_le s (fun j => (v j, true))).trans (Finset.card_pos.mpr hs)
+  · simpa [linearRow, negProd] using and_self_iff.2
+      fun (h1 : (1 : MvPolynomial (Literal V) R) ∈ F) =>
+        Bounded.input h1 ((card_support_monomial_le_one 0 1).trans (by decide)) (by simp)
   have diff := derives_rowDifference s v hs hc hp
-  have hP := card_negProd (R := R) s v
-  have hL := card_linearRow (R := R) s v
-  constructor
-  · intro h
-    have base := Bounded.input h hL hldeg
-    have result := base.linear diff 1 1 (r := negProd s v) (by simp) hP
-    exact result.mono (by circuit_bound [pow_two]) (max_self _).le
-  · intro h
-    have base := Bounded.input h hP hpdeg
-    have result := base.linear diff 1 (-1) (r := linearRow s v) (by simp) hL
-    exact result.mono (by circuit_bound [pow_two]) (max_self _).le
+  exact ⟨fun h => (Bounded.input h (card_linearRow s v)
+      ((totalDegree_sumEqOnePoly_le s _).trans (Finset.card_pos.mpr hs))).linear diff 1 1
+      (by simp) (by circuit_bound [pow_two]) (max_self _).le,
+    fun h => (Bounded.input h (card_negProd s v)
+      (by circuit_bound [negProd, Finset.sum_const, smul_eq_mul])).linear diff 1 (-1)
+      (by simp) (by circuit_bound [pow_two]) (max_self _).le⟩
 
 /-- Derive the negative product from the linear row equation, using only the row's complementarity
 and pairwise collision inputs. Size counts supported monomials across all proof lines. -/

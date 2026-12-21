@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -97,21 +96,14 @@ private theorem exists_mul_card_le_mul_card_filter [DecidableEq σ] {A : Finset 
     {M : Finset (σ →₀ ℕ)} {b : ℕ} (hM : M.Nonempty)
     (h : ∀ m ∈ M, b ≤ #m.support ∧ m.support ⊆ A) (hb : b ≠ 0) :
     ∃ x ∈ A, b * #M ≤ #A * #{m ∈ M | x ∈ m.support} := by
-  have hA : A.Nonempty := by
-    obtain ⟨m, hm⟩ := hM
-    exact (card_pos.1 ((Nat.pos_of_ne_zero hb).trans_le (h m hm).1)).mono (h m hm).2
-  have hsum : #M * b ≤ ∑ x ∈ A, #{m ∈ M | x ∈ m.support} := by
-    calc #M * b = ∑ _m ∈ M, b := (sum_const_nat fun _ _ => rfl).symm
-      _ ≤ ∑ m ∈ M, #{x ∈ A | x ∈ m.support} :=
-        sum_le_sum fun m hm => by
-          rw [filter_mem_eq_inter, inter_eq_right.2 (h m hm).2]
-          exact (h m hm).1
-      _ = ∑ m ∈ M, ∑ x ∈ A, if x ∈ m.support then 1 else 0 := by simp_rw [card_filter]
-      _ = ∑ x ∈ A, ∑ m ∈ M, if x ∈ m.support then 1 else 0 := sum_comm
-      _ = ∑ x ∈ A, #{m ∈ M | x ∈ m.support} := by simp_rw [card_filter]
-  refine exists_le_of_sum_le hA ?_
-  rw [sum_const, smul_eq_mul, ← mul_sum, Nat.mul_comm b]
-  exact Nat.mul_le_mul_left _ hsum
+  obtain ⟨m₀, hm₀⟩ := hM
+  refine exists_le_of_sum_le
+    ((card_pos.1 ((Nat.pos_of_ne_zero hb).trans_le (h m₀ hm₀).1)).mono (h m₀ hm₀).2) ?_
+  simp only [sum_const, smul_eq_mul, ← mul_sum, card_filter, Nat.mul_comm b]
+  rw [sum_comm]
+  exact Nat.mul_le_mul_left _ <| smul_eq_mul (a := #M) (b := b) ▸
+    Finset.card_nsmul_le_sum M _ b fun m hm => by
+      simpa only [← card_filter, filter_mem_eq_inter, inter_eq_right.2 (h m hm).2] using (h m hm).1
 
 open scoped Classical in
 /-- The data of the induction pass to the restriction of a variable to a constant. -/
@@ -127,33 +119,22 @@ private theorem restrict_aeval_update [DecidableEq σ] {F ls : List (MvPolynomia
       ∀ p ∈ ls.map ρ, ∀ m ∈ p.support, b ≤ #m.support →
         m ∈ (M.filter fun n : σ →₀ ℕ => c ^ n x ≠ 0).image (Finsupp.erase x) := by
   intro ρ
-  have hg : ∀ v, (∃ w, Function.update (X : σ → MvPolynomial σ R) x (C c) v = X w) ∨
-      ∃ a, Function.update (X : σ → MvPolynomial σ R) x (C c) v = C a := fun v => by
-    rcases eq_or_ne v x with rfl | hv
-    · exact .inr ⟨c, Function.update_self ..⟩
-    · exact .inl ⟨v, Function.update_of_ne hv ..⟩
-  refine ⟨h.map_aeval hg, List.mem_map.2 ⟨1, h1, map_one ρ⟩, ?_, ?_, ?_, ?_⟩
-  · simp only [List.forall_mem_map]
-    intro p hp m hm
-    obtain ⟨n, hn, rfl, -⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hm
-    rw [Finsupp.support_erase]
-    exact erase_subset_erase x (hvars p hp n hn)
-  · intro y hy
-    obtain ⟨hyx, hyA⟩ := mem_erase.1 hy
-    refine List.mem_map.2 ⟨_, hbool y hyA, ?_⟩
-    simp [ρ, boolAxiom, Function.update_of_ne hyx]
-  · simp only [List.forall_mem_map]
-    refine fun f hf =>
-      (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun v => ?_) f).trans (hF f hf)
-    rcases hg v with ⟨w, hw⟩ | ⟨a, ha⟩
-    · exact hw ▸ totalDegree_X_le w
-    · simp [ha]
-  · simp only [List.forall_mem_map]
-    intro p hp m hm hb
-    obtain ⟨n, hn, rfl, hc⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hm
-    refine mem_image_of_mem _ (mem_filter.2 ⟨hM p hp n hn (hb.trans (card_le_card ?_)), hc⟩)
-    rw [Finsupp.support_erase]
-    exact erase_subset x _
+  refine ⟨h.map_aeval fun v =>
+      if hv : v = x then .inr ⟨c, by simp [hv]⟩ else .inl ⟨v, by simp [hv]⟩,
+    List.mem_map.2 ⟨1, h1, map_one ρ⟩,
+    List.forall_mem_map.2 fun p hp m hm =>
+      let ⟨n, hn, hmn, _⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hm
+      hmn ▸ (Finsupp.support_erase (a := x) (f := n)).symm ▸ erase_subset_erase x (hvars p hp n hn),
+    fun y hy => List.mem_map.2 ⟨_, hbool y (mem_erase.1 hy).2,
+      by simp [ρ, boolAxiom, Function.update_of_ne (mem_erase.1 hy).1]⟩,
+    List.forall_mem_map.2 fun f hf => (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
+      (fun v => if hv : v = x then by simp [hv] else by simpa [hv] using totalDegree_X_le v)
+      f).trans (hF f hf),
+    List.forall_mem_map.2 fun p hp m hm hb =>
+      let ⟨n, hn, hmn, hc⟩ := exists_mem_support_of_mem_support_aeval_update_X_C hm
+      hmn ▸ mem_image_of_mem _ (mem_filter.2 ⟨hM p hp n hn
+        (hb.trans (card_le_card (hmn ▸ (Finsupp.support_erase (a := x) (f := n)).symm ▸
+          erase_subset x _))), hc⟩)⟩
 
 /-- The induction behind the tradeoff, over the set `A` of variables of the refutation, with the
 number `N` of variables of the original system fixed. -/
@@ -166,53 +147,37 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
   classical
   induction A using Finset.strongInduction generalizing F ls M k with
   | H A ih =>
-    -- keep the large monomials in the variables of `A`
-    set L := {m ∈ M | b ≤ #m.support ∧ m.support ⊆ A} with hLdef
+    set L := {m ∈ M | b ≤ #m.support ∧ m.support ⊆ A}
     have hL : ∀ p ∈ ls, ∀ m ∈ p.support, b ≤ #m.support → m ∈ L := fun p hp m hm hb =>
       mem_filter.2 ⟨hM p hp m hm hb, hb, hvars p hp m hm⟩
     have hLlt : #L * (N - b) ^ k < N ^ k :=
-      lt_of_le_of_lt (Nat.mul_le_mul_right _ (card_filter_le _ _)) hlt
+      (Nat.mul_le_mul_right _ (card_filter_le _ _)).trans_lt hlt
     rcases L.eq_empty_or_nonempty with hempty | hne
-    · obtain ⟨ms, hms, h1ms, hd⟩ := h.exists_degree_le_of_card_support_lt (b := b) (d := d₀) h1
+    · exact RefutableInDegree.mono (h.exists_degree_le_of_card_support_lt (b := b) (d := d₀) h1
         (fun p hp m hm => not_le.1 fun hb => by simpa [hempty] using hL p hp m hm hb)
-        (fun p hp x hx => by
-          obtain ⟨m, hm, hxm⟩ := (mem_vars_iff_mem_support x).1 hx
-          exact hbool x (hvars p hp m hm hxm))
-        hF (by simp)
-      exact ⟨ms, hms, h1ms, hd.trans (Nat.le_add_right _ _)⟩
-    have hLA : ∀ m ∈ L, b ≤ #m.support ∧ m.support ⊆ A := fun m hm => (mem_filter.1 hm).2
+        (fun p hp x hx =>
+          let ⟨m, hm, hxm⟩ := (mem_vars_iff_mem_support x).1 hx
+          hbool x (hvars p hp m hm hxm)) hF (by simp)) (List.Subset.refl _) (Nat.le_add_right _ _)
     obtain ⟨hb, hk⟩ := Nat.ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hLlt
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
-    obtain ⟨x, hx, hcount⟩ := exists_mul_card_le_mul_card_filter hne hLA hb
-    -- both restrictions of `x` satisfy the hypotheses again, in the variables `A.erase x`
-    have step : ∀ (c : R) (j : ℕ),
-        #((L.filter fun m : σ →₀ ℕ => c ^ m x ≠ 0).image (Finsupp.erase x)) * (N - b) ^ j <
-          N ^ j →
-        RefutableInDegree (F.map (aeval (Function.update (X : σ → MvPolynomial σ R) x (C c))))
-          (max b d₀ + j) := fun c j hj => by
-      obtain ⟨hp, h1', hv, hbl, hdg, hcov⟩ :=
-        restrict_aeval_update x c h h1 hvars hbool hF hL
-      exact ih _ (erase_ssubset hx) ((card_le_card (erase_subset _ _)).trans hAN) hp h1' hv hbl
-        hdg hcov hj
-    have h₀ := step 0 k <| by
-      refine Nat.mul_pow_lt_pow_of_mul_le (s := #L) ?_ hLlt
-      have hsub : #((L.filter fun m : σ →₀ ℕ => (0 : R) ^ m x ≠ 0).image (Finsupp.erase x)) ≤
-          #{m ∈ L | x ∉ m.support} := by
-        refine card_image_le.trans (card_le_card (monotone_filter_right _ fun m _ hm => ?_))
-        exact fun hmem => hm (zero_pow (Finsupp.mem_support_iff.1 hmem))
-      refine (Nat.mul_le_mul_right N hsub).trans ?_
-      have hsplit := card_filter_add_card_filter_not (s := L) fun m => x ∈ m.support
-      have hshare := hcount.trans (Nat.mul_le_mul_right _ hAN)
-      rw [← hsplit, Nat.mul_add] at hshare
-      rw [← hsplit, Nat.sub_mul, Nat.mul_add, Nat.mul_comm #{m ∈ L | x ∉ m.support},
-        Nat.mul_add]
-      omega
-    have h₁ := step 1 (k + 1) <|
-      lt_of_le_of_lt (Nat.mul_le_mul_right _ (card_image_le.trans (card_filter_le _ _))) hLlt
-    rw [C_0] at h₀
-    rw [C_1] at h₁
+    obtain ⟨x, hx, hcount⟩ :=
+      exists_mul_card_le_mul_card_filter hne (fun _ hm => (mem_filter.1 hm).2) hb
+    let Lc (c : R) := (L.filter fun m : σ →₀ ℕ => c ^ m x ≠ 0).image (Finsupp.erase x)
+    have step c j (hj : #(Lc c) * (N - b) ^ j < N ^ j) :=
+      let ⟨hp, h1', hv, hbl, hdg, hcov⟩ := restrict_aeval_update x c h h1 hvars hbool hF hL
+      ih _ (erase_ssubset hx) ((card_le_card (erase_subset _ _)).trans hAN) hp h1' hv hbl hdg
+        hcov hj
     exact .of_aeval_update (hbool x hx)
-      (fun f hf => (hF f hf).trans (Nat.le_add_right_of_le (le_max_right b d₀))) h₀ h₁
+      (fun f hf => (hF f hf).trans (Nat.le_add_right_of_le (le_max_right b d₀)))
+      (C_0 (R := R) ▸ step 0 k (Nat.mul_pow_lt_pow_of_mul_le (s := #L) (Nat.sub_mul N b #L ▸
+        Nat.le_sub_of_add_le (by
+          have hsub : #(Lc 0) ≤ #{m ∈ L | x ∉ m.support} := card_image_le.trans <| card_le_card <|
+            monotone_filter_right _ fun _ _ hm hmem =>
+              hm (zero_pow (Finsupp.mem_support_iff.1 hmem))
+          nlinarith [card_filter_add_card_filter_not (s := L) fun m => x ∈ m.support,
+            hcount.trans (Nat.mul_le_mul_right _ hAN)])) hLlt))
+      (C_1 (R := R) ▸ step 1 (k + 1)
+        ((Nat.mul_le_mul_right _ (card_image_le.trans (card_filter_le _ _))).trans_lt hLlt))
 
 /-- **The size–degree tradeoff, finite form** (the induction in the proof of Theorem 5.2 of the
 ECCC preprint TR97-042 of [ImpagliazzoPudlakSgall1999]). Let `F` contain the Boolean axiom of each
@@ -237,27 +202,20 @@ theorem IsProof.refutableInDegree_add_sqrt_log_size [Fintype σ] {F ls : List (M
     (hF : ∀ f ∈ F, f.totalDegree ≤ d₀) :
     RefutableInDegree F (d₀ + 2 * ⌊√(Fintype.card σ * Real.log (size ls))⌋₊ + 2) := by
   classical
-  set t := ⌊√(Fintype.card σ * Real.log (size ls))⌋₊ with ht
-  set M := {m ∈ ls.toFinset.biUnion support | t + 1 ≤ #m.support} with hMdef
-  have hM : ∀ p ∈ ls, ∀ m ∈ p.support, t + 1 ≤ #m.support → m ∈ M := fun p hp m hm hb =>
-    mem_filter.2 ⟨mem_biUnion.2 ⟨p, List.mem_toFinset.2 hp, hm⟩, hb⟩
-  suffices ∃ k ≤ t + 1, #M * (Fintype.card σ - (t + 1)) ^ k < Fintype.card σ ^ k by
-    obtain ⟨k, hk, hlt⟩ := this
-    obtain ⟨ms, hms, h1ms, hd⟩ := h.refutableInDegree_of_card_mul_pow_lt h1 hbool hF hM hlt
-    exact ⟨ms, hms, h1ms, hd.trans (by omega)⟩
-  rcases M.eq_empty_or_nonempty with hempty | hne
-  · exact ⟨0, Nat.zero_le _, by simp [hempty]⟩
-  have hMS : #M ≤ size ls := (card_filter_le _ _).trans
-    (card_biUnion_le.trans (sum_support_card_le_size _ fun p hp => List.mem_toFinset.1 hp))
-  have hbN : t + 1 ≤ Fintype.card σ := by
-    obtain ⟨m, hm⟩ := hne
-    exact (mem_filter.1 hm).2.trans (card_le_univ _)
-  refine ⟨t + 1, le_rfl, lt_of_le_of_lt (Nat.mul_le_mul_right _ hMS)
-    (Nat.mul_sub_pow_lt_pow_of_mul_log_lt hbN ?_)⟩
-  have := (Real.sqrt_lt' (by positivity)).1
-    (Nat.lt_floor_add_one √(Fintype.card σ * Real.log (size ls)))
-  rw [← ht, sq] at this
-  exact_mod_cast this
+  set t := ⌊√(Fintype.card σ * Real.log (size ls))⌋₊
+  set M := {m ∈ ls.toFinset.biUnion support | t + 1 ≤ #m.support}
+  refine (h.refutableInDegree_of_card_mul_pow_lt (M := M) (b := t + 1)
+    (k := if M = ∅ then 0 else t + 1) h1 hbool hF
+    (fun p hp m hm hb => mem_filter.2 ⟨mem_biUnion.2 ⟨p, List.mem_toFinset.2 hp, hm⟩, hb⟩)
+    ?_).mono (List.Subset.refl _) (by split_ifs <;> omega)
+  split_ifs with hM
+  · simp [hM]
+  obtain ⟨m, hm⟩ := Finset.nonempty_of_ne_empty hM
+  refine (Nat.mul_le_mul_right _ <| (card_filter_le _ _).trans <| card_biUnion_le.trans <|
+    sum_support_card_le_size _ fun _ hp => List.mem_toFinset.1 hp).trans_lt
+    (Nat.mul_sub_pow_lt_pow_of_mul_log_lt ((mem_filter.1 hm).2.trans (card_le_univ _)) <| by
+      exact_mod_cast (sq ((t : ℝ) + 1) ▸ (Real.sqrt_lt' (by positivity)).1
+        (Nat.lt_floor_add_one √(Fintype.card σ * Real.log (size ls)))))
 
 /-- **Size lower bounds from degree lower bounds** (Corollary 5.3 of the ECCC preprint TR97-042 of
 [ImpagliazzoPudlakSgall1999], with explicit constants). Let `F` contain the Boolean axiom of each
@@ -269,26 +227,19 @@ theorem IsProof.exp_sq_div_le_size [Fintype σ] {F ls : List (MvPolynomial σ R)
     (hF : ∀ f ∈ F, f.totalDegree ≤ d₀) (hD : ∀ e, RefutableInDegree F e → D ≤ e)
     (hgap : d₀ + 2 ≤ D) :
     Real.exp (((D : ℝ) - d₀ - 2) ^ 2 / (4 * Fintype.card σ)) ≤ size ls := by
-  have hS : 0 < size ls := by
-    refine Nat.pos_of_ne_zero fun h0 => ?_
-    have hdeg : degree ls ≤ 0 := degree_le_iff.2 fun p hp => by
-      have := sum_support_card_le_size (ls := ls) {p} (by simpa using hp)
-      rw [sum_singleton, h0, Nat.le_zero, card_eq_zero, support_eq_empty] at this
-      simp [this]
-    have := hD 0 ⟨ls, h, h1, hdeg⟩
-    omega
+  have hS : 0 < size ls := Nat.pos_of_ne_zero fun h0 => absurd
+    (hD 0 ⟨ls, h, h1, degree_le_iff.2 fun p hp =>
+      (support_eq_empty.1 (card_eq_zero.1
+        (List.sum_eq_zero_iff.1 h0 _ (List.mem_map.2 ⟨p, hp, rfl⟩)))).symm ▸ totalDegree_zero.le⟩)
+    (by omega)
   have hup := hD _ (h.refutableInDegree_add_sqrt_log_size h1 hbool hF)
-  have hlog : 0 ≤ Real.log (size ls) := Real.log_natCast_nonneg _
-  set t := ⌊√(Fintype.card σ * Real.log (size ls))⌋₊
-  have ht : (t : ℝ) ≤ √(Fintype.card σ * Real.log (size ls)) := Nat.floor_le (Real.sqrt_nonneg _)
-  have hupper : (D : ℝ) - d₀ - 2 ≤ 2 * √(Fintype.card σ * Real.log (size ls)) := by cast_linarith
-  have hlower : (0 : ℝ) ≤ D - d₀ - 2 := by cast_linarith
-  have hsq := pow_le_pow_left₀ hlower hupper 2
-  rw [mul_pow, Real.sq_sqrt (mul_nonneg (Nat.cast_nonneg _) hlog), ← mul_assoc,
-    mul_comm _ (Real.log _)] at hsq
+  have hlog := Real.log_natCast_nonneg (size ls)
+  have ht := Nat.floor_le (Real.sqrt_nonneg (Fintype.card σ * Real.log (size ls)))
   refine (Real.exp_le_exp.2 (div_le_of_le_mul₀ (by positivity) hlog ?_)).trans_eq
     (Real.exp_log (Nat.cast_pos.2 hS))
-  linarith
+  nlinarith [Real.sq_sqrt (by positivity : (0 : ℝ) ≤ Fintype.card σ * Real.log (size ls)),
+    show (0 : ℝ) ≤ D - d₀ - 2 by cast_linarith,
+    show (D : ℝ) - d₀ - 2 ≤ 2 * √(Fintype.card σ * Real.log (size ls)) by cast_linarith]
 
 /-- **The size–degree tradeoff, asymptotically** (Corollary 5.3 of the ECCC preprint TR97-042 of
 [ImpagliazzoPudlakSgall1999]). Consider a family of systems containing the Boolean axioms of their
@@ -303,16 +254,13 @@ theorem isBigO_sq_sub_div_card_log_size {ι : Type*} {l : Filter ι} {σ R : ι 
     (hgap : Tendsto (fun i => D i - d₀ i) l atTop) :
     (fun i => ((D i : ℝ) - d₀ i) ^ 2 / Fintype.card (σ i)) =O[l]
       fun i => Real.log (size (ls i)) := by
-  refine IsBigO.of_bound 16 ?_
-  filter_upwards [hgap.eventually_ge_atTop 4] with i hi
+  refine IsBigO.of_bound 16 <| (hgap.eventually_ge_atTop 4).mono fun i hi => ?_
   have hlow := (h i).exp_sq_div_le_size (h1 i) (hbool i) (hF i) (hD i) (by omega)
   rw [← Real.le_log_iff_exp_le ((Real.exp_pos _).trans_le hlow)] at hlow
   rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (Real.log_natCast_nonneg _)]
-  have hsq : ((D i : ℝ) - d₀ i) ^ 2 ≤ 4 * ((D i : ℝ) - d₀ i - 2) ^ 2 := by
-    cast_nlinarith [show d₀ i + 4 ≤ D i by omega]
-  calc _ ≤ 4 * ((D i : ℝ) - d₀ i - 2) ^ 2 / Fintype.card (σ i) :=
-        div_le_div_of_nonneg_right hsq (Nat.cast_nonneg _)
-    _ = 16 * (((D i : ℝ) - d₀ i - 2) ^ 2 / (4 * Fintype.card (σ i))) := by ring
-    _ ≤ 16 * Real.log (size (ls i)) := mul_le_mul_of_nonneg_left hlow (by norm_num)
+  exact (div_le_div_of_nonneg_right (by cast_nlinarith [show d₀ i + 4 ≤ D i by omega] :
+    ((D i : ℝ) - d₀ i) ^ 2 ≤ 4 * ((D i : ℝ) - d₀ i - 2) ^ 2) (Nat.cast_nonneg _)).trans
+    (by linarith [show 4 * ((D i : ℝ) - d₀ i - 2) ^ 2 / Fintype.card (σ i) =
+      16 * (((D i : ℝ) - d₀ i - 2) ^ 2 / (4 * Fintype.card (σ i))) by ring])
 
 end Cslib.Logic.PL.PC

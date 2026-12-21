@@ -13,12 +13,8 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Foundations.Data.Finsupp.OddSupport
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.RingTheory.MvPolynomial.Basic
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Polynomial calculus degree lower bound for Tseitin formulas
@@ -107,9 +103,6 @@ private theorem boolSign_xor (a b : Bool) :
     (boolSign (a ^^ b) : K) = boolSign a * boolSign b := by
   cases a <;> cases b <;> simp [boolSign]
 
-private theorem boolSign_mul_self (b : Bool) : (boolSign b : K) * boolSign b = 1 := by
-  cases b <;> simp [boolSign]
-
 /-- The product of the signs of the bits of `y` in `B` is the sign of their parity. -/
 private theorem prod_boolSign (B : Finset E) (y : E → Bool) :
     ∏ i ∈ B, (boolSign (y i) : K) = boolSign (parityOn B y) := by
@@ -139,38 +132,35 @@ private theorem cutSign_of_not {D : Finset E} (h : ¬ ∃ U, IsSmallCut ends D U
     (cutSign ends χ D : K) = 0 := by
   simp only [cutSign, h, dite_false]
 
-private theorem exists_of_cutSign_ne_zero {D : Finset E} (h : (cutSign ends χ D : K) ≠ 0) :
-    ∃ U, IsSmallCut ends D U :=
-  Classical.byContradiction fun h' => h (cutSign_of_not h')
-
 /-- The symmetric difference of two sets of fewer than a third of the vertices has at most two
 thirds of the vertices. -/
 private theorem three_mul_card_symmDiff_le {U₁ U₂ : Finset V} (h₁ : 3 * #U₁ < Fintype.card V)
     (h₂ : 3 * #U₂ < Fintype.card V) : 3 * #(U₁ ∆ U₂) ≤ 2 * Fintype.card V := by
-  have := card_symmDiff_le U₁ U₂
-  omega
+  linarith [card_symmDiff_le U₁ U₂]
 
 /-- On a connected multigraph, two sets of fewer than a third of the vertices with the same edge
 cut are equal. -/
 private theorem eq_of_isSmallCut (hG : (Multigraph.toSimpleGraph ends).Connected) {D : Finset E}
     {U₁ U₂ : Finset V} (h₁ : IsSmallCut ends D U₁) (h₂ : IsSmallCut ends D U₂) : U₁ = U₂ := by
   classical
-  have hU : Multigraph.edgeCut ends (U₁ ∆ U₂) = ∅ := by
-    rw [Multigraph.edgeCut_symmDiff, h₁.2, h₂.2, symmDiff_self, bot_eq_empty]
-  rcases Multigraph.eq_empty_or_eq_univ_of_edgeCut_eq_empty hG hU with h | h
-  · exact symmDiff_eq_empty.1 h
-  · have := three_mul_card_symmDiff_le h₁.1 h₂.1
-    rw [h, card_univ] at this
-    exact absurd h₁.1 (by omega)
+  exact (Multigraph.eq_empty_or_eq_univ_of_edgeCut_eq_empty hG (S := U₁ ∆ U₂)
+    (by rw [Multigraph.edgeCut_symmDiff, h₁.2, h₂.2, symmDiff_self, bot_eq_empty])).elim
+    symmDiff_eq_empty.1 fun h => by
+      linarith [three_mul_card_symmDiff_le h₁.1 h₂.1, h ▸ card_univ (α := V), h₁.1]
 
 private theorem cutSign_of_isSmallCut (hG : (Multigraph.toSimpleGraph ends).Connected)
     {D : Finset E} {U : Finset V} (hU : IsSmallCut ends D U) :
     (cutSign ends χ D : K) = boolSign (parityOn U χ) := by
-  have h : ∃ U, IsSmallCut ends D U := ⟨U, hU⟩
-  simp only [cutSign, h, dite_true]
-  rw [eq_of_isSmallCut hG h.choose_spec hU]
+  simp only [cutSign, show ∃ U, IsSmallCut ends D U from ⟨U, hU⟩, ↓reduceDIte]
+  rw [eq_of_isSmallCut hG (Exists.choose_spec _) hU]
 
 variable [DecidableEq E]
+
+private theorem card_symmDiff_lt_of_le {A B : Finset E} {a b d : ℕ}
+    (hA : #A ≤ a) (hB : #B ≤ b) (hab : a + b ≤ 2 * d)
+    (hd : ((2 * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends) :
+    (#(A ∆ B) : ℕ∞) < Multigraph.minBalancedCut ends :=
+  (Nat.cast_le.2 ((card_symmDiff_le A B).trans (by omega))).trans_lt hd
 
 /-- **Signs of small cuts are multiplicative.** If `D₂` is a small cut and fewer than `e(G)` edges
 lie in `D₁` and in `D₁ ∆ D₂`, the sign of `D₁ ∆ D₂` is the product of the signs. Both sides vanish
@@ -181,22 +171,17 @@ private theorem cutSign_symmDiff (hG : (Multigraph.toSimpleGraph ends).Connected
     (hD : (#(D₁ ∆ D₂) : ℕ∞) < Multigraph.minBalancedCut ends) :
     (cutSign ends χ (D₁ ∆ D₂) : K) = cutSign ends χ D₁ * cutSign ends χ D₂ := by
   have : Nonempty V := hG.nonempty
-  rw [cutSign_of_isSmallCut hG h₂]
-  by_cases h₁ : ∃ U₁, IsSmallCut ends D₁ U₁
-  · obtain ⟨U₁, h₁⟩ := h₁
-    have hcut : Multigraph.edgeCut ends (U₁ ∆ U₂) = D₁ ∆ D₂ := by
-      rw [Multigraph.edgeCut_symmDiff, h₁.2, h₂.2]
-    have hsmall : 3 * #(U₁ ∆ U₂) < Fintype.card V :=
-      Multigraph.three_mul_card_lt_of_card_edgeCut_lt (hcut ▸ hD)
-        (three_mul_card_symmDiff_le h₁.1 h₂.1)
-    rw [cutSign_of_isSmallCut hG ⟨hsmall, hcut⟩, cutSign_of_isSmallCut hG h₁, parityOn_symmDiff,
-      boolSign_xor]
-  · rw [cutSign_of_not h₁, zero_mul]
-    refine cutSign_of_not fun ⟨U, hU⟩ => ?_
-    have hcut : Multigraph.edgeCut ends (U ∆ U₂) = D₁ := by
-      rw [Multigraph.edgeCut_symmDiff, hU.2, h₂.2, symmDiff_symmDiff_cancel_right]
-    exact h₁ ⟨U ∆ U₂, Multigraph.three_mul_card_lt_of_card_edgeCut_lt (ends := ends)
-      (hcut ▸ hD₁) (three_mul_card_symmDiff_le hU.1 h₂.1), hcut⟩
+  have step {A : Finset E} {U : Finset V} (hU : IsSmallCut ends A U)
+      (hA : (#(A ∆ D₂) : ℕ∞) < Multigraph.minBalancedCut ends) :
+      IsSmallCut ends (A ∆ D₂) (U ∆ U₂) :=
+    ⟨Multigraph.three_mul_card_lt_of_card_edgeCut_lt (ends := ends) (S := U ∆ U₂)
+      (by rwa [Multigraph.edgeCut_symmDiff, hU.2, h₂.2]) (three_mul_card_symmDiff_le hU.1 h₂.1),
+      by rw [Multigraph.edgeCut_symmDiff, hU.2, h₂.2]⟩
+  rcases em (∃ U₁, IsSmallCut ends D₁ U₁) with ⟨U₁, h₁⟩ | h₁
+  · rw [cutSign_of_isSmallCut hG h₂, cutSign_of_isSmallCut hG (step h₁ hD),
+      cutSign_of_isSmallCut hG h₁, parityOn_symmDiff, boolSign_xor]
+  · rw [cutSign_of_not h₁, zero_mul, cutSign_of_not fun ⟨U, hU⟩ => h₁ ⟨U ∆ U₂,
+      symmDiff_symmDiff_cancel_right D₂ D₁ ▸ step hU (by rwa [symmDiff_symmDiff_cancel_right])⟩]
 
 end Cut
 
@@ -209,14 +194,9 @@ private noncomputable def toSign : MvPolynomial E K →ₐ[K] MvPolynomial E K :
 private theorem toSign_X (i : E) : (toSign (X i) : MvPolynomial E K) = C 2⁻¹ * (1 - X i) :=
   aeval_X _ i
 
-private theorem totalDegree_toSign_le (p : MvPolynomial E K) :
-    (toSign p).totalDegree ≤ p.totalDegree := by
-  total_degree [toSign]
-
 private theorem C_inv_two_mul_two (h2 : (2 : K) ≠ 0) :
     (C 2⁻¹ : MvPolynomial E K) * 2 = 1 := by
-  rw [show (2 : MvPolynomial E K) = C 2 from (map_ofNat C 2).symm, ← C_mul, inv_mul_cancel₀ h2,
-    C_1]
+  rw [← map_ofNat C 2, ← C_mul, inv_mul_cancel₀ h2, C_1]
 
 /-! ### The sign functionals -/
 
@@ -231,37 +211,23 @@ private noncomputable def signFunctional (ends : E → Sym2 V) (χ : V → Bool)
     MvPolynomial E K →ₗ[K] K :=
   (basisMonomials E K).constr K fun m => cutSign ends χ (oddSupport m ∆ T)
 
+private theorem signFunctional_C_mul (T : Finset E) (c : K) (p : MvPolynomial E K) :
+    signFunctional ends χ T (C c * p) = c * signFunctional ends χ T p := by
+  rw [← smul_eq_C_mul, map_smul, smul_eq_mul]
+
 private theorem signFunctional_monomial (T : Finset E) (m : E →₀ ℕ) (c : K) :
     signFunctional ends χ T (monomial m c) = c * cutSign ends χ (oddSupport m ∆ T) := by
-  have h : monomial m c = c • basisMonomials E K m := by
-    rw [coe_basisMonomials, smul_monomial, smul_eq_mul, mul_one]
-  rw [h, map_smul, signFunctional, Module.Basis.constr_basis, smul_eq_mul]
+  rw [show monomial m c = c • basisMonomials E K m by simp [coe_basisMonomials, smul_monomial],
+    map_smul, signFunctional, Module.Basis.constr_basis, smul_eq_mul]
 
 /-- Multiplying by a variable shifts the sign functional. -/
 private theorem signFunctional_X_mul (T : Finset E) (e : E) (q : MvPolynomial E K) :
     signFunctional ends χ T (X e * q) = signFunctional ends χ (T ∆ {e}) q := by
-  induction q using MvPolynomial.induction_on' with
-  | monomial m c =>
+  rw [q.as_sum, mul_sum, map_sum, map_sum]
+  exact sum_congr rfl fun m _ => by
     rw [X, monomial_mul_monomial, one_mul, signFunctional_monomial, signFunctional_monomial,
-      oddSupport_add, oddSupport_single_one, symmDiff_comm {e} (oddSupport m),
-      symmDiff_assoc, symmDiff_comm {e} T]
-  | add p q hp hq => rw [mul_add, map_add, map_add, hp, hq]
-
-private theorem signFunctional_one (T : Finset E) :
-    signFunctional ends χ T (1 : MvPolynomial E K) = cutSign ends χ T := by
-  rw [← C_1, C_apply, signFunctional_monomial, one_mul, oddSupport_zero, ← bot_eq_empty,
-    bot_symmDiff]
-
-/-- The sign functional at `T` sends a multilinear monomial `∏_{i ∈ t} X i` to the sign of
-`t ∆ T`. -/
-private theorem signFunctional_prod_X (T t : Finset E) :
-    signFunctional ends χ T (∏ i ∈ t, X i : MvPolynomial E K) = cutSign ends χ (t ∆ T) := by
-  induction t using Finset.induction_on generalizing T with
-  | empty => rw [prod_empty, signFunctional_one, ← bot_eq_empty, bot_symmDiff]
-  | insert i t hi ih =>
-    rw [prod_insert hi, signFunctional_X_mul, ih, insert_eq,
-      ← symmDiff_eq_union (disjoint_singleton_left.2 hi), symmDiff_comm T {i}, symmDiff_left_comm,
-      ← symmDiff_assoc]
+      oddSupport_add, oddSupport_single_one, symmDiff_comm {e} (oddSupport m), symmDiff_assoc,
+      symmDiff_comm {e} T]
 
 /-- **Re-basing.** Let every monomial of `q` have at most `k` variables of odd degree, where
 `k + 1 ≤ d` and `2 d < e(G)`. If the sign functionals at all sets of at most `d` edges vanish on
@@ -271,46 +237,27 @@ private theorem signFunctional_eq_zero (hG : (Multigraph.toSimpleGraph ends).Con
     {q : MvPolynomial E K} (hq : ∀ m ∈ q.support, #(oddSupport m) ≤ k)
     (h0 : ∀ A : Finset E, #A ≤ d → signFunctional ends χ A q = 0) {T : Finset E}
     (hT : #T ≤ d + 1) : signFunctional ends χ T q = 0 := by
-  by_cases hex : ∃ m₀ ∈ q.support, (cutSign ends χ (oddSupport m₀ ∆ T) : K) ≠ 0
-  · obtain ⟨m₀, hm₀, hne⟩ := hex
-    obtain ⟨U₀, hU₀⟩ := exists_of_cutSign_ne_zero hne
-    have key (m : E →₀ ℕ) (hm : m ∈ q.support) : (cutSign ends χ (oddSupport m ∆ T) : K) =
-        cutSign ends χ (oddSupport m ∆ oddSupport m₀) * cutSign ends χ (oddSupport m₀ ∆ T) := by
-      have h₁ := (card_symmDiff_le (oddSupport m) (oddSupport m₀)).trans
-        (add_le_add (hq m hm) (hq m₀ hm₀))
-      have h₂ := (card_symmDiff_le (oddSupport m) T).trans (add_le_add (hq m hm) hT)
-      have hsplit : oddSupport m ∆ T = oddSupport m ∆ oddSupport m₀ ∆ (oddSupport m₀ ∆ T) := by
-        rw [symmDiff_assoc, symmDiff_symmDiff_cancel_left]
-      rw [hsplit]
-      exact cutSign_symmDiff hG hU₀ ((Nat.cast_le.2 (by omega)).trans_lt hd)
-        (by rw [← hsplit]; exact (Nat.cast_le.2 (by omega)).trans_lt hd)
-    have hsum : signFunctional ends χ T q =
-        signFunctional ends χ (oddSupport m₀) q * cutSign ends χ (oddSupport m₀ ∆ T) := by
-      rw [q.as_sum, map_sum, map_sum, sum_mul]
-      refine sum_congr rfl fun m hm => ?_
-      rw [signFunctional_monomial, signFunctional_monomial, key m hm, mul_assoc]
-    rw [hsum, h0 _ ((hq m₀ hm₀).trans (by omega)), zero_mul]
-  · push Not at hex
-    rw [q.as_sum, map_sum]
-    exact sum_eq_zero fun m hm => by rw [signFunctional_monomial, hex m hm, mul_zero]
-
-private theorem signFunctional_toSign_X_mul (T : Finset E) (e : E) (p : MvPolynomial E K) :
-    signFunctional ends χ T (toSign (X e * p)) =
-      2⁻¹ * (signFunctional ends χ T (toSign p) -
-        signFunctional ends χ (T ∆ {e}) (toSign p)) := by
-  rw [map_mul, toSign_X, mul_assoc, sub_mul, one_mul, ← smul_eq_C_mul, map_smul, map_sub,
-    signFunctional_X_mul, smul_eq_mul]
+  rcases em (∃ m₀ ∈ q.support, ∃ U₀, IsSmallCut ends (oddSupport m₀ ∆ T) U₀) with
+    ⟨m₀, hm₀, U₀, hU₀⟩ | hex
+  · rw [← zero_mul (cutSign ends χ (oddSupport m₀ ∆ T) : K),
+      ← h0 _ ((hq m₀ hm₀).trans (by omega)), q.as_sum, map_sum, map_sum, sum_mul]
+    exact sum_congr rfl fun m hm => by
+      rw [signFunctional_monomial, signFunctional_monomial, mul_assoc,
+        ← cutSign_symmDiff hG hU₀ (card_symmDiff_lt_of_le (hq m hm) (hq m₀ hm₀) (by omega) hd)
+          (by simpa only [symmDiff_assoc, symmDiff_symmDiff_cancel_left] using
+            card_symmDiff_lt_of_le (hq m hm) hT (by omega) hd),
+        symmDiff_assoc, symmDiff_symmDiff_cancel_left]
+  · exact (q.as_sum ▸ map_sum (signFunctional ends χ T) _ _).trans <| sum_eq_zero fun m hm => by
+      rw [signFunctional_monomial, cutSign_of_not fun h => hex ⟨m, hm, h⟩, mul_zero]
 
 /-- The sign functionals vanish on the Boolean axioms after the change of variables. -/
 private theorem signFunctional_toSign_boolAxiom (h2 : (2 : K) ≠ 0) (T : Finset E) (e : E) :
     signFunctional ends χ T (toSign (boolAxiom e : MvPolynomial E K)) = 0 := by
-  have hC := C_inv_two_mul_two (E := E) h2
-  have h : (toSign (boolAxiom e : MvPolynomial E K)) =
-      C (2⁻¹ * 2⁻¹) * (X e * (X e * 1) - 1) := by
+  rw [show toSign (boolAxiom e : MvPolynomial E K) = C (2⁻¹ * 2⁻¹) * (X e * (X e * 1) - 1) by
     rw [boolAxiom, map_sub, map_pow, toSign_X, C_mul]
-    linear_combination (1 - X e) * C 2⁻¹ * hC
-  rw [h, ← smul_eq_C_mul, map_smul, map_sub, signFunctional_X_mul, signFunctional_X_mul,
-    symmDiff_symmDiff_cancel_right, sub_self, smul_zero]
+    linear_combination (1 - X e) * C 2⁻¹ * C_inv_two_mul_two (E := E) h2,
+    signFunctional_C_mul, map_sub, signFunctional_X_mul, signFunctional_X_mul,
+    symmDiff_symmDiff_cancel_right, sub_self, mul_zero]
 
 /-- The sign functionals at sets of at most `d` edges vanish on the clauses of the parity
 constraint at a vertex `v` after the change of variables, when `v` has at most `d` edges and
@@ -322,59 +269,39 @@ private theorem signFunctional_toSign_exclude (h2 : (2 : K) ≠ 0)
     (hBv : Multigraph.incidence ends v = B) {y : E → Bool} (hy : parityOn B y ≠ χ v)
     (hB : #B ≤ d) {T : Finset E} (hT : #T ≤ d) :
     signFunctional ends χ T (toSign ((Clause.exclude B y).toBoolPoly K)) = 0 := by
-  have hC := C_inv_two_mul_two (E := E) h2
-  have hlit (i : E) : toSign (if y i then X i else 1 - X i : MvPolynomial E K) =
-      C 2⁻¹ * (1 + C (boolSign (y i)) * X i) := by
-    cases y i
-    · simp only [Bool.false_eq_true, ite_false, map_sub, map_one, toSign_X, boolSign,
-        Bool.cond_false]
-      linear_combination -hC
-    · simp only [ite_true, toSign_X, boolSign, Bool.cond_true, map_neg, map_one]
-      ring
-  have hpoly : toSign ((Clause.exclude B y).toBoolPoly K) =
-      C (2⁻¹ ^ #B) * ∑ t ∈ B.powerset, ∏ i ∈ t, C (boolSign (y i)) * X i := by
-    rw [Clause.toBoolPoly_exclude, map_prod, prod_congr rfl fun i _ => hlit i, prod_mul_distrib,
-      prod_const, prod_one_add, C_pow]
-  -- the terms of the expansion
-  have hterm (t : Finset E) : signFunctional ends χ T (∏ i ∈ t, C (boolSign (y i)) * X i) =
-      (∏ i ∈ t, (boolSign (y i) : K)) * cutSign ends χ (t ∆ T) := by
-    rw [prod_mul_distrib, ← map_prod, ← smul_eq_C_mul, map_smul, signFunctional_prod_X,
-      smul_eq_mul]
-  rw [hpoly, ← smul_eq_C_mul, map_smul, map_sum, sum_congr rfl fun t _ => hterm t, smul_eq_mul]
+  rw [Clause.toBoolPoly_exclude, map_prod, prod_congr rfl fun i _ => show
+      toSign (if y i then X i else 1 - X i : MvPolynomial E K) =
+        C 2⁻¹ * (1 + C (boolSign (y i)) * X i) by
+      cases y i <;> simp only [Bool.false_eq_true, ite_false, ite_true, map_add, map_neg, map_one,
+        toSign_X, boolSign, Bool.cond_false, Bool.cond_true, neg_one_mul, sub_eq_add_neg]
+      linear_combination -C_inv_two_mul_two (E := E) h2,
+    prod_mul_distrib, prod_const, prod_one_add, ← C_pow, signFunctional_C_mul, map_sum,
+    sum_congr rfl fun t _ => by
+      rw [prod_mul_distrib, ← map_prod, signFunctional_C_mul, show (∏ i ∈ t,
+        (X i : MvPolynomial E K)) = monomial _ 1 from (monomial_sum_one t _).symm,
+        signFunctional_monomial, one_mul, oddSupport_sum_single, prod_boolSign]]
   refine mul_eq_zero_of_right _ ?_
-  -- the vertex `v` has a small cut
   have : Nonempty V := hG.nonempty
   have hcutv : Multigraph.edgeCut ends {v} = B := by rw [Multigraph.edgeCut_singleton, hBv]
   have hv : IsSmallCut ends B {v} := ⟨Multigraph.three_mul_card_lt_of_card_edgeCut_lt
-    (ends := ends) (by rw [hcutv]; exact (Nat.cast_le.2 (by omega)).trans_lt hd)
-    (by rw [card_singleton]; omega), hcutv⟩
-  -- pairing `t` with `B \ t` flips the sign of the term
-  have hflip (t : Finset E) (ht : t ∈ B.powerset) :
-      (∏ i ∈ B \ t, (boolSign (y i) : K)) * cutSign ends χ ((B \ t) ∆ T) =
-        -((∏ i ∈ t, (boolSign (y i) : K)) * cutSign ends χ (t ∆ T)) := by
-    rw [mem_powerset] at ht
-    have hprod : ∏ i ∈ B \ t, (boolSign (y i) : K) =
-        (∏ i ∈ B, (boolSign (y i) : K)) * ∏ i ∈ t, (boolSign (y i) : K) := by
-      rw [← prod_sdiff ht, mul_assoc, prod_boolSign, prod_boolSign, boolSign_mul_self, mul_one]
-    have hcut : (B \ t) ∆ T = (t ∆ T) ∆ B := by
-      rw [← symmDiff_of_le ht, symmDiff_right_comm]
-    have h₁ := (card_symmDiff_le t T).trans (add_le_add (card_le_card ht) hT)
-    have h₂ := (card_symmDiff_le (B \ t) T).trans (add_le_add (card_le_card sdiff_subset) hT)
-    have hsign : (cutSign ends χ ((B \ t) ∆ T) : K) =
-        cutSign ends χ (t ∆ T) * boolSign (χ v) := by
-      rw [hcut, cutSign_symmDiff hG hv ((Nat.cast_le.2 (by omega)).trans_lt hd)
-        (by rw [← hcut]; exact (Nat.cast_le.2 (by omega)).trans_lt hd),
-        cutSign_of_isSmallCut hG hv, parityOn_singleton]
-    have hpar : (∏ i ∈ B, (boolSign (y i) : K)) * boolSign (χ v) = -1 := by
-      rw [prod_boolSign, ← boolSign_xor, Bool.xor_iff_ne.2 hy]; rfl
-    rw [hprod, hsign]
-    linear_combination (∏ i ∈ t, (boolSign (y i) : K)) * cutSign ends χ (t ∆ T) * hpar
-  refine sum_involution (fun t _ => B \ t) (fun t ht => by rw [hflip t ht, add_neg_cancel]) ?_
-    (fun _ _ => mem_powerset.2 Finset.sdiff_subset)
-    (fun t ht => Finset.sdiff_sdiff_eq_self (mem_powerset.1 ht))
-  intro t ht hn he
-  have hzero := eq_neg_iff_add_eq_zero.1 (he ▸ hflip t ht)
-  exact hn ((mul_eq_zero.1 ((two_mul _).trans hzero)).resolve_left h2)
+    (hcutv ▸ (Nat.cast_le.2 (by omega : #B ≤ 2 * d)).trans_lt hd)
+    (card_singleton v ▸ by omega), hcutv⟩
+  have hflip {t} (ht : t ⊆ B) :
+      boolSign (parityOn (B \ t) y) * (cutSign ends χ ((B \ t) ∆ T) : K) =
+        -(boolSign (parityOn t y) * cutSign ends χ (t ∆ T)) := by
+    rw [← symmDiff_of_le ht, parityOn_symmDiff, boolSign_xor, symmDiff_right_comm,
+      cutSign_symmDiff hG hv (card_symmDiff_lt_of_le (card_le_card ht) hT (by omega) hd)
+        ((symmDiff_right_comm t B T).symm ▸ symmDiff_of_le ht ▸
+          card_symmDiff_lt_of_le (card_le_card sdiff_subset) hT (by omega) hd),
+      cutSign_of_isSmallCut hG hv, parityOn_singleton, mul_assoc,
+      mul_left_comm (boolSign (parityOn B y)), ← boolSign_xor, Bool.xor_iff_ne.2 hy]
+    simp [boolSign]
+  refine sum_involution (fun t _ => B \ t)
+    (fun t ht => by rw [hflip (mem_powerset.1 ht), add_neg_cancel])
+    (fun t ht hn he => hn ((mul_eq_zero.1 ((two_mul _).trans
+      (eq_neg_iff_add_eq_zero.1 (by simpa [he] using hflip (mem_powerset.1 ht))))).resolve_left h2))
+    (fun _ _ => mem_powerset.2 sdiff_subset)
+    fun t ht => Finset.sdiff_sdiff_eq_self (mem_powerset.1 ht)
 
 /-- The polynomials on which, after the change of variables, the sign functionals at all sets of at
 most `d` edges vanish. -/
@@ -404,36 +331,26 @@ theorem minBalancedCut_le_two_mul_of_pc_refutableInDegree (h2 : (2 : K) ≠ 0)
   by_contra! hd
   have hd' : ((2 * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends := by simpa using hd
   obtain ⟨ls, hls, h1, hdeg⟩ := h
-  have hF : ∀ f ∈ (CNF.tseitinFormula ends χ).toBoolPolys K ++ boolAxioms E K,
-      f.totalDegree ≤ d → f ∈ invariant K ends χ d := by
-    intro f hf hfd T hT
+  have h0 := hls.mem_of_degree_le hdeg (invariant K ends χ d) (fun f hf hfd T hT => by
     rcases List.mem_append.1 hf with hf | hf
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hf
-      obtain ⟨v, hv⟩ := CNF.mem_tseitinFormula.1 hc
-      obtain ⟨A, hA, rfl⟩ := List.mem_map.1 hv
-      rw [Clause.totalDegree_toBoolPoly_exclude] at hfd
+    · obtain ⟨_, hc, rfl⟩ := List.mem_map.1 hf
+      obtain ⟨_, hv⟩ := CNF.mem_tseitinFormula.1 hc
+      obtain ⟨_, hA, rfl⟩ := List.mem_map.1 hv
       exact signFunctional_toSign_exclude h2 hG hV hd' rfl (mem_filter.1 (mem_toList.1 hA)).2
-        hfd hT
-    · obtain ⟨e, rfl⟩ := mem_boolAxioms.1 hf
-      exact signFunctional_toSign_boolAxiom h2 T e
-  have hX : ∀ e, ∀ p ∈ invariant K ends χ d, (X e * p).totalDegree ≤ d →
-      X e * p ∈ invariant K ends χ d := by
-    intro e p hp hpd T hT
-    by_cases hp0 : p = 0
-    · rw [hp0, mul_zero, map_zero, map_zero]
-    rw [totalDegree_mul_of_isDomain (X_ne_zero e) hp0, totalDegree_X, add_comm] at hpd
-    have hzero (A : Finset E) (hA : #A ≤ d + 1) : signFunctional ends χ A (toSign p) = 0 :=
-      signFunctional_eq_zero hG hd' hpd
-        (fun m hm => ((card_oddSupport_le_degree m).trans (le_totalDegree hm)).trans
-          (totalDegree_toSign_le p)) hp hA
-    rw [signFunctional_toSign_X_mul, hzero T (by omega),
-      hzero _ ((card_symmDiff_le T {e}).trans (by rw [card_singleton]; omega)), sub_self,
-      mul_zero]
-  have hne : Nonempty V := hG.nonempty
-  have hsmall : IsSmallCut ends ∅ (∅ : Finset V) :=
-    ⟨by simpa using Fintype.card_pos, Multigraph.edgeCut_empty ends⟩
-  have h0 := hls.mem_of_degree_le hdeg _ hF hX 1 h1 ∅ (Nat.zero_le d)
-  rw [map_one, signFunctional_one, cutSign_of_isSmallCut hG hsmall, parityOn_empty] at h0
+        (by rwa [Clause.totalDegree_toBoolPoly_exclude] at hfd) hT
+    · exact (mem_boolAxioms.1 hf).elim fun e he => he ▸ signFunctional_toSign_boolAxiom h2 T e)
+    (fun e p hp hpd T hT => (eq_or_ne p 0).elim (fun h => by simp [h]) fun hp0 => by
+      rw [totalDegree_mul_of_isDomain (X_ne_zero e) hp0, totalDegree_X, add_comm] at hpd
+      have hzero A (hA : #A ≤ d + 1) := signFunctional_eq_zero hG hd' hpd (fun m hm =>
+        ((card_oddSupport_le_degree m).trans (le_totalDegree hm)).trans (by total_degree [toSign]))
+        hp hA
+      rw [map_mul, toSign_X, mul_assoc, sub_mul, one_mul, signFunctional_C_mul, map_sub,
+        signFunctional_X_mul, hzero T (by omega),
+        hzero _ ((card_symmDiff_le T {e}).trans (card_singleton e ▸ Nat.add_le_add_right hT 1)),
+        sub_self, mul_zero]) 1 h1 ∅ (Nat.zero_le d)
+  rw [map_one, ← C_1, C_apply, signFunctional_monomial, one_mul, oddSupport_zero, symmDiff_self,
+    bot_eq_empty, cutSign_of_isSmallCut hG
+      ⟨card_empty ▸ by omega, Multigraph.edgeCut_empty ends⟩, parityOn_empty] at h0
   exact one_ne_zero h0
 
 /-- **The Nullstellensatz degree lower bound for Tseitin formulas.** Over a field of characteristic
