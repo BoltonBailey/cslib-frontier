@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
+import CslibFrontier.Algorithms.Lean.Matroid.NashWilliamsAndRadoTransversal
 
 /-!
 # Witness tests for `NashWilliamsAndRadoTransversal`

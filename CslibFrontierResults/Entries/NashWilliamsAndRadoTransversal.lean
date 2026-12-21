@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
+import CslibFrontier.Algorithms.Lean.Matroid.NashWilliamsAndRadoTransversal
 
 /-!
 # Frank weighted matroid intersection, Rado transversal duality, and Nash-Williams tree packing
