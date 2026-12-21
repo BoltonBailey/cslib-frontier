@@ -10,6 +10,7 @@ module
 import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.Touchstone
 import CslibFrontier.Languages.Electrical.ScatteringChecks
+import CslibFrontier.Languages.Electrical.ScatteringStability
 
 /-! # Touchstone files and point checks on constructed scattering data
 
@@ -38,6 +39,14 @@ text of the file to the verdict.
   lines are the rows of `S` (`asym_entry_order`).
 * **A lossless two-port** `[[0.6, 0.8 i], [0.8 i, 0.6]]`: `Sᴴ S = 1` exactly, and lossless within
   `1 %` by the two gain checks.
+* **A constructed amplifier** (`ampText`, `DB`, three points `10 MHz` apart, gain about
+  `15 dB`): unconditionally stable with margin at every point (`|Γ_in|, |Γ_out| ≤ 3/5` for every
+  passive termination, so `μ, μ′ ≥ 5/3`; `amp_points`, `amp_one_lt_mu`) and, with margin `2/3`,
+  on every segment of the real/imaginary linear interpolant (`amp_segments`). Floating point
+  (untrusted) gives `μ ≈ 1.70` and `μ′ ≈ 1.85` at the points.
+* **A potentially unstable two-port** (`oscText`, `DB`, one point, `|S₁₁| ≈ 0.89`,
+  `|S₂₁| ≈ 3.2`): the stability check fails, and the passive load `Γ = 4/5 + 3/5 i` gives
+  `|Γ_in| > 1` for every matrix in the enclosure (`osc_unstable`; about `2.6` in floating point).
 * **The format**: comments, case, an option word attached to `#`, the defaults (`GHz`, `MA`,
   `R 50`), a leading `.` in a number, and the rejections (`Z` parameters, a second option line,
   `1.`, an incomplete point, decreasing frequencies, a missing option line).
@@ -269,6 +278,95 @@ theorem lossless_verdicts :
       gainLeVerdict (101 / 100) (losslessFile.riMatrix 0) = .pass ∧
       gainGeVerdict (99 / 100) (losslessFile.riMatrix 0) = .pass := by
   decide +kernel
+
+/-! ### Unconditional stability with margins -/
+
+/-- A constructed `DB` file of an amplifier, three points `10 MHz` apart. -/
+def ampText : String := "! Constructed data, not a measurement: an amplifier.
+# GHz S DB R 50
+! freq dbS11 angS11 dbS21 angS21 dbS12 angS12 dbS22 angS22
+1.00 -15 -60 15 150 -25 20 -12 -45
+1.01 -15.1 -61 14.98 149 -25 19.5 -12.1 -46
+1.02 -15.2 -62 14.96 148 -25 19 -12.2 -47
+"
+
+/-- The amplifier, as read. -/
+def ampFile : File where
+  ports := 2
+  unit := .ghz
+  format := .db
+  z0 := 50
+  points := [
+    ⟨1, [-15, -60, 15, 150, -25, 20, -12, -45]⟩,
+    ⟨1.01, [-15.1, -61, 14.98, 149, -25, 19.5, -12.1, -46]⟩,
+    ⟨1.02, [-15.2, -62, 14.96, 148, -25, 19, -12.2, -47]⟩]
+
+theorem ampText_parse : parse 2 ampText = .ok ampFile :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-- The frequency of point `k` of the amplifier, in GHz. -/
+def ampFreq (k : ℕ) : ℚ := (ampFile.points.getD k ⟨0, []⟩).freq
+
+theorem amp_checks :
+    (∀ k < 3, TwoPort.stabilityCheck (3 / 5) (ampFile.boxes .default k) = true) ∧
+    (∀ k < 2, ampFreq k < ampFreq (k + 1) ∧
+      TwoPort.stabilityCheck (2 / 3)
+        (Matrix.of fun i j => (ampFile.boxes .default k i j).hull
+          (ampFile.boxes .default (k + 1) i j)) = true) := by
+  decide +kernel
+
+/-- **The amplifier is unconditionally stable at its points**, with `|Γ_in|, |Γ_out| ≤ 3/5`
+for every passive termination. -/
+theorem amp_points {k : ℕ} (hk : k < 3) : TwoPort.StableWithin (3 / 5 : ℚ) (ampFile.sParam k) :=
+  TwoPort.stableWithin_of_stabilityCheck (amp_checks.1 k hk) (File.memMatrix_boxes _ _ _)
+
+/-- **Both Edwards–Sinsky factors exceed `1`** at every point: `μ, μ′ ≥ 5/3`. -/
+theorem amp_one_lt_mu {k : ℕ} (hk : k < 3) :
+    1 < TwoPort.mu (ampFile.sParam k) ∧ 1 < TwoPort.muPrime (ampFile.sParam k) := by
+  have hne (i j : Fin 2) : ampFile.sParam k i j ≠ 0 := by
+    simp only [File.sParam, show ampFile.format = .db from rfl, Format.value]
+    exact mul_ne_zero (Complex.ofReal_ne_zero.2 (Real.rpow_pos_of_pos (by norm_num) _).ne')
+      (Complex.exp_ne_zero _)
+  have h := (amp_points hk).inv_le_mu (mul_ne_zero (hne 0 1) (hne 1 0))
+  norm_num at h
+  exact ⟨lt_of_lt_of_le (by norm_num) h.1, lt_of_lt_of_le (by norm_num) h.2⟩
+
+/-- **The amplifier is unconditionally stable between its points** for linear interpolation of
+real and imaginary parts: `|Γ_in|, |Γ_out| ≤ 2/3` for every passive termination at every
+frequency of each segment. -/
+theorem amp_segments {k : ℕ} (hk : k < 2) {f : ℝ} (hl : (ampFreq k : ℝ) ≤ f)
+    (hu : f ≤ ampFreq (k + 1)) {Γ : ℂ} (hΓ : ‖Γ‖ ≤ 1) :
+    let S : Matrix (Fin 2) (Fin 2) ℂ :=
+      riInterp (ampFreq k) (ampFreq (k + 1)) (ampFile.sParam k) (ampFile.sParam (k + 1)) f
+    ‖TwoPort.terminate S Γ‖ ≤ 2 / 3 ∧
+      ‖TwoPort.terminate (S.submatrix Fin.rev Fin.rev) Γ‖ ≤ 2 / 3 := by
+  have hc := amp_checks.2 k hk
+  have h := TwoPort.stableWithin_riInterp_of_stabilityCheck (q := 2 / 3) hc.2
+    (File.memMatrix_boxes _ _ _) (File.memMatrix_boxes _ _ _) (by exact_mod_cast hc.1) hl hu
+  exact ⟨(h.norm_terminate_le hΓ).trans_eq (by norm_num),
+    (h.norm_terminate_rev_le hΓ).trans_eq (by norm_num)⟩
+
+/-- A constructed `DB` file of a potentially unstable two-port: high input reflection and gain. -/
+def oscText : String := "! Constructed data, not a measurement: a potentially unstable two-port.
+# GHz S DB R 50
+1.0 -1 -60 10 120 -15 30 -2 -30
+"
+
+/-- The two-port, as read. -/
+def oscFile : File := ⟨2, .ghz, .db, 50, [⟨1, [-1, -60, 10, 120, -15, 30, -2, -30]⟩]⟩
+
+theorem oscText_parse : parse 2 oscText = .ok oscFile :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+theorem osc_checks : TwoPort.stabilityCheck 1 (oscFile.boxes .default 0) = false ∧
+    TwoPort.unstableLoad (oscFile.boxes .default 0) ⟨4 / 5, 3 / 5⟩ = true := by
+  decide +kernel
+
+/-- **The passive load `4/5 + 3/5 i` makes the two-port reflect more than it receives** at its
+input: `|Γ_in| > 1`. -/
+theorem osc_unstable :
+    1 < ‖TwoPort.terminate (oscFile.sParam 0) (toComplex ⟨4 / 5, 3 / 5⟩)‖ :=
+  (TwoPort.lt_norm_terminate_of_unstableLoad osc_checks.2 (File.memMatrix_boxes _ _ _)).2
 
 /-! ### The format -/
 

@@ -22,11 +22,14 @@ bounds, and multiply by the rectangular interval product: with `z = x + i y` and
 `Re (z w) = x u - y v` and `Im (z w) = x v + y u`, and each real product `x u` of intervals
 `[a, b] · [c, d]` lies between the least and the greatest of the four corner products
 `a c, a d, b c, b d` (`ComplexBox.mulLo`, `ComplexBox.mulHi`; the factors may have either sign).
-Both operations are **sound** (`ComplexBox.Mem.add`, `ComplexBox.Mem.mul`). The rectangular
-product is not the tightest enclosure of the product set (that set is not a rectangle), and
-interval arithmetic forgets dependencies between boxes, so a composed enclosure is in general
-wider than the range of the exact expression. `Mathlib`'s `NonemptyInterval` multiplication
-assumes multiplication monotone in both arguments, so it does not give the mixed-sign rule.
+Both operations are **sound** (`ComplexBox.Mem.add`, `ComplexBox.Mem.mul`), as are negation,
+conjugation (`ComplexBox.conj`) and the hull of two boxes (`ComplexBox.hull`), which contains
+the segment between any point of one and any point of the other (`ComplexBox.Mem.hull`). The
+rectangular product is not the tightest enclosure of the product set (that set is not a
+rectangle), and interval arithmetic forgets dependencies between boxes, so a composed enclosure
+is in general wider than the range of the exact expression. `Mathlib`'s `NonemptyInterval`
+multiplication assumes multiplication monotone in both arguments, so it does not give the
+mixed-sign rule.
 
 ## Sound rounding over the rationals
 
@@ -54,16 +57,16 @@ matrices enclosed entry by entry (`ComplexBox.memMatrix_chain`).
 
 ## Main definitions
 
-* `Cslib.ComplexBox`, `ComplexBox.Mem`, the instances `+` and `*`, `ComplexBox.outward`,
-  `ComplexBox.normSqLo`, `ComplexBox.normSqHi`.
+* `Cslib.ComplexBox`, `ComplexBox.Mem`, the instances `+`, `-` and `*`, `ComplexBox.conj`,
+  `ComplexBox.hull`, `ComplexBox.outward`, `ComplexBox.normSqLo`, `ComplexBox.normSqHi`.
 * `Cslib.sqrtBelow`, `Cslib.sqrtAbove`.
 * `ComplexBox.MemMatrix`, `ComplexBox.chain`.
 
 ## Main results
 
-* `ComplexBox.Mem.add`, `ComplexBox.Mem.mul`, `ComplexBox.Mem.outward`,
-  `ComplexBox.Mem.normSq_mem`: soundness of the box operations, of the rounding and of the
-  modulus bounds.
+* `ComplexBox.Mem.add`, `ComplexBox.Mem.mul`, `ComplexBox.Mem.neg`, `ComplexBox.Mem.conj`,
+  `ComplexBox.Mem.hull`, `ComplexBox.Mem.outward`, `ComplexBox.Mem.normSq_mem`: soundness of
+  the box operations, of the rounding and of the modulus bounds.
 * `Cslib.sqrtBelow_le`, `Cslib.le_sqrtAbove`: rational bounds on square roots.
 * `ComplexBox.MemMatrix.mul`, `ComplexBox.memMatrix_chain`: the interval matrix product.
 
@@ -268,6 +271,54 @@ theorem Mem.mul {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) :
     simp only [mul_reLo, mul_reHi, mul_imLo, mul_imHi, Rat.cast_add, Rat.cast_sub, mul_re,
       mul_im] <;>
     linarith
+
+/-- The negated box: the bounds swap and change sign. -/
+instance : Neg ComplexBox := ⟨fun p => ⟨-p.reHi, -p.reLo, -p.imHi, -p.imLo⟩⟩
+
+/-- The conjugate box: the imaginary bounds swap and change sign. -/
+@[expose] def conj (p : ComplexBox) : ComplexBox := ⟨p.reLo, p.reHi, -p.imHi, -p.imLo⟩
+
+/-- The **hull** of two boxes: the least box containing both. -/
+@[expose] def hull (p q : ComplexBox) : ComplexBox :=
+  ⟨min p.reLo q.reLo, max p.reHi q.reHi, min p.imLo q.imLo, max p.imHi q.imHi⟩
+
+/-- **Negation is sound.** -/
+theorem Mem.neg {p : ComplexBox} {z : ℂ} (hz : p.Mem z) : (-p).Mem (-z) := by
+  obtain ⟨h1, h2, h3, h4⟩ := hz
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    simp only [Rat.cast_neg, neg_re, neg_im, show (-p).reLo = -p.reHi from rfl,
+      show (-p).reHi = -p.reLo from rfl, show (-p).imLo = -p.imHi from rfl,
+      show (-p).imHi = -p.imLo from rfl] <;>
+    linarith
+
+/-- **Conjugation is sound.** -/
+theorem Mem.conj {p : ComplexBox} {z : ℂ} (hz : p.Mem z) : p.conj.Mem ((starRingEnd ℂ) z) := by
+  obtain ⟨h1, h2, h3, h4⟩ := hz
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [ComplexBox.conj, Rat.cast_neg, conj_re, conj_im] <;>
+    linarith
+
+private theorem mem_hull_aux {a b c d : ℚ} {x y t : ℝ} (ha : (a : ℝ) ≤ x) (hb : x ≤ b)
+    (hc : (c : ℝ) ≤ y) (hd : y ≤ d) (h0 : 0 ≤ t) (h1 : t ≤ 1) :
+    ((min a c : ℚ) : ℝ) ≤ x + t * (y - x) ∧ x + t * (y - x) ≤ ((max b d : ℚ) : ℝ) := by
+  rw [Rat.cast_min, Rat.cast_max]
+  have e1 := (min_le_left (a : ℝ) c).trans ha
+  have e2 := (min_le_right (a : ℝ) c).trans hc
+  have e3 := hb.trans (le_max_left (b : ℝ) d)
+  have e4 := hd.trans (le_max_right (b : ℝ) d)
+  constructor
+  · nlinarith [mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 e1), mul_nonneg h0 (sub_nonneg.2 e2)]
+  · nlinarith [mul_nonneg (sub_nonneg.2 h1) (sub_nonneg.2 e3), mul_nonneg h0 (sub_nonneg.2 e4)]
+
+/-- **The hull contains the segment**: if `z` lies in `p` and `w` in `q`, then every point
+`z + t (w - z)` with `t ∈ [0, 1]` lies in `p.hull q`. -/
+theorem Mem.hull {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) {t : ℝ}
+    (h0 : 0 ≤ t) (h1 : t ≤ 1) : (p.hull q).Mem (z + t * (w - z)) := by
+  obtain ⟨h1', h2, h3, h4⟩ := hz
+  obtain ⟨k1, k2, k3, k4⟩ := hw
+  have hre := mem_hull_aux h1' h2 k1 k2 h0 h1
+  have him := mem_hull_aux h3 h4 k3 k4 h0 h1
+  simp only [ComplexBox.hull, Mem, add_re, add_im, re_ofReal_mul, im_ofReal_mul, sub_re, sub_im]
+  exact ⟨hre.1, hre.2, him.1, him.2⟩
 
 /-- **The sum of boxes over a finite set is sound.** -/
 private theorem Mem.sum {ι : Type*} {s : Finset ι} {f : ι → ComplexBox} {g : ι → ℂ}
