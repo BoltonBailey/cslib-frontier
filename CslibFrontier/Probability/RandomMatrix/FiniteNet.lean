@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.CStarAlgebra.Matrix
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Foundations.Analysis.Normed.FiniteNet
+import CslibFrontier.Foundations.MeasureTheory.Measure.FiniteNet
+import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -28,8 +28,6 @@ step is independent of the matrix's distribution and its entry representation.
 -/
 
 public section
-
-open Finset
 
 namespace Cslib.Probability.PMF
 
@@ -72,33 +70,12 @@ theorem toOuterMeasure_opNorm_gt_le_of_quadratic_tail {Ω : Type*} {n : ℕ}
   have hq' : (2 : ℝ) < q := by exact_mod_cast hq
   have hqpos : (0 : ℝ) < q := by linarith
   have hε : (1 : ℝ) / q < 1 / 2 := (div_lt_iff₀ hqpos).2 (by linarith)
-  let D : EuclideanSpace ℝ (Fin n) → Set Ω :=
-    fun x => {ω | t ≤ |inner ℝ (Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω) x) x|}
-  let B : Set Ω := ⋃ x ∈ s, D x
-  have hsub : {ω | t / (1 - 2 / (q : ℝ)) <
-      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω)‖} ⊆ B := by
-    intro ω hω
-    by_contra hnot
-    have hall : ∀ x ∈ s,
-        |inner ℝ (Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω) x) x| ≤ t := by
-      intro x hx
-      have hx' : ω ∉ D x := by
-        intro hx'
-        exact hnot (Set.mem_iUnion.mpr ⟨x, Set.mem_iUnion.mpr ⟨hx, hx'⟩⟩)
-      exact (not_le.mp hx').le
-    have hnorm := (Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω)).opNorm_le_of_quadratic_net
-      (hsymm ω) s (by positivity) hε ht hs hnet hall
-    rw [show 1 - 2 * ((1 : ℝ) / q) = 1 - 2 / (q : ℝ) by ring] at hnorm
-    exact (not_lt_of_ge hnorm) hω
-  have hunion : (p.toOuterMeasure B).toReal ≤ ∑ x ∈ s, (p.toOuterMeasure (D x)).toReal :=
-    toOuterMeasure_toReal_biUnion_finset_le p s _
-  calc
-    (p.toOuterMeasure {ω | t / (1 - 2 / (q : ℝ)) <
-        ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω)‖}).toReal
-        ≤ (p.toOuterMeasure B).toReal :=
-      ENNReal.toReal_mono (toOuterMeasure_ne_top p B) (MeasureTheory.measure_mono hsub)
-    _ ≤ ∑ _x ∈ s, b := hunion.trans (sum_le_sum fun x hx => htail x (hs x hx))
-    _ = (s.card : ℝ) * b := by simp
-    _ ≤ (2 * q + 1 : ℝ) ^ n * b := mul_le_mul_of_nonneg_right hcard' hb
+  have hnet_le :=
+    Cslib.ForMathlib.MeasureTheory.OuterMeasure.toReal_opNorm_gt_le_of_quadratic_sphere_net
+      p.toOuterMeasure (toOuterMeasure_ne_top p _)
+      (fun ω => Matrix.toEuclideanCLM (𝕜 := ℝ) (M ω)) hsymm s hε ht
+      (fun x hx => hnet x hx.le) fun y hy => htail y (hs y hy)
+  rw [show (2 : ℝ) * ((1 : ℝ) / q) = 2 / (q : ℝ) by rw [mul_one_div]] at hnet_le
+  exact hnet_le.trans (mul_le_mul_of_nonneg_right hcard' hb)
 
 end Cslib.Probability.PMF

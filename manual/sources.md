@@ -13434,6 +13434,14 @@ In Jacques Martinet (ed.), *Réseaux euclidiens, designs sphériques et formes m
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [RademacherShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/RademacherShellAveraging.lean) and [ClassicalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ClassicalSphericalDesigns.lean) for the spherical `t`-design theory of norm shells in `D₄` and `E₈`, in [TupleShellAveraging.lean](../CslibFrontier/Foundations/Geometry/Euclidean/TupleShellAveraging.lean) for general spherical `t`-design background, and as an intermediate step in [ExtremalSphericalDesigns.lean](../CslibFrontier/Foundations/Analysis/Lattice/ExtremalSphericalDesigns.lean) and [LeechSphericalDesign.lean](../CslibFrontier/Foundations/Analysis/Lattice/LeechSphericalDesign.lean) for the explicit scaled minimal-vector configurations (`√2 · BW₁₆` and `√8 · Λ₂₄`) without `IsZLattice`, `ZLattice.minimum`, all-shell, or extremality proofs (tracked in `#17876`).
 
+<a id="vershynin2012"></a>
+## vershynin2012
+
+Roman Vershynin.
+"Introduction to the non-asymptotic analysis of random matrices."
+Chapter 5 of Yonina C. Eldar and Gitta Kutyniok (eds.), *Compressed Sensing: Theory and Applications*, Cambridge University Press, 2012, pp. 210–268 (bibliography key `Vershynin2012`). https://arxiv.org/abs/1011.3027 . Checked firsthand against the `arXiv:1011.3027v7` author manuscript PDF (61 pages, SHA-256 `4e8c5b3684f9d0ae41f749ec773166624ed1c847e8c1a74d6959f423e584d8ca`): Lemma 5.2 (p. 8, covering numbers of the sphere), Lemma 5.3 (p. 8, computing the operator norm on a net), Lemma 5.4 (pp. 8–9, quadratic form on a net; noting the printed condition `ε ∈ [0, 1)` where `ε < 1/2` is required), and Lemma 5.36 (p. 22, approximate isometries).
+Formalized in [FiniteNet.lean](../CslibFrontier/Foundations/Analysis/Normed/FiniteNet.lean) (Lemmas 5.2–5.4) and [ApproximateIsometry.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/ApproximateIsometry.lean) (matrix Lemmas 5.3–5.4 and Lemma 5.36).
+
 <a id="vetta02"></a>
 ## vetta02
 
