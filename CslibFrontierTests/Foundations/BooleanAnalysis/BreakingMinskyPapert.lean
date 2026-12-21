@@ -7,13 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.BooleanAnalysis.BreakingMinskyPapert
+import CslibFrontier.Computability.Communication.BreakingMinskyPapert
 
 /-!
 # Tests for breaking the Minsky–Papert barrier for constant-depth circuits
 
 Concrete finite non-vacuity witnesses and explicit depth-3 `AC⁰` parameter checks for
-`CslibFrontier.Foundations.BooleanAnalysis.BreakingMinskyPapert`.
+`CslibFrontier.Computability.Communication.BreakingMinskyPapert`.
 -/
 
 namespace CslibFrontierTests.Foundations.BooleanAnalysis.BreakingMinskyPapert

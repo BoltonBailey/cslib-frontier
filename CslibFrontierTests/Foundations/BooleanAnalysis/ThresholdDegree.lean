@@ -7,18 +7,17 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Foundations.BooleanAnalysis.KlivansServedio
+import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree
 import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
-import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Logics.Propositional.DNF.KlivansServedio
 
 /-!
 # Tests for threshold degree, dual polynomials, orbit symmetrization, and Minsky–Papert bounds
 
 Concrete instantiations of `CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert`,
-`CslibFrontier.Foundations.BooleanAnalysis.KlivansServedio`, and
-`CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree`:
+`CslibFrontier.Logics.Propositional.DNF.KlivansServedio`, and
+`CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree`:
 
 * exact PTF degree witnesses for `parity`, `tribes`, and the Minsky–Papert family
   `tribes (4 * m ^ 2) m`;

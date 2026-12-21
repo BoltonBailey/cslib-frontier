@@ -7,30 +7,16 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness
-public import CslibFrontier.Computability.Circuit.Boolean.Sipser.DepthHierarchy
-public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.PatternMatrix
-public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
-public import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound
-import CslibFrontier.Foundations.BooleanAnalysis.Tribes
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
-import CslibFrontier.Tactic.CircuitBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Breaking the Minsky–Papert barrier for constant-depth circuits

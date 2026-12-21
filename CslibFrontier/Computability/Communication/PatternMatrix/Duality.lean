@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Randomized
+import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
-import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
-import Mathlib.Tactic.Linarith
 
 /-!
 # Generalized Discrepancy and Approximate-Degree LP Duality

@@ -17,8 +17,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 import CslibFrontier.Computability.Communication.Forster
-import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDegree
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.ThresholdDegree
 import Mathlib.Tactic.Positivity
 
 /-!
