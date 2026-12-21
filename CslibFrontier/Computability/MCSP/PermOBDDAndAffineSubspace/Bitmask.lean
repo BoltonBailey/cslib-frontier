@@ -11,18 +11,27 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Basic
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Computability.WordRAM.GhostLoop
+import CslibFrontier.Computability.WordRAM.Notation
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
-# Word-RAM Input Layout and Bitmask / Submask Arithmetic
+# Word-RAM Input Layout, Decider Combinators, and Bitmask Arithmetic
 
-Shared low-level arithmetic and Word-RAM input-layout lemmas supporting the OBDD, affine-subspace,
-and linear-junta deciders:
+Shared low-level arithmetic, Word-RAM input-layout, and decider-combinator lemmas supporting the
+OBDD, affine-subspace, and linear-junta deciders:
 
-* Initial memory readouts for `WordRAM.Data.init (encodeMCSPWords x)` and shared word-width fit
-  bounds (`setup_fits_common`).
+* Initial memory readouts for `WordRAM.Data.init (encodeMCSPWords x)`, word-width fit bounds
+  (`fits_of_lt_two_pow_add`, `fits_of_le_mul_two_pow_add`, `setup_fits_common`), and memory-frame
+  readout helpers (`mem_table_of_frame`, `mem_zero_of_frame`).
+* Shared Word-RAM decider hub: protected base-register invariant `MCSPBase`, register-window
+  preservation (`regs_eq_range_set`, `regs_eq_range_of_preserves`, `MCSPBase.of_regs_eq`,
+  `MCSPBase.st`, `MCSPBase.wr`), `10`-instruction parameter/array-base setup (`mcspSetupCode`,
+  `exec_mcspSetupCode`), `3`-instruction threshold-comparison epilogue (`thresholdDecisionCode`,
+  `exec_thresholdDecisionCode`), and the early-break bounded counting-loop rule
+  (`loop_count_or_break`).
 * Bijection between `n`-bit natural-number bitmasks and subsets `Finset (Fin n)` (`maskToFinset`,
   `finsetToMask`), lowest-set-bit clearing (`clear_lowest_bit`), and exact submask enumeration
   (`submaskSet`, `submask_step_spec`).
@@ -32,7 +41,7 @@ and linear-junta deciders:
 ## Implementation notes
 
 All helper definitions in this module live in `Cslib.MCSP.PermOBDDAndAffineSubspace` and are
-imported privately by the decider and characterization submodules. Bitmask subsets are represented
+imported by the decider and characterization submodules. Bitmask subsets are represented
 canonically as `maskToFinset m = univ.filter (m.testBit ·.val)` with inverse
 `finsetToMask S = ∑ i ∈ S, 2 ^ i.val`, avoiding repeated `Nat.testBit` case-splitting in Word-RAM
 loop invariants.
@@ -75,16 +84,225 @@ theorem init_mem_of_ge (x : MCSP.Instance) {a : ℕ} (ha : 2 ^ x.arity + 3 ≤ a
   simp only [Data.init, ha0, ↓reduceIte, List.getD_eq_getElem?_getD,
     List.getElem?_eq_none hlen, Option.getD_none]
 
+/-- Any value strictly below `2 ^ k * 2 ^ m` fits in word width `w ≥ m + k`. -/
+theorem fits_of_lt_two_pow_add {m k w v : ℕ} (hw : m + k ≤ w) (hv : v < 2 ^ k * 2 ^ m) :
+    Fits w v := by
+  have hpow : 2 ^ k * 2 ^ m = 2 ^ (m + k) := by rw [pow_add, mul_comm]
+  exact fits_iff.mpr (lt_of_lt_of_le (hpow ▸ hv) (Nat.pow_le_pow_right Nat.two_pos hw))
+
+/-- Any value bounded by `c * 2 ^ n + d` with `c + d < 2 ^ k` fits in word width `w ≥ n + k`. -/
+theorem fits_of_le_mul_two_pow_add {n k w c d v : ℕ} (hw : n + k ≤ w)
+    (hcd : c + d < 2 ^ k) (hv : v ≤ c * 2 ^ n + d) : Fits w v := by
+  have h2n : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+  exact fits_of_lt_two_pow_add hw (by nlinarith)
+
+/-- Read truth-table entry `3 + j` from memory agreeing with `Data.init (encodeMCSPWords x)`
+outside a scratch interval `[base, base + k)` starting at or above `2 ^ x.arity + 3`. -/
+theorem mem_table_of_frame (x : MCSP.Instance) {mem : ℕ → ℕ} {base k j : ℕ}
+    (hbase : 2 ^ x.arity + 3 ≤ base) (hj : j < 2 ^ x.arity)
+    (hframe : ∀ a, ¬(base ≤ a ∧ a < base + k) →
+      mem a = (Data.init (encodeMCSPWords x) : Data r).mem a) :
+    mem (3 + j) = (x.table ⟨j, hj⟩).toNat := by
+  rw [hframe (3 + j) (by omega)]
+  exact init_mem_table x hj
+
+/-- Read `0` at any address `a ≥ 2 ^ x.arity + 3` outside the written scratch interval
+`[base, base + k)` when memory otherwise agrees with `Data.init (encodeMCSPWords x)`. -/
+theorem mem_zero_of_frame (x : MCSP.Instance) {mem : ℕ → ℕ} {base k a : ℕ}
+    (ha_ge : 2 ^ x.arity + 3 ≤ a) (ha_out : ¬(base ≤ a ∧ a < base + k))
+    (hframe : ∀ b, ¬(base ≤ b ∧ b < base + k) →
+      mem b = (Data.init (encodeMCSPWords x) : Data r).mem b) :
+    mem a = 0 := by
+  rw [hframe a ha_out]
+  exact init_mem_of_ge x ha_ge
+
 theorem setup_fits_common {n w : ℕ} (hw : n + 4 ≤ w) :
     Fits w 0 ∧ Fits w 1 ∧ Fits w 2 ∧ Fits w 3 ∧ Fits w 4 ∧
-      Fits w (2 ^ n) ∧ Fits w (2 ^ n + 4) ∧ Fits w (2 ^ n + 4 + 2 ^ n) := by
-  have h1 : 16 * 2 ^ n = 2 ^ (n + 4) := by ring
-  have h2 : 2 ^ (n + 4) ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos hw
-  have h2n : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  simp only [fits_iff]
-  omega
+      Fits w (2 ^ n) ∧ Fits w (2 ^ n + 4) ∧ Fits w (2 ^ n + 4 + 2 ^ n) :=
+  ⟨fits_of_le_mul_two_pow_add (c := 0) (d := 0) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 0) (d := 1) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 0) (d := 2) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 0) (d := 3) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 0) (d := 4) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 1) (d := 0) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 1) (d := 4) hw (by decide) (by omega),
+   fits_of_le_mul_two_pow_add (c := 2) (d := 4) hw (by decide) (by omega)⟩
 
 end InputLayout
+
+/-! ### Shared Word-RAM base-register invariant, setup, decision, and search-loop hub -/
+
+section WordRAMDeciderHub
+
+/-- Writing register `j` outside the protected base window `1..k` preserves registers `1..k`. -/
+theorem regs_eq_range_set {r k : ℕ} {d : Data r} {j : Fin r} (hj : j.val = 0 ∨ k < j.val)
+    (v : ℕ) : ∀ i : Fin r, 1 ≤ i.val → i.val ≤ k → (d.set j v).regs i = d.regs i := by
+  intro i h1 h2
+  have hne : i ≠ j := fun h => absurd (congrArg Fin.val h) (by omega)
+  wram_simp [hne]
+
+/-- Any structured program preserving registers `1..k` agrees on registers `1..k`. -/
+theorem regs_eq_range_of_preserves {B : Basis} {r w T k : ℕ} {c : Code B r} {d y : Data r}
+    (he : ExecWithin w c d y T) (hpres : ∀ i : Fin r, 1 ≤ i.val → i.val ≤ k → c.Preserves i) :
+    ∀ i : Fin r, 1 ≤ i.val → i.val ≤ k → y.regs i = d.regs i :=
+  fun i h1 h2 => he.regs_eq (hpres i h1 h2)
+
+/-- Protected MCSP base-register invariant holding constants (`0, 1, 3`), input parameters
+(`arity`, `threshold`, `2 ^ arity`), and two contiguous `2 ^ arity`-word scratch-array base
+pointers (`2 ^ arity + 4`, `2 * 2 ^ arity + 4`) in registers `1..8`. -/
+structure MCSPBase {r : ℕ} (hr : 8 < r) (x : MCSP.Instance) (d : Data r) : Prop where
+  /-- Register `1` holds `0`. -/
+  zero : d.regs ⟨1, by omega⟩ = 0
+  /-- Register `2` holds `1`. -/
+  one : d.regs ⟨2, by omega⟩ = 1
+  /-- Register `3` holds `3`. -/
+  three : d.regs ⟨3, by omega⟩ = 3
+  /-- Register `4` holds `x.arity`. -/
+  n : d.regs ⟨4, by omega⟩ = x.arity
+  /-- Register `5` holds `x.threshold`. -/
+  thr : d.regs ⟨5, by omega⟩ = x.threshold
+  /-- Register `6` holds `2 ^ x.arity`. -/
+  twoN : d.regs ⟨6, by omega⟩ = 2 ^ x.arity
+  /-- Register `7` holds the first scratch-array base `2 ^ x.arity + 4`. -/
+  base1 : d.regs ⟨7, by omega⟩ = 2 ^ x.arity + 4
+  /-- Register `8` holds the second scratch-array base `2 * 2 ^ x.arity + 4`. -/
+  base2 : d.regs ⟨8, by omega⟩ = 2 * 2 ^ x.arity + 4
+
+/-- Transport `MCSPBase` across any state agreeing on base registers `1..8`. -/
+theorem MCSPBase.of_regs_eq {r : ℕ} {hr : 8 < r} {x : MCSP.Instance} {d y : Data r}
+    (hb : MCSPBase hr x d)
+    (h : ∀ i : Fin r, 1 ≤ i.val → i.val ≤ 8 → y.regs i = d.regs i) : MCSPBase hr x y where
+  zero := (h ⟨1, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.zero
+  one := (h ⟨2, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.one
+  three := (h ⟨3, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.three
+  n := (h ⟨4, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.n
+  thr := (h ⟨5, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.thr
+  twoN := (h ⟨6, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.twoN
+  base1 := (h ⟨7, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.base1
+  base2 := (h ⟨8, by omega⟩ (by dsimp; omega) (by dsimp; omega)).trans hb.base2
+
+/-- Updating any register outside `1..8` preserves `MCSPBase`. -/
+theorem MCSPBase.st {r : ℕ} {hr : 8 < r} {x : MCSP.Instance} {d : Data r}
+    (hb : MCSPBase hr x d) {j : Fin r} (hj : j.val = 0 ∨ 8 < j.val) (v : ℕ) :
+    MCSPBase hr x (d.set j v) :=
+  hb.of_regs_eq (regs_eq_range_set hj v)
+
+/-- Memory writes preserve `MCSPBase`. -/
+theorem MCSPBase.wr {r : ℕ} {hr : 8 < r} {x : MCSP.Instance} {d : Data r}
+    (hb : MCSPBase hr x d) (a v : ℕ) : MCSPBase hr x (d.write a v) :=
+  hb.of_regs_eq fun _ _ _ => rfl
+
+/-- Shared `10`-instruction Word-RAM setup loading MCSP constants (`0, 1, 3`), parameters
+(`arity`, `threshold`, `2 ^ arity`), and two contiguous `2 ^ arity`-word scratch-array bases
+(`2 ^ arity + 4`, `2 * 2 ^ arity + 4`) into registers `1..8`, using scratch register `rTmp`. -/
+@[expose] def mcspSetupCode {r : ℕ} (hr : 8 < r) (rTmp : Fin r) : Code .standard r :=
+  let rZero : Fin r := ⟨1, by omega⟩
+  let rOne : Fin r := ⟨2, by omega⟩
+  let rThree : Fin r := ⟨3, by omega⟩
+  let rN : Fin r := ⟨4, by omega⟩
+  let rThr : Fin r := ⟨5, by omega⟩
+  let rTwoN : Fin r := ⟨6, by omega⟩
+  let rBase1 : Fin r := ⟨7, by omega⟩
+  let rBase2 : Fin r := ⟨8, by omega⟩
+  ram[
+    rZero ← #0;
+    rOne ← #1;
+    rThree ← #3;
+    rN ← *rOne;
+    rTmp ← #2;
+    rThr ← *rTmp;
+    rTwoN ← rOne <<< rN;
+    rTmp ← #4;
+    rBase1 ← rTwoN + rTmp;
+    rBase2 ← rBase1 + rTwoN ]
+
+/-- Execute `mcspSetupCode` on `Data.init (encodeMCSPWords x)` in `10` instructions at any word
+width `w ≥ x.arity + 4`, establishing `MCSPBase` and leaving memory unchanged. -/
+theorem exec_mcspSetupCode {r w : ℕ} (hr : 8 < r) {rTmp : Fin r} (htmp : 8 < rTmp.val)
+    (x : MCSP.Instance) (hw : x.arity + 4 ≤ w) :
+    ∃ y, ExecWithin w (mcspSetupCode hr rTmp) (.init (encodeMCSPWords x)) y 10 ∧
+      MCSPBase hr x y ∧ y.mem = (Data.init (encodeMCSPWords x) : Data r).mem := by
+  obtain ⟨hf0, hf1, hf2, hf3, hf4, hf2n, hfb1, hfb2⟩ := setup_fits_common hw
+  wram_exec [mcspSetupCode, init_mem_one x, init_mem_two x, Nat.shiftLeft_eq, one_mul]
+  exact ⟨{
+    zero := by wram_simp
+    one := by wram_simp
+    three := by wram_simp
+    n := by wram_simp
+    thr := by wram_simp
+    twoN := by wram_simp
+    base1 := by wram_simp
+    base2 := by
+      wram_simp
+      omega }, rfl⟩
+
+/-- Shared `3`-instruction threshold-comparison epilogue setting `rOut` to `1` if `rVal ≤ rThr`
+and `0` otherwise. -/
+@[expose] def thresholdDecisionCode {r : ℕ} (rOut rZero rOne rThr rVal : Fin r) :
+    Code .standard r := ram[
+  if rThr < rVal then [ rOut ← rZero ] else [ rOut ← rOne ] ]
+
+/-- Execute `thresholdDecisionCode` in `3` instructions, outputting `1` iff `val ≤ thr`. -/
+theorem exec_thresholdDecisionCode {r w thr val : ℕ} {rOut rZero rOne rThr rVal : Fin r}
+    {d : Data r} (h0 : d.regs rZero = 0) (h1 : d.regs rOne = 1)
+    (hthr : d.regs rThr = thr) (hval : d.regs rVal = val) :
+    ∃ y, ExecWithin w (thresholdDecisionCode rOut rZero rOne rThr rVal) d y 3 ∧
+      y.regs rOut ≤ 1 ∧ (y.regs rOut = 1 ↔ val ≤ thr) := by
+  wram_exec [thresholdDecisionCode, h0, h1, hthr, hval]
+  · refine ⟨by wram_simp, ?_⟩
+    have hlt : thr < val := ‹_›
+    wram_simp
+    exact ⟨False.elim, fun h => by omega⟩
+  · refine ⟨by wram_simp, ?_⟩
+    have hge : ¬thr < val := ‹_›
+    wram_simp
+    exact ⟨fun _ => by omega, fun _ => trivial⟩
+
+/-- Execute a bounded counting loop `while index < limit do [ body ]` that either completes all
+`N - k₀` iterations (charging `Tstep` per body step) or breaks early at some step `k < N`
+(charging `Tbreak` for the breaking step, establishing `Break k y` and falsifying the guard). -/
+theorem loop_count_or_break {B : Basis} {r w N Tstep Tbreak : ℕ} {index limit : Fin r}
+    {body : Code B r} (Inv : ℕ → Data r → Prop) (Break : ℕ → Data r → Prop)
+    (hidx : ∀ k d, Inv k d → d.regs index = k)
+    (hlim : ∀ k d, Inv k d → d.regs limit = N)
+    (hstep : ∀ k d, k < N → Inv k d →
+      (∃ y, ExecWithin w body d y Tstep ∧ Inv (k + 1) y) ∨
+      (∃ y, ExecWithin w body d y Tbreak ∧ Break k y ∧ ¬Cond.Holds (.lt index limit) y))
+    {k₀ : ℕ} {d₀ : Data r} (hk₀ : k₀ ≤ N) (h₀ : Inv k₀ d₀) :
+    ∃ y t, ExecWithin w (.loop (.lt index limit) body) d₀ y t ∧
+      ((Inv N y ∧ t ≤ (N - k₀) * (Tstep + 2) + 2) ∨
+       (∃ k, k₀ ≤ k ∧ k < N ∧ Break k y ∧
+         t ≤ (k - k₀) * (Tstep + 2) + (Tbreak + 4))) := by
+  obtain ⟨rem, hrem⟩ : ∃ rem, k₀ + rem = N := ⟨N - k₀, by omega⟩
+  induction rem generalizing k₀ d₀ with
+  | zero =>
+    obtain rfl : k₀ = N := by omega
+    have hexit : ¬Cond.Holds (.lt index limit) d₀ := by
+      simp only [Cond.holds_lt, hidx _ _ h₀, hlim _ _ h₀]
+      omega
+    exact ⟨d₀, 2, ExecWithin.loop_exit hexit, Or.inl ⟨h₀, by simp⟩⟩
+  | succ rem ih =>
+    have hklt : k₀ < N := by omega
+    have hcond : Cond.Holds (.lt index limit) d₀ := by
+      simp only [Cond.holds_lt, hidx _ _ h₀, hlim _ _ h₀]
+      exact hklt
+    rcases hstep k₀ d₀ hklt h₀ with ⟨y, he, hy⟩ | ⟨y, he, hbr, hexit⟩
+    · obtain ⟨z, t, hz, hpost⟩ := ih (by omega) hy (by omega)
+      refine ⟨z, Tstep + t + 2, ExecWithin.loop_iter hcond he hz, ?_⟩
+      rcases hpost with ⟨hN, ht⟩ | ⟨k, hk1, hk2, hbr, ht⟩
+      · left
+        have hsub : N - k₀ = (N - (k₀ + 1)) + 1 := by omega
+        rw [hsub, Nat.succ_mul]
+        exact ⟨hN, by omega⟩
+      · right
+        refine ⟨k, by omega, hk2, hbr, ?_⟩
+        have hsub : k - k₀ = (k - (k₀ + 1)) + 1 := by omega
+        rw [hsub, Nat.succ_mul]
+        omega
+    · exact ⟨y, Tbreak + 4, ExecWithin.loop_once hcond he hexit,
+        Or.inr ⟨k₀, le_rfl, hklt, hbr, by simp⟩⟩
+
+end WordRAMDeciderHub
 
 /-! ### Bit-level arithmetic and bitmask–`Finset` correspondence -/
 
@@ -266,30 +484,30 @@ private theorem eq_two_pow_add_mul_of_min_bit {m j : ℕ} (hj : m.testBit j = tr
           rw [pow_succ]
           ring
 
+private theorem mod_two_pow_eq_zero_of_testBit_false {m j : ℕ}
+    (hmin : ∀ k < j, m.testBit k = false) : m % 2 ^ j = 0 := by
+  apply Nat.eq_of_testBit_eq
+  intro t
+  rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
+  by_cases ht : t < j
+  · simp [ht, hmin t ht]
+  · simp [ht]
+
 private theorem testBit_sub_one_of_min {m j : ℕ} (hj : m.testBit j = true)
     (hmin : ∀ k < j, m.testBit k = false) (k : ℕ) :
     (m - 1).testBit k = if k < j then true else if k = j then false else m.testBit k := by
-  have hmod : m % 2 ^ j = 0 := by
-    apply Nat.eq_of_testBit_eq
-    intro t
-    rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
-    by_cases ht : t < j
-    · simp [ht, hmin t ht]
-    · simp [ht]
   set q := m / 2 ^ (j + 1)
-  have hm_eq : m = 2 ^ (j + 1) * q + 2 ^ j := eq_two_pow_add_mul_of_min_bit hj hmod
+  have hm_eq : m = 2 ^ (j + 1) * q + 2 ^ j :=
+    eq_two_pow_add_mul_of_min_bit hj (mod_two_pow_eq_zero_of_testBit_false hmin)
   have h1le : 1 ≤ 2 ^ j := Nat.one_le_two_pow
   have hm1_eq : m - 1 = 2 ^ (j + 1) * q + (2 ^ j - 1) := by omega
-  have hlt1 : 2 ^ j - 1 < 2 ^ (j + 1) :=
-    Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j))
   have hlt0 : 2 ^ j < 2 ^ (j + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)
-  rw [hm1_eq, Nat.testBit_two_pow_mul_add _ hlt1]
+  rw [hm1_eq, Nat.testBit_two_pow_mul_add _ (by omega : 2 ^ j - 1 < 2 ^ (j + 1))]
   by_cases hkj : k < j
   · simp [hkj, show k < j + 1 by omega, Nat.testBit_two_pow_sub_one]
   · by_cases heq : k = j
     · subst heq
-      have hlt2 : 2 ^ k - 1 < 2 ^ k := by omega
-      simp [Nat.testBit_lt_two_pow hlt2]
+      simp [Nat.testBit_lt_two_pow (by omega : 2 ^ k - 1 < 2 ^ k)]
     · have hnot : ¬k < j + 1 := by omega
       rw [ite_eq_right hnot, ite_eq_right hkj, ite_eq_right heq, hm_eq,
         Nat.testBit_two_pow_mul_add _ hlt0, ite_eq_right hnot]
@@ -416,63 +634,49 @@ theorem submask_step_spec {S sub : ℕ} (hsub : sub ∈ submaskSet S) (hpos : 0 
   have ht_and : t &&& S = t := mem_submaskSet_iff.mp ht
   obtain ⟨jf, _, hj, hmin⟩ := maskToFinset_min'_spec hpos (Nat.lt_two_pow_self (n := sub))
   set j : ℕ := jf.val
-  have hmod_sub : sub % 2 ^ j = 0 := by
-    apply Nat.eq_of_testBit_eq
-    intro k
-    rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
-    by_cases hk : k < j
-    · simp [hk, hmin k hk]
-    · simp [hk]
-  have hdiv_sub : 2 ^ j * (sub / 2 ^ j) = sub := by
-    have := Nat.div_add_mod sub (2 ^ j)
-    omega
+  set q := sub / 2 ^ (j + 1)
   have h2j_pos : 0 < 2 ^ j := Nat.two_pow_pos j
-  have hsub_div_pos : 0 < sub / 2 ^ j := by nlinarith
-  have h2j_le_sub : 2 ^ j ≤ sub := by nlinarith
-  have hsub2_mul : sub - 2 ^ j = 2 ^ j * (sub / 2 ^ j - 1) := by
-    rw [Nat.mul_sub_left_distrib, mul_one]
-    omega
-  have hsub2_div : (sub - 2 ^ j) / 2 ^ j = sub / 2 ^ j - 1 := by
-    rw [hsub2_mul, Nat.mul_div_cancel_left _ h2j_pos]
-  have hsub2_div_mul : sub - 2 ^ j = 2 ^ j * ((sub - 2 ^ j) / 2 ^ j) := by
-    rw [hsub2_div, hsub2_mul]
+  have hsub_rep : sub = 2 ^ (j + 1) * q + 2 ^ j :=
+    eq_two_pow_add_mul_of_min_bit hj (mod_two_pow_eq_zero_of_testBit_false hmin)
+  have hsub2_rep : sub - 2 ^ j = 2 ^ (j + 1) * q := by omega
+  have hsub2_mul : sub - 2 ^ j = 2 ^ j * (2 * q) := by
+    rw [hsub2_rep, pow_succ]
+    ring
   have hnext_val : ((sub - 1) &&& S) = (sub - 2 ^ j) + (S % 2 ^ j) := by
-    rw [hsub2_div_mul]
+    rw [hsub2_mul]
     apply Nat.eq_of_testBit_eq
     intro k
     rw [Nat.testBit_and, testBit_sub_one_of_min hj hmin,
       Nat.testBit_two_pow_mul_add _ (Nat.mod_lt S h2j_pos)]
     by_cases hkj : k < j
     · simp [hkj, Nat.testBit_mod_two_pow]
-    · have hle : j ≤ k := Nat.le_of_not_lt hkj
-      simp only [hkj, ↓reduceIte]
-      rw [Nat.testBit_div_two_pow, Nat.sub_add_cancel hle]
-      set q := sub / 2 ^ (j + 1)
-      have hsub_rep : sub = 2 ^ (j + 1) * q + 2 ^ j := eq_two_pow_add_mul_of_min_bit hj hmod_sub
-      have hsub2_rep : sub - 2 ^ j = 2 ^ (j + 1) * q + 0 := by omega
-      by_cases hkeq : k = j
-      · rw [hkeq]
-        simp only [↓reduceIte, Bool.false_and]
-        rw [hsub2_rep, Nat.testBit_two_pow_mul_add _ (Nat.two_pow_pos (j + 1)),
-          ite_eq_left (Nat.lt_succ_self j), Nat.zero_testBit]
-      · simp only [hkeq, ↓reduceIte]
-        have hgt : ¬k < j + 1 := by omega
+    · by_cases hkeq : k = j
+      · subst hkeq
+        simp
+      · have hgt : ¬k < j + 1 := by omega
         have hSk := congrArg (fun x => x.testBit k) hsub_and
         rw [Nat.testBit_and] at hSk
-        rw [hSk, hsub2_rep, Nat.testBit_two_pow_mul_add _ (Nat.two_pow_pos (j + 1)),
-          ite_eq_right hgt, hsub_rep,
+        rw [ite_eq_right hkj, ite_eq_right hkj, ite_eq_right hkeq, hSk, hsub_rep,
           Nat.testBit_two_pow_mul_add _
             (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self j)),
           ite_eq_right hgt]
+        obtain ⟨d, hd⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k - j ≠ 0)
+        have hd' : k - (j + 1) = d := by omega
+        rw [hd, hd', Nat.testBit_succ]
+        have hdiv : (2 * q) / 2 = q := by omega
+        rw [hdiv]
   -- Bound `t` against `(sub - 2 ^ j) + (S % 2 ^ j)` using its quotient and remainder mod `2 ^ j`.
   by_cases htlo : t < sub - 2 ^ j
   · omega
-  · have htd : t / 2 ^ j = sub / 2 ^ j - 1 := by
+  · have htd : t / 2 ^ j = 2 * q := by
       refine Nat.div_eq_of_lt_le ?_ ?_
       · rw [mul_comm, ← hsub2_mul]
         omega
-      · rw [Nat.sub_add_cancel hsub_div_pos, mul_comm, hdiv_sub]
-        exact htsub
+      · rw [show 2 * q + 1 = 2 * q + 1 from rfl]
+        have : (2 * q + 1) * 2 ^ j = sub := by
+          rw [hsub_rep, pow_succ]
+          ring
+        omega
     have hrm_and : (t % 2 ^ j) &&& (S % 2 ^ j) = t % 2 ^ j := by
       apply Nat.eq_of_testBit_eq
       intro k
