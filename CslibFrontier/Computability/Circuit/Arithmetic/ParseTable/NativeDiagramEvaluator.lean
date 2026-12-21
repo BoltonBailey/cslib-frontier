@@ -93,6 +93,21 @@ theorem diagramImage.zero (hk : 4 * links ≤ p * k * 6) (a : ℕ)
   rw [diagramImage.rest k endpoint literal ν _ (by omega)]
   exact inputMemory_of_cells_le _ _ _ _ ha
 
+/-- The workspace already bounds the offset coordinates and the Boolean literals. -/
+private theorem diagramImage.fits_of_space (hp : Fits w p) (hc : Fits w (space s n k p))
+    (hq : ∀ a, Fits w (ν a)) : ∀ a, Fits w (diagramImage k endpoint literal ν a) :=
+  diagramImage.fits w k endpoint literal ν (hp.of_le (Nat.sub_le ..))
+    (hc.of_le (by rw [space_eq]; omega)) (hc.of_le (by rw [space_eq]; omega)) hq
+
+/-- If the endpoint tape ends before the wires, the same workspace and stride bounds
+as for the linker suffice to start it on the diagram. -/
+theorem diagramImage.start_bounded {w k : ℕ}
+    (hsep : 4 * links ≤ p * k * 6) (hp : Fits w p)
+    (hc : Fits w (space s n k p)) (hstride : Fits w (6 * k)) (hq : ∀ a, Fits w (ν a)) :
+    (start w s n k p links 0 (diagramImage k endpoint literal ν)).Bounded w := by
+  exact NativeLinked.start_bounded _ 0 links hp hc hstride
+    (diagramImage.fits_of_space w k endpoint literal ν hp hc hq) ((Nat.zero_add _).le.trans hsep)
+
 end Image
 
 /-- The physical initial image for a diagram. The first four words of each pair in the
@@ -118,11 +133,8 @@ theorem coeff_eq_diagram_count {w s n p links : ℕ} (D : Diagram p n links)
       (diagramInput (2 * n - 1) D ν) true : ℤ) := by
   let k := 2 * n - 1
   let mem := diagramInput k D ν
-  have hn : Fits w (n - 1) := hc.of_le (by rw [space_eq]; omega)
-  have one : Fits w 1 := hc.of_le (by rw [space_eq]; omega)
   have hsplt := endpoint_tape_le D
-  have hx := diagramImage.fits w k D.endpoint D.literal ν
-    (hp.of_le (Nat.sub_le ..)) hn one hq
+  have hx := diagramImage.fits_of_space w k D.endpoint D.literal ν hp hc hq
   apply coeff_eq_completed D ν mem 0 clock hp hc hx
     (diagramInput_tape _ _ _) ((Nat.zero_add _).le.trans hsplt) ?_ ?_ ht
   · exact fun a _ => diagramImage.wire k D.endpoint D.literal ν hsplt a.1 a.2
