@@ -163,12 +163,6 @@ theorem solvable_dominoesOfHoms_iff {n : ℕ} (h g : Language.Hom (Fin n) α) :
 
 /-! ### Primitive recursiveness of `tops`, `bottoms`, and `Cslib.ForMathlib.List.listsUpTo` -/
 
-theorem primrec_tops [Primcodable α] : Primrec (tops : List (Domino α) → List α) :=
-  Primrec.list_flatMap Primrec.id (Domino.primrec_top.comp Primrec.snd).to₂
-
-theorem primrec_bottoms [Primcodable α] : Primrec (bottoms : List (Domino α) → List α) :=
-  Primrec.list_flatMap Primrec.id (Domino.primrec_bottom.comp Primrec.snd).to₂
-
 private theorem primrec₂_listsUpTo [Primcodable α] :
     Primrec₂ (listsUpTo : List α → ℕ → List (List α)) := by
   have hstep : Primrec₂ fun (l : List α) (acc : ℕ × List (List α)) =>

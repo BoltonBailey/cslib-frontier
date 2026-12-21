@@ -167,6 +167,12 @@ theorem Domino.primrec_top : Primrec (Domino.top : Domino α → List α) :=
 theorem Domino.primrec_bottom : Primrec (Domino.bottom : Domino α → List α) :=
   Primrec.snd.comp Primrec.of_equiv
 
+theorem primrec_tops : Primrec (tops : List (Domino α) → List α) :=
+  Primrec.list_flatMap Primrec.id (Domino.primrec_top.comp Primrec.snd).to₂
+
+theorem primrec_bottoms : Primrec (bottoms : List (Domino α) → List α) :=
+  Primrec.list_flatMap Primrec.id (Domino.primrec_bottom.comp Primrec.snd).to₂
+
 theorem Domino.primrec₂_mk : Primrec₂ (Domino.mk : List α → List α → Domino α) :=
   (Primrec.of_equiv_symm.comp Primrec.id : Primrec (Domino.equivProd (α := α)).symm).comp₂
     Primrec₂.pair

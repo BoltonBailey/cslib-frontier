@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Lines, words and the framing of netlist texts
@@ -149,20 +150,6 @@ title line, a line per row of words and `.end` (`Cslib.Electrical.Text.lines_net
 /-- A line of words: the words separated by spaces and ended by a line break. -/
 @[expose] def line (ws : List (List Char)) : List Char := [' '].intercalate ws ++ ['\n']
 
-/-- A character of words joined by spaces is a space or a character of one of the words. -/
-theorem mem_intercalate {c : Char} :
-    ∀ {ws : List (List Char)}, c ∈ [' '].intercalate ws → c = ' ' ∨ ∃ w ∈ ws, c ∈ w
-  | [], hc => by simp at hc
-  | [w], hc => .inr ⟨w, List.mem_cons_self, by simpa using hc⟩
-  | w :: w' :: ws, hc => by
-    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hc
-    rcases hc with (hc | hc) | hc
-    · exact .inr ⟨w, List.mem_cons_self, hc⟩
-    · exact .inl (List.mem_singleton.1 hc)
-    · rcases mem_intercalate hc with h | ⟨v, hv, hcv⟩
-      · exact .inl h
-      · exact .inr ⟨v, List.mem_cons_of_mem _ hv, hcv⟩
-
 /-- A word that a line can be printed from: nonempty, without blanks or line breaks. -/
 @[expose] def IsWord (w : List Char) : Prop := w ≠ [] ∧ ∀ c ∈ w, isBlank c = false ∧ c ≠ '\n'
 
@@ -188,16 +175,10 @@ theorem words_line {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w) :
 /-- A printed line contains no line break. -/
 theorem newline_not_mem_line :
     ∀ {ws : List (List Char)}, (∀ w ∈ ws, IsWord w) →
-      ∀ c ∈ [' '].intercalate ws, (c == '\n') = false
-  | [], _, c, hc => by simp at hc
-  | [w], hw, c, hc => by
-    simpa using ((hw w List.mem_cons_self).2 c (by simpa using hc)).2
-  | w :: w' :: ws, hw, c, hc => by
-    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hc
-    rcases hc with (hc | hc) | hc
-    · simpa using ((hw w List.mem_cons_self).2 c hc).2
-    · simp only [List.mem_singleton] at hc; subst hc; decide
-    · exact newline_not_mem_line (fun v hv => hw v (List.mem_cons_of_mem _ hv)) c hc
+      ∀ c ∈ [' '].intercalate ws, (c == '\n') = false := fun hw c hc => by
+  rcases Cslib.ForMathlib.List.mem_intercalate_singleton hc with rfl | ⟨w, hw', hc⟩
+  · decide
+  · simpa using ((hw w hw').2 c hc).2
 
 /-- A literal word without blanks or line breaks is a word. -/
 theorem isWord_lit {w : List Char} (hne : w ≠ [])

@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Electrical.NetlistPrint
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
-import Mathlib.Data.List.TakeWhile
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Touchstone files: a reader for version 1.0 scattering data, a printer and a round trip
@@ -408,7 +408,7 @@ private theorem words_strip_line {ws : List (List Char)} (hw : ∀ w ∈ ws, PWo
     words (stripComment ([' '].intercalate ws)) = ws := by
   rw [stripComment, List.takeWhile_eq_self_iff.2, words_line fun w h => (hw w h).1]
   intro c hc
-  rcases mem_intercalate hc with rfl | ⟨w, hw', hc⟩
+  rcases Cslib.ForMathlib.List.mem_intercalate_singleton hc with rfl | ⟨w, hw', hc⟩
   · decide
   · have : c ≠ '!' := fun e => (hw w hw').2 (e ▸ hc)
     simpa using this

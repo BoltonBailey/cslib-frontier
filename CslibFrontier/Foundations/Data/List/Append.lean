@@ -31,6 +31,8 @@ public import Mathlib.Data.List.DropRight
   `List.idxOf_true_replicate_false_append`: the index of a delimiter following a unary block.
 * `List.eq_replicate_idxOf_false`, `List.eq_replicate_idxOf_true`: canonical decomposition of a
   word by its first delimiter.
+* `Cslib.ForMathlib.List.mem_intercalate_singleton`: an element of lists joined by a one-element
+  separator is the separator or an element of one of the lists.
 -/
 
 public section
@@ -161,3 +163,22 @@ theorem List.eq_replicate_idxOf_true {l : List Bool} (hl : true ∈ l) :
     · rw [List.idxOf_cons_ne _ (by decide), List.replicate_succ, List.cons_append,
         List.drop_succ_cons, ← ih (by simpa using hl)]
     · simp
+
+namespace Cslib.ForMathlib.List
+
+/-- An element of lists joined by the separator `[s]` is `s` or an element of one of the
+lists. -/
+theorem mem_intercalate_singleton {α : Type*} {s x : α} :
+    ∀ {ls : List (List α)}, x ∈ [s].intercalate ls → x = s ∨ ∃ l ∈ ls, x ∈ l
+  | [], hx => by simp at hx
+  | [l], hx => .inr ⟨l, List.mem_cons_self, by simpa using hx⟩
+  | l :: l' :: ls, hx => by
+    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact .inr ⟨l, List.mem_cons_self, hx⟩
+    · exact .inl (List.mem_singleton.1 hx)
+    · rcases mem_intercalate_singleton hx with h | ⟨v, hv, hxv⟩
+      · exact .inl h
+      · exact .inr ⟨v, List.mem_cons_of_mem _ hv, hxv⟩
+
+end Cslib.ForMathlib.List

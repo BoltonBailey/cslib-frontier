@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Languages.Electrical.IbisText
 public import CslibFrontier.Languages.Electrical.NetlistPrint
 import CslibFrontier.Foundations.Control.Except
-import Mathlib.Data.List.TakeWhile
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Printing IBIS files, with a round-trip theorem
@@ -270,7 +270,7 @@ def IbisFile.isPrintable (F : IbisFile) : Bool :=
 section RoundTrip
 
 open Cslib.Electrical.Text (IsWord words_line printValue_chars isWord_printValue lines_flatMap
-  splitBy_eq_splitOnP isBlank words lines splitBy isNumChar mem_intercalate)
+  splitBy_eq_splitOnP isBlank words lines splitBy isNumChar)
 
 /-- A character that is not a digit, `-` or `e` does not occur in a printed value. -/
 private theorem not_mem_printValue {c : Char} (h : c.isDigit = false ∧ c ≠ '-' ∧ c ≠ 'e')
@@ -421,7 +421,7 @@ private theorem lineOk_intercalate {ws : List (List Char)} (h : ∀ w ∈ ws, Go
   LineOk.of_forall fun c hc => by
     rcases List.mem_cons.1 hc with rfl | hc
     · decide
-    rcases mem_intercalate hc with rfl | ⟨w, hw, hcw⟩
+    rcases Cslib.ForMathlib.List.mem_intercalate_singleton hc with rfl | ⟨w, hw, hcw⟩
     · decide
     · obtain ⟨ha, -, hnl, hbar⟩ := (h w hw).chars c hcw
       exact ⟨ha, hnl, hbar⟩
