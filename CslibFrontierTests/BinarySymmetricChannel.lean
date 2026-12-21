@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Achievability
+import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Capacity
 import CslibFrontier.Probability.BitString.BinarySymmetricChannel.Converse
+import CslibFrontier.Probability.Coding.RandomLinear
+import Mathlib.Algebra.Field.ZMod -- shake: keep (supplies the `Field (ZMod 2)` instance)
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -18,7 +19,8 @@ import Mathlib.Tactic.NormNum
 
 Concrete evaluation of `BSC_{1/4}`, negative witness that a constant decoder is not a nearest
 codeword decoder of the length-3 repetition code, exact error probability `3 p² (1 - p) + p³`,
-Fano tightness on `Fin 3`, and capacity / achievability separation (`BSC_0` vs `BSC_{1/2}`).
+an additive channel with at most one bit flip, Fano tightness on `Fin 3`,
+and capacity / achievability separation (`BSC_0` vs `BSC_{1/2}`).
 -/
 
 set_option linter.privateModule false
@@ -113,5 +115,28 @@ example : sSup {R | IsAchievableRate half R} = 0 ∧ sSup {R | IsAchievableRate 
    by rw [sSup_isAchievableRate, binEntropy_zero_div, sub_zero],
    isAchievableRate_of_lt 0 (by rw [binEntropy_zero_div]; norm_num),
    not_isAchievableRate_of_lt half (by rw [binEntropy_half]; norm_num)⟩
+
+-- A binary block channel can flip at most one bit, with any dependence between
+-- the four positions. The radius-one ball contains five words.
+example (μ : PMF (Fin 4 → ZMod 2)) (hμ : ∀ e, 1 < hammingNorm e → μ e = 0) :
+    ∃ E : (Fin 1 → ZMod 2) →ₗ[ZMod 2] (Fin 4 → ZMod 2), Function.Injective E ∧
+      ∀ D, IsNearestDecoder E D → ∀ m,
+        (μ.toOuterMeasure {e | D (E m + e) ≠ m}).toReal ≤ 5 / 8 := by
+  have h := Code.exists_linear_nearest_error_le μ 1 1
+  have vol : #{e : Fin 4 → ZMod 2 | hammingNorm e ≤ 1} = 5 := by
+    simp_rw [← hammingDist_zero_left, Code.card_filter_hammingDist_le_one
+      (fun _ => ZMod.card 2), Fintype.card_fin]
+  have hb : (∑ e : Fin 4 → ZMod 2, if hammingNorm e ≤ 1 then
+      (Fintype.card (ZMod 2) : ℝ) ^ 1 / Fintype.card (ZMod 2) ^ 4 else (μ e).toReal) = 5 / 8 := by
+    rw [← sum_filter_add_sum_filter_not _ (fun e => hammingNorm e ≤ 1)]
+    rw [sum_congr rfl fun e he => ite_eq_left (mem_filter.mp he).2, sum_const, vol,
+      sum_eq_zero fun e he => by
+        have he' := (mem_filter.mp he).2
+        simp [he', hμ e (lt_of_not_ge he')]]
+    norm_num [ZMod.card]
+  dsimp only at h
+  rw [hb] at h
+  obtain ⟨E, hi, herr⟩ := h
+  exact ⟨E, hi (by norm_num), herr⟩
 
 end CslibFrontierTests.BinarySymmetricChannel
