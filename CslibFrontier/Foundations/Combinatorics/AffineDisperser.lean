@@ -13,14 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.PivotSpace
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.Data.Finset.Powerset
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
-import Mathlib.LinearAlgebra.Matrix.Block
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Affine dispersers from subspace polynomials
@@ -74,9 +67,7 @@ private theorem sum_sigma_one_div_eq_card {r : ℕ} {k : Fin r → ℕ} (hk0 : �
     (S : Finset (Fin r)) :
     ∑ v : (Σ i : S, Fin (k i)), (1 / (k v.1 : ℚ)) = S.card := by
   rw [Fintype.sum_sigma]
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  rw [Finset.sum_congr rfl fun i _ => mul_one_div_cancel (by have := hk0 i; positivity)]
-  simp
+  simp [fun i : S => mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℚ).2 (hk0 i).ne')]
 
 /-- **Covering assignments respect blocks** [BenSassonKopparty2012, Claim 7.4]. Blocks `i < r`
 carry `k i` slots, with `k` strictly decreasing and positive. Let `I, J` be sets of `t` blocks and
@@ -89,54 +80,27 @@ theorem eq_of_covering {r : ℕ} (k : Fin r → ℕ) (hk : StrictAnti k) (hk0 : 
     J = I := by
   classical
   choose sec hsec using hcov
-  -- weight `1 / k i` on every slot of block `i`
   let w : Fin r → ℚ := fun i => 1 / (k i : ℚ)
-  have hw_pos : ∀ i, 0 < w i := fun i => by have := hk0 i; positivity
-  have hsumI : ∑ v : (Σ i : I, Fin (k i)), w v.1 = I.card := sum_sigma_one_div_eq_card hk0 I
-  have hsumJ : ∑ p : (Σ j : J, Fin (k j)), w p.1 = J.card := sum_sigma_one_div_eq_card hk0 J
   have hsec_inj : Function.Injective sec := fun v v' h =>
     Option.some_injective _ ((hsec v).symm.trans ((congrArg ℓ h).trans (hsec v')))
-  have hle : ∀ v, w v.1 ≤ w (sec v).1 := fun v => by
-    have h := hk.antitone (hmono (sec v) v (hsec v))
-    exact one_div_le_one_div_of_le (by have := hk0 (sec v).1; positivity) (by exact_mod_cast h)
-  have h1 : ∑ v : (Σ i : I, Fin (k i)), w v.1 ≤ ∑ v, w (sec v).1 :=
-    Finset.sum_le_sum fun v _ => hle v
-  have himage : ∑ v : (Σ i : I, Fin (k i)), w (sec v).1 =
-      ∑ p ∈ Finset.univ.image sec, w p.1 :=
-    (Finset.sum_image (f := fun p : (Σ j : J, Fin (k j)) => w p.1)
-      fun v _ v' _ h => hsec_inj h).symm
-  have h2 : ∑ v : (Σ i : I, Fin (k i)), w (sec v).1 ≤ ∑ p : (Σ j : J, Fin (k j)), w p.1 := by
-    rw [himage]
-    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-      fun p _ _ => (hw_pos _).le
-  have hcardQ : ((I.card : ℕ) : ℚ) = J.card := by rw [hcard]
-  -- every slot of `J` is the chosen preimage of a slot of `I`
-  have hsurj : Function.Surjective sec := by
-    intro p
-    by_contra hp
-    push Not at hp
-    have : ∑ v : (Σ i : I, Fin (k i)), w (sec v).1 < ∑ p : (Σ j : J, Fin (k j)), w p.1 := by
-      rw [himage]
-      refine Finset.sum_lt_sum_of_subset (Finset.subset_univ _) (Finset.mem_univ p) ?_ (hw_pos _)
-        fun _ _ _ => (hw_pos _).le
-      simpa only [Finset.mem_image, Finset.mem_univ, true_and, not_exists, ne_eq] using hp
-    linarith
-  -- and lies in the same block
-  have hblock : ∀ v, ((sec v).1 : Fin r) = v.1 := by
-    intro v
-    by_contra hne
-    have hlt : w v.1 < w (sec v).1 := by
-      have h := hk (lt_of_le_of_ne (hmono (sec v) v (hsec v)) (Ne.symm hne))
-      exact one_div_lt_one_div_of_lt (by have := hk0 (sec v).1; positivity) (by exact_mod_cast h)
-    have : ∑ v : (Σ i : I, Fin (k i)), w v.1 < ∑ v, w (sec v).1 :=
-      Finset.sum_lt_sum (fun v _ => hle v) ⟨v, Finset.mem_univ _, hlt⟩
-    linarith
-  refine Finset.eq_of_subset_of_card_le (fun j hj => ?_) hcard.ge
-  obtain ⟨v, hv⟩ := hsurj ⟨⟨j, hj⟩, ⟨0, hk0 j⟩⟩
-  have := hblock v
-  rw [hv] at this
-  rw [show j = (v.1 : Fin r) from this]
-  exact v.1.property
+  have hle : ∀ v, w v.1 ≤ w (sec v).1 := fun v =>
+    one_div_le_one_div_of_le (Nat.cast_pos.2 (hk0 _))
+      (Nat.cast_le.2 (hk.antitone (hmono (sec v) v (hsec v))))
+  have hsum : ∑ v : (Σ i : I, Fin (k i)), w v.1 = ∑ v, w (sec v).1 := le_antisymm
+    (Finset.sum_le_sum fun v _ => hle v) <| by
+      have h2 : ∑ v, w (sec v).1 ≤ ∑ p : (Σ j : J, Fin (k j)), w p.1 := by
+        rw [← Finset.sum_image (f := fun p : (Σ j : J, Fin (k j)) => w p.1)
+          fun _ _ _ _ h => hsec_inj h]
+        exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+          fun p _ _ => div_nonneg zero_le_one (Nat.cast_nonneg _)
+      linarith [sum_sigma_one_div_eq_card hk0 I, sum_sigma_one_div_eq_card hk0 J,
+        show (J.card : ℚ) = I.card by exact_mod_cast hcard]
+  have heq := (Finset.sum_eq_sum_iff_of_le fun v _ => hle v).1 hsum
+  refine (Finset.eq_of_subset_of_card_le (fun i hi => ?_) hcard.le).symm
+  have hwi := heq ⟨⟨i, hi⟩, ⟨0, hk0 i⟩⟩ (Finset.mem_univ _)
+  rw [hk.injective (show k i = k (sec ⟨⟨i, hi⟩, ⟨0, hk0 i⟩⟩).1 by
+    simpa only [w, one_div, inv_inj, Nat.cast_inj] using hwi)]
+  exact (sec ⟨⟨i, hi⟩, ⟨0, hk0 i⟩⟩).1.property
 
 /-- **Averaging**: some `t`-element subset `I` of `S` carries at least a `t / |S|` share of
 `∑_{i ∈ S} d i`. -/
@@ -148,59 +112,18 @@ theorem exists_subset_card_eq_mul_sum_le {ι : Type*} (S : Finset ι) (d : ι �
     (Finset.powersetCard_nonempty.2 ht)
   obtain ⟨hIS, hIcard⟩ := Finset.mem_powersetCard.1 hI
   refine ⟨I, hIS, hIcard, ?_⟩
-  -- no element outside `I` beats an element of `I`
-  have hex : ∀ i ∈ I, ∀ j ∈ S \ I, d j ≤ d i := by
-    intro i hi j hj
+  have hex : ∀ i ∈ I, ∀ j ∈ S \ I, d j ≤ d i := fun i hi j hj => by
     rw [Finset.mem_sdiff] at hj
     have hjI : j ∉ I.erase i := fun h => hj.2 (Finset.mem_of_mem_erase h)
-    have := hmax (insert j (I.erase i)) (Finset.mem_powersetCard.2
+    have hle := hmax (insert j (I.erase i)) (Finset.mem_powersetCard.2
       ⟨Finset.insert_subset hj.1 ((Finset.erase_subset _ _).trans hIS), by finset_card⟩)
-    rw [Finset.sum_insert hjI, ← Finset.add_sum_erase I d hi] at this
+    rw [Finset.sum_insert hjI, ← Finset.add_sum_erase I d hi] at hle
     omega
   have h1 : t * ∑ j ∈ S \ I, d j ≤ (S \ I).card * ∑ i ∈ I, d i := by
-    calc t * ∑ j ∈ S \ I, d j = ∑ j ∈ S \ I, ∑ _i ∈ I, d j := by
-          rw [Finset.mul_sum]
-          simp [Finset.sum_const, hIcard]
-      _ ≤ ∑ j ∈ S \ I, ∑ i ∈ I, d i :=
-          Finset.sum_le_sum fun j hj => Finset.sum_le_sum fun i hi => hex i hi j hj
-      _ = (S \ I).card * ∑ i ∈ I, d i := by rw [Finset.sum_const, smul_eq_mul]
-  rw [← Finset.sum_sdiff hIS, ← Finset.card_sdiff_add_card_eq_card hIS, hIcard, mul_add,
-    add_mul]
+    simpa [Finset.mul_sum, hIcard] using
+      Finset.sum_le_sum fun j hj => Finset.sum_le_sum fun i hi => hex i hi j hj
+  rw [← Finset.sum_sdiff hIS, ← Finset.card_sdiff_add_card_eq_card hIS, hIcard, mul_add, add_mul]
   omega
-
-/-- **Filtering and averaging**: if `r * M + n * t < ∑ i, d i` with `d i ≤ n`, some `t`-element
-set `I₀` of blocks with `M < d i` carries at least a `t / r` share of `∑ i, d i - r * M`. -/
-private theorem exists_subset_card_eq_forall_lt_and_mul_sum_le {n r M t : ℕ} {d : Fin r → ℕ}
-    (hdn : ∀ i, d i ≤ n) (hsum : r * M + n * t < ∑ i, d i) :
-    ∃ I₀ : Finset (Fin r), I₀.card = t ∧ (∀ i ∈ I₀, M < d i) ∧
-      t * (∑ i, d i - r * M) ≤ r * ∑ i ∈ I₀, d i := by
-  classical
-  -- the blocks of dimension above `M`
-  let S := Finset.univ.filter fun i => M < d i
-  have hS : ∑ i, d i ≤ r * M + ∑ i ∈ S, d i := by
-    have hsmall : ∑ i ∈ Finset.univ.filter (fun i => ¬ M < d i), d i ≤ r * M :=
-      calc ∑ i ∈ Finset.univ.filter (fun i => ¬ M < d i), d i
-          ≤ ∑ _i ∈ Finset.univ.filter (fun i => ¬ M < d i), M :=
-            Finset.sum_le_sum fun i hi => not_lt.1 (Finset.mem_filter.1 hi).2
-        _ ≤ ∑ _i : Fin r, M := Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)
-        _ = r * M := by simp
-    have := Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => M < d i) d
-    change ∑ i ∈ S, d i + _ = _ at this
-    omega
-  have hSr : S.card ≤ r := by simpa using Finset.card_filter_le Finset.univ fun i => M < d i
-  have hSn : ∑ i ∈ S, d i ≤ S.card * n :=
-    calc ∑ i ∈ S, d i ≤ ∑ _i ∈ S, n := Finset.sum_le_sum fun i _ => hdn i
-      _ = S.card * n := by simp
-  have hSt : t ≤ S.card := by
-    by_contra h
-    have : S.card * n + n ≤ t * n := by
-      rw [← Nat.succ_mul]
-      exact Nat.mul_le_mul_right _ (by omega)
-    rw [mul_comm n t] at hsum
-    omega
-  obtain ⟨I₀, hI₀S, hI₀card, hI₀sum⟩ := exists_subset_card_eq_mul_sum_le S d hSt
-  exact ⟨I₀, hI₀card, fun i hi => (Finset.mem_filter.1 (hI₀S hi)).2,
-    (Nat.mul_le_mul_left t (by omega)).trans (hI₀sum.trans (Nat.mul_le_mul_right _ hSr))⟩
 
 /-- **Good blocks for the disperser**: when `∑ i, d i` exceeds the threshold, there is a
 `t`-element set `I₀` of blocks with `M < d i` and `n < ∑ i ∈ I₀, (d i - (r + 1 - i))`. -/
@@ -209,31 +132,35 @@ private theorem exists_subset_card_eq_sum_sub_gt {n r M t : ℕ} {d : Fin r → 
     (hsum : r * M + r * (r + 1) + n * t + n * r / t < ∑ i, d i) :
     ∃ I₀ : Finset (Fin r), I₀.card = t ∧ (∀ i ∈ I₀, M < d i) ∧
       n < ∑ i ∈ I₀, (d i - (r + 1 - (i : ℕ))) := by
+  classical
   have h2 : n * r < t * (n * r / t + 1) := Nat.lt_mul_div_succ (n * r) ht
   generalize n * r / t = q at hsum h2
-  obtain ⟨I₀, hI₀card, hI₀big, h1⟩ :=
-    exists_subset_card_eq_forall_lt_and_mul_sum_le (M := M) (t := t) hdn (by omega)
-  refine ⟨I₀, hI₀card, hI₀big, ?_⟩
-  -- `I₀` has `∑ (dᵢ - kᵢ) > n`
-  set X := ∑ i ∈ I₀, d i
-  have h3 : r * (r + 1) + n * t + q + 1 ≤ ∑ i, d i - r * M := by omega
-  have h4 := (Nat.mul_le_mul_left t h3).trans h1
-  have e1 : t * (r * (r + 1) + n * t + q + 1) =
-      t * (r * (r + 1)) + t * (n * t) + t * (q + 1) := by ring
-  have e2 : r * (t * (r + 1) + n) = t * (r * (r + 1)) + n * r := by ring
-  rw [e1] at h4
-  have h5 : r * (t * (r + 1) + n) < r * X := by
-    rw [e2]
+  let S := Finset.univ.filter fun i => M < d i
+  have hS : ∑ i, d i ≤ r * M + ∑ i ∈ S, d i := by
+    have hsmall : ∑ i ∈ Finset.univ.filter (fun i => ¬ M < d i), d i ≤ r * M :=
+      (Finset.sum_le_sum fun i hi => not_lt.1 (Finset.mem_filter.1 hi).2).trans <| by
+        simpa using Nat.mul_le_mul_right M
+          (Finset.card_filter_le (Finset.univ : Finset (Fin r)) (fun i => ¬ M < d i))
+    have hsplit := Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => M < d i) d
+    change ∑ i ∈ S, d i + _ = _ at hsplit
     omega
-  have hX : t * (r + 1) + n < X := Nat.lt_of_mul_lt_mul_left h5
-  have hsplit : ∑ i ∈ I₀, (d i - (r + 1 - (i : ℕ))) + ∑ i ∈ I₀, (r + 1 - (i : ℕ)) = X := by
+  have hSr : S.card ≤ r := by simpa using Finset.card_filter_le Finset.univ fun i => M < d i
+  have hSn : ∑ i ∈ S, d i ≤ S.card * n := (Finset.sum_le_sum fun i _ => hdn i).trans (by simp)
+  obtain ⟨I₀, hI₀S, hI₀card, hI₀sum⟩ :=
+    exists_subset_card_eq_mul_sum_le S d (t := t) (by_contra fun _ => by nlinarith)
+  have hI₀big : ∀ i ∈ I₀, M < d i := fun i hi => (Finset.mem_filter.1 (hI₀S hi)).2
+  refine ⟨I₀, hI₀card, hI₀big, ?_⟩
+  have h4 := (Nat.mul_le_mul_left t
+    (show r * (r + 1) + (q + 1) ≤ ∑ i ∈ S, d i by omega)).trans
+    (hI₀sum.trans (Nat.mul_le_mul_right _ hSr))
+  have hX : t * (r + 1) + n < ∑ i ∈ I₀, d i := Nat.lt_of_mul_lt_mul_left (a := r) (by linarith)
+  have hsplit :
+      ∑ i ∈ I₀, (d i - (r + 1 - (i : ℕ))) + ∑ i ∈ I₀, (r + 1 - (i : ℕ)) = ∑ i ∈ I₀, d i := by
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun i hi =>
       Nat.sub_add_cancel ((Nat.sub_le (r + 1) i).trans (hM.trans (hI₀big i hi).le))
   have hk : ∑ i ∈ I₀, (r + 1 - (i : ℕ)) ≤ t * (r + 1) :=
-    calc ∑ i ∈ I₀, (r + 1 - (i : ℕ))
-        ≤ ∑ _i ∈ I₀, (r + 1) := Finset.sum_le_sum fun _ _ => Nat.sub_le _ _
-      _ = t * (r + 1) := by simp [hI₀card]
+    (Finset.sum_le_sum fun _ _ => Nat.sub_le _ _).trans (by simp [hI₀card])
   omega
 
 variable {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
@@ -285,49 +212,33 @@ private theorem sum_cube_traceSym_eq {r t : ℕ} (μ : F) {I₀ : Finset (Fin r)
       traceSym μ r t ((∑ q, c q • v q.1 q.2) +ᵥ γ) =
         Algebra.trace (ZMod 2) F (μ * ∏ i : I₀, (mooreMatrix (u i)).det) := by
   classical
-  let k : Fin r → ℕ := fun i => r + 1 - i
-  let κ := Σ i : I₀, Fin (k i)
-  have hk_anti : StrictAnti k := fun i j hij => by
-    simp only [k]
-    have := j.isLt
-    have : (i : ℕ) < j := hij
-    omega
-  -- the terms `J ≠ I₀` vanish
-  have hne : ∀ J ∈ Finset.univ.powersetCard t, J ≠ I₀ →
-      ∑ c : κ → ZMod 2,
-        ∏ j ∈ J, (((∑ q : κ, c q • v q.1 q.2) +ᵥ γ) j) ^ (2 ^ (r + 1 - (j : ℕ)) - 1) = 0 := by
-    intro J hJ hJI
-    simp_rw [prod_pow_two_pow_sub_one_affine (fun q : κ => v q.1 q.2) γ J]
-    refine Cslib.sum_cube_prod_affine_eq_zero _ _ fun ℓ hcov => ?_
-    by_contra hall
-    push Not at hall
-    refine hJI (eq_of_covering k hk_anti (fun i => by simp only [k]; omega) I₀ J
-      (by rw [(Finset.mem_powersetCard.1 hJ).2, hI₀card]) ℓ hcov fun p q hpq => ?_)
-    by_contra hlt
-    exact hall p q hpq
-      (by rw [hvlow q.1 q.2 _ (not_le.1 hlt), zero_pow (pow_ne_zero _ two_ne_zero)])
-  -- the term `J = I₀` is the product of the Moore determinants
-  have hI₀term : ∑ c : κ → ZMod 2,
-      ∏ j ∈ I₀, (((∑ q : κ, c q • v q.1 q.2) +ᵥ γ) j) ^ (2 ^ (r + 1 - (j : ℕ)) - 1) =
-        ∏ i : I₀, (mooreMatrix (u i)).det := by
-    simp_rw [prod_pow_two_pow_sub_one_affine (fun q : κ => v q.1 q.2) γ I₀]
+  simp only [traceSym]
+  rw [← map_sum, ← Finset.mul_sum, Finset.sum_comm,
+    Finset.sum_eq_single_of_mem I₀ (Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hI₀card⟩)]
+  · simp_rw [prod_pow_two_pow_sub_one_affine
+      (fun q : (Σ i : I₀, Fin (r + 1 - (i.val : ℕ))) => v q.1 q.2) γ I₀]
     rw [Cslib.sum_cube_prod_affine_eq_permanent,
       ← Cslib.ForMathlib.Matrix.det_eq_permanent_of_charTwo, ← Matrix.det_transpose]
     have hblock :
-        (Matrix.of fun p q : κ => v q.1 q.2 p.1 ^ 2 ^ (p.2 : ℕ)).transpose.BlockTriangular
-          Sigma.fst := fun q p hpq => by
-      simp only [Matrix.transpose_apply, Matrix.of_apply]
-      rw [hvlow q.1 q.2 _ hpq, zero_pow (pow_ne_zero _ two_ne_zero)]
+        (Matrix.of fun p q : (Σ i : I₀, Fin (r + 1 - (i.val : ℕ))) =>
+          v q.1 q.2 p.1 ^ 2 ^ (p.2 : ℕ)).transpose.BlockTriangular Sigma.fst := fun q p hpq => by
+      simp only [Matrix.transpose_apply, Matrix.of_apply, hvlow q.1 q.2 _ hpq,
+        zero_pow (pow_ne_zero _ two_ne_zero)]
     rw [hblock.det_fintype]
-    refine Finset.prod_congr rfl fun i _ => ?_
+    refine congrArg _ (congrArg _ (Finset.prod_congr rfl fun i _ => ?_))
     rw [← Matrix.det_reindex_self (Equiv.sigmaSubtype i)]
-    congr 1
-    ext l m
-    exact congrArg (· ^ 2 ^ (m : ℕ)) (hvdiag i l)
-  simp only [traceSym]
-  rw [← map_sum, ← Finset.mul_sum, Finset.sum_comm,
-    Finset.sum_eq_single_of_mem I₀ (Finset.mem_powersetCard.2 ⟨Finset.subset_univ _, hI₀card⟩)
-      hne, hI₀term]
+    exact congrArg Matrix.det (Matrix.ext fun l m => congrArg (· ^ 2 ^ (m : ℕ)) (hvdiag i l))
+  · intro J hJ hJI
+    simp_rw [prod_pow_two_pow_sub_one_affine
+      (fun q : (Σ i : I₀, Fin (r + 1 - (i.val : ℕ))) => v q.1 q.2) γ J]
+    refine Cslib.sum_cube_prod_affine_eq_zero _ _ fun ℓ hcov => ?_
+    by_contra hall
+    push Not at hall
+    exact hJI (eq_of_covering (fun i => r + 1 - i)
+      (fun i j hij => Nat.sub_lt_sub_left (by omega) hij)
+      (fun i => by omega) I₀ J ((Finset.mem_powersetCard.1 hJ).2.trans hI₀card.symm) ℓ hcov
+      fun p q hpq => not_lt.1 fun hlt => hall p q hpq
+        (by rw [hvlow q.1 q.2 _ hlt, zero_pow (pow_ne_zero _ two_ne_zero)]))
 
 /-- **Affine dispersers from subspace polynomials** [BenSassonKopparty2012, Theorem 7.3], for
 fields whose proper subfields have at most `2 ^ s` elements: if `μ ≠ 0` and `0 < t`, then
@@ -345,49 +256,35 @@ theorem exists_traceSym_ne {n s r t : ℕ} (hn : finrank (ZMod 2) F = n)
     ∃ x ∈ A, ∃ y ∈ A, traceSym μ r t x ≠ traceSym μ r t y := by
   classical
   cases nonempty_fintype F
-  -- the pivot spaces of the direction of `A`
-  let Y : Fin r → Submodule (ZMod 2) F := pivotSpace A.direction
-  let d : Fin r → ℕ := fun i => finrank (ZMod 2) (Y i)
+  let Y := pivotSpace A.direction
   let k : Fin r → ℕ := fun i => r + 1 - i
   obtain ⟨I₀, hI₀card, hI₀big, hI₀⟩ := exists_subset_card_eq_sum_sub_gt
-    (d := d) (fun i => hn ▸ Submodule.finrank_le _) ht (le_max_left _ _)
-    ((sum_finrank_pivotSpace A.direction).symm ▸ hA)
-  -- families in the pivot spaces with nonzero trace of the product of Moore determinants
+    (d := fun i => finrank (ZMod 2) (Y i)) (fun i => hn ▸ Submodule.finrank_le _) ht
+    (le_max_left _ _) ((sum_finrank_pivotSpace A.direction).symm ▸ hA)
   have hI₀ne : I₀.Nonempty := Finset.card_pos.1 (hI₀card ▸ ht)
   obtain ⟨u, huY, hu⟩ := exists_trace_mul_prod_det_mooreMatrix_ne_zero (ι := I₀) hn hs
     (fun i => Y i) (fun i => k i)
-    (fun i => show 2 ≤ r + 1 - ((i : Fin r) : ℕ) by have := (i.val : Fin r).isLt; omega)
-    (fun i => lt_of_le_of_lt ((Nat.sub_le _ _).trans (le_max_left _ _)) (hI₀big i i.property))
-    (fun i => lt_of_le_of_lt (le_max_right _ _) (hI₀big i i.property))
+    (fun i => by dsimp only [k]; omega)
+    (fun i => ((Nat.sub_le _ _).trans (le_max_left _ _)).trans_lt (hI₀big i i.property))
+    (fun i => (le_max_right _ _).trans_lt (hI₀big i i.property))
     ⟨hI₀ne.choose, hI₀ne.choose_spec⟩
-    (by
-      rw [Finset.sum_coe_sort I₀ fun i => d i - k i]
-      exact hI₀.trans_le (Nat.le_add_left _ _)) hμ
-  -- lift them to `A.direction`, vanishing below their block
+    ((Finset.sum_coe_sort I₀ fun i => finrank (ZMod 2) (Y i) - k i).symm ▸
+      hI₀.trans_le (Nat.le_add_left _ _)) hμ
   choose v hvA hvlow hvdiag using
     fun (i : I₀) (l : Fin (k i)) => mem_pivotSpace.1 (huY i l)
-  -- a base point
-  have hAne : (A : Set (Fin r → F)).Nonempty := by
-    rw [AffineSubspace.nonempty_iff_ne_bot]
-    rintro rfl
-    rw [AffineSubspace.direction_bot, finrank_bot] at hA
+  obtain ⟨γ, hγ⟩ := (AffineSubspace.nonempty_iff_ne_bot A).2 fun h => by
+    rw [h, AffineSubspace.direction_bot, finrank_bot] at hA
     exact Nat.not_lt_zero _ hA
-  obtain ⟨γ, hγ⟩ := hAne
-  -- the cube spanned by the lifted directions
   let κ := Σ i : I₀, Fin (k i)
-  let x : (κ → ZMod 2) → Fin r → F := fun c => (∑ q : κ, c q • v q.1 q.2) +ᵥ γ
-  have hxA : ∀ c, x c ∈ A := fun c => AffineSubspace.vadd_mem_of_mem_direction
-    (Submodule.sum_mem _ fun q _ => Submodule.smul_mem _ _ (hvA _ _)) hγ
   by_contra hcon
   push Not at hcon
-  -- a constant function has zero cube sum
-  have hzero : ∑ c : κ → ZMod 2, traceSym μ r t (x c) = 0 := by
-    have hκ : 0 < Fintype.card κ :=
-      Fintype.card_pos_iff.2 ⟨⟨⟨_, hI₀ne.choose_spec⟩, ⟨0, by simp only [k]; omega⟩⟩⟩
-    rw [Finset.sum_congr rfl fun c _ => hcon _ (hxA c) _ hγ, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fun, ZMod.card, nsmul_eq_mul, Nat.cast_pow,
-      show ((2 : ℕ) : ZMod 2) = 0 from rfl, zero_pow hκ.ne', zero_mul]
-  -- comparing the two computations of the cube sum
-  exact hu ((sum_cube_traceSym_eq μ hI₀card u v hvlow hvdiag γ).symm.trans hzero)
+  have hκ : 0 < Fintype.card κ :=
+    Fintype.card_pos_iff.2 ⟨⟨⟨_, hI₀ne.choose_spec⟩, ⟨0, by dsimp only [k]; omega⟩⟩⟩
+  refine hu ((sum_cube_traceSym_eq μ hI₀card u v hvlow hvdiag γ).symm.trans ?_)
+  rw [Finset.sum_congr rfl fun c _ => hcon _
+      (AffineSubspace.vadd_mem_of_mem_direction
+        (Submodule.sum_mem _ fun q _ => Submodule.smul_mem _ _ (hvA _ _)) hγ) _ hγ,
+    Finset.sum_const, Finset.card_univ, Fintype.card_fun, ZMod.card, nsmul_eq_mul, Nat.cast_pow,
+    show ((2 : ℕ) : ZMod 2) = 0 from rfl, zero_pow hκ.ne', zero_mul]
 
 end Cslib.AffineDisperser

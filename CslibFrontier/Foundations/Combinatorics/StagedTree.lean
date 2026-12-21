@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Heavy nodes and pieces of a tree by stages
@@ -129,24 +127,20 @@ private theorem sumBelow_mono (f : α → ℕ) {q p : α} (h : T.Below q p) :
 
 /-- The sets below the nodes of one stage are disjoint. -/
 private theorem sum_sumBelow_le (f : α → ℕ) (s : ℕ) :
-    ∑ p ∈ univ.filter (T.stage · = s), T.sumBelow f p ≤ ∑ q, f q := by
-  simp only [sumBelow]
-  rw [← sum_biUnion fun p hp p' hp' hne => disjoint_left.2 fun q h h' => hne ?_]
-  · exact sum_le_sum_of_subset (subset_univ _)
-  simp only [coe_filter, Set.mem_ofPred_eq, mem_filter, mem_univ, true_and] at hp hp' h h'
-  rw [← h.2, ← h'.2, hp, hp']
+    ∑ p ∈ univ.filter (T.stage · = s), T.sumBelow f p ≤ ∑ q, f q :=
+  (sum_biUnion fun _ hp _ hp' hne => disjoint_left.2 fun _ h h' => hne <| by
+    simp only [coe_filter, Set.mem_ofPred_eq, mem_filter, mem_univ, true_and] at hp hp' h h'
+    rw [← h.2, ← h'.2, hp, hp']).symm.trans_le (sum_le_sum_of_subset (subset_univ _))
 
 /-- A sum over the children of the nodes below `p` is at most the sum over the nodes below `p`. -/
 theorem sumBelow_children_le (f : α → ℕ) (p : α) :
     T.sumBelow (fun q => ∑ c ∈ T.children q, f c) p ≤ T.sumBelow f p := by
-  simp only [sumBelow]
-  rw [← sum_biUnion fun q _ q' _ hne => disjoint_left.2 fun c hc hc' => hne ?_]
-  · refine sum_le_sum_of_subset fun c hc => ?_
-    obtain ⟨q, hq, hc⟩ := mem_biUnion.1 hc
-    simp only [children, mem_filter, mem_univ, true_and] at hq hc ⊢
-    exact below_trans (hc.2 ▸ below_parent hc.1) hq
-  · simp only [children, mem_filter, mem_univ, true_and] at hc hc'
-    exact hc.2.symm.trans hc'.2
+  refine (sum_biUnion fun _ _ _ _ hne => disjoint_left.2 fun _ hc hc' =>
+    hne ((mem_filter.1 hc).2.2.symm.trans (mem_filter.1 hc').2.2)).symm.trans_le
+    (sum_le_sum_of_subset fun c hc => ?_)
+  obtain ⟨q, hq, hc⟩ := mem_biUnion.1 hc
+  exact mem_filter.2 ⟨mem_univ _,
+    below_trans ((mem_filter.1 hc).2.2 ▸ below_parent (mem_filter.1 hc).2.1) (mem_filter.1 hq).2⟩
 
 end Sums
 
@@ -193,20 +187,21 @@ private theorem card_heavy_lt (hk : 0 < k) (hg : ∑ q, g q ≤ M) (hu : ∑ q, 
     ((univ.filter fun p => p ≠ T.root ∧ T.Heavy g u M Y k p).filter (T.stage · = s)).card < k := by
   set S := (univ.filter fun p => p ≠ T.root ∧ T.Heavy g u M Y k p).filter (T.stage · = s)
   have hS : S ⊆ univ.filter (T.stage · = s) := filter_subset_filter _ (subset_univ _)
-  have h : S.card * (8 * M * Y + 1) ≤ k * (M * (2 * Y) + Y * (4 * M)) := calc
-    S.card * (8 * M * Y + 1) = ∑ _p ∈ S, (8 * M * Y + 1) := by rw [sum_const, smul_eq_mul]
-    _ ≤ ∑ p ∈ S, k * (T.sumBelow g p * (2 * Y) + T.sumBelow u p * (4 * M)) :=
-      sum_le_sum fun p hp => by
-        simp only [S, mem_filter, mem_univ, true_and] at hp
-        exact hp.1.2.resolve_left hp.1.1
-    _ = k * ((∑ p ∈ S, T.sumBelow g p) * (2 * Y) + (∑ p ∈ S, T.sumBelow u p) * (4 * M)) := by
-      rw [← mul_sum, sum_add_distrib, sum_mul, sum_mul]
-    _ ≤ _ := by
-      gcongr
-      · exact (sum_le_sum_of_subset hS).trans ((sum_sumBelow_le g s).trans hg)
-      · exact (sum_le_sum_of_subset hS).trans ((sum_sumBelow_le u s).trans hu)
-  by_contra hc
-  nlinarith [Nat.mul_le_mul_right (8 * M * Y + 1) (not_lt.1 hc), Nat.zero_le (k * M * Y)]
+  have h1 : S.card * (8 * M * Y + 1) ≤
+      ∑ p ∈ S, k * (T.sumBelow g p * (2 * Y) + T.sumBelow u p * (4 * M)) := by
+    rw [← smul_eq_mul, ← sum_const]
+    exact sum_le_sum fun p hp => Nat.succ_le_of_lt <|
+      (mem_filter.1 (mem_filter.1 hp).1).2.2.resolve_left (mem_filter.1 (mem_filter.1 hp).1).2.1
+  rw [← mul_sum, sum_add_distrib, ← sum_mul, ← sum_mul] at h1
+  have h4 := h1.trans <| Nat.mul_le_mul_left k <| add_le_add
+    (Nat.mul_le_mul_right (2 * Y) <|
+      (sum_le_sum_of_subset hS).trans ((sum_sumBelow_le g s).trans hg))
+    (Nat.mul_le_mul_right (4 * M) <|
+      (sum_le_sum_of_subset hS).trans ((sum_sumBelow_le u s).trans hu))
+  refine Nat.lt_of_mul_lt_mul_right <| h4.trans_lt <|
+    Nat.mul_lt_mul_of_pos_left (m := 8 * M * Y + 1) ?_ hk
+  rw [Nat.mul_left_comm, Nat.mul_comm Y, Nat.mul_assoc, Nat.mul_assoc]
+  omega
 
 private theorem pieceHead_of_isHead {p : α} (h : T.IsHead g u M Y k p) :
     T.pieceHead g u M Y k p = p :=
@@ -215,10 +210,9 @@ private theorem pieceHead_of_isHead {p : α} (h : T.IsHead g u M Y k p) :
 private theorem pieceHead_parent {p : α} (h : ¬T.IsHead g u M Y k p) :
     T.pieceHead g u M Y k p = T.pieceHead g u M Y k (T.parent p) := by
   have hr : p ≠ T.root := fun e => h (Or.inl e)
-  have := stage_lt_depth hr
   rw [pieceHead, pieceHead, T.stage_parent hr,
-    show T.depth - T.stage p = T.depth - (T.stage p + 1) + 1 by omega, iterate_succ_apply,
-    FunctionalGraph.absorb, ite_eq_right h]
+    ← Nat.sub_add_cancel (Nat.sub_pos_of_lt (stage_lt_depth hr)), ← Nat.sub_sub,
+    iterate_succ_apply, FunctionalGraph.absorb, ite_eq_right h]
 
 /-- The head of the piece of `p` is a head above `p`, and it is `p` or a light node. -/
 private theorem pieceHead_spec (p : α) : T.IsHead g u M Y k (T.pieceHead g u M Y k p) ∧
@@ -229,23 +223,15 @@ private theorem pieceHead_spec (p : α) : T.IsHead g u M Y k (T.pieceHead g u M 
     exact ⟨h, below_refl p, Or.inl rfl⟩
   · have hr : p ≠ T.root := fun e => h (Or.inl e)
     obtain ⟨h1, h2, h3⟩ := pieceHead_spec (T.parent p)
-    rw [pieceHead_parent h]
-    exact ⟨h1, below_trans (below_parent hr) h2,
+    exact (pieceHead_parent h).symm ▸ ⟨h1, below_trans (below_parent hr) h2,
       Or.inr (h3.elim (fun e hh => h (Or.inr (e ▸ hh))) id)⟩
 termination_by T.depth - T.stage p
-decreasing_by
-  have := stage_lt_depth hr
-  rw [T.stage_parent hr]
-  omega
+decreasing_by exact Nat.sub_lt_sub_left (stage_lt_depth hr) (T.stage_parent hr ▸ Nat.lt_succ_self _)
 
 private theorem headRank_injOn : Set.InjOn (T.headRank g u M Y k) {p | T.IsHead g u M Y k p} :=
-  StrictMonoOn.injOn fun x hx y _ hxy => card_lt_card <| (ssubset_iff_of_subset fun q hq => by
-    simp only [mem_filter, mem_univ, true_and] at hq ⊢
-    exact ⟨hq.1.trans hxy, hq.2⟩).2 ⟨x, by simp_all, by simp⟩
-
-private theorem piece_of_isHead {p : α} (h : T.IsHead g u M Y k p) :
-    T.piece g u M Y k p = T.headRank g u M Y k p := by
-  rw [piece, pieceHead_of_isHead h]
+  StrictMonoOn.injOn fun x hx _ _ hxy => card_lt_card <| (ssubset_iff_of_subset fun _ hq =>
+    mem_filter.2 ⟨mem_univ _, (mem_filter.1 hq).2.1.trans hxy, (mem_filter.1 hq).2.2⟩).2
+    ⟨x, mem_filter.2 ⟨mem_univ _, hxy, hx⟩, by simp⟩
 
 private theorem piece_lt_card_heads (p : α) :
     T.piece g u M Y k p < (univ.filter (T.IsHead g u M Y k)).card :=
@@ -263,32 +249,21 @@ theorem piece_lt (hk : 0 < k) (hg : ∑ q, g q ≤ M) (hu : ∑ q, u q ≤ Y) {b
     (hb : ∀ p, p ≠ T.root → (T.children p).card ≤ b) (hC : (T.children T.root).card ≤ C)
     (p : α) : T.piece g u M Y k p < 1 + C + b * (T.depth * k) := by
   set S := univ.filter fun y => y ≠ T.root ∧ T.Heavy g u M Y k y
-  have hS : S.card ≤ k * T.depth := by
-    refine (card_le_mul_card_image S k fun s _ => (card_heavy_lt hk hg hu s).le).trans
-      (Nat.mul_le_mul_left k ((card_le_card fun s hs => ?_).trans (card_range _).le))
-    obtain ⟨y, hy, rfl⟩ := mem_image.1 hs
-    exact mem_range.2 (stage_lt_depth (mem_filter.1 hy).2.1)
+  have hS : S.card ≤ k * T.depth :=
+    (card_le_mul_card_image S k fun s _ => (card_heavy_lt hk hg hu s).le).trans <|
+      Nat.mul_le_mul_left k <| (card_le_card fun _ hs => let ⟨_, hy, e⟩ := mem_image.1 hs
+        e ▸ mem_range.2 (stage_lt_depth (mem_filter.1 hy).2.1)).trans (card_range _).le
   have hH : univ.filter (T.IsHead g u M Y k) ⊆
-      insert T.root (T.children T.root ∪ S.biUnion T.children) := by
-    intro q hq
-    rcases (mem_filter.1 hq).2 with rfl | hh
-    · exact mem_insert_self _ _
-    rcases eq_or_ne q T.root with rfl | hr
-    · exact mem_insert_self _ _
-    refine mem_insert_of_mem ?_
-    rcases eq_or_ne (T.parent q) T.root with hpr | hpr
-    · exact mem_union_left _ (mem_filter.2 ⟨mem_univ _, hr, hpr⟩)
-    · exact mem_union_right _ (mem_biUnion.2
-        ⟨_, mem_filter.2 ⟨mem_univ _, hpr, hh⟩, mem_filter.2 ⟨mem_univ _, hr, rfl⟩⟩)
-  have hB : (S.biUnion T.children).card ≤ S.card * b :=
-    card_biUnion_le_card_mul S _ _ fun y hy => hb y (mem_filter.1 hy).2.1
-  calc _ < _ := piece_lt_card_heads p
-    _ ≤ _ := card_le_card hH
-    _ ≤ (T.children T.root ∪ S.biUnion T.children).card + 1 := card_insert_le _ _
-    _ ≤ C + S.card * b + 1 := by
-      gcongr
-      exact (card_union_le _ _).trans (add_le_add hC hB)
-    _ ≤ _ := by nlinarith [Nat.mul_le_mul_right b hS]
+      insert T.root (T.children T.root ∪ S.biUnion T.children) := fun _ hq => by
+    simp only [IsHead, mem_insert, mem_union, mem_biUnion, children, S, mem_filter, mem_univ,
+      true_and] at hq ⊢
+    grind
+  have := (piece_lt_card_heads p).trans_le <|
+    (card_le_card hH).trans <| (card_insert_le _ _).trans <|
+    Nat.add_le_add_right ((card_union_le _ _).trans (add_le_add hC <|
+      card_biUnion_le_card_mul S T.children b fun y hy => hb y (mem_filter.1 hy).2.1)) 1
+  have := Nat.mul_le_mul_right b hS
+  grind
 
 /-- **A sum over a piece**: if `f` is at most `B` at every node and its sum below every light node
 is at most `B`, then so is its sum over the nodes of the piece `n`, since these are one heavy node
@@ -297,42 +272,32 @@ theorem sum_piece_le (f : α → ℕ) {B : ℕ} (hB : ∀ p, f p ≤ B)
     (hl : ∀ x, ¬T.Heavy g u M Y k x → T.sumBelow f x ≤ B) (n : ℕ) :
     ∑ p ∈ univ.filter (T.piece g u M Y k · = n), f p ≤ B := by
   rcases (univ.filter (T.piece g u M Y k · = n)).eq_empty_or_nonempty with he | ⟨p₀, hp₀⟩
-  · rw [he, sum_empty]
-    exact Nat.zero_le _
+  · simp [he]
   set x := T.pieceHead g u M Y k p₀
-  have hx : ∀ p ∈ univ.filter (T.piece g u M Y k · = n), T.pieceHead g u M Y k p = x :=
-    fun p hp => headRank_injOn (pieceHead_spec p).1 (pieceHead_spec p₀).1
+  have hx {p} (hp : p ∈ univ.filter (T.piece g u M Y k · = n)) : T.pieceHead g u M Y k p = x :=
+    headRank_injOn (pieceHead_spec p).1 (pieceHead_spec p₀).1
       ((mem_filter.1 hp).2.trans (mem_filter.1 hp₀).2.symm)
   by_cases hh : T.Heavy g u M Y k x
-  · refine (sum_le_sum_of_subset (t := {x}) fun p hp => mem_singleton.2 ?_).trans
-      (by rw [sum_singleton]; exact hB x)
-    have h := (pieceHead_spec (T := T) (g := g) (u := u) (M := M) (Y := Y) (k := k) p).2.2
-    rw [hx p hp] at h
-    exact (h.resolve_right (not_not.2 hh)).symm
+  · exact (sum_le_sum_of_subset (t := {x}) fun p hp => mem_singleton.2
+      ((hx hp ▸ (pieceHead_spec p).2.2).resolve_right (not_not.2 hh)).symm).trans
+        (by simpa using hB x)
   · exact (sum_le_sum_of_subset fun p hp =>
-      mem_filter.2 ⟨mem_univ _, hx p hp ▸ (pieceHead_spec p).2.1⟩).trans (hl x hh)
+      mem_filter.2 ⟨mem_univ _, hx hp ▸ (pieceHead_spec p).2.1⟩).trans (hl x hh)
 
-private theorem light_le {x : α} (hx : ¬T.Heavy g u M Y k x) :
-    k * (T.sumBelow g x * (2 * Y) + T.sumBelow u x * (4 * M)) ≤ 8 * M * Y :=
-  not_lt.1 fun h => hx (Or.inr h)
+private theorem light_bounds {k a b M Y : ℕ} (h : k * (a * (2 * Y) + b * (4 * M)) ≤ 8 * M * Y) :
+    (0 < Y → k * a ≤ 4 * M) ∧ (0 < M → k * b ≤ 2 * Y) :=
+  ⟨fun hY => Nat.le_of_mul_le_mul_right (c := 2 * Y) (by grind) (by omega),
+   fun hM => Nat.le_of_mul_le_mul_right (c := 4 * M) (by grind) (by omega)⟩
 
 /-- Below a light node `g` adds up to at most `4 M / k`. -/
 theorem light_given_le (hY : 0 < Y) {x : α} (hx : ¬T.Heavy g u M Y k x) :
     k * T.sumBelow g x ≤ 4 * M :=
-  Nat.le_of_mul_le_mul_right (c := 2 * Y) (by
-    rw [mul_assoc]
-    exact (Nat.mul_le_mul_left k (Nat.le_add_right _ _)).trans
-      ((light_le hx).trans_eq (show 8 * M * Y = 4 * M * (2 * Y) by ring)))
-    (by omega)
+  (light_bounds (not_lt.1 fun h => hx (Or.inr h))).1 hY
 
 /-- Below a light node `u` adds up to at most `2 Y / k`. -/
 theorem light_units_le (hM : 0 < M) {x : α} (hx : ¬T.Heavy g u M Y k x) :
     k * T.sumBelow u x ≤ 2 * Y :=
-  Nat.le_of_mul_le_mul_right (c := 4 * M) (by
-    rw [mul_assoc]
-    exact (Nat.mul_le_mul_left k (Nat.le_add_left _ _)).trans
-      ((light_le hx).trans_eq (show 8 * M * Y = 2 * Y * (4 * M) by ring)))
-    (by omega)
+  (light_bounds (not_lt.1 fun h => hx (Or.inr h))).2 hM
 
 /-- **The boundary of a piece**: the edges between a node and its parent of which exactly one end
 is in the piece `n` all meet one node, the head of the piece (there are no such edges if no node is
@@ -340,22 +305,21 @@ in the piece `n`). -/
 theorem exists_piece_boundary (n : ℕ) : ∃ x, ∀ q, q ≠ T.root →
     ¬(T.piece g u M Y k q = n ↔ T.piece g u M Y k (T.parent q) = n) →
       q = x ∨ T.parent q = x := by
-  have key : ∀ q, q ≠ T.root → ¬(T.piece g u M Y k q = n ↔ T.piece g u M Y k (T.parent q) = n) →
+  have key {q : α} (hr : q ≠ T.root)
+      (hne : ¬(T.piece g u M Y k q = n ↔ T.piece g u M Y k (T.parent q) = n)) :
       ∃ y, T.IsHead g u M Y k y ∧ T.headRank g u M Y k y = n ∧ (q = y ∨ T.parent q = y) := by
-    intro q hr hne
-    have hq : T.IsHead g u M Y k q := by
-      by_contra h
-      exact hne (by rw [piece, pieceHead_parent h]; rfl)
+    have hq : T.IsHead g u M Y k q := by_contra fun h =>
+      hne (by rw [piece, pieceHead_parent h, ← piece])
     have hp := isHead_of_heavy (hq.resolve_left hr)
-    by_cases h1 : T.piece g u M Y k q = n
-    · exact ⟨q, hq, (piece_of_isHead hq).symm.trans h1, Or.inl rfl⟩
-    · exact ⟨_, hp, (piece_of_isHead hp).symm.trans (by tauto), Or.inr rfl⟩
+    rw [piece, piece, pieceHead_of_isHead hq, pieceHead_of_isHead hp] at hne
+    exact if h1 : T.headRank g u M Y k q = n then ⟨q, hq, h1, Or.inl rfl⟩
+      else ⟨_, hp, by tauto, Or.inr rfl⟩
   by_cases hex : ∃ y, T.IsHead g u M Y k y ∧ T.headRank g u M Y k y = n
   · obtain ⟨x, hx, hxn⟩ := hex
-    refine ⟨x, fun q hr hne => ?_⟩
-    obtain ⟨y, hy, hyn, h⟩ := key q hr hne
-    rwa [headRank_injOn hx hy (hxn.trans hyn.symm)]
-  · exact ⟨T.root, fun q hr hne => absurd ((key q hr hne).imp fun y h => ⟨h.1, h.2.1⟩) hex⟩
+    exact ⟨x, fun q hr hne =>
+      let ⟨_, hy, hyn, h⟩ := key hr hne
+      headRank_injOn hx hy (hxn.trans hyn.symm) ▸ h⟩
+  · exact ⟨T.root, fun _ hr hne => absurd ((key hr hne).imp fun _ h => ⟨h.1, h.2.1⟩) hex⟩
 
 end StagedTree
 

@@ -113,25 +113,16 @@ private theorem sum_intervalPairs_split {f : ℕ × ℕ → ℕ} {a m b : ℕ}
     ∑ p ∈ intervalPairs a b, f p =
       f (a, b) + ∑ p ∈ intervalPairs a m, f p + ∑ p ∈ intervalPairs m b, f p := by
   let U : Finset (ℕ × ℕ) := insert (a, b) (intervalPairs a m ∪ intervalPairs m b)
-  have hsub : U ⊆ intervalPairs a b := by
-    intro p hp
+  have hsub : U ⊆ intervalPairs a b := fun p hp => by
     simp only [U, mem_insert, mem_union, mem_intervalPairs] at hp ⊢
-    rcases hp with rfl | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;> omega
-  have hU : ∑ p ∈ U, f p = ∑ p ∈ intervalPairs a b, f p := by
-    refine sum_subset hsub fun p hp hpU => ?_
-    simp only [U, mem_insert, mem_union, mem_intervalPairs, not_or] at hpU
-    have hpb := mem_intervalPairs.1 hp
-    exact hzero p hp hpU.1 (by omega) (by omega)
-  have hnotmem : (a, b) ∉ intervalPairs a m ∪ intervalPairs m b := by
-    simp only [mem_union, mem_intervalPairs]
-    omega
-  have hdisj : Disjoint (intervalPairs a m) (intervalPairs m b) := by
-    rw [disjoint_left]
-    intro p hp1 hp2
-    have h1 := mem_intervalPairs.1 hp1
-    have h2 := mem_intervalPairs.1 hp2
-    omega
-  rw [← hU, sum_insert hnotmem, sum_union hdisj, add_assoc]
+    rcases hp with rfl | _ | _ <;> omega
+  rw [← sum_subset hsub fun p hp hpU => by
+      simp only [U, mem_insert, mem_union, mem_intervalPairs, not_or] at hpU
+      have := mem_intervalPairs.1 hp
+      exact hzero p hp hpU.1 (by omega) (by omega),
+    sum_insert (by simp only [mem_union, mem_intervalPairs]; omega),
+    sum_union (disjoint_left.2 fun p h1 h2 => by simp only [mem_intervalPairs] at h1 h2; omega),
+    add_assoc]
 
 private theorem exists_nonCrossing_split {w : ℕ → ℕ → ℕ} (hw : NonCrossing w)
     {a b : ℕ} (hab : a + 1 < b) :
@@ -140,123 +131,79 @@ private theorem exists_nonCrossing_split {w : ℕ → ℕ → ℕ} (hw : NonCros
   let S : Finset (ℕ × ℕ) := (intervalPairs a b).filter fun p => p ≠ (a, b) ∧ 0 < w p.1 p.2
   by_cases hS : S.Nonempty
   · obtain ⟨⟨u, v⟩, huvS, hmax⟩ := exists_max_image S (fun p => p.2 - p.1) hS
-    have huv_mem : (u, v) ∈ intervalPairs a b ∧ (u, v) ≠ (a, b) ∧ 0 < w u v := by
-      simpa only [S, mem_filter] using huvS
-    have huv := mem_intervalPairs.1 huv_mem.1
-    refine ⟨if a < u then u else v, ?_, ?_, fun p hp hpne hpm hmp => ?_⟩
-    · split_ifs <;> omega
-    · split_ifs with hau
-      · omega
-      · have hu : u = a := by omega
-        have hv : v ≠ b := fun h => huv_mem.2.1 (Prod.ext hu h)
-        omega
-    · by_contra hw0
-      have hpS : p ∈ S := mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩
-      have hp_le : p.2 - p.1 ≤ v - u := hmax p hpS
-      have hpb := mem_intervalPairs.1 hp
-      split_ifs at hpm hmp with hau
-      · rcases lt_or_ge p.2 v with hlt | hge
-        · exact hw p.1 p.2 u v (Nat.pos_of_ne_zero hw0) huv_mem.2.2 ⟨hpm, hmp, hlt⟩
-        · omega
-      · rcases lt_or_ge u p.1 with hlt | hge
-        · exact hw u v p.1 p.2 huv_mem.2.2 (Nat.pos_of_ne_zero hw0) ⟨hlt, hpm, hmp⟩
-        · omega
-  · refine ⟨a + 1, by omega, hab, fun p hp hpne _ _ => ?_⟩
-    by_contra hw0
-    exact hS ⟨p, mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩⟩
+    obtain ⟨huv_mem, huv_ne, huv_pos⟩ := mem_filter.1 huvS
+    have huv := mem_intervalPairs.1 huv_mem
+    refine ⟨if a < u then u else v, by split_ifs <;> omega,
+      by split_ifs <;>
+        [omega; exact lt_of_le_of_ne huv.2.2 fun h => huv_ne (Prod.ext (by omega) h)],
+      fun p hp hpne hpm hmp => by_contra fun hw0 => ?_⟩
+    have hp_le := hmax p (mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩)
+    have hpb := mem_intervalPairs.1 hp
+    split_ifs at hpm hmp
+    · exact hw p.1 p.2 u v (Nat.pos_of_ne_zero hw0) huv_pos ⟨hpm, hmp, by omega⟩
+    · exact hw u v p.1 p.2 huv_pos (Nat.pos_of_ne_zero hw0) ⟨by omega, hpm, hmp⟩
+  · exact ⟨a + 1, by omega, hab, fun p hp hpne _ _ =>
+      by_contra fun hw0 => hS ⟨p, mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩⟩⟩
 
 /-! ### Modulo-`(2 ^ k - 1)` doubling arithmetic -/
 
-private theorem two_pow_pred_pos {k : ℕ} (hk : 1 ≤ k) : 0 < 2 ^ k - 1 := by
-  have : 2 ≤ 2 ^ k := by
-    calc 2 = 2 ^ 1 := rfl
-      _ ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) hk
-  omega
+private theorem two_pow_pred_pos {k : ℕ} (hk : 1 ≤ k) : 0 < 2 ^ k - 1 :=
+  Nat.sub_pos_of_lt (Nat.one_lt_two_pow (by omega))
 
 private theorem two_pow_le_two_pow_sub_one {k : ℕ} {j : Fin k} :
     2 ^ j.val ≤ 2 ^ k - 1 := by
-  have h1 : 2 ^ j.val * 2 ≤ 2 ^ k := by
-    rw [← pow_succ]
-    exact Nat.pow_le_pow_right (by omega) j.isLt
+  have h1 : 2 ^ j.val * 2 ≤ 2 ^ k := (pow_succ 2 j.val) ▸ Nat.pow_le_pow_right (by omega) j.isLt
   have h2 : 0 < 2 ^ j.val := Nat.pow_pos (by omega)
   omega
 
 private def prevJ {k : ℕ} (hk : 1 ≤ k) : Fin k ≃ Fin k where
-  toFun j := ⟨(j.val + k - 1) % k, Nat.mod_lt _ hk⟩
+  toFun j := ⟨(j.val + (k - 1)) % k, Nat.mod_lt _ hk⟩
   invFun j := ⟨(j.val + 1) % k, Nat.mod_lt _ hk⟩
-  left_inv j := by
-    ext
+  left_inv j := Fin.ext <| by
     dsimp only
-    by_cases hj : j.val = 0
-    · simp only [hj, zero_add]
-      rw [Nat.mod_eq_of_lt (show k - 1 < k by omega), Nat.sub_add_cancel hk, Nat.mod_self]
-    · have h1 : (j.val + k - 1) % k = j.val - 1 := by
-        rw [show j.val + k - 1 = (j.val - 1) + k by omega, Nat.add_mod_right,
-          Nat.mod_eq_of_lt (by omega)]
-      rw [h1, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt j.isLt]
-  right_inv j := by
-    ext
+    rw [Nat.mod_add_mod, add_assoc, Nat.sub_add_cancel hk, Nat.add_mod_right,
+      Nat.mod_eq_of_lt j.isLt]
+  right_inv j := Fin.ext <| by
     dsimp only
-    by_cases hj : j.val + 1 < k
-    · rw [Nat.mod_eq_of_lt hj, show j.val + 1 + k - 1 = j.val + k by omega,
-        Nat.add_mod_right, Nat.mod_eq_of_lt j.isLt]
-    · have hj' : j.val + 1 = k := by omega
-      rw [hj', Nat.mod_self, zero_add, Nat.mod_eq_of_lt (show k - 1 < k by omega)]
-      omega
+    rw [Nat.mod_add_mod, add_assoc, Nat.add_sub_cancel' hk, Nat.add_mod_right,
+      Nat.mod_eq_of_lt j.isLt]
 
 private def step {k : ℕ} (hk : 1 ≤ k) (j : Fin k) : Fin (2 ^ k - 1) ≃ Fin (2 ^ k - 1) where
   toFun x := ⟨(x.val + 2 ^ j.val) % (2 ^ k - 1), Nat.mod_lt _ (two_pow_pred_pos hk)⟩
   invFun y := ⟨(y.val + (2 ^ k - 1 - 2 ^ j.val)) % (2 ^ k - 1),
     Nat.mod_lt _ (two_pow_pred_pos hk)⟩
-  left_inv x := by
-    ext
+  left_inv x := Fin.ext <| by
     dsimp only
-    have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
-    rw [Nat.mod_add_mod, add_assoc, Nat.add_sub_cancel' hle, Nat.add_mod_right,
-      Nat.mod_eq_of_lt x.isLt]
-  right_inv y := by
-    ext
+    rw [Nat.mod_add_mod, add_assoc, Nat.add_sub_cancel' two_pow_le_two_pow_sub_one,
+      Nat.add_mod_right, Nat.mod_eq_of_lt x.isLt]
+  right_inv y := Fin.ext <| by
     dsimp only
-    have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
-    rw [Nat.mod_add_mod, add_assoc, Nat.sub_add_cancel hle, Nat.add_mod_right,
-      Nat.mod_eq_of_lt y.isLt]
+    rw [Nat.mod_add_mod, add_assoc, Nat.sub_add_cancel two_pow_le_two_pow_sub_one,
+      Nat.add_mod_right, Nat.mod_eq_of_lt y.isLt]
 
 private theorem step_prevJ_step_prevJ {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k - 1)) :
     step hk (prevJ hk j) (step hk (prevJ hk j) x) = step hk j x := by
   ext
-  simp only [step, Equiv.coe_fn_mk, Nat.mod_add_mod, add_assoc]
+  have hdbl {m : ℕ} (hm : 1 ≤ m) : 2 ^ (m - 1) + 2 ^ (m - 1) = 2 ^ m := by
+    rw [← mul_two, ← pow_succ, Nat.sub_add_cancel hm]
+  simp only [step, prevJ, Equiv.coe_fn_mk, Nat.mod_add_mod, add_assoc]
   by_cases hj : j.val = 0
-  · have hp : (prevJ hk j).val = k - 1 := by
-      simp only [prevJ, Equiv.coe_fn_mk, hj, zero_add]
-      exact Nat.mod_eq_of_lt (by omega)
-    have hpow : 2 ^ (k - 1) + 2 ^ (k - 1) = (2 ^ k - 1) + 1 := by
-      have h1 : 2 ^ (k - 1) * 2 = 2 ^ k := by
-        rw [← pow_succ, Nat.sub_add_cancel hk]
-      have h2 : 1 ≤ 2 ^ k := Nat.one_le_pow k 2 (by omega)
-      omega
-    rw [hp, hpow, hj, pow_zero, ← add_assoc, add_right_comm x.val _ 1, Nat.add_mod_right]
-  · have hp : (prevJ hk j).val = j.val - 1 := by
-      simp only [prevJ, Equiv.coe_fn_mk]
-      rw [show j.val + k - 1 = (j.val - 1) + k by omega, Nat.add_mod_right,
-        Nat.mod_eq_of_lt (by omega)]
-    have hpow : 2 ^ (j.val - 1) + 2 ^ (j.val - 1) = 2 ^ j.val := by
-      have h1 : 2 ^ (j.val - 1) * 2 = 2 ^ j.val := by
-        rw [← pow_succ, Nat.sub_add_cancel (by omega)]
-      omega
-    rw [hp, hpow]
+  · have h1 := Nat.one_le_pow k 2 (by omega)
+    rw [hj, zero_add, Nat.mod_eq_of_lt (show k - 1 < k by omega), pow_zero, hdbl hk,
+      show x.val + 2 ^ k = x.val + 1 + (2 ^ k - 1) by omega, Nat.add_mod_right]
+  · rw [show j.val + (k - 1) = (j.val - 1) + k by omega, Nat.add_mod_right,
+      Nat.mod_eq_of_lt (show j.val - 1 < k by omega), hdbl (by omega)]
 
 private theorem step_le_iff {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k - 1)) :
     step hk j x ≤ x ↔ 2 ^ k - 1 - 2 ^ j.val ≤ x.val := by
   have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
   have hpos : 0 < 2 ^ j.val := Nat.pow_pos (by omega)
+  have hx := x.isLt
   simp only [step, Equiv.coe_fn_mk, Fin.le_def]
   by_cases hlt : x.val + 2 ^ j.val < 2 ^ k - 1
   · rw [Nat.mod_eq_of_lt hlt]
     omega
-  · have hmod : (x.val + 2 ^ j.val) % (2 ^ k - 1) = x.val + 2 ^ j.val - (2 ^ k - 1) := by
-      have hx := x.isLt
-      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    rw [hmod]
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
     omega
 
 private theorem card_filter_step_le {k : ℕ} (hk : 1 ≤ k) (j : Fin k) :
@@ -284,22 +231,17 @@ private theorem intervalCost_glue {w : ℕ → ℕ → ℕ} {D a m b : ℕ}
     intervalCost w a b (fun t => if t ≤ m then f₁ t else f₂ t) =
       (if f₂ b ≤ f₁ a then w a b else 0) +
         intervalCost w a m f₁ + intervalCost w m b f₂ := by
-  let g : ℕ → Fin D := fun t => if t ≤ m then f₁ t else f₂ t
-  have hsplit := sum_intervalPairs_split ham hmb (f := fun p =>
-    if g p.2 ≤ g p.1 then w p.1 p.2 else 0) fun p hp hpne h1 h2 => by
-      simp only [hzero p hp hpne h1 h2, ite_self]
-  rw [intervalCost, hsplit]
-  simp only [g, ham.le, Nat.not_le.2 hmb, ↓reduceIte]
-  congr 1
-  · congr 1
-    refine sum_congr rfl fun p hp => ?_
-    have hpm := mem_intervalPairs.1 hp
+  rw [intervalCost, sum_intervalPairs_split ham hmb fun p hp hpne h1 h2 => by
+    simp only [hzero p hp hpne h1 h2, ite_self]]
+  simp only [ham.le, Nat.not_le.2 hmb, ↓reduceIte]
+  refine congrArg₂ (· + ·) (congrArg _ (sum_congr rfl fun p hp => ?_))
+    (sum_congr rfl fun p hp => ?_)
+  · have hpm := mem_intervalPairs.1 hp
     simp only [show p.1 ≤ m by omega, hpm.2.2, ↓reduceIte]
-  · refine sum_congr rfl fun p hp => ?_
-    have hpm := mem_intervalPairs.1 hp
-    rcases eq_or_lt_of_le hpm.1 with h1 | h1
-    · simp only [← h1, le_refl, show ¬ p.2 ≤ m by omega, ↓reduceIte, hm]
-    · simp only [Nat.not_le.2 h1, show ¬ p.2 ≤ m by omega, ↓reduceIte]
+  · have hpm := mem_intervalPairs.1 hp
+    by_cases h1 : p.1 ≤ m
+    · simp only [le_antisymm h1 hpm.1, le_refl, show ¬ p.2 ≤ m by omega, ↓reduceIte, hm]
+    · simp only [h1, show ¬ p.2 ≤ m by omega, ↓reduceIte]
 
 private theorem exists_interval_grading_family {w : ℕ → ℕ → ℕ} (hw : NonCrossing w)
     {k : ℕ} (hk : 1 ≤ k) :
@@ -321,41 +263,17 @@ private theorem exists_interval_grading_family {w : ℕ → ℕ → ℕ} (hw : N
         if t ≤ m then g₁ (prevJ hk j) x t else g₂ (prevJ hk j) (step hk (prevJ hk j) x) t
       refine ⟨g, fun j x => by simp only [g, ham.le, ↓reduceIte, hg₁a],
         fun j x => by simp only [g, Nat.not_le.2 hmb, ↓reduceIte, hg₂b, step_prevJ_step_prevJ], ?_⟩
-      have hgcost : ∀ j x, intervalCost w a b (g j x) =
-          (if step hk j x ≤ x then w a b else 0) +
-            intervalCost w a m (g₁ (prevJ hk j) x) +
-            intervalCost w m b (g₂ (prevJ hk j) (step hk (prevJ hk j) x)) := fun j x => by
-        have h := intervalCost_glue ham hmb hzero
-          (g₁ (prevJ hk j) x) (g₂ (prevJ hk j) (step hk (prevJ hk j) x))
-          (by rw [hg₁m, hg₂m])
-        simpa only [g, hg₁a, hg₂b, step_prevJ_step_prevJ] using h
-      have hsum₁ : ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a m (g₁ (prevJ hk j) x) =
-          ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a m (g₁ j x) :=
-        Fintype.sum_equiv (prevJ hk) _ _ fun _ => rfl
-      have hsum₂ : ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1),
-            intervalCost w m b (g₂ (prevJ hk j) (step hk (prevJ hk j) x)) =
-          ∑ j : Fin k, ∑ z : Fin (2 ^ k - 1), intervalCost w m b (g₂ j z) := by
-        rw [Fintype.sum_equiv (prevJ hk) _ (fun j =>
-          ∑ x : Fin (2 ^ k - 1), intervalCost w m b (g₂ j (step hk j x))) fun _ => rfl]
-        exact sum_congr rfl fun j _ => Fintype.sum_equiv (step hk j) _ _ fun _ => rfl
-      calc
-        ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a b (g j x)
-            = (∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), if step hk j x ≤ x then w a b else 0) +
-              (∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a m (g₁ (prevJ hk j) x)) +
-              (∑ j : Fin k, ∑ x : Fin (2 ^ k - 1),
-                intervalCost w m b (g₂ (prevJ hk j) (step hk (prevJ hk j) x))) := by
-              simp only [hgcost, sum_add_distrib]
-        _ ≤ (2 ^ k - 1) * w a b + (2 ^ k - 1) * intervalWeight w a m +
-              (2 ^ k - 1) * intervalWeight w m b := by
-              rw [sum_step_le_const hk, hsum₁, hsum₂]
-              exact Nat.add_le_add (Nat.add_le_add_left hcost₁ _) hcost₂
-        _ = (2 ^ k - 1) * intervalWeight w a b := by
-              have hwt : intervalWeight w a b =
-                  w a b + intervalWeight w a m + intervalWeight w m b :=
-                sum_intervalPairs_split ham hmb hzero
-              rw [hwt, mul_add, mul_add]
-    · have hb : b = a + 1 := by omega
-      subst hb
+      have hgcost (j x) := intervalCost_glue ham hmb hzero (g₁ (prevJ hk j) x)
+        (g₂ (prevJ hk j) (step hk (prevJ hk j) x)) (by rw [hg₁m, hg₂m])
+      simp only [g, hgcost, hg₁a, hg₂b, step_prevJ_step_prevJ, sum_add_distrib,
+        sum_step_le_const hk]
+      rw [Equiv.sum_comp (prevJ hk) (fun j => ∑ x, intervalCost w a m (g₁ j x)),
+        Equiv.sum_comp (prevJ hk) (fun j => ∑ x, intervalCost w m b (g₂ j (step hk j x))),
+        sum_congr rfl fun j _ => Equiv.sum_comp (step hk j) (fun x => intervalCost w m b (g₂ j x)),
+        show intervalWeight w a b = w a b + intervalWeight w a m + intervalWeight w m b from
+          sum_intervalPairs_split ham hmb hzero, mul_add, mul_add]
+      omega
+    · obtain rfl : b = a + 1 := by omega
       refine ⟨fun j x t => if t ≤ a then x else step hk j x,
         fun _ _ => by simp only [le_refl, ↓reduceIte],
         fun _ _ => by simp only [show ¬ a + 1 ≤ a by omega, ↓reduceIte], ?_⟩
@@ -377,46 +295,33 @@ theorem exists_sdiff_grading {V : Type*} [DecidableEq V] {E : Finset (V × V)} {
     ∃ F ⊆ E, k * #F ≤ #E ∧ ∃ g : V → ℕ, IsGrading (E \ F) (2 ^ k - 1) g := by
   let M : ℕ := E.sup (fun e => ℓ e.2) + 1
   let w : ℕ → ℕ → ℕ := fun u v => #{e ∈ E | (ℓ e.1, ℓ e.2) = (u, v)}
-  have hmaps : ∀ e ∈ E, (ℓ e.1, ℓ e.2) ∈ intervalPairs 0 M := fun e he => by
-    have hle : ℓ e.2 ≤ E.sup (fun e => ℓ e.2) := le_sup (f := fun e => ℓ e.2) he
-    exact mem_intervalPairs.2 ⟨Nat.zero_le _, h.1 e he, by omega⟩
-  have hweight : intervalWeight w 0 M = #E := by
-    rw [intervalWeight, Finset.card_eq_sum_card_fiberwise hmaps]
-  have hw : NonCrossing w := by
-    intro u₁ v₁ u₂ v₂ h1 h2
+  have hmaps : ∀ e ∈ E, (ℓ e.1, ℓ e.2) ∈ intervalPairs 0 M := fun e he =>
+    mem_intervalPairs.2 ⟨Nat.zero_le _, h.1 e he,
+      (le_sup (f := fun e => ℓ e.2) he).trans (Nat.le_succ _)⟩
+  have hweight : intervalWeight w 0 M = #E := Finset.card_eq_sum_card_fiberwise hmaps |>.symm
+  have hw : NonCrossing w := fun u₁ v₁ u₂ v₂ h1 h2 => by
     obtain ⟨e₁, he₁⟩ := card_pos.1 h1
     obtain ⟨e₂, he₂⟩ := card_pos.1 h2
     rw [mem_filter, Prod.mk.injEq] at he₁ he₂
-    rw [← he₁.2.1, ← he₁.2.2, ← he₂.2.1, ← he₂.2.2]
-    exact h.2 e₁ he₁.1 e₂ he₂.1
+    exact he₁.2.1 ▸ he₁.2.2 ▸ he₂.2.1 ▸ he₂.2.2 ▸ h.2 e₁ he₁.1 e₂ he₂.1
   obtain ⟨g, _, _, hsum⟩ := exists_interval_grading_family hw hk M 0 M rfl (Nat.succ_pos _)
   have hD : 0 < 2 ^ k - 1 := two_pow_pred_pos hk
   let cost : Fin k × Fin (2 ^ k - 1) → ℕ := fun p => intervalCost w 0 M (g p.1 p.2)
-  have hne : (univ : Finset (Fin k × Fin (2 ^ k - 1))).Nonempty :=
-    ⟨(⟨0, hk⟩, ⟨0, hD⟩), mem_univ _⟩
-  obtain ⟨⟨j₀, x₀⟩, _, hmin⟩ := exists_min_image univ cost hne
-  have hcard_mul : (k * (2 ^ k - 1)) * cost (j₀, x₀) ≤ (2 ^ k - 1) * #E := by
-    calc (k * (2 ^ k - 1)) * cost (j₀, x₀)
-        = #(univ : Finset (Fin k × Fin (2 ^ k - 1))) * cost (j₀, x₀) := by
-          simp only [card_univ, Fintype.card_prod, Fintype.card_fin]
-      _ ≤ ∑ p : Fin k × Fin (2 ^ k - 1), cost p := by
-          simpa only [smul_eq_mul] using card_nsmul_le_sum univ cost _ hmin
-      _ = ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w 0 M (g j x) :=
-          Fintype.sum_prod_type cost
-      _ ≤ (2 ^ k - 1) * #E := by rwa [← hweight]
+  obtain ⟨⟨j₀, x₀⟩, _, hmin⟩ := exists_min_image univ cost ⟨(⟨0, hk⟩, ⟨0, hD⟩), mem_univ _⟩
   let F : Finset (V × V) := E.filter fun e => g j₀ x₀ (ℓ e.2) ≤ g j₀ x₀ (ℓ e.1)
   have hF_card : #F = cost (j₀, x₀) := by
     rw [Finset.card_filter, ← Finset.sum_fiberwise_of_maps_to hmaps]
     refine sum_congr rfl fun p _ => ?_
-    rw [sum_congr rfl (g := fun _ => if g j₀ x₀ p.2 ≤ g j₀ x₀ p.1 then 1 else 0) fun e he => ?_,
-      sum_const, smul_eq_mul, mul_ite, mul_one, mul_zero]
-    rcases Prod.mk.inj (mem_filter.1 he).2 with ⟨h1, h2⟩
-    rw [h1, h2]
-  refine ⟨F, filter_subset _ _, ?_, fun v => (g j₀ x₀ (ℓ v)).val,
-    fun v => (g j₀ x₀ (ℓ v)).isLt, fun e he => ?_⟩
-  · refine Nat.le_of_mul_le_mul_left ?_ hD
+    rw [sum_congr rfl (g := fun _ => if g j₀ x₀ p.2 ≤ g j₀ x₀ p.1 then 1 else 0) fun e he => by
+      rcases Prod.mk.inj (mem_filter.1 he).2 with ⟨h1, h2⟩
+      rw [h1, h2], sum_const, smul_eq_mul, mul_ite, mul_one, mul_zero]
+  refine ⟨F, filter_subset _ _, Nat.le_of_mul_le_mul_left ?_ hD,
+    fun v => (g j₀ x₀ (ℓ v)).val, fun v => (g j₀ x₀ (ℓ v)).isLt, fun e he => ?_⟩
+  · have hle := card_nsmul_le_sum univ cost _ hmin
+    simp only [card_univ, Fintype.card_prod, Fintype.card_fin, smul_eq_mul,
+      Fintype.sum_prod_type] at hle
     rw [hF_card, ← mul_assoc, mul_comm (2 ^ k - 1) k]
-    exact hcard_mul
+    exact hle.trans (hweight ▸ hsum)
   · rw [mem_sdiff, mem_filter] at he
     exact Fin.lt_def.1 (lt_of_not_ge fun hle => he.2 ⟨he.1, hle⟩)
 

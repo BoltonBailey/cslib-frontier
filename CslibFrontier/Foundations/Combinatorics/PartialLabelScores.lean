@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.UniformSchedules
 public import Mathlib.Data.List.MinMax
-import Mathlib.Tactic.SplitIfs
 
 /-!
 # Computable collision scores for partial label schedules
@@ -62,41 +61,28 @@ theorem partialCollision_eq_expect [Fintype I] [Nonempty L]
       𝔼 filler : I → L,
         if completeLabels assigned filler i = completeLabels assigned filler j
         then (1 : ℚ) else 0 := by
-  by_cases hij : i = j
-  · subst j
-    simp only [partialCollision, ↓reduceIte, Fintype.expect_const]
-  · cases hi : assigned i <;> cases hj : assigned j
-    · simpa only [partialCollision, hij, ↓reduceIte, hi, hj, completeLabels, Option.getD_none]
-        using (expect_schedule_collision (L := L) i j).symm
-    · simp only [partialCollision, hij, ↓reduceIte, hi, hj, completeLabels, Option.getD_none,
-        Option.getD_some]
-      rw [expect_schedule_apply i (fun x : L => if x = _ then (1 : ℚ) else 0)]
-      simp [NNRat.smul_def]
-    · simp only [partialCollision, hij, ↓reduceIte, hi, hj, completeLabels, Option.getD_none,
-        Option.getD_some]
-      rw [expect_schedule_apply j (fun y : L => if _ = y then (1 : ℚ) else 0)]
-      simp [NNRat.smul_def]
-    · simp only [partialCollision, hij, ↓reduceIte, hi, hj, completeLabels, Option.getD_some,
-        Fintype.expect_const]
+  rcases eq_or_ne i j with rfl | hij
+  · simp only [partialCollision, ↓reduceIte, Fintype.expect_const]
+  match hi : assigned i, hj : assigned j with
+  | none, none => simpa [partialCollision, hij, hi, hj, completeLabels] using
+      (expect_schedule_collision (L := L) i j).symm
+  | none, some y => simpa [partialCollision, hij, hi, hj, completeLabels, NNRat.smul_def] using
+      (expect_schedule_apply i (fun x : L => if x = y then (1 : ℚ) else 0)).symm
+  | some x, none => simpa [partialCollision, hij, hi, hj, completeLabels, NNRat.smul_def] using
+      (expect_schedule_apply j (fun y : L => if x = y then (1 : ℚ) else 0)).symm
+  | some _, some _ => simp [partialCollision, hij, hi, hj, completeLabels]
 
 /-- Averaging the candidate values of one unassigned whole label preserves the pair score. -/
 theorem expect_partialCollision_update [Nonempty L] (assigned : I → Option L)
     (k i j : I) (hk : assigned k = none) :
     (𝔼 x : L, partialCollision (Function.update assigned k (some x)) i j) =
       partialCollision assigned i j := by
-  by_cases hij : i = j
-  · subst j
-    simp only [partialCollision, ↓reduceIte, Fintype.expect_const]
-  by_cases hki : k = i
-  · subst k
-    cases hj : assigned j
-    · simp [partialCollision, hij, hk, hj, Function.update, Ne.symm hij]
-    · simp [partialCollision, hij, hk, hj, Function.update, Ne.symm hij, NNRat.smul_def]
-  by_cases hkj : k = j
-  · subst k
-    cases hi : assigned i
-    · simp [partialCollision, hij, hk, hi, Function.update]
-    · simp [partialCollision, hij, hk, hi, Function.update, NNRat.smul_def]
+  rcases eq_or_ne i j with rfl | hij
+  · simp only [partialCollision, ↓reduceIte, Fintype.expect_const]
+  rcases eq_or_ne k i with rfl | hki
+  · cases hj : assigned j <;> simp [partialCollision, hij, hk, hj, Ne.symm hij, NNRat.smul_def]
+  rcases eq_or_ne k j with rfl | hkj
+  · cases hi : assigned i <;> simp [partialCollision, hij, hk, hi, NNRat.smul_def]
   simp only [partialCollision, hij, ↓reduceIte, Function.update_of_ne (Ne.symm hki),
     Function.update_of_ne (Ne.symm hkj), Fintype.expect_const]
 
@@ -110,8 +96,7 @@ private theorem completeLabels_apply {T G : Type*} (assigned : I → Option (T �
     (filler : I → T → G) (i : I) (t : T) :
     completeLabels assigned filler i t =
       completeLabels (fun k => (assigned k).map (fun word => word t)) (fun k => filler k t) i := by
-  cases h : assigned i <;> simp only [completeLabels, h, Option.getD_none,
-    Option.getD_some, Option.map_none, Option.map_some]
+  cases h : assigned i <;> simp [completeLabels, h]
 
 /-- The coordinate score averages over whole schedule completions, not independent
 incidence-level or point-specific replacements. -/
@@ -122,21 +107,10 @@ theorem partialCoordinateCollision_eq_expect {T G : Type*} [Fintype T] [Decidabl
       𝔼 filler : I → T → G,
         if completeLabels assigned filler i t = completeLabels assigned filler j t
         then (1 : ℚ) else 0 := by
-  calc
-    partialCoordinateCollision assigned t i j =
-        𝔼 filler : T → I → G,
-          if completeLabels (fun k => (assigned k).map (fun word => word t)) (filler t) i =
-            completeLabels (fun k => (assigned k).map (fun word => word t)) (filler t) j
-          then (1 : ℚ) else 0 := by
-      rw [partialCoordinateCollision, partialCollision_eq_expect,
-        ← expect_schedule_apply t (fun filler : I → G =>
-          if completeLabels (fun k => (assigned k).map (fun word => word t)) filler i =
-            completeLabels (fun k => (assigned k).map (fun word => word t)) filler j
-          then (1 : ℚ) else 0)]
-    _ = _ :=
-      Fintype.expect_equiv (Equiv.piComm (fun _ : I => fun _ : T => G)).symm _ _ fun filler => by
-        simp only [completeLabels_apply]
-        rfl
+  rw [partialCoordinateCollision, partialCollision_eq_expect]
+  exact (expect_schedule_apply t _).symm.trans <|
+    Fintype.expect_equiv (Equiv.piComm fun _ _ => G).symm _ _ fun _ => by
+      simp [completeLabels_apply]
 
 /-- Fixing one whole schedule preserves the average of every coordinate-collision score. -/
 theorem expect_partialCoordinateCollision_update {T G : Type*} [Fintype T] [DecidableEq T]
@@ -146,13 +120,11 @@ theorem expect_partialCoordinateCollision_update {T G : Type*} [Fintype T] [Deci
       partialCoordinateCollision (Function.update assigned k (some word)) t i j) =
       partialCoordinateCollision assigned t i j := by
   have hmap (word : T → G) :
-      (fun l => (Function.update assigned k (some word) l).map (fun v => v t)) =
-        Function.update (fun l => (assigned l).map (fun v => v t)) k (some (word t)) :=
-    funext fun l => by by_cases h : l = k <;> simp [h]
+      (fun l => (Function.update assigned k (some word) l).map (· t)) =
+        Function.update (fun l => (assigned l).map (· t)) k (some (word t)) :=
+    Function.comp_update (Option.map fun v : T → G => v t) assigned k (some word)
   simp only [partialCoordinateCollision, hmap]
-  rw [expect_schedule_apply t (fun value : G =>
-    partialCollision (Function.update (fun l => (assigned l).map (fun v => v t)) k
-      (some value)) i j)]
+  rw [expect_schedule_apply t (fun v => partialCollision (Function.update _ k (some v)) i j)]
   exact expect_partialCollision_update _ k i j (by simp [hk])
 
 /-- Incidence collisions factor only across the independent variable-label and factor-label
@@ -171,8 +143,8 @@ theorem partialIncidenceCollision_eq_expect {V F : Type*} [Fintype V] [Decidable
           (completeLabels varLabels a v', completeLabels factors d f') then (1 : ℚ) else 0 := by
   rw [partialIncidenceCollision, partialCollision_eq_expect, partialCollision_eq_expect,
     Fintype.expect_mul_expect]
-  refine Finset.expect_congr rfl fun a _ => Finset.expect_congr rfl fun d _ => ?_
-  split_ifs <;> simp_all
+  exact Finset.expect_congr rfl fun _ _ => Finset.expect_congr rfl fun _ _ => by
+    split_ifs <;> simp_all
 
 /-- Closed rational incidence potential of a partial assignment. The summation is over
 incidences, not over exponentially many full completions. -/
@@ -191,10 +163,8 @@ theorem partialIncidencePotential_eq_expect {E V F : Type*} [Fintype E]
     partialIncidencePotential edge varLabels factorLabels =
       𝔼 a : V → L, 𝔼 d : F → L, potential (fun e =>
         (completeLabels varLabels a (edge e).2, completeLabels factorLabels d (edge e).1)) := by
-  simp_rw [potential_eq_collisions_sub, Finset.expect_sub_distrib,
-    Finset.expect_sum_comm, Fintype.expect_const]
-  simp only [partialIncidencePotential]
-  simp_rw [partialIncidenceCollision_eq_expect]
+  simp only [partialIncidencePotential, potential_eq_collisions_sub, Finset.expect_sub_distrib,
+    Finset.expect_sum_comm, Fintype.expect_const, ← partialIncidenceCollision_eq_expect]
 
 /-- Closed rational total group potential, computed from the same partial whole schedules. -/
 @[expose] def partialGroupPotential {T V G : Type*} [Fintype T] [Fintype V]
@@ -209,10 +179,8 @@ theorem partialGroupPotential_eq_expect {T V G : Type*} [Fintype T] [DecidableEq
     (assigned : V → Option (T → G)) :
     partialGroupPotential assigned =
       𝔼 filler : V → T → G, ∑ t, potential (fun v => completeLabels assigned filler v t) := by
-  simp_rw [sum_potential_eq_collisions_sub, Finset.expect_sub_distrib,
-    Finset.expect_sum_comm, Fintype.expect_const]
-  simp only [partialGroupPotential]
-  simp_rw [partialCoordinateCollision_eq_expect]
+  simp only [partialGroupPotential, sum_potential_eq_collisions_sub, Finset.expect_sub_distrib,
+    Finset.expect_sum_comm, Fintype.expect_const, ← partialCoordinateCollision_eq_expect]
 
 /-- Averaging a variable-label update preserves every incidence pair score. -/
 theorem expect_partialIncidenceCollision_update_variable {V F : Type*}
@@ -221,8 +189,8 @@ theorem expect_partialIncidenceCollision_update_variable {V F : Type*}
     (k v v' : V) (f f' : F) (hk : varLabels k = none) :
     (𝔼 x : L, partialIncidenceCollision (Function.update varLabels k (some x)) factorLabels
       v v' f f') = partialIncidenceCollision varLabels factorLabels v v' f f' := by
-  simp only [partialIncidenceCollision]
-  rw [← Finset.expect_mul, expect_partialCollision_update _ k v v' hk]
+  simp only [partialIncidenceCollision, ← Finset.expect_mul,
+    expect_partialCollision_update _ k v v' hk]
 
 /-- Averaging a factor-label update preserves every incidence pair score. -/
 theorem expect_partialIncidenceCollision_update_factor {V F : Type*}
@@ -231,8 +199,8 @@ theorem expect_partialIncidenceCollision_update_factor {V F : Type*}
     (v v' : V) (k f f' : F) (hk : factorLabels k = none) :
     (𝔼 x : L, partialIncidenceCollision varLabels (Function.update factorLabels k (some x))
       v v' f f') = partialIncidenceCollision varLabels factorLabels v v' f f' := by
-  simp only [partialIncidenceCollision]
-  rw [← Finset.mul_expect, expect_partialCollision_update _ k f f' hk]
+  simp only [partialIncidenceCollision, ← Finset.mul_expect,
+    expect_partialCollision_update _ k f f' hk]
 
 /-- A whole variable-label update preserves the average closed incidence potential. -/
 theorem expect_partialIncidencePotential_update_variable {E V F : Type*} [Fintype E]
@@ -241,10 +209,8 @@ theorem expect_partialIncidencePotential_update_variable {E V F : Type*} [Fintyp
     (hk : varLabels k = none) :
     (𝔼 x : L, partialIncidencePotential edge (Function.update varLabels k (some x)) factorLabels) =
       partialIncidencePotential edge varLabels factorLabels := by
-  simp only [partialIncidencePotential]
-  rw [Finset.expect_sub_distrib, Fintype.expect_const]
-  simp_rw [Finset.expect_sum_comm,
-    expect_partialIncidenceCollision_update_variable _ _ k _ _ _ _ hk]
+  simp only [partialIncidencePotential, Finset.expect_sub_distrib, Fintype.expect_const,
+    Finset.expect_sum_comm, expect_partialIncidenceCollision_update_variable _ _ k _ _ _ _ hk]
 
 /-- A whole factor-label update preserves the average closed incidence potential. -/
 theorem expect_partialIncidencePotential_update_factor {E V F : Type*} [Fintype E]
@@ -253,9 +219,8 @@ theorem expect_partialIncidencePotential_update_factor {E V F : Type*} [Fintype 
     (hk : factorLabels k = none) :
     (𝔼 x : L, partialIncidencePotential edge varLabels (Function.update factorLabels k (some x))) =
       partialIncidencePotential edge varLabels factorLabels := by
-  simp only [partialIncidencePotential]
-  rw [Finset.expect_sub_distrib, Fintype.expect_const]
-  simp_rw [Finset.expect_sum_comm, expect_partialIncidenceCollision_update_factor _ _ _ _ k _ _ hk]
+  simp only [partialIncidencePotential, Finset.expect_sub_distrib, Fintype.expect_const,
+    Finset.expect_sum_comm, expect_partialIncidenceCollision_update_factor _ _ _ _ k _ _ hk]
 
 /-- A whole variable-label update preserves the average closed group potential. -/
 theorem expect_partialGroupPotential_update {T V G : Type*} [Fintype T] [DecidableEq T]
@@ -263,9 +228,8 @@ theorem expect_partialGroupPotential_update {T V G : Type*} [Fintype T] [Decidab
     (assigned : V → Option (T → G)) (k : V) (hk : assigned k = none) :
     (𝔼 word : T → G, partialGroupPotential (Function.update assigned k (some word))) =
       partialGroupPotential assigned := by
-  simp only [partialGroupPotential]
-  rw [Finset.expect_sub_distrib, Fintype.expect_const]
-  simp_rw [Finset.expect_sum_comm, expect_partialCoordinateCollision_update _ _ k _ _ hk]
+  simp only [partialGroupPotential, Finset.expect_sub_distrib, Fintype.expect_const,
+    Finset.expect_sum_comm, expect_partialCoordinateCollision_update _ _ k _ _ hk]
 
 /-- The paper's normalized partial score, with `C = b + w`. Both normalization denominators
 remain explicit; its cleared-integer counterpart and polynomial-time bit-cost certificate live in
@@ -289,8 +253,9 @@ theorem normalizedPartialScore_eq_expect {E V F T G : Type*} [Fintype E] [Fintyp
           completeLabels factorLabels d (edge e).1)) / ((Fintype.card E : ℚ) * C) +
         (∑ t, potential (fun v => completeLabels varLabels a v t)) /
           ((Fintype.card T : ℚ) * Fintype.card V)) := by
-  rw [normalizedPartialScore, partialIncidencePotential_eq_expect, partialGroupPotential_eq_expect]
-  simp_rw [Finset.expect_add_distrib, ← Finset.expect_div, Fintype.expect_const]
+  simp only [normalizedPartialScore, partialIncidencePotential_eq_expect,
+    partialGroupPotential_eq_expect, Finset.expect_add_distrib, ← Finset.expect_div,
+    Fintype.expect_const]
 
 /-- Fixing a whole variable schedule preserves the average normalized score. The update is
 one whole word, shared by all its incidences and all schedule coordinates. -/
@@ -302,8 +267,7 @@ theorem expect_normalizedPartialScore_update_variable {E V F T G : Type*} [Finty
     (𝔼 word : T → G,
       normalizedPartialScore edge (Function.update varLabels k (some word)) factorLabels C) =
       normalizedPartialScore edge varLabels factorLabels C := by
-  simp only [normalizedPartialScore]
-  rw [Finset.expect_add_distrib, ← Finset.expect_div, ← Finset.expect_div,
+  simp only [normalizedPartialScore, Finset.expect_add_distrib, ← Finset.expect_div,
     expect_partialIncidencePotential_update_variable _ _ _ k hk,
     expect_partialGroupPotential_update _ k hk]
 
@@ -317,8 +281,7 @@ theorem expect_normalizedPartialScore_update_factor {E V F T G : Type*} [Fintype
     (𝔼 word : T → G,
       normalizedPartialScore edge varLabels (Function.update factorLabels k (some word)) C) =
       normalizedPartialScore edge varLabels factorLabels C := by
-  simp only [normalizedPartialScore]
-  rw [Finset.expect_add_distrib, ← Finset.expect_div,
+  simp only [normalizedPartialScore, Finset.expect_add_distrib, ← Finset.expect_div,
     expect_partialIncidencePotential_update_factor _ _ _ k hk, Fintype.expect_const]
 
 /-- The first minimizer of `score` in an exhaustive candidate list exists and is at most the
@@ -326,12 +289,11 @@ average of `score`. -/
 theorem argmin_le_expect {α : Type*} [Fintype α] [Nonempty α] (score : α → ℚ)
     (values : List α) (hcover : ∀ a, a ∈ values) :
     ∃ chosen, values.argmin score = some chosen ∧ score chosen ≤ 𝔼 a, score a := by
-  cases harg : values.argmin score with
-  | none =>
-    exact (List.not_mem_nil (List.argmin_eq_none.mp harg ▸ hcover (Classical.arbitrary α))).elim
-  | some chosen =>
-    exact ⟨chosen, rfl, Finset.le_expect Finset.univ_nonempty fun a _ =>
-      List.le_of_mem_argmin (hcover a) (Option.mem_def.mpr harg)⟩
+  obtain ⟨chosen, harg⟩ := Option.ne_none_iff_exists'.mp
+    ((List.argmin_eq_none (f := score)).not.mpr
+      (List.ne_nil_of_mem (hcover (Classical.arbitrary α))))
+  exact ⟨chosen, harg, Finset.le_expect Finset.univ_nonempty fun a _ =>
+    List.le_of_mem_argmin (hcover a) (Option.mem_def.mpr harg)⟩
 
 /-- Deterministic candidate selection for one variable: enumerate the supplied whole labels
 and retain the first minimum. Empty candidate lists return `none`. -/
@@ -353,12 +315,10 @@ theorem bestVariableLabel_spec {E V F T G : Type*} [Fintype E] [Fintype V]
     (hcover : ∀ word, word ∈ values) :
     ∃ chosen, bestVariableLabel edge varLabels factorLabels C k values = some chosen ∧
       normalizedPartialScore edge (Function.update varLabels k (some chosen)) factorLabels C ≤
-        normalizedPartialScore edge varLabels factorLabels C := by
-  obtain ⟨chosen, harg, hle⟩ := argmin_le_expect (fun word =>
-      normalizedPartialScore edge (Function.update varLabels k (some word)) factorLabels C)
-    values hcover
-  exact ⟨chosen, harg,
-    hle.trans_eq (expect_normalizedPartialScore_update_variable edge varLabels factorLabels C k hk)⟩
+        normalizedPartialScore edge varLabels factorLabels C :=
+  (argmin_le_expect _ values hcover).imp fun _ ⟨harg, hle⟩ =>
+    ⟨harg, hle.trans_eq
+      (expect_normalizedPartialScore_update_variable edge varLabels factorLabels C k hk)⟩
 
 /-- Deterministic candidate selection for one factor, without changing variable groups. -/
 @[expose] def bestFactorLabel {E V F T G : Type*} [Fintype E] [Fintype V]
@@ -378,11 +338,9 @@ theorem bestFactorLabel_spec {E V F T G : Type*} [Fintype E] [Fintype V]
     (hcover : ∀ word, word ∈ values) :
     ∃ chosen, bestFactorLabel edge varLabels factorLabels C k values = some chosen ∧
       normalizedPartialScore edge varLabels (Function.update factorLabels k (some chosen)) C ≤
-        normalizedPartialScore edge varLabels factorLabels C := by
-  obtain ⟨chosen, harg, hle⟩ := argmin_le_expect (fun word =>
-      normalizedPartialScore edge varLabels (Function.update factorLabels k (some word)) C)
-    values hcover
-  exact ⟨chosen, harg,
-    hle.trans_eq (expect_normalizedPartialScore_update_factor edge varLabels factorLabels C k hk)⟩
+        normalizedPartialScore edge varLabels factorLabels C :=
+  (argmin_le_expect _ values hcover).imp fun _ ⟨harg, hle⟩ =>
+    ⟨harg, hle.trans_eq
+      (expect_normalizedPartialScore_update_factor edge varLabels factorLabels C k hk)⟩
 
 end Cslib.BalancedSchedules

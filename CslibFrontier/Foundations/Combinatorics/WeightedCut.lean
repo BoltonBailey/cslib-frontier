@@ -124,10 +124,8 @@ variable [DecidableEq V]
 
 theorem isNonTrivialCut_compl {C : Finset V} (hC : IsNonTrivialCut C) :
     IsNonTrivialCut (Finset.univ \ C) := by
-  rcases hC with ⟨⟨x, hx⟩, hnu⟩
-  exact ⟨Finset.sdiff_nonempty.2 fun h =>
-      hnu (Finset.eq_univ_of_forall fun y => h (Finset.mem_univ y)),
-    fun h => (Finset.mem_sdiff.1 (h ▸ Finset.mem_univ x)).2 hx⟩
+  rw [isNonTrivialCut_iff_card] at hC ⊢
+  simp only [Finset.card_sdiff_of_subset (Finset.subset_univ C), Finset.card_univ]; omega
 
 /-- Total weight of edges crossing `(C, Finset.univ \ C)`, for weights in any additive
 commutative monoid (natural numbers for multigraphs, or a linearly ordered field such as `ℝ`). -/
@@ -141,7 +139,7 @@ theorem cutWeight_univ_sdiff_of_symm {M : Type*} [AddCommMonoid M] {W : V → V 
     cutWeight W (Finset.univ \ C) = cutWeight W C := by
   simp only [cutWeight, Finset.sdiff_sdiff_eq_self (Finset.subset_univ C)]
   exact Finset.sum_comm.trans <|
-    Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => hW v u
+    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => hW _ _
 
 theorem cutWeight_compl {W : V → V → ℕ} (hW : IsMultigraph W) (C : Finset V) :
     cutWeight W (Finset.univ \ C) = cutWeight W C :=
@@ -154,18 +152,13 @@ theorem cutWeight_le_sum_rowDeg (W : V → V → ℕ) (C : Finset V) :
 theorem two_mul_cutWeight_le_totalDoubledWeight {W : V → V → ℕ} (hW : IsMultigraph W)
     (C : Finset V) :
     2 * cutWeight W C ≤ totalDoubledWeight W := by
-  have h1 := cutWeight_le_sum_rowDeg W C
-  have h2 := cutWeight_compl hW C ▸ cutWeight_le_sum_rowDeg W (Finset.univ \ C)
-  have hsum : (∑ u ∈ C, rowDeg W u) + ∑ u ∈ Finset.univ \ C, rowDeg W u = totalDoubledWeight W := by
-    rw [← Finset.sum_union Finset.disjoint_sdiff,
-      Finset.union_sdiff_of_subset (Finset.subset_univ C)]
-    rfl
-  omega
+  rw [two_mul]
+  exact (Nat.add_le_add (cutWeight_compl hW C ▸ cutWeight_le_sum_rowDeg W _)
+    (cutWeight_le_sum_rowDeg W C)).trans_eq (Finset.sum_sdiff (Finset.subset_univ C))
 
 theorem cutWeight_singleton {W : V → V → ℕ} (hW : IsMultigraph W) (a : V) :
     cutWeight W {a} = rowDeg W a := by
-  simp only [cutWeight, rowDeg, Finset.sum_singleton, ← Finset.erase_eq]
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a), hW.2, zero_add]
+  simp [cutWeight, rowDeg, ← Finset.erase_eq, ← Finset.add_sum_erase _ _ (Finset.mem_univ a), hW.2]
 
 theorem cutWeight_two_singleton_zero {W : Fin 2 → Fin 2 → ℕ} (hW : IsMultigraph W) :
     cutWeight W ({0} : Finset (Fin 2)) = W 0 1 := by
@@ -176,17 +169,13 @@ theorem cutWeight_fin_two {W : Fin 2 → Fin 2 → ℕ} (hW : IsMultigraph W) {B
     (hB : IsNonTrivialCut B) : cutWeight W B = W 0 1 := by
   rw [isNonTrivialCut_iff_card, Fintype.card_fin] at hB
   obtain ⟨b, rfl⟩ := Finset.card_eq_one.mp (show B.card = 1 by omega)
-  match b with
-  | 0 => exact cutWeight_two_singleton_zero hW
-  | 1 =>
-    rw [show ({1} : Finset (Fin 2)) = Finset.univ \ {0} by decide, cutWeight_compl hW,
-      cutWeight_two_singleton_zero hW]
+  simp only [cutWeight_singleton hW, rowDeg, Fin.sum_univ_two]
+  cases b using Fin.cases <;> simp [Fin.eq_zero, hW.1 1 0, hW.2]
 
 /-- On two vertices, the sum of the degrees is twice the weight of the edge. -/
 theorem totalDoubledWeight_fin_two {W : Fin 2 → Fin 2 → ℕ} (hW : IsMultigraph W) :
     totalDoubledWeight W = 2 * W 0 1 := by
-  simp only [totalDoubledWeight, rowDeg, Fin.sum_univ_two, hW.2, hW.1 1 0]
-  omega
+  simp only [totalDoubledWeight, rowDeg, Fin.sum_univ_two, hW.2, hW.1 1 0]; omega
 
 /-- Global minimum cut weight of a multigraph `W`, defined as the greatest lower bound of
 `cutWeight W C` over all non-trivial cuts `C` in `ℕ∞` (`⊤` when `Fintype.card V ≤ 1`, where no
@@ -203,22 +192,14 @@ theorem exists_minCut_achiever (hV : 2 ≤ Fintype.card V) (W : V → V → ℕ)
   obtain ⟨C₀, hC₀⟩ := exists_isNonTrivialCut hV
   obtain ⟨C, hC, hEq⟩ := Nat.sInf_mem
     (s := {k | ∃ C : Finset V, IsNonTrivialCut C ∧ cutWeight W C = k}) ⟨_, C₀, hC₀, rfl⟩
-  refine ⟨C, hC, le_antisymm ?_ (minCut_le_cutWeight W hC)⟩
-  simp only [minCut, le_iInf_iff]
-  exact fun B hB => ENat.natCast_le_natCast.mpr (hEq ▸ Nat.sInf_le ⟨B, hB, rfl⟩)
+  exact ⟨C, hC, le_antisymm (le_iInf₂ fun B hB =>
+    ENat.natCast_le_natCast.mpr (hEq ▸ Nat.sInf_le ⟨B, hB, rfl⟩)) (minCut_le_cutWeight W hC)⟩
 
 /-- `minCut W` is `⊤` if and only if `Fintype.card V ≤ 1` (no non-trivial cut exists). -/
 theorem minCut_eq_top_iff (W : V → V → ℕ) : minCut W = ⊤ ↔ Fintype.card V ≤ 1 := by
-  constructor
-  · intro h
-    by_contra hlt
-    obtain ⟨C, _, hC⟩ := exists_minCut_achiever (by omega) W
-    exact ENat.natCast_ne_top (cutWeight W C) (hC.trans h)
-  · intro hle
-    simp only [minCut, iInf_eq_top]
-    intro C hC
-    have hcard := (isNonTrivialCut_iff_card C).mp hC
-    omega
+  simp only [minCut, iInf_eq_top, ENat.natCast_ne_top, imp_false]
+  exact ⟨fun h => by_contra fun hlt => (exists_isNonTrivialCut (by omega)).elim h,
+    fun hle C hC => by grind [isNonTrivialCut_iff_card]⟩
 
 theorem le_minCut_iff (W : V → V → ℕ) (m : ℕ∞) :
     m ≤ minCut W ↔ ∀ C : Finset V, IsNonTrivialCut C → m ≤ cutWeight W C := by
@@ -226,10 +207,8 @@ theorem le_minCut_iff (W : V → V → ℕ) (m : ℕ∞) :
 
 theorem minCut_pos_iff (W : V → V → ℕ) :
     0 < minCut W ↔ ∀ C : Finset V, IsNonTrivialCut C → 0 < cutWeight W C := by
-  rw [← Order.one_le_iff_pos, le_minCut_iff]
-  refine forall₂_congr fun C _ => ?_
-  change ((1 : ℕ) : ℕ∞) ≤ ↑(cutWeight W C) ↔ 0 < cutWeight W C
-  rw [ENat.natCast_le_natCast, Order.one_le_iff_pos]
+  simp only [← Order.one_le_iff_pos, le_minCut_iff, ← Nat.cast_one (R := ℕ∞),
+    ENat.natCast_le_natCast]
 
 theorem minCut_le_rowDeg (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ} (hW : IsMultigraph W)
     (a : V) :
@@ -239,20 +218,17 @@ theorem minCut_le_rowDeg (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ} (hW :
 theorem mul_minCut_le_totalDoubledWeight (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ}
     (hW : IsMultigraph W) :
     (Fintype.card V : ℕ∞) * minCut W ≤ totalDoubledWeight W := by
-  unfold totalDoubledWeight
-  rw [Nat.cast_sum]
-  calc
-    (Fintype.card V : ℕ∞) * minCut W = ∑ _u : V, minCut W := by simp
-    _ ≤ ∑ u : V, (rowDeg W u : ℕ∞) := Finset.sum_le_sum fun u _ => minCut_le_rowDeg hV hW u
+  simpa [totalDoubledWeight, Nat.cast_sum] using
+    Finset.sum_le_sum fun u (_ : u ∈ Finset.univ) => minCut_le_rowDeg hV hW u
 
 theorem totalDoubledWeight_pos_of_minCut_pos (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ}
     (hW : IsMultigraph W) (hpos : 0 < minCut W) :
     0 < totalDoubledWeight W := by
-  have hle : (Fintype.card V : ℕ∞) ≤ totalDoubledWeight W :=
-    (mul_one _).symm.trans_le
-      ((mul_le_mul_right (Order.one_le_iff_pos.mpr hpos) _).trans
-        (mul_minCut_le_totalDoubledWeight hV hW))
-  exact (by omega : 0 < Fintype.card V).trans_le (ENat.natCast_le_natCast.mp hle)
+  by_contra h0
+  have hle := mul_minCut_le_totalDoubledWeight hV hW
+  simp only [Nat.eq_zero_of_not_pos h0, Nat.cast_zero, nonpos_iff_eq_zero, mul_eq_zero,
+    Nat.cast_eq_zero] at hle
+  exact hle.elim (by omega) hpos.ne'
 
 end Cut
 
@@ -270,7 +246,6 @@ theorem mem_pullbackCut (part : V → U) (B : Finset U) (x : V) :
 
 theorem pullbackCut_empty (part : V → U) :
     pullbackCut part ∅ = ∅ := by
-  ext x
   simp [pullbackCut]
 
 /-- `W : U → U → ℕ` is the contracted multigraph of `W₀ : V → V → ℕ` along the surjective
@@ -287,17 +262,14 @@ variable [Fintype U]
 
 theorem pullbackCut_univ (part : V → U) :
     pullbackCut part Finset.univ = Finset.univ := by
-  ext x
   simp [pullbackCut]
 
 theorem isNonTrivialCut_pullbackCut {part : V → U} (hsurj : Function.Surjective part)
     {B : Finset U} (hB : IsNonTrivialCut B) :
-    IsNonTrivialCut (pullbackCut part B) := by
-  rcases hB with ⟨⟨b, hb⟩, hnu⟩
-  obtain ⟨x, rfl⟩ := hsurj b
-  refine ⟨⟨x, by simp [pullbackCut, hb]⟩, fun hall => hnu (Finset.eq_univ_of_forall fun b' => ?_)⟩
-  obtain ⟨y, rfl⟩ := hsurj b'
-  simpa [pullbackCut] using (hall ▸ Finset.mem_univ y : y ∈ pullbackCut part B)
+    IsNonTrivialCut (pullbackCut part B) :=
+  ⟨(hsurj hB.1.choose).elim fun x hx => ⟨x, by simp [pullbackCut, hx, hB.1.choose_spec]⟩,
+    fun hall => hB.2 <| Finset.eq_univ_of_forall fun b' =>
+      (hsurj b').elim fun y hy => hy ▸ (mem_pullbackCut part B y).1 (hall.symm ▸ Finset.mem_univ y)⟩
 
 theorem isNonTrivialCut_of_pullbackCut (part : V → U) {B : Finset U}
     (h : IsNonTrivialCut (pullbackCut part B)) :
@@ -308,9 +280,8 @@ theorem isNonTrivialCut_of_pullbackCut (part : V → U) {B : Finset U}
 variable [DecidableEq V]
 
 theorem pullbackCut_compl (part : V → U) (B : Finset U) :
-    pullbackCut part (Finset.univ \ B) = Finset.univ \ pullbackCut part B := by
-  ext x
-  simp [pullbackCut]
+    pullbackCut part (Finset.univ \ B) = Finset.univ \ pullbackCut part B :=
+  Finset.ext fun _ => by simp [pullbackCut]
 
 theorem isContractionOf_id {W₀ : V → V → ℕ} (hW₀ : IsMultigraph W₀) :
     IsContractionOf W₀ id W₀ where
@@ -322,23 +293,17 @@ theorem cutWeight_pullbackCut {W₀ : V → V → ℕ} {part : V → U} {W : U �
     (hC : IsContractionOf W₀ part W) (B : Finset U) :
     cutWeight W₀ (pullbackCut part B) = cutWeight W B := by
   have hdecomp (S : Finset U) (f : V → ℕ) :
-      ∑ x ∈ pullbackCut part S, f x = ∑ a ∈ S, ∑ x ∈ Finset.univ.filter (part · = a), f x := by
-    rw [← Finset.sum_fiberwise_of_maps_to fun _ hx => (mem_pullbackCut part S _).1 hx]
-    refine Finset.sum_congr rfl fun a ha => Finset.sum_congr ?_ fun _ _ => rfl
-    ext x
-    simp only [pullbackCut, Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
-    exact fun h => h ▸ ha
+      ∑ x ∈ pullbackCut part S, f x = ∑ a ∈ S, ∑ x ∈ Finset.univ.filter (part · = a), f x :=
+    (Finset.sum_fiberwise_of_maps_to (fun _ hx => (mem_pullbackCut ..).1 hx) f).symm.trans <|
+      Finset.sum_congr rfl fun a ha => Finset.sum_congr
+        (Finset.ext fun _ => by
+          simp only [pullbackCut, Finset.mem_filter, Finset.mem_univ, true_and]
+          exact and_iff_right_iff_imp.2 (· ▸ ha))
+        fun _ _ => rfl
   simp only [cutWeight, ← pullbackCut_compl, hdecomp]
-  refine Finset.sum_congr rfl fun a ha => ?_
-  calc
-    ∑ x ∈ Finset.univ.filter (part · = a),
-        ∑ b ∈ Finset.univ \ B, ∑ y ∈ Finset.univ.filter (part · = b), W₀ x y
-      = ∑ b ∈ Finset.univ \ B,
-          ∑ x ∈ Finset.univ.filter (part · = a), ∑ y ∈ Finset.univ.filter (part · = b), W₀ x y :=
-        Finset.sum_comm
-    _ = ∑ b ∈ Finset.univ \ B, W a b :=
-        Finset.sum_congr rfl fun b hb =>
-          (hC.offDiag a b fun h => (Finset.mem_sdiff.1 hb).2 (h ▸ ha)).symm
+  exact Finset.sum_congr rfl fun a ha => Finset.sum_comm.trans <|
+    Finset.sum_congr rfl fun b hb =>
+      (hC.offDiag a b fun h => (Finset.mem_sdiff.1 hb).2 (h ▸ ha)).symm
 
 theorem minCut_le_of_isContractionOf {W₀ : V → V → ℕ}
     {part : V → U} {W : U → U → ℕ} (hC : IsContractionOf W₀ part W) :
@@ -351,10 +316,9 @@ theorem two_vertex_contraction_output {W₀ : V → V → ℕ} {part : V → Fin
     IsNonTrivialCut (pullbackCut part ({0} : Finset (Fin 2))) ∧
       W 0 1 = cutWeight W₀ (pullbackCut part ({0} : Finset (Fin 2))) ∧
       minCut W₀ ≤ W 0 1 := by
-  have hnt : IsNonTrivialCut (pullbackCut part ({0} : Finset (Fin 2))) :=
-    isNonTrivialCut_pullbackCut hC.surj (isNonTrivialCut_singleton (by simp) 0)
-  have hcw : cutWeight W₀ (pullbackCut part ({0} : Finset (Fin 2))) = W 0 1 := by
-    rw [cutWeight_pullbackCut hC, cutWeight_two_singleton_zero hC.multigraph]
+  have hnt := isNonTrivialCut_pullbackCut hC.surj (isNonTrivialCut_singleton (by simp) 0)
+  have hcw : cutWeight W₀ (pullbackCut part {0}) = W 0 1 :=
+    (cutWeight_pullbackCut hC _).trans (cutWeight_two_singleton_zero hC.multigraph)
   exact ⟨hnt, hcw.symm, hcw ▸ minCut_le_cutWeight W₀ hnt⟩
 
 end Cslib.WeightedCut

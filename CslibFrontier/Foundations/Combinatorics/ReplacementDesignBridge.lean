@@ -14,10 +14,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Bridge from Section 4 replacement designs to the Section 3 counting design interface
@@ -126,9 +122,8 @@ theorem cast_nodeInt_rat {Q : ℕ} (t : Fin Q) : (nodeInt t : ℚ) = nodePoint t
   simp only [nodeInt, nodePoint, Int.cast_add, Int.cast_natCast, Int.cast_one]
 
 /-- `nodeInt` is strictly positive at every `t : Fin Q`. -/
-theorem nodeInt_pos {Q : ℕ} (t : Fin Q) : 0 < nodeInt t := by
-  unfold nodeInt
-  omega
+theorem nodeInt_pos {Q : ℕ} (t : Fin Q) : 0 < nodeInt t :=
+  Int.add_pos_of_nonneg_of_pos (Nat.cast_nonneg _) zero_lt_one
 
 /-- `nodeInt` is nonzero at every `t : Fin Q`. -/
 theorem nodeInt_ne_zero {Q : ℕ} (t : Fin Q) : nodeInt t ≠ 0 :=
@@ -190,25 +185,12 @@ theorem sum_natAbs_groupMeasurementRow_le (t : Fin Q) (g : Fin r)
     (k : Fin (D.h * #(measurementIndices Q r A₀ R))) :
     (∑ v : Fin n, (D.groupMeasurementRow t g k v).natAbs) ≤ r ^ (2 * Q) := by
   let p := measurementRowEquiv Q r A₀ R D.h k
-  have hle_pt : ∀ v : Fin n,
-      (D.groupMeasurementRow t g k v).natAbs ≤
-        (varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var p v).natAbs := by
-    intro v
-    unfold groupMeasurementRow
-    split_ifs
-    · exact le_rfl
-    · exact Nat.zero_le _
-  have hsum_le :
-      (∑ v : Fin n, (D.groupMeasurementRow t g k v).natAbs) ≤
-        ∑ v : Fin n, (varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var p v).natAbs :=
-    sum_le_sum fun v _ => hle_pt v
-  have hcast :
-      ((∑ v : Fin n,
-          (varMeasurementMatrix Q r A₀ R ℤ D.place ScopeIncidence.var p v).natAbs : ℕ) : ℤ) ≤
-        (r ^ (2 * Q) : ℤ) := by
-    rw [Nat.cast_sum]
-    simpa only [Int.natCast_natAbs] using D.sum_abs_measurement_row_le p
-  exact hsum_le.trans (Int.ofNat_le.mp hcast)
+  refine (sum_le_sum (g := fun v => (varMeasurementMatrix Q r A₀ R ℤ D.place
+      ScopeIncidence.var p v).natAbs) fun v _ => by
+    by_cases hv : D.varAssign v t = g <;> simp [groupMeasurementRow, hv, p]).trans
+    (Int.ofNat_le.mp <| by
+      simpa only [Nat.cast_sum, Int.natCast_natAbs, Nat.cast_pow] using
+        D.sum_abs_measurement_row_le p)
 
 /-- When `ξ : Fin n → ℚ` vanishes outside `varGroup D.varAssign t g`, pairing `ξ` with row `k` of
 `D.groupMeasurementRow t g` equals row `measurementRowEquiv Q r A₀ R D.h k` of
@@ -219,11 +201,9 @@ theorem sum_groupMeasurementRow_mul_eq_mulVec (t : Fin Q) (g : Fin r)
     (∑ v : Fin n, (D.groupMeasurementRow t g k v : ℚ) * ξ v) =
       (varMeasurementMatrix Q r A₀ R ℚ D.place ScopeIncidence.var).mulVec ξ
         (measurementRowEquiv Q r A₀ R D.h k) := by
-  simp only [Matrix.mulVec, dotProduct]
   refine sum_congr rfl fun v _ => ?_
-  by_cases hv : D.varAssign v t = g
-  · rw [D.groupMeasurementRow_of_eq t g k hv, cast_varMeasurementMatrix_int_eq_rat]
-  · rw [D.groupMeasurementRow_of_ne t g k hv, hsupp v hv, Int.cast_zero, mul_zero, mul_zero]
+  by_cases hv : D.varAssign v t = g <;>
+    simp [groupMeasurementRow, hv, cast_varMeasurementMatrix_int_eq_rat, hsupp]
 
 /-! ### 2. Canonical conversion `ReplacementDesign → Cslib.ReplacementCounting.Design` -/
 
@@ -412,9 +392,8 @@ noncomputable def threeTermExponent (r Q R D : ℕ) (τ : ℝ) : ℝ :=
 theorem one_le_two_mul_log_two_mul_div {R Q : ℕ} (hR : 1 ≤ R) (hRQ : R ≤ Q) :
     1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := by
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
-  have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  have hhalf_le_log2 := Real.one_sub_inv_le_log_of_pos zero_lt_two
-  real_log [hRQ_real]
+  have hhalf := Real.one_sub_inv_le_log_of_pos zero_lt_two
+  real_log [show (R : ℝ) ≤ Q by exact_mod_cast hRQ]
 
 /-- For `1 ≤ R ≤ Q` and `(q : ℝ) ≤ c * n * (R / Q)`, `subsetPairCount n q` is bounded by
 `exp ((c + 4) * n * ((R / Q) * log (2 Q / R)))` ([OpenAI2026ETH], Section 3.5, p. 26). -/
@@ -425,16 +404,11 @@ theorem subsetPairCount_le_exp_mul_log_ratio {R Q n q : ℕ} {c : ℝ}
       Real.exp ((c + 4) * (n : ℝ) * ((R : ℝ) / Q * Real.log (2 * (Q : ℝ) / R))) := by
   have hR_pos : (0 : ℝ) < R := by exact_mod_cast hR
   have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast hR.trans hRQ
-  have hRQ_real : (R : ℝ) ≤ Q := by exact_mod_cast hRQ
-  have hlog_one : 1 ≤ 2 * Real.log (2 * (Q : ℝ) / R) := one_le_two_mul_log_two_mul_div hR hRQ
-  have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤ Real.exp (n * (2 * ((R : ℝ) / Q))) :=
-    Real.one_add_pow_le_exp (by positivity) n
-  have hqL : (q : ℝ) * Real.log (2 * (Q : ℝ) / R) ≤
-      c * n * ((R : ℝ) / Q) * Real.log (2 * (Q : ℝ) / R) := by gcongr; linarith
-  have hnL := mul_le_mul_of_nonneg_left hlog_one
-    (show 0 ≤ 2 * (n : ℝ) * ((R : ℝ) / Q) by positivity)
+  have hlog_one := one_le_two_mul_log_two_mul_div hR hRQ
+  have hpow_n := Real.one_add_pow_le_exp (x := 2 * ((R : ℝ) / Q)) (by positivity) n
+  have hn_nn : (0 : ℝ) ≤ n * ((R : ℝ) / Q) := by positivity
   refine (subsetPairCount_le_ratio_pow hR hRQ n q).trans ?_
-  real_log [hpow_n, hqL, hnL]
+  real_log [hpow_n, hlog_one]
 
 namespace Design
 
@@ -445,18 +419,13 @@ variable {ι F : Type*} [Fintype ι] [DecidableEq ι] {s : Finset F} {κ : F →
 /-- `threeTermExponent r Q R D τ` is strictly positive for any `Design`. -/
 theorem threeTermExponent_pos (M : Design ι s κ scope r Q R D τ) :
     0 < threeTermExponent r Q R D τ := by
+  have h1 : 0 ≤ Real.log (2 * (Q : ℝ) / R) := by
+    linarith [one_le_two_mul_log_two_mul_div M.one_le_R M.R_lt_Q.le]
+  have h2 : 0 ≤ Real.log (2 * (D : ℝ) + 1) :=
+    Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) D])
+  have hr : (0 : ℝ) < r := Nat.cast_pos.mpr M.r_pos
+  have hτ := M.τ_pos
   unfold threeTermExponent
-  have hR_pos : (0 : ℝ) < R := by exact_mod_cast M.one_le_R
-  have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast M.Q_pos
-  have hr_pos : (0 : ℝ) < r := by exact_mod_cast M.r_pos
-  have hRQ : (R : ℝ) ≤ 2 * Q := by
-    have : R ≤ 2 * Q := by have := M.R_lt_Q; omega
-    exact_mod_cast this
-  have hlog1 : 0 ≤ Real.log (2 * (Q : ℝ) / R) :=
-    Real.log_nonneg ((one_le_div hR_pos).mpr hRQ)
-  have hlog2 : 0 ≤ Real.log (2 * (D : ℝ) + 1) :=
-    Real.log_nonneg (by linarith [(Nat.cast_nonneg D : (0 : ℝ) ≤ D)])
-  have hτ : 0 ≤ τ := M.τ_pos.le
   positivity
 
 /-- **Equation (3.16) exponential bound on Proposition 3.4's domain examination count**
@@ -471,36 +440,19 @@ theorem domainExaminationBound_le_mul_exp_threeTermExponent {q : ℕ} {c : ℝ}
           ∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ))) ≤
       2 * (Q : ℝ) * (r : ℝ) *
         Real.exp ((c + 4) * (Fintype.card ι : ℝ) * threeTermExponent r Q R D τ) := by
-  set n := Fintype.card ι
-  have hC := subsetPairCount_le_exp_mul_log_ratio M.one_le_R M.R_lt_Q.le hq
-  have hD_pos : (0 : ℝ) < 2 * (D : ℝ) + 1 := by positivity
-  have hlogD_nonneg : 0 ≤ Real.log (2 * (D : ℝ) + 1) :=
-    Real.log_nonneg (by linarith [(Nat.cast_nonneg D : (0 : ℝ) ≤ D)])
-  have hτ_pos : 0 ≤ τ := M.τ_pos.le
-  have hr_pos : (0 : ℝ) < r := by exact_mod_cast M.r_pos
-  have hmeas_exp :
-      (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) ≤
-        Real.exp ((c + 4) * (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1))) := by
-    have hnn : 0 ≤ (n : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1)) := by positivity
-    real_log
-  have hgroup_exp :
-      (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤ Real.exp ((c + 4) * (n : ℝ) * (1 / (r : ℝ))) := by
-    have hlog2 := Real.log_two_lt_one
-    have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-    real_log
-  have hprod :
-      (subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
-          (2 : ℝ) ^ (2 * (n : ℝ) / r) ≤
-        Real.exp ((c + 4) * (n : ℝ) * threeTermExponent r Q R D τ) := by
-    rw [threeTermExponent, mul_add, mul_add, Real.exp_add, Real.exp_add]
-    gcongr
+  have hr_pos : (0 : ℝ) < r := Nat.cast_pos.mpr M.r_pos
+  have hτ : 0 ≤ τ := M.τ_pos.le
+  have hlogD : 0 ≤ Real.log (2 * (D : ℝ) + 1) :=
+    Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) D])
+  have hlog2 := Real.log_two_lt_one
+  have hn_nn : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
+  have hnn : 0 ≤ (Fintype.card ι : ℝ) * (τ * Real.log (2 * (D : ℝ) + 1)) := by positivity
   refine (M.domainExaminationBound_real q).trans ?_
-  calc 2 * (Q : ℝ) * (r : ℝ) * (subsetPairCount n q : ℝ) *
-          (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) * (2 : ℝ) ^ (2 * (n : ℝ) / r)
-      = 2 * (Q : ℝ) * (r : ℝ) *
-          ((subsetPairCount n q : ℝ) * (2 * (D : ℝ) + 1) ^ (2 * τ * (n : ℝ)) *
-            (2 : ℝ) ^ (2 * (n : ℝ) / r)) := by ring
-    _ ≤ _ := by gcongr
+  rw [threeTermExponent, mul_add, mul_add, Real.exp_add, Real.exp_add, ← mul_assoc, ← mul_assoc]
+  gcongr
+  · exact subsetPairCount_le_exp_mul_log_ratio M.one_le_R M.R_lt_Q.le hq
+  · real_log
+  · real_log
 
 /-- Specialization of `domainExaminationBound_le_mul_exp_threeTermExponent` to the canonical
 truncation order `q = (d * R) / Q = jetOrder (d * R) Q - 1` (equation (3.5), p. 24) when
@@ -511,16 +463,11 @@ theorem domainExaminationBound_div_le_mul_exp_threeTermExponent {d : ℕ} {c : �
         (2 * (#(M.measurementBox t) : ℝ) *
           ∑ g : Fin r, (Fintype.card (M.LocalCube t g) : ℝ))) ≤
       2 * (Q : ℝ) * (r : ℝ) *
-        Real.exp ((c + 4) * (Fintype.card ι : ℝ) * threeTermExponent r Q R D τ) := by
-  have hQ_pos : (0 : ℝ) < Q := by exact_mod_cast M.Q_pos
-  have hR_nn : (0 : ℝ) ≤ R := Nat.cast_nonneg R
-  have hq : (((d * R) / Q : ℕ) : ℝ) ≤ c * (Fintype.card ι : ℝ) * ((R : ℝ) / Q) := by
-    calc (((d * R) / Q : ℕ) : ℝ)
-        ≤ ((d * R : ℕ) : ℝ) / Q := Nat.cast_div_le
-      _ = (d : ℝ) * ((R : ℝ) / Q) := by push_cast; ring
-      _ ≤ (c * Fintype.card ι) * ((R : ℝ) / Q) :=
-          mul_le_mul_of_nonneg_right hd (div_nonneg hR_nn hQ_pos.le)
-  exact M.domainExaminationBound_le_mul_exp_threeTermExponent hc hq
+        Real.exp ((c + 4) * (Fintype.card ι : ℝ) * threeTermExponent r Q R D τ) :=
+  M.domainExaminationBound_le_mul_exp_threeTermExponent hc <|
+    (Nat.cast_div_le (m := d * R) (n := Q)).trans <| by
+      rw [Nat.cast_mul, mul_div_assoc]
+      exact mul_le_mul_of_nonneg_right hd (by positivity)
 
 end Design
 

@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
 
 /-!
 # Complete Binary Tree Cover Bound
@@ -131,19 +130,16 @@ private theorem Node.index_rightEmb {h : ℕ} (v : Node h) :
     (Node.rightEmb v).index = 2 ^ (h - v.level) + v.index := rfl
 
 private theorem Node.leftEmb_ne_rightEmb {h : ℕ} (u v : Node h) :
-    Node.leftEmb u ≠ Node.rightEmb v := by
-  intro hEq
-  have hl : u.level = v.level := congrArg (Node.level (h := h + 1)) hEq
-  have hi : u.index = 2 ^ (h - v.level) + v.index := congrArg (Node.index (h := h + 1)) hEq
-  have hlt := u.index_lt
-  rw [hl] at hlt
-  omega
+    Node.leftEmb u ≠ Node.rightEmb v := fun hEq => by
+  have := u.index_lt
+  simp only [Node.ext_iff, Node.level_leftEmb, Node.index_leftEmb, Node.level_rightEmb,
+    Node.index_rightEmb] at hEq
+  grind
 
 private theorem nat_two_pow_add_div {a k h : ℕ} (hk : k ≤ h) :
-    (2 ^ h + a) / 2 ^ k = 2 ^ (h - k) + a / 2 ^ k := by
-  have hmul : 2 ^ h = 2 ^ k * 2 ^ (h - k) := by
-    rw [← pow_add, Nat.add_sub_cancel' hk]
-  rw [hmul, Nat.mul_add_div (Nat.pow_pos (by omega))]
+    (a + 2 ^ h) / 2 ^ k = 2 ^ (h - k) + a / 2 ^ k := by
+  rw [add_comm, show 2 ^ h = 2 ^ k * 2 ^ (h - k) by rw [← pow_add, Nat.add_sub_cancel' hk],
+    Nat.mul_add_div (by positivity)]
 
 private theorem leftEmb_coversLeaf_castAdd {h : ℕ} (v : Node h) (i : Fin (2 ^ h)) :
     (Node.leftEmb v).CoversLeaf
@@ -153,28 +149,21 @@ private theorem leftEmb_coversLeaf_castAdd {h : ℕ} (v : Node h) (i : Fin (2 ^ 
 private theorem rightEmb_coversLeaf_natAdd {h : ℕ} (v : Node h) (i : Fin (2 ^ h)) :
     (Node.rightEmb v).CoversLeaf
       (Fin.cast (by rw [pow_succ', two_mul]) (Fin.natAdd (2 ^ h) i)) ↔ v.CoversLeaf i := by
-  simp only [Node.CoversLeaf, Node.level_rightEmb, Node.index_rightEmb]
-  change (2 ^ h + i.val) / 2 ^ v.level = 2 ^ (h - v.level) + v.index ↔ i.val / 2 ^ v.level = v.index
-  rw [nat_two_pow_add_div v.level_le]
-  omega
+  simp [Node.CoversLeaf, nat_two_pow_add_div v.level_le]
 
 private theorem not_leftEmb_coversLeaf_natAdd {h : ℕ} (v : Node h) (i : Fin (2 ^ h)) :
     ¬ (Node.leftEmb v).CoversLeaf
       (Fin.cast (by rw [pow_succ', two_mul]) (Fin.natAdd (2 ^ h) i)) := by
-  intro hcov
-  have hval : (2 ^ h + i.val) / 2 ^ v.level = v.index := hcov
-  rw [nat_two_pow_add_div v.level_le] at hval
-  exact absurd hval (Nat.ne_of_gt (lt_of_lt_of_le v.index_lt (Nat.le_add_right _ _)))
+  simp only [Node.CoversLeaf, Node.level_leftEmb, Node.index_leftEmb, Fin.val_cast,
+    Fin.val_natAdd, Nat.add_comm (2 ^ h), nat_two_pow_add_div v.level_le]
+  exact Nat.ne_of_gt (v.index_lt.trans_le (Nat.le_add_right _ _))
 
 private theorem not_rightEmb_coversLeaf_castAdd {h : ℕ} (v : Node h) (i : Fin (2 ^ h)) :
     ¬ (Node.rightEmb v).CoversLeaf
       (Fin.cast (by rw [pow_succ', two_mul]) (Fin.castAdd (2 ^ h) i)) := by
-  simp only [Node.CoversLeaf, Node.level_rightEmb, Node.index_rightEmb]
-  change ¬ i.val / 2 ^ v.level = 2 ^ (h - v.level) + v.index
-  have hdiv : i.val / 2 ^ v.level < 2 ^ (h - v.level) := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by omega)), ← pow_add, Nat.sub_add_cancel v.level_le]
-    exact i.isLt
-  omega
+  have hdiv : i.val / 2 ^ v.level < 2 ^ (h - v.level) :=
+    Nat.div_lt_of_lt_mul (by simpa only [← pow_add, Nat.add_sub_cancel' v.level_le] using i.isLt)
+  simp [Node.CoversLeaf]; omega
 
 /-- A set `W` of nodes *covers* a leaf set `S` iff the leaves descending from `W` are
 precisely the leaves in `S` ([BonehShoup2023], Definition 5.4). -/
@@ -194,23 +183,14 @@ def rightPart {h : ℕ} (S : Finset (Fin (2 ^ (h + 1)))) : Finset (Fin (2 ^ h)) 
   Finset.univ.filter fun i =>
     Fin.cast (by rw [pow_succ', two_mul]) (Fin.natAdd (2 ^ h) i) ∈ S
 
-private theorem mem_leftPart {h : ℕ} {S : Finset (Fin (2 ^ (h + 1)))} {i : Fin (2 ^ h)} :
-    i ∈ leftPart S ↔ Fin.cast (by rw [pow_succ', two_mul]) (Fin.castAdd (2 ^ h) i) ∈ S := by
-  simp [leftPart]
-
-private theorem mem_rightPart {h : ℕ} {S : Finset (Fin (2 ^ (h + 1)))} {i : Fin (2 ^ h)} :
-    i ∈ rightPart S ↔ Fin.cast (by rw [pow_succ', two_mul]) (Fin.natAdd (2 ^ h) i) ∈ S := by
-  simp [rightPart]
-
 private theorem card_leftPart_add_rightPart {h : ℕ} (S : Finset (Fin (2 ^ (h + 1)))) :
     (leftPart S).card + (rightPart S).card = S.card := by
   have he : 2 ^ h + 2 ^ h = 2 ^ (h + 1) := by rw [pow_succ', two_mul]
-  calc (leftPart S).card + (rightPart S).card
-      = ∑ i : Fin (2 ^ h + 2 ^ h), if Fin.cast he i ∈ S then 1 else 0 := by
-        simp only [leftPart, rightPart, Finset.card_filter, Fin.sum_univ_add]
-    _ = ∑ j : Fin (2 ^ (h + 1)), if j ∈ S then 1 else 0 :=
-        Fintype.sum_equiv (finCongr he) _ _ fun _ => rfl
-    _ = S.card := by simp
+  simp only [leftPart, rightPart, Finset.card_filter]
+  rw [← Fin.sum_univ_add (f := fun i => if Fin.cast he i ∈ S then 1 else 0),
+    Fintype.sum_equiv (finCongr he) (fun i => if Fin.cast he i ∈ S then 1 else 0)
+      (fun j => if j ∈ S then 1 else 0) fun _ => rfl]
+  simp
 
 /-- The canonical optimal cover `cover S` of a leaf subset `S` in the complete binary tree of
 height `h` ([BonehShoup2023], Definition 5.4 and remark before Theorem 5.8). -/
@@ -235,9 +215,7 @@ private theorem disjoint_map_leftEmb_rightEmb {h : ℕ} (A B : Finset (Node h)) 
 private theorem card_cover_of_ne_univ {h : ℕ} {S : Finset (Fin (2 ^ (h + 1)))}
     (hS : S ≠ Finset.univ) :
     (cover S).card = (cover (leftPart S)).card + (cover (rightPart S)).card := by
-  simp only [cover, hS, ↓reduceIte]
-  rw [Finset.card_union_of_disjoint (disjoint_map_leftEmb_rightEmb _ _),
-    Finset.card_map, Finset.card_map]
+  simp [cover, hS, Finset.card_union_of_disjoint (disjoint_map_leftEmb_rightEmb _ _)]
 
 /-- A cover split along the two halves covers each half of the leaf set. -/
 private theorem covers_map_union_iff {h : ℕ} {A B : Finset (Node h)}
@@ -246,45 +224,39 @@ private theorem covers_map_union_iff {h : ℕ} {A B : Finset (Node h)}
       Covers A (leftPart S) ∧ Covers B (rightPart S) := by
   have he : 2 ^ h + 2 ^ h = 2 ^ (h + 1) := by rw [pow_succ', two_mul]
   rw [Covers, ← (finCongr he).forall_congr_right, Fin.forall_fin_add]
-  simp only [Covers, mem_leftPart, mem_rightPart, finCongr_apply, Finset.mem_union,
-    Finset.mem_map, or_and_right, exists_or, exists_exists_and_eq_and, leftEmb_coversLeaf_castAdd,
-    not_rightEmb_coversLeaf_castAdd, rightEmb_coversLeaf_natAdd, not_leftEmb_coversLeaf_natAdd,
-    and_false, exists_false, or_false, false_or]
+  simp only [Covers, leftPart, rightPart, Finset.mem_filter, Finset.mem_univ, true_and,
+    finCongr_apply, Finset.mem_union, Finset.mem_map, or_and_right, exists_or,
+    exists_exists_and_eq_and, leftEmb_coversLeaf_castAdd, not_rightEmb_coversLeaf_castAdd,
+    rightEmb_coversLeaf_natAdd, not_leftEmb_coversLeaf_natAdd, and_false, exists_false, or_false,
+    false_or]
 
 /-- `cover S` covers `S` ([BonehShoup2023], Definition 5.4). -/
 theorem covers_cover {h : ℕ} (S : Finset (Fin (2 ^ h))) : Covers (cover S) S := by
-  have huniv {h : ℕ} : Covers (cover (h := h) Finset.univ) Finset.univ := fun i => by
-    simp [cover_univ, Node.root_coversLeaf]
   induction h with
   | zero =>
     have : Subsingleton (Fin (2 ^ 0)) := inferInstanceAs (Subsingleton (Fin 1))
     obtain rfl | hne := S.eq_empty_or_nonempty
     · simp [cover, Covers, (Finset.singleton_nonempty _).ne_empty.symm]
-    · exact hne.eq_univ ▸ huniv
+    · rw [hne.eq_univ, cover_univ]
+      simp [Covers, Node.root_coversLeaf]
   | succ h ih =>
     by_cases hS : S = Finset.univ
-    · exact hS ▸ huniv
+    · simp [hS, cover_univ, Covers, Node.root_coversLeaf]
     · simp only [cover, hS, ↓reduceIte]
       exact covers_map_union_iff.2 ⟨ih _, ih _⟩
 
 private theorem Node.exists_leftEmb_or_rightEmb {h : ℕ} {w : Node (h + 1)}
     (hw : w ≠ Node.root (h + 1)) :
     (∃ u : Node h, Node.leftEmb u = w) ∨ (∃ u : Node h, Node.rightEmb u = w) := by
-  have hwl : w.level ≤ h := by
-    by_contra hlt
-    have hl : w.level = h + 1 := by have := w.level_le; omega
-    have hi := w.index_lt
-    rw [hl, Nat.sub_self, pow_zero, Nat.lt_one_iff] at hi
-    exact hw (Node.ext hl hi)
+  have hwl : w.level ≤ h := Nat.lt_succ_iff.mp <| lt_of_le_of_ne w.level_le fun hl =>
+    hw (Node.ext hl (by simpa [hl, Node.root] using w.index_lt))
   have hwidx : w.index < 2 ^ (h - w.level) + 2 ^ (h - w.level) := by
-    have := w.index_lt
-    rwa [show h + 1 - w.level = (h - w.level) + 1 by omega, pow_succ', two_mul] at this
+    simpa only [show h + 1 - w.level = h - w.level + 1 by omega, pow_succ', two_mul] using
+      w.index_lt
   by_cases hli : w.index < 2 ^ (h - w.level)
-  · exact Or.inl ⟨⟨w.level, w.index, hwl, hli⟩, by ext <;> rfl⟩
-  · exact Or.inr ⟨⟨w.level, w.index - 2 ^ (h - w.level), hwl, by omega⟩, by
-      ext
-      · rfl
-      · simp; omega⟩
+  · exact .inl ⟨⟨w.level, w.index, hwl, hli⟩, Node.ext rfl rfl⟩
+  · exact .inr ⟨⟨w.level, w.index - 2 ^ (h - w.level), hwl, by omega⟩,
+      Node.ext rfl (by simp; omega)⟩
 
 /-- Every cover of `S` has at least as many nodes as `cover S`, justifying `cover S` as the
 smallest covering set ([BonehShoup2023], Definition 5.4). -/
@@ -304,21 +276,16 @@ theorem card_cover_le_of_covers {h : ℕ} {W : Finset (Node h)} {S : Finset (Fin
     · exact hS ▸ huniv (hS ▸ hW)
     have hnotRoot : Node.root (h + 1) ∉ W := fun hroot =>
       hS (Finset.eq_univ_of_forall fun i => (hW i).2 ⟨_, hroot, Node.root_coversLeaf i⟩)
-    obtain ⟨A, B, rfl⟩ : ∃ A B : Finset (Node h),
-        W = A.map Node.leftEmb ∪ B.map Node.rightEmb := by
-      refine ⟨W.preimage _ Node.leftEmb.injective.injOn,
-        W.preimage _ Node.rightEmb.injective.injOn, ?_⟩
-      ext w
-      simp only [Finset.mem_union, Finset.mem_map, Finset.mem_preimage]
-      constructor
-      · intro hw
-        rcases Node.exists_leftEmb_or_rightEmb (ne_of_mem_of_not_mem hw hnotRoot) with
-          ⟨u, rfl⟩ | ⟨u, rfl⟩
-        exacts [Or.inl ⟨u, hw, rfl⟩, Or.inr ⟨u, hw, rfl⟩]
-      · rintro (⟨u, hu, rfl⟩ | ⟨u, hu, rfl⟩) <;> exact hu
-    obtain ⟨hA, hB⟩ := covers_map_union_iff.1 hW
-    rw [card_cover_of_ne_univ hS, Finset.card_union_of_disjoint
-      (disjoint_map_leftEmb_rightEmb A B), Finset.card_map, Finset.card_map]
+    let A := W.preimage Node.leftEmb Node.leftEmb.injective.injOn
+    let B := W.preimage Node.rightEmb Node.rightEmb.injective.injOn
+    have hW_eq : W = A.map Node.leftEmb ∪ B.map Node.rightEmb := Finset.ext fun w => by
+      simp only [A, B, Finset.mem_union, Finset.mem_map, Finset.mem_preimage]
+      refine ⟨fun hw => ?_, by rintro (⟨_, hu, rfl⟩ | ⟨_, hu, rfl⟩) <;> exact hu⟩
+      exact (Node.exists_leftEmb_or_rightEmb (ne_of_mem_of_not_mem hw hnotRoot)).imp
+        (fun ⟨u, hu⟩ => ⟨u, hu.symm ▸ hw, hu⟩) fun ⟨u, hu⟩ => ⟨u, hu.symm ▸ hw, hu⟩
+    obtain ⟨hA, hB⟩ := covers_map_union_iff.1 (hW_eq ▸ hW)
+    simp only [card_cover_of_ne_univ hS, hW_eq,
+      Finset.card_union_of_disjoint (disjoint_map_leftEmb_rightEmb A B), Finset.card_map]
     exact Nat.add_le_add (ih hA) (ih hB)
 
 /-- The binary log-sum inequality `(a + b) log₂ (a + b) ≤ a log₂ a + b log₂ b + (a + b)`. -/
@@ -327,14 +294,10 @@ private theorem add_mul_logb_le {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
   have hsum := Real.sum_mul_log_div_card_le (Finset.univ : Finset Bool)
     (x := fun t => if t then a else b) (fun t _ => by cases t <;> positivity)
   simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, Finset.card_univ,
-    Fintype.card_bool, Nat.cast_ofNat] at hsum
-  rw [Real.log_div (by positivity) two_ne_zero] at hsum
+    Fintype.card_bool, Nat.cast_ofNat, Real.log_div (by positivity : a + b ≠ 0) two_ne_zero] at hsum
   have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  calc (a + b) * Real.logb 2 (a + b) = (a + b) * Real.log (a + b) / Real.log 2 := by
-        rw [Real.logb]; ring
-    _ ≤ (a * Real.log a + b * Real.log b + (a + b) * Real.log 2) / Real.log 2 := by
-        gcongr; linarith
-    _ = _ := by simp only [Real.logb]; field_simp
+  rw [← mul_le_mul_iff_left₀ hlog2]
+  simp only [Real.logb, add_mul, mul_assoc, div_mul_cancel₀ _ hlog2.ne']; linarith
 
 private theorem logb_two_pow_div (h : ℕ) {m : ℝ} (hm : 0 < m) :
     Real.logb 2 (2 ^ h / m) = h - Real.logb 2 m := by
@@ -355,23 +318,15 @@ theorem card_cover_le {h r : ℕ} {S : Finset (Fin (2 ^ h))}
     obtain rfl : r = 1 := by simpa using hS
     simp [cover]
   | succ h ih =>
-    have hSne : S ≠ Finset.univ := by
-      rintro rfl
-      simp only [Finset.card_univ, Fintype.card_fin] at hS
-      omega
+    have hSne : S ≠ Finset.univ := fun h => by simp [h] at hS; omega
     obtain ⟨r1, hS1⟩ := Nat.exists_eq_add_of_le (by simpa using (leftPart S).card_le_univ)
     obtain ⟨r2, hS2⟩ := Nat.exists_eq_add_of_le (by simpa using (rightPart S).card_le_univ)
-    have hrsum : r1 + r2 = r := by
-      have := card_leftPart_add_rightPart S
-      have := pow_succ 2 h
-      omega
-    -- The inductive hypothesis on a half with `m ≥ 1` missing leaves, and on a full half.
+    have hrsum : r1 + r2 = r := by cast_linarith [card_leftPart_add_rightPart S, pow_succ 2 h]
     have hhalf {T : Finset (Fin (2 ^ h))} {m : ℕ} (hm : 1 ≤ m) (hT : 2 ^ h = T.card + m) :
         ((cover T).card : ℝ) ≤ m * (h - Real.logb 2 m) := by
       simpa only [logb_two_pow_div _ (by positivity : (0 : ℝ) < m)] using ih hm hT.symm
     have hfull {T : Finset (Fin (2 ^ h))} (hT : 2 ^ h = T.card + 0) : ((cover T).card : ℝ) = 1 := by
-      rw [Finset.eq_univ_of_card T (by simpa using hT.symm), cover_univ, Finset.card_singleton,
-        Nat.cast_one]
+      simp [Finset.eq_univ_of_card T (by simpa using hT.symm), cover_univ]
     rw [card_cover_of_ne_univ hSne, Nat.cast_add, logb_two_pow_div _ (by positivity)]
     rcases Nat.eq_zero_or_pos r1 with rfl | h1
     · obtain rfl : r2 = r := by omega
@@ -380,8 +335,8 @@ theorem card_cover_le {h r : ℕ} {S : Finset (Fin (2 ^ h))}
     · obtain rfl : r1 = r := by omega
       cast_linarith [hfull hS2, hhalf hr hS1]
     subst hrsum
-    have hconv := add_mul_logb_le (Nat.cast_pos.2 h1 : (0 : ℝ) < r1) (Nat.cast_pos.2 h2)
-    cast_linarith [hhalf h1 hS1, hhalf h2 hS2]
+    cast_linarith [hhalf h1 hS1, hhalf h2 hS2,
+      add_mul_logb_le (Nat.cast_pos.2 h1 : (0 : ℝ) < r1) (Nat.cast_pos.2 h2)]
 
 end Cslib.CompleteBinaryTree
 

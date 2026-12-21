@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.CardFilter
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
@@ -78,69 +77,28 @@ theorem CubeSplits.lt_and_le_of_monotone {F : ι → ℕ → ℝ} (hF : ∀ i, M
     {q : ι → Fin m} (h : CubeSplits F θ q) :
     ∑ i, F i (q i) < θ ∧ θ ≤ ∑ i, F i (q i + 1) := by
   obtain ⟨z, z', hz, hz'⟩ := h
-  refine ⟨lt_of_le_of_lt (sum_le_sum fun i _ => hF i (Nat.le_add_right _ _)) hz,
-    hz'.trans (sum_le_sum fun i _ => hF i ?_)⟩
-  cases z' i <;> simp
+  exact ⟨(sum_le_sum fun i _ => hF i (Nat.le_add_right _ _)).trans_lt hz,
+    hz'.trans (sum_le_sum fun i _ => hF i (by cases z' i <;> simp))⟩
 
 /-- For monotone forms, two split cubes on a common diagonal line coincide. -/
 theorem CubeSplits.eq_zero_of_monotone {F : ι → ℕ → ℝ} (hF : ∀ i, Monotone (F i)) {θ : ℝ}
     {q q' : ι → Fin m} (h : CubeSplits F θ q) (h' : CubeSplits F θ q') {d : ℕ}
     (hd : ∀ i, (q' i : ℕ) = q i + d) : d = 0 := by
   by_contra hd0
-  have h₁ := (h.lt_and_le_of_monotone hF).2
-  have h₂ := (h'.lt_and_le_of_monotone hF).1
-  have : ∑ i, F i (q i + 1) ≤ ∑ i, F i (q' i) :=
-    sum_le_sum fun i _ => hF i (by rw [hd i]; omega)
-  linarith
+  linarith [(h.lt_and_le_of_monotone hF).2, (h'.lt_and_le_of_monotone hF).1,
+    sum_le_sum (s := univ) fun i _ => hF i (show (q i : ℕ) + 1 ≤ q' i by grind)]
 
 /-- The number of `p : ι → Fin m` with a zero coordinate is `m ^ |ι| - (m - 1) ^ |ι|`. -/
 theorem card_exists_val_eq_zero [DecidableEq ι] :
     #{p : ι → Fin m | ∃ i, (p i : ℕ) = 0} = m ^ Fintype.card ι - (m - 1) ^ Fintype.card ι := by
   classical
-  have hne : #(univ.filter fun t : Fin m => (t : ℕ) ≠ 0) = m - 1 := by
-    rcases m with _ | m
-    · simp
-    · rw [show (univ.filter fun t : Fin (m + 1) => (t : ℕ) ≠ 0) = univ.erase 0 by
-        ext t; rw [mem_filter, mem_erase, Fin.ne_iff_vne]; simp,
-        card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin]
+  have hne : #{t : Fin m | (t : ℕ) ≠ 0} = m - 1 := by
+    rcases m with _ | m <;> simp [card_filter_not, Fin.val_eq_zero_iff, filter_eq']
   have hpi : (univ.filter fun p : ι → Fin m => ¬∃ i, (p i : ℕ) = 0) =
-      Fintype.piFinset fun _ => univ.filter fun t : Fin m => (t : ℕ) ≠ 0 := by
-    ext p; simp [Fintype.mem_piFinset]
+      Fintype.piFinset fun _ => univ.filter fun t : Fin m => (t : ℕ) ≠ 0 :=
+    Finset.ext fun _ => by simp [Fintype.mem_piFinset]
   rw [card_filter_eq_sub, hpi, Fintype.card_piFinset, prod_const, card_univ, hne, card_univ,
     Fintype.card_fun, Fintype.card_fin]
-
-/-- **Split cubes of a monotone separable form**: if every `F i` is monotone, the threshold `θ`
-splits at most `m ^ |ι| - (m - 1) ^ |ι|` of the `m ^ |ι|` unit cubes. -/
-theorem card_cubeSplits_le_of_monotone [DecidableEq ι] (F : ι → ℕ → ℝ) (hF : ∀ i, Monotone (F i))
-    (θ : ℝ) :
-    #{q : ι → Fin m | CubeSplits F θ q} ≤ m ^ Fintype.card ι - (m - 1) ^ Fintype.card ι := by
-  classical
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · rw [filter_false_of_mem fun q _ ⟨z, z', hz, hz'⟩ => by
-      simp only [univ_eq_empty, sum_empty] at hz hz'; linarith]
-    simp
-  -- Map every cube to the first cube of its diagonal line.
-  let a : (ι → Fin m) → ℕ := fun q => univ.inf' univ_nonempty fun i => (q i : ℕ)
-  have ha (q : ι → Fin m) (i : ι) : a q ≤ q i := inf'_le _ (mem_univ i)
-  let start : (ι → Fin m) → ι → Fin m := fun q i =>
-    ⟨q i - a q, lt_of_le_of_lt (Nat.sub_le _ _) (q i).isLt⟩
-  have hmaps : ∀ q ∈ univ.filter fun q : ι → Fin m => CubeSplits F θ q,
-      start q ∈ univ.filter fun p : ι → Fin m => ∃ i, (p i : ℕ) = 0 := fun q _ => by
-    obtain ⟨i, -, hi⟩ := exists_mem_eq_inf' (univ_nonempty (α := ι)) fun i => (q i : ℕ)
-    exact mem_filter.mpr ⟨mem_univ _, i, by simp only [start, a]; omega⟩
-  have hinj : Set.InjOn start ↑(univ.filter fun q : ι → Fin m => CubeSplits F θ q) := by
-    have step {q q' : ι → Fin m} (hs : CubeSplits F θ q) (hs' : CubeSplits F θ q')
-        (hst : start q = start q') (hle : a q ≤ a q') : q = q' := by
-      have hcoord (i : ι) : (q i : ℕ) - a q = q' i - a q' := congrArg Fin.val (congrFun hst i)
-      have hd := hs.eq_zero_of_monotone hF hs' (d := a q' - a q) fun i => by
-        have : _ ∧ _ ∧ _ := ⟨hcoord i, ha q i, ha q' i⟩
-        omega
-      exact funext fun i => Fin.ext (by have : _ ∧ _ ∧ _ := ⟨hcoord i, ha q i, ha q' i⟩; omega)
-    intro q hq q' hq' hst
-    rcases le_total (a q) (a q') with hle | hle
-    · exact step (mem_filter.mp hq).2 (mem_filter.mp hq').2 hst hle
-    · exact (step (mem_filter.mp hq').2 (mem_filter.mp hq).2 hst.symm hle).symm
-  exact (card_le_card_of_injOn start hmaps hinj).trans_eq card_exists_val_eq_zero
 
 /-- **Sign-run bound for split cubes.** Choose the weak sign of each increment, with either sign
 permitted on a zero increment. If coordinate `i` has `r i` runs of equal signs among its `m + 1`
@@ -154,46 +112,35 @@ theorem card_cubeSplits_le_of_signRuns [DecidableEq ι] (F : ι → ℕ → ℝ)
   classical
   let P := Fintype.piFinset fun i => univ.filter fun t : Fin m => s i t.castSucc = s i t.succ
   let pivot (p : ι → Fin m) := ∑ i, F i (p i + 1)
-  -- Choose an incident cube on which the pivot is a minimum if it accepts, a maximum otherwise.
   let cell (p : ι → Fin m) (i : ι) : Fin (m + 1) :=
     if s i (p i).castSucc = decide (θ ≤ pivot p) then (p i).succ else (p i).castSucc
-  have hstep (p : ι → Fin m) (hp : p ∈ P) (i : ι) (z : Bool) :
-      if θ ≤ pivot p then F i (p i + 1) ≤ F i (cell p i + z.toNat)
-      else F i (cell p i + z.toNat) ≤ F i (p i + 1) := by
-    have he := (mem_filter.mp (Fintype.mem_piFinset.mp hp i)).2
-    have hl := hs i (p i).castSucc
-    have hr := hs i (p i).succ
-    rw [← he] at hr
-    by_cases h : θ ≤ pivot p <;> cases ha : s i (p i).castSucc <;> cases z <;>
-      simp_all [cell]
   have hval (p : ι → Fin m) (hp : p ∈ P) (z : ι → Bool) :
       θ ≤ ∑ i, F i (cell p i + (z i).toNat) ↔ θ ≤ pivot p := by
+    have hstep (i : ι) : if θ ≤ pivot p then F i (p i + 1) ≤ F i (cell p i + (z i).toNat)
+        else F i (cell p i + (z i).toNat) ≤ F i (p i + 1) := by
+      have := hs i (p i).castSucc
+      have := (mem_filter.mp (Fintype.mem_piFinset.mp hp i)).2 ▸ hs i (p i).succ
+      by_cases h : θ ≤ pivot p <;> cases ha : s i (p i).castSucc <;> cases z i <;> simp_all [cell]
     by_cases h : θ ≤ pivot p
-    · exact iff_of_true (h.trans (sum_le_sum fun i _ => by
-        simpa only [h, ↓reduceIte] using hstep p hp i (z i))) h
-    · exact iff_of_false (fun h' => h (h'.trans (sum_le_sum fun i _ => by
-        simpa only [h, ↓reduceIte] using hstep p hp i (z i)))) h
+    · exact iff_of_true (h.trans (sum_le_sum fun i _ => by simpa [h] using hstep i)) h
+    · exact iff_of_false
+        (fun h' => h (h'.trans (sum_le_sum fun i _ => by simpa [h] using hstep i))) h
   have hmaps : ∀ p ∈ P, cell p ∈ univ.filter fun q => ¬CubeSplits F θ q :=
     fun p hp => mem_filter.mpr ⟨mem_univ _, fun ⟨z, z', hz, hz'⟩ =>
       (not_le.mpr hz) ((hval p hp z).2 ((hval p hp z').1 hz'))⟩
-  -- The cube's common bit and the orientation of its own step recover the selected endpoint.
-  have hcoord (p : ι → Fin m) (hp : p ∈ P) (i : ι) :
-      (cell p i : ℕ) = (p i : ℕ) + if s i (cell p i) = decide (θ ≤ pivot p) then 1 else 0 := by
-    have he := (mem_filter.mp (Fintype.mem_piFinset.mp hp i)).2
-    by_cases h : s i (p i).castSucc = decide (θ ≤ pivot p) <;> simp [cell, ← he, h]
-  have hinj : Set.InjOn cell ↑P := by
-    intro p hp p' hp' he
+  have hinj : Set.InjOn cell ↑P := fun p hp p' hp' he => funext fun i => Fin.ext <| by
     have hbit : decide (θ ≤ pivot p) = decide (θ ≤ pivot p') := by
       rw [decide_eq_decide, ← hval p hp (fun _ => false), ← hval p' hp' (fun _ => false), he]
-    funext i
-    apply Fin.ext
-    have h := hcoord p hp i
-    rw [he, hbit] at h
-    exact Nat.add_right_cancel (h.symm.trans (hcoord p' hp' i))
-  have h := card_le_card_of_injOn cell hmaps hinj
+    have hcoord (q : ι → Fin m) (hq : q ∈ P) :
+        (cell q i : ℕ) = q i + if s i (cell q i) = decide (θ ≤ pivot q) then 1 else 0 := by
+      have := (mem_filter.mp (Fintype.mem_piFinset.mp hq i)).2
+      by_cases h : s i (q i).castSucc = decide (θ ≤ pivot q) <;> simp [cell, ← this, h]
+    have h1 := hcoord p hp
+    rw [he, hbit] at h1
+    exact Nat.add_right_cancel (h1.symm.trans (hcoord p' hp'))
   rw [card_filter_eq_sub, card_univ, Fintype.card_fun, Fintype.card_fin]
-  apply Nat.sub_le_sub_left
-  simpa only [P, Fintype.card_piFinset] using h
+  refine Nat.sub_le_sub_left ?_ _
+  simpa only [P, Fintype.card_piFinset] using card_le_card_of_injOn cell hmaps hinj
 
 /-- **Split cubes of a unate separable form** (Lemma 15 of Reitwiessner's preprint): if every
 `F i` is monotone or antitone, the threshold `θ` splits at most `m ^ |ι| - (m - 1) ^ |ι|` of the
@@ -202,35 +149,24 @@ theorem card_cubeSplits_le [DecidableEq ι] (F : ι → ℕ → ℝ)
     (hF : ∀ i, Monotone (F i) ∨ Antitone (F i)) (θ : ℝ) :
     #{q : ι → Fin m | CubeSplits F θ q} ≤ m ^ Fintype.card ι - (m - 1) ^ Fintype.card ι := by
   classical
-  -- Reflect the antitone coordinates.
-  let F' : ι → ℕ → ℝ := fun i s => if Monotone (F i) then F i s else F i (m - s)
-  have hF' (i : ι) : Monotone (F' i) := by
-    by_cases hi : Monotone (F i)
-    · simp [F', hi]
-    · have hanti := (hF i).resolve_left hi
-      intro s t hst
-      simp only [F', hi, ↓reduceIte]
-      exact hanti (Nat.sub_le_sub_left hst m)
-  let r : (ι → Fin m) → ι → Fin m := fun q i => if Monotone (F i) then q i else (q i).rev
-  have hr : Function.Injective r := fun q q' h => funext fun i => by
-    have := congrFun h i
-    by_cases hi : Monotone (F i) <;> simpa [r, hi] using this
-  have hmaps : ∀ q ∈ univ.filter fun q : ι → Fin m => CubeSplits F θ q,
-      r q ∈ univ.filter fun q : ι → Fin m => CubeSplits F' θ q := fun q hq => by
-    obtain ⟨z, z', hz, hz'⟩ := (mem_filter.mp hq).2
-    let flip : (ι → Bool) → ι → Bool := fun z i => if Monotone (F i) then z i else !z i
-    have hval (z : ι → Bool) (i : ι) :
-        F' i (r q i + (flip z i).toNat) = F i (q i + (z i).toNat) := by
-      by_cases hi : Monotone (F i)
-      · simp [F', r, flip, hi]
-      · simp only [F', r, flip, hi, ↓reduceIte, Fin.val_rev]
-        congr 1
-        have := (q i).isLt
-        cases z i <;> simp <;> omega
-    refine mem_filter.mpr ⟨mem_univ _, flip z, flip z', ?_, ?_⟩
-    · simpa only [hval] using hz
-    · simpa only [hval] using hz'
-  exact (card_le_card_of_injOn r hmaps hr.injOn).trans
-    (card_cubeSplits_le_of_monotone F' hF' θ)
+  rcases m with _ | m
+  · rw [filter_eq_empty_iff.mpr fun q _ ⟨z, z', hz, hz'⟩ =>
+      (isEmpty_or_nonempty ι).elim
+        (fun _ => by simp only [univ_eq_empty, sum_empty] at hz hz'; linarith)
+        fun ⟨i⟩ => (q i).elim0]
+    simp
+  · refine (card_cubeSplits_le_of_signRuns F (fun i _ => decide (Monotone (F i)))
+        (fun i t => ?_) θ).trans_eq ?_
+    · by_cases hi : Monotone (F i)
+      · simpa [hi] using hi (Nat.le_succ _)
+      · simpa [hi] using (hF i).resolve_left hi (Nat.le_succ _)
+    · simp
+
+/-- **Split cubes of a monotone separable form**: if every `F i` is monotone, the threshold `θ`
+splits at most `m ^ |ι| - (m - 1) ^ |ι|` of the `m ^ |ι|` unit cubes. -/
+theorem card_cubeSplits_le_of_monotone [DecidableEq ι] (F : ι → ℕ → ℝ) (hF : ∀ i, Monotone (F i))
+    (θ : ℝ) :
+    #{q : ι → Fin m | CubeSplits F θ q} ≤ m ^ Fintype.card ι - (m - 1) ^ Fintype.card ι :=
+  card_cubeSplits_le F (fun i => Or.inl (hF i)) θ
 
 end Cslib.Combinatorics

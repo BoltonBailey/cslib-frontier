@@ -13,11 +13,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Markov
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Group.Action.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -65,32 +61,44 @@ variable {U : Type*} [DecidableEq U]
 theorem sum_powerset_two_pow_card_sdiff {K S : Finset U} (hKS : K ⊆ S) :
     ∑ x ∈ S.powerset, 2 ^ #(K \ x) = 3 ^ #K * 2 ^ (#S - #K) := by
   have h := prod_add (fun _ => (1 : ℕ)) (fun i => if i ∈ K then 2 else 1) S
-  have hite (i : U) : (1 + if i ∈ K then 2 else 1) = if i ∈ K then 3 else 2 := by
-    split_ifs <;> rfl
-  simp only [prod_const_one, one_mul, prod_ite_mem, hite, prod_ite, prod_const,
-    filter_mem_eq_inter, inter_eq_right.mpr hKS, ← sdiff_eq_filter, card_sdiff_of_subset hKS] at h
-  rw [h]
-  refine sum_congr rfl fun t _ => by
-    congr 2; ext i; have := @hKS i; simp only [mem_inter, mem_sdiff]; tauto
+  simp only [prod_const_one, one_mul, mul_one, apply_ite (1 + ·), prod_ite, prod_const,
+    filter_mem_eq_inter, inter_eq_right.mpr hKS, ← sdiff_eq_filter, card_sdiff_of_subset hKS,
+    sdiff_inter_right_comm] at h
+  exact h.symm
 
 /-- Few subsets of `S` meet `K ⊆ S` in at most `j` points: `2 ^ (#K - j)` times their number is at
 most `3 ^ #K 2 ^ #(S \ K)`. -/
 theorem two_pow_mul_card_filter_card_inter_le {K S : Finset U} (hKS : K ⊆ S) (j : ℕ) :
-    2 ^ (#K - j) * #{x ∈ S.powerset | #(K ∩ x) ≤ j} ≤ 3 ^ #K * 2 ^ (#S - #K) := by
-  rw [← sum_powerset_two_pow_card_sdiff hKS]
-  exact mul_card_filter_le_sum _ _ _ fun x _ hx => Nat.pow_le_pow_right two_pos
-    (by have := card_sdiff_add_card_inter K x; omega)
+    2 ^ (#K - j) * #{x ∈ S.powerset | #(K ∩ x) ≤ j} ≤ 3 ^ #K * 2 ^ (#S - #K) :=
+  sum_powerset_two_pow_card_sdiff hKS ▸ mul_card_filter_le_sum _ _ _ fun x _ hx =>
+    Nat.pow_le_pow_right two_pos (Nat.sub_le_of_le_add <|
+      (card_sdiff_add_card_inter K x).symm.trans_le (Nat.add_le_add_left hx _))
 
 /-- Few subsets of `S` miss at most `j` of its points: `2 ^ (#S - j)` times their number is at
 most `3 ^ #S`. -/
 theorem two_pow_mul_card_filter_card_sdiff_le (S : Finset U) (j : ℕ) :
     2 ^ (#S - j) * #{x ∈ S.powerset | #(S \ x) ≤ j} ≤ 3 ^ #S := by
   have h : ∑ x ∈ S.powerset, 2 ^ #x = 3 ^ #S := by simpa using sum_pow_mul_eq_add_pow (2 : ℕ) 1 S
-  rw [← h]
-  exact mul_card_filter_le_sum _ _ _ fun x hx hj => Nat.pow_le_pow_right two_pos
-    (by have := card_sdiff_add_card_eq_card (mem_powerset.mp hx); omega)
+  exact h ▸ mul_card_filter_le_sum _ _ _ fun x hx hj => Nat.pow_le_pow_right two_pos
+    (Nat.sub_le_of_le_add <| (card_sdiff_add_card_eq_card (mem_powerset.mp hx)).symm.trans_le
+      (Nat.add_comm j #x ▸ Nat.add_le_add_right hj #x))
 
 /-! ### Families of sets that avoid many points -/
+
+private theorem sum_card_filter_comm {α β : Type*} (s : Finset α) (t : Finset β)
+    (p : α → β → Prop) [∀ a b, Decidable (p a b)] :
+    ∑ a ∈ s, #{b ∈ t | p a b} = ∑ b ∈ t, #{a ∈ s | p a b} := by
+  simp only [card_filter]
+  exact sum_comm
+
+private theorem mul_card_le_sum_add_filter {α : Type*} {s t : Finset α} (hst : s ⊆ t)
+    (f : α → ℕ) (m : ℕ) :
+    (m + 1) * #s ≤ ∑ x ∈ s, f x + (m + 1) * #{x ∈ t | f x ≤ m} := by
+  have h1 := mul_card_filter_le_sum s (fun x => m + 1 ≤ f x) f fun _ _ => id
+  have h2 := card_filter_add_card_filter_not (s := s) (fun x => m + 1 ≤ f x)
+  have h3 : #{x ∈ s | ¬m + 1 ≤ f x} ≤ #{x ∈ t | f x ≤ m} :=
+    card_le_card fun x hx => mem_filter.mpr ⟨hst (mem_filter.mp hx).1, by grind⟩
+  nlinarith
 
 /-- If `S` contains at least `3 * r` points `i` with `4 * #{x ∈ AS | i ∈ x} ≤ #AS`, where
 `AS = A.filter (· ⊆ S)`, then `#AS * 32 ^ r ≤ 2 * 27 ^ r * 2 ^ #S`. -/
@@ -99,71 +107,48 @@ private theorem card_filter_subset_mul_pow_le (A : Finset (Finset U)) (S : Finse
     #(A.filter (· ⊆ S)) * 32 ^ r ≤ 2 * 27 ^ r * 2 ^ #S := by
   set AS := A.filter (· ⊆ S)
   have hASsub : AS ⊆ S.powerset := fun x hx => mem_powerset.mpr (mem_filter.mp hx).2
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · have := (card_le_card hASsub).trans (card_powerset S).le
-    simp only [pow_zero, mul_one]; omega
+  rcases r with _ | r
+  · exact (Nat.mul_le_mul_right _
+      ((card_le_card hASsub).trans_eq (card_powerset S))).trans (by omega)
+  set m := r + 1 with hm
   obtain ⟨K, hKbad, hKcard⟩ := exists_subset_card_eq hbad
   have hKS : K ⊆ S := hKbad.trans (filter_subset _ _)
-  have h4sum : 4 * ∑ x ∈ AS, #(K ∩ x) ≤ 3 * r * #AS := by
-    have hsumK : ∑ i ∈ K, #{x ∈ AS | i ∈ x} = ∑ x ∈ AS, #(K ∩ x) :=
-      (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow _).trans
-        (sum_congr rfl fun _ _ => congrArg card filter_mem_eq_inter)
-    rw [← hsumK, mul_sum]
-    calc ∑ i ∈ K, 4 * #{x ∈ AS | i ∈ x} ≤ ∑ _i ∈ K, #AS :=
-          sum_le_sum fun i hi => (mem_filter.mp (hKbad hi)).2
-      _ = 3 * r * #AS := by rw [sum_const, hKcard, smul_eq_mul]
-  have hG : r * #{x ∈ AS | r ≤ #(K ∩ x)} ≤ ∑ x ∈ AS, #(K ∩ x) :=
-    mul_card_filter_le_sum _ _ _ fun _ _ => id
-  have h4G : 4 * #{x ∈ AS | r ≤ #(K ∩ x)} ≤ 3 * #AS := Nat.le_of_mul_le_mul_left (by
-    calc r * (4 * #{x ∈ AS | r ≤ #(K ∩ x)}) = 4 * (r * #{x ∈ AS | r ≤ #(K ∩ x)}) := by ring
-      _ ≤ 4 * ∑ x ∈ AS, #(K ∩ x) := Nat.mul_le_mul_left 4 hG
-      _ ≤ 3 * r * #AS := h4sum
-      _ = r * (3 * #AS) := by ring) hr
-  have hGL : #{x ∈ AS | r ≤ #(K ∩ x)} + #{x ∈ AS | ¬r ≤ #(K ∩ x)} = #AS :=
-    card_filter_add_card_filter_not _
-  have hL : #{x ∈ AS | ¬r ≤ #(K ∩ x)} ≤ #{x ∈ S.powerset | #(K ∩ x) ≤ r - 1} :=
-    card_le_card fun x hx => mem_filter.mpr ⟨hASsub (mem_filter.mp hx).1, by
-      have := (mem_filter.mp hx).2; omega⟩
-  have hcount := two_pow_mul_card_filter_card_inter_le hKS (r - 1)
-  have hsub : 3 * r - (r - 1) = 2 * r + 1 := by omega
-  rw [hKcard, hsub] at hcount
-  have hAS4 : #AS ≤ 4 * #{x ∈ S.powerset | #(K ∩ x) ≤ r - 1} := by omega
-  have key : 2 ^ (2 * r + 1) * #AS ≤ 4 * (3 ^ (3 * r) * 2 ^ (#S - 3 * r)) :=
-    (Nat.mul_le_mul_left _ hAS4).trans
-      (by simpa only [mul_left_comm] using Nat.mul_le_mul_left 4 hcount)
-  have h2S : 2 ^ (#S - 3 * r) * 2 ^ (3 * r) = 2 ^ #S := by
-    rw [← pow_add, Nat.sub_add_cancel (hKcard ▸ card_le_card hKS)]
-  have h32 : (32 : ℕ) ^ r = 2 ^ (2 * r) * 2 ^ (3 * r) := by
-    rw [← pow_add, ← add_mul, pow_mul]; norm_num
-  have h27 : (27 : ℕ) ^ r = 3 ^ (3 * r) := by rw [pow_mul]; norm_num
-  rw [h32, h27]; refine Nat.le_of_mul_le_mul_left ?_ (two_pos : 0 < 2)
-  calc 2 * (#AS * (2 ^ (2 * r) * 2 ^ (3 * r))) = 2 ^ (2 * r + 1) * #AS * 2 ^ (3 * r) := by ring
-    _ ≤ 4 * (3 ^ (3 * r) * 2 ^ (#S - 3 * r)) * 2 ^ (3 * r) := Nat.mul_le_mul_right _ key
-    _ = 2 * (2 * 3 ^ (3 * r) * (2 ^ (#S - 3 * r) * 2 ^ (3 * r))) := by ring
-    _ = 2 * (2 * 3 ^ (3 * r) * 2 ^ #S) := by rw [h2S]
+  have h4sum : 4 * ∑ x ∈ AS, #(K ∩ x) ≤ 3 * m * #AS := by
+    rw [← show ∑ i ∈ K, #{x ∈ AS | i ∈ x} = ∑ x ∈ AS, #(K ∩ x) by
+      simpa only [filter_mem_eq_inter] using sum_card_filter_comm K AS (· ∈ ·), mul_sum]
+    exact (sum_le_sum fun i hi => (mem_filter.mp (hKbad hi)).2).trans_eq
+      (by rw [sum_const, hKcard, smul_eq_mul])
+  have hmarkov := mul_card_le_sum_add_filter hASsub (fun x => #(K ∩ x)) r
+  have hcount := two_pow_mul_card_filter_card_inter_le hKS r
+  rw [hKcard, show 3 * m - r = 2 * m + 1 by omega] at hcount
+  have h1 := Nat.mul_le_mul_right (2 ^ (3 * m)) (Nat.mul_le_mul_left (2 ^ (2 * m + 1))
+    (show #AS ≤ 4 * #{x ∈ S.powerset | #(K ∩ x) ≤ r} by nlinarith))
+  have h2 := Nat.mul_le_mul_right (2 ^ (3 * m)) hcount
+  rw [mul_assoc (3 ^ (3 * m)), ← pow_add, Nat.sub_add_cancel (hKcard ▸ card_le_card hKS)] at h2
+  rw [show (32 : ℕ) ^ m = 2 ^ (2 * m) * 2 ^ (3 * m) by simp only [pow_mul, ← mul_pow]; norm_num,
+    show (27 : ℕ) ^ m = 3 ^ (3 * m) by simp only [pow_mul]; norm_num]
+  rw [pow_succ'] at h1 h2
+  linarith
 
 /-- In `ℝ`, the subsets of `S` missing at most `j` points number at most
 `2 ^ #S * (2 ^ j * (3 / 4) ^ #S)`. -/
 private theorem card_filter_card_sdiff_le_real (S : Finset U) (j : ℕ) :
     (#{x ∈ S.powerset | #(S \ x) ≤ j} : ℝ) ≤ 2 ^ #S * (2 ^ j * (3 / 4) ^ #S) := by
-  have hcount : 2 ^ #S * #{x ∈ S.powerset | #(S \ x) ≤ j} ≤ 2 ^ j * 3 ^ #S :=
-    calc 2 ^ #S * #{x ∈ S.powerset | #(S \ x) ≤ j}
-        ≤ 2 ^ j * (2 ^ (#S - j) * #{x ∈ S.powerset | #(S \ x) ≤ j}) := by
-          rw [← mul_assoc, ← pow_add]
-          gcongr; omega
-      _ ≤ 2 ^ j * 3 ^ #S := Nat.mul_le_mul_left _ (two_pow_mul_card_filter_card_sdiff_le S j)
-  have hcountR : (2 : ℝ) ^ #S * #{x ∈ S.powerset | #(S \ x) ≤ j} ≤ 2 ^ j * 3 ^ #S := by
-    exact_mod_cast hcount
-  have h34 : (2 : ℝ) ^ #S * (2 ^ #S * (2 ^ j * (3 / 4) ^ #S)) = 2 ^ j * 3 ^ #S := by
-    calc (2 : ℝ) ^ #S * (2 ^ #S * (2 ^ j * (3 / 4) ^ #S))
-        = 2 ^ j * ((2 * (2 * (3 / 4))) ^ #S) := by rw [mul_pow, mul_pow]; ring
-      _ = 2 ^ j * 3 ^ #S := by norm_num
-  exact le_of_mul_le_mul_left (hcountR.trans_eq h34.symm) (by positivity)
+  have hcount : (2 : ℝ) ^ #S * #{x ∈ S.powerset | #(S \ x) ≤ j} ≤ 2 ^ j * 3 ^ #S := by
+    have hpow : 2 ^ #S ≤ 2 ^ j * 2 ^ (#S - j) :=
+      pow_add 2 j (#S - j) ▸ Nat.pow_le_pow_right two_pos (by omega)
+    exact_mod_cast (Nat.mul_le_mul_right _ hpow).trans
+      ((Nat.mul_assoc (2 ^ j) (2 ^ (#S - j)) _).symm ▸
+        Nat.mul_le_mul_left _ (two_pow_mul_card_filter_card_sdiff_le S j))
+  refine le_of_mul_le_mul_left (hcount.trans_eq ?_) (by positivity)
+  calc (2 : ℝ) ^ j * 3 ^ #S = 2 ^ j * (2 * 2 * (3 / 4)) ^ #S := by norm_num
+    _ = 2 ^ #S * (2 ^ #S * (2 ^ j * (3 / 4) ^ #S)) := by simp only [mul_pow]; ring
 
 private theorem sum_avoid_le_card_mul (A : Finset (Finset U)) (S bad : Finset U) :
     ∑ i ∈ bad, #{x ∈ A | x ⊆ S ∧ i ∉ x} ≤ #bad * #(A.filter (· ⊆ S)) :=
-  (sum_le_sum fun i _ => show #{x ∈ A | x ⊆ S ∧ i ∉ x} ≤ #(A.filter (· ⊆ S)) by
-    rw [← filter_filter]; exact card_filter_le _ _).trans_eq (by rw [sum_const, smul_eq_mul])
+  (sum_le_sum fun i _ =>
+    filter_filter (· ⊆ S) (i ∉ ·) A ▸ card_filter_le (A.filter (· ⊆ S)) (i ∉ ·)).trans_eq
+    (by rw [sum_const, smul_eq_mul])
 
 /-- If `4 * #bad ≤ j + 1`, then `4` times the sum of avoidance counts over `bad` is at most the
 sum over `S` plus `(j + 1) * #{x ∈ S.powerset | #(S \ x) ≤ j}`. -/
@@ -172,26 +157,13 @@ private theorem four_mul_sum_bad_le_sum_add (A : Finset (Finset U)) (S : Finset 
     4 * ∑ i ∈ bad, #{x ∈ A | x ⊆ S ∧ i ∉ x} ≤
       ∑ i ∈ S, #{x ∈ A | x ⊆ S ∧ i ∉ x} + (j + 1) * #{x ∈ S.powerset | #(S \ x) ≤ j} := by
   set AS := A.filter (· ⊆ S) with hAS
-  have hASsub : AS ⊆ S.powerset := fun x hx => mem_powerset.mpr (mem_filter.mp hx).2
   have hS : ∑ i ∈ S, #{x ∈ A | x ⊆ S ∧ i ∉ x} = ∑ x ∈ AS, #(S \ x) := by
-    simp only [hAS, ← filter_filter]
-    exact (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow _).trans
-      (sum_congr rfl fun _ _ => by simp only [bipartiteBelow, sdiff_eq_filter])
-  have hH : (j + 1) * #{x ∈ AS | j < #(S \ x)} ≤ ∑ x ∈ AS, #(S \ x) :=
-    mul_card_filter_le_sum _ _ _ fun _ _ => id
-  have hHH : #{x ∈ AS | j < #(S \ x)} + #{x ∈ AS | ¬j < #(S \ x)} = #AS :=
-    card_filter_add_card_filter_not _
-  have hH' : #{x ∈ AS | ¬j < #(S \ x)} ≤ #{x ∈ S.powerset | #(S \ x) ≤ j} :=
-    card_le_card fun x hx => mem_filter.mpr ⟨hASsub (mem_filter.mp hx).1, by
-      have := (mem_filter.mp hx).2; omega⟩
+    simpa only [hAS, ← filter_filter, ← sdiff_eq_filter] using sum_card_filter_comm S AS (· ∉ ·)
+  have hm := mul_card_le_sum_add_filter (s := AS) (t := S.powerset)
+    (fun x hx => mem_powerset.mpr (mem_filter.mp hx).2) (fun x => #(S \ x)) j
+  have hav := sum_avoid_le_card_mul A S bad
   rw [hS]
-  calc 4 * ∑ i ∈ bad, #{x ∈ A | x ⊆ S ∧ i ∉ x} ≤ 4 * (#bad * #AS) :=
-        Nat.mul_le_mul_left _ (sum_avoid_le_card_mul A S bad)
-    _ ≤ (j + 1) * #AS := by rw [← mul_assoc]; exact Nat.mul_le_mul_right _ hbad
-    _ = (j + 1) * #{x ∈ AS | j < #(S \ x)} + (j + 1) * #{x ∈ AS | ¬j < #(S \ x)} := by
-        rw [← hHH, mul_add]
-    _ ≤ ∑ x ∈ AS, #(S \ x) + (j + 1) * #{x ∈ S.powerset | #(S \ x) ≤ j} :=
-        Nat.add_le_add hH (Nat.mul_le_mul_left _ hH')
+  nlinarith
 
 /-- **A family of sets that avoid many points is small.** Let `A` be a family of sets and `S` a
 finite set, and call a point `i ∈ S` *bad* if the members of `A` inside `S` containing `i` are
@@ -212,43 +184,32 @@ theorem four_mul_sum_card_filter_notMem_le (A : Finset (Finset U)) (S : Finset U
         (#{x ∈ A | x ⊆ S ∧ i ∉ x} : ℝ) ≤
       ∑ i ∈ S, (#{x ∈ A | x ⊆ S ∧ i ∉ x} : ℝ) +
         2 ^ #S * (8 * #S * (27 / 32) ^ r + (j + 1) * 2 ^ j * (3 / 4) ^ #S) := by
-  set AS := A.filter (· ⊆ S) with hAS; set N := #AS
-  have havoid (i : U) : #{x ∈ A | x ⊆ S ∧ i ∉ x} = #{x ∈ AS | i ∉ x} := by rw [hAS, filter_filter]
-  have hsplit (i : U) : #{x ∈ AS | i ∈ x} + #{x ∈ AS | i ∉ x} = N :=
-    card_filter_add_card_filter_not _
+  set AS := A.filter (· ⊆ S) with hAS
   set bad := S.filter fun i => 3 * #{x ∈ A | i ∈ x ∧ x ⊆ S} < #{x ∈ A | x ⊆ S ∧ i ∉ x}
   have hpos : (0 : ℝ) ≤ ∑ i ∈ S, (#{x ∈ A | x ⊆ S ∧ i ∉ x} : ℝ) :=
     sum_nonneg fun _ _ => Nat.cast_nonneg _
   by_cases hbad : 3 * r ≤ #bad
-  · -- Many bad points: the family is small.
-    have hsmall : N * 32 ^ r ≤ 2 * 27 ^ r * 2 ^ #S := by
+  · have hsmall : #AS * 32 ^ r ≤ 2 * 27 ^ r * 2 ^ #S := by
       refine card_filter_subset_mul_pow_le A S (hbad.trans (card_le_card fun i hi => ?_))
       obtain ⟨hiS, hlt⟩ := mem_filter.mp hi
-      have hcontain : #{x ∈ A | i ∈ x ∧ x ⊆ S} = #{x ∈ AS | i ∈ x} := by
-        rw [hAS, filter_filter]; exact congrArg card (filter_congr fun _ _ => and_comm)
-      rw [hcontain, havoid] at hlt; have := hsplit i
-      exact mem_filter.mpr ⟨hiS, by rw [← hAS]; omega⟩
-    have hNr : (N : ℝ) ≤ 2 * (27 / 32) ^ r * 2 ^ #S := by
+      have h1 : #{x ∈ A | i ∈ x ∧ x ⊆ S} = #{x ∈ AS | i ∈ x} := by
+        simp only [hAS, filter_filter, and_comm]
+      have h2 : #{x ∈ A | x ⊆ S ∧ i ∉ x} = #{x ∈ AS | i ∉ x} := by rw [hAS, filter_filter]
+      have h3 := card_filter_add_card_filter_not (s := AS) (i ∈ ·)
+      exact mem_filter.mpr ⟨hiS, by simp only [← hAS]; omega⟩
+    have hNr : (#AS : ℝ) ≤ 2 * (27 / 32) ^ r * 2 ^ #S := by
       rw [div_pow, mul_div_assoc', div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
       exact_mod_cast hsmall
-    have h1 : (∑ i ∈ bad, (#{x ∈ A | x ⊆ S ∧ i ∉ x} : ℝ)) ≤ #S * N :=
-      mod_cast (sum_avoid_le_card_mul A S bad).trans
+    have h1 := (Nat.cast_le (α := ℝ)).mpr <|
+      (sum_avoid_le_card_mul A S bad).trans
         (Nat.mul_le_mul_right _ (card_le_card (filter_subset _ S)))
-    have h3 : 4 * ((#S : ℝ) * N) ≤ 2 ^ #S * (8 * #S * (27 / 32) ^ r) :=
-      (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hNr (Nat.cast_nonneg _))
-        (by norm_num)).trans_eq (by ring)
-    have hnn : (0 : ℝ) ≤ 2 ^ #S * ((j + 1) * 2 ^ j * (3 / 4) ^ #S) := by positivity
-    rw [mul_add]; linarith
-  · -- Few bad points: most members of the family avoid many points.
-    have hmainR : 4 * ∑ i ∈ bad, (#{x ∈ A | x ⊆ S ∧ i ∉ x} : ℝ) ≤
-        ∑ i ∈ S, (#{x ∈ A | x ⊆ S ∧ i ∉ x} : ℝ) +
-          (j + 1) * #{x ∈ S.powerset | #(S \ x) ≤ j} :=
-      mod_cast four_mul_sum_bad_le_sum_add A S (bad := bad) (by omega)
-    have hQ : ((j + 1 : ℝ) * #{x ∈ S.powerset | #(S \ x) ≤ j}) ≤
-        2 ^ #S * ((j + 1) * 2 ^ j * (3 / 4) ^ #S) :=
-      (mul_le_mul_of_nonneg_left (card_filter_card_sdiff_le_real S j) (by positivity)).trans_eq
-        (by ring)
-    have hnn : (0 : ℝ) ≤ 2 ^ #S * (8 * #S * (27 / 32) ^ r) := by positivity
-    rw [mul_add]; linarith
+    push_cast at h1
+    nlinarith [Nat.cast_nonneg (α := ℝ) #S,
+      show (0 : ℝ) ≤ 2 ^ #S * ((j + 1) * 2 ^ j * (3 / 4) ^ #S) by positivity]
+  · have hmainR := (Nat.cast_le (α := ℝ)).mpr
+      (four_mul_sum_bad_le_sum_add A S (j := j) (bad := bad) (by omega))
+    push_cast at hmainR
+    nlinarith [card_filter_card_sdiff_le_real S j, Nat.cast_nonneg (α := ℝ) j,
+      show (0 : ℝ) ≤ 2 ^ #S * (8 * #S * (27 / 32) ^ r) by positivity]
 
 end Cslib

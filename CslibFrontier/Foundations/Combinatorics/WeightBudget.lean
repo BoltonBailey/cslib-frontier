@@ -11,17 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fintype.Pi
 import Mathlib.NumberTheory.ZetaValues
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Counting tuples of bounded weight
@@ -74,42 +66,25 @@ open Finset Real
 theorem sum_neg_log_one_sub_exp_le {θ : ℝ} (hθ : 0 < θ) (s : Finset ℕ) (hs : 0 ∉ s) :
     ∑ j ∈ s, -log (1 - exp (-(θ * j))) ≤ π ^ 2 / (6 * θ) := by
   have hterm : ∀ j ∈ s, HasSum (fun h : ℕ => exp (-(θ * j)) ^ (h + 1) / (h + 1))
-      (-log (1 - exp (-(θ * j)))) := by
-    intro j hj
-    have hj0 : (0 : ℝ) < j := Nat.cast_pos.2 (Nat.pos_of_ne_zero fun h => hs (h ▸ hj))
-    apply Real.hasSum_pow_div_log_of_abs_lt_one
-    rw [abs_of_pos (exp_pos _), exp_lt_one_iff]
-    exact neg_lt_zero.2 (mul_pos hθ hj0)
-  have hzeta : HasSum (fun h : ℕ => 1 / θ * (1 / ((h : ℝ) + 1) ^ 2)) (1 / θ * (π ^ 2 / 6)) := by
-    have h := (hasSum_nat_add_iff' 1).mpr hasSum_zeta_two
-    simp only [range_one, sum_singleton, Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero,
-      not_false_eq_true, zero_pow, div_zero, sub_zero, Nat.cast_add, Nat.cast_one] at h
-    exact h.mul_left _
-  have hle := hasSum_le (fun h => ?_) (hasSum_sum hterm) hzeta
-  · calc _ ≤ 1 / θ * (π ^ 2 / 6) := hle
-      _ = π ^ 2 / (6 * θ) := by field_simp
-  -- For fixed `h`, the terms form a geometric series in `q = e^{-θ (h + 1)}`.
-  set y : ℝ := θ * (h + 1) with hy
-  have hy0 : 0 < y := by positivity
-  set q : ℝ := exp (-y) with hq
-  have hq0 : 0 ≤ q := (exp_pos _).le
-  have hq1 : q < 1 := exp_lt_one_iff.2 (neg_lt_zero.2 hy0)
-  have hpow (j : ℕ) : exp (-(θ * j)) ^ (h + 1) = q ^ j := by real_log [q, y]
-  have hgeo : ∑ j ∈ s, q ^ j ≤ (1 - q)⁻¹ - 1 := by
-    have := sum_le_hasSum (insert 0 s) (fun j _ => pow_nonneg hq0 j)
-      (hasSum_geometric_of_lt_one hq0 hq1)
-    rw [sum_insert hs, pow_zero] at this
-    linarith
-  have hkey : q * (1 + y) ≤ 1 := by real_log [q, add_one_le_exp y]
-  have hq' : (1 - q)⁻¹ - 1 ≤ 1 / y := by
-    have h1q : 0 < 1 - q := by linarith
-    rw [show (1 - q)⁻¹ - 1 = q / (1 - q) by field_simp; ring, div_le_div_iff₀ h1q hy0]
-    linarith
-  have hh : (0 : ℝ) < h + 1 := by positivity
-  calc ∑ j ∈ s, exp (-(θ * j)) ^ (h + 1) / (h + 1) = (∑ j ∈ s, q ^ j) / (h + 1) := by
-        simp only [hpow, sum_div]
-    _ ≤ (1 / y) / (h + 1) := div_le_div_of_nonneg_right (hgeo.trans hq') hh.le
-    _ = 1 / θ * (1 / ((h : ℝ) + 1) ^ 2) := by rw [hy]; field_simp
+      (-log (1 - exp (-(θ * j)))) := fun j hj => Real.hasSum_pow_div_log_of_abs_lt_one <|
+    (abs_of_pos (exp_pos _)).trans_lt <| exp_lt_one_iff.2 <| neg_lt_zero.2 <|
+      mul_pos hθ (Nat.cast_pos.2 (Nat.pos_of_ne_zero fun h => hs (h ▸ hj)))
+  have hzeta : HasSum (fun h : ℕ => 1 / θ * (1 / ((h : ℝ) + 1) ^ 2)) (π ^ 2 / (6 * θ)) := by
+    rw [show π ^ 2 / (6 * θ) = 1 / θ * (π ^ 2 / 6) by ring]
+    simpa using ((hasSum_nat_add_iff' 1).mpr hasSum_zeta_two).mul_left (1 / θ)
+  refine hasSum_le (fun h => ?_) (hasSum_sum hterm) hzeta
+  set y : ℝ := θ * (h + 1)
+  have hq1 : exp (-y) < 1 := exp_lt_one_iff.2 (neg_lt_zero.2 (by positivity))
+  have hgeo := sum_le_hasSum (insert 0 s) (fun _ _ => by positivity)
+    (hasSum_geometric_of_lt_one (exp_pos _).le hq1)
+  rw [sum_insert hs, pow_zero] at hgeo
+  have hq' : (1 - exp (-y))⁻¹ - 1 ≤ 1 / y := by
+    have h1q : 0 < 1 - exp (-y) := sub_pos.2 hq1
+    rw [inv_eq_one_div, div_sub_one h1q.ne', div_le_div_iff₀ h1q (by positivity)]
+    linarith [show exp (-y) * (1 + y) ≤ 1 by real_log [add_one_le_exp y]]
+  rw [← sum_div, sum_congr (s₁ := s) rfl fun j _ =>
+    show exp (-(θ * (j : ℝ))) ^ (h + 1) = exp (-y) ^ j by real_log [y]]
+  exact (div_le_div_of_nonneg_right (by linarith) (by positivity)).trans_eq (by real_log [y])
 
 /-- **Counting tuples of bounded weight by the generating function.** Let every coordinate have a
 positive weight, with at most `m` coordinates of each weight. Then for every `θ > 0` there are at
@@ -119,58 +94,37 @@ theorem card_le_exp_of_sum_mul_lt {ι : Type*} [Fintype ι] {w : ι → ℕ} (hw
     (hS : ∀ β ∈ S, ∑ i, w i * β i < p) {θ : ℝ} (hθ : 0 < θ) :
     (#S : ℝ) ≤ exp (θ * p + m * (π ^ 2 / (6 * θ))) := by
   classical
-  set x : ℝ := exp (-θ) with hx
-  have hx0 : 0 < x := exp_pos _
+  set x : ℝ := exp (-θ)
   have hx1 : x < 1 := exp_lt_one_iff.2 (neg_lt_zero.2 hθ)
-  -- Every tuple contributes at least `x ^ p` to the generating sum.
   have h1 : (#S : ℝ) * x ^ p ≤ ∑ β ∈ S, x ^ (∑ i, w i * β i) := by
-    calc (#S : ℝ) * x ^ p = ∑ _β ∈ S, x ^ p := by rw [sum_const, nsmul_eq_mul]
-      _ ≤ _ := sum_le_sum fun β hβ => pow_le_pow_of_le_one hx0.le hx1.le (hS β hβ).le
-  -- The tuples lie in a box, over which the generating sum factors.
-  have hsub : S ⊆ Fintype.piFinset fun _ => range p := fun β hβ =>
-    Fintype.mem_piFinset.2 fun i => mem_range.2 <| (Nat.le_mul_of_pos_left _ (hw i)).trans_lt <|
-      (single_le_sum (fun i _ => Nat.zero_le (w i * β i)) (mem_univ i)).trans_lt (hS β hβ)
+    simpa [nsmul_eq_mul] using sum_le_sum fun β hβ =>
+      pow_le_pow_of_le_one (exp_pos _).le hx1.le (hS β hβ).le
   have h2 : ∑ β ∈ S, x ^ (∑ i, w i * β i) ≤ ∏ i, ∑ b ∈ range p, (x ^ w i) ^ b := by
     rw [prod_univ_sum]
-    calc ∑ β ∈ S, x ^ (∑ i, w i * β i) = ∑ β ∈ S, ∏ i, (x ^ w i) ^ β i := by
-          refine sum_congr rfl fun β _ => ?_
-          rw [← prod_pow_eq_pow_sum]
-          exact prod_congr rfl fun i _ => pow_mul x (w i) (β i)
-      _ ≤ ∑ β ∈ Fintype.piFinset fun _ => range p, ∏ i, (x ^ w i) ^ β i :=
-          sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => prod_nonneg fun _ _ => by positivity
-  -- Each factor is a truncated geometric series.
+    exact (sum_congr rfl fun _ _ => by simp only [← pow_mul, prod_pow_eq_pow_sum]).le.trans <|
+      sum_le_sum_of_subset_of_nonneg (fun β hβ => Fintype.mem_piFinset.2 fun i => mem_range.2 <|
+        (Nat.le_mul_of_pos_left _ (hw i)).trans_lt <|
+          (single_le_sum (fun i _ => Nat.zero_le (w i * β i)) (mem_univ i)).trans_lt (hS β hβ))
+        fun _ _ _ => by positivity
   have h3 : ∏ i, ∑ b ∈ range p, (x ^ w i) ^ b ≤ exp (∑ i, -log (1 - x ^ w i)) := by
     rw [exp_sum]
-    refine prod_le_prod₀ (fun i _ => sum_nonneg fun _ _ => by positivity) fun i _ => ?_
-    have hy0 : 0 ≤ x ^ w i := by positivity
-    have hy1 : x ^ w i < 1 := pow_lt_one₀ hx0.le hx1 (hw i).ne'
-    rw [exp_neg, exp_log (by linarith)]
-    exact sum_le_hasSum _ (fun _ _ => by positivity) (hasSum_geometric_of_lt_one hy0 hy1)
-  -- Group the coordinates by weight.
+    refine prod_le_prod₀ (fun _ _ => by positivity) fun i _ => ?_
+    have hy1 : x ^ w i < 1 := pow_lt_one₀ (exp_pos _).le hx1 (hw i).ne'
+    rw [exp_neg, exp_log (sub_pos.2 hy1)]
+    exact sum_le_hasSum _ (fun _ _ => by positivity)
+      (hasSum_geometric_of_lt_one (by positivity) hy1)
   have h4 : ∑ i, -log (1 - x ^ w i) ≤ m * (π ^ 2 / (6 * θ)) := by
-    have hxj (j : ℕ) : x ^ j = exp (-(θ * j)) := by real_log [x]
-    have hnn (j : ℕ) : 0 ≤ -log (1 - x ^ j) := neg_nonneg.2 (log_nonpos
-      (sub_nonneg.2 (pow_le_one₀ hx0.le hx1.le)) (sub_le_self _ (by positivity)))
-    have h0 : 0 ∉ univ.image w := by simpa using fun i => (hw i).ne'
+    have hnn (j : ℕ) : 0 ≤ -log (1 - x ^ j) := neg_nonneg.2 <| log_nonpos
+      (sub_nonneg.2 (pow_le_one₀ (exp_pos _).le hx1.le)) (sub_le_self _ (by positivity))
     rw [sum_comp (fun j => -log (1 - x ^ j)) w]
-    calc ∑ j ∈ univ.image w, #{i ∈ univ | w i = j} • -log (1 - x ^ j)
-        ≤ ∑ j ∈ univ.image w, m • -log (1 - x ^ j) :=
-          sum_le_sum fun j _ => nsmul_le_nsmul_left (hnn j) (hm j)
-      _ = m * ∑ j ∈ univ.image w, -log (1 - exp (-(θ * j))) := by
-          rw [← smul_sum, nsmul_eq_mul]
-          simp only [hxj]
-      _ ≤ m * (π ^ 2 / (6 * θ)) :=
-          mul_le_mul_of_nonneg_left (sum_neg_log_one_sub_exp_le hθ _ h0) (Nat.cast_nonneg m)
-  have hxp : x ^ p * exp (θ * p) = 1 := by real_log [x]
-  calc (#S : ℝ) = #S * x ^ p * exp (θ * p) := by rw [mul_assoc, hxp, mul_one]
-    _ ≤ exp (m * (π ^ 2 / (6 * θ))) * exp (θ * p) :=
-        mul_le_mul_of_nonneg_right ((h1.trans h2).trans (h3.trans (exp_le_exp.2 h4)))
-          (exp_pos _).le
-    _ = exp (θ * p + m * (π ^ 2 / (6 * θ))) := by rw [← exp_add, add_comm]
-
-/-- `1 + π² / 6 ≤ 4 log 2`, so `exp ((1 + π² / 6) y) ≤ 16 ^ y`. -/
-private theorem one_add_pi_sq_div_six_le : 1 + π ^ 2 / 6 ≤ 4 * log 2 := by
-  nlinarith [pi_lt_d2, pi_pos, log_two_gt_d9]
+    refine (sum_le_sum fun j _ => nsmul_le_nsmul_left (hnn j) (hm j)).trans ?_
+    rw [← smul_sum, nsmul_eq_mul]
+    simp_rw [show ∀ j : ℕ, x ^ j = exp (-(θ * j)) from fun j => by real_log [x]]
+    exact mul_le_mul_of_nonneg_left
+      (sum_neg_log_one_sub_exp_le hθ _ (by simpa using fun i => (hw i).ne')) (Nat.cast_nonneg m)
+  exact ((le_div_iff₀ (by positivity)).2
+    (((h1.trans h2).trans h3).trans (exp_le_exp.2 h4))).trans_eq
+    (by real_log [x])
 
 /-- **Counting tuples of bounded weight, natural-number form.** Let every coordinate have a
 positive weight, with at most `m` coordinates of each weight. Then there are at most
@@ -181,27 +135,22 @@ theorem card_le_two_pow_of_sum_mul_lt {ι : Type*} [Fintype ι] {w : ι → ℕ}
     (hS : ∀ β ∈ S, ∑ i, w i * β i < p) : #S ≤ 2 ^ (4 * Nat.sqrt (m * p) + 4) := by
   classical
   rcases Nat.eq_zero_or_pos p with rfl | hp
-  · have : S = ∅ := eq_empty_of_forall_notMem fun β hβ => Nat.not_lt_zero _ (hS β hβ)
-    simp [this]
+  · simp [eq_empty_of_forall_notMem fun β hβ => Nat.not_lt_zero _ (hS β hβ)]
   rcases Nat.eq_zero_or_pos m with rfl | hm0
   · have : IsEmpty ι := ⟨fun i => (card_pos.2 ⟨i, by simp⟩).ne' (Nat.le_zero.1 (hm (w i)))⟩
     exact (card_le_one_of_subsingleton S).trans Nat.one_le_two_pow
-  set n := Nat.sqrt (m * p)
-  set a : ℝ := √(m : ℝ) with ha
-  set b : ℝ := √(p : ℝ) with hb
-  have ha0 : 0 < a := Real.sqrt_pos.2 (Nat.cast_pos.2 hm0)
-  have hb0 : 0 < b := Real.sqrt_pos.2 (Nat.cast_pos.2 hp)
-  have ha2 : (m : ℝ) = a ^ 2 := (Real.sq_sqrt (Nat.cast_nonneg m)).symm
-  have hb2 : (p : ℝ) = b ^ 2 := (Real.sq_sqrt (Nat.cast_nonneg p)).symm
-  have hexp : a / b * p + m * (π ^ 2 / (6 * (a / b))) = a * b * (1 + π ^ 2 / 6) := by
-    rw [ha2, hb2]
-    field_simp
-  have hab : a * b ≤ n + 1 := by
-    rw [ha, hb, ← Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_le_left (by positivity)]
+  have hab : √(m : ℝ) * √(p : ℝ) ≤ (Nat.sqrt (m * p) : ℝ) + 1 := by
+    rw [← Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_le_left (by positivity)]
     exact_mod_cast (Nat.lt_succ_sqrt' (m * p)).le
-  have hreal : (#S : ℝ) ≤ 2 ^ (4 * n + 4) := by
-    have hpi := one_add_pi_sq_div_six_le
-    exact (card_le_exp_of_sum_mul_lt hw hm hS (div_pos ha0 hb0)).trans (by real_log)
-  exact_mod_cast hreal
+  have hexp : √(m : ℝ) / √(p : ℝ) * p + m * (π ^ 2 / (6 * (√(m : ℝ) / √(p : ℝ)))) =
+      √(m : ℝ) * √(p : ℝ) * (1 + π ^ 2 / 6) := by
+    rw [show √(m : ℝ) / √(p : ℝ) * p = √(m : ℝ) * √(p : ℝ) by real_log,
+      show m * (π ^ 2 / (6 * (√(m : ℝ) / √(p : ℝ)))) =
+        √(m : ℝ) * √(p : ℝ) * (π ^ 2 / 6) by real_log]
+    ring
+  have hpi : 1 + π ^ 2 / 6 ≤ 4 * log 2 := by nlinarith [pi_lt_d2, pi_pos, log_two_gt_d9]
+  exact_mod_cast ((card_le_exp_of_sum_mul_lt hw hm hS
+    (by positivity : 0 < √(m : ℝ) / √(p : ℝ))).trans
+    (by real_log) : (#S : ℝ) ≤ (2 : ℝ) ^ (4 * Nat.sqrt (m * p) + 4))
 
 end Cslib

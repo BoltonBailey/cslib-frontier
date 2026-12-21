@@ -12,9 +12,6 @@ public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Predicting one of several masked channels from a decoder
@@ -72,38 +69,30 @@ private abbrev Sample (Z : Fin T → Type*) := Bool × (∀ t, Z t) × (Fin T �
 private def hybrid (E : ∀ t, Z t → Bool) (i : ℕ) (ω : Sample Z) : ∀ t, Z t × Bool :=
   fun t => (ω.2.1 t, if (t : ℕ) < i then E t (ω.2.1 t) + ω.1 else ω.2.2 t)
 
-private theorem update_hybrid_self (E : ∀ t, Z t → Bool) (i : Fin T) (b : Bool) (z : ∀ t, Z t)
-    (u : Fin T → Bool) : update (hybrid E i (b, z, u)) i (z i, u i) = hybrid E i (b, z, u) :=
+private theorem update_hybrid_self (E : ∀ t, Z t → Bool) (i : Fin T) (ω : Sample Z) :
+    update (hybrid E i ω) i (ω.2.1 i, ω.2.2 i) = hybrid E i ω :=
   update_eq_self_iff.2 (by simp [hybrid])
 
-private theorem hybrid_update_u (E : ∀ t, Z t → Bool) (i : Fin T) (b : Bool) (z : ∀ t, Z t)
-    (u : Fin T → Bool) (y : Bool) :
-    hybrid E i (b, z, update u i y) = update (hybrid E i (b, z, u)) i (z i, y) := by
-  funext t
-  rcases eq_or_ne t i with rfl | h <;> simp [hybrid, *]
+private theorem hybrid_update_u (E : ∀ t, Z t → Bool) (i : Fin T) (ω : Sample Z) (y : Bool) :
+    hybrid E i (ω.1, ω.2.1, update ω.2.2 i y) = update (hybrid E i ω) i (ω.2.1 i, y) :=
+  funext fun t => by rcases eq_or_ne t i with rfl | h <;> simp [hybrid, *]
 
-private theorem hybrid_update_z (E : ∀ t, Z t → Bool) (i : Fin T) (b : Bool) (z : ∀ t, Z t)
-    (u : Fin T → Bool) (x : Z i) :
-    hybrid E i (b, update z i x, u) = update (hybrid E i (b, z, u)) i (x, u i) := by
-  funext t
-  rcases eq_or_ne t i with rfl | h <;> simp [hybrid, *]
+private theorem hybrid_update_z (E : ∀ t, Z t → Bool) (i : Fin T) (ω : Sample Z) (x : Z i) :
+    hybrid E i (ω.1, update ω.2.1 i x, ω.2.2) = update (hybrid E i ω) i (x, ω.2.2 i) :=
+  funext fun t => by rcases eq_or_ne t i with rfl | h <;> simp [hybrid, *]
 
-private theorem hybrid_succ (E : ∀ t, Z t → Bool) (i : Fin T) (b : Bool) (z : ∀ t, Z t)
-    (u : Fin T → Bool) :
-    hybrid E ((i : ℕ) + 1) (b, z, u) = update (hybrid E i (b, z, u)) i (z i, E i (z i) + b) := by
-  funext t
-  rcases eq_or_ne t i with rfl | h
-  · simp [hybrid]
-  · simp [hybrid, h, Fin.val_ne_of_ne h, Nat.lt_succ_iff_lt_or_eq]
+private theorem hybrid_succ (E : ∀ t, Z t → Bool) (i : Fin T) (ω : Sample Z) :
+    hybrid E ((i : ℕ) + 1) ω = update (hybrid E i ω) i (ω.2.1 i, E i (ω.2.1 i) + ω.1) :=
+  funext fun t => by rcases eq_or_ne t i with rfl | h <;>
+    simp [hybrid, *, Nat.lt_succ_iff_lt_or_eq, ← Fin.ext_iff]
 
 /-- The two samples that differ in the trial bit `u` contribute the same to both sides. Here
 `g y` is the decoder's output with `y` at the predicted position, `e` is the channel's value and
 `b` is the secret. -/
-private theorem pair_identity (g : Bool → Bool) (u v e b : Bool) (hv : v = !u) :
-    ((if u + g u = e then 1 else 0) + (if v + g v = e then 1 else 0) +
-      (if g u = b then 1 else 0) + (if g v = b then 1 else 0) : ℕ) =
+private theorem pair_identity (g : Bool → Bool) (u e b : Bool) :
+    ((if u + g u = e then 1 else 0) + (if (!u) + g (!u) = e then 1 else 0) +
+      (if g u = b then 1 else 0) + (if g (!u) = b then 1 else 0) : ℕ) =
       1 + 2 * (if g (e + b) = b then 1 else 0) := by
-  subst hv
   cases u <;> cases e <;> cases b <;> cases h0 : g false <;> cases h1 : g true <;>
     simp [Bool.add_eq_xor, h0, h1]
 
@@ -123,52 +112,35 @@ private theorem guesses_step (E : ∀ t, Z t → Bool) (D : (∀ t, Z t × Bool)
     2 * guesses E D i + 2 * hits E D i =
       Fintype.card (Sample Z) + 2 * hits E D ((i : ℕ) + 1) := by
   let τ : Sample Z → Sample Z := fun ω => (ω.1, ω.2.1, update ω.2.2 i (!ω.2.2 i))
-  have hτ : Involutive τ := fun ⟨b, z, u⟩ => by simp [τ]
-  let G : Sample Z → ℕ := fun ω => if ω.2.2 i + D (hybrid E i ω) = E i (ω.2.1 i) then 1 else 0
-  let H : ℕ → Sample Z → ℕ := fun j ω => if D (hybrid E j ω) = ω.1 then 1 else 0
-  have hG : ∑ ω, G (τ ω) = ∑ ω, G ω := Equiv.sum_comp (Involutive.toPerm τ hτ) G
-  have hH : ∑ ω, H i (τ ω) = ∑ ω, H i ω := Equiv.sum_comp (Involutive.toPerm τ hτ) (H i)
-  have key (b : Bool) (z : ∀ t, Z t) (u : Fin T → Bool) :
-      G (b, z, u) + G (τ (b, z, u)) + H i (b, z, u) + H i (τ (b, z, u)) =
-        1 + 2 * H ((i : ℕ) + 1) (b, z, u) := by
-    simp only [G, H, τ, hybrid_update_u, update_self, hybrid_succ]
-    simpa only [update_hybrid_self] using pair_identity
-      (fun y => D (update (hybrid E i (b, z, u)) i (z i, y))) (u i) (!u i) (E i (z i)) b rfl
-  have htot : ∑ ω, (G ω + G (τ ω) + H i ω + H i (τ ω)) =
-      ∑ ω, (1 + 2 * H ((i : ℕ) + 1) ω) :=
-    sum_congr rfl fun ⟨b, z, u⟩ _ => key b z u
-  simp only [sum_add_distrib, hG, hH, ← mul_sum, sum_const, card_univ, smul_eq_mul,
-    mul_one] at htot
-  dsimp only [G, H] at htot
+  have h2 (f : Sample Z → ℕ) : 2 * ∑ ω, f ω = ∑ ω, (f ω + f (τ ω)) :=
+    (two_mul _).trans <| (congrArg _ (Equiv.sum_comp
+      (Involutive.toPerm τ fun ⟨_, _, _⟩ => by simp [τ]) f).symm).trans sum_add_distrib.symm
   simp only [guesses, hits, card_filter]
-  omega
+  rw [h2, h2, ← sum_add_distrib, mul_sum,
+    show Fintype.card (Sample Z) = ∑ _ : Sample Z, 1 by simp, ← sum_add_distrib]
+  refine sum_congr rfl fun ω _ => ?_
+  simp only [τ, hybrid_update_u, update_self, hybrid_succ, ← add_assoc]
+  simpa only [update_hybrid_self] using pair_identity
+    (fun y => D (update (hybrid E i ω) i (ω.2.1 i, y))) (ω.2.2 i) (E i (ω.2.1 i)) ω.1
 
 /-- In hybrid `0` the decoder's input does not depend on the secret, so it returns the secret on
 exactly half of the samples. -/
 private theorem two_mul_hits_zero (E : ∀ t, Z t → Bool) (D : (∀ t, Z t × Bool) → Bool) :
     2 * hits E D 0 = Fintype.card (Sample Z) := by
-  let σ : Sample Z → Sample Z := fun ω => (!ω.1, ω.2)
-  have hσ : Involutive σ := fun ⟨b, z, u⟩ => by simp [σ]
-  let F : Sample Z → ℕ := fun ω => if D (hybrid E 0 ω) = ω.1 then 1 else 0
-  have hsum : ∑ ω, F (σ ω) = ∑ ω, F ω := Equiv.sum_comp (Involutive.toPerm σ hσ) F
-  have hpair (b : Bool) (z : ∀ t, Z t) (u : Fin T → Bool) : F (b, z, u) + F (σ (b, z, u)) = 1 := by
-    have h0 : hybrid E 0 (!b, z, u) = hybrid E 0 (b, z, u) := funext fun _ => by simp [hybrid]
-    dsimp only [F, σ]
-    rw [h0]
-    generalize D (hybrid E 0 (b, z, u)) = d
-    cases d <;> cases b <;> simp
-  have hF : hits E D 0 = ∑ ω, F ω := card_filter _ _
-  calc 2 * hits E D 0 = ∑ ω, (F ω + F (σ ω)) := by rw [sum_add_distrib, hsum, hF, two_mul]
-    _ = ∑ _ω : Sample Z, 1 := sum_congr rfl fun ⟨b, z, u⟩ _ => hpair b z u
-    _ = Fintype.card (Sample Z) := by simp
+  have h1 (x) (y) : (if D (hybrid E 0 (true, x, y)) = true then 1 else 0) +
+      (if D (hybrid E 0 (false, x, y)) = false then 1 else 0) = 1 := by
+    rw [show hybrid E 0 (true, x, y) = hybrid E 0 (false, x, y) from
+      funext fun _ => by simp [hybrid]]
+    cases D (hybrid E 0 (false, x, y)) <;> rfl
+  simp only [hits, card_filter, Fintype.sum_prod_type_right, Fintype.sum_bool, h1, sum_const,
+    card_univ, smul_eq_mul, one_mul, Fintype.card_prod, Fintype.card_bool, mul_comm]
 
 /-- In hybrid `T` every channel is masked by the secret, so the decoder always returns it. -/
 private theorem hits_top (E : ∀ t, Z t → Bool) (D : (∀ t, Z t × Bool) → Bool)
     (hD : ∀ (z : ∀ t, Z t) b, D (fun t => (z t, E t (z t) + b)) = b) :
     hits E D T = Fintype.card (Sample Z) := by
-  rw [hits, filter_true_of_mem, card_univ]
-  rintro ⟨b, z, u⟩ -
-  exact (congrArg D (funext fun t => by simp [hybrid, t.isLt])).trans (hD z b)
+  rw [hits, filter_true_of_mem fun ω _ =>
+    (congrArg D (funext fun t => by simp [hybrid, t.isLt])).trans (hD ω.2.1 ω.1), card_univ]
 
 /-- **Predicting a masked channel.** Let `D` recover `b` from the pairs `(z t, E t (z t) + b)`,
 `t < T`, for every choice of the inputs `z` and the bit `b`. Then for some channel `t`, some pairs
@@ -182,58 +154,42 @@ theorem exists_card_add_decode_update_eq [∀ t, Nonempty (Z t)]
       Fintype.card (Z t) * (T + 1) ≤
         2 * T * #{z : Z t | y₀ + D (update base t (z, y₀)) = E t z} := by
   -- With no channels, `D` would return both bits on its one input.
-  have hT : 0 < T := by
-    refine Nat.pos_of_ne_zero fun hT0 => ?_
-    subst hT0
+  have hT : 0 < T := Nat.pos_of_ne_zero fun h => by
+    subst h
     exact Bool.false_ne_true <| (hD (fun t => t.elim0) false).symm.trans
       ((congrArg D (Subsingleton.elim _ _)).trans (hD (fun t => t.elim0) true))
   -- The hybrid gaps telescope.
   have hsumG : 2 * ∑ i, guesses E D i = (T + 1) * Fintype.card (Sample Z) := by
     have h1 := sum_congr rfl fun i (_ : i ∈ (univ : Finset (Fin T))) => guesses_step E D i
-    simp only [sum_add_distrib, ← mul_sum, sum_const, card_univ, Fintype.card_fin,
-      smul_eq_mul, Fin.sum_univ_eq_sum_range (hits E D),
+    simp only [sum_add_distrib, ← mul_sum, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
+      Fin.sum_univ_eq_sum_range (hits E D),
       Fin.sum_univ_eq_sum_range (fun i => hits E D (i + 1))] at h1
-    linarith [sum_range_succ (hits E D) T, sum_range_succ' (hits E D) T, two_mul_hits_zero E D,
-      hits_top E D hD]
+    grind [sum_range_succ (hits E D) T, sum_range_succ' (hits E D) T,
+      two_mul_hits_zero E D, hits_top E D hD]
   -- Some channel's predictor beats the average.
-  obtain ⟨i, -, hi⟩ := exists_le_of_sum_le (s := univ) (f := fun _ => (T + 1) *
-      Fintype.card (Sample Z)) (g := fun i => 2 * T * guesses E D i) ⟨⟨0, hT⟩, mem_univ _⟩ (by
-    rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, ← mul_sum, ← hsumG]
-    exact le_of_eq (by ring))
+  obtain ⟨i, -, hi⟩ := exists_le_of_sum_le (s := univ)
+    (f := fun _ => (T + 1) * Fintype.card (Sample Z))
+    (g := fun i => 2 * T * guesses E D i) ⟨⟨0, hT⟩, mem_univ _⟩ (by
+      rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, ← mul_sum, mul_right_comm 2,
+        hsumG, mul_comm])
   -- Fixing everything but the input of channel `i` keeps the advantage for some fixing.
   have hQ : ∑ ω : Sample Z,
       #{x : Z i | ω.2.2 i + D (update (hybrid E i ω) i (x, ω.2.2 i)) = E i x} =
-        Fintype.card (Z i) * guesses E D i := by
-    let φ : Sample Z × Z i → Sample Z × Z i :=
-      fun p => ((p.1.1, update p.1.2.1 i p.2, p.1.2.2), p.1.2.1 i)
-    have hφ : Involutive φ := fun ⟨⟨b, z, u⟩, x⟩ => by simp [φ]
+      Fintype.card (Z i) * guesses E D i := by
+    let φ : Sample Z × Z i → Sample Z × Z i := fun p =>
+      ((p.1.1, update p.1.2.1 i p.2, p.1.2.2), p.1.2.1 i)
     let F : Sample Z × Z i → ℕ := fun p =>
       if p.1.2.2 i + D (update (hybrid E i p.1) i (p.2, p.1.2.2 i)) = E i p.2 then 1 else 0
-    have hpt (b : Bool) (z : ∀ t, Z t) (u : Fin T → Bool) (x : Z i) :
-        F (φ ((b, z, u), x)) = if u i + D (hybrid E i (b, z, u)) = E i (z i) then 1 else 0 := by
-      dsimp only [F, φ]
-      rw [hybrid_update_z, update_idem, update_hybrid_self]
-    calc ∑ ω : Sample Z,
-          #{x : Z i | ω.2.2 i + D (update (hybrid E i ω) i (x, ω.2.2 i)) = E i x}
-        = ∑ ω : Sample Z, ∑ x : Z i, F (ω, x) := by simp only [card_filter, F]
-      _ = ∑ p, F p := (Fintype.sum_prod_type F).symm
-      _ = ∑ p, F (φ p) := (Equiv.sum_comp (Involutive.toPerm φ hφ) F).symm
-      _ = ∑ ω : Sample Z, ∑ _x : Z i,
-          if ω.2.2 i + D (hybrid E i ω) = E i (ω.2.1 i) then 1 else 0 := by
-        rw [Fintype.sum_prod_type]
-        exact sum_congr rfl fun ⟨b, z, u⟩ _ => sum_congr rfl fun x _ => hpt b z u x
-      _ = Fintype.card (Z i) * guesses E D i := by
-        simp only [sum_const, card_univ, smul_eq_mul, guesses, card_filter, mul_sum]
-  obtain ⟨ω, -, hω⟩ := exists_le_of_sum_le (s := univ)
-    (f := fun _ => Fintype.card (Z i) * (T + 1))
-    (g := fun ω => 2 * T *
-      #{x : Z i | ω.2.2 i + D (update (hybrid E i ω) i (x, ω.2.2 i)) = E i x})
+    have h1 : ∑ ω, ∑ x, F (ω, x) = ∑ ω, ∑ x, F (φ (ω, x)) := (Fintype.sum_prod_type F).symm.trans <|
+      (Equiv.sum_comp (Involutive.toPerm φ fun ⟨⟨_, _, _⟩, _⟩ => by simp [φ]) F).symm.trans
+        (Fintype.sum_prod_type _)
+    simpa only [F, φ, hybrid_update_z, update_idem, update_hybrid_self,
+      sum_const, card_univ, smul_eq_mul, ← card_filter, ← mul_sum, guesses] using h1
+  obtain ⟨ω, -, hω⟩ := exists_le_of_sum_le (s := univ) (f := fun _ => Fintype.card (Z i) * (T + 1))
+    (g := fun ω => 2 * T * #{x : Z i | ω.2.2 i + D (update (hybrid E i ω) i (x, ω.2.2 i)) = E i x})
     univ_nonempty (by
       rw [sum_const, card_univ, smul_eq_mul, ← mul_sum, hQ]
-      calc Fintype.card (Sample Z) * (Fintype.card (Z i) * (T + 1))
-          = Fintype.card (Z i) * ((T + 1) * Fintype.card (Sample Z)) := by ring
-        _ ≤ Fintype.card (Z i) * (2 * T * guesses E D i) := Nat.mul_le_mul_left _ hi
-        _ = 2 * T * (Fintype.card (Z i) * guesses E D i) := by ring)
+      grind [Nat.mul_le_mul_left (Fintype.card (Z i)) hi])
   exact ⟨i, hybrid E i ω, ω.2.2 i, hω⟩
 
 end Cslib

@@ -15,8 +15,6 @@ public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -186,37 +184,25 @@ def Trichromatic (t : GridTriangle) : Prop := Function.Injective (c ∘ t.corner
 instance (t : GridTriangle) : Decidable (Trichromatic c t) :=
   inferInstanceAs (Decidable (Function.Injective _))
 
-private theorem fin3_exit_unique (f : Fin 3 → Fin 3) (k l : Fin 3)
-    (hk : f k = 2 ∧ f (k + 1) = 1) (hl : f l = 2 ∧ f (l + 1) = 1) : k = l := by
-  revert f k l
-  decide
-
 theorem isExit_unique {t : GridTriangle} {k l : Fin 3} (hk : IsExit c t k) (hl : IsExit c t l) :
-    k = l :=
-  fin3_exit_unique (c ∘ t.corner) k l hk hl
-
-private theorem fin3_entry_unique (f : Fin 3 → Fin 3) (k l : Fin 3)
-    (hk : f k = 1 ∧ f (k + 1) = 2) (hl : f l = 1 ∧ f (l + 1) = 2) : k = l := by
-  revert f k l
-  decide
+    k = l := by
+  fin_cases k <;> fin_cases l <;> simp_all [IsExit]
 
 theorem isEntry_unique {t : GridTriangle} {k l : Fin 3} (hk : IsEntry c t k)
-    (hl : IsEntry c t l) : k = l :=
-  fin3_entry_unique (c ∘ t.corner) k l hk hl
+    (hl : IsEntry c t l) : k = l := by
+  fin_cases k <;> fin_cases l <;> simp_all [IsEntry]
 
 /-- An exit door of `t` is an entry door of the neighbouring triangle. -/
 theorem isEntry_across {W H : ℕ} {t : GridTriangle} {k : Fin 3} (ht : InGrid W H t)
     (hk : interior W H t k = true) (h : IsExit c t k) :
-    IsEntry c (across t k) (mate t k) := by
-  obtain ⟨-, -, -, h1, h2⟩ := gluing ht hk
-  exact ⟨h1 ▸ h.2, h2 ▸ h.1⟩
+    IsEntry c (across t k) (mate t k) :=
+  ⟨(gluing ht hk).2.2.2.1 ▸ h.2, (gluing ht hk).2.2.2.2 ▸ h.1⟩
 
 /-- An entry door of `t` is an exit door of the neighbouring triangle. -/
 theorem isExit_across {W H : ℕ} {t : GridTriangle} {k : Fin 3} (ht : InGrid W H t)
     (hk : interior W H t k = true) (h : IsEntry c t k) :
-    IsExit c (across t k) (mate t k) := by
-  obtain ⟨-, -, -, h1, h2⟩ := gluing ht hk
-  exact ⟨h1 ▸ h.2, h2 ▸ h.1⟩
+    IsExit c (across t k) (mate t k) :=
+  ⟨(gluing ht hk).2.2.2.1 ▸ h.2, (gluing ht hk).2.2.2.2 ▸ h.1⟩
 
 variable (W H : ℕ)
 
@@ -238,10 +224,7 @@ variable {c W H}
 
 theorem next_eq_across {t : GridTriangle} {k : Fin 3} (h : IsExit c t k)
     (hk : interior W H t k = true) : next c W H t = across t k := by
-  have hne (l : Fin 3) (hlk : l ≠ k) : ¬(IsExit c t l ∧ interior W H t l = true) :=
-    fun ⟨hl, _⟩ => hlk (isExit_unique c hl h)
-  fin_cases k <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] at h hk hne <;>
-    simp [next, h, hk, hne]
+  fin_cases k <;> grind [next, isExit_unique]
 
 theorem next_eq_self {t : GridTriangle} (h : ∀ k, IsExit c t k → interior W H t k = false) :
     next c W H t = t := by
@@ -251,10 +234,7 @@ theorem next_eq_self {t : GridTriangle} (h : ∀ k, IsExit c t k → interior W 
 
 theorem prev_eq_across {t : GridTriangle} {k : Fin 3} (h : IsEntry c t k)
     (hk : interior W H t k = true) : prev c W H t = across t k := by
-  have hne (l : Fin 3) (hlk : l ≠ k) : ¬(IsEntry c t l ∧ interior W H t l = true) :=
-    fun ⟨hl, _⟩ => hlk (isEntry_unique c hl h)
-  fin_cases k <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] at h hk hne <;>
-    simp [prev, h, hk, hne]
+  fin_cases k <;> grind [prev, isEntry_unique]
 
 theorem prev_eq_self {t : GridTriangle} (h : ∀ k, IsEntry c t k → interior W H t k = false) :
     prev c W H t = t := by
@@ -264,13 +244,13 @@ theorem prev_eq_self {t : GridTriangle} (h : ∀ k, IsEntry c t k → interior W
 
 theorem prev_next {t : GridTriangle} {k : Fin 3} (ht : InGrid W H t) (h : IsExit c t k)
     (hk : interior W H t k = true) : prev c W H (next c W H t) = t := by
-  obtain ⟨-, hk', hback, -, -⟩ := gluing ht hk
-  rw [next_eq_across h hk, prev_eq_across (isEntry_across c ht hk h) hk', hback]
+  rw [next_eq_across h hk, prev_eq_across (isEntry_across c ht hk h) (gluing ht hk).2.1,
+    (gluing ht hk).2.2.1]
 
 theorem next_prev {t : GridTriangle} {k : Fin 3} (ht : InGrid W H t) (h : IsEntry c t k)
     (hk : interior W H t k = true) : next c W H (prev c W H t) = t := by
-  obtain ⟨-, hk', hback, -, -⟩ := gluing ht hk
-  rw [prev_eq_across h hk, next_eq_across (isExit_across c ht hk h) hk', hback]
+  rw [prev_eq_across h hk, next_eq_across (isExit_across c ht hk h) (gluing ht hk).2.1,
+    (gluing ht hk).2.2.1]
 
 
 /-! ### Doors and the index theorem -/
@@ -332,8 +312,7 @@ private theorem fin3_injective_iff (f : Fin 3 → Fin 3) :
     Function.Injective f ↔
       ((∃ k, f k = 1 ∧ f (k + 1) = 2) ∧ ¬∃ k, f k = 2 ∧ f (k + 1) = 1) ∨
         ((∃ k, f k = 2 ∧ f (k + 1) = 1) ∧ ¬∃ k, f k = 1 ∧ f (k + 1) = 2) := by
-  revert f
-  decide
+  decide +revert
 
 /-- A triangle is trichromatic exactly when it is a sink or a source of the door graph. -/
 theorem trichromatic_iff_isSink_or_isSource {t : GridTriangle} :
@@ -342,27 +321,23 @@ theorem trichromatic_iff_isSink_or_isSource {t : GridTriangle} :
 
 theorem hasExit_iff {t : GridTriangle} :
     HasExit c t ↔ HasInteriorExit c W H t ∨ HasBoundaryExit c W H t :=
-  ⟨fun ⟨k, hk⟩ => (Bool.eq_false_or_eq_true (interior W H t k)).elim
-    (fun h => .inl ⟨k, hk, h⟩) fun h => .inr ⟨k, hk, h⟩,
-    fun h => h.elim (fun ⟨k, hk, _⟩ => ⟨k, hk⟩) fun ⟨k, hk, _⟩ => ⟨k, hk⟩⟩
+  ⟨fun ⟨k, hk⟩ => match hi : interior W H t k with
+      | true => .inl ⟨k, hk, hi⟩ | false => .inr ⟨k, hk, hi⟩,
+    fun | .inl ⟨k, hk, _⟩ | .inr ⟨k, hk, _⟩ => ⟨k, hk⟩⟩
 
 theorem hasEntry_iff {t : GridTriangle} :
     HasEntry c t ↔ HasInteriorEntry c W H t ∨ HasBoundaryEntry c W H t :=
-  ⟨fun ⟨k, hk⟩ => (Bool.eq_false_or_eq_true (interior W H t k)).elim
-    (fun h => .inl ⟨k, hk, h⟩) fun h => .inr ⟨k, hk, h⟩,
-    fun h => h.elim (fun ⟨k, hk, _⟩ => ⟨k, hk⟩) fun ⟨k, hk, _⟩ => ⟨k, hk⟩⟩
+  ⟨fun ⟨k, hk⟩ => match hi : interior W H t k with
+      | true => .inl ⟨k, hk, hi⟩ | false => .inr ⟨k, hk, hi⟩,
+    fun | .inl ⟨k, hk, _⟩ | .inr ⟨k, hk, _⟩ => ⟨k, hk⟩⟩
 
 theorem not_hasInteriorExit_and_hasBoundaryExit {t : GridTriangle} :
     ¬(HasInteriorExit c W H t ∧ HasBoundaryExit c W H t) := by
-  rintro ⟨⟨k, hk, hi⟩, ⟨l, hl, hb⟩⟩
-  cases isExit_unique c hk hl
-  exact Bool.noConfusion (hb.symm.trans hi)
+  grind [HasInteriorExit, HasBoundaryExit, isExit_unique]
 
 theorem not_hasInteriorEntry_and_hasBoundaryEntry {t : GridTriangle} :
     ¬(HasInteriorEntry c W H t ∧ HasBoundaryEntry c W H t) := by
-  rintro ⟨⟨k, hk, hi⟩, ⟨l, hl, hb⟩⟩
-  cases isEntry_unique c hk hl
-  exact Bool.noConfusion (hb.symm.trans hi)
+  grind [HasInteriorEntry, HasBoundaryEntry, isEntry_unique]
 
 /-- Interior exit doors and interior entry doors are matched by crossing the door. -/
 theorem card_hasInteriorExit_eq :
@@ -373,8 +348,7 @@ theorem card_hasInteriorExit_eq :
     obtain ⟨hg, k, hk, hi⟩ := ht
   · exact next_eq_across hk hi ▸
       ⟨(gluing hg hi).1, _, isEntry_across c hg hi hk, (gluing hg hi).2.1⟩
-  · exact prev_eq_across hk hi ▸
-      ⟨(gluing hg hi).1, _, isExit_across c hg hi hk, (gluing hg hi).2.1⟩
+  · exact prev_eq_across hk hi ▸ ⟨(gluing hg hi).1, _, isExit_across c hg hi hk, (gluing hg hi).2.1⟩
   · exact prev_next hg hk hi
   · exact next_prev hg hk hi
 
@@ -386,20 +360,15 @@ theorem card_isSink_add_card_hasBoundaryExit :
         ((triangles W H).filter (HasBoundaryExit c W H)).card =
       ((triangles W H).filter (IsSource c)).card +
         ((triangles W H).filter (HasBoundaryEntry c W H)).card := by
-  have hex := Finset.card_filter_eq_add (triangles W H)
-    (fun t _ => hasExit_iff (c := c) (W := W) (H := H) (t := t))
-    fun _ _ h1 h2 => not_hasInteriorExit_and_hasBoundaryExit ⟨h1, h2⟩
-  have hen := Finset.card_filter_eq_add (triangles W H)
-    (fun t _ => hasEntry_iff (c := c) (W := W) (H := H) (t := t))
-    fun _ _ h1 h2 => not_hasInteriorEntry_and_hasBoundaryEntry ⟨h1, h2⟩
-  have hsink := Finset.card_filter_eq_add (triangles W H)
-    (r := fun t => IsSink c t ∨ HasExit c t) (fun _ _ => Iff.rfl) fun _ _ h1 h2 => h1.2 h2
-  have hsrc := Finset.card_filter_eq_add (triangles W H)
-    (r := fun t => IsSource c t ∨ HasEntry c t) (fun _ _ => Iff.rfl) fun _ _ h1 h2 => h1.2 h2
-  have := card_hasInteriorExit_eq (c := c) (W := W) (H := H)
-  rw [Finset.filter_congr (q := fun t => IsSource c t ∨ HasEntry c t)
-    fun t _ => by simp only [IsSink, IsSource]; tauto] at hsink
-  omega
+  have h := Finset.sum_congr (s₁ := triangles W H) rfl fun t _ =>
+    show (if IsSink c t then 1 else 0) + (if HasInteriorExit c W H t then 1 else 0) +
+        (if HasBoundaryExit c W H t then 1 else 0) =
+      (if IsSource c t then 1 else 0) + (if HasInteriorEntry c W H t then 1 else 0) +
+        (if HasBoundaryEntry c W H t then 1 else 0) by
+      grind [IsSink, IsSource, hasExit_iff, hasEntry_iff,
+        not_hasInteriorExit_and_hasBoundaryExit, not_hasInteriorEntry_and_hasBoundaryEntry]
+  simp only [Finset.sum_add_distrib, ← Finset.card_filter] at h
+  grind [card_hasInteriorExit_eq (c := c) (W := W) (H := H)]
 
 /-! ### Sperner colourings of the square grid -/
 
@@ -419,27 +388,30 @@ def start : GridTriangle := ⟨false, 0, 0⟩
 
 variable {N : ℕ}
 
-private theorem boundary_corners {t : GridTriangle} {k : Fin 3} (ht : InGrid N N t)
-    (hk : interior N N t k = false) :
-    ((t.corner k).1 ≤ N ∧ (t.corner k).2 ≤ N ∧ ((t.corner k).1 = 0 ∨ (t.corner k).2 = 0 ∨
-        (t.corner k).1 = N ∨ (t.corner k).2 = N)) ∧
-      ((t.corner (k + 1)).1 ≤ N ∧ (t.corner (k + 1)).2 ≤ N ∧ ((t.corner (k + 1)).1 = 0 ∨
-        (t.corner (k + 1)).2 = 0 ∨ (t.corner (k + 1)).1 = N ∨ (t.corner (k + 1)).2 = N)) := by
-  obtain ⟨_ | _, x, y⟩ := t <;> obtain ⟨hx, hy⟩ := ht <;> fin_cases k <;>
-    simp_all [interior, corner] <;> omega
-
-private theorem boundary_door {t : GridTriangle} {k : Fin 3} (ht : InGrid N N t)
-    (hk : interior N N t k = false) :
-    (boundaryColor (t.corner k) = 2 ∧ boundaryColor (t.corner (k + 1)) = 1 → False) ∧
-      (boundaryColor (t.corner k) = 1 ∧ boundaryColor (t.corner (k + 1)) = 2 → t = start) := by
+private theorem IsSpernerColoring.boundary_door (hc : IsSpernerColoring N c)
+    {t : GridTriangle} {k : Fin 3} (ht : InGrid N N t) (hk : interior N N t k = false) :
+    ¬IsExit c t k ∧ (IsEntry c t k → t = start) := by
+  have h1 : c (t.corner k) = boundaryColor (t.corner k) ∧
+      c (t.corner (k + 1)) = boundaryColor (t.corner (k + 1)) := by
+    obtain ⟨_ | _, x, y⟩ := t <;> obtain ⟨hx, hy⟩ := ht <;> dsimp only at hx hy <;> revert hk
+    · match k with
+      | 0 => exact fun hk => Bool.noConfusion hk
+      | 1 | 2 =>
+        intro hk
+        simp only [interior, decide_eq_false_iff_not] at hk
+        exact ⟨hc _ _ (by omega) (by omega) (by omega), hc _ _ (by omega) (by omega) (by omega)⟩
+    · match k with
+      | 2 => exact fun hk => Bool.noConfusion hk
+      | 0 | 1 =>
+        intro hk
+        simp only [interior, decide_eq_false_iff_not] at hk
+        exact ⟨hc _ _ (by omega) (by omega) (by omega), hc _ _ (by omega) (by omega) (by omega)⟩
   obtain ⟨_ | _, x, y⟩ := t <;> fin_cases k <;>
-    simp_all [InGrid, interior, corner, boundaryColor, start]
+    simp_all [InGrid, interior, IsExit, IsEntry, corner, boundaryColor, start]
 
 theorem IsSpernerColoring.not_hasBoundaryExit (hc : IsSpernerColoring N c) {t : GridTriangle}
-    (ht : InGrid N N t) : ¬HasBoundaryExit c N N t := by
-  rintro ⟨k, ⟨h1, h2⟩, hk⟩
-  obtain ⟨⟨a1, b1, e1⟩, ⟨a2, b2, e2⟩⟩ := boundary_corners ht hk
-  exact (boundary_door ht hk).1 ⟨hc _ _ a1 b1 e1 ▸ h1, hc _ _ a2 b2 e2 ▸ h2⟩
+    (ht : InGrid N N t) : ¬HasBoundaryExit c N N t :=
+  fun ⟨_, h, hk⟩ => (hc.boundary_door ht hk).1 h
 
 theorem IsSpernerColoring.isEntry_start (hc : IsSpernerColoring N c) (hN : 0 < N) :
     IsEntry c start 2 :=
@@ -452,22 +424,18 @@ theorem inGrid_start_iff : InGrid N N start ↔ 0 < N := by
   simp [InGrid, start]
 
 theorem IsSpernerColoring.hasBoundaryEntry_iff (hc : IsSpernerColoring N c) {t : GridTriangle}
-    (ht : InGrid N N t) : HasBoundaryEntry c N N t ↔ t = start := by
-  refine ⟨fun ⟨k, ⟨h1, h2⟩, hk⟩ => ?_,
+    (ht : InGrid N N t) : HasBoundaryEntry c N N t ↔ t = start :=
+  ⟨fun ⟨_, h, hk⟩ => (hc.boundary_door ht hk).2 h,
     fun h => h.symm ▸ ⟨2, hc.isEntry_start (inGrid_start_iff.mp (h ▸ ht)), interior_start_two⟩⟩
-  obtain ⟨⟨a1, b1, e1⟩, ⟨a2, b2, e2⟩⟩ := boundary_corners ht hk
-  exact (boundary_door ht hk).2 ⟨hc _ _ a1 b1 e1 ▸ h1, hc _ _ a2 b2 e2 ▸ h2⟩
 
 /-- In a Sperner colouring of the `N × N` grid (`0 < N`), the door graph has exactly one more
 sink than it has sources. -/
 theorem IsSpernerColoring.card_isSink (hc : IsSpernerColoring N c) (hN : 0 < N) :
     ((triangles N N).filter (IsSink c)).card = ((triangles N N).filter (IsSource c)).card + 1 := by
   have h := card_isSink_add_card_hasBoundaryExit (c := c) (W := N) (H := N)
-  have h1 : (triangles N N).filter (HasBoundaryEntry c N N) = {start} := by
-    ext t
-    simp only [Finset.mem_filter, mem_triangles, Finset.mem_singleton,
-      and_congr_right fun ht => hc.hasBoundaryEntry_iff ht]
-    exact ⟨And.right, fun h => ⟨h ▸ inGrid_start_iff.mpr hN, h⟩⟩
+  have h1 : (triangles N N).filter (HasBoundaryEntry c N N) = {start} := Finset.ext fun t => by
+    simp only [Finset.mem_filter, mem_triangles, Finset.mem_singleton]
+    grind [hc.hasBoundaryEntry_iff, inGrid_start_iff]
   rw [Finset.filter_eq_empty_iff.mpr fun _ ht => hc.not_hasBoundaryExit (mem_triangles.mp ht),
     h1, Finset.card_empty, Finset.card_singleton] at h
   omega
@@ -476,9 +444,8 @@ theorem IsSpernerColoring.card_isSink (hc : IsSpernerColoring N c) (hN : 0 < N) 
 number of trichromatic triangles. -/
 theorem IsSpernerColoring.odd_card_trichromatic (hc : IsSpernerColoring N c) (hN : 0 < N) :
     Odd ((triangles N N).filter (Trichromatic c)).card := by
-  have h := Finset.card_filter_eq_add (triangles N N)
-    (fun t _ => trichromatic_iff_isSink_or_isSource (c := c) (t := t)) fun _ _ h1 h2 => h1.2 h2.1
-  rw [h, hc.card_isSink hN]
+  rw [Finset.card_filter_eq_add (triangles N N) (p := IsSink c) (q := IsSource c)
+    (fun _ _ => trichromatic_iff_isSink_or_isSource) fun _ _ h1 h2 => h1.2 h2.1, hc.card_isSink hN]
   exact ⟨((triangles N N).filter (IsSource c)).card, by omega⟩
 
 /-- **Sperner's lemma.** A Sperner colouring of the `N × N` grid (`0 < N`) has a trichromatic
@@ -503,17 +470,15 @@ theorem prev_eq_self_of_not {t : GridTriangle} (h : ¬HasInteriorEntry c W H t) 
     prev c W H t = t :=
   prev_eq_self fun k hk => Bool.eq_false_iff.mpr fun hi => h ⟨k, hk, hi⟩
 
-theorem inGrid_next {t : GridTriangle} (ht : InGrid W H t) : InGrid W H (next c W H t) := by
-  by_cases h : HasInteriorExit c W H t
-  · obtain ⟨k, hk, hi⟩ := h
-    exact next_eq_across hk hi ▸ (gluing ht hi).1
-  · rwa [next_eq_self_of_not h]
+theorem inGrid_next {t : GridTriangle} (ht : InGrid W H t) : InGrid W H (next c W H t) :=
+  if h : HasInteriorExit c W H t then
+    h.elim fun _ ⟨hk, hi⟩ => next_eq_across hk hi ▸ (gluing ht hi).1
+  else (next_eq_self_of_not h).symm ▸ ht
 
-theorem inGrid_prev {t : GridTriangle} (ht : InGrid W H t) : InGrid W H (prev c W H t) := by
-  by_cases h : HasInteriorEntry c W H t
-  · obtain ⟨k, hk, hi⟩ := h
-    exact prev_eq_across hk hi ▸ (gluing ht hi).1
-  · rwa [prev_eq_self_of_not h]
+theorem inGrid_prev {t : GridTriangle} (ht : InGrid W H t) : InGrid W H (prev c W H t) :=
+  if h : HasInteriorEntry c W H t then
+    h.elim fun _ ⟨hk, hi⟩ => prev_eq_across hk hi ▸ (gluing ht hi).1
+  else (prev_eq_self_of_not h).symm ▸ ht
 
 theorem next_ne_self_iff {t : GridTriangle} : next c W H t ≠ t ↔ HasInteriorExit c W H t :=
   ⟨fun h => by_contra fun h' => h (next_eq_self_of_not h'),
@@ -534,14 +499,12 @@ theorem next_prev_of_hasInteriorEntry {t : GridTriangle} (ht : InGrid W H t)
 /-- Following an interior exit door never leads back to `start`: the entry door of `start` lies
 on the boundary. -/
 theorem IsSpernerColoring.next_ne_start (hc : IsSpernerColoring N c) {t : GridTriangle}
-    (ht : InGrid N N t) (h : HasInteriorExit c N N t) : next c N N t ≠ start := by
-  obtain ⟨k, hk, hi⟩ := h
-  obtain ⟨hg, hi', -, -, -⟩ := gluing ht hi
-  rw [next_eq_across hk hi]
-  intro hs
-  have he := isEntry_across c ht hi hk
-  rw [hs] at he hi' hg
-  exact Bool.noConfusion (isEntry_unique c he (hc.isEntry_start (inGrid_start_iff.mp hg)) ▸ hi')
+    (ht : InGrid N N t) (h : HasInteriorExit c N N t) : next c N N t ≠ start := fun hs =>
+  h.elim fun k ⟨hk, hi⟩ =>
+    have hne : across t k = start := next_eq_across hk hi ▸ hs
+    not_hasInteriorEntry_and_hasBoundaryEntry
+      ⟨⟨_, hne ▸ isEntry_across c ht hi hk, hne ▸ (gluing ht hi).2.1⟩,
+        (hc.hasBoundaryEntry_iff (hne ▸ (gluing ht hi).1)).mpr rfl⟩
 
 theorem IsSpernerColoring.hasInteriorExit_iff (hc : IsSpernerColoring N c) {t : GridTriangle}
     (ht : InGrid N N t) : HasInteriorExit c N N t ↔ HasExit c t := by
@@ -549,18 +512,16 @@ theorem IsSpernerColoring.hasInteriorExit_iff (hc : IsSpernerColoring N c) {t : 
 
 theorem IsSpernerColoring.hasInteriorEntry_iff (hc : IsSpernerColoring N c) {t : GridTriangle}
     (ht : InGrid N N t) : HasInteriorEntry c N N t ↔ HasEntry c t ∧ t ≠ start := by
-  rw [hasEntry_iff (W := N) (H := N), ne_eq, ← hc.hasBoundaryEntry_iff ht]
   have := not_hasInteriorEntry_and_hasBoundaryEntry (c := c) (W := N) (H := N) (t := t)
-  tauto
+  simp only [hasEntry_iff (W := N) (H := N), ne_eq, ← hc.hasBoundaryEntry_iff ht]; tauto
 
 /-- The door graph of a Sperner colouring has an outgoing edge at `t` exactly when `t` has an exit
 door. -/
 theorem IsSpernerColoring.door_out_iff (hc : IsSpernerColoring N c) {t : GridTriangle}
     (ht : InGrid N N t) :
     (prev c N N (next c N N t) = t ∧ next c N N t ≠ t ∧ next c N N t ≠ start) ↔ HasExit c t := by
-  rw [← hc.hasInteriorExit_iff ht]
-  refine ⟨fun h => next_ne_self_iff.mp h.2.1, fun h => ?_⟩
-  exact ⟨prev_next_of_hasInteriorExit ht h, next_ne_self_iff.mpr h, hc.next_ne_start ht h⟩
+  grind [hc.hasInteriorExit_iff ht, next_ne_self_iff, prev_next_of_hasInteriorExit ht,
+    hc.next_ne_start ht]
 
 /-- The door graph of a Sperner colouring has an incoming edge at `t` exactly when `t` has an entry
 door and is not `start`. -/
@@ -568,10 +529,7 @@ theorem IsSpernerColoring.door_in_iff (hc : IsSpernerColoring N c) {t : GridTria
     (ht : InGrid N N t) :
     (next c N N (prev c N N t) = t ∧ prev c N N t ≠ t ∧ t ≠ start) ↔
       HasEntry c t ∧ t ≠ start := by
-  rw [← hc.hasInteriorEntry_iff ht]
-  refine ⟨fun h => prev_ne_self_iff.mp h.2.1, fun h => ?_⟩
-  exact ⟨next_prev_of_hasInteriorEntry ht h, prev_ne_self_iff.mpr h,
-    ((hc.hasInteriorEntry_iff ht).mp h).2⟩
+  grind [hc.hasInteriorEntry_iff ht, prev_ne_self_iff, next_prev_of_hasInteriorEntry ht]
 
 /-- **Trichromatic triangles are the unbalanced vertices of the door graph.** For a Sperner
 colouring, a triangle `t ≠ start` is trichromatic exactly when it has exactly one of an entry and an
@@ -580,9 +538,8 @@ door. -/
 theorem IsSpernerColoring.trichromatic_iff (hc : IsSpernerColoring N c) {t : GridTriangle}
     (ht : InGrid N N t) :
     Trichromatic c t ↔ (((HasEntry c t ∧ t ≠ start) ↔ HasExit c t) ↔ t = start) := by
-  have hstart : t = start → HasEntry c t :=
+  have : t = start → HasEntry c t :=
     fun h => h ▸ ⟨2, hc.isEntry_start (inGrid_start_iff.mp (h ▸ ht))⟩
-  simp only [trichromatic_iff_isSink_or_isSource, IsSink, IsSource]
-  tauto
+  simp only [trichromatic_iff_isSink_or_isSource, IsSink, IsSource]; tauto
 
 end Cslib.Sperner
