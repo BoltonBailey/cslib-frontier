@@ -73,7 +73,7 @@ placed in a dedicated topic module to avoid expanding the public surface and imp
   Hamming weight identities on the Boolean cube.
 * `Cslib.BitString.hammingDist_equivBitVec_symm`,
   `Cslib.BitString.weight_equivBitVec_symm_xor_mod_two`,
-  `Cslib.BitString.weight_equivBitVec_symm_append`,
+  `Cslib.BitString.toNat_cpop_eq_weight`, `Cslib.BitString.weight_equivBitVec_symm_append`,
   `Cslib.BitString.weight_equivBitVec_symm_setWidth_of_le`,
   `Cslib.BitString.weight_equivBitVec_symm_extractLsb'_le`: `BitVec` Hamming distance and weight
   identities.
@@ -353,6 +353,16 @@ theorem weight_add_mod_two {ι : Type*} [Fintype ι] (x y : ι → Bool) :
     weight (x + y) % 2 = (weight x + weight y) % 2 := by
   grind [weight_add_add_two_mul_weight_mul x y]
 
+/-- The population count of a word equals the Hamming weight of its bit string. -/
+theorem toNat_cpop_eq_weight (v : BitVec w) :
+    v.cpop.toNat = weight (equivBitVec.symm v) := by
+  induction v with
+  | nil => simp [weight_eq_sum_toNat]
+  | @cons n b v ih =>
+    rw [BitVec.toNat_cpop_cons, ih, weight_eq_sum_toNat, weight_eq_sum_toNat,
+      Fin.sum_univ_castSucc]
+    simp [BitVec.getElem_cons, Nat.add_comm, show ∀ i : Fin n, i.val ≠ n from fun i => i.isLt.ne]
+
 /-- Hamming distance between `BitVec` words via `equivBitVec.symm` equals the weight of their
 XOR. -/
 theorem hammingDist_equivBitVec_symm (u v : BitVec w) :
@@ -370,15 +380,12 @@ theorem weight_equivBitVec_symm_xor_mod_two (u v : BitVec w) :
 theorem weight_equivBitVec_symm_append {a b : ℕ} (u : BitVec a) (v : BitVec b) :
     weight (equivBitVec.symm (u ++ v)) =
       weight (equivBitVec.symm u) + weight (equivBitVec.symm v) := by
-  rw [← weight_comp_equiv _ (finCongr (Nat.add_comm b a)), weight_eq_sum_toNat, Fin.sum_univ_add,
-    weight_eq_sum_toNat, weight_eq_sum_toNat, Nat.add_comm]
-  simp [BitVec.getElem_append]
+  simp only [← toNat_cpop_eq_weight, BitVec.toNat_cpop_append]
 
 /-- Zero-extending a `BitVec` to width `w' ≥ w` preserves its Hamming weight. -/
 theorem weight_equivBitVec_symm_setWidth_of_le {w w' : ℕ} (h : w ≤ w') (v : BitVec w) :
     weight (equivBitVec.symm (v.setWidth w')) = weight (equivBitVec.symm v) := by
-  obtain ⟨x, rfl⟩ := equivBitVec.surjective v
-  simpa [← equivBitVec_zeroExtend] using weight_zeroExtend h x
+  simpa only [toNat_cpop_eq_weight] using BitVec.toNat_cpop_setWidth_eq_of_le (x := v) h
 
 /-- Extracting a `BitVec` bit-field cannot increase its Hamming weight. -/
 theorem weight_equivBitVec_symm_extractLsb'_le {w lo len : ℕ} (v : BitVec w) :
