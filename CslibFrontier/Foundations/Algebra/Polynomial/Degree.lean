@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, polynomial degree bounds)
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Nat.Find
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Degree.Monomial
 import Mathlib.Algebra.Polynomial.Degree.Operations
@@ -49,6 +50,15 @@ namespace Cslib.ForMathlib.Polynomial
 
 open _root_.Polynomial
 open scoped BigOperators
+
+/-- Scanning a coefficient prefix containing the leading term gives the natural degree. -/
+theorem findGreatest_coeff_ne_zero {R : Type*} [Semiring R] [DecidableEq R] {p : R[X]}
+    {r : ℕ} (h : p.natDegree ≤ r) :
+    Nat.findGreatest (fun i => p.coeff i ≠ 0) r = p.natDegree := by
+  refine Nat.findGreatest_eq_iff.mpr ⟨h, fun hn => ?_, fun i hi _ => ?_⟩
+  · rw [coeff_natDegree]
+    exact leadingCoeff_ne_zero.mpr (ne_zero_of_natDegree_gt (Nat.pos_of_ne_zero hn))
+  · exact not_not.mpr (coeff_eq_zero_of_natDegree_lt hi)
 
 /-- If `p.natDegree ≤ kp` and `q.natDegree ≤ kq`, then `p * q` has degree at most `kp + kq` and
 its `(kp + kq)`-th coefficient is `p.coeff kp * q.coeff kq`. -/
