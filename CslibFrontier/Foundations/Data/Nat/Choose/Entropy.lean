@@ -68,7 +68,7 @@ private theorem mul_log_sub_log_le {a u : ℝ} (ha : 0 < a) (hu : 0 < u) :
 
 /-- On `[0, 1]`, `qaryEntropy q p = p * log (q - 1) + binEntropy p`, recovered from Mathlib's
 public value at `0`, continuity, and derivative identities. -/
-private theorem qaryEntropy_eq (q : ℕ) {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) :
+theorem qaryEntropy_eq (q : ℕ) {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) :
     qaryEntropy q p = p * log ((q : ℝ) - 1) + binEntropy p := by
   rcases hp₀.eq_or_lt with rfl | hp₀'
   · simp
