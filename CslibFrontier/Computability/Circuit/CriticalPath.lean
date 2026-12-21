@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.FanIn
 public import Mathlib.Data.Fintype.Sigma
-import CslibFrontier.Computability.Circuit.Program
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Critical paths, dead-gate elimination, and the `2n - 2m` structure theorem
@@ -105,14 +102,13 @@ abbrev Circuit.Slot (C : Circuit σ n m) : Type :=
   simp [Circuit.allSlots, List.mem_finRange]
 
 /-- Each gate input slot occurs at most once in `C.allSlots`. -/
-theorem Circuit.nodup_allSlots (C : Circuit σ n m) : C.allSlots.Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun k _ => (List.nodup_finRange _).map fun _ _ h =>
-    eq_of_heq (Sigma.mk.inj_iff.mp h).2,
-    (List.nodup_finRange C.size).pairwise_of_forall_ne fun k₁ _ k₂ _ hne => ?_⟩
-  refine List.disjoint_left.mpr fun s hs₁ hs₂ => ?_
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hs₁
-  obtain ⟨_, _, heq⟩ := List.mem_map.mp hs₂
-  exact hne (congrArg Sigma.fst heq).symm
+theorem Circuit.nodup_allSlots (C : Circuit σ n m) : C.allSlots.Nodup :=
+  List.nodup_flatMap.mpr ⟨fun _ _ => (List.nodup_finRange _).map fun _ _ h =>
+      eq_of_heq (Sigma.mk.inj_iff.mp h).2,
+    (List.nodup_finRange C.size).pairwise_of_forall_ne fun _ _ _ _ hne =>
+      List.disjoint_left.mpr fun _ h₁ h₂ => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp h₁
+        exact hne (congrArg Sigma.fst (List.mem_map.mp h₂).choose_spec.2).symm⟩
 
 /-- The gate input slots of `C` that read wire `v`. -/
 @[expose] def Circuit.slotReaders (C : Circuit σ n m) (v : Wire n C.size) : List C.Slot :=
@@ -140,12 +136,10 @@ theorem Program.rank_lt_of_lines_eq (p : Program σ n g) (k : Fin g)
 
 /-- Every slot reading `v` belongs to a gate of strictly larger topological rank than `v`. -/
 theorem Circuit.rank_lt_of_slotWire_eq (C : Circuit σ n m) {s : C.Slot} {v : Wire n C.size}
-    (hs : C.slotWire s = v) : v.rank < (Wire.gate s.1 : Wire n C.size).rank := by
-  cases v with
-  | input _ => simp
-  | gate j =>
-    have hlt := C.program.lt_of_lines_wires_eq_gate s.1 s.2 j hs
-    simp only [Wire.rank_gate]; omega
+    (hs : C.slotWire s = v) : v.rank < (Wire.gate s.1 : Wire n C.size).rank :=
+  match v with
+  | .input _ => Nat.zero_lt_succ _
+  | .gate j => Nat.succ_lt_succ (C.program.lt_of_lines_wires_eq_gate s.1 s.2 j hs)
 
 /-- The out-degree of wire `v` in `C`: the number of gate input slots that read `v`. -/
 @[expose] def Circuit.outDeg (C : Circuit σ n m) (v : Wire n C.size) : ℕ :=
@@ -213,21 +207,6 @@ instance Circuit.instDecidableHasIsolatedVar (C : Circuit σ n m) :
     Decidable C.HasIsolatedVar :=
   inferInstanceAs (Decidable (∃ _ : Fin n, _ ∧ _))
 
-private def dropLastWire {n g : ℕ} : (w : Wire n (g + 1)) → w ≠ .gate (Fin.last g) → Wire n g
-  | .input i, _ => .input i
-  | .gate j, hw => .gate (j.castPred fun hj => hw (congrArg Wire.gate hj))
-
-private def stepDeletedWire {n g' : ℕ} {k' : Fin (g' + 1)}
-    (ρ' : ∀ w : Wire n (g' + 1), w ≠ .gate k' → Wire n g') :
-    (w : Wire n (g' + 1 + 1)) → w ≠ .gate k'.castSucc → Wire n (g' + 1)
-  | .input i, _ => (ρ' (.input i) (by simp)).castSucc
-  | .gate j, hw =>
-      if hj : j = Fin.last (g' + 1) then
-        .gate (Fin.last g')
-      else
-        (ρ' (.gate (j.castPred hj)) fun heq =>
-          hw (by cases heq; simp [Fin.castSucc_castPred])).castSucc
-
 /-- Deleting an internal gate `k₀` that is read by no gate of `p` yields a `g`-gate program and a
 partial wire map preserving traces and fan-in bounds. -/
 private theorem Program.exists_deleteUnusedGate :
@@ -240,43 +219,31 @@ private theorem Program.exists_deleteUnusedGate :
         (∀ r, p.FanInAtMost r → q.FanInAtMost r)
   | g, .gate q line, k₀ => by
     refine Fin.lastCases (fun _ => ?_) (fun k' hunused => ?_) k₀
-    · refine ⟨q, dropLastWire, ?_, fun _ hp => hp.1⟩
-      rintro U I x (i | j) hw
-      · rfl
-      have hj : j ≠ Fin.last g := fun h => hw (congrArg Wire.gate h)
-      dsimp only [dropLastWire]
-      simpa only [Wire.castSucc_gate, Fin.castSucc_castPred j hj] using
-        (q.trace_gate_castSucc line I x (.gate (j.castPred hj))).symm
+    · refine ⟨q, fun w => w.lastCases (fun h => absurd rfl h) (fun w _ => w), fun I x w =>
+        w.lastCases (fun h => absurd rfl h) fun w _ => by cases w <;> simp [Wire.lastCases],
+        fun _ hp => hp.1⟩
     · cases g with
       | zero => exact k'.elim0
       | succ g' =>
-        have hLineAt : ∀ (k : Fin (g' + 1 + 1)) (l : Line σ n (g' + 1 + 1)),
-            l = (q.gate line).lines k →
-            ∀ a : Fin (σ.Arity l.op), l.wires a ≠ .gate k'.castSucc := by
-          rintro k l rfl; exact hunused k
-        have hqUnused : ∀ (k : Fin (g' + 1)) (a : Fin (σ.Arity (q.lines k).op)),
-            (q.lines k).wires a ≠ .gate k' := fun k a heq =>
-          hLineAt k.castSucc _ (Program.lines_gate_castSucc q line k).symm a
-            (by simp [heq, Wire.Renaming.castSucc])
-        have hlineUnused : ∀ a : Fin (σ.Arity line.op), line.wires a ≠ .gate k' := fun a heq =>
-          hLineAt (Fin.last (g' + 1)) _ (Program.lines_gate_last q line).symm a
-            (by simp [heq, Wire.Renaming.castSucc])
+        have hlineUnused (a : Fin (σ.Arity line.op)) : line.wires a ≠ .gate k' := fun heq => by
+          have := hunused (Fin.last _)
+          rw [Program.lines_gate_last] at this
+          exact this a (by simp [heq, Wire.Renaming.castSucc])
+        have hqUnused (k : Fin (g' + 1)) (a : Fin (σ.Arity (q.lines k).op)) :
+            (q.lines k).wires a ≠ .gate k' := fun heq => by
+          have := hunused k.castSucc
+          rw [Program.lines_gate_castSucc] at this
+          exact this a (by simp [heq, Wire.Renaming.castSucc])
         obtain ⟨q', ρ', htrace', hfan'⟩ := Program.exists_deleteUnusedGate q k' hqUnused
-        let line' : Line σ n g' :=
-          { op := line.op
-            wires := fun a => ρ' (line.wires a) (hlineUnused a) }
-        refine ⟨q'.gate line', stepDeletedWire ρ', ?_, fun r hp => ⟨hfan' r hp.1, hp.2⟩⟩
-        rintro U I x (i | j) hw
-        · simpa only [stepDeletedWire, Program.trace_gate_castSucc, Program.trace_input] using
-            htrace' I x (.input i) (by simp)
-        by_cases hj : j = Fin.last (g' + 1)
-        · subst hj
-          simp only [stepDeletedWire, ↓reduceDIte, Program.trace_gate_last, line']
-          exact congrArg _ (funext fun a => htrace' I x (line.wires a) (hlineUnused a))
-        · simp only [stepDeletedWire, hj, ↓reduceDIte, Program.trace_gate_castSucc]
-          rw [htrace']
-          simpa only [Wire.castSucc_gate, Fin.castSucc_castPred j hj] using
-            (q.trace_gate_castSucc line I x (.gate (j.castPred hj))).symm
+        refine ⟨q'.gate ⟨line.op, fun a => ρ' (line.wires a) (hlineUnused a)⟩,
+          fun w => w.lastCases (fun _ => .gate (Fin.last g'))
+            (fun w hw => (ρ' w fun h => hw (congrArg Wire.castSucc h)).castSucc),
+          fun I x w => w.lastCases
+            (fun _ => by
+              simpa [Wire.lastCases, Line.eval, Function.comp_def, Program.trace] using
+                congrArg (I line.op) (funext fun a => htrace' I x (line.wires a) (hlineUnused a)))
+            (fun w _ => by cases w <;> simp [Wire.lastCases, Program.trace_gate_castSucc, htrace']),
+          fun r hp => ⟨hfan' r hp.1, hp.2⟩⟩
 
 /-- **Dead-gate elimination**: every circuit has an equivalent circuit with `NoDeadGates`
 (*normalized* in [FanLiYang2022], Definition 7.1), no more gates, and the same fan-in bounds. -/
@@ -288,23 +255,17 @@ theorem Circuit.exists_noDeadGates (C : Circuit σ n m) :
   · exact ⟨C, hnoDead, le_rfl, fun _ _ => rfl, fun _ h => h⟩
   · simp only [Circuit.NoDeadGates, not_forall] at hnoDead
     obtain ⟨k₀, hout0, hnotOut⟩ := hnoDead
-    generalize hs : C.size = s
-    rcases C with ⟨p, outputs⟩
-    cases s with
-    | zero => exact (hs ▸ k₀).elim0
-    | succ g =>
-      subst hs
-      have hunused : ∀ (k : Fin (g + 1)) (a : Fin (σ.Arity (p.lines k).op)),
-          (p.lines k).wires a ≠ .gate k₀ := fun k a =>
-        (Circuit.outDeg_eq_zero_iff ⟨p, outputs⟩).mp hout0 ⟨k, a⟩
-      have houtNe : ∀ j : Fin m, outputs j ≠ .gate k₀ := fun j hj =>
-        hnotOut (Circuit.mem_outputsFinset ⟨p, outputs⟩ |>.mpr ⟨j, hj⟩)
-      obtain ⟨q, ρ, htrace, hfan⟩ := Program.exists_deleteUnusedGate.{v, u} p k₀ hunused
-      let C₁ : Circuit σ n m := ⟨q, fun j => ρ (outputs j) (houtNe j)⟩
-      obtain ⟨C', hC'noDead, hC'size, hC'eval, hC'fan⟩ := Circuit.exists_noDeadGates C₁
-      exact ⟨C', hC'noDead, hC'size.trans (Nat.le_succ g),
-        fun I x => (hC'eval I x).trans (funext fun j => htrace I x (outputs j) (houtNe j)),
-        fun r hr => hC'fan r (hfan r hr)⟩
+    rcases C with ⟨_ | @⟨g, q, line⟩, outputs⟩
+    · exact k₀.elim0
+    · have houtNe j : outputs j ≠ .gate k₀ := fun hj =>
+        hnotOut ((Circuit.mem_outputsFinset ⟨_, outputs⟩).mpr ⟨j, hj⟩)
+      obtain ⟨q', ρ, htrace, hfan⟩ := Program.exists_deleteUnusedGate.{v, u} (q.gate line) k₀
+        fun k a => (Circuit.outDeg_eq_zero_iff ⟨_, outputs⟩).mp hout0 ⟨k, a⟩
+      obtain ⟨C', h1, h2, h3, h4⟩ :=
+        Circuit.exists_noDeadGates ⟨q', fun j => ρ (outputs j) (houtNe j)⟩
+      exact ⟨C', h1, h2.trans (Nat.le_succ g),
+        fun I x => (h3 I x).trans (funext fun j => htrace I x (outputs j) (houtNe j)),
+        fun r hr => h4 r (hfan r hr)⟩
 termination_by C.size
 
 /-- An input wire of out-degree `0` that is not a designated output wire has no effect on circuit
@@ -314,16 +275,14 @@ theorem Circuit.eval_update_of_outDeg_input_eq_zero {U : Type u} [DecidableEq (F
     (hout : C.outDeg (.input i) = 0) (hnotOut : .input i ∉ C.outputsFinset)
     (ρ : Fin n → U) (b : U) :
     C.eval I (Function.update ρ i b) = C.eval I ρ := by
-  have hwire : ∀ w : Wire n C.size, w ≠ .input i →
-      C.program.trace I (Function.update ρ i b) w = C.program.trace I ρ w := by
-    intro w
-    refine C.program.wire_induction (P := fun w => w ≠ .input i →
+  refine funext fun j => C.program.wire_induction
+    (P := fun w => w ≠ .input i →
       C.program.trace I (Function.update ρ i b) w = C.program.trace I ρ w)
-      (fun z hz => ?_) (fun k ih _ => ?_) w
-    · simp [Function.update_of_ne (mt (congrArg Wire.input) hz)]
-    · rw [C.program.trace_gate, C.program.trace_gate]
-      exact congrArg _ (funext fun a => ih a ((C.outDeg_eq_zero_iff.mp hout) ⟨k, a⟩))
-  exact funext fun j => hwire _ fun h => hnotOut (C.mem_outputsFinset.mpr ⟨j, h⟩)
+    (fun z hz => by simp [Function.update_of_ne (mt (congrArg Wire.input) hz)])
+    (fun k ih _ => by
+      rw [C.program.trace_gate, C.program.trace_gate]
+      exact congrArg _ (funext fun a => ih a (C.outDeg_eq_zero_iff.mp hout ⟨k, a⟩)))
+    (C.outputs j) fun h => hnotOut (C.mem_outputsFinset.mpr ⟨j, h⟩)
 
 /-! ### Critical paths and Lemma 7.4 -/
 
@@ -341,11 +300,7 @@ theorem Circuit.uniqueReaderSlot_eq_some_iff (C : Circuit σ n m) {v : Wire n C.
 theorem Circuit.uniqueReaderSlot_eq_none_iff (C : Circuit σ n m) {v : Wire n C.size} :
     C.uniqueReaderSlot v = none ↔ C.outDeg v ≠ 1 := by
   unfold Circuit.uniqueReaderSlot
-  split
-  · rename_i s hs
-    simp [Circuit.outDeg, hs]
-  · rename_i hnot
-    exact iff_of_true rfl fun h1 => (C.outDeg_eq_one_iff.mp h1).elim hnot
+  split <;> simp_all [C.outDeg_eq_one_iff]
 
 /-- Follow unique outgoing gate slots starting from `v` for at most `fuel` steps. -/
 @[expose] def Circuit.criticalPathAux (C : Circuit σ n m) :
@@ -374,48 +329,40 @@ theorem Circuit.rank_lt_of_mem_tail_criticalPathAux (C : Circuit σ n m) :
     cases h : C.uniqueReaderSlot v with
     | none => simp [Circuit.criticalPathAux, h] at hw
     | some s =>
-      simp only [Circuit.criticalPathAux, h, List.tail_cons] at hw
-      have hstep : v.rank < (Wire.gate s.1 : Wire n C.size).rank :=
-        C.rank_lt_of_slotWire_eq
-          (C.mem_slotReaders.mp (by simp [C.uniqueReaderSlot_eq_some_iff.mp h]))
-      rw [← List.cons_head_tail (C.criticalPathAux_ne_nil fuel (.gate s.1)),
-        head_criticalPathAux, List.mem_cons] at hw
-      rcases hw with rfl | htail
-      · exact hstep
-      · exact hstep.trans (C.rank_lt_of_mem_tail_criticalPathAux fuel (.gate s.1) w htail)
+      have hstep := C.rank_lt_of_slotWire_eq (C.mem_slotReaders.mp
+        ((C.uniqueReaderSlot_eq_some_iff.mp h).symm ▸ List.mem_singleton_self s))
+      rw [Circuit.criticalPathAux, h, List.tail_cons,
+        ← List.cons_head_tail (C.criticalPathAux_ne_nil fuel _), head_criticalPathAux] at hw
+      rcases List.mem_cons.mp hw with rfl | htail
+      exacts [hstep, hstep.trans (C.rank_lt_of_mem_tail_criticalPathAux fuel _ w htail)]
 
 /-- Every wire in the tail of `C.criticalPathAux fuel v` is an internal gate wire. -/
 theorem Circuit.gate_of_mem_tail_criticalPathAux (C : Circuit σ n m) (fuel : ℕ)
     (v w : Wire n C.size) (hw : w ∈ (C.criticalPathAux fuel v).tail) :
-    ∃ k : Fin C.size, w = .gate k := by
-  have hlt := C.rank_lt_of_mem_tail_criticalPathAux fuel v w hw
-  cases w with
-  | input _ => simp at hlt
-  | gate k => exact ⟨k, rfl⟩
+    ∃ k : Fin C.size, w = .gate k :=
+  match w, C.rank_lt_of_mem_tail_criticalPathAux fuel v w hw with
+  | .input _, h => absurd h (Nat.not_lt_zero _)
+  | .gate k, _ => ⟨k, rfl⟩
 
 /-- Along `C.criticalPathAux fuel v`, topological ranks strictly increase with list index. -/
 theorem Circuit.rank_lt_criticalPathAux_getElem (C : Circuit σ n m) :
     ∀ (fuel : ℕ) (v : Wire n C.size) {i j : ℕ}
       (hi : i < (C.criticalPathAux fuel v).length)
       (hj : j < (C.criticalPathAux fuel v).length),
-      i < j → (C.criticalPathAux fuel v)[i].rank < (C.criticalPathAux fuel v)[j].rank
-  | 0, v, i, j, hi, hj, hij => by
-    simp only [Circuit.criticalPathAux, List.length_singleton] at hi hj; omega
-  | fuel + 1, v, i, j, hi, hj, hij => by
-    cases h : C.uniqueReaderSlot v with
-    | none =>
-      simp only [Circuit.criticalPathAux, h, List.length_singleton] at hi hj; omega
+      i < j → (C.criticalPathAux fuel v)[i].rank < (C.criticalPathAux fuel v)[j].rank := by
+  suffices ∀ fuel v, (C.criticalPathAux fuel v).Pairwise (fun a b => a.rank < b.rank) from
+    fun fuel v {_ _} hi hj hij => List.pairwise_iff_getElem.mp (this fuel v) _ _ hi hj hij
+  intro fuel
+  induction fuel with
+  | zero => exact fun _ => List.pairwise_singleton _ _
+  | succ f ih =>
+    intro w
+    cases h : C.uniqueReaderSlot w with
+    | none => simp [Circuit.criticalPathAux, h]
     | some s =>
-      simp only [Circuit.criticalPathAux, h, List.length_cons] at hi hj
-      rcases i, j with ⟨_ | i', _ | j'⟩
-      · omega
-      · simpa only [Circuit.criticalPathAux, h, List.getElem_cons_zero,
-          List.getElem_cons_succ] using C.rank_lt_of_mem_tail_criticalPathAux (fuel + 1) v _
-            (by simpa only [Circuit.criticalPathAux, h, List.tail_cons] using
-              List.getElem_mem (by omega))
-      · omega
-      · simpa only [Circuit.criticalPathAux, h, List.getElem_cons_succ] using
-          C.rank_lt_criticalPathAux_getElem fuel (.gate s.1) (by omega) (by omega) (by omega)
+      rw [Circuit.criticalPathAux, h, List.pairwise_cons]
+      exact ⟨fun u hu => C.rank_lt_of_mem_tail_criticalPathAux (f + 1) w u
+        (by simpa [Circuit.criticalPathAux, h] using hu), ih (.gate s.1)⟩
 
 /-- `C.criticalPathAux fuel v` contains no duplicate wires. -/
 theorem Circuit.nodup_criticalPathAux (C : Circuit σ n m) (fuel : ℕ) (v : Wire n C.size) :
@@ -434,19 +381,16 @@ theorem Circuit.criticalPathAux_step (C : Circuit σ n m) :
   | 0, _, _, hi => by simp [Circuit.criticalPathAux] at hi
   | fuel + 1, v, i, hi => by
     cases h : C.uniqueReaderSlot v with
-    | none =>
-      simp [Circuit.criticalPathAux, h] at hi
+    | none => simp [Circuit.criticalPathAux, h] at hi
     | some s =>
       cases i with
       | zero =>
-        have hpos := List.length_pos_iff.mpr (C.criticalPathAux_ne_nil fuel (.gate s.1))
         exact ⟨s, by simpa [Circuit.criticalPathAux, h] using C.uniqueReaderSlot_eq_some_iff.mp h,
-          by simp [Circuit.criticalPathAux, h, List.getElem_zero hpos]⟩
+          by simp [Circuit.criticalPathAux, h, List.getElem_zero
+            (List.length_pos_iff.mpr (C.criticalPathAux_ne_nil fuel _))]⟩
       | succ i' =>
-        have hi' : i' + 1 < (C.criticalPathAux fuel (.gate s.1)).length := by
-          grind [Circuit.criticalPathAux, List.length_cons]
         simpa only [Circuit.criticalPathAux, h, List.getElem_cons_succ] using
-          C.criticalPathAux_step fuel (.gate s.1) hi'
+          C.criticalPathAux_step fuel (.gate s.1) (by simpa [Circuit.criticalPathAux, h] using hi)
 
 /-- When `C.size ≤ fuel + v.rank`, the last wire of `C.criticalPathAux fuel v` does not have
 out-degree `1`. -/
@@ -454,23 +398,19 @@ theorem Circuit.outDeg_getLast_criticalPathAux_ne_one (C : Circuit σ n m) :
     ∀ (fuel : ℕ) (v : Wire n C.size), C.size ≤ fuel + v.rank →
       C.outDeg ((C.criticalPathAux fuel v).getLast (C.criticalPathAux_ne_nil fuel v)) ≠ 1
   | 0, v, h => by
-    have h0 : C.outDeg v = 0 := C.outDeg_eq_zero_iff.2 fun s hs => by
-      have := C.rank_lt_of_slotWire_eq hs
-      have := (Wire.gate s.1 : Wire n C.size).rank_le
-      omega
+    have h0 : C.outDeg v = 0 := C.outDeg_eq_zero_iff.2 fun s hs =>
+      Nat.not_lt.mpr ((Wire.rank_le _).trans (Nat.zero_add v.rank ▸ h))
+        (C.rank_lt_of_slotWire_eq hs)
     simp [Circuit.criticalPathAux, h0]
   | fuel + 1, v, h => by
     cases hu : C.uniqueReaderSlot v with
-    | none =>
-      simp only [Circuit.criticalPathAux, hu, List.getLast_singleton]
-      exact C.uniqueReaderSlot_eq_none_iff.mp hu
+    | none => simpa [Circuit.criticalPathAux, hu] using C.uniqueReaderSlot_eq_none_iff.mp hu
     | some s =>
-      have hstep : v.rank < (Wire.gate s.1 : Wire n C.size).rank :=
-        C.rank_lt_of_slotWire_eq
-          (C.mem_slotReaders.mp (by simp [C.uniqueReaderSlot_eq_some_iff.mp hu]))
-      simp only [Circuit.criticalPathAux, hu,
-        List.getLast_cons (C.criticalPathAux_ne_nil fuel (.gate s.1))]
-      exact C.outDeg_getLast_criticalPathAux_ne_one fuel (.gate s.1) (by omega)
+      have hstep := C.rank_lt_of_slotWire_eq (C.mem_slotReaders.mp
+        ((C.uniqueReaderSlot_eq_some_iff.mp hu).symm ▸ List.mem_singleton_self s))
+      simpa only [Circuit.criticalPathAux, hu,
+        List.getLast_cons (C.criticalPathAux_ne_nil fuel (.gate s.1))] using
+        C.outDeg_getLast_criticalPathAux_ne_one fuel (.gate s.1) (by omega)
 
 /-- The *critical path* starting at input `x` in `C` (Fan–Li–Yang [FanLiYang2022],
 Definition 7.1). -/
@@ -519,37 +459,29 @@ theorem Circuit.two_mul_sub_two_mul_le_size (C : Circuit σ n m)
     (hfan : C.FanInAtMost 2) (hnoDead : C.NoDeadGates) (hiso : ¬ C.HasIsolatedVar)
     (hdisj : Pairwise fun x y => Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset) :
     2 * n - 2 * m ≤ C.size := by
-  let bonus : Wire n C.size → ℕ := fun v => if v ∈ C.outputsFinset then 2 else 0
+  let bonus (v : Wire n C.size) : ℕ := if v ∈ C.outputsFinset then 2 else 0
   have hzero_out : ∀ v : Wire n C.size, C.outDeg v = 0 → v ∈ C.outputsFinset
     | .input i, hv => Classical.byContradiction fun hnot => hiso ⟨i, hv, hnot⟩
     | .gate k, hv => hnoDead k hv
-  have hge1 : ∀ v : Wire n C.size, 1 ≤ C.outDeg v + bonus v := by grind
-  have hge2_end (x : Fin n) :
-      2 ≤ C.outDeg (C.criticalEndpoint x) + bonus (C.criticalEndpoint x) := by
-    have hne1 := C.outDeg_criticalEndpoint_ne_one x
-    by_cases hv : C.outDeg (C.criticalEndpoint x) = 0
-    · simp [bonus, hv, hzero_out _ hv]
-    · omega
-  have hinj : Function.Injective C.criticalEndpoint := fun x y hxy =>
-    Classical.byContradiction fun hne => Finset.disjoint_left.mp (hdisj hne)
-      (C.criticalEndpoint_mem x) (hxy ▸ C.criticalEndpoint_mem y)
   let E : Finset (Wire n C.size) := Finset.univ.image C.criticalEndpoint
-  have hcardE : E.card = n := (Finset.card_image_of_injective _ hinj).trans (Finset.card_fin n)
-  have hcardCompl : Eᶜ.card = C.size := by grind [Finset.card_compl, Wire.card]
+  have hcardE : E.card = n :=
+    (Finset.card_image_of_injective (f := C.criticalEndpoint) _ fun x y hxy =>
+      Classical.byContradiction fun hne =>
+      Finset.disjoint_left.mp (hdisj hne) (C.criticalEndpoint_mem x)
+        (hxy ▸ C.criticalEndpoint_mem y)).trans (Finset.card_fin n)
   have hlowE : 2 * n ≤ ∑ v ∈ E, (C.outDeg v + bonus v) := by
-    calc
-      2 * n = ∑ _v ∈ E, 2 := by simp [hcardE, Nat.mul_comm]
-      _ ≤ ∑ v ∈ E, (C.outDeg v + bonus v) := Finset.sum_le_sum fun v hv => by
-        obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hv; exact hge2_end x
+    simpa [hcardE, Nat.mul_comm] using
+      Finset.card_nsmul_le_sum E (fun v => C.outDeg v + bonus v) 2 fun v hv => by
+        obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hv
+        have := C.outDeg_criticalEndpoint_ne_one x
+        grind
   have hlowCompl : C.size ≤ ∑ v ∈ Eᶜ, (C.outDeg v + bonus v) := by
-    simpa [hcardCompl] using Finset.card_nsmul_le_sum Eᶜ _ 1 fun v _ => hge1 v
-  have hsumBonus : (∑ v : Wire n C.size, bonus v) ≤ 2 * m := by
-    simpa [bonus, Nat.mul_comm] using Nat.mul_le_mul_left 2 C.card_outputsFinset_le
-  have htotalLow : 2 * n + C.size ≤ ∑ v : Wire n C.size, (C.outDeg v + bonus v) :=
-    (Nat.add_le_add hlowE hlowCompl).trans_eq (Finset.sum_add_sum_compl E _)
-  have htotalHigh : (∑ v : Wire n C.size, (C.outDeg v + bonus v)) ≤ 2 * C.size + 2 * m :=
-    Finset.sum_add_distrib.trans_le
-      (Nat.add_le_add (C.sum_outDeg_le_of_fanInAtMost hfan) hsumBonus)
+    simpa [show Eᶜ.card = C.size by grind [Finset.card_compl, Wire.card]] using
+      Finset.card_nsmul_le_sum Eᶜ (fun v => C.outDeg v + bonus v) 1 fun v _ => by grind
+  have := (Nat.add_le_add hlowE hlowCompl).trans_eq (Finset.sum_add_sum_compl E _) |>.trans <|
+    (Finset.sum_add_distrib (s := Finset.univ) (f := C.outDeg) (g := bonus)).trans_le
+      (Nat.add_le_add (C.sum_outDeg_le_of_fanInAtMost hfan)
+        (by simpa [bonus, Nat.mul_comm] using Nat.mul_le_mul_left 2 C.card_outputsFinset_le))
   omega
 
 /-! ### Two-variable bottleneck at intersecting critical paths -/
@@ -557,29 +489,15 @@ theorem Circuit.two_mul_sub_two_mul_le_size (C : Circuit σ n m)
 /-- In a single-output circuit with `NoDeadGates`, the designated output wire has out-degree `0`. -/
 theorem Circuit.outDeg_output_eq_zero_of_noDeadGates (C : Circuit σ n 1) (hnoDead : C.NoDeadGates) :
     C.outDeg (C.outputs 0) = 0 := by
-  rw [C.outDeg_eq_zero_iff]
-  by_contra! hpos
-  obtain ⟨s₀, hs₀⟩ := hpos
-  let Reach : Wire n C.size → Wire n C.size → Prop :=
-    fun w₁ w₂ => ∃ s : C.Slot, C.slotWire s = w₁ ∧ w₂ = .gate s.1
-  have hrank : ∀ w₁ w₂, Relation.TransGen Reach w₁ w₂ → w₁.rank < w₂.rank := fun w₁ w₂ htr => by
-    induction htr with
-    | single hr => obtain ⟨s, hs, rfl⟩ := hr; exact C.rank_lt_of_slotWire_eq hs
-    | tail _ hr ih => obtain ⟨s, hs, rfl⟩ := hr; exact ih.trans (C.rank_lt_of_slotWire_eq hs)
-  classical
-  let S : Finset (Fin C.size) :=
-    Finset.univ.filter fun k => Relation.TransGen Reach (C.outputs 0) (.gate k)
-  have hne : S.Nonempty :=
-    ⟨s₀.1, Finset.mem_filter.mpr ⟨Finset.mem_univ _, .single ⟨s₀, hs₀, rfl⟩⟩⟩
-  let kMax := S.max' hne
-  have hkMaxMem : Relation.TransGen Reach (C.outputs 0) (.gate kMax) :=
-    (Finset.mem_filter.mp (Finset.max'_mem S hne)).2
-  have hkMaxOut0 : C.outDeg (.gate kMax) = 0 := C.outDeg_eq_zero_iff.2 fun s hs =>
-    (C.program.lt_of_lines_wires_eq_gate s.1 s.2 kMax hs).not_ge (Finset.le_max' S s.1
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, Relation.TransGen.tail hkMaxMem ⟨s, hs, rfl⟩⟩))
-  obtain ⟨j, hj⟩ := C.mem_outputsFinset.mp (hnoDead kMax hkMaxOut0)
-  rw [Subsingleton.elim j 0] at hj
-  exact Nat.lt_irrefl _ (hj ▸ hrank _ _ hkMaxMem)
+  rcases Nat.eq_zero_or_pos C.size with h0 | hpos
+  · exact C.outDeg_eq_zero_iff.2 fun s => (h0 ▸ s.1).elim0
+  · let kMax : Fin C.size := ⟨C.size - 1, Nat.sub_lt hpos zero_lt_one⟩
+    have hkMax : C.outDeg (.gate kMax) = 0 := C.outDeg_eq_zero_iff.2 fun s hs =>
+      Nat.not_lt.mpr (Nat.le_sub_one_of_lt s.1.isLt)
+        (C.program.lt_of_lines_wires_eq_gate s.1 s.2 kMax hs)
+    obtain ⟨j, hj⟩ := C.mem_outputsFinset.mp (hnoDead kMax hkMax)
+    rw [Subsingleton.elim j 0] at hj
+    rwa [hj]
 
 /-- An input wire lies on the critical path from input `y` only if it is `y` itself: every later
 wire of the path is a gate. -/
@@ -590,14 +508,6 @@ theorem Circuit.input_mem_criticalPath_iff (C : Circuit σ n m) {x y : Fin n} :
   rcases h with h | h
   · exact Wire.input.inj h
   · obtain ⟨_, ⟨⟩⟩ := C.gate_of_mem_tail_criticalPath y h
-
-/-- Consecutive wires of a critical path: the wire at position `i` has a unique reader slot, whose
-gate is the wire at position `i + 1`. -/
-private theorem Circuit.criticalPath_step (C : Circuit σ n m) (x : Fin n) {i : ℕ}
-    (hi : i + 1 < (C.criticalPath x).length) :
-    ∃ s : C.Slot, C.slotReaders (C.criticalPath x)[i] = [s] ∧
-      (C.criticalPath x)[i + 1] = .gate s.1 :=
-  C.criticalPathAux_step C.size (.input x) hi
 
 /-- Every wire strictly before position `i` of a critical path has smaller rank than the wire at
 position `i`. -/
@@ -614,11 +524,11 @@ private theorem Circuit.gate_mem_take_criticalPath (C : Circuit σ n m) (x : Fin
     (hs : C.slotWire s ∈ (C.criticalPath x).take i) :
     Wire.gate s.1 = (C.criticalPath x)[i] ∨ Wire.gate s.1 ∈ (C.criticalPath x).take i := by
   obtain ⟨j, hj, hjs⟩ := List.mem_take_iff_getElem.mp hs
-  obtain ⟨r, hr, hrGate⟩ := C.criticalPath_step x (i := j) (by omega)
+  obtain ⟨r, hr, hrGate⟩ := C.criticalPathAux_step C.size (.input x) (i := j)
+    (show j + 1 < (C.criticalPath x).length by omega)
   obtain rfl : s = r := List.mem_singleton.mp (hr ▸ C.mem_slotReaders.mpr hjs.symm)
   rw [← hrGate]
-  have hji : j + 1 ≤ i := by omega
-  rcases eq_or_lt_of_le hji with rfl | hlt
+  rcases eq_or_lt_of_le (show j + 1 ≤ i by omega) with rfl | hlt
   exacts [.inl rfl, .inr (List.mem_take_iff_getElem.mpr ⟨j + 1, by omega, rfl⟩)]
 
 /-- Every wire strictly before position `i` of a critical path has out-degree `1`. -/
@@ -626,8 +536,9 @@ private theorem Circuit.outDeg_eq_one_of_mem_take_criticalPath (C : Circuit σ n
     {i : ℕ} (hi : i < (C.criticalPath x).length) {w : Wire n C.size}
     (hw : w ∈ (C.criticalPath x).take i) : C.outDeg w = 1 := by
   obtain ⟨j, hj, rfl⟩ := List.mem_take_iff_getElem.mp hw
-  obtain ⟨r, hr, -⟩ := C.criticalPath_step x (i := j) (by omega)
-  simp [Circuit.outDeg, hr]
+  obtain ⟨r, hr, -⟩ := C.criticalPathAux_step C.size (.input x) (i := j)
+    (show j + 1 < (C.criticalPath x).length by omega)
+  simp [Circuit.outDeg, Circuit.criticalPath, hr]
 
 /-- If the critical paths of two distinct inputs `x` and `y` intersect, they first meet at a gate
 `G`: the paths reach `G` from positions `a` and `b`, whose wires read `G` through its slots `tx` and
@@ -637,33 +548,32 @@ private theorem Circuit.exists_first_meet_criticalPath (C : Circuit σ n m) {x y
     (hinter : ¬ Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset) :
     ∃ (a b : ℕ) (ha : a + 1 < (C.criticalPath x).length) (hb : b + 1 < (C.criticalPath y).length)
       (G : Fin C.size) (tx ty : Fin (σ.Arity (C.program.lines G).op)),
-      C.slotReaders (C.criticalPath x)[a] = [⟨G, tx⟩] ∧
-      C.slotReaders (C.criticalPath y)[b] = [⟨G, ty⟩] ∧
+      C.slotWire ⟨G, tx⟩ = (C.criticalPath x)[a] ∧
+      C.slotWire ⟨G, ty⟩ = (C.criticalPath y)[b] ∧
       (C.criticalPath x)[a + 1] = .gate G ∧ (C.criticalPath y)[b + 1] = .gate G ∧
       ((C.criticalPath x).take (a + 1)).Disjoint ((C.criticalPath y).take (b + 1)) := by
   classical
   obtain ⟨w, hwx, hwy⟩ := Finset.not_disjoint_iff.mp hinter
-  rw [List.mem_toFinset] at hwx hwy
-  -- `i` is the first position of the path from `x` lying on the path from `y`.
-  obtain ⟨i, hlt, hmem, hfirst⟩ : ∃ (i : ℕ) (hi : i < (C.criticalPath x).length),
-      (C.criticalPath x)[i] ∈ C.criticalPath y ∧
-        ∀ (k : ℕ) (hk : k < i), (C.criticalPath x)[k] ∉ C.criticalPath y := by
-    have hlt : (C.criticalPath x).findIdx (· ∈ C.criticalPath y) < (C.criticalPath x).length :=
-      List.findIdx_lt_length.mpr ⟨w, hwx, by simpa using hwy⟩
-    exact ⟨_, hlt, by simpa using List.findIdx_getElem (w := hlt),
-      fun k hk => by simpa using List.not_of_lt_findIdx hk⟩
+  have hlt : (C.criticalPath x).findIdx (· ∈ C.criticalPath y) < (C.criticalPath x).length :=
+    List.findIdx_lt_length.mpr
+      ⟨w, List.mem_toFinset.mp hwx, by simpa using List.mem_toFinset.mp hwy⟩
+  have hmem : (C.criticalPath x)[(C.criticalPath x).findIdx (· ∈ C.criticalPath y)] ∈
+      C.criticalPath y := by simpa using List.findIdx_getElem (w := hlt)
+  have hfirst (k : ℕ) (hk : k < (C.criticalPath x).findIdx (· ∈ C.criticalPath y)) :
+      (C.criticalPath x)[k]'(hk.trans hlt) ∉ C.criticalPath y := by
+    simpa using List.not_of_lt_findIdx hk
+  generalize (C.criticalPath x).findIdx (· ∈ C.criticalPath y) = i at hlt hmem hfirst
   obtain ⟨j, hj, hji⟩ := List.getElem_of_mem hmem
-  -- Neither meeting position is the start of its path, since the starts are distinct inputs.
-  obtain ⟨a, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (n := i) fun h0 =>
-    hxy (C.input_mem_criticalPath_iff.mp (by simpa [h0] using hmem))
-  obtain ⟨b, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (n := j) fun h0 =>
-    hxy (C.input_mem_criticalPath_iff.mp
-      (by simpa [h0] using (hji.symm ▸ List.getElem_mem hlt :
-        (C.criticalPath y)[j] ∈ C.criticalPath x))).symm
-  obtain ⟨⟨G, tx⟩, hxRead, hxGate⟩ := C.criticalPath_step x hlt
-  obtain ⟨⟨G', ty⟩, hyRead, hyGate⟩ := C.criticalPath_step y hj
+  rcases i with _ | a
+  · exact absurd (C.input_mem_criticalPath_iff.mp (by simpa using hmem)) hxy
+  rcases j with _ | b
+  · exact absurd (C.input_mem_criticalPath_iff.mp (by simpa [← hji] using List.getElem_mem hlt))
+      hxy.symm
+  obtain ⟨⟨G, tx⟩, hxRead, hxGate⟩ := C.criticalPathAux_step C.size (.input x) hlt
+  obtain ⟨⟨G', ty⟩, hyRead, hyGate⟩ := C.criticalPathAux_step C.size (.input y) hj
   obtain rfl : G = G' := Wire.gate.inj (hxGate.symm.trans (hji.symm.trans hyGate))
-  refine ⟨a, b, hlt, hj, G, tx, ty, hxRead, hyRead, hxGate, hyGate,
+  refine ⟨a, b, hlt, hj, G, tx, ty, C.mem_slotReaders.mp (by simp [Circuit.criticalPath, hxRead]),
+    C.mem_slotReaders.mp (by simp [Circuit.criticalPath, hyRead]), hxGate, hyGate,
     List.disjoint_left.mpr fun v hvx hvy => ?_⟩
   obtain ⟨k, hk, rfl⟩ := List.mem_take_iff_getElem.mp hvx
   exact hfirst k (by omega) (List.mem_of_mem_take hvy)
@@ -691,121 +601,65 @@ theorem Circuit.exists_bottleneck_of_not_disjoint_criticalPath
             I (C.program.lines G).op (fun t => if t = tx then f₂ bx else f₃ by_) ∧
           C.eval I (Function.update (Function.update ρ x bx) y by_) 0 =
             f₁ (I (C.program.lines G).op fun t => if t = tx then f₂ bx else f₃ by_) := by
-  obtain ⟨a, b, ha, hb, G, tx, ty, hxRead, hyRead, hxGate, hyGate, hdisj⟩ :=
+  obtain ⟨a, b, ha, hb, G, tx, ty, hxWire, hyWire, hxGate, hyGate, hdisj⟩ :=
     C.exists_first_meet_criticalPath hxy hinter
-  /- The prefixes `Px` and `Py` of the two paths before `G` are disjoint, lie below `G`, and are
-  closed under reading except into `G`. -/
-  set px := C.criticalPath x
-  set py := C.criticalPath y
-  set Px := px.take (a + 1)
-  set Py := py.take (b + 1)
-  have hrankX : ∀ w ∈ Px, w.rank < (Wire.gate G : Wire n C.size).rank := fun w hw =>
-    hxGate ▸ C.rank_lt_of_mem_take_criticalPath x ha hw
-  have hrankY : ∀ w ∈ Py, w.rank < (Wire.gate G : Wire n C.size).rank := fun w hw =>
-    hyGate ▸ C.rank_lt_of_mem_take_criticalPath y hb hw
-  have hclosedX : ∀ s : C.Slot, C.slotWire s ∈ Px → s.1 = G ∨ Wire.gate s.1 ∈ Px := fun s hs =>
-    (C.gate_mem_take_criticalPath x ha hs).imp_left fun h => Wire.gate.inj (h.trans hxGate)
-  have hclosedY : ∀ s : C.Slot, C.slotWire s ∈ Py → s.1 = G ∨ Wire.gate s.1 ∈ Py := fun s hs =>
-    (C.gate_mem_take_criticalPath y hb hs).imp_left fun h => Wire.gate.inj (h.trans hyGate)
-  /- `G` reads `px[a]` through slot `tx` and `py[b]` through slot `ty`; these are distinct, and
-  by fan-in `2` they are the only slots of `G`. -/
-  have hxWire : C.slotWire ⟨G, tx⟩ = px[a] :=
-    C.mem_slotReaders.mp (by rw [hxRead]; exact List.mem_singleton_self _)
-  have hyWire : C.slotWire ⟨G, ty⟩ = py[b] :=
-    C.mem_slotReaders.mp (by rw [hyRead]; exact List.mem_singleton_self _)
-  have hxMem : px[a] ∈ Px := List.mem_take_iff_getElem.mpr ⟨a, by omega, rfl⟩
-  have hyMem : py[b] ∈ Py := List.mem_take_iff_getElem.mpr ⟨b, by omega, rfl⟩
-  have htxy : tx ≠ ty := by
-    rintro rfl
-    exact List.disjoint_left.mp hdisj hxMem (hxWire.symm.trans hyWire ▸ hyMem)
-  have hslots : ∀ t, t = tx ∨ t = ty := by
-    have := Program.fanInAtMost_iff.mp hfan G
-    have := Fin.val_ne_of_ne htxy
-    omega
+  set Px := (C.criticalPath x).take (a + 1)
+  set Py := (C.criticalPath y).take (b + 1)
+  have hxMem : (C.criticalPath x)[a] ∈ Px := List.mem_take_iff_getElem.mpr ⟨a, by omega, rfl⟩
+  have hyMem : (C.criticalPath y)[b] ∈ Py := List.mem_take_iff_getElem.mpr ⟨b, by omega, rfl⟩
+  have htxy : tx ≠ ty := fun h =>
+    List.disjoint_left.mp hdisj hxMem ((h ▸ hxWire).symm.trans hyWire ▸ hyMem)
   refine ⟨G, tx, ty, hxGate ▸ List.getElem_mem ha, hyGate ▸ List.getElem_mem hb,
     hxWire ▸ List.getElem_mem (Nat.lt_of_succ_lt ha),
     hyWire ▸ List.getElem_mem (Nat.lt_of_succ_lt hb), htxy, fun {U} I ρ => ?_⟩
-  /- Write `T w (bx, by_)` for the value of wire `w` under `ρ` updated to `bx` at `x` and `by_` at
-  `y`. -/
-  let assign : U × U → Fin n → U := fun p => Function.update (Function.update ρ x p.1) y p.2
-  have hassignX : ∀ p, assign p x = p.1 := fun p => by simp [assign, Function.update_of_ne hxy]
-  have hassignY : ∀ p, assign p y = p.2 := fun p => by simp [assign]
-  have hassign : ∀ p z, z ≠ x → z ≠ y → assign p z = ρ z := fun p z hzx hzy => by
-    simp [assign, Function.update_of_ne hzx, Function.update_of_ne hzy]
-  let T : Wire n C.size → U × U → U := fun w p => C.program.trace I (assign p) w
-  /- A wire off both prefixes is constant below `G`, and otherwise depends on `(bx, by_)` only
-  through the value of `G`. -/
-  have hout : ∀ w, w ∉ Px → w ∉ Py → ∀ p q,
-      (w.rank < (Wire.gate G : Wire n C.size).rank ∨ T (.gate G) p = T (.gate G) q) →
-      T w p = T w q := by
-    intro w
+  let T (w : Wire n C.size) (p : U × U) : U :=
+    C.program.trace I (Function.update (Function.update ρ x p.1) y p.2) w
+  let Compat (p q : U × U) (w : Wire n C.size) : Prop :=
+    if w ∈ Px then p.1 = q.1
+    else if w ∈ Py then p.2 = q.2
+    else w.rank < (Wire.gate G : Wire n C.size).rank ∨ T (.gate G) p = T (.gate G) q
+  have htrace (p q : U × U) (w : Wire n C.size) : Compat p q w → T w p = T w q := by
     induction w using C.program.wire_induction with
     | input z =>
-      intro hzPx hzPy p q _
-      have hzx : z ≠ x := fun h =>
-        hzPx (h ▸ List.mem_take_iff_getElem.mpr ⟨0, by omega, C.criticalPath_zero_getElem x⟩)
-      have hzy : z ≠ y := fun h =>
-        hzPy (h ▸ List.mem_take_iff_getElem.mpr ⟨0, by omega, C.criticalPath_zero_getElem y⟩)
-      simp only [T, Program.trace_input, hassign p z hzx hzy, hassign q z hzx hzy]
+      have : Wire.input z ∈ Px → z = x :=
+        fun h => C.input_mem_criticalPath_iff.mp (List.mem_of_mem_take h)
+      have : Wire.input z ∈ Py → z = y :=
+        fun h => C.input_mem_criticalPath_iff.mp (List.mem_of_mem_take h)
+      have : Wire.input x ∈ Px :=
+        List.mem_take_iff_getElem.mpr ⟨0, by omega, C.criticalPath_zero_getElem x⟩
+      have : Wire.input y ∈ Py :=
+        List.mem_take_iff_getElem.mpr ⟨0, by omega, C.criticalPath_zero_getElem y⟩
+      grind [Program.trace_input, Function.update_apply]
     | gate k ih =>
-      intro hkx hky p q hpq
-      rcases eq_or_ne k G with rfl | hkG
-      · exact hpq.resolve_left (lt_irrefl _)
-      simp only [T, Program.trace_gate]
-      refine congrArg _ (funext fun t => ih t (fun ht => (hclosedX ⟨k, t⟩ ht).elim hkG hkx)
-        (fun ht => (hclosedY ⟨k, t⟩ ht).elim hkG hky) p q
-        (hpq.imp_left (C.rank_lt_of_slotWire_eq (s := ⟨k, t⟩) rfl).trans))
-  /- A wire of `Px` depends only on `bx`, and a wire of `Py` only on `by_`. Both follow from one
-  argument about a prefix `P` whose only input is `z`: a slot read on `P` from outside `P` lies
-  below `G`, and also outside the other prefix `Q`, so it lies on neither prefix. -/
-  have hprefix : ∀ (z : Fin n) (π : U × U → U) (P Q : List (Wire n C.size)),
-      (∀ u, Wire.input u ∈ P → u = z) → (∀ p, assign p z = π p) →
-      (∀ w ∈ P, w.rank < (Wire.gate G : Wire n C.size).rank) →
-      (∀ s : C.Slot, C.slotWire s ∈ Q → s.1 = G ∨ Wire.gate s.1 ∈ Q) → P.Disjoint Q →
-      (∀ w, w ∉ P → w ∉ Q → ∀ p q,
-        w.rank < (Wire.gate G : Wire n C.size).rank → T w p = T w q) →
-      ∀ w ∈ P, ∀ p q : U × U, π p = π q → T w p = T w q := by
-    intro z π P Q hinput hπ hrank hclosed hdisjPQ hoff w
-    induction w using C.program.wire_induction with
-    | input u =>
-      intro hu p q hpq
-      obtain rfl := hinput u hu
-      simp only [T, Program.trace_input, hπ, hpq]
-    | gate k ih =>
-      intro hk p q hpq
-      simp only [T, Program.trace_gate]
-      refine congrArg _ (funext fun t => ?_)
-      by_cases ht : C.slotWire ⟨k, t⟩ ∈ P
-      · exact ih t ht p q hpq
-      refine hoff _ ht (fun hQ => ?_) p q ((C.rank_lt_of_slotWire_eq rfl).trans (hrank _ hk))
-      rcases hclosed ⟨k, t⟩ hQ with hkG | hkQ
-      · exact lt_irrefl _ (hkG ▸ hrank _ hk)
-      · exact List.disjoint_left.mp hdisjPQ hk hkQ
-  have hX : ∀ w ∈ Px, ∀ p q : U × U, p.1 = q.1 → T w p = T w q :=
-    hprefix x Prod.fst Px Py
-      (fun _ hu => (C.input_mem_criticalPath_iff).mp (List.mem_of_mem_take hu)) hassignX hrankX
-      hclosedY hdisj fun w hPx hPy p q hlt => hout w hPx hPy p q (Or.inl hlt)
-  have hY : ∀ w ∈ Py, ∀ p q : U × U, p.2 = q.2 → T w p = T w q :=
-    hprefix y Prod.snd Py Px
-      (fun _ hu => (C.input_mem_criticalPath_iff).mp (List.mem_of_mem_take hu)) hassignY hrankY
-      hclosedX hdisj.symm fun w hPy hPx p q hlt => hout w hPx hPy p q (Or.inl hlt)
-  /- Hence `G` computes `I (C.program.lines G).op` on `(f₂ bx, f₃ by_)`, and the output factors
-  through `G`, since it has out-degree `0` and so lies on neither prefix. -/
+      intro hC
+      have := C.rank_lt_of_mem_take_criticalPath x ha (w := .gate k)
+      have := C.rank_lt_of_mem_take_criticalPath y hb (w := .gate k)
+      by_cases hkG : k = G
+      · grind
+      · refine (C.program.trace_gate I _ k).trans
+          ((congrArg _ (funext fun t => ih t ?_)).trans (C.program.trace_gate I _ k).symm)
+        have := C.rank_lt_of_slotWire_eq (s := ⟨k, t⟩) rfl
+        have := C.gate_mem_take_criticalPath x ha (s := ⟨k, t⟩)
+        have := C.gate_mem_take_criticalPath y hb (s := ⟨k, t⟩)
+        have : Wire.gate k ∈ Px → Wire.gate k ∉ Py := fun h => List.disjoint_left.mp hdisj h
+        grind [Circuit.slotWire]
+  have hfanG := Program.fanInAtMost_iff.mp hfan G
   have hG (p) : T (.gate G) p = I (C.program.lines G).op
-      (fun t => if t = tx then T px[a] (p.1, p.1) else T py[b] (p.2, p.2)) := by
-    simp only [T, Program.trace_gate]
-    refine congrArg _ (funext fun t => ?_)
-    split_ifs with ht
-    · exact ht ▸ (congrArg (T · p) hxWire).trans (hX _ hxMem _ _ rfl)
-    · obtain rfl := (hslots t).resolve_left ht
-      exact (congrArg (T · p) hyWire).trans (hY _ hyMem _ _ rfl)
-  have hnot1 : C.outDeg (C.outputs 0) ≠ 1 := by
-    simp [C.outDeg_output_eq_zero_of_noDeadGates hnoDead]
-  have hfactor : (T (C.outputs 0)).FactorsThrough (T (.gate G)) := fun p q hpq =>
-    hout _ (fun h => hnot1 (C.outDeg_eq_one_of_mem_take_criticalPath x ha h))
-      (fun h => hnot1 (C.outDeg_eq_one_of_mem_take_criticalPath y hb h)) p q (Or.inr hpq)
-  exact ⟨Function.extend (T (.gate G)) (T (C.outputs 0)) _root_.id, fun bx => T px[a] (bx, bx),
-    fun by_ => T py[b] (by_, by_), fun bx by_ =>
-      ⟨hG (bx, by_), (hfactor.extend_apply _ (bx, by_)).symm.trans (congrArg _ (hG (bx, by_)))⟩⟩
+      (fun t => if t = tx then T (C.criticalPath x)[a] (p.1, p.1)
+        else T (C.criticalPath y)[b] (p.2, p.2)) :=
+    (C.program.trace_gate I _ G).trans <| congrArg _ <| funext fun t => by
+      split_ifs with ht
+      · exact ht ▸ (congrArg (T · p) hxWire).trans (htrace p (p.1, p.1) _ (by simp [Compat, hxMem]))
+      · exact (show t = ty by omega) ▸ (congrArg (T · p) hyWire).trans
+          (htrace p (p.2, p.2) _ (by simp [Compat, hyMem, List.disjoint_right.mp hdisj hyMem]))
+  have hfactor : (T (C.outputs 0)).FactorsThrough (T (.gate G)) := fun p q hpq => htrace p q _ <| by
+    have := C.outDeg_output_eq_zero_of_noDeadGates hnoDead
+    have := C.outDeg_eq_one_of_mem_take_criticalPath x ha (w := C.outputs 0)
+    have := C.outDeg_eq_one_of_mem_take_criticalPath y hb (w := C.outputs 0)
+    grind
+  exact ⟨Function.extend (T (.gate G)) (T (C.outputs 0)) _root_.id,
+    fun bx => T (C.criticalPath x)[a] (bx, bx), fun by_ => T (C.criticalPath y)[b] (by_, by_),
+    fun bx by_ => ⟨hG (bx, by_),
+      (hfactor.extend_apply _ (bx, by_)).symm.trans (congrArg _ (hG (bx, by_)))⟩⟩
 
 end Cslib.Circuits

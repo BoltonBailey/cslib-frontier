@@ -15,11 +15,9 @@ public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Sqrt
 
-import CslibFrontier.Computability.Circuit.Erase
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Asymptotic
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Operations
-import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Amano–Maruoka Boundary Cover and Shared-Bottom-Negation Wigderson Fusion
@@ -111,13 +109,11 @@ private theorem shallowNotCount_le_notCost {n : ℕ} (D : ℕ) :
       shallowNotCount D p ≤ p.cost Boolean.notCost
   | _, .empty => le_rfl
   | _, .gate p line => by
+    have := shallowNotCount_le_notCost D p
     simp only [shallowNotCount, Program.cost_gate]
-    have ih := shallowNotCount_le_notCost D p
-    by_cases h : isShallowNot D p line
-    · simp only [h, ↓reduceIte, h.1, Boolean.notCost_not]
-      omega
-    · simp only [h, ↓reduceIte]
-      omega
+    split_ifs with h
+    · simp_all [isShallowNot, Boolean.notCost]
+    · omega
 
 private def fixNotLine {n g : ℕ} (b : Bool) :
     Line Boolean.signature n g → Line Monotone.signature n g
@@ -148,71 +144,43 @@ private theorem depth_fixNotLine_le {n g : ℕ} (b : Bool) (line : Line Boolean.
 private def shallowNotPrefix {n g D : ℕ} (p : Program Boolean.signature n g)
     (line : Line Boolean.signature n g) (α : BitString (shallowNotCount D (p.gate line))) :
     BitString (shallowNotCount D p) :=
-  fun j => α ⟨j.val, by
-    simp only [shallowNotCount]
-    omega⟩
+  fun j => α ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.le_add_right _ _)⟩
 
 private def shallowNotValue {n g D : ℕ} (p : Program Boolean.signature n g)
     (line : Line Boolean.signature n g) (α : BitString (shallowNotCount D (p.gate line))) : Bool :=
   if h : isShallowNot D p line then
     α ⟨shallowNotCount D p, by
       simp only [shallowNotCount, h, ↓reduceIte]
-      omega⟩
+      exact Nat.lt_succ_self _⟩
   else false
 
-private def shallowNotReplacements {n : ℕ} (D : ℕ) :
+private def fixShallowNot {n : ℕ} (D : ℕ) :
     {g : ℕ} → (p : Program Boolean.signature n g) →
-      BitString (shallowNotCount D p) → Fin g → Option Bool
-  | _, .empty, _ => Fin.elim0
+      BitString (shallowNotCount D p) → Program Monotone.signature n g
+  | _, .empty, _ => .empty
   | _, .gate p line, α =>
-    Fin.lastCases (if line.op = .not then some (shallowNotValue p line α) else none)
-      (shallowNotReplacements D p (shallowNotPrefix p line α))
-
-private def frozenConstant {n g : ℕ} (b : Bool) : Line Monotone.signature n g :=
-  ⟨.const b, Fin.elim0⟩
-
-private def fixShallowNot {n g : ℕ} (D : ℕ) (p : Program Boolean.signature n g)
-    (α : BitString (shallowNotCount D p)) : Program Monotone.signature n g :=
-  p.replaceGatesWith (fixNotLine false) frozenConstant (shallowNotReplacements D p α)
-
-private theorem fixShallowNot_gate {n g D : ℕ} (p : Program Boolean.signature n g)
-    (line : Line Boolean.signature n g) (α : BitString (shallowNotCount D (p.gate line))) :
-    fixShallowNot D (p.gate line) α =
-      (fixShallowNot D p (shallowNotPrefix p line α)).gate
-        (fixNotLine (shallowNotValue p line α) line) := by
-  unfold fixShallowNot
-  rw [Program.replaceGatesWith]
-  simp only [shallowNotReplacements, Fin.lastCases_castSucc, Fin.lastCases_last]
-  rcases line with ⟨op, wires⟩
-  cases op <;> rfl
+    (fixShallowNot D p (shallowNotPrefix p line α)).gate
+      (fixNotLine (shallowNotValue p line α) line)
 
 private theorem cost_fixShallowNot {n : ℕ} (D : ℕ) :
     ∀ {g : ℕ} (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)),
       (fixShallowNot D p α).cost Monotone.binaryCost = p.cost Boolean.binaryCost
   | _, .empty, _ => rfl
   | _, .gate p line, α => by
-    simp only [fixShallowNot_gate, Program.cost_gate, cost_fixShallowNot D p, binaryCost_fixNotLine]
+    simp only [fixShallowNot, Program.cost_gate, cost_fixShallowNot D p, binaryCost_fixNotLine]
 
-private theorem depths_fixShallowNot_le {n : ℕ} (D : ℕ) :
+private theorem wireDepths_fixShallowNot_le {n : ℕ} (D : ℕ) :
     ∀ {g : ℕ} (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p))
-      (k : Fin g), (fixShallowNot D p α).depths k ≤ p.depths k
-  | _, .empty, _, k => k.elim0
-  | _, .gate p line, α, k => by
+      (w : Wire n g), (fixShallowNot D p α).wireDepths w ≤ p.wireDepths w
+  | _, .empty, _, .input _ => le_rfl
+  | _, .empty, _, .gate k => k.elim0
+  | _, .gate _ _, _, .input _ => le_rfl
+  | _, .gate p line, α, .gate k => by
     refine Fin.lastCases ?_ (fun j => ?_) k
-    · simp only [fixShallowNot_gate, Program.depths_gate_last]
-      refine depth_fixNotLine_le _ line fun w => ?_
-      cases w with
-      | input _ => exact le_rfl
-      | gate j => exact depths_fixShallowNot_le D p _ j
-    · simp only [fixShallowNot_gate, Program.depths_gate_castSucc]
-      exact depths_fixShallowNot_le D p _ j
-
-private theorem wireDepths_fixShallowNot_le {n g : ℕ} (D : ℕ)
-    (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)) (w : Wire n g) :
-    (fixShallowNot D p α).wireDepths w ≤ p.wireDepths w := by
-  cases w with
-  | input _ => exact le_rfl
-  | gate k => exact depths_fixShallowNot_le D p α k
+    · simp only [fixShallowNot, Program.wireDepths, Wire.elim_gate, Program.depths_gate_last]
+      exact depth_fixNotLine_le _ line (wireDepths_fixShallowNot_le D p _)
+    · simp only [fixShallowNot, Program.wireDepths, Wire.elim_gate, Program.depths_gate_castSucc]
+      exact wireDepths_fixShallowNot_le D p _ (.gate j)
 
 private theorem trace_fixShallowNot_mono {n g : ℕ} (D : ℕ)
     (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p))
@@ -231,89 +199,46 @@ private def shallowNotTrace {n : ℕ} (D : ℕ) (z : BitString n) :
     else
       line.eval Boolean.interpretation z (p.eval Boolean.interpretation z)
 
-private theorem shallowNotReplacements_eq_none {n g D : ℕ}
-    (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)) (k : Fin g) :
-    shallowNotReplacements D p α k = none ↔ (p.lines k).op ≠ .not := by
-  induction p with
-  | empty => exact k.elim0
-  | @gate g p line ih =>
-    refine Fin.lastCases ?_ (fun k => ?_) k
-    · simp [shallowNotReplacements, Program.lines_gate_last, Line.mapWires_op]
-    · simp only [shallowNotReplacements, Fin.lastCases_castSucc, Program.lines_gate_castSucc,
-        Line.mapWires_op]
-      exact ih _ k
-
-private theorem shallowNot_replacement_eq {n : ℕ} (D : ℕ) (z : BitString n) :
-    ∀ {g : ℕ} (p : Program Boolean.signature n g) (k : Fin g) (b : Bool),
-      p.wireDepths (.gate k) ≤ D →
-      shallowNotReplacements D p (shallowNotTrace D z p) k = some b →
-      b = p.trace Boolean.interpretation z (.gate k) := by
-  intro g p
-  induction p with
-  | empty => intro k; exact k.elim0
-  | @gate g p line ih =>
-    intro k b
-    have hprefix : shallowNotPrefix p line (shallowNotTrace D z (p.gate line)) =
-        shallowNotTrace D z p := by
-      funext j
-      simp only [shallowNotPrefix, shallowNotTrace, j.isLt, ↓reduceDIte]
-    refine Fin.lastCases ?_ (fun k => ?_) k
-    · intro depth value
-      have hd : line.depth p.wireDepths ≤ D := by
-        simpa only [Program.wireDepths, Wire.elim_gate, Program.depths_gate_last] using depth
-      by_cases hn : line.op = .not
-      · have hs : isShallowNot D p line := ⟨hn, hd⟩
-        simp only [shallowNotReplacements, Fin.lastCases_last, hn, ↓reduceIte,
-          shallowNotValue, hs, ↓reduceDIte, shallowNotTrace, lt_irrefl, Option.some.injEq] at value
-        rw [Program.trace_gate_last]
-        exact value.symm
-      · simp [shallowNotReplacements, hn] at value
-    · intro depth value
-      have hd : p.wireDepths (.gate k) ≤ D := by
-        simpa only [Program.wireDepths, Wire.elim_gate, Program.depths_gate_castSucc] using depth
-      simp only [shallowNotReplacements, Fin.lastCases_castSucc, hprefix] at value
-      exact (ih k b hd value).trans (p.trace_gate_castSucc line Boolean.interpretation z _).symm
-
 private theorem trace_fixShallowNot_eq {n : ℕ} (D : ℕ) (z : BitString n) :
-    ∀ {g : ℕ} (p : Program Boolean.signature n g) (α : BitString (shallowNotCount D p)),
-      α = shallowNotTrace D z p →
-      ∀ w : Wire n g, p.wireDepths w ≤ D →
-        (fixShallowNot D p α).trace Monotone.interpretation z w =
-          p.trace Boolean.interpretation z w := by
-  intro g p α hα
-  subst α
-  unfold fixShallowNot
-  refine p.trace_replaceGatesWith (fixNotLine false) frozenConstant ?_ ?_ _
-    Boolean.interpretation Monotone.interpretation z id (fun w => p.wireDepths w ≤ D)
-    ?_ ?_ (fun _ _ => rfl) (shallowNot_replacement_eq D z p)
-  · intro j k line f
-    rcases line with ⟨op, wires⟩
-    cases op with
-    | const _ | not =>
-      simp only [fixNotLine, Line.mapWires]
-      congr 1 with a : 1
-      exact a.elim0
-    | and | or => rfl
-  · intro j k b f
-    simp only [frozenConstant, Line.mapWires]
-    congr 1 with a : 1
-    exact a.elim0
-  · intro k hk i
-    exact (p.wireDepths_lines_lt k i).le.trans hk
-  · intro k hk v
-    have hn := (shallowNotReplacements_eq_none p _ k).mp hk
-    rcases e : p.lines k with ⟨op, wires⟩
-    cases op with
-    | not => exact (hn (congrArg Line.op e)).elim
-    | const _ | and | or => rfl
+    ∀ {g : ℕ} (p : Program Boolean.signature n g) (w : Wire n g),
+      p.wireDepths w ≤ D →
+      (fixShallowNot D p (shallowNotTrace D z p)).trace Monotone.interpretation z w =
+        p.trace Boolean.interpretation z w
+  | _, _, .input _, _ => rfl
+  | _, .empty, .gate k, _ => k.elim0
+  | _, .gate p line, .gate k, hw => by
+    have hpre : shallowNotPrefix p line (shallowNotTrace D z (p.gate line)) =
+        shallowNotTrace D z p :=
+      funext fun j => by simp only [shallowNotPrefix, shallowNotTrace, j.isLt, ↓reduceDIte]
+    revert hw
+    refine Fin.lastCases (fun hw => ?_) (fun j hw => ?_) k
+    · have hd : line.depth p.wireDepths ≤ D := by
+        simpa only [Program.wireDepths, Wire.elim_gate, Program.depths_gate_last] using hw
+      rw [fixShallowNot, hpre, Program.trace_gate_last, Program.trace_gate_last]
+      rcases line with ⟨op, wires⟩
+      cases op with
+      | const _ => rfl
+      | not =>
+        simp only [fixNotLine, Line.eval, Monotone.interpretation, shallowNotValue,
+          show isShallowNot D p ⟨.not, wires⟩ from ⟨rfl, hd⟩, ↓reduceDIte, shallowNotTrace,
+          lt_irrefl]
+        rfl
+      | and | or =>
+        simp only [fixNotLine, Monotone.interpretation, Boolean.interpretation]
+        congr 1 <;> exact trace_fixShallowNot_eq D z p (wires _)
+          (Nat.le_of_lt ((Line.wireDepth_lt_depth _ _ _).trans_le hd))
+    · rw [fixShallowNot, hpre,
+        show (Wire.gate j.castSucc : Wire n _) = (Wire.gate j).castSucc from rfl,
+        Program.trace_gate_castSucc, Program.trace_gate_castSucc]
+      exact trace_fixShallowNot_eq D z p (.gate j)
+        (by simpa only [Program.wireDepths, Wire.elim_gate, Program.depths_gate_castSucc] using hw)
 
 private theorem isShallowNot_of_not_lt {n g D : ℕ} {p : Program Boolean.signature n g}
     {line : Line Boolean.signature n g} {r : Fin (shallowNotCount D (p.gate line))}
     (hr : ¬ r.val < shallowNotCount D p) : isShallowNot D p line := by
-  have hlt := r.isLt
-  simp only [shallowNotCount] at hlt
   by_contra hns
-  simp only [hns, ↓reduceIte] at hlt
+  have := r.isLt
+  simp only [shallowNotCount, hns, ↓reduceIte] at this
   omega
 
 private def shallowNotInput {n : ℕ} (D : ℕ) :
@@ -333,11 +258,9 @@ private theorem wireDepths_shallowNotInput_le {n : ℕ} (D : ℕ) :
   | _, .empty, r => r.elim0
   | _, .gate p line, r => by
     simp only [shallowNotInput]
-    by_cases hr : r.val < shallowNotCount D p
-    · simp only [hr, ↓reduceDIte, Program.wireDepths_gate_castSucc]
-      exact wireDepths_shallowNotInput_le D p ⟨r.val, hr⟩
-    · simp only [hr, ↓reduceDIte, Program.wireDepths_gate_castSucc]
-      exact Nat.le_of_lt
+    split_ifs with hr <;> rw [Program.wireDepths_gate_castSucc]
+    · exact wireDepths_shallowNotInput_le D p ⟨r.val, hr⟩
+    · exact Nat.le_of_lt
         ((line.wireDepth_lt_depth p.wireDepths _).trans_le (isShallowNot_of_not_lt hr).2)
 
 private theorem trace_shallowNotInput_eq_not {n : ℕ} (D : ℕ) (z : BitString n) :
@@ -349,98 +272,24 @@ private theorem trace_shallowNotInput_eq_not {n : ℕ} (D : ℕ) (z : BitString 
         !(shallowNotTrace D z p r)
   | _, .empty, r, _, _ => r.elim0
   | _, .gate p line, r, α, hpref => by
-    by_cases hr : r.val < shallowNotCount D p
-    · simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot_gate]
-      rw [Program.trace_gate_castSucc]
+    simp only [shallowNotInput, shallowNotTrace, fixShallowNot]
+    split_ifs with hr
+    · rw [Program.trace_gate_castSucc]
       exact trace_shallowNotInput_eq_not D z p ⟨r.val, hr⟩ _ fun j => by
-        have hj := hpref j
-        have hjlt : j.val < shallowNotCount D p := j.isLt.trans hr
-        simpa only [shallowNotPrefix, shallowNotTrace, hjlt, ↓reduceDIte] using hj
-    · have hs : isShallowNot D p line := isShallowNot_of_not_lt hr
+        simpa only [shallowNotPrefix, shallowNotTrace, j.isLt.trans hr, ↓reduceDIte] using hpref j
+    · have hs := isShallowNot_of_not_lt hr
       have hreq : r.val = shallowNotCount D p := by
-        have hlt := r.isLt
-        simp only [shallowNotCount, hs, ↓reduceIte] at hlt
+        have := r.isLt
+        simp only [shallowNotCount, hs, ↓reduceIte] at this
         omega
-      have hall : shallowNotPrefix p line α = shallowNotTrace D z p := by
-        funext j
-        have hj := hpref ⟨j.val, by omega⟩
-        simpa only [shallowNotPrefix, shallowNotTrace, j.isLt, ↓reduceDIte] using hj
-      simp only [shallowNotInput, shallowNotTrace, hr, ↓reduceDIte, fixShallowNot_gate]
-      rw [Program.trace_gate_castSucc]
-      have hd_in : p.wireDepths (line.wires ⟨0, by
-          rw [hs.1]
-          decide⟩) ≤ D :=
-        Nat.le_of_lt ((line.wireDepth_lt_depth p.wireDepths _).trans_le hs.2)
-      rw [trace_fixShallowNot_eq D z p _ hall _ hd_in]
+      have hall : shallowNotPrefix p line α = shallowNotTrace D z p := funext fun j => by
+        simpa only [shallowNotPrefix, shallowNotTrace, j.isLt, ↓reduceDIte] using
+          hpref ⟨j.val, by omega⟩
+      rw [Program.trace_gate_castSucc, hall, trace_fixShallowNot_eq D z p _
+        (Nat.le_of_lt ((line.wireDepth_lt_depth p.wireDepths _).trans_le hs.2))]
       rcases line with ⟨op, wires⟩
       cases hs.1
-      change p.trace Boolean.interpretation z (wires 0) =
-        !(!(p.trace Boolean.interpretation z (wires 0)))
-      rw [Bool.not_not]
-
-private theorem exists_first_diff :
-    ∀ {m : ℕ} {a b : BitString m}, a ≠ b →
-      ∃ r : Fin m, a r ≠ b r ∧
-        ∀ j : Fin r.val, a ⟨j.val, j.isLt.trans r.isLt⟩ = b ⟨j.val, j.isLt.trans r.isLt⟩
-  | 0, _, _, hne => absurd (funext fun j => j.elim0) hne
-  | m + 1, a, b, hne => by
-    by_cases hpre : (fun j : Fin m => a j.castSucc) = (fun j : Fin m => b j.castSucc)
-    · refine ⟨Fin.last m, ?_, fun j => congrFun hpre j⟩
-      intro hlast
-      apply hne
-      funext j
-      exact Fin.lastCases hlast (fun i => congrFun hpre i) j
-    · obtain ⟨r, hr, hmin⟩ := exists_first_diff hpre
-      exact ⟨r.castSucc, hr, hmin⟩
-
-/-- Binary-tree prefix index encoding `(r, β) ↦ 2 ^ r - 1 + code(β)` into `{0, ..., 2 ^ m - 2}`. -/
-private def encodePrefix {m : ℕ} (r : Fin m) (β : BitString r.val) : ℕ :=
-  2 ^ r.val - 1 + (BitString.equivFin r.val β).val
-
-private theorem encodePrefix_lt {m : ℕ} (r : Fin m) (β : BitString r.val) :
-    encodePrefix r β < 2 ^ m - 1 := by
-  have hclt := (BitString.equivFin r.val β).isLt
-  have hpow_r_pos : 1 ≤ 2 ^ r.val := Nat.one_le_two_pow
-  have hpow_le : 2 * 2 ^ r.val ≤ 2 ^ m := by
-    simpa only [pow_succ'] using Nat.pow_le_pow_right (by decide : 1 ≤ 2) r.isLt
-  dsimp only [encodePrefix]
-  omega
-
-/-- Inverse decoding of a prefix index `s < 2 ^ m - 1` into `(r, β)` via `r = ⌊log₂(s + 1)⌋`. -/
-private def decodePrefix {m : ℕ} (s : ℕ) (hs : s < 2 ^ m - 1) :
-    Σ r : Fin m, BitString r.val :=
-  let rv := Nat.log 2 (s + 1)
-  have hrv : rv < m :=
-    (Nat.log_lt_iff_lt_pow one_lt_two (Nat.succ_ne_zero s)).mpr (by omega)
-  have hrem : s + 1 - 2 ^ rv < 2 ^ rv := by
-    have hlt : s + 1 < 2 * 2 ^ rv := by
-      simpa only [rv, Nat.succ_eq_add_one, pow_succ'] using
-        Nat.lt_pow_succ_log_self one_lt_two (s + 1)
-    omega
-  ⟨⟨rv, hrv⟩, (BitString.equivFin rv).symm ⟨s + 1 - 2 ^ rv, hrem⟩⟩
-
-private theorem decodePrefix_encodePrefix {m : ℕ} (r : Fin m) (β : BitString r.val) :
-    decodePrefix (m := m) (encodePrefix r β) (encodePrefix_lt r β) = ⟨r, β⟩ := by
-  set code := BitString.equivFin r.val β
-  have hclt : code.val < 2 ^ r.val := code.isLt
-  have hpow_r_pos : 1 ≤ 2 ^ r.val := Nat.one_le_two_pow
-  have hs1 : encodePrefix r β + 1 = 2 ^ r.val + code.val := by
-    dsimp only [encodePrefix, code]
-    omega
-  have hlog : Nat.log 2 (encodePrefix r β + 1) = r.val := by
-    rw [Nat.log_eq_iff (Or.inr ⟨one_lt_two, Nat.succ_ne_zero _⟩), Nat.succ_eq_add_one, hs1,
-      pow_succ']
-    omega
-  have hsub : encodePrefix r β + 1 - 2 ^ Nat.log 2 (encodePrefix r β + 1) = code.val := by
-    rw [hlog, hs1]
-    omega
-  have hcast : ∀ (r' : Fin m) (u : Fin (2 ^ r'.val)), r' = r → u.val = code.val →
-      (⟨r', (BitString.equivFin r'.val).symm u⟩ : Σ r : Fin m, BitString r.val) = ⟨r, β⟩ := by
-    rintro r' u rfl hu
-    have hueq : u = code := Fin.ext hu
-    rw [hueq]
-    exact congrArg (Sigma.mk r') ((BitString.equivFin r'.val).symm_apply_apply β)
-  exact hcast _ _ (Fin.ext hlog) hsub
+      exact (Bool.not_not _).symm
 
 /-- **Amano–Maruoka / Sung–Tanaka `2 ^ (t + 1) - 1` monotone boundary cover** ([SungTanaka2003];
 [AmanoMaruoka2005], *SIAM J. Comput.* 35(1):201–216, 2005; preliminary version *MFCS* 1998) for any
@@ -463,98 +312,78 @@ theorem exists_monotone_boundary_cover_of_notCount {n : ℕ} (c : Circuit Boolea
   let D := c.depth
   let p := c.program
   let m := shallowNotCount D p
-  have hmt : m ≤ t := shallowNotCount_le_notCost D p
-  have hpow_mt : 2 ^ m ≤ 2 ^ t := Nat.pow_le_pow_right (by decide) hmt
+  have hpow_mt : 2 ^ m ≤ 2 ^ t := Nat.pow_le_pow_right (by decide) (shallowNotCount_le_notCost D p)
   have hpow_t_pos : 1 ≤ 2 ^ t := Nat.one_le_two_pow
   have hpow_t1 : 2 ^ (t + 1) = 2 * 2 ^ t := pow_succ' 2 t
-  let fullCirc (α : BitString m) : Circuit Monotone.signature n 1 :=
-    ⟨fixShallowNot D p α, c.outputs⟩
-  let dropCirc (r : Fin m) (β : BitString r.val) : Circuit Monotone.signature n 1 :=
-    ⟨fixShallowNot D p (BitString.zeroExtend β), fun _ => shallowNotInput D p r⟩
+  have hcard : Fintype.card (Σ r : Fin m, BitString r.val) = 2 ^ m - 1 := by
+    simp only [Fintype.card_sigma, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    clear * -
+    induction m with
+    | zero => rfl
+    | succ m ih =>
+      have : 1 ≤ 2 ^ m := Nat.one_le_two_pow
+      simp only [Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last, ih, pow_succ]
+      omega
+  let eDrop : (Σ r : Fin m, BitString r.val) ≃ Fin (2 ^ m - 1) := Fintype.equivFinOfCardEq hcard
+  let dropPair (q : Σ r : Fin m, BitString r.val) : BitString m × Wire n c.size :=
+    (BitString.zeroExtend q.2, shallowNotInput D p q.1)
+  let mk (s : Fin (2 ^ (t + 1) - 1)) : BitString m × Wire n c.size :=
+    if hs : s.val < 2 ^ m - 1 then dropPair (eDrop.symm ⟨s.val, hs⟩)
+    else ((BitString.equivFin m).symm
+      ⟨(s.val - (2 ^ m - 1)) % 2 ^ m, Nat.mod_lt _ (Nat.two_pow_pos m)⟩, c.outputs 0)
   let M (s : Fin (2 ^ (t + 1) - 1)) : Circuit Monotone.signature n 1 :=
-    if hs : s.val < 2 ^ m - 1 then
-      dropCirc (decodePrefix (m := m) s.val hs).1 (decodePrefix (m := m) s.val hs).2
-    else if hs2 : 2 ^ t - 1 ≤ s.val ∧ s.val - (2 ^ t - 1) < 2 ^ m then
-      fullCirc ((BitString.equivFin m).symm ⟨s.val - (2 ^ t - 1), hs2.2⟩)
-    else
-      fullCirc (fun _ => false)
-  have hfull_ok (α : BitString m) :
-      (fullCirc α).program.cost Monotone.binaryCost ≤ c.program.cost Boolean.binaryCost ∧
-        (fullCirc α).depth ≤ D :=
-    ⟨(cost_fixShallowNot D p α).le, (Circuit.depth_le_iff _).mpr fun j =>
-      (wireDepths_fixShallowNot_le D p α (c.outputs j)).trans (c.outputDepths_le_depth j)⟩
-  have hdrop_ok (r : Fin m) (β : BitString r.val) :
-      (dropCirc r β).program.cost Monotone.binaryCost ≤ c.program.cost Boolean.binaryCost ∧
-        (dropCirc r β).depth ≤ D :=
-    ⟨(cost_fixShallowNot D p _).le, (Circuit.depth_le_iff _).mpr fun _ =>
-      (wireDepths_fixShallowNot_le D p _ _).trans (wireDepths_shallowNotInput_le D p r)⟩
+    ⟨fixShallowNot D p (mk s).1, fun _ => (mk s).2⟩
   have hdiff_sep {x y : BitString n} (hyx : y ≤ x)
       (hne : shallowNotTrace D x p ≠ shallowNotTrace D y p) :
       ∃ s : Fin (2 ^ (t + 1) - 1), s.val < 2 ^ t - 1 ∧
         (M s).eval Monotone.interpretation x 0 = true ∧
         (M s).eval Monotone.interpretation y 0 = false := by
-    obtain ⟨r, hrne, hmin⟩ := exists_first_diff hne
+    classical
+    have hex : ∃ i, ∃ h : i < m, shallowNotTrace D x p ⟨i, h⟩ ≠ shallowNotTrace D y p ⟨i, h⟩ :=
+      by_contra fun h => hne (funext fun r => by_contra fun hr => h ⟨r.val, r.isLt, hr⟩)
+    obtain ⟨hi, hrne⟩ := Nat.find_spec hex
+    let r : Fin m := ⟨Nat.find hex, hi⟩
     let β : BitString r.val := fun j => shallowNotTrace D x p ⟨j.val, j.isLt.trans r.isLt⟩
-    have hs_lt_m : encodePrefix r β < 2 ^ m - 1 := encodePrefix_lt r β
-    let s : Fin (2 ^ (t + 1) - 1) := ⟨encodePrefix r β, by omega⟩
-    have hMs : M s = dropCirc r β := by
-      dsimp only [M, s]
-      rw [dite_eq_left hs_lt_m, decodePrefix_encodePrefix]
-    have heval_x : (dropCirc r β).eval Monotone.interpretation x 0 = !(shallowNotTrace D x p r) :=
-      trace_shallowNotInput_eq_not D x p r (BitString.zeroExtend β) fun j => by
-        simp only [BitString.zeroExtend, j.isLt, ↓reduceDIte, β]
-    have heval_y : (dropCirc r β).eval Monotone.interpretation y 0 = !(shallowNotTrace D y p r) :=
-      trace_shallowNotInput_eq_not D y p r (BitString.zeroExtend β) fun j => by
-        simp only [BitString.zeroExtend, j.isLt, ↓reduceDIte, β, hmin j]
-    have hmono_xy : (!shallowNotTrace D y p r) ≤ (!shallowNotTrace D x p r) := by
-      have htr_le : (dropCirc r β).eval Monotone.interpretation y 0 ≤
-          (dropCirc r β).eval Monotone.interpretation x 0 :=
-        trace_fixShallowNot_mono D p (BitString.zeroExtend β) hyx (shallowNotInput D p r)
-      rwa [heval_y, heval_x] at htr_le
+    let k := eDrop ⟨r, β⟩
+    have hx := trace_shallowNotInput_eq_not D x p r (BitString.zeroExtend β) fun j => by
+      simp only [BitString.zeroExtend, j.isLt, ↓reduceDIte, β]
+    have hy := trace_shallowNotInput_eq_not D y p r (BitString.zeroExtend β) fun j => by
+      simp only [BitString.zeroExtend, j.isLt, ↓reduceDIte, β,
+        (by_contra fun h => Nat.find_min hex j.isLt ⟨_, h⟩ :
+          shallowNotTrace D x p ⟨j.val, j.isLt.trans r.isLt⟩ = _)]
+    have hle := trace_fixShallowNot_mono D p (BitString.zeroExtend β) hyx (shallowNotInput D p r)
+    rw [hx, hy] at hle
     have hvals : (!shallowNotTrace D x p r) = true ∧ (!shallowNotTrace D y p r) = false := by
-      revert hrne hmono_xy
+      revert hrne hle
       cases shallowNotTrace D x p r <;> cases shallowNotTrace D y p r <;> decide
-    exact ⟨s, by
-        dsimp only [s]
-        omega,
-      by rw [hMs, heval_x, hvals.1], by rw [hMs, heval_y, hvals.2]⟩
+    have hmk : mk ⟨k.val, by omega⟩ = dropPair ⟨r, β⟩ := by
+      simp only [mk, k.isLt, ↓reduceDIte, Fin.eta, k, Equiv.symm_apply_apply]
+    exact ⟨⟨k.val, by omega⟩, Nat.lt_of_lt_of_le k.isLt (by omega),
+      by simpa only [M, Circuit.eval, Function.comp_apply, hmk] using hx.trans hvals.1,
+      by simpa only [M, Circuit.eval, Function.comp_apply, hmk] using hy.trans hvals.2⟩
   have hout_depth : p.wireDepths (c.outputs 0) ≤ D := c.outputDepths_le_depth 0
-  refine ⟨M, fun s => ?_, fun x y hyx hx hy => ?_, fun x y hyx hx hy => ?_⟩
-  · dsimp only [M]
-    by_cases hs : s.val < 2 ^ m - 1
-    · rw [dite_eq_left hs]
-      exact hdrop_ok _ _
-    · rw [dite_eq_right hs]
-      by_cases hs2 : 2 ^ t - 1 ≤ s.val ∧ s.val - (2 ^ t - 1) < 2 ^ m
-      · rw [dite_eq_left hs2]
-        exact hfull_ok _
-      · rw [dite_eq_right hs2]
-        exact hfull_ok _
-  · by_cases htr : shallowNotTrace D x p = shallowNotTrace D y p
-    · let α := shallowNotTrace D x p
-      let code : Fin (2 ^ m) := BitString.equivFin m α
-      have hclt : code.val < 2 ^ m := code.isLt
-      let sv := 2 ^ t - 1 + code.val
-      let s : Fin (2 ^ (t + 1) - 1) := ⟨sv, by omega⟩
-      have hnot1 : ¬ sv < 2 ^ m - 1 := by omega
-      have hs2 : 2 ^ t - 1 ≤ sv ∧ sv - (2 ^ t - 1) < 2 ^ m := by omega
-      have hMs : M s = fullCirc α := by
-        have hfin : (⟨sv - (2 ^ t - 1), hs2.2⟩ : Fin (2 ^ m)) = code :=
-          Fin.ext (Nat.add_sub_cancel_left _ _)
-        dsimp only [M, s]
-        simp only [hnot1, hs2, and_self, ↓reduceDIte, hfin]
-        exact congrArg fullCirc ((BitString.equivFin m).symm_apply_apply α)
-      exact ⟨s, hMs ▸ (trace_fixShallowNot_eq D x p α rfl (c.outputs 0) hout_depth).trans hx,
-        hMs ▸ (trace_fixShallowNot_eq D y p α htr (c.outputs 0) hout_depth).trans hy⟩
-    · obtain ⟨s, -, hsx, hsy⟩ := hdiff_sep hyx htr
-      exact ⟨s, hsx, hsy⟩
-  · by_cases htr : shallowNotTrace D x p = shallowNotTrace D y p
-    · have hex := (trace_fixShallowNot_eq D x p _ rfl (c.outputs 0) hout_depth).trans hx
-      have hey := (trace_fixShallowNot_eq D y p _ htr (c.outputs 0) hout_depth).trans hy
-      have hle := trace_fixShallowNot_mono D p (shallowNotTrace D x p) hyx (c.outputs 0)
-      rw [hex, hey] at hle
-      exact absurd hle (by decide)
-    · exact hdiff_sep hyx htr
+  refine ⟨M, fun s => ⟨(cost_fixShallowNot D p _).le, (Circuit.depth_le_iff _).mpr fun _ =>
+    (wireDepths_fixShallowNot_le D p _ _).trans (by
+      dsimp only [M, mk]
+      split_ifs
+      · exact wireDepths_shallowNotInput_le D p _
+      · exact hout_depth)⟩, fun x y hyx hx hy => ?_, fun x y hyx hx hy => ?_⟩
+  · rcases eq_or_ne (shallowNotTrace D x p) (shallowNotTrace D y p) with htr | htr
+    · let k := BitString.equivFin m (shallowNotTrace D x p)
+      have hmk : mk ⟨2 ^ m - 1 + k.val, by omega⟩ = (shallowNotTrace D x p, c.outputs 0) := by
+        simp only [mk, show ¬ 2 ^ m - 1 + k.val < 2 ^ m - 1 by omega, ↓reduceDIte,
+          Nat.add_sub_cancel_left, Nat.mod_eq_of_lt k.isLt, Fin.eta, k, Equiv.symm_apply_apply]
+      exact ⟨⟨2 ^ m - 1 + k.val, by omega⟩,
+        by simpa only [M, Circuit.eval, Function.comp_apply, hmk] using
+          (trace_fixShallowNot_eq D x p _ hout_depth).trans hx,
+        by simpa only [M, Circuit.eval, Function.comp_apply, hmk] using
+          htr ▸ (trace_fixShallowNot_eq D y p _ hout_depth).trans hy⟩
+    · exact (hdiff_sep hyx htr).imp fun _ h => h.2
+  · refine hdiff_sep hyx fun htr => ?_
+    have hle := trace_fixShallowNot_mono D p (shallowNotTrace D x p) hyx (c.outputs 0)
+    rw [trace_fixShallowNot_eq D x p _ hout_depth, htr,
+      trace_fixShallowNot_eq D y p _ hout_depth] at hle
+    exact absurd (hx ▸ hy ▸ hle : true ≤ false) (by decide)
 
 end BoundaryCover
 
@@ -577,14 +406,11 @@ private theorem specInput_self {N w : ℕ} (negVar : Fin w → Fin N) (u : BitSt
     specInput negVar (fun j => u (negVar j)) u = sparseNegSources negVar u := by
   funext i
   simp only [specInput, sparseNegSources]
-  by_cases h : i.val < N
-  · simp only [h, ↓reduceDIte]
-    by_cases hex : ∃ j : Fin w, negVar j = ⟨i.val, h⟩ ∧ u (negVar j) = false
-    · simp only [hex, decide_true, ↓reduceIte]
-      obtain ⟨j, hj, hfalse⟩ := hex
-      exact (hj ▸ hfalse).symm
-    · simp only [hex, decide_false, Bool.false_eq_true, ↓reduceIte]
-  · simp only [h, ↓reduceDIte]
+  by_cases h : i.val < N <;> simp only [h, ↓reduceDIte]
+  split_ifs with hex
+  · obtain ⟨j, hj, hfalse⟩ := of_decide_eq_true hex
+    exact (hj ▸ hfalse).symm
+  · rfl
 
 private theorem exists_le_true_of_eval_specInput {N w : ℕ} (negVar : Fin w → Fin N)
     {f : BooleanFunction N} (c : Circuit Monotone.signature (N + w) 1)
@@ -594,29 +420,17 @@ private theorem exists_le_true_of_eval_specInput {N w : ℕ} (negVar : Fin w →
     ∃ z : BitString N, z ≤ u ∧ f z = true := by
   let z : BitString N := fun i =>
     if decide (∃ j : Fin w, negVar j = i ∧ α j = false) then false else u i
-  have hzu : z ≤ u := fun i => by
-    simp only [z]
-    split_ifs
-    · exact Bool.false_le _
-    · exact Bool.le_refl _
-  have hin_le : ∀ i : Fin (N + w), specInput negVar α u i ≤ sparseNegSources negVar z i := by
-    intro i
-    simp only [specInput, sparseNegSources]
-    by_cases h : i.val < N
-    · simp only [h, ↓reduceDIte, z, Bool.le_refl]
-    · simp only [h, ↓reduceDIte]
-      set j : Fin w := ⟨i.val - N, by omega⟩
-      cases hα : α j
-      · have hex : ∃ j' : Fin w, negVar j' = negVar j ∧ α j' = false := ⟨j, rfl, hα⟩
-        simp only [z, hex, decide_true, ↓reduceIte, Bool.not_false, Bool.le_refl]
-      · simp only [Bool.not_true, Bool.false_le]
-  have hcz_le : c.eval Monotone.interpretation (specInput negVar α u) 0 ≤
-      c.eval Monotone.interpretation (sparseNegSources negVar z) 0 :=
-    c.program.trace_rel (· ≤ ·) hin_le
-      (fun _ _ _ h => Monotone.interpretation_mono _ h) (c.outputs 0)
-  have hcz : c.eval Monotone.interpretation (sparseNegSources negVar z) 0 = f z :=
-    congrFun (hc z) 0
-  exact ⟨z, hzu, Bool.eq_true_of_true_le (heval ▸ hcz ▸ hcz_le)⟩
+  have hin_le : specInput negVar α u ≤ sparseNegSources negVar z := fun i => by
+    simp only [specInput, sparseNegSources, z]
+    by_cases h : i.val < N <;> simp only [h, ↓reduceDIte]
+    · exact le_rfl
+    · cases hα : α ⟨i.val - N, by omega⟩
+      · simp [show ∃ j', negVar j' = negVar ⟨i.val - N, by omega⟩ ∧ α j' = false from ⟨_, rfl, hα⟩]
+      · simp
+  have hcz_le := c.program.trace_rel (· ≤ ·) hin_le
+    (fun _ _ _ h => Monotone.interpretation_mono _ h) (c.outputs 0)
+  exact ⟨z, fun i => by by_cases h : ∃ j, negVar j = i ∧ α j = false <;> simp [z, h],
+    Bool.eq_true_of_true_le (heval.symm.trans_le (hcz_le.trans_eq (congrFun (hc z) 0)))⟩
 
 private theorem true_of_eval_specInput {N w : ℕ} (negVar : Fin w → Fin N)
     {f : BooleanFunction N} (hf : Monotone f)
@@ -648,23 +462,10 @@ private theorem trace_constPairProg_specFeed {N w : ℕ} (negVar : Fin w → Fin
     (α : BitString w) (u : BitString N) (i : Fin (N + w)) :
     (constPairProg N).trace Monotone.interpretation u (specFeed negVar α i) =
       specInput negVar α u i := by
-  have hg0 : (constPairProg N).trace Monotone.interpretation u (.gate 0) = false := by
-    change ((constFalseProg N).gate _).trace Monotone.interpretation u
-        ((Wire.gate (0 : Fin 1)).castSucc) = false
-    rw [Program.trace_gate_castSucc]
-    exact (Program.empty (σ := Monotone.signature)).trace_gate_last _ Monotone.interpretation u
-  have hg1 : (constPairProg N).trace Monotone.interpretation u (.gate 1) = true :=
-    (constFalseProg N).trace_gate_last _ Monotone.interpretation u
   simp only [specFeed, specInput]
-  by_cases h : i.val < N
-  · simp only [h, ↓reduceDIte]
-    split_ifs
-    · exact hg0
-    · rfl
-  · simp only [h, ↓reduceDIte]
-    cases α ⟨i.val - N, by omega⟩
-    · exact hg1
-    · exact hg0
+  by_cases h : i.val < N <;> simp only [h, ↓reduceDIte]
+  · split_ifs <;> rfl
+  · cases α ⟨i.val - N, by omega⟩ <;> rfl
 
 private def specCircuit {N w : ℕ} (negVar : Fin w → Fin N) (α : BitString w)
     (c : Circuit Monotone.signature (N + w) 1) : Circuit Monotone.signature N 1 :=
@@ -679,18 +480,12 @@ private theorem eval_specCircuit {N w : ℕ} (negVar : Fin w → Fin N) (α : Bi
       (Program.appendedWire (specFeed negVar α) (c.outputs 0)) = _
   rw [Program.trace_append_appendedWire]
   congr 1
-  funext i
-  exact trace_constPairProg_specFeed negVar α u i
+  exact funext (trace_constPairProg_specFeed negVar α u)
 
 private theorem andCost_specCircuit {N w : ℕ} (negVar : Fin w → Fin N) (α : BitString w)
     (c : Circuit Monotone.signature (N + w) 1) :
     (specCircuit negVar α c).program.cost Monotone.andCost = c.program.cost Monotone.andCost := by
-  change ((constPairProg N).append (specFeed negVar α) c.program).cost Monotone.andCost = _
-  rw [Program.cost_append]
-  have h0 : (constPairProg N).cost Monotone.andCost = 0 := by
-    simp only [constPairProg, constFalseProg, Program.cost_gate, Program.cost_empty,
-      Monotone.andCost_const]
-  omega
+  simp [specCircuit, constPairProg, constFalseProg, Program.cost_append]
 
 private def orCircuit {N : ℕ} (c₁ c₂ : Circuit Monotone.signature N 1) :
     Circuit Monotone.signature N 1 :=
@@ -701,18 +496,11 @@ private def orCircuit {N : ℕ} (c₁ c₂ : Circuit Monotone.signature N 1) :
 private theorem eval_orCircuit {N : ℕ} (c₁ c₂ : Circuit Monotone.signature N 1) (u : BitString N) :
     (orCircuit c₁ c₂).eval Monotone.interpretation u 0 =
       (c₁.eval Monotone.interpretation u 0 || c₂.eval Monotone.interpretation u 0) := by
-  let comb := c₁.append c₂
-  have hlast : (orCircuit c₁ c₂).eval Monotone.interpretation u 0 =
-      (comb.eval Monotone.interpretation u 0 || comb.eval Monotone.interpretation u 1) :=
-    comb.program.trace_gate_last _ Monotone.interpretation u
   have happ := congrFun (Circuit.eval_append (I := Monotone.interpretation) c₁ c₂ u)
-  have h0 : comb.eval Monotone.interpretation u 0 = c₁.eval Monotone.interpretation u 0 :=
-    (happ (Fin.castAdd 1 (0 : Fin 1))).trans
-      (Fin.append_left (c₁.eval Monotone.interpretation u) (c₂.eval Monotone.interpretation u) 0)
-  have h1 : comb.eval Monotone.interpretation u 1 = c₂.eval Monotone.interpretation u 0 :=
-    (happ (Fin.natAdd 1 (0 : Fin 1))).trans
-      (Fin.append_right (c₁.eval Monotone.interpretation u) (c₂.eval Monotone.interpretation u) 0)
-  rw [hlast, h0, h1]
+  have h0 := (happ (Fin.castAdd 1 (0 : Fin 1))).trans (Fin.append_left _ _ 0)
+  have h1 := (happ (Fin.natAdd 1 (0 : Fin 1))).trans (Fin.append_right _ _ 0)
+  exact ((c₁.append c₂).program.trace_gate_last _ Monotone.interpretation u).trans
+    (congrArg₂ (· || ·) h0 h1)
 
 private theorem andCost_orCircuit {N : ℕ} (c₁ c₂ : Circuit Monotone.signature N 1) :
     (orCircuit c₁ c₂).program.cost Monotone.andCost =
@@ -729,18 +517,10 @@ private theorem eval_orFamily {N : ℕ} :
     ∀ (m : ℕ) (cs : Fin (m + 1) → Circuit Monotone.signature N 1) (u : BitString N),
       (orFamily m cs).eval Monotone.interpretation u 0 = true ↔
         ∃ i : Fin (m + 1), (cs i).eval Monotone.interpretation u 0 = true
-  | 0, cs, u =>
-    ⟨fun h => ⟨0, h⟩, fun ⟨i, hi⟩ => by
-      have hi0 : i = 0 := Fin.ext (Nat.lt_one_iff.mp i.isLt)
-      rwa [hi0] at hi⟩
+  | 0, cs, _ => ⟨fun h => ⟨0, h⟩, fun ⟨i, hi⟩ => by simpa only [orFamily, Fin.eq_zero i] using hi⟩
   | m + 1, cs, u => by
     rw [orFamily, eval_orCircuit, Bool.or_eq_true, eval_orFamily]
-    constructor
-    · rintro (⟨i, hi⟩ | hlast)
-      · exact ⟨i.castSucc, hi⟩
-      · exact ⟨Fin.last (m + 1), hlast⟩
-    · rintro ⟨i, hi⟩
-      exact Fin.lastCases (fun h => Or.inr h) (fun j h => Or.inl ⟨j, h⟩) i hi
+    conv_rhs => rw [Fin.exists_fin_succ']
 
 private theorem andCost_orFamily_le {N A : ℕ} :
     ∀ (m : ℕ) (cs : Fin (m + 1) → Circuit Monotone.signature N 1),
@@ -755,8 +535,7 @@ private def fusedCircuit {N w : ℕ} (negVar : Fin w → Fin N)
     (c : Circuit Monotone.signature (N + w) 1) : Circuit Monotone.signature N 1 :=
   orFamily (2 ^ w - 1) fun s =>
     have hs : s.val < 2 ^ w := by
-      have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
-      have hlt := s.isLt
+      have : 1 ≤ 2 ^ w := Nat.one_le_two_pow
       omega
     specCircuit negVar ((BitString.equivFin w).symm ⟨s.val, hs⟩) c
 
@@ -765,32 +544,19 @@ private theorem eval_fusedCircuit_eq_true_iff {N w : ℕ} (negVar : Fin w → Fi
     (fusedCircuit negVar c).eval Monotone.interpretation u 0 = true ↔
       ∃ α : BitString w, c.eval Monotone.interpretation (specInput negVar α u) 0 = true := by
   rw [fusedCircuit, eval_orFamily]
-  constructor
-  · rintro ⟨s, hs⟩
-    rw [eval_specCircuit] at hs
-    exact ⟨_, hs⟩
-  · rintro ⟨α, hα⟩
-    let code : Fin (2 ^ w) := BitString.equivFin w α
-    have hlt : code.val < 2 ^ w - 1 + 1 := by
-      have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
-      have hc := code.isLt
-      omega
-    refine ⟨⟨code.val, hlt⟩, ?_⟩
-    rw [eval_specCircuit]
-    have hsymm : (BitString.equivFin w).symm ⟨code.val, code.isLt⟩ = α :=
-      (BitString.equivFin w).symm_apply_apply α
-    rwa [hsymm]
+  refine ⟨fun ⟨s, hs⟩ => ⟨_, (eval_specCircuit ..).symm.trans hs⟩, fun ⟨α, hα⟩ => ?_⟩
+  have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
+  have hlt := (BitString.equivFin w α).isLt
+  refine ⟨⟨(BitString.equivFin w α).val, by omega⟩, ?_⟩
+  simpa [eval_specCircuit] using hα
 
 private theorem andCost_fusedCircuit_le {N w : ℕ} (negVar : Fin w → Fin N)
     (c : Circuit Monotone.signature (N + w) 1) :
     (fusedCircuit negVar c).program.cost Monotone.andCost ≤
       2 ^ w * c.program.cost Monotone.andCost := by
   have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
-  have hm1 : 2 ^ w - 1 + 1 = 2 ^ w := by omega
-  refine (andCost_orFamily_le (2 ^ w - 1) _ fun s => ?_).trans_eq
-    (congrArg (· * c.program.cost Monotone.andCost) hm1)
-  exact (andCost_specCircuit negVar ((BitString.equivFin w).symm
-    ⟨s.val, s.isLt.trans_eq hm1⟩) c).le
+  exact (andCost_orFamily_le (2 ^ w - 1) _ fun _ => (andCost_specCircuit negVar _ c).le).trans_eq
+    (by rw [Nat.sub_add_cancel hpos])
 
 /-- **Shared-bottom-negation Wigderson fusion and monotone Karchmer–Wigderson compiler**
 ([GuoMalkinOliveiraRosen2015]; compare [KorothSarma2017]). Given a monotone circuit `c` of `AND`
@@ -811,78 +577,51 @@ theorem sparseNeg_pairCover_and_kwDepth_le {N w : ℕ} (negVar : Fin w → Fin N
       ((2 ^ w * A : ℕ) : ℕ∞) ∧
     (∀ (_ : NeZero N), Monotone.eformulaDepth f ≤ ((w + c.depth : ℕ) : ℕ∞)) := by
   intro A
-  let M : Circuit Monotone.signature N 1 := fusedCircuit negVar c
-  have hM_comp : M.Computes Monotone.interpretation (fun x _ => f x) := by
-    intro u
-    funext o
-    have ho : o = 0 := Subsingleton.elim o 0
-    subst ho
-    rw [Bool.eq_iff_iff, eval_fusedCircuit_eq_true_iff]
-    refine ⟨fun ⟨α, hα⟩ => true_of_eval_specInput negVar hf c hc α hα, fun hfu => ?_⟩
-    refine ⟨fun j => u (negVar j), ?_⟩
-    rw [specInput_self]
-    exact (congrFun (hc u) 0).trans hfu
+  let M := fusedCircuit negVar c
+  have hM_comp : M.Computes Monotone.interpretation (fun x _ => f x) := fun u => funext fun o => by
+    rw [Subsingleton.elim o 0, Bool.eq_iff_iff, eval_fusedCircuit_eq_true_iff]
+    exact ⟨fun ⟨α, hα⟩ => true_of_eval_specInput negVar hf c hc α hα,
+      fun hfu => ⟨fun j => u (negVar j),
+        (congrArg (fun x => c.eval Monotone.interpretation x 0) (specInput_self negVar u)).trans
+          ((congrFun (hc u) 0).trans hfu)⟩⟩
   have hM_cost : M.program.cost Monotone.andCost ≤ 2 ^ w * A := andCost_fusedCircuit_le negVar c
-  have hpc : pairCoverComplexity {x | f x = true} (fun i => {x | x i = true}) ≤
-      ((2 ^ w * A : ℕ) : ℕ∞) := by
-    have h1 := pairCoverComplexity_le_ecomplexityFrom_bool (id : BitString N → BitString N)
-      (fun x : BitString N => fun _ : Fin 1 => f x) (0 : Fin 1)
-    have h2 : ecomplexityFrom Monotone.interpretation Monotone.andCost (fun x _ => f x) id ≤
-        (M.program.cost Monotone.andCost : ℕ∞) :=
-      ecomplexityFrom_le_of_computesFrom M hM_comp
-    exact (h1.trans h2).trans (Nat.cast_le.mpr hM_cost)
-  refine ⟨⟨M, hM_comp, hM_cost⟩, hpc, fun hN => ?_⟩
-  have hNw : NeZero (N + w) := ⟨Nat.ne_of_gt (Nat.add_pos_left hN.pos w)⟩
-  let Fc : Formula Monotone.signature (N + w) := c.toFormula 0
-  let baseP : KWProtocol (Fin (N + w)) := Fc.monotoneKWProtocol
-  have hcost_le : ∀ op : Monotone.Op, Monotone.binaryCost op ≤ 1 := fun op => by
-    cases op <;> simp only [Monotone.binaryCost_const, Monotone.binaryCost_and,
-      Monotone.binaryCost_or, Nat.zero_le, le_rfl]
+  refine ⟨⟨M, hM_comp, hM_cost⟩,
+    ((pairCoverComplexity_le_ecomplexityFrom_bool id (fun x _ => f x) (0 : Fin 1)).trans
+      (ecomplexityFrom_le_of_computesFrom M hM_comp)).trans (Nat.cast_le.mpr hM_cost),
+    fun hN => ?_⟩
+  have : NeZero (N + w) := ⟨Nat.ne_of_gt (Nat.add_pos_left hN.pos w)⟩
+  let Fc := c.toFormula 0
+  let baseP := Fc.monotoneKWProtocol
   have hbase_depth : baseP.depth ≤ c.depth :=
     Fc.depth_monotoneKWProtocol_le.trans
-      ((c.depthWith_toFormula_le 0 Monotone.binaryCost).trans (c.depthWith_le_depth hcost_le))
+      ((c.depthWith_toFormula_le 0 Monotone.binaryCost).trans
+        (c.depthWith_le_depth fun op => by cases op <;> simp [Monotone.binaryCost]))
   let subP (α : BitString w) : KWProtocol (Fin N) :=
-    (baseP.comap (specInput negVar α) (specInput negVar α)).map fun idx : Fin (N + w) =>
-      if h : idx.val < N then ⟨idx.val, h⟩ else ⟨0, Nat.pos_of_ne_zero hN.out⟩
-  have hsub_depth (α : BitString w) : (subP α).depth ≤ c.depth := by
-    simp only [subP, Protocol.depth_map, Protocol.depth_comap]
-    exact hbase_depth
-  have hsub_correct (α : BitString w) {x y : BitString N}
-      (hx : c.eval Monotone.interpretation (specInput negVar α x) 0 = true)
-      (hy : c.eval Monotone.interpretation (specInput negVar α y) 0 = false) :
-      ExceedsAt x y ((subP α).run x y) := by
-    have hFx : Fc.eval Monotone.interpretation (specInput negVar α x) = true :=
-      (c.eval_toFormula 0 Monotone.interpretation _).trans hx
-    have hFy : Fc.eval Monotone.interpretation (specInput negVar α y) = false :=
-      (c.eval_toFormula 0 Monotone.interpretation _).trans hy
+    (baseP.comap (specInput negVar α) (specInput negVar α)).map fun idx =>
+      if h : idx.val < N then ⟨idx.val, h⟩ else ⟨0, hN.pos⟩
+  have hfull_solves : (Protocol.aliceSend w (fun x j => x (negVar j)) subP).Solves
+      ExceedsAt {x | f x = true} {y | f y = false} := by
+    intro x hx y hy
+    let α : BitString w := fun j => x (negVar j)
+    have hFx : Fc.eval Monotone.interpretation (specInput negVar α x) = true := by
+      rw [c.eval_toFormula, specInput_self]
+      exact (congrFun (hc x) 0).trans hx
+    have hFy : Fc.eval Monotone.interpretation (specInput negVar α y) = false := by
+      rw [c.eval_toFormula]
+      exact Bool.eq_false_iff.mpr fun hcy =>
+        Bool.noConfusion ((true_of_eval_specInput negVar hf c hc α hcy).symm.trans hy)
     obtain ⟨hux, huy⟩ := Fc.exceedsAt_run_monotoneKWProtocol hFx hFy
     set idx := baseP.run (specInput negVar α x) (specInput negVar α y)
-    have hlt : idx.val < N := by
-      by_contra hge
-      simp only [specInput, hge, ↓reduceDIte] at hux huy
-      exact absurd (hux.symm.trans huy) (by decide)
-    simp only [subP, Protocol.run_map, Protocol.run_comap, idx, hlt, ↓reduceDIte]
-    simp only [specInput, hlt, ↓reduceDIte] at hux huy
-    by_cases hex : ∃ j : Fin w, negVar j = ⟨idx.val, hlt⟩ ∧ α j = false
-    · simp only [hex, decide_true, ↓reduceIte] at hux
-      exact absurd hux (by decide)
-    · simp only [hex, decide_false, Bool.false_eq_true, ↓reduceIte] at hux huy
-      exact ⟨hux, huy⟩
-  let fullP : KWProtocol (Fin N) := Protocol.aliceSend w (fun x j => x (negVar j)) subP
-  have hfull_solves : fullP.Solves ExceedsAt {x | f x = true} {y | f y = false} := by
-    intro x hx y hy
-    rw [Protocol.run_aliceSend]
-    apply hsub_correct (fun j => x (negVar j))
-    · rw [specInput_self]
-      exact (congrFun (hc x) 0).trans hx
-    · cases hcy : c.eval Monotone.interpretation (specInput negVar (fun j => x (negVar j)) y) 0 with
-      | false => rfl
-      | true =>
-        have hfy := true_of_eval_specInput negVar hf c hc (fun j => x (negVar j)) hcy
-        exact absurd (hfy.symm.trans hy) (by decide)
+    simp only [Protocol.run_aliceSend, subP, Protocol.run_map, Protocol.run_comap]
+    simp only [specInput] at hux huy
+    split_ifs at hux huy with hlt
+    · exact show ExceedsAt x y (if h : idx.val < N then ⟨idx.val, h⟩ else ⟨0, hN.pos⟩) by
+        simp only [hlt, ↓reduceDIte]
+        exact ⟨hux, huy⟩
+    · exact Bool.noConfusion (hux.symm.trans huy)
   rw [Monotone.eformulaDepth_eq_ecomplexity]
   exact (Protocol.ecomplexity_le_depth hfull_solves).trans
-    (Nat.cast_le.mpr (Protocol.depth_aliceSend_le hsub_depth))
+    (Nat.cast_le.mpr (Protocol.depth_aliceSend_le fun α => by simpa [subP] using hbase_depth))
 
 private theorem size_orFamily_le {N S : ℕ} :
     ∀ (m : ℕ) (cs : Fin (m + 1) → Circuit Monotone.signature N 1),
@@ -891,7 +630,7 @@ private theorem size_orFamily_le {N S : ℕ} :
   | m + 1, cs, hcs => by
     have hrec := size_orFamily_le m (fun i => cs i.castSucc) fun i => hcs i.castSucc
     have hlast := hcs (Fin.last (m + 1))
-    change (orFamily m (fun i => cs i.castSucc)).size + (cs (Fin.last (m + 1))).size + 1 ≤ _
+    change (orFamily m _).size + (cs _).size + 1 ≤ _
     rw [Nat.add_mul, one_mul]
     omega
 
@@ -901,11 +640,8 @@ private theorem size_fusedCircuit_le {N w : ℕ} (negVar : Fin w → Fin N)
   have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
   have hfam : (fusedCircuit negVar c).size ≤ (2 ^ w - 1 + 1) * (c.size + 2) + (2 ^ w - 1) :=
     size_orFamily_le (2 ^ w - 1) _ fun _ => (add_comm 2 c.size).le
-  have hm1 : 2 ^ w - 1 + 1 = 2 ^ w := by omega
-  rw [hm1] at hfam
-  have hmul : 2 ^ w * (c.size + 3) = 2 ^ w * (c.size + 2) + 2 ^ w := by
-    rw [Nat.mul_add, Nat.mul_add]
-    omega
+  rw [Nat.sub_add_cancel hpos, Nat.mul_add] at hfam
+  rw [Nat.mul_add]
   omega
 
 /-- **Unconditional `2 ^ (n.sqrt.sqrt / 4 - 1)` size lower bound for shared-bottom-negation
@@ -921,58 +657,34 @@ theorem two_pow_lt_size_sparseNeg_clique_separates {n k w : ℕ}
     (c : Circuit Monotone.signature (edgeCount n + w) 1)
     (hc : c.ComputesFrom Monotone.interpretation (fun x _ => f x) (sparseNegSources negVar)) :
     2 ^ (n.sqrt.sqrt / 4 - 1) < c.size := by
-  let M : Circuit Monotone.signature (edgeCount n) 1 := fusedCircuit negVar c
-  have hM_sep : Clique.Separates k (k - 1) (fun u => M.eval Monotone.interpretation u 0) := by
-    refine ⟨fun u hu => ?_, fun u hcol => ?_⟩
-    · dsimp only
-      rw [show M.eval Monotone.interpretation u 0 =
-            (fusedCircuit negVar c).eval Monotone.interpretation u 0 from rfl,
-          eval_fusedCircuit_eq_true_iff]
-      refine ⟨fun j => u (negVar j), ?_⟩
-      rw [specInput_self]
+  have hM_sep : Clique.Separates k (k - 1)
+      (fun u => (fusedCircuit negVar c).eval Monotone.interpretation u 0) := by
+    refine ⟨fun u hu => (eval_fusedCircuit_eq_true_iff negVar c u).mpr ⟨fun j => u (negVar j), ?_⟩,
+      fun u ⟨col⟩ => Bool.eq_false_iff.mpr fun hgu => ?_⟩
+    · rw [specInput_self]
       exact (congrFun (hc u) 0).trans (hf.1 u hu)
-    · dsimp only
-      cases hgu : M.eval Monotone.interpretation u 0 with
-      | false => rfl
-      | true =>
-        obtain ⟨α, hα⟩ := (eval_fusedCircuit_eq_true_iff negVar c u).mp hgu
-        obtain ⟨z, hzu, hfz⟩ := exists_le_true_of_eval_specInput negVar c hc α hα
-        have hgle : BitString.Graph.graph z ≤ BitString.Graph.graph u :=
-          graph_mono fun i hzi => by
-            have hle := hzu i
-            rw [hzi] at hle
-            exact Bool.eq_true_of_true_le hle
-        have hzcol : (BitString.Graph.graph z).Colorable (k - 1) :=
-          let ⟨col⟩ := hcol
-          ⟨SimpleGraph.Coloring.mk col fun huv => col.valid (hgle huv)⟩
-        exact absurd (hfz.symm.trans (hf.2 z hzcol)) (by decide)
-  have hlb : 2 ^ (n.sqrt.sqrt / 2) < M.size :=
-    Monotone.two_pow_lt_size_of_separates_sqrt hn hk hk' hM_sep
-  have hub : M.size ≤ 2 ^ w * (c.size + 3) := size_fusedCircuit_le negVar c
-  have hsqrt1 : 2 ^ 20 ≤ n.sqrt := by
-    have h40 : (2 ^ 40 : ℕ) = 2 ^ 20 * 2 ^ 20 := by decide
-    simpa only [h40, Nat.sqrt_eq] using Nat.sqrt_le_sqrt hn
-  have hsqrt2 : 2 ^ 10 ≤ n.sqrt.sqrt := by
-    have h20 : (2 ^ 20 : ℕ) = 2 ^ 10 * 2 ^ 10 := by decide
-    simpa only [h20, Nat.sqrt_eq] using Nat.sqrt_le_sqrt hsqrt1
+    · obtain ⟨α, hα⟩ := (eval_fusedCircuit_eq_true_iff negVar c u).mp hgu
+      obtain ⟨z, hzu, hfz⟩ := exists_le_true_of_eval_specInput negVar c hc α hα
+      have hgle : BitString.Graph.graph z ≤ BitString.Graph.graph u :=
+        graph_mono fun i hzi => Bool.eq_true_of_true_le (by simpa [hzi] using hzu i)
+      exact Bool.noConfusion
+        (hfz.symm.trans (hf.2 z ⟨SimpleGraph.Coloring.mk col fun huv => col.valid (hgle huv)⟩))
+  have hlb := Monotone.two_pow_lt_size_of_separates_sqrt hn hk hk' hM_sep
+  have hub := size_fusedCircuit_le negVar c
+  have hsqrt1 : 2 ^ 20 ≤ n.sqrt := Nat.le_sqrt.mpr (by omega)
+  have hsqrt2 : 2 ^ 10 ≤ n.sqrt.sqrt := Nat.le_sqrt.mpr (by omega)
   set m := n.sqrt.sqrt / 4
-  have hm_ge : 256 ≤ m := by omega
   have h3_lt : 3 < 2 ^ (m - 1) :=
     (by decide : 3 < 2 ^ 255).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
   by_contra hnotlt
-  have hcle : c.size ≤ 2 ^ (m - 1) := Nat.le_of_not_lt hnotlt
-  have hc3_lt : c.size + 3 < 2 ^ m := by
-    have hpow : 2 ^ m = 2 ^ (m - 1) + 2 ^ (m - 1) := by
-      conv_lhs => rw [show m = (m - 1) + 1 by omega, pow_succ]
-      omega
-    omega
-  have hprod : 2 ^ w * (c.size + 3) < 2 ^ (2 * m) :=
-    calc 2 ^ w * (c.size + 3)
-        ≤ 2 ^ m * (c.size + 3) := Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) hw)
-      _ < 2 ^ m * 2 ^ m := Nat.mul_lt_mul_of_pos_left hc3_lt (Nat.two_pow_pos m)
-      _ = 2 ^ (2 * m) := by rw [← pow_add, Nat.two_mul]
-  have h2m_le : 2 ^ (2 * m) ≤ 2 ^ (n.sqrt.sqrt / 2) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
+  have hpow : 2 ^ m = 2 * 2 ^ (m - 1) := by
+    rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+  have hprod : 2 ^ w * (c.size + 3) < 2 ^ (n.sqrt.sqrt / 2) :=
+    (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) hw)).trans_lt <|
+      (Nat.mul_lt_mul_of_pos_left (by omega : c.size + 3 < 2 ^ m)
+        (Nat.two_pow_pos m)).trans_le <| by
+        rw [← pow_add]
+        exact Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
 end SparseNegation

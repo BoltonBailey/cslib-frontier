@@ -13,11 +13,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Unconditional `QNC⁰/qpoly` and 2-round `QNC⁰` vs. `AC⁰` separation via Parity Halving
@@ -90,37 +85,35 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Finset
 @[expose] def evenSupported {n : ℕ} (I : Finset (Fin n)) : Finset (BitString n) :=
   Finset.univ.filter fun x => supportedOn I x ∧ parity n x = false
 
+private theorem card_filter_evenSupported {n : ℕ} (I : Finset (Fin n)) (e : Fin I.card ≃ I)
+    (P : BitString n → Prop) [DecidablePred P] :
+    ((evenSupported I).filter P).card =
+      (Finset.univ.filter fun w : BitString I.card =>
+        parity I.card w = false ∧ P (embedSupport I e w)).card := by
+  have hback {x : BitString n} (hsup : supportedOn I x) :
+      embedSupport I e (fun j => x (e j).val) = x :=
+    funext fun i => by
+      dsimp only [embedSupport]
+      split_ifs with hi
+      · exact congrArg x (congrArg Subtype.val (e.apply_symm_apply ⟨i, hi⟩))
+      · exact (Bool.eq_false_iff.2 fun hxi => hi (hsup i hxi)).symm
+  refine Finset.card_nbij' (fun x j => x (e j).val) (embedSupport I e) (fun x hx => ?_)
+    (fun w hw => ?_) (fun x hx => hback (Finset.mem_filter.1 (Finset.mem_filter.1 hx).1).2.1)
+    (fun w _ => funext fun j => by
+      simp only [embedSupport, dite_eq_left (e j).property, Subtype.eta, Equiv.symm_apply_apply])
+  · simp only [Finset.mem_coe, evenSupported, Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
+    have hb := hback hx.1.1
+    exact ⟨by rw [← parity_embedSupport I e, hb, hx.1.2], hb.symm ▸ hx.2⟩
+  · simp only [Finset.mem_coe, evenSupported, Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
+    exact ⟨⟨supportedOn_embedSupport I e w, (parity_embedSupport I e w).trans hw.1⟩, hw.2⟩
+
 /-- There are `2 ^ (I.card - 1)` even-weight bit strings supported on any nonempty `I`. -/
 theorem card_evenSupported {n : ℕ} {I : Finset (Fin n)} (hI : 1 ≤ I.card) :
     (evenSupported I).card = 2 ^ (I.card - 1) := by
   let e : Fin I.card ≃ I := (Fintype.equivFinOfCardEq (Fintype.card_coe I)).symm
-  rw [← card_filter_parity_eq_false hI]
-  refine Finset.card_nbij' (fun x => fun j : Fin I.card => x (e j).val) (embedSupport I e)
-    (fun x hx => ?_) (fun w hw => ?_) (fun x hx => ?_) (fun w _ => ?_)
-  · obtain ⟨hsup, hpar⟩ := (Finset.mem_filter.1 hx).2
-    have hback : embedSupport I e (fun j => x (e j).val) = x := by
-      funext i
-      by_cases hi : i ∈ I
-      · simp only [embedSupport, dite_eq_left hi, Equiv.apply_symm_apply]
-      · simp only [embedSupport, dite_eq_right hi]
-        cases hxi : x i
-        · rfl
-        · exact absurd (hsup i hxi) hi
-    refine Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩
-    rw [← parity_embedSupport I e, hback, hpar]
-  · have hpar := (Finset.mem_filter.1 hw).2
-    exact Finset.mem_filter.2 ⟨Finset.mem_univ _, supportedOn_embedSupport I e w,
-      (parity_embedSupport I e w).trans hpar⟩
-  · obtain ⟨hsup, -⟩ := (Finset.mem_filter.1 hx).2
-    funext i
-    by_cases hi : i ∈ I
-    · simp only [embedSupport, dite_eq_left hi, Equiv.apply_symm_apply]
-    · simp only [embedSupport, dite_eq_right hi]
-      cases hxi : x i
-      · rfl
-      · exact absurd (hsup i hxi) hi
-  · funext j
-    simp only [embedSupport, dite_eq_left (e j).property, Subtype.eta, Equiv.symm_apply_apply]
+  rw [← card_filter_parity_eq_false hI, ← Finset.filter_true (evenSupported I),
+    card_filter_evenSupported I e]
+  simp only [and_true]
 
 /-- Average-case winning probability of `f : BitString n → BitString n` on Parity Halving over
 uniform even-weight inputs supported on `I`. -/
@@ -131,12 +124,8 @@ uniform even-weight inputs supported on `I`. -/
 
 /-- `parityHalvingAvgWin` is always at most `1`. -/
 theorem parityHalvingAvgWin_le_one {n : ℕ} (I : Finset (Fin n))
-    (f : BitString n → BitString n) : parityHalvingAvgWin I f ≤ 1 := by
-  unfold parityHalvingAvgWin
-  rcases Nat.eq_zero_or_pos (evenSupported I).card with h0 | hpos
-  · simp only [h0, Nat.cast_zero, div_zero, zero_le_one]
-  · rw [div_le_one (Nat.cast_pos.2 hpos)]
-    exact Nat.cast_le.2 (Finset.card_filter_le _ _)
+    (f : BitString n → BitString n) : parityHalvingAvgWin I f ≤ 1 :=
+  div_le_one_of_le₀ (Nat.cast_le.2 (Finset.card_filter_le _ _)) (Nat.cast_nonneg _)
 
 /-- Restrict an `n`-input unbounded fan-in circuit `C` to the coordinates in `I` (enumerated by
 `e : Fin I.card ≃ I`), hardwiring all coordinates outside `I` to `false` via a single constant
@@ -156,82 +145,29 @@ private theorem eval_restrictUnboundedCircuitToSubset {n r : ℕ} (I : Finset (F
     (C : Cslib.Circuits.Circuit Unbounded.signature n r) (w : BitString I.card) :
     (restrictUnboundedCircuitToSubset I e C).eval Unbounded.interpretation w =
       C.eval Unbounded.interpretation (embedSupport I e w) := by
-  unfold restrictUnboundedCircuitToSubset
-  simp only [Cslib.Circuits.Circuit.eval_comp, Cslib.Circuits.Circuit.eval_wiring,
-    Cslib.Circuits.Circuit.eval_append]
+  simp only [restrictUnboundedCircuitToSubset, Cslib.Circuits.Circuit.eval_comp,
+    Cslib.Circuits.Circuit.eval_wiring, Cslib.Circuits.Circuit.eval_append]
   congr 1
   funext i
-  by_cases hi : i ∈ I
-  · simp only [Function.comp_apply, dite_eq_left hi, Fin.append_left, id_eq, embedSupport]
-  · simp only [Function.comp_apply, dite_eq_right hi, embedSupport]
-    have hlast : Fin.last I.card = Fin.natAdd I.card (0 : Fin 1) := Fin.ext (by simp)
-    rw [hlast, Fin.append_right, Unbounded.eval_constCircuit]
+  simp only [Function.comp_apply, embedSupport]
+  split_ifs with hi
+  · simp only [Fin.append_left, Function.comp_id]
+  · rw [show Fin.last I.card = Fin.natAdd I.card (0 : Fin 1) from Fin.ext (by simp),
+      Fin.append_right, Unbounded.eval_constCircuit]
 
 private theorem size_restrictUnboundedCircuitToSubset {n r : ℕ} (I : Finset (Fin n))
     (e : Fin I.card ≃ I) (C : Cslib.Circuits.Circuit Unbounded.signature n r) :
     (restrictUnboundedCircuitToSubset I e C).size = C.size + 1 := by
-  unfold restrictUnboundedCircuitToSubset
-  simp only [Cslib.Circuits.Circuit.size_comp, Cslib.Circuits.Circuit.size_wiring,
-    Cslib.Circuits.Circuit.size_append, Unbounded.size_constCircuit, zero_add]
-  omega
+  simp [restrictUnboundedCircuitToSubset, add_comm]
 
 private theorem depth_restrictUnboundedCircuitToSubset_le {n r : ℕ} (I : Finset (Fin n))
     (e : Fin I.card ≃ I) (C : Cslib.Circuits.Circuit Unbounded.signature n r) :
     (restrictUnboundedCircuitToSubset I e C).depth ≤ C.depth + 1 := by
   unfold restrictUnboundedCircuitToSubset
-  refine (Cslib.Circuits.Circuit.depth_comp_le _ _).trans ?_
-  have h1 := Cslib.Circuits.Circuit.depth_comp_le
-    (Cslib.Circuits.Circuit.wiring Unbounded.signature
-      (fun i : Fin n => if h : i ∈ I then Fin.castAdd 1 (e.symm ⟨i, h⟩) else Fin.last I.card))
-    ((Cslib.Circuits.Circuit.wiring Unbounded.signature id).append
-      (Unbounded.constCircuit (Signature.Hom.id Unbounded.signature) false))
-  have h2 := Cslib.Circuits.Circuit.depth_append_le
-    (Cslib.Circuits.Circuit.wiring Unbounded.signature (inputCount := I.card) id)
-    (Unbounded.constCircuit (Signature.Hom.id Unbounded.signature) false)
-  have h3 := Unbounded.depth_constCircuit_le (n := I.card)
-    (φ := Signature.Hom.id Unbounded.signature) false
-  rw [Cslib.Circuits.Circuit.depth_wiring] at h1 h2
+  grw [Circuit.depth_comp_le, Circuit.depth_comp_le, Circuit.depth_append_le,
+    Unbounded.depth_constCircuit_le]
+  simp only [Circuit.depth_wiring]
   omega
-
-private theorem card_filter_evenSupported_eq {n : ℕ} (I : Finset (Fin n)) (e : Fin I.card ≃ I)
-    (f : BitString n → BitString n) :
-    ((evenSupported I).filter fun x => parityHalvingAccepts n x (f x)).card =
-      (Finset.univ.filter fun w : BitString I.card =>
-        parity I.card w = false ∧
-        parity n (f (embedSupport I e w)) = decide ((BitString.weight w / 2) % 2 = 1)).card := by
-  refine Finset.card_nbij' (fun x => fun j : Fin I.card => x (e j).val) (embedSupport I e)
-    (fun x hx => ?_) (fun w hw => ?_) (fun x hx => ?_) (fun w _ => ?_)
-  · obtain ⟨hxE, hacc⟩ := Finset.mem_filter.1 hx
-    obtain ⟨hsup, hpar⟩ := (Finset.mem_filter.1 hxE).2
-    have hback : embedSupport I e (fun j => x (e j).val) = x := by
-      funext i
-      by_cases hi : i ∈ I
-      · simp only [embedSupport, dite_eq_left hi, Equiv.apply_symm_apply]
-      · simp only [embedSupport, dite_eq_right hi]
-        cases hxi : x i
-        · rfl
-        · exact absurd (hsup i hxi) hi
-    refine Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_, ?_⟩
-    · rw [← parity_embedSupport I e, hback, hpar]
-    · rw [hback, ← weight_embedSupport I e, hback]
-      exact hacc
-  · obtain ⟨hpar, hacc⟩ := (Finset.mem_filter.1 hw).2
-    refine Finset.mem_filter.2 ⟨Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      supportedOn_embedSupport I e w, (parity_embedSupport I e w).trans hpar⟩, ?_⟩
-    unfold parityHalvingAccepts
-    rw [weight_embedSupport I e w]
-    exact hacc
-  · obtain ⟨hxE, -⟩ := Finset.mem_filter.1 hx
-    obtain ⟨hsup, -⟩ := (Finset.mem_filter.1 hxE).2
-    funext i
-    by_cases hi : i ∈ I
-    · simp only [embedSupport, dite_eq_left hi, Equiv.apply_symm_apply]
-    · simp only [embedSupport, dite_eq_right hi]
-      cases hxi : x i
-      · rfl
-      · exact absurd (hsup i hxi) hi
-  · funext j
-    simp only [embedSupport, dite_eq_left (e j).property, Subtype.eta, Equiv.symm_apply_apply]
 
 /-- **Finite average-case ceiling for `AC⁰` on Parity Halving over any subset `I ⊆ Fin n`**:
 for any unbounded fan-in circuit `C` of size `C.size` and depth `C.depth`, any subset `I` of size
@@ -249,33 +185,20 @@ theorem parityHalving_ac0_avg_win_le {n s B K : ℕ}
         4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (C.depth + 1) : ℕ) : ℝ) := by
   let e : Fin I.card ≃ I := (Fintype.equivFinOfCardEq (Fintype.card_coe I)).symm
   let C' := restrictUnboundedCircuitToSubset I e C
-  have hI1 : 1 ≤ I.card := by
-    have : 1 ≤ (16 * s + 1) ^ (C.depth + 1) := Nat.one_le_pow _ _ (by omega)
-    nlinarith
-  have hd : C'.depth ≤ C.depth + 1 := depth_restrictUnboundedCircuitToSubset_le I e C
-  have hsize : C'.size = C.size + 1 := size_restrictUnboundedCircuitToSubset I e C
-  have hm' : s * (16 * s + 1) ^ C'.depth ≤ I.card :=
-    (Nat.mul_le_mul_left s (Nat.pow_le_pow_right (by omega) hd)).trans hm
-  have hdiv_le : I.card / (16 * s + 1) ^ (C.depth + 1) ≤ I.card / (16 * s + 1) ^ C'.depth :=
-    Nat.div_le_div_left (Nat.pow_le_pow_right (by omega) hd) (Nat.pow_pos (by omega))
-  have hBK' : 2 * B * K ≤ I.card / (16 * s + 1) ^ C'.depth := hBK.trans hdiv_le
-  have hmain := parityHalving_mbit_ac0_avg_win_le C' hs hB hK hm' hBK'
-  have heval_eq : parityHalvingAvgWin I (C.eval Unbounded.interpretation) =
-      ((Finset.univ.filter fun w : BitString I.card =>
-        parity I.card w = false ∧
-        parity n (C'.eval Unbounded.interpretation w) =
-          decide ((BitString.weight w / 2) % 2 = 1)).card : ℝ) / (2 ^ (I.card - 1) : ℝ) := by
-    unfold parityHalvingAvgWin
-    rw [card_evenSupported hI1, card_filter_evenSupported_eq I e]
-    simp only [C', eval_restrictUnboundedCircuitToSubset, Nat.cast_pow, Nat.cast_ofNat]
-  rw [heval_eq]
+  have hI1 : 1 ≤ I.card := by nlinarith [Nat.one_le_pow (C.depth + 1) (16 * s + 1) (by omega)]
+  have hpow : (16 * s + 1) ^ C'.depth ≤ (16 * s + 1) ^ (C.depth + 1) :=
+    Nat.pow_le_pow_right (by omega) (depth_restrictUnboundedCircuitToSubset_le I e C)
+  have hdiv : I.card / (16 * s + 1) ^ (C.depth + 1) ≤ I.card / (16 * s + 1) ^ C'.depth :=
+    Nat.div_le_div_left hpow (Nat.pow_pos (by omega))
+  have hmain := parityHalving_mbit_ac0_avg_win_le C' hs hB hK
+    ((Nat.mul_le_mul_left s hpow).trans hm) (hBK.trans hdiv)
+  rw [parityHalvingAvgWin, card_evenSupported hI1, card_filter_evenSupported I e]
+  simp only [parityHalvingAccepts, weight_embedSupport,
+    ← eval_restrictUnboundedCircuitToSubset I e C, Nat.cast_pow, Nat.cast_ofNat]
+  rw [size_restrictUnboundedCircuitToSubset] at hmain
   refine hmain.trans ?_
-  rw [hsize]
-  have hpos_div : 0 < I.card / (16 * s + 1) ^ (C.depth + 1) := by nlinarith
-  have hdiv_inv : 4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ C'.depth : ℕ) : ℝ) ≤
-      4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (C.depth + 1) : ℕ) : ℝ) := by
-    gcongr
-  linarith
+  have : 0 < I.card / (16 * s + 1) ^ (C.depth + 1) := by nlinarith
+  gcongr
 
 /-- **Randomized / 2-round `AC⁰` convex-mixture averaging**: if every outcome `ω : Ω` selects a
 subset `I ω ⊆ Fin n` of size at least `m` and an `AC⁰` circuit `C ω` of depth `≤ d` and size `≤ S`,
@@ -294,69 +217,19 @@ theorem parityHalving_randomized_ac0_avg_win_le {Ω : Type*} [Fintype Ω] {n m d
       1 / 2 + (Real.sqrt 2)⁻¹ ^ K + ((S + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s +
         (n * s ^ 2 : ℝ) / (B : ℝ) ^ 2 +
         4 * (B : ℝ) / ((m / (16 * s + 1) ^ (d + 1) : ℕ) : ℝ) := by
-  set ceiling := 1 / 2 + (Real.sqrt 2)⁻¹ ^ K + ((S + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s +
-    (n * s ^ 2 : ℝ) / (B : ℝ) ^ 2 +
-    4 * (B : ℝ) / ((m / (16 * s + 1) ^ (d + 1) : ℕ) : ℝ)
-  have hpoint (ω : Ω) :
-      parityHalvingAvgWin (I ω) ((C ω).eval Unbounded.interpretation) ≤ ceiling := by
-    have hd_pow : (16 * s + 1) ^ ((C ω).depth + 1) ≤ (16 * s + 1) ^ (d + 1) :=
-      Nat.pow_le_pow_right (by omega) (Nat.add_le_add_right (hdepth ω) 1)
-    have hmω : s * (16 * s + 1) ^ ((C ω).depth + 1) ≤ (I ω).card :=
-      ((Nat.mul_le_mul_left s hd_pow).trans hm).trans (hI ω)
-    have hdiv_le : m / (16 * s + 1) ^ (d + 1) ≤ (I ω).card / (16 * s + 1) ^ ((C ω).depth + 1) :=
-      (Nat.div_le_div_right (hI ω)).trans (Nat.div_le_div_left hd_pow (Nat.pow_pos (by omega)))
-    have hBKω : 2 * B * K ≤ (I ω).card / (16 * s + 1) ^ ((C ω).depth + 1) := hBK.trans hdiv_le
-    have h1 := parityHalving_ac0_avg_win_le (I ω) (C ω) hs hB hK hmω hBKω
-    have hsz : (((C ω).size + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s ≤ ((S + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s := by
-      gcongr
-      exact hsize ω
-    have hpos_div : 0 < m / (16 * s + 1) ^ (d + 1) := by nlinarith
-    have hdiv_inv : 4 * (B : ℝ) / (((I ω).card / (16 * s + 1) ^ ((C ω).depth + 1) : ℕ) : ℝ) ≤
-        4 * (B : ℝ) / ((m / (16 * s + 1) ^ (d + 1) : ℕ) : ℝ) := by
-      gcongr
-    dsimp only [ceiling]
-    linarith
-  calc ∑ ω, w ω * parityHalvingAvgWin (I ω) ((C ω).eval Unbounded.interpretation)
-      ≤ ∑ ω, w ω * ceiling :=
-        Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left (hpoint ω) (hw_nonneg ω)
-    _ = ceiling := by rw [← Finset.sum_mul, hw_sum, one_mul]
+  refine (Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left ?_ (hw_nonneg ω)).trans_eq
+    (by rw [← Finset.sum_mul, hw_sum, one_mul])
+  have hd_pow : (16 * s + 1) ^ ((C ω).depth + 1) ≤ (16 * s + 1) ^ (d + 1) :=
+    Nat.pow_le_pow_right (by omega) (Nat.add_le_add_right (hdepth ω) 1)
+  have hdiv : m / (16 * s + 1) ^ (d + 1) ≤ (I ω).card / (16 * s + 1) ^ ((C ω).depth + 1) :=
+    (Nat.div_le_div_right (hI ω)).trans (Nat.div_le_div_left hd_pow (Nat.pow_pos (by omega)))
+  refine (parityHalving_ac0_avg_win_le (I ω) (C ω) hs hB hK
+    (((Nat.mul_le_mul_left s hd_pow).trans hm).trans (hI ω)) (hBK.trans hdiv)).trans ?_
+  have hpos : 0 < m / (16 * s + 1) ^ (d + 1) := by nlinarith
+  gcongr
+  exact hsize ω
 
 /-! ### 2. Asymptotic `AC⁰` / randomized `AC⁰` ceiling and exact-circuit impossibility -/
-
-private theorem exists_pow_inv_sqrt_two_lt {ε : ℝ} (hε : 0 < ε) :
-    ∃ K : ℕ, 1 ≤ K ∧ (Real.sqrt 2)⁻¹ ^ K < ε := by
-  obtain ⟨M, hM⟩ := exists_nat_gt (ε⁻¹)
-  refine ⟨2 * (M + 1), by omega, ?_⟩
-  have hsq : ((Real.sqrt 2)⁻¹ : ℝ) ^ 2 = (2 : ℝ)⁻¹ := by
-    rw [inv_pow, Real.sq_sqrt (by norm_num)]
-  have hpow : ((Real.sqrt 2)⁻¹ : ℝ) ^ (2 * (M + 1)) = ((2 : ℝ) ^ (M + 1))⁻¹ := by
-    rw [pow_mul, hsq, inv_pow]
-  rw [hpow, inv_lt_comm₀ (by positivity) hε]
-  have h2M : (M : ℝ) < (2 : ℝ) ^ (M + 1) := by
-    exact_mod_cast (Nat.lt_two_pow_self (n := M)).trans
-      (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self M))
-  linarith
-
-private theorem exists_nat_two_pow_inv_lt {ε : ℝ} (hε : 0 < ε) :
-    ∃ M : ℕ, (1 : ℝ) / (2 : ℝ) ^ M < ε := by
-  obtain ⟨M, hM⟩ := exists_nat_gt (ε⁻¹)
-  refine ⟨M, ?_⟩
-  rw [one_div, inv_lt_comm₀ (by positivity) hε]
-  have h2M : (M : ℝ) < (2 : ℝ) ^ M := by exact_mod_cast Nat.lt_two_pow_self (n := M)
-  linarith
-
-private theorem div_lt_quarter_of_mul_le {a b Cε : ℕ} {ε : ℝ}
-    (hε : 0 < ε) (ha : 0 < a) (hCε : 4 / ε < (Cε : ℝ))
-    (hle : (Cε + 1) * a ≤ b) :
-    (a : ℝ) / (b : ℝ) < ε / 4 := by
-  have hb : 0 < b := lt_of_lt_of_le (Nat.mul_pos (Nat.succ_pos Cε) ha) hle
-  have hR : ((Cε : ℝ) + 1) * (a : ℝ) ≤ (b : ℝ) := by exact_mod_cast hle
-  have hlt : (4 / ε) * (a : ℝ) < (b : ℝ) :=
-    lt_of_lt_of_le (mul_lt_mul_of_pos_right (by linarith) (Nat.cast_pos.2 ha)) hR
-  rw [div_lt_iff₀ (Nat.cast_pos.2 hb)]
-  have h := mul_lt_mul_of_pos_left hlt hε
-  rw [← mul_assoc, mul_div_cancel₀ _ hε.ne'] at h
-  linarith
 
 /-- **Asymptotic `AC⁰` / `RAC⁰` / 2-round `AC⁰` ceiling for Parity Halving**: for any constant
 depth `d`, any polynomially bounded size function `S`, and any `ε > 0`, there exists `n₀` such that
@@ -368,104 +241,65 @@ theorem parityHalving_ac0_asymptotic_ceiling (d : ℕ) {S : ℕ → ℕ} (hS : P
     ∃ n₀ : ℕ, ∀ n ≥ n₀, ∀ (I : Finset (Fin n)), n ≤ 2 * I.card →
       ∀ (C : Cslib.Circuits.Circuit Unbounded.signature n n), C.depth ≤ d → C.size ≤ S n →
         parityHalvingAvgWin I (C.eval Unbounded.interpretation) ≤ 1 / 2 + ε := by
-  obtain ⟨K, hK1, hKlt⟩ := exists_pow_inv_sqrt_two_lt (by linarith : (0 : ℝ) < ε / 4)
-  obtain ⟨M, hMlt⟩ := exists_nat_two_pow_inv_lt (by linarith : (0 : ℝ) < ε / 4)
   obtain ⟨C₀, r, hSbound⟩ := polynomiallyBounded_iff_le.1 hS
-  obtain ⟨Cε, hCε⟩ := exists_nat_gt (4 / ε)
-  have hpoly : PolynomiallyBounded fun u =>
-      (2 * (4 * u + 3) ^ 2 + 16 * (K + Cε + 1)) * (16 * ((4 * u + 3) ^ 2 + 2) + 1) ^ (d + 1) +
-        (Cε + 1) * ((4 * u + 3) ^ 2 + 2) ^ 2 := by fun_prop
-  obtain ⟨u₀, hu₀⟩ := Filter.eventually_atTop.1 hpoly.eventually_lt_two_pow
+  obtain ⟨M, hM⟩ := exists_nat_gt (4 / ε)
+  have hlt {a b : ℕ} (ha : 0 < a) (hle : M * a ≤ b) : (a : ℝ) / (b : ℝ) < ε / 4 := by
+    have hR : (M : ℝ) * a ≤ b := by exact_mod_cast hle
+    have haR : (0 : ℝ) < a := Nat.cast_pos.2 ha
+    rw [div_lt_iff₀ (by nlinarith [(div_pos (by norm_num) hε).trans hM])]
+    nlinarith [(div_lt_iff₀ hε).1 hM]
+  let K := 2 * (M + 1)
+  obtain ⟨u₀, hu₀⟩ := Filter.eventually_atTop.1
+    (show PolynomiallyBounded fun u =>
+      (2 * ((4 * u + 3) ^ 2 + 2) + 16 * (K + M)) * (16 * ((4 * u + 3) ^ 2 + 2) + 1) ^ (d + 1) +
+        M * ((4 * u + 3) ^ 2 + 2) ^ 2 by fun_prop).eventually_lt_two_pow
   set t₀ := max (max (4 * u₀ + 4) (C₀ + r + M + 4)) 16
   refine ⟨2 ^ t₀, fun n hn I hI C hCd hCs => ?_⟩
   have hn_pos : 0 < n := lt_of_lt_of_le (Nat.two_pow_pos t₀) hn
   set t := Nat.log 2 n
   have ht_ge : t₀ ≤ t := by
     simpa only [Nat.log_pow (by omega : 1 < 2)] using Nat.log_mono_right (b := 2) hn
-  have h2t_le : 2 ^ t ≤ n := Nat.pow_log_le_self 2 hn_pos.ne'
   have hn_lt : n < 2 ^ (t + 1) := Nat.lt_pow_succ_log_self (by omega) n
   set u := t / 4
-  set s := t ^ 2 + 2
+  set s := (4 * u + 3) ^ 2 + 2
   set B := 2 ^ (3 * u)
   set Q := (16 * s + 1) ^ (d + 1)
-  have hs_le_u : s ≤ (4 * u + 3) ^ 2 + 2 :=
-    Nat.add_le_add_right (Nat.pow_le_pow_left (by omega) 2) 2
-  have hQ_le : Q ≤ (16 * ((4 * u + 3) ^ 2 + 2) + 1) ^ (d + 1) :=
-    Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.mul_le_mul_left 16 hs_le_u) 1) (d + 1)
-  have hpu : (2 * (4 * u + 3) ^ 2 + 16 * (K + Cε + 1)) * Q + (Cε + 1) * s ^ 2 < 2 ^ u :=
-    (Nat.add_le_add (Nat.mul_le_mul_left _ hQ_le)
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hs_le_u 2))).trans_lt (hu₀ u (by omega))
-  have h2m_ge : 2 ^ (4 * u) ≤ 2 * I.card :=
-    ((Nat.pow_le_pow_right (by omega) (by omega : 4 * u ≤ t)).trans h2t_le).trans hI
-  have hI_div_ge : 8 * (K + Cε + 1) * B ≤ I.card / Q := by
-    rw [Nat.le_div_iff_mul_le (Nat.pow_pos (by omega))]
-    have h4u : 2 ^ (4 * u) = 2 ^ u * B :=
-      (congrArg (2 ^ ·) (by omega : 4 * u = u + 3 * u)).trans (pow_add 2 u (3 * u))
-    have h16Q : 16 * (K + Cε + 1) * Q ≤ 2 ^ u :=
-      (Nat.mul_le_mul_right Q (by omega)).trans (Nat.le_of_lt (Nat.lt_of_add_right_lt hpu))
-    exact Nat.le_of_mul_le_mul_left
-      (((show 2 * (8 * (K + Cε + 1) * B * Q) = 16 * (K + Cε + 1) * Q * B by ring).trans_le
-        (Nat.mul_le_mul_right B h16Q)).trans (h4u ▸ h2m_ge)) (by omega)
-  have hs_le_m : s * Q ≤ I.card := by
-    have h9 : 9 ≤ (4 * u + 3) ^ 2 := Nat.pow_le_pow_left (by omega : 3 ≤ 4 * u + 3) 2
-    have hsQ : s * Q ≤ 2 ^ u :=
-      (Nat.mul_le_mul_right Q (by omega)).trans (Nat.le_of_lt (Nat.lt_of_add_right_lt hpu))
-    have h2u : 2 * 2 ^ u ≤ 2 ^ (4 * u) :=
-      (pow_succ' 2 u).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
-    exact Nat.le_of_mul_le_mul_left
-      ((Nat.mul_le_mul_left 2 hsQ).trans (h2u.trans h2m_ge)) (by omega)
-  have hd_pow : (16 * s + 1) ^ (C.depth + 1) ≤ Q :=
-    Nat.pow_le_pow_right (by omega) (Nat.add_le_add_right hCd 1)
-  have hdiv_C : I.card / Q ≤ I.card / (16 * s + 1) ^ (C.depth + 1) :=
-    Nat.div_le_div_left hd_pow (Nat.pow_pos (by omega))
-  have hBK : 2 * B * K ≤ I.card / Q :=
-    ((show 2 * B * K = 2 * K * B by ring).trans_le
-      (Nat.mul_le_mul_right B (by omega))).trans hI_div_ge
-  have hB2 : 2 ≤ B :=
-    (pow_one 2).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega : 1 ≤ 3 * u))
-  have hmain := parityHalving_ac0_avg_win_le I C (by omega) hB2 hK1
-    ((Nat.mul_le_mul_left s hd_pow).trans hs_le_m) (hBK.trans hdiv_C)
-  have hterm2 : ((C.size + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s < ε / 4 := by
-    have hSn : C.size + 1 ≤ (C₀ + 1) * (n + 1) ^ r := by
-      rw [add_mul, one_mul]
-      exact Nat.add_le_add (hCs.trans (hSbound n)) (Nat.one_le_pow r (n + 1) (by omega))
-    have hpow_le : (C.size + 1) * 2 ^ M ≤ 2 ^ s := by
-      have htC : C₀ + r + M + 4 ≤ t :=
-        le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) ht_ge
-      have htr : t * (r + 1) ≤ t * t := Nat.mul_le_mul_left t (by omega)
-      calc (C.size + 1) * 2 ^ M
-          ≤ (C₀ + 1) * (n + 1) ^ r * 2 ^ M := Nat.mul_le_mul_right _ hSn
-        _ ≤ 2 ^ (C₀ + 1) * (2 ^ (t + 1)) ^ r * 2 ^ M :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul Nat.lt_two_pow_self.le
-              (Nat.pow_le_pow_left hn_lt r))
-        _ = 2 ^ (C₀ + 1 + (t + 1) * r + M) := by rw [← pow_mul, ← pow_add, ← pow_add]
-        _ ≤ 2 ^ s := Nat.pow_le_pow_right (by omega)
-            (by linarith [htr, show s = t * t + 2 from congrArg (· + 2) (sq t)])
-    refine lt_of_le_of_lt ?_ hMlt
-    rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-    exact_mod_cast hpow_le
+  have hpu : (2 * s + 16 * (K + M)) * Q + M * s ^ 2 < 2 ^ u := hu₀ u (by omega)
+  have h2m_ge : 2 ^ u * B ≤ 2 * I.card :=
+    ((pow_add 2 u (3 * u)).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))).trans
+      ((Nat.pow_log_le_self 2 hn_pos.ne').trans hI)
+  have hI_div_ge : 8 * (K + M) * B ≤ I.card / Q :=
+    (Nat.le_div_iff_mul_le (by positivity)).2 <| by
+      nlinarith [Nat.mul_le_mul_right B (show 16 * (K + M) * Q ≤ 2 ^ u by nlinarith)]
+  have hmain := parityHalving_randomized_ac0_avg_win_le (Ω := Unit) (s := s) (B := B) (K := K)
+    (fun _ => 1) (fun _ => zero_le_one) (by simp) (fun _ => I) (fun _ => le_rfl) (fun _ => C)
+    (fun _ => hCd) (fun _ => hCs) (by omega) (Nat.le_self_pow (by omega) 2) (by omega)
+    (show s * Q ≤ I.card by nlinarith [Nat.le_mul_of_pos_right (2 ^ u) (by positivity : 0 < B)])
+    (show 2 * B * K ≤ I.card / Q by nlinarith)
+  simp only [Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, one_mul] at hmain
+  have hterm1 : (Real.sqrt 2)⁻¹ ^ K < ε / 4 := by
+    rw [pow_mul, inv_pow, Real.sq_sqrt (by norm_num), inv_pow, ← one_div]
+    simpa using hlt (a := 1) (b := 2 ^ (M + 1)) Nat.one_pos
+      (by linarith [Nat.lt_two_pow_self (n := M + 1)])
+  have hterm2 : ((S n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ s < ε / 4 := by
+    have hsz : M * (S n + 1) ≤ 2 ^ (M + (C₀ + 1) + (t + 1) * r) := by
+      rw [pow_add, pow_add, pow_mul, mul_assoc]
+      exact (Nat.mul_le_mul Nat.lt_two_pow_self.le
+        (by nlinarith [hSbound n, Nat.one_le_pow r (n + 1) (by omega)])).trans
+        (Nat.mul_le_mul_left _
+          (Nat.mul_le_mul Nat.lt_two_pow_self.le (Nat.pow_le_pow_left hn_lt r)))
+    simpa using hlt (Nat.succ_pos _) (hsz.trans (Nat.pow_le_pow_right (by omega)
+      (by nlinarith [show s = (4 * u + 3) ^ 2 + 2 from rfl, show C₀ + r + M + 4 ≤ t by omega,
+        show t ≤ 4 * u + 3 by omega])))
   have hterm3 : (n * s ^ 2 : ℝ) / (B : ℝ) ^ 2 < ε / 4 := by
-    have hprod : (Cε + 1) * (n * s ^ 2) ≤ B ^ 2 := by
-      have hB2_eq : B ^ 2 = 2 ^ (5 * u) * 2 ^ u :=
-        (pow_mul 2 (3 * u) 2).symm.trans
-          ((congrArg (2 ^ ·) (by omega : 3 * u * 2 = 5 * u + u)).trans (pow_add 2 (5 * u) u))
-      rw [hB2_eq]
-      calc (Cε + 1) * (n * s ^ 2) = n * ((Cε + 1) * s ^ 2) := by ring
-        _ ≤ 2 ^ (5 * u) * 2 ^ u := Nat.mul_le_mul
-            (hn_lt.le.trans (Nat.pow_le_pow_right (by omega) (by omega : t + 1 ≤ 5 * u))) (by omega)
-    simpa only [Nat.cast_mul, Nat.cast_pow] using
-      div_lt_quarter_of_mul_le hε (Nat.mul_pos hn_pos (Nat.pow_pos (by omega))) hCε hprod
-  have hterm4 : 4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (C.depth + 1) : ℕ) : ℝ) < ε / 4 := by
-    have hposQ : 0 < I.card / Q :=
-      lt_of_lt_of_le (Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (by omega)) hI_div_ge
-    have hle_nat : (Cε + 1) * (4 * B) ≤ I.card / Q :=
-      ((show (Cε + 1) * (4 * B) = 4 * (Cε + 1) * B by ring).trans_le
-        (Nat.mul_le_mul_right B (by omega))).trans hI_div_ge
-    refine (div_le_div_of_nonneg_left (by positivity) (Nat.cast_pos.2 hposQ)
-      (Nat.cast_le.2 hdiv_C)).trans_lt ?_
-    simpa only [Nat.cast_mul, Nat.cast_ofNat] using
-      div_lt_quarter_of_mul_le hε (by omega) hCε hle_nat
-  linarith
+    have hB2 : M * (n * s ^ 2) ≤ B ^ 2 := by
+      rw [show B ^ 2 = 2 ^ (5 * u) * 2 ^ u by
+          rw [← pow_add, ← pow_mul, show 5 * u + u = 3 * u * 2 by omega],
+        mul_left_comm]
+      exact Nat.mul_le_mul (hn_lt.le.trans (Nat.pow_le_pow_right (by omega) (by omega))) (by omega)
+    simpa using hlt (a := n * s ^ 2) (b := B ^ 2) (by positivity) hB2
+  linarith [show 4 * (B : ℝ) / ((I.card / (16 * s + 1) ^ (d + 1) : ℕ) : ℝ) < ε / 4 by
+    simpa using hlt (a := 4 * B) (b := I.card / Q) (by positivity) (by nlinarith)]
 
 /-- **Exact-circuit impossibility corollary**: no constant-depth, polynomially bounded `AC⁰`
 circuit family solves Parity Halving with probability `1` on subsets of size `≥ n / 2` for all
@@ -476,19 +310,10 @@ theorem parityHalving_ac0_not_exact (d : ℕ) {S : ℕ → ℕ} (hS : Polynomial
         ∃ x ∈ evenSupported I, ¬ parityHalvingAccepts n x (C.eval Unbounded.interpretation x) := by
   obtain ⟨n₀, hn₀⟩ := parityHalving_ac0_asymptotic_ceiling d hS (ε := 1 / 4) (by norm_num)
   refine ⟨max n₀ 2, fun n hn I hI C hCd hCs => ?_⟩
-  have hwin := hn₀ n (le_trans (le_max_left _ _) hn) I hI C hCd hCs
-  have hI1 : 1 ≤ I.card := by omega
-  by_contra hall
-  push Not at hall
-  have hfilt : (evenSupported I).filter (fun x =>
-      parityHalvingAccepts n x (C.eval Unbounded.interpretation x)) = evenSupported I :=
-    Finset.filter_true_of_mem hall
-  have hpos : (0 : ℝ) < ((evenSupported I).card : ℝ) := by
-    rw [card_evenSupported hI1]
-    positivity
-  have heq1 : parityHalvingAvgWin I (C.eval Unbounded.interpretation) = 1 := by
-    unfold parityHalvingAvgWin
-    rw [hfilt, div_self hpos.ne']
+  by_contra! hall
+  have hwin := hn₀ n (by omega) I hI C hCd hCs
+  rw [parityHalvingAvgWin, Finset.filter_true_of_mem hall, card_evenSupported (by omega),
+    div_self (by positivity)] at hwin
   linarith
 
 /-! ### 3. Shallow quantum upper bounds (`QNC⁰/qpoly` & 2-round `QNC⁰`) and separations -/
@@ -499,12 +324,7 @@ private noncomputable def parityHalvingPhase : Fin 2 → ℂ :=
   fun a => if a = 0 then 1 else Complex.I
 
 private theorem norm_parityHalvingPhase (a : Fin 2) : ‖parityHalvingPhase a‖ = 1 := by
-  fin_cases a
-  · change ‖if (0 : Fin 2) = 0 then (1 : ℂ) else Complex.I‖ = 1
-    simp only [↓reduceIte, norm_one]
-  · change ‖if (1 : Fin 2) = 0 then (1 : ℂ) else Complex.I‖ = 1
-    have h10 : (1 : Fin 2) ≠ 0 := by decide
-    rw [ite_eq_right h10, Complex.norm_I]
+  fin_cases a <;> simp [parityHalvingPhase]
 
 /-- Depth-2, arity-`≤ 2`, input-independent coherent Round-2 circuit for `n`-bit Parity Halving
 (controlled-`S` layer followed by `H` layer on the `n` data qubits). -/
@@ -538,9 +358,8 @@ theorem parityHalvingRound2LayeredCircuit_disjoint (n : ℕ) :
 theorem parityHalvingRound2LayeredCircuit_arity (n : ℕ) :
     ∀ L ∈ parityHalvingRound2LayeredCircuit n, ∀ g ∈ L, g.arity ≤ 2 := by
   intro L hL g hg
-  have h := catPhaseQftLayeredCircuit_arity 2 n (by omega) parityHalvingPhase
-    norm_parityHalvingPhase L hL g hg
-  exact h.trans (by rw [clog_two_two])
+  exact (catPhaseQftLayeredCircuit_arity 2 n (by omega) parityHalvingPhase
+    norm_parityHalvingPhase L hL g hg).trans (by rw [clog_two_two])
 
 /-- Monochromatic subset `I(z) ⊆ Fin n` of size `≥ n / 2` determined by Round-1 bond outcomes
 `z : Fin (n - 1) → Fin 2`. -/
@@ -552,9 +371,8 @@ noncomputable def parityHalvingMonoSubset (n : ℕ) (z : Fin (n - 1) → Fin 2) 
 coordinates. -/
 theorem card_parityHalvingMonoSubset (n : ℕ) (z : Fin (n - 1) → Fin 2) :
     n ≤ 2 * (parityHalvingMonoSubset n z).card := by
-  unfold parityHalvingMonoSubset
-  have h := (exists_monochromatic_subset (prefixSum 2 n (by omega) z)).choose_spec
-  simpa only [Fintype.card_fin] using h
+  simpa only [parityHalvingMonoSubset, Fintype.card_fin] using
+    (exists_monochromatic_subset (prefixSum 2 n (by omega) z)).choose_spec
 
 private theorem parityHalving_shiftedCat_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
     (s : Fin n → Fin 2) (c : Fin 2) (x : BitString n)
@@ -563,45 +381,19 @@ private theorem parityHalving_shiftedCat_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
       (Circuit.eval (parityHalvingRound2Circuit n) (tensorInputState x (shiftedCatState 2 n s)))
       (Finset.univ.filter fun u => parityHalvingAccepts n x (parityHalvingOutput n u)) = 1 := by
   let b : Bool := decide ((BitString.weight x / 2) % 2 = 1)
-  have hmeas := catPhaseQft_two_measure_parity n hn parityHalvingPhase norm_parityHalvingPhase
-    s c x hx_sup b
-  have hfilt : (Finset.univ.filter fun u => parityHalvingAccepts n x (parityHalvingOutput n u)) =
-      Finset.univ.filter fun u =>
-        parity n (fun i => (u ∘ round2DataEmb 2 n)
-          (regEmb n (Nat.clog 2 2) i ⟨0, by
-            rw [clog_two_two]
-            omega⟩)) = b := rfl
-  rw [hfilt, show parityHalvingRound2Circuit n =
-    catPhaseQftCircuit 2 n (by omega) parityHalvingPhase norm_parityHalvingPhase from rfl, hmeas]
+  refine (catPhaseQft_two_measure_parity n hn parityHalvingPhase norm_parityHalvingPhase
+    s c x hx_sup b).trans ?_
   have hpar0 : BitString.weight x % 2 = 0 := by
-    have : decide (BitString.weight x % 2 = 1) = false := hx_even
-    rw [decide_eq_false_iff_not] at this
+    have : ¬ (BitString.weight x % 2 = 1) := decide_eq_false_iff_not.1 hx_even
     omega
-  have hw2 : BitString.weight x = 2 * (BitString.weight x / 2) := by omega
-  have hIpow : (parityHalvingPhase 1) ^ (BitString.weight x) =
-      if b = true then (-1 : ℂ) else 1 := by
-    have hp1 : parityHalvingPhase 1 = Complex.I := by
-      have h10 : (1 : Fin 2) ≠ 0 := by decide
-      simp only [parityHalvingPhase, ite_eq_right h10]
-    rw [hp1, hw2, pow_mul, Complex.I_sq]
-    rcases Nat.mod_two_eq_zero_or_one (BitString.weight x / 2) with h0 | h1
-    · have hb : b = false := by
-        simp only [b, h0, decide_eq_false_iff_not]
-        omega
-      rw [hb]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact Even.neg_one_pow (Nat.even_iff.2 h0)
-    · have hb : b = true := by simp only [b, h1, decide_eq_true_eq]
-      rw [hb]
-      simp only [↓reduceIte]
-      exact Odd.neg_one_pow (Nat.odd_iff.2 h1)
-  have hp0 : parityHalvingPhase 0 = 1 := by simp only [parityHalvingPhase, ↓reduceIte]
-  rw [hp0, one_pow, hIpow]
-  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · norm_num
-  · have h2 : (1 : ℂ) + -1 * -1 = (2 : ℂ) := by ring
-    rw [h2]
-    norm_num
+  have hIpow : (parityHalvingPhase 1) ^ (BitString.weight x) = if b then (-1 : ℂ) else 1 := by
+    rw [show parityHalvingPhase 1 = Complex.I by simp [parityHalvingPhase],
+      show BitString.weight x = 2 * (BitString.weight x / 2) by omega, pow_mul, Complex.I_sq]
+    rcases Nat.mod_two_eq_zero_or_one (BitString.weight x / 2) with h | h
+    · simpa [b, h] using Even.neg_one_pow (α := ℂ) (Nat.even_iff.2 h)
+    · simpa [b, h] using Odd.neg_one_pow (α := ℂ) (Nat.odd_iff.2 h)
+  rw [show parityHalvingPhase 0 = 1 from rfl, one_pow, hIpow]
+  cases b <;> norm_num
 
 /-- **Exact `QNC⁰/qpoly` upper bound for Parity Halving**: starting from `|x⟩ ⊗ |GHZ_n⟩`, the
 single input-independent depth-2 arity-`≤ 2` coherent circuit `parityHalvingRound2LayeredCircuit n`
@@ -641,8 +433,7 @@ theorem parityHalving_twoRoundQNC0_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
     poorMansCat_postDataState 2 n (by omega) hn z,
     card_parityHalvingMonoSubset n z, fun x hx => ?_⟩
   obtain ⟨hsup, heven⟩ := (Finset.mem_filter.1 hx).2
-  let c := (exists_monochromatic_subset (prefixSum 2 n (by omega) z)).choose
-  exact parityHalving_shiftedCat_accepts_eq_one hn (prefixSum 2 n (by omega) z) c x
+  exact parityHalving_shiftedCat_accepts_eq_one hn (prefixSum 2 n (by omega) z) _ x
     (fun i hxi => (Finset.mem_filter.1 (hsup i hxi)).2) heven
 
 /-- **Headline Separation (`QNC⁰/qpoly` vs. `AC⁰` / `RAC⁰`, Parity Halving)**: for every classical
@@ -672,24 +463,16 @@ theorem parityHalving_qnc0QPoly_vs_ac0 (d : ℕ) {S : ℕ → ℕ} (hS : Polynom
           ∑ ω, w ω * parityHalvingAvgWin (Finset.univ : Finset (Fin n))
             ((C ω).eval Unbounded.interpretation) ≤ 1 / 2 + ε) := by
   obtain ⟨n₀, hn₀⟩ := parityHalving_ac0_asymptotic_ceiling d hS hε
-  refine ⟨max n₀ 1, le_max_right _ _, fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := le_trans (le_max_right _ _) hn
-  have hn0 : n₀ ≤ n := le_trans (le_max_left _ _) hn
-  refine ⟨⟨parityHalvingRound2LayeredCircuit_depth n,
-    parityHalvingRound2LayeredCircuit_disjoint n,
-    parityHalvingRound2LayeredCircuit_arity n,
-    norm_pGHzState 2 n (by omega) hn1,
-    fun x hx => parityHalving_qnc0QPoly_accepts_eq_one hn1 x (Finset.mem_filter.1 hx).2.2⟩,
-    fun w hw_nn hw_sum C hCd hCs => ?_⟩
-  have huniv : n ≤ 2 * (Finset.univ : Finset (Fin n)).card := by
-    rw [Finset.card_univ, Fintype.card_fin]
-    omega
-  calc ∑ ω, w ω * parityHalvingAvgWin (Finset.univ : Finset (Fin n))
-          ((C ω).eval Unbounded.interpretation)
-      ≤ ∑ ω, w ω * (1 / 2 + ε) :=
-        Finset.sum_le_sum fun ω _ =>
-          mul_le_mul_of_nonneg_left (hn₀ n hn0 Finset.univ huniv (C ω) (hCd ω) (hCs ω)) (hw_nn ω)
-    _ = 1 / 2 + ε := by rw [← Finset.sum_mul, hw_sum, one_mul]
+  refine ⟨max n₀ 1, le_max_right _ _, fun n hn =>
+    ⟨⟨parityHalvingRound2LayeredCircuit_depth n, parityHalvingRound2LayeredCircuit_disjoint n,
+      parityHalvingRound2LayeredCircuit_arity n, norm_pGHzState 2 n (by omega) (by omega),
+      fun x hx => parityHalving_qnc0QPoly_accepts_eq_one (by omega) x (Finset.mem_filter.1 hx).2.2⟩,
+      fun w hw_nn hw_sum C hCd hCs =>
+        (Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left
+          (hn₀ n (by omega) Finset.univ (by
+            rw [Finset.card_univ, Fintype.card_fin]
+            omega) (C ω) (hCd ω) (hCs ω)) (hw_nn ω)).trans_eq
+          (by rw [← Finset.sum_mul, hw_sum, one_mul])⟩⟩
 
 /-- **Headline Separation (2-Round Advice-Free `QNC⁰` vs. 2-Round `AC⁰` / `RAC⁰`, Parity Halving)**:
 for every classical depth `d`, polynomially bounded size `S`, and `ε > 0`, for all sufficiently
@@ -735,22 +518,17 @@ theorem parityHalving_twoRoundQNC0_vs_twoRoundAC0 (d : ℕ) {S : ℕ → ℕ}
           ∑ ω, w ω * parityHalvingAvgWin (I ω) ((C ω).eval Unbounded.interpretation) ≤
             1 / 2 + ε) := by
   obtain ⟨n₀, hn₀⟩ := parityHalving_ac0_asymptotic_ceiling d hS hε
-  refine ⟨max n₀ 1, le_max_right _ _, fun n hn => ?_⟩
-  have hn1 : 1 ≤ n := le_trans (le_max_right _ _) hn
-  have hn0 : n₀ ≤ n := le_trans (le_max_left _ _) hn
-  refine ⟨⟨poorMansCatLayeredCircuit_depth 2 n (by omega),
-    poorMansCatLayeredCircuit_disjoint 2 n (by omega),
-    fun L hL g hg => (poorMansCatLayeredCircuit_arity 2 n (by omega) L hL g hg).trans
-      (by rw [clog_two_two]),
-    parityHalvingRound2LayeredCircuit_depth n,
-    parityHalvingRound2LayeredCircuit_disjoint n,
-    parityHalvingRound2LayeredCircuit_arity n,
-    fun z => parityHalving_twoRoundQNC0_accepts_eq_one hn1 z⟩,
-    fun w hw_nn hw_sum I hI C hCd hCs => ?_⟩
-  calc ∑ ω, w ω * parityHalvingAvgWin (I ω) ((C ω).eval Unbounded.interpretation)
-      ≤ ∑ ω, w ω * (1 / 2 + ε) :=
-        Finset.sum_le_sum fun ω _ =>
-          mul_le_mul_of_nonneg_left (hn₀ n hn0 (I ω) (hI ω) (C ω) (hCd ω) (hCs ω)) (hw_nn ω)
-    _ = 1 / 2 + ε := by rw [← Finset.sum_mul, hw_sum, one_mul]
+  refine ⟨max n₀ 1, le_max_right _ _, fun n hn =>
+    ⟨⟨poorMansCatLayeredCircuit_depth 2 n (by omega),
+      poorMansCatLayeredCircuit_disjoint 2 n (by omega),
+      fun L hL g hg => (poorMansCatLayeredCircuit_arity 2 n (by omega) L hL g hg).trans
+        (by rw [clog_two_two]),
+      parityHalvingRound2LayeredCircuit_depth n, parityHalvingRound2LayeredCircuit_disjoint n,
+      parityHalvingRound2LayeredCircuit_arity n,
+      fun z => parityHalving_twoRoundQNC0_accepts_eq_one (by omega) z⟩,
+      fun w hw_nn hw_sum I hI C hCd hCs =>
+        (Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left
+          (hn₀ n (by omega) (I ω) (hI ω) (C ω) (hCd ω) (hCs ω)) (hw_nn ω)).trans_eq
+          (by rw [← Finset.sum_mul, hw_sum, one_mul])⟩⟩
 
 end Cslib.Quantum

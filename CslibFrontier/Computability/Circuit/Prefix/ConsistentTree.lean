@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Prefix.Basic
 public import Mathlib.Order.Lattice.Nat
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
 
 /-!
@@ -177,16 +175,12 @@ private theorem segmentWidth_zero_right (k d : ℕ) : segmentWidth k d 0 = 1 := 
 private theorem segmentWidth_zero_left (k h : ℕ) : segmentWidth k 0 h = 1 := by
   cases h <;> rfl
 
-private theorem segmentWidth_pos (k d h : ℕ) : 1 ≤ segmentWidth k d h := by
-  induction h generalizing d with
-  | zero => rw [segmentWidth_zero_right]
-  | succ h ih =>
-    cases d with
-    | zero => rw [segmentWidth_zero_left]
-    | succ d =>
-      simp only [segmentWidth]
-      have := ih (d + 1 - min (d + 1) (k - 1))
-      omega
+private theorem segmentWidth_pos (k : ℕ) : ∀ d h : ℕ, 1 ≤ segmentWidth k d h
+  | _, 0 | 0, _ + 1 => le_rfl
+  | d + 1, h + 1 => by
+    have := segmentWidth_pos k (d + 1 - min (d + 1) (k - 1)) h
+    simp only [segmentWidth]
+    omega
 
 /-- Peels off the `i = 1` term from `∑ i ∈ Finset.Ico 1 (l + 1), g (n + 1 - i)` and shifts the
 remaining indices down by `1`. -/
@@ -198,164 +192,93 @@ theorem sum_Ico_one_succ_shift {M : Type*} [AddCommMonoid M] {l : ℕ} (hl : 1 �
     ← Finset.sum_Ico_add' (fun i => g (n + 1 - i)) 1 l 1]
   simp only [Nat.succ_sub_succ_eq_sub]
 
-private theorem segmentWidth_mono_left (k : ℕ) :
-    ∀ d h : ℕ, segmentWidth k d h ≤ segmentWidth k (d + 1) h := by
-  intro d h
-  induction h generalizing d with
-  | zero => simp only [segmentWidth_zero_right, le_rfl]
-  | succ h ih =>
-    cases d with
-    | zero =>
-      rw [segmentWidth_zero_left]
-      exact segmentWidth_pos k 1 (h + 1)
-    | succ d =>
-      change (∑ i ∈ Finset.Ico 1 (min (d + 1) (k - 1)), segmentWidth k (d + 1 - i) h) +
-          2 * segmentWidth k (d + 1 - min (d + 1) (k - 1)) h ≤
-        (∑ i ∈ Finset.Ico 1 (min (d + 2) (k - 1)), segmentWidth k (d + 2 - i) h) +
-          2 * segmentWidth k (d + 2 - min (d + 2) (k - 1)) h
-      by_cases hle : d + 2 ≤ k - 1
-      · have hl1 : min (d + 1) (k - 1) = d + 1 := Nat.min_eq_left (by omega)
-        have hl2 : min (d + 2) (k - 1) = d + 2 := Nat.min_eq_left hle
-        rw [hl1, hl2, Nat.sub_self, Nat.sub_self,
-          sum_Ico_one_succ_shift (l := d + 1) (by omega) (d + 1) (fun x => segmentWidth k x h)]
-        omega
-      · have hl1 : min (d + 1) (k - 1) = k - 1 := Nat.min_eq_right (by omega)
-        have hl2 : min (d + 2) (k - 1) = k - 1 := Nat.min_eq_right (by omega)
-        rw [hl1, hl2]
-        have hsum : ∑ i ∈ Finset.Ico 1 (k - 1), segmentWidth k (d + 1 - i) h ≤
-            ∑ i ∈ Finset.Ico 1 (k - 1), segmentWidth k (d + 2 - i) h := by
-          refine Finset.sum_le_sum fun i hi => ?_
-          simp only [Finset.mem_Ico] at hi
-          rw [show d + 2 - i = (d + 1 - i) + 1 by omega]
-          exact ih (d + 1 - i)
-        have hlast : segmentWidth k (d + 1 - (k - 1)) h ≤ segmentWidth k (d + 2 - (k - 1)) h := by
-          rw [show d + 2 - (k - 1) = (d + 1 - (k - 1)) + 1 by omega]
-          exact ih (d + 1 - (k - 1))
-        omega
+private theorem segmentWidth_succ_add {k d h : ℕ} (hle : d + 2 ≤ k - 1) :
+    segmentWidth k (d + 2) (h + 1) =
+      segmentWidth k (d + 1) h + segmentWidth k (d + 1) (h + 1) := by
+  simp only [segmentWidth, Nat.min_eq_left hle, Nat.min_eq_left (by omega : d + 1 ≤ k - 1),
+    Nat.sub_self, ← Nat.add_assoc]
+  rw [sum_Ico_one_succ_shift (by omega) (d + 1) (fun x => segmentWidth k x h)]
 
 private theorem segmentWidth_mono_right (k : ℕ) :
-    ∀ d h : ℕ, segmentWidth k d h ≤ segmentWidth k d (h + 1) := by
-  intro d h
-  induction h generalizing d with
-  | zero =>
+    ∀ d h : ℕ, segmentWidth k d h ≤ segmentWidth k d (h + 1)
+  | d, 0 => by
     rw [segmentWidth_zero_right]
     exact segmentWidth_pos k d 1
-  | succ h ih =>
-    cases d with
-    | zero => simp only [segmentWidth_zero_left, le_rfl]
-    | succ d =>
-      simp only [segmentWidth]
-      have hsum : ∑ i ∈ Finset.Ico 1 (min (d + 1) (k - 1)), segmentWidth k (d + 1 - i) h ≤
-          ∑ i ∈ Finset.Ico 1 (min (d + 1) (k - 1)), segmentWidth k (d + 1 - i) (h + 1) :=
-        Finset.sum_le_sum fun i _ => ih (d + 1 - i)
-      have hlast := ih (d + 1 - min (d + 1) (k - 1))
+  | 0, _ + 1 => le_rfl
+  | d + 1, h + 1 => by
+    simp only [segmentWidth]
+    gcongr <;> exact segmentWidth_mono_right k _ h
+
+private theorem segmentWidth_mono_left (k : ℕ) :
+    ∀ d h : ℕ, segmentWidth k d h ≤ segmentWidth k (d + 1) h
+  | _, 0 => by simp only [segmentWidth_zero_right, le_rfl]
+  | 0, h + 1 => segmentWidth_pos k 1 (h + 1)
+  | d + 1, h + 1 => by
+    by_cases hle : d + 2 ≤ k - 1
+    · rw [segmentWidth_succ_add hle]
       omega
+    · simp only [segmentWidth, Nat.min_eq_right (by omega : k - 1 ≤ d + 1),
+        Nat.min_eq_right (by omega : k - 1 ≤ d + 2)]
+      gcongr with i hi
+      · have := (Finset.mem_Ico.mp hi).2
+        rw [show d + 2 - i = (d + 1 - i) + 1 by omega]
+        exact segmentWidth_mono_left k _ h
+      · rw [show d + 2 - (k - 1) = (d + 1 - (k - 1)) + 1 by omega]
+        exact segmentWidth_mono_left k _ h
 
 private theorem segmentWidth_le_two_mul {k : ℕ} (hk : 2 ≤ k) :
-    ∀ d h : ℕ, segmentWidth k (d + 1) h ≤ 2 * segmentWidth k d h := by
-  intro d h
-  induction h generalizing d with
-  | zero =>
-    simp only [segmentWidth_zero_right]
-    omega
-  | succ h ih =>
-    cases d with
-    | zero =>
-      have hl : min 1 (k - 1) = 1 := Nat.min_eq_left (by omega)
-      change (∑ i ∈ Finset.Ico 1 (min 1 (k - 1)), segmentWidth k (1 - i) h) +
-          2 * segmentWidth k (1 - min 1 (k - 1)) h ≤ 2 * segmentWidth k 0 (h + 1)
-      rw [hl, Finset.Ico_self, Finset.sum_empty, Nat.sub_self, segmentWidth_zero_left,
-        segmentWidth_zero_left]
-    | succ d =>
-      by_cases hle : d + 2 ≤ k - 1
-      · have hl1 : min (d + 1) (k - 1) = d + 1 := Nat.min_eq_left (by omega)
-        have hl2 : min (d + 2) (k - 1) = d + 2 := Nat.min_eq_left hle
-        have hsplit : segmentWidth k (d + 2) (h + 1) =
-            segmentWidth k (d + 1) h + segmentWidth k (d + 1) (h + 1) := by
-          change (∑ i ∈ Finset.Ico 1 (min (d + 2) (k - 1)), segmentWidth k (d + 2 - i) h) +
-              2 * segmentWidth k (d + 2 - min (d + 2) (k - 1)) h =
-            segmentWidth k (d + 1) h +
-              ((∑ i ∈ Finset.Ico 1 (min (d + 1) (k - 1)), segmentWidth k (d + 1 - i) h) +
-                2 * segmentWidth k (d + 1 - min (d + 1) (k - 1)) h)
-          rw [hl1, hl2, Nat.sub_self, Nat.sub_self, ← Nat.add_assoc,
-            sum_Ico_one_succ_shift (l := d + 1) (by omega) (d + 1) (fun x => segmentWidth k x h)]
-        rw [hsplit]
-        have hm := segmentWidth_mono_right k (d + 1) h
-        omega
-      · have hl1 : min (d + 1) (k - 1) = k - 1 := Nat.min_eq_right (by omega)
-        have hl2 : min (d + 2) (k - 1) = k - 1 := Nat.min_eq_right (by omega)
-        change (∑ i ∈ Finset.Ico 1 (min (d + 2) (k - 1)), segmentWidth k (d + 2 - i) h) +
-            2 * segmentWidth k (d + 2 - min (d + 2) (k - 1)) h ≤
-          2 * ((∑ i ∈ Finset.Ico 1 (min (d + 1) (k - 1)), segmentWidth k (d + 1 - i) h) +
-            2 * segmentWidth k (d + 1 - min (d + 1) (k - 1)) h)
-        rw [hl1, hl2]
-        have hsum : ∑ i ∈ Finset.Ico 1 (k - 1), segmentWidth k (d + 2 - i) h ≤
-            2 * ∑ i ∈ Finset.Ico 1 (k - 1), segmentWidth k (d + 1 - i) h := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_le_sum fun i hi => ?_
-          simp only [Finset.mem_Ico] at hi
-          rw [show d + 2 - i = (d + 1 - i) + 1 by omega]
-          exact ih (d + 1 - i)
-        have hlast : segmentWidth k (d + 2 - (k - 1)) h ≤
-            2 * segmentWidth k (d + 1 - (k - 1)) h := by
-          rw [show d + 2 - (k - 1) = (d + 1 - (k - 1)) + 1 by omega]
-          exact ih (d + 1 - (k - 1))
-        omega
+    ∀ d h : ℕ, segmentWidth k (d + 1) h ≤ 2 * segmentWidth k d h
+  | d, 0 => by simp only [segmentWidth_zero_right, Nat.mul_one, Nat.one_le_ofNat]
+  | 0, h + 1 => by
+    simp only [segmentWidth, Nat.min_eq_left (by omega : 1 ≤ k - 1), Finset.Ico_self,
+      Finset.sum_empty, Nat.sub_self, Nat.zero_add, segmentWidth_zero_left, le_rfl]
+  | d + 1, h + 1 => by
+    by_cases hle : d + 2 ≤ k - 1
+    · rw [segmentWidth_succ_add hle]
+      have := segmentWidth_mono_right k (d + 1) h
+      omega
+    · simp only [segmentWidth, Nat.min_eq_right (by omega : k - 1 ≤ d + 1),
+        Nat.min_eq_right (by omega : k - 1 ≤ d + 2), Nat.mul_add, Finset.mul_sum]
+      gcongr with i hi
+      · have := (Finset.mem_Ico.mp hi).2
+        rw [show d + 2 - i = (d + 1 - i) + 1 by omega]
+        exact segmentWidth_le_two_mul hk _ h
+      · rw [show d + 2 - (k - 1) = (d + 1 - (k - 1)) + 1 by omega]
+        exact segmentWidth_le_two_mul hk _ h
 
 private def chainWidthBound (k d h r : ℕ) : ℕ :=
-  if r ≤ 1 then
-    segmentWidth k d h
-  else
-    let l := min d (r - 1)
-    (∑ i ∈ Finset.Ico 1 l, segmentWidth k (d - i) h) + 2 * segmentWidth k (d - l) h
+  let l := min d (r - 1)
+  (∑ i ∈ Finset.Ico 1 l, segmentWidth k (d - i) h) + 2 * segmentWidth k (d - l) h
 
 private theorem chainWidthBound_two {k d h : ℕ} (hd : 1 ≤ d) :
     chainWidthBound k d h 2 = 2 * segmentWidth k (d - 1) h := by
-  have hl : min d 1 = 1 := Nat.min_eq_right hd
-  simp only [chainWidthBound, show ¬(2 ≤ 1) by omega, ↓reduceIte, hl, Finset.Ico_self,
-    Finset.sum_empty, Nat.zero_add]
+  simp only [chainWidthBound, Nat.min_eq_right hd, Finset.Ico_self, Finset.sum_empty, Nat.zero_add]
 
 private theorem chainWidthBound_snoc {k d h r : ℕ} (hd : 2 ≤ d) (hr : 2 ≤ r) :
     chainWidthBound k (d - 1) h r + segmentWidth k (d - 1) h =
       chainWidthBound k d h (r + 1) := by
-  have hr1 : ¬(r ≤ 1) := by omega
-  have hr2 : ¬(r + 1 ≤ 1) := by omega
-  simp only [chainWidthBound, hr1, hr2, ↓reduceIte, Nat.add_sub_cancel]
-  have hmin : min d r = min (d - 1) (r - 1) + 1 := by omega
-  rw [hmin]
-  set l₀ := min (d - 1) (r - 1)
-  have hl₀_pos : 1 ≤ l₀ := by omega
-  have hsub : d - (l₀ + 1) = d - 1 - l₀ := by omega
-  rw [hsub]
-  have hsplit : ∑ i ∈ Finset.Ico 1 (l₀ + 1), segmentWidth k (d - i) h =
-      segmentWidth k (d - 1) h + ∑ j ∈ Finset.Ico 1 l₀, segmentWidth k (d - 1 - j) h := by
+  simp only [chainWidthBound, Nat.add_sub_cancel,
+    show min d r = min (d - 1) (r - 1) + 1 by omega,
+    show d - (min (d - 1) (r - 1) + 1) = d - 1 - min (d - 1) (r - 1) by omega]
+  have hsplit : ∑ i ∈ Finset.Ico 1 (min (d - 1) (r - 1) + 1), segmentWidth k (d - i) h =
+      segmentWidth k (d - 1) h +
+        ∑ j ∈ Finset.Ico 1 (min (d - 1) (r - 1)), segmentWidth k (d - 1 - j) h := by
     conv_lhs => rw [show d = (d - 1) + 1 by omega]
-    exact sum_Ico_one_succ_shift hl₀_pos (d - 1) (fun x => segmentWidth k x h)
+    exact sum_Ico_one_succ_shift (by omega) (d - 1) (fun x => segmentWidth k x h)
   rw [hsplit]
   omega
 
 private theorem chainWidthBound_mono_arity {k d h r : ℕ} (hk : 2 ≤ k) (hr : 2 ≤ r) :
     chainWidthBound k d h r ≤ chainWidthBound k d h (r + 1) := by
-  have hr1 : ¬(r ≤ 1) := by omega
-  have hr2 : ¬(r + 1 ≤ 1) := by omega
-  simp only [chainWidthBound, hr1, hr2, ↓reduceIte, Nat.add_sub_cancel]
+  simp only [chainWidthBound, Nat.add_sub_cancel]
   by_cases hle : d ≤ r - 1
-  · have hl1 : min d (r - 1) = d := Nat.min_eq_left hle
-    have hl2 : min d r = d := Nat.min_eq_left (by omega)
-    rw [hl1, hl2]
-  · have hl1 : min d (r - 1) = r - 1 := Nat.min_eq_right (by omega)
-    have hl2 : min d r = r := Nat.min_eq_right (by omega)
-    rw [hl1, hl2]
-    have hsplit : ∑ i ∈ Finset.Ico 1 r, segmentWidth k (d - i) h =
-        (∑ i ∈ Finset.Ico 1 (r - 1), segmentWidth k (d - i) h) +
-          segmentWidth k (d - (r - 1)) h := by
-      have h1 : r = (r - 1) + 1 := by omega
-      conv_lhs => rw [h1]
-      exact Finset.sum_Ico_succ_top (by omega) (fun i => segmentWidth k (d - i) h)
-    rw [hsplit]
-    have htwo : segmentWidth k (d - (r - 1)) h ≤ 2 * segmentWidth k (d - r) h := by
-      rw [show d - (r - 1) = (d - r) + 1 by omega]
-      exact segmentWidth_le_two_mul hk (d - r) h
+  · rw [Nat.min_eq_left hle, Nat.min_eq_left (by omega)]
+  · rw [Nat.min_eq_right (by omega : r - 1 ≤ d), Nat.min_eq_right (by omega : r ≤ d)]
+    have hsplit :=
+      Finset.sum_Ico_succ_top (by omega : 1 ≤ r - 1) (fun i => segmentWidth k (d - i) h)
+    rw [show r - 1 + 1 = r by omega] at hsplit
+    have htwo := segmentWidth_le_two_mul hk (d - r) h
+    rw [show d - r + 1 = d - (r - 1) by omega] at htwo
     omega
 
 private theorem chainWidthBound_mono_arity_le {k d h r₁ r₂ : ℕ} (hk : 2 ≤ k)
@@ -368,10 +291,7 @@ private theorem chainWidthBound_mono_arity_le {k d h r₁ r₂ : ℕ} (hk : 2 �
 private theorem ConsistentChain.two_le_arity :
     {a m b : ℕ} → (ch : ConsistentChain a m b) → 2 ≤ ch.arity
   | _, _, _, .two _ _ => le_rfl
-  | _, _, _, .snoc init _ => by
-    have := init.two_le_arity
-    simp only [ConsistentChain.arity]
-    omega
+  | _, _, _, .snoc init _ => Nat.le_succ_of_le init.two_le_arity
 
 private theorem ConsistentChain.one_le_inDepth {a m b : ℕ} (ch : ConsistentChain a m b) :
     1 ≤ ch.inDepth := by
@@ -382,199 +302,109 @@ private theorem ConsistentTree.width_le_segmentWidth {k : ℕ} (hk : 2 ≤ k) :
     ∀ {a b : ℕ} (t : ConsistentTree a b) (d h : ℕ),
       t.inDepth ≤ d → t.outDepth ≤ h → t.FanoutAtMost k →
       b - a ≤ segmentWidth k d h
-  | _, _, .leaf a, d, h, _, _, _ => by
-    have hpos := segmentWidth_pos k d h
-    omega
-  | _, _, .buffer c, d, h, hd, hh, hfan => by
-    cases h with
-    | zero =>
-      simp only [ConsistentTree.outDepth] at hh
-      omega
-    | succ h =>
-      simp only [ConsistentTree.inDepth] at hd
-      simp only [ConsistentTree.outDepth] at hh
-      have hc := c.width_le_segmentWidth hk d h hd (by omega) hfan.2
-      exact hc.trans (segmentWidth_mono_right k d h)
-  | _, _, .split ch, d, h, hd, hh, hfan => by
-    cases h with
-    | zero =>
-      simp only [ConsistentTree.outDepth] at hh
-      omega
-    | succ h =>
-      have hd1 : 1 ≤ d := ch.one_le_inDepth.trans hd
-      cases d with
-      | zero => omega
-      | succ d =>
-        simp only [ConsistentTree.inDepth] at hd
-        simp only [ConsistentTree.outDepth] at hh
-        have hch := ch.width_le_chainWidthBound hk (d + 1) h hd (by omega) hfan.2
-        have hmon := chainWidthBound_mono_arity_le (d := d + 1) (h := h) hk
-          ch.two_le_arity hfan.1
-        have heq : chainWidthBound k (d + 1) h k = segmentWidth k (d + 1) (h + 1) := by
-          simp only [chainWidthBound, show ¬(k ≤ 1) by omega, ↓reduceIte, segmentWidth]
-        omega
+  | _, _, .leaf a, d, h, _, _, _ => (Nat.add_sub_cancel_left a 1).trans_le (segmentWidth_pos k d h)
+  | _, _, .buffer _, _, 0, _, hh, _ | _, _, .split _, _, 0, _, hh, _ =>
+    absurd hh (Nat.not_succ_le_zero _)
+  | _, _, .buffer c, d, h + 1, hd, hh, hfan =>
+    (c.width_le_segmentWidth hk d h hd (Nat.le_of_succ_le_succ hh) hfan.2).trans
+      (segmentWidth_mono_right k d h)
+  | _, _, .split ch, 0, _ + 1, hd, _, _ => absurd (ch.one_le_inDepth.trans hd) (by decide)
+  | _, _, .split ch, d + 1, h + 1, hd, hh, hfan =>
+    (ch.width_le_chainWidthBound hk (d + 1) h hd (Nat.le_of_succ_le_succ hh) hfan.2).trans
+      (chainWidthBound_mono_arity_le hk ch.two_le_arity hfan.1)
 
 private theorem ConsistentChain.width_le_chainWidthBound {k : ℕ} (hk : 2 ≤ k) :
     ∀ {a m b : ℕ} (ch : ConsistentChain a m b) (d h : ℕ),
       ch.inDepth ≤ d → ch.maxOutDepth ≤ h → ch.FanoutAtMost k →
       b - a ≤ chainWidthBound k d h ch.arity
   | _, _, _, .two t₁ t₂, d, h, hd, hh, hfan => by
-    have hd1 : 1 ≤ d := by simp only [ConsistentChain.inDepth] at hd; omega
-    simp only [ConsistentChain.inDepth] at hd
-    simp only [ConsistentChain.maxOutDepth] at hh
-    have h1 := t₁.width_le_segmentWidth hk (d - 1) h (by omega) (by omega) hfan.1
-    have h2 := t₂.width_le_segmentWidth hk (d - 1) h (by omega) (by omega) hfan.2
-    have hlt1 := t₁.lt
-    have hlt2 := t₂.lt
-    simp only [ConsistentChain.arity]
-    rw [chainWidthBound_two hd1]
+    simp only [ConsistentChain.inDepth, ConsistentChain.maxOutDepth] at hd hh
+    have := t₁.width_le_segmentWidth hk (d - 1) h (by omega) (by omega) hfan.1
+    have := t₂.width_le_segmentWidth hk (d - 1) h (by omega) (by omega) hfan.2
+    have := t₁.lt
+    have := t₂.lt
+    rw [ConsistentChain.arity, chainWidthBound_two (by omega)]
     omega
   | _, _, _, .snoc init t, d, h, hd, hh, hfan => by
-    have hinit_pos := init.one_le_inDepth
-    simp only [ConsistentChain.inDepth] at hd
-    simp only [ConsistentChain.maxOutDepth] at hh
-    have hd2 : 2 ≤ d := by omega
-    have h1 := init.width_le_chainWidthBound hk (d - 1) h (by omega) (by omega) hfan.1
-    have h2 := t.width_le_segmentWidth hk (d - 1) h (by omega) (by omega) hfan.2
-    have hlt1 := init.lt
-    have hlt2 := t.lt
-    simp only [ConsistentChain.arity]
-    rw [← chainWidthBound_snoc hd2 init.two_le_arity]
+    have := init.one_le_inDepth
+    simp only [ConsistentChain.inDepth, ConsistentChain.maxOutDepth] at hd hh
+    have := init.width_le_chainWidthBound hk (d - 1) h (by omega) (by omega) hfan.1
+    have := t.width_le_segmentWidth hk (d - 1) h (by omega) (by omega) hfan.2
+    have := init.lt
+    have := t.lt
+    rw [ConsistentChain.arity, ← chainWidthBound_snoc (by omega) init.two_le_arity]
     omega
 end
 
-private def ConsistentChain.castRight {a m b b' : ℕ} (hb : b = b') (ch : ConsistentChain a m b) :
-    ConsistentChain a m b' :=
-  hb ▸ ch
+private theorem exists_consistentChain_of_le_chainWidthBound {k h : ℕ} (hk : 2 ≤ k)
+    (ihTree : ∀ (a d w : ℕ), 1 ≤ w → w ≤ segmentWidth k d h →
+      ∃ t : ConsistentTree a (a + w), t.inDepth ≤ d ∧ t.outDepth ≤ h ∧ t.FanoutAtMost k) :
+    ∀ (m a d w : ℕ), 1 ≤ m → m ≤ d → m + 1 ≤ k → 2 ≤ w → w ≤ chainWidthBound k d h (m + 1) →
+      ∃ (mid : ℕ) (ch : ConsistentChain a mid (a + w)),
+        ch.inDepth ≤ d ∧ ch.maxOutDepth ≤ h ∧ ch.arity ≤ m + 1 ∧ ch.FanoutAtMost k
+  | 0, _, _, _, hm1, _, _, _, _ => by omega
+  | 1, a, d, w, _, hmd, _, hw2, hwB => by
+    rw [chainWidthBound_two hmd] at hwB
+    have := segmentWidth_pos k (d - 1) h
+    let w₁ := min (w - 1) (segmentWidth k (d - 1) h)
+    obtain ⟨t₁, hd₁, hh₁, hf₁⟩ := ihTree a (d - 1) w₁ (by omega) (Nat.min_le_right _ _)
+    obtain ⟨t₂, hd₂, hh₂, hf₂⟩ := ihTree (a + w₁) (d - 1) (w - w₁) (by omega) (by omega)
+    rw [show a + w = a + w₁ + (w - w₁) by omega]
+    exact ⟨a + w₁, .two t₁ t₂, Nat.succ_le_of_lt (max_lt (by omega) (by omega)),
+      Nat.max_le.mpr ⟨hh₁, hh₂⟩, le_rfl, ⟨hf₁, hf₂⟩⟩
+  | m + 2, a, d, w, _, hmd, hmk, hw2, hwB => by
+    by_cases hw_eq : w = 2
+    · subst hw_eq
+      exact ⟨a + 1, .two (.leaf a) (.leaf (a + 1)), (by omega : 1 ≤ d), Nat.zero_le _,
+        (by omega : 2 ≤ m + 2 + 1), ⟨(by omega : 1 ≤ k), (by omega : 1 ≤ k)⟩⟩
+    · rw [← chainWidthBound_snoc (by omega) (by omega)] at hwB
+      have := segmentWidth_pos k (d - 1) h
+      have hcb2 : 2 ≤ chainWidthBound k (d - 1) h (m + 2) :=
+        (Nat.le_mul_of_pos_right 2 (segmentWidth_pos k (d - 1 - 1) h)).trans
+          ((chainWidthBound_two (by omega)).symm.trans_le
+            (chainWidthBound_mono_arity_le hk le_rfl (by omega)))
+      let w₁ := min (w - 1) (chainWidthBound k (d - 1) h (m + 2))
+      obtain ⟨mid, init, hd_i, hh_i, har_i, hf_i⟩ :=
+        exists_consistentChain_of_le_chainWidthBound hk ihTree (m + 1) a (d - 1) w₁
+          (by omega) (by omega) (by omega) (by omega) (Nat.min_le_right _ _)
+      obtain ⟨last, hd_l, hh_l, hf_l⟩ := ihTree (a + w₁) (d - 1) (w - w₁) (by omega) (by omega)
+      rw [show a + w = a + w₁ + (w - w₁) by omega]
+      exact ⟨mid, .snoc init last, Nat.succ_le_of_lt (max_lt (by omega) (by omega)),
+        Nat.max_le.mpr ⟨hh_i, hh_l⟩, Nat.succ_le_succ har_i, ⟨hf_i, hf_l⟩⟩
 
-private theorem ConsistentChain.inDepth_castRight {a m b b' : ℕ} (hb : b = b')
-    (ch : ConsistentChain a m b) : (ch.castRight hb).inDepth = ch.inDepth := by
-  subst hb; rfl
-
-private theorem ConsistentChain.maxOutDepth_castRight {a m b b' : ℕ} (hb : b = b')
-    (ch : ConsistentChain a m b) : (ch.castRight hb).maxOutDepth = ch.maxOutDepth := by
-  subst hb; rfl
-
-private theorem ConsistentChain.arity_castRight {a m b b' : ℕ} (hb : b = b')
-    (ch : ConsistentChain a m b) : (ch.castRight hb).arity = ch.arity := by
-  subst hb; rfl
-
-private theorem ConsistentChain.fanoutAtMost_castRight {k a m b b' : ℕ} (hb : b = b')
-    (ch : ConsistentChain a m b) : (ch.castRight hb).FanoutAtMost k ↔ ch.FanoutAtMost k := by
-  subst hb; exact Iff.rfl
-
-private def ConsistentTree.castRight {a b b' : ℕ} (hb : b = b') (t : ConsistentTree a b) :
-    ConsistentTree a b' :=
-  hb ▸ t
-
-private theorem ConsistentTree.inDepth_castRight {a b b' : ℕ} (hb : b = b')
-    (t : ConsistentTree a b) : (t.castRight hb).inDepth = t.inDepth := by
-  subst hb; rfl
-
-private theorem ConsistentTree.outDepth_castRight {a b b' : ℕ} (hb : b = b')
-    (t : ConsistentTree a b) : (t.castRight hb).outDepth = t.outDepth := by
-  subst hb; rfl
-
-private theorem ConsistentTree.fanoutAtMost_castRight {k a b b' : ℕ} (hb : b = b')
-    (t : ConsistentTree a b) : (t.castRight hb).FanoutAtMost k ↔ t.FanoutAtMost k := by
-  subst hb; exact Iff.rfl
-
-private def buildConsistentChainAux {k h : ℕ} (hk : 2 ≤ k)
-    (buildTree : ∀ (a d : ℕ),
-      {t : ConsistentTree a (a + segmentWidth k d h) //
-        t.inDepth ≤ d ∧ t.outDepth ≤ h ∧ t.FanoutAtMost k}) :
-    ∀ (a d m : ℕ) (_hm1 : 1 ≤ m) (_hmd : m ≤ d) (_hmk : m + 1 ≤ k),
-      {p : Σ mid : ℕ, ConsistentChain a mid (a + chainWidthBound k d h (m + 1)) //
-        p.2.inDepth ≤ d ∧ p.2.maxOutDepth ≤ h ∧ p.2.arity = m + 1 ∧ p.2.FanoutAtMost k}
-  | a, d, 0, hm1, _, _ => absurd hm1 (by omega)
-  | a, d, 1, _, hmd, _ =>
-    let t₁ := buildTree a (d - 1)
-    let t₂ := buildTree (a + segmentWidth k (d - 1) h) (d - 1)
-    have hb : a + segmentWidth k (d - 1) h + segmentWidth k (d - 1) h =
-        a + chainWidthBound k d h 2 := by
-      rw [chainWidthBound_two hmd]
-      omega
-    let ch := (ConsistentChain.two t₁.val t₂.val).castRight hb
-    ⟨⟨a + segmentWidth k (d - 1) h, ch⟩, by
-      rw [ConsistentChain.inDepth_castRight, ConsistentChain.maxOutDepth_castRight,
-        ConsistentChain.arity_castRight, ConsistentChain.fanoutAtMost_castRight]
-      simp only [ConsistentChain.inDepth, ConsistentChain.maxOutDepth, ConsistentChain.arity,
-        ConsistentChain.FanoutAtMost]
-      exact ⟨by have := t₁.property.1; have := t₂.property.1; omega,
-        Nat.max_le.mpr ⟨t₁.property.2.1, t₂.property.2.1⟩, trivial,
-        t₁.property.2.2, t₂.property.2.2⟩⟩
-  | a, d, m + 2, _, hmd, hmk =>
-    let init := buildConsistentChainAux hk buildTree a (d - 1) (m + 1) (by omega) (by omega)
-      (by omega)
-    let last := buildTree (a + chainWidthBound k (d - 1) h (m + 2)) (d - 1)
-    have hb : a + chainWidthBound k (d - 1) h (m + 2) + segmentWidth k (d - 1) h =
-        a + chainWidthBound k d h (m + 3) := by
-      rw [Nat.add_assoc, chainWidthBound_snoc (by omega) (by omega)]
-    let ch := (ConsistentChain.snoc init.val.2 last.val).castRight hb
-    ⟨⟨init.val.1, ch⟩, by
-      rw [ConsistentChain.inDepth_castRight, ConsistentChain.maxOutDepth_castRight,
-        ConsistentChain.arity_castRight, ConsistentChain.fanoutAtMost_castRight]
-      simp only [ConsistentChain.inDepth, ConsistentChain.maxOutDepth, ConsistentChain.arity,
-        ConsistentChain.FanoutAtMost]
-      exact ⟨by have := init.property.1; have := last.property.1; omega,
-        Nat.max_le.mpr ⟨init.property.2.1, last.property.2.1⟩,
-        by have := init.property.2.2.1; omega,
-        init.property.2.2.2, last.property.2.2⟩⟩
-
-private def buildConsistentTree {k : ℕ} (hk : 2 ≤ k) :
-    ∀ (a d h : ℕ),
-      {t : ConsistentTree a (a + segmentWidth k d h) //
-        t.inDepth ≤ d ∧ t.outDepth ≤ h ∧ t.FanoutAtMost k}
-  | a, d, 0 =>
-    let t := (ConsistentTree.leaf a).castRight (by rw [segmentWidth_zero_right])
-    ⟨t, by
-      rw [ConsistentTree.inDepth_castRight, ConsistentTree.outDepth_castRight,
-        ConsistentTree.fanoutAtMost_castRight]
-      exact ⟨Nat.zero_le _, le_rfl, by simp only [ConsistentTree.FanoutAtMost]; omega⟩⟩
-  | a, 0, h + 1 =>
-    let t := (ConsistentTree.leaf a).castRight (by rw [segmentWidth_zero_left])
-    ⟨t, by
-      rw [ConsistentTree.inDepth_castRight, ConsistentTree.outDepth_castRight,
-        ConsistentTree.fanoutAtMost_castRight]
-      exact ⟨le_rfl, Nat.zero_le _, by simp only [ConsistentTree.FanoutAtMost]; omega⟩⟩
-  | a, d + 1, h + 1 =>
+private theorem exists_consistentTree_of_le_segmentWidth {k : ℕ} (hk : 2 ≤ k) :
+    ∀ (h a d w : ℕ), 1 ≤ w → w ≤ segmentWidth k d h →
+      ∃ t : ConsistentTree a (a + w), t.inDepth ≤ d ∧ t.outDepth ≤ h ∧ t.FanoutAtMost k
+  | _, _, _, 0, hw1, _ => by omega
+  | _, a, _, 1, _, _ => ⟨.leaf a, Nat.zero_le _, Nat.zero_le _, (by omega : 1 ≤ k)⟩
+  | 0, _, _, _ + 2, _, hwB => by
+    rw [segmentWidth_zero_right] at hwB
+    omega
+  | _ + 1, _, 0, _ + 2, _, hwB => by
+    rw [segmentWidth_zero_left] at hwB
+    omega
+  | h + 1, a, d + 1, w + 2, _, hwB => by
     let l := min (d + 1) (k - 1)
-    let ch := buildConsistentChainAux (h := h) hk (fun a' d' => buildConsistentTree hk a' d' h)
-      a (d + 1) l (by omega) (Nat.min_le_left _ _) (by omega)
-    have hb : a + chainWidthBound k (d + 1) h (l + 1) =
-        a + segmentWidth k (d + 1) (h + 1) := by
-      congr 1
-      have hmin : min (d + 1) l = l := Nat.min_eq_right (Nat.min_le_left _ _)
-      simp only [chainWidthBound, show ¬(l + 1 ≤ 1) by omega, ↓reduceIte, Nat.add_sub_cancel, hmin,
-        segmentWidth]
-      rfl
-    let t := (ConsistentTree.split ch.val.2).castRight hb
-    ⟨t, by
-      rw [ConsistentTree.inDepth_castRight, ConsistentTree.outDepth_castRight,
-        ConsistentTree.fanoutAtMost_castRight]
-      simp only [ConsistentTree.inDepth, ConsistentTree.outDepth, ConsistentTree.FanoutAtMost]
-      exact ⟨ch.property.1, Nat.succ_le_succ ch.property.2.1,
-          ⟨by have := ch.property.2.2.1; omega, ch.property.2.2.2⟩⟩⟩
+    have hB : w + 2 ≤ chainWidthBound k (d + 1) h (l + 1) := by
+      simpa only [chainWidthBound, segmentWidth, Nat.add_sub_cancel, l,
+        Nat.min_eq_right (Nat.min_le_left (d + 1) (k - 1))] using hwB
+    obtain ⟨_, ch, hd_c, hh_c, har_c, hf_c⟩ :=
+      exists_consistentChain_of_le_chainWidthBound hk
+        (exists_consistentTree_of_le_segmentWidth hk h) l a (d + 1) (w + 2)
+        (by omega) (Nat.min_le_left _ _) (by omega) (by omega) hB
+    exact ⟨.split ch, hd_c, Nat.succ_le_succ hh_c, ⟨by omega, hf_c⟩⟩
 
 private theorem maxConsistentWidth_eq_segmentWidth {k : ℕ} (hk : 2 ≤ k) (d h : ℕ) :
     maxConsistentWidth k d h = segmentWidth k d h := by
-  unfold maxConsistentWidth
-  let built := buildConsistentTree hk 0 d h
-  let p₀ : ConsistentTreePair k d h :=
-    ⟨0, segmentWidth k d h, built.val.castRight (Nat.zero_add _),
-      by rw [ConsistentTree.inDepth_castRight]; exact built.property.1,
-      by rw [ConsistentTree.outDepth_castRight]; exact built.property.2.1,
-      by rw [ConsistentTree.fanoutAtMost_castRight]; exact built.property.2.2⟩
-  apply le_antisymm
-  · apply csSup_le
-    · exact ⟨segmentWidth k d h, ⟨p₀, Nat.sub_zero _⟩⟩
-    · rintro w ⟨p, rfl⟩
-      exact p.tree.width_le_segmentWidth hk d h p.inDepth_le p.outDepth_le p.fanout_le
-  · apply le_csSup
-    · refine ⟨segmentWidth k d h, ?_⟩
-      rintro w ⟨p, rfl⟩
-      exact p.tree.width_le_segmentWidth hk d h p.inDepth_le p.outDepth_le p.fanout_le
-    · exact ⟨p₀, Nat.sub_zero _⟩
+  obtain ⟨t, hd, hh, hf⟩ := exists_consistentTree_of_le_segmentWidth hk h 0 d
+    (segmentWidth k d h) (segmentWidth_pos k d h) le_rfl
+  let p₀ : ConsistentTreePair k d h := ⟨0, 0 + segmentWidth k d h, t, hd, hh, hf⟩
+  have hp₀ : p₀.width = segmentWidth k d h := by simp [ConsistentTreePair.width, p₀]
+  have hub : ∀ w ∈ {w : ℕ | ∃ p : ConsistentTreePair k d h, p.width = w},
+      w ≤ segmentWidth k d h := by
+    rintro _ ⟨p, rfl⟩
+    exact p.tree.width_le_segmentWidth hk d h p.inDepth_le p.outDepth_le p.fanout_le
+  exact le_antisymm (csSup_le ⟨_, p₀, hp₀⟩ hub) (le_csSup ⟨_, hub⟩ ⟨p₀, hp₀⟩)
 
 /-- Boundary value `w_k(d, 0) = 1` ([Sergeev2025PrefixDepth], p. 4). -/
 theorem maxConsistentWidth_zero_right {k : ℕ} (hk : 2 ≤ k) (d : ℕ) :
@@ -622,24 +452,14 @@ theorem maxConsistentWidth_two (d h : ℕ) :
     maxConsistentWidth 2 d h = 2 ^ min d h := by
   rw [maxConsistentWidth_eq_segmentWidth (by omega)]
   induction h generalizing d with
-  | zero => simp only [segmentWidth_zero_right, Nat.min_zero, pow_zero]
+  | zero => simp [segmentWidth_zero_right]
   | succ h ih =>
     cases d with
-    | zero => simp only [segmentWidth_zero_left, Nat.zero_min, pow_zero]
+    | zero => simp [segmentWidth_zero_left]
     | succ d =>
-      have hl : min (d + 1) (2 - 1) = 1 := Nat.min_eq_right (by omega)
-      change (∑ i ∈ Finset.Ico 1 (min (d + 1) (2 - 1)), segmentWidth 2 (d + 1 - i) h) +
-          2 * segmentWidth 2 (d + 1 - min (d + 1) (2 - 1)) h = 2 ^ min (d + 1) (h + 1)
-      rw [hl, Finset.Ico_self, Finset.sum_empty, Nat.zero_add, Nat.add_sub_cancel, ih d,
-        Nat.succ_min_succ, Nat.pow_succ, Nat.mul_comm]
-
-private theorem sum_Ico_sub_eq_sum_range {R : Type*} [AddCommMonoid R] (f : ℕ → ℕ → R)
-    {a D : ℕ} (ha : a < D) :
-    ∑ d ∈ Finset.Ico a D, f (d - a) (D - d - 1) =
-      ∑ m ∈ Finset.range (D - (a + 1) + 1), f m (D - (a + 1) - m) := by
-  rw [Finset.sum_Ico_eq_sum_range, show D - (a + 1) + 1 = D - a by omega]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  rw [Nat.add_sub_cancel_left, show D - (a + m) - 1 = D - (a + 1) - m by omega]
+      simp only [segmentWidth, Nat.min_eq_right (by omega : 2 - 1 ≤ d + 1), Finset.Ico_self,
+        Finset.sum_empty, Nat.zero_add, Nat.add_sub_cancel, ih d, Nat.succ_min_succ, Nat.pow_succ,
+        Nat.mul_comm]
 
 /-- Order-`k` linear recurrence for the diagonal sum `∑_{d=0}^D f d (D - d)` of any two-parameter
 sequence `f` satisfying `f 0 h = 1` and the Sergeev segment-width recurrence. -/
@@ -653,86 +473,53 @@ theorem diagSum_recurrence {R : Type*} [CommSemiring R] {k D : ℕ}
       (∑ i ∈ Finset.Ico 2 k, ∑ m ∈ Finset.range (D - i + 1), f m (D - i - m)) +
         2 * (∑ m ∈ Finset.range (D - k + 1), f m (D - k - m)) +
         f D 0 + ((k - 1 : ℕ) : R) := by
-  have hrange : ∑ d ∈ Finset.range (D + 1), f d (D - d) =
-      f D 0 + 1 + ∑ d ∈ Finset.Ico 1 D, f d (D - d) := by
-    rw [Finset.sum_range_succ, Nat.sub_self]
-    have h0 : ∑ d ∈ Finset.range D, f d (D - d) =
-        f 0 D + ∑ d ∈ Finset.Ico 1 D, f d (D - d) := by
-      rw [Finset.range_eq_Ico]
-      have := Finset.sum_eq_sum_Ico_succ_bot (a := 0) (b := D) (by omega)
-        (fun d => f d (D - d))
-      simpa only [Nat.sub_zero] using this
-    rw [h0, hf0]
-    ring
-  rw [hrange]
-  have hstep : ∀ d, 1 ≤ d → d < D → f d (D - d) =
-      (∑ j ∈ Finset.Ico 1 (min d (k - 1)), f (d - j) (D - d - 1)) +
-        2 * f (d - min d (k - 1)) (D - d - 1) := by
-    intro d hd1 hdD
+  have hreidx (a : ℕ) (ha : a < D) :
+      ∑ d ∈ Finset.Ico a D, f (d - a) (D - d - 1) =
+        ∑ m ∈ Finset.range (D - (a + 1) + 1), f m (D - (a + 1) - m) := by
+    rw [Finset.sum_Ico_eq_sum_range, show D - (a + 1) + 1 = D - a by omega]
+    exact Finset.sum_congr rfl fun m _ => by
+      rw [Nat.add_sub_cancel_left, show D - (a + m) - 1 = D - (a + 1) - m by omega]
+  have h0 : ∑ d ∈ Finset.range D, f d (D - d) = 1 + ∑ d ∈ Finset.Ico 1 D, f d (D - d) := by
+    rw [Finset.range_eq_Ico, Finset.sum_eq_sum_Ico_succ_bot (by omega : 0 < D), Nat.sub_zero, hf0]
+  have hterm : ∀ d ∈ Finset.Ico 1 D,
+      f d (D - d) =
+        (∑ j ∈ Finset.Ico 1 (min (d + 1) (k - 1)), f (d - j) (D - d - 1)) +
+          if d < k - 1 then 1 else 2 * f (d - (k - 1)) (D - d - 1) := by
+    intro d hd
+    rw [Finset.mem_Ico] at hd
     obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
     obtain ⟨h', hh'⟩ : ∃ h', D - (d' + 1) = h' + 1 := ⟨D - (d' + 1) - 1, by omega⟩
     rw [hh', Nat.add_sub_cancel, hfrec]
-  rw [← Finset.sum_Ico_consecutive (f := fun d => f d (D - d))
-    (m := 1) (n := k - 1) (k := D) (by omega) (by omega)]
-  have hlow : ∑ d ∈ Finset.Ico 1 (k - 1), f d (D - d) =
-      ((k - 2 : ℕ) : R) + ∑ d ∈ Finset.Ico 1 (k - 1),
-        ∑ j ∈ Finset.Ico 1 (d + 1), f (d - j) (D - d - 1) := by
-    have hterm : ∀ d ∈ Finset.Ico 1 (k - 1),
-        f d (D - d) =
-          1 + ∑ j ∈ Finset.Ico 1 (d + 1), f (d - j) (D - d - 1) := by
-      intro d hd
-      simp only [Finset.mem_Ico] at hd
-      rw [hstep d (by omega) (by omega), Nat.min_eq_left (by omega : d ≤ k - 1), Nat.sub_self,
-        hf0, Finset.sum_Ico_succ_top (by omega : 1 ≤ d), Nat.sub_self, hf0]
+    split_ifs with hlt
+    · rw [Nat.min_eq_left (by omega : d' + 1 ≤ k - 1),
+        Nat.min_eq_left (by omega : d' + 1 + 1 ≤ k - 1),
+        Finset.sum_Ico_succ_top (by omega : 1 ≤ d' + 1), Nat.sub_self, hf0]
       ring
-    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, Finset.sum_const, Nat.card_Ico,
-      nsmul_one, show k - 1 - 1 = k - 2 by omega]
-  have hhigh : ∑ d ∈ Finset.Ico (k - 1) D, f d (D - d) =
-      (∑ d ∈ Finset.Ico (k - 1) D,
-        ∑ j ∈ Finset.Ico 1 (k - 1), f (d - j) (D - d - 1)) +
-      2 * ∑ m ∈ Finset.range (D - k + 1), f m (D - k - m) := by
-    have hterm : ∀ d ∈ Finset.Ico (k - 1) D,
-        f d (D - d) =
-          (∑ j ∈ Finset.Ico 1 (k - 1), f (d - j) (D - d - 1)) +
-            2 * f (d - (k - 1)) (D - d - 1) := by
-      intro d hd
-      simp only [Finset.mem_Ico] at hd
-      rw [hstep d (by omega) (by omega), Nat.min_eq_right (by omega : k - 1 ≤ d)]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, ← Finset.mul_sum]
-    congr 2
-    rw [sum_Ico_sub_eq_sum_range f (by omega), show k - 1 + 1 = k by omega]
-  rw [hlow, hhigh]
+    · rw [Nat.min_eq_right (by omega : k - 1 ≤ d' + 1),
+        Nat.min_eq_right (by omega : k - 1 ≤ d' + 1 + 1)]
   have hfub :
-      (∑ d ∈ Finset.Ico 1 (k - 1),
-        ∑ j ∈ Finset.Ico 1 (d + 1), f (d - j) (D - d - 1)) +
-      (∑ d ∈ Finset.Ico (k - 1) D,
-        ∑ j ∈ Finset.Ico 1 (k - 1), f (d - j) (D - d - 1)) =
-      ∑ i ∈ Finset.Ico 2 k,
-        ∑ m ∈ Finset.range (D - i + 1), f m (D - i - m) := by
-    have hswap1 :
-        ∑ d ∈ Finset.Ico 1 (k - 1),
-          ∑ j ∈ Finset.Ico 1 (d + 1), f (d - j) (D - d - 1) =
-        ∑ j ∈ Finset.Ico 1 (k - 1),
-          ∑ d ∈ Finset.Ico j (k - 1), f (d - j) (D - d - 1) := by
-      exact Finset.sum_comm' fun d j => by
-        simp only [Finset.mem_Ico]; constructor <;> intro h <;> omega
-    rw [hswap1, Finset.sum_comm (s := Finset.Ico (k - 1) D) (t := Finset.Ico 1 (k - 1)),
-      ← Finset.sum_add_distrib]
-    have hmerge : ∀ j ∈ Finset.Ico 1 (k - 1),
-        (∑ d ∈ Finset.Ico j (k - 1), f (d - j) (D - d - 1)) +
-          (∑ d ∈ Finset.Ico (k - 1) D, f (d - j) (D - d - 1)) =
-        ∑ m ∈ Finset.range (D - (j + 1) + 1), f m (D - (j + 1) - m) := by
-      intro j hj
-      simp only [Finset.mem_Ico] at hj
-      rw [Finset.sum_Ico_consecutive (f := fun d => f (d - j) (D - d - 1))
-        (m := j) (n := k - 1) (k := D) (by omega) (by omega)]
-      exact sum_Ico_sub_eq_sum_range f (by omega)
-    rw [Finset.sum_congr rfl hmerge]
+      (∑ d ∈ Finset.Ico 1 D, ∑ j ∈ Finset.Ico 1 (min (d + 1) (k - 1)), f (d - j) (D - d - 1)) =
+        ∑ i ∈ Finset.Ico 2 k, ∑ m ∈ Finset.range (D - i + 1), f m (D - i - m) := by
+    rw [Finset.sum_comm' (t' := Finset.Ico 1 (k - 1)) (s' := fun j => Finset.Ico j D) fun d j => by
+      simp only [Finset.mem_Ico]
+      omega]
+    rw [Finset.sum_congr rfl fun j hj =>
+      hreidx j (Nat.lt_of_lt_of_le (Finset.mem_Ico.mp hj).2 (by omega))]
     simpa only [show k - 1 + 1 = k by omega] using
       Finset.sum_Ico_add' (fun i => ∑ m ∈ Finset.range (D - i + 1), f m (D - i - m)) 1 (k - 1) 1
-  have hk_cast : ((k - 1 : ℕ) : R) = ((k - 2 : ℕ) : R) + 1 := by
-    rw [show k - 1 = (k - 2) + 1 by omega, Nat.cast_add, Nat.cast_one]
-  rw [hk_cast, ← hfub]
+  have hrem :
+      (∑ d ∈ Finset.Ico 1 D, if d < k - 1 then (1 : R) else 2 * f (d - (k - 1)) (D - d - 1)) =
+        ((k - 2 : ℕ) : R) + 2 * ∑ m ∈ Finset.range (D - k + 1), f m (D - k - m) := by
+    rw [← Finset.sum_Ico_consecutive _ (by omega : 1 ≤ k - 1) (by omega : k - 1 ≤ D),
+      Finset.sum_congr rfl fun d hd =>
+        ite_eq_left_iff.mpr fun h => absurd (Finset.mem_Ico.mp hd).2 h,
+      Finset.sum_congr rfl fun d hd =>
+        ite_eq_right_iff.mpr fun h => absurd (Finset.mem_Ico.mp hd).1 (not_le.mpr h),
+      Finset.sum_const, Nat.card_Ico, nsmul_one, show k - 1 - 1 = k - 2 by omega,
+      ← Finset.mul_sum, hreidx (k - 1) (by omega), show k - 1 + 1 = k by omega]
+  rw [Finset.sum_range_succ, Nat.sub_self, h0, Finset.sum_congr rfl hterm,
+    Finset.sum_add_distrib, hfub, hrem, show ((k - 1 : ℕ) : R) = ((k - 2 : ℕ) : R) + 1 by
+      rw [show k - 1 = (k - 2) + 1 by omega, Nat.cast_add, Nat.cast_one]]
   ring
 
 /-- Sergeev's order-`k` linear recurrence ([Sergeev2025PrefixDepth], p. 4): for `k ≥ 2` and
@@ -741,11 +528,9 @@ theorem maxCircuitWidthUpper_recurrence {k D : ℕ} (hk : 2 ≤ k) (hD : k ≤ D
     maxCircuitWidthUpper k D =
       (∑ i ∈ Finset.Ico 2 k, maxCircuitWidthUpper k (D - i)) +
         2 * maxCircuitWidthUpper k (D - k) + k := by
-  have hW : ∀ m, maxCircuitWidthUpper k m =
-      ∑ d ∈ Finset.range (m + 1), segmentWidth k d (m - d) := by
-    intro m
-    unfold maxCircuitWidthUpper
-    exact Finset.sum_congr rfl fun d _ => maxConsistentWidth_eq_segmentWidth hk d (m - d)
+  have hW (m : ℕ) : maxCircuitWidthUpper k m =
+      ∑ d ∈ Finset.range (m + 1), segmentWidth k d (m - d) :=
+    Finset.sum_congr rfl fun d _ => maxConsistentWidth_eq_segmentWidth hk d (m - d)
   rw [hW D, hW (D - k), Finset.sum_congr rfl (fun i _ => hW (D - i)),
     diagSum_recurrence hk hD (segmentWidth k) (segmentWidth_zero_left k) (fun _ _ => rfl),
     segmentWidth_zero_right]
@@ -754,184 +539,31 @@ theorem maxCircuitWidthUpper_recurrence {k D : ℕ} (hk : 2 ≤ k) (hD : k ≤ D
 
 /-! #### Constructive compilation of optimal fanout-bounded prefix circuits -/
 
-private theorem exists_consistentChain_of_le_chainWidthBound {k h : ℕ} (hk : 2 ≤ k)
-    (ihTree : ∀ (a d w : ℕ), 1 ≤ w → w ≤ segmentWidth k d h →
-      ∃ t : ConsistentTree a (a + w), t.inDepth ≤ d ∧ t.outDepth ≤ h ∧ t.FanoutAtMost k) :
-    ∀ (m a d w : ℕ), 1 ≤ m → m ≤ d → m + 1 ≤ k → 2 ≤ w → w ≤ chainWidthBound k d h (m + 1) →
-      ∃ (mid : ℕ) (ch : ConsistentChain a mid (a + w)),
-        ch.inDepth ≤ d ∧ ch.maxOutDepth ≤ h ∧ ch.arity ≤ m + 1 ∧ ch.FanoutAtMost k := by
-  intro m
-  induction m with
-  | zero => intro _ _ _ hm1; omega
-  | succ m ih =>
-    cases m with
-    | zero =>
-      intro a d w _ hmd _ hw2 hwB
-      rw [chainWidthBound_two hmd] at hwB
-      have hpos := segmentWidth_pos k (d - 1) h
-      let w₁ := min (w - 1) (segmentWidth k (d - 1) h)
-      let w₂ := w - w₁
-      obtain ⟨t₁, hd₁, hh₁, hf₁⟩ := ihTree a (d - 1) w₁ (by omega) (Nat.min_le_right _ _)
-      obtain ⟨t₂, hd₂, hh₂, hf₂⟩ := ihTree (a + w₁) (d - 1) w₂ (by omega) (by omega)
-      have hb : a + w₁ + w₂ = a + w := by omega
-      refine ⟨a + w₁, (ConsistentChain.two t₁ t₂).castRight hb, ?_, ?_, ?_, ?_⟩
-      · rw [ConsistentChain.inDepth_castRight]
-        simp only [ConsistentChain.inDepth]
-        omega
-      · rw [ConsistentChain.maxOutDepth_castRight]
-        simp only [ConsistentChain.maxOutDepth, Nat.max_le]
-        exact ⟨hh₁, hh₂⟩
-      · rw [ConsistentChain.arity_castRight]
-        exact le_rfl
-      · rw [ConsistentChain.fanoutAtMost_castRight]
-        exact ⟨hf₁, hf₂⟩
-    | succ m =>
-      intro a d w _ hmd hmk hw2 hwB
-      by_cases hw_eq : w = 2
-      · subst hw_eq
-        let ch := (ConsistentChain.two (ConsistentTree.leaf a)
-          (ConsistentTree.leaf (a + 1))).castRight (show a + 1 + 1 = a + 2 by omega)
-        refine ⟨a + 1, ch, ?_, ?_, ?_, ?_⟩
-        · rw [ConsistentChain.inDepth_castRight]
-          simp only [ConsistentChain.inDepth, ConsistentTree.inDepth]
-          omega
-        · rw [ConsistentChain.maxOutDepth_castRight]
-          simp only [ConsistentChain.maxOutDepth, ConsistentTree.outDepth, Nat.max_self,
-            Nat.zero_le]
-        · rw [ConsistentChain.arity_castRight]
-          simp only [ConsistentChain.arity]
-          omega
-        · rw [ConsistentChain.fanoutAtMost_castRight]
-          simp only [ConsistentChain.FanoutAtMost, ConsistentTree.FanoutAtMost]
-          omega
-      · have hw3 : 3 ≤ w := by omega
-        rw [← chainWidthBound_snoc (by omega) (by omega)] at hwB
-        have hpos_d1 := segmentWidth_pos k (d - 1) h
-        have hB2 : 2 ≤ chainWidthBound k (d - 1) h (m + 2) := by
-          have hpos := segmentWidth_pos k (d - 1 - 1) h
-          have h2 := chainWidthBound_two (k := k) (d := d - 1) (h := h) (by omega)
-          have hmon := chainWidthBound_mono_arity_le (d := d - 1) (h := h) (r₁ := 2)
-            (r₂ := m + 2) hk le_rfl (by omega)
-          omega
-        let w_init := min (w - 1) (chainWidthBound k (d - 1) h (m + 2))
-        let w_last := w - w_init
-        obtain ⟨mid, init, hd_i, hh_i, har_i, hf_i⟩ :=
-          ih a (d - 1) w_init (by omega) (by omega) (by omega) (by omega) (Nat.min_le_right _ _)
-        obtain ⟨last, hd_l, hh_l, hf_l⟩ :=
-          ihTree (a + w_init) (d - 1) w_last (by omega) (by omega)
-        have hb : a + w_init + w_last = a + w := by omega
-        refine ⟨mid, (ConsistentChain.snoc init last).castRight hb, ?_, ?_, ?_, ?_⟩
-        · rw [ConsistentChain.inDepth_castRight]
-          simp only [ConsistentChain.inDepth]
-          omega
-        · rw [ConsistentChain.maxOutDepth_castRight]
-          simp only [ConsistentChain.maxOutDepth, Nat.max_le]
-          exact ⟨hh_i, hh_l⟩
-        · rw [ConsistentChain.arity_castRight]
-          simp only [ConsistentChain.arity]
-          omega
-        · rw [ConsistentChain.fanoutAtMost_castRight]
-          exact ⟨hf_i, hf_l⟩
-
-private theorem exists_consistentTree_of_le_segmentWidth {k : ℕ} (hk : 2 ≤ k) :
-    ∀ (h a d w : ℕ), 1 ≤ w → w ≤ segmentWidth k d h →
-      ∃ t : ConsistentTree a (a + w), t.inDepth ≤ d ∧ t.outDepth ≤ h ∧ t.FanoutAtMost k := by
-  intro h
-  induction h with
-  | zero =>
-    intro a d w hw1 hwB
-    rw [segmentWidth_zero_right] at hwB
-    have hw : w = 1 := by omega
-    subst hw
-    exact ⟨.leaf a, Nat.zero_le _, le_rfl, by simp only [ConsistentTree.FanoutAtMost]; omega⟩
-  | succ h ih =>
-    intro a d w hw1 hwB
-    by_cases hw_one : w = 1
-    · subst hw_one
-      exact ⟨.leaf a, Nat.zero_le _, Nat.zero_le _,
-        by simp only [ConsistentTree.FanoutAtMost]; omega⟩
-    · cases d with
-      | zero =>
-        rw [segmentWidth_zero_left] at hwB
-        omega
-      | succ d =>
-        let l := min (d + 1) (k - 1)
-        have hB : w ≤ chainWidthBound k (d + 1) h (l + 1) := by
-          have hmin : min (d + 1) l = l := Nat.min_eq_right (Nat.min_le_left _ _)
-          simpa only [chainWidthBound, show ¬(l + 1 ≤ 1) by omega, ↓reduceIte,
-            Nat.add_sub_cancel, hmin, segmentWidth] using hwB
-        obtain ⟨mid, ch, hd_c, hh_c, har_c, hf_c⟩ :=
-          exists_consistentChain_of_le_chainWidthBound hk ih l a (d + 1) w
-            (by omega) (Nat.min_le_left _ _) (by omega) (by omega) hB
-        refine ⟨.split ch, hd_c, Nat.succ_le_succ hh_c, ⟨by omega, hf_c⟩⟩
-
-private theorem exists_segmentWidths_of_le_sum :
-    ∀ (D : ℕ) (f : ℕ → ℕ) (M : ℕ),
-      1 ≤ D → (∀ d < D, 1 ≤ f d) → D ≤ M → M ≤ ∑ d ∈ Finset.range D, f d →
-      ∃ w : ℕ → ℕ, (∀ d < D, 1 ≤ w d ∧ w d ≤ f d) ∧ ∑ d ∈ Finset.range D, w d = M := by
-  intro D
-  induction D with
-  | zero => intro _ _ hD; omega
-  | succ D ih =>
-    cases D with
-    | zero =>
-      intro f M _ _ hM1 hMf
-      rw [Finset.sum_range_one] at hMf
-      refine ⟨fun _ => M, ?_, Finset.sum_range_one _⟩
-      intro d hd
-      have hd0 : d = 0 := by omega
-      subst hd0
-      exact ⟨hM1, hMf⟩
-    | succ D =>
-      intro f M _ hf hMD hMf
-      rw [Finset.sum_range_succ] at hMf
-      let S' := ∑ d ∈ Finset.range (D + 1), f d
-      have hS'_lb : D + 1 ≤ S' := by
-        calc
-          D + 1 = ∑ _d ∈ Finset.range (D + 1), 1 := by
-            rw [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]
-          _ ≤ S' := Finset.sum_le_sum fun d hd =>
-            hf d (Nat.lt_succ_of_lt (Finset.mem_range.mp hd))
-      have hf_last : 1 ≤ f (D + 1) := hf (D + 1) (Nat.lt_succ_self _)
-      let w_last := max 1 (M - S')
-      let M' := M - w_last
-      obtain ⟨w', hw'_bd, hw'_sum⟩ := ih f M' (by omega)
-        (fun d hd => hf d (Nat.lt_succ_of_lt hd)) (by omega) (by omega)
-      refine ⟨fun d => if d = D + 1 then w_last else w' d, ?_, ?_⟩
-      · intro d hd
-        by_cases hdeq : d = D + 1
-        · subst hdeq
-          simp only [↓reduceIte]
-          exact ⟨by omega, by omega⟩
-        · simp only [hdeq, ↓reduceIte]
-          exact hw'_bd d (by omega)
-      · rw [Finset.sum_range_succ]
-        simp only [↓reduceIte]
-        have hcongr : ∑ d ∈ Finset.range (D + 1), (if d = D + 1 then w_last else w' d) =
-            ∑ d ∈ Finset.range (D + 1), w' d := by
-          refine Finset.sum_congr rfl fun d hd => ?_
-          rw [Finset.mem_range] at hd
-          have hne : d ≠ D + 1 := by omega
-          simp only [hne, ↓reduceIte]
-        rw [hcongr, hw'_sum]
-        omega
-
 private theorem wire_cases_castSucc_or_last {N g : ℕ} (w : Wire N (g + 1)) :
     w = .gate (Fin.last g) ∨ ∃ u : Wire N g, w = u.castSucc := by
   cases w with
   | input i => exact Or.inr ⟨.input i, rfl⟩
-  | gate k =>
-    refine Fin.lastCases (Or.inl rfl) (fun j => Or.inr ⟨.gate j, rfl⟩) k
+  | gate k => exact Fin.lastCases (Or.inl rfl) (fun j => Or.inr ⟨.gate j, rfl⟩) k
 
 private theorem castSucc_ne_lastGate {N g : ℕ} (u : Wire N g) :
     u.castSucc ≠ .gate (Fin.last g) := by
-  cases u <;> simp only [Wire.castSucc, ne_eq, Wire.gate.injEq, Fin.castSucc_ne_last,
-    not_false_eq_true, reduceCtorEq]
+  cases u <;> simp [Wire.castSucc, Fin.castSucc_ne_last]
+
+private def lineUses {N g : ℕ} (l : Line prefixSignature N g) (w : Wire N g) : ℕ :=
+  (Finset.univ.filter fun a : Fin (prefixSignature.Arity l.op) => l.wires a = w).card
+
+private theorem lineUses_mapWires_last {N g : ℕ} (l : Line prefixSignature N g) :
+    lineUses (l.mapWires Wire.Renaming.castSucc) (.gate (Fin.last g)) = 0 := by
+  simp [lineUses, castSucc_ne_lastGate]
+
+private theorem lineUses_mapWires_castSucc {N g : ℕ} (l : Line prefixSignature N g) (u : Wire N g) :
+    lineUses (l.mapWires Wire.Renaming.castSucc) u.castSucc = lineUses l u := by
+  simp only [lineUses, Line.mapWires_op, Line.mapWires_wires, Wire.Renaming.castSucc_apply,
+    Wire.castSucc_injective.eq_iff]
+  rfl
 
 private def progOutDeg {N g : ℕ} (p : Program prefixSignature N g) (w : Wire N g) : ℕ :=
-  ∑ k : Fin g,
-    (Finset.univ.filter fun a : Fin (prefixSignature.Arity (p.lines k).op) =>
-      (p.lines k).wires a = w).card
+  ∑ k : Fin g, lineUses (p.lines k) w
 
 private theorem progOutDeg_empty {N : ℕ} (w : Wire N 0) :
     progOutDeg (.empty : Program prefixSignature N 0) w = 0 := rfl
@@ -939,67 +571,25 @@ private theorem progOutDeg_empty {N : ℕ} (w : Wire N 0) :
 private theorem progOutDeg_gate_last {N g : ℕ} (p : Program prefixSignature N g)
     (line : Line prefixSignature N g) :
     progOutDeg (p.gate line) (.gate (Fin.last g)) = 0 := by
-  unfold progOutDeg
-  rw [Fin.sum_univ_castSucc]
-  have h1 : ∀ j : Fin g,
-      (Finset.univ.filter fun a : Fin (prefixSignature.Arity ((p.gate line).lines j.castSucc).op) =>
-        ((p.gate line).lines j.castSucc).wires a = .gate (Fin.last g)).card = 0 := by
-    intro j
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    have hline_eq := Program.lines_gate_castSucc p line j
-    revert hline_eq
-    generalize ((p.gate line).lines j.castSucc) = l'
-    rintro rfl a _
-    exact castSucc_ne_lastGate ((p.lines j).wires a)
-  have h2 :
-      (Finset.univ.filter
-        fun a : Fin (prefixSignature.Arity ((p.gate line).lines (Fin.last g)).op) =>
-          ((p.gate line).lines (Fin.last g)).wires a = .gate (Fin.last g)).card = 0 := by
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    have hlast_eq := Program.lines_gate_last p line
-    revert hlast_eq
-    generalize ((p.gate line).lines (Fin.last g)) = l'
-    rintro rfl a _
-    exact castSucc_ne_lastGate (line.wires a)
-  simp only [h1, h2, Finset.sum_const_zero]
+  rw [progOutDeg, Fin.sum_univ_castSucc, Program.lines_gate_last]
+  simp only [Program.lines_gate_castSucc, lineUses_mapWires_last, Finset.sum_const_zero]
 
 private theorem progOutDeg_gate_castSucc {N g : ℕ} (p : Program prefixSignature N g)
     (line : Line prefixSignature N g) (u : Wire N g) :
-    progOutDeg (p.gate line) u.castSucc =
-      progOutDeg p u + (Finset.univ.filter fun a : Fin (prefixSignature.Arity line.op) =>
-        line.wires a = u).card := by
-  unfold progOutDeg
-  rw [Fin.sum_univ_castSucc]
-  congr 1
-  · refine Fintype.sum_congr _ _ fun j => ?_
-    have hline_eq := Program.lines_gate_castSucc p line j
-    revert hline_eq
-    generalize ((p.gate line).lines j.castSucc) = l'
-    rintro rfl
-    simp only [Line.mapWires_op, Line.mapWires_wires, Wire.Renaming.castSucc_apply,
-      Wire.castSucc_injective.eq_iff]
-    rfl
-  · have hlast_eq := Program.lines_gate_last p line
-    revert hlast_eq
-    generalize ((p.gate line).lines (Fin.last g)) = l'
-    rintro rfl
-    simp only [Line.mapWires_op, Line.mapWires_wires, Wire.Renaming.castSucc_apply,
-      Wire.castSucc_injective.eq_iff]
-    rfl
+    progOutDeg (p.gate line) u.castSucc = progOutDeg p u + lineUses line u := by
+  rw [progOutDeg, Fin.sum_univ_castSucc, Program.lines_gate_last]
+  simp only [Program.lines_gate_castSucc, lineUses_mapWires_castSucc, progOutDeg]
 
 private theorem progOutDeg_eq_circuit_outDeg {N m : ℕ} (c : Circuit prefixSignature N m)
     (w : Wire N c.size) :
     c.outDeg w = progOutDeg c.program w := by
-  rw [c.outDeg_eq_card_filter]
-  unfold progOutDeg
-  have hsig : (Finset.univ.filter fun s : c.Slot => c.slotWire s = w) =
-      Finset.univ.sigma fun k : Fin c.size =>
-        Finset.univ.filter fun a : Fin (prefixSignature.Arity (c.program.lines k).op) =>
-          (c.program.lines k).wires a = w := by
-    ext ⟨k, a⟩
-    rw [Finset.mem_filter, Finset.mem_sigma, Finset.mem_filter]
-    simp only [Finset.mem_univ, true_and, Circuit.slotWire]
-  rw [hsig, Finset.card_sigma]
+  rw [c.outDeg_eq_card_filter, progOutDeg]
+  simp only [lineUses]
+  rw [← Finset.card_sigma]
+  congr 1
+  ext ⟨k, a⟩
+  rw [Finset.mem_filter, Finset.mem_sigma, Finset.mem_filter]
+  simp only [Finset.mem_univ, true_and, Circuit.slotWire]
 
 /-- Interval validity of a line under the current endpoints. -/
 private abbrev ValidPrefixLine {N g : ℕ} (lo hi : Wire N g → ℕ)
@@ -1019,10 +609,6 @@ private structure PrefixBuilder (N g : ℕ) where
 
 private def PrefixBuilder.mulCost {N g : ℕ} (B : PrefixBuilder N g) : ℕ :=
   B.program.cost fun | .mul => 1 | .id => 0
-
-private theorem PrefixBuilder.input_ne_of_lo_ne {N g : ℕ} (B : PrefixBuilder N g) {i : Fin N}
-    {v : Wire N g} (h : B.lo v ≠ i.val) : (Wire.input i : Wire N g) ≠ v := by
-  rintro rfl; exact h (B.validInputs i).1
 
 private def PrefixBuilder.uses {N g : ℕ} (B : PrefixBuilder N g) (w : Wire N g) : ℕ :=
   progOutDeg B.program w + ((Finset.range N).filter fun j => B.outs j = some w).card
@@ -1063,16 +649,6 @@ private theorem BuilderExt.hasOut {N g g' : ℕ} {B : PrefixBuilder N g} {B' : P
   ⟨e.emb w, e.outs_old j w hw, (e.lo_emb w).trans hlo, (e.hi_emb w).trans hhi,
     (e.depth_emb w).trans_le hd⟩
 
-private theorem BuilderExt.emb_ne_input {N g g' : ℕ} {B : PrefixBuilder N g}
-    {B' : PrefixBuilder N g'} (e : BuilderExt B B') {u : Wire N g} {i : Fin N}
-    (h : u ≠ .input i) : e.emb u ≠ .input i :=
-  fun heq => h (e.emb_injective (heq.trans (e.emb_input i).symm))
-
-private theorem BuilderExt.emb_ne_input_of_lo {N g g' : ℕ} {B : PrefixBuilder N g}
-    {B' : PrefixBuilder N g'} (e : BuilderExt B B') {u : Wire N g} {i : Fin N}
-    (h : B.lo u ≠ i.val) : e.emb u ≠ .input i :=
-  e.emb_ne_input (B.input_ne_of_lo_ne h).symm
-
 private def PrefixBuilder.empty (N : ℕ) : PrefixBuilder N 0 where
   program := .empty
   outs _ := none
@@ -1083,11 +659,7 @@ private def PrefixBuilder.empty (N : ℕ) : PrefixBuilder N 0 where
 
 private theorem PrefixBuilder.uses_empty {N : ℕ} (w : Wire N 0) :
     (PrefixBuilder.empty N).uses w = 0 := by
-  unfold PrefixBuilder.uses PrefixBuilder.empty
-  dsimp only
-  rw [progOutDeg_empty, Nat.zero_add, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  intro _ _ h
-  cases h
+  simp [PrefixBuilder.uses, PrefixBuilder.empty, progOutDeg_empty]
 
 private def PrefixBuilder.assignOut {N g : ℕ} (B : PrefixBuilder N g) (j₀ : ℕ)
     (w₀ : Wire N g) : PrefixBuilder N g where
@@ -1108,46 +680,28 @@ private def PrefixBuilder.assignOutExt {N g : ℕ} (B : PrefixBuilder N g) (j₀
   hi_emb _ := rfl
   depth_emb _ := rfl
   outs_old j w hw := by
-    have hj : j ≠ j₀ := by intro heq; subst heq; rw [hnone] at hw; cases hw
-    simp only [PrefixBuilder.assignOut, id_eq, hj, ↓reduceIte]
-    exact hw
+    have hj : j ≠ j₀ := fun heq => by simp [heq, hnone] at hw
+    simp only [PrefixBuilder.assignOut, id_eq, hj, ↓reduceIte, hw]
 
 private theorem PrefixBuilder.hasOut_assignOut {N g : ℕ} (B : PrefixBuilder N g) {j D : ℕ}
     {w : Wire N g} (hlo : B.lo w = 0) (hhi : B.hi w = j + 1) (hd : B.program.wireDepths w ≤ D) :
     (B.assignOut j w).HasOut j D :=
   ⟨w, by simp only [PrefixBuilder.assignOut, ↓reduceIte], hlo, hhi, hd⟩
 
-private theorem PrefixBuilder.uses_assignOut_self {N g : ℕ} (B : PrefixBuilder N g) {j₀ : ℕ}
-    (hj₀ : j₀ < N) (w₀ : Wire N g) (hnone : B.outs j₀ = none) :
-    (B.assignOut j₀ w₀).uses w₀ = B.uses w₀ + 1 := by
-  unfold PrefixBuilder.uses PrefixBuilder.assignOut
-  dsimp only
-  have hfilt : ((Finset.range N).filter fun j => (if j = j₀ then some w₀ else B.outs j) = some w₀) =
-      insert j₀ ((Finset.range N).filter fun j => B.outs j = some w₀) := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_insert]
-    by_cases hj : j = j₀
-    · subst hj
-      simp only [↓reduceIte, hj₀, hnone, reduceCtorEq, and_false, or_false, and_self]
-    · simp only [hj, ↓reduceIte, false_or]
-  rw [hfilt, Finset.card_insert_of_notMem]
-  · omega
-  · simp only [Finset.mem_filter, hnone, reduceCtorEq, and_false, not_false_eq_true]
-
-private theorem PrefixBuilder.uses_assignOut_ne {N g : ℕ} (B : PrefixBuilder N g) (j₀ : ℕ)
-    (w₀ u : Wire N g) (hnone : B.outs j₀ = none) (hne : u ≠ w₀) :
-    (B.assignOut j₀ w₀).uses u = B.uses u := by
-  unfold PrefixBuilder.uses PrefixBuilder.assignOut
-  dsimp only
-  congr 1
-  congr 1
-  ext j
-  simp only [Finset.mem_filter]
-  by_cases hj : j = j₀
-  · subst hj
-    have hw_ne : some w₀ ≠ some u := fun h => hne (Option.some.inj h).symm
-    simp only [↓reduceIte, hw_ne, hnone, reduceCtorEq, and_false]
-  · simp only [hj, ↓reduceIte]
+private theorem PrefixBuilder.uses_assignOut {N g : ℕ} (B : PrefixBuilder N g) {j₀ : ℕ}
+    (hj₀ : j₀ < N) (w₀ u : Wire N g) (hnone : B.outs j₀ = none) :
+    (B.assignOut j₀ w₀).uses u = B.uses u + if u = w₀ then 1 else 0 := by
+  rw [PrefixBuilder.uses, PrefixBuilder.uses, Finset.card_filter, Finset.card_filter,
+    ← Finset.add_sum_erase (Finset.range N) _ (Finset.mem_range.mpr hj₀),
+    ← Finset.add_sum_erase (Finset.range N) (fun j => if B.outs j = some u then 1 else 0)
+      (Finset.mem_range.mpr hj₀)]
+  have hrest : ∑ j ∈ (Finset.range N).erase j₀,
+      (if (B.assignOut j₀ w₀).outs j = some u then 1 else 0) =
+      ∑ j ∈ (Finset.range N).erase j₀, if B.outs j = some u then 1 else 0 :=
+    Finset.sum_congr rfl fun j hj => by simp [PrefixBuilder.assignOut, (Finset.mem_erase.mp hj).1]
+  rw [hrest]
+  simp only [PrefixBuilder.assignOut, ↓reduceIte, Option.some.injEq, hnone, reduceCtorEq, eq_comm]
+  omega
 
 private def liftWireVal {N g : ℕ} (f : Wire N g → ℕ) (lastVal : ℕ) : Wire N (g + 1) → ℕ
   | .input i => f (.input i)
@@ -1155,9 +709,7 @@ private def liftWireVal {N g : ℕ} (f : Wire N g → ℕ) (lastVal : ℕ) : Wir
 
 private theorem liftWireVal_castSucc {N g : ℕ} (f : Wire N g → ℕ) (lastVal : ℕ) (u : Wire N g) :
     liftWireVal f lastVal u.castSucc = f u := by
-  cases u with
-  | input _ => rfl
-  | gate j => simp only [Wire.castSucc, liftWireVal, Fin.lastCases_castSucc]
+  cases u <;> simp [Wire.castSucc, liftWireVal]
 
 private theorem liftWireVal_last {N g : ℕ} (f : Wire N g → ℕ) (lastVal : ℕ) :
     liftWireVal f lastVal (.gate (Fin.last g)) = lastVal := by
@@ -1168,9 +720,7 @@ private theorem ValidPrefixLine.castSucc {N g : ℕ} {lo hi : Wire N g → ℕ}
     ValidPrefixLine (liftWireVal lo newLo) (liftWireVal hi newHi) a b
       (l.mapWires Wire.Renaming.castSucc) := by
   rcases l with ⟨op, wires⟩
-  cases op <;>
-    simpa only [ValidPrefixLine, Line.mapWires, Function.comp_apply, Wire.Renaming.castSucc_apply,
-      liftWireVal_castSucc] using h
+  cases op <;> simpa [ValidPrefixLine, Line.mapWires, liftWireVal_castSucc] using h
 
 private def PrefixBuilder.addLine {N g : ℕ} (B : PrefixBuilder N g)
     (l : Line prefixSignature N g) (a b : ℕ) (h : ValidPrefixLine B.lo B.hi a b l) :
@@ -1204,28 +754,18 @@ private def PrefixBuilder.addLineExt {N g : ℕ} (B : PrefixBuilder N g)
 private theorem PrefixBuilder.uses_addLine_last {N g : ℕ} (B : PrefixBuilder N g)
     (l : Line prefixSignature N g) (a b : ℕ) (h : ValidPrefixLine B.lo B.hi a b l) :
     (B.addLine l a b h).uses (.gate (Fin.last g)) = 0 := by
-  unfold PrefixBuilder.uses PrefixBuilder.addLine
-  dsimp only
-  rw [progOutDeg_gate_last, Nat.zero_add, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  intro j _ hj
-  obtain ⟨u, _, hu⟩ := Option.map_eq_some_iff.mp hj
-  exact castSucc_ne_lastGate u hu
+  simp [PrefixBuilder.uses, PrefixBuilder.addLine, progOutDeg_gate_last, castSucc_ne_lastGate]
 
 private theorem PrefixBuilder.uses_addLine_castSucc {N g : ℕ} (B : PrefixBuilder N g)
     (l : Line prefixSignature N g) (a b : ℕ) (h : ValidPrefixLine B.lo B.hi a b l) (u : Wire N g) :
-    (B.addLine l a b h).uses u.castSucc = B.uses u +
-      ∑ j : Fin (prefixSignature.Arity l.op), if l.wires j = u then 1 else 0 := by
+    (B.addLine l a b h).uses u.castSucc = B.uses u + lineUses l u := by
   unfold PrefixBuilder.uses PrefixBuilder.addLine
   dsimp only
-  rw [progOutDeg_gate_castSucc]
   have hout : ((Finset.range N).filter fun j => (B.outs j).map Wire.castSucc = some u.castSucc) =
       (Finset.range N).filter fun j => B.outs j = some u := by
     ext j
-    simp only [Finset.mem_filter, Option.map_eq_some_iff, Wire.castSucc_injective.eq_iff]
-    exact and_congr_right fun _ => ⟨fun ⟨w, hw, hwu⟩ => hwu ▸ hw, fun hw => ⟨u, hw, rfl⟩⟩
-  have hslots := Finset.sum_boole (R := ℕ) (fun j => l.wires j = u) Finset.univ
-  simp only [Nat.cast_id] at hslots
-  rw [hout, ← hslots, Nat.add_right_comm]
+    simp [Wire.castSucc_injective.eq_iff]
+  rw [progOutDeg_gate_castSucc, hout, Nat.add_right_comm]
 
 private def PrefixBuilder.addId {N g : ℕ} (B : PrefixBuilder N g) (w₀ : Wire N g) :
     PrefixBuilder N (g + 1) :=
@@ -1235,37 +775,27 @@ private def PrefixBuilder.addIdExt {N g : ℕ} (B : PrefixBuilder N g) (w₀ : W
     BuilderExt B (B.addId w₀) :=
   B.addLineExt _ _ _ _
 
-private theorem PrefixBuilder.uses_addId_last {N g : ℕ} (B : PrefixBuilder N g) (w₀ : Wire N g) :
-    (B.addId w₀).uses (.gate (Fin.last g)) = 0 :=
-  B.uses_addLine_last _ _ _ _
-
 private theorem PrefixBuilder.uses_addId_castSucc {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ u : Wire N g) : (B.addId w₀).uses u.castSucc = B.uses u + (if u = w₀ then 1 else 0) := by
+    (w₀ u : Wire N g) : (B.addId w₀).uses u.castSucc = B.uses u + if u = w₀ then 1 else 0 := by
   rw [PrefixBuilder.addId, PrefixBuilder.uses_addLine_castSucc]
-  change B.uses u + (∑ _ : Fin 1, if w₀ = u then 1 else 0) = _
-  simp only [Fin.sum_univ_one, eq_comm]
+  simp only [lineUses, Finset.card_filter, Fin.sum_univ_one, eq_comm]
 
 private theorem PrefixBuilder.depth_addId_last {N g : ℕ} (B : PrefixBuilder N g)
     (w₀ : Wire N g) :
     (B.addId w₀).program.wireDepths (.gate (Fin.last g)) =
       B.program.wireDepths w₀ + 1 := by
-  simp only [PrefixBuilder.addId, PrefixBuilder.addLine]
-  rw [wireDepths_gate_id _ (Fin.last g) (fun _ => w₀.castSucc)
+  rw [PrefixBuilder.addId, PrefixBuilder.addLine,
+    wireDepths_gate_id _ (Fin.last g) (fun _ => w₀.castSucc)
       (by rw [Program.lines_gate_last]; rfl),
     Program.wireDepths_gate_castSucc]
 
-private theorem PrefixBuilder.lo_addId_last {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ : Wire N g) :
-    (B.addId w₀).lo (.gate (Fin.last g)) = B.lo w₀ := by
-  simp only [PrefixBuilder.addId, PrefixBuilder.addLine, liftWireVal_last]
+private theorem PrefixBuilder.lo_addId_last {N g : ℕ} (B : PrefixBuilder N g) (w₀ : Wire N g) :
+    (B.addId w₀).lo (.gate (Fin.last g)) = B.lo w₀ := liftWireVal_last _ _
 
-private theorem PrefixBuilder.hi_addId_last {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ : Wire N g) :
-    (B.addId w₀).hi (.gate (Fin.last g)) = B.hi w₀ := by
-  simp only [PrefixBuilder.addId, PrefixBuilder.addLine, liftWireVal_last]
+private theorem PrefixBuilder.hi_addId_last {N g : ℕ} (B : PrefixBuilder N g) (w₀ : Wire N g) :
+    (B.addId w₀).hi (.gate (Fin.last g)) = B.hi w₀ := liftWireVal_last _ _
 
-private theorem PrefixBuilder.mulCost_addId {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ : Wire N g) :
+private theorem PrefixBuilder.mulCost_addId {N g : ℕ} (B : PrefixBuilder N g) (w₀ : Wire N g) :
     (B.addId w₀).mulCost = B.mulCost := by
   simp only [PrefixBuilder.mulCost, PrefixBuilder.addId, PrefixBuilder.addLine,
     Program.cost_gate, Nat.add_zero]
@@ -1284,20 +814,13 @@ private def PrefixBuilder.addMulExt {N g : ℕ} (B : PrefixBuilder N g) (w₀ w�
     BuilderExt B (B.addMul w₀ w₁ h0 hmid h1) :=
   B.addLineExt _ _ _ _
 
-private theorem PrefixBuilder.uses_addMul_last {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
-    (h1 : B.lo w₁ < B.hi w₁) :
-    (B.addMul w₀ w₁ h0 hmid h1).uses (.gate (Fin.last g)) = 0 :=
-  B.uses_addLine_last _ _ _ _
-
 private theorem PrefixBuilder.uses_addMul_castSucc {N g : ℕ} (B : PrefixBuilder N g)
     (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
     (h1 : B.lo w₁ < B.hi w₁) (u : Wire N g) :
     (B.addMul w₀ w₁ h0 hmid h1).uses u.castSucc =
       B.uses u + (if u = w₀ then 1 else 0) + (if u = w₁ then 1 else 0) := by
   rw [PrefixBuilder.addMul, PrefixBuilder.uses_addLine_castSucc]
-  change B.uses u + (∑ j : Fin 2, if mulWires w₀ w₁ j = u then 1 else 0) = _
-  simp only [Fin.sum_univ_two, mulWires, eq_comm, Nat.add_assoc]
+  simp only [lineUses, Finset.card_filter, Fin.sum_univ_two, mulWires, eq_comm, Nat.add_assoc]
 
 private theorem PrefixBuilder.depth_addMul_last {N g : ℕ} (B : PrefixBuilder N g)
     (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
@@ -1305,8 +828,7 @@ private theorem PrefixBuilder.depth_addMul_last {N g : ℕ} (B : PrefixBuilder N
     (B.addMul w₀ w₁ h0 hmid h1).program.wireDepths (.gate (Fin.last g)) =
       max (B.program.wireDepths w₀) (B.program.wireDepths w₁) + 1 := by
   simp only [PrefixBuilder.addMul, PrefixBuilder.addLine]
-  rw [wireDepths_gate_mul _ (Fin.last g)
-      (Wire.Renaming.castSucc ∘ mulWires w₀ w₁)
+  rw [wireDepths_gate_mul _ (Fin.last g) (Wire.Renaming.castSucc ∘ mulWires w₀ w₁)
       (by rw [Program.lines_gate_last]; rfl)]
   simp only [Function.comp_apply, mulWires, Wire.Renaming.castSucc_apply,
     Program.wireDepths_gate_castSucc]
@@ -1314,14 +836,12 @@ private theorem PrefixBuilder.depth_addMul_last {N g : ℕ} (B : PrefixBuilder N
 private theorem PrefixBuilder.lo_addMul_last {N g : ℕ} (B : PrefixBuilder N g)
     (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
     (h1 : B.lo w₁ < B.hi w₁) :
-    (B.addMul w₀ w₁ h0 hmid h1).lo (.gate (Fin.last g)) = B.lo w₀ := by
-  simp only [PrefixBuilder.addMul, PrefixBuilder.addLine, liftWireVal_last]
+    (B.addMul w₀ w₁ h0 hmid h1).lo (.gate (Fin.last g)) = B.lo w₀ := liftWireVal_last _ _
 
 private theorem PrefixBuilder.hi_addMul_last {N g : ℕ} (B : PrefixBuilder N g)
     (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
     (h1 : B.lo w₁ < B.hi w₁) :
-    (B.addMul w₀ w₁ h0 hmid h1).hi (.gate (Fin.last g)) = B.hi w₁ := by
-  simp only [PrefixBuilder.addMul, PrefixBuilder.addLine, liftWireVal_last]
+    (B.addMul w₀ w₁ h0 hmid h1).hi (.gate (Fin.last g)) = B.hi w₁ := liftWireVal_last _ _
 
 private theorem PrefixBuilder.mulCost_addMul {N g : ℕ} (B : PrefixBuilder N g)
     (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
@@ -1342,90 +862,52 @@ private theorem PrefixBuilder.toCircuit_spec {N g k D : ℕ} (B : PrefixBuilder 
         c.outputDepths j = B.program.wireDepths w) := by
   choose outWire hout_eq hout_lo hout_hi hout_depth using houts
   let c : PrefixCircuit N := ⟨B.program, outWire⟩
-  have hint : IsIntervalPrefixCircuit c := by
-    refine ⟨B.lo, B.hi, B.validInputs, fun k => ?_, fun j => ⟨hout_lo j, hout_hi j⟩⟩
-    have hk := B.validGates k
-    dsimp only [c]
-    cases h : B.program.lines k with
-    | mk op wires =>
-      cases op <;> simpa only [h, ValidPrefixLine] using hk
-  refine ⟨c, hint, hint.isUniversalPrefixCircuit, ?_, rfl, ?_, ?_⟩
-  · intro w
-    have hfan_eq : wireFanout c w = B.uses w := by
-      simp only [wireFanout, PrefixBuilder.uses, progOutDeg_eq_circuit_outDeg c w]
-      congr 1
-      refine Finset.card_bij (fun (j : Fin N) _ => j.val) ?_ ?_ ?_
-      · intro j hj
-        rcases Finset.mem_filter.mp hj with ⟨_, rfl⟩
-        exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr j.isLt, hout_eq j⟩
-      · intro j₁ _ j₂ _ heq
-        exact Fin.ext heq
-      · intro m hm
-        rcases Finset.mem_filter.mp hm with ⟨hm_lt, hm_eq⟩
-        rw [Finset.mem_range] at hm_lt
-        let j : Fin N := ⟨m, hm_lt⟩
-        have hw_eq : outWire j = w := Option.some.inj ((hout_eq j).symm.trans hm_eq)
-        exact ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hw_eq⟩, rfl⟩
-    rw [hfan_eq]
-    exact huses w
-  · exact (Circuit.depth_le_iff c).mpr hout_depth
-  · intro j w hw
-    have heq : outWire j = w := Option.some.inj ((hout_eq j).symm.trans hw)
-    simp only [Circuit.outputDepths, Function.comp_apply, c, heq]
-
-private theorem PrefixBuilder.uses_addId_self {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ : Wire N g) :
-    (B.addId w₀).uses w₀.castSucc = B.uses w₀ + 1 := by
-  rw [PrefixBuilder.uses_addId_castSucc]
-  simp only [↓reduceIte]
-
-private theorem PrefixBuilder.uses_addId_ne {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ u : Wire N g) (hne : u ≠ w₀) :
-    (B.addId w₀).uses u.castSucc = B.uses u := by
-  rw [PrefixBuilder.uses_addId_castSucc]
-  simp only [hne, ↓reduceIte, Nat.add_zero]
-
-private theorem PrefixBuilder.uses_addMul_left {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
-    (h1 : B.lo w₁ < B.hi w₁) :
-    (B.addMul w₀ w₁ h0 hmid h1).uses w₀.castSucc = B.uses w₀ + 1 := by
-  have hne : w₀ ≠ w₁ := by intro heq; rw [heq] at hmid; omega
-  rw [PrefixBuilder.uses_addMul_castSucc]
-  simp only [hne, ↓reduceIte, Nat.add_zero]
-
-private theorem PrefixBuilder.uses_addMul_right {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
-    (h1 : B.lo w₁ < B.hi w₁) :
-    (B.addMul w₀ w₁ h0 hmid h1).uses w₁.castSucc = B.uses w₁ + 1 := by
-  have hne : w₁ ≠ w₀ := by intro heq; rw [← heq] at hmid; omega
-  rw [PrefixBuilder.uses_addMul_castSucc]
-  simp only [hne, ↓reduceIte, Nat.add_zero]
-
-private theorem PrefixBuilder.uses_addMul_ne {N g : ℕ} (B : PrefixBuilder N g)
-    (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
-    (h1 : B.lo w₁ < B.hi w₁) (u : Wire N g) (hne₀ : u ≠ w₀) (hne₁ : u ≠ w₁) :
-    (B.addMul w₀ w₁ h0 hmid h1).uses u.castSucc = B.uses u := by
-  rw [PrefixBuilder.uses_addMul_castSucc]
-  simp only [hne₀, hne₁, ↓reduceIte, Nat.add_zero]
+  have hint : IsIntervalPrefixCircuit c :=
+    ⟨B.lo, B.hi, B.validInputs, fun k => by
+      have hk := B.validGates k
+      cases h : B.program.lines k with
+      | mk op _ => cases op <;> simpa only [c, h, ValidPrefixLine] using hk,
+      fun j => ⟨hout_lo j, hout_hi j⟩⟩
+  refine ⟨c, hint, hint.isUniversalPrefixCircuit, fun w => ?_, rfl,
+    (Circuit.depth_le_iff c).mpr hout_depth, fun j w hw => by
+      simp [Circuit.outputDepths, c, Option.some.inj ((hout_eq j).symm.trans hw)]⟩
+  have hfan_eq : wireFanout c w = B.uses w := by
+    simp only [wireFanout, PrefixBuilder.uses, progOutDeg_eq_circuit_outDeg c w, Finset.card_filter,
+      Finset.sum_fin_eq_sum_range]
+    congr 1
+    exact Finset.sum_congr rfl fun j hj => by
+      have hlt := Finset.mem_range.mp hj
+      simp [c, hlt, hout_eq ⟨j, hlt⟩]
+  exact hfan_eq ▸ huses w
 
 private theorem PrefixBuilder.uses_assignOut_le {N g k : ℕ} (B : PrefixBuilder N g) {j₀ : ℕ}
     (hj₀ : j₀ < N) (w₀ : Wire N g) (hnone : B.outs j₀ = none)
     (hw₀ : B.uses w₀ + 1 ≤ k) (hall : ∀ w : Wire N g, B.uses w ≤ k) :
     ∀ w' : Wire N g, (B.assignOut j₀ w₀).uses w' ≤ k := by
   intro w'
-  by_cases hw' : w' = w₀
-  · rw [hw', B.uses_assignOut_self hj₀ w₀ hnone]; exact hw₀
-  · rw [B.uses_assignOut_ne j₀ w₀ w' hnone hw']; exact hall w'
+  rw [B.uses_assignOut hj₀ w₀ w' hnone]
+  have := hall w'
+  split_ifs with h <;> subst_vars <;> omega
 
 private theorem PrefixBuilder.uses_addId_le {N g k : ℕ} (B : PrefixBuilder N g) (w₀ : Wire N g)
     (hw₀ : B.uses w₀ + 1 ≤ k) (hall : ∀ w : Wire N g, B.uses w ≤ k) :
     ∀ w' : Wire N (g + 1), (B.addId w₀).uses w' ≤ k := by
   intro w'
   rcases wire_cases_castSucc_or_last w' with rfl | ⟨u, rfl⟩
-  · rw [B.uses_addId_last w₀]; exact Nat.zero_le k
-  · by_cases huv : u = w₀
-    · rw [huv, B.uses_addId_self w₀]; exact hw₀
-    · rw [B.uses_addId_ne w₀ u huv]; exact hall u
+  · exact (B.uses_addLine_last _ _ _ _).trans_le (Nat.zero_le k)
+  · rw [B.uses_addId_castSucc]
+    have := hall u
+    split_ifs with h <;> subst_vars <;> omega
+
+private theorem PrefixBuilder.uses_addMul_of_disjoint {N g : ℕ} (B : PrefixBuilder N g)
+    {w₀ w₁ u : Wire N g} (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
+    (h1 : B.lo w₁ < B.hi w₁) (hdisj : B.hi u ≤ B.lo w₀ ∨ B.hi w₁ ≤ B.lo u) :
+    (B.addMul w₀ w₁ h0 hmid h1).uses u.castSucc = B.uses u := by
+  have hne₀ : u ≠ w₀ :=
+    hdisj.elim (fun h => ne_of_apply_ne B.hi (by omega)) (fun h => ne_of_apply_ne B.lo (by omega))
+  have hne₁ : u ≠ w₁ :=
+    hdisj.elim (fun h => ne_of_apply_ne B.hi (by omega)) (fun h => ne_of_apply_ne B.lo (by omega))
+  simp only [B.uses_addMul_castSucc, hne₀, hne₁, ↓reduceIte, Nat.add_zero]
 
 private theorem PrefixBuilder.uses_addMul_le {N g k : ℕ} (B : PrefixBuilder N g)
     (w₀ w₁ : Wire N g) (h0 : B.lo w₀ < B.hi w₀) (hmid : B.hi w₀ = B.lo w₁)
@@ -1434,12 +916,10 @@ private theorem PrefixBuilder.uses_addMul_le {N g k : ℕ} (B : PrefixBuilder N 
     ∀ w' : Wire N (g + 1), (B.addMul w₀ w₁ h0 hmid h1).uses w' ≤ k := by
   intro w'
   rcases wire_cases_castSucc_or_last w' with rfl | ⟨u, rfl⟩
-  · rw [B.uses_addMul_last w₀ w₁ h0 hmid h1]; exact Nat.zero_le k
-  · by_cases hu0 : u = w₀
-    · rw [hu0, B.uses_addMul_left w₀ w₁ h0 hmid h1]; exact hw₀
-    · by_cases hu1 : u = w₁
-      · rw [hu1, B.uses_addMul_right w₀ w₁ h0 hmid h1]; exact hw₁
-      · rw [B.uses_addMul_ne w₀ w₁ h0 hmid h1 u hu0 hu1]; exact hall u
+  · exact (B.uses_addLine_last _ _ _ _).trans_le (Nat.zero_le k)
+  · rw [B.uses_addMul_castSucc]
+    have := hall u
+    split_ifs <;> subst_vars <;> omega
 
 /-- Compilation specification for a `ConsistentTree a b` on a `PrefixBuilder`: given a `[0, a)`
 prefix wire `v` of sufficient depth and zero remaining uses, produces a `[a, b)` root `u` and
@@ -1449,7 +929,7 @@ private abbrev CompileTreeSpec (N k : ℕ) {a b : ℕ} (t : ConsistentTree a b) 
     1 ≤ a → b ≤ N → t.FanoutAtMost k →
     B.lo v = 0 → B.hi v = a → B.uses v = 0 →
     t.inDepth ≤ B.program.wireDepths v →
-    (∀ j, a - 1 ≤ j → j < b - 1 → B.outs j = none) →
+    (∀ j, a - 1 ≤ j → B.outs j = none) →
     (∀ i : Fin N, a ≤ i.val → i.val < b → B.uses (.input i) = 0) →
     (∀ w : Wire N g, B.uses w ≤ k) →
     ∃ (g' : ℕ) (B' : PrefixBuilder N g') (e : BuilderExt B B') (u : Wire N g'),
@@ -1458,67 +938,59 @@ private abbrev CompileTreeSpec (N k : ℕ) {a b : ℕ} (t : ConsistentTree a b) 
       B'.uses u = 0 ∧
       B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
       (∀ j, a - 1 ≤ j → j < b - 1 → B'.HasOut j (B.program.wireDepths v + t.outDepth)) ∧
-      (∀ j, (j < a - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
-      (∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < b → w ≠ .input i) →
-        e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
+      (∀ j, b - 1 ≤ j → B'.outs j = none) ∧
+      (∀ w : Wire N g, w ≠ v → (B.hi w ≤ a ∨ b ≤ B.lo w) → B'.uses (e.emb w) = B.uses w) ∧
       (∀ w' : Wire N g', B'.uses w' ≤ k)
 
-/-- Compile a consistent tree `t` on `[m, b)` from the `[0, m)` prefix wire `v` in `B`, and
-multiply its root with an already-built sibling wire `x` covering `[x_lo, m)` whose fanout budget
-already accounts for this multiplication (`B.uses x = 1`). -/
-private theorem compileTreeAndMul {N k m b x_lo : ℕ} (hk : 2 ≤ k) (t : ConsistentTree m b)
-    (ht : CompileTreeSpec N k t)
-    {g : ℕ} (B : PrefixBuilder N g) (v x : Wire N g)
-    (hm : 1 ≤ m) (hbN : b ≤ N) (hxm : x_lo < m) (hfan : t.FanoutAtMost k)
-    (hv_lo : B.lo v = 0) (hv_hi : B.hi v = m) (hv_u : B.uses v = 0)
-    (hv_d : t.inDepth ≤ B.program.wireDepths v)
-    (hx_lo : B.lo x = x_lo) (hx_hi : B.hi x = m) (hx_u : B.uses x = 1) (hx_ne_v : x ≠ v)
-    (houts : ∀ j, m - 1 ≤ j → j < b - 1 → B.outs j = none)
-    (hin : ∀ i : Fin N, m ≤ i.val → i.val < b → B.uses (.input i) = 0)
+/-- Buffer wire `v` with an `id` gate and compile `t` from the buffered wire. Shared by the
+`.buffer` case of `compileTree_exists`, the `.two` case of `compileChain_exists`, and
+`exists_optimalPrefixCircuit_of_segmentWidths`. -/
+private theorem compileTreeAfterId {N k a b : ℕ} (t : ConsistentTree a b)
+    (ht : CompileTreeSpec N k t) {g : ℕ} (B : PrefixBuilder N g) (v : Wire N g)
+    (ha : 1 ≤ a) (hbN : b ≤ N) (hfan : t.FanoutAtMost k)
+    (hv_lo : B.lo v = 0) (hv_hi : B.hi v = a) (hv_uses : B.uses v + 1 ≤ k)
+    (hv_d : t.inDepth ≤ B.program.wireDepths v + 1)
+    (houts : ∀ j, a - 1 ≤ j → B.outs j = none)
+    (hin : ∀ i : Fin N, a ≤ i.val → i.val < b → B.uses (.input i) = 0)
     (hall : ∀ w : Wire N g, B.uses w ≤ k) :
     ∃ (g' : ℕ) (B' : PrefixBuilder N g') (e : BuilderExt B B') (u : Wire N g'),
-      B'.lo u = x_lo ∧ B'.hi u = b ∧
-      (∃ d_t ≤ t.inDepth, B'.program.wireDepths u = max (B.program.wireDepths x) d_t + 1) ∧
+      B'.lo u = a ∧ B'.hi u = b ∧
+      B'.program.wireDepths u ≤ t.inDepth ∧
       B'.uses u = 0 ∧
-      B'.mulCost = B.mulCost + 2 * (b - m - 1) + 1 ∧
-      (∀ j, m - 1 ≤ j → j < b - 1 → B'.HasOut j (B.program.wireDepths v + t.outDepth)) ∧
-      (∀ j, (j < m - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
-      (∀ w : Wire N g, w ≠ v → w ≠ x → (∀ i : Fin N, m ≤ i.val → i.val < b → w ≠ .input i) →
-        e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
+      B'.uses (e.emb v) = B.uses v + 1 ∧
+      B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
+      (∀ j, a - 1 ≤ j → j < b - 1 → B'.HasOut j (B.program.wireDepths v + t.outDepth + 1)) ∧
+      (∀ j, b - 1 ≤ j → B'.outs j = none) ∧
+      (∀ w : Wire N g, w ≠ v → (B.hi w ≤ a ∨ b ≤ B.lo w) → B'.uses (e.emb w) = B.uses w) ∧
       (∀ w' : Wire N g', B'.uses w' ≤ k) := by
-  obtain ⟨g₁, B₁, e₁, u_t, hut_lo, hut_hi, hut_d, hut_u, hcost₁, hout₁_in, hout₁_out, hold₁,
-      hall₁⟩ :=
-    ht B v hm hbN hfan hv_lo hv_hi hv_u hv_d houts hin hall
-  let x₁ := e₁.emb x
-  have hx₁_lo : B₁.lo x₁ = x_lo := (e₁.lo_emb x).trans hx_lo
-  have hx₁_hi : B₁.hi x₁ = m := (e₁.hi_emb x).trans hx_hi
-  have hx₁_d : B₁.program.wireDepths x₁ = B.program.wireDepths x := e₁.depth_emb x
-  have hx₁_in : ∀ i : Fin N, m ≤ i.val → i.val < b → x ≠ .input i :=
-    fun i hi1 _ => (B.input_ne_of_lo_ne (by omega)).symm
-  have hx₁_u : B₁.uses x₁ = 1 := (hold₁ x hx_ne_v hx₁_in).2.trans hx_u
-  have h0 : B₁.lo x₁ < B₁.hi x₁ := by omega
-  have hmid : B₁.hi x₁ = B₁.lo u_t := by omega
-  have hlt : m < b := t.lt
-  have h1 : B₁.lo u_t < B₁.hi u_t := by omega
-  let B₂ := B₁.addMul x₁ u_t h0 hmid h1
-  let e₂ := B₁.addMulExt x₁ u_t h0 hmid h1
-  let u : Wire N (g₁ + 1) := .gate (Fin.last g₁)
-  refine ⟨g₁ + 1, B₂, e₁.trans e₂, u, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [B₁.lo_addMul_last, hx₁_lo]
-  · rw [B₁.hi_addMul_last, hut_hi]
-  · refine ⟨B₁.program.wireDepths u_t, hut_d, ?_⟩
-    rw [B₁.depth_addMul_last, hx₁_d]
-  · exact B₁.uses_addMul_last x₁ u_t h0 hmid h1
-  · rw [B₁.mulCost_addMul, hcost₁]
-  · exact fun j hj1 hj2 => e₂.hasOut (hout₁_in j hj1 hj2)
-  · intro j hj
-    simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine, hout₁_out j hj, Option.map_map]; rfl
-  · intro w hw_ne_v hw_ne_x hw_in
-    refine ⟨castSucc_ne_lastGate _, ?_⟩
-    obtain ⟨hne_ut, huses₁⟩ := hold₁ w hw_ne_v hw_in
-    have hne_x₁ : e₁.emb w ≠ x₁ := fun heq => hw_ne_x (e₁.emb_injective heq)
-    exact (B₁.uses_addMul_ne x₁ u_t h0 hmid h1 _ hne_x₁ hne_ut).trans huses₁
-  · exact B₁.uses_addMul_le x₁ u_t h0 hmid h1 (by omega) (by omega) hall₁
+  let B₁ := B.addId v
+  let e₁ := B.addIdExt v
+  obtain ⟨g₂, B₂, e₂, u, hu_lo, hu_hi, hu_d, hu_u, hcost, hout_in, hout_none, hold, hall₂⟩ :=
+    ht B₁ (.gate (Fin.last g)) ha hbN hfan ((B.lo_addId_last v).trans hv_lo)
+      ((B.hi_addId_last v).trans hv_hi) (B.uses_addLine_last _ _ _ _)
+      (by
+        rw [B.depth_addId_last]
+        omega)
+      (fun j hj => by simp [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, houts j hj])
+      (fun i hi1 hi2 => by
+        have hne : (Wire.input i : Wire N g) ≠ v :=
+          ne_of_apply_ne B.lo ((B.validInputs i).1.trans_ne (by omega))
+        simpa only [show (Wire.input i : Wire N (g + 1)) = (Wire.input i).castSucc from rfl,
+          B₁, B.uses_addId_castSucc, hne, ↓reduceIte, Nat.add_zero] using hin i hi1 hi2)
+      (B.uses_addId_le v hv_uses hall)
+  refine ⟨g₂, B₂, e₁.trans e₂, u, hu_lo, hu_hi, hu_d, hu_u, ?_,
+    hcost.trans (by rw [B.mulCost_addId]),
+    fun j hj1 hj2 => (hout_in j hj1 hj2).mono (by
+      rw [B.depth_addId_last]
+      omega),
+    hout_none, fun w hw_ne hw_rng => ?_, hall₂⟩
+  · simpa only [BuilderExt.trans, Function.comp_apply, e₁, B₁, PrefixBuilder.addIdExt,
+      PrefixBuilder.addLineExt, B.uses_addId_castSucc, ↓reduceIte] using
+      hold (e₁.emb v) (castSucc_ne_lastGate v) (Or.inl ((e₁.hi_emb v).trans_le hv_hi.le))
+  · simpa only [BuilderExt.trans, Function.comp_apply, e₁, B₁, PrefixBuilder.addIdExt,
+      PrefixBuilder.addLineExt, B.uses_addId_castSucc, hw_ne, ↓reduceIte, Nat.add_zero] using
+      hold (e₁.emb w) (castSucc_ne_lastGate w)
+        (hw_rng.imp ((e₁.hi_emb w).trans_le) (fun h => h.trans_eq (e₁.lo_emb w).symm))
 
 /-- Final step shared by both cases of `compileChain_exists`. Given the builder `B₁` compiled from
 `B` for every tree of a chain except the last, whose root `u_init` covers `[a, m₂)`, multiply the
@@ -1531,7 +1003,6 @@ private theorem compileChain_snoc {N k a m₂ b : ℕ} (hk : 2 ≤ k) (last : Co
     (ha : 1 ≤ a) (hbN : b ≤ N) (ham : a < m₂) (hmb : m₂ < b) (hfan : last.FanoutAtMost k)
     (hv_lo : B.lo v = 0) (hv_hi : B.hi v = a) (hv_uses : B.uses v + (r + 1) ≤ k)
     (hv_depth : max dIn last.inDepth + 1 ≤ B.program.wireDepths v)
-    (houts_free : ∀ j, a - 1 ≤ j → j < b - 1 → B.outs j = none)
     (hin_free : ∀ i : Fin N, a ≤ i.val → i.val < b → B.uses (.input i) = 0)
     (hui_lo : B₁.lo u_init = a) (hui_hi : B₁.hi u_init = m₂)
     (hui_d : B₁.program.wireDepths u_init ≤ dIn) (hui_u : B₁.uses u_init = 0)
@@ -1539,9 +1010,8 @@ private theorem compileChain_snoc {N k a m₂ b : ℕ} (hk : 2 ≤ k) (last : Co
     (hcost₁ : B₁.mulCost = B.mulCost + 2 * (m₂ - a - 1))
     (hout₁_in : ∀ j, a - 1 ≤ j → j < m₂ - 1 →
       B₁.HasOut j (B.program.wireDepths v + dOut + 1))
-    (hout₁_out : ∀ j, (j < a - 1 ∨ m₂ - 1 ≤ j) → B₁.outs j = (B.outs j).map e₁.emb)
-    (hold₁ : ∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < m₂ → w ≠ .input i) →
-      e₁.emb w ≠ u_init ∧ B₁.uses (e₁.emb w) = B.uses w)
+    (hout₁_none : ∀ j, m₂ - 1 ≤ j → B₁.outs j = none)
+    (hold₁ : ∀ w : Wire N g, w ≠ v → (B.hi w ≤ a ∨ m₂ ≤ B.lo w) → B₁.uses (e₁.emb w) = B.uses w)
     (hall₁ : ∀ w' : Wire N g₁, B₁.uses w' ≤ k) :
     ∃ (g' : ℕ) (B' : PrefixBuilder N g') (e : BuilderExt B B') (u : Wire N g'),
       B'.lo u = a ∧ B'.hi u = b ∧
@@ -1551,167 +1021,118 @@ private theorem compileChain_snoc {N k a m₂ b : ℕ} (hk : 2 ≤ k) (last : Co
       B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
       (∀ j, a - 1 ≤ j → j < b - 1 →
         B'.HasOut j (B.program.wireDepths v + max dOut last.outDepth + 1)) ∧
-      (∀ j, (j < a - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
-      (∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < b → w ≠ .input i) →
-        e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
+      (∀ j, b - 1 ≤ j → B'.outs j = none) ∧
+      (∀ w : Wire N g, w ≠ v → (B.hi w ≤ a ∨ b ≤ B.lo w) → B'.uses (e.emb w) = B.uses w) ∧
       (∀ w' : Wire N g', B'.uses w' ≤ k) := by
-  let v_in_B₁ := e₁.emb v
-  have hv_B₁_lo : B₁.lo v_in_B₁ = 0 := (e₁.lo_emb v).trans hv_lo
-  have hv_B₁_hi : B₁.hi v_in_B₁ = a := (e₁.hi_emb v).trans hv_hi
-  have hv_B₁_d : B₁.program.wireDepths v_in_B₁ = B.program.wireDepths v := e₁.depth_emb v
-  have h0_2 : B₁.lo v_in_B₁ < B₁.hi v_in_B₁ := by omega
-  have hmid_2 : B₁.hi v_in_B₁ = B₁.lo u_init := by omega
-  have h1_2 : B₁.lo u_init < B₁.hi u_init := by omega
-  let B₂ := B₁.addMul v_in_B₁ u_init h0_2 hmid_2 h1_2
-  let e₂ := B₁.addMulExt v_in_B₁ u_init h0_2 hmid_2 h1_2
-  let v_last : Wire N (g₁ + 1) := .gate (Fin.last g₁)
-  have hvl_lo : B₂.lo v_last = 0 :=
-    (B₁.lo_addMul_last v_in_B₁ u_init h0_2 hmid_2 h1_2).trans hv_B₁_lo
-  have hvl_hi : B₂.hi v_last = m₂ :=
-    (B₁.hi_addMul_last v_in_B₁ u_init h0_2 hmid_2 h1_2).trans hui_hi
-  have hvl_d_eq : B₂.program.wireDepths v_last = B.program.wireDepths v + 1 := by
-    rw [B₁.depth_addMul_last v_in_B₁ u_init h0_2 hmid_2 h1_2, hv_B₁_d]; omega
-  have houts₂ : ∀ j, m₂ - 1 ≤ j → j < b - 1 → B₂.outs j = none := by
-    intro j hj1 hj2
-    simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine,
-      hout₁_out j (Or.inr hj1), houts_free j (by omega) hj2,
-      Option.map_none]
-  have hin₂ : ∀ i : Fin N, m₂ ≤ i.val → i.val < b → B₂.uses (.input i) = 0 := by
-    intro i hi1 hi2
-    have hne_v : (Wire.input i : Wire N g₁) ≠ v_in_B₁ := B₁.input_ne_of_lo_ne (by omega)
-    have hne_ui : (Wire.input i : Wire N g₁) ≠ u_init := B₁.input_ne_of_lo_ne (by omega)
-    have hB₁_in : B₁.uses (.input i) = 0 := by
-      have h1 : (Wire.input i : Wire N g) ≠ v := B.input_ne_of_lo_ne (by omega)
-      have h2 : ∀ i' : Fin N, a ≤ i'.val → i'.val < m₂ →
-          (Wire.input i : Wire N g) ≠ .input i' :=
-        fun i' _ hi'2 => mt Wire.input.inj (Fin.ne_of_val_ne (by omega))
-      rw [← e₁.emb_input i]
-      exact (hold₁ (.input i) h1 h2).2.trans (hin_free i (by omega) hi2)
-    exact (B₁.uses_addMul_ne v_in_B₁ u_init h0_2 hmid_2 h1_2 (.input i) hne_v hne_ui).trans
-      hB₁_in
-  have hall₂ : ∀ w' : Wire N (g₁ + 1), B₂.uses w' ≤ k :=
-    B₁.uses_addMul_le v_in_B₁ u_init h0_2 hmid_2 h1_2
-      (by dsimp only [v_in_B₁]; omega) (by omega) hall₁
-  obtain ⟨g₄, B₄, e₃₄, u, hu_lo, hu_hi, ⟨d_last, hd_last, hu_d⟩, hu_u, hcost₄, hout₃₄_in,
-      hout₃₄_out, hold₃₄, hall₄⟩ :=
-    compileTreeAndMul hk last hlast B₂ v_last (e₂.emb u_init) (by omega) hbN ham hfan
-      hvl_lo hvl_hi (B₁.uses_addMul_last v_in_B₁ u_init h0_2 hmid_2 h1_2) (by omega)
-      ((e₂.lo_emb u_init).trans hui_lo) ((e₂.hi_emb u_init).trans hui_hi)
-      ((B₁.uses_addMul_right v_in_B₁ u_init h0_2 hmid_2 h1_2).trans (by omega))
-      (castSucc_ne_lastGate u_init) houts₂ hin₂ hall₂
-  let e_all := (e₁.trans e₂).trans e₃₄
-  refine ⟨g₄, B₄, e_all, u, hu_lo, hu_hi, ?_, hu_u, ?_, ?_, ?_, ?_, ?_, hall₄⟩
-  · rw [hu_d, e₂.depth_emb]; omega
-  · have hne_ui : e₂.emb v_in_B₁ ≠ e₂.emb u_init :=
-      e₂.emb_injective.ne (fun heq => by rw [heq] at hv_B₁_lo; omega)
-    have h2 : ∀ i : Fin N, m₂ ≤ i.val → i.val < b → e₂.emb v_in_B₁ ≠ .input i :=
-      fun i hi1 _ => e₂.emb_ne_input_of_lo (by omega)
-    have h := (hold₃₄ (e₂.emb v_in_B₁) (castSucc_ne_lastGate v_in_B₁) hne_ui h2).2
-    have hstep := B₁.uses_addMul_left v_in_B₁ u_init h0_2 hmid_2 h1_2
-    rw [hv_B₁_uses] at hstep
-    exact (h.trans hstep).trans (Nat.add_assoc _ _ _)
-  · rw [hcost₄, B₁.mulCost_addMul, hcost₁]; omega
-  · intro j hj1 hj2
-    by_cases hjm : j < m₂ - 1
-    · exact ((e₂.trans e₃₄).hasOut (hout₁_in j hj1 hjm)).mono (by omega)
-    · exact (hout₃₄_in j (by omega) hj2).mono (by omega)
-  · intro j hj
-    rw [hout₃₄_out j (by omega)]
-    simp only [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine,
-      Option.map_map, hout₁_out j (by omega)]; rfl
-  · intro w hw_ne hw_in
-    obtain ⟨hne_ui, huses₁⟩ := hold₁ w hw_ne (fun i hi1 hi2 => hw_in i hi1 (by omega))
-    have hne_v : e₁.emb w ≠ v_in_B₁ := fun heq => hw_ne (e₁.emb_injective heq)
-    have huses₂ : B₂.uses (e₂.emb (e₁.emb w)) = B.uses w :=
-      (B₁.uses_addMul_ne v_in_B₁ u_init h0_2 hmid_2 h1_2 _ hne_v hne_ui).trans huses₁
-    have h3_w : ∀ i : Fin N, m₂ ≤ i.val → i.val < b → e₂.emb (e₁.emb w) ≠ .input i :=
-      fun i hi1 hi2 => e₂.emb_ne_input (e₁.emb_ne_input (hw_in i (by omega) hi2))
-    obtain ⟨hne_u, huses₄⟩ := hold₃₄ (e₂.emb (e₁.emb w)) (castSucc_ne_lastGate _)
-      (e₂.emb_injective.ne hne_ui) h3_w
-    exact ⟨hne_u, huses₄.trans huses₂⟩
+  let v₁ := e₁.emb v
+  have hv₁_lo : B₁.lo v₁ = 0 := (e₁.lo_emb v).trans hv_lo
+  have hv₁_hi : B₁.hi v₁ = a := (e₁.hi_emb v).trans hv_hi
+  have hv₁_u : B₁.uses v₁ = B.uses v + r := hv_B₁_uses
+  have hv₁_ne_ui : v₁ ≠ u_init := ne_of_apply_ne B₁.lo (by omega)
+  let B₂ := B₁.addMul v₁ u_init (by omega) (by omega) (by omega)
+  let e₂ := B₁.addMulExt v₁ u_init (by omega) (by omega) (by omega)
+  have hv₂_d : B₂.program.wireDepths (.gate (Fin.last g₁)) = B.program.wireDepths v + 1 := by
+    rw [B₁.depth_addMul_last, e₁.depth_emb]
+    omega
+  obtain ⟨g₃, B₃, e₃, u_last, hul_lo, hul_hi, hul_d, hul_u, hcost₃, hout₃_in, hout₃_none, hold₃,
+      hall₃⟩ :=
+    hlast B₂ (.gate (Fin.last g₁)) (by omega) hbN hfan ((B₁.lo_addMul_last ..).trans hv₁_lo)
+      ((B₁.hi_addMul_last ..).trans hui_hi) (B₁.uses_addLine_last _ _ _ _) (by omega)
+      (fun j hj => by simp [B₂, PrefixBuilder.addMul, PrefixBuilder.addLine, hout₁_none j hj])
+      (fun i hi1 hi2 =>
+        (B₁.uses_addMul_of_disjoint (u := .input i) _ _ _
+          (Or.inr ((B₁.validInputs i).1.symm ▸ hui_hi ▸ hi1))).trans
+          ((e₁.emb_input i ▸ hold₁ (.input i)
+            (ne_of_apply_ne B.lo ((B.validInputs i).1.trans_ne (by omega)))
+            (Or.inr ((B.validInputs i).1.symm ▸ hi1))).trans (hin_free i (by omega) hi2)))
+      (B₁.uses_addMul_le v₁ u_init _ _ _ (by omega) (by omega) hall₁)
+  let e₂₃ := e₂.trans e₃
+  let ui₃ := e₂₃.emb u_init
+  have hui₃_lo : B₃.lo ui₃ = a := (e₂₃.lo_emb _).trans hui_lo
+  have hui₃_hi : B₃.hi ui₃ = m₂ := (e₂₃.hi_emb _).trans hui_hi
+  have hui₃_u : B₃.uses ui₃ = 1 := by
+    simpa only [ui₃, e₂₃, BuilderExt.trans, Function.comp_apply, e₂, B₂, PrefixBuilder.addMulExt,
+      PrefixBuilder.addLineExt, B₁.uses_addMul_castSucc, hv₁_ne_ui.symm, ↓reduceIte, hui_u] using
+      hold₃ (e₂.emb u_init) (castSucc_ne_lastGate u_init)
+        (Or.inl ((e₂.hi_emb _).trans_le hui_hi.le))
+  let B₄ := B₃.addMul ui₃ u_last (by omega) (by omega) (by omega)
+  let e₄ := B₃.addMulExt ui₃ u_last (by omega) (by omega) (by omega)
+  refine ⟨g₃ + 1, B₄, (e₁.trans e₂₃).trans e₄, .gate (Fin.last g₃),
+    (B₃.lo_addMul_last ..).trans hui₃_lo, (B₃.hi_addMul_last ..).trans hul_hi, ?_,
+    B₃.uses_addLine_last _ _ _ _, ?_, ?_,
+    fun j hj1 hj2 => if hjm : j < m₂ - 1 then
+      ((e₂₃.trans e₄).hasOut (hout₁_in j hj1 hjm)).mono (by omega)
+    else (e₄.hasOut (hout₃_in j (by omega) hj2)).mono (by omega),
+    fun j hj => by simp [B₄, PrefixBuilder.addMul, PrefixBuilder.addLine, hout₃_none j hj],
+    fun w hw_ne hw_rng => ?_, B₃.uses_addMul_le ui₃ u_last _ _ _ (by omega) (by omega) hall₃⟩
+  · rw [B₃.depth_addMul_last, e₂₃.depth_emb]
+    omega
+  · have hv₃_u : B₃.uses (e₂₃.emb v₁) = B.uses v + (r + 1) := by
+      simpa only [e₂₃, BuilderExt.trans, Function.comp_apply, e₂, B₂, PrefixBuilder.addMulExt,
+        PrefixBuilder.addLineExt, B₁.uses_addMul_castSucc, hv₁_ne_ui, ↓reduceIte, hv₁_u,
+        Nat.add_zero, Nat.add_assoc] using
+        hold₃ (e₂.emb v₁) (castSucc_ne_lastGate v₁) (Or.inl ((e₂.hi_emb _).trans_le (by omega)))
+    exact (B₃.uses_addMul_of_disjoint (u := e₂₃.emb v₁) _ _ _
+      (Or.inl (((e₂₃.hi_emb v₁).trans hv₁_hi).trans_le hui₃_lo.ge))).trans hv₃_u
+  · rw [B₃.mulCost_addMul, hcost₃, B₁.mulCost_addMul, hcost₁]
+    omega
+  · let w₁ := e₁.emb w
+    have hne_ui₁ : w₁ ≠ u_init := hw_rng.elim
+      (fun h => ne_of_apply_ne B₁.hi (((e₁.hi_emb w).trans_le h).trans_lt (by omega)).ne)
+      (fun h => ne_of_apply_ne B₁.lo ((e₁.lo_emb w).symm ▸ (by omega : B.lo w ≠ B₁.lo u_init)))
+    exact (B₃.uses_addMul_of_disjoint (u := e₂₃.emb w₁) _ _ _
+      (hw_rng.imp (fun h => ((e₂₃.hi_emb w₁).trans (e₁.hi_emb w)).trans_le (by omega))
+        (fun h => (by omega : B₃.hi u_last ≤ B.lo w).trans_eq
+          ((e₂₃.lo_emb w₁).trans (e₁.lo_emb w)).symm))).trans <|
+      (hold₃ (e₂.emb w₁) (castSucc_ne_lastGate w₁)
+        (hw_rng.imp (fun h => ((e₂.hi_emb w₁).trans (e₁.hi_emb w)).trans_le (by omega))
+          (fun h => h.trans_eq ((e₂.lo_emb w₁).trans (e₁.lo_emb w)).symm))).trans
+        (by simpa only [e₂, B₂, PrefixBuilder.addMulExt, PrefixBuilder.addLineExt,
+          B₁.uses_addMul_castSucc, hne_ui₁, w₁, v₁, e₁.emb_injective.ne hw_ne, ↓reduceIte,
+          Nat.add_zero] using hold₁ w hw_ne (hw_rng.imp_right fun h => by omega))
 
 mutual
 private theorem compileTree_exists {N k : ℕ} (hk : 2 ≤ k) :
     ∀ {a b : ℕ} (t : ConsistentTree a b), CompileTreeSpec N k t
   | _, _, .leaf a, g, B, v, ha, hbN, _, hv_lo, hv_hi, hv_uses, _, houts_free, hin_free,
       hall_uses => by
-    have hnone : B.outs (a - 1) = none := houts_free (a - 1) le_rfl (by omega)
-    let B₁ := B.assignOut (a - 1) v
-    let e₁ := B.assignOutExt (a - 1) v hnone
+    have hnone : B.outs (a - 1) = none := houts_free (a - 1) le_rfl
     let u : Wire N g := .input ⟨a, hbN⟩
-    have hvu : u ≠ v := B.input_ne_of_lo_ne (show B.lo v ≠ a by omega)
-    refine ⟨g, B₁, e₁, u, (B.validInputs ⟨a, hbN⟩).1, (B.validInputs ⟨a, hbN⟩).2, le_rfl, ?_, ?_,
-      ?_, ?_, ?_, B.uses_assignOut_le (by omega) v hnone (by omega) hall_uses⟩
-    · exact (B.uses_assignOut_ne (a - 1) v u hnone hvu).trans
-        (hin_free ⟨a, hbN⟩ le_rfl (Nat.lt_succ_self a))
-    · simp only [PrefixBuilder.mulCost, B₁, PrefixBuilder.assignOut,
-        show a + 1 - a - 1 = 0 by omega, Nat.mul_zero, Nat.add_zero]
-    · intro j hj1 hj2
-      obtain rfl : j = a - 1 := by omega
-      exact B.hasOut_assignOut hv_lo (by omega) (Nat.le_add_right _ _)
-    · intro j hj
-      have hj_ne : j ≠ a - 1 := by omega
-      simp only [B₁, e₁, PrefixBuilder.assignOut, PrefixBuilder.assignOutExt, hj_ne, ↓reduceIte]
-      cases B.outs j <;> rfl
-    · intro w hw_ne hw_in
-      have hwu : w ≠ u := hw_in ⟨a, hbN⟩ le_rfl (Nat.lt_succ_self a)
-      exact ⟨hwu, B.uses_assignOut_ne (a - 1) v w hnone hw_ne⟩
-  | a, b, .buffer c, g, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth, houts_free, hin_free,
-      hall_uses => by
-    let B₁ := B.addId v
-    let e₁ := B.addIdExt v
-    let v₁ : Wire N (g + 1) := .gate (Fin.last g)
-    have hv₁_lo : B₁.lo v₁ = 0 := (B.lo_addId_last v).trans hv_lo
-    have hv₁_hi : B₁.hi v₁ = a := (B.hi_addId_last v).trans hv_hi
-    have hv₁_uses : B₁.uses v₁ = 0 := B.uses_addId_last v
-    have hv₁_depth : c.inDepth ≤ B₁.program.wireDepths v₁ := by
-      have hd1 := B.depth_addId_last v
-      simp only [ConsistentTree.inDepth] at hv_depth
-      dsimp only [B₁, v₁] at *
-      omega
-    have houts₁ : ∀ j, a - 1 ≤ j → j < b - 1 → B₁.outs j = none := by
-      intro j hj1 hj2
-      simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine,
-        houts_free j hj1 hj2, Option.map_none]
-    have hin₁ : ∀ i : Fin N, a ≤ i.val → i.val < b → B₁.uses (.input i) = 0 := by
-      intro i hi1 hi2
-      have hne : (Wire.input i : Wire N g) ≠ v := B.input_ne_of_lo_ne (by omega)
-      exact (B.uses_addId_ne v (.input i) hne).trans (hin_free i hi1 hi2)
-    have hall₁ : ∀ w' : Wire N (g + 1), B₁.uses w' ≤ k :=
-      B.uses_addId_le v (by omega) hall_uses
-    obtain ⟨g₂, B₂, e₂, u, hu_lo, hu_hi, hu_d, hu_u, hcost, hout_in, hout_out, hold, hall₂⟩ :=
-      compileTree_exists hk c B₁ v₁ ha hbN hfan.2 hv₁_lo hv₁_hi hv₁_uses hv₁_depth houts₁ hin₁
-        hall₁
-    refine ⟨g₂, B₂, e₁.trans e₂, u, hu_lo, hu_hi, hu_d, hu_u, ?_, ?_, ?_, ?_, hall₂⟩
-    · rw [hcost, B.mulCost_addId]
-    · refine fun j hj1 hj2 => (hout_in j hj1 hj2).mono ?_
-      rw [B.depth_addId_last, ConsistentTree.outDepth]
-      omega
-    · intro j hj
-      rw [hout_out j hj]
-      simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, Option.map_map]
-      rfl
-    · intro w hw_ne hw_in
-      have h1 : e₁.emb w ≠ v₁ := castSucc_ne_lastGate w
-      have h2 : ∀ i : Fin N, a ≤ i.val → i.val < b → e₁.emb w ≠ .input i :=
-        fun i hi1 hi2 => e₁.emb_ne_input (hw_in i hi1 hi2)
-      obtain ⟨hne_u, huses_w⟩ := hold (e₁.emb w) h1 h2
-      refine ⟨hne_u, ?_⟩
-      exact huses_w.trans (B.uses_addId_ne v w hw_ne)
-  | a, b, .split ch, g, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth, houts_free, hin_free,
-      hall_uses => by
-    simp only [ConsistentTree.inDepth] at hv_depth
-    obtain ⟨g', B', e, u, hu_lo, hu_hi, hu_d, hu_u, _, hcost, hout_in, hout_out, hold, hall'⟩ :=
-      compileChain_exists hk ch B v ha hbN hfan.2 hv_lo hv_hi
-        (by rw [hv_uses, Nat.zero_add]; exact hfan.1) hv_depth houts_free hin_free hall_uses
-    exact ⟨g', B', e, u, hu_lo, hu_hi, hu_d, hu_u, hcost, hout_in, hout_out, hold, hall'⟩
+    have hvu : u ≠ v :=
+      ne_of_apply_ne B.lo ((B.validInputs ⟨a, hbN⟩).1.trans_ne (hv_lo.symm ▸ Nat.ne_of_gt ha))
+    refine ⟨g, B.assignOut (a - 1) v, B.assignOutExt (a - 1) v hnone, u,
+      (B.validInputs ⟨a, hbN⟩).1, (B.validInputs ⟨a, hbN⟩).2, le_rfl,
+      by simpa only [B.uses_assignOut (by omega) v u hnone, hvu, ↓reduceIte, Nat.add_zero] using
+        hin_free ⟨a, hbN⟩ le_rfl (Nat.lt_succ_self a),
+      by simp [PrefixBuilder.mulCost, PrefixBuilder.assignOut],
+      fun j hj1 hj2 => by
+        obtain rfl : j = a - 1 := by omega
+        exact B.hasOut_assignOut hv_lo (by omega) (Nat.le_add_right _ _),
+      fun j hj => by
+        simp [PrefixBuilder.assignOut, show j ≠ a - 1 by omega, houts_free j (by omega)],
+      fun w hw_ne _ => by
+        simp [PrefixBuilder.assignOutExt, B.uses_assignOut (by omega) v w hnone, hw_ne],
+      B.uses_assignOut_le (by omega) v hnone (by omega) hall_uses⟩
+  | _, _, .buffer c, _, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth, houts_free,
+      hin_free, hall_uses => by
+    obtain ⟨g', B', e, u, h1, h2, h3, h4, -, h5, h6, h7, h8, h9⟩ :=
+      compileTreeAfterId c (compileTree_exists hk c) B v ha hbN hfan.2 hv_lo hv_hi (by omega)
+        (Nat.le_succ_of_le hv_depth) houts_free hin_free hall_uses
+    exact ⟨g', B', e, u, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+  | _, _, .split ch, _, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth, houts_free,
+      hin_free, hall_uses => by
+    have := hfan.1
+    obtain ⟨g', B', e, u, h1, h2, h3, h4, -, h5, h6, h7, h8, h9⟩ :=
+      compileChain_exists hk ch B v ha hbN hfan.2 hv_lo hv_hi (by omega) hv_depth
+        houts_free hin_free hall_uses
+    exact ⟨g', B', e, u, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
 
 private theorem compileChain_exists {N k : ℕ} (hk : 2 ≤ k) :
     ∀ {a m₀ b : ℕ} (ch : ConsistentChain a m₀ b) {g : ℕ} (B : PrefixBuilder N g) (v : Wire N g),
       1 ≤ a → b ≤ N → ch.FanoutAtMost k →
       B.lo v = 0 → B.hi v = a → B.uses v + ch.arity ≤ k →
       ch.inDepth ≤ B.program.wireDepths v →
-      (∀ j, a - 1 ≤ j → j < b - 1 → B.outs j = none) →
+      (∀ j, a - 1 ≤ j → B.outs j = none) →
       (∀ i : Fin N, a ≤ i.val → i.val < b → B.uses (.input i) = 0) →
       (∀ w : Wire N g, B.uses w ≤ k) →
       ∃ (g' : ℕ) (B' : PrefixBuilder N g') (e : BuilderExt B B') (u : Wire N g'),
@@ -1722,63 +1143,31 @@ private theorem compileChain_exists {N k : ℕ} (hk : 2 ≤ k) :
         B'.mulCost = B.mulCost + 2 * (b - a - 1) ∧
         (∀ j, a - 1 ≤ j → j < b - 1 →
           B'.HasOut j (B.program.wireDepths v + ch.maxOutDepth + 1)) ∧
-        (∀ j, (j < a - 1 ∨ b - 1 ≤ j) → B'.outs j = (B.outs j).map e.emb) ∧
-        (∀ w : Wire N g, w ≠ v → (∀ i : Fin N, a ≤ i.val → i.val < b → w ≠ .input i) →
-          e.emb w ≠ u ∧ B'.uses (e.emb w) = B.uses w) ∧
+        (∀ j, b - 1 ≤ j → B'.outs j = none) ∧
+        (∀ w : Wire N g, w ≠ v → (B.hi w ≤ a ∨ b ≤ B.lo w) → B'.uses (e.emb w) = B.uses w) ∧
         (∀ w' : Wire N g', B'.uses w' ≤ k)
-  | a, m, b, .two t₁ t₂, g, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth, houts_free,
+  | _, _, _, .two t₁ t₂, _, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth, houts_free,
       hin_free, hall_uses => by
-    have hlt1 := t₁.lt
-    have hlt2 := t₂.lt
-    simp only [ConsistentChain.arity] at hv_uses
-    simp only [ConsistentChain.inDepth] at hv_depth
-    let B₁ := B.addId v
-    let e₁ := B.addIdExt v
-    let v₁ : Wire N (g + 1) := .gate (Fin.last g)
-    have hv₁_lo : B₁.lo v₁ = 0 := (B.lo_addId_last v).trans hv_lo
-    have hv₁_hi : B₁.hi v₁ = a := (B.hi_addId_last v).trans hv_hi
-    have houts₁ : ∀ j, a - 1 ≤ j → j < m - 1 → B₁.outs j = none := by
-      intro j hj1 hj2
-      simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine,
-        houts_free j hj1 (by omega), Option.map_none]
-    have hin₁ : ∀ i : Fin N, a ≤ i.val → i.val < m → B₁.uses (.input i) = 0 := by
-      intro i hi1 hi2
-      have hne : (Wire.input i : Wire N g) ≠ v := B.input_ne_of_lo_ne (by omega)
-      exact (B.uses_addId_ne v (.input i) hne).trans (hin_free i hi1 (by omega))
-    have hd1 := B.depth_addId_last v
-    obtain ⟨g₂, B₂, e₂, u₁, hu₁_lo, hu₁_hi, hu₁_d, hu₁_u, hcost₂, hout₂_in, hout₂_out, hold₂,
-        hall₂⟩ :=
-      compileTree_exists hk t₁ B₁ v₁ ha (by omega) hfan.1 hv₁_lo hv₁_hi (B.uses_addId_last v)
-        (by dsimp only [B₁, v₁] at *; omega) houts₁ hin₁ (B.uses_addId_le v (by omega) hall_uses)
-    refine compileChain_snoc hk t₂ (compileTree_exists hk t₂) B v B₂ (e₁.trans e₂) u₁ 1 t₁.inDepth
-      t₁.outDepth ha hbN hlt1 hlt2 hfan.2 hv_lo hv_hi hv_uses hv_depth houts_free hin_free hu₁_lo
-      hu₁_hi hu₁_d hu₁_u ?_ ?_ ?_ ?_ ?_ hall₂
-    · exact (hold₂ (e₁.emb v) (castSucc_ne_lastGate v)
-        fun i hi1 _ => e₁.emb_ne_input_of_lo (by omega)).2.trans (B.uses_addId_self v)
-    · rw [hcost₂, B.mulCost_addId]
-    · exact fun j hj1 hj2 => (hout₂_in j hj1 hj2).mono (by rw [B.depth_addId_last]; omega)
-    · intro j hj
-      rw [hout₂_out j hj]
-      simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, Option.map_map]; rfl
-    · intro w hw_ne hw_in
-      obtain ⟨hne, huses⟩ := hold₂ (e₁.emb w) (castSucc_ne_lastGate w)
-        fun i hi1 hi2 => e₁.emb_ne_input (hw_in i hi1 hi2)
-      exact ⟨hne, huses.trans (B.uses_addId_ne v w hw_ne)⟩
-  | a, m₁, b, .snoc (m₂ := m₂) init last, g, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth,
+    have := t₁.lt
+    have := t₂.lt
+    simp only [ConsistentChain.arity, ConsistentChain.inDepth] at hv_uses hv_depth
+    obtain ⟨_, B₁, e₁, u₁, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
+      compileTreeAfterId t₁ (compileTree_exists hk t₁) B v ha (by omega) hfan.1 hv_lo hv_hi
+        (by omega) (by omega) houts_free (fun i hi1 hi2 => hin_free i hi1 (by omega)) hall_uses
+    exact compileChain_snoc hk t₂ (compileTree_exists hk t₂) B v B₁ e₁ u₁ 1 t₁.inDepth t₁.outDepth
+      ha hbN t₁.lt t₂.lt hfan.2 hv_lo hv_hi hv_uses hv_depth hin_free
+      h1 h2 h3 h4 h5 h6 h7 h8 h9 h10
+  | _, _, _, .snoc init last, _, B, v, ha, hbN, hfan, hv_lo, hv_hi, hv_uses, hv_depth,
       houts_free, hin_free, hall_uses => by
-    have hlt_init := init.lt
-    have hlt_last := last.lt
-    simp only [ConsistentChain.arity] at hv_uses
-    simp only [ConsistentChain.inDepth] at hv_depth
-    obtain ⟨g₁, B₁, e₁, u_init, hui_lo, hui_hi, hui_d, hui_u, hv_B₁_uses, hcost₁, hout₁_in,
-        hout₁_out, hold₁, hall₁⟩ :=
+    have := init.lt
+    have := last.lt
+    simp only [ConsistentChain.arity, ConsistentChain.inDepth] at hv_uses hv_depth
+    obtain ⟨_, B₁, e₁, u_init, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
       compileChain_exists hk init B v ha (by omega) hfan.1 hv_lo hv_hi (by omega) (by omega)
-        (fun j hj1 hj2 => houts_free j hj1 (by omega))
-        (fun i hi1 hi2 => hin_free i hi1 (by omega)) hall_uses
+        houts_free (fun i hi1 hi2 => hin_free i hi1 (by omega)) hall_uses
     exact compileChain_snoc hk last (compileTree_exists hk last) B v B₁ e₁ u_init init.arity
-      init.inDepth init.maxOutDepth ha hbN hlt_init hlt_last hfan.2 hv_lo hv_hi hv_uses hv_depth
-      houts_free hin_free hui_lo hui_hi hui_d hui_u hv_B₁_uses hcost₁ hout₁_in hout₁_out hold₁
-      hall₁
+      init.inDepth init.maxOutDepth ha hbN init.lt last.lt hfan.2 hv_lo hv_hi hv_uses hv_depth
+      hin_free h1 h2 h3 h4 h5 h6 h7 h8 h9 h10
 end
 
 /-- Synthesis from a choice of segment widths: given widths `1 ≤ w d ≤ w_k(d, D - 1 - d)` for
@@ -1789,12 +1178,7 @@ private theorem exists_optimalPrefixCircuit_of_segmentWidths {N k D : ℕ} (hk :
     (hN : 1 ≤ N) (w : ℕ → ℕ) (hw : ∀ d < D, 1 ≤ w d ∧ w d ≤ segmentWidth k d (D - 1 - d))
     (hw_sum : 1 + ∑ d ∈ Finset.range D, w d = N) :
     ∃ c : PrefixCircuit N, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D := by
-  -- `prefSum r = 1 + w 0 + ⋯ + w (r - 1)` is the right end of the prefix built after `r` segments.
-  let prefSum : ℕ → ℕ := fun r => 1 + ∑ d ∈ Finset.range r, w d
-  have hpref_succ (r : ℕ) : prefSum (r + 1) = prefSum r + w r := by
-    simp only [prefSum, Finset.sum_range_succ, Nat.add_assoc]
-  have hpref_le_N (r : ℕ) (hr : r ≤ D) : prefSum r ≤ N :=
-    hw_sum ▸ Nat.add_le_add_left (Finset.sum_le_sum_of_subset (Finset.range_mono hr)) 1
+  let prefSum (r : ℕ) : ℕ := 1 + ∑ d ∈ Finset.range r, w d
   have hloop : ∀ r ≤ D,
       ∃ (g : ℕ) (B : PrefixBuilder N g) (v : Wire N g),
         B.lo v = 0 ∧ B.hi v = prefSum r ∧ B.program.wireDepths v = r ∧
@@ -1805,78 +1189,61 @@ private theorem exists_optimalPrefixCircuit_of_segmentWidths {N k D : ℕ} (hk :
         (∀ w' : Wire N g, B.uses w' ≤ k) := by
     intro r
     induction r with
-    | zero =>
-      intro _
-      exact ⟨0, PrefixBuilder.empty N, .input ⟨0, hN⟩, rfl, rfl, rfl, PrefixBuilder.uses_empty _,
-        rfl, fun j hj => absurd hj (Nat.not_lt_zero j), fun _ _ => rfl,
-        fun i _ => PrefixBuilder.uses_empty _,
-        fun w' => (PrefixBuilder.uses_empty w').trans_le (Nat.zero_le k)⟩
+    | zero => exact fun _ => ⟨0, PrefixBuilder.empty N, .input ⟨0, hN⟩, rfl, rfl, rfl,
+        PrefixBuilder.uses_empty _, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl,
+        fun _ _ => PrefixBuilder.uses_empty _,
+        fun _ => (PrefixBuilder.uses_empty _).trans_le (Nat.zero_le k)⟩
     | succ d ih =>
       intro hdD
       obtain ⟨g, B, v, hv_lo, hv_hi, hv_d, hv_u, hcost, hout_lt, hout_ge, hin_ge, hall⟩ :=
         ih (by omega)
       obtain ⟨hw_pos, hw_ub⟩ := hw d hdD
-      have hbN := hpref_le_N (d + 1) hdD
-      rw [hpref_succ d] at hbN ⊢
+      have hsucc : prefSum (d + 1) = prefSum d + w d := by
+        simp [prefSum, Finset.sum_range_succ, Nat.add_assoc]
+      have hbN : prefSum d + w d ≤ N :=
+        hsucc ▸ hw_sum ▸ Nat.add_le_add_left (Finset.sum_le_sum_of_subset (Finset.range_mono hdD)) 1
+      rw [hsucc]
       set a := prefSum d
       have ha1 : 1 ≤ a := Nat.le_add_right 1 _
       obtain ⟨t, ht_in, ht_out, ht_fan⟩ :=
         exists_consistentTree_of_le_segmentWidth hk (D - 1 - d) a d (w d) hw_pos hw_ub
-      -- Buffer the prefix wire `v`, compile `t` from the buffer, and multiply `v` by its root.
-      let B₁ := B.addId v
-      let e₁ := B.addIdExt v
-      have hin₁ (i : Fin N) (hi : a ≤ i.val) : B₁.uses (.input i) = 0 :=
-        (B.uses_addId_ne v (.input i) (B.input_ne_of_lo_ne (by omega))).trans (hin_ge i hi)
-      obtain ⟨g₃, B₃, e₂₃, v_next, hv3_lo, hv3_hi, ⟨d_t, hd_t, hv3_d⟩, hv3_u, hcost₃,
-          hout₂₃_in, hout₂₃_out, hold₂₃, hall₃⟩ :=
-        compileTreeAndMul hk t (compileTree_exists hk t) B₁ (.gate (Fin.last g)) (e₁.emb v)
-          ha1 hbN (by omega) ht_fan ((B.lo_addId_last v).trans hv_lo)
-          ((B.hi_addId_last v).trans hv_hi) (B.uses_addId_last v)
-          (by rw [B.depth_addId_last, hv_d]; omega) ((e₁.lo_emb v).trans hv_lo)
-          ((e₁.hi_emb v).trans hv_hi) ((B.uses_addId_self v).trans (by omega))
-          (castSucc_ne_lastGate v)
-          (fun j hj _ => by
-            simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, hout_ge j hj,
-              Option.map_none])
-          (fun i hi _ => hin₁ i hi) (B.uses_addId_le v (by omega) hall)
-      refine ⟨g₃, B₃, v_next, hv3_lo, hv3_hi, ?_, hv3_u, ?_, fun j hj => ?_, fun j hj => ?_,
-        fun i hi => ?_, hall₃⟩
-      · rw [hv3_d, e₁.depth_emb, hv_d]; omega
-      · rw [hcost₃, B.mulCost_addId]; omega
-      · by_cases hja : j < a - 1
-        · exact (e₁.trans e₂₃).hasOut (hout_lt j hja)
-        · exact (hout₂₃_in j (by omega) hj).mono (by rw [B.depth_addId_last]; omega)
-      · rw [hout₂₃_out j (Or.inr hj)]
-        simp only [B₁, PrefixBuilder.addId, PrefixBuilder.addLine, hout_ge j (by omega),
-          Option.map_none]
-      · have h3 (i' : Fin N) (_ : a ≤ i'.val) (hi' : i'.val < a + w d) :
-            e₁.emb (.input i) ≠ .input i' :=
-          e₁.emb_ne_input (mt Wire.input.inj (Fin.ne_of_val_ne (by omega)))
-        rw [← e₂₃.emb_input i, ← e₁.emb_input i]
-        exact (hold₂₃ _ (castSucc_ne_lastGate _)
-          (e₁.emb_injective.ne (B.input_ne_of_lo_ne (by omega))) h3).2.trans (hin₁ i (by omega))
-  -- Assign the full prefix `[0, N)` as the last output.
+      obtain ⟨g₂, B₂, e, u, hu_lo, hu_hi, hu_d, hu_u, hv2_u, hcost₂, hout₂_in, hout₂_none, hold₂,
+          hall₂⟩ :=
+        compileTreeAfterId t (compileTree_exists hk t) B v ha1 hbN ht_fan
+          hv_lo hv_hi (by omega) (by omega) hout_ge (fun i hi _ => hin_ge i hi) hall
+      have hv2_lo : B₂.lo (e.emb v) = 0 := (e.lo_emb v).trans hv_lo
+      have hv2_hi : B₂.hi (e.emb v) = a := (e.hi_emb v).trans hv_hi
+      let B₃ := B₂.addMul (e.emb v) u (by omega) (by omega) (by omega)
+      refine ⟨g₂ + 1, B₃, .gate (Fin.last g₂), (B₂.lo_addMul_last ..).trans hv2_lo,
+        (B₂.hi_addMul_last ..).trans hu_hi, ?_, B₂.uses_addLine_last _ _ _ _, ?_,
+        fun j hj => if hja : j < a - 1 then
+          (e.trans (B₂.addMulExt (e.emb v) u _ _ _)).hasOut (hout_lt j hja)
+        else (B₂.addMulExt (e.emb v) u _ _ _).hasOut ((hout₂_in j (by omega) hj).mono (by omega)),
+        fun j hj => by simp [B₃, PrefixBuilder.addMul, PrefixBuilder.addLine, hout₂_none j hj],
+        fun i hi => (B₂.uses_addMul_of_disjoint (u := .input i) _ _ _
+          (Or.inr ((B₂.validInputs i).1.symm ▸ hu_hi ▸ hi))).trans
+          ((e.emb_input i ▸ hold₂ (.input i)
+            (ne_of_apply_ne B.lo ((B.validInputs i).1.trans_ne (by omega)))
+            (Or.inr ((B.validInputs i).1.symm ▸ hi))).trans (hin_ge i (by omega))),
+        B₂.uses_addMul_le (e.emb v) u _ _ _ (by omega) (by omega) hall₂⟩
+      · rw [B₂.depth_addMul_last, e.depth_emb, hv_d]
+        omega
+      · rw [B₂.mulCost_addMul, hcost₂]
+        omega
   obtain ⟨g, B, v, hv_lo, hv_hi, hv_d, hv_u, hcost, hout_lt, hout_ge, -, hall⟩ := hloop D le_rfl
   rw [show prefSum D = N from hw_sum] at hv_hi hcost hout_lt hout_ge
   have hnone := hout_ge (N - 1) le_rfl
-  let B_fin := B.assignOut (N - 1) v
-  have hout_last : B_fin.outs (N - 1) = some v := by
-    simp only [B_fin, PrefixBuilder.assignOut, ↓reduceIte]
   obtain ⟨c, -, huniv, hfan, hbc, hdepth_le, hout_d⟩ :=
-    B_fin.toCircuit_spec (D := D)
-      (fun j => by
-        by_cases hjeq : j.val = N - 1
-        · exact hjeq ▸ B.hasOut_assignOut hv_lo (by omega) hv_d.le
-        · exact (B.assignOutExt (N - 1) v hnone).hasOut (hout_lt j.val (by omega)))
+    (B.assignOut (N - 1) v).toCircuit_spec (D := D)
+      (fun j => if hjeq : j.val = N - 1 then hjeq ▸ B.hasOut_assignOut hv_lo (by omega) hv_d.le
+        else (B.assignOutExt (N - 1) v hnone).hasOut (hout_lt j.val (by omega)))
       (B.uses_assignOut_le (by omega) v hnone (by omega) hall)
-  have hdepth : c.depth = D := le_antisymm hdepth_le <| by
-    have := c.outputDepths_le_depth ⟨N - 1, by omega⟩
-    rw [hout_d ⟨N - 1, by omega⟩ v hout_last] at this
-    exact hv_d ▸ this
+  have hdepth : c.depth = D := le_antisymm hdepth_le <|
+    hv_d ▸ hout_d ⟨N - 1, by omega⟩ v (by simp [PrefixBuilder.assignOut]) ▸
+      c.outputDepths_le_depth ⟨N - 1, by omega⟩
   refine ⟨c, ⟨huniv, ?_⟩, hfan, hdepth⟩
   rw [hbc, hdepth]
-  change B.mulCost + D = _
-  omega
+  exact hcost.trans (Nat.mul_sub 2 N 1)
 
 /-- The ripple-carry circuit: `N - 1` segments of width one give an optimal fanout-`k` universal
 prefix circuit of depth `N - 1`. -/
@@ -1884,7 +1251,9 @@ theorem exists_rippleOptimalPrefixCircuit {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤
     ∃ c : PrefixCircuit N, IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = N - 1 :=
   exists_optimalPrefixCircuit_of_segmentWidths hk hN (fun _ => 1)
     (fun d _ => ⟨le_rfl, segmentWidth_pos k d _⟩)
-    (by rw [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]; omega)
+    (by
+      simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]
+      omega)
 
 /-- Constructive existence of an optimal (zero-deficiency) fanout-`k` universal prefix circuit of
 depth at most `D` for every width `1 ≤ N ≤ 1 + w_k*(D - 1)` when `k ≥ 2` and `D ≥ 1`
@@ -1895,15 +1264,33 @@ theorem exists_optimalPrefixCircuit_of_le_maxCircuitWidthUpper {N k D : ℕ}
   by_cases hND : N ≤ D
   · obtain ⟨c, hopt, hfan, hdepth⟩ := exists_rippleOptimalPrefixCircuit hk hN
     exact ⟨c, hopt, hfan, by omega⟩
-  · have hsum_eq : maxCircuitWidthUpper k (D - 1) =
-        ∑ d ∈ Finset.range D, segmentWidth k d (D - 1 - d) := by
+  · let f (d : ℕ) : ℕ := segmentWidth k d (D - 1 - d)
+    let R := N - 1 - D
+    let S (m : ℕ) : ℕ := ∑ d ∈ Finset.range m, (f d - 1)
+    let w (d : ℕ) : ℕ := 1 + (min R (S (d + 1)) - min R (S d))
+    have hS_step (d : ℕ) : S (d + 1) = S d + (f d - 1) := Finset.sum_range_succ _ d
+    have hSD : S D + D = maxCircuitWidthUpper k (D - 1) := by
       rw [maxCircuitWidthUpper, Nat.sub_add_cancel hD]
-      exact Finset.sum_congr rfl fun d _ => maxConsistentWidth_eq_segmentWidth hk d (D - 1 - d)
-    obtain ⟨w, hw_bd, hw_sum⟩ := exists_segmentWidths_of_le_sum D
-      (fun d => segmentWidth k d (D - 1 - d)) (N - 1) hD
-      (fun d _ => segmentWidth_pos k d (D - 1 - d)) (by omega) (by omega)
-    obtain ⟨c, hopt, hfan, hdepth⟩ :=
-      exists_optimalPrefixCircuit_of_segmentWidths hk hN w hw_bd (by omega)
+      simpa only [S, Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
+        Nat.mul_one] using Finset.sum_congr (rfl : Finset.range D = Finset.range D) fun d _ =>
+        (Nat.sub_add_cancel (segmentWidth_pos k d (D - 1 - d))).trans
+          (maxConsistentWidth_eq_segmentWidth hk d (D - 1 - d)).symm
+    have htele (m : ℕ) : ∑ d ∈ Finset.range m, (min R (S (d + 1)) - min R (S d)) = min R (S m) := by
+      induction m with
+      | zero => simp [S]
+      | succ m ih =>
+        rw [Finset.sum_range_succ, ih]
+        have := hS_step m
+        omega
+    obtain ⟨c, hopt, hfan, hdepth⟩ := exists_optimalPrefixCircuit_of_segmentWidths (D := D) hk hN w
+      (fun d _ => by
+        have := hS_step d
+        have : 1 ≤ f d := segmentWidth_pos k d (D - 1 - d)
+        exact ⟨Nat.le_add_right _ _, show 1 + (min R (S (d + 1)) - min R (S d)) ≤ f d by omega⟩)
+      (by
+        simp only [w, Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
+          Nat.mul_one, htele D]
+        omega)
     exact ⟨c, hopt, hfan, hdepth.le⟩
 
 end Cslib.Circuits.Prefix

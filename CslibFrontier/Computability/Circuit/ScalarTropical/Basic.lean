@@ -19,13 +19,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Computability.Circuit.Simulation
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Order.Filter.AtTopBot.Field
-import Mathlib.Topology.Algebra.Order.Field
 import Mathlib.Topology.Order.Lattice
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Scalar tropical circuits, recession homogenization, and balanced descent
@@ -139,80 +133,60 @@ theorem ExtMode.evalFinset_div_pos {α : Type*} (mode : ExtMode)
     mode.evalFinset s hs (fun a => f a / c) = mode.evalFinset s hs f / c := by
   simpa only [div_eq_inv_mul] using mode.evalFinset_mul_nonneg hs f (le_of_lt (inv_pos.mpr hc))
 
+private theorem ExtMode.evalFinset_min_eq_neg_max {α : Type*} {s : Finset α} (hs : s.Nonempty)
+    (f : α → ℝ) :
+    ExtMode.min.evalFinset s hs f = -ExtMode.max.evalFinset s hs (fun a => -f a) :=
+  le_antisymm
+    (le_neg.mpr (Finset.sup'_le hs _ fun _ ha => neg_le_neg (Finset.inf'_le f ha)))
+    (Finset.le_inf' hs _ fun _ ha => neg_le.mp (Finset.le_sup' (fun b => -f b) ha))
+
 private theorem ExtMode.evalFinset_add {α β : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) {t : Finset β} (ht : t.Nonempty)
     (f : α → ℝ) (g : β → ℝ) :
     mode.evalFinset (s ×ˢ t) (hs.product ht) (fun p => f p.1 + g p.2) =
       mode.evalFinset s hs f + mode.evalFinset t ht g := by
+  have hmax (f : α → ℝ) (g : β → ℝ) :
+      (s ×ˢ t).sup' (hs.product ht) (fun p => f p.1 + g p.2) = s.sup' hs f + t.sup' ht g := by
+    obtain ⟨a, ha, hfa⟩ := Finset.exists_mem_eq_sup' hs f
+    obtain ⟨b, hb, hgb⟩ := Finset.exists_mem_eq_sup' ht g
+    exact le_antisymm
+      (Finset.sup'_le _ _ fun _ hp => add_le_add (Finset.le_sup' f (Finset.mem_product.mp hp).1)
+        (Finset.le_sup' g (Finset.mem_product.mp hp).2))
+      (hfa ▸ hgb ▸ Finset.le_sup' (fun p : α × β => f p.1 + g p.2) (Finset.mk_mem_product ha hb))
   cases mode with
-  | max =>
-    dsimp only [ExtMode.evalFinset]
-    apply le_antisymm
-    · refine Finset.sup'_le (hs.product ht) _ fun p hp => ?_
-      rcases Finset.mem_product.mp hp with ⟨h1, h2⟩
-      exact add_le_add (Finset.le_sup' f h1) (Finset.le_sup' g h2)
-    · obtain ⟨a, ha, hfa⟩ := Finset.exists_mem_eq_sup' hs f
-      obtain ⟨b, hb, hgb⟩ := Finset.exists_mem_eq_sup' ht g
-      rw [hfa, hgb]
-      exact Finset.le_sup' (fun p : α × β => f p.1 + g p.2) (Finset.mk_mem_product ha hb)
+  | max => exact hmax f g
   | min =>
-    dsimp only [ExtMode.evalFinset]
-    apply le_antisymm
-    · obtain ⟨a, ha, hfa⟩ := Finset.exists_mem_eq_inf' hs f
-      obtain ⟨b, hb, hgb⟩ := Finset.exists_mem_eq_inf' ht g
-      rw [hfa, hgb]
-      exact Finset.inf'_le (fun p : α × β => f p.1 + g p.2) (Finset.mk_mem_product ha hb)
-    · refine Finset.le_inf' (hs.product ht) _ fun p hp => ?_
-      rcases Finset.mem_product.mp hp with ⟨h1, h2⟩
-      exact add_le_add (Finset.inf'_le f h1) (Finset.inf'_le g h2)
+    rw [ExtMode.evalFinset_min_eq_neg_max, ExtMode.evalFinset_min_eq_neg_max,
+      ExtMode.evalFinset_min_eq_neg_max]
+    simpa only [ExtMode.evalFinset, neg_add] using
+      congrArg Neg.neg (hmax (fun a => -f a) (fun b => -g b))
 
 theorem ExtMode.evalFinset_image {α β : Type*} [DecidableEq β] (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) (g : α → β) (f : β → ℝ) :
     mode.evalFinset (s.image g) (hs.image g) f = mode.evalFinset s hs (fun a => f (g a)) := by
   cases mode with
-  | max =>
-    dsimp only [ExtMode.evalFinset]
-    rw [Finset.sup'_image]
-    rfl
-  | min =>
-    dsimp only [ExtMode.evalFinset]
-    rw [Finset.inf'_image]
-    rfl
+  | max => exact Finset.sup'_image (hs.image g) _
+  | min => exact Finset.inf'_image (hs.image g) _
 
-private theorem ExtMode.evalFinset_biUnion_opt {α β : Type*} [DecidableEq β] (mode : ExtMode)
-    {s : Finset α} (hs : s.Nonempty) (t : α → Option { u : Finset β // u.Nonempty })
-    (ht : ∀ a ∈ s, (t a).isSome)
-    (hU : (s.biUnion fun a => match t a with | some u => u.val | none => ∅).Nonempty)
-    (f : β → ℝ) :
-    mode.evalFinset (s.biUnion fun a => match t a with | some u => u.val | none => ∅) hU f =
-      mode.evalFinset s hs fun a =>
-        match t a with
-        | some u => mode.evalFinset u.val u.property f
-        | none => 0 := by
-  have hmem : ∀ a ∈ s, ∃ u, t a = some u := fun a ha => Option.isSome_iff_exists.mp (ht a ha)
+private theorem ExtMode.evalFinset_biUnion {α β : Type*} [DecidableEq β] (mode : ExtMode)
+    {s : Finset α} (hs : s.Nonempty) {t : α → Finset β} (ht : ∀ a ∈ s, (t a).Nonempty)
+    (hU : (s.biUnion t).Nonempty) (f : β → ℝ) (g : α → ℝ)
+    (hg : ∀ a (ha : a ∈ s), g a = mode.evalFinset (t a) (ht a ha) f) :
+    mode.evalFinset (s.biUnion t) hU f = mode.evalFinset s hs g := by
+  have hmax (f : β → ℝ) (g : α → ℝ) (hg : ∀ a (ha : a ∈ s), g a = (t a).sup' (ht a ha) f) :
+      (s.biUnion t).sup' hU f = s.sup' hs g :=
+    le_antisymm
+      (Finset.sup'_le hU _ fun _ hy =>
+        let ⟨a, ha, hya⟩ := Finset.mem_biUnion.mp hy
+        ((Finset.le_sup' f hya).trans_eq (hg a ha).symm).trans (Finset.le_sup' g ha))
+      (Finset.sup'_le hs _ fun a ha => (hg a ha).symm ▸ Finset.sup'_le (ht a ha) _ fun _ hy =>
+        Finset.le_sup' f (Finset.mem_biUnion.mpr ⟨a, ha, hy⟩))
   cases mode with
-  | max =>
-    refine le_antisymm (Finset.sup'_le hU _ fun y hy => ?_) (Finset.sup'_le hs _ fun a ha => ?_)
-    · obtain ⟨a, ha, hya⟩ := Finset.mem_biUnion.mp hy
-      obtain ⟨u, hu⟩ := hmem a ha
-      simp only [hu] at hya
-      exact (Finset.le_sup' f hya).trans_eq (by simp [ExtMode.evalFinset, hu]) |>.trans
-        (Finset.le_sup' _ ha)
-    · obtain ⟨u, hu⟩ := hmem a ha
-      simp only [ExtMode.evalFinset, hu]
-      exact Finset.sup'_le u.property _ fun y hy =>
-        Finset.le_sup' f (Finset.mem_biUnion.mpr ⟨a, ha, by simp [hu, hy]⟩)
+  | max => exact hmax f g hg
   | min =>
-    refine le_antisymm (Finset.le_inf' hs _ fun a ha => ?_) (Finset.le_inf' hU _ fun y hy => ?_)
-    · obtain ⟨u, hu⟩ := hmem a ha
-      simp only [ExtMode.evalFinset, hu]
-      exact Finset.le_inf' u.property _ fun y hy =>
-        Finset.inf'_le f (Finset.mem_biUnion.mpr ⟨a, ha, by simp [hu, hy]⟩)
-    · obtain ⟨a, ha, hya⟩ := Finset.mem_biUnion.mp hy
-      obtain ⟨u, hu⟩ := hmem a ha
-      simp only [hu] at hya
-      exact (Finset.inf'_le _ ha).trans_eq (by simp [ExtMode.evalFinset, hu]) |>.trans
-        (Finset.inf'_le f hya)
+    rw [ExtMode.evalFinset_min_eq_neg_max, ExtMode.evalFinset_min_eq_neg_max]
+    exact congrArg Neg.neg <| hmax (fun b => -f b) (fun a => -g a) fun a ha => by
+      rw [hg a ha, ExtMode.evalFinset_min_eq_neg_max, neg_neg, ExtMode.evalFinset]
 
 /-! ### Scalar tropical circuit signature, semantics, and gate counts -/
 
@@ -369,18 +343,7 @@ private theorem genInterp_add_eq_some_iff {rule : ZeroIdRule} {N : ℕ}
           (S₀.property.product S₁.property).image _⟩ := by
   classical
   simp only [genInterp]
-  constructor
-  · intro hS
-    cases h0 : args 0 with
-    | none => simp [h0] at hS
-    | some S₀ =>
-      cases h1 : args 1 with
-      | none => simp [h0, h1] at hS
-      | some S₁ =>
-        simp only [h0, h1, Option.some.injEq] at hS
-        exact ⟨S₀, S₁, rfl, rfl, hS.symm⟩
-  · rintro ⟨S₀, S₁, h0, h1, rfl⟩
-    simp only [h0, h1]
+  cases args 0 <;> cases args 1 <;> simp [eq_comm]
 
 private theorem genInterp_scale_eq_some_iff {rule : ZeroIdRule} {N : ℕ} {c : ℝ} {hc : 0 ≤ c}
     {args : Fin 1 → Option (NonemptyVecs N)} {S : NonemptyVecs N} :
@@ -390,28 +353,9 @@ private theorem genInterp_scale_eq_some_iff {rule : ZeroIdRule} {N : ℕ} {c : �
         S = ⟨S₀.val.image fun v i => c * v i, S₀.property.image _⟩) := by
   classical
   simp only [genInterp]
-  constructor
-  · intro hS
-    cases h0 : args 0 with
-    | none =>
-      cases rule with
-      | toId => simp [h0] at hS
-      | toZero =>
-        by_cases hc0 : c = 0
-        · simp only [h0, hc0, ↓reduceIte, Option.some.injEq] at hS
-          exact Or.inl ⟨hc0, fun _ => rfl, hS.symm⟩
-        · simp [h0, hc0] at hS
-    | some S₀ =>
-      by_cases hc0 : c = 0
-      · simp only [h0, hc0, ↓reduceIte, Option.some.injEq] at hS
-        exact Or.inl ⟨hc0, (fun h => nomatch h), hS.symm⟩
-      · simp only [h0, hc0, ↓reduceIte, Option.some.injEq] at hS
-        exact Or.inr ⟨lt_of_le_of_ne hc (Ne.symm hc0), S₀, rfl, hS.symm⟩
-  · rintro (⟨rfl, hr, rfl⟩ | ⟨hcpos, S₀, h0, rfl⟩)
-    · cases h0 : args 0 with
-      | none => rw [hr h0]; simp
-      | some S₀ => simp
-    · simp [h0, hcpos.ne']
+  rcases hc.eq_or_lt with rfl | hcpos
+  · cases args 0 <;> cases rule <;> simp [eq_comm]
+  · cases args 0 <;> cases rule <;> simp [hcpos, hcpos.ne', eq_comm]
 
 private theorem mem_of_genInterp_ext_eq_some {rule : ZeroIdRule} {N r : ℕ}
     {args : Fin (r + 1) → Option (NonemptyVecs N)} {S : NonemptyVecs N}
@@ -421,25 +365,13 @@ private theorem mem_of_genInterp_ext_eq_some {rule : ZeroIdRule} {N r : ℕ}
   classical
   simp only [genInterp] at hS
   split_ifs at hS with hne
-  injection hS with hSeq
-  subst hSeq
+  rcases Option.some.inj hS with rfl
   obtain ⟨idx, hidx, hvidx⟩ := Finset.mem_biUnion.mp hv
   cases harg : args idx with
   | none => simp [harg] at hvidx
   | some Si =>
-    simp only [harg] at hvidx
-    refine ⟨idx, Si, harg, hvidx, fun a ha => ?_⟩
-    exact Finset.mem_biUnion.mpr ⟨idx, hidx, by simp [harg, ha]⟩
-
-private theorem inputGen_mem_nonneg {N : ℕ} {j : Fin N} {S : NonemptyVecs N}
-    (hS : inputGen N j = some S) {v : Fin N → ℝ} (hv : v ∈ S.val) (i : Fin N) : 0 ≤ v i := by
-  simp only [inputGen, Option.some.injEq] at hS
-  subst hS
-  rw [Finset.mem_singleton.mp hv]
-  by_cases hij : i = j
-  · subst hij
-    simp
-  · simp [Pi.single_eq_of_ne hij]
+    exact ⟨idx, Si, harg, by simpa only [harg] using hvidx, fun a ha =>
+      Finset.mem_biUnion.mpr ⟨idx, hidx, by simp [harg, ha]⟩⟩
 
 /-- Every generator vector in `wireGen` has nonnegative coordinates. -/
 theorem wireGen_nonneg (rule : ZeroIdRule) {N g : ℕ} (P : Program signature N g)
@@ -448,40 +380,34 @@ theorem wireGen_nonneg (rule : ZeroIdRule) {N g : ℕ} (P : Program signature N 
   induction P generalizing S v with
   | empty =>
     cases w with
-    | input j => exact inputGen_mem_nonneg hS hv i
+    | input j =>
+      rcases Option.some.inj hS with rfl
+      rcases eq_or_ne i j with rfl | hij <;> simp [Finset.mem_singleton.mp hv, *]
     | gate j => exact j.elim0
   | gate p line ih =>
-    cases w with
-    | input j => exact inputGen_mem_nonneg hS hv i
-    | gate j =>
-      refine Fin.lastCases ?_ (fun k hcast => ih (.gate k) S ?_ v hv) j hS
-      · intro hlast
-        have hlast' :
-            genInterp rule N line.op (fun a => wireGen rule p (line.wires a)) = some S := by
-          rw [wireGen, Program.trace_gateWire, Program.gateFunction_gate_last] at hlast
-          exact hlast
-        rcases line with ⟨op, wires⟩
-        cases op with
-        | const _ =>
-          simp only [genInterp, Option.some.injEq] at hlast'
-          subst hlast'
-          simp [Finset.mem_singleton.mp hv]
-        | extId => simp [genInterp] at hlast'
-        | add =>
-          obtain ⟨S₀, S₁, h0, h1, rfl⟩ := genInterp_add_eq_some_iff.mp hlast'
-          obtain ⟨⟨v₀, v₁⟩, hp, rfl⟩ := Finset.mem_image.mp hv
-          rcases Finset.mem_product.mp hp with ⟨hv₀, hv₁⟩
-          exact add_nonneg (ih (wires 0) S₀ h0 v₀ hv₀) (ih (wires 1) S₁ h1 v₁ hv₁)
-        | scale c hc =>
-          rcases genInterp_scale_eq_some_iff.mp hlast' with
-            ⟨_, _, rfl⟩ | ⟨_, S₀, h0, rfl⟩
-          · simp [Finset.mem_singleton.mp hv]
-          · obtain ⟨v₀, hv₀, rfl⟩ := Finset.mem_image.mp hv
-            exact mul_nonneg hc (ih (wires 0) S₀ h0 v₀ hv₀)
-        | ext r =>
-          obtain ⟨idx, Sidx, harg, hvidx, _⟩ := mem_of_genInterp_ext_eq_some hlast' hv
-          exact ih (wires idx) Sidx harg v hvidx
-      · simpa only [wireGen, Program.trace_gateWire, Program.gateFunction_gate_castSucc] using hcast
+    induction w using Wire.lastCases with
+    | castSucc w =>
+      exact ih w S (by simpa only [wireGen, Program.trace_gate_castSucc] using hS) v hv
+    | last =>
+      have hS' : genInterp rule N line.op (fun a => wireGen rule p (line.wires a)) = some S :=
+        (congrFun (p.gateFunction_gate_last line _) (inputGen N)).symm.trans hS
+      rcases line with ⟨op, wires⟩
+      cases op with
+      | const _ => exact (Finset.mem_singleton.mp (Option.some.inj hS' ▸ hv)).symm ▸ le_rfl
+      | extId => simp [genInterp] at hS'
+      | add =>
+        obtain ⟨S₀, S₁, h0, h1, rfl⟩ := genInterp_add_eq_some_iff.mp hS'
+        obtain ⟨⟨v₀, v₁⟩, hp, rfl⟩ := Finset.mem_image.mp hv
+        exact add_nonneg (ih (wires 0) S₀ h0 v₀ (Finset.mem_product.mp hp).1)
+          (ih (wires 1) S₁ h1 v₁ (Finset.mem_product.mp hp).2)
+      | scale c hc =>
+        rcases genInterp_scale_eq_some_iff.mp hS' with ⟨_, _, rfl⟩ | ⟨_, S₀, h0, rfl⟩
+        · exact (Finset.mem_singleton.mp hv).symm ▸ le_rfl
+        · obtain ⟨v₀, hv₀, rfl⟩ := Finset.mem_image.mp hv
+          exact mul_nonneg hc (ih (wires 0) S₀ h0 v₀ hv₀)
+      | ext r =>
+        obtain ⟨idx, Sidx, harg, hvidx, _⟩ := mem_of_genInterp_ext_eq_some hS' hv
+        exact ih (wires idx) Sidx harg v hvidx
 
 /-- Logical relation connecting a ray-evaluated wire `v : ℝ → Option ℝ` along direction `x` to its
 syntactic recession generator set `g : Option (NonemptyVecs N)`: liveness matches for every scaling
@@ -496,18 +422,11 @@ private def HasRecession (mode : ExtMode) {N : ℕ} (x : Fin N → ℝ)
 private theorem hasRecession_input (mode : ExtMode) {N : ℕ} (x : Fin N → ℝ) (j : Fin N) :
     HasRecession mode x (fun M => some (M * x j)) (inputGen N j) := by
   refine ⟨fun _ => rfl, fun S hS => ?_⟩
-  simp only [inputGen, Option.some.injEq] at hS
-  subst hS
-  have hdot : ∑ i : Fin N, (Pi.single j (1 : ℝ) : Fin N → ℝ) i * x i = x j := by
-    rw [Finset.sum_eq_single j]
-    · simp
-    · intro i _ hij; simp [Pi.single_eq_of_ne hij]
-    · intro hj; exact absurd (Finset.mem_univ j) hj
-  rw [ExtMode.evalFinset_singleton, hdot]
-  refine (tendsto_const_nhds (x := x j)).congr' ?_
-  filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-  simp only [Option.getD_some]
-  field_simp [hM.ne']
+  rcases Option.some.inj hS with rfl
+  rw [ExtMode.evalFinset_singleton, show ∑ i, (Pi.single j (1 : ℝ) : Fin N → ℝ) i * x i = x j
+    by simp [Pi.single_apply]]
+  exact tendsto_const_nhds.congr' <| (eventually_gt_atTop (0 : ℝ)).mono fun M hM => by
+    simp [mul_div_cancel_left₀ _ hM.ne']
 
 /-- Tropical binary addition preserves `HasRecession`. -/
 private theorem hasRecession_add (mode : ExtMode) (rule : ZeroIdRule) {N : ℕ} (x : Fin N → ℝ)
@@ -520,27 +439,18 @@ private theorem hasRecession_add (mode : ExtMode) (rule : ZeroIdRule) {N : ℕ} 
   · have h0 := (hv 0).1 M
     have h1 := (hv 1).1 M
     simp only [interpretation, genInterp]
-    cases h0v : v 0 M <;> cases h0g : g 0 <;> cases h1v : v 1 M <;> cases h1g : g 1 <;>
-      simp [h0v, h0g, h1v, h1g] at h0 h1 ⊢
+    cases h0v : v 0 M <;> cases h0g : g 0 <;> cases h1v : v 1 M <;> cases h1g : g 1 <;> simp_all
   · obtain ⟨S₀, S₁, h0, h1, rfl⟩ := genInterp_add_eq_some_iff.mp hS
-    have hlim :
-        mode.evalFinset ((S₀.val ×ˢ S₁.val).image fun q => q.1 + q.2)
-          ((S₀.property.product S₁.property).image _) (fun y => ∑ i : Fin N, y i * x i) =
-        mode.evalFinset S₀.val S₀.property (fun y => ∑ i : Fin N, y i * x i) +
-        mode.evalFinset S₁.val S₁.property (fun y => ∑ i : Fin N, y i * x i) := by
-      rw [ExtMode.evalFinset_image mode (S₀.property.product S₁.property),
-        ExtMode.evalFinset_congr mode (S₀.property.product S₁.property)
-          (g := fun q => (∑ i : Fin N, q.1 i * x i) + ∑ i : Fin N, q.2 i * x i)
-          (fun q _ => by
-            rw [← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun i _ => by simp only [Pi.add_apply, add_mul])]
-      exact ExtMode.evalFinset_add mode S₀.property S₁.property
-        (fun y => ∑ i : Fin N, y i * x i) (fun y => ∑ i : Fin N, y i * x i)
-    rw [hlim]
+    rw [ExtMode.evalFinset_image mode (S₀.property.product S₁.property),
+      ExtMode.evalFinset_congr mode (S₀.property.product S₁.property)
+        (g := fun q => (∑ i : Fin N, q.1 i * x i) + ∑ i : Fin N, q.2 i * x i)
+        (fun q _ => by simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]),
+      ExtMode.evalFinset_add mode S₀.property S₁.property
+        (fun y => ∑ i : Fin N, y i * x i) (fun y => ∑ i : Fin N, y i * x i)]
     refine (((hv 0).2 S₀ h0).add ((hv 1).2 S₁ h1)).congr fun M => ?_
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (by rw [(hv 0).1 M, h0]; rfl)
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (by rw [(hv 1).1 M, h1]; rfl)
-    simp only [interpretation, ha, hb, Option.getD_some, add_div]
+    have := (hv 0).1 M
+    have := (hv 1).1 M
+    cases h0v : v 0 M <;> cases h1v : v 1 M <;> simp_all [interpretation, add_div]
 
 /-- Nonnegative scalar multiplication preserves `HasRecession`. -/
 private theorem hasRecession_scale (mode : ExtMode) (rule : ZeroIdRule) {N : ℕ} (x : Fin N → ℝ)
@@ -552,29 +462,20 @@ private theorem hasRecession_scale (mode : ExtMode) (rule : ZeroIdRule) {N : ℕ
   refine ⟨fun M => ?_, fun S hS => ?_⟩
   · have h0 := hv.1 M
     simp only [interpretation, genInterp, evalScale]
-    cases h0v : v 0 M <;> cases h0g : g 0 <;> simp [h0v, h0g] at h0 ⊢
-    · cases rule <;> by_cases hc0 : c = 0 <;> simp [hc0]
-    · by_cases hc0 : c = 0 <;> simp [hc0]
+    cases h0v : v 0 M <;> cases h0g : g 0 <;> cases rule <;> by_cases hc0 : c = 0 <;> simp_all
   · rcases genInterp_scale_eq_some_iff.mp hS with ⟨rfl, hr, rfl⟩ | ⟨hcpos, S₀, h0, rfl⟩
     · simp only [ExtMode.evalFinset_singleton, Pi.zero_apply, zero_mul, Finset.sum_const_zero]
-      refine (tendsto_const_nhds (x := (0 : ℝ))).congr fun M => ?_
-      cases h0v : v 0 M with
-      | none =>
-        have hgn : g 0 = none := Option.not_isSome_iff_eq_none.mp (by rw [← hv.1 M, h0v]; simp)
-        simp [interpretation, evalScale, h0v, hr hgn]
-      | some a => simp [interpretation, evalScale, h0v]
-    · have hlim :
-          mode.evalFinset (S₀.val.image fun u i => c * u i) (S₀.property.image _)
-            (fun y => ∑ i : Fin N, y i * x i) =
-          c * mode.evalFinset S₀.val S₀.property (fun y => ∑ i : Fin N, y i * x i) := by
-        rw [ExtMode.evalFinset_image mode S₀.property,
-          ExtMode.evalFinset_congr mode S₀.property (g := fun u => c * ∑ i : Fin N, u i * x i)
-            (fun u _ => by rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun i _ => by ring)]
-        exact ExtMode.evalFinset_mul_nonneg mode S₀.property _ hcpos.le
-      rw [hlim]
+      refine tendsto_const_nhds.congr fun M => ?_
+      have := hv.1 M
+      cases h0v : v 0 M <;> cases h0g : g 0 <;> simp_all [interpretation, evalScale]
+    · rw [ExtMode.evalFinset_image mode S₀.property,
+        ExtMode.evalFinset_congr mode S₀.property
+          (g := fun u => c * ∑ i : Fin N, u i * x i)
+          (fun u _ => by simp only [mul_assoc, ← Finset.mul_sum]),
+        ExtMode.evalFinset_mul_nonneg _ S₀.property _ hcpos.le]
       refine ((hv.2 S₀ h0).const_mul c).congr fun M => ?_
-      obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (by rw [hv.1 M, h0]; rfl)
-      simp only [interpretation, evalScale, ha, Option.getD_some, mul_div_assoc]
+      have := hv.1 M
+      cases h0v : v 0 M <;> simp_all [interpretation, evalScale, mul_div_assoc]
 
 /-- Finite fan-in extremum gates preserve `HasRecession`. -/
 private theorem hasRecession_ext (mode : ExtMode) (rule : ZeroIdRule) {N r : ℕ} (x : Fin N → ℝ)
@@ -582,49 +483,33 @@ private theorem hasRecession_ext (mode : ExtMode) (rule : ZeroIdRule) {N r : ℕ
     (hv : ∀ a, HasRecession mode x (v a) (g a)) :
     HasRecession mode x (fun M => interpretation mode rule (.ext r) fun a => v a M)
       (genInterp rule N (.ext r) g) := by
-  classical
-  have hfilt (M : ℝ) :
-      (Finset.univ.filter fun i : Fin (r + 1) => (v i M).isSome) =
-        Finset.univ.filter fun i : Fin (r + 1) => (g i).isSome := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, (hv i).1 M]
+  have hfilt (M : ℝ) : (Finset.univ.filter fun i : Fin (r + 1) => (v i M).isSome) =
+      Finset.univ.filter fun i : Fin (r + 1) => (g i).isSome :=
+    Finset.filter_congr fun i _ => by simp [(hv i).1 M]
   refine ⟨fun M => ?_, fun S hS => ?_⟩
   · simp only [interpretation, genInterp, evalExt, hfilt M]
     split_ifs <;> rfl
   · simp only [genInterp] at hS
     split_ifs at hS with hne
-    injection hS with hSeq
-    subst hSeq
-    set live : Finset (Fin (r + 1)) := Finset.univ.filter fun i => (g i).isSome
-    let lim : Fin (r + 1) → ℝ := fun i => match g i with
-      | some Si => mode.evalFinset Si.val Si.property fun y => ∑ k : Fin N, y k * x k
+    rcases Option.some.inj hS with rfl
+    set live := Finset.univ.filter fun j : Fin (r + 1) => (g j).isSome
+    let f : Fin (r + 1) → ℝ := fun i => match g i with
+      | some Si => mode.evalFinset Si.val Si.property fun y => ∑ k, y k * x k
       | none => 0
-    have hli : ∀ i ∈ live, Tendsto (fun M => (v i M).getD 0 / M) atTop (nhds (lim i)) := by
-      intro i hi
-      obtain ⟨Si, hwi⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hi).2
-      simpa only [lim, hwi] using (hv i).2 Si hwi
-    have htd : Tendsto (fun M => mode.evalFinset live hne fun i => (v i M).getD 0 / M) atTop
-        (nhds (mode.evalFinset live hne lim)) := by
-      cases mode with
-      | max => exact Tendsto.finset_sup'_nhds_apply hne hli
-      | min => exact Tendsto.finset_inf'_nhds_apply hne hli
-    have htd' : Tendsto
-        (fun M : ℝ => (interpretation mode rule (.ext r) fun a => v a M).getD 0 / M) atTop
-        (nhds (mode.evalFinset live hne lim)) := by
-      refine htd.congr' ?_
-      filter_upwards [eventually_gt_atTop (0 : ℝ)] with M hM
-      simp only [interpretation, evalExt, hfilt M, live, hne, ↓reduceDIte, Option.getD_some]
-      exact mode.evalFinset_div_pos hne _ hM
-    convert htd' using 2
-    convert ExtMode.evalFinset_biUnion_opt mode hne g (fun i hi => (Finset.mem_filter.mp hi).2) _
-      (fun y => ∑ i : Fin N, y i * x i)
-    · cases g _ <;> rfl
-    · dsimp only [lim]
-      cases g _ <;> rfl
-    · obtain ⟨i, hi⟩ := hne
-      obtain ⟨Si, hSi⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hi).2
-      obtain ⟨u, hu⟩ := Si.property
-      exact ⟨u, Finset.mem_biUnion.mpr ⟨i, hi, by simp [hSi, hu]⟩⟩
+    have hsome (i : Fin (r + 1)) (hi : i ∈ live) :=
+      Option.isSome_iff_exists.mp (Finset.mem_filter.mp hi).2
+    rw [ExtMode.evalFinset_biUnion mode hne
+      (fun i hi => match hsome i hi with | ⟨Si, hwi⟩ => by simpa only [hwi] using Si.property) _ _ f
+      (fun i hi => match hsome i hi with | ⟨Si, hwi⟩ => by simp only [f, hwi])]
+    have hli : ∀ i ∈ live, Tendsto (fun M => (v i M).getD 0 / M) atTop (nhds (f i)) :=
+      fun i hi => match hsome i hi with | ⟨Si, hwi⟩ => by simpa only [f, hwi] using (hv i).2 Si hwi
+    refine Tendsto.congr' (f₁ := fun M => mode.evalFinset live hne fun i => (v i M).getD 0 / M)
+      ((eventually_gt_atTop (0 : ℝ)).mono fun M hM => by
+        simp only [interpretation, evalExt, hfilt M, live, hne, ↓reduceDIte, Option.getD_some]
+        exact mode.evalFinset_div_pos hne _ hM) ?_
+    cases mode with
+    | max => exact Tendsto.finset_sup'_nhds_apply hne hli
+    | min => exact Tendsto.finset_inf'_nhds_apply hne hli
 
 private theorem hasRecession_trace (mode : ExtMode) (rule : ZeroIdRule) {N g : ℕ}
     (P : Program signature N g) (w : Wire N g) (x : Fin N → ℝ) :
@@ -637,39 +522,22 @@ private theorem hasRecession_trace (mode : ExtMode) (rule : ZeroIdRule) {N g : �
     | input j => exact hasRecession_input mode x j
     | gate j => exact j.elim0
   | gate p line ih =>
-    cases w with
-    | input j => exact hasRecession_input mode x j
-    | gate j =>
-      refine Fin.lastCases ?_ (fun k => ?_) j
-      · rcases line with ⟨op, wires⟩
-        have htr : (fun M : ℝ =>
-            (p.gate ⟨op, wires⟩).trace (interpretation mode rule)
-              (fun i => some (M * x i)) (.gate (Fin.last _))) =
-            fun M => interpretation mode rule op fun a =>
-              p.trace (interpretation mode rule) (fun i => some (M * x i)) (wires a) :=
-          funext fun _ => by
-            simp only [Program.trace_gateWire, Program.gateFunction_gate_last, Line.eval]
-            rfl
-        have hwg : wireGen rule (p.gate ⟨op, wires⟩) (.gate (Fin.last _)) =
-            genInterp rule N op fun a => wireGen rule p (wires a) := by
-          simp only [wireGen, Program.trace_gateWire, Program.gateFunction_gate_last, Line.eval]
-          rfl
-        rw [htr, hwg]
-        cases op with
-        | const c =>
-          refine ⟨fun _ => rfl, fun S hS => ?_⟩
-          simp only [genInterp, Option.some.injEq] at hS
-          subst hS
-          simp only [interpretation, Option.getD_some, ExtMode.evalFinset_singleton,
-            Pi.zero_apply, zero_mul, Finset.sum_const_zero]
-          simpa only [div_eq_mul_inv, mul_zero] using
-            (tendsto_const_nhds (x := c)).mul tendsto_inv_atTop_zero
-        | extId => exact ⟨fun _ => rfl, fun _ h => by simp [genInterp] at h⟩
-        | add => exact hasRecession_add mode rule x fun a => ih (wires a)
-        | scale c hc => exact hasRecession_scale mode rule x c hc (ih (wires 0))
-        | ext r => exact hasRecession_ext mode rule x fun a => ih (wires a)
-      · simpa only [wireGen, Program.trace, Wire.elim_gate, Program.eval_gate_castSucc] using
-          ih (.gate k)
+    induction w using Wire.lastCases with
+    | castSucc w => simpa only [wireGen, Program.trace_gate_castSucc] using ih w
+    | last =>
+      rcases line with ⟨op, wires⟩
+      simp only [wireGen, Program.trace, Wire.elim_gate, Program.eval_gate_last, Line.eval]
+      cases op with
+      | const c =>
+        refine ⟨fun _ => rfl, fun S hS => ?_⟩
+        rcases Option.some.inj hS with rfl
+        simpa only [interpretation, Option.getD_some, ExtMode.evalFinset_singleton,
+          Pi.zero_apply, zero_mul, Finset.sum_const_zero, div_eq_mul_inv, mul_zero] using
+          (tendsto_const_nhds (x := c)).mul tendsto_inv_atTop_zero
+      | extId => exact ⟨fun _ => rfl, fun _ h => by simp [genInterp] at h⟩
+      | add => exact hasRecession_add mode rule x fun a => ih (wires a)
+      | scale c hc => exact hasRecession_scale mode rule x c hc (ih (wires 0))
+      | ext r => exact hasRecession_ext mode rule x fun a => ih (wires a)
 
 /-- Joint pruning and recession limit theorem ([HertrichStargalla2026]):
 1. A wire evaluates to `some _` iff its syntactic generator set `wireGen` is `some _`.
@@ -723,15 +591,13 @@ theorem mem_vecSupport_iff {N : ℕ} {v : Fin N → ℝ} {i : Fin N} :
   simp [vecSupport]
 
 theorem vecSupport_zero {N : ℕ} : vecSupport (0 : Fin N → ℝ) = ∅ := by
-  ext i; simp [mem_vecSupport_iff]
+  ext i
+  simp [mem_vecSupport_iff]
 
 theorem vecSupport_single_one {N : ℕ} (j : Fin N) :
     vecSupport (Pi.single j (1 : ℝ) : Fin N → ℝ) = {j} := by
   ext i
-  rw [mem_vecSupport_iff, Finset.mem_singleton]
-  by_cases hij : i = j
-  · subst hij; simp
-  · simp [hij]
+  rcases eq_or_ne i j with rfl | hij <;> simp [mem_vecSupport_iff, *]
 
 theorem vecSupport_smul_ne_zero {N : ℕ} {c : ℝ} (hc : c ≠ 0) (v : Fin N → ℝ) :
     vecSupport (fun i => c * v i) = vecSupport v := by
@@ -741,11 +607,8 @@ theorem vecSupport_smul_ne_zero {N : ℕ} {c : ℝ} (hc : c ≠ 0) (v : Fin N �
 theorem vecSupport_add_subset {N : ℕ} (u v : Fin N → ℝ) :
     vecSupport (u + v) ⊆ vecSupport u ∪ vecSupport v := by
   intro i hi
-  rw [mem_vecSupport_iff, Pi.add_apply] at hi
-  rw [Finset.mem_union, mem_vecSupport_iff, mem_vecSupport_iff]
-  by_contra h
-  push Not at h
-  exact hi (by simp [h.1, h.2])
+  simp only [mem_vecSupport_iff, Pi.add_apply, Finset.mem_union] at hi ⊢
+  exact not_and_or.mp fun ⟨h1, h2⟩ => hi (by simp [h1, h2])
 
 /-- Output of the `ℓ₀`-support balanced descent ([HertrichStargalla2026]) for a vector `v₀` of
 support size `k` in a program `P` with output generator set `S_out`. -/
@@ -780,25 +643,14 @@ structure BalancedAssignment (rule : ZeroIdRule) {N g : ℕ} (P : Program signat
   /-- Substitution closure into the output generator set. -/
   closed : ∀ a ∈ gateGen.val, (fun i => lam * a i + rem i) ∈ S_out.val
 
-private theorem addGateSet_gate_castSucc {N g : ℕ} (p : Program signature N g)
-    (line : Line signature N g) {j : Fin g} (hj : j ∈ addGateSet p) :
-    j.castSucc ∈ addGateSet (p.gate line) := by
-  rw [mem_addGateSet_iff] at hj ⊢
-  simpa [Program.lines] using hj
-
-private theorem addGateSet_gate_last {N g : ℕ} (p : Program signature N g)
-    (line : Line signature N g) (hop : line.op = .add) :
-    Fin.last g ∈ addGateSet (p.gate line) := by
-  rw [mem_addGateSet_iff]
-  simpa [Program.lines] using hop
-
 private def BalancedAssignment.liftGate {rule : ZeroIdRule} {N g : ℕ}
     {p : Program signature N g} {line : Line signature N g}
     {S_out : NonemptyVecs N} {v₀ : Fin N → ℝ} {k : ℕ}
     (B : BalancedAssignment rule p S_out v₀ k) :
     BalancedAssignment rule (p.gate line) S_out v₀ k where
   gate := B.gate.castSucc
-  gate_mem := addGateSet_gate_castSucc p line B.gate_mem
+  gate_mem := (mem_addGateSet_iff _ _).mpr <| by
+    simpa [Program.lines] using (mem_addGateSet_iff p B.gate).mp B.gate_mem
   gateGen := B.gateGen
   gateGen_eq := by
     simpa only [wireGen, Program.trace, Wire.elim_gate, Program.eval_gate_castSucc] using
@@ -814,14 +666,6 @@ private def BalancedAssignment.liftGate {rule : ZeroIdRule} {N g : ℕ}
   supp_le := B.supp_le
   closed := B.closed
 
-private theorem descent_input_absurd {N k : ℕ} {j : Fin N} {S : NonemptyVecs N}
-    (hS : inputGen N j = some S) {v : Fin N → ℝ} (hv : v ∈ S.val)
-    (hk : 3 ≤ k) (hgt : k < 3 * (vecSupport v).card) : False := by
-  simp only [inputGen, Option.some.injEq] at hS
-  subst hS
-  rw [Finset.mem_singleton.mp hv, vecSupport_single_one, Finset.card_singleton] at hgt
-  omega
-
 /-- Phase 1 + Phase 2 unified induction on `P`: given any invariant tuple with
 `k < 3 * |supp(v)|` (and `3 ≤ k`), descend to a binary addition gate with
 `k < 3 * |supp(a)| ≤ 2 * k`. -/
@@ -836,91 +680,64 @@ private theorem descent_aux {rule : ZeroIdRule} {N g : ℕ} (P : Program signatu
     (hclosed : ∀ a ∈ S.val, (fun i => lam * a i + rem i) ∈ S_out.val) :
     Nonempty (BalancedAssignment rule P S_out v₀ k) := by
   induction P generalizing S v lam rem with
-  | empty =>
-    cases w with
-    | input j => exact (descent_input_absurd hS hv hk hgt).elim
+  | empty => cases w with
+    | input j =>
+      rcases Option.some.inj hS with rfl
+      rw [Finset.mem_singleton.mp hv, vecSupport_single_one, Finset.card_singleton] at hgt
+      omega
     | gate j => exact j.elim0
   | gate p line ih =>
-    cases w with
-    | input j => exact (descent_input_absurd hS hv hk hgt).elim
-    | gate j =>
-      have hzero : v ≠ 0 := fun h0 => by rw [h0, vecSupport_zero, Finset.card_empty] at hgt; omega
-      refine Fin.lastCases ?_ (fun m hcast => ?_) j hS
-      · intro hlast
-        have hlast' :
-            genInterp rule N line.op (fun a => wireGen rule p (line.wires a)) = some S := by
-          rw [wireGen, Program.trace_gateWire, Program.gateFunction_gate_last] at hlast
-          exact hlast
-        rcases line with ⟨op, wires⟩
-        cases op with
-        | const _ =>
-          simp only [genInterp, Option.some.injEq] at hlast'
-          subst hlast'
-          exact (hzero (Finset.mem_singleton.mp hv)).elim
-        | extId => simp [genInterp] at hlast'
-        | scale c hc =>
-          rcases genInterp_scale_eq_some_iff.mp hlast' with
-            ⟨_, _, rfl⟩ | ⟨hcpos, S₀, h0, rfl⟩
-          · exact (hzero (Finset.mem_singleton.mp hv)).elim
-          · obtain ⟨v₀', hv₀', rfl⟩ := Finset.mem_image.mp hv
-            obtain ⟨B⟩ := ih (wires 0) S₀ h0 v₀' hv₀' (lam * c) (mul_pos hlam hcpos)
-              rem hrem (fun i => by rw [mul_assoc]; exact hdec i)
-              (vecSupport_smul_ne_zero hcpos.ne' v₀' ▸ hgt)
-              (fun a ha => by
-                simpa only [mul_assoc] using hclosed (fun i => c * a i)
-                  (Finset.mem_image_of_mem _ ha))
-            exact ⟨B.liftGate⟩
-        | ext r =>
-          obtain ⟨idx, Sidx, harg, hvidx, hsub⟩ := mem_of_genInterp_ext_eq_some hlast' hv
-          obtain ⟨B⟩ := ih (wires idx) Sidx harg v hvidx lam hlam rem hrem hdec hgt
-            fun a ha => hclosed a (hsub ha)
-          exact ⟨B.liftGate⟩
-        | add =>
-          by_cases hbal : 3 * (vecSupport v).card ≤ 2 * k
-          · exact ⟨⟨Fin.last _, addGateSet_gate_last p ⟨.add, wires⟩ rfl, S, hlast, lam, hlam,
-              v, hv, rem, hrem, hdec, hgt, hbal, hclosed⟩⟩
-          · classical
-            obtain ⟨S₀, S₁, h0, h1, rfl⟩ := genInterp_add_eq_some_iff.mp hlast'
-            obtain ⟨⟨u, u'⟩, hmem, rfl⟩ := Finset.mem_image.mp hv
-            dsimp only at hdec hgt hbal hv
-            rcases Finset.mem_product.mp hmem with ⟨hu, hu'⟩
-            dsimp only at hu hu'
-            have hsub : (vecSupport (u + u')).card ≤ (vecSupport u).card + (vecSupport u').card :=
-              (Finset.card_le_card (vecSupport_add_subset u u')).trans (Finset.card_union_le _ _)
-            have hbranch :
-                ∃ (idx : Fin 2) (T : NonemptyVecs N) (a b : Fin N → ℝ),
-                  wireGen rule p (wires idx) = some T ∧ a ∈ T.val ∧ (∀ i, 0 ≤ b i) ∧
-                  (∀ i, a i + b i = (u + u') i) ∧ k < 3 * (vecSupport a).card ∧
-                  ∀ c ∈ T.val, c + b ∈ (S₀.val ×ˢ S₁.val).image fun q => q.1 + q.2 := by
-              by_cases hcmp : (vecSupport u').card ≤ (vecSupport u).card
-              · exact ⟨0, S₀, u, u', h0, hu,
-                  fun i => wireGen_nonneg rule p (wires 1) S₁ h1 u' hu' i,
-                  fun _ => rfl, by omega,
-                  fun c hc => Finset.mem_image.mpr ⟨(c, u'), Finset.mem_product.mpr ⟨hc, hu'⟩, rfl⟩⟩
-              · exact ⟨1, S₁, u', u, h1, hu',
-                  fun i => wireGen_nonneg rule p (wires 0) S₀ h0 u hu i,
-                  fun i => add_comm _ _, by omega, fun c hc =>
-                  Finset.mem_image.mpr ⟨(u, c), Finset.mem_product.mpr ⟨hu, hc⟩, add_comm u c⟩⟩
-            obtain ⟨idx, T, a, b, hw, ha, hb, hsum, hgt', hpair⟩ := hbranch
-            obtain ⟨B⟩ := ih (wires idx) T hw a ha lam hlam (fun i => rem i + lam * b i)
+    rcases line with ⟨op, wires⟩
+    induction w using Wire.lastCases with
+    | castSucc w =>
+      exact (ih w S (by simpa only [wireGen, Program.trace_gate_castSucc] using hS)
+        v hv lam hlam rem hrem hdec hgt hclosed).map BalancedAssignment.liftGate
+    | last =>
+      have hlast' : genInterp rule N op (fun a => wireGen rule p (wires a)) = some S :=
+        (congrFun (p.gateFunction_gate_last ⟨op, wires⟩ _) (inputGen N)).symm.trans hS
+      cases op with
+      | const _ =>
+        simp [Finset.mem_singleton.mp (Option.some.inj hlast' ▸ hv), vecSupport_zero] at hgt
+      | extId => simp [genInterp] at hlast'
+      | scale c hc =>
+        rcases genInterp_scale_eq_some_iff.mp hlast' with ⟨_, _, rfl⟩ | ⟨hcpos, S₀, h0, rfl⟩
+        · simp [Finset.mem_singleton.mp hv, vecSupport_zero] at hgt
+        · obtain ⟨v₀', hv₀', rfl⟩ := Finset.mem_image.mp hv
+          exact (ih (wires 0) S₀ h0 v₀' hv₀' (lam * c) (mul_pos hlam hcpos) rem hrem
+            (fun i => (mul_assoc lam c (v₀' i)).symm ▸ hdec i)
+            (vecSupport_smul_ne_zero hcpos.ne' v₀' ▸ hgt)
+            fun a ha => by simpa only [mul_assoc] using hclosed _ (mem_image_of_mem _ ha)).map
+              BalancedAssignment.liftGate
+      | ext r =>
+        obtain ⟨idx, Sidx, harg, hvidx, hsub⟩ := mem_of_genInterp_ext_eq_some hlast' hv
+        exact (ih (wires idx) Sidx harg v hvidx lam hlam rem hrem hdec hgt
+          fun a ha => hclosed a (hsub ha)).map BalancedAssignment.liftGate
+      | add =>
+        by_cases hbal : 3 * (vecSupport v).card ≤ 2 * k
+        · exact ⟨⟨Fin.last _, (mem_addGateSet_iff _ _).mpr (by simp [Program.lines]), S, hS,
+            lam, hlam, v, hv, rem, hrem, hdec, hgt, hbal, hclosed⟩⟩
+        · classical
+          obtain ⟨S₀, S₁, h0, h1, rfl⟩ := genInterp_add_eq_some_iff.mp hlast'
+          obtain ⟨⟨u, u'⟩, hmem, rfl⟩ := Finset.mem_image.mp hv
+          obtain ⟨hu, hu'⟩ := Finset.mem_product.mp hmem
+          dsimp only at hdec hgt hbal hu hu'
+          have hsub := (card_le_card (vecSupport_add_subset u u')).trans (card_union_le _ _)
+          have hrew (x y z : ℝ) : lam * x + (z + lam * y) = lam * (x + y) + z := by ring
+          have step {w' T a b} (hw : wireGen rule p w' = some T) (ha : a ∈ T.val)
+              (hb : ∀ i, 0 ≤ b i) (hsum : a + b = u + u') (hgt' : k < 3 * (vecSupport a).card)
+              (hpair : ∀ c ∈ T.val, c + b ∈ (S₀.val ×ˢ S₁.val).image fun q => q.1 + q.2) :
+              Nonempty (BalancedAssignment rule (p.gate ⟨.add, wires⟩) S_out v₀ k) :=
+            (ih w' T hw a ha lam hlam (fun i => rem i + lam * b i)
               (fun i => add_nonneg (hrem i) (mul_nonneg hlam.le (hb i)))
-              (fun i => by
-                have h1 := hdec i
-                have h2 := hsum i
-                simp only [Pi.add_apply] at h1 h2
-                nlinarith)
-              hgt' (fun c hc => by
-                have heq : (fun i => lam * c i + (rem i + lam * b i)) =
-                    (fun i => lam * (c + b) i + rem i) :=
-                  funext fun i => by simp only [Pi.add_apply]; ring
-                rw [heq]
-                exact hclosed (c + b) (hpair c hc))
-            exact ⟨B.liftGate⟩
-      · obtain ⟨B⟩ := ih (.gate m) S
-          (by simpa only [wireGen, Program.trace, Wire.elim_gate,
-            Program.eval_gate_castSucc] using hcast)
-          v hv lam hlam rem hrem hdec hgt hclosed
-        exact ⟨B.liftGate⟩
+              (fun i => (hrew (a i) (b i) (rem i)).trans
+                ((congrArg (fun t => lam * t + rem i) (congrFun hsum i)).trans (hdec i)))
+              hgt' fun c hc => (funext fun i => hrew (c i) (b i) (rem i)).symm ▸
+                hclosed _ (hpair c hc)).map BalancedAssignment.liftGate
+          exact if hcmp : (vecSupport u').card ≤ (vecSupport u).card then
+            step h0 hu (wireGen_nonneg rule p (wires 1) S₁ h1 u' hu') rfl (by omega)
+              fun c hc => Finset.mem_image.mpr ⟨(c, u'), Finset.mk_mem_product hc hu', rfl⟩
+          else step h1 hu' (wireGen_nonneg rule p (wires 0) S₀ h0 u hu) (add_comm _ _) (by omega)
+              fun c hc => Finset.mem_image.mpr ⟨(u, c), Finset.mk_mem_product hu hc, add_comm _ _⟩
 
 /-- **`ℓ₀`-Support Balanced `+`-Gate Assignment ([HertrichStargalla2026]):**
 Given any generator vector `v₀ ∈ S_out` of support cardinality `k ≥ 3`, there exists a binary
