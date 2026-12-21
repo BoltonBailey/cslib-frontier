@@ -1108,6 +1108,26 @@ theorem absLogHeight₁_eq_zero_iff {K : Type*} [Field K] [CharZero K]
   exact ⟨fun h => h.resolve_left (absMulHeight₁_ne_zero x) |>.resolve_right
     (fun hneg => (by linarith [one_le_absMulHeight₁ x] : False)), fun h => Or.inr (Or.inl h)⟩
 
+/-- Multiplying by a root of unity does not change the absolute multiplicative Weil height:
+`absMulHeight₁ (ζ * α) = absMulHeight₁ α` whenever `ζ ^ n = 1` for some `n > 0`. -/
+theorem absMulHeight₁_rootOfUnity_mul {K : Type*} [Field K] [CharZero K]
+    {ζ α : K} {n : ℕ} (hn : 0 < n) (hζ : ζ ^ n = 1) :
+    NumberField.absMulHeight₁ (ζ * α) = NumberField.absMulHeight₁ α := by
+  have hζ_int : IsIntegral ℚ ζ :=
+    ⟨Polynomial.X ^ n - 1, Polynomial.monic_X_pow_sub_C 1 hn.ne', by simp [hζ]⟩
+  have hζ0 : ζ ≠ 0 := fun h0 => by simp [h0, hn.ne'] at hζ
+  have hζi_int : IsIntegral ℚ ζ⁻¹ := (inv_eq_of_mul_eq_one_right (by
+    rw [← pow_succ', Nat.sub_add_cancel hn, hζ]) : ζ⁻¹ = ζ ^ (n - 1)) ▸ hζ_int.pow _
+  have hζ_h : NumberField.absMulHeight₁ ζ = 1 :=
+    (absMulHeight₁_eq_one_iff hζ_int).mpr (Or.inr ⟨n, hn, hζ⟩)
+  by_cases hα : IsIntegral ℚ α
+  · have h2 := absMulHeight₁_mul_le hζi_int (hζ_int.mul hα)
+    rw [← mul_assoc, inv_mul_cancel₀ hζ0, one_mul, absMulHeight₁_inv, hζ_h, one_mul] at h2
+    exact le_antisymm ((absMulHeight₁_mul_le hζ_int hα).trans_eq (by rw [hζ_h, one_mul])) h2
+  · have hnot : ¬ IsIntegral ℚ (ζ * α) := fun hmul => hα (by
+      simpa [← mul_assoc, inv_mul_cancel₀ hζ0] using hζi_int.mul hmul)
+    simp [NumberField.absMulHeight₁, hα, hnot]
+
 /-- Bounded-degree algebraic Northcott finiteness in characteristic zero: only finitely many
 algebraic elements of `K` have `ℚ`-degree at most `D` and `absMulHeight₁ x ≤ B`. -/
 theorem finite_absMulHeight₁_le_of_natDegree_le {K : Type*} [Field K] [CharZero K]

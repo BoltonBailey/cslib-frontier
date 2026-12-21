@@ -286,6 +286,16 @@ Cryptology ePrint Archive, Paper 2026/3025, 2026 (bibliography key `AkhavanMahda
 Bibliographic metadata only; the primary PDF was not locally inspected for internal theorem, lemma, or section locators.
 Cited as a background reference by [EpochPIR.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR.lean), [EpochPIR/Hints.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Hints.lean), [EpochPIR/Core.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Core.lean), and [EpochPIR/Security.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/EpochPIR/Security.lean) without primary-source theorem registration.
 
+<a id="akhtarivaaler2022"></a>
+## akhtarivaaler2022
+
+Shabnam Akhtari and Jeffrey D. Vaaler.
+"Lower Bounds for Regulators of Number Fields in Terms of Their Discriminants."
+Preprint `arXiv:2112.15268v2`, 2022 (bibliography key `AkhtariVaaler2022`), https://arxiv.org/abs/2112.15268v2.
+Checked firsthand on 2026-12-20 UTC against the rendered 20-page arXiv preprint (`arXiv:2112.15268v2`; Sections 1–7, Acknowledgements, and References on pp. 19–20, with no appendix).
+Section 6 quotes Voutier's height lower bound as eqs. `(6.12)` and `(6.14)` (pp. 15–16) with a non-strict inequality.
+Cited in [DobrowolskiVoutier.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutier.lean) and [DobrowolskiVoutierFinite.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutierFinite.lean) for the form of `absLogHeight₁_ge_voutier` and `voutierExpr`.
+
 <a id="akiangaubertvannucci2023"></a>
 ## akiangaubertvannucci2023
 
@@ -3020,6 +3030,14 @@ Full `Realizes` composition, environment-budgeted dynamic-session composition, a
 Clément L. Canonne.
 *Topics and Techniques in Distribution Testing: A Biased but Representative Sample*.
 Foundations and Trends in Communications and Information Theory 19(6), 1032–1198, 2022. https://doi.org/10.1561/0100000114 . Checked on 2026-11-10 against the author-hosted draft dated March 10, 2024 at https://ccanonne.github.io/files/misc/main-survey-fnt.pdf (journal pagination not inspected; locators follow that March 10, 2024 draft): Appendix B (pp. 149–152: Definition B.1, `(B.1)`–`(B.3)`, `(B.5)`–`(B.6)`, Lemmas B.1, B.2, and B.5) for Hellinger/`χ²`/KL definitions, tensorization, and comparison inequalities, and Section 3.1 (pp. 99–103: `(3.3)`, Lemma 3.1, and `(3.10)`) for the `√(2n)` Hellinger i.i.d. bound and Ingster's mixture second-moment identity (`CslibFrontier/Probability/{Hellinger,ChiSquare}.lean`).
+
+<a id="cantorstraus1982"></a>
+## cantorstraus1982
+
+David C. Cantor and Ernst G. Straus.
+"On a Conjecture of D. H. Lehmer."
+*Acta Arithmetica* 42(1), 97–100, 1982 (bibliography key `CantorStraus1982`). https://doi.org/10.4064/aa-42-1-97-100 . Checked firsthand on 2026-12-20 UTC against the IMPAN open-access scan: Section 2 (pp. 98–99) builds the confluent Vandermonde determinant from the conjugates of `α` and of `α ^ p`, bounds it above by Hadamard's inequality, and shows it is nonzero and divisible by the corresponding prime powers.
+Formalized in [CantorStraus.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/CantorStraus.lean) (`cantorStraus_ineq`).
 
 <a id="carmosinoimpagliazzokabanetskolokolova2016"></a>
 ## carmosinoimpagliazzokabanetskolokolova2016
@@ -13496,6 +13514,14 @@ Marc Voorhoeve.
 "A Lower Bound for the Permanents of Certain (0,1)-Matrices."
 *Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
 Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Cslib.ForMathlib.Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
+
+<a id="voutier1996"></a>
+## voutier1996
+
+Paul M. Voutier.
+"An Effective Lower Bound for the Height of Algebraic Numbers."
+*Acta Arithmetica* 74(1), 81–95, 1996 (bibliography key `Voutier1996`). https://doi.org/10.4064/aa-74-1-81-95 . Checked firsthand on 2026-12-20 UTC against the IMPAN open-access scan: the unnumbered `THEOREM` (p. 83) states `(1/4) (log log d / log d) ^ 3 < log M(α)` for nonzero non-torsion `α` of degree `d ≥ 2`, Lemmas 5–8 (pp. 88–90) give the Cantor–Straus determinant bounds, and Section 3 (pp. 90–91) carries out the degree-collapse induction and the parameter choice.
+Formalized in [CantorStraus.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/CantorStraus.lean) (`cantorStraus_ineq`, `degree_collapse_of_adjoin_ne`), [DobrowolskiVoutierFinite.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutierFinite.lean) (`finite_voutier_of_cantorStraus`), and [DobrowolskiVoutier.lean](../CslibFrontier/Foundations/NumberTheory/RegulatorLowerBound/DobrowolskiVoutier.lean) (`absLogHeight₁_ge_voutier`, stated with the non-strict inequality).
 
 <a id="vrana-zuiddam26"></a>
 ## vrana-zuiddam26
