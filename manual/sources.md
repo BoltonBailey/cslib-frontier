@@ -13534,6 +13534,8 @@ Péter Vrana and Jeroen Zuiddam.
 [Section 4.7, Theorem 4.8](https://arxiv.org/pdf/2611.34664v1#page=35) attributes the star-convexity theorem to Strassen.
 [Triangle.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Triangle.lean) recovers the inclusion of the perimeter-two face by slice rank and localization.
 Its semiperimeter inequality uses the progression-free restriction from [OpenAI, §5.1, pp. 24–25](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=25).
+Section 2 (pp. 12–20) was checked directly against arXiv:2611.34664v1 (Definitions 2.1–2.3, Equation (2), Theorem 2.4, Lemmas 2.5–2.6, Definition 2.7, Lemma 2.9, Theorem 2.10, Corollaries 2.11–2.13, and Section 2.5).
+[StrassenSpectrum.lean](../CslibFrontier/Foundations/Algebra/StrassenSpectrum.lean) formalizes the general abstract Section 2 engine (`StrassenSemiring`, `SpectralPoint`, `IsADecomposable`, `IsAGood`, `spectralPointOfAGood`, `HasACoverProperty`, `spectralInterp`, `restrictAHomeomorph`, `contractibleSpace_spectralPoint`, `evalImage_eq_Icc`, `convex_log_evalA`, `asymptoticSubrank`, `asymptoticRank`, and `log_spectralInterp_convexOn`).
 
 <a id="vww18"></a>
 ## vww18
