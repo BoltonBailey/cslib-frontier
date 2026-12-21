@@ -36,6 +36,8 @@ node-index equivalences over `TypedSystem`:
 * `Cslib.Crypto.Protocols.UC.TypedPush.SysCfg`: combined scheduler and system state.
 * `Cslib.Crypto.Protocols.UC.TypedPush.BurstStepMatch`, `BurstSim`: stuttering `1..k`-step
   simulation relation and step-coupling predicate.
+* `Cslib.Crypto.Protocols.UC.TypedPush.piTypedEval`: joint `PMF` of independent `FinEnum`-indexed
+  `ProbComp` computations pulled back along `FinEnum.equiv`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.reindexDest`, `reindexWiring`, `reindexSystem`: transport
   of wires and systems across `e : Node₁ ≃ Node₂`.
 
@@ -230,7 +232,9 @@ private theorem cast_cast_pi_eq {ι α : Type} {β : α → Type} {g : ι → α
   subst hk h₂ h₄ h₁
   rfl
 
-private noncomputable def piTypedEval {Node : Type} [FinEnum Node] {β : Node → Type}
+/-- Joint evaluation distribution of an independent family of `ProbComp` computations indexed by a
+`FinEnum` node type, pulling `OracleComp.pi` back along `FinEnum.equiv`. -/
+@[expose] noncomputable def piTypedEval {Node : Type} [FinEnum Node] {β : Node → Type}
     (f : (i : Node) → ProbComp (β i)) : PMF ((i : Node) → β i) :=
   (ProbComp.eval (OracleComp.pi fun k : Fin (FinEnum.card Node) =>
     f ((FinEnum.equiv (α := Node)).symm k))).map fun vec i =>

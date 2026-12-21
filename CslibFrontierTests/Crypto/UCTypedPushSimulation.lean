@@ -7,14 +7,14 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Compose
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Tests for Stuttering Simulation, Node Reindexing, and Concrete Step Budgets (`UC.TypedPush`)
+# Tests for Stuttering Simulation, Reindexing, Concrete Budgets, and Composition (`UC.TypedPush`)
 
-Concrete witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush.Simulation` and
-`Cslib.Crypto.Protocols.UC.TypedPush.Concrete`:
+Concrete witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush.Simulation`,
+`Cslib.Crypto.Protocols.UC.TypedPush.Concrete`, and `Cslib.Crypto.Protocols.UC.TypedPush.Compose`:
 
 * **Stuttering `k = 2` burst simulation across distinct node types**: `directRelaySys` (1-hop node
   over `Unit`) vs. `bufferedRelaySys` (2-hop relay over `Bool`), proving a `BurstSim` with factor
@@ -30,6 +30,12 @@ Concrete witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush.Simulatio
   `bufferedRelaySwapped`), parameterized `k`-burst (`k ≥ 3`) sub-`k` advantage-`1` sharpness,
   exact `m / (d + 1)` non-halting tail sharpness at `1 / 2 < 1` (`1 / 4` and `3 / 4` refutations),
   and `ucTypedPushGame` pull-to-push transfers (`echoProto` / `altEchoProto` / `constProto`).
+* **Modular composition, 3-system `BurstSim` transitivity counterexample, and `ε > 0` context
+  absorption (`TypedPush.Compose`)**: exercises `TypedPush/Compose.lean` — a concrete 3-system
+  counterexample proving general `BurstSim` is not structurally transitive alongside valid
+  `StepBurstSim.trans` and unconditional `eval_run_burst_le_trans`, nested `Equiv.sumAssoc` context
+  associativity, boundary cases (`Out = Empty`, `Sub = Empty`, `fuel = 0`), and a sharp `ε = 1 / 2`
+  `AmbientContext.absorbEnv` modular contextual-transfer witness (with `1 / 4` refutation).
 -/
 
 set_option linter.privateModule false
@@ -1004,3 +1010,733 @@ example :
 end ConcreteTypedPushTests
 
 end CslibFrontierTests.Crypto.UCTypedPushSimulation
+
+namespace CslibFrontierTests.Crypto.UCTypedPushCompose
+
+open Cslib
+open Cslib.Probability
+open Cslib.Crypto
+open Cslib.Crypto.Protocols.UC.TypedPush
+open scoped ENNReal NNReal
+
+private theorem fairCoin_apply (b : Bool) :
+    ((ProbComp.unifFin 1).eval.map fun r => decide (r.val = 0)) b = (2 : ℝ≥0∞)⁻¹ := by
+  rw [ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype, Fin.sum_univ_two]
+  cases b <;> simp [PMF.uniformOfFintype_apply]
+
+private theorem fairCoin_some_apply (b : Bool) :
+    ((ProbComp.unifFin 1).eval.map fun r => some (decide (r.val = 0))) (some b) = (2 : ℝ≥0∞)⁻¹ := by
+  rw [ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype, Fin.sum_univ_two]
+  cases b <;> simp [PMF.uniformOfFintype_apply]
+
+/-! ### Part 1: 3-system counterexample to structural `BurstSim` transitivity & `StepBurstSim` -/
+
+private abbrev ceSig : PortSig :=
+  ⟨Unit, fun _ => Unit, Unit, fun _ => Unit⟩
+
+private abbrev ceWiring : Wiring ceSig (fun i : Empty => i.elim) where
+  fromEnv _ := .toEnv ()
+  fromNode i := i.elim
+
+private abbrev ceSys₁ : TypedSystem ceSig (fun i : Empty => i.elim) where
+  env :=
+    { State := Option Bool
+      init := pure none
+      handle := fun _ s =>
+        match s with
+        | none => do
+          let r ← ProbComp.unifFin 1
+          return (.emit () (), some (decide (r.val = 0)))
+        | some b => pure (.decide b, some b) }
+  comp i := i.elim
+  wiring := ceWiring
+
+private abbrev ceSys₂ : TypedSystem ceSig (fun i : Empty => i.elim) where
+  env :=
+    { State := Bool ⊕ Bool
+      init := pure (.inl false)
+      handle := fun _ s =>
+        match s with
+        | .inl false => pure (.emit () (), .inl true)
+        | .inl true => do
+          let r ← ProbComp.unifFin 1
+          return (.decide (decide (r.val = 0)), .inl true)
+        | .inr b => pure (.decide b, .inr b) }
+  comp i := i.elim
+  wiring := ceWiring
+
+private abbrev ceSys₃ : TypedSystem ceSig (fun i : Empty => i.elim) where
+  env :=
+    { State := Bool
+      init := pure false
+      handle := fun _ s =>
+        match s with
+        | false => pure (.emit () (), true)
+        | true => do
+          let r ← ProbComp.unifFin 1
+          return (.decide (decide (r.val = 0)), true) }
+  comp i := i.elim
+  wiring := ceWiring
+
+private theorem ceSys₃_runFrom_true (m : ℕ) (ts : SchedulerState ceSig (fun i : Empty => i.elim))
+    (st : SystemState ceSys₃) (ho : ts.output = none) (hs : st.env = true) :
+    ((runFrom ceSys₃ (m + 1) ts st).eval.map (·.1.output)) =
+      (ProbComp.unifFin 1).eval.map fun r => some (decide (r.val = 0)) := by
+  cases ht : ts.token with
+  | node i _ => exact i.elim
+  | env d =>
+    rw [runFrom_succ_env ceSys₃ m ho ht st]
+    have hhd : ceSys₃.env.handle d st.env =
+        (ProbComp.unifFin 1 >>= fun r => pure (.decide (decide (r.val = 0)), true)) := by
+      simp [ceSys₃, hs]
+    rw [hhd, bind_assoc, ProbComp.eval_bind, PMF.map_bind, ← PMF.bind_pure_comp]
+    refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+    rw [pure_bind, runFrom_of_output_isSome ceSys₃ m rfl]
+    simp only [ProbComp.eval_pure, PMF.pure_map, SchedulerState.stepEnv_decide, Function.comp_apply]
+
+private theorem ceSys₃_runFrom_le_half (m : ℕ) (ts : SchedulerState ceSig (fun i : Empty => i.elim))
+    (st : SystemState ceSys₃) (ho : ts.output = none) (b : Bool) :
+    ((runFrom ceSys₃ m ts st).eval.map (·.1.output)) (some b) ≤ (2 : ℝ≥0∞)⁻¹ := by
+  cases m with
+  | zero =>
+    simp [runFrom_zero, PMF.pure_map, ho]
+  | succ m' =>
+    cases hs : st.env with
+    | true =>
+      rw [ceSys₃_runFrom_true m' ts st ho hs, fairCoin_some_apply]
+    | false =>
+      cases ht : ts.token with
+      | node i _ => exact i.elim
+      | env d =>
+        have hhd : ceSys₃.env.handle d st.env = pure (.emit () (), true) := by simp [ceSys₃, hs]
+        rw [runFrom_succ_env_of_pure ceSys₃ m' ho ht hhd]
+        cases m' with
+        | zero => simp [runFrom_zero, PMF.pure_map, SchedulerState.stepEnv_emit, ho]
+        | succ m'' =>
+          rw [ceSys₃_runFrom_true m'' _ _ (by simp [SchedulerState.stepEnv_emit, ho]) rfl,
+            fairCoin_some_apply]
+
+private theorem ceSys₂_runFrom_inl_false (m : ℕ)
+    (ts : SchedulerState ceSig (fun i : Empty => i.elim))
+    (st : SystemState ceSys₂) (ho : ts.output = none) (hs : st.env = .inl false) :
+    ((runFrom ceSys₂ (m + 1) ts st).eval.map (·.1.output)) =
+      if m = 0 then PMF.pure none
+      else (ProbComp.unifFin 1).eval.map fun r => some (decide (r.val = 0)) := by
+  cases ht : ts.token with
+  | node i _ => exact i.elim
+  | env d =>
+    have hhd : ceSys₂.env.handle d st.env = pure (.emit () (), .inl true) := by simp [ceSys₂, hs]
+    rw [runFrom_succ_env_of_pure ceSys₂ m ho ht hhd]
+    cases m with
+    | zero => simp [runFrom_zero, PMF.pure_map, SchedulerState.stepEnv_emit, ho]
+    | succ m' =>
+      simp only [Nat.succ_ne_zero, ↓reduceIte]
+      rw [runFrom_succ_env ceSys₂ m' (by simp [SchedulerState.stepEnv_emit, ho]) rfl]
+      have hhd₂ : ceSys₂.env.handle (.deliver ⟨(), ()⟩) (.inl true) =
+          (ProbComp.unifFin 1 >>= fun r => pure (.decide (decide (r.val = 0)), .inl true)) := rfl
+      rw [hhd₂, bind_assoc, ProbComp.eval_bind, PMF.map_bind, ← PMF.bind_pure_comp]
+      refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+      rw [pure_bind, runFrom_of_output_isSome ceSys₂ m' rfl]
+      simp only [ProbComp.eval_pure, PMF.pure_map, SchedulerState.stepEnv_decide,
+        Function.comp_apply]
+
+private def ceRel₁₂ (x₁ : SysCfg ceSys₁) (x₂ : SysCfg ceSys₂) : Prop :=
+  x₁.1.output = x₂.1.output ∧
+    (x₁.1.output = none →
+      (x₁.2.env = none ∧ x₂.2.env = .inl false) ∨
+      ∃ b, x₁.2.env = some b ∧ x₂.2.env = .inr b)
+
+private theorem ceBurstSim₁₂_none_step {x₁ : SysCfg ceSys₁} {x₂ : SysCfg ceSys₂}
+    (ho₁ : x₁.1.output = none) (ho₂ : x₂.1.output = none)
+    (hs₁ : x₁.2.env = none) (hs₂ : x₂.2.env = .inl false) :
+    BurstStepMatch 1 ceRel₁₂ x₁ x₂ := by
+  cases ht₁ : x₁.1.token with
+  | node i _ => exact i.elim
+  | env d₁ =>
+    let mk₁ : Fin 2 → SysCfg ceSys₁ := fun r =>
+      (x₁.1.stepEnv ceWiring (.emit () ()), { x₁.2 with env := some (decide (r.val = 0)) })
+    let mk₂ : Fin 2 → SysCfg ceSys₂ := fun r =>
+      (x₂.1.stepEnv ceWiring (.emit () ()), { x₂.2 with env := .inr (decide (r.val = 0)) })
+    let μ := (ProbComp.unifFin 1).eval.map fun r => (mk₁ r, mk₂ r)
+    have hEq : ∀ m ≥ 1, ((μ.map Prod.snd).bind fun y =>
+          (runFrom ceSys₂ (m - 1) y.1 y.2).eval.map (·.1.output)) =
+        ((runFrom ceSys₂ m x₂.1 x₂.2).eval.map (·.1.output)) := fun m hm => by
+      obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+      rw [ceSys₂_runFrom_inl_false m' x₂.1 x₂.2 ho₂ hs₂, PMF.map_comp, PMF.bind_map]
+      cases m' with
+      | zero =>
+        simp only [Nat.add_sub_cancel, ↓reduceIte, Function.comp_def, runFrom_zero,
+          ProbComp.eval_pure, PMF.pure_map, mk₂, SchedulerState.stepEnv_emit, ho₂]
+        exact PMF.bind_const _ _
+      | succ m'' =>
+        simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, Function.comp_def,
+          ← PMF.bind_pure_comp]
+        refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+        have hhd : ceSys₂.env.handle (.deliver ⟨(), ()⟩) (.inr (decide (r.val = 0))) =
+            pure (.decide (decide (r.val = 0)), .inr (decide (r.val = 0))) := rfl
+        rw [runFrom_succ_env_of_pure ceSys₂ m'' (by simp [mk₂, SchedulerState.stepEnv_emit, ho₂])
+            rfl hhd,
+          runFrom_of_output_isSome ceSys₂ m'' rfl]
+        simp only [ProbComp.eval_pure, PMF.pure_bind, SchedulerState.stepEnv_decide]
+    refine ⟨μ, fun y hy => ?_, ?_, fun m hm c => (congrArg (· (some c)) (hEq m hm)).le,
+      fun m hm c => (congrArg (· (some c)) (hEq m hm).symm).le⟩
+    · simp only [μ, PMF.mem_support_map_iff] at hy
+      rcases hy with ⟨r, _, rfl⟩
+      exact ⟨ho₁.trans ho₂.symm, fun _ => Or.inr ⟨decide (r.val = 0), rfl, rfl⟩⟩
+    · rw [step_env ceSys₁ ho₁ ht₁ x₁.2]
+      have hhd : ceSys₁.env.handle d₁ x₁.2.env =
+          (ProbComp.unifFin 1 >>= fun r => pure (.emit () (), some (decide (r.val = 0)))) := by
+        simp [ceSys₁, hs₁]
+      rw [hhd, bind_assoc, ProbComp.eval_bind, PMF.map_comp, ← PMF.bind_pure_comp]
+      refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+      simp only [mk₁, pure_bind, ProbComp.eval_pure, Function.comp_apply]
+
+private def ceBurstSim₁₂ : BurstSim ceSys₁ ceSys₂ 1 where
+  Rel := ceRel₁₂
+  output_eq h := h.1
+  step_match {x₁ x₂} h ho₁ := by
+    have ho₂ : x₂.1.output = none := h.1.symm.trans ho₁
+    rcases h.2 ho₁ with ⟨hs₁, hs₂⟩ | ⟨b, hs₁, hs₂⟩
+    · exact ceBurstSim₁₂_none_step ho₁ ho₂ hs₁ hs₂
+    · cases ht₁ : x₁.1.token with
+      | node i _ => exact i.elim
+      | env d₁ =>
+        cases ht₂ : x₂.1.token with
+        | node i _ => exact i.elim
+        | env d₂ =>
+          let y₁ : SysCfg ceSys₁ := (x₁.1.stepEnv ceWiring (.decide b), { x₁.2 with env := some b })
+          let y₂ : SysCfg ceSys₂ := (x₂.1.stepEnv ceWiring (.decide b), { x₂.2 with env := .inr b })
+          refine BurstSim.step_of_eq le_rfl ceRel₁₂ (PMF.pure (y₁, y₂)) (fun y hy => ?_) ?_ ?_
+          · rw [PMF.mem_support_pure_iff] at hy
+            subst hy
+            exact ⟨rfl, fun h => nomatch h⟩
+          · rw [PMF.pure_map, step_env ceSys₁ ho₁ ht₁ x₁.2]
+            simp [ceSys₁, hs₁, y₁]
+          · rw [PMF.pure_map, step_env ceSys₂ ho₂ ht₂ x₂.2]
+            simp [ceSys₂, hs₂, y₂]
+
+private def ceRel₂₃ (x₂ : SysCfg ceSys₂) (x₃ : SysCfg ceSys₃) : Prop :=
+  x₂.1.output = x₃.1.output ∧
+    (x₂.1.output = none → ∃ s : Bool, x₂.2.env = .inl s ∧ x₃.2.env = s)
+
+private def ceStepBurstSim₂₃ : StepBurstSim ceSys₂ ceSys₃ 1 where
+  Rel := ceRel₂₃
+  output_eq h := h.1
+  step_match {x₂ x₃} h ho₂ := by
+    have ho₃ : x₃.1.output = none := h.1.symm.trans ho₂
+    rcases h.2 ho₂ with ⟨s, hs₂, hs₃⟩
+    cases ht₂ : x₂.1.token with
+    | node i _ => exact i.elim
+    | env d₂ =>
+      cases ht₃ : x₃.1.token with
+      | node i _ => exact i.elim
+      | env d₃ =>
+        cases s with
+        | false =>
+          let y₂ : SysCfg ceSys₂ :=
+            (x₂.1.stepEnv ceWiring (.emit () ()), { x₂.2 with env := .inl true })
+          let y₃ : SysCfg ceSys₃ := (x₃.1.stepEnv ceWiring (.emit () ()), { x₃.2 with env := true })
+          refine ⟨PMF.pure (y₂, y₃), fun y hy => ?_, ?_, ?_⟩
+          · rw [PMF.mem_support_pure_iff] at hy
+            subst hy
+            exact ⟨ho₂.trans ho₃.symm, fun _ => ⟨true, rfl, rfl⟩⟩
+          · rw [PMF.pure_map, step_env ceSys₂ ho₂ ht₂ x₂.2]
+            simp [ceSys₂, hs₂, y₂]
+          · have hs3 : (step ceSys₃ x₃.1 x₃.2).eval = PMF.pure y₃ := by
+              rw [step_env ceSys₃ ho₃ ht₃ x₃.2]
+              simp [ceSys₃, hs₃, y₃]
+            rw [PMF.pure_map, ← hs3]
+            exact RunsWithin.one le_rfl x₃
+        | true =>
+          let mk₂ : Fin 2 → SysCfg ceSys₂ := fun r =>
+            (x₂.1.stepEnv ceWiring (.decide (decide (r.val = 0))), { x₂.2 with env := .inl true })
+          let mk₃ : Fin 2 → SysCfg ceSys₃ := fun r =>
+            (x₃.1.stepEnv ceWiring (.decide (decide (r.val = 0))), { x₃.2 with env := true })
+          let μ := (ProbComp.unifFin 1).eval.map fun r => (mk₂ r, mk₃ r)
+          refine ⟨μ, fun y hy => ?_, ?_, ?_⟩
+          · simp only [μ, PMF.mem_support_map_iff] at hy
+            rcases hy with ⟨r, _, rfl⟩
+            exact ⟨rfl, fun h => nomatch h⟩
+          · rw [step_env ceSys₂ ho₂ ht₂ x₂.2]
+            have hhd : ceSys₂.env.handle d₂ x₂.2.env =
+                (ProbComp.unifFin 1 >>= fun r =>
+                  pure (.decide (decide (r.val = 0)), .inl true)) := by
+              simp [ceSys₂, hs₂]
+            rw [hhd, bind_assoc, ProbComp.eval_bind, PMF.map_comp, ← PMF.bind_pure_comp]
+            refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+            simp only [mk₂, pure_bind, ProbComp.eval_pure, Function.comp_apply]
+          · have hs3 : μ.map Prod.snd = (step ceSys₃ x₃.1 x₃.2).eval := by
+              rw [step_env ceSys₃ ho₃ ht₃ x₃.2]
+              have hhd : ceSys₃.env.handle d₃ x₃.2.env =
+                  (ProbComp.unifFin 1 >>= fun r => pure (.decide (decide (r.val = 0)), true)) := by
+                simp [ceSys₃, hs₃]
+              rw [hhd, bind_assoc, ProbComp.eval_bind, PMF.map_comp, ← PMF.bind_pure_comp]
+              refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+              simp only [mk₃, pure_bind, ProbComp.eval_pure, Function.comp_apply]
+            exact hs3 ▸ RunsWithin.one le_rfl x₃
+
+private theorem ceSys₁_ceSys₃_no_burstSim (aux : List Bool) :
+    ¬ ∃ (k : ℕ) (bs : BurstSim ceSys₁ ceSys₃ k),
+      bs.Rel (SchedulerState.initial aux, ⟨none, fun i => i.elim⟩)
+        (SchedulerState.initial aux, ⟨false, fun i => i.elim⟩) := by
+  rintro ⟨k, bs, h0⟩
+  obtain ⟨μ, hRel, hFst, _, _⟩ := bs.step_match h0 rfl
+  let y₁ : SysCfg ceSys₁ :=
+    ((SchedulerState.initial aux).stepEnv ceWiring (.emit () ()), ⟨some true, fun i => i.elim⟩)
+  have hy₁ : y₁ ∈ (step ceSys₁ (SchedulerState.initial aux)
+      ⟨none, fun i => i.elim⟩).eval.support := by
+    rw [step_env ceSys₁ rfl rfl]
+    dsimp only [ceSys₁]
+    rw [bind_assoc, ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨0, ?_, by simp [y₁]⟩
+    rw [PMF.mem_support_iff, ProbComp.eval_unifFin, PMF.uniformOfFintype_apply]
+    simp
+  rw [← hFst, PMF.mem_support_map_iff] at hy₁
+  rcases hy₁ with ⟨⟨_, y₂⟩, hmem, hEq⟩
+  dsimp only at hEq
+  subst hEq
+  have hrel' : bs.Rel y₁ y₂ := hRel (y₁, y₂) hmem
+  have ho₂ : y₂.1.output = none := (bs.output_eq hrel').symm
+  have hle : ((runFrom ceSys₁ 1 y₁.1 y₁.2).eval.map (·.1.output)) (some true) ≤
+      ((runFrom ceSys₃ (1 * k) y₂.1 y₂.2).eval.map (·.1.output)) (some true) :=
+    eval_runFrom_burst_le bs 1 hrel' true
+  have hL : ((runFrom ceSys₁ 1 y₁.1 y₁.2).eval.map (·.1.output)) (some true) = 1 := by
+    rw [runFrom_succ_env_of_pure ceSys₁ 0 rfl rfl (by rfl), runFrom_zero, ProbComp.eval_pure,
+      PMF.pure_map]
+    simp [SchedulerState.stepEnv_decide]
+  have hcontra : (1 : ℝ≥0∞) ≤ (2 : ℝ≥0∞)⁻¹ :=
+    (hL.symm.trans_le hle).trans (ceSys₃_runFrom_le_half (1 * k) y₂.1 y₂.2 ho₂ true)
+  exact not_le_of_gt (ENNReal.inv_lt_one.mpr ENNReal.one_lt_two) hcontra
+
+private theorem ceInit₁₂ (aux : List Bool) :
+    ∃ μ₀ : PMF (SystemState ceSys₁ × SystemState ceSys₂),
+      (∀ st ∈ μ₀.support, ceBurstSim₁₂.Rel (SchedulerState.initial aux, st.1)
+        (SchedulerState.initial aux, st.2)) ∧
+      μ₀.map Prod.fst = (initSystem ceSys₁).eval ∧ μ₀.map Prod.snd = (initSystem ceSys₂).eval := by
+  refine ⟨PMF.pure (⟨none, fun i => i.elim⟩, ⟨.inl false, fun i => i.elim⟩),
+    fun st hst => ?_, ?_, ?_⟩
+  · rw [PMF.mem_support_pure_iff] at hst
+    subst hst
+    exact ⟨rfl, fun _ => Or.inl ⟨rfl, rfl⟩⟩
+  · rw [PMF.pure_map, eval_initSystem_of_pure ceSys₁ ⟨none, fun i => i.elim⟩ rfl fun i => i.elim]
+  · rw [PMF.pure_map, eval_initSystem_of_pure ceSys₂
+      ⟨.inl false, fun i => i.elim⟩ rfl fun i => i.elim]
+
+private theorem ceInit₂₃ (aux : List Bool) :
+    ∃ μ₀ : PMF (SystemState ceSys₂ × SystemState ceSys₃),
+      (∀ st ∈ μ₀.support, ceStepBurstSim₂₃.toBurstSim.Rel (SchedulerState.initial aux, st.1)
+        (SchedulerState.initial aux, st.2)) ∧
+      μ₀.map Prod.fst = (initSystem ceSys₂).eval ∧ μ₀.map Prod.snd = (initSystem ceSys₃).eval := by
+  refine ⟨PMF.pure (⟨.inl false, fun i => i.elim⟩, ⟨false, fun i => i.elim⟩),
+    fun st hst => ?_, ?_, ?_⟩
+  · rw [PMF.mem_support_pure_iff] at hst
+    subst hst
+    exact ⟨rfl, fun _ => ⟨false, rfl, rfl⟩⟩
+  · rw [PMF.pure_map, eval_initSystem_of_pure ceSys₂
+      ⟨.inl false, fun i => i.elim⟩ rfl fun i => i.elim]
+  · rw [PMF.pure_map, eval_initSystem_of_pure ceSys₃ ⟨false, fun i => i.elim⟩ rfl fun i => i.elim]
+
+private theorem ceSys₁_run_none_zero (aux : List Bool) {n : ℕ} (hn : 2 ≤ n) :
+    (run ceSys₁ aux n).eval none = 0 := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 2 := ⟨n - 2, by omega⟩
+  have hinit := eval_initSystem_of_pure ceSys₁ ⟨none, fun i => i.elim⟩ rfl fun i => i.elim
+  rw [eval_run, hinit, PMF.pure_bind, runFrom_succ_env ceSys₁ (n' + 1) rfl rfl]
+  dsimp only [ceSys₁]
+  rw [bind_assoc, ProbComp.eval_bind, PMF.map_bind, PMF.bind_apply, tsum_eq_zero_iff]
+  intro r
+  rw [pure_bind, runFrom_succ_env_of_pure ceSys₁ n' rfl rfl rfl,
+    runFrom_of_output_isSome ceSys₁ n' rfl, ProbComp.eval_pure, PMF.pure_map]
+  simp [SchedulerState.stepEnv_decide]
+
+example :
+    (¬ ∃ (k : ℕ) (bs : BurstSim ceSys₁ ceSys₃ k),
+      bs.Rel (SchedulerState.initial [], ⟨none, fun i => i.elim⟩)
+        (SchedulerState.initial [], ⟨false, fun i => i.elim⟩)) ∧
+    ((run ceSys₁ [] 2).eval (some true) ≤ (run ceSys₃ [] (2 * (1 * 1))).eval (some true)) ∧
+    Game.IndistinguishableWithin (typedPushGame ceSys₁)
+      (fun aux n => typedPushGame ceSys₃ aux ((1 * 1) * n))
+      (fun n (_ : Unit) _ => 2 ≤ n) (fun _ _ => 0) ∧
+    (StepBurstSim.trans (StepBurstSim.refl ceSys₂) ceStepBurstSim₂₃).Rel
+      (SchedulerState.initial [], ⟨.inl false, fun i => i.elim⟩)
+      (SchedulerState.initial [], ⟨false, fun i => i.elim⟩) ∧
+    (StepBurstSim.transBurstSim (StepBurstSim.mono (le_refl 1) ceStepBurstSim₂₃)
+      (BurstSim.mono (le_refl 1) (BurstSim.refl ceSys₃))).Rel
+      (SchedulerState.initial [], ⟨.inl false, fun i => i.elim⟩)
+      (SchedulerState.initial [], ⟨false, fun i => i.elim⟩) := by
+  have hch := eval_run_burst_le_trans ceBurstSim₁₂ ceStepBurstSim₂₃.toBurstSim []
+    (ceInit₁₂ []) (ceInit₂₃ [])
+  have hInd := typedPush_burstSim_trans_indistinguishableWithin
+    (Within := fun n (_ : Unit) _ => 2 ≤ n) (tail := fun _ _ => 0)
+    ceBurstSim₁₂ ceStepBurstSim₂₃.toBurstSim
+    (fun _ _ aux _ => ceInit₁₂ aux) (fun _ _ aux _ => ceInit₂₃ aux)
+    (fun _ _ aux hn => by
+      rw [Game.succProbability, eval_typedPushTimeoutGame_true, ceSys₁_run_none_zero aux hn]
+      simp)
+  refine ⟨ceSys₁_ceSys₃_no_burstSim [], hch.1 2 true, hInd,
+    ⟨_, rfl, rfl, fun _ => ⟨false, rfl, rfl⟩⟩,
+    ⟨_, ⟨rfl, fun _ => ⟨false, rfl, rfl⟩⟩, rfl⟩⟩
+
+/-! ### Part 2: Concrete modular plugging, nested composition, and boundary executions -/
+
+private abbrev bitSig : PortSig :=
+  ⟨Unit, fun _ => Bool, Unit, fun _ => Bool⟩
+
+private def outerCtx₁ : AmbientContext bitSig (fun _ : Unit => bitSig) bitSig where
+  env := EnvComponent.stateless fun
+    | .start _ => .emit () true
+    | .deliver ⟨(), b⟩ => .decide b
+    | .resume => .decide false
+  outComp _ := PushComponent.stateless fun ⟨(), b⟩ => .emit () b
+  fromEnv _ := .toOuter () ()
+  fromOuter _ _ := .toSub ()
+  fromSub _ := .toEnv ()
+
+private def midCtx : SubContext bitSig (fun _ : Unit => bitSig) bitSig where
+  comp _ := PushComponent.stateless fun ⟨(), b⟩ => .emit () (!b)
+  entry _ := .toOuter () ()
+  fromNode _ _ := .toSub ()
+  fromSub _ := .toEnv ()
+
+private def echoSub : SubSystem bitSig (fun _ : Unit => bitSig) where
+  comp _ := PushComponent.stateless fun ⟨(), b⟩ => .emit () b
+  entry _ := .toNode () ()
+  wiring := { fromSub := fun _ _ => .toEnv () }
+
+private def emptyOutCtx : AmbientContext bitSig (fun i : Empty => i.elim) bitSig where
+  env := outerCtx₁.env
+  outComp i := i.elim
+  fromEnv _ := .toSub ()
+  fromOuter i := i.elim
+  fromSub _ := .toEnv ()
+
+private def passThroughSub : SubSystem bitSig (fun i : Empty => i.elim) where
+  comp i := i.elim
+  entry _ := .toEnv ()
+  wiring := { fromSub := fun i => i.elim }
+
+example (aux : List Bool) :
+    (run (plugSystem (outerCtx₁.compose midCtx) echoSub) aux 5).eval = PMF.pure (some false) ∧
+    (run (plugSystem outerCtx₁ (midCtx.plugSub echoSub)) aux 5).eval = PMF.pure (some false) ∧
+    (run (plugSystem emptyOutCtx echoSub) aux 3).eval = PMF.pure (some true) ∧
+    (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval = PMF.pure (some true) ∧
+    (echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩) := by
+  have hNested :
+      (run (plugSystem (outerCtx₁.compose midCtx) echoSub) aux 5).eval = PMF.pure (some false) := by
+    let st₀ : SystemState (plugSystem (outerCtx₁.compose midCtx) echoSub) :=
+      ⟨(), fun | .inl (.inl _) => () | .inl (.inr _) => () | .inr _ => ()⟩
+    rw [eval_run, eval_initSystem_of_pure _ st₀ rfl
+        (fun | .inl (.inl _) => rfl | .inl (.inr _) => rfl | .inr _ => rfl),
+      PMF.pure_bind,
+      runFrom_succ_env_of_pure _ 4 rfl rfl (by rfl),
+      runFrom_succ_node_of_pure _ 3 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_node_of_pure _ 2 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  have hEmptyOut : (run (plugSystem emptyOutCtx echoSub) aux 3).eval = PMF.pure (some true) := by
+    let st₀ : SystemState (plugSystem emptyOutCtx echoSub) :=
+      ⟨(), fun | .inl i => i.elim | .inr _ => ()⟩
+    rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl i => i.elim | .inr _ => rfl),
+      PMF.pure_bind,
+      runFrom_succ_env_of_pure _ 2 rfl rfl (by rfl),
+      runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  have hPass : (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval = PMF.pure (some true) := by
+    let st₀ : SystemState (plugSystem outerCtx₁ passThroughSub) :=
+      ⟨(), fun | .inl _ => () | .inr i => i.elim⟩
+    rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl _ => rfl | .inr i => i.elim),
+      PMF.pure_bind,
+      runFrom_succ_env_of_pure _ 2 rfl rfl (by rfl),
+      runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+      runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  have hSubInit : echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩ := by
+    simp only [SubSystem.initState, echoSub, PushComponent.stateless, PushComponent.ofPure,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
+  exact ⟨hNested, (eval_run_plugSystem_compose outerCtx₁ midCtx echoSub aux 5).symm.trans hNested,
+    hEmptyOut, hPass, hSubInit⟩
+
+example (aux : List Bool) :
+    (RunsAtMost (plugSystem outerCtx₁ echoSub) 2
+      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      (PMF.pure (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩))) ∧
+    (RunsAtMost (plugSystem outerCtx₁ echoSub) 3
+      ({ SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ },
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 2
+        { SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ }
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
+    (RunsWithin (plugSystem outerCtx₁ echoSub) 1
+      ({ SchedulerState.initial aux with
+          output := some true, token := .node (.inr ()) ⟨(), true⟩ },
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      ((runSubBurst (plugSystem outerCtx₁ echoSub) Function.Embedding.inr 1
+        { SchedulerState.initial aux with
+          output := some true, token := .node (.inr ()) ⟨(), true⟩ }
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map fun r => (r.sched, r.state))) ∧
+    BurstStepMatch 1 (S₁ := plugSystem outerCtx₁ echoSub) Eq
+      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+      (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩) := by
+  let cfg : SysCfg (plugSystem outerCtx₁ echoSub) :=
+    (SchedulerState.initial aux, ⟨(), fun | .inl _ => () | .inr _ => ()⟩)
+  have hRuns : RunsAtMost (plugSystem outerCtx₁ echoSub) 2 cfg (PMF.pure cfg) := by
+    have hc := (RunsAtMost.mono (Nat.zero_le 1) (RunsAtMost.pure 0 cfg)).comp
+      (cont := PMF.pure) fun y _ => RunsAtMost.pure 1 y
+    simpa only [PMF.pure_bind] using hc
+  have hSubBurst := runsWithin_runSubBurst (S := plugSystem outerCtx₁ echoSub)
+    Function.Embedding.inr (k := 2) (by decide)
+    (ts := { SchedulerState.initial aux with token := .node (.inr ()) ⟨(), true⟩ }) (st := cfg.2)
+    (i := ()) (inp := ⟨(), true⟩) rfl
+  have hSubBurstDec := runsWithin_runSubBurst (S := plugSystem outerCtx₁ echoSub)
+    Function.Embedding.inr (k := 1) (le_refl 1)
+    (ts := { SchedulerState.initial aux with
+      output := some true, token := .node (.inr ()) ⟨(), true⟩ }) (st := cfg.2)
+    (i := ()) (inp := ⟨(), true⟩) rfl
+  have hSubAtMost := (RunsWithin.mono (k₂ := 3) (by decide) hSubBurst).toRunsAtMost
+  have hsnd : (((step _ cfg.1 cfg.2).eval.map fun y => (y, y)).map Prod.snd) =
+      (step _ cfg.1 cfg.2).eval := (PMF.map_comp ..).trans (PMF.map_id _)
+  have hStepMatch : BurstStepMatch 1 Eq cfg cfg :=
+    BurstSim.step_of_runsWithin Eq ((step _ cfg.1 cfg.2).eval.map fun y => (y, y))
+      (fun y hy => by
+        simp only [PMF.mem_support_map_iff] at hy
+        rcases hy with ⟨_, _, rfl⟩
+        rfl)
+      ((PMF.map_comp ..).trans (PMF.map_id _)) (hsnd.symm ▸ RunsWithin.one le_rfl cfg)
+  exact ⟨hRuns, hSubAtMost, hSubBurstDec, hStepMatch⟩
+
+/-! ### Part 3: Concrete `ε = 1 / 2 > 0` context absorption & sharp modular contextual transfer -/
+
+private def zeroSub : SubSystem bitSig (fun _ : Unit => bitSig) where
+  comp _ := PushComponent.stateless fun _ => .emit () false
+  entry _ := .toNode () ()
+  wiring := { fromSub := fun _ _ => .toEnv () }
+
+private def coinSub : SubSystem bitSig (fun _ : Unit => bitSig) where
+  comp _ :=
+    { State := Unit
+      init := pure ()
+      handle := fun _ () => do
+        let r ← ProbComp.unifFin 1
+        return (.emit () (decide (r.val = 0)), ()) }
+  entry _ := .toNode () ()
+  wiring := { fromSub := fun _ _ => .toEnv () }
+
+private def outerCtx₁_initAbsorb : AbsorbState outerCtx₁ :=
+  ⟨(), fun _ => (), ∅⟩
+
+private theorem outerCtx₁_initAbsorb_eval :
+    outerCtx₁.initAbsorbState.eval = PMF.pure outerCtx₁_initAbsorb := by
+  simp only [AmbientContext.initAbsorbState, outerCtx₁, EnvComponent.stateless, EnvComponent.ofPure,
+    PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbComp.eval_pi_pure, PMF.pure_bind]
+  rfl
+
+private theorem outerCtx₁_outerExits :
+    outerCtx₁.OuterExitsWithin (fun ast => ast.outHalted = ∅) 2 := by
+  refine ⟨fun ast hast => ?_, fun d ast hh r hr => ?_⟩
+  · rw [outerCtx₁_initAbsorb_eval, PMF.mem_support_pure_iff] at hast
+    subst hast
+    rfl
+  · cases d with
+    | start aux =>
+      have hnot : () ∉ ast.outHalted := hh ▸ Finset.notMem_empty ()
+      simp only [AmbientContext.deliveryToken, AmbientContext.runOuterBurst, outerCtx₁,
+        EnvComponent.stateless, EnvComponent.ofPure, PushComponent.stateless, PushComponent.ofPure,
+        hnot, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hr
+      obtain rfl := (PMF.mem_support_pure_iff _ r).mp hr
+      exact hh
+    | deliver msg =>
+      rcases msg with ⟨⟨⟩, b⟩
+      simp only [AmbientContext.deliveryToken, AmbientContext.runOuterBurst, outerCtx₁,
+        ActiveToken.ofDest, EnvComponent.stateless, EnvComponent.ofPure, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.pure_bind] at hr
+      obtain rfl := (PMF.mem_support_pure_iff _ r).mp hr
+      trivial
+    | resume =>
+      simp only [AmbientContext.deliveryToken, AmbientContext.runOuterBurst, outerCtx₁,
+        EnvComponent.stateless, EnvComponent.ofPure, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind] at hr
+      obtain rfl := (PMF.mem_support_pure_iff _ r).mp hr
+      trivial
+
+private def OneRoundEnv (n : ℕ) (_ : Unit)
+    (envAux : EnvComponent bitSig.dual × List Bool) : Prop :=
+  3 ≤ n ∧ ∃ (s₀ s₁ : envAux.1.State) (q : Bool) (f : Bool → Bool),
+    envAux.1.init.eval = PMF.pure s₀ ∧
+    (envAux.1.handle (.start envAux.2) s₀).eval = PMF.pure (.emit () q, s₁) ∧
+    ∀ b, (envAux.1.handle (.deliver ⟨(), b⟩) s₁).eval = PMF.pure (.decide (f b), s₁)
+
+private theorem absorbEnv_handle_start (aux : List Bool) :
+    ((outerCtx₁.absorbEnv 2).handle (.start aux) outerCtx₁_initAbsorb).eval =
+      PMF.pure (.emit () true, outerCtx₁_initAbsorb) := by
+  simp only [AmbientContext.absorbEnv, AmbientContext.deliveryToken, AmbientContext.runOuterBurst,
+    outerCtx₁_initAbsorb, outerCtx₁, EnvComponent.stateless, EnvComponent.ofPure,
+    PushComponent.stateless, PushComponent.ofPure, Finset.notMem_empty, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, Option.getD_some]
+
+private theorem absorbEnv_handle_deliver (b : Bool) :
+    ((outerCtx₁.absorbEnv 2).handle (.deliver ⟨(), b⟩) outerCtx₁_initAbsorb).eval =
+      PMF.pure (.decide b, outerCtx₁_initAbsorb) := by
+  simp only [AmbientContext.absorbEnv, AmbientContext.deliveryToken, AmbientContext.runOuterBurst,
+    outerCtx₁_initAbsorb, outerCtx₁, ActiveToken.ofDest, EnvComponent.stateless,
+    EnvComponent.ofPure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+    Option.getD_some]
+
+private theorem absorbEnv_in_oneRoundEnv (n : ℕ) (hn : 3 ≤ n) (aux : List Bool) :
+    OneRoundEnv n () (outerCtx₁.absorbEnv 2, aux) :=
+  ⟨hn, outerCtx₁_initAbsorb, outerCtx₁_initAbsorb, true, id, outerCtx₁_initAbsorb_eval,
+    absorbEnv_handle_start aux, absorbEnv_handle_deliver⟩
+
+private theorem eval_run_zeroSub_oneRound {Z : EnvComponent bitSig.dual} {aux : List Bool} {n : ℕ}
+    {s₀ s₁ : Z.State} {q : Bool} {f : Bool → Bool} (hn : 3 ≤ n)
+    (hinit : Z.init.eval = PMF.pure s₀)
+    (hstart : (Z.handle (.start aux) s₀).eval = PMF.pure (.emit () q, s₁))
+    (hdeliv : ∀ b, (Z.handle (.deliver ⟨(), b⟩) s₁).eval = PMF.pure (.decide (f b), s₁)) :
+    (run (zeroSub.close Z) aux n).eval = PMF.pure (some (f false)) := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 3 := ⟨n - 3, by omega⟩
+  have hInitSys : (initSystem (zeroSub.close Z)).eval = PMF.pure ⟨s₀, fun _ => ()⟩ := by
+    rw [eval_initSystem]
+    dsimp only [zeroSub, SubSystem.close, PushComponent.stateless, PushComponent.ofPure]
+    rw [hinit, PMF.pure_bind, ProbComp.eval_pi_pure, PMF.pure_map]
+  rw [eval_run, hInitSys, PMF.pure_bind, runFrom_succ_env _ (n' + 2) rfl rfl, ProbComp.eval_bind]
+  dsimp only [SubSystem.close]
+  rw [hstart, PMF.pure_bind,
+    runFrom_succ_node_of_pure _ (n' + 1) rfl rfl (Finset.notMem_empty ()) (by rfl),
+    runFrom_succ_env _ n' rfl rfl, ProbComp.eval_bind]
+  dsimp only [SubSystem.close, SystemState.updateNode]
+  rw [hdeliv false, PMF.pure_bind,
+    runFrom_of_output_isSome _ n' rfl, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+private theorem eval_run_coinSub_oneRound {Z : EnvComponent bitSig.dual} {aux : List Bool} {n : ℕ}
+    {s₀ s₁ : Z.State} {q : Bool} {f : Bool → Bool} (hn : 3 ≤ n)
+    (hinit : Z.init.eval = PMF.pure s₀)
+    (hstart : (Z.handle (.start aux) s₀).eval = PMF.pure (.emit () q, s₁))
+    (hdeliv : ∀ b, (Z.handle (.deliver ⟨(), b⟩) s₁).eval = PMF.pure (.decide (f b), s₁)) :
+    (run (coinSub.close Z) aux n).eval =
+      (ProbComp.unifFin 1).eval.map fun r => some (f (decide (r.val = 0))) := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 3 := ⟨n - 3, by omega⟩
+  have hInitSys : (initSystem (coinSub.close Z)).eval = PMF.pure ⟨s₀, fun _ => ()⟩ := by
+    rw [eval_initSystem]
+    dsimp only [coinSub, SubSystem.close]
+    rw [hinit, PMF.pure_bind, ProbComp.eval_pi_pure, PMF.pure_map]
+  rw [eval_run, hInitSys, PMF.pure_bind, runFrom_succ_env _ (n' + 2) rfl rfl, ProbComp.eval_bind]
+  dsimp only [SubSystem.close]
+  rw [hstart, PMF.pure_bind, runFrom_succ_node _ (n' + 1) rfl rfl (Finset.notMem_empty ())]
+  dsimp only [coinSub]
+  rw [bind_assoc, ProbComp.eval_bind, PMF.map_bind, ← PMF.bind_pure_comp]
+  refine congrArg (ProbComp.unifFin 1).eval.bind (funext fun r => ?_)
+  rw [pure_bind, runFrom_succ_env _ n' rfl rfl, ProbComp.eval_bind]
+  dsimp only [SubSystem.close, SystemState.updateNode]
+  rw [hdeliv (decide (r.val = 0)), PMF.pure_bind, runFrom_of_output_isSome _ n' rfl]
+  simp only [ProbComp.eval_pure, PMF.pure_map, SchedulerState.stepEnv_decide, Function.comp_apply]
+
+private theorem subSystemGame_zero_coin_indist :
+    Game.IndistinguishableWithin (subSystemGame zeroSub) (subSystemGame coinSub)
+      OneRoundEnv (fun _ _ => 1 / 2) := by
+  rintro n _ ⟨Z, aux⟩ ⟨hn, s₀, s₁, q, f, hinit, hstart, hdeliv⟩
+  have h0 : subSystemGame zeroSub (Z, aux) n = PMF.pure (f false) := by
+    rw [subSystemGame, typedPushGame, eval_exec,
+      eval_run_zeroSub_oneRound hn hinit hstart hdeliv, PMF.pure_map]
+    rfl
+  have h1 : subSystemGame coinSub (Z, aux) n =
+      (ProbComp.unifFin 1).eval.map fun r => f (decide (r.val = 0)) := by
+    rw [subSystemGame, typedPushGame, eval_exec,
+      eval_run_coinSub_oneRound hn hinit hstart hdeliv, PMF.map_comp]
+    rfl
+  rw [h0, h1]
+  cases hf0 : f false <;> cases hf1 : f true
+  · have heq : ((ProbComp.unifFin 1).eval.map fun r => f (decide (r.val = 0))) =
+        PMF.pure false := by
+      have hf : ∀ r : Fin 2, f (decide (r.val = 0)) = false := fun r => by
+        cases decide (r.val = 0) <;> simp [hf0, hf1]
+      exact (congrArg (PMF.map · _) (funext hf)).trans (PMF.map_const _ _)
+    rw [heq, Game.advantage_self]
+    exact zero_le
+  · have heq : ((ProbComp.unifFin 1).eval.map fun r => f (decide (r.val = 0))) =
+        (ProbComp.unifFin 1).eval.map fun r => decide (r.val = 0) := by
+      refine congrArg (PMF.map · _) (funext fun r => ?_)
+      cases decide (r.val = 0) <;> simp [hf0, hf1]
+    rw [heq, Game.advantage_pure_false_left, Game.succProbability, fairCoin_apply true,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    norm_num
+  · have heq : ((ProbComp.unifFin 1).eval.map fun r => f (decide (r.val = 0))) =
+        (ProbComp.unifFin 1).eval.map fun r => !decide (r.val = 0) := by
+      refine congrArg (PMF.map · _) (funext fun r => ?_)
+      cases decide (r.val = 0) <;> simp [hf0, hf1]
+    rw [heq, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability]
+    have hp : ((ProbComp.unifFin 1).eval.map fun r => !decide (r.val = 0)) true = (2 : ℝ≥0∞)⁻¹ := by
+      rw [ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype, Fin.sum_univ_two]
+      simp [PMF.uniformOfFintype_apply]
+    rw [hp, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    norm_num
+  · have heq : ((ProbComp.unifFin 1).eval.map fun r => f (decide (r.val = 0))) = PMF.pure true := by
+      have hf : ∀ r : Fin 2, f (decide (r.val = 0)) = true := fun r => by
+        cases decide (r.val = 0) <;> simp [hf0, hf1]
+      exact (congrArg (PMF.map · _) (funext hf)).trans (PMF.map_const _ _)
+    rw [heq, Game.advantage_self]
+    exact zero_le
+
+private theorem plugSystem_zero_coin_not_quarter :
+    ¬ Game.IndistinguishableWithin
+      (fun aux n => typedPushGame (plugSystem outerCtx₁ zeroSub) aux (2 * n))
+      (fun aux n => typedPushGame (plugSystem outerCtx₁ coinSub) aux (2 * n))
+      (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 4) := by
+  refine Game.IndistinguishableWithin.not_of_lt 3 () ([] : List Bool) (le_refl 3) ?_
+  have hrun0 := eval_run_zeroSub_oneRound (le_refl 3) outerCtx₁_initAbsorb_eval
+    (absorbEnv_handle_start []) absorbEnv_handle_deliver
+  have hrun1 := eval_run_coinSub_oneRound (le_refl 3) outerCtx₁_initAbsorb_eval
+    (absorbEnv_handle_start []) absorbEnv_handle_deliver
+  have hnone0 : (run (zeroSub.close (outerCtx₁.absorbEnv 2)) [] 3).eval none = 0 := by
+    rw [hrun0, PMF.pure_apply]
+    simp
+  have hnone1 : (run (coinSub.close (outerCtx₁.absorbEnv 2)) [] 3).eval none = 0 := by
+    rw [hrun1, PMF.map_apply]
+    simp
+  dsimp only [typedPushGame]
+  rw [eval_exec_plugSystem_eq_absorbEnv outerCtx₁ zeroSub outerCtx₁_outerExits [] hnone0 (by omega),
+    eval_exec_plugSystem_eq_absorbEnv outerCtx₁ coinSub outerCtx₁_outerExits [] hnone1 (by omega),
+    eval_exec, eval_exec, hrun0, hrun1, PMF.pure_map, PMF.map_comp]
+  change (1 / 4 : ℝ≥0) < Game.advantage (PMF.pure false)
+    ((ProbComp.unifFin 1).eval.map fun r => decide (r.val = 0))
+  rw [Game.advantage_pure_false_left, Game.succProbability, fairCoin_apply true,
+    ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+  norm_num
+
+example :
+    (outerCtx₁.absorbEnv 2).IsBounded 0 ∧
+    Game.IndistinguishableWithin
+      (fun aux n => typedPushGame (plugSystem outerCtx₁ zeroSub) aux (2 * n))
+      (fun aux n => typedPushGame (plugSystem outerCtx₁ coinSub) aux (2 * n))
+      (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 2) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun aux n => typedPushGame (plugSystem outerCtx₁ zeroSub) aux (2 * n))
+      (fun aux n => typedPushGame (plugSystem outerCtx₁ coinSub) aux (2 * n))
+      (fun n (_ : Unit) _ => 3 ≤ n) (fun _ _ => 1 / 4) := by
+  have hBnd : (outerCtx₁.absorbEnv 2).IsBounded 0 := by
+    have hE : outerCtx₁.env.IsBounded 0 := EnvComponent.isBounded_ofPure Unit () _
+    have hO : ∀ o, (outerCtx₁.outComp o).IsBounded 0 := fun _ =>
+      PushComponent.isBounded_ofPure Unit () _
+    simpa using isBounded_absorbEnv outerCtx₁ 2 hE hO
+  have hnone₀ : ∀ n (_ : Unit) aux, 3 ≤ n →
+      (run (zeroSub.close (outerCtx₁.absorbEnv 2)) aux n).eval none = 0 := fun n _ aux hn => by
+    rw [eval_run_zeroSub_oneRound hn outerCtx₁_initAbsorb_eval
+      (absorbEnv_handle_start aux) absorbEnv_handle_deliver, PMF.pure_apply]
+    simp
+  have hnone₁ : ∀ n (_ : Unit) aux, 3 ≤ n →
+      (run (coinSub.close (outerCtx₁.absorbEnv 2)) aux n).eval none = 0 := fun n _ aux hn => by
+    rw [eval_run_coinSub_oneRound hn outerCtx₁_initAbsorb_eval
+      (absorbEnv_handle_start aux) absorbEnv_handle_deliver, PMF.map_apply]
+    simp
+  have hComp := typedPush_plugSystem_indistinguishableWithin_of_sub outerCtx₁ outerCtx₁_outerExits
+    subSystemGame_zero_coin_indist (WithinOut := fun n (_ : Unit) _ => 3 ≤ n)
+    (mapRes := fun _ _ => ()) (fun n _ aux hn => absorbEnv_in_oneRoundEnv n hn aux)
+    (fun n => 2 * n) (fun n => 2 * n) (fun _ _ _ _ => by omega) (fun _ _ _ _ => by omega)
+    hnone₀ hnone₁
+  exact ⟨hBnd, hComp, plugSystem_zero_coin_not_quarter⟩
+
+end CslibFrontierTests.Crypto.UCTypedPushCompose
