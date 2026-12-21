@@ -90,9 +90,8 @@ theorem flipOn_apply (T : Finset ι) (x : ι → Bool) (i : ι) :
 omit [DecidableEq ι] in
 /-- `flipOn` is independent of the `DecidableEq` instance. -/
 theorem flipOn_congr_decidableEq {inst₁ inst₂ : DecidableEq ι} (T : Finset ι) (x : ι → Bool) :
-    @flipOn ι inst₁ T x = @flipOn ι inst₂ T x := by
-  congr
-  exact Subsingleton.elim inst₁ inst₂
+    @flipOn ι inst₁ T x = @flipOn ι inst₂ T x :=
+  Subsingleton.elim inst₁ inst₂ ▸ rfl
 
 /-- `flipOn T x` is `x` with its bits at the positions in `T` replaced by their negations. -/
 theorem flipOn_eq_piecewise (T : Finset ι) (x : ι → Bool) :
@@ -108,30 +107,22 @@ theorem flipOn_apply_of_notMem (h : i ∉ T) : flipOn T x i = x i := by
   simp [flipOn, h]
 
 /-- Flipping at no positions changes nothing. -/
-@[simp] theorem flipOn_empty (x : ι → Bool) : flipOn ∅ x = x := by
-  funext i
-  simp [flipOn]
+@[simp] theorem flipOn_empty (x : ι → Bool) : flipOn ∅ x = x :=
+  funext fun _ => by simp [flipOn]
 
 /-- Flipping one bit. -/
 theorem flipOn_singleton (i : ι) (x : ι → Bool) :
-    flipOn {i} x = Function.update x i (!x i) := by
-  funext j
-  by_cases h : j = i
-  · subst h
-    simp [flipOn]
-  · simp [flipOn, h]
+    flipOn {i} x = Function.update x i (!x i) :=
+  funext fun j => by by_cases h : j = i <;> simp [flipOn, h]
 
 /-- Flipping at `T` and at `U` gives the same bit at any position `i` that lies in `T` exactly
 when it lies in `U`. -/
 theorem flipOn_apply_eq_of_iff (h : i ∈ T ↔ i ∈ U) : flipOn T x i = flipOn U x i := by
-  by_cases hi : i ∈ T
-  · rw [flipOn_apply_of_mem hi, flipOn_apply_of_mem (h.mp hi)]
-  · rw [flipOn_apply_of_notMem hi, flipOn_apply_of_notMem fun hU => hi (h.mpr hU)]
+  simp [flipOn, h]
 
 /-- Flipping twice at the same positions changes nothing. -/
-@[simp] theorem flipOn_flipOn (T : Finset ι) (x : ι → Bool) : flipOn T (flipOn T x) = x := by
-  funext i
-  by_cases h : i ∈ T <;> simp [flipOn, h]
+@[simp] theorem flipOn_flipOn (T : Finset ι) (x : ι → Bool) : flipOn T (flipOn T x) = x :=
+  funext fun i => by by_cases h : i ∈ T <;> simp [flipOn, h]
 
 /-- Flipping at a fixed set of positions is an involution. -/
 theorem flipOn_involutive (T : Finset ι) : Function.Involutive (flipOn T) :=
@@ -147,12 +138,8 @@ theorem flipOn_singleton_of_ne {i j : ι} (h : j ≠ i) (x : ι → Bool) : flip
 
 /-- For `i ∉ T`, flipping `insert i T` is flipping `T` and then `{i}`. -/
 theorem flipOn_insert {x : ι → Bool} {i : ι} {T : Finset ι} (hi : i ∉ T) :
-    flipOn (insert i T) x = flipOn {i} (flipOn T x) := by
-  funext j
-  by_cases hji : j = i
-  · subst hji
-    simp [flipOn, hi]
-  · simp [flipOn, hji]
+    flipOn (insert i T) x = flipOn {i} (flipOn T x) :=
+  funext fun j => by by_cases h : j = i <;> simp [flipOn, h, hi]
 
 /-- Flipping the bits of the all-`false` vector in `T` gives the indicator of `T`. -/
 @[simp] theorem flipOn_false (T : Finset ι) (i : ι) :
@@ -161,33 +148,29 @@ theorem flipOn_insert {x : ι → Bool} {i : ι} {T : Finset ι} (hi : i ∉ T) 
 
 /-- Flipping `x` at the positions where `x` and `y` differ gives `y`. -/
 @[simp] theorem flipOn_filter_ne [Fintype ι] (x y : ι → Bool) :
-    flipOn (Finset.univ.filter fun i => x i ≠ y i) x = y := by
-  funext i
-  cases hx : x i <;> cases hy : y i <;> simp [flipOn, hx, hy]
+    flipOn (Finset.univ.filter fun i => x i ≠ y i) x = y :=
+  funext fun i => by cases hx : x i <;> cases hy : y i <;> simp [flipOn, hx, hy]
 
 /-- On a product index type `κ × ι`, row `j` of `flipOn {(j, i)} x` is row `j` of `x` with
 coordinate `i` flipped. -/
 theorem flipOn_prod_same {κ : Type*} [DecidableEq (κ × ι)] (x : κ × ι → Bool) (j : κ) (i : ι) :
-    (fun a => flipOn {(j, i)} x (j, a)) = flipOn {i} (fun a => x (j, a)) := by
-  funext a
-  simp [flipOn]
+    (fun a => flipOn {(j, i)} x (j, a)) = flipOn {i} (fun a => x (j, a)) :=
+  funext fun _ => by simp [flipOn]
 
 omit [DecidableEq ι] in
 /-- On a product index type `κ × ι`, every row `k ≠ j` of `flipOn {(j, i)} x` is row `k` of `x`. -/
 theorem flipOn_prod_of_ne {κ : Type*} [DecidableEq (κ × ι)] (x : κ × ι → Bool) {j k : κ} (i : ι)
     (hk : k ≠ j) :
-    (fun a => flipOn {(j, i)} x (k, a)) = fun a => x (k, a) := by
-  funext a
-  simp [flipOn, hk]
+    (fun a => flipOn {(j, i)} x (k, a)) = fun a => x (k, a) :=
+  funext fun _ => by simp [flipOn, hk]
 
 open scoped Classical in
 /-- Pulling back along `e` the input `x` with the image block `B.map e.toEmbedding` flipped gives
 the pullback `fun i => x (e i)` with `B` flipped. -/
 theorem flipOn_reindex {ι' : Type*} (e : ι ≃ ι') (x : ι' → Bool) (B : Finset ι) :
     (fun i => flipOn (B.map e.toEmbedding) x (e i)) =
-      flipOn B (fun i => x (e i)) := by
-  funext i
-  simp [flipOn_apply]
+      flipOn B (fun i => x (e i)) :=
+  funext fun _ => by simp [flipOn_apply]
 
 open scoped Classical in
 /-- Singleton case of `flipOn_reindex`: pulling back `flipOn {e i} x` along `e` gives the
@@ -202,20 +185,15 @@ is constant. -/
 theorem eq_of_singleton_invariant [Finite ι] (f : (ι → Bool) → Bool)
     (h : ∀ x i, f (flipOn {i} x) = f x) (x y : ι → Bool) : f x = f y := by
   have := Fintype.ofFinite ι
-  have hflip (B : Finset ι) : f (flipOn B x) = f x := by
-    induction B using Finset.induction with
-    | empty => simp
-    | @insert i B hi ih => rw [flipOn_insert hi, h, ih]
-  rw [← flipOn_filter_ne x y, hflip]
+  suffices ∀ B, f (flipOn B x) = f x from (this _).symm.trans (congrArg f (flipOn_filter_ne x y))
+  exact fun B => B.induction (by simp) fun _ _ hi ih => by rw [flipOn_insert hi, h, ih]
 
 /-- A nonconstant function has a *pivotal* coordinate at some input: flipping that bit there
 changes the value. Otherwise it would be invariant under all single-coordinate flips. -/
 theorem exists_update_ne_of_nonconstant [Finite ι] {f : (ι → Bool) → Bool}
-    (hc : ∃ x y, f x ≠ f y) : ∃ x i, f (Function.update x i (!x i)) ≠ f x := by
-  obtain ⟨x, y, hxy⟩ := hc
-  refine Classical.byContradiction fun h => hxy (eq_of_singleton_invariant f (fun z i => ?_) x y)
-  rw [flipOn_singleton]
-  exact Classical.byContradiction fun hz => h ⟨z, i, hz⟩
+    (hc : ∃ x y, f x ≠ f y) : ∃ x i, f (Function.update x i (!x i)) ≠ f x :=
+  Classical.byContradiction fun h => hc.elim fun x ⟨y, he⟩ =>
+    he (eq_of_singleton_invariant f (by grind [flipOn_singleton]) x y)
 
 /-- Bit `i` is not pivotal for `f` at `x`, in the sense that setting it to `false` and to `true`
 gives the same value, exactly when flipping it keeps the value of `f`. -/
@@ -223,10 +201,7 @@ theorem apply_update_false_eq_apply_update_true_iff {α : Type*} (f : (ι → Bo
     (x : ι → Bool) :
     f (Function.update x i false) = f (Function.update x i true) ↔
       f (Function.update x i !x i) = f x := by
-  cases h : x i
-  · rw [show Function.update x i false = x from Function.update_eq_self_iff.2 h.symm,
-      Bool.not_false, eq_comm]
-  · rw [show Function.update x i true = x from Function.update_eq_self_iff.2 h.symm, Bool.not_true]
+  cases h : x i <;> simp [h ▸ Function.update_eq_self i x, eq_comm]
 
 section Isolated
 
@@ -245,20 +220,15 @@ of `x` gives the value `!b`. -/
 
 /-- The isolated inputs of the negation of `g` with value `b` are those of `g` with value `!b`. -/
 theorem isolatedInputs_not (g : (ι → Bool) → Bool) (b : Bool) :
-    isolatedInputs (fun x => !g x) b = isolatedInputs g (!b) := by
-  ext x
-  cases b <;> simp
+    isolatedInputs (fun x => !g x) b = isolatedInputs g (!b) :=
+  Finset.ext fun _ => by cases b <;> simp
 
 end Isolated
 
 /-- Flipping distinct coordinates gives distinct neighbors. -/
 theorem update_not_injective (x : ι → Bool) :
-    Function.Injective fun i => Function.update x i (!x i) := by
-  intro i j h
-  by_contra hij
-  have := congrFun h i
-  simp only [Function.update_self, Function.update_of_ne hij] at this
-  cases x i <;> simp at this
+    Function.Injective fun i => Function.update x i (!x i) :=
+  fun i _ h => Decidable.byContradiction fun hij => by simpa [hij] using congrFun h i
 
 section Cube
 
@@ -269,8 +239,8 @@ variable [Fintype ι]
 /-- Flipping coordinate `i` permutes the cube, so it preserves sums over the cube. -/
 theorem sum_update_not {M : Type*} [AddCommMonoid M] (i : ι) (F : (ι → Bool) → M) :
     ∑ x, F (Function.update x i (!x i)) = ∑ x, F x :=
-  Fintype.sum_equiv (flipOn_involutive {i}).toPerm _ _ fun x => by
-    rw [Function.Involutive.coe_toPerm, flipOn_singleton]
+  Fintype.sum_equiv (flipOn_involutive {i}).toPerm _ _ fun x =>
+    congrArg F (flipOn_singleton i x).symm
 
 /-- **Pairing the vectors across coordinate `i`**: summing over the cube the values of `φ` at bit
 `i` equal to `false` and to `true` counts every vector twice, since the vectors with bit `i` set
@@ -279,14 +249,9 @@ theorem sum_update_false_add_update_true {M : Type*} [AddCommMonoid M] (i : ι)
     (φ : (ι → Bool) → M) :
     ∑ x, (φ (Function.update x i false) + φ (Function.update x i true)) =
       ∑ x, φ x + ∑ x, φ x := by
-  have hpt (x : ι → Bool) : φ (Function.update x i false) + φ (Function.update x i true) =
-      φ x + φ (Function.update x i (!x i)) := by
-    cases hx : x i
-    · rw [show Function.update x i false = x from Function.update_eq_self_iff.2 hx.symm,
-        Bool.not_false]
-    · rw [show Function.update x i true = x from Function.update_eq_self_iff.2 hx.symm,
-        Bool.not_true, add_comm]
-  rw [sum_congr rfl fun x _ => hpt x, sum_add_distrib, sum_update_not]
+  refine (sum_congr (g := fun x => φ x + φ (Function.update x i (!x i))) rfl fun x _ => ?_).trans
+    (by rw [sum_add_distrib, sum_update_not])
+  cases h : x i <;> simp [h ▸ Function.update_eq_self i x, add_comm]
 
 end Cube
 

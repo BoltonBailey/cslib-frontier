@@ -81,25 +81,17 @@ def testRow (γ : Fin P → Fin m × Bool) : Fin m → Bool :=
 /-- The parity of a list is the inner product of its row with the bit string. -/
 theorem testRow_dotProduct (γ : Fin P → Fin m × Bool) (z : Fin m → Bool) :
     testRow γ ⬝ᵥ z = testParity γ z := by
-  simp only [testRow, dotProduct, testParity, Finset.sum_mul, ite_mul, zero_mul]
-  rw [Finset.sum_comm]
-  simp [Finset.sum_ite_eq]
+  simpa [testRow, dotProduct, testParity, Finset.sum_mul, ite_mul] using
+    (Finset.sum_comm (s := univ) (t := univ)
+      (f := fun j e => if (γ j).1 = e then (γ j).2 * z e else 0)).symm
 
 /-- A test row built from a list `γ` of `P` index-bit pairs has Hamming weight at most `P`. -/
 theorem weight_testRow_le (γ : Fin P → Fin m × Bool) : weight (testRow γ) ≤ P := by
-  have hsub :
-      ({e : Fin m | testRow γ e = true} : Finset (Fin m)) ⊆
-        univ.image fun j : Fin P => (γ j).1 := by
-    intro e he
-    have hne : (∑ j : Fin P, if (γ j).1 = e then (γ j).2 else 0) ≠ 0 := by
-      rw [← testRow, (mem_filter.mp he).2]; decide
-    obtain ⟨j, -, hj⟩ := exists_ne_zero_of_sum_ne_zero hne
-    exact mem_image.mpr ⟨j, mem_univ j, of_not_not fun h => hj (by simp [h])⟩
-  calc weight (testRow γ)
-      = #{e : Fin m | testRow γ e = true} := rfl
-    _ ≤ #(univ.image fun j : Fin P => (γ j).1) := card_le_card hsub
-    _ ≤ #(univ : Finset (Fin P)) := card_image_le
-    _ = P := by simp only [card_univ, Fintype.card_fin]
+  refine (card_le_card (t := univ.image (Prod.fst ∘ γ)) fun e he => ?_).trans
+    (card_image_le.trans_eq (by simp))
+  exact (exists_ne_zero_of_sum_ne_zero (f := fun j => if (γ j).1 = e then (γ j).2 else 0)
+    (by simpa [testRow, Bool.zero_eq_false] using (mem_filter.mp he).2)).elim fun j hj =>
+      mem_image.mpr ⟨j, mem_univ _, by grind⟩
 
 /-- Exactly half of the coefficient strings have inner product `true` with a nonzero string: the
 inner product with `w` is the parity on the support of `w` (`dotProduct_eq_parityOn`), which is
@@ -107,89 +99,49 @@ balanced (`Cslib.card_filter_parityOn_eq`). -/
 theorem two_mul_card_dotProduct_eq_true {w : Fin P → Bool} {j : Fin P} (hj : w j = true) :
     2 * #{c : Fin P → Bool | c ⬝ᵥ w = true} = 2 ^ P := by
   simp only [dotProduct_eq_parityOn]
-  rw [card_filter_parityOn_eq ⟨j, by simpa using hj⟩, Fintype.card_fin, ← pow_succ']
-  exact congrArg (2 ^ ·) (Nat.sub_add_cancel j.pos)
-
-/-- For fixed indices, the number of coefficient strings whose list rejects `z`. -/
-private theorem two_mul_card_coeff (z : Fin m → Bool) (e : Fin P → Fin m) :
-    2 * #{c : Fin P → Bool | c ⬝ᵥ (fun j => z (e j)) = true} =
-      if ∃ j, z (e j) = true then 2 ^ P else 0 := by
-  split_ifs with h
-  · exact Exists.elim h fun _ hj => two_mul_card_dotProduct_eq_true (w := fun i => z (e i)) hj
-  · simp only [not_exists, Bool.not_eq_true] at h
-    have h0 : (fun j => z (e j)) = 0 := funext h
-    simp [h0, dotProduct_zero]
+  rw [card_filter_parityOn_eq ⟨j, by simpa using hj⟩, Fintype.card_fin, ← pow_succ',
+    Nat.sub_add_cancel j.pos]
 
 /-- **The exact number of rejecting lists**: `2 ^ (P - 1) (m ^ P - (m - weight z) ^ P)`, written
 without division. -/
 theorem two_mul_card_testParity_eq_true (z : Fin m → Bool) :
     2 * #{γ : Fin P → Fin m × Bool | testParity γ z = true} =
       2 ^ P * (m ^ P - #{i | z i = false} ^ P) := by
-  have h1 : #{γ : Fin P → Fin m × Bool | testParity γ z = true} =
-      ∑ e : Fin P → Fin m, #{c : Fin P → Bool | c ⬝ᵥ (fun j => z (e j)) = true} := by
-    rw [card_filter, ← (Equiv.arrowProdEquivProdArrow (Fin P) (fun _ => Fin m)
-      (fun _ => Bool)).symm.sum_comp, Fintype.sum_prod_type]
-    exact Finset.sum_congr rfl fun _ _ => (card_filter _ _).symm
-  rw [h1, Finset.mul_sum]
-  simp only [two_mul_card_coeff, Finset.sum_ite, sum_const_zero, add_zero, sum_const,
-    smul_eq_mul]
-  rw [mul_comm]
-  congr 1
-  have hc := card_filter_add_card_filter_not (s := (univ : Finset (Fin P → Fin m)))
-    (p := fun e => ∃ j, z (e j) = true)
-  have h0 : #{e : Fin P → Fin m | ¬ ∃ j, z (e j) = true} = #{i | z i = false} ^ P := by
-    rw [← Fintype.card_piFinset_const]
-    exact congrArg card (ext fun e => by simp [Fintype.mem_piFinset])
-  rw [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, h0] at hc; omega
-
-/-- If `t₀ P ≤ m (P - 1)` with `P ≥ 1`, then `2 t₀ ^ P ≤ m ^ P`, since
-`(1 - 1/P) ^ P ≤ e⁻¹ < 1/2`. -/
-private theorem two_mul_pow_le_pow {m t₀ P : ℕ} (hP : 1 ≤ P) (ht₀ : t₀ * P ≤ m * (P - 1)) :
-    2 * t₀ ^ P ≤ m ^ P := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · obtain rfl : t₀ = 0 := by
-      simp only [zero_mul, nonpos_iff_eq_zero, mul_eq_zero] at ht₀; omega
-    simp [Nat.pos_iff_ne_zero.mp hP]
-  have hPr : (1 : ℝ) ≤ P := by exact_mod_cast hP
-  have hPpos : (0 : ℝ) < P := by linarith
-  have hle : (t₀ : ℝ) ≤ m * (1 - 1 / P) := by
-    rw [one_sub_div hPpos.ne', ← mul_div_assoc, le_div_iff₀ hPpos]
-    simpa [Nat.cast_sub hP] using (Nat.cast_le (α := ℝ)).mpr ht₀
-  have h1 : (t₀ : ℝ) ^ P ≤ (m : ℝ) ^ P * (1 - 1 / P) ^ P :=
-    mul_pow (m : ℝ) (1 - 1 / P) P ▸ pow_le_pow_left₀ (by positivity) hle P
-  have h2 : (m : ℝ) ^ P * (1 - 1 / P) ^ P < (m : ℝ) ^ P * (1 / 2) :=
-    mul_lt_mul_of_pos_left ((Real.one_sub_div_pow_le_exp_neg hPr).trans_lt
-      Real.exp_neg_one_lt_half) (by positivity)
-  exact_mod_cast (by linarith : (2 : ℝ) * (t₀ : ℝ) ^ P ≤ (m : ℝ) ^ P)
+  rw [card_filter, ← (Equiv.arrowProdEquivProdArrow (Fin P) (fun _ => Fin m)
+    (fun _ => Bool)).symm.sum_comp, Fintype.sum_prod_type, Finset.mul_sum]
+  trans ∑ e : Fin P → Fin m, if ∃ j, z (e j) = true then 2 ^ P else 0
+  · refine Finset.sum_congr rfl fun e _ => ?_
+    rw [← card_filter]
+    split_ifs with h
+    · exact h.elim fun _ hj => two_mul_card_dotProduct_eq_true (w := z ∘ e) hj
+    · simp [testParity, show ∀ j, z (e j) = false by grind, ← Bool.zero_eq_false]
+  · have hfilt : ({e : Fin P → Fin m | ∃ j, z (e j) = true} : Finset _) =
+        (Fintype.piFinset fun _ : Fin P => {i | z i = false})ᶜ :=
+      ext fun _ => by simp [Fintype.mem_piFinset]
+    simp [sum_ite, hfilt, card_compl, mul_comm]
 
 /-- **A quarter of the lists reject** a bit string with at least `m / P` ones. -/
 theorem pow_le_four_mul_card_testParity_eq_true (z : Fin m → Bool) (hP : 1 ≤ P)
     (hz : m ≤ P * weight z) :
     (2 * m) ^ P ≤ 4 * #{γ : Fin P → Fin m × Bool | testParity γ z = true} := by
-  have hc := two_mul_card_testParity_eq_true (P := P) z
-  have hsplit : #{i | z i = false} + weight z = m := by
-    simpa only [card_univ, Fintype.card_fin, Bool.not_eq_false, weight] using
-      card_filter_add_card_filter_not (s := (univ : Finset (Fin m))) (p := fun i => z i = false)
   set t₀ := #{i | z i = false}
-  have ht₀ : t₀ * P ≤ m * (P - 1) := by
-    have h : t₀ * P + m ≤ m * P := by
-      calc t₀ * P + m ≤ t₀ * P + P * weight z := by omega
-        _ = (t₀ + weight z) * P := by ring
-        _ = m * P := by rw [hsplit]
-    have := Nat.mul_succ m (P - 1)
-    rw [Nat.succ_eq_add_one, Nat.sub_add_cancel hP] at this
-    omega
-  have hkey := two_mul_pow_le_pow hP ht₀
-  have hle : t₀ ^ P ≤ m ^ P := Nat.pow_le_pow_left (by omega) P
-  have : 2 ^ P * m ^ P ≤ 2 * (2 ^ P * (m ^ P - t₀ ^ P)) := by
-    rw [Nat.mul_sub, Nat.mul_sub]
-    have h2 : 2 ^ P * t₀ ^ P * 2 ≤ 2 ^ P * m ^ P := by
-      calc 2 ^ P * t₀ ^ P * 2 = 2 ^ P * (2 * t₀ ^ P) := by ring
-        _ ≤ 2 ^ P * m ^ P := Nat.mul_le_mul_left _ hkey
-    have h3 : 2 ^ P * t₀ ^ P ≤ 2 ^ P * m ^ P := Nat.mul_le_mul_left _ hle
-    omega
+  have hsplit : t₀ + weight z = m := by
+    simpa [weight] using card_filter_add_card_filter_not (s := (univ : Finset (Fin m)))
+      (p := (z · = false))
+  have hP' : (1 : ℝ) ≤ P := Nat.one_le_cast.mpr hP
+  have hle : (t₀ : ℝ) ≤ m * (1 - 1 / P) := by
+    rw [one_sub_div (by linarith), ← mul_div_assoc, le_div_iff₀ (by linarith)]
+    nlinarith [show (m : ℝ) ≤ P * weight z by exact_mod_cast hz,
+      show (t₀ : ℝ) + weight z = m by exact_mod_cast hsplit]
+  have h1 : (t₀ : ℝ) ^ P ≤ (m : ℝ) ^ P * (1 / 2) :=
+    (pow_le_pow_left₀ (by positivity) hle P).trans <| (mul_pow ..).trans_le <|
+      mul_le_mul_of_nonneg_left
+        ((Real.one_sub_div_pow_le_exp_neg hP').trans Real.exp_neg_one_lt_half.le) (by positivity)
+  have hkey : 2 * t₀ ^ P ≤ m ^ P := by
+    exact_mod_cast (by linarith : (2 : ℝ) * (t₀ : ℝ) ^ P ≤ (m : ℝ) ^ P)
   rw [mul_pow]
-  omega
+  linarith [two_mul_card_testParity_eq_true (P := P) z,
+    Nat.mul_le_mul_left (2 ^ P) (show m ^ P ≤ 2 * (m ^ P - t₀ ^ P) by omega)]
 
 /-! ### Averaging and iteration -/
 
@@ -203,65 +155,37 @@ theorem four_mul_card_accept_le_of_forall_le {ι : Type*} (S : Finset ι) (z : �
     4 * #{x ∈ S | testParity γ (z x) = false} ≤ 3 * #S := by
   rcases S.eq_empty_or_nonempty with rfl | ⟨x₀, hx₀⟩
   · simp
-  have hm : 0 < m :=
-    Nat.pos_of_ne_zero fun h => hz₀ x₀ hx₀ (funext fun i => absurd i.isLt (by omega))
-  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-  set N := Fintype.card (Fin P → Fin m × Bool) with hN
-  have hNpos : 0 < N := Fintype.card_pos
-  have hNval : N = (2 * m) ^ P := by
-    rw [hN, Fintype.card_fun, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool,
-      Fintype.card_fin, mul_comm]
-  -- each string is accepted by at most three quarters of the lists
-  have hB : ∀ x ∈ S, 4 * #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false} ≤ 3 * N := by
-    intro x hx
-    have hrej := pow_le_four_mul_card_testParity_eq_true (z x) hP (hz x hx)
-    have hsplit := card_filter_add_card_filter_not
-      (s := (univ : Finset (Fin P → Fin m × Bool))) (p := fun γ' => testParity γ' (z x) = true)
-    simp only [Bool.not_eq_true, card_univ, ← hN] at hsplit
-    rw [← hNval] at hrej
-    omega
-  -- double counting
-  have hA : ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} =
-      ∑ x ∈ S, #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false} :=
-    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (fun γ' x => testParity γ' (z x) = false)
-  have hsum : 4 * ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} ≤
-      3 * #S * N := by
-    rw [hA, Finset.mul_sum]
-    calc ∑ x ∈ S, 4 * #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false}
-        ≤ ∑ _x ∈ S, 3 * N := Finset.sum_le_sum hB
-      _ = 3 * #S * N := by rw [sum_const, smul_eq_mul]; ring
-  have hmin : N * #{x ∈ S | testParity γ (z x) = false} ≤
-      ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} := by
-    have := Finset.card_nsmul_le_sum (univ : Finset (Fin P → Fin m × Bool))
-      (fun γ' => #{x ∈ S | testParity γ' (z x) = false}) _ (fun γ' _ => hγ γ')
-    rwa [card_univ, smul_eq_mul] at this
-  exact Nat.le_of_mul_le_mul_left (by nlinarith) hNpos
+  have : 0 < m := Nat.pos_of_ne_zero fun h => hz₀ x₀ hx₀ (funext fun i => Fin.elim0 (h ▸ i))
+  refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < (2 * m) ^ P)
+  calc (2 * m) ^ P * (4 * #{x ∈ S | testParity γ (z x) = false})
+      = 4 * (#(univ : Finset (Fin P → Fin m × Bool)) • #{x ∈ S | testParity γ (z x) = false}) := by
+        simp [mul_comm, mul_left_comm]
+    _ ≤ 4 * ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} :=
+        Nat.mul_le_mul_left _ (card_nsmul_le_sum _ _ _ fun γ' _ => hγ γ')
+    _ = ∑ x ∈ S, 4 * #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false} :=
+        (congrArg (4 * ·) (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+          (fun γ' x => testParity γ' (z x) = false))).trans (mul_sum ..)
+    _ ≤ ∑ _x ∈ S, 3 * (2 * m) ^ P := sum_le_sum fun x hx => by
+        have := pow_le_four_mul_card_testParity_eq_true (z x) hP (hz x hx)
+        have hsp := card_filter_add_card_filter_not (s := (univ : Finset (Fin P → Fin m × Bool)))
+          (p := fun γ' => testParity γ' (z x) = true)
+        simp [mul_comm m 2] at hsp
+        omega
+    _ = (2 * m) ^ P * (3 * #S) := by simp [mul_comm, mul_left_comm]
 
 /-- **Iteration.** A sequence of naturals that starts at most `2 ^ n`, with `n ≥ 1`, and shrinks
 by a factor of at least `3/4` at each step vanishes after `3 n` steps, since
 `(3/4) ^ (3n) 2 ^ n = (27/32) ^ n < 1`. -/
 theorem eq_zero_of_four_mul_le_three_mul (D : ℕ → ℕ) {n : ℕ} (hn : 1 ≤ n) (h₀ : D 0 ≤ 2 ^ n)
     (hstep : ∀ i, 4 * D (i + 1) ≤ 3 * D i) : D (3 * n) = 0 := by
-  have hpow : ∀ i, 4 ^ i * D i ≤ 3 ^ i * D 0 := by
-    intro i
-    induction i with
-    | zero => simp
-    | succ i ih =>
-      calc 4 ^ (i + 1) * D (i + 1) = 4 ^ i * (4 * D (i + 1)) := by ring
-        _ ≤ 4 ^ i * (3 * D i) := Nat.mul_le_mul_left _ (hstep i)
-        _ = 3 * (4 ^ i * D i) := by ring
-        _ ≤ 3 * (3 ^ i * D 0) := Nat.mul_le_mul_left _ ih
-        _ = 3 ^ (i + 1) * D 0 := by ring
-  have e₃ : 3 ^ (3 * n) = 27 ^ n := by rw [pow_mul]; norm_num
-  have e₄ : 4 ^ (3 * n) = 64 ^ n := by rw [pow_mul]; norm_num
-  have h₁ : 3 ^ (3 * n) * D 0 ≤ 54 ^ n := by
-    calc 3 ^ (3 * n) * D 0 ≤ 27 ^ n * 2 ^ n := by
-          rw [e₃]; exact Nat.mul_le_mul_left _ h₀
-      _ = 54 ^ n := by rw [← mul_pow]; norm_num
-  have h₂ : 54 ^ n < 4 ^ (3 * n) := by
-    rw [e₄]; exact Nat.pow_lt_pow_left (by norm_num) (by omega)
-  by_contra hD
-  linarith [Nat.le_mul_of_pos_right (4 ^ (3 * n)) (Nat.pos_of_ne_zero hD), hpow (3 * n)]
+  have hpow : ∀ i, 4 ^ i * D i ≤ 3 ^ i * D 0 := Nat.rec (by simp) fun i ih => by
+    rw [pow_succ', pow_succ']
+    linarith [Nat.mul_le_mul_left (4 ^ i) (hstep i)]
+  have hlt : 3 ^ (3 * n) * D 0 < 4 ^ (3 * n) := by
+    rw [pow_mul, pow_mul]
+    exact (Nat.mul_le_mul_left _ h₀).trans_lt <| (mul_pow ..).symm.trans_lt <|
+      Nat.pow_lt_pow_left (by norm_num) (by omega)
+  simpa using (hpow (3 * n)).trans_lt hlt
 
 /-! ### The greedy procedure -/
 
@@ -290,11 +214,11 @@ accepted points is the number of such points plus the number of accepted points 
 violation vector. -/
 theorem numPassing_eq (v : X → Fin m → Bool) (A : List (Fin m → Bool)) :
     numPassing v A = #{x | v x = 0} + #{x | PassesTests v A x ∧ v x ≠ 0} := by
-  rw [numPassing, ← card_filter_add_card_filter_not (s := {x | PassesTests v A x})
-    (p := fun x => v x = 0), filter_filter, filter_filter]
-  refine congrArg₂ (· + ·) (congrArg card (ext fun x => ?_)) rfl
-  simp only [mem_filter, mem_univ, true_and, and_iff_right_iff_imp]
-  exact fun hx h _ => hx.symm ▸ dotProduct_zero h
+  rw [numPassing, ← card_filter_add_card_filter_not (s := {x | PassesTests v A x}) (p := (v · = 0)),
+    filter_filter, filter_filter]
+  exact congrArg (· + _) (congrArg card (ext fun _ => by
+    simpa [and_iff_right_iff_imp] using
+      show _ → PassesTests v A _ from fun hx h _ => hx.symm ▸ dotProduct_zero h))
 
 /-- **Greedy selection of parity tests** [OpenAI2026ETH, Lemma 6.2]. Suppose that after the
 initial rows `A 0`, every accepted point with a nonzero violation vector has at least `m / P`
@@ -309,30 +233,22 @@ theorem numPassing_greedy (v : X → Fin m → Bool) {n : ℕ} (hn : 1 ≤ n)
     (hγ : ∀ i (γ' : Fin P → Fin m × Bool),
       numPassing v (A i ++ [testRow (γ i)]) ≤ numPassing v (A i ++ [testRow γ'])) :
     numPassing v (A (3 * n)) = #{x | v x = 0} := by
-  set D : ℕ → ℕ := fun i => #{x | PassesTests v (A i) x ∧ v x ≠ 0} with hD
-  have hpre (i x) (h : PassesTests v (A i) x) : PassesTests v (A 0) x := by
-    induction i with
-    | zero => exact h
-    | succ i ih => exact ih ((passesTests_append_singleton ..).mp (hA i ▸ h)).1
-  have hstep : ∀ i, 4 * D (i + 1) ≤ 3 * D i := by
-    intro i
-    set S := ({x | PassesTests v (A i) x ∧ v x ≠ 0} : Finset X)
-    have hcount (γ' : Fin P → Fin m × Bool) :
-        #{x | PassesTests v (A i ++ [testRow γ']) x ∧ v x ≠ 0} =
-          #{x ∈ S | testParity γ' (v x) = false} :=
-      congrArg card (ext fun x => by
-        simp only [S, mem_filter, mem_univ, true_and, passesTests_append_singleton,
-          testRow_dotProduct]
-        tauto)
-    have hmin (γ' : Fin P → Fin m × Bool) :
-        #{x ∈ S | testParity (γ i) (v x) = false} ≤ #{x ∈ S | testParity γ' (v x) = false} := by
-      have := hγ i γ'
-      rw [numPassing_eq, numPassing_eq, hcount, hcount] at this; omega
-    simpa only [hD, hA, ← hcount] using four_mul_card_accept_le_of_forall_le S v hP
-      (fun x hx => (mem_filter.mp hx).2.2)
-      (fun x hx => hinit x (hpre i x (mem_filter.mp hx).2.1) (mem_filter.mp hx).2.2) (γ i) hmin
-  rw [numPassing_eq]
-  exact Nat.add_eq_left.mpr
-    (eq_zero_of_four_mul_le_three_mul D hn ((card_le_univ _).trans hX) hstep)
+  let S i : Finset X := {x | PassesTests v (A i) x ∧ v x ≠ 0}
+  have hpre (i x) : PassesTests v (A i) x → PassesTests v (A 0) x :=
+    Nat.rec id (fun i ih h => ih ((passesTests_append_singleton ..).mp (hA i ▸ h)).1) i
+  have hcount (i) (γ' : Fin P → Fin m × Bool) :
+      #{x | PassesTests v (A i ++ [testRow γ']) x ∧ v x ≠ 0} =
+        #{x ∈ S i | testParity γ' (v x) = false} :=
+    congrArg card (ext fun _ => by
+      simp [S, passesTests_append_singleton, testRow_dotProduct, and_right_comm])
+  rw [numPassing_eq, eq_zero_of_four_mul_le_three_mul (fun i => #(S i)) hn
+    ((card_le_univ _).trans hX) fun i => ?_, add_zero]
+  simp only [S, hA, hcount]
+  refine four_mul_card_accept_le_of_forall_le _ v hP (fun _ hx => (mem_filter.mp hx).2.2)
+    (fun x hx => hinit x (hpre i x (mem_filter.mp hx).2.1) (mem_filter.mp hx).2.2) (γ i)
+    fun γ' => ?_
+  have := hγ i γ'
+  simp only [numPassing_eq, hcount, S] at this
+  omega
 
 end Cslib.BitString

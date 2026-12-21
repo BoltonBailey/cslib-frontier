@@ -12,9 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Linear algebra of bit-string spaces via `ZMod 2`
@@ -107,11 +104,9 @@ theorem toZModSpace_dotProduct {ι : Type*} [Fintype ι] (u v : ι → Bool) :
 /-- `toZModSpace` maps single-coordinate vectors `Pi.single i b` to `Pi.single i (bitEquiv.symm b)`.
 -/
 theorem toZModSpace_single {ι : Type*} [DecidableEq ι] (i : ι) (b : Bool) :
-    toZModSpace ι (Pi.single i b) = Pi.single i (bitEquiv.symm b) := by
-  funext j
-  by_cases h : j = i
-  · subst h; simp only [toZModSpace_apply, Pi.single_eq_same]
-  · simp only [toZModSpace_apply, Pi.single_eq_of_ne h]; rfl
+    toZModSpace ι (Pi.single i b) = Pi.single i (bitEquiv.symm b) :=
+  funext fun _ => by
+    simp only [toZModSpace_apply, Pi.single_apply, apply_ite bitEquiv.symm, map_zero]
 
 /-- Order isomorphism between `Bool`-submodules of `ι → Bool` and `(ZMod 2)`-subspaces of
 `ι → ZMod 2`. -/
@@ -121,10 +116,8 @@ def submoduleZModIso (ι : Type*) :
 
 @[simp]
 theorem mem_submoduleZModIso {ι : Type*} {V : Submodule Bool (ι → Bool)} {z : ι → ZMod 2} :
-    z ∈ submoduleZModIso ι V ↔ (toZModSpace ι).symm z ∈ V := by
-  rw [submoduleZModIso, Submodule.orderIsoMapComap_apply, Submodule.mem_map]
-  exact ⟨fun ⟨x, hx, hxz⟩ => hxz ▸ ((toZModSpace ι).symm_apply_apply x).symm ▸ hx,
-    fun hz => ⟨(toZModSpace ι).symm z, hz, (toZModSpace ι).apply_symm_apply z⟩⟩
+    z ∈ submoduleZModIso ι V ↔ (toZModSpace ι).symm z ∈ V :=
+  Submodule.mem_map_equiv V
 
 theorem toZModSpace_mem_submoduleZModIso {ι : Type*} {V : Submodule Bool (ι → Bool)}
     {x : ι → Bool} :
@@ -188,39 +181,35 @@ theorem linearMapZModEquiv_symm_apply {ι₁ ι₂ : Type*}
 
 theorem submoduleZModIso_map {ι₁ ι₂ : Type*} (f : (ι₁ → Bool) →ₗ[Bool] (ι₂ → Bool))
     (V : Submodule Bool (ι₁ → Bool)) :
-    submoduleZModIso ι₂ (V.map f) = (submoduleZModIso ι₁ V).map (linearMapZModEquiv ι₁ ι₂ f) := by
-  ext y
-  obtain ⟨w, rfl⟩ := (toZModSpace ι₂).surjective y
-  simp only [toZModSpace_mem_submoduleZModIso, Submodule.mem_map]
-  refine ⟨fun ⟨x, hx, h⟩ => ⟨toZModSpace ι₁ x, toZModSpace_mem_submoduleZModIso.mpr hx,
-      by rw [linearMapZModEquiv_toZModSpace, h]⟩,
-    fun ⟨z, hz, h⟩ => ⟨(toZModSpace ι₁).symm z, mem_submoduleZModIso.mp hz,
-      (toZModSpace ι₂).injective (by rwa [← linearMapZModEquiv_apply])⟩⟩
+    submoduleZModIso ι₂ (V.map f) = (submoduleZModIso ι₁ V).map (linearMapZModEquiv ι₁ ι₂ f) :=
+  ((Submodule.map_comp f (toZModSpace ι₂).toLinearMap V).symm.trans <|
+    congrArg (V.map ·) (LinearMap.ext fun _ => (linearMapZModEquiv_toZModSpace f _).symm)).trans
+    (Submodule.map_comp (toZModSpace ι₁).toLinearMap (linearMapZModEquiv ι₁ ι₂ f) V)
 
 theorem submoduleZModIso_comap {ι₁ ι₂ : Type*} (f : (ι₁ → Bool) →ₗ[Bool] (ι₂ → Bool))
     (W : Submodule Bool (ι₂ → Bool)) :
     submoduleZModIso ι₁ (W.comap f) =
-      (submoduleZModIso ι₂ W).comap (linearMapZModEquiv ι₁ ι₂ f) := by
-  ext z
-  obtain ⟨x, rfl⟩ := (toZModSpace ι₁).surjective z
-  simp only [toZModSpace_mem_submoduleZModIso, Submodule.mem_comap, linearMapZModEquiv_toZModSpace]
+      (submoduleZModIso ι₂ W).comap (linearMapZModEquiv ι₁ ι₂ f) :=
+  SetLike.ext fun _ => by simp only [mem_submoduleZModIso, Submodule.mem_comap,
+    linearMapZModEquiv_apply, (toZModSpace ι₂).symm_apply_apply]
 
+@[local simp]
 theorem submoduleZModIso_ker {ι₁ ι₂ : Type*} (f : (ι₁ → Bool) →ₗ[Bool] (ι₂ → Bool)) :
     submoduleZModIso ι₁ (LinearMap.ker f) = LinearMap.ker (linearMapZModEquiv ι₁ ι₂ f) := by
-  rw [← Submodule.comap_bot, submoduleZModIso_comap, map_bot]
-  rfl
+  simpa only [Submodule.comap_bot, map_bot] using submoduleZModIso_comap f ⊥
 
+@[local simp]
 theorem submoduleZModIso_range {ι₁ ι₂ : Type*} (f : (ι₁ → Bool) →ₗ[Bool] (ι₂ → Bool)) :
     submoduleZModIso ι₂ (LinearMap.range f) = LinearMap.range (linearMapZModEquiv ι₁ ι₂ f) := by
   rw [← Submodule.map_top, submoduleZModIso_map, map_top, Submodule.map_top]
 
 /-- Conjugating `H.mulVecLin` along `toZModSpace` yields `(H.map bitEquiv.symm).mulVecLin`. -/
+@[local simp]
 theorem linearMapZModEquiv_mulVecLin {ι₁ ι₂ : Type*} [Fintype ι₁] (H : Matrix ι₂ ι₁ Bool) :
-    linearMapZModEquiv ι₁ ι₂ H.mulVecLin = (H.map bitEquiv.symm).mulVecLin := by
-  ext z i
-  obtain ⟨x, rfl⟩ := (toZModSpace ι₁).surjective z
-  simp only [linearMapZModEquiv_toZModSpace, mulVecLin_apply, mulVec, dotProduct, toZModSpace_apply,
-    Matrix.map_apply, map_sum, map_mul]
+    linearMapZModEquiv ι₁ ι₂ H.mulVecLin = (H.map bitEquiv.symm).mulVecLin :=
+  LinearMap.ext fun _ => funext fun _ => by
+    simp only [linearMapZModEquiv_apply, mulVecLin_apply, mulVec, dotProduct, toZModSpace_apply,
+      toZModSpace_symm_apply, Matrix.map_apply, map_sum, map_mul, bitEquiv.symm_apply_apply]
 
 /-! ### Dimension, cardinality, complements, and rank-nullity over `Bool` -/
 
@@ -228,61 +217,37 @@ theorem linearMapZModEquiv_mulVecLin {ι₁ ι₂ : Type*} [Fintype ι₁] (H : 
 @[simp]
 theorem finrank_submoduleZModIso {ι : Type*} (V : Submodule Bool (ι → Bool)) :
     finrank (ZMod 2) (submoduleZModIso ι V) = finrank Bool V :=
-  (congrArg Cardinal.toNat <|
-    rank_eq_of_equiv_equiv (R := Bool) (R' := ZMod 2) (M := V) (M₁ := submoduleZModIso ι V)
-      bitEquiv.symm ((toZModSpace ι).submoduleMap V).toAddEquiv bitEquiv.symm.bijective
-      fun c v => Subtype.ext (map_smulₛₗ (toZModSpace ι) c v.val)).symm
+  (congrArg Cardinal.toNat <| rank_eq_of_equiv_equiv bitEquiv.symm
+    ((toZModSpace ι).submoduleMap V).toAddEquiv bitEquiv.symm.bijective
+    fun c v => Subtype.ext (map_smulₛₗ (toZModSpace ι) c v.val)).symm
 
 /-- A `Bool`-submodule `V` of a finite coordinate space `ι → Bool` has `2 ^ finrank Bool V`
 elements. -/
 theorem natCard_submodule_bool {ι : Type*} [Finite ι] (V : Submodule Bool (ι → Bool)) :
     Nat.card V = 2 ^ finrank Bool V := by
   have eV : V ≃ submoduleZModIso ι V := ((toZModSpace ι).submoduleMap V).toEquiv
-  have : Finite (submoduleZModIso ι V) := Finite.of_equiv V eV
   rw [Nat.card_congr eV, Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod,
     finrank_submoduleZModIso]
 
 /-- Every `Bool`-submodule of `ι → Bool` has a direct-sum complement. -/
 theorem exists_isCompl_bool {ι : Type*} (U : Submodule Bool (ι → Bool)) :
     ∃ W : Submodule Bool (ι → Bool), IsCompl U W := by
-  obtain ⟨WZ, hWZ⟩ := Submodule.exists_isCompl (submoduleZModIso ι U)
-  exact ⟨(submoduleZModIso ι).symm WZ, by
-    simpa only [(submoduleZModIso ι).symm_apply_apply] using
-      (submoduleZModIso ι).symm.isCompl_iff.mp hWZ⟩
+  obtain ⟨W, hW⟩ := Submodule.exists_isCompl (submoduleZModIso ι U)
+  exact ⟨_, by simpa using (submoduleZModIso ι).symm.isCompl_iff.mp hW⟩
 
 /-- Relative complement existence inside a `Bool`-submodule `V` of `ι → Bool`. -/
 theorem exists_isCompl_submodule_bool {ι : Type*} {K V : Submodule Bool (ι → Bool)}
     (hKV : K ≤ V) :
     ∃ U : Submodule Bool (ι → Bool), U ≤ V ∧ U ⊓ K = ⊥ ∧ U ⊔ K = V := by
-  let VZ := submoduleZModIso ι V
-  obtain ⟨UZ, hUZ⟩ := Submodule.exists_isCompl ((submoduleZModIso ι K).comap VZ.subtype)
-  refine ⟨(submoduleZModIso ι).symm (UZ.map VZ.subtype), ?_, ?_, ?_⟩
-  · rw [← (submoduleZModIso ι).le_iff_le, (submoduleZModIso ι).apply_symm_apply]
-    exact Submodule.map_subtype_le _ _
-  · rw [eq_bot_iff, ← (submoduleZModIso ι).le_iff_le, map_inf,
-      (submoduleZModIso ι).apply_symm_apply, map_bot]
-    rintro y ⟨hy1, hy2⟩
-    obtain ⟨⟨w, hwV⟩, hwU, rfl⟩ := Submodule.mem_map.mp hy1
-    have hmem : (⟨w, hwV⟩ : VZ) ∈ (submoduleZModIso ι K).comap VZ.subtype ⊓ UZ := ⟨hy2, hwU⟩
-    rw [hUZ.inf_eq_bot, Submodule.mem_bot] at hmem
-    rcases congrArg Subtype.val hmem with rfl
-    exact Submodule.zero_mem _
-  · refine le_antisymm (sup_le (by
-      rw [← (submoduleZModIso ι).le_iff_le, (submoduleZModIso ι).apply_symm_apply]
-      exact Submodule.map_subtype_le _ _) hKV) ?_
-    rw [← (submoduleZModIso ι).le_iff_le, map_sup, (submoduleZModIso ι).apply_symm_apply, sup_comm]
-    intro w hw
-    obtain ⟨k, hk, u, hu, hku⟩ := Submodule.mem_sup.mp
-      (hUZ.sup_eq_top ▸ Submodule.mem_top : (⟨w, hw⟩ : VZ) ∈ _)
-    exact Submodule.mem_sup.mpr ⟨k.val, hk, u.val, Submodule.mem_map.mpr ⟨u, hu, rfl⟩,
-      congrArg Subtype.val hku⟩
+  obtain ⟨W, hW⟩ := exists_isCompl_bool K
+  exact ⟨V ⊓ W, inf_le_left, by rw [inf_assoc, hW.symm.inf_eq_bot, inf_bot_eq],
+    by rw [sup_comm, inf_comm V W, ← sup_inf_assoc_of_le W hKV, hW.sup_eq_top, top_inf_eq]⟩
 
 /-- Modular dimension identity for the sum and intersection of two `Bool`-submodules of `ι → Bool`.
 -/
 theorem finrank_sup_add_finrank_inf_bool {ι : Type*} [Finite ι]
     (U K : Submodule Bool (ι → Bool)) :
     finrank Bool ↥(U ⊔ K) + finrank Bool ↥(U ⊓ K) = finrank Bool U + finrank Bool K := by
-  have : Finite (ι → ZMod 2) := Finite.of_equiv (ι → Bool) (toZModSpace ι).toEquiv
   simp_rw [← finrank_submoduleZModIso]
   rw [map_sup, map_inf]
   exact Submodule.finrank_sup_add_finrank_inf_eq _ _
@@ -291,23 +256,11 @@ theorem finrank_sup_add_finrank_inf_bool {ι : Type*} [Finite ι]
 theorem finrank_map_add_finrank_inf_ker_bool {ι₁ ι₂ : Type*} [Finite ι₁]
     (f : (ι₁ → Bool) →ₗ[Bool] (ι₂ → Bool)) (V : Submodule Bool (ι₁ → Bool)) :
     finrank Bool ↥(V.map f) + finrank Bool ↥(V ⊓ LinearMap.ker f) = finrank Bool V := by
-  let fZ := linearMapZModEquiv ι₁ ι₂ f
-  let VZ := submoduleZModIso ι₁ V
-  have hmap : submoduleZModIso ι₂ (V.map f) = LinearMap.range (fZ.domRestrict VZ) := by
-    rw [submoduleZModIso_map, LinearMap.range_domRestrict]
-  have hker : submoduleZModIso ι₁ (V ⊓ LinearMap.ker f) = VZ ⊓ LinearMap.ker fZ := by
-    rw [map_inf, submoduleZModIso_ker]
-  let eK : LinearMap.ker (fZ.domRestrict VZ) ≃ₗ[ZMod 2] ↥(VZ ⊓ LinearMap.ker fZ) :=
-    { toFun := fun v => ⟨v.val.val, v.val.property, LinearMap.mem_ker.mpr v.property⟩
-      invFun := fun w => ⟨⟨w.val, w.property.1⟩, LinearMap.mem_ker.mpr w.property.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  have : Finite (ι₁ → ZMod 2) := Finite.of_equiv (ι₁ → Bool) (toZModSpace ι₁).toEquiv
-  simp_rw [← finrank_submoduleZModIso]
-  rw [hmap, hker, ← eK.finrank_eq]
-  exact LinearMap.finrank_range_add_finrank_ker (fZ.domRestrict VZ)
+  have h := LinearMap.finrank_range_add_finrank_ker
+    ((linearMapZModEquiv ι₁ ι₂ f).domRestrict (submoduleZModIso ι₁ V))
+  rw [LinearMap.range_domRestrict, LinearMap.ker_domRestrict, ← Submodule.finrank_map_subtype_eq,
+    Submodule.map_comap_subtype, ← submoduleZModIso_map, ← submoduleZModIso_ker, ← map_inf] at h
+  rwa [finrank_submoduleZModIso, finrank_submoduleZModIso, finrank_submoduleZModIso] at h
 
 /-- Rank-nullity on the full coordinate space `ι₁ → Bool`. -/
 theorem finrank_range_add_finrank_ker_bool {ι₁ ι₂ : Type*} [Fintype ι₁]
@@ -323,21 +276,12 @@ theorem finrank_range_add_finrank_ker_bool {ι₁ ι₂ : Type*} [Fintype ι₁]
 theorem finrank_comap_codim_le_bool {ι₁ ι₂ : Type*} [Fintype ι₁] [Fintype ι₂]
     (f : (ι₁ → Bool) →ₗ[Bool] (ι₂ → Bool)) (V : Submodule Bool (ι₂ → Bool)) :
     Fintype.card ι₁ + finrank Bool V ≤ finrank Bool ↥(V.comap f) + Fintype.card ι₂ := by
-  let VZ := submoduleZModIso ι₂ V
-  let gZ := VZ.mkQ.comp (linearMapZModEquiv ι₁ ι₂ f)
-  have hker : LinearMap.ker gZ = submoduleZModIso ι₁ (V.comap f) := by
-    rw [submoduleZModIso_comap]
-    ext z
-    simp only [gZ, LinearMap.mem_ker, LinearMap.comp_apply, Submodule.mkQ_apply,
-      Submodule.Quotient.mk_eq_zero, Submodule.mem_comap, VZ]
-  have hrank := (LinearMap.finrank_range_add_finrank_ker gZ).trans
-    (Module.finrank_fintype_fun_eq_card _)
-  have hquot := (Submodule.finrank_quotient_add_finrank VZ).trans
-    (Module.finrank_fintype_fun_eq_card _)
-  have hle : finrank (ZMod 2) (LinearMap.range gZ) ≤ finrank (ZMod 2) ((ι₂ → ZMod 2) ⧸ VZ) :=
-    Submodule.finrank_le _
-  rw [hker, finrank_submoduleZModIso] at hrank
-  rw [finrank_submoduleZModIso] at hquot
+  let g := (submoduleZModIso ι₂ V).mkQ.comp (linearMapZModEquiv ι₁ ι₂ f)
+  have h1 := LinearMap.finrank_range_add_finrank_ker g
+  have h2 := Submodule.finrank_quotient_add_finrank (submoduleZModIso ι₂ V)
+  have h3 := Submodule.finrank_le (LinearMap.range g)
+  rw [LinearMap.ker_comp, Submodule.ker_mkQ, ← submoduleZModIso_comap] at h1
+  rw [finrank_submoduleZModIso, Module.finrank_fintype_fun_eq_card] at h1 h2
   omega
 
 /-- Every `Bool`-submodule `V` of `ι → Bool` of dimension at least `k` contains a `k`-dimensional
@@ -345,19 +289,14 @@ theorem finrank_comap_codim_le_bool {ι₁ ι₂ : Type*} [Fintype ι₁] [Finty
 theorem exists_submodule_finrank_eq_bool {ι : Type*} [Finite ι]
     (V : Submodule Bool (ι → Bool)) (k : ℕ) (hk : k ≤ finrank Bool V) :
     ∃ U : Submodule Bool (ι → Bool), U ≤ V ∧ finrank Bool U = k := by
-  have : Finite (ι → ZMod 2) := Finite.of_equiv (ι → Bool) (toZModSpace ι).toEquiv
-  rw [← finrank_submoduleZModIso] at hk
-  let B0 := Module.finBasis (ZMod 2) (submoduleZModIso ι V)
-  let g : Fin k → ι → ZMod 2 := fun i => B0 (Fin.castLE hk i)
-  let UZ := Submodule.span (ZMod 2) (Set.range g)
-  have hli : LinearIndependent (ZMod 2) g :=
-    (B0.linearIndependent.comp _ (Fin.castLE_injective hk)).map'
-      (submoduleZModIso ι V).subtype (LinearMap.ker_eq_bot.mpr Subtype.val_injective)
-  refine ⟨(submoduleZModIso ι).symm UZ, ?_, ?_⟩
-  · rw [← (submoduleZModIso ι).le_iff_le, (submoduleZModIso ι).apply_symm_apply]
-    exact Submodule.span_le.mpr (by rintro _ ⟨i, rfl⟩; exact (B0 _).property)
-  · rw [← finrank_submoduleZModIso, (submoduleZModIso ι).apply_symm_apply, finrank_span_eq_card hli,
-      Fintype.card_fin]
+  let B := Module.finBasis (ZMod 2) (submoduleZModIso ι V)
+  refine ⟨(submoduleZModIso ι).symm
+      ((Submodule.span (ZMod 2) (Set.range (B ∘ Fin.castLE (finrank_submoduleZModIso V ▸ hk)))).map
+        (submoduleZModIso ι V).subtype),
+    (submoduleZModIso ι).le_iff_le.mp (by simpa using Submodule.map_subtype_le _ _), ?_⟩
+  rw [← finrank_submoduleZModIso, (submoduleZModIso ι).apply_symm_apply,
+    Submodule.finrank_map_subtype_eq,
+    finrank_span_eq_card (B.linearIndependent.comp _ (Fin.castLE_injective _)), Fintype.card_fin]
 
 /-! ### Orthogonal complement (dual code) over fields and `Bool` -/
 
@@ -380,9 +319,7 @@ theorem mem_orthogonal {R ι : Type*} [CommRing R] [Fintype ι] {V : Submodule R
 
 theorem le_orthogonal_orthogonal {R ι : Type*} [CommRing R] [Fintype ι]
     (V : Submodule R (ι → R)) :
-    V ≤ orthogonal (orthogonal V) := fun x hx y hy => by
-  rw [dotProduct_comm]
-  exact hy x hx
+    V ≤ orthogonal (orthogonal V) := fun x hx y hy => dotProduct_comm x y ▸ hy x hx
 
 /-- Over any commutative ring, the orthogonal complement of the row space `range Hᵀ.mulVecLin` is
 the kernel `ker H.mulVecLin`. -/
@@ -390,14 +327,10 @@ theorem orthogonal_range_transpose_mulVecLin {R κ ι : Type*} [CommRing R] [Fin
     (H : Matrix κ ι R) :
     orthogonal (LinearMap.range H.transpose.mulVecLin) = LinearMap.ker H.mulVecLin := by
   ext y
+  classical
   simp only [mem_orthogonal, LinearMap.mem_range, mulVecLin_apply, forall_exists_index,
-    forall_apply_eq_imp_iff, LinearMap.mem_ker]
-  refine ⟨fun h => funext fun i => ?_, fun hy c => ?_⟩
-  · classical
-    change H i ⬝ᵥ y = 0
-    simpa only [mulVec_transpose, single_vecMul, one_smul, Pi.zero_apply, row_def] using
-      h (Pi.single i 1)
-  · rw [mulVec_transpose, ← dotProduct_mulVec, hy, dotProduct_zero]
+    forall_apply_eq_imp_iff, mulVec_transpose, ← dotProduct_mulVec, LinearMap.mem_ker]
+  exact ⟨fun h => funext fun i => by simpa using h (Pi.single i 1), fun h _ => by simp [h]⟩
 
 /-- Over a field `K`, `dim K (orthogonal W) + dim K W = |ι|`. -/
 theorem finrank_orthogonal_add_finrank {K ι : Type*} [Field K] [Fintype ι]
@@ -405,38 +338,21 @@ theorem finrank_orthogonal_add_finrank {K ι : Type*} [Field K] [Fintype ι]
     finrank K (orthogonal W) + finrank K W = Fintype.card ι := by
   let b := Module.finBasis K W
   let M : Matrix (Fin (finrank K W)) ι K := Matrix.of fun i j => (b i).val j
-  have hker : orthogonal W = LinearMap.ker M.mulVecLin := by
-    ext y
-    simp only [mem_orthogonal, LinearMap.mem_ker, funext_iff, mulVecLin_apply, mulVec, M, of_apply,
-      Pi.zero_apply]
-    refine ⟨fun hy i => hy (b i).val (b i).property, fun hy x hx => ?_⟩
-    have hrepr : x = ∑ i, b.repr ⟨x, hx⟩ i • (b i).val := by
-      simpa only [Submodule.coe_sum, Submodule.coe_smul_of_tower] using
-        congrArg Subtype.val (b.sum_repr ⟨x, hx⟩).symm
-    rw [hrepr, sum_dotProduct]
-    exact Finset.sum_eq_zero fun i _ => by rw [smul_dotProduct, hy i, smul_zero]
-  have hinj : Function.Injective M.transpose.mulVecLin :=
-    (injective_iff_map_eq_zero M.transpose.mulVecLin).mpr fun c hc => by
-      have hsum : ∑ i, c i • b i = 0 := Subtype.ext <| funext fun j => by
-        have hj := congrFun hc j
-        simp only [mulVecLin_apply, mulVec, dotProduct, transpose_apply, M, of_apply, Pi.zero_apply,
-          Submodule.coe_sum, Submodule.coe_smul_of_tower, Finset.sum_apply, Pi.smul_apply,
-          smul_eq_mul, mul_comm (c _)] at hj ⊢
-        exact hj
-      exact funext (Fintype.linearIndependent_iff.mp b.linearIndependent c hsum)
-  have hrankT : M.transpose.rank = finrank K W := by
-    have h := Matrix.rank_add_finrank_ker_mulVecLin M.transpose
-    rwa [LinearMap.ker_eq_bot.mpr hinj, finrank_bot, add_zero, Fintype.card_fin] at h
-  have hnull := Matrix.rank_add_finrank_ker_mulVecLin M
-  rwa [← rank_transpose, hrankT, ← hker, add_comm] at hnull
+  have hrange : LinearMap.range M.transpose.mulVecLin = W := by
+    rw [show M.transpose.mulVecLin = W.subtype.comp (Fintype.linearCombination K b) from
+      LinearMap.ext fun _ => funext fun _ => by
+        simp [M, mulVec, dotProduct, Fintype.linearCombination_apply, mul_comm]]
+    simp [LinearMap.range_comp, Fintype.range_linearCombination, b.span_eq]
+  have h := Matrix.rank_add_finrank_ker_mulVecLin M
+  rwa [← rank_transpose, ← finrank_range_mulVecLin, hrange,
+    ← orthogonal_range_transpose_mulVecLin, hrange, add_comm] at h
 
 /-- Over a field `K`, the double orthogonal complement of a subspace `W` of `ι → K` is `W`. -/
 @[simp]
 theorem orthogonal_orthogonal {K ι : Type*} [Field K] [Fintype ι] (W : Submodule K (ι → K)) :
-    orthogonal (orthogonal W) = W := by
-  have h1 := finrank_orthogonal_add_finrank W
-  have h2 := finrank_orthogonal_add_finrank (orthogonal W)
-  exact (Submodule.eq_of_le_of_finrank_eq (le_orthogonal_orthogonal W) (by omega)).symm
+    orthogonal (orthogonal W) = W :=
+  (Submodule.eq_of_le_of_finrank_eq (le_orthogonal_orthogonal W) <| by
+    grind [finrank_orthogonal_add_finrank W, finrank_orthogonal_add_finrank (orthogonal W)]).symm
 
 /-- Over a field `K`, the orthogonal complement of `ker H.mulVecLin` is the row space
 `range Hᵀ.mulVecLin`. -/
@@ -446,40 +362,35 @@ theorem orthogonal_ker_mulVecLin {K κ ι : Type*} [Field K] [Fintype κ] [Finty
   rw [← orthogonal_range_transpose_mulVecLin, orthogonal_orthogonal]
 
 /-- `submoduleZModIso` commutes with `orthogonal`. -/
+@[local simp]
 theorem submoduleZModIso_orthogonal {ι : Type*} [Fintype ι] (V : Submodule Bool (ι → Bool)) :
     submoduleZModIso ι (orthogonal V) = orthogonal (submoduleZModIso ι V) := by
   ext y
   obtain ⟨w, rfl⟩ := (toZModSpace ι).surjective y
   simp only [toZModSpace_mem_submoduleZModIso, mem_orthogonal]
-  refine ⟨fun hw z hz => ?_, fun hw x hx => ?_⟩
-  · obtain ⟨x, rfl⟩ := (toZModSpace ι).surjective z
-    rw [toZModSpace_dotProduct, hw x (toZModSpace_mem_submoduleZModIso.mp hz), map_zero]
-  · exact bitEquiv.symm.injective <| by
-      rw [← toZModSpace_dotProduct, map_zero]
-      exact hw (toZModSpace ι x) (toZModSpace_mem_submoduleZModIso.mpr hx)
+  exact (toZModSpace ι).toEquiv.forall_congr fun _ => by
+    simp only [LinearEquiv.coe_toEquiv, toZModSpace_mem_submoduleZModIso, toZModSpace_dotProduct,
+      map_eq_zero_iff _ bitEquiv.symm.injective]
 
 /-- Dual-code dimension identity over `Bool`: `dim Bool (orthogonal V) + dim Bool V = |ι|`. -/
 theorem finrank_orthogonal_add_finrank_bool {ι : Type*} [Fintype ι]
     (V : Submodule Bool (ι → Bool)) :
     finrank Bool (orthogonal V) + finrank Bool V = Fintype.card ι := by
-  rw [← finrank_submoduleZModIso, ← finrank_submoduleZModIso V, submoduleZModIso_orthogonal]
-  exact finrank_orthogonal_add_finrank (submoduleZModIso ι V)
+  have h := finrank_orthogonal_add_finrank (submoduleZModIso ι V)
+  rwa [← submoduleZModIso_orthogonal, finrank_submoduleZModIso, finrank_submoduleZModIso] at h
 
 /-- Double-orthogonal involution over `Bool`: `orthogonal (orthogonal V) = V`. -/
 @[simp]
 theorem orthogonal_orthogonal_bool {ι : Type*} [Fintype ι] (V : Submodule Bool (ι → Bool)) :
     orthogonal (orthogonal V) = V :=
-  (submoduleZModIso ι).injective <| by
-    rw [submoduleZModIso_orthogonal, submoduleZModIso_orthogonal, orthogonal_orthogonal]
+  (submoduleZModIso ι).injective <| by simp
 
 /-- Over `Bool`, the orthogonal complement of `ker H.mulVecLin` is the row space
 `range Hᵀ.mulVecLin`. -/
 theorem orthogonal_ker_mulVecLin_bool {κ ι : Type*} [Fintype κ] [Fintype ι] (H : Matrix κ ι Bool) :
     orthogonal (LinearMap.ker H.mulVecLin) = LinearMap.range H.transpose.mulVecLin :=
   (submoduleZModIso ι).injective <| by
-    have hT : (H.map bitEquiv.symm).transpose = H.transpose.map bitEquiv.symm := rfl
-    rw [submoduleZModIso_orthogonal, submoduleZModIso_ker, linearMapZModEquiv_mulVecLin,
-      orthogonal_ker_mulVecLin, submoduleZModIso_range, linearMapZModEquiv_mulVecLin, hT]
+    simp [-mulVecLin_transpose, orthogonal_ker_mulVecLin, Matrix.transpose_map]
 
 end Orthogonal
 

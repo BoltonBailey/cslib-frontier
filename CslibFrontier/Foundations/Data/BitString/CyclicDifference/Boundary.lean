@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Tactic.SplitIfs
 
 /-!
 # Ordered boundary operations on cyclic differences
@@ -44,6 +43,8 @@ public section
 
 namespace Cslib.BitString
 
+attribute [local grind =] Nat.mod_eq_of_lt
+
 /-- Identify old ports `i` and `i+1`, keeping `i`; at the last edge identify the last
 port with port 0 and keep port 0. All other free ports keep their order. -/
 @[expose] def zeroPort {n : ℕ} (i j : Fin (n + 2)) : Fin (n + 1) :=
@@ -60,44 +61,25 @@ port with port 0 and keep port 0. All other free ports keep their order. -/
     Fin (n + 2) :=
   if j.val ≤ i.val then ⟨j.val, by omega⟩ else ⟨j.val + 1, by omega⟩
 
-private theorem val_zeroPort {n : ℕ} (i j : Fin (n + 2)) :
-    (zeroPort i j).val = if j.val ≤ i.val ∧ j.val < n + 1 then j.val
-      else if i.val = n + 1 then 0 else j.val - 1 := by
-  unfold zeroPort
-  split_ifs <;> rfl
-
-private theorem val_retainPort {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) :
-    (retainPort i j).val = if j.val ≤ i.val then j.val else j.val + 1 := by
-  unfold retainPort
-  split_ifs <;> rfl
-
-private theorem val_differencePort {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) :
-    (differencePort i j).val = if j.val < i.val then j.val else j.val + 1 := by
-  by_cases h : j.val < i.val
-  · simp only [differencePort, Fin.succAbove_of_castSucc_lt _ _ (show j.castSucc < i from h),
-      Fin.val_castSucc, h, ite_true]
-  · simp only [differencePort, Fin.succAbove_of_le_castSucc _ _
-      (show i ≤ j.castSucc from Nat.le_of_not_gt h), Fin.val_succ, h, ite_false]
-
 /-- Retaining ports after adjacent identification recovers the new free-port labels. -/
 @[simp] theorem zeroPort_retainPort {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) :
     zeroPort i (retainPort i j) = j := by
-  fin_index [val_zeroPort, val_retainPort]
+  fin_index [zeroPort, retainPort]
 
 /-- The deleted edge has equal endpoint labels, including the wraparound case. -/
 theorem zeroPort_next {n : ℕ} (i : Fin (n + 2)) :
     zeroPort i (finRotate (n + 2) i) = zeroPort i i := by
-  fin_index [val_zeroPort, val_finRotate]
+  fin_index [zeroPort, val_finRotate]
 
 /-- Each retained edge starts at its corresponding new port. -/
 theorem zeroPort_differencePort {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) :
     zeroPort i (differencePort i j) = j := by
-  fin_index [val_zeroPort, val_differencePort]
+  fin_index [zeroPort, differencePort, Fin.succAbove]
 
 /-- Each retained edge ends at the cyclic successor of its corresponding new port. -/
 theorem zeroPort_next_differencePort {n : ℕ} (i : Fin (n + 2)) (j : Fin (n + 1)) :
     zeroPort i (finRotate (n + 2) (differencePort i j)) = finRotate (n + 1) j := by
-  fin_index [val_zeroPort, val_finRotate, val_differencePort]
+  fin_index [zeroPort, val_finRotate, differencePort, Fin.succAbove]
 
 /-- Adjacent identification forces exactly the deleted difference to zero. -/
 theorem cyclicDifference_zeroPort {n : ℕ} (i : Fin (n + 2)) (y : Fin (n + 1) → Bool) :
@@ -107,10 +89,10 @@ theorem cyclicDifference_zeroPort {n : ℕ} (i : Fin (n + 2)) (y : Fin (n + 1) �
 /-- All remaining differences are retained in their original cyclic order. -/
 theorem cyclicDifference_zeroPort_differencePort {n : ℕ} (i : Fin (n + 2))
     (y : Fin (n + 1) → Bool) :
-    cyclicDifference (y ∘ zeroPort i) ∘ differencePort i = cyclicDifference y := by
-  funext j
-  simp only [cyclicDifference, Function.comp_apply, zeroPort_differencePort,
-    zeroPort_next_differencePort]
+    cyclicDifference (y ∘ zeroPort i) ∘ differencePort i = cyclicDifference y :=
+  funext fun _ => by
+    simp only [cyclicDifference, Function.comp_apply, zeroPort_differencePort,
+      zeroPort_next_differencePort]
 
 /-- Old ports 1 and 3 share new free port 1; old port 2 becomes the fresh auxiliary.
 The free order is old ports `0,1,4,5,…`, with no permutation of the surviving ports. -/
@@ -130,26 +112,20 @@ The free order is old ports `0,1,4,5,…`, with no permutation of the surviving 
 /-- Complementing a cap assignment complements all old ports, including the hidden one. -/
 theorem capPort_not {n : ℕ} (y : Fin (n + 2) → Bool) (z : Fin 1 → Bool) :
     (Sum.elim (fun i => !y i) (fun i => !z i)) ∘ capPort =
-      fun i => !((Sum.elim y z) (capPort i)) := by
-  funext i
-  dsimp only [Function.comp_apply]
-  cases capPort i <;> rfl
+      fun i => !((Sum.elim y z) (capPort i)) :=
+  funext fun i => by cases h : capPort i <;> simp [h]
 
 /-- Re-expanding a retained port returns the original port except for the merged endpoint. -/
 theorem retainPort_zeroPort {n : ℕ} (i j : Fin (n + 2)) :
     retainPort i (zeroPort i j) = j ∨
       (j = finRotate (n + 2) i ∧ retainPort i (zeroPort i j) = i) ∨
       (j = i ∧ retainPort i (zeroPort i j) = finRotate (n + 2) i) := by
-  fin_index [val_zeroPort, val_retainPort, val_finRotate]
+  fin_index [zeroPort, retainPort, val_finRotate]
 
 /-- An assignment with zero difference at `i` is exactly the expansion of its retained ports. -/
 theorem comp_retainPort_zeroPort {n : ℕ} (i : Fin (n + 2)) (x : Fin (n + 2) → Bool)
-    (h : cyclicDifference x i = false) : (x ∘ retainPort i) ∘ zeroPort i = x := by
-  have he : x i = x (finRotate (n + 2) i) := by
-    simpa only [cyclicDifference, bne_eq_false_iff_eq] using h
-  funext j
-  rcases retainPort_zeroPort i j with hj | ⟨rfl, hj⟩ | ⟨rfl, hj⟩
-  exacts [congrArg x hj, (congrArg x hj).trans he, (congrArg x hj).trans he.symm]
+    (h : cyclicDifference x i = false) : (x ∘ retainPort i) ∘ zeroPort i = x :=
+  funext fun j => by grind [cyclicDifference, retainPort_zeroPort i j]
 
 /-- Adjacent equality restriction followed by deletion of the redundant port. -/
 @[expose] def zeroRestriction {n : ℕ} (i : Fin (n + 2))
@@ -165,15 +141,13 @@ The deleted coordinate must be zero; this is conditioned restriction, not plain 
 theorem mem_cyclicDifferenceRelation_zeroRestriction {n : ℕ} (i : Fin (n + 2))
     (P : Set (Fin (n + 2) → Bool)) (d : Fin (n + 1) → Bool) :
     d ∈ cyclicDifferenceRelation (zeroRestriction i P) ↔
-      ∃ s ∈ cyclicDifferenceRelation P, s i = false ∧ s ∘ differencePort i = d := by
-  constructor
-  · rintro ⟨y, hy, rfl⟩
-    exact ⟨_, ⟨_, hy, rfl⟩, cyclicDifference_zeroPort i y,
-      cyclicDifference_zeroPort_differencePort i y⟩
-  · rintro ⟨s, ⟨x, hx, rfl⟩, hi, rfl⟩
-    exact ⟨x ∘ retainPort i, by simpa [zeroRestriction, comp_retainPort_zeroPort i x hi] using hx,
-      by rw [← cyclicDifference_zeroPort_differencePort i (x ∘ retainPort i),
-        comp_retainPort_zeroPort i x hi]⟩
+      ∃ s ∈ cyclicDifferenceRelation P, s i = false ∧ s ∘ differencePort i = d :=
+  ⟨fun ⟨y, hy, h⟩ => ⟨_, ⟨_, hy, rfl⟩, cyclicDifference_zeroPort i y,
+      h ▸ cyclicDifference_zeroPort_differencePort i y⟩,
+    fun ⟨_, ⟨x, hx, hs⟩, hi, hd⟩ =>
+      let h := comp_retainPort_zeroPort i x (hs ▸ hi)
+      ⟨x ∘ retainPort i, by simpa [zeroRestriction, h] using hx,
+        by rw [← hd, ← hs, ← cyclicDifference_zeroPort_differencePort, h]⟩⟩
 
 /-- Old port 0 is retained as free port 0. -/
 @[simp] theorem capPort_zero (n : ℕ) : @capPort n 0 = Sum.inl 0 := by
@@ -194,48 +168,26 @@ theorem mem_cyclicDifferenceRelation_zeroRestriction {n : ℕ} (i : Fin (n + 2))
 /-- Old ports from 4 onward retain their order, shifted down by two. -/
 theorem capPort_of_four_le {n : ℕ} (j : Fin (n + 4)) (h : 4 ≤ j.val) :
     capPort j = Sum.inl ⟨j.val - 2, by omega⟩ := by
-  rcases (by omega : j.val ≠ 2 ∧ ¬j.val < 2 ∧ j.val ≠ 3) with ⟨h2, hlt, h3⟩
-  simp only [capPort, h2, h3, hlt, ite_false, dite_false]
+  grind [capPort]
 
 /-- Retained difference edges start at the corresponding new free ports of a cap. -/
 theorem capPort_capDifferencePort {n : ℕ} (j : Fin (n + 2)) :
     capPort (capDifferencePort j) = Sum.inl j := by
-  by_cases h0 : j.val = 0
-  · obtain rfl : j = 0 := Fin.ext h0
-    exact capPort_zero n
-  by_cases h1 : j.val = 1
-  · obtain rfl : j = 1 := Fin.ext h1
-    exact capPort_three n
-  simp only [capDifferencePort, h0, ite_false]
-  rw [capPort_of_four_le _ (by dsimp; omega)]
-  exact congrArg Sum.inl (by fin_index)
+  grind [capPort, capDifferencePort]
 
 /-- Retained difference edges end at the corresponding cyclic successors after a cap. -/
 theorem capPort_next_capDifferencePort {n : ℕ} (j : Fin (n + 2)) :
     capPort (finRotate (n + 4) (capDifferencePort j)) =
       Sum.inl (finRotate (n + 2) j) := by
-  by_cases h0 : j.val = 0
-  · obtain rfl : j = 0 := Fin.ext h0
-    simp [capDifferencePort]
-  by_cases hlast : j.val = n + 1
-  · obtain rfl : j = Fin.last (n + 1) := Fin.ext hlast
-    have he : capDifferencePort (Fin.last (n + 1)) = Fin.last (n + 3) := by
-      fin_index [capDifferencePort]
-    rw [he, finRotate_last, finRotate_last]
-    exact capPort_zero n
-  have hlt3 : j.val + 3 < n + 4 := by omega
-  have he : finRotate (n + 4) (capDifferencePort j) = ⟨j.val + 3, hlt3⟩ := by
-    fin_index [val_finRotate, capDifferencePort]
-  rw [he, capPort_of_four_le _ (by dsimp; omega)]
-  exact congrArg Sum.inl (by fin_index [val_finRotate])
+  grind [capPort, capDifferencePort, val_finRotate]
 
 /-- The cap retains precisely the differences in order `0,3,4,…`. -/
 theorem cyclicDifference_capPort {n : ℕ} (y : Fin (n + 2) → Bool) (z : Fin 1 → Bool) :
     cyclicDifference ((Sum.elim y z) ∘ capPort) ∘ capDifferencePort =
-      cyclicDifference y := by
-  funext j
-  simp only [cyclicDifference, Function.comp_apply, capPort_capDifferencePort,
-    capPort_next_capDifferencePort, Sum.elim_inl]
+      cyclicDifference y :=
+  funext fun _ => by
+    simp only [cyclicDifference, Function.comp_apply, capPort_capDifferencePort,
+      capPort_next_capDifferencePort, Sum.elim_inl]
 
 /-- A cap imposes equality of old differences 1 and 2. -/
 theorem cyclicDifference_capPort_pair {n : ℕ} (y : Fin (n + 2) → Bool)
@@ -246,23 +198,14 @@ theorem cyclicDifference_capPort_pair {n : ℕ} (y : Fin (n + 2) → Bool)
 
 /-- Equality of adjacent differences is equality of the two outside ports. -/
 theorem cyclicDifference_pair_eq_iff {n : ℕ} (x : Fin (n + 4) → Bool) :
-    cyclicDifference x 1 = cyclicDifference x 2 ↔ x 1 = x 3 := by
-  change (x 1 ^^ x 2) = (x 2 ^^ x 3) ↔ _
-  cases x 1 <;> cases x 2 <;> cases x 3 <;> decide
+    cyclicDifference x 1 = cyclicDifference x 2 ↔ x 1 = x 3 :=
+  (Bool.xor_comm (x 2) (x 1) ▸ Bool.xor_right_inj : ((x 1 ^^ x 2) = (x 2 ^^ x 3)) ↔ x 1 = x 3)
 
 /-- Reconstruct an old assignment from its retained and hidden cap ports. -/
 theorem comp_capRetainPort_capPort {n : ℕ} (x : Fin (n + 4) → Bool)
     (h : x 1 = x 3) :
-    (Sum.elim (x ∘ capRetainPort) (fun _ : Fin 1 => x 2)) ∘ capPort = x := by
-  funext j
-  unfold Function.comp capPort
-  split_ifs with h2 hlt h3
-  · exact congrArg x (Fin.ext h2).symm
-  · simp only [Sum.elim_inl, capRetainPort, hlt, dite_true, Fin.eta]
-  · obtain rfl : j = 3 := Fin.ext (h3.trans (Nat.mod_eq_of_lt (by omega : 3 < n + 4)).symm)
-    exact h
-  · simp only [Sum.elim_inl, capRetainPort]
-    split_ifs <;> exact congrArg x (by fin_index)
+    (Sum.elim (x ∘ capRetainPort) (fun _ : Fin 1 => x 2)) ∘ capPort = x :=
+  funext fun _ => by grind [capPort, capRetainPort]
 
 /-- Identify old ports 1 and 3, hide old port 2, and retain the other free ports in order. -/
 @[expose] def capRelation {n : ℕ} (P : Set (Fin (n + 4) → Bool)) :
@@ -277,14 +220,13 @@ instance {n : ℕ} (P : Set (Fin (n + 4) → Bool)) [DecidablePred (· ∈ P)] :
 theorem mem_cyclicDifferenceRelation_capRelation {n : ℕ}
     (P : Set (Fin (n + 4) → Bool)) (d : Fin (n + 2) → Bool) :
     d ∈ cyclicDifferenceRelation (capRelation P) ↔
-      ∃ s ∈ cyclicDifferenceRelation P, s 1 = s 2 ∧ s ∘ capDifferencePort = d := by
-  constructor
-  · rintro ⟨y, ⟨z, hz⟩, rfl⟩
-    exact ⟨_, ⟨_, hz, rfl⟩, cyclicDifference_capPort_pair y z, cyclicDifference_capPort y z⟩
-  · rintro ⟨s, ⟨x, hx, rfl⟩, hi, rfl⟩
-    have he := comp_capRetainPort_capPort x ((cyclicDifference_pair_eq_iff x).mp hi)
-    exact ⟨x ∘ capRetainPort, ⟨fun _ => x 2, by simpa only [he] using hx⟩,
-      by rw [← cyclicDifference_capPort (x ∘ capRetainPort) (fun _ => x 2), he]⟩
+      ∃ s ∈ cyclicDifferenceRelation P, s 1 = s 2 ∧ s ∘ capDifferencePort = d :=
+  ⟨fun ⟨y, ⟨z, hz⟩, h⟩ => ⟨_, ⟨_, hz, rfl⟩, cyclicDifference_capPort_pair y z,
+      h ▸ cyclicDifference_capPort y z⟩,
+    fun ⟨_, ⟨x, hx, hs⟩, hi, hd⟩ =>
+      let he := comp_capRetainPort_capPort x ((cyclicDifference_pair_eq_iff x).mp (hs ▸ hi))
+      ⟨x ∘ capRetainPort, ⟨fun _ => x 2, he.symm ▸ hx⟩,
+        by rw [← hd, ← hs, ← cyclicDifference_capPort _ (fun _ => x 2), he]⟩⟩
 
 /-- The retained difference map is the standard increasing embedding omitting `i`. -/
 theorem differencePort_eq_succAbove {n : ℕ} (i : Fin (n + 2)) :
@@ -299,27 +241,16 @@ theorem differencePort_eq_succAbove {n : ℕ} (i : Fin (n + 2)) :
 theorem eq_pair_of_zero_restriction {n : ℕ} (i : Fin (n + 2)) (hi : i ≠ 0)
     (j : Fin (n + 1)) (s : Fin (n + 2) → Bool) (hs : s i = false)
     (hd : s ∘ differencePort i = flipOn {0, j} (fun _ => false)) :
-    s = flipOn {0, differencePort i j} (fun _ => false) := by
-  funext k
-  induction k using i.succAboveCases with
-  | x =>
-    simp only [hs, flipOn, differencePort, Finset.mem_insert, Finset.mem_singleton, hi,
-      Fin.ne_succAbove i j, false_or, ite_false]
-  | p l =>
-    have h0 : i.succAbove l = 0 ↔ l = 0 := by
-      rw [← differencePort_zero i hi]
-      exact Fin.succAbove_right_injective.eq_iff
-    simpa [differencePort, flipOn, h0, Fin.succAbove_right_injective.eq_iff] using congrFun hd l
-
-private theorem val_capDifferencePort {n : ℕ} (j : Fin (n + 2)) :
-    (capDifferencePort j).val = if j.val = 0 then 0 else j.val + 2 := by
-  unfold capDifferencePort
-  split_ifs <;> rfl
+    s = flipOn {0, differencePort i j} (fun _ => false) :=
+  funext fun k => i.succAboveCases (by simp [hs, flipOn, differencePort, hi, Fin.ne_succAbove])
+    (fun l => by
+      grind [flipOn, differencePort, differencePort_zero i hi, Fin.succAbove_right_injective,
+        congrFun hd l]) k
 
 /-- The cap's retained differences are distinct. -/
 theorem capDifferencePort_injective {n : ℕ} :
     Function.Injective (@capDifferencePort n) := by
-  fin_index [val_capDifferencePort]
+  fin_index [capDifferencePort]
 
 /-- The cap preserves the distinguished zero coordinate and sends no other coordinate to it. -/
 @[simp] theorem capDifferencePort_eq_zero_iff {n : ℕ} (j : Fin (n + 2)) :
@@ -329,29 +260,22 @@ theorem capDifferencePort_injective {n : ℕ} :
 /-- Every nonzero retained difference lies after the two differences hidden by the cap. -/
 theorem three_le_val_capDifferencePort {n : ℕ} {j : Fin (n + 2)} (hj : j ≠ 0) :
     3 ≤ (capDifferencePort j).val := by
-  have hjv : j.val ≠ 0 := fun he => hj (Fin.ext he)
-  simp only [val_capDifferencePort, hjv, ite_false]; omega
+  fin_index [capDifferencePort]
 
 /-- The first hidden difference is not in the cap's retained coordinates. -/
 @[simp] theorem capDifferencePort_ne_one {n : ℕ} (j : Fin (n + 2)) :
     capDifferencePort j ≠ 1 := by
-  fin_index [val_capDifferencePort]
+  fin_index [capDifferencePort]
 
 /-- The second hidden difference is not in the cap's retained coordinates. -/
 @[simp] theorem capDifferencePort_ne_two {n : ℕ} (j : Fin (n + 2)) :
     capDifferencePort j ≠ 2 := by
-  have ht : (2 : Fin (n + 4)).val = 2 := Nat.mod_eq_of_lt (by omega : 2 < n + 4)
-  fin_index [val_capDifferencePort, ht]
+  grind [capDifferencePort]
 
 /-- Exactly differences 1 and 2 are hidden by the cap. -/
 theorem exists_capDifferencePort {n : ℕ} (k : Fin (n + 4))
-    (h1 : k ≠ 1) (h2 : k ≠ 2) : ∃ j, capDifferencePort j = k := by
-  by_cases h0 : k.val = 0
-  · exact ⟨0, Fin.ext h0.symm⟩
-  have hk1 : k.val ≠ 1 := fun h => h1 (Fin.ext h)
-  have hk2 : k.val ≠ 2 := fun h => h2 (Fin.ext h)
-  refine ⟨⟨k.val - 2, by omega⟩, ?_⟩
-  fin_index [val_capDifferencePort]
+    (h1 : k ≠ 1) (h2 : k ≠ 2) : ∃ j, capDifferencePort j = k :=
+  ⟨if k.val = 0 then 0 else ⟨k.val - 2, by omega⟩, by grind [capDifferencePort]⟩
 
 /-- A pair after the cap lifts to exactly the old pair or the old quartet. -/
 theorem eq_pair_or_quartet_of_cap {n : ℕ} (j : Fin (n + 2)) (hj : j ≠ 0)
@@ -360,43 +284,28 @@ theorem eq_pair_or_quartet_of_cap {n : ℕ} (j : Fin (n + 2)) (hj : j ≠ 0)
     s = flipOn {0, capDifferencePort j} (fun _ => false) ∨
       s = flipOn {0, 1, 2, capDifferencePort j} (fun _ => false) := by
   have := hj
-  have he (k : Fin (n + 4)) (hk1 : k ≠ 1) (hk2 : k ≠ 2) :
-      s k = flipOn {0, capDifferencePort j} (fun _ => false) k := by
-    obtain ⟨l, rfl⟩ := exists_capDifferencePort k hk1 hk2
-    simpa [flipOn, capDifferencePort_injective.eq_iff] using congrFun hd l
-  cases hb : s 1 with
-  | false =>
-    refine Or.inl (funext fun k => ?_)
-    rcases Decidable.eq_or_ne k 1 with rfl | hk1
-    · simp [flipOn, hb, Ne.symm (capDifferencePort_ne_one j)]
-    rcases Decidable.eq_or_ne k 2 with rfl | hk2
-    · simp [flipOn, ← hs, hb, Ne.symm (capDifferencePort_ne_two j), Fin.ext_iff,
-        Nat.mod_eq_of_lt (by omega : 2 < n + 4)]
-    exact he k hk1 hk2
-  | true =>
-    refine Or.inr (funext fun k => ?_)
-    rcases Decidable.eq_or_ne k 1 with rfl | hk1
-    · simp [flipOn, hb]
-    rcases Decidable.eq_or_ne k 2 with rfl | hk2
-    · simp [flipOn, ← hs, hb]
-    simpa [flipOn, hk1, hk2] using he k hk1 hk2
+  have he {k} (h1 : k ≠ 1) (h2 : k ≠ 2) :
+      s k = flipOn {0, capDifferencePort j} (fun _ => false) k :=
+    let ⟨l, hl⟩ := exists_capDifferencePort k h1 h2
+    by simpa [← hl, flipOn, capDifferencePort_injective.eq_iff] using congrFun hd l
+  cases hb : s 1
+  · exact Or.inl <| funext fun k => by
+      grind [flipOn, capDifferencePort_ne_one j, capDifferencePort_ne_two j]
+  · exact Or.inr <| funext fun k => by grind [flipOn]
 
 /-- Cyclic translation commutes with cyclic differences; orientation is preserved. -/
 theorem cyclicDifference_comp_finCycle {n : ℕ} (e : Fin n) (x : Fin n → Bool) :
     cyclicDifference (x ∘ finCycle e) = cyclicDifference x ∘ finCycle e := by
   have := e.neZero
-  funext i
-  simp only [cyclicDifference, Function.comp_apply, finCycle_apply, finRotate_apply,
-    add_right_comm i 1 e]
+  exact funext fun _ => by simp [cyclicDifference, finCycle_apply, finRotate_apply, add_right_comm]
 
 /-- Cyclic translation by the inverse shift also commutes with cyclic differences. -/
 theorem cyclicDifference_comp_finCycle_symm {n : ℕ} (e : Fin n) (x : Fin n → Bool) :
     cyclicDifference (x ∘ (finCycle e).symm) =
       cyclicDifference x ∘ (finCycle e).symm := by
   have := e.neZero
-  funext i
-  simp only [cyclicDifference, Function.comp_apply, finCycle_symm_apply, finRotate_apply,
-    add_sub_right_comm i 1 e]
+  exact funext fun _ => by
+    simp [cyclicDifference, finCycle_symm_apply, finRotate_apply, add_sub_right_comm]
 
 end Cslib.BitString
 
@@ -408,10 +317,6 @@ theorem zeroPort_kernel {n : ℕ} (i a b : Fin (n + 2)) :
       Function.update id (finRotate (n + 2) i) i a =
         Function.update id (finRotate (n + 2) i) i b := by
   rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
-  refine ⟨fun h => ?_, ?_⟩
-  · grind [congrArg (retainPort i) h, retainPort_zeroPort i a, retainPort_zeroPort i b]
-  · rintro (hab | ⟨ha, hb⟩ | ⟨ha, hb⟩)
-    exacts [congrArg (zeroPort i) hab, by simp only [ha, hb, zeroPort_next],
-      by simp only [ha, hb, zeroPort_next]]
+  grind [retainPort_zeroPort i a, retainPort_zeroPort i b, zeroPort_next i]
 
 end Cslib.BitString

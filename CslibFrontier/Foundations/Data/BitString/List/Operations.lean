@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.List.GetD
 
 /-!
 # Algebraic operations on lists of bits
@@ -59,10 +58,8 @@ namespace Cslib.BitString
 
 /-- Adding finite masks is exactly coordinatewise XOR of their word representations. -/
 theorem ofFn_add {n : ℕ} (left right : BitString n) :
-    List.ofFn (left + right) = (List.ofFn left).zipWith Bool.xor (List.ofFn right) := by
-  apply List.ext_getElem (by simp)
-  intro i hi hi'
-  simp [List.getElem_zipWith, Bool.add_eq_xor]
+    List.ofFn (left + right) = (List.ofFn left).zipWith Bool.xor (List.ofFn right) :=
+  List.ext_getElem (by simp) fun _ _ _ => by simp [Bool.add_eq_xor]
 
 /-- The sums of two equally long lists of blocks, concatenated, are the XOR of the two
 concatenations. -/
@@ -71,12 +68,9 @@ theorem flatMap_ofFn_zipWith_add {n : ℕ} :
       (List.zipWith (· + ·) left right).flatMap List.ofFn =
         List.zipWith Bool.xor (left.flatMap List.ofFn) (right.flatMap List.ofFn)
   | [], [], _ => rfl
-  | [], _ :: _, h => by simp at h
-  | _ :: _, [], h => by simp at h
-  | x :: left, y :: right, h => by
-    rw [List.zipWith_cons_cons, List.flatMap_cons, List.flatMap_cons, List.flatMap_cons,
-      List.zipWith_append (by simp), ofFn_add,
-      flatMap_ofFn_zipWith_add left right (by simpa using h)]
+  | _ :: l, _ :: r, h => by
+    simp [List.zipWith_append, ofFn_add, flatMap_ofFn_zipWith_add l r (by simpa using h)]
+  | [], _ :: _, h | _ :: _, [], h => by simp at h
 
 /-- Pointwise XOR of equal-length bit lists is left-involutive:
 `List.zipWith Bool.xor pad (List.zipWith Bool.xor pad msg) = msg`. -/
@@ -84,10 +78,7 @@ theorem zipWith_xor_self_left :
     ∀ pad msg : List Bool, pad.length = msg.length →
       List.zipWith Bool.xor pad (List.zipWith Bool.xor pad msg) = msg
   | [], [], _ => rfl
-  | b :: pad, m :: msg, h => by
-    simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-    simp only [List.zipWith_cons_cons, zipWith_xor_self_left pad msg h]
-    cases b <;> cases m <;> rfl
+  | _ :: p, _ :: ms, h => by simp [zipWith_xor_self_left p ms (Nat.succ.inj h)]
 
 /-- Pointwise XOR of equal-length bit lists is right-involutive:
 `List.zipWith Bool.xor (List.zipWith Bool.xor msg pad) pad = msg`. -/
@@ -95,21 +86,18 @@ theorem zipWith_xor_self_right :
     ∀ msg pad : List Bool, msg.length = pad.length →
       List.zipWith Bool.xor (List.zipWith Bool.xor msg pad) pad = msg
   | [], [], _ => rfl
-  | m :: msg, b :: pad, h => by
-    simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-    simp only [List.zipWith_cons_cons, zipWith_xor_self_right msg pad h]
-    cases m <;> cases b <;> rfl
+  | _ :: ms, _ :: p, h => by simp [zipWith_xor_self_right ms p (Nat.succ.inj h)]
+
+@[local simp] private theorem foldl_xor_eq_sum (word : List Bool) :
+    word.foldl Bool.xor false = word.sum := by
+  simp [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
 
 /-- A Boolean dot product is a pointwise AND followed by a parity fold on words. -/
 theorem dotProduct_eq_foldl {n : ℕ} (left right : BitString n) :
     left ⬝ᵥ right = ((List.ofFn left).zipWith Bool.and (List.ofFn right)).foldl Bool.xor false := by
-  have hzip : (List.ofFn left).zipWith Bool.and (List.ofFn right) =
-      List.ofFn (fun i => left i * right i) := by
-    apply List.ext_getElem (by simp)
-    intro i hi hi'
-    simp [List.getElem_zipWith, Bool.mul_eq_and]
-  rw [hzip, dotProduct, ← List.sum_ofFn]
-  simp [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
+  rw [show (List.ofFn left).zipWith Bool.and (List.ofFn right) = List.ofFn (left * right)
+    from List.ext_getElem (by simp) fun _ _ _ => by simp [Bool.mul_eq_and]]
+  simp [dotProduct, ← List.sum_ofFn, Pi.mul_def]
 
 /-- Strict majority of a word of votes, choosing false on a tie. -/
 def listStrictMajority (votes : List Bool) : Bool :=
@@ -122,25 +110,22 @@ def listNonpositiveMargin (votes : List Bool) (truth : Bool) : Bool :=
 /-- The existing strict-majority operation is equivalently a comparison of vote counts. -/
 theorem listStrictMajority_eq_decide_count (votes : List Bool) :
     listStrictMajority votes = decide (votes.length < 2 * votes.count true) := by
-  simp only [listStrictMajority, List.count_eq_length_filter, beq_true]
-  rfl
+  simp [listStrictMajority, List.count_eq_length_filter, Function.id_def]
 
 /-- Listing each voting index once gives exactly finite-set strict majority. -/
 theorem listStrictMajority_map {ι : Type} [DecidableEq ι]
     (indices : List ι) (hnodup : indices.Nodup)
     (vote : ι → Bool) :
     listStrictMajority (indices.map vote) = strictMajorityOn indices.toFinset vote := by
-  rw [listStrictMajority, strictMajorityOn, ← List.toFinset_filter,
-    List.toFinset_card_of_nodup hnodup,
-    List.toFinset_card_of_nodup (hnodup.filter vote)]
-  simp [List.filter_map, Nat.div_lt_iff_lt_mul, Nat.mul_comm]
+  simp [listStrictMajority, strictMajorityOn, ← List.toFinset_filter, List.filter_map,
+    List.toFinset_card_of_nodup hnodup, List.toFinset_card_of_nodup (hnodup.filter vote),
+    Nat.div_lt_iff_lt_mul, Nat.mul_comm]
 
 /-- The coordinate-mask program agrees with the finite basis vector. -/
 theorem listSingle_eq_ofFn_single {n : ℕ} (index : Fin n) :
-    listSingle n index = List.ofFn (Pi.single index true) := by
-  apply List.ext_getElem (by simp [listSingle])
-  intro coordinate hleft hright
-  simp [listSingle, Pi.single_apply, Fin.ext_iff, Bool.zero_eq_false, eq_comm]
+    listSingle n index = List.ofFn (Pi.single index true) :=
+  List.ext_getElem (by simp [listSingle]) fun _ _ _ => by
+    simp [listSingle, Pi.single_apply, Fin.ext_iff, Bool.zero_eq_false, eq_comm]
 
 /-- All coordinate queries in their ordinary increasing order. -/
 def listSingles (dimension : ℕ) : List (List Bool) :=
@@ -149,11 +134,9 @@ def listSingles (dimension : ℕ) : List (List Bool) :=
 /-- The coordinate masks list the finite basis vectors in increasing index order. -/
 theorem listSingles_eq_ofFn (dimension : ℕ) :
     listSingles dimension =
-      List.ofFn (fun index : Fin dimension => List.ofFn (Pi.single index true)) := by
-  apply List.ext_getElem (by simp [listSingles])
-  intro index hleft hright
-  simpa [listSingles] using
-    listSingle_eq_ofFn_single (⟨index, by simpa using hright⟩ : Fin dimension)
+      List.ofFn (fun index : Fin dimension => List.ofFn (Pi.single index true)) :=
+  List.ext_getElem (by simp [listSingles]) fun _ _ _ => by
+    grind [listSingles, listSingle_eq_ofFn_single]
 
 /-- Consume one selector bit, XORing the row into the current word if selected.
 The state consists of the remaining selector and the current XOR. -/
@@ -164,11 +147,7 @@ def listXorSelectedStep (state : List Bool × List Bool) (row : List Bool) :
 /-- One selector step never increases the accumulator width. -/
 theorem length_listXorSelectedStep_le (state : List Bool × List Bool) (row : List Bool) :
     (listXorSelectedStep state row).2.length ≤ state.2.length := by
-  dsimp only [listXorSelectedStep]
-  split
-  · rw [List.length_zipWith]
-    exact Nat.min_le_left _ _
-  · exact le_rfl
+  cases h : state.1.head?.getD false <;> simp [listXorSelectedStep, h]
 
 /-- XOR the rows selected by a word of bits. Missing selector bits are false. The accumulator
 starts at the requested dimension; rows of that dimension preserve its length. -/
@@ -177,37 +156,25 @@ def listXorSelected (dimension : ℕ) (selector : List Bool) (rows : List (List 
 
 /-- The selector fold can only shorten the accumulator, including on uneven rows. -/
 theorem length_listXorSelected_le (dimension : ℕ) (selector : List Bool)
-    (rows : List (List Bool)) : (listXorSelected dimension selector rows).length ≤ dimension := by
-  have h (state : List Bool × List Bool) (hstate : state.2.length ≤ dimension) :
-      (rows.foldl listXorSelectedStep state).2.length ≤ dimension := by
-    induction rows generalizing state with
-    | nil => exact hstate
-    | cons row rows ih => exact ih _ ((length_listXorSelectedStep_le state row).trans hstate)
-  exact h _ (List.length_replicate ..).le
+    (rows : List (List Bool)) : (listXorSelected dimension selector rows).length ≤ dimension :=
+  List.foldlRecOn (motive := fun s => s.2.length ≤ dimension) rows listXorSelectedStep (by simp)
+    fun s hs r _ => (length_listXorSelectedStep_le s r).trans hs
 
 /-- On finite masks, the selector fold is exactly the sum of the selected rows. -/
 theorem listXorSelected_eq_ofFn_sum {n k : ℕ} (selector : BitString k)
     (masks : Fin k → BitString n) :
     listXorSelected n (List.ofFn selector) (List.ofFn (fun i => List.ofFn (masks i))) =
       List.ofFn (∑ i, if selector i then masks i else 0) := by
-  have hfold (count : ℕ) (selector : BitString count) (masks : Fin count → BitString n)
-      (value : BitString n) :
-      (List.ofFn (fun i => List.ofFn (masks i))).foldl listXorSelectedStep
-          (List.ofFn selector, List.ofFn value) =
-        ([], List.ofFn (value + ∑ i, if selector i then masks i else 0)) := by
-    induction count generalizing value with
-    | zero => simp
-    | succ count ih =>
-      cases h : selector 0 <;>
+  let rec hfold : ∀ {c} (s : BitString c) (m : Fin c → BitString n) (v : BitString n),
+      (List.ofFn fun i => List.ofFn (m i)).foldl listXorSelectedStep (List.ofFn s, List.ofFn v) =
+        ([], List.ofFn (v + ∑ i, if s i then m i else 0))
+    | 0, _, _, _ => by simp
+    | _ + 1, s, m, v => by
+      cases h : s 0 <;>
         simpa [List.ofFn_succ, listXorSelectedStep, h, ← ofFn_add, Fin.sum_univ_succ, add_assoc]
-          using
-          ih (fun i => selector i.succ) (fun i => masks i.succ)
-            (value + if selector 0 then masks 0 else 0)
-  have hzero : List.ofFn (0 : BitString n) = List.replicate n false := by
-    change List.ofFn (fun _ : Fin n => false) = _
-    simp
-  simpa [listXorSelected, hzero] using
-    congrArg Prod.snd (hfold k selector masks 0)
+          using hfold (fun i => s i.succ) (fun i => m i.succ) (v + if s 0 then m 0 else 0)
+  simpa [listXorSelected, show List.ofFn (0 : BitString n) = List.replicate n false by
+    simp [Pi.zero_def, Bool.zero_eq_false]] using congrArg Prod.snd (hfold selector masks 0)
 
 /-- Selecting the characteristic word of a finite subset computes its mask sum. -/
 theorem listXorSelected_eq_ofFn_sum_subset {n k : ℕ} (indices : Finset (Fin k))
@@ -223,22 +190,19 @@ def listXor (width : ℕ) (words : List (List Bool)) : List Bool :=
 
 /-- The result has the declared width, also for an empty collection or short rows. -/
 @[simp] theorem length_listXor (width : ℕ) (words : List (List Bool)) :
-    (listXor width words).length = width := by simp [listXor]
+    (listXor width words).length = width := by
+  simp only [listXor, List.length_map, List.length_range]
 
 /-- The list program agrees exactly with the sum of the finite bit-string views. -/
 theorem listXor_eq_ofFn_sum {count : ℕ} (width : ℕ) (words : Fin count → List Bool) :
-    listXor width (List.ofFn words) = List.ofFn (∑ i, ofList width (words i)) := by
-  have hparity (word : List Bool) : word.foldl Bool.xor false = word.sum := by
-    simp [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
-  apply List.ext_getElem (by simp)
-  intro i hi hi'
-  simp [listXor, hparity, ofList, List.map_ofFn, List.sum_ofFn, Finset.sum_apply]
+    listXor width (List.ofFn words) = List.ofFn (∑ i, ofList width (words i)) :=
+  List.ext_getElem (by simp) fun _ _ _ => by
+    simp [listXor, ofList, List.map_ofFn, List.sum_ofFn, Finset.sum_apply]
 
 /-- Two-word `listXor` agrees with addition in `BitString m`. -/
 theorem listXor_pair (m : ℕ) (u v : List Bool) :
     listXor m [u, v] = List.ofFn (ofList m u + ofList m v) := by
-  have h := listXor_eq_ofFn_sum m ![u, v]
-  simpa [List.ofFn_succ, Fin.sum_univ_two] using h
+  simpa [List.ofFn_succ, Fin.sum_univ_two] using listXor_eq_ofFn_sum m ![u, v]
 
 /-- Fixed-width view of a two-word `listXor`. -/
 @[simp] theorem ofList_listXor_pair (m : ℕ) (u v : List Bool) :
@@ -252,9 +216,8 @@ theorem listXor_pair_comm (m : ℕ) (u v : List Bool) :
 
 /-- XORing with the same mask twice on the left recovers the fixed-width view of the right word. -/
 @[simp] theorem listXor_pair_self_left (m : ℕ) (k u : List Bool) :
-    listXor m [k, listXor m [k, u]] = List.ofFn (ofList m u) := by
-  have hself : ofList m k + ofList m k = 0 := funext fun i => Bool.xor_self _
-  rw [listXor_pair, ofList_listXor_pair, ← add_assoc, hself, zero_add]
+    listXor m [k, listXor m [k, u]] = List.ofFn (ofList m u) :=
+  List.ext_getElem (by simp) fun _ _ _ => by simp [listXor_pair, ofList, Bool.add_eq_xor]
 
 /-- XORing with the same mask twice on the left recovers a word of the declared width `m`. -/
 theorem listXor_pair_self_left_of_length {m : ℕ} (k : List Bool) {u : List Bool}
@@ -266,30 +229,20 @@ theorem listXor_pair_self_left_of_length {m : ℕ} (k : List Bool) {u : List Boo
 the words, with missing bits read as `false`. -/
 theorem getD_listXor_pair (m : ℕ) (u v : List Bool) (i : ℕ) (hi : i < m) :
     (listXor m [u, v]).getD i false = (u.getD i false ^^ v.getD i false) := by
-  have h := congrFun (ofList_listXor_pair m u v) ⟨i, hi⟩
-  simpa [ofList, Pi.add_apply, Bool.add_eq_xor] using h
+  simpa [ofList, Bool.add_eq_xor] using congrFun (ofList_listXor_pair m u v) ⟨i, hi⟩
 
 /-- Two-word `listXor` at the common width `m` of the left words cancels the right word. -/
 theorem listXor_pair_left_inj {m : ℕ} {u v : List Bool} (hu : u.length = m) (hv : v.length = m)
-    (w : List Bool) : listXor m [u, w] = listXor m [v, w] ↔ u = v := by
-  refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
-  have hof := congrArg (ofList m) h
-  rw [ofList_listXor_pair, ofList_listXor_pair, add_left_inj] at hof
-  exact ofList_injOn m hu hv hof
+    (w : List Bool) : listXor m [u, w] = listXor m [v, w] ↔ u = v :=
+  ⟨fun h => ofList_injOn m hu hv (by simpa using congrArg (ofList m) h), fun h => h ▸ rfl⟩
 
 /-- Distinct words of the declared width `m` have a set bit below `m` in their XOR. -/
 theorem exists_getD_listXor_pair_of_ne {m : ℕ} {u v : List Bool}
     (hu : u.length = m) (hv : v.length = m) (hne : u ≠ v) :
     ∃ i < m, (listXor m [u, v]).getD i false = true := by
-  by_contra hall
-  simp only [not_exists, not_and] at hall
-  apply hne (List.ext_getElem (hu.trans hv.symm) fun i hi_u hi_v => ?_)
-  have hi_m : i < m := by omega
-  have hzero := Bool.eq_false_iff.mpr (hall i hi_m)
-  rw [getD_listXor_pair m u v i hi_m] at hzero
-  have heq_bit : u.getD i false = v.getD i false := by
-    cases h1 : u.getD i false <;> cases h2 : v.getD i false <;> simp_all
-  simpa only [List.getD_eq_getElem _ _ hi_u, List.getD_eq_getElem _ _ hi_v] using heq_bit
+  by_contra h
+  exact hne (List.ext_getElem (by omega) fun i h₁ _ => by
+    grind [getD_listXor_pair m u v i (hu ▸ h₁)])
 
 /-- Below the width `m`, row `0` of a word agrees bitwise with the word itself, with missing bits
 read as `false`. -/

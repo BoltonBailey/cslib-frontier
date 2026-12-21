@@ -96,30 +96,21 @@ theorem _root_.Bool.toNat_xor_toNat_xor_one (a b : Bool) :
 theorem _root_.Bool.toNat_inj {a b : Bool} : a.toNat = b.toNat ↔ a = b := by
   cases a <;> cases b <;> decide
 
-/-- Distinct bounded words have a differing bit below their word width. -/
-private theorem differingBits_nonempty {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
-    (hne : x ≠ y) : (differingBits w x y).Nonempty :=
-  by_contra fun h => hne <| Nat.eq_of_testBit_eq fun i =>
-    if hi : i < w then
-      by_contra fun hbit => h ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hi, hbit⟩⟩
-    else by
-      rw [Nat.testBit_eq_false_of_lt_two_pow hx (by omega),
-        Nat.testBit_eq_false_of_lt_two_pow hy (by omega)]
+private theorem mem_differingBits_of_ne {w x y i : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
+    (h : x.testBit i ≠ y.testBit i) : i ∈ differingBits w x y :=
+  Finset.mem_filter.mpr ⟨Finset.mem_range.mpr <| by_contra fun _ =>
+    h (by grind [Nat.testBit_eq_false_of_lt_two_pow hx, Nat.testBit_eq_false_of_lt_two_pow hy]), h⟩
 
 /-- The highest differing bit is below the word width and really differs. -/
 theorem highestDiff_mem {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
     (hne : x ≠ y) : highestDiff w x y ∈ differingBits w x y := by
-  simpa only [highestDiff, Set.image_id, Finset.mem_coe] using
-    Finset.sup_mem_of_nonempty (f := id) (differingBits_nonempty hx hy hne)
+  simpa [highestDiff] using Finset.sup_mem_of_nonempty (f := id) (by_contra fun h => hne <|
+    Nat.eq_of_testBit_eq fun i => by_contra fun hb => h ⟨i, mem_differingBits_of_ne hx hy hb⟩)
 
 /-- Two bounded words agree at every position above their highest differing bit. -/
 theorem testBit_eq_of_highestDiff_lt {w x y i : ℕ} (hx : x < 2 ^ w)
     (hy : y < 2 ^ w) (hi : highestDiff w x y < i) : x.testBit i = y.testBit i :=
-  if hiw : i < w then by_contra fun hbit => hi.not_ge <|
-    Finset.le_sup (f := id) (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hiw, hbit⟩)
-  else by
-    rw [Nat.testBit_eq_false_of_lt_two_pow hx (by omega),
-      Nat.testBit_eq_false_of_lt_two_pow hy (by omega)]
+  by_contra fun h => hi.not_ge (Finset.le_sup (f := id) (mem_differingBits_of_ne hx hy h))
 
 /-- Unequal bounded words differ at `highestDiff` and share all more significant bits. -/
 theorem highestDiff_spec {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
@@ -135,12 +126,9 @@ when `cut` lies above their highest differing position. -/
 theorem highestDiff_lt_iff_shiftRight_eq {w x y cut : ℕ} (hx : x < 2 ^ w)
     (hy : y < 2 ^ w) (hne : x ≠ y) :
     highestDiff w x y < cut ↔ x >>> cut = y >>> cut :=
-  ⟨fun _ => Nat.eq_of_testBit_eq fun i => by
-      rw [Nat.testBit_shiftRight, Nat.testBit_shiftRight]
-      exact testBit_eq_of_highestDiff_lt hx hy (by omega),
-    fun heq => not_le.mp fun hcut => (highestDiff_spec hx hy hne).2.1 <| by
-      simpa only [Nat.testBit_shiftRight, Nat.add_sub_of_le hcut] using
-        congrArg (fun z => z.testBit (highestDiff w x y - cut)) heq⟩
+  ⟨fun _ => Nat.eq_of_testBit_eq fun _ => by grind [testBit_eq_of_highestDiff_lt hx hy],
+    fun heq => by_contra fun _ => (highestDiff_spec hx hy hne).2.1 <| by
+      grind [congrArg (·.testBit (highestDiff w x y - cut)) heq]⟩
 
 /-- The prefix above the highest differing bit is shared. -/
 theorem shiftRight_highestDiff_add_one_eq {w x y : ℕ} (hx : x < 2 ^ w)
@@ -159,11 +147,9 @@ theorem highestDiff_bits_of_lt {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
     (hxy : x < y) :
     x.testBit (highestDiff w x y) = false ∧ y.testBit (highestDiff w x y) = true := by
   obtain ⟨_, hdiff, habove⟩ := highestDiff_spec hx hy hxy.ne
-  cases hxb : x.testBit (highestDiff w x y) <;> cases hyb : y.testBit (highestDiff w x y)
-  · exact absurd (hxb.trans hyb.symm) hdiff
-  · exact ⟨rfl, rfl⟩
-  · exact absurd (Nat.lt_of_testBit _ hyb hxb fun i hi => (habove i hi).symm) hxy.le.not_gt
-  · exact absurd (hxb.trans hyb.symm) hdiff
+  have : x.testBit (highestDiff w x y) = false := by_contra fun h =>
+    hxy.not_gt (Nat.lt_of_testBit _ (by grind) (by grind) fun _ hi => (habove _ hi).symm)
+  grind
 
 /-- Pack the indicated bits, least significant position first. Repeated or unordered positions
 are allowed; order preservation additionally requires the list to be strictly increasing. -/
@@ -177,20 +163,14 @@ theorem projectBits_eq {positions : List ℕ} {x y : ℕ}
     projectBits positions x = projectBits positions y := by
   induction positions with
   | nil => rfl
-  | cons i positions ih =>
-    rw [projectBits, projectBits, h i (by simp), ih (fun j hj => h j (by simp [hj]))]
+  | cons _ _ ih => exact congrArg₂ Nat.bit (h _ (.head _)) (ih fun _ hj => h _ (.tail _ hj))
 
 /-- Bit `i` of the packed projection is the input bit at the `i`-th selected position. -/
 theorem testBit_projectBits (positions : List ℕ) (x i : ℕ) (hi : i < positions.length) :
     (projectBits positions x).testBit i = x.testBit positions[i] := by
   induction positions generalizing i with
   | nil => simp at hi
-  | cons p positions ih =>
-    cases i with
-    | zero => simp [projectBits]
-    | succ i =>
-      simpa only [projectBits, Nat.testBit_bit_succ, List.getElem_cons_succ] using
-        ih i (by simpa using hi)
+  | cons _ _ ih => cases i <;> grind [projectBits, Nat.testBit_bit_zero, Nat.testBit_bit_succ]
 
 /-- A selected highest differing bit makes the projection strictly ordered. -/
 theorem projectBits_lt {positions : List ℕ} {x y b : ℕ}
@@ -198,24 +178,19 @@ theorem projectBits_lt {positions : List ℕ} {x y b : ℕ}
     (hx : x.testBit b = false) (hy : y.testBit b = true)
     (habove : ∀ i, b < i → x.testBit i = y.testBit i) :
     projectBits positions x < projectBits positions y := by
-  induction positions with
+  induction hsorted with
   | nil => simp at hb
-  | cons i positions ih =>
-    obtain ⟨hi, htail⟩ := List.pairwise_cons.mp hsorted
+  | cons hi _ ih =>
     rcases List.mem_cons.mp hb with rfl | hb
-    · have heq := projectBits_eq (fun j hj => habove j (hi j hj))
-      rw [projectBits, projectBits, hx, hy, heq, Nat.bit_false, Nat.bit_true]
-      exact Nat.lt_succ_self _
-    · exact Nat.bit_lt_bit _ _ (ih htail hb)
+    · simp [projectBits, hx, hy, projectBits_eq fun _ hj => habove _ (hi _ hj), Nat.bit_val]
+    · exact Nat.bit_lt_bit _ _ (ih hb)
 
 /-- Every projection fits in the number of bits selected by its position list. -/
 theorem projectBits_lt_two_pow (positions : List ℕ) (x : ℕ) :
     projectBits positions x < 2 ^ positions.length := by
   induction positions with
   | nil => simp [projectBits]
-  | cons i positions ih =>
-    simp only [projectBits, List.length_cons, pow_succ]
-    cases x.testBit i <;> simp only [Nat.bit_false, Nat.bit_true] <;> omega
+  | cons _ _ ih => grind [projectBits, Nat.bit_val, pow_succ]
 
 /-- The perfect sketch packs the bits in a finite set in increasing significance order. -/
 def sketch (positions : Finset ℕ) (x : ℕ) : ℕ :=
@@ -224,8 +199,7 @@ def sketch (positions : Finset ℕ) (x : ℕ) : ℕ :=
 /-- A perfect sketch is a word with one bit per selected position. -/
 theorem sketch_lt_two_pow (positions : Finset ℕ) (x : ℕ) :
     sketch positions x < 2 ^ positions.card := by
-  simpa only [sketch, Finset.length_sort] using
-    projectBits_lt_two_pow (positions.sort (· ≤ ·)) x
+  simpa [sketch] using projectBits_lt_two_pow (positions.sort (· ≤ ·)) x
 
 /-- Retaining the highest differing bit suffices to preserve an ordered pair of bounded words. -/
 theorem sketch_lt_of_highestDiff_mem {w x y : ℕ} {positions : Finset ℕ}
@@ -243,15 +217,12 @@ theorem _root_.Nat.shiftRight_le_shiftRight {x y : ℕ} (h : x ≤ y) (cut : ℕ
 /-- A prefix shared by the endpoints of an interval is shared by every word between them. -/
 theorem _root_.Nat.shiftRight_eq_of_between {x y z cut : ℕ} (hxy : x ≤ y) (hyz : y ≤ z)
     (hprefix : x >>> cut = z >>> cut) : y >>> cut = x >>> cut := by
-  have h₁ := Nat.shiftRight_le_shiftRight hxy cut
-  have h₂ := Nat.shiftRight_le_shiftRight hyz cut
-  omega
+  grind [Nat.shiftRight_le_shiftRight hxy cut, Nat.shiftRight_le_shiftRight hyz cut]
 
 /-- Equal prefixes imply agreement at all positions retained by the prefix. -/
 theorem _root_.Nat.testBit_eq_of_shiftRight_eq {x y cut : ℕ} (h : x >>> cut = y >>> cut)
     {b : ℕ} (hb : cut ≤ b) : x.testBit b = y.testBit b := by
-  have hbit := congrArg (fun z : ℕ => z.testBit (b - cut)) h
-  simpa only [Nat.testBit_shiftRight, Nat.add_sub_of_le hb] using hbit
+  simpa [Nat.testBit_shiftRight, Nat.add_sub_of_le hb] using congrArg (·.testBit (b - cut)) h
 
 /-- A differing bit with agreement everywhere above it is the highest differing bit. -/
 theorem highestDiff_eq_of_testBit {w x y p : ℕ} (hp : p < w)
@@ -268,37 +239,24 @@ def lowerBoundary (q p : ℕ) : ℕ := ((q >>> (p + 1)) <<< (p + 1)) ||| (2 ^ p 
 def upperBoundary (q p : ℕ) : ℕ := ((q >>> (p + 1)) <<< (p + 1)) ||| 2 ^ p
 
 /-- The lower boundary agrees with the query above `p` and has the indicated low-bit mask. -/
+@[local grind =]
 theorem testBit_lowerBoundary (q p b : ℕ) :
     (lowerBoundary q p).testBit b =
       if p < b then q.testBit b else decide (b < p) := by
-  simp only [lowerBoundary, Nat.testBit_or, Nat.testBit_shiftLeft, Nat.testBit_shiftRight,
-    Nat.testBit_two_pow_sub_one]
-  by_cases h : p < b
-  · have hle : p + 1 ≤ b := by omega
-    simp only [hle, decide_true, Bool.true_and, Nat.add_sub_of_le hle,
-      show ¬b < p by omega, decide_false, Bool.or_false, h, ↓reduceIte]
-  · simp only [show ¬b ≥ p + 1 by omega, decide_false, Bool.false_and, Bool.false_or, h, ↓reduceIte]
+  grind [lowerBoundary, Nat.testBit_two_pow_sub_one]
 
 /-- The upper boundary agrees with the query above `p` and has only bit `p` set below it. -/
+@[local grind =]
 theorem testBit_upperBoundary (q p b : ℕ) :
     (upperBoundary q p).testBit b =
       if p < b then q.testBit b else decide (b = p) := by
-  simp only [upperBoundary, Nat.testBit_or, Nat.testBit_shiftLeft, Nat.testBit_shiftRight,
-    Nat.testBit_two_pow]
-  by_cases h : p < b
-  · have hle : p + 1 ≤ b := by omega
-    simp only [hle, decide_true, Bool.true_and, Nat.add_sub_of_le hle,
-      show ¬p = b by omega, decide_false, Bool.or_false, h, ↓reduceIte]
-  · simp only [show ¬b ≥ p + 1 by omega, decide_false, Bool.false_and, Bool.false_or, h,
-      ↓reduceIte, eq_comm]
+  grind [upperBoundary]
 
 /-- Both correction boundaries keep the query's full prefix above `p`. -/
 theorem boundary_prefix (q p : ℕ) :
     lowerBoundary q p >>> (p + 1) = q >>> (p + 1) ∧
-      upperBoundary q p >>> (p + 1) = q >>> (p + 1) := by
-  have hp (b : ℕ) : p < p + 1 + b := by omega
-  exact ⟨Nat.eq_of_testBit_eq fun b => by simp [Nat.testBit_shiftRight, testBit_lowerBoundary, hp],
-    Nat.eq_of_testBit_eq fun b => by simp [Nat.testBit_shiftRight, testBit_upperBoundary, hp]⟩
+      upperBoundary q p >>> (p + 1) = q >>> (p + 1) :=
+  ⟨Nat.eq_of_testBit_eq fun _ => by grind, Nat.eq_of_testBit_eq fun _ => by grind⟩
 
 /-- Pointwise implication between selected bits implies weak order of the packed sketches. -/
 theorem projectBits_le {positions : List ℕ} {x y : ℕ}
@@ -306,13 +264,8 @@ theorem projectBits_le {positions : List ℕ} {x y : ℕ}
     projectBits positions x ≤ projectBits positions y := by
   induction positions with
   | nil => exact le_rfl
-  | cons b positions ih =>
-    have htail := ih (fun i hi => h i (List.mem_cons_of_mem b hi))
-    have hb := h b (List.mem_cons_self ..)
-    simp only [projectBits]
-    cases hx : x.testBit b <;> cases hy : y.testBit b <;>
-      simp only [Nat.bit_false, Nat.bit_true] <;>
-      first | omega | exact False.elim (Bool.noConfusion (hy.symm.trans (hb hx)))
+  | cons b _ ih => grind [projectBits, Nat.bit_val, h b List.mem_cons_self,
+      ih fun _ hi => h _ (List.mem_cons_of_mem b hi)]
 
 /-- Different prefixes compare in the same direction as the full words. -/
 theorem _root_.Nat.lt_iff_shiftRight_lt_of_ne {x y cut : ℕ} (hne : x >>> cut ≠ y >>> cut) :
@@ -325,34 +278,24 @@ at least as large as every word in that block. -/
 theorem sketch_le_lowerBoundary {positions : Finset ℕ} {x q p : ℕ}
     (hprefix : x >>> (p + 1) = q >>> (p + 1)) (hbit : x.testBit p = false) :
     sketch positions x ≤ sketch positions (lowerBoundary q p) :=
-  projectBits_le fun b _ hb => by
-    rw [testBit_lowerBoundary]
-    split_ifs with hpb
-    · exact (Nat.testBit_eq_of_shiftRight_eq hprefix (by omega)).symm.trans hb
-    · exact decide_eq_true (lt_of_le_of_ne (not_lt.mp hpb) fun h => by simp [h, hbit] at hb)
+  projectBits_le fun _ _ _ => by grind [Nat.testBit_eq_of_shiftRight_eq hprefix]
 
 /-- Within a prefix block whose bit `p` is one, the upper correction boundary has a sketch
 at most as large as every word in that block. -/
 theorem upperBoundary_le_sketch {positions : Finset ℕ} {x q p : ℕ}
     (hprefix : x >>> (p + 1) = q >>> (p + 1)) (hbit : x.testBit p = true) :
     sketch positions (upperBoundary q p) ≤ sketch positions x :=
-  projectBits_le fun b _ hb => by
-    rw [testBit_upperBoundary] at hb
-    split_ifs at hb with hpb
-    · exact (Nat.testBit_eq_of_shiftRight_eq hprefix (by omega)).trans hb
-    · exact of_decide_eq_true hb ▸ hbit
+  projectBits_le fun _ _ _ => by grind [Nat.testBit_eq_of_shiftRight_eq hprefix]
 
 /-- A projection's bits have their usual positional numeric value. -/
 theorem projectBits_ofFn_eq_sum {r : ℕ} (b : Fin r → ℕ) (x : ℕ) :
     projectBits (List.ofFn b) x = ∑ i, (x.testBit (b i)).toNat * 2 ^ i.val := by
   induction r with
   | zero => simp [projectBits]
-  | succ r ih =>
-    rw [List.ofFn_succ, projectBits, ih, Fin.sum_univ_succ]
-    simp only [Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ,
+  | succ _ ih =>
+    simp [List.ofFn_succ, projectBits, ih, Fin.sum_univ_succ, Nat.bit_val, pow_succ,
       ← mul_assoc, ← Finset.sum_mul]
-    cases x.testBit (b 0) <;> simp only [Nat.bit_false, Nat.bit_true,
-      Bool.toNat_false, Bool.toNat_true] <;> ring
+    ring
 
 end Cslib.BitString
 
@@ -366,18 +309,10 @@ namespace Cslib.BitString
 inputs ensure that this index identifies an actual set bit. -/
 theorem highestDiff_eq_log2_xor {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
     (hne : x ≠ y) : highestDiff w x y = (x ^^^ y).log2 := by
-  have hz : x ^^^ y ≠ 0 := fun h => hne (Nat.xor_eq_zero_iff.mp h)
-  apply highestDiff_eq_of_testBit ((Nat.log2_lt hz).mpr (Nat.xor_lt_two_pow hx hy))
-  · have h := Nat.testBit_log2 hz
-    rw [Nat.testBit_xor] at h
-    cases hxb : x.testBit (x ^^^ y).log2 <;>
-      cases hyb : y.testBit (x ^^^ y).log2 <;> simp_all
-  · intro i hi
-    have he := Nat.testBit_eq_false_of_lt
-      (Nat.lt_log2_self.trans_le (Nat.pow_le_pow_right (by decide) (by omega :
-        (x ^^^ y).log2 + 1 ≤ i)))
-    rw [Nat.testBit_xor] at he
-    cases hxb : x.testBit i <;> cases hyb : y.testBit i <;> simp_all
+  have hz : x ^^^ y ≠ 0 := mt Nat.xor_eq_zero_iff.mp hne
+  exact highestDiff_eq_of_testBit ((Nat.log2_lt hz).mpr (Nat.xor_lt_two_pow hx hy))
+    (by grind [Nat.testBit_log2 hz]) fun _ hi => by
+      grind [Nat.testBit_eq_false_of_lt_two_pow (Nat.lt_log2_self (n := x ^^^ y)) hi]
 
 /-- Smaller exclusive-or values have no higher differing position. This includes ties in the
 highest differing position while retaining a concrete one-comparison selection rule. -/
@@ -385,8 +320,7 @@ theorem highestDiff_le_of_xor_le {w q x y : ℕ} (hq : q < 2 ^ w)
     (hx : x < 2 ^ w) (hy : y < 2 ^ w) (hqx : q ≠ x) (hqy : q ≠ y)
     (h : q ^^^ x ≤ q ^^^ y) : highestDiff w q x ≤ highestDiff w q y := by
   rw [highestDiff_eq_log2_xor hq hx hqx, highestDiff_eq_log2_xor hq hy hqy]
-  have hz : q ^^^ x ≠ 0 := fun h => hqx (Nat.xor_eq_zero_iff.mp h)
-  have hl := (Nat.log2_lt hz).mpr (h.trans_lt Nat.lt_log2_self)
-  omega
+  exact Nat.le_of_lt_succ
+    ((Nat.log2_lt (mt Nat.xor_eq_zero_iff.mp hqx)).mpr (h.trans_lt Nat.lt_log2_self))
 
 end Cslib.BitString

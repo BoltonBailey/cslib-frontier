@@ -59,31 +59,24 @@ def ofList (n : ℕ) (word : List Bool) : BitString n := fun i => word.getD i.va
 
 /-- Viewing `List.ofFn bits` as an `n`-bit string recovers `bits`. -/
 @[simp] theorem ofList_ofFn {n : ℕ} (bits : BitString n) :
-    ofList n (List.ofFn bits) = bits := by
-  funext i
-  simp [ofList]
+    ofList n (List.ofFn bits) = bits :=
+  funext fun i => by simp [ofList]
 
 /-- A list of the declared width loses no data through the finite representation. -/
 theorem ofFn_ofList {n : ℕ} {word : List Bool} (hlen : word.length = n) :
-    List.ofFn (ofList n word) = word := by
-  subst n
-  apply List.ext_getElem (by simp)
-  intro i hi hi'
-  simp [ofList, List.getD, List.getElem?_eq_getElem hi']
+    List.ofFn (ofList n word) = word :=
+  List.ext_getElem (by simp [hlen]) fun _ _ hi => by simp [ofList, List.getD, hi]
 
 /-- Concatenating words of the declared widths agrees with concatenating their bit strings. -/
 theorem ofList_append {n m : ℕ} {u v : List Bool} (hu : u.length = n) (hv : v.length = m) :
     ofList (n + m) (u ++ v) = Fin.append (ofList n u) (ofList m v) := by
-  have h : List.ofFn (Fin.append (ofList n u) (ofList m v)) = u ++ v := by
-    rw [List.ofFn_fin_append, ofFn_ofList hu, ofFn_ofList hv]
-  rw [← h, ofList_ofFn]
+  rw [← ofList_ofFn (Fin.append _ _), List.ofFn_fin_append, ofFn_ofList hu, ofFn_ofList hv]
 
 /-- The fixed-width view of a word does not see bits beyond its width. -/
 theorem ofList_append_of_le {n : ℕ} {u : List Bool} (hu : n ≤ u.length) (v : List Bool) :
-    ofList n (u ++ v) = ofList n u := by
-  funext i
-  simp only [ofList, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_append_left (by omega)]
+    ofList n (u ++ v) = ofList n u :=
+  funext fun i => by
+    simp [ofList, List.getD_eq_getElem?_getD, List.getElem?_append_left (i.isLt.trans_le hu)]
 
 /-- Reading `n` bits of a word that starts with `n` given bits returns them. -/
 theorem ofList_ofFn_append {n : ℕ} (bits : BitString n) (word : List Bool) :
@@ -91,20 +84,13 @@ theorem ofList_ofFn_append {n : ℕ} (bits : BitString n) (word : List Bool) :
   rw [ofList_append_of_le (by simp), ofList_ofFn]
 
 /-- The `n`-bit view of a word reads only its first `n` bits. -/
-theorem ofList_take (n : ℕ) (word : List Bool) : ofList n (word.take n) = ofList n word := by
-  funext i
-  simp [ofList, i.isLt]
+theorem ofList_take (n : ℕ) (word : List Bool) : ofList n (word.take n) = ofList n word :=
+  funext fun i => by simp [ofList, i.isLt]
 
 /-- Reading a word into a bit string pads it with `false` or truncates it. -/
 theorem ofFn_ofList_eq_take (n : ℕ) (word : List Bool) :
-    List.ofFn (ofList n word) = (word ++ List.replicate n false).take n := by
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.length_ofFn] at hi
-  simp only [List.getElem_ofFn, List.getElem_take, ofList, List.getD_eq_getElem?_getD,
-    List.getElem_append]
-  split_ifs with hw
-  · simp [List.getElem?_eq_getElem hw]
-  · simp [List.getElem?_eq_none (by omega : word.length ≤ i)]
+    List.ofFn (ofList n word) = (word ++ List.replicate n false).take n :=
+  List.ext_getElem (by simp) fun _ _ _ => by grind [ofList]
 
 /-- A string of `k ≤ K` bits padded with `false` to `K` bits has the original string as its
 prefix of length `k`. -/
@@ -116,8 +102,7 @@ theorem take_ofFn_ofList {k K : ℕ} (h : k ≤ K) (y : BitString k) :
 length `k` satisfying `g` iff some string of `k` bits does. -/
 theorem exists_take_ofFn_iff {k K : ℕ} (h : k ≤ K) {g : List Bool → Prop} :
     (∃ y : BitString K, g ((List.ofFn y).take k)) ↔ ∃ y : BitString k, g (List.ofFn y) :=
-  ⟨fun ⟨y, hy⟩ => ⟨ofList k ((List.ofFn y).take k), by
-      rwa [ofFn_ofList (by simp [h])]⟩,
+  ⟨fun ⟨y, hy⟩ => ⟨ofList k ((List.ofFn y).take k), by rwa [ofFn_ofList (by simp [h])]⟩,
     fun ⟨y, hy⟩ => ⟨ofList K (List.ofFn y), by rwa [take_ofFn_ofList h]⟩⟩
 
 /-- **Prefixes and universal quantifiers.** For `k ≤ K`, every string of `K` bits has a prefix of
@@ -143,18 +128,13 @@ def listRow (width row : ℕ) (word : List Bool) : List Bool :=
 /-- Entry `i` of row `row` is bit `row * width + i` of the word, or `false` beyond its end. -/
 theorem getElem_listRow {width row i : ℕ} {word : List Bool} (hi : i < width) :
     (listRow width row word)[i]'(by simpa using hi) = word.getD (row * width + i) false := by
-  simp only [listRow, List.getElem_take, List.getElem_append, List.length_drop,
-    List.getElem_drop, List.getElem_replicate, List.getD_eq_getElem?_getD]
-  split
-  · rw [List.getElem?_eq_getElem (by omega), Option.getD_some]
-  · rw [List.getElem?_eq_none (by omega), Option.getD_none]
+  grind [listRow]
 
 /-- Below the row width, defaulted indexing reads the corresponding word bit, even when the
 word is too short and the row is padded with `false`. -/
 theorem getD_listRow {width row i : ℕ} {word : List Bool} (hi : i < width) :
     (listRow width row word).getD i false = word.getD (row * width + i) false := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi), Option.getD_some]
-  exact getElem_listRow hi
+  simp [List.getD, hi, getElem_listRow]
 
 /-- Row zero is the fixed-width view of the word. -/
 theorem listRow_zero (width : ℕ) (word : List Bool) :
@@ -166,46 +146,33 @@ of the appended suffix. Width zero is allowed. -/
 theorem listRow_flatMap_append {α : Type*} {width : ℕ} (f : α → List Bool) (l : List α)
     (hf : ∀ a ∈ l, (f a).length = width) (rest : List Bool) (j : ℕ) (hj : j < l.length) :
     listRow width j (l.flatMap f ++ rest) = f l[j] := by
-  induction l generalizing j with
-  | nil => simp at hj
-  | cons a l ih =>
-    have ha := hf a (List.mem_cons_self ..)
-    cases j with
-    | zero =>
-      simp only [listRow, Nat.zero_mul, List.drop_zero, List.flatMap_cons,
-        List.append_assoc, List.getElem_cons_zero]
-      exact List.take_left' ha
-    | succ j =>
-      have := ih (fun b hb => hf b (List.mem_cons_of_mem _ hb)) j (by simpa using hj)
-      simp only [listRow, List.flatMap_cons, List.append_assoc,
-        List.getElem_cons_succ] at this ⊢
-      rw [Nat.add_mul, Nat.one_mul, Nat.add_comm, ← List.drop_drop, List.drop_left' ha]
-      exact this
+  match l, j with
+  | a :: _, 0 =>
+    simpa [listRow, List.append_assoc] using List.take_left' (hf a List.mem_cons_self)
+  | a :: l, j + 1 =>
+    rw [listRow, List.flatMap_cons, List.append_assoc, Nat.succ_mul, Nat.add_comm,
+      ← List.drop_drop, List.drop_left' (hf a List.mem_cons_self)]
+    exact listRow_flatMap_append f l (fun b hb => hf b (List.mem_cons_of_mem _ hb)) rest j
+      (Nat.lt_of_succ_lt_succ hj)
 
 /-- Reading an existing row of a flattened list of equal-width words recovers that word. -/
 theorem listRow_flatten {width : ℕ} {words : List (List Bool)}
     (hwords : ∀ w ∈ words, w.length = width) {i : ℕ} (hi : i < words.length) :
     listRow width i words.flatten = words.getD i [] := by
-  simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi] using
-    listRow_flatMap_append id words hwords [] i hi
+  simpa [List.getD, hi] using listRow_flatMap_append id words hwords [] i hi
 
 /-- Row `i` of the flattened list of `count` words of width `width` is word `i`. -/
 theorem listRow_flatten_ofFn {count width : ℕ} (rows : Fin count → List Bool)
     (hrows : ∀ i, (rows i).length = width) (i : Fin count) :
     listRow width i (List.ofFn rows).flatten = rows i := by
-  rw [listRow_flatten (by simpa [List.mem_ofFn] using fun _ => hrows _) (by simp)]
-  simp [List.getD_eq_getElem?_getD]
+  simpa using listRow_flatMap_append id (List.ofFn rows) (by simpa using hrows) [] i (by simp)
 
 /-- List slicing agrees with the finite block representation, even on short input lists. -/
 theorem listRow_eq_ofFn {count : ℕ} (width : ℕ) (row : Fin count) (word : List Bool) :
-    listRow width row.val word = List.ofFn (block (ofList (count * width) word) row) := by
-  apply List.ext_getElem (by simp)
-  intro column hleft hright
-  simp only [length_listRow] at hleft
-  by_cases h : column + width * row.val < word.length <;>
-    simp [listRow, ofList, block, List.getElem_take, List.getElem_append,
-      List.getElem_drop, List.getD, Nat.lt_sub_iff_add_lt,
-      Nat.add_comm, Nat.mul_comm, h]
+    listRow width row.val word = List.ofFn (block (ofList (count * width) word) row) :=
+  List.ext_getElem (by simp) fun _ _ hc => by
+    simpa [block, ofList, Nat.mul_comm, Nat.add_comm] using
+      getElem_listRow (row := row) (word := word) (by simpa using hc)
 
 /-- Read a specified number of rows, retaining empty rows when the width is zero. -/
 def listRows (count width : ℕ) (word : List Bool) : List (List Bool) :=
@@ -218,18 +185,14 @@ def listRows (count width : ℕ) (word : List Bool) : List (List Bool) :=
 
 /-- Every extracted row has the declared width. -/
 theorem length_of_mem_listRows {count width : ℕ} {word row : List Bool}
-    (hrow : row ∈ listRows count width word) : row.length = width := by
-  obtain ⟨index, _, rfl⟩ := List.mem_map.mp hrow
-  simp
+    (hrow : row ∈ listRows count width word) : row.length = width :=
+  (List.mem_map.mp hrow).elim fun _ ⟨_, h⟩ => h ▸ length_listRow ..
 
 /-- Extracting rows gives the list representation of the existing finite block view. -/
 theorem listRows_eq_ofFn (count width : ℕ) (word : List Bool) :
     listRows count width word =
-      List.ofFn (fun row => List.ofFn (block (ofList (count * width) word) row)) := by
-  apply List.ext_getElem (by simp)
-  intro row hleft hright
-  simpa only [listRows, List.getElem_map, List.getElem_range, List.getElem_ofFn] using
-    listRow_eq_ofFn width ⟨row, by simpa using hright⟩ word
+      List.ofFn (fun row => List.ofFn (block (ofList (count * width) word) row)) :=
+  List.ext_getElem (by simp) fun _ _ _ => by grind [listRows, listRow_eq_ofFn]
 
 /-- The rows of a word of `k * m` bits are its blocks. -/
 theorem listRows_ofFn {k m : ℕ} (x : BitString (k * m)) :
@@ -239,23 +202,18 @@ theorem listRows_ofFn {k m : ℕ} (x : BitString (k * m)) :
 /-- The rows of a word starting with a full row `u` are `u` followed by the rows of the rest. -/
 theorem listRows_succ_append (count width : ℕ) {u : List Bool} (hu : u.length = width)
     (v : List Bool) : listRows (count + 1) width (u ++ v) = u :: listRows count width v := by
-  simp only [listRows, List.range_succ_eq_map, List.map_cons, List.map_map]
-  congr 1
-  · simp [listRow, ← hu]
-  · refine List.map_congr_left fun row _ => ?_
-    simp only [Function.comp_apply, listRow, Nat.succ_mul, ← List.drop_drop, Nat.add_comm _ width]
-    rw [← hu, List.drop_left]
+  simp [listRows, List.range_succ_eq_map, listRow, ← hu, Nat.succ_mul, Nat.add_comm _ u.length,
+    ← List.drop_drop]
 
 /-- The rows of a concatenation of words of one width are those words. -/
 theorem listRows_flatten {width : ℕ} (words : List (List Bool))
     (hwords : ∀ w ∈ words, w.length = width) :
-    listRows words.length width words.flatten = words := by
-  induction words with
-  | nil => simp [listRows]
-  | cons word rest ih =>
-    rw [List.length_cons, List.flatten_cons,
-      listRows_succ_append _ _ (hwords word List.mem_cons_self),
-      ih fun w hw => hwords w (List.mem_cons_of_mem _ hw)]
+    listRows words.length width words.flatten = words :=
+  match words with
+  | [] => rfl
+  | w :: ws => by
+    rw [List.length_cons, List.flatten_cons, listRows_succ_append _ _ (hwords w List.mem_cons_self),
+      listRows_flatten ws fun u hu => hwords u (List.mem_cons_of_mem _ hu)]
 
 /-- Replace row `j` of a `count × width` bit string `word` with `x`. -/
 def replaceRow (width count j : ℕ) (x word : List Bool) : List Bool :=
@@ -267,12 +225,9 @@ theorem listRow_replaceRow {width count j : ℕ} {x : List Bool} (hx : x.length 
     (word : List Bool) {i : ℕ} (hi : i < count) :
     listRow width i (replaceRow width count j x word) =
       if i = j then x else listRow width i word := by
-  have h := listRow_flatMap_append
-    (width := width)
-    (fun r => if r = j then x else listRow width r word)
-    (List.range count)
-    (fun r _ => by split_ifs <;> simp [hx])
-    [] i (by simpa using hi)
+  have h := listRow_flatMap_append (width := width)
+    (fun r => if r = j then x else listRow width r word) (List.range count)
+    (fun _ _ => by split_ifs <;> simp [hx]) [] i (by simpa using hi)
   simpa [replaceRow] using h
 
 end Cslib.BitString
