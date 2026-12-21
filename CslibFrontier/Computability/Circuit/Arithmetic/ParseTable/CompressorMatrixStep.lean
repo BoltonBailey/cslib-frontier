@@ -43,16 +43,6 @@ address and entry width. Slots 8 and 9 delimit the selected entry. -/
 
 variable {s b d width : ℕ} {M : Type*} [AddCommMonoid M]
 
-private theorem exactBin (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
-    {bin : BinOp} {dst i j : Fin r} {a : ℕ}
-    (h : program[pc]? = some (.native (.op (.exactBin bin dst i j))))
-    (he : bin.evalExact (x.regs i) (x.regs j) = some a) (hf : Fits w a) :
-    jobMass w program f (t + 1) pc x = jobMass w program f t (pc + 1) (x.set dst a) := by
-  have eval : (Op.exactBin bin dst i j).eval w x = some (x.set dst a) := by
-    rw [Op.eval_exactBin, he]
-    exact Data.put_of_fits hf
-  exact jobMass.of_emission f t (Emission.op h eval)
-
 /-- Given a continuation of weight `a v` at each next index, execute exactly
 the dot product of the selected row with these weights. -/
 theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
@@ -113,14 +103,14 @@ theorem matrixStep_weight {base : ℕ} (R : Fin 10 ↪ Fin r)
   have kept (k : Fin 10) (h0 : k ≠ 0 := by decide) (h2 : k ≠ 2 := by decide) :=
     hkeep (R k) (ne h0) (ne h2)
   change jobMass w program f (t + 5) (pc + 6) y = _
-  erw [exactBin f _ _ ha.head (by rw [kept 1, kept 5, hd, hrow]; rfl) hf₁,
-    exactBin f _ _ (ha.fetch 1) (by
+  erw [jobMass.exactBin f _ _ ha.head (by rw [kept 1, kept 5, hd, hrow]; rfl) hf₁,
+    jobMass.exactBin f _ _ (ha.fetch 1) (by
       simp [R.injective.eq_iff, hy, pos, BinOp.evalExact]) hf₂,
-    exactBin f _ _ (ha.fetch 2) (by
+    jobMass.exactBin f _ _ (ha.fetch 2) (by
       simp [R.injective.eq_iff, kept 7, hbits, BinOp.evalExact]) hf₃,
-    exactBin f _ _ (ha.fetch 3) (by
+    jobMass.exactBin f _ _ (ha.fetch 3) (by
       simp [R.injective.eq_iff, kept 6, hbase, BinOp.evalExact, hoff, pos]) hf₄,
-    exactBin f _ _ (ha.fetch 4) (by
+    jobMass.exactBin f _ _ (ha.fetch 4) (by
       simp [R.injective.eq_iff, kept 7, hbits, BinOp.evalExact]) fit]
   refine bitMultiplicityGate_weight _ _ width t budget f (a v) hb ?_ ?_
     (ne (by decide)) (ne (by decide)) (ne (by decide)) (ne (by decide))

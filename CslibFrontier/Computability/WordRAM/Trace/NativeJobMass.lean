@@ -88,6 +88,18 @@ theorem of_emission (f : Option (JobPath r) → M) (t : ℕ) {s v : State r} {n 
   unfold jobMass
   rw [Nat.add_comm t n, h.nativeJobs_eq_of_nil]
 
+/-- Skip an exact binary operation when the computed result fits the machine word. -/
+theorem exactBin {program : List (Instruction .exact r)}
+    (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
+    {bin : BinOp} {dst i j : Fin r} {a : ℕ}
+    (h : program[pc]? = some (.native (.op (.exactBin bin dst i j))))
+    (he : bin.evalExact (x.regs i) (x.regs j) = some a) (hf : Fits w a) :
+    jobMass w program f (t + 1) pc x = jobMass w program f t (pc + 1) (x.set dst a) := by
+  have eval : (Op.exactBin bin dst i j).eval w x = some (x.set dst a) := by
+    rw [Op.eval_exactBin, he]
+    exact Data.put_of_fits hf
+  exact jobMass.of_emission f t (Emission.op h eval)
+
 /-- Each answer of the binary request contributes one continuation sum. -/
 theorem coin (f : Option (JobPath r) → M) (x : Data r) (t : ℕ)
     (h : program[pc]? = some (.native (.rand draw one)))
