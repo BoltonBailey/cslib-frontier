@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.LSeries.DirichletContinuation
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.ThreeFourOne
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -138,18 +139,11 @@ theorem re_sum_neg_logDeriv_LFunction_three_four_one (χ : DirichletCharacter �
           LFunction χ ((σ : ℂ) + (t : ℂ) * I)).re +
         (-deriv (LFunction (χ ^ 2)) ((σ : ℂ) + ((2 * t : ℝ) : ℂ) * I) /
           LFunction (χ ^ 2) ((σ : ℂ) + ((2 * t : ℝ) : ℂ) * I)).re := by
-  let a : ℕ → ℝ := fun k => match k with | 0 => 3 | 1 => 4 | 2 => 1 | _ => 0
-  have hP : ∀ θ : ℝ, 0 ≤ ∑ k ∈ ({0, 1, 2} : Finset ℕ), a k * Real.cos (k * θ) := fun θ => by
-    simp only [Finset.sum_insert, Finset.mem_insert, Finset.mem_singleton, zero_ne_one,
-      OfNat.zero_ne_ofNat, or_self, not_false_eq_true, Finset.sum_singleton, OfNat.one_ne_ofNat,
-      Nat.cast_zero, zero_mul, Real.cos_zero, Nat.cast_one, one_mul, Nat.cast_ofNat, a]
-    rw [Real.cos_two_mul]
-    nlinarith [sq_nonneg (1 + Real.cos θ)]
-  have h := re_sum_neg_logDeriv_LFunction_nonneg χ hσ t hP
-  simp only [Finset.sum_insert, Finset.mem_insert, Finset.mem_singleton, zero_ne_one,
-    OfNat.zero_ne_ofNat, or_self, not_false_eq_true, Finset.sum_singleton, OfNat.one_ne_ofNat,
-    pow_zero, pow_one, Nat.cast_zero, zero_mul, Complex.ofReal_zero, add_zero, Nat.cast_one,
-    one_mul, Nat.cast_ofNat, a] at h
+  have h := re_sum_neg_logDeriv_LFunction_nonneg χ hσ t
+    Cslib.ForMathlib.Real.threeFourOneCoeff_cos_nonneg
+  simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add,
+    Cslib.ForMathlib.Real.threeFourOneCoeff, pow_zero, pow_one, Nat.cast_zero, zero_mul,
+    Complex.ofReal_zero, add_zero, Nat.cast_one, one_mul, Nat.cast_ofNat] at h
   linarith
 
 /-- **One-Plus-Character `(1 + χ)` Positivity for `-Re(L'/L)`**: for any `χ` and `1 < σ`,

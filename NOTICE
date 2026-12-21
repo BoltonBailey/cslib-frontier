@@ -305,3 +305,11 @@ https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Matteo Cipollina.
 Authors: Matteo Cipollina, Abdulrahman Diaa.
+
+The `3-4-1` Euler-product logarithmic series reduction and boundary `IsBigO` non-vanishing
+contradiction in
+CslibFrontier/Foundations/NumberTheory/DedekindZeta/ThreeFourOne.lean adapt patterns
+from Mathlib/NumberTheory/LSeries/Nonvanishing.lean (`norm_LSeries_product_ge_one` and
+`LFunction_ne_zero_of_not_quadratic_or_ne_one`),
+Copyright (c) 2024 Michael Stoll; authors Michael Stoll, David Loeffler, Terence Tao, under the
+Apache License 2.0 (see LICENSE).
