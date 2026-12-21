@@ -66,6 +66,14 @@ variable [Semiring F]
   | 0 => s₀
   | t + 1 => state s₀ u t ᵥ* G.P + u t ᵥ* G.B
 
+/-- The terminal state only depends on the tags of the path up to that point. -/
+theorem state_congr {s : Fin m → F} {u v : ℕ → Fin k → F} {l : ℕ}
+    (h : ∀ t < l, u t = v t) : G.state s u l = G.state s v l := by
+  induction l with
+  | zero => rfl
+  | succ l ih =>
+    rw [state, state, ih (fun t ht => h t (Nat.lt_succ_of_lt ht)), h l (Nat.lt_succ_self l)]
+
 /-- Sequence of labels along the path starting at `s₀`, as in [Roth2006], (14.18). -/
 @[expose] def output (s₀ : Fin m → F) (u : ℕ → Fin k → F) (t : ℕ) : Fin n → F :=
   G.state s₀ u t ᵥ* G.Q + u t ᵥ* G.D
