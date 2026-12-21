@@ -40,6 +40,14 @@ def Code.followedBy (a : Code B r) (b : Code B s) : Code B (r + s) :=
 def Data.banks (x : Data r) (regs : Fin s → ℕ) : Data (r + s) :=
   ⟨Fin.addCases x.regs regs, x.mem⟩
 
+/-- The combined registers fit a word exactly when each bank fits separately.
+The shared memory is unrestricted. -/
+theorem Data.banks_fits_iff {w : ℕ} (x : Data r) (regs : Fin s → ℕ) :
+    (∀ i, Fits w ((x.banks regs).regs i)) ↔
+      (∀ i, Fits w (x.regs i)) ∧ (∀ i, Fits w (regs i)) := by
+  rw [Fin.forall_fin_add]
+  simp only [Data.banks, Fin.addCases_left, Fin.addCases_right]
+
 /-- A low-bank program updates the shared memory and preserves every high register. -/
 theorem ExecWithin.banks_left {w T : ℕ} {a : Code B r} {x y : Data r}
     (h : ExecWithin w a x y T) (regs : Fin s → ℕ) :

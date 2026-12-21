@@ -192,24 +192,19 @@ theorem initial_bounded {s n k p w : ℕ} (mem : ℕ → ℕ)
   have hk : Fits w k := hstr.of_le (by omega)
   have htwo : Fits w 2 := h6.of_le (by decide)
   have hz := fits_zero w
-  refine ⟨fun i => ?_, hmem⟩
-  refine Fin.addCases (m := 25) (n := 72)
-    (motive := fun i => Fits w ((initial L s n k p mem).regs i)) ?_ ?_ i
-  · intro j
-    simp only [initial, Data.banks, Fin.addCases_left]
-    fin_cases j <;> first
-      | exact hz
-      | exact hone
-      | exact htwo
-      | exact hm
-      | exact hs
-      | exact hn
-      | exact hstr
-      | exact hp
-      | exact hstack
-      | exact hk
-  · intro j
-    simp only [initial, Data.banks, Fin.addCases_right]
-    exact CoefficientQuery.initial_fits L h mem hstr h6 j
+  refine ⟨?_, hmem⟩
+  rw [initial, Data.banks_fits_iff (r := 25) (s := 72)]
+  refine ⟨fun j => ?_, CoefficientQuery.initial_fits L h mem hstr h6⟩
+  fin_cases j <;> first
+    | exact hz
+    | exact hone
+    | exact htwo
+    | exact hm
+    | exact hs
+    | exact hn
+    | exact hstr
+    | exact hp
+    | exact hstack
+    | exact hk
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeVerifier

@@ -76,13 +76,6 @@ private abbrev high (r s : ℕ) (i : Fin s) : Fin (r + s) := Fin.natAdd r i
 
 private def withMem {r : ℕ} (a : Data r) (mem : ℕ → ℕ) : Data r := ⟨a.regs, mem⟩
 
-private theorem join_fits {r s w : ℕ} (a : Data r) (b : Data s)
-    (ha : ∀ i, Fits w (a.regs i)) (hb : ∀ i, Fits w (b.regs i)) (i : Fin (r + s)) :
-    Fits w ((a.banks b.regs).regs i) :=
-  Fin.addCases (m := r) (n := s) (motive := fun j => Fits w ((a.banks b.regs).regs j))
-    (by simpa only [Data.banks, Fin.addCases_left] using ha)
-    (by simpa only [Data.banks, Fin.addCases_right] using hb) i
-
 private def tallyCompare : Code .exact 31 :=
   addressTallyCode.followedBy ArrayCompare.code
 
@@ -209,15 +202,14 @@ theorem initial_fits {w s n rows p : ℕ} (L : Layout) (h : L.Valid w s n rows p
   have hspan : Fits w (counterSpan (n * 2) s n) := by fits
   have h₀ := fits_zero w
   have h₁ : Fits w 1 := h₆.of_le (by decide)
-  refine join_fits (r := 37) (s := 35) _ _ (LeafBatch.initial_fits L.records L.wires L.leaves
-    rows n p mem (by omega) (by omega) (by fits)
-    hp hstride h₆) (fun j => join_fits (r := 4) (s := 31) _ _ (fun k => by
-      fin_cases k <;> first | exact hbase | exact hfit | exact h₀ | exact h₁)
-    (fun k => join_fits (r := 23) (s := 8) _ _
-      (addressTallyInput_fits _ _ _ _ _ _ _ mem hflat ha hfit)
-      (fun k => by
-        fin_cases k <;> first | exact hbase | exact hquery | exact hspan | exact h₀ | exact h₁)
-      k) j) i
+  revert i
+  rw [initial, Data.banks_fits_iff (r := 37) (s := 35), tailInput,
+    Data.banks_fits_iff (r := 4) (s := 31), tallyInput, Data.banks_fits_iff (r := 23) (s := 8)]
+  refine ⟨LeafBatch.initial_fits L.records L.wires L.leaves rows n p mem (by omega)
+    (by omega) (by fits) hp hstride h₆, fun k => ?_,
+    addressTallyInput_fits _ _ _ _ _ _ _ mem hflat ha hfit, fun k => ?_⟩
+  · fin_cases k <;> first | exact hbase | exact hfit | exact h₀ | exact h₁
+  · fin_cases k <;> first | exact hbase | exact hquery | exact hspan | exact h₀ | exact h₁
 
 /-- Run the whole coefficient query on the canonical raw rectangle. The computed parameter
 counters remain available whenever the wiring passes, including when the exponent query fails.

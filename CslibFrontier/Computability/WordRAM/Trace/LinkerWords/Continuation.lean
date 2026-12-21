@@ -52,13 +52,9 @@ theorem linkedInput_bounded {r n links w : ℕ} (src base : ℕ) (x : Data r)
     (hsep : src + 4 * links ≤ base) (hfit : Fits w base)
     (hn : Fits w n) (h₁ : Fits w 1) (hx : x.Bounded w) :
     (linkedInput src links base n x).Bounded w := by
-  refine ⟨fun i => ?_, hx.2⟩
-  refine Fin.addCases (motive := fun j => Fits w ((linkedInput src links base n x).regs j)) ?_ ?_ i
-  · intro j
-    simpa only [linkedInput, Data.banks, Fin.addCases_left] using hx.1 j
-  · intro j
-    simpa only [linkedInput, Data.banks, Fin.addCases_right] using
-      initial_fits src base x.mem hsep hfit hn h₁ j
+  refine ⟨?_, hx.2⟩
+  rw [linkedInput, Data.banks_fits_iff]
+  exact ⟨hx.1, initial_fits src base x.mem hsep hfit hn h₁⟩
 
 private theorem linked_exec_of_install {n links r : ℕ} {P₀ : Data 10 → Prop} {P₁ : Data r → Prop}
     (tail : Code .exact r) (out : Fin r) (w src base T R depth : ℕ) (x : Data r)

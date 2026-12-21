@@ -254,10 +254,10 @@ theorem addressTallyInput_fits (m s n src dst base count : ℕ) (mem : ℕ → �
   obtain ⟨hleaf, hm, hs, hn⟩ := counterSpan_fits_dimensions hspan
   have h₀ := hfit.of_le (Nat.zero_le _)
   have h₁ := hs.of_le (Nat.succ_pos s)
-  refine Fin.addCases (m := 17) (n := 6)
-    (motive := fun i => Fits w ((addressTallyInput m s n src dst base count mem).regs i)) ?_ ?_ i
+  revert i
+  rw [addressTallyInput, Data.banks_fits_iff (r := 17) (s := 6)]
+  constructor
   · intro j
-    simp only [addressTallyInput, Data.banks, Fin.addCases_left]
     fin_cases j <;>
       first
       | exact h₀
@@ -271,7 +271,6 @@ theorem addressTallyInput_fits (m s n src dst base count : ℕ) (mem : ℕ → �
       | exact hout
       | exact hcount
   · intro j
-    simp only [addressTallyInput, Data.banks, Fin.addCases_right]
     fin_cases j <;> first | exact hout | exact hcount | exact h₁ | exact h₀
 
 /-- The fixed record-to-counter program takes at most 38 ticks per validated row,

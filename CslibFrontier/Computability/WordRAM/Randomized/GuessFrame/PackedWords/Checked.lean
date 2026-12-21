@@ -56,13 +56,10 @@ count and the constant `1` do. -/
 theorem checkedInput_bounded {r w base n : ℕ} (x : Data r) (hx : x.Bounded w)
     (hb : Fits w base) (hn : Fits w n) (h₁ : Fits w 1) :
     (checkedInput w base n x).Bounded w := by
-  refine ⟨fun i => ?_, hx.2⟩
-  refine Fin.addCases (motive := fun j => Fits w ((checkedInput w base n x).regs j)) ?_ ?_ i
-  · intro j
-    simpa only [checkedInput, Data.banks, Fin.addCases_left] using hx.1 j
-  · intro j
-    simp only [checkedInput, Data.banks, Fin.addCases_right]
-    fin_cases j <;> first | exact hb | exact hn | exact fits_self w | exact fits_zero w | exact h₁
+  refine ⟨?_, hx.2⟩
+  rw [checkedInput, Data.banks_fits_iff]
+  refine ⟨hx.1, fun j => ?_⟩
+  fin_cases j <;> first | exact hb | exact hn | exact fits_self w | exact fits_zero w | exact h₁
 
 /-- If `verify` finishes within `T` steps on every guessed array `bits` and leaves
 `(accept bits).toNat` in register `out`, then the checked program finishes on every guess
