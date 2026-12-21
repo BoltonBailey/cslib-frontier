@@ -21,7 +21,6 @@ import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.RingTheory.Polynomial.Basic
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # A family of cyclic images with many relations
@@ -71,7 +70,7 @@ variable {A : Type*} [Ring A]
 private theorem lift_exact [Module.Projective A F] {d : P →ₗ[A] Q} {q : Q →ₗ[A] M}
     (ex : Function.Exact d q) (f : F →ₗ[A] Q) (hf : ∀ z, q (f z) = 0) :
     ∃ t : F →ₗ[A] P, ∀ z, d (t z) = f z := by
-  let g := f.codRestrict d.range (fun z => (ex (f z)).mp (hf z))
+  let g := f.codRestrict d.range fun z => (ex (f z)).mp (hf z)
   obtain ⟨t, ht⟩ := Module.projective_lifting_property d.rangeRestrict g d.surjective_rangeRestrict
   exact ⟨t, fun z => congrArg Subtype.val (DFunLike.congr_fun ht z)⟩
 
@@ -89,25 +88,22 @@ private theorem compare_presentations [Module.Projective A P] [Module.Projective
   have ha' (z : G) : q (a z) = π z := DFunLike.congr_fun ha z
   have hb' (z : Q) : π (b z) = q z := DFunLike.congr_fun hb z
   obtain ⟨s, hs⟩ := lift_exact ex (a.comp f)
-    (fun z => (ha' (f z)).trans (ex'.apply_apply_eq_zero z))
+    fun z => (ha' (f z)).trans (ex'.apply_apply_eq_zero z)
   obtain ⟨t, ht⟩ := lift_exact ex' (b.comp d)
-    (fun z => (hb' (d z)).trans (ex.apply_apply_eq_zero z))
-  obtain ⟨h, hh⟩ := lift_exact ex (LinearMap.id - a.comp b) (by
-    intro z
-    simp only [LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply, map_sub,
-      ha', hb', sub_self])
+    fun z => (hb' (d z)).trans (ex.apply_apply_eq_zero z)
+  obtain ⟨h, hh⟩ := lift_exact ex (LinearMap.id - a.comp b) fun z => by
+    simp only [LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply, map_sub, ha', hb',
+      sub_self]
   refine ⟨s, LinearMap.id - s.comp t - h.comp d, ?_, ?_, ?_⟩
   · rintro _ ⟨w, hw, rfl⟩
-    change f w = 0 at hw
-    rw [LinearMap.mem_ker, hs, LinearMap.comp_apply, hw, map_zero]
+    rw [LinearMap.mem_ker, hs, LinearMap.comp_apply, LinearMap.mem_ker.mp hw, map_zero]
   · intro z
     simp only [LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply,
       map_sub, hs, ht, hh, sub_self]
   · intro z hz
-    change d z = 0 at hz
+    rw [LinearMap.mem_ker] at hz
     refine ⟨t z, ?_, ?_⟩
-    · change f (t z) = 0
-      rw [ht, LinearMap.comp_apply, hz, map_zero]
+    · rw [SetLike.mem_coe, LinearMap.mem_ker, ht, LinearMap.comp_apply, hz, map_zero]
     · simp only [LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply, hz, map_zero,
         sub_zero, sub_sub_cancel]
 
@@ -131,13 +127,23 @@ private def substMap : R →+* k[X][X][X] :=
   MvPolynomial.eval₂Hom (C.comp (C.comp (C : k →+* k[X])))
     (![C X * X, C X, C (C X * X), C (C X * X) * X] : Fin 4 → k[X][X][X])
 
+private theorem substMap_C (r : k) : substMap (MvPolynomial.C r : R) = C (C (C r)) :=
+  MvPolynomial.eval₂Hom_C _ _ r
+
+private theorem substMap_X (i : Fin 4) :
+    substMap (MvPolynomial.X i : R) =
+      (![C X * X, C X, C (C X * X), C (C X * X) * X] : Fin 4 → k[X][X][X]) i :=
+  MvPolynomial.eval₂Hom_X' _ _ i
+
 private theorem coeff_dvd (p : R) (j : ℕ) :
     X ^ j ∣ (substMap p).coeff j := by
   induction p using MvPolynomial.induction_on generalizing j with
   | C r =>
     cases j with
-    | zero => simp
-    | succ j => simp [substMap]
+    | zero => exact (pow_zero (X : k[X][X])).symm ▸ one_dvd _
+    | succ j =>
+      rw [substMap_C, coeff_C_succ]
+      exact dvd_zero _
   | add p q hp hq =>
     rw [map_add, coeff_add]
     exact dvd_add (hp j) (hq j)
@@ -145,17 +151,11 @@ private theorem coeff_dvd (p : R) (j : ℕ) :
     have step (v : k[X][X]) (hv : X ∣ v) : X ^ j ∣ (substMap p * (C v * X)).coeff j := by
       rw [← mul_assoc]
       cases j with
-      | zero => simp
+      | zero => exact (pow_zero (X : k[X][X])).symm ▸ one_dvd _
       | succ j =>
         rw [coeff_mul_X, coeff_mul_C, pow_succ]
         exact mul_dvd_mul (hp j) hv
-    rw [map_mul]
-    conv =>
-      rhs
-      arg 1
-      rhs
-      unfold substMap
-      rw [MvPolynomial.eval₂Hom_X']
+    rw [map_mul, substMap_X]
     fin_cases i
     · exact step X (dvd_refl _)
     · exact (coeff_mul_C (substMap p) j X).symm ▸ dvd_mul_of_dvd_left (hp j) X
@@ -164,31 +164,46 @@ private theorem coeff_dvd (p : R) (j : ℕ) :
 
 private def sliceMap : R →+* k[X][X] := constantCoeff.comp substMap
 
+private theorem sliceMap_X (i : Fin 4) :
+    sliceMap (MvPolynomial.X i : R) = (![0, X, C X * X, 0] : Fin 4 → k[X][X]) i := by
+  rw [sliceMap, RingHom.comp_apply, substMap_X]
+  match i with
+  | 0 => exact coeff_mul_X_zero (C X)
+  | 1 => exact coeff_C_zero
+  | 2 => exact coeff_C_zero
+  | 3 => exact coeff_mul_X_zero (C (C X * X))
+
 private theorem slice_origin (p : R) :
     constantCoeff (sliceMap p) = C (MvPolynomial.constantCoeff p) := by
   induction p using MvPolynomial.induction_on with
-  | C r => simp [sliceMap, substMap]
+  | C r =>
+    simp only [sliceMap, RingHom.comp_apply, substMap_C, constantCoeff_apply, coeff_C_zero,
+      MvPolynomial.constantCoeff_C]
   | add p q hp hq => simp only [map_add, hp, hq]
-  | mul_X p i _ => fin_cases i <;> simp [sliceMap, substMap]
+  | mul_X p i _ =>
+    have h0 : constantCoeff (sliceMap (MvPolynomial.X i : R)) = 0 := by
+      rw [sliceMap_X]
+      match i with
+      | 0 | 3 => exact map_zero constantCoeff
+      | 1 => exact coeff_X_zero
+      | 2 => exact coeff_mul_X_zero (C X)
+    rw [map_mul, map_mul, h0, mul_zero, map_mul, MvPolynomial.constantCoeff_X, mul_zero, map_zero]
 
 private theorem slice_dvd {d : ℕ} {p : R} (hp : p * x ^ d ∈ equations k d) :
     X ^ d ∣ sliceMap p := by
   obtain ⟨q, r, h⟩ := Ideal.mem_span_pair.mp hp
   have hs := congrArg substMap h
-  have hx : substMap x = C X * X := by simp [substMap, MvPolynomial.eval₂Hom_X']
-  have hy : substMap y = C X := by simp [substMap, MvPolynomial.eval₂Hom_X']
-  have ha : substMap a = C (C X * X) := by simp [substMap, MvPolynomial.eval₂Hom_X']
-  have hb : substMap b = C (C X * X) * X := by simp [substMap, MvPolynomial.eval₂Hom_X']
-  rw [map_add, map_mul, map_mul, map_sub, map_mul, map_mul, map_pow, ha, hb, hx, hy,
-    show C (C X * X) * (C X * X) - C (C X * X) * X * C X = (0 : k[X][X][X]) by ring,
-    mul_zero, add_zero, map_mul, map_pow, hx] at hs
-  have hj : (C X * X : k[X][X][X]) ^ d = C X ^ d * X ^ d :=
-    mul_pow (C X : k[X][X][X]) X d
-  rw [hj, ← mul_assoc, mul_right_comm (substMap p)] at hs
+  rw [map_add, map_mul, map_mul, map_sub, map_mul, map_mul, map_pow, map_mul, map_pow,
+    substMap_X, substMap_X, substMap_X, substMap_X] at hs
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.head_cons, Matrix.cons_val_two,
+    Matrix.tail_cons, Matrix.cons_val] at hs
+  rw [mul_right_comm (C (C X * X) : k[X][X][X]) X (C X), mul_assoc (C (C X * X)), sub_self,
+    mul_zero, add_zero, mul_pow (C X : k[X][X][X]) X d, ← mul_assoc,
+    mul_right_comm (substMap p)] at hs
   have he : substMap q = substMap p * X ^ d :=
-    mul_right_cancel₀ (by simp) hs
+    mul_right_cancel₀ (pow_ne_zero d (C_ne_zero.mpr X_ne_zero)) hs
   have hd := coeff_dvd q d
-  rw [he, coeff_mul_X_pow', ite_eq_left le_rfl, Nat.sub_self] at hd
+  rw [he, coeff_mul_X_pow', ite_eq_left le_rfl, Nat.sub_self, ← constantCoeff_apply] at hd
   exact hd
 
 private theorem boundary_coeffs {d i : ℕ} (hi : i ≤ d) :
@@ -208,10 +223,8 @@ private theorem boundary_coeffs {d i : ℕ} (hi : i ≤ d) :
   · intro hd
     rcases hi.eq_or_lt with rfl | h
     · have h0 : MvPolynomial.constantCoeff c = 0 := by
-        unfold c
         rw [map_sum]
-        apply Finset.sum_eq_zero
-        intro j _
+        refine Finset.sum_eq_zero fun j _ => ?_
         by_cases hj : j = 0
         · simp [hj, zero_pow (show 0 < i - 1 by omega).ne']
         · simp [zero_pow hj]
@@ -219,36 +232,38 @@ private theorem boundary_coeffs {d i : ℕ} (hi : i ≤ d) :
     · simp [zero_pow (Nat.sub_pos_of_lt h).ne']
 
 private theorem boundary_mem {d i : ℕ} (hi : i ≤ d) :
-    a ^ i * y ^ (d - i) * x ^ d ∈ equations k d := by
-  obtain ⟨q, r, h, _⟩ := boundary_coeffs (k := k) hi
-  exact Ideal.mem_span_pair.mpr ⟨q, r, h⟩
+    a ^ i * y ^ (d - i) * x ^ d ∈ equations k d :=
+  let ⟨q, r, h, _⟩ := boundary_coeffs (k := k) hi
+  Ideal.mem_span_pair.mpr ⟨q, r, h⟩
 
 private def readout (d : ℕ) : R →+ (Fin (d + 1) → k) where
   toFun p j := ((sliceMap p).coeff d).coeff j.val
   map_zero' := funext fun _ => by simp only [map_zero, coeff_zero, Pi.zero_apply]
   map_add' p q := funext fun _ => by simp only [map_add, coeff_add, Pi.add_apply]
 
+private theorem readout_apply (d : ℕ) (p : R) (j : Fin (d + 1)) :
+    readout d p j = ((sliceMap p).coeff d).coeff j.val :=
+  rfl
+
 private theorem readout_mul {d : ℕ} {p : R} (hp : p * x ^ d ∈ equations k d) (q : R) :
     readout d (q * p) = MvPolynomial.constantCoeff q • readout d p := by
   obtain ⟨w, hw⟩ := slice_dvd hp
-  funext j
-  change ((sliceMap (q * p)).coeff d).coeff j.val =
-    MvPolynomial.constantCoeff q * ((sliceMap p).coeff d).coeff j.val
-  rw [map_mul, hw, ← mul_assoc, mul_right_comm (sliceMap q), mul_comm (X ^ d), coeff_mul_X_pow',
-    coeff_mul_X_pow', Nat.sub_self, ite_eq_left le_rfl, ite_eq_left le_rfl, mul_coeff_zero]
-  change (constantCoeff (sliceMap q) * _).coeff j.val = _
-  rw [slice_origin, coeff_C_mul]
+  refine funext fun j => ?_
+  rw [readout_apply, Pi.smul_apply, smul_eq_mul, readout_apply, map_mul, hw, ← mul_assoc,
+    mul_right_comm (sliceMap q), mul_comm (X ^ d), coeff_mul_X_pow', coeff_mul_X_pow',
+    Nat.sub_self, ite_eq_left le_rfl, ite_eq_left le_rfl, mul_coeff_zero, ← constantCoeff_apply,
+    slice_origin, coeff_C_mul]
 
 private theorem readout_boundary {d : ℕ} (i : Fin (d + 1)) :
     readout d (a ^ i.val * y ^ (d - i.val)) = Pi.basisFun k (Fin (d + 1)) i := by
-  have ha : sliceMap a = C X * X := by simp [sliceMap, substMap]
-  have hy : sliceMap y = X := by simp [sliceMap, substMap]
-  funext j
-  rw [Pi.basisFun_apply, Pi.single_apply]
-  change ((sliceMap _).coeff d).coeff j.val = _
-  rw [map_mul, map_pow, map_pow, ha, hy, mul_pow (C X : k[X][X]) X,
-    mul_assoc, ← pow_add, Nat.add_sub_of_le (Nat.le_of_lt_succ i.isLt),
-    ← map_pow, coeff_C_mul_X_pow, ite_eq_left rfl, coeff_X_pow]
+  refine funext fun j => ?_
+  rw [Pi.basisFun_apply, Pi.single_apply, readout_apply, map_mul, map_pow, map_pow, sliceMap_X 2,
+    sliceMap_X 1]
+  simp only [Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Matrix.cons_val_one,
+    Matrix.cons_val_zero]
+  rw [mul_pow (C X : k[X][X]) X, mul_assoc, ← pow_add,
+    Nat.add_sub_of_le (Nat.le_of_lt_succ i.isLt), ← map_pow, coeff_C_mul_X_pow, ite_eq_left rfl,
+    coeff_X_pow]
   simp only [Fin.val_inj]
 
 private theorem card_bound {ι : Type*} [Fintype ι] {d : ℕ} (g : ι → R)
@@ -267,16 +282,13 @@ private theorem card_bound {ι : Type*} [Fintype ι] {d : ℕ} (g : ι → R)
     | smul q p hp ih =>
       rw [smul_eq_mul, readout_mul (hrel p hp)]
       exact V.smul_mem _ ih
-  have hv : V = ⊤ := by
-    apply top_unique
+  have hv : V = ⊤ := top_unique <| by
     rw [← (Pi.basisFun k (Fin (d + 1))).span_eq]
-    apply Submodule.span_le.mpr
-    rintro _ ⟨i, rfl⟩
+    refine Submodule.span_le.mpr fun _ ⟨i, hi⟩ => ?_
     obtain ⟨p, hp, e⟩ := hgen i
-    exact e ▸ hspan p hp
+    exact hi ▸ e ▸ hspan p hp
   have hb : Module.finrank k V ≤ Fintype.card ι := finrank_range_le_card _
-  rw [hv, finrank_top, Module.finrank_pi, Fintype.card_fin] at hb
-  exact hb
+  rwa [hv, finrank_top, Module.finrank_pi, Fintype.card_fin] at hb
 
 variable (k) in
 /-- Send one generator to the class of the first variable raised to the power `d`. -/
@@ -288,24 +300,25 @@ private theorem pair_exact {A : Type*} [CommRing A] [IsDomain A] {u v : A}
     Function.Exact (LinearMap.toSpanSingleton A (Fin 2 → A) ![-v, u])
       (Fintype.linearCombination A ![u, v]) := by
   intro w
-  rw [Fintype.linearCombination_apply, Fin.sum_univ_two]
-  change w 0 * u + w 1 * v = 0 ↔ ∃ t : A, t • ![-v, u] = w
+  simp only [Set.mem_range, LinearMap.toSpanSingleton_apply, Fintype.linearCombination_apply,
+    Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, smul_eq_mul]
   constructor
   · intro h
     have he : w 1 * v = -(w 0 * u) := eq_neg_of_add_eq_zero_right h
     obtain ⟨t, ht⟩ := hdvd (w 1) (he.symm ▸ dvd_neg.mpr (dvd_mul_left _ _))
-    refine ⟨t, ?_⟩
-    funext i
-    fin_cases i
-    · change t * -v = w 0
+    refine ⟨t, funext fun i => ?_⟩
+    match i with
+    | 0 =>
+      simp only [Pi.smul_apply, smul_eq_mul, Matrix.cons_val_zero]
       apply mul_right_cancel₀ hu
       rw [ht] at he
       rw [mul_neg, neg_mul, mul_right_comm t v u, mul_comm t u, he, neg_neg]
-    · change t * u = w 1
-      rw [ht, mul_comm]
+    | 1 =>
+      simp only [Pi.smul_apply, smul_eq_mul, Matrix.cons_val_one, Matrix.cons_val_zero, ht,
+        mul_comm]
   · rintro ⟨t, rfl⟩
-    change t * -v * u + t * u * v = 0
-    rw [mul_neg, neg_mul, mul_right_comm t v u, neg_add_cancel]
+    simp only [Pi.smul_apply, smul_eq_mul, Matrix.cons_val_zero, Matrix.cons_val_one,
+      mul_neg, neg_mul, mul_right_comm t v u, neg_add_cancel]
 
 variable (k) in
 /-- The target of `powerMap` has a free resolution with ranks `1, 2, 1` for every exponent.
@@ -316,26 +329,23 @@ public theorem target_resolution (d : ℕ) :
     Function.Injective u ∧ Function.Exact u v ∧ Function.Exact v (equations k d).mkQ ∧
       Function.Surjective (equations k d).mkQ := by
   have hy : y ^ d ≠ 0 := pow_ne_zero _ (MvPolynomial.X_ne_zero _)
-  have hn : ¬ y ∣ a * x - b * y := by
-    intro h
+  have hn : ¬ y ∣ a * x - b * y := fun h => by
     have he := map_dvd (MvPolynomial.eval (![1, 0, 1, 0] : Fin 4 → k)) h
     simp at he
   intro u v
-  refine ⟨?_, pair_exact hy (fun _ => MvPolynomial.prime_X.pow_dvd_of_dvd_mul_right d hn), ?_,
+  refine ⟨LinearMap.ker_eq_bot.mp (LinearMap.ker_toSpanSingleton _ fun hz => hy (congrFun hz 1)),
+    pair_exact hy (fun _ => MvPolynomial.prime_X.pow_dvd_of_dvd_mul_right d hn), ?_,
     (equations k d).mkQ_surjective⟩
-  · apply LinearMap.ker_eq_bot.mp
-    apply LinearMap.ker_toSpanSingleton
-    intro hz
-    exact hy (congrFun hz 1)
-  · rw [LinearMap.exact_iff, Submodule.ker_mkQ]
-    unfold v equations
-    rw [Fintype.range_linearCombination, Matrix.range_cons_cons_empty]
+  rw [LinearMap.exact_iff, Submodule.ker_mkQ, Fintype.range_linearCombination,
+    Matrix.range_cons_cons_empty]
+  rfl
 
 private theorem powerMap_zero_iff (d : ℕ) (p : R) :
     (powerMap k d).rangeRestrict p = 0 ↔ p * x ^ d ∈ equations k d := by
-  rw [Subtype.ext_iff]
-  change Ideal.Quotient.mk (equations k d) (p * x ^ d) = 0 ↔ _
-  exact Ideal.Quotient.eq_zero_iff_mem
+  rw [Subtype.ext_iff, ZeroMemClass.coe_zero,
+    show ((powerMap k d).rangeRestrict p).val = powerMap k d p from rfl, powerMap,
+    LinearMap.toSpanSingleton_apply, ← Ideal.Quotient.mk_eq_mk, ← Submodule.Quotient.mk_smul,
+    smul_eq_mul, Ideal.Quotient.mk_eq_mk, Ideal.Quotient.eq_zero_iff_mem]
 
 /-- For any projective surjection onto the image, every finite generating family for its
 kernel has at least `d + 1` members. For `d = 0` the image vanishes. -/
@@ -346,31 +356,23 @@ public theorem le_card_of_image_presentation {d : ℕ} (hd : 0 < d)
     d + 1 ≤ Fintype.card ι := by
   let f := powerMap k d
   obtain ⟨s, hs⟩ := Module.projective_lifting_property f.rangeRestrict π f.surjective_rangeRestrict
-  have lift (w : F) : (powerMap k d).rangeRestrict (s w) = π w := DFunLike.congr_fun hs w
-  obtain ⟨v, hv⟩ := hπ ((powerMap k d).rangeRestrict 1)
+  have lift (w : F) : f.rangeRestrict (s w) = π w := DFunLike.congr_fun hs w
+  obtain ⟨v, hv⟩ := hπ (f.rangeRestrict 1)
   have hunit : MvPolynomial.constantCoeff (s v) = 1 := by
     have h := (powerMap_zero_iff d (s v - 1)).mp (by rw [map_sub, lift, hv, sub_self])
     have h0 := X_pow_dvd_iff.mp (slice_dvd h) 0 hd
-    change constantCoeff (sliceMap (s v - 1)) = 0 at h0
-    rw [slice_origin, map_sub, map_one, map_sub, map_one, sub_eq_zero] at h0
+    rw [← constantCoeff_apply, slice_origin, map_sub, map_one, map_sub, map_one, sub_eq_zero] at h0
     exact C_injective (h0.trans (map_one _).symm)
   have hmap : Submodule.span R (Set.range (s ∘ g)) = Submodule.map s (LinearMap.ker π) := by
     rw [← hg, Submodule.map_span, Set.range_comp]
-  apply card_bound (d := d) (s ∘ g)
-  · intro p hp
-    rw [hmap] at hp
-    obtain ⟨w, hw, rfl⟩ := hp
+  refine card_bound (d := d) (s ∘ g) (fun p hp => ?_) (fun i => ?_)
+  · obtain ⟨w, hw, rfl⟩ := hmap ▸ hp
     exact (powerMap_zero_iff d _).mp ((lift w).trans hw)
-  · intro i
-    let z := a ^ i.val * y ^ (d - i.val)
+  · let z := a ^ i.val * y ^ (d - i.val)
     have hz : z * x ^ d ∈ equations k d := boundary_mem (Nat.le_of_lt_succ i.isLt)
-    refine ⟨s v * z, ?_, ?_⟩
-    · rw [hmap]
-      refine ⟨z • v, ?_, ?_⟩
-      · change π (z • v) = 0
-        rw [map_smul, hv, ← map_smul, smul_eq_mul, mul_one]
-        exact (powerMap_zero_iff d z).mpr hz
-      · rw [map_smul, smul_eq_mul, mul_comm]
+    refine ⟨s v * z, hmap ▸ ⟨z • v, ?_, by rw [map_smul, smul_eq_mul, mul_comm]⟩, ?_⟩
+    · rw [SetLike.mem_coe, LinearMap.mem_ker, map_smul, hv, ← map_smul, smul_eq_mul, mul_one]
+      exact (powerMap_zero_iff d z).mpr hz
     · rw [readout_mul hz, hunit, one_smul]
       exact readout_boundary i
 
@@ -393,13 +395,15 @@ public theorem exact_row_cokernel (d : ℕ) :
 
 private theorem first_relation {d : ℕ} {w : Fin 3 → R} (hw : w ∈ LinearMap.ker (row k d)) :
     w 0 * x ^ d ∈ equations k d := by
-  rw [LinearMap.mem_ker, row, Fintype.linearCombination_apply, Fin.sum_univ_three] at hw
+  simp only [LinearMap.mem_ker, row, Fintype.linearCombination_apply, Fin.sum_univ_three,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.head_cons, Matrix.cons_val_two,
+    Matrix.tail_cons, smul_eq_mul] at hw
   refine Ideal.mem_span_pair.mpr ⟨-w 1, -w 2, ?_⟩
-  have hw' : w 0 * x ^ d + w 1 * y ^ d + w 2 * (a * x - b * y) = 0 := hw
-  calc
-    -w 1 * y ^ d + -w 2 * (a * x - b * y)
-      = w 0 * x ^ d - (w 0 * x ^ d + w 1 * y ^ d + w 2 * (a * x - b * y)) := by ring
-    _ = w 0 * x ^ d := by rw [hw', sub_zero]
+  have hw' : w 0 * x ^ d + (w 1 * y ^ d + w 2 * (a * x - b * y)) = 0 := by
+    rwa [← add_assoc]
+  have hsum : w 1 * y ^ d + w 2 * (a * x - b * y) = -(w 0 * x ^ d) :=
+    eq_neg_of_add_eq_zero_right hw'
+  rw [neg_mul, neg_mul, ← neg_add, hsum, neg_neg]
 
 private theorem boundary_syzygy {d : ℕ} (i : Fin (d + 1)) :
     ∃ w ∈ LinearMap.ker (row k d),
@@ -408,17 +412,17 @@ private theorem boundary_syzygy {d : ℕ} (i : Fin (d + 1)) :
   obtain ⟨q, r, h, hr⟩ := boundary_coeffs (k := k) (Nat.le_of_lt_succ i.isLt)
   let z := a ^ i.val * y ^ (d - i.val)
   refine ⟨![z, -q, -r], ?_, ?_, readout_boundary i⟩
-  · rw [LinearMap.mem_ker, row, Fintype.linearCombination_apply, Fin.sum_univ_three]
-    change z * x ^ d + -q * y ^ d + -r * (a * x - b * y) = 0
-    rw [← h]
-    ring
+  · simp only [LinearMap.mem_ker, row, Fintype.linearCombination_apply, Fin.sum_univ_three,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.head_cons, Matrix.cons_val_two,
+      Matrix.tail_cons, smul_eq_mul]
+    rw [← h, neg_mul, neg_mul, add_assoc, ← neg_add, add_neg_cancel]
   · intro hd j
     obtain ⟨hq, hr'⟩ := hr hd
     fin_cases j
-    · change MvPolynomial.constantCoeff z = 0
+    · dsimp only [Matrix.cons_val_zero, z]
       by_cases hi' : i.val = 0
-      · simp [z, hi', zero_pow (by omega : d ≠ 0)]
-      · simp [z, zero_pow hi']
+      · simp [hi', zero_pow (by omega : d ≠ 0)]
+      · simp [zero_pow hi']
     · simp [hq]
     · simp [hr']
 
@@ -450,15 +454,11 @@ public theorem le_card_of_cokernel_presentation {d : ℕ} (hd : 2 ≤ d)
   have hmap : Submodule.span R (Set.range ((p.comp s) ∘ g)) =
       Submodule.map p (Submodule.map s (LinearMap.ker f)) := by
     rw [← hg, Set.range_comp, ← Submodule.map_span, Submodule.map_comp]
-  apply card_bound (d := d) ((p.comp s) ∘ g)
-  · intro z hz
-    rw [hmap] at hz
-    obtain ⟨w, hw, rfl⟩ := hz
+  refine card_bound (d := d) ((p.comp s) ∘ g) (fun z hz => ?_) (fun i => ?_)
+  · obtain ⟨w, hw, rfl⟩ := hmap ▸ hz
     exact first_relation (hs hw)
-  · intro i
-    obtain ⟨w, hw, h0, hread⟩ := boundary_syzygy (k := k) i
-    rw [hmap]
-    exact ⟨_, ⟨w - u w, ht w hw, rfl⟩, (readout_correction hu (h0 hd)).trans hread⟩
+  · obtain ⟨w, hw, h0, hread⟩ := boundary_syzygy (k := k) i
+    exact ⟨_, hmap ▸ ⟨w - u w, ht w hw, rfl⟩, (readout_correction hu (h0 hd)).trans hread⟩
 
 private theorem le_card_of_span_eq_syzygies {ι : Type*} [Fintype ι] {d : ℕ}
     {g : ι → Fin 3 → R}
@@ -468,13 +468,10 @@ private theorem le_card_of_span_eq_syzygies {ι : Type*} [Fintype ι] {d : ℕ}
   have hmap : Submodule.span R (Set.range (p ∘ g)) =
       Submodule.map p (LinearMap.ker (row k d)) := by
     rw [← hg, Submodule.map_span, Set.range_comp]
-  apply card_bound (d := d) (p ∘ g)
-  · intro z hz
-    rw [hmap] at hz
-    obtain ⟨w, hw, rfl⟩ := hz
+  refine card_bound (d := d) (p ∘ g) (fun z hz => ?_) (fun i => ?_)
+  · obtain ⟨w, hw, rfl⟩ := hmap ▸ hz
     exact first_relation hw
-  · intro i
-    obtain ⟨w, hw, _, hread⟩ := boundary_syzygy (k := k) i
+  · obtain ⟨w, hw, _, hread⟩ := boundary_syzygy (k := k) i
     exact ⟨w 0, hmap ▸ ⟨w, hw, rfl⟩, hread⟩
 
 variable (k) in
@@ -495,11 +492,10 @@ public theorem prime_and_le_spanFinrank (d : ℕ) :
 
 -- The positivity hypothesis for the image is necessary.
 variable (k) in
-example : powerMap k 0 = 0 := by
-  apply LinearMap.ext
-  intro p
-  rw [LinearMap.zero_apply]
-  change Ideal.Quotient.mk (equations k 0) (p * x ^ 0) = 0
+example : powerMap k 0 = 0 := LinearMap.ext fun p => by
+  simp only [LinearMap.zero_apply, powerMap, LinearMap.toSpanSingleton_apply, pow_zero]
+  rw [← Ideal.Quotient.mk_eq_mk, ← Submodule.Quotient.mk_smul, smul_eq_mul, mul_one,
+    Ideal.Quotient.mk_eq_mk]
   exact Ideal.Quotient.eq_zero_iff_mem.mpr (Ideal.mem_span_pair.mpr ⟨p, 0, by simp⟩)
 
 -- At d = 1 the quadratic is redundant. Dropping it leaves just one second relation.
@@ -511,19 +507,17 @@ example :
   intro f π
   refine ⟨(powerMap k 1).range.mkQ_surjective.comp (equations k 1).mkQ_surjective, ?_, ?_⟩
   · rw [LinearMap.exact_iff, (exact_row_cokernel k 1).linearMap_ker_eq]
-    unfold row f
+    dsimp only [row, f]
     rw [Fintype.range_linearCombination, Fintype.range_linearCombination, Matrix.range_cons,
       Matrix.range_cons_cons_empty, Matrix.range_cons_cons_empty, pow_one, pow_one,
       Set.singleton_union, Set.pair_comm y (a * x - b * y), Set.insert_comm x]
-    apply Submodule.span_insert_eq_span
-    exact Ideal.mem_span_pair.mpr ⟨a, -b, by rw [neg_mul, sub_eq_add_neg]⟩
-  · have hn : ¬ x ∣ y := by
-      intro h
+    exact Submodule.span_insert_eq_span
+      (Ideal.mem_span_pair.mpr ⟨a, -b, by rw [neg_mul, sub_eq_add_neg]⟩)
+  · have hn : ¬ x ∣ y := fun h => by
       have he := map_dvd (MvPolynomial.eval (![0, 1, 0, 0] : Fin 4 → k)) h
       simp at he
-    have he : ∀ t : R, x ∣ t * y → x ∣ t :=
-      fun t h => (MvPolynomial.prime_X.dvd_or_dvd h).resolve_right hn
     rw [← LinearMap.range_toSpanSingleton, ← LinearMap.exact_iff]
-    exact pair_exact (MvPolynomial.X_ne_zero _) he
+    exact pair_exact (MvPolynomial.X_ne_zero _) fun t h =>
+      (MvPolynomial.prime_X.dvd_or_dvd h).resolve_right hn
 
 end Cslib.PowerSyzygies

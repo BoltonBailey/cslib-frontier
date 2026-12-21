@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic
 public import Mathlib.Data.Fintype.Prod
 
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -57,46 +56,29 @@ variable {K : Type u} [Field K]
 private def sl2TensorLeft {m n : ℕ} (A : Module.End K (Fin (m + 1) → K)) :
     Module.End K (Fin (m + 1) × Fin (n + 1) → K) where
   toFun f p := A (fun a => f (a, p.snd)) p.fst
-  map_add' f g := by
-    ext p
-    change A ((fun a => f (a, p.snd)) + (fun a => g (a, p.snd))) p.fst = _
-    rw [map_add]
-    rfl
-  map_smul' c f := by
-    ext p
-    change A (c • (fun a => f (a, p.snd))) p.fst = _
-    rw [map_smul]
-    rfl
+  map_add' f g := funext fun p =>
+    congrFun (A.map_add (fun a => f (a, p.snd)) (fun a => g (a, p.snd))) p.fst
+  map_smul' c f := funext fun p => congrFun (A.map_smul c (fun a => f (a, p.snd))) p.fst
 
 private def sl2TensorRight {m n : ℕ} (B : Module.End K (Fin (n + 1) → K)) :
     Module.End K (Fin (m + 1) × Fin (n + 1) → K) where
   toFun f p := B (fun b => f (p.fst, b)) p.snd
-  map_add' f g := by
-    ext p
-    change B ((fun b => f (p.fst, b)) + (fun b => g (p.fst, b))) p.snd = _
-    rw [map_add]
-    rfl
-  map_smul' c f := by
-    ext p
-    change B (c • (fun b => f (p.fst, b))) p.snd = _
-    rw [map_smul]
-    rfl
+  map_add' f g := funext fun p =>
+    congrFun (B.map_add (fun b => f (p.fst, b)) (fun b => g (p.fst, b))) p.snd
+  map_smul' c f := funext fun p => congrFun (B.map_smul c (fun b => f (p.fst, b))) p.snd
 
 private lemma sl2TensorLeft_pure {m n : ℕ}
     (A : Module.End K (Fin (m + 1) → K)) (u : Fin (m + 1) → K) (v : Fin (n + 1) → K) :
     sl2TensorLeft (n := n) A (fun p => u p.fst * v p.snd) = fun p => A u p.fst * v p.snd := by
   ext p
-  change A (fun a => u a * v p.snd) p.fst = A u p.fst * v p.snd
   have hfun : (fun a => u a * v p.snd) = v p.snd • u := funext fun a => mul_comm _ _
-  rw [hfun, map_smul, Pi.smul_apply, smul_eq_mul, mul_comm]
+  simp only [sl2TensorLeft, LinearMap.coe_mk, AddHom.coe_mk, hfun, map_smul, Pi.smul_apply,
+    smul_eq_mul, mul_comm]
 
 private lemma sl2TensorRight_pure {m n : ℕ}
     (B : Module.End K (Fin (n + 1) → K)) (u : Fin (m + 1) → K) (v : Fin (n + 1) → K) :
-    sl2TensorRight (m := m) B (fun p => u p.fst * v p.snd) = fun p => u p.fst * B v p.snd := by
-  ext p
-  change B (u p.fst • v) p.snd = u p.fst * B v p.snd
-  rw [map_smul]
-  rfl
+    sl2TensorRight (m := m) B (fun p => u p.fst * v p.snd) = fun p => u p.fst * B v p.snd :=
+  funext fun p => congrFun (B.map_smul (u p.fst) v) p.snd
 
 private lemma sl2TensorLeft_comp {m n : ℕ} (A₁ A₂ : Module.End K (Fin (m + 1) → K)) :
     sl2TensorLeft (n := n) (A₁.comp A₂) = (sl2TensorLeft A₁).comp (sl2TensorLeft A₂) :=
@@ -165,9 +147,7 @@ private lemma sl2Tensor_add_pure {m n : ℕ}
     (sl2TensorLeft (n := n) A + sl2TensorRight (m := m) B)
       (fun p : Fin (m + 1) × Fin (n + 1) => u p.fst * v p.snd) =
       fun p => A u p.fst * v p.snd + u p.fst * B v p.snd := by
-  change sl2TensorLeft (n := n) A (fun p => u p.fst * v p.snd) +
-    sl2TensorRight (m := m) B (fun p => u p.fst * v p.snd) = _
-  rw [sl2TensorLeft_pure, sl2TensorRight_pure]
+  rw [LinearMap.add_apply, sl2TensorLeft_pure, sl2TensorRight_pure]
   rfl
 
 private def sl2TensorStdRep (K : Type u) [Field K] (m n : ℕ) :
@@ -266,7 +246,6 @@ private lemma clebschGordan_weight_card (m n : ℕ) (j : Fin (min m n + 1)) :
       omega
   have hginj : Function.Injective g := fun _ _ h =>
     Fin.ext (congrArg (fun p => p.fst.val) h)
-  change P.card = j.val + 1
   rw [hbij, Finset.card_image_of_injective _ hginj, Finset.card_fin]
 
 /-- **Clebsch–Gordan decomposition** `V(m) ⊗ V(n) ≅ ⨁_{j = 0}^{min m n} V(m + n - 2j)` for
@@ -295,43 +274,31 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
           ∀ x, (φ ((sl2StdRep K (m + n - 2 * j.val)).H x)).val = ρ.H (φ x).val) ∧
       (m + 1) * (n + 1) = ∑ j : Fin (min m n + 1), (m + n - 2 * j.val + 1) := by
   let ρ := sl2TensorStdRep K m n
-  -- Verify Leibniz action on pure tensors and diagonal weight-space dimensions.
-  have hleibniz : ∀ (u : Fin (m + 1) → K) (v : Fin (n + 1) → K),
-      ρ.E (fun p => u p.fst * v p.snd) =
-        (fun p => (sl2StdRep K m).E u p.fst * v p.snd + u p.fst * (sl2StdRep K n).E v p.snd) ∧
-      ρ.F (fun p => u p.fst * v p.snd) =
-        (fun p => (sl2StdRep K m).F u p.fst * v p.snd + u p.fst * (sl2StdRep K n).F v p.snd) ∧
-      ρ.H (fun p => u p.fst * v p.snd) =
-        (fun p => (sl2StdRep K m).H u p.fst * v p.snd + u p.fst * (sl2StdRep K n).H v p.snd) :=
-    fun u v => ⟨sl2Tensor_add_pure .., sl2Tensor_add_pure .., sl2Tensor_add_pure ..⟩
+  -- Verify diagonal weight-space dimensions on `V(m) ⊗ V(n)`.
   let wtOf (p : Fin (m + 1) × Fin (n + 1)) : ℤ :=
     ((m : ℤ) - 2 * (p.fst.val : ℤ)) + ((n : ℤ) - 2 * (p.snd.val : ℤ))
   have hH_apply : ∀ (f : Fin (m + 1) × Fin (n + 1) → K) (p : Fin (m + 1) × Fin (n + 1)),
       ρ.H f p = (wtOf p : K) * f p := fun f p => by
-    change (sl2StdRep K m).H (fun a => f (a, p.snd)) p.fst +
-      (sl2StdRep K n).H (fun b => f (p.fst, b)) p.snd = (wtOf p : K) * f p
-    rw [sl2StdRep_H_apply, sl2StdRep_H_apply, ← add_mul, ← Int.cast_add]
+    simp only [ρ, sl2TensorStdRep, LinearMap.add_apply, Pi.add_apply, sl2TensorLeft, sl2TensorRight,
+      LinearMap.coe_mk, AddHom.coe_mk, sl2StdRep_H_apply, ← add_mul, ← Int.cast_add, wtOf]
   have hwt_dim : ∀ w : ℤ,
       Module.finrank K (ρ.weightSpace w) =
         ((Finset.univ : Finset (Fin (m + 1) × Fin (n + 1))).filter fun p => wtOf p = w).card :=
     finrank_weightSpace_of_diag_H ρ wtOf hH_apply
   have hcard_wj2 : ∀ j : Fin (min m n + 1),
       ((Finset.univ : Finset (Fin (m + 1) × Fin (n + 1))).filter fun p =>
-        wtOf p = (m : ℤ) + (n : ℤ) - 2 * (j.val : ℤ) + 2).card = j.val := by
-    intro j
-    by_cases hj0 : j.val = 0
-    · rw [hj0, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+        wtOf p = (m : ℤ) + (n : ℤ) - 2 * (j.val : ℤ) + 2).card = j.val := fun j => by
+    cases j using Fin.cases with
+    | zero =>
+      rw [Fin.val_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
       rintro ⟨a, b⟩ _
       dsimp only [wtOf]
       omega
-    · let j' : Fin (min m n + 1) := ⟨j.val - 1, by omega⟩
-      have heq : (m : ℤ) + (n : ℤ) - 2 * (j.val : ℤ) + 2 =
-          (m : ℤ) + (n : ℤ) - 2 * (j'.val : ℤ) := by
-        dsimp only [j']
-        omega
-      rw [heq, clebschGordan_weight_card m n j']
-      dsimp only [j']
-      omega
+    | succ j' =>
+      simpa only [Fin.val_castSucc, Fin.val_succ, Nat.cast_add, Nat.cast_one,
+        show (m : ℤ) + (n : ℤ) - 2 * ((j'.val : ℤ) + 1) + 2 =
+          (m : ℤ) + (n : ℤ) - 2 * (j'.val : ℤ) by ring] using
+        clebschGordan_weight_card m n j'.castSucc
   -- Extract a highest-weight summand `S j ≅ sl2StdRep K (m + n - 2 j)` for each `j ≤ min m n`.
   have hex_summand : ∀ j : Fin (min m n + 1),
       ∃ (W : Submodule K (Fin (m + 1) × Fin (n + 1) → K))
@@ -354,34 +321,30 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
       Module.nontrivial_of_finrank_pos (R := K) hker_pos
     obtain ⟨⟨v, hv_ker⟩, hv_ne⟩ := exists_ne (0 : LinearMap.ker (ρ.weightShiftE wj))
     have hv_H : ρ.H v.val = ((m + n - 2 * j.val : ℕ) : K) • v.val := by
-      have h1 := (Sl2Rep.mem_weightSpace_iff ρ wj v.val).mp v.property
-      have hcast : (wj : K) = ((m + n - 2 * j.val : ℕ) : K) := by
-        have hwj_eq : wj = ((m + n - 2 * j.val : ℕ) : ℤ) := by
-          dsimp only [wj]
-          omega
-        rw [hwj_eq, Int.cast_natCast]
-      rwa [hcast] at h1
-    obtain ⟨d, W, φ, hd_eq, _, hW_sub, hEφ, hFφ, hHφ⟩ :=
+      have hw : wj = ((m + n - 2 * j.val : ℕ) : ℤ) := by
+        dsimp only [wj]
+        omega
+      rw [← Int.cast_natCast, ← hw]
+      exact (Sl2Rep.mem_weightSpace_iff ρ wj v.val).mp v.property
+    obtain ⟨d, W, φ, rest⟩ :=
       sl2_subrep_of_highest_weight_vector ρ (fun h0 => hv_ne (Subtype.ext (Subtype.ext h0))) hv_H
         (congrArg Subtype.val hv_ker)
+    obtain ⟨hd_eq, _, hrest⟩ := rest
     have hd_nat : m + n - 2 * j.val = d := Nat.cast_injective hd_eq
     subst hd_nat
-    exact ⟨W, φ, hW_sub, hEφ, hFφ, hHφ⟩
+    exact ⟨W, φ, hrest⟩
   choose S φ hS_sub hφE hφF hφH using hex_summand
   -- Separate the summands by distinct Casimir eigenvalues and conclude `⨆ S = ⊤` by dimension.
   let casVal (j : Fin (min m n + 1)) : K :=
     (((m + n - 2 * j.val) * (m + n - 2 * j.val + 2) : ℕ) : K)
-  have hcas_inj : Function.Injective casVal := fun i j hij => by
-    have hnat : (m + n - 2 * i.val) * (m + n - 2 * i.val + 2) =
-        (m + n - 2 * j.val) * (m + n - 2 * j.val + 2) := Nat.cast_injective hij
-    have ha_eq : m + n - 2 * i.val = m + n - 2 * j.val := by nlinarith
-    exact Fin.ext (by omega)
-  have hS_cas : ∀ j : Fin (min m n + 1),
-      S j ≤ Module.End.eigenspace (sl2Casimir ρ) (casVal j) := fun j _ hw =>
-    Module.End.mem_eigenspace_iff.mpr
-      (sl2Casimir_eq_smul_of_stdRep_equiv (φ j) (hφE j) (hφF j) (hφH j) hw)
+  have hcas_inj : Function.Injective casVal := fun i j hij => Fin.ext (by
+    have ha_eq := StrictMono.injective (f := fun a : ℕ => a * (a + 2))
+      (fun _ _ h => Nat.mul_lt_mul_of_lt_of_lt h (by omega)) (Nat.cast_injective hij)
+    omega)
   have hS_indep : iSupIndep S :=
-    ((Module.End.eigenspaces_iSupIndep (sl2Casimir ρ)).comp hcas_inj).mono hS_cas
+    ((Module.End.eigenspaces_iSupIndep (sl2Casimir ρ)).comp hcas_inj).mono fun j _ hw =>
+      Module.End.mem_eigenspace_iff.mpr
+        (sl2Casimir_eq_smul_of_stdRep_equiv (φ j) (hφE j) (hφF j) (hφH j) hw)
   have hdim_sum := clebschGordan_dim_sum m n
   have hsup_top : (⨆ j : Fin (min m n + 1), S j) = ⊤ := by
     apply Submodule.eq_top_of_finrank_eq
@@ -389,12 +352,12 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
       Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, hdim_sum]
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [← (φ j).finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
-  refine ⟨ρ, S, hleibniz, hwt_dim, hsup_top, fun j => ?_, hdim_sum⟩
-  refine ⟨hS_sub j, (hS_indep.disjoint_biSup (Finset.notMem_erase j Finset.univ)).mono_right
-    (iSup_le fun i => ?_), φ j, hφE j, hφF j, hφH j⟩
-  by_cases hij : i = j
-  · simp [hij]
-  · rw [ite_eq_right hij]
-    exact le_iSup₂_of_le i (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) le_rfl
+  refine ⟨ρ, S, fun u v => ⟨sl2Tensor_add_pure .., sl2Tensor_add_pure .., sl2Tensor_add_pure ..⟩,
+    hwt_dim, hsup_top, fun j => ⟨hS_sub j,
+      (hS_indep.disjoint_biSup (Finset.notMem_erase j Finset.univ)).mono_right (iSup_le fun i => by
+        split_ifs with hij
+        · exact bot_le
+        · exact le_iSup₂_of_le i (Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩) le_rfl),
+      φ j, hφE j, hφF j, hφH j⟩, hdim_sum⟩
 
 end Cslib.Algebra.LieAndSl2

@@ -16,7 +16,6 @@ public import Mathlib.Order.Lattice.Nat
 
 import Mathlib.Algebra.Module.BigOperators
 import Mathlib.LinearAlgebra.Basis.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Computable Poincaré–Birkhoff–Witt Enveloping Algebra and Ordered-Monomial Basis
@@ -99,164 +98,111 @@ private theorem pbwCoeffFun_mk (L : FreeLieStruct R d) (N : ℕ) (f : PBWMonomia
     pbwCoeffFun L w (pbwMk L N f) = if h : w.val.length ≤ N then f ⟨w, h⟩ else 0 :=
   rfl
 
+@[elab_as_elim]
+private theorem pbwEnvAlg_ind {L : FreeLieStruct R d} {P : PBWEnvAlg L → Prop}
+    (h : ∀ r : RawPBW R d, P (pbwMk L r.fst r.snd)) (a : PBWEnvAlg L) : P a :=
+  Quotient.inductionOn a h
+
 private theorem pbwEnvAlg_ext {L : FreeLieStruct R d} {a b : PBWEnvAlg L}
     (h : ∀ w : PBWMonomial d, pbwCoeffFun L w a = pbwCoeffFun L w b) :
-    a = b := by
-  induction a using Quotient.inductionOn with
-  | h x =>
-    induction b using Quotient.inductionOn with
-    | h y =>
-      exact Quotient.sound (funext h)
+    a = b :=
+  Quotient.inductionOn₂ a b (fun _ _ h => Quotient.sound (funext h)) h
 
 private theorem rawCoeff_eq_zero_of_lt (x : RawPBW R d) {w : PBWMonomial d}
-    (h : ¬ w.val.length ≤ x.fst) : rawCoeff x w = 0 := by
-  dsimp only [rawCoeff, coeffOfLe]
-  exact dite_eq_right_iff.mpr fun h' => absurd h' h
+    (h : ¬ w.val.length ≤ x.fst) : rawCoeff x w = 0 :=
+  dite_eq_right_iff.mpr fun h' => absurd h' h
 
 private def pbwZero (L : FreeLieStruct R d) : PBWEnvAlg L :=
   pbwMk L 0 (fun _ => 0)
 
+private theorem pbwCoeffFun_mk_add (L : FreeLieStruct R d) (x y : RawPBW R d) (w : PBWMonomial d) :
+    pbwCoeffFun L w (pbwMk L (max x.fst y.fst) fun u => rawCoeff x u.val + rawCoeff y u.val) =
+      rawCoeff x w + rawCoeff y w := by
+  rw [pbwCoeffFun_mk]
+  split_ifs with h
+  · rfl
+  · rw [rawCoeff_eq_zero_of_lt x (by omega), rawCoeff_eq_zero_of_lt y (by omega), add_zero]
+
 private def pbwAdd (L : FreeLieStruct R d) : PBWEnvAlg L → PBWEnvAlg L → PBWEnvAlg L :=
   Quotient.lift₂
-    (fun x y => pbwMk L (max x.fst y.fst) (fun w => rawCoeff x w.val + rawCoeff y w.val))
-    (fun x₁ y₁ x₂ y₂ hx hy => pbwEnvAlg_ext fun w => by
-      have hside (x y : RawPBW R d) :
-          pbwCoeffFun L w (pbwMk L (max x.fst y.fst)
-            (fun u => rawCoeff x u.val + rawCoeff y u.val)) = rawCoeff x w + rawCoeff y w := by
-        rw [pbwCoeffFun_mk]
-        split_ifs with h
-        · rfl
-        · rw [rawCoeff_eq_zero_of_lt x (by omega), rawCoeff_eq_zero_of_lt y (by omega), add_zero]
-      rw [hside x₁ y₁, hside x₂ y₂, congrFun hx w, congrFun hy w])
+    (fun x y => pbwMk L (max x.fst y.fst) fun w => rawCoeff x w.val + rawCoeff y w.val)
+    fun x₁ y₁ x₂ y₂ hx hy => pbwEnvAlg_ext fun w => by
+      rw [pbwCoeffFun_mk_add, pbwCoeffFun_mk_add, congrFun hx w, congrFun hy w]
+
+private theorem pbwAdd_mk (L : FreeLieStruct R d) (x y : RawPBW R d) :
+    pbwAdd L (pbwMk L x.fst x.snd) (pbwMk L y.fst y.snd) =
+      pbwMk L (max x.fst y.fst) (fun w => rawCoeff x w.val + rawCoeff y w.val) :=
+  rfl
 
 private theorem pbwCoeffFun_add (L : FreeLieStruct R d) (a b : PBWEnvAlg L) (w : PBWMonomial d) :
-    pbwCoeffFun L w (pbwAdd L a b) = pbwCoeffFun L w a + pbwCoeffFun L w b := by
-  induction a using Quotient.inductionOn with
-  | h x =>
-    induction b using Quotient.inductionOn with
-    | h y =>
-      change (if h : w.val.length ≤ max x.fst y.fst then
-          rawCoeff x w + rawCoeff y w else 0) = rawCoeff x w + rawCoeff y w
-      split_ifs with h
-      · rfl
-      · rw [rawCoeff_eq_zero_of_lt x (by omega), rawCoeff_eq_zero_of_lt y (by omega), add_zero]
+    pbwCoeffFun L w (pbwAdd L a b) = pbwCoeffFun L w a + pbwCoeffFun L w b :=
+  Quotient.inductionOn₂ a b fun x y => pbwCoeffFun_mk_add L x y w
 
-private def pbwNeg (L : FreeLieStruct R d) : PBWEnvAlg L → PBWEnvAlg L :=
-  Quotient.lift
-    (fun x => pbwMk L x.fst (fun w => -x.snd w))
-    (fun x₁ x₂ h => pbwEnvAlg_ext fun w => by
-      have hside (x : RawPBW R d) :
-          pbwCoeffFun L w (pbwMk L x.fst (fun u => -x.snd u)) = -rawCoeff x w := by
-        rw [pbwCoeffFun_mk]
-        dsimp only [rawCoeff, coeffOfLe]
-        split_ifs <;> simp
-      rw [hside x₁, hside x₂, congrFun h w])
-
-private theorem pbwCoeffFun_neg (L : FreeLieStruct R d) (a : PBWEnvAlg L) (w : PBWMonomial d) :
-    pbwCoeffFun L w (pbwNeg L a) = -pbwCoeffFun L w a := by
-  induction a using Quotient.inductionOn with
-  | h x =>
-    change (if h : w.val.length ≤ x.fst then -x.snd ⟨w, h⟩ else 0) = -rawCoeff x w
-    dsimp only [rawCoeff, coeffOfLe]
-    split_ifs <;> simp
+private theorem pbwCoeffFun_mk_smul (L : FreeLieStruct R d) (r : R) (x : RawPBW R d)
+    (w : PBWMonomial d) :
+    pbwCoeffFun L w (pbwMk L x.fst fun u => r * x.snd u) = r * rawCoeff x w := by
+  rw [pbwCoeffFun_mk]
+  dsimp only [rawCoeff, coeffOfLe]
+  split_ifs
+  · rfl
+  · exact (mul_zero r).symm
 
 private def pbwSMul (L : FreeLieStruct R d) (r : R) : PBWEnvAlg L → PBWEnvAlg L :=
-  Quotient.lift
-    (fun x => pbwMk L x.fst (fun w => r * x.snd w))
-    (fun x₁ x₂ h => pbwEnvAlg_ext fun w => by
-      have hside (x : RawPBW R d) :
-          pbwCoeffFun L w (pbwMk L x.fst (fun u => r * x.snd u)) = r * rawCoeff x w := by
-        rw [pbwCoeffFun_mk]
-        dsimp only [rawCoeff, coeffOfLe]
-        split_ifs <;> simp
-      rw [hside x₁, hside x₂, congrFun h w])
+  Quotient.lift (fun x => pbwMk L x.fst fun w => r * x.snd w)
+    fun x₁ x₂ h => pbwEnvAlg_ext fun w => by
+      rw [pbwCoeffFun_mk_smul, pbwCoeffFun_mk_smul, congrFun h w]
+
+private theorem pbwSMul_mk (L : FreeLieStruct R d) (r : R) (x : RawPBW R d) :
+    pbwSMul L r (pbwMk L x.fst x.snd) = pbwMk L x.fst (fun w => r * x.snd w) :=
+  rfl
 
 private theorem pbwCoeffFun_smul (L : FreeLieStruct R d) (r : R) (a : PBWEnvAlg L)
     (w : PBWMonomial d) :
-    pbwCoeffFun L w (pbwSMul L r a) = r * pbwCoeffFun L w a := by
-  induction a using Quotient.inductionOn with
-  | h x =>
-    change (if h : w.val.length ≤ x.fst then r * x.snd ⟨w, h⟩ else 0) = r * rawCoeff x w
-    dsimp only [rawCoeff, coeffOfLe]
-    split_ifs <;> simp
+    pbwCoeffFun L w (pbwSMul L r a) = r * pbwCoeffFun L w a :=
+  Quotient.inductionOn a fun x => pbwCoeffFun_mk_smul L r x w
+
+private def pbwNeg (L : FreeLieStruct R d) (a : PBWEnvAlg L) : PBWEnvAlg L :=
+  pbwSMul L (-1) a
+
+private theorem pbwCoeffFun_neg (L : FreeLieStruct R d) (a : PBWEnvAlg L) (w : PBWMonomial d) :
+    pbwCoeffFun L w (pbwNeg L a) = -pbwCoeffFun L w a := by
+  rw [pbwNeg, pbwCoeffFun_smul, neg_one_mul]
 
 private theorem pbwCoeffFun_zero (L : FreeLieStruct R d) (w : PBWMonomial d) :
     pbwCoeffFun L w (pbwZero L) = 0 := by
-  change (if h : w.val.length ≤ 0 then (0 : R) else 0) = 0
+  rw [pbwZero, pbwCoeffFun_mk]
   split_ifs <;> rfl
 
 @[implicit_reducible]
-private def pbwAddCommGroup (L : FreeLieStruct R d) : AddCommGroup (PBWEnvAlg L) where
-  zero := pbwZero L
-  add := pbwAdd L
-  neg := pbwNeg L
-  nsmul n a := pbwSMul L (n : R) a
-  zsmul n a := pbwSMul L (n : R) a
-  add_assoc a b c := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwAdd L (pbwAdd L a b) c) =
-      pbwCoeffFun L w (pbwAdd L a (pbwAdd L b c))
-    simp only [pbwCoeffFun_add, add_assoc]
-  zero_add a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwAdd L (pbwZero L) a) = pbwCoeffFun L w a
-    simp only [pbwCoeffFun_add, pbwCoeffFun_zero, zero_add]
-  add_zero a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwAdd L a (pbwZero L)) = pbwCoeffFun L w a
-    simp only [pbwCoeffFun_add, pbwCoeffFun_zero, add_zero]
-  nsmul_zero a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwSMul L ((0 : ℕ) : R) a) = pbwCoeffFun L w (pbwZero L)
-    simp only [pbwCoeffFun_smul, pbwCoeffFun_zero, Nat.cast_zero, zero_mul]
-  nsmul_succ n a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwSMul L ((n + 1 : ℕ) : R) a) =
-      pbwCoeffFun L w (pbwAdd L (pbwSMul L (n : R) a) a)
-    simp only [pbwCoeffFun_smul, pbwCoeffFun_add, Nat.cast_succ, add_mul, one_mul]
-  zsmul_zero' a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwSMul L ((0 : ℤ) : R) a) = pbwCoeffFun L w (pbwZero L)
-    simp only [pbwCoeffFun_smul, pbwCoeffFun_zero, Int.cast_zero, zero_mul]
-  zsmul_succ' n a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwSMul L (((n.succ : ℕ) : ℤ) : R) a) =
-      pbwCoeffFun L w (pbwAdd L (pbwSMul L ((n : ℤ) : R) a) a)
-    rw [pbwCoeffFun_smul, pbwCoeffFun_add, pbwCoeffFun_smul]
-    push_cast
-    ring
-  zsmul_neg' n a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwSMul L ((Int.negSucc n : ℤ) : R) a) =
-      pbwCoeffFun L w (pbwNeg L (pbwSMul L (((n.succ : ℕ) : ℤ) : R) a))
-    rw [pbwCoeffFun_smul, pbwCoeffFun_neg, pbwCoeffFun_smul, Int.cast_negSucc]
-    push_cast
-    ring
-  neg_add_cancel a := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwAdd L (pbwNeg L a) a) = pbwCoeffFun L w (pbwZero L)
-    simp only [pbwCoeffFun_add, pbwCoeffFun_neg, pbwCoeffFun_zero, neg_add_cancel]
-  add_comm a b := pbwEnvAlg_ext fun w => by
-    change pbwCoeffFun L w (pbwAdd L a b) = pbwCoeffFun L w (pbwAdd L b a)
-    simp only [pbwCoeffFun_add, add_comm]
+private def pbwAddCommGroup (L : FreeLieStruct R d) : AddCommGroup (PBWEnvAlg L) :=
+  letI : Zero (PBWEnvAlg L) := ⟨pbwZero L⟩
+  letI : Add (PBWEnvAlg L) := ⟨pbwAdd L⟩
+  letI : Neg (PBWEnvAlg L) := ⟨pbwNeg L⟩
+  letI : Sub (PBWEnvAlg L) := ⟨fun a b => pbwAdd L a (pbwNeg L b)⟩
+  letI : SMul ℕ (PBWEnvAlg L) := ⟨fun n a => pbwSMul L (n : R) a⟩
+  letI : SMul ℤ (PBWEnvAlg L) := ⟨fun n a => pbwSMul L (n : R) a⟩
+  Function.Injective.addCommGroup (fun a w => pbwCoeffFun L w a)
+    (fun _ _ h => pbwEnvAlg_ext (congrFun h))
+    (funext (pbwCoeffFun_zero L))
+    (fun a b => funext (pbwCoeffFun_add L a b))
+    (fun a => funext (pbwCoeffFun_neg L a))
+    (fun a b => funext fun w =>
+      (pbwCoeffFun_add L a (pbwNeg L b) w).trans
+        ((congrArg (_ + ·) (pbwCoeffFun_neg L b w)).trans (sub_eq_add_neg _ _).symm))
+    (fun a n => funext fun w => (pbwCoeffFun_smul L (n : R) a w).trans (nsmul_eq_mul n _).symm)
+    (fun a n => funext fun w => (pbwCoeffFun_smul L (n : R) a w).trans (zsmul_eq_mul _ n).symm)
 
 @[implicit_reducible]
 private def pbwModule (L : FreeLieStruct R d) :
     @Module R (PBWEnvAlg L) _ (pbwAddCommGroup L).toAddCommMonoid :=
   letI : AddCommGroup (PBWEnvAlg L) := pbwAddCommGroup L
-  { smul := pbwSMul L
-    one_smul := fun a => pbwEnvAlg_ext fun w => by
-      change pbwCoeffFun L w (pbwSMul L 1 a) = pbwCoeffFun L w a
-      simp only [pbwCoeffFun_smul, one_mul]
-    mul_smul := fun r s a => pbwEnvAlg_ext fun w => by
-      change pbwCoeffFun L w (pbwSMul L (r * s) a) =
-        pbwCoeffFun L w (pbwSMul L r (pbwSMul L s a))
-      simp only [pbwCoeffFun_smul, mul_assoc]
-    smul_zero := fun r => pbwEnvAlg_ext fun w => by
-      change pbwCoeffFun L w (pbwSMul L r (pbwZero L)) = pbwCoeffFun L w (pbwZero L)
-      simp only [pbwCoeffFun_smul, pbwCoeffFun_zero, mul_zero]
-    smul_add := fun r a b => pbwEnvAlg_ext fun w => by
-      change pbwCoeffFun L w (pbwSMul L r (pbwAdd L a b)) =
-        pbwCoeffFun L w (pbwAdd L (pbwSMul L r a) (pbwSMul L r b))
-      simp only [pbwCoeffFun_smul, pbwCoeffFun_add, mul_add]
-    add_smul := fun r s a => pbwEnvAlg_ext fun w => by
-      change pbwCoeffFun L w (pbwSMul L (r + s) a) =
-        pbwCoeffFun L w (pbwAdd L (pbwSMul L r a) (pbwSMul L s a))
-      simp only [pbwCoeffFun_smul, pbwCoeffFun_add, add_mul]
-    zero_smul := fun a => pbwEnvAlg_ext fun w => by
-      change pbwCoeffFun L w (pbwSMul L 0 a) = pbwCoeffFun L w (pbwZero L)
-      simp only [pbwCoeffFun_smul, pbwCoeffFun_zero, zero_mul] }
+  letI : SMul R (PBWEnvAlg L) := ⟨pbwSMul L⟩
+  Function.Injective.module R
+    { toFun := fun a w => pbwCoeffFun L w a
+      map_zero' := funext (pbwCoeffFun_zero L)
+      map_add' := fun a b => funext (pbwCoeffFun_add L a b) }
+    (fun _ _ h => pbwEnvAlg_ext (congrFun h))
+    (fun r a => funext (pbwCoeffFun_smul L r a))
 
 private def pbwOne (L : FreeLieStruct R d) : PBWEnvAlg L :=
   pbwMk L 0 (fun _ => 1)
@@ -268,14 +214,11 @@ def pbwMonomialElem (L : FreeLieStruct R d) (w : PBWMonomial d) : PBWEnvAlg L :=
 
 private theorem pbwCoeffFun_monomialElem (L : FreeLieStruct R d) (w w' : PBWMonomial d) :
     pbwCoeffFun L w' (pbwMonomialElem L w) = if w = w' then 1 else 0 := by
-  change (if h : w'.val.length ≤ w.val.length then if w' = w then 1 else 0 else 0) =
-    if w = w' then 1 else 0
+  rw [pbwMonomialElem, pbwCoeffFun_mk]
   by_cases heq : w = w'
   · subst heq
-    simp
-  · have hne : w' ≠ w := Ne.symm heq
-    simp only [heq, hne, ↓reduceIte]
-    split_ifs <;> rfl
+    simp only [le_rfl, ↓reduceDIte, ↓reduceIte]
+  · simp only [heq, Ne.symm heq, ↓reduceIte, dite_eq_ite, ite_self]
 
 end Carrier
 
@@ -284,99 +227,6 @@ end Carrier
 section GeneratorAction
 
 variable {R : Type u} [CommRing R] {d : ℕ}
-
-private theorem rhoGen_raw_coeff (L : FreeLieStruct R d) (x : Fin d) (r : RawPBW R d)
-    {M : ℕ} (hrM : r.fst ≤ M) (z : PBWMonomial d) :
-    pbwCoeffFun L z (pbwMk L (r.fst + 1) fun z' =>
-        ∑ u : PBWMonomialLe d r.fst, r.snd u * rhoMon L r.fst x u z') =
-      ∑ u : PBWMonomialLe d M,
-        rawCoeff r u.val * coeffOfLe (rhoMon L M x u) z := by
-  trans (∑ u : PBWMonomialLe d r.fst, r.snd u * coeffOfLe (rhoMon L r.fst x u) z)
-  · rw [pbwCoeffFun_mk]
-    split_ifs with hz
-    · refine Finset.sum_congr rfl fun u _ => ?_
-      dsimp only [coeffOfLe]
-      simp only [hz, ↓reduceDIte]
-    · symm
-      refine Finset.sum_eq_zero fun u _ => ?_
-      dsimp only [coeffOfLe]
-      simp only [hz, ↓reduceDIte, mul_zero]
-  · refine sum_le_congr hrM _ _ ?_ ?_
-    · intro u
-      rw [rhoMon_cast_le L hrM x u z]
-      dsimp only [rawCoeff, coeffOfLe]
-      have hu : u.val.val.length ≤ r.fst := u.property
-      simp only [hu, ↓reduceDIte]
-      rfl
-    · intro u hu
-      dsimp only [rawCoeff, coeffOfLe]
-      simp only [hu, ↓reduceDIte, zero_mul]
-
-private def rhoGen (L : FreeLieStruct R d) (x : Fin d) (a : PBWEnvAlg L) : PBWEnvAlg L :=
-  Quotient.liftOn a
-    (fun r => pbwMk L (r.fst + 1) fun z =>
-      ∑ u : PBWMonomialLe d r.fst, r.snd u * rhoMon L r.fst x u z)
-    (fun r₁ r₂ hr => pbwEnvAlg_ext fun z => by
-      rw [rhoGen_raw_coeff L x r₁ (le_max_left r₁.fst r₂.fst) z,
-        rhoGen_raw_coeff L x r₂ (le_max_right r₁.fst r₂.fst) z]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      rw [congrFun hr u.val])
-
-private theorem rhoGen_add (L : FreeLieStruct R d) (x : Fin d) (a b : PBWEnvAlg L) :
-    rhoGen L x (pbwAdd L a b) = pbwAdd L (rhoGen L x a) (rhoGen L x b) := by
-  induction a using Quotient.inductionOn with
-  | h r₁ =>
-    induction b using Quotient.inductionOn with
-    | h r₂ =>
-      apply pbwEnvAlg_ext
-      intro z
-      rw [pbwCoeffFun_add]
-      let M := max r₁.fst r₂.fst
-      change pbwCoeffFun L z (pbwMk L (M + 1) _) =
-        pbwCoeffFun L z (pbwMk L (r₁.fst + 1) _) + pbwCoeffFun L z (pbwMk L (r₂.fst + 1) _)
-      rw [rhoGen_raw_coeff L x r₁ (le_max_left _ _) z,
-        rhoGen_raw_coeff L x r₂ (le_max_right _ _) z, pbwCoeffFun_mk, ← Finset.sum_add_distrib]
-      split_ifs with hz
-      · refine Finset.sum_congr rfl fun u _ => ?_
-        have h1 : coeffOfLe (rhoMon L M x u) z = rhoMon L M x u ⟨z, hz⟩ := by
-          dsimp only [coeffOfLe]
-          simp only [hz, ↓reduceDIte]
-        rw [h1, add_mul]
-      · symm
-        refine Finset.sum_eq_zero fun u _ => ?_
-        have h1 : coeffOfLe (rhoMon L M x u) z = 0 := by
-          dsimp only [coeffOfLe]
-          simp only [hz, ↓reduceDIte]
-        rw [h1, mul_zero, mul_zero, add_zero]
-
-private theorem rhoGen_smul (L : FreeLieStruct R d) (x : Fin d) (c : R) (a : PBWEnvAlg L) :
-    rhoGen L x (pbwSMul L c a) = pbwSMul L c (rhoGen L x a) := by
-  induction a using Quotient.inductionOn with
-  | h r =>
-    apply pbwEnvAlg_ext
-    intro z
-    rw [pbwCoeffFun_smul]
-    change pbwCoeffFun L z (pbwMk L (r.fst + 1) _) = c * pbwCoeffFun L z (pbwMk L (r.fst + 1) _)
-    rw [pbwCoeffFun_mk, pbwCoeffFun_mk]
-    split_ifs with hz
-    · rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun u _ => by ring
-    · simp
-
-private theorem rhoGen_monomialElem (L : FreeLieStruct R d) (x : Fin d) (w : PBWMonomial d) :
-    rhoGen L x (pbwMonomialElem L w) =
-      pbwMk L (w.val.length + 1) (rhoMon L w.val.length x ⟨w, le_rfl⟩) := by
-  apply pbwEnvAlg_ext
-  intro z
-  change pbwCoeffFun L z (pbwMk L (w.val.length + 1) _) = _
-  rw [pbwCoeffFun_mk, pbwCoeffFun_mk]
-  split_ifs with hz
-  · rw [sum_eq_single ⟨w, le_rfl⟩]
-    · simp only [↓reduceIte, one_mul]
-    · intro u hu
-      dsimp only at hu ⊢
-      simp only [hu, ↓reduceIte, zero_mul]
-  · rfl
 
 section PBWInternal
 
@@ -388,205 +238,167 @@ private local instance instPBWModuleInternal (L : FreeLieStruct R d) :
     Module R (PBWEnvAlg L) :=
   pbwModule L
 
-private theorem pbwCoeffFun_sum (L : FreeLieStruct R d) {ι : Type} (s : Finset ι)
-    (g : ι → PBWEnvAlg L) (z : PBWMonomial d) :
-    pbwCoeffFun L z (∑ i ∈ s, g i) = ∑ i ∈ s, pbwCoeffFun L z (g i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    rw [Finset.sum_empty, Finset.sum_empty]
-    exact pbwCoeffFun_zero L z
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (pbwCoeffFun_add L _ _ z).trans (congrArg (pbwCoeffFun L z (g a) + ·) ih)
+private def pbwCoeffHom (L : FreeLieStruct R d) (w : PBWMonomial d) : PBWEnvAlg L →ₗ[R] R where
+  toFun := pbwCoeffFun L w
+  map_add' a b := pbwCoeffFun_add L a b w
+  map_smul' r a := pbwCoeffFun_smul L r a w
+
+private theorem pbwCoeffHom_apply (L : FreeLieStruct R d) (w : PBWMonomial d) (a : PBWEnvAlg L) :
+    pbwCoeffHom L w a = pbwCoeffFun L w a :=
+  rfl
 
 private theorem pbwEnvAlg_eq_sum_monomial (L : FreeLieStruct R d) (N : ℕ)
     (f : PBWMonomialLe d N → R) :
     pbwMk L N f = ∑ w : PBWMonomialLe d N, f w • pbwMonomialElem L w.val := by
-  apply pbwEnvAlg_ext
-  intro z
-  rw [pbwCoeffFun_mk, pbwCoeffFun_sum]
-  have hterm : ∀ w : PBWMonomialLe d N,
-      pbwCoeffFun L z (f w • pbwMonomialElem L w.val) = if w.val = z then f w else 0 := by
-    intro w
-    change pbwCoeffFun L z (pbwSMul L (f w) (pbwMonomialElem L w.val)) = _
-    rw [pbwCoeffFun_smul, pbwCoeffFun_monomialElem]
+  refine pbwEnvAlg_ext fun z => ?_
+  rw [pbwCoeffFun_mk, ← pbwCoeffHom_apply, map_sum]
+  have hterm (w : PBWMonomialLe d N) :
+      pbwCoeffHom L z (f w • pbwMonomialElem L w.val) = if w.val = z then f w else 0 := by
+    rw [map_smul, smul_eq_mul, pbwCoeffHom_apply, pbwCoeffFun_monomialElem]
     split_ifs <;> simp only [mul_one, mul_zero]
   simp_rw [hterm]
   split_ifs with hz
   · rw [sum_eq_single ⟨z, hz⟩]
     · simp only [↓reduceIte]
     · intro w hw
-      dsimp only at hw
       simp only [hw, ↓reduceIte]
-  · refine (Finset.sum_eq_zero fun w _ => ?_).symm
-    have hne : w.val ≠ z := fun h => hz (h ▸ w.property)
-    simp only [hne, ↓reduceIte]
+  · exact (Finset.sum_eq_zero fun w _ => by
+      have hne : w.val ≠ z := fun h => hz (h ▸ w.property)
+      simp only [hne, ↓reduceIte]).symm
+
+private theorem pbwMk_basisVec (L : FreeLieStruct R d) {N : ℕ} (w : PBWMonomial d)
+    (hw : w.val.length ≤ N) :
+    pbwMk L N (basisVec N w) = pbwMonomialElem L w :=
+  pbwEnvAlg_ext fun z => by
+    rw [pbwCoeffFun_monomialElem]
+    exact (coeffOfLe_basisVec N w hw z).trans (if_congr eq_comm rfl rfl)
 
 /-- Shared bounded-degree `R`-linear lift out of `PBWEnvAlg L` (internal module instance). -/
 private theorem pbwLiftRaw_sum {M : Type v} [AddCommMonoid M] [Module R M]
     (g : PBWMonomial d → M) (r : RawPBW R d) {N : ℕ} (hrN : r.fst ≤ N) :
     (∑ w : PBWMonomialLe d r.fst, r.snd w • g w.val) =
-      ∑ w : PBWMonomialLe d N, rawCoeff r w.val • g w.val := by
-  refine sum_le_congr hrN _ _ ?_ ?_
-  · intro w
-    dsimp only [rawCoeff, coeffOfLe]
-    have hw : w.val.val.length ≤ r.fst := w.property
-    simp only [hw, ↓reduceDIte]
-    rfl
-  · intro w hw
-    dsimp only [rawCoeff, coeffOfLe]
-    simp only [hw, ↓reduceDIte, zero_smul]
+      ∑ w : PBWMonomialLe d N, rawCoeff r w.val • g w.val :=
+  sum_le_congr hrN _ _
+    (fun w => by
+      simp only [rawCoeff, coeffOfLe, w.property, ↓reduceDIte]
+      rfl)
+    (fun _ hw => by simp only [rawCoeff, coeffOfLe, hw, ↓reduceDIte, zero_smul])
 
 private def pbwLiftRaw (L : FreeLieStruct R d) {M : Type v} [AddCommMonoid M] [Module R M]
     (g : PBWMonomial d → M) (a : PBWEnvAlg L) : M :=
   Quotient.liftOn a
     (fun r => ∑ w : PBWMonomialLe d r.fst, r.snd w • g w.val)
-    (fun r₁ r₂ hr => by
+    fun r₁ r₂ hr => by
       rw [pbwLiftRaw_sum g r₁ (le_max_left r₁.fst r₂.fst),
         pbwLiftRaw_sum g r₂ (le_max_right r₁.fst r₂.fst)]
-      refine Finset.sum_congr rfl fun w _ => ?_
-      rw [congrFun hr w.val])
+      exact Finset.sum_congr rfl fun w _ => by rw [congrFun hr w.val]
+
+private theorem pbwLiftRaw_mk (L : FreeLieStruct R d) {M : Type v} [AddCommMonoid M] [Module R M]
+    (g : PBWMonomial d → M) (N : ℕ) (f : PBWMonomialLe d N → R) :
+    pbwLiftRaw L g (pbwMk L N f) = ∑ w : PBWMonomialLe d N, f w • g w.val :=
+  rfl
 
 private theorem pbwLiftRaw_add (L : FreeLieStruct R d) {M : Type v} [AddCommMonoid M] [Module R M]
     (g : PBWMonomial d → M) (a b : PBWEnvAlg L) :
     pbwLiftRaw L g (pbwAdd L a b) = pbwLiftRaw L g a + pbwLiftRaw L g b := by
-  induction a using Quotient.inductionOn with
+  induction a using pbwEnvAlg_ind with
   | h r₁ =>
-    induction b using Quotient.inductionOn with
+    induction b using pbwEnvAlg_ind with
     | h r₂ =>
-      let N := max r₁.fst r₂.fst
-      change (∑ w : PBWMonomialLe d N, (rawCoeff r₁ w.val + rawCoeff r₂ w.val) • g w.val) =
-        (∑ w : PBWMonomialLe d r₁.fst, r₁.snd w • g w.val) +
-          ∑ w : PBWMonomialLe d r₂.fst, r₂.snd w • g w.val
-      rw [pbwLiftRaw_sum g r₁ (le_max_left r₁.fst r₂.fst),
+      rw [pbwAdd_mk, pbwLiftRaw_mk, pbwLiftRaw_mk, pbwLiftRaw_mk,
+        pbwLiftRaw_sum g r₁ (le_max_left r₁.fst r₂.fst),
         pbwLiftRaw_sum g r₂ (le_max_right r₁.fst r₂.fst)]
       simp only [add_smul, Finset.sum_add_distrib]
-      rfl
 
 private theorem pbwLiftRaw_smul (L : FreeLieStruct R d) {M : Type v} [AddCommMonoid M]
     [Module R M] (g : PBWMonomial d → M) (c : R) (a : PBWEnvAlg L) :
     pbwLiftRaw L g (pbwSMul L c a) = c • pbwLiftRaw L g a := by
-  induction a using Quotient.inductionOn with
+  induction a using pbwEnvAlg_ind with
   | h r =>
-    change (∑ w : PBWMonomialLe d r.fst, (c * r.snd w) • g w.val) =
-      c • ∑ w : PBWMonomialLe d r.fst, r.snd w • g w.val
-    rw [Finset.smul_sum]
-    refine Finset.sum_congr rfl fun w _ => mul_smul c (r.snd w) _
+    rw [pbwSMul_mk, pbwLiftRaw_mk, pbwLiftRaw_mk, Finset.smul_sum]
+    exact Finset.sum_congr rfl fun w _ => mul_smul c (r.snd w) _
 
 private theorem pbwLiftRaw_monomialElem (L : FreeLieStruct R d) {M : Type v} [AddCommMonoid M]
     [Module R M] (g : PBWMonomial d → M) (w : PBWMonomial d) :
     pbwLiftRaw L g (pbwMonomialElem L w) = g w := by
-  change (∑ u : PBWMonomialLe d w.val.length, (if u.val = w then (1 : R) else 0) • g u.val) = g w
-  rw [sum_eq_single ⟨w, le_rfl⟩]
+  rw [pbwMonomialElem, pbwLiftRaw_mk, sum_eq_single ⟨w, le_rfl⟩]
   · simp only [↓reduceIte, one_smul]
   · intro u hu
-    dsimp only at hu
     simp only [hu, ↓reduceIte, zero_smul]
 
-private def rhoGenLin (L : FreeLieStruct R d) (x : Fin d) : PBWEnvAlg L →ₗ[R] PBWEnvAlg L where
-  toFun := rhoGen L x
-  map_add' := rhoGen_add L x
-  map_smul' := rhoGen_smul L x
+private def pbwLiftRawLin (L : FreeLieStruct R d) {M : Type v} [AddCommMonoid M] [Module R M]
+    (g : PBWMonomial d → M) : PBWEnvAlg L →ₗ[R] M where
+  toFun := pbwLiftRaw L g
+  map_add' := pbwLiftRaw_add L g
+  map_smul' := pbwLiftRaw_smul L g
 
-private theorem rhoGen_nil (L : FreeLieStruct R d) (x : Fin d) :
-    rhoGen L x (pbwMonomialElem L (pbwNilMon d)) = pbwMonomialElem L (pbwSingleMon x) := by
-  rw [rhoGen_monomialElem]
-  apply pbwEnvAlg_ext
-  intro z
-  let u0 : PBWMonomialLe d 0 := ⟨pbwNilMon d, le_rfl⟩
-  change coeffOfLe (rhoMon L 0 x u0) z = pbwCoeffFun L z (pbwMonomialElem L (pbwSingleMon x))
-  rw [pbwCoeffFun_monomialElem, rhoMon_zero, coeffOfLe_basisVec 1 _ le_rfl]
-  by_cases hz : z = pbwSingleMon x
-  · subst hz
-    simp only [↓reduceIte]
-  · simp only [hz, Ne.symm hz, ↓reduceIte]
+private theorem pbwLinearMap_ext {L : FreeLieStruct R d} {M : Type v} [AddCommMonoid M]
+    [Module R M] {f g : PBWEnvAlg L →ₗ[R] M}
+    (h : ∀ w : PBWMonomial d, f (pbwMonomialElem L w) = g (pbwMonomialElem L w))
+    (a : PBWEnvAlg L) : f a = g a := by
+  induction a using pbwEnvAlg_ind with
+  | h r =>
+    rw [pbwEnvAlg_eq_sum_monomial L r.fst r.snd, map_sum, map_sum]
+    exact Finset.sum_congr rfl fun w _ => by rw [map_smul, map_smul, h w.val]
 
-private theorem rhoGen_cons_le (L : FreeLieStruct R d) (x y : Fin d) (v : List (Fin d))
-    (hyv : (y :: v).Pairwise (· ≤ ·)) (hxyv : (x :: y :: v).Pairwise (· ≤ ·)) :
-    rhoGen L x (pbwMonomialElem L (⟨y :: v, hyv⟩ : PBWMonomial d)) =
-      pbwMonomialElem L (⟨x :: y :: v, hxyv⟩ : PBWMonomial d) := by
-  let wyv : PBWMonomial d := ⟨y :: v, hyv⟩
-  let wxy : PBWMonomial d := ⟨x :: y :: v, hxyv⟩
-  change rhoGen L x (pbwMonomialElem L wyv) = pbwMonomialElem L wxy
-  rw [rhoGen_monomialElem]
-  apply pbwEnvAlg_ext
-  intro z
-  have hlen : (y :: v).length ≤ v.length + 1 := by rw [List.length_cons]
-  have hrm := rhoMon_succ_le L v.length x y v hlen hxyv
-  change coeffOfLe (rhoMon L (v.length + 1) x ⟨wyv, hlen⟩) z =
-    pbwCoeffFun L z (pbwMonomialElem L wxy)
-  have hlen_wxy : wxy.val.length ≤ v.length + 2 := by
-    dsimp only [wxy]
-    rw [List.length_cons, List.length_cons]
-  rw [hrm, pbwCoeffFun_monomialElem, coeffOfLe_basisVec (v.length + 2) wxy hlen_wxy]
-  by_cases hz : z = wxy
-  · subst hz
-    simp only [↓reduceIte]
-  · simp only [hz, Ne.symm hz, ↓reduceIte]
+private def rhoGenLin (L : FreeLieStruct R d) (x : Fin d) : PBWEnvAlg L →ₗ[R] PBWEnvAlg L :=
+  pbwLiftRawLin L fun w => pbwMk L (w.val.length + 1) (rhoMon L w.val.length x ⟨w, le_rfl⟩)
 
-private theorem rhoGen_monomialElem_of_le (L : FreeLieStruct R d) (x : Fin d) (w : PBWMonomial d)
-    (hxw : ∀ a ∈ w.val, x ≤ a) :
-    rhoGen L x (pbwMonomialElem L w) =
+private theorem rhoGen_monomialElem (L : FreeLieStruct R d) (x : Fin d) (w : PBWMonomial d) :
+    rhoGenLin L x (pbwMonomialElem L w) =
+      pbwMk L (w.val.length + 1) (rhoMon L w.val.length x ⟨w, le_rfl⟩) :=
+  pbwLiftRaw_monomialElem L
+    (fun u => pbwMk L (u.val.length + 1) (rhoMon L u.val.length x ⟨u, le_rfl⟩)) w
+
+private theorem rhoGen_monomialElem_of_le (L : FreeLieStruct R d) (x : Fin d)
+    (w : PBWMonomial d) (hxw : ∀ a ∈ w.val, x ≤ a) :
+    rhoGenLin L x (pbwMonomialElem L w) =
       pbwMonomialElem L ⟨x :: w.val, List.pairwise_cons.mpr ⟨hxw, w.property⟩⟩ := by
+  rw [rhoGen_monomialElem]
   rcases w with ⟨wl, hwl⟩
   cases wl with
-  | nil => exact rhoGen_nil L x
-  | cons y rest => exact rhoGen_cons_le L x y rest hwl _
+  | nil =>
+    exact (congrArg (pbwMk L 1) (rhoMon_zero L x _)).trans
+      (pbwMk_basisVec L (pbwSingleMon x) le_rfl)
+  | cons y rest =>
+    exact (congrArg (pbwMk L (rest.length + 2))
+      (rhoMon_succ_le L rest.length x y rest le_rfl (List.pairwise_cons.mpr ⟨hxw, hwl⟩))).trans
+      (pbwMk_basisVec L ⟨x :: y :: rest, List.pairwise_cons.mpr ⟨hxw, hwl⟩⟩ le_rfl)
 
-private theorem rhoGen_monomialElem_eq_sum (L : FreeLieStruct R d) (x : Fin d) (v : PBWMonomial d) :
-    rhoGen L x (pbwMonomialElem L v) =
+private theorem rhoGen_monomialElem_eq_sum (L : FreeLieStruct R d) (x : Fin d)
+    (v : PBWMonomial d) :
+    rhoGenLin L x (pbwMonomialElem L v) =
       ∑ u : PBWMonomialLe d (v.val.length + 1),
         rhoMon L v.val.length x ⟨v, le_rfl⟩ u • pbwMonomialElem L u.val := by
   rw [rhoGen_monomialElem]
   exact pbwEnvAlg_eq_sum_monomial L _ _
 
-private theorem rhoGen_rhoGen_monomialElem (L : FreeLieStruct R d) (y x : Fin d)
-    (v : PBWMonomial d) :
-    rhoGen L y (rhoGen L x (pbwMonomialElem L v)) =
-      ∑ u : PBWMonomialLe d (v.val.length + 1),
-        rhoMon L v.val.length x ⟨v, le_rfl⟩ u • rhoGen L y (pbwMonomialElem L u.val) := by
-  change rhoGenLin L y (rhoGen L x (pbwMonomialElem L v)) = _
-  rw [rhoGen_monomialElem_eq_sum, map_sum]
-  exact Finset.sum_congr rfl fun u _ => map_smul (rhoGenLin L y) _ _
-
 private theorem rhoGen_cons_gt (L : FreeLieStruct R d) (x y : Fin d) (v : List (Fin d))
     (hxy : y < x) (hyv : (y :: v).Pairwise (· ≤ ·)) :
-    rhoGen L x (pbwMonomialElem L ⟨y :: v, hyv⟩) =
-      rhoGen L y (rhoGen L x (pbwMonomialElem L ⟨v, (List.pairwise_cons.mp hyv).right⟩)) +
+    rhoGenLin L x (pbwMonomialElem L ⟨y :: v, hyv⟩) =
+      rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L ⟨v, (List.pairwise_cons.mp hyv).right⟩)) +
         ∑ m : Fin d, L.structConst x y m •
-          rhoGen L m (pbwMonomialElem L ⟨v, (List.pairwise_cons.mp hyv).right⟩) := by
+          rhoGenLin L m (pbwMonomialElem L ⟨v, (List.pairwise_cons.mp hyv).right⟩) := by
   have hv_pair : v.Pairwise (· ≤ ·) := (List.pairwise_cons.mp hyv).right
   have hy_le : ∀ a ∈ v, y ≤ a := (List.pairwise_cons.mp hyv).left
   let wyv : PBWMonomial d := ⟨y :: v, hyv⟩
   let hv : PBWMonomial d := ⟨v, hv_pair⟩
   let t : PBWMonomialLe d (v.length + 1) → R := rhoMon L v.length x ⟨hv, le_rfl⟩
-  have hryrx :
-      rhoGen L y (rhoGen L x (pbwMonomialElem L hv)) =
-        ∑ w : PBWMonomialLe d (v.length + 1), t w • rhoGen L y (pbwMonomialElem L w.val) :=
-    rhoGen_rhoGen_monomialElem L y x hv
-  apply pbwEnvAlg_ext
-  intro z
-  change pbwCoeffFun L z (rhoGen L x (pbwMonomialElem L wyv)) =
-    pbwCoeffFun L z (pbwAdd L (rhoGen L y (rhoGen L x (pbwMonomialElem L hv)))
-      (∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L hv)))
-  rw [pbwCoeffFun_add, hryrx, pbwCoeffFun_sum, pbwCoeffFun_sum, rhoGen_monomialElem, pbwCoeffFun_mk]
-  have hnxy : ¬ x ≤ y := not_le_of_gt hxy
+  refine pbwEnvAlg_ext fun z => ?_
+  rw [← pbwCoeffHom_apply, ← pbwCoeffHom_apply,
+    show pbwMonomialElem L ⟨y :: v, hyv⟩ = pbwMonomialElem L wyv from rfl,
+    show pbwMonomialElem L ⟨v, hv_pair⟩ = pbwMonomialElem L hv from rfl,
+    rhoGen_monomialElem, map_add, rhoGen_monomialElem_eq_sum L x hv,
+    map_sum, map_sum, map_sum, pbwCoeffHom_apply, pbwCoeffFun_mk]
   -- Compare coefficients inside degree `≤ v.length + 2` and above it separately.
   by_cases hz : z.val.length ≤ v.length + 2
-  · have hz' : z.val.length ≤ wyv.val.length + 1 := by
-      dsimp only [wyv]
-      rw [List.length_cons]
-      omega
-    simp only [hz', ↓reduceDIte]
-    have hylen : (y :: v).length ≤ v.length + 1 := by rw [List.length_cons]
-    change rhoMon L (v.length + 1) x ⟨⟨y :: v, hyv⟩, hylen⟩ ⟨z, hz⟩ = _
-    rw [rhoMon_succ_gt L v.length x y v hyv hylen hnxy ⟨z, hz⟩]
+  · simp only [wyv, List.length_cons, hz, ↓reduceDIte]
+    rw [show rhoMon L (v.length + 1) x ⟨⟨y :: v, hyv⟩, le_rfl⟩ ⟨z, hz⟩ = _ from
+      rhoMon_succ_gt L v.length x y v hyv le_rfl (not_le_of_gt hxy) ⟨z, hz⟩]
     dsimp only [straightenStep]
     refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun w _ => ?_)
       (Finset.sum_congr rfl fun m _ => ?_)
-    · change _ = pbwCoeffFun L z (pbwSMul L (t w) (rhoGen L y (pbwMonomialElem L w.val)))
-      rw [pbwCoeffFun_smul]
+    · rw [map_smul, map_smul, smul_eq_mul, pbwCoeffHom_apply]
       by_cases hwk : w.val.val.length ≤ v.length
       · simp only [hwk, ↓reduceDIte]
         refine congrArg (t w * ·) ?_
@@ -602,38 +414,37 @@ private theorem rhoGen_cons_gt (L : FreeLieStruct R d) (x y : Fin d) (v : List (
           refine congrArg (t w * ·) ?_
           let wyw : PBWMonomial d :=
             ⟨y :: w.val.val, List.pairwise_cons.mpr ⟨hhead, w.val.property⟩⟩
-          rw [rhoGen_monomialElem_of_le L y w.val hhead]
-          change basisVec (v.length + 2) wyw ⟨z, hz⟩ = pbwCoeffFun L z (pbwMonomialElem L wyw)
-          rw [pbwCoeffFun_monomialElem]
-          dsimp only [basisVec]
-          by_cases hzeq : z = wyw
-          · subst hzeq
-            simp only [↓reduceIte]
-          · simp only [hzeq, Ne.symm hzeq, ↓reduceIte]
-    · change _ = pbwCoeffFun L z (pbwSMul L (L.structConst x y m)
-        (rhoGen L m (pbwMonomialElem L hv)))
-      rw [pbwCoeffFun_smul, rhoGen_monomialElem]
+          rw [rhoGen_monomialElem_of_le L y w.val hhead,
+            show pbwMonomialElem L ⟨y :: w.val.val, _⟩ = pbwMonomialElem L wyw from rfl,
+            pbwCoeffFun_monomialElem]
+          have hif : (if z = wyw then (1 : R) else 0) = if wyw = z then 1 else 0 :=
+            if_congr eq_comm rfl rfl
+          exact hif
+    · rw [map_smul, smul_eq_mul, pbwCoeffHom_apply, rhoGen_monomialElem]
       rfl
-  · have hz' : ¬ z.val.length ≤ wyv.val.length + 1 := by
-      dsimp only [wyv]
-      rw [List.length_cons]
-      omega
-    simp only [hz', ↓reduceDIte]
+  · simp only [wyv, List.length_cons, hz, ↓reduceDIte]
     symm
-    rw [Finset.sum_eq_zero fun w _ => by
-        change pbwCoeffFun L z (pbwSMul L (t w) (rhoGen L y (pbwMonomialElem L w.val))) = 0
-        rw [pbwCoeffFun_smul, rhoGen_monomialElem, pbwCoeffFun_mk]
+    have hsum1 :
+        (∑ w : PBWMonomialLe d (hv.val.length + 1),
+          pbwCoeffHom L z (rhoGenLin L y (t w • pbwMonomialElem L w.val))) = 0 :=
+      Finset.sum_eq_zero fun w _ => by
+        rw [map_smul, map_smul, smul_eq_mul, pbwCoeffHom_apply, rhoGen_monomialElem,
+          pbwCoeffFun_mk]
         have hw_prop := w.property
-        have hlen : ¬ z.val.length ≤ w.val.val.length + 1 := by omega
-        simp only [hlen, ↓reduceDIte, mul_zero],
+        have hlen : ¬ z.val.length ≤ w.val.val.length + 1 := by
+          dsimp only [hv] at hw_prop
+          omega
+        simp only [hlen, ↓reduceDIte, mul_zero]
+    have hsum2 :
+        (∑ m : Fin d,
+          pbwCoeffHom L z (L.structConst x y m • rhoGenLin L m (pbwMonomialElem L hv))) = 0 :=
       Finset.sum_eq_zero fun m _ => by
-        change pbwCoeffFun L z (pbwSMul L (L.structConst x y m)
-          (rhoGen L m (pbwMonomialElem L hv))) = 0
-        rw [pbwCoeffFun_smul, rhoGen_monomialElem, pbwCoeffFun_mk]
-        have hlen : ¬ z.val.length ≤ hv.val.length + 1 :=
-          show ¬ z.val.length ≤ v.length + 1 from by omega
-        simp only [hlen, ↓reduceDIte, mul_zero],
-      add_zero]
+        rw [map_smul, smul_eq_mul, pbwCoeffHom_apply, rhoGen_monomialElem, pbwCoeffFun_mk]
+        have hlen : ¬ z.val.length ≤ hv.val.length + 1 := by
+          dsimp only [hv]
+          omega
+        simp only [hlen, ↓reduceDIte, mul_zero]
+    exact (congrArg₂ (· + ·) hsum1 hsum2).trans (add_zero 0)
 
 /-- Double-sum cancellation in `PBWEnvAlg L` expressing the Jacobi identity for `(x, y, z)`. -/
 private theorem pbw_jacobi_double_sum_eq_zero (L : FreeLieStruct R d) (x y z : Fin d)
@@ -644,11 +455,9 @@ private theorem pbw_jacobi_double_sum_eq_zero (L : FreeLieStruct R d) (x y z : F
   have hdouble (c₁ : Fin d → R) (c₂ : Fin d → Fin d → R) :
       (∑ m : Fin d, c₁ m • ∑ r : Fin d, c₂ m r • f r) =
         ∑ r : Fin d, (∑ m : Fin d, c₁ m * c₂ m r) • f r := by
-    trans (∑ m : Fin d, ∑ r : Fin d, (c₁ m * c₂ m r) • f r)
-    · exact Finset.sum_congr rfl fun m _ =>
-        (Finset.smul_sum ..).trans (Finset.sum_congr rfl fun r _ => smul_smul ..)
-    · rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun r _ => (Finset.sum_smul ..).symm
+    simp_rw [Finset.smul_sum, smul_smul]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun r _ => (Finset.sum_smul ..).symm
   rw [hdouble (L.structConst x z) (fun m r => L.structConst m y r),
     hdouble (L.structConst y z) (L.structConst x),
     hdouble (L.structConst x y) (fun m r => L.structConst m z r),
@@ -667,149 +476,125 @@ private theorem pbw_jacobi_double_sum_eq_zero (L : FreeLieStruct R d) (x y z : F
       rw [eq_neg_of_add_eq_zero_left (L.skew m z r), mul_neg, neg_neg]
   rw [h1, h2, L.jacobi x y z r, zero_smul]
 
-/-- Commutator `[rhoGen a, rhoGen z]` on `rhoGen b (pbwMonomialElem L hv)` during the Humphreys
-degree induction (`z < a`, `z < b`, all letters of `v` are `≥ z`). -/
+/-- Commutator `[rhoGenLin a, rhoGenLin z]` on `rhoGenLin b (pbwMonomialElem L hv)` during the
+Humphreys degree induction (`z < a`, `z < b`, all letters of `v` are `≥ z`). -/
 private theorem rhoGen_comm_on_rhoGen (L : FreeLieStruct R d) {n : ℕ} {z a b : Fin d}
     {v : List (Fin d)} (hv_pair : v.Pairwise (· ≤ ·)) (hz_le : ∀ c ∈ v, z ≤ c)
     (hv_len : v.length ≤ n) (hzb : z < b)
     (ih : ∀ (u : PBWMonomial d), u.val.length ≤ n → ∀ p q : Fin d,
-      rhoGen L p (rhoGen L q (pbwMonomialElem L u)) -
-        rhoGen L q (rhoGen L p (pbwMonomialElem L u)) =
-        ∑ m : Fin d, L.structConst p q m • rhoGen L m (pbwMonomialElem L u))
+      rhoGenLin L p (rhoGenLin L q (pbwMonomialElem L u)) -
+        rhoGenLin L q (rhoGenLin L p (pbwMonomialElem L u)) =
+        ∑ m : Fin d, L.structConst p q m • rhoGenLin L m (pbwMonomialElem L u))
     (hgt_le : ∀ (w : PBWMonomial d), (∀ c ∈ w.val, z ≤ c) →
-      rhoGen L a (rhoGen L z (pbwMonomialElem L w)) -
-        rhoGen L z (rhoGen L a (pbwMonomialElem L w)) =
-        ∑ m : Fin d, L.structConst a z m • rhoGen L m (pbwMonomialElem L w)) :
-    rhoGen L a (rhoGen L z (rhoGen L b (pbwMonomialElem L ⟨v, hv_pair⟩))) -
-      rhoGen L z (rhoGen L a (rhoGen L b (pbwMonomialElem L ⟨v, hv_pair⟩))) =
+      rhoGenLin L a (rhoGenLin L z (pbwMonomialElem L w)) -
+        rhoGenLin L z (rhoGenLin L a (pbwMonomialElem L w)) =
+        ∑ m : Fin d, L.structConst a z m • rhoGenLin L m (pbwMonomialElem L w)) :
+    rhoGenLin L a (rhoGenLin L z (rhoGenLin L b (pbwMonomialElem L ⟨v, hv_pair⟩))) -
+      rhoGenLin L z (rhoGenLin L a (rhoGenLin L b (pbwMonomialElem L ⟨v, hv_pair⟩))) =
       ∑ m : Fin d, L.structConst a z m •
-        rhoGen L m (rhoGen L b (pbwMonomialElem L ⟨v, hv_pair⟩)) := by
+        rhoGenLin L m (rhoGenLin L b (pbwMonomialElem L ⟨v, hv_pair⟩)) := by
   let hv : PBWMonomial d := ⟨v, hv_pair⟩
-  let t : PBWMonomialLe d (v.length + 1) → R := rhoMon L v.length b ⟨hv, le_rfl⟩
-  have hlin (f : PBWEnvAlg L →ₗ[R] PBWEnvAlg L) :
-      f (rhoGen L b (pbwMonomialElem L hv)) =
-        ∑ u : PBWMonomialLe d (v.length + 1), t u • f (pbwMonomialElem L u.val) := by
-    rw [rhoGen_monomialElem_eq_sum L b hv, map_sum]
-    exact Finset.sum_congr rfl fun u _ => LinearMap.map_smul f (t u) _
-  have hcomp_apply (i j : Fin d) (c : PBWEnvAlg L) :
-      rhoGen L i (rhoGen L j c) = ((rhoGenLin L i).comp (rhoGenLin L j)) c := rfl
-  have hrg (i : Fin d) (c : PBWEnvAlg L) : rhoGen L i c = rhoGenLin L i c := rfl
-  rw [hcomp_apply a z, hcomp_apply z a, hlin ((rhoGenLin L a).comp (rhoGenLin L z)),
-    hlin ((rhoGenLin L z).comp (rhoGenLin L a))]
-  have hrhs_rb :
-      (∑ m : Fin d, L.structConst a z m • rhoGen L m (rhoGen L b (pbwMonomialElem L hv))) =
-        ∑ u : PBWMonomialLe d (v.length + 1), ∑ m : Fin d,
-          L.structConst a z m • (t u • rhoGen L m (pbwMonomialElem L u.val)) := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun m _ => ?_
-    rw [hrg m, hlin (rhoGenLin L m), Finset.smul_sum]
-    rfl
-  rw [hrhs_rb, ← Finset.sum_sub_distrib]
+  let t : PBWMonomialLe d (hv.val.length + 1) → R := rhoMon L hv.val.length b ⟨hv, le_rfl⟩
+  rw [rhoGen_monomialElem_eq_sum L b hv]
+  simp_rw [map_sum, map_smul, Finset.smul_sum]
+  rw [Finset.sum_comm, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun u _ => ?_
   by_cases htu : t u = 0
-  · rw [htu, zero_smul, zero_smul, sub_self]
-    exact (Finset.sum_eq_zero fun _ _ => by rw [zero_smul, smul_zero]).symm
+  · dsimp only [t] at htu
+    simp only [htu, zero_smul, sub_self, smul_zero, Finset.sum_const_zero]
   · rw [← smul_sub]
     have hterm :
-        rhoGen L a (rhoGen L z (pbwMonomialElem L u.val)) -
-          rhoGen L z (rhoGen L a (pbwMonomialElem L u.val)) =
-          ∑ m : Fin d, L.structConst a z m • rhoGen L m (pbwMonomialElem L u.val) := by
+        rhoGenLin L a (rhoGenLin L z (pbwMonomialElem L u.val)) -
+          rhoGenLin L z (rhoGenLin L a (pbwMonomialElem L u.val)) =
+          ∑ m : Fin d, L.structConst a z m • rhoGenLin L m (pbwMonomialElem L u.val) := by
       by_cases hu_le : u.val.val.length ≤ n
       · exact ih u.val hu_le a z
       · exact hgt_le u.val
           (rhoMon_support_all_le L (k := v.length) (le_of_lt hzb) hz_le hv_pair le_rfl u htu
             (by omega))
-    rw [← hcomp_apply a z, ← hcomp_apply z a, hterm, Finset.smul_sum]
+    rw [hterm, Finset.smul_sum]
     exact Finset.sum_congr rfl fun m _ => smul_comm _ _ _
 
 private theorem rhoGen_comm_monomial (L : FreeLieStruct R d) :
     ∀ (n : ℕ) (w : PBWMonomial d), w.val.length ≤ n →
       ∀ (x y : Fin d),
-        rhoGen L x (rhoGen L y (pbwMonomialElem L w)) -
-          rhoGen L y (rhoGen L x (pbwMonomialElem L w)) =
-          ∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L w) := by
+        rhoGenLin L x (rhoGenLin L y (pbwMonomialElem L w)) -
+          rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L w)) =
+          ∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L w) := by
   have hof_gt (w : PBWMonomial d)
       (hgt : ∀ x y : Fin d, y < x →
-        rhoGen L x (rhoGen L y (pbwMonomialElem L w)) -
-          rhoGen L y (rhoGen L x (pbwMonomialElem L w)) =
-          ∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L w))
+        rhoGenLin L x (rhoGenLin L y (pbwMonomialElem L w)) -
+          rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L w)) =
+          ∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L w))
       (x y : Fin d) :
-      rhoGen L x (rhoGen L y (pbwMonomialElem L w)) -
-        rhoGen L y (rhoGen L x (pbwMonomialElem L w)) =
-        ∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L w) := by
+      rhoGenLin L x (rhoGenLin L y (pbwMonomialElem L w)) -
+        rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L w)) =
+        ∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L w) := by
     rcases lt_trichotomy y x with hlt | rfl | hlt
     · exact hgt x y hlt
     · rw [sub_self]
       exact (Finset.sum_eq_zero fun m _ => by rw [L.alt, zero_smul]).symm
-    · have h := hgt y x hlt
-      rw [← neg_sub, h, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun m _ => ?_
-      rw [← neg_smul, eq_neg_of_add_eq_zero_left (L.skew x y m)]
+    · rw [← neg_sub, hgt y x hlt, ← Finset.sum_neg_distrib]
+      exact Finset.sum_congr rfl fun m _ => by
+        rw [← neg_smul, eq_neg_of_add_eq_zero_left (L.skew x y m)]
   have hgt_le (y : Fin d) (w : PBWMonomial d) (hyle : ∀ a ∈ w.val, y ≤ a)
       (x : Fin d) (hlt : y < x) :
-      rhoGen L x (rhoGen L y (pbwMonomialElem L w)) -
-        rhoGen L y (rhoGen L x (pbwMonomialElem L w)) =
-        ∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L w) := by
+      rhoGenLin L x (rhoGenLin L y (pbwMonomialElem L w)) -
+        rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L w)) =
+        ∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L w) := by
     rw [rhoGen_monomialElem_of_le L y w hyle, rhoGen_cons_gt L x y w.val hlt _]
-    have hw' : (⟨w.val, (List.pairwise_cons.mp
-        (List.pairwise_cons.mpr ⟨hyle, w.property⟩)).right⟩ : PBWMonomial d) = w :=
-      Subtype.ext rfl
-    rw [hw', add_sub_cancel_left]
+    exact add_sub_cancel_left _ _
   -- Induct on the degree bound using `monomial_ind_le_or_gt`.
   have hmain := monomial_ind_le_or_gt
     (fun y w => ∀ x : Fin d, y < x →
-      rhoGen L x (rhoGen L y (pbwMonomialElem L w)) -
-        rhoGen L y (rhoGen L x (pbwMonomialElem L w)) =
-        ∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L w))
+      rhoGenLin L x (rhoGenLin L y (pbwMonomialElem L w)) -
+        rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L w)) =
+        ∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L w))
     hgt_le
     (fun n y z v hwl hv_len hzy ih_gt x hxy => by
       have ih : ∀ (u : PBWMonomial d), u.val.length ≤ n → ∀ a b : Fin d,
-          rhoGen L a (rhoGen L b (pbwMonomialElem L u)) -
-            rhoGen L b (rhoGen L a (pbwMonomialElem L u)) =
-            ∑ m : Fin d, L.structConst a b m • rhoGen L m (pbwMonomialElem L u) :=
+          rhoGenLin L a (rhoGenLin L b (pbwMonomialElem L u)) -
+            rhoGenLin L b (rhoGenLin L a (pbwMonomialElem L u)) =
+            ∑ m : Fin d, L.structConst a b m • rhoGenLin L m (pbwMonomialElem L u) :=
         fun u hu => hof_gt u fun a b hba => ih_gt u hu b a hba
       have hv_pair : v.Pairwise (· ≤ ·) := (List.pairwise_cons.mp hwl).right
       have hz_le : ∀ a ∈ v, z ≤ a := (List.pairwise_cons.mp hwl).left
       let hv : PBWMonomial d := ⟨v, hv_pair⟩
       have hzx : z < x := lt_trans hzy hxy
-      have hrz_v : rhoGen L z (pbwMonomialElem L hv) = pbwMonomialElem L ⟨z :: v, hwl⟩ :=
+      have hrz_v : rhoGenLin L z (pbwMonomialElem L hv) = pbwMonomialElem L ⟨z :: v, hwl⟩ :=
         rhoGen_monomialElem_of_le L z hv hz_le
-      -- Expand `rhoGen a (rhoGen b (z :: v))` by pulling `z` to the outside.
       have hlhs_step (a b : Fin d) (hza : z < a) (hzb : z < b) :
-          rhoGen L a (rhoGen L b (pbwMonomialElem L ⟨z :: v, hwl⟩)) =
-            rhoGen L z (rhoGen L a (rhoGen L b (pbwMonomialElem L hv))) +
-              (∑ m : Fin d, L.structConst a z m • rhoGen L m (rhoGen L b (pbwMonomialElem L hv))) +
-              (∑ m : Fin d, L.structConst b z m •
-                rhoGen L a (rhoGen L m (pbwMonomialElem L hv))) := by
-        have hra (c : PBWEnvAlg L) : rhoGen L a c = rhoGenLin L a c := rfl
+          rhoGenLin L a (rhoGenLin L b (pbwMonomialElem L ⟨z :: v, hwl⟩)) =
+            rhoGenLin L z (rhoGenLin L a (rhoGenLin L b (pbwMonomialElem L hv))) +
+              (∑ m : Fin d,
+                L.structConst a z m • rhoGenLin L m (rhoGenLin L b (pbwMonomialElem L hv))) +
+              (∑ m : Fin d,
+                L.structConst b z m • rhoGenLin L a (rhoGenLin L m (pbwMonomialElem L hv))) := by
         have hcomm := rhoGen_comm_on_rhoGen L hv_pair hz_le hv_len hzb ih
           (fun w hw => hgt_le z w hw a hza)
-        rw [rhoGen_cons_gt L b z v hzb hwl, hra, LinearMap.map_add, map_sum, ← hra,
-          eq_add_of_sub_eq' hcomm]
-        exact congrArg (_ + ·) (Finset.sum_congr rfl fun m _ =>
-          (LinearMap.map_smul (rhoGenLin L a) _ _).trans
-            (congrArg (L.structConst b z m • ·) (hra _).symm))
+        rw [rhoGen_cons_gt L b z v hzb hwl, map_add, map_sum, eq_add_of_sub_eq' hcomm]
+        simp_rw [map_smul]
+        rfl
       have hrhs :
-          (∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L ⟨z :: v, hwl⟩)) =
-            rhoGen L z (∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L hv)) +
+          (∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L ⟨z :: v, hwl⟩)) =
+            rhoGenLin L z
+                (∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L hv)) +
               ∑ m : Fin d, L.structConst x y m •
-                ∑ r : Fin d, L.structConst m z r • rhoGen L r (pbwMonomialElem L hv) := by
-        have hrz (c : PBWEnvAlg L) : rhoGen L z c = rhoGenLin L z c := rfl
-        rw [hrz, map_sum, ← Finset.sum_add_distrib]
+                ∑ r : Fin d, L.structConst m z r • rhoGenLin L r (pbwMonomialElem L hv) := by
+        rw [map_sum, ← Finset.sum_add_distrib]
         refine Finset.sum_congr rfl fun m _ => ?_
-        rw [LinearMap.map_smul, ← hrz, ← smul_add, ← hrz_v]
+        rw [map_smul, ← smul_add, ← hrz_v]
         exact congrArg (L.structConst x y m • ·) (eq_add_of_sub_eq' (ih hv hv_len m z))
       have hdiff_sum (c : Fin d → R) (p q r : Fin d → PBWEnvAlg L) (h : ∀ m, p m - q m = r m) :
           (∑ m : Fin d, c m • p m) - (∑ m : Fin d, c m • q m) = ∑ m : Fin d, c m • r m := by
         rw [← Finset.sum_sub_distrib]
         exact Finset.sum_congr rfl fun m _ => by rw [← smul_sub, h m]
       have hdiff1 :
-          rhoGen L z (rhoGen L x (rhoGen L y (pbwMonomialElem L hv))) -
-            rhoGen L z (rhoGen L y (rhoGen L x (pbwMonomialElem L hv))) =
-            rhoGen L z (∑ m : Fin d, L.structConst x y m • rhoGen L m (pbwMonomialElem L hv)) := by
-        have hr (a : PBWEnvAlg L) : rhoGen L z a = rhoGenLin L z a := rfl
-        rw [hr, hr, hr, ← LinearMap.map_sub, ih hv hv_len x y]
-      -- Combine the leading `rhoGen z` commutator with the Jacobi double-sum cancellation.
+          rhoGenLin L z (rhoGenLin L x (rhoGenLin L y (pbwMonomialElem L hv))) -
+            rhoGenLin L z (rhoGenLin L y (rhoGenLin L x (pbwMonomialElem L hv))) =
+            rhoGenLin L z
+              (∑ m : Fin d, L.structConst x y m • rhoGenLin L m (pbwMonomialElem L hv)) := by
+        rw [← map_sub, ih hv hv_len x y]
       rw [hlhs_step x y hzx hzy, hlhs_step y x hzy hzx, hrhs]
       apply sub_eq_zero.mp
       have hrearr : ∀ (a₁ a₂ b₁ b₂ c₁ c₂ d₁ d₂ : PBWEnvAlg L),
@@ -818,115 +603,67 @@ private theorem rhoGen_comm_monomial (L : FreeLieStruct R d) :
       rw [hrearr, hdiff1, sub_self, zero_add,
         hdiff_sum (L.structConst x z) _ _ _ (fun m => ih hv hv_len m y),
         hdiff_sum (L.structConst y z) _ _ _ (fun m => ih hv hv_len x m),
-        pbw_jacobi_double_sum_eq_zero L x y z (fun r => rhoGen L r (pbwMonomialElem L hv))])
-  intro n w hw
-  exact hof_gt w fun x y hlt => hmain n w hw y x hlt
+        pbw_jacobi_double_sum_eq_zero L x y z (fun r => rhoGenLin L r (pbwMonomialElem L hv))])
+  exact fun n w hw => hof_gt w fun x y hlt => hmain n w hw y x hlt
 
 private theorem rhoGen_comm (L : FreeLieStruct R d) (x y : Fin d) (a : PBWEnvAlg L) :
-    rhoGen L x (rhoGen L y a) - rhoGen L y (rhoGen L x a) =
-      ∑ m : Fin d, L.structConst x y m • rhoGen L m a := by
-  induction a using Quotient.inductionOn with
-  | h r =>
-    have ha : (⟦r⟧ : PBWEnvAlg L) =
-        ∑ w : PBWMonomialLe d r.fst, r.snd w • pbwMonomialElem L w.val :=
-      pbwEnvAlg_eq_sum_monomial L r.fst r.snd
-    have hcomp (i j : Fin d) (c : PBWEnvAlg L) :
-        rhoGen L i (rhoGen L j c) = ((rhoGenLin L i).comp (rhoGenLin L j)) c := rfl
-    have hrg (i : Fin d) (c : PBWEnvAlg L) : rhoGen L i c = rhoGenLin L i c := rfl
-    have hlin (f : PBWEnvAlg L →ₗ[R] PBWEnvAlg L) :
-        f ⟦r⟧ = ∑ w : PBWMonomialLe d r.fst, r.snd w • f (pbwMonomialElem L w.val) := by
-      rw [ha, map_sum]
-      exact Finset.sum_congr rfl fun w _ => LinearMap.map_smul f (r.snd w) _
-    rw [hcomp x y ⟦r⟧, hcomp y x ⟦r⟧, hlin ((rhoGenLin L x).comp (rhoGenLin L y)),
-      hlin ((rhoGenLin L y).comp (rhoGenLin L x)), ← Finset.sum_sub_distrib]
-    have hrhs : (∑ m : Fin d, L.structConst x y m • rhoGen L m ⟦r⟧) =
-        ∑ w : PBWMonomialLe d r.fst, ∑ m : Fin d,
-          L.structConst x y m • (r.snd w • rhoGen L m (pbwMonomialElem L w.val)) := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun m _ => by
-        rw [hrg m ⟦r⟧, hlin (rhoGenLin L m), Finset.smul_sum]
-        rfl
-    rw [hrhs]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    rw [← smul_sub, ← hcomp x y, ← hcomp y x,
-      rhoGen_comm_monomial L w.val.val.length w.val le_rfl x y, Finset.smul_sum]
-    exact Finset.sum_congr rfl fun m _ => smul_comm _ _ _
+    rhoGenLin L x (rhoGenLin L y a) - rhoGenLin L y (rhoGenLin L x a) =
+      ∑ m : Fin d, L.structConst x y m • rhoGenLin L m a := by
+  have h := pbwLinearMap_ext
+    (f := (rhoGenLin L x).comp (rhoGenLin L y) - (rhoGenLin L y).comp (rhoGenLin L x))
+    (g := ∑ m : Fin d, L.structConst x y m • rhoGenLin L m)
+    (fun w => by
+      simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.sum_apply,
+        LinearMap.smul_apply]
+      exact rhoGen_comm_monomial L w.val.length w le_rfl x y) a
+  simpa only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.sum_apply,
+    LinearMap.smul_apply] using h
 
-/-! ### 3. Left multiplication `leftMul` and associative `Ring` / `Algebra R` instances -/
+/-! ### 3. Left multiplication `leftMulLin` and associative `Ring` / `Algebra R` instances -/
 
 private def rhoWord (L : FreeLieStruct R d) (w : List (Fin d)) : PBWEnvAlg L →ₗ[R] PBWEnvAlg L :=
   w.foldr (fun x acc => (rhoGenLin L x).comp acc) LinearMap.id
 
 private theorem rhoWord_cons (L : FreeLieStruct R d) (x : Fin d) (w : List (Fin d))
     (a : PBWEnvAlg L) :
-    rhoWord L (x :: w) a = rhoGen L x (rhoWord L w a) :=
+    rhoWord L (x :: w) a = rhoGenLin L x (rhoWord L w a) :=
   rfl
 
 private theorem pbwOne_eq_monomialElem_nil (L : FreeLieStruct R d) :
     pbwOne L = pbwMonomialElem L (pbwNilMon d) := by
-  apply pbwEnvAlg_ext
-  intro z
-  rw [pbwCoeffFun_monomialElem]
-  change (if h : z.val.length ≤ 0 then (1 : R) else 0) = if pbwNilMon d = z then 1 else 0
-  by_cases hz : z = pbwNilMon d
-  · subst hz
-    have h0 : (pbwNilMon d).val.length ≤ 0 := le_rfl
-    simp only [h0, ↓reduceDIte, ↓reduceIte]
-  · have hpos : ¬ z.val.length ≤ 0 := fun h =>
-      hz (Subtype.ext (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp h)))
-    simp only [hpos, ↓reduceDIte, Ne.symm hz, ↓reduceIte]
+  rw [← pbwMk_basisVec L (pbwNilMon d) le_rfl]
+  exact congrArg (pbwMk L 0) (funext fun u => by
+    have hu : u.val = pbwNilMon d :=
+      Subtype.ext (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp u.property))
+    simp only [basisVec, hu, ↓reduceIte])
 
 private theorem rhoWord_one (L : FreeLieStruct R d) (w : PBWMonomial d) :
     rhoWord L w.val (pbwOne L) = pbwMonomialElem L w := by
-  have haux : ∀ (wl : List (Fin d)) (hwl : wl.Pairwise (· ≤ ·)),
-      rhoWord L wl (pbwOne L) = pbwMonomialElem L ⟨wl, hwl⟩ := by
-    intro wl
-    induction wl with
-    | nil =>
-      intro _
-      exact pbwOne_eq_monomialElem_nil L
-    | cons x tl ih =>
-      intro hwl
-      rw [rhoWord_cons, ih (List.pairwise_cons.mp hwl).right]
-      exact rhoGen_monomialElem_of_le L x ⟨tl, (List.pairwise_cons.mp hwl).right⟩
-        (List.pairwise_cons.mp hwl).left
-  exact haux w.val w.property
-
-private def leftMul (L : FreeLieStruct R d) (a : PBWEnvAlg L) : PBWEnvAlg L →ₗ[R] PBWEnvAlg L :=
-  pbwLiftRaw L (fun w => rhoWord L w.val) a
-
-private theorem leftMul_monomialElem (L : FreeLieStruct R d) (w : PBWMonomial d) :
-    leftMul L (pbwMonomialElem L w) = rhoWord L w.val :=
-  pbwLiftRaw_monomialElem L (fun u => rhoWord L u.val) w
-
-private theorem leftMul_add (L : FreeLieStruct R d) (a b : PBWEnvAlg L) :
-    leftMul L (pbwAdd L a b) = leftMul L a + leftMul L b :=
-  pbwLiftRaw_add L (fun u => rhoWord L u.val) a b
-
-private theorem leftMul_smul (L : FreeLieStruct R d) (c : R) (a : PBWEnvAlg L) :
-    leftMul L (pbwSMul L c a) = c • leftMul L a :=
-  pbwLiftRaw_smul L (fun u => rhoWord L u.val) c a
-
-private theorem leftMul_zero (L : FreeLieStruct R d) : leftMul L (pbwZero L) = 0 := by
-  change (∑ w : PBWMonomialLe d 0, (0 : R) • rhoWord L w.val.val) = 0
-  simp only [zero_smul, Finset.sum_const_zero]
+  rcases w with ⟨wl, hwl⟩
+  induction wl with
+  | nil => exact pbwOne_eq_monomialElem_nil L
+  | cons x tl ih =>
+    rw [rhoWord_cons, ih (List.pairwise_cons.mp hwl).right]
+    exact rhoGen_monomialElem_of_le L x ⟨tl, (List.pairwise_cons.mp hwl).right⟩
+      (List.pairwise_cons.mp hwl).left
 
 private def leftMulLin (L : FreeLieStruct R d) :
-    PBWEnvAlg L →ₗ[R] (PBWEnvAlg L →ₗ[R] PBWEnvAlg L) where
-  toFun := leftMul L
-  map_add' := leftMul_add L
-  map_smul' := leftMul_smul L
+    PBWEnvAlg L →ₗ[R] (PBWEnvAlg L →ₗ[R] PBWEnvAlg L) :=
+  pbwLiftRawLin L fun w => rhoWord L w.val
+
+private theorem leftMul_monomialElem (L : FreeLieStruct R d) (w : PBWMonomial d) :
+    leftMulLin L (pbwMonomialElem L w) = rhoWord L w.val :=
+  pbwLiftRaw_monomialElem L (fun u => rhoWord L u.val) w
 
 private theorem rhoGen_comp_leftMul_sum (L : FreeLieStruct R d) (y : Fin d) {N : ℕ}
     (c : PBWMonomialLe d N → R)
     (hstep : ∀ u : PBWMonomialLe d N, c u ≠ 0 →
       (rhoGenLin L y).comp (rhoWord L u.val.val) =
-        leftMul L (rhoGen L y (pbwMonomialElem L u.val))) :
-    (rhoGenLin L y).comp (leftMul L (∑ u : PBWMonomialLe d N, c u • pbwMonomialElem L u.val)) =
-      leftMul L (rhoGen L y (∑ u : PBWMonomialLe d N, c u • pbwMonomialElem L u.val)) := by
-  have hl : ∀ a : PBWEnvAlg L, leftMul L a = leftMulLin L a := fun _ => rfl
-  have hr : ∀ a : PBWEnvAlg L, rhoGen L y a = rhoGenLin L y a := fun _ => rfl
-  rw [hl, hl, hr, map_sum, map_sum, map_sum]
+        leftMulLin L (rhoGenLin L y (pbwMonomialElem L u.val))) :
+    (rhoGenLin L y).comp
+        (leftMulLin L (∑ u : PBWMonomialLe d N, c u • pbwMonomialElem L u.val)) =
+      leftMulLin L (rhoGenLin L y (∑ u : PBWMonomialLe d N, c u • pbwMonomialElem L u.val)) := by
+  simp_rw [map_sum, map_smul]
   have hcomp (g : PBWMonomialLe d N → PBWEnvAlg L →ₗ[R] PBWEnvAlg L) :
       (rhoGenLin L y).comp (∑ u : PBWMonomialLe d N, g u) =
         ∑ u : PBWMonomialLe d N, (rhoGenLin L y).comp (g u) := by
@@ -934,34 +671,33 @@ private theorem rhoGen_comp_leftMul_sum (L : FreeLieStruct R d) (y : Fin d) {N :
     simp only [LinearMap.comp_apply, LinearMap.sum_apply, map_sum]
   rw [hcomp]
   refine Finset.sum_congr rfl fun u _ => ?_
-  rw [LinearMap.map_smul, LinearMap.map_smul, LinearMap.map_smul, LinearMap.comp_smul]
+  rw [LinearMap.comp_smul]
   by_cases hcu : c u = 0
-  · rw [hcu, zero_smul, zero_smul]
-  · refine congrArg (c u • ·) ?_
-    rw [← hl, leftMul_monomialElem, ← hr, ← hl]
-    exact hstep u hcu
+  · simp only [hcu, zero_smul]
+  · rw [leftMul_monomialElem, hstep u hcu]
 
 private theorem rhoGen_comp_rhoWord (L : FreeLieStruct R d) :
     ∀ (n : ℕ) (w : PBWMonomial d), w.val.length ≤ n →
       ∀ (x : Fin d),
-        (rhoGenLin L x).comp (rhoWord L w.val) = leftMul L (rhoGen L x (pbwMonomialElem L w)) := by
+        (rhoGenLin L x).comp (rhoWord L w.val) =
+          leftMulLin L (rhoGenLin L x (pbwMonomialElem L w)) := by
   have hle_case (x : Fin d) (w : PBWMonomial d) (hxw : ∀ a ∈ w.val, x ≤ a) :
-      (rhoGenLin L x).comp (rhoWord L w.val) = leftMul L (rhoGen L x (pbwMonomialElem L w)) := by
+      (rhoGenLin L x).comp (rhoWord L w.val) =
+        leftMulLin L (rhoGenLin L x (pbwMonomialElem L w)) := by
     let wxw : PBWMonomial d := ⟨x :: w.val, List.pairwise_cons.mpr ⟨hxw, w.property⟩⟩
-    rw [rhoGen_monomialElem_of_le L x w hxw]
-    change (rhoGenLin L x).comp (rhoWord L w.val) = leftMul L (pbwMonomialElem L wxw)
-    rw [leftMul_monomialElem]
+    rw [rhoGen_monomialElem_of_le L x w hxw,
+      show pbwMonomialElem L ⟨x :: w.val, _⟩ = pbwMonomialElem L wxw from rfl,
+      leftMul_monomialElem]
     rfl
   exact monomial_ind_le_or_gt
     (fun x w => (rhoGenLin L x).comp (rhoWord L w.val) =
-      leftMul L (rhoGen L x (pbwMonomialElem L w)))
+      leftMulLin L (rhoGenLin L x (pbwMonomialElem L w)))
     hle_case
     (fun n x y v hwl hv_len hyx ih => by
       have hv_pair : v.Pairwise (· ≤ ·) := (List.pairwise_cons.mp hwl).right
       have hy_le : ∀ a ∈ v, y ≤ a := (List.pairwise_cons.mp hwl).left
       let hv : PBWMonomial d := ⟨v, hv_pair⟩
-      have hl : ∀ a : PBWEnvAlg L, leftMul L a = leftMulLin L a := fun _ => rfl
-      rw [rhoGen_cons_gt L x y v hyx hwl, hl, map_add, map_sum]
+      rw [rhoGen_cons_gt L x y v hyx hwl, map_add, map_sum]
       have hcomm_comp :
           (rhoGenLin L x).comp (rhoWord L (y :: v)) =
             (rhoGenLin L y).comp ((rhoGenLin L x).comp (rhoWord L v)) +
@@ -969,17 +705,11 @@ private theorem rhoGen_comp_rhoWord (L : FreeLieStruct R d) :
         ext c
         simp only [LinearMap.comp_apply, LinearMap.add_apply, LinearMap.sum_apply,
           LinearMap.smul_apply]
-        change rhoGen L x (rhoGen L y (rhoWord L v c)) =
-          rhoGen L y (rhoGen L x (rhoWord L v c)) +
-            ∑ m : Fin d, L.structConst x y m • rhoGen L m (rhoWord L v c)
         exact eq_add_of_sub_eq' (rhoGen_comm L x y (rhoWord L v c))
-      have hxv : (rhoGenLin L x).comp (rhoWord L v) =
-          leftMul L (rhoGen L x (pbwMonomialElem L hv)) := ih hv hv_len x
-      rw [hcomm_comp, hxv]
+      rw [hcomm_comp, ih hv hv_len x]
       refine congrArg₂ (· + ·) ?_ (Finset.sum_congr rfl fun m _ => by
-        rw [map_smul, ← hl]
-        exact congrArg (L.structConst x y m • ·) (ih hv hv_len m))
-      rw [← hl, rhoGen_monomialElem_eq_sum L x hv]
+        rw [map_smul, ih hv hv_len m])
+      rw [rhoGen_monomialElem_eq_sum L x hv]
       exact rhoGen_comp_leftMul_sum L y _ fun u htu => by
         by_cases hu_le : u.val.val.length ≤ n
         · exact ih u.val hu_le y
@@ -987,61 +717,54 @@ private theorem rhoGen_comp_rhoWord (L : FreeLieStruct R d) :
             (rhoMon_support_all_le L (le_of_lt hyx) hy_le hv_pair le_rfl u htu (by omega)))
 
 private theorem leftMul_comp_leftMul (L : FreeLieStruct R d) (a b : PBWEnvAlg L) :
-    (leftMul L a).comp (leftMul L b) = leftMul L (leftMul L a b) := by
-  have hgen : ∀ (x : Fin d) (c : PBWEnvAlg L),
-      (rhoGenLin L x).comp (leftMul L c) = leftMul L (rhoGen L x c) := by
-    intro x c
-    induction c using Quotient.inductionOn with
+    (leftMulLin L a).comp (leftMulLin L b) = leftMulLin L (leftMulLin L a b) := by
+  have hgen (x : Fin d) (c : PBWEnvAlg L) :
+      (rhoGenLin L x).comp (leftMulLin L c) = leftMulLin L (rhoGenLin L x c) := by
+    induction c using pbwEnvAlg_ind with
     | h r =>
-      have hc : (⟦r⟧ : PBWEnvAlg L) =
-          ∑ w : PBWMonomialLe d r.fst, r.snd w • pbwMonomialElem L w.val :=
-        pbwEnvAlg_eq_sum_monomial L r.fst r.snd
-      rw [hc]
+      rw [pbwEnvAlg_eq_sum_monomial L r.fst r.snd]
       exact rhoGen_comp_leftMul_sum L x r.snd fun w _ =>
         rhoGen_comp_rhoWord L w.val.val.length w.val le_rfl x
   have hword : ∀ (u : List (Fin d)) (c : PBWEnvAlg L),
-      (rhoWord L u).comp (leftMul L c) = leftMul L (rhoWord L u c) := by
-    intro u
+      (rhoWord L u).comp (leftMulLin L c) = leftMulLin L (rhoWord L u c) := fun u => by
     induction u with
     | nil =>
       intro _
       rfl
     | cons x tl ih =>
       intro c
-      change ((rhoGenLin L x).comp (rhoWord L tl)).comp (leftMul L c) =
-        leftMul L (rhoGen L x (rhoWord L tl c))
-      rw [LinearMap.comp_assoc, ih c, hgen]
-  -- Reduce to monomials `a = ∑ r_w • e_w` by linearity of `leftMul`.
-  induction a using Quotient.inductionOn with
-  | h r =>
-    have ha : (⟦r⟧ : PBWEnvAlg L) =
-        ∑ w : PBWMonomialLe d r.fst, r.snd w • pbwMonomialElem L w.val :=
-      pbwEnvAlg_eq_sum_monomial L r.fst r.snd
-    have hl : ∀ x : PBWEnvAlg L, leftMul L x = leftMulLin L x := fun _ => rfl
-    rw [ha, hl, hl, hl, map_sum]
-    have hsum_comp :
-        (∑ w : PBWMonomialLe d r.fst,
-            leftMulLin L (r.snd w • pbwMonomialElem L w.val)).comp (leftMulLin L b) =
-          ∑ w : PBWMonomialLe d r.fst,
-            (leftMulLin L (r.snd w • pbwMonomialElem L w.val)).comp (leftMulLin L b) := by
-      ext z
-      simp only [LinearMap.comp_apply, LinearMap.sum_apply]
-    rw [hsum_comp, LinearMap.sum_apply, map_sum]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    simp only [map_smul, LinearMap.smul_comp, LinearMap.smul_apply]
-    refine congrArg (r.snd w • ·) ?_
-    rw [← hl, ← hl, leftMul_monomialElem]
-    exact hword w.val.val b
+      rw [show rhoWord L (x :: tl) = (rhoGenLin L x).comp (rhoWord L tl) from rfl,
+        LinearMap.comp_assoc, ih c, hgen]
+      rfl
+  let lhs : PBWEnvAlg L →ₗ[R] (PBWEnvAlg L →ₗ[R] PBWEnvAlg L) :=
+    { toFun := fun x => (leftMulLin L x).comp (leftMulLin L b)
+      map_add' := fun x y => by
+        rw [map_add]
+        ext z
+        rfl
+      map_smul' := fun r x => by
+        rw [map_smul]
+        ext z
+        rfl }
+  let rhs : PBWEnvAlg L →ₗ[R] (PBWEnvAlg L →ₗ[R] PBWEnvAlg L) :=
+    { toFun := fun x => leftMulLin L (leftMulLin L x b)
+      map_add' := fun x y => by simp only [map_add, LinearMap.add_apply]
+      map_smul' := fun r x => by simp only [map_smul, LinearMap.smul_apply, RingHom.id_apply] }
+  exact pbwLinearMap_ext (f := lhs) (g := rhs) (fun w => by
+    dsimp only [lhs, rhs, LinearMap.coe_mk, AddHom.coe_mk]
+    rw [leftMul_monomialElem]
+    exact hword w.val b) a
 
 private def pbwMul (L : FreeLieStruct R d) (a b : PBWEnvAlg L) : PBWEnvAlg L :=
-  leftMul L a b
+  leftMulLin L a b
 
 private theorem pbwMul_one (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
     pbwMul L a (pbwOne L) = a := by
-  induction a using Quotient.inductionOn with
+  induction a using pbwEnvAlg_ind with
   | h r =>
-    change (∑ w : PBWMonomialLe d r.fst, r.snd w • rhoWord L w.val.val) (pbwOne L) = ⟦r⟧
-    rw [LinearMap.sum_apply]
+    rw [pbwMul, show leftMulLin L (pbwMk L r.fst r.snd) =
+        pbwLiftRaw L (fun w => rhoWord L w.val) (pbwMk L r.fst r.snd) from rfl,
+      pbwLiftRaw_mk, LinearMap.sum_apply]
     simp_rw [LinearMap.smul_apply, rhoWord_one]
     exact (pbwEnvAlg_eq_sum_monomial L r.fst r.snd).symm
 
@@ -1051,39 +774,32 @@ private theorem one_pbwMul (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
   rfl
 
 private theorem pbwMul_assoc (L : FreeLieStruct R d) (a b c : PBWEnvAlg L) :
-    pbwMul L (pbwMul L a b) c = pbwMul L a (pbwMul L b c) := by
-  change leftMul L (leftMul L a b) c = (leftMul L a).comp (leftMul L b) c
-  rw [leftMul_comp_leftMul]
+    pbwMul L (pbwMul L a b) c = pbwMul L a (pbwMul L b c) :=
+  (LinearMap.congr_fun (leftMul_comp_leftMul L a b) c).symm
 
 private theorem pbwMul_zero_left (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
-    pbwMul L (pbwZero L) a = pbwZero L := by
-  change leftMul L (pbwZero L) a = 0
-  rw [leftMul_zero]
-  rfl
+    pbwMul L (pbwZero L) a = pbwZero L :=
+  LinearMap.congr_fun (leftMulLin L).map_zero a
 
 private theorem pbwMul_zero_right (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
     pbwMul L a (pbwZero L) = pbwZero L :=
-  (leftMul L a).map_zero
+  (leftMulLin L a).map_zero
 
 private theorem pbwMul_add_right (L : FreeLieStruct R d) (a b c : PBWEnvAlg L) :
     pbwMul L a (pbwAdd L b c) = pbwAdd L (pbwMul L a b) (pbwMul L a c) :=
-  (leftMul L a).map_add b c
+  (leftMulLin L a).map_add b c
 
 private theorem pbwMul_add_left (L : FreeLieStruct R d) (a b c : PBWEnvAlg L) :
-    pbwMul L (pbwAdd L a b) c = pbwAdd L (pbwMul L a c) (pbwMul L b c) := by
-  change leftMul L (pbwAdd L a b) c = leftMul L a c + leftMul L b c
-  rw [leftMul_add]
-  rfl
+    pbwMul L (pbwAdd L a b) c = pbwAdd L (pbwMul L a c) (pbwMul L b c) :=
+  LinearMap.congr_fun ((leftMulLin L).map_add a b) c
 
 private theorem pbwMul_smul_left (L : FreeLieStruct R d) (r : R) (a b : PBWEnvAlg L) :
-    pbwMul L (pbwSMul L r a) b = pbwSMul L r (pbwMul L a b) := by
-  change leftMul L (pbwSMul L r a) b = r • leftMul L a b
-  rw [leftMul_smul]
-  rfl
+    pbwMul L (pbwSMul L r a) b = pbwSMul L r (pbwMul L a b) :=
+  LinearMap.congr_fun ((leftMulLin L).map_smul r a) b
 
 private theorem pbwMul_smul_right (L : FreeLieStruct R d) (r : R) (a b : PBWEnvAlg L) :
     pbwMul L a (pbwSMul L r b) = pbwSMul L r (pbwMul L a b) :=
-  (leftMul L a).map_smul r b
+  (leftMulLin L a).map_smul r b
 
 end PBWInternal
 
@@ -1162,28 +878,22 @@ theorem pbwGen_eq_monomialElem (L : FreeLieStruct R d) (i : Fin d) :
     simp [hj]
 
 private theorem pbwGen_mul_eq_rhoGen (L : FreeLieStruct R d) (i : Fin d) (a : PBWEnvAlg L) :
-    pbwGen L i * a = rhoGen L i a := by
-  have hmul (x y : PBWEnvAlg L) : x * y = leftMul L x y := rfl
-  rw [hmul, pbwGen_eq_monomialElem, leftMul_monomialElem]
+    pbwGen L i * a = rhoGenLin L i a := by
+  rw [show pbwGen L i * a = leftMulLin L (pbwGen L i) a from rfl, pbwGen_eq_monomialElem,
+    leftMul_monomialElem]
   rfl
 
 /-- Ordered-product representation `pbwMonomialElem L w = (w.val.map (pbwGen L)).prod`. -/
 theorem pbwMonomialElem_eq_list_prod (L : FreeLieStruct R d) (w : PBWMonomial d) :
     pbwMonomialElem L w = (w.val.map (pbwGen L)).prod := by
-  have haux : ∀ (wl : List (Fin d)) (hwl : wl.Pairwise (· ≤ ·)),
-      pbwMonomialElem L ⟨wl, hwl⟩ = (wl.map (pbwGen L)).prod := by
-    intro wl
-    induction wl with
-    | nil =>
-      intro _
-      exact (pbwOne_eq_monomialElem_nil L).symm
-    | cons x tl ih =>
-      intro hwl
-      rw [List.map_cons, List.prod_cons, ← ih (List.pairwise_cons.mp hwl).right,
-        pbwGen_mul_eq_rhoGen]
-      exact (rhoGen_monomialElem_of_le L x ⟨tl, (List.pairwise_cons.mp hwl).right⟩
-        (List.pairwise_cons.mp hwl).left).symm
-  exact haux w.val w.property
+  rcases w with ⟨wl, hwl⟩
+  induction wl with
+  | nil => exact (pbwOne_eq_monomialElem_nil L).symm
+  | cons x tl ih =>
+    rw [List.map_cons, List.prod_cons, ← ih (List.pairwise_cons.mp hwl).right,
+      pbwGen_mul_eq_rhoGen]
+    exact (rhoGen_monomialElem_of_le L x ⟨tl, (List.pairwise_cons.mp hwl).right⟩
+      (List.pairwise_cons.mp hwl).left).symm
 
 /-- Kronecker duality between `pbwCoeff` and `pbwMonomialElem`. -/
 @[simp] theorem pbwCoeff_pbwMonomialElem (L : FreeLieStruct R d) (w w' : PBWMonomial d) :
@@ -1208,16 +918,17 @@ theorem pbwCoeff_pbwEmbed (L : FreeLieStruct R d) (u : Fin d → R) (i : Fin d) 
       hj (List.cons.inj (congrArg Subtype.val h)).left
     simp [hne]
 
+private theorem pbwCoeff_eq_fun (L : FreeLieStruct R d) (w : PBWMonomial d) (a : PBWEnvAlg L) :
+    pbwCoeff L w a = pbwCoeffFun L w a :=
+  rfl
+
 /-- Degree bound and leading-term support for multiplying a PBW monomial on the left by a standard
 generator `pbwGen L x`. -/
 theorem pbwCoeff_pbwGen_mul_monomialElem_ne_zero (L : FreeLieStruct R d) (x : Fin d)
     (v z : PBWMonomial d) (hz : pbwCoeff L z (pbwGen L x * pbwMonomialElem L v) ≠ 0) :
     z.val.length ≤ v.val.length + 1 ∧
       (z.val.length = v.val.length + 1 → ∀ a ∈ z.val, a = x ∨ a ∈ v.val) := by
-  rw [pbwGen_mul_eq_rhoGen, rhoGen_monomialElem] at hz
-  change pbwCoeffFun L z (pbwMk L (v.val.length + 1) (rhoMon L v.val.length x ⟨v, le_rfl⟩)) ≠ 0
-    at hz
-  rw [pbwCoeffFun_mk] at hz
+  rw [pbwGen_mul_eq_rhoGen, rhoGen_monomialElem, pbwCoeff_eq_fun, pbwCoeffFun_mk] at hz
   split_ifs at hz with hlen
   · exact rhoMon_support L v.val.length x ⟨v, le_rfl⟩ ⟨z, hlen⟩ hz
   · exact absurd rfl hz
@@ -1226,32 +937,21 @@ theorem pbwCoeff_pbwGen_mul_monomialElem_ne_zero (L : FreeLieStruct R d) (x : Fi
 theorem pbwEmbed_lieBracketVec (L : FreeLieStruct R d) (u v : Fin d → R) :
     pbwEmbed L (lieBracketVec L u v) =
       pbwEmbed L u * pbwEmbed L v - pbwEmbed L v * pbwEmbed L u := by
-  -- First establish the commutator relation on standard generators `pbwGen L i`.
   have hgen_comm (i j : Fin d) :
       pbwGen L i * pbwGen L j - pbwGen L j * pbwGen L i =
         ∑ m : Fin d, L.structConst i j m • pbwGen L m := by
-    have h1 := rhoGen_comm L i j (1 : PBWEnvAlg L)
-    have h2 : ∀ k : Fin d, rhoGen L k (1 : PBWEnvAlg L) = pbwGen L k := fun k => by
-      rw [← pbwGen_mul_eq_rhoGen, mul_one]
-    have h3 : rhoGen L i (rhoGen L j (1 : PBWEnvAlg L)) = pbwGen L i * pbwGen L j := by
-      rw [h2 j, ← pbwGen_mul_eq_rhoGen]
-    have h4 : rhoGen L j (rhoGen L i (1 : PBWEnvAlg L)) = pbwGen L j * pbwGen L i := by
-      rw [h2 i, ← pbwGen_mul_eq_rhoGen]
-    rw [h3, h4] at h1
-    simpa only [h2] using h1
+    simpa only [← pbwGen_mul_eq_rhoGen, mul_one] using rhoGen_comm L i j (1 : PBWEnvAlg L)
   have hembed (x : Fin d → R) : pbwEmbed L x = ∑ i : Fin d, x i • pbwGen L i := by
-    rw [pbwEmbed_apply]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [pbwGen_eq_monomialElem]
-  -- Expand both products by bilinearity and pair `(i, j)` commutators.
-  rw [hembed (lieBracketVec L u v), hembed u, hembed v, Finset.sum_mul, Finset.sum_mul]
+    simp only [pbwEmbed_apply, pbwGen_eq_monomialElem]
   have hprod (a b : Fin d → R) :
-      (∑ i : Fin d, (a i • pbwGen L i) * ∑ j : Fin d, b j • pbwGen L j) =
-        ∑ i : Fin d, ∑ j : Fin d, (a i * b j) • (pbwGen L i * pbwGen L j) :=
-    Finset.sum_congr rfl fun i _ =>
-      (Finset.mul_sum ..).trans (Finset.sum_congr rfl fun j _ => by
-        rw [Algebra.smul_mul_assoc, Algebra.mul_smul_comm, smul_smul])
-  rw [hprod u v, hprod v u]
+      pbwEmbed L a * pbwEmbed L b =
+        ∑ i : Fin d, ∑ j : Fin d, (a i * b j) • (pbwGen L i * pbwGen L j) := by
+    rw [hembed a, hembed b, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun j _ => by
+      rw [Algebra.smul_mul_assoc, Algebra.mul_smul_comm, smul_smul]
+  rw [hembed (lieBracketVec L u v), hprod u v, hprod v u]
   conv_rhs =>
     arg 2
     rw [Finset.sum_comm]
@@ -1269,19 +969,15 @@ theorem pbwEmbed_lieBracketVec (L : FreeLieStruct R d) (u v : Fin d → R) :
   rw [hsub]
   trans (∑ m : Fin d, ∑ i : Fin d, ∑ j : Fin d, (u i * v j * L.structConst i j m) • pbwGen L m)
   · refine Finset.sum_congr rfl fun m _ => ?_
-    dsimp only [lieBracketVec]
-    rw [Finset.sum_smul]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_smul ..
+    simp_rw [lieBracketVec, Finset.sum_smul]
   · rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_comm
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
 
 /-- Unconditional all-`CommRing` PBW injectivity of `pbwEmbed L` (including `ZMod 1`, `ZMod 2`,
 and `ZMod 4`). -/
 theorem pbwEmbed_injective (L : FreeLieStruct R d) : Function.Injective (pbwEmbed L) :=
-  fun _ _ hxy => by
-    funext i
-    have hi := congrArg (pbwCoeff L (pbwSingleMon i)) hxy
-    simpa only [pbwCoeff_pbwEmbed] using hi
+  fun _ _ hxy => funext fun i => by
+    simpa only [pbwCoeff_pbwEmbed] using congrArg (pbwCoeff L (pbwSingleMon i)) hxy
 
 /-! ### 5. Computable PBW ordered-monomial `Module.Basis` -/
 
@@ -1297,75 +993,56 @@ private def pbwToFinsupp [DecidableEq R] (L : FreeLieStruct R d) (a : PBWEnvAlg 
           simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
           constructor
           · rintro ⟨u, hu, rfl⟩
-            change rawCoeff r u.val ≠ 0
-            dsimp only [rawCoeff, coeffOfLe]
-            simp only [u.property, ↓reduceDIte]
-            exact hu
+            have heq : rawCoeff r (emb u) = r.snd u :=
+              dite_eq_left_of_eq_true (eq_true u.property)
+            exact heq.symm ▸ hu
           · intro hw
             dsimp only [rawCoeff, coeffOfLe] at hw
-            by_cases hlen : w.val.length ≤ r.fst
-            · simp only [hlen, ↓reduceDIte] at hw
-              exact ⟨⟨w, hlen⟩, hw, rfl⟩
-            · simp only [hlen, ↓reduceDIte] at hw
-              exact absurd rfl hw })
+            split_ifs at hw with hlen
+            · exact ⟨⟨w, hlen⟩, hw, rfl⟩
+            · exact absurd rfl hw })
     (fun _ _ hr => Finsupp.ext fun w => congrFun hr w)
 
 private def pbwOfFinsupp (L : FreeLieStruct R d) (g : PBWMonomial d →₀ R) : PBWEnvAlg L :=
-  let N := g.support.sup fun w => w.val.length
-  pbwMk L N fun w => g.toFun w.val
+  pbwMk L (g.support.sup fun w => w.val.length) fun w => g.toFun w.val
 
 private theorem pbwToFinsupp_apply [DecidableEq R] (L : FreeLieStruct R d) (a : PBWEnvAlg L)
     (w : PBWMonomial d) :
-    pbwToFinsupp L a w = pbwCoeff L w a := by
-  induction a using Quotient.inductionOn with
-  | h r => rfl
+    pbwToFinsupp L a w = pbwCoeff L w a :=
+  Quotient.inductionOn a fun _ => rfl
 
 private theorem pbwToFinsupp_add [DecidableEq R] (L : FreeLieStruct R d) (a b : PBWEnvAlg L) :
-    pbwToFinsupp L (a + b) = pbwToFinsupp L a + pbwToFinsupp L b := by
-  ext w
-  rw [add_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_add]
+    pbwToFinsupp L (a + b) = pbwToFinsupp L a + pbwToFinsupp L b :=
+  Finsupp.ext fun w => by
+    rw [add_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_add]
 
 private theorem pbwToFinsupp_smul [DecidableEq R] (L : FreeLieStruct R d) (c : R)
     (a : PBWEnvAlg L) :
-    pbwToFinsupp L (c • a) = c • pbwToFinsupp L a := by
-  ext w
-  rw [smul_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_smul]
+    pbwToFinsupp L (c • a) = c • pbwToFinsupp L a :=
+  Finsupp.ext fun w => by
+    rw [smul_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_smul]
 
-private theorem pbwOfFinsupp_toFinsupp [DecidableEq R] (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
-    pbwOfFinsupp L (pbwToFinsupp L a) = a := by
-  refine PBWEnvAlg.ext fun w => ?_
-  change pbwCoeffFun L w (pbwOfFinsupp L (pbwToFinsupp L a)) = pbwCoeff L w a
-  dsimp only [pbwOfFinsupp]
-  rw [pbwCoeffFun_mk]
-  by_cases hw : pbwCoeff L w a = 0
-  · split_ifs
-    · change pbwToFinsupp L a w = pbwCoeff L w a
-      exact pbwToFinsupp_apply L a w
-    · exact hw.symm
-  · have hmem : w ∈ (pbwToFinsupp L a).support :=
-      Finsupp.mem_support_iff.mpr ((pbwToFinsupp_apply L a w).symm ▸ hw)
-    have hle : w.val.length ≤ (pbwToFinsupp L a).support.sup fun u => u.val.length :=
-      Finset.le_sup (f := fun u : PBWMonomial d => u.val.length) hmem
-    simp only [hle, ↓reduceDIte]
-    exact pbwToFinsupp_apply L a w
-
-private theorem pbwToFinsupp_ofFinsupp [DecidableEq R] (L : FreeLieStruct R d)
-    (g : PBWMonomial d →₀ R) :
-    pbwToFinsupp L (pbwOfFinsupp L g) = g := by
-  ext w
-  rw [pbwToFinsupp_apply]
-  change pbwCoeffFun L w (pbwOfFinsupp L g) = g w
-  dsimp only [pbwOfFinsupp]
-  rw [pbwCoeffFun_mk]
+private theorem pbwCoeff_pbwOfFinsupp (L : FreeLieStruct R d) (g : PBWMonomial d →₀ R)
+    (w : PBWMonomial d) :
+    pbwCoeff L w (pbwOfFinsupp L g) = g w := by
+  rw [pbwCoeff_eq_fun, pbwOfFinsupp, pbwCoeffFun_mk]
   by_cases hw : g w = 0
   · split_ifs
     · rfl
     · exact hw.symm
-  · have hmem : w ∈ g.support := Finsupp.mem_support_iff.mpr hw
-    have hle : w.val.length ≤ g.support.sup fun u => u.val.length :=
-      Finset.le_sup (f := fun u : PBWMonomial d => u.val.length) hmem
+  · have hle : w.val.length ≤ g.support.sup fun u => u.val.length :=
+      Finset.le_sup (f := fun u : PBWMonomial d => u.val.length) (Finsupp.mem_support_iff.mpr hw)
     simp only [hle, ↓reduceDIte]
     rfl
+
+private theorem pbwOfFinsupp_toFinsupp [DecidableEq R] (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
+    pbwOfFinsupp L (pbwToFinsupp L a) = a :=
+  PBWEnvAlg.ext fun w => (pbwCoeff_pbwOfFinsupp L _ w).trans (pbwToFinsupp_apply L a w)
+
+private theorem pbwToFinsupp_ofFinsupp [DecidableEq R] (L : FreeLieStruct R d)
+    (g : PBWMonomial d →₀ R) :
+    pbwToFinsupp L (pbwOfFinsupp L g) = g :=
+  Finsupp.ext fun w => (pbwToFinsupp_apply L _ w).trans (pbwCoeff_pbwOfFinsupp L g w)
 
 /-- Transfer the computable PBW ordered-monomial basis `pbwBasis L` across any `R`-algebra
 equivalence `eqv : A ≃ₐ[R] PBWEnvAlg L` while remaining strictly computable. -/

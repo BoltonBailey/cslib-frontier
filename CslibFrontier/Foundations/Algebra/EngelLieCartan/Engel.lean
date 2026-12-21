@@ -86,14 +86,11 @@ lemma matrix_mul_vanish_of_shift {A B : Matrix (Fin n) (Fin n) K} {a b : ℕ}
   smul_mem' _ _ hx i j hij := by simp only [Matrix.smul_apply, hx i j hij, smul_zero]
   lie_mem' {X Y} hX hY i j hij := by
     have hX' : ∀ r c : Fin n, c.val < r.val + 1 → X r c = 0 :=
-      fun r c hrc => hX r c (Fin.le_def.mpr (by omega))
+      fun r c hrc => hX r c (Nat.le_of_lt_succ hrc)
     have hY' : ∀ r c : Fin n, c.val < r.val + 1 → Y r c = 0 :=
-      fun r c hrc => hY r c (Fin.le_def.mpr (by omega))
-    have hij' : j.val < i.val + (1 + 1) := by
-      have := Fin.le_def.mp hij
-      omega
-    change (X * Y - Y * X) i j = 0
-    rw [Matrix.sub_apply, matrix_mul_vanish_of_shift hX' hY' hij',
+      fun r c hrc => hY r c (Nat.le_of_lt_succ hrc)
+    have hij' : j.val < i.val + (1 + 1) := Nat.lt_of_le_of_lt hij (by omega)
+    rw [Ring.lie_def, Matrix.sub_apply, matrix_mul_vanish_of_shift hX' hY' hij',
       matrix_mul_vanish_of_shift hY' hX' hij', sub_self]
 
 /-! ### Matrix conjugation, block-lifting, and support dimension helpers -/
@@ -108,25 +105,18 @@ lemma matPow_conj (P : Matrix.GeneralLinearGroup (Fin n) K)
   | zero => simp only [pow_zero, Matrix.mul_one, hPP']
   | succ k ih =>
     rw [pow_succ, ih, pow_succ]
-    calc (P⁻¹).val * X ^ k * P.val * ((P⁻¹).val * X * P.val)
-        = (P⁻¹).val * X ^ k * (P.val * (P⁻¹).val) * X * P.val := by
-          simp only [Matrix.mul_assoc]
-      _ = (P⁻¹).val * (X ^ k * X) * P.val := by
-          rw [hPP, Matrix.mul_one]
-          simp only [Matrix.mul_assoc]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc P.val (P⁻¹).val, hPP, Matrix.one_mul]
 
 private lemma isNilpotent_pow_card {X : Matrix (Fin n) (Fin n) K} (h : IsNilpotent X) :
     X ^ n = 0 := by
   let f : Module.End K (Fin n → K) := Matrix.toLinAlgEquiv' X
-  have hf : IsNilpotent f := h.map Matrix.toLinAlgEquiv'
   have hch : f.charpoly = Polynomial.X ^ n := by
     simpa only [Module.finrank_fintype_fun_eq_card, Fintype.card_fin] using
-      hf.charpoly_eq_X_pow_finrank
+      (h.map Matrix.toLinAlgEquiv').charpoly_eq_X_pow_finrank
   have hfn : f ^ n = 0 := by
     simpa only [hch, map_pow, Polynomial.aeval_X] using f.aeval_self_charpoly
-  refine (Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).injective ?_
-  rw [map_pow, map_zero]
-  exact hfn
+  exact (Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).injective (by rwa [map_pow, map_zero])
 
 /-- Extend a nonzero vector `v : Fin (n + 1) → K` to an invertible matrix `P` whose column `0` is
 `v`. -/
@@ -134,68 +124,35 @@ lemma exists_gl_col0_eq {v : Fin (n + 1) → K} (hv : v ≠ 0) :
     ∃ P : Matrix.GeneralLinearGroup (Fin (n + 1)) K,
       P.val.mulVec (Pi.single 0 1) = v := by
   classical
-  -- Choose a complement `W` to `K ∙ v` and combine `v` with a basis of `W`.
+  -- Choose a complement `W` to `K ∙ v` and build a linear automorphism sending `e₀ ↦ v`.
   obtain ⟨W, hW⟩ := Submodule.exists_isCompl (K ∙ v)
-  have hfin_v : Module.finrank K (K ∙ v) = 1 := finrank_span_singleton hv
   have hfin_W : Module.finrank K W = n := by
     have hadd := Submodule.finrank_add_eq_of_isCompl hW
-    rw [hfin_v, Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hadd
+    rw [finrank_span_singleton hv, Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hadd
     omega
-  let bW : Module.Basis (Fin n) K W :=
-    (Module.finBasis K W).reindex (finCongr hfin_W)
-  let cols : Fin (n + 1) → (Fin (n + 1) → K) := Fin.cons v (fun j => (bW j).val)
-  -- Verify linear independence of `cols` via the direct sum `K ∙ v ⊕ W`.
-  have hcols_indep : LinearIndependent K cols := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc
-    have hsum : c 0 • v + ∑ j : Fin n, c j.succ • (bW j).val = 0 := by
-      simpa only [Fin.sum_univ_succ, cols, Fin.cons_zero, Fin.cons_succ] using hc
-    have hv_mem : c 0 • v ∈ K ∙ v := Submodule.smul_mem _ _ (Submodule.subset_span rfl)
-    have hw_mem : ∑ j : Fin n, c j.succ • (bW j).val ∈ W :=
-      Submodule.sum_mem W fun j _ => W.smul_mem _ (bW j).property
-    have hneg : c 0 • v = -(∑ j : Fin n, c j.succ • (bW j).val) :=
-      eq_neg_of_add_eq_zero_left hsum
-    have hmem : c 0 • v ∈ (K ∙ v) ⊓ W := ⟨hv_mem, hneg ▸ W.neg_mem hw_mem⟩
-    rw [hW.disjoint.eq_bot, Submodule.mem_bot] at hmem
-    have hWsum : ∑ j : Fin n, c j.succ • (bW j).val = 0 := by
-      rwa [hmem, zero_add] at hsum
-    intro i
-    refine Fin.cases ?_ ?_ i
-    · exact (smul_eq_zero.mp hmem).resolve_right hv
-    · intro j
-      have hW0 : (∑ j : Fin n, c j.succ • bW j : W) = 0 := Subtype.ext (by
-        simpa only [Submodule.coe_sum, Submodule.coe_smul_of_tower, ZeroMemClass.coe_zero] using
-          hWsum)
-      exact (Fintype.linearIndependent_iff.mp bW.linearIndependent) (fun j => c j.succ) hW0 j
-  -- Build the change-of-basis matrix `Pmat` sending `e₀` to `v`.
-  let b : Module.Basis (Fin (n + 1)) K (Fin (n + 1) → K) :=
-    basisOfLinearIndependentOfCardEqFinrank hcols_indep (by
-      rw [Module.finrank_fintype_fun_eq_card])
+  let bW : Module.Basis (Fin n) K W := (Module.finBasis K W).reindex (finCongr hfin_W)
+  let eSplit : (Fin (n + 1) → K) ≃ₗ[K] K × (Fin n → K) :=
+    { toFun := fun f => (f 0, Fin.tail f)
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl
+      invFun := fun p => Fin.cons p.fst p.snd
+      left_inv := Fin.cons_self_tail
+      right_inv := fun ⟨_, _⟩ => by simp }
   let e : (Fin (n + 1) → K) ≃ₗ[K] (Fin (n + 1) → K) :=
-    (Pi.basisFun K (Fin (n + 1))).equiv b (Equiv.refl _)
-  let Pmat : Matrix (Fin (n + 1)) (Fin (n + 1)) K := LinearMap.toMatrix' e.toLinearMap
-  let Pinv : Matrix (Fin (n + 1)) (Fin (n + 1)) K := LinearMap.toMatrix' e.symm.toLinearMap
-  have hmul1 : Pmat * Pinv = 1 := by
-    rw [← LinearMap.toMatrix'_comp]
-    have hcomp : e.toLinearMap.comp e.symm.toLinearMap = LinearMap.id := by
-      ext x
-      simp
-    rw [hcomp, LinearMap.toMatrix'_id]
-  have hmul2 : Pinv * Pmat = 1 := by
-    rw [← LinearMap.toMatrix'_comp]
-    have hcomp : e.symm.toLinearMap.comp e.toLinearMap = LinearMap.id := by
-      ext x
-      simp
-    rw [hcomp, LinearMap.toMatrix'_id]
-  refine ⟨⟨Pmat, Pinv, hmul1, hmul2⟩, ?_⟩
-  change (LinearMap.toMatrix' e.toLinearMap).mulVecLin (Pi.single 0 1) = v
-  rw [LinearMap.mulVecLin_toMatrix']
-  have h0 : Pi.single (0 : Fin (n + 1)) (1 : K) = Pi.basisFun K (Fin (n + 1)) 0 := by
-    ext i
-    simp [Pi.basisFun_apply]
-  rw [h0, LinearEquiv.coe_toLinearMap, Module.Basis.equiv_apply, Equiv.refl_apply,
-    coe_basisOfLinearIndependentOfCardEqFinrank]
-  rfl
+    (eSplit.trans ((LinearEquiv.toSpanNonzeroSingleton K _ v hv).prodCongr bW.equivFun.symm)).trans
+      (Submodule.prodEquivOfIsCompl (K ∙ v) W hW)
+  let P : Matrix.GeneralLinearGroup (Fin (n + 1)) K :=
+    ⟨LinearMap.toMatrix' e.toLinearMap, LinearMap.toMatrix' e.symm.toLinearMap,
+      by rw [← LinearMap.toMatrix'_comp, e.comp_symm, LinearMap.toMatrix'_id],
+      by rw [← LinearMap.toMatrix'_comp, e.symm_comp, LinearMap.toMatrix'_id]⟩
+  refine ⟨P, ?_⟩
+  rw [← Matrix.mulVecLin_apply, show P.val = LinearMap.toMatrix' e.toLinearMap from rfl,
+    LinearMap.mulVecLin_toMatrix']
+  have heSplit : eSplit (Pi.single 0 1) = (1, 0) := by
+    refine Prod.ext ?_ (funext fun j => ?_)
+    · exact Pi.single_eq_same (M := fun _ => K) 0 1
+    · exact Pi.single_eq_of_ne (M := fun _ => K) (Fin.succ_ne_zero j) 1
+  simp [e, heSplit]
 
 /-- Block-embed `M : Matrix (Fin n) (Fin n) K` as `diag(1, M)`. -/
 private def blockLiftMat (M : Matrix (Fin n) (Fin n) K) :
@@ -207,26 +164,14 @@ private def blockLiftMat (M : Matrix (Fin n) (Fin n) K) :
 private lemma blockLiftMat_mul (A B : Matrix (Fin n) (Fin n) K) :
     blockLiftMat A * blockLiftMat B = blockLiftMat (A * B) := by
   ext i j
-  refine Fin.cases ?_ ?_ i <;> refine Fin.cases ?_ ?_ j
-  · simp [blockLiftMat, Matrix.mul_apply, Fin.sum_univ_succ]
-  · intro j'
-    simp [blockLiftMat, Matrix.mul_apply, Fin.sum_univ_succ]
-  · intro i'
-    simp [blockLiftMat, Matrix.mul_apply, Fin.sum_univ_succ]
-  · intro i' j'
+  cases i using Fin.cases <;> cases j using Fin.cases <;>
     simp [blockLiftMat, Matrix.mul_apply, Fin.sum_univ_succ]
 
 private lemma blockLiftMat_one :
     blockLiftMat (1 : Matrix (Fin n) (Fin n) K) = 1 := by
   ext i j
-  refine Fin.cases ?_ ?_ i <;> refine Fin.cases ?_ ?_ j
-  · simp [blockLiftMat]
-  · intro j'
-    simp [blockLiftMat, Matrix.one_apply, (Fin.succ_ne_zero j').symm]
-  · intro i'
-    simp [blockLiftMat, Matrix.one_apply, Fin.succ_ne_zero i']
-  · intro i' j'
-    simp [blockLiftMat, Matrix.one_apply, Fin.succ_inj]
+  cases i using Fin.cases <;> cases j using Fin.cases <;>
+    simp [blockLiftMat, Matrix.one_apply, Fin.succ_ne_zero, eq_comm]
 
 /-- Block-embed `Q : GL (Fin n) K` as `diag(1, Q) : GL (Fin (n + 1)) K`. -/
 def blockLiftGL (Q : Matrix.GeneralLinearGroup (Fin n) K) :
@@ -280,44 +225,37 @@ lemma strictUpperTri_pow_eq_zero {X : Matrix (Fin n) (Fin n) K}
     induction k with
     | zero =>
       intro i j hij
-      simp only [pow_zero, Matrix.one_apply]
-      refine ite_eq_right fun h => ?_
-      subst h
-      omega
+      rw [pow_zero, Matrix.one_apply]
+      exact ite_eq_right fun h => absurd (congrArg Fin.val h) (by omega)
     | succ k ih =>
       intro i j hij
       rw [pow_succ]
-      exact matrix_mul_vanish_of_shift ih
-        (fun m j hmj => hX m j (Fin.le_def.mpr (by omega))) hij
-  ext i j
-  exact hstep n i j (by omega)
+      exact matrix_mul_vanish_of_shift ih (fun m j hmj => hX m j (Nat.le_of_lt_succ hmj)) hij
+  exact Matrix.ext fun i j => hstep n i j (by omega)
 
 private lemma strictUpperTri_lowerCentral_vanish (k : ℕ) {X : strictUpperTri K n}
     (hX : X ∈ LieModule.lowerCentralSeries K (strictUpperTri K n) (strictUpperTri K n) k) :
     ∀ i j : Fin n, j.val < i.val + (k + 1) → X.val i j = 0 := by
   induction k generalizing X with
-  | zero =>
-    intro i j hij
-    exact X.property i j (Fin.le_def.mpr (by omega))
+  | zero => exact fun i j hij => X.property i j (Nat.le_of_lt_succ hij)
   | succ k ih =>
     rw [LieModule.lowerCentralSeries_succ, ← LieSubmodule.mem_toSubmodule,
       LieSubmodule.lieIdeal_oper_eq_linear_span] at hX
-    refine Submodule.span_induction ?_ ?_ ?_ ?_ hX
+    refine Submodule.span_induction ?_ (fun _ _ _ => rfl) ?_ ?_ hX
     · rintro _ ⟨A, B, rfl⟩ i j hij
       have hA : ∀ r c : Fin n, c.val < r.val + 1 → A.val.val r c = 0 :=
-        fun r c hrc => A.val.property r c (Fin.le_def.mpr (by omega))
-      change (A.val.val * B.val.val - B.val.val * A.val.val) i j = 0
-      rw [Matrix.sub_apply,
+        fun r c hrc => A.val.property r c (Nat.le_of_lt_succ hrc)
+      rw [LieSubalgebra.coe_bracket, Ring.lie_def, Matrix.sub_apply,
         matrix_mul_vanish_of_shift hA (ih B.property) (by omega),
         matrix_mul_vanish_of_shift (ih B.property) hA (by omega), sub_self]
-    · intro _ _ _
-      rfl
     · intro A B _ _ hA hB i j hij
-      change (A.val + B.val) i j = 0
-      simp only [Matrix.add_apply, hA i j hij, hB i j hij, add_zero]
+      have h : (A.val + B.val) i j = 0 := by
+        simp only [Matrix.add_apply, hA i j hij, hB i j hij, add_zero]
+      exact h
     · intro c A _ hA i j hij
-      change (c • A.val) i j = 0
-      simp only [Matrix.smul_apply, hA i j hij, smul_zero]
+      have h : (c • A.val) i j = 0 := by
+        simp only [Matrix.smul_apply, hA i j hij, smul_zero]
+      exact h
 
 /-- Dimension of a matrix coordinate subspace cut out by entry-vanishing outside a support
 predicate `P : Fin n → Fin n → Prop`. -/
@@ -328,91 +266,46 @@ lemma finrank_matrix_support (K : Type u) [Field K] {n : ℕ}
       (Finset.univ.filter fun p : Fin n × Fin n =>
         @decide (P p.fst p.snd) (Classical.propDecidable _)).card := by
   classical
-  -- Construct the standard elementary-matrix basis indexed by the support predicate `P`.
   let idx := {p : Fin n × Fin n // P p.fst p.snd}
-  let stdB : idx → S := fun p =>
-    ⟨Matrix.single p.val.fst p.val.snd 1, (hmem _).mpr fun i j hij => by
-      simp only [Matrix.single, Matrix.of_apply]
-      refine ite_eq_right fun h => ?_
-      rcases h with ⟨rfl, rfl⟩
-      exact hij p.property⟩
-  have hstdB : ∀ (p : idx) (i j : Fin n),
-      (stdB p).val i j = if p.val.fst = i ∧ p.val.snd = j then (1 : K) else 0 :=
-    fun _ _ _ => rfl
-  -- Linear independence of `stdB`.
-  have hli : LinearIndependent K stdB := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc p
-    have hval := congrFun (congrFun (congrArg Subtype.val hc) p.val.fst) p.val.snd
-    simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower, ZeroMemClass.coe_zero] at hval
-    simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.zero_apply, smul_eq_mul, hstdB] at hval
-    have hsum : ∑ q : idx, c q * (if q.val.fst = p.val.fst ∧ q.val.snd = p.val.snd then (1 : K)
-        else 0) = c p := by
-      rw [Finset.sum_eq_single p]
-      · simp
-      · intro q _ hqp
-        rw [ite_eq_right (fun h => hqp (Subtype.ext (Prod.ext h.left h.right))), mul_zero]
-      · intro hp
-        exact absurd (Finset.mem_univ p) hp
-    rwa [hsum] at hval
-  -- Spanning of `S` by `stdB`.
-  have hsp : ⊤ ≤ Submodule.span K (Set.range stdB) := by
-    intro X _
-    have hXeq : X = ∑ p : idx, X.val p.val.fst p.val.snd • stdB p := by
-      apply Subtype.ext
-      ext i j
-      simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower, Matrix.sum_apply,
-        Matrix.smul_apply, smul_eq_mul, hstdB]
-      by_cases hij : P i j
-      · let p0 : idx := ⟨(i, j), hij⟩
-        rw [Finset.sum_eq_single p0]
-        · simp [p0]
-        · intro q _ hqp
-          rw [ite_eq_right (fun h => hqp (Subtype.ext (Prod.ext h.left h.right))), mul_zero]
-        · intro hp
-          exact absurd (Finset.mem_univ p0) hp
-      · rw [((hmem X.val).mp X.property) i j hij]
-        symm
-        refine Finset.sum_eq_zero fun q _ => ?_
-        have hne : ¬ (q.val.fst = i ∧ q.val.snd = j) := by
-          rintro ⟨rfl, rfl⟩
-          exact hij q.property
-        simp [hne]
-    rw [hXeq]
-    exact Submodule.sum_mem _ fun p _ =>
-      Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_range_self p))
-  let b : Module.Basis idx K S := Module.Basis.mk hli hsp
-  rw [Module.finrank_eq_card_basis b, Fintype.card_subtype]
+  let e : S ≃ₗ[K] (idx → K) :=
+    { toFun := fun X p => X.val p.val.fst p.val.snd
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl
+      invFun := fun f => ⟨Matrix.of fun i j => if h : P i j then f ⟨(i, j), h⟩ else 0,
+        (hmem _).mpr fun i j hij => by
+          rw [Matrix.of_apply]
+          exact dite_eq_right hij⟩
+      left_inv := fun X => Subtype.ext (Matrix.ext fun i j => by
+        dsimp only
+        rw [Matrix.of_apply]
+        by_cases h : P i j
+        · exact dite_eq_left h
+        · rw [dite_eq_right h, ((hmem X.val).mp X.property) i j h])
+      right_inv := fun f => funext fun p => by
+        dsimp only
+        rw [Matrix.of_apply]
+        exact dite_eq_left p.property }
+  rw [e.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_subtype]
   congr 1
 
 private lemma finrank_strictUpperTri (K : Type u) [Field K] (n : ℕ) :
     Module.finrank K (strictUpperTri K n) = n * (n - 1) / 2 := by
-  change Module.finrank K (strictUpperTri K n).toSubmodule = n * (n - 1) / 2
-  rw [finrank_matrix_support K (strictUpperTri K n).toSubmodule (fun i j => i < j) (fun X => by
-    constructor
-    · intro h i j hij
-      exact h i j (not_lt.mp hij)
-    · intro h i j hij
-      exact h i j (not_lt.mpr hij))]
-  have hcard : (Finset.univ.filter fun p : Fin n × Fin n =>
-      @decide (p.fst < p.snd) (Classical.propDecidable _)).card =
-      ∑ j : Fin n, (Finset.Iio j).card := by
-    rw [Finset.card_filter, Fintype.sum_prod_type_right]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [decide_eq_true_eq, ← Finset.card_filter]
+  refine (finrank_matrix_support K (strictUpperTri K n).toSubmodule (fun i j => i < j)
+    fun _ => forall₂_congr fun _ _ => by simp only [not_lt]).trans ?_
+  rw [Finset.card_filter, Fintype.sum_prod_type_right]
+  have hsum : ∀ j : Fin n,
+      ∑ i : Fin n, (if @decide (i < j) (Classical.propDecidable _) = true then 1 else 0) =
+        j.val := fun j => by
+    simp only [decide_eq_true_eq, ← Finset.card_filter, ← Fin.card_Iio]
     congr 1
     ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio]
-  rw [hcard]
-  simp only [Fin.card_Iio, Fin.sum_univ_eq_sum_range (fun m => m) n, Finset.sum_range_id]
+    simp
+  simp only [hsum, Fin.sum_univ_eq_sum_range (fun m => m) n, Finset.sum_range_id]
 
 private lemma strictUpperTri_single_mem {a b : Fin n} (hab : a < b) :
-    Matrix.single a b (1 : K) ∈ strictUpperTri K n := by
-  intro i j hij
+    Matrix.single a b (1 : K) ∈ strictUpperTri K n := fun i j hij => by
   simp only [Matrix.single, Matrix.of_apply]
-  refine ite_eq_right fun h => ?_
-  rcases h with ⟨rfl, rfl⟩
-  exact absurd hij (not_le_of_gt hab)
+  exact ite_eq_right fun ⟨ha, hb⟩ => absurd (hb ▸ ha ▸ hij) (not_le_of_gt hab)
 
 private lemma strictUpperTri_single_mem_lowerCentralSeries (k : ℕ) (hk : k + 1 < n) :
     (⟨Matrix.single (⟨0, by omega⟩ : Fin n) ⟨k + 1, hk⟩ (1 : K),
@@ -423,7 +316,6 @@ private lemma strictUpperTri_single_mem_lowerCentralSeries (k : ℕ) (hk : k + 1
     rw [LieModule.lowerCentralSeries_zero]
     exact LieSubmodule.mem_top _
   | succ k ih =>
-    have hprev := ih (by omega)
     let step : strictUpperTri K n :=
       ⟨-Matrix.single (⟨k + 1, by omega⟩ : Fin n) ⟨k + 2, hk⟩ (1 : K),
         (strictUpperTri K n).neg_mem
@@ -436,16 +328,13 @@ private lemma strictUpperTri_single_mem_lowerCentralSeries (k : ℕ) (hk : k + 1
           strictUpperTri_single_mem (Fin.mk_lt_mk.mpr (Nat.succ_pos (k + 1)))⟩ :
             strictUpperTri K n) := by
       apply Subtype.ext
-      change -Matrix.single (⟨k + 1, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K) *
-          Matrix.single (⟨0, by omega⟩ : Fin n) (⟨k + 1, by omega⟩ : Fin n) (1 : K) -
-        Matrix.single (⟨0, by omega⟩ : Fin n) (⟨k + 1, by omega⟩ : Fin n) (1 : K) *
-          -Matrix.single (⟨k + 1, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K) =
-        Matrix.single (⟨0, by omega⟩ : Fin n) (⟨k + 2, hk⟩ : Fin n) (1 : K)
+      rw [LieSubalgebra.coe_bracket, Ring.lie_def]
+      dsimp only [step]
       rw [neg_mul, mul_neg, sub_neg_eq_add,
         Matrix.single_mul_single_of_ne (1 : K) _ _ _ (by simp [Fin.ext_iff]),
         Matrix.single_mul_single_same, neg_zero, zero_add, one_mul]
     rw [← hbr, LieModule.lowerCentralSeries_succ]
-    exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top step) hprev
+    exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top step) (ih (by omega))
 
 /-- Sharpness of Engel's theorem on `strictUpperTri K n`: membership, nilpotency, exact dimension
 `n(n - 1)/2`, and sharp lower central class `n - 1`. -/
@@ -502,27 +391,32 @@ lemma conj_col0_of_eigenvector {P : Matrix.GeneralLinearGroup (Fin (n + 1)) K}
 /-- Natural Lie module action of a matrix Lie subalgebra on `Fin n → K`. -/
 @[expose] def MatVec (K : Type u) (n : ℕ) : Type u := Fin n → K
 
+/-- Additive commutative group structure on `MatVec K n`, inherited from `Fin n → K`. -/
 instance instAddCommGroupMatVec (K : Type u) [Field K] (n : ℕ) :
     AddCommGroup (MatVec K n) :=
   inferInstanceAs (AddCommGroup (Fin n → K))
 
+/-- `K`-module structure on `MatVec K n`, inherited from `Fin n → K`. -/
 instance instModuleMatVec (K : Type u) [Field K] (n : ℕ) :
     Module K (MatVec K n) :=
   inferInstanceAs (Module K (Fin n → K))
 
+/-- Lie ring module action of a matrix Lie subalgebra `L` on `MatVec K n` by matrix-vector
+multiplication. -/
 instance instLieRingModuleMatSub (L : LieSubalgebra K (Matrix (Fin n) (Fin n) K)) :
     LieRingModule L (MatVec K n) where
   bracket x v := x.val.mulVec v
   add_lie x y v := Matrix.add_mulVec x.val y.val v
   lie_add x v w := Matrix.mulVec_add x.val v w
   leibniz_lie x y v := by
-    let x' : Matrix (Fin n) (Fin n) K := x.val
-    let y' : Matrix (Fin n) (Fin n) K := y.val
     let v' : Fin n → K := v
-    change x'.mulVec (y'.mulVec v') = (x' * y' - y' * x').mulVec v' + y'.mulVec (x'.mulVec v')
-    simp only [Matrix.sub_mulVec, Matrix.mulVec_mulVec]
-    abel
+    have h : x.val.mulVec (y.val.mulVec v') =
+        (x.val * y.val - y.val * x.val).mulVec v' + y.val.mulVec (x.val.mulVec v') := by
+      simp only [Matrix.sub_mulVec, Matrix.mulVec_mulVec]
+      abel
+    exact h
 
+/-- `K`-linear Lie module action of a matrix Lie subalgebra `L` on `MatVec K n`. -/
 instance instLieModuleMatSub (L : LieSubalgebra K (Matrix (Fin n) (Fin n) K)) :
     LieModule K L (MatVec K n) where
   smul_lie c x v := Matrix.smul_mulVec c x.val v
@@ -534,18 +428,16 @@ private lemma engel_common_zero_vec (hn : 1 ≤ n)
     ∃ v : Fin n → K, v ≠ 0 ∧ ∀ X ∈ L, X.mulVec v = 0 := by
   have hnilM : LieModule.IsNilpotent L (MatVec K n) := by
     rw [LieModule.isNilpotent_iff_forall (R := K)]
-    intro x
-    refine ⟨n, ?_⟩
-    change (Matrix.toLinAlgEquiv' x.val) ^ n = 0
-    rw [← map_pow, isNilpotent_pow_card (hnil x.val x.property), map_zero]
+    exact fun x => ⟨n, show (Matrix.toLinAlgEquiv' x.val) ^ n = 0 by
+      rw [← map_pow, isNilpotent_pow_card (hnil x.val x.property), map_zero]⟩
   have hntM : Nontrivial (MatVec K n) :=
     have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
     inferInstanceAs (Nontrivial (Fin n → K))
   have hnt : Nontrivial (LieModule.maxTrivSubmodule K L (MatVec K n)) :=
     LieModule.nontrivial_max_triv_of_isNilpotent K L (MatVec K n)
   obtain ⟨⟨v, hv⟩, hv0⟩ := exists_ne (0 : LieModule.maxTrivSubmodule K L (MatVec K n))
-  refine ⟨v, fun h => hv0 (Subtype.ext h), fun X hX => ?_⟩
-  exact (LieModule.mem_maxTrivSubmodule K L (MatVec K n) v).mp hv ⟨X, hX⟩
+  exact ⟨v, fun h => hv0 (Subtype.ext h), fun X hX =>
+    (LieModule.mem_maxTrivSubmodule K L (MatVec K n) v).mp hv ⟨X, hX⟩⟩
 
 private lemma conjMat_mul_blockLift
     (P₁ : Matrix.GeneralLinearGroup (Fin (n + 1)) K) (Q : Matrix.GeneralLinearGroup (Fin n) K)
@@ -555,9 +447,8 @@ private lemma conjMat_mul_blockLift
   have hinv : (P₁ * blockLiftGL Q)⁻¹.val = (blockLiftGL Q)⁻¹.val * (P₁⁻¹).val := by
     rw [mul_inv_rev]
     rfl
-  have hval : (P₁ * blockLiftGL Q).val = P₁.val * (blockLiftGL Q).val := rfl
-  rw [hinv, hval, conjLieEquiv_apply]
-  simp only [Matrix.mul_assoc]
+  rw [hinv, conjLieEquiv_apply]
+  simp only [Units.val_mul, Matrix.mul_assoc]
 
 /-- Projection to the trailing `n × n` block for a matrix Lie subalgebra whose first column vanishes
 below the diagonal. -/
@@ -569,12 +460,13 @@ below the diagonal. -/
   map_add' _ _ := rfl
   map_smul' _ _ := rfl
   map_lie' {A B} := by
-    change (A.val * B.val - B.val * A.val).submatrix Fin.succ Fin.succ =
-      A.val.submatrix Fin.succ Fin.succ * B.val.submatrix Fin.succ Fin.succ -
-        B.val.submatrix Fin.succ Fin.succ * A.val.submatrix Fin.succ Fin.succ
-    rw [← submatrix_succ_mul_of_col0_zero (hL₁ A.val A.property),
-      ← submatrix_succ_mul_of_col0_zero (hL₁ B.val B.property)]
-    rfl
+    have h : (A.val * B.val - B.val * A.val).submatrix Fin.succ Fin.succ =
+        A.val.submatrix Fin.succ Fin.succ * B.val.submatrix Fin.succ Fin.succ -
+          B.val.submatrix Fin.succ Fin.succ * A.val.submatrix Fin.succ Fin.succ := by
+      rw [← submatrix_succ_mul_of_col0_zero (hL₁ A.val A.property),
+        ← submatrix_succ_mul_of_col0_zero (hL₁ B.val B.property)]
+      rfl
+    exact h
 
 /-- Entrywise vanishing after composing an initial basis change `P₁` with a block-lifted basis
 change `blockLiftGL Q`. -/
@@ -610,16 +502,10 @@ lemma finrank_le_of_conjLieEquiv_mem
     (S : Submodule K (Matrix (Fin n) (Fin n) K))
     (hmem : ∀ X ∈ L, (P⁻¹).val * X * P.val ∈ S) :
     Module.finrank K L ≤ Module.finrank K S := by
-  have hle : L.toSubmodule.map (conjLieEquiv P).toLinearEquiv.toLinearMap ≤ S := by
-    rintro _ ⟨X, hX, rfl⟩
-    change conjLieEquiv P X ∈ S
-    rw [conjLieEquiv_apply]
-    exact hmem X hX
-  calc Module.finrank K L
-      = Module.finrank K L.toSubmodule := rfl
-    _ = Module.finrank K (L.toSubmodule.map (conjLieEquiv P).toLinearEquiv.toLinearMap) :=
-        (LinearEquiv.finrank_map_eq (conjLieEquiv P).toLinearEquiv L.toSubmodule).symm
-    _ ≤ Module.finrank K S := Submodule.finrank_mono hle
+  refine (LinearEquiv.finrank_map_eq (conjLieEquiv P).toLinearEquiv L.toSubmodule).symm.trans_le
+    (Submodule.finrank_mono ?_)
+  rintro _ ⟨X, hX, rfl⟩
+  exact (conjLieEquiv_apply P X).symm ▸ hmem X hX
 
 private lemma engel_exists_gl :
     ∀ {n : ℕ} (L : LieSubalgebra K (Matrix (Fin n) (Fin n) K)),
@@ -641,28 +527,24 @@ private lemma engel_exists_gl :
     let subHom := submatrixSuccLieHom L₁ (fun Y hY i => hL₁_col0 Y hY i.succ)
     let L' : LieSubalgebra K (Matrix (Fin n) (Fin n) K) := subHom.range
     have hL'_nil : ∀ Z ∈ L', IsNilpotent Z := by
-      rintro _ ⟨⟨_, ⟨X, hX, rfl⟩⟩, rfl⟩
+      rintro _ ⟨Y, rfl⟩
+      obtain ⟨X, hX, hY⟩ := Y.property
       refine ⟨n + 1, ?_⟩
-      have hXcol : ∀ i : Fin n, ((P₁⁻¹).val * X * P₁.val) i.succ 0 = 0 := fun i => by
-        rw [← conjLieEquiv_apply P₁ X]
-        exact hL₁_col0 (conjLieEquiv P₁ X) ⟨X, hX, rfl⟩ i.succ
-      change ((conjLieEquiv P₁ X).submatrix Fin.succ Fin.succ) ^ (n + 1) = 0
-      rw [conjLieEquiv_apply, ← submatrix_succ_pow_of_col0_zero hXcol, matPow_conj,
-        isNilpotent_pow_card (hnil X hX), Matrix.mul_zero, Matrix.zero_mul]
-      rfl
+      have hXcol : ∀ i : Fin n, ((P₁⁻¹).val * X * P₁.val) i.succ 0 = 0 := fun i =>
+        (conjLieEquiv_apply P₁ X) ▸ hL₁_col0 (conjLieEquiv P₁ X) ⟨X, hX, rfl⟩ i.succ
+      have hY' : Y.val = (P₁⁻¹).val * X * P₁.val := hY.symm.trans (conjLieEquiv_apply P₁ X)
+      have hpow : (Y.val.submatrix Fin.succ Fin.succ) ^ (n + 1) = 0 := by
+        rw [hY', ← submatrix_succ_pow_of_col0_zero hXcol, matPow_conj,
+          isNilpotent_pow_card (hnil X hX), Matrix.mul_zero, Matrix.zero_mul]
+        rfl
+      exact hpow
     obtain ⟨Q, hQ⟩ := engel_exists_gl L' hL'_nil
     refine ⟨P₁ * blockLiftGL Q, fun X hX i j hij => ?_⟩
     have hcol0 := hL₁_col0 (conjLieEquiv P₁ X) ⟨X, hX, rfl⟩
     exact conjMat_mul_blockLift_eq_zero P₁ Q X (fun k => hcol0 k.succ) (fun _ _ => hcol0 0)
-      (fun j' hi hj => by
-        subst hi
-        subst hj
-        exact absurd (Fin.le_def.mp hij) (by simp))
-      (fun i' j' hi hj => by
-        subst hi
-        subst hj
-        exact hQ ((conjLieEquiv P₁ X).submatrix Fin.succ Fin.succ)
-          ⟨⟨conjLieEquiv P₁ X, ⟨X, hX, rfl⟩⟩, rfl⟩ i' j' (Fin.succ_le_succ_iff.mp hij))
+      (fun j' hi hj => absurd (hj ▸ hi ▸ hij) (not_le_of_gt (Fin.succ_pos j')))
+      (fun i' j' hi hj => hQ ((conjLieEquiv P₁ X).submatrix Fin.succ Fin.succ)
+        ⟨⟨conjLieEquiv P₁ X, ⟨X, hX, rfl⟩⟩, rfl⟩ i' j' (Fin.succ_le_succ_iff.mp (hj ▸ hi ▸ hij)))
 
 /-- **Engel's theorem (1890), matrix triangularization form:** every matrix Lie subalgebra of
 nilpotent matrices over any field `K` admits a common zero vector (when `1 ≤ n`), simultaneous
@@ -681,22 +563,17 @@ theorem engel_matrix_triangularization
       (finrank_strictUpperTri K n), ?_⟩
   -- Pull back the lower central series vanishing from `strictUpperTri K n` along `conjLieEquiv P`.
   let φ : L →ₗ⁅K⁆ strictUpperTri K n :=
-    { toFun := fun X => ⟨conjLieEquiv P X.val, fun i j hij => by
-        rw [conjLieEquiv_apply]
-        exact hP X.val X.property i j hij⟩
+    { toFun := fun X => ⟨conjLieEquiv P X.val, fun i j hij =>
+        congrFun (congrFun (conjLieEquiv_apply P X.val) i) j ▸ hP X.val X.property i j hij⟩
       map_add' := fun X Y => Subtype.ext (map_add (conjLieEquiv P) X.val Y.val)
       map_smul' := fun c X => Subtype.ext (map_smul (conjLieEquiv P) c X.val)
       map_lie' := fun {X Y} => Subtype.ext ((conjLieEquiv P).map_lie X.val Y.val) }
-  rw [eq_bot_iff]
-  intro X hX
-  rw [LieSubmodule.mem_bot]
+  refine eq_bot_iff.mpr fun X hX => (LieSubmodule.mem_bot _).mpr ?_
   have hφX := LieIdeal.map_lowerCentralSeries_le (n - 1) (f := φ) (LieIdeal.mem_map hX)
-  have h0 : (φ X).val = 0 := by
-    ext i j
+  have h0 : (φ X).val = 0 := Matrix.ext fun i j => by
     cases n with
     | zero => exact i.elim0
-    | succ m =>
-      exact strictUpperTri_lowerCentral_vanish m hφX i j (by omega)
+    | succ m => exact strictUpperTri_lowerCentral_vanish m hφX i j (by omega)
   exact Subtype.ext ((conjLieEquiv P).injective (h0.trans (map_zero _).symm))
 
 end Cslib.Algebra.LieAndSl2

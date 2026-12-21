@@ -105,27 +105,21 @@ private theorem submodule_complement_of_sum_simple {A : Type v} {M : Type w}
   -- If `W ⊔ U ≠ ⊤`, adding a simple submodule `S ⊄ W ⊔ U` strictly enlarges `U` while staying
   -- disjoint from `W`.
   by_contra hne_top
-  obtain ⟨S, hSne, hSsimp, hSnot⟩ := hgen (W ⊔ U) hne_top
-  have hSdisj : (W ⊔ U) ⊓ S = ⊥ := by
-    rcases hSsimp ((W ⊔ U) ⊓ S) inf_le_right with hbot | heq
-    · exact hbot
-    · exfalso
-      exact hSnot (heq ▸ inf_le_left)
-  have hWU' : W ⊓ (U ⊔ S) = ⊥ := by
-    rw [eq_bot_iff]
-    intro x ⟨hxW, hxUS⟩
+  obtain ⟨S, _, hSsimp, hSnot⟩ := hgen (W ⊔ U) hne_top
+  have hSdisj : (W ⊔ U) ⊓ S = ⊥ :=
+    (hSsimp ((W ⊔ U) ⊓ S) inf_le_right).resolve_right fun heq => hSnot (heq ▸ inf_le_left)
+  have hWU' : W ⊓ (U ⊔ S) = ⊥ := eq_bot_iff.mpr fun x ⟨hxW, hxUS⟩ => by
     rcases Submodule.mem_sup.mp hxUS with ⟨u, hu, s, hs, rfl⟩
     have hsWU : s ∈ W ⊔ U := by
-      have hmem : u + s - u ∈ W ⊔ U :=
+      simpa only [add_sub_cancel_left] using
         Submodule.sub_mem _ (Submodule.mem_sup_left hxW) (Submodule.mem_sup_right hu)
-      simpa using hmem
     have hs0 : s = 0 := by
-      have hmem : s ∈ (W ⊔ U) ⊓ S := ⟨hsWU, hs⟩
-      rwa [hSdisj, Submodule.mem_bot] at hmem
+      have hmem : s ∈ (⊥ : Submodule A M) := hSdisj ▸ ⟨hsWU, hs⟩
+      rwa [Submodule.mem_bot] at hmem
     subst hs0
     rw [add_zero] at hxW ⊢
-    have hmem : u ∈ W ⊓ U := ⟨hxW, hu⟩
-    rwa [hWU, Submodule.mem_bot] at hmem
+    have hmem : u ∈ (⊥ : Submodule A M) := hWU ▸ ⟨hxW, hu⟩
+    exact hmem
   have hU_lt : U < U ⊔ S := lt_of_le_of_ne le_sup_left fun heq =>
     hSnot (le_trans (le_sup_right.trans heq.symm.le) le_sup_right)
   have hfin_lt : Module.finrank K (U.restrictScalars K) <
@@ -148,61 +142,52 @@ private theorem exists_simple_submodule_not_le {Δ : Type v} {N : Type w}
   let e_col (j : Fin r) : V →ₗ[R] R :=
     { toFun := fun v => Matrix.of fun a b => if b = j then v a else 0
       map_add' := fun v w => by
+        dsimp only [R, V]
         ext a b
-        change (if b = j then v a + w a else 0) =
-          (if b = j then v a else 0) + (if b = j then w a else 0)
+        simp only [Matrix.add_apply, Matrix.of_apply, Pi.add_apply]
         split_ifs <;> simp
       map_smul' := fun A v => by
+        dsimp only [R, V]
         ext a b
-        change (if b = j then ∑ k : Fin r, A a k * v k else 0) =
-          ∑ k : Fin r, A a k * (if b = j then v k else 0)
-        by_cases hbj : b = j
-        · simp only [hbj, ↓reduceIte]
-        · simp only [hbj, ↓reduceIte, mul_zero, Finset.sum_const_zero] }
-  have hex_not : ∃ x : N, x ∉ U := by
+        simp only [RingHom.id_apply, smul_eq_mul, Matrix.mul_apply, Matrix.of_apply,
+          Matrix.Module.smul_apply]
+        by_cases hbj : b = j <;> simp [hbj] }
+  obtain ⟨x, hxU⟩ : ∃ x : N, x ∉ U := by
     by_contra hall
     push Not at hall
     exact hU (Submodule.eq_top_iff'.mpr hall)
-  obtain ⟨x, hxU⟩ := hex_not
-  have hex_j : ∃ j : Fin r, ∃ v : V, (e_col j v) • x ∉ U := by
+  obtain ⟨j, v₀, hv₀⟩ : ∃ j : Fin r, ∃ v : V, (e_col j v) • x ∉ U := by
     by_contra hall
     push Not at hall
-    apply hxU
     have h1 : (1 : R) = ∑ j : Fin r, e_col j (Pi.single j 1) := by
       ext a b
       rw [Matrix.one_apply, Matrix.sum_apply]
       simp [e_col, Pi.single_apply, eq_comm]
-    have hx1 : x = (1 : R) • x := (one_smul R x).symm
-    rw [hx1, h1, Finset.sum_smul]
-    exact U.sum_mem fun j _ => hall j (Pi.single j 1)
-  obtain ⟨j, v₀, hv₀⟩ := hex_j
+    exact hxU (by
+      rw [← one_smul R x, h1, Finset.sum_smul]
+      exact U.sum_mem fun j _ => hall j (Pi.single j 1))
   let φ : V →ₗ[R] N :=
     { toFun := fun v => (e_col j v) • x
       map_add' := fun v w => by rw [map_add, add_smul]
       map_smul' := fun A v => by
-        change (e_col j (A • v)) • x = A • ((e_col j v) • x)
-        rw [map_smul, smul_eq_mul, mul_smul] }
+        simp only [RingHom.id_apply, map_smul, smul_eq_mul, mul_smul] }
   let S : Submodule R N := LinearMap.range φ
   have hSne : S ≠ ⊥ := fun hbot => by
-    have hmem : φ v₀ ∈ S := ⟨v₀, rfl⟩
-    rw [hbot, Submodule.mem_bot] at hmem
-    change (e_col j v₀) • x = 0 at hmem
+    have hmem : (e_col j v₀) • x = 0 := by
+      have h : φ v₀ ∈ (⊥ : Submodule R N) := hbot ▸ LinearMap.mem_range_self φ v₀
+      rwa [Submodule.mem_bot] at h
     exact hv₀ (hmem.symm ▸ U.zero_mem)
-  have hSsimp : ∀ L : Submodule R N, L ≤ S → L = ⊥ ∨ L = S := by
-    intro L hLS
-    rcases BrauerAndCentralSimple.matrixCol_isSimple (L.comap φ) with hbot | htop
-    · left
-      ext y
-      simp only [Submodule.mem_bot]
-      refine ⟨fun hy => ?_, fun h => h ▸ L.zero_mem⟩
-      obtain ⟨v, rfl⟩ := hLS hy
-      have hv : v ∈ L.comap φ := hy
-      rw [hbot, Submodule.mem_bot] at hv
-      simp [hv]
-    · right
-      apply le_antisymm hLS
-      rintro _ ⟨v, rfl⟩
-      exact (htop ▸ Submodule.mem_top : v ∈ L.comap φ)
+  have hSsimp (L : Submodule R N) (hLS : L ≤ S) : L = ⊥ ∨ L = S :=
+    (BrauerAndCentralSimple.matrixCol_isSimple (L.comap φ)).imp
+      (fun hbot => eq_bot_iff.mpr fun y hy => by
+        obtain ⟨v, rfl⟩ := hLS hy
+        have hv : v ∈ (⊥ : Submodule R V) := hbot ▸ (hy : v ∈ L.comap φ)
+        rw [Submodule.mem_bot] at hv
+        rw [hv, map_zero]
+        exact Submodule.zero_mem _)
+      (fun htop => le_antisymm hLS <| by
+        rintro _ ⟨v, rfl⟩
+        exact (htop ▸ Submodule.mem_top : v ∈ L.comap φ))
   exact ⟨S, hSne, hSsimp, fun hSU => hv₀ (hSU ⟨v₀, rfl⟩)⟩
 
 section PiSimple
@@ -233,65 +218,51 @@ private theorem finDim_module_equiv_pi_simple {Δ : Type v} {M : Type w}
       have : Subsingleton N := by
         by_contra hns
         rw [not_subsingleton_iff_nontrivial] at hns
-        have hpos := Module.finrank_pos (R := K) (M := N)
-        omega
+        exact (Module.finrank_pos (R := K) (M := N)).ne' hfin
       exact ⟨0, ⟨{ toFun := fun _ => Fin.elim0
                    invFun := fun _ => 0
                    left_inv := fun _ => Subsingleton.elim _ _
-                   right_inv := fun f => funext fun i => i.elim0
+                   right_inv := fun _ => funext fun i => i.elim0
                    map_add' := fun _ _ => funext fun i => i.elim0
                    map_smul' := fun _ _ => funext fun i => i.elim0 }⟩⟩
     · -- Peel off one simple submodule `S ≃ V` and its complement `W`, then recurse on `W`.
-      have htop_ne : (⊥ : Submodule R N) ≠ ⊤ := fun hbot => by
-        have h0 : Module.finrank K N = 0 := by
-          have htop : (⊤ : Submodule R N).restrictScalars K = (⊤ : Submodule K N) := rfl
-          have hbotK : (⊥ : Submodule R N).restrictScalars K = (⊥ : Submodule K N) := rfl
-          rw [← finrank_top (R := K) (M := N), ← htop, ← hbot, hbotK, finrank_bot]
-        omega
+      have htop_ne : (⊥ : Submodule R N) ≠ ⊤ := fun hbot => hN0 <| by
+        have htop : (⊤ : Submodule R N).restrictScalars K = (⊤ : Submodule K N) := rfl
+        rw [← hfin, ← finrank_top (R := K) (M := N), ← htop, ← hbot,
+          Submodule.restrictScalars_bot, finrank_bot]
       obtain ⟨S, hSne, hSsimp, _⟩ := exists_simple_submodule_not_le (Δ := Δ) (N := N) ⊥ htop_ne
       obtain ⟨W, hSW, hSsup⟩ := submodule_complement_of_sum_simple (K := K) (A := R)
         (fun U hU => exists_simple_submodule_not_le (Δ := Δ) U hU) S
       have hSnt : Nontrivial S := by
-        by_contra hsub
-        rw [not_nontrivial_iff_subsingleton] at hsub
-        apply hSne
-        ext x
-        exact ⟨fun hx => congrArg Subtype.val (@Subsingleton.elim S hsub ⟨x, hx⟩ 0),
-          fun h => h ▸ S.zero_mem⟩
-      have hS_sub_simp : ∀ L : Submodule R S, L = ⊥ ∨ L = ⊤ := fun L => by
-        rcases hSsimp (L.map S.subtype) (fun _ ⟨x, _, hx⟩ => hx ▸ x.property) with hbot | htop
-        · left
-          ext x
-          refine ⟨fun hx => Subtype.ext ?_, fun h => h ▸ L.zero_mem⟩
-          have hmem : (x : N) ∈ L.map S.subtype := ⟨x, hx, rfl⟩
-          rwa [hbot, Submodule.mem_bot] at hmem
-        · right
-          ext x
-          refine ⟨fun _ => Submodule.mem_top, fun _ => ?_⟩
-          have hx : (x : N) ∈ L.map S.subtype := by
-            rw [htop]
-            exact x.property
-          rcases hx with ⟨y, hy, hyx⟩
-          exact Subtype.ext hyx ▸ hy
+        obtain ⟨x, hx, hx0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hSne
+        exact ⟨⟨⟨x, hx⟩, 0, fun h => hx0 (congrArg Subtype.val h)⟩⟩
+      have hS_sub_simp (L : Submodule R S) : L = ⊥ ∨ L = ⊤ :=
+        (hSsimp (L.map S.subtype) (Submodule.map_subtype_le S L)).imp
+          (fun hbot => eq_bot_iff.mpr fun x hx => by
+            have hmem : (x : N) ∈ (⊥ : Submodule R N) := hbot ▸ Submodule.mem_map_of_mem hx
+            rw [Submodule.mem_bot] at hmem
+            rw [Submodule.mem_bot]
+            exact Subtype.ext hmem)
+          (fun htop => eq_top_iff.mpr fun x _ => by
+            have hx : (x : N) ∈ L.map S.subtype := htop.symm ▸ x.property
+            obtain ⟨y, hy, hyx⟩ := hx
+            exact Subtype.ext hyx ▸ hy)
       obtain ⟨eS⟩ := BrauerAndCentralSimple.matrixCol_linearEquiv_of_simple hSnt hS_sub_simp
       have hSW_equiv : N ≃ₗ[R] (S × W) :=
         (Submodule.prodEquivOfIsCompl S W ⟨disjoint_iff.mpr hSW, codisjoint_iff.mpr hSsup⟩).symm
-      have hSntK : Nontrivial (S.restrictScalars K) := hSnt
+      have : Nontrivial (S.restrictScalars K) := hSnt
       have hSpos : 1 ≤ Module.finrank K (S.restrictScalars K) :=
         Module.finrank_pos (R := K) (M := S.restrictScalars K)
       have hfin_add : Module.finrank K (S.restrictScalars K) +
           Module.finrank K (W.restrictScalars K) = d := by
         have h1 := Submodule.finrank_sup_add_finrank_inf_eq
           (S.restrictScalars K) (W.restrictScalars K)
-        have hsupK : S.restrictScalars K ⊔ W.restrictScalars K = ⊤ := by
-          rw [← Submodule.restrictScalars_sup, hSsup, Submodule.restrictScalars_top]
-        have hinfK : S.restrictScalars K ⊓ W.restrictScalars K = ⊥ := by
-          rw [← Submodule.restrictScalars_inf, hSW, Submodule.restrictScalars_bot]
-        rw [hsupK, hinfK, finrank_top, finrank_bot, add_zero, hfin] at h1
+        rw [← Submodule.restrictScalars_sup, hSsup, Submodule.restrictScalars_top,
+          ← Submodule.restrictScalars_inf, hSW, Submodule.restrictScalars_bot,
+          finrank_top, finrank_bot, add_zero, hfin] at h1
         exact h1.symm
       let instWK : Module K W := (W.restrictScalars K).module
-      have : IsScalarTower K R W :=
-        { smul_assoc := fun c r x => Subtype.ext (smul_assoc c r x.val) }
+      have : IsScalarTower K R W := ⟨fun c r x => Subtype.ext (smul_assoc c r x.val)⟩
       have hWfd : @FiniteDimensional K W _ _ instWK :=
         FiniteDimensional.finiteDimensional_submodule (W.restrictScalars K)
       obtain ⟨s, ⟨eW⟩⟩ := @ih (Module.finrank K (W.restrictScalars K)) (by omega) W _ _ instWK
@@ -300,11 +271,17 @@ private theorem finDim_module_equiv_pi_simple {Δ : Type v} {M : Type w}
       let eCons : (V × (Fin s → V)) ≃ₗ[R] (Fin (s + 1) → V) :=
         { toFun := fun p => Fin.cons p.fst p.snd
           invFun := fun f => (f 0, fun i => f i.succ)
-          left_inv := fun ⟨_, _⟩ => by ext <;> simp
-          right_inv := fun f => funext fun i => Fin.cases (by simp) (fun _ => by simp) i
-          map_add' := fun _ _ => funext fun i => Fin.cases (by simp) (fun _ => by simp) i
-          map_smul' := fun _ _ => funext fun i => Fin.cases (by simp) (fun _ => by simp) i }
-      refine ⟨s + 1, ⟨(hSW_equiv.trans (eS.symm.prodCongr eW)).trans eCons⟩⟩
+          left_inv := fun ⟨_, _⟩ => Prod.ext (by simp) (funext fun _ => by simp)
+          right_inv := fun _ => funext fun i =>
+            Fin.cases (by simp) (fun _ => by simp) i
+          map_add' := fun _ _ => funext fun i =>
+            Fin.cases (by simp only [Pi.add_apply, Prod.fst_add, Fin.cons_zero])
+              (fun _ => by simp only [Pi.add_apply, Prod.snd_add, Fin.cons_succ]) i
+          map_smul' := fun _ _ => funext fun i =>
+            Fin.cases (by simp only [RingHom.id_apply, Pi.smul_apply, Prod.smul_fst, Fin.cons_zero])
+              (fun _ => by
+                simp only [RingHom.id_apply, Pi.smul_apply, Prod.smul_snd, Fin.cons_succ]) i }
+      exact ⟨s + 1, ⟨(hSW_equiv.trans (eS.symm.prodCongr eW)).trans eCons⟩⟩
 
 end PiSimple
 
@@ -339,23 +316,20 @@ private theorem isScalarTower_compHom_algHom {R S : Type*} {A : Type v}
     letI : Module S A := Module.compHom A f.toRingHom
     IsScalarTower K S A := by
   let : Module S A := Module.compHom A f.toRingHom
-  exact ⟨fun c s x => by
-    change (f (c • s)) • x = c • (f s • x)
-    rw [map_smul, smul_assoc]⟩
+  exact ⟨fun c s x => (congrArg (· • x) (map_smul f c s)).trans (smul_assoc c (f s) x)⟩
 
 /-- Enveloping identification of the centralizer: under the action `(b ⊗ₜ op a) • x = b * x * a` of
 `R = B ⊗_K Aᵐᵒᵖ` on `A`, left multiplication gives a `K`-algebra isomorphism
 `C_A(B) ≃ₐ[K] Module.End R A`. -/
 private theorem centralizer_algEquiv_end_tensor_mop {A : Type v} [Ring A] [Algebra K A]
-    (B : Subalgebra K A) :
-    letI : Module (TensorProduct K B Aᵐᵒᵖ) A := Module.compHom A (envelopingActHom B).toRingHom
-    haveI : IsScalarTower K (TensorProduct K B Aᵐᵒᵖ) A :=
-      isScalarTower_compHom_end (envelopingActHom B)
+    (B : Subalgebra K A)
+    [Module (TensorProduct K B Aᵐᵒᵖ) A] [IsScalarTower K (TensorProduct K B Aᵐᵒᵖ) A]
+    [SMulCommClass (TensorProduct K B Aᵐᵒᵖ) K A]
+    (hact : ∀ (b : B) (a' : Aᵐᵒᵖ) (y : A),
+      (b ⊗ₜ[K] a') • y = b.val * y * MulOpposite.unop a') :
     Nonempty (Subalgebra.centralizer K (B : Set A) ≃ₐ[K]
       Module.End (TensorProduct K B Aᵐᵒᵖ) A) := by
   let R := TensorProduct K B Aᵐᵒᵖ
-  let : Module R A := Module.compHom A (envelopingActHom B).toRingHom
-  have : IsScalarTower K R A := isScalarTower_compHom_end (envelopingActHom B)
   let C := Subalgebra.centralizer K (B : Set A)
   let toEnd : C →ₐ[K] Module.End R A :=
     { toFun := fun c =>
@@ -365,14 +339,8 @@ private theorem centralizer_algEquiv_end_tensor_mop {A : Type v} [Ring A] [Algeb
             simp only [RingHom.id_apply]
             induction r using TensorProduct.inductionOn with
             | tmul b a' =>
-              change c.val * (envelopingActHom B (b ⊗ₜ[K] a') x) =
-                envelopingActHom B (b ⊗ₜ[K] a') (c.val * x)
-              have hact : ∀ y : A,
-                  envelopingActHom B (b ⊗ₜ[K] a') y = b.val * y * MulOpposite.unop a' :=
-                fun y => AlgHom.mulLeftRight_apply K A b.val a' y
               rw [hact, hact, ← mul_assoc, ← mul_assoc, ← mul_assoc, c.property b.val b.property]
             | add r₁ r₂ h₁ h₂ =>
-              change c.val * ((r₁ + r₂) • x) = (r₁ + r₂) • (c.val * x)
               rw [add_smul, add_smul, mul_add, h₁, h₂] }
       map_one' := LinearMap.ext fun x => one_mul x
       map_mul' := fun c₁ c₂ => LinearMap.ext fun x => mul_assoc c₁.val c₂.val x
@@ -380,24 +348,17 @@ private theorem centralizer_algEquiv_end_tensor_mop {A : Type v} [Ring A] [Algeb
       map_add' := fun c₁ c₂ => LinearMap.ext fun x => add_mul c₁.val c₂.val x
       commutes' := fun k => LinearMap.ext fun x => (Algebra.smul_def k x).symm }
   have hbij : Function.Bijective toEnd := by
-    constructor
-    · intro c₁ c₂ h
-      exact Subtype.ext (by simpa [toEnd] using congrArg (fun f : Module.End R A => f 1) h)
-    · intro f
-      have hright : ∀ a : A, f a = f 1 * a := fun a => by
-        have h1 := map_smul f ((1 : B) ⊗ₜ[K] MulOpposite.op a) (1 : A)
-        have hact : ∀ y : A, ((1 : B) ⊗ₜ[K] MulOpposite.op a) • y = y * a := fun y => by
-          change AlgHom.mulLeftRight K A ((1 : A) ⊗ₜ[K] MulOpposite.op a) y = y * a
-          rw [AlgHom.mulLeftRight_apply, MulOpposite.unop_op, one_mul]
-        simpa only [hact, one_mul] using h1
+    refine ⟨fun c₁ c₂ h => Subtype.ext ?_, fun f => ?_⟩
+    · simpa only [toEnd, AlgHom.coe_mk, RingHom.coe_mk, MonoidHom.coe_mk, OneHom.coe_mk,
+        LinearMap.coe_mk, AddHom.coe_mk, mul_one] using congrArg (fun f : Module.End R A => f 1) h
+    · have hright (a : A) : f a = f 1 * a := by
+        simpa only [hact, MulOpposite.unop_op, Subalgebra.coe_one, one_mul] using
+          map_smul f ((1 : B) ⊗ₜ[K] MulOpposite.op a) (1 : A)
       have hf1_mem : f 1 ∈ C := by
         rw [Subalgebra.mem_centralizer_iff]
         intro b hb
         have h1 := map_smul f ((⟨b, hb⟩ : B) ⊗ₜ[K] (1 : Aᵐᵒᵖ)) (1 : A)
-        have hact : ∀ y : A, ((⟨b, hb⟩ : B) ⊗ₜ[K] (1 : Aᵐᵒᵖ)) • y = b * y := fun y => by
-          change AlgHom.mulLeftRight K A (b ⊗ₜ[K] (1 : Aᵐᵒᵖ)) y = b * y
-          rw [AlgHom.mulLeftRight_apply, MulOpposite.unop_one, mul_one]
-        rw [hact, hact, mul_one, hright b] at h1
+        simp only [hact, MulOpposite.unop_one, mul_one, hright b] at h1
         exact h1.symm
       exact ⟨⟨f 1, hf1_mem⟩, LinearMap.ext fun a => (hright a).symm⟩
   exact ⟨AlgEquiv.ofBijective toEnd hbij⟩
@@ -406,7 +367,8 @@ private theorem centralizer_algEquiv_end_tensor_mop {A : Type v} [Ring A] [Algeb
 `M_r(Δ)` into `s` copies of the simple column module `V = Fin r → Δ`, then
 `Module.End R A ≃ₐ[K] M_s(Δᵐᵒᵖ)`. -/
 private theorem end_pi_simple_algEquiv_matrix {R : Type*} {A : Type v} {Δ : Type u}
-    [Ring R] [Algebra K R] [AddCommGroup A] [Module K A] [Module R A] [IsScalarTower K R A]
+    [Ring R] [Algebra K R] [AddCommGroup A] [Module K A] [Module R A]
+    [SMulCommClass R K A]
     [DivisionRing Δ] [Algebra K Δ] {r s : ℕ}
     [Module (Matrix (Fin r) (Fin r) Δ) A] [IsScalarTower K (Matrix (Fin r) (Fin r) Δ) A]
     (eR : R ≃ₐ[K] Matrix (Fin r) (Fin r) Δ)
@@ -418,25 +380,25 @@ private theorem end_pi_simple_algEquiv_matrix {R : Type*} {A : Type v} {Δ : Typ
     Nonempty (Module.End R A ≃ₐ[K] Matrix (Fin s) (Fin s) Δᵐᵒᵖ) := fun eEndV => by
   let : Algebra K (Module.End (Matrix (Fin r) (Fin r) Δ) (Fin r → Δ)) :=
     BrauerAndCentralSimple.matrixColEndAlgebra K Δ r
-  have hsmul_symm : ∀ (M : Matrix (Fin r) (Fin r) Δ) (x : A), M • x = eR.symm M • x := fun M x => by
+  have hsmul_symm (M : Matrix (Fin r) (Fin r) Δ) (x : A) : M • x = eR.symm M • x := by
     simpa only [AlgEquiv.apply_symm_apply] using hsmul (eR.symm M) x
-  have hdecomp : ∀ x : A,
-      x = ∑ j : Fin s, eA.symm (Pi.single j (eA x j) : Fin s → (Fin r → Δ)) := fun x => by
-    apply eA.injective
-    rw [map_sum]
-    simpa only [LinearEquiv.apply_symm_apply] using (Finset.univ_sum_single (eA x)).symm
+  have hdecomp (x : A) :
+      x = ∑ j : Fin s, eA.symm (Pi.single j (eA x j) : Fin s → (Fin r → Δ)) :=
+    eA.injective <| by
+      rw [map_sum]
+      simpa only [LinearEquiv.apply_symm_apply] using (Finset.univ_sum_single (eA x)).symm
+  let entry (f : Module.End R A) (i j : Fin s) :
+      Module.End (Matrix (Fin r) (Fin r) Δ) (Fin r → Δ) :=
+    { toFun := fun v => eA (f (eA.symm (Pi.single j v))) i
+      map_add' := fun v w => by simp only [Pi.single_add, map_add, Pi.add_apply]
+      map_smul' := fun M v => by
+        simp only [RingHom.id_apply, Pi.single_smul, map_smul, hsmul_symm M]
+        rw [← hsmul_symm M]
+        exact congrFun (map_smul eA M (f (eA.symm (Pi.single j v)))) i }
   refine ⟨
-    { toFun := fun f => Matrix.of fun i j =>
-        eEndV
-          { toFun := fun v => eA (f (eA.symm (Pi.single j v))) i
-            map_add' := fun v w => by simp [Pi.single_add]
-            map_smul' := fun M v => by
-              simp only [RingHom.id_apply]
-              rw [Pi.single_smul, map_smul, hsmul_symm M, map_smul, ← hsmul_symm M]
-              exact congrFun (map_smul eA M (f (eA.symm (Pi.single j v)))) i }
+    { toFun := fun f => Matrix.of fun i j => eEndV (entry f i j)
       invFun := fun N =>
-        { toFun := fun x => eA.symm fun i =>
-            ∑ j : Fin s, (eEndV.symm (N i j)) (eA x j)
+        { toFun := fun x => eA.symm fun i => ∑ j : Fin s, (eEndV.symm (N i j)) (eA x j)
           map_add' := fun x y => by
             rw [← map_add]
             congr 1
@@ -451,43 +413,33 @@ private theorem end_pi_simple_algEquiv_matrix {R : Type*} {A : Type v} {Δ : Typ
               ext i
               simp only [Pi.smul_apply, map_smul, Finset.smul_sum]
             rw [hsum, map_smul, hsmul r₀] }
-      left_inv := fun f => by
-        ext x
-        apply eA.injective
-        ext i
+      left_inv := fun f => LinearMap.ext fun x => eA.injective <| funext fun i => by
         conv_rhs => rw [hdecomp x, map_sum, map_sum]
-        simp [Finset.sum_apply]
-      right_inv := fun N => by
-        ext i j
-        apply eEndV.symm.injective
+        simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.apply_symm_apply, Matrix.of_apply,
+          AlgEquiv.symm_apply_apply, entry, Finset.sum_apply]
+      right_inv := fun N => Matrix.ext fun i j => eEndV.symm.injective <| by
         simp only [Matrix.of_apply, AlgEquiv.symm_apply_apply]
         refine LinearMap.ext fun v => ?_
-        simp [Pi.single_apply, apply_ite]
-      map_mul' := fun f g => by
-        ext i k
+        simp only [entry, LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.apply_symm_apply,
+          Pi.single_apply, apply_ite, map_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+      map_mul' := fun f g => Matrix.ext fun i k => by
         simp only [Matrix.of_apply, Matrix.mul_apply, ← map_sum, ← map_mul]
         congr 1
         refine LinearMap.ext fun v => ?_
-        simp only [LinearMap.coe_sum, Finset.sum_apply]
-        change eA (f (g (eA.symm (Pi.single k v : Fin s → (Fin r → Δ))))) i =
-          ∑ j : Fin s, eA (f (eA.symm (Pi.single j
-            (eA (g (eA.symm (Pi.single k v : Fin s → (Fin r → Δ)))) j) :
-              Fin s → (Fin r → Δ)))) i
+        simp only [entry, LinearMap.coe_sum, Finset.sum_apply, mul_apply_eq_comp,
+          LinearMap.coe_mk, AddHom.coe_mk]
         conv_lhs =>
-          rw [hdecomp (g (eA.symm (Pi.single k v : Fin s → (Fin r → Δ)))), map_sum, map_sum,
-            Finset.sum_apply]
-      map_add' := fun f g => by
-        ext i j
+          rw [hdecomp (g (eA.symm (Pi.single k v))), map_sum, map_sum, Finset.sum_apply]
+      map_add' := fun f g => Matrix.ext fun i j => by
         simp only [Matrix.of_apply, Matrix.add_apply, ← map_add]
         congr 1
-        exact LinearMap.ext fun _ => by simp
-      map_smul' := fun c f => by
-        ext i j
+        exact LinearMap.ext fun _ => by simp only [entry, LinearMap.coe_mk, AddHom.coe_mk,
+          LinearMap.add_apply, map_add, Pi.add_apply]
+      map_smul' := fun c f => Matrix.ext fun i j => by
         simp only [Matrix.of_apply, Matrix.smul_apply, ← map_smul eEndV]
         congr 1
         refine LinearMap.ext fun v => ?_
-        change eA ((c • f) (eA.symm (Pi.single j v : Fin s → (Fin r → Δ)))) i =
-          c • eA (f (eA.symm (Pi.single j v : Fin s → (Fin r → Δ)))) i
+        dsimp only [entry, LinearMap.coe_mk, AddHom.coe_mk]
         rw [LinearMap.smul_apply, ← algebraMap_smul (Matrix (Fin r) (Fin r) Δ) c, map_smul]
         exact BrauerAndCentralSimple.matrixCol_algebraMap_smul c _ }⟩
 
@@ -508,11 +460,14 @@ private theorem centralizer_isSimple_and_finrank_mul {A : Type v} [Ring A] [Alge
   -- Action of `R = B ⊗_K Aᵐᵒᵖ` on `A` and centralizer identification `C ≃ₐ[K] End_R(A)`.
   let : Module R A := Module.compHom A (envelopingActHom B).toRingHom
   have : IsScalarTower K R A := isScalarTower_compHom_end (envelopingActHom B)
+  have : SMulCommClass R K A := ⟨fun r c x => by
+    rw [← algebraMap_smul R c x, ← mul_smul, ← Algebra.commutes, ← Algebra.smul_def, smul_assoc]⟩
   obtain ⟨eC⟩ := centralizer_algEquiv_end_tensor_mop B
+    (fun b a' y => AlgHom.mulLeftRight_apply K A b.val a' y)
   -- Apply Artin–Wedderburn to `R ≃ₐ[K] M_r(Δ)` and decompose `A ≃ₗ[M_r(Δ)] (Fin s → V)`.
   have : IsArtinianRing R := IsArtinianRing.of_finite K R
-  obtain ⟨r, hr0, Δ₀, instΔ₀, instAlgΔ₀, hΔ₀fd, ⟨eR₀⟩⟩ :=
-    IsSimpleRing.exists_algEquiv_matrix_divisionRing_finite K R
+  obtain ⟨r, hr0, Δ₀, rest⟩ := IsSimpleRing.exists_algEquiv_matrix_divisionRing_finite K R
+  obtain ⟨instΔ₀, instAlgΔ₀, hΔ₀fd, ⟨eR₀⟩⟩ := rest
   let _ : DivisionRing Δ₀ := instΔ₀
   let _ : Algebra K Δ₀ := instAlgΔ₀
   have : FiniteDimensional K Δ₀ := hΔ₀fd
@@ -528,19 +483,17 @@ private theorem centralizer_isSimple_and_finrank_mul {A : Type v} [Ring A] [Alge
   have : IsScalarTower K MΔ A := isScalarTower_compHom_algHom eR.symm.toAlgHom
   let : Algebra K (Module.End MΔ V) := BrauerAndCentralSimple.matrixColEndAlgebra K Δ r
   obtain ⟨s, ⟨eA⟩⟩ := finDim_module_equiv_pi_simple (K := K) (Δ := Δ) (M := A) (r := r)
-  have hs_pos : 1 ≤ s := by
-    by_contra hs0
-    have hs' : s = 0 := by omega
-    subst hs'
+  have hs_pos : 1 ≤ s := Nat.pos_of_ne_zero fun hs0 => by
+    subst hs0
     exact zero_ne_one (eA.injective (funext fun i => i.elim0))
   obtain ⟨eEndV⟩ := BrauerAndCentralSimple.matrixCol_end_algEquiv_mop (K := K) (D := Δ) hr
   obtain ⟨eEndRA_M⟩ := end_pi_simple_algEquiv_matrix eR
     (fun r₀ x => congrArg (· • x) (eR.symm_apply_apply r₀)) eA eEndV
+  let eCM : C ≃ₐ[K] Matrix (Fin s) (Fin s) Δᵐᵒᵖ := eC.trans eEndRA_M
   have : FiniteDimensional K Δᵐᵒᵖ :=
     Module.Finite.equiv (MulOpposite.opLinearEquiv K : Δ ≃ₗ[K] Δᵐᵒᵖ)
   have : Nonempty (Fin s) := ⟨⟨0, hs_pos⟩⟩
-  have hC_simp : IsSimpleRing C :=
-    IsSimpleRing.of_ringEquiv (eC.trans eEndRA_M).symm.toRingEquiv inferInstance
+  have hC_simp : IsSimpleRing C := IsSimpleRing.of_ringEquiv eCM.symm.toRingEquiv inferInstance
   -- Dimension accounting:
   -- `finrank K A = s * r * finrank K Δ`, `finrank K C = s^2 * finrank K Δ`,
   -- `finrank K B * finrank K A = finrank K R = r^2 * finrank K Δ`.
@@ -550,25 +503,21 @@ private theorem centralizer_isSimple_and_finrank_mul {A : Type v} [Ring A] [Alge
         invFun := eA.symm
         left_inv := eA.left_inv
         right_inv := eA.right_inv
-        map_add' := fun x y => map_add eA x y
+        map_add' := map_add eA
         map_smul' := fun c x => by
           simp only [RingHom.id_apply]
           rw [← algebraMap_smul MΔ c x, map_smul]
           exact funext fun i => BrauerAndCentralSimple.matrixCol_algebraMap_smul c (eA x i) }
     rw [eAK.finrank_eq]
-    simp [V, Module.finrank_pi_fintype]
+    simp only [V, Module.finrank_pi_fintype, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      smul_eq_mul]
   have hdimC : Module.finrank K C = s * s * Module.finrank K Δ := by
-    rw [(eC.trans eEndRA_M).toLinearEquiv.finrank_eq]
-    have hop : Module.finrank K Δᵐᵒᵖ = Module.finrank K Δ :=
-      (MulOpposite.opLinearEquiv K : Δ ≃ₗ[K] Δᵐᵒᵖ).finrank_eq.symm
-    rw [BrauerAndCentralSimple.finrank_matrix_eq, hop]
+    rw [eCM.toLinearEquiv.finrank_eq, BrauerAndCentralSimple.finrank_matrix_eq,
+      (MulOpposite.opLinearEquiv K : Δ ≃ₗ[K] Δᵐᵒᵖ).finrank_eq.symm]
   have hdimR : Module.finrank K B * Module.finrank K A = r * r * Module.finrank K Δ := by
-    have h1 : Module.finrank K R = Module.finrank K B * Module.finrank K A := by
-      have hop : Module.finrank K Aᵐᵒᵖ = Module.finrank K A :=
-        (MulOpposite.opLinearEquiv K : A ≃ₗ[K] Aᵐᵒᵖ).finrank_eq.symm
-      rw [Module.finrank_tensorProduct, hop]
-    rw [← h1, eR.toLinearEquiv.finrank_eq, BrauerAndCentralSimple.finrank_matrix_eq]
-  have hA_pos : 0 < Module.finrank K A := Module.finrank_pos
+    rw [← (MulOpposite.opLinearEquiv K : A ≃ₗ[K] Aᵐᵒᵖ).finrank_eq.symm,
+      ← Module.finrank_tensorProduct, eR.toLinearEquiv.finrank_eq,
+      BrauerAndCentralSimple.finrank_matrix_eq]
   have hmul : (Module.finrank K B * Module.finrank K C) * Module.finrank K A =
       Module.finrank K A * Module.finrank K A := by
     calc (Module.finrank K B * Module.finrank K C) * Module.finrank K A
@@ -576,7 +525,7 @@ private theorem centralizer_isSimple_and_finrank_mul {A : Type v} [Ring A] [Alge
       _ = (r * r * Module.finrank K Δ) * (s * s * Module.finrank K Δ) := by rw [hdimR, hdimC]
       _ = (s * (r * Module.finrank K Δ)) * (s * (r * Module.finrank K Δ)) := by ring
       _ = Module.finrank K A * Module.finrank K A := by rw [hdimA]
-  exact ⟨hC_simp, Nat.eq_of_mul_eq_mul_right hA_pos hmul⟩
+  exact ⟨hC_simp, Nat.eq_of_mul_eq_mul_right Module.finrank_pos hmul⟩
 
 /-- **Noether–Brauer–Artin Double Centralizer Theorem (1927–1933):** for every simple
 `K`-subalgebra `B` of a central simple `K`-algebra `A`, its centralizer `C_A(B)` is simple,
@@ -589,28 +538,18 @@ theorem csa_double_centralizer {A : Type v} [Ring A] [Algebra K A]
         Module.finrank K A ∧
       Subalgebra.centralizer K ((Subalgebra.centralizer K (B : Set A) : Subalgebra K A) : Set A) =
         B := by
+  set C := Subalgebra.centralizer K (B : Set A)
+  set CC := Subalgebra.centralizer K (C : Set A)
   obtain ⟨hC_simp, hdim_BC⟩ := centralizer_isSimple_and_finrank_mul B
-  obtain ⟨_, hdim_CC⟩ :=
-    centralizer_isSimple_and_finrank_mul (Subalgebra.centralizer K (B : Set A))
-  have hle : B ≤ Subalgebra.centralizer K
-      ((Subalgebra.centralizer K (B : Set A) : Subalgebra K A) : Set A) := fun b hb => by
+  obtain ⟨_, hdim_CC⟩ := centralizer_isSimple_and_finrank_mul C
+  have hle : B ≤ CC := fun b hb => by
     rw [Subalgebra.mem_centralizer_iff]
-    intro c hc
-    exact (hc b hb).symm
-  have hC_pos : 0 < Module.finrank K (Subalgebra.centralizer K (B : Set A)) := Module.finrank_pos
-  have hfin_eq : Module.finrank K B =
-      Module.finrank K (Subalgebra.centralizer K
-        ((Subalgebra.centralizer K (B : Set A) : Subalgebra K A) : Set A)) := by
-    apply Nat.eq_of_mul_eq_mul_right hC_pos
-    rw [hdim_BC, mul_comm, hdim_CC]
-  have heq : Subalgebra.centralizer K
-      ((Subalgebra.centralizer K (B : Set A) : Subalgebra K A) : Set A) = B := by
-    have hsub : B.toSubmodule = (Subalgebra.centralizer K
-        ((Subalgebra.centralizer K (B : Set A) : Subalgebra K A) : Set A)).toSubmodule :=
-      Submodule.eq_of_le_of_finrank_eq hle hfin_eq
-    ext x
-    exact (SetLike.ext_iff.mp hsub x).symm
-  exact ⟨hC_simp, hdim_BC, heq⟩
+    exact fun c hc => (hc b hb).symm
+  have hfin_eq : Module.finrank K B = Module.finrank K CC :=
+    Nat.eq_of_mul_eq_mul_right (Module.finrank_pos (R := K) (M := C))
+      (by rw [hdim_BC, mul_comm, hdim_CC])
+  have hsub : B.toSubmodule = CC.toSubmodule := Submodule.eq_of_le_of_finrank_eq hle hfin_eq
+  exact ⟨hC_simp, hdim_BC, SetLike.ext fun x => (SetLike.ext_iff.mp hsub x).symm⟩
 
 end DoubleCentralizer
 
@@ -649,16 +588,12 @@ private theorem exists_max_comm_subalgebra {D : Type v} [DivisionRing D]
     Finset.le_max' dims _ (Finset.mem_filter.mpr
       ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le (Submodule.finrank_le M.toSubmodule)),
         M, hMcomm, rfl⟩)
-  have hge : dims.max' hne_fin ≤ Module.finrank K M := by
-    rw [← hBfin]
-    exact Submodule.finrank_mono (show B.toSubmodule ≤ M.toSubmodule from hBM)
+  have hge : dims.max' hne_fin ≤ Module.finrank K M :=
+    hBfin ▸ Submodule.finrank_mono (show B.toSubmodule ≤ M.toSubmodule from hBM)
+  have hfin : Module.finrank K B = Module.finrank K M := by omega
   have hsub : B.toSubmodule = M.toSubmodule :=
-    Submodule.eq_of_le_of_finrank_eq (show B.toSubmodule ≤ M.toSubmodule from hBM)
-      (show Module.finrank K B.toSubmodule = Module.finrank K M.toSubmodule by
-        change Module.finrank K B = Module.finrank K M
-        omega)
-  ext x
-  exact (SetLike.ext_iff.mp hsub x).symm
+    Submodule.eq_of_le_of_finrank_eq (show B.toSubmodule ≤ M.toSubmodule from hBM) hfin
+  exact SetLike.ext fun x => (SetLike.ext_iff.mp hsub x).symm
 
 /-- Every nonzero element of a `K`-subalgebra of a finite-dimensional division `K`-algebra has a
 right inverse inside the subalgebra. -/
@@ -680,15 +615,12 @@ private theorem isSimpleRing_subalgebra_div {D : Type v}
   have : Nontrivial B := ⟨⟨0, 1, fun h => zero_ne_one (congrArg Subtype.val h)⟩⟩
   refine isSimpleRing_iff_isTwoSided_imp.mpr ⟨inferInstance, fun I hI => ?_⟩
   by_cases h0 : ∀ x ∈ I, x = 0
-  · left
-    ext x
-    exact ⟨h0 x, fun h => h ▸ I.zero_mem⟩
+  · exact Or.inl (eq_bot_iff.mpr h0)
   · right
     push Not at h0
     obtain ⟨x, hxI, hx0⟩ := h0
     obtain ⟨y, hy⟩ := exists_right_inv_of_subalgebra_div B hx0
-    have h1I : (1 : B) ∈ I := hy ▸ hI.mul_mem_of_left y hxI
-    exact Ideal.eq_top_of_isUnit_mem I h1I isUnit_one
+    exact Ideal.eq_top_of_isUnit_mem I (hy ▸ hI.mul_mem_of_left y hxI) isUnit_one
 
 /-- **Maximal subfield degree theorem:** in any finite-dimensional central division `K`-algebra
 `D`, every maximal commutative `K`-subalgebra `B` satisfies `C_D(B) = B` and
@@ -702,62 +634,52 @@ theorem csa_exists_maximal_subfield_eq_degree {D : Type v}
     ∃ (L : Type u) (_ : Field L) (_ : Algebra K L),
       Nonempty (L →ₐ[K] D) ∧ Module.finrank K L = csaDegree K D := by
   -- Every maximal commutative subalgebra is self-centralizing, hence of dimension `csaDegree K D`.
-  have hmax_spec : ∀ B : Subalgebra K D, (∀ x ∈ B, ∀ y ∈ B, x * y = y * x) →
-      (∀ M : Subalgebra K D, (∀ x ∈ M, ∀ y ∈ M, x * y = y * x) → B ≤ M → M = B) →
+  have hmax_spec (B : Subalgebra K D) (hBcomm : ∀ x ∈ B, ∀ y ∈ B, x * y = y * x)
+      (hBmax : ∀ M : Subalgebra K D, (∀ x ∈ M, ∀ y ∈ M, x * y = y * x) → B ≤ M → M = B) :
       Subalgebra.centralizer K (B : Set D) = B ∧ Module.finrank K B = csaDegree K D := by
-    intro B hBcomm hBmax
     have hCB : Subalgebra.centralizer K (B : Set D) = B := by
-      apply le_antisymm
-      · intro c hc
-        let M : Subalgebra K D := Algebra.adjoin K ((B : Set D) ∪ {c})
-        have hBM : B ≤ M := fun b hb => Algebra.subset_adjoin (Or.inl hb)
-        have hgen : ∀ s ∈ (B : Set D) ∪ {c}, ∀ t ∈ (B : Set D) ∪ {c}, s * t = t * s := by
-          rintro s (hsB | rfl) t (htB | rfl)
-          · exact hBcomm s hsB t htB
-          · exact hc s hsB
-          · exact (hc t htB).symm
-          · rfl
-        have hMcomm : ∀ x ∈ M, ∀ y ∈ M, x * y = y * x := fun x hx => by
-          refine Algebra.adjoin_induction ?_ (fun r y _ => Algebra.commutes r y)
-            (fun _ _ _ _ hu hv y hy => by rw [add_mul, mul_add, hu y hy, hv y hy])
-            (fun _ _ _ _ hu hv y hy => by rw [mul_assoc, hv y hy, ← mul_assoc, hu y hy, mul_assoc])
-            hx
-          intro s hs y hy
-          exact Algebra.adjoin_induction (fun t ht => hgen s hs t ht)
+      refine le_antisymm (fun c hc => ?_) fun b hb => by
+        rw [Subalgebra.mem_centralizer_iff]
+        exact fun x hx => hBcomm x hx b hb
+      let M : Subalgebra K D := Algebra.adjoin K ((B : Set D) ∪ {c})
+      have hgen : ∀ s ∈ (B : Set D) ∪ {c}, ∀ t ∈ (B : Set D) ∪ {c}, s * t = t * s := by
+        rintro s (hsB | rfl) t (htB | rfl)
+        · exact hBcomm s hsB t htB
+        · exact hc s hsB
+        · exact (hc t htB).symm
+        · rfl
+      have hMcomm : ∀ x ∈ M, ∀ y ∈ M, x * y = y * x := fun x hx =>
+        Algebra.adjoin_induction (fun s hs y hy =>
+          Algebra.adjoin_induction (fun t ht => hgen s hs t ht)
             (fun r => (Algebra.commutes r s).symm)
             (fun _ _ _ _ hu hv => by rw [mul_add, add_mul, hu, hv])
-            (fun _ _ _ _ hu hv => by rw [← mul_assoc, hu, mul_assoc, hv, ← mul_assoc]) hy
-        have hMeq : M = B := hBmax M hMcomm hBM
-        exact hMeq ▸ Algebra.subset_adjoin (Or.inr rfl)
-      · intro b hb
-        rw [Subalgebra.mem_centralizer_iff]
-        intro x hx
-        exact hBcomm x hx b hb
+            (fun _ _ _ _ hu hv => by rw [← mul_assoc, hu, mul_assoc, hv, ← mul_assoc]) hy)
+          (fun r y _ => Algebra.commutes r y)
+          (fun _ _ _ _ hu hv y hy => by rw [add_mul, mul_add, hu y hy, hv y hy])
+          (fun _ _ _ _ hu hv y hy => by rw [mul_assoc, hv y hy, ← mul_assoc, hu y hy, mul_assoc])
+          hx
+      exact hBmax M hMcomm (fun _ hb => Algebra.subset_adjoin (Or.inl hb)) ▸
+        Algebra.subset_adjoin (Or.inr rfl)
     have : IsSimpleRing B := isSimpleRing_subalgebra_div B
     obtain ⟨_, hdim, _⟩ := csa_double_centralizer (K := K) (A := D) B
     rw [hCB] at hdim
-    refine ⟨hCB, ?_⟩
-    unfold csaDegree
-    rw [← hdim, Nat.sqrt_eq]
+    exact ⟨hCB, by rw [csaDegree, ← hdim, Nat.sqrt_eq]⟩
   -- Pick a maximal commutative subalgebra `B`, equip it with `Field`, and lower it into `Type u`.
   obtain ⟨B, hBcomm, hBmax⟩ := exists_max_comm_subalgebra (K := K) (D := D)
   have hBdeg : Module.finrank K B = csaDegree K D := (hmax_spec B hBcomm hBmax).right
   classical
+  let invB (x : B) : B :=
+    if h : x = 0 then 0 else Classical.choose (exists_right_inv_of_subalgebra_div B h)
   let instFieldB : Field B :=
     { (inferInstance : Ring B) with
       mul_comm := fun x y => Subtype.ext (hBcomm x.val x.property y.val y.property)
-      inv := fun x =>
-        if h : x = 0 then 0 else Classical.choose (exists_right_inv_of_subalgebra_div B h)
+      inv := invB
       exists_pair_ne := ⟨0, 1, fun h => zero_ne_one (congrArg Subtype.val h)⟩
       mul_inv_cancel := fun x hx => by
-        change x * (if h : x = 0 then 0 else
-          Classical.choose (exists_right_inv_of_subalgebra_div B h)) = 1
+        dsimp only [Inv.inv, invB]
         simp only [hx, ↓reduceDIte]
         exact Classical.choose_spec (exists_right_inv_of_subalgebra_div B hx)
-      inv_zero := by
-        change (if h : (0 : B) = 0 then 0 else
-          Classical.choose (exists_right_inv_of_subalgebra_div B h)) = 0
-        simp only [↓reduceDIte]
+      inv_zero := by simp only [invB, ↓reduceDIte]
       nnqsmul := _
       qsmul := _ }
   obtain ⟨L, instDivL, instAlgL, ⟨eL⟩⟩ := BrauerAndCentralSimple.transportDivAlg (K := K) (D₀ := B)
@@ -765,17 +687,18 @@ theorem csa_exists_maximal_subfield_eq_degree {D : Type v}
   let : Algebra K L := instAlgL
   let instFieldL : Field L :=
     { instDivL with
-      mul_comm := fun x y => eL.symm.injective (by simp [mul_comm]) }
+      mul_comm := fun x y => eL.symm.injective (by simp only [map_mul, mul_comm]) }
   let : Field L := instFieldL
-  refine ⟨hmax_spec, L, instFieldL, instAlgL, ⟨B.val.comp eL.symm.toAlgHom⟩, ?_⟩
-  rw [← eL.toLinearEquiv.finrank_eq, hBdeg]
+  exact ⟨hmax_spec, L, instFieldL, instAlgL, ⟨B.val.comp eL.symm.toAlgHom⟩,
+    by rw [← eL.toLinearEquiv.finrank_eq, hBdeg]⟩
 
 /-- **Square-dimension theorem:** every finite-dimensional central simple `K`-algebra has positive
 exact-square dimension `finrank K A = (csaDegree K A) ^ 2` with `1 ≤ csaDegree K A`. -/
 theorem csa_finrank_eq_sq {A : Type v} [Ring A] [Algebra K A]
     [IsSimpleRing A] [Algebra.IsCentral K A] [FiniteDimensional K A] :
     1 ≤ csaDegree K A ∧ Module.finrank K A = csaDegree K A ^ 2 := by
-  obtain ⟨D, instD, instAlg, n, hn, hDcent, hDfd, ⟨e⟩⟩ := wedderburn_csa_structure (K := K) (A := A)
+  obtain ⟨D, instD, instAlg, n, rest⟩ := wedderburn_csa_structure (K := K) (A := A)
+  obtain ⟨hn, hDcent, hDfd, ⟨e⟩⟩ := rest
   let : DivisionRing D := instD
   let : Algebra K D := instAlg
   have hD_sq : Module.finrank K D = csaDegree K D ^ 2 := by
@@ -789,16 +712,12 @@ theorem csa_finrank_eq_sq {A : Type v} [Ring A] [Algebra K A]
   have hA_fin : Module.finrank K A = (n * csaDegree K D) ^ 2 := by
     rw [e.toLinearEquiv.finrank_eq, BrauerAndCentralSimple.finrank_matrix_eq, hD_sq]
     ring
-  have hD_pos : 1 ≤ csaDegree K D := by
+  have hD_pos : 1 ≤ csaDegree K D := Nat.pos_of_ne_zero fun hz => by
     have hpos : 1 ≤ Module.finrank K D := Module.finrank_pos
-    rw [hD_sq] at hpos
-    by_contra h0
-    have hz : csaDegree K D = 0 := by omega
-    rw [hz] at hpos
+    rw [hD_sq, hz] at hpos
     omega
   have hdegA : csaDegree K A = n * csaDegree K D := by
-    change Nat.sqrt (Module.finrank K A) = n * csaDegree K D
-    rw [hA_fin, sq, Nat.sqrt_eq]
+    rw [csaDegree, hA_fin, sq, Nat.sqrt_eq]
   rw [hdegA]
   exact ⟨Nat.mul_pos hn hD_pos, hA_fin⟩
 
@@ -811,8 +730,7 @@ theorem csa_divAlg_split_of_subfield {L : Type v} {D : Type w}
     [Algebra.IsCentral K D] [FiniteDimensional K D] (ι : L →ₐ[K] D)
     (hdeg : Module.finrank K L = csaDegree K D) :
     Nonempty (TensorProduct K L D ≃ₐ[L] Matrix (Fin (csaDegree K D)) (Fin (csaDegree K D)) L) := by
-  have hι_inj : Function.Injective ι := ι.toRingHom.injective
-  have : FiniteDimensional K L := Module.Finite.of_injective ι.toLinearMap hι_inj
+  have : FiniteDimensional K L := Module.Finite.of_injective ι.toLinearMap ι.toRingHom.injective
   set d := csaDegree K D
   obtain ⟨hd_pos, hD_sq⟩ := csa_finrank_eq_sq (K := K) (A := D)
   -- View `D` as a right `L`-vector space of dimension `d`, acted on by `L ⊗_K D` via
@@ -820,23 +738,18 @@ theorem csa_divAlg_split_of_subfield {L : Type v} {D : Type w}
   let D_r := D
   let instModLD : Module L D_r :=
     { smul := fun l x => x * ι l
-      one_smul := fun x => by simp [HSMul.hSMul, SMul.smul]
-      mul_smul := fun l₁ l₂ x => by
-        change x * ι (l₁ * l₂) = (x * ι l₂) * ι l₁
+      one_smul := fun x => show x * ι 1 = x by rw [map_one, mul_one]
+      mul_smul := fun l₁ l₂ x => show x * ι (l₁ * l₂) = (x * ι l₂) * ι l₁ by
         rw [mul_comm l₁ l₂, map_mul, mul_assoc]
       smul_zero := fun l => zero_mul (ι l)
       smul_add := fun l x y => add_mul x y (ι l)
-      add_smul := fun l₁ l₂ x => by
-        change x * ι (l₁ + l₂) = x * ι l₁ + x * ι l₂
+      add_smul := fun l₁ l₂ x => show x * ι (l₁ + l₂) = x * ι l₁ + x * ι l₂ by
         rw [map_add, mul_add]
-      zero_smul := fun x => by
-        change x * ι 0 = 0
-        rw [map_zero, mul_zero] }
+      zero_smul := fun x => show x * ι 0 = 0 by rw [map_zero, mul_zero] }
   have : IsScalarTower K L D_r :=
-    { smul_assoc := fun c l x => by
-        change x * ι (c • l) = c • (x * ι l)
-        rw [Algebra.smul_def, map_mul, AlgHom.commutes, ← mul_assoc, ← Algebra.commutes c x,
-          mul_assoc, ← Algebra.smul_def] }
+    ⟨fun c l x => show x * ι (c • l) = c • (x * ι l) by
+      rw [Algebra.smul_def, map_mul, AlgHom.commutes, ← mul_assoc, ← Algebra.commutes c x,
+        mul_assoc, ← Algebra.smul_def]⟩
   have : FiniteDimensional L D_r := Module.Finite.of_restrictScalars_finite K L D_r
   have hfinLD : Module.finrank L D_r = d := by
     have hmul := Module.finrank_mul_finrank K L D_r
@@ -861,22 +774,17 @@ theorem csa_divAlg_split_of_subfield {L : Type v} {D : Type w}
   have : IsSimpleRing (TensorProduct K L D) :=
     IsSimpleRing.of_ringEquiv (Algebra.TensorProduct.comm K D L).toRingEquiv inferInstance
   have : Nontrivial (Module.End L D_r) :=
-    ⟨⟨0, 1, fun h => zero_ne_one (α := D_r) (by
-      simpa using congrArg (fun f : Module.End L D_r => f (1 : D_r)) h)⟩⟩
+    ⟨⟨0, 1, fun h => zero_ne_one (α := D_r) (congrArg (· (1 : D_r)) h)⟩⟩
   have hΨ_inj : Function.Injective Ψ := Ψ.toRingHom.injective
   have hdim_eq : Module.finrank K (TensorProduct K L D) = Module.finrank K (Module.End L D_r) := by
-    rw [Module.finrank_tensorProduct, hdeg, hD_sq]
     have h1 := Module.finrank_mul_finrank K L (Module.End L D_r)
-    rw [hdeg, Module.finrank_linearMap, hfinLD] at h1
-    rw [← h1]
+    rw [Module.finrank_tensorProduct, hdeg, hD_sq, ← h1, hdeg, Module.finrank_linearMap, hfinLD]
     ring
   have hΨ_surj : Function.Surjective Ψ :=
     (LinearMap.injective_iff_surjective_of_finrank_eq_finrank
       (f := (Ψ.restrictScalars K).toLinearMap) hdim_eq).mp hΨ_inj
-  let eΨ : TensorProduct K L D ≃ₐ[L] Module.End L D_r := AlgEquiv.ofBijective Ψ ⟨hΨ_inj, hΨ_surj⟩
   let bL : Module.Basis (Fin d) L D_r := (Module.finBasis L D_r).reindex (finCongr hfinLD)
-  let eMat : Module.End L D_r ≃ₐ[L] Matrix (Fin d) (Fin d) L := LinearMap.toMatrixAlgEquiv bL
-  exact ⟨eΨ.trans eMat⟩
+  exact ⟨(AlgEquiv.ofBijective Ψ ⟨hΨ_inj, hΨ_surj⟩).trans (LinearMap.toMatrixAlgEquiv bL)⟩
 
 end MaximalSubfieldAndSplitting
 

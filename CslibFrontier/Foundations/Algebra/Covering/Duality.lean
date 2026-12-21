@@ -85,9 +85,9 @@ private theorem thm_duality_exchange {C : M} {A : B → M} {η : ℝ} (hη : 0 <
   refine ⟨c.Index, inferInstance, c.u, c.v, c.level_eq, fun j => ?_,
     one_mul (C ^ (k₀ + 1)) ▸ c.coveredBy, (c.weight_le.trans_lt hW1).le⟩
   by_contra hge
-  have h2 : ∑ β, c.v j β = 0 := by
-    have := c.level_eq j
-    omega
+  have h2 : ∑ β, c.v j β = 0 :=
+    (Nat.sub_eq_zero_of_le (Nat.le_of_not_lt hge) ▸
+      (Nat.eq_sub_of_add_eq' (c.level_eq j)).symm).symm
   have h3 := (Finset.single_le_sum (f := fun j => η ^ (∑ β, c.v j β))
     (fun _ _ => by positivity) (Finset.mem_univ j)).trans_lt (c.weight_le.trans_lt hW1)
   simp only [h2, pow_zero, lt_self_iff_false] at h3
@@ -109,27 +109,24 @@ private theorem thm_duality_replace {C : M} {A : B → M} {η : ℝ} (hη : 0 < 
     rcases lt_or_ge N k with hN | hN
     · exact ⟨Unit, inferInstance, fun _ => N, fun _ _ => 0, fun _ => by simpa using hN,
         by simp, by simpa using D.refl (C ^ N), by simp⟩
-    · have hN' : ∀ j, N - k + u j < N := fun j => by have := huk j; omega
+    · have hN' : ∀ j, N - k + u j < N := fun j =>
+        (Nat.add_lt_add_left (huk j) (N - k)).trans_eq (Nat.sub_add_cancel hN)
       choose μ i u' v' hu' hs' hc' hw' using fun j => ih _ (hN' j)
       refine ⟨Σ j, μ j, inferInstance, fun x => u' x.1 x.2, fun x β => v x.1 β + v' x.1 x.2 β,
         fun x => hu' _ _, fun x => ?_, ?_, ?_⟩
-      · have h1 := hs' x.1 x.2
-        have h2 := hu x.1
-        rw [Finset.sum_add_distrib]
-        dsimp only
-        omega
+      · dsimp only
+        rw [Finset.sum_add_distrib, add_comm (∑ β, v x.1 β), ← add_assoc,
+          hs' x.1 x.2, add_assoc, hu x.1, Nat.sub_add_cancel hN]
       · have h1 : D.CoveredBy (C ^ N) (fun j => C ^ (N - k + u j) * (∏ β, A β ^ v j β)) := by
           have h2 := D.mul (C ^ (N - k)) hc
           rw [← pow_add, Nat.add_sub_cancel' hN] at h2
-          convert h2 using 2 with j
-          rw [pow_add]
-          ac_rfl
+          exact (congrArg (D.CoveredBy (C ^ N))
+            (funext fun j => by rw [pow_add, mul_right_comm, mul_comm (C ^ u j)])).mp h2
         refine D.bind (c := fun j (x : μ j) =>
           C ^ u' j x * (∏ β, A β ^ (v j β + v' j x β))) h1 fun j => ?_
-        have h2 := D.mul ((∏ β, A β ^ v j β)) (hc' j)
-        convert h2 using 2 with x
-        simp only [pow_add, Finset.prod_mul_distrib]
-        ac_rfl
+        have h2 := D.mul (∏ β, A β ^ v j β) (hc' j)
+        exact (congrArg (D.CoveredBy _) (funext fun x => by
+          simp only [pow_add, Finset.prod_mul_distrib, mul_left_comm, mul_comm])).mp h2
       · rw [Fintype.sum_sigma]
         refine le_trans (Finset.sum_le_sum fun j _ => ?_) hw
         simp only [Finset.sum_add_distrib, pow_add, ← Finset.mul_sum]
@@ -162,8 +159,10 @@ theorem exists_coveredBy_pow_of_certificate {C : M} {A : B → M} {η : ℝ} (h�
       (Fintype.card κ : ℝ) ≤ ((c : ℝ) + 1) ^ (k₀ + 1) * (η⁻¹) ^ N ∧ (∀ j, ∑ β, v j β = N) ∧
       D.CoveredBy (C ^ N) (fun j => (∏ β, A β ^ v j β)) := by
   classical
-  obtain ⟨κ, _, u, v, hu, huk, hc, hw⟩ := thm_duality_exchange hη h hW1
-  obtain ⟨κ', _, u', v', hu', hs', hc', hw'⟩ := thm_duality_replace hη hu huk hc hw N
+  obtain ⟨κ, _, u, v, h1⟩ := thm_duality_exchange hη h hW1
+  obtain ⟨hu, huk, hc, hw⟩ := h1
+  obtain ⟨κ', _, u', v', h2⟩ := thm_duality_replace hη hu huk hc hw N
+  obtain ⟨hu', hs', hc', hw'⟩ := h2
   choose μ i hμ hcov using fun j : κ' => thm_duality_copies hcA (u' j)
   set E : ℝ := ((c : ℝ) + 1) ^ (k₀ + 1) with hE
   refine ⟨Σ j, μ j, inferInstance, fun x β => v' x.1 β + if β = β₀ then u' x.1 else 0,
@@ -172,31 +171,25 @@ theorem exists_coveredBy_pow_of_certificate {C : M} {A : B → M} {η : ℝ} (h�
     push_cast
     have h1 : ∀ j, (Fintype.card (μ j) : ℝ) ≤ E := fun j => by
       rw [hμ j, Nat.cast_pow]
-      calc (c : ℝ) ^ u' j ≤ ((c : ℝ) + 1) ^ u' j := by gcongr; linarith
-        _ ≤ E := pow_le_pow_right₀ (by linarith [Nat.cast_nonneg (α := ℝ) c]) (hu' j).le
+      exact (pow_le_pow_left₀ (Nat.cast_nonneg c) (by linarith) _).trans
+        (pow_le_pow_right₀ (by linarith [Nat.cast_nonneg (α := ℝ) c]) (hu' j).le)
     have h2 : (Fintype.card κ' : ℝ) * η ^ N ≤ 1 := by
       refine le_trans ?_ hw'
       rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
-      refine Finset.sum_le_sum fun j _ => pow_le_pow_of_le_one hη.le hη1.le ?_
-      have := hs' j
-      omega
+      exact Finset.sum_le_sum fun j _ =>
+        pow_le_pow_of_le_one hη.le hη1.le (Nat.le_of_add_left_le (hs' j).le)
     calc ∑ j, (Fintype.card (μ j) : ℝ) ≤ ∑ _j : κ', E := Finset.sum_le_sum fun j _ => h1 j
-      _ = Fintype.card κ' * E := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
       _ = (Fintype.card κ' * η ^ N) * (E * (η⁻¹) ^ N) := by
-        rw [inv_pow]
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_pow]
         field_simp
-      _ ≤ 1 * (E * (η⁻¹) ^ N) := by gcongr
-      _ = _ := one_mul _
-  · have := hs' x.1
-    simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    omega
+      _ ≤ E * (η⁻¹) ^ N := mul_le_of_le_one_left (by positivity) h2
+  · simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+    linarith [hs' x.1]
   · refine D.bind (b := fun j => C ^ u' j * (∏ β, A β ^ v' j β))
       (c := fun j (_ : μ j) => (∏ β, A β ^ (v' j β + if β = β₀ then u' j else 0))) hc' fun j => ?_
-    have h1 := D.mul ((∏ β, A β ^ v' j β)) (hcov j)
-    convert h1 using 2 with x
-    simp only [pow_add, Finset.prod_mul_distrib, pow_ite, pow_zero, Finset.prod_ite_eq',
-      Finset.mem_univ, ite_true]
-    exact mul_comm _ _
+    exact (congrArg (D.CoveredBy _) (funext fun _ => by
+      simp only [pow_add, Finset.prod_mul_distrib, pow_ite, pow_zero, Finset.prod_ite_eq',
+        Finset.mem_univ, ite_true, mul_comm])).mp (D.mul (∏ β, A β ^ v' j β) (hcov j))
 
 
 end Cslib.Covering

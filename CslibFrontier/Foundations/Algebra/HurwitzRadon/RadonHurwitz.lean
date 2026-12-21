@@ -114,22 +114,15 @@ private theorem even_of_skew_det_unit (h2 : (2 : K) ≠ 0) {n : ℕ}
   by_contra hndvd
   have hodd : Odd n := Nat.odd_iff.mpr (by omega)
   have h1 : M.det = -M.det := by
-    calc
-      M.det = M.transpose.det := (Matrix.det_transpose M).symm
-      _ = (-M).det := by rw [hskew]
-      _ = (-1 : K) ^ n * M.det := by rw [Matrix.det_neg, Fintype.card_fin]
-      _ = -M.det := by rw [hodd.neg_one_pow, neg_one_mul]
-  have h2det : (2 : K) * M.det = 0 := by
-    calc
-      (2 : K) * M.det = M.det + M.det := two_mul M.det
-      _ = M.det + -M.det := by nth_rw 2 [h1]
-      _ = 0 := add_neg_cancel M.det
-  exact hdet.ne_zero ((mul_eq_zero.mp h2det).resolve_left h2)
+    conv_lhs =>
+      rw [← Matrix.det_transpose, hskew, Matrix.det_neg, Fintype.card_fin, hodd.neg_one_pow,
+        neg_one_mul]
+  exact hdet.ne_zero
+    ((mul_eq_zero.mp (two_mul M.det ▸ eq_neg_iff_add_eq_zero.mp h1)).resolve_left h2)
 
 private theorem two_dvd_of_signedHurwitz_false (h2 : (2 : K) ≠ 0) {δ : Bool} {s n : ℕ}
-    (S : SignedHurwitzSystem K false δ s n) : 2 ∣ n := by
-  have hMt : S.M.transpose = -S.M := by simpa [signScalar] using S.transpose_eq
-  exact even_of_skew_det_unit h2 S.det_unit hMt
+    (S : SignedHurwitzSystem K false δ s n) : 2 ∣ n :=
+  even_of_skew_det_unit h2 S.det_unit (by simpa [signScalar] using S.transpose_eq)
 
 private theorem two_dvd_of_signedHurwitz_true_false_succ (h2 : (2 : K) ≠ 0) {s n : ℕ}
     (S : SignedHurwitzSystem K true false (s + 1) n) : 2 ∣ n := by
@@ -139,15 +132,9 @@ private theorem two_dvd_of_signedHurwitz_true_false_succ (h2 : (2 : K) ≠ 0) {s
   have hX0det : IsUnit (S.X 0).det := by
     have hsq : (S.X 0).det * (S.X 0).det = (-1 : K) ^ n := by
       rw [← Matrix.det_mul, S.mul_self 0, Matrix.det_neg, Matrix.det_one, Fintype.card_fin, mul_one]
-    have hu : IsUnit ((-1 : K) ^ n) := isUnit_one.neg.pow n
-    rw [← hsq] at hu
-    exact isUnit_of_mul_isUnit_left hu
-  have hNdet : IsUnit (S.M * S.X 0).det := by
-    rw [Matrix.det_mul]
-    exact S.det_unit.mul hX0det
-  have hNskew : (S.M * S.X 0).transpose = -(S.M * S.X 0) := by
-    rw [Matrix.transpose_mul, hMt, hX0M]
-  exact even_of_skew_det_unit h2 hNdet hNskew
+    exact isUnit_of_mul_isUnit_left (hsq.symm ▸ isUnit_one.neg.pow n)
+  exact even_of_skew_det_unit h2 (Matrix.det_mul S.M (S.X 0) ▸ S.det_unit.mul hX0det)
+    (by rw [Matrix.transpose_mul, hMt, hX0M])
 
 private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {ε δ : Bool} {t n : ℕ}
     (S : SignedHurwitzSystem K ε δ (t + 2) n) :
@@ -161,83 +148,54 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
   -- Phase 1: Build the involution `E = ι • (X0 * X1)` and its commutation relations
   set E : Matrix (Fin n) (Fin n) K := ι • (X0 * X1)
   have hE2 : E * E = 1 := by
-    calc
-      E * E = (ι * ι) • ((X0 * X1) * (X0 * X1)) := by
-        rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul]
-      _ = (-1 : K) • (X0 * ((X1 * X0) * X1)) := by
-        rw [← sq, hι, Matrix.mul_assoc, Matrix.mul_assoc]
-      _ = (-1 : K) • -((X0 * X0) * (X1 * X1)) := by
-        rw [hX10, neg_mul, mul_neg, Matrix.mul_assoc, Matrix.mul_assoc]
-      _ = 1 := by
-        rw [S.mul_self 0, S.mul_self 1]
-        simp
+    rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← sq, hι, Matrix.mul_assoc,
+      ← Matrix.mul_assoc X1, hX10, neg_mul, mul_neg, Matrix.mul_assoc X0, ← Matrix.mul_assoc X0,
+      S.mul_self 0, S.mul_self 1]
+    simp
   have hEM : E.transpose * M = -(M * E) := by
-    calc
-      E.transpose * M = ι • (X1.transpose * (X0.transpose * M)) := by
-        simp [E, Matrix.mul_assoc]
-      _ = ι • (signScalar K δ • ((X1.transpose * M) * X0)) := by
-        rw [S.adjoint 0, Matrix.mul_smul, ← Matrix.mul_assoc]
-      _ = ι • ((signScalar K δ * signScalar K δ) • (M * (X1 * X0))) := by
-        rw [S.adjoint 1, Matrix.smul_mul, Matrix.mul_assoc, smul_smul, smul_smul, smul_smul,
-          mul_assoc]
-      _ = -(M * E) := by
-        rw [signScalar_mul_self, one_smul, hX10, mul_neg, smul_neg, Matrix.mul_smul]
+    simp only [E, Matrix.transpose_smul, Matrix.transpose_mul, Matrix.smul_mul, Matrix.mul_assoc]
+    rw [S.adjoint 0, Matrix.mul_smul, ← Matrix.mul_assoc, S.adjoint 1, Matrix.smul_mul,
+      Matrix.mul_assoc, smul_smul, smul_smul, mul_assoc, signScalar_mul_self, mul_one,
+      hX10, mul_neg, smul_neg, Matrix.mul_smul]
   have hEX0 : E * X0 = -(X0 * E) := by
-    calc
-      E * X0 = ι • (X0 * (X1 * X0)) := by rw [Matrix.smul_mul, Matrix.mul_assoc]
-      _ = -(X0 * E) := by rw [hX10, mul_neg, smul_neg, Matrix.mul_smul]
-  have hEXk : ∀ k : Fin t, E * X k.succ.succ = X k.succ.succ * E := by
-    intro k
+    rw [Matrix.smul_mul, Matrix.mul_assoc, hX10, mul_neg, smul_neg, Matrix.mul_smul]
+  have hEXk : ∀ k : Fin t, E * X k.succ.succ = X k.succ.succ * E := fun k => by
     have hk0 : (0 : Fin (t + 2)) ≠ k.succ.succ := (Fin.succ_ne_zero _).symm
     have hk1 : (1 : Fin (t + 2)) ≠ k.succ.succ := fun h => by
       have hv := congrArg Fin.val h
       simp only [Fin.val_one, Fin.val_succ] at hv
       omega
-    calc
-      E * X k.succ.succ = ι • (X0 * (X1 * X k.succ.succ)) := by
-        rw [Matrix.smul_mul, Matrix.mul_assoc]
-      _ = ι • -(X0 * (X k.succ.succ * X1)) := by rw [S.anticomm 1 _ hk1, mul_neg]
-      _ = ι • ((X k.succ.succ * X0) * X1) := by
-        rw [← Matrix.mul_assoc, S.anticomm 0 _ hk0, neg_mul, neg_neg]
-      _ = X k.succ.succ * E := by rw [Matrix.mul_assoc, Matrix.mul_smul]
+    rw [Matrix.smul_mul, Matrix.mul_assoc, S.anticomm 1 _ hk1, mul_neg, ← Matrix.mul_assoc,
+      S.anticomm 0 _ hk0, neg_mul, neg_neg, Matrix.mul_assoc, Matrix.mul_smul]
   -- Phase 2: Split `Kⁿ = Vpos ⊕ Vneg` via `E` and show `X0 : Vpos ≃ₗ Vneg`, so `n = 2 m`
   let Vpos : Submodule K (Fin n → K) := LinearMap.ker (E - 1).mulVecLin
   let Vneg : Submodule K (Fin n → K) := LinearMap.ker (E + 1).mulVecLin
   have hmem_pos : ∀ v : Fin n → K, v ∈ Vpos ↔ E.mulVec v = v := fun v => by
-    change (E - 1).mulVec v = 0 ↔ E.mulVec v = v
-    rw [Matrix.sub_mulVec, Matrix.one_mulVec, sub_eq_zero]
+    simp only [Vpos, LinearMap.mem_ker, Matrix.mulVecLin_apply, Matrix.sub_mulVec,
+      Matrix.one_mulVec, sub_eq_zero]
   have hmem_neg : ∀ v : Fin n → K, v ∈ Vneg ↔ E.mulVec v = -v := fun v => by
-    change (E + 1).mulVec v = 0 ↔ E.mulVec v = -v
-    rw [Matrix.add_mulVec, Matrix.one_mulVec, add_eq_zero_iff_eq_neg]
+    simp only [Vneg, LinearMap.mem_ker, Matrix.mulVecLin_apply, Matrix.add_mulVec,
+      Matrix.one_mulVec, add_eq_zero_iff_eq_neg]
   have hdisj : Vpos ⊓ Vneg = ⊥ := by
     rw [Submodule.eq_bot_iff]
     intro v hv
-    have h2v : (2 : K) • v = 0 := by
-      rw [two_smul]
-      calc
-        v + v = v + -v := by
-          nth_rw 2 [← (hmem_pos v).mp hv.left]
-          rw [(hmem_neg v).mp hv.right]
-        _ = 0 := add_neg_cancel v
-    exact (smul_eq_zero.mp h2v).resolve_left h2
+    have hv_eq : v = -v := ((hmem_pos v).mp hv.left).symm.trans ((hmem_neg v).mp hv.right)
+    exact (smul_eq_zero.mp (two_smul K v ▸ eq_neg_iff_add_eq_zero.mp hv_eq)).resolve_left h2
   have hsup : Vpos ⊔ Vneg = ⊤ := by
     rw [Submodule.eq_top_iff']
     intro v
     let vp : Fin n → K := (2 : K)⁻¹ • (v + E.mulVec v)
     let vn : Fin n → K := (2 : K)⁻¹ • (v - E.mulVec v)
     have hvp : vp ∈ Vpos := by
-      rw [hmem_pos]
-      simp only [vp, Matrix.mulVec_smul, Matrix.mulVec_add, Matrix.mulVec_mulVec, hE2,
+      simp only [hmem_pos, vp, Matrix.mulVec_smul, Matrix.mulVec_add, Matrix.mulVec_mulVec, hE2,
         Matrix.one_mulVec, add_comm]
     have hvn : vn ∈ Vneg := by
       rw [hmem_neg]
-      dsimp only [vn]
-      rw [Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec, hE2, Matrix.one_mulVec,
-        ← smul_neg, neg_sub]
+      simp only [vn, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec, hE2,
+        Matrix.one_mulVec, ← smul_neg, neg_sub]
     have hsum : vp + vn = v := by
       simp [vp, vn, ← smul_add, ← two_smul K v, smul_smul, inv_mul_cancel₀ h2]
-    rw [← hsum]
-    exact Submodule.add_mem_sup hvp hvn
+    exact hsum ▸ Submodule.add_mem_sup hvp hvn
   have hX0_pos_to_neg : ∀ v : Fin n → K, v ∈ Vpos → X0.mulVec v ∈ Vneg := fun v hv => by
     rw [hmem_neg, Matrix.mulVec_mulVec, hEX0, Matrix.neg_mulVec, ← Matrix.mulVec_mulVec,
       (hmem_pos v).mp hv]
@@ -251,10 +209,10 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
       invFun := fun v =>
         ⟨-(X0.mulVec v.val), Submodule.neg_mem Vpos (hX0_neg_to_pos v.val v.property)⟩
       left_inv := fun v => Subtype.ext <| by
-        change -(X0.mulVec (X0.mulVec v.val)) = v.val
+        dsimp only
         rw [Matrix.mulVec_mulVec, S.mul_self 0, Matrix.neg_mulVec, Matrix.one_mulVec, neg_neg]
       right_inv := fun v => Subtype.ext <| by
-        change X0.mulVec (-(X0.mulVec v.val)) = v.val
+        dsimp only
         rw [Matrix.mulVec_neg, Matrix.mulVec_mulVec, S.mul_self 0, Matrix.neg_mulVec,
           Matrix.one_mulVec, neg_neg] }
   set m := Module.finrank K Vpos
@@ -272,23 +230,16 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
   have hVneg_iso : ∀ y u : Fin n → K, y ∈ Vneg → u ∈ Vneg → dotProduct y (M.mulVec u) = 0 := by
     intro y u hy hu
     have hstep : dotProduct y (M.mulVec u) = -dotProduct y (M.mulVec u) := by
-      calc
-        dotProduct y (M.mulVec u) = dotProduct (-(E.mulVec y)) (M.mulVec u) := by
-          rw [(hmem_neg y).mp hy, neg_neg]
+      calc dotProduct y (M.mulVec u)
+          = dotProduct (-(E.mulVec y)) (M.mulVec u) := by rw [(hmem_neg y).mp hy, neg_neg]
         _ = -dotProduct y ((E.transpose * M).mulVec u) := by
-          rw [neg_dotProduct, dotProduct_comm, ← Matrix.dotProduct_transpose_mulVec,
-            Matrix.mulVec_mulVec]
-        _ = dotProduct y (M.mulVec (E.mulVec u)) := by
-          rw [hEM, Matrix.neg_mulVec, dotProduct_neg, neg_neg, ← Matrix.mulVec_mulVec]
+            rw [neg_dotProduct, dotProduct_comm, ← Matrix.dotProduct_transpose_mulVec,
+              Matrix.mulVec_mulVec]
         _ = -dotProduct y (M.mulVec u) := by
-          rw [(hmem_neg u).mp hu, Matrix.mulVec_neg, dotProduct_neg]
-    have h2d : (2 : K) * dotProduct y (M.mulVec u) = 0 := by
-      calc
-        (2 : K) * dotProduct y (M.mulVec u) =
-            dotProduct y (M.mulVec u) + dotProduct y (M.mulVec u) := two_mul _
-        _ = dotProduct y (M.mulVec u) + -dotProduct y (M.mulVec u) := by nth_rw 2 [hstep]
-        _ = 0 := add_neg_cancel _
-    exact (mul_eq_zero.mp h2d).resolve_left h2
+            rw [hEM, Matrix.neg_mulVec, dotProduct_neg, neg_neg, ← Matrix.mulVec_mulVec,
+              (hmem_neg u).mp hu, Matrix.mulVec_neg, dotProduct_neg]
+    exact (mul_eq_zero.mp
+      (two_mul (dotProduct y (M.mulVec u)) ▸ eq_neg_iff_add_eq_zero.mp hstep)).resolve_left h2
   have hZ0_det : IsUnit Z0.det := by
     rw [← Matrix.isUnit_iff_isUnit_det, ← Matrix.mulVec_injective_iff_isUnit]
     intro u v huv
@@ -299,8 +250,7 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
     let w : Fin n → K := wSub.val
     let x : Fin n → K := X0.mulVec w
     have hw_eq : w = ∑ q : Fin m, c q • vPos q := by
-      change (∑ q : Fin m, c q • bPos q : Vpos).val = _
-      simp [vPos]
+      simp only [w, wSub, Submodule.coe_sum, Submodule.coe_smul_of_tower, vPos]
     have hx_neg : x ∈ Vneg := hX0_pos_to_neg w wSub.property
     have horth_pos : ∀ y : Fin n → K, y ∈ Vpos → dotProduct y (M.mulVec x) = 0 := by
       intro y hy
@@ -314,49 +264,36 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
         simpa only [Matrix.mulVec, dotProduct, Z0, Matrix.of_apply, Pi.zero_apply] using
           congrFun hc p
       have hp0 : dotProduct (vPos p) (M.mulVec x) = 0 := by
-        have hrew : dotProduct (vPos p) (M.mulVec x) =
-            ∑ q : Fin m, dotProduct (vPos p) ((M * X0).mulVec (vPos q)) * c q := by
-          dsimp only [x]
-          rw [hw_eq, Matrix.mulVec_mulVec, Matrix.mulVec_sum, dotProduct_sum]
-          refine Finset.sum_congr rfl fun q _ => ?_
-          rw [Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul, mul_comm]
-        rw [hrew, hcp]
+        rw [← hcp]
+        dsimp only [x]
+        rw [hw_eq, Matrix.mulVec_mulVec, Matrix.mulVec_sum, dotProduct_sum]
+        refine Finset.sum_congr rfl fun q _ => ?_
+        rw [Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul, mul_comm]
       rw [hp0, smul_zero]
-    have horth_all : ∀ y : Fin n → K, dotProduct y (M.mulVec x) = 0 := by
-      intro y
-      have hmem : y ∈ Vpos ⊔ Vneg := by
-        rw [hsup]
-        trivial
-      rcases Submodule.mem_sup.mp hmem with ⟨yp, hyp, yn, hyn, rfl⟩
+    have horth_all : ∀ y : Fin n → K, dotProduct y (M.mulVec x) = 0 := fun y => by
+      rcases Submodule.mem_sup.mp (hsup.symm ▸ Submodule.mem_top (x := y)) with
+        ⟨yp, hyp, yn, hyn, rfl⟩
       rw [add_dotProduct, horth_pos yp hyp, hVneg_iso yn x hyn hx_neg, add_zero]
     have hMx : M.mulVec x = 0 := by
       ext i
       simpa [dotProduct, Pi.single_apply] using horth_all (Pi.single i 1)
     have hx0 : x = 0 := by
-      have hinv := congrArg (fun z => M⁻¹.mulVec z) hMx
-      simpa [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M S.det_unit] using hinv
+      simpa [Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M S.det_unit] using
+        congrArg (M⁻¹.mulVec) hMx
     have hw0 : w = 0 := by
-      have h1 := congrArg (fun z => X0.mulVec z) hx0
       have hX0sq : X0 * X0 = -1 := S.mul_self 0
       simpa only [x, Matrix.mulVec_mulVec, hX0sq, Matrix.neg_mulVec, Matrix.one_mulVec,
-        Matrix.mulVec_zero, neg_eq_zero] using h1
+        Matrix.mulVec_zero, neg_eq_zero] using congrArg X0.mulVec hx0
     ext q
     exact Fintype.linearIndependent_iff.mp bPos.linearIndependent c (Subtype.ext hw0) q
   have hMX0t : (M * X0).transpose = signScalar K (ε == δ) • (M * X0) := by
-    calc
-      (M * X0).transpose = X0.transpose * (signScalar K ε • M) := by
-        rw [Matrix.transpose_mul, S.transpose_eq]
-      _ = signScalar K ε • (signScalar K δ • (M * X0)) := by rw [Matrix.mul_smul, S.adjoint 0]
-      _ = signScalar K (ε == δ) • (M * X0) := by rw [smul_smul, signScalar_beq]
+    rw [Matrix.transpose_mul, S.transpose_eq, Matrix.mul_smul, S.adjoint 0, smul_smul,
+      signScalar_beq]
   have hZ0t : Z0.transpose = signScalar K (ε == δ) • Z0 := by
     ext p q
     simp only [Matrix.transpose_apply, Matrix.smul_apply, smul_eq_mul, Z0, Matrix.of_apply]
-    calc
-      dotProduct (vPos q) ((M * X0).mulVec (vPos p)) =
-          dotProduct (vPos p) ((M * X0).transpose.mulVec (vPos q)) :=
-        (Matrix.dotProduct_transpose_mulVec (M * X0) (vPos p) (vPos q)).symm
-      _ = signScalar K (ε == δ) * dotProduct (vPos p) ((M * X0).mulVec (vPos q)) := by
-        rw [hMX0t, Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul]
+    rw [← Matrix.dotProduct_transpose_mulVec, hMX0t, Matrix.smul_mulVec, dotProduct_smul,
+      smul_eq_mul]
   -- Phase 4: Restrict the remaining `t` operators `X_{k+2}` to `Vpos`
   let f : Fin t → (Vpos →ₗ[K] Vpos) := fun k =>
     { toFun := fun v => ⟨(X k.succ.succ).mulVec v.val, by
@@ -367,56 +304,39 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
   let U : Fin t → Matrix (Fin m) (Fin m) K := fun k => LinearMap.toMatrix bPos bPos (f k)
   have hU_apply : ∀ (k : Fin t) (p : Fin m),
       (∑ r : Fin m, U k r p • vPos r) = (X k.succ.succ).mulVec (vPos p) := fun k p => by
-    have hval := congrArg Subtype.val (bPos.sum_repr (f k (bPos p)))
-    simp only [Submodule.coe_sum, Submodule.coe_smul_of_tower, vPos, U,
-      LinearMap.toMatrix_apply] at hval ⊢
-    exact hval
+    simpa only [Submodule.coe_sum, Submodule.coe_smul_of_tower, vPos, U, LinearMap.toMatrix_apply,
+      f, LinearMap.coe_mk, AddHom.coe_mk] using congrArg Subtype.val (bPos.sum_repr (f k (bPos p)))
   refine ⟨⟨Z0, U, hZ0_det, hZ0t, fun k => ?_, fun k => ?_, fun k l hkl => ?_⟩⟩
   · have hcomp : (f k).comp (f k) = -LinearMap.id := by
       apply LinearMap.ext
       intro v
       apply Subtype.ext
-      change (X k.succ.succ).mulVec ((X k.succ.succ).mulVec v.val) = -v.val
+      simp only [LinearMap.comp_apply, LinearMap.neg_apply, LinearMap.id_apply,
+        Submodule.coe_neg, f, LinearMap.coe_mk, AddHom.coe_mk]
       rw [Matrix.mulVec_mulVec, S.mul_self k.succ.succ, Matrix.neg_mulVec, Matrix.one_mulVec]
-    calc
-      U k * U k = LinearMap.toMatrix bPos bPos ((f k).comp (f k)) :=
-        (LinearMap.toMatrix_comp bPos bPos bPos (f k) (f k)).symm
-      _ = LinearMap.toMatrix bPos bPos (-LinearMap.id) := by rw [hcomp]
-      _ = -1 := by rw [map_neg (LinearMap.toMatrix bPos bPos), LinearMap.toMatrix_id]
+    rw [← LinearMap.toMatrix_comp bPos bPos bPos, hcomp, map_neg (LinearMap.toMatrix bPos bPos),
+      LinearMap.toMatrix_id]
   · ext p q
-    have hk0 : k.succ.succ ≠ (0 : Fin (t + 2)) := Fin.succ_ne_zero _
     have hXkM0 : (X k.succ.succ).transpose * (M * X0) =
         signScalar K (!δ) • ((M * X0) * X k.succ.succ) := by
-      calc
-        (X k.succ.succ).transpose * (M * X0) = ((X k.succ.succ).transpose * M) * X0 :=
-          (Matrix.mul_assoc _ _ _).symm
-        _ = signScalar K δ • (M * (X k.succ.succ * X0)) := by
-          rw [S.adjoint k.succ.succ, Matrix.smul_mul, Matrix.mul_assoc]
-        _ = signScalar K (!δ) • ((M * X0) * X k.succ.succ) := by
-          rw [S.anticomm _ 0 hk0, mul_neg, smul_neg, ← neg_smul, ← signScalar_not, Matrix.mul_assoc]
+      rw [← Matrix.mul_assoc, S.adjoint k.succ.succ, Matrix.smul_mul, Matrix.mul_assoc,
+        S.anticomm _ 0 (Fin.succ_ne_zero _), mul_neg, smul_neg, ← neg_smul, ← signScalar_not,
+        Matrix.mul_assoc]
     have hLHS : ((U k).transpose * Z0) p q =
         dotProduct (vPos p) (((X k.succ.succ).transpose * (M * X0)).mulVec (vPos q)) := by
       simp only [Matrix.mul_apply, Matrix.transpose_apply, Z0, Matrix.of_apply]
-      calc
-        ∑ r : Fin m, U k r p * dotProduct (vPos r) ((M * X0).mulVec (vPos q)) =
-            dotProduct (∑ r : Fin m, U k r p • vPos r) ((M * X0).mulVec (vPos q)) := by
-          rw [sum_dotProduct]
-          exact Finset.sum_congr rfl fun r _ => by rw [smul_dotProduct, smul_eq_mul]
-        _ = dotProduct ((X k.succ.succ).mulVec (vPos p)) ((M * X0).mulVec (vPos q)) := by
-          rw [hU_apply k p]
-        _ = dotProduct (vPos p) (((X k.succ.succ).transpose * (M * X0)).mulVec (vPos q)) := by
-          rw [dotProduct_comm, ← Matrix.dotProduct_transpose_mulVec, Matrix.mulVec_mulVec]
+      have hsum : ∑ r : Fin m, U k r p * dotProduct (vPos r) ((M * X0).mulVec (vPos q)) =
+          dotProduct (∑ r : Fin m, U k r p • vPos r) ((M * X0).mulVec (vPos q)) := by
+        rw [sum_dotProduct]
+        exact Finset.sum_congr rfl fun r _ => by rw [smul_dotProduct, smul_eq_mul]
+      rw [hsum, hU_apply k p, dotProduct_comm, ← Matrix.dotProduct_transpose_mulVec,
+        Matrix.mulVec_mulVec]
     have hRHS : (Z0 * U k) p q =
         dotProduct (vPos p) (((M * X0) * X k.succ.succ).mulVec (vPos q)) := by
       simp only [Matrix.mul_apply, Z0, Matrix.of_apply]
-      calc
-        ∑ r : Fin m, dotProduct (vPos p) ((M * X0).mulVec (vPos r)) * U k r q =
-            dotProduct (vPos p) ((M * X0).mulVec (∑ r : Fin m, U k r q • vPos r)) := by
-          rw [Matrix.mulVec_sum, dotProduct_sum]
-          exact Finset.sum_congr rfl fun r _ => by
-            rw [Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul, mul_comm]
-        _ = dotProduct (vPos p) (((M * X0) * X k.succ.succ).mulVec (vPos q)) := by
-          rw [hU_apply k q, Matrix.mulVec_mulVec]
+      rw [← Matrix.mulVec_mulVec, ← hU_apply k q, Matrix.mulVec_sum, dotProduct_sum]
+      exact Finset.sum_congr rfl fun r _ => by
+        rw [Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul, mul_comm]
     simp only [Matrix.smul_apply, smul_eq_mul]
     rw [hLHS, hRHS, hXkM0, Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul]
   · have hkl' : k.succ.succ ≠ l.succ.succ :=
@@ -425,15 +345,11 @@ private theorem bott_descent (h2 : (2 : K) ≠ 0) {ι : K} (hι : ι ^ 2 = -1) {
       apply LinearMap.ext
       intro v
       apply Subtype.ext
-      change (X k.succ.succ).mulVec ((X l.succ.succ).mulVec v.val) =
-        -((X l.succ.succ).mulVec ((X k.succ.succ).mulVec v.val))
+      simp only [LinearMap.comp_apply, LinearMap.neg_apply, Submodule.coe_neg,
+        f, LinearMap.coe_mk, AddHom.coe_mk]
       rw [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, S.anticomm _ _ hkl', Matrix.neg_mulVec]
-    calc
-      U k * U l = LinearMap.toMatrix bPos bPos ((f k).comp (f l)) :=
-        (LinearMap.toMatrix_comp bPos bPos bPos (f k) (f l)).symm
-      _ = LinearMap.toMatrix bPos bPos (-((f l).comp (f k))) := by rw [hcomp]
-      _ = -(U l * U k) := by
-        rw [map_neg (LinearMap.toMatrix bPos bPos), LinearMap.toMatrix_comp bPos bPos bPos]
+    rw [← LinearMap.toMatrix_comp bPos bPos bPos, hcomp, map_neg (LinearMap.toMatrix bPos bPos),
+      LinearMap.toMatrix_comp bPos bPos bPos]
 
 private theorem two_pow_hurwitzMinExp_dvd_of_signed_with_i (h2 : (2 : K) ≠ 0) {ι : K}
     (hι : ι ^ 2 = -1) :
@@ -445,23 +361,21 @@ private theorem two_pow_hurwitzMinExp_dvd_of_signed_with_i (h2 : (2 : K) ≠ 0) 
     intro n hn S
     match s with
     | 0 =>
-      change 2 ^ 0 ∣ n
-      rw [pow_zero]
+      rw [show hurwitzMinExp 0 = 0 by decide, pow_zero]
       exact one_dvd n
     | 1 =>
-      change 2 ^ 1 ∣ n
-      rw [pow_one]
+      rw [show hurwitzMinExp 1 = 1 by decide, pow_one]
       exact two_dvd_of_signedHurwitz_true_false_succ h2 S
     | 2 | 3 =>
       obtain ⟨m1, hm1, ⟨S1⟩⟩ := bott_descent h2 hι S
       obtain ⟨k, hk⟩ := two_dvd_of_signedHurwitz_false h2 S1
-      change 2 ^ 2 ∣ n
+      rw [show hurwitzMinExp _ = 2 by decide]
       exact ⟨k, by omega⟩
     | 4 | 5 | 6 | 7 =>
       obtain ⟨m1, hm1, ⟨S1⟩⟩ := bott_descent h2 hι S
       obtain ⟨m2, hm2, ⟨S2⟩⟩ := bott_descent h2 hι S1
       obtain ⟨k, hk⟩ := two_dvd_of_signedHurwitz_false h2 S2
-      change 2 ^ 3 ∣ n
+      rw [show hurwitzMinExp _ = 3 by decide]
       exact ⟨k, by omega⟩
     | t + 8 =>
       obtain ⟨m1, hm1, ⟨S1⟩⟩ := bott_descent h2 hι S
@@ -471,14 +385,11 @@ private theorem two_pow_hurwitzMinExp_dvd_of_signed_with_i (h2 : (2 : K) ≠ 0) 
       obtain ⟨q, hq⟩ := ih t (by omega) (by omega) S4
       have hexp : hurwitzMinExp (t + 8) = hurwitzMinExp t + 4 := by
         unfold hurwitzMinExp
-        have hdiv : (t + 8) / 8 = t / 8 + 1 := by omega
-        have hmod : (t + 8) % 8 = t % 8 := by omega
-        rw [hdiv, hmod]
+        rw [show (t + 8) / 8 = t / 8 + 1 by omega, show (t + 8) % 8 = t % 8 by omega]
         ring
       rw [hexp, pow_add]
       refine ⟨q, ?_⟩
-      have hn16 : n = 16 * m4 := by omega
-      rw [hn16, hq]
+      rw [show n = 16 * m4 by omega, hq]
       ring
 
 private theorem two_pow_hurwitzMinExp_dvd_of_isHurwitzSystem (h2 : (2 : K) ≠ 0) {s n : ℕ}
@@ -512,7 +423,8 @@ theorem radon_hurwitz_composition_iff (h2 : (2 : K) ≠ 0) {r n : ℕ} (hn : 1 �
     · exact Nat.zero_le _
     · obtain ⟨A, hA⟩ := (hasSumSqComposition_iff_isHurwitzSystem h2 hr).mp hcomp
       have hdvd := two_pow_hurwitzMinExp_dvd_of_isHurwitzSystem h2 hn hA
-      obtain ⟨_, _, _, _, _, hgalois, _⟩ := radonHurwitzNum_spec
+      obtain ⟨_, _, _, _, hspec_rest⟩ := radonHurwitzNum_spec
+      obtain ⟨_, hgalois, _⟩ := hspec_rest
       have hspec := (hgalois hn (s := r - 1)).mpr hdvd
       omega
   · exact hasSumSqComposition_of_le_radonHurwitzNum K hn
@@ -521,7 +433,8 @@ theorem radon_hurwitz_composition_iff (h2 : (2 : K) ≠ 0) {r n : ℕ} (hn : 1 �
 to every field `K` with `(2 : K) ≠ 0`; Shapiro 2000, Ch. 1). -/
 theorem hurwitz_sum_of_squares_iff (h2 : (2 : K) ≠ 0) {n : ℕ} (hn : 1 ≤ n) :
     HasSumSqComposition K n n ↔ n ∈ ({1, 2, 4, 8} : Set ℕ) := by
-  obtain ⟨_, _, _, _, _, _, hfixed⟩ := radonHurwitzNum_spec
+  obtain ⟨_, _, _, _, hspec_rest⟩ := radonHurwitzNum_spec
+  obtain ⟨_, _, hfixed⟩ := hspec_rest
   exact (radon_hurwitz_composition_iff h2 hn).trans (hfixed hn)
 
 end BottClock
@@ -560,10 +473,8 @@ private theorem hasSumSqComposition_of_two_eq_zero {R : Type*} [CommSemiring R]
   rw [Finset.sum_eq_single (⟨0, hn⟩ : Fin n)]
   · simp
   · intro k _ hk
-    have hkv : k.val ≠ 0 := fun h0 => hk (Fin.ext h0)
-    simp [hkv]
-  · intro h0
-    exact absurd (Finset.mem_univ _) h0
+    simp [show k.val ≠ 0 from fun h0 => hk (Fin.ext h0)]
+  · exact fun h0 => absurd (Finset.mem_univ _) h0
 
 /-- Characteristic-`2` universal composition contrast (`(∑ x_i)² (∑ y_j)² = ((∑ x_i)(∑ y_j))²`),
 `ZMod 2` square composition for all `n ≥ 1`, and exact `(3, 2)` characteristic-`2` detector. -/
@@ -574,14 +485,11 @@ theorem hasSumSqComposition_charTwo_and_detector :
     (∀ {K : Type u} [Field K], HasSumSqComposition K 3 2 ↔ (2 : K) = 0) := by
   refine ⟨fun {R} _ h2 r {n} hn => hasSumSqComposition_of_two_eq_zero h2 r hn,
     fun {n} hn => hasSumSqComposition_of_two_eq_zero (by decide : (2 : ZMod 2) = 0) n hn,
-    fun {K} _ => ?_⟩
-  constructor
-  · intro hcomp
-    by_contra h2
-    have hle := (radon_hurwitz_composition_iff h2 (by decide : 1 ≤ 2)).mp hcomp
-    have hrho : radonHurwitzNum 2 = 2 := by decide
-    omega
-  · intro h2
-    exact hasSumSqComposition_of_two_eq_zero h2 3 (by decide)
+    fun {K} _ => ⟨fun hcomp => by
+      by_contra h2
+      have hle := (radon_hurwitz_composition_iff h2 (by decide : 1 ≤ 2)).mp hcomp
+      have hrho : radonHurwitzNum 2 = 2 := by decide
+      omega,
+      fun h2 => hasSumSqComposition_of_two_eq_zero h2 3 (by decide)⟩⟩
 
 end Cslib.Algebra.HurwitzRadonPfister

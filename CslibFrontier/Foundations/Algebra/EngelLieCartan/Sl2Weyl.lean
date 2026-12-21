@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Basic
 
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -80,24 +79,20 @@ private def sl2Quot (ρ : Sl2Rep K V) {W : Submodule K V} (hW : ρ.IsSubrep W) :
   E := Submodule.mapQ W W ρ.E (fun v hv => hW.map_E v hv)
   F := Submodule.mapQ W W ρ.F (fun v hv => hW.map_F v hv)
   H := Submodule.mapQ W W ρ.H (fun v hv => hW.map_H v hv)
-  comm_H_E := by
-    apply Submodule.linearMap_qext
-    ext v
-    change Submodule.Quotient.mk ((ρ.H.comp ρ.E - ρ.E.comp ρ.H) v) =
-      Submodule.Quotient.mk (((2 : K) • ρ.E) v)
-    rw [ρ.comm_H_E]
-  comm_H_F := by
-    apply Submodule.linearMap_qext
-    ext v
-    change Submodule.Quotient.mk ((ρ.H.comp ρ.F - ρ.F.comp ρ.H) v) =
-      Submodule.Quotient.mk (((-2 : K) • ρ.F) v)
-    rw [ρ.comm_H_F]
-  comm_E_F := by
-    apply Submodule.linearMap_qext
-    ext v
-    change Submodule.Quotient.mk ((ρ.E.comp ρ.F - ρ.F.comp ρ.E) v) =
-      Submodule.Quotient.mk (ρ.H v)
-    rw [ρ.comm_E_F]
+  comm_H_E := Submodule.linearMap_qext W (LinearMap.ext fun v => by
+    simp only [LinearMap.comp_apply, LinearMap.sub_apply, LinearMap.smul_apply,
+      Submodule.mkQ_apply, Submodule.mapQ_apply, ← Submodule.Quotient.mk_sub,
+      ← Submodule.Quotient.mk_smul]
+    exact congrArg (Submodule.Quotient.mk (p := W)) (LinearMap.congr_fun ρ.comm_H_E v))
+  comm_H_F := Submodule.linearMap_qext W (LinearMap.ext fun v => by
+    simp only [LinearMap.comp_apply, LinearMap.sub_apply, LinearMap.smul_apply,
+      Submodule.mkQ_apply, Submodule.mapQ_apply, ← Submodule.Quotient.mk_sub,
+      ← Submodule.Quotient.mk_smul]
+    exact congrArg (Submodule.Quotient.mk (p := W)) (LinearMap.congr_fun ρ.comm_H_F v))
+  comm_E_F := Submodule.linearMap_qext W (LinearMap.ext fun v => by
+    simp only [LinearMap.comp_apply, LinearMap.sub_apply,
+      Submodule.mkQ_apply, Submodule.mapQ_apply, ← Submodule.Quotient.mk_sub]
+    exact congrArg (Submodule.Quotient.mk (p := W)) (LinearMap.congr_fun ρ.comm_E_F v))
 
 private lemma sl2_isSubrep_map_subtype {ρ : Sl2Rep K V} {W : Submodule K V} (hW : ρ.IsSubrep W)
     {U : Submodule K W} (hU : (sl2Restrict ρ hW).IsSubrep U) :
@@ -169,7 +164,8 @@ private lemma sl2_trivial_of_finrank_eq_one {V : Type v} [AddCommGroup V] [Modul
     [FiniteDimensional K V] (ρ : Sl2Rep K V) (h1 : Module.finrank K V = 1) :
     ρ.E = 0 ∧ ρ.F = 0 ∧ ρ.H = 0 := by
   have hnt : Nontrivial V := Module.nontrivial_of_finrank_pos (R := K) (by omega)
-  obtain ⟨m, W, φ, _, hE, hF, hH⟩ := sl2_exists_highest_weight_subrep ρ hnt
+  obtain ⟨m, W, φ, rest⟩ := sl2_exists_highest_weight_subrep ρ hnt
+  obtain ⟨_, hE, hF, hH⟩ := rest
   have hWdim : Module.finrank K W = m + 1 := by
     rw [← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
   have hle : Module.finrank K W ≤ 1 := h1 ▸ Submodule.finrank_le W
@@ -177,14 +173,11 @@ private lemma sl2_trivial_of_finrank_eq_one {V : Type v} [AddCommGroup V] [Modul
   subst hm0
   have hWtop : W = ⊤ := Submodule.eq_top_of_finrank_eq (by omega)
   have hzero : ∀ (f : Module.End K V) (g : Module.End K (Fin 1 → K)),
-      (∀ x, (φ (g x)).val = f (φ x).val) → (∀ x, g x 0 = 0) → f = 0 := by
-    intro f g hfg hg0
+      (∀ x, (φ (g x)).val = f (φ x).val) → (∀ x, g x 0 = 0) → f = 0 := fun f g hfg hg0 => by
     ext v
     obtain ⟨x, hx⟩ := φ.surjective ⟨v, hWtop ▸ Submodule.mem_top⟩
     have hv : (φ x).val = v := congrArg Subtype.val hx
-    have hgx : g x = 0 := funext fun j => by
-      fin_cases j
-      exact hg0 x
+    have hgx : g x = 0 := funext fun j => Subsingleton.elim j 0 ▸ hg0 x
     rw [← hv, ← hfg x, hgx, map_zero]
     rfl
   exact ⟨hzero ρ.E (sl2StdRep K 0).E hE (fun _ => by simp),
@@ -209,34 +202,22 @@ private lemma sl2_weyl_codim_one_irred {V : Type v} [AddCommGroup V] [Module K V
       congrArg Subtype.val (LinearMap.congr_fun hW_triv.left ⟨w, hw⟩)
     have hFW : ∀ w ∈ W, ρ.F w = 0 := fun w hw =>
       congrArg Subtype.val (LinearMap.congr_fun hW_triv.right.left ⟨w, hw⟩)
-    have hHW : ∀ w ∈ W, ρ.H w = 0 := fun w hw =>
-      congrArg Subtype.val (LinearMap.congr_fun hW_triv.right.right ⟨w, hw⟩)
     have hH0 : ∀ v : V, ρ.H v = 0 := fun v => by
       have h := LinearMap.congr_fun ρ.comm_E_F v
       simp only [LinearMap.sub_apply, LinearMap.comp_apply] at h
       rw [hEW _ (him_F v), hFW _ (him_E v), sub_self] at h
       exact h.symm
-    have hE0 : ∀ v : V, ρ.E v = 0 := fun v => by
-      have h := LinearMap.congr_fun ρ.comm_H_E v
-      simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.smul_apply] at h
-      rw [hH0 (ρ.E v), hH0 v, map_zero, sub_self] at h
-      exact (smul_eq_zero.mp h.symm).resolve_left (by norm_num : (2 : K) ≠ 0)
-    have hF0 : ∀ v : V, ρ.F v = 0 := fun v => by
-      have h := LinearMap.congr_fun ρ.comm_H_F v
-      simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.smul_apply] at h
-      rw [hH0 (ρ.F v), hH0 v, map_zero, sub_self] at h
-      exact (smul_eq_zero.mp h.symm).resolve_left (by norm_num : (-2 : K) ≠ 0)
+    have hEF0 : ∀ {T : Module.End K V} {c : K}, c ≠ 0 →
+        ρ.H.comp T - T.comp ρ.H = c • T → ∀ v : V, T v = 0 := fun hc hcomm v => by
+      have h := LinearMap.congr_fun hcomm v
+      simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.smul_apply,
+        hH0, map_zero, sub_self] at h
+      exact (smul_eq_zero.mp h.symm).resolve_left hc
+    have hE0 := hEF0 (by norm_num : (2 : K) ≠ 0) ρ.comm_H_E
+    have hF0 := hEF0 (by norm_num : (-2 : K) ≠ 0) ρ.comm_H_F
     obtain ⟨U, hU⟩ := Submodule.exists_isCompl W
-    refine ⟨U, ⟨?_, ?_, ?_⟩, hU⟩
-    · intro v _
-      rw [hE0 v]
-      exact zero_mem U
-    · intro v _
-      rw [hF0 v]
-      exact zero_mem U
-    · intro v _
-      rw [hH0 v]
-      exact zero_mem U
+    exact ⟨U, ⟨fun v _ => (hE0 v).symm ▸ zero_mem U, fun v _ => (hF0 v).symm ▸ zero_mem U,
+      fun v _ => (hH0 v).symm ▸ zero_mem U⟩, hU⟩
   · -- `m ≥ 1`: Casimir acts by `c = m(m + 2) ≠ 0` on `W` and maps `V → W`.
     let C := sl2Casimir ρ
     have hC_im : ∀ v : V, C v ∈ W := fun v => by
@@ -276,8 +257,8 @@ private lemma sl2_weyl_codim_one :
       subst hWbot
       exact ⟨⊤, ⟨fun _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩, isCompl_bot_top⟩
     · have hW_nt : Nontrivial W := Module.nontrivial_of_finrank_pos (R := K) (by omega)
-      obtain ⟨m, W₁', φ, hW₁'_sub, hE, hF, hH⟩ :=
-        sl2_exists_highest_weight_subrep (sl2Restrict ρ hW) hW_nt
+      obtain ⟨m, W₁', φ, rest⟩ := sl2_exists_highest_weight_subrep (sl2Restrict ρ hW) hW_nt
+      obtain ⟨hW₁'_sub, hE, hF, hH⟩ := rest
       let W₁ : Submodule K V := W₁'.map W.subtype
       have hW₁_le : W₁ ≤ W := Submodule.map_subtype_le W W₁'
       have hW₁_sub : ρ.IsSubrep W₁ := sl2_isSubrep_map_subtype hW hW₁'_sub
@@ -314,20 +295,16 @@ private lemma sl2_weyl_codim_one :
           ih (Module.finrank K Wq) hWq_dim_lt (sl2Quot ρ hW₁_sub) Wq hWq_sub rfl hWq_codim
         let U : Submodule K V := Uq.comap W₁.mkQ
         have hU_sub : ρ.IsSubrep U :=
-          ⟨fun _ hv => hUq_sub.map_E _ hv, fun _ hv => hUq_sub.map_F _ hv,
-            fun _ hv => hUq_sub.map_H _ hv⟩
+          ⟨fun _ => hUq_sub.map_E _, fun _ => hUq_sub.map_F _, fun _ => hUq_sub.map_H _⟩
         have hW₁_le_U : W₁ ≤ U := fun v hv => by
-          change Submodule.Quotient.mk v ∈ Uq
-          rw [(Submodule.Quotient.mk_eq_zero W₁).mpr hv]
+          rw [Submodule.mem_comap, Submodule.mkQ_apply, (Submodule.Quotient.mk_eq_zero W₁).mpr hv]
           exact zero_mem Uq
         have hWU_top : W ⊔ U = ⊤ := eq_top_iff.mpr fun v _ => by
           rcases Submodule.mem_sup.mp (hUq_compl.sup_eq_top ▸ Submodule.mem_top :
             W₁.mkQ v ∈ Wq ⊔ Uq) with ⟨_, ⟨w, hw, rfl⟩, uq, huq, heq⟩
           obtain ⟨u, rfl⟩ := Submodule.Quotient.mk_surjective W₁ uq
           have hdiff : v - (w + u) ∈ W₁ := (Submodule.Quotient.mk_eq_zero W₁).mp (by
-            change W₁.mkQ (v - (w + u)) = 0
-            rw [map_sub, map_add, ← heq]
-            simp [Submodule.mkQ_apply])
+            rw [← Submodule.mkQ_apply, map_sub, map_add, Submodule.mkQ_apply W₁ u, heq, sub_self])
           exact Submodule.mem_sup.mpr
             ⟨w, hw, (v - (w + u)) + u, add_mem (hW₁_le_U hdiff) huq, by abel⟩
         have hWU_inf : W ⊓ U = W₁ := le_antisymm (fun v ⟨hvW, hvU⟩ =>
@@ -347,20 +324,17 @@ private lemma sl2_weyl_codim_one :
           omega
         obtain ⟨LU, hLU_sub, hLU_compl⟩ :=
           ih (Module.finrank K W₁) hW₁_fin_lt (sl2Restrict ρ hU_sub) W₁U
-            ⟨fun u hu => hW₁_sub.map_E u.val hu, fun u hu => hW₁_sub.map_F u.val hu,
-              fun u hu => hW₁_sub.map_H u.val hu⟩ hW₁U_dim hW₁U_codim
+            ⟨fun u => hW₁_sub.map_E u.val, fun u => hW₁_sub.map_F u.val,
+              fun u => hW₁_sub.map_H u.val⟩ hW₁U_dim hW₁U_codim
         let Lsub : Submodule K V := LU.map U.subtype
         have hW₁_sup_Lsub : W₁ ⊔ Lsub = U := by
           rw [← hW₁U_map, ← Submodule.map_sup, hLU_compl.sup_eq_top, Submodule.map_top,
             Submodule.range_subtype]
         refine ⟨Lsub, sl2_isSubrep_map_subtype hU_sub hLU_sub,
           Submodule.disjoint_def.mpr fun v hvW ⟨u, huL, huEq⟩ => ?_, codisjoint_iff.mpr ?_⟩
-        · have huW₁ : u ∈ W₁U := by
-            change u.val ∈ W₁
-            rw [← hWU_inf]
-            exact ⟨(show u.val = v from huEq) ▸ hvW, u.property⟩
-          rw [← huEq, Submodule.disjoint_def.mp hLU_compl.disjoint u huW₁ huL]
-          rfl
+        · have huW₁ : u ∈ W₁U := Submodule.mem_comap.mpr (hWU_inf ▸ ⟨huEq ▸ hvW, u.property⟩)
+          exact huEq ▸ congrArg Subtype.val
+            (Submodule.disjoint_def.mp hLU_compl.disjoint u huW₁ huL)
         · rw [← sup_eq_left.mpr hW₁_le, sup_assoc, hW₁_sup_Lsub, hWU_top]
 
 /-- Given an `sl_2(K)`-representation on `E` and a codimension-1 subrepresentation `U₀ = ker f`
@@ -372,9 +346,7 @@ private lemma sl2_codim_one_exists_invariant {E : Type v} [AddCommGroup E] [Modu
     (hsurj : Function.Surjective evalScal) :
     ∃ x : E, evalScal x ≠ 0 ∧ ρ.E x = 0 ∧ ρ.F x = 0 ∧ ρ.H x = 0 := by
   have hcodim1 : Module.finrank K (E ⧸ U₀) = 1 := by
-    rw [← hker]
-    have e := LinearMap.quotKerEquivOfSurjective evalScal hsurj
-    rw [e.finrank_eq, Module.finrank_self]
+    rw [← hker, (LinearMap.quotKerEquivOfSurjective evalScal hsurj).finrank_eq, Module.finrank_self]
   obtain ⟨L_rep, hL_sub, hL_compl⟩ :=
     sl2_weyl_codim_one (Module.finrank K U₀) ρ U₀ hU₀ rfl hcodim1
   have hL_dim : Module.finrank K L_rep = 1 := by
@@ -387,11 +359,10 @@ private lemma sl2_codim_one_exists_invariant {E : Type v} [AddCommGroup E] [Modu
   obtain ⟨⟨φ₀, hφ₀_L⟩, hφ₀_ne⟩ := exists_ne (0 : L_rep)
   have hφ₀_not_U₀ : φ₀ ∉ U₀ := fun hU₀_mem =>
     hφ₀_ne (Subtype.ext (Submodule.disjoint_def.mp hL_compl.disjoint φ₀ hU₀_mem hφ₀_L))
-  have hc_ne : evalScal φ₀ ≠ 0 := fun h0 => hφ₀_not_U₀ (hker ▸ h0)
-  refine ⟨φ₀, hc_ne, ?_, ?_, ?_⟩
-  · exact congrArg Subtype.val (LinearMap.congr_fun hL_triv.left ⟨φ₀, hφ₀_L⟩)
-  · exact congrArg Subtype.val (LinearMap.congr_fun hL_triv.right.left ⟨φ₀, hφ₀_L⟩)
-  · exact congrArg Subtype.val (LinearMap.congr_fun hL_triv.right.right ⟨φ₀, hφ₀_L⟩)
+  exact ⟨φ₀, fun h0 => hφ₀_not_U₀ (hker ▸ h0),
+    congrArg Subtype.val (LinearMap.congr_fun hL_triv.left ⟨φ₀, hφ₀_L⟩),
+    congrArg Subtype.val (LinearMap.congr_fun hL_triv.right.left ⟨φ₀, hφ₀_L⟩),
+    congrArg Subtype.val (LinearMap.congr_fun hL_triv.right.right ⟨φ₀, hφ₀_L⟩)⟩
 
 /-- **Weyl's complete reducibility theorem for `sl_2(K)`** over every `[Field K] [CharZero K]`. -/
 private lemma sl2_weyl_complete_reducibility {V : Type v} [AddCommGroup V] [Module K V]
@@ -416,23 +387,20 @@ private lemma sl2_weyl_complete_reducibility {V : Type v} [AddCommGroup V] [Modu
   have hact_zero : ∀ (X : Module.End K V) (XW : Module.End K W),
       (∀ w : W, (XW w).val = X w.val) → ∀ f ∈ U₁, ∀ w : W, actHom X XW f w.val = 0 := by
     rintro X XW hXW f ⟨c, hc⟩ w
-    change XW (f w.val) - f (X w.val) = 0
+    simp only [actHom, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.sub_apply, LinearMap.comp_apply]
     rw [hc w, map_smul, ← hXW w, hc (XW w), sub_self]
+  have hU₁_mem : ∀ {X : Module.End K V} {XW : Module.End K W},
+      (∀ w : W, (XW w).val = X w.val) → ∀ f ∈ U₁, actHom X XW f ∈ U₁ := fun hXW f hf =>
+    ⟨0, fun w => (hact_zero _ _ hXW f hf w).trans (zero_smul _ _).symm⟩
   have hU₁_sub : ρHom.IsSubrep U₁ :=
-    ⟨fun f hf => ⟨0, fun w =>
-      (hact_zero ρ.E ρW.E (fun _ => rfl) f hf w).trans (zero_smul K w).symm⟩,
-     fun f hf => ⟨0, fun w =>
-      (hact_zero ρ.F ρW.F (fun _ => rfl) f hf w).trans (zero_smul K w).symm⟩,
-     fun f hf => ⟨0, fun w =>
-      (hact_zero ρ.H ρW.H (fun _ => rfl) f hf w).trans (zero_smul K w).symm⟩⟩
+    ⟨hU₁_mem fun _ => rfl, hU₁_mem fun _ => rfl, hU₁_mem fun _ => rfl⟩
   have hU₀_sub : (sl2Restrict ρHom hU₁_sub).IsSubrep U₀ :=
     ⟨fun f _ w => hact_zero ρ.E ρW.E (fun _ => rfl) f.val f.property w,
      fun f _ w => hact_zero ρ.F ρW.F (fun _ => rfl) f.val f.property w,
      fun f _ w => hact_zero ρ.H ρW.H (fun _ => rfl) f.val f.property w⟩
   -- Read off the scalar `evalScal f` on `W` via a basis coordinate of `W`.
-  have hW_pos : 0 < Module.finrank K W := by
-    by_contra h0
-    exact hWbot (Submodule.finrank_eq_zero.mp (by omega))
+  have hW_pos : 0 < Module.finrank K W :=
+    Nat.pos_of_ne_zero fun h0 => hWbot (Submodule.finrank_eq_zero.mp h0)
   let b := Module.finBasis K W
   let i₀ : Fin (Module.finrank K W) := ⟨0, hW_pos⟩
   let evalScal : U₁ →ₗ[K] K :=
@@ -443,31 +411,28 @@ private lemma sl2_weyl_complete_reducibility {V : Type v} [AddCommGroup V] [Modu
     intro f w
     rcases f.property with ⟨c, hc⟩
     have hce : evalScal f = c := by
-      change b.repr (f.val (b i₀).val) i₀ = c
+      dsimp only [evalScal, LinearMap.coe_mk, AddHom.coe_mk]
       rw [hc (b i₀), map_smul, smul_apply, b.repr_self, Finsupp.single_eq_same,
         smul_eq_mul, mul_one]
     rw [hce, hc w]
   have heval_ker : LinearMap.ker evalScal = U₀ := by
     ext f
     refine ⟨fun h w => by rw [heval_spec f w, h, zero_smul], fun hf => ?_⟩
-    change b.repr (f.val (b i₀).val) i₀ = 0
-    rw [hf (b i₀), map_zero, zero_apply]
+    simp [evalScal, hf (b i₀)]
   obtain ⟨W_lin, hW_lin⟩ := Submodule.exists_isCompl W
   let π₀ : V →ₗ[K] W := W.projectionOnto W_lin hW_lin
   have hπ₀_mem : π₀ ∈ U₁ := ⟨1, fun w => by simp [π₀]⟩
-  have heval_surj : Function.Surjective evalScal := fun c => ⟨c • ⟨π₀, hπ₀_mem⟩, by
-    change b.repr (c • π₀ (b i₀).val) i₀ = c
-    simp [π₀, b.repr_self]⟩
+  have heval_surj : Function.Surjective evalScal := fun c =>
+    ⟨c • ⟨π₀, hπ₀_mem⟩, by simp [evalScal, π₀, b.repr_self]⟩
   obtain ⟨φ₀, hc_ne, hφ₀_E0, hφ₀_F0, hφ₀_H0⟩ :=
     sl2_codim_one_exists_invariant (sl2Restrict ρHom hU₁_sub) U₀ hU₀_sub
       evalScal heval_ker heval_surj
   have hker_inv : ∀ (X : Module.End K V) (XW : Module.End K W),
-      actHom X XW φ₀.val = 0 → ∀ v ∈ LinearMap.ker φ₀.val, X v ∈ LinearMap.ker φ₀.val := by
-    intro X XW h0 v hv
-    rw [LinearMap.mem_ker] at hv ⊢
-    have hcomm := (sub_eq_zero.mp (LinearMap.congr_fun h0 v)).symm
-    rw [LinearMap.comp_apply, LinearMap.comp_apply] at hcomm
-    rw [hcomm, hv, map_zero]
+      actHom X XW φ₀.val = 0 → ∀ v ∈ LinearMap.ker φ₀.val, X v ∈ LinearMap.ker φ₀.val :=
+    fun X XW h0 v hv => by
+      have hcomm := (sub_eq_zero.mp (LinearMap.congr_fun h0 v)).symm
+      simp only [LinearMap.mem_ker, LinearMap.comp_apply] at hv hcomm ⊢
+      rw [hcomm, hv, map_zero]
   exact ⟨LinearMap.ker φ₀.val,
     ⟨hker_inv ρ.E ρW.E (congrArg Subtype.val hφ₀_E0),
      hker_inv ρ.F ρW.F (congrArg Subtype.val hφ₀_F0),
@@ -514,11 +479,8 @@ private lemma sl2StdRep_lefschetz (K : Type u) [Field K] [CharZero K] (m : ℕ) 
     | succ a ih =>
       intro j ha
       obtain ⟨c, hc, hstep⟩ := ih j (by omega)
-      have hpos_j : 0 < (⟨j.val - a, by omega⟩ : Fin (m + 1)).val := by
-        dsimp only
-        omega
       rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply, hstep, map_smul,
-        sl2StdRep_E_single K m ⟨j.val - a, by omega⟩ hpos_j, smul_smul]
+        sl2StdRep_E_single K m ⟨j.val - a, by omega⟩ (Nat.sub_pos_of_lt ha), smul_smul]
       have hpos : 0 < (j.val - a) * (m + 1 - (j.val - a)) := Nat.mul_pos (by omega) (by omega)
       exact ⟨c * (((j.val - a) * (m + 1 - (j.val - a)) : ℕ) : K),
         mul_ne_zero hc (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hpos)), rfl⟩
@@ -610,11 +572,10 @@ private lemma Sl2HasLefschetz.of_isCompl {V : Type v} [AddCommGroup V] [Module K
     let x : W := ⟨w0, hw0⟩
     let u : U := ⟨u0, hu0⟩
     have hHsum : (ρ.H x.val - (w : K) • x.val) + (ρ.H u.val - (w : K) • u.val) = 0 := by
-      have hker := (Sl2Rep.mem_weightSpace_iff ρ w _).mp hv
+      have hker := sub_eq_zero.mpr ((Sl2Rep.mem_weightSpace_iff ρ w _).mp hv)
       rw [map_add, smul_add] at hker
-      calc (ρ.H x.val - (w : K) • x.val) + (ρ.H u.val - (w : K) • u.val)
-          = (ρ.H x.val + ρ.H u.val) - ((w : K) • x.val + (w : K) • u.val) := by abel
-        _ = 0 := sub_eq_zero.mpr hker
+      rw [← hker]
+      abel
     obtain ⟨hW0, hU0⟩ := hWU_zero
       (sub_mem (hW.map_H _ x.property) (W.smul_mem _ x.property))
       (sub_mem (hU.map_H _ u.property) (U.smul_mem _ u.property)) hHsum
@@ -660,7 +621,8 @@ private lemma sl2Rep_weight_and_lefschetz :
       exact ⟨Subsingleton.elim _ _, fun _ _ _ _ _ _ => Subsingleton.elim _ _,
         fun _ _ _ _ _ => ⟨0, zero_mem _, Subsingleton.elim _ _⟩⟩
     · have hnt : Nontrivial V := Module.nontrivial_of_finrank_pos (R := K) (by omega)
-      obtain ⟨m, W, φ, hW_sub, hE, _, hH⟩ := sl2_exists_highest_weight_subrep ρ hnt
+      obtain ⟨m, W, φ, rest⟩ := sl2_exists_highest_weight_subrep ρ hnt
+      obtain ⟨hW_sub, hE, _, hH⟩ := rest
       obtain ⟨U, hU_sub, hcompl⟩ := sl2_weyl_complete_reducibility ρ W hW_sub
       have hW_dim : Module.finrank K W = m + 1 := by
         rw [← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
@@ -746,18 +708,16 @@ theorem sl2Rep_weyl_lefschetz_and_classification {V : Type v}
   · -- Classification of nontrivial irreducible representations.
     rintro ⟨hdim_pos, hirred⟩
     have hnt : Nontrivial V := Module.nontrivial_of_finrank_pos hdim_pos
-    obtain ⟨m, W, φ, hW_sub, hE, hF, hH⟩ := sl2_exists_highest_weight_subrep ρ hnt
-    have hW_ne : W ≠ ⊥ := fun hbot => by
-      have hdim : Module.finrank K W = 0 := by rw [hbot, finrank_bot]
-      have hdim' : Module.finrank K W = m + 1 := by
-        rw [← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
+    obtain ⟨m, W, φ, rest⟩ := sl2_exists_highest_weight_subrep ρ hnt
+    obtain ⟨hW_sub, hE, hF, hH⟩ := rest
+    have hW_dim : Module.finrank K W = m + 1 := by
+      rw [← φ.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
+    have hW_top : W = ⊤ := (hirred W hW_sub).resolve_left fun hbot => by
+      rw [hbot, finrank_bot] at hW_dim
       omega
-    have hW_top : W = ⊤ := (hirred W hW_sub).resolve_left hW_ne
     have hdim_V : Module.finrank K V = m + 1 := by
-      rw [← finrank_top K V, ← hW_top, ← φ.finrank_eq, Module.finrank_fintype_fun_eq_card,
-        Fintype.card_fin]
-    have hm_eq : Module.finrank K V - 1 = m := by omega
-    rw [hm_eq]
+      rw [← finrank_top K V, ← hW_top, hW_dim]
+    rw [show Module.finrank K V - 1 = m by omega]
     exact ⟨φ.trans ((LinearEquiv.ofEq W ⊤ hW_top).trans Submodule.topEquiv), hE, hF, hH⟩
 
 end Weyl

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Cartan
 
-import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Determinant
 import Mathlib.Tactic.Ring
 
@@ -119,15 +118,15 @@ private lemma Sl2Rep.toLieHom_map_lie (ρ : Sl2Rep K V)
   have hx11 : x.val 1 1 = -x.val 0 0 := htr x
   have hy11 : y.val 1 1 = -y.val 0 0 := htr y
   have h01 : ⁅x, y⁆.val 0 1 = 2 * (x.val 0 0 * y.val 0 1 - x.val 0 1 * y.val 0 0) := by
-    change (x.val * y.val - y.val * x.val) 0 1 = _
+    rw [LieSubalgebra.coe_bracket, Ring.lie_def]
     simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_two, hx11, hy11]
     ring
   have h10 : ⁅x, y⁆.val 1 0 = 2 * (x.val 1 0 * y.val 0 0 - x.val 0 0 * y.val 1 0) := by
-    change (x.val * y.val - y.val * x.val) 1 0 = _
+    rw [LieSubalgebra.coe_bracket, Ring.lie_def]
     simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_two, hx11, hy11]
     ring
   have h00 : ⁅x, y⁆.val 0 0 = x.val 0 1 * y.val 1 0 - x.val 1 0 * y.val 0 1 := by
-    change (x.val * y.val - y.val * x.val) 0 0 = _
+    rw [LieSubalgebra.coe_bracket, Ring.lie_def]
     simp only [Matrix.sub_apply, Matrix.mul_apply, Fin.sum_univ_two]
     ring
   have hHE : ⁅ρ.H, ρ.E⁆ = (2 : K) • ρ.E := ρ.comm_H_E
@@ -137,26 +136,8 @@ private lemma Sl2Rep.toLieHom_map_lie (ρ : Sl2Rep K V)
   have hFH : ⁅ρ.F, ρ.H⁆ = (2 : K) • ρ.F := by rw [← lie_skew, hHF, ← neg_smul, neg_neg]
   have hFE : ⁅ρ.F, ρ.E⁆ = -ρ.H := by rw [← lie_skew, hEF]
   rw [h01, h10, h00]
-  simp only [add_lie, lie_add, smul_lie, lie_smul, lie_self]
-  simp only [hHE, hHF, hEF, hEH, hFH, hFE, smul_add, smul_neg, smul_smul, neg_smul,
-    smul_zero, add_zero, zero_add]
-  have hE : (2 * (x.val 0 0 * y.val 0 1 - x.val 0 1 * y.val 0 0)) • ρ.E =
-      (y.val 0 1 * (x.val 0 0 * 2)) • ρ.E + (-(y.val 0 0 * (x.val 0 1 * 2))) • ρ.E := by
-    rw [← add_smul]
-    congr 1
-    ring
-  have hF : (2 * (x.val 1 0 * y.val 0 0 - x.val 0 0 * y.val 1 0)) • ρ.F =
-      (y.val 0 0 * (x.val 1 0 * 2)) • ρ.F + (-(y.val 1 0 * (x.val 0 0 * 2))) • ρ.F := by
-    rw [← add_smul]
-    congr 1
-    ring
-  have hH : (x.val 0 1 * y.val 1 0 - x.val 1 0 * y.val 0 1) • ρ.H =
-      (y.val 1 0 * x.val 0 1) • ρ.H + (-(y.val 0 1 * x.val 1 0)) • ρ.H := by
-    rw [← add_smul]
-    congr 1
-    ring
-  rw [hE, hF, hH, neg_smul, neg_smul, neg_smul]
-  abel
+  simp only [add_lie, lie_add, smul_lie, lie_smul, lie_self, hHE, hHF, hEF, hEH, hFH, hFE]
+  module
 
 /-- Lie-algebra homomorphism `LieAlgebra.SpecialLinear.sl (Fin 2) K →ₗ⁅K⁆ Module.End K V`
 determined by an `Sl2Rep K V`. -/
@@ -164,12 +145,17 @@ determined by an `Sl2Rep K V`. -/
     LieAlgebra.SpecialLinear.sl (Fin 2) K →ₗ⁅K⁆ Module.End K V where
   toFun x := x.val 0 1 • ρ.E + x.val 1 0 • ρ.F + x.val 0 0 • ρ.H
   map_add' x y := by
-    change (x.val + y.val) 0 1 • ρ.E + (x.val + y.val) 1 0 • ρ.F + (x.val + y.val) 0 0 • ρ.H = _
-    simp only [Matrix.add_apply, add_smul]
-    abel
+    have h : (x.val + y.val) 0 1 • ρ.E + (x.val + y.val) 1 0 • ρ.F + (x.val + y.val) 0 0 • ρ.H =
+        (x.val 0 1 • ρ.E + x.val 1 0 • ρ.F + x.val 0 0 • ρ.H) +
+          (y.val 0 1 • ρ.E + y.val 1 0 • ρ.F + y.val 0 0 • ρ.H) := by
+      simp only [Matrix.add_apply, add_smul]
+      abel
+    exact h
   map_smul' c x := by
-    change (c • x.val) 0 1 • ρ.E + (c • x.val) 1 0 • ρ.F + (c • x.val) 0 0 • ρ.H = _
-    simp only [Matrix.smul_apply, smul_eq_mul, RingHom.id_apply, smul_add, mul_smul]
+    have h : (c • x.val) 0 1 • ρ.E + (c • x.val) 1 0 • ρ.F + (c • x.val) 0 0 • ρ.H =
+        c • (x.val 0 1 • ρ.E + x.val 1 0 • ρ.F + x.val 0 0 • ρ.H) := by
+      simp only [Matrix.smul_apply, smul_eq_mul, smul_add, mul_smul]
+    exact h
   map_lie' {x y} := by exact Sl2Rep.toLieHom_map_lie ρ x y
 
 /-- Extract an `Sl2Rep K V` from any Lie-algebra homomorphism
@@ -179,15 +165,12 @@ determined by an `Sl2Rep K V`. -/
   E := φ (sl2BasisE K)
   F := φ (sl2BasisF K)
   H := φ (sl2BasisH K)
-  comm_H_E := by
-    change ⁅φ (sl2BasisH K), φ (sl2BasisE K)⁆ = (2 : K) • φ (sl2BasisE K)
-    rw [← φ.map_lie, (sl2_brackets K).left, map_smul]
-  comm_H_F := by
-    change ⁅φ (sl2BasisH K), φ (sl2BasisF K)⁆ = (-2 : K) • φ (sl2BasisF K)
-    rw [← φ.map_lie, (sl2_brackets K).right.left, map_smul]
-  comm_E_F := by
-    change ⁅φ (sl2BasisE K), φ (sl2BasisF K)⁆ = φ (sl2BasisH K)
-    rw [← φ.map_lie, (sl2_brackets K).right.right]
+  comm_H_E := (φ.map_lie (sl2BasisH K) (sl2BasisE K)).symm.trans (by
+    rw [(sl2_brackets K).left, map_smul])
+  comm_H_F := (φ.map_lie (sl2BasisH K) (sl2BasisF K)).symm.trans (by
+    rw [(sl2_brackets K).right.left, map_smul])
+  comm_E_F := (φ.map_lie (sl2BasisE K) (sl2BasisF K)).symm.trans
+    (congrArg φ (sl2_brackets K).right.right)
 
 /-- Canonical equivalence between `Sl2Rep K V` and Mathlib Lie-algebra homomorphisms
 `LieAlgebra.SpecialLinear.sl (Fin 2) K →ₗ⁅K⁆ Module.End K V`. -/
@@ -197,15 +180,8 @@ determined by an `Sl2Rep K V`. -/
   toFun := Sl2Rep.toLieHom
   invFun := Sl2Rep.ofLieHom
   left_inv ρ := by
-    cases ρ with
-    | mk E F H h1 h2 h3 =>
-      have hE : Sl2Rep.toLieHom ⟨E, F, H, h1, h2, h3⟩ (sl2BasisE K) = E := by
-        simp [Sl2Rep.toLieHom, sl2BasisE]
-      have hF : Sl2Rep.toLieHom ⟨E, F, H, h1, h2, h3⟩ (sl2BasisF K) = F := by
-        simp [Sl2Rep.toLieHom, sl2BasisF]
-      have hH : Sl2Rep.toLieHom ⟨E, F, H, h1, h2, h3⟩ (sl2BasisH K) = H := by
-        simp [Sl2Rep.toLieHom, sl2BasisH]
-      simp only [Sl2Rep.ofLieHom, hE, hF, hH]
+    cases ρ
+    simp [Sl2Rep.ofLieHom, Sl2Rep.toLieHom, sl2BasisE, sl2BasisF, sl2BasisH]
   right_inv φ := by
     ext x v
     conv_rhs => rw [sl2_decomp x]
@@ -316,12 +292,9 @@ private def sl2StdH (m : ℕ) : Module.End K (Fin (m + 1) → K) where
 private lemma sl2Std_comm_H_E (m : ℕ) :
     (sl2StdH K m).comp (sl2StdE K m) - (sl2StdE K m).comp (sl2StdH K m) =
       (2 : K) • sl2StdE K m := by
-  apply LinearMap.ext
-  intro x
-  ext j
-  change sl2StdH K m (sl2StdE K m x) j - sl2StdE K m (sl2StdH K m x) j =
-    (2 : K) * sl2StdE K m x j
-  dsimp only [sl2StdH, sl2StdE, LinearMap.coe_mk, AddHom.coe_mk]
+  ext x j
+  simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.smul_apply, Pi.sub_apply,
+    Pi.smul_apply, smul_eq_mul, sl2StdH, sl2StdE, LinearMap.coe_mk, AddHom.coe_mk]
   by_cases hj : j.val + 1 < m + 1
   · simp only [hj, ↓reduceDIte]
     push_cast
@@ -332,12 +305,9 @@ private lemma sl2Std_comm_H_E (m : ℕ) :
 private lemma sl2Std_comm_H_F (m : ℕ) :
     (sl2StdH K m).comp (sl2StdF K m) - (sl2StdF K m).comp (sl2StdH K m) =
       (-2 : K) • sl2StdF K m := by
-  apply LinearMap.ext
-  intro x
-  ext j
-  change sl2StdH K m (sl2StdF K m x) j - sl2StdF K m (sl2StdH K m x) j =
-    (-2 : K) * sl2StdF K m x j
-  dsimp only [sl2StdH, sl2StdF, LinearMap.coe_mk, AddHom.coe_mk]
+  ext x j
+  simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.smul_apply, Pi.sub_apply,
+    Pi.smul_apply, smul_eq_mul, sl2StdH, sl2StdF, LinearMap.coe_mk, AddHom.coe_mk]
   by_cases hj : 0 < j.val
   · have hsub : ((j.val - 1 : ℕ) : K) = (j.val : K) - 1 := by
       rw [Nat.cast_sub (by omega), Nat.cast_one]
@@ -428,20 +398,15 @@ lemma sl2StdRep_E_single (m : ℕ) (j : Fin (m + 1)) (hj : 0 < j.val) :
   by_cases hr : r = ⟨j.val - 1, by omega⟩
   · subst hr
     have hlt : j.val - 1 + 1 < m + 1 := by omega
-    have hidx : (⟨j.val - 1 + 1, hlt⟩ : Fin (m + 1)) = j := Fin.ext (Nat.sub_add_cancel hj)
-    have h1 : j.val - 1 + 1 = j.val := by omega
-    have h2 : m - (j.val - 1) = m + 1 - j.val := by omega
-    rw [dite_eq_left hlt, hidx, h1, h2]
+    rw [dite_eq_left hlt, show (⟨j.val - 1 + 1, hlt⟩ : Fin (m + 1)) = j from
+      Fin.ext (Nat.sub_add_cancel hj), show j.val - 1 + 1 = j.val by omega,
+      show m - (j.val - 1) = m + 1 - j.val by omega]
     simp
   · rw [ite_eq_right hr, mul_zero]
     by_cases hlt : r.val + 1 < m + 1
-    · rw [dite_eq_left hlt]
-      have hne : (⟨r.val + 1, hlt⟩ : Fin (m + 1)) ≠ j := fun h =>
-        hr (Fin.ext (by
-          have hval := congrArg Fin.val h
-          dsimp only at hval ⊢
-          omega))
-      rw [ite_eq_right hne, mul_zero]
+    · have hne : (⟨r.val + 1, hlt⟩ : Fin (m + 1)) ≠ j :=
+        fun h => hr (Fin.ext (Nat.eq_sub_of_add_eq (congrArg Fin.val h)))
+      rw [dite_eq_left hlt, ite_eq_right hne, mul_zero]
     · rw [dite_eq_right hlt]
 
 private lemma sl2StdRep_E_single_zero (m : ℕ) :
@@ -449,8 +414,7 @@ private lemma sl2StdRep_E_single_zero (m : ℕ) :
   ext r
   rw [sl2StdRep_E_apply]
   split_ifs with hlt
-  · have hne : (⟨r.val + 1, hlt⟩ : Fin (m + 1)) ≠ 0 := Fin.succ_ne_zero ⟨r.val, by omega⟩
-    simp [hne]
+  · simp
   · rfl
 
 private lemma sl2StdRep_F_single (m : ℕ) (j : Fin (m + 1)) (hj : j.val + 1 < m + 1) :
@@ -462,16 +426,11 @@ private lemma sl2StdRep_F_single (m : ℕ) (j : Fin (m + 1)) (hj : j.val + 1 < m
     by_cases heq : r = ⟨j.val + 1, hj⟩
     · subst heq
       simp
-    · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ j := fun h =>
-        heq (Fin.ext (by
-          have hval := congrArg Fin.val h
-          dsimp only at hval ⊢
-          omega))
+    · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ j :=
+        fun h => heq (Fin.ext (Nat.eq_add_of_sub_eq hr (congrArg Fin.val h)))
       simp [heq, hne]
-  · have hne : r ≠ ⟨j.val + 1, hj⟩ := fun h => by
-      have hval := congrArg Fin.val h
-      dsimp only at hval
-      omega
+  · have hne : r ≠ ⟨j.val + 1, hj⟩ := fun h =>
+      Nat.succ_ne_zero j.val ((congrArg Fin.val h).symm.trans (Nat.eq_zero_of_not_pos hr))
     simp [hr, hne]
 
 private lemma sl2StdRep_F_single_last (m : ℕ) :
@@ -479,10 +438,8 @@ private lemma sl2StdRep_F_single_last (m : ℕ) :
   ext r
   rw [sl2StdRep_F_apply]
   split_ifs with hr
-  · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ Fin.last m := fun h => by
-      have hval := congrArg Fin.val h
-      dsimp only [Fin.last] at hval
-      omega
+  · have hne : (⟨r.val - 1, by omega⟩ : Fin (m + 1)) ≠ Fin.last m :=
+      fun h => (show r.val - 1 ≠ m by omega) (congrArg Fin.val h)
     simp [hne]
   · rfl
 
@@ -550,65 +507,47 @@ private lemma sl2StdRep_irred [CharZero K] (m : ℕ)
         intro _ u huW hu0 htop
         have hu_eq : u = u 0 • Pi.single (0 : Fin (m + 1)) (1 : K) := by
           ext j
-          by_cases hj : j.val = 0
-          · have hjeq : j = 0 := Fin.ext hj
-            subst hjeq
-            simp
-          · rw [htop j (by omega), Pi.smul_apply, Pi.single_apply,
-              ite_eq_right (fun h => hj (congrArg Fin.val h)), smul_zero]
+          cases j using Fin.cases with
+          | zero => simp
+          | succ j' => simp [htop j'.succ (Nat.succ_pos _)]
         have hu0' : u 0 ≠ 0 := hu0
         have := W.smul_mem (u 0)⁻¹ (hu_eq ▸ huW)
         rwa [smul_smul, inv_mul_cancel₀ hu0', one_smul] at this
       | succ k ih =>
         intro hk u huW huk htop
-        have hEu : (sl2StdRep K m).E u ∈ W := hW.map_E u huW
         have hEuk : (sl2StdRep K m).E u ⟨k, by omega⟩ ≠ 0 := by
           rw [sl2StdRep_E_apply, dite_eq_left hk]
           have hpos : 0 < (k + 1) * (m - k) := Nat.mul_pos (Nat.succ_pos k) (by omega)
           exact mul_ne_zero (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hpos)) huk
-        have hEtop : ∀ j : Fin (m + 1), k < j.val → (sl2StdRep K m).E u j = 0 := by
-          intro j hj
+        have hEtop : ∀ j : Fin (m + 1), k < j.val → (sl2StdRep K m).E u j = 0 := fun j hj => by
           rw [sl2StdRep_E_apply]
           split_ifs with hlt
           · rw [htop ⟨j.val + 1, hlt⟩ (Nat.succ_lt_succ hj), mul_zero]
           · rfl
-        exact ih (by omega) _ hEu hEuk hEtop
+        exact ih (by omega) _ (hW.map_E u huW) hEuk hEtop
     classical
     let S : Finset (Fin (m + 1)) := Finset.univ.filter fun j => v j ≠ 0
-    have hSne : S.Nonempty := by
-      by_contra h
-      rw [Finset.not_nonempty_iff_eq_empty] at h
-      apply hv0
-      ext j
-      by_contra hj
-      exact Finset.notMem_empty j (h ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj⟩)
+    obtain ⟨k₀, hk₀⟩ := Function.ne_iff.mp hv0
+    have hSne : S.Nonempty := ⟨k₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk₀⟩⟩
     let kmax := S.max' hSne
-    have hkmax_mem : v kmax ≠ 0 := (Finset.mem_filter.mp (Finset.max'_mem S hSne)).right
-    have hkmax_top : ∀ j : Fin (m + 1), kmax.val < j.val → v j = 0 := by
-      intro j hj
-      by_contra hvj
-      have hle := Finset.le_max' S j (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hvj⟩)
-      exact absurd (Fin.le_def.mp hle) (by omega)
+    have hkmax_top : ∀ j : Fin (m + 1), kmax.val < j.val → v j = 0 := fun j hj =>
+      by_contra fun hvj =>
+        (Finset.le_max' S j (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hvj⟩)).not_gt hj
     have he0 : Pi.single (0 : Fin (m + 1)) (1 : K) ∈ W :=
-      hreach0 kmax.val kmax.isLt v hvW hkmax_mem hkmax_top
+      hreach0 kmax.val kmax.isLt v hvW (Finset.mem_filter.mp (Finset.max'_mem S hSne)).right
+        hkmax_top
     -- Apply `F` repeatedly to generate every standard basis vector `e_j ∈ W`.
     have hall : ∀ j : ℕ, (hj : j < m + 1) → Pi.single (⟨j, hj⟩ : Fin (m + 1)) (1 : K) ∈ W := by
       intro j
       induction j with
-      | zero =>
-        intro _
-        exact he0
-      | succ j ih =>
-        intro hj
-        rw [← sl2StdRep_F_single K m ⟨j, by omega⟩ hj]
-        exact hW.map_F _ (ih (by omega))
-    rw [eq_top_iff]
-    intro x _
+      | zero => exact fun _ => he0
+      | succ j ih => exact fun hj =>
+          sl2StdRep_F_single K m ⟨j, by omega⟩ hj ▸ hW.map_F _ (ih (by omega))
+    refine eq_top_iff.mpr fun x _ => ?_
     have hx : x = ∑ j : Fin (m + 1), x j • Pi.single j (1 : K) := by
       ext r
       simp [Pi.single_apply]
-    rw [hx]
-    exact Submodule.sum_mem W fun j _ => W.smul_mem _ (hall j.val j.isLt)
+    exact hx ▸ Submodule.sum_mem W fun j _ => W.smul_mem _ (hall j.val j.isLt)
 
 /-- Irreducibility and exact weight-space decomposition of `sl2StdRep K m` over every
 characteristic-zero field `K`. -/
@@ -672,11 +611,8 @@ private lemma sl2_H_F_apply (ρ : Sl2Rep K V) (v : V) :
     ρ.H (ρ.F v) = ρ.F (ρ.H v) - (2 : K) • ρ.F v := by
   have h := LinearMap.congr_fun ρ.comm_H_F v
   simp only [LinearMap.sub_apply, LinearMap.comp_apply, LinearMap.smul_apply] at h
-  exact eq_sub_of_add_eq (by
-    calc ρ.H (ρ.F v) + (2 : K) • ρ.F v
-        = (ρ.H (ρ.F v) - ρ.F (ρ.H v)) + ρ.F (ρ.H v) + (2 : K) • ρ.F v := by abel
-      _ = (-2 : K) • ρ.F v + ρ.F (ρ.H v) + (2 : K) • ρ.F v := by rw [h]
-      _ = ρ.F (ρ.H v) := by module)
+  rw [eq_add_of_sub_eq' h]
+  module
 
 /-- Pointwise form of `[E, F] = H`. -/
 private lemma sl2_E_F_apply (ρ : Sl2Rep K V) (v : V) :
@@ -803,12 +739,10 @@ private lemma sl2_exists_int_eigenvector [CharZero K] [FiniteDimensional K V]
     (Matrix.toLinAlgEquiv' (R := Kbar) (n := Fin d)).toRingHom.comp
       ((RingHom.mapMatrix (m := Fin d) ι).comp toMat.toRingHom)
   have hmap_smul : ∀ (c : K) (f : Module.End K V), mapEnd (c • f) = ι c • mapEnd f := fun c f => by
-    apply LinearMap.ext
-    intro x
-    ext i
-    change ((toMat (c • f)).map ι).mulVec x i = ι c * ((toMat f).map ι).mulVec x i
-    sum_ring [Matrix.mulVec, dotProduct, Matrix.map_apply, map_smul, Matrix.smul_apply,
-      smul_eq_mul, map_mul]
+    have h : (toMat (c • f)).map ι = ι c • (toMat f).map ι := by
+      rw [map_smul]
+      exact Matrix.ext fun _ _ => map_mul ι _ _
+    exact (congrArg Matrix.toLinAlgEquiv' h).trans (map_smul Matrix.toLinAlgEquiv' (ι c) _)
   let ρbar : Sl2Rep Kbar (Fin d → Kbar) :=
     { E := mapEnd ρ.E
       F := mapEnd ρ.F
@@ -838,13 +772,12 @@ private lemma sl2_exists_int_eigenvector [CharZero K] [FiniteDimensional K V]
     hvbar_ne (LinearMap.ker_eq_bot'.mp h vbar (by
       rw [LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply,
         Module.End.mem_eigenspace_iff.mp hvbar_mem, sub_self]))
-  have hmap_fH : (ι.mapMatrix (LinearMap.toMatrix b b fH)).mulVecLin =
-      ρbar.H - (w : Kbar) • LinearMap.id := by
-    change mapEnd fH = _
+  have hmap_fH : mapEnd fH = ρbar.H - (w : Kbar) • LinearMap.id := by
     rw [map_sub, hmap_smul, map_intCast,
       show mapEnd LinearMap.id = LinearMap.id from map_one mapEnd]
   have hdet_bar : (ι.mapMatrix (LinearMap.toMatrix b b fH)).det = 0 := by
-    rw [← Matrix.det_mulVecLin, hmap_fH]
+    rw [← Matrix.det_mulVecLin,
+      show (ι.mapMatrix (LinearMap.toMatrix b b fH)).mulVecLin = mapEnd fH from rfl, hmap_fH]
     exact LinearMap.det_eq_zero_iff_ker_ne_bot.mpr hker_bar
   have hdet : fH.det = 0 := by
     rw [← LinearMap.det_toMatrix b]
@@ -852,14 +785,12 @@ private lemma sl2_exists_int_eigenvector [CharZero K] [FiniteDimensional K V]
       rw [RingHom.map_det, map_zero]
       exact hdet_bar)
   have hker : fH.ker ≠ ⊥ := LinearMap.det_eq_zero_iff_ker_ne_bot.mp hdet
-  have hex : ∃ v, v ≠ 0 ∧ fH v = 0 := by
+  obtain ⟨v, hv_ne, hv_mem⟩ : ∃ v, v ≠ 0 ∧ fH v = 0 := by
     by_contra hall
     push Not at hall
     exact hker (LinearMap.ker_eq_bot'.mpr fun v hv => by_contra fun hvne => hall v hvne hv)
-  obtain ⟨v, hv_ne, hv_mem⟩ := hex
-  refine ⟨w, v, hv_ne, ?_⟩
   rw [LinearMap.sub_apply, LinearMap.smul_apply, LinearMap.id_apply] at hv_mem
-  exact sub_eq_zero.mp hv_mem
+  exact ⟨w, v, hv_ne, sub_eq_zero.mp hv_mem⟩
 
 /-- Any nonzero highest-weight vector `v₀` (`ρ.H v₀ = μ • v₀`, `ρ.E v₀ = 0`) generates an
 irreducible cyclic subrepresentation isomorphic to `sl2StdRep K m` with `μ = m`. -/
@@ -890,8 +821,7 @@ lemma sl2_subrep_of_highest_weight_vector [CharZero K] [FiniteDimensional K V]
         ring) hall_ne
   let f : (Fin (m + 1) → K) →ₗ[K] V := b.constr K vecs
   have hfb : ∀ j : Fin (m + 1), f (Pi.single j (1 : K)) = vecs j := fun j => by
-    have h := b.constr_basis K vecs j
-    simpa only [b, Pi.basisFun_apply] using h
+    simpa only [b, Pi.basisFun_apply] using b.constr_basis K vecs j
   have hf_E : ∀ x, f ((sl2StdRep K m).E x) = ρ.E (f x) :=
     LinearMap.congr_fun (b.ext (f₁ := f.comp (sl2StdRep K m).E) (f₂ := ρ.E.comp f) fun j => by
       simp only [LinearMap.comp_apply, b, Pi.basisFun_apply]
@@ -900,9 +830,8 @@ lemma sl2_subrep_of_highest_weight_vector [CharZero K] [FiniteDimensional K V]
       | zero => simpa [vecs, sl2StdRep_E_single_zero] using hv₀_E.symm
       | succ j' =>
         rw [sl2StdRep_E_single K m j'.succ (Nat.succ_pos j'.val), map_smul, hfb]
-        change (((j'.val + 1) * (m + 1 - (j'.val + 1)) : ℕ) : K) •
-          (ρ.F ^ (j'.val + 1 - 1)) v₀ = ρ.E ((ρ.F ^ (j'.val + 1)) v₀)
-        rw [Nat.add_sub_cancel, sl2_E_pow_F_succ ρ hv₀_Hm hv₀_E j'.val]
+        dsimp only [vecs]
+        rw [Fin.val_succ, Nat.add_sub_cancel, sl2_E_pow_F_succ ρ hv₀_Hm hv₀_E j'.val]
         congr 1
         rw [Nat.add_sub_add_right, Nat.cast_mul, Nat.cast_add, Nat.cast_one,
           Nat.cast_sub (by omega : j'.val ≤ m)])
@@ -912,40 +841,33 @@ lemma sl2_subrep_of_highest_weight_vector [CharZero K] [FiniteDimensional K V]
       rw [hfb]
       by_cases hj : j.val + 1 < m + 1
       · rw [sl2StdRep_F_single K m j hj, hfb]
-        change (ρ.F ^ (j.val + 1)) v₀ = ρ.F ((ρ.F ^ j.val) v₀)
+        dsimp only [vecs]
         rw [pow_succ', Module.End.mul_eq_comp, LinearMap.comp_apply]
       · have hlast : j = Fin.last m := Fin.ext (by
-          dsimp [Fin.last]
+          dsimp only [Fin.last]
           omega)
         subst hlast
         rw [sl2StdRep_F_single_last, map_zero]
-        change 0 = ρ.F ((ρ.F ^ m) v₀)
+        dsimp only [vecs, Fin.val_last]
         rw [← LinearMap.comp_apply, ← Module.End.mul_eq_comp, ← pow_succ', hm_zero])
   have hf_H : ∀ x, f ((sl2StdRep K m).H x) = ρ.H (f x) :=
     LinearMap.congr_fun (b.ext (f₁ := f.comp (sl2StdRep K m).H) (f₂ := ρ.H.comp f) fun j => by
       simp only [LinearMap.comp_apply, b, Pi.basisFun_apply]
       rw [sl2StdRep_H_single, map_smul, hfb]
-      change (((m : ℤ) - 2 * (j.val : ℤ) : ℤ) : K) • (ρ.F ^ j.val) v₀ = ρ.H ((ρ.F ^ j.val) v₀)
+      dsimp only [vecs]
       rw [sl2_H_pow_F ρ hv₀_Hm j.val]
       congr 1
       simp)
-  have hf_inj : Function.Injective f := by
-    rw [injective_iff_map_eq_zero]
-    intro x hx
-    ext j
-    have hsum : ∑ i : Fin (m + 1), x i • vecs i = 0 := by
-      simpa [f, b, Module.Basis.constr_apply_fintype] using hx
-    exact Fintype.linearIndependent_iff.mp hli x hsum j
+  have hf_inj : Function.Injective f := (injective_iff_map_eq_zero f).mpr fun x hx =>
+    funext fun j => Fintype.linearIndependent_iff.mp hli x
+      (by simpa [f, b, Module.Basis.constr_apply_fintype] using hx) j
   let W := LinearMap.range f
   let φ : (Fin (m + 1) → K) ≃ₗ[K] W := LinearEquiv.ofInjective f hf_inj
   have hv₀_mem : v₀ ∈ W := ⟨Pi.single 0 (1 : K), by simpa [vecs] using hfb 0⟩
-  refine ⟨m, W, φ, hμ_eq, hv₀_mem, ⟨?_, ?_, ?_⟩, hf_E, hf_F, hf_H⟩
-  · rintro _ ⟨x, rfl⟩
-    exact ⟨(sl2StdRep K m).E x, hf_E x⟩
-  · rintro _ ⟨x, rfl⟩
-    exact ⟨(sl2StdRep K m).F x, hf_F x⟩
-  · rintro _ ⟨x, rfl⟩
-    exact ⟨(sl2StdRep K m).H x, hf_H x⟩
+  exact ⟨m, W, φ, hμ_eq, hv₀_mem,
+    ⟨fun _ ⟨x, h⟩ => ⟨_, h ▸ hf_E x⟩, fun _ ⟨x, h⟩ => ⟨_, h ▸ hf_F x⟩,
+      fun _ ⟨x, h⟩ => ⟨_, h ▸ hf_H x⟩⟩,
+    hf_E, hf_F, hf_H⟩
 
 /-- Every nontrivial finite-dimensional `sl_2(K)`-representation over `[CharZero K]` contains an
 irreducible cyclic highest-weight subrepresentation isomorphic to `sl2StdRep K m`. -/
@@ -957,14 +879,14 @@ lemma sl2_exists_highest_weight_subrep [CharZero K] [FiniteDimensional K V]
       (∀ x, (φ ((sl2StdRep K m).F x)).val = ρ.F (φ x).val) ∧
       (∀ x, (φ ((sl2StdRep K m).H x)).val = ρ.H (φ x).val) := by
   obtain ⟨w, v, hv_ne, hvH⟩ := sl2_exists_int_eigenvector ρ hne
-  have hex_r : ∃ r : ℕ, (ρ.E ^ r) v ≠ 0 ∧ (ρ.E ^ (r + 1)) v = 0 :=
+  obtain ⟨r, hr_ne, hr_zero⟩ :=
     exists_pow_ne_zero_and_succ_eq_zero hv_ne (by norm_num : (2 : K) ≠ 0) (sl2_H_pow_E ρ hvH)
-  rcases hex_r with ⟨r, hr_ne, hr_zero⟩
   have hv₀_E : ρ.E ((ρ.E ^ r) v) = 0 := by
     rwa [← LinearMap.comp_apply, ← Module.End.mul_eq_comp, ← pow_succ']
-  obtain ⟨m, W, φ, _, _, hsub, hE, hF, hH⟩ :=
+  obtain ⟨m, W, φ, rest⟩ :=
     sl2_subrep_of_highest_weight_vector ρ hr_ne (sl2_H_pow_E ρ hvH r) hv₀_E
-  exact ⟨m, W, φ, hsub, hE, hF, hH⟩
+  obtain ⟨_, _, hsub⟩ := rest
+  exact ⟨m, W, φ, hsub⟩
 
 /-- Casimir operator `C = 2(EF + FE) + H²` of an `sl_2`-representation `ρ`. -/
 @[expose] def sl2Casimir (ρ : Sl2Rep K V) : Module.End K V :=

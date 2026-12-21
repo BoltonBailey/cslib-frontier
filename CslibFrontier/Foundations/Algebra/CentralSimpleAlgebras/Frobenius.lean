@@ -120,35 +120,16 @@ private theorem exists_sq_eq_neg_one_of_not_mem_range {D : Type v}
     [DivisionRing D] [Algebra R D] [FiniteDimensional R D]
     (x : D) (hx : x ∉ Set.range (algebraMap R D)) :
     ∃ i : D, i ^ 2 = -1 ∧ x ∈ Algebra.adjoin R ({i} : Set D) := by
-  obtain ⟨instLO, instSOR, _⟩ :=
-    Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isRealClosed_exists_linearOrder R
-  let _ : LinearOrder R := instLO
-  let _ : IsStrictOrderedRing R := instSOR
   let C := QuadraticAlgebra R (-1) 0
   have hC_ac : IsAlgClosed C :=
     Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isAlgClosed_quadraticAlgebra_neg_one R
-  -- The minimal polynomial `f` of `x` has degree `≥ 2` and admits a non-real root `z ∈ C`.
+  -- The minimal polynomial `f` of `x` has degree `≥ 1` and admits a non-real root `z ∈ C`.
   have hint : IsIntegral R x := Algebra.IsIntegral.isIntegral x
   let f := minpoly R x
-  have hf_monic : f.Monic := minpoly.monic hint
   have hf_irr : Irreducible f := minpoly.irreducible hint
-  have hf_deg_ge2 : 2 ≤ f.natDegree := by
+  have hfc_deg : (f.map (algebraMap R C)).degree ≠ 0 := fun h0 => by
     have hpos : 1 ≤ f.natDegree := minpoly.natDegree_pos hint
-    by_contra hlt2
-    have hdeg1 : f.natDegree = 1 := by omega
-    have hlin : f = Polynomial.X + Polynomial.C (f.coeff 0) := by
-      have h := Polynomial.eq_X_add_C_of_natDegree_le_one (by omega : f.natDegree ≤ 1)
-      rw [← hdeg1, hf_monic.coeff_natDegree, map_one, one_mul] at h
-      exact h
-    have h0 : Polynomial.aeval x f = 0 := minpoly.aeval R x
-    rw [hlin, map_add, Polynomial.aeval_X, Polynomial.aeval_C] at h0
-    exact hx ⟨-f.coeff 0, by
-      rw [map_neg]
-      exact (eq_neg_of_add_eq_zero_left h0).symm⟩
-  have hfc_deg : (f.map (algebraMap R C)).degree ≠ 0 := by
-    intro h0
-    have hnd : (f.map (algebraMap R C)).natDegree = f.natDegree :=
-      Polynomial.natDegree_map_eq_of_injective (algebraMap R C).injective f
+    have hnd := Polynomial.natDegree_map_eq_of_injective (algebraMap R C).injective f
     have hnd0 : (f.map (algebraMap R C)).natDegree = 0 :=
       Polynomial.natDegree_eq_of_degree_eq_some h0
     omega
@@ -158,82 +139,66 @@ private theorem exists_sq_eq_neg_one_of_not_mem_range {D : Type v}
       rw [QuadraticAlgebra.algebraMap_eq]
       exact QuadraticAlgebra.ext rfl h0
     rw [Polynomial.IsRoot.def, hzr, Polynomial.eval_map, Polynomial.eval₂_at_apply] at hz
-    have hdvd : Polynomial.X - Polynomial.C z.re ∣ f :=
-      Polynomial.dvd_iff_isRoot.mpr ((algebraMap R C).injective (by simpa using hz))
-    rcases hf_irr.dvd_iff.mp hdvd with hu | ⟨u, hu⟩
-    · have h0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-      simp at h0
-    · have hdu : u.val.natDegree = 0 := Polynomial.natDegree_eq_zero_of_isUnit u.isUnit
-      have hnd := congrArg Polynomial.natDegree hu
-      rw [Polynomial.natDegree_mul hf_monic.ne_zero u.ne_zero,
-        Polynomial.natDegree_X_sub_C, hdu] at hnd
-      omega
+    have hzr_root : f.eval z.re = 0 :=
+      (algebraMap R C).injective (by simpa only [map_zero] using hz)
+    rcases hf_irr.dvd_iff.mp (Polynomial.dvd_iff_isRoot.mpr hzr_root) with hu | ⟨u, hu⟩
+    · exact absurd (Polynomial.natDegree_eq_zero_of_isUnit hu) (by simp)
+    · have h := congrArg (Polynomial.aeval x) hu
+      rw [map_mul, minpoly.aeval R x, zero_mul, map_sub, Polynomial.aeval_X,
+        Polynomial.aeval_C] at h
+      exact hx ⟨z.re, (sub_eq_zero.mp h.symm).symm⟩
   -- Form the real quadratic factor `q = (X - z)(X - conj z) ∈ R[X]`; then `q(x) = 0`.
   let q : Polynomial R := Polynomial.X ^ 2 - Polynomial.C (2 * z.re) * Polynomial.X +
     Polynomial.C (z.re ^ 2 + z.im ^ 2)
-  have hq_monic : q.Monic := by
-    have hdegX : (Polynomial.C (2 * z.re) * Polynomial.X : Polynomial R).degree <
-        (Polynomial.X ^ 2 : Polynomial R).degree := by
-      refine lt_of_le_of_lt (Polynomial.degree_C_mul_X_le _) ?_
-      rw [Polynomial.degree_X_pow]
-      norm_num
-    have h1 : (Polynomial.X ^ 2 - Polynomial.C (2 * z.re) * Polynomial.X : Polynomial R).Monic :=
-      (Polynomial.monic_X_pow 2).sub_of_left hdegX
-    refine h1.add_of_left (lt_of_le_of_lt Polynomial.degree_C_le ?_)
-    rw [Polynomial.degree_sub_eq_left_of_degree_lt hdegX, Polynomial.degree_X_pow]
-    norm_num
   let conj : QuadraticAlgebra R (-1) 0 ≃ₐ[R] QuadraticAlgebra R (-1) 0 :=
     QuadraticAlgebra.starAlgEquiv
   have hq_map : q.map (algebraMap R C) = (Polynomial.X - Polynomial.C z) *
-      (Polynomial.X - Polynomial.C (conj z)) := by
-    let z' : QuadraticAlgebra R (-1) 0 := z
-    have h1 : z' + conj z' = algebraMap R (QuadraticAlgebra R (-1) 0) (2 * z'.re) :=
-      open QuadraticAlgebra in by
-        rw [algebraMap_eq]
-        ext <;> simp only [conj, re_add, im_add, starAlgEquiv_apply, re_star, im_star, re_C,
-          im_C] <;> ring
-    have h2 : z' * conj z' = algebraMap R (QuadraticAlgebra R (-1) 0) (z'.re ^ 2 + z'.im ^ 2) :=
-      open QuadraticAlgebra in by
-        rw [algebraMap_eq]
-        ext <;> simp only [conj, re_mul, im_mul, starAlgEquiv_apply, re_star, im_star, re_C,
-          im_C] <;> ring
-    dsimp only [q]
-    rw [Polynomial.map_add, Polynomial.map_sub, Polynomial.map_mul, Polynomial.map_pow,
-      Polynomial.map_X, Polynomial.map_C, Polynomial.map_C]
-    change Polynomial.X ^ 2 -
-      Polynomial.C (algebraMap R (QuadraticAlgebra R (-1) 0) (2 * z'.re)) * Polynomial.X +
-      Polynomial.C (algebraMap R (QuadraticAlgebra R (-1) 0) (z'.re ^ 2 + z'.im ^ 2)) =
-      (Polynomial.X - Polynomial.C z') * (Polynomial.X - Polynomial.C (conj z'))
-    rw [← h1, ← h2, map_add, map_mul]
+      (Polynomial.X - Polynomial.C (conj z)) :=
+    open QuadraticAlgebra in by
+    have h1 : algebraMap R C (2 * z.re) = z + conj z := by
+      dsimp only [C]
+      rw [algebraMap_eq]
+      ext <;> simp only [conj, re_add, im_add, starAlgEquiv_apply, re_star, im_star, re_C,
+        im_C] <;> ring
+    have h2 : algebraMap R C (z.re ^ 2 + z.im ^ 2) = z * conj z := by
+      dsimp only [C]
+      rw [algebraMap_eq]
+      ext <;> simp only [conj, re_mul, im_mul, starAlgEquiv_apply, re_star, im_star, re_C,
+        im_C] <;> ring
+    simp only [q, Polynomial.map_add, Polynomial.map_sub, Polynomial.map_mul, Polynomial.map_pow,
+      Polynomial.map_X, Polynomial.map_C, h1, h2]
+    rw [map_add, map_mul]
     ring
+  have hq_monic : q.Monic := by
+    rw [Polynomial.Monic, ← (algebraMap R C).injective.eq_iff, map_one,
+      ← Polynomial.leadingCoeff_map_of_injective (algebraMap R C).injective, hq_map]
+    exact ((Polynomial.monic_X_sub_C z).mul (Polynomial.monic_X_sub_C (conj z))).leadingCoeff
   have hz_bar : (f.map (algebraMap R C)).eval (conj z) = 0 := by
     rw [Polynomial.eval_map, ← Polynomial.aeval_def, ← AlgEquiv.coe_toAlgHom,
       Polynomial.aeval_algHom_apply conj.toAlgHom z f, Polynomial.aeval_def,
       ← Polynomial.eval_map, hz, map_zero]
   have hq_dvd_f : q ∣ f := by
-    have hq_dvd_C : q.map (algebraMap R C) ∣ f.map (algebraMap R C) := by
-      rw [hq_map]
-      have hz_ne : z ≠ conj z := fun h => hzim_ne (by
+    have hz_ne : z ≠ conj z := fun h => hzim_ne <|
+      (mul_eq_zero.mp (by
         have him := congrArg QuadraticAlgebra.im h
         simp only [conj, QuadraticAlgebra.starAlgEquiv_apply, QuadraticAlgebra.im_star] at him
-        linarith)
-      exact IsCoprime.mul_dvd (Polynomial.isCoprime_X_sub_C_of_isUnit_sub
+        linear_combination him : (2 : R) * z.im = 0)).resolve_left (by norm_num)
+    have hq_dvd_C : q.map (algebraMap R C) ∣ f.map (algebraMap R C) :=
+      hq_map ▸ IsCoprime.mul_dvd (Polynomial.isCoprime_X_sub_C_of_isUnit_sub
         (isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr hz_ne)))
         (Polynomial.dvd_iff_isRoot.mpr hz) (Polynomial.dvd_iff_isRoot.mpr hz_bar)
-    have hrem : (f %ₘ q).map (algebraMap R C) = 0 := by
-      rw [Polynomial.map_modByMonic (algebraMap R C) hq_monic]
-      exact (Polynomial.modByMonic_eq_zero_iff_dvd (hq_monic.map _)).mpr hq_dvd_C
-    exact (Polynomial.modByMonic_eq_zero_iff_dvd hq_monic).mp
-      (Polynomial.map_injective _ (algebraMap R C).injective (by simpa using hrem))
+    exact (Polynomial.modByMonic_eq_zero_iff_dvd hq_monic).mp <|
+      Polynomial.map_injective _ (algebraMap R C).injective <| by
+        rw [Polynomial.map_modByMonic (algebraMap R C) hq_monic, Polynomial.map_zero]
+        exact (Polynomial.modByMonic_eq_zero_iff_dvd (hq_monic.map _)).mpr hq_dvd_C
   have hqx0 : Polynomial.aeval x q = 0 := by
     rcases hf_irr.dvd_iff.mp hq_dvd_f with hu | ⟨u, hu⟩
-    · exfalso
-      have hqdeg : q.natDegree = 2 := by
-        rw [← Polynomial.natDegree_map_eq_of_injective (algebraMap R C).injective q, hq_map,
-          Polynomial.natDegree_mul (Polynomial.monic_X_sub_C _).ne_zero
+    · have hqdeg : (q.map (algebraMap R C)).natDegree = 2 := by
+        rw [hq_map, Polynomial.natDegree_mul (Polynomial.monic_X_sub_C _).ne_zero
             (Polynomial.monic_X_sub_C _).ne_zero,
           Polynomial.natDegree_X_sub_C, Polynomial.natDegree_X_sub_C]
-      have h0 := Polynomial.natDegree_eq_zero_of_isUnit hu
+      have h0 : (q.map (algebraMap R C)).natDegree = 0 :=
+        Polynomial.natDegree_eq_zero_of_isUnit (hu.map (Polynomial.mapRingHom (algebraMap R C)))
       omega
     · have h := congrArg (Polynomial.aeval x) hu
       rw [map_mul, minpoly.aeval R x, zero_mul] at h
@@ -241,30 +206,22 @@ private theorem exists_sq_eq_neg_one_of_not_mem_range {D : Type v}
   -- Normalize `x - z.re` by `z.im⁻¹` to get `i ∈ R[x]` with `i ^ 2 = -1`.
   let i : D := z.im⁻¹ • (x - algebraMap R D z.re)
   have hi2 : i ^ 2 = -1 := by
+    have hq_exp : x ^ 2 - algebraMap R D (2 * z.re) * x + algebraMap R D (z.re ^ 2) +
+        algebraMap R D (z.im ^ 2) = 0 := by
+      simpa only [q, map_add, map_sub, map_mul, map_pow, Polynomial.aeval_X,
+        Polynomial.aeval_C, ← add_assoc] using hqx0
     have h1 : (x - algebraMap R D z.re) ^ 2 = -(algebraMap R D (z.im ^ 2)) := by
-      have hq_exp :
-          x ^ 2 - algebraMap R D (2 * z.re) * x + algebraMap R D (z.re ^ 2 + z.im ^ 2) = 0 := by
-        simpa only [q, map_add, map_sub, map_mul, map_pow, Polynomial.aeval_X,
-          Polynomial.aeval_C] using hqx0
-      calc (x - algebraMap R D z.re) ^ 2
-          = x ^ 2 - algebraMap R D (2 * z.re) * x + algebraMap R D (z.re ^ 2) := by
-            rw [sq, sq, sub_mul, mul_sub, mul_sub, (Algebra.commutes z.re x).symm,
-              map_mul, map_ofNat, two_mul, add_mul, map_pow, sq]
-            abel
-        _ = -(algebraMap R D (z.im ^ 2)) := by
-            rw [map_add, ← add_assoc] at hq_exp
-            exact eq_neg_of_add_eq_zero_left hq_exp
+      refine (?_ : (x - algebraMap R D z.re) ^ 2 = _).trans (eq_neg_of_add_eq_zero_left hq_exp)
+      rw [sq, sq, sub_mul, mul_sub, mul_sub, (Algebra.commutes z.re x).symm,
+        map_mul, map_ofNat, two_mul, add_mul, map_pow, sq]
+      abel
     dsimp only [i]
     rw [smul_pow, h1, smul_neg, Algebra.smul_def, ← map_mul, inv_pow,
       inv_mul_cancel₀ (pow_ne_zero 2 hzim_ne), map_one]
-  have hx_mem : x ∈ Algebra.adjoin R ({i} : Set D) := by
-    have hx_eq : x = algebraMap R D z.re + z.im • i := by
-      dsimp only [i]
-      rw [smul_smul, mul_inv_cancel₀ hzim_ne, one_smul, add_sub_cancel]
-    rw [hx_eq]
-    exact Subalgebra.add_mem _ (Subalgebra.algebraMap_mem _ _)
-      (Subalgebra.smul_mem _ (Algebra.subset_adjoin rfl) _)
-  exact ⟨i, hi2, hx_mem⟩
+  have hx_eq : x = algebraMap R D z.re + z.im • i := by
+    simp only [i, smul_smul, mul_inv_cancel₀ hzim_ne, one_smul, add_sub_cancel]
+  exact ⟨i, hi2, hx_eq ▸ Subalgebra.add_mem _ (Subalgebra.algebraMap_mem _ _)
+    (Subalgebra.smul_mem _ (Algebra.subset_adjoin rfl) _)⟩
 
 /-- If a finite-dimensional division algebra `E` over a real-closed field `R` contains a central
 square root `i` of `-1`, then `E ≃ₐ[R] QuadraticAlgebra R (-1) 0`. -/
@@ -277,18 +234,15 @@ private theorem algEquiv_quadraticAlgebra_of_central_sq_neg_one {E : Type v}
     Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isAlgClosed_quadraticAlgebra_neg_one R
   let φ : C →ₐ[R] E := QuadraticAlgebra.lift ⟨i, by
     rw [← sq, hi2, zero_smul, add_zero, neg_smul, one_smul]⟩
-  let instAlgCE : Algebra C E := φ.toRingHom.toAlgebra' fun z y => by
-    change (z.re • (1 : E) + z.im • i) * y = y * (z.re • (1 : E) + z.im • i)
-    rw [add_mul, mul_add, Algebra.smul_mul_assoc, Algebra.mul_smul_comm, one_mul, mul_one,
-      Algebra.smul_mul_assoc, Algebra.mul_smul_comm, hicomm y]
+  let instAlgCE : Algebra C E := φ.toRingHom.toAlgebra' fun z y =>
+    show (z.re • (1 : E) + z.im • i) * y = y * (z.re • (1 : E) + z.im • i) by
+      rw [add_mul, mul_add, Algebra.smul_mul_assoc, Algebra.mul_smul_comm, one_mul, mul_one,
+        Algebra.smul_mul_assoc, Algebra.mul_smul_comm, hicomm y]
   have : IsScalarTower R C E :=
-    { smul_assoc := fun r z y => by
-        change φ (r • z) * y = r • (φ z * y)
-        rw [map_smul, Algebra.smul_mul_assoc] }
+    ⟨fun r z y => show φ (r • z) * y = r • (φ z * y) by rw [map_smul, Algebra.smul_mul_assoc]⟩
   have : FiniteDimensional C E := Module.Finite.of_restrictScalars_finite R C E
-  have hbij : Function.Bijective φ :=
-    IsAlgClosed.algebraMap_bijective_of_isIntegral (k := C) (K := E)
-  exact ⟨(AlgEquiv.ofBijective φ hbij).symm⟩
+  exact ⟨(AlgEquiv.ofBijective φ (IsAlgClosed.algebraMap_bijective_of_isIntegral (k := C)
+    (K := E))).symm⟩
 
 /-- In a finite-dimensional division algebra `D` over a real-closed field `R`, the centralizer of
 any element `i` with `i ^ 2 = -1` is precisely the `R`-span `R + R · i`. -/
@@ -308,15 +262,8 @@ private theorem centralizer_sq_neg_one_eq_span {D : Type v}
       inv := fun x => ⟨x.val⁻¹, by
         rw [Subalgebra.mem_centralizer_iff]
         intro a ha
-        rw [Set.mem_singleton_iff] at ha
-        subst a
-        by_cases hx : x.val = 0
-        · simp [hx]
-        · have hxi : i * x.val = x.val * i := x.property i rfl
-          calc i * x.val⁻¹ = x.val⁻¹ * (x.val * i) * x.val⁻¹ := by
-                rw [← mul_assoc, inv_mul_cancel₀ hx, one_mul]
-            _ = x.val⁻¹ * (i * x.val) * x.val⁻¹ := by rw [hxi]
-            _ = x.val⁻¹ * i := by rw [mul_assoc, mul_assoc, mul_inv_cancel₀ hx, mul_one]⟩
+        rw [Set.mem_singleton_iff.mp ha]
+        exact Commute.inv_right₀ (x.property i rfl)⟩
       exists_pair_ne := ⟨0, 1, fun h => zero_ne_one (congrArg Subtype.val h)⟩
       mul_inv_cancel := fun x hx => Subtype.ext (mul_inv_cancel₀ fun h0 => hx (Subtype.ext h0))
       inv_zero := Subtype.ext inv_zero
@@ -336,8 +283,8 @@ private theorem centralizer_sq_neg_one_eq_span {D : Type v}
     let ci : QuadraticAlgebra R (-1) 0 := eDpC ⟨i, hi_mem⟩
     have hsq : ci * ci = -(1 : QuadraticAlgebra R (-1) 0) := by
       have hi_sub : (⟨i, hi_mem⟩ : Dplus) ^ 2 = -1 := Subtype.ext hi2
-      change (eDpC ⟨i, hi_mem⟩) * (eDpC ⟨i, hi_mem⟩) = -1
-      rw [← sq, ← map_pow, hi_sub, map_neg, map_one]
+      rw [← sq]
+      exact (map_pow eDpC ⟨i, hi_mem⟩ 2).symm.trans (by rw [hi_sub, map_neg, map_one])
     have hre : ci.re * ci.re - ci.im * ci.im = -1 := by
       have h1 := congrArg QuadraticAlgebra.re hsq
       simp only [QuadraticAlgebra.re_mul, QuadraticAlgebra.re_neg, QuadraticAlgebra.re_one] at h1
@@ -347,8 +294,7 @@ private theorem centralizer_sq_neg_one_eq_span {D : Type v}
       simp only [QuadraticAlgebra.im_mul, QuadraticAlgebra.im_neg, QuadraticAlgebra.im_one,
         neg_zero] at h1
       linear_combination h1
-    have hre0 : ci.re = 0 := by
-      by_contra hne
+    have hre0 : ci.re = 0 := by_contra fun hne => by
       have him0 : ci.im = 0 := (mul_eq_zero.mp him).resolve_left (mul_ne_zero h2R hne)
       rw [him0] at hre
       linarith [sq_nonneg ci.re]
@@ -362,17 +308,16 @@ private theorem centralizer_sq_neg_one_eq_span {D : Type v}
     rintro _ rfl
     exact hz
   let w : QuadraticAlgebra R (-1) 0 := eDpC ⟨z, hz_mem⟩
-  have hstep : ∀ s : R, (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, s⟩ →
-      s * s = 1 → ∃ a b : R, z = algebraMap R D a + b • i := fun s hs hs2 => by
+  have hstep (s : R) (hs : (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0) = ⟨0, s⟩)
+      (hs2 : s * s = 1) : ∃ a b : R, z = algebraMap R D a + b • i := by
     refine ⟨w.re, s * w.im, ?_⟩
     have hw_eq : eDpC ⟨z, hz_mem⟩ = algebraMap R C w.re + (s * w.im) • eDpC ⟨i, hi_mem⟩ := by
-      change w = algebraMap R (QuadraticAlgebra R (-1) 0) w.re +
-        (s * w.im) • (eDpC ⟨i, hi_mem⟩ : QuadraticAlgebra R (-1) 0)
+      dsimp only [C]
       rw [hs, QuadraticAlgebra.algebraMap_eq]
       refine QuadraticAlgebra.ext ?_ ?_
-      · change w.re = w.re + (s * w.im) * 0
-        ring
-      · change w.im = 0 + (s * w.im) * s
+      · simp [w]
+      · simp only [w, QuadraticAlgebra.im_add, QuadraticAlgebra.im_C, QuadraticAlgebra.im_smul,
+          smul_eq_mul, zero_add]
         linear_combination -w.im * hs2
     have hback := congrArg (fun u => (eDpC.symm u).val) hw_eq
     simp only [AlgEquiv.symm_apply_apply, map_add, map_smul, AlgEquiv.commutes] at hback
@@ -392,27 +337,24 @@ private theorem algEquiv_quaternion_of_noncentral_sq_neg_one {D : Type v}
     Cslib.FieldTheory.NullstellensatzAndArtinSchreier.isRealClosed_exists_linearOrder R
   let _ : LinearOrder R := instLO
   let _ : IsStrictOrderedRing R := instSOR
-  have hR_sqrt : ∀ x : R, 0 ≤ x → ∃ y : R, y ^ 2 = x := fun x hx =>
+  have hR_sqrt (x : R) (hx : 0 ≤ x) : ∃ y : R, y ^ 2 = x :=
     ((h0le x).mp hx).imp fun _ hy => by rw [sq, hy]
   have h2R : (2 : R) ≠ 0 := by norm_num
-  have hm1R : (-1 : R) ≠ 0 := by norm_num
-  let H := ℍ[R]
-  have : IsSimpleRing H := (quaternionAlgebra_csa_and_norm_mul h2R hm1R hm1R).left
+  have : IsSimpleRing ℍ[R] :=
+    (quaternionAlgebra_csa_and_norm_mul h2R (by norm_num) (by norm_num)).left
   obtain ⟨y₀, hy₀⟩ := hy₀_ex
   have hDp_eq := centralizer_sq_neg_one_eq_span (R := R) i hi2
   -- Project `y₀` into the `(-1)`-eigenspace `D⁻`, prove `j₀² = r < 0`, and normalize to `j² = -1`.
   let j₀ : D := y₀ + i * y₀ * i
   have hi_mul_i : i * i = -1 := by rw [← sq, hi2]
   have hi_ne : i ≠ 0 := fun h0 => by simp [h0] at hi2
-  have hanti_proj : ∀ z : D, i * (z + i * z * i) = -((z + i * z * i) * i) := fun z => by
+  have hanti_proj (z : D) : i * (z + i * z * i) = -((z + i * z * i) * i) := by
     rw [mul_add, add_mul, ← mul_assoc i (i * z), ← mul_assoc i i z, hi_mul_i, neg_one_mul,
       neg_mul, mul_assoc (i * z) i i, hi_mul_i, mul_neg_one, neg_add, neg_neg, add_comm]
-  have hj0_ne : j₀ ≠ 0 := fun h0 => hy₀ (by
+  have hj0_ne : j₀ ≠ 0 := fun h0 => hy₀ <| eq_of_sub_eq_zero <| by
     have h1 : i * j₀ = 0 := by rw [h0, mul_zero]
-    dsimp only [j₀] at h1
-    rw [mul_add, ← mul_assoc, ← mul_assoc, hi_mul_i, neg_one_mul, neg_mul,
-      ← sub_eq_add_neg] at h1
-    exact eq_of_sub_eq_zero h1)
+    rwa [show j₀ = y₀ + i * y₀ * i from rfl, mul_add, ← mul_assoc, ← mul_assoc, hi_mul_i,
+      neg_one_mul, neg_mul, ← sub_eq_add_neg] at h1
   have hij0 : i * j₀ = -(j₀ * i) := hanti_proj y₀
   have hj0_sq_comm : i * (j₀ * j₀) = (j₀ * j₀) * i := by
     rw [← mul_assoc, hij0, neg_mul, mul_assoc, hij0, mul_neg, neg_neg, ← mul_assoc]
@@ -422,56 +364,46 @@ private theorem algEquiv_quaternion_of_noncentral_sq_neg_one {D : Type v}
     rw [hr_eq, add_mul (algebraMap R D r), mul_add j₀, Algebra.commutes r j₀] at hcomm_j
     have h1 := add_left_cancel hcomm_j
     rw [Algebra.smul_mul_assoc, Algebra.mul_smul_comm, hij0, smul_neg] at h1
-    have h2 : (2 * s) • (j₀ * i) = 0 := by
-      rw [two_mul, add_smul]
-      exact eq_neg_iff_add_eq_zero.mp h1.symm
-    have h2s : 2 * s = 0 := (smul_eq_zero.mp h2).resolve_right (mul_ne_zero hj0_ne hi_ne)
-    exact (mul_eq_zero.mp h2s).resolve_left h2R
+    have h2 : (2 * s) • (j₀ * i) = 0 :=
+      (two_mul s ▸ add_smul s s (j₀ * i)).trans (eq_neg_iff_add_eq_zero.mp h1.symm)
+    exact (mul_eq_zero.mp ((smul_eq_zero.mp h2).resolve_right
+      (mul_ne_zero hj0_ne hi_ne))).resolve_left h2R
   have hj0_sq : j₀ * j₀ = algebraMap R D r := by rw [hr_eq, hs0, zero_smul, add_zero]
-  have hr_neg : r < 0 := by
-    by_contra hge
+  have hr_neg : r < 0 := by_contra fun hge => by
     push Not at hge
     obtain ⟨t, ht⟩ := hR_sqrt r hge
     have hfac : (j₀ - algebraMap R D t) * (j₀ + algebraMap R D t) = 0 := by
       rw [sub_mul j₀, mul_add j₀, mul_add (algebraMap R D t), hj0_sq, ← Algebra.commutes t j₀,
         ← map_mul, ← sq, ht]
       abel
-    have hnot_scalar : ∀ s : R, j₀ ≠ algebraMap R D s := fun s hjs => by
-      have h := hij0
-      rw [hjs, ← Algebra.commutes s i, ← Algebra.smul_def] at h
-      have h2 : (2 * s) • i = 0 := by
-        rw [two_mul, add_smul]
-        exact eq_neg_iff_add_eq_zero.mp h
-      have hs0' : s = 0 :=
-        (mul_eq_zero.mp ((smul_eq_zero.mp h2).resolve_right hi_ne)).resolve_left h2R
-      exact hj0_ne (by rw [hjs, hs0', map_zero])
+    have hnot_scalar (s : R) (hjs : j₀ = algebraMap R D s) : False := by
+      have h : (2 * s) • i = 0 := (two_mul s ▸ add_smul s s i).trans
+        (eq_neg_iff_add_eq_zero.mp (by
+          simpa only [hjs, ← Algebra.commutes s i, ← Algebra.smul_def] using hij0))
+      exact hj0_ne (by
+        rw [hjs, (mul_eq_zero.mp ((smul_eq_zero.mp h).resolve_right hi_ne)).resolve_left h2R,
+          map_zero])
     rcases mul_eq_zero.mp hfac with h1 | h1
     · exact hnot_scalar t (sub_eq_zero.mp h1)
-    · exact hnot_scalar (-t) (by
-        rw [map_neg]
-        exact eq_neg_of_add_eq_zero_left h1)
+    · exact hnot_scalar (-t) ((map_neg (algebraMap R D) t).symm ▸ eq_neg_of_add_eq_zero_left h1)
   obtain ⟨t, ht⟩ := hR_sqrt (-r) (by linarith)
-  have ht_ne : t ≠ 0 := fun h0 => by
-    rw [h0, zero_pow (by decide)] at ht
-    linarith
+  have ht_ne : t ≠ 0 := fun h0 => by linarith [show (0 : R) ^ 2 = -r from h0 ▸ ht]
   let j : D := t⁻¹ • j₀
   have hj2 : j * j = algebraMap R D (-1) := by
-    have hr_eq' : r = -(t ^ 2) := by linarith
-    dsimp only [j]
-    rw [Algebra.smul_mul_assoc, Algebra.mul_smul_comm, smul_smul, hj0_sq, Algebra.smul_def,
-      ← map_mul, ← sq, inv_pow, hr_eq', mul_neg, inv_mul_cancel₀ (pow_ne_zero 2 ht_ne)]
+    simp only [j, Algebra.smul_mul_assoc, Algebra.mul_smul_comm, smul_smul, hj0_sq]
+    rw [Algebra.smul_def, ← map_mul, ← sq, inv_pow, show r = -(t ^ 2) by linarith, mul_neg,
+      inv_mul_cancel₀ (pow_ne_zero 2 ht_ne)]
   have hji : j * i = -(i * j) := by
-    dsimp only [j]
-    rw [Algebra.smul_mul_assoc, Algebra.mul_smul_comm, ← smul_neg, ← neg_eq_iff_eq_neg.mpr hij0]
+    simp only [j, Algebra.smul_mul_assoc, Algebra.mul_smul_comm, ← smul_neg,
+      ← neg_eq_iff_eq_neg.mpr hij0]
   -- Lift `(i, j)` to `φ : ℍ[R] →ₐ[R] D`; splitting any `z = z⁺ + z⁻` proves surjectivity.
-  let φ : H →ₐ[R] D :=
+  let φ : ℍ[R] →ₐ[R] D :=
     BrauerAndCentralSimple.quatLift i j (by rw [← sq, hi2, map_neg, map_one]) hj2 hji
   have hφ_surj : Function.Surjective φ := fun z => by
     let z_plus : D := (2 : R)⁻¹ • (z - i * z * i)
     let z_minus : D := (2 : R)⁻¹ • (z + i * z * i)
     have hz_split : z = z_plus + z_minus := by
-      dsimp only [z_plus, z_minus]
-      rw [← smul_add, sub_add_add_cancel, ← two_smul R z, smul_smul,
+      simp only [z_plus, z_minus, ← smul_add, sub_add_add_cancel, ← two_smul R z, smul_smul,
         inv_mul_cancel₀ h2R, one_smul]
     have hzp_comm : i * z_plus = z_plus * i := by
       dsimp only [z_plus]
@@ -481,8 +413,7 @@ private theorem algEquiv_quaternion_of_noncentral_sq_neg_one {D : Type v}
         neg_mul, mul_assoc (i * z) i i, hi_mul_i, mul_neg_one, sub_neg_eq_add, sub_neg_eq_add,
         add_comm]
     have hzm_anti : i * z_minus = -(z_minus * i) := by
-      dsimp only [z_minus]
-      rw [Algebra.mul_smul_comm, Algebra.smul_mul_assoc, ← smul_neg, hanti_proj z]
+      simp only [z_minus, Algebra.mul_smul_comm, Algebra.smul_mul_assoc, ← smul_neg, hanti_proj z]
     have hzmj_comm : i * (z_minus * j) = (z_minus * j) * i := by
       rw [← mul_assoc, hzm_anti, neg_mul, mul_assoc, ← neg_eq_iff_eq_neg.mpr hji, mul_neg,
         neg_neg, ← mul_assoc]
@@ -491,10 +422,10 @@ private theorem algEquiv_quaternion_of_noncentral_sq_neg_one {D : Type v}
     have hzm_eq : z_minus = -(algebraMap R D b₀ * j) - b₁ • (i * j) := by
       have h1 := congrArg (· * j) hb
       rw [mul_assoc, hj2, map_neg, map_one, mul_neg_one, add_mul, Algebra.smul_mul_assoc] at h1
-      have hneg := congrArg Neg.neg h1
-      rwa [neg_neg, neg_add, ← sub_eq_add_neg] at hneg
+      simpa only [neg_neg, neg_add, ← sub_eq_add_neg] using congrArg Neg.neg h1
     refine ⟨⟨a₀, a₁, -b₀, -b₁⟩, ?_⟩
-    change algebraMap R D a₀ + a₁ • i + (-b₀) • j + (-b₁) • (i * j) = z
+    simp only [φ, BrauerAndCentralSimple.quatLift, QuaternionAlgebra.Basis.liftHom_apply,
+      QuaternionAlgebra.Basis.lift]
     rw [hz_split, ha, hzm_eq, neg_smul, neg_smul, Algebra.smul_def b₀ j]
     abel
   exact ⟨(AlgEquiv.ofBijective φ ⟨φ.toRingHom.injective, hφ_surj⟩).symm⟩
@@ -571,11 +502,7 @@ private theorem brauerClass_quat_ne_one_of_isRealClosed
     rw [QuaternionAlgebra.finrank_eq_four, BrauerAndCentralSimple.finrank_matrix_eq,
       Module.finrank_self, mul_one] at hfin
     exact hfin
-  have hn2 : n = 2 := by
-    rcases Nat.lt_or_ge n 3 with hlt | hge
-    · interval_cases n <;> first | rfl | omega
-    · have hge9 := Nat.mul_le_mul hge hge
-      omega
+  have hn2 : n = 2 := by nlinarith
   subst hn2
   have hH_div := (frobenius_real_closed_div_alg_classification (R := R) R).right.left
   exact ((quaternionAlgebra_four_way_dichotomy h2R hm1R hm1R).right.right.mp hH_div) ⟨e⟩
@@ -585,15 +512,14 @@ private theorem brauerGroupRealClosed_eq_one_or_quat
     [IsSimpleRing ℍ[R]] [Algebra.IsCentral R ℍ[R]] (x : _root_.BrauerGroup.{u, u} R) :
     x = 1 ∨ x = brauerClass R ℍ[R] :=
   Quotient.inductionOn x fun A => by
-    obtain ⟨D, instD, instAlg, n, hn, hDcent, hDfd, ⟨eA⟩⟩ :=
-      wedderburn_csa_structure (K := R) (A := A)
+    obtain ⟨D, instD, instAlg, n, rest⟩ := wedderburn_csa_structure (K := R) (A := A)
+    obtain ⟨hn, hDcent, hDfd, ⟨eA⟩⟩ := rest
     let _ : DivisionRing D := instD
     let _ : Algebra R D := instAlg
     rcases (frobenius_real_closed_div_alg_classification (R := R) D).left with
       hDR | hDC | hDH
     · obtain ⟨eDR⟩ := hDR
-      left
-      exact (brauerGroup_ops_and_eq_one_iff (K := R) A R).right.right.right.mpr
+      exact Or.inl <| (brauerGroup_ops_and_eq_one_iff (K := R) A R).right.right.right.mpr
         ⟨n, hn, ⟨eA.trans eDR.mapMatrix⟩⟩
     · obtain ⟨eDC⟩ := hDC
       exfalso
@@ -602,13 +528,11 @@ private theorem brauerGroupRealClosed_eq_one_or_quat
       obtain ⟨c, hc⟩ :=
         (BrauerAndCentralSimple.isCentral_iff_forall_comm.mp hC_cent ⟨0, 1⟩).mp
           fun a => mul_comm _ a
-      have h01 : (0 : R) = 1 := by
+      exact zero_ne_one (show (0 : R) = 1 by
         simpa only [QuadraticAlgebra.algebraMap_eq, QuadraticAlgebra.im_C] using
-          congrArg QuadraticAlgebra.im hc
-      exact zero_ne_one h01
+          congrArg QuadraticAlgebra.im hc)
     · obtain ⟨eDH⟩ := hDH
-      right
-      exact Quotient.sound ⟨1, n, one_ne_zero, Nat.pos_iff_ne_zero.mp hn,
+      exact Or.inr <| Quotient.sound ⟨1, n, one_ne_zero, Nat.pos_iff_ne_zero.mp hn,
         ⟨(BrauerAndCentralSimple.matrixOneEquiv R A).trans (eA.trans eDH.mapMatrix)⟩⟩
 
 open Classical in

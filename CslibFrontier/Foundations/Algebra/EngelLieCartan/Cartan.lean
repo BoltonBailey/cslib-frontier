@@ -78,7 +78,7 @@ private lemma lieBracket_mapRingHom {K K' : Type*} [Field K] [Field K'] {n : ℕ
     (φ : K →+* K') (X Y : Matrix (Fin n) (Fin n) K) :
     ⁅X, Y⁆.map φ = ⁅X.map φ, Y.map φ⁆ := by
   ext i j
-  change ((X * Y - Y * X).map φ) i j = (X.map φ * Y.map φ - Y.map φ * X.map φ) i j
+  rw [Ring.lie_def, Ring.lie_def]
   simp only [Matrix.map_apply, Matrix.sub_apply, Matrix.mul_apply, map_sub, map_sum, map_mul]
 
 private lemma derivedSeries_succ_map_incl {K : Type*} {M : Type*} [Field K] [LieRing M]
@@ -97,7 +97,9 @@ private lemma derivedSeries_succ_map_incl {K : Type*} {M : Type*} [Field K] [Lie
   constructor
   · rintro ⟨_, ⟨a, b, rfl⟩, rfl⟩
     exact ⟨a.val.val, ⟨a.val, a.property, rfl⟩, b.val.val, ⟨b.val, b.property, rfl⟩, rfl⟩
-  · rintro ⟨_, ⟨a, ha, rfl⟩, _, ⟨b, hb, rfl⟩, rfl⟩
+  · rintro ⟨A, hA, B, hB, rfl⟩
+    obtain ⟨a, ha, rfl⟩ := hA
+    obtain ⟨b, hb, rfl⟩ := hB
     exact ⟨⁅a, b⁆, ⟨⟨a, ha⟩, ⟨b, hb⟩, rfl⟩, rfl⟩
 
 private lemma isSolvable_of_derivedSeries_map_incl {K : Type*} {M : Type*} [Field K]
@@ -154,9 +156,7 @@ private lemma span_bracket_mapMatrix {K K' : Type*} [Field K] [Field K'] {n : �
       rw [Matrix.map_add ι (map_add ι)]
       exact add_mem h₁ h₂
     · intro c Z₁ _ h₁
-      have hsm : (c • Z₁).map ι = ι c • Z₁.map ι := by
-        ext i j
-        simp
+      have hsm : (c • Z₁).map ι = ι c • Z₁.map ι := Matrix.ext fun _ _ => map_mul ι _ _
       dsimp only
       rw [hsm]
       exact Submodule.smul_mem _ (ι c) h₁
@@ -253,12 +253,8 @@ private lemma trace_mul_eq_zero_of_isSolvable {K : Type u} [Field K] [CharZero K
     have hconj_mul : conjLieEquiv P (X.val.map ι) * conjLieEquiv P (Y.val.map ι) =
         (P⁻¹).val * (X.val.map ι * Y.val.map ι) * P.val := by
       rw [conjLieEquiv_apply, conjLieEquiv_apply]
-      calc (P⁻¹).val * X.val.map ι * P.val * ((P⁻¹).val * Y.val.map ι * P.val)
-          = (P⁻¹).val * X.val.map ι * (P.val * (P⁻¹).val) * Y.val.map ι * P.val := by
-            simp only [Matrix.mul_assoc]
-        _ = (P⁻¹).val * (X.val.map ι * Y.val.map ι) * P.val := by
-            rw [hPP, Matrix.mul_one]
-            simp only [Matrix.mul_assoc]
+      simp only [Matrix.mul_assoc]
+      rw [← Matrix.mul_assoc P.val (P⁻¹).val, hPP, Matrix.one_mul]
     have htr_conj : ((P⁻¹).val * (X.val.map ι * Y.val.map ι) * P.val).trace =
         (X.val.map ι * Y.val.map ι).trace := by
       rw [Matrix.trace_mul_cycle, hPP, Matrix.one_mul]
@@ -267,8 +263,7 @@ private lemma trace_mul_eq_zero_of_isSolvable {K : Type u} [Field K] [CharZero K
   have hmap_tr : ι ((X.val * Y.val).trace) = (X.val.map ι * Y.val.map ι).trace := by
     simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, map_sum, map_mul,
       Matrix.map_apply]
-  rw [htr0] at hmap_tr
-  exact ι.injective (hmap_tr.trans (map_zero ι).symm)
+  exact ι.injective ((hmap_tr.trans htr0).trans (map_zero ι).symm)
 
 private lemma trace_toLinAlgEquiv' {K : Type u} [Field K] {n : ℕ}
     (M : Matrix (Fin n) (Fin n) K) :
@@ -286,13 +281,13 @@ private lemma isSolvable_of_trace_mul_eq_zero {K : Type u} [Field K] [CharZero K
     (LieAlgebra.derivedSeries K L 1).toLieSubalgebra.map L.incl
   have htf0 : LieModule.traceForm K DM (MatVec K n) = 0 := by
     ext x y
-    change LinearMap.trace K (Fin n → K)
-      ((Matrix.toLinAlgEquiv' x.val).comp (Matrix.toLinAlgEquiv' y.val)) = 0
-    have hcomp : (Matrix.toLinAlgEquiv' x.val).comp (Matrix.toLinAlgEquiv' y.val) =
-        Matrix.toLinAlgEquiv' (x.val * y.val) := by
+    rw [LieModule.traceForm_apply_apply, LinearMap.zero_apply, LinearMap.zero_apply]
+    have hcomp : (LieModule.toEnd K DM (MatVec K n) x).comp
+        (LieModule.toEnd K DM (MatVec K n) y) = Matrix.toLinAlgEquiv' (x.val * y.val) := by
       rw [map_mul]
       rfl
-    rw [hcomp, trace_toLinAlgEquiv']
+    rw [hcomp, show LinearMap.trace K (MatVec K n) (Matrix.toLinAlgEquiv' (x.val * y.val)) =
+      (x.val * y.val).trace from trace_toLinAlgEquiv' (x.val * y.val)]
     rcases x.property with ⟨x', _, hx'⟩
     rcases y.property with ⟨y', hy', hy'eq⟩
     rw [← hx', ← hy'eq]
@@ -305,21 +300,14 @@ private lemma isSolvable_of_trace_mul_eq_zero {K : Type u} [Field K] [CharZero K
     (LieAlgebra.derivedSeries K DM 1).toLieSubalgebra.map DM.incl
   have hDDM_nil : ∀ Z ∈ DDM, IsNilpotent Z := by
     rintro Z ⟨z, hz, rfl⟩
-    have hnil_end : IsNilpotent (LieModule.toEnd K
-        (LieAlgebra.derivedSeries K DM 1) (MatVec K n) ⟨z, hz⟩) :=
-      LieModule.isNilpotent_toEnd_of_isNilpotent K
-        (LieAlgebra.derivedSeries K DM 1) (MatVec K n) ⟨z, hz⟩
-    obtain ⟨m, hm⟩ := hnil_end
-    refine ⟨m, ?_⟩
-    have hm' : (Matrix.toLinAlgEquiv' z.val) ^ m = 0 := hm
-    rw [← map_pow] at hm'
-    exact (Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).injective (hm'.trans (map_zero _).symm)
-  have hDDM_lcs := (engel_matrix_triangularization DDM hDDM_nil).right.right.right
-  have hDDM_der : LieAlgebra.derivedSeries K DDM (n - 1) = ⊥ :=
+    obtain ⟨m, hm⟩ := LieModule.isNilpotent_toEnd_of_isNilpotent K
+      (LieAlgebra.derivedSeries K DM 1) (MatVec K n) ⟨z, hz⟩
+    refine ⟨m, (Matrix.toLinAlgEquiv' (R := K) (n := Fin n)).injective ?_⟩
+    rw [map_pow, map_zero]
+    exact hm
+  have hDDM_solv : LieAlgebra.IsSolvable DDM := (LieAlgebra.isSolvable_iff K DDM).mpr ⟨n - 1,
     le_bot_iff.mp ((LieModule.derivedSeries_le_lowerCentralSeries K DDM (n - 1)).trans
-      (le_of_eq hDDM_lcs))
-  have hDDM_solv : LieAlgebra.IsSolvable DDM :=
-    (LieAlgebra.isSolvable_iff K DDM).mpr ⟨n - 1, hDDM_der⟩
+      (le_of_eq (engel_matrix_triangularization DDM hDDM_nil).right.right.right))⟩
   exact isSolvable_of_derivedSeries_map_incl L (isSolvable_of_derivedSeries_map_incl DM hDDM_solv)
 
 /-! ### Cartan's criteria and semisimple decomposition -/
@@ -353,24 +341,16 @@ theorem cartan_isSolvable_iff_killingForm_eq_zero {K : Type u} {L : Type v} [Fie
           rw [map_smul, map_smul]
           rfl
         map_lie' := fun {a c} => by
-          rw [LieHom.map_lie]
-          change toMat ((LieAlgebra.ad K L a) * (LieAlgebra.ad K L c) -
-            (LieAlgebra.ad K L c) * (LieAlgebra.ad K L a)) = _
-          rw [map_sub, map_mul, map_mul]
-          rfl }
+          rw [LieHom.map_lie, Ring.lie_def, Ring.lie_def, map_sub, map_mul, map_mul] }
     let M : LieSubalgebra K (Matrix (Fin d) (Fin d) K) := adMat.range
     let adSurj : L →ₗ⁅K⁆ M := adMat.rangeRestrict
-    have hsurj : Function.Surjective adSurj := fun ⟨_, ⟨a, rfl⟩⟩ => ⟨a, rfl⟩
-    have : LieAlgebra.IsSolvable M := Function.Surjective.lieAlgebra_isSolvable (f := adSurj) hsurj
+    have : LieAlgebra.IsSolvable M :=
+      Function.Surjective.lieAlgebra_isSolvable (f := adSurj) fun ⟨_, ⟨a, rfl⟩⟩ => ⟨a, rfl⟩
     have htr0 := (cartan_matrix_solvable_iff_trace_eq_zero M).mp this
       (adSurj x) (adSurj y) (LieIdeal.derivedSeries_map_le (f := adSurj) 1 (LieIdeal.mem_map hy))
-    rw [killingForm_apply_apply, LinearMap.trace_eq_matrix_trace K b]
-    have heq : LinearMap.toMatrix b b ((LieAlgebra.ad K L x).comp (LieAlgebra.ad K L y)) =
-        adMat x * adMat y := by
-      change toMat ((LieAlgebra.ad K L x) * (LieAlgebra.ad K L y)) =
-        toMat (LieAlgebra.ad K L x) * toMat (LieAlgebra.ad K L y)
-      exact map_mul toMat (LieAlgebra.ad K L x) (LieAlgebra.ad K L y)
-    rw [heq]
+    rw [killingForm_apply_apply, LinearMap.trace_eq_matrix_trace K b,
+      show LinearMap.toMatrix b b ((LieAlgebra.ad K L x).comp (LieAlgebra.ad K L y)) =
+        adMat x * adMat y from map_mul toMat (LieAlgebra.ad K L x) (LieAlgebra.ad K L y)]
     exact htr0
   · exact LieAlgebra.isSolvable_of_killingForm_apply_lie_eq_zero (R := K) (L := L)
 
@@ -379,19 +359,14 @@ private lemma semisimple_derivedSeries_one_eq_top {K : Type u} {L : Type v} [Fie
     LieAlgebra.derivedSeries K L 1 = ⊤ := by
   rw [eq_top_iff, ← LieAlgebra.IsSemisimple.sSup_atoms_eq_top (R := K) (L := L)]
   refine sSup_le fun I hI => ?_
-  have hne : ⁅I, I⁆ ≠ ⊥ := by
-    intro hbot
-    have hab : IsLieAbelian I := ⟨fun x y => by
-      have hm : ⁅(x : L), (y : L)⁆ ∈ (⊥ : LieIdeal K L) :=
-        hbot ▸ LieSubmodule.lie_mem_lie x.property y.property
-      rw [LieSubmodule.mem_bot] at hm
-      exact Subtype.ext hm⟩
-    exact LieAlgebra.IsSemisimple.non_abelian_of_isAtom I hI hab
-  have hle : ⁅I, I⁆ ≤ I := le_trans (LieSubmodule.lie_le_inf I I) inf_le_right
-  have heq : ⁅I, I⁆ = I := (hI.le_iff.mp hle).resolve_left hne
+  have hne : ⁅I, I⁆ ≠ ⊥ := fun hbot =>
+    LieAlgebra.IsSemisimple.non_abelian_of_isAtom I hI ⟨fun x y => Subtype.ext
+      ((LieSubmodule.mem_bot _).mp (hbot ▸ LieSubmodule.lie_mem_lie x.property y.property))⟩
+  have heq : ⁅I, I⁆ = I :=
+    (hI.le_iff.mp (le_trans (LieSubmodule.lie_le_inf I I) inf_le_right)).resolve_left hne
   rw [← heq, LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
-    LieAlgebra.derivedSeriesOfIdeal_zero]
-  rw [← LieSubmodule.toSubmodule_le_toSubmodule, LieSubmodule.lieIdeal_oper_eq_linear_span]
+    LieAlgebra.derivedSeriesOfIdeal_zero, ← LieSubmodule.toSubmodule_le_toSubmodule,
+    LieSubmodule.lieIdeal_oper_eq_linear_span]
   refine Submodule.span_le.mpr ?_
   rintro _ ⟨a, b, rfl⟩
   exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top a.val) (LieSubmodule.mem_top b.val)
@@ -417,84 +392,56 @@ private lemma semisimple_ideal_atom_decomp {K : Type u} {L : Type v} [Field K]
       have hSset_ne : Sset.Nonempty := ⟨d, M, le_rfl, hMbot, hd⟩
       let m₀ := Nat.find hSset_ne
       obtain ⟨I, hIM, hIne, hIdim⟩ := Nat.find_spec hSset_ne
-      have hIatom : IsAtom I := by
-        refine ⟨hIne, fun J hJlt => ?_⟩
+      have hIatom : IsAtom I := ⟨hIne, fun J hJlt => by
         by_contra hJne
         have hge : m₀ ≤ Module.finrank K J :=
           Nat.find_min' hSset_ne ⟨J, hJlt.le.trans hIM, hJne, rfl⟩
-        have hJsub_lt : J.toSubmodule < I.toSubmodule :=
-          lt_of_le_of_ne (fun x hx => hJlt.le hx) fun heq =>
-            hJlt.ne (by
-              ext x
-              exact SetLike.ext_iff.mp heq x)
-        have hlt : Module.finrank K J.toSubmodule < Module.finrank K I.toSubmodule :=
-          Submodule.finrank_lt_finrank_of_lt hJsub_lt
-        change Module.finrank K J < Module.finrank K I at hlt
-        omega
+        have hlt : Module.finrank K J < Module.finrank K I :=
+          Submodule.finrank_lt_finrank_of_lt (lt_of_le_of_ne (fun x hx => hJlt.le hx) fun heq =>
+            hJlt.ne (LieSubmodule.toSubmodule_injective heq))
+        omega⟩
       -- Split `M = I ⊕ M'` via the complemented ideal lattice of a semisimple Lie algebra.
       let M' : LieIdeal K L := M ⊓ Iᶜ
       have hsup : I ⊔ M' = M := by
         dsimp only [M']
         rw [sup_inf_left, sup_compl_eq_top, inf_top_eq, sup_eq_right.mpr hIM]
       have hdisjIM' : Disjoint I M' := disjoint_compl_right.mono_right inf_le_right
-      have hIpos : 0 < Module.finrank K I := by
-        by_contra h0
-        have hf0 : Module.finrank K I.toSubmodule = 0 := by
-          change Module.finrank K I = 0
-          omega
-        have hsub : I.toSubmodule = ⊥ := Submodule.finrank_eq_zero.mp hf0
-        exact hIne (by
-          ext x
-          rw [LieSubmodule.mem_bot, ← LieSubmodule.mem_toSubmodule, hsub, Submodule.mem_bot])
+      have hIpos : 0 < Module.finrank K I := Nat.pos_of_ne_zero fun h0 =>
+        hIne (LieSubmodule.toSubmodule_injective
+          ((Submodule.finrank_eq_zero.mp h0).trans LieSubmodule.bot_toSubmodule.symm))
       have hM'_lt : Module.finrank K M' < d := by
         have hadd := Submodule.finrank_sup_add_finrank_inf_eq I.toSubmodule M'.toSubmodule
-        have hsup_sub : I.toSubmodule ⊔ M'.toSubmodule = M.toSubmodule := by
-          rw [← LieSubmodule.sup_toSubmodule, hsup]
-        have hinf_sub : I.toSubmodule ⊓ M'.toSubmodule = ⊥ := by
-          change (I ⊓ M').toSubmodule = ⊥
-          rw [hdisjIM'.eq_bot, LieSubmodule.bot_toSubmodule]
-        rw [hsup_sub, hinf_sub, finrank_bot, add_zero] at hadd
+        have hinf : I.toSubmodule ⊓ M'.toSubmodule = ⊥ :=
+          (LieSubmodule.inf_toSubmodule I M').symm.trans
+            (hdisjIM'.eq_bot ▸ LieSubmodule.bot_toSubmodule)
+        rw [← LieSubmodule.sup_toSubmodule, hsup, hinf, finrank_bot, add_zero] at hadd
         have hadd' : Module.finrank K M = Module.finrank K I + Module.finrank K M' := hadd
         omega
       obtain ⟨r', S', hS'_atom, hS'_sup, hS'_disj⟩ := ih (Module.finrank K M') hM'_lt M' rfl
       let S : Fin (r' + 1) → LieIdeal K L := Fin.cons I S'
-      refine ⟨r' + 1, S, fun i => Fin.cases hIatom hS'_atom i, ?_, ?_⟩
-      · have hsup_all : (⨆ i : Fin (r' + 1), S i) = I ⊔ ⨆ j : Fin r', S' j := by
-          refine le_antisymm ?_ ?_
-          · refine iSup_le fun i =>
-              Fin.cases le_sup_left (fun j => le_sup_of_le_right (le_iSup S' j)) i
-          · exact sup_le (le_iSup S 0) (iSup_le fun j => le_iSup S j.succ)
+      refine ⟨r' + 1, S, fun i => Fin.cases hIatom hS'_atom i, ?_, fun i => Fin.cases ?_ ?_ i⟩
+      · have hsup_all : (⨆ i : Fin (r' + 1), S i) = I ⊔ ⨆ j : Fin r', S' j := le_antisymm
+          (iSup_le fun i => Fin.cases le_sup_left (fun j => le_sup_of_le_right (le_iSup S' j)) i)
+          (sup_le (le_iSup S 0) (iSup_le fun j => le_iSup S j.succ))
         rw [hsup_all, hS'_sup, hsup]
-      · intro i
-        refine Fin.cases ?_ ?_ i
-        · have hle : (⨆ j : Fin (r' + 1), if j = 0 then (⊥ : LieIdeal K L) else S j) ≤ M' := by
-            refine iSup_le fun j => Fin.cases (by simp) (fun j' => ?_) j
-            simp only [Fin.succ_ne_zero, ↓reduceIte, S, Fin.cons_succ]
-            exact hS'_sup ▸ le_iSup S' j'
-          exact hdisjIM'.mono_right hle
-        · intro i'
-          have hle : (⨆ j : Fin (r' + 1), if j = i'.succ then (⊥ : LieIdeal K L) else S j) ≤
-              I ⊔ ⨆ j' : Fin r', if j' = i' then (⊥ : LieIdeal K L) else S' j' := by
-            refine iSup_le fun j => Fin.cases ?_ ?_ j
-            · simp only [(Fin.succ_ne_zero i').symm, ↓reduceIte, S, Fin.cons_zero]
-              exact le_sup_left
-            · intro j'
-              by_cases hji : j' = i'
-              · subst hji
-                simp
-              · have hne : j'.succ ≠ i'.succ := fun h => hji (Fin.succ_inj.mp h)
-                simp only [hne, ↓reduceIte, S, Fin.cons_succ]
-                refine le_sup_of_le_right ?_
-                have hle' := le_iSup
-                  (fun k : Fin r' => if k = i' then (⊥ : LieIdeal K L) else S' k) j'
-                simpa only [hji, ↓reduceIte] using hle'
-          refine Disjoint.mono_right hle ?_
-          rw [disjoint_iff, inf_sup_left]
-          have h1 : S' i' ⊓ I = ⊥ :=
-            (hdisjIM'.symm.mono_left (hS'_sup ▸ le_iSup S' i')).eq_bot
-          have h2 : S' i' ⊓ (⨆ j' : Fin r', if j' = i' then (⊥ : LieIdeal K L) else S' j') = ⊥ :=
-            (hS'_disj i').eq_bot
-          simp only [S, Fin.cons_succ, h1, h2, bot_sup_eq]
+      · refine hdisjIM'.mono_right (iSup_le fun j => Fin.cases (by simp) (fun j' => ?_) j)
+        simp only [Fin.succ_ne_zero, ↓reduceIte, S, Fin.cons_succ]
+        exact hS'_sup ▸ le_iSup S' j'
+      · intro i'
+        have hle : (⨆ j : Fin (r' + 1), if j = i'.succ then (⊥ : LieIdeal K L) else S j) ≤
+            I ⊔ ⨆ j' : Fin r', if j' = i' then (⊥ : LieIdeal K L) else S' j' := by
+          refine iSup_le fun j => Fin.cases ?_ (fun j' => ?_) j
+          · simp only [(Fin.succ_ne_zero i').symm, ↓reduceIte, S, Fin.cons_zero]
+            exact le_sup_left
+          · by_cases hji : j' = i'
+            · subst hji
+              simp
+            · rw [ite_eq_right (mt Fin.succ_inj.mp hji)]
+              exact le_sup_of_le_right (le_iSup_of_le j' (ite_eq_right hji).ge)
+        refine Disjoint.mono_right hle (disjoint_iff.mpr ?_)
+        rw [inf_sup_left]
+        have h1 : S' i' ⊓ I = ⊥ := (hdisjIM'.symm.mono_left (hS'_sup ▸ le_iSup S' i')).eq_bot
+        simp only [S, Fin.cons_succ, h1, (hS'_disj i').eq_bot, bot_sup_eq]
 
 /-- **Perfection and finite simple-ideal direct-sum decomposition of finite-dimensional semisimple
 Lie algebras (J. Dieudonné, 1944):** over any field `K`, a finite-dimensional semisimple Lie algebra
@@ -538,22 +485,19 @@ lemma sl2_brackets (K : Type u) [Field K] :
   refine ⟨?_, ?_, ?_⟩
   · apply Subtype.ext
     ext i j
-    change ((sl2BasisH K).val * (sl2BasisE K).val - (sl2BasisE K).val * (sl2BasisH K).val) i j =
-      ((2 : K) • (sl2BasisE K).val) i j
+    rw [LieSubalgebra.coe_bracket, Ring.lie_def]
     fin_cases i <;> fin_cases j <;>
       simp [sl2BasisE, sl2BasisH, Matrix.mul_apply, Fin.sum_univ_two]
     ring
   · apply Subtype.ext
     ext i j
-    change ((sl2BasisH K).val * (sl2BasisF K).val - (sl2BasisF K).val * (sl2BasisH K).val) i j =
-      ((-2 : K) • (sl2BasisF K).val) i j
+    rw [LieSubalgebra.coe_bracket, Ring.lie_def]
     fin_cases i <;> fin_cases j <;>
       simp [sl2BasisF, sl2BasisH, Matrix.mul_apply, Fin.sum_univ_two]
     ring
   · apply Subtype.ext
     ext i j
-    change ((sl2BasisE K).val * (sl2BasisF K).val - (sl2BasisF K).val * (sl2BasisE K).val) i j =
-      (sl2BasisH K).val i j
+    rw [LieSubalgebra.coe_bracket, Ring.lie_def]
     fin_cases i <;> fin_cases j <;>
       simp [sl2BasisE, sl2BasisF, sl2BasisH]
 
@@ -561,8 +505,7 @@ lemma sl2_brackets (K : Type u) [Field K] :
 lemma sl2_decomp (x : LieAlgebra.SpecialLinear.sl (Fin 2) K) :
     x = x.val 0 1 • sl2BasisE K + x.val 1 0 • sl2BasisF K + x.val 0 0 • sl2BasisH K := by
   have htr : x.val 0 0 + x.val 1 1 = 0 := by
-    have hx := x.property
-    change x.val.trace = 0 at hx
+    have hx : x.val.trace = 0 := x.property
     simpa only [Matrix.trace, Matrix.diag_apply, Fin.sum_univ_two] using hx
   have h11 : x.val 1 1 = -x.val 0 0 := eq_neg_of_add_eq_zero_right htr
   apply Subtype.ext
@@ -577,18 +520,15 @@ private lemma matrix_double_lie_single_apply {F : Type u} [Field F] {n : ℕ}
   have hstep : ⁅X, ⁅Y, Matrix.single a b (1 : F)⁆⁆ =
       (X * Y) * Matrix.single a b 1 - X * Matrix.single a b 1 * Y -
         Y * Matrix.single a b 1 * X + Matrix.single a b 1 * (Y * X) := by
-    change X * (Y * Matrix.single a b 1 - Matrix.single a b 1 * Y) -
-      (Y * Matrix.single a b 1 - Matrix.single a b 1 * Y) * X = _
+    rw [Ring.lie_def, Ring.lie_def]
     simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc]
     abel
   have hmid : ∀ A B : Matrix (Fin n) (Fin n) F,
       (A * Matrix.single a b (1 : F) * B) a b = A a a * B b b := fun A B => by
     rw [Matrix.mul_apply, Finset.sum_eq_single b]
     · rw [Matrix.mul_single_apply_same, mul_one]
-    · intro m _ hmb
-      rw [Matrix.mul_single_apply_of_ne (1 : F) a b a m hmb A, zero_mul]
-    · intro hb
-      exact absurd (Finset.mem_univ b) hb
+    · exact fun m _ hmb => by rw [Matrix.mul_single_apply_of_ne (1 : F) a b a m hmb A, zero_mul]
+    · exact fun hb => absurd (Finset.mem_univ b) hb
   rw [hstep, Matrix.add_apply, Matrix.sub_apply, Matrix.sub_apply, Matrix.mul_single_apply_same,
     Matrix.single_mul_apply_same, mul_one, one_mul, hmid, hmid]
 
@@ -605,8 +545,9 @@ private lemma killingForm_sl_eq {F : Type u} [Field F] {n : ℕ}
         rw [lie_smul, lie_smul]
         rfl }
   have hadM_mem : ∀ Z, adM Z ∈ L.toSubmodule := fun Z => L.lie_mem x.property (by
-    change (y.val * Z - Z * y.val).trace = 0
-    rw [Matrix.trace_sub, Matrix.trace_mul_comm, sub_self])
+    have htr : (y.val * Z - Z * y.val).trace = 0 := by
+      rw [Matrix.trace_sub, Matrix.trace_mul_comm, sub_self]
+    exact htr)
   let stdM : Module.Basis (Fin n × Fin n) F (Matrix (Fin n) (Fin n) F) :=
     Matrix.stdBasis F (Fin n) (Fin n)
   have htr_M : LinearMap.trace F (Matrix (Fin n) (Fin n) F) adM =
@@ -617,10 +558,9 @@ private lemma killingForm_sl_eq {F : Type u} [Field F] {n : ℕ}
           (x.val * y.val) p.fst p.fst - x.val p.fst p.fst * y.val p.snd p.snd -
             y.val p.fst p.fst * x.val p.snd p.snd + (y.val * x.val) p.snd p.snd := by
       rintro ⟨a, b⟩
-      rw [LinearMap.toMatrix_apply]
-      have hrepr : stdM.repr (adM (stdM (a, b))) (a, b) = adM (stdM (a, b)) a b := by
-        simp [stdM, Matrix.stdBasis]
-      rw [hrepr, Matrix.stdBasis_eq_single]
+      rw [LinearMap.toMatrix_apply,
+        show stdM.repr (adM (stdM (a, b))) (a, b) = adM (stdM (a, b)) a b by
+          simp [stdM, Matrix.stdBasis], Matrix.stdBasis_eq_single]
       exact matrix_double_lie_single_apply x.val y.val a b
     simp_rw [Matrix.diag_apply, hdiag, Fintype.sum_prod_type]
     have hx0 : x.val.trace = 0 := x.property
@@ -644,10 +584,7 @@ private lemma sl2_isSimple (K : Type u) [Field K] [CharZero K] :
   set L := LieAlgebra.SpecialLinear.sl (Fin 2) K
   obtain ⟨hHE, hHF, hEF⟩ := sl2_brackets K
   have hnonab : ¬ IsLieAbelian L := fun hab => by
-    have h0 : sl2BasisH K = 0 := by
-      rw [← hEF]
-      exact hab.trivial _ _
-    have h00 := congrFun (congrFun (congrArg Subtype.val h0) 0) 0
+    have h00 := congrFun (congrFun (congrArg Subtype.val (hEF.symm.trans (hab.trivial _ _))) 0) 0
     simp [sl2BasisH] at h00
   refine ⟨fun J => ?_, hnonab⟩
   by_cases hJbot : J = ⊥
@@ -667,10 +604,8 @@ private lemma sl2_isSimple (K : Type u) [Field K] [CharZero K] :
       have hF : sl2BasisF K ∈ J := hmem_of_smul (neg_ne_zero.mpr h2ne) (by
         rw [← hHF, ← lie_skew]
         exact J.neg_mem (J.lie_mem hH))
-      rw [eq_top_iff]
-      intro x _
-      rw [sl2_decomp x]
-      exact add_mem (add_mem (J.smul_mem _ hE) (J.smul_mem _ hF)) (J.smul_mem _ hH)
+      refine eq_top_iff.mpr fun x _ => sl2_decomp x ▸
+        add_mem (add_mem (J.smul_mem _ hE) (J.smul_mem _ hF)) (J.smul_mem _ hH)
     have hEH : ⁅sl2BasisE K, sl2BasisH K⁆ = (-2 : K) • sl2BasisE K := by
       rw [← lie_skew, hHE, ← neg_smul]
     have h1 : ⁅sl2BasisE K, v⁆ ∈ J := J.lie_mem hvJ
@@ -683,20 +618,18 @@ private lemma sl2_isSimple (K : Type u) [Field K] [CharZero K] :
     have hv2_eq : ⁅sl2BasisE K, ⁅sl2BasisE K, v⁆⁆ = (-2 * v.val 1 0) • sl2BasisE K := by
       rw [hv_eq, lie_add, lie_smul, lie_smul, lie_self, smul_zero, add_zero, hEH, smul_smul]
       ring_nf
-    by_cases h10 : v.val 1 0 ≠ 0
-    · exact hgen_E (hmem_of_smul (mul_ne_zero (neg_ne_zero.mpr h2ne) h10) (hv2_eq ▸ h2))
-    · push Not at h10
-      by_cases h00 : v.val 0 0 ≠ 0
-      · rw [hv_eq, h10, zero_smul, zero_add] at h1
-        exact hgen_E (hmem_of_smul (mul_ne_zero (neg_ne_zero.mpr h2ne) h00) h1)
-      · push Not at h00
-        have h01 : v.val 0 1 ≠ 0 := fun h01 => hv0 (by
+    by_cases h10 : v.val 1 0 = 0
+    · by_cases h00 : v.val 0 0 = 0
+      · have h01 : v.val 0 1 ≠ 0 := fun h01 => hv0 (by
           rw [sl2_decomp v, h01, h10, h00]
           simp)
         have hvE : v = v.val 0 1 • sl2BasisE K := by
           conv_lhs => rw [sl2_decomp v]
           rw [h10, h00, zero_smul, zero_smul, add_zero, add_zero]
         exact hgen_E (hmem_of_smul h01 (hvE ▸ hvJ))
+      · rw [hv_eq, h10, zero_smul, zero_add] at h1
+        exact hgen_E (hmem_of_smul (mul_ne_zero (neg_ne_zero.mpr h2ne) h00) h1)
+    · exact hgen_E (hmem_of_smul (mul_ne_zero (neg_ne_zero.mpr h2ne) h10) (hv2_eq ▸ h2))
 
 private lemma cartan_sl2_witness (K : Type u) [Field K] [CharZero K] :
     (Matrix.of fun i j =>
@@ -743,19 +676,13 @@ private lemma cartan_sl2_witness (K : Type u) [Field K] [CharZero K] :
       have hxp : x.val.trace = 0 := x.property
       simpa only [Matrix.trace, Matrix.diag_apply, Fin.sum_univ_two] using hxp)
     have h4ne : (2 * ((2 : ℕ) : K)) ≠ 0 := by norm_num
-    have hx10 : x.val 1 0 = 0 := (mul_eq_zero.mp (by
-      have h : killingForm K (LieAlgebra.SpecialLinear.sl (Fin 2) K) (sl2BasisE K) x = 0 :=
-        hx (sl2BasisE K) (LieSubmodule.mem_top _)
-      rwa [killingForm_sl_eq, htrE] at h)).resolve_left h4ne
-    have hx01 : x.val 0 1 = 0 := (mul_eq_zero.mp (by
-      have h : killingForm K (LieAlgebra.SpecialLinear.sl (Fin 2) K) (sl2BasisF K) x = 0 :=
-        hx (sl2BasisF K) (LieSubmodule.mem_top _)
-      rwa [killingForm_sl_eq, htrF] at h)).resolve_left h4ne
+    have htr0 : ∀ a : L, (a.val * x.val).trace = 0 := fun a =>
+      (mul_eq_zero.mp ((killingForm_sl_eq a x).symm.trans
+        (hx a (LieSubmodule.mem_top _)))).resolve_left h4ne
+    have hx10 : x.val 1 0 = 0 := (htrE x).symm.trans (htr0 (sl2BasisE K))
+    have hx01 : x.val 0 1 = 0 := (htrF x).symm.trans (htr0 (sl2BasisF K))
     have hx00 : x.val 0 0 = 0 := by
-      have h2x : x.val 0 0 - -x.val 0 0 = 0 := (mul_eq_zero.mp (by
-        have h : killingForm K (LieAlgebra.SpecialLinear.sl (Fin 2) K) (sl2BasisH K) x = 0 :=
-          hx (sl2BasisH K) (LieSubmodule.mem_top _)
-        rwa [killingForm_sl_eq, htrH, htr] at h)).resolve_left h4ne
+      have h2x : x.val 0 0 - -x.val 0 0 = 0 := htr ▸ (htrH x).symm.trans (htr0 (sl2BasisH K))
       have h2 : (2 : K) * x.val 0 0 = 0 := by linear_combination h2x
       exact (mul_eq_zero.mp h2).resolve_left (by norm_num)
     rw [sl2_decomp x, hx01, hx10, hx00, zero_smul, zero_smul, zero_smul, add_zero, add_zero]
@@ -779,9 +706,7 @@ private lemma cartan_heisenberg_witness (K : Type u) [Field K] [CharZero K] :
     ext x y
     rw [killingForm_apply_apply]
     have hcomp : (LieAlgebra.ad K (strictUpperTri K 3) x).comp
-        (LieAlgebra.ad K (strictUpperTri K 3) y) = 0 := by
-      apply LinearMap.ext
-      intro z
+        (LieAlgebra.ad K (strictUpperTri K 3) y) = 0 := LinearMap.ext fun z => by
       have h1 : ⁅y, z⁆ ∈ LieModule.lowerCentralSeries K (strictUpperTri K 3)
           (strictUpperTri K 3) 1 := by
         rw [LieModule.lowerCentralSeries_succ, LieModule.lowerCentralSeries_zero]
@@ -790,25 +715,20 @@ private lemma cartan_heisenberg_witness (K : Type u) [Field K] [CharZero K] :
           (strictUpperTri K 3) 2 := by
         rw [LieModule.lowerCentralSeries_succ]
         exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top x) h1
-      rw [hlcs2, LieSubmodule.mem_bot] at h2
-      exact h2
+      exact (LieSubmodule.mem_bot _).mp (hlcs2 ▸ h2)
     rw [hcomp, map_zero]
     rfl
-  have hnot_tr : ¬ LieAlgebra.HasTrivialRadical K (strictUpperTri K 3) := by
-    intro hTR
+  have hnot_tr : ¬ LieAlgebra.HasTrivialRadical K (strictUpperTri K 3) := fun hTR => by
     have hKil : LieAlgebra.IsKilling K (strictUpperTri K 3) :=
       (LieAlgebra.hasTrivialRadical_iff_isKilling K (strictUpperTri K 3)).mp hTR
     let e01 : strictUpperTri K 3 :=
       ⟨Matrix.single (0 : Fin 3) 1 (1 : K), fun i j hij => by
         simp only [Matrix.single, Matrix.of_apply]
-        refine ite_eq_right fun h => ?_
-        rcases h with ⟨rfl, rfl⟩
-        exact absurd hij (by decide)⟩
-    have hmem : e01 ∈ LieIdeal.killingCompl K (strictUpperTri K 3) ⊤ := by
-      rw [LieIdeal.mem_killingCompl]
-      intro y _
-      rw [hkill0]
-      rfl
+        exact ite_eq_right fun ⟨ha, hb⟩ => absurd (hb ▸ ha ▸ hij) (by decide)⟩
+    have hmem : e01 ∈ LieIdeal.killingCompl K (strictUpperTri K 3) ⊤ :=
+      (LieIdeal.mem_killingCompl ..).mpr fun y _ => by
+        rw [hkill0]
+        rfl
     rw [hKil.killingCompl_top_eq_bot, LieSubmodule.mem_bot] at hmem
     have h01 := congrFun (congrFun (congrArg Subtype.val hmem) 0) 1
     simp [e01] at h01
@@ -818,8 +738,7 @@ private lemma lieBracket_single_single {n : ℕ} (a b c d : Fin n) :
     ⁅Matrix.single a b (1 : K), Matrix.single c d (1 : K)⁆ =
       (if b = c then Matrix.single a d (1 : K) else 0) -
         (if d = a then Matrix.single c b (1 : K) else 0) := by
-  change Matrix.single a b (1 : K) * Matrix.single c d (1 : K) -
-    Matrix.single c d (1 : K) * Matrix.single a b (1 : K) = _
+  rw [Ring.lie_def]
   congr 1
   · split_ifs with hbc
     · subst hbc
@@ -834,19 +753,14 @@ private lemma sl3_finrank_eq_eight (F : Type u) [Field F] :
     Module.finrank F (LieAlgebra.SpecialLinear.sl (Fin 3) F) = 8 := by
   set trLin : Matrix (Fin 3) (Fin 3) F →ₗ[F] F := Matrix.traceLinearMap (Fin 3) F F
   set L := LieAlgebra.SpecialLinear.sl (Fin 3) F
-  have hsurj : LinearMap.range trLin = ⊤ := by
-    rw [eq_top_iff]
-    intro c _
-    refine ⟨Matrix.single (0 : Fin 3) 0 c, ?_⟩
-    change (Matrix.single (0 : Fin 3) 0 c).trace = c
-    simp [Matrix.trace]
+  have hsurj : LinearMap.range trLin = ⊤ := eq_top_iff.mpr fun c _ =>
+    ⟨Matrix.single (0 : Fin 3) 0 c, by simp [trLin, Matrix.trace]⟩
   have hrn := LinearMap.finrank_range_add_finrank_ker trLin
   have hmat9 : Module.finrank F (Matrix (Fin 3) (Fin 3) F) = 9 := by
     rw [Module.finrank_matrix, Fintype.card_fin, Module.finrank_self]
   have hker : LinearMap.ker trLin = L.toSubmodule := rfl
   rw [hsurj, finrank_top, Module.finrank_self, hmat9, hker] at hrn
-  change Module.finrank F L.toSubmodule = 8
-  omega
+  exact (by omega : Module.finrank F L.toSubmodule = 8)
 
 private lemma sl3_derivedSeries_one_eq_top (F : Type u) [Field F] :
     LieAlgebra.derivedSeries F (LieAlgebra.SpecialLinear.sl (Fin 3) F) 1 = ⊤ := by
@@ -861,49 +775,41 @@ private lemma sl3_derivedSeries_one_eq_top (F : Type u) [Field F] :
     exact LieSubmodule.lie_mem_lie (LieSubmodule.mem_top a) (LieSubmodule.mem_top b)
   have heij_mem : ∀ (i k j : Fin 3) (hik : i ≠ k) (hkj : k ≠ j) (hij : i ≠ j),
       eij i j hij ∈ LieAlgebra.derivedSeries F L 1 := fun i k j hik hkj hij => by
-    have h : ⁅eij i k hik, eij k j hkj⁆ = eij i j hij := by
-      apply Subtype.ext
-      change ⁅Matrix.single i k (1 : F), Matrix.single k j (1 : F)⁆ = Matrix.single i j (1 : F)
-      rw [lieBracket_single_single, ite_eq_left rfl, ite_eq_right hij.symm, sub_zero]
+    have h : ⁅eij i k hik, eij k j hkj⁆ = eij i j hij := Subtype.ext (by
+      rw [LieSubalgebra.coe_bracket]
+      dsimp only [eij]
+      rw [LieAlgebra.SpecialLinear.val_single, LieAlgebra.SpecialLinear.val_single,
+        LieAlgebra.SpecialLinear.val_single, lieBracket_single_single, ite_eq_left rfl,
+        ite_eq_right hij.symm, sub_zero])
     exact h ▸ hbr_mem _ _
   have hdiag_mem : ∀ (i j : Fin 3) (hij : i ≠ j),
       LieAlgebra.SpecialLinear.singleSubSingle (R := F) i j 1 ∈
         LieAlgebra.derivedSeries F L 1 := fun i j hij => by
     have h : ⁅eij i j hij, eij j i hij.symm⁆ =
-        LieAlgebra.SpecialLinear.singleSubSingle (R := F) i j 1 := by
-      apply Subtype.ext
-      change ⁅Matrix.single i j (1 : F), Matrix.single j i (1 : F)⁆ =
-        Matrix.single i i (1 : F) - Matrix.single j j (1 : F)
-      rw [lieBracket_single_single, ite_eq_left rfl, ite_eq_left rfl]
+        LieAlgebra.SpecialLinear.singleSubSingle (R := F) i j 1 := Subtype.ext (by
+      rw [LieSubalgebra.coe_bracket]
+      dsimp only [eij]
+      rw [LieAlgebra.SpecialLinear.val_single, LieAlgebra.SpecialLinear.val_single,
+        LieAlgebra.SpecialLinear.val_singleSubSingle, lieBracket_single_single, ite_eq_left rfl,
+        ite_eq_left rfl])
     exact h ▸ hbr_mem _ _
   -- Expand an arbitrary traceless `3 × 3` matrix in the 8 Chevalley generators.
   have hB_span : ∀ x : L, x =
       x.val 0 1 • eij 0 1 (by decide) + x.val 0 2 • eij 0 2 (by decide) +
       x.val 1 0 • eij 1 0 (by decide) + x.val 1 2 • eij 1 2 (by decide) +
       x.val 2 0 • eij 2 0 (by decide) + x.val 2 1 • eij 2 1 (by decide) +
-      x.val 0 0 • h01 + (-x.val 2 2) • h12 := by
-    intro x
+      x.val 0 0 • h01 + (-x.val 2 2) • h12 := fun x => by
     have htr : x.val 0 0 + x.val 1 1 + x.val 2 2 = 0 := by
-      have hx := x.property
-      change x.val.trace = 0 at hx
+      have hx : x.val.trace = 0 := x.property
       simpa only [Matrix.trace, Matrix.diag_apply, Fin.sum_univ_three] using hx
     apply Subtype.ext
     ext i j
-    change x.val i j =
-      (x.val 0 1 • Matrix.single (0 : Fin 3) 1 (1 : F) +
-       x.val 0 2 • Matrix.single 0 2 1 + x.val 1 0 • Matrix.single 1 0 1 +
-       x.val 1 2 • Matrix.single 1 2 1 + x.val 2 0 • Matrix.single 2 0 1 +
-       x.val 2 1 • Matrix.single 2 1 1 +
-       x.val 0 0 • (Matrix.single 0 0 1 - Matrix.single 1 1 1) +
-       (-x.val 2 2) • (Matrix.single 1 1 1 - Matrix.single 2 2 1) :
-       Matrix (Fin 3) (Fin 3) F) i j
-    simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul,
-      Matrix.single_apply]
+    simp only [AddMemClass.coe_add, SetLike.val_smul, eij, h01, h12,
+      LieAlgebra.SpecialLinear.val_single, LieAlgebra.SpecialLinear.val_singleSubSingle,
+      Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul, Matrix.single_apply]
     fin_cases i <;> fin_cases j <;> simp
     linear_combination htr
-  rw [eq_top_iff]
-  intro x _
-  rw [hB_span x]
+  refine eq_top_iff.mpr fun x _ => hB_span x ▸ ?_
   let D := LieAlgebra.derivedSeries F L 1
   exact add_mem (add_mem (add_mem (add_mem (add_mem (add_mem (add_mem
     (D.smul_mem _ (heij_mem 0 2 1 (by decide) (by decide) (by decide)))
@@ -918,8 +824,7 @@ private lemma sl3_derivedSeries_one_eq_top (F : Type u) [Field F] :
 private lemma sl3_charThree_killingForm_eq_zero (F₃ : Type u) [Field F₃] [CharP F₃ 3] :
     killingForm F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) = 0 := by
   ext x y
-  change killingForm F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) x y = 0
-  rw [killingForm_sl_eq, CharP.cast_eq_zero F₃ 3, mul_zero, zero_mul]
+  simp only [LinearMap.zero_apply, killingForm_sl_eq, CharP.cast_eq_zero F₃ 3, mul_zero, zero_mul]
 
 private lemma cartan_sl3_charThree_witness (F₃ : Type u) [Field F₃] [CharP F₃ 3] :
     Module.finrank F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) = 8 ∧
@@ -932,19 +837,16 @@ private lemma cartan_sl3_charThree_witness (F₃ : Type u) [Field F₃] [CharP F
     intro hsolv
     obtain ⟨k, hk⟩ := hsolv.solvable F₃
     have hall : ∀ m : ℕ,
-        LieAlgebra.derivedSeries F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) m = ⊤ :=
-      fun m => by
-        induction m with
-        | zero => rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_zero]
-        | succ m ihm =>
-          rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
-            ← LieAlgebra.derivedSeries_def, ihm]
-          exact hder1
-    rw [hall k] at hk
-    have hf : Module.finrank F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) = 0 := by
-      have hsub : (⊤ : Submodule F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃)) = ⊥ :=
-        congrArg LieSubmodule.toSubmodule hk
-      rw [← finrank_top F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃), hsub, finrank_bot]
+        LieAlgebra.derivedSeries F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃) m = ⊤ := fun m => by
+      induction m with
+      | zero => rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_zero]
+      | succ m ihm =>
+        rw [LieAlgebra.derivedSeries_def, LieAlgebra.derivedSeriesOfIdeal_succ,
+          ← LieAlgebra.derivedSeries_def, ihm]
+        exact hder1
+    have hsub : (⊤ : Submodule F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃)) = ⊥ :=
+      congrArg LieSubmodule.toSubmodule ((hall k).symm.trans hk)
+    rw [← finrank_top F₃ (LieAlgebra.SpecialLinear.sl (Fin 3) F₃), hsub, finrank_bot] at hfin8
     omega
   exact ⟨hfin8, hder1, hnot_solv, sl3_charThree_killingForm_eq_zero F₃⟩
 

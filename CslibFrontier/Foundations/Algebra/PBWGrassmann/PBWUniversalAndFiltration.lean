@@ -67,27 +67,33 @@ section UniversalProperty
 
 variable {R : Type u} [CommRing R] {d : ℕ}
 
-private theorem pbwEnvAlg_eq_sum_of_degree_le (L : FreeLieStruct R d) {k : ℕ} {a : PBWEnvAlg L}
-    (ha : ∀ w : PBWMonomial d, k < w.val.length → pbwCoeff L w a = 0) :
-    a = ∑ u : PBWMonomialLe d k, pbwCoeff L u.val a • pbwMonomialElem L u.val := by
-  refine PBWEnvAlg.ext fun z => ?_
+private theorem pbwCoeff_sum_monomialLe (L : FreeLieStruct R d) (k : ℕ)
+    (g : PBWMonomialLe d k → R) (w : PBWMonomial d) :
+    pbwCoeff L w (∑ u : PBWMonomialLe d k, g u • pbwMonomialElem L u.val) =
+      if h : w.val.length ≤ k then g ⟨w, h⟩ else 0 := by
   rw [map_sum]
   have hterm (u : PBWMonomialLe d k) :
-      pbwCoeff L z (pbwCoeff L u.val a • pbwMonomialElem L u.val) =
-        if u.val = z then pbwCoeff L u.val a else 0 := by
+      pbwCoeff L w (g u • pbwMonomialElem L u.val) = if u.val = w then g u else 0 := by
     rw [map_smul, smul_eq_mul, pbwCoeff_pbwMonomialElem]
     split_ifs <;> simp only [mul_one, mul_zero]
   simp_rw [hterm]
-  by_cases hz : z.val.length ≤ k
-  · rw [sum_eq_single ⟨z, hz⟩]
+  split_ifs with hw
+  · rw [sum_eq_single ⟨w, hw⟩]
     · simp only [↓reduceIte]
     · intro u hu
-      dsimp only at hu
       simp only [hu, ↓reduceIte]
-  · rw [ha z (lt_of_not_ge hz)]
-    refine (Finset.sum_eq_zero fun u _ => ?_).symm
-    have hne : u.val ≠ z := fun h => hz (h ▸ u.property)
-    simp only [hne, ↓reduceIte]
+  · exact Finset.sum_eq_zero fun u _ => by
+      have hne : u.val ≠ w := fun h => hw (h ▸ u.property)
+      simp only [hne, ↓reduceIte]
+
+private theorem pbwEnvAlg_eq_sum_of_degree_le (L : FreeLieStruct R d) {k : ℕ} {a : PBWEnvAlg L}
+    (ha : ∀ w : PBWMonomial d, k < w.val.length → pbwCoeff L w a = 0) :
+    a = ∑ u : PBWMonomialLe d k, pbwCoeff L u.val a • pbwMonomialElem L u.val :=
+  PBWEnvAlg.ext fun z => by
+    rw [pbwCoeff_sum_monomialLe]
+    split_ifs with hz
+    · rfl
+    · exact ha z (lt_of_not_ge hz)
 
 private theorem pbwEnvAlg_ind_gen (L : FreeLieStruct R d) (P : PBWEnvAlg L → Prop)
     (hzero : P 0) (hone : P 1)
@@ -130,12 +136,11 @@ private theorem pbwGen_comm (L : FreeLieStruct R d) (x y : Fin d) :
 private theorem pbwMonomialElem_cons (L : FreeLieStruct R d) (x : Fin d) (rest : List (Fin d))
     (h : (x :: rest).Pairwise (· ≤ ·)) :
     pbwMonomialElem L (⟨x :: rest, h⟩ : PBWMonomial d) =
-      pbwGen L x * pbwMonomialElem L (⟨rest, (List.pairwise_cons.mp h).right⟩ : PBWMonomial d) := by
-  let wx : PBWMonomial d := ⟨x :: rest, h⟩
-  let wr : PBWMonomial d := ⟨rest, (List.pairwise_cons.mp h).right⟩
-  change pbwMonomialElem L wx = pbwGen L x * pbwMonomialElem L wr
-  rw [pbwMonomialElem_eq_list_prod L wx, pbwMonomialElem_eq_list_prod L wr]
-  exact List.prod_cons
+      pbwGen L x * pbwMonomialElem L (⟨rest, (List.pairwise_cons.mp h).right⟩ : PBWMonomial d) :=
+  (pbwMonomialElem_eq_list_prod L ⟨x :: rest, h⟩).trans
+    (List.prod_cons.trans
+      (congrArg (pbwGen L x * ·)
+        (pbwMonomialElem_eq_list_prod L ⟨rest, (List.pairwise_cons.mp h).right⟩).symm))
 
 private theorem pbwGen_mul_monomialElem_cons (L : FreeLieStruct R d) (x y : Fin d)
     (v : List (Fin d)) (hyv : (y :: v).Pairwise (· ≤ ·)) :
@@ -143,21 +148,9 @@ private theorem pbwGen_mul_monomialElem_cons (L : FreeLieStruct R d) (x y : Fin 
       pbwGen L y * (pbwGen L x * pbwMonomialElem L ⟨v, (List.pairwise_cons.mp hyv).right⟩) +
         ∑ m : Fin d, L.structConst x y m •
           (pbwGen L m * pbwMonomialElem L ⟨v, (List.pairwise_cons.mp hyv).right⟩) := by
-  let hv : PBWMonomial d := ⟨v, (List.pairwise_cons.mp hyv).right⟩
-  have hxy : pbwGen L x * pbwGen L y =
-      pbwGen L y * pbwGen L x + ∑ m : Fin d, L.structConst x y m • pbwGen L m :=
-    eq_add_of_sub_eq' (pbwGen_comm L x y)
-  calc pbwGen L x * pbwMonomialElem L ⟨y :: v, hyv⟩
-      = (pbwGen L x * pbwGen L y) * pbwMonomialElem L hv := by
-        rw [pbwMonomialElem_cons, mul_assoc]
-    _ = (pbwGen L y * pbwGen L x + ∑ m : Fin d, L.structConst x y m • pbwGen L m) *
-          pbwMonomialElem L hv := by
-        rw [hxy]
-    _ = pbwGen L y * (pbwGen L x * pbwMonomialElem L hv) +
-          ∑ m : Fin d, L.structConst x y m • (pbwGen L m * pbwMonomialElem L hv) := by
-        rw [add_mul, mul_assoc, Finset.sum_mul]
-        refine congrArg (_ + ·) (Finset.sum_congr rfl fun m _ => ?_)
-        rw [Algebra.smul_mul_assoc]
+  rw [pbwMonomialElem_cons, ← mul_assoc, eq_add_of_sub_eq' (pbwGen_comm L x y),
+    add_mul, mul_assoc, Finset.sum_mul]
+  simp only [Algebra.smul_mul_assoc]
 
 private theorem pbwEval_mul_monomial (L : FreeLieStruct R d) {A : Type v} [Ring A] [Algebra R A]
     (f : (Fin d → R) →ₗ[R] A)
@@ -203,8 +196,8 @@ private theorem pbwEval_mul_monomial (L : FreeLieStruct R d) {A : Type v} [Ring 
         refine Finset.sum_congr rfl fun u _ => ?_
         rw [Algebra.mul_smul_comm, map_smul, map_smul, Algebra.mul_smul_comm]
         by_cases htu : pbwCoeff L u.val (pbwGen L x * pbwMonomialElem L hv) = 0
-        · rw [htu, zero_smul, zero_smul]
-        · refine congrArg (pbwCoeff L u.val (pbwGen L x * pbwMonomialElem L hv) • ·) ?_
+        · simp only [htu, zero_smul]
+        · refine congrArg (_ • ·) ?_
           rw [pbwLinearLift_monomialElem]
           by_cases hu_le : u.val.val.length ≤ n
           · exact ih u.val hu_le y
@@ -217,9 +210,8 @@ private theorem pbwEval_mul_monomial (L : FreeLieStruct R d) {A : Type v} [Ring 
           (∑ m : Fin d, ev (L.structConst x y m • (pbwGen L m * pbwMonomialElem L hv))) =
             (e x * e y - e y * e x) * (v.map e).prod := by
         rw [← hbracket x y, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun m _ => ?_
-        rw [map_smul, Algebra.smul_mul_assoc]
-        exact congrArg (L.structConst x y m • ·) (ih hv hv_len m)
+        exact Finset.sum_congr rfl fun m _ => by
+          rw [map_smul, Algebra.smul_mul_assoc, ih hv hv_len m]
       rw [h1, h2, List.map_cons, List.prod_cons, sub_mul, ← mul_assoc, ← mul_assoc,
         add_sub_cancel])
 
@@ -272,8 +264,7 @@ theorem pbwLift_pbwEmbed (L : FreeLieStruct R d) {A : Type v} [Ring A] [Algebra 
     (hf : ∀ u v : Fin d → R, f (lieBracketVec L u v) = f u * f v - f v * f u)
     (u : Fin d → R) :
     pbwLift L f hf (pbwEmbed L u) = f u := by
-  have hu : u = ∑ i : Fin d, u i • (fun j => if j = i then (1 : R) else 0) := by
-    funext k
+  have hu : u = ∑ i : Fin d, u i • (fun j => if j = i then (1 : R) else 0) := funext fun k => by
     simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
     rw [Fintype.sum_eq_single k fun i hi => by simp only [Ne.symm hi, ↓reduceIte, mul_zero]]
     simp only [↓reduceIte, mul_one]
@@ -281,27 +272,22 @@ theorem pbwLift_pbwEmbed (L : FreeLieStruct R d) {A : Type v} [Ring A] [Algebra 
   rw [map_sum, pbwEmbed_apply, map_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [map_smul, map_smul]
-  change u i • pbwLinearLift L _ (pbwMonomialElem L (pbwSingleMon i)) = _
-  rw [pbwLinearLift_monomialElem]
-  exact congrArg (u i • ·) (mul_one _)
+  exact congrArg (u i • ·)
+    ((pbwLinearLift_monomialElem L
+      (fun w => (w.val.map fun k => f (fun j => if j = k then 1 else 0)).prod)
+      (pbwSingleMon i)).trans (mul_one _))
 
 /-- Universal property of `PBWEnvAlg L` (`∃!`, over every commutative ring `R`). -/
 theorem pbwEnvAlg_universal (L : FreeLieStruct R d) {A : Type v} [Ring A] [Algebra R A]
     (f : (Fin d → R) →ₗ[R] A)
     (hf : ∀ u v : Fin d → R, f (lieBracketVec L u v) = f u * f v - f v * f u) :
     ∃! F : PBWEnvAlg L →ₐ[R] A, ∀ u : Fin d → R, F (pbwEmbed L u) = f u := by
-  refine ⟨pbwLift L f hf, pbwLift_pbwEmbed L f hf, fun F hF => ?_⟩
-  ext a
+  refine ⟨pbwLift L f hf, pbwLift_pbwEmbed L f hf, fun F hF => AlgHom.ext fun a => ?_⟩
   exact pbwEnvAlg_ind_gen L (fun x => F x = pbwLift L f hf x)
-    (F.map_zero.trans (pbwLift L f hf).map_zero.symm)
-    (F.map_one.trans (pbwLift L f hf).map_one.symm)
-    (fun x y hx hy => (F.map_add x y).trans ((congrArg₂ (· + ·) hx hy).trans
-      ((pbwLift L f hf).map_add x y).symm))
-    (fun r x hx => (F.toLinearMap.map_smul r x).trans ((congrArg (r • ·) hx).trans
-      ((pbwLift L f hf).toLinearMap.map_smul r x).symm))
-    (fun i x hx => (F.map_mul (pbwGen L i) x).trans
-      ((congrArg₂ (· * ·) ((hF _).trans (pbwLift_pbwEmbed L f hf _).symm) hx).trans
-        ((pbwLift L f hf).map_mul (pbwGen L i) x).symm)) a
+    (by rw [map_zero, map_zero]) (by rw [map_one, map_one])
+    (fun _ _ hx hy => by rw [map_add, map_add, hx, hy])
+    (fun _ _ hx => by rw [map_smul, map_smul, hx])
+    (fun _ _ hx => by rw [map_mul, map_mul, pbwGen, hF, pbwLift_pbwEmbed, hx]) a
 
 end UniversalProperty
 
@@ -323,10 +309,9 @@ def universalEnvelopingEquivPBW (e : L ≃ₗ[R] (Fin d → R)) :
   let L' := FreeLieStruct.ofLinearEquiv e
   let fLie : L →ₗ⁅R⁆ PBWEnvAlg L' :=
     { (pbwEmbed L').comp e.toLinearMap with
-      map_lie' := fun {x y} => by
-        change pbwEmbed L' (e ⁅x, y⁆) = pbwEmbed L' (e x) * pbwEmbed L' (e y) -
-          pbwEmbed L' (e y) * pbwEmbed L' (e x)
-        rw [← lieBracketVec_ofLinearEquiv e x y, pbwEmbed_lieBracketVec] }
+      map_lie' := fun {x y} =>
+        (congrArg (pbwEmbed L') (lieBracketVec_ofLinearEquiv e x y).symm).trans
+          (pbwEmbed_lieBracketVec L' (e x) (e y)) }
   let fwd : UniversalEnvelopingAlgebra R L →ₐ[R] PBWEnvAlg L' :=
     UniversalEnvelopingAlgebra.lift R fLie
   let gLin : (Fin d → R) →ₗ[R] UniversalEnvelopingAlgebra R L :=
@@ -335,9 +320,7 @@ def universalEnvelopingEquivPBW (e : L ≃ₗ[R] (Fin d → R)) :
     fun u v => by
       have hbr : lieBracketVec L' u v = e ⁅e.symm u, e.symm v⁆ := by
         simpa using lieBracketVec_ofLinearEquiv e (e.symm u) (e.symm v)
-      change UniversalEnvelopingAlgebra.ι R (e.symm (lieBracketVec L' u v)) =
-        UniversalEnvelopingAlgebra.ι R (e.symm u) * UniversalEnvelopingAlgebra.ι R (e.symm v) -
-          UniversalEnvelopingAlgebra.ι R (e.symm v) * UniversalEnvelopingAlgebra.ι R (e.symm u)
+      dsimp only [gLin, LinearMap.comp_apply, LieHom.coe_toLinearMap, LinearEquiv.coe_toLinearMap]
       rw [hbr, LinearEquiv.symm_apply_apply]
       exact (UniversalEnvelopingAlgebra.ι R).map_lie (e.symm u) (e.symm v)
   let inv : PBWEnvAlg L' →ₐ[R] UniversalEnvelopingAlgebra R L := pbwLift L' gLin hg
@@ -345,26 +328,23 @@ def universalEnvelopingEquivPBW (e : L ≃ₗ[R] (Fin d → R)) :
     (by
       obtain ⟨F, _, huniq⟩ := pbwEnvAlg_universal L' (pbwEmbed L') (pbwEmbed_lieBracketVec L')
       have h1 : fwd.comp inv = F := huniq (fwd.comp inv) fun u => by
-        change fwd (inv (pbwEmbed L' u)) = pbwEmbed L' u
-        rw [pbwLift_pbwEmbed]
-        change UniversalEnvelopingAlgebra.lift R fLie (UniversalEnvelopingAlgebra.ι R (e.symm u)) =
-          pbwEmbed L' u
-        rw [UniversalEnvelopingAlgebra.lift_ι_apply]
-        change pbwEmbed L' (e (e.symm u)) = pbwEmbed L' u
-        rw [LinearEquiv.apply_symm_apply]
-      have h2 : AlgHom.id R (PBWEnvAlg L') = F := huniq (AlgHom.id R (PBWEnvAlg L')) fun _ => rfl
-      exact h1.trans h2.symm)
+        rw [AlgHom.comp_apply]
+        have hinv : inv (pbwEmbed L' u) = UniversalEnvelopingAlgebra.ι R (e.symm u) :=
+          pbwLift_pbwEmbed L' gLin hg u
+        rw [hinv]
+        exact (UniversalEnvelopingAlgebra.lift_ι_apply R fLie (e.symm u)).trans
+          (congrArg (pbwEmbed L') (e.apply_symm_apply u))
+      exact h1.trans (huniq (AlgHom.id R (PBWEnvAlg L')) fun _ => rfl).symm)
     (by
       apply UniversalEnvelopingAlgebra.hom_ext
       ext x
-      change inv (fwd (UniversalEnvelopingAlgebra.ι R x)) = UniversalEnvelopingAlgebra.ι R x
-      change inv (UniversalEnvelopingAlgebra.lift R fLie (UniversalEnvelopingAlgebra.ι R x)) =
-        UniversalEnvelopingAlgebra.ι R x
-      rw [UniversalEnvelopingAlgebra.lift_ι_apply]
-      change pbwLift L' gLin hg (pbwEmbed L' (e x)) = UniversalEnvelopingAlgebra.ι R x
-      rw [pbwLift_pbwEmbed]
-      change UniversalEnvelopingAlgebra.ι R (e.symm (e x)) = UniversalEnvelopingAlgebra.ι R x
-      rw [LinearEquiv.symm_apply_apply])
+      rw [LieHom.comp_apply, LieHom.comp_apply, AlgHom.toLieHom_apply, AlgHom.toLieHom_apply,
+        AlgHom.comp_apply, AlgHom.id_apply]
+      have hfwd : fwd (UniversalEnvelopingAlgebra.ι R x) = pbwEmbed L' (e x) :=
+        UniversalEnvelopingAlgebra.lift_ι_apply R fLie x
+      rw [hfwd]
+      exact (pbwLift_pbwEmbed L' gLin hg (e x)).trans
+        (congrArg (UniversalEnvelopingAlgebra.ι R) (e.symm_apply_apply x)))
 
 /-- `universalEnvelopingEquivPBW e` intertwines `UniversalEnvelopingAlgebra.ι R` with `pbwEmbed`. -/
 theorem universalEnvelopingEquivPBW_ι (e : L ≃ₗ[R] (Fin d → R)) (x : L) :
@@ -483,26 +463,6 @@ def pbwFilteredSubmod (L : FreeLieStruct R d) (k : ℕ) : Submodule R (PBWEnvAlg
     a ∈ pbwFilteredSubmod L k ↔ ∀ w : PBWMonomial d, k < w.val.length → pbwCoeff L w a = 0 :=
   Iff.rfl
 
-private theorem pbwCoeff_sum_monomialLe (L : FreeLieStruct R d) (k : ℕ)
-    (g : PBWMonomialLe d k → R) (w : PBWMonomial d) :
-    pbwCoeff L w (∑ u : PBWMonomialLe d k, g u • pbwMonomialElem L u.val) =
-      if h : w.val.length ≤ k then g ⟨w, h⟩ else 0 := by
-  rw [map_sum]
-  have hterm (u : PBWMonomialLe d k) :
-      pbwCoeff L w (g u • pbwMonomialElem L u.val) = if u.val = w then g u else 0 := by
-    rw [map_smul, smul_eq_mul, pbwCoeff_pbwMonomialElem]
-    split_ifs <;> simp only [mul_one, mul_zero]
-  simp_rw [hterm]
-  split_ifs with hw
-  · rw [sum_eq_single ⟨w, hw⟩]
-    · simp only [↓reduceIte]
-    · intro u hu
-      dsimp only at hu
-      simp only [hu, ↓reduceIte]
-  · refine Finset.sum_eq_zero fun u _ => ?_
-    have hne : u.val ≠ w := fun h => hw (h ▸ u.property)
-    simp only [hne, ↓reduceIte]
-
 /-- Computable `R`-linear isomorphism identifying `pbwFilteredSubmod L k` with
 `PBWMonomialLe d k → R`. -/
 def pbwFilteredEquiv (L : FreeLieStruct R d) (k : ℕ) :
@@ -515,7 +475,7 @@ def pbwFilteredEquiv (L : FreeLieStruct R d) (k : ℕ) :
     simp only [not_le_of_gt hw, ↓reduceDIte]⟩
   left_inv x := Subtype.ext (pbwEnvAlg_eq_sum_of_degree_le L x.property).symm
   right_inv g := funext fun w => by
-    change pbwCoeff L w.val (∑ u : PBWMonomialLe d k, g u • pbwMonomialElem L u.val) = g w
+    dsimp only
     rw [pbwCoeff_sum_monomialLe]
     simp only [w.property, ↓reduceDIte]
     rfl
@@ -551,26 +511,21 @@ def pbwGradedSuccEquiv (L : FreeLieStruct R d) (r : ℕ) :
           rw [pbwCoeff_sum_monomialLe]
           simp only [not_le_of_gt hw, ↓reduceDIte]⟩
     left_inv := fun q => Quotient.inductionOn q fun x => by
-      symm
-      change Submodule.Quotient.mk x = Submodule.Quotient.mk _
-      rw [Submodule.Quotient.eq]
-      intro w hw
-      change pbwCoeff L w (x.val - _) = 0
+      refine (Submodule.Quotient.eq _).mpr fun w hw => ?_
+      suffices h : pbwCoeff L w ((∑ u : PBWMonomialLe d (r + 1),
+        (if hu : u.val.val.length = r + 1 then fwd (Submodule.Quotient.mk x) ⟨u.val, hu⟩ else 0) •
+          pbwMonomialElem L u.val) - x.val) = 0 from h
       rw [map_sub, pbwCoeff_sum_monomialLe]
       by_cases hw1 : w.val.length ≤ r + 1
       · have hweq : w.val.length = r + 1 := by omega
-        simp only [hw1, ↓reduceDIte]
-        change pbwCoeff L w x.val -
-          (if hu : w.val.length = r + 1 then pbwCoeff L w x.val else 0) = 0
-        simp only [hweq, ↓reduceDIte, sub_self]
-      · simp only [hw1, ↓reduceDIte, x.property w (lt_of_not_ge hw1), sub_zero]
+        simp only [hweq, le_rfl, ↓reduceDIte, fwd, toLin, Submodule.liftQ_apply, LinearMap.coe_mk,
+          AddHom.coe_mk, sub_self]
+      · simp only [hw1, ↓reduceDIte, x.property w (lt_of_not_ge hw1), sub_self]
     right_inv := fun g => funext fun w => by
-      change pbwCoeff L w.val (∑ u : PBWMonomialLe d (r + 1), _) = g w
-      rw [pbwCoeff_sum_monomialLe]
-      have hw1 : w.val.val.length ≤ r + 1 := le_of_eq w.property
-      simp only [hw1, ↓reduceDIte]
-      change (if hu : w.val.val.length = r + 1 then g ⟨w.val, hu⟩ else 0) = g w
-      simp only [w.property, ↓reduceDIte]
+      have h := pbwCoeff_sum_monomialLe L (r + 1)
+        (fun u => if hu : u.val.val.length = r + 1 then g ⟨u.val, hu⟩ else 0) w.val
+      refine h.trans ?_
+      simp only [w.property, le_rfl, ↓reduceDIte]
       rfl }
 
 /-- Evaluation of `pbwGradedSuccEquiv L k` on a coset extracts homogeneous degree-`(k + 1)`
@@ -677,57 +632,40 @@ associated graded algebra `gr U(L)`, valid for all `p, q : ℕ` including `p = q
 theorem pbwFilteredSubmod_comm_mem {L : FreeLieStruct R d} {p q : ℕ} {a b : PBWEnvAlg L}
     (ha : a ∈ pbwFilteredSubmod L p) (hb : b ∈ pbwFilteredSubmod L q) :
     a * b - b * a ∈ pbwFilteredSubmod L (p + q - 1) := by
-  have hnil_comm (k : ℕ) :
-      pbwMonomialElem L ⟨[], List.Pairwise.nil⟩ * b -
-        b * pbwMonomialElem L ⟨[], List.Pairwise.nil⟩ ∈ pbwFilteredSubmod L k := by
-    have h1 : pbwMonomialElem L ⟨[], List.Pairwise.nil⟩ = 1 :=
-      pbwMonomialElem_eq_list_prod L ⟨[], List.Pairwise.nil⟩
-    rw [h1, one_mul, mul_one, sub_self]
-    exact Submodule.zero_mem _
-  -- Induct on the length of a single ordered monomial `ul` against `b ∈ U_{≤ q}(L)`.
   have hmon_comm : ∀ (ul : List (Fin d)) (hul : ul.Pairwise (· ≤ ·)),
-      1 ≤ ul.length + q →
-        pbwMonomialElem L ⟨ul, hul⟩ * b - b * pbwMonomialElem L ⟨ul, hul⟩ ∈
-          pbwFilteredSubmod L (ul.length + q - 1) := by
+      pbwMonomialElem L ⟨ul, hul⟩ * b - b * pbwMonomialElem L ⟨ul, hul⟩ ∈
+        pbwFilteredSubmod L (ul.length + q - 1) := by
     intro ul
     induction ul with
     | nil =>
-      intro _ _
-      exact hnil_comm _
+      intro hul
+      rw [pbwMonomialElem_eq_list_prod L ⟨[], hul⟩, List.map_nil, List.prod_nil, one_mul, mul_one,
+        sub_self]
+      exact Submodule.zero_mem _
     | cons x rest ih =>
-      intro hul _
+      intro hul
       have hrest : rest.Pairwise (· ≤ ·) := (List.pairwise_cons.mp hul).right
       have hdeg : (x :: rest).length + q - 1 = rest.length + q := by
         rw [List.length_cons]
         omega
       rw [pbwMonomialElem_cons L x rest hul, comm_mul_left, hdeg]
-      have hrest_le : q + (⟨rest, hrest⟩ : PBWMonomial d).val.length ≤ rest.length + q :=
-        Nat.add_comm q rest.length ▸ le_rfl
-      refine Submodule.add_mem _ ?_ (pbwFilteredSubmod_mono hrest_le
+      refine Submodule.add_mem _ ?_ (pbwFilteredSubmod_mono (Nat.add_comm q rest.length ▸ le_rfl)
         (pbwFilteredSubmod_mul_mem (pbwGen_comm_mem_pbwFilteredSubmod L x hb)
           (pbwMonomialElem_mem_pbwFilteredSubmod L ⟨rest, hrest⟩)))
       rcases Nat.eq_zero_or_pos (rest.length + q) with hz | hpos
       · have hr0 : rest = [] := List.eq_nil_of_length_eq_zero (by omega)
         subst hr0
-        have h1 : pbwMonomialElem L ⟨[], hrest⟩ = 1 := pbwMonomialElem_eq_list_prod L ⟨[], hrest⟩
-        rw [h1, one_mul, mul_one, sub_self, mul_zero]
+        rw [pbwMonomialElem_eq_list_prod L ⟨[], hrest⟩, List.map_nil, List.prod_nil, one_mul,
+          mul_one, sub_self, mul_zero]
         exact Submodule.zero_mem _
       · exact pbwFilteredSubmod_mono (by omega)
-          (pbwFilteredSubmod_mul_mem (pbwGen_mem_pbwFilteredSubmod L x) (ih hrest hpos))
-  -- Expand `a ∈ U_{≤ p}(L)` into degree-`≤ p` monomials and sum the commutator bounds.
+          (pbwFilteredSubmod_mul_mem (pbwGen_mem_pbwFilteredSubmod L x) (ih hrest))
   rw [pbwEnvAlg_eq_sum_of_degree_le L ha, Finset.sum_mul, Finset.mul_sum, ← Finset.sum_sub_distrib]
   refine Submodule.sum_mem _ fun u _ => ?_
   rw [Algebra.smul_mul_assoc, Algebra.mul_smul_comm, ← smul_sub]
-  rcases Nat.eq_zero_or_pos (u.val.val.length + q) with hz | hpos
-  · have hu0 : u.val = ⟨[], List.Pairwise.nil⟩ :=
-      Subtype.ext (List.eq_nil_of_length_eq_zero (by omega))
-    rw [hu0]
-    exact Submodule.smul_mem _ _ (hnil_comm _)
-  · have hu_le : u.val.val.length + q - 1 ≤ p + q - 1 :=
-      Nat.sub_le_sub_right (Nat.add_le_add_right u.property q) 1
-    exact Submodule.smul_mem _ _
-      (pbwFilteredSubmod_mono hu_le
-        (hmon_comm u.val.val u.val.property hpos))
+  exact Submodule.smul_mem _ _ (pbwFilteredSubmod_mono
+    (Nat.sub_le_sub_right (Nat.add_le_add_right u.property q) 1)
+    (hmon_comm u.val.val u.val.property))
 
 end Filtration
 
@@ -744,9 +682,23 @@ with `[x, y] = z`, `[y, x] = -z`, and `z` central, over any `[CommRing R]`. -/
     if i = 0 ∧ j = 1 ∧ k = 2 then 1
     else if i = 1 ∧ j = 0 ∧ k = 2 then -1
     else 0
-  alt i k := by fin_cases i <;> fin_cases k <;> simp
-  skew i j k := by fin_cases i <;> fin_cases j <;> fin_cases k <;> simp
-  jacobi i j k r := by fin_cases i <;> fin_cases j <;> fin_cases k <;> fin_cases r <;> simp
+  alt i k := by split_ifs <;> first | rfl | omega
+  skew i j k := by
+    split_ifs <;>
+      first | exact add_neg_cancel _ | exact neg_add_cancel _ | exact add_zero 0 | omega
+  jacobi i j k r := by
+    let c (a b m : Fin 3) : ℤ :=
+      if a = 0 ∧ b = 1 ∧ m = 2 then 1 else if a = 1 ∧ b = 0 ∧ m = 2 then -1 else 0
+    have hcast (a b m : Fin 3) :
+        (if a = 0 ∧ b = 1 ∧ m = 2 then (1 : R) else if a = 1 ∧ b = 0 ∧ m = 2 then -1 else 0) =
+          (c a b m : R) := by
+      dsimp only [c]
+      split_ifs <;> simp only [Int.cast_one, Int.cast_neg, Int.cast_zero]
+    have hj : ∀ a b m t : Fin 3,
+        (c b m 0 * c a 0 t + c b m 1 * c a 1 t + c b m 2 * c a 2 t) +
+          (c m a 0 * c b 0 t + c m a 1 * c b 1 t + c m a 2 * c b 2 t) +
+          (c a b 0 * c m 0 t + c a b 1 * c m 1 t + c a b 2 * c m 2 t) = 0 := by decide
+    simp only [Fin.sum_univ_three, hcast, ← Int.cast_mul, ← Int.cast_add, hj, Int.cast_zero]
 
 /-- Structure-constant defining equation for `heisenbergLieStruct R`. -/
 @[simp] theorem heisenbergLieStruct_structConst (i j k : Fin 3) :
@@ -755,6 +707,26 @@ with `[x, y] = z`, `[y, x] = -z`, and `z` central, over any `[CommRing R]`. -/
       else if i = 1 ∧ j = 0 ∧ k = 2 then -1
       else 0 :=
   rfl
+
+private def sl2StructConstInt (a b m : Fin 3) : ℤ :=
+  if a = 1 ∧ b = 0 ∧ m = 0 then 2
+  else if a = 0 ∧ b = 1 ∧ m = 0 then -2
+  else if a = 1 ∧ b = 2 ∧ m = 2 then -2
+  else if a = 2 ∧ b = 1 ∧ m = 2 then 2
+  else if a = 0 ∧ b = 2 ∧ m = 1 then 1
+  else if a = 2 ∧ b = 0 ∧ m = 1 then -1
+  else 0
+
+private theorem sl2StructConst_eq_int (a b m : Fin 3) :
+    (if a = 1 ∧ b = 0 ∧ m = 0 then (2 : R)
+      else if a = 0 ∧ b = 1 ∧ m = 0 then -2
+      else if a = 1 ∧ b = 2 ∧ m = 2 then -2
+      else if a = 2 ∧ b = 1 ∧ m = 2 then 2
+      else if a = 0 ∧ b = 2 ∧ m = 1 then 1
+      else if a = 2 ∧ b = 0 ∧ m = 1 then -1
+      else 0) = (sl2StructConstInt a b m : R) := by
+  dsimp only [sl2StructConstInt]
+  split_ifs <;> simp only [Int.cast_ofNat, Int.cast_neg, Int.cast_one, Int.cast_zero]
 
 /-- Computable `3`-dimensional Chevalley-basis `sl_2(R)` Lie algebra on `e_0 = e, e_1 = h, e_2 = f`
 with `[h, e] = 2 e`, `[h, f] = -2 f`, and `[e, f] = h`, over any `[CommRing R]`. -/
@@ -767,9 +739,20 @@ with `[h, e] = 2 e`, `[h, f] = -2 f`, and `[e, f] = h`, over any `[CommRing R]`.
     else if i = 0 ∧ j = 2 ∧ k = 1 then 1
     else if i = 2 ∧ j = 0 ∧ k = 1 then -1
     else 0
-  alt i k := by fin_cases i <;> fin_cases k <;> simp
-  skew i j k := by fin_cases i <;> fin_cases j <;> fin_cases k <;> simp
-  jacobi i j k r := by fin_cases i <;> fin_cases j <;> fin_cases k <;> fin_cases r <;> simp
+  alt i k := by
+    have ha : ∀ a m : Fin 3, sl2StructConstInt a a m = 0 := by decide
+    rw [sl2StructConst_eq_int R, ha, Int.cast_zero]
+  skew i j k := by
+    have hs : ∀ a b m : Fin 3, sl2StructConstInt a b m + sl2StructConstInt b a m = 0 := by decide
+    rw [sl2StructConst_eq_int R, sl2StructConst_eq_int R, ← Int.cast_add, hs, Int.cast_zero]
+  jacobi i j k r := by
+    let c := sl2StructConstInt
+    have hj : ∀ a b m t : Fin 3,
+        (c b m 0 * c a 0 t + c b m 1 * c a 1 t + c b m 2 * c a 2 t) +
+          (c m a 0 * c b 0 t + c m a 1 * c b 1 t + c m a 2 * c b 2 t) +
+          (c a b 0 * c m 0 t + c a b 1 * c m 1 t + c a b 2 * c m 2 t) = 0 := by decide
+    simp only [Fin.sum_univ_three, sl2StructConst_eq_int R, ← Int.cast_mul, ← Int.cast_add]
+    exact (congrArg (Int.cast : ℤ → R) (hj i j k r)).trans Int.cast_zero
 
 /-- Structure-constant defining equation for `sl2LieStruct R`. -/
 @[simp] theorem sl2LieStruct_structConst (i j k : Fin 3) :
@@ -811,21 +794,19 @@ theorem heisenberg_pbw_comm :
       pbwGen (heisenbergLieStruct R) 1 * pbwGen (heisenbergLieStruct R) 0 =
         pbwGen (heisenbergLieStruct R) 2 := by
   rw [pbwGen_comm_fin3]
-  simp
+  simp only [heisenbergLieStruct_structConst, Fin.reduceEq, and_self, and_false,
+    ↓reduceIte, zero_smul, one_smul, zero_add]
 
 /-- Centrality of `z` in `U(heis_3(R))` over every commutative ring `R`. -/
 theorem heisenberg_pbw_center (a : PBWEnvAlg (heisenbergLieStruct R)) :
     pbwGen (heisenbergLieStruct R) 2 * a = a * pbwGen (heisenbergLieStruct R) 2 := by
   refine pbw_central_of_comm_gens (heisenbergLieStruct R) (pbwGen (heisenbergLieStruct R) 2)
-    (fun i => ?_) a
-  fin_cases i
-  · apply sub_eq_zero.mp
-    rw [pbwGen_comm_fin3]
-    simp
-  · apply sub_eq_zero.mp
-    rw [pbwGen_comm_fin3]
-    simp
-  · rfl
+    (fun i => sub_eq_zero.mp ?_) a
+  rw [pbwGen_comm_fin3]
+  match i with
+  | 0 | 1 | 2 =>
+    simp only [heisenbergLieStruct_structConst, Fin.reduceEq, and_false, false_and, ↓reduceIte,
+      zero_smul, add_zero]
 
 /-- Chevalley relation `h * e - e * h = 2 • e` in `U(sl_2(R))`. -/
 theorem sl2_pbw_he :
@@ -833,7 +814,8 @@ theorem sl2_pbw_he :
       pbwGen (sl2LieStruct R) 0 * pbwGen (sl2LieStruct R) 1 =
         2 • pbwGen (sl2LieStruct R) 0 := by
   rw [pbwGen_comm_fin3]
-  simp [two_smul]
+  simp only [sl2LieStruct_structConst, Fin.reduceEq, and_self, and_false, false_and, ↓reduceIte,
+    zero_smul, add_zero, ofNat_smul_eq_nsmul]
 
 /-- Chevalley relation `h * f - f * h = -(2 • f)` in `U(sl_2(R))`. -/
 theorem sl2_pbw_hf :
@@ -841,7 +823,8 @@ theorem sl2_pbw_hf :
       pbwGen (sl2LieStruct R) 2 * pbwGen (sl2LieStruct R) 1 =
         -(2 • pbwGen (sl2LieStruct R) 2) := by
   rw [pbwGen_comm_fin3]
-  simp [two_smul]
+  simp only [sl2LieStruct_structConst, Fin.reduceEq, and_self, and_false, false_and, ↓reduceIte,
+    zero_smul, zero_add, neg_smul, ofNat_smul_eq_nsmul]
 
 /-- Chevalley relation `e * f - f * e = h` in `U(sl_2(R))`. -/
 theorem sl2_pbw_ef :
@@ -849,7 +832,8 @@ theorem sl2_pbw_ef :
       pbwGen (sl2LieStruct R) 2 * pbwGen (sl2LieStruct R) 0 =
         pbwGen (sl2LieStruct R) 1 := by
   rw [pbwGen_comm_fin3]
-  simp
+  simp only [sl2LieStruct_structConst, Fin.reduceEq, and_self, and_false, false_and, ↓reduceIte,
+    zero_smul, one_smul, zero_add, add_zero]
 
 private theorem sl2IntegralCasimir_comm_expand (x : PBWEnvAlg (sl2LieStruct R)) :
     sl2IntegralCasimir R * x - x * sl2IntegralCasimir R =
@@ -869,18 +853,15 @@ over every commutative ring `R` (including `char 2` and `ZMod 4`). -/
 theorem sl2IntegralCasimir_comm (b : PBWEnvAlg (sl2LieStruct R)) :
     sl2IntegralCasimir R * b = b * sl2IntegralCasimir R := by
   refine pbw_central_of_comm_gens (sl2LieStruct R) (sl2IntegralCasimir R) (fun i => ?_) b
-  -- Verify centrality against each Chevalley generator `e = 0`, `h = 1`, `f = 2`.
   refine sub_eq_zero.mp ?_
-  fin_cases i
-  · change sl2IntegralCasimir R * pbwGen (sl2LieStruct R) 0 -
-      pbwGen (sl2LieStruct R) 0 * sl2IntegralCasimir R = 0
+  match i with
+  | 0 =>
     rw [sl2IntegralCasimir_comm_expand, comm_mul_left, comm_mul_left, comm_mul_left,
       sub_self, mul_zero, zero_mul, add_zero, zero_add,
       ← neg_sub (pbwGen (sl2LieStruct R) 0 * pbwGen (sl2LieStruct R) 2), sl2_pbw_ef, sl2_pbw_he]
     simp only [two_smul, mul_neg, neg_mul, mul_add, add_mul]
     abel
-  · change sl2IntegralCasimir R * pbwGen (sl2LieStruct R) 1 -
-      pbwGen (sl2LieStruct R) 1 * sl2IntegralCasimir R = 0
+  | 1 =>
     rw [sl2IntegralCasimir_comm_expand, comm_mul_left, comm_mul_left, comm_mul_left,
       sub_self, mul_zero, zero_mul, add_zero, add_zero,
       ← neg_sub (pbwGen (sl2LieStruct R) 1 * pbwGen (sl2LieStruct R) 2),
@@ -888,8 +869,7 @@ theorem sl2IntegralCasimir_comm (b : PBWEnvAlg (sl2LieStruct R)) :
       sl2_pbw_hf, sl2_pbw_he, neg_neg]
     simp only [two_smul, mul_neg, neg_mul, mul_add, add_mul]
     abel
-  · change sl2IntegralCasimir R * pbwGen (sl2LieStruct R) 2 -
-      pbwGen (sl2LieStruct R) 2 * sl2IntegralCasimir R = 0
+  | 2 =>
     rw [sl2IntegralCasimir_comm_expand, comm_mul_left, comm_mul_left, comm_mul_left,
       sub_self, mul_zero, zero_mul, add_zero, zero_add, sl2_pbw_ef, sl2_pbw_hf]
     simp only [two_smul, mul_neg, neg_mul, mul_add, add_mul]
