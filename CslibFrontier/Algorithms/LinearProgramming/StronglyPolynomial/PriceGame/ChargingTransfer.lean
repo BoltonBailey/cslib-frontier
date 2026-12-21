@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Pric
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.PriceGame.States
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

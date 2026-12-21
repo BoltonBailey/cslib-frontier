@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Pric
 public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Tactic.ByContra
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

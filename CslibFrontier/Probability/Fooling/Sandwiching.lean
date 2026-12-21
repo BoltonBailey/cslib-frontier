@@ -16,9 +16,6 @@ import CslibFrontier.Probability.Fooling.OneSided
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -126,46 +123,6 @@ upper-sandwiched at degree `k` and error `ε`. -/
 
 /-! ### Farkas LP sandwich dualities -/
 
-/-- Dual nonnegativity check for the upper-sandwiching Farkas LP: normalizing a nonnegative weight
-vector whose non-empty degree-`≤ k` moments vanish yields a `k`-wise independent distribution. -/
-private theorem farkas_upper_dual_nonneg
-    (h : ∀ X : PMF (ι → Bool), IsKWiseIndependent k X →
-      (∑ x, (X x).toReal * F x) - 𝔼 x, F x ≤ ε)
-    {w : (ι → Bool) → ℝ} {lam : ℝ} (hw : ∀ x, 0 ≤ w x) (hlam : 0 ≤ lam)
-    (hcol : ∀ S : {S : Finset ι // #S ≤ k},
-      ∑ x, w x * chi ℝ S.val x = if S = ⟨∅, Nat.zero_le k⟩ then lam else 0) :
-    0 ≤ lam * ((𝔼 x, F x) + ε) - ∑ x, w x * F x := by
-  let s₀ : {S : Finset ι // #S ≤ k} := ⟨∅, Nat.zero_le k⟩
-  have hsum_w : ∑ x, w x = lam := by
-    have h0 := hcol s₀
-    simp only [s₀, chi_empty, mul_one, ↓reduceIte] at h0
-    exact h0
-  rcases hlam.eq_or_lt with hlam0 | hlam_pos
-  · have hsum0 : ∑ x, w x = 0 := hsum_w.trans hlam0.symm
-    have hw0 : ∀ x, w x = 0 := fun x =>
-      (sum_eq_zero_iff_of_nonneg fun z _ => hw z).mp hsum0 x (mem_univ x)
-    simp only [← hlam0, zero_mul, hw0, sum_const_zero, sub_zero, le_refl]
-  · have hp_nonneg (x : ι → Bool) : 0 ≤ w x / lam := div_nonneg (hw x) hlam_pos.le
-    have hp_sum : ∑ x, ENNReal.ofReal (w x / lam) = 1 := by
-      rw [← ENNReal.ofReal_sum_of_nonneg fun x _ => hp_nonneg x, ← sum_div, hsum_w,
-        div_self hlam_pos.ne', ENNReal.ofReal_one]
-    let X : PMF (ι → Bool) := PMF.ofFintype (fun x => ENNReal.ofReal (w x / lam)) hp_sum
-    have hX_toReal (x : ι → Bool) : (X x).toReal = w x / lam := by
-      simp only [X, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hp_nonneg x)]
-    have hX_kwise : IsKWiseIndependent k X := by
-      intro S hSne hSk
-      have hs_ne : (⟨S, hSk⟩ : {S : Finset ι // #S ≤ k}) ≠ s₀ := fun heq =>
-        hSne.ne_empty (congrArg Subtype.val heq)
-      have hbias : bias X S = 0 := by
-        simp only [bias, hX_toReal, div_mul_eq_mul_div, ← sum_div]
-        rw [hcol ⟨S, hSk⟩, ite_eq_right hs_ne, zero_div]
-      rw [hbias, abs_zero]
-    have hXF := h X hX_kwise
-    simp only [hX_toReal, div_mul_eq_mul_div, ← sum_div] at hXF
-    have hle : (∑ x, w x * F x) / lam ≤ (𝔼 x, F x) + ε := by linarith
-    have hmul := (div_le_iff₀ hlam_pos).mp hle
-    linarith
-
 /-- Reconstruct a degree-`k` upper sandwiching polynomial from Farkas Fourier coefficients. -/
 private theorem isUpperSandwiched_of_fourier_coeffs
     (c : {S : Finset ι // #S ≤ k} → ℝ)
@@ -188,8 +145,7 @@ private theorem isUpperSandwiched_of_fourier_coeffs
     rw [sum_eq_single s₀]
     · simp only [s₀, ↓reduceIte, mul_one]
     · intro S _ hS
-      have hne : S.val ≠ ∅ := fun h0 => hS (Subtype.ext h0)
-      simp only [hne, ↓reduceIte, mul_zero]
+      simp only [show S.val ≠ ∅ from fun h0 => hS (Subtype.ext h0), ↓reduceIte, mul_zero]
     · exact fun h0 => absurd (mem_univ s₀) h0
   refine ⟨U, hU_mem, hdom, ?_⟩
   rw [expect_sub_distrib, hexp_U]
@@ -197,9 +153,10 @@ private theorem isUpperSandwiched_of_fourier_coeffs
 
 /-- **Farkas LP one-sided sandwich duality** (after L. M. J. Bazzi, *Polylogarithmic Independence
 Can Fool DNF Formulas*, SIAM J. Comput. 38(6), 2220–2272, 2009; proved directly via
-`Matrix.exists_mulVec_le_iff` [Schrijver1986]): `F` has a degree-`k` upper sandwiching polynomial
-with expected gap at most `ε` iff every `k`-wise independent distribution `X` gives `F` expectation
-at most `(𝔼 x, F x) + ε`. -/
+`Cslib.ForMathlib.Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob` [Schrijver1986]): `F` has a
+degree-`k` upper
+sandwiching polynomial with expected gap at most `ε` iff every `k`-wise independent distribution `X`
+gives `F` expectation at most `(𝔼 x, F x) + ε`. -/
 theorem isUpperSandwiched_iff_forall_expect_sub_le : IsUpperSandwiched k ε F ↔
     ∀ X : PMF (ι → Bool), IsKWiseIndependent k X → (∑ x, (X x).toReal * F x) - 𝔼 x, F x ≤ ε := by
   constructor
@@ -212,53 +169,40 @@ theorem isUpperSandwiched_iff_forall_expect_sub_le : IsUpperSandwiched k ε F �
   · intro h
     let κ := {S : Finset ι // #S ≤ k}
     let s₀ : κ := ⟨∅, Nat.zero_le k⟩
-    let A : Matrix ((ι → Bool) ⊕ Unit) κ ℝ := fun r S =>
-      match r with
-      | Sum.inl x => -chi ℝ S.val x
-      | Sum.inr () => if S = s₀ then 1 else 0
-    let b : (ι → Bool) ⊕ Unit → ℝ := fun r =>
-      match r with
-      | Sum.inl x => -F x
-      | Sum.inr () => (𝔼 x, F x) + ε
-    obtain ⟨c, hc⟩ : ∃ c : κ → ℝ, A *ᵥ c ≤ b := by
-      rw [Matrix.exists_mulVec_le_iff]
-      intro y hy hyA
-      have hcol (S : κ) :
-          ∑ x, y (Sum.inl x) * chi ℝ S.val x = if S = s₀ then y (Sum.inr ()) else 0 := by
-        have hS := congrFun hyA S
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.univ_punit,
-          sum_singleton, A, Pi.zero_apply, mul_neg, sum_neg_distrib] at hS
-        split_ifs at hS ⊢ <;> linarith
-      have hdot : y ⬝ᵥ b = y (Sum.inr ()) * ((𝔼 x, F x) + ε) - ∑ x, y (Sum.inl x) * F x := by
-        sum_ring [dotProduct, Fintype.sum_sum_type, Fintype.univ_punit, sum_singleton, b]
-      rw [hdot]
-      exact farkas_upper_dual_nonneg h (fun x => hy (Sum.inl x)) (hy (Sum.inr ())) hcol
+    let M : Matrix (ι → Bool) κ ℝ := fun x S => chi ℝ S.val x
+    let d : κ → ℝ := Pi.single s₀ 1
+    have hM₁ : M *ᵥ d = 1 := funext fun x => by
+      simp [M, d, Matrix.mulVec, dotProduct_single, s₀]
+    have hd₁ : d ⬝ᵥ d = 1 := by simp [d]
+    obtain ⟨c, hdom, hconst⟩ :=
+      (Cslib.ForMathlib.Matrix.exists_le_mulVec_and_dotProduct_le_iff_prob M F d
+        ((𝔼 x, F x) + ε) hM₁ hd₁).2
+        fun p hp hp1 hpM => by
+          have hp_sum : ∑ x, ENNReal.ofReal (p x) = 1 := by
+            rw [← ENNReal.ofReal_sum_of_nonneg fun x _ => hp x, hp1, ENNReal.ofReal_one]
+          let X : PMF (ι → Bool) := PMF.ofFintype (fun x => ENNReal.ofReal (p x)) hp_sum
+          have hX_toReal (x : ι → Bool) : (X x).toReal = p x := by
+            simp only [X, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hp x)]
+          have hX_kwise : IsKWiseIndependent k X := fun S hSne hSk => by
+            have hs_ne : (⟨S, hSk⟩ : κ) ≠ s₀ := fun heq => hSne.ne_empty (congrArg Subtype.val heq)
+            have hcol := congrFun hpM ⟨S, hSk⟩
+            simp only [Matrix.vecMul, dotProduct, M, d, Pi.single_apply, ite_eq_right hs_ne] at hcol
+            simp only [bias, hX_toReal, hcol, abs_zero, le_rfl]
+          have hXF := h X hX_kwise
+          simp only [hX_toReal] at hXF
+          change ∑ x, p x * F x ≤ (𝔼 x, F x) + ε
+          linarith
     refine isUpperSandwiched_of_fourier_coeffs c (fun x => ?_) ?_
-    · have hx := hc (Sum.inl x)
-      simp only [Matrix.mulVec, dotProduct, A, b, neg_mul, sum_neg_distrib] at hx
-      have hcomm : ∑ S : κ, chi ℝ S.val x * c S = ∑ S : κ, c S * chi ℝ S.val x :=
-        sum_congr rfl fun S _ => mul_comm _ _
-      linarith
-    · have hunit := hc (Sum.inr ())
-      simpa only [Matrix.mulVec, dotProduct, A, b, ite_mul, one_mul, zero_mul, sum_ite_eq',
-        mem_univ, ↓reduceIte] using hunit
+    · simpa only [Matrix.mulVec, dotProduct, M, mul_comm] using hdom x
+    · simpa only [d, single_dotProduct, one_mul] using hconst
 
 /-- Lower sandwiching `F` is upper sandwiching `-F`. -/
 private theorem isLowerSandwiched_iff_isUpperSandwiched_neg :
     IsLowerSandwiched k ε F ↔ IsUpperSandwiched k ε (-F) := by
-  constructor
-  · rintro ⟨L, hL, hLF, hexp⟩
-    refine ⟨-L, Submodule.neg_mem _ hL, fun x => neg_le_neg (hLF x), ?_⟩
-    simpa only [Pi.neg_apply, sub_neg_eq_add, neg_add_eq_sub] using hexp
-  · rintro ⟨U, hU, hFU, hexp⟩
-    refine ⟨-U, Submodule.neg_mem _ hU, fun x => ?_, ?_⟩
-    · have hx := hFU x
-      simp only [Pi.neg_apply] at hx ⊢
-      linarith
-    · have hcongr : (fun x => F x - (-U) x) = fun x => U x - (-F) x := funext fun x => by
-        simp only [Pi.neg_apply]
-        ring
-      rwa [hcongr]
+  refine ⟨fun ⟨L, hL, hLF, hexp⟩ => ⟨-L, Submodule.neg_mem _ hL, fun x => neg_le_neg (hLF x), ?_⟩,
+    fun ⟨U, hU, hFU, hexp⟩ => ⟨-U, Submodule.neg_mem _ hU, fun x => neg_le.mp (hFU x), ?_⟩⟩
+  · simpa only [Pi.neg_apply, sub_neg_eq_add, neg_add_eq_sub] using hexp
+  · simpa only [Pi.neg_apply, sub_neg_eq_add, add_comm] using hexp
 
 /-- Dual characterization of `IsLowerSandwiched` via one-sided `k`-wise expectations. -/
 private theorem isLowerSandwiched_iff_forall_expect_sub_le : IsLowerSandwiched k ε F ↔
@@ -319,11 +263,9 @@ private theorem isGapSandwiched_of_forall_oscillation
     intro Y hY
     linarith [csInf_le hBddBelow ⟨Y, hY, rfl⟩]
   have hsup_sub_inf : sSup V - sInf V ≤ ε := by
-    have hle_inf : sSup V - ε ≤ sInf V := by
-      refine le_csInf hVne ?_
+    have hle_inf : sSup V - ε ≤ sInf V := le_csInf hVne <| by
       rintro w ⟨Y, hY, rfl⟩
-      have hsup_le : sSup V ≤ (∑ x, (Y x).toReal * F x) + ε := by
-        refine csSup_le hVne ?_
+      have hsup_le : sSup V ≤ (∑ x, (Y x).toReal * F x) + ε := csSup_le hVne <| by
         rintro v ⟨X, hX, rfl⟩
         linarith [(abs_sub_le_iff.mp (hosc X Y hX hY)).left]
       linarith

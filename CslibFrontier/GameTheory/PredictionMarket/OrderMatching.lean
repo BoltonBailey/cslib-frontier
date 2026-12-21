@@ -22,13 +22,7 @@ import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -226,6 +220,20 @@ theorem hasDivisibleMatch_of_hasIndivisibleMatch {O : List CompoundOrder}
 private theorem orderPayoff_eq_zero_of_quantity_eq_zero {o : CompoundOrder} (hq : o.quantity = 0)
     (ω : ℕ → Bool) : orderPayoff o ω = 0 := by
   simp [orderPayoff, hq]
+
+private theorem auctioneerPayoff_eq_neg_sum_nonzero (O : List CompoundOrder)
+    (α : Fin O.length → ℝ) (ω : ℕ → Bool) :
+    auctioneerPayoff O α ω =
+      -∑ i : {i : Fin O.length // O[i].quantity ≠ 0}, α i.val * orderPayoff O[i.val] ω := by
+  classical
+  simp only [auctioneerPayoff, neg_mul, sum_neg_distrib, neg_inj]
+  rw [← sum_filter_of_ne (p := fun i : Fin O.length => O[i].quantity ≠ 0)
+    fun i _ h hq => h (by
+      simp only [Fin.getElem_fin] at hq
+      simp [orderPayoff_eq_zero_of_quantity_eq_zero hq])]
+  exact Finset.sum_subtype (p := fun i : Fin O.length => O[i].quantity ≠ 0)
+    (univ.filter fun i : Fin O.length => O[i].quantity ≠ 0)
+    (fun _ => by simp) fun i => α i * orderPayoff O[i] ω
 
 /-! ### Linear-programming characterizations (Theorem 26.6(i), pp. 660–661) -/
 
@@ -462,28 +470,13 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
       rw [dite_eq_left i₀.property]
       exact mul_pos hi₀ hq0
     · obtain ⟨s, hs⟩ := exists_evalState_eq_orderPayoff O ω
-      have hpay : auctioneerPayoff O β ω = -(U *ᵥ α) s := by
-        simp only [auctioneerPayoff, U, mulVec, dotProduct, of_apply, ← sum_neg_distrib]
-        have hstep : ∑ i : Fin O.length, -(β i) * orderPayoff O[i] ω =
-            ∑ i : Fin O.length, if hi : O[i].quantity ≠ 0 then
-              -(α ⟨i, hi⟩) * orderPayoff O[i] (evalState O s) else 0 := by
-          refine sum_congr rfl fun i _ => ?_
-          dsimp only [β]
-          split_ifs with hi
-          · rw [hs O[i] (List.getElem_mem i.isLt)]
-          · simp
-        rw [hstep, ← Finset.sum_filter_of_ne (p := fun i : Fin O.length => O[i].quantity ≠ 0)
-          (fun i _ hne => Classical.byContradiction fun h => hne (dite_eq_right h))]
-        symm
-        refine Finset.sum_bij (fun x _ => x.val)
-          (fun x _ => Finset.mem_filter.2 ⟨Finset.mem_univ _, x.property⟩)
-          (fun _ _ _ _ h => Subtype.ext h)
-          (fun i hi => ⟨⟨i, (Finset.mem_filter.1 hi).2⟩, Finset.mem_univ _, rfl⟩)
-          fun x _ => ?_
-        rw [dite_eq_left x.property]
-        ring
-      rw [hpay]
-      exact neg_nonneg.2 (hUα s)
+      rw [auctioneerPayoff_eq_neg_sum_nonzero, neg_nonneg]
+      have hpay : ∑ i : Nz, β i.val * orderPayoff O[i.val] ω = (U *ᵥ α) s := by
+        simp only [U, mulVec, dotProduct, of_apply]
+        refine sum_congr rfl fun i _ => ?_
+        rw [show β i.val = α i from dite_eq_left i.property,
+          ← hs O[i.val] (List.getElem_mem i.val.isLt), mul_comm]
+      exact hpay.le.trans (hUα s)
   -- Step 2: clear denominators order by order; the integer system `V z ≥ 1`, `z ≥ 0` has a
   -- small solution supported on at most `m' ≤ O.length` coordinates.
   let V : Matrix Nz (Fin N → Bool) ℤ := of fun i s => intOrderPayoff O[i.val] (evalState O s)
@@ -530,32 +523,36 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
 
 /-! ### Small-support Farkas & subset-infeasibility characterizations (p. 661) -/
 
+private theorem not_hasDivisibleMatchOn_of_weighted {O : List CompoundOrder}
+    {S : Finset (ℕ → Bool)} {κ : Type*} [Fintype κ] (st : κ → ℕ → Bool) (w : κ → ℝ)
+    (hst : ∀ k, st k ∈ S) (hw : ∀ k, 0 ≤ w k)
+    (hpos : ∀ i : Fin O.length, O[i].quantity ≠ 0 → 0 < ∑ k, w k * orderPayoff O[i] (st k)) :
+    ¬ HasDivisibleMatchOn O S := by
+  rintro ⟨α, hbounds, ⟨i₀, hi₀⟩, hpay⟩
+  let Nz := {i : Fin O.length // O[i].quantity ≠ 0}
+  let U : Matrix κ Nz ℝ := of fun k i => orderPayoff O[i.val] (st k)
+  have hq₀ : O[i₀].quantity ≠ 0 := fun hq => by
+    simp only [Fin.getElem_fin] at hq
+    simp [hq] at hi₀
+  refine (Cslib.ForMathlib.Matrix.exists_nonneg_ne_zero_mulVec_le_zero_iff U).1
+    ⟨fun i => α i.val, fun i => (hbounds i.val).1, fun h0 => ?_, fun k => ?_⟩
+    ⟨w, hw, fun i => hpos i.val i.property⟩
+  · have hα₀ : α i₀ = 0 := congrFun h0 ⟨i₀, hq₀⟩
+    simp [hα₀] at hi₀
+  · have hk := hpay (st k) (hst k)
+    rw [auctioneerPayoff_eq_neg_sum_nonzero, neg_nonneg] at hk
+    simpa only [U, mulVec, dotProduct, of_apply, Pi.zero_apply, mul_comm] using hk
+
 private theorem not_hasDivisibleMatchOn_of_farkas {O : List CompoundOrder}
     {S : Finset (ℕ → Bool)} {w : (ℕ → Bool) → ℚ}
     (hw_nn : ∀ ω ∈ S, 0 ≤ w ω)
     (hw_pos : ∀ i : Fin O.length, O[i].quantity ≠ 0 →
       0 < ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω) :
-    ¬ HasDivisibleMatchOn O S := by
-  rintro ⟨α, hbounds, ⟨i₀, hi₀⟩, hpay⟩
-  have hα₀ : 0 < α i₀ := pos_of_mul_pos_left hi₀ (abs_nonneg _)
-  have hq₀ : O[i₀].quantity ≠ 0 := by
-    intro hq
-    simp only [Fin.getElem_fin] at hq
-    simp [hq] at hi₀
-  have hterm_nn (i : Fin O.length) :
-      0 ≤ α i * ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω := by
-    by_cases hq : O[i].quantity = 0
-    · simp only [Fin.getElem_fin] at hq
-      simp [orderPayoff_eq_zero_of_quantity_eq_zero hq]
-    · exact mul_nonneg (hbounds i).1 (hw_pos i hq).le
-  have hpos : 0 < ∑ i : Fin O.length, α i * ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω :=
-    sum_pos' (fun i _ => hterm_nn i) ⟨i₀, mem_univ i₀, mul_pos hα₀ (hw_pos i₀ hq₀)⟩
-  have hnonneg : 0 ≤ ∑ ω ∈ S, (w ω : ℝ) * auctioneerPayoff O α ω :=
-    sum_nonneg fun ω hω => mul_nonneg (by exact_mod_cast hw_nn ω hω) (hpay ω hω)
-  have hrel : ∑ ω ∈ S, (w ω : ℝ) * auctioneerPayoff O α ω =
-      -(∑ i : Fin O.length, α i * ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω) := by
-    sum_ring [auctioneerPayoff]
-  linarith
+    ¬ HasDivisibleMatchOn O S :=
+  not_hasDivisibleMatchOn_of_weighted (κ := S) Subtype.val (fun ω => (w ω.val : ℝ))
+    (fun ω => ω.property) (fun ω => by exact_mod_cast hw_nn ω.val ω.property) fun i hi => by
+      rw [Finset.sum_coe_sort S fun ω => (w ω : ℝ) * orderPayoff O[i] ω]
+      exact hw_pos i hi
 
 /-- **Small-support rational Farkas certificate** [PennockSami2007, Theorem 26.6(ii) proof,
 p. 661]: a list of `m = O.length` compound orders admits no divisible match if and only if there
@@ -641,55 +638,26 @@ private theorem cert_scale_eq (O : List CompoundOrder) (o : CompoundOrder)
     rw [ih, intOrderPayoff_cast_eq]
     ring
 
-private theorem cert_auctioneer_sum_eq (O : List CompoundOrder) (α : Fin O.length → ℝ)
-    (cert : List (List Bool × ℤ)) :
-    (cert.map fun p => (p.2 : ℝ) * auctioneerPayoff O α (orderAssignment O p.1)).sum =
-      -(∑ i : Fin O.length, α i *
-        (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum) := by
-  induction cert with
-  | nil => simp
-  | cons hd tl ih =>
-    simp only [List.map_cons, List.sum_cons, ih, mul_add, Finset.sum_add_distrib, neg_add]
-    congr 1
-    sum_ring [auctioneerPayoff]
-
 private theorem notMem_of_farkasCertCheck {O : List CompoundOrder}
     {cert : List (List Bool × ℤ)} (h : farkasCertCheck (O, cert) = true) :
     O ∉ DivisibleOrderMatching := by
+  classical
   simp only [farkasCertCheck, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true,
     decide_eq_true_eq] at h
   obtain ⟨hnn, hpos⟩ := h
-  rintro ⟨α, hbounds, ⟨i₀, hi₀⟩, hpay⟩
-  have hα₀ : 0 < α i₀ := pos_of_mul_pos_left hi₀ (abs_nonneg _)
-  have hq₀ : O[i₀].quantity ≠ 0 := by
-    intro hq
-    simp only [Fin.getElem_fin] at hq
-    simp [hq] at hi₀
-  have hord_pos (i : Fin O.length) (hq : O[i].quantity ≠ 0) :
-      0 < (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum := by
-    have hnum : O[i].quantity.num ≠ 0 := mt Rat.num_eq_zero.mp hq
-    have hci := (hpos O[i] (List.getElem_mem i.isLt)).resolve_left hnum
-    exact pos_of_den_mul_den_mul_eq (cert_scale_eq O O[i] cert) hci
-  have hterm_nn (i : Fin O.length) :
-      0 ≤ α i * (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum := by
-    by_cases hq : O[i].quantity = 0
-    · simp only [Fin.getElem_fin] at hq
-      simp [orderPayoff_eq_zero_of_quantity_eq_zero hq]
-    · exact mul_nonneg (hbounds i).1 (hord_pos i hq).le
-  have hsum_pos :
-      0 < ∑ i : Fin O.length, α i *
-        (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum :=
-    sum_pos' (fun i _ => hterm_nn i) ⟨i₀, mem_univ i₀, mul_pos hα₀ (hord_pos i₀ hq₀)⟩
-  have hnonneg :
-      0 ≤ (cert.map fun p => (p.2 : ℝ) * auctioneerPayoff O α (orderAssignment O p.1)).sum := by
-    have hmem : ∀ x ∈ cert.map fun p => (p.2 : ℝ) * auctioneerPayoff O α (orderAssignment O p.1),
-        0 ≤ x := by
-      intro x hx
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-      exact mul_nonneg (by exact_mod_cast hnn p hp) (hpay (orderAssignment O p.1))
-    exact List.sum_nonneg hmem
-  have hrel := cert_auctioneer_sum_eq O α cert
-  linarith
+  let st : Fin cert.length → ℕ → Bool := fun k => orderAssignment O cert[k].1
+  have hnoS : ¬ HasDivisibleMatchOn O (univ.image st) :=
+    not_hasDivisibleMatchOn_of_weighted st (fun k => (cert[k].2 : ℝ))
+      (fun k => mem_image_of_mem st (mem_univ k))
+      (fun k => by exact_mod_cast hnn cert[k] (List.getElem_mem k.isLt)) fun i hq => by
+        have hci := (hpos O[i] (List.getElem_mem i.isLt)).resolve_left (mt Rat.num_eq_zero.mp hq)
+        have hsum : ∑ k : Fin cert.length, (cert[k].2 : ℝ) * orderPayoff O[i] (st k) =
+            (cert.map fun p => (p.2 : ℝ) * orderPayoff O[i] (orderAssignment O p.1)).sum := by
+          rw [← List.sum_ofFn]
+          exact congrArg List.sum (List.ext_getElem (by simp) fun j _ _ => by simp [st])
+        rw [hsum]
+        exact pos_of_den_mul_den_mul_eq (cert_scale_eq O O[i] cert) hci
+  exact fun ⟨α, hbounds, hpos', hpay⟩ => hnoS ⟨α, hbounds, hpos', fun ω _ => hpay ω⟩
 
 private theorem length_encIntBin_le_of_le {z : ℤ} {E : ℕ} (h0 : 0 ≤ z)
     (hz : z ≤ ((2 ^ E : ℕ) : ℤ)) :

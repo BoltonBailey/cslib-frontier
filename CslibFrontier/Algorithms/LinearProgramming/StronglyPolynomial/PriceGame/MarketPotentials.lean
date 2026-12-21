@@ -19,6 +19,7 @@ public import Mathlib.Data.Nat.Size
 public import Mathlib.Order.Prod.Lex.Basic
 
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

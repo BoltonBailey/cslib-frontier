@@ -182,7 +182,7 @@ private theorem flowMatrix_mulVec_le_iff :
     · simp
     · exact inflow_dotProduct v f
   simp only [flowMatrix, flowBound, fromRows_mulVec, one_mulVec, neg_mulVec, Sum.elim_le_elim_iff]
-  simp only [Pi.le_def, Pi.neg_apply, Pi.zero_apply, neg_nonpos, Prod.forall, hC]
+  simp only [Pi.le_def, Pi.zero_apply, neg_nonpos, Prod.forall, hC]
   refine ⟨fun ⟨hcap, hnn, hle, hge⟩ => ⟨hnn, hcap, fun v hs ht => sub_eq_zero.mp ?_⟩,
     fun ⟨hnn, hcap, hcons⟩ => ?_⟩
   · simpa [hs, ht] using le_antisymm (hle v) (hge v)

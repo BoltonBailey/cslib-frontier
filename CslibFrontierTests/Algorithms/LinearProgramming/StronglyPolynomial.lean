@@ -104,57 +104,15 @@ example : ∃ x : Fin 2 → ℚ,
 
 /-! ### 2. Primal–dual two-call reduction: all three branches of `optimize` and `finish` -/
 
-private theorem classicalInfeasibleExists {R C : Type} [Fintype R] [Fintype C]
-    (eR : R ≃ Fin (Fintype.card R)) (eC : C ≃ Fin (Fintype.card C))
-    (M : Matrix R C ℚ) (r : R → ℚ) (h : ¬ ∃ x, M *ᵥ x ≤ r) :
-    ∃ y' : Fin (Fintype.card R) → ℚ,
-      0 ≤ y' ∧ (M.submatrix eR.symm eC.symm)ᵀ *ᵥ y' = 0 ∧ (r ∘ eR.symm) ⬝ᵥ y' = -1 ∧
-        (Finset.univ.filter fun i => y' i ≠ 0).card ≤ (M.submatrix eR.symm eC.symm).rank + 1 := by
-  refine (sparse_alternative (M.submatrix eR.symm eC.symm) (r ∘ eR.symm)).resolve_left ?_
-  rintro ⟨x', hx'⟩
-  refine h ⟨x' ∘ eC, fun i => ?_⟩
-  have hi := hx' (eR i)
-  simpa only [Function.comp_apply, Equiv.symm_apply_apply, Matrix.mulVec, dotProduct,
-    Matrix.submatrix_apply, ← eC.sum_comp] using hi
-
-private theorem classicalInfeasibleCert {R C : Type} [Fintype R] [Fintype C]
-    (eR : R ≃ Fin (Fintype.card R)) (eC : C ≃ Fin (Fintype.card C))
-    (M : Matrix R C ℚ) (r : R → ℚ) (y' : Fin (Fintype.card R) → ℚ)
-    (hy' : 0 ≤ y' ∧ (M.submatrix eR.symm eC.symm)ᵀ *ᵥ y' = 0 ∧ (r ∘ eR.symm) ⬝ᵥ y' = -1 ∧
-      (Finset.univ.filter fun i => y' i ≠ 0).card ≤ (M.submatrix eR.symm eC.symm).rank + 1) :
-    SparseCertificate M r (y' ∘ eR) := by
-  classical
-  obtain ⟨hy'0, hy'A, hy'b, hy'sp⟩ := hy'
-  refine ⟨fun i => hy'0 (eR i), ?_, ?_, ?_⟩
-  · funext j
-    have hj := congrFun hy'A (eC j)
-    simpa only [Pi.zero_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
-      Matrix.submatrix_apply, Function.comp_apply, Equiv.symm_apply_apply, ← eR.sum_comp] using hj
-  · have hb : r ⬝ᵥ (y' ∘ eR) = (r ∘ eR.symm) ⬝ᵥ y' := by
-      simpa only [dotProduct, Function.comp_apply, Equiv.apply_symm_apply] using
-        (eR.symm.sum_comp fun i => r i * (y' ∘ eR) i).symm
-    rw [hb, hy'b]
-    norm_num
-  · have hcard : (Finset.univ.filter fun i : R => (y' ∘ eR) i ≠ 0).card =
-        (Finset.univ.filter fun i : Fin (Fintype.card R) => y' i ≠ 0).card := by
-      refine Finset.card_bij (fun i _ => eR i) (fun i hi => ?_) (fun _ _ _ _ h => eR.injective h)
-        (fun k hk => ⟨eR.symm k, ?_, eR.apply_symm_apply k⟩)
-      · simpa using hi
-      · simpa using hk
-    have hrank : (M.submatrix eR.symm eC.symm).rank = M.rank := by
-      rw [← Matrix.reindex_apply, Matrix.rank_reindex]
-    omega
-
 private noncomputable def classicalFeasibilitySolver {R C : Type} [Fintype R] [Fintype C]
     (M : Matrix R C ℚ) (r : R → ℚ) : FeasibilityReply M r :=
   open Classical in
   if h : ∃ x, M *ᵥ x ≤ r then .feasible h.choose h.choose_spec
   else
-    let eR := Fintype.equivFin R
-    let eC := Fintype.equivFin C
-    let hcert := classicalInfeasibleExists eR eC M r h
-    .infeasible (hcert.choose ∘ eR)
-      (classicalInfeasibleCert eR eC M r hcert.choose hcert.choose_spec)
+    let hcert := (Cslib.ForMathlib.Matrix.exists_mulVec_le_or_sparse_farkas M r).resolve_left h
+    .infeasible hcert.choose
+      ⟨hcert.choose_spec.1, hcert.choose_spec.2.1,
+        by rw [hcert.choose_spec.2.2.1]; norm_num, hcert.choose_spec.2.2.2⟩
 
 private theorem ex_opt_primal :
     !![(1 : ℚ), 2; 3, 1; -1, 0; 0, -1] *ᵥ ![(8 / 5 : ℚ), 6 / 5] ≤ ![4, 6, 0, 0] := by
@@ -221,7 +179,7 @@ example :
     let res := (optimize A b c).run classicalFeasibilitySolver
     res.2 ≤ 2 ∧
     match res.1 with
-    | .infeasible y _ => SparseCertificate A b y
+    | .infeasible y _ => Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y
     | _ => False := by
   intro A b c res
   refine ⟨optimize_calls_le_two A b c classicalFeasibilitySolver, ?_⟩
@@ -288,7 +246,8 @@ example (decide : Presentation ℚ 3 → Bool)
     let b : Fin 2 → ℚ := ![0, -1]
     let r := solveLP decide A b
     r.queries.length = 3 ∧
-      ∃ y, r.value = some (.inr y) ∧ SparseCertificate A b y ∧ b ⬝ᵥ y = -1 := by
+      ∃ y, r.value = some (.inr y) ∧
+        Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y ∧ b ⬝ᵥ y = -1 := by
   intro A b r
   obtain ⟨hlen, hres⟩ := solveLP_spec decide A b horacle
   refine ⟨hlen, ?_⟩

@@ -7,7 +7,7 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Matrix.Mul
@@ -46,8 +46,9 @@ algorithmic constructions and theorems are tracked under #18393.
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.OptimizationOutput`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.StronglyPolynomialFeasibility`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.StronglyPolynomialOptimization`:
-  strongly polynomial LP problem statements (Smale's 9th problem), reusing `SparseCertificate`
-  from `CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas`.
+  strongly polynomial LP problem statements (Smale's 9th problem), reusing
+  `Cslib.ForMathlib.Matrix.SparseFarkasCertificate` from
+  `CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas`.
 
 ## References
 
@@ -300,13 +301,14 @@ a sparse Farkas certificate. -/
 @[expose] def FeasibilityOutput [Field K] [LinearOrder K] {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (s : State K) : Prop :=
   (s.output = some 0 ∧ Feasible A b (readVector s 0 d)) ∨
-  (s.output = some 1 ∧ SparseCertificate A b (readVector s 0 m))
+  (s.output = some 1 ∧ Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b (readVector s 0 m))
 
 /-- Normalized output convention for ordered-field feasibility, fixing `b ⬝ᵥ y = -1`. -/
 @[expose] def NormalizedFeasibilityOutput [Field K] [LinearOrder K] {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (s : State K) : Prop :=
   (s.output = some 0 ∧ Feasible A b (readVector s 0 d)) ∨
-  (s.output = some 1 ∧ SparseCertificate A b (readVector s 0 m) ∧ b ⬝ᵥ readVector s 0 m = -1)
+  (s.output = some 1 ∧ Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b (readVector s 0 m) ∧
+    b ⬝ᵥ readVector s 0 m = -1)
 
 /-- Output convention for optimization: tag `0` certifies infeasibility, tag `1` returns an optimal
 primal-dual pair and shared objective value, and tag `2` returns a feasible base point and
@@ -317,7 +319,7 @@ unit-gain recession ray. -/
   let y := readVector s d m
   let value := s.data (d + m)
   let v := readVector s d d
-  (s.output = some 0 ∧ SparseCertificate A b (readVector s 0 m)) ∨
+  (s.output = some 0 ∧ Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b (readVector s 0 m)) ∨
   (s.output = some 1 ∧ Feasible A b x ∧ 0 ≤ y ∧ A.transpose *ᵥ y = c ∧
     c ⬝ᵥ x = value ∧ b ⬝ᵥ y = value ∧ ∀ z, Feasible A b z → c ⬝ᵥ z ≤ value) ∨
   (s.output = some 2 ∧ Feasible A b x ∧ A *ᵥ v ≤ 0 ∧ c ⬝ᵥ v = 1)

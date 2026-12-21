@@ -7,7 +7,6 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Rat.Cast.CharZero
@@ -15,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Adjugate
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.LinearAlgebra.Matrix.Nonsingular
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -23,8 +23,9 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the rational polyhedron vertex-height and Fourier–Motzkin projection
 bounds underlying Section 3 of [OpenAI2026StronglyPolynomialLP], unified directly onto
-`Matrix.not_exists_mulVec_le_iff` (`CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas`) and
-`convex_sparse_min` (`CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas`).
+`Matrix.not_exists_mulVec_le_iff` and
+`Cslib.ForMathlib.Matrix.exists_linearIndepOn_convex_sum_le`
+(`CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas`).
 
 Every nonempty rational inequality system `A *ᵥ x ≤ b` over an ordered field contains a rational
 vertex whose reduced numerator and denominator heights depend solely on the variable dimension and
@@ -344,7 +345,9 @@ theorem bounded_integer_obstruction {ι : Type*} [Finite ι] {d : ℕ}
   obtain ⟨w, hw, hwH, hwr⟩ := (Matrix.not_exists_mulVec_le_iff H' r).mp hempty
   rw [← Matrix.mulVec_transpose] at hwH
   obtain ⟨v, hv, hvH, hvm, hvr⟩ := normalize_violating_multiplier H' r w hw hwH hwr
-  obtain ⟨t, z, hind, hz, hzs, hzm, hzr⟩ := convex_sparse_min (fun i => H' i) r v hv
+  obtain ⟨t, z, _, hind, hz, hzs, hzm, hzr⟩ :=
+    Cslib.ForMathlib.Matrix.exists_linearIndepOn_convex_sum_le (fun i => H' i) r Finset.univ v
+      fun i _ => hv i
   have hcard : t.card ≤ d + 1 := by
     simpa [Module.finrank_prod] using hind.linearIndependent.fintype_card_le_finrank
   let A : Matrix (Option (Fin d)) t ℤ := of fun j i => j.elim 1 (fun k => H i k)

@@ -50,7 +50,7 @@ solvers with fixed dimension-only polynomial minor-query bounds:
   feasibility solver making exact `m + 1` subspace queries and at most
   `(m + 1) * subspaceMinorCallsPolynomial.eval (m + 1)` total minor requests, returning either a
   primal feasible point `A *ᵥ x ≤ b` or a normalized sparse Farkas certificate
-  `SparseCertificate A b y ∧ b ⬝ᵥ y = -1`.
+  `Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y ∧ b ⬝ᵥ y = -1`.
 - `stronglyPolyOptimization`, `stronglyPolyOptimization_calls_le_two`,
   `stronglyPolyOptimizationMinorCalls`, `stronglyPolyOptimization_minorCalls_le`: computable
   two-feasibility-call query-bounded rational LP optimization solver returning a verified
@@ -237,7 +237,7 @@ section FeasibilityAndOptimization
 `(m + 1) * subspaceMinorCallsPolynomial.eval (m + 1)` total minor-compression requests across the
 entire solve (independent of bit-lengths of `A` and `b`), and returns either a verified primal
 point `A *ᵥ x ≤ b` or a normalized sparse Farkas certificate
-`SparseCertificate A b y ∧ b ⬝ᵥ y = -1`. -/
+`Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y ∧ b ⬝ᵥ y = -1`. -/
 theorem stronglyPolyFeasibility_spec {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) :
     let r := stronglyPolyFeasibility A b
@@ -245,7 +245,8 @@ theorem stronglyPolyFeasibility_spec {m d : ℕ}
     (r.queries.map (stronglyPolyPresentationMinorCalls 0)).sum ≤
       (m + 1) * subspaceMinorCallsPolynomial.eval (m + 1) ∧
     ((∃ x, r.value = some (.inl x) ∧ A *ᵥ x ≤ b) ∨
-      ∃ y, r.value = some (.inr y) ∧ SparseCertificate A b y ∧ b ⬝ᵥ y = -1) := by
+      ∃ y, r.value = some (.inr y) ∧
+        Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y ∧ b ⬝ᵥ y = -1) := by
   have hspec := solveLP_spec (stronglyPolyPresentationDecision 0) A b
     (stronglyPolyPresentationDecision_correct 0)
   have hlen : (stronglyPolyFeasibility A b).queries.length = m + 1 := hspec.1
@@ -274,7 +275,8 @@ private theorem feasibility_value_inl {m d : ℕ}
 
 private theorem feasibility_value_inr {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (y : Fin m → ℚ)
-    (hy : (stronglyPolyFeasibility A b).value = some (.inr y)) : SparseCertificate A b y := by
+    (hy : (stronglyPolyFeasibility A b).value = some (.inr y)) :
+    Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y := by
   rcases (stronglyPolyFeasibility_spec A b).2.2 with ⟨x', hx', _⟩ | ⟨y', hy', hcert, _⟩
   · exact False.elim (by cases hx'.symm.trans hy)
   · have heq : y' = y := Sum.inr.inj (Option.some.inj (hy'.symm.trans hy))
@@ -307,11 +309,12 @@ private theorem submatrix_mulVec_le {R C : Type} [Fintype C] {m d : ℕ}
     exact Fintype.sum_equiv eC.symm _ _ fun j => by simp
   simpa only [hmul, Function.comp_apply, Equiv.symm_apply_apply] using hi
 
-private theorem submatrix_sparseCertificate {R C : Type} [Fintype R] [Fintype C] {m d : ℕ}
+private theorem submatrix_sparseCertificate {R C : Type} [Fintype R] {m d : ℕ}
     (eR : R ≃ Fin m) (eC : C ≃ Fin d)
     (A : Matrix R C ℚ) (b : R → ℚ) (y' : Fin m → ℚ)
-    (hy : SparseCertificate (A.submatrix eR.symm eC.symm) (b ∘ eR.symm) y') :
-    SparseCertificate A b (y' ∘ eR) := by
+    (hy : Cslib.ForMathlib.Matrix.SparseFarkasCertificate
+      (A.submatrix eR.symm eC.symm) (b ∘ eR.symm) y') :
+    Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b (y' ∘ eR) := by
   refine ⟨fun i => hy.nonnegative (eR i), ?_, ?_, ?_⟩
   · ext j
     have hj := congrFun hy.annihilates (eC j)
@@ -490,9 +493,7 @@ private example :
   · exfalso
     have hx : A *ᵥ (![1] : Fin 1 → ℚ) ≤ b := by
       intro i; fin_cases i <;> norm_num [A, b, mulVec, dotProduct]
-    have hle := weak_duality_transpose hx hy.nonnegative hy.annihilates
-    rw [zero_dotProduct] at hle
-    linarith [hy.negative]
+    exact hy.excludes ![1] hx
 
 /-- Non-vacuity check: `stronglyPolyFeasibility` returns a normalized sparse Farkas certificate on
 the infeasible rational system `x ≤ -1, -x ≤ 0`. -/
@@ -500,7 +501,7 @@ private example :
     let A : Matrix (Fin 2) (Fin 1) ℚ := !![1; -1]
     let b : Fin 2 → ℚ := ![-1, 0]
     ∃ y, (stronglyPolyFeasibility A b).value = some (.inr y) ∧
-      SparseCertificate A b y ∧ b ⬝ᵥ y = -1 := by
+      Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y ∧ b ⬝ᵥ y = -1 := by
   let A : Matrix (Fin 2) (Fin 1) ℚ := !![1; -1]
   let b : Fin 2 → ℚ := ![-1, 0]
   obtain ⟨_, _, hres⟩ := stronglyPolyFeasibility_spec A b

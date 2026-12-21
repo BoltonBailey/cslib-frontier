@@ -7,7 +7,7 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
@@ -210,25 +210,17 @@ section Replies
 variable {K : Type u} [Field K] [LinearOrder K]
 variable {I J : Type} [Fintype I] [Fintype J]
 
-/-- A sparse Farkas certificate rules out every primal feasible point. -/
-theorem SparseCertificate.excludes [IsStrictOrderedRing K] {A : Matrix I J K} {b y : I → K}
-    (h : SparseCertificate A b y) (x : J → K) : ¬ A *ᵥ x ≤ b := by
-  intro hx
-  have hbound := weak_duality_transpose hx h.nonnegative h.annihilates
-  rw [zero_dotProduct] at hbound
-  exact (not_le_of_gt h.negative) hbound
-
 /-- Verified outcome of a feasibility solver on `A *ᵥ x ≤ b`. -/
 inductive FeasibilityReply (A : Matrix I J K) (b : I → K)
   /-- A verified primal feasible point `x`. -/
   | feasible (x : J → K) (hx : A *ᵥ x ≤ b)
   /-- A verified sparse Farkas certificate `y`. -/
-  | infeasible (y : I → K) (hy : SparseCertificate A b y)
+  | infeasible (y : I → K) (hy : Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y)
 
 /-- Verified outcome of an optimization solver for `max {c ⬝ᵥ x | A *ᵥ x ≤ b}`. -/
 inductive OptimizationReply (A : Matrix I J K) (b : I → K) (c : J → K)
   /-- The primal system is infeasible, certified by `y`. -/
-  | infeasible (y : I → K) (hy : SparseCertificate A b y)
+  | infeasible (y : I → K) (hy : Cslib.ForMathlib.Matrix.SparseFarkasCertificate A b y)
   /-- Finite attained optimum with primal `x`, dual `y`, and shared objective `value`. -/
   | optimal (x : J → K) (y : I → K) (value : K)
       (primal : A *ᵥ x ≤ b) (nonnegative : 0 ≤ y) (dual : Aᵀ *ᵥ y = c)

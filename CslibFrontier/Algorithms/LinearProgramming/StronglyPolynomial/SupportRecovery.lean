@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Fark
 public import CslibFrontier.Init
 public import Mathlib.Data.List.FinRange
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -659,8 +660,9 @@ theorem decodeDual (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) (w : Fin (m 
   obtain ⟨hA, hb⟩ := (mem_dualPresentation A b w).mp hw
   rw [hi] at hb
   have hy : 0 ≤ Fin.tail w := fun j => hn j.succ
-  obtain ⟨z, _, hAz, hbz, hcard, hs⟩ := sparse_certificate_supported A b (Fin.tail w) hy hA
-    (hb.trans_lt neg_one_lt_zero)
+  obtain ⟨z, _, hAz, hbz, hcard, hs⟩ :=
+    Cslib.ForMathlib.Matrix.exists_sparse_farkas_certificate_supported A b (Fin.tail w) hy hA
+      (hb.trans_lt neg_one_lt_zero)
   exact ⟨hy, hA, hb, (sameNormalizedMultiplier A b w S hw hi hz hrank z hAz hbz hs).symm ▸ hcard⟩
 
 /-- Result of oracle-based LP feasibility recovery: either a primal point or a Farkas vector,
