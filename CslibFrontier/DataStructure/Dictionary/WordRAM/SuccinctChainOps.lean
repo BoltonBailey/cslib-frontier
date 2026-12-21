@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
-import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -82,16 +81,42 @@ def AllChainsValid (n_max : ℕ) (lm : ℕ × ℕ → ℕ) (L : ℕ → ℕ → 
 
 /-- An all-zero `LocalMeta` array satisfies `AllChainsValid` with empty chains `L b m = []`. -/
 theorem allChainsValid_of_zero (n_max : ℕ) {lm : ℕ × ℕ → ℕ} (hzero : ∀ p, lm p = 0) :
-    AllChainsValid n_max lm (fun _ _ => []) := by
-  refine ⟨fun b _ m _ => ?_, fun _ _ _ _ _ _ _ h => nomatch h⟩
-  have h0 : lmHead n_max lm b m = 0 := hzero _
-  exact h0 ▸ isDLChain_nil n_max _ _
+    AllChainsValid n_max lm (fun _ _ => []) :=
+  ⟨fun b _ m _ => (show lmHead n_max lm b m = 0 from hzero _) ▸ isDLChain_nil n_max _ _,
+    fun _ _ _ _ _ _ _ h => nomatch h⟩
 
 /-- `AllChainsValid` depends only on `lm`. -/
 theorem AllChainsValid.of_lm_eq {n_max : ℕ} {lm lm' : ℕ × ℕ → ℕ} {L : ℕ → ℕ → List ℕ}
     (h : AllChainsValid n_max lm L) (heq : lm' = lm) :
     AllChainsValid n_max lm' L :=
   heq ▸ h
+
+/-- Shared `AllChainsValid` update lemma for an effect that modifies only micro-chain `(b, m)`. -/
+private theorem allChainsValid_of_chain_effect {n_max b m new_head : ℕ} {lm lm' : ℕ × ℕ → ℕ}
+    {L : ℕ → ℕ → List ℕ} {new_prev new_next : ℕ → ℕ} {L_new : List ℕ}
+    (hvalid : AllChainsValid n_max lm L)
+    (hhead : ∀ b' < numBuckets n_max, ∀ m' < numMicroPerBucket n_max,
+      lmHead n_max lm' b' m' =
+        if b' = b ∧ m' = m then new_head else lmHead n_max lm b' m')
+    (hprev : ∀ b' < numBuckets n_max, ∀ j' < effBucketCap n_max,
+      lmPrev n_max lm' b' j' = if b' = b then new_prev j' else lmPrev n_max lm b' j')
+    (hnext : ∀ b' < numBuckets n_max, ∀ j' < effBucketCap n_max,
+      lmNext n_max lm' b' j' = if b' = b then new_next j' else lmNext n_max lm b' j')
+    (hnew : IsDLChain n_max new_head new_prev new_next L_new)
+    (hsame : ∀ m' < numMicroPerBucket n_max, m' ≠ m → ∀ x ∈ L b m',
+      new_prev x = lmPrev n_max lm b x ∧ new_next x = lmNext n_max lm b x)
+    (hdisj : ∀ m' < numMicroPerBucket n_max, m' ≠ m → ∀ x ∈ L_new, x ∉ L b m') :
+    AllChainsValid n_max lm' (fun b' m' => if b' = b ∧ m' = m then L_new else L b' m') := by
+  refine ⟨fun b' hb' m' hm' => ?_, fun b' hb' m₁ hm₁ m₂ hm₂ j hj₁ hj₂ => ?_⟩
+  · dsimp only
+    split_ifs with hbm
+    · exact hnew.congr (by grind)
+        (fun x hx => by grind [hnew.lt_cap_of_mem]) (fun x hx => by grind [hnew.lt_cap_of_mem])
+    · have hc := hvalid.1 b' hb' m' hm'
+      exact hc.congr (by grind)
+        (fun x hx => by grind [hc.lt_cap_of_mem]) (fun x hx => by grind [hc.lt_cap_of_mem])
+  · dsimp only at hj₁ hj₂
+    split_ifs at hj₁ hj₂ <;> grind [hvalid.2]
 
 /-- Prepending `j_new < effBucketCap n_max` (with `j_new ∉ L b m'` for all `m'`) preserves
 `AllChainsValid`. -/
@@ -105,55 +130,13 @@ theorem lmPrependProg_allChainsValid {U V w n_max h_space base b m j_new : ℕ}
       (lmPrependProg U V w n_max h_space (((base, b), m), j_new))
     let L' := fun b' m' => if b' = b ∧ m' = m then j_new :: L b m else L b' m'
     AllChainsValid n_max (lmAt base U V w n_max h_space s'.mem) L' := by
-  intro s' L'
-  rcases lmPrependProg_effect (U := U) (V := V) (w := w) (n_max := n_max)
-      (h_space := h_space) (base := base) hw hb hm hj_cap hj_n (hvalid.1 b hb m hm).head_le_cap
-    with ⟨_, _, _, _, _, hhead, hnext, hprev⟩
-  refine ⟨fun b' hb' m' hm' => ?_, fun b' hb' m₁ hm₁ m₂ hm₂ j hj₁ hj₂ => ?_⟩
-  · dsimp only [L']
-    by_cases hbm : b' = b ∧ m' = m
-    · rcases hbm with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨rfl, rfl⟩]
-      have hcap : ∀ x ∈ j_new :: L b' m', x < effBucketCap n_max := fun x hx =>
-        (List.mem_cons.mp hx).elim (fun h => h ▸ hj_cap) (hvalid.1 b' hb' m' hm').lt_cap_of_mem
-      refine (isDLChain_prepend (hvalid.1 b' hb' m' hm') hj_cap (hj_not m' hm')).congr
-        (by rw [hhead b' hb' m' hm', ite_eq_left ⟨rfl, rfl⟩])
-        (fun x hx => by rw [hprev b' hb' x (hcap x hx), ite_eq_left rfl])
-        (fun x hx => by rw [hnext b' hb' x (hcap x hx), ite_eq_left rfl])
-    · rw [ite_eq_right hbm]
-      refine (hvalid.1 b' hb' m' hm').congr
-        (by rw [hhead b' hb' m' hm', ite_eq_right hbm])
-        (fun x hx => ?_) (fun x hx => ?_)
-      · have hx_cap := (hvalid.1 b' hb' m' hm').lt_cap_of_mem hx
-        have hx_ne_new : b' = b → x ≠ j_new := fun hb_eq heq => hj_not m' hm' (hb_eq ▸ heq ▸ hx)
-        rw [hprev b' hb' x hx_cap]
-        split_ifs with hb_eq hpos
-        · subst hb_eq
-          have hm_ne : m' ≠ m := fun heq => hbm ⟨rfl, heq⟩
-          have hold_mem := ((hvalid.1 b' hb' m hm).head_sub_one_mem hpos).1
-          have hx_ne_old : x ≠ lmHead n_max (lmAt base U V w n_max h_space s.mem) b' m - 1 :=
-            fun heq => hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hold_mem))
-          have := hx_ne_new rfl
-          update_simp
-        · rw [Function.update_of_ne (hx_ne_new hb_eq), hb_eq]
-        · rfl
-      · rw [hnext b' hb' x ((hvalid.1 b' hb' m' hm').lt_cap_of_mem hx)]
-        split_ifs with hb_eq
-        · rw [Function.update_of_ne (fun heq : x = j_new => hj_not m' hm' (hb_eq ▸ heq ▸ hx)),
-            hb_eq]
-        · rfl
-  · by_cases hnew : b' = b ∧ j = j_new
-    · rcases hnew with ⟨rfl, rfl⟩
-      have hm_eq {m'} (hm' : m' < numMicroPerBucket n_max) (hj : j ∈ L' b' m') : m' = m :=
-        by_contra fun hne => hj_not m' hm' (by simpa only [L', hne, and_false, ↓reduceIte] using hj)
-      exact (hm_eq hm₁ hj₁).trans (hm_eq hm₂ hj₂).symm
-    · have hold (m') (hj : j ∈ L' b' m') : j ∈ L b' m' := by
-        dsimp only [L'] at hj
-        split_ifs at hj with h
-        · exact (List.mem_cons.mp hj).elim (fun hj_eq => (hnew ⟨h.1, hj_eq⟩).elim)
-            fun hj_old => h.1 ▸ h.2 ▸ hj_old
-        · exact hj
-      exact hvalid.2 b' hb' m₁ hm₁ m₂ hm₂ j (hold m₁ hj₁) (hold m₂ hj₂)
+  rcases lmPrependProg_effect hw hb hm hj_cap hj_n (hvalid.1 b hb m hm).head_le_cap
+    with ⟨-, -, -, -, -, hhead, hnext, hprev⟩
+  refine allChainsValid_of_chain_effect hvalid hhead hprev hnext
+    (isDLChain_prepend (hvalid.1 b hb m hm) hj_cap (hj_not m hm)) (fun m' hm' hm_ne x hx => ?_)
+    fun m' hm' hm_ne x hx hxm => by grind [hvalid.2]
+  have := (hvalid.1 b hb m hm).head_sub_one_mem
+  split_ifs <;> grind [Function.update_of_ne, hvalid.2]
 
 /-- Unlinking `j_del ∈ L b m` preserves `AllChainsValid` and removes `(b, j_del)` from the
 chain family. -/
@@ -168,62 +151,18 @@ theorem lmUnlinkProg_allChainsValid {U V w n_max h_space base b m j_del : ℕ}
     AllChainsValid n_max (lmAt base U V w n_max h_space s'.mem) L' ∧
     (∀ b' < numBuckets n_max, ∀ m' < numMicroPerBucket n_max, ∀ j,
       j ∈ L' b' m' ↔ j ∈ L b' m' ∧ ¬(b' = b ∧ j = j_del)) := by
-  intro s' L'
-  have hj_cap : j_del < effBucketCap n_max := (hvalid.1 b hb m hm).lt_cap_of_mem hmem
-  rcases lmUnlinkProg_effect (U := U) (V := V) (w := w) (n_max := n_max)
-      (h_space := h_space) (base := base) hw hb hm hj_cap
-      ((hvalid.1 b hb m hm).prev_le_cap hmem) ((hvalid.1 b hb m hm).next_le_cap hmem)
-    with ⟨_, _, _, _, _, hhead, hnext, hprev⟩
-  refine ⟨⟨fun b' hb' m' hm' => ?_, fun b' hb' m₁ hm₁ m₂ hm₂ j hj₁ hj₂ => ?_⟩,
+  have hbm := hvalid.1 b hb m hm
+  rcases lmUnlinkProg_effect hw hb hm (hbm.lt_cap_of_mem hmem)
+      (hbm.prev_le_cap hmem) (hbm.next_le_cap hmem) with ⟨-, -, -, -, -, hhead, hnext, hprev⟩
+  refine ⟨allChainsValid_of_chain_effect hvalid hhead hprev hnext (isDLChain_unlink hbm hmem)
+    (fun m' hm' hm_ne x hx => ?_)
+    (fun m' hm' hm_ne x hx hxm => by grind [hvalid.2, List.mem_of_mem_erase]),
     fun b' hb' m' hm' j => ?_⟩
-  · dsimp only [L']
-    have hchain := hvalid.1 b' hb' m' hm'
-    rcases eq_or_ne b' b with rfl | hb_ne
-    · rcases eq_or_ne m' m with rfl | hm_ne
-      · rw [ite_eq_left ⟨rfl, rfl⟩]
-        have hcap {x} (hx : x ∈ (L b' m').erase j_del) :=
-          hchain.lt_cap_of_mem (List.mem_of_mem_erase hx)
-        exact (isDLChain_unlink hchain hmem).congr
-          ((hhead b' hb' m' hm').trans (ite_eq_left ⟨rfl, rfl⟩))
-          (fun x hx => (hprev b' hb' x (hcap hx)).trans (ite_eq_left rfl))
-          (fun x hx => (hnext b' hb' x (hcap hx)).trans (ite_eq_left rfl))
-      · rw [ite_eq_right (not_and.mpr fun _ => hm_ne)]
-        refine hchain.congr
-          ((hhead b' hb' m' hm').trans (ite_eq_right (not_and.mpr fun _ => hm_ne)))
-          (fun x hx => ?_) (fun x hx => ?_)
-        · rw [hprev b' hb' x (hchain.lt_cap_of_mem hx), ite_eq_left rfl]
-          split_ifs with hn_pos
-          · have hn_mem := ((hvalid.1 b' hb' m hm).aux.next_sub_one_mem hmem hn_pos).1
-            rw [Function.update_of_ne (fun heq : x = _ =>
-              hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hn_mem)))]
-          · rfl
-        · rw [hnext b' hb' x (hchain.lt_cap_of_mem hx), ite_eq_left rfl]
-          split_ifs with hp_pos
-          · rcases (hvalid.1 b' hb' m hm).aux.prev_sub_one_mem hmem hp_pos with hp0 | hp_mem
-            · omega
-            · rw [Function.update_of_ne (fun heq : x = _ =>
-                hm_ne (hvalid.2 b' hb' m' hm' m hm x hx (heq ▸ hp_mem)))]
-          · rfl
-    · rw [ite_eq_right (mt And.left hb_ne)]
-      exact hchain.congr ((hhead b' hb' m' hm').trans (ite_eq_right (mt And.left hb_ne)))
-        (fun x hx => (hprev b' hb' x (hchain.lt_cap_of_mem hx)).trans (ite_eq_right hb_ne))
-        (fun x hx => (hnext b' hb' x (hchain.lt_cap_of_mem hx)).trans (ite_eq_right hb_ne))
-  · have hold : ∀ m', j ∈ L' b' m' → j ∈ L b' m' := fun m' hj => by
-      dsimp only [L'] at hj
-      split_ifs at hj with h
-      · exact h.1 ▸ h.2 ▸ List.mem_of_mem_erase hj
-      · exact hj
-    exact hvalid.2 b' hb' m₁ hm₁ m₂ hm₂ j (hold m₁ hj₁) (hold m₂ hj₂)
-  · dsimp only [L']
-    by_cases hbm : b' = b ∧ m' = m
-    · rcases hbm with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨rfl, rfl⟩]
-      exact ⟨fun hj_er => ⟨List.mem_of_mem_erase hj_er, fun ⟨_, heq⟩ =>
-          (List.Nodup.not_mem_erase (hvalid.1 b' hb' m' hm').nodup) (heq ▸ hj_er)⟩,
-        fun ⟨hj_in, hne⟩ => (List.mem_erase_of_ne fun heq => hne ⟨rfl, heq⟩).mpr hj_in⟩
-    · rw [ite_eq_right hbm]
-      exact ⟨fun hj_in => ⟨hj_in, fun ⟨hbb, hj'⟩ =>
-        hbm ⟨hbb, hvalid.2 b' hb' m' hm' m hm j hj_in (hbb ▸ hj' ▸ hmem)⟩⟩, And.left⟩
+  · have := hbm.aux.next_sub_one_mem hmem
+    have := hbm.aux.prev_sub_one_mem hmem
+    refine ⟨?_, ?_⟩ <;> split_ifs <;> grind [Function.update_of_ne, hvalid.2]
+  · dsimp only
+    split_ifs <;> grind [hbm.nodup.mem_erase_iff, hvalid.2]
 
 /-! ## Section 2: `prependIfIndexedProg`, `unlinkIfIndexedProg`, and bucket readers -/
 
@@ -313,31 +252,16 @@ theorem prependIfIndexedProg_allChainsValid {U V w n_max h_space base b m j_new 
       (∀ b' < numBuckets n_max, ∀ m' < numMicroPerBucket n_max, ∀ j,
         j ∈ L' b' m' ↔
           j ∈ L b' m' ∨ (b' = b ∧ m' = m ∧ j = j_new ∧ j_new < effBucketCap n_max)) := by
-  intro d s'
-  by_cases hj_min : j_new < min n_max (effBucketCap n_max)
+  simp only [prependIfIndexedProg, prependIfIndexedGenProg, p_minCap_mk, lmPrependGenProg_mk,
+    pure_bind]
+  split_ifs with hj_min
   · have hj_cap : j_new < effBucketCap n_max := (lt_min_iff.mp hj_min).2
-    have eff := lmPrependProg_effect (U := U) (V := V) (w := w) (n_max := n_max)
-      (h_space := h_space) (base := base) hw hb hm hj_cap hj_n (hvalid.1 b hb m hm).head_le_cap
-    have hval' := lmPrependProg_allChainsValid (U := U) (V := V) (w := w) (n_max := n_max)
-      (h_space := h_space) (base := base) hw hb hm hj_cap hj_n hvalid hj_not
-    simp only [s', d, prependIfIndexedProg, prependIfIndexedGenProg, p_minCap_mk,
-      lmPrependGenProg_mk, pure_bind, hj_min, ↓reduceIte]
-    refine ⟨eff.1, eff.2.1, eff.2.2.1, eff.2.2.2.1, eff.2.2.2.2.1,
-      fun b' m' => if b' = b ∧ m' = m then j_new :: L b m else L b' m', hval',
-      fun b' hb' m' hm' j => ?_⟩
-    dsimp only
-    by_cases hbm : b' = b ∧ m' = m
-    · rcases hbm with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨rfl, rfl⟩, List.mem_cons]
-      exact ⟨fun h => h.elim (fun h => Or.inr ⟨rfl, rfl, h, hj_cap⟩) Or.inl,
-        fun h => h.elim Or.inr fun h => Or.inl h.2.2.1⟩
-    · rw [ite_eq_right hbm]
-      exact ⟨Or.inl, fun h => h.elim id fun h => absurd ⟨h.1, h.2.1⟩ hbm⟩
-  · have hj_not_cap : ¬(j_new < effBucketCap n_max) := fun hc => hj_min (lt_min hj_n hc)
-    simp only [s', d, prependIfIndexedProg, prependIfIndexedGenProg, p_minCap_mk,
-      lmPrependGenProg_mk, pure_bind, hj_min, ↓reduceIte]
-    exact ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, L, hvalid, fun b' _ m' _ j =>
-      ⟨Or.inl, fun h => h.elim id fun h => absurd h.2.2.2 hj_not_cap⟩⟩
+    rcases lmPrependProg_effect hw hb hm hj_cap hj_n (hvalid.1 b hb m hm).head_le_cap
+      with ⟨hf, ho, hq, hv, hg, -⟩
+    exact ⟨hf, ho, hq, hv, hg, _, lmPrependProg_allChainsValid hw hb hm hj_cap hj_n hvalid hj_not,
+      fun _ _ _ _ _ => by split_ifs <;> grind⟩
+  · have hj_not_cap : ¬j_new < effBucketCap n_max := fun hc => hj_min (lt_min hj_n hc)
+    exact ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, L, hvalid, fun _ _ _ _ _ => by simp [hj_not_cap]⟩
 
 /-- Parameter-free `Memory.Prog` operation unlinking `j_del` from micro-bucket chain `(b, m)` at
 `base` when `j_del < min n_max (effBucketCap n_max)`. -/
@@ -428,24 +352,17 @@ theorem unlinkIfIndexedProg_allChainsValid {U V w n_max h_space base b m j_del :
       AllChainsValid n_max (lmAt base U V w n_max h_space s'.mem) L' ∧
       (∀ b' < numBuckets n_max, ∀ m' < numMicroPerBucket n_max, ∀ j,
         j ∈ L' b' m' ↔ j ∈ L b' m' ∧ ¬(b' = b ∧ j = j_del)) := by
-  intro d s'
-  by_cases hj_min : j_del < min n_max (effBucketCap n_max)
+  simp only [unlinkIfIndexedProg, unlinkIfIndexedGenProg, p_minCap_mk, lmUnlinkGenProg_mk,
+    pure_bind]
+  split_ifs with hj_min
   · have hj_cap : j_del < effBucketCap n_max := (lt_min_iff.mp hj_min).2
     have hmem := hmem_if hj_cap
-    have eff := lmUnlinkProg_effect (U := U) (V := V) (w := w) (n_max := n_max)
-      (h_space := h_space) (base := base) hw hb hm hj_cap
-      ((hvalid.1 b hb m hm).prev_le_cap hmem) ((hvalid.1 b hb m hm).next_le_cap hmem)
-    have ⟨hval', hmem'⟩ := lmUnlinkProg_allChainsValid (U := U) (V := V) (w := w)
-      (n_max := n_max) (h_space := h_space) (base := base) hw hb hm hvalid hmem
-    simp only [s', d, unlinkIfIndexedProg, unlinkIfIndexedGenProg, p_minCap_mk,
-      lmUnlinkGenProg_mk, pure_bind, hj_min, ↓reduceIte]
-    exact ⟨eff.1, eff.2.1, eff.2.2.1, eff.2.2.2.1, eff.2.2.2.2.1, _, hval', hmem'⟩
-  · have hj_not_cap : ¬(j_del < effBucketCap n_max) := fun hc => hj_min (lt_min hj_n hc)
-    simp only [s', d, unlinkIfIndexedProg, unlinkIfIndexedGenProg, p_minCap_mk,
-      lmUnlinkGenProg_mk, pure_bind, hj_min, ↓reduceIte]
-    exact ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, L, hvalid, fun b' hb' m' hm' j =>
-      ⟨fun hj_in => ⟨hj_in, fun ⟨_, hj'⟩ =>
-        hj_not_cap (hj' ▸ (hvalid.1 b' hb' m' hm').lt_cap_of_mem hj_in)⟩, And.left⟩⟩
+    rcases lmUnlinkProg_effect hw hb hm hj_cap ((hvalid.1 b hb m hm).prev_le_cap hmem)
+      ((hvalid.1 b hb m hm).next_le_cap hmem) with ⟨hf, ho, hq, hv, hg, -⟩
+    exact ⟨hf, ho, hq, hv, hg, _, lmUnlinkProg_allChainsValid hw hb hm hvalid hmem⟩
+  · have hj_not_cap : ¬j_del < effBucketCap n_max := fun hc => hj_min (lt_min hj_n hc)
+    exact ⟨rfl, fun _ _ => rfl, rfl, rfl, rfl, L, hvalid, fun b' hb' m' hm' j => by
+      grind [(hvalid.1 b' hb' m' hm').lt_cap_of_mem]⟩
 
 /-- Parameter-free `Memory.Prog` reader returning `totalSlots n_max gm` at `base = d.2`. -/
 @[expose]
@@ -486,17 +403,13 @@ theorem clientResult_readTotalSlotsProg (U V w n_max h_space : ℕ) (base : ℕ)
     (Memory.spec 0).clientResult s (readTotalSlotsProg U V w n_max h_space base) =
       totalSlots n_max (gmAt base U V w n_max h_space s.mem) := by
   simp only [readTotalSlotsProg, totalSlots, readTotalSlotsGenProg, readGMGenProg_mk,
-    ite_bucketBits_mk, p_slabSize_mk]
-  have h0_lt : 0 < globalMetaLen n_max := by unfold globalMetaLen; omega
-  by_cases hb0 : bucketBits n_max = 0
-  · simp only [hb0, ↓reduceIte, pure_bind, clientResult_readGMProg s h0_lt]
-  · have h1_lt : 1 < globalMetaLen n_max := by unfold globalMetaLen; omega
-    simp only [hb0, ↓reduceIte, pure_bind]
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s h0_lt,
-      StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg s h1_lt]
-    rfl
+    ite_bucketBits_mk, p_slabSize_mk, pure_bind]
+  split_ifs
+  · exact clientResult_readGMProg s (by wram_omega)
+  · simp only [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
+      clientResult_readGMProg s (by wram_omega : 0 < globalMetaLen n_max),
+      clientResult_readGMProg s (by wram_omega : 1 < globalMetaLen n_max),
+      StateTransitionSpec.clientResult_pure]
 
 theorem realizes_readTotalSlotsGen :
     Realizes .exact readTotalSlotsGenProg
@@ -506,18 +419,11 @@ theorem realizes_readTotalSlotsGen :
           (gmAt d.2 (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem))
       (fun _ _ => 0) := by
   realizeDict using [realizes_readGMGen]
-  · exact h.1
-  · wram_omega
-  · exact fits_const_of_dictEnv h.1 (by decide)
-  · exact h.1
-  · wram_omega
-  · wram_omega
-  · have h0_lt : 0 < globalMetaLen n_max := by wram_omega
-    have h1_lt : 1 < globalMetaLen n_max := by wram_omega
-    rw [clientState_readGMProg, clientResult_readGMProg s h0_lt,
-      clientResult_readGMProg s h1_lt]
-    exact fits_of_le_max_n_one h.1
-      (le_trans (h.2.multi_total_le (Nat.pos_of_ne_zero hc)) (le_max_left _ _))
+  all_goals try first | exact h.1 | exact fits_const_of_dictEnv h.1 (by decide) | wram_omega
+  rw [clientState_readGMProg, clientResult_readGMProg s (by wram_omega),
+    clientResult_readGMProg s (by wram_omega)]
+  exact fits_of_le_max_n_one h.1
+    ((h.2.multi_total_le (Nat.pos_of_ne_zero hc)).trans (le_max_left _ _))
 
 /-- Parameter-free `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot
 `gmLastSlotOfProg ((dpToGmParams dp, base), b)` of bucket `b = dictWriteIdx d`
@@ -588,14 +494,10 @@ theorem realizes_copyLastPayloadGen :
   realizeDictWith [copyLastPayloadGenPre_mk, CopyLastPayloadPre] using
     [realizesBounded_gmLastSlotOf.toRealizes, realizes_readQuotGen, realizes_readValGen,
       realizes_writeQuotGen, realizes_writeValGen]
-  · exact h.1.toGmEnv
-  · exact h.2.1
-  · exact h.2.2.1
-  · exact h.2.2.2.1
-  · exact h.1
-  · rw [clientResult_gmLastSlotOfProg s h.2.1 h.2.2.1 h.2.2.2.1]
-    exact (slotOf_lt_and_injective h.2.1).1 d.1.2 h.2.2.1 _ (Nat.sub_lt h.2.2.2.1 Nat.one_pos)
-  · exact h.2.2.2.2
+  all_goals obtain ⟨hdict, hinv, hb, hbc, hdel⟩ := h
+  all_goals try first | exact hdict.toGmEnv | assumption
+  rw [clientResult_gmLastSlotOfProg s hinv hb hbc]
+  exact (slotOf_lt_and_injective hinv).1 d.1.2 hb _ (Nat.sub_lt hbc Nat.one_pos)
 
 /-- Pure state effect of `copyLastPayloadProg`. -/
 theorem copyLastPayloadProg_effect {U V w n_max h_space base b phys_del : ℕ}
@@ -619,37 +521,20 @@ theorem copyLastPayloadProg_effect {U V w n_max h_space base b phys_del : ℕ}
       Function.update (valAt base U V w n_max h_space s.mem) phys_del v_last ∧
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem = gmAt base U V w n_max h_space s.mem := by
-  intro gm phys_last q_last v_last s'
-  have hphys_last : phys_last < n_max :=
-    (slotOf_lt_and_injective hinv).1 b hb _ (Nat.sub_lt hbc Nat.one_pos)
-  have hq_lt : q_last < 2 ^ quotientBits U n_max := quotAt_lt base U w n_max h_space s.mem phys_last
-  have hv_lt : v_last < 2 ^ valBits V := valAt_lt base U V w n_max h_space s.mem phys_last
-  let s₁ := (Memory.spec 0).clientState s
-    (writeQuotProg U w n_max h_space ((base, phys_del), q_last))
-  have eff₁ := writeQuotProg_effect (base := base) (V := V) (h_space := h_space)
-    hw hphys_del hq_lt s
-  have eff₂ := writeValProg_effect (U := U) (base := base) (h_space := h_space)
-    hw hphys_del hv_lt s₁
-  have hs' : s' = (Memory.spec 0).clientState s₁
-      (writeValProg U V w n_max h_space ((base, phys_del), v_last)) := by
-    simp only [s', s₁, q_last, v_last, phys_last, gm, copyLastPayloadProg, copyLastPayloadGenProg,
-      succinct_param_simps, readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk,
-      writeValGenProg_mk]
-    rw [StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
-      clientResult_gmLastSlotOfProg s hinv hb hbc, gmSliceAt_dict_eq,
-      StateTransitionSpec.clientState_bind, clientState_readQuotProg,
-      clientResult_readQuotProg s hphys_last,
-      StateTransitionSpec.clientState_bind, clientState_readValProg,
-      clientResult_readValProg s hphys_last,
-      StateTransitionSpec.clientState_bind]
-  rw [hs']
-  refine ⟨eff₂.1.trans eff₁.1,
-    fun a ha => ?_,
-    eff₂.2.2.1.trans eff₁.2.2.1,
-    eff₂.2.2.2.1.trans (congrArg (fun f => Function.update f phys_del v_last) eff₁.2.2.2.1),
-    eff₂.2.2.2.2.1.trans eff₁.2.2.2.2.1,
-    eff₂.2.2.2.2.2.trans eff₁.2.2.2.2.2⟩
-  rw [eff₂.2.1 a (by wram_omega [ha]),
-    eff₁.2.1 a (by wram_omega [ha])]
+  have hphys_last := (slotOf_lt_and_injective hinv).1 b hb _ (Nat.sub_lt hbc Nat.one_pos)
+  simp only [copyLastPayloadProg, copyLastPayloadGenProg, succinct_param_simps,
+    readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
+    StateTransitionSpec.clientState_bind, clientState_gmLastSlotOfProg,
+    clientResult_gmLastSlotOfProg s hinv hb hbc, gmSliceAt_dict_eq,
+    clientState_readQuotProg, clientResult_readQuotProg s hphys_last,
+    clientState_readValProg, clientResult_readValProg s hphys_last]
+  rcases writeQuotProg_effect (V := V) hw hphys_del (quotAt_lt ..) s
+    with ⟨hf₁, ho₁, hq₁, hv₁, hl₁, hg₁⟩
+  rcases writeValProg_effect (U := U) hw hphys_del (valAt_lt ..) _
+    with ⟨hf₂, ho₂, hq₂, hv₂, hl₂, hg₂⟩
+  exact ⟨hf₂.trans hf₁,
+    fun a ha => (ho₂ a (by wram_omega [ha])).trans (ho₁ a (by wram_omega [ha])),
+    hq₂.trans hq₁, hv₂.trans (congrArg (Function.update · phys_del _) hv₁),
+    hl₂.trans hl₁, hg₂.trans hg₁⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

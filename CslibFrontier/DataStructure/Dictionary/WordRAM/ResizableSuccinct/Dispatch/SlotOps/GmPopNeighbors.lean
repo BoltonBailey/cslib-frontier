@@ -7,10 +7,7 @@ Authors: Renfei Zhou, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -35,14 +32,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
-  prog_clientResult_pure
-attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.clientState_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
-attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
@@ -57,12 +46,6 @@ private def compGmReadMovedMetaProg :
     let abv_last ← readCompGMGenProg ((cp, metaBase), ownB_last + 3)
     pure ((b_last, s_last), (bel_last, abv_last))
 
-private theorem clientState_compGmReadMovedMetaProg (d : (CompParams × ℕ) × ℕ)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (compGmReadMovedMetaProg d) = s := by
-  rcases d with ⟨⟨cp, metaBase⟩, p_last⟩
-  simp [compGmReadMovedMetaProg]
-
 /-- The four metadata words of full slab `p` lie in `globalMetaLen N`, and the first one is at
 `gmSlabMetaBase N + 4 * p`. -/
 private theorem gmSlabIdx_facts {N p : ℕ} (hb_pos : 0 < bucketBits N) (hp : p < maxFullSlabs N) :
@@ -72,6 +55,11 @@ private theorem gmSlabIdx_facts {N p : ℕ} (hb_pos : 0 < bucketBits N) (hp : p 
   ⟨gmSlabOwnerBIdx_lt hb_pos hp, gmSlabOwnerSIdx_lt hb_pos hp, gmSlabBelowIdx_lt hb_pos hp,
     gmSlabAboveIdx_lt hb_pos hp, by wram_omega⟩
 
+private theorem clientState_compGmReadMovedMetaProg (d : (CompParams × ℕ) × ℕ)
+    (s : Memory.State) :
+    (Memory.spec 0).clientState s (compGmReadMovedMetaProg d) = s := by
+  simp [compGmReadMovedMetaProg, client_simps]
+
 private theorem clientResult_compGmReadMovedMetaProg {U V w N metaBase p_last : ℕ}
     (hb_pos : 0 < bucketBits N) (hp_last_cap : p_last < maxFullSlabs N) (s : Memory.State) :
     (Memory.spec 0).clientResult s
@@ -80,13 +68,11 @@ private theorem clientResult_compGmReadMovedMetaProg {U V w N metaBase p_last : 
         compGmAt metaBase U w N s.mem (gmSlabOwnerSIdx N p_last)),
        (compGmAt metaBase U w N s.mem (gmSlabBelowIdx N p_last),
         compGmAt metaBase U w N s.mem (gmSlabAboveIdx N p_last))) := by
-  obtain ⟨hownB_last_lt, hownS_last_lt, hbel_last_lt, habv_last_lt, hpl4⟩ :=
-    gmSlabIdx_facts hb_pos hp_last_cap
-  dsimp only [compGmReadMovedMetaProg, cpGmSlabMetaBase_mk]
-  simp only [client_simps, hpl4,
-    clientResult_readCompGMGenProg hownB_last_lt, clientState_readCompGMGenProg,
-    clientResult_readCompGMGenProg hownS_last_lt, clientResult_readCompGMGenProg hbel_last_lt,
-    clientResult_readCompGMGenProg habv_last_lt]
+  obtain ⟨h0, h1, h2, h3, h4⟩ := gmSlabIdx_facts hb_pos hp_last_cap
+  simp only [compGmReadMovedMetaProg, cpGmSlabMetaBase_mk, h4, client_simps,
+    clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0,
+    clientResult_readCompGMGenProg h1, clientResult_readCompGMGenProg h2,
+    clientResult_readCompGMGenProg h3]
   rfl
 
 private def compGmUpdateNeighborLinksProg :
@@ -117,6 +103,14 @@ private def compGmCopyMovedMetaProg :
     writeCompGMGenProg (((cp, metaBase), ownB_del + 2), bel_last)
     writeCompGMGenProg (((cp, metaBase), ownB_del + 3), abv_last)
 
+private theorem frontier_compGmUpdateNeighborLinks (U V w N metaBase p_del : ℕ)
+    (info : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
+    ((Memory.spec 0).clientState s
+      (compGmUpdateNeighborLinksProg (((mkCompParams U V w N, metaBase), p_del), info))).frontier =
+      s.frontier := by
+  simp [compGmUpdateNeighborLinksProg, client_simps, clientState_readCompGMGenProg,
+    clientState_writeCompGMGenProg]
+
 /-- Update neighbor links and metadata when relocating slab `p_last` into `p_del`. -/
 def compGmLinkMovedNeighborsGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | (((cp, metaBase), p_del), p_last) => do
@@ -141,122 +135,54 @@ theorem compGmLinkMovedNeighborsGenProg_effect
       (compGmLinkMovedNeighborsGenProg (((mkCompParams U V w N, metaBase), p_del), p_last))
     CompGmFrame metaBase itemBase U V w N m_items s s' ∧
     compGmAt metaBase U w N s'.mem = gmLinkMovedNeighbors N gm p_del p_last := by
-  intro gm s'
   rcases hpre with ⟨hp_del_cap, hp_last_cap, hb_last, _, hbel_cap, habv_cap, hb_pos⟩
-  let b_last := gm (gmSlabOwnerBIdx N p_last)
-  let s_last := gm (gmSlabOwnerSIdx N p_last)
-  let bel_last := gm (gmSlabBelowIdx N p_last)
-  let abv_last := gm (gmSlabAboveIdx N p_last)
-  let q_last := gm (gmQIdx b_last)
-  have hq_last_lt : gmQIdx b_last < globalMetaLen N := gmQIdx_lt hb_pos hb_last
-  have hownB_del_lt := gmSlabOwnerBIdx_lt hb_pos hp_del_cap
-  have hownS_del_lt := gmSlabOwnerSIdx_lt hb_pos hp_del_cap
-  have hbel_del_lt := gmSlabBelowIdx_lt hb_pos hp_del_cap
-  have habv_del_lt := gmSlabAboveIdx_lt hb_pos hp_del_cap
-  have habv_bel_lt : 0 < s_last → gmSlabAboveIdx N bel_last < globalMetaLen N :=
-    fun hs => gmSlabAboveIdx_lt hb_pos (hbel_cap hs)
-  have hbel_abv_lt : s_last + 1 < q_last → gmSlabBelowIdx N abv_last < globalMetaLen N :=
-    fun hs => gmSlabBelowIdx_lt hb_pos (habv_cap hs)
-  have hmax_le : maxFullSlabs N ≤ N := maxFullSlabs_le N
-  have hp_del_val : p_del < 2 ^ globalPtrBits N := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-  have hb_val : b_last < 2 ^ globalPtrBits N := compGmAt_lt ..
-  have hs_val : s_last < 2 ^ globalPtrBits N := compGmAt_lt ..
-  have hbel_val : bel_last < 2 ^ globalPtrBits N := compGmAt_lt ..
-  have habv_val : abv_last < 2 ^ globalPtrBits N := compGmAt_lt ..
-  have hq_eq : 4 + (b_last + b_last + b_last) = gmQIdx b_last := by wram_omega
-  have hbl4 : gmSlabMetaBase N + (bel_last + bel_last + (bel_last + bel_last)) + 3 =
-      gmSlabAboveIdx N bel_last := by wram_omega
-  have hal4 : gmSlabMetaBase N + (abv_last + abv_last + (abv_last + abv_last)) + 2 =
-      gmSlabBelowIdx N abv_last := by wram_omega
-  have hpd4 : gmSlabMetaBase N + (p_del + p_del + (p_del + p_del)) =
-      gmSlabOwnerBIdx N p_del := by wram_omega
-  have hrd_st := clientState_compGmReadMovedMetaProg ((mkCompParams U V w N, metaBase), p_last) s
-  have hrd_res : (Memory.spec 0).clientResult s
-      (compGmReadMovedMetaProg ((mkCompParams U V w N, metaBase), p_last)) =
-      ((b_last, s_last), (bel_last, abv_last)) :=
-    clientResult_compGmReadMovedMetaProg hb_pos hp_last_cap s
-  let s_upd := (Memory.spec 0).clientState
-    ((Memory.spec 0).clientState s
-      (if 0 < s_last then
-        writeCompGMGenProg (((mkCompParams U V w N, metaBase),
-          gmSlabAboveIdx N bel_last), p_del)
-      else pure ()))
-    (if s_last + 1 < q_last then
-      writeCompGMGenProg (((mkCompParams U V w N, metaBase),
-        gmSlabBelowIdx N abv_last), p_del)
-    else pure ())
-  have hupd_st : (Memory.spec 0).clientState s
-      (compGmUpdateNeighborLinksProg ((((mkCompParams U V w N, metaBase), p_del),
-        ((b_last, s_last), (bel_last, abv_last))))) = s_upd := by
-    dsimp only [compGmUpdateNeighborLinksProg, cpGmSlabMetaBase_mk, s_upd, q_last]
-    dsimp only [b_last, bel_last, abv_last, gm] at hq_eq hq_last_lt hbl4 hal4 ⊢
-    simp only [client_simps, hq_eq,
-      clientResult_readCompGMGenProg hq_last_lt, clientState_readCompGMGenProg, hbl4, hal4]
-    split_ifs <;> rfl
-  have hst : s' = (Memory.spec 0).clientState
-      ((Memory.spec 0).clientState
-        ((Memory.spec 0).clientState
-          ((Memory.spec 0).clientState s_upd
-            (writeCompGMGenProg (((mkCompParams U V w N, metaBase),
-              gmSlabOwnerBIdx N p_del), b_last)))
-          (writeCompGMGenProg (((mkCompParams U V w N, metaBase),
-            gmSlabOwnerSIdx N p_del), s_last)))
-        (writeCompGMGenProg (((mkCompParams U V w N, metaBase),
-          gmSlabBelowIdx N p_del), bel_last)))
-      (writeCompGMGenProg (((mkCompParams U V w N, metaBase),
-        gmSlabAboveIdx N p_del), abv_last)) := by
-    change (Memory.spec 0).clientState s _ = _
-    dsimp only [compGmLinkMovedNeighborsGenProg]
-    rw [StateTransitionSpec.clientState_bind, hrd_st, hrd_res,
-      StateTransitionSpec.clientState_bind, hupd_st]
-    dsimp only [compGmCopyMovedMetaProg, cpGmSlabMetaBase_mk,
-      gmSlabOwnerSIdx, gmSlabBelowIdx, gmSlabAboveIdx]
-    rw [hpd4]
-    repeat rw [StateTransitionSpec.clientState_bind]
-    rfl
+  obtain ⟨hdel0, hdel1, hdel2, hdel3, _⟩ := gmSlabIdx_facts hb_pos hp_del_cap
+  have h4 (p : ℕ) : gmSlabMetaBase N + (p + p + (p + p)) = gmSlabOwnerBIdx N p := by wram_omega
+  have hq_eq (b : ℕ) : 4 + (b + b + b) = gmQIdx b := by wram_omega
+  have hq_lt := gmQIdx_lt hb_pos hb_last
+  have hp_del_val := lt_two_pow_globalPtrBits_of_le_n_max (hp_del_cap.le.trans (maxFullSlabs_le N))
+  simp only [compGmLinkMovedNeighborsGenProg, StateTransitionSpec.clientState_bind,
+    clientState_compGmReadMovedMetaProg, clientResult_compGmReadMovedMetaProg hb_pos hp_last_cap,
+    compGmUpdateNeighborLinksProg, compGmCopyMovedMetaProg, cpGmSlabMetaBase_mk, h4, hq_eq,
+    clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
+  let gm := compGmAt metaBase U w N s.mem
+  let g := compGmAt_lt metaBase U w N s.mem
+  let wr {i v} (hi : i < globalMetaLen N) (hv : v < 2 ^ globalPtrBits N) (st : Memory.State) :=
+    compGmFrame_writeCompGMGenProg (V := V) (m_items := m_items) hw hitem hi hv st
   obtain ⟨hf1, hg1⟩ := compGmFrame_writeCompGM_ite (m_items := m_items)
-    (0 < s_last) hw hitem habv_bel_lt (fun _ => hp_del_val) s
+    (idx := gmSlabOwnerBIdx N (gm (gmSlabBelowIdx N p_last)) + 3)
+    (0 < gm (gmSlabOwnerSIdx N p_last)) hw hitem
+    (fun hs => gmSlabAboveIdx_lt hb_pos (hbel_cap hs)) (fun _ => hp_del_val) s
   obtain ⟨hf2, hg2⟩ := compGmFrame_writeCompGM_ite (m_items := m_items)
-    (s_last + 1 < q_last) hw hitem hbel_abv_lt (fun _ => hp_del_val) _
-  obtain ⟨hf3, hg3⟩ := compGmFrame_writeCompGMGenProg (m_items := m_items) hw hitem hownB_del_lt
-    hb_val _
-  obtain ⟨hf4, hg4⟩ := compGmFrame_writeCompGMGenProg (m_items := m_items) hw hitem hownS_del_lt
-    hs_val _
-  obtain ⟨hf5, hg5⟩ := compGmFrame_writeCompGMGenProg (m_items := m_items) hw hitem hbel_del_lt
-    hbel_val _
-  obtain ⟨hf6, hg6⟩ := compGmFrame_writeCompGMGenProg (m_items := m_items) hw hitem habv_del_lt
-    habv_val _
-  rw [hst]
+    (idx := gmSlabOwnerBIdx N (gm (gmSlabAboveIdx N p_last)) + 2)
+    (gm (gmSlabOwnerSIdx N p_last) + 1 < gm (gmQIdx (gm (gmSlabOwnerBIdx N p_last)))) hw hitem
+    (fun hs => gmSlabBelowIdx_lt hb_pos (habv_cap hs)) (fun _ => hp_del_val) _
+  obtain ⟨hf3, hg3⟩ := wr hdel0 (g (gmSlabOwnerBIdx N p_last)) _
+  obtain ⟨hf4, hg4⟩ := wr hdel1 (g (gmSlabOwnerSIdx N p_last)) _
+  obtain ⟨hf5, hg5⟩ := wr hdel2 (g (gmSlabBelowIdx N p_last)) _
+  obtain ⟨hf6, hg6⟩ := wr hdel3 (g (gmSlabAboveIdx N p_last)) _
   refine ⟨hf1.trans (hf2.trans (hf3.trans (hf4.trans (hf5.trans hf6)))), ?_⟩
-  rw [hg6, hg5, hg4, hg3, hg2, hg1]; rfl
+  rw [hg6, hg5, hg4, hg3, hg2, hg1]
+  rfl
 
-private def CompGmReadMovedMetaPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
-  | ((cp, metaBase), p_last), s =>
-    ∃ U V N,
-      0 < w ∧ 0 < N ∧ N ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w ∧
-      cp = mkCompParams U V w N ∧
-      metaBase + offCompItems U w N ≤ s.frontier ∧
-      0 < bucketBits N ∧
-      p_last < maxFullSlabs N
+private def CompGmSlabPre (w : ℕ) (cp : CompParams) (metaBase p : ℕ) (s : Memory.State) : Prop :=
+  ∃ U V N,
+    0 < w ∧ 0 < N ∧ N ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w ∧
+    cp = mkCompParams U V w N ∧ metaBase + offCompItems U w N ≤ s.frontier ∧
+    0 < bucketBits N ∧ p < maxFullSlabs N
 
 private theorem realizesBounded_compGmReadMovedMeta :
     RealizesBounded .exact compGmReadMovedMetaProg
       (WordEncoding.encode (α := (CompParams × ℕ) × ℕ))
       (WordEncoding.encode (α := (ℕ × ℕ) × (ℕ × ℕ)))
-      CompGmReadMovedMetaPre (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readCompGMGen
-  realize
-  all_goals (
-    rcases d with ⟨⟨cp, metaBase⟩, p_last⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_last_cap⟩ := h
-    have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
-    obtain ⟨hownB_last_lt, hownS_last_lt, hbel_last_lt, habv_last_lt, hpl4⟩ :=
-      gmSlabIdx_facts hb_pos hp_last_cap
-    simp only [cpGmSlabMetaBase_mk, hpl4,
-      clientState_readCompGMGenProg] at *)
-  all_goals try (
-    refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; omega)
+      (fun w ((cp, metaBase), p_last) s => CompGmSlabPre w cp metaBase p_last s)
+      (fun _ _ => 0) := by
+  realize [realizesBounded_readCompGMGen] cases ⟨⟨cp, metaBase⟩, p_last⟩
+  all_goals
+    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_cap⟩ := h
+    obtain ⟨h0, h1, h2, h3, h4⟩ := gmSlabIdx_facts hb_pos hp_cap
+    simp only [cpGmSlabMetaBase_mk, h4, clientState_readCompGMGenProg] at *
+  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 private def CompGmUpdateNeighborLinksPre (w : ℕ) :
@@ -264,11 +190,8 @@ private def CompGmUpdateNeighborLinksPre (w : ℕ) :
   | (((cp, metaBase), _p_del), ((b_last, s_last), (bel_last, abv_last))), s =>
     ∃ U V N,
       0 < w ∧ 0 < N ∧ N ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w ∧
-      cp = mkCompParams U V w N ∧
-      metaBase + offCompItems U w N ≤ s.frontier ∧
-      0 < bucketBits N ∧
-      b_last < numBuckets N ∧
-      s_last + 1 ≤ N ∧
+      cp = mkCompParams U V w N ∧ metaBase + offCompItems U w N ≤ s.frontier ∧
+      0 < bucketBits N ∧ b_last < numBuckets N ∧ s_last + 1 ≤ N ∧
       (0 < s_last → bel_last < maxFullSlabs N) ∧
       (s_last + 1 < compGmAt metaBase U w N s.mem (gmQIdx b_last) → abv_last < maxFullSlabs N)
 
@@ -277,181 +200,91 @@ private theorem realizesBounded_compGmUpdateNeighborLinks :
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
       CompGmUpdateNeighborLinksPre (fun _ _ => 0) := by
-  have hrgm := realizesBounded_readCompGMGen
-  have hwgm := realizesBounded_writeCompGMGen
-  realize
-  all_goals (
+  realize [realizesBounded_readCompGMGen, realizesBounded_writeCompGMGen]
+  all_goals
     rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, ⟨⟨b_last, s_last⟩, ⟨bel_last, abv_last⟩⟩⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb_last, hs_le,
       hbel_cap, habv_cap⟩ := h
     have hq_lt := gmQIdx_lt hb_pos hb_last
     have hq_eq : 4 + (b_last + b_last + b_last) = gmQIdx b_last := by wram_omega
-    simp only [cpGmSlabMetaBase_mk, hq_eq,
-      clientState_readCompGMGenProg] at *
-    try rw [clientResult_readCompGMGenProg hq_lt] at *)
+    simp only [cpGmSlabMetaBase_mk, hq_eq, clientState_readCompGMGenProg] at *
+    try rw [clientResult_readCompGMGenProg hq_lt] at *
+    try have := gmSlabAboveIdx_lt hb_pos (hbel_cap (by with_reducible assumption))
+    try have := gmSlabBelowIdx_lt hb_pos (habv_cap (by with_reducible assumption))
   all_goals try exact lt_of_le_of_lt (by omega) hU
   all_goals try (
-    refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; wram_omega)
-  all_goals try (
-    have hc_s : 0 < s_last := by assumption
-    have hbel_abv := gmSlabAboveIdx_lt hb_pos (hbel_cap hc_s)
+    refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, by simp only [cpN_mk]; wram_omega⟩
     first
-    | (refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-       simp only [cpN_mk]; wram_omega)
-    | exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega))
-  all_goals try (
-    have hc_abv : s_last + 1 < compGmAt metaBase U w N s.mem (gmQIdx b_last) := by assumption
-    have habv_bel := gmSlabBelowIdx_lt hb_pos (habv_cap hc_abv)
-    first
-    | (refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, ?_⟩
-       · by_cases hc0 : 0 < s_last
-         · simp [hc0, clientState_writeCompGMGenProg, hfr]
-         · simp [hc0, hfr]
-       · simp only [cpN_mk]; wram_omega)
-    | exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega))
-  exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
-
-private def CompGmCopyMovedMetaPre (w : ℕ) :
-    ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ)) → Memory.State → Prop
-  | (((cp, metaBase), p_del), _info), s =>
-    ∃ U V N,
-      0 < w ∧ 0 < N ∧ N ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w ∧
-      cp = mkCompParams U V w N ∧
-      metaBase + offCompItems U w N ≤ s.frontier ∧
-      0 < bucketBits N ∧
-      p_del < maxFullSlabs N
+    | exact hfr
+    | simp only [prog_clientState_ite, state_frontier_ite, clientState_writeCompGMGenProg,
+        StateTransitionSpec.clientState_pure, ite_self, hfr])
+  all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 private theorem realizesBounded_compGmCopyMovedMeta :
     RealizesBounded .exact compGmCopyMovedMetaProg
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
-      CompGmCopyMovedMetaPre (fun _ _ => 0) := by
-  have hwgm := realizesBounded_writeCompGMGen
-  realize
-  all_goals (
-    rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, ⟨⟨b_last, s_last⟩, ⟨bel_last, abv_last⟩⟩⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_del_cap⟩ := h
-    obtain ⟨hownB_del_lt, hownS_del_lt, hbel_del_lt, habv_del_lt, hpd4⟩ :=
-      gmSlabIdx_facts hb_pos hp_del_cap
-    simp only [cpGmSlabMetaBase_mk, hpd4,
-      clientState_writeCompGMGenProg] at *)
-  all_goals try (
-    refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; omega)
+      (fun w (((cp, metaBase), p_del), _) s => CompGmSlabPre w cp metaBase p_del s)
+      (fun _ _ => 0) := by
+  realize [realizesBounded_writeCompGMGen]
+    cases ⟨⟨⟨cp, metaBase⟩, p_del⟩, ⟨⟨b_last, s_last⟩, ⟨bel_last, abv_last⟩⟩⟩
+  all_goals
+    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_cap⟩ := h
+    obtain ⟨h0, h1, h2, h3, h4⟩ := gmSlabIdx_facts hb_pos hp_cap
+    simp only [cpGmSlabMetaBase_mk, h4, clientState_writeCompGMGenProg] at *
+  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 theorem realizesBounded_compGmLinkMovedNeighbors :
     RealizesBounded .exact compGmLinkMovedNeighborsGenProg
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       CompGmMovedSlabPre (fun _ _ => 0) := by
-  have hrd := realizesBounded_compGmReadMovedMeta
-  have hupd := realizesBounded_compGmUpdateNeighborLinks
-  have hcpy := realizesBounded_compGmCopyMovedMeta
-  realize
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
+  realize [realizesBounded_compGmReadMovedMeta, realizesBounded_compGmUpdateNeighborLinks,
+    realizesBounded_compGmCopyMovedMeta] cases ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
+  all_goals
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr,
-      _, hp_last_cap, _, _, _, _, hb_pos⟩ := h
-    exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_last_cap⟩
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr,
-      _, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, hb_pos⟩ := h
-    rw [clientState_compGmReadMovedMetaProg,
-      clientResult_compGmReadMovedMetaProg hb_pos hp_last_cap s]
+      hp_del_cap, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, hb_pos⟩ := h
+  · exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_last_cap⟩
+  · rw [clientState_compGmReadMovedMetaProg,
+      clientResult_compGmReadMovedMetaProg hb_pos hp_last_cap]
     exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb_last, hs_le, hbel_cap, habv_cap⟩
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr,
-      hp_del_cap, _, _, _, _, _, hb_pos⟩ := h
-    refine ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_, hb_pos, hp_del_cap⟩
-    rw [clientState_compGmReadMovedMetaProg]
-    rcases (Memory.spec 0).clientResult s
-        (compGmReadMovedMetaProg ((mkCompParams U V w N, metaBase), p_last)) with
-      ⟨⟨bL, sL⟩, ⟨belL, abvL⟩⟩
-    dsimp only [compGmUpdateNeighborLinksProg]
-    simp only [StateTransitionSpec.clientState_bind,
-      clientState_readCompGMGenProg]
-    split_ifs <;> simp [clientState_writeCompGMGenProg, hfr]
-
-private theorem validProg_compGmReadMovedMeta {w : ℕ} {d : (CompParams × ℕ) × ℕ}
-    {s : Memory.State} (h : CompGmReadMovedMetaPre w d s) :
-    ValidProg w 0 s (compGmReadMovedMetaProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, p_last⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_last_cap⟩ := h
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  obtain ⟨hownB_last, hownS_last, hbel_last, habv_last, hpl4⟩ := gmSlabIdx_facts hb_pos hp_last_cap
-  dsimp only [compGmReadMovedMetaProg, cpGmSlabMetaBase_mk]
-  rw [hpl4]
-  have rd {i : ℕ} (hi : i < globalMetaLen N) :=
-    validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨henv, hi⟩
-  valid_prog [rd hownB_last, rd hownS_last, rd hbel_last, rd habv_last]
-    with [clientState_readCompGMGenProg]
-
-private theorem validProg_compGmUpdateNeighborLinks {w : ℕ}
-    {d : ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))} {s : Memory.State}
-    (h : CompGmUpdateNeighborLinksPre w d s) :
-    ValidProg w 0 s (compGmUpdateNeighborLinksProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, ⟨⟨b_last, s_last⟩, ⟨bel_last, abv_last⟩⟩⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb_last, _hs_le,
-    hbel_cap, habv_cap⟩ := h
-  have mkEnv : ∀ s' : Memory.State, s'.frontier = s.frontier →
-      CompMetaEnv w (mkCompParams U V w N) metaBase s' :=
-    fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
-  have hq_lt : gmQIdx b_last < globalMetaLen N := gmQIdx_lt hb_pos hb_last
-  have hq_eq : 4 + (b_last + b_last + b_last) = gmQIdx b_last := by wram_omega
-  have hbl4 : gmSlabMetaBase N + (bel_last + bel_last + (bel_last + bel_last)) + 3 =
-      gmSlabAboveIdx N bel_last := by wram_omega
-  have hal4 : gmSlabMetaBase N + (abv_last + abv_last + (abv_last + abv_last)) + 2 =
-      gmSlabBelowIdx N abv_last := by wram_omega
-  dsimp only [compGmUpdateNeighborLinksProg, cpGmSlabMetaBase_mk]
-  rw [hq_eq, hbl4, hal4]
-  valid_prog [validProg_readCompGMGen (d := ((_, _), gmQIdx b_last)) ⟨mkEnv s rfl, hq_lt⟩]
-    with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
-  · exact validProg_writeCompGMGen ⟨mkEnv s rfl, gmSlabAboveIdx_lt hb_pos (hbel_cap ‹_›)⟩
-  · refine validProg_writeCompGMGen ⟨mkEnv _ ?_, gmSlabBelowIdx_lt hb_pos (habv_cap ‹_›)⟩
-    split_ifs <;> simp [clientState_writeCompGMGenProg]
-
-private theorem validProg_compGmCopyMovedMeta {w : ℕ}
-    {d : ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))} {s : Memory.State}
-    (h : CompGmCopyMovedMetaPre w d s) :
-    ValidProg w 0 s (compGmCopyMovedMetaProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, ⟨⟨b_last, s_last⟩, ⟨bel_last, abv_last⟩⟩⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_del_cap⟩ := h
-  have mkEnv : ∀ s' : Memory.State, s'.frontier = s.frontier →
-      CompMetaEnv w (mkCompParams U V w N) metaBase s' :=
-    fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
-  obtain ⟨hownB_del, hownS_del, hbel_del, habv_del, hpd4⟩ := gmSlabIdx_facts hb_pos hp_del_cap
-  dsimp only [compGmCopyMovedMetaProg, cpGmSlabMetaBase_mk]
-  rw [hpd4]
-  exact validProg_writeCompGM_bind ⟨mkEnv s rfl, hownB_del⟩ fun s1 hs1 =>
-    validProg_writeCompGM_bind ⟨mkEnv s1 hs1, hownS_del⟩ fun s2 hs2 =>
-      validProg_writeCompGM_bind ⟨mkEnv s2 (hs2.trans hs1), hbel_del⟩ fun s3 hs3 =>
-        validProg_writeCompGMGen ⟨mkEnv s3 (hs3.trans (hs2.trans hs1)), habv_del⟩
+  · exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
+      by rwa [frontier_compGmUpdateNeighborLinks, clientState_compGmReadMovedMetaProg],
+      hb_pos, hp_del_cap⟩
 
 theorem validProg_compGmLinkMovedNeighbors {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ}
     {s : Memory.State} (h : CompGmMovedSlabPre w d s) :
     ValidProg w 0 s (compGmLinkMovedNeighborsGenProg d) := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hp_del_cap, hp_last_cap, hb_last, hs_le,
+  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hp_del_cap, hp_last_cap, hb_last, _,
     hbel_cap, habv_cap, hb_pos⟩ := h
+  obtain ⟨hlast0, hlast1, hlast2, hlast3, hpl4⟩ := gmSlabIdx_facts hb_pos hp_last_cap
+  obtain ⟨hdel0, hdel1, hdel2, hdel3, hpd4⟩ := gmSlabIdx_facts hb_pos hp_del_cap
+  have h4 (p : ℕ) : gmSlabMetaBase N + (p + p + (p + p)) = gmSlabOwnerBIdx N p := by wram_omega
+  have hq_eq (b : ℕ) : 4 + (b + b + b) = gmQIdx b := by wram_omega
+  have hq_lt := gmQIdx_lt hb_pos hb_last
+  have mkEnv {s' : Memory.State} (hs' : s'.frontier = s.frontier) :
+      CompMetaEnv w (mkCompParams U V w N) metaBase s' :=
+    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
+  have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+    validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv rfl, hi⟩
   dsimp only [compGmLinkMovedNeighborsGenProg]
-  refine validProg_bind
-    (validProg_compGmReadMovedMeta ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hp_last_cap⟩)
-    ?_
-  rw [clientState_compGmReadMovedMetaProg,
-    clientResult_compGmReadMovedMetaProg hb_pos hp_last_cap s]
-  refine validProg_bind_unit
-    (validProg_compGmUpdateNeighborLinks
-      ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb_last, hs_le, hbel_cap, habv_cap⟩)
-    fun s1 hs1 => ?_
-  have hfr1 : metaBase + offCompItems U w N ≤ s1.frontier := by
-    have hs1_fr : s1.frontier = s.frontier := by
-      rw [hs1]
-      dsimp only [compGmUpdateNeighborLinksProg]
-      simp only [StateTransitionSpec.clientState_bind,
-        clientState_readCompGMGenProg]
-      split_ifs <;> simp [clientState_writeCompGMGenProg]
-    exact hs1_fr ▸ hfr
-  exact validProg_compGmCopyMovedMeta ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr1, hb_pos, hp_del_cap⟩
+  refine validProg_bind (by
+    simp only [compGmReadMovedMetaProg, cpGmSlabMetaBase_mk, hpl4]
+    valid_prog [rd hlast0, rd hlast1, rd hlast2, rd hlast3] with [clientState_readCompGMGenProg]) ?_
+  rw [clientState_compGmReadMovedMetaProg, clientResult_compGmReadMovedMetaProg hb_pos hp_last_cap]
+  refine validProg_bind_unit ?_ fun s1 hs1 => ?_
+  · simp only [compGmUpdateNeighborLinksProg, cpGmSlabMetaBase_mk, hq_eq, h4]
+    valid_prog [rd hq_lt] with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
+    · exact validProg_writeCompGMGen ⟨mkEnv rfl, gmSlabAboveIdx_lt hb_pos (hbel_cap ‹_›)⟩
+    · refine validProg_writeCompGMGen ⟨mkEnv ?_, gmSlabBelowIdx_lt hb_pos (habv_cap ‹_›)⟩
+      simp [client_simps, clientState_writeCompGMGenProg]
+  · have hs1_fr : s1.frontier = s.frontier :=
+      hs1 ▸ frontier_compGmUpdateNeighborLinks U V w N metaBase p_del _ s
+    simp only [compGmCopyMovedMetaProg, cpGmSlabMetaBase_mk, hpd4]
+    exact validProg_writeCompGM_bind ⟨mkEnv hs1_fr, hdel0⟩ fun _ hs2 =>
+      validProg_writeCompGM_bind ⟨mkEnv (hs2.trans hs1_fr), hdel1⟩ fun _ hs3 =>
+        validProg_writeCompGM_bind ⟨mkEnv (hs3.trans (hs2.trans hs1_fr)), hdel2⟩ fun _ hs4 =>
+          validProg_writeCompGMGen ⟨mkEnv (hs4.trans (hs3.trans (hs2.trans hs1_fr))), hdel3⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

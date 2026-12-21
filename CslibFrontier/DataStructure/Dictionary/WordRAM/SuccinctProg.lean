@@ -257,8 +257,7 @@ instance : WordEncoding DictParams := ⟨36, Function.Embedding.refl (Fin 36 →
     dpHSpace (mkDictParams U V w n_max h_space) = h_space := rfl
 @[simp] theorem p_offLMSub_mk (U V w n_max h_space : ℕ) (c : Fin 9) :
     dpOffLMSub c (mkDictParams U V w n_max h_space) = offLMSub U V w n_max h_space c.val := by
-  rcases c with ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | c, hc⟩ <;> try rfl
-  omega
+  fin_cases c <;> rfl
 
 attribute [succinct_param_simps]
   p_w_mk p_nMax_mk p_nMaxSubOne_mk p_offQuot_mk p_quotBits_mk p_offVal_mk p_valBits_mk p_lmBits_mk
@@ -283,11 +282,8 @@ theorem dictEnvGen_mk_bounds {w' U V w n_max h_space base : ℕ}
     (h : DictEnvGen w' (mkDictParams U V w n_max h_space) base) :
     0 < w ∧ n_max ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w := by
   obtain ⟨U', V', w₀, n', _, hw, hnU, hU, hV, heq⟩ := h.params
-  have hU' : U = U' := congrArg dpU heq
-  have hV' : V = V' := congrArg dpV heq
-  have hw' : w = w₀ := congrArg dpW heq
-  have hn' : n_max = n' := congrArg dpNMax heq
-  subst hU' hV' hw' hn'
+  rw [show U = U' from congrArg dpU heq, show V = V' from congrArg dpV heq,
+    show w = w₀ from congrArg dpW heq, show n_max = n' from congrArg dpNMax heq]
   exact ⟨hw, hnU, hU, hV⟩
 
 /-- Reducible 16-word projection from `DictParams` to `GmParams`. Indexing `dp` directly lets
@@ -323,7 +319,8 @@ theorem gmSliceAt_dict_eq (base U V w n_max h_space : ℕ) (mem : ℕ → ℕ) :
 theorem gmFrontier_dict_eq (U V w n_max h_space base : ℕ) :
     gmFrontier base (offGM U V w n_max h_space) n_max w =
       base + totalSpace U V w n_max h_space := by
-  unfold gmFrontier; wram_omega
+  unfold gmFrontier
+  wram_omega
 
 /-- Project a fixed-dictionary `DictEnvGen` into the slice-level `GmEnv` over `dpToGmParams dp`. -/
 theorem DictEnvGen.toGmEnv {w : ℕ} {dp : DictParams} {base : ℕ} (h : DictEnvGen w dp base) :
@@ -589,50 +586,79 @@ private theorem packedPre_of_dictEnv {w' base idx : ℕ} {dp : DictParams}
     ∃ N, w' = dpW dp ∧ 0 < w' ∧ bits dp ≤ w' ∧ idx < N ∧
       Fits w' (base + off dp + packedWords N (bits dp) w') := by
   obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, hweq, hspace⟩ := h
-  dsimp only [p_w_mk] at hweq
-  subst hweq
+  obtain rfl : w' = w₀ := hweq
   obtain ⟨hb, hsp⟩ := hbits U V w' n_max h_space hw hnU hU hV
   exact ⟨len _, rfl, hw, hb, hidx, hspace.of_le hsp⟩
+
+private theorem packedPre_quot {w' base idx : ℕ} {dp : DictParams}
+    (h : DictEnvGen w' dp base) (hidx : idx < dpNMax dp) :
+    ∃ N, w' = dpW dp ∧ 0 < w' ∧ dpQuotBits dp ≤ w' ∧ idx < N ∧
+      Fits w' (base + dpOffQuot dp + packedWords N (dpQuotBits dp) w') :=
+  packedPre_of_dictEnv h hidx fun _ _ _ _ _ _ _ hU _ =>
+    ⟨quotientBits_le_of_le_pow hU.le, by
+      simp only [succinct_param_simps]
+      wram_omega⟩
+
+private theorem packedPre_val {w' base idx : ℕ} {dp : DictParams}
+    (h : DictEnvGen w' dp base) (hidx : idx < dpNMax dp) :
+    ∃ N, w' = dpW dp ∧ 0 < w' ∧ dpValBits dp ≤ w' ∧ idx < N ∧
+      Fits w' (base + dpOffVal dp + packedWords N (dpValBits dp) w') :=
+  packedPre_of_dictEnv h hidx fun _ _ _ _ _ _ _ _ hV =>
+    ⟨Nat.clog_le_of_le_pow hV, by
+      simp only [succinct_param_simps]
+      wram_omega⟩
+
+private theorem packedPre_lm {w' base idx : ℕ} {dp : DictParams} (c : Fin 9)
+    (h : DictEnvGen w' dp base) (hidx : idx < totalMicroBuckets (dpNMax dp)) :
+    ∃ N, w' = dpW dp ∧ 0 < w' ∧ dpLmBits dp ≤ w' ∧ idx < N ∧
+      Fits w' (base + dpOffLMSub c dp + packedWords N (dpLmBits dp) w') :=
+  packedPre_of_dictEnv (off := dpOffLMSub c) (len := fun dp => totalMicroBuckets (dpNMax dp))
+    h hidx fun _ _ _ _ _ _ hnU hU _ =>
+      ⟨effBucketPosBits_le_of_lt_pow hnU hU, by
+        simp only [succinct_param_simps]
+        stride_omega⟩
+
+private theorem packedPre_gm {w' base idx : ℕ} {dp : DictParams}
+    (h : DictEnvGen w' dp base) (hidx : idx < globalMetaLen (dpNMax dp)) :
+    ∃ N, w' = dpW dp ∧ 0 < w' ∧ dpGmBits dp ≤ w' ∧ idx < N ∧
+      Fits w' (base + dpOffGM dp + packedWords N (dpGmBits dp) w') :=
+  packedPre_of_dictEnv (len := fun dp => globalMetaLen (dpNMax dp)) h hidx
+    fun _ _ _ _ _ _ hnU hU _ =>
+      ⟨globalPtrBits_le_of_lt_pow hnU hU, by
+        simp only [succinct_param_simps]
+        wram_omega⟩
 
 theorem realizes_readQuotGen :
     Realizes .exact readQuotGenProg
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       (fun w' (dp, (base, idx)) _ => DictEnvGen w' dp base ∧ idx < dpNMax dp)
       (fun _ _ => 0) := by
-  unfold readQuotGenProg; realize [realizes_readPackedGen]
-  exact packedPre_of_dictEnv (off := dpOffQuot) (bits := dpQuotBits) (len := dpNMax) h.1 h.2
-    fun _ _ _ _ _ _ _ hU _ =>
-      ⟨quotientBits_le_of_le_pow hU.le, by simp only [succinct_param_simps]; wram_omega⟩
+  realize [realizes_readPackedGen]
+  exact packedPre_quot h.1 h.2
 
 theorem realizes_writeQuotGen :
     Realizes .exact writeQuotGenProg
       (WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ))) (WordEncoding.encode (α := Unit))
       (fun w' (dp, ((base, idx), _val)) _ => DictEnvGen w' dp base ∧ idx < dpNMax dp)
       (fun _ _ => 0) := by
-  unfold writeQuotGenProg; realize [realizes_writePackedGen]
-  exact packedPre_of_dictEnv (off := dpOffQuot) (bits := dpQuotBits) (len := dpNMax) h.1 h.2
-    fun _ _ _ _ _ _ _ hU _ =>
-      ⟨quotientBits_le_of_le_pow hU.le, by simp only [succinct_param_simps]; wram_omega⟩
+  realize [realizes_writePackedGen]
+  exact packedPre_quot h.1 h.2
 
 theorem realizes_readValGen :
     Realizes .exact readValGenProg
       (WordEncoding.encode (α := DictParams × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       (fun w' (dp, (base, idx)) _ => DictEnvGen w' dp base ∧ idx < dpNMax dp)
       (fun _ _ => 0) := by
-  unfold readValGenProg; realize [realizes_readPackedGen]
-  exact packedPre_of_dictEnv (off := dpOffVal) (bits := dpValBits) (len := dpNMax) h.1 h.2
-    fun _ _ _ _ _ _ _ _ hV =>
-      ⟨Nat.clog_le_of_le_pow hV, by simp only [succinct_param_simps]; wram_omega⟩
+  realize [realizes_readPackedGen]
+  exact packedPre_val h.1 h.2
 
 theorem realizes_writeValGen :
     Realizes .exact writeValGenProg
       (WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ))) (WordEncoding.encode (α := Unit))
       (fun w' (dp, ((base, idx), _val)) _ => DictEnvGen w' dp base ∧ idx < dpNMax dp)
       (fun _ _ => 0) := by
-  unfold writeValGenProg; realize [realizes_writePackedGen]
-  exact packedPre_of_dictEnv (off := dpOffVal) (bits := dpValBits) (len := dpNMax) h.1 h.2
-    fun _ _ _ _ _ _ _ _ hV =>
-      ⟨Nat.clog_le_of_le_pow hV, by simp only [succinct_param_simps]; wram_omega⟩
+  realize [realizes_writePackedGen]
+  exact packedPre_val h.1 h.2
 
 theorem realizes_readLMGen (c : Fin 9) :
     Realizes .exact (readLMGenProg c)
@@ -640,14 +666,9 @@ theorem realizes_readLMGen (c : Fin 9) :
       (fun w' (dp, (base, idx)) _ =>
         DictEnvGen w' dp base ∧ idx < totalMicroBuckets (dpNMax dp))
       (fun _ _ => 0) := by
-  have hrp := realizes_readPackedGen
-  unfold readLMGenProg
   fin_cases c <;>
-  · realize
-    exact packedPre_of_dictEnv (off := dpOffLMSub _) (bits := dpLmBits)
-      (len := fun dp => totalMicroBuckets (dpNMax dp)) h.1 h.2
-      fun _ _ _ _ _ _ hnU hU _ =>
-        ⟨effBucketPosBits_le_of_lt_pow hnU hU, by simp only [succinct_param_simps]; wram_omega⟩
+  · realize [realizes_readPackedGen]
+    exact packedPre_lm _ h.1 h.2
 
 theorem realizes_writeLMGen (c : Fin 9) :
     Realizes .exact (writeLMGenProg c)
@@ -655,14 +676,9 @@ theorem realizes_writeLMGen (c : Fin 9) :
       (fun w' (dp, ((base, idx), _val)) _ =>
         DictEnvGen w' dp base ∧ idx < totalMicroBuckets (dpNMax dp))
       (fun _ _ => 0) := by
-  have hwp := realizes_writePackedGen
-  unfold writeLMGenProg
   fin_cases c <;>
-  · realize
-    exact packedPre_of_dictEnv (off := dpOffLMSub _) (bits := dpLmBits)
-      (len := fun dp => totalMicroBuckets (dpNMax dp)) h.1 h.2
-      fun _ _ _ _ _ _ hnU hU _ =>
-        ⟨effBucketPosBits_le_of_lt_pow hnU hU, by simp only [succinct_param_simps]; wram_omega⟩
+  · realize [realizes_writePackedGen]
+    exact packedPre_lm _ h.1 h.2
 
 theorem realizes_readGMGen :
     Realizes .exact readGMGenProg
@@ -670,11 +686,8 @@ theorem realizes_readGMGen :
       (fun w' (dp, (base, idx)) _ =>
         DictEnvGen w' dp base ∧ idx < globalMetaLen (dpNMax dp))
       (fun _ _ => 0) := by
-  unfold readGMGenProg; realize [realizes_readPackedGen]
-  exact packedPre_of_dictEnv (off := dpOffGM) (bits := dpGmBits)
-    (len := fun dp => globalMetaLen (dpNMax dp)) h.1 h.2
-    fun _ _ _ _ _ _ hnU hU _ =>
-      ⟨globalPtrBits_le_of_lt_pow hnU hU, by simp only [succinct_param_simps]; wram_omega⟩
+  realize [realizes_readPackedGen]
+  exact packedPre_gm h.1 h.2
 
 theorem realizes_writeGMGen :
     Realizes .exact writeGMGenProg
@@ -682,11 +695,8 @@ theorem realizes_writeGMGen :
       (fun w' (dp, ((base, idx), _val)) _ =>
         DictEnvGen w' dp base ∧ idx < globalMetaLen (dpNMax dp))
       (fun _ _ => 0) := by
-  unfold writeGMGenProg; realize [realizes_writePackedGen]
-  exact packedPre_of_dictEnv (off := dpOffGM) (bits := dpGmBits)
-    (len := fun dp => globalMetaLen (dpNMax dp)) h.1 h.2
-    fun _ _ _ _ _ _ hnU hU _ =>
-      ⟨globalPtrBits_le_of_lt_pow hnU hU, by simp only [succinct_param_simps]; wram_omega⟩
+  realize [realizes_writePackedGen]
+  exact packedPre_gm h.1 h.2
 
 theorem clientState_readGMProg (U V w n_max h_space : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readGMProg U V w n_max h_space d) = s :=
@@ -703,26 +713,23 @@ theorem fits_const_of_dictEnv {U V w₀ n_max h_space w base c : ℕ}
     Fits w c := by
   rcases h.env with ⟨rfl, hspace⟩
   dsimp only [succinct_param_simps] at hspace
-  have hl : 2 ≤ lmSubWords n_max w := Nat.le_add_left 2 _
-  have hg : 2 ≤ packedWords (globalMetaLen n_max) (globalPtrBits n_max) w := Nat.le_add_left 2 _
-  have hv : 2 ≤ packedWords n_max (valBits V) w := Nat.le_add_left 2 _
-  have hq : 2 ≤ packedWords n_max (quotientBits U n_max) w := Nat.le_add_left 2 _
-  exact hspace.of_le (by wram_omega)
-
-theorem fits_of_le_globalMetaLen {U V w₀ n_max h_space w base x : ℕ}
-    (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hb_pos : 0 < bucketBits n_max)
-    (hx : x ≤ globalMetaLen n_max) : Fits w x := by
-  obtain ⟨hw, hnU, hU, -⟩ := dictEnvGen_mk_bounds h
-  rcases h.env with ⟨rfl, _⟩
-  exact (max_n_one_lt_two_pow_w hw hnU hU).of_le
-    ((hx.trans (globalMetaLen_le_of_bucketBits_pos hb_pos)).trans (le_max_left _ _))
+  have h2 n k : 2 ≤ packedWords n k w := Nat.le_add_left 2 _
+  exact hspace.of_le (by
+    wram_omega [h2 n_max (quotientBits U n_max), h2 n_max (valBits V),
+      h2 (totalMicroBuckets n_max) (effBucketPosBits n_max),
+      h2 (globalMetaLen n_max) (globalPtrBits n_max)])
 
 theorem fits_of_le_max_n_one {U V w₀ n_max h_space w base x : ℕ}
     (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
     (hx : x ≤ max n_max 1) : Fits w x := by
   obtain ⟨hw, hnU, hU, -⟩ := dictEnvGen_mk_bounds h
-  rcases h.env with ⟨rfl, _⟩
-  exact (max_n_one_lt_two_pow_w hw hnU hU).of_le hx
+  exact h.env.1.symm ▸ (max_n_one_lt_two_pow_w hw hnU hU).of_le hx
+
+theorem fits_of_le_globalMetaLen {U V w₀ n_max h_space w base x : ℕ}
+    (h : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base) (hb_pos : 0 < bucketBits n_max)
+    (hx : x ≤ globalMetaLen n_max) : Fits w x :=
+  fits_of_le_max_n_one h
+    ((hx.trans (globalMetaLen_le_of_bucketBits_pos hb_pos)).trans (le_max_left _ _))
 
 /-- Closes a routine side goal left by `realizeDict`/`realizeDictWith` over `GlobalMeta`: the entry
 envelope or an index bound from the context (possibly under the branch condition), or a `Fits`
@@ -752,16 +759,15 @@ theorem slabSize_le_max_n_one (n_max : ℕ) : slabSize n_max ≤ max n_max 1 := 
       ((numBuckets_mul_slabScale_cubed_le hb_pos).trans (le_max_left _ _))
 
 theorem dirSlabsPerBucket_le_globalMetaLen {n_max : ℕ} (hb : 0 < bucketBits n_max) :
-    dirSlabsPerBucket n_max ≤ globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb, gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase]
-  have := Nat.le_mul_of_pos_left (dirSlabsPerBucket n_max) (numBuckets_pos n_max)
-  omega
+    dirSlabsPerBucket n_max ≤ globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by
+    wram_omega [Nat.le_mul_of_pos_left (dirSlabsPerBucket n_max) (numBuckets_pos n_max)]
 
 theorem tailCapPerBucket_le_globalMetaLen {n_max : ℕ} (hb : 0 < bucketBits n_max) :
-    tailCapPerBucket n_max ≤ globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb, gmSlabMetaBase, gmTailOwnerBase, maxTailItems]
-  have := Nat.le_mul_of_pos_left (tailCapPerBucket n_max) (numBuckets_pos n_max)
-  omega
+    tailCapPerBucket n_max ≤ globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ le_trans
+    (Nat.le_mul_of_pos_left _ (numBuckets_pos n_max))
+    (by simp only [gmSlabMetaBase, gmTailOwnerBase, maxTailItems]; omega)
 
 /-! ## Section 3: `resolveIndexedSlotProg` via `realize` -/
 
@@ -770,10 +776,9 @@ theorem clientState_resolveIndexedSlotProg {U V w n_max h_space : ℕ}
     (Memory.spec 0).clientState s (resolveIndexedSlotProg U V w n_max h_space d) = s := by
   dsimp +instances only [resolveIndexedSlotProg, resolveIndexedSlotGenProg, succinct_param_simps,
     readGMGenProg_mk]
-  split_ifs with hb0
-  · rfl
-  · rw [StateTransitionSpec.clientState_bind, clientState_readGMProg]
-    split_ifs <;> rfl
+  split_ifs <;> try rfl
+  rw [StateTransitionSpec.clientState_bind, clientState_readGMProg]
+  split_ifs <;> rfl
 
 theorem memoryCost_resolveIndexedSlotProg_le {U V w n_max h_space : ℕ}
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
@@ -782,15 +787,18 @@ theorem memoryCost_resolveIndexedSlotProg_le {U V w n_max h_space : ℕ}
     readGMGenProg_mk, readGMProg]
   prog_cost [memoryCost_readPackedProg]
 
-private theorem div_slabSize_lt_dirSlabs {n_max j : ℕ} (hb_pos : 0 < bucketBits n_max)
-    (hj_cap : j < effBucketCap n_max) : j / slabSize n_max < dirSlabsPerBucket n_max :=
-  Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm, ← effBucketCap_eq_dirSlabs_mul_slabSize hb_pos])
-
-private theorem resolveIndexedSlot_dir_lt {n_max b j : ℕ}
-    (hb_pos : 0 < bucketBits n_max) (hb : b < numBuckets n_max) (hj_cap : j < effBucketCap n_max) :
-    gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + j / slabSize n_max <
-      globalMetaLen n_max :=
-  gmSlabDirIdx_lt hb_pos hb (div_slabSize_lt_dirSlabs hb_pos hj_cap)
+private theorem resolveIndexedSlot_dir {n_max b j : ℕ} {gm : ℕ → ℕ}
+    (hb_pos : 0 < bucketBits n_max) (hinv : SlotStoreInv n_max gm)
+    (hb : b < numBuckets n_max) (hj_cap : j < effBucketCap n_max) :
+    gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + j / slabSize n_max < globalMetaLen n_max ∧
+    (j < gm (gmQIdx b) * slabSize n_max →
+      gm (gmSlabDirBase n_max + b * dirSlabsPerBucket n_max + j / slabSize n_max) =
+        slabPtrOf n_max gm b (j / slabSize n_max)) := by
+  have hs_dir : j / slabSize n_max < dirSlabsPerBucket n_max := Nat.div_lt_of_lt_mul
+    (by rwa [Nat.mul_comm, ← effBucketCap_eq_dirSlabs_mul_slabSize hb_pos])
+  exact ⟨gmSlabDirIdx_lt hb_pos hb hs_dir, fun hj_slab =>
+    (hinv.multi_slab hb_pos).dir_eq b hb _
+      (Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_slab)) hs_dir⟩
 
 theorem clientResult_resolveIndexedSlotProg {U V w n_max h_space : ℕ}
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
@@ -800,98 +808,21 @@ theorem clientResult_resolveIndexedSlotProg {U V w n_max h_space : ℕ}
     (hj_cap : d.2 < effBucketCap n_max) :
     (Memory.spec 0).clientResult s (resolveIndexedSlotProg U V w n_max h_space d) =
       slotOf n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem) (dictArgIdx d) d.2 := by
+  rcases d with ⟨⟨base, b⟩, j⟩
   dsimp +instances only [resolveIndexedSlotProg, resolveIndexedSlotGenProg, succinct_param_simps,
-    readGMGenProg_mk, slotOf]
+    readGMGenProg_mk, slotOf] at *
   by_cases hb0 : bucketBits n_max = 0
-  · simp only [hb0, ↓reduceIte]; rfl
-  · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
-    simp only [hb0, ↓reduceIte]
-    rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-      clientResult_readGMProg (idx := 4 + 3 * d.1.2) s (gmQIdx_lt hb_pos hb),
-      show 4 + 3 * d.1.2 = gmQIdx d.1.2 from rfl]
-    split_ifs with hj_slab
-    · have hs_dir := div_slabSize_lt_dirSlabs hb_pos hj_cap
-      have hs_q : d.2 / slabSize n_max < gmAt d.1.1 U V w n_max h_space s.mem (gmQIdx d.1.2) :=
-        Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-      rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-        clientResult_readGMProg s (resolveIndexedSlot_dir_lt hb_pos hb hj_cap)]
-      have hdir_eq := (hinv.multi_slab hb_pos).dir_eq d.1.2 hb (d.2 / slabSize n_max) hs_q hs_dir
-      unfold gmSlabDirIdx at hdir_eq
-      rw [hdir_eq]; rfl
-    · rw [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
-        clientResult_readGMProg (idx := gmTailPtrBase n_max + _) s
-          (gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hj_slab).2)]
-      rfl
-
-private theorem resolveIndexedSlot_slab_fit {U V w₀ n_max h_space w : ℕ}
-    (hb_pos : 0 < bucketBits n_max) (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
-    (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) d.1.1)
-    (hinv : SlotStoreInv n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem))
-    (hb : d.1.2 < numBuckets n_max) (hj_cap : d.2 < effBucketCap n_max)
-    (hc : d.2 < (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)) * slabSize n_max) :
-    Fits w ((Memory.spec 0).clientResult
-      ((Memory.spec 0).clientState s (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)))
-      (readGMProg U V w₀ n_max h_space
-        (d.1.1, gmSlabDirBase n_max + d.1.2 * dirSlabsPerBucket n_max + d.2 / slabSize n_max)) *
-      slabSize n_max + (slabSize n_max - 1 - d.2 % slabSize n_max)) := by
-  rw [clientResult_readGMProg (idx := 4 + 3 * d.1.2) _ (gmQIdx_lt hb_pos hb)] at hc
-  have hs_dir := div_slabSize_lt_dirSlabs hb_pos hj_cap
-  have hs_q : d.2 / slabSize n_max < gmAt d.1.1 U V w₀ n_max h_space s.mem (gmQIdx d.1.2) :=
-    Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hc)
-  rw [clientState_readGMProg,
-    clientResult_readGMProg _ (resolveIndexedSlot_dir_lt hb_pos hb hj_cap)]
-  have hslab := hinv.multi_slab hb_pos
-  have hdir_eq := hslab.dir_eq d.1.2 hb (d.2 / slabSize n_max) hs_q hs_dir
-  unfold gmSlabDirIdx at hdir_eq
-  rw [hdir_eq]
-  have hp_lt : slabPtrOf n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem)
-      d.1.2 (d.2 / slabSize n_max) < gmAt d.1.1 U V w₀ n_max h_space s.mem 0 :=
-    hslab.nslabs_eq ▸ hslab.ptr_lt d.1.2 hb _ hs_q
-  have htot := hinv.multi_total_le hb_pos
-  exact fits_of_le_max_n_one henv (by stride_omega [slabSize_pos n_max])
-
-private theorem resolveIndexedSlot_tailIdx_lt {U V w₀ n_max h_space : ℕ}
-    (hb_pos : 0 < bucketBits n_max)
-    (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
-    (hinv : SlotStoreInv n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem))
-    (hb : d.1.2 < numBuckets n_max)
-    (hj_bc : d.2 < bCount n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem) d.1.2)
-    (hc : ¬d.2 < (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)) * slabSize n_max) :
-    gmTailPtrBase n_max + (d.1.2 * tailCapPerBucket n_max +
-      (d.2 - (Memory.spec 0).clientResult s
-        (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)) *
-        slabSize n_max)) < globalMetaLen n_max := by
-  rw [clientResult_readGMProg (idx := 4 + 3 * d.1.2) _ (gmQIdx_lt hb_pos hb)] at hc ⊢
-  exact gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hc).2
-
-private theorem resolveIndexedSlot_tail_le {U V w₀ n_max h_space : ℕ}
-    (hb_pos : 0 < bucketBits n_max)
-    (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
-    (hinv : SlotStoreInv n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem))
-    (hb : d.1.2 < numBuckets n_max)
-    (hj_bc : d.2 < bCount n_max (gmAt d.1.1 U V w₀ n_max h_space s.mem) d.1.2)
-    (hc : ¬d.2 < (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)) * slabSize n_max) :
-    (Memory.spec 0).clientResult
-      ((Memory.spec 0).clientState s (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)))
-      (readGMProg U V w₀ n_max h_space
-        (d.1.1, gmTailPtrBase n_max + (d.1.2 * tailCapPerBucket n_max +
-          (d.2 - (Memory.spec 0).clientResult s
-            (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * d.1.2)) *
-            slabSize n_max)))) ≤ n_max - 1 := by
-  rw [clientState_readGMProg,
-    clientResult_readGMProg _ (resolveIndexedSlot_tailIdx_lt hb_pos d s hinv hb hj_bc hc)]
-  rw [clientResult_readGMProg (idx := 4 + 3 * d.1.2) _ (gmQIdx_lt hb_pos hb)] at hc ⊢
-  have htail := hinv.multi_tail hb_pos
-  have ht_lt : gmAt d.1.1 U V w₀ n_max h_space s.mem
-      (gmTailPtrIdx n_max d.1.2
-        (d.2 - gmAt d.1.1 U V w₀ n_max h_space s.mem (4 + 3 * d.1.2) * slabSize n_max)) <
-      gmAt d.1.1 U V w₀ n_max h_space s.mem 1 :=
-    htail.ntails_eq ▸ htail.ptr_lt d.1.2 hb _ (hinv.tailOffset_lt hb_pos hb hj_bc hc).1
-  have htot := hinv.multi_total_le hb_pos
-  wram_omega [ht_lt]
+  · simp only [hb0, ↓reduceIte, StateTransitionSpec.clientResult_pure]
+  · have hb_pos := Nat.pos_of_ne_zero hb0
+    obtain ⟨hdir_lt, hdir_eq⟩ := resolveIndexedSlot_dir hb_pos hinv hb hj_cap
+    simp only [hb0, ↓reduceIte, StateTransitionSpec.clientResult_bind, clientState_readGMProg,
+      show 4 + 3 * b = gmQIdx b from rfl, clientResult_readGMProg s (gmQIdx_lt hb_pos hb)]
+    split_ifs with hj_slab <;>
+      simp only [StateTransitionSpec.clientResult_bind, clientState_readGMProg,
+        StateTransitionSpec.clientResult_pure, gmTailPtrIdx, gmTailPtrFlatIdx]
+    · rw [clientResult_readGMProg s hdir_lt, hdir_eq hj_slab]
+    · rw [clientResult_readGMProg (idx := gmTailPtrBase n_max + _) s
+        (gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hj_slab).2)]
 
 theorem realizes_resolveIndexedSlotGen :
     Realizes .exact resolveIndexedSlotGenProg
@@ -909,19 +840,26 @@ theorem realizes_resolveIndexedSlotGen :
     obtain ⟨hdict, hinv, hb, hj_bc, hj_cap⟩ := h
     have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero ‹¬bucketBits n_max = 0›
     have hq : 4 + 3 * b < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-    have hdir := resolveIndexedSlot_dir_lt hb_pos hb hj_cap
-    try with_reducible have htail :=
-      resolveIndexedSlot_tailIdx_lt hb_pos ((base, b), j) s hinv hb hj_bc hc
+    obtain ⟨hdir, hdir_eq⟩ := resolveIndexedSlot_dir hb_pos hinv hb hj_cap
+    try simp only [clientState_readGMProg, clientResult_readGMProg (idx := 4 + 3 * b) _ hq] at *
+    try have htail := gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc hc).2
+    try simp only [gmTailPtrIdx, gmTailPtrFlatIdx, gmQIdx] at htail
   all_goals try dictSide
-  · rw [clientResult_readGMProg _ hq]
-    have hbc := bCount_le_n_max hinv b
+  all_goals try omega
+  · have hbc := bCount_le_n_max hinv b
     simp only [bCount, ‹¬bucketBits n_max = 0›, ↓reduceIte, hb, gmQIdx] at hbc
     exact fits_of_le_max_n_one hdict (by omega)
   · exact Nat.ne_of_gt (slabSize_pos n_max)
   · exact Nat.le_sub_one_of_lt (Nat.mod_lt j (slabSize_pos n_max))
-  · exact resolveIndexedSlot_slab_fit hb_pos ((base, b), j) s hdict hinv hb hj_cap hc
-  · omega
-  · exact resolveIndexedSlot_tail_le hb_pos ((base, b), j) s hinv hb hj_bc hc
+  · rw [clientResult_readGMProg _ hdir, hdir_eq hc]
+    have hslot := (slotOf_lt_and_injective hinv).1 b hb j hj_bc
+    simp only [slotOf, ‹¬bucketBits n_max = 0›, gmQIdx, hc, ↓reduceIte] at hslot
+    exact fits_of_le_max_n_one hdict (by omega)
+  · rw [clientResult_readGMProg _ htail]
+    have ht_lt := (hinv.multi_tail hb_pos).ntails_eq ▸
+      (hinv.multi_tail hb_pos).ptr_lt b hb _ (hinv.tailOffset_lt hb_pos hb hj_bc hc).1
+    have := hinv.multi_total_le hb_pos
+    wram_omega [ht_lt]
 
 /-! ## Section 4: Pure state effects and costs of `read*Prog` and `write*Prog` -/
 
@@ -999,11 +937,10 @@ private theorem valAt_congr {base U V w n_max h_space : ℕ} (hw : 0 < w) {mem�
 private theorem lmAt_congr {base U V w n_max h_space : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
     (h : ∀ addr, base + offLM U V w n_max h_space ≤ addr ∧
       addr < base + offGM U V w n_max h_space → mem₁ addr = mem₂ addr) :
-    lmAt base U V w n_max h_space mem₁ = lmAt base U V w n_max h_space mem₂ := by
-  funext ⟨c, j⟩; unfold lmAt
-  split_ifs with hp
-  · exact readPacked_congr hw (fun addr haddr => h addr (by stride_omega)) hp.2
-  · rfl
+    lmAt base U V w n_max h_space mem₁ = lmAt base U V w n_max h_space mem₂ :=
+  funext fun ⟨_, _⟩ => by
+    unfold lmAt
+    split_ifs with hp <;> [exact readPacked_congr hw (fun _ _ => h _ (by stride_omega)) hp.2; rfl]
 
 private theorem gmAt_congr {base U V w n_max h_space : ℕ} (hw : 0 < w) {mem₁ mem₂ : ℕ → ℕ}
     (h : ∀ addr, base + offGM U V w n_max h_space ≤ addr ∧
@@ -1024,13 +961,13 @@ theorem writeQuotProg_effect {U V w n_max h_space base idx val : ℕ}
     valAt base U V w n_max h_space s'.mem = valAt base U V w n_max h_space s.mem ∧
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem = gmAt base U V w n_max h_space s.mem := by
-  have hw_out := writePacked_writeOutside (base := base + offQuot h_space)
-    (k := quotientBits U n_max) (val := val) hw hidx_lt (lo := base + offQuot h_space)
-    (hi := base + offVal U w n_max h_space) le_rfl (by wram_omega) s.mem
-  exact ⟨rfl, hw_out.eq_outside, readPacked_writePacked_bounded hw hidx_lt hval_lt s.mem,
-    valAt_congr hw (hw_out.eq_on_disjoint (Or.inl le_rfl)),
-    lmAt_congr hw (hw_out.eq_on_disjoint (Or.inl (by wram_omega))),
-    gmAt_congr hw (hw_out.eq_on_disjoint (Or.inl (by wram_omega)))⟩
+  dsimp only [writeQuotProg, writePackedProg, Memory.spec, StateTransitionSpec.clientState,
+    succinct_param_simps]
+  exact ⟨rfl, fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha]),
+    readPacked_writePacked_bounded hw hidx_lt hval_lt s.mem,
+    valAt_congr hw fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha]),
+    lmAt_congr hw fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha]),
+    gmAt_congr hw fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha])⟩
 
 /-- Pure state effect of `writeValProg`. -/
 theorem writeValProg_effect {U V w n_max h_space base idx val : ℕ}
@@ -1045,14 +982,13 @@ theorem writeValProg_effect {U V w n_max h_space base idx val : ℕ}
       Function.update (valAt base U V w n_max h_space s.mem) idx val ∧
     lmAt base U V w n_max h_space s'.mem = lmAt base U V w n_max h_space s.mem ∧
     gmAt base U V w n_max h_space s'.mem = gmAt base U V w n_max h_space s.mem := by
-  have hw_out := writePacked_writeOutside (base := base + offVal U w n_max h_space)
-    (k := valBits V) (val := val) hw hidx_lt (lo := base + offVal U w n_max h_space)
-    (hi := base + offLM U V w n_max h_space) le_rfl (by wram_omega) s.mem
-  exact ⟨rfl, hw_out.eq_outside,
-    quotAt_congr hw (hw_out.eq_on_disjoint (Or.inr le_rfl)),
+  dsimp only [writeValProg, writePackedProg, Memory.spec, StateTransitionSpec.clientState,
+    succinct_param_simps]
+  exact ⟨rfl, fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha]),
+    quotAt_congr hw fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha]),
     readPacked_writePacked_bounded hw hidx_lt hval_lt s.mem,
-    lmAt_congr hw (hw_out.eq_on_disjoint (Or.inl le_rfl)),
-    gmAt_congr hw (hw_out.eq_on_disjoint (Or.inl (by wram_omega)))⟩
+    lmAt_congr hw fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha]),
+    gmAt_congr hw fun _ ha => writePacked_outside hw s.mem hidx_lt _ (by wram_omega [ha])⟩
 
 /-- Pure state effect of `writeLMProg`. -/
 theorem writeLMProg_effect {U V w n_max h_space c base idx val : ℕ}
@@ -1068,36 +1004,26 @@ theorem writeLMProg_effect {U V w n_max h_space c base idx val : ℕ}
     lmAt base U V w n_max h_space s'.mem =
       Function.update (lmAt base U V w n_max h_space s.mem) (c, idx) val ∧
     gmAt base U V w n_max h_space s'.mem = gmAt base U V w n_max h_space s.mem := by
-  intro s'
-  have hw_out := writePacked_writeOutside (base := base + offLMSub U V w n_max h_space c)
-    (k := effBucketPosBits n_max) (val := val) hw hidx_lt (lo := base + offLM U V w n_max h_space)
-    (hi := base + offGM U V w n_max h_space) (by wram_omega) (by stride_omega) s.mem
-  have hlm : lmAt base U V w n_max h_space s'.mem =
-      Function.update (lmAt base U V w n_max h_space s.mem) (c, idx) val := by
-    funext ⟨c', j⟩
-    change lmAt base U V w n_max h_space (writePacked (base + offLMSub U V w n_max h_space c)
-      (effBucketPosBits n_max) w s.mem idx val) (c', j) = _
-    rcases eq_or_ne (c', j) (c, idx) with hp_eq | hp_eq
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp_eq
-      simp [lmAt, hc, hidx_lt, readPacked_writePacked_self _ _ _ _ _ hval_lt]
-    · rw [Function.update_of_ne hp_eq, lmAt, lmAt]
-      split_ifs with hp_lt
-      · rcases eq_or_ne c' c with rfl | hc_eq
-        · exact readPacked_writePacked_of_ne hw s.mem (fun h => hp_eq (congrArg _ h)) _
-        · have hdisj : DisjointIntervals (base + offLMSub U V w n_max h_space c')
-              (base + offLMSub U V w n_max h_space c' +
-                packedWords (totalMicroBuckets n_max) (effBucketPosBits n_max) w)
-              (base + offLMSub U V w n_max h_space c)
-              (base + offLMSub U V w n_max h_space c +
-                packedWords (totalMicroBuckets n_max) (effBucketPosBits n_max) w) := by
-            rcases lt_or_gt_of_ne hc_eq with _ | _ <;> [left; right] <;> stride_omega
-          simpa [hp_lt.2] using
-            congrFun (packedView_writePacked_disjoint hw hidx_lt hdisj s.mem (val := val)) j
-      · rfl
-  exact ⟨rfl, hw_out.eq_outside,
-    quotAt_congr hw (hw_out.eq_on_disjoint (Or.inr (by wram_omega))),
-    valAt_congr hw (hw_out.eq_on_disjoint (Or.inr le_rfl)),
-    hlm, gmAt_congr hw (hw_out.eq_on_disjoint (Or.inl le_rfl))⟩
+  dsimp only [writeLMProg, writePackedProg, Memory.spec, StateTransitionSpec.clientState,
+    succinct_param_simps]
+  have ho : ∀ a, ¬(base + offLM U V w n_max h_space ≤ a ∧ a < base + offGM U V w n_max h_space) →
+      writePacked (base + offLMSub U V w n_max h_space c) (effBucketPosBits n_max) w s.mem idx
+        val a = s.mem a :=
+    fun _ ha => writePacked_outside hw s.mem hidx_lt _ fun _ => by stride_omega
+  refine ⟨rfl, ho, quotAt_congr hw fun _ ha => ho _ (by wram_omega [ha]),
+    valAt_congr hw fun _ ha => ho _ (by wram_omega [ha]), funext fun ⟨c', j⟩ => ?_,
+    gmAt_congr hw fun _ ha => ho _ (by wram_omega [ha])⟩
+  rcases eq_or_ne c' c with rfl | hc'
+  · simp only [lmAt, hc, true_and, Function.update_apply, Prod.mk.injEq, true_and]
+    split_ifs with hlt hj <;> first
+      | exact hj ▸ readPacked_writePacked_self _ _ _ _ _ hval_lt
+      | exact readPacked_writePacked_of_ne hw s.mem hj _
+      | rfl | omega
+  · rw [Function.update_of_ne (by simp [hc'])]
+    simp only [lmAt]
+    split_ifs with hp <;>
+      [exact readPacked_congr hw (fun _ _ => writePacked_outside hw s.mem hidx_lt _ fun _ => by
+        rcases lt_or_gt_of_ne hc' with _ | _ <;> stride_omega) hp.2; rfl]
 
 /-! ## Section 5: `GlobalMeta`-only frames -/
 

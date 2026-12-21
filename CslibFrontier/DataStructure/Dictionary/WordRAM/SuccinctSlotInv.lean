@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctLayout
-public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -63,11 +61,8 @@ theorem max_n_one_lt_two_pow_w {w U n_max : ℕ} (hw : 0 < w) (hnU : n_max ≤ U
     Fits w (max n_max 1) :=
   max_lt (lt_of_le_of_lt hnU hU) (Nat.one_lt_pow (by omega) (by decide))
 
-theorem one_le_n_max_of_bucketBits_pos {n_max : ℕ} (hb : 0 < bucketBits n_max) : 1 ≤ n_max := by
-  by_contra h
-  have h0 : n_max = 0 := by omega
-  subst h0
-  simp [bucketBits] at hb
+theorem one_le_n_max_of_bucketBits_pos {n_max : ℕ} (hb : 0 < bucketBits n_max) : 1 ≤ n_max :=
+  Nat.pos_of_ne_zero fun h => by simp [h, bucketBits] at hb
 
 /-- `GlobalMeta` index `4 + 3 * b` holding `q_b` (number of full slabs in bucket `b`). -/
 @[expose, wram_arith]
@@ -147,51 +142,41 @@ def gmSlabAboveIdx (n_max p : ℕ) : ℕ :=
 
 theorem gmSlabMetaBase_add_eq_globalMetaLen {n_max : ℕ} (hb : 0 < bucketBits n_max) :
     gmSlabMetaBase n_max + 4 * maxFullSlabs n_max = globalMetaLen n_max := by
-  have hb0 : bucketBits n_max ≠ 0 := by omega
-  unfold globalMetaLen globalMetaVarLen gmSlabMetaBase gmTailOwnerBase gmTailPtrBase
-    gmSlabDirBase maxTailItems
-  rw [ite_eq_right hb0]
+  simp only [globalMetaLen, globalMetaVarLen, gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase,
+    gmSlabDirBase, maxTailItems, ite_eq_right (Nat.ne_of_gt hb)]
   ring
 
 theorem gmQIdx_lt {n_max b : ℕ} (hb : 0 < bucketBits n_max) (hb_lt : b < numBuckets n_max) :
-    gmQIdx b < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmQIdx b < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmRIdx_lt {n_max b : ℕ} (hb : 0 < bucketBits n_max) (hb_lt : b < numBuckets n_max) :
-    gmRIdx b < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmRIdx b < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmSlabTopIdx_lt {n_max b : ℕ} (hb : 0 < bucketBits n_max) (hb_lt : b < numBuckets n_max) :
-    gmSlabTopIdx b < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmSlabTopIdx b < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmSlabDirIdx_lt {n_max b s : ℕ} (hb : 0 < bucketBits n_max)
     (hb_lt : b < numBuckets n_max) (hs_lt : s < dirSlabsPerBucket n_max) :
-    gmSlabDirIdx n_max b s < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  have hmul : b * dirSlabsPerBucket n_max + s < numBuckets n_max * dirSlabsPerBucket n_max := by
-    have h1 : (b + 1) * dirSlabsPerBucket n_max ≤ numBuckets n_max * dirSlabsPerBucket n_max :=
-      Nat.mul_le_mul_right _ hb_lt
-    nlinarith
-  wram_omega
+    gmSlabDirIdx n_max b s < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by
+    wram_omega [Nat.mul_add_lt_mul_of_lt_of_lt hb_lt hs_lt,
+      Nat.mul_comm b (dirSlabsPerBucket n_max),
+      Nat.mul_comm (numBuckets n_max) (dirSlabsPerBucket n_max)]
 
 theorem gmTailPtrFlatIdx_lt {n_max d : ℕ} (hb : 0 < bucketBits n_max)
     (hd_lt : d < maxTailItems n_max) :
-    gmTailPtrFlatIdx n_max d < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmTailPtrFlatIdx n_max d < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 /-- The flat tail descriptor `b * tailCapPerBucket n_max + r` of a bucket `b < numBuckets n_max`
 and a position `r < tailCapPerBucket n_max` indexes the `maxTailItems n_max` tail tables. -/
 theorem mul_tailCapPerBucket_add_lt_maxTailItems {n_max b r : ℕ} (hb : b < numBuckets n_max)
     (hr : r < tailCapPerBucket n_max) :
     b * tailCapPerBucket n_max + r < maxTailItems n_max := by
-  unfold maxTailItems
-  rw [Nat.mul_comm b]
-  exact Nat.mul_add_lt_mul_of_lt_of_lt hb hr
+  simpa only [maxTailItems, Nat.mul_comm b] using Nat.mul_add_lt_mul_of_lt_of_lt hb hr
 
 theorem gmTailPtrIdx_lt {n_max b r : ℕ} (hb : 0 < bucketBits n_max)
     (hb_lt : b < numBuckets n_max) (hr_lt : r < tailCapPerBucket n_max) :
@@ -200,33 +185,28 @@ theorem gmTailPtrIdx_lt {n_max b r : ℕ} (hb : 0 < bucketBits n_max)
 
 theorem gmTailOwnerIdx_lt {n_max t : ℕ} (hb : 0 < bucketBits n_max)
     (ht_lt : t < maxTailItems n_max) :
-    gmTailOwnerIdx n_max t < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmTailOwnerIdx n_max t < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmSlabOwnerBIdx_lt {n_max p : ℕ} (hb : 0 < bucketBits n_max)
     (hp_lt : p < maxFullSlabs n_max) :
-    gmSlabOwnerBIdx n_max p < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmSlabOwnerBIdx n_max p < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmSlabOwnerSIdx_lt {n_max p : ℕ} (hb : 0 < bucketBits n_max)
     (hp_lt : p < maxFullSlabs n_max) :
-    gmSlabOwnerSIdx n_max p < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmSlabOwnerSIdx n_max p < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmSlabBelowIdx_lt {n_max p : ℕ} (hb : 0 < bucketBits n_max)
     (hp_lt : p < maxFullSlabs n_max) :
-    gmSlabBelowIdx n_max p < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmSlabBelowIdx n_max p < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 theorem gmSlabAboveIdx_lt {n_max p : ℕ} (hb : 0 < bucketBits n_max)
     (hp_lt : p < maxFullSlabs n_max) :
-    gmSlabAboveIdx n_max p < globalMetaLen n_max := by
-  rw [← gmSlabMetaBase_add_eq_globalMetaLen hb]
-  wram_omega
+    gmSlabAboveIdx n_max p < globalMetaLen n_max :=
+  gmSlabMetaBase_add_eq_globalMetaLen hb ▸ by wram_omega
 
 /-- Number of items currently stored in bucket `b` according to `gm : ℕ → ℕ`. -/
 @[expose]
@@ -249,12 +229,8 @@ theorem slabPtrOf_congr {n_max : ℕ} {gm₁ gm₂ : ℕ → ℕ}
     (b s : ℕ) :
     slabPtrOf n_max gm₁ b s = slabPtrOf n_max gm₂ b s := by
   unfold slabPtrOf
-  rw [← h0]
-  congr 1
-  refine List.find?_congr rfl ?_
-  intro p hp
-  rw [List.mem_range] at hp
-  rw [hB p hp, hS p hp]
+  rw [← h0, List.find?_congr rfl fun p hp => by
+    rw [hB p (List.mem_range.mp hp), hS p (List.mem_range.mp hp)]]
 
 theorem slabPtrOf_eq_of_owner {n_max : ℕ} {gm : ℕ → ℕ} {b s p : ℕ}
     (hp : p < gm 0)
@@ -264,16 +240,14 @@ theorem slabPtrOf_eq_of_owner {n_max : ℕ} {gm : ℕ → ℕ} {b s p : ℕ}
       gm (gmSlabOwnerBIdx n_max p₁) = gm (gmSlabOwnerBIdx n_max p₂) →
       gm (gmSlabOwnerSIdx n_max p₁) = gm (gmSlabOwnerSIdx n_max p₂) → p₁ = p₂) :
     slabPtrOf n_max gm b s = p := by
-  unfold slabPtrOf
-  have hex : ∃ q ∈ List.range (gm 0),
-      decide (gm (gmSlabOwnerBIdx n_max q) = b ∧ gm (gmSlabOwnerSIdx n_max q) = s) = true :=
+  let pred := fun q => decide (gm (gmSlabOwnerBIdx n_max q) = b ∧ gm (gmSlabOwnerSIdx n_max q) = s)
+  obtain ⟨q, hfind⟩ := Option.isSome_iff_exists.mp <| (List.find?_isSome (p := pred)).mpr
     ⟨p, List.mem_range.mpr hp, decide_eq_true ⟨hB, hS⟩⟩
-  obtain ⟨q, hfind⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-  rw [hfind, Option.getD_some]
-  have hq_mem : q < gm 0 := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
-  have hq_pred : gm (gmSlabOwnerBIdx n_max q) = b ∧ gm (gmSlabOwnerSIdx n_max q) = s :=
-    of_decide_eq_true (by simpa using List.find?_some hfind)
-  exact hinj q hq_mem p hp (hq_pred.1.trans hB.symm) (hq_pred.2.trans hS.symm)
+  obtain ⟨hqB, hqS⟩ : gm (gmSlabOwnerBIdx n_max q) = b ∧ gm (gmSlabOwnerSIdx n_max q) = s :=
+    of_decide_eq_true (by simpa [pred] using List.find?_some hfind)
+  rw [slabPtrOf, hfind]
+  exact hinj q (List.mem_range.mp (List.mem_of_find?_eq_some hfind)) p hp
+    (hqB.trans hB.symm) (hqS.trans hS.symm)
 
 /-- Physical slot `g < n_max` of logical bucket index `j` in bucket `b`.
 Within full slabs, intra-slab offsets are reversed (`slabSize n_max - 1 - j % slabSize n_max`)
@@ -361,36 +335,15 @@ theorem slotStoreInv_of_zero (n_max : ℕ) {gm : ℕ → ℕ} (hzero : ∀ i, gm
     SlotStoreInv n_max gm ∧
       (∀ b, bCount n_max gm b = 0) ∧
       slotPotential n_max gm = 0 := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
-  · intro _; rw [hzero 0]; exact Nat.zero_le n_max
-  · intro hb
-    refine ⟨rfl, by rw [hzero 1]; exact Nat.zero_le _, ?_, ?_, ?_, ?_⟩ <;> intros <;> simp_all
-  · intro hb
-    refine ⟨rfl, by rw [hzero 0]; exact Nat.zero_le _, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-      intros <;> simp_all
-  · intro hb b _
-    rw [hzero, hzero]
-    have hK := slabSize_pos n_max
-    have hb0 : bucketBits n_max ≠ 0 := by omega
-    refine ⟨?_, by omega⟩
-    unfold tailCapPerBucket
-    rw [ite_eq_right hb0]
-    omega
-  · intro _; rw [hzero 0, hzero 1]; simp
-  · intro b
-    unfold bCount
-    split_ifs <;> simp [hzero]
-  · unfold slotPotential
-    split_ifs
-    · rfl
-    · apply Finset.sum_eq_zero
-      intro b _
-      simp [hzero, bucketPotential]
-
-/-- Quotients agree when `a * K + r₁ = b * K + r₂` with both remainders below `K`. -/
-private theorem eq_of_mul_add_eq {K a b r₁ r₂ : ℕ} (h₁ : r₁ < K) (h₂ : r₂ < K)
-    (h : a * K + r₁ = b * K + r₂) : a = b := by
-  stride_omega
+  refine ⟨⟨fun _ => by simp [hzero],
+    fun _ => by refine ⟨rfl, by simp [hzero], ?_, ?_, ?_, ?_⟩ <;> simp_all,
+    fun _ => by refine ⟨rfl, by simp [hzero], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp_all,
+    fun hb _ _ => by
+      have := slabSize_pos n_max
+      simp only [hzero, tailCapPerBucket, ite_eq_right (Nat.ne_of_gt hb)]
+      omega,
+    fun _ => by simp [hzero]⟩,
+    fun _ => by simp [bCount, hzero], by simp [slotPotential, hzero, bucketPotential]⟩
 
 /-- Key slot-store theorem: under `SlotStoreInv n_max gm`, every logical slot `(b, j)` with
 `b < numBuckets n_max` and `j < bCount n_max gm b` maps to a valid physical slot
@@ -401,109 +354,58 @@ theorem slotOf_lt_and_injective {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotSto
       ∀ b₂ < numBuckets n_max, ∀ j₂ < bCount n_max gm b₂,
       slotOf n_max gm b₁ j₁ = slotOf n_max gm b₂ j₂ → b₁ = b₂ ∧ j₁ = j₂) := by
   rcases Nat.eq_zero_or_pos (bucketBits n_max) with hb0 | hb_pos
-  · have hB1 : numBuckets n_max = 1 := by simp [numBuckets, hb0]
-    have hc0 : gm 0 ≤ n_max := hinv.single_valid hb0
+  · have := hinv.single_valid hb0
+    have : numBuckets n_max = 1 := by simp [numBuckets, hb0]
     simp only [slotOf, bCount, hb0, ↓reduceIte]
-    refine ⟨fun b hb j hj => ?_, fun b₁ hb₁ j₁ _ b₂ hb₂ j₂ _ heq => ⟨by omega, heq⟩⟩
-    obtain rfl : b = 0 := by omega
-    simp only [↓reduceIte] at hj
-    omega
-  · have hb_ne : bucketBits n_max ≠ 0 := by omega
-    have htail := hinv.multi_tail hb_pos
-    have hslab := hinv.multi_slab hb_pos
-    have htot := hinv.multi_total_le hb_pos
-    have hK : 0 < slabSize n_max := slabSize_pos n_max
-    have hslot_dichot : ∀ b < numBuckets n_max, ∀ j < bCount n_max gm b,
-        (j < gm (gmQIdx b) * slabSize n_max ∧
-          slotOf n_max gm b j < gm 0 * slabSize n_max) ∨
-        (gm (gmQIdx b) * slabSize n_max ≤ j ∧
-          gm 0 * slabSize n_max ≤ slotOf n_max gm b j ∧
-          slotOf n_max gm b j < n_max) := by
-      intro b hb j hj
-      unfold bCount at hj
-      simp only [hb_ne, ↓reduceIte, hb] at hj
-      unfold slotOf
-      simp only [hb_ne, ↓reduceIte]
-      split_ifs with hj_slab
-      · left
-        have hs_lt : j / slabSize n_max < gm (gmQIdx b) := by stride_omega
-        have hp_lt : slabPtrOf n_max gm b (j / slabSize n_max) < gm 0 := by
-          rw [hslab.nslabs_eq]
-          exact hslab.ptr_lt b hb _ hs_lt
-        exact ⟨hj_slab, by stride_omega⟩
-      · right
-        have hj_ge : gm (gmQIdx b) * slabSize n_max ≤ j := by omega
-        have hr_lt : j - gm (gmQIdx b) * slabSize n_max < gm (gmRIdx b) := by omega
-        have ht_lt : gm (gmTailPtrIdx n_max b (j - gm (gmQIdx b) * slabSize n_max)) < gm 1 := by
-          rw [htail.ntails_eq]
-          exact htail.ptr_lt b hb _ hr_lt
-        refine ⟨hj_ge, by omega, by omega⟩
-    refine ⟨?_, ?_⟩
-    · intro b hb j hj
-      rcases hslot_dichot b hb j hj with ⟨_, hlt⟩ | ⟨_, _, hlt⟩ <;> omega
-    · intro b₁ hb₁ j₁ hj₁ b₂ hb₂ j₂ hj₂ heq
-      rcases hslot_dichot b₁ hb₁ j₁ hj₁ with ⟨hj1_lt, hs1_lt⟩ | ⟨hj1_ge, hs1_ge, _⟩ <;>
-      rcases hslot_dichot b₂ hb₂ j₂ hj₂ with ⟨hj2_lt, hs2_lt⟩ | ⟨hj2_ge, hs2_ge, _⟩
-      · -- Both in slabs
-        unfold slotOf at heq
-        simp only [hb_ne, ↓reduceIte, hj1_lt, hj2_lt] at heq
-        have hmod1 : j₁ % slabSize n_max < slabSize n_max := Nat.mod_lt j₁ hK
-        have hmod2 : j₂ % slabSize n_max < slabSize n_max := Nat.mod_lt j₂ hK
-        have hp_eq := eq_of_mul_add_eq (by omega) (by omega) heq
-        have hrem_eq : j₁ % slabSize n_max = j₂ % slabSize n_max := by
-          rw [hp_eq] at heq
-          omega
-        have hs1_q : j₁ / slabSize n_max < gm (gmQIdx b₁) := by stride_omega
-        have hs2_q : j₂ / slabSize n_max < gm (gmQIdx b₂) := by stride_omega
-        have hb_eq : b₁ = b₂ := by
-          rw [← hslab.ownerB_ptr b₁ hb₁ _ hs1_q, hp_eq, hslab.ownerB_ptr b₂ hb₂ _ hs2_q]
-        have hs_eq : j₁ / slabSize n_max = j₂ / slabSize n_max := by
-          rw [← hslab.ownerS_ptr b₁ hb₁ _ hs1_q, hp_eq, hslab.ownerS_ptr b₂ hb₂ _ hs2_q]
-        exact ⟨hb_eq, by stride_omega⟩
-      · omega
-      · omega
-      · -- Both in tails
-        have hnot1 : ¬(j₁ < gm (gmQIdx b₁) * slabSize n_max) := by omega
-        have hnot2 : ¬(j₂ < gm (gmQIdx b₂) * slabSize n_max) := by omega
-        unfold slotOf at heq
-        simp only [hb_ne, ↓reduceIte, hnot1, hnot2] at heq
-        unfold bCount at hj₁ hj₂
-        simp only [hb_ne, ↓reduceIte, hb₁, hb₂] at hj₁ hj₂
-        have hr1_lt : j₁ - gm (gmQIdx b₁) * slabSize n_max < gm (gmRIdx b₁) := by omega
-        have hr2_lt : j₂ - gm (gmQIdx b₂) * slabSize n_max < gm (gmRIdx b₂) := by omega
-        have ht1_lt : gm (gmTailPtrIdx n_max b₁ (j₁ - gm (gmQIdx b₁) * slabSize n_max)) < gm 1 := by
-          rw [htail.ntails_eq]
-          exact htail.ptr_lt b₁ hb₁ _ hr1_lt
-        have ht2_lt : gm (gmTailPtrIdx n_max b₂ (j₂ - gm (gmQIdx b₂) * slabSize n_max)) < gm 1 := by
-          rw [htail.ntails_eq]
-          exact htail.ptr_lt b₂ hb₂ _ hr2_lt
-        have ht_eq : gm (gmTailPtrIdx n_max b₁ (j₁ - gm (gmQIdx b₁) * slabSize n_max)) =
-            gm (gmTailPtrIdx n_max b₂ (j₂ - gm (gmQIdx b₂) * slabSize n_max)) := by omega
-        have hown := congrArg (gm ∘ gmTailOwnerIdx n_max) ht_eq
-        dsimp only [Function.comp_apply] at hown
-        rw [htail.owner_ptr b₁ hb₁ _ hr1_lt, htail.owner_ptr b₂ hb₂ _ hr2_lt] at hown
-        have hr1_cap : j₁ - gm (gmQIdx b₁) * slabSize n_max < tailCapPerBucket n_max :=
-          lt_of_lt_of_le hr1_lt (htail.r_le b₁ hb₁)
-        have hr2_cap : j₂ - gm (gmQIdx b₂) * slabSize n_max < tailCapPerBucket n_max :=
-          lt_of_lt_of_le hr2_lt (htail.r_le b₂ hb₂)
-        obtain rfl := eq_of_mul_add_eq hr1_cap hr2_cap hown
-        exact ⟨rfl, by omega⟩
+    exact ⟨fun b hb j hj => by grind, fun b₁ hb₁ _ _ b₂ hb₂ _ _ heq => ⟨by omega, heq⟩⟩
+  · have ⟨htail, hslab, htot⟩ : _ ∧ _ ∧ _ :=
+      ⟨hinv.multi_tail hb_pos, hinv.multi_slab hb_pos, hinv.multi_total_le hb_pos⟩
+    set K := slabSize n_max with hK_def
+    let T := tailCapPerBucket n_max
+    let decode s := if s < gm 0 * K then
+        (gm (gmSlabOwnerBIdx n_max (s / K)),
+          gm (gmSlabOwnerSIdx n_max (s / K)) * K + (K - 1 - s % K))
+      else
+        let d := gm (gmTailOwnerIdx n_max (n_max - 1 - s))
+        (d / T, gm (gmQIdx (d / T)) * K + d % T)
+    have hdm {x y M : ℕ} (hy : y < M) : (x * M + y) / M = x ∧ (x * M + y) % M = y :=
+      ⟨by rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hy), Nat.div_eq_of_lt hy,
+          Nat.add_zero],
+        by simp [Nat.mod_eq_of_lt hy]⟩
+    have hdec : ∀ b < numBuckets n_max, ∀ j < bCount n_max gm b,
+        slotOf n_max gm b j < n_max ∧ decode (slotOf n_max gm b j) = (b, j) := fun b hb j hj => by
+      simp only [bCount, slotOf, Nat.ne_of_gt hb_pos, ↓reduceIte, hb, ← hK_def] at hj ⊢
+      by_cases hj_slab : j < gm (gmQIdx b) * K
+      · have hs_lt : j / K < gm (gmQIdx b) := Nat.div_lt_of_lt_mul (Nat.mul_comm _ _ ▸ hj_slab)
+        have hm_lt : K - 1 - j % K < K :=
+          Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.sub_lt (slabSize_pos n_max) Nat.one_pos)
+        have hs_bnd := Nat.mul_comm K _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt
+          (hslab.nslabs_eq ▸ hslab.ptr_lt b hb _ hs_lt) hm_lt
+        simp only [decode, hj_slab, hs_bnd, ↓reduceIte, (hdm hm_lt).1, (hdm hm_lt).2,
+          hslab.ownerB_ptr b hb _ hs_lt, hslab.ownerS_ptr b hb _ hs_lt]
+        exact ⟨by omega,
+          Prod.ext rfl (by grind [Nat.mod_lt j (slabSize_pos n_max), Nat.div_add_mod' j K])⟩
+      · set r := j - gm (gmQIdx b) * K
+        set t := gm (gmTailPtrIdx n_max b r)
+        have ht_lt : t < gm 1 := htail.ntails_eq ▸ htail.ptr_lt b hb r (by omega)
+        have hr_cap : r < T := lt_of_lt_of_le (by omega) (htail.r_le b hb)
+        have hown : gm (gmTailOwnerIdx n_max t) = b * T + r := htail.owner_ptr b hb r (by omega)
+        simp only [decode, hj_slab, show ¬n_max - 1 - t < gm 0 * K by omega, ↓reduceIte,
+          show n_max - 1 - (n_max - 1 - t) = t by omega, hown, (hdm hr_cap).1, (hdm hr_cap).2]
+        exact ⟨by omega, Prod.ext rfl (by omega)⟩
+    exact ⟨fun b hb j hj => (hdec b hb j hj).1, fun b₁ hb₁ j₁ hj₁ b₂ hb₂ j₂ hj₂ heq =>
+      Prod.mk.inj <| (hdec b₁ hb₁ j₁ hj₁).2.symm.trans (heq ▸ (hdec b₂ hb₂ j₂ hj₂).2)⟩
 
 theorem r_le_ntails_of_tailBijection {n_max : ℕ} {gm r_fn : ℕ → ℕ} {n_tails : ℕ}
     (htail : TailBijection n_max gm r_fn n_tails) {b : ℕ} (hb : b < numBuckets n_max) :
     r_fn b ≤ n_tails := by
-  have hcard : (Finset.range (r_fn b)).card ≤ (Finset.range n_tails).card := by
-    refine Finset.card_le_card_of_injOn (fun r => gm (gmTailPtrIdx n_max b r)) ?_ ?_
-    · intro r hr
-      simp only [Finset.mem_coe, Finset.mem_range] at hr ⊢
-      exact htail.ptr_lt b hb r hr
-    · intro r₁ hr₁ r₂ hr₂ heq
-      simp only [Finset.mem_coe, Finset.mem_range] at hr₁ hr₂
-      have hown := congrArg (gm ∘ gmTailOwnerIdx n_max) heq
-      dsimp only [Function.comp_apply] at hown
-      rw [htail.owner_ptr b hb r₁ hr₁, htail.owner_ptr b hb r₂ hr₂] at hown
-      omega
-  simpa using hcard
+  simpa using Finset.card_le_card_of_injOn (s := Finset.range (r_fn b))
+    (t := Finset.range n_tails) (fun r => gm (gmTailPtrIdx n_max b r))
+    (fun _ hr => Finset.mem_range.mpr (htail.ptr_lt b hb _ (Finset.mem_range.mp hr)))
+    fun _ hr₁ _ hr₂ heq => Nat.add_left_cancel <|
+      (htail.owner_ptr b hb _ (Finset.mem_range.mp hr₁)).symm.trans <|
+        (congrArg (gm <| gmTailOwnerIdx n_max ·) heq).trans <|
+          htail.owner_ptr b hb _ (Finset.mem_range.mp hr₂)
 
 /-- The flat descriptor owning an active tail offset `t < n_tails` is a valid index into the tail
 tables. -/
@@ -511,8 +413,8 @@ theorem TailBijection.owner_lt_maxTailItems {n_max : ℕ} {gm r_fn : ℕ → ℕ
     (htail : TailBijection n_max gm r_fn n_tails) {t : ℕ} (ht : t < n_tails) :
     gm (gmTailOwnerIdx n_max t) < maxTailItems n_max := by
   obtain ⟨hb, hr, _⟩ := htail.owner_valid t ht
-  rw [← Nat.div_add_mod' (gm (gmTailOwnerIdx n_max t)) (tailCapPerBucket n_max)]
-  exact mul_tailCapPerBucket_add_lt_maxTailItems hb (lt_of_lt_of_le hr (htail.r_le _ hb))
+  exact Nat.div_add_mod' (gm (gmTailOwnerIdx n_max t)) (tailCapPerBucket n_max) ▸
+    mul_tailCapPerBucket_add_lt_maxTailItems hb (lt_of_lt_of_le hr (htail.r_le _ hb))
 
 /-- `TailBijection` reads `gm` only through the tail count `gm 1`, the per-bucket tail lengths
 `r_fn`, and the `tailPtr`/`tailOwner` tables, so it transfers to any `gm'` agreeing with `gm` there.
@@ -522,60 +424,39 @@ theorem TailBijection.congr {n_max : ℕ} {gm gm' : ℕ → ℕ} {r_fn r_fn' : �
     (hr_fn : ∀ b < numBuckets n_max, r_fn' b = r_fn b)
     (hmeta : ∀ idx, gmTailPtrBase n_max ≤ idx → idx < gmSlabMetaBase n_max → gm' idx = gm idx) :
     TailBijection n_max gm' r_fn' (gm' 1) := by
-  have hptr_eq : ∀ b < numBuckets n_max, ∀ r < tailCapPerBucket n_max,
-      gm' (gmTailPtrIdx n_max b r) = gm (gmTailPtrIdx n_max b r) := by
-    intro b hb r hr
-    have hd := mul_tailCapPerBucket_add_lt_maxTailItems hb hr
-    exact hmeta _ (by wram_omega) (by wram_omega)
-  have hown_eq : ∀ t < n_tails, gm' (gmTailOwnerIdx n_max t) = gm (gmTailOwnerIdx n_max t) := by
-    intro t ht
-    have ht_max := lt_of_lt_of_le ht htail.ntails_le
-    exact hmeta _ (by wram_omega) (by wram_omega)
-  have hnt : gm' 1 = n_tails := h1.trans htail.ntails_eq
-  rw [hnt]
-  refine ⟨hnt, htail.ntails_le, ?_, ?_, ?_, ?_⟩
-  · intro b hb
-    rw [hr_fn b hb]
-    exact htail.r_le b hb
-  · intro b hb r hr
-    rw [hr_fn b hb] at hr
-    rw [hptr_eq b hb r (lt_of_lt_of_le hr (htail.r_le b hb))]
-    exact htail.ptr_lt b hb r hr
-  · intro b hb r hr
-    rw [hr_fn b hb] at hr
-    rw [hptr_eq b hb r (lt_of_lt_of_le hr (htail.r_le b hb)), hown_eq _ (htail.ptr_lt b hb r hr)]
-    exact htail.owner_ptr b hb r hr
-  · intro t ht
-    obtain ⟨hb, hr, hptr⟩ := htail.owner_valid t ht
-    have hd := htail.owner_lt_maxTailItems ht
-    dsimp only
-    rw [hown_eq t ht, hr_fn _ hb]
-    refine ⟨hb, hr, Eq.trans ?_ hptr⟩
-    exact hmeta _ (by wram_omega) (by wram_omega)
+  have hflat {d} (hd : d < maxTailItems n_max) :=
+    hmeta (gmTailPtrFlatIdx n_max d) (by wram_omega) (by wram_omega)
+  have hown {t} (ht : t < n_tails) :=
+    hmeta (gmTailOwnerIdx n_max t) (by wram_omega) (by wram_omega [htail.ntails_le])
+  have hptr {b r} (hb : b < numBuckets n_max) (hr : r < r_fn b) :=
+    hflat (mul_tailCapPerBucket_add_lt_maxTailItems hb (lt_of_lt_of_le hr (htail.r_le b hb)))
+  rw [h1.trans htail.ntails_eq]
+  refine ⟨h1.trans htail.ntails_eq, htail.ntails_le, fun b hb => hr_fn b hb ▸ htail.r_le b hb,
+    fun b hb r hr => hptr hb (hr_fn b hb ▸ hr) ▸ htail.ptr_lt b hb r (hr_fn b hb ▸ hr),
+    fun b hb r hr => hptr hb (hr_fn b hb ▸ hr) ▸
+      (hown (htail.ptr_lt b hb r (hr_fn b hb ▸ hr))).trans
+        (htail.owner_ptr b hb r (hr_fn b hb ▸ hr)),
+    fun t ht => ?_⟩
+  obtain ⟨hb, hr, hptr'⟩ := htail.owner_valid t ht
+  simpa only [hown ht, hr_fn _ hb] using
+    ⟨hb, hr, (hflat (htail.owner_lt_maxTailItems ht)).trans hptr'⟩
 
 theorem q_le_nslabs_of_slabBijection {n_max : ℕ} {gm q_fn : ℕ → ℕ} {n_slabs : ℕ}
     (hslab : SlabBijection n_max gm q_fn n_slabs) {b : ℕ} (hb : b < numBuckets n_max) :
     q_fn b ≤ n_slabs := by
-  have hcard : (Finset.range (q_fn b)).card ≤ (Finset.range n_slabs).card := by
-    refine Finset.card_le_card_of_injOn (fun s => slabPtrOf n_max gm b s) ?_ ?_
-    · intro s hs
-      simp only [Finset.mem_coe, Finset.mem_range] at hs ⊢
-      exact hslab.ptr_lt b hb s hs
-    · intro s₁ hs₁ s₂ hs₂ heq
-      simp only [Finset.mem_coe, Finset.mem_range] at hs₁ hs₂
-      have hown := congrArg (gm ∘ gmSlabOwnerSIdx n_max) heq
-      dsimp only [Function.comp_apply] at hown
-      rw [hslab.ownerS_ptr b hb s₁ hs₁, hslab.ownerS_ptr b hb s₂ hs₂] at hown
-      exact hown
-  simpa using hcard
+  simpa using Finset.card_le_card_of_injOn (s := Finset.range (q_fn b))
+    (t := Finset.range n_slabs) (slabPtrOf n_max gm b)
+    (fun _ hs => Finset.mem_range.mpr (hslab.ptr_lt b hb _ (Finset.mem_range.mp hs)))
+    fun _ hs₁ _ hs₂ heq => (hslab.ownerS_ptr b hb _ (Finset.mem_range.mp hs₁)).symm.trans
+      (heq ▸ hslab.ownerS_ptr b hb _ (Finset.mem_range.mp hs₂))
 
 /-- `slabPtrOf` reads `gm` only through the slab count `gm 0` and the per-slab metadata above
 `gmSlabMetaBase n_max`. -/
 theorem slabPtrOf_congr_of_slabMeta {n_max : ℕ} {gm gm' : ℕ → ℕ} (h0 : gm' 0 = gm 0)
     (hmeta : ∀ idx, gmSlabMetaBase n_max ≤ idx → gm' idx = gm idx) (b s : ℕ) :
     slabPtrOf n_max gm' b s = slabPtrOf n_max gm b s :=
-  slabPtrOf_congr h0 (fun p _ => hmeta _ (by wram_omega))
-    (fun p _ => hmeta _ (by wram_omega)) b s
+  slabPtrOf_congr h0 (fun _ _ => hmeta _ (by wram_omega))
+    (fun _ _ => hmeta _ (by wram_omega)) b s
 
 /-- `SlabBijection` reads `gm` only through the slab count `gm 0`, the per-bucket slab counts
 `q_fn`, the `slabTop`/`slabDir` entries, and the per-slab metadata above `gmSlabMetaBase n_max`, so
@@ -589,36 +470,27 @@ theorem SlabBijection.congr {n_max : ℕ} {gm gm' : ℕ → ℕ} {q_fn q_fn' : �
     (hmeta : ∀ idx, gmSlabMetaBase n_max ≤ idx → gm' idx = gm idx) :
     SlabBijection n_max gm' q_fn' (gm' 0) := by
   have hptr := slabPtrOf_congr_of_slabMeta h0 hmeta
-  have hn : gm' 0 = n_slabs := h0.trans hslab.nslabs_eq
-  rw [hn]
-  refine ⟨hn, hslab.nslabs_le, fun b hb s hs => ?_, fun b hb s hs => ?_, fun b hb s hs => ?_,
-    fun p hp => ?_, fun b hb s hs hs_dir => ?_, fun b hb s hs hs_top => ?_,
-    fun b hb s hs hs_pos => ?_, fun b hb s hs hs_abv => ?_⟩
-  all_goals try rw [hq_fn b hb] at hs
-  · rw [hptr]; exact hslab.ptr_lt b hb s hs
-  · rw [hptr, hmeta _ (by wram_omega)]; exact hslab.ownerB_ptr b hb s hs
-  · rw [hptr, hmeta _ (by wram_omega)]; exact hslab.ownerS_ptr b hb s hs
-  · rw [hmeta _ (by wram_omega), hmeta (gmSlabOwnerSIdx n_max p) (by wram_omega)]
-    obtain ⟨hb_p, hs_p, hptr_p⟩ := hslab.owner_valid p hp
-    exact ⟨hb_p, by rwa [hq_fn _ hb_p], (hptr _ _).trans hptr_p⟩
-  · rw [hptr, hdir b hb s hs_dir]; exact hslab.dir_eq b hb s hs hs_dir
-  · rw [hq_fn b hb] at hs_top; rw [hptr, htop b hb]; exact hslab.top_eq b hb s hs hs_top
-  · rw [hptr, hptr, hmeta _ (by wram_omega)]; exact hslab.below_eq b hb s hs hs_pos
-  · rw [hq_fn b hb] at hs_abv
-    rw [hptr, hptr, hmeta _ (by wram_omega)]; exact hslab.above_eq b hb s hs hs_abv
+  rw [h0.trans hslab.nslabs_eq]
+  refine ⟨h0.trans hslab.nslabs_eq, hslab.nslabs_le,
+    fun b hb s hs => hptr b s ▸ hslab.ptr_lt b hb s (hq_fn b hb ▸ hs),
+    ?_, ?_, fun p hp => ?_, ?_, ?_, ?_, ?_⟩
+  all_goals try grind [gmSlabOwnerBIdx, gmSlabOwnerSIdx, gmSlabBelowIdx, gmSlabAboveIdx,
+    hslab.ownerB_ptr, hslab.ownerS_ptr, hslab.dir_eq, hslab.top_eq, hslab.below_eq, hslab.above_eq]
+  obtain ⟨hb_p, hs_p, hptr_p⟩ := hslab.owner_valid p hp
+  simpa only [hmeta _ (by wram_omega : gmSlabMetaBase n_max ≤ gmSlabOwnerBIdx n_max p),
+    hmeta _ (by wram_omega : gmSlabMetaBase n_max ≤ gmSlabOwnerSIdx n_max p), hq_fn _ hb_p] using
+    ⟨hb_p, hs_p, (hptr _ _).trans hptr_p⟩
 
 theorem bCount_le_n_max {n_max : ℕ} {gm : ℕ → ℕ} (hinv : SlotStoreInv n_max gm) (b : ℕ) :
     bCount n_max gm b ≤ n_max := by
   unfold bCount
-  split_ifs with hb0 hb_lt hb_lt
+  split_ifs with hb0 _ hb_lt <;> try exact Nat.zero_le _
   · exact hinv.single_valid hb0
-  · exact Nat.zero_le _
-  · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
-    have hq := q_le_nslabs_of_slabBijection (hinv.multi_slab hb_pos) hb_lt
-    have hr := r_le_ntails_of_tailBijection (hinv.multi_tail hb_pos) hb_lt
-    have htot := hinv.multi_total_le hb_pos
-    stride_omega
-  · exact Nat.zero_le _
+  · have hb_pos := Nat.pos_of_ne_zero hb0
+    exact le_trans (Nat.add_le_add (Nat.mul_le_mul_right _
+      (q_le_nslabs_of_slabBijection (hinv.multi_slab hb_pos) hb_lt))
+      (r_le_ntails_of_tailBijection (hinv.multi_tail hb_pos) hb_lt))
+      (hinv.multi_total_le hb_pos)
 
 /-- The physical slab holding an active logical slab is below the slab-pool capacity. -/
 theorem SlabBijection.ptr_lt_maxFullSlabs {n_max : ℕ} {gm q_fn : ℕ → ℕ} {n_slabs : ℕ}
@@ -629,9 +501,8 @@ theorem SlabBijection.ptr_lt_maxFullSlabs {n_max : ℕ} {gm q_fn : ℕ → ℕ} 
 /-- The top slab of a bucket with at least one full slab is an active physical slab. -/
 theorem SlabBijection.top_lt {n_max : ℕ} {gm q_fn : ℕ → ℕ} {n_slabs : ℕ}
     (hslab : SlabBijection n_max gm q_fn n_slabs) {b : ℕ} (hb : b < numBuckets n_max)
-    (hq : 0 < q_fn b) : gm (gmSlabTopIdx b) < n_slabs := by
-  rw [hslab.top_eq b hb (q_fn b - 1) (by omega) (by omega)]
-  exact hslab.ptr_lt b hb _ (by omega)
+    (hq : 0 < q_fn b) : gm (gmSlabTopIdx b) < n_slabs :=
+  hslab.top_eq b hb (q_fn b - 1) (by omega) (by omega) ▸ hslab.ptr_lt b hb _ (by omega)
 
 /-- An item index `j` past the full slabs of bucket `b` but below `bCount` lies in the bucket's
 tail: its tail offset is below the tail length and hence below the per-bucket tail capacity. -/
@@ -640,9 +511,7 @@ theorem SlotStoreInv.tailOffset_lt {n_max : ℕ} {gm : ℕ → ℕ} (hinv : Slot
     (hj_bc : j < bCount n_max gm b) (hj_tail : ¬j < gm (gmQIdx b) * slabSize n_max) :
     j - gm (gmQIdx b) * slabSize n_max < gm (gmRIdx b) ∧
       j - gm (gmQIdx b) * slabSize n_max < tailCapPerBucket n_max := by
-  have hb0 : bucketBits n_max ≠ 0 := by omega
-  simp only [bCount, hb0, ↓reduceIte, hb] at hj_bc
-  have hr_lt : j - gm (gmQIdx b) * slabSize n_max < gm (gmRIdx b) := by omega
-  exact ⟨hr_lt, hr_lt.trans (hinv.multi_r_bounds hb_pos b hb).1⟩
+  simp only [bCount, Nat.ne_of_gt hb_pos, ↓reduceIte, hb] at hj_bc
+  exact ⟨by omega, lt_trans (by omega) (hinv.multi_r_bounds hb_pos b hb).1⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

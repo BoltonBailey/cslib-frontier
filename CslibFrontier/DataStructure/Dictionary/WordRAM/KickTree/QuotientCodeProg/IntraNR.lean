@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg.Env
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Intra-Cubby 7-Block Naor–Reingold Permutation Loop for `QuotientCodeProg`
@@ -75,8 +72,6 @@ open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local wram_arith] cubbyExp
-
 private structure NrInBounds (U w n_max pfx inHalf : ℕ) : Prop where
   halfShiftLt : inHalf <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) < 2 ^ Nat.log 2 n_max
   packedLt :
@@ -88,7 +83,10 @@ private theorem nrInBounds_of_geom {U w n_max pfx inHalf : ℕ} (g : KickGeom U 
     NrInBounds U w n_max pfx inHalf := by
   have hadd := g.hadd_m
   have hell := g.hell1
-  constructor <;> (unfold cubbyExp at *; fits)
+  constructor
+  all_goals
+    unfold cubbyExp at *
+    fits
 
 private structure NrIntraEnv where
   qenv : QEnv
@@ -188,43 +186,17 @@ private theorem memoryCost_nrIntraStepGenProg (d : NrIntraEnv × NrIntraState) (
     memoryCost (nrIntraStepGenProg d) s =
       1 + 2 * BitPackedDoubleTabulation.hpD d.1.qenv.hp *
         (BitPackedDoubleTabulation.hpCTab d.1.qenv.hp + 2) := by
-  unfold nrIntraStepGenProg
   by_cases hdir : d.1.dir = 0 <;> by_cases hrem : d.2.j % 3 = 1 <;>
-    simp only [hdir, hrem, ↓reduceIte, pure_bind] <;>
-    simp only [memoryCost_bind', memoryCost_pure,
-      BitPackedDoubleTabulation.memoryCost_evalGenProg, Nat.add_zero]
-
-private theorem memoryCost_nrIntraStepGenProg_pos (d : NrIntraEnv × NrIntraState)
-    (s : Memory.State) : 1 ≤ memoryCost (nrIntraStepGenProg d) s := by
-  rw [memoryCost_nrIntraStepGenProg]
-  omega
+    simp only [nrIntraStepGenProg, hdir, hrem, ↓reduceIte, pure_bind, memoryCost_bind',
+      memoryCost_pure, BitPackedDoubleTabulation.memoryCost_evalGenProg, Nat.add_zero]
 
 private theorem clientState_nrIntraStepGenProg (d : NrIntraEnv × NrIntraState)
     (s : Memory.State) :
     (Memory.spec 0).clientState s (nrIntraStepGenProg d) = s := by
-  unfold nrIntraStepGenProg
   by_cases hdir : d.1.dir = 0 <;> by_cases hrem : d.2.j % 3 = 1 <;>
-    simp only [hdir, hrem, ↓reduceIte, pure_bind] <;>
-    rw [StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg] <;>
-    rfl
-
-private def nrIntraStepResult (env : NrIntraEnv) (j lo hi : ℕ) (s : Memory.State) : NrIntraState :=
-  let sBase := env.qenv.qp.sBase0 + nrIntraSeedIdx env.dir j * env.qenv.qp.sStride
-  let inHalf := if j % 3 = 1 then hi else lo
-  let uVal := env.pfx ||| (inHalf <<< env.qenv.qp.shPfxHi)
-  let raw := (Memory.spec 0).clientResult s
-    (BitPackedDoubleTabulation.evalGenProg (env.qenv.hp, ((sBase, 0), uVal)))
-  let mVal := raw &&& env.qenv.qp.maskHalf
-  if j % 3 = 1 then ⟨j + 1, lo ^^^ mVal, hi⟩ else ⟨j + 1, lo, hi ^^^ mVal⟩
-
-private theorem clientResult_nrIntraStepGenProg (env : NrIntraEnv) (j lo hi : ℕ)
-    (s : Memory.State) :
-    (Memory.spec 0).clientResult s (nrIntraStepGenProg (env, ⟨j, lo, hi⟩)) =
-      nrIntraStepResult env j lo hi s := by
-  unfold nrIntraStepGenProg nrIntraStepResult nrIntraSeedIdx
-  by_cases hdir : env.dir = 0 <;> by_cases hrem : j % 3 = 1 <;>
-    simp only [hdir, hrem, ↓reduceIte, pure_bind, StateTransitionSpec.clientResult_bind,
-      StateTransitionSpec.clientResult_pure]
+    simp only [nrIntraStepGenProg, hdir, hrem, ↓reduceIte, pure_bind,
+      StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg,
+      StateTransitionSpec.clientState_pure]
 
 private theorem realizes_nrIntraStepGen :
     Realizes .exact nrIntraStepGenProg
@@ -233,36 +205,22 @@ private theorem realizes_nrIntraStepGen :
   unfold nrIntraStepGenProg
   realize [BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes]
   all_goals
-    -- Unpack the step precondition and translate field bounds to concrete `mkQuotientParams`.
-    rcases d with ⟨⟨qenv, pfx, dir⟩, ⟨j, lo, hi⟩⟩
-    obtain ⟨⟨c, U, k, n_max, base, hw⟩, hj, hdir, hpfx, hlo, hhi⟩ := h
-    dsimp only at hw hj hdir hpfx hlo hhi ⊢
+    obtain ⟨⟨_, _, _, _, _, hw⟩, hj, _, hpfx, hlo, hhi⟩ := h
     have g := hw.geom
-    have hpfx' : pfx < 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) := hw.shPfxHi_eq ▸ hpfx
-    have hlo' : lo < 2 ^ (3 * Dynamic.logLogFactor n_max) := hw.threeEll_eq ▸ hlo
-    have hhi' : hi < 2 ^ (3 * Dynamic.logLogFactor n_max) := hw.threeEll_eq ▸ hhi
-    -- Derive shifted-half, packed-input, and XOR output fits for both Feistel branches.
-    have hnrLo := nrInBounds_of_geom g hpfx' hlo'
-    have hnrHi := nrInBounds_of_geom g hpfx' hhi'
-    have hxorFit {half raw : ℕ} (hhalf : half < 2 ^ (3 * Dynamic.logLogFactor n_max)) :
-        Fits w (half ^^^ (raw &&& qenv.qp.maskHalf)) :=
-      (Nat.xor_lt_two_pow hhalf (hw.qp_eq.symm ▸ Nat.and_two_pow_sub_one_lt raw _)).trans
-        (Nat.pow_lt_pow_right Nat.one_lt_two g.threeEll_lt_w)
+    have hnr {half : ℕ} (hh : half < 2 ^ d.1.qenv.qp.threeEll) :=
+      nrInBounds_of_geom g (hw.shPfxHi_eq ▸ hpfx) (hw.threeEll_eq ▸ hh)
     first
     | omega
     | exact fits_of_lt_pow64 hw (by omega)
     | exact (hw.seedSlot (by omega)).offFits
     | exact (hw.seedSlot (by omega)).baseFits
-    | exact g.fits_of_lt_log (hw.shPfxHi_eq.symm ▸ hnrLo.halfShiftLt)
-    | exact g.fits_of_lt_log (hw.shPfxHi_eq.symm ▸ hnrHi.halfShiftLt)
-    | exact hw.shPfxHi_eq.symm ▸ fits_of_lt_keyBits hw hnrLo.packedLt g.hm_le_a
-    | exact hw.shPfxHi_eq.symm ▸ fits_of_lt_keyBits hw hnrHi.packedLt g.hm_le_a
+    | exact g.fits_of_lt_log (hw.shPfxHi_eq.symm ▸ (hnr (by assumption)).halfShiftLt)
+    | exact hw.shPfxHi_eq.symm ▸ fits_of_lt_keyBits hw (hnr (by assumption)).packedLt g.hm_le_a
     | exact evalGenPre_of_witness hw (by omega) (by decide)
-        (hw.shPfxHi_eq.symm ▸ le_maskM_of_lt_keyBits hw hnrLo.packedLt g.hm_le_a)
-    | exact evalGenPre_of_witness hw (by omega) (by decide)
-        (hw.shPfxHi_eq.symm ▸ le_maskM_of_lt_keyBits hw hnrHi.packedLt g.hm_le_a)
-    | exact hxorFit hlo'
-    | exact hxorFit hhi'
+        (hw.shPfxHi_eq.symm ▸ le_maskM_of_lt_keyBits hw (hnr (by assumption)).packedLt g.hm_le_a)
+    | exact (Nat.xor_lt_two_pow (by assumption)
+        (hw.maskHalf_eq ▸ Nat.and_two_pow_sub_one_lt _ _)).trans
+        (Nat.pow_lt_pow_right Nat.one_lt_two (hw.threeEll_eq.symm ▸ g.threeEll_lt_w))
 
 private def nrIntraLoopInnerGenProg (p : (NrIntraEnv × NrIntraState) × ℕ) :
     Memory.Prog NrIntraState :=
@@ -273,8 +231,8 @@ private theorem realizes_nrIntraLoopInnerGen :
       (appendWords (appendWords encNrIntraEnv encNrIntraState) wordWords) encNrIntraState
       (fun w p s => iterationSafe nrIntraStepGenProg NrIntraStepPre w p.1.1 p.2 p.1.2 s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ encNrIntraEnv encNrIntraState
-    realizes_nrIntraStepGen memoryCost_nrIntraStepGenProg_pos
+  Realizes.iterate₀ encNrIntraEnv encNrIntraState realizes_nrIntraStepGen
+    fun _ _ => memoryCost_nrIntraStepGenProg _ _ ▸ Nat.le_add_right 1 _
 
 /-- Parameter-free `Memory.Prog ℕ` executing `d.nRounds` steps of the intra-cubby Naor–Reingold
 Feistel permutation in direction `d.dir` (`0` forward, nonzero inverse). -/
@@ -322,23 +280,17 @@ private theorem nrIntraLoop_stepInv {w : ℕ} {d : NrIntraLoopInput} {s : Memory
     NrIntraLoopInv d s rem
       ((Memory.spec 0).clientResult t (nrIntraStepGenProg (nrIntraLoopEnv d, st)))
       ((Memory.spec 0).clientState t (nrIntraStepGenProg (nrIntraLoopEnv d, st))) := by
-  rcases st with ⟨j, lo, hi⟩
-  rcases hI with ⟨hsum, hlo, hhi, ht⟩
-  dsimp only at hsum hlo hhi
-  subst t
-  have hnLe := hpre.nLe
-  refine ⟨⟨hpre.env, ?_, hpre.dirFit, hpre.pfxLt, hlo, hhi⟩, ?_⟩
-  · change j < 21
-    omega
-  · rw [clientState_nrIntraStepGenProg, clientResult_nrIntraStepGenProg]
-    unfold nrIntraStepResult
-    by_cases hrem : j % 3 = 1 <;> simp only [hrem, ↓reduceIte]
-    · refine ⟨?_, hmask ▸ Nat.xor_lt_two_pow hlo (Nat.and_two_pow_sub_one_lt _ _), hhi, rfl⟩
-      dsimp only
-      omega
-    · refine ⟨?_, hlo, hmask ▸ Nat.xor_lt_two_pow hhi (Nat.and_two_pow_sub_one_lt _ _), rfl⟩
-      dsimp only
-      omega
+  rcases hI with ⟨hsum, hlo, hhi, rfl⟩
+  refine ⟨⟨hpre.env, Nat.lt_of_lt_of_le (show st.j < d.nRounds by omega) hpre.nLe,
+    hpre.dirFit, hpre.pfxLt, hlo, hhi⟩, ?_⟩
+  rw [clientState_nrIntraStepGenProg]
+  by_cases hdir : d.dir = 0 <;> by_cases hrem : st.j % 3 = 1 <;>
+    simp only [nrIntraStepGenProg, hdir, hrem, ↓reduceIte, pure_bind,
+      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure] <;>
+    exact ⟨show st.j + 1 + rem = d.nRounds by omega,
+      by first | exact hlo | exact hmask ▸ Nat.xor_lt_two_pow hlo (Nat.and_two_pow_sub_one_lt _ _),
+      by first | exact hhi | exact hmask ▸ Nat.xor_lt_two_pow hhi (Nat.and_two_pow_sub_one_lt _ _),
+      rfl⟩
 
 private abbrev nrIntraLoopRes (d : NrIntraLoopInput) (s : Memory.State) : NrIntraState :=
   (Memory.spec 0).clientResult s
@@ -354,34 +306,20 @@ private structure NrIntraLoopBounds (w : ℕ) (d : NrIntraLoopInput) (s : Memory
 
 private theorem nrIntraLoop_safe_and_bounds {w : ℕ} {d : NrIntraLoopInput} {s : Memory.State}
     (hpre : NrIntraLoopPre w d s) : NrIntraLoopBounds w d s := by
-  -- Establish initial half-word bounds from `d.sIn < 2 ^ sixEll`.
   obtain ⟨c, U, k, n_max, base, hw⟩ := hpre.env
-  have g := hw.geom
-  have hmask := hw.maskHalf_eq
-  have hlo0 : d.sIn &&& d.qenv.qp.maskHalf < 2 ^ d.qenv.qp.threeEll :=
-    hmask ▸ Nat.and_two_pow_sub_one_lt _ _
-  have hhi0 : d.sIn >>> d.qenv.qp.threeEll < 2 ^ d.qenv.qp.threeEll := by
-    have hsIn : d.sIn < 2 ^ cubbyExp n_max := hw.sixEll_eq ▸ hpre.sInLt
-    unfold cubbyExp at hsIn
-    rw [hw.threeEll_eq, Nat.shiftRight_eq_div_pow]
-    refine Nat.div_lt_of_lt_mul ?_
-    rw [← Nat.pow_add]
-    exact hsIn.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  -- Propagate `NrIntraLoopInv` through all `d.nRounds` iterations and reassemble the output.
-  have h0 : NrIntraLoopInv d s d.nRounds (nrIntraInitState d) s := ⟨Nat.zero_add _, hlo0, hhi0, rfl⟩
-  have hinv := iterate_invariant_of nrIntraStepGenProg (nrIntraLoopEnv d) (NrIntraLoopInv d s)
-    (fun rem st t hi => (nrIntraLoop_stepInv hpre hmask rem st t hi).2) h0
-  have h33 : d.qenv.qp.threeEll + d.qenv.qp.threeEll ≤ d.qenv.qp.sixEll := by
-    rw [hw.threeEll_eq, hw.sixEll_eq]
-    wram_omega
-  have hsh := shiftLeft_lt_two_pow_of_lt hinv.hiLt h33
-  have hor := Nat.or_lt_two_pow
-    (hinv.loLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hsh
-  have hw6 : d.qenv.qp.sixEll < w := hw.sixEll_eq ▸ g.sixEll_lt_w
-  exact ⟨iterationSafe_of_stepInv nrIntraStepGenProg NrIntraStepPre w (nrIntraLoopEnv d)
-      (NrIntraLoopInv d s) (nrIntraLoop_stepInv hpre hmask) h0, hor,
-    hsh.trans (Nat.pow_lt_pow_right Nat.one_lt_two hw6),
-    hor.trans (Nat.pow_lt_pow_right Nat.one_lt_two hw6)⟩
+  have h33 : d.qenv.qp.threeEll + d.qenv.qp.threeEll = d.qenv.qp.sixEll := by
+    rw [hw.threeEll_eq, hw.sixEll_eq, cubbyExp]
+    omega
+  have h0 : NrIntraLoopInv d s d.nRounds (nrIntraInitState d) s :=
+    ⟨Nat.zero_add _, by simpa only [hw.maskHalf_eq] using Nat.and_two_pow_sub_one_lt _ _,
+      by simpa only [Nat.shiftRight_eq_div_pow] using
+        Nat.div_lt_of_lt_mul (Nat.pow_add 2 _ _ ▸ h33 ▸ hpre.sInLt), rfl⟩
+  have hst := nrIntraLoop_stepInv hpre hw.maskHalf_eq
+  have hinv := iterate_invariant_of _ _ _ (fun _ _ _ hi => (hst _ _ _ hi).2) h0
+  have hsh := shiftLeft_lt_two_pow_of_lt hinv.hiLt h33.le
+  have hor := Nat.or_lt_two_pow (hinv.loLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hsh
+  have hpow := Nat.pow_lt_pow_right Nat.one_lt_two (hw.sixEll_eq ▸ hw.geom.sixEll_lt_w)
+  exact ⟨iterationSafe_of_stepInv _ _ _ _ _ hst h0, hor, hsh.trans hpow, hor.trans hpow⟩
 
 /-- Uniform width-free `Realizes .exact` certificate for `nrIntraLoopGenProg`. -/
 theorem realizes_nrIntraLoopGen :
@@ -391,148 +329,113 @@ theorem realizes_nrIntraLoopGen :
   realize [realizes_nrIntraLoopInnerGen]
   all_goals
     have hb := nrIntraLoop_safe_and_bounds h
-    first
-    | exact hb.safe
-    | exact hb.shHiFits
-    | exact hb.outFits
+    first | exact hb.safe | exact hb.shHiFits | exact hb.outFits
 
 /-- `nrIntraLoopGenProg` is read-only and leaves any memory state `s` unchanged. -/
 theorem clientState_nrIntraLoopGenProg (d : NrIntraLoopInput) (s : Memory.State) :
     (Memory.spec 0).clientState s (nrIntraLoopGenProg d) = s := by
-  unfold nrIntraLoopGenProg nrIntraLoopInnerGenProg
-  simp only [pure_bind]
-  rw [StateTransitionSpec.clientState_bind,
-    clientState_iterate_eq_of nrIntraStepGenProg _ (fun _ t => clientState_nrIntraStepGenProg _ t)]
-  rfl
+  simp only [nrIntraLoopGenProg, nrIntraLoopInnerGenProg, pure_bind,
+    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure,
+    clientState_iterate_eq_of nrIntraStepGenProg _ fun _ => clientState_nrIntraStepGenProg _]
 
 /-- Under `NrIntraLoopPre`, the output of `nrIntraLoopGenProg` fits strictly below `2 ^ sixEll`. -/
 theorem clientResult_nrIntraLoopGenProg_lt {w : ℕ} {d : NrIntraLoopInput}
     {s : Memory.State} (hpre : NrIntraLoopPre w d s) :
     (Memory.spec 0).clientResult s (nrIntraLoopGenProg d) < 2 ^ d.qenv.qp.sixEll := by
-  unfold nrIntraLoopGenProg nrIntraLoopInnerGenProg
-  simp only [pure_bind, StateTransitionSpec.clientResult_bind,
-    StateTransitionSpec.clientResult_pure]
-  exact (nrIntraLoop_safe_and_bounds hpre).outLt
+  simpa only [nrIntraLoopGenProg, nrIntraLoopInnerGenProg, pure_bind,
+    StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure] using
+    (nrIntraLoop_safe_and_bounds hpre).outLt
 
 /-- Exact memory charge of `nrIntraLoopGenProg` under `mkQEnv`: `n * singleEvalCost c`. -/
 theorem memoryCost_nrIntraLoop_mkQEnv (c U w k n_max base pfx dir sIn n : ℕ)
     (s : Memory.State) :
     memoryCost (nrIntraLoopGenProg ⟨mkQEnv c U w k n_max base, pfx, dir, sIn, n⟩) s =
       n * singleEvalCost c := by
-  let env : NrIntraEnv := ⟨mkQEnv c U w k n_max base, pfx, dir⟩
-  have hstep : ∀ st t, memoryCost (nrIntraStepGenProg (env, st)) t = singleEvalCost c :=
-    fun st t => memoryCost_nrIntraStepGenProg (env, st) t
-  unfold nrIntraLoopGenProg nrIntraLoopInnerGenProg
-  simp only [pure_bind, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  rw [memoryCost_iterate_eq_of nrIntraStepGenProg (singleEvalCost c) env hstep n _ s, Nat.mul_comm]
+  simp only [nrIntraLoopGenProg, nrIntraLoopInnerGenProg, pure_bind, memoryCost_bind',
+    memoryCost_pure, Nat.add_zero]
+  rw [memoryCost_iterate_eq_of nrIntraStepGenProg (singleEvalCost c) _
+    (fun _ => memoryCost_nrIntraStepGenProg _) n _ s, Nat.mul_comm]
 
 section Refinement
 
 variable {c U w k n_max base : ℕ} {θ : KickSeedPrefix c U n_max 32} {s : Memory.State}
 
-private def nrComposedPair (a' : ℕ) :
-    (t : ℕ) → (Fin t → NRBlockFuncs a') →
-      Equiv.Perm (Fin (2 ^ nrHalfLow a') × Fin (2 ^ nrHalfHigh a'))
-  | 0, _ => Equiv.refl _
-  | t + 1, blks =>
+private def nrComposedPair (a' : ℕ) (t : ℕ) (blks : Fin t → NRBlockFuncs a') :
+    Equiv.Perm (Fin (2 ^ nrHalfLow a') × Fin (2 ^ nrHalfHigh a')) :=
+  match t with
+  | 0 => Equiv.refl _
+  | t + 1 =>
     (nrComposedPair a' t (fun i => blks i.castSucc)).trans (nrPairBlock (blks (Fin.last t)))
 
-private theorem nrComposedEquiv_eq_permCongr (a' : ℕ) :
-    ∀ (t : ℕ) (blks : Fin t → NRBlockFuncs a'),
-      nrComposedEquiv a' t blks = (nrSplitEquiv a').symm.permCongr (nrComposedPair a' t blks)
-  | 0, _ => by
-    rw [nrComposedEquiv_zero]
-    exact Equiv.ext fun x => (Equiv.symm_apply_apply (nrSplitEquiv a') x).symm
-  | t + 1, blks => by
-    rw [nrComposedEquiv_succ, nrComposedEquiv_eq_permCongr a' t]
-    exact Equiv.ext fun x => by
-      simp only [nrComposedPair, nrBlockEquiv, Equiv.trans_apply, Equiv.permCongr_def,
-        Equiv.symm_symm, Equiv.apply_symm_apply]
+private theorem nrSplit_nrComposedPair (a' : ℕ) :
+    ∀ (t : ℕ) (blks : Fin t → NRBlockFuncs a') (x : Fin (2 ^ a')),
+      (nrSplitEquiv a').symm (nrComposedPair a' t blks (nrSplitEquiv a' x)) =
+        nrComposedEquiv a' t blks x
+  | 0, _, _ => by simp [nrComposedEquiv_zero, nrComposedPair]
+  | t + 1, _, _ => by
+    simp [nrComposedEquiv_succ, ← nrSplit_nrComposedPair a' t, nrComposedPair, nrBlockEquiv]
 
 private abbrev nrIntraBlocksForDir (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
     (pfx dir : ℕ) : Fin 7 → NRBlockFuncs (cubbyExp n_max) :=
   if dir = 0 then intraNRBlocks c U n_max θ pfx
   else fun i => (intraNRBlocks c U n_max θ pfx (Fin.rev i)).rev
 
-private def nrIntraExpectedStep (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
-    (pfx dir j lo hi : ℕ) (hj : j < 21) : NrIntraState :=
-  let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  let inHalf := if j % 3 = 1 then hi else lo
-  let mVal := evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir j, nrIntraSeedIdx_lt hj⟩ θ 0
-    (pfx ||| (inHalf <<< sh)) (3 * Dynamic.logLogFactor n_max)
-  if j % 3 = 1 then ⟨j + 1, lo ^^^ mVal, hi⟩ else ⟨j + 1, lo, hi ^^^ mVal⟩
-
-private theorem nrIntraStep_framedTriple {pfx dir j lo hi : ℕ}
+private theorem nrIntraStep_framedTriple {pfx dir j : ℕ}
+    {lo : Fin (2 ^ nrHalfLow (cubbyExp n_max))} {hi : Fin (2 ^ nrHalfHigh (cubbyExp n_max))}
+    {outSt : NrIntraState}
     (hw : QuotientWitness w c U k n_max base (mkQEnv c U w k n_max base) s)
     (hrep : SeedPrefixRep base c U w n_max 32 θ s.mem)
     (hfr : base + headerWords + 32 * seedSpace c w n_max ≤ s.frontier)
     (hpfx : pfx < 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)) (hj : j < 21)
-    (hin : (if j % 3 = 1 then hi else lo) < 2 ^ (3 * Dynamic.logLogFactor n_max)) :
+    (hout :
+      (let m := evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir j, nrIntraSeedIdx_lt hj⟩ θ 0
+          (pfx ||| ((if j % 3 = 1 then hi.val else lo.val) <<<
+            (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1))) (3 * Dynamic.logLogFactor n_max)
+       if j % 3 = 1 then ⟨j + 1, lo.val ^^^ m, hi.val⟩ else ⟨j + 1, lo.val, hi.val ^^^ m⟩) =
+        outSt) :
     Memory.FramedTriple w s
-      (nrIntraStepGenProg (⟨mkQEnv c U w k n_max base, pfx, dir⟩, ⟨j, lo, hi⟩))
-      (singleEvalCost c) ∅ fun res t =>
-        res = nrIntraExpectedStep c U n_max θ pfx dir j lo hi hj ∧ t = s := by
+      (nrIntraStepGenProg (⟨mkQEnv c U w k n_max base, pfx, dir⟩, ⟨j, lo.val, hi.val⟩))
+      (singleEvalCost c) ∅ fun res t => res = outSt ∧ t = s := by
   have g := hw.geom
-  have hinKey := (nrInBounds_of_geom g hpfx hin).packedLt.trans_le
-    (Nat.pow_le_pow_right two_pos g.hm_le_a)
+  have hin : (if j % 3 = 1 then hi.val else lo.val) < 2 ^ (3 * Dynamic.logLogFactor n_max) := by
+    split_ifs
+    · exact (nrHalfHigh_six_mul _ : nrHalfHigh (cubbyExp n_max) = _) ▸ hi.isLt
+    · exact (nrHalfLow_six_mul _ : nrHalfLow (cubbyExp n_max) = _) ▸ lo.isLt
   have hft := evalGen_framedTriple (idx := ⟨nrIntraSeedIdx dir j, nrIntraSeedIdx_lt hj⟩)
-    (salt := 0) hw hrep hfr (by decide) hinKey
+    (salt := 0) hw hrep hfr (by decide)
+    ((nrInBounds_of_geom g hpfx hin).packedLt.trans_le (Nat.pow_le_pow_right two_pos g.hm_le_a))
   have h640 := g.h640
-  have hmask : evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir j, nrIntraSeedIdx_lt hj⟩ θ 0
-      (pfx ||| ((if j % 3 = 1 then hi else lo) <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
-      (SuccinctWhp.bCharWhp n_max) &&& (2 ^ (3 * Dynamic.logLogFactor n_max) - 1) =
-      evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir j, nrIntraSeedIdx_lt hj⟩ θ 0
-      (pfx ||| ((if j % 3 = 1 then hi else lo) <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
-      (3 * Dynamic.logLogFactor n_max) :=
-    evalSingleSeed_and_mask (by omega)
-  unfold nrIntraStepGenProg nrIntraExpectedStep
-  unfold nrIntraSeedIdx at hft hmask ⊢
+  unfold nrIntraStepGenProg
+  unfold nrIntraSeedIdx at hft hout
   by_cases hd : dir = 0 <;> by_cases hrem : j % 3 = 1 <;>
     simp only [hd, hrem, ↓reduceIte, pure_bind, mkQEnv_hp, mkQEnv_qp,
-      mkQuotientParams] at hft hmask ⊢ <;>
-    refine Memory.FramedTriple.mono (c := singleEvalCost c + 0) ?_ (by omega)
-      (fun _ _ h => h) <;>
-    refine Memory.FramedTriple.call_eq hft subset_rfl ?_ <;>
-    refine Memory.FramedTriple.pure ⟨?_, rfl⟩ <;>
-    rw [hmask]
-
-private structure NrIntraRoundSeeds (c U n_max r : ℕ) (θ : KickSeedPrefix c U n_max 32)
-    (pfx dir : ℕ) (hr : r < 7)
-    (x₀ : Fin (2 ^ nrHalfLow (cubbyExp n_max)))
-    (x₁ : Fin (2 ^ nrHalfHigh (cubbyExp n_max)))
-    (x₂ : Fin (2 ^ nrHalfLow (cubbyExp n_max))) : Prop where
-  seed0Eq :
-    evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir (3 * r), nrIntraSeedIdx_lt (by omega)⟩ θ 0
-      (pfx ||| (x₀.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
-      (3 * Dynamic.logLogFactor n_max) =
-    ((nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩).f₀ x₀).val
-  seed1Eq :
-    evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir (3 * r + 1), nrIntraSeedIdx_lt (by omega)⟩ θ 0
-      (pfx ||| (x₁.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
-      (3 * Dynamic.logLogFactor n_max) =
-    ((nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩).f₁ x₁).val
-  seed2Eq :
-    evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir (3 * r + 2), nrIntraSeedIdx_lt (by omega)⟩ θ 0
-      (pfx ||| (x₂.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
-      (3 * Dynamic.logLogFactor n_max) =
-    ((nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩).f₂ x₂).val
+      mkQuotientParams] at hft hout ⊢ <;>
+    subst hout <;>
+    framed_triple
+  all_goals exact ⟨by rw [evalSingleSeed_and_mask (by omega)], rfl⟩
 
 private theorem nrIntra_round_seeds_eq {r : ℕ}
     (θ : KickSeedPrefix c U n_max 32) (pfx dir : ℕ) (hr : r < 7)
     (x₀ : Fin (2 ^ nrHalfLow (cubbyExp n_max)))
     (x₁ : Fin (2 ^ nrHalfHigh (cubbyExp n_max)))
     (x₂ : Fin (2 ^ nrHalfLow (cubbyExp n_max))) :
-    NrIntraRoundSeeds c U n_max r θ pfx dir hr x₀ x₁ x₂ := by
-  have mkEq {a b : ℕ} {ha : a < 32} {hb : b < 32} (hab : a = b) :
-      (⟨a, ha⟩ : Fin 32) = ⟨b, hb⟩ := Fin.ext hab
-  by_cases hd : dir = 0
-  · refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [nrIntraBlocksForDir, nrIntraSeedIdx, hd, ↓reduceIte, intraNRBlocks] <;>
-      exact congrArg (fun i => evalSingleSeed c U n_max i θ 0 _ _) (mkEq (by omega))
-  · refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [nrIntraBlocksForDir, nrIntraSeedIdx, hd, ↓reduceIte, intraNRBlocks,
-        NRBlockFuncs.rev, Fin.val_rev] <;>
-      exact congrArg (fun i => evalSingleSeed c U n_max i θ 0 _ _) (mkEq (by omega))
+    evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir (3 * r), nrIntraSeedIdx_lt (by omega)⟩ θ 0
+        (pfx ||| (x₀.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
+        (3 * Dynamic.logLogFactor n_max) =
+      ((nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩).f₀ x₀).val ∧
+    evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir (3 * r + 1), nrIntraSeedIdx_lt (by omega)⟩ θ 0
+        (pfx ||| (x₁.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
+        (3 * Dynamic.logLogFactor n_max) =
+      ((nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩).f₁ x₁).val ∧
+    evalSingleSeed c U n_max ⟨nrIntraSeedIdx dir (3 * r + 2), nrIntraSeedIdx_lt (by omega)⟩ θ 0
+        (pfx ||| (x₂.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)))
+        (3 * Dynamic.logLogFactor n_max) =
+      ((nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩).f₂ x₂).val := by
+  by_cases hd : dir = 0 <;>
+    refine ⟨?_, ?_, ?_⟩ <;>
+    simp only [nrIntraBlocksForDir, nrIntraSeedIdx, hd, ↓reduceIte, intraNRBlocks,
+      NRBlockFuncs.rev, Fin.val_rev] <;>
+    exact congrArg (fun i => evalSingleSeed c U n_max i θ 0 _ _) ((Fin.mk.injEq ..).mpr (by omega))
 
 private theorem nrIntra_block_framedTriple {pfx dir r : ℕ}
     (hw : QuotientWitness w c U k n_max base (mkQEnv c U w k n_max base) s)
@@ -548,51 +451,23 @@ private theorem nrIntra_block_framedTriple {pfx dir r : ℕ}
           (nrPairBlock (nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩) p).1.val,
           (nrPairBlock (nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩) p).2.val⟩ ∧
         t = s := by
-  -- Set up the three Feistel sub-steps of block `r` and align their half-widths.
-  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
-    nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
-  have hhigh : nrHalfHigh (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
-    nrHalfHigh_six_mul (Dynamic.logLogFactor n_max)
-  set blk := nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩
-  set p1 := FeistelPerm.feistelRightEquiv blk.f₀ p
-  set p2 := FeistelPerm.feistelPairEquiv blk.f₁ p1
-  set p3 := FeistelPerm.feistelRightEquiv blk.f₂ p2
-  have hp1_1 : p1.1 = p.1 := by simp [p1, FeistelPerm.feistelRightEquiv_apply]
-  have hp2_2 : p2.2 = p1.2 := by
-    simp [p2, FeistelPerm.feistelPairEquiv_apply, FeistelPerm.feistelPair]
-  have hp3_1 : p3.1 = p2.1 := by simp [p3, FeistelPerm.feistelRightEquiv_apply]
-  -- Instantiate the three consecutive single-step framed triples.
-  have hf0 := nrIntraStep_framedTriple (dir := dir) (j := 3 * r) (lo := p.1.val) (hi := p.2.val)
-    hw hrep hfr hpfx (by omega)
-    (by simpa [show (3 * r) % 3 ≠ 1 by omega] using
-      Nat.lt_of_lt_of_eq p.1.isLt (congrArg (2 ^ ·) hlow))
-  have hf1 := nrIntraStep_framedTriple (dir := dir) (j := 3 * r + 1) (lo := p.1.val)
-    (hi := p1.2.val) hw hrep hfr hpfx (by omega)
-    (by simpa [show (3 * r + 1) % 3 = 1 by omega] using
-      Nat.lt_of_lt_of_eq p1.2.isLt (congrArg (2 ^ ·) hhigh))
-  have hf2 := nrIntraStep_framedTriple (dir := dir) (j := 3 * r + 2) (lo := p2.1.val)
-    (hi := p1.2.val) hw hrep hfr hpfx (by omega)
-    (by simpa [show (3 * r + 2) % 3 ≠ 1 by omega] using
-      Nat.lt_of_lt_of_eq p2.1.isLt (congrArg (2 ^ ·) hlow))
-  -- Rewrite each step's expected XOR output into the corresponding Feistel half-word.
-  unfold nrIntraExpectedStep at hf0 hf1 hf2
-  simp only [show (3 * r) % 3 ≠ 1 by omega, show (3 * r + 1) % 3 = 1 by omega,
-    show (3 * r + 2) % 3 ≠ 1 by omega, ↓reduceIte] at hf0 hf1 hf2
-  have hseeds := nrIntra_round_seeds_eq θ pfx dir hr p.1 p1.2 p2.1
-  have hp2_val : p.1.val ^^^ (blk.f₁ p1.2).val = p2.1.val := by
-    simp [p2, FeistelPerm.feistelPairEquiv_apply, FeistelPerm.feistelPair,
-      FeistelPerm.val_feistelHead, hp1_1]
-  have hp3_val : p1.2.val ^^^ (blk.f₂ p2.1).val = p3.2.val := by
-    simp [p3, FeistelPerm.feistelRightEquiv_apply, hp2_2]
-  rw [hseeds.seed0Eq, ← FeistelPerm.val_recoverLeft blk.f₀ p.2 p.1] at hf0
-  rw [hseeds.seed1Eq, hp2_val] at hf1
-  rw [hseeds.seed2Eq, hp3_val] at hf2
-  let env : NrIntraEnv := ⟨mkQEnv c U w k n_max base, pfx, dir⟩
-  change Memory.FramedTriple w s
-    (nrIntraStepGenProg (env, ⟨3 * r, p.1.val, p.2.val⟩) >>= fun st1 =>
-      nrIntraStepGenProg (env, st1) >>= fun st2 =>
-        nrIntraStepGenProg (env, st2) >>= fun st3 => pure st3) _ _ _
-  framed_triple
+  let blk := nrIntraBlocksForDir c U n_max θ pfx dir ⟨r, hr⟩
+  let h1 := FeistelPerm.recoverLeft blk.f₀ p.2 p.1
+  let l2 := FeistelPerm.recoverLeft blk.f₁ p.1 h1
+  let h3 := FeistelPerm.recoverLeft blk.f₂ h1 l2
+  obtain ⟨hs0, hs1, hs2⟩ := nrIntra_round_seeds_eq θ pfx dir hr p.1 h1 l2
+  have hstep {j lo hi out} hj hout :=
+    nrIntraStep_framedTriple (dir := dir) (j := j) (lo := lo) (hi := hi) (outSt := out)
+      hw hrep hfr hpfx hj hout
+  simp only [iterate]
+  exact ((hstep (j := 3 * r) (lo := p.1) (hi := p.2) (by omega)
+      (by simp [Nat.mul_mod_right, h1, blk, hs0])).call_eq subset_rfl
+    ((hstep (j := 3 * r + 1) (lo := p.1) (hi := h1) (by omega)
+        (by simp [show (3 * r + 1) % 3 = 1 by omega, l2, blk, hs1])).call_eq subset_rfl
+      ((hstep (j := 3 * r + 2) (lo := l2) (hi := h1) (out := ⟨3 * (r + 1), l2.val, h3.val⟩)
+          (by omega) (by simp [show (3 * r + 2) % 3 = 2 by omega, h3, blk, hs2,
+            show 3 * r + 2 + 1 = 3 * (r + 1) by omega])).call_eq subset_rfl
+        (Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩)))).mono (by omega) fun _ _ h => h
 
 private theorem nrIntra_blocks_framedTriple {pfx dir : ℕ}
     (hw : QuotientWitness w c U k n_max base (mkQEnv c U w k n_max base) s)
@@ -614,16 +489,12 @@ private theorem nrIntra_blocks_framedTriple {pfx dir : ℕ}
             p0).2.val⟩ ∧
         t' = s := by
   induction t with
-  | zero =>
-    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  | zero => exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
   | succ t ih =>
     rw [Nat.mul_succ, iterate_add]
-    have h1 := ih (Nat.le_of_succ_le ht)
-    have h2 := nrIntra_block_framedTriple (dir := dir) hw hrep hfr hpfx ht
-      (nrComposedPair (cubbyExp n_max) t
-        (fun i => nrIntraBlocksForDir c U n_max θ pfx dir
-          ⟨i.val, i.isLt.trans_le (Nat.le_of_succ_le ht)⟩) p0)
-    exact (Memory.FramedTriple.call_eq h1 subset_rfl h2).mono (by rw [Nat.add_mul]) fun _ _ h => h
+    exact ((ih (Nat.le_of_succ_le ht)).call_eq subset_rfl
+      (nrIntra_block_framedTriple (dir := dir) hw hrep hfr hpfx ht _)).mono
+      (by rw [Nat.add_mul]) fun _ _ h => h
 
 /-- Read-only `Memory.FramedTriple` refinement of the 21-step `nrIntraLoopGenProg` against
 `intraNREquiv` (when `dir = 0`) and `(intraNREquiv ...).symm` (when `dir ≠ 0`). -/
@@ -638,51 +509,21 @@ theorem nrIntraLoop_framedTriple {pfx dir : ℕ}
       (21 * singleEvalCost c) ∅ fun r t =>
         r = (if dir = 0 then (intraNREquiv c U n_max θ pfx sIn).val
              else ((intraNREquiv c U n_max θ pfx).symm sIn).val) ∧ t = s := by
-  -- Split `sIn` into its low and high `3 * logLogFactor n_max`-bit halves.
   let sIn' : Fin (2 ^ cubbyExp n_max) := ⟨sIn.val, sIn.isLt⟩
   let p0 := nrSplitEquiv (cubbyExp n_max) sIn'
-  have h7 := nrIntra_blocks_framedTriple (dir := dir) hw hrep hfr hpfx p0 7 le_rfl
-  have hlow : nrHalfLow (cubbyExp n_max) = 3 * Dynamic.logLogFactor n_max :=
-    nrHalfLow_six_mul (Dynamic.logLogFactor n_max)
-  have hp0_1 : sIn.val &&& (mkQEnv c U w k n_max base).qp.maskHalf = p0.1.val := by
-    rw [mkQEnv_qp]
-    dsimp only [mkQuotientParams]
-    change sIn.val &&& (2 ^ (3 * Dynamic.logLogFactor n_max) - 1) =
-      FeistelQuotient.keyLow (nrHalfLow (cubbyExp n_max)) sIn.val
-    rw [FeistelQuotient.keyLow, hlow, Nat.and_two_pow_sub_one_eq_mod]
-  have hp0_2 : sIn.val >>> (mkQEnv c U w k n_max base).qp.threeEll = p0.2.val := by
-    rw [mkQEnv_qp]
-    dsimp only [mkQuotientParams]
-    change sIn.val >>> (3 * Dynamic.logLogFactor n_max) =
-      FeistelQuotient.keyQuotient (nrHalfLow (cubbyExp n_max)) sIn.val
-    rw [FeistelQuotient.keyQuotient, hlow, Nat.shiftRight_eq_div_pow]
-  -- Recombine the final Feistel pair and identify it with `intraNREquiv` / `intraNREquiv.symm`.
-  set blks := nrIntraBlocksForDir c U n_max θ pfx dir
-  set pFinal := nrComposedPair (cubbyExp n_max) 7 blks p0
-  have hpure : Memory.FramedTriple w s
-      (pure (pFinal.1.val ||| (pFinal.2.val <<< (mkQEnv c U w k n_max base).qp.threeEll))) 0 ∅
-      fun r t => r = (if dir = 0 then (intraNREquiv c U n_max θ pfx sIn).val
-        else ((intraNREquiv c U n_max θ pfx).symm sIn).val) ∧ t = s := by
-    refine Memory.FramedTriple.pure ⟨?_, rfl⟩
-    rw [mkQEnv_qp]
-    dsimp only [mkQuotientParams]
-    rw [← hlow, Nat.or_shiftLeft_eq_add_mul pFinal.1.isLt]
-    have hcomp_fin : (nrSplitEquiv (cubbyExp n_max)).symm pFinal =
-        nrComposedEquiv (cubbyExp n_max) 7 blks sIn' := by
-      rw [nrComposedEquiv_eq_permCongr, Equiv.permCongr_apply, Equiv.symm_symm]
-    have hcomp : pFinal.1.val + 2 ^ nrHalfLow (cubbyExp n_max) * pFinal.2.val =
-        (nrComposedEquiv (cubbyExp n_max) 7 blks sIn).val :=
-      (congrArg Fin.val hcomp_fin).trans
-        (congrArg (fun x => (nrComposedEquiv (cubbyExp n_max) 7 blks x).val) (Fin.ext rfl))
-    rw [hcomp]
-    by_cases hdir : dir = 0
-    · simp only [hdir, ↓reduceIte, blks, nrIntraBlocksForDir]
-      rfl
-    · simp only [hdir, ↓reduceIte, blks, nrIntraBlocksForDir, ← nrComposedEquiv_symm]
-      rfl
-  unfold nrIntraLoopGenProg nrIntraLoopInnerGenProg
-  simp only [pure_bind, hp0_1, hp0_2]
-  exact (Memory.FramedTriple.call_eq h7 subset_rfl hpure).mono (by omega) fun _ _ h => h
+  have hlow : _ = nrHalfLow (cubbyExp n_max) := (nrHalfLow_six_mul _).symm
+  have hblks := nrIntra_blocks_framedTriple (dir := dir) hw hrep hfr hpfx p0 7 le_rfl
+  simp only [nrIntraLoopGenProg, nrIntraLoopInnerGenProg, pure_bind, mkQEnv_qp, mkQuotientParams,
+    Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow, hlow]
+  framed_triple
+  refine ⟨?_, rfl⟩
+  rw [Nat.or_shiftLeft_eq_add_mul (Fin.isLt _),
+    show ∀ p, p.1.val + 2 ^ nrHalfLow (cubbyExp n_max) * p.2.val =
+      ((nrSplitEquiv (cubbyExp n_max)).symm p).val from fun _ => rfl,
+    congrArg Fin.val (nrSplit_nrComposedPair (cubbyExp n_max) 7 _ sIn')]
+  by_cases hdir : dir = 0 <;> simp only [hdir, ↓reduceIte, nrIntraBlocksForDir, intraNREquiv]
+  · rfl
+  · exact congrArg (fun e : Equiv.Perm _ => (e sIn').val) (nrComposedEquiv_symm ..).symm
 
 end Refinement
 

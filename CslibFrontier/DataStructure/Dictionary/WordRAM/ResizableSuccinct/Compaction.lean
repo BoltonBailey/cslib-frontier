@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.CircularWindow
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Circular Tail-to-Dense Compaction Bijection, Key Reconstruction, and `CompactedRep`
@@ -96,20 +95,17 @@ theorem windowInv_canon {M b n : ℕ} (hn : n ≤ M) :
     WindowInv M b n (canonTD M b) (circOffset M b) ∧
     (∀ i, canonTD M b i < max M 1) ∧ (∀ i, circOffset M b i < max M 1) := by
   rcases Nat.eq_zero_or_pos M with rfl | hM
-  · obtain rfl : n = 0 := by omega
-    refine ⟨windowInv_zero 0 b _ _, fun _ => ?_, fun _ => ?_⟩ <;> simp [canonTD, circOffset]
-  · have hM0 : M ≠ 0 := hM.ne'
-    have hmax : max M 1 = M := max_eq_left hM
-    have htd_eq (t : ℕ) : canonTD M b t = (b + t) % M := ite_eq_right hM0
-    refine ⟨⟨fun t _ => by rw [htd_eq]; exact Nat.mod_lt _ hM, fun t ht => ?_, fun t ht => ?_,
-      fun d hlo hhi => ?_⟩,
-      fun i => by rw [hmax, htd_eq]; exact Nat.mod_lt _ hM,
-      fun i => by rw [hmax]; exact circOffset_lt hM⟩
-    · rw [htd_eq, denseOfCirc_mod_self (by omega) (by omega)]; omega
-    · rw [htd_eq]; exact circOffset_add_mod (by omega)
-    · have h1 := circOffset_mod_self hlo (by omega : d < b + M)
-      rw [h1]
-      exact ⟨by omega, by rw [htd_eq, Nat.add_sub_of_le hlo]⟩
+  · exact ⟨by simpa [show n = 0 by omega] using windowInv_zero 0 b _ _,
+      by simp [canonTD], by simp [circOffset]⟩
+  · have htd (t) : canonTD M b t = (b + t) % M := ite_eq_right hM.ne'
+    exact ⟨⟨fun t _ => htd t ▸ Nat.mod_lt _ hM,
+      fun t ht => by grind [denseOfCirc_mod_self (M := M) (base := b) (d := b + t)],
+      fun t ht => htd t ▸ circOffset_add_mod (by omega), fun d hlo hhi =>
+        ⟨by grind [circOffset_mod_self hlo (show d < b + M by omega)],
+          by simp [circOffset_mod_self hlo (show d < b + M by omega), htd,
+            Nat.add_sub_of_le hlo]⟩⟩,
+      fun i => (htd i ▸ Nat.mod_lt _ hM).trans_le (le_max_left M 1),
+      fun i => (circOffset_lt hM).trans_le (le_max_left M 1)⟩
 
 /-- Map a physical slot `phys < N` to its dense index `d < n`:
 when `bucketBits N = 0`, `phys`; else `phys` on full slabs `< gm 0 * slabSize N` and
@@ -139,29 +135,10 @@ private theorem winGrow_core_spec {M b₀ b n d_new : ℕ} {td dt : ℕ → ℕ}
     let td' := Function.update td n c_new
     let dt' := Function.update dt c_new n
     WindowInv M b (n + 1) td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) := by
-  intro c_new td' dt'
-  have hc_lt : c_new < M := Nat.mod_lt d_new (by omega)
-  have hcirc_new : denseOfCirc M b c_new = d_new :=
-    denseOfCirc_mod_self hd_new_lo (by omega)
-  refine ⟨⟨fun t ht => ?_, fun t ht => ?_, fun t ht => ?_, fun d hlo hhi => ?_⟩,
-    fun i => ?_, fun i => ?_⟩
-  · rcases Nat.lt_succ_iff_lt_or_eq.mp ht with ht' | rfl <;> dsimp only [td'] <;> update_simp
-    · exact hw.td_lt t ht'
-    · exact hc_lt
-  · rcases Nat.lt_succ_iff_lt_or_eq.mp ht with ht' | rfl <;> dsimp only [td'] <;> update_simp
-    · exact (hdense t ht').1
-    · rw [hcirc_new]; exact hd_new_hi
-  · rcases Nat.lt_succ_iff_lt_or_eq.mp ht with ht' | rfl <;> dsimp only [td', dt']
-    · have := (hdense t ht').2; update_simp; exact hw.dt_td t ht'
-    · update_simp
-  · by_cases hd : d = d_new <;> dsimp only [td', dt']
-    · subst hd; update_simp; exact ⟨Nat.lt_succ_self n, rfl⟩
-    · obtain ⟨hlo₀, hhi₀⟩ := howner d hlo hhi hd
-      have hown := hw.owner_valid d hlo₀ hhi₀
-      have : d % M ≠ c_new := by rw [← hown.2]; exact (hdense _ hown.1).2
-      have := hown.1; update_simp; exact ⟨by omega, hown.2⟩
-  · by_cases hi : i = n <;> dsimp only [td'] <;> update_simp <;> [exact hc_lt; exact htd_b i]
-  · by_cases hi : i = c_new <;> dsimp only [dt'] <;> update_simp <;> [omega; exact hdt_b i]
+  have := Nat.mod_lt d_new (by omega : 0 < M)
+  have := denseOfCirc_mod_self hd_new_lo (by omega : d_new < b + M)
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;>
+    grind [Function.update_apply, hw.td_lt, hw.dt_td, hw.owner_valid]
 
 /-- Grow the circular window `[b, b + n)` on the right by 1 to `[b, b + (n + 1))`. -/
 @[expose] def winGrowRight (M b n : ℕ) : (ℕ → ℕ) × (ℕ → ℕ) → (ℕ → ℕ) × (ℕ → ℕ)
@@ -173,14 +150,11 @@ theorem winGrowRight_spec {M b n : ℕ} {td dt : ℕ → ℕ}
     (hw : WindowInv M b n td dt) (hM : n + 1 ≤ M)
     (htd_b : ∀ i, td i < M) (hdt_b : ∀ i, dt i < M) :
     match winGrowRight M b n (td, dt) with
-    | (td', dt') => WindowInv M b (n + 1) td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) := by
-  dsimp only [winGrowRight]
-  refine winGrow_core_spec hw hM htd_b hdt_b (d_new := b + n) (by omega) (by omega)
-    (fun t ht => ⟨by have := hw.dense_lt t ht; omega, fun heq => ?_⟩)
-    (fun d hlo hhi hne => ⟨hlo, by omega⟩)
-  have hlt := hw.dense_lt t ht
-  rw [heq, denseOfCirc_mod_self (by omega) (by omega)] at hlt
-  omega
+    | (td', dt') => WindowInv M b (n + 1) td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) :=
+  winGrow_core_spec hw hM htd_b hdt_b (d_new := b + n) (by omega) (by omega)
+    (fun t ht => ⟨Nat.lt_succ_of_lt (hw.dense_lt t ht), fun heq => by
+      grind [hw.dense_lt t ht, denseOfCirc_mod_self (M := M) (base := b) (d := b + n)]⟩)
+    (fun _ _ _ _ => ⟨by omega, by omega⟩)
 
 /-- Grow the circular window `[b + 1, b + 1 + n)` on the left by 1 to `[b, b + (n + 1))`. -/
 @[expose] def winGrowLeft (M b n : ℕ) : (ℕ → ℕ) × (ℕ → ℕ) → (ℕ → ℕ) × (ℕ → ℕ)
@@ -192,17 +166,12 @@ theorem winGrowLeft_spec {M b n : ℕ} {td dt : ℕ → ℕ}
     (hw : WindowInv M (b + 1) n td dt) (hM : n + 1 ≤ M)
     (htd_b : ∀ i, td i < M) (hdt_b : ∀ i, dt i < M) :
     match winGrowLeft M b n (td, dt) with
-    | (td', dt') => WindowInv M b (n + 1) td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) := by
-  dsimp only [winGrowLeft]
-  refine winGrow_core_spec hw hM htd_b hdt_b (d_new := b) le_rfl (by omega)
-    (fun t ht => ?_) (fun _ _ _ _ => ⟨by omega, by omega⟩)
-  obtain ⟨heq, hne⟩ := denseOfCirc_pred_of_lt (b := b) (hw.td_lt t ht)
-    (by have := hw.dense_lt t ht; omega)
-  exact ⟨heq.trans_lt (by have := hw.dense_lt t ht; omega), hne⟩
-
-private theorem WindowInv.td_inj {M b n : ℕ} {td dt : ℕ → ℕ} (hw : WindowInv M b n td dt)
-    {t₁ t₂ : ℕ} (ht₁ : t₁ < n) (ht₂ : t₂ < n) (heq : td t₁ = td t₂) : t₁ = t₂ := by
-  rw [← hw.dt_td t₁ ht₁, ← hw.dt_td t₂ ht₂, heq]
+    | (td', dt') => WindowInv M b (n + 1) td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) :=
+  winGrow_core_spec hw hM htd_b hdt_b (d_new := b) le_rfl (by omega)
+    (fun t ht => by
+      have := hw.dense_lt t ht
+      grind [denseOfCirc_pred_of_lt (b := b) (hw.td_lt t ht) (by omega)])
+    (fun _ _ _ _ => ⟨by omega, by omega⟩)
 
 /-- Shrink the circular window `[b, b + (n + 1))` on the right by 1 to `[b, b + n)`. -/
 @[expose] def winShrinkRight (M b n : ℕ) : (ℕ → ℕ) × (ℕ → ℕ) → (ℕ → ℕ) × (ℕ → ℕ)
@@ -212,65 +181,34 @@ private theorem WindowInv.td_inj {M b n : ℕ} {td dt : ℕ → ℕ} (hw : Windo
     let c_last := td n
     (Function.update td t_rem c_last, Function.update dt c_last t_rem)
 
-private theorem winShrink_core_spec {M b b' n : ℕ} {td dt : ℕ → ℕ} {c_rem : ℕ}
-    (hw : WindowInv M b (n + 1) td dt)
+private theorem winShrink_core_spec {M b b' n d_rem : ℕ} {td dt : ℕ → ℕ}
+    (hw : WindowInv M b (n + 1) td dt) (hM : n + 1 ≤ M)
     (htd_b : ∀ i, td i < M) (hdt_b : ∀ i, dt i < M)
-    (hown_rem : dt c_rem < n + 1 ∧ td (dt c_rem) = c_rem)
-    (hlt_b' : ∀ t < n + 1, t ≠ dt c_rem → denseOfCirc M b' (td t) < b' + n)
-    (hne_crem : ∀ d, b' ≤ d → d < b' + n → d % M ≠ c_rem)
-    (howner : ∀ d, b' ≤ d → d < b' + n → dt (d % M) < n + 1 ∧ td (dt (d % M)) = d % M) :
+    (hrem_lo : b ≤ d_rem) (hrem_hi : d_rem < b + (n + 1))
+    (hsub : ∀ d, b' ≤ d → d < b' + n → b ≤ d ∧ d < b + (n + 1) ∧ d ≠ d_rem)
+    (hlt_b' : ∀ t < n + 1, td t ≠ d_rem % M → denseOfCirc M b' (td t) < b' + n) :
+    let c_rem := d_rem % M
     let t_rem := dt c_rem
     let c_last := td n
     let td' := Function.update td t_rem c_last
     let dt' := Function.update dt c_last t_rem
     WindowInv M b' n td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) := by
-  intro t_rem c_last td' dt'
-  have ht_rem_lt : t_rem < n + 1 := hown_rem.1
-  have htd_trem : td t_rem = c_rem := hown_rem.2
-  have hc_last_lt : c_last < M := hw.td_lt n (Nat.lt_succ_self n)
-  refine ⟨⟨fun t ht => ?_, fun t ht => ?_, fun t ht => ?_, fun d hlo hhi => ?_⟩,
-    fun i => ?_, fun i => ?_⟩
-  · by_cases heq : t = t_rem <;> dsimp only [td'] <;> update_simp
-    · exact hc_last_lt
-    · exact hw.td_lt t (by omega)
-  · by_cases heq : t = t_rem <;> dsimp only [td'] <;> update_simp
-    · exact hlt_b' n (Nat.lt_succ_self n) (by omega)
-    · exact hlt_b' t (by omega) heq
-  · by_cases heq : t = t_rem <;> dsimp only [td', dt']
-    · update_simp; exact heq.symm
-    · have : td t ≠ c_last := fun hc =>
-        Nat.ne_of_lt ht (hw.td_inj (by omega) (Nat.lt_succ_self n) hc)
-      update_simp; exact hw.dt_td t (by omega)
-  · have hown := howner d hlo hhi
-    have hne_c := hne_crem d hlo hhi
-    have hne_trem : dt (d % M) ≠ t_rem := fun heq => hne_c (by rw [← hown.2, heq, htd_trem])
-    by_cases hclast : d % M = c_last <;> dsimp only [dt', td'] <;> update_simp
-    · have : t_rem ≠ n := fun heq => hne_c (by rw [hclast, ← htd_trem, heq])
-      exact ⟨by omega, hclast.symm⟩
-    · have : dt (d % M) ≠ n := fun heq => hclast (by rw [← hown.2, heq])
-      exact ⟨by omega, hown.2⟩
-  · by_cases hi : i = t_rem <;> dsimp only [td'] <;> update_simp <;>
-      [exact hc_last_lt; exact htd_b i]
-  · by_cases hi : i = c_last <;> dsimp only [dt'] <;> update_simp <;>
-      [exact hdt_b c_rem; exact hdt_b i]
+  have htd_inj : ∀ t₁ < n + 1, ∀ t₂ < n + 1, td t₁ = td t₂ → t₁ = t₂ :=
+    fun t₁ h₁ t₂ h₂ h => by rw [← hw.dt_td t₁ h₁, ← hw.dt_td t₂ h₂, h]
+  have hne_crem : ∀ d, b' ≤ d → d < b' + n → d % M ≠ d_rem % M := fun d hlo hhi =>
+    mt (mod_inj_of_range (hsub d hlo hhi).1 ((hsub d hlo hhi).2.1.trans_le (by omega))
+      hrem_lo (by omega)) (hsub d hlo hhi).2.2
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> grind [Function.update_apply, hw.td_lt, hw.dt_td,
+    hw.owner_valid, hw.owner_valid d_rem hrem_lo hrem_hi, hw.td_lt n (Nat.lt_succ_self n)]
 
 theorem winShrinkRight_spec {M b n : ℕ} {td dt : ℕ → ℕ}
     (hw : WindowInv M b (n + 1) td dt) (hM : n + 1 ≤ M)
     (htd_b : ∀ i, td i < M) (hdt_b : ∀ i, dt i < M) :
     match winShrinkRight M b n (td, dt) with
-    | (td', dt') => WindowInv M b n td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) := by
-  dsimp only [winShrinkRight]
-  have hown_rem := hw.owner_valid (b + n) (by omega) (by omega)
-  have hlt_bn : ∀ t < n + 1, t ≠ dt ((b + n) % M) → denseOfCirc M b (td t) < b + n :=
-    fun t ht hne => by
-    have hlt := hw.dense_lt t ht
-    have hne_d : denseOfCirc M b (td t) ≠ b + n := fun hd => by
-      have hmod := (denseOfCirc_eq_self_iff (hw.td_lt t ht) (by omega) (by omega)).mp hd
-      exact hne (hw.td_inj ht hown_rem.1 (hmod.trans hown_rem.2.symm))
-    omega
-  exact winShrink_core_spec hw htd_b hdt_b hown_rem hlt_bn
-    (fun d hlo hhi => mt (mod_inj_of_range hlo (by omega) (by omega) (by omega)) (by omega))
-    (fun d hlo hhi => hw.owner_valid d hlo (by omega))
+    | (td', dt') => WindowInv M b n td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) :=
+  winShrink_core_spec hw hM htd_b hdt_b (d_rem := b + n) (by omega) (by omega)
+    (fun _ _ _ => ⟨by omega, by omega, by omega⟩)
+    fun t ht hne => by grind [hw.dense_lt t ht, denseOfCirc_mod (base := b) (hw.td_lt t ht)]
 
 /-- Shrink the circular window `[b, b + (n + 1))` on the left by 1 to `[b + 1, b + 1 + n)`. -/
 @[expose] def winShrinkLeft (M b n : ℕ) : (ℕ → ℕ) × (ℕ → ℕ) → (ℕ → ℕ) × (ℕ → ℕ)
@@ -284,54 +222,42 @@ theorem winShrinkLeft_spec {M b n : ℕ} {td dt : ℕ → ℕ}
     (hw : WindowInv M b (n + 1) td dt) (hM : n + 1 ≤ M)
     (htd_b : ∀ i, td i < M) (hdt_b : ∀ i, dt i < M) :
     match winShrinkLeft M b n (td, dt) with
-    | (td', dt') => WindowInv M (b + 1) n td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) := by
-  dsimp only [winShrinkLeft]
-  have hown_rem := hw.owner_valid b le_rfl (by omega)
-  have hsucc : ∀ t < n + 1, t ≠ dt (b % M) → denseOfCirc M (b + 1) (td t) < b + 1 + n :=
-    fun t ht hne => by
-      have hlt := hw.dense_lt t ht
-      have hne_c : td t ≠ b % M := fun hc =>
-        hne (hw.td_inj ht hown_rem.1 (hc.trans hown_rem.2.symm))
-      rw [denseOfCirc_succ_of_ne_mod (hw.td_lt t ht) hne_c]; omega
-  exact winShrink_core_spec hw htd_b hdt_b hown_rem hsucc
-    (fun d hlo hhi => mt (mod_inj_of_range (by omega) (by omega) le_rfl (by omega)) (by omega))
-    (fun d hlo hhi => hw.owner_valid d (by omega) (by omega))
+    | (td', dt') => WindowInv M (b + 1) n td' dt' ∧ (∀ i, td' i < M) ∧ (∀ i, dt' i < M) :=
+  winShrink_core_spec hw hM htd_b hdt_b (d_rem := b) le_rfl (by omega)
+    (fun _ _ _ => ⟨by omega, by omega, by omega⟩)
+    fun t ht hne => by grind [hw.dense_lt t ht, denseOfCirc_succ_of_ne_mod (hw.td_lt t ht) hne]
+
+private theorem physByBase_update_dt {N : ℕ} (b b' L d₀ v : ℕ) {dt : ℕ → ℕ}
+    (hb_pos : 0 < bucketBits N) (hd₀_lo : L ≤ d₀) (hd₀_hi : d₀ < L + maxTailItems N) :
+    let dt' := Function.update dt (d₀ % maxTailItems N) v
+    (¬d₀ < b' → physByBase N b' dt' d₀ = N - 1 - v) ∧
+    (∀ d < L + maxTailItems N, (d < b' ↔ d < b) → (¬d < b → L ≤ d) → d ≠ d₀ →
+      physByBase N b' dt' d = physByBase N b dt d) := by
+  refine ⟨fun h => by simp [physByBase, hb_pos.ne', h], fun d hd hiff hL hne => ?_⟩
+  simp only [physByBase, hb_pos.ne', hiff, ↓reduceIte]
+  split_ifs with hlt
+  · rfl
+  · rw [Function.update_of_ne (mt (mod_inj_of_range (hL hlt) hd hd₀_lo hd₀_hi) hne)]
 
 theorem physByBase_winGrowRight {N b n : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hM : n + 1 ≤ maxTailItems N) :
     match winGrowRight (maxTailItems N) b n (td, dt) with
     | (_, dt') =>
       physByBase N b dt' (b + n) = N - 1 - n ∧
-      (∀ d < b + n, physByBase N b dt' d = physByBase N b dt d) := by
-  dsimp only [winGrowRight]
-  refine ⟨?_, fun d hd => ?_⟩
-  · simp only [physByBase, hb_pos.ne', Nat.not_lt.mpr (Nat.le_add_right _ _), ↓reduceIte,
-      Function.update_self]
-  · simp only [physByBase, hb_pos.ne', ↓reduceIte]
-    split_ifs with hlt
-    · rfl
-    · have : d % maxTailItems N ≠ (b + n) % maxTailItems N :=
-        mt (mod_inj_of_range (L := b) (by omega) (by omega) (by omega) (by omega)) (by omega)
-      update_simp
+      (∀ d < b + n, physByBase N b dt' d = physByBase N b dt d) :=
+  let ⟨h0, hk⟩ := physByBase_update_dt b b b (b + n) n hb_pos (by omega) (by omega)
+  ⟨h0 (by omega), fun d hd => hk d (by omega) Iff.rfl (by omega) (by omega)⟩
 
 theorem physByBase_winGrowLeft {N b n : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hM : n + 1 ≤ maxTailItems N) :
     match winGrowLeft (maxTailItems N) b n (td, dt) with
     | (_, dt') =>
       physByBase N b dt' b = N - 1 - n ∧
-      (∀ d < b + 1 + n, d ≠ b → physByBase N b dt' d = physByBase N (b + 1) dt d) := by
-  dsimp only [winGrowLeft]
-  refine ⟨?_, fun d hd hne => ?_⟩
-  · simp only [physByBase, hb_pos.ne', lt_irrefl, ↓reduceIte, Function.update_self]
-  · have h1 : d < b + 1 ↔ d < b := by omega
-    simp only [physByBase, hb_pos.ne', h1, ↓reduceIte]
-    split_ifs
-    · rfl
-    · have := mt (mod_inj_of_range (M := maxTailItems N) (by omega) (by omega) le_rfl (by omega))
-        hne
-      update_simp
+      (∀ d < b + 1 + n, d ≠ b → physByBase N b dt' d = physByBase N (b + 1) dt d) :=
+  let ⟨h0, hk⟩ := physByBase_update_dt (b + 1) b b b n hb_pos le_rfl (by omega)
+  ⟨h0 (by omega), fun d hd hne => hk d (by omega) (by omega) (by omega) hne⟩
 
-private theorem physByBase_update_dt_last {N b b' n t_rem : ℕ} {td dt : ℕ → ℕ}
+private theorem physByBase_update_dt_last {N b n : ℕ} (b' t_rem : ℕ) {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hw : WindowInv (maxTailItems N) b (n + 1) td dt)
     (hM : n + 1 ≤ maxTailItems N) :
     let d_last := denseOfCirc (maxTailItems N) b (td n)
@@ -340,21 +266,11 @@ private theorem physByBase_update_dt_last {N b b' n t_rem : ℕ} {td dt : ℕ �
     (¬(d_last < b') → physByBase N b' dt' d_last = N - 1 - t_rem) ∧
     (∀ d < b + n + 1, (d < b' ↔ d < b) → d ≠ d_last →
       physByBase N b' dt' d = physByBase N b dt d) := by
-  set M := maxTailItems N
-  set d_last := denseOfCirc M b (td n)
-  have hd_last_lt : d_last < b + n + 1 := hw.dense_lt n (Nat.lt_succ_self n)
-  have hd_last_ge : b ≤ d_last := denseOfCirc_ge M b (td n)
-  have hd_last_mod : d_last % M = td n :=
-    denseOfCirc_mod (hw.td_lt n (Nat.lt_succ_self n))
-  refine ⟨hd_last_ge, hd_last_lt, fun hnot => ?_, fun d hd hiff hne => ?_⟩
-  · simp only [physByBase, hb_pos.ne', hnot, ↓reduceIte, M, hd_last_mod, Function.update_self]
-  · simp only [physByBase, hb_pos.ne', ↓reduceIte]
-    by_cases hlt : d < b
-    · simp only [hlt, hiff.mpr hlt, ↓reduceIte]
-    · simp only [hlt, mt hiff.mp hlt, ↓reduceIte]
-      have : d % M ≠ td n := hd_last_mod ▸
-        mt (mod_inj_of_range (by omega) (by omega) hd_last_ge (by omega)) hne
-      update_simp
+  obtain ⟨h0, hk⟩ := physByBase_update_dt b b' b _ t_rem hb_pos (denseOfCirc_ge ..)
+    ((hw.dense_lt n (Nat.lt_succ_self n)).trans_le (by omega))
+  rw [denseOfCirc_mod (hw.td_lt n (Nat.lt_succ_self n))] at h0 hk
+  exact ⟨denseOfCirc_ge .., hw.dense_lt n (Nat.lt_succ_self n), h0,
+    fun d hd hiff hne => hk d (by omega) hiff (by omega) hne⟩
 
 theorem physByBase_winShrinkRight {N b n : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hw : WindowInv (maxTailItems N) b (n + 1) td dt)
@@ -364,12 +280,10 @@ theorem physByBase_winShrinkRight {N b n : ℕ} {td dt : ℕ → ℕ}
       let d_last := denseOfCirc (maxTailItems N) b (td n)
       d_last < b + n + 1 ∧
       physByBase N b dt' d_last = physByBase N b dt (b + n) ∧
-      (∀ d < b + n, d ≠ d_last → physByBase N b dt' d = physByBase N b dt d) := by
-  dsimp only [winShrinkRight]
-  obtain ⟨hge, hlt, hlast, hkeep⟩ := physByBase_update_dt_last (b' := b)
-    (t_rem := dt ((b + n) % maxTailItems N)) hb_pos hw hM
-  refine ⟨hlt, (hlast (by omega)).trans ?_, fun d hd hne => hkeep d (by omega) Iff.rfl hne⟩
-  simp only [physByBase, hb_pos.ne', Nat.not_lt.mpr (Nat.le_add_right b n), ↓reduceIte]
+      (∀ d < b + n, d ≠ d_last → physByBase N b dt' d = physByBase N b dt d) :=
+  let ⟨hge, hlt, hlast, hkeep⟩ := physByBase_update_dt_last b _ hb_pos hw hM
+  ⟨hlt, (hlast (by omega)).trans (by simp [physByBase, hb_pos.ne']),
+    fun d hd => hkeep d (by omega) Iff.rfl⟩
 
 theorem physByBase_winShrinkLeft {N b n : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hw : WindowInv (maxTailItems N) b (n + 1) td dt)
@@ -380,12 +294,9 @@ theorem physByBase_winShrinkLeft {N b n : ℕ} {td dt : ℕ → ℕ}
       b ≤ d_last ∧ d_last < b + n + 1 ∧
       (b < d_last → physByBase N (b + 1) dt' d_last = N - 1 - dt (b % maxTailItems N)) ∧
       (∀ d < b + 1 + n, d ≠ b → d ≠ d_last →
-        physByBase N (b + 1) dt' d = physByBase N b dt d) := by
-  dsimp only [winShrinkLeft]
-  obtain ⟨hge, hlt, hlast, hkeep⟩ := physByBase_update_dt_last (b' := b + 1)
-    (t_rem := dt (b % maxTailItems N)) hb_pos hw hM
-  exact ⟨hge, hlt, fun hgt => hlast (by omega),
-    fun d hd hneb hne => hkeep d (by omega) (by omega) hne⟩
+        physByBase N (b + 1) dt' d = physByBase N b dt d) :=
+  let ⟨hge, hlt, hlast, hkeep⟩ := physByBase_update_dt_last (b + 1) _ hb_pos hw hM
+  ⟨hge, hlt, fun _ => hlast (by omega), fun d hd hneb => hkeep d (by omega) (by omega)⟩
 
 /-! ## Section 2: Direct $O(1)$ Bucket-Owner and Logical-Slot Inversion on Dense Indices -/
 
@@ -409,31 +320,27 @@ theorem physByBase_winShrinkLeft {N b n : ℕ} {td dt : ℕ → ℕ}
 
 theorem denseOfPhys_slab {N : ℕ} (gm td : ℕ → ℕ) {g : ℕ} (hg : g < gm 0 * slabSize N) :
     denseOfPhys N gm td g = g := by
-  unfold denseOfPhys; split_ifs <;> rfl
+  simp [denseOfPhys, hg]
 
 theorem denseOfPhys_tail {N : ℕ} (hb : 0 < bucketBits N) {gm : ℕ → ℕ}
     (hSN : gm 0 * slabSize N + gm 1 ≤ N) (td : ℕ → ℕ) {t : ℕ} (ht : t < gm 1) :
     denseOfPhys N gm td (N - 1 - t) =
       denseOfCirc (maxTailItems N) (gm 0 * slabSize N) (td t) := by
-  unfold denseOfPhys
-  rw [ite_eq_right hb.ne', ite_eq_right (by omega), Nat.sub_sub_self (by omega)]
+  simp [denseOfPhys, hb.ne', show ¬N - 1 - t < gm 0 * slabSize N by omega,
+    Nat.sub_sub_self (show t ≤ N - 1 by omega)]
 
 theorem physOfDense_denseOfPhys_slab {N : ℕ} (gm td dt : ℕ → ℕ) {g : ℕ}
     (hg : g < gm 0 * slabSize N) :
     physOfDense N gm dt (denseOfPhys N gm td g) = g := by
-  rw [denseOfPhys_slab gm td hg]
-  unfold physOfDense physByBase; split_ifs <;> rfl
+  simp [denseOfPhys_slab gm td hg, physOfDense, physByBase, hg]
 
 theorem physOfDense_denseOfPhys_tail {N : ℕ} {gm td dt : ℕ → ℕ}
     (htd : TailDenseInv N (gm 0) (gm 1) td dt) (hb : 0 < bucketBits N)
     (hSN : gm 0 * slabSize N + gm 1 ≤ N) {t : ℕ} (ht : t < gm 1) :
     physOfDense N gm dt (denseOfPhys N gm td (N - 1 - t)) = N - 1 - t := by
-  rw [denseOfPhys_tail hb hSN td ht]
-  have hc_lt : td t < maxTailItems N := htd.td_lt t ht
   have hge := denseOfCirc_ge (maxTailItems N) (gm 0 * slabSize N) (td t)
-  unfold physOfDense physByBase
-  rw [ite_eq_right hb.ne', ite_eq_right (by omega), denseOfCirc_mod hc_lt,
-    htd.dt_td t ht]
+  simp [denseOfPhys_tail hb hSN td ht, physOfDense, physByBase, hb.ne', Nat.not_lt.mpr hge,
+    denseOfCirc_mod (htd.td_lt t ht), htd.dt_td t ht]
 
 /-- Active slot count (`= Succinct.totalSlots N gm`). -/
 abbrev epochTotalSlots (N : ℕ) (gm : ℕ → ℕ) : ℕ :=
@@ -448,76 +355,50 @@ theorem ownerBucketOfDense_lt_and_slotOf {N : ℕ} {gm td dt : ℕ → ℕ}
     let b := ownerBucketOfDense N gm dt d
     let j := logicalIdxOfDense N gm dt d
     b < numBuckets N ∧ j < bCount N gm b ∧ denseOfPhys N gm td (slotOf N gm b j) = d := by
-  intro b j
   rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
   · simp only [epochTotalSlots, hb0, ↓reduceIte] at hd
-    simp [b, j, ownerBucketOfDense, logicalIdxOfDense, numBuckets, bCount, denseOfPhys, slotOf,
-      hb0, hd]
-  · have htd' := htd hb_pos
-    have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
-    simp only [epochTotalSlots, hb_ne, ↓reduceIte] at hd
-    have hK : 0 < slabSize N := slabSize_pos N
-    have hslab := hslot.multi_slab hb_pos
-    have htail := hslot.multi_tail hb_pos
-    have hSN := hslot.multi_total_le hb_pos
+    simp [ownerBucketOfDense, logicalIdxOfDense, numBuckets, bCount, denseOfPhys, slotOf, hb0, hd]
+  · simp only [epochTotalSlots, hb_pos.ne', ↓reduceIte] at hd
+    have hK := slabSize_pos N
     by_cases hdS : d < gm 0 * slabSize N
-    · have hp_lt : d / slabSize N < gm 0 := (Nat.div_lt_iff_lt_mul hK).mpr hdS
-      have hrem_lt : d % slabSize N < slabSize N := Nat.mod_lt d hK
-      obtain ⟨hb_lt, hs_lt, hptr_eq⟩ := hslab.owner_valid (d / slabSize N)
-        (by rwa [← hslab.nslabs_eq])
-      have hb_def : b = gm (gmSlabOwnerBIdx N (d / slabSize N)) := by
-        simp [b, ownerBucketOfDense, hb_ne, hdS]
-      have hj_def : j = gm (gmSlabOwnerSIdx N (d / slabSize N)) * slabSize N +
-          (slabSize N - 1 - d % slabSize N) := by simp [j, logicalIdxOfDense, hb_ne, hdS]
-      have hj_slab : j < gm (gmQIdx b) * slabSize N := by rw [hj_def, hb_def]; stride_omega
-      have hj_div : j / slabSize N = gm (gmSlabOwnerSIdx N (d / slabSize N)) := by
-        stride_omega [Nat.mul_comm (slabSize N) (j / slabSize N)]
-      have hj_mod : j % slabSize N = slabSize N - 1 - d % slabSize N := by
-        stride_omega [Nat.mul_comm (slabSize N) (j / slabSize N)]
-      have hslot_eq : slotOf N gm b j = d := by
-        rw [slotOf, ite_eq_right hb_ne, ite_eq_left hj_slab, hj_div, hj_mod, hb_def, hptr_eq]
-        stride_omega [Nat.mul_comm (d / slabSize N) (slabSize N)]
-      exact ⟨hb_def ▸ hb_lt,
-        by simp only [bCount, hb_ne, ↓reduceIte, hb_def ▸ hb_lt]; omega,
-        by rw [hslot_eq, denseOfPhys_slab gm td hdS]⟩
-    · have hd_ge : gm 0 * slabSize N ≤ d := by omega
-      obtain ⟨ht_lt, htd_eq⟩ := htd'.owner_valid d hd_ge hd
-      set t := dt (d % maxTailItems N)
-      set desc := gm (gmTailOwnerIdx N t)
-      obtain ⟨hb_lt, hr_lt, hptr_eq⟩ := htail.owner_valid t (by rwa [← htail.ntails_eq])
-      have hb_def : b = desc / tailCapPerBucket N := by
-        simp [b, ownerBucketOfDense, hb_ne, hdS, t, desc]
-      have hr_lt' : desc % tailCapPerBucket N < gm (gmRIdx b) := hb_def ▸ hr_lt
-      have hj_def : j = gm (gmQIdx b) * slabSize N + desc % tailCapPerBucket N := by
-        simp [j, logicalIdxOfDense, hb_ne, hdS, t, desc, hb_def]
-      have hslot_eq : slotOf N gm b j = N - 1 - t := by
-        rw [slotOf, gmTailPtrIdx, ite_eq_right hb_ne, ite_eq_right (by omega), hj_def,
-          Nat.add_sub_cancel_left, hb_def, Nat.mul_comm, Nat.div_add_mod, hptr_eq]
-      have hM_le : gm 1 ≤ maxTailItems N := htail.ntails_eq.trans_le htail.ntails_le
-      refine ⟨hb_def ▸ hb_lt, by simp only [bCount, hb_ne, ↓reduceIte, hb_def ▸ hb_lt]; omega, ?_⟩
-      rw [hslot_eq, denseOfPhys_tail hb_pos hSN td ht_lt, htd_eq]
-      exact denseOfCirc_mod_self hd_ge (by omega)
+    · obtain ⟨hb_lt, hs_lt, hptr_eq⟩ := (hslot.multi_slab hb_pos).owner_valid (d / slabSize N)
+        ((hslot.multi_slab hb_pos).nslabs_eq ▸ (Nat.div_lt_iff_lt_mul hK).mpr hdS)
+      simp only [ownerBucketOfDense, logicalIdxOfDense, hb_pos.ne', hdS, ↓reduceIte]
+      set s := gm (gmSlabOwnerSIdx N (d / slabSize N))
+      have hj_slab : s * slabSize N + (slabSize N - 1 - d % slabSize N) <
+          gm (gmQIdx (gm (gmSlabOwnerBIdx N (d / slabSize N)))) * slabSize N := by stride_omega
+      refine ⟨hb_lt, by simp only [bCount, hb_pos.ne', hb_lt, ↓reduceIte]; omega,
+        (congrArg _ ?_).trans (denseOfPhys_slab gm td hdS)⟩
+      have hlt : slabSize N - 1 - d % slabSize N < slabSize N := by omega
+      rw [slotOf, ite_eq_right hb_pos.ne', ite_eq_left hj_slab]
+      simp only [Nat.mul_comm s (slabSize N), Nat.mul_add_div hK, Nat.div_eq_of_lt hlt,
+        Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt, hptr_eq]
+      stride_omega [Nat.mul_comm (d / slabSize N) (slabSize N)]
+    · obtain ⟨ht_lt, htd_eq⟩ := (htd hb_pos).owner_valid d (by omega) hd
+      have htail := hslot.multi_tail hb_pos
+      obtain ⟨hb_lt, hr_lt, hptr_eq⟩ := htail.owner_valid _ (htail.ntails_eq ▸ ht_lt)
+      have := htail.ntails_eq.trans_le htail.ntails_le
+      simp only [ownerBucketOfDense, logicalIdxOfDense, hb_pos.ne', hdS, ↓reduceIte]
+      refine ⟨hb_lt, by simp only [bCount, hb_pos.ne', hb_lt, ↓reduceIte]; omega, ?_⟩
+      rw [show slotOf N gm _ _ = N - 1 - dt (d % maxTailItems N) by
+        simp [slotOf, gmTailPtrIdx, hb_pos.ne', Nat.mul_comm, Nat.div_add_mod, hptr_eq],
+        denseOfPhys_tail hb_pos (hslot.multi_total_le hb_pos) td ht_lt, htd_eq,
+        denseOfCirc_mod_self (by omega) (by omega)]
 
 private theorem slotOf_slab_lt_or_tail_eq {N : ℕ} {gm : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hslot : SlotStoreInv N gm)
     {b j : ℕ} (hb : b < numBuckets N) (hj : j < bCount N gm b) :
     slotOf N gm b j < gm 0 * slabSize N ∨
       ∃ t < gm 1, slotOf N gm b j = N - 1 - t := by
-  have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
-  have hK : 0 < slabSize N := slabSize_pos N
-  simp only [bCount, hb_ne, ↓reduceIte, hb] at hj
+  simp only [bCount, hb_pos.ne', hb, ↓reduceIte] at hj
   by_cases hj_slab : j < gm (gmQIdx b) * slabSize N
-  · left
-    have hp_lt : slabPtrOf N gm b (j / slabSize N) < gm 0 :=
-      (hslot.multi_slab hb_pos).nslabs_eq ▸
-        (hslot.multi_slab hb_pos).ptr_lt b hb _ ((Nat.div_lt_iff_lt_mul hK).mpr hj_slab)
-    have hsub_lt : slabSize N - 1 - j % slabSize N < slabSize N := by omega
-    unfold slotOf; rw [ite_eq_right hb_ne, ite_eq_left hj_slab]
-    simpa [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hp_lt hsub_lt
-  · right
-    refine ⟨_, (hslot.multi_tail hb_pos).ntails_eq ▸
-      (hslot.multi_tail hb_pos).ptr_lt b hb (j - gm (gmQIdx b) * slabSize N) (by omega), ?_⟩
-    simp only [slotOf, hb_ne, hj_slab, ↓reduceIte]
+  · have hp_lt : slabPtrOf N gm b (j / slabSize N) < gm 0 := (hslot.multi_slab hb_pos).nslabs_eq ▸
+      (hslot.multi_slab hb_pos).ptr_lt b hb _ ((Nat.div_lt_iff_lt_mul (slabSize_pos N)).mpr hj_slab)
+    have := slabSize_pos N
+    exact Or.inl (by simp only [slotOf, hb_pos.ne', hj_slab, ↓reduceIte]; stride_omega)
+  · exact Or.inr ⟨_, (hslot.multi_tail hb_pos).ntails_eq ▸
+      (hslot.multi_tail hb_pos).ptr_lt b hb (j - gm (gmQIdx b) * slabSize N) (by omega),
+      by simp [slotOf, hb_pos.ne', hj_slab]⟩
 
 theorem physOfDense_denseOfPhys_slotOf {N : ℕ} {gm td dt : ℕ → ℕ}
     (hslot : SlotStoreInv N gm) (htd : 0 < bucketBits N → TailDenseInv N (gm 0) (gm 1) td dt)
@@ -525,9 +406,9 @@ theorem physOfDense_denseOfPhys_slotOf {N : ℕ} {gm td dt : ℕ → ℕ}
     physOfDense N gm dt (denseOfPhys N gm td (slotOf N gm b j)) = slotOf N gm b j := by
   rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
   · simp [physOfDense, physByBase, denseOfPhys, hb0]
-  · rcases slotOf_slab_lt_or_tail_eq hb_pos hslot hb hj with hlt | ⟨t, ht, heq⟩
-    · exact physOfDense_denseOfPhys_slab gm td dt hlt
-    · exact heq ▸ physOfDense_denseOfPhys_tail (htd hb_pos) hb_pos (hslot.multi_total_le hb_pos) ht
+  · exact (slotOf_slab_lt_or_tail_eq hb_pos hslot hb hj).elim
+      (physOfDense_denseOfPhys_slab gm td dt) fun ⟨_, ht, heq⟩ =>
+        heq ▸ physOfDense_denseOfPhys_tail (htd hb_pos) hb_pos (hslot.multi_total_le hb_pos) ht
 
 theorem denseOfPhys_slotOf_lt_and_inv {N : ℕ} {gm td dt : ℕ → ℕ}
     (hslot : SlotStoreInv N gm) (htd : 0 < bucketBits N → TailDenseInv N (gm 0) (gm 1) td dt)
@@ -535,29 +416,28 @@ theorem denseOfPhys_slotOf_lt_and_inv {N : ℕ} {gm td dt : ℕ → ℕ}
     let d := denseOfPhys N gm td (slotOf N gm b j)
     d < epochTotalSlots N gm ∧ ownerBucketOfDense N gm dt d = b ∧
       logicalIdxOfDense N gm dt d = j := by
-  intro d
-  have hd_lt : d < epochTotalSlots N gm := by
+  have hd_lt : denseOfPhys N gm td (slotOf N gm b j) < epochTotalSlots N gm := by
     rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
-    · obtain rfl : b = 0 := Nat.lt_one_iff.mp (by simpa [numBuckets, hb0] using hb)
-      simpa [d, denseOfPhys, slotOf, epochTotalSlots, bCount, hb0] using hj
-    · unfold epochTotalSlots; rw [ite_eq_right hb_pos.ne']
-      rcases slotOf_slab_lt_or_tail_eq hb_pos hslot hb hj with hlt | ⟨t, ht, heq⟩
-      · exact (denseOfPhys_slab gm td hlt).trans_lt (by omega)
-      · simpa only [d, heq, denseOfPhys_tail hb_pos (hslot.multi_total_le hb_pos) td ht] using
-          (htd hb_pos).dense_lt t ht
+    · simpa [denseOfPhys, slotOf, epochTotalSlots, bCount,
+        show b = 0 by simpa [numBuckets, hb0] using hb, hb0] using hj
+    · simp only [epochTotalSlots, hb_pos.ne', ↓reduceIte]
+      exact (slotOf_slab_lt_or_tail_eq hb_pos hslot hb hj).elim
+        (fun hlt => (denseOfPhys_slab gm td hlt).trans_lt (by omega))
+        fun ⟨t, ht, heq⟩ => by
+          simpa only [heq, denseOfPhys_tail hb_pos (hslot.multi_total_le hb_pos) td ht] using
+            (htd hb_pos).dense_lt t ht
   obtain ⟨hb'_lt, hj'_lt, hd_round⟩ := ownerBucketOfDense_lt_and_slotOf hslot htd hd_lt
   exact ⟨hd_lt, (slotOf_lt_and_injective hslot).2 _ hb'_lt _ hj'_lt b hb j hj <| by
-    rw [← physOfDense_denseOfPhys_slotOf hslot htd hb'_lt hj'_lt,
-      ← physOfDense_denseOfPhys_slotOf hslot htd hb hj, hd_round]⟩
+    rw [← physOfDense_denseOfPhys_slotOf hslot htd hb'_lt hj'_lt, hd_round,
+      physOfDense_denseOfPhys_slotOf hslot htd hb hj]⟩
 
 theorem physOfDense_eq_slotOf_owner {N : ℕ} {gm td dt : ℕ → ℕ}
     (hslot : SlotStoreInv N gm) (htd : 0 < bucketBits N → TailDenseInv N (gm 0) (gm 1) td dt)
     {d : ℕ} (hd : d < epochTotalSlots N gm) :
     physOfDense N gm dt d =
-      slotOf N gm (ownerBucketOfDense N gm dt d) (logicalIdxOfDense N gm dt d) := by
-  obtain ⟨hb_lt, hj_lt, hd_eq⟩ := ownerBucketOfDense_lt_and_slotOf hslot htd hd
-  conv_lhs => rw [← hd_eq]
-  exact physOfDense_denseOfPhys_slotOf hslot htd hb_lt hj_lt
+      slotOf N gm (ownerBucketOfDense N gm dt d) (logicalIdxOfDense N gm dt d) :=
+  let ⟨hb_lt, hj_lt, hd_eq⟩ := ownerBucketOfDense_lt_and_slotOf hslot htd hd
+  (congrArg _ hd_eq.symm).trans (physOfDense_denseOfPhys_slotOf hslot htd hb_lt hj_lt)
 
 /-! ## Section 3: Fixed-Capacity Array Coupling Invariants (`WindowCoupled`, `FixedCoupled`) -/
 
@@ -604,14 +484,8 @@ theorem FixedCoupled.of_views_eq {srcMeta srcItem dstMeta dstItem U V w N n : �
     (hv : compValAt dstItem U V w N n s'.mem = compValAt srcItem U V w N n s.mem) :
     FixedCoupled dstMeta dstItem U V w N s_fix s' := by
   subst n
-  unfold FixedCoupled at hcpl ⊢
-  dsimp only at hcpl ⊢
-  rw [hgm]
-  exact ⟨hgm.trans hcpl.gm_eq, hlm.trans hcpl.lm_eq,
-    by rw [htd, hdt]; exact hcpl.win_inv,
-    fun i => by rw [htd]; exact hcpl.td_lt i,
-    fun i => by rw [hdt]; exact hcpl.dt_lt i,
-    fun d hd => by rw [hq, hdt]; exact hcpl.quot_eq d hd,
-    fun d hd => by rw [hv, hdt]; exact hcpl.val_eq d hd⟩
+  rcases hcpl with ⟨_, _, _, _, _, _, _⟩
+  exact ⟨by grind, by grind, by simpa only [hgm, htd, hdt], by simpa only [htd],
+    by simpa only [hdt], by simpa only [hgm, hq, hdt], by simpa only [hgm, hv, hdt]⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

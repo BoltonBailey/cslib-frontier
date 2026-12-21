@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Lattice.Nat
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pure cuckoo tables, displacement, and replay
@@ -82,9 +80,8 @@ triggering a full-table rehash. -/
 def maxEvictions (n_max : ℕ) : ℕ :=
   6 * (Nat.clog 2 (max n_max 2) + 2)
 
-theorem seven_le_tableBits (n_max : ℕ) : 7 ≤ tableBits n_max := by
-  have h7 : 7 = Nat.clog 2 128 := by decide
-  exact h7 ▸ Nat.clog_mono_right 2 (by omega)
+theorem seven_le_tableBits (n_max : ℕ) : 7 ≤ tableBits n_max :=
+  (by decide : 7 = Nat.clog 2 128) ▸ Nat.clog_mono_right 2 (by omega)
 
 theorem two_le_tableBits (n_max : ℕ) : 2 ≤ tableBits n_max :=
   (by decide : 2 ≤ 7).trans (seven_le_tableBits n_max)
@@ -92,17 +89,13 @@ theorem two_le_tableBits (n_max : ℕ) : 2 ≤ tableBits n_max :=
 theorem tableBits_pos (n_max : ℕ) : 0 < tableBits n_max :=
   (by decide : 0 < 7).trans_le (seven_le_tableBits n_max)
 
-theorem tableBits_le (n_max : ℕ) : tableBits n_max ≤ Nat.clog 2 (max n_max 4) + 5 := by
-  unfold tableBits
-  refine Nat.clog_le_of_le_pow ?_
-  calc 32 * max n_max 4
-      ≤ 32 * 2 ^ Nat.clog 2 (max n_max 4) :=
-        Nat.mul_le_mul_left 32 (Nat.le_pow_clog (by decide) _)
-    _ = 2 ^ (Nat.clog 2 (max n_max 4) + 5) := by ring
+theorem tableBits_le (n_max : ℕ) : tableBits n_max ≤ Nat.clog 2 (max n_max 4) + 5 :=
+  Nat.clog_le_of_le_pow <| (Nat.mul_le_mul_left 32 (Nat.le_pow_clog (by decide) _)).trans_eq
+    ((mul_comm _ _).trans (pow_add 2 _ 5).symm)
 
 theorem thirtyTwo_mul_max_le_tableSize (n_max : ℕ) :
-    32 * max n_max 4 ≤ tableSize n_max := by
-  exact Nat.le_pow_clog (by decide) _
+    32 * max n_max 4 ≤ tableSize n_max :=
+  Nat.le_pow_clog (by decide) _
 
 theorem four_mul_max_le_tableSize (n_max : ℕ) :
     max (4 * n_max) 4 ≤ tableSize n_max :=
@@ -118,31 +111,23 @@ theorem tableSize_pos (n_max : ℕ) : 0 < tableSize n_max :=
   (by decide : 0 < 4).trans_le (four_le_tableSize n_max)
 
 theorem tableSize_le_sixtyFour_mul_max (n_max : ℕ) :
-    tableSize n_max ≤ 64 * max n_max 4 := by
-  have h1 : tableBits n_max ≤ Nat.log 2 (max n_max 4) + 6 := by
-    have hle := tableBits_le n_max
-    have hclog : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 :=
-      Nat.clog_le_of_le_pow (le_of_lt (Nat.lt_pow_succ_log_self (by decide) _))
-    omega
-  calc tableSize n_max
-      = 2 ^ tableBits n_max := rfl
-    _ ≤ 2 ^ (Nat.log 2 (max n_max 4) + 6) := Nat.pow_le_pow_right (by decide) h1
-    _ = 64 * 2 ^ Nat.log 2 (max n_max 4) := by ring
-    _ ≤ 64 * max n_max 4 := Nat.mul_le_mul_left 64 (Nat.pow_log_le_self 2 (by omega))
+    tableSize n_max ≤ 64 * max n_max 4 :=
+  have h1 := (tableBits_le n_max).trans <|
+    Nat.add_le_add_right (Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self (by decide) _).le) 5
+  (Nat.pow_le_pow_right (by decide) h1).trans <| (pow_add 2 _ 6).trans_le <|
+    (mul_comm _ 64).trans_le (Nat.mul_le_mul_left 64 (Nat.pow_log_le_self 2 (by omega)))
 
-theorem eighteen_le_maxEvictions (n_max : ℕ) : 18 ≤ maxEvictions n_max := by
-  unfold maxEvictions
-  have := (by decide : 1 = Nat.clog 2 2) ▸ Nat.clog_mono_right 2 (le_max_right n_max 2)
-  omega
+theorem eighteen_le_maxEvictions (n_max : ℕ) : 18 ≤ maxEvictions n_max :=
+  Nat.mul_le_mul_left 6 <| Nat.add_le_add_right
+    ((by decide : 1 = Nat.clog 2 2) ▸ Nat.clog_mono_right 2 (le_max_right n_max 2)) 2
 
 theorem maxEvictions_pos (n_max : ℕ) : 0 < maxEvictions n_max :=
   (by decide : 0 < 18).trans_le (eighteen_le_maxEvictions n_max)
 
 theorem maxEvictions_le_thirtyTwo_mul_max (n_max : ℕ) :
     maxEvictions n_max ≤ 32 * max n_max 4 := by
-  have hclog : Nat.clog 2 (max n_max 2) ≤ max n_max 2 :=
-    (Nat.clog_le_iff_le_pow (by decide)).mpr (Nat.le_of_lt (max n_max 2).lt_two_pow_self)
-  wram_omega
+  have := (Nat.clog_le_iff_le_pow (by decide)).mpr (max n_max 2).lt_two_pow_self.le
+  simp only [maxEvictions]; omega
 
 theorem maxEvictions_le_tableSize (n_max : ℕ) :
     maxEvictions n_max ≤ tableSize n_max :=
@@ -154,9 +139,8 @@ analysis on eviction walks of length up to `maxEvictions n_max`. -/
 def cuckooK (n_max : ℕ) : ℕ :=
   2 * maxEvictions n_max + 2
 
-theorem thirtyEight_le_cuckooK (n_max : ℕ) : 38 ≤ cuckooK n_max := by
-  have := eighteen_le_maxEvictions n_max
-  wram_omega
+theorem thirtyEight_le_cuckooK (n_max : ℕ) : 38 ≤ cuckooK n_max :=
+  Nat.add_le_add_right (Nat.mul_le_mul_left 2 (eighteen_le_maxEvictions n_max)) 2
 
 /-! ### Section 2: Pure two-table cuckoo displacement and replay model -/
 
@@ -204,10 +188,8 @@ structure WellPlaced {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (tbl : PureTable 
   disjoint_keys : ∀ i₁ i₂ e₁ e₂, tbl.t1 i₁ = some e₁ → tbl.t2 i₂ = some e₂ → e₁.key ≠ e₂.key
 
 theorem wellPlaced_empty {U m : ℕ} (h₁ h₂ : Fin U → Fin m) :
-    WellPlaced h₁ h₂ (PureTable.empty U m) where
-  t1_home := by intro _ _ h; cases h
-  t2_home := by intro _ _ h; cases h
-  disjoint_keys := by intro _ _ _ _ h _; cases h
+    WellPlaced h₁ h₂ (PureTable.empty U m) :=
+  ⟨fun _ _ => (nomatch ·), fun _ _ => (nomatch ·), fun _ _ _ _ h _ => nomatch h⟩
 
 @[simp]
 theorem not_entryIn_empty {U m : ℕ} (e : SlotEntry U) :
@@ -237,43 +219,57 @@ def lookupEntry {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (tbl : PureTable U m) 
 
 theorem WellPlaced.entryIn_iff_home {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTable U m}
     (hwp : WellPlaced h₁ h₂ tbl) (e : SlotEntry U) :
-    EntryIn tbl e ↔ tbl.t1 (h₁ e.key) = some e ∨ tbl.t2 (h₂ e.key) = some e := by
-  refine ⟨?_, fun h => h.elim (fun h => Or.inl ⟨_, h⟩) fun h => Or.inr ⟨_, h⟩⟩
-  rintro (⟨i, hi⟩ | ⟨i, hi⟩)
-  · exact Or.inl (hwp.t1_home i e hi ▸ hi)
-  · exact Or.inr (hwp.t2_home i e hi ▸ hi)
+    EntryIn tbl e ↔ tbl.t1 (h₁ e.key) = some e ∨ tbl.t2 (h₂ e.key) = some e :=
+  ⟨fun h => h.elim (fun ⟨_, hi⟩ => .inl (hwp.t1_home _ _ hi ▸ hi))
+      (fun ⟨_, hi⟩ => .inr (hwp.t2_home _ _ hi ▸ hi)),
+    fun h => h.elim (fun h => .inl ⟨_, h⟩) (fun h => .inr ⟨_, h⟩)⟩
 
 theorem WellPlaced.entry_unique_of_key_eq {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTable U m}
     (hwp : WellPlaced h₁ h₂ tbl) {e₁ e₂ : SlotEntry U}
     (h₁in : EntryIn tbl e₁) (h₂in : EntryIn tbl e₂) (hk : e₁.key = e₂.key) :
     e₁ = e₂ := by
-  rcases (hwp.entryIn_iff_home e₁).mp h₁in with ht1 | ht2 <;>
-    rcases (hwp.entryIn_iff_home e₂).mp h₂in with hs1 | hs2
-  · exact Option.some.inj ((hk ▸ ht1).symm.trans hs1)
-  · exact (hwp.disjoint_keys _ _ _ _ ht1 hs2 hk).elim
-  · exact (hwp.disjoint_keys _ _ _ _ hs1 ht2 hk.symm).elim
-  · exact Option.some.inj ((hk ▸ ht2).symm.trans hs2)
+  rcases (hwp.entryIn_iff_home e₁).mp h₁in with h₁t | h₁t <;>
+    rcases (hwp.entryIn_iff_home e₂).mp h₂in with h₂t | h₂t
+  · exact Option.some.inj (h₁t.symm.trans (hk ▸ h₂t))
+  · exact absurd hk (hwp.disjoint_keys _ _ e₁ e₂ h₁t h₂t)
+  · exact absurd hk.symm (hwp.disjoint_keys _ _ e₂ e₁ h₂t h₁t)
+  · exact Option.some.inj (h₁t.symm.trans (hk ▸ h₂t))
 
 theorem WellPlaced.lookupEntry_eq_some_iff {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTable U m}
     (hwp : WellPlaced h₁ h₂ tbl) (u : Fin U) (e : SlotEntry U) :
     lookupEntry h₁ h₂ tbl u = some e ↔ EntryIn tbl e ∧ e.key = u := by
   rw [hwp.entryIn_iff_home]
   unfold lookupEntry
-  constructor
-  · intro h
-    split at h <;> (try split_ifs at h) <;> (try split at h) <;> (try split_ifs at h) <;>
-      cases h <;> subst_vars <;> first | exact ⟨.inl ‹_›, rfl⟩ | exact ⟨.inr ‹_›, rfl⟩
-  · rintro ⟨ht | ht, rfl⟩
-    · simp [ht]
-    · cases ht1 : tbl.t1 (h₁ e.key) with
-      | none => simp [ht]
-      | some e₁ => simp [ht, hwp.disjoint_keys _ _ _ _ ht1 ht]
+  have ht2_branch (hno1 : ∀ e₁, tbl.t1 (h₁ u) = some e₁ → e₁.key ≠ u) :
+      (match tbl.t2 (h₂ u) with
+        | some e₂ => if e₂.key = u then some e₂ else none
+        | none => none) = some e ↔
+        (tbl.t1 (h₁ e.key) = some e ∨ tbl.t2 (h₂ e.key) = some e) ∧ e.key = u := by
+    cases ht2 : tbl.t2 (h₂ u) with
+    | none =>
+      refine ⟨nofun, fun ⟨hin, hk⟩ => hin.elim (fun h1 => False.elim (hno1 e (hk ▸ h1) hk))
+        (fun h2 => nomatch (hk ▸ h2).symm.trans ht2)⟩
+    | some e₂ =>
+      dsimp only
+      split_ifs with he2
+      · refine ⟨fun h => Option.some.inj h ▸ ⟨.inr (he2 ▸ ht2), he2⟩, fun ⟨hin, hk⟩ =>
+          hin.elim (fun h1 => absurd hk (hno1 e (hk ▸ h1))) (fun h2 => ht2.symm.trans (hk ▸ h2))⟩
+      · refine ⟨nofun, fun ⟨hin, hk⟩ => hin.elim (fun h1 => False.elim (hno1 e (hk ▸ h1) hk))
+          (fun h2 => False.elim (he2 (Option.some.inj (ht2.symm.trans (hk ▸ h2)) ▸ hk)))⟩
+  cases ht1 : tbl.t1 (h₁ u) with
+  | none => exact ht2_branch fun _ h => nomatch h.symm.trans ht1
+  | some e₁ =>
+    dsimp only
+    split_ifs with he1
+    · refine ⟨fun h => Option.some.inj h ▸ ⟨.inl (he1 ▸ ht1), he1⟩, fun ⟨hin, hk⟩ =>
+        hin.elim (fun h1 => ht1.symm.trans (hk ▸ h1))
+          (fun h2 => absurd (he1.trans hk.symm) (hwp.disjoint_keys _ _ e₁ e ht1 h2))⟩
+    · exact ht2_branch fun _ h => Option.some.inj (h.symm.trans ht1) ▸ he1
 
 theorem WellPlaced.lookupEntry_eq_none_iff {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTable U m}
     (hwp : WellPlaced h₁ h₂ tbl) (u : Fin U) :
-    lookupEntry h₁ h₂ tbl u = none ↔ ¬ HasKey tbl u := by
-  rw [Option.eq_none_iff_forall_not_mem]
-  simp only [Option.mem_def, hwp.lookupEntry_eq_some_iff, HasKey, not_exists]
+    lookupEntry h₁ h₂ tbl u = none ↔ ¬ HasKey tbl u :=
+  Option.eq_none_iff_forall_not_mem.trans (by simp [hwp.lookupEntry_eq_some_iff, HasKey])
 
 /-- Place entry `e` into `T₁[h₁ e.key]`, returning the updated table and any displaced entry. -/
 @[expose]
@@ -298,61 +294,43 @@ def pureEvictRound {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (tbl : PureTable U 
   | none => ((putT1 h₁ tbl e).1, none)
   | some e₁ => putT2 h₂ (putT1 h₁ tbl e).1 e₁
 
+private theorem putT1_entryIn_or_old {U m : ℕ} (h₁ : Fin U → Fin m) (tbl : PureTable U m)
+    (e d : SlotEntry U) :
+    EntryIn (putT1 h₁ tbl e).1 d ∨ (putT1 h₁ tbl e).2 = some d ↔ EntryIn tbl d ∨ d = e := by
+  conv_rhs => rw [EntryIn, ← Function.update_eq_self (h₁ e.key) tbl.t1]
+  rw [EntryIn, putT1, Function.exists_update_iff tbl.t1 (p := fun _ s => s = some d),
+    Function.exists_update_iff tbl.t1 (p := fun _ s => s = some d), Option.some.injEq]
+  grind
+
 theorem putT1_wellPlaced {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTable U m} {e : SlotEntry U}
     (hwp : WellPlaced h₁ h₂ tbl) (hno : ¬ HasKey tbl e.key) :
-    WellPlaced h₁ h₂ (putT1 h₁ tbl e).1 where
-  t1_home i d hd := by
-    simp only [putT1, Function.update_apply] at hd
-    split_ifs at hd with hi
-    · cases hd; exact hi.symm
-    · exact hwp.t1_home i d hd
-  t2_home := hwp.t2_home
-  disjoint_keys i₁ i₂ e₁ e₂ ht1 ht2 := by
-    simp only [putT1, Function.update_apply] at ht1
-    split_ifs at ht1 with hi
-    · cases ht1; exact fun heq => hno ⟨e₂, Or.inr ⟨i₂, ht2⟩, heq.symm⟩
-    · exact hwp.disjoint_keys i₁ i₂ e₁ e₂ ht1 ht2
+    WellPlaced h₁ h₂ (putT1 h₁ tbl e).1 :=
+  ⟨fun i d hd => by
+      simp only [putT1, Function.update_apply] at hd
+      split_ifs at hd with hi
+      · exact Option.some.inj hd ▸ hi.symm
+      · exact hwp.t1_home i d hd,
+    hwp.t2_home, fun i₁ i₂ e₁ e₂ ht1 ht2 => by
+      simp only [putT1, Function.update_apply] at ht1
+      split_ifs at ht1 with hi
+      · exact fun heq => hno ⟨e₂, .inr ⟨i₂, ht2⟩, (Option.some.inj ht1).symm ▸ heq.symm⟩
+      · exact hwp.disjoint_keys i₁ i₂ e₁ e₂ ht1 ht2⟩
 
 theorem putT1_entryIn_none {U m : ℕ} {h₁ : Fin U → Fin m} {tbl : PureTable U m}
     {e : SlotEntry U} (hold : (putT1 h₁ tbl e).2 = none) (d : SlotEntry U) :
     EntryIn (putT1 h₁ tbl e).1 d ↔ EntryIn tbl d ∨ d = e := by
-  have ht1_none : tbl.t1 (h₁ e.key) = none := hold
-  dsimp only [EntryIn, putT1]
-  rw [Function.exists_update_iff tbl.t1 (a := h₁ e.key) (b := some e)
-    (p := fun _ slot => slot = some d), Option.some.injEq]
-  refine ⟨?_, ?_⟩
-  · rintro ((rfl | ⟨i, _, hi⟩) | hi)
-    exacts [Or.inr rfl, Or.inl (Or.inl ⟨i, hi⟩), Or.inl (Or.inr hi)]
-  · rintro ((⟨i, hi⟩ | hi) | rfl)
-    exacts [Or.inl (Or.inr ⟨i, fun h => by simp [h, ht1_none] at hi, hi⟩),
-      Or.inr hi, Or.inl (Or.inl rfl)]
+  simpa [hold] using putT1_entryIn_or_old h₁ tbl e d
 
 theorem putT1_some_spec {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTable U m}
     {e e₁ : SlotEntry U} (hwp : WellPlaced h₁ h₂ tbl) (hno : ¬ HasKey tbl e.key)
     (hold : (putT1 h₁ tbl e).2 = some e₁) :
     ¬ HasKey (putT1 h₁ tbl e).1 e₁.key ∧
-      (∀ d, EntryIn (putT1 h₁ tbl e).1 d ∨ d = e₁ ↔ EntryIn tbl d ∨ d = e) := by
-  have ht1_some : tbl.t1 (h₁ e.key) = some e₁ := hold
-  refine ⟨?_, fun d => ?_⟩
-  · rintro ⟨d, (⟨i, hi⟩ | ⟨i, hi⟩), hdk⟩
-    · simp only [putT1, Function.update_apply] at hi
-      split_ifs at hi with hie
-      · cases hi; exact hno ⟨e₁, Or.inl ⟨_, ht1_some⟩, hdk.symm⟩
-      · exact hie (by rw [← hwp.t1_home i d hi, hdk, hwp.t1_home _ e₁ ht1_some])
-    · exact hwp.disjoint_keys (h₁ e.key) i e₁ d ht1_some hi hdk.symm
-  · dsimp only [EntryIn, putT1]
-    rw [Function.exists_update_iff tbl.t1 (a := h₁ e.key) (b := some e)
-      (p := fun _ slot => slot = some d), Option.some.injEq]
-    constructor
-    · rintro (((rfl | ⟨i, _, hi⟩) | hi) | rfl)
-      exacts [Or.inr rfl, Or.inl (Or.inl ⟨i, hi⟩), Or.inl (Or.inr hi),
-        Or.inl (Or.inl ⟨h₁ e.key, ht1_some⟩)]
-    · rintro ((⟨i, hi⟩ | hi) | rfl)
-      · by_cases hie : i = h₁ e.key
-        · exact Or.inr (Option.some.inj ((hie ▸ hi).symm.trans ht1_some))
-        · exact Or.inl (Or.inl (Or.inr ⟨i, hie, hi⟩))
-      · exact Or.inl (Or.inr hi)
-      · exact Or.inl (Or.inl (Or.inl rfl))
+      (∀ d, EntryIn (putT1 h₁ tbl e).1 d ∨ d = e₁ ↔ EntryIn tbl d ∨ d = e) :=
+  ⟨fun ⟨d, hd, hdk⟩ => (((putT1_wellPlaced hwp hno).entryIn_iff_home d).mp hd).elim
+    (fun ht1 => hno ⟨e₁, .inl ⟨_, hold⟩,
+      Option.some.inj (by simpa [putT1, hdk, hwp.t1_home _ e₁ hold] using ht1) ▸ hdk.symm⟩)
+    (fun ht2 => hwp.disjoint_keys _ _ e₁ d hold ht2 hdk.symm),
+    fun d => by simpa [hold, eq_comm] using putT1_entryIn_or_old h₁ tbl e d⟩
 
 /-- Exchange of the two sub-tables. It turns `putT2 h₂` into `putT1 h₂`, so the `putT2` lemmas
 below follow from their `putT1` counterparts. -/
@@ -384,9 +362,9 @@ theorem putT2_some_spec {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {tbl : PureTab
     {e e₂ : SlotEntry U} (hwp : WellPlaced h₁ h₂ tbl) (hno : ¬ HasKey tbl e.key)
     (hold : (putT2 h₂ tbl e).2 = some e₂) :
     ¬ HasKey (putT2 h₂ tbl e).1 e₂.key ∧
-      (∀ d, EntryIn (putT2 h₂ tbl e).1 d ∨ d = e₂ ↔ EntryIn tbl d ∨ d = e) := by
-  obtain ⟨hno₂, hent⟩ := putT1_some_spec (e := e) hwp.swap (mt hasKey_swap.mp hno) hold
-  exact ⟨mt (hasKey_swap (tbl := (putT1 h₂ tbl.swap e).1)).mp hno₂, fun d =>
+      (∀ d, EntryIn (putT2 h₂ tbl e).1 d ∨ d = e₂ ↔ EntryIn tbl d ∨ d = e) :=
+  let ⟨hno₂, hent⟩ := putT1_some_spec (e := e) hwp.swap (mt hasKey_swap.mp hno) hold
+  ⟨mt (hasKey_swap (tbl := (putT1 h₂ tbl.swap e).1)).mp hno₂, fun d =>
     (or_congr_left (entryIn_swap (tbl := (putT1 h₂ tbl.swap e).1))).trans <|
       (hent d).trans (or_congr_left entryIn_swap)⟩
 
@@ -418,31 +396,27 @@ theorem evictRounds_le {U m : ℕ} (h₁ h₂ : Fin U → Fin m) :
   | fuel + 1, tbl, e => by
     unfold evictRounds
     rcases pureEvictRound h₁ h₂ tbl e with ⟨tbl', _ | e'⟩
-    · dsimp only; omega
-    · dsimp only; have := evictRounds_le h₁ h₂ fuel tbl' e'; omega
+    · exact Nat.succ_pos _
+    · exact Nat.add_comm 1 fuel ▸ Nat.add_le_add_left (evictRounds_le h₁ h₂ fuel tbl' e') 1
 
 theorem pureEvict_spec {U m : ℕ} {h₁ h₂ : Fin U → Fin m} :
     ∀ (fuel : ℕ) {tbl tbl' : PureTable U m} {e : SlotEntry U},
       WellPlaced h₁ h₂ tbl → ¬ HasKey tbl e.key →
       pureEvict h₁ h₂ fuel tbl e = some tbl' →
       WellPlaced h₁ h₂ tbl' ∧ (∀ d, EntryIn tbl' d ↔ EntryIn tbl d ∨ d = e)
-  | 0, _, _, _, _, _, h => by cases h
+  | 0, _, _, _, _, _, h => nomatch h
   | fuel + 1, tbl, tbl', e, hwp, hno, hev => by
-    unfold pureEvict pureEvictRound at hev
     have hwp₁ := putT1_wellPlaced hwp hno
-    rcases hold₁ : (putT1 h₁ tbl e).2 with _ | e₁ <;> rw [hold₁] at hev
-    · cases hev
-      exact ⟨hwp₁, putT1_entryIn_none hold₁⟩
-    obtain ⟨hno₁, hent₁⟩ := putT1_some_spec hwp hno hold₁
+    rcases h1 : (putT1 h₁ tbl e).2 with _ | e₁ <;> simp only [pureEvict, pureEvictRound, h1] at hev
+    · exact Option.some.inj hev ▸ ⟨hwp₁, putT1_entryIn_none h1⟩
+    obtain ⟨hno₁, hent₁⟩ := putT1_some_spec hwp hno h1
     have hwp₂ := putT2_wellPlaced hwp₁ hno₁
-    dsimp only at hev
-    rcases hold₂ : (putT2 h₂ (putT1 h₁ tbl e).1 e₁).2 with _ | e₂ <;>
-      rw [← Prod.mk.eta (p := putT2 h₂ (putT1 h₁ tbl e).1 e₁), hold₂] at hev
-    · cases hev
-      exact ⟨hwp₂, fun d => by rw [putT2_entryIn_none hold₂ d, hent₁ d]⟩
-    obtain ⟨hno₂, hent₂⟩ := putT2_some_spec hwp₁ hno₁ hold₂
+    rcases h2 : (putT2 h₂ (putT1 h₁ tbl e).1 e₁).2 with _ | e₂ <;>
+      rw [← Prod.mk.eta (p := putT2 h₂ (putT1 h₁ tbl e).1 e₁), h2] at hev
+    · exact Option.some.inj hev ▸ ⟨hwp₂, fun d => (putT2_entryIn_none h2 d).trans (hent₁ d)⟩
+    obtain ⟨hno₂, hent₂⟩ := putT2_some_spec hwp₁ hno₁ h2
     obtain ⟨hwp', hent'⟩ := pureEvict_spec fuel hwp₂ hno₂ hev
-    exact ⟨hwp', fun d => by rw [hent' d, hent₂ d, hent₁ d]⟩
+    exact ⟨hwp', fun d => (hent' d).trans ((hent₂ d).trans (hent₁ d))⟩
 
 /-- Replay a list of distinct inserted keys `ks` in exact insertion order starting from
 `PureTable.empty`. -/
@@ -470,33 +444,28 @@ private theorem foldlM_zipIdx_spec {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {ma
       (ks.zipIdx start).foldlM (fun t p => pureEvict h₁ h₂ maxLoop t ⟨p.1, p.2⟩) tbl₀ = some tbl →
       WellPlaced h₁ h₂ tbl ∧
         (∀ d, EntryIn tbl d ↔ EntryIn tbl₀ d ∨ (d.key, d.idx) ∈ ks.zipIdx start)
-  | [], _, tbl₀, tbl, hwp₀, _, _, hfold => by
-    injection hfold with h; subst h
-    simp [hwp₀]
+  | [], _, _, _, hwp₀, _, _, hfold => Option.some.inj hfold ▸ ⟨hwp₀, fun _ => by simp⟩
   | u :: ks, start, tbl₀, tbl, hwp₀, hnodup, hdisj, hfold => by
-    simp only [List.zipIdx_cons, List.foldlM_cons, Option.bind_eq_bind,
-      Option.bind_eq_some_iff] at hfold
-    obtain ⟨tbl₁, hev₁, hfold⟩ := hfold
-    rw [List.nodup_cons] at hnodup
-    have hno_u : ¬ HasKey tbl₀ u := hdisj u (List.mem_cons_self ..)
-    obtain ⟨hwp₁, hent₁⟩ := pureEvict_spec maxLoop hwp₀ hno_u hev₁
-    have hdisj₁ : ∀ w ∈ ks, ¬ HasKey tbl₁ w := by
-      rintro w hw ⟨d, hdin, rfl⟩
-      rcases (hent₁ d).mp hdin with hdin₀ | rfl
-      · exact hdisj _ (List.mem_cons_of_mem u hw) ⟨d, hdin₀, rfl⟩
-      · exact hnodup.1 hw
-    obtain ⟨hwp, hent⟩ := foldlM_zipIdx_spec ks (start + 1) hwp₁ hnodup.2 hdisj₁ hfold
-    refine ⟨hwp, fun ⟨k, i⟩ => ?_⟩
-    rw [hent, hent₁, List.zipIdx_cons, List.mem_cons, SlotEntry.mk.injEq, Prod.mk.injEq, or_assoc]
+    obtain ⟨tbl₁, hev₁, hfold⟩ := Option.bind_eq_some_iff.mp hfold
+    obtain ⟨hu, hnd⟩ := List.nodup_cons.mp hnodup
+    obtain ⟨hwp₁, hent₁⟩ := pureEvict_spec maxLoop hwp₀ (hdisj u List.mem_cons_self) hev₁
+    obtain ⟨hwp, hent⟩ := foldlM_zipIdx_spec ks (start + 1) hwp₁ hnd
+      (fun w hw ⟨d, hd, hk⟩ => ((hent₁ d).mp hd).elim
+        (fun h0 => hdisj w (List.mem_cons_of_mem u hw) ⟨d, h0, hk⟩)
+        (fun h => hu (Eq.mp (congrArg (· ∈ ks) (hk.symm.trans (congrArg SlotEntry.key h))) hw)))
+      hfold
+    exact ⟨hwp, fun ⟨_, _⟩ => by
+      simp only [hent, hent₁, List.zipIdx_cons, List.mem_cons, SlotEntry.mk.injEq,
+        Prod.mk.injEq, or_assoc]⟩
 
 theorem pureReplay_spec {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
     {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) :
     WellPlaced h₁ h₂ tbl ∧
-      (∀ d : SlotEntry U, EntryIn tbl d ↔ (d.key, d.idx) ∈ ks.zipIdx) := by
-  obtain ⟨hwp, hent⟩ := foldlM_zipIdx_spec ks 0 (wellPlaced_empty h₁ h₂) hnodup
+      (∀ d : SlotEntry U, EntryIn tbl d ↔ (d.key, d.idx) ∈ ks.zipIdx) :=
+  let ⟨hwp, hent⟩ := foldlM_zipIdx_spec ks 0 (wellPlaced_empty h₁ h₂) hnodup
     (fun u _ => not_hasKey_empty u) hrep
-  exact ⟨hwp, fun d => by simp [hent d]⟩
+  ⟨hwp, fun d => by simp [hent d]⟩
 
 /-- Every entry in `tbl` comes from `ks` at its recorded index `e.idx`. -/
 @[expose]
@@ -506,19 +475,16 @@ def TableIdxValid {U m : ℕ} (ks : List (Fin U)) (tbl : PureTable U m) : Prop :
 theorem pureReplay_tableIdxValid {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
     {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) :
-    TableIdxValid ks tbl := by
-  obtain ⟨_, hent⟩ := pureReplay_spec hnodup hrep
-  intro e he
-  rw [hent, List.mem_zipIdx_iff_getElem?] at he
-  exact ⟨(List.getElem?_eq_some_iff.mp he).1, he⟩
+    TableIdxValid ks tbl := fun e he =>
+  let h := List.mem_zipIdx_iff_getElem?.mp (((pureReplay_spec hnodup hrep).2 e).mp he)
+  ⟨(List.getElem?_eq_some_iff.mp h).1, h⟩
 
 theorem pureReplay_hasKey_iff {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
     {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) (u : Fin U) :
     HasKey tbl u ↔ u ∈ ks := by
-  obtain ⟨_, hent⟩ := pureReplay_spec hnodup hrep
-  simp only [HasKey, hent, List.mem_zipIdx_iff_getElem?]
-  exact ⟨fun ⟨⟨_, _⟩, hdin, rfl⟩ => List.mem_of_getElem? hdin, fun hu =>
+  simp only [HasKey, (pureReplay_spec hnodup hrep).2, List.mem_zipIdx_iff_getElem?]
+  exact ⟨fun ⟨⟨_, _⟩, h, rfl⟩ => List.mem_of_getElem? h, fun hu =>
     let ⟨idx, hlt, hget⟩ := List.mem_iff_getElem.mp hu
     ⟨⟨u, idx⟩, by simp [hlt, hget], rfl⟩⟩
 
@@ -526,18 +492,18 @@ theorem pureReplay_lookupEntry_of_mem {U m : ℕ} {h₁ h₂ : Fin U → Fin m} 
     {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl)
     {idx : ℕ} (hlt : idx < ks.length) :
-    lookupEntry h₁ h₂ tbl ks[idx] = some ⟨ks[idx], idx⟩ := by
-  obtain ⟨hwp, hent⟩ := pureReplay_spec hnodup hrep
-  exact (hwp.lookupEntry_eq_some_iff _ _).mpr
+    lookupEntry h₁ h₂ tbl ks[idx] = some ⟨ks[idx], idx⟩ :=
+  let ⟨hwp, hent⟩ := pureReplay_spec hnodup hrep
+  (hwp.lookupEntry_eq_some_iff _ _).mpr
     ⟨(hent _).mpr (List.mem_zipIdx_iff_getElem?.mpr (by simp [hlt])), rfl⟩
 
 theorem pureReplay_lookupEntry_of_notMem {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
     {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl)
     {u : Fin U} (hu : u ∉ ks) :
-    lookupEntry h₁ h₂ tbl u = none := by
-  obtain ⟨hwp, _⟩ := pureReplay_spec hnodup hrep
-  rwa [hwp.lookupEntry_eq_none_iff, pureReplay_hasKey_iff hnodup hrep]
+    lookupEntry h₁ h₂ tbl u = none :=
+  ((pureReplay_spec hnodup hrep).1.lookupEntry_eq_none_iff u).mpr
+    (mt (pureReplay_hasKey_iff hnodup hrep u).mp hu)
 
 /-! ### Section 3: Set-monotone cuckoo goodness, walk bounds, and conditional-uniform invariance -/
 
@@ -556,11 +522,9 @@ theorem GoodForSet.mono {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ
 
 @[simp]
 theorem goodForSet_empty {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (maxLoop : ℕ) :
-    GoodForSet h₁ h₂ maxLoop ∅ := by
-  intro ks _ hks
-  cases ks with
-  | nil => simp
-  | cons u _ => exfalso; exact Finset.notMem_empty u (hks u (List.mem_cons_self ..))
+    GoodForSet h₁ h₂ maxLoop ∅
+  | [], _, _ => rfl
+  | u :: _, _, hks => (Finset.notMem_empty u (hks u List.mem_cons_self)).elim
 
 /-- Pure predicate that `tbl` is well-placed under `(h₁, h₂)` and every key in `tbl` belongs to
 `S`. -/
@@ -573,9 +537,8 @@ theorem pureReplay_validPlacement {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {max
     {ks : List (Fin U)} {S : Finset (Fin U)} {tbl : PureTable U m}
     (hnodup : ks.Nodup) (hsub : ∀ u ∈ ks, u ∈ S)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) :
-    ValidPlacement h₁ h₂ S tbl := by
-  refine ⟨(pureReplay_spec hnodup hrep).1, fun u hu => ?_⟩
-  exact hsub u ((pureReplay_hasKey_iff hnodup hrep u).mp hu)
+    ValidPlacement h₁ h₂ S tbl :=
+  ⟨(pureReplay_spec hnodup hrep).1, fun _ h => hsub _ ((pureReplay_hasKey_iff hnodup hrep _).mp h)⟩
 
 /-- Original strengthened worst-case displacement round count: supremum (`sSup`) of `evictRounds`
 to insert `u` over all `ValidPlacement`s of `S` under `(h₁, h₂)` with cap `maxLoop`. -/
@@ -615,13 +578,10 @@ theorem cuckooWalkRounds_le_maxLoop {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (m
 theorem t2_eq_none_of_validPlacement_card_le_one {U m : ℕ} {h₁ h₂ : Fin U → Fin m}
     {S : Finset (Fin U)} {tbl : PureTable U m} (hvp : ValidPlacement h₁ h₂ S tbl)
     (hcard : S.card ≤ 1) {i₁ : Fin m} {e₁ : SlotEntry U} (ht1 : tbl.t1 i₁ = some e₁)
-    (i₂ : Fin m) : tbl.t2 i₂ = none := by
-  cases ht2 : tbl.t2 i₂ with
-  | none => rfl
-  | some e₂ =>
-    exact absurd (Finset.card_le_one_iff.mp hcard
-      (hvp.2 e₁.key ⟨e₁, Or.inl ⟨i₁, ht1⟩, rfl⟩) (hvp.2 e₂.key ⟨e₂, Or.inr ⟨i₂, ht2⟩, rfl⟩))
-      (hvp.1.disjoint_keys i₁ i₂ e₁ e₂ ht1 ht2)
+    (i₂ : Fin m) : tbl.t2 i₂ = none :=
+  Option.eq_none_iff_forall_ne_some.mpr fun e₂ ht2 =>
+    hvp.1.disjoint_keys i₁ i₂ e₁ e₂ ht1 ht2 <| Finset.card_le_one_iff.mp hcard
+      (hvp.2 _ ⟨e₁, .inl ⟨i₁, ht1⟩, rfl⟩) (hvp.2 _ ⟨e₂, .inr ⟨i₂, ht2⟩, rfl⟩)
 
 /-- In any valid placement of a key set `S` of cardinality at most `1`, a single two-table
 displacement round `pureEvictRound` always terminates without displacing an entry from `T₂`. -/
@@ -630,24 +590,18 @@ theorem pureEvictRound_snd_eq_none_of_card_le_one {U m : ℕ} {h₁ h₂ : Fin U
     (hcard : S.card ≤ 1) (e : SlotEntry U) :
     (pureEvictRound h₁ h₂ tbl e).2 = none := by
   unfold pureEvictRound
-  cases hold₁ : (putT1 h₁ tbl e).2 with
-  | none => rfl
-  | some e₁ =>
-    have ht1 : tbl.t1 (h₁ e.key) = some e₁ := hold₁
-    exact t2_eq_none_of_validPlacement_card_le_one hvp hcard ht1 (h₂ e₁.key)
+  rcases h : (putT1 h₁ tbl e).2 with _ | e₁
+  exacts [rfl, t2_eq_none_of_validPlacement_card_le_one hvp hcard h (h₂ e₁.key)]
 
 /-- Whenever `S.card ≤ 1`, inserting any key `u` into any valid placement of `S` completes in at
 most `1` displacement round for every hash pair `(h₁, h₂)`. -/
 theorem cuckooWalkRounds_le_one_of_card_le_one {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (maxLoop : ℕ)
     {S : Finset (Fin U)} (hcard : S.card ≤ 1) (u : Fin U) :
-    cuckooWalkRounds h₁ h₂ maxLoop S u ≤ 1 := by
-  refine cuckooWalkRounds_le_of_forall fun tbl hvp idx => ?_
-  cases maxLoop with
-  | zero => exact Nat.zero_le _
-  | succ k =>
-    unfold evictRounds
-    rw [← Prod.mk.eta (p := pureEvictRound h₁ h₂ tbl ⟨u, idx⟩),
-      pureEvictRound_snd_eq_none_of_card_le_one hvp hcard ⟨u, idx⟩]
+    cuckooWalkRounds h₁ h₂ maxLoop S u ≤ 1 :=
+  cuckooWalkRounds_le_of_forall fun tbl hvp idx => match maxLoop with
+    | 0 => Nat.zero_le _
+    | _ + 1 => by rw [evictRounds, ← Prod.mk.eta (p := pureEvictRound h₁ h₂ tbl ⟨u, idx⟩),
+        pureEvictRound_snd_eq_none_of_card_le_one hvp hcard ⟨u, idx⟩]
 
 /-- Inserting into a valid placement of the empty set takes at most one displacement round. -/
 theorem cuckooWalkRounds_empty {U m : ℕ} (h₁ h₂ : Fin U → Fin m) (maxLoop : ℕ) (u : Fin U) :
@@ -666,41 +620,47 @@ noncomputable def survivingSeeds {Θ : Type*} [Fintype Θ] {U m : ℕ}
 theorem mem_survivingSeeds {Θ : Type*} [Fintype Θ] {U m : ℕ}
     {h₁ h₂ : Θ → Fin U → Fin m} {maxLoop : ℕ} {ks : List (Fin U)} {θ : Θ} :
     θ ∈ survivingSeeds h₁ h₂ maxLoop ks ↔ (pureReplay (h₁ θ) (h₂ θ) maxLoop ks).isSome := by
-  classical
   simp [survivingSeeds]
 
 @[simp]
 theorem survivingSeeds_nil {Θ : Type*} [Fintype Θ] {U m : ℕ}
     (h₁ h₂ : Θ → Fin U → Fin m) (maxLoop : ℕ) :
-    survivingSeeds h₁ h₂ maxLoop [] = Finset.univ := by
-  ext θ
-  simp
+    survivingSeeds h₁ h₂ maxLoop [] = Finset.univ :=
+  Finset.eq_univ_iff_forall.mpr fun _ => mem_survivingSeeds.mpr rfl
 
 theorem survivingSeeds_append_subset {Θ : Type*} [Fintype Θ] {U m : ℕ}
     (h₁ h₂ : Θ → Fin U → Fin m) (maxLoop : ℕ) (ks : List (Fin U)) (u : Fin U) :
     survivingSeeds h₁ h₂ maxLoop (ks ++ [u]) ⊆ survivingSeeds h₁ h₂ maxLoop ks := by
   intro θ hθ
-  rw [mem_survivingSeeds, pureReplay_append_singleton] at hθ
-  cases h : pureReplay (h₁ θ) (h₂ θ) maxLoop ks <;> simp_all [mem_survivingSeeds]
+  cases h : pureReplay (h₁ θ) (h₂ θ) maxLoop ks <;>
+    simp_all [mem_survivingSeeds, pureReplay_append_singleton]
 
 theorem mem_survivingSeeds_of_goodForSet {Θ : Type*} [Fintype Θ] {U m : ℕ}
     {h₁ h₂ : Θ → Fin U → Fin m} {maxLoop : ℕ} {ks : List (Fin U)} {S : Finset (Fin U)} {θ : Θ}
     (hnodup : ks.Nodup) (hsub : ∀ u ∈ ks, u ∈ S)
     (hgood : GoodForSet (h₁ θ) (h₂ θ) maxLoop S) :
-    θ ∈ survivingSeeds h₁ h₂ maxLoop ks := by
-  rw [mem_survivingSeeds]
-  exact hgood ks hnodup hsub
+    θ ∈ survivingSeeds h₁ h₂ maxLoop ks :=
+  mem_survivingSeeds.mpr (hgood ks hnodup hsub)
+
+private theorem pureEvict_isSome_of_card_le_one {U m : ℕ} {h₁ h₂ : Fin U → Fin m}
+    {maxLoop : ℕ} (hloop : 0 < maxLoop) {S : Finset (Fin U)} {tbl : PureTable U m}
+    (hvp : ValidPlacement h₁ h₂ S tbl) (hcard : S.card ≤ 1) (e : SlotEntry U) :
+    (pureEvict h₁ h₂ maxLoop tbl e).isSome := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hloop.ne'
+  rw [pureEvict, ← Prod.mk.eta (p := pureEvictRound h₁ h₂ tbl e),
+    pureEvictRound_snd_eq_none_of_card_le_one hvp hcard e]
+  rfl
 
 /-- When `ks` has length at most `1` and `0 < maxLoop`, `pureReplay` succeeds for every hash pair
 `(h₁, h₂)` in a single probe into `T₁`. -/
 theorem pureReplay_isSome_of_length_le_one {U m : ℕ} (h₁ h₂ : Fin U → Fin m)
     {maxLoop : ℕ} (hloop : 0 < maxLoop) {ks : List (Fin U)} (hlen : ks.length ≤ 1) :
-    (pureReplay h₁ h₂ maxLoop ks).isSome := by
-  rcases ks with _ | ⟨u, _ | ⟨v, _⟩⟩
-  · simp
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hloop.ne'
-    simp [pureReplay, pureEvict, pureEvictRound, putT1, PureTable.empty]
-  · simp at hlen
+    (pureReplay h₁ h₂ maxLoop ks).isSome := match ks with
+  | [] => rfl
+  | [u] => by
+    simpa [pureReplay] using pureEvict_isSome_of_card_le_one hloop (S := ∅)
+      ⟨wellPlaced_empty h₁ h₂, fun _ h => (not_hasKey_empty _ h).elim⟩ (Nat.zero_le 1) ⟨u, 0⟩
+  | _ :: _ :: _ => by simp at hlen
 
 /-- When `ks` has length at most `2` and `0 < maxLoop`, `pureReplay` succeeds for every hash pair
 `(h₁, h₂)` in at most `1` displacement round per key: the first key lands in `T₁`, and even if the
@@ -708,20 +668,15 @@ second key collides with the first in `T₁`, the displaced first key lands in `
 empty. -/
 theorem pureReplay_isSome_of_length_le_two {U m : ℕ} (h₁ h₂ : Fin U → Fin m)
     {maxLoop : ℕ} (hloop : 0 < maxLoop) {ks : List (Fin U)} (hlen : ks.length ≤ 2) :
-    (pureReplay h₁ h₂ maxLoop ks).isSome := by
-  rcases ks with _ | ⟨u, _ | ⟨v, _ | ⟨w, ks⟩⟩⟩
-  · simp
-  · exact pureReplay_isSome_of_length_le_one h₁ h₂ hloop (by simp)
-  · obtain ⟨tbl₁, htbl₁⟩ := Option.isSome_iff_exists.mp
-      (pureReplay_isSome_of_length_le_one h₁ h₂ (ks := [u]) hloop (by simp))
-    have hround := pureEvictRound_snd_eq_none_of_card_le_one
-      (pureReplay_validPlacement (S := {u}) (List.nodup_singleton u) (by simp) htbl₁) (by simp)
-      ⟨v, 1⟩
-    obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hloop.ne'
-    change (pureReplay h₁ h₂ (k + 1) ([u] ++ [v])).isSome
-    rw [pureReplay_append_singleton, htbl₁, Option.bind_some, List.length_singleton, pureEvict,
-      ← Prod.mk.eta (p := pureEvictRound h₁ h₂ tbl₁ ⟨v, 1⟩), hround]
-    rfl
-  · simp at hlen
+    (pureReplay h₁ h₂ maxLoop ks).isSome := match ks with
+  | [] | [_] => pureReplay_isSome_of_length_le_one h₁ h₂ hloop (by simp)
+  | [u, v] => by
+    obtain ⟨tbl₁, htbl₁⟩ := Option.isSome_iff_exists.mp
+      (pureReplay_isSome_of_length_le_one h₁ h₂ (ks := [u]) hloop le_rfl)
+    rw [show [u, v] = [u] ++ [v] from rfl, pureReplay_append_singleton, htbl₁, Option.bind_some]
+    exact pureEvict_isSome_of_card_le_one hloop
+      (pureReplay_validPlacement (S := {u}) (List.nodup_singleton u) (by simp) htbl₁)
+      (Finset.card_singleton u).le ⟨v, 1⟩
+  | _ :: _ :: _ :: _ => by simp at hlen
 
 end Cslib.DataStructure.Dictionary.CuckooHashing

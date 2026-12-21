@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Lemma
-import Mathlib.Tactic.TypeStar
+import Mathlib.Data.Fintype.Card
 
 /-!
 # Open-Addressed Linear Probing: Order Invariance and Cyclic Overflow Pigeonhole
@@ -94,30 +92,18 @@ variable (m : ℕ) [NeZero m]
 
 /-- Cyclic slot shifts compose additively: shifting by `a + b` equals shifting by `a` then `b`. -/
 theorem cyclicSlot_add (start : Fin m) (a b : ℕ) :
-    cyclicSlot m start (a + b) = cyclicSlot m (cyclicSlot m start a) b := by
-  ext
-  simp [cyclicSlot, Nat.add_assoc]
+    cyclicSlot m start (a + b) = cyclicSlot m (cyclicSlot m start a) b :=
+  Fin.ext (by simp [cyclicSlot, Nat.add_assoc])
 
-private lemma cyclicSlot_add_right_mod (start : Fin m) (a : ℕ) :
-    cyclicSlot m start (a + m) = cyclicSlot m start a := by
-  ext
-  simp [cyclicSlot, ← Nat.add_assoc]
+private theorem cyclicSlot_add_right_mod (start : Fin m) (a : ℕ) :
+    cyclicSlot m start (a + m) = cyclicSlot m start a :=
+  Fin.ext (by simp [cyclicSlot, ← Nat.add_assoc])
 
-private lemma cyclicSlot_surj (start s : Fin m) :
-    ∃ j < m, cyclicSlot m start j = s := by
-  have hs := start.isLt
-  have hss := s.isLt
-  by_cases h : start.val ≤ s.val
-  · refine ⟨s.val - start.val, by omega, ?_⟩
-    ext
-    simp only [cyclicSlot]
-    have hsum : start.val + (s.val - start.val) = s.val := by omega
-    rw [hsum, Nat.mod_eq_of_lt s.isLt]
-  · refine ⟨m + s.val - start.val, by omega, ?_⟩
-    ext
-    simp only [cyclicSlot]
-    have hsum : start.val + (m + s.val - start.val) = s.val + m := by omega
-    rw [hsum, Nat.add_mod_right, Nat.mod_eq_of_lt s.isLt]
+private theorem cyclicSlot_surj (start s : Fin m) :
+    ∃ j < m, cyclicSlot m start j = s :=
+  ⟨(m + s.val - start.val) % m, Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne m)), Fin.ext <| by
+    simp [cyclicSlot, show start.val + (m + s.val - start.val) = m + s.val by omega,
+      Nat.mod_eq_of_lt s.isLt]⟩
 
 /-- Specification of the bounded cyclic scan `skipOccupiedAux m occ start fuel acc`. -/
 private structure SkipOccupiedSpec (occ : Finset (Fin m))
@@ -142,273 +128,149 @@ private structure FirstFreeSpec (occ : Finset (Fin m)) (start : Fin m) : Prop wh
   /-- Every strictly earlier cyclic slot from `start` is already occupied. -/
   mem_of_lt : ∀ j < skipOccupiedAux m occ start m 0, cyclicSlot m start j ∈ occ
 
-private lemma skipOccupiedAux_spec (occ : Finset (Fin m)) (start : Fin m) (fuel acc : ℕ) :
-    SkipOccupiedSpec m occ start fuel acc := by
-  induction fuel generalizing acc with
-  | zero =>
-    refine ⟨le_rfl, Nat.le_add_right acc 0, fun j hj1 hj2 => ?_, fun h => ?_⟩
-    · simp only [skipOccupiedAux] at hj2
-      omega
-    · simp only [skipOccupiedAux] at h
-      omega
-  | succ fuel ih =>
+private theorem skipOccupiedAux_spec (occ : Finset (Fin m)) (start : Fin m) :
+    ∀ fuel acc : ℕ, SkipOccupiedSpec m occ start fuel acc
+  | 0, _ => ⟨le_rfl, le_rfl, fun _ h1 h2 => absurd h2 (not_lt.mpr h1),
+      fun h => absurd h (lt_irrefl _)⟩
+  | fuel + 1, acc => by
     by_cases hmem : cyclicSlot m start acc ∈ occ
-    · have hrec : skipOccupiedAux m occ start (fuel + 1) acc =
-          skipOccupiedAux m occ start fuel (acc + 1) := by
-        simp [skipOccupiedAux, hmem]
-      have hih := ih (acc + 1)
-      refine ⟨?_, ?_, ?_, ?_⟩
-      · rw [hrec]
-        have := hih.ge_acc
-        omega
-      · rw [hrec]
-        have := hih.le_add_fuel
-        omega
-      · intro j hj1 hj2
-        rw [hrec] at hj2
-        by_cases hja : j = acc
-        · exact hja ▸ hmem
-        · exact hih.mem_of_lt j (by omega) hj2
-      · intro hlt
-        rw [hrec] at hlt ⊢
-        exact hih.notMem_of_lt (by omega)
-    · have hrec : skipOccupiedAux m occ start (fuel + 1) acc = acc := by
-        simp [skipOccupiedAux, hmem]
-      refine ⟨by rw [hrec], ?_, fun j hj1 hj2 => ?_, fun _ => by rwa [hrec]⟩
-      · rw [hrec]
-        omega
-      · rw [hrec] at hj2
-        omega
+    · obtain ⟨h1, h2, h3, h4⟩ := skipOccupiedAux_spec occ start fuel (acc + 1)
+      have hrec : skipOccupiedAux m occ start (fuel + 1) acc =
+          skipOccupiedAux m occ start fuel (acc + 1) := by simp [skipOccupiedAux, hmem]
+      exact ⟨by omega, by omega,
+        fun j hj1 hj2 => if h : j = acc then h ▸ hmem else h3 j (by omega) (hrec ▸ hj2),
+        fun hlt => hrec ▸ h4 (by omega)⟩
+    · have hr : skipOccupiedAux m occ start (fuel + 1) acc = acc := by simp [skipOccupiedAux, hmem]
+      exact ⟨by omega, by omega, fun _ _ _ => by omega, fun _ => by rwa [hr]⟩
 
-private lemma skipOccupiedAux_eq_of_first_free (occ : Finset (Fin m))
+private theorem skipOccupiedAux_eq_of_first_free (occ : Finset (Fin m))
     (start : Fin m) {d : ℕ} (hd : d < m) (hfree : cyclicSlot m start d ∉ occ)
     (hprev : ∀ j < d, cyclicSlot m start j ∈ occ) :
     skipOccupiedAux m occ start m 0 = d := by
-  have hspec := skipOccupiedAux_spec m occ start m 0
-  have hle := hspec.le_add_fuel
-  by_contra hne
-  by_cases hlt : skipOccupiedAux m occ start m 0 < d
-  · exact hspec.notMem_of_lt (by omega) (hprev _ hlt)
-  · exact hfree (hspec.mem_of_lt d (Nat.zero_le d) (by omega))
+  obtain ⟨_, hle, hmem, hnot⟩ := skipOccupiedAux_spec m occ start m 0
+  exact le_antisymm (le_of_not_gt fun h => hfree (hmem d (Nat.zero_le _) h))
+    (le_of_not_gt fun h => hnot (by omega) (hprev _ h))
 
-private lemma skipOccupiedAux_lt_of_card_lt (occ : Finset (Fin m))
+private theorem firstFree_of_notMem {occ : Finset (Fin m)} (start : Fin m)
+    {s : Fin m} (hs : s ∉ occ) : FirstFreeSpec m occ start := by
+  obtain ⟨j₀, hj₀, rfl⟩ := cyclicSlot_surj m start s
+  obtain ⟨_, hle, hmem, hnot⟩ := skipOccupiedAux_spec m occ start m 0
+  have hlt : skipOccupiedAux m occ start m 0 < m :=
+    lt_of_le_of_ne (by omega) fun heq => hs (hmem j₀ (Nat.zero_le _) (by omega))
+  exact ⟨hlt, hnot (by omega), fun j hj => hmem j (Nat.zero_le _) hj⟩
+
+private theorem skipOccupiedAux_lt_of_card_lt (occ : Finset (Fin m))
     (start : Fin m) (hcard : occ.card < m) :
     FirstFreeSpec m occ start := by
-  have hex : ∃ s : Fin m, s ∉ occ := by
-    by_contra hall
-    push Not at hall
-    have huniv : occ = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
-    rw [huniv, Finset.card_univ, Fintype.card_fin] at hcard
-    omega
-  obtain ⟨s, hs⟩ := hex
-  obtain ⟨j₀, hj₀, rfl⟩ := cyclicSlot_surj m start s
-  have hspec := skipOccupiedAux_spec m occ start m 0
-  have hle := hspec.le_add_fuel
-  have hlt : skipOccupiedAux m occ start m 0 < m := by
-    by_contra hge
-    have heq : skipOccupiedAux m occ start m 0 = m := by omega
-    exact hs (hspec.mem_of_lt j₀ (Nat.zero_le j₀) (by omega))
-  exact ⟨hlt, hspec.notMem_of_lt (by omega), fun j hj => hspec.mem_of_lt j (Nat.zero_le j) hj⟩
+  have hpos : 0 < occᶜ.card := by simp only [Finset.card_compl, Fintype.card_fin]; omega
+  exact firstFree_of_notMem m start (Finset.mem_compl.mp (Finset.card_pos.mp hpos).choose_spec)
 
 /-- If the first `t ≤ m` cyclic slots from `start` are occupied, then `skipOccupiedAux` advances
 by at least `t`. -/
 theorem le_skipOccupiedAux_of_forall_mem (occ : Finset (Fin m))
     (start : Fin m) {t : ℕ} (ht : t ≤ m) (hmem : ∀ j < t, cyclicSlot m start j ∈ occ) :
-    t ≤ skipOccupiedAux m occ start m 0 := by
-  have hspec := skipOccupiedAux_spec m occ start m 0
-  by_contra hlt
-  exact hspec.notMem_of_lt (by omega) (hmem _ (by omega))
+    t ≤ skipOccupiedAux m occ start m 0 :=
+  le_of_not_gt fun h => (skipOccupiedAux_spec m occ start m 0).notMem_of_lt (by omega) (hmem _ h)
 
 /-- Coalescing-cluster step: when `sa` is the first free slot from `x` in `occ` and `ds` is the
 first free offset from `sa` in `insert sa occ`, scanning from `x` in `insert sa occ` lands at
 `cyclicSlot m sa ds`. -/
-private lemma cyclicSlot_skipOccupied_insert_eq {occ : Finset (Fin m)} {sa x : Fin m} {dx : ℕ}
+private theorem cyclicSlot_skipOccupied_insert_eq {occ : Finset (Fin m)} {sa x : Fin m} {dx : ℕ}
     (hxeq : cyclicSlot m x dx = sa)
     (hxprev : ∀ j < dx, cyclicSlot m x j ∈ occ)
     (hfree_sa : FirstFreeSpec m (insert sa occ) sa) :
     cyclicSlot m x (skipOccupiedAux m (insert sa occ) x m 0) =
       cyclicSlot m sa (skipOccupiedAux m (insert sa occ) sa m 0) := by
   set ds := skipOccupiedAux m (insert sa occ) sa m 0
-  have hsum_lt : dx + ds < m := by
-    by_contra hge
-    have hr_lt : dx + ds - m < dx := by
-      have := hfree_sa.lt_size
-      omega
-    have heq_r : cyclicSlot m sa ds = cyclicSlot m x (dx + ds - m) := by
-      rw [← hxeq, ← cyclicSlot_add]
-      have hadd : dx + ds = (dx + ds - m) + m := by omega
-      conv_lhs => rw [hadd, cyclicSlot_add_right_mod]
-    exact hfree_sa.notMem (heq_r.symm ▸ Finset.mem_insert_of_mem (hxprev _ hr_lt))
-  have hskip : skipOccupiedAux m (insert sa occ) x m 0 = dx + ds := by
-    refine skipOccupiedAux_eq_of_first_free m (insert sa occ) x hsum_lt ?_ ?_
-    · rw [cyclicSlot_add, hxeq]
-      exact hfree_sa.notMem
-    · intro j hj
-      by_cases hjx : j < dx
-      · exact Finset.mem_insert_of_mem (hxprev j hjx)
-      · have hj' : j = dx + (j - dx) := by omega
-        rw [hj', cyclicSlot_add, hxeq]
-        exact hfree_sa.mem_of_lt (j - dx) (by omega)
-  rw [hskip, cyclicSlot_add, hxeq]
+  have hsum_lt : dx + ds < m := lt_of_not_ge fun hge => by
+    have heq : cyclicSlot m sa ds = cyclicSlot m x (dx + ds - m) := by
+      rw [← hxeq, ← cyclicSlot_add, ← cyclicSlot_add_right_mod m x (dx + ds - m),
+        Nat.sub_add_cancel hge]
+    exact hfree_sa.notMem <| heq.symm ▸ Finset.mem_insert_of_mem
+      (hxprev _ (Nat.sub_lt_right_of_lt_add hge (Nat.add_lt_add_left hfree_sa.lt_size dx)))
+  rw [skipOccupiedAux_eq_of_first_free m (insert sa occ) x hsum_lt
+    (by simpa only [cyclicSlot_add, hxeq] using hfree_sa.notMem) fun j hj =>
+      if hjx : j < dx then Finset.mem_insert_of_mem (hxprev j hjx)
+      else by
+        rw [show j = dx + (j - dx) by omega, cyclicSlot_add, hxeq]
+        exact hfree_sa.mem_of_lt (j - dx) (by omega),
+    cyclicSlot_add, hxeq]
 
-private lemma linearProbeInsertSlot_comm (occ : Finset (Fin m)) (a b : Fin m) :
+private theorem linearProbeInsertSlot_comm (occ : Finset (Fin m)) (a b : Fin m) :
     linearProbeInsertSlot m (linearProbeInsertSlot m occ a) b =
       linearProbeInsertSlot m (linearProbeInsertSlot m occ b) a := by
   by_cases hcard : occ.card + 2 ≤ m
-  · -- At least two free slots remain: compare the first free slots `sa` and `sb` for `a` and `b`.
-    have hcard1 : occ.card < m := by omega
-    have hfa := skipOccupiedAux_lt_of_card_lt m occ a hcard1
-    have hfb := skipOccupiedAux_lt_of_card_lt m occ b hcard1
-    set da := skipOccupiedAux m occ a m 0
-    set db := skipOccupiedAux m occ b m 0
-    set sa := cyclicSlot m a da
-    set sb := cyclicSlot m b db
+  · have hfa := skipOccupiedAux_lt_of_card_lt m occ a (by omega)
+    have hfb := skipOccupiedAux_lt_of_card_lt m occ b (by omega)
+    set sa := cyclicSlot m a (skipOccupiedAux m occ a m 0) with hsa
+    set sb := cyclicSlot m b (skipOccupiedAux m occ b m 0) with hsb
     by_cases hs : sa = sb
-    · -- Collision (`sa = sb`): both orders place the second key at the next free slot from `sa`.
-      have hocc1_card : (insert sa occ).card < m := by
-        rw [Finset.card_insert_of_notMem hfa.notMem]
-        omega
-      have hfs := skipOccupiedAux_lt_of_card_lt m (insert sa occ) sa hocc1_card
-      have hba := cyclicSlot_skipOccupied_insert_eq m hs.symm hfb.mem_of_lt hfs
-      have hab := cyclicSlot_skipOccupied_insert_eq m rfl hfa.mem_of_lt hfs
-      unfold linearProbeInsertSlot
-      change insert (cyclicSlot m b (skipOccupiedAux m (insert sa occ) b m 0)) (insert sa occ) =
-        insert (cyclicSlot m a (skipOccupiedAux m (insert sb occ) a m 0)) (insert sb occ)
-      rw [← hs, hba, hab]
-    · -- Disjoint case (`sa ≠ sb`): inserting one leaves the other's first free slot untouched.
-      have hb_skip : skipOccupiedAux m (insert sa occ) b m 0 = db := by
-        refine skipOccupiedAux_eq_of_first_free m (insert sa occ) b hfb.lt_size ?_ ?_
-        · intro hmem
-          rcases Finset.mem_insert.mp hmem with hEq | hocc'
-          · exact hs hEq.symm
-          · exact hfb.notMem hocc'
-        · intro j hj
-          exact Finset.mem_insert_of_mem (hfb.mem_of_lt j hj)
-      have ha_skip : skipOccupiedAux m (insert sb occ) a m 0 = da := by
-        refine skipOccupiedAux_eq_of_first_free m (insert sb occ) a hfa.lt_size ?_ ?_
-        · intro hmem
-          rcases Finset.mem_insert.mp hmem with hEq | hocc'
-          · exact hs hEq
-          · exact hfa.notMem hocc'
-        · intro j hj
-          exact Finset.mem_insert_of_mem (hfa.mem_of_lt j hj)
-      unfold linearProbeInsertSlot
-      change insert (cyclicSlot m b (skipOccupiedAux m (insert sa occ) b m 0)) (insert sa occ) =
-        insert (cyclicSlot m a (skipOccupiedAux m (insert sb occ) a m 0)) (insert sb occ)
-      rw [hb_skip, ha_skip]
+    · have hfs := skipOccupiedAux_lt_of_card_lt m (insert sa occ) sa
+        ((Finset.card_insert_of_notMem hfa.notMem).symm ▸ by omega)
+      simp only [linearProbeInsertSlot, ← hsa, ← hsb, ← hs]
+      rw [cyclicSlot_skipOccupied_insert_eq m hs.symm hfb.mem_of_lt hfs,
+        cyclicSlot_skipOccupied_insert_eq m rfl hfa.mem_of_lt hfs]
+    · have hskip : ∀ {x y}, FirstFreeSpec m occ x →
+          cyclicSlot m x (skipOccupiedAux m occ x m 0) ≠ y →
+          skipOccupiedAux m (insert y occ) x m 0 = skipOccupiedAux m occ x m 0 := fun hfx hne =>
+        skipOccupiedAux_eq_of_first_free m _ _ hfx.lt_size
+          (fun hm => (Finset.mem_insert.mp hm).elim hne hfx.notMem)
+          (fun j hj => Finset.mem_insert_of_mem (hfx.mem_of_lt j hj))
+      simp only [linearProbeInsertSlot, ← hsa, ← hsb, hskip hfb (Ne.symm hs), hskip hfa hs]
       exact Finset.insert_comm sb sa occ
-  · -- At most one free slot remains: after one or two insertions, both sides reach `Finset.univ`.
-    by_cases hlt : occ.card < m
-    · have hstep : ∀ x : Fin m, linearProbeInsertSlot m occ x = Finset.univ := fun x => by
-        have hfree := (skipOccupiedAux_lt_of_card_lt m occ x hlt).notMem
-        refine Finset.eq_univ_of_card _ ?_
-        rw [linearProbeInsertSlot, Finset.card_insert_of_notMem hfree, Fintype.card_fin]
-        omega
-      rw [hstep a, hstep b, linearProbeInsertSlot, linearProbeInsertSlot,
-        Finset.insert_eq_of_mem (Finset.mem_univ _), Finset.insert_eq_of_mem (Finset.mem_univ _)]
-    · have huniv : occ = Finset.univ := by finset_card
-      simp [huniv, linearProbeInsertSlot]
+  · have hstep : ∀ x, linearProbeInsertSlot m occ x = Finset.univ := fun x =>
+      Finset.eq_univ_of_card _ <| le_antisymm (Finset.card_le_univ _) <|
+        (Fintype.card_fin m).trans_le <| if hlt : occ.card < m then
+          (by omega : m ≤ occ.card + 1).trans_eq
+            (Finset.card_insert_of_notMem (skipOccupiedAux_lt_of_card_lt m occ x hlt).notMem).symm
+        else (by omega : m ≤ occ.card).trans (Finset.card_le_card (Finset.subset_insert _ occ))
+    rw [hstep a, hstep b]
+    simp [linearProbeInsertSlot]
 
 /-- **Knuth Insertion-Order Invariance:** permuting `hs` preserves `linearProbeOccupiedList`. -/
 theorem linearProbeOccupiedList_perm {hs₁ hs₂ : List (Fin m)}
     (hp : hs₁.Perm hs₂) :
-    linearProbeOccupiedList m hs₁ = linearProbeOccupiedList m hs₂ := by
-  have : RightCommutative (linearProbeInsertSlot m) := ⟨linearProbeInsertSlot_comm m⟩
-  exact hp.foldl_eq ∅
+    linearProbeOccupiedList m hs₁ = linearProbeOccupiedList m hs₂ :=
+  letI : RightCommutative (linearProbeInsertSlot m) := ⟨linearProbeInsertSlot_comm m⟩
+  hp.foldl_eq ∅
 
-private lemma subset_foldl_linearProbeInsertSlot
-    (hs : List (Fin m)) (occ : Finset (Fin m)) :
-    occ ⊆ hs.foldl (linearProbeInsertSlot m) occ := by
-  induction hs generalizing occ with
-  | nil => exact Finset.Subset.rfl
-  | cons h rest ih =>
-    simp only [List.foldl_cons]
-    exact (Finset.subset_insert _ _).trans (ih _)
-
-private lemma card_foldl_linearProbeInsertSlot
-    (hs : List (Fin m)) (occ : Finset (Fin m)) :
-    (hs.foldl (linearProbeInsertSlot m) occ).card = min m (occ.card + hs.length) := by
-  induction hs generalizing occ with
-  | nil =>
-    simp only [List.foldl_nil, List.length_nil, Nat.add_zero]
-    have hle : occ.card ≤ m := by
-      simpa only [Fintype.card_fin] using Finset.card_le_univ occ
-    omega
-  | cons h rest ih =>
-    simp only [List.foldl_cons, List.length_cons]
-    rw [ih]
-    by_cases hlt : occ.card < m
-    · have hfree := (skipOccupiedAux_lt_of_card_lt m occ h hlt).notMem
-      rw [linearProbeInsertSlot, Finset.card_insert_of_notMem hfree]
-      omega
-    · have huniv : occ = Finset.univ := by finset_card
-      rw [huniv, linearProbeInsertSlot, Finset.insert_eq_of_mem (Finset.mem_univ _),
-        Finset.card_univ, Fintype.card_fin]
-      omega
+private theorem subset_foldl_linearProbeInsertSlot :
+    ∀ (hs : List (Fin m)) (occ : Finset (Fin m)), occ ⊆ hs.foldl (linearProbeInsertSlot m) occ
+  | [], _ => Finset.Subset.rfl
+  | _ :: rest, _ => (Finset.subset_insert _ _).trans (subset_foldl_linearProbeInsertSlot rest _)
 
 /-- Inductive barrier invariant for overflow pigeonhole: while the barrier slot
 `cyclicSlot m start (a + j)` stays unoccupied, every inserted hash landing in `[start, start + a)`
 settles inside `[start, start + a + j)` and increases the intersection cardinality by `1`. -/
-private lemma card_inter_window_ge_of_notMem (start : Fin m) {a j : ℕ}
-    (l : List (Fin m)) (occ : Finset (Fin m))
-    (hlen : occ.card + l.length ≤ m)
-    (hslot : cyclicSlot m start (a + j) ∉ l.foldl (linearProbeInsertSlot m) occ) :
-    (occ ∩ (Finset.range (a + j)).image (cyclicSlot m start)).card +
-      (l.filter fun h => decide (h ∈ (Finset.range a).image (cyclicSlot m start))).length ≤
-      (l.foldl (linearProbeInsertSlot m) occ ∩
-        (Finset.range (a + j)).image (cyclicSlot m start)).card := by
-  set I := (Finset.range a).image (cyclicSlot m start)
-  set W := (Finset.range (a + j)).image (cyclicSlot m start)
-  set slot := cyclicSlot m start (a + j)
-  induction l generalizing occ with
-  | nil => simp
-  | cons h rest ih =>
-    simp only [List.foldl_cons] at hslot ⊢
-    simp only [List.length_cons] at hlen
-    have hcard_lt : occ.card < m := by omega
-    have hfh := skipOccupiedAux_lt_of_card_lt m occ h hcard_lt
-    set dh := skipOccupiedAux m occ h m 0
-    set sh := cyclicSlot m h dh
-    have hocc'_card : (linearProbeInsertSlot m occ h).card = occ.card + 1 :=
-      Finset.card_insert_of_notMem hfh.notMem
-    have hih := ih (linearProbeInsertSlot m occ h) (by omega) hslot
-    have hslot_not_occ' : slot ∉ linearProbeInsertSlot m occ h := fun hm =>
-      hslot (subset_foldl_linearProbeInsertSlot m rest _ hm)
-    by_cases hhI : h ∈ I
-    · -- Hash lands in `I`: since `slot` stays free, the linear probe stops strictly inside `W`.
-      rcases Finset.mem_image.mp hhI with ⟨t, ht, rfl⟩
-      have ht_lt : t < a := Finset.mem_range.mp ht
-      have hslot_not_occ : slot ∉ occ := fun hm =>
-        hslot_not_occ' (Finset.mem_insert_of_mem hm)
-      have hdh_le : dh ≤ a + j - t := by
-        by_contra hgt
-        have hmem_δ : cyclicSlot m (cyclicSlot m start t) (a + j - t) ∈ occ :=
-          (skipOccupiedAux_lt_of_card_lt m occ (cyclicSlot m start t) hcard_lt).mem_of_lt
-            (a + j - t) (by omega)
-        rw [← cyclicSlot_add, Nat.add_sub_of_le (by omega)] at hmem_δ
-        exact hslot_not_occ hmem_δ
-      have hdh_ne : dh ≠ a + j - t := by
-        intro heq
-        have hsh_eq : sh = slot := by
-          dsimp only [sh, slot]
-          rw [heq, ← cyclicSlot_add, Nat.add_sub_of_le (by omega)]
-        exact hslot_not_occ' (hsh_eq ▸ Finset.mem_insert_self sh occ)
-      have hsh_W : sh ∈ W := Finset.mem_image.mpr
-        ⟨t + dh, Finset.mem_range.mpr (by omega), cyclicSlot_add m start t dh⟩
-      have hinc : (linearProbeInsertSlot m occ (cyclicSlot m start t) ∩ W).card =
-          (occ ∩ W).card + 1 := by
-        change (insert sh occ ∩ W).card = (occ ∩ W).card + 1
-        rw [Finset.insert_inter_of_mem hsh_W,
-          Finset.card_insert_of_notMem fun hm => hfh.notMem (Finset.mem_inter.mp hm).1]
-      rw [List.filter_cons]
-      simp only [hhI, decide_true, ↓reduceIte, List.length_cons]
-      omega
-    · -- Hash lands outside `I`: occupancy in `W` is monotone.
-      have hmono : (occ ∩ W).card ≤ (linearProbeInsertSlot m occ h ∩ W).card :=
-        Finset.card_le_card (Finset.inter_subset_inter_right (Finset.subset_insert _ _))
-      rw [List.filter_cons]
-      simp only [hhI, decide_false, Bool.false_eq_true, ↓reduceIte]
-      omega
+private theorem card_inter_window_ge_of_notMem (start : Fin m) {a j : ℕ} :
+    ∀ (l : List (Fin m)) (occ : Finset (Fin m)),
+      cyclicSlot m start (a + j) ∉ l.foldl (linearProbeInsertSlot m) occ →
+      (occ ∩ (Finset.range (a + j)).image (cyclicSlot m start)).card +
+        (l.filter fun h => decide (h ∈ (Finset.range a).image (cyclicSlot m start))).length ≤
+        (l.foldl (linearProbeInsertSlot m) occ ∩
+          (Finset.range (a + j)).image (cyclicSlot m start)).card
+  | [], _, _ => by simp
+  | h :: rest, occ, hslot => by
+    have hih := card_inter_window_ge_of_notMem start rest (linearProbeInsertSlot m occ h) hslot
+    have hslot' : cyclicSlot m start (a + j) ∉ linearProbeInsertSlot m occ h :=
+      fun hm => hslot (subset_foldl_linearProbeInsertSlot m rest _ hm)
+    have hfh := firstFree_of_notMem m h fun hm => hslot' (Finset.mem_insert_of_mem hm)
+    rw [List.filter_cons]
+    split_ifs with hhI
+    · obtain ⟨t, ht, rfl⟩ := Finset.mem_image.mp (of_decide_eq_true hhI)
+      have ht_lt := Finset.mem_range.mp ht
+      have hδ : cyclicSlot m (cyclicSlot m start t) (a + j - t) = cyclicSlot m start (a + j) := by
+        rw [← cyclicSlot_add, Nat.add_sub_of_le (by omega)]
+      have hdh : skipOccupiedAux m occ (cyclicSlot m start t) m 0 < a + j - t :=
+        lt_of_not_ge fun hge => hslot' <| (eq_or_lt_of_le hge).elim
+          (fun heq => hδ ▸ heq ▸ Finset.mem_insert_self _ occ)
+          (fun hlt => hδ ▸ Finset.mem_insert_of_mem (hfh.mem_of_lt _ hlt))
+      rw [linearProbeInsertSlot, Finset.insert_inter_of_mem
+          (Finset.mem_image.mpr ⟨_, Finset.mem_range.mpr (by omega), cyclicSlot_add m start t _⟩),
+        Finset.card_insert_of_notMem fun hm => hfh.notMem (Finset.mem_inter.mp hm).1] at hih
+      simp only [List.foldl_cons, List.length_cons, linearProbeInsertSlot] at hih ⊢; omega
+    · exact (Nat.add_le_add_right (Finset.card_le_card
+        (Finset.inter_subset_inter_right (Finset.subset_insert _ occ))) _).trans hih
 
 /-- **Cyclic-Interval Overflow Pigeonhole Lemma:** if at least `a + extra` hashes land in the
 cyclic interval of length `a` at `start`, then every overflow slot `cyclicSlot m start (a + j)`
@@ -419,27 +281,13 @@ theorem mem_linearProbeOccupiedList_of_overflow
       (hs.filter fun h => decide (h ∈ (Finset.range a).image (cyclicSlot m start))).length)
     {j : ℕ} (hj : j < extra) :
     cyclicSlot m start (a + j) ∈ linearProbeOccupiedList m hs := by
-  by_cases hlen : hs.length < m
-  · by_contra hnot
-    have hlen0 : (∅ : Finset (Fin m)).card + hs.length ≤ m := by
-      rw [Finset.card_empty, Nat.zero_add]
-      omega
-    have hbound := card_inter_window_ge_of_notMem m start hs ∅ hlen0 hnot
-    let W := (Finset.range (a + j)).image (cyclicSlot m start)
-    have hWcard : W.card ≤ a + j := Finset.card_image_le.trans (by rw [Finset.card_range])
-    have hleW : (linearProbeOccupiedList m hs ∩ W).card ≤ W.card :=
-      Finset.card_le_card Finset.inter_subset_right
-    simp only [Finset.empty_inter, Finset.card_empty, Nat.zero_add] at hbound
-    change (hs.filter fun h => decide (h ∈ (Finset.range a).image (cyclicSlot m start))).length ≤
-      (linearProbeOccupiedList m hs ∩ W).card at hbound
-    omega
-  · have huniv : linearProbeOccupiedList m hs = Finset.univ := by
-      refine Finset.eq_univ_of_card _ ?_
-      rw [linearProbeOccupiedList, card_foldl_linearProbeInsertSlot, Finset.card_empty,
-        Nat.zero_add, Fintype.card_fin]
-      omega
-    rw [huniv]
-    exact Finset.mem_univ _
+  by_contra hnot
+  have hbound := card_inter_window_ge_of_notMem m start hs ∅ hnot
+  have hleW := (Finset.card_le_card
+    (Finset.inter_subset_right (s₁ := linearProbeOccupiedList m hs))).trans
+    ((Finset.card_image_le (f := cyclicSlot m start)).trans (Finset.card_range (a + j)).le)
+  simp only [linearProbeOccupiedList, Finset.empty_inter, Finset.card_empty,
+    Nat.zero_add] at hbound hleW; omega
 
 end Table
 
