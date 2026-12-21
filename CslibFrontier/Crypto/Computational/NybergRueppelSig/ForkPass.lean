@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Scheme
 public import CslibFrontier.Languages.Probabilistic.Forking
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -613,12 +613,8 @@ theorem isQueryBounded_nrForkProgram (d : F.Desc) (msgWidth : ℕ) {width : ℕ}
     ⟨index.elim 0 (·.val + 1), List.ofFn out.challenge, out.rWord, out.sWord, out.case1,
       out.progR, out.progS⟩
 
-private def nrPositionTag : Option ℕ → ℕ
-  | none => 0
-  | some i => i + 1
-
 private def nrNativeEntry {width : ℕ} : NRTypedEntry width → NRForkEntry
-  | ⟨pt, c, pos, rW, sW⟩ => ⟨pt, List.ofFn c, nrPositionTag pos, rW, sW⟩
+  | ⟨pt, c, pos, rW, sW⟩ => ⟨pt, List.ofFn c, forkPositionTag pos, rW, sW⟩
 
 private def nrNativeState {width : ℕ} (st : NRTypedState width) (used : ℕ) : NRForkState :=
   ⟨st.table.map nrNativeEntry, st.log, st.count, used⟩
@@ -653,21 +649,6 @@ private theorem nrFind?_nativeTable {width : ℕ} (table : List (NRTypedEntry wi
     · simp [nrNativeEntry, he]
     · simp [nrNativeEntry, he, ih]
 
-private theorem nrTypedRawStep_false (d : F.Desc) (msgWidth : ℕ) (pk : List Bool) {width : ℕ}
-    (fallback : BitString width × List Bool) (word : List Bool) :
-    nrTypedRawStep F d msgWidth pk fallback (false, word) =
-      encProd encBits encBits <$>
-        F.nrForkHandler d msgWidth pk fallback (Sum.inl word) := by
-  simp only [nrTypedRawStep, wordQuery, interp_norm]
-
-private theorem nrTypedRawStep_true (d : F.Desc) (msgWidth : ℕ) (pk : List Bool) {width : ℕ}
-    (fallback : BitString width × List Bool) (word : List Bool) :
-    nrTypedRawStep F d msgWidth pk fallback (true, word) =
-      List.ofFn <$>
-        F.nrForkHandler d msgWidth pk fallback (Sum.inr word) := by
-  simp only [nrTypedRawStep, wordQuery, interp_norm]
-  rfl
-
 private theorem nrForkStep_nativeState (d : F.Desc) (msgWidth : ℕ) (pk : List Bool) {width : ℕ}
     (fallback : BitString width × List Bool) (trs : List (BitString width × List Bool))
     (answers : List (BitString width)) (default : BitString width)
@@ -680,111 +661,46 @@ private theorem nrForkStep_nativeState (d : F.Desc) (msgWidth : ℕ) (pk : List 
         (nrNativeState st used) =
       (run.1.1, nrNativeState run.1.2 (used + 1)) ∧ run.1.2.samples = trs.drop (used + 1) ∧
       run.1.2.count = st.count + run.2.length ∧ run.2.length ≤ 1 := by
-  obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
-  have hhead : st.samples.headD fallback = tr := by
-    rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
-  have htail : st.samples.tail = trs.drop (used + 1) := by
-    rw [hsamples, List.tail_drop]
-  obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-    ⟨answers[st.count], List.getElem?_eq_getElem hcount⟩
-  have hnext : (answers.drop st.count).headD default = answer := by
-    rw [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
+  have htr : trs[used]? = some trs[used] := List.getElem?_eq_getElem hused
+  have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
   obtain ⟨op, word⟩ := request
-  obtain ⟨c, sWord⟩ := tr
   cases op with
   | false =>
-    have hget : (trs.map nrTypedSampleWords).getD used ([], []) = (List.ofFn c, sWord) := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]; rfl
-    simp only [nrTypedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
+    have hraw : nrTypedRawStep F d msgWidth pk fallback (false, word) =
+        wordTypedRawStep (F.nrForkHandler d msgWidth pk fallback)
+          (encProd encBits encBits) (false, word) := rfl
+    rw [hraw, wordTypedRawStep_false, StateT.run_map, OracleComp.runWithAnswers_map]
     by_cases hm : word.length == msgWidth
-    · simp only [nrForkHandler, hm, ite_true, StateT.run, runWithAnswers_pure, hhead, htail,
-        nrForkStep, Bool.false_eq_true, ite_false, nrNativeState, hget, List.map_cons,
-        nrNativeEntry, nrPositionTag]
-      exact ⟨trivial, trivial, by simp, by simp⟩
+    · simp only [nrForkHandler, hm, ite_true, StateT.run, runWithAnswers_pure, hsamples,
+        List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some, List.tail_drop,
+        nrForkStep, Bool.false_eq_true, ite_false, nrNativeState, List.getD_eq_getElem?_getD,
+        List.getElem?_map, Option.map_some, nrTypedSampleWords, List.map_cons, nrNativeEntry,
+        forkPositionTag, List.length_nil, Nat.add_zero, Nat.zero_le, and_self]
     · simp only [nrForkHandler, hm, Bool.false_eq_true, ite_false, StateT.run,
-        runWithAnswers_pure, htail, nrForkStep, nrNativeState]
-      exact ⟨trivial, trivial, by simp, by simp⟩
+        runWithAnswers_pure, htail, nrForkStep, nrNativeState, List.length_nil, Nat.add_zero,
+        Nat.zero_le, and_self]
   | true =>
-    simp only [nrTypedRawStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
-    have hfind := nrFind?_nativeTable st.table word
+    have hraw : nrTypedRawStep F d msgWidth pk fallback (true, word) =
+        wordTypedRawStep (F.nrForkHandler d msgWidth pk fallback)
+          (encProd encBits encBits) (true, word) := rfl
+    rw [hraw, wordTypedRawStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
     cases hlookup : st.table.find? (fun entry => entry.point == word) with
     | some entry =>
-      rw [hlookup] at hfind
-      have hrun : (F.nrForkHandler d msgWidth pk fallback (Sum.inr word)).run st =
-          pure (entry.challenge, { st with samples := st.samples.tail }) := by
-        simp only [nrForkHandler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_pure]
-      refine ⟨?_, htail, by simp, by simp⟩
-      simp only [nrForkStep, ite_true, nrNativeState, hfind, Option.map_some, nrNativeEntry]
+      simp only [nrForkHandler, StateT.run, hlookup, runWithAnswers_pure, nrForkStep, ite_true,
+        nrNativeState, nrFind?_nativeTable, Option.map_some, nrNativeEntry, htail, List.length_nil,
+        Nat.add_zero, Nat.zero_le, and_self]
     | none =>
-      rw [hlookup] at hfind
-      have hget : (answers.map List.ofFn)[st.count]? = some (List.ofFn answer) := by
-        rw [List.getElem?_map, hanswer]; rfl
-      have hrun : (F.nrForkHandler d msgWidth pk fallback (Sum.inr word)).run st =
-          (fun c => (c, ⟨⟨word, c, some st.count, [], []⟩ :: st.table, st.log,
-            st.count + 1, st.samples.tail⟩)) <$> OracleComp.query word := by
-        simp only [nrForkHandler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_map_query, hnext]
-      refine ⟨?_, htail, by simp, by simp⟩
-      simp only [nrForkStep, ite_true, nrNativeState, hfind, Option.map_none, hget,
-        List.map_cons, nrNativeEntry, nrPositionTag]
+      simp only [nrForkHandler, StateT.run, hlookup, runWithAnswers_map_query,
+        List.headD_eq_head?_getD, List.head?_drop, nrForkStep, ite_true, nrNativeState,
+        nrFind?_nativeTable, Option.map_none, List.getElem?_map,
+        List.getElem?_eq_getElem hcount, Option.map_some, Option.getD_some, List.map_cons,
+        nrNativeEntry, forkPositionTag, htail, List.length_singleton, le_refl, and_self]
 
 /-- Native pure step handler lifting `nrForkStep` into `StateT NRForkState ProbComp`. -/
 abbrev nrNativeHandler (d : F.Desc) (msgWidth : ℕ) (pk : List Bool)
     (banks : NRForkBanks) (request : Bool × List Bool) :
     StateT NRForkState ProbComp (List Bool) :=
   fun state => pure (F.nrForkStep d msgWidth pk banks request state)
-
-private theorem nrRun_nativeHandler (d : F.Desc) (msgWidth : ℕ) (pk : List Bool) {width : ℕ}
-    (fallback : BitString width × List Bool) (trs : List (BitString width × List Bool))
-    (answers : List (BitString width)) (default : BitString width) {α : Type}
-    {program : OracleComp RawWordSpec α} {k : ℕ} (hk : IsQueryBounded program k)
-    (st : NRTypedState width) (used : ℕ) (hsamples : st.samples = trs.drop used)
-    (hused : used + k ≤ trs.length) (hcount : st.count + k ≤ answers.length) :
-    let run := runWithAnswers default
-      ((interpret (nrTypedRawStep F d msgWidth pk fallback) program).run st)
-      (answers.drop st.count)
-    ∃ used', ProbComp.eval ((interpret
-        (nrNativeHandler F d msgWidth pk
-          ⟨trs.map nrTypedSampleWords, answers.map List.ofFn⟩)
-        program).run (nrNativeState st used)) =
-        PMF.pure (run.1.1, nrNativeState run.1.2 used') ∧
-      run.1.2.samples = trs.drop used' ∧ run.1.2.count = st.count + run.2.length ∧
-      run.2.length ≤ k := by
-  induction hk generalizing st used with
-  | pure a n => exact ⟨used, by simp [ProbComp.eval_pure], hsamples, by simp, by simp⟩
-  | liftBind q cont n _ ih =>
-    obtain ⟨hstep, hsamples₁, hcount₁, hlen₁⟩ := nrForkStep_nativeState F d msgWidth pk fallback
-      trs answers default st used hsamples (by omega) (by omega) q
-    generalize hrun₁ : runWithAnswers default
-      ((nrTypedRawStep F d msgWidth pk fallback q).run st) (answers.drop st.count) = run₁ at *
-    obtain ⟨⟨reply, st₁⟩, queries₁⟩ := run₁
-    have hst₁ : st₁.count = st.count + queries₁.length := hcount₁
-    dsimp only at hlen₁
-    obtain ⟨used', heval, hsamples', hcount', hlen'⟩ := ih reply st₁ (used + 1) hsamples₁
-      (by omega) (by omega)
-    refine ⟨used', ?_, ?_, ?_, ?_⟩
-    · have hq : (nrNativeHandler F d msgWidth pk
-          ⟨trs.map nrTypedSampleWords, answers.map List.ofFn⟩ q).run (nrNativeState st used) =
-          pure (reply, nrNativeState st₁ (used + 1)) := by
-        rw [← hstep]; rfl
-      simp only [interp_norm, pmf_norm, hq]
-      rw [heval]
-      simp only [runWithAnswers_bind, hrun₁, List.drop_drop, ← hst₁]
-    · simpa only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, ← hst₁] using hsamples'
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append,
-        ← hst₁] at hcount' ⊢
-      omega
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append,
-        ← hst₁] at hlen' ⊢
-      omega
-
-private theorem nrForkIndexCode_validIndex (q count j : ℕ) (won : Bool) :
-    (OracleComp.validIndex q count (if won = true then some j else none)).elim 0 (·.val + 1) =
-      if (won && 0 < j + 1 && j + 1 ≤ q && j + 1 ≤ count) = true then j + 1 else 0 := by
-  cases won
-  · simp [OracleComp.validIndex]
-  · by_cases h : j < q ∧ j < count <;> simp [OracleComp.validIndex, h]
 
 private theorem nrForkFinish_nativeState (d : F.Desc) (msgWidth : ℕ) {width : ℕ}
     (y : F.Carrier d) (answers : List (BitString width)) (default : BitString width)
@@ -798,6 +714,12 @@ private theorem nrForkFinish_nativeState (d : F.Desc) (msgWidth : ℕ) {width : 
         ((msg, sig), nrNativeState st used) =
       nrForkRunWords (OracleComp.validIndex answers.length (queries ++ fin.2).length fin.1.1,
         fin) := by
+  have hidx (q count j : ℕ) (won : Bool) :
+      (OracleComp.validIndex q count (if won = true then some j else none)).elim 0 (·.val + 1) =
+        if (won && 0 < j + 1 && j + 1 ≤ q && j + 1 ≤ count) = true then j + 1 else 0 := by
+    have h := forkIndexCode_validIndex q count j won
+    cases hvi : OracleComp.validIndex q count (if won = true then some j else none) <;>
+      simpa only [hvi, forkIndexCode, Option.elim_none, Option.elim_some] using h
   generalize hrs : (Decoder.bits.pair Decoder.bits).decode sig = rs
   have hfind := nrFind?_nativeTable st.table (F.nrRecoverCommitBits (d, F.encode d y, rs.1, rs.2))
   simp only [nrForkFinish, hrs, nrNativeState]
@@ -809,41 +731,20 @@ private theorem nrForkFinish_nativeState (d : F.Desc) (msgWidth : ℕ) {width : 
     simp only [hfind, Option.map_some, nrForkFinishTyped, hlookup]
     cases pos with
     | none =>
-      simp [nrPositionTag, nrNativeEntry, nrForkRunWords, OracleComp.validIndex,
+      simp [forkPositionTag, nrNativeEntry, nrForkRunWords, OracleComp.validIndex,
         OracleComp.runWithAnswers_pure]
     | some j =>
-      simp only [nrNativeEntry, nrPositionTag, OracleComp.runWithAnswers_pure,
-        List.append_nil, nrForkRunWords, List.length_map, ← hcount]
-      rw [nrForkIndexCode_validIndex]
+      simp only [nrNativeEntry, forkPositionTag, OracleComp.runWithAnswers_pure,
+        List.append_nil, nrForkRunWords, List.length_map, ← hcount, hidx]
       rfl
   | none =>
     rw [hlookup] at hfind
-    obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-      ⟨answers[st.count], List.getElem?_eq_getElem hlt⟩
-    have hget : (answers.map List.ofFn).getD st.count [] = List.ofFn answer := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, hanswer]; rfl
-    simp only [hfind, Option.map_none, hget, nrForkFinishTyped, hlookup,
+    have hanswer : answers[st.count]? = some answers[st.count] := List.getElem?_eq_getElem hlt
+    simp only [hfind, Option.map_none, List.getD_eq_getElem?_getD, List.getElem?_map, hanswer,
+      Option.map_some, Option.getD_some, nrForkFinishTyped, hlookup,
       OracleComp.runWithAnswers_map_query, List.headD_eq_head?_getD, List.head?_drop,
-      ← hcount, hanswer, Option.getD_some, nrForkRunWords, List.length_map,
-      List.length_append, List.length_singleton]
-    rw [nrForkIndexCode_validIndex]
+      ← hcount, nrForkRunWords, List.length_map, List.length_append, List.length_singleton, hidx]
     simp
-
-private theorem nrRun_interpret_handler_forge {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n msgWidth : ℕ)
-    (d : F.Desc) {width : ℕ} (fallback : BitString width × List Bool)
-    (y : F.Carrier d) (coins : List Bool) (st : NRTypedState width) :
-    (interpret (F.nrForkHandler d msgWidth (F.encode d y) fallback)
-      ((F.schnorrDecodedForger d
-          (savedCoinForger machine (encBitString width) c e keyC keyD n)).forge
-        y coins)).run st =
-      Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id <$>
-        (interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback)
-          (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec)
-            (op, word)) c e keyC keyD (n, F.encode d y, coins))).run st := by
-  simp only [schnorrDecodedForger, savedCoinForger]
-  rw [savedWordReplay_eq_interpret, interpret_interpret, interpret_map, interpret_interpret,
-    StateT.run_map]; rfl
 
 /-- **One native pass of an arbitrary raw-word Nyberg–Rueppel program agrees with
 `forkingAlgorithm`**. -/
@@ -866,35 +767,27 @@ theorem eval_nrForkPass_of_raw (d : F.Desc) (msgWidth : ℕ) {width Q : ℕ}
           rawProg).run ⟨[], [], 0, 0⟩) =
       PMF.pure (nrForkRunWords (OracleComp.forkingAlgorithm default (Q + 1)
         (F.nrForkProgram d msgWidth fallback A) (y, coins, trs) answers)) := by
-  let st₀ : NRTypedState width := ⟨[], [], 0, trs⟩
-  obtain ⟨used, heval, -, hcount, hlen⟩ := nrRun_nativeHandler F d msgWidth (F.encode d y)
-    fallback trs (List.ofFn answers) default hR st₀ 0 (by simp [st₀]) (by simpa using htrs)
-    (by simp [st₀])
-  generalize hrun : OracleComp.runWithAnswers default
-    ((OracleComp.interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback) rawProg).run st₀)
-    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
-  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
-  dsimp only at heval hcount hlen
-  have hnative : ProbComp.eval
-      (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn) <$>
-        (OracleComp.interpret
-          (nrNativeHandler F d msgWidth (F.encode d y)
-            ⟨trs.map nrTypedSampleWords, (List.ofFn answers).map List.ofFn⟩)
-          rawProg).run ⟨[], [], 0, 0⟩) =
-      PMF.pure (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn)
-        ((msg, sig), nrNativeState st used)) := by
-    rw [ProbComp.eval_map, show (⟨[], [], 0, 0⟩ : NRForkState) = nrNativeState st₀ 0 from rfl,
-      heval, PMF.pure_map]
-  rw [hnative]
-  simp only [OracleComp.forkingAlgorithm, nrForkProgram, OracleComp.runWithAnswers_bind]
-  rw [hforge st₀, OracleComp.runWithAnswers_map]
-  simp only [st₀, List.drop_zero] at hrun
-  rw [hrun]
-  simp only [st₀, Nat.zero_add] at hcount
-  have hfin := nrForkFinish_nativeState F d msgWidth y (List.ofFn answers) default msg sig st
-    used queries hcount (by rw [List.length_ofFn]; omega)
-  rw [List.length_ofFn] at hfin
-  exact congrArg PMF.pure hfin
+  simpa only [OracleComp.forkingAlgorithm, nrForkProgram, OracleComp.forkNamedPosition,
+    OracleComp.runWithAnswersOutput, nrNativeHandler, forkStateHandler] using
+    eval_forkPass_gen nrNativeState NRTypedState.samples NRTypedState.count
+      trs ⟨[], [], 0, trs⟩ ⟨[], [], 0, 0⟩ rfl rfl rfl htrs
+      ((interpret (F.nrForkHandler d msgWidth (F.encode d y) fallback) (A.forge y coins)).run
+        ⟨[], [], 0, trs⟩)
+      (F.nrForkFinishTyped d msgWidth (F.encode d y))
+      (Prod.map id (Decoder.bits.pair Decoder.bits).decode)
+      (F.nrForkStep d msgWidth (F.encode d y)
+        ⟨trs.map nrTypedSampleWords, (List.ofFn answers).map List.ofFn⟩)
+      (nrTypedRawStep F d msgWidth (F.encode d y) fallback)
+      (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn))
+      (fun r => nrForkRunWords (OracleComp.validIndex (Q + 1) r.2.length r.1.1, r))
+      (List.ofFn answers) (List.length_ofFn.symm ▸ Nat.le_succ Q) default rawProg hR
+      (nrForkStep_nativeState F d msgWidth (F.encode d y) fallback trs (List.ofFn answers) default)
+      (hforge ⟨[], [], 0, trs⟩)
+      fun ⟨msg, sig⟩ st used queries hcount hlen => by
+        have hfin := nrForkFinish_nativeState F d msgWidth y (List.ofFn answers) default msg sig st
+          used queries hcount (List.length_ofFn.symm ▸ Nat.lt_succ_of_le (hcount ▸ hlen))
+        rw [List.length_ofFn] at hfin
+        simpa only [nrForkRunWords, Prod.map, id] using hfin
 
 /-- **One native Nyberg–Rueppel pass agrees exactly with `forkingAlgorithm` on `nrForkProgram`**. -/
 theorem eval_nrForkPass {width k : ℕ} {Control : Type}
@@ -922,6 +815,8 @@ theorem eval_nrForkPass {width k : ℕ} {Control : Type}
       y coins trs htrs answers default fallback
       (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
         c e keyC keyD (n, F.encode d y, coins))
-      hR (nrRun_interpret_handler_forge F machine c e keyC keyD n msgWidth d fallback y coins)
+      hR (run_interpret_wordTypedRawStep_savedWordReplay
+        (F.nrForkHandler d msgWidth (F.encode d y) fallback) (encProd encBits encBits)
+        (Decoder.bits.pair Decoder.bits).decode machine c e keyC keyD n (F.encode d y) coins)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

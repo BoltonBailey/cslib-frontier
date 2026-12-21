@@ -12,13 +12,11 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # One native pass of the proxy-signature two-order forking reduction
@@ -107,230 +105,12 @@ namespace DecodablePrimeOrderGroupFamily
 open Cslib.Crypto.ProxySignature
 open Cslib.Crypto.PrimeOrderGroupFamily
 
-/-! ### Native step and runtime certificate -/
+/-! ### Native step, final check, and runtime certificate -/
 
-/-- One oracle step of the proxy-signature forking pass. Hash queries (`true`) reuse
-`schnorrForkStep`; delegation queries (`false`) take the next presampled transcript `(t, c, z)`,
-return `encWordDelegation ⟨warrant, t, z⟩`, program `proxyHwPoint (warrant, pkP, t)` with `c`,
-and log `warrant`. -/
-private def proxyForkStep (pkP : List Bool) (banks : SchnorrForkBanks)
-    (request : Bool × List Bool) (state : SchnorrForkState) : List Bool × SchnorrForkState :=
-  if request.1 then
-    schnorrForkStep banks request state
-  else
-    let (t, challenge, z) := banks.transcripts.getD state.used ([], [], [])
-    (encWordDelegation ⟨request.2, t, z⟩,
-      ⟨⟨proxyHwPoint (request.2, pkP, t), challenge, 0⟩ :: state.table, request.2 :: state.log,
-        state.count, state.used + 1⟩)
-
-private abbrev ProxyStepInput :=
-  (List Bool × SchnorrForkBanks) × (Bool × List Bool) × SchnorrForkState
-
-private abbrev encProxyStepInput : ProxyStepInput ↪ List Bool :=
-  encProd (encProd encBits encSchnorrForkBanks)
-    (encProd (encProd encBool encBits) encSchnorrForkState)
-
-private def proxyForkDelegateFrom
-    (p : ProxyStepInput × (List Bool × List Bool × List Bool)) :
-    List Bool × SchnorrForkState :=
-  (encWordDelegation ⟨p.1.2.1.2, p.2.1, p.2.2.2⟩,
-    ⟨⟨proxyHwPoint (p.1.2.1.2, p.1.1.1, p.2.1), p.2.2.1, 0⟩ :: p.1.2.2.table,
-      p.1.2.1.2 :: p.1.2.2.log, p.1.2.2.count, p.1.2.2.used + 1⟩)
-
-private theorem proxyForkStep_eq_if (x : ProxyStepInput) :
-    proxyForkStep x.1.1 x.1.2 x.2.1 x.2.2 =
-      if x.2.1.1 then schnorrForkStep x.1.2 x.2.1 x.2.2
-      else proxyForkDelegateFrom (x, x.1.2.transcripts.getD x.2.2.used ([], [], [])) := by
-  cases hx : x.2.1.1 <;> simp [proxyForkStep, hx, proxyForkDelegateFrom]
-
-private theorem computableInPolyTime_proxyForkStep_proj :
-    ComputableInPolyTime
-      (fun ((pkP, banks), request, state) => proxyForkStep pkP banks request state)
-      encProxyStepInput (encProd encBits encSchnorrForkState) := by
-  have h : (fun x : ProxyStepInput => proxyForkStep x.1.1 x.1.2 x.2.1 x.2.2) =
-      fun x : ProxyStepInput => if x.2.1.1 then schnorrForkStep x.1.2 x.2.1 x.2.2
-        else proxyForkDelegateFrom (x, x.1.2.transcripts.getD x.2.2.used ([], [], [])) :=
-    funext proxyForkStep_eq_if
-  rw [h]
-  let encD := encProd encProxyStepInput (encProd encBits (encProd encBits encBits))
-  have hdel : ComputableInPolyTime (fun p => (encWordDelegation ⟨p.1.2.1.2, p.2.1, p.2.2.2⟩ :
-      List Bool)) encD encBits := by
-    unfold encWordDelegation
-    fun_prop
-  have hpt : ComputableInPolyTime
-      (fun p : ProxyStepInput × (List Bool × List Bool × List Bool) =>
-        proxyHwPoint (p.1.2.1.2, p.1.1.1, p.2.1)) encD encBits :=
-    computableInPolyTime_proxyHwPoint (by fun_prop) (by fun_prop) (by fun_prop)
-  have hdeleg : ComputableInPolyTime proxyForkDelegateFrom encD
-      (encProd encBits encSchnorrForkState) := by
-    unfold proxyForkDelegateFrom
-    fun_prop
-  have := computableInPolyTime_schnorrForkStep
-  polytime
-
-/-- The native proxy forking step is computable in polynomial time. -/
-private theorem computableInPolyTime_proxyForkStep :
-    ComputableInPolyTime
-      (fun ((pkP, banks), request, state) => proxyForkStep pkP banks request state)
-      (encProd (encProd encBits encSchnorrForkBanks)
-        (encProd (encProd encBool encBits) encSchnorrForkState))
-      (encProd encBits encSchnorrForkState) :=
-  computableInPolyTime_proxyForkStep_proj
-
-/-- Run the guarded saved-coin replay of a native forger against `proxyForkStep`. -/
-private noncomputable def proxyForkRun {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (input : ProxyForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
-  let pkP := (decodeProxyWarrantKeys.decode input.keysWord).pkP
-  (OracleComp.interpret
-    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
-      (fun request state => pure (proxyForkStep pkP input.banks request state)))
-    (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD
-      (input.secParam, input.keysWord, input.tape))).run ⟨[], [], 0, 0⟩
-
-private def ProxyForkInvariant (banks : SchnorrForkBanks) (state : SchnorrForkState) : Prop :=
-  ∀ entry ∈ state.table, entry.challenge.length ≤ (encSchnorrForkBanks banks).length
-
-private theorem forkInvariant_proxyForkStep_false (pkP : List Bool) (banks : SchnorrForkBanks)
-    (word : List Bool) (state : SchnorrForkState) (h : ProxyForkInvariant banks state) :
-    ProxyForkInvariant banks (proxyForkStep pkP banks (false, word) state).2 ∧
-      (proxyForkStep pkP banks (false, word) state).1.length ≤
-        2 * (encSchnorrForkBanks banks).length + 2 * word.length + 4 ∧
-      (encSchnorrForkState (proxyForkStep pkP banks (false, word) state).2).length ≤
-        (encSchnorrForkState state).length +
-          80 * ((encSchnorrForkBanks banks).length + pkP.length + word.length + 1) := by
-  obtain ⟨transcripts, answers⟩ := banks
-  obtain ⟨table, log, count, used⟩ := state
-  have hbanks : (encList (encProd encBits (encProd encBits encBits)) transcripts).length +
-      (encList encBits answers).length ≤ (encSchnorrForkBanks ⟨transcripts, answers⟩).length := by
-    enc_len [encSchnorrForkBanks_apply]
-  have hmem : (encProd encBits (encProd encBits encBits)
-      (transcripts.getD used ([], [], []))).length ≤
-      (encList (encProd encBits (encProd encBits encBits)) transcripts).length + 2 := by
-    rw [List.getD_eq_getElem?_getD]
-    cases hget : transcripts[used]? with
-    | none => simp
-    | some tr =>
-      have := length_le_encList_of_mem (encProd encBits (encProd encBits encBits))
-        (List.mem_of_getElem? hget)
-      simp only [Option.getD_some]
-      omega
-  simp only [proxyForkStep, Bool.false_eq_true, ite_false]
-  generalize transcripts.getD used ([], [], []) = tr at hmem ⊢
-  obtain ⟨t, ch, z⟩ := tr
-  refine ⟨?_, ?_, ?_⟩
-  · intro entry hentry
-    simp only [List.mem_cons] at hentry
-    rcases hentry with rfl | hentry
-    · dsimp only
-      enc_len at hmem ⊢
-    · exact h entry hentry
-  · enc_len [encWordDelegation_apply] at hmem ⊢
-  · have hpt : (proxyHwPoint (word, pkP, t)).length ≤
-        2 * word.length + 2 * pkP.length + t.length + 8 := by
-      change (encProd encBool (encProd encBits (encProd encBits encBits))
-        (false, word, pkP, t)).length ≤ 2 * word.length + 2 * pkP.length + t.length + 8
-      enc_len
-    enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hmem hpt ⊢
-
-private theorem forkInvariant_proxyForkStep_true (pkP : List Bool) (banks : SchnorrForkBanks)
-    (word : List Bool) (state : SchnorrForkState) (h : ProxyForkInvariant banks state) :
-    ProxyForkInvariant banks (proxyForkStep pkP banks (true, word) state).2 ∧
-      (proxyForkStep pkP banks (true, word) state).1.length ≤
-        2 * (encSchnorrForkBanks banks).length + 2 * word.length + 4 ∧
-      (encSchnorrForkState (proxyForkStep pkP banks (true, word) state).2).length ≤
-        (encSchnorrForkState state).length +
-          80 * ((encSchnorrForkBanks banks).length + pkP.length + word.length + 1) := by
-  obtain ⟨transcripts, answers⟩ := banks
-  obtain ⟨table, log, count, used⟩ := state
-  have hbanks : (encList (encProd encBits (encProd encBits encBits)) transcripts).length +
-      (encList encBits answers).length ≤ (encSchnorrForkBanks ⟨transcripts, answers⟩).length := by
-    enc_len [encSchnorrForkBanks_apply]
-  simp only [proxyForkStep, schnorrForkStep, ite_true]
-  cases hfind : table.find? (fun entry => entry.point == word) with
-  | some entry =>
-    have hch := h _ (List.mem_of_find?_eq_some hfind)
-    refine ⟨h, by dsimp only at hch ⊢; omega, by enc_len [encSchnorrForkState_apply]⟩
-  | none =>
-    cases hget : answers[count]? with
-    | none => exact ⟨h, by simp, by enc_len [encSchnorrForkState_apply]⟩
-    | some ch =>
-      have hch := length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
-      simp only [encBits_apply] at hch
-      have hcount : count < answers.length := (List.getElem?_eq_some_iff.mp hget).1
-      have hlen := length_le_length_encList encBits answers
-      refine ⟨?_, ?_, ?_⟩
-      · intro entry hentry
-        simp only [List.mem_cons] at hentry
-        rcases hentry with rfl | hentry
-        · dsimp only
-          omega
-        · exact h entry hentry
-      · dsimp only
-        omega
-      · enc_len [encSchnorrForkState_apply, encSchnorrForkEntry_apply] at hch ⊢
-
-private theorem forkInvariant_proxyForkStep (pkP : List Bool) (banks : SchnorrForkBanks)
-    (request : Bool × List Bool) (state : SchnorrForkState) (h : ProxyForkInvariant banks state) :
-    ProxyForkInvariant banks (proxyForkStep pkP banks request state).2 ∧
-      (proxyForkStep pkP banks request state).1.length ≤
-        2 * (encSchnorrForkBanks banks).length + 2 * request.2.length + 4 ∧
-      (encSchnorrForkState (proxyForkStep pkP banks request state).2).length ≤
-        (encSchnorrForkState state).length +
-          80 * ((encSchnorrForkBanks banks).length + pkP.length + request.2.length + 1) := by
-  cases request with
-  | mk hash word =>
-    cases hash
-    · exact forkInvariant_proxyForkStep_false pkP banks word state h
-    · exact forkInvariant_proxyForkStep_true pkP banks word state h
-
-/-- `proxyForkRun` is uniformly strict PPT in its full input. -/
-private theorem isPPTOn_proxyForkRun {k : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    IsPPTOn encProxyForkPassInput (encProd (encProd encBits encBits) encSchnorrForkState)
-      (proxyForkRun machine c e keyC keyD) := by
-  let E := encProd encProxyForkPassInput (encProd (encProd encBool encBits) encSchnorrForkState)
-  have hprepStep : ComputableInPolyTime
-      (fun x : ProxyForkPassInput × (Bool × List Bool) × SchnorrForkState =>
-        (((decodeProxyWarrantKeys.decode x.1.keysWord).pkP, x.1.banks), x.2.1, x.2.2))
-      E encProxyStepInput := by
-    polytime
-  have hhandler : IsPPTOn E (encProd encBits encSchnorrForkState)
-      (fun (caller, request, state) =>
-        pure (proxyForkStep (decodeProxyWarrantKeys.decode caller.keysWord).pkP
-          caller.banks request state)) :=
-    (computableInPolyTime_proxyForkStep.comp hprepStep).isPPTOn
-  have hres : ComputableInPolyTime
-      (fun pair : ProxyForkPassInput × List Bool =>
-        80 * ((encProxyForkPassInput pair.1).length +
-          (decodeProxyWarrantKeys.decode pair.1.keysWord).pkP.length + pair.2.length + 1))
-      (encProd encProxyForkPassInput encBits) encUnary := by
-    fun_prop
-  refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
-    (input := encProxyForkPassInput) (operationEncoding := encBool)
-    (stateEncoding := encSchnorrForkState)
-    (handler := fun caller request state =>
-      pure (proxyForkStep (decodeProxyWarrantKeys.decode caller.keysWord).pkP
-        caller.banks request state))
-    (prepare := fun caller : ProxyForkPassInput =>
-      (caller.secParam, caller.keysWord, caller.tape))
-    (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
-    (resources := fun caller word =>
-      80 * ((encProxyForkPassInput caller).length +
-        (decodeProxyWarrantKeys.decode caller.keysWord).pkP.length + word.length + 1))
-    (by fun_prop) hhandler (ComputableInPolyTime.const _)
-    (fun caller state => ProxyForkInvariant caller.banks state) (fun _ _ => by simp) hres ?_
-  intro caller request state hstate result hresult
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-  subst hresult
-  obtain ⟨hinv, hreply, hgrowth⟩ := forkInvariant_proxyForkStep
-    (decodeProxyWarrantKeys.decode caller.keysWord).pkP caller.banks request state hstate
-  have hbanks : (encSchnorrForkBanks caller.banks).length ≤
-      (encProxyForkPassInput caller).length := by
-    enc_len [encProxyForkPassInput_apply]
-  exact ⟨hinv, by omega, by omega⟩
-
-/-! ### Final check and native pass -/
+/-- Delegation-branch word projection `(reply, point, challenge)` for `wordForkStep`. -/
+private def proxySignFrom (pkP : List Bool) (word : List Bool)
+    (tr : List Bool × List Bool × List Bool) : List Bool × List Bool × List Bool :=
+  (encWordDelegation ⟨word, tr.1, tr.2.2⟩, proxyHwPoint (word, pkP, tr.1), tr.2.1)
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
@@ -342,113 +122,14 @@ private def proxyForkFinish (d : F.Desc) (pkO pkP : List Bool) (answers : List (
     (out : (List Bool × List Bool) × SchnorrForkState) : ProxyForkOut :=
   let ((msg, sigWord), state) := out
   let sig := decodeWordProxySig.decode sigWord
-  let ptW := proxyHwPoint (sig.warrant, pkP, sig.commitK)
-  let ptM := proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR)
-  let (cW, tagW, count₁) :=
-    (state.table.find? (fun entry => entry.point == ptW)).elim
-      (answers.getD state.count [], state.count + 1, state.count + 1)
-      fun entry => (entry.challenge, entry.tag, state.count)
-  let (eM, tagM, count₂) :=
-    (state.table.find? (fun entry => entry.point == ptM)).elim
-      (answers.getD count₁ [], count₁ + 1, count₁ + 1)
-      fun entry => (entry.challenge, entry.tag, count₁)
-  let won := F.proxyVerifyWord (d, pkO, pkP, sig, cW, eM) && !state.log.contains sig.warrant
+  let rW := forkLookupChallenge answers (proxyHwPoint (sig.warrant, pkP, sig.commitK))
+    state.table state.count
+  let rM := forkLookupChallenge answers (proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))
+    state.table rW.2.2
+  let won := F.proxyVerifyWord (d, pkO, pkP, sig, rW.1, rM.1) && !state.log.contains sig.warrant
   let valid (t : ℕ) :=
-    won && decide (0 < t) && decide (t ≤ answers.length) && decide (t ≤ count₂)
-  ⟨if valid tagW then tagW else 0, if valid tagM then tagM else 0, cW, eM, sig.sigS⟩
-
-private abbrev ProxyFinishInput (F : DecodablePrimeOrderGroupFamily) :=
-  (F.Desc × List Bool × List Bool × List (List Bool)) ×
-    ((List Bool × List Bool) × SchnorrForkState)
-
-private abbrev encProxyFinishInput (F : DecodablePrimeOrderGroupFamily) :
-    ProxyFinishInput F ↪ List Bool :=
-  encProd (encProd F.encDesc (encProd encBits (encProd encBits (encList encBits))))
-    (encProd (encProd encBits encBits) encSchnorrForkState)
-
-private def proxyFinishStage1 (x : ProxyFinishInput F) :
-    (List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ) :=
-  let ((_, _, pkP, answers), ((msg, sigWord), state)) := x
-  let sig := decodeWordProxySig.decode sigWord
-  let rW := (state.table.find? (fun entry =>
-      entry.point == proxyHwPoint (sig.warrant, pkP, sig.commitK))).elim
-    (answers.getD state.count [], state.count + 1, state.count + 1)
-    fun entry => (entry.challenge, entry.tag, state.count)
-  let rM := (state.table.find? (fun entry =>
-      entry.point == proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR))).elim
-    (answers.getD rW.2.2 [], rW.2.2 + 1, rW.2.2 + 1)
-    fun entry => (entry.challenge, entry.tag, rW.2.2)
-  (rW, rM)
-
-private theorem computableInPolyTime_proxyFinishLookup {γ : Type} {encIn : γ ↪ List Bool}
-    {table : γ → List SchnorrForkEntry} {answers : γ → List (List Bool)}
-    {pt : γ → List Bool} {cnt : γ → ℕ}
-    (htable : ComputableInPolyTime table encIn (encList encSchnorrForkEntry))
-    (hanswers : ComputableInPolyTime answers encIn (encList encBits))
-    (hpt : ComputableInPolyTime pt encIn encBits)
-    (hcnt : ComputableInPolyTime cnt encIn encUnary) :
-    ComputableInPolyTime
-      (fun x => ((table x).find? (fun entry => entry.point == pt x)).elim
-        ((answers x).getD (cnt x) [], cnt x + 1, cnt x + 1)
-        fun entry => (entry.challenge, entry.tag, cnt x))
-      encIn (encProd encBits (encProd encUnary encUnary)) := by
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun (x : γ) (entry : SchnorrForkEntry) => entry.point == pt x) htable (by polytime)
-  exact ComputableInPolyTime.optionElimWithInput hfind (by polytime) (by polytime)
-
-private def proxyFinishFrom
-    (p : ProxyFinishInput F × ((List Bool × ℕ × ℕ) × (List Bool × ℕ × ℕ))) : ProxyForkOut :=
-  let ((d, pkO, pkP, answers), ((_, sigWord), state)) := p.1
-  let ((cW, tagW, _), (eM, tagM, count₂)) := p.2
-  let sig := decodeWordProxySig.decode sigWord
-  let won := F.proxyVerifyWord (d, pkO, pkP, sig, cW, eM) && !state.log.contains sig.warrant
-  ⟨if won && decide (0 < tagW) && decide (tagW ≤ answers.length) && decide (tagW ≤ count₂)
-    then tagW else 0,
-    if won && decide (0 < tagM) && decide (tagM ≤ answers.length) && decide (tagM ≤ count₂)
-    then tagM else 0, cW, eM, sig.sigS⟩
-
-private theorem computableInPolyTime_proxyForkFinish_proj :
-    ComputableInPolyTime (fun x : ProxyFinishInput F => F.proxyForkFinish x.1.1 x.1.2.1 x.1.2.2.1
-        x.1.2.2.2 x.2)
-      (encProxyFinishInput F) encProxyForkOut := by
-  have heq : (fun x : ProxyFinishInput F => F.proxyForkFinish x.1.1 x.1.2.1 x.1.2.2.1
-      x.1.2.2.2 x.2) = fun x => proxyFinishFrom F (x, proxyFinishStage1 F x) := by
-    funext ⟨⟨d, pkO, pkP, answers⟩, ⟨msg, sig⟩, state⟩
-    rfl
-  rw [heq]
-  have hW : ComputableInPolyTime
-      (fun x : ProxyFinishInput F =>
-        let sig := decodeWordProxySig.decode x.2.1.2
-        (x.2.2.table.find? (fun entry =>
-            entry.point == proxyHwPoint (sig.warrant, x.1.2.2.1, sig.commitK))).elim
-          (x.1.2.2.2.getD x.2.2.count [], x.2.2.count + 1, x.2.2.count + 1)
-          fun entry => (entry.challenge, entry.tag, x.2.2.count))
-      (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary)) :=
-    computableInPolyTime_proxyFinishLookup (by fun_prop) (by fun_prop)
-      (computableInPolyTime_proxyHwPoint (by fun_prop) (by fun_prop) (by fun_prop)) (by fun_prop)
-  have hM : ComputableInPolyTime
-      (fun p : ProxyFinishInput F × (List Bool × ℕ × ℕ) =>
-        let sig := decodeWordProxySig.decode p.1.2.1.2
-        (p.1.2.2.table.find? (fun entry =>
-            entry.point == proxyHmPoint (sig.warrant, sig.commitK, p.1.2.1.1, sig.sigR))).elim
-          (p.1.1.2.2.2.getD p.2.2.2 [], p.2.2.2 + 1, p.2.2.2 + 1)
-          fun entry => (entry.challenge, entry.tag, p.2.2.2))
-      (encProd (encProxyFinishInput F) (encProd encBits (encProd encUnary encUnary)))
-      (encProd encBits (encProd encUnary encUnary)) :=
-    computableInPolyTime_proxyFinishLookup (by fun_prop) (by fun_prop)
-      (computableInPolyTime_proxyHmPoint (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-      (by fun_prop)
-  have hstage1 : ComputableInPolyTime (proxyFinishStage1 F) (encProxyFinishInput F)
-      (encProd (encProd encBits (encProd encUnary encUnary))
-        (encProd encBits (encProd encUnary encUnary))) := by
-    polytime [proxyFinishStage1]
-  have hfrom : ComputableInPolyTime (proxyFinishFrom F)
-      (encProd (encProxyFinishInput F)
-        (encProd (encProd encBits (encProd encUnary encUnary))
-          (encProd encBits (encProd encUnary encUnary))))
-      encProxyForkOut := by
-    polytime [proxyFinishFrom]
-  polytime
+    won && decide (0 < t) && decide (t ≤ answers.length) && decide (t ≤ rM.2.2)
+  ⟨if valid rW.2.1 then rW.2.1 else 0, if valid rM.2.1 then rM.2.1 else 0, rW.1, rM.1, sig.sigS⟩
 
 /-- **One native pass of the proxy-signature forking reduction.** -/
 noncomputable def proxyForkPass {k : ℕ} {Control : Type}
@@ -456,25 +137,59 @@ noncomputable def proxyForkPass {k : ℕ} {Control : Type}
     (input : ProxyForkPassInput) : ProbComp ProxyForkOut :=
   let keys := decodeProxyWarrantKeys.decode input.keysWord
   F.proxyForkFinish d keys.pkO keys.pkP input.banks.answers <$>
-    proxyForkRun machine c e keyC keyD input
+    wordForkRun machine c e keyC keyD
+      (wordForkStep input.banks.answers input.banks.transcripts ([], [], [])
+        (proxySignFrom keys.pkP))
+      (input.secParam, input.keysWord, input.tape)
 
 /-- **One native proxy-signature forking pass is uniformly strict PPT** in its full input. -/
 theorem isPPTOn_proxyForkPass {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
     IsPPTOn (encProd F.encDesc encProxyForkPassInput) encProxyForkOut
       (fun (d, input) => F.proxyForkPass machine c e keyC keyD d input) := by
-  have hrun := (isPPTOn_proxyForkRun machine c e keyC keyD).preprocess
-    (input := encProd F.encDesc encProxyForkPassInput)
-    (prepare := fun x : F.Desc × ProxyForkPassInput => x.2) (by fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (F.Desc × ProxyForkPassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
-        ((p.1.1, (decodeProxyWarrantKeys.decode p.1.2.keysWord).pkO,
-          (decodeProxyWarrantKeys.decode p.1.2.keysWord).pkP, p.1.2.banks.answers), p.2))
-      (encProd (encProd F.encDesc encProxyForkPassInput)
-        (encProd (encProd encBits encBits) encSchnorrForkState))
-      (encProxyFinishInput F) := by fun_prop
-  exact (hrun.map_with ((computableInPolyTime_proxyForkFinish_proj F).comp hprep)).congr
-    fun _ => rfl
+  let encIn := encProd F.encDesc encProxyForkPassInput
+  let encTr := encProd encBits (encProd encBits encBits)
+  have hsign : ComputableInPolyTime
+      (fun x : (F.Desc × ProxyForkPassInput) × List Bool × (List Bool × List Bool × List Bool) =>
+        proxySignFrom (decodeProxyWarrantKeys.decode x.1.2.keysWord).pkP x.2.1 x.2.2)
+      (encProd encIn (encProd encBits encTr)) encTr := by
+    have _ : ComputableInPolyTime
+        (fun x : (F.Desc × ProxyForkPassInput) × List Bool × (List Bool × List Bool × List Bool) =>
+          (encWordDelegation ⟨x.2.1, x.2.2.1, x.2.2.2.2⟩ : List Bool))
+        (encProd encIn (encProd encBits encTr)) encBits := by
+      unfold encWordDelegation
+      fun_prop
+    have _ := computableInPolyTime_proxyHwPoint (encIn := encProd encIn (encProd encBits encTr))
+      (w := fun x => x.2.1) (pkP := fun x => (decodeProxyWarrantKeys.decode x.1.2.keysWord).pkP)
+      (commitK := fun x => x.2.2.1) (by fun_prop) (by fun_prop) (by fun_prop)
+    realize_ppt [proxySignFrom]
+  have hfin : ComputableInPolyTime
+      (fun x : (F.Desc × ProxyForkPassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
+        let keys := decodeProxyWarrantKeys.decode x.1.2.keysWord
+        F.proxyForkFinish x.1.1 keys.pkO keys.pkP x.1.2.banks.answers x.2)
+      (encProd encIn (encProd (encProd encBits encBits) encSchnorrForkState)) encProxyForkOut := by
+    have _ := computableInPolyTime_proxyHwPoint
+      (encIn := encProd encIn (encProd (encProd encBits encBits) encSchnorrForkState))
+      (w := fun x => (decodeWordProxySig.decode x.2.1.2).warrant)
+      (pkP := fun x => (decodeProxyWarrantKeys.decode x.1.2.keysWord).pkP)
+      (commitK := fun x => (decodeWordProxySig.decode x.2.1.2).commitK)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+    have _ := computableInPolyTime_proxyHmPoint
+      (encIn := encProd encIn (encProd (encProd encBits encBits) encSchnorrForkState))
+      (w := fun x => (decodeWordProxySig.decode x.2.1.2).warrant)
+      (commitK := fun x => (decodeWordProxySig.decode x.2.1.2).commitK)
+      (msg := fun x => x.2.1.1)
+      (sigR := fun x => (decodeWordProxySig.decode x.2.1.2).sigR)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    realize_ppt [proxyForkFinish]
+  exact (isPPTOn_wordForkPass encTr machine c e keyC keyD
+    (fun x : F.Desc × ProxyForkPassInput => (x.2.secParam, x.2.keysWord, x.2.tape))
+    (fun x => x.2.banks.answers) (fun x => x.2.banks.transcripts) ([], [], [])
+    (fun x => proxySignFrom (decodeProxyWarrantKeys.decode x.2.keysWord).pkP)
+    (fun x =>
+      let keys := decodeProxyWarrantKeys.decode x.2.keysWord
+      F.proxyForkFinish x.1 keys.pkO keys.pkP x.2.banks.answers)
+    (by fun_prop) (by fun_prop) (by fun_prop) hsign hfin).congr fun _ => rfl
 
 /-! ### Typed forking program and exact agreement -/
 
@@ -565,32 +280,6 @@ variable {m : ℕ}
 private abbrev TypedProxyState (m : ℕ) :=
   ForkingReduction.State (List Bool) (BitString m) (List Bool) (List Bool × BitString m × List Bool)
 
-private def positionTag : Option ℕ → ℕ
-  | none => 0
-  | some i => i + 1
-
-private def nativeEntry : List Bool × BitString m × Option ℕ → SchnorrForkEntry
-  | (x, c, position) => ⟨x, List.ofFn c, positionTag position⟩
-
-private def nativeState (st : TypedProxyState m) (used : ℕ) : SchnorrForkState :=
-  ⟨st.table.map nativeEntry, st.log, st.count, used⟩
-
-private noncomputable def typedRawProxyStep (pkP : List Bool) (request : Bool × List Bool) :
-    StateT (TypedProxyState m) (OracleComp (fun _ : List Bool => BitString m)) (List Bool) :=
-  interpret (ForkingReduction.handler (proxySigner m pkP))
-    (wordQuery (encBitString m) request.1 request.2)
-
-private theorem typedRawProxyStep_false (pkP word : List Bool) :
-    typedRawProxyStep (m := m) pkP (false, word) =
-      ForkingReduction.handler (proxySigner m pkP) (Sum.inl word) := by
-  simp only [typedRawProxyStep, wordQuery, interp_norm]
-
-private theorem typedRawProxyStep_true (pkP word : List Bool) :
-    typedRawProxyStep (m := m) pkP (true, word) =
-      List.ofFn <$> ForkingReduction.handler (proxySigner m pkP) (Sum.inr word) := by
-  simp only [typedRawProxyStep, wordQuery, interp_norm]
-  rfl
-
 private theorem lookup_instBEqOfDecidableEq_eq {β : Type} (x : List Bool)
     (t : List (List Bool × β)) :
     @List.lookup _ _ instBEqOfDecidableEq x t = t.lookup x := by
@@ -608,166 +297,6 @@ private theorem memoize_instBEq_eq {β : Type} {m : Type → Type} [Monad m]
     @memoize _ _ m _ instBEqOfDecidableEq f x cache = memoize f x cache := by
   simp only [memoize, lookup_instBEqOfDecidableEq_eq]
 
-private theorem find?_nativeTable (table : List (List Bool × BitString m × Option ℕ))
-    (word : List Bool) :
-    (table.map nativeEntry).find? (fun entry => entry.point == word) =
-      (@List.lookup _ _ instBEqOfDecidableEq word table).map
-        fun (c, position) => nativeEntry (word, c, position) := by
-  induction table with
-  | nil => rfl
-  | cons entry table ih =>
-    obtain ⟨x, c, position⟩ := entry
-    by_cases hx : x = word
-    · subst hx
-      simp [nativeEntry]
-    · have hx' : @BEq.beq _ instBEqOfDecidableEq word x = false := by
-        simpa using Ne.symm hx
-      simp [nativeEntry, List.lookup_cons, hx, hx', ih]
-
-private theorem proxyForkStep_nativeState (pkP : List Bool)
-    (trs : List (List Bool × BitString m × List Bool))
-    (answers : List (BitString m)) (default : BitString m) (st : TypedProxyState m) (used : ℕ)
-    (hsamples : st.samples = trs.drop used) (hused : used < trs.length)
-    (hcount : st.count < answers.length) (request : Bool × List Bool) :
-    let run := runWithAnswers default ((typedRawProxyStep pkP request).run st)
-      (answers.drop st.count)
-    proxyForkStep pkP ⟨trs.map transcriptWords, answers.map List.ofFn⟩ request
-        (nativeState st used) =
-      (run.1.1, nativeState run.1.2 (used + 1)) ∧ run.1.2.samples = trs.drop (used + 1) ∧
-      run.1.2.count = st.count + run.2.length ∧ run.2.length ≤ 1 := by
-  obtain ⟨tr, htr⟩ : ∃ tr, trs[used]? = some tr := ⟨trs[used], List.getElem?_eq_getElem hused⟩
-  have hhead : st.samples.headD (proxySigner m pkP).fallback = tr := by
-    rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, htr, Option.getD_some]
-  have htail : st.samples.tail = trs.drop (used + 1) := by rw [hsamples, List.tail_drop]
-  obtain ⟨answer, hanswer⟩ : ∃ answer, answers[st.count]? = some answer :=
-    ⟨answers[st.count], List.getElem?_eq_getElem hcount⟩
-  have hnext : (answers.drop st.count).headD default = answer := by
-    rw [List.headD_eq_head?_getD, List.head?_drop, hanswer, Option.getD_some]
-  obtain ⟨op, word⟩ := request
-  obtain ⟨t, c, z⟩ := tr
-  cases op with
-  | false =>
-    have hget : (trs.map transcriptWords).getD used ([], [], []) = (t, List.ofFn c, z) := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, htr]
-      rfl
-    simp only [typedRawProxyStep_false, ForkingReduction.handler, StateT.run, runWithAnswers_pure,
-      ForkingReduction.State.record]
-    have hhead' : st.samples.headD ([], fun _ => false, []) = (t, c, z) := hhead
-    simp only [hhead', proxySigner]
-    refine ⟨?_, htail, by simp, by simp⟩
-    simp only [proxyForkStep, Bool.false_eq_true, ite_false, nativeState, hget, List.map_cons,
-      nativeEntry, positionTag]
-  | true =>
-    simp only [typedRawProxyStep_true, StateT.run_map, OracleComp.runWithAnswers_map]
-    have hfind := find?_nativeTable st.table word
-    cases hlookup : @List.lookup _ _ instBEqOfDecidableEq word st.table with
-    | some entry =>
-      obtain ⟨c', position⟩ := entry
-      have hrun : (ForkingReduction.handler (proxySigner m pkP) (Sum.inr word)).run st =
-          pure (c', { st with samples := st.samples.tail }) := by
-        simp only [ForkingReduction.handler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_pure]
-      refine ⟨?_, htail, by simp, by simp⟩
-      rw [hlookup] at hfind
-      simp only [proxyForkStep, schnorrForkStep, ite_true, nativeState, hfind, Option.map_some,
-        nativeEntry]
-    | none =>
-      have hrun : (ForkingReduction.handler (proxySigner m pkP) (Sum.inr word)).run st =
-          (fun c => (c, ⟨(word, c, some st.count) :: st.table, st.log, st.count + 1,
-            st.samples.tail⟩)) <$> OracleComp.query word := by
-        simp only [ForkingReduction.handler, StateT.run, hlookup]
-      rw [hrun, runWithAnswers_map_query, hnext]
-      refine ⟨?_, htail, by simp, by simp⟩
-      rw [hlookup] at hfind
-      have hget : (answers.map List.ofFn)[st.count]? = some (List.ofFn answer) := by
-        rw [List.getElem?_map, hanswer]
-        rfl
-      simp only [proxyForkStep, schnorrForkStep, ite_true, nativeState, hfind, Option.map_none,
-        hget, List.map_cons, nativeEntry, positionTag]
-
-private abbrev nativeProxyHandler (pkP : List Bool) (banks : SchnorrForkBanks)
-    (request : Bool × List Bool) : StateT SchnorrForkState ProbComp (List Bool) :=
-  fun state => pure (proxyForkStep pkP banks request state)
-
-private theorem run_nativeProxyHandler (pkP : List Bool)
-    (trs : List (List Bool × BitString m × List Bool)) (answers : List (BitString m))
-    (default : BitString m) {α : Type} {program : OracleComp RawWordSpec α} {k : ℕ}
-    (hk : IsQueryBounded program k) (st : TypedProxyState m) (used : ℕ)
-    (hsamples : st.samples = trs.drop used) (hused : used + k ≤ trs.length)
-    (hcount : st.count + k ≤ answers.length) :
-    let run := runWithAnswers default ((interpret (typedRawProxyStep pkP) program).run st)
-      (answers.drop st.count)
-    ∃ used', ProbComp.eval ((interpret (nativeProxyHandler pkP ⟨trs.map transcriptWords,
-        answers.map List.ofFn⟩) program).run (nativeState st used)) =
-        PMF.pure (run.1.1, nativeState run.1.2 used') ∧
-      run.1.2.samples = trs.drop used' ∧ run.1.2.count = st.count + run.2.length ∧
-      run.2.length ≤ k := by
-  induction hk generalizing st used with
-  | pure a n =>
-    refine ⟨used, ?_, hsamples, by simp, by simp⟩
-    simp [ProbComp.eval_pure]
-  | liftBind q cont n hcont ih =>
-    obtain ⟨hstep, hsamples₁, hcount₁, hlen₁⟩ := proxyForkStep_nativeState pkP trs answers default
-      st used hsamples (by omega) (by omega) q
-    generalize hrun₁ : runWithAnswers default ((typedRawProxyStep pkP q).run st)
-      (answers.drop st.count) = run₁ at hstep hsamples₁ hcount₁ hlen₁
-    obtain ⟨⟨reply, st₁⟩, queries₁⟩ := run₁
-    dsimp only at hstep hsamples₁ hcount₁ hlen₁
-    obtain ⟨used', heval, hsamples', hcount', hlen'⟩ := ih reply st₁ (used + 1) hsamples₁
-      (by omega) (by omega)
-    refine ⟨used', ?_, ?_, ?_, ?_⟩
-    · have hq : (nativeProxyHandler pkP ⟨trs.map transcriptWords, answers.map List.ofFn⟩ q).run
-          (nativeState st used) = pure (reply, nativeState st₁ (used + 1)) := by
-        rw [← hstep]
-        rfl
-      simp only [interp_norm, pmf_norm, hq]
-      rw [heval]
-      simp only [runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁]
-    · simpa only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, hcount₁,
-        Nat.add_comm] using hsamples'
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append]
-      rw [Nat.add_comm queries₁.length, ← hcount₁, hcount']
-      omega
-    · simp only [interp_norm, runWithAnswers_bind, hrun₁, List.drop_drop, List.length_append]
-      rw [Nat.add_comm queries₁.length, ← hcount₁]
-      omega
-
-private abbrev rawProxyReplay {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
-    (input : ℕ × List Bool × List Bool) : OracleComp RawWordSpec (List Bool × List Bool) :=
-  savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-    c e keyC keyD input
-
-private theorem run_interpret_handler_proxyForge {k : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD n : ℕ)
-    (d : F.Desc) (uO uP : F.Carrier d) (xP : ZMod (F.order d)) (coins : List Bool)
-    (st : TypedProxyState m) :
-    (interpret (ForkingReduction.handler (proxySigner m (F.encode d uP)))
-      ((F.proxyWarrantDecodedForger d (savedCoinForger machine (encBitString m)
-        c e keyC keyD n)).forge (uO, uP, xP) coins)).run st =
-      (interpret (typedRawProxyStep (F.encode d uP))
-        (rawProxyReplay machine c e keyC keyD (n, encProxyWarrantKeys
-          ⟨F.encode d uO, F.encode d uP, F.toPrimeOrderGroupFamily.encScalar d xP⟩,
-          coins))).run st := by
-  simp only [proxyWarrantDecodedForger, savedCoinForger, rawProxyReplay]
-  rw [savedWordReplay_eq_interpret, interpret_interpret]
-  unfold typedRawProxyStep
-  rfl
-
-private theorem forkIndexCode_validIndex_proxy (q count : ℕ) (won : Bool) (p : Option ℕ) :
-    forkIndexCode (OracleComp.validIndex q count (if won = true then p else none)) =
-      match p with
-      | none => 0
-      | some j =>
-        if (won && decide (0 < j + 1) && decide (j + 1 ≤ q) &&
-            decide (j + 1 ≤ count)) = true then
-          j + 1
-        else 0 := by
-  cases won <;> cases p with
-  | none => simp [OracleComp.validIndex, forkIndexCode]
-  | some j =>
-    by_cases h : j < q ∧ j < count <;> simp [OracleComp.validIndex, forkIndexCode, h]
-
 private theorem proxyForkFinish_nativeState (d : F.Desc) (uO uP : F.Carrier d)
     (answers : List (BitString m)) (default : BitString m) (msg sigWord : List Bool)
     (st : TypedProxyState m) (used : ℕ) (queries : List (List Bool))
@@ -775,7 +304,7 @@ private theorem proxyForkFinish_nativeState (d : F.Desc) (uO uP : F.Carrier d)
     let fin := OracleComp.runWithAnswers default (F.typedProxyFinish d uO uP m
         ((msg, sigWord), st)) (answers.drop queries.length)
     F.proxyForkFinish d (F.encode d uO) (F.encode d uP) (answers.map List.ofFn)
-        ((msg, sigWord), nativeState st used) =
+        ((msg, sigWord), forkNativeState st used) =
       proxyForkOutWords answers.length (fin.1, queries ++ fin.2) := by
   have hgetAt (idx : ℕ) (hidx : idx < answers.length) :
       ∃ a, answers[idx]? = some a ∧ (answers.drop idx).headD default = a ∧
@@ -786,50 +315,44 @@ private theorem proxyForkFinish_nativeState (d : F.Desc) (uO uP : F.Carrier d)
   set sig := decodeWordProxySig.decode sigWord
   set ptW := proxyHwPoint (sig.warrant, F.encode d uP, sig.commitK)
   set ptM := proxyHmPoint (sig.warrant, sig.commitK, msg, sig.sigR)
-  have hfindW : (List.find? (fun entry => entry.point == ptW) (st.table.map nativeEntry)) =
-      (st.table.lookup ptW).map fun (c, position) => nativeEntry (ptW, c, position) := by
-    rw [find?_nativeTable, ← lookup_instBEqOfDecidableEq_eq]
-  have hfindM : (List.find? (fun entry => entry.point == ptM) (st.table.map nativeEntry)) =
-      (st.table.lookup ptM).map fun (c, position) => nativeEntry (ptM, c, position) := by
-    rw [find?_nativeTable, ← lookup_instBEqOfDecidableEq_eq]
-  simp only [proxyForkFinish, typedProxyFinish, nativeState]
-  erw [hfindW, hfindM]
+  simp only [proxyForkFinish, forkLookupChallenge, typedProxyFinish, forkNativeState,
+    find?_forkNativeTable, lookup_instBEqOfDecidableEq_eq]
   cases hluW : st.table.lookup ptW with
   | some eW =>
     obtain ⟨cW, pW⟩ := eW
     cases hluM : st.table.lookup ptM with
     | some eM =>
       obtain ⟨cM, pM⟩ := eM
-      simp only [Option.map_some, Option.elim_some, nativeEntry, pure_bind,
+      simp only [Option.map_some, Option.elim_some, forkNativeEntry, pure_bind,
         OracleComp.runWithAnswers_pure, List.append_nil, proxyForkOutWords, ← hcount,
-        List.length_map, positionTag, forkIndexCode_validIndex_proxy]
+        List.length_map, forkPositionTag, forkIndexCode_validIndex_option]
       rcases pW with _ | jW <;> rcases pM with _ | jM <;> simp only [ite_self] <;> rfl
     | none =>
       obtain ⟨aM, _, hdropM, hgetM⟩ := hgetAt st.count (by omega)
-      simp only [Option.map_some, Option.elim_some, Option.map_none, Option.elim_none, nativeEntry,
-        pure_bind, OracleComp.runWithAnswers_bind, OracleComp.runWithAnswers_map_query,
-        OracleComp.runWithAnswers_pure, List.append_nil, ← hcount, hdropM, hgetM, proxyForkOutWords,
-        List.length_append, List.length_singleton, List.length_map, positionTag,
-        forkIndexCode_validIndex_proxy]
+      simp only [Option.map_some, Option.elim_some, Option.map_none, Option.elim_none,
+        forkNativeEntry, pure_bind, OracleComp.runWithAnswers_bind,
+        OracleComp.runWithAnswers_map_query, OracleComp.runWithAnswers_pure, List.append_nil,
+        ← hcount, hdropM, hgetM, proxyForkOutWords, List.length_append, List.length_singleton,
+        List.length_map, forkPositionTag, forkIndexCode_validIndex_option]
       rcases pW with _ | jW <;> simp only [ite_self]
   | none =>
     obtain ⟨aW, _, hdropW, hgetW⟩ := hgetAt st.count (by omega)
     cases hluM : st.table.lookup ptM with
     | some eM =>
       obtain ⟨cM, pM⟩ := eM
-      simp only [Option.map_none, Option.elim_none, Option.map_some, Option.elim_some, nativeEntry,
-        pure_bind, OracleComp.runWithAnswers_bind, OracleComp.runWithAnswers_map_query,
-        OracleComp.runWithAnswers_pure, List.append_nil, ← hcount, hdropW, hgetW,
-        List.length_append, List.length_singleton, List.length_map, proxyForkOutWords,
-        positionTag, forkIndexCode_validIndex_proxy]
+      simp only [Option.map_none, Option.elim_none, Option.map_some, Option.elim_some,
+        forkNativeEntry, pure_bind, OracleComp.runWithAnswers_bind,
+        OracleComp.runWithAnswers_map_query, OracleComp.runWithAnswers_pure, List.append_nil,
+        ← hcount, hdropW, hgetW, List.length_append, List.length_singleton, List.length_map,
+        proxyForkOutWords, forkPositionTag, forkIndexCode_validIndex_option]
       rcases pM with _ | jM <;> simp only [ite_self]
     | none =>
       obtain ⟨aM, _, hdropM, hgetM⟩ := hgetAt (st.count + 1) hlt
-      simp only [Option.map_none, Option.elim_none, nativeEntry, OracleComp.runWithAnswers_bind,
+      simp only [Option.map_none, Option.elim_none, forkNativeEntry, OracleComp.runWithAnswers_bind,
         OracleComp.runWithAnswers_map_query, OracleComp.runWithAnswers_pure, List.append_nil,
         List.length_singleton, List.drop_drop, ← hcount, hdropW, hgetW, hdropM, hgetM,
-        List.length_append, List.length_map, Nat.add_assoc, proxyForkOutWords, positionTag,
-        forkIndexCode_validIndex_proxy]
+        List.length_append, List.length_map, Nat.add_assoc, proxyForkOutWords, forkPositionTag,
+        forkIndexCode_validIndex_option]
 
 end Agreement
 
@@ -857,33 +380,48 @@ theorem eval_proxyForkPass {m k : ℕ} {Control : Type}
   have hR := isQueryBounded_savedWordReplay machine
     (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
     (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n keysWord coins
-  let st₀ : TypedProxyState m := ⟨[], [], 0, trs⟩
-  obtain ⟨used, heval, -, hcount, hlen⟩ := run_nativeProxyHandler (F.encode d uP) trs
-    (List.ofFn answers) default hR st₀ 0 (by simp [st₀]) (by simpa using htrs)
-    (by simp [st₀]; omega)
-  generalize hrun : OracleComp.runWithAnswers default
-    ((OracleComp.interpret (typedRawProxyStep (F.encode d uP))
-      (rawProxyReplay machine c e keyC keyD (n, keysWord, coins))).run st₀)
-    ((List.ofFn answers).drop st₀.count) = run at heval hcount hlen
-  obtain ⟨⟨⟨msg, sig⟩, st⟩, queries⟩ := run
-  dsimp only at heval hcount hlen
-  have hnative : ProbComp.eval (F.proxyForkPass machine c e keyC keyD d
-      ⟨n, keysWord, coins, ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩⟩) =
-      PMF.pure (F.proxyForkFinish d (F.encode d uO) (F.encode d uP)
-        ((List.ofFn answers).map List.ofFn) ((msg, sig), nativeState st used)) := by
-    simp only [proxyForkPass, ProbComp.eval_map, proxyForkRun, hdec,
-      interpret_sumHandler_savedWordReplay]
-    rw [show (⟨[], [], 0, 0⟩ : SchnorrForkState) = nativeState st₀ 0 from rfl, heval, PMF.pure_map]
-  rw [hnative]
-  congr 1
-  simp only [typedProxyProgram, OracleComp.runWithAnswers_bind,
-    run_interpret_handler_proxyForge]
-  simp only [st₀, List.drop_zero] at hrun
-  erw [hrun]
-  simp only [st₀, Nat.zero_add] at hcount hlen
-  have hfin := proxyForkFinish_nativeState F d uO uP (List.ofFn answers) default msg sig st used
-    queries hcount (by rw [List.length_ofFn]; omega)
-  simpa only [List.length_ofFn] using hfin
+  have hstepEq : wordTypedRawStep (ForkingReduction.handler (proxySigner m (F.encode d uP))) id =
+      fun req => interpret (ForkingReduction.handler (proxySigner m (F.encode d uP)))
+        (wordQuery (encBitString m) req.1 req.2) := by
+    funext ⟨op, word⟩
+    cases op with
+    | false => simp only [wordTypedRawStep_false, wordQuery, interp_norm, id_map]
+    | true =>
+      simp only [wordTypedRawStep_true, wordQuery, interp_norm]
+      rfl
+  have hpass := eval_forkPass_gen forkNativeState ForkingReduction.State.samples
+    ForkingReduction.State.count trs ⟨[], [], 0, trs⟩ ⟨[], [], 0, 0⟩ rfl rfl rfl htrs
+    ((interpret (ForkingReduction.handler (proxySigner m (F.encode d uP)))
+        ((F.proxyWarrantDecodedForger d
+          (savedCoinForger machine (encBitString m) c e keyC keyD n)).forge (uO, uP, xP)
+          coins)).run ⟨[], [], 0, trs⟩)
+    (F.typedProxyFinish d uO uP m) id
+    (wordForkStep ((List.ofFn answers).map List.ofFn) (trs.map transcriptWords) ([], [], [])
+      (proxySignFrom (F.encode d uP)))
+    (wordTypedRawStep (ForkingReduction.handler (proxySigner m (F.encode d uP))) id)
+    (F.proxyForkFinish d (F.encode d uO) (F.encode d uP) ((List.ofFn answers).map List.ofFn))
+    (proxyForkOutWords (savedCoinBudget c e keyC keyD n + 2))
+    (List.ofFn answers) (List.length_ofFn.symm ▸ Nat.le_add_right _ 2) default
+    (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+      c e keyC keyD (n, keysWord, coins))
+    hR
+    (wordForkStep_nativeState (proxySigner m (F.encode d uP)) id transcriptWords ([], [], [])
+      (proxySignFrom (F.encode d uP)) trs
+      (fun ⟨t, ch, z⟩ _ word => ⟨encWordDelegation ⟨word, t, z⟩,
+        proxyHwPoint (word, F.encode d uP, t), ch, rfl, rfl⟩)
+      (List.ofFn answers) default)
+    (by
+      simp only [proxyWarrantDecodedForger, savedCoinForger, Prod.map_id, id_map, hstepEq]
+      rw [savedWordReplay_eq_interpret, interpret_interpret])
+    (fun ⟨msg, sig⟩ st used queries hcount hlen => by
+      have hlt : st.count + 1 < (List.ofFn answers).length := by
+        rw [List.length_ofFn]
+        omega
+      simpa only [List.length_ofFn, id] using
+        F.proxyForkFinish_nativeState d uO uP (List.ofFn answers) default msg sig st used queries
+          hcount hlt)
+  simpa only [proxyForkPass, wordForkRun, hdec, interpret_sumHandler_savedWordReplay,
+    forkNativeHandler, typedProxyProgram] using hpass
 
 /-! ### Query bounds, extraction invariants, and statistical bridge for `typedProxyProgram` -/
 
