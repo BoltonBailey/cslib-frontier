@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Quantum.QROM.TwoChannelStability
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
-import Mathlib.Tactic.Positivity
 
 /-!
 # Compressed-Oracle BCS Trace Bridge, Unordered Bad Events, and Readout Soundness Engine
@@ -62,16 +61,6 @@ open scoped BigOperators
 
 section TraceBridge
 
-private def listToBitString (σ : ℕ) (l : List Bool) : Option (BitString σ) :=
-  if h : l.length = σ then some (fun i : Fin σ => l[i.val]'(h ▸ i.isLt)) else none
-
-private theorem listToBitString_ofFn {σ : ℕ} (y : BitString σ) :
-    listToBitString σ (List.ofFn y) = some y := by
-  have hlen : (List.ofFn y).length = σ := List.length_ofFn
-  simp only [listToBitString, hlen, ↓reduceDIte, Option.some.injEq]
-  funext i
-  exact List.getElem_ofFn (h := by omega)
-
 /-- Canonical association-list Merkle trace of `D_MT : OracleDB ι_MT (BitString σ)`. -/
 @[expose] noncomputable def dbToTrace {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
     (toBits : ι_MT → List Bool) (D_MT : OracleDB ι_MT (BitString σ)) :
@@ -94,40 +83,18 @@ theorem mem_dbToTrace_iff {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
   simp only [dbToTrace, List.mem_filterMap, Finset.mem_toList, mem_univ, true_and,
     Option.map_eq_some_iff]
 
-private theorem mem_dbToFsTrace_iff {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
-    (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal)
-    (p : BCSFSQuery Stmt Chal × Chal) :
-    p ∈ dbToFsTrace fsDecode D_FS ↔
-      ∃ z : ι_FS, ∃ c : Chal, D_FS z = some c ∧ (fsDecode z, c) = p := by
-  simp only [dbToFsTrace, List.mem_filterMap, Finset.mem_toList, mem_univ, true_and,
-    Option.map_eq_some_iff]
-
 private theorem length_filterMap_db_eq_card_support {ι α β : Type*} [Fintype ι]
     (D : OracleDB ι α) (f : ι → α → β) :
     ((univ : Finset ι).toList.filterMap fun x => (D x).map (f x)).length =
       (dbSupport D).card := by
   classical
   have haux (l : List ι) :
-      (l.filterMap fun x => (D x).map (f x)).length =
-        (l.filter fun x => decide (D x ≠ none)).length := by
+      (l.filterMap fun x => (D x).map (f x)).length = (l.filter fun x => (D x).isSome).length := by
     induction l with
     | nil => rfl
-    | cons x xs ih =>
-      cases hDx : D x with
-      | none =>
-        simp only [List.filterMap_cons, hDx, Option.map_none, List.filter_cons, ne_eq,
-          not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte, ih]
-      | some y =>
-        simp only [List.filterMap_cons, hDx, Option.map_some, List.length_cons, List.filter_cons,
-          ne_eq, reduceCtorEq, not_false_eq_true, decide_true, ↓reduceIte, ih]
-  rw [haux]
-  have hnd : ((univ : Finset ι).toList.filter fun x => decide (D x ≠ none)).Nodup :=
-    (Finset.nodup_toList _).filter _
-  rw [← List.toFinset_card_of_nodup hnd]
-  congr 1
-  ext x
-  simp only [List.mem_toFinset, List.mem_filter, Finset.mem_toList, mem_univ, true_and,
-    decide_eq_true_eq, dbSupport, mem_filter]
+    | cons x xs ih => cases h : D x <;> simp [h, ih]
+  rw [haux, ← List.toFinset_card_of_nodup ((Finset.nodup_toList _).filter _)]
+  exact congrArg Finset.card (Finset.ext fun x => by simp [dbSupport, Option.isSome_iff_ne_none])
 
 /-- Length of `dbToTrace` equals `(dbSupport D_MT).card`. -/
 theorem length_dbToTrace {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
@@ -135,49 +102,27 @@ theorem length_dbToTrace {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
     (dbToTrace toBits D_MT).length = (dbSupport D_MT).card :=
   length_filterMap_db_eq_card_support D_MT fun q y => (toBits q, List.ofFn y)
 
-private theorem length_dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
-    (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal) :
-    (dbToFsTrace fsDecode D_FS).length = (dbSupport D_FS).card :=
-  length_filterMap_db_eq_card_support D_FS fun z c => (fsDecode z, c)
-
 private theorem findQueryInTrace_filterMap_update_eq {ι_MT : Type*} [DecidableEq ι_MT]
-    (l : List ι_MT) (q₀ : ι_MT) (bits₀ ans : List Bool)
-    (f : ι_MT → Option (List Bool × List Bool))
-    (hf0 : f q₀ = none) {digest : List Bool} (hne : ans ≠ digest) :
-    findQueryInTrace (l.filterMap (Function.update f q₀ (some (bits₀, ans)))) digest =
-      findQueryInTrace (l.filterMap f) digest := by
+    {σ : ℕ} (toBits : ι_MT → List Bool) (D_MT : OracleDB ι_MT (BitString σ))
+    (q₀ : ι_MT) (y₀ : BitString σ) {digest : List Bool} (hne : List.ofFn y₀ ≠ digest)
+    (l : List ι_MT) :
+    findQueryInTrace (l.filterMap fun q =>
+        (Function.update D_MT q₀ (some y₀) q).map fun y => (toBits q, List.ofFn y)) digest =
+      findQueryInTrace (l.filterMap fun q =>
+        (Function.update D_MT q₀ none q).map fun y => (toBits q, List.ofFn y)) digest := by
   induction l with
   | nil => rfl
   | cons q qs ih =>
     by_cases hq : q = q₀
     · subst hq
-      simp only [List.filterMap_cons, Function.update_self, hf0]
+      simp only [List.filterMap_cons, Function.update_self, Option.map_some, Option.map_none]
       rw [findQueryInTrace_cons_of_ne _ _ hne, ih]
     · simp only [List.filterMap_cons, Function.update_of_ne hq]
-      cases hfq : f q with
+      cases D_MT q with
       | none => exact ih
-      | some p =>
-        simp only [findQueryInTrace, List.find?_cons]
-        by_cases hp : (p.2 == digest) = true
-        · simp only [hp]
-        · have hpf : (p.2 == digest) = false := Bool.eq_false_iff.mpr hp
-          simp only [hpf]
-          exact ih
-
-private theorem dbToTrace_update_some {ι_MT : Type*} [Fintype ι_MT] [DecidableEq ι_MT] {σ : ℕ}
-    (toBits : ι_MT → List Bool) (D_MT : OracleDB ι_MT (BitString σ)) (q₀ : ι_MT)
-    (y₀ : BitString σ) :
-    dbToTrace toBits (Function.update D_MT q₀ (some y₀)) =
-      (univ : Finset ι_MT).toList.filterMap
-        (Function.update
-          (fun q => (Function.update D_MT q₀ none q).map fun y => (toBits q, List.ofFn y))
-          q₀ (some (toBits q₀, List.ofFn y₀))) := by
-  rw [dbToTrace]
-  refine congrArg (List.filterMap · _) (funext fun q => ?_)
-  by_cases hq : q = q₀
-  · subst hq
-    simp only [Function.update_self, Option.map_some]
-  · simp only [Function.update_of_ne hq]
+      | some y =>
+        simp only [Option.map_some, findQueryInTrace, List.find?_cons]
+        cases List.ofFn y == digest <;> first | exact ih | rfl
 
 private theorem extractNodeFromTrace_update_eq_of_avoid {ι_MT : Type*}
     [Fintype ι_MT] [DecidableEq ι_MT]
@@ -188,29 +133,19 @@ private theorem extractNodeFromTrace_update_eq_of_avoid {ι_MT : Type*}
       List.ofFn y₀ ≠ undelimit p.1 ∧ List.ofFn y₀ ≠ dropDelimited p.1) :
     extractNodeFromTrace (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) d rt i =
       extractNodeFromTrace (dbToTrace toBits (Function.update D_MT q₀ none)) d rt i := by
-  let f : ι_MT → Option (List Bool × List Bool) := fun q =>
-    (Function.update D_MT q₀ none q).map fun y => (toBits q, List.ofFn y)
-  have hf0 : f q₀ = none := by simp only [f, Function.update_self, Option.map_none]
   induction d generalizing rt with
   | zero => rfl
   | succ d ih =>
     simp only [extractNodeFromTrace_succ, findPreimageInTrace]
-    have hfind :
-        findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) rt =
-          findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ none)) rt := by
-      rw [dbToTrace_update_some toBits D_MT q₀ y₀]
-      exact findQueryInTrace_filterMap_update_eq _ q₀ (toBits q₀) (List.ofFn y₀) f hf0 hrt
-    rw [hfind]
+    rw [show findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) rt =
+        findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ none)) rt from
+      findQueryInTrace_filterMap_update_eq toBits D_MT q₀ y₀ hrt _]
     cases hq : findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ none)) rt with
     | none => rfl
     | some qbits =>
-      have hmem : (qbits, rt) ∈ dbToTrace toBits (Function.update D_MT q₀ none) :=
-        mem_of_findQueryInTrace_eq_some hq
-      have hch := hchildren (qbits, rt) hmem
+      have hch := hchildren (qbits, rt) (mem_of_findQueryInTrace_eq_some hq)
       simp only [Option.map_some, Option.bind_some]
-      split_ifs
-      · exact ih (undelimit qbits) hch.1
-      · exact ih (dropDelimited qbits) hch.2
+      split_ifs <;> [exact ih _ hch.1; exact ih _ hch.2]
 
 /-- Arbitrary-position `bcsExtractTable` invariance under single-slot Merkle DB update. -/
 theorem bcsExtractTable_update_eq_of_avoid {ι_MT : Type*} [Fintype ι_MT] [DecidableEq ι_MT]
@@ -224,30 +159,18 @@ theorem bcsExtractTable_update_eq_of_avoid {ι_MT : Type*} [Fintype ι_MT] [Deci
         (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) d rt =
       bcsExtractTable decSym defaultSym
         (dbToTrace toBits (Function.update D_MT q₀ none)) d rt := by
-  let f : ι_MT → Option (List Bool × List Bool) := fun q =>
-    (Function.update D_MT q₀ none q).map fun y => (toBits q, List.ofFn y)
-  have hf0 : f q₀ = none := by simp only [f, Function.update_self, Option.map_none]
   funext idx
-  simp only [bcsExtractTable, extractLeafFromTrace]
-  rw [extractNodeFromTrace_update_eq_of_avoid toBits D_MT q₀ y₀ d rt idx.val hrt hchildren]
+  simp only [bcsExtractTable, extractLeafFromTrace,
+    extractNodeFromTrace_update_eq_of_avoid toBits D_MT q₀ y₀ d rt idx.val hrt hchildren]
   cases hnode : extractNodeFromTrace (dbToTrace toBits (Function.update D_MT q₀ none)) d rt idx.val
     with
   | none => rfl
   | some digest =>
     have hne : List.ofFn y₀ ≠ digest := by
-      rcases eq_or_mem_of_extractNodeFromTrace_eq_some hnode with rfl | ⟨p, hp, hleft | hright⟩
-      · exact hrt
-      · rw [hleft]
-        exact (hchildren p hp).1
-      · rw [hright]
-        exact (hchildren p hp).2
-    simp only [Option.bind_some]
-    have hfind :
-        findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) digest =
-          findQueryInTrace (dbToTrace toBits (Function.update D_MT q₀ none)) digest := by
-      rw [dbToTrace_update_some toBits D_MT q₀ y₀]
-      exact findQueryInTrace_filterMap_update_eq _ q₀ (toBits q₀) (List.ofFn y₀) f hf0 hne
-    rw [hfind]
+      rcases eq_or_mem_of_extractNodeFromTrace_eq_some hnode with rfl | ⟨p, hp, rfl | rfl⟩ <;>
+        first | exact hrt | exact (hchildren p hp).1 | exact (hchildren p hp).2
+    simp only [Option.bind_some, dbToTrace,
+      findQueryInTrace_filterMap_update_eq toBits D_MT q₀ y₀ hne]
 
 /-- Arbitrary-position `bcsExtractTranscript` invariance under single-slot Merkle DB update. -/
 theorem bcsExtractTranscript_update_eq_of_avoid {ι_MT : Type*} [Fintype ι_MT] [DecidableEq ι_MT]
@@ -274,12 +197,8 @@ theorem bcsExtractTranscript_take_ofFn {r d : ℕ} {Sym Chal : Type}
         ((List.ofFn roots).take m) ((List.ofFn chals).take m) =
       (List.ofFn fun i : Fin r =>
         (bcsExtractOracles decSym defaultSym tr_MT d roots i, chals i)).take m := by
-  rw [← bcsExtractTranscript_ofFn decSym defaultSym tr_MT roots chals, bcsExtractTranscript,
-    bcsExtractTranscript, ← List.map_take]
-  congr 1
-  refine List.ext_getElem ?_ fun k hk₁ hk₂ => ?_
-  · simp only [List.length_zip, List.length_take, List.length_ofFn, min_self]
-  · simp only [List.getElem_zip, List.getElem_take]
+  rw [← bcsExtractTranscript_ofFn, bcsExtractTranscript, bcsExtractTranscript, ← List.map_take]
+  exact congrArg (List.map _) (List.ext_getElem (by simp) fun _ _ _ => by simp)
 
 end TraceBridge
 
@@ -305,9 +224,7 @@ theorem traceCollisionFree_dbToTrace_of_not_bcsBadColl (toBits : ι_MT → List 
   intro p₁ hp₁ p₂ hp₂ heq
   obtain ⟨q₁, y₁, hD₁, rfl⟩ := (mem_dbToTrace_iff toBits D_MT p₁).mp hp₁
   obtain ⟨q₂, y₂, hD₂, rfl⟩ := (mem_dbToTrace_iff toBits D_MT p₂).mp hp₂
-  dsimp only at heq ⊢
-  have hy : y₁ = y₂ := List.ofFn_injective heq
-  subst hy
+  obtain rfl := List.ofFn_injective heq
   by_contra hne
   exact hno ⟨q₁, q₂, y₁, hD₁, hD₂, hne⟩
 
@@ -379,33 +296,24 @@ theorem not_bcsBadDB_empty (decSym : List Bool → Sym) (defaultSym : Sym)
         (fun _ => none, fun _ => none) := by
   rintro (⟨q₁, _, _, hD, _, _⟩ | ⟨z, _, hD, _⟩) <;> cases hD
 
+private theorem exists_stable_of_iff {α : Type*} {B : ℝ} {P Q : Option α → Prop}
+    (hPQ : ∀ d, P d ↔ Q d)
+    (h : ∃ F : Finset α, (F.card : ℝ) ≤ B ∧
+      ((∀ d, (∀ y ∈ F, d ≠ some y) → ¬ Q d) ∨ (∀ d, (∀ y ∈ F, d ≠ some y) → Q d))) :
+    ∃ F : Finset α, (F.card : ℝ) ≤ B ∧
+      ((∀ d, (∀ y ∈ F, d ≠ some y) → ¬ P d) ∨ (∀ d, (∀ y ∈ F, d ≠ some y) → P d)) :=
+  let ⟨F, hFc, hst⟩ := h
+  ⟨F, hFc, hst.imp (fun h d hav hp => h d hav ((hPQ d).mp hp))
+    (fun h d hav => (hPQ d).mpr (h d hav))⟩
+
 private theorem bcsBadColl_update_iff_of_avoid (toBits : ι_MT → List Bool)
     (D_MT : OracleDB ι_MT (BitString σ)) (q₀ : ι_MT) (y₀ : BitString σ)
     (havoid : ∀ p ∈ dbToTrace toBits (Function.update D_MT q₀ none), p.2 ≠ List.ofFn y₀) :
     bcsBadColl toBits (Function.update D_MT q₀ (some y₀)) ↔
       bcsBadColl toBits (Function.update D_MT q₀ none) := by
-  have hno {q : ι_MT} (hq : q ≠ q₀) (h : Function.update D_MT q₀ (some y₀) q = some y₀) : False :=
-    havoid _ ((mem_dbToTrace_iff _ _ _).mpr ⟨q, y₀, by
-      simpa only [Function.update_of_ne hq] using h, rfl⟩) rfl
-  constructor
-  · rintro ⟨q₁, q₂, y, h1, h2, hne⟩
-    by_cases hq₁ : q₁ = q₀
-    · subst hq₁
-      simp only [Function.update_self, Option.some.injEq] at h1
-      subst h1
-      exact (hno (fun h => hne (by rw [h])) h2).elim
-    · by_cases hq₂ : q₂ = q₀
-      · subst hq₂
-        simp only [Function.update_self, Option.some.injEq] at h2
-        subst h2
-        exact (hno hq₁ h1).elim
-      · exact ⟨q₁, q₂, y, by simpa only [Function.update_of_ne hq₁] using h1,
-          by simpa only [Function.update_of_ne hq₂] using h2, hne⟩
-  · rintro ⟨q₁, q₂, y, h1, h2, hne⟩
-    have hq₁ : q₁ ≠ q₀ := fun h => by subst h; simp only [Function.update_self] at h1; cases h1
-    have hq₂ : q₂ ≠ q₀ := fun h => by subst h; simp only [Function.update_self] at h2; cases h2
-    exact ⟨q₁, q₂, y, by simpa only [Function.update_of_ne hq₁] using h1,
-      by simpa only [Function.update_of_ne hq₂] using h2, hne⟩
+  have hno : ∀ q, q ≠ q₀ → D_MT q ≠ some y₀ := fun q hq h =>
+    havoid _ ((mem_dbToTrace_iff _ _ _).mpr ⟨q, y₀, by rwa [Function.update_of_ne hq], rfl⟩) rfl
+  constructor <;> rintro ⟨q₁, q₂, y, h1, h2, hne⟩ <;> exact ⟨q₁, q₂, y, by grind, by grind, hne⟩
 
 omit [DecidableEq ι_FS] in
 private theorem bcsBadFSWith_update_iff_of_avoid
@@ -431,25 +339,19 @@ private theorem bcsBadFSWith_update_iff_of_avoid
   refine and_congr_right fun hlen1 => and_congr_right fun hlen2 => and_congr_right fun _ => ?_
   have hrts : ∀ rt ∈ rts, List.ofFn y₀ ≠ rt := fun rt hrt heq =>
     hfs_roots (List.mem_flatMap.mpr ⟨((x, rts, prevChals), c),
-      (mem_dbToFsTrace_iff _ _ _).mpr ⟨z, c, hDz, by rw [hdec]⟩, by
-        dsimp only; rwa [List.take_of_length_le hlen2, heq]⟩)
+      List.mem_filterMap.mpr ⟨z, Finset.mem_toList.mpr (mem_univ _), by simp [hDz, hdec]⟩,
+      by simpa [List.take_of_length_le hlen2, heq] using hrt⟩)
   have hlast_mem : rts.getLastD [] ∈ rts := by
-    cases h : rts.getLast? with
-    | none => exact absurd (List.getLast?_eq_none_iff.mp h) (List.ne_nil_of_length_pos hlen1)
-    | some a =>
-      rw [List.getLastD_eq_getLast?, h, Option.getD_some]
-      exact List.mem_of_getLast? h
+    rw [← List.dropLast_append_getLast (List.ne_nil_of_length_pos hlen1), List.getLastD_concat]
+    simp
+  let tr₁ := dbToTrace toBits (Function.update D_MT q₀ (some y₀))
+  let tr₀ := dbToTrace toBits (Function.update D_MT q₀ none)
   have hpref :
-      (rts.dropLast.zip prevChals).mapIdx (fun i (rt, c') =>
-        (extractTable i (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) rt, c')) =
-      (rts.dropLast.zip prevChals).mapIdx (fun i (rt, c') =>
-        (extractTable i (dbToTrace toBits (Function.update D_MT q₀ none)) rt, c')) := by
-    refine List.ext_getElem (by simp only [List.length_mapIdx]) fun i hi _ => ?_
-    simp only [List.getElem_mapIdx, List.getElem_zip]
-    have hmem : rts.dropLast[i]'(by
-        simp only [List.length_mapIdx, List.length_zip] at hi; omega) ∈ rts.dropLast :=
-      List.getElem_mem _
-    rw [hextract i _ (hrts _ (List.dropLast_subset rts hmem))]
+      (rts.dropLast.zip prevChals).mapIdx (fun i (rt, c') => (extractTable i tr₁ rt, c')) =
+        (rts.dropLast.zip prevChals).mapIdx (fun i (rt, c') => (extractTable i tr₀ rt, c')) :=
+    List.ext_getElem (by simp) fun i _ _ => by
+      simp only [List.getElem_mapIdx, List.getElem_zip]
+      rw [hextract i _ (hrts _ (List.dropLast_subset rts (List.getElem_mem _)))]
   rw [hpref, hextract (rts.length - 1) _ (hrts _ hlast_mem)]
 
 omit [DecidableEq ι_FS] in
@@ -475,80 +377,32 @@ private theorem bcsBadDBWith_stable_MT
               (Function.update D_MT q₀ d₀, D_FS))) := by
   let D_MT₀ := Function.update D_MT q₀ none
   let forb := bcsForbiddenDigests r (dbToTrace toBits D_MT₀, dbToFsTrace fsDecode D_FS)
-  let F : Finset (BitString σ) := (forb.filterMap (listToBitString σ)).toFinset
-  have hsub₀ : dbSupport D_MT₀ ⊆ dbSupport D_MT := by
-    intro q hq
-    rw [dbSupport, mem_filter] at hq ⊢
-    by_cases hqq : q = q₀
-    · subst hqq
-      simp only [D_MT₀, Function.update_self, ne_eq, not_true_eq_false, and_false] at hq
-    · simp only [D_MT₀, Function.update_of_ne hqq] at hq
-      exact ⟨mem_univ _, hq.2⟩
+  let F : Finset (BitString σ) := univ.filter fun y => List.ofFn y ∈ forb
   have hFcard : (F.card : ℝ) ≤ 3 * (t_MT : ℝ) + (r : ℝ) * (t_FS : ℝ) := by
-    have hnat : F.card ≤ 3 * t_MT + r * t_FS := calc
-      F.card ≤ (forb.filterMap (listToBitString σ)).length := List.toFinset_card_le _
-      _ ≤ forb.length := List.length_filterMap_le _ _
-      _ ≤ 3 * (dbToTrace toBits D_MT₀).length + r * (dbToFsTrace fsDecode D_FS).length :=
-        length_bcsForbiddenDigests_le r _
-      _ = 3 * (dbSupport D_MT₀).card + r * (dbSupport D_FS).card := by
-        rw [length_dbToTrace, length_dbToFsTrace]
-      _ ≤ 3 * t_MT + r * t_FS :=
-        Nat.add_le_add (Nat.mul_le_mul_left 3 ((card_le_card hsub₀).trans h1))
-          (Nat.mul_le_mul_left r h2)
-    exact_mod_cast hnat
-  have hiff (d₀ : Option (BitString σ)) (hav : ∀ y ∈ F, d₀ ≠ some y) :
-      bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
+    have hsub : (dbSupport D_MT₀).card ≤ t_MT := (card_le_card fun q hq => by
+      simp only [dbSupport, mem_filter, mem_univ, true_and, D_MT₀] at hq ⊢
+      grind).trans h1
+    exact_mod_cast ((card_le_card_of_injOn List.ofFn
+      (fun _ h => List.mem_toFinset.mpr (mem_filter.mp h).2)
+      (fun _ _ _ _ h => List.ofFn_injective h)).trans (List.toFinset_card_le _)).trans <|
+      (length_bcsForbiddenDigests_le r _).trans <| by
+        rw [length_dbToTrace, dbToFsTrace, length_filterMap_db_eq_card_support]
+        exact Nat.add_le_add (Nat.mul_le_mul_left 3 hsub) (Nat.mul_le_mul_left r h2)
+  have hiff : ∀ d₀ : Option (BitString σ), (∀ y ∈ F, d₀ ≠ some y) →
+      (bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
           (Function.update D_MT q₀ d₀, D_FS) ↔
-        bcsBadDBWith r extractTable toBits fsDecode doomed goodStep (D_MT₀, D_FS) := by
-    cases d₀ with
-    | none => exact Iff.rfl
-    | some y₀ =>
-      have hnot_forb : List.ofFn y₀ ∉ forb := fun hmem =>
-        hav y₀ (List.mem_toFinset.mpr
-          (List.mem_filterMap.mpr ⟨List.ofFn y₀, hmem, listToBitString_ofFn y₀⟩)) rfl
-      obtain ⟨hcoll, hchild, hfs⟩ := mem_bcsForbiddenDigests_not_elim hnot_forb
+        bcsBadDBWith r extractTable toBits fsDecode doomed goodStep (D_MT₀, D_FS))
+    | none, _ => Iff.rfl
+    | some y₀, hav => by
+      obtain ⟨hcoll, hchild, hfs⟩ := mem_bcsForbiddenDigests_not_elim fun hmem =>
+        hav y₀ (mem_filter.mpr ⟨mem_univ _, hmem⟩) rfl
       exact or_congr (bcsBadColl_update_iff_of_avoid toBits D_MT q₀ y₀ hcoll)
         (bcsBadFSWith_update_iff_of_avoid extractTable toBits fsDecode doomed goodStep
           D_MT D_FS q₀ y₀ (fun i rt hrt => hextract i D_MT q₀ y₀ rt hrt hchild) hfs)
-  refine ⟨F, hFcard, ?_⟩
-  by_cases hbase : bcsBadDBWith r extractTable toBits fsDecode doomed goodStep (D_MT₀, D_FS)
-  · exact Or.inr fun d₀ hav => (hiff d₀ hav).mpr hbase
-  · exact Or.inl fun d₀ hav h => hbase ((hiff d₀ hav).mp h)
-
-omit [DecidableEq ι_MT] [Fintype ι_FS] in
-private theorem bcsBadDBWith_update_FS_iff
-    (extractTable : ℕ → List (List Bool × List Bool) → List Bool → OracleTable d Sym)
-    (toBits : ι_MT → List Bool) (fsDecode : ι_FS → BCSFSQuery Stmt Chal)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    (D_MT : OracleDB ι_MT (BitString σ)) (D_FS : OracleDB ι_FS Chal)
-    (z₀ : ι_FS) (d₀ : Option Chal) :
-    bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
-        (D_MT, Function.update D_FS z₀ d₀) ↔
-      bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
-          (D_MT, Function.update D_FS z₀ none) ∨
-        ∃ c : Chal, d₀ = some c ∧
-          bcsBadFSAtWith r extractTable toBits fsDecode doomed goodStep D_MT z₀ c := by
-  constructor
-  · rintro (hcoll | ⟨z, c, hDz, hat⟩)
-    · exact Or.inl (Or.inl hcoll)
-    · dsimp only at hDz hat
-      by_cases hzz : z = z₀
-      · subst hzz
-        rw [Function.update_self] at hDz
-        exact Or.inr ⟨c, hDz, hat⟩
-      · rw [Function.update_of_ne hzz] at hDz
-        exact Or.inl (Or.inr ⟨z, c, by dsimp only; rwa [Function.update_of_ne hzz], hat⟩)
-  · rintro ((hcoll | ⟨z, c, hDz, hat⟩) | ⟨c, hd₀, hat⟩)
-    · exact Or.inl hcoll
-    · dsimp only at hDz hat
-      have hzz : z ≠ z₀ := fun h => by
-        subst h
-        rw [Function.update_self] at hDz
-        cases hDz
-      rw [Function.update_of_ne hzz] at hDz
-      exact Or.inr ⟨z, c, by dsimp only; rwa [Function.update_of_ne hzz], hat⟩
-    · exact Or.inr ⟨z₀, c, by dsimp only; rwa [Function.update_self], hat⟩
+  exact ⟨F, hFcard, (Classical.em (bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
+      (D_MT₀, D_FS))).elim
+    (fun hb => Or.inr fun d₀ hav => (hiff d₀ hav).mpr hb)
+    (fun hnb => Or.inl fun d₀ hav h => hnb ((hiff d₀ hav).mp h))⟩
 
 omit [DecidableEq ι_MT] [Fintype ι_FS] in
 private theorem bcsBadDBWith_stable_FS [Fintype Chal]
@@ -570,33 +424,29 @@ private theorem bcsBadDBWith_stable_FS [Fintype Chal]
        (∀ d₀ : Option Chal, (∀ c ∈ F, d₀ ≠ some c) →
           bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
               (D_MT, Function.update D_FS z₀ d₀))) := by
-  let D_FS₀ := Function.update D_FS z₀ none
-  have hiff := bcsBadDBWith_update_FS_iff (r := r) extractTable toBits fsDecode doomed
-    goodStep D_MT D_FS z₀
-  have hzero_le : ((∅ : Finset Chal).card : ℝ) ≤ ε * (Fintype.card Chal : ℝ) := by
-    simp only [card_empty, Nat.cast_zero]; positivity
-  by_cases hbase : bcsBadDBWith r extractTable toBits fsDecode doomed goodStep (D_MT, D_FS₀)
-  · exact ⟨∅, hzero_le, Or.inr fun d₀ _ => (hiff d₀).mpr (Or.inl hbase)⟩
-  · rcases hdec : fsDecode z₀ with ⟨x, rts, prevChals⟩
-    let tr_MT := dbToTrace toBits D_MT
-    let pref := (rts.dropLast.zip prevChals).mapIdx fun i (rt, c') => (extractTable i tr_MT rt, c')
-    let π := extractTable (rts.length - 1) tr_MT (rts.getLastD [])
-    by_cases hcond : 1 ≤ rts.length ∧ rts.length ≤ r ∧ prevChals.length + 1 = rts.length ∧
-        doomed x pref
-    · obtain ⟨_, _, _, hdom⟩ := hcond
-      refine ⟨univ.filter fun c : Chal => ¬ goodStep x pref π c, hε x pref π hdom,
-        Or.inl fun d₀ hav hbad => ?_⟩
-      rcases (hiff d₀).mp hbad with hb | ⟨c, hd₀, hat⟩
-      · exact hbase hb
-      · unfold bcsBadFSAtWith at hat
-        rw [hdec] at hat
-        exact hav c (mem_filter.mpr ⟨mem_univ _, hat.2.2.2.2⟩) hd₀
-    · refine ⟨∅, hzero_le, Or.inl fun d₀ _ hbad => ?_⟩
-      rcases (hiff d₀).mp hbad with hb | ⟨c, _, hat⟩
-      · exact hbase hb
-      · unfold bcsBadFSAtWith at hat
-        rw [hdec] at hat
-        exact hcond ⟨hat.1, hat.2.1, hat.2.2.1, hat.2.2.2.1⟩
+  classical
+  by_cases hbase : bcsBadDBWith r extractTable toBits fsDecode doomed goodStep
+      (D_MT, Function.update D_FS z₀ none)
+  · exact ⟨∅, by simpa using mul_nonneg hε0 (Nat.cast_nonneg (Fintype.card Chal)),
+      Or.inr fun d₀ _ => hbase.imp_right fun ⟨z, c, hD, hat⟩ => ⟨z, c, by grind, hat⟩⟩
+  · refine ⟨univ.filter (bcsBadFSAtWith r extractTable toBits fsDecode doomed goodStep D_MT z₀),
+      ?_, Or.inl fun d₀ hav hbad => hbad.elim (fun h => hbase (Or.inl h)) fun ⟨z, c, hD, hat⟩ =>
+        if hzz : z = z₀ then hav c (mem_filter.mpr ⟨mem_univ _, hzz ▸ hat⟩) (by grind)
+        else hbase (Or.inr ⟨z, c, by grind, hat⟩)⟩
+    rcases hdec : fsDecode z₀ with ⟨x, rts, prevChals⟩
+    by_cases hdom : doomed x ((rts.dropLast.zip prevChals).mapIdx fun i (rt, c') =>
+        (extractTable i (dbToTrace toBits D_MT) rt, c'))
+    · exact (Nat.cast_le.mpr (card_le_card fun c hc => by
+          have h := (mem_filter.mp hc).2
+          unfold bcsBadFSAtWith at h
+          rw [hdec] at h
+          exact mem_filter.mpr ⟨mem_univ _, h.2.2.2.2⟩)).trans
+        (hε x _ (extractTable (rts.length - 1) (dbToTrace toBits D_MT) (rts.getLastD [])) hdom)
+    · rw [filter_eq_empty_iff.mpr fun c _ h => by
+          unfold bcsBadFSAtWith at h
+          rw [hdec] at h
+          exact hdom h.2.2.2.1, card_empty, Nat.cast_zero]
+      positivity
 
 /-- Global two-channel compressed-oracle stability bound for any bad event `Bad` equivalent to
 `bcsBadDBWith` for a per-round table extractor `extractTable` that is invariant under single-slot
@@ -627,27 +477,19 @@ theorem norm_projTwoDB_bcsBadDBWith_le [Fintype Chal] [DecidableEq Chal] [AddCom
           Real.sqrt (6 * (3 * (schedCountChan1 A.sched k : ℝ) +
             (r : ℝ) * (schedCountChan2 A.sched k : ℝ)) / (2 : ℝ) ^ σ) +
         (schedCountChan2 A.sched k : ℝ) * Real.sqrt (6 * ε)) * ‖A.init‖ := by
-  let Q₁ := schedCountChan1 A.sched k
-  let Q₂ := schedCountChan2 A.sched k
-  have hmain := norm_projTwoDB_compTwoRun_le (bitStringQromRange σ) R_FS Bad
-    (fun h => by rcases (hBad _).mp h with ⟨_, _, _, hD, _, _⟩ | ⟨_, _, hD, _⟩ <;> cases hD)
-    A k (3 * (Q₁ : ℝ) + (r : ℝ) * (Q₂ : ℝ)) (ε * (Fintype.card Chal : ℝ))
-    (fun q₀ D_MT D_FS h1 h2 => by
-      obtain ⟨F, hFc, h | h⟩ := bcsBadDBWith_stable_MT (r := r) extractTable toBits fsDecode doomed
-        goodStep hextract Q₁ Q₂ q₀ D_MT D_FS h1 h2
-      · exact ⟨F, hFc, Or.inl fun d₀ hav hb => h d₀ hav ((hBad _).mp hb)⟩
-      · exact ⟨F, hFc, Or.inr fun d₀ hav => (hBad _).mpr (h d₀ hav)⟩)
-    (fun z₀ D_MT D_FS _ _ => by
-      obtain ⟨F, hFc, h | h⟩ := bcsBadDBWith_stable_FS (r := r) extractTable toBits fsDecode doomed
-        goodStep hε0 hε z₀ D_MT D_FS
-      · exact ⟨F, hFc, Or.inl fun d₀ hav hb => h d₀ hav ((hBad _).mp hb)⟩
-      · exact ⟨F, hFc, Or.inr fun d₀ hav => (hBad _).mpr (h d₀ hav)⟩)
-  have hcard1 : (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ := by
-    rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-  have hcard2_pos : (0 : ℝ) < (Fintype.card Chal : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  rw [hcard1, show 6 * (ε * (Fintype.card Chal : ℝ)) / (Fintype.card Chal : ℝ) = 6 * ε by
-    field_simp [hcard2_pos.ne']] at hmain
-  exact hmain
+  simpa only [show (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ by
+        rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat],
+      show 6 * (ε * (Fintype.card Chal : ℝ)) / (Fintype.card Chal : ℝ) = 6 * ε by
+        field_simp [(Nat.cast_pos.mpr Fintype.card_pos : (0 : ℝ) < Fintype.card Chal).ne']] using
+    norm_projTwoDB_compTwoRun_le (bitStringQromRange σ) R_FS Bad
+      (fun h => by rcases (hBad _).mp h with ⟨_, _, _, hD, _, _⟩ | ⟨_, _, hD, _⟩ <;> cases hD)
+      A k (3 * (schedCountChan1 A.sched k : ℝ) + (r : ℝ) * (schedCountChan2 A.sched k : ℝ))
+      (ε * (Fintype.card Chal : ℝ))
+      (fun q₀ D_MT D_FS h1 h2 => exists_stable_of_iff (fun d₀ => hBad _)
+        (bcsBadDBWith_stable_MT extractTable toBits fsDecode doomed goodStep hextract _ _ q₀ D_MT
+          D_FS h1 h2))
+      (fun z₀ D_MT D_FS _ _ => exists_stable_of_iff (fun d₀ => hBad _)
+        (bcsBadDBWith_stable_FS extractTable toBits fsDecode doomed goodStep hε0 hε z₀ D_MT D_FS))
 
 omit [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS] in
 private theorem bcsBadDB_iff_bcsBadDBWith (decSym : List Bool → Sym) (defaultSym : Sym)
@@ -666,8 +508,7 @@ private theorem bcsBadDB_iff_bcsBadDBWith (decSym : List Bool → Sym) (defaultS
         (fun _ (rt, c') => (bcsExtractTable decSym defaultSym (dbToTrace toBits Ds.1) d rt, c')) =
       (rts.dropLast.zip prevChals).map
         (fun (rt, c') => (bcsExtractTable decSym defaultSym (dbToTrace toBits Ds.1) d rt, c')) :=
-    List.ext_getElem (by simp only [List.length_mapIdx, List.length_map]) fun _ _ _ => by
-      simp only [List.getElem_mapIdx, List.getElem_map]
+    List.ext_getElem (by simp) fun _ _ _ => by simp
   rw [hmap]
 
 omit [DecidableEq ι_FS] in
@@ -688,15 +529,12 @@ theorem bcsBadDB_stable_MT (decSym : List Bool → Sym) (defaultSym : Sym)
               (Function.update D_MT q₀ d₀, D_FS)) ∨
        (∀ d₀ : Option (BitString σ), (∀ y ∈ F, d₀ ≠ some y) →
           bcsBadDB r d decSym defaultSym toBits fsDecode doomed goodStep
-              (Function.update D_MT q₀ d₀, D_FS))) := by
-  have hiff := bcsBadDB_iff_bcsBadDBWith (r := r) (d := d) (σ := σ) decSym defaultSym toBits
-    fsDecode doomed goodStep
-  obtain ⟨F, hFc, h | h⟩ := bcsBadDBWith_stable_MT (r := r)
-    (fun _ tr rt => bcsExtractTable decSym defaultSym tr d rt) toBits fsDecode doomed goodStep
-    (fun _ => bcsExtractTable_update_eq_of_avoid decSym defaultSym toBits)
-    t_MT t_FS q₀ D_MT D_FS h1 h2
-  · exact ⟨F, hFc, Or.inl fun d₀ hav hb => h d₀ hav ((hiff _).mp hb)⟩
-  · exact ⟨F, hFc, Or.inr fun d₀ hav => (hiff _).mpr (h d₀ hav)⟩
+              (Function.update D_MT q₀ d₀, D_FS))) :=
+  exists_stable_of_iff
+    (fun _ => bcsBadDB_iff_bcsBadDBWith decSym defaultSym toBits fsDecode doomed goodStep _)
+    (bcsBadDBWith_stable_MT (fun _ tr rt => bcsExtractTable decSym defaultSym tr d rt) toBits
+      fsDecode doomed goodStep (fun _ => bcsExtractTable_update_eq_of_avoid decSym defaultSym
+        toBits) t_MT t_FS q₀ D_MT D_FS h1 h2)
 
 open Classical in
 omit [DecidableEq ι_MT] [Fintype ι_FS] in
@@ -719,14 +557,11 @@ theorem bcsBadDB_stable_FS [Fintype Chal] (decSym : List Bool → Sym) (defaultS
               (D_MT, Function.update D_FS z₀ d₀)) ∨
        (∀ d₀ : Option Chal, (∀ c ∈ F, d₀ ≠ some c) →
           bcsBadDB r d decSym defaultSym toBits fsDecode doomed goodStep
-              (D_MT, Function.update D_FS z₀ d₀))) := by
-  have hiff := bcsBadDB_iff_bcsBadDBWith (r := r) (d := d) (σ := σ) decSym defaultSym toBits
-    fsDecode doomed goodStep
-  obtain ⟨F, hFc, h | h⟩ := bcsBadDBWith_stable_FS (r := r)
-    (fun _ tr rt => bcsExtractTable decSym defaultSym tr d rt) toBits fsDecode doomed goodStep
-    hε0 hε z₀ D_MT D_FS
-  · exact ⟨F, hFc, Or.inl fun d₀ hav hb => h d₀ hav ((hiff _).mp hb)⟩
-  · exact ⟨F, hFc, Or.inr fun d₀ hav => (hiff _).mpr (h d₀ hav)⟩
+              (D_MT, Function.update D_FS z₀ d₀))) :=
+  exists_stable_of_iff
+    (fun _ => bcsBadDB_iff_bcsBadDBWith decSym defaultSym toBits fsDecode doomed goodStep _)
+    (bcsBadDBWith_stable_FS (fun _ tr rt => bcsExtractTable decSym defaultSym tr d rt) toBits
+      fsDecode doomed goodStep hε0 hε z₀ D_MT D_FS)
 
 open Classical in
 /-- **Global Compressed-Oracle Stability Bound for `bcsBadDB`**: after `k` interleaved queries with

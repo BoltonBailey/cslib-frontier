@@ -11,9 +11,6 @@ public import CslibFrontier.Crypto.Quantum.QROM.QuantumOracle
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Core One-Way to Hiding (O2H) and Semi-Classical O2H Lemmas
@@ -108,9 +105,7 @@ theorem extractProb_nonneg
     (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) :
     0 ≤ extractProb step A H S := by
   unfold extractProb
-  split_ifs
-  · exact le_rfl
-  · positivity
+  split_ifs <;> positivity
 
 /-- For `A.queries ≠ 0`, `extractProb` equals the average measurement probability that
 `o2hExtractor A t` (`t < A.queries`) outputs a query index in `S`. -/
@@ -134,24 +129,13 @@ theorem norm_runAt_sub_le_sum_setQueryProj
     ‖A.runAt step G t - A.runAt step H t‖ ≤
       2 * ∑ k ∈ range t, ‖setQueryProj S (A.runAt step H k)‖ := by
   induction t with
-  | zero =>
-    simp only [QuantumOracleAlg.runAt, runValue, sub_self, norm_zero, range_zero, sum_empty,
-      mul_zero, le_rfl]
+  | zero => simp [QuantumOracleAlg.runAt, runValue]
   | succ t ih =>
     simp only [QuantumOracleAlg.runAt, runValue, ← map_sub, LinearIsometry.norm_map,
       sum_range_succ, mul_add]
-    calc
-      ‖valueOracle step G (runValue step A.unitary A.init G t) -
-          valueOracle step H (runValue step A.unitary A.init H t)‖
-          ≤ ‖valueOracle step G (runValue step A.unitary A.init G t) -
-              valueOracle step G (runValue step A.unitary A.init H t)‖ +
-            ‖valueOracle step G (runValue step A.unitary A.init H t) -
-              valueOracle step H (runValue step A.unitary A.init H t)‖ :=
-        norm_sub_le_norm_sub_add_norm_sub _ _ _
-      _ ≤ 2 * ∑ k ∈ range t, ‖setQueryProj S (A.runAt step H k)‖ +
-            2 * ‖setQueryProj S (A.runAt step H t)‖ := by
-        rw [← map_sub, LinearIsometryEquiv.norm_map]
-        exact add_le_add ih (norm_valueOracle_sub_le_of_agree_compl step hagree _)
+    refine (norm_sub_le_norm_sub_add_norm_sub _ (valueOracle step G (A.runAt step H t)) _).trans
+      (add_le_add ?_ (norm_valueOracle_sub_le_of_agree_compl step hagree _))
+    simpa only [QuantumOracleAlg.runAt, ← map_sub, LinearIsometryEquiv.norm_map] using ih
 
 /-- **Deterministic O2H state-distance bound**:
 `‖A^G - A^H‖ ≤ 2 * A.queries * √(extractProb step A H S)`. -/
@@ -162,30 +146,14 @@ theorem o2h_deterministic_norm
     ‖A.run step G - A.run step H‖ ≤
       2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H S) := by
   by_cases hq : A.queries = 0
-  · simp only [QuantumOracleAlg.run, QuantumOracleAlg.runAt, hq, runValue, sub_self, norm_zero,
-      Nat.cast_zero, mul_zero, zero_mul, le_rfl]
-  · have hqne : (A.queries : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq
-    have htri := norm_runAt_sub_le_sum_setQueryProj step A hagree A.queries
-    have hcs := sq_sum_le_card_mul_sum_sq (s := range A.queries)
-      (f := fun k => ‖setQueryProj S (A.runAt step H k)‖)
-    rw [card_range] at hcs
-    have hex :
-        (A.queries : ℝ) * ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 =
-          ((A.queries : ℝ) * Real.sqrt (extractProb step A H S)) ^ 2 := by
-      rw [mul_pow, Real.sq_sqrt (extractProb_nonneg step A H S)]
-      simp only [extractProb, hq, ↓reduceIte]
-      rw [sq, mul_assoc, ← mul_assoc (A.queries : ℝ) (A.queries : ℝ)⁻¹, mul_inv_cancel₀ hqne,
-        one_mul]
-    have hsum :
-        ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ≤
-          (A.queries : ℝ) * Real.sqrt (extractProb step A H S) := by
-      refine (sq_le_sq₀ (sum_nonneg fun _ _ => norm_nonneg _) (by positivity)).mp ?_
-      exact hcs.trans_eq hex
-    calc
-      ‖A.run step G - A.run step H‖
-          ≤ 2 * ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ := htri
-      _ ≤ 2 * ((A.queries : ℝ) * Real.sqrt (extractProb step A H S)) := by gcongr
-      _ = 2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H S) := by ring
+  · simp [QuantumOracleAlg.run, QuantumOracleAlg.runAt, hq, runValue]
+  · refine (norm_runAt_sub_le_sum_setQueryProj step A hagree A.queries).trans ?_
+    rw [mul_assoc, ← Real.sqrt_sq (Nat.cast_nonneg A.queries), ← Real.sqrt_mul (sq_nonneg _),
+      extractProb, ite_eq_right hq, sq (A.queries : ℝ), mul_assoc,
+      mul_inv_cancel_left₀ (Nat.cast_ne_zero (R := ℝ).mpr hq)]
+    exact mul_le_mul_of_nonneg_left (Real.le_sqrt_of_sq_le <| by
+      simpa only [card_range] using sq_sum_le_card_mul_sum_sq (s := range A.queries)
+        (f := fun k => ‖setQueryProj S (A.runAt step H k)‖)) (by norm_num)
 
 /-- **Deterministic O2H probability bound**: for subnormalized initial state `‖A.init‖ ≤ 1`,
 `|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ 2 * A.queries * √(extractProb step A H S)`. -/
@@ -195,12 +163,10 @@ theorem o2h_deterministic_prob
     {G H : ι → α} {S : Finset ι} (hagree : ∀ i ∉ S, G i = H i)
     (acc : Finset (ι × V × W)) :
     |measureProb (A.run step G) acc - measureProb (A.run step H) acc| ≤
-      2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H S) := by
-  have hnorm : ‖A.run step G‖ = ‖A.run step H‖ :=
-    (A.norm_run step G).trans (A.norm_run step H).symm
-  have hle : ‖A.run step G‖ ≤ 1 := (A.norm_run step G).le.trans hinit
-  exact (abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one hnorm hle acc).trans
-    (o2h_deterministic_norm step A hagree)
+      2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H S) :=
+  (abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one
+    ((A.norm_run step G).trans (A.norm_run step H).symm)
+    ((A.norm_run step G).le.trans hinit) acc).trans (o2h_deterministic_norm step A hagree)
 
 /-- **Deterministic O2H square-root measurement-weight bound** (without requiring `‖A.init‖ = 1`):
 `|√(measureProb (A.run step G) acc) - √(measureProb (A.run step H) acc)| ≤
@@ -224,24 +190,12 @@ variable {Ω Z ι V W α : Type*} [Fintype Ω] [Fintype ι] [Fintype V] [Fintype
 private theorem sum_pmf_mul_sqrt_le (μ : PMF Ω) (f : Ω → ℝ) (hf : ∀ ω, 0 ≤ f ω) :
     ∑ ω : Ω, (μ ω).toReal * Real.sqrt (f ω) ≤
       Real.sqrt (∑ ω : Ω, (μ ω).toReal * f ω) := by
-  have hsum_pmf : ∑ ω : Ω, (μ ω).toReal = 1 := Cslib.Probability.PMF.sum_toReal μ
   have hcs := Real.sum_mul_le_sqrt_mul_sqrt (univ : Finset Ω)
-    (fun ω => Real.sqrt (μ ω).toReal)
-    (fun ω => Real.sqrt ((μ ω).toReal * f ω))
-  have hleft :
-      (∑ ω : Ω, (μ ω).toReal * Real.sqrt (f ω)) =
-        ∑ ω : Ω, Real.sqrt (μ ω).toReal * Real.sqrt ((μ ω).toReal * f ω) := by
-    refine sum_congr rfl fun ω _ => ?_
-    rw [Real.sqrt_mul ENNReal.toReal_nonneg, ← mul_assoc,
-      Real.mul_self_sqrt ENNReal.toReal_nonneg]
-  have hr1 : ∑ ω : Ω, Real.sqrt (μ ω).toReal ^ 2 = 1 := by
-    simp_rw [Real.sq_sqrt ENNReal.toReal_nonneg]
-    exact hsum_pmf
-  have hr2 : ∑ ω : Ω, Real.sqrt ((μ ω).toReal * f ω) ^ 2 = ∑ ω : Ω, (μ ω).toReal * f ω := by
-    refine sum_congr rfl fun ω _ => Real.sq_sqrt (mul_nonneg ENNReal.toReal_nonneg (hf ω))
-  rw [hleft]
-  refine hcs.trans ?_
-  rw [hr1, hr2, Real.sqrt_one, one_mul]
+    (fun ω => Real.sqrt (μ ω).toReal) (fun ω => Real.sqrt (μ ω).toReal * Real.sqrt (f ω))
+  simp_rw [← mul_assoc, Real.mul_self_sqrt ENNReal.toReal_nonneg, mul_pow,
+    Real.sq_sqrt ENNReal.toReal_nonneg, Cslib.Probability.PMF.sum_toReal, Real.sqrt_one,
+    one_mul] at hcs
+  exact hcs.trans_eq (congrArg Real.sqrt (sum_congr rfl fun ω _ => by rw [Real.sq_sqrt (hf ω)]))
 
 /-- Lift a pointwise `|p₁ ω - p₂ ω| ≤ c * √(g ω)` bound on `μ.support` to the `PMF`-weighted
 expectation difference `|∑ ω, μ(ω) p₁(ω) - ∑ ω, μ(ω) p₂(ω)| ≤ c * √(∑ ω, μ(ω) g(ω))`. -/
@@ -251,23 +205,12 @@ theorem abs_sum_pmf_sub_le_mul_sqrt (μ : PMF Ω)
     |(∑ ω : Ω, (μ ω).toReal * p₁ ω) - (∑ ω : Ω, (μ ω).toReal * p₂ ω)| ≤
       c * Real.sqrt (∑ ω : Ω, (μ ω).toReal * g ω) := by
   rw [← sum_sub_distrib]
-  calc
-    |∑ ω : Ω, ((μ ω).toReal * p₁ ω - (μ ω).toReal * p₂ ω)|
-        ≤ ∑ ω : Ω, |(μ ω).toReal * p₁ ω - (μ ω).toReal * p₂ ω| :=
-      abs_sum_le_sum_abs _ _
-    _ ≤ ∑ ω : Ω, (μ ω).toReal * (c * Real.sqrt (g ω)) := by
-      refine sum_le_sum fun ω _ => ?_
-      rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-      by_cases hmem : ω ∈ μ.support
-      · exact mul_le_mul_of_nonneg_left (hpt ω hmem) ENNReal.toReal_nonneg
-      · have hzero : μ ω = 0 := by
-          rw [PMF.mem_support_iff, not_not] at hmem
-          exact hmem
-        simp only [hzero, ENNReal.toReal_zero, zero_mul, le_rfl]
-    _ = c * ∑ ω : Ω, (μ ω).toReal * Real.sqrt (g ω) := by
-      rw [mul_sum]
-      refine sum_congr rfl fun ω _ => by ring
-    _ ≤ c * Real.sqrt (∑ ω : Ω, (μ ω).toReal * g ω) :=
+  refine (abs_sum_le_sum_abs _ _).trans
+    ((sum_le_sum (g := fun ω => (μ ω).toReal * (c * Real.sqrt (g ω))) fun ω _ => ?_).trans ?_)
+  · rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+    exact (eq_or_ne (μ ω) 0).elim (fun h0 => by simp [h0]) fun h0 =>
+      mul_le_mul_of_nonneg_left (hpt ω ((PMF.mem_support_iff μ ω).mpr h0)) ENNReal.toReal_nonneg
+  · simpa only [mul_sum, mul_left_comm _ c] using
       mul_le_mul_of_nonneg_left (sum_pmf_mul_sqrt_le μ g hg) hc
 
 private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt (μ : PMF Ω)
@@ -276,61 +219,21 @@ private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt (μ : PMF Ω)
     (hpt : ∀ ω ∈ μ.support, |Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)| ≤ c * Real.sqrt (g ω)) :
     |Real.sqrt (∑ ω : Ω, (μ ω).toReal * p₁ ω) - Real.sqrt (∑ ω : Ω, (μ ω).toReal * p₂ ω)| ≤
       c * Real.sqrt (∑ ω : Ω, (μ ω).toReal * g ω) := by
-  have hs₁ : 0 ≤ ∑ ω : Ω, (μ ω).toReal * p₁ ω :=
-    sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hp₁ ω)
-  have hs₂ : 0 ≤ ∑ ω : Ω, (μ ω).toReal * p₂ ω :=
-    sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hp₂ ω)
-  have hsg : 0 ≤ ∑ ω : Ω, (μ ω).toReal * g ω :=
-    sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hg ω)
-  have hcs := Real.sum_mul_le_sqrt_mul_sqrt (univ : Finset Ω)
-    (fun ω => Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω))
-    (fun ω => Real.sqrt (μ ω).toReal * Real.sqrt (p₂ ω))
-  have hsq (p : Ω → ℝ) (hp : ∀ ω, 0 ≤ p ω) :
-      ∑ ω : Ω, (Real.sqrt (μ ω).toReal * Real.sqrt (p ω)) ^ 2 = ∑ ω : Ω, (μ ω).toReal * p ω :=
-    sum_congr rfl fun ω _ => by
-      rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt (hp ω)]
-  have hcross :
-      ∑ ω : Ω, (Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω)) *
-          (Real.sqrt (μ ω).toReal * Real.sqrt (p₂ ω)) =
-        ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) :=
-    sum_congr rfl fun ω _ => by
-      rw [show (Real.sqrt (μ ω).toReal * Real.sqrt (p₁ ω)) *
-          (Real.sqrt (μ ω).toReal * Real.sqrt (p₂ ω)) =
-        (Real.sqrt (μ ω).toReal * Real.sqrt (μ ω).toReal) *
-          (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) by ring,
-        Real.mul_self_sqrt ENNReal.toReal_nonneg]
-  rw [hsq p₁ hp₁, hsq p₂ hp₂, hcross] at hcs
-  have hsum_exp :
-      ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)) ^ 2 =
-        (∑ ω : Ω, (μ ω).toReal * p₁ ω) + (∑ ω : Ω, (μ ω).toReal * p₂ ω) -
-          2 * ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) * Real.sqrt (p₂ ω)) := by
-    rw [mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
-    refine sum_congr rfl fun ω _ => ?_
-    rw [sub_sq, Real.sq_sqrt (hp₁ ω), Real.sq_sqrt (hp₂ ω)]
-    ring
-  have hdiff_sq :
-      (Real.sqrt (∑ ω : Ω, (μ ω).toReal * p₁ ω) -
-        Real.sqrt (∑ ω : Ω, (μ ω).toReal * p₂ ω)) ^ 2 ≤
-        ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)) ^ 2 := by
-    rw [sub_sq, Real.sq_sqrt hs₁, Real.sq_sqrt hs₂, hsum_exp]
-    linarith
-  have hpt_sq :
-      ∑ ω : Ω, (μ ω).toReal * (Real.sqrt (p₁ ω) - Real.sqrt (p₂ ω)) ^ 2 ≤
-        c ^ 2 * ∑ ω : Ω, (μ ω).toReal * g ω := by
-    rw [mul_sum]
-    refine sum_le_sum fun ω _ => ?_
-    by_cases hmem : ω ∈ μ.support
-    · have hsq' := pow_le_pow_left₀ (abs_nonneg _) (hpt ω hmem) 2
-      rw [sq_abs, mul_pow, Real.sq_sqrt (hg ω)] at hsq'
-      have hmul := mul_le_mul_of_nonneg_left hsq' (ENNReal.toReal_nonneg (a := μ ω))
-      linarith
-    · have hzero : μ ω = 0 := by
-        rw [PMF.mem_support_iff, not_not] at hmem
-        exact hmem
-      simp only [hzero, ENNReal.toReal_zero, zero_mul, mul_zero, le_rfl]
-  refine abs_le_of_sq_le_sq ?_ (by positivity)
-  rw [mul_pow, Real.sq_sqrt hsg]
-  exact hdiff_sq.trans hpt_sq
+  have hnorm (p : Ω → ℝ) (hp : ∀ ω, 0 ≤ p ω) :
+      ‖(WithLp.toLp 2 fun ω => Real.sqrt (μ ω).toReal * Real.sqrt (p ω) :
+          EuclideanSpace ℝ Ω)‖ = Real.sqrt (∑ ω, (μ ω).toReal * p ω) := by
+    rw [EuclideanSpace.norm_eq]
+    exact congrArg Real.sqrt (sum_congr rfl fun ω _ => by
+      simp [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt (hp ω)])
+  rw [← hnorm p₁ hp₁, ← hnorm p₂ hp₂]
+  refine (abs_norm_sub_norm_le _ _).trans ((sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_)
+  rw [EuclideanSpace.norm_sq_eq, mul_pow,
+    Real.sq_sqrt (sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hg ω)), mul_sum]
+  refine sum_le_sum fun ω _ => (eq_or_ne (μ ω) 0).elim (fun h0 => by simp [h0]) fun h0 => ?_
+  have hsq := pow_le_pow_left₀ (abs_nonneg _) (hpt ω ((PMF.mem_support_iff μ ω).mpr h0)) 2
+  simp only [WithLp.ofLp_sub, Pi.sub_apply, Real.norm_eq_abs, sq_abs, ← mul_sub, mul_pow,
+    Real.sq_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt (hg ω)] at hsq ⊢
+  nlinarith [ENNReal.toReal_nonneg (a := μ ω)]
 
 /-- **General Probabilistic One-Way to Hiding ([AHU2019], linear form)**:
 for any finite joint distribution `μ : PMF Ω` sampling `(G ω, H ω, S ω, z ω)` such that `G ω` and
@@ -350,11 +253,10 @@ theorem o2h_standard
       2 * (q : ℝ) *
         Real.sqrt (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω)) :=
   abs_sum_pmf_sub_le_mul_sqrt μ _ _ (fun ω => extractProb step (A (z ω)) (H ω) (S ω))
-    (2 * (q : ℝ)) (by positivity) (fun ω => extractProb_nonneg step (A (z ω)) (H ω) (S ω))
-    fun ω hmem => by
-      have hdet := o2h_deterministic_prob step (A (z ω)) (hinit ω hmem) (hagree ω hmem) (acc (z ω))
-      have hqR : ((A (z ω)).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq ω hmem)
-      exact hdet.trans (by gcongr)
+    (2 * q) (by positivity) (fun _ => extractProb_nonneg ..) fun ω hmem => by
+      have : ((A (z ω)).queries : ℝ) ≤ q := Nat.cast_le.mpr (hq ω hmem)
+      exact (o2h_deterministic_prob step (A (z ω)) (hinit ω hmem) (hagree ω hmem) (acc (z ω))).trans
+        (by gcongr)
 
 /-- **General Probabilistic One-Way to Hiding ([AHU2019], square-root form)**:
 `|√P_left - √P_right| ≤ 2 * q * √P_guess` for sequential unitary algorithms with
@@ -371,12 +273,10 @@ theorem o2h_standard_sqrt
       2 * (q : ℝ) *
         Real.sqrt (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω)) :=
   abs_sqrt_pmf_sum_sub_le_mul_sqrt μ _ _ (fun ω => extractProb step (A (z ω)) (H ω) (S ω))
-    (2 * (q : ℝ)) (by positivity) (fun _ => measureProb_nonneg _ _)
-    (fun _ => measureProb_nonneg _ _) (fun ω => extractProb_nonneg step (A (z ω)) (H ω) (S ω))
-    fun ω hmem => by
-      have hdet := o2h_deterministic_sqrt step (A (z ω)) (hagree ω hmem) (acc (z ω))
-      have hqR : ((A (z ω)).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq ω hmem)
-      exact hdet.trans (by gcongr)
+    (2 * q) (by positivity) (fun _ => measureProb_nonneg _ _)
+    (fun _ => measureProb_nonneg _ _) (fun _ => extractProb_nonneg ..) fun ω hmem => by
+      have : ((A (z ω)).queries : ℝ) ≤ q := Nat.cast_le.mpr (hq ω hmem)
+      exact (o2h_deterministic_sqrt step (A (z ω)) (hagree ω hmem) (acc (z ω))).trans (by gcongr)
 
 end ProbabilisticO2H
 
@@ -418,22 +318,19 @@ theorem norm_sq_runPunctured_add_findProb
     ‖runPunctured step A H S t‖ ^ 2 +
       ∑ k ∈ range t, ‖setQueryProj S (runPunctured step A H S k)‖ ^ 2 = ‖A.init‖ ^ 2 := by
   induction t with
-  | zero =>
-    simp only [runPunctured, LinearIsometry.norm_map, range_zero, sum_empty, add_zero]
+  | zero => simp [runPunctured]
   | succ t ih =>
     rw [runPunctured, LinearIsometry.norm_map, LinearIsometryEquiv.norm_map, sum_range_succ]
-    have hpyth := norm_sq_setQueryProj_add_complQueryProj S (runPunctured step A H S t)
-    linarith
+    linarith [norm_sq_setQueryProj_add_complQueryProj S (runPunctured step A H S t)]
 
 /-- For a unit initial state, `semiClassicalFindProb = 1 - ‖runPunctured ... A.queries‖²`. -/
 theorem semiClassicalFindProb_eq_one_sub_norm_sq
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1) (H : ι → α) (S : Finset ι) :
-    semiClassicalFindProb step A H S = 1 - ‖runPunctured step A H S A.queries‖ ^ 2 := by
-  have h := norm_sq_runPunctured_add_findProb step A H S A.queries
-  rw [hinit, one_pow] at h
-  unfold semiClassicalFindProb
-  linarith
+    semiClassicalFindProb step A H S = 1 - ‖runPunctured step A H S A.queries‖ ^ 2 :=
+  eq_sub_of_add_eq' <| by
+    simpa only [semiClassicalFindProb, hinit, one_pow] using
+      norm_sq_runPunctured_add_findProb step A H S A.queries
 
 /-- If `G` and `H` agree outside `S`, then their punctured runs are identical at every step. -/
 theorem runPunctured_eq_of_agree_compl
@@ -443,17 +340,15 @@ theorem runPunctured_eq_of_agree_compl
     runPunctured step A G S t = runPunctured step A H S t := by
   induction t with
   | zero => rfl
-  | succ t ih =>
-    simp only [runPunctured, ih, valueOracle_complQueryProj_eq step hagree]
+  | succ t ih => simp only [runPunctured, ih, valueOracle_complQueryProj_eq step hagree]
 
 /-- If `G` and `H` agree outside `S`, then their semi-classical detection probabilities coincide. -/
 theorem semiClassicalFindProb_eq_of_agree_compl
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) {G H : ι → α} {S : Finset ι}
     (hagree : ∀ i ∉ S, G i = H i) :
-    semiClassicalFindProb step A G S = semiClassicalFindProb step A H S := by
-  unfold semiClassicalFindProb
-  exact sum_congr rfl fun k _ => by rw [runPunctured_eq_of_agree_compl step A hagree k]
+    semiClassicalFindProb step A G S = semiClassicalFindProb step A H S :=
+  sum_congr rfl fun k _ => by rw [runPunctured_eq_of_agree_compl step A hagree k]
 
 /-- Distance between the unpunctured run `A^H` and the punctured run is at most
 `∑_{k < t} ‖setQueryProj S (runPunctured ... k)‖`. -/
@@ -463,23 +358,15 @@ theorem norm_runAt_sub_runPunctured_le
     ‖A.runAt step H t - runPunctured step A H S t‖ ≤
       ∑ k ∈ range t, ‖setQueryProj S (runPunctured step A H S k)‖ := by
   induction t with
-  | zero =>
-    simp only [QuantumOracleAlg.runAt, runValue, runPunctured, sub_self, norm_zero, range_zero,
-      sum_empty, le_rfl]
+  | zero => simp [QuantumOracleAlg.runAt, runValue, runPunctured]
   | succ t ih =>
     simp only [QuantumOracleAlg.runAt, runValue, runPunctured, ← map_sub,
       LinearIsometry.norm_map, LinearIsometryEquiv.norm_map, sum_range_succ]
-    have hrewrite :
-        runValue step A.unitary A.init H t - complQueryProj S (runPunctured step A H S t) =
-          (A.runAt step H t - runPunctured step A H S t) +
-            setQueryProj S (runPunctured step A H S t) := by
-      have hcomp : complQueryProj S (runPunctured step A H S t) =
-          runPunctured step A H S t - setQueryProj S (runPunctured step A H S t) :=
-        eq_sub_of_add_eq' (setQueryProj_add_complQueryProj S (runPunctured step A H S t))
-      change A.runAt step H t - complQueryProj S (runPunctured step A H S t) = _
-      rw [hcomp]
-      abel
-    rw [hrewrite]
+    rw [show runValue step A.unitary A.init H t - complQueryProj S (runPunctured step A H S t) =
+        (A.runAt step H t - runPunctured step A H S t) +
+          setQueryProj S (runPunctured step A H S t) by
+      rw [sub_add, ← eq_sub_of_add_eq' (setQueryProj_add_complQueryProj S _)]
+      rfl]
     exact (norm_add_le _ _).trans (add_le_add ih le_rfl)
 
 /-- One-sided distance between the unpunctured run `A^H` and the punctured run is at most
@@ -488,12 +375,12 @@ theorem norm_run_sub_runPunctured_le_sqrt
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) :
     ‖A.run step H - runPunctured step A H S A.queries‖ ≤
-      Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by
-  have h1 := norm_runAt_sub_runPunctured_le step A H S A.queries
-  have hcs := sq_sum_le_card_mul_sum_sq (s := range A.queries)
-    (f := fun k => ‖setQueryProj S (runPunctured step A H S k)‖)
-  rw [card_range] at hcs
-  exact h1.trans (Real.le_sqrt_of_sq_le hcs)
+      Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) :=
+  (norm_runAt_sub_runPunctured_le step A H S A.queries).trans <|
+    Real.le_sqrt_of_sq_le <| by
+      simpa only [card_range, semiClassicalFindProb] using
+        sq_sum_le_card_mul_sum_sq (s := range A.queries)
+          (f := fun k => ‖setQueryProj S (runPunctured step A H S k)‖)
 
 /-- **Deterministic Semi-Classical O2H state-distance bound ([AHU2019])**:
 `‖A^G - A^H‖ ≤ 2 * √(A.queries * P_find)`, achieving the quadratic `√q` improvement over standard
@@ -505,18 +392,11 @@ theorem o2h_semiclassical_norm
     ‖A.run step G - A.run step H‖ ≤
       2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by
   have hG := norm_run_sub_runPunctured_le_sqrt step A G S
-  have hH := norm_run_sub_runPunctured_le_sqrt step A H S
   rw [runPunctured_eq_of_agree_compl step A hagree A.queries,
     semiClassicalFindProb_eq_of_agree_compl step A hagree] at hG
-  calc
-    ‖A.run step G - A.run step H‖
-        ≤ ‖A.run step G - runPunctured step A H S A.queries‖ +
-          ‖runPunctured step A H S A.queries - A.run step H‖ :=
-      norm_sub_le_norm_sub_add_norm_sub _ _ _
-    _ = ‖A.run step G - runPunctured step A H S A.queries‖ +
-          ‖A.run step H - runPunctured step A H S A.queries‖ := by
-      rw [norm_sub_rev (runPunctured step A H S A.queries) (A.run step H)]
-    _ ≤ 2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by linarith
+  linarith [norm_sub_le_norm_sub_add_norm_sub (A.run step G) (runPunctured step A H S A.queries)
+    (A.run step H), norm_sub_rev (runPunctured step A H S A.queries) (A.run step H),
+    norm_run_sub_runPunctured_le_sqrt step A H S]
 
 /-- **Deterministic Semi-Classical O2H probability bound ([AHU2019])**:
 `|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ 2 * √(A.queries * P_find)` for subnormalized initial state
@@ -527,12 +407,10 @@ theorem o2h_semiclassical_prob
     {G H : ι → α} {S : Finset ι} (hagree : ∀ i ∉ S, G i = H i)
     (acc : Finset (ι × V × W)) :
     |measureProb (A.run step G) acc - measureProb (A.run step H) acc| ≤
-      2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by
-  have hnorm : ‖A.run step G‖ = ‖A.run step H‖ :=
-    (A.norm_run step G).trans (A.norm_run step H).symm
-  have hle : ‖A.run step G‖ ≤ 1 := (A.norm_run step G).le.trans hinit
-  exact (abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one hnorm hle acc).trans
-    (o2h_semiclassical_norm step A hagree)
+      2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) :=
+  (abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one
+    ((A.norm_run step G).trans (A.norm_run step H).symm)
+    ((A.norm_run step G).le.trans hinit) acc).trans (o2h_semiclassical_norm step A hagree)
 
 /-- **Deterministic Semi-Classical O2H square-root measurement-weight bound ([AHU2019])**:
 `|√(measureProb (A.run step G) acc) - √(measureProb (A.run step H) acc)| ≤
@@ -561,22 +439,13 @@ theorem o2h_semiclassical_standard [Fintype Ω]
       (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))| ≤
       2 * Real.sqrt ((q : ℝ) *
         ∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω)) := by
-  have h := abs_sum_pmf_sub_le_mul_sqrt μ
-    (fun ω => measureProb ((A (z ω)).run step (G ω)) (acc (z ω)))
-    (fun ω => measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))
-    (fun ω => (q : ℝ) * semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-    2 (by positivity)
-    (fun ω => mul_nonneg (Nat.cast_nonneg q) (semiClassicalFindProb_nonneg ..))
-    fun ω hmem => by
-      have hdet := o2h_semiclassical_prob step (A (z ω)) (hinit ω hmem) (hagree ω hmem) (acc (z ω))
-      have hqR : ((A (z ω)).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq ω hmem)
-      have hfp : 0 ≤ semiClassicalFindProb step (A (z ω)) (H ω) (S ω) :=
-        semiClassicalFindProb_nonneg ..
-      exact hdet.trans (by gcongr)
-  refine h.trans_eq ?_
-  congr 2
-  rw [mul_sum]
-  refine sum_congr rfl fun ω _ => by ring
+  rw [Real.sqrt_mul (Nat.cast_nonneg q), ← mul_assoc]
+  exact abs_sum_pmf_sub_le_mul_sqrt μ _ _ _ (2 * Real.sqrt q) (by positivity)
+    (fun _ => semiClassicalFindProb_nonneg ..) fun ω hmem =>
+    (o2h_semiclassical_prob step (A (z ω)) (hinit ω hmem) (hagree ω hmem) (acc (z ω))).trans <| by
+      rw [mul_assoc, ← Real.sqrt_mul (Nat.cast_nonneg q)]
+      exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
+        (Nat.cast_le.mpr (hq ω hmem)) (semiClassicalFindProb_nonneg ..))) (by norm_num)
 
 /-- **Probabilistic Semi-Classical O2H ([AHU2019], square-root form)**:
 `|√P_G - √P_H| ≤ 2 * √(q * E_μ[P_find])` for sequential unitary algorithms with
@@ -591,22 +460,14 @@ theorem o2h_semiclassical_standard_sqrt [Fintype Ω]
       Real.sqrt (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))| ≤
       2 * Real.sqrt ((q : ℝ) *
         ∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω)) := by
-  have h := abs_sqrt_pmf_sum_sub_le_mul_sqrt μ
-    (fun ω => measureProb ((A (z ω)).run step (G ω)) (acc (z ω)))
-    (fun ω => measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))
-    (fun ω => (q : ℝ) * semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-    2 (by positivity) (fun _ => measureProb_nonneg _ _) (fun _ => measureProb_nonneg _ _)
-    (fun ω => mul_nonneg (Nat.cast_nonneg q) (semiClassicalFindProb_nonneg ..))
-    fun ω hmem => by
-      have hdet := o2h_semiclassical_sqrt step (A (z ω)) (hagree ω hmem) (acc (z ω))
-      have hqR : ((A (z ω)).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq ω hmem)
-      have hfp : 0 ≤ semiClassicalFindProb step (A (z ω)) (H ω) (S ω) :=
-        semiClassicalFindProb_nonneg ..
-      exact hdet.trans (by gcongr)
-  refine h.trans_eq ?_
-  congr 2
-  rw [mul_sum]
-  refine sum_congr rfl fun ω _ => by ring
+  rw [Real.sqrt_mul (Nat.cast_nonneg q), ← mul_assoc]
+  exact abs_sqrt_pmf_sum_sub_le_mul_sqrt μ _ _ _ (2 * Real.sqrt q) (by positivity)
+    (fun _ => measureProb_nonneg _ _) (fun _ => measureProb_nonneg _ _)
+    (fun _ => semiClassicalFindProb_nonneg ..) fun ω hmem =>
+    (o2h_semiclassical_sqrt step (A (z ω)) (hagree ω hmem) (acc (z ω))).trans <| by
+      rw [mul_assoc, ← Real.sqrt_mul (Nat.cast_nonneg q)]
+      exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
+        (Nat.cast_le.mpr (hq ω hmem)) (semiClassicalFindProb_nonneg ..))) (by norm_num)
 
 /-- Coordinatewise orthogonality between `setQueryProj S u` and `complQueryProj S v`. -/
 private theorem norm_sq_setQueryProj_add_complQueryProj_pair
@@ -630,18 +491,13 @@ theorem norm_sq_runAt_sub_runPunctured_add_sum
   | succ t ih =>
     set ψ := A.runAt step H t
     set φ := runPunctured step A H S t
-    have hsplit : ψ - complQueryProj S φ = setQueryProj S ψ + complQueryProj S (ψ - φ) := by
-      rw [map_sub, ← add_sub_assoc, setQueryProj_add_complQueryProj]
-    have hstep :
-        ‖A.runAt step H (t + 1) - runPunctured step A H S (t + 1)‖ ^ 2 =
-          ‖setQueryProj S ψ‖ ^ 2 + ‖complQueryProj S (ψ - φ)‖ ^ 2 := by
-      change ‖A.unitary (t + 1) (valueOracle step H ψ) -
-          A.unitary (t + 1) (valueOracle step H (complQueryProj S φ))‖ ^ 2 = _
-      rw [← map_sub, LinearIsometry.norm_map, ← map_sub, LinearIsometryEquiv.norm_map, hsplit,
-        norm_sq_setQueryProj_add_complQueryProj_pair]
-    have hpyth := norm_sq_setQueryProj_add_complQueryProj S (ψ - φ)
-    rw [sum_range_succ, sum_range_succ]
-    linarith
+    change ‖A.unitary (t + 1) (valueOracle step H ψ) -
+      A.unitary (t + 1) (valueOracle step H (complQueryProj S φ))‖ ^ 2 + _ = _
+    rw [← map_sub, LinearIsometry.norm_map, ← map_sub, LinearIsometryEquiv.norm_map,
+      show ψ - complQueryProj S φ = setQueryProj S ψ + complQueryProj S (ψ - φ) by
+        rw [map_sub, ← add_sub_assoc, setQueryProj_add_complQueryProj],
+      norm_sq_setQueryProj_add_complQueryProj_pair, sum_range_succ, sum_range_succ]
+    linarith [norm_sq_setQueryProj_add_complQueryProj S (ψ - φ)]
 
 /-- **Exact Pythagorean bound relating semi-classical detection to unpunctured extraction**:
 `semiClassicalFindProb step A H S ≤ 4 * A.queries * extractProb step A H S`. -/
@@ -652,33 +508,21 @@ theorem semiClassicalFindProb_le_four_mul_extractProb
       4 * (A.queries : ℝ) * extractProb step A H S := by
   by_cases hq : A.queries = 0
   · simp [semiClassicalFindProb, extractProb, hq]
-  · have hqne : (A.queries : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq
-    have htele := norm_sq_runAt_sub_runPunctured_add_sum step A H S A.queries
-    have hterm (k : ℕ) :
+  · simp only [semiClassicalFindProb, extractProb, hq, ↓reduceIte, mul_assoc,
+      mul_inv_cancel_left₀ (Nat.cast_ne_zero (R := ℝ).mpr hq)]
+    have h1 := sum_le_sum (s := range A.queries) fun k _ => show
         ‖setQueryProj S (runPunctured step A H S k)‖ ^ 2 ≤
           2 * ‖setQueryProj S (A.runAt step H k)‖ ^ 2 +
-            2 * ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 := by
-      have heq : setQueryProj S (runPunctured step A H S k) =
-          setQueryProj S (A.runAt step H k) -
-            setQueryProj S (A.runAt step H k - runPunctured step A H S k) := by
-        rw [map_sub, sub_sub_cancel]
-      have htri : ‖setQueryProj S (runPunctured step A H S k)‖ ≤
-          ‖setQueryProj S (A.runAt step H k)‖ +
-            ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ :=
-        heq ▸ norm_sub_le _ _
+            2 * ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 by
+      have htri := norm_sub_le (setQueryProj S (A.runAt step H k))
+        (setQueryProj S (A.runAt step H k - runPunctured step A H S k))
+      conv_lhs at htri => rw [map_sub, sub_sub_cancel]
       nlinarith [sq_nonneg (‖setQueryProj S (A.runAt step H k)‖ -
         ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖),
         norm_nonneg (setQueryProj S (runPunctured step A H S k))]
-    have hsum :
-        semiClassicalFindProb step A H S ≤
-          4 * ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by
-      have h1 := sum_le_sum fun k (_ : k ∈ range A.queries) => hterm k
-      rw [sum_add_distrib, ← mul_sum, ← mul_sum] at h1
-      change ∑ k ∈ range A.queries, ‖setQueryProj S (runPunctured step A H S k)‖ ^ 2 ≤ _
-      linarith [sq_nonneg ‖A.runAt step H A.queries - runPunctured step A H S A.queries‖]
-    refine hsum.trans_eq ?_
-    simp only [extractProb, hq, ↓reduceIte]
-    rw [mul_assoc 4, ← mul_assoc (A.queries : ℝ), mul_inv_cancel₀ hqne, one_mul]
+    rw [sum_add_distrib, ← mul_sum, ← mul_sum] at h1
+    linarith [norm_sq_runAt_sub_runPunctured_add_sum step A H S A.queries,
+      sq_nonneg ‖A.runAt step H A.queries - runPunctured step A H S A.queries‖]
 
 end SemiClassicalO2H
 

@@ -155,11 +155,9 @@ private theorem bcsFsQuerySlot_congr
     (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
     {c₁ c₂ : Fin r → Chal} (j : Fin r)
     (heq : ∀ i : Fin r, i.val < j.val → c₁ i = c₂ i) :
-    bcsFsQuerySlot stmt prf fsEnc a c₁ j = bcsFsQuerySlot stmt prf fsEnc a c₂ j := by
-  unfold bcsFsQuerySlot
-  congr 3
-  refine congrArg List.ofFn (funext fun i => ?_)
-  exact heq ⟨i.val, Nat.lt_trans i.isLt j.isLt⟩ i.isLt
+    bcsFsQuerySlot stmt prf fsEnc a c₁ j = bcsFsQuerySlot stmt prf fsEnc a c₂ j :=
+  congrArg (fun l => fsEnc (stmt a, rootPrefix (prf a).roots j, List.ofFn l))
+    (funext fun i => heq ⟨i.val, Nat.lt_trans i.isLt j.isLt⟩ i.isLt)
 
 private theorem bcsMtStepInput_congr
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
@@ -172,22 +170,14 @@ private theorem bcsMtStepInput_congr
       bcsMtStepInput iop encSym stmt prf a chals_acc mt₂ m := by
   unfold bcsMtStepInput
   dsimp only
-  cases ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[m.val / (d + 1)]? with
-  | none => rfl
-  | some p =>
-    rcases p with ⟨⟨_, idx⟩, ⟨val, path⟩⟩
-    cases hm : m.val % (d + 1) with
-    | zero => rfl
-    | succ t =>
-      have hpos : 0 < m.val := by
-        cases hmv : m.val with
-        | zero =>
-          simp only [hmv, Nat.zero_mod] at hm
-          cases hm
-        | succ _ => exact Nat.succ_pos _
-      have hlt : m.val - 1 < m.val := Nat.sub_lt hpos Nat.zero_lt_one
-      dsimp only
-      rw [heq ⟨m.val - 1, Nat.lt_trans hlt m.isLt⟩ hlt]
+  rcases ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[m.val / (d + 1)]? with
+    _ | ⟨⟨_, idx⟩, ⟨val, path⟩⟩
+  · rfl
+  · rcases hm : m.val % (d + 1) with _ | t
+    · rfl
+    · have hlt : m.val - 1 < m.val :=
+        Nat.sub_lt (Nat.pos_of_ne_zero fun h => by simp [h] at hm) Nat.zero_lt_one
+      simp only [heq ⟨m.val - 1, Nat.lt_trans hlt m.isLt⟩ hlt]
 
 /-- True Fiat–Shamir challenge vector derived from `(H₂, fsEnc)` for adversary output `a`. -/
 @[expose] def bcsTrueChals
@@ -205,16 +195,13 @@ private theorem chainedFS_eq_at_prefixChallenges {r : ℕ} {Stmt Chal : Type}
       chainedFSChallenges f x ((List.ofFn roots).take m) := by
   intro m hm
   induction m with
-  | zero => simp only [List.ofFn_zero, List.take_zero, chainedFSChallenges_nil]
+  | zero => simp [chainedFSChallenges_nil]
   | succ m ih =>
-    have hmr : m < r := hm
-    have hlt : m < (List.ofFn roots).length := by simpa only [List.length_ofFn] using hmr
+    have hlt : m < (List.ofFn roots).length := by
+      simpa only [List.length_ofFn] using Nat.lt_of_succ_le hm
     rw [List.ofFn_succ_last, List.take_succ_eq_append_getElem hlt, chainedFSChallenges_concat,
-      ← ih (Nat.le_of_lt hmr)]
-    congr 1
-    simp only [List.getElem_ofFn, bcsChallenge, rootPrefix_eq_take_ofFn, Fin.val_last]
-    rw [List.take_succ_eq_append_getElem hlt]
-    simp only [List.getElem_ofFn]
+      ← ih (Nat.le_of_lt hm)]
+    simp [bcsChallenge, rootPrefix_eq_take_ofFn, List.take_succ_eq_append_getElem hlt]
 
 /-- One-round Fiat–Shamir recurrence for `bcsChallenge (chainedFS f)`. -/
 theorem bcsChallenge_chainedFS_eq {r : ℕ} {Stmt Chal : Type}
@@ -222,14 +209,12 @@ theorem bcsChallenge_chainedFS_eq {r : ℕ} {Stmt Chal : Type}
     f (x, rootPrefix roots j,
         List.ofFn (prefixChallenges (bcsChallenge (chainedFS f) x roots) j)) =
       bcsChallenge (chainedFS f) x roots j := by
-  have hlt : j.val < (List.ofFn roots).length := by simpa only [List.length_ofFn] using j.isLt
   have hdrop : (rootPrefix roots j).dropLast = (List.ofFn roots).take j.val := by
-    rw [rootPrefix_eq_take_ofFn, List.take_succ_eq_append_getElem hlt, List.dropLast_concat]
-  have hprev : List.ofFn (prefixChallenges (bcsChallenge (chainedFS f) x roots) j) =
-      chainedFSChallenges f x (rootPrefix roots j).dropLast := by
-    rw [hdrop, ← chainedFS_eq_at_prefixChallenges f x roots j.val (Nat.le_of_lt j.isLt)]
-    rfl
-  rw [hprev, bcsChallenge, chainedFS]
+    rw [rootPrefix_eq_take_ofFn, List.take_succ_eq_append_getElem (by simp [j.isLt]),
+      List.dropLast_concat]
+  rw [bcsChallenge, chainedFS, hdrop,
+    ← chainedFS_eq_at_prefixChallenges f x roots j.val (Nat.le_of_lt j.isLt)]
+  rfl
 
 private def bcsPrefixChals [Zero Chal]
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
@@ -287,12 +272,8 @@ private theorem bcsTrueMtAux_eq_of_ge
   | succ s ih =>
     simp only [bcsTrueMtAux]
     split_ifs with hs
-    · have hne : m ≠ ⟨s, hs⟩ := fun h => by
-        have hv := congrArg Fin.val h
-        dsimp only at hv
-        omega
-      rw [Function.update_of_ne hne]
-      exact ih (by omega)
+    · rw [Function.update_of_ne (Fin.ne_of_val_ne (Nat.ne_of_gt (Nat.lt_of_succ_le hm))),
+        ih (by omega)]
     · exact ih (by omega)
 
 private theorem bcsTrueMtAux_stable
@@ -305,22 +286,13 @@ private theorem bcsTrueMtAux_stable
     (m : Fin (K * (d + 1))) (hm : m.val < s) :
     bcsTrueMtAux iop encSym stmt prf mtEnc fsEnc H₁ H₂ a t m =
       bcsTrueMtAux iop encSym stmt prf mtEnc fsEnc H₁ H₂ a s m := by
-  induction t with
-  | zero => omega
-  | succ t ih =>
-    by_cases hst' : s ≤ t
-    · simp only [bcsTrueMtAux]
-      split_ifs with ht
-      · have hne : m ≠ ⟨t, ht⟩ := fun h => by
-          have hv := congrArg Fin.val h
-          dsimp only at hv
-          omega
-        rw [Function.update_of_ne hne]
-        exact ih hst'
-      · exact ih hst'
-    · have heq : s = t + 1 := by omega
-      subst heq
-      rfl
+  induction t, hst using Nat.le_induction with
+  | base => rfl
+  | succ t hst ih =>
+    simp only [bcsTrueMtAux]
+    split_ifs with ht
+    · rw [Function.update_of_ne (Fin.ne_of_val_ne (Nat.ne_of_lt (lt_of_lt_of_le hm hst))), ih]
+    · exact ih
 
 /-- Exact fixed-point equation satisfied by `bcsTrueMt` at every step `m`. -/
 theorem bcsTrueMt_apply
@@ -337,10 +309,9 @@ theorem bcsTrueMt_apply
   rw [bcsTrueMt, bcsTrueMtAux_stable iop encSym stmt prf mtEnc fsEnc H₁ H₂ a m.isLt m
     (Nat.lt_succ_self m.val)]
   simp only [bcsTrueMtAux, m.isLt, ↓reduceDIte, Function.update_self]
-  congr 2
-  refine bcsMtStepInput_congr iop encSym stmt prf a _ m fun l hl => ?_
-  symm
-  exact bcsTrueMtAux_stable iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (Nat.le_of_lt m.isLt) l hl
+  exact congrArg (fun x => H₁ (mtEnc x))
+    (bcsMtStepInput_congr iop encSym stmt prf a _ m fun l hl =>
+      (bcsTrueMtAux_stable iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (Nat.le_of_lt m.isLt) l hl).symm)
 
 /-- Final embedding of `A`'s output after all `r + K * (d + 1)` verifier queries. -/
 @[expose] def bcsFinalEmbed [Zero Chal] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
@@ -375,11 +346,9 @@ private def initEmbed [Zero Chal] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
 
 private theorem initEmbed_injective [Zero Chal] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W) :
     Function.Injective
-      (initEmbed (r := r) (d := d) (σ := σ) (K := K) (Chal := Chal) x₁₀ x₂₀ w₀) := by
-  rintro ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩ h
-  simp only [initEmbed, Prod.mk.injEq] at h
-  obtain ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, rfl, _⟩ := h
-  rfl
+      (initEmbed (r := r) (d := d) (σ := σ) (K := K) (Chal := Chal) x₁₀ x₂₀ w₀) :=
+  fun ((_, _), (_, _), _) ((_, _), (_, _), _) h =>
+    congrArg (fun ((x₁, y₁), (x₂, y₂), (w, _, _, _)) => ((x₁, y₁), (x₂, y₂), w)) h
 
 private def stageBaseEmbed [Zero Chal] (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
@@ -499,22 +468,6 @@ private noncomputable def liftOrigAdv
     (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ
       (bcsAugSplitEquiv (r := r) (d := d) (σ := σ) (K := K))).toLinearIsometry
 
-omit [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS] [Fintype Chal]
-  [Fintype W] in
-private theorem initEmbed_ne_of_not_anc {x₁₀ : ι_MT} {x₂₀ : ι_FS} {w₀ : W}
-    {x₁ : ι_MT} {y₁ : BitString σ} {x₂ : ι_FS} {y₂ : Chal} {w : W}
-    {a_copy : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W} {c : Fin r → Chal}
-    {mt : Fin (K * (d + 1)) → BitString σ}
-    (hanc : ¬ (a_copy = ((x₁₀, 0), (x₂₀, 0), w₀) ∧ c = (fun _ => 0) ∧ mt = (fun _ => 0)))
-    (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W) :
-    initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀ a ≠
-      ((x₁, y₁), (x₂, y₂), (w, a_copy, c, mt)) := by
-  rcases a with ⟨⟨_, _⟩, ⟨_, _⟩, _⟩
-  intro ha
-  simp only [initEmbed, Prod.mk.injEq] at ha
-  obtain ⟨_, _, _, ha1, ha2, ha3⟩ := ha
-  exact hanc ⟨ha1.symm, ha2.symm, ha3.symm⟩
-
 omit [DecidableEq ι_MT] [DecidableEq ι_FS] in
 private theorem liftOrigAdv_pushState_initEmbed (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (U : TwoAdvState ι_MT (BitString σ) ι_FS Chal W →ₗᵢ[ℂ]
@@ -530,22 +483,19 @@ private theorem liftOrigAdv_pushState_initEmbed (x₁₀ : ι_MT) (x₂₀ : ι_
     Equiv.coe_fn_symm_mk, liftLeftIso_apply]
   by_cases hanc : a_copy = ((x₁₀, 0), (x₂₀, 0), w₀) ∧ c = (fun _ => 0) ∧ mt = (fun _ => 0)
   · obtain ⟨rfl, rfl, rfl⟩ := hanc
-    have hslice : (WithLp.toLp 2 fun ((x₁', y₁'), (x₂', y₂'), w') =>
-        (pushState (initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀) ψ).ofLp
-          ((x₁', y₁'), (x₂', y₂'), (w', ((x₁₀, 0), (x₂₀, 0), w₀), fun _ => 0, fun _ => 0))) =
-        ψ := by
-      ext ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩
-      exact pushState_apply_eq hinj ψ ((x₁', y₁'), (x₂', y₂'), w')
-    rw [hslice]
-    exact (pushState_apply_eq hinj (U ψ) ((x₁, y₁), (x₂, y₂), w)).symm
-  · have hslice : (WithLp.toLp 2 fun ((x₁', y₁'), (x₂', y₂'), w') =>
-        (pushState (initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀) ψ).ofLp
-          ((x₁', y₁'), (x₂', y₂'), (w', a_copy, c, mt))) =
-        (0 : TwoAdvState ι_MT (BitString σ) ι_FS Chal W) := by
-      ext ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩
-      exact pushState_apply_of_not_mem ψ (initEmbed_ne_of_not_anc hanc)
-    rw [hslice, map_zero]
-    exact (pushState_apply_of_not_mem (U ψ) (initEmbed_ne_of_not_anc hanc)).symm
+    exact (congrArg (fun v => (U v).ofLp _) (PiLp.ext fun ⟨⟨x₁', y₁'⟩, ⟨x₂', y₂'⟩, w'⟩ =>
+      pushState_apply_eq hinj ψ ((x₁', y₁'), (x₂', y₂'), w'))).trans
+      (pushState_apply_eq hinj (U ψ) ((x₁, y₁), (x₂, y₂), w)).symm
+  · have hne : ∀ {x₁' y₁' x₂' y₂' w'} (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W),
+        initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀ a ≠
+          ((x₁', y₁'), (x₂', y₂'), (w', a_copy, c, mt)) := fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ h => by
+      simp only [initEmbed, Prod.mk.injEq] at h
+      grind
+    rw [pushState_apply_of_not_mem (U ψ) hne]
+    trans (U 0).ofLp ((x₁, y₁), (x₂, y₂), w)
+    · exact congrArg (fun v => (U v).ofLp _) (PiLp.ext fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ =>
+        pushState_apply_of_not_mem ψ hne)
+    · simp
 
 private def chan1AddEquiv {W' : Type*} (H₁ : ι_MT → BitString σ) :
     Equiv.Perm (TwoAdvReg ι_MT (BitString σ) ι_FS Chal W') where
@@ -564,18 +514,14 @@ private def chan2AddEquiv {W' : Type*} (H₂ : ι_FS → Chal) :
 omit [DecidableEq ι_MT] [DecidableEq ι_FS] [AddCommGroup Chal] in
 private theorem advOracleChan1_eq_piLpCongrLeft {W' : Type*} [Fintype W']
     (H₁ : ι_MT → BitString σ) (ψ : TwoAdvState ι_MT (BitString σ) ι_FS Chal W') :
-    advOracleChan1 H₁ ψ = LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (chan1AddEquiv H₁) ψ := by
-  ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
-  rw [advOracleChan1_apply, LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
-  rfl
+    advOracleChan1 H₁ ψ = LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (chan1AddEquiv H₁) ψ :=
+  PiLp.ext fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => advOracleChan1_apply H₁ ψ _ _ _ _ _
 
 omit [DecidableEq ι_MT] [DecidableEq ι_FS] in
 private theorem advOracleChan2_eq_piLpCongrLeft {W' : Type*} [Fintype W']
     (H₂ : ι_FS → Chal) (ψ : TwoAdvState ι_MT (BitString σ) ι_FS Chal W') :
-    advOracleChan2 H₂ ψ = LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (chan2AddEquiv H₂) ψ := by
-  ext ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
-  rw [advOracleChan2_apply, LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
-  rfl
+    advOracleChan2 H₂ ψ = LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (chan2AddEquiv H₂) ψ :=
+  PiLp.ext fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => advOracleChan2_apply H₂ ψ _ _ _ _ _
 
 private theorem piLpCongrLeft_pushState_comm {α β : Type*} [Fintype α] [Fintype β]
     (f : α → β) (hf : Function.Injective f) (e₁ : Equiv.Perm α) (e₂ : Equiv.Perm β)
@@ -586,35 +532,11 @@ private theorem piLpCongrLeft_pushState_comm {α β : Type*} [Fintype α] [Finty
   ext b
   by_cases hmem : ∃ a, f a = b
   · obtain ⟨a, rfl⟩ := hmem
-    have h1 : (e₂ ∘ f) (e₁.symm a) = f a := by
-      simp only [Function.comp_apply, hcomm, Equiv.apply_symm_apply]
-    rw [← h1, pushState_apply_eq (e₂.injective.comp hf), h1, pushState_apply_eq hf,
-      LinearIsometryEquiv.piLpCongrLeft_apply, Equiv.piCongrLeft'_apply]
-  · push Not at hmem
-    rw [pushState_apply_of_not_mem _ (fun a => by
-        rw [Function.comp_apply, hcomm]
-        exact hmem (e₁ a)),
-      pushState_apply_of_not_mem _ hmem]
-
-omit [DecidableEq ι_MT] [DecidableEq ι_FS] in
-private theorem advOracleChan1_pushState_initEmbed (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
-    (H₁ : ι_MT → BitString σ) (ψ : TwoAdvState ι_MT (BitString σ) ι_FS Chal W) :
-    advOracleChan1 H₁
-        (pushState (initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀) ψ) =
-      pushState (initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀)
-        (advOracleChan1 H₁ ψ) := by
-  rw [advOracleChan1_eq_piLpCongrLeft, advOracleChan1_eq_piLpCongrLeft]
-  exact piLpCongrLeft_pushState_comm _ (initEmbed_injective x₁₀ x₂₀ w₀) _ _ (fun _ => rfl) ψ
-
-omit [DecidableEq ι_MT] [DecidableEq ι_FS] in
-private theorem advOracleChan2_pushState_initEmbed (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
-    (H₂ : ι_FS → Chal) (ψ : TwoAdvState ι_MT (BitString σ) ι_FS Chal W) :
-    advOracleChan2 H₂
-        (pushState (initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀) ψ) =
-      pushState (initEmbed (r := r) (d := d) (σ := σ) (K := K) x₁₀ x₂₀ w₀)
-        (advOracleChan2 H₂ ψ) := by
-  rw [advOracleChan2_eq_piLpCongrLeft, advOracleChan2_eq_piLpCongrLeft]
-  exact piLpCongrLeft_pushState_comm _ (initEmbed_injective x₁₀ x₂₀ w₀) _ _ (fun _ => rfl) ψ
+    have h1 : (e₂ ∘ f) (e₁.symm a) = f a := by simp [hcomm]
+    rw [← h1, pushState_apply_eq (e₂.injective.comp hf), h1, pushState_apply_eq hf]
+    rfl
+  · rw [pushState_apply_of_not_mem _ fun a h => hmem ⟨e₁ a, by simpa [hcomm] using h⟩,
+      pushState_apply_of_not_mem _ (not_exists.mp hmem)]
 
 private def prepAt (x₁₀ : ι_MT) (x₂₀ : ι_FS)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
@@ -685,36 +607,8 @@ theorem bcsVerifyAugment_schedCounts (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ :
         schedCountChan1 A.sched A.sched.length + K * (d + 1) ∧
       schedCountChan2 A_aug.sched A_aug.sched.length =
         schedCountChan2 A.sched A.sched.length + r := by
-  have hft : (false == true) = false := rfl
-  have htf : (true == false) = false := rfl
-  simp only [bcsVerifyAugment, schedCountChan1, schedCountChan2, List.take_length,
-    List.count_append, List.count_replicate, beq_self_eq_true, hft, htf, Bool.false_eq_true,
-    ↓reduceIte, add_zero, and_self]
-
-private theorem bcsVerifyAugment_phase1_oracle (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
-    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
-    (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) {k : ℕ} (hk : k < A.sched.length)
-    (hprev : (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).runAt
-      H₁ H₂ k = pushState (initEmbed x₁₀ x₂₀ w₀) (A.runAt H₁ H₂ k)) :
-    (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).runAt H₁ H₂ (k + 1) =
-      (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).unitary (k + 1)
-        (pushState (initEmbed x₁₀ x₂₀ w₀)
-          (match A.sched[k]? with
-            | some false => advOracleChan1 H₁ (A.runAt H₁ H₂ k)
-            | some true => advOracleChan2 H₂ (A.runAt H₁ H₂ k)
-            | none => A.runAt H₁ H₂ k)) := by
-  have hsched :
-      (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).sched[k]? =
-        some (A.sched[k]'hk) := by
-    simpa only [bcsVerifyAugment, List.append_assoc, List.getElem?_eq_getElem hk] using
-      List.getElem?_append_left hk
-  rw [TwoChannelQromAlg.runAt, hsched, List.getElem?_eq_getElem hk, hprev]
-  cases A.sched[k]'hk <;>
-    simp only [advOracleChan1_pushState_initEmbed, advOracleChan2_pushState_initEmbed]
+  simp only [schedCountChan1, schedCountChan2, List.take_length]
+  simp [bcsVerifyAugment, List.count_replicate]
 
 private theorem bcsVerifyAugment_runAt_phase1 (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
@@ -722,57 +616,39 @@ private theorem bcsVerifyAugment_runAt_phase1 (x₁₀ : ι_MT) (x₂₀ : ι_FS
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
-    (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) (t : ℕ) (ht : t < A.sched.length) :
+    (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) (t : ℕ) (ht : t ≤ A.sched.length) :
     (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).runAt H₁ H₂ t =
-      pushState (initEmbed x₁₀ x₂₀ w₀) (A.runAt H₁ H₂ t) := by
+      if t = A.sched.length then
+        LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ
+          (swapAdvEquiv.trans (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc 0))
+          (pushState (initEmbed x₁₀ x₂₀ w₀) (A.runAt H₁ H₂ t))
+      else pushState (initEmbed x₁₀ x₂₀ w₀) (A.runAt H₁ H₂ t) := by
+  let emb := initEmbed (r := r) (d := d) (σ := σ) (K := K) (Chal := Chal) x₁₀ x₂₀ w₀
+  let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
+  have hunit (k : ℕ) (hk : k ≤ A.sched.length) (ψ) :
+      A_aug.unitary k (pushState emb ψ) =
+        if k = A.sched.length then LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ
+          (swapAdvEquiv.trans (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc 0))
+          (pushState emb (A.unitary k ψ)) else pushState emb (A.unitary k ψ) := by
+    by_cases heq : k = A.sched.length
+    · simp [A_aug, bcsVerifyAugment, emb, heq, liftOrigAdv_pushState_initEmbed]
+    · simp [A_aug, bcsVerifyAugment, emb, heq, Nat.lt_of_le_of_ne hk heq,
+        liftOrigAdv_pushState_initEmbed]
   induction t with
-  | zero =>
-    simp only [TwoChannelQromAlg.runAt, bcsVerifyAugment, ht, ↓reduceIte]
-    exact liftOrigAdv_pushState_initEmbed x₁₀ x₂₀ w₀ (A.unitary 0) A.init
+  | zero => exact hunit 0 ht A.init
   | succ t ih =>
-    have hlt := Nat.lt_of_succ_lt ht
-    rw [bcsVerifyAugment_phase1_oracle x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ hlt
-        (ih hlt),
-      TwoChannelQromAlg.runAt, List.getElem?_eq_getElem hlt]
-    cases A.sched[t]'hlt <;>
-      simp only [bcsVerifyAugment, ht, ↓reduceIte, liftOrigAdv_pushState_initEmbed]
-
-private theorem bcsVerifyAugment_runAt_boundary (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
-    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
-    (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) :
-    (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).runAt H₁ H₂
-        A.sched.length =
-      pushState
-        (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc 0 ∘
-          stageBaseEmbed (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂ 0)
-        (A.runAt H₁ H₂ A.sched.length) := by
-  refine Eq.trans (b := LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ
-    (swapAdvEquiv.trans (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc 0))
-    (pushState (initEmbed x₁₀ x₂₀ w₀) (A.runAt H₁ H₂ A.sched.length))) ?_ ?_
-  · cases hlen : A.sched.length with
-    | zero =>
-      simp only [TwoChannelQromAlg.runAt, bcsVerifyAugment, hlen, lt_self_iff_false, ↓reduceIte,
-        LinearIsometry.coe_comp, Function.comp_apply, LinearIsometryEquiv.coe_toLinearIsometry,
-        liftOrigAdv_pushState_initEmbed]
-    | succ k =>
-      have hk : k < A.sched.length := by omega
-      rw [bcsVerifyAugment_phase1_oracle x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ hk
-          (bcsVerifyAugment_runAt_phase1 x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ k hk),
-        TwoChannelQromAlg.runAt, List.getElem?_eq_getElem hk]
-      cases A.sched[k]'hk <;> simp only [bcsVerifyAugment, hlen.symm, lt_self_iff_false, ↓reduceIte,
-        LinearIsometry.coe_comp, Function.comp_apply, LinearIsometryEquiv.coe_toLinearIsometry,
-        liftOrigAdv_pushState_initEmbed]
-  · rw [piLpCongrLeft_pushState _ (initEmbed_injective x₁₀ x₂₀ w₀), Equiv.coe_trans,
-      Function.comp_assoc]
-    refine congrArg (pushState · _) (funext fun ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩ => ?_)
-    simp only [Function.comp_apply, initEmbed, swapAdvEquiv, Function.Involutive.toPerm,
-      Equiv.coe_fn_mk, stageBaseEmbed, Nat.zero_sub, bcsTrueMtAux,
-      show bcsPrefixChals stmt prf fsEnc H₂ ((x₁, y₁), (x₂, y₂), w) 0 = fun _ => 0 from
-        funext fun _ => by simp only [bcsPrefixChals, Nat.not_lt_zero, ↓reduceIte]]
+    rw [TwoChannelQromAlg.runAt, TwoChannelQromAlg.runAt, ih (Nat.le_of_lt ht),
+      ite_eq_right (Nat.ne_of_lt ht), List.getElem?_eq_getElem ht,
+      show A_aug.sched[t]? = some (A.sched[t]'ht) by
+        simp only [A_aug, bcsVerifyAugment, List.append_assoc, List.getElem?_append_left ht,
+          List.getElem?_eq_getElem ht]]
+    cases A.sched[t]'ht
+    · rw [advOracleChan1_eq_piLpCongrLeft, advOracleChan1_eq_piLpCongrLeft,
+        piLpCongrLeft_pushState_comm emb (initEmbed_injective x₁₀ x₂₀ w₀) (chan1AddEquiv H₁)
+          (chan1AddEquiv H₁) (fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => rfl), hunit _ ht]
+    · rw [advOracleChan2_eq_piLpCongrLeft, advOracleChan2_eq_piLpCongrLeft,
+        piLpCongrLeft_pushState_comm emb (initEmbed_injective x₁₀ x₂₀ w₀) (chan2AddEquiv H₂)
+          (chan2AddEquiv H₂) (fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => rfl), hunit _ ht]
 
 omit [Fintype ι_MT] [Fintype ι_FS] [Fintype Chal] [Fintype W] in
 private theorem bcsVerifyAugment_step_embed (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
@@ -791,28 +667,23 @@ private theorem bcsVerifyAugment_step_embed (x₁₀ : ι_MT) (x₂₀ : ι_FS) 
       stageBaseEmbed (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂ (s + 1) := by
   funext a
   by_cases h1 : s < r
-  · simp only [h1, ↓reduceIte, Function.comp_apply, prepAt, saveAt, ↓reduceDIte, stageBaseEmbed,
-      prepFsEquiv, saveFsEquiv, swapFsSlotEquiv, chan2AddEquiv, Equiv.trans_apply,
-      Function.Involutive.toPerm, Equiv.coe_fn_mk, Equiv.swap_apply_left, Equiv.swap_apply_right,
-      zero_add, show s - r = 0 by omega, show s + 1 - r = 0 by omega]
-    set pc := bcsPrefixChals stmt prf fsEnc H₂ a
-    let tc := bcsTrueChals stmt prf fsEnc H₂ a
-    rw [bcsFsQuerySlot_congr stmt prf fsEnc a (c₂ := tc) ⟨s, h1⟩
-        (fun i hi => by simp only [pc, tc, bcsPrefixChals, hi, ↓reduceIte]),
-      show H₂ (bcsFsQuerySlot stmt prf fsEnc a tc ⟨s, h1⟩) = tc ⟨s, h1⟩ from
-        bcsChallenge_chainedFS_eq (H₂ ∘ fsEnc) (stmt a) (prf a).roots ⟨s, h1⟩,
-      show pc s ⟨s, h1⟩ = 0 by simp only [pc, bcsPrefixChals, lt_self_iff_false, ↓reduceIte],
-      show Function.update (pc s) ⟨s, h1⟩ (tc ⟨s, h1⟩) = pc (s + 1) from funext fun i => by
-        rcases eq_or_ne i ⟨s, h1⟩ with rfl | hi
-        · simp only [Function.update_self, pc, tc, bcsPrefixChals, Nat.lt_succ_self, ↓reduceIte]
-        · have hne : i.val ≠ s := fun h => hi (Fin.ext h)
-          simp only [Function.update_of_ne hi, pc, bcsPrefixChals,
-            show (i.val < s) ↔ (i.val < s + 1) by omega]]
+  · have hfs : H₂ (bcsFsQuerySlot stmt prf fsEnc a (bcsPrefixChals stmt prf fsEnc H₂ a s) ⟨s, h1⟩) =
+        bcsTrueChals stmt prf fsEnc H₂ a ⟨s, h1⟩ :=
+      (congrArg H₂ (bcsFsQuerySlot_congr stmt prf fsEnc a
+        (c₂ := bcsTrueChals stmt prf fsEnc H₂ a) ⟨s, h1⟩
+        fun i hi => by simp [bcsPrefixChals, hi])).trans
+        (bcsChallenge_chainedFS_eq (H₂ ∘ fsEnc) (stmt a) (prf a).roots ⟨s, h1⟩)
+    have hupd : Function.update (bcsPrefixChals stmt prf fsEnc H₂ a s) ⟨s, h1⟩
+        (bcsTrueChals stmt prf fsEnc H₂ a ⟨s, h1⟩) = bcsPrefixChals stmt prf fsEnc H₂ a (s + 1) :=
+      funext fun i => by
+        simp only [Function.update_apply, bcsPrefixChals]
+        grind
+    simp [h1, prepAt, saveAt, stageBaseEmbed, prepFsEquiv, saveFsEquiv, swapFsSlotEquiv,
+      chan2AddEquiv, hfs, hupd, show s - r = 0 by omega, show s + 1 - r = 0 by omega,
+      bcsPrefixChals]
   · have h2 : s - r < K * (d + 1) := by omega
-    simp only [h1, ↓reduceIte, Function.comp_apply, prepAt, saveAt, h2, ↓reduceDIte, stageBaseEmbed,
-      prepMtEquiv, saveMtEquiv, swapMtSlotEquiv, chan1AddEquiv, Equiv.trans_apply,
-      Function.Involutive.toPerm, Equiv.coe_fn_mk, Equiv.swap_apply_left, Equiv.swap_apply_right,
-      zero_add, bcsPrefixChals_eq_of_le stmt prf fsEnc H₂ a (by omega : r ≤ s),
+    simp [h1, h2, prepAt, saveAt, stageBaseEmbed, prepMtEquiv, saveMtEquiv, swapMtSlotEquiv,
+      chan1AddEquiv, bcsPrefixChals_eq_of_le stmt prf fsEnc H₂ a (by omega : r ≤ s),
       bcsPrefixChals_eq_of_le stmt prf fsEnc H₂ a (by omega : r ≤ s + 1),
       show s + 1 - r = (s - r) + 1 by omega,
       bcsTrueMtAux_eq_of_ge iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (s - r) ⟨s - r, h2⟩ le_rfl,
@@ -831,36 +702,37 @@ private theorem bcsVerifyAugment_runAt_phase2 (x₁₀ : ι_MT) (x₂₀ : ι_FS
         (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc s ∘
           stageBaseEmbed (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂ s)
         (A.runAt H₁ H₂ A.sched.length) := by
+  let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
   induction s with
   | zero =>
-    simpa only [add_zero] using
-      bcsVerifyAugment_runAt_boundary x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂
+    rw [add_zero, bcsVerifyAugment_runAt_phase1 x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂
+      _ le_rfl]
+    simp only [↓reduceIte, piLpCongrLeft_pushState _ (initEmbed_injective x₁₀ x₂₀ w₀),
+      Equiv.coe_trans, Function.comp_assoc]
+    exact congrArg (pushState · _) (funext fun ⟨⟨_, _⟩, ⟨_, _⟩, _⟩ => by
+      simp [initEmbed, swapAdvEquiv, stageBaseEmbed, bcsTrueMtAux, funext_iff, bcsPrefixChals])
   | succ s ih =>
     have hstep_inj := (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc s).injective.comp
       (stageBaseEmbed_injective (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂ s)
-    have hsched : (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).sched[
-        A.sched.length + s]? = some (decide (s < r)) := by
-      simp only [bcsVerifyAugment, List.append_assoc,
-        List.getElem?_append_right (Nat.le_add_right A.sched.length s), Nat.add_sub_cancel_left]
-      rw [List.getElem?_append, List.length_replicate]
-      by_cases h1 : s < r
-      · simp only [h1, ↓reduceIte, List.getElem?_replicate, decide_true]
-      · simp only [h1, ↓reduceIte, List.getElem?_replicate, show s - r < K * (d + 1) by omega,
-          decide_false]
+    have hsched : A_aug.sched[A.sched.length + s]? = some (decide (s < r)) := by
+      simp only [A_aug, bcsVerifyAugment, List.append_assoc,
+        List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+        List.getElem?_append, List.length_replicate, List.getElem?_replicate]
+      split_ifs <;> grind
     rw [show A.sched.length + (s + 1) = (A.sched.length + s) + 1 by omega,
       TwoChannelQromAlg.runAt, hsched, ih (Nat.le_of_lt hs)]
     by_cases h1 : s < r <;> simp only [h1, decide_true, decide_false, bcsVerifyAugment,
-      show ¬ (A.sched.length + s + 1 < A.sched.length) by omega,
+      show ¬ A.sched.length + s + 1 < A.sched.length by omega,
       show A.sched.length + s + 1 ≠ A.sched.length by omega, ↓reduceIte,
       show A.sched.length + s + 1 - A.sched.length - 1 = s by omega,
       LinearIsometryEquiv.coe_toLinearIsometry, advOracleChan1_eq_piLpCongrLeft,
       advOracleChan2_eq_piLpCongrLeft, piLpCongrLeft_pushState _ hstep_inj,
       piLpCongrLeft_pushState _ ((chan1AddEquiv H₁).injective.comp hstep_inj),
       piLpCongrLeft_pushState _ ((chan2AddEquiv H₂).injective.comp hstep_inj)] <;>
-      exact congrArg (pushState · _) (by
-        simpa only [h1, ↓reduceIte, Equiv.coe_trans, Function.comp_assoc] using
-          congrArg (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc (s + 1) ∘ ·)
-            (bcsVerifyAugment_step_embed x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂ s hs))
+      simpa only [h1, ↓reduceIte, Equiv.coe_trans, Function.comp_assoc] using
+        congrArg (pushState · _) (congrArg (prepAt x₁₀ x₂₀ iop encSym stmt prf mtEnc fsEnc
+          (s + 1) ∘ ·) (bcsVerifyAugment_step_embed x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc
+          H₁ H₂ s hs))
 
 /-- **Exact Final State of `bcsVerifyAugment`**: after executing all scheduled queries,
 `bcsVerifyAugment` sits in `pushState (bcsFinalEmbed ...) (A.runAt H₁ H₂ A.sched.length)`. -/
@@ -876,13 +748,11 @@ theorem bcsVerifyAugment_runAt_eq (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
       pushState (bcsFinalEmbed (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂)
         (A.runAt H₁ H₂ A.sched.length) := by
   rw [show (bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).sched.length =
-        A.sched.length + (r + K * (d + 1)) by
-      simp only [bcsVerifyAugment, List.length_append, List.length_replicate, Nat.add_assoc],
+        A.sched.length + (r + K * (d + 1)) by simp [bcsVerifyAugment],
     bcsVerifyAugment_runAt_phase2 x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ _ le_rfl]
-  refine congrArg (pushState · _) (funext fun a => ?_)
-  simp only [Function.comp_apply, prepAt, show ¬ (r + K * (d + 1) < r) by omega,
-    Nat.add_sub_cancel_left, lt_self_iff_false, ↓reduceDIte, Equiv.refl_apply, stageBaseEmbed,
-    bcsFinalEmbed, bcsTrueMt, bcsPrefixChals_eq_of_le stmt prf fsEnc H₂ a (Nat.le_add_right r _)]
+  exact congrArg (pushState · _) (funext fun a => by
+    simp [prepAt, stageBaseEmbed, bcsFinalEmbed, bcsTrueMt,
+      bcsPrefixChals_eq_of_le stmt prf fsEnc H₂ a (Nat.le_add_right r _)])
 
 end BcsAugment
 

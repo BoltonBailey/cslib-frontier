@@ -163,13 +163,9 @@ theorem valueOracle_setQueryProj_comm [DecidableEq ι]
     (H : ι → α) (S : Finset ι) (ψ : ValueState ι V W) :
     valueOracle step H (setQueryProj S ψ) = setQueryProj S (valueOracle step H ψ) := by
   ext ⟨i, v, w⟩
-  simp only [valueOracle_apply, setQueryProj_apply]
-  by_cases hi : i ∈ S
-  · simp only [hi, ↓reduceIte]
-  · simp only [hi, ↓reduceIte]
-    have hzero : (WithLp.toLp 2 fun _ : V => (0 : ℂ)) = (0 : EuclideanSpace ℂ V) := rfl
-    rw [hzero, map_zero]
-    rfl
+  by_cases hi : i ∈ S <;>
+    simp [valueOracle_apply, setQueryProj_apply, hi,
+      show (WithLp.toLp 2 fun _ : V => (0 : ℂ)) = 0 from rfl]
 
 /-- `setQueryProj S` is self-adjoint under the complex inner product. -/
 theorem inner_setQueryProj_right [DecidableEq ι] (S : Finset ι) (φ ψ : ValueState ι V W) :
@@ -191,17 +187,22 @@ section SubsetTelescope
 
 variable {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
 
-private theorem runFrom_sum_step
+private theorem sub_runAt_eq_sum
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (H : ι → α) (k : ℕ) (f : ℕ → ValueState ι V W) :
-    A.unitary (k + 1) (valueOracle step H
-        (∑ t ∈ range k, runFrom step A H (t + 1) (k - (t + 1)) (f t))) =
-      ∑ t ∈ range k, runFrom step A H (t + 1) (k + 1 - (t + 1)) (f t) := by
-  rw [map_sum, map_sum]
-  refine sum_congr rfl fun t ht => ?_
-  have hlt : t < k := mem_range.mp ht
-  rw [show k + 1 - (t + 1) = k - (t + 1) + 1 by omega, runFrom,
-    show t + 1 + (k - (t + 1)) + 1 = k + 1 by omega]
+    (A : QuantumOracleAlg ι V W) (H : ι → α) (φ ψ d : ℕ → ValueState ι V W) (h0 : φ 0 = ψ 0)
+    (hstep : ∀ k, φ (k + 1) - ψ (k + 1) =
+      A.unitary (k + 1) (valueOracle step H (φ k - ψ k)) + A.unitary (k + 1) (d k))
+    (k : ℕ) :
+    φ k - ψ k =
+      ∑ t ∈ range k, runFrom step A H (t + 1) (k - (t + 1)) (A.unitary (t + 1) (d t)) := by
+  induction k with
+  | zero => simp [h0]
+  | succ k ih =>
+    rw [hstep, ih, map_sum, map_sum, sum_range_succ, Nat.sub_self, runFrom_zero]
+    refine congrArg (· + _) (sum_congr rfl fun t ht => ?_)
+    have hlt := mem_range.mp ht
+    rw [show k + 1 - (t + 1) = k - (t + 1) + 1 by omega, runFrom,
+      show t + 1 + (k - (t + 1)) + 1 = k + 1 by omega]
 
 variable [DecidableEq ι]
 
@@ -214,23 +215,13 @@ theorem runAt_sub_runPunctured_eq_sum
       ∑ t ∈ range k,
         runFrom step A H (t + 1) (k - (t + 1))
           (A.unitary (t + 1)
-            (valueOracle step H (setQueryProj S (runPunctured step A H S t)))) := by
-  induction k with
-  | zero =>
-    simp only [QuantumOracleAlg.runAt, runValue, runPunctured, sub_self, range_zero, sum_empty]
-  | succ k ih =>
-    have hsplit : A.runAt step H k - complQueryProj S (runPunctured step A H S k) =
-        (A.runAt step H k - runPunctured step A H S k) +
-          setQueryProj S (runPunctured step A H S k) := by
-      have hcomp : complQueryProj S (runPunctured step A H S k) =
-          runPunctured step A H S k - setQueryProj S (runPunctured step A H S k) :=
-        eq_sub_of_add_eq' (setQueryProj_add_complQueryProj S (runPunctured step A H S k))
-      rw [hcomp]
-      abel
-    change A.unitary (k + 1) (valueOracle step H (A.runAt step H k)) -
-      A.unitary (k + 1) (valueOracle step H (complQueryProj S (runPunctured step A H S k))) = _
-    rw [← map_sub, ← map_sub, hsplit, ih, map_add, map_add, runFrom_sum_step, sum_range_succ,
-      Nat.sub_self, runFrom_zero]
+            (valueOracle step H (setQueryProj S (runPunctured step A H S t)))) :=
+  sub_runAt_eq_sum step A H (A.runAt step H) (runPunctured step A H S)
+    (fun t => valueOracle step H (setQueryProj S (runPunctured step A H S t))) rfl (fun k => by
+      change A.unitary (k + 1) (valueOracle step H (A.runAt step H k)) -
+        A.unitary (k + 1) (valueOracle step H (complQueryProj S (runPunctured step A H S k))) = _
+      rw [← map_add, ← map_add, ← map_sub, ← map_sub, sub_add,
+        ← eq_sub_of_add_eq' (setQueryProj_add_complQueryProj S (runPunctured step A H S k))]) k
 
 /-- **Exact General-Subset Oracle-Difference Telescoping Identity**: if `G` and `H` agree outside
 `S`, then `A.runAt step G k - A.runAt step H k` equals the sum of `k` suffix-propagated `H`-runs
@@ -244,29 +235,22 @@ theorem runAt_sub_runAt_eq_sum
         runFrom step A H (t + 1) (k - (t + 1))
           (A.unitary (t + 1)
             (valueOracle step G (setQueryProj S (A.runAt step G t)) -
-              valueOracle step H (setQueryProj S (A.runAt step G t)))) := by
-  induction k with
-  | zero =>
-    simp only [QuantumOracleAlg.runAt, runValue, sub_self, range_zero, sum_empty]
-  | succ k ih =>
-    have hdiff :
-        valueOracle step G (A.runAt step G k) - valueOracle step H (A.runAt step H k) =
-          valueOracle step H (A.runAt step G k - A.runAt step H k) +
-            (valueOracle step G (setQueryProj S (A.runAt step G k)) -
-              valueOracle step H (setQueryProj S (A.runAt step G k))) := by
-      have h1 :
-          valueOracle step G (A.runAt step G k) - valueOracle step H (A.runAt step G k) =
-            valueOracle step G (setQueryProj S (A.runAt step G k)) -
-              valueOracle step H (setQueryProj S (A.runAt step G k)) := by
-        conv_lhs =>
-          rw [← setQueryProj_add_complQueryProj S (A.runAt step G k), map_add, map_add,
-            valueOracle_complQueryProj_eq step hagree]
+              valueOracle step H (setQueryProj S (A.runAt step G t)))) :=
+  sub_runAt_eq_sum step A H (A.runAt step G) (A.runAt step H)
+    (fun t => valueOracle step G (setQueryProj S (A.runAt step G t)) -
+      valueOracle step H (setQueryProj S (A.runAt step G t))) rfl (fun k => by
+      change A.unitary (k + 1) (valueOracle step G (A.runAt step G k)) -
+        A.unitary (k + 1) (valueOracle step H (A.runAt step H k)) = _
+      rw [← map_sub, ← map_add]
+      congr 1
+      have h1 : valueOracle step G (A.runAt step G k) - valueOracle step H (A.runAt step G k) =
+          valueOracle step G (setQueryProj S (A.runAt step G k)) -
+            valueOracle step H (setQueryProj S (A.runAt step G k)) := by
+        conv_lhs => rw [← setQueryProj_add_complQueryProj S (A.runAt step G k), map_add, map_add,
+          valueOracle_complQueryProj_eq step hagree]
         abel
-      rw [map_sub, ← h1]
-      abel
-    change A.unitary (k + 1) (valueOracle step G (A.runAt step G k)) -
-      A.unitary (k + 1) (valueOracle step H (A.runAt step H k)) = _
-    rw [← map_sub, hdiff, ih, map_add, runFrom_sum_step, sum_range_succ, Nat.sub_self, runFrom_zero]
+      rw [map_sub (valueOracle step H), ← h1]
+      abel) k
 
 end SubsetTelescope
 
@@ -336,9 +320,7 @@ theorem mrmPredExtractProb_nonneg
     (P : ι × V × W → Prop) [DecidablePred P] (S : Finset ι) :
     0 ≤ mrmPredExtractProb step A H P S := by
   unfold mrmPredExtractProb
-  split_ifs
-  · exact le_rfl
-  · positivity
+  split_ifs <;> positivity
 
 /-- `mrmBranchExtractProb` is always nonnegative. -/
 theorem mrmBranchExtractProb_nonneg
@@ -384,19 +366,13 @@ theorem mrmPredExtractProb_le_norm_sq
   unfold mrmPredExtractProb
   split_ifs with hq
   · exact sq_nonneg _
-  · have hqpos : (0 : ℝ) < A.queries := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
-    calc
-      (A.queries : ℝ)⁻¹ *
-          ∑ t ∈ range A.queries,
-            ‖setQueryProj S (rewindAfter step A H t (projOutcomes P (A.run step H)))‖ ^ 2
-          ≤ (A.queries : ℝ)⁻¹ * ∑ _t ∈ range A.queries, ‖projOutcomes P (A.run step H)‖ ^ 2 := by
-        gcongr with t _
-        have hle := norm_projOutcomes_le (fun p : ι × V × W => p.1 ∈ S)
-          (rewindAfter step A H t (projOutcomes P (A.run step H)))
-        rw [norm_rewindAfter] at hle
-        exact hle
-      _ = ‖projOutcomes P (A.run step H)‖ ^ 2 := by
-        rw [sum_const, card_range, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hqpos.ne', one_mul]
+  · refine (mul_le_mul_of_nonneg_left
+      (sum_le_sum (g := fun _ => ‖projOutcomes P (A.run step H)‖ ^ 2) fun t _ => by
+        simpa only [setQueryProj, norm_rewindAfter] using pow_le_pow_left₀ (norm_nonneg _)
+          (norm_projOutcomes_le (fun p : ι × V × W => p.1 ∈ S)
+            (rewindAfter step A H t (projOutcomes P (A.run step H)))) 2)
+      (by positivity)).trans_eq ?_
+    simp [inv_mul_cancel_left₀ (Nat.cast_ne_zero (R := ℝ).mpr hq)]
 
 /-- Total MRM extraction probability is bounded by `‖A.init‖²`. -/
 theorem mrmTotalExtractProb_le_norm_sq
@@ -404,9 +380,8 @@ theorem mrmTotalExtractProb_le_norm_sq
     (A : QuantumOracleAlg ι V W) (H : ι → α) (acc : Finset (ι × V × W)) (S : Finset ι) :
     mrmTotalExtractProb step A H acc S ≤ ‖A.init‖ ^ 2 := by
   classical
-  have h1 := mrmPredExtractProb_le_norm_sq step A H (· ∈ acc) S
-  have h2 := mrmPredExtractProb_le_norm_sq step A H (· ∉ acc) S
-  exact (add_le_add h1 h2).trans_eq
+  exact (add_le_add (mrmPredExtractProb_le_norm_sq step A H (· ∈ acc) S)
+    (mrmPredExtractProb_le_norm_sq step A H (· ∉ acc) S)).trans_eq
     ((norm_projOutcomes_sq_add_not (· ∈ acc) (A.run step H)).trans (by rw [A.norm_run]))
 
 /-- For subnormalized initial state `‖A.init‖ ≤ 1`, `mrmTotalExtractProb ≤ 1`. -/
@@ -434,20 +409,25 @@ superposition over `t : Fin A.queries` of `A.runAt step H t`. -/
   WithLp.toLp 2 fun p =>
     (((Real.sqrt (A.queries : ℝ))⁻¹ : ℝ) : ℂ) * (A.runAt step H p.1).ofLp p.2
 
+private theorem measureProb_unifSuperpos {n : ℕ} {β : Type*} [Fintype β]
+    (f : Fin n → EuclideanSpace ℂ β) (P : β → Prop) [DecidablePred P] :
+    measureProb
+        (WithLp.toLp 2 fun p : Fin n × β =>
+          (((Real.sqrt (n : ℝ))⁻¹ : ℝ) : ℂ) * (f p.1).ofLp p.2)
+        (univ.filter fun p => P p.2) =
+      (n : ℝ)⁻¹ * ∑ t : Fin n, measureProb (f t) (univ.filter P) := by
+  simp only [measureProb, sum_filter, Fintype.sum_prod_type, mul_sum, norm_mul,
+    Complex.norm_real, Real.norm_eq_abs, mul_pow, sq_abs, inv_pow,
+    Real.sq_sqrt (Nat.cast_nonneg n), mul_ite, mul_zero]
+
 /-- Norm squared of `o2hCoherentState` equals `‖A.init‖²` when `A.queries ≠ 0`. -/
 theorem norm_sq_o2hCoherentState
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (H : ι → α) (hq : A.queries ≠ 0) :
     ‖o2hCoherentState step A H‖ ^ 2 = ‖A.init‖ ^ 2 := by
-  have hqpos : (0 : ℝ) < A.queries := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
-  rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-  have hinner (t : Fin A.queries) :
-      ∑ p : ι × V × W, ‖(o2hCoherentState step A H).ofLp (t, p)‖ ^ 2 =
-        (A.queries : ℝ)⁻¹ * ‖A.init‖ ^ 2 := by
-    simp only [o2hCoherentState, norm_mul, Complex.norm_real, Real.norm_eq_abs, mul_pow, sq_abs,
-      inv_pow, Real.sq_sqrt hqpos.le, ← mul_sum, ← EuclideanSpace.norm_sq_eq, A.norm_runAt]
-  simp_rw [hinner, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-    mul_inv_cancel₀ hqpos.ne', one_mul]
+  rw [← measureProb_univ, ← filter_true (s := univ), o2hCoherentState,
+    measureProb_unifSuperpos (fun t : Fin A.queries => A.runAt step H t) (fun _ => True)]
+  simp [measureProb_univ, A.norm_runAt, inv_mul_cancel_left₀ (Nat.cast_ne_zero (R := ℝ).mpr hq)]
 
 /-- Base measurement probability of `o2hCoherentState` landing in `S` equals `extractProb`. -/
 @[simp] theorem measureProb_o2hCoherentState [DecidableEq ι]
@@ -456,25 +436,13 @@ theorem norm_sq_o2hCoherentState
     measureProb (o2hCoherentState step A H)
         (univ.filter fun (_, x, _, _) => x ∈ S) =
       extractProb step A H S := by
-  by_cases hq : A.queries = 0
-  · have : IsEmpty (Fin A.queries) := by
-      rw [hq]
-      infer_instance
-    simp only [extractProb, hq, ↓reduceIte, measureProb, Finset.univ_eq_empty, filter_empty,
-      sum_empty]
-  · have hqpos : (0 : ℝ) < A.queries := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
-    simp only [extractProb, hq, ↓reduceIte, measureProb, sum_filter]
-    rw [Fintype.sum_prod_type,
-      ← Fin.sum_univ_eq_sum_range (fun t => ‖setQueryProj S (A.runAt step H t)‖ ^ 2) A.queries,
-      mul_sum]
-    refine sum_congr rfl fun t _ => ?_
-    rw [norm_sq_setQueryProj_eq_measureProb, measureProb, sum_filter, mul_sum]
-    refine sum_congr rfl fun p _ => ?_
-    rcases p with ⟨x, v, w⟩
-    by_cases hx : x ∈ S
-    · simp only [hx, ↓reduceIte, o2hCoherentState, norm_mul, Complex.norm_real, Real.norm_eq_abs,
-        mul_pow, sq_abs, inv_pow, Real.sq_sqrt hqpos.le]
-    · simp only [hx, ↓reduceIte, mul_zero]
+  rw [o2hCoherentState,
+    measureProb_unifSuperpos (fun t : Fin A.queries => A.runAt step H t) (fun (x, _, _) => x ∈ S),
+    extractProb]
+  split_ifs with hq
+  · simp [hq]
+  · simp_rw [← norm_sq_setQueryProj_eq_measureProb]
+    rw [Fin.sum_univ_eq_sum_range (fun t => ‖setQueryProj S (A.runAt step H t)‖ ^ 2)]
 
 /-- Coherent MRM extractor state on `Fin A.queries × Bool × (ι × V × W)`, preparing the uniform
 superposition over `t : Fin A.queries` and outcome bit `b : Bool` of the rewound post-measurement
@@ -491,26 +459,35 @@ states `rewindAfter step A H t (projOutcomes ... (A.run step H))`. -/
       else
         (rewindAfter step A H t (projOutcomes (· ∉ acc) (A.run step H))).ofLp x)
 
+private noncomputable def mrmSlice
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (H : ι → α) (acc : Finset (ι × V × W))
+    (t : Fin A.queries) : EuclideanSpace ℂ (Bool × (ι × V × W)) :=
+  open Classical in
+  WithLp.toLp 2 fun (b, x) =>
+    if b then (rewindAfter step A H t (projOutcomes (· ∈ acc) (A.run step H))).ofLp x
+    else (rewindAfter step A H t (projOutcomes (· ∉ acc) (A.run step H))).ofLp x
+
+private theorem mrmCoherentState_eq
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (H : ι → α) (acc : Finset (ι × V × W)) :
+    mrmCoherentState step A H acc = WithLp.toLp 2 fun p : Fin A.queries × Bool × (ι × V × W) =>
+      (((Real.sqrt (A.queries : ℝ))⁻¹ : ℝ) : ℂ) * (mrmSlice step A H acc p.1).ofLp p.2 :=
+  PiLp.ext fun ⟨_, _, _⟩ => by simp [mrmCoherentState, mrmSlice]
+
 /-- Norm squared of `mrmCoherentState` equals `‖A.init‖²` when `A.queries ≠ 0`. -/
 theorem norm_sq_mrmCoherentState
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (H : ι → α) (acc : Finset (ι × V × W)) (hq : A.queries ≠ 0) :
     ‖mrmCoherentState step A H acc‖ ^ 2 = ‖A.init‖ ^ 2 := by
-  classical
-  have hqpos : (0 : ℝ) < A.queries := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
-  rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-  have hpyth : ‖projOutcomes (· ∈ acc) (A.run step H)‖ ^ 2 +
-      ‖projOutcomes (· ∉ acc) (A.run step H)‖ ^ 2 = ‖A.init‖ ^ 2 :=
-    (norm_projOutcomes_sq_add_not (· ∈ acc) (A.run step H)).trans (by rw [A.norm_run])
-  have hinner (t : Fin A.queries) :
-      ∑ bp : Bool × (ι × V × W), ‖(mrmCoherentState step A H acc).ofLp (t, bp)‖ ^ 2 =
-        (A.queries : ℝ)⁻¹ * ‖A.init‖ ^ 2 := by
-    rw [Fintype.sum_prod_type, Fintype.sum_bool]
-    simp only [mrmCoherentState, ↓reduceIte, Bool.false_eq_true, norm_mul, Complex.norm_real,
-      Real.norm_eq_abs, mul_pow, sq_abs, inv_pow, Real.sq_sqrt hqpos.le, ← mul_sum,
-      ← EuclideanSpace.norm_sq_eq, norm_rewindAfter, ← mul_add, hpyth]
-  simp_rw [hinner, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-    mul_inv_cancel₀ hqpos.ne', one_mul]
+  open Classical in
+  have hpyth := (norm_projOutcomes_sq_add_not (· ∈ acc) (A.run step H)).trans (by rw [A.norm_run])
+  rw [← measureProb_univ, ← filter_true (s := univ), mrmCoherentState_eq,
+    measureProb_unifSuperpos (mrmSlice step A H acc) (fun _ => True)]
+  simp only [filter_true, measureProb]
+  simp_rw [Fintype.sum_prod_type (f := fun p : Bool × (ι × V × W) => _), Fintype.sum_bool]
+  simp [mrmSlice, ← EuclideanSpace.norm_sq_eq, hpyth,
+    inv_mul_cancel_left₀ (Nat.cast_ne_zero (R := ℝ).mpr hq)]
 
 /-- Base measurement probability of `mrmCoherentState` landing in `S` equals
 `mrmTotalExtractProb`. -/
@@ -520,32 +497,18 @@ theorem norm_sq_mrmCoherentState
     measureProb (mrmCoherentState step A H acc)
         (univ.filter fun (_, _, x, _, _) => x ∈ S) =
       mrmTotalExtractProb step A H acc S := by
-  classical
-  by_cases hq : A.queries = 0
-  · have : IsEmpty (Fin A.queries) := by
-      rw [hq]
-      infer_instance
-    simp only [mrmTotalExtractProb, mrmBranchExtractProb, mrmComplBranchExtractProb,
-      mrmPredExtractProb, hq, ↓reduceIte, add_zero, measureProb, Finset.univ_eq_empty, filter_empty,
-      sum_empty]
-  · have hqpos : (0 : ℝ) < A.queries := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
-    simp only [mrmTotalExtractProb, mrmBranchExtractProb, mrmComplBranchExtractProb,
-      mrmPredExtractProb, hq, ↓reduceIte, ← mul_add, ← sum_add_distrib, measureProb, sum_filter]
-    rw [Fintype.sum_prod_type, ← Fin.sum_univ_eq_sum_range (fun t =>
-      ‖setQueryProj S (rewindAfter step A H t (projOutcomes (· ∈ acc) (A.run step H)))‖ ^ 2 +
-        ‖setQueryProj S (rewindAfter step A H t (projOutcomes (· ∉ acc) (A.run step H)))‖ ^ 2)
-      A.queries, mul_sum]
-    refine sum_congr rfl fun t _ => ?_
-    rw [Fintype.sum_prod_type, Fintype.sum_bool, norm_sq_setQueryProj_eq_measureProb,
-      norm_sq_setQueryProj_eq_measureProb, measureProb, measureProb, sum_filter, sum_filter,
-      mul_add, mul_sum, mul_sum]
-    congr 1 <;> refine sum_congr rfl fun p _ => ?_ <;>
-      (rcases p with ⟨x, v, w⟩
-       by_cases hx : x ∈ S
-       · simp only [hx, ↓reduceIte, mrmCoherentState, Bool.false_eq_true, norm_mul,
-           Complex.norm_real, Real.norm_eq_abs, mul_pow, sq_abs, inv_pow, Real.sq_sqrt hqpos.le]
-         congr!
-       · simp only [hx, ↓reduceIte, mul_zero])
+  open Classical in
+  rw [mrmCoherentState_eq,
+    measureProb_unifSuperpos (mrmSlice step A H acc) (fun (_, x, _, _) => x ∈ S),
+    mrmTotalExtractProb, mrmBranchExtractProb, mrmComplBranchExtractProb, mrmPredExtractProb,
+    mrmPredExtractProb]
+  split_ifs with hq
+  · simp [hq]
+  · rw [← mul_add, ← sum_add_distrib, ← Fin.sum_univ_eq_sum_range]
+    refine congrArg _ (sum_congr rfl fun t _ => ?_)
+    simp only [measureProb, sum_filter, Fintype.sum_prod_type, Fintype.sum_bool,
+      norm_sq_setQueryProj_eq_measureProb, mrmSlice, ↓reduceIte, Bool.false_eq_true]
+    congr!
 
 variable [DecidableEq ι]
 
@@ -595,36 +558,29 @@ theorem amplifiedMRMProb_nonneg
     0 ≤ amplifiedMRMProb step A H acc S R :=
   ampAvgProb_nonneg ..
 
+private theorem ampAvgProb_fin_le_one {n : ℕ} {β : Type*} [Fintype β]
+    (ψ : EuclideanSpace ℂ (Fin n × β)) (P : Fin n × β → Prop) [DecidablePred P]
+    (R : ℕ) {r : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 1) (hsq : n ≠ 0 → ‖ψ‖ ^ 2 = r ^ 2) :
+    ampAvgProb ψ P R ≤ 1 := by
+  refine (ampAvgProb_le_norm_sq ..).trans ?_
+  by_cases h0 : n = 0
+  · simp [show ψ = 0 from PiLp.ext fun ⟨i, _⟩ => absurd i.isLt (by omega)]
+  · exact (hsq h0).le.trans (pow_le_one₀ hr0 hr)
+
 /-- For subnormalized `‖A.init‖ ≤ 1`, `amplifiedExtractProb ≤ 1`. -/
 theorem amplifiedExtractProb_le_one
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1) (H : ι → α) (S : Finset ι) (R : ℕ) :
-    amplifiedExtractProb step A H S R ≤ 1 := by
-  by_cases hq : A.queries = 0
-  · have h0 : o2hCoherentState step A H = 0 := by
-      ext ⟨i, _⟩
-      exact absurd i.isLt (by omega)
-    refine (ampAvgProb_le_norm_sq ..).trans ?_
-    rw [h0, norm_zero, zero_pow two_ne_zero]
-    exact zero_le_one
-  · exact (ampAvgProb_le_norm_sq ..).trans
-      ((norm_sq_o2hCoherentState step A H hq).le.trans (pow_le_one₀ (norm_nonneg _) hinit))
+    amplifiedExtractProb step A H S R ≤ 1 :=
+  ampAvgProb_fin_le_one _ _ R (norm_nonneg _) hinit (norm_sq_o2hCoherentState step A H)
 
 /-- For subnormalized `‖A.init‖ ≤ 1`, `amplifiedMRMProb ≤ 1`. -/
 theorem amplifiedMRMProb_le_one
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (H : ι → α) (acc : Finset (ι × V × W)) (S : Finset ι) (R : ℕ) :
-    amplifiedMRMProb step A H acc S R ≤ 1 := by
-  by_cases hq : A.queries = 0
-  · have h0 : mrmCoherentState step A H acc = 0 := by
-      ext ⟨i, _⟩
-      exact absurd i.isLt (by omega)
-    refine (ampAvgProb_le_norm_sq ..).trans ?_
-    rw [h0, norm_zero, zero_pow two_ne_zero]
-    exact zero_le_one
-  · exact (ampAvgProb_le_norm_sq ..).trans
-      ((norm_sq_mrmCoherentState step A H acc hq).le.trans (pow_le_one₀ (norm_nonneg _) hinit))
+    amplifiedMRMProb step A H acc S R ≤ 1 :=
+  ampAvgProb_fin_le_one _ _ R (norm_nonneg _) hinit (norm_sq_mrmCoherentState step A H acc)
 
 /-- Unconditional randomized-round amplification lower bound for the coherent forward O2H
 extractor state (valid for all `A.queries : ℕ` and `R ≥ 1`). -/
@@ -634,10 +590,10 @@ theorem amplifiedExtractProb_lower_bound
     (1 / 8 : ℝ) * min (‖A.init‖ ^ 2) ((R : ℝ) ^ 2 * extractProb step A H S) ≤
       amplifiedExtractProb step A H S R := by
   by_cases hq : A.queries = 0
-  · simp only [extractProb, hq, ↓reduceIte, mul_zero, min_eq_right (sq_nonneg ‖A.init‖)]
-    exact amplifiedExtractProb_nonneg ..
-  · have h := ampAvgProb_lower_bound (o2hCoherentState step A H) (fun (_, x, _, _) => x ∈ S) hR
-    rwa [norm_sq_o2hCoherentState step A H hq, measureProb_o2hCoherentState] at h
+  · simp [extractProb, hq, amplifiedExtractProb_nonneg]
+  · simpa only [amplifiedExtractProb, norm_sq_o2hCoherentState step A H hq,
+      measureProb_o2hCoherentState] using
+      ampAvgProb_lower_bound (o2hCoherentState step A H) (fun (_, x, _, _) => x ∈ S) hR
 
 /-- Unconditional randomized-round amplification lower bound for the coherent MRM rewound
 extractor state (valid for all `A.queries : ℕ` and `R ≥ 1`). -/
@@ -648,12 +604,11 @@ theorem amplifiedMRMProb_lower_bound
     (1 / 8 : ℝ) * min (‖A.init‖ ^ 2) ((R : ℝ) ^ 2 * mrmTotalExtractProb step A H acc S) ≤
       amplifiedMRMProb step A H acc S R := by
   by_cases hq : A.queries = 0
-  · simp only [mrmTotalExtractProb, mrmBranchExtractProb, mrmComplBranchExtractProb,
-      mrmPredExtractProb, hq, ↓reduceIte, add_zero, mul_zero, min_eq_right (sq_nonneg ‖A.init‖)]
-    exact amplifiedMRMProb_nonneg ..
-  · have h := ampAvgProb_lower_bound (mrmCoherentState step A H acc)
-      (fun (_, _, x, _, _) => x ∈ S) hR
-    rwa [norm_sq_mrmCoherentState step A H acc hq, measureProb_mrmCoherentState] at h
+  · simp [mrmTotalExtractProb, mrmBranchExtractProb, mrmComplBranchExtractProb, mrmPredExtractProb,
+      hq, amplifiedMRMProb_nonneg]
+  · simpa only [amplifiedMRMProb, norm_sq_mrmCoherentState step A H acc hq,
+      measureProb_mrmCoherentState] using
+      ampAvgProb_lower_bound (mrmCoherentState step A H acc) (fun (_, _, x, _, _) => x ∈ S) hR
 
 end CoherentExtractors
 

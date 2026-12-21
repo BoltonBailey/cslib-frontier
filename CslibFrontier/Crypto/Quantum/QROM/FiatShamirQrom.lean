@@ -12,10 +12,6 @@ public import CslibFrontier.Crypto.Quantum.QROM.FiatShamirQromAugment
 public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Single-Channel Multi-Round Fiat–Shamir QROM Soundness
@@ -99,9 +95,8 @@ proper transcript prefix of length `< r`. -/
 theorem not_ipFsBadDB_empty (r : ℕ) (fsDecode : ι_FS → IPFSQuery Stmt Msg Chal)
     (doomed : Stmt → List (Msg × Chal) → Prop)
     (goodStep : Stmt → List (Msg × Chal) → Msg → Chal → Prop) :
-    ¬ ipFsBadDB r fsDecode doomed goodStep (fun _ => none) := by
-  rintro ⟨_, _, hD, _⟩
-  cases hD
+    ¬ ipFsBadDB r fsDecode doomed goodStep (fun _ => none) :=
+  fun ⟨_, _, hD, _⟩ => nomatch hD
 
 open Classical in
 /-- Single-slot stability of `ipFsBadDB` with budget `ε * |Chal|`, requiring `hε` only on proper
@@ -121,50 +116,31 @@ theorem ipFsBadDB_stable [DecidableEq ι_FS] [Fintype Chal] (r : ℕ)
        (∀ d : Option Chal, (∀ c ∈ F, d ≠ some c) →
           ipFsBadDB r fsDecode doomed goodStep (Function.update D z₀ d))) := by
   let D₀ := Function.update D z₀ none
-  have hzero : ((∅ : Finset Chal).card : ℝ) ≤ ε * (Fintype.card Chal : ℝ) := by
-    simp only [card_empty, Nat.cast_zero]
-    positivity
   by_cases hbase : ipFsBadDB r fsDecode doomed goodStep D₀
-  · refine ⟨∅, hzero, Or.inr fun d _ => ?_⟩
-    obtain ⟨z, c, hDz, hat⟩ := hbase
-    have hne : z ≠ z₀ := fun h => by
-      subst h
-      simp only [D₀, Function.update_self] at hDz
-      cases hDz
-    simp only [D₀, Function.update_of_ne hne] at hDz
-    exact ⟨z, c, by rwa [Function.update_of_ne hne], hat⟩
-  · rcases hdec : fsDecode z₀ with ⟨x, ms, cs⟩
-    by_cases hcond : 0 < ms.length ∧ ms.length ≤ r ∧ cs.length + 1 = ms.length ∧
-        doomed x (ms.dropLast.zip cs)
-    · obtain ⟨hpos, hle, hcs, hdom⟩ := hcond
-      let pref := ms.dropLast.zip cs
-      let m := ms.getLast (List.ne_nil_of_length_pos hpos)
-      have hplen : pref.length < r := by
-        simp only [pref, List.length_zip, List.length_dropLast]
-        omega
-      let F : Finset Chal := univ.filter fun c : Chal => ¬ goodStep x pref m c
-      refine ⟨F, hε x pref m hplen hdom, Or.inl fun d hav ⟨z, c, hDz, hat⟩ => ?_⟩
-      by_cases hzz : z = z₀
-      · subst hzz
-        rw [Function.update_self] at hDz
-        have hgood : goodStep x pref m c := by
-          simpa only [F, mem_filter, mem_univ, true_and, not_not] using
-            (show c ∉ F from fun hc => hav c hc hDz)
-        unfold ipFsBadAt at hat
-        rw [hdec] at hat
-        obtain ⟨_, _, _, _, hng⟩ := hat
-        exact hng hgood
-      · rw [Function.update_of_ne hzz] at hDz
-        exact hbase ⟨z, c, by simp only [D₀, Function.update_of_ne hzz, hDz], hat⟩
-    · refine ⟨∅, hzero, Or.inl fun d _ ⟨z, c, hDz, hat⟩ => ?_⟩
-      by_cases hzz : z = z₀
-      · subst hzz
-        unfold ipFsBadAt at hat
-        rw [hdec] at hat
-        obtain ⟨hpos, hle, hcs, hdom, _⟩ := hat
-        exact hcond ⟨hpos, hle, hcs, hdom⟩
-      · rw [Function.update_of_ne hzz] at hDz
-        exact hbase ⟨z, c, by simp only [D₀, Function.update_of_ne hzz, hDz], hat⟩
+  · obtain ⟨z, c, hDz, hat⟩ := hbase
+    have hne : z ≠ z₀ := fun h => by simp only [D₀, h, Function.update_self, reduceCtorEq] at hDz
+    exact ⟨∅, by simpa only [card_empty, Nat.cast_zero] using mul_nonneg hε0 (Nat.cast_nonneg _),
+      Or.inr fun d _ => ⟨z, c, by simpa only [D₀, Function.update_of_ne hne] using hDz, hat⟩⟩
+  · refine ⟨univ.filter (ipFsBadAt r fsDecode doomed goodStep z₀), ?_,
+      Or.inl fun d hav ⟨z, c, hDz, hat⟩ => ?_⟩
+    · rcases (univ.filter (ipFsBadAt r fsDecode doomed goodStep z₀)).eq_empty_or_nonempty with
+        hemp | ⟨c₀, hc₀⟩
+      · rw [hemp, card_empty, Nat.cast_zero]
+        positivity
+      · rcases hdec : fsDecode z₀ with ⟨x, ms, cs⟩
+        have hdec' (c) (hc : ipFsBadAt r fsDecode doomed goodStep z₀ c) := by
+          unfold ipFsBadAt at hc
+          rwa [hdec] at hc
+        have h0 := hdec' c₀ (mem_filter.mp hc₀).2
+        refine (Nat.cast_le.mpr (card_le_card fun c hc => mem_filter.mpr ⟨mem_univ _,
+          (hdec' c (mem_filter.mp hc).2).2.2.2.2⟩)).trans
+          (hε x _ (ms.getLast (List.ne_nil_of_length_pos h0.1))
+            (by rw [List.length_zip, List.length_dropLast]
+                omega) h0.2.2.2.1)
+    · exact if hzz : z = z₀ then
+        hav c (mem_filter.mpr ⟨mem_univ _, hzz ▸ hat⟩)
+          (by simpa only [hzz, Function.update_self] using hDz)
+      else hbase ⟨z, c, by simpa only [D₀, Function.update_of_ne hzz] using hDz, hat⟩
 
 open Classical in
 /-- Compressed-oracle amplitude bound on `ipFsBadDB` after `t` queries:
@@ -181,14 +157,13 @@ theorem norm_projDB_ipFsBadDB_le {W : Type*} [Fintype ι_FS] [DecidableEq ι_FS]
     (A : QuantumOracleAlg ι_FS Chal W) (t : ℕ) :
     ‖projDB (ipFsBadDB r fsDecode doomed goodStep) (compJointRun A t)‖ ≤
       (t : ℝ) * Real.sqrt (6 * ε) * ‖A.init‖ := by
-  have hcard_ne : (Fintype.card Chal : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hle := norm_projDB_compJointRun_le R_FS (ipFsBadDB r fsDecode doomed goodStep)
-    (not_ipFsBadDB_empty r fsDecode doomed goodStep)
-    (fun _ => ε * (Fintype.card Chal : ℝ))
-    (fun _ z D _ => ipFsBadDB_stable r fsDecode doomed goodStep hε0 hε z D) A t
-  have hterm : 6 * (ε * (Fintype.card Chal : ℝ)) / (Fintype.card Chal : ℝ) = 6 * ε := by
-    rw [← mul_assoc, mul_div_cancel_right₀ _ hcard_ne]
-  simpa only [hterm, sum_const, card_range, nsmul_eq_mul] using hle
+  simpa only [← mul_assoc,
+    mul_div_cancel_right₀ _ (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Chal)) :
+      (Fintype.card Chal : ℝ) ≠ 0),
+    sum_const, card_range, nsmul_eq_mul] using
+    norm_projDB_compJointRun_le R_FS (ipFsBadDB r fsDecode doomed goodStep)
+      (not_ipFsBadDB_empty r fsDecode doomed goodStep) (fun _ => ε * (Fintype.card Chal : ℝ))
+      (fun _ z D _ => ipFsBadDB_stable r fsDecode doomed goodStep hε0 hε z D) A t
 
 /-- If `¬ ipFsBadDB` holds and all `r` round Fiat–Shamir queries are recorded in `D`, then
 `ip.decide` rejects any false statement `x ∉ lang`. -/
@@ -204,43 +179,30 @@ theorem ip_decide_false_of_not_ipFsBadDB {r : ℕ}
     (hrec : ∀ j : Fin r, D (slot j) = some (cs j)) :
     ip.decide x ms cs = false := by
   let fullTr := List.ofFn fun i : Fin r => (ms i, cs i)
-  have hdom : ∀ k ≤ r, doomed x (fullTr.take k) := by
-    intro k hk
-    induction k with
-    | zero => simpa only [List.take_zero] using hrbr.init_doomed x hx
-    | succ k ih =>
-      let j : Fin r := ⟨k, hk⟩
-      have hd := ih (Nat.le_of_lt hk)
-      have hgood : goodStep x (fullTr.take k) (ms j) (cs j) := by
-        by_contra hng
-        refine hnoBad ⟨slot j, cs j, hrec j, ?_⟩
-        unfold ipFsBadAt
-        rw [hdec j]
-        dsimp only
-        have hpos : 0 < (msgPrefix ms j).length := by
-          rw [length_msgPrefix]
-          omega
-        have hzip : (msgPrefix ms j).dropLast.zip (prevChals cs j) = fullTr.take k := by
-          rw [dropLast_msgPrefix, prevChals]
-          refine List.ext_getElem ?_ fun i _ _ => by
-            simp only [fullTr, List.getElem_zip, List.getElem_take, List.getElem_ofFn]
-          simp only [fullTr, j, List.length_zip, List.length_take, List.length_ofFn, min_self]
-        have hlast : (msgPrefix ms j).getLast (List.ne_nil_of_length_pos hpos) = ms j := by
-          simp only [msgPrefix_eq_take_append, List.getLast_concat]
-        exact ⟨hpos, (length_msgPrefix ms j).symm ▸ hk,
-          by rw [length_prevChals, length_msgPrefix], by rwa [hzip], by rwa [hzip, hlast]⟩
-      have hlt : k < fullTr.length := by
-        rw [List.length_ofFn]
-        exact hk
-      have hplen : (fullTr.take k).length < r := by
-        simp only [List.length_take, fullTr, List.length_ofFn, Nat.min_eq_left (Nat.le_of_lt hk)]
-        exact hk
-      rw [List.take_succ_eq_append_getElem hlt,
-        show fullTr[k]'hlt = (ms j, cs j) by simp only [fullTr, List.getElem_ofFn, j]]
-      exact hrbr.step_doomed x (fullTr.take k) (ms j) (cs j) hplen hd hgood
-  have hfull := hdom r le_rfl
-  rw [List.take_of_length_le (by simp only [fullTr, List.length_ofFn, le_rfl])] at hfull
-  exact hrbr.reject_of_doomed x ms cs hfull
+  refine hrbr.reject_of_doomed x ms cs <| by
+    simpa only [fullTr, List.take_of_length_le (List.length_ofFn ..).le] using
+      (Nat.rec (motive := fun k => k ≤ r → doomed x (fullTr.take k))
+        (fun _ => by simpa only [List.take_zero] using hrbr.init_doomed x hx) (fun k ih hk => by
+          let j : Fin r := ⟨k, hk⟩
+          have hd := ih (Nat.le_of_lt hk)
+          have hzip : (msgPrefix ms j).dropLast.zip (prevChals cs j) = fullTr.take k :=
+            List.ext_getElem (by simp only [dropLast_msgPrefix, prevChals, fullTr, j,
+              List.length_zip, List.length_take, List.length_ofFn, min_self]) fun _ _ _ => by
+                simp only [dropLast_msgPrefix, prevChals, fullTr, List.getElem_zip,
+                  List.getElem_take, List.getElem_ofFn]
+          rw [List.take_succ_eq_append_getElem (List.length_ofFn ▸ hk)]
+          simp only [fullTr, List.getElem_ofFn]
+          exact hrbr.step_doomed x (fullTr.take k) (ms j) (cs j)
+            ((List.length_take_le k fullTr).trans_lt hk) hd
+            (Classical.byContradiction fun hng => hnoBad ⟨slot j, cs j, hrec j, by
+              unfold ipFsBadAt
+              rw [hdec j]
+              exact ⟨(length_msgPrefix ms j).symm ▸ Nat.succ_pos _,
+                (length_msgPrefix ms j).symm ▸ hk,
+                by simp only [length_prevChals, length_msgPrefix], hzip.symm ▸ hd, by
+                  rw [hzip]
+                  simpa only [msgPrefix_eq_take_append, List.getLast_concat] using hng⟩⟩))
+        r le_rfl)
 
 end BadDB
 
@@ -253,16 +215,11 @@ private theorem measureProb_le_add_sum_cover {κ : Type*} [Fintype κ] {r : ℕ}
     measureProb ψ (univ.filter Win) ≤
       measureProb ψ (univ.filter P0) + ∑ j : Fin r, measureProb ψ (univ.filter (P1 j)) := by
   classical
-  have hsub : univ.filter Win ⊆
-      univ.filter P0 ∪ (univ : Finset (Fin r)).biUnion (fun j => univ.filter (P1 j)) := by
-    intro p hp
-    rw [mem_union, mem_biUnion]
-    rcases hcover p (mem_filter.mp hp).2 with h0 | ⟨j, hj⟩
-    · exact Or.inl (mem_filter.mpr ⟨mem_univ _, h0⟩)
-    · exact Or.inr ⟨j, mem_univ _, mem_filter.mpr ⟨mem_univ _, hj⟩⟩
-  exact ((measureProb_mono ψ hsub).trans
+  refine ((measureProb_mono ψ fun p hp => ?_).trans
       (Finset.sum_union_le_of_nonneg fun _ _ => sq_nonneg _)).trans
     (add_le_add_right (Finset.sum_biUnion_le_of_nonneg univ _ fun _ _ => sq_nonneg _) _)
+  simpa only [mem_union, mem_biUnion, mem_filter, mem_univ, true_and] using
+    hcover p (mem_filter.mp hp).2
 
 section Soundness
 
@@ -274,41 +231,31 @@ private theorem ipFsAugment_mismatch_sum_le (x₀ : ι_FS) (w₀ : W)
     (stmt : ι_FS × Chal × W → Stmt) (msgs : ι_FS × Chal × W → Fin r → Msg)
     (fsEnc : IPFSQuery Stmt Msg Chal → ι_FS) (A : QuantumOracleAlg ι_FS Chal W)
     (hinit : ‖A.init‖ ≤ 1) :
-    let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
-    ∑ j : Fin r, measureProb (compJointRun A_aug (A.queries + r))
+    ∑ j : Fin r, measureProb (compJointRun (ipFsAugment x₀ w₀ stmt msgs fsEnc A) (A.queries + r))
         (univ.filter fun p =>
           p.2 (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig p.1) (seqAugAcc p.1) j) ≠
             some (seqAugAcc p.1 j)) ≤
       2 * (r : ℝ) / (Fintype.card Chal : ℝ) := by
   let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
-  let slotOf (j : Fin r) (e : SeqAugReg r ι_FS Chal W) : ι_FS :=
+  let slotOf (j : Fin r) (e : SeqAugReg r ι_FS Chal W) :=
     ipFsQuerySlot stmt msgs fsEnc (seqAugOrig e) (seqAugAcc e) j
-  have hsn : ‖stdJointRun A_aug (A.queries + r)‖ ≤ 1 := by
-    rw [stdJointRun_eq_decompAll_compJointRun, decompAll.norm_map, norm_compJointRun]
-    exact (norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit
-  calc ∑ j : Fin r, measureProb (compJointRun A_aug (A.queries + r))
-          (univ.filter fun p => p.2 (slotOf j p.1) ≠ some (seqAugAcc p.1 j))
-      ≤ ∑ _j : Fin r, (2 / (Fintype.card Chal : ℝ)) := sum_le_sum fun j _ => by
-        have hrec := (norm_mismatch_decompAll_le (slotOf j) (fun e => seqAugAcc e j)
-          (stdJointRun A_aug (A.queries + r)) fun e D hne => by
-            rw [stdJointRun_apply_eq]
-            split_ifs with hfull
-            · have hzero : (A_aug.runAt addStep (fun x => (D x).get (hfull x))
-                  (A.queries + r)).ofLp e = 0 := by
-                by_contra hnz
-                have hH := ipFsAugment_run_support x₀ w₀ stmt msgs fsEnc A _ hnz j
-                exact hne (by rw [← Option.some_get (hfull (slotOf j e)), hH])
-              rw [hzero, mul_zero]
-            · rfl).trans
-          (mul_le_of_le_one_right (Real.sqrt_nonneg _) hsn)
-        rw [stdJointRun_eq_decompAll_compJointRun, decompAll_involutive] at hrec
-        have hsq := pow_le_pow_left₀ (norm_nonneg _) hrec 2
-        rw [norm_projOutcomes_sq, Real.sq_sqrt (by positivity)] at hsq
-        exact (le_of_eq (congrArg (measureProb _)
-          (Finset.ext fun _ => by simp only [mem_filter]))).trans hsq
-    _ = 2 * (r : ℝ) / (Fintype.card Chal : ℝ) := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        ring
+  refine (sum_le_sum (g := fun _ => 2 / (Fintype.card Chal : ℝ)) fun j _ => ?_).trans_eq (by
+    simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    ring)
+  have hrec := (norm_mismatch_decompAll_le (slotOf j) (fun e => seqAugAcc e j)
+    (stdJointRun A_aug (A.queries + r)) fun e D hne => by
+      rw [stdJointRun_apply_eq]
+      split_ifs with hfull
+      · exact mul_eq_zero_of_right _ (by_contra fun hnz => hne (by
+          rw [← Option.some_get (hfull (slotOf j e)),
+            ipFsAugment_run_support x₀ w₀ stmt msgs fsEnc A _ hnz j]))
+      · rfl).trans (mul_le_of_le_one_right (Real.sqrt_nonneg _) (by
+        rw [stdJointRun_eq_decompAll_compJointRun, decompAll.norm_map, norm_compJointRun]
+        exact (norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit))
+  have hsq := pow_le_pow_left₀ (norm_nonneg _) hrec 2
+  rw [stdJointRun_eq_decompAll_compJointRun, decompAll_involutive, norm_projOutcomes_sq,
+    Real.sq_sqrt (by positivity)] at hsq
+  convert hsq
 
 open Classical in
 /-- **Single-Channel Adaptive Multi-Round Fiat–Shamir QROM Soundness (from RBR Soundness)**:
@@ -345,60 +292,32 @@ theorem fiat_shamir_rbr_qrom_soundness
     Real.coe_toNNReal _ (expect_nonneg fun _ _ => measureProb_nonneg _ _)]
   simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast,
     NNReal.coe_div]
-  by_cases hne : Nonempty (ι_FS × Chal × W)
-  · obtain ⟨⟨x₀, _, w₀⟩⟩ := hne
-    let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
-    have hinit_aug : ‖A_aug.init‖ ≤ 1 :=
-      (norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit
-    let Win (e : SeqAugReg r ι_FS Chal W) : Prop :=
-      stmt (seqAugOrig e) ∉ lang ∧
-        ip.decide (stmt (seqAugOrig e)) (msgs (seqAugOrig e)) (seqAugAcc e) = true
-    have haug : (𝔼 H : ι_FS → Chal, measureProb (A.run addStep H)
-          (univ.filter fun a => stmt a ∉ lang ∧
-            ipFSVerify ip (H ∘ fsEnc) (stmt a) (msgs a) = true)) =
-        (Game.succProbability (compOracleGame A_aug hinit_aug (A.queries + r) Win) : ℝ) := by
-      rw [← uniformROGameAt_eq_compOracle A_aug hinit_aug (A.queries + r) Win,
-        succProbability_uniformROGameAt,
-        Real.coe_toNNReal _ (expect_nonneg fun _ _ => measureProb_nonneg _ _)]
-      exact expect_congr rfl fun H _ =>
-        (measureProb_ipFsAugment_run_eq x₀ w₀ stmt msgs fsEnc A H
-          (fun a c => stmt a ∉ lang ∧ ip.decide (stmt a) (msgs a) c = true)).symm
-    let Bad := ipFsBadDB r fsDecode doomed goodStep
-    let Mis (j : Fin r) (p : SeqAugReg r ι_FS Chal W × OracleDB ι_FS Chal) : Prop :=
-      p.2 (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig p.1) (seqAugAcc p.1) j) ≠
-        some (seqAugAcc p.1 j)
-    have hcov := measureProb_le_add_sum_cover (compJointRun A_aug (A.queries + r))
-      (fun p => Win p.1) (fun p => Bad p.2) Mis fun ⟨e, D⟩ ⟨hnl, hacc⟩ => by
-        by_contra hnone
-        push Not at hnone
-        have hf := ip_decide_false_of_not_ipFsBadDB hrbr hnl (msgs (seqAugOrig e))
-          (seqAugAcc e) (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig e) (seqAugAcc e))
-          (hfs_inv (seqAugOrig e) · (seqAugAcc e)) hnone.1
-          (fun j => by simpa only [Mis, not_not] using hnone.2 j)
-        rw [hf] at hacc
-        cases hacc
-    have hbad_nn := succProbability_compBadDBGame_le R_FS Bad
-      (not_ipFsBadDB_empty r fsDecode doomed goodStep) (fun _ => ε * Fintype.card Chal)
-      (fun _ z D _ => by
-        obtain ⟨F, hFc, hst⟩ := ipFsBadDB_stable r fsDecode doomed goodStep ε.coe_nonneg hε z D
-        exact ⟨F, by exact_mod_cast hFc, hst⟩)
-      A_aug hinit_aug (A.queries + r)
-    have hterm : 6 * (ε * (Fintype.card Chal : ℝ≥0)) / (Fintype.card Chal : ℝ≥0) = 6 * ε := by
-      rw [← mul_assoc, mul_div_cancel_right₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
-    simp only [hterm, sum_const, card_range, nsmul_eq_mul, mul_pow, NNReal.sq_sqrt] at hbad_nn
-    have hpow : ((A.queries + r : ℕ) : ℝ≥0) ^ 2 ≤ ((q + r : ℕ) : ℝ≥0) ^ 2 :=
-      pow_le_pow_left (Nat.cast_le.mpr (Nat.add_le_add_right hq r)) 2
-    have hbad : (Game.succProbability (compBadDBGame A_aug hinit_aug (A.queries + r) Bad) : ℝ) ≤
-        6 * ((q + r : ℕ) : ℝ) ^ 2 * (ε : ℝ) := by
-      have hnn := hbad_nn.trans (mul_le_mul_left hpow (6 * ε))
-      simpa only [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast, mul_assoc,
-        mul_comm, mul_left_comm] using NNReal.coe_le_coe.mpr hnn
-    rw [succProbability_stateQromGame, Real.coe_toNNReal _ (measureProb_nonneg _ _)] at haug hbad
-    change (𝔼 H : ι_FS → Chal, measureProb (A.run addStep H) _) ≤ _
-    linarith [haug, hcov, hbad, ipFsAugment_mismatch_sum_le x₀ w₀ stmt msgs fsEnc A hinit]
-  · have := not_nonempty_iff.mp hne
-    simp only [measureProb, Finset.univ_eq_empty, filter_empty, sum_empty, Fintype.expect_const]
+  rcases isEmpty_or_nonempty (ι_FS × Chal × W) with _ | ⟨⟨x₀, _, w₀⟩⟩
+  · simp only [measureProb, Finset.univ_eq_empty, filter_empty, sum_empty, Fintype.expect_const]
     positivity
+  · let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
+    let Win (e : SeqAugReg r ι_FS Chal W) := stmt (seqAugOrig e) ∉ lang ∧
+      ip.decide (stmt (seqAugOrig e)) (msgs (seqAugOrig e)) (seqAugAcc e) = true
+    refine (((expect_congr rfl fun H _ => (measureProb_ipFsAugment_run_eq x₀ w₀ stmt msgs fsEnc A H
+        (fun a c => stmt a ∉ lang ∧ ip.decide (stmt a) (msgs a) c = true)).symm).trans
+      (measureProb_compJointRun_adv_eq_expect A_aug (A.queries + r) Win).symm).trans_le ?_)
+    refine (measureProb_le_add_sum_cover (compJointRun A_aug (A.queries + r)) (fun p => Win p.1)
+      (fun p => ipFsBadDB r fsDecode doomed goodStep p.2)
+      (fun j p => p.2 (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig p.1) (seqAugAcc p.1) j) ≠
+        some (seqAugAcc p.1 j)) fun ⟨e, D⟩ ⟨hnl, hacc⟩ => Classical.byContradiction fun hnone => by
+        push Not at hnone
+        exact Bool.false_ne_true <| (ip_decide_false_of_not_ipFsBadDB hrbr hnl
+          (msgs (seqAugOrig e)) (seqAugAcc e)
+          (ipFsQuerySlot stmt msgs fsEnc (seqAugOrig e) (seqAugAcc e))
+          (hfs_inv (seqAugOrig e) · (seqAugAcc e)) hnone.1 hnone.2).symm.trans hacc).trans
+      (add_le_add ?_ (by convert ipFsAugment_mismatch_sum_le x₀ w₀ stmt msgs fsEnc A hinit))
+    simpa only [projDB, norm_projOutcomes_sq, mul_pow,
+      Real.sq_sqrt (by positivity : (0 : ℝ) ≤ 6 * ε), ← mul_assoc,
+      mul_comm (((q + r : ℕ) : ℝ) ^ 2) 6] using pow_le_pow_left₀ (norm_nonneg _)
+        ((norm_projDB_ipFsBadDB_le R_FS r fsDecode doomed goodStep ε.coe_nonneg hε A_aug
+          (A.queries + r)).trans <| (mul_le_of_le_one_right (by positivity)
+            ((norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit)).trans
+          (by gcongr : _ ≤ ((q + r : ℕ) : ℝ) * Real.sqrt (6 * (ε : ℝ)))) 2
 
 end Soundness
 
@@ -453,60 +372,36 @@ private theorem sumcheck2_rbr :
   init_doomed _ hx h0 := hx (Set.mem_singleton_iff.mpr h0)
   step_doomed _ _ _ _ _ _ hg := hg
   reject_of_doomed s msgs chals hdom := by
-    have hof : (List.ofFn fun j : Fin 2 => (msgs j, chals j)) =
-        [(msgs 0, chals 0), (msgs 1, chals 1)] := by
-      simp only [List.ofFn_succ, Fin.succ_zero_eq_one, List.ofFn_zero]
-    rw [hof] at hdom
-    simp only [sumcheck2IP, decide_eq_false_iff_not]
-    rintro ⟨h0, h1, h2⟩
-    rcases hdom with hn0 | hn1 | hn2
-    · exact hn0 h0
-    · exact hn1 h1
-    · exact hn2 h2
+    simp only [List.ofFn_succ, Fin.succ_zero_eq_one, List.ofFn_zero, sumcheck2Doomed] at hdom
+    simpa only [sumcheck2IP, decide_eq_false_iff_not, not_and_or] using hdom
 
 private theorem linear_sumcheck_root_unique (a b t c₁ c₂ : ZMod 101) (ht : t ≠ 0)
     (hsum : a + (a + b) = t) (h1 : a + b * c₁ = 0) (h2 : a + b * c₂ = 0) :
     c₁ = c₂ := by
   have : Fact (Nat.Prime 101) := ⟨by decide⟩
-  have hb : b ≠ 0 := by
-    intro hb0
-    rw [hb0, zero_mul, add_zero] at h1
-    rw [h1, hb0, add_zero, add_zero] at hsum
-    exact ht hsum.symm
-  have h1' : b * c₁ = -a := by rwa [← add_eq_zero_iff_eq_neg']
-  have h2' : b * c₂ = -a := by rwa [← add_eq_zero_iff_eq_neg']
-  exact mul_left_cancel₀ hb (h1'.trans h2'.symm)
+  have hb : b ≠ 0 := fun hb0 => ht (by grind)
+  exact mul_left_cancel₀ hb ((add_eq_zero_iff_eq_neg'.mp h1).trans
+    (add_eq_zero_iff_eq_neg'.mp h2).symm)
 
 open Classical in
 private theorem sumcheck2_bad_card_le (s : ZMod 101) (pref : List (Sumcheck2Msg × ZMod 101))
     (m : Sumcheck2Msg) (hlen : pref.length < 2) (hdom : sumcheck2Doomed s pref) :
     ((univ.filter fun c : ZMod 101 => ¬ sumcheck2GoodStep s pref m c).card : ℝ) ≤
       (1 / 101 : ℝ) * (Fintype.card (ZMod 101) : ℝ) := by
-  have hle1 : (univ.filter fun c : ZMod 101 => ¬ sumcheck2GoodStep s pref m c).card ≤ 1 := by
-    refine Finset.card_le_one.mpr fun c₁ hc₁ c₂ hc₂ => ?_
-    have hn1 := (mem_filter.mp hc₁).2
-    have hn2 := (mem_filter.mp hc₂).2
-    match pref with
-    | [] =>
-      simp only [sumcheck2GoodStep, List.nil_append, sumcheck2Doomed, not_or, not_not] at hn1 hn2
-      exact linear_sumcheck_root_unique m.1 m.2 s c₁ c₂ hdom hn1.1 hn1.2 hn2.2
-    | [(p₀, c₀)] =>
-      simp only [sumcheck2GoodStep, List.singleton_append, sumcheck2Doomed,
-        not_or, not_not] at hn1 hn2
-      obtain ⟨h0, hsum1, hz1⟩ := hn1
-      obtain ⟨_, _, hz2⟩ := hn2
-      have ht : p₀.1 + p₀.2 * c₀ ≠ 0 := hdom.resolve_left fun h => h h0
-      exact linear_sumcheck_root_unique m.1 m.2 (p₀.1 + p₀.2 * c₀) c₁ c₂ ht hsum1 hz1 hz2
-    | _ :: _ :: _ =>
-      simp only [List.length_cons] at hlen
-      omega
-  have hcard : (Fintype.card (ZMod 101) : ℝ) = 101 := by
-    rw [ZMod.card]
-    norm_num
-  have hcast : ((univ.filter fun c : ZMod 101 => ¬ sumcheck2GoodStep s pref m c).card : ℝ) ≤ 1 := by
-    exact_mod_cast hle1
-  rw [hcard]
-  linarith
+  suffices (univ.filter fun c : ZMod 101 => ¬ sumcheck2GoodStep s pref m c).card ≤ 1 by
+    simpa only [ZMod.card, Nat.cast_ofNat, Nat.cast_one,
+      one_div_mul_cancel (by norm_num : (101 : ℝ) ≠ 0)] using (Nat.cast_le (α := ℝ)).mpr this
+  refine Finset.card_le_one.mpr fun c₁ hc₁ c₂ hc₂ => match pref with
+    | [] => by
+      simp only [mem_filter, sumcheck2GoodStep, List.nil_append, sumcheck2Doomed, not_or,
+        not_not] at hc₁ hc₂
+      exact linear_sumcheck_root_unique m.1 m.2 s c₁ c₂ hdom hc₁.2.1 hc₁.2.2 hc₂.2.2
+    | [(p₀, c₀)] => by
+      simp only [mem_filter, sumcheck2GoodStep, List.singleton_append, sumcheck2Doomed,
+        not_or, not_not] at hc₁ hc₂
+      exact linear_sumcheck_root_unique m.1 m.2 _ c₁ c₂ (hdom.resolve_left (· hc₁.2.1))
+        hc₁.2.2.1 hc₁.2.2.2 hc₂.2.2.2
+    | _ :: _ :: _ => absurd hlen (Nat.not_lt_of_ge (Nat.le_add_left 2 _))
 
 private def sumcheck2FsEnc :
     IPFSQuery (ZMod 101) Sumcheck2Msg (ZMod 101) → Sumcheck2FSQuery
@@ -540,12 +435,7 @@ private theorem sumcheck2WitnessAlg_run (H : Sumcheck2FSQuery → ZMod 101) :
       ket (Sum.inl (1, (1, -1)), H (Sum.inl (1, (1, -1))), ()) := by
   simp only [QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue, sumcheck2WitnessAlg,
     LinearIsometry.id_apply]
-  ext ⟨x, y, w⟩
-  rw [valueOracle_apply, addStep_apply, ket_apply, ket_apply]
-  by_cases hx : x = Sum.inl (1, (1, -1))
-  · subst hx
-    simp only [Prod.mk.injEq, true_and, sub_eq_zero, eq_comm (a := y)]
-  · simp only [Prod.mk.injEq, hx, false_and, ↓reduceIte]
+  convert (valueOracle_addStep_ket H (Sum.inl (1, (1, -1))) 0 ()).trans (by rw [zero_add])
 
 private theorem sumcheck2Witness_verify_iff (H : Sumcheck2FSQuery → ZMod 101) :
     ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true ↔

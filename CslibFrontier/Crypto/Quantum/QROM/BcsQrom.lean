@@ -9,11 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Quantum.QROM.BcsAugmentReadout
 import CslibFrontier.Foundations.Data.BitString.List
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Adaptive QROM soundness and deterministic-RBR knowledge soundness of the BCS transform
@@ -107,21 +102,14 @@ theorem cms_sq_expand {σ : ℕ} (Q_MT' Q_FS' r : ℕ) {ε : ℝ} (hε : 0 ≤ �
       (Q_FS' : ℝ) * Real.sqrt (6 * ε)) ^ 2 ≤
       12 * (Q_FS' : ℝ) ^ 2 * ε +
         12 * (Q_MT' : ℝ) ^ 2 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ := by
-  have ha : 0 ≤ 6 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ := by positivity
-  have hb : 0 ≤ 6 * ε := by linarith
-  set u := (Q_MT' : ℝ) * Real.sqrt (6 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ)
-  set v := (Q_FS' : ℝ) * Real.sqrt (6 * ε)
-  have huv : (u + v) ^ 2 ≤ 2 * u ^ 2 + 2 * v ^ 2 := by nlinarith [sq_nonneg (u - v)]
-  have hu2 : u ^ 2 = (Q_MT' : ℝ) ^ 2 * (6 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) /
-      (2 : ℝ) ^ σ) := by
-    rw [mul_pow, Real.sq_sqrt ha]
-  have hv2 : v ^ 2 = (Q_FS' : ℝ) ^ 2 * (6 * ε) := by
-    rw [mul_pow, Real.sq_sqrt hb]
-  rw [hu2, hv2] at huv
-  linarith [show 2 * ((Q_MT' : ℝ) ^ 2 * (6 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) /
-        (2 : ℝ) ^ σ)) + 2 * ((Q_FS' : ℝ) ^ 2 * (6 * ε)) =
-      12 * (Q_FS' : ℝ) ^ 2 * ε +
-        12 * (Q_MT' : ℝ) ^ 2 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ by ring]
+  let a := 6 * (3 * (Q_MT' : ℝ) + (r : ℝ) * (Q_FS' : ℝ)) / (2 : ℝ) ^ σ
+  have ha : 0 ≤ a := by positivity
+  calc _ ≤ 2 * ((Q_MT' : ℝ) * Real.sqrt a) ^ 2 + 2 * ((Q_FS' : ℝ) * Real.sqrt (6 * ε)) ^ 2 := by
+        nlinarith [sq_nonneg ((Q_MT' : ℝ) * Real.sqrt a - (Q_FS' : ℝ) * Real.sqrt (6 * ε))]
+    _ = _ := by
+        rw [mul_pow, Real.sq_sqrt ha, mul_pow, Real.sq_sqrt (by linarith)]
+        dsimp only [a]
+        ring
 
 private theorem bcs_aug_accept_prob_eq
     [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
@@ -144,19 +132,12 @@ private theorem bcs_aug_accept_prob_eq
           bcsVerify iop (fun _ b => List.ofFn (H₁ (mtEnc b))) [] encSym
             (chainedFS (H₂ ∘ fsEnc)) (stmt a) (prf a) = true) := by
   dsimp only
-  rw [bcsVerifyAugment_runAt_eq]
-  have hpush := measureProb_pushState
-    (bcsFinalEmbed_injective (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂)
-    (A.runAt H₁ H₂ A.sched.length)
-    (fun e => P (bcsAugOrig e) ∧
-      bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true)
-  refine hpush.trans ?_
-  refine congrArg (measureProb _) (Finset.ext fun a => ?_)
-  simp only [mem_filter, mem_univ, true_and]
-  exact and_congr_right fun _ => by
-    change bcsVerifyFromAcc iop stmt prf a (bcsTrueChals stmt prf fsEnc H₂ a)
-        (bcsTrueMt (K := K) iop encSym stmt prf mtEnc fsEnc H₁ H₂ a) = true ↔ _
-    rw [bcsVerifyFromAcc_eq_bcsVerify iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (hK a _)]
+  rw [bcsVerifyAugment_runAt_eq, measureProb_pushState
+    (bcsFinalEmbed_injective (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂)]
+  exact congrArg (measureProb _) (Finset.ext fun a => by
+    simp only [mem_filter, mem_univ, true_and]
+    dsimp only [bcsFinalEmbed, bcsAugOrig, bcsAugChals, bcsAugMt]
+    rw [bcsVerifyFromAcc_eq_bcsVerify iop encSym stmt prf mtEnc fsEnc H₁ H₂ a (hK a _)])
 
 end BcsQromHelpers
 
@@ -236,28 +217,20 @@ theorem bcs_qrom_soundness
     let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
     let R := bcsAugReadout iop encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc
       hfs_inv hmt_leaf hmt_node hK
-    have hinit_aug : ‖A_aug.init‖ ≤ 1 := by rwa [norm_bcsVerifyAugment_init]
     have hcounts := bcsVerifyAugment_schedCounts (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc
       fsEnc A
-    have hmain := bcs_readout_qrom_soundness R_FS hrbr hε0 hε R A_aug hinit_aug A_aug.sched.length
-      fun H₁ H₂ e hnz _ =>
+    have hmain := bcs_readout_qrom_soundness R_FS hrbr hε0 hε R A_aug
+      (by rwa [norm_bcsVerifyAugment_init]) A_aug.sched.length fun H₁ H₂ e hnz _ =>
         let hs := bcsVerifyAugment_hsupp K x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ e hnz
         ⟨hs.1, fun m _ => hs.2 m⟩
     rw [hcounts.1, hcounts.2] at hmain
-    refine (le_of_eq ?_).trans hmain
-    refine Finset.expect_congr rfl fun H _ => ?_
-    have hacc := bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A
-      (fun a => stmt a ∉ lang) H.1 H.2
-    exact hacc.symm.trans
-      (congrArg (measureProb _) (by ext; simp only [mem_filter, R, bcsAugReadout]))
-  · rw [not_nonempty_iff] at hne
-    have hzero : ∀ H : (ι_MT → BitString σ) × (ι_FS → Chal),
-        measureProb (A.runAt H.1 H.2 A.sched.length)
-          (univ.filter fun a => stmt a ∉ lang ∧
-            bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
-              (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true) = 0 := fun _ => by
-      simp [measureProb, Finset.univ_eq_empty]
-    simp only [hzero, Finset.expect_const_zero]
+    refine (le_of_eq (Finset.expect_congr rfl fun H _ => ?_)).trans hmain
+    exact (bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A
+      (fun a => stmt a ∉ lang) H.1 H.2).symm.trans
+      (congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, R, bcsAugReadout]))
+  · have := not_nonempty_iff.mp hne
+    simp only [measureProb, Finset.univ_eq_empty, Finset.filter_empty, Finset.sum_empty,
+      Finset.expect_const_zero]
     positivity
 
 open Classical in
@@ -303,11 +276,10 @@ theorem bcs_qrom_soundness_expanded
         12 * Q_MT' ^ 2 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
-  have htight := bcs_qrom_soundness R_FS hrbr hε0 hε encSym decSym hdec defaultSym stmt prf
-    toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK A hinit
-  dsimp only at htight ⊢
-  linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
-    (schedCountChan2 A.sched A.sched.length + r) r hε0]
+  exact (bcs_qrom_soundness R_FS hrbr hε0 hε encSym decSym hdec defaultSym stmt prf
+    toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node hK A hinit).trans <| by
+    linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
+      (schedCountChan2 A.sched A.sched.length + r) r hε0]
 
 /-- Joint output-and-acceptance marginal of `bcsQromExtractorState`: for every decidable predicate
 `P` on the adversary's output register `a`, measuring `bcsQromExtractorState` yields the exact same
@@ -330,12 +302,7 @@ theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
           (univ.filter fun a => P a ∧
             bcsVerify iop (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
               (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true) := by
-  let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
-  have hm := measureProb_compTwoRun_adv_eq_expect A_aug A_aug.sched.length
-    (fun e => P (bcsAugOrig e) ∧
-      bcsVerifyFromAcc iop stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true)
-  rw [bcsQromExtractorState]
-  exact hm.trans (Finset.expect_congr rfl fun H _ =>
+  exact (measureProb_compTwoRun_adv_eq_expect _ _ _).trans (Finset.expect_congr rfl fun H _ =>
     bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A P H.1 H.2)
 
 open Classical in
@@ -411,27 +378,23 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
   let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
   let R := bcsAugReadout iop encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc
     hfs_inv hmt_leaf hmt_node hK
-  have hinit_aug : ‖A_aug.init‖ ≤ 1 := by rwa [norm_bcsVerifyAugment_init]
   have hcounts := bcsVerifyAugment_schedCounts (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc
     fsEnc A
-  obtain ⟨hmarg, hfail⟩ := bcs_readout_qrom_knowledge_soundness R_FS hks hε0 hε R A_aug hinit_aug
-    A_aug.sched.length fun H₁ H₂ e hnz _ =>
+  obtain ⟨hmarg, hfail⟩ := bcs_readout_qrom_knowledge_soundness R_FS hks hε0 hε R A_aug
+    (by rwa [norm_bcsVerifyAugment_init]) A_aug.sched.length fun H₁ H₂ e hnz _ =>
       let hs := bcsVerifyAugment_hsupp K x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H₁ H₂ e hnz
       ⟨hs.1, fun m _ => hs.2 m⟩
   rw [hcounts.1, hcounts.2] at hfail
-  refine ⟨fun P _ => ?_, ?_, (le_of_eq ?_).trans hfail⟩
-  · rw [bcsQromExtractorState]
-    refine (hmarg (fun e => P (bcsAugOrig e))).trans (Finset.expect_congr rfl fun H _ => ?_)
-    rw [bcsVerifyAugment_runAt_eq]
-    exact measureProb_pushState
-      (bcsFinalEmbed_injective (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H.1 H.2)
-      (A.runAt H.1 H.2 A.sched.length) (fun e => P (bcsAugOrig e))
-  · simpa only [true_and] using bcsQromExtractorState_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀
-      iop encSym stmt prf mtEnc fsEnc hK A (fun _ => True)
-  · dsimp only
-    rw [bcsQromExtractorState]
-    exact congrArg (measureProb _) (Finset.ext fun ⟨e, D_MT, D_FS⟩ => by
-      simp only [mem_filter, R, bcsAugReadout])
+  refine ⟨fun P _ => (hmarg (fun e => P (bcsAugOrig e))).trans (Finset.expect_congr rfl fun H _ =>
+      bcsVerifyAugment_runAt_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A H.1 H.2 ▸
+        measureProb_pushState
+          (bcsFinalEmbed_injective (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H.1 H.2) _
+          _),
+    (by
+      simpa only [true_and] using bcsQromExtractorState_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀
+        iop encSym stmt prf mtEnc fsEnc hK A (fun _ => True)),
+    (le_of_eq (congrArg (measureProb _) (Finset.ext fun ⟨_, _, _⟩ => by
+      simp only [mem_filter, R, bcsAugReadout]))).trans hfail⟩
 
 open Classical in
 /-- Expanded polynomial form of `bcs_qrom_deterministic_rbr_knowledge_soundness` (via
@@ -492,16 +455,15 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness_expanded [DecidableEq Cha
         12 * Q_MT' ^ 2 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
-  have hε0 : 0 ≤ ε := nonneg_of_mul_nonneg_left ((Nat.cast_nonneg _).trans
-    (hε (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) [] (fun _ => defaultSym) (hks.init_doomed _)))
-    (Nat.cast_pos.mpr Fintype.card_pos)
   obtain ⟨h1, h2, h3⟩ := bcs_qrom_deterministic_rbr_knowledge_soundness R_FS x₁₀ x₂₀ w₀ hks hε
     encSym decSym hdec defaultSym stmt prf toBits mtEnc fsDecode fsEnc hfs_inv hmt_leaf hmt_node
     hK A hinit
-  refine ⟨h1, h2, ?_⟩
-  dsimp only at h3 ⊢
-  linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
-    (schedCountChan2 A.sched A.sched.length + r) r hε0]
+  exact ⟨h1, h2, h3.trans <| by
+    linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
+      (schedCountChan2 A.sched A.sched.length + r) r
+      (nonneg_of_mul_nonneg_left ((Nat.cast_nonneg _).trans
+        (hε (stmt ((x₁₀, 0), (x₂₀, 0), w₀)) [] (fun _ => defaultSym) (hks.init_doomed _)))
+        (Nat.cast_pos.mpr Fintype.card_pos))]⟩
 
 end BcsQromMain
 
@@ -554,15 +516,11 @@ private theorem bcsD1_rbr_ks :
     IOPDeterministicRoundByRoundKnowledgeSoundness bcsD1Iop bcsD1Rel bcsD1Extract
       (fun _ pref => ∀ p ∈ pref, p.2 ≠ 0) (fun _ _ _ c => c ≠ 0) where
   init_doomed _ _ h := by cases h
-  step_doomed _ pref π c hd hg p hp := by
-    rcases List.mem_append.mp hp with hp | hp
-    · exact hd p hp
-    · rcases List.mem_singleton.mp hp with rfl; exact hg
+  step_doomed _ _ _ _ hd hg p hp :=
+    (List.mem_append.mp hp).elim (hd p) fun h => (List.mem_singleton.mp h) ▸ hg
   extract_of_doomed x oracles chals hd hacc := by
     have h0 : chals 0 ≠ 0 := hd (oracles 0, chals 0) (List.mem_ofFn.mpr ⟨0, rfl⟩)
-    simp only [iopVerify, iopAnswers, bcsD1Iop, List.map_cons, List.map_nil, List.headD_cons,
-      Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hacc
-    exact hacc.elim id fun ⟨hc0, _⟩ => absurd hc0 h0
+    simp_all [iopVerify, iopAnswers, bcsD1Iop, bcsD1Rel, bcsD1Extract]
 
 private def bcsD1Prf :
     TwoAdvReg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit → BCSProof 2 Bool
@@ -576,31 +534,11 @@ private theorem bcsD1_hfs_inv
     bcsD1FsDecode (bcsD1FsEnc (false, rootPrefix (bcsD1Prf a).roots j,
         List.ofFn (prefixChallenges chals j))) =
       (false, rootPrefix (bcsD1Prf a).roots j, List.ofFn (prefixChallenges chals j)) := by
-  rcases a with ⟨⟨x₁, y₁⟩, ⟨x₂, y₂⟩, w⟩
+  rcases a with ⟨⟨_, y₁⟩, _, _⟩
   fin_cases j
-  · have hpre : List.ofFn (prefixChallenges chals (0 : Fin 2)) = [] := List.ofFn_zero
-    have hrt : rootPrefix (bcsD1Prf ((x₁, y₁), (x₂, y₂), w)).roots (0 : Fin 2) =
-        [List.ofFn y₁] := by
-      simp only [rootPrefix, bcsD1Prf, List.ofFn_succ, List.ofFn_zero]; rfl
-    change bcsD1FsDecode (bcsD1FsEnc (false,
-        rootPrefix (bcsD1Prf ((x₁, y₁), (x₂, y₂), w)).roots (0 : Fin 2),
-        List.ofFn (prefixChallenges chals (0 : Fin 2)))) =
-      (false, rootPrefix (bcsD1Prf ((x₁, y₁), (x₂, y₂), w)).roots (0 : Fin 2),
-        List.ofFn (prefixChallenges chals (0 : Fin 2)))
-    rw [hpre, hrt]
-    simp only [bcsD1FsEnc, bcsD1FsDecode, BitString.ofList_ofFn]
-  · have hpre : List.ofFn (prefixChallenges chals (1 : Fin 2)) = [chals 0] := by
-      simp only [prefixChallenges, List.ofFn_succ, List.ofFn_zero]; rfl
-    have hrt : rootPrefix (bcsD1Prf ((x₁, y₁), (x₂, y₂), w)).roots (1 : Fin 2) =
-        [List.ofFn y₁, List.ofFn (0 : BitString 12)] := by
-      simp only [rootPrefix, bcsD1Prf, List.ofFn_succ, List.ofFn_zero]; rfl
-    change bcsD1FsDecode (bcsD1FsEnc (false,
-        rootPrefix (bcsD1Prf ((x₁, y₁), (x₂, y₂), w)).roots (1 : Fin 2),
-        List.ofFn (prefixChallenges chals (1 : Fin 2)))) =
-      (false, rootPrefix (bcsD1Prf ((x₁, y₁), (x₂, y₂), w)).roots (1 : Fin 2),
-        List.ofFn (prefixChallenges chals (1 : Fin 2)))
-    rw [hpre, hrt]
-    simp only [bcsD1FsEnc, bcsD1FsDecode, BitString.ofList_ofFn]
+  · exact congrArg (fun x => (false, [List.ofFn x], [])) (BitString.ofList_ofFn y₁)
+  · exact congrArg₂ (fun x z => (false, [List.ofFn x, List.ofFn z], [chals 0]))
+      (BitString.ofList_ofFn y₁) (BitString.ofList_ofFn 0)
 
 private noncomputable def bcsD1Alg :
     TwoChannelQromAlg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit where
@@ -611,39 +549,22 @@ private noncomputable def bcsD1Alg :
 private theorem bcsD1Alg_runAt_zero :
     bcsD1Alg.runAt (fun _ => 0) (fun _ => 0) bcsD1Alg.sched.length =
       ket ((Sum.inl false, 0), (Sum.inl (false, 0), 0), ()) := by
-  let a₀ : TwoAdvReg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12) Unit :=
-    ((.inl false, 0), (.inl (false, 0), 0), ())
-  have h1 : advOracleChan1 (fun _ : BcsD1MtDom => (0 : BitString 12)) (ket a₀) = ket a₀ := by
-    ext ⟨⟨_, _⟩, ⟨_, _⟩, _⟩; rw [advOracleChan1_apply, sub_zero]
-  have h2 : advOracleChan2 (fun _ : BcsD1FsDom => (0 : BitString 12)) (ket a₀) = ket a₀ := by
-    ext ⟨⟨_, _⟩, ⟨_, _⟩, _⟩; rw [advOracleChan2_apply, sub_zero]
-  change advOracleChan2 (fun _ => 0) (advOracleChan1 (fun _ => 0) (ket a₀)) = ket a₀
-  rw [h1, h2]
+  ext ⟨⟨_, _⟩, ⟨_, _⟩, _⟩
+  change (advOracleChan2 (fun _ => 0) (advOracleChan1 (fun _ => 0) (ket _))).ofLp _ = _
+  simp [advOracleChan2_apply, advOracleChan1_apply]
 
 private theorem bcsD1_verify_zero :
     bcsVerify bcsD1Iop (fun _ _ => List.ofFn (0 : BitString 12)) [] (fun b => [b])
       (chainedFS ((fun _ : BcsD1FsDom => (0 : BitString 12)) ∘ bcsD1FsEnc)) false
-      (bcsD1Prf ((.inl false, 0), (.inl (false, 0), 0), ())) = true := by
-  have hch : ∀ (rts : Fin 2 → List Bool) (j : Fin 2),
-      bcsChallenge (chainedFS ((fun _ : BcsD1FsDom => (0 : BitString 12)) ∘ bcsD1FsEnc)) false
-        rts j = 0 := fun _ _ => rfl
-  have hroot :
-      merkleRootOfPath (fun _ _ => List.ofFn (0 : BitString 12)) [] [false] 0
-        [List.ofFn (0 : BitString 12)] = List.ofFn (0 : BitString 12) := rfl
-  simp only [bcsVerify, bcsD1Iop, bcsD1Prf, List.zip_cons_cons, List.zip_nil_right,
-    List.all_cons, List.all_nil, List.length_cons, List.length_nil, beq_self_eq_true,
-    MerkleOpening.verify, merkleVerify, hroot, Fin.val_zero, pow_one,
-    show (0 : ℕ) < 2 from by norm_num, decide_true, ↓reduceIte, hch, and_self,
-    Bool.or_true, Bool.and_true]
+      (bcsD1Prf ((.inl false, 0), (.inl (false, 0), 0), ())) = true :=
+  rfl
 
 private theorem card_bitString12 : (Fintype.card (BitString 12) : ℝ) = 4096 := by
-  rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-  norm_num
+  norm_num [BitString.card]
 
 private theorem bcsD1_escape_le {s : Finset (BitString 12)} (hs : ∀ c, c ∈ s ↔ c = 0) :
     (s.card : ℝ) ≤ ((1 : ℝ) / 4096) * (Fintype.card (BitString 12) : ℝ) := by
-  have heq : s = {0} := Finset.ext fun c => by simp only [hs, mem_singleton]
-  rw [heq, card_singleton, Nat.cast_one, card_bitString12]
+  rw [show s = {0} from Finset.ext fun c => by simp [hs], card_singleton, card_bitString12]
   norm_num
 
 private theorem bcsD1_rhs_lt_one :

@@ -75,39 +75,25 @@ private theorem merkleInputs_take_eq_merkleInputAt (hTree : List Bool → List B
         ∃ l ≤ t, q = merkleInputAt hTree leaf idx path l := by
   intro t ht
   induction t with
-  | zero =>
-    simp only [List.take_zero, merkleInputs, List.foldl_nil, List.headD_cons, merkleInputAt,
-      List.mem_singleton, Nat.le_zero, exists_eq_left, true_and]
-    exact fun _ hq => hq
+  | zero => simp [merkleInputs, merkleInputAt]
   | succ t ih =>
     obtain ⟨hhead, hmem⟩ := ih (Nat.le_of_succ_le ht)
-    have hlt : t < path.length := ht
-    have htake : path.take (t + 1) = path.take t ++ [path[t]'hlt] :=
-      List.take_succ_eq_append_getElem hlt
-    have hsib : path.getD t [] = path[t]'hlt := List.getD_eq_getElem path [] hlt
     have hsnd := snd_foldl_merkleInputsStep (H := fun _ => hTree) (k := []) leaf idx (path.take t)
-    rw [List.length_take_of_le (Nat.le_of_lt hlt)] at hsnd
+    rw [List.length_take_of_le (Nat.le_of_lt ht)] at hsnd
     rw [merkleInputs] at hhead
-    have hstep : merkleInputs (fun _ => hTree) [] leaf idx (path.take (t + 1)) =
-        merkleInputAt hTree leaf idx path (t + 1) ::
-          merkleInputs (fun _ => hTree) [] leaf idx (path.take t) := by
-      rw [merkleInputs, htake, List.foldl_concat]
-      simp only [merkleInputsStep, merkleInputs, hsnd, hhead, merkleInputAt, hsib]
-    rw [hstep]
-    refine ⟨rfl, fun q hq => ?_⟩
-    rcases List.mem_cons.mp hq with rfl | hrest
-    · exact ⟨t + 1, le_rfl, rfl⟩
-    · obtain ⟨l, hl, rfl⟩ := hmem q hrest
-      exact ⟨l, Nat.le_succ_of_le hl, rfl⟩
+    rw [merkleInputs, List.take_succ_eq_append_getElem ht, List.foldl_concat]
+    simp only [merkleInputsStep, hsnd, hhead, ← List.getD_eq_getElem path [] ht]
+    refine ⟨rfl, fun q hq => (List.mem_cons.mp hq).elim (fun h => ⟨t + 1, le_rfl, h⟩) fun h => ?_⟩
+    obtain ⟨l, hl, rfl⟩ := hmem q h
+    exact ⟨l, Nat.le_succ_of_le hl, rfl⟩
 
 /-- `merkleRootOfPath` equals `hTree (merkleInputAt ... d)` when `path.length = d`. -/
 theorem merkleRootOfPath_eq_merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool)
     (idx : ℕ) {path : List (List Bool)} {d : ℕ} (hlen : path.length = d) :
     merkleRootOfPath (fun _ => hTree) [] leaf idx path =
       hTree (merkleInputAt hTree leaf idx path d) := by
-  have h := (merkleInputs_take_eq_merkleInputAt hTree leaf idx path d hlen.ge).1
-  rw [← hlen, List.take_length] at h
-  rw [merkleRootOfPath, h, hlen]
+  simpa only [merkleRootOfPath, ← hlen, List.take_length] using
+    congrArg hTree (merkleInputs_take_eq_merkleInputAt hTree leaf idx path d hlen.ge).1
 
 end MerkleStep
 
@@ -119,9 +105,8 @@ variable {ι_MT ι_FS W : Type*}
 /-- Accumulator slot-index bound `i * (d + 1) + lvl < K * (d + 1)`. -/
 theorem bcsMtIdx_lt {i K lvl d : ℕ} (hiK : i < K) (hlvl : lvl < d + 1) :
     i * (d + 1) + lvl < K * (d + 1) :=
-  calc i * (d + 1) + lvl < i * (d + 1) + (d + 1) := Nat.add_lt_add_left hlvl _
-    _ = (i + 1) * (d + 1) := (Nat.succ_mul i (d + 1)).symm
-    _ ≤ K * (d + 1) := Nat.mul_le_mul_right (d + 1) hiK
+  Nat.lt_of_lt_of_le (Nat.add_lt_add_left hlvl _)
+    (Nat.succ_mul i (d + 1) ▸ Nat.mul_le_mul_right (d + 1) hiK)
 
 private theorem bcsMtIdx_div (i : ℕ) {lvl d : ℕ} (hlvl : lvl < d + 1) :
     (i * (d + 1) + lvl) / (d + 1) = i := by
@@ -157,23 +142,16 @@ theorem bcsMtStepInput_eq_merkleInputAt
   intro lvl hlvl
   induction lvl with
   | zero =>
-    have hin : bcsMtStepInput iop encSym stmt prf a chals_acc mt_acc
-        ⟨k_idx * (d + 1) + 0, bcsMtIdx_lt hk hlvl⟩ =
-        merkleInputAt hTree (encSym val) idx.val path 0 := by
+    refine ⟨?_, (hstep 0 hlvl).trans (congrArg hTree ?_)⟩ <;>
       simp only [bcsMtStepInput, bcsMtIdx_div k_idx hlvl, bcsMtIdx_mod k_idx hlvl, hget,
         merkleInputAt]
-    exact ⟨hin, (hstep 0 hlvl).trans (congrArg hTree hin)⟩
   | succ t ih =>
-    obtain ⟨_, hdig_t⟩ := ih (Nat.lt_of_succ_lt hlvl)
     have hprev : (⟨k_idx * (d + 1) + (t + 1) - 1, by have := bcsMtIdx_lt hk hlvl; omega⟩ :
         Fin (K * (d + 1))) = ⟨k_idx * (d + 1) + t, bcsMtIdx_lt hk (Nat.lt_of_succ_lt hlvl)⟩ :=
-      Fin.ext (by dsimp only; omega)
-    have hin : bcsMtStepInput iop encSym stmt prf a chals_acc mt_acc
-        ⟨k_idx * (d + 1) + (t + 1), bcsMtIdx_lt hk hlvl⟩ =
-        merkleInputAt hTree (encSym val) idx.val path (t + 1) := by
+      Fin.ext rfl
+    refine ⟨?_, (hstep (t + 1) hlvl).trans (congrArg hTree ?_)⟩ <;>
       simp only [bcsMtStepInput, bcsMtIdx_div k_idx hlvl, bcsMtIdx_mod k_idx hlvl, hget,
-        hprev, hdig_t, merkleInputAt]
-    exact ⟨hin, (hstep (t + 1) hlvl).trans (congrArg hTree hin)⟩
+        hprev, (ih (Nat.lt_of_succ_lt hlvl)).2, merkleInputAt]
 
 /-- **Exact Boolean Agreement**: on the accumulated `(bcsTrueChals, bcsTrueMt)` registers,
 `bcsVerifyFromAcc` equals `Cslib.Crypto.Protocols.BCS.bcsVerify`. -/
@@ -192,41 +170,22 @@ theorem bcsVerifyFromAcc_eq_bcsVerify
         (chainedFS (H₂ ∘ fsEnc)) (stmt a) (prf a) := by
   unfold bcsVerifyFromAcc bcsVerify bcsTrueChals
   dsimp only
-  congr 1
-  congr 1
+  congr 2
   rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+  simp only [List.mem_finRange, true_implies, List.forall_mem_iff_getElem, Fin.forall_iff]
+  refine forall₂_congr fun i hi => ?_
   set qs := iop.queries (stmt a) (bcsChallenge (chainedFS (H₂ ∘ fsEnc)) (stmt a) (prf a).roots)
   set pairs := qs.zip (prf a).openings
-  have hlen_le : pairs.length ≤ K :=
-    (show pairs.length ≤ qs.length by simp only [pairs, List.length_zip, Nat.min_le_left]).trans hK
-  have hitem_iff (i : Fin pairs.length) :
-      (let p := pairs[i]
-      p.2.path.length == d && decide (p.1.2.val < 2 ^ d) &&
-        p.2.path.all (fun s => s.length == ((prf a).roots p.1.1).length) &&
-        if h : i.val * (d + 1) + d < K * (d + 1) then
-          List.ofFn (bcsTrueMt (K := K) iop encSym stmt prf mtEnc fsEnc H₁ H₂ a
-            ⟨i.val * (d + 1) + d, h⟩) == (prf a).roots p.1.1
-        else false) = true ↔
-      MerkleOpening.verify (fun _ b => List.ofFn (H₁ (mtEnc b))) [] encSym d
-        ((prf a).roots pairs[i].1.1) pairs[i].1.2.val pairs[i].2 = true := by
-    rcases hpair : pairs[i] with ⟨⟨j, idx⟩, ⟨val, path⟩⟩
-    have hiK : i.val < K := Nat.lt_of_lt_of_le i.isLt hlen_le
-    have hbound := bcsMtIdx_lt hiK (Nat.lt_succ_self d)
-    have hget : pairs[i.val]? = some ((j, idx), ⟨val, path⟩) := by
-      rw [List.getElem?_eq_getElem i.isLt]
-      exact congrArg some hpair
-    have hdig := (bcsMtStepInput_eq_merkleInputAt (K := K) iop encSym stmt prf a
-      (bcsTrueChals stmt prf fsEnc H₂ a) (bcsTrueMt iop encSym stmt prf mtEnc fsEnc H₁ H₂ a)
-      (fun b => List.ofFn (H₁ (mtEnc b))) hiK hget
-      (fun lvl hlvl => by rw [bcsTrueMt_apply]) d (Nat.lt_succ_self d)).2
-    simp only [hbound, ↓reduceDIte, MerkleOpening.verify, merkleVerify, Bool.and_eq_true,
-      beq_iff_eq]
-    exact and_congr_right fun ⟨⟨hplen, _⟩, _⟩ => by
-      rw [merkleRootOfPath_eq_merkleInputAt _ (encSym val) idx.val hplen, hdig]
-  exact ⟨fun hall p hp => by
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
-      exact (hitem_iff ⟨i, hi⟩).mp (hall ⟨i, hi⟩ (List.mem_finRange ⟨i, hi⟩)),
-    fun hall i _ => (hitem_iff i).mpr (hall pairs[i] (List.getElem_mem i.isLt))⟩
+  have hiK : i < K := Nat.lt_of_lt_of_le hi ((List.length_zip ▸ Nat.min_le_left _ _).trans hK)
+  rcases hpair : pairs[i] with ⟨⟨j, idx⟩, ⟨val, path⟩⟩
+  have hdig := (bcsMtStepInput_eq_merkleInputAt (K := K) iop encSym stmt prf a _
+    (bcsTrueMt iop encSym stmt prf mtEnc fsEnc H₁ H₂ a)
+    (fun b => List.ofFn (H₁ (mtEnc b))) hiK (by rw [List.getElem?_eq_getElem hi, hpair])
+    (fun lvl hlvl => by rw [bcsTrueMt_apply, bcsTrueChals]) d (Nat.lt_succ_self d)).2
+  simp only [bcsMtIdx_lt hiK (Nat.lt_succ_self d), ↓reduceDIte, MerkleOpening.verify,
+    merkleVerify, Bool.and_eq_true, beq_iff_eq]
+  exact and_congr_right fun ⟨⟨hplen, _⟩, _⟩ => by
+    rw [merkleRootOfPath_eq_merkleInputAt _ (encSym val) idx.val hplen, hdig]
 
 /-- Unconditional oracle-readout consistency `hsupp` for `bcsVerifyAugment`. -/
 theorem bcsVerifyAugment_hsupp
@@ -249,12 +208,9 @@ theorem bcsVerifyAugment_hsupp
           (bcsAugChals e) (bcsAugMt e) m)) = bcsAugMt e m) := by
   intro H₁ H₂ e hnz
   rw [bcsVerifyAugment_runAt_eq] at hnz
-  have hex : ∃ a, bcsFinalEmbed (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc H₁ H₂ a =
-      e := by
-    by_contra hno
-    push Not at hno
-    exact hnz (pushState_apply_of_not_mem (A.runAt H₁ H₂ A.sched.length) hno)
-  obtain ⟨a, rfl⟩ := hex
+  obtain ⟨a, rfl⟩ : ∃ a, bcsFinalEmbed (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc
+      H₁ H₂ a = e :=
+    Classical.byContradiction fun hno => hnz (pushState_apply_of_not_mem _ (not_exists.mp hno))
   exact ⟨fun j => bcsChallenge_chainedFS_eq (H₂ ∘ fsEnc) (stmt a) (prf a).roots j,
     fun m => (bcsTrueMt_apply iop encSym stmt prf mtEnc fsEnc H₁ H₂ a m).symm⟩
 
@@ -287,33 +243,32 @@ theorem bcsAug_opening_valid [Fintype ι_MT]
     merkleVerify (fun _ => hLoc) [] dp ((prf a).roots j) pos.val (encSym val) path = true ∧
       PathQueriedInTrace (fun _ => hLoc) [] (dbToTrace toBits D_MT) pos.val (encSym val) path := by
   intro hLoc
-  have hi := (List.getElem?_eq_some_iff.mp hget).1
-  have hDm (lvl : ℕ) (hlvl : lvl < d + 1) :=
-    hmt ⟨i * (d + 1) + lvl, bcsMtIdx_lt hiK hlvl⟩
-      (by simpa only [bcsMtStepActive, bcsMtIdx_div i hlvl] using hi)
+  have hDm (lvl : ℕ) (hlvl : lvl < d + 1) := hmt ⟨i * (d + 1) + lvl, bcsMtIdx_lt hiK hlvl⟩
+    (by simpa only [bcsMtStepActive, bcsMtIdx_div i hlvl] using
+      (List.getElem?_eq_some_iff.mp hget).1)
   have hlevels := bcsMtStepInput_eq_merkleInputAt iop encSym stmt prf a chals_acc mt_acc hLoc
     hiK hget (fun lvl hlvl => by simp only [hLoc, hDm lvl hlvl])
-  refine ⟨?_, fun q hq => ?_⟩
-  · simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
-    exact ⟨⟨⟨hplen, decide_eq_true hpos⟩, hpath_len⟩, by
-      rw [merkleRootOfPath_eq_merkleInputAt hLoc (encSym val) pos.val hplen,
-        ← (hlevels dp (Nat.lt_succ_of_le hdp)).2, hrt_eq]⟩
-  · rw [show path = path.take dp by rw [← hplen, List.take_length]] at hq
-    obtain ⟨l, hl, rfl⟩ := (merkleInputs_take_eq_merkleInputAt hLoc (encSym val) pos.val path dp
-      hplen.ge).2 q hq
-    have hl' : l < d + 1 := Nat.lt_succ_of_le (hl.trans hdp)
-    obtain ⟨hin, hdig⟩ := hlevels l hl'
-    refine (mem_dbToTrace_iff toBits D_MT _).mpr ⟨_, _, hin ▸ hDm l hl', Prod.ext ?_ hdig⟩
-    cases l with
-    | zero => exact hmt_leaf val
-    | succ t =>
-      have hnode : (hLoc (merkleInputAt hLoc (encSym val) pos.val path t)).length = σ := by
-        rw [← (hlevels t (Nat.lt_of_succ_lt hl')).2, List.length_ofFn]
-      have hsib : (path.getD t []).length = σ := by
-        rw [List.getD_eq_getElem path [] (by omega), hpath_len _ (List.getElem_mem _),
-          ← hrt_eq, List.length_ofFn]
-      simp only [merkleInputAt]
-      split_ifs <;> exact hmt_node (by omega) _ _ (by assumption) (by assumption)
+  refine ⟨by
+      simp only [merkleVerify, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+      exact ⟨⟨⟨hplen, decide_eq_true hpos⟩, hpath_len⟩, by
+        rw [merkleRootOfPath_eq_merkleInputAt hLoc (encSym val) pos.val hplen,
+          ← (hlevels dp (Nat.lt_succ_of_le hdp)).2, hrt_eq]⟩,
+    fun q hq => ?_⟩
+  obtain ⟨l, hl, rfl⟩ := (merkleInputs_take_eq_merkleInputAt hLoc (encSym val) pos.val path dp
+    hplen.ge).2 q (by rwa [List.take_of_length_le hplen.le])
+  have hl' : l < d + 1 := Nat.lt_succ_of_le (hl.trans hdp)
+  refine (mem_dbToTrace_iff toBits D_MT _).mpr ⟨_, _, (hlevels l hl').1 ▸ hDm l hl',
+    Prod.ext ?_ (hlevels l hl').2⟩
+  cases l with
+  | zero => exact hmt_leaf val
+  | succ t =>
+    have hnode : (hLoc (merkleInputAt hLoc (encSym val) pos.val path t)).length = σ := by
+      rw [← (hlevels t (Nat.lt_of_succ_lt hl')).2, List.length_ofFn]
+    have hsib : (path.getD t []).length = σ := by
+      rw [List.getD_eq_getElem path [] (by omega), hpath_len _ (List.getElem_mem _),
+        ← hrt_eq, List.length_ofFn]
+    simp only [merkleInputAt]
+    split_ifs <;> exact hmt_node (by omega) _ _ (by assumption) (by assumption)
 
 /-- If `bcsVerifyFromAcc` accepts, the compressed Merkle trace is collision-free, and every active
 verifier Merkle query is recorded in `D_MT`, then `iopVerify` accepts `bcsExtractOracles`. -/
@@ -339,33 +294,26 @@ theorem bcsAug_haccept_iop [Fintype ι_MT]
       (bcsExtractOracles decSym defaultSym (dbToTrace toBits D_MT) d (prf a).roots) = true := by
   simp only [bcsVerifyFromAcc, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hacc
   obtain ⟨⟨hlen_eq, hall⟩, hdec_iop⟩ := hacc
-  set qs := iop.queries (stmt a) chals_acc
-  set pairs := qs.zip (prf a).openings
-  have hlen_pairs : pairs.length = qs.length := by rw [List.length_zip, hlen_eq, min_self]
   rw [iopVerify, show iopAnswers iop (stmt a) chals_acc
         (bcsExtractOracles decSym defaultSym (dbToTrace toBits D_MT) d (prf a).roots) =
       (prf a).openings.map MerkleOpening.leaf from
     List.ext_getElem (by simpa only [iopAnswers, List.length_map] using hlen_eq.symm)
       fun i hi₁ hi₂ => by
-        simp only [iopAnswers, List.length_map] at hi₁
-        have hi_p : i < pairs.length := hlen_pairs ▸ hi₁
-        rcases hq : qs[i]'hi₁ with ⟨j, idx⟩
-        rcases hop : (prf a).openings[i]'(by simpa only [List.length_map] using hi₂) with
-          ⟨val, path⟩
-        have hpair : pairs[i] = ((j, idx), ⟨val, path⟩) := by
-          simp only [pairs, List.getElem_zip, hq, hop]
-        have hiK : i < K := Nat.lt_of_lt_of_le hi_p (hlen_pairs.le.trans hK)
-        have hitem := hall ⟨i, hi_p⟩ (List.mem_finRange ⟨i, hi_p⟩)
-        simp only [show ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[(⟨i, hi_p⟩ :
-          Fin pairs.length)] = ((j, idx), ⟨val, path⟩) from hpair,
-          bcsMtIdx_lt hiK (Nat.lt_succ_self d), ↓reduceDIte, beq_iff_eq] at hitem
-        obtain ⟨⟨⟨hplen, _⟩, hpath_len⟩, hrt_eq⟩ := hitem
-        simp only [iopAnswers, List.getElem_map, bcsExtractOracles, hop,
-          show (iop.queries (stmt a) chals_acc)[i]'hi₁ = (j, idx) from hq]
+        simp only [iopAnswers, List.length_map] at hi₁ hi₂
+        have hi_p : i < ((iop.queries (stmt a) chals_acc).zip (prf a).openings).length := by
+          simp [hi₁, hlen_eq]
+        rcases hq : (iop.queries (stmt a) chals_acc)[i]'hi₁ with ⟨j, idx⟩
+        rcases hop : (prf a).openings[i]'hi₂ with ⟨val, path⟩
+        have hpair : ((iop.queries (stmt a) chals_acc).zip (prf a).openings)[i]'hi_p =
+            ((j, idx), ⟨val, path⟩) := by simp [hq, hop]
+        have hitem := hall ⟨i, hi_p⟩ (List.mem_finRange _)
+        simp only [Fin.getElem_fin, hpair, bcsMtIdx_lt (Nat.lt_of_lt_of_le hi₁ hK)
+          (Nat.lt_succ_self d), ↓reduceDIte, beq_iff_eq] at hitem
         obtain ⟨hver, hpath_in⟩ := bcsAug_opening_valid iop encSym stmt prf toBits mtEnc
-          hmt_leaf hmt_node a chals_acc mt_acc D_MT hmt hiK le_rfl
-          (by rw [List.getElem?_eq_getElem hi_p, hpair]) idx.isLt hplen hpath_len hrt_eq
-        exact bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in hver]
+          hmt_leaf hmt_node a chals_acc mt_acc D_MT hmt (Nat.lt_of_lt_of_le hi₁ hK) le_rfl
+          (by rw [List.getElem?_eq_getElem hi_p, hpair]) idx.isLt hitem.1.1.1 hitem.1.2 hitem.2
+        simpa only [iopAnswers, List.getElem_map, bcsExtractOracles, hq, hop] using
+          bcsExtractTable_eq_of_merkleVerify hdec defaultSym hfree hpath_in hver]
   exact hdec_iop
 
 /-- `BcsVerifierReadout` instance for `bcsVerifyAugment`. -/

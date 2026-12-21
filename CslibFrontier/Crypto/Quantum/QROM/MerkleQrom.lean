@@ -11,9 +11,6 @@ public import CslibFrontier.Crypto.Quantum.QROM.CollisionQrom
 public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 import CslibFrontier.Crypto.Quantum.QROM.SeqAugment
 import CslibFrontier.Foundations.Data.BitString.List
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Coherent QROM Merkle Tree Position-Binding Reduction
@@ -74,19 +71,13 @@ private theorem toBits_mtEnc_of_mem_merkleInputs {ι : Type*} {lam d : ℕ}
     (hx : x ∈ merkleInputs (fun _ b => List.ofFn (H (mtEnc b))) [] leaf pos path) :
     toBits (mtEnc x) = x := by
   obtain ⟨hlen, -, hlabels, hroot⟩ := merkleVerify_eq_true_iff.mp hver
-  by_cases hd : d = 0
-  · subst hd
-    obtain rfl := List.length_eq_zero_iff.mp hlen
-    simp only [merkleInputs, List.foldl_nil, List.mem_singleton] at hx
-    rwa [hx]
-  · have hroot_len : root.length = lam := by
-      rw [← hroot, merkleRootOfPath]
-      exact List.length_ofFn
-    rcases eq_or_isDigestPair_of_mem_merkleInputs (fun _ => List.length_ofFn)
-        (fun s hs => (hlabels s hs).trans hroot_len) hx with rfl | hpair
-    · exact hleaf
-    · obtain ⟨l₁, l₂, hl₁, hl₂, rfl⟩ := isDigestPair_eq_true_iff.mp hpair
-      exact hnode hd l₁ l₂ hl₁ hl₂
+  rcases eq_or_ne d 0 with rfl | hd
+  · exact (List.mem_singleton.mp (List.length_eq_zero_iff.mp hlen ▸ hx)).symm ▸ hleaf
+  · exact (eq_or_isDigestPair_of_mem_merkleInputs (fun _ => List.length_ofFn)
+      (fun s hs => (hlabels s hs).trans (hroot ▸ List.length_ofFn)) hx).elim
+      (· ▸ hleaf) fun hp =>
+        let ⟨_, _, hl₁, hl₂, h⟩ := isDigestPair_eq_true_iff.mp hp
+        h ▸ hnode hd _ _ hl₁ hl₂
 
 private theorem mtEnc_collision_of_merkleVerify {ι : Type*} {lam d : ℕ}
     (toBits : ι → List Bool) (mtEnc : List Bool → ι) (H : ι → BitString lam)
@@ -100,15 +91,15 @@ private theorem mtEnc_collision_of_merkleVerify {ι : Type*} {lam d : ℕ}
     let col := extractMerkleCollision (fun _ b => List.ofFn (H (mtEnc b))) []
       leaf₁ leaf₂ pos path₁ path₂
     mtEnc col.1 ≠ mtEnc col.2 ∧ H (mtEnc col.1) = H (mtEnc col.2) := by
-  intro col
   obtain ⟨-, -, hne_ext, hhash_ext⟩ :=
     isCollision_eq_true_iff.mp (isCollision_of_merkleVerify h₁ h₂ hne 0)
   obtain ⟨hmem₁, hmem₂⟩ := mem_merkleInputs_of_extractMerkleCollision hne_ext
-  have hinv₁ := toBits_mtEnc_of_mem_merkleInputs toBits mtEnc H h₁ hleaf₁ hnode hmem₁
-  have hinv₂ := toBits_mtEnc_of_mem_merkleInputs toBits mtEnc H h₂ hleaf₂ hnode hmem₂
-  refine ⟨fun heq => hne_ext (hinv₁.symm.trans ((congrArg toBits heq).trans hinv₂)), ?_⟩
-  have hof := congrArg (Cslib.BitString.ofList lam) hhash_ext
-  rwa [Cslib.BitString.ofList_ofFn, Cslib.BitString.ofList_ofFn] at hof
+  exact ⟨fun heq => hne_ext <|
+      (toBits_mtEnc_of_mem_merkleInputs toBits mtEnc H h₁ hleaf₁ hnode hmem₁).symm.trans <|
+      (congrArg toBits heq).trans
+        (toBits_mtEnc_of_mem_merkleInputs toBits mtEnc H h₂ hleaf₂ hnode hmem₂),
+    by simpa only [Cslib.BitString.ofList_ofFn] using
+      congrArg (Cslib.BitString.ofList lam) hhash_ext⟩
 
 end DeterministicHelpers
 
@@ -143,45 +134,25 @@ private theorem mtInputsListFromAcc_eq_merkleInputs {ι : Type*} {d lam : ℕ}
     (hacc : ∀ t : Fin d, acc t = H (mtEnc (mtInputFromAcc leaf pos path acc t.val))) :
     mtInputsListFromAcc leaf pos path acc d =
       merkleInputs (fun _ b => List.ofFn (H (mtEnc b))) [] leaf pos path := by
-  have htake : ∀ t ≤ d, mtInputsListFromAcc leaf pos path acc t =
-      merkleInputs (fun _ b => List.ofFn (H (mtEnc b))) [] leaf pos (path.take t) := by
-    intro t ht
-    induction t with
-    | zero => simp only [mtInputsListFromAcc, List.take_zero, merkleInputs, List.foldl_nil]
-    | succ t ih =>
-      have htd : t < d := ht
-      have htp : t < path.length := hlen ▸ htd
-      have hprev := ih (Nat.le_of_lt htd)
-      have hsnd := snd_foldl_merkleInputsStep
-        (H := fun _ b => List.ofFn (H (mtEnc b))) (k := []) leaf pos (path.take t)
-      rw [List.length_take_of_le (Nat.le_of_lt htp)] at hsnd
-      rw [merkleInputs] at hprev
-      rw [merkleInputs, List.take_succ_eq_append_getElem htp, List.foldl_concat]
-      simp only [merkleInputsStep, hsnd, ← hprev, mtInputsListFromAcc_headD, mtInputsListFromAcc,
-        mtInputFromAcc, htd, ↓reduceDIte, List.getElem?_eq_getElem htp, Option.getD_some,
-        hacc ⟨t, htd⟩]
-  have hfull : path.take d = path := by
-    rw [← hlen, List.take_length]
-  simpa only [hfull] using htake d le_rfl
+  suffices ∀ t ≤ d, mtInputsListFromAcc leaf pos path acc t =
+      merkleInputs (fun _ b => List.ofFn (H (mtEnc b))) [] leaf pos (path.take t) by
+    simpa only [← hlen, List.take_length] using this d le_rfl
+  exact Nat.rec (fun _ => rfl) fun t ih ht => by
+    have htp : t < path.length := hlen ▸ ht
+    have hprev := ih (Nat.le_of_lt ht)
+    have hsnd := List.length_take_of_le (Nat.le_of_lt htp) ▸ snd_foldl_merkleInputsStep
+      (H := fun _ b => List.ofFn (H (mtEnc b))) (k := []) leaf pos (path.take t)
+    rw [merkleInputs] at hprev ⊢
+    rw [List.take_succ_eq_append_getElem htp, List.foldl_concat]
+    simp only [merkleInputsStep, hsnd, ← hprev, mtInputsListFromAcc_headD, mtInputsListFromAcc,
+      mtInputFromAcc, Nat.lt_of_succ_le ht, ↓reduceDIte, List.getElem?_eq_getElem htp,
+      Option.getD_some, hacc ⟨t, ht⟩]
 
 private def merkleExtractFromAcc {d lam : ℕ} (leaf₁ leaf₂ : List Bool) (pos : ℕ)
     (path₁ path₂ : List (List Bool)) (acc₁ acc₂ : Fin d → BitString lam) :
     List Bool × List Bool :=
   (((mtInputsListFromAcc leaf₁ pos path₁ acc₁ d).zip
     (mtInputsListFromAcc leaf₂ pos path₂ acc₂ d)).find? (fun p => p.1 != p.2)).getD ([], [])
-
-private theorem merkleExtractFromAcc_eq {ι : Type*} {d lam : ℕ}
-    (mtEnc : List Bool → ι) (H : ι → BitString lam) (leaf₁ leaf₂ : List Bool) (pos : ℕ)
-    {path₁ path₂ : List (List Bool)} (hlen₁ : path₁.length = d) (hlen₂ : path₂.length = d)
-    (acc₁ acc₂ : Fin d → BitString lam)
-    (hacc₁ : ∀ t : Fin d, acc₁ t = H (mtEnc (mtInputFromAcc leaf₁ pos path₁ acc₁ t.val)))
-    (hacc₂ : ∀ t : Fin d, acc₂ t = H (mtEnc (mtInputFromAcc leaf₂ pos path₂ acc₂ t.val))) :
-    merkleExtractFromAcc leaf₁ leaf₂ pos path₁ path₂ acc₁ acc₂ =
-      extractMerkleCollision (fun _ b => List.ofFn (H (mtEnc b))) []
-        leaf₁ leaf₂ pos path₁ path₂ := by
-  rw [merkleExtractFromAcc, extractMerkleCollision,
-    mtInputsListFromAcc_eq_merkleInputs mtEnc H leaf₁ pos hlen₁ acc₁ hacc₁,
-    mtInputsListFromAcc_eq_merkleInputs mtEnc H leaf₂ pos hlen₂ acc₂ hacc₂]
 
 private def mtAccLeft {d lam : ℕ} (acc : Fin (2 * d) → BitString lam) : Fin d → BitString lam :=
   fun t => acc ⟨t.val, by omega⟩
@@ -205,20 +176,15 @@ private theorem mtQuerySlot_causal (a : ι × BitString lam × W) (j : Fin (2 * 
     (heq : ∀ i : Fin (2 * d), i.val < j.val → acc₁ i = acc₂ i) :
     mtQuerySlot mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ a acc₁ j =
       mtQuerySlot mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ a acc₂ j := by
-  unfold mtQuerySlot
-  by_cases hj : j.val < d
-  · simp only [hj, ↓reduceIte]
-    cases hval : j.val with
-    | zero => rfl
-    | succ t =>
-      simp only [mtInputFromAcc, show t < d by omega, ↓reduceDIte, mtAccLeft]
-      rw [heq ⟨t, by omega⟩ (by dsimp only; omega)]
-  · simp only [hj, ↓reduceIte]
-    cases hval : j.val - d with
-    | zero => rfl
-    | succ t =>
-      simp only [mtInputFromAcc, show t < d by omega, ↓reduceDIte, mtAccRight]
-      rw [heq ⟨d + t, by omega⟩ (by dsimp only; omega)]
+  have hin (leaf : List Bool) (path : List (List Bool)) : ∀ k (f₁ f₂ : Fin d → BitString lam),
+      (∀ t : Fin d, t.val < k → f₁ t = f₂ t) →
+      mtInputFromAcc leaf (outPos a) path f₁ k = mtInputFromAcc leaf (outPos a) path f₂ k
+    | 0, _, _, _ => rfl
+    | t + 1, _, _, hf => dite_congr rfl (fun h => by rw [hf ⟨t, h⟩ (Nat.lt_succ_self t)])
+        fun _ => rfl
+  exact ite_congr rfl (fun _ => congrArg mtEnc (hin _ _ _ _ _ fun t ht => heq ⟨t.val, by omega⟩ ht))
+    (fun _ => congrArg mtEnc (hin _ _ _ _ _ fun t ht =>
+      heq ⟨d + t.val, by omega⟩ (Nat.add_lt_of_lt_sub' ht)))
 
 private theorem mtTrueAcc_left_right (H : ι → BitString lam) (a : ι × BitString lam × W) :
     let acc := seqTrueAccAux (mtQuerySlot (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂)
@@ -227,18 +193,13 @@ private theorem mtTrueAcc_left_right (H : ι → BitString lam) (a : ι × BitSt
       H (mtEnc (mtInputFromAcc (outLeaf₁ a) (outPos a) (outPath₁ a) (mtAccLeft acc) t.val))) ∧
     (∀ t : Fin d, mtAccRight acc t =
       H (mtEnc (mtInputFromAcc (outLeaf₂ a) (outPos a) (outPath₂ a) (mtAccRight acc) t.val))) := by
-  intro acc
   let qf := mtQuerySlot (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂
-  refine ⟨fun t => ?_, fun t => ?_⟩
-  · have h := seqTrueAcc_apply qf H a ⟨t.val, by omega⟩
-      (mtQuerySlot_causal mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ a ⟨t.val, by omega⟩)
-    simp only [qf, mtQuerySlot, t.isLt, ↓reduceIte] at h
-    exact h
-  · have h := seqTrueAcc_apply qf H a ⟨d + t.val, by omega⟩
-      (mtQuerySlot_causal mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ a ⟨d + t.val, by omega⟩)
-    simp only [qf, mtQuerySlot, show ¬ (d + t.val < d) by omega, ↓reduceIte,
-      Nat.add_sub_cancel_left] at h
-    exact h
+  have hc := mtQuerySlot_causal (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ a
+  exact ⟨fun t => by simpa only [qf, mtQuerySlot, mtAccLeft, t.isLt, ↓reduceIte] using
+      seqTrueAcc_apply qf H a ⟨t.val, by omega⟩ (hc _),
+    fun t => by
+      simpa only [qf, mtQuerySlot, mtAccRight, show ¬ (d + t.val < d) by omega, ↓reduceIte,
+        Nat.add_sub_cancel_left] using seqTrueAcc_apply qf H a ⟨d + t.val, by omega⟩ (hc _)⟩
 
 end MerkleReconstruction
 
@@ -283,46 +244,29 @@ theorem qrom_merkle_binding_bound
               (outLeaf₂ a) (outPath₂ a) = true ∧
             outLeaf₁ a ≠ outLeaf₂ a)) ≤
       6 * (((q + 2 * d : ℕ) : ℝ) * Real.sqrt ((q + 2 * d : ℕ) : ℝ) + 2) ^ 2 / (2 : ℝ) ^ lam := by
-  by_cases hne : Nonempty (ι × BitString lam × W)
-  · obtain ⟨⟨x₀, _, w₀⟩⟩ := hne
-    let qf := mtQuerySlot (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂
-    let A_aug := seqQueryAugment x₀ w₀ qf A q
-    let col₁ : SeqAugReg (2 * d) ι (BitString lam) W → ι :=
-      fun e => (mtAugColPair mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ e).1
-    let col₂ : SeqAugReg (2 * d) ι (BitString lam) W → ι :=
-      fun e => (mtAugColPair mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ e).2
-    have hinit_aug : ‖A_aug.init‖ ≤ 1 :=
-      (norm_seqQueryAugment_init x₀ w₀ qf A q).le.trans hinit
-    have hcoll := qrom_collision_bound (bitStringQromRange lam) A_aug hinit_aug col₁ col₂
-      (q + 2 * d)
-    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-      Nat.cast_ofNat] at hcoll
-    refine (expect_le_expect fun H _ => ?_).trans hcoll
-    rw [seqQueryAugment_runAt_eq x₀ w₀ qf A q H,
+  rcases isEmpty_or_nonempty (ι × BitString lam × W) with _ | ⟨⟨x₀, _, w₀⟩⟩
+  · simp only [measureProb, Finset.univ_eq_empty, filter_empty, sum_empty, Fintype.expect_const]
+    positivity
+  · let qf := mtQuerySlot (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂
+    refine (expect_le_expect fun H _ => ?_).trans (by
+      simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+        Nat.cast_ofNat] using qrom_collision_bound (bitStringQromRange lam)
+        (seqQueryAugment x₀ w₀ qf A q) ((norm_seqQueryAugment_init x₀ w₀ qf A q).le.trans hinit)
+        (fun e => (mtAugColPair (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ e).1)
+        (fun e => (mtAugColPair (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ e).2)
+        (q + 2 * d))
+    rw [seqQueryAugment_runAt_eq,
       measureProb_pushState (f := fun a => (x₀, 0, (w₀, a, seqTrueAccAux qf H a (2 * d))))
         (fun _ _ h => congrArg seqAugOrig h)]
-    refine measureProb_mono _ fun a ha => ?_
-    obtain ⟨h₁, h₂, hne⟩ := (mem_filter.mp ha).2
-    obtain ⟨hacc₁, hacc₂⟩ :=
-      mtTrueAcc_left_right (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ H a
-    have hext := merkleExtractFromAcc_eq mtEnc H (outLeaf₁ a) (outLeaf₂ a) (outPos a)
-      (merkleVerify_eq_true_iff.mp h₁).1 (merkleVerify_eq_true_iff.mp h₂).1 _ _ hacc₁ hacc₂
-    refine mem_filter.mpr ⟨mem_univ _, ?_⟩
-    simp only [col₁, col₂, mtAugColPair, seqAugOrig, seqAugAcc, qf, hext]
-    exact mtEnc_collision_of_merkleVerify toBits mtEnc H h₁ h₂ hne
-      (hmt_leaf₁ a) (hmt_leaf₂ a) hmt_node
-  · have : IsEmpty (ι × BitString lam × W) := not_nonempty_iff.mp hne
-    have hzero : ∀ H : ι → BitString lam,
-        measureProb (A.runAt addStep H q)
-          (univ.filter fun a =>
-            merkleVerify (fun _ b => List.ofFn (H (mtEnc b))) [] d (outRoot a) (outPos a)
-                (outLeaf₁ a) (outPath₁ a) = true ∧
-              merkleVerify (fun _ b => List.ofFn (H (mtEnc b))) [] d (outRoot a) (outPos a)
-                (outLeaf₂ a) (outPath₂ a) = true ∧
-              outLeaf₁ a ≠ outLeaf₂ a) = 0 := fun H => by
-      simp only [measureProb, Finset.univ_eq_empty, Finset.filter_empty, Finset.sum_empty]
-    simp only [hzero, Fintype.expect_const]
-    positivity
+    refine measureProb_mono _ fun a ha => mem_filter.mpr ⟨mem_univ _, ?_⟩
+    obtain ⟨⟨h₁, h₂, hne⟩, ⟨hacc₁, hacc₂⟩⟩ := And.intro (mem_filter.mp ha).2
+      (mtTrueAcc_left_right (d := d) mtEnc outPos outLeaf₁ outLeaf₂ outPath₁ outPath₂ H a)
+    simpa only [mtAugColPair, seqAugOrig, seqAugAcc, qf, merkleExtractFromAcc,
+      extractMerkleCollision,
+      mtInputsListFromAcc_eq_merkleInputs mtEnc H _ _ (merkleVerify_eq_true_iff.mp h₁).1 _ hacc₁,
+      mtInputsListFromAcc_eq_merkleInputs mtEnc H _ _ (merkleVerify_eq_true_iff.mp h₂).1 _ hacc₂]
+      using mtEnc_collision_of_merkleVerify toBits mtEnc H h₁ h₂ hne (hmt_leaf₁ a) (hmt_leaf₂ a)
+        hmt_node
 
 /-- **QROM Merkle Position-Binding Bound (`A.run` form)**: for any quantum algorithm `A` with
 `‖A.init‖ ≤ 1` and `A.queries ≤ q`, the expected probability that `A.run addStep H` breaks
@@ -349,11 +293,8 @@ theorem qrom_merkle_binding_run_bound
               (outLeaf₂ a) (outPath₂ a) = true ∧
             outLeaf₁ a ≠ outLeaf₂ a)) ≤
       6 * (((q + 2 * d : ℕ) : ℝ) * Real.sqrt ((q + 2 * d : ℕ) : ℝ) + 2) ^ 2 / (2 : ℝ) ^ lam := by
-  have hqr : ((A.queries + 2 * d : ℕ) : ℝ) ≤ ((q + 2 * d : ℕ) : ℝ) :=
-    Nat.cast_le.mpr (Nat.add_le_add_right hq (2 * d))
-  refine (qrom_merkle_binding_bound lam d A hinit toBits mtEnc outRoot outPos outLeaf₁ outLeaf₂
-    outPath₁ outPath₂ hmt_leaf₁ hmt_leaf₂ hmt_node A.queries).trans ?_
-  gcongr
+  exact (qrom_merkle_binding_bound lam d A hinit toBits mtEnc outRoot outPos outLeaf₁ outLeaf₂
+    outPath₁ outPath₂ hmt_leaf₁ hmt_leaf₂ hmt_node A.queries).trans (by gcongr)
 
 end MerkleBinding
 
@@ -378,12 +319,10 @@ private theorem mtWitness_leaf (b : Bool) : mtWitnessToBits (mtWitnessEnc [b]) =
 private theorem mtWitness_node (l₁ l₂ : List Bool) (hl₁ : l₁.length = 10) (hl₂ : l₂.length = 10) :
     mtWitnessToBits (mtWitnessEnc (encProd encBits encBits (l₁, l₂))) =
       encProd encBits encBits (l₁, l₂) := by
-  have hge : 10 ≤ (encProd encBits encBits (l₁, l₂)).length := by
-    simpa only [encBits_apply, hl₁] using
-      length_le_encProd_left encBits encBits (l₁, l₂)
-  simp only [mtWitnessEnc, show (encProd encBits encBits (l₁, l₂)).length ≠ 1 by omega,
-    ↓reduceIte, mtWitnessToBits]
-  simp only [encProd_apply, encBits_apply,
+  have hge := length_le_encProd_left encBits encBits (l₁, l₂)
+  simp only [encProd_apply, encBits_apply, hl₁] at hge
+  simp only [mtWitnessEnc, encProd_apply, encBits_apply,
+    show (Cslib.Encoding.delimit l₁ ++ l₂).length ≠ 1 by omega, ↓reduceIte, mtWitnessToBits,
     Cslib.Encoding.undelimit_delimit_append, Cslib.Encoding.dropDelimited_delimit_append,
     Cslib.BitString.ofFn_ofList hl₁, Cslib.BitString.ofFn_ofList hl₂]
 

@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Quantum.QROM.QuantumOracle
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Measure-and-Reprogram Lemma in the Quantum Random Oracle Model
@@ -108,8 +106,7 @@ theorem norm_runFrom
     ‖runFrom step A H t k ψ‖ = ‖ψ‖ := by
   induction k with
   | zero => rfl
-  | succ k ih =>
-    rw [runFrom, LinearIsometry.norm_map, LinearIsometryEquiv.norm_map, ih]
+  | succ k ih => rw [runFrom, LinearIsometry.norm_map, LinearIsometryEquiv.norm_map, ih]
 
 end RunFrom
 
@@ -158,46 +155,29 @@ theorem dfms19_telescope_runAt
             (A.unitary (t + 1) (valueOracle step H
               (setQueryProj {x₀} (A.runAt step H t)))) := by
   let H' := Function.update H x₀ Θ
-  let B : ℕ → ValueState ι V W := fun t =>
-    A.unitary (t + 1) (valueOracle step H' (setQueryProj {x₀} (A.runAt step H t)))
-  let C : ℕ → ValueState ι V W := fun t =>
-    A.unitary (t + 1) (valueOracle step H (setQueryProj {x₀} (A.runAt step H t)))
-  have hagree : ∀ i ∉ ({x₀} : Finset ι), H' i = H i :=
-    fun i hi => Function.update_of_ne (by simpa only [mem_singleton] using hi) _ _
-  change A.runAt step H' k =
-    A.runAt step H k +
-      ∑ t ∈ range k, runFrom step A H' (t + 1) (k - (t + 1)) (B t) -
-      ∑ t ∈ range k, runFrom step A H' (t + 1) (k - (t + 1)) (C t)
+  have hstep (ψ : ValueState ι V W) : valueOracle step H' ψ = valueOracle step H ψ +
+      valueOracle step H' (setQueryProj {x₀} ψ) - valueOracle step H (setQueryProj {x₀} ψ) :=
+    eq_sub_of_add_eq <| by
+      have hH (K : ι → α) := (congrArg (valueOracle step K)
+        (setQueryProj_add_complQueryProj {x₀} ψ).symm).trans (map_add _ _ _)
+      rw [hH H', hH H, valueOracle_complQueryProj_eq step fun i hi =>
+        Function.update_of_ne (mt mem_singleton.mpr hi) _ _]
+      abel
   induction k with
-  | zero =>
-    simp only [QuantumOracleAlg.runAt, runValue, range_zero, sum_empty, add_zero, sub_zero]
+  | zero => simp only [QuantumOracleAlg.runAt, runValue, range_zero, sum_empty, add_zero, sub_zero]
   | succ k ih =>
-    have hstep :
-        A.unitary (k + 1) (valueOracle step H' (A.runAt step H k)) =
-          A.runAt step H (k + 1) + (B k - C k) := by
-      have hdiff : valueOracle step H' (A.runAt step H k) - valueOracle step H (A.runAt step H k) =
-          valueOracle step H' (setQueryProj {x₀} (A.runAt step H k)) -
-            valueOracle step H (setQueryProj {x₀} (A.runAt step H k)) := by
-        conv_lhs =>
-          rw [← setQueryProj_add_complQueryProj {x₀} (A.runAt step H k), map_add, map_add,
-            valueOracle_complQueryProj_eq step hagree]
-        abel
-      have hsub := congrArg (A.unitary (k + 1)) hdiff
-      rw [map_sub, map_sub] at hsub
-      exact eq_add_of_sub_eq' hsub
-    have hsum_step (f : ℕ → ValueState ι V W) :
-        A.unitary (k + 1) (valueOracle step H'
-            (∑ t ∈ range k, runFrom step A H' (t + 1) (k - (t + 1)) (f t))) =
-          ∑ t ∈ range k, runFrom step A H' (t + 1) (k + 1 - (t + 1)) (f t) := by
-      rw [map_sum, map_sum]
-      refine sum_congr rfl fun t ht => ?_
-      have hlt : t < k := mem_range.mp ht
-      rw [show k + 1 - (t + 1) = k - (t + 1) + 1 by omega, runFrom,
-        show t + 1 + (k - (t + 1)) + 1 = k + 1 by omega]
+    have hsum (f : ℕ → ValueState ι V W) : A.unitary (k + 1) (valueOracle step H'
+        (∑ t ∈ range k, runFrom step A H' (t + 1) (k - (t + 1)) (f t))) =
+        ∑ t ∈ range k, runFrom step A H' (t + 1) (k + 1 - (t + 1)) (f t) := by
+      simp only [map_sum]
+      exact sum_congr rfl fun t ht => by
+        have := mem_range.mp ht
+        rw [show k + 1 - (t + 1) = k - (t + 1) + 1 by omega, runFrom,
+          show t + 1 + (k - (t + 1)) + 1 = k + 1 by omega]
     change A.unitary (k + 1) (valueOracle step H' (A.runAt step H' k)) = _
-    rw [ih, map_sub, map_add, map_sub, map_add, hstep, hsum_step B, hsum_step C,
+    rw [ih, map_sub, map_add, hstep, map_sub, map_add, map_sub, map_add, hsum, hsum,
       sum_range_succ, sum_range_succ]
-    simp only [Nat.sub_self, runFrom_zero]
+    simp only [Nat.sub_self, runFrom_zero, QuantumOracleAlg.runAt, runValue]
     abel
 
 /-- **Exact DFMS19 Telescoping Identity**: rewriting the reprogrammed execution
@@ -248,23 +228,9 @@ theorem mrSimProb_nonneg
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (outX : ι × V × W → ι) (outZ : ι × V × W → Z)
     (pred : ι → α → Z → Bool) (H : ι → α) (Θ : α) (x₀ : ι) :
-    0 ≤ mrSimProb step A outX outZ pred H Θ x₀ := by
-  unfold mrSimProb
-  refine mul_nonneg (by positivity) ?_
-  refine add_nonneg (add_nonneg (measureProb_nonneg _ _) ?_) ?_ <;>
-    exact sum_nonneg fun _ _ => measureProb_nonneg _ _
-
-private theorem dfms19_norm_restrict_le
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (H : ι → α) (x₀ : ι) (Θ : α) (acc : Finset (ι × V × W)) :
-    ‖restrictOutcomes acc (A.run step (Function.update H x₀ Θ))‖ ≤
-      ‖restrictOutcomes acc (A.run step H)‖ +
-        ∑ t ∈ range A.queries, ‖restrictOutcomes acc (mrBranchBefore step A H x₀ Θ t)‖ +
-        ∑ t ∈ range A.queries, ‖restrictOutcomes acc (mrBranchAfter step A H x₀ Θ t)‖ := by
-  rw [dfms19_telescope step A H x₀ Θ, map_sub, map_add, map_sum, map_sum]
-  refine (norm_sub_le _ _).trans ?_
-  refine add_le_add ((norm_add_le _ _).trans ?_) (norm_sum_le _ _)
-  exact add_le_add le_rfl (norm_sum_le _ _)
+    0 ≤ mrSimProb step A outX outZ pred H Θ x₀ :=
+  mul_nonneg (by positivity) (add_nonneg (add_nonneg (measureProb_nonneg _ _)
+    (sum_nonneg fun _ _ => measureProb_nonneg _ _)) (sum_nonneg fun _ _ => measureProb_nonneg _ _))
 
 /-- **Pointwise DFMS19 Bound**: for every `H`, `x₀`, and `Θ`, the acceptance probability of
 `A` with `H` reprogrammed at `x₀` to `Θ` is at most `(2 * A.queries + 1)²` times
@@ -275,46 +241,25 @@ theorem dfms19_pointwise_le
     (pred : ι → α → Z → Bool) (H : ι → α) (x₀ : ι) (Θ : α) :
     measureProb (A.run step (Function.update H x₀ Θ)) (mrAcc outX outZ pred x₀ Θ) ≤
       ((2 * A.queries + 1 : ℕ) : ℝ) ^ 2 * mrSimProb step A outX outZ pred H Θ x₀ := by
-  let q := A.queries
-  let acc := mrAcc outX outZ pred x₀ Θ
-  let R := restrictOutcomes acc
-  let b : Unit ⊕ (Fin q ⊕ Fin q) → ℝ := fun
-    | Sum.inl () => ‖R (A.run step H)‖
-    | Sum.inr (Sum.inl t) => ‖R (mrBranchBefore step A H x₀ Θ (t : ℕ))‖
-    | Sum.inr (Sum.inr t) => ‖R (mrBranchAfter step A H x₀ Θ (t : ℕ))‖
-  have htri : ‖R (A.run step (Function.update H x₀ Θ))‖ ≤ ∑ i, b i := by
-    have hsum_b :
-        ∑ i, b i =
-          ‖R (A.run step H)‖ +
-            ∑ t ∈ range q, ‖R (mrBranchBefore step A H x₀ Θ t)‖ +
-            ∑ t ∈ range q, ‖R (mrBranchAfter step A H x₀ Θ t)‖ := by
-      simp only [b, Fintype.sum_sum_type, Fintype.sum_unique]
-      rw [Fin.sum_univ_eq_sum_range (fun t => ‖R (mrBranchBefore step A H x₀ Θ t)‖) q,
-        Fin.sum_univ_eq_sum_range (fun t => ‖R (mrBranchAfter step A H x₀ Θ t)‖) q, add_assoc]
-    exact hsum_b ▸ dfms19_norm_restrict_le step A H x₀ Θ acc
-  have hcard : (univ : Finset (Unit ⊕ (Fin q ⊕ Fin q))).card = 2 * q + 1 := by
-    simp only [card_univ, Fintype.card_sum, Fintype.card_unit, Fintype.card_fin]
-    ring
-  have hsq_b :
-      ∑ i, b i ^ 2 =
-        measureProb (A.run step H) acc +
-          ∑ t ∈ range q, measureProb (mrBranchBefore step A H x₀ Θ t) acc +
-          ∑ t ∈ range q, measureProb (mrBranchAfter step A H x₀ Θ t) acc := by
-    simp only [b, Fintype.sum_sum_type, Fintype.sum_unique]
-    rw [Fin.sum_univ_eq_sum_range (fun t => ‖R (mrBranchBefore step A H x₀ Θ t)‖ ^ 2) q,
-      Fin.sum_univ_eq_sum_range (fun t => ‖R (mrBranchAfter step A H x₀ Θ t)‖ ^ 2) q]
-    simp only [norm_restrictOutcomes_sq, R, add_assoc]
-  have hmul_sim :
-      ((2 * q + 1 : ℕ) : ℝ) * mrSimProb step A outX outZ pred H Θ x₀ = ∑ i, b i ^ 2 := by
-    rw [hsq_b, mrSimProb, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
-  calc
-    measureProb (A.run step (Function.update H x₀ Θ)) acc
-        = ‖R (A.run step (Function.update H x₀ Θ))‖ ^ 2 := (norm_restrictOutcomes_sq acc _).symm
-    _ ≤ (∑ i, b i) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) htri 2
-    _ ≤ ((2 * q + 1 : ℕ) : ℝ) * ∑ i, b i ^ 2 := by
-      simpa only [hcard] using sq_sum_le_card_mul_sum_sq (s := univ) (f := b)
-    _ = ((2 * q + 1 : ℕ) : ℝ) ^ 2 * mrSimProb step A outX outZ pred H Θ x₀ := by
-      rw [← hmul_sim, sq, mul_assoc]
+  let R := restrictOutcomes (mrAcc outX outZ pred x₀ Θ)
+  let b : Unit ⊕ (Fin A.queries ⊕ Fin A.queries) → ℝ := Sum.elim (fun _ => ‖R (A.run step H)‖)
+    (Sum.elim (fun t => ‖R (mrBranchBefore step A H x₀ Θ t)‖)
+      (fun t => ‖R (mrBranchAfter step A H x₀ Θ t)‖))
+  have hsplit (g : ℝ → ℝ) : ∑ i, g (b i) = g ‖R (A.run step H)‖ +
+      ∑ t ∈ range A.queries, g ‖R (mrBranchBefore step A H x₀ Θ t)‖ +
+      ∑ t ∈ range A.queries, g ‖R (mrBranchAfter step A H x₀ Θ t)‖ := by
+    simp only [b, Fintype.sum_sum_type, Fintype.sum_unique, Sum.elim_inl, Sum.elim_inr, add_assoc]
+    rw [Fin.sum_univ_eq_sum_range (fun t => g ‖R (mrBranchBefore step A H x₀ Θ t)‖),
+      Fin.sum_univ_eq_sum_range (fun t => g ‖R (mrBranchAfter step A H x₀ Θ t)‖)]
+  rw [← norm_restrictOutcomes_sq]
+  refine (pow_le_pow_left₀ (norm_nonneg _) (by
+    rw [hsplit (fun x => x), dfms19_telescope step A H x₀ Θ, map_sub, map_add, map_sum, map_sum]
+    exact (norm_sub_le _ _).trans (add_le_add ((norm_add_le _ _).trans
+      (add_le_add le_rfl (norm_sum_le _ _))) (norm_sum_le _ _))) 2).trans <|
+    (sq_sum_le_card_mul_sum_sq (s := univ) (f := b)).trans_eq ?_
+  simp only [card_univ, Fintype.card_sum, Fintype.card_unit, Fintype.card_fin, ← two_mul,
+    add_comm 1, hsplit (· ^ 2), norm_restrictOutcomes_sq, R, mrSimProb, ← mul_assoc]
+  rw [sq, mul_inv_cancel_right₀ (by positivity)]
 
 end Simulator
 
@@ -333,10 +278,9 @@ theorem measureProb_filter_pred_eq_sum
     measureProb ψ (univ.filter fun p => pred (outX p) (H (outX p)) (outZ p) = true) =
       ∑ x₀ : ι, measureProb ψ (mrAcc outX outZ pred x₀ (H x₀)) := by
   rw [measureProb, ← Finset.sum_fiberwise _ outX]
-  refine sum_congr rfl fun x₀ _ => congrArg (measureProb ψ) ?_
-  ext p
-  simp only [mrAcc, mem_filter, mem_univ, true_and]
-  exact ⟨fun ⟨hp, hx⟩ => ⟨hx, hx ▸ hp⟩, fun ⟨hx, hp⟩ => ⟨hx.symm ▸ hp, hx⟩⟩
+  exact sum_congr rfl fun x₀ _ => congrArg (measureProb ψ) <| Finset.ext fun p => by
+    simp only [mrAcc, mem_filter, mem_univ, true_and]
+    exact ⟨fun ⟨hp, hx⟩ => ⟨hx, hx ▸ hp⟩, fun ⟨hx, hp⟩ => ⟨hx.symm ▸ hp, hx⟩⟩
 
 /-- **DFMS19 Measure-and-Reprogram Bound ([DFMS2019], locator not verified)**:
 for any `q`-query quantum oracle algorithm `A`, output readouts `outX`, `outZ`, and classical
@@ -353,27 +297,13 @@ theorem dfms19_measure_and_reprogram [Nonempty α]
         (univ.filter fun p => pred (outX p) (H (outX p)) (outZ p) = true)) ≤
       ((2 * A.queries + 1 : ℕ) : ℝ) ^ 2 *
         (𝔼 hΘ : (ι → α) × α, ∑ x₀ : ι, mrSimProb step A outX outZ pred hΘ.1 hΘ.2 x₀) := by
-  simp_rw [measureProb_filter_pred_eq_sum]
-  rw [Finset.expect_sum_comm]
-  calc
-    ∑ x₀ : ι, 𝔼 H : ι → α, measureProb (A.run step H) (mrAcc outX outZ pred x₀ (H x₀))
-        = ∑ x₀ : ι, 𝔼 hΘ : (ι → α) × α,
-            measureProb (A.run step (Function.update hΘ.1 x₀ hΘ.2))
-              (mrAcc outX outZ pred x₀ hΘ.2) := by
-          refine sum_congr rfl fun x₀ _ => ?_
-          rw [← Fintype.expect_expect_update (fun H =>
-            measureProb (A.run step H) (mrAcc outX outZ pred x₀ (H x₀))) x₀,
-            Fintype.expect_prod_type]
-          simp only [Function.update_self]
-    _ ≤ ∑ x₀ : ι, 𝔼 hΘ : (ι → α) × α,
-          ((2 * A.queries + 1 : ℕ) : ℝ) ^ 2 *
-            mrSimProb step A outX outZ pred hΘ.1 hΘ.2 x₀ :=
-      sum_le_sum fun x₀ _ => expect_le_expect fun hΘ _ =>
-        dfms19_pointwise_le step A outX outZ pred hΘ.1 x₀ hΘ.2
-    _ = ((2 * A.queries + 1 : ℕ) : ℝ) ^ 2 *
-          (𝔼 hΘ : (ι → α) × α, ∑ x₀ : ι, mrSimProb step A outX outZ pred hΘ.1 hΘ.2 x₀) := by
-      rw [← Finset.expect_sum_comm]
-      simp_rw [← mul_sum, ← Finset.mul_expect]
+  simp only [measureProb_filter_pred_eq_sum, Finset.mul_expect, mul_sum]
+  rw [Finset.expect_sum_comm, Finset.expect_sum_comm]
+  refine sum_le_sum fun x₀ _ => ?_
+  rw [← Fintype.expect_expect_update (fun H =>
+    measureProb (A.run step H) (mrAcc outX outZ pred x₀ (H x₀))) x₀, Fintype.expect_prod_type]
+  exact expect_le_expect fun H _ => expect_le_expect fun Θ _ => by
+    simpa only [Function.update_self] using dfms19_pointwise_le step A outX outZ pred H x₀ Θ
 
 omit [Fintype α] in
 private noncomputable def dfms19Weight
@@ -384,23 +314,28 @@ private noncomputable def dfms19Weight
       2 * ∑ t ∈ range A.queries, ‖setQueryProj {x₀} (A.runAt step H t)‖ ^ 2)
 
 omit [Fintype α] in
+private theorem dfms19Weight_nonneg
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (outX : ι × V × W → ι) (H : ι → α) (x₀ : ι) :
+    0 ≤ dfms19Weight step A outX H x₀ :=
+  mul_nonneg (by positivity) (add_nonneg (measureProb_nonneg _ _)
+    (mul_nonneg zero_le_two (sum_nonneg fun _ _ => sq_nonneg _)))
+
+omit [Fintype α] in
 private theorem dfms19Weight_sum_eq_norm_sq
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (outX : ι × V × W → ι) (H : ι → α) :
     ∑ x₀ : ι, dfms19Weight step A outX H x₀ = ‖A.init‖ ^ 2 := by
-  have hrun : ∑ x₀ : ι, measureProb (A.run step H) (univ.filter fun p => outX p = x₀) =
-      ‖A.init‖ ^ 2 := by
-    simpa only [mrAcc, and_true, filter_true, measureProb_univ, A.norm_run] using
-      (measureProb_filter_pred_eq_sum (A.run step H) outX (fun _ => ()) (fun _ _ _ => true) H).symm
-  simp only [dfms19Weight, ← mul_sum, sum_add_distrib, hrun]
-  rw [sum_comm]
+  simp only [dfms19Weight, ← mul_sum, sum_add_distrib]
+  rw [show ∑ x₀ : ι, measureProb (A.run step H) (univ.filter fun p => outX p = x₀) = ‖A.init‖ ^ 2
+    by simpa only [mrAcc, and_true, filter_true, measureProb_univ, A.norm_run] using
+      (measureProb_filter_pred_eq_sum (A.run step H) outX (fun _ => ()) (fun _ _ _ => true) H).symm,
+    sum_comm]
   simp_rw [norm_sq_setQueryProj, sum_singleton, sum_sq_norm_querySlice, A.norm_runAt,
     sum_const, card_range, nsmul_eq_mul]
-  have hcast : ‖A.init‖ ^ 2 + 2 * ((A.queries : ℝ) * ‖A.init‖ ^ 2) =
-      ((2 * A.queries + 1 : ℕ) : ℝ) * ‖A.init‖ ^ 2 := by
-    push_cast
-    ring
-  rw [hcast, ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
+  rw [inv_mul_eq_iff_eq_mul₀ (by positivity)]
+  push_cast
+  ring
 
 omit [Fintype α] in
 private theorem dfms19_mrSimProb_le_bad_mul_weight
@@ -411,30 +346,19 @@ private theorem dfms19_mrSimProb_le_bad_mul_weight
     mrSimProb step A outX outZ pred H Θ x₀ ≤
       (if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0) * dfms19Weight step A outX H x₀ := by
   by_cases h : ∃ z : Z, pred x₀ Θ z = true
-  · simp only [h, ↓reduceIte, one_mul, mrSimProb, dfms19Weight]
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    have hbranch (f : ℕ → ValueState ι V W)
-        (hn : ∀ t, ‖f t‖ = ‖setQueryProj {x₀} (A.runAt step H t)‖) :
-        ∑ t ∈ range A.queries, measureProb (f t) (mrAcc outX outZ pred x₀ Θ) ≤
-          ∑ t ∈ range A.queries, ‖setQueryProj {x₀} (A.runAt step H t)‖ ^ 2 :=
-      sum_le_sum fun t _ => (measureProb_mono _ (subset_univ _)).trans_eq (by
-        rw [measureProb_univ, hn t])
-    rw [add_assoc, two_mul]
-    refine add_le_add (measureProb_mono _ fun p hp => by
-      simp only [mrAcc, mem_filter, mem_univ, true_and] at hp ⊢
-      exact hp.1) (add_le_add
-        (hbranch _ fun _ => by
-          simp only [mrBranchBefore, norm_runFrom, LinearIsometry.norm_map,
-            LinearIsometryEquiv.norm_map])
-        (hbranch _ fun _ => by
-          simp only [mrBranchAfter, norm_runFrom, LinearIsometry.norm_map,
-            LinearIsometryEquiv.norm_map]))
-  · have hempty : mrAcc outX outZ pred x₀ Θ = ∅ := by
-      ext p
-      simp only [mrAcc, mem_filter, mem_univ, true_and, notMem_empty, iff_false, not_and]
-      exact fun _ hp => h ⟨outZ p, hp⟩
-    simp only [h, ↓reduceIte, zero_mul, mrSimProb, hempty, measureProb, sum_empty, sum_const_zero,
-      add_zero, mul_zero, le_rfl]
+  · simp only [h, ↓reduceIte, one_mul, mrSimProb, dfms19Weight, add_assoc, two_mul]
+    have hbr (K : ι → α) := sum_le_sum (s := range A.queries) fun t _ => (measureProb_mono
+        (runFrom step A (Function.update H x₀ Θ) (t + 1) (A.queries - (t + 1)) (A.unitary (t + 1)
+          (valueOracle step K (setQueryProj {x₀} (A.runAt step H t)))))
+        (subset_univ (mrAcc outX outZ pred x₀ Θ))).trans_eq (by rw [measureProb_univ, norm_runFrom,
+          LinearIsometry.norm_map, LinearIsometryEquiv.norm_map])
+    exact mul_le_mul_of_nonneg_left (add_le_add
+      (measureProb_mono _ fun p hp => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hp).2.1⟩)
+      (add_le_add (hbr _) (hbr _))) (by positivity)
+  · simp only [h, ↓reduceIte, zero_mul, mrSimProb,
+      (eq_empty_iff_forall_notMem (s := mrAcc outX outZ pred x₀ Θ)).mpr fun p hp =>
+        h ⟨outZ p, (mem_filter.mp hp).2.2⟩,
+      measureProb, sum_empty, sum_const_zero, add_zero, mul_zero, le_rfl]
 
 omit [Fintype α] in
 /-- The summed Measure-and-Reprogram branch average over all `x₀ : ι` is at most `‖A.init‖²`. -/
@@ -444,18 +368,11 @@ theorem sum_mrSimProb_le_norm_sq
     (pred : ι → α → Z → Bool) (H : ι → α) (Θ : α) :
     ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀ ≤ ‖A.init‖ ^ 2 := by
   classical
-  calc
-    ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀
-        ≤ ∑ x₀ : ι, dfms19Weight step A outX H x₀ :=
-      sum_le_sum fun x₀ _ =>
-        (dfms19_mrSimProb_le_bad_mul_weight step A outX outZ pred H Θ x₀).trans
-          (mul_le_of_le_one_left
-            (by
-              unfold dfms19Weight
-              exact mul_nonneg (by positivity) (add_nonneg (measureProb_nonneg _ _)
-                (mul_nonneg zero_le_two (sum_nonneg fun _ _ => sq_nonneg _))))
-            (by split_ifs <;> [exact le_rfl; exact zero_le_one]))
-    _ = ‖A.init‖ ^ 2 := dfms19Weight_sum_eq_norm_sq step A outX H
+  exact (sum_le_sum fun x₀ _ =>
+    (dfms19_mrSimProb_le_bad_mul_weight step A outX outZ pred H Θ x₀).trans
+      (mul_le_of_le_one_left (dfms19Weight_nonneg step A outX H x₀)
+        (by split_ifs <;> [exact le_rfl; exact zero_le_one]))).trans_eq
+    (dfms19Weight_sum_eq_norm_sq step A outX H)
 
 /-- **Single-Round Fiat–Shamir QROM Soundness Corollary**:
 for any `q`-query quantum algorithm `A` with subnormalized initial state (`‖A.init‖ ≤ 1`) over a
@@ -479,33 +396,16 @@ theorem dfms19_fiat_shamir_soundness [Nonempty α]
       measureProb (A.run step H)
         (univ.filter fun p => pred (outX p) (H (outX p)) (outZ p) = true)) ≤
       ((2 * A.queries + 1 : ℕ) : ℝ) ^ 2 * ε := by
-  have hsim_bound (H : ι → α) :
-      (𝔼 Θ : α, ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀) ≤ ε := by
-    have hw_nn (x₀ : ι) : 0 ≤ dfms19Weight step A outX H x₀ := by
-      unfold dfms19Weight
-      exact mul_nonneg (by positivity) (add_nonneg (measureProb_nonneg _ _)
-        (mul_nonneg zero_le_two (sum_nonneg fun _ _ => sq_nonneg _)))
-    calc
-      (𝔼 Θ : α, ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀)
-          = ∑ x₀ : ι, 𝔼 Θ : α, mrSimProb step A outX outZ pred H Θ x₀ :=
-        Finset.expect_sum_comm _ _ _
-      _ ≤ ∑ x₀ : ι, 𝔼 Θ : α,
-            ((if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0) *
-              dfms19Weight step A outX H x₀) :=
-        sum_le_sum fun x₀ _ => expect_le_expect fun Θ _ =>
-          dfms19_mrSimProb_le_bad_mul_weight step A outX outZ pred H Θ x₀
-      _ = ∑ x₀ : ι,
-            (𝔼 Θ : α, (if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0)) *
-              dfms19Weight step A outX H x₀ :=
-        sum_congr rfl fun x₀ _ => by rw [Finset.expect_mul]
-      _ ≤ ∑ x₀ : ι, ε * dfms19Weight step A outX H x₀ :=
-        sum_le_sum fun x₀ _ => mul_le_mul_of_nonneg_right (hsound x₀) (hw_nn x₀)
-      _ = ε * ‖A.init‖ ^ 2 := by rw [← mul_sum, dfms19Weight_sum_eq_norm_sq step A outX H]
-      _ ≤ ε := mul_le_of_le_one_right hε (pow_le_one₀ (norm_nonneg _) hinit)
   refine (dfms19_measure_and_reprogram step A outX outZ pred).trans
     (mul_le_mul_of_nonneg_left ?_ (by positivity))
   rw [Fintype.expect_prod_type]
-  exact (expect_le_expect fun H _ => hsim_bound H).trans (by rw [Fintype.expect_const])
+  refine (expect_le_expect fun H _ => ?_).trans_eq (Fintype.expect_const ε)
+  rw [Finset.expect_sum_comm]
+  exact ((sum_le_sum fun x₀ _ => ((expect_le_expect fun Θ _ =>
+    dfms19_mrSimProb_le_bad_mul_weight step A outX outZ pred H Θ x₀).trans_eq
+      (Finset.expect_mul ..).symm).trans (mul_le_mul_of_nonneg_right (hsound x₀)
+        (dfms19Weight_nonneg ..))).trans_eq (by rw [← mul_sum, dfms19Weight_sum_eq_norm_sq])).trans
+    (mul_le_of_le_one_right hε (pow_le_one₀ (norm_nonneg _) hinit))
 
 end MainTheorems
 

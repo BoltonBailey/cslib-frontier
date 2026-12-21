@@ -91,14 +91,9 @@ private theorem seqTrueAccAux_eq_zero_of_le [Zero Y] (qf : (ι × Y × W) → (F
   induction s with
   | zero => rfl
   | succ s ih =>
-    simp only [seqTrueAccAux]
-    split_ifs with hs
-    · rw [Function.update_of_ne (fun h => by
-        have hval := congrArg Fin.val h
-        dsimp only at hval
-        omega)]
-      exact ih (by omega)
-    · exact ih (by omega)
+    have hs : s < m := by omega
+    simp only [seqTrueAccAux, hs, ↓reduceDIte]
+    rw [Function.update_of_ne (Fin.ne_of_val_ne (show j.val ≠ s by omega)), ih (by omega)]
 
 /-- Already populated slots `j < s` remain unchanged at all later prefixes `t ≥ s`. -/
 private theorem seqTrueAccAux_stable [Zero Y] (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
@@ -107,17 +102,12 @@ private theorem seqTrueAccAux_stable [Zero Y] (qf : (ι × Y × W) → (Fin m �
   induction t with
   | zero => omega
   | succ t ih =>
-    by_cases hst' : s ≤ t
+    rcases Nat.eq_or_lt_of_le hst with rfl | hlt
+    · rfl
     · simp only [seqTrueAccAux]
       split_ifs with ht
-      · rw [Function.update_of_ne (fun h => by
-          have hval := congrArg Fin.val h
-          dsimp only at hval
-          omega)]
-        exact ih hst'
-      · exact ih hst'
-    · obtain rfl : s = t + 1 := by omega
-      rfl
+      · rw [Function.update_of_ne (Fin.ne_of_val_ne (show j.val ≠ t by omega)), ih (by omega)]
+      · exact ih (by omega)
 
 /-- For a causal slot schedule at `j`, the completed accumulator satisfies
 `acc j = H (qf a acc j)`. -/
@@ -150,20 +140,8 @@ private def seqInitEmbed [Zero Y] (x₀ : ι) (w₀ : W) : ι × Y × W → SeqA
 
 private theorem seqInitEmbed_inj [Zero Y] (x₀ : ι) (w₀ : W) :
     Function.Injective (seqInitEmbed (m := m) (Y := Y) x₀ w₀) := by
-  rintro ⟨_, _, _⟩ ⟨_, _, _⟩ h
-  simp only [seqInitEmbed, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl, _⟩ := h
+  rintro ⟨_, _, _⟩ ⟨_, _, _⟩ ⟨⟩
   rfl
-
-private theorem seqInitEmbed_ne [Zero Y] {x₀ x : ι} {y : Y} {w₀ w : W}
-    {aCopy : ι × Y × W} {acc : Fin m → Y}
-    (hanc : ¬ (aCopy = (x₀, 0, w₀) ∧ acc = fun _ => 0)) (a : ι × Y × W) :
-    seqInitEmbed (m := m) x₀ w₀ a ≠ (x, y, (w, aCopy, acc)) := by
-  rcases a with ⟨_, _, _⟩
-  intro ha
-  simp only [seqInitEmbed, Prod.mk.injEq] at ha
-  obtain ⟨_, _, _, h1, h2⟩ := ha
-  exact hanc ⟨h1.symm, h2.symm⟩
 
 private def seqStageEmbed [Zero Y] (x₀ : ι) (w₀ : W)
     (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι) (H : ι → Y) (s : ℕ) :
@@ -214,9 +192,7 @@ private theorem valueOracle_addStep_eq_piLpCongrLeft {W' : Type*}
     [Fintype ι] [Fintype Y] [Fintype W'] [AddGroup Y] (H : ι → Y) (ψ : ValueState ι Y W') :
     valueOracle addStep H ψ = LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (seqAddEquiv H) ψ := by
   ext ⟨x, y, w⟩
-  rw [valueOracle_apply, addStep_apply, LinearIsometryEquiv.piLpCongrLeft_apply,
-    Equiv.piCongrLeft'_apply]
-  rfl
+  simp [seqAddEquiv]
 
 private def seqAugSplitEquiv :
     SeqAugReg m ι Y W ≃ (ι × Y × W) × ((ι × Y × W) × (Fin m → Y)) where
@@ -236,45 +212,35 @@ private theorem seqLiftOrig_pushState [Fintype ι] [Fintype Y] [Fintype W] [Zero
     (x₀ : ι) (w₀ : W) (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) (ψ : ValueState ι Y W) :
     seqLiftOrig (m := m) U (pushState (seqInitEmbed x₀ w₀) ψ) =
       pushState (seqInitEmbed x₀ w₀) (U ψ) := by
-  have hinj := seqInitEmbed_inj (m := m) (Y := Y) x₀ w₀
-  ext ⟨x, y, ⟨w, aCopy, acc⟩⟩
+  let b₀ : (ι × Y × W) × (Fin m → Y) := ((x₀, 0, w₀), fun _ => 0)
+  have hcomp : seqAugSplitEquiv ∘ seqInitEmbed (m := m) x₀ w₀ = (·, b₀) :=
+    funext fun ⟨_, _, _⟩ => rfl
+  have hlift : liftLeftIso U (pushState (·, b₀) ψ) = pushState (·, b₀) (U ψ) := by
+    ext ⟨a, b⟩
+    by_cases hb : b = b₀
+    · subst hb
+      rw [liftLeftIso_apply,
+        show (WithLp.toLp 2 fun a' => (pushState (·, b₀) ψ).ofLp (a', b₀)) = ψ from
+          PiLp.ext fun a' => pushState_apply_eq (Prod.mk_left_injective b₀) ψ a']
+      exact (pushState_apply_eq (Prod.mk_left_injective b₀) (U ψ) a).symm
+    · have hnot {φ : ValueState ι Y W} (a' : ι × Y × W) :
+          (pushState (·, b₀) φ).ofLp (a', b) = 0 :=
+        pushState_apply_of_not_mem φ fun _ h => hb (congrArg Prod.snd h).symm
+      simp [hnot, show (WithLp.toLp 2 fun _ : ι × Y × W => (0 : ℂ)) = 0 from rfl]
   simp only [seqLiftOrig, LinearIsometry.coe_comp, Function.comp_apply,
-    LinearIsometryEquiv.coe_toLinearIsometry, LinearIsometryEquiv.piLpCongrLeft_apply,
-    Equiv.piCongrLeft'_apply, Equiv.symm_symm, seqAugSplitEquiv, Equiv.coe_fn_mk,
-    Equiv.coe_fn_symm_mk, liftLeftIso_apply]
-  by_cases hanc : aCopy = (x₀, 0, w₀) ∧ acc = fun _ => 0
-  · obtain ⟨rfl, rfl⟩ := hanc
-    have hs : (WithLp.toLp 2 fun (x', y', w') =>
-        (pushState (seqInitEmbed (m := m) x₀ w₀) ψ).ofLp
-          (x', y', (w', (x₀, 0, w₀), fun _ => 0))) = ψ := by
-      ext ⟨x', y', w'⟩
-      exact pushState_apply_eq hinj ψ (x', y', w')
-    rw [hs]
-    exact (pushState_apply_eq hinj (U ψ) (x, y, w)).symm
-  · have hs : (WithLp.toLp 2 fun (x', y', w') =>
-        (pushState (seqInitEmbed (m := m) x₀ w₀) ψ).ofLp
-          (x', y', (w', aCopy, acc))) = (0 : ValueState ι Y W) := by
-      ext ⟨_, _, _⟩
-      exact pushState_apply_of_not_mem ψ (seqInitEmbed_ne hanc)
-    rw [hs, map_zero]
-    exact (pushState_apply_of_not_mem (U ψ) (seqInitEmbed_ne hanc)).symm
+    LinearIsometryEquiv.coe_toLinearIsometry, piLpCongrLeft_pushState _ (seqInitEmbed_inj x₀ w₀),
+    hcomp, hlift, piLpCongrLeft_pushState _ (Prod.mk_left_injective b₀)]
+  exact congrArg (pushState · _) (funext fun ⟨_, _, _⟩ => rfl)
 
 private theorem valueOracle_pushState_init [Fintype ι] [Fintype Y] [Fintype W] [AddGroup Y]
     (x₀ : ι) (w₀ : W) (H : ι → Y) (ψ : ValueState ι Y W) :
     valueOracle addStep H (pushState (seqInitEmbed (m := m) x₀ w₀) ψ) =
       pushState (seqInitEmbed (m := m) x₀ w₀) (valueOracle addStep H ψ) := by
-  have hinj := seqInitEmbed_inj (m := m) (Y := Y) x₀ w₀
-  ext ⟨x, y, ⟨w, aCopy, acc⟩⟩
-  rw [valueOracle_apply, addStep_apply]
-  by_cases hanc : aCopy = (x₀, 0, w₀) ∧ acc = fun _ => 0
-  · obtain ⟨rfl, rfl⟩ := hanc
-    change (pushState (seqInitEmbed (m := m) x₀ w₀) ψ).ofLp
-        (seqInitEmbed (m := m) x₀ w₀ (x, y - H x, w)) =
-      (pushState (seqInitEmbed (m := m) x₀ w₀) (valueOracle addStep H ψ)).ofLp
-        (seqInitEmbed (m := m) x₀ w₀ (x, y, w))
-    rw [pushState_apply_eq hinj, pushState_apply_eq hinj, valueOracle_apply, addStep_apply]
-  · exact (pushState_apply_of_not_mem ψ (seqInitEmbed_ne hanc)).trans
-      (pushState_apply_of_not_mem _ (seqInitEmbed_ne hanc)).symm
+  rw [show valueOracle addStep H (pushState (seqInitEmbed (m := m) x₀ w₀) ψ) =
+      seqLiftOrig (valueOracle addStep H).toLinearIsometry (pushState (seqInitEmbed x₀ w₀) ψ) from
+    PiLp.ext fun ⟨x, y, ⟨w, aCopy, acc⟩⟩ => by simp [seqLiftOrig, seqAugSplitEquiv],
+    seqLiftOrig_pushState]
+  rfl
 
 /-- Coherent `m`-query post-processing augmentation of a single-channel quantum algorithm `A` at
 query count `q`: executes `A` for `q` queries, saves its output register, and sequentially queries
@@ -316,40 +282,31 @@ private theorem seqQueryAugment_phase1 [Fintype ι] [DecidableEq ι] [Fintype Y]
   intro t ht
   induction t with
   | zero =>
-    simp only [QuantumOracleAlg.runAt, runValue, seqQueryAugment, ht, ↓reduceIte]
-    exact seqLiftOrig_pushState x₀ w₀ (A.unitary 0) A.init
+    simpa only [QuantumOracleAlg.runAt, runValue, seqQueryAugment, ht, ↓reduceIte] using
+      seqLiftOrig_pushState (m := m) x₀ w₀ (A.unitary 0) A.init
   | succ t ih =>
-    have hprev := ih (Nat.lt_of_succ_lt ht)
-    simp only [QuantumOracleAlg.runAt, runValue] at hprev ⊢
-    rw [hprev]
-    simp only [seqQueryAugment, ht, ↓reduceIte]
-    rw [valueOracle_pushState_init, seqLiftOrig_pushState]
+    rw [QuantumOracleAlg.runAt, runValue,
+      show runValue addStep _ _ H t = _ from ih (Nat.lt_of_succ_lt ht)]
+    simp [seqQueryAugment, ht, valueOracle_pushState_init, seqLiftOrig_pushState,
+      QuantumOracleAlg.runAt, runValue]
 
 private theorem seqQueryAugment_boundary [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
     [AddGroup Y] (x₀ : ι) (w₀ : W) (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
     (A : QuantumOracleAlg ι Y W) (q : ℕ) (H : ι → Y) :
     (seqQueryAugment x₀ w₀ qf A q).runAt addStep H q =
       pushState (seqPrepAt x₀ qf 0 ∘ seqStageEmbed x₀ w₀ qf H 0) (A.runAt addStep H q) := by
-  have hswap : seqSwapAdvEquiv ∘ seqInitEmbed (m := m) x₀ w₀ = seqStageEmbed x₀ w₀ qf H 0 := by
-    funext ⟨_, _, _⟩
-    rfl
-  have hraw : (seqQueryAugment x₀ w₀ qf A q).runAt addStep H q =
+  rw [show (seqQueryAugment x₀ w₀ qf A q).runAt addStep H q =
       LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (seqSwapAdvEquiv.trans (seqPrepAt x₀ qf 0))
-        (pushState (seqInitEmbed x₀ w₀) (A.runAt addStep H q)) := by
+        (pushState (seqInitEmbed x₀ w₀) (A.runAt addStep H q)) by
     cases q with
-    | zero =>
-      simp only [QuantumOracleAlg.runAt, runValue, seqQueryAugment, lt_self_iff_false, ↓reduceIte,
-        LinearIsometry.coe_comp, Function.comp_apply, LinearIsometryEquiv.coe_toLinearIsometry]
-      rw [seqLiftOrig_pushState]
+    | zero => simp [QuantumOracleAlg.runAt, runValue, seqQueryAugment, seqLiftOrig_pushState]
     | succ k =>
-      have hprev := seqQueryAugment_phase1 x₀ w₀ qf A (k + 1) H k (Nat.lt_succ_self k)
-      simp only [QuantumOracleAlg.runAt, runValue] at hprev ⊢
-      rw [hprev]
-      simp only [seqQueryAugment, lt_self_iff_false, ↓reduceIte, LinearIsometry.coe_comp,
-        Function.comp_apply, LinearIsometryEquiv.coe_toLinearIsometry, valueOracle_pushState_init,
-        seqLiftOrig_pushState]
-  rw [hraw, piLpCongrLeft_pushState _ (seqInitEmbed_inj x₀ w₀), Equiv.coe_trans,
-    Function.comp_assoc, hswap]
+      rw [QuantumOracleAlg.runAt, runValue, show runValue addStep _ _ H k = _ from
+        seqQueryAugment_phase1 x₀ w₀ qf A (k + 1) H k (Nat.lt_succ_self k)]
+      simp [seqQueryAugment, valueOracle_pushState_init, seqLiftOrig_pushState,
+        QuantumOracleAlg.runAt, runValue],
+    piLpCongrLeft_pushState _ (seqInitEmbed_inj x₀ w₀), Equiv.coe_trans, Function.comp_assoc]
+  rfl
 
 private theorem seqQueryAugment_step_embed [DecidableEq ι] [AddGroup Y]
     (x₀ : ι) (w₀ : W) (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
@@ -357,12 +314,9 @@ private theorem seqQueryAugment_step_embed [DecidableEq ι] [AddGroup Y]
     (seqSaveAt x₀ qf s ∘ seqAddEquiv H ∘ seqPrepAt x₀ qf s) ∘ seqStageEmbed x₀ w₀ qf H s =
       seqStageEmbed x₀ w₀ qf H (s + 1) := by
   funext a
-  simp only [Function.comp_apply, seqPrepAt, seqSaveAt, hs, ↓reduceDIte, seqStageEmbed,
-    seqPrepEquiv, seqSwapSlotEquiv, seqAddEquiv, Equiv.trans_apply,
-    Function.Involutive.toPerm, Equiv.coe_fn_mk, Equiv.swap_apply_left, Equiv.swap_apply_right,
-    zero_add]
-  rw [seqTrueAccAux_eq_zero_of_le qf H a s ⟨s, hs⟩ le_rfl]
-  simp only [seqTrueAccAux, hs, ↓reduceDIte]
+  simp [seqPrepAt, seqSaveAt, hs, seqStageEmbed, seqPrepEquiv, seqSwapSlotEquiv, seqAddEquiv,
+    Function.Involutive.toPerm, seqTrueAccAux_eq_zero_of_le qf H a s ⟨s, hs⟩ le_rfl,
+    seqTrueAccAux]
 
 private theorem seqQueryAugment_phase2 [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
     [AddGroup Y] (x₀ : ι) (w₀ : W) (qf : (ι × Y × W) → (Fin m → Y) → Fin m → ι)
@@ -371,20 +325,18 @@ private theorem seqQueryAugment_phase2 [Fintype ι] [DecidableEq ι] [Fintype Y]
       pushState (seqPrepAt x₀ qf s ∘ seqStageEmbed x₀ w₀ qf H s) (A.runAt addStep H q) := by
   intro s hs
   induction s with
-  | zero =>
-    simpa only [add_zero] using seqQueryAugment_boundary x₀ w₀ qf A q H
+  | zero => simpa only [add_zero] using seqQueryAugment_boundary x₀ w₀ qf A q H
   | succ s ih =>
     have hinj := (seqPrepAt x₀ qf s).injective.comp (seqStageEmbed_inj x₀ w₀ qf H s)
-    have hprev := ih (Nat.le_of_lt hs)
-    simp only [QuantumOracleAlg.runAt] at hprev ⊢
-    rw [← Nat.add_assoc, runValue, hprev]
+    rw [← Nat.add_assoc, QuantumOracleAlg.runAt, runValue,
+      show runValue addStep _ _ H (q + s) = _ from ih (Nat.le_of_lt hs)]
     simp only [seqQueryAugment, show ¬ (q + s + 1 < q) by omega, show q + s + 1 ≠ q by omega,
       ↓reduceIte, show q + s + 1 - q - 1 = s by omega, LinearIsometryEquiv.coe_toLinearIsometry,
       valueOracle_addStep_eq_piLpCongrLeft, piLpCongrLeft_pushState _ hinj,
       piLpCongrLeft_pushState _ ((seqAddEquiv H).injective.comp hinj)]
-    congr 1
     simpa only [Equiv.coe_trans, Function.comp_assoc] using
-      congrArg (seqPrepAt x₀ qf (s + 1) ∘ ·) (seqQueryAugment_step_embed x₀ w₀ qf H s hs)
+      congrArg (fun f => pushState (seqPrepAt x₀ qf (s + 1) ∘ f) (A.runAt addStep H q))
+        (seqQueryAugment_step_embed x₀ w₀ qf H s hs)
 
 /-- Exact state after running `seqQueryAugment` for `q + m` queries: pushes `A.runAt addStep H q`
 forward onto the embedding recording `seqTrueAccAux qf H a m`. -/
@@ -394,10 +346,7 @@ theorem seqQueryAugment_runAt_eq [Fintype ι] [DecidableEq ι] [Fintype Y] [Fint
     (seqQueryAugment x₀ w₀ qf A q).runAt addStep H (q + m) =
       pushState (fun a => (x₀, 0, (w₀, a, seqTrueAccAux qf H a m))) (A.runAt addStep H q) := by
   rw [seqQueryAugment_phase2 x₀ w₀ qf A q H m le_rfl]
-  congr 1
-  funext a
-  simp only [Function.comp_apply, seqPrepAt, lt_self_iff_false, ↓reduceDIte, Equiv.refl_apply,
-    seqStageEmbed]
+  exact congrArg (pushState · _) (funext fun _ => by simp [seqPrepAt, seqStageEmbed])
 
 /-- Born probability of a predicate on `(seqAugOrig e, seqAugAcc e)` after running `seqQueryAugment`
 for `q + m` queries equals the corresponding Born probability on `A.runAt addStep H q` with the
@@ -414,11 +363,8 @@ theorem measureProb_seqQueryAugment_runAt_eq [Fintype ι] [DecidableEq ι] [Fint
         (univ.filter fun a => P a (seqTrueAccAux qf H a m)) := by
   rw [seqQueryAugment_runAt_eq,
     measureProb_pushState (f := fun a => (x₀, 0, (w₀, a, seqTrueAccAux qf H a m)))
-      (fun _ _ h => congrArg seqAugOrig h)]
-  refine congrArg (measureProb _) ?_
-  ext a
-  rw [mem_filter, mem_filter]
-  rfl
+      fun _ _ h => congrArg seqAugOrig h]
+  exact congrArg (measureProb _) (Finset.filter_congr fun _ _ => Iff.rfl)
 
 /-- Every non-zero output branch of `seqQueryAugment` after `q + m` queries satisfies
 `seqAugAcc e = seqTrueAccAux qf H (seqAugOrig e) m`. -/
@@ -428,12 +374,8 @@ theorem seqQueryAugment_runAt_support [Fintype ι] [DecidableEq ι] [Fintype Y] 
     (hnz : ((seqQueryAugment x₀ w₀ qf A q).runAt addStep H (q + m)).ofLp e ≠ 0) :
     seqAugAcc e = seqTrueAccAux qf H (seqAugOrig e) m := by
   rw [seqQueryAugment_runAt_eq] at hnz
-  have hex : ∃ a, (x₀, 0, (w₀, a, seqTrueAccAux qf H a m)) = e := by
-    by_contra hno
-    push Not at hno
-    exact hnz (pushState_apply_of_not_mem _ hno)
-  obtain ⟨a, rfl⟩ := hex
-  rfl
+  by_contra hne
+  exact hnz (pushState_apply_of_not_mem _ fun a ha => hne (ha ▸ rfl))
 
 end SeqAugment
 

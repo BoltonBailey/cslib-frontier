@@ -109,11 +109,8 @@ theorem valueOracle_addStep_ket {ι V W : Type*}
     [AddGroup V] (H : ι → V) (i₀ : ι) (v₀ : V) (w₀ : W) :
     valueOracle addStep H (ket (i₀, v₀, w₀)) = ket (i₀, v₀ + H i₀, w₀) := by
   ext ⟨i, v, w⟩
-  rw [valueOracle_apply, addStep_apply, ket_apply, ket_apply]
-  by_cases hi : i = i₀
-  · subst hi
-    simp only [Prod.mk.injEq, true_and, sub_eq_iff_eq_add]
-  · simp only [Prod.mk.injEq, hi, false_and, ↓reduceIte]
+  by_cases hi : i = i₀ <;>
+    simp [valueOracle_apply, addStep_apply, ket_apply, hi, sub_eq_iff_eq_add]
 
 /-! ### Subset query-magnitude projections and disturbance bounds -/
 
@@ -151,19 +148,9 @@ variable [Fintype ι] [Fintype V] [Fintype W]
 /-- The squared norm of `setQueryProj S ψ` is the sum of squared query-slice norms on `S`. -/
 theorem norm_sq_setQueryProj (S : Finset ι) (ψ : ValueState ι V W) :
     ‖setQueryProj S ψ‖ ^ 2 = ∑ i ∈ S, ‖querySlice i ψ‖ ^ 2 := by
-  rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-  rw [← sum_filter_add_sum_filter_not univ (fun i => i ∈ S)]
-  have hzero :
-      ∑ i ∈ univ.filter (fun i => i ∉ S),
-        ∑ vw : V × W, ‖(setQueryProj S ψ).ofLp (i, vw)‖ ^ 2 = 0 := by
-    refine sum_eq_zero fun i hi => sum_eq_zero fun vw _ => ?_
-    simp only [setQueryProj_apply, (mem_filter.mp hi).2, ↓reduceIte, norm_zero,
-      zero_pow two_ne_zero]
-  rw [hzero, add_zero, filter_mem_eq_inter, univ_inter]
-  refine sum_congr rfl fun i hi => ?_
-  rw [EuclideanSpace.norm_sq_eq]
-  refine sum_congr rfl fun ⟨v, w⟩ _ => ?_
-  simp only [setQueryProj_apply, hi, ↓reduceIte, querySlice_apply]
+  rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type, ← sum_subset (subset_univ S)]
+  · exact sum_congr rfl fun i hi => by simp [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type, hi]
+  · exact fun i _ hi => by simp [hi]
 
 /-- The squared norm of `setQueryProj S ψ` equals the measurement probability of querying `S`. -/
 theorem norm_sq_setQueryProj_eq_measureProb (S : Finset ι) (ψ : ValueState ι V W) :
@@ -172,9 +159,8 @@ theorem norm_sq_setQueryProj_eq_measureProb (S : Finset ι) (ψ : ValueState ι 
 
 /-- Pythagorean decomposition of `‖ψ‖²` into `setQueryProj S ψ` and `complQueryProj S ψ`. -/
 theorem norm_sq_setQueryProj_add_complQueryProj (S : Finset ι) (ψ : ValueState ι V W) :
-    ‖setQueryProj S ψ‖ ^ 2 + ‖complQueryProj S ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
-  rw [setQueryProj, complQueryProj, norm_projOutcomes_sq, norm_projOutcomes_sq,
-    measureProb, measureProb, sum_filter_add_sum_filter_not, EuclideanSpace.norm_sq_eq]
+    ‖setQueryProj S ψ‖ ^ 2 + ‖complQueryProj S ψ‖ ^ 2 = ‖ψ‖ ^ 2 :=
+  norm_projOutcomes_sq_add_not (fun p : ι × V × W => p.1 ∈ S) ψ
 
 /-- If `G` and `H` agree outside `S`, then `O_G` and `O_H` agree identically on
 `complQueryProj S`. -/
@@ -184,15 +170,9 @@ theorem valueOracle_complQueryProj_eq
     (ψ : ValueState ι V W) :
     valueOracle step G (complQueryProj S ψ) = valueOracle step H (complQueryProj S ψ) := by
   ext ⟨i, v, w⟩
-  simp only [valueOracle_apply, complQueryProj_apply]
   by_cases hi : i ∈ S
-  · have hzero : (WithLp.toLp 2 fun v' : V => if i ∉ S then ψ.ofLp (i, v', w) else 0) =
-        (0 : EuclideanSpace ℂ V) := by
-      ext v'
-      change (if i ∉ S then ψ.ofLp (i, v', w) else 0) = 0
-      simp only [hi, not_true_eq_false, ↓reduceIte]
-    rw [hzero, map_zero, map_zero]
-  · rw [hagree i hi]
+  · simp [valueOracle_apply, hi, show (WithLp.toLp 2 fun _ : V => (0 : ℂ)) = 0 from rfl]
+  · simp only [valueOracle_apply, hagree i hi]
 
 /-- **Sharp one-step oracle disturbance on a subset `S`**: if `G` and `H` agree outside `S`, then
 `‖O_G ψ - O_H ψ‖ ≤ 2 * ‖setQueryProj S ψ‖`. -/
@@ -201,20 +181,11 @@ theorem norm_valueOracle_sub_le_of_agree_compl
     {G H : ι → α} {S : Finset ι} (hagree : ∀ i ∉ S, G i = H i)
     (ψ : ValueState ι V W) :
     ‖valueOracle step G ψ - valueOracle step H ψ‖ ≤ 2 * ‖setQueryProj S ψ‖ := by
-  have hdecomp :
-      valueOracle step G ψ - valueOracle step H ψ =
-        valueOracle step G (setQueryProj S ψ) - valueOracle step H (setQueryProj S ψ) := by
-    conv_lhs =>
-      rw [← setQueryProj_add_complQueryProj S ψ, map_add, map_add,
-        valueOracle_complQueryProj_eq step hagree ψ]
-    abel
-  rw [hdecomp]
-  calc
-    ‖valueOracle step G (setQueryProj S ψ) - valueOracle step H (setQueryProj S ψ)‖
-        ≤ ‖valueOracle step G (setQueryProj S ψ)‖ + ‖valueOracle step H (setQueryProj S ψ)‖ :=
-      norm_sub_le _ _
-    _ = 2 * ‖setQueryProj S ψ‖ := by
-      rw [(valueOracle step G).norm_map, (valueOracle step H).norm_map, two_mul]
+  conv_lhs =>
+    rw [← setQueryProj_add_complQueryProj S ψ, map_add, map_add,
+      valueOracle_complQueryProj_eq step hagree ψ, add_sub_add_right_eq_sub]
+  refine (norm_sub_le _ _).trans_eq ?_
+  rw [(valueOracle step G).norm_map, (valueOracle step H).norm_map, two_mul]
 
 end SubsetProjections
 
@@ -249,8 +220,8 @@ theorem piLpCongrLeft_pushState {α β γ : Type*} [Fintype β] [Fintype γ]
   · obtain ⟨a, rfl⟩ := hc
     rw [Equiv.symm_apply_apply, pushState_apply_eq hf]
     exact (pushState_apply_eq (φ.injective.comp hf) ψ a).symm
-  · rw [pushState_apply_of_not_mem _ (fun a h => hc ⟨a, by rw [h, Equiv.apply_symm_apply]⟩),
-      pushState_apply_of_not_mem (f := φ ∘ f) _ (fun a h => hc ⟨a, h⟩)]
+  · rw [pushState_apply_of_not_mem _ fun a h => hc ⟨a, by rw [h, Equiv.apply_symm_apply]⟩,
+      pushState_apply_of_not_mem (f := φ ∘ f) _ fun a h => hc ⟨a, h⟩]
 
 /-- Born probability under an injective `pushState f` equals the pullback Born probability
 on `α`. -/
@@ -259,20 +230,12 @@ theorem measureProb_pushState {α β : Type*} [Fintype α] [Fintype β]
     (P : β → Prop) [DecidablePred P] :
     measureProb (pushState f ψ) (univ.filter P) =
       measureProb ψ (univ.filter fun a => P (f a)) := by
-  let : DecidableEq β := Classical.decEq β
-  let : DecidablePred (fun b : β => ∃ a, f a = b) := Classical.decPred _
+  classical
   rw [measureProb, measureProb, sum_filter, sum_filter,
-    ← sum_filter_add_sum_filter_not univ (fun b => ∃ a, f a = b)]
-  have hzero : ∑ b ∈ univ.filter (fun b => ¬ ∃ a, f a = b),
-      (if P b then ‖(pushState f ψ).ofLp b‖ ^ 2 else 0) = 0 :=
-    sum_eq_zero fun b hb => by
-      rw [pushState_apply_of_not_mem ψ (fun a ha => (mem_filter.mp hb).2 ⟨a, ha⟩),
-        norm_zero, zero_pow two_ne_zero, ite_self]
-  have himg : univ.filter (fun b => ∃ a, f a = b) = univ.image f := by
-    ext b
-    simp only [mem_filter, mem_univ, true_and, mem_image]
-  rw [hzero, add_zero, himg, sum_image (fun _ _ _ _ h => hf h)]
-  exact sum_congr rfl fun a _ => by rw [pushState_apply_eq hf]
+    ← sum_subset (subset_univ (univ.image f)), sum_image fun _ _ _ _ h => hf h]
+  · exact sum_congr rfl fun a _ => by rw [pushState_apply_eq hf]
+  · exact fun b _ hb => by
+      simp [pushState_apply_of_not_mem ψ fun a ha => hb (mem_image.mpr ⟨a, mem_univ _, ha⟩)]
 
 /-- Injecting a state via `pushState` preserves its norm. -/
 theorem norm_pushState {α β : Type*} [Fintype α] [Fintype β]

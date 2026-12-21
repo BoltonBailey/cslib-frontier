@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Quantum.QROM.BcsTrace
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # BCS Verifier Readout Interface and Intermediate Readout-Level QROM Soundness
@@ -137,31 +133,18 @@ private theorem bcs_goodStep_at_of_doomed
       (oracles j) (R.chals a j) := by
   by_contra hng
   refine hnoBad (Or.inr ⟨R.fsSlot a j, R.chals a j, hfs j, ?_⟩)
-  unfold bcsBadFSAt
-  rw [R.hfs_decode a j]
-  dsimp only
-  have hrt_eq : rootPrefix (R.prf a).roots j =
+  have hrt : rootPrefix (R.prf a).roots j =
       (List.ofFn (R.prf a).roots).take j.val ++ [(R.prf a).roots j] := by
-    rw [rootPrefix_eq_take_ofFn]
-    have hlt : j.val < (List.ofFn (R.prf a).roots).length := by
-      simpa only [List.length_ofFn] using j.isLt
-    simpa only [List.getElem_ofFn] using List.take_succ_eq_append_getElem hlt
-  have hprev_eq : List.ofFn (prefixChallenges (R.chals a) j) =
-      (List.ofFn (R.chals a)).take j.val := by
-    refine List.ext_getElem ?_ fun k hk₁ hk₂ => ?_
-    · simp only [List.length_ofFn, List.length_take, Nat.min_eq_left (Nat.le_of_lt j.isLt)]
-    · simp only [List.getElem_ofFn, List.getElem_take, prefixChallenges]
-  have hdrop : (rootPrefix (R.prf a).roots j).dropLast =
-      (List.ofFn (R.prf a).roots).take j.val := by
-    rw [hrt_eq, List.dropLast_concat]
-  have hlast : (rootPrefix (R.prf a).roots j).getLastD [] = (R.prf a).roots j := by
-    rw [hrt_eq, List.getLastD_concat]
-  refine ⟨by rw [length_rootPrefix]; omega, by rw [length_rootPrefix]; exact j.isLt,
-    by rw [List.length_ofFn, length_rootPrefix], ?_, ?_⟩
-  · rw [hdrop, hprev_eq, bcsExtractTranscript_take_ofFn]
-    exact hdom
-  · rw [hdrop, hprev_eq, hlast, bcsExtractTranscript_take_ofFn]
-    exact hng
+    rw [rootPrefix_eq_take_ofFn, List.take_succ_eq_append_getElem (by simp [j.isLt]),
+      List.getElem_ofFn]
+  have hprev : List.ofFn (prefixChallenges (R.chals a) j) = (List.ofFn (R.chals a)).take j.val :=
+    List.ext_getElem (by simp [Nat.le_of_lt j.isLt]) fun _ _ _ => by simp [prefixChallenges]
+  unfold bcsBadFSAt
+  rw [R.hfs_decode]
+  dsimp only
+  rw [length_rootPrefix, List.length_ofFn, hrt, List.dropLast_concat, List.getLastD_concat,
+    hprev, bcsExtractTranscript_take_ofFn]
+  exact ⟨by omega, j.isLt, rfl, hdom, hng⟩
 
 omit [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS] [Fintype Chal] [DecidableEq Chal]
   [AddCommGroup Chal] [Fintype W] in
@@ -192,18 +175,12 @@ theorem bcs_goodSteps_of_not_bcsBadDB
   have hprefix_good : ∀ m ≤ r, doomed (R.stmt a) (fullTr.take m) := by
     intro m hm
     induction m with
-    | zero => simpa only [List.take_zero] using hinit_d
+    | zero => exact hinit_d
     | succ m ih =>
-      have hmr : m < r := hm
-      let j : Fin r := ⟨m, hmr⟩
-      have hdom_m : doomed (R.stmt a) (fullTr.take m) := ih (Nat.le_of_lt hmr)
-      have hgood_j := bcs_goodStep_at_of_doomed R hnoBad hfs j hdom_m
-      have hmlen : m < fullTr.length := by simpa only [fullTr, List.length_ofFn] using hmr
-      rw [List.take_succ_eq_append_getElem hmlen]
-      have hget : fullTr[m]'hmlen = (oracles j, R.chals a j) := by
-        simp only [fullTr, List.getElem_ofFn, j]
-      rw [hget]
-      exact hstep_d (fullTr.take m) (oracles j) (R.chals a j) hdom_m hgood_j
+      have hdom := ih (Nat.le_of_lt hm)
+      rw [List.take_succ_eq_append_getElem (by simpa [fullTr] using Nat.lt_of_succ_le hm)]
+      simpa only [fullTr, List.getElem_ofFn] using
+        hstep_d _ _ _ hdom (bcs_goodStep_at_of_doomed R hnoBad hfs ⟨m, hm⟩ hdom)
   exact fun j => bcs_goodStep_at_of_doomed R hnoBad hfs j (hprefix_good j.val (Nat.le_of_lt j.isLt))
 
 /-- Pointwise sum-of-squares covering bound on `TwoJointState`: if every basis state in the support
@@ -223,103 +200,40 @@ private theorem norm_sq_le_sum_cover {κ : Type*} [Fintype κ]
   rw [sum_comm (s := (univ : Finset (Fin r))), sum_comm (s := (univ : Finset (Fin q_V))),
     ← sum_add_distrib, ← sum_add_distrib]
   refine sum_le_sum fun p _ => ?_
-  have hnn : ∀ (P : Prop) [Decidable P], (0 : ℝ) ≤ if P then ‖v.ofLp p‖ ^ 2 else 0 := fun _ _ => by
-    split_ifs <;> positivity
-  have h0' := hnn (P0 p)
-  have h1 : (0 : ℝ) ≤ ∑ j : Fin r, if P1 j p then ‖v.ofLp p‖ ^ 2 else 0 :=
-    sum_nonneg fun j _ => hnn _
-  have h2 : (0 : ℝ) ≤ ∑ m : Fin q_V, if P2 m p then ‖v.ofLp p‖ ^ 2 else 0 :=
-    sum_nonneg fun m _ => hnn _
   by_cases h0 : v.ofLp p = 0
   · simp [h0]
-  · rcases hcover p h0 with hp | ⟨j, hp⟩ | ⟨m, hp⟩
-    · simp only [hp, ↓reduceIte]; linarith
-    · have hj := single_le_sum (fun j' _ => hnn (P1 j' p)) (mem_univ j)
-      simp only [hp, ↓reduceIte] at hj; linarith
-    · have hm := single_le_sum (fun m' _ => hnn (P2 m' p)) (mem_univ m)
-      simp only [hp, ↓reduceIte] at hm; linarith
+  · have hnn (P : Prop) [Decidable P] : (0 : ℝ) ≤ if P then ‖v.ofLp p‖ ^ 2 else 0 :=
+      ite_nonneg (sq_nonneg _) le_rfl
+    have h1 := sum_nonneg fun j (_ : j ∈ univ) => hnn (P1 j p)
+    have h2 := sum_nonneg fun m (_ : m ∈ univ) => hnn (P2 m p)
+    rcases hcover p h0 with hp | ⟨j, hp⟩ | ⟨m, hp⟩
+    · linarith [show ‖v.ofLp p‖ ^ 2 = if P0 p then ‖v.ofLp p‖ ^ 2 else 0 by simp [hp]]
+    · linarith [hnn (P0 p), show ‖v.ofLp p‖ ^ 2 ≤ _ from by
+        simpa [hp] using single_le_sum (fun j' _ => hnn (P1 j' p)) (mem_univ j)]
+    · linarith [hnn (P0 p), show ‖v.ofLp p‖ ^ 2 ≤ _ from by
+        simpa [hp] using single_le_sum (fun m' _ => hnn (P2 m' p)) (mem_univ m)]
 
 private theorem projOutcomes_norm_sq_mono_vec {κ : Type*} [Fintype κ]
     (P : κ → Prop) [DecidablePred P] (v w : EuclideanSpace ℂ κ)
     (hle : ∀ p : κ, ‖v.ofLp p‖ ≤ ‖w.ofLp p‖) :
     ‖projOutcomes P v‖ ^ 2 ≤ ‖projOutcomes P w‖ ^ 2 := by
   rw [norm_projOutcomes_sq, norm_projOutcomes_sq, measureProb, measureProb]
-  refine sum_le_sum fun p _ => pow_le_pow_left₀ (norm_nonneg _) (hle p) 2
+  exact sum_le_sum fun p _ => pow_le_pow_left₀ (norm_nonneg _) (hle p) 2
 
 private theorem sum_projOutcomes_norm_sq_le {κ : Type*} [Fintype κ] {n : ℕ}
     (v w : EuclideanSpace ℂ κ) (hv_le : ∀ p, ‖v.ofLp p‖ ≤ ‖w.ofLp p‖)
-    (P : Fin n → κ → Prop) [∀ i, DecidablePred (P i)] {c : ℝ} (hc : 0 ≤ c)
-    (hstep : ∀ i : Fin n, ‖projOutcomes (P i) w‖ ≤ Real.sqrt c) :
-    ∑ i : Fin n, ‖projOutcomes (P i) v‖ ^ 2 ≤ (n : ℝ) * c := by
+    (P : Fin n → κ → Prop) [∀ i, DecidablePred (P i)] {c b : ℝ} (hc : 0 ≤ c) (hb : b ≤ 1)
+    (hstep : ∀ i : Fin n, ‖projOutcomes (P i) w‖ ≤ Real.sqrt (2 / c) * b) :
+    ∑ i : Fin n, ‖projOutcomes (P i) v‖ ^ 2 ≤ 2 * (n : ℝ) / c := by
   calc ∑ i : Fin n, ‖projOutcomes (P i) v‖ ^ 2
-      ≤ ∑ _i : Fin n, c := sum_le_sum fun i _ =>
-        (projOutcomes_norm_sq_mono_vec (P i) v w hv_le).trans
-          ((pow_le_pow_left₀ (norm_nonneg _) (hstep i) 2).trans_eq (Real.sq_sqrt hc))
-    _ = (n : ℝ) * c := by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-
-omit [DecidableEq Chal] in
-private theorem stdTwoRun_support_of_runAt_support
-    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop)
-    (fsSlot : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin r → ι_FS)
-    (chals : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin r → Chal)
-    (mtActive : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin q_V → Prop)
-    (mtSlot : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin q_V → ι_MT)
-    (mtVal : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin q_V → BitString σ)
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (k : ℕ)
-    (hsupp : ∀ H₁ H₂ a, (A.runAt H₁ H₂ k).ofLp a ≠ 0 → accept a →
-      (∀ j : Fin r, H₂ (fsSlot a j) = chals a j) ∧
-      (∀ m : Fin q_V, mtActive a m → H₁ (mtSlot a m) = mtVal a m)) :
-    ∀ a D_MT D_FS, (stdTwoRun A k).ofLp (a, (D_MT, D_FS)) ≠ 0 → accept a →
-      (∀ j : Fin r, D_FS (fsSlot a j) = some (chals a j)) ∧
-      (∀ m : Fin q_V, mtActive a m → D_MT (mtSlot a m) = some (mtVal a m)) := by
-  intro a D_MT D_FS hnz hacc
-  rw [stdTwoRun_ofLp_eq] at hnz
-  split_ifs at hnz with hfull
-  · have hrun : (A.runAt (fun x => (D_MT x).get (hfull.1 x))
-        (fun z => (D_FS z).get (hfull.2 z)) k).ofLp a ≠ 0 :=
-      fun h0 => hnz (by rw [h0, mul_zero])
-    obtain ⟨hfs, hmt⟩ := hsupp _ _ a hrun hacc
-    exact ⟨fun j => by rw [← hfs j, Option.some_get],
-      fun m hm => by rw [← hmt m hm, Option.some_get]⟩
-  · exact absurd rfl hnz
-
-omit [DecidableEq Chal] in
-private theorem bcs_readout_norm_phi_le
-    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred accept]
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) (k : ℕ) :
-    ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ => accept p.1)
-      (stdTwoRun A k)‖ ≤ 1 := by
-  classical
-  calc ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ => accept p.1)
-        (stdTwoRun A k)‖
-      ≤ ‖stdTwoRun A k‖ := norm_projOutcomes_le _ _
-    _ = ‖A.init‖ := by
-        rw [stdTwoRun_eq_decompBoth_compTwoRun, LinearIsometryEquiv.norm_map, norm_compTwoRun]
-    _ ≤ 1 := hinit
-
-private theorem bcs_readout_target_le_decomp_acc
-    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred accept]
-    (Target : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop) [DecidablePred Target]
-    (htarget_acc : ∀ a Ds, Target (a, Ds) → accept a)
-    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (k : ℕ)
-    (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) :
-    ‖(projOutcomes Target (compTwoRun A k)).ofLp p‖ ≤
-      ‖(decompBoth (projOutcomes (fun q : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-        accept q.1) (stdTwoRun A k))).ofLp p‖ := by
-  rcases p with ⟨a, Ds⟩
-  have hdecomp_acc :
-      decompBoth (projOutcomes (fun q : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-        accept q.1) (stdTwoRun A k)) =
-      projOutcomes (fun q : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ => accept q.1)
-        (compTwoRun A k) := by
-    rw [stdTwoRun_eq_decompBoth_compTwoRun, decompBoth_comm_projAdv accept (compTwoRun A k),
-      decompBoth_involutive]
-  rw [hdecomp_acc]; simp only [projOutcomes_apply]
-  by_cases hT : Target (a, Ds)
-  · simp only [hT, htarget_acc a Ds hT, ↓reduceIte, le_rfl]
-  · simp only [hT, ↓reduceIte, norm_zero, norm_nonneg]
+      ≤ ∑ _i : Fin n, (2 / c) := sum_le_sum fun i _ =>
+        (projOutcomes_norm_sq_mono_vec (P i) v w hv_le).trans <| by
+          have := (hstep i).trans (mul_le_of_le_one_right (Real.sqrt_nonneg _) hb)
+          nlinarith [Real.sq_sqrt (show 0 ≤ 2 / c by positivity),
+            norm_nonneg (projOutcomes (P i) w)]
+    _ = 2 * (n : ℝ) / c := by
+      simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+      ring
 
 /-- Generic two-channel compressed-oracle readout covering bound: if every `Target` outcome implies
 `accept`, and no `Target` outcome can simultaneously avoid `Bad` and match all `r` Fiat–Shamir
@@ -349,59 +263,52 @@ theorem twoChannel_readout_measureProb_le
     measureProb (compTwoRun A k) (univ.filter Target) ≤
       B ^ 2 + 2 * (r : ℝ) / (Fintype.card Chal : ℝ) + 2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
   classical
-  let E_fs (j : Fin r) (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
-    True ∧ p.snd.snd (fsSlot p.1 j) ≠ some (chals p.1 j)
-  let E_mt (m : Fin q_V) (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
-    mtActive p.1 m ∧ p.snd.fst (mtSlot p.1 m) ≠ some (mtVal p.1 m)
+  let E_fs (j : Fin r) (p : _ × (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
+    True ∧ p.2.2 (fsSlot p.1 j) ≠ some (chals p.1 j)
+  let E_mt (m : Fin q_V) (p : _ × (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
+    mtActive p.1 m ∧ p.2.1 (mtSlot p.1 m) ≠ some (mtVal p.1 m)
   let v := projOutcomes Target (compTwoRun A k)
-  let φ_acc := projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ =>
-    accept p.1) (stdTwoRun A k)
-  have hnorm_φ := bcs_readout_norm_phi_le accept A hinit k
-  have hv_le_acc := bcs_readout_target_le_decomp_acc accept Target htarget_acc A k
-  have hsupp_std := stdTwoRun_support_of_runAt_support accept fsSlot chals mtActive mtSlot mtVal
-    A k hsupp
+  let φ_acc := projOutcomes (fun p : _ × _ => accept p.1) (stdTwoRun A k)
+  have hnorm_φ : ‖φ_acc‖ ≤ 1 := (norm_projOutcomes_le _ _).trans <| by
+    rwa [stdTwoRun_eq_decompBoth_compTwoRun, LinearIsometryEquiv.norm_map, norm_compTwoRun]
+  have hv_le_acc : ∀ p, ‖v.ofLp p‖ ≤ ‖(decompBoth φ_acc).ofLp p‖ := fun ⟨a, Ds⟩ => by
+    rw [show decompBoth φ_acc = projOutcomes (fun q : _ × _ => accept q.1) (compTwoRun A k) by
+        dsimp only [φ_acc]
+        rw [stdTwoRun_eq_decompBoth_compTwoRun, decompBoth_comm_projAdv accept,
+          decompBoth_involutive],
+      projOutcomes_apply, projOutcomes_apply]
+    by_cases hT : Target (a, Ds)
+    · simp [hT, htarget_acc a Ds hT]
+    · simp [hT]
+  have hφ_zero {a D₁ D₂} {P : Prop} (hnp : ¬ P)
+      (h : ∀ H₁ H₂, (A.runAt H₁ H₂ k).ofLp a ≠ 0 → accept a →
+        (∀ x, D₁ x = some (H₁ x)) → (∀ z, D₂ z = some (H₂ z)) → P) :
+      φ_acc.ofLp (a, (D₁, D₂)) = 0 := by
+    simp only [φ_acc, projOutcomes_apply, stdTwoRun_ofLp_eq]
+    split_ifs with ha hfull <;> try rfl
+    exact Classical.byContradiction fun hnz => hnp (h _ _ (fun h0 => hnz (by simp [h0])) ha
+      (fun x => (Option.some_get (hfull.1 x)).symm) (fun z => (Option.some_get (hfull.2 z)).symm))
   have hcover : ∀ p, v.ofLp p ≠ 0 → Bad p.2 ∨ (∃ j, E_fs j p) ∨ (∃ m, E_mt m p) := by
-    rintro ⟨a, ⟨D_MT, D_FS⟩⟩ hv0
-    have hT : Target (a, (D_MT, D_FS)) :=
-      Classical.byContradiction fun hn => hv0 (by simp only [v, projOutcomes_apply, hn, ↓reduceIte])
+    rintro ⟨a, D_MT, D_FS⟩ hv0
     by_contra hnone
-    push Not at hnone
-    obtain ⟨hnoBad, hfs, hmt⟩ := hnone
-    exact htarget_bad a D_MT D_FS hT hnoBad
-      (fun j => by simpa only [E_fs, true_and, not_not] using hfs j)
-      (fun m hm => by simpa only [E_mt, hm, true_and, not_not] using hmt m)
-  have hv_le_comp : ∀ p, ‖v.ofLp p‖ ≤ ‖(compTwoRun A k).ofLp p‖ := fun p => by
-    rw [projOutcomes_apply]
-    split_ifs <;> simp
-  have hφ_zero : ∀ {a D₁ D₂} {P : Prop},
-      ((stdTwoRun A k).ofLp (a, (D₁, D₂)) ≠ 0 → accept a → P) → ¬ P →
-      φ_acc.ofLp (a, (D₁, D₂)) = 0 := fun h hnp => by
-    simp only [φ_acc, projOutcomes_apply]
-    split_ifs with ha
-    · exact Classical.byContradiction fun hnz => hnp (h hnz ha)
-    · rfl
-  have hbad_sq : ‖projOutcomes (fun p => Bad p.2) v‖ ^ 2 ≤ B ^ 2 :=
-    (projOutcomes_norm_sq_mono_vec _ v (compTwoRun A k) hv_le_comp).trans
-      (pow_le_pow_left₀ (norm_nonneg _) hbad 2)
-  have hfs_sq : ∑ j : Fin r, ‖projOutcomes (E_fs j) v‖ ^ 2 ≤
-      2 * (r : ℝ) / (Fintype.card Chal : ℝ) :=
-    (sum_projOutcomes_norm_sq_le v (decompBoth φ_acc) hv_le_acc E_fs (by positivity) fun j =>
-      (norm_mismatch_chan2_decompBoth_le (fun _ => True) (fun a => fsSlot a j)
-        (fun a => chals a j) φ_acc fun a D₁ D₂ _ =>
-          hφ_zero fun hnz ha => (hsupp_std a D₁ D₂ hnz ha).1 j).trans
-        (mul_le_of_le_one_right (Real.sqrt_nonneg _) hnorm_φ)).trans_eq (by ring)
-  have hmt_sq : ∑ m : Fin q_V, ‖projOutcomes (E_mt m) v‖ ^ 2 ≤ 2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
-    have hcard1 : (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ := by
-      rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-    exact (sum_projOutcomes_norm_sq_le v (decompBoth φ_acc) hv_le_acc E_mt (by positivity) fun m =>
-      ((hcard1 ▸ norm_mismatch_chan1_decompBoth_le (fun a => mtActive a m)
-        (fun a => mtSlot a m) (fun a => mtVal a m) φ_acc fun a D₁ D₂ hm =>
-          hφ_zero fun hnz ha => (hsupp_std a D₁ D₂ hnz ha).2 m hm).trans
-        (mul_le_of_le_one_right (Real.sqrt_nonneg _) hnorm_φ))).trans_eq (by ring)
+    simp only [not_or, not_exists, E_fs, E_mt, true_and, not_and, not_not] at hnone
+    exact htarget_bad a D_MT D_FS (Classical.byContradiction fun hn => hv0 (by simp [v, hn]))
+      hnone.1 hnone.2.1 hnone.2.2
   rw [← norm_projOutcomes_sq]
-  linarith [norm_sq_le_sum_cover v (fun p => Bad p.2) E_fs E_mt hcover]
+  refine (norm_sq_le_sum_cover v (fun p => Bad p.2) E_fs E_mt hcover).trans
+    (add_le_add (add_le_add ?_ ?_) ?_)
+  · exact (projOutcomes_norm_sq_mono_vec _ v (compTwoRun A k) fun p => by
+      rw [projOutcomes_apply]
+      split_ifs <;> simp).trans (pow_le_pow_left₀ (norm_nonneg _) hbad 2)
+  · exact sum_projOutcomes_norm_sq_le v (decompBoth φ_acc) hv_le_acc E_fs (by positivity) hnorm_φ
+      fun j => norm_mismatch_chan2_decompBoth_le (fun _ => True) (fun a => fsSlot a j)
+        (fun a => chals a j) φ_acc fun a D₁ D₂ _ hne => hφ_zero hne fun H₁ H₂ hnz ha _ h2 =>
+          (h2 _).trans (congrArg some ((hsupp H₁ H₂ a hnz ha).1 j))
+  · exact sum_projOutcomes_norm_sq_le v (decompBoth φ_acc) hv_le_acc E_mt (by positivity) hnorm_φ
+      fun m => (by simp : (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ) ▸
+        norm_mismatch_chan1_decompBoth_le (fun a => mtActive a m) (fun a => mtSlot a m)
+          (fun a => mtVal a m) φ_acc fun a D₁ D₂ hm hne => hφ_zero hne fun H₁ H₂ hnz ha h1 _ =>
+            (h1 _).trans (congrArg some ((hsupp H₁ H₂ a hnz ha).2 m hm))
 
 open Classical in
 /-- Core compressed-oracle readout bounding lemma shared by adaptive QROM soundness and
@@ -425,7 +332,7 @@ private theorem bcs_readout_measureProb_le
       (∀ j : Fin r, H₂ (R.fsSlot a j) = R.chals a j) ∧
       (∀ m : Fin q_V, R.mtActive a m → H₁ (R.mtSlot a m) = R.mtVal a m))
     (Target : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop)
+      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop) [DecidablePred Target]
     (htarget_acc : ∀ a Ds, Target (a, Ds) → R.accept a)
     (htarget_bad : ∀ a D_MT D_FS, Target (a, (D_MT, D_FS)) →
       ¬ bcsBadDB r d decSym defaultSym toBits fsDecode doomed goodStep (D_MT, D_FS) →
@@ -483,29 +390,17 @@ theorem bcs_readout_qrom_soundness
         (schedCountChan2 A.sched k : ℝ) * Real.sqrt (6 * ε)) ^ 2 +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
-  have hmarg := measureProb_compTwoRun_adv_eq_expect A k (fun a => R.stmt a ∉ lang ∧ R.accept a)
-  have hbound := bcs_readout_measureProb_le R_FS
-    (doomed := fun x pref => x ∉ lang ∧ doomed x pref) (goodStep := goodStep)
-    hε0 (fun x pref π h => hε x h.1 pref π h.2) R A hinit k hsupp
-    (fun p => R.stmt p.1 ∉ lang ∧ R.accept p.1) (fun _ _ h => h.2) ?_
-  · calc (𝔼 H : (ι_MT → BitString σ) × (ι_FS → Chal),
-            measureProb (A.runAt H.1 H.2 k)
-              (univ.filter fun a => R.stmt a ∉ lang ∧ R.accept a))
-        = measureProb (compTwoRun A k)
-            (univ.filter fun p => R.stmt p.1 ∉ lang ∧ R.accept p.1) := by
-          convert hmarg.symm using 2
-      _ ≤ _ := by
-          convert hbound using 2; ext; simp only [mem_filter]
-  intro a D_MT D_FS ⟨hnotlang, hacc⟩ hnoBad hfs hmt
-  have hfree := traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits (fun hc => hnoBad (Or.inl hc))
-  have hiop_t := R.haccept_iop a D_MT hacc hfree hmt
-  have hsteps := bcs_goodSteps_of_not_bcsBadDB R
-    (doomed := fun x pref => x ∉ lang ∧ doomed x pref)
-    ⟨hnotlang, hrbr.init_doomed (R.stmt a) hnotlang⟩
-    (fun pref π c hd hg => ⟨hd.1, hrbr.step_doomed (R.stmt a) pref π c hd.2 hg⟩) hnoBad hfs
-  have hiop_f := hrbr.iopVerify_eq_false hnotlang _ (R.chals a) hsteps
-  rw [hiop_f] at hiop_t
-  cases hiop_t
+  rw [← measureProb_compTwoRun_adv_eq_expect]
+  refine bcs_readout_measureProb_le R_FS (doomed := fun x pref => x ∉ lang ∧ doomed x pref)
+    (goodStep := goodStep) hε0 (fun x pref π h => hε x h.1 pref π h.2) R A hinit k hsupp
+    (fun p => R.stmt p.1 ∉ lang ∧ R.accept p.1) (fun _ _ h => h.2)
+    fun a D_MT D_FS ⟨hnotlang, hacc⟩ hnoBad hfs hmt =>
+      Bool.false_ne_true ((hrbr.iopVerify_eq_false hnotlang _ (R.chals a)
+        (bcs_goodSteps_of_not_bcsBadDB R (doomed := fun x pref => x ∉ lang ∧ doomed x pref)
+          ⟨hnotlang, hrbr.init_doomed _ hnotlang⟩
+          (fun _ _ _ hd hg => ⟨hd.1, hrbr.step_doomed _ _ _ _ hd.2 hg⟩) hnoBad hfs)).symm.trans
+        (R.haccept_iop a D_MT hacc
+          (traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits fun hc => hnoBad (Or.inl hc)) hmt))
 
 open Classical in
 /-- Intermediate readout-level adaptive straight-line online QROM knowledge-soundness step toward
@@ -557,22 +452,13 @@ theorem bcs_readout_qrom_knowledge_soundness
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) +
         2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
   refine ⟨fun P _ => measureProb_compTwoRun_adv_eq_expect A k P, ?_⟩
-  have hbound := bcs_readout_measureProb_le R_FS hε0 hε R A hinit k hsupp
-    (fun p => R.accept p.1 ∧
-      ¬ rel (R.stmt p.1)
-        (iopExtract (R.stmt p.1)
-          (bcsExtractOracles decSym defaultSym (dbToTrace toBits p.snd.fst) d
-            (R.prf p.1).roots)))
-    (fun _ _ h => h.1) ?_
-  · convert hbound using 2
-    ext ⟨a, D_MT, D_FS⟩
-    simp only [mem_filter]
-  intro a D_MT D_FS ⟨hacc, hnotrel⟩ hnoBad hfs hmt
-  have hfree := traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits (fun hc => hnoBad (Or.inl hc))
-  have hiop_t := R.haccept_iop a D_MT hacc hfree hmt
-  have hsteps := bcs_goodSteps_of_not_bcsBadDB R (hks.init_doomed (R.stmt a))
-    (hks.step_doomed (R.stmt a)) hnoBad hfs
-  exact hnotrel (hks.rel_iopExtract_of_goodSteps (R.stmt a) _ (R.chals a) hsteps hiop_t)
+  refine bcs_readout_measureProb_le R_FS hε0 hε R A hinit k hsupp _ ?_ ?_
+  · exact fun _ _ h => h.1
+  · intro a D_MT D_FS ⟨hacc, hnotrel⟩ hnoBad hfs hmt
+    exact hnotrel (hks.rel_iopExtract_of_goodSteps (R.stmt a) _ (R.chals a)
+      (bcs_goodSteps_of_not_bcsBadDB R (hks.init_doomed _) (hks.step_doomed _) hnoBad hfs)
+      (R.haccept_iop a D_MT hacc
+        (traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits fun hc => hnoBad (Or.inl hc)) hmt))
 
 end BcsReadout
 
