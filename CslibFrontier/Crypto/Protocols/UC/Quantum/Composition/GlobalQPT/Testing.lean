@@ -141,7 +141,7 @@ theorem tests_absorb
     (Global.Profile.all (y.routed a a)).Tests (Global.dummyAdversary (y.routed a a)) C
       (ρ.absorb hd C Z) := by
   refine ⟨?_, trivial⟩
-  rw [stamped_absorb]
+  rw [Global.Tester.IsQPTWithAdvice, stamped_absorb]
   have h := testerLayer_isQPT (lendNQ := (y.sum a).lend) hρ hp hn hc hw
   refine hz.1.link_of_reachable h C (DepReplyCap.of_global _ _ ?_)
   refine testerLayer_replyBounded hn (Polynomial.C bound) ?_

@@ -39,6 +39,14 @@ shared across both layers:
   inputs the simulator may depend on. The theorem `Realizes.iff_emulatesOn` relates these
   fields to `Protocol.IsPPT` and `EmulatesOn` with `Profile.all` on both sides.
 
+For computational quantum UC with authenticated global setup, start with
+[`Quantum.Computational.Global.Realizes`](../../CslibFrontier/Crypto/Protocols/UC/Quantum/GlobalRealization.lean).
+Check the deployment and the real and ideal network encodings. The same simulator must work for
+all static corruption sets and all efficient environments with polynomial-width quantum advice.
+Here `AdviceClose` allows every polynomial-length family of classical auxiliary words. The advice
+may depend on the word. The honest certificate covers the protocol's native handlers. Check
+reachable reply bounds separately before claiming a runtime for the linked execution.
+
 Neither layer is proved equivalent to Canetti's ITM UC model ([Canetti][canetti20], Definition 9),
 and no implication in either direction is claimed. Formal assumption records for UC predicates live
 in both

@@ -53,7 +53,7 @@ theorem Profile.Eligible.attach {p : Profile d B N} {v : RoutedPort B N'} {A : A
   have he : Adversary.routed (compSim D A) =
       fun k C => (Adversary.routed A k C).comp (Adversary.routed D k C).passRight :=
     funext fun k => funext fun C => Quantum.GlobalPort.routeAccess_compSim (A k) (D k) k C
-  rw [he]
+  rw [Adversary.IsQPT, he]
   refine ⟨a.compOfBoundedState (core.passRight hn hc) (hr.passRight hn) size hsize ?_⟩
   rintro param (j | g) pos st out hout
   · exact hs param j pos st out hout

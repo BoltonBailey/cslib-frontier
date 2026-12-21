@@ -76,7 +76,7 @@ theorem Profile.Tests.absorb_of_reachable (hz : p.Tests A C Z) (ha : p.Eligible 
     (Profile.all (B := dummyBoundary p.network) p.network).Tests (dummyAdversary p.network) C
       (absorbAdversary p.network C A Z) := by
   refine ⟨?_, trivial⟩
-  rw [Tester.stamped_absorbAdversary]
+  rw [Tester.IsQPTWithAdvice, Tester.stamped_absorbAdversary]
   exact hz.1.link_of_reachable (ha.1.gLiftAdversary hp hg cp cg) C hr
 
 /-- A bound on the routed adversary's supported control replies suffices for every

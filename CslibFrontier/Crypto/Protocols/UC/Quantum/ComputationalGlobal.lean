@@ -130,12 +130,16 @@ variable {d B N} {N' N'' : Network}
 abbrev Adversary.routed (A : Adversary d B N) :=
   fun k C => Quantum.GlobalPort.routeAccess (A k) k C
 
-/-- Certify one uniform interpreter across every parameter and corruption set.
-The interpreter pays for the full stamped query and all local computation. -/
-@[expose] def Profile.Eligible (p : Profile d B N) (A : Adversary d B N) : Prop :=
+/-- One strict-QPT interpreter handles all parameters and static corruption sets.
+It pays for the full stamped setup query and all local computation. -/
+abbrev Adversary.IsQPT (A : Adversary d B N) (network : RoutedPort B N) : Prop :=
   QMachine.IsDepQPTFamily (Adversary.routed A)
-    (p.network.words.sum d.port.words) B.control.words
-    (lendSum p.network.lend d.port.lend) B.control.lend ∧ p.adversary A
+    (network.words.sum d.port.words) B.control.words
+    (lendSum network.lend d.port.lend) B.control.lend
+
+/-- Check the controller's efficiency and any extra conditions in the profile. -/
+@[expose] def Profile.Eligible (p : Profile d B N) (A : Adversary d B N) : Prop :=
+  A.IsQPT p.network ∧ p.adversary A
 
 /-- The diagonal program including the authenticated origin of each setup request. -/
 abbrev Tester.stamped {C : Corruptions n} (Z : Tester d B C) :=
@@ -143,12 +147,17 @@ abbrev Tester.stamped {C : Corruptions n} (Z : Tester d B C) :=
     Quantum.GlobalPort.bindEnv (LG := d.lend k) (B := d.reply k)
       (outside (d.held k) (d.owner k) C) (Z k))
 
+/-- A uniform environment on the party, control and authenticated setup ports.
+The initial advice can depend on the auxiliary word. Additional work wires start at zero. -/
+abbrev Tester.IsQPTWithAdvice {C : Corruptions n} (Z : Tester d B C) : Prop :=
+  (Tester.stamped Z).IsQPTWithPolyAdvice
+    ((B.party.words.sum B.control.words).sum d.port.words)
+    (lendSum (lendSum B.party.lend B.control.lend) d.port.lend)
+
 /-- Check the environment on the same three interfaces in both executions. -/
 @[expose] def Profile.Tests (p : Profile d B N) (A : Adversary d B N) (C : Corruptions n)
     (Z : Tester d B C) : Prop :=
-  (Tester.stamped Z).IsQPTWithPolyAdvice
-    ((B.party.words.sum B.control.words).sum d.port.words)
-    (lendSum (lendSum B.party.lend B.control.lend) d.port.lend) ∧ p.tester A C Z
+  Z.IsQPTWithAdvice ∧ p.tester A C Z
 
 /-- Admit a tester with a polynomially bounded layout. The profile's additional
 condition may still depend on the chosen initial state. -/
