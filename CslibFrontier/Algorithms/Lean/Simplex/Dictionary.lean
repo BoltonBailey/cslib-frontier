@@ -13,11 +13,6 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Order.Bounds.Defs
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Simplex dictionaries and pivoting
@@ -169,8 +164,7 @@ namespace Equivalent
 variable {D} {D' D'' : Dictionary ι K}
 
 @[symm] protected theorem symm (h : D.Equivalent D') : D'.Equivalent D :=
-  ⟨fun x => (h.isSolution_iff x).symm,
-    fun x hx => (h.value_eq x ((h.isSolution_iff x).2 hx)).symm⟩
+  ⟨fun x => (h.isSolution_iff x).symm, fun x hx => (h.value_eq x ((h.isSolution_iff x).2 hx)).symm⟩
 
 @[trans] protected theorem trans (h : D.Equivalent D') (h' : D'.Equivalent D'') :
     D.Equivalent D'' :=
@@ -188,23 +182,16 @@ theorem basicSolution_of_notMem {i : ι} (hi : i ∉ D.basis) : D.basicSolution 
   ite_eq_right hi
 
 theorem isSolution_basicSolution : D.IsSolution D.basicSolution := by
-  intro i hi
-  rw [Finset.sum_eq_zero fun j hj => by
-    rw [D.basicSolution_of_notMem (Finset.mem_compl.1 hj), mul_zero], add_zero,
-    D.basicSolution_of_mem hi]
+  simp +contextual [IsSolution, basicSolution, Finset.sum_eq_zero]
 
 /-- A solution vanishing off the basis is the basic solution. -/
 theorem eq_basicSolution_of_isSolution {x : ι → K} (hx : D.IsSolution x)
-    (h0 : ∀ j ∉ D.basis, x j = 0) : x = D.basicSolution := by
-  funext i
-  by_cases hi : i ∈ D.basis
-  · rw [hx i hi, Finset.sum_eq_zero fun j hj => by rw [h0 j (Finset.mem_compl.1 hj), mul_zero],
-      add_zero, D.basicSolution_of_mem hi]
-  · rw [h0 i hi, D.basicSolution_of_notMem hi]
+    (h0 : ∀ j ∉ D.basis, x j = 0) : x = D.basicSolution := funext fun i =>
+  if hi : i ∈ D.basis then by simp +contextual [basicSolution, hi, hx i hi, h0, Finset.sum_eq_zero]
+  else by simp [basicSolution, hi, h0 i hi]
 
 theorem value_basicSolution : D.value D.basicSolution = D.objConst := by
-  rw [value, Finset.sum_eq_zero fun j hj => by
-    rw [D.basicSolution_of_notMem (Finset.mem_compl.1 hj), mul_zero], add_zero]
+  simp [value, basicSolution, Finset.sum_eq_zero]
 
 /-! ### Pivoting -/
 
@@ -219,117 +206,53 @@ theorem mem_pivot_basis {r s i : ι} :
 omit [Fintype ι] in
 theorem card_pivot_basis {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis) :
     #(D.pivot r s).basis = #D.basis := by
-  rw [pivot_basis, Finset.card_insert_of_notMem fun h => hs (Finset.mem_of_mem_erase h),
-    Finset.card_erase_of_mem hr, Nat.sub_add_cancel (Finset.card_pos.2 ⟨r, hr⟩)]
-
-private theorem sum_compl_pivot {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis) (f : ι → K) :
-    ∑ j ∈ (D.pivot r s).basisᶜ, f j = f r + ∑ j ∈ D.basisᶜ.erase s, f j := by
-  have hrs : r ≠ s := fun h => hs (h ▸ hr)
-  have : (D.pivot r s).basisᶜ = insert r (D.basisᶜ.erase s) := by
-    ext j
-    simp only [Finset.mem_compl, mem_pivot_basis, Finset.mem_insert, Finset.mem_erase]
-    by_cases hjr : j = r <;> simp [hjr, hrs]
-  rw [this, Finset.sum_insert (by simp [hr])]
-
-private theorem sum_compl_eq_add {s : ι} (hs : s ∉ D.basis) (f : ι → K) :
-    ∑ j ∈ D.basisᶜ, f j = f s + ∑ j ∈ D.basisᶜ.erase s, f j :=
-  (Finset.add_sum_erase _ _ (Finset.mem_compl.2 hs)).symm
+  rw [pivot_basis, Finset.card_insert_of_notMem (by simp [hs]), Finset.card_erase_of_mem hr,
+    Nat.sub_add_cancel (Finset.card_pos.2 ⟨r, hr⟩)]
 
 private theorem pivot_elim_row {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis)
-    (ha : D.coeff r s ≠ 0) (x : ι → K) (v : K) (c : ι → K) :
-    (v - c s * D.rhs r / D.coeff r s) +
-      ∑ j ∈ (D.pivot r s).basisᶜ,
-        (if j = r then c s / D.coeff r s else c j - c s * D.coeff r j / D.coeff r s) * x j =
-    v + c s * ((x r - D.rhs r - ∑ j ∈ D.basisᶜ.erase s, D.coeff r j * x j) / D.coeff r s) +
-      ∑ j ∈ D.basisᶜ.erase s, c j * x j := by
-  rw [D.sum_compl_pivot hr hs, ite_eq_left rfl]
-  have hsum : ∑ j ∈ D.basisᶜ.erase s,
-        (if j = r then c s / D.coeff r s else c j - c s * D.coeff r j / D.coeff r s) * x j =
-      ∑ j ∈ D.basisᶜ.erase s, c j * x j -
-        c s * ((∑ j ∈ D.basisᶜ.erase s, D.coeff r j * x j) / D.coeff r s) := by
-    rw [Finset.sum_div, Finset.mul_sum, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun j hj => ?_
-    have hjr : j ≠ r := fun h => (Finset.mem_compl.1 (Finset.mem_of_mem_erase hj)) (h ▸ hr)
-    rw [ite_eq_right hjr]; ring
-  rw [hsum]
-  field_simp; ring
-
-private theorem eq_div_of_isSolution {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis)
-    (ha : D.coeff r s ≠ 0) {x : ι → K} (hx : D.IsSolution x) :
-    x s = (x r - D.rhs r - ∑ j ∈ D.basisᶜ.erase s, D.coeff r j * x j) / D.coeff r s := by
-  have hxr := hx r hr
-  rw [D.sum_compl_eq_add hs] at hxr
-  rw [eq_div_iff ha]
-  linear_combination -hxr
+    (ha : D.coeff r s ≠ 0) (x : ι → K) {v v' : K} {c c' : ι → K}
+    (hv : v' = v - c s * D.rhs r / D.coeff r s)
+    (hc : ∀ j ∉ (D.pivot r s).basis,
+      c' j = if j = r then c s / D.coeff r s else c j - c s * D.coeff r j / D.coeff r s) :
+    v' + ∑ j ∈ (D.pivot r s).basisᶜ, c' j * x j =
+      v + ∑ j ∈ D.basisᶜ, c j * x j +
+        c s / D.coeff r s * (x r - (D.rhs r + ∑ j ∈ D.basisᶜ, D.coeff r j * x j)) := by
+  have hcompl : (D.pivot r s).basisᶜ = insert r (D.basisᶜ.erase s) :=
+    ext fun j => by grind [mem_compl, mem_pivot_basis]
+  have hsum : ∑ j ∈ D.basisᶜ.erase s, c' j * x j = ∑ j ∈ D.basisᶜ.erase s, c j * x j -
+      c s / D.coeff r s * ∑ j ∈ D.basisᶜ.erase s, D.coeff r j * x j := by
+    rw [mul_sum, ← sum_sub_distrib]
+    exact sum_congr rfl fun j hj => by grind [hc j, mem_compl, mem_pivot_basis]
+  grind [sum_insert (show r ∉ D.basisᶜ.erase s by simp [hr]), hc r, mem_pivot_basis,
+    add_sum_erase _ (fun j => c j * x j) (mem_compl.2 hs),
+    add_sum_erase _ (fun j => D.coeff r j * x j) (mem_compl.2 hs)]
 
 /-- A pivot on a nonzero coefficient preserves the solutions. -/
 theorem isSolution_pivot_iff {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis)
     (ha : D.coeff r s ≠ 0) {x : ι → K} : (D.pivot r s).IsSolution x ↔ D.IsSolution x := by
-  set R : ι → K := fun i => ∑ j ∈ D.basisᶜ.erase s, D.coeff i j * x j
-  have hold : ∀ i, D.rhs i + ∑ j ∈ D.basisᶜ, D.coeff i j * x j =
-      D.rhs i + D.coeff i s * x s + R i := fun i => by
-    rw [D.sum_compl_eq_add hs, add_assoc]
-  have hnew_s : (D.pivot r s).rhs s +
-      ∑ j ∈ (D.pivot r s).basisᶜ, (D.pivot r s).coeff s j * x j =
-      (x r - D.rhs r - R r) / D.coeff r s := by
-    have h := D.pivot_elim_row hr hs ha x 0 (fun j => if j = s then 1 else 0)
-    have hzero : ∑ j ∈ D.basisᶜ.erase s, (if j = s then (1 : K) else 0) * x j = 0 :=
-      Finset.sum_eq_zero fun j hj => by rw [ite_eq_right (Finset.ne_of_mem_erase hj), zero_mul]
-    simp only [↓reduceIte, one_mul, zero_sub, zero_add, hzero, add_zero] at h
-    rw [← h]
-    congr 1
-    · simp only [pivot, ↓reduceIte, neg_div]
-    · refine Finset.sum_congr rfl fun j hj => ?_
-      rw [Finset.mem_compl, mem_pivot_basis] at hj
-      simp only [pivot, (not_or.1 hj).1, (not_or.1 hj).2, or_self, ite_false, ite_true, zero_sub,
-        neg_div]
-  have hnew_i : ∀ i ∈ D.basis, i ≠ r →
-      (D.pivot r s).rhs i + ∑ j ∈ (D.pivot r s).basisᶜ, (D.pivot r s).coeff i j * x j =
-      D.rhs i + D.coeff i s * ((x r - D.rhs r - R r) / D.coeff r s) + R i := by
-    intro i hi hir
-    have his : i ≠ s := fun h => hs (h ▸ hi)
-    rw [← D.pivot_elim_row hr hs ha x (D.rhs i) (D.coeff i)]
-    congr 1
-    · simp only [pivot, his, hi, hir, ne_eq, not_false_eq_true, and_self, ite_false, ite_true]
-    · refine Finset.sum_congr rfl fun j hj => ?_
-      rw [Finset.mem_compl, mem_pivot_basis] at hj
-      simp only [pivot, hj, ite_false, his, hi, hir, ne_eq, not_false_eq_true, and_self, ite_true]
-  constructor
-  · intro h i hi
-    have hxs : x s = (x r - D.rhs r - R r) / D.coeff r s :=
-      hnew_s ▸ h s (D.mem_pivot_basis.2 (.inl rfl))
-    by_cases hir : i = r
-    · subst hir
-      rw [hold, hxs]
-      field_simp; ring
-    · simpa only [hold, hxs, ← hnew_i i hi hir] using h i (D.mem_pivot_basis.2 (.inr ⟨hi, hir⟩))
-  · intro h i hi
-    have hxs : x s = (x r - D.rhs r - R r) / D.coeff r s := D.eq_div_of_isSolution hr hs ha h
-    rcases D.mem_pivot_basis.1 hi with rfl | ⟨hi, hir⟩
-    · rw [hnew_s, ← hxs]
-    · simpa only [hnew_i i hi hir, ← hxs, ← hold] using h i hi
+  have hnew_s := D.pivot_elim_row hr hs ha x (v := 0) (c := fun j => if j = s then 1 else 0)
+    (v' := (D.pivot r s).rhs s) (c' := (D.pivot r s).coeff s)
+    (by grind [pivot]) fun j hj => by grind [pivot, mem_pivot_basis]
+  simp only [ite_mul, one_mul, zero_mul, sum_ite_eq', mem_compl.2 hs, ite_true, zero_add] at hnew_s
+  have hnew_i (i : ι) (hi : i ∈ D.basis) (hir : i ≠ r) :=
+    D.pivot_elim_row hr hs ha x (v := D.rhs i) (c := D.coeff i) (v' := (D.pivot r s).rhs i)
+      (c' := (D.pivot r s).coeff i) (by grind [pivot]) fun j hj => by grind [pivot, mem_pivot_basis]
+  exact ⟨fun h i hi => by grind [h s, h i, hnew_i i hi, mem_pivot_basis],
+    fun h i hi => by grind [h r hr, h i, hnew_i i, mem_pivot_basis]⟩
 
 /-- A pivot on a nonzero coefficient preserves the objective on solutions. -/
 theorem value_pivot {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis) (ha : D.coeff r s ≠ 0)
     {x : ι → K} (hx : D.IsSolution x) : (D.pivot r s).value x = D.value x := by
-  have hsum : ∑ j ∈ (D.pivot r s).basisᶜ, (D.pivot r s).objCoeff j * x j =
-      ∑ j ∈ (D.pivot r s).basisᶜ,
-        (if j = r then D.objCoeff s / D.coeff r s
-         else D.objCoeff j - D.objCoeff s * D.coeff r j / D.coeff r s) * x j :=
-    Finset.sum_congr rfl fun j hj => by
-      rw [Finset.mem_compl, mem_pivot_basis] at hj
-      simp only [pivot, hj, ite_false]
-  rw [value, hsum]
-  exact (D.pivot_elim_row hr hs ha x D.objConst D.objCoeff).trans (by
-    rw [← D.eq_div_of_isSolution hr hs ha hx, value, D.sum_compl_eq_add hs, add_assoc])
+  simpa only [value, hx r hr, sub_self, mul_zero, add_zero] using
+    D.pivot_elim_row hr hs ha x (v := D.objConst) (c := D.objCoeff) (v' := (D.pivot r s).objConst)
+      (c' := (D.pivot r s).objCoeff) rfl fun j hj => by grind [pivot, mem_pivot_basis]
 
 /-- **Pivoting yields an equivalent dictionary** ([Chvatal1983], Chapter 2): a pivot on a basic
 `r`, a nonbasic `s` and a nonzero coefficient `D.coeff r s` preserves the solutions and the
 objective. -/
 theorem equivalent_pivot {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis)
     (ha : D.coeff r s ≠ 0) : D.Equivalent (D.pivot r s) :=
-  ⟨fun _ => (D.isSolution_pivot_iff hr hs ha).symm,
-    fun _ hx => (D.value_pivot hr hs ha hx).symm⟩
+  ⟨fun _ => (D.isSolution_pivot_iff hr hs ha).symm, fun _ hx => (D.value_pivot hr hs ha hx).symm⟩
 
 /-! ### The edge direction of an entering variable -/
 
@@ -345,26 +268,23 @@ omit [Fintype ι] in
 theorem ray_of_notMem {s i : ι} (hi : i ∉ D.basis) (his : i ≠ s) : D.ray s i = 0 := by
   rw [ray, ite_eq_right his, ite_eq_right hi]
 
-private theorem sum_mul_smul_ray {s : ι} (hs : s ∉ D.basis) (f : ι → K) (t : K) :
-    ∑ j ∈ D.basisᶜ, f j * (t * D.ray s j) = t * f s := by
-  rw [Finset.sum_eq_single_of_mem s (Finset.mem_compl.2 hs) fun j hj hjs => by
-    rw [D.ray_of_notMem (Finset.mem_compl.1 hj) hjs, mul_zero, mul_zero],
-    D.ray_self, mul_one, mul_comm]
+private theorem sum_add_smul_ray {s : ι} (hs : s ∉ D.basis) (f x : ι → K) (t : K) :
+    ∑ j ∈ D.basisᶜ, f j * (x + t • D.ray s) j = ∑ j ∈ D.basisᶜ, f j * x j + t * f s := by
+  simp [show ∀ j, (x + t • D.ray s) j = x j + t * D.ray s j from fun _ => rfl, mul_add,
+    Finset.sum_add_distrib, Finset.sum_eq_single_of_mem s (Finset.mem_compl.2 hs)
+      (f := fun j => f j * (t * D.ray s j))
+      (fun j hj hjs => by simp [ray, Finset.mem_compl.1 hj, hjs]), D.ray_self, mul_comm]
 
 /-- Moving a solution along the edge of a nonbasic variable keeps it a solution. -/
 theorem isSolution_add_smul_ray {s : ι} (hs : s ∉ D.basis) {x : ι → K} (hx : D.IsSolution x)
-    (t : K) : D.IsSolution (x + t • D.ray s) := by
-  intro i hi
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add, Finset.sum_add_distrib]
-  rw [hx i hi, D.ray_of_mem hi hs, D.sum_mul_smul_ray hs]
-  ring
+    (t : K) : D.IsSolution (x + t • D.ray s) :=
+  fun i hi => (congrArg (x i + t * ·) (D.ray_of_mem hi hs)).trans
+    (by rw [D.sum_add_smul_ray hs, ← add_assoc, ← hx i hi])
 
 /-- Along the edge of a nonbasic `s` the objective changes at rate `objCoeff s`. -/
 theorem value_add_smul_ray {s : ι} (hs : s ∉ D.basis) (x : ι → K) (t : K) :
     D.value (x + t • D.ray s) = D.value x + t * D.objCoeff s := by
-  simp only [value, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add, Finset.sum_add_distrib]
-  rw [D.sum_mul_smul_ray hs]
-  ring
+  rw [value, value, D.sum_add_smul_ray hs, add_assoc]
 
 omit [Fintype ι] in
 /-- The pivot on `r` and `s` moves the basic solution along the edge of `s` by the ratio of
@@ -372,24 +292,18 @@ row `r`. -/
 theorem basicSolution_pivot [Finite ι] {r s : ι} (hr : r ∈ D.basis) (hs : s ∉ D.basis)
     (ha : D.coeff r s ≠ 0) :
     (D.pivot r s).basicSolution = D.basicSolution + D.ratio s r • D.ray s := by
-  have := Fintype.ofFinite ι
-  refine ((D.pivot r s).eq_basicSolution_of_isSolution ((D.isSolution_pivot_iff hr hs ha).2
-    (D.isSolution_add_smul_ray hs D.isSolution_basicSolution _)) fun j hj => ?_).symm
-  rw [mem_pivot_basis, not_or, not_and_or, not_not] at hj
-  obtain ⟨hjs, hj | rfl⟩ := hj
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, D.basicSolution_of_notMem hj,
-      D.ray_of_notMem hj hjs, mul_zero, add_zero]
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, D.basicSolution_of_mem hr,
-      D.ray_of_mem hr hs, ratio]
-    field_simp; ring
+  let _ := Fintype.ofFinite ι
+  exact ((D.pivot r s).eq_basicSolution_of_isSolution ((D.isSolution_pivot_iff hr hs ha).2
+    (D.isSolution_add_smul_ray hs D.isSolution_basicSolution _)) fun j hj =>
+    show D.basicSolution j + D.ratio s r * D.ray s j = 0 by
+      grind [basicSolution, mem_pivot_basis, ray, ratio]).symm
 
 omit [Fintype ι] in
 /-- The pivot on `r` and `s` changes the objective value of the basic solution by
 `objCoeff s * ratio s r`. -/
 theorem objConst_pivot (r s : ι) :
     (D.pivot r s).objConst = D.objConst + D.objCoeff s * D.ratio s r := by
-  simp only [pivot, ratio, div_neg]
-  ring
+  grind [pivot, ratio]
 
 end Field
 
@@ -410,9 +324,9 @@ omit [IsStrictOrderedRing K] in
 theorem mem_feasibleSet {x : ι → K} : x ∈ D.feasibleSet ↔ D.IsSolution x ∧ 0 ≤ x := Iff.rfl
 
 omit [Fintype ι] [IsStrictOrderedRing K] in
-theorem feasible_iff_nonneg_basicSolution : D.Feasible ↔ 0 ≤ D.basicSolution := by
-  refine ⟨fun h i => ?_, fun h i hi => D.basicSolution_of_mem hi ▸ h i⟩
-  by_cases hi : i ∈ D.basis <;> simp [basicSolution, hi, h i]
+theorem feasible_iff_nonneg_basicSolution : D.Feasible ↔ 0 ≤ D.basicSolution :=
+  ⟨fun h i => by by_cases hi : i ∈ D.basis <;> simp [basicSolution, hi, h i],
+    fun h i hi => D.basicSolution_of_mem hi ▸ h i⟩
 
 omit [Fintype ι] [DecidableEq ι] in
 theorem ratio_nonneg (hD : D.Feasible) {s r : ι} (hr : r ∈ D.basis) (har : D.coeff r s < 0) :
@@ -427,47 +341,43 @@ theorem feasible_pivot [Finite ι] (hD : D.Feasible) {r s : ι} (hr : r ∈ D.ba
     (hmin : ∀ i ∈ D.basis, D.coeff i s < 0 → D.ratio s r ≤ D.ratio s i) :
     (D.pivot r s).Feasible := by
   rw [feasible_iff_nonneg_basicSolution, D.basicSolution_pivot hr hs har.ne]
-  have hθ := D.ratio_nonneg hD hr har
   intro i
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-  by_cases his : i = s
-  · simpa only [his, D.basicSolution_of_notMem hs, D.ray_self, zero_add, mul_one] using hθ
+  change 0 ≤ D.basicSolution i + D.ratio s r * D.ray s i
   by_cases hi : i ∈ D.basis
   · rw [D.basicSolution_of_mem hi, D.ray_of_mem hi hs]
-    rcases lt_or_ge (D.coeff i s) 0 with hneg | hnonneg
-    · have h := (le_div_iff₀ (neg_pos.2 hneg)).1 (hmin i hi hneg)
-      linarith
-    · exact add_nonneg (hD i hi) (mul_nonneg hθ hnonneg)
-  · rw [D.basicSolution_of_notMem hi, D.ray_of_notMem hi his, mul_zero, add_zero]
+    exact (lt_or_ge (D.coeff i s) 0).elim
+      (fun h => by
+        simpa [sub_eq_add_neg, mul_neg] using
+          sub_nonneg.2 ((le_div_iff₀ (neg_pos.2 h)).1 (hmin i hi h)))
+      (fun h => add_nonneg (hD i hi) (mul_nonneg (D.ratio_nonneg hD hr har) h))
+  · by_cases his : i = s
+    · simpa [his, D.basicSolution_of_notMem hs, D.ray_self] using D.ratio_nonneg hD hr har
+    · simp [D.basicSolution_of_notMem hi, D.ray_of_notMem hi his]
 
 omit [Fintype ι] in
 /-- A pivot on a row `r` with `coeff r s < 0` of a feasible dictionary, entering a variable with
 nonnegative reduced cost, does not decrease the objective value of the basic solution. -/
 theorem objConst_le_pivot (hD : D.Feasible) {r s : ι} (hr : r ∈ D.basis)
-    (har : D.coeff r s < 0) (hc : 0 ≤ D.objCoeff s) : D.objConst ≤ (D.pivot r s).objConst := by
-  rw [objConst_pivot]
-  exact le_add_of_nonneg_right (mul_nonneg hc (D.ratio_nonneg hD hr har))
+    (har : D.coeff r s < 0) (hc : 0 ≤ D.objCoeff s) : D.objConst ≤ (D.pivot r s).objConst :=
+  D.objConst_pivot r s ▸ le_add_of_nonneg_right (mul_nonneg hc (D.ratio_nonneg hD hr har))
 
 theorem value_le_objConst (h : ∀ j ∉ D.basis, D.objCoeff j ≤ 0) {x : ι → K} (hx : 0 ≤ x) :
     D.value x ≤ D.objConst :=
-  add_le_of_nonpos_right (Finset.sum_nonpos fun j hj =>
-    mul_nonpos_of_nonpos_of_nonneg (h j (Finset.mem_compl.1 hj)) (hx j))
+  add_le_of_nonpos_right (Finset.sum_induction _ (· ≤ 0) (fun _ _ => add_nonpos) le_rfl
+    fun j hj => mul_nonpos_of_nonpos_of_nonneg (h j (Finset.mem_compl.1 hj)) (hx j))
 
 /-- **Optimality certificate** ([Chvatal1983], Chapter 2): if no reduced cost of a feasible
 dictionary is positive, its basic solution is optimal, with value `objConst`. -/
 theorem isGreatest_value (hD : D.Feasible) (h : ∀ j ∉ D.basis, D.objCoeff j ≤ 0) :
     IsGreatest (D.value '' D.feasibleSet) D.objConst :=
-  ⟨⟨D.basicSolution, ⟨D.isSolution_basicSolution,
-      (D.feasible_iff_nonneg_basicSolution).1 hD⟩, D.value_basicSolution⟩,
-    by rintro _ ⟨x, ⟨-, hx⟩, rfl⟩; exact D.value_le_objConst h hx⟩
+  ⟨⟨D.basicSolution, ⟨D.isSolution_basicSolution, D.feasible_iff_nonneg_basicSolution.1 hD⟩,
+    D.value_basicSolution⟩, fun _ ⟨_, ⟨_, hx⟩, h'⟩ => h' ▸ D.value_le_objConst h hx⟩
 
 omit [Fintype ι] in
 theorem ray_nonneg {s : ι} (hs : s ∉ D.basis) (h : ∀ i ∈ D.basis, 0 ≤ D.coeff i s) :
-    0 ≤ D.ray s := by
-  intro i
-  by_cases hi : i ∈ D.basis
-  · exact D.ray_of_mem hi hs ▸ h i hi
-  · by_cases his : i = s <;> simp [ray, his, hi]
+    0 ≤ D.ray s :=
+  fun i => if hi : i ∈ D.basis then D.ray_of_mem hi hs ▸ h i hi
+    else by by_cases his : i = s <;> simp [ray, hi, his]
 
 /-- **Unboundedness certificate** ([Chvatal1983], Chapters 2–3): if a nonbasic variable of a
 feasible dictionary has a positive reduced cost and no row bounds its increase, the objective is
@@ -476,27 +386,23 @@ theorem not_bddAbove_value (hD : D.Feasible) {s : ι} (hs : s ∉ D.basis)
     (hc : 0 < D.objCoeff s) (h : ∀ i ∈ D.basis, 0 ≤ D.coeff i s) :
     ¬BddAbove (D.value '' D.feasibleSet) := by
   rintro ⟨M, hM⟩
-  set t := (|M - D.objConst| + 1) / D.objCoeff s
-  have ht : 0 ≤ t := div_nonneg (by positivity) hc.le
-  have hmem : D.basicSolution + t • D.ray s ∈ D.feasibleSet :=
-    ⟨D.isSolution_add_smul_ray hs D.isSolution_basicSolution t,
-      fun i => add_nonneg ((D.feasible_iff_nonneg_basicSolution).1 hD i)
-        (mul_nonneg ht (D.ray_nonneg hs h i))⟩
-  have hle := hM ⟨_, hmem, rfl⟩
+  have hle := hM ⟨D.basicSolution + (max 0 (M + 1 - D.objConst) / D.objCoeff s) • D.ray s,
+    ⟨D.isSolution_add_smul_ray hs D.isSolution_basicSolution _, fun i => add_nonneg
+      (D.feasible_iff_nonneg_basicSolution.1 hD i)
+      (mul_nonneg (div_nonneg (le_max_left 0 _) hc.le) (D.ray_nonneg hs h i))⟩, rfl⟩
   rw [D.value_add_smul_ray hs, D.value_basicSolution, div_mul_cancel₀ _ hc.ne'] at hle
-  linarith [le_abs_self (M - D.objConst)]
+  exact (lt_add_one M).not_ge ((sub_le_iff_le_add'.1 (le_max_right 0 _)).trans hle)
 
 omit [IsStrictOrderedRing K] in
 theorem feasibleSet_eq {D' : Dictionary ι K} (h : D.Equivalent D') :
-    D.feasibleSet = D'.feasibleSet := by
-  exact Set.ext fun x => and_congr_left' (h.isSolution_iff x)
+    D.feasibleSet = D'.feasibleSet :=
+  Set.ext fun x => and_congr_left' (h.isSolution_iff x)
 
 omit [IsStrictOrderedRing K] in
 /-- Equivalent dictionaries describe the same linear program. -/
 theorem image_value_feasibleSet_eq {D' : Dictionary ι K} (h : D.Equivalent D') :
-    D.value '' D.feasibleSet = D'.value '' D'.feasibleSet := by
-  rw [← D.feasibleSet_eq h]
-  exact Set.image_congr fun x hx => h.value_eq x hx.1
+    D.value '' D.feasibleSet = D'.value '' D'.feasibleSet :=
+  D.feasibleSet_eq h ▸ Set.image_congr fun x hx => h.value_eq x hx.1
 
 end Ordered
 

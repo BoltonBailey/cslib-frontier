@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Order.Group.Int
 public import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.ArgMin
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.Linarith
 
 /-!
 # Bertsekas's auction algorithm for the assignment problem
@@ -202,49 +201,31 @@ structure AuctionInv (c : Fin n × Fin n → ℤ) (ε : ℤ) (s : AuctionState n
 
 variable {c : Fin n × Fin n → ℤ} {ε : ℤ}
 
+attribute [local grind =] Function.update_apply
+
 /-- The initial state satisfies the invariant. -/
-theorem auctionInv_init : AuctionInv c ε (auctionInit n) where
-  owner_inj _ _ _ h := by simp [auctionInit] at h
-  free_nodup := List.nodup_finRange n
-  mem_free i := by simp [auctionInit]
-  price_unowned _ _ := rfl
-  epsCS _ _ h := by simp [auctionInit] at h
+theorem auctionInv_init : AuctionInv c ε (auctionInit n) :=
+  ⟨by nofun, List.nodup_finRange n, by simp [auctionInit], fun _ _ => rfl, by nofun⟩
 
-private theorem secondBest_some {p : Fin n → ℤ} {i j : Fin n} {w : ℤ}
-    (h : secondBest c p i j = some w) :
-    (∀ k, k ≠ j → w ≤ redCost c p i k) ∧ ∃ k, k ≠ j ∧ redCost c p i k = w := by
-  rw [secondBest, List.min?_eq_some_iff] at h
-  obtain ⟨hmem, hle⟩ := h
-  refine ⟨fun k hk => hle _ ?_, ?_⟩
-  · exact List.mem_map.2 ⟨k, List.mem_filter.2 ⟨List.mem_finRange k, by simpa using hk⟩, rfl⟩
-  · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hmem
-    exact ⟨k, by simpa using (List.mem_filter.1 hk).2, rfl⟩
-
-private theorem secondBest_none {p : Fin n → ℤ} {i j : Fin n}
-    (h : secondBest c p i j = none) (k : Fin n) : k = j := by
-  rw [secondBest, List.min?_eq_none_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff] at h
-  by_contra hk
-  exact h k (List.mem_finRange k) (by simpa using hk)
+private theorem secondBest_eq_some_iff {p : Fin n → ℤ} {i j : Fin n} {w : ℤ} :
+    secondBest c p i j = some w ↔
+      (∀ k, k ≠ j → w ≤ redCost c p i k) ∧ ∃ k, k ≠ j ∧ redCost c p i k = w := by
+  simp only [secondBest, List.min?_eq_some_iff, List.mem_map, List.mem_filter,
+    List.mem_finRange, true_and, decide_eq_true_eq]
+  exact ⟨fun ⟨hmem, hle⟩ => ⟨fun k hk => hle _ ⟨k, hk, rfl⟩, hmem⟩,
+    fun ⟨hle, hmem⟩ => ⟨hmem, fun _ ⟨k, hk, e⟩ => e ▸ hle k hk⟩⟩
 
 /-- A bid raises the price of a best object by at least `ε`. -/
 theorem le_bidPrice {p : Fin n → ℤ} {i j : Fin n} (hj : ∀ k, redCost c p i j ≤ redCost c p i k) :
     p j + ε ≤ bidPrice c ε p i j := by
-  unfold bidPrice
-  split
-  · obtain ⟨-, k, -, rfl⟩ := secondBest_some ‹_›
-    have hjk := hj k
-    dsimp only [redCost] at hjk ⊢
-    omega
-  · exact le_rfl
+  cases h : secondBest c p i j <;> grind [bidPrice, redCost, secondBest_eq_some_iff]
 
 /-- After the bid, the object bid for is within `ε` of every other object. -/
 theorem bidPrice_epsCS {p : Fin n → ℤ} {i j : Fin n} (k : Fin n) (hk : k ≠ j) :
     c (i, j) + bidPrice c ε p i j ≤ c (i, k) + p k + ε := by
-  unfold bidPrice
-  split
-  · have hle : _ ≤ c (i, k) + p k := (secondBest_some ‹_›).1 k hk
-    omega
-  · exact absurd (secondBest_none ‹_› k) hk
+  cases h : secondBest c p i j
+  · simp_all [secondBest]
+  · grind [bidPrice, redCost, (secondBest_eq_some_iff.1 h).1 k hk]
 
 /-- A state with no unassigned person is fixed by `bidStep`. -/
 theorem bidStep_nil {s : AuctionState n} (hs : s.free = []) : bidStep c ε s = s := by
@@ -259,10 +240,10 @@ theorem bidStep_cons {s : AuctionState n} {i : Fin n} {rest : List (Fin n)}
           price := Function.update s.price j (bidPrice c ε s.price i j)
           free := (s.owner j).toList ++ rest
           bids := s.bids + 1 } := by
-  obtain ⟨j, hj⟩ : ∃ j, bestObject c s.price i = some j :=
-    List.exists_argmin_eq_some (List.ne_nil_of_mem (List.mem_finRange i))
-  refine ⟨j, fun k => List.le_of_mem_argmin (List.mem_finRange k) hj, ?_⟩
-  simp only [bidStep, hs, hj]
+  obtain ⟨j, hj⟩ := List.exists_argmin_eq_some (f := redCost c s.price i)
+    (List.ne_nil_of_mem (List.mem_finRange i))
+  exact ⟨j, fun k => List.le_of_mem_argmin (List.mem_finRange k) hj,
+    by simp [bidStep, bestObject, hs, hj]⟩
 
 /-- A bid preserves the invariant; in particular it preserves `ε`-complementary slackness
 ([Bertsekas1998], Prop. 7.1). -/
@@ -272,81 +253,41 @@ theorem AuctionInv.bidStep {s : AuctionState n} (hε : 0 ≤ ε) (h : AuctionInv
   · rwa [bidStep_nil hs]
   obtain ⟨j, hj, heq⟩ := bidStep_cons (c := c) (ε := ε) hs
   rw [heq]
-  have hi : ∀ j, s.owner j ≠ some i := (h.mem_free i).1 (hs ▸ List.mem_cons_self ..)
+  have hmem x := (List.mem_cons (a := x) (b := i) (l := rest)).symm.trans (hs ▸ h.mem_free x)
   have hnd := List.nodup_cons.1 (hs ▸ h.free_nodup)
-  have hup (k : Fin n) : s.price k ≤ Function.update s.price j (bidPrice c ε s.price i j) k := by
-    rcases eq_or_ne k j with rfl | hk
-    · simpa only [Function.update_self] using (le_add_of_nonneg_right hε).trans (le_bidPrice hj)
-    · simp only [Function.update_of_ne hk, le_rfl]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only
-  · intro j₁ j₂ i' h₁ h₂
-    by_cases e₁ : j₁ = j <;> by_cases e₂ : j₂ = j <;>
-      simp only [e₁, e₂, Function.update_self, Function.update_of_ne, ne_eq, not_false_eq_true,
-        Option.some.injEq] at h₁ h₂
-    · exact e₁.trans e₂.symm
-    · exact absurd (h₁ ▸ h₂) (hi j₂)
-    · exact absurd (h₂ ▸ h₁) (hi j₁)
-    · exact h.owner_inj j₁ j₂ i' h₁ h₂
-  · rcases ho : s.owner j with _ | i'
-    · simpa using hnd.2
-    · exact List.nodup_cons.2 ⟨fun hmem =>
-        (h.mem_free i').1 (hs ▸ List.mem_cons_of_mem _ hmem) j ho, hnd.2⟩
-  · intro x
-    simp only [List.mem_append, Option.mem_toList]
-    refine ⟨?_, fun hx => or_iff_not_imp_left.2 fun ho => ?_⟩
-    · rintro (hx | hx) j' <;> rw [Function.update_apply] <;> split_ifs with e
-      · -- `x` was the previous owner of `j`
-        exact fun h' => hi j (Option.some_injective _ h' ▸ hx)
-      · exact fun h' => e (h.owner_inj j' j x h' hx)
-      · exact fun h' => hnd.1 (Option.some_injective _ h' ▸ hx)
-      · exact (h.mem_free x).1 (hs ▸ List.mem_cons_of_mem _ hx) j'
-    · have hmem : x ∈ i :: rest := hs ▸ (h.mem_free x).2 fun j' => by
-        rcases eq_or_ne j' j with rfl | e
-        · exact ho
-        · simpa only [Function.update_of_ne e] using hx j'
-      exact (List.mem_cons.1 hmem).resolve_left fun e => hx j (e ▸ Function.update_self ..)
-  · intro j' hj'
-    rcases eq_or_ne j' j with rfl | e
-    · simp at hj'
-    · rw [Function.update_of_ne e] at hj' ⊢
-      exact h.price_unowned j' hj'
-  · intro j' i' hj' k
-    rcases eq_or_ne j' j with rfl | e
-    · rw [Function.update_self, Option.some.injEq] at hj'
-      subst hj'
-      rcases eq_or_ne k j' with rfl | hk
-      · rw [Function.update_self]
-        omega
-      · simpa only [Function.update_self, Function.update_of_ne hk] using bidPrice_epsCS k hk
-    · rw [Function.update_of_ne e] at hj' ⊢
-      linarith [h.epsCS j' i' hj' k, hup k]
+  refine ⟨by grind [h.owner_inj, (hmem i).1 (.inl rfl)],
+    by cases ho : s.owner j <;> grind [List.nodup_cons],
+    fun x => ?_, by grind [h.price_unowned], fun j' i' hj' k => ?_⟩
+  · simp only [List.mem_append, Option.mem_toList]
+    exact ⟨fun hx j' => by grind [h.owner_inj, (hmem i).1 (.inl rfl), (hmem x).1],
+      fun hx => or_iff_not_imp_left.2 fun ho =>
+        ((hmem x).2 fun j' => by grind [hx j']).resolve_left (by grind [hx j])⟩
+  · exact if e : j' = j then e ▸ if hk : k = j then by grind
+      else by grind [bidPrice_epsCS (c := c) (ε := ε) (p := s.price) (i := i) (j := j) k hk]
+    else by grind [h.epsCS j' i' (by grind) k, le_bidPrice (ε := ε) hj]
 
 /-- A bid raises the total price by at least `ε`: the termination measure. -/
 theorem sum_price_bidStep {s : AuctionState n} {i : Fin n} {rest : List (Fin n)}
     (hs : s.free = i :: rest) :
     ∑ j, s.price j + ε ≤ ∑ j, (bidStep c ε s).price j := by
   obtain ⟨j, hj, heq⟩ := bidStep_cons (c := c) (ε := ε) hs
-  rw [heq, Finset.sum_update_of_mem (mem_univ j),
-    sum_eq_add_sum_sdiff_singleton_of_mem (mem_univ j)]
-  linarith [le_bidPrice (ε := ε) hj]
+  rw [heq, sum_update_of_mem (mem_univ j), sum_eq_add_sum_sdiff_singleton_of_mem (mem_univ j)]
+  grind [le_bidPrice (ε := ε) hj]
 
 /-- A bid by an unassigned person increments the bid counter. -/
 theorem bids_bidStep {s : AuctionState n} {i : Fin n} {rest : List (Fin n)}
-    (hs : s.free = i :: rest) : (bidStep c ε s).bids = s.bids + 1 := by
-  obtain ⟨j, -, heq⟩ := bidStep_cons (c := c) (ε := ε) hs
-  rw [heq]
+    (hs : s.free = i :: rest) : (bidStep c ε s).bids = s.bids + 1 :=
+  congrArg AuctionState.bids (bidStep_cons (c := c) (ε := ε) hs).choose_spec.2
 
 /-- While some person is unassigned, some object is unassigned. -/
 theorem AuctionInv.exists_owner_eq_none {s : AuctionState n} (h : AuctionInv c ε s)
     (hs : s.free ≠ []) : ∃ k, s.owner k = none := by
-  obtain ⟨i, rest, hir⟩ := List.exists_cons_of_ne_nil hs
-  by_contra hall
-  simp only [not_exists, ← ne_eq] at hall
+  obtain ⟨i, _, hir⟩ := List.exists_cons_of_ne_nil hs
+  by_contra! hall
   let f : Fin n → Fin n := fun k => (s.owner k).get (Option.isSome_iff_ne_none.2 (hall k))
-  have hf : ∀ k, s.owner k = some (f k) := fun k => (Option.some_get _).symm
-  have hinj : Function.Injective f := fun k k' e => h.owner_inj k k' (f k) (hf k) (e ▸ hf k')
-  obtain ⟨k, hk⟩ := Finite.injective_iff_surjective.1 hinj i
-  exact (h.mem_free i).1 (hir ▸ List.mem_cons_self ..) k (hk ▸ hf k)
+  obtain ⟨k, hk⟩ := (Finite.injective_iff_surjective (f := f)).1
+    (fun k k' e => h.owner_inj k k' (f k) (Option.some_get _).symm (e ▸ (Option.some_get _).symm)) i
+  exact (h.mem_free i).1 (hir ▸ List.mem_cons_self) k (hk ▸ (Option.some_get _).symm)
 
 /-- While some person is unassigned, every price is at most `C + ε`, where `C` bounds the row
 cost ranges: the owner of an object prefers it, up to `ε`, to an unassigned object of price `0`
@@ -356,8 +297,8 @@ theorem AuctionInv.price_le {s : AuctionState n} (h : AuctionInv c ε s) (hs : s
     s.price j ≤ C + ε := by
   obtain ⟨k, hk⟩ := h.exists_owner_eq_none hs
   rcases ho : s.owner j with _ | i
-  · linarith [h.price_unowned j ho, hC j j j, hε]
-  · linarith [h.epsCS j i ho k, hC i j k, h.price_unowned k hk]
+  · grind [h.price_unowned j ho, hC j j j]
+  · grind [h.epsCS j i ho k, hC i j k, h.price_unowned k hk]
 
 /-- **Termination** by the measure `n (C + ε) - ∑ j, p j`, which every bid lowers by at least `ε`
 and which is nonnegative while some person is unassigned: if the measure is below `fuel * ε`,
@@ -365,76 +306,58 @@ then `fuel` bids complete the assignment. -/
 theorem auctionLoop_spec (hε : 0 < ε) {C : ℤ} (hC : ∀ i j k, c (i, k) - c (i, j) ≤ C) :
     ∀ (fuel : ℕ) (s : AuctionState n), AuctionInv c ε s →
       (n : ℤ) * (C + ε) - ∑ j, s.price j < fuel * ε →
-      AuctionInv c ε (auctionLoop c ε fuel s) ∧ (auctionLoop c ε fuel s).free = [] := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s h hlt
-    refine ⟨h, Classical.byContradiction fun hs => ?_⟩
-    have hsum : ∑ j, s.price j ≤ ∑ _j : Fin n, (C + ε) :=
-      sum_le_sum fun j _ => h.price_le hs hC hε.le j
-    rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum
-    simp only [Nat.cast_zero, zero_mul] at hlt
-    omega
-  | succ fuel ih =>
-    intro s h hlt
+      AuctionInv c ε (auctionLoop c ε fuel s) ∧ (auctionLoop c ε fuel s).free = []
+  | 0, s, h, hlt => ⟨h, Classical.byContradiction fun hs => hlt.not_ge <| by
+      simpa using sub_nonneg.2 (sum_le_sum (s := univ) fun j _ => h.price_le hs hC hε.le j)⟩
+  | fuel + 1, s, h, hlt => by
     rcases hs : s.free with _ | ⟨i, rest⟩
     · simp [auctionLoop, hs, h]
-    · rw [auctionLoop, hs]
-      refine ih _ (h.bidStep hε.le) ?_
-      push_cast at hlt
-      linarith [sum_price_bidStep (c := c) (ε := ε) hs]
+    · simpa only [auctionLoop, hs] using auctionLoop_spec hε hC fuel _ (h.bidStep hε.le)
+        (by grind [sum_price_bidStep (c := c) (ε := ε) hs])
 
 /-- Extra fuel does not change a completed run. -/
 theorem auctionLoop_add {s : AuctionState n} {fuel : ℕ} (h : (auctionLoop c ε fuel s).free = [])
-    (m : ℕ) : auctionLoop c ε (fuel + m) s = auctionLoop c ε fuel s := by
-  induction fuel generalizing s with
-  | zero => cases m <;> simp_all [auctionLoop]
-  | succ fuel ih =>
-    rw [Nat.add_right_comm]
-    rcases hs : s.free with _ | ⟨i, rest⟩
-    · simp [auctionLoop, hs]
-    · rw [auctionLoop, hs] at h
-      simpa only [auctionLoop, hs] using ih h
+    (m : ℕ) : auctionLoop c ε (fuel + m) s = auctionLoop c ε fuel s :=
+  match fuel with
+  | 0 => by cases m <;> simp_all [auctionLoop]
+  | fuel + 1 => by cases hs : s.free <;> simp_all [Nat.succ_add, auctionLoop, auctionLoop_add]
+
+private theorem auctionLoop_eq_of_free {s : AuctionState n} {f₁ f₂ : ℕ}
+    (h₁ : (auctionLoop c ε f₁ s).free = []) (h₂ : (auctionLoop c ε f₂ s).free = []) :
+    auctionLoop c ε f₁ s = auctionLoop c ε f₂ s := by
+  rcases le_total f₁ f₂ with hle | hle
+  · rw [← Nat.add_sub_cancel' hle, auctionLoop_add h₁]
+  · rw [← Nat.add_sub_cancel' hle, auctionLoop_add h₂]
 
 /-- A run with `fuel` makes at most `fuel` bids. -/
 theorem bids_auctionLoop_le (fuel : ℕ) (s : AuctionState n) :
     (auctionLoop c ε fuel s).bids ≤ s.bids + fuel := by
   induction fuel generalizing s with
-  | zero => simp [auctionLoop]
-  | succ fuel ih =>
-    rcases hs : s.free with _ | ⟨i, rest⟩
-    · simp [auctionLoop, hs]
-    · rw [auctionLoop, hs, ← Nat.add_assoc, Nat.add_right_comm]
-      simpa only [bids_bidStep hs] using ih (bidStep c ε s)
+  | zero => exact Nat.le_refl _
+  | succ fuel ih => cases hs : s.free <;> grind [auctionLoop, bids_bidStep, ih (bidStep c ε s)]
 
 /-- The fuel `bidBound n C ε` exceeds the initial measure `n (C + ε)` divided by `ε`. -/
 theorem lt_bidBound_mul (hε : 0 < ε) (C : ℤ) :
     (n : ℤ) * (C + ε) < (bidBound n C ε : ℤ) * ε := by
-  have hεn : ((ε.toNat : ℕ) : ℤ) = ε := Int.toNat_of_nonneg hε.le
-  have key : n * (C + ε).toNat < bidBound n C ε * ε.toNat := by
-    simpa only [bidBound, Nat.add_mul, one_mul] using Nat.lt_div_mul_add (by omega : 0 < ε.toNat)
-  have h1 : (n : ℤ) * (C + ε) ≤ (n : ℤ) * (C + ε).toNat :=
-    mul_le_mul_of_nonneg_left (Int.self_le_toNat _) (Nat.cast_nonneg n)
-  exact h1.trans_lt (by simpa only [Nat.cast_mul, hεn] using (Nat.cast_lt (α := ℤ)).2 key)
+  have h1 := Int.mul_le_mul_of_nonneg_left (Int.self_le_toNat (C + ε)) (Int.natCast_nonneg n)
+  have h2 := Int.ofNat_lt.2 (show n * (C + ε).toNat < bidBound n C ε * ε.toNat by
+    simpa only [bidBound, Nat.add_mul, one_mul] using Nat.lt_div_mul_add (by omega : 0 < ε.toNat))
+  grind [Int.toNat_of_nonneg hε.le]
 
 /-- `costSpread c` bounds every row cost range. -/
 theorem sub_le_costSpread (i j k : Fin n) : c (i, k) - c (i, j) ≤ costSpread c := by
-  have hrow : ∀ j, |c (i, j)| ≤ ∑ i, ∑ j, |c (i, j)| := fun j =>
-    (single_le_sum (fun j _ => abs_nonneg (c (i, j))) (mem_univ j)).trans
+  have h (j : Fin n) : |c (i, j)| ≤ ∑ i, ∑ j, |c (i, j)| :=
+    (single_le_sum (fun _ _ => abs_nonneg _) (mem_univ j)).trans
       (single_le_sum (f := fun i => ∑ j, |c (i, j)|)
-        (fun i _ => sum_nonneg fun j _ => abs_nonneg _) (mem_univ i))
-  unfold costSpread
-  linarith [hrow k, hrow j, le_abs_self (c (i, k)), neg_abs_le (c (i, j))]
+        (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ i))
+  grind [costSpread, h j, h k]
 
 /-- With fuel `bidBound n C ε` for any bound `C` on the row cost ranges, the auction completes the
 assignment and maintains the invariant. -/
 theorem auctionLoop_bidBound (hε : 0 < ε) {C : ℤ} (hC : ∀ i j k, c (i, k) - c (i, j) ≤ C) :
     AuctionInv c ε (auctionLoop c ε (bidBound n C ε) (auctionInit n)) ∧
       (auctionLoop c ε (bidBound n C ε) (auctionInit n)).free = [] :=
-  auctionLoop_spec hε hC _ _ auctionInv_init (by
-    simp only [auctionInit, sum_const_zero, sub_zero]
-    exact lt_bidBound_mul hε C)
+  auctionLoop_spec hε hC _ _ auctionInv_init (by simpa [auctionInit] using lt_bidBound_mul hε C)
 
 /-- The final state of the auction satisfies the invariant. -/
 theorem auctionInv_auction (hε : 0 < ε) : AuctionInv c ε (auction c ε) :=
@@ -448,13 +371,8 @@ theorem auction_free (hε : 0 < ε) : (auction c ε).free = [] :=
 `n (C + ε) / ε + 1` bids. This is pseudo-polynomial: it is linear in `C / ε`. -/
 theorem bids_auction_le (hε : 0 < ε) {C : ℤ} (hC : ∀ i j k, c (i, k) - c (i, j) ≤ C) :
     (auction c ε).bids ≤ bidBound n C ε := by
-  unfold auction
-  have h0 (f : ℕ) : (auctionLoop c ε f (auctionInit n)).bids ≤ f := by
-    simpa only [auctionInit, zero_add] using bids_auctionLoop_le (c := c) (ε := ε) f (auctionInit n)
-  rcases le_total (bidBound n C ε) (bidBound n (costSpread c) ε) with hle | hle
-  · rw [← Nat.add_sub_cancel' hle, auctionLoop_add (auctionLoop_bidBound hε hC).2]
-    exact h0 _
-  · exact (h0 _).trans hle
+  rw [auction, auctionLoop_eq_of_free (auction_free hε) (auctionLoop_bidBound hε hC).2]
+  simpa [auctionInit] using bids_auctionLoop_le (c := c) (ε := ε) (bidBound n C ε) (auctionInit n)
 
 /-! ### The output permutation -/
 
@@ -465,12 +383,9 @@ variable {s : AuctionState n}
 /-- In a complete state, person `i` owns `s.objectOf i`. -/
 theorem AuctionInv.owner_objectOf (h : AuctionInv c ε s) (hs : s.free = []) (i : Fin n) :
     s.owner (s.objectOf i) = some i := by
-  obtain ⟨j₀, hj₀⟩ : ∃ j, s.owner j = some i := by simpa [hs] using h.mem_free i
-  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.1
-    ((List.find?_isSome (p := fun j => decide (s.owner j = some i))).2
-      ⟨j₀, List.mem_finRange j₀, decide_eq_true hj₀⟩)
-  simpa only [AuctionState.objectOf, hj, Option.getD_some, decide_eq_true_eq] using
-    List.find?_some hj
+  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (xs := List.finRange n)
+    (p := fun j => decide (s.owner j = some i))).2 (by simpa [hs] using h.mem_free i))
+  simpa [AuctionState.objectOf, hj] using List.find?_some hj
 
 /-- In a complete state, `personOf` is a left inverse of `objectOf`. -/
 theorem AuctionInv.personOf_objectOf (h : AuctionInv c ε s) (hs : s.free = []) (i : Fin n) :
@@ -480,10 +395,9 @@ theorem AuctionInv.personOf_objectOf (h : AuctionInv c ε s) (hs : s.free = []) 
 /-- In a complete state, `personOf` is a right inverse of `objectOf`. -/
 theorem AuctionInv.objectOf_personOf (h : AuctionInv c ε s) (hs : s.free = []) (j : Fin n) :
     s.objectOf (s.personOf j) = j := by
-  have hinj : Function.Injective s.objectOf := fun i i' e =>
-    Option.some_injective _ ((h.owner_objectOf hs i).symm.trans (e ▸ h.owner_objectOf hs i'))
-  obtain ⟨i, rfl⟩ := Finite.injective_iff_surjective.1 hinj j
-  rw [h.personOf_objectOf hs]
+  obtain ⟨i, rfl⟩ := (Finite.injective_iff_surjective (f := s.objectOf)).1 (fun i i' e =>
+    Option.some_injective _ ((h.owner_objectOf hs i).symm.trans (e ▸ h.owner_objectOf hs i'))) j
+  exact congrArg s.objectOf (h.personOf_objectOf hs i)
 
 end Final
 
@@ -497,16 +411,15 @@ end Final
 
 /-- The output and the final prices satisfy `ε`-complementary slackness. -/
 theorem isEpsCompSlack_auctionPerm (hε : 0 < ε) :
-    IsEpsCompSlack c ε (auctionPerm c hε) (auction c ε).price := fun i k =>
-  (auctionInv_auction hε).epsCS _ i
-    ((auctionInv_auction hε).owner_objectOf (auction_free hε) i) k
+    IsEpsCompSlack c ε (auctionPerm c hε) (auction c ε).price :=
+  fun i => (auctionInv_auction hε).epsCS _ i
+    ((auctionInv_auction hε).owner_objectOf (auction_free hε) i)
 
 /-- **`nε`-optimality of the auction** ([Bertsekas1998], Prop. 7.2): the computed assignment costs
 at most `n * ε` more than every assignment. -/
 theorem sum_auctionPerm_le (hε : 0 < ε) (τ : Equiv.Perm (Fin n)) :
     ∑ i, c (i, auctionPerm c hε i) ≤ ∑ i, c (i, τ i) + n * ε := by
-  have := (isEpsCompSlack_auctionPerm (c := c) hε).sum_le_sum_add τ
-  rwa [Fintype.card_fin, nsmul_eq_mul] at this
+  simpa using (isEpsCompSlack_auctionPerm (c := c) hε).sum_le_sum_add τ
 
 /-- **Dual certificate**: the final prices `p` give feasible dual potentials
 `(rowPotential c p, -p)` (`rowPotential_add_neg_le`) whose total is within `n * ε` of the cost of
@@ -514,8 +427,7 @@ the computed assignment. -/
 theorem sum_auctionPerm_le_rowPotential (hε : 0 < ε) :
     ∑ i, c (i, auctionPerm c hε i) ≤
       ∑ i, rowPotential c (auction c ε).price i + ∑ j, -(auction c ε).price j + n * ε := by
-  have := (isEpsCompSlack_auctionPerm (c := c) hε).sum_le_rowPotential
-  rwa [Fintype.card_fin, nsmul_eq_mul] at this
+  simpa using (isEpsCompSlack_auctionPerm (c := c) hε).sum_le_rowPotential
 
 /-- The exact auction: the auction on the costs scaled by `n + 1`, with `ε = 1`. -/
 @[expose] def scaledAuction (c : Fin n × Fin n → ℤ) : AuctionState n :=
@@ -535,21 +447,18 @@ theorem scaledAuctionPerm_apply (c : Fin n × Fin n → ℤ) (i : Fin n) :
 theorem sum_scaledAuctionPerm_le (τ : Equiv.Perm (Fin n)) :
     ∑ i, c (i, scaledAuctionPerm c i) ≤ ∑ i, c (i, τ i) := by
   have h := sum_auctionPerm_le (c := fun e => ((n : ℤ) + 1) * c e) one_pos τ
-  rw [← mul_sum, ← mul_sum, mul_one] at h
-  change ((n : ℤ) + 1) * ∑ i, c (i, scaledAuctionPerm c i) ≤ _ at h
+  simp only [← mul_sum, mul_one] at h
   by_contra! hlt
-  nlinarith [Nat.cast_nonneg (α := ℤ) n]
+  grind [scaledAuctionPerm,
+    Int.mul_le_mul_of_nonneg_left (Int.add_one_le_of_lt hlt) (by omega : (0 : ℤ) ≤ n + 1)]
 
 /-- **Bid bound for the exact algorithm**: if every row cost range is at most `C`, the exact
 auction `scaledAuction` makes at most `n ((n + 1) C + 1) + 1` bids. -/
 theorem bids_scaledAuction_le {C : ℤ} (hC : ∀ i j k, c (i, k) - c (i, j) ≤ C) :
     (scaledAuction c).bids ≤ n * (((n : ℤ) + 1) * C + 1).toNat + 1 := by
-  have hC' : ∀ i j k, ((n : ℤ) + 1) * c (i, k) - ((n : ℤ) + 1) * c (i, j) ≤ ((n : ℤ) + 1) * C :=
-    fun i j k => by
-      rw [← mul_sub]
-      exact mul_le_mul_of_nonneg_left (hC i j k) (by positivity)
-  have := bids_auction_le (c := fun e => ((n : ℤ) + 1) * c e) one_pos hC'
-  simpa only [scaledAuction, bidBound, Int.toNat_one, Nat.div_one] using this
+  simpa only [scaledAuction, bidBound, Int.toNat_one, Nat.div_one] using
+    bids_auction_le (c := fun e => ((n : ℤ) + 1) * c e) one_pos (C := ((n : ℤ) + 1) * C)
+      fun i j k => mul_sub ((n : ℤ) + 1) _ _ ▸ Int.mul_le_mul_of_nonneg_left (hC i j k) (by omega)
 
 /-! ### Price nonnegativity and shift invariance -/
 
@@ -557,75 +466,25 @@ theorem bids_scaledAuction_le {C : ℤ} (hC : ∀ i j k, c (i, k) - c (i, j) ≤
 theorem price_nonneg_bidStep {s : AuctionState n} (hε : 0 ≤ ε)
     (hp : ∀ j, 0 ≤ s.price j) (j : Fin n) : 0 ≤ (bidStep c ε s).price j := by
   rcases hs : s.free with _ | ⟨i, rest⟩
-  · simpa only [bidStep_nil hs] using hp j
-  obtain ⟨j₀, hj₀, heq⟩ := bidStep_cons (c := c) (ε := ε) hs
-  rw [heq]
-  dsimp only
-  rcases eq_or_ne j j₀ with rfl | hj
-  · rw [Function.update_self]
-    linarith [le_bidPrice (ε := ε) hj₀, hp j, hε]
-  · simpa only [Function.update_of_ne hj] using hp j
-
-private theorem argmin_add_const {α : Type*} (l : List α) (f : α → ℤ) (d : ℤ) :
-    l.argmin (fun x => f x + d) = l.argmin f := by
-  unfold List.argmin
-  have hgen : ∀ acc : Option α,
-      l.foldl (List.argAux fun a b => f a + d < f b + d) acc =
-        l.foldl (List.argAux fun a b => f a < f b) acc := by
-    induction l with
-    | nil => intro _; rfl
-    | cons x l ih =>
-      intro acc
-      cases acc with
-      | none => exact ih (some x)
-      | some a =>
-        simp only [List.foldl_cons, List.argAux, add_lt_add_iff_right]
-        exact ih _
-  exact hgen none
-
-private theorem min?_map_add_const {α : Type*} (l : List α) (f : α → ℤ) (d : ℤ) :
-    (l.map fun x => f x + d).min? = (l.map f).min?.map (· + d) := by
-  cases hf : (l.map f).min? with
-  | none =>
-    rw [List.min?_eq_none_iff, List.map_eq_nil_iff] at hf
-    simp [hf]
-  | some w =>
-    rw [List.min?_eq_some_iff] at hf
-    obtain ⟨hmem, hle⟩ := hf
-    obtain ⟨x₀, hx₀, rfl⟩ := List.mem_map.mp hmem
-    rw [Option.map_some, List.min?_eq_some_iff]
-    refine ⟨List.mem_map.mpr ⟨x₀, hx₀, rfl⟩, fun b hb => ?_⟩
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hb
-    have := hle (f y) (List.mem_map_of_mem hy)
-    omega
-
-private theorem bestObject_add_const (c : Fin n × Fin n → ℤ) (d : ℤ) (p : Fin n → ℤ) (i : Fin n) :
-    bestObject (fun e => c e + d) p i = bestObject c p i := by
-  have hrc : redCost (fun e => c e + d) p i = fun k => redCost c p i k + d :=
-    funext fun k => add_right_comm _ _ _
-  rw [bestObject, hrc]
-  exact argmin_add_const (List.finRange n) (redCost c p i) d
-
-private theorem secondBest_add_const (c : Fin n × Fin n → ℤ) (d : ℤ) (p : Fin n → ℤ)
-    (i j : Fin n) :
-    secondBest (fun e => c e + d) p i j = (secondBest c p i j).map (· + d) := by
-  have hrc : redCost (fun e => c e + d) p i = fun k => redCost c p i k + d :=
-    funext fun k => add_right_comm _ _ _
-  rw [secondBest, hrc]
-  exact min?_map_add_const _ (redCost c p i) d
-
-private theorem bidPrice_add_const (c : Fin n × Fin n → ℤ) (d ε : ℤ) (p : Fin n → ℤ)
-    (i j : Fin n) :
-    bidPrice (fun e => c e + d) ε p i j = bidPrice c ε p i j := by
-  unfold bidPrice
-  rw [secondBest_add_const]
-  cases secondBest c p i j <;> simp [add_sub_add_right_eq_sub]
+  · grind [bidStep_nil hs, hp j]
+  · obtain ⟨j₀, hj₀, heq⟩ := bidStep_cons (c := c) (ε := ε) hs
+    exact heq.symm ▸ by grind [le_bidPrice (ε := ε) hj₀, hp j₀, hp j]
 
 /-- Shifting every cost by a constant `d` leaves `bidStep` unchanged. -/
 theorem bidStep_add_const (c : Fin n × Fin n → ℤ) (d ε : ℤ) (s : AuctionState n) :
     bidStep (fun e => c e + d) ε s = bidStep c ε s := by
-  unfold bidStep
-  cases s.free <;> simp only [bestObject_add_const, bidPrice_add_const]
+  rcases hs : s.free with _ | ⟨i, rest⟩
+  · simp [bidStep, hs]
+  simp only [bidStep, hs, show bestObject (fun e => c e + d) s.price i = bestObject c s.price i from
+    congrArg (List.foldl · none _) (funext₂ fun o x => by cases o <;> grind [List.argAux, redCost])]
+  rcases bestObject c s.price i with _ | j
+  · rfl
+  rcases h : secondBest c s.price i j with _ | w
+  · simp_all [bidPrice, secondBest]
+  · obtain ⟨hle, k, hkj, hk⟩ := secondBest_eq_some_iff.1 h
+    have hs' : secondBest (fun e => c e + d) s.price i j = some (w + d) := secondBest_eq_some_iff.2
+      ⟨fun k' hk' => by grind [redCost, hle k' hk'], k, hkj, by grind [redCost]⟩
+    simp [bidPrice, h, hs', add_sub_add_right_eq_sub]
 
 /-- Shifting every cost by a constant `d` leaves `auctionLoop` unchanged. -/
 theorem auctionLoop_add_const (c : Fin n × Fin n → ℤ) (d ε : ℤ) :
@@ -633,27 +492,18 @@ theorem auctionLoop_add_const (c : Fin n × Fin n → ℤ) (d ε : ℤ) :
       auctionLoop (fun e => c e + d) ε fuel s = auctionLoop c ε fuel s
   | 0, _ => rfl
   | fuel + 1, s => by
-    unfold auctionLoop
-    cases s.free with
-    | nil => rfl
-    | cons _ _ => rw [bidStep_add_const, auctionLoop_add_const c d ε fuel]
+    cases hs : s.free <;> simp [auctionLoop, hs, bidStep_add_const, auctionLoop_add_const]
 
 /-- Shifting every cost by a constant `d` leaves the completed state `auction` unchanged. -/
 theorem auction_add_const (c : Fin n × Fin n → ℤ) (d : ℤ) {ε : ℤ} (hε : 0 < ε) :
     auction (fun e => c e + d) ε = auction c ε := by
-  unfold auction
-  rw [auctionLoop_add_const]
-  have hf2 :
-      (auctionLoop c ε (bidBound n (costSpread fun e => c e + d) ε) (auctionInit n)).free = [] :=
-    auctionLoop_add_const c d ε _ _ ▸ auction_free (c := fun e => c e + d) hε
-  rcases le_total (bidBound n (costSpread c) ε)
-      (bidBound n (costSpread fun e => c e + d) ε) with hle | hle
-  · rw [← Nat.add_sub_cancel' hle, auctionLoop_add (auction_free hε)]
-  · rw [← Nat.add_sub_cancel' hle, auctionLoop_add hf2]
+  rw [auction, auction, auctionLoop_add_const]
+  exact auctionLoop_eq_of_free
+    (auctionLoop_add_const c d ε _ _ ▸ auction_free (c := fun e => c e + d) hε) (auction_free hε)
 
 /-- Shifting every cost by a constant `d` leaves `auctionPerm` unchanged. -/
 theorem auctionPerm_add_const (c : Fin n × Fin n → ℤ) (d : ℤ) {ε : ℤ} (hε : 0 < ε) :
-    auctionPerm (fun e => c e + d) hε = auctionPerm c hε := by
-  exact Equiv.ext fun i => congrArg (·.objectOf i) (auction_add_const c d hε)
+    auctionPerm (fun e => c e + d) hε = auctionPerm c hε :=
+  Equiv.ext fun i => congrArg (·.objectOf i) (auction_add_const c d hε)
 
 end Cslib.Algorithms.Lean.Assignment

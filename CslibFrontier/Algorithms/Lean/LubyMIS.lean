@@ -15,10 +15,8 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.UniformOrder
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Luby's randomized maximal independent set algorithm
@@ -133,13 +131,7 @@ omit [Fintype V] [DecidableEq V] [DecidableRel G.Adj] in
 theorem liveGraph_eq_spanningCoe_induce (L : Finset V) :
     liveGraph G L = (G.induce (L : Set V)).spanningCoe := by
   ext u v
-  simp only [liveGraph_adj, SimpleGraph.map_adj, SimpleGraph.comap_adj,
-    Function.Embedding.coe_subtype]
-  constructor
-  · rintro ⟨h, hu, hv⟩
-    exact ⟨⟨u, hu⟩, ⟨v, hv⟩, h, rfl, rfl⟩
-  · rintro ⟨⟨u', hu⟩, ⟨v', hv⟩, h, rfl, rfl⟩
-    exact ⟨h, hu, hv⟩
+  simp [SimpleGraph.map_adj, SimpleGraph.comap_adj, and_assoc, and_comm, and_left_comm]
 
 instance (L : Finset V) : DecidableRel (liveGraph G L).Adj :=
   fun u v => inferInstanceAs (Decidable (G.Adj u v ∧ u ∈ L ∧ v ∈ L))
@@ -209,8 +201,7 @@ theorem step_live_subset (s : State V) (σ : Ranking V) : (step G s σ).live ⊆
 theorem eval_phase (s : State V) :
     ProbComp.eval (phase G s) =
       (Probability.PMF.uniformOfFintype (Ranking V)).map (step G s) := by
-  rw [phase, ProbComp.eval_bind, ProbComp.eval_uniform]
-  rfl
+  simp [phase, ProbComp.eval_uniform, PMF.map]
 
 /-! ### Correctness -/
 
@@ -224,10 +215,8 @@ structure Invariant (s : State V) : Prop where
   dominated : ∀ v, v ∉ s.live → v ∈ s.chosen ∨ ∃ u ∈ s.chosen, G.Adj u v
 
 omit [DecidableEq V] [DecidableRel G.Adj] in
-theorem invariant_init : Invariant G (init : State V) where
-  isIndepSet := by simp [init]
-  disjoint := by simp [init]
-  dominated := by simp [init]
+theorem invariant_init : Invariant G (init : State V) :=
+  ⟨by simp [init], by simp [init], by simp [init]⟩
 
 omit [Fintype V] [DecidableRel G.Adj] in
 /-- Adding an independent subset `J ⊆ s.live` of joiners to `s.chosen` and removing `J` and its
@@ -236,59 +225,25 @@ theorem Invariant.of_joiners {s : State V} (h : Invariant G s) {J : Finset V}
     [DecidablePred fun v => v ∉ J ∧ ∀ u ∈ J, ¬ G.Adj u v]
     (hJ_live : J ⊆ s.live) (hJ_ind : G.IsIndepSet (J : Set V)) :
     Invariant G ⟨s.chosen ∪ J, {v ∈ s.live | v ∉ J ∧ ∀ u ∈ J, ¬ G.Adj u v}⟩ := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro u hu v hv huv hadj
-    rw [mem_coe, mem_union] at hu hv
-    rcases hu with hu | hu <;> rcases hv with hv | hv
-    · exact h.isIndepSet hu hv huv hadj
-    · exact (h.disjoint v (hJ_live hv) u hu).1 hadj
-    · exact (h.disjoint u (hJ_live hu) v hv).1 hadj.symm
-    · exact hJ_ind hu hv huv hadj
-  · intro v hv u hu
-    rw [mem_filter] at hv
-    rw [mem_union] at hu
-    rcases hu with hu | hu
-    · exact h.disjoint v hv.1 u hu
-    · exact ⟨hv.2.2 u hu, fun huv => hv.2.1 (huv ▸ hu)⟩
-  · intro v hv
-    rw [mem_filter] at hv
-    simp only [not_and, not_forall, not_not] at hv
-    rw [mem_union]
-    by_cases hL : v ∈ s.live
-    · by_cases hJ : v ∈ J
-      · exact Or.inl (Or.inr hJ)
-      · obtain ⟨u, hu, hadj⟩ := hv hL hJ
-        exact Or.inr ⟨u, mem_union_right _ hu, hadj⟩
-    · rcases h.dominated v hL with hv | ⟨u, hu, hadj⟩
-      · exact Or.inl (Or.inl hv)
-      · exact Or.inr ⟨u, mem_union_left _ hu, hadj⟩
+  obtain ⟨hi, hd, hdom⟩ := h
+  exact ⟨fun _ _ _ _ _ ha => by grind [Set.Pairwise, ha.symm],
+    fun _ _ _ _ => by grind, fun _ _ => by grind⟩
+
+attribute [local grind =] liveGraph_adj mem_joiners mem_step_live
 
 /-- A phase preserves the invariant, whatever the ranking. -/
 theorem Invariant.step {s : State V} (h : Invariant G s) (σ : Ranking V) :
     Invariant G (LubyMIS.step G s σ) :=
-  h.of_joiners G (fun _ hv => ((mem_joiners G).1 hv).1) fun u hu v hv _ hadj =>
-    lt_asymm (((mem_joiners G).1 hu).2 v ((mem_joiners G).1 hv).1 hadj)
-      (((mem_joiners G).1 hv).2 u ((mem_joiners G).1 hu).1 hadj.symm)
+  h.of_joiners G (fun _ _ => by grind) fun _ _ _ _ _ ha => by grind [ha.symm]
 
 omit [Fintype V] [DecidableEq V] [DecidableRel G.Adj] in
 /-- A chosen set satisfying the invariant is maximal exactly when no vertex is live. -/
 theorem Invariant.maximal_iff {s : State V} (h : Invariant G s) :
-    Maximal G.IsIndepSet (s.chosen : Set V) ↔ s.live = ∅ := by
-  constructor
-  · intro hmax
-    by_contra hne
-    obtain ⟨v, hv⟩ := ne_empty_iff_nonempty.1 hne
-    have hind : G.IsIndepSet (insert v (s.chosen : Set V)) := by
-      refine Set.pairwise_insert.2 ⟨h.isIndepSet, fun u hu _ => ⟨fun hvu => ?_, fun huv => ?_⟩⟩
-      · exact (h.disjoint v hv u hu).1 hvu.symm
-      · exact (h.disjoint v hv u hu).1 huv
-    have := hmax.2 hind (Set.subset_insert _ _) (Set.mem_insert v _)
-    exact (h.disjoint v hv v this).2 rfl
-  · intro hlive
-    refine ⟨h.isIndepSet, fun t ht hst w hw => ?_⟩
-    rcases h.dominated w (by simp [hlive]) with hw' | ⟨u, hu, hadj⟩
-    · exact hw'
-    · exact absurd hadj (ht (hst hu) hw (fun huw => G.loopless.irrefl u (huw ▸ hadj)))
+    Maximal G.IsIndepSet (s.chosen : Set V) ↔ s.live = ∅ :=
+  ⟨fun hmax => eq_empty_iff_forall_notMem.2 fun v hv => (h.disjoint v hv v (hmax.2
+      (Set.pairwise_insert.2 ⟨h.isIndepSet, fun _ _ _ => by grind [h.disjoint, G.adj_comm]⟩)
+      (Set.subset_insert _ _) (Set.mem_insert v _))).2 rfl,
+    fun _ => ⟨h.isIndepSet, fun _ _ _ w _ => by grind [Set.Pairwise, h.dominated w, G.ne_of_adj]⟩⟩
 
 /-- Every possible state after any number of phases satisfies the invariant. -/
 theorem invariant_of_mem_support_run {k : ℕ} {s : State V}
@@ -303,10 +258,7 @@ joins. -/
 theorem card_step_live_lt {s : State V} (hs : s.live.Nonempty) (σ : Ranking V) :
     (step G s σ).live.card < s.live.card := by
   obtain ⟨v, hv, hmin⟩ := s.live.exists_min_image σ hs
-  have hJ : v ∈ joiners G s σ := (mem_joiners G).2 ⟨hv, fun w hw hadj =>
-    lt_of_le_of_ne (hmin w hw) (fun h => G.loopless.irrefl v (σ.injective h ▸ hadj))⟩
-  refine card_lt_card ⟨step_live_subset G s σ, fun hsub => ?_⟩
-  exact ((mem_step_live G).1 (hsub hv)).2.1 hJ
+  exact card_lt_card ⟨step_live_subset G s σ, fun h => by grind [h hv, G.ne_of_adj, σ.injective]⟩
 
 /-- **Las Vegas correctness.** After `k ≥ card V` phases, every possible output is a maximal
 independent set. -/
@@ -314,19 +266,14 @@ theorem maximal_of_mem_support_lubyMIS {k : ℕ} (hk : Fintype.card V ≤ k) {S 
     (hS : S ∈ (ProbComp.eval (lubyMIS G k)).support) :
     Maximal G.IsIndepSet (S : Set V) := by
   supp_cases hS [lubyMIS] with ⟨s, hs, rfl⟩
-  refine (invariant_of_mem_support_run G hs).maximal_iff.2 ?_
-  -- Until the live set empties, each phase removes a live vertex.
-  have hcard := ProbComp.iterate_invariant k (phase G) init
-    (fun i s => s.live = ∅ ∨ s.live.card + i ≤ Fintype.card V) (Or.inr (by simp [init]))
-    (fun i _ s hs next hnext => by
+  have := ProbComp.iterate_invariant k (phase G) init
+    (fun i s => s.live.card ≤ Fintype.card V - i) (by simp [init])
+    (fun _ _ s hs _ hnext => by
       supp_cases hnext [eval_phase] with ⟨σ, rfl⟩
-      rcases s.live.eq_empty_or_nonempty with he | hne
-      · exact Or.inl (subset_empty.1 (he ▸ step_live_subset G s σ))
-      · rcases hs with he | hs
-        · exact absurd he hne.ne_empty
-        · have := card_step_live_lt G hne σ
-          exact Or.inr (by omega)) s hs
-  exact hcard.elim id fun h => card_eq_zero.1 (by omega)
+      exact s.live.eq_empty_or_nonempty.elim
+        (fun he => by grind [card_le_card (step_live_subset G s σ)])
+        (fun hne => by grind [card_step_live_lt G hne σ])) s hs
+  exact (invariant_of_mem_support_run G hs).maximal_iff.2 (card_eq_zero.1 (by omega))
 
 /-- **Independence.** After any number of phases, every possible output is an independent set. -/
 theorem isIndepSet_of_mem_support_lubyMIS {k : ℕ} {S : Finset V}
@@ -359,145 +306,86 @@ private theorem degree_step_add_le (σ : Ranking V) (v : V) :
               w ≠ u → σ u < σ w then (liveGraph G s.live).degree v else 0) ≤
       (liveGraph G s.live).degree v := by
   set H := liveGraph G s.live
-  set H' := liveGraph G (step G s σ).live
   set W : V → Prop := fun u => ∀ w ∈ H.neighborFinset u ∪ H.neighborFinset v, w ≠ u → σ u < σ w
-  have hsub : H'.neighborFinset v ⊆ H.neighborFinset v := by
-    intro w hw
-    rw [SimpleGraph.mem_neighborFinset] at hw ⊢
-    exact ⟨hw.1, step_live_subset G s σ hw.2.1, step_live_subset G s σ hw.2.2⟩
-  have hdeg : H'.degree v ≤ H.degree v := by
-    rw [← SimpleGraph.card_neighborFinset_eq_degree, ← SimpleGraph.card_neighborFinset_eq_degree]
-    exact card_le_card hsub
   by_cases hex : ∃ u ∈ H.neighborFinset v, W u
   · obtain ⟨u, hu, hW⟩ := hex
-    rw [SimpleGraph.mem_neighborFinset] at hu
-    -- `u` joins,
-    have hJ : u ∈ joiners G s σ := by
-      refine (mem_joiners G).2 ⟨hu.2.2, fun w hw hadj => hW w ?_ ?_⟩
-      · exact mem_union_left _ ((SimpleGraph.mem_neighborFinset _ _ _).2 ⟨hadj, hu.2.2, hw⟩)
-      · rintro rfl; exact G.loopless.irrefl _ hadj
-    -- so `v` is not live afterwards.
-    have hv' : v ∉ (step G s σ).live := fun hv =>
-      ((mem_step_live G).1 hv).2.2 u hJ hu.1.symm
-    have hdeg0 : H'.degree v = 0 := by
+    have hJ : u ∈ joiners G s σ := by grind [SimpleGraph.mem_neighborFinset, G.ne_of_adj]
+    have hdeg0 : (liveGraph G (step G s σ).live).degree v = 0 := by
       rw [← SimpleGraph.card_neighborFinset_eq_degree, card_eq_zero, eq_empty_iff_forall_notMem]
-      intro w hw
-      exact hv' ((SimpleGraph.mem_neighborFinset _ _ _).1 hw).2.1
-    have hu' : u ∈ H.neighborFinset v := (SimpleGraph.mem_neighborFinset _ _ _).2 hu
-    rw [hdeg0, zero_add, sum_eq_single_of_mem u hu']
-    · rw [ite_eq_left hW]
-    · exact fun u' hu'' hne => ite_eq_right fun hW' =>
-        lt_asymm (hW u' (mem_union_right _ hu'') hne) (hW' u (mem_union_right _ hu') hne.symm)
-  · push Not at hex
-    rw [sum_eq_zero fun u hu => ite_eq_right (hex u hu), add_zero]
-    exact hdeg
+      grind [SimpleGraph.mem_neighborFinset, ((SimpleGraph.mem_neighborFinset ..).1 hu).1.symm]
+    rw [hdeg0, zero_add, sum_eq_single_of_mem u hu, ite_eq_left hW]
+    exact fun u' hu'' hne => ite_eq_right fun hW' =>
+      lt_asymm (hW u' (mem_union_right _ hu'') hne) (hW' u (mem_union_right _ hu) hne.symm)
+  · rw [sum_eq_zero fun u hu => ite_eq_right fun hW => hex ⟨u, hu, hW⟩, add_zero,
+      ← SimpleGraph.card_neighborFinset_eq_degree, ← SimpleGraph.card_neighborFinset_eq_degree]
+    exact card_le_card fun _ _ => by grind [SimpleGraph.mem_neighborFinset, step_live_subset]
 
 /-- **Edge removal** ([Wattenhofer2016], Lemma 7.14), counting form: summed over all rankings, a
 phase keeps at most half of the live edges. -/
 theorem two_mul_sum_liveEdges_step_le :
     2 * ∑ σ : Ranking V, liveEdges G (step G s σ) ≤
       Fintype.card (Ranking V) * liveEdges G s := by
+  have hsum := sum_le_sum fun σ (_ : σ ∈ univ) =>
+    sum_le_sum fun v (_ : v ∈ univ) => degree_step_add_le G s σ v
   set H := liveGraph G s.live
   set N := Fintype.card (Ranking V)
-  set W : Ranking V → V → V → Prop :=
-    fun σ u v => ∀ w ∈ H.neighborFinset u ∪ H.neighborFinset v, w ≠ u → σ u < σ w
-  -- For each ranking, the kept edges and the counted removals fit in the live edges.
-  have hper : ∀ σ : Ranking V, 2 * liveEdges G (step G s σ) +
-      ∑ v, ∑ u ∈ H.neighborFinset v, (if W σ u v then H.degree v else 0) ≤ 2 * liveEdges G s := by
-    intro σ
-    rw [liveEdges, liveEdges, ← SimpleGraph.sum_degrees_eq_twice_card_edges,
-      ← SimpleGraph.sum_degrees_eq_twice_card_edges, ← sum_add_distrib]
-    exact sum_le_sum fun v _ => degree_step_add_le G s σ v
-  -- The counted removals, summed over rankings: `a u v` rankings put `u` first on `N(u) ∪ N(v)`.
-  set a : V → V → ℕ := fun u v => (univ.filter fun σ : Ranking V => W σ u v).card
-  have hT : ∑ σ : Ranking V, ∑ v, ∑ u ∈ H.neighborFinset v, (if W σ u v then H.degree v else 0) =
+  set a : V → V → ℕ := fun u v => (univ.filter fun σ : Ranking V =>
+    ∀ w ∈ H.neighborFinset u ∪ H.neighborFinset v, w ≠ u → σ u < σ w).card
+  simp only [liveEdges, sum_add_distrib, SimpleGraph.sum_degrees_eq_twice_card_edges, ← mul_sum,
+    sum_const, card_univ, smul_eq_mul] at hsum ⊢
+  rw [show (∑ σ : Ranking V, ∑ v, ∑ u ∈ H.neighborFinset v, _) =
+      ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v by
+    sum_ring [a, Finset.card_filter, ite_mul, one_mul, zero_mul]] at hsum
+  have hcard {u v} (huv : H.Adj u v) : a u v * (H.neighborFinset u ∪ H.neighborFinset v).card = N :=
+    card_filter_least_mul_card (mem_union_right _ ((SimpleGraph.mem_neighborFinset ..).2 huv.symm))
+  have hsym {u v} (huv : H.Adj u v) : a u v = a v u := Nat.eq_of_mul_eq_mul_right
+    (Nat.pos_of_mul_pos_left (lt_of_lt_of_eq Fintype.card_pos (hcard huv).symm))
+    ((hcard huv).trans <| by rw [union_comm, hcard huv.symm])
+  have hsw : ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree u =
       ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
-    sum_ring [a, Finset.card_filter, ite_mul, one_mul, zero_mul]
-  have hmem : ∀ u v, H.Adj u v → u ∈ H.neighborFinset u ∪ H.neighborFinset v := fun _ _ huv =>
-    mem_union_right _ ((SimpleGraph.mem_neighborFinset _ _ _).2 huv.symm)
-  have haS : ∀ u v, H.Adj u v → a u v * (H.degree u + H.degree v) ≥ N := by
-    intro u v huv
-    calc N = a u v * (H.neighborFinset u ∪ H.neighborFinset v).card :=
-          (card_filter_least_mul_card (hmem u v huv)).symm
-      _ ≤ a u v * (H.degree u + H.degree v) := by
-          refine Nat.mul_le_mul_left _ ?_
-          rw [← SimpleGraph.card_neighborFinset_eq_degree,
-            ← SimpleGraph.card_neighborFinset_eq_degree]
-          exact card_union_le _ _
-  have hsym : ∀ u v, H.Adj u v → a u v = a v u := fun u v huv => by
-    have h2 : a v u * (H.neighborFinset u ∪ H.neighborFinset v).card = N := by
-      rw [union_comm]
-      exact card_filter_least_mul_card (hmem v u huv.symm)
-    exact Nat.eq_of_mul_eq_mul_right (card_pos.2 ⟨u, hmem u v huv⟩)
-      ((card_filter_least_mul_card (hmem u v huv)).trans h2.symm)
-  -- The counted removals total at least `N` times the live edges.
-  have hTlow : N * liveEdges G s ≤ ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
-    have hswap : ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v =
-        ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree u := by
-      simp only [SimpleGraph.neighborFinset_eq_filter, sum_filter]
-      rw [sum_comm]
-      refine sum_congr rfl fun v _ => sum_congr rfl fun u _ => ?_
-      by_cases huv : H.Adj v u
-      · rw [ite_eq_left huv, ite_eq_left huv.symm, hsym u v huv.symm]
-      · rw [ite_eq_right huv, ite_eq_right fun h => huv h.symm]
-    have h2 : 2 * (N * liveEdges G s) ≤
-        2 * ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
-      calc 2 * (N * liveEdges G s) = ∑ v, ∑ _u ∈ H.neighborFinset v, N := by
-            rw [liveEdges, mul_left_comm, ← H.sum_degrees_eq_twice_card_edges]
-            sum_ring [SimpleGraph.card_neighborFinset_eq_degree]
-        _ ≤ ∑ v, ∑ u ∈ H.neighborFinset v, a u v * (H.degree u + H.degree v) :=
-            sum_le_sum fun v _ => sum_le_sum fun u hu =>
-              haS u v ((SimpleGraph.mem_neighborFinset _ _ _).1 hu).symm
-        _ = 2 * ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v := by
-            rw [two_mul]
-            nth_rewrite 2 [hswap]
-            sum_ring
-    omega
-  have hsum := sum_le_sum fun σ (_ : σ ∈ univ) => hper σ
-  rw [sum_add_distrib, hT, ← mul_sum, sum_const, card_univ, smul_eq_mul] at hsum
+    simp only [SimpleGraph.neighborFinset_eq_filter, sum_filter]
+    exact sum_comm.trans <| sum_congr rfl fun v _ => sum_congr rfl fun u _ =>
+      ite_congr (propext (H.adj_comm u v)) (fun h => by rw [hsym h]) fun _ => rfl
+  have h2 : 2 * (N * H.edgeFinset.card) ≤ 2 * ∑ v, ∑ u ∈ H.neighborFinset v, a u v * H.degree v :=
+    (by simp [SimpleGraph.card_neighborFinset_eq_degree, ← sum_mul,
+        H.sum_degrees_eq_twice_card_edges, mul_assoc, mul_comm N] :
+      2 * (N * H.edgeFinset.card) = ∑ v, ∑ _u ∈ H.neighborFinset v, N).trans_le <|
+    (sum_le_sum fun v _ => sum_le_sum fun u hu =>
+      (hcard ((SimpleGraph.mem_neighborFinset ..).1 hu).symm).symm.le.trans <|
+        Nat.mul_le_mul_left _ (card_union_le (H.neighborFinset u) _)).trans_eq <| by
+      simp only [SimpleGraph.card_neighborFinset_eq_degree, mul_add, sum_add_distrib, hsw, two_mul]
   linarith
 
 /-- **Edge removal** ([Wattenhofer2016], Lemma 7.14): one phase of Luby's algorithm keeps at most
 half of the live edges in expectation. -/
 theorem two_mul_expect_liveEdges_phase_le :
     2 * ∑' t, ProbComp.eval (phase G s) t * (liveEdges G t : ℝ≥0∞) ≤ liveEdges G s := by
-  rw [eval_phase, Probability.PMF.tsum_map_mul, tsum_fintype]
-  simp only [Probability.PMF.uniformOfFintype_apply]
-  ennreal_to_real
-  rw [← Finset.mul_sum, mul_left_comm, inv_mul_le_iff₀ (by exact_mod_cast Fintype.card_pos)]
+  simp only [eval_phase, Probability.PMF.tsum_map_mul, tsum_fintype,
+    Probability.PMF.uniformOfFintype_apply, ← Finset.mul_sum, mul_left_comm]
+  rw [ENNReal.inv_mul_le_iff (by simp [Fintype.card_ne_zero]) (by simp)]
   exact_mod_cast two_mul_sum_liveEdges_step_le G s
 
 end Progress
 
 /-! ### Round bounds -/
 
-theorem liveEdges_init : liveEdges G (init : State V) = G.edgeFinset.card := by
-  rw [liveEdges]
-  congr 1
-  ext e
-  simp only [SimpleGraph.mem_edgeFinset]
-  induction e using Sym2.ind with
-  | _ u v => simp [init]
+theorem liveEdges_init : liveEdges G (init : State V) = G.edgeFinset.card :=
+  congrArg card <| ext fun e => by
+    simpa only [SimpleGraph.mem_edgeFinset] using Sym2.ind (fun _ _ => by simp [init]) e
 
 /-- After `k` phases the expected number of live edges is at most `|E| / 2 ^ k`. -/
 theorem two_pow_mul_expect_liveEdges_run_le (k : ℕ) :
     2 ^ k * ∑' t, ProbComp.eval (run G k) t * (liveEdges G t : ℝ≥0∞) ≤ G.edgeFinset.card := by
   simpa only [run, ProbComp.expect, one_pow, one_mul, liveEdges_init] using
-    ProbComp.pow_mul_expect_iterate_le (c := 2) (d := 1) (phase G) init
-      (fun t => (liveEdges G t : ℝ≥0∞))
+    ProbComp.pow_mul_expect_iterate_le (c := 2) (d := 1) (phase G) init (fun t => ↑(liveEdges G t))
       (fun a => (two_mul_expect_liveEdges_phase_le G a).trans_eq (one_mul _).symm) k
 
 /-- With no live edge left, the next phase makes every live vertex join, and none stays live. -/
 theorem live_step_eq_empty {s : State V} (h : liveEdges G s = 0) (σ : Ranking V) :
     (step G s σ).live = ∅ := by
   rw [liveEdges, card_eq_zero, SimpleGraph.edgeFinset_eq_empty] at h
-  have hno : ∀ u ∈ s.live, ∀ w ∈ s.live, ¬ G.Adj u w := fun u hu w hw hadj => by
-    have : (liveGraph G s.live).Adj u w := ⟨hadj, hu, hw⟩
-    rw [h] at this
-    exact this
-  refine eq_empty_iff_forall_notMem.2 fun v hv => ?_
-  obtain ⟨hL, hJ, -⟩ := (mem_step_live G).1 hv
-  exact hJ ((mem_joiners G).2 ⟨hL, fun w hw hadj => absurd hadj (hno v hL w hw)⟩)
+  have : ∀ u ∈ s.live, ∀ w ∈ s.live, ¬ G.Adj u w := fun _ hu _ hw ha => h.le ⟨ha, hu, hw⟩
+  exact eq_empty_iff_forall_notMem.2 fun _ _ => by grind
 
 /-- **Round bound.** After `k + 1` phases, some vertex is still live with probability at most
 `|E| / 2 ^ k` (Markov's inequality for the live edges after `k` phases). -/
@@ -515,21 +403,12 @@ set fails to be a maximal independent set with probability at most `2 ^ (-t)`. -
 theorem toOuterMeasure_not_maximal_lubyMIS_le {m : ℕ} (hm : G.edgeFinset.card ≤ 2 ^ m) (t : ℕ) :
     (ProbComp.eval (lubyMIS G (m + t + 1))).toOuterMeasure
         {S | ¬ Maximal G.IsIndepSet (S : Set V)} ≤ (2 ^ t)⁻¹ := by
-  rw [lubyMIS, ProbComp.eval_map,
-    PMF.toOuterMeasure_map_apply]
-  have hsub : (State.chosen ⁻¹' {S : Finset V | ¬ Maximal G.IsIndepSet (S : Set V)}) ∩
-      (ProbComp.eval (run G (m + t + 1))).support ⊆ {s | s.live.Nonempty} := by
-    rintro s ⟨hs, hsupp⟩
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq,
-      (invariant_of_mem_support_run G hsupp).maximal_iff] at hs ⊢
-    exact ne_empty_iff_nonempty.1 hs
-  refine (PMF.toOuterMeasure_mono _ hsub).trans ?_
-  have h := two_pow_mul_toOuterMeasure_live_nonempty_le G (m + t)
-  ennreal_to_real at h ⊢
-  rw [pow_add] at h
-  rw [inv_eq_one_div, le_div_iff₀ (by positivity)]
-  have hm' : (G.edgeFinset.card : ℝ) ≤ 2 ^ m := by exact_mod_cast hm
-  nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) m]
+  rw [lubyMIS, ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
+  refine (PMF.toOuterMeasure_mono (t := {s | s.live.Nonempty}) _ fun s ⟨hs, hsupp⟩ =>
+    ne_empty_iff_nonempty.1 <| (invariant_of_mem_support_run G hsupp).maximal_iff.not.1 hs).trans ?_
+  rw [← one_div, ← ENNReal.mul_div_mul_left 1 (2 ^ t) (c := (2 : ℝ≥0∞) ^ m) (by simp) (by simp),
+    mul_one, ← pow_add, ENNReal.le_div_iff_mul_le (.inl (by simp)) (.inl (by simp)), mul_comm]
+  exact (two_pow_mul_toOuterMeasure_live_nonempty_le G (m + t)).trans (by exact_mod_cast hm)
 
 /-- The success form: if `|E| ≤ 2 ^ m`, then after `m + t + 1` phases the output is a maximal
 independent set with probability at least `1 - 2 ^ (-t)`. -/
@@ -551,11 +430,8 @@ omit [DecidableEq V] in
 /-- A graph on `n` vertices has at most `2 ^ (2 ⌈log₂ n⌉)` edges. -/
 theorem card_edgeFinset_le_two_pow_two_mul_clog :
     G.edgeFinset.card ≤ 2 ^ (2 * Nat.clog 2 (Fintype.card V)) :=
-  calc G.edgeFinset.card ≤ (Fintype.card V).choose 2 := G.card_edgeFinset_le_card_choose_two
-    _ ≤ Fintype.card V ^ 2 := Nat.choose_le_pow _ _
-    _ ≤ (2 ^ Nat.clog 2 (Fintype.card V)) ^ 2 :=
-        Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) 2
-    _ = 2 ^ (2 * Nat.clog 2 (Fintype.card V)) := by rw [← pow_mul, mul_comm]
+  ((G.card_edgeFinset_le_card_choose_two.trans (Nat.choose_le_pow _ _)).trans
+    (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) 2)).trans_eq (by rw [← pow_mul, mul_comm])
 
 /-- The success form in terms of the number `n` of vertices: `2 ⌈log₂ n⌉ + t + 1` phases
 suffice. -/
@@ -573,14 +449,11 @@ at most `n ^ (-c)`. -/
 @[nolint unusedArguments]
 theorem toOuterMeasure_not_maximal_lubyMIS_le_inv_pow [Nonempty V] (c : ℕ) :
     (ProbComp.eval (lubyMIS G ((c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
-        {S | ¬ Maximal G.IsIndepSet (S : Set V)} ≤ ((Fintype.card V : ℝ≥0∞) ^ c)⁻¹ := by
-  have hk : (c + 2) * Nat.clog 2 (Fintype.card V) + 1 =
-      2 * Nat.clog 2 (Fintype.card V) + c * Nat.clog 2 (Fintype.card V) + 1 := by ring
-  rw [hk]
-  refine (toOuterMeasure_not_maximal_lubyMIS_le G (card_edgeFinset_le_two_pow_two_mul_clog G)
-    _).trans (ENNReal.inv_le_inv.2 ?_)
-  rw [mul_comm, pow_mul]
-  gcongr
-  exact_mod_cast Nat.le_pow_clog one_lt_two _
+        {S | ¬ Maximal G.IsIndepSet (S : Set V)} ≤ ((Fintype.card V : ℝ≥0∞) ^ c)⁻¹ :=
+  (by ring : (c + 2) * Nat.clog 2 (Fintype.card V) + 1 =
+      2 * Nat.clog 2 (Fintype.card V) + c * Nat.clog 2 (Fintype.card V) + 1) ▸
+    (toOuterMeasure_not_maximal_lubyMIS_le G (card_edgeFinset_le_two_pow_two_mul_clog G) _).trans
+      (ENNReal.inv_le_inv.2 <| (pow_le_pow_left
+        (by exact_mod_cast Nat.le_pow_clog one_lt_two _) c).trans_eq (pow_mul' _ _ _).symm)
 
 end Cslib.Algorithms.Lean.LubyMIS

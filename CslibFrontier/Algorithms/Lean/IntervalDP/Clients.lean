@@ -116,16 +116,12 @@ theorem isSplitTree_iff_isBST {i j : ℕ} {t : BinaryTree ℕ} :
   constructor
   · intro h
     induction h with
-    | leaf i =>
-      exact ⟨Nat.lt_succ_self i, by simpa only [Nat.add_sub_cancel] using OptimalBST.IsBST.nil i⟩
-    | @split i j k l r hik hkj _ _ ihl ihr =>
-      exact ⟨hik.trans hkj, .node hik (by omega) ihl.2 ihr.2⟩
+    | leaf i => exact ⟨Nat.lt_succ_self i, Nat.add_sub_cancel i 1 ▸ .nil i⟩
+    | split hik hkj _ _ ihl ihr => exact ⟨hik.trans hkj, .node hik (by omega) ihl.2 ihr.2⟩
   · rintro ⟨hij, hbst⟩
     generalize hj' : j - 1 = j' at hbst
     induction hbst generalizing j with
-    | nil i =>
-      obtain rfl : j = i + 1 := by omega
-      exact .leaf i
+    | nil i => exact (by omega : j = i + 1) ▸ .leaf i
     | @node i j' k l r hik hkj _ _ ihl ihr =>
       exact .split hik (by omega) (ihl (by omega) rfl) (ihr (by omega) hj')
 
@@ -148,8 +144,7 @@ theorem splitTreeCost_eq_treeCost (w : ℕ → ℕ → β) {i j : ℕ} {t : Bina
     splitTreeCost (fun a _ b => w a (b - 1)) i j t = OptimalBST.treeCost w i (j - 1) t := by
   induction h with
   | leaf _ => rfl
-  | @split i j k l r _ _ _ _ ihl ihr =>
-    rw [splitTreeCost, OptimalBST.treeCost, ihl, ihr]
+  | split _ _ _ _ ihl ihr => rw [splitTreeCost, OptimalBST.treeCost, ihl, ihr]
 
 end Cost
 
@@ -171,29 +166,21 @@ variable [AddCommMonoid β] [LinearOrder β]
 @[expose] def intervalOptCost (w : ℕ → ℕ → ℕ → β) (i j : ℕ) : β :=
   intervalOptCostAux w (j - i) i j
 
-private theorem intervalOptCostAux_eq (w : ℕ → ℕ → ℕ → β) {f g i j : ℕ}
-    (hf : j - i ≤ f) (hg : j - i ≤ g) :
-    intervalOptCostAux w f i j = intervalOptCostAux w g i j := by
-  induction f generalizing g i j with
-  | zero =>
-    cases g with
-    | zero => rfl
-    | succ g => rw [intervalOptCostAux, intervalOptCostAux, dite_eq_right (by omega)]
-  | succ f ih =>
-    cases g with
-    | zero => rw [intervalOptCostAux, intervalOptCostAux, dite_eq_right (by omega)]
-    | succ g =>
-      simp only [intervalOptCostAux]
-      split_ifs with h
-      · refine inf'_congr _ rfl fun k hk => ?_
-        rw [mem_Ioo] at hk
-        rw [ih (g := g) (by omega) (by omega), ih (g := g) (by omega) (by omega)]
-      · rfl
-
-private theorem intervalOptCostAux_eq_intervalOptCost (w : ℕ → ℕ → ℕ → β) {f i j : ℕ}
-    (hf : j - i ≤ f) :
-    intervalOptCostAux w f i j = intervalOptCost w i j :=
-  intervalOptCostAux_eq w hf le_rfl
+private theorem intervalOptCostAux_eq (w : ℕ → ℕ → ℕ → β) :
+    ∀ {f g i j : ℕ}, j - i ≤ f → j - i ≤ g →
+      intervalOptCostAux w f i j = intervalOptCostAux w g i j
+  | 0, 0, _, _, _, _ => rfl
+  | 0, _ + 1, _, _, hf, _ => by
+      rw [intervalOptCostAux, intervalOptCostAux, dite_eq_right (by omega)]
+  | _ + 1, 0, _, _, _, hg => by
+      rw [intervalOptCostAux, intervalOptCostAux, dite_eq_right (by omega)]
+  | _ + 1, g + 1, i, j, hf, hg => by
+    simp only [intervalOptCostAux]
+    split_ifs with h
+    · exact inf'_congr _ rfl fun k hk => by
+        rw [intervalOptCostAux_eq w (i := i) (j := k) (g := g) (by grind) (by grind),
+          intervalOptCostAux_eq w (i := k) (j := j) (g := g) (by grind) (by grind)]
+    · rfl
 
 /-- The total cost of splitting `[i, j]` at `k` using optimal subproblems on `[i, k]` and
 `[k, j]`. -/
@@ -202,21 +189,19 @@ private theorem intervalOptCostAux_eq_intervalOptCost (w : ℕ → ℕ → ℕ �
 
 theorem intervalOptCost_of_le (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (h : j ≤ i + 1) :
     intervalOptCost w i j = 0 := by
-  unfold intervalOptCost
-  cases hd : j - i with
-  | zero => rfl
-  | succ d => rw [intervalOptCostAux, dite_eq_right (by omega)]
+  rw [intervalOptCost, intervalOptCostAux_eq w le_rfl (by omega : j - i ≤ 1)]
+  exact dite_eq_right (by omega)
 
 /-- The recurrence equation for `intervalOptCost`. -/
 theorem intervalOptCost_eq (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (h : i + 1 < j) :
     intervalOptCost w i j =
       (Ioo i j).inf' ⟨i + 1, mem_Ioo.2 ⟨Nat.lt_succ_self i, h⟩⟩ (intervalSplitCost w i j) := by
-  obtain ⟨d, hd⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : j - i ≠ 0)
-  rw [intervalOptCost, hd, intervalOptCostAux, dite_eq_left h]
-  refine inf'_congr _ rfl fun k hk => ?_
-  rw [mem_Ioo] at hk
-  rw [intervalSplitCost, intervalOptCostAux_eq_intervalOptCost w (by omega),
-    intervalOptCostAux_eq_intervalOptCost w (by omega)]
+  rw [intervalOptCost, intervalOptCostAux_eq w le_rfl (Nat.le_succ _), intervalOptCostAux,
+    dite_eq_left h]
+  exact inf'_congr _ rfl fun k hk => by
+    rw [intervalSplitCost, intervalOptCost, intervalOptCost,
+      intervalOptCostAux_eq w (i := i) (j := k) (by grind) le_rfl,
+      intervalOptCostAux_eq w (i := k) (j := j) (by grind) le_rfl]
 
 /-- The largest optimal split point of `[i, j]` (and `0` when `j ≤ i + 1`). -/
 @[expose] def intervalOptSplit (w : ℕ → ℕ → ℕ → β) (i j : ℕ) : ℕ :=
@@ -229,10 +214,10 @@ theorem intervalOptSplit_spec (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (h : 
         intervalSplitCost w i j (intervalOptSplit w i j) ≤ intervalSplitCost w i j k := by
   obtain ⟨k, hk, hkeq⟩ :=
     exists_mem_eq_inf' ⟨i + 1, mem_Ioo.2 ⟨Nat.lt_succ_self i, h⟩⟩ (intervalSplitCost w i j)
-  have hne : ((Ioo i j).filter fun k =>
-      ∀ k' ∈ Ioo i j, intervalSplitCost w i j k ≤ intervalSplitCost w i j k').Nonempty :=
-    ⟨k, mem_filter.2 ⟨hk, fun k' hk' => hkeq ▸ inf'_le _ hk'⟩⟩
-  obtain ⟨r, hr, hreq⟩ := exists_mem_eq_sup _ hne id
+  obtain ⟨r, hr, hreq⟩ := exists_mem_eq_sup
+    ((Ioo i j).filter fun k =>
+      ∀ k' ∈ Ioo i j, intervalSplitCost w i j k ≤ intervalSplitCost w i j k')
+    ⟨k, mem_filter.2 ⟨hk, fun k' hk' => hkeq ▸ inf'_le _ hk'⟩⟩ id
   rw [intervalOptSplit, hreq]
   exact mem_filter.1 hr
 
@@ -247,15 +232,12 @@ theorem le_intervalOptSplit (w : ℕ → ℕ → ℕ → β) {i j k : ℕ} (hk :
 
 theorem intervalOptSplit_of_le (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (h : j ≤ i + 1) :
     intervalOptSplit w i j = 0 := by
-  have hempty : Ioo i j = ∅ :=
-    eq_empty_iff_forall_notMem.2 fun k hk => by rw [mem_Ioo] at hk; omega
-  simp only [intervalOptSplit, hempty, filter_empty, sup_empty, bot_eq_zero]
+  simp [intervalOptSplit, show Ioo i j = ∅ from eq_empty_of_forall_notMem fun _ => by grind]
 
 theorem intervalOptCost_eq_optSplit (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (h : i + 1 < j) :
     intervalOptCost w i j = intervalSplitCost w i j (intervalOptSplit w i j) := by
-  rw [intervalOptCost_eq w h]
   have hspec := intervalOptSplit_spec w h
-  exact le_antisymm (inf'_le _ hspec.1) (le_inf' _ _ fun k hk => hspec.2 k hk)
+  exact (intervalOptCost_eq w h).trans (le_antisymm (inf'_le _ hspec.1) (le_inf' _ _ hspec.2))
 
 /-- Build a split tree from a split-point table `R` with explicit fuel. -/
 @[expose] def buildSplitTree (R : ℕ → ℕ → ℕ) : ℕ → ℕ → ℕ → BinaryTree ℕ
@@ -269,40 +251,35 @@ theorem intervalOptCost_eq_optSplit (w : ℕ → ℕ → ℕ → β) {i j : ℕ}
 @[expose] def intervalOptTree (w : ℕ → ℕ → ℕ → β) (i j : ℕ) : BinaryTree ℕ :=
   buildSplitTree (intervalOptSplit w) (j - i) i j
 
-private theorem buildSplitTree_congr {R R' : ℕ → ℕ → ℕ} {f i j : ℕ}
-    (hR : ∀ a b, i ≤ a → a + 1 < b → b ≤ j → R a b = R' a b)
-    (hmem : ∀ a b, i ≤ a → a + 1 < b → b ≤ j → R a b ∈ Ioo a b) :
-    buildSplitTree R f i j = buildSplitTree R' f i j := by
-  induction f generalizing i j with
-  | zero => rfl
-  | succ f ih =>
+private theorem buildSplitTree_congr {R R' : ℕ → ℕ → ℕ} :
+    ∀ {f i j : ℕ}, (∀ a b, i ≤ a → a + 1 < b → b ≤ j → R a b = R' a b) →
+      (∀ a b, i ≤ a → a + 1 < b → b ≤ j → R a b ∈ Ioo a b) →
+      buildSplitTree R f i j = buildSplitTree R' f i j
+  | 0, _, _, _, _ => rfl
+  | _ + 1, i, j, hR, hmem => by
     simp only [buildSplitTree]
     split_ifs with h
-    · have hm := mem_Ioo.1 (hmem i j le_rfl h le_rfl)
-      rw [← hR i j le_rfl h le_rfl,
-        ih (fun a b h₁ h₂ h₃ => hR a b h₁ h₂ (by omega))
-          (fun a b h₁ h₂ h₃ => hmem a b h₁ h₂ (by omega)),
-        ih (fun a b h₁ h₂ h₃ => hR a b (by omega) h₂ h₃)
-          (fun a b h₁ h₂ h₃ => hmem a b (by omega) h₂ h₃)]
+    · have := hmem i j le_rfl h le_rfl
+      rw [← hR i j le_rfl h le_rfl]
+      exact congrArg₂ (BinaryTree.node _) (buildSplitTree_congr (by grind) (by grind))
+        (buildSplitTree_congr (by grind) (by grind))
     · rfl
 
-private theorem buildSplitTree_optSplit_spec (w : ℕ → ℕ → ℕ → β) {f i j : ℕ}
-    (hf : j - i ≤ f) (hij : i < j) :
-    IsSplitTree i j (buildSplitTree (intervalOptSplit w) f i j) ∧
-      splitTreeCost w i j (buildSplitTree (intervalOptSplit w) f i j) = intervalOptCost w i j := by
-  induction f generalizing i j with
-  | zero => omega
-  | succ f ih =>
+private theorem buildSplitTree_optSplit_spec (w : ℕ → ℕ → ℕ → β) :
+    ∀ {f i j : ℕ}, j - i ≤ f → i < j →
+      IsSplitTree i j (buildSplitTree (intervalOptSplit w) f i j) ∧
+        splitTreeCost w i j (buildSplitTree (intervalOptSplit w) f i j) = intervalOptCost w i j
+  | 0, _, _, hf, hij => by omega
+  | f + 1, i, j, hf, hij => by
     by_cases h : i + 1 < j
-    · rw [buildSplitTree, ite_eq_left h]
-      have hm := mem_Ioo.1 (intervalOptSplit_mem w h)
-      obtain ⟨hl, hlc⟩ := ih (i := i) (j := intervalOptSplit w i j) (by omega) hm.1
-      obtain ⟨hr, hrc⟩ := ih (i := intervalOptSplit w i j) (j := j) (by omega) hm.2
-      exact ⟨.split hm.1 hm.2 hl hr,
-        by rw [splitTreeCost, hlc, hrc, intervalOptCost_eq_optSplit w h, intervalSplitCost]⟩
+    · have hm := mem_Ioo.1 (intervalOptSplit_mem w h)
+      obtain ⟨hl, hlc⟩ := buildSplitTree_optSplit_spec w (f := f) (by omega) hm.1
+      obtain ⟨hr, hrc⟩ := buildSplitTree_optSplit_spec w (f := f) (by omega) hm.2
+      exact ⟨by simpa only [buildSplitTree, ite_eq_left h] using .split hm.1 hm.2 hl hr,
+        by simp [buildSplitTree, h, splitTreeCost, hlc, hrc,
+          intervalOptCost_eq_optSplit w h, intervalSplitCost]⟩
     · obtain rfl : j = i + 1 := by omega
-      rw [buildSplitTree, ite_eq_right h, splitTreeCost, intervalOptCost_of_le w le_rfl]
-      exact ⟨.leaf i, rfl⟩
+      simp [buildSplitTree, splitTreeCost, intervalOptCost_of_le w le_rfl, IsSplitTree.leaf]
 
 theorem isSplitTree_intervalOptTree (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (hij : i < j) :
     IsSplitTree i j (intervalOptTree w i j) :=
@@ -313,9 +290,8 @@ theorem splitTreeCost_intervalOptTree (w : ℕ → ℕ → ℕ → β) {i j : �
   (buildSplitTree_optSplit_spec w le_rfl hij).2
 
 theorem intervalOptCost_le (w : ℕ → ℕ → ℕ → β) {i j k : ℕ} (hk : k ∈ Ioo i j) :
-    intervalOptCost w i j ≤ intervalSplitCost w i j k := by
-  rw [intervalOptCost_eq w (by rw [mem_Ioo] at hk; omega)]
-  exact inf'_le _ hk
+    intervalOptCost w i j ≤ intervalSplitCost w i j k :=
+  intervalOptCost_eq w (lt_of_le_of_lt (mem_Ioo.1 hk).1 (mem_Ioo.1 hk).2) ▸ inf'_le _ hk
 
 section Ordered
 
@@ -325,14 +301,10 @@ variable [IsOrderedAddMonoid β]
 theorem intervalOptCost_le_splitTreeCost (w : ℕ → ℕ → ℕ → β) {i j : ℕ} {t : BinaryTree ℕ}
     (h : IsSplitTree i j t) : intervalOptCost w i j ≤ splitTreeCost w i j t := by
   induction h with
-  | leaf i => rw [intervalOptCost_of_le w le_rfl, splitTreeCost]
-  | @split i j k l r hik hkj _ _ ihl ihr =>
-    calc intervalOptCost w i j
-        ≤ w i k j + intervalOptCost w i k + intervalOptCost w k j :=
-          intervalOptCost_le w (mem_Ioo.2 ⟨hik, hkj⟩)
-      _ ≤ w i k j + splitTreeCost w i k l + splitTreeCost w k j r :=
-          add_le_add (add_le_add le_rfl ihl) ihr
-      _ = splitTreeCost w i j (.node k l r) := rfl
+  | leaf i => simp [intervalOptCost_of_le w le_rfl, splitTreeCost]
+  | split hik hkj _ _ ihl ihr =>
+    exact (intervalOptCost_le w (mem_Ioo.2 ⟨hik, hkj⟩)).trans
+      (add_le_add (add_le_add le_rfl ihl) ihr)
 
 /-- **Optimality of the `k`-dependent interval recurrence**: for `i < j`, `intervalOptCost w i j`
 is the least cost over all split trees on `[i, j]`, attained by `intervalOptTree w i j`. -/
@@ -346,15 +318,11 @@ theorem isLeast_intervalOptCost (w : ℕ → ℕ → ℕ → β) {i j : ℕ} (hi
 theorem intervalOptCost_eq_optimalBST (w : ℕ → ℕ → β) (i j : ℕ) :
     intervalOptCost (fun a _ b => w a (b - 1)) i j = OptimalBST.optCost w i (j - 1) := by
   by_cases h : i + 1 < j
-  · have hij' : i < j - 1 := by omega
-    rw [intervalOptCost_eq _ h, OptimalBST.optCost_eq w hij']
-    have hset : Ioo i j = Ioc i (j - 1) := by
-      ext k; simp only [mem_Ioo, mem_Ioc]; omega
-    have hadd : Monotone fun c : β => w i (j - 1) + c :=
-      fun _ _ hle => add_le_add le_rfl hle
-    rw [apply_inf'_eq_inf'_comp _ (w i (j - 1) + ·) (fun _ _ => hadd.map_min)]
-    refine inf'_congr _ hset fun k hk => ?_
-    have hkm := mem_Ioo.1 hk
+  · rw [intervalOptCost_eq _ h, OptimalBST.optCost_eq w (by omega),
+      apply_inf'_eq_inf'_comp _ (w i (j - 1) + ·) fun _ _ =>
+        Monotone.map_min (fun _ _ hle => add_le_add le_rfl hle)]
+    refine inf'_congr _ (Finset.ext fun _ => by grind) fun k hk => ?_
+    have := mem_Ioo.1 hk
     simp only [intervalSplitCost, Function.comp_apply, OptimalBST.splitCost,
       intervalOptCost_eq_optimalBST w i k, intervalOptCost_eq_optimalBST w k j, add_assoc]
   · rw [intervalOptCost_of_le _ (by omega), OptimalBST.optCost_of_le w (by omega)]
@@ -394,59 +362,38 @@ private theorem intervalCell_eq_opt {w : ℕ → ℕ → ℕ → β} {n d : ℕ}
       ⟨intervalOptCost w i (i + (d + 2)), intervalOptSplit w i (i + (d + 2))⟩ := by
   set j := i + (d + 2)
   have hij : i + 1 < j := by omega
-  have hcand (k : ℕ) (hk₁ : i + 1 ≤ k) (hk₂ : k ≤ j - 1) :
-      intervalCand w T i j k = intervalSplitCost w i j k := by
-    rw [intervalCand, intervalSplitCost,
-      hT i k (by omega) (by omega), hT k j hj (by omega)]
-  obtain ⟨e₁, e₂, e₃, e₄, e₅⟩ :=
-    scanInv_scan (intervalCand w T i j) (lo := i + 1) (hi := j - 1) (by omega)
+  have hcand (k : ℕ) (hk : k ∈ Ioo i j) : intervalCand w T i j k = intervalSplitCost w i j k := by
+    rw [intervalCand, intervalSplitCost, hT i k (by grind) (by grind), hT k j hj (by grind)]
+  obtain ⟨e₁, e₂, e₃, e₄, e₅⟩ := scanInv_scan (intervalCand w T i j) (by omega : i + 1 ≤ j - 1)
   set e := scan (intervalCand w T i j) (i + 1) (j - 1)
-  have hopt := mem_Ioo.1 (intervalOptSplit_mem w hij)
-  have her : e.root ∈ Ioo i j := mem_Ioo.2 ⟨by omega, by omega⟩
-  have hecost : e.cost = intervalSplitCost w i j e.root :=
-    e₃.trans (hcand _ e₁ e₂)
-  have hmin : ∀ k ∈ Ioo i j,
-      intervalSplitCost w i j e.root ≤ intervalSplitCost w i j k := fun k hk => by
-    calc intervalSplitCost w i j e.root = e.cost := hecost.symm
-      _ ≤ intervalCand w T i j (intervalOptSplit w i j) := e₄ _ (by omega) (by omega)
-      _ = intervalSplitCost w i j (intervalOptSplit w i j) := hcand _ (by omega) (by omega)
-      _ ≤ intervalSplitCost w i j k := (intervalOptSplit_spec w hij).2 k hk
-  have heq : e.root = intervalOptSplit w i j := by
-    refine le_antisymm (le_intervalOptSplit w her hmin) (not_lt.1 fun hlt => ?_)
-    have hlt' : intervalSplitCost w i j e.root <
-        intervalSplitCost w i j (intervalOptSplit w i j) := by
-      rw [← hecost, ← hcand _ (by omega) (by omega)]
-      exact e₅ _ hlt (by omega)
-    exact hlt'.not_ge ((intervalOptSplit_spec w hij).2 e.root her)
+  have hopt := intervalOptSplit_spec w hij
+  have her : e.root ∈ Ioo i j := by grind
+  have hecost : e.cost = intervalSplitCost w i j e.root := e₃.trans (hcand _ her)
+  have heq : e.root = intervalOptSplit w i j := le_antisymm
+    (le_intervalOptSplit w her fun k hk =>
+      hecost ▸ (e₄ _ (by grind) (by grind)).trans ((hcand _ hopt.1).le.trans (hopt.2 k hk)))
+    (not_lt.1 fun hlt => (hecost ▸ hcand _ hopt.1 ▸ e₅ _ hlt (by grind)).not_ge (hopt.2 _ her))
   exact Entry.ext (by rw [intervalOptCost_eq_optSplit w hij, ← heq, hecost]) heq
 
 private theorem agrees_intervalTable (w : ℕ → ℕ → ℕ → β) (n : ℕ) :
     ∀ d, TableAgrees w n d (intervalTable w n d)
-  | 0 => fun a b _ hab => by
+  | 0 | 1 => fun _ _ _ hab => by
     rw [intervalTable, intervalOptCost_of_le w (by omega), intervalOptSplit_of_le w (by omega)]
-  | 1 => fun a b _ hab => by
-    rw [intervalTable, intervalOptCost_of_le w (by omega), intervalOptSplit_of_le w (by omega)]
-  | d + 2 => by
-    have hprev := agrees_intervalTable w n (d + 1)
-    intro a b hb hab
+  | d + 2 => fun a b hb hab => by
     rw [intervalTable, intervalDiag, foldl_setCell]
     split_ifs with h
-    · obtain ⟨ha, rfl⟩ := h
-      rw [List.mem_range] at ha
-      exact intervalCell_eq_opt hprev (by omega)
-    · exact hprev a b hb (not_lt.1 fun hc => h ⟨List.mem_range.2 (by omega), by omega⟩)
+    · obtain ⟨_, rfl⟩ := h
+      exact intervalCell_eq_opt (agrees_intervalTable w n (d + 1)) hb
+    · exact agrees_intervalTable w n (d + 1) a b hb (by grind)
 
 /-- **Correctness of the bottom-up interval DP**: `intervalDP w n` computes `intervalOptCost w 0 n`
 and `intervalOptTree w 0 n`. -/
 theorem intervalDP_eq (w : ℕ → ℕ → ℕ → β) (n : ℕ) :
     intervalDP w n = ⟨intervalOptCost w 0 n, intervalOptTree w 0 n⟩ := by
   have hT := agrees_intervalTable w n n
-  have hR : ∀ a b, 0 ≤ a → a + 1 < b → b ≤ n →
-      (intervalTable w n n a b).root = intervalOptSplit w a b :=
-    fun a b _ _ hb => congrArg Entry.root (hT a b hb ((Nat.sub_le b a).trans hb))
-  rw [intervalDP]
-  dsimp only
-  rw [hT 0 n le_rfl le_rfl, intervalOptTree, Nat.sub_zero,
+  have hR (a b : ℕ) (_ : 0 ≤ a) (_ : a + 1 < b) (hb : b ≤ n) :=
+    congrArg Entry.root (hT a b hb ((Nat.sub_le b a).trans hb))
+  simp only [intervalDP, hT 0 n le_rfl le_rfl, intervalOptTree, Nat.sub_zero,
     buildSplitTree_congr hR fun a b ha hab hb => hR a b ha hab hb ▸ intervalOptSplit_mem w hab]
 
 end Recurrence
@@ -512,35 +459,23 @@ represented by split tree `t` on vertices `i, …, j`. -/
 /-- A convex `(j - i + 1)`-gon triangulates into exactly `j - i - 1` triangles. -/
 theorem length_triangles {i j : ℕ} {t : BinaryTree ℕ} (h : IsSplitTree i j t) :
     (triangles i j t).length = j - i - 1 := by
-  induction h with
-  | leaf i => simp only [triangles, List.length_nil]; omega
-  | @split i j k l r hik hkj _ _ ihl ihr =>
-    simp only [triangles, List.length_cons, List.length_append, ihl, ihr]
-    omega
+  induction h <;>
+    simp only [triangles, List.length_nil, List.length_cons, List.length_append, *] <;> omega
 
 /-- Every triangle of a split tree on `[i, j]` has strictly ordered vertices inside `[i, j]`. -/
 theorem mem_triangles_bounds {i j : ℕ} {t : BinaryTree ℕ} (h : IsSplitTree i j t)
     {T : Triangle} (hT : T ∈ triangles i j t) :
     i ≤ T.a ∧ T.a < T.b ∧ T.b < T.c ∧ T.c ≤ j := by
   induction h with
-  | leaf _ => exact absurd hT List.not_mem_nil
-  | @split i j k l r hik hkj _ _ ihl ihr =>
-    simp only [triangles, List.mem_cons, List.mem_append] at hT
-    rcases hT with rfl | hl | hr
-    · exact ⟨le_rfl, hik, hkj, le_rfl⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := ihl hl
-      exact ⟨h1, h2, h3, by omega⟩
-    · obtain ⟨h1, h2, h3, h4⟩ := ihr hr
-      exact ⟨by omega, h2, h3, h4⟩
+  | leaf _ => cases hT
+  | split hik hkj _ _ ihl ihr => grind [triangles]
 
 /-- A convex `(j - i + 1)`-gon triangulation has `j - i - 2` internal diagonals. -/
 theorem length_diagonals {i j : ℕ} {t : BinaryTree ℕ} (h : IsSplitTree i j t) :
     (diagonals i j t).length = j - i - 2 := by
   induction h with
-  | leaf i => simp only [diagonals, List.length_nil]; omega
-  | @split i j k l r hik hkj _ _ ihl ihr =>
-    simp only [diagonals, List.length_append, ihl, ihr]
-    split_ifs <;> simp only [List.length_cons, List.length_nil] <;> omega
+  | leaf _ => simp [diagonals]
+  | split hik hkj _ _ ihl ihr => grind [diagonals]
 
 /-- Every internal diagonal of a split tree on `[i, j]` connects non-adjacent vertices inside
 `[i, j]`. -/
@@ -548,58 +483,28 @@ theorem mem_diagonals_bounds {i j : ℕ} {t : BinaryTree ℕ} (h : IsSplitTree i
     {e : Chord} (he : e ∈ diagonals i j t) :
     i ≤ e.u ∧ e.u + 1 < e.v ∧ e.v ≤ j := by
   induction h with
-  | leaf _ => exact absurd he List.not_mem_nil
-  | @split i j k l r hik hkj _ _ ihl ihr =>
+  | leaf _ => cases he
+  | @split i j k _ _ hik hkj _ _ ihl ihr =>
     simp only [diagonals, List.mem_append] at he
-    rcases he with ((h1 | h2) | hl) | hr
-    · split_ifs at h1 with hk
-      · rw [List.mem_singleton.1 h1]; exact ⟨le_rfl, hk, hkj.le⟩
-      · exact absurd h1 List.not_mem_nil
-    · split_ifs at h2 with hk
-      · rw [List.mem_singleton.1 h2]; exact ⟨hik.le, hk, le_rfl⟩
-      · exact absurd h2 List.not_mem_nil
-    · obtain ⟨a, b, c⟩ := ihl hl; exact ⟨a, b, c.trans hkj.le⟩
-    · obtain ⟨a, b, c⟩ := ihr hr; exact ⟨hik.le.trans a, b, c⟩
+    rcases he with ((h1 | h2) | h3) | h4
+    · by_cases hlt : i + 1 < k
+      · exact (List.mem_singleton.1 (ite_eq_left hlt ▸ h1)) ▸ ⟨le_rfl, hlt, hkj.le⟩
+      · exact (List.not_mem_nil (ite_eq_right hlt ▸ h1)).elim
+    · by_cases hlt : k + 1 < j
+      · exact (List.mem_singleton.1 (ite_eq_left hlt ▸ h2)) ▸ ⟨hik.le, hlt, le_rfl⟩
+      · exact (List.not_mem_nil (ite_eq_right hlt ▸ h2)).elim
+    · exact ⟨(ihl h3).1, (ihl h3).2.1, (ihl h3).2.2.trans hkj.le⟩
+    · exact ⟨hik.le.trans (ihr h4).1, (ihr h4).2.1, (ihr h4).2.2⟩
 
 /-- **Non-crossing property**: no two internal diagonals of a split-tree triangulation cross. -/
 theorem diagonals_nonCrossing {i j : ℕ} {t : BinaryTree ℕ} (h : IsSplitTree i j t) :
     ∀ e₁ ∈ diagonals i j t, ∀ e₂ ∈ diagonals i j t, ¬ ChordsCross e₁ e₂ := by
   induction h with
-  | leaf _ => intro _ he; exact absurd he List.not_mem_nil
-  | @split i j k l r hik hkj hl hr ihl ihr =>
-    intro e₁ he₁ e₂ he₂
-    have hmem (e : Chord) (he : e ∈ diagonals i j (.node k l r)) :
-        (e = ⟨i, k⟩) ∨ (e = ⟨k, j⟩) ∨ (e ∈ diagonals i k l) ∨ (e ∈ diagonals k j r) := by
-      simp only [diagonals, List.mem_append] at he
-      rcases he with ((h1 | h2) | h3) | h4
-      · split_ifs at h1
-        · exact Or.inl (List.mem_singleton.1 h1)
-        · exact absurd h1 List.not_mem_nil
-      · split_ifs at h2
-        · exact Or.inr (Or.inl (List.mem_singleton.1 h2))
-        · exact absurd h2 List.not_mem_nil
-      · exact Or.inr (Or.inr (Or.inl h3))
-      · exact Or.inr (Or.inr (Or.inr h4))
-    have hboundsL {e : Chord} (he : e ∈ diagonals i k l) := mem_diagonals_bounds hl he
-    have hboundsR {e : Chord} (he : e ∈ diagonals k j r) := mem_diagonals_bounds hr he
-    rcases hmem e₁ he₁ with rfl | rfl | h1L | h1R <;>
-      rcases hmem e₂ he₂ with rfl | rfl | h2L | h2R
-    · simp only [ChordsCross]; omega
-    · simp only [ChordsCross]; omega
-    · have := hboundsL h2L; simp only [ChordsCross]; omega
-    · have := hboundsR h2R; simp only [ChordsCross]; omega
-    · simp only [ChordsCross]; omega
-    · simp only [ChordsCross]; omega
-    · have := hboundsL h2L; simp only [ChordsCross]; omega
-    · have := hboundsR h2R; simp only [ChordsCross]; omega
-    · have := hboundsL h1L; simp only [ChordsCross]; omega
-    · have := hboundsL h1L; simp only [ChordsCross]; omega
-    · exact ihl e₁ h1L e₂ h2L
-    · have := hboundsL h1L; have := hboundsR h2R; simp only [ChordsCross]; omega
-    · have := hboundsR h1R; simp only [ChordsCross]; omega
-    · have := hboundsR h1R; simp only [ChordsCross]; omega
-    · have := hboundsR h1R; have := hboundsL h2L; simp only [ChordsCross]; omega
-    · exact ihr e₁ h1R e₂ h2R
+  | leaf _ => exact fun _ he => (List.not_mem_nil he).elim
+  | split hik hkj hl hr ihl ihr =>
+    have := @mem_diagonals_bounds _ _ _ hl
+    have := @mem_diagonals_bounds _ _ _ hr
+    grind [diagonals, ChordsCross]
 
 section TriangulationCost
 
@@ -611,12 +516,8 @@ variable [AddCommMonoid β]
 
 theorem triangulationCost_eq_splitTreeCost (w : Triangle → β) (i j : ℕ) (t : BinaryTree ℕ) :
     triangulationCost w i j t = splitTreeCost (fun a b c => w ⟨a, b, c⟩) i j t := by
-  induction t generalizing i j with
-  | nil => rfl
-  | node k l r ihl ihr =>
-    simp only [triangulationCost, triangles, List.map_cons, List.map_append, List.sum_cons,
-      List.sum_append, splitTreeCost]
-    rw [← triangulationCost, ← triangulationCost, ihl, ihr, add_assoc]
+  induction t generalizing i j <;>
+    simp_all [triangulationCost, triangles, splitTreeCost, add_assoc]
 
 /-- **Optimality of polygon triangulation**: for any triangle weight `w : Triangle → β`,
 `intervalOptCost (fun a b c => w ⟨a, b, c⟩) i j` is the least triangulation weight over all
@@ -651,32 +552,9 @@ theorem exists_matrixChain_not_quadrangleIneq_and_not_split_mono :
         (∀ k' ∈ Ioo 0 4,
           intervalSplitCost (matrixChainWeight dims) 0 4 k₂ ≤
             intervalSplitCost (matrixChainWeight dims) 0 4 k') →
-        k₂ < k₁ := by
-  refine ⟨counterexampleDims, ?_, ?_⟩
-  · intro hqi
-    have h := hqi (show 0 ≤ 1 by decide) (show 1 ≤ 3 by decide) (show 3 ≤ 4 by decide)
-    have hval :
-        intervalOptCost (matrixChainWeight counterexampleDims) 0 3 = 12 ∧
-        intervalOptCost (matrixChainWeight counterexampleDims) 1 4 = 12 ∧
-        intervalOptCost (matrixChainWeight counterexampleDims) 0 4 = 13 ∧
-        intervalOptCost (matrixChainWeight counterexampleDims) 1 3 = 10 := by decide
-    omega
-  · intro k₁ hk₁ hopt₁ k₂ hk₂ hopt₂
-    have h1 := hopt₁ 2 (by decide)
-    have h2 := hopt₂ 1 (by decide)
-    have hk1_eq : k₁ = 2 := by
-      have hm := mem_Ioo.1 hk₁
-      have hc1 : intervalSplitCost (matrixChainWeight counterexampleDims) 0 3 1 = 15 := by decide
-      have hc2 : intervalSplitCost (matrixChainWeight counterexampleDims) 0 3 2 = 12 := by decide
-      have : k₁ = 1 ∨ k₁ = 2 := by omega
-      rcases this with rfl | rfl <;> omega
-    have hk2_eq : k₂ = 1 := by
-      have hm := mem_Ioo.1 hk₂
-      have hc1 : intervalSplitCost (matrixChainWeight counterexampleDims) 0 4 1 = 13 := by decide
-      have hc2 : intervalSplitCost (matrixChainWeight counterexampleDims) 0 4 2 = 14 := by decide
-      have hc3 : intervalSplitCost (matrixChainWeight counterexampleDims) 0 4 3 = 17 := by decide
-      have : k₂ = 1 ∨ k₂ = 2 ∨ k₂ = 3 := by omega
-      rcases this with rfl | rfl | rfl <;> omega
-    omega
+        k₂ < k₁ :=
+  ⟨counterexampleDims, fun hqi =>
+    absurd (hqi (show 0 ≤ 1 by decide) (show 1 ≤ 3 by decide) (show 3 ≤ 4 by decide)) (by decide),
+    by decide +kernel⟩
 
 end Cslib.Algorithms.Lean.IntervalDP

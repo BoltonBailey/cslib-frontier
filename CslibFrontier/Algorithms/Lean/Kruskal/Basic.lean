@@ -13,7 +13,6 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import Mathlib.Algebra.BigOperators.Group.List.Defs
 public import Mathlib.Algebra.GroupWithZero.Nat
 public import Mathlib.Algebra.Order.Monoid.Defs
-import Mathlib.Data.List.Sort
 
 /-!
 # Kruskal's Minimum Spanning Forest and Tree Algorithm
@@ -183,13 +182,8 @@ theorem Sublist.totalWeight_le {n : ℕ} {W : Type}
     totalWeight es₁ ≤ totalWeight es₂ := by
   induction h with
   | slnil => exact le_rfl
-  | cons e _ ih =>
-    rw [totalWeight_cons]
-    exact le_add_of_nonneg_of_le (hnonneg e List.mem_cons_self)
-      (ih fun x hx => hnonneg x (List.mem_cons_of_mem e hx))
-  | cons_cons e _ ih =>
-    rw [totalWeight_cons, totalWeight_cons]
-    exact add_le_add le_rfl (ih fun x hx => hnonneg x (List.mem_cons_of_mem e hx))
+  | cons _ _ ih => exact le_add_of_nonneg_of_le (hnonneg _ (by simp)) (ih (hnonneg · <| .tail _ ·))
+  | cons_cons _ _ ih => exact add_le_add le_rfl (ih (hnonneg · <| .tail _ ·))
 
 /-- Partition obtained by merging the endpoints of every edge in `es` starting from `p`. -/
 @[expose] def edgePartitionFrom {n : ℕ} {W : Type} (p : Partition n)
@@ -226,30 +220,24 @@ theorem edgePartitionFrom_eq_eval_spanningForestEdges {n : ℕ} {W : Type} (p : 
     edgePartitionFrom p es =
       (eval (DisjointSet.spec n)
         (DisjointSet.spanningForestEdges WeightedEdge.endpoints es) p).2 := by
-  induction es generalizing p with
-  | nil => rfl
-  | cons e es ih =>
-    rw [edgePartitionFrom_cons, DisjointSet.eval_spanningForestEdges_cons]
-    exact ih (p.merge e.u e.v)
+  induction es generalizing p <;> simp_all
 
 /-- Exact equivalence-closure characterization of `edgePartitionFrom p es`. -/
 theorem rel_edgePartitionFrom_iff_eqvGen {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) (a b : Fin n) :
     (edgePartitionFrom p es).rel a b = true ↔
-      Relation.EqvGen (fun x y => p.rel x y = true ∨ ∃ e ∈ es, x = e.u ∧ y = e.v) a b := by
-  rw [edgePartitionFrom_eq_eval_spanningForestEdges]
-  exact DisjointSet.spanningForestEdges_rel_iff_eqvGen WeightedEdge.endpoints es p a b
+      Relation.EqvGen (fun x y => p.rel x y = true ∨ ∃ e ∈ es, x = e.u ∧ y = e.v) a b :=
+  edgePartitionFrom_eq_eval_spanningForestEdges p es ▸ spanningForestEdges_rel_iff_eqvGen _ es p a b
 
 /-- Two vertices are in the same component of `edgePartition es` iff they are connected by the
 equivalence closure of the edges in `es`. -/
 theorem rel_edgePartition_iff_eqvGen {n : ℕ} {W : Type}
     (es : List (WeightedEdge n W)) (a b : Fin n) :
     (edgePartition es).rel a b = true ↔
-      Relation.EqvGen (fun x y => ∃ e ∈ es, x = e.u ∧ y = e.v) a b := by
-  rw [edgePartition, rel_edgePartitionFrom_iff_eqvGen]
-  refine ⟨Relation.eqvGen_le (fun x y h => h.elim
-    (fun hxy => Partition.rel_discrete_eq_true.mp hxy ▸ .refl x) (fun he => .rel x y he)) _ _,
-    fun h => h.mono fun _ _ => .inr⟩
+      Relation.EqvGen (fun x y => ∃ e ∈ es, x = e.u ∧ y = e.v) a b :=
+  (rel_edgePartitionFrom_iff_eqvGen _ es a b).trans ⟨Relation.eqvGen_le (fun x y h =>
+    h.elim (Partition.rel_discrete_eq_true.mp · ▸ .refl x) (fun he => .rel x y he)) _ _,
+    (·.mono fun _ _ => .inr)⟩
 
 /-- Every edge in `es` relates its endpoints in `edgePartitionFrom p es`. -/
 theorem rel_edgePartitionFrom_of_mem {n : ℕ} {W : Type} (p : Partition n)
@@ -260,10 +248,9 @@ theorem rel_edgePartitionFrom_of_mem {n : ℕ} {W : Type} (p : Partition n)
 /-- `edgePartitionFrom` is invariant under edge-list permutations. -/
 theorem Perm.edgePartitionFrom_eq {n : ℕ} {W : Type}
     {es₁ es₂ : List (WeightedEdge n W)} (h : es₁.Perm es₂) (p : Partition n) :
-    edgePartitionFrom p es₁ = edgePartitionFrom p es₂ := by
-  ext a b
-  rw [Bool.eq_iff_iff, rel_edgePartitionFrom_iff_eqvGen, rel_edgePartitionFrom_iff_eqvGen]
-  simp only [h.mem_iff]
+    edgePartitionFrom p es₁ = edgePartitionFrom p es₂ :=
+  Partition.ext fun _ _ => Bool.eq_iff_iff.mpr <| by
+    simp only [rel_edgePartitionFrom_iff_eqvGen, h.mem_iff]
 
 /-- `edgePartition` is invariant under edge-list permutations. -/
 theorem Perm.edgePartition_eq {n : ℕ} {W : Type}
@@ -275,28 +262,16 @@ theorem Perm.edgePartition_eq {n : ℕ} {W : Type}
 theorem edgePartitionFrom_merge {n : ℕ} {W : Type} (p : Partition n) (x y : Fin n)
     (es : List (WeightedEdge n W)) :
     edgePartitionFrom (p.merge x y) es = (edgePartitionFrom p es).merge x y := by
-  ext a b
-  rw [Bool.eq_iff_iff, rel_edgePartitionFrom_iff_eqvGen, Partition.rel_merge_iff_eqvGen]
-  refine ⟨Relation.eqvGen_le (fun _ _ huv => ?_) _ _, Relation.eqvGen_le (fun _ _ huv => ?_) _ _⟩
-  · rcases huv with huv | ⟨e, he, rfl, rfl⟩
-    · exact (Partition.rel_merge_iff_eqvGen.mp huv).mono fun w z hwz =>
-        hwz.elim (fun hwz' => .inl ((rel_edgePartitionFrom_iff_eqvGen p es w z).mpr
-          (.rel _ _ (.inl hwz')))) .inr
-    · exact .rel _ _ (.inl (rel_edgePartitionFrom_of_mem p he))
-  · rcases huv with huv | ⟨rfl, rfl⟩
-    · exact ((rel_edgePartitionFrom_iff_eqvGen p es _ _).mp huv).mono fun w z hwz =>
-        hwz.elim (fun hwz' => .inl (Partition.rel_merge_eq_true.mpr (.inl hwz'))) .inr
-    · exact .rel _ _ (.inl (Partition.rel_merge_eq_true.mpr
-        (.inr (.inl ⟨p.refl _, p.refl _⟩))))
+  simpa [edgePartitionFrom, List.foldl_map] using Perm.edgePartitionFrom_eq
+    (List.perm_append_singleton (.mk x y ()) (es.map fun e => .mk e.u e.v ())).symm p
 
 /-- Each edge reduces the number of connected components by at most `1`. -/
 theorem numComponents_le_edgePartitionFrom_add_length {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) :
-    p.numComponents ≤ (edgePartitionFrom p es).numComponents + es.length := by
-  rw [edgePartitionFrom_eq_eval_spanningForestEdges,
-    ← DisjointSet.spanningForestEdges_numComponents_add_length WeightedEdge.endpoints es p]
-  exact Nat.add_le_add_left
-    (DisjointSet.spanningForestEdges_sublist WeightedEdge.endpoints es p).length_le _
+    p.numComponents ≤ (edgePartitionFrom p es).numComponents + es.length :=
+  (edgePartitionFrom_eq_eval_spanningForestEdges p es ▸
+    spanningForestEdges_numComponents_add_length WeightedEdge.endpoints es p).symm.trans_le <|
+    Nat.add_le_add_left (spanningForestEdges_sublist _ es p).length_le _
 
 /-! ### Relative acyclicity, spanning forests, and spanning trees -/
 
@@ -335,18 +310,16 @@ theorem isAcyclic_iff {n : ℕ} {W : Type} (F : List (WeightedEdge n W)) :
     IsAcyclic F ↔ (edgePartition F).numComponents + F.length = n := by
   simp [IsAcyclic, IsAcyclicFrom, edgePartition]
 
+attribute [local grind =] edgePartitionFrom_nil edgePartitionFrom_cons
+
 /-- Inductive characterization of relative acyclicity: `e :: F` is acyclic over `p` iff `e`'s
 endpoints lie in distinct classes of `p` and `F` is acyclic over `p.merge e.u e.v`. -/
 theorem isAcyclicFrom_cons {n : ℕ} {W : Type} {p : Partition n} {e : WeightedEdge n W}
     {F : List (WeightedEdge n W)} :
     IsAcyclicFrom p (e :: F) ↔ p.rel e.u e.v = false ∧ IsAcyclicFrom (p.merge e.u e.v) F := by
-  rw [IsAcyclicFrom, IsAcyclicFrom, edgePartitionFrom_cons, List.length_cons]
-  cases hrel : p.rel e.u e.v
-  · have hm := Partition.numComponents_merge_of_not_rel hrel
-    simp; omega
-  · rw [Partition.merge_of_rel hrel]
-    have hle := numComponents_le_edgePartitionFrom_add_length p F
-    simp; omega
+  have := numComponents_le_edgePartitionFrom_add_length p F
+  cases hr : p.rel e.u e.v <;>
+    grind [IsAcyclicFrom, Partition.numComponents_merge_of_not_rel, Partition.merge_of_rel]
 
 /-- Relative acyclicity is invariant under edge-list permutations. -/
 theorem Perm.isAcyclicFrom_iff {n : ℕ} {W : Type} {p : Partition n}
@@ -361,23 +334,18 @@ theorem Perm.isAcyclic_iff {n : ℕ} {W : Type} {F₁ F₂ : List (WeightedEdge 
 
 /-- Every acyclic edge list on `Fin n` has at most `n` edges (and at most `n - 1` when `0 < n`). -/
 theorem IsAcyclic.length_le {n : ℕ} {W : Type} {F : List (WeightedEdge n W)}
-    (hF : IsAcyclic F) : F.length ≤ n := by
-  have h := isAcyclic_iff F |>.mp hF
-  omega
+    (hF : IsAcyclic F) : F.length ≤ n :=
+  Nat.le_of_add_left_le ((isAcyclic_iff F).mp hF).le
 
 theorem IsAcyclic.length_le_pred {n : ℕ} {W : Type} {F : List (WeightedEdge n W)}
     (hn : 0 < n) (hF : IsAcyclic F) : F.length + 1 ≤ n := by
-  have h := isAcyclic_iff F |>.mp hF
-  have hpos := Partition.numComponents_pos hn (edgePartition F)
-  omega
+  grind [isAcyclic_iff, Partition.numComponents_pos hn (edgePartition F)]
 
 /-- No self-loop belongs to an acyclic edge list. -/
 theorem IsAcyclic.ne_of_mem {n : ℕ} {W : Type} {F : List (WeightedEdge n W)}
-    (hF : IsAcyclic F) {e : WeightedEdge n W} (he : e ∈ F) : e.u ≠ e.v := by
-  classical
-  intro heq
-  simpa [heq, Partition.rel_refl] using
-    (isAcyclicFrom_cons.mp ((Perm.isAcyclic_iff (List.perm_cons_erase he)).mp hF)).1
+    (hF : IsAcyclic F) {e : WeightedEdge n W} (he : e ∈ F) : e.u ≠ e.v := fun heq =>
+  (List.append_of_mem he).elim fun _ ⟨_, hF'⟩ => absurd heq <| by
+    simpa using (isAcyclicFrom_cons.mp ((Perm.isAcyclic_iff (hF' ▸ List.perm_middle)).mp hF)).1
 
 /-- Redundant-edge extraction: if `L` has exactly one redundant merge over `p`, removing that
 redundant edge yields a sub-list `L'` (`L.Perm (f :: L')`) with the same final partition and
@@ -389,19 +357,14 @@ private theorem exists_perm_cons_of_numComponents_add_length_eq_succ {n : ℕ} {
       edgePartitionFrom p L' = edgePartitionFrom p L ∧
       IsAcyclicFrom p L' := by
   induction L generalizing p with
-  | nil =>
-    simp only [edgePartitionFrom_nil, List.length_nil, Nat.add_zero] at h
-    omega
-  | cons e L₀ ih =>
-    rw [edgePartitionFrom_cons, List.length_cons] at h
-    cases hrel : p.rel e.u e.v
-    · have hm := Partition.numComponents_merge_of_not_rel hrel
-      obtain ⟨f, L₁, hperm, hpart, hacyc⟩ := ih (p := p.merge e.u e.v) (by omega)
-      exact ⟨f, e :: L₁, (hperm.cons e).trans (List.Perm.swap f e L₁),
-        by simpa only [edgePartitionFrom_cons] using hpart, isAcyclicFrom_cons.mpr ⟨hrel, hacyc⟩⟩
-    · rw [Partition.merge_of_rel hrel] at h
-      refine ⟨e, L₀, List.Perm.refl _, ?_, by unfold IsAcyclicFrom; omega⟩
-      rw [edgePartitionFrom_cons, Partition.merge_of_rel hrel]
+  | nil => grind
+  | cons e L₀ ih => cases hr : p.rel e.u e.v with
+    | false =>
+      obtain ⟨f, L₁, hp, hpt, ha⟩ := ih (p := p.merge e.u e.v)
+        (by grind [Partition.numComponents_merge_of_not_rel hr])
+      exact ⟨f, e :: L₁, (hp.cons e).trans (.swap ..), hpt, isAcyclicFrom_cons.mpr ⟨hr, ha⟩⟩
+    | true => exact ⟨e, L₀, .refl _, by grind [Partition.merge_of_rel hr],
+        by grind [IsAcyclicFrom, Partition.merge_of_rel hr]⟩
 
 /-- Relative spanning forest of `es` starting from partition `p`. -/
 @[expose] def IsSpanningForestFrom {n : ℕ} {W : Type} (p : Partition n)
@@ -441,32 +404,23 @@ theorem isSpanningForest_iff_from_discrete {n : ℕ} {W : Type}
 spanning forest, and vice versa. -/
 theorem isSpanningTree_iff_isSpanningForest_of_connected {n : ℕ} {W : Type}
     {es T : List (WeightedEdge n W)} (hconn : (edgePartition es).numComponents = 1) :
-    IsSpanningTree es T ↔ IsSpanningForest es T := by
-  refine and_congr_right fun _ => and_congr_right fun _ =>
-    ⟨fun hcomp => ?_, fun h => h.symm ▸ hconn⟩
-  -- Since `(edgePartition T).numComponents = 1`, all vertices are pairwise equivalent in `T`,
-  -- and likewise in `es` because `(edgePartition es).numComponents = 1`.
-  have hall_one {q : Partition n} (hq : q.numComponents = 1) (x y : Fin n) : q.rel x y = true :=
-    Partition.classOf_eq_iff.mp
-      (Finset.card_le_one_iff.mp hq.le (q.classOf_mem_components x) (q.classOf_mem_components y))
-  ext x y
-  rw [hall_one hcomp, hall_one hconn]
+    IsSpanningTree es T ↔ IsSpanningForest es T :=
+  and_congr_right fun _ => and_congr_right fun _ => ⟨fun hcomp => Partition.ext fun x y =>
+    let hall {q : Partition n} (hq : q.numComponents = 1) := Partition.classOf_eq_iff.mp <|
+      Finset.card_le_one_iff.mp hq.le (q.classOf_mem_components x) (q.classOf_mem_components y)
+    (hall hcomp).trans (hall hconn).symm, (·.symm ▸ hconn)⟩
 
 /-- Every spanning tree on `Fin n` has `n - 1` edges (`T.length + 1 = n`). -/
 theorem IsSpanningTree.length_add_one {n : ℕ} {W : Type} {es T : List (WeightedEdge n W)}
     (hT : IsSpanningTree es T) : T.length + 1 = n := by
-  obtain ⟨_, hacyc, hcomp⟩ := hT
-  have h := (isAcyclic_iff T).mp hacyc
-  omega
+  grind [IsSpanningTree, isAcyclic_iff]
 
 /-- All spanning forests of the same multigraph `es` have the exact same cardinality
 `n - (edgePartition es).numComponents`. -/
 theorem IsSpanningForest.length_eq {n : ℕ} {W : Type} {es F₁ F₂ : List (WeightedEdge n W)}
     (h₁ : IsSpanningForest es F₁) (h₂ : IsSpanningForest es F₂) :
     F₁.length = F₂.length := by
-  have ha₁ := h₁.2.2 ▸ (isAcyclic_iff F₁).mp h₁.2.1
-  have ha₂ := h₂.2.2 ▸ (isAcyclic_iff F₂).mp h₂.2.1
-  omega
+  grind [IsSpanningForest, isAcyclic_iff]
 
 /-! ### Pure Kruskal scan, merge-sort, optimality, and uniqueness -/
 
@@ -491,6 +445,10 @@ theorem kruskalScan_cons {n : ℕ} {W : Type} (p : Partition n) (e : WeightedEdg
     kruskalScan p (e :: es) =
       if !p.rel e.u e.v then e :: kruskalScan (p.merge e.u e.v) es else kruskalScan p es := rfl
 
+attribute [local grind =] kruskalScan_nil kruskalScan_cons
+  DisjointSet.eval_spanningForestEdges_nil DisjointSet.eval_spanningForestEdges_cons
+  WeightedEdge.endpoints_fst WeightedEdge.endpoints_snd
+
 /-- `kruskalScan p es` is the edge list returned by
 `DisjointSet.spanningForestEdges WeightedEdge.endpoints es`. -/
 theorem kruskalScan_eq_eval_spanningForestEdges {n : ℕ} {W : Type} (p : Partition n)
@@ -498,34 +456,26 @@ theorem kruskalScan_eq_eval_spanningForestEdges {n : ℕ} {W : Type} (p : Partit
     kruskalScan p es =
       (eval (DisjointSet.spec n)
         (DisjointSet.spanningForestEdges WeightedEdge.endpoints es) p).1 := by
-  induction es generalizing p with
-  | nil => rfl
-  | cons e es ih =>
-    cases hrel : p.rel e.u e.v <;>
-      simp [kruskalScan_cons, DisjointSet.eval_spanningForestEdges_cons, hrel,
-        Partition.merge_of_rel, ih]
+  induction es generalizing p <;> grind [Partition.merge_of_rel]
 
 /-- `kruskalScan p es` is an order-preserving sublist of `es`. -/
 theorem kruskalScan_sublist {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) :
-    (kruskalScan p es).Sublist es := by
-  rw [kruskalScan_eq_eval_spanningForestEdges]
-  exact DisjointSet.spanningForestEdges_sublist WeightedEdge.endpoints es p
+    (kruskalScan p es).Sublist es :=
+  kruskalScan_eq_eval_spanningForestEdges p es ▸ DisjointSet.spanningForestEdges_sublist _ es p
 
 /-- `kruskalScan p es` preserves the final partition `edgePartitionFrom p es`. -/
 theorem edgePartitionFrom_kruskalScan {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) :
     edgePartitionFrom p (kruskalScan p es) = edgePartitionFrom p es := by
-  rw [edgePartitionFrom_eq_eval_spanningForestEdges, kruskalScan_eq_eval_spanningForestEdges,
-    DisjointSet.spanningForestEdges_idempotent_partition,
-    ← edgePartitionFrom_eq_eval_spanningForestEdges]
+  simp only [edgePartitionFrom_eq_eval_spanningForestEdges, kruskalScan_eq_eval_spanningForestEdges,
+    DisjointSet.spanningForestEdges_idempotent_partition]
 
 /-- `kruskalScan p es` is acyclic relative to `p`. -/
 theorem kruskalScan_isAcyclicFrom {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) :
     IsAcyclicFrom p (kruskalScan p es) := by
-  unfold IsAcyclicFrom
-  rw [edgePartitionFrom_kruskalScan, edgePartitionFrom_eq_eval_spanningForestEdges,
+  rw [IsAcyclicFrom, edgePartitionFrom_kruskalScan, edgePartitionFrom_eq_eval_spanningForestEdges,
     kruskalScan_eq_eval_spanningForestEdges]
   exact DisjointSet.spanningForestEdges_numComponents_add_length WeightedEdge.endpoints es p
 
@@ -533,24 +483,17 @@ theorem kruskalScan_isAcyclicFrom {n : ℕ} {W : Type} (p : Partition n)
 theorem kruskalScan_isSpanningForestFrom {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) :
     IsSpanningForestFrom p es (kruskalScan p es) :=
-  ⟨(kruskalScan_sublist p es).subperm, kruskalScan_isAcyclicFrom p es,
-    edgePartitionFrom_kruskalScan p es⟩
+  ⟨(kruskalScan_sublist ..).subperm, kruskalScan_isAcyclicFrom .., edgePartitionFrom_kruskalScan ..⟩
 
 /-- A relative spanning forest `H` of `e :: es` over `p` is one of `es` when `e`'s endpoints are
 already related in `p`: an acyclic `H` cannot use the redundant edge `e`. -/
 private theorem isSpanningForestFrom_of_cons_of_rel {n : ℕ} {W : Type} {p : Partition n}
     {e : WeightedEdge n W} {es H : List (WeightedEdge n W)} (hrel : p.rel e.u e.v = true)
     (hH : IsSpanningForestFrom p (e :: es) H) : IsSpanningForestFrom p es H := by
-  obtain ⟨⟨l, hlH, hsub_l⟩, hacyc, hpart⟩ := hH
-  cases hsub_l with
-  | cons _ hsl =>
-    have hpart' : edgePartitionFrom p H = edgePartitionFrom p es := by
-      rw [hpart, edgePartitionFrom_cons, Partition.merge_of_rel hrel]
-    exact ⟨hlH.symm.subperm.trans hsl.subperm, hacyc, hpart'⟩
-  | cons_cons _ _ =>
-    have hfalse := (isAcyclicFrom_cons.mp ((Perm.isAcyclicFrom_iff hlH.symm).mp hacyc)).1
-    rw [hrel] at hfalse
-    cases hfalse
+  rcases hH with ⟨⟨_, hlH, _ | ⟨_, hsl⟩ | _⟩, hacyc, hpart⟩
+  · exact ⟨hlH.symm.subperm.trans hsl.subperm, hacyc,
+      by simpa [Partition.merge_of_rel hrel] using hpart⟩
+  · grind [isAcyclicFrom_cons.mp ((Perm.isAcyclicFrom_iff hlH.symm).mp hacyc)]
 
 /-- Exchange step shared by Kruskal's optimality and uniqueness proofs: when `e`'s endpoints lie in
 distinct classes of `p`, a relative spanning forest `H` of `e :: es` over `p` is a permutation of
@@ -561,41 +504,17 @@ private theorem exists_perm_cons_isSpanningForestFrom_merge {n : ℕ} {W : Type}
     (hrel : p.rel e.u e.v = false) (hH : IsSpanningForestFrom p (e :: es) H) :
     ∃ f H', H.Perm (f :: H') ∧ (f = e ∨ f ∈ es) ∧
       IsSpanningForestFrom (p.merge e.u e.v) es H' := by
-  obtain ⟨⟨l, hlH, hsub_l⟩, hacyc, hpart⟩ := hH
-  have hHl := hlH.symm
-  let p' := p.merge e.u e.v
-  cases hsub_l with
-  | cons _ hsl =>
-    -- `H` avoids this copy of `e`: `l.Sublist es`, so `H.Subperm es`, and `H` has exactly one
-    -- redundant merge over `p' = p.merge e.u e.v`.
-    have he_rel : (edgePartitionFrom p H).rel e.u e.v = true :=
-      hpart ▸ rel_edgePartitionFrom_of_mem p List.mem_cons_self
-    have hp'H : edgePartitionFrom p' H = edgePartitionFrom p H := by
-      rw [edgePartitionFrom_merge, Partition.merge_of_rel he_rel]
-    have hsucc : (edgePartitionFrom p' H).numComponents + H.length = p'.numComponents + 1 := by
-      have hm : p'.numComponents + 1 = p.numComponents :=
-        Partition.numComponents_merge_of_not_rel hrel
-      have ha : (edgePartitionFrom p H).numComponents + H.length = p.numComponents := hacyc
-      rw [hp'H]; omega
-    obtain ⟨f, H', hHperm, hH'part, hH'acyc⟩ :=
-      exists_perm_cons_of_numComponents_add_length_eq_succ hsucc
-    have hH_sub : H.Subperm es := hHl.subperm.trans hsl.subperm
-    have hH'_sub : H'.Subperm es :=
-      ((List.sublist_cons_self f H').subperm.trans hHperm.symm.subperm).trans hH_sub
-    exact ⟨f, H', hHperm, Or.inr (hH_sub.subset (hHperm.mem_iff.mpr List.mem_cons_self)),
-      hH'_sub, hH'acyc, (hH'part.trans hp'H).trans hpart⟩
-  | cons_cons _ hsl =>
-    -- `H` contains this copy of `e`: `H.Perm (e :: l')` with `l'.Sublist es`.
-    rename_i l'
-    have hl'_acyc : IsAcyclicFrom p' l' :=
-      (isAcyclicFrom_cons.mp ((Perm.isAcyclicFrom_iff hHl).mp hacyc)).2
-    have hl'_part : edgePartitionFrom p' l' = edgePartitionFrom p' es := by
-      calc
-        edgePartitionFrom p' l' = edgePartitionFrom p (e :: l') := rfl
-        _ = edgePartitionFrom p H := (Perm.edgePartitionFrom_eq hHl p).symm
-        _ = edgePartitionFrom p (e :: es) := hpart
-        _ = edgePartitionFrom p' es := rfl
-    exact ⟨e, l', hHl, Or.inl rfl, hsl.subperm, hl'_acyc, hl'_part⟩
+  rcases hH with ⟨⟨_, hlH, _ | ⟨_, hsl⟩ | ⟨_, hsl⟩⟩, hacyc, hpart⟩
+  · have hp' := (edgePartitionFrom_merge p e.u e.v H).trans <|
+      Partition.merge_of_rel (hpart ▸ rel_edgePartitionFrom_of_mem p List.mem_cons_self)
+    obtain ⟨f, H', hp, hpt, ha⟩ := exists_perm_cons_of_numComponents_add_length_eq_succ
+      (hp' ▸ hacyc.trans (Partition.numComponents_merge_of_not_rel hrel).symm)
+    have hsub := hp.symm.subperm.trans (hlH.symm.subperm.trans hsl.subperm)
+    exact ⟨f, H', hp, .inr (hsub.subset List.mem_cons_self),
+      (List.sublist_cons_self f H').subperm.trans hsub, ha, (hpt.trans hp').trans hpart⟩
+  · exact ⟨e, _, hlH.symm, .inl rfl, hsl.subperm,
+      (isAcyclicFrom_cons.mp ((Perm.isAcyclicFrom_iff hlH.symm).mp hacyc)).2,
+      (Perm.edgePartitionFrom_eq hlH.symm p).symm.trans hpart⟩
 
 /-- Core exchange-inductive optimality of `kruskalScan` on weight-sorted inputs: for any initial
 partition `p` and any relative spanning forest `H` of `sorted` over `p`, `kruskalScan p sorted` has
@@ -609,17 +528,11 @@ theorem totalWeight_kruskalScan_le {n : ℕ} {W : Type}
   induction sorted generalizing p H with
   | nil => simp [List.subperm_nil.mp hH.1]
   | cons e es ih =>
-    obtain ⟨he_le, hes_sorted⟩ := List.pairwise_cons.mp hsorted
-    rw [kruskalScan_cons]
-    cases hrel : p.rel e.u e.v
-    · -- Kruskal accepts `e`; it replaces an edge `f` of `H` that is no lighter.
-      simp only [Bool.not_false, ↓reduceIte, totalWeight_cons]
-      obtain ⟨f, H', hHperm, hf, hH'⟩ := exists_perm_cons_isSpanningForestFrom_merge hrel hH
-      rw [Perm.totalWeight_eq hHperm, totalWeight_cons]
-      exact add_le_add (hf.elim (· ▸ le_rfl) (he_le f)) (ih _ hes_sorted hH')
-    · -- Kruskal rejects the redundant edge `e`, which `H` cannot use either.
-      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      exact ih p hes_sorted (isSpanningForestFrom_of_cons_of_rel hrel hH)
+    obtain ⟨hl, hs⟩ := List.pairwise_cons.mp hsorted
+    cases hr : p.rel e.u e.v
+    · obtain ⟨f, K, hp, hf, hK⟩ := exists_perm_cons_isSpanningForestFrom_merge hr hH
+      simpa [hr, Perm.totalWeight_eq hp] using add_le_add (hf.elim (· ▸ le_rfl) (hl f)) (ih _ hs hK)
+    · simpa [hr] using ih p hs (isSpanningForestFrom_of_cons_of_rel hr hH)
 
 /-- Uniqueness of the minimum relative spanning forest on weight-sorted inputs with distinct
 weights. -/
@@ -634,23 +547,17 @@ theorem perm_kruskalScan_of_totalWeight_le_of_nodup_weights {n : ℕ} {W : Type}
   induction sorted generalizing p H with
   | nil => simp [List.subperm_nil.mp hH.1]
   | cons e es ih =>
-    obtain ⟨he_le, hes_sorted⟩ := List.pairwise_cons.mp hsorted
-    obtain ⟨he_not_mem, hes_nodup⟩ := List.nodup_cons.mp hnodup
-    rw [kruskalScan_cons] at hopt ⊢
-    cases hrel : p.rel e.u e.v
-    · simp only [hrel, Bool.not_false, ↓reduceIte] at hopt ⊢
-      obtain ⟨f, H', hHperm, hf, hH'⟩ := exists_perm_cons_isSpanningForestFrom_merge hrel hH
-      rw [Perm.totalWeight_eq hHperm, totalWeight_cons, totalWeight_cons] at hopt
-      rcases hf with rfl | hf_es
-      · -- `H` uses `e` as well: cancel it and recurse.
-        exact hHperm.trans ((ih _ hes_sorted hes_nodup hH' (le_of_add_le_add_left hopt)).cons _)
-      · -- `H` trades `e` for a strictly heavier `f ∈ es`, contradicting `hopt`.
-        have hlt_w : e.weight < f.weight := (he_le f hf_es).lt_of_ne fun heq =>
-          he_not_mem (heq ▸ List.mem_map_of_mem hf_es)
-        exact absurd hopt (not_le_of_gt
-          (add_lt_add_of_lt_of_le hlt_w (totalWeight_kruskalScan_le _ hes_sorted hH')))
-    · simp only [hrel, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hopt ⊢
-      exact ih p hes_sorted hes_nodup (isSpanningForestFrom_of_cons_of_rel hrel hH) hopt
+    obtain ⟨he_le, hes⟩ := List.pairwise_cons.mp hsorted
+    obtain ⟨he_nm, hnd⟩ := List.nodup_cons.mp hnodup
+    cases hr : p.rel e.u e.v
+    · obtain ⟨f, H', hp, rfl | hf, hH'⟩ := exists_perm_cons_isSpanningForestFrom_merge hr hH
+      · simpa [hr] using hp.trans
+          ((ih _ hes hnd hH' (by simpa [hr, Perm.totalWeight_eq hp] using hopt)).cons _)
+      · exact absurd (by simpa [hr, Perm.totalWeight_eq hp] using hopt) <| not_le_of_gt <|
+          add_lt_add_of_lt_of_le ((he_le f hf).lt_of_ne (he_nm <| · ▸ List.mem_map_of_mem hf))
+            (totalWeight_kruskalScan_le _ hes hH')
+    · simpa [hr] using
+        ih p hes hnd (isSpanningForestFrom_of_cons_of_rel hr hH) (by simpa [hr] using hopt)
 
 /-- Sort an edge list by nondecreasing weight using `List.mergeSort`. -/
 @[expose] def sortEdges {n : ℕ} {W : Type} [LE W] [DecidableLE W]
@@ -675,14 +582,9 @@ theorem sortEdges_cons_cons {n : ℕ} {W : Type} [LE W] [DecidableLE W]
       List.merge (sortEdges ((a :: b :: es).take ((es.length + 3) / 2)))
         (sortEdges ((a :: b :: es).drop ((es.length + 3) / 2)))
         (fun x y => decide (x.weight ≤ y.weight)) := by
-  unfold sortEdges
-  have h := List.mergeSort_append
-    ((a :: b :: es).take ((es.length + 3) / 2))
-    ((a :: b :: es).drop ((es.length + 3) / 2))
-    (le := fun x y : WeightedEdge n W => decide (x.weight ≤ y.weight))
-    (by simp; omega)
-    (by simp; omega)
-  rwa [List.take_append_drop] at h
+  simpa [sortEdges, List.take_append_drop] using List.mergeSort_append
+    ((a :: b :: es).take ((es.length + 3) / 2)) ((a :: b :: es).drop ((es.length + 3) / 2))
+    (le := fun x y : WeightedEdge n W => decide (x.weight ≤ y.weight)) (by grind) (by grind)
 
 /-- `sortEdges es` is a permutation of `es`. -/
 theorem sortEdges_perm {n : ℕ} {W : Type} [LE W] [DecidableLE W]
@@ -701,8 +603,7 @@ theorem sortEdges_sorted {n : ℕ} {W : Type} [LinearOrder W]
     (es : List (WeightedEdge n W)) :
     (sortEdges es).Pairwise (fun a b => a.weight ≤ b.weight) := by
   simpa only [sortEdges, decide_eq_true_eq] using List.pairwise_mergeSort
-    (le := fun a b : WeightedEdge n W => decide (a.weight ≤ b.weight))
-    (fun _ _ _ hab hbc => decide_eq_true (le_trans (of_decide_eq_true hab) (of_decide_eq_true hbc)))
+    (fun _ _ _ h₁ h₂ => decide_eq_true ((of_decide_eq_true h₁).trans (of_decide_eq_true h₂)))
     (fun a b => by rcases le_total a.weight b.weight with h | h <;> simp [h]) es
 
 /-- Kruskal's algorithm: merge-sort edges in nondecreasing weight order and scan from the discrete
@@ -733,8 +634,7 @@ theorem kruskalEdges_isAcyclic {n : ℕ} {W : Type} [LE W] [DecidableLE W]
 theorem edgePartition_kruskalEdges {n : ℕ} {W : Type} [LE W] [DecidableLE W]
     (es : List (WeightedEdge n W)) :
     edgePartition (kruskalEdges es) = edgePartition es :=
-  (edgePartitionFrom_kruskalScan (Partition.discrete n) (sortEdges es)).trans
-    (Perm.edgePartition_eq (sortEdges_perm es))
+  (edgePartitionFrom_kruskalScan _ _).trans (Perm.edgePartition_eq (sortEdges_perm es))
 
 /-- `kruskalEdges es` is a spanning forest of `es`. -/
 theorem kruskalEdges_isSpanningForest {n : ℕ} {W : Type} [LE W] [DecidableLE W]
@@ -757,17 +657,15 @@ theorem kruskalEdges_isMinSpanningForest {n : ℕ} {W : Type}
     (es : List (WeightedEdge n W)) :
     IsMinSpanningForest es (kruskalEdges es) :=
   ⟨kruskalEdges_isSpanningForest es, fun _ hF =>
-    totalWeight_kruskalScan_le (Partition.discrete n) (sortEdges_sorted es)
-      (isSpanningForestFrom_sortEdges hF)⟩
+    totalWeight_kruskalScan_le _ (sortEdges_sorted es) (isSpanningForestFrom_sortEdges hF)⟩
 
 /-- With nonnegative weights, Kruskal's forest weighs at most its whole input. -/
 theorem totalWeight_kruskalEdges_le {n : ℕ} {W : Type}
     [AddCommMonoid W] [LinearOrder W] [IsOrderedAddMonoid W]
     (es : List (WeightedEdge n W)) (hnonneg : ∀ e ∈ es, 0 ≤ e.weight) :
     totalWeight (kruskalEdges es) ≤ totalWeight es :=
-  (Sublist.totalWeight_le (kruskalScan_sublist _ _)
-    fun e he => hnonneg e ((sortEdges_perm es).subset he)).trans
-    (Perm.totalWeight_eq (sortEdges_perm es)).le
+  (Sublist.totalWeight_le (kruskalScan_sublist _ _) fun _ h =>
+    hnonneg _ ((sortEdges_perm es).subset h)).trans (Perm.totalWeight_eq (sortEdges_perm es)).le
 
 /-- **Kruskal's minimum spanning tree theorem** ([Cormen et al., Section 23.2, p. 631][CLRS2009]):
 when `es` connects `Fin n` into a single component (`(edgePartition es).numComponents = 1`),
@@ -790,10 +688,9 @@ theorem perm_kruskalEdges_of_isMinSpanningForest_of_nodup_weights {n : ℕ} {W :
     (hnodup : (es.map WeightedEdge.weight).Nodup)
     (hF : IsMinSpanningForest es F) :
     F.Perm (kruskalEdges es) :=
-  perm_kruskalScan_of_totalWeight_le_of_nodup_weights (Partition.discrete n)
-    (sortEdges_sorted es) (((sortEdges_perm es).map WeightedEdge.weight).nodup_iff.mpr hnodup)
-    (isSpanningForestFrom_sortEdges hF.1)
-    (hF.2 (kruskalEdges es) (kruskalEdges_isSpanningForest es))
+  perm_kruskalScan_of_totalWeight_le_of_nodup_weights _ (sortEdges_sorted es)
+    (((sortEdges_perm es).map _).nodup_iff.mpr hnodup) (isSpanningForestFrom_sortEdges hF.1)
+    (hF.2 _ (kruskalEdges_isSpanningForest es))
 
 /-- Distinct-weight uniqueness specialized to connected multigraphs: when edge weights in `es` are
 pairwise distinct and `es` is connected, every minimum spanning tree of `es` is a permutation of
@@ -832,9 +729,9 @@ theorem runClient_kruskalClient {n : ℕ} {W : Type} (p : Partition n)
     (es : List (WeightedEdge n W)) :
     (DisjointSet.spec n).runClient p (kruskalClient es) =
       (kruskalScan p es, edgePartitionFrom p es, es.map fun e => DisjointSet.Op.union e.u e.v) :=
-  Prod.ext (kruskalScan_eq_eval_spanningForestEdges p es).symm
-    (Prod.ext (edgePartitionFrom_eq_eval_spanningForestEdges p es).symm
-      (DisjointSet.runClient_spanningForestEdges_history WeightedEdge.endpoints es p))
+  Prod.ext (kruskalScan_eq_eval_spanningForestEdges ..).symm
+    (Prod.ext (edgePartitionFrom_eq_eval_spanningForestEdges ..).symm
+      (runClient_spanningForestEdges_history ..))
 
 /-- Projecting endpoints of `kruskalClient` matches unweighted
 `DisjointSet.spanningForestEdges id`. -/
@@ -843,12 +740,7 @@ theorem kruskalScan_map_endpoints {n : ℕ} {W : Type} (p : Partition n)
     (kruskalScan p es).map WeightedEdge.endpoints =
       (eval (DisjointSet.spec n)
         (DisjointSet.spanningForestEdges id (es.map WeightedEdge.endpoints)) p).1 := by
-  induction es generalizing p with
-  | nil => rfl
-  | cons e es ih =>
-    cases hrel : p.rel e.u e.v <;>
-      simp [kruskalScan_cons, DisjointSet.eval_spanningForestEdges_cons, hrel,
-        Partition.merge_of_rel, ih]
+  induction es generalizing p <;> grind [Partition.merge_of_rel]
 
 /-- Backend-parametric Kruskal execution: for any `Cslib.DataStructure.StateTransitionImpl` and
 `Cslib.DataStructure.Bound` for `DisjointSet.spec n`, from a state representing
@@ -868,15 +760,10 @@ theorem realized_kruskal {n : ℕ} {W : Type} [LE W] [DecidableLE W]
       total cost traces ≤
         (DisjointSet.spec n).totalCost charge (Partition.discrete n)
           ((sortEdges es).map fun e => DisjointSet.Op.union e.u e.v) := by
-  have hv := (DisjointSet.spec n).validHistory_of_forall_valid (fun _ _ => trivial)
-    (Partition.discrete n) ((DisjointSet.spec n).clientHistory (Partition.discrete n)
-      (kruskalClient (sortEdges es)))
-  obtain ⟨s', traces, hexec, hrep, hcost⟩ :=
-    Bound.exists_executes B (kruskalClient (sortEdges es)) hr hv
+  obtain ⟨s', traces, hexec, hrep, hcost⟩ := Bound.exists_executes B (kruskalClient (sortEdges es))
+    hr ((DisjointSet.spec n).validHistory_of_forall_valid (fun _ _ => trivial) _ _)
   simp only [StateTransitionSpec.clientResult, StateTransitionSpec.clientState,
-    StateTransitionSpec.clientHistory, runClient_kruskalClient]
-    at hexec hrep hcost
-  refine ⟨s', traces, hexec, ?_, hcost⟩
-  rwa [← edgePartition, Perm.edgePartition_eq (sortEdges_perm es)] at hrep
+    StateTransitionSpec.clientHistory, runClient_kruskalClient] at hexec hrep hcost
+  exact ⟨s', traces, hexec, Perm.edgePartition_eq (sortEdges_perm es) ▸ hrep, hcost⟩
 
 end Cslib.Algorithms.Lean.Kruskal

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagAssignment
 public import CslibFrontier.Logics.Propositional.CSP.PrimalGraph
 public import Mathlib.Data.Finset.Card
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Dynamic programming for CSPs on bounded treewidth
@@ -72,28 +71,19 @@ variable {V : Type*} [DecidableEq V]
   | .forget v child => (bagList child).erase v
   | .join left _ => bagList left
 
-private theorem toFinset_erase_of_nodup {L : List V} (hL : L.Nodup) (v : V) :
-    (L.erase v).toFinset = L.toFinset.erase v := by
-  ext x
-  simp only [List.mem_toFinset, Finset.mem_erase]
-  exact hL.mem_erase_iff
-
 theorem bagList_nodup_and_toFinset :
     ∀ {T : NiceTree V}, T.LocalValid → (bagList T).Nodup ∧ (bagList T).toFinset = T.bag
   | .leaf, _ => ⟨List.nodup_nil, rfl⟩
-  | .introduce v child, hval => by
-    obtain ⟨hnodup, hfin⟩ := bagList_nodup_and_toFinset hval.2
-    have hvnot : v ∉ bagList child := fun hv =>
-      hval.1 (child.bag_subset_subtreeVerts (hfin ▸ List.mem_toFinset.2 hv))
-    refine ⟨List.nodup_cons.2 ⟨hvnot, hnodup⟩, ?_⟩
-    simp only [bagList, List.toFinset_cons, NiceTree.bag, hfin]
-  | .forget v child, hval => by
-    obtain ⟨hnodup, hfin⟩ := bagList_nodup_and_toFinset hval.2
-    refine ⟨hnodup.erase v, ?_⟩
-    simp only [bagList, NiceTree.bag, toFinset_erase_of_nodup hnodup v, hfin]
-  | .join left _, hval => by
-    obtain ⟨hnodup, hfin⟩ := bagList_nodup_and_toFinset hval.2.2.1
-    exact ⟨hnodup, hfin⟩
+  | .introduce v child, hval =>
+    let ⟨hnodup, hfin⟩ := bagList_nodup_and_toFinset hval.2
+    ⟨List.nodup_cons.2 ⟨fun hv =>
+      hval.1 (child.bag_subset_subtreeVerts (hfin ▸ List.mem_toFinset.2 hv)), hnodup⟩,
+      by simp [bagList, NiceTree.bag, hfin]⟩
+  | .forget v child, hval =>
+    let ⟨hnodup, hfin⟩ := bagList_nodup_and_toFinset hval.2
+    ⟨hnodup.erase v,
+      Finset.ext fun _ => by simp [bagList, NiceTree.bag, hnodup.mem_erase_iff, ← hfin]⟩
+  | .join left _, hval => bagList_nodup_and_toFinset (T := left) hval.2.2.1
 
 theorem bagList_nodup {T : NiceTree V} (hval : T.LocalValid) : (bagList T).Nodup :=
   (bagList_nodup_and_toFinset hval).1
@@ -106,11 +96,8 @@ theorem length_bagList {T : NiceTree V} (hval : T.LocalValid) :
   rw [← List.toFinset_card_of_nodup (bagList_nodup hval), toFinset_bagList hval]
 
 theorem length_bagList_le {T : NiceTree V} (hval : T.LocalValid) :
-    (bagList T).length ≤ T.width + 1 := by
-  rw [length_bagList hval]
-  have h1 := T.card_bag_le_maxBagCard
-  have h2 : T.width = T.maxBagCard - 1 := rfl
-  omega
+    (bagList T).length ≤ T.width + 1 :=
+  length_bagList hval ▸ T.card_bag_le_maxBagCard.trans le_tsub_add
 
 end BagOrder
 
@@ -142,7 +129,7 @@ theorem dpAlgFold_congr {β : Type} {z : β} {add : β → β → β} {k : ℕ}
   induction k with
   | zero => rfl
   | succ k ih =>
-    simp only [dpAlgFold, ih fun d hd => h d (Nat.lt_succ_of_lt hd), h k (Nat.lt_succ_self k)]
+    exact congrArg₂ add (ih fun _ hd => h _ (Nat.lt_succ_of_lt hd)) (h k (Nat.lt_succ_self k))
 
 theorem dpAlgFold_nat (k : ℕ) (g : ℕ → ℕ) :
     dpAlgFold 0 (· + ·) k g = ∑ d ∈ Finset.range k, g d := by
@@ -155,16 +142,13 @@ theorem dpAlgFold_bool (k : ℕ) (g : ℕ → Bool) :
   induction k with
   | zero => rfl
   | succ k ih =>
-    simp only [dpAlgFold, ih]
-    rw [← Bool.decide_eq_true (b := g k), ← Bool.decide_or]
-    refine decide_eq_decide.2 ⟨?_, ?_⟩
-    · rintro (⟨d, hdk, hfd⟩ | hk)
-      · exact ⟨d, Nat.lt_succ_of_lt hdk, hfd⟩
-      · exact ⟨k, Nat.lt_succ_self k, hk⟩
-    · rintro ⟨d, hdk, hfd⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 hdk with hlt | rfl
-      · exact Or.inl ⟨d, hlt, hfd⟩
-      · exact Or.inr hfd
+    rw [dpAlgFold, ih, ← Bool.decide_eq_true (b := g k), ← Bool.decide_or]
+    exact decide_eq_decide.2
+      ⟨fun h => h.elim (fun ⟨d, hd, hg⟩ => ⟨d, Nat.lt_succ_of_lt hd, hg⟩)
+        (fun hg => ⟨k, Nat.lt_succ_self k, hg⟩),
+        fun ⟨d, hd, hg⟩ =>
+          (Nat.lt_succ_iff_lt_or_eq.1 hd).elim (fun h => .inl ⟨d, h, hg⟩)
+            (fun h => .inr (h ▸ hg))⟩
 
 /-- Generic bottom-up DP engine over a `NiceTree`, parameterized by `DPAlg`. -/
 @[expose] def dpTree {β : Type} (A : DPAlg β) (q : ℕ) (hq : 0 < q)
@@ -234,8 +218,8 @@ private theorem getD_ofFn {β : Type} {n : ℕ} (f : Fin n → β) {s : ℕ} (hs
     (Array.ofFn f).getD s z = f ⟨s, hs⟩ := by
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_ofFn, dite_eq_left hs, Option.getD_some]
 
-private noncomputable def dpSpec {β : Type} (A : DPAlg β) (q : ℕ) (hq : 0 < q)
-    (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) (U : Finset V) :
+private noncomputable def dpSpec {β : Type} (A : DPAlg β) {q : ℕ} (agg : (Fin q → β) → β)
+    (hq : 0 < q) (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) (U : Finset V) :
     NiceTree V → (V → Fin q) → β
   | .leaf, _ =>
     if F.all (fun c => !decide (c.scope = []) || c.eval sem (fun _ => ⟨0, hq⟩)) then
@@ -244,195 +228,99 @@ private noncomputable def dpSpec {β : Type} (A : DPAlg β) (q : ℕ) (hq : 0 < 
   | .introduce v child, α =>
     if F.all (fun c => !(decide (c.scope.toFinset ⊆ insert v child.bag) && decide (v ∈ c.scope)) ||
         c.eval sem α) then
-      dpSpec A q hq sem F U child α
+      dpSpec A agg hq sem F U child α
     else A.zero
   | .forget v child, α =>
     letI := Classical.propDecidable (v ∈ U)
     if v ∈ U then
-      dpAlgFold A.zero A.add q fun d =>
-        if hd : d < q then dpSpec A q hq sem F U child (Function.update α v ⟨d, hd⟩) else A.zero
+      agg fun d => dpSpec A agg hq sem F U child (Function.update α v d)
     else
-      dpSpec A q hq sem F U child (Function.update α v ⟨0, hq⟩)
+      dpSpec A agg hq sem F U child (Function.update α v ⟨0, hq⟩)
   | .join left right, α =>
-    A.mul (dpSpec A q hq sem F U left α) (dpSpec A q hq sem F U right α)
+    A.mul (dpSpec A agg hq sem F U left α) (dpSpec A agg hq sem F U right α)
 
-private theorem dpSpec_congr {β : Type} (A : DPAlg β) (q : ℕ) (hq : 0 < q)
-    (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) (U : Finset V) :
+private theorem dpSpec_congr {β : Type} (A : DPAlg β) {q : ℕ} (agg : (Fin q → β) → β)
+    (hq : 0 < q) (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) (U : Finset V) :
     ∀ {T : NiceTree V}, T.LocalValid →
       ∀ {α₁ α₂ : V → Fin q}, (∀ v ∈ T.bag, α₁ v = α₂ v) →
-        dpSpec A q hq sem F U T α₁ = dpSpec A q hq sem F U T α₂
+        dpSpec A agg hq sem F U T α₁ = dpSpec A agg hq sem F U T α₂
   | .leaf, _, _, _, _ => rfl
-  | .introduce v child, hval, α₁, α₂, h => by
-    simp only [dpSpec]
-    rw [List.all_congr rfl fun c => ?_,
-      dpSpec_congr A q hq sem F U hval.2 fun u hu => h u (Finset.mem_insert_of_mem hu)]
-    by_cases hc : c.scope.toFinset ⊆ insert v child.bag
-    · rw [Constraint.eval_congr (τ := α₂) fun u hu => h u (hc (List.mem_toFinset.2 hu))]
-    · simp [hc]
+  | .introduce v child, hval, _, _, h => by
+    simp only [dpSpec,
+      dpSpec_congr A agg hq sem F U hval.2 fun u hu => h u (Finset.mem_insert_of_mem hu)]
+    rw [List.all_congr rfl fun c => if hc : c.scope.toFinset ⊆ insert v child.bag then
+      by rw [Constraint.eval_congr fun u hu => h u (hc (List.mem_toFinset.2 hu))] else by simp [hc]]
   | .forget v child, hval, α₁, α₂, h => by
-    have hupd (d : Fin q) :
-        dpSpec A q hq sem F U child (Function.update α₁ v d) =
-          dpSpec A q hq sem F U child (Function.update α₂ v d) :=
-      dpSpec_congr A q hq sem F U hval.2 fun u hu => by
-        by_cases huv : u = v
-        · simp [huv]
-        · simp [huv, h u (Finset.mem_erase.2 ⟨huv, hu⟩)]
-    simp only [dpSpec]
-    split_ifs with hvU
-    · refine dpAlgFold_congr fun d _ => ?_
-      by_cases hd : d < q
-      · simp only [hd, ↓reduceDIte, hupd]
-      · simp [hd]
-    · exact hupd ⟨0, hq⟩
-  | .join left right, hval, α₁, α₂, h => by
-    simp only [dpSpec]
-    have hL : ∀ u ∈ left.bag, α₁ u = α₂ u := h
-    have hR : ∀ u ∈ right.bag, α₁ u = α₂ u := fun u hu => h u (hval.1 ▸ hu)
-    rw [dpSpec_congr A q hq sem F U hval.2.2.1 hL,
-      dpSpec_congr A q hq sem F U hval.2.2.2 hR]
+    dsimp only [dpSpec]
+    split_ifs <;> simp [fun d => dpSpec_congr A agg hq sem F U hval.2
+      (α₁ := Function.update α₁ v d) (α₂ := Function.update α₂ v d) fun u hu =>
+        if huv : u = v then by simp [huv]
+        else by simp [huv, h u (Finset.mem_erase.2 ⟨huv, hu⟩)]]
+  | .join _ _, hval, _, _, h => by
+    simp only [dpSpec, dpSpec_congr A agg hq sem F U hval.2.2.1 h,
+      dpSpec_congr A agg hq sem F U hval.2.2.2 fun u hu => h u (hval.1 ▸ hu)]
 
-private theorem getD_dpTree {β : Type} (A : DPAlg β) (q : ℕ) (hq : 0 < q)
-    (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) :
+private theorem getD_dpTree {β : Type} (A : DPAlg β) {q : ℕ} (agg : (Fin q → β) → β)
+    (hagg : ∀ g : ℕ → β, dpAlgFold A.zero A.add q g = agg fun d => g d.val)
+    (hq : 0 < q) (sem : Rel → List (Fin q) → Bool) (F : CSP Rel V) :
     ∀ {T : NiceTree V}, T.LocalValid →
       ∀ {m : ℕ}, m < q ^ (bagList T).length →
         (dpTree A q hq sem F F.vars T).getD m A.zero =
-          dpSpec A q hq sem F F.vars.toFinset T (ofRadixFin q hq (bagList T) m)
-  | .leaf, _, m, hm => by
-    simp only [bagList, List.length_nil, Nat.pow_zero, Nat.lt_one_iff] at hm
-    subst hm
-    simp only [dpTree, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
-      List.getElem?_cons_zero, Option.getD_some, dpSpec]
+          dpSpec A agg hq sem F F.vars.toFinset T (ofRadixFin q hq (bagList T) m)
+  | .leaf, _, m, hm => (by simpa [bagList] using hm : m = 0) ▸ rfl
   | .introduce v child, hval, m, hm => by
-    have hm' : m < q * q ^ (bagList child).length := by
-      rw [Nat.mul_comm]
-      simpa only [bagList, List.length_cons, Nat.pow_succ] using hm
-    have hcongr : ∀ u ∈ child.bag,
-        ofRadixFin q hq (bagList child) (m / q) u =
-          ofRadixFin q hq (v :: bagList child) m u := fun u hu => by
-      have huv : u ≠ v := fun h => hval.1 (child.bag_subset_subtreeVerts (h ▸ hu))
-      ext
-      exact (ofRadix_cons_ne huv (bagList child) m).symm
-    dsimp only [dpTree]
-    rw [getD_ofFn _ (by simpa only [bagList] using hm) A.zero]
-    simp only [bagList, dpSpec]
-    rw [getD_dpTree A q hq sem F hval.2 (Nat.div_lt_of_lt_mul hm'),
-      dpSpec_congr A q hq sem F F.vars.toFinset hval.2 hcongr]
-    exact if_congr (by simp [toFinset_bagList hval.2]) rfl rfl
+    simp only [dpTree, getD_ofFn _ (by simpa only [bagList] using hm), bagList, dpSpec,
+      toFinset_bagList hval.2, List.toFinset_cons]
+    rw [getD_dpTree A agg hagg hq sem F hval.2 (Nat.div_lt_of_lt_mul (by
+      simpa only [bagList, List.length_cons, Nat.pow_succ, Nat.mul_comm] using hm)),
+      dpSpec_congr A agg hq sem F F.vars.toFinset hval.2
+        (α₂ := ofRadixFin q hq (v :: bagList child) m) fun u hu => Fin.ext
+          (ofRadix_cons_ne
+            (fun h : u = v => hval.1 (child.bag_subset_subtreeVerts (h ▸ hu))) _ _).symm]
+    exact if_congr (by simp) rfl rfl
   | .forget v child, hval, m, hm => by
-    have hbagC : (bagList child).toFinset = child.bag := toFinset_bagList hval.2
-    have hret : ∀ d (hd : d < q),
-        let idx := toRadix q (bagList child)
-          (Function.update (ofRadix q ((bagList child).erase v) m) v d)
-        (dpTree A q hq sem F F.vars child).getD idx A.zero =
-          dpSpec A q hq sem F F.vars.toFinset child
-            (Function.update (ofRadixFin q hq ((bagList child).erase v) m) v
-              ⟨d, hd⟩) := fun d hd => by
-      intro idx
-      have hidx : idx < q ^ (bagList child).length := toRadix_lt hq _ _
-      have ih := getD_dpTree A q hq sem F hval.2 hidx
-      have hagree : ∀ u ∈ child.bag,
-          ofRadixFin q hq (bagList child) idx u =
-            Function.update (ofRadixFin q hq ((bagList child).erase v) m) v
-              ⟨d, hd⟩ u := fun u hu => by
-        have huC : u ∈ bagList child := List.mem_toFinset.1 (hbagC ▸ hu)
-        have hlt : ∀ w ∈ bagList child,
-            Function.update (ofRadix q ((bagList child).erase v) m) v d w < q := by
-          intro w _
-          by_cases hwv : w = v
-          · simpa [hwv] using hd
-          · simpa [hwv] using ofRadix_lt hq ((bagList child).erase v) m w
-        ext
-        dsimp only [idx, ofRadixFin]
-        rw [ofRadix_toRadix hq hlt huC]
-        by_cases huv : u = v
-        · simp only [huv, Function.update_self]
-        · simp only [Function.update_of_ne huv]
-          rfl
-      rw [ih, dpSpec_congr A q hq sem F F.vars.toFinset hval.2 hagree]
-    dsimp only [dpTree]
-    rw [getD_ofFn _ (by simpa only [bagList] using hm) A.zero]
-    simp only [bagList, dpSpec]
-    by_cases hv : v ∈ F.vars
-    · simp only [hv, ite_true, List.mem_toFinset]
-      exact dpAlgFold_congr fun d hd => by simpa only [hd, ↓reduceDIte] using hret d hd
-    · simp only [hv, ite_false, List.mem_toFinset]
-      exact hret 0 hq
-  | .join left right, hval, m, hm => by
-    have ihL := getD_dpTree A q hq sem F hval.2.2.1 (m := m) (by simpa only [bagList] using hm)
-    have ihR := getD_dpTree A q hq sem F hval.2.2.2
-      (toRadix_lt hq (bagList right) (ofRadix q (bagList left) m))
-    have hbagR : (bagList right).toFinset = right.bag := toFinset_bagList hval.2.2.2
-    have hagree : ∀ u ∈ right.bag,
-        ofRadixFin q hq (bagList right) (toRadix q (bagList right) (ofRadix q (bagList left) m)) u =
-          ofRadixFin q hq (bagList left) m u := fun u hu => by
-      have huR : u ∈ bagList right := List.mem_toFinset.1 (hbagR ▸ hu)
-      ext
-      dsimp only [ofRadixFin]
-      exact ofRadix_toRadix hq (fun w _ => ofRadix_lt hq (bagList left) m w) huR
-    dsimp only [dpTree]
-    rw [getD_ofFn _ (by simpa only [bagList] using hm) A.zero]
-    simp only [bagList, dpSpec]
-    rw [ihL, ihR, dpSpec_congr A q hq sem F F.vars.toFinset hval.2.2.2 hagree]
+    have hret (d : ℕ) (hd : d < q) :=
+      (getD_dpTree A agg hagg hq sem F hval.2 (toRadix_lt hq (bagList child)
+        (Function.update (ofRadix q ((bagList child).erase v) m) v d))).trans
+      (dpSpec_congr A agg hq sem F F.vars.toFinset hval.2
+        (α₂ := Function.update (ofRadixFin q hq ((bagList child).erase v) m) v ⟨d, hd⟩)
+        fun u hu => Fin.ext <| by
+          dsimp only [ofRadixFin]
+          rw [ofRadix_toRadix hq (fun w _ => by by_cases h : w = v <;> simp [h, hd, ofRadix_lt hq])
+            (List.mem_toFinset.1 (toFinset_bagList hval.2 ▸ hu))]
+          by_cases huv : u = v <;> simp [huv, ofRadixFin])
+    simp only [dpTree, getD_ofFn _ (by simpa only [bagList] using hm), bagList, dpSpec,
+      List.mem_toFinset]
+    split_ifs
+    · exact (hagg _).trans (congrArg agg (funext fun d => hret d.val d.isLt))
+    · exact hret 0 hq
+  | .join left _, hval, m, hm => by
+    simp only [dpTree, getD_ofFn _ (by simpa only [bagList] using hm), bagList, dpSpec]
+    rw [getD_dpTree A agg hagg hq sem F hval.2.2.1 (by simpa only [bagList] using hm),
+      getD_dpTree A agg hagg hq sem F hval.2.2.2 (toRadix_lt hq _ _),
+      dpSpec_congr A agg hq sem F F.vars.toFinset hval.2.2.2
+        (α₂ := ofRadixFin q hq (bagList left) m) fun u hu => Fin.ext
+          (ofRadix_toRadix hq (fun _ _ => ofRadix_lt hq _ _ _)
+            (List.mem_toFinset.1 (toFinset_bagList hval.2.2.2 ▸ hu)))]
 
 private theorem dpSpec_dpCountAlg_eq {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) → Bool)
-    (F : CSP Rel V) (U : Finset V) :
-    ∀ T α, dpSpec dpCountAlg q hq sem F U T α =
-      @CSP.specDPCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F U T α
-  | .leaf, α => by
-    dsimp only [dpSpec, CSP.specDPCount, dpCountAlg]
-    exact if_congr (by simp [List.all_eq_true, imp_iff_not_or]) rfl rfl
-  | .introduce v child, α => by
-    dsimp only [dpSpec, CSP.specDPCount]
-    rw [dpSpec_dpCountAlg_eq hq sem F U child α]
-    exact if_congr (by simp [List.all_eq_true, imp_iff_not_or, or_assoc]) rfl rfl
-  | .forget v child, α => by
-    dsimp only [dpSpec, CSP.specDPCount]
-    split_ifs with hvU
-    · dsimp only [dpCountAlg]
-      rw [dpAlgFold_nat, ← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun d _ => ?_
-      rw [dite_eq_left d.isLt, Fin.eta]
-      exact dpSpec_dpCountAlg_eq hq sem F U child _
-    · exact dpSpec_dpCountAlg_eq hq sem F U child _
-  | .join left right, α => by
-    dsimp only [dpSpec, CSP.specDPCount]
-    rw [dpSpec_dpCountAlg_eq hq sem F U left α, dpSpec_dpCountAlg_eq hq sem F U right α]
-    rfl
+    (F : CSP Rel V) (U : Finset V) (T : NiceTree V) (α : V → Fin q) :
+    dpSpec dpCountAlg (fun f => ∑ d, f d) hq sem F U T α =
+      @CSP.specDPCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F U T α := by
+  induction T generalizing α <;> simp only [dpSpec, CSP.specDPCount, *]
+  · exact if_congr (by simp [List.all_eq_true, imp_iff_not_or]) rfl rfl
+  · exact if_congr (by simp [List.all_eq_true, imp_iff_not_or, or_assoc]) rfl rfl
+  · rfl
 
 private theorem dpSpec_dpDecideAlg_eq {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) → Bool)
-    (F : CSP Rel V) (U : Finset V) :
-    ∀ T α, dpSpec dpDecideAlg q hq sem F U T α =
-      @CSP.specDPDecide _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F U T α
-  | .leaf, α => by
-    dsimp only [dpSpec, CSP.specDPDecide, dpDecideAlg]
-    cases h : F.all fun c => !decide (c.scope = []) || c.eval sem (fun _ => ⟨0, hq⟩) <;> simp
-  | .introduce v child, α => by
-    dsimp only [dpSpec, CSP.specDPDecide]
-    rw [dpSpec_dpDecideAlg_eq hq sem F U child α]
-    have hall : (F.all fun c => !(decide (c.scope.toFinset ⊆ insert v child.bag) &&
-        decide (v ∈ c.scope)) || c.eval sem α) =
-      (F.all fun c => !decide (c.scope.toFinset ⊆ insert v child.bag) ||
-        !decide (v ∈ c.scope) || c.eval sem α) := by
-      simp only [Bool.not_and, Bool.or_assoc]
-    rw [hall]
-    dsimp only [dpDecideAlg]
-    cases h : F.all fun c => !decide (c.scope.toFinset ⊆ insert v child.bag) ||
-        !decide (v ∈ c.scope) || c.eval sem α <;> simp
-  | .forget v child, α => by
-    dsimp only [dpSpec, CSP.specDPDecide]
-    split_ifs with hvU
-    · rw [show dpAlgFold dpDecideAlg.zero dpDecideAlg.add = dpAlgFold false (· || ·) from rfl,
-        dpAlgFold_bool]
-      congr 1
-      simp only [eq_iff_iff]
-      refine ⟨fun ⟨d, hd, h⟩ => ⟨⟨d, hd⟩, ?_⟩, fun ⟨d, h⟩ => ⟨d.val, d.isLt, ?_⟩⟩
-      · simpa only [dite_eq_left hd, dpSpec_dpDecideAlg_eq] using h
-      · simpa only [dite_eq_left d.isLt, Fin.eta, dpSpec_dpDecideAlg_eq] using h
-    · exact dpSpec_dpDecideAlg_eq hq sem F U child _
-  | .join left right, α => by
-    dsimp only [dpSpec, CSP.specDPDecide]
-    rw [dpSpec_dpDecideAlg_eq hq sem F U left α, dpSpec_dpDecideAlg_eq hq sem F U right α]
-    rfl
+    (F : CSP Rel V) (U : Finset V) (T : NiceTree V) (α : V → Fin q) :
+    dpSpec dpDecideAlg (fun f => decide (∃ d, f d = true)) hq sem F U T α =
+      @CSP.specDPDecide _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F U T α := by
+  induction T generalizing α <;> simp only [dpSpec, CSP.specDPDecide, *]
+  · cases F.all _ <;> rfl
+  · cases F.all _ <;> rfl
+  · split_ifs <;> simp
+  · rfl
 
 theorem getD_cspCountTree {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) → Bool)
     (F : CSP Rel V) {T : NiceTree V} (hval : T.LocalValid) {m : ℕ}
@@ -440,7 +328,9 @@ theorem getD_cspCountTree {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) →
     (cspCountTree q hq sem F F.vars T).getD m 0 =
       @CSP.specDPCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩
         sem F F.vars.toFinset T (ofRadixFin q hq (bagList T) m) :=
-  (getD_dpTree dpCountAlg q hq sem F hval hm).trans (dpSpec_dpCountAlg_eq hq sem F _ _ _)
+  (getD_dpTree dpCountAlg (fun f => ∑ d, f d)
+    (fun g => (dpAlgFold_nat q g).trans (Fin.sum_univ_eq_sum_range g q).symm)
+    hq sem F hval hm).trans (dpSpec_dpCountAlg_eq hq sem F _ _ _)
 
 theorem getD_cspDecideTree {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) → Bool)
     (F : CSP Rel V) {T : NiceTree V} (hval : T.LocalValid) {m : ℕ}
@@ -448,7 +338,10 @@ theorem getD_cspDecideTree {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) �
     (cspDecideTree q hq sem F F.vars T).getD m false =
       @CSP.specDPDecide _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩
         sem F F.vars.toFinset T (ofRadixFin q hq (bagList T) m) :=
-  (getD_dpTree dpDecideAlg q hq sem F hval hm).trans (dpSpec_dpDecideAlg_eq hq sem F _ _ _)
+  (getD_dpTree dpDecideAlg (fun f => decide (∃ d, f d = true))
+    (fun g => (dpAlgFold_bool q g).trans
+      (decide_eq_decide.2 ⟨fun ⟨d, hd, h⟩ => ⟨⟨d, hd⟩, h⟩, fun ⟨d, h⟩ => ⟨d.val, d.isLt, h⟩⟩))
+    hq sem F hval hm).trans (dpSpec_dpDecideAlg_eq hq sem F _ _ _)
 
 end Engine
 
@@ -472,18 +365,16 @@ theorem cspCountNiceTree_eq_modelCount {q : ℕ} (hq : 0 < q) (sem : Rel → Lis
     {F : CSP Rel V} {T : NiceTree V} (hval : T.LocalValid) (hbag : T.bag = ∅)
     (hsub : F.vars.toFinset ⊆ T.subtreeVerts) (hcov : ∀ c ∈ F, T.CoversFinset c.scope.toFinset) :
     cspCountNiceTree q hq sem F T =
-      @CSP.modelCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F := by
-  have hm : 0 < q ^ (bagList T).length := Nat.one_le_pow _ _ hq
-  rw [cspCountNiceTree, getD_cspCountTree hq sem F hval hm]
-  exact @CSP.specDPCount_eq_modelCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩
-    sem F T hval hbag hsub hcov _
+      @CSP.modelCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F :=
+  (getD_cspCountTree hq sem F hval (Nat.one_le_pow _ _ hq)).trans
+    (@CSP.specDPCount_eq_modelCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩
+      sem F T hval hbag hsub hcov _)
 
 theorem cspDecideNiceTree_eq_true_iff {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) → Bool)
     {F : CSP Rel V} {T : NiceTree V} (hval : T.LocalValid) (hbag : T.bag = ∅)
     (hsub : F.vars.toFinset ⊆ T.subtreeVerts) (hcov : ∀ c ∈ F, T.CoversFinset c.scope.toFinset) :
     cspDecideNiceTree q hq sem F T = true ↔ CSP.Satisfiable sem F := by
-  have hm : 0 < q ^ (bagList T).length := Nat.one_le_pow _ _ hq
-  rw [cspDecideNiceTree, getD_cspDecideTree hq sem F hval hm]
+  rw [cspDecideNiceTree, getD_cspDecideTree hq sem F hval (Nat.one_le_pow _ _ hq)]
   exact @CSP.specDPDecide_eq_true_iff_satisfiable _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩
     sem F T hval hbag hsub hcov _
 
@@ -525,14 +416,14 @@ theorem cspCountActiveNice_eq_modelCount {q : ℕ} (hq : 0 < q) (sem : Rel → L
     cspCountActiveNice q hq sem F N =
       @CSP.modelCount _ _ (Fin q) _ inferInstance ⟨⟨0, hq⟩⟩ sem F :=
   cspCountNiceTree_eq_modelCount hq sem (CSP.liftActiveNiceTree_localValid N)
-    (CSP.liftActiveNiceTree_bag N) (by rw [CSP.liftActiveNiceTree_subtreeVerts])
+    (CSP.liftActiveNiceTree_bag N) (CSP.liftActiveNiceTree_subtreeVerts N).ge
     (fun _ hc => CSP.liftActiveNiceTree_coversFinset N hc)
 
 theorem cspDecideActiveNice_eq_true_iff {q : ℕ} (hq : 0 < q) (sem : Rel → List (Fin q) → Bool)
     {F : CSP Rel V} (N : F.activePrimalGraph.NiceTreeDecomposition) :
     cspDecideActiveNice q hq sem F N = true ↔ CSP.Satisfiable sem F :=
   cspDecideNiceTree_eq_true_iff hq sem (CSP.liftActiveNiceTree_localValid N)
-    (CSP.liftActiveNiceTree_bag N) (by rw [CSP.liftActiveNiceTree_subtreeVerts])
+    (CSP.liftActiveNiceTree_bag N) (CSP.liftActiveNiceTree_subtreeVerts N).ge
     (fun _ hc => CSP.liftActiveNiceTree_coversFinset N hc)
 
 /-- Exact model count on a rooted tree decomposition of `F.primalGraph` via `toNiceTreePruned`. -/
@@ -604,22 +495,15 @@ variable {Rel V D : Type*} [DecidableEq V] [Fintype D] [Inhabited D]
 omit [DecidableEq V] [Fintype D] [Inhabited D] in
 theorem eval_semFin {q : ℕ} (sem : Rel → List D → Bool) (e : D ≃ Fin q)
     (σ : V → Fin q) (F : CSP Rel V) :
-    CSP.eval (semFin sem e) σ F = CSP.eval sem (fun v => e.symm (σ v)) F := by
-  unfold CSP.eval Constraint.eval semFin
-  simp only [List.map_map]
-  rfl
+    CSP.eval (semFin sem e) σ F = CSP.eval sem (fun v => e.symm (σ v)) F :=
+  List.all_congr rfl fun _ => by simp [Constraint.eval, semFin, Function.comp_def]
 
 omit [DecidableEq V] [Fintype D] [Inhabited D] in
 theorem satisfiable_semFin_iff {q : ℕ} (sem : Rel → List D → Bool) (e : D ≃ Fin q)
     (F : CSP Rel V) :
-    CSP.Satisfiable (semFin sem e) F ↔ CSP.Satisfiable sem F := by
-  constructor
-  · rintro ⟨σ, hσ⟩
-    exact ⟨fun v => e.symm (σ v), (eval_semFin sem e σ F).symm ▸ hσ⟩
-  · rintro ⟨τ, hτ⟩
-    refine ⟨fun v => e (τ v), ?_⟩
-    rw [eval_semFin]
-    simpa [Function.comp_def] using hτ
+    CSP.Satisfiable (semFin sem e) F ↔ CSP.Satisfiable sem F :=
+  ⟨fun ⟨σ, hσ⟩ => ⟨fun v => e.symm (σ v), eval_semFin sem e σ F ▸ hσ⟩,
+    fun ⟨τ, hτ⟩ => ⟨fun v => e (τ v), by simpa [eval_semFin] using hτ⟩⟩
 
 theorem modelCount_semFin {q : ℕ} (hq : 0 < q) (sem : Rel → List D → Bool) (e : D ≃ Fin q)
     (F : CSP Rel V) :
@@ -627,19 +511,17 @@ theorem modelCount_semFin {q : ℕ} (hq : 0 < q) (sem : Rel → List D → Bool)
       CSP.modelCount sem F := by
   classical
   let _ : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
-  unfold CSP.modelCount CSP.modelCountOn
   refine Finset.card_equiv (Equiv.arrowCongr (Equiv.refl _) e.symm) fun σ => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  rw [eval_semFin]
-  exact Iff.of_eq (congrArg (· = true) (CSP.eval_congr fun v hv => by
-    simp [List.mem_toFinset.2 hv]))
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, eval_semFin]
+  exact Iff.of_eq (congrArg (· = true)
+    (CSP.eval_congr fun _ hv => by simp [List.mem_toFinset.2 hv]))
 
 theorem cspCountNice_equiv (sem : Rel → List D → Bool) {F : CSP Rel V}
     (N : F.primalGraph.NiceTreeDecomposition) (e : D ≃ Fin (Fintype.card D)) :
     cspCountNice (Fintype.card D) Fintype.card_pos (semFin sem e) F N =
-      CSP.modelCount sem F := by
-  rw [cspCountNice_eq_modelCount Fintype.card_pos (semFin sem e) N,
-    modelCount_semFin Fintype.card_pos sem e F]
+      CSP.modelCount sem F :=
+  (cspCountNice_eq_modelCount Fintype.card_pos (semFin sem e) N).trans
+    (modelCount_semFin Fintype.card_pos sem e F)
 
 theorem cspDecideNice_equiv (sem : Rel → List D → Bool) {F : CSP Rel V}
     (N : F.primalGraph.NiceTreeDecomposition) (e : D ≃ Fin (Fintype.card D)) :

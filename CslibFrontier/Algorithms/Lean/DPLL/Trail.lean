@@ -95,66 +95,45 @@ theorem assigned_eq_false_iff {π : List (Literal ℕ)} {x : ℕ} :
 
 theorem assigned_cons (l : Literal ℕ) (π : List (Literal ℕ)) (x : ℕ) :
     Assigned (l :: π) x = (Assigned π x || x == l.1) := by
-  obtain ⟨v, b⟩ := l
-  by_cases hx : x = v
-  · subst hx; cases b <;> simp [Assigned]
-  · simp [Assigned, hx]
+  rcases l with ⟨v, _ | _⟩ <;> by_cases hx : x = v <;> simp [Assigned, hx]
 
 theorem assigned_negate_cons (l : Literal ℕ) (π : List (Literal ℕ)) (x : ℕ) :
     Assigned (l.negate :: π) x = Assigned (l :: π) x := by
-  rw [assigned_cons, assigned_cons]; rfl
+  simp [assigned_cons, Std.Sat.Literal.negate]
 
 /-- Assuming a literal on an unassigned variable keeps a partial assignment consistent. -/
 theorem Consistent.cons {π : List (Literal ℕ)} (hπ : Consistent π) {l : Literal ℕ}
     (hl : Assigned π l.1 = false) : Consistent (l :: π) := by
-  obtain ⟨v, b⟩ := l
-  rw [assigned_eq_false_iff] at hl
-  intro x
-  have := hπ x
-  simp only [List.mem_cons]
-  grind
+  grind [Consistent, assigned_eq_false_iff]
 
 theorem unitLiteral?_spec {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal ℕ}
     (h : unitLiteral? φ π = some l) :
     l.1 ∈ φ.vars ∧ Std.Sat.Literal.negate l ∉ π ∧ l ∉ π := by
   obtain ⟨c, hc, hcl⟩ := List.exists_of_findSome?_eq_some h
-  split at hcl
-  next l' hu =>
-    split at hcl
-    · cases hcl
-    · cases hcl
-      obtain ⟨hmc, hmn⟩ := List.mem_filter.1
-        (Clause.unit?_eq_some_iff.1 hu ▸ List.mem_singleton_self l)
-      exact ⟨CNF.mem_vars.2 ⟨c, hc, l.2, hmc⟩, by simpa using hmn,
-        by simpa using ‹¬π.contains l = true›⟩
-  next => cases hcl
+  cases hu : Clause.unit? (c.filter fun l => !π.contains l.negate) <;>
+    simp only [hu, Option.ite_none_left_eq_some, Option.some.injEq, reduceCtorEq] at hcl
+  grind [CNF.mem_vars, List.mem_filter.1 (Clause.unit?_eq_some_iff.1 hu ▸ List.Mem.head [])]
+
+private theorem assigned_of_unitLiteral? {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal ℕ}
+    (h : unitLiteral? φ π = some l) : l.1 ∈ φ.vars ∧ Assigned π l.1 = false := by
+  have := unitLiteral?_spec h
+  rcases l with ⟨_, _ | _⟩ <;> simp_all [assigned_eq_false_iff, Std.Sat.Literal.negate]
 
 /-- Every variable of the formula is assigned when no variable of `φ.vars` is open. -/
 theorem forall_assigned_of_find?_eq_none {φ : CNF ℕ} {π : List (Literal ℕ)}
     (h : φ.vars.find? (fun x => !Assigned π x) = none) :
-    ∀ x ∈ φ.vars, (x, true) ∈ π ∨ (x, false) ∈ π := by
-  intro x hx
-  exact Decidable.or_iff_not_imp_left.2 (by simpa [Assigned] using List.find?_eq_none.1 h x hx)
+    ∀ x ∈ φ.vars, (x, true) ∈ π ∨ (x, false) ∈ π := fun x hx =>
+  Decidable.or_iff_not_imp_left.2 (by simpa [Assigned] using List.find?_eq_none.1 h x hx)
 
 /-- **The branch variable is open.** -/
 theorem assigned_of_status_eq_branch {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal ℕ}
     (h : status φ π = .branch l) : l.1 ∈ φ.vars ∧ Assigned π l.1 = false := by
-  unfold status at h
+  simp only [status, nextLiteral] at h
   split_ifs at h with hf hs
   cases h
-  unfold nextLiteral
-  split
-  · rename_i l hl
-    obtain ⟨hv, hn, hp⟩ := unitLiteral?_spec hl
-    refine ⟨hv, assigned_eq_false_iff.2 ?_⟩
-    obtain ⟨v, b⟩ := l
-    cases b <;> simp_all [Std.Sat.Literal.negate]
-  · cases hfind : φ.vars.find? (fun x => !Assigned π x) with
-    | none =>
-      exact absurd (all_any_holds (by simpa using hf)
-        (forall_assigned_of_find?_eq_none hfind)) hs
-    | some x =>
-      exact ⟨List.mem_of_find?_eq_some hfind, by simpa using List.find?_some hfind⟩
+  cases hl : unitLiteral? φ π <;> try exact assigned_of_unitLiteral? hl
+  cases hfind : φ.vars.find? (fun x => !Assigned π x) <;>
+    grind [all_any_holds, forall_assigned_of_find?_eq_none, List.mem_of_find?_eq_some]
 
 /-! ### The search without skipping -/
 
@@ -173,72 +152,52 @@ def dfs (φ : CNF ℕ) : ℕ → List (Literal ℕ) → Option (List (Literal �
 
 theorem status_eq_sat_iff {φ : CNF ℕ} {π : List (Literal ℕ)} :
     status φ π = .sat ↔ φ.find? (Falsifies π) = none ∧ φ.all (fun c => c.any (Holds π)) = true := by
-  unfold status
-  split_ifs <;> simp_all
+  grind [status]
 
 /-- A partial assignment falsifying a clause has the status `conflict`. -/
 theorem status_eq_conflict {φ : CNF ℕ} {π : List (Literal ℕ)} (h : φ.any (Falsifies π) = true) :
     status φ π = .conflict := by
-  unfold status; rw [List.isSome_find?, h]; rfl
+  simp [status, List.isSome_find?, h]
 
 /-- A partial assignment of status `conflict` falsifies a clause. -/
 theorem any_falsifies_of_status_eq_conflict {φ : CNF ℕ} {π : List (Literal ℕ)}
     (h : status φ π = .conflict) : φ.any (Falsifies π) = true := by
-  unfold status at h
-  split_ifs at h with hs
-  simp_all [List.isSome_find?]
+  grind [status, List.isSome_find?]
 
 /-- A partial assignment falsifying no clause, with a true literal in every clause, has the status
 `sat`. -/
 theorem status_eq_sat {φ : CNF ℕ} {π : List (Literal ℕ)} (hc : φ.any (Falsifies π) = false)
     (ha : φ.all (fun c => c.any (Holds π)) = true) : status φ π = .sat := by
-  unfold status; rw [List.isSome_find?, hc]; simp only [Bool.false_eq_true, ↓reduceIte, ha]
+  simp [status, List.isSome_find?, hc, ha]
 
 /-- Otherwise the status branches on `nextLiteral`. -/
 theorem status_eq_branch {φ : CNF ℕ} {π : List (Literal ℕ)} (hc : φ.any (Falsifies π) = false)
     (ha : φ.all (fun c => c.any (Holds π)) = false) :
     status φ π = .branch (nextLiteral φ π) := by
-  unfold status; rw [List.isSome_find?, hc]; simp only [Bool.false_eq_true, ↓reduceIte, ha]
+  simp [status, List.isSome_find?, hc, ha]
 
 /-- A model found by the search extends the partial assignment, stays consistent, and satisfies
 every clause. -/
 theorem dfs_eq_some {φ : CNF ℕ} : (fuel : ℕ) → {π π' : List (Literal ℕ)} → Consistent π →
     dfs φ fuel π = some π' →
       (∀ l ∈ π, l ∈ π') ∧ Consistent π' ∧ φ.all (fun c => c.any (Holds π')) = true
-  | 0, π, π', hπ, h => by
-    unfold dfs at h
-    split at h
-    · rename_i hs; cases h; exact ⟨fun _ h => h, hπ, (status_eq_sat_iff.1 hs).2⟩
-    · cases h
-  | fuel + 1, π, π', hπ, h => by
-    unfold dfs at h
-    split at h
-    · cases h
-    · rename_i hs; cases h; exact ⟨fun _ h => h, hπ, (status_eq_sat_iff.1 hs).2⟩
-    · rename_i l hs
-      have hl := (assigned_of_status_eq_branch hs).2
-      rcases Option.or_eq_some_iff.1 h with h₁ | ⟨-, h₂⟩
-      · obtain ⟨hsub, hc, hall⟩ := dfs_eq_some fuel (hπ.cons hl) h₁
-        exact ⟨fun l' hl' => hsub l' (List.mem_cons_of_mem _ hl'), hc, hall⟩
-      · obtain ⟨hsub, hc, hall⟩ := dfs_eq_some fuel (hπ.cons (l := l.negate) hl) h₂
-        exact ⟨fun l' hl' => hsub l' (List.mem_cons_of_mem _ hl'), hc, hall⟩
+  | fuel, π, π', hπ, h => by
+    cases hs : status φ π <;> cases fuel <;>
+      simp only [dfs, hs, Option.or_eq_some_iff, Option.some.injEq, reduceCtorEq] at h <;>
+      try exact ⟨fun _ hl => h ▸ hl, h ▸ hπ, h ▸ (status_eq_sat_iff.1 hs).2⟩
+    rcases h with h' | ⟨-, h'⟩ <;>
+      exact (dfs_eq_some _ (hπ.cons (by simpa [Std.Sat.Literal.negate] using
+        (assigned_of_status_eq_branch hs).2)) h').imp_left fun s _ hm => s _ (.tail _ hm)
 
 /-- **No model below a falsified derived clause**: if `π` falsifies a clause derived from `φ`, the
 search from `π` finds no model. -/
 theorem dfs_eq_none_of_derivation {φ : CNF ℕ} {π : List (Literal ℕ)} (hπ : Consistent π)
     {c : Clause ℕ} (d : φ.Derivation c) (hc : ∀ l ∈ c, l.negate ∈ π) (fuel : ℕ) :
-    dfs φ fuel π = none := by
-  cases h : dfs φ fuel π with
-  | none => rfl
-  | some π' =>
+    dfs φ fuel π = none :=
+  Option.eq_none_iff_forall_ne_some.2 fun _ h => by
     obtain ⟨hsub, hcons, hall⟩ := dfs_eq_some fuel hπ h
-    have hev := d.derives.eval_eq_true (eval_assignment hall)
-    obtain ⟨⟨x, b⟩, hl, hev⟩ := List.any_eq_true.1 hev
-    have hneg := hsub _ (hc _ hl)
-    cases b <;> simp only [Std.Sat.Literal.negate, Bool.not_false, Bool.not_true, Literal.eval,
-      assignment] at hneg hev
-    · exact absurd hneg (by simpa using hev)
-    · exact (hcons x ⟨by simpa using hev, hneg⟩).elim
+    obtain ⟨⟨x, b⟩, hl, hev⟩ := List.any_eq_true.1 (d.derives.eval_eq_true (eval_assignment hall))
+    grind [hsub _ (hc _ hl), hcons x, Std.Sat.Literal.negate, assignment, Literal.eval]
 
 /-! ### The search without skipping finds the solver's answer -/
 
@@ -248,12 +207,9 @@ def openVars (φ : CNF ℕ) (π : List (Literal ℕ)) : List ℕ :=
 
 theorem openVars_cons (φ : CNF ℕ) (π : List (Literal ℕ)) (l : Literal ℕ) :
     openVars φ (l :: π) = (openVars φ π).erase l.1 := by
-  simp only [openVars]
-  rw [List.Nodup.erase_eq_filter (List.nodup_eraseDups.filter _), List.filter_filter]
-  congr 1
-  funext x
-  rw [assigned_cons]
-  by_cases hx : x = l.1 <;> simp [hx, bne, Bool.and_comm]
+  rw [openVars, openVars, List.Nodup.erase_eq_filter (List.nodup_eraseDups.filter _),
+    List.filter_filter]
+  exact List.filter_congr fun x _ => by grind [assigned_cons]
 
 theorem mem_openVars {φ : CNF ℕ} {π : List (Literal ℕ)} {x : ℕ} :
     x ∈ openVars φ π ↔ x ∈ φ.vars ∧ Assigned π x = false := by
@@ -263,29 +219,19 @@ theorem mem_openVars {φ : CNF ℕ} {π : List (Literal ℕ)} {x : ℕ} :
 assignments with a literal on the variable of `l` added have fewer. -/
 theorem length_openVars_cons_le {φ : CNF ℕ} {π : List (Literal ℕ)} {l : Literal ℕ} {fuel : ℕ}
     (hs : status φ π = .branch l) (hf : (openVars φ π).length ≤ fuel) :
-    ∃ f, fuel = f + 1 ∧ ∀ l' : Literal ℕ, l'.1 = l.1 → (openVars φ (l' :: π)).length ≤ f := by
-  obtain ⟨hv, ha⟩ := assigned_of_status_eq_branch hs
-  have hmem : l.1 ∈ openVars φ π := mem_openVars.2 ⟨hv, ha⟩
-  have := List.length_pos_of_mem hmem
-  refine ⟨fuel - 1, by omega, fun l' hl' => ?_⟩
-  rw [openVars_cons, hl', List.length_erase_of_mem hmem]
-  omega
+    ∃ f, fuel = f + 1 ∧ ∀ l' : Literal ℕ, l'.1 = l.1 → (openVars φ (l' :: π)).length ≤ f :=
+  have hmem : l.1 ∈ openVars φ π := mem_openVars.2 (assigned_of_status_eq_branch hs)
+  ⟨fuel - 1, by grind [List.length_pos_of_mem hmem], fun _ hl' => by
+    grind [openVars_cons, List.length_erase_of_mem hmem]⟩
 
 /-- The literal of the solver's branch is `nextLiteral` when the open variables are listed in the
 order of their first occurrences. -/
 theorem branchLiteral_eq {φ : CNF ℕ} {π : List (Literal ℕ)} {x : ℕ} {xs : List ℕ}
     (hvs : x :: xs = openVars φ π) : (branchLiteral φ π x xs).val = nextLiteral φ π := by
-  unfold branchLiteral nextLiteral
-  split
-  next l hl =>
-    obtain ⟨hv, hn, hp⟩ := unitLiteral?_spec hl
-    have hmem : l.1 ∈ x :: xs := hvs ▸ mem_openVars.2 ⟨hv, assigned_eq_false_iff.2 <| by
-      rcases l with ⟨v, _ | _⟩ <;> simp_all [Std.Sat.Literal.negate]⟩
-    simp [hmem, hl]
-  next hl =>
-    have hhead : (openVars φ π).head? = some x := hvs ▸ rfl
-    rw [openVars, List.head?_filter, List.find?_eraseDups] at hhead
-    simp [hhead, hl]
+  cases hl : unitLiteral? φ π
+  · simp only [branchLiteral, nextLiteral, hl, Option.getD_some, show (φ.vars.find? _) = some x by
+      simpa [openVars, List.head?_filter, List.find?_eraseDups] using congrArg List.head? hvs.symm]
+  · simp [branchLiteral, nextLiteral, hl, hvs ▸ mem_openVars.2 (assigned_of_unitLiteral? hl)]
 
 /-- The model of an outcome, if it is one. -/
 def Outcome.model? {φ : CNF ℕ} {π : List (Literal ℕ)} : Outcome φ π → Option (ℕ → Bool)
@@ -304,79 +250,37 @@ assignment, the solver's search returns a model exactly when the search without 
 one, and then it is the model of the partial assignment found. -/
 theorem model?_search (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal ℕ)) → (vs : List ℕ) →
     (hvs : OpenVars φ π vs) → (hfuel : vs.length ≤ fuel) → vs = openVars φ π → Consistent π →
-    (search φ fuel π vs hvs hfuel).model? = (dfs φ fuel π).map assignment := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro π vs hvs hfuel hvo hπ
-    obtain rfl : vs = [] := List.eq_nil_of_length_eq_zero (by omega)
+    (search φ fuel π vs hvs hfuel).model? = (dfs φ fuel π).map assignment
+  | fuel, π, vs, hvs, hfuel, hvo, hπ => by
     rw [search]
-    split
-    · rename_i c hfind
-      simp [Outcome.model?, dfs, status, hfind]
-    · rename_i hfind
+    split <;> rename_i hfind
+    · cases fuel <;> simp [Outcome.model?, dfs, status, hfind]
+    split <;> rename_i hsat
+    · cases fuel <;> simp [Outcome.model?, dfs, status_eq_sat_iff.2 ⟨hfind, hsat⟩]
+    rcases vs with _ | ⟨x, xs⟩
+    · grind [all_any_holds hfind, hvs.covers]
+    cases fuel with
+    | zero => simp at hfuel
+    | succ fuel =>
+      dsimp only
+      rcases hbr : branchLiteral φ π x xs with ⟨⟨v, b⟩, hv⟩
+      have hst : status φ π = .branch (v, b) := by
+        simpa [status, hfind, hsat, hbr] using (branchLiteral_eq hvo).symm
+      have ih (b' : Bool) := model?_search φ fuel ((v, b') :: π) _ (hvs.erase v b')
+        (Nat.le_of_succ_le_succ ((List.length_erase_add_one hv).trans_le hfuel))
+        (by rw [hvo, openVars_cons]) (hπ.cons (l := (v, b')) (assigned_of_status_eq_branch hst).2)
+      simp only [dfs, hst, Std.Sat.Literal.negate]
       split
-      · rename_i hsat
-        simp [Outcome.model?, dfs, status_eq_sat_iff.2 ⟨hfind, hsat⟩]
-      · exact absurd (all_any_holds hfind fun x hx => (hvs.covers x hx).resolve_left
-          List.not_mem_nil) ‹_›
-  | succ fuel ih =>
-    intro π vs hvs hfuel hvo hπ
-    rw [search]
-    split
-    · rename_i c hfind
-      simp [Outcome.model?, dfs, status, hfind]
-    · rename_i hfind
-      split
-      · rename_i hsat
-        simp [Outcome.model?, dfs, status_eq_sat_iff.2 ⟨hfind, hsat⟩]
-      · rename_i hsat
+      · next hs₁ => cases h : dfs φ fuel ((v, b) :: π) <;> simpa [hs₁, h, Outcome.model?] using ih b
+      · next c₁ d₁ h₁ hs₁ =>
+        rw [show dfs φ fuel ((v, b) :: π) = none by
+          simpa [hs₁, Outcome.model?] using (ih b).symm, Option.none_or]
         split
-        · exact absurd (all_any_holds hfind fun x hx =>
-            (‹OpenVars φ π []›.covers x hx).resolve_left List.not_mem_nil) hsat
-        · omega
-        · rename_i x xs fuel' hvs' hlen' hfe _
-          obtain rfl : fuel = fuel' := by omega
-          have hst : status φ π = .branch (nextLiteral φ π) := by simp [status, hfind, hsat]
-          split
-          rename_i v b hv hbr
-          have hbl : (v, b) = nextLiteral φ π := by simpa [hbr] using branchLiteral_eq hvo
-          have hdfs : dfs φ (fuel + 1) π =
-              (dfs φ fuel ((v, b) :: π)).or (dfs φ fuel ((v, !b) :: π)) := by
-            rw [dfs, hst, ← hbl]; rfl
-          have hun : Assigned π v = false := by
-            simpa [← hbl] using (assigned_of_status_eq_branch hst).2
-          have hl : ((x :: xs).erase v).length ≤ fuel := by
-            rw [List.length_erase_of_mem hv]; simp only [List.length_cons] at hlen' ⊢; omega
-          have ih₁ := ih _ _ (hvs'.erase v b) hl (by rw [hvo, openVars_cons]) (hπ.cons hun)
-          have hc₂ : Consistent ((v, !b) :: π) := hπ.cons (l := (v, !b)) hun
-          have ih₂ := ih _ _ (hvs'.erase v !b) hl (by rw [hvo, openVars_cons]) hc₂
-          rw [hdfs]
-          dsimp only
-          split
-          · rename_i σ h hs₁
-            rw [hs₁] at ih₁
-            cases hd : dfs φ fuel ((v, b) :: π) <;>
-              simp only [hd, Outcome.model?, Option.map_some, Option.map_none, Option.some_or,
-                reduceCtorEq] at ih₁ ⊢
-            exact ih₁
-          · rename_i c₁ d₁ h₁ hs₁
-            rw [hs₁] at ih₁
-            have hd₁ : dfs φ fuel ((v, b) :: π) = none :=
-              Option.eq_none_iff_forall_ne_some.2 fun π' hd => by simp [hd, Outcome.model?] at ih₁
-            rw [hd₁, Option.none_or]
-            split
-            · split <;> rename_i hs₂ <;> rw [hs₂] at ih₂
-              · exact ih₂
-              · rw [Outcome.model?] at ih₂
-                split
-                · rwa [model?_resolveBranches]
-                · exact ih₂
-            · rename_i hn
-              rw [dfs_eq_none_of_derivation hc₂ d₁ (fun l hl => List.mem_cons_of_mem _
-                (Literal.negate_mem_of_mem_cons (h₁ l hl) (by rintro rfl; exact hn (by
-                  simpa [Std.Sat.Literal.negate] using hl)))) fuel]
-              rfl
+        · split <;> rename_i hs₂ <;> rw [← ih !b, hs₂] <;>
+            first | rfl | (split <;> first | exact model?_resolveBranches .. | rfl)
+        · simp only [Outcome.model?, Option.map_none, dfs_eq_none_of_derivation
+            (hπ.cons (l := (v, !b)) (assigned_of_status_eq_branch hst).2) d₁
+            (fun l hl => by grind [h₁ _ hl, negate_negate, Std.Sat.Literal.negate]) fuel]
 
 /-- The number of distinct variables of `φ`: the depth of the search tree. -/
 def depth (φ : CNF ℕ) : ℕ := φ.vars.eraseDups.length
@@ -390,23 +294,14 @@ theorem model?_dpll (φ : CNF ℕ) : (dpll φ).model? = (dfs φ (depth φ) []).m
 /-- **The search without skipping finds the solver's model.** -/
 theorem solve_eq_sat_iff_dfs {φ : CNF ℕ} {σ : ℕ → Bool} :
     solve φ = .sat σ ↔ ∃ π, dfs φ (depth φ) [] = some π ∧ σ = assignment π := by
-  have h := model?_dpll φ
-  unfold solve
-  split <;> rename_i hd <;> rw [hd] at h
-  · cases hdfs : dfs φ (depth φ) [] <;> grind [Outcome.model?]
-  · simp_all [Outcome.model?, Option.none_eq_map_iff]
+  have := model?_dpll φ
+  cases hd : dpll φ <;> cases hdfs : dfs φ (depth φ) [] <;> grind [solve, Outcome.model?]
 
 /-- **The search without skipping decides satisfiability as the solver does.** -/
 theorem isSat_solve_eq_isSome_dfs (φ : CNF ℕ) :
     (solve φ).isSat = (dfs φ (depth φ) []).isSome := by
-  cases hs : solve φ with
-  | sat σ =>
-    obtain ⟨π, hπ, -⟩ := solve_eq_sat_iff_dfs.1 hs
-    simp [Result.isSat, hπ]
-  | unsat cert =>
-    cases hd : dfs φ (depth φ) [] with
-    | none => rfl
-    | some π => exact absurd (solve_eq_sat_iff_dfs.2 ⟨π, hd, rfl⟩) (by simp [hs])
+  have := model?_dpll φ
+  cases a : dpll φ <;> cases b : dfs φ (depth φ) [] <;> grind [solve, Result.isSat, Outcome.model?]
 
 /-! ### The search with an explicit trail -/
 
@@ -462,15 +357,15 @@ theorem step_of_status_eq_conflict {φ : CNF ℕ} {t : Trail} (h : status φ (li
     step φ t = match backtrack t with
       | none => .inl .unsat
       | some t' => .inr t' := by
-  unfold step; rw [h]
+  simp [step, h]
 
 theorem step_of_status_eq_sat {φ : CNF ℕ} {t : Trail} (h : status φ (lits t) = .sat) :
     step φ t = .inl (.sat (lits t)) := by
-  unfold step; rw [h]
+  simp [step, h]
 
 theorem step_of_status_eq_branch {φ : CNF ℕ} {t : Trail} {l : Literal ℕ}
     (h : status φ (lits t) = .branch l) : step φ t = .inr (⟨l, false⟩ :: t) := by
-  unfold step; rw [h]
+  simp [step, h]
 
 /-- **The run** of at most `k` steps from the trail `t`: its answer, or `none` if the steps run
 out. -/
@@ -493,13 +388,9 @@ theorem nodes_lt (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal ℕ)) →
     nodes φ fuel π < 2 ^ (fuel + 1)
   | 0, _ => by simp [nodes]
   | fuel + 1, π => by
-    have h₁ := nodes_lt φ fuel
-    unfold nodes
-    split
-    · rename_i l _
-      have := h₁ (l :: π); have := h₁ (l.negate :: π)
-      rw [Nat.pow_succ]; omega
-    · exact Nat.one_lt_two_pow (by omega)
+    cases hs : status φ π <;> simp only [nodes, hs] <;>
+      try exact Nat.one_lt_two_pow (Nat.succ_ne_zero _)
+    grind [nodes_lt φ fuel (‹_› :: π), nodes_lt φ fuel (‹Literal ℕ›.negate :: π), Nat.pow_succ]
 
 /-- What a run does after the subtree at the top of the trail: the model found in it, or else
 the backtracked trail continuing with `k` steps. -/
@@ -522,29 +413,19 @@ theorem run_add_nodes (φ : CNF ℕ) : (fuel : ℕ) → (t : Trail) → (k : ℕ
     (openVars φ (lits t)).length ≤ fuel →
     run φ (k + nodes φ fuel (lits t)) t = after φ k t (dfs φ fuel (lits t))
   | fuel, t, k, hf => by
-    cases hs : status φ (lits t) with
-    | sat =>
-      cases fuel <;> simp [nodes, dfs, hs, run, step, after]
-    | conflict =>
-      cases fuel <;> cases hb : backtrack t <;> simp [nodes, dfs, hs, run, step, after, hb]
-    | branch l =>
+    cases hs : status φ (lits t)
+    · cases fuel <;> cases hb : backtrack t <;> simp [nodes, dfs, hs, run, step, after, hb]
+    · cases fuel <;> simp [nodes, dfs, hs, run, step, after]
+    · rename_i l
       obtain ⟨fuel, rfl, hlen⟩ := length_openVars_cons_le hs hf
-      have ih₁ := run_add_nodes φ fuel (⟨l, false⟩ :: t)
-        (k + nodes φ fuel (l.negate :: lits t)) (hlen l rfl)
-      have ih₂ := run_add_nodes φ fuel (⟨l.negate, true⟩ :: t) k (hlen l.negate rfl)
-      simp only [lits_cons] at ih₁ ih₂
-      have hn : k + nodes φ (fuel + 1) (lits t) =
-          (k + nodes φ fuel (l.negate :: lits t) + nodes φ fuel (l :: lits t)) + 1 := by
-        simp only [nodes, hs]; omega
-      simp only [hn, run, step, dfs, hs, ih₁]
-      cases dfs φ fuel (l :: lits t) with
-      | some π => rfl
-      | none =>
-        simp only [after, backtrack_cons_false, Option.none_or]
-        rw [ih₂]
-        cases dfs φ fuel (l.negate :: lits t) with
-        | some π => rfl
-        | none => simp only [after, backtrack_cons_true]
+      rw [show k + nodes φ (fuel + 1) (lits t) =
+          k + nodes φ fuel (l.negate :: lits t) + nodes φ fuel (l :: lits t) + 1 by grind [nodes]]
+      simp only [run, step, dfs, hs]
+      rw [← lits_cons l false t, run_add_nodes φ fuel (⟨l, false⟩ :: t) _ (hlen l rfl), lits_cons]
+      cases dfs φ fuel (l :: lits t) <;>
+        simp only [after, backtrack_cons_false, Option.none_or, Option.some_or]
+      rw [← lits_cons l.negate true t, run_add_nodes φ fuel (⟨l.negate, true⟩ :: t) k (hlen _ rfl)]
+      cases dfs φ fuel (l.negate :: lits t) <;> simp [after, backtrack_cons_true]
   termination_by fuel => fuel
 
 /-- The answer of the search without skipping. -/
@@ -556,12 +437,10 @@ def answer (φ : CNF ℕ) : Answer :=
 /-- **The trail run finds the answer** within `2 ^ (N + 1)` steps, where `N` is the number of
 distinct variables of `φ`. -/
 theorem run_answer (φ : CNF ℕ) :
-    ∃ k ≤ 2 ^ (depth φ + 1), run φ k [] = some (answer φ) := by
-  have h := run_add_nodes φ (depth φ) [] 0 (by simp [lits, openVars_nil, depth])
-  rw [Nat.zero_add, lits_nil] at h
-  refine ⟨nodes φ (depth φ) [], (nodes_lt φ (depth φ) []).le, ?_⟩
-  rw [h, answer]
-  cases dfs φ (depth φ) [] <;> rfl
+    ∃ k ≤ 2 ^ (depth φ + 1), run φ k [] = some (answer φ) :=
+  ⟨nodes φ (depth φ) [], (nodes_lt φ (depth φ) []).le, by
+    have h := run_add_nodes φ (depth φ) [] 0 (by simp [openVars_nil, depth])
+    cases hd : dfs φ (depth φ) [] <;> simpa [answer, after, backtrack, hd] using h⟩
 
 end Trail
 

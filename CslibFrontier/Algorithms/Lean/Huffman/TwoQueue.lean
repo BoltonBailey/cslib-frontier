@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Huffman.Optimality
-import Mathlib.Data.List.Sort
 
 /-!
 # Two-Queue Huffman Construction
@@ -152,8 +151,7 @@ theorem wf_checkf (f b : List γ) : (checkf f b).WF := by
 
 @[simp] theorem toList_enqueue (q : FifoQueue γ) (x : γ) :
     (q.enqueue x).toList = q.toList ++ [x] := by
-  rw [enqueue, toList_checkf, toList]
-  simp [List.append_assoc]
+  rw [enqueue, toList_checkf, toList, List.reverse_cons, List.append_assoc]
 
 @[simp] theorem size_enqueue (q : FifoQueue γ) (x : γ) :
     (q.enqueue x).size = q.size + 1 := by
@@ -171,25 +169,21 @@ theorem front_cons_spec {q : FifoQueue γ} {x : γ} {f : List γ} (hf : q.front 
   ⟨by rw [toList, hf, toList_checkf, List.cons_append], wf_checkf f q.back⟩
 
 theorem peek?_eq_head? {q : FifoQueue γ} (hwf : q.WF) : q.peek? = q.toList.head? := by
-  cases hf : q.front
-  · simp [peek?, hf, toList_eq_nil_of_front_eq_nil hwf hf]
-  · simp [peek?, toList, hf]
+  cases hf : q.front <;> simp_all [peek?, toList, WF]
 
 theorem dequeue?_spec {q : FifoQueue γ} (hwf : q.WF) :
     match q.dequeue? with
     | none => q.toList = []
     | some (x, q') => q.toList = x :: q'.toList ∧ q'.WF := by
-  unfold dequeue?
   cases hf : q.front with
-  | nil => exact toList_eq_nil_of_front_eq_nil hwf hf
-  | cons x f => exact front_cons_spec hf
+  | nil => simpa [dequeue?, hf] using toList_eq_nil_of_front_eq_nil hwf hf
+  | cons _ _ => simpa [dequeue?, hf] using front_cons_spec hf
 
 /-- Potential bound for `enqueue` with potential `Φ(q) = q.back.length`:
 reversal steps plus `ΔΦ` is at most `1`. -/
 theorem enqueue_revCost_bound (q : FifoQueue γ) (x : γ) :
     checkfRevCost q.front (x :: q.back) + (q.enqueue x).back.length ≤ q.back.length + 1 := by
-  rw [enqueue]
-  cases q.front <;> simp [checkf, checkfRevCost]
+  rcases q with ⟨_ | _, _⟩ <;> simp [enqueue, checkf, checkfRevCost]
 
 /-- Potential bound for `dequeue?` with potential `Φ(q) = q.back.length`:
 reversal steps plus `ΔΦ` is `0`. -/
@@ -237,19 +231,12 @@ theorem popMin_spec_toList {α β : Type u} [LE β] [DecidableRel (· ≤ · : �
         popMin q₁ q₂ = some (x, xs, q₂)
       else
         ∃ q₂', popMin q₁ q₂ = some (y, x :: xs, q₂') ∧ q₂'.WF ∧ q₂'.toList = ys := by
-  unfold popMin
-  cases h2 : q₂.front with
-  | nil =>
-    have hnil := FifoQueue.toList_eq_nil_of_front_eq_nil hwf h2
-    cases q₁ <;> simp [hnil]
-  | cons y f =>
-    rcases FifoQueue.front_cons_spec h2 with ⟨hto, hwf'⟩
-    rw [hto]
-    rcases q₁ with _ | ⟨x, xs⟩
-    · exact ⟨FifoQueue.checkf f q₂.back, rfl, hwf', rfl⟩
-    · dsimp only
-      split_ifs
-      exacts [rfl, ⟨FifoQueue.checkf f q₂.back, rfl, hwf', rfl⟩]
+  rcases q₂ with ⟨_ | ⟨y, f⟩, b⟩
+  · cases q₁ <;> simp [popMin, FifoQueue.toList_eq_nil_of_front_eq_nil hwf rfl]
+  · cases q₁ <;> simp only [popMin, FifoQueue.toList, List.cons_append]
+    · exact ⟨_, rfl, FifoQueue.wf_checkf f b, FifoQueue.toList_checkf f b⟩
+    · split_ifs
+      exacts [rfl, ⟨_, rfl, FifoQueue.wf_checkf f b, FifoQueue.toList_checkf f b⟩]
 
 private theorem popMin_size_eq {α β : Type u} [LE β] [DecidableRel (· ≤ · : β → β → Prop)]
     {q₁ q₁' : List (WeightedTree α β)} {q₂ q₂' : FifoQueue (WeightedTree α β)}
@@ -257,12 +244,8 @@ private theorem popMin_size_eq {α β : Type u} [LE β] [DecidableRel (· ≤ ·
     (h : popMin q₁ q₂ = some (u, q₁', q₂')) :
     q₁'.length + q₂'.size + 1 = q₁.length + q₂.size := by
   unfold popMin at h
-  rcases q₁ with _ | ⟨x, xs⟩ <;> cases h2 : q₂.front <;> simp only [h2] at h
-  · cases h
-  all_goals
-    (try split_ifs at h) <;> simp only [Option.some.injEq, Prod.mk.injEq] at h <;>
-      obtain ⟨_, rfl, rfl⟩ := h <;> (try rw [FifoQueue.size_checkf]) <;>
-      simp [FifoQueue.size, h2] <;> omega
+  rcases q₁ with _ | ⟨x, xs⟩ <;> rcases q₂ with ⟨_ | ⟨y, f⟩, b⟩ <;>
+    grind [FifoQueue.size, FifoQueue.size_checkf]
 
 /-- Fuel-driven merge loop of van Leeuwen's two-queue Huffman algorithm ([VanLeeuwen1976]). -/
 private def twoQueueSteps {α β : Type u} [Add β] [LE β] [DecidableRel (· ≤ · : β → β → Prop)] :
@@ -283,31 +266,20 @@ def twoQueueLoop {α β : Type u} [Add β] [LE β] [DecidableRel (· ≤ · : β
     Option (CodeTree α) :=
   twoQueueSteps (q₁.length + q₂.size) q₁ q₂
 
-private theorem twoQueueSteps_eq_twoQueueLoop {α β : Type u} [Add β] [LE β]
+private theorem twoQueueSteps_succ {α β : Type u} [Add β] [LE β]
     [DecidableRel (· ≤ · : β → β → Prop)] :
     ∀ (fuel : ℕ) (q₁ : List (WeightedTree α β)) (q₂ : FifoQueue (WeightedTree α β)),
       q₁.length + q₂.size ≤ fuel →
-      twoQueueSteps fuel q₁ q₂ = twoQueueLoop q₁ q₂
-  | 0, q₁, q₂, hle => by simp [twoQueueLoop, Nat.eq_zero_of_le_zero hle]
+      twoQueueSteps (fuel + 1) q₁ q₂ = twoQueueSteps fuel q₁ q₂
+  | 0, q₁, q₂, hle => by
+    rcases q₁ with _ | _ <;> rcases q₂ with ⟨_ | _, _⟩ <;>
+      simp [twoQueueSteps, popMin, FifoQueue.size] at hle ⊢
   | fuel + 1, q₁, q₂, hle => by
-    unfold twoQueueLoop
-    rcases hsz : q₁.length + q₂.size with _ | n
-    · have hq₁ : q₁ = [] := List.length_eq_zero_iff.mp (by omega)
-      have hf : q₂.front = [] := List.length_eq_zero_iff.mp (by rw [FifoQueue.size] at hsz; omega)
-      simp [twoQueueSteps, popMin, hq₁, hf]
-    · simp only [twoQueueSteps]
-      rcases hr₁ : popMin q₁ q₂ with _ | ⟨a, q₁', q₂'⟩
-      · rfl
-      · have hsz₁ := popMin_size_eq hr₁
-        dsimp only
-        rcases hr₂ : popMin q₁' q₂' with _ | ⟨b, q₁'', q₂''⟩
-        · rfl
-        · have hsz₂ := popMin_size_eq hr₂
-          let q_next := q₂''.enqueue ⟨.branch a.tree b.tree, a.wt + b.wt⟩
-          exact (twoQueueSteps_eq_twoQueueLoop fuel q₁'' q_next
-              (by simp only [q_next, FifoQueue.size_enqueue]; omega)).trans
-            (twoQueueSteps_eq_twoQueueLoop n q₁'' q_next
-              (by simp only [q_next, FifoQueue.size_enqueue]; omega)).symm
+    simp only [twoQueueSteps]
+    split <;> [rfl; rename_i h₁]
+    split <;> [rfl; rename_i h₂]
+    exact twoQueueSteps_succ fuel _ _
+      (by grind [FifoQueue.size_enqueue, popMin_size_eq h₁, popMin_size_eq h₂])
 
 /-- Fuel-free unfolding equation for `twoQueueLoop`. -/
 theorem twoQueueLoop_step {α β : Type u} [Add β] [LE β] [DecidableRel (· ≤ · : β → β → Prop)]
@@ -320,16 +292,14 @@ theorem twoQueueLoop_step {α β : Type u} [Add β] [LE β] [DecidableRel (· �
         | none => some a.tree
         | some (b, q₁'', q₂'') =>
           twoQueueLoop q₁'' (q₂''.enqueue ⟨.branch a.tree b.tree, a.wt + b.wt⟩) := by
-  rw [← twoQueueSteps_eq_twoQueueLoop (q₁.length + q₂.size + 1) q₁ q₂ (Nat.le_succ _)]
-  simp only [twoQueueSteps]
-  rcases hr₁ : popMin q₁ q₂ with _ | ⟨a, q₁', q₂'⟩
-  · rfl
-  · have hsz₁ := popMin_size_eq hr₁
-    dsimp only
-    rcases hr₂ : popMin q₁' q₂' with _ | ⟨b, q₁'', q₂''⟩
-    · rfl
-    · have hsz₂ := popMin_size_eq hr₂
-      exact twoQueueSteps_eq_twoQueueLoop _ _ _ (by simp only [FifoQueue.size_enqueue]; omega)
+  rw [twoQueueLoop, ← twoQueueSteps_succ _ _ _ le_rfl, twoQueueSteps]
+  split <;> simp_all only
+  rename_i h₁
+  split <;> simp_all only
+  rename_i h₂
+  exact (congrArg (twoQueueSteps · _ _)
+    (by grind [FifoQueue.size_enqueue, popMin_size_eq h₁, popMin_size_eq h₂])).trans
+    (twoQueueSteps_succ _ _ _ le_rfl)
 
 /-- Two-queue Huffman construction from a symbol list `syms` sorted by `w` ([VanLeeuwen1976]). -/
 @[expose] def huffmanFromSorted {α β : Type u} [Add β] [LE β]
@@ -359,8 +329,7 @@ private structure TwoQueueInv {α β : Type u} [AddCommMonoid β] [LinearOrder �
   wt_eq : ∀ e ∈ q₁ ++ q₂.toList, e.wt = e.tree.weight w ∧ 0 ≤ e.wt
   sorted₁ : q₁.Pairwise (fun u v => u.wt ≤ v.wt)
   sorted₂ : q₂.toList.Pairwise (fun u v => u.wt ≤ v.wt)
-  q2_le_pair_sum : ∀ u v rest, (q₁ ++ q₂.toList).Perm (u :: v :: rest) →
-    ∀ z ∈ q₂.toList, z.wt ≤ u.wt + v.wt
+  q2_le : ∀ z ∈ q₂.toList, ∀ x ∈ q₁ ++ q₂.toList, z.wt ≤ x.wt + x.wt
 
 private theorem popMin_correct {α β : Type u} [LinearOrder β]
     {q₁ : List (WeightedTree α β)} {q₂ : FifoQueue (WeightedTree α β)}
@@ -377,43 +346,21 @@ private theorem popMin_correct {α β : Type u} [LinearOrder β]
       (q₁ ++ q₂.toList).Perm (u :: (q₁' ++ q₂'.toList)) ∧
       (∀ z ∈ q₁' ++ q₂'.toList, u.wt ≤ z.wt) := by
   have hspec := popMin_spec_toList q₁ hwf
-  rcases h1 : q₁ with _ | ⟨x, xs⟩ <;> rcases h2 : q₂.toList with _ | ⟨y, ys⟩
+  rcases h1 : q₁ with _ | ⟨x, xs⟩ <;> rcases h2 : q₂.toList with _ | ⟨y, ys⟩ <;>
+    simp only [h1, h2] at hspec
   · simp [h1, h2] at hne
-  · rw [h1, h2] at hspec
-    rcases hspec with ⟨q₂', hpop, hwf', hto'⟩
-    rw [h2, List.pairwise_cons] at hs₂
-    exact ⟨y, [], q₂', hpop, hwf', List.Pairwise.nil, hto' ▸ hs₂.2,
-      fun _ hz => List.mem_cons_of_mem y (hto' ▸ hz), hto' ▸ List.Perm.refl _,
-      fun z hz => hs₂.1 z (by simpa only [List.nil_append, hto'] using hz)⟩
-  · rw [h1, h2] at hspec
-    rw [h1, List.pairwise_cons] at hs₁
-    refine ⟨x, xs, q₂, hspec, hwf, hs₁.2, h2 ▸ hs₂, fun _ hz => h2 ▸ hz,
-      by simp [h2], fun z hz => hs₁.1 z (by simpa only [h2, List.append_nil] using hz)⟩
-  · rw [h1, h2] at hspec
-    dsimp only at hspec
-    have hs₁' := List.pairwise_cons.mp (h1 ▸ hs₁)
-    have hs₂' := List.pairwise_cons.mp (h2 ▸ hs₂)
-    by_cases hle : x.wt ≤ y.wt
-    · simp only [hle, ↓reduceIte] at hspec
-      exact ⟨x, xs, q₂, hspec, hwf, hs₁'.2, h2 ▸ hs₂, fun _ hz => h2 ▸ hz, by simp [h2],
-        List.forall_mem_append.mpr ⟨hs₁'.1, fun z hz => (List.forall_mem_cons
-          (p := fun z => x.wt ≤ z.wt)).mpr ⟨hle, fun _ h => le_trans hle (hs₂'.1 _ h)⟩ z
-          (h2 ▸ hz)⟩⟩
-    · simp only [hle, ↓reduceIte] at hspec
-      rcases hspec with ⟨q₂', hpop, hwf', hto'⟩
-      have hyx : y.wt ≤ x.wt := le_of_not_ge hle
-      exact ⟨y, x :: xs, q₂', hpop, hwf', h1 ▸ hs₁, hto' ▸ hs₂'.2,
-        fun _ hz => List.mem_cons_of_mem y (hto' ▸ hz), hto' ▸ List.perm_middle,
-        List.forall_mem_append.mpr
-          ⟨List.forall_mem_cons.mpr ⟨hyx, fun _ h => le_trans hyx (hs₁'.1 _ h)⟩,
-            fun z hz => hs₂'.1 z (hto' ▸ hz)⟩⟩
-
-private theorem pairwise_snoc_of_le {γ : Type*} {R : γ → γ → Prop} {L : List γ} {m : γ}
-    (hL : L.Pairwise R) (hm : ∀ z ∈ L, R z m) : (L ++ [m]).Pairwise R := by
-  rw [List.pairwise_append]
-  exact ⟨hL, List.pairwise_singleton R m, fun z hz _ hw => by
-    simp only [List.mem_singleton] at hw
-    exact hw ▸ hm z hz⟩
+  · obtain ⟨q₂', hpop, hwf', hto'⟩ := hspec
+    exact ⟨y, [], q₂', hpop, hwf', .nil, hto' ▸ (h2 ▸ hs₂).of_cons, by grind, by simp [hto'],
+      by grind [List.pairwise_cons]⟩
+  · exact ⟨x, xs, q₂, hspec, hwf, (h1 ▸ hs₁).of_cons, hs₂, fun _ h => h2 ▸ h, h2 ▸ .refl _,
+      by grind [List.pairwise_cons]⟩
+  · split_ifs at hspec with hle
+    · exact ⟨x, xs, q₂, hspec, hwf, (h1 ▸ hs₁).of_cons, hs₂, fun _ h => h2 ▸ h, h2 ▸ .refl _,
+        by grind [List.pairwise_cons, le_trans]⟩
+    · obtain ⟨q₂', hpop, hwf', hto'⟩ := hspec
+      exact ⟨y, x :: xs, q₂', hpop, hwf', h1 ▸ hs₁, hto' ▸ (h2 ▸ hs₂).of_cons, by grind,
+        hto' ▸ List.perm_middle (l₁ := x :: xs),
+        by grind [List.pairwise_cons, le_trans, le_of_not_ge]⟩
 
 private theorem twoQueueLoop_correct {α β : Type u}
     [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β]
@@ -422,86 +369,43 @@ private theorem twoQueueLoop_correct {α β : Type u}
     (hne : q₁ ++ q₂.toList ≠ []) :
     ∃ T, twoQueueLoop q₁ q₂ = some T ∧
       IsHuffmanBuild w ((q₁ ++ q₂.toList).map WeightedTree.tree) T := by
-  suffices h : ∀ (n : ℕ) (l₁ : List (WeightedTree α β)) (l₂ : FifoQueue (WeightedTree α β)),
-      l₁.length + l₂.size ≤ n →
-      TwoQueueInv w l₁ l₂ →
-      l₁ ++ l₂.toList ≠ [] →
-      ∃ T, twoQueueLoop l₁ l₂ = some T ∧
-        IsHuffmanBuild w ((l₁ ++ l₂.toList).map WeightedTree.tree) T from
-    h (q₁.length + q₂.size) q₁ q₂ le_rfl hinv hne
-  intro n
-  induction n with
-  | zero =>
-    intro l₁ l₂ h0 _ hne'
-    exact (hne' (List.length_eq_zero_iff.mp
-      (by rw [List.length_append, FifoQueue.length_toList]; omega))).elim
-  | succ n ih =>
-    intro l₁ l₂ hle hinv' hne'
-    rcases popMin_correct hinv'.wf hinv'.sorted₁ hinv'.sorted₂ hne' with
-      ⟨a, l₁', l₂', hr₁, hwf₁, hs₁', hs₂', hsub₁, hperm₁, hmin_a⟩
-    have hsz₁ := popMin_size_eq hr₁
-    rw [twoQueueLoop_step]
-    simp only [hr₁]
-    by_cases hne₂ : l₁' ++ l₂'.toList = []
-    · obtain ⟨hl₁'_nil, hto_nil⟩ := List.append_eq_nil_iff.mp hne₂
-      have hr₂_none : popMin l₁' l₂' = none := by
-        simpa [hl₁'_nil, hto_nil] using popMin_spec_toList l₁' hwf₁
-      refine ⟨a.tree, by simp [hr₂_none], .of_perm ?_ (.single a.tree)⟩
-      simpa only [hne₂, List.map_cons, List.map_nil] using hperm₁.map WeightedTree.tree
-    · rcases popMin_correct hwf₁ hs₁' hs₂' hne₂ with
-        ⟨b, l₁'', l₂'', hr₂, _, hs₁'', hs₂'', hsub₂, hperm₂, hmin_b⟩
-      have hsz₂ := popMin_size_eq hr₂
-      simp only [hr₂]
-      have hperm_ab : (l₁ ++ l₂.toList).Perm (a :: b :: (l₁'' ++ l₂''.toList)) :=
-        hperm₁.trans (hperm₂.cons a)
-      have ha_in : a ∈ l₁ ++ l₂.toList := hperm_ab.symm.subset List.mem_cons_self
-      have hb_in : b ∈ l₁ ++ l₂.toList :=
-        hperm_ab.symm.subset (List.mem_cons_of_mem a List.mem_cons_self)
-      have hsub_ab : ∀ {e}, e ∈ l₁'' ++ l₂''.toList → e ∈ l₁ ++ l₂.toList := fun he =>
-        hperm_ab.symm.subset (List.mem_cons_of_mem a (List.mem_cons_of_mem b he))
-      have hab : a.wt ≤ b.wt := hmin_a b (hperm₂.symm.subset List.mem_cons_self)
-      rcases hinv'.wt_eq a ha_in with ⟨ha_wt, ha_nonneg⟩
-      rcases hinv'.wt_eq b hb_in with ⟨hb_wt, hb_nonneg⟩
-      let m : WeightedTree α β := ⟨.branch a.tree b.tree, a.wt + b.wt⟩
-      let q_next := l₂''.enqueue m
-      have hq_next_to : q_next.toList = l₂''.toList ++ [m] := FifoQueue.toList_enqueue l₂'' m
-      have hq2_le_m : ∀ z ∈ l₂''.toList, z.wt ≤ m.wt := fun z hz =>
-        hinv'.q2_le_pair_sum a b _ hperm_ab z (hsub₁ z (hsub₂ z hz))
-      have hbm : b.wt ≤ m.wt := by simpa [m] using add_le_add ha_nonneg (le_refl b.wt)
-      have hb_le_all_new : ∀ x ∈ l₁'' ++ q_next.toList, b.wt ≤ x.wt := by
-        rw [hq_next_to, ← List.append_assoc]
-        exact List.forall_mem_append.mpr ⟨hmin_b, List.forall_mem_singleton.mpr hbm⟩
-      have hinv_next : TwoQueueInv w l₁'' q_next := by
-        refine ⟨FifoQueue.wf_enqueue l₂'' m, ?_, hs₁'',
-          hq_next_to ▸ pairwise_snoc_of_le hs₂'' hq2_le_m, ?_⟩
-        · rw [hq_next_to, ← List.append_assoc]
-          exact List.forall_mem_append.mpr ⟨fun e he => hinv'.wt_eq e (hsub_ab he),
-            List.forall_mem_singleton.mpr
-              ⟨by simp [m, ha_wt, hb_wt], add_nonneg ha_nonneg hb_nonneg⟩⟩
-        · intro u v rest huv z hz
-          have hm_uv : m.wt ≤ u.wt + v.wt := add_le_add
-            (le_trans hab (hb_le_all_new u (huv.symm.subset List.mem_cons_self)))
-            (hb_le_all_new v (huv.symm.subset (List.mem_cons_of_mem u List.mem_cons_self)))
-          rw [hq_next_to, List.mem_append, List.mem_singleton] at hz
-          rcases hz with hz | rfl
-          exacts [(hq2_le_m z hz).trans hm_uv, hm_uv]
-      have hne_next : l₁'' ++ q_next.toList ≠ [] := by simp [hq_next_to]
-      have hsz_next : l₁''.length + q_next.size ≤ n := by
-        simp only [q_next, FifoQueue.size_enqueue]; omega
-      rcases ih l₁'' q_next hsz_next hinv_next hne_next with ⟨T, hT_ret, hT_build⟩
-      refine ⟨T, hT_ret, ?_⟩
-      let F_rest := (l₁'' ++ l₂''.toList).map WeightedTree.tree
-      have hmin_pair : IsMinPair w ((l₁ ++ l₂.toList).map WeightedTree.tree)
-          a.tree b.tree F_rest := by
-        refine ⟨hperm_ab.map WeightedTree.tree, fun t ht => ?_⟩
-        rcases List.mem_map.mp ht with ⟨e, he, rfl⟩
-        rw [← ha_wt, ← hb_wt, ← (hinv'.wt_eq e (hsub_ab he)).1]
-        exact ⟨le_trans hab (hmin_b e he), hmin_b e he⟩
-      have hforest_perm : (CodeTree.branch a.tree b.tree :: F_rest).Perm
-          ((l₁'' ++ q_next.toList).map WeightedTree.tree) := by
-        rw [hq_next_to, ← List.append_assoc, List.map_append, List.map_singleton]
-        exact (List.perm_append_singleton m.tree F_rest).symm
-      exact IsHuffmanBuild.step hmin_pair (IsHuffmanBuild.of_perm hforest_perm hT_build)
+  obtain ⟨a, q₁', q₂', hr₁, hwf₁, hs₁', hs₂', hsub₁, hperm₁, hmin_a⟩ :=
+    popMin_correct hinv.wf hinv.sorted₁ hinv.sorted₂ hne
+  rw [twoQueueLoop_step, hr₁]
+  by_cases hne₂ : q₁' ++ q₂'.toList = []
+  · exact ⟨a.tree, by simp [show popMin q₁' q₂' = none by
+      simpa [List.append_eq_nil_iff.mp hne₂] using popMin_spec_toList q₁' hwf₁],
+      .of_perm (by simpa [hne₂] using hperm₁.map WeightedTree.tree) (.single _)⟩
+  obtain ⟨b, q₁'', q₂'', hr₂, _, hs₁'', hs₂'', hsub₂, hperm₂, hmin_b⟩ :=
+    popMin_correct hwf₁ hs₁' hs₂' hne₂
+  simp only [hr₂]
+  have hperm_ab := hperm₁.trans (hperm₂.cons a)
+  have hab := hmin_a b (hperm₂.symm.subset List.mem_cons_self)
+  obtain ⟨ha_wt, ha_nn⟩ := hinv.wt_eq a (hperm_ab.symm.subset List.mem_cons_self)
+  obtain ⟨hb_wt, hb_nn⟩ := hinv.wt_eq b (hperm_ab.symm.subset (by simp))
+  let m : WeightedTree α β := ⟨.branch a.tree b.tree, a.wt + b.wt⟩
+  have hq2_le_m z (hz : z ∈ q₂''.toList) : z.wt ≤ m.wt :=
+    (hinv.q2_le z (hsub₁ z (hsub₂ z hz)) a
+      (hperm_ab.symm.subset List.mem_cons_self)).trans (add_le_add le_rfl hab)
+  have hsub e (he : e ∈ q₁'' ++ q₂''.toList) := hinv.wt_eq e (hperm_ab.mem_iff.mpr (by simp [he]))
+  have hmem {e} (he : e ∈ q₁'' ++ (q₂''.enqueue m).toList) : e ∈ q₁'' ++ q₂''.toList ∨ e = m := by
+    simpa [← List.append_assoc] using he
+  have hb_le {x} (hx : x ∈ q₁'' ++ (q₂''.enqueue m).toList) :=
+    (hmem hx).elim (hmin_b x) (· ▸ le_add_of_nonneg_left ha_nn)
+  obtain ⟨T, hT_ret, hT_build⟩ := twoQueueLoop_correct (w := w)
+    ⟨FifoQueue.wf_enqueue q₂'' m,
+      fun e he => (hmem he).elim (hsub e) fun h =>
+        h ▸ ⟨by simp [m, ha_wt, hb_wt], add_nonneg ha_nn hb_nn⟩,
+      hs₁'', by simpa [List.pairwise_append] using ⟨hs₂'', hq2_le_m⟩,
+      fun z hz x hx => ((by simpa using hz : z ∈ q₂''.toList ∨ z = m).elim (hq2_le_m z)
+        (· ▸ le_rfl)).trans (add_le_add (hab.trans (hb_le hx)) (hb_le hx))⟩
+    (by simp)
+  exact ⟨T, hT_ret, .step ⟨hperm_ab.map _, List.forall_mem_map.mpr fun e he => by
+    simpa only [← ha_wt, ← hb_wt, ← (hsub e he).1] using ⟨hab.trans (hmin_b e he), hmin_b e he⟩⟩
+    (.of_perm (by simpa [← List.append_assoc] using (List.perm_append_singleton m.tree _).symm)
+      hT_build)⟩
+termination_by q₁.length + q₂.size
+decreasing_by grind [FifoQueue.size_enqueue, popMin_size_eq hr₁, popMin_size_eq hr₂]
 
 /-- **Correctness of Two-Queue Huffman Construction** ([VanLeeuwen1976]): on any nonempty symbol
 list `syms` sorted in nondecreasing order of `w` with nonnegative weights,
@@ -516,14 +420,12 @@ theorem huffmanFromSorted_spec {α β : Type u}
     ∃ T, huffmanFromSorted w syms = some T ∧
       IsHuffmanBuild w (syms.map .leaf) T ∧
       T.leaves.Perm syms := by
-  let q₁ := syms.map fun a => (⟨.leaf a, w a⟩ : WeightedTree α β)
-  have hinv : TwoQueueInv w q₁ FifoQueue.empty :=
-    ⟨FifoQueue.wf_empty, by simpa [q₁, FifoQueue.toList_empty] using hw,
-      by simpa [q₁, List.pairwise_map] using hsorted, .nil, fun _ _ _ _ _ hz => nomatch hz⟩
-  rcases twoQueueLoop_correct hinv (by simpa [q₁, FifoQueue.toList_empty] using hne) with
-    ⟨T, hT_ret, hT_build⟩
-  rw [FifoQueue.toList_empty, List.append_nil, List.map_map] at hT_build
-  exact ⟨T, hT_ret, hT_build, hT_build.leaves_perm⟩
+  obtain ⟨T, hret, hbuild⟩ := twoQueueLoop_correct (w := w)
+    (q₁ := syms.map fun a => ⟨.leaf a, w a⟩) (q₂ := FifoQueue.empty)
+    ⟨FifoQueue.wf_empty, by simpa using hw, by simpa [List.pairwise_map] using hsorted,
+      .nil, fun _ h => nomatch h⟩ (by simpa using hne)
+  rw [FifoQueue.toList_empty, List.append_nil, List.map_map] at hbuild
+  exact ⟨T, hret, hbuild, hbuild.leaves_perm⟩
 
 /-- **End-to-End Correctness of `huffman`**: on any nonempty symbol list `syms` with nonnegative
 weights, `huffman w syms` returns `some T` satisfying `IsHuffmanBuild w (syms.map .leaf) T` and
@@ -536,16 +438,20 @@ theorem huffman_spec {α β : Type u}
     ∃ T, huffman w syms = some T ∧
       IsHuffmanBuild w (syms.map .leaf) T ∧
       T.leaves.Perm syms := by
-  let sorted := syms.mergeSort fun a b => decide (w a ≤ w b)
-  have hperm : sorted.Perm syms := List.mergeSort_perm syms _
-  have hsorted_ne : sorted ≠ [] := fun hnil => hne (List.Perm.nil_eq (hnil ▸ hperm)).symm
-  have hpw : sorted.Pairwise (fun a b => w a ≤ w b) := by
-    simpa [decide_eq_true_eq] using
-      List.pairwise_mergeSort (le := fun a b => decide (w a ≤ w b)) (by grind) (by grind) syms
-  rcases huffmanFromSorted_spec hsorted_ne hpw (fun a ha => hw a (hperm.subset ha)) with
-    ⟨T, hT_eq, hT_build, hT_perm⟩
-  exact ⟨T, hT_eq, IsHuffmanBuild.of_perm (hperm.symm.map CodeTree.leaf) hT_build,
-    hT_perm.trans hperm⟩
+  have hperm := List.mergeSort_perm syms fun a b => decide (w a ≤ w b)
+  obtain ⟨T, hret, hbuild, hT_perm⟩ := huffmanFromSorted_spec (fun h => hne (h ▸ hperm).nil_eq.symm)
+    (by simpa [decide_eq_true_eq] using
+      List.pairwise_mergeSort (le := fun a b => decide (w a ≤ w b)) (by grind) (by grind) syms)
+    (fun a ha => hw a (hperm.subset ha))
+  exact ⟨T, hret, .of_perm (hperm.symm.map _) hbuild, hT_perm.trans hperm⟩
+
+private theorem isHuffmanBuild_of_huffman {α β : Type u}
+    [AddCommMonoid β] [LinearOrder β] [IsOrderedAddMonoid β]
+    {w : α → β} {syms : List α} {T : CodeTree α}
+    (hne : syms ≠ []) (hw : ∀ a ∈ syms, 0 ≤ w a) (hT : huffman w syms = some T) :
+    IsHuffmanBuild w (syms.map .leaf) T := by
+  obtain ⟨_, hT₀, hbuild, _⟩ := huffman_spec hne hw
+  exact Option.some.inj (hT₀.symm.trans hT) ▸ hbuild
 
 /-- **Optimality of `huffman` over Full Binary Code Trees**: the tree returned by `huffman w syms`
 minimizes `weightedPathLength w` among all full binary `CodeTree α`s with leaf multiset `syms`. -/
@@ -555,10 +461,9 @@ theorem huffman_optimal {α β : Type u}
     (hw : ∀ a ∈ syms, 0 ≤ w a)
     (hT : huffman w syms = some T)
     (T' : CodeTree α) (hT' : T'.leaves.Perm syms) :
-    T.weightedPathLength w ≤ T'.weightedPathLength w := by
-  have hne : syms ≠ [] := fun hnil => T'.leaves_ne_nil (List.Perm.eq_nil (hnil ▸ hT'))
-  obtain ⟨_, hT₀, hbuild, _⟩ := huffman_spec hne hw
-  exact (Option.some.inj (hT₀.symm.trans hT) ▸ hbuild).weightedPathLength_le T' hT'
+    T.weightedPathLength w ≤ T'.weightedPathLength w :=
+  (isHuffmanBuild_of_huffman (fun h => T'.leaves_ne_nil (h ▸ hT').eq_nil)
+    hw hT).weightedPathLength_le T' hT'
 
 /-- **Optimality of `huffman` over All Prefix-Free Binary Codes**: on distinct symbols `syms` with
 nonnegative weights, `huffman w syms` achieves weighted path length at most that of *any* injective
@@ -571,9 +476,8 @@ theorem huffman_optimal_isPrefixFree {α β : Type u}
     {code : α → List Bool}
     (hinj : Set.InjOn code {a | a ∈ syms})
     (hpf : InformationTheory.IsPrefixFree (code '' {a | a ∈ syms})) :
-    T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum := by
-  obtain ⟨_, hT₀, hbuild, _⟩ := huffman_spec hne hw
-  exact (Option.some.inj (hT₀.symm.trans hT) ▸ hbuild).weightedPathLength_le_of_isPrefixFree
+    T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum :=
+  (isHuffmanBuild_of_huffman hne hw hT).weightedPathLength_le_of_isPrefixFree
     hne hnodup hw hinj hpf
 
 /-- **Optimality of `huffman` over All Uniquely Decodable Binary Codes**: on at least two distinct
@@ -593,9 +497,8 @@ theorem huffman_optimal_isUniquelyDecodable {α β : Type u}
     (hinj : Set.InjOn code {a | a ∈ syms})
     (hud : InformationTheory.IsUniquelyDecodable (code '' {a | a ∈ syms})) :
     InformationTheory.IsUniquelyDecodable T.codewordSet ∧
-      T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum := by
-  obtain ⟨_, hT₀, hbuild, _⟩ := huffman_spec (List.ne_nil_of_length_pos (by omega)) hw
-  exact (Option.some.inj (hT₀.symm.trans hT) ▸ hbuild).weightedPathLength_le_of_isUniquelyDecodable
-    h2 hnodup hw hinj hud
+      T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum :=
+  (isHuffmanBuild_of_huffman (List.ne_nil_of_length_pos (by omega)) hw
+    hT).weightedPathLength_le_of_isUniquelyDecodable h2 hnodup hw hinj hud
 
 end Cslib.Algorithms.Lean.Huffman

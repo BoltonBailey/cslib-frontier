@@ -97,39 +97,19 @@ section Transpose
 
 variable [DecidableEq V] {adj : V → List V}
 
-private theorem foldl_transpose_mem (u : V) :
-    ∀ (l : List V) (rev : V → List V) (w x : V),
-      x ∈ (l.foldl (fun rev v => Function.update rev v (u :: rev v)) rev) w ↔
-        x ∈ rev w ∨ (x = u ∧ w ∈ l)
-  | [], rev, w, x => by simp
-  | v :: l, rev, w, x => by
-    rw [List.foldl_cons, foldl_transpose_mem]
-    by_cases hwv : w = v
-    · subst hwv
-      simp only [Function.update_self, List.mem_cons]
-      tauto
-    · simp only [Function.update_of_ne hwv, List.mem_cons]
-      tauto
+private theorem foldl_transpose_mem (u : V) (l : List V) (rev : V → List V) (w x : V) :
+    x ∈ (l.foldl (fun rev v => Function.update rev v (u :: rev v)) rev) w ↔
+      x ∈ rev w ∨ (x = u ∧ w ∈ l) := by
+  induction l generalizing rev <;> simp_all [Function.update_apply]
+  grind
 
-private theorem foldl_vs_transpose_mem :
-    ∀ (vs : List V) (rev : V → List V) (w x : V),
-      x ∈ (vs.foldl
-          (fun rev u => (adj u).foldl (fun rev v => Function.update rev v (u :: rev v)) rev)
-          rev) w ↔
-        x ∈ rev w ∨ (x ∈ vs ∧ w ∈ adj x)
-  | [], rev, w, x => by simp
-  | u :: vs, rev, w, x => by
-    rw [List.foldl_cons, foldl_vs_transpose_mem, foldl_transpose_mem]
-    simp only [List.mem_cons]
-    constructor
-    · rintro ((hx | ⟨rfl, hw⟩) | ⟨hx, hw⟩)
-      · exact .inl hx
-      · exact .inr ⟨.inl rfl, hw⟩
-      · exact .inr ⟨.inr hx, hw⟩
-    · rintro (hx | ⟨rfl | hx, hw⟩)
-      · exact .inl (.inl hx)
-      · exact .inl (.inr ⟨rfl, hw⟩)
-      · exact .inr ⟨hx, hw⟩
+private theorem foldl_vs_transpose_mem (vs : List V) (rev : V → List V) (w x : V) :
+    x ∈ (vs.foldl
+        (fun rev u => (adj u).foldl (fun rev v => Function.update rev v (u :: rev v)) rev)
+        rev) w ↔
+      x ∈ rev w ∨ (x ∈ vs ∧ w ∈ adj x) := by
+  induction vs generalizing rev <;> simp_all [foldl_transpose_mem]
+  grind
 
 theorem mem_transposeAdj {vs : List V} {w x : V} :
     x ∈ transposeAdj adj vs w ↔ x ∈ vs ∧ w ∈ adj x := by
@@ -142,9 +122,8 @@ theorem edge_transposeAdj_iff {vs : List V} (hvs : ∀ v, v ∈ vs) {u v : V} :
 theorem reflTransGen_edge_transposeAdj_iff {vs : List V} (hvs : ∀ v, v ∈ vs) {u v : V} :
     Relation.ReflTransGen (Edge (transposeAdj adj vs)) u v ↔
       Relation.ReflTransGen (Edge adj) v u := by
-  have hrel : Edge (transposeAdj adj vs) = Function.swap (Edge adj) :=
-    funext fun a => funext fun b => propext (edge_transposeAdj_iff hvs)
-  rw [hrel, Relation.reflTransGen_swap]
+  rw [show Edge (transposeAdj adj vs) = Function.swap (Edge adj) from
+    funext₂ fun _ _ => propext (edge_transposeAdj_iff hvs), Relation.reflTransGen_swap]
 
 omit [DecidableEq V] in
 /-- Consing onto one adjacency-list entry increases the total adjacency-list length by `1`. -/
@@ -155,26 +134,19 @@ theorem sum_length_update_cons {α β : Type*} [DecidableEq α] [Fintype α] (f 
     ← Finset.add_sum_erase _ (fun w => (f w).length) (Finset.mem_univ u), List.length_cons]
   omega
 
-private theorem sum_length_foldl_update [Fintype V] (u : V) :
-    ∀ (l : List V) (rev : V → List V),
-      (∑ w, ((l.foldl (fun rev v => Function.update rev v (u :: rev v)) rev) w).length) =
-        (∑ w, (rev w).length) + l.length
-  | [], rev => by simp
-  | v :: l, rev => by
-    rw [List.foldl_cons, sum_length_foldl_update u l, List.length_cons, sum_length_update_cons]
-    omega
+private theorem sum_length_foldl_update [Fintype V] (u : V) (l : List V) (rev : V → List V) :
+    (∑ w, ((l.foldl (fun rev v => Function.update rev v (u :: rev v)) rev) w).length) =
+      (∑ w, (rev w).length) + l.length := by
+  induction l generalizing rev <;> simp_all [sum_length_update_cons]
+  omega
 
-private theorem sum_length_foldl_vs [Fintype V] :
-    ∀ (vs : List V) (rev : V → List V),
-      (∑ w, ((vs.foldl
-          (fun rev u => (adj u).foldl (fun rev v => Function.update rev v (u :: rev v)) rev)
-          rev) w).length) =
-        (∑ w, (rev w).length) + outDegreeSum adj vs
-  | [], rev => by simp [outDegreeSum]
-  | u :: vs, rev => by
-    rw [List.foldl_cons, sum_length_foldl_vs, sum_length_foldl_update]
-    simp only [outDegreeSum, List.map_cons, List.sum_cons]
-    omega
+private theorem sum_length_foldl_vs [Fintype V] (vs : List V) (rev : V → List V) :
+    (∑ w, ((vs.foldl
+        (fun rev u => (adj u).foldl (fun rev v => Function.update rev v (u :: rev v)) rev)
+        rev) w).length) =
+      (∑ w, (rev w).length) + outDegreeSum adj vs := by
+  induction vs generalizing rev <;> simp_all [sum_length_foldl_update, outDegreeSum]
+  omega
 
 theorem sum_length_transposeAdj [Fintype V] (adj : V → List V) (vs : List V) :
     (∑ w, (transposeAdj adj vs w).length) = outDegreeSum adj vs := by
@@ -214,14 +186,6 @@ private theorem reach_of_closed {g : V → List V} {vis : Finset V}
   (Relation.preserves_reflTransGen_iff (r := Edge g) (P := (· ∈ vis))).mpr
     (fun v x hvx hv => hcl v hv x hvx) h hu
 
-private theorem dfs_visited_of_closed [Fintype V] {g : V → List V} {k : ℕ}
-    (hk : Fintype.card V ≤ k) {vis : Finset V} (hcl : ∀ u ∈ vis, ∀ v ∈ g u, v ∈ vis) :
-    (dfs g k vis.toList).visited = vis := by
-  ext w
-  rw [mem_dfs_visited_iff hk]
-  simp only [Finset.mem_toList]
-  exact ⟨fun ⟨u, hu, huw⟩ => reach_of_closed hcl hu huw, fun hw => ⟨w, hw, .refl⟩⟩
-
 private theorem visit_nil_spec [Fintype V] {g : V → List V} {k : ℕ}
     (hk : Fintype.card V ≤ k) {vis : Finset V} (hcl : ∀ u ∈ vis, ∀ v ∈ g u, v ∈ vis) (r : V) :
     (∀ w, w ∈ (visit g k r ⟨vis, []⟩).visited ↔
@@ -229,51 +193,20 @@ private theorem visit_nil_spec [Fintype V] {g : V → List V} {k : ℕ}
       (visit g k r ⟨vis, []⟩).finished.Nodup ∧
       (∀ w, w ∈ (visit g k r ⟨vis, []⟩).finished ↔
         w ∉ vis ∧ Relation.ReflTransGen (Edge g) r w) := by
-  have hd_eq : dfs g k vis.toList = ⟨vis, (dfs g k vis.toList).finished⟩ := by
-    cases hd : dfs g k vis.toList with
-    | mk v f =>
-      have hv : v = vis := by simpa [hd] using dfs_visited_of_closed hk hcl
-      simp [hv]
-  have hsplit :
-      dfs g k (vis.toList ++ [r]) =
-        ⟨(visit g k r ⟨vis, []⟩).visited,
-          (visit g k r ⟨vis, []⟩).finished ++ (dfs g k vis.toList).finished⟩ := by
-    dsimp [dfs]
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change visit g k r (dfs g k vis.toList) =
-      ⟨(visit g k r ⟨vis, []⟩).visited,
-        (visit g k r ⟨vis, []⟩).finished ++ (dfs g k vis.toList).finished⟩
-    rw [hd_eq, visit_eq_of_nil]
-  have hvis : ∀ w, w ∈ (visit g k r ⟨vis, []⟩).visited ↔
-      w ∈ vis ∨ Relation.ReflTransGen (Edge g) r w := fun w => by
-    have hm := mem_dfs_visited_iff (adj := g) hk (vis.toList ++ [r]) w
-    simp only [hsplit, List.mem_append, Finset.mem_toList, List.mem_singleton] at hm
-    rw [hm]
-    exact ⟨fun ⟨u, hu, huw⟩ =>
-        hu.elim (fun huv => .inl (reach_of_closed hcl huv huw)) (fun hur => .inr (hur ▸ huw)),
-      fun h => h.elim (fun hw => ⟨w, .inl hw, .refl⟩) (fun hrw => ⟨r, .inr rfl, hrw⟩)⟩
-  have hfin_prev : ∀ w, w ∈ (dfs g k vis.toList).finished ↔ w ∈ vis := fun w => by
-    rw [mem_dfs_finished_iff hk, ← mem_dfs_visited_iff hk, dfs_visited_of_closed hk hcl]
-  have hnd_all :
-      ((visit g k r ⟨vis, []⟩).finished ++ (dfs g k vis.toList).finished).Nodup := by
-    simpa only [hsplit] using nodup_dfs_finished (adj := g) hk (vis.toList ++ [r])
-  refine ⟨hvis, hnd_all.of_append_left, fun w => ?_⟩
-  have hdisj := List.disjoint_of_nodup_append hnd_all
-  have hm := mem_dfs_finished_iff (adj := g) hk (vis.toList ++ [r]) w
-  rw [← mem_dfs_visited_iff hk, hsplit, List.mem_append, hfin_prev, hvis] at hm
-  refine ⟨fun hw => ?_, fun ⟨hnv, hrw⟩ => (hm.2 (.inr hrw)).resolve_right hnv⟩
-  have hnv : w ∉ vis := fun hwv => hdisj hw ((hfin_prev w).2 hwv)
-  exact ⟨hnv, (hm.1 (.inl hw)).resolve_left hnv⟩
-
-omit [DecidableEq V] in
-private theorem not_sublist_two_head {z r : V} {rs : List V} (hr : r ∉ rs) :
-    ¬ [z, r] <+ r :: rs := by
-  intro hsub
-  rcases List.sublist_cons_iff.1 hsub with h | ⟨l, hl, hl_sub⟩
-  · exact hr (h.subset (by simp))
-  · injection hl with _ hlr
-    subst hlr
-    exact hr (hl_sub.subset (by simp))
+  obtain ⟨hnd, hdis, hvf⟩ := visit_nil_struct g k r vis
+  have hdv : (dfs g k vis.toList).visited = vis := Finset.ext fun w =>
+    (mem_dfs_visited_iff hk _ w).trans ⟨fun ⟨_, hu, h⟩ =>
+      reach_of_closed hcl (Finset.mem_toList.1 hu) h, (⟨w, Finset.mem_toList.2 ·, .refl⟩)⟩
+  have hv : (dfs g k (vis.toList ++ [r])).visited = (visit g k r ⟨vis, []⟩).visited := by
+    simpa only [dfs, List.foldl_append, List.foldl_cons, List.foldl_nil] using
+      (congrArg State.visited (visit_eq_of_nil (adj := g) k r (dfs g k vis.toList).visited
+        (dfs g k vis.toList).finished)).trans (by rw [hdv])
+  have hvis (w : V) : w ∈ (visit g k r ⟨vis, []⟩).visited ↔
+      w ∈ vis ∨ Relation.ReflTransGen (Edge g) r w := by
+    simp only [← hv, mem_dfs_visited_iff hk, List.mem_append, Finset.mem_toList, List.mem_singleton]
+    exact ⟨fun ⟨_, hu, huw⟩ => hu.elim (.inl <| reach_of_closed hcl · huw) (.inr <| · ▸ huw),
+      (·.elim (⟨w, .inl ·, .refl⟩) (⟨r, .inr rfl, ·⟩))⟩
+  exact ⟨hvis, hnd, fun w => by grind⟩
 
 private theorem peelSCCs_spec [Fintype V] {vs : List V} (hvs : ∀ v, v ∈ vs)
     {k : ℕ} (hk : Fintype.card V ≤ k) :
@@ -291,77 +224,38 @@ private theorem peelSCCs_spec [Fintype V] {vs : List V} (hvs : ∀ v, v ∈ vs)
         (∀ c ∈ comps, ∃ r, ∀ w, w ∈ c ↔ StronglyConnected adj r w) ∧
         (∀ {i j : ℕ} (hi : i < comps.length) (hj : j < comps.length) {u v : V},
           u ∈ comps[i] → v ∈ comps[j] → Edge adj u v → i ≤ j)
-  | [], vis, _, _, _ => by simp [peelSCCs]
+  | [], _, _, _, _ => by simp [peelSCCs]
   | r :: rs, vis, hnd, hcl, hord => by
-    obtain ⟨hr_not_rs, hrs_nd⟩ := List.nodup_cons.1 hnd
-    set rev := transposeAdj adj vs
-    obtain ⟨hvis_s, hnd_s, hfin_s⟩ := visit_nil_spec (g := rev) hk hcl r
-    set s := visit rev k r ⟨vis, []⟩
-    have hvis_adj : ∀ w, w ∈ s.visited ↔ w ∈ vis ∨ Relation.ReflTransGen (Edge adj) w r :=
-      fun w => by rw [hvis_s, reflTransGen_edge_transposeAdj_iff hvs]
-    have hfin_adj : ∀ w, w ∈ s.finished ↔ w ∉ vis ∧ Relation.ReflTransGen (Edge adj) w r :=
-      fun w => by rw [hfin_s, reflTransGen_edge_transposeAdj_iff hvs]
-    have hcl' : ∀ u ∈ s.visited, ∀ v ∈ rev u, v ∈ s.visited := fun u hu v huv => by
-      rw [hvis_adj] at hu ⊢
-      exact hu.imp (hcl u · v huv) (.head ((edge_transposeAdj_iff hvs).1 huv))
-    have hord' : ∀ r' ∈ rs, ∀ w, Relation.ReflTransGen (Edge adj) w r' →
-        ¬ Relation.ReflTransGen (Edge adj) r' w →
-        w ∈ s.visited ∨ ∃ z ∈ rs, StronglyConnected adj w z ∧ [z, r'] <+ rs := by
-      intro r' hr' w hwr' hnr'w
-      rcases hord r' (List.mem_cons_of_mem r hr') w hwr' hnr'w with
-        hw_vis | ⟨z, hz_mem, hwz, hz_sub⟩
-      · exact .inl ((hvis_adj w).2 (.inl hw_vis))
-      obtain rfl | hz_rs := List.mem_cons.1 hz_mem
-      · exact .inl ((hvis_adj w).2 (.inr hwz.1))
-      refine .inr ⟨z, hz_rs, hwz, (List.sublist_cons_iff.1 hz_sub).resolve_right ?_⟩
-      rintro ⟨l, hl, -⟩
-      exact hr_not_rs ((List.cons.inj hl).1 ▸ hz_rs)
+    obtain ⟨hr, hrs_nd⟩ := List.nodup_cons.1 hnd
+    obtain ⟨hvis, hnd_s, hfin⟩ := visit_nil_spec (g := transposeAdj adj vs) hk hcl r
+    set s := visit (transposeAdj adj vs) k r ⟨vis, []⟩
+    simp only [reflTransGen_edge_transposeAdj_iff hvs] at hvis hfin
     obtain ⟨ih_ne, ih_nd, ih_mem, ih_scc, ih_cond⟩ := peelSCCs_spec hvs hk rs s.visited hrs_nd
-      hcl' hord'
-    rw [peelSCCs]
-    change (let comps := if s.finished.isEmpty then peelSCCs rev k s.visited rs
-      else s.finished :: peelSCCs rev k s.visited rs; _)
-    dsimp only
+      (fun u hu v huv => (hvis v).2 <|
+        ((hvis u).1 hu).imp (hcl u · v huv) (.head ((edge_transposeAdj_iff hvs).1 huv)))
+      (fun r' hr' w h1 h2 => (hord r' (List.mem_cons_of_mem r hr') w h1 h2).elim
+        (by grind [hvis w]) fun ⟨_, _, _, h⟩ => by cases h <;> grind [hvis w, StronglyConnected])
+    dsimp only [peelSCCs]
     split_ifs with he
-    · have hnil : s.finished = [] := List.isEmpty_iff.1 he
-      have hall_vis : ∀ w, Relation.ReflTransGen (Edge adj) w r → w ∈ vis := fun w hwr =>
-        Classical.byContradiction fun hnv => by simpa [hnil] using (hfin_adj w).2 ⟨hnv, hwr⟩
-      refine ⟨ih_ne, ih_nd, fun w => ?_, ih_scc, ih_cond⟩
-      rw [ih_mem, hvis_adj]
-      by_cases hwr : Relation.ReflTransGen (Edge adj) w r
-      · simp [hwr, hall_vis w hwr]
-      · simp [hwr]
-    · have hne : s.finished ≠ [] := fun hnil => he (List.isEmpty_iff.2 hnil)
-      have hr_nvis : r ∉ vis := fun hrv => by
-        obtain ⟨x₀, hx₀⟩ := List.exists_mem_of_ne_nil s.finished hne
-        obtain ⟨hnx₀, hx₀r⟩ := (hfin_adj x₀).1 hx₀
-        exact hnx₀ (reach_of_closed hcl hrv ((reflTransGen_edge_transposeAdj_iff hvs).2 hx₀r))
-      have hs_scc : ∀ w, w ∈ s.finished ↔ StronglyConnected adj r w := fun w => by
-        rw [hfin_adj]
-        exact ⟨fun ⟨hnv, hwr⟩ => ⟨Classical.byContradiction fun hnrw =>
-            (hord r List.mem_cons_self w hwr hnrw).elim hnv
-              fun ⟨_, _, _, hsub⟩ => not_sublist_two_head hr_not_rs hsub, hwr⟩,
-          fun ⟨hrw, hwr⟩ => ⟨fun hwv => hr_nvis (reach_of_closed hcl hwv
-            ((reflTransGen_edge_transposeAdj_iff hvs).2 hrw)), hwr⟩⟩
-      set rest := peelSCCs rev k s.visited rs
-      refine ⟨List.forall_mem_cons.2 ⟨hne, ih_ne⟩, ?_, fun w => ?_,
-        List.forall_mem_cons.2 ⟨⟨r, hs_scc⟩, ih_scc⟩, ?_⟩
-      · rw [List.flatten_cons, List.nodup_append]
-        refine ⟨hnd_s, ih_nd, fun w hw₁ _ hw₂ hww' => ?_⟩
-        subst hww'
-        exact ((ih_mem w).1 hw₂).1 ((hvis_adj w).2 (.inr ((hfin_adj w).1 hw₁).2))
-      · rw [List.flatten_cons, List.mem_append, hfin_adj, ih_mem, hvis_adj]
-        by_cases hwr : Relation.ReflTransGen (Edge adj) w r <;> simp [hwr]
-      · intro i j hi hj u v hu hv huv
-        rcases i with _ | i'
-        · exact Nat.zero_le j
-        rcases j with _ | j'
-        · simp only [List.length_cons, List.getElem_cons_succ, List.getElem_cons_zero] at hi hu hv
-          exact absurd (hcl' v ((hvis_adj v).2 (.inr ((hfin_adj v).1 hv).2)) u
-            ((edge_transposeAdj_iff hvs).2 huv))
-            ((ih_mem u).1 (List.mem_flatten.2 ⟨_, List.getElem_mem _, hu⟩)).1
-        · simp only [List.length_cons, List.getElem_cons_succ] at hi hj hu hv
-          exact Nat.succ_le_succ (ih_cond (by omega) (by omega) hu hv huv)
+    · have hnil := List.isEmpty_iff.1 he
+      exact ⟨ih_ne, ih_nd, fun w => by grind [ih_mem w, hvis w, hfin w], ih_scc, ih_cond⟩
+    · have hne : s.finished ≠ [] := by simpa using he
+      obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ hne
+      refine ⟨List.forall_mem_cons.2 ⟨hne, ih_ne⟩, List.nodup_append.2 ⟨hnd_s, ih_nd,
+        fun w h₁ _ h₂ e => ((ih_mem w).1 (e ▸ h₂)).1 ((hvis w).2 (.inr ((hfin w).1 h₁).2))⟩,
+        fun w => by grind [List.flatten_cons, hfin w, ih_mem w, hvis w],
+        List.forall_mem_cons.2 ⟨⟨r, fun w => (hfin w).trans ⟨fun ⟨hnv, hwr⟩ =>
+          ⟨Classical.byContradiction fun hnrw => (hord r List.mem_cons_self w hwr hnrw).elim hnv
+          fun ⟨_, _, _, h⟩ => match h with | .cons _ h | .cons_cons _ h => hr (h.subset (by simp)),
+            hwr⟩, fun ⟨hrw, hwr⟩ => ⟨fun hwv => ((hfin x).1 hx).1 (reach_of_closed hcl hwv
+            ((reflTransGen_edge_transposeAdj_iff hvs).2 (((hfin x).1 hx).2.trans hrw))), hwr⟩⟩⟩,
+          ih_scc⟩,
+        fun {i j} hi hj {u v} hu hv huv => match i, j with
+          | 0, _ => Nat.zero_le _
+          | _ + 1, 0 => absurd ((hvis u).2 (.inr (.head huv ((hfin v).1 hv).2)))
+              ((ih_mem u).1 (List.mem_flatten.2 ⟨_, List.getElem_mem _, hu⟩)).1
+          | _ + 1, _ + 1 => Nat.succ_le_succ
+              (ih_cond (Nat.lt_of_succ_lt_succ hi) (Nat.lt_of_succ_lt_succ hj) hu hv huv)⟩
 
 /-- **Correctness of Kosaraju's algorithm** [Cormen et al.][CLRS2009]: when `vs` lists every
 vertex of `V`, `sccs adj vs` partitions `V` into nonempty strongly connected components in forward
@@ -369,34 +263,16 @@ condensation topological order. -/
 theorem isSCCCondensation_sccs {vs : List V} (hvs : ∀ v, v ∈ vs) :
     IsSCCCondensation adj (sccs adj vs) := by
   let _ : Fintype V := Fintype.ofList vs hvs
-  have hk : Fintype.card V ≤ vs.length := card_le_length hvs
-  have hnd : (topologicalSort adj vs).Nodup := nodup_topologicalSort hvs
-  have hmem_ord : ∀ v, v ∈ topologicalSort adj vs := mem_topologicalSort hvs
-  have hord : ∀ r ∈ topologicalSort adj vs, ∀ w, Relation.ReflTransGen (Edge adj) w r →
-      ¬ Relation.ReflTransGen (Edge adj) r w →
-      w ∈ (∅ : Finset V) ∨
-        ∃ z ∈ topologicalSort adj vs,
-          StronglyConnected adj w z ∧ [z, r] <+ topologicalSort adj vs := by
-    intro r _ w hwr hnrw
-    obtain ⟨z, hwz, hsub⟩ :=
-      dfs_scc_finished_order (adj := adj) hk vs (hmem_ord w) hwr hnrw
-    exact .inr ⟨z, hmem_ord z, hwz, hsub⟩
-  obtain ⟨hne, hnd_flat, hmem_flat, hscc, hcond⟩ :=
-    peelSCCs_spec (adj := adj) hvs hk (topologicalSort adj vs) ∅ hnd (by simp) hord
-  refine ⟨hne, hnd_flat, ?_, ?_, hcond⟩
-  · intro v
-    exact (hmem_flat v).2 ⟨Finset.notMem_empty v, v, hmem_ord v, .refl⟩
-  · intro u v
-    constructor
-    · rintro ⟨c, hc, hu, hv⟩
-      obtain ⟨r, hr⟩ := hscc c hc
-      exact ((hr u).1 hu).symm.trans ((hr v).1 hv)
-    · intro huv
-      have hu_flat : u ∈ (sccs adj vs).flatten :=
-        (hmem_flat u).2 ⟨Finset.notMem_empty u, u, hmem_ord u, .refl⟩
-      obtain ⟨c, hc, hu⟩ := List.mem_flatten.1 hu_flat
-      obtain ⟨r, hr⟩ := hscc c hc
-      exact ⟨c, hc, hu, (hr v).2 (((hr u).1 hu).trans huv)⟩
+  have hmem := mem_topologicalSort (adj := adj) hvs
+  obtain ⟨hne, hnd, hflat, hscc, hcond⟩ := peelSCCs_spec (adj := adj) hvs (card_le_length hvs)
+    (topologicalSort adj vs) ∅ (nodup_topologicalSort hvs) (by simp) fun _ _ w hwr hnrw =>
+      (dfs_scc_finished_order (card_le_length hvs) vs (hmem w) hwr hnrw).elim
+        fun z ⟨hwz, hsub⟩ => .inr ⟨z, hmem z, hwz, hsub⟩
+  have hcover v := (hflat v).2 ⟨Finset.notMem_empty v, v, hmem v, .refl⟩
+  exact ⟨hne, hnd, hcover, fun u v =>
+    ⟨fun ⟨c, hc, hu, hv⟩ => (hscc c hc).elim fun _ hr => ((hr u).1 hu).symm.trans ((hr v).1 hv),
+     fun huv => (List.mem_flatten.1 (hcover u)).elim fun c ⟨hc, hu⟩ =>
+       (hscc c hc).elim fun _ hr => ⟨c, hc, hu, (hr v).2 (((hr u).1 hu).trans huv)⟩⟩, hcond⟩
 
 end KosarajuProof
 
@@ -420,42 +296,27 @@ variable [DecidableEq V] {adj : V → List V}
 theorem foldl_update_const (idx : ℕ) :
     ∀ (c : List V) (f : V → ℕ) (u : V),
       (c.foldl (fun f v => Function.update f v idx) f) u = if u ∈ c then idx else f u
-  | [], f, u => by simp
-  | v :: c, f, u => by
-    rw [List.foldl_cons, foldl_update_const]
-    by_cases huv : u = v
-    · subst huv
-      by_cases huc : u ∈ c <;> simp [huc]
-    · simp [huv]
+  | [], _, _ => rfl
+  | v :: vs, f, u => by
+    rw [List.foldl_cons, foldl_update_const, Function.update_apply]
+    by_cases hu : u ∈ vs <;> by_cases huv : u = v <;> simp [hu, huv]
 
-private theorem indexComponentsAux_notMem :
-    ∀ (idx : ℕ) (cs : List (List V)) (f : V → ℕ) {u : V},
-      u ∉ cs.flatten → indexComponentsAux idx cs f u = f u
-  | _, [], f, _, _ => rfl
-  | idx, c :: cs, f, u, hnu => by
-    rw [List.flatten_cons, List.mem_append, not_or] at hnu
-    rw [indexComponentsAux, indexComponentsAux_notMem (idx + 1) cs _ hnu.2,
-      foldl_update_const, ite_eq_right (fun h => absurd h hnu.1)]
+private theorem indexComponentsAux_notMem (idx : ℕ) (cs : List (List V)) (f : V → ℕ) {u : V}
+    (hnu : u ∉ cs.flatten) : indexComponentsAux idx cs f u = f u := by
+  induction cs generalizing idx f <;> simp_all [indexComponentsAux, foldl_update_const]
 
 private theorem indexComponentsAux_getElem :
     ∀ (idx : ℕ) (cs : List (List V)) (f : V → ℕ),
       cs.flatten.Nodup →
       ∀ {i : ℕ} (hi : i < cs.length) {u : V}, u ∈ cs[i] →
         indexComponentsAux idx cs f u = idx + i
-  | _, [], _, _, i, hi, _, _ => by simp at hi
-  | idx, c :: cs, f, hnd, i, hi, u, hu => by
-    rw [List.flatten_cons, List.nodup_append] at hnd
-    cases i with
-    | zero =>
-      simp only [List.getElem_cons_zero] at hu
-      have hnu : u ∉ cs.flatten := fun h => hnd.2.2 u hu u h rfl
-      rw [indexComponentsAux, indexComponentsAux_notMem _ _ _ hnu, foldl_update_const,
-        ite_eq_left hu]
-      omega
-    | succ i' =>
-      simp only [List.length_cons, List.getElem_cons_succ] at hi hu
-      rw [indexComponentsAux, indexComponentsAux_getElem (idx + 1) cs _ hnd.2.1 (by omega) hu]
-      omega
+  | _, [], _, _, _, hi, _, _ => by simp at hi
+  | idx, c :: cs, f, hnd, 0, _, u, hu => by
+    simp [indexComponentsAux, indexComponentsAux_notMem _ _ _
+      (fun h => (List.nodup_append.1 hnd).2.2 u hu u h rfl), foldl_update_const, show u ∈ c from hu]
+  | idx, c :: cs, f, hnd, _ + 1, hi, u, hu =>
+    (indexComponentsAux_getElem (idx + 1) cs _ (List.nodup_append.1 hnd).2.1
+      (Nat.lt_of_succ_lt_succ hi) hu).trans (Nat.add_right_comm ..)
 
 theorem indexComponents_eq_of_mem {comps : List (List V)} (hnd : comps.flatten.Nodup)
     {i : ℕ} (hi : i < comps.length) {u : V} (hu : u ∈ comps[i]) :
@@ -472,45 +333,28 @@ theorem length_flatten_eq_card [Fintype V] {comps : List (List V)}
 omit [DecidableEq V] in
 theorem length_le_card [Fintype V] {comps : List (List V)}
     (h : IsSCCCondensation adj comps) : comps.length ≤ Fintype.card V := by
-  have h1 : comps.length ≤ comps.flatten.length := by
-    have hpos : ∀ c ∈ comps, 1 ≤ c.length := fun c hc =>
-      List.length_pos_of_ne_nil (h.ne_nil c hc)
-    clear h
-    induction comps with
-    | nil => simp
-    | cons c cs ih =>
-      have hc1 : 1 ≤ c.length := hpos c List.mem_cons_self
-      have hcs := ih fun c' hc' => hpos c' (List.mem_cons_of_mem c hc')
-      simp only [List.length_cons, List.flatten_cons, List.length_append]
-      omega
-  rwa [h.length_flatten_eq_card] at h1
+  rw [← h.length_flatten_eq_card]
+  have hne := h.ne_nil
+  clear h
+  induction comps <;> grind [List.length_pos_of_ne_nil]
 
 theorem indexComponents_lt {comps : List (List V)} (h : IsSCCCondensation adj comps) (v : V) :
-    indexComponents comps v < comps.length := by
-  obtain ⟨c, hc, hv⟩ := List.mem_flatten.1 (h.mem_flatten v)
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-  rwa [indexComponents_eq_of_mem h.nodup_flatten hi hv]
+    indexComponents comps v < comps.length :=
+  (List.mem_flatten.1 (h.mem_flatten v)).elim fun _ ⟨hc, hv⟩ => (List.getElem_of_mem hc).elim
+    fun _ ⟨hi, e⟩ => (indexComponents_eq_of_mem h.nodup_flatten hi (e ▸ hv)).symm ▸ hi
 
 theorem mem_getElem_indexComponents {comps : List (List V)} (h : IsSCCCondensation adj comps)
-    (v : V) : v ∈ comps[indexComponents comps v]'(h.indexComponents_lt v) := by
-  obtain ⟨c, hc, hv⟩ := List.mem_flatten.1 (h.mem_flatten v)
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-  have heq : indexComponents comps v = i := indexComponents_eq_of_mem h.nodup_flatten hi hv
-  simpa [heq] using hv
+    (v : V) : v ∈ comps[indexComponents comps v]'(h.indexComponents_lt v) :=
+  (List.mem_flatten.1 (h.mem_flatten v)).elim fun _ ⟨hc, hv⟩ => (List.getElem_of_mem hc).elim
+    fun _ ⟨hi, e⟩ => by simpa [indexComponents_eq_of_mem h.nodup_flatten hi (e ▸ hv)] using e ▸ hv
 
 theorem indexComponents_eq_iff {comps : List (List V)} (h : IsSCCCondensation adj comps)
-    (u v : V) : indexComponents comps u = indexComponents comps v ↔ StronglyConnected adj u v := by
-  rw [← h.same_comp_iff]
-  constructor
-  · intro heq
-    refine ⟨comps[indexComponents comps u]'(h.indexComponents_lt u),
-      List.getElem_mem (h.indexComponents_lt u), h.mem_getElem_indexComponents u, ?_⟩
-    have hv := h.mem_getElem_indexComponents v
-    simpa [← heq] using hv
-  · rintro ⟨c, hc, hu, hv⟩
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-    rw [indexComponents_eq_of_mem h.nodup_flatten hi hu,
-      indexComponents_eq_of_mem h.nodup_flatten hi hv]
+    (u v : V) : indexComponents comps u = indexComponents comps v ↔ StronglyConnected adj u v :=
+  ⟨fun heq => (h.same_comp_iff u v).1 ⟨_, List.getElem_mem (h.indexComponents_lt u),
+      h.mem_getElem_indexComponents u, by simpa [← heq] using h.mem_getElem_indexComponents v⟩,
+    fun h' => ((h.same_comp_iff u v).2 h').elim fun _ ⟨hc, hu, hv⟩ => (List.getElem_of_mem hc).elim
+      fun _ ⟨hi, e⟩ => (indexComponents_eq_of_mem h.nodup_flatten hi (e ▸ hu)).trans
+        (indexComponents_eq_of_mem h.nodup_flatten hi (e ▸ hv)).symm⟩
 
 theorem indexComponents_le_of_edge {comps : List (List V)} (h : IsSCCCondensation adj comps)
     {u v : V} (huv : Edge adj u v) :
@@ -527,8 +371,7 @@ theorem indexComponents_le_of_reach {comps : List (List V)} (h : IsSCCCondensati
 theorem indexComponents_lt_of_edge {comps : List (List V)} (h : IsSCCCondensation adj comps)
     {u v : V} (huv : Edge adj u v) (hn : ¬ StronglyConnected adj u v) :
     indexComponents comps u < indexComponents comps v :=
-  lt_of_le_of_ne (h.indexComponents_le_of_edge huv) fun heq =>
-    hn ((h.indexComponents_eq_iff u v).1 heq)
+  lt_of_le_of_ne (h.indexComponents_le_of_edge huv) (hn <| (h.indexComponents_eq_iff u v).1 ·)
 
 end IsSCCCondensation
 

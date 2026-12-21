@@ -103,17 +103,14 @@ theorem IsHuffmanBuild.leaves_perm_flatten {α β : Type*} [Add β] [LE β] {w :
     {F : List (CodeTree α)} {T : CodeTree α} (h : IsHuffmanBuild w F T) :
     T.leaves.Perm (F.map CodeTree.leaves).flatten := by
   induction h with
-  | single t => simp
-  | @step F F_rest t₁ t₂ T hmin _ ih =>
-    exact (by simpa [List.append_assoc] using ih :
-      T.leaves.Perm ((t₁ :: t₂ :: F_rest).map CodeTree.leaves).flatten).trans
-      (hmin.perm.symm.map CodeTree.leaves).flatten
+  | single => simp
+  | step hmin _ ih =>
+    exact List.Perm.trans (by simpa [List.append_assoc] using ih) (hmin.perm.symm.map _).flatten
 
 theorem IsHuffmanBuild.leaves_perm {α β : Type*} [Add β] [LE β] {w : α → β}
     {syms : List α} {T : CodeTree α} (h : IsHuffmanBuild w (syms.map .leaf) T) :
     T.leaves.Perm syms := by
-  simpa only [List.map_map, Function.comp_def, CodeTree.leaves_leaf, ← List.flatMap_def,
-    List.flatMap_singleton'] using h.leaves_perm_flatten
+  simpa [Function.comp_def, ← List.flatMap_def] using h.leaves_perm_flatten
 
 theorem IsHuffmanBuild.map {α₁ α₂ β : Type*} [Add β] [LE β]
     {w₁ : α₁ → β} {w₂ : α₂ → β} {f : α₁ → α₂} (hw : ∀ a, w₂ (f a) = w₁ a)
@@ -122,8 +119,7 @@ theorem IsHuffmanBuild.map {α₁ α₂ β : Type*} [Add β] [LE β]
   induction h with
   | single t => exact .single (t.map f)
   | step hmin _ ih =>
-    refine .step ⟨hmin.perm.map (CodeTree.map f), List.forall_mem_map.mpr fun t ht => ?_⟩ ih
-    simpa only [CodeTree.weight_map _ hw] using hmin.weight_le t ht
+    exact .step ⟨hmin.perm.map _, by simpa [CodeTree.weight_map _ hw] using hmin.weight_le⟩ ih
 
 /-! ## Monoid rearrangement and depth-weighted list swaps -/
 
@@ -139,87 +135,29 @@ private def zipCost {γ β : Type*} [AddCommMonoid β] (W : γ → β)
     (xs : List γ) (ds : List ℕ) : β :=
   ((xs.zip ds).map fun p => p.2 • W p.1).sum
 
-private theorem zipCost_cons {γ β : Type*} [AddCommMonoid β] (W : γ → β)
-    (x : γ) (xs : List γ) (d : ℕ) (ds : List ℕ) :
-    zipCost W (x :: xs) (d :: ds) = d • W x + zipCost W xs ds := by
-  simp [zipCost]
-
-private theorem zipCost_append {γ β : Type*} [AddCommMonoid β] (W : γ → β)
-    {xs₁ xs₂ : List γ} {ds₁ ds₂ : List ℕ} (hlen : xs₁.length = ds₁.length) :
-    zipCost W (xs₁ ++ xs₂) (ds₁ ++ ds₂) = zipCost W xs₁ ds₁ + zipCost W xs₂ ds₂ := by
-  induction xs₁ generalizing ds₁ with
-  | nil =>
-    rcases ds₁ with _ | ⟨_, _⟩
-    · simp [zipCost]
-    · simp at hlen
-  | cons x xs₁ ih =>
-    rcases ds₁ with _ | ⟨d, ds₁⟩
-    · simp at hlen
-    · simp only [List.length_cons, Nat.succ.injEq] at hlen
-      simp only [List.cons_append, zipCost_cons, ih hlen]
-      ac_rfl
-
-private theorem zipCost_swap_first_two {γ β : Type*} [AddCommMonoid β] (W : γ → β)
-    (x y : γ) (xs : List γ) (D : ℕ) (ds : List ℕ) :
-    zipCost W (x :: y :: xs) (D :: D :: ds) = zipCost W (y :: x :: xs) (D :: D :: ds) := by
-  simp only [zipCost_cons]
-  ac_rfl
-
-private theorem split_at_length {α₁ α₂ : Type*} (p : List α₁) (z : α₁) (q : List α₁)
-    {es : List α₂} (hlen : (p ++ z :: q).length = es.length) :
-    ∃ d_p d_z d_q, es = d_p ++ d_z :: d_q ∧ p.length = d_p.length ∧ q.length = d_q.length := by
-  induction p generalizing es with
-  | nil =>
-    rcases es with _ | ⟨d_z, d_q⟩
-    · simp at hlen
-    · exact ⟨[], d_z, d_q, rfl, rfl, Nat.succ.inj hlen⟩
-  | cons a p ih =>
-    rcases es with _ | ⟨e, es⟩
-    · simp at hlen
-    · rcases ih (Nat.succ.inj hlen) with ⟨d_p, d_z, d_q, rfl, hp, hq⟩
-      exact ⟨e :: d_p, d_z, d_q, rfl, congrArg Nat.succ hp, hq⟩
-
-private theorem zipCost_swap_head_tail {γ β : Type*} [AddCommMonoid β] [PartialOrder β]
-    [IsOrderedAddMonoid β] (W : γ → β) {u z : γ} {p q : List γ} {D : ℕ} {es : List ℕ}
-    (hlen : (p ++ z :: q).length = es.length)
-    (hD : ∀ d ∈ es, d ≤ D) (hw : W z ≤ W u) :
-    zipCost W (z :: (p ++ u :: q)) (D :: es) ≤
-      zipCost W (u :: (p ++ z :: q)) (D :: es) := by
-  rcases split_at_length p z q hlen with ⟨d_p, d_z, d_q, rfl, hp, _⟩
-  simp only [zipCost_cons, zipCost_append W hp]
-  have hle := add_le_add (rearrangement_nsmul_le (hD d_z (by simp)) hw)
-    (le_refl (zipCost W p d_p + zipCost W q d_q))
-  rwa [show D • W z + d_z • W u + (zipCost W p d_p + zipCost W q d_q) =
-      D • W z + (zipCost W p d_p + (d_z • W u + zipCost W q d_q)) by ac_rfl,
-    show d_z • W z + D • W u + (zipCost W p d_p + zipCost W q d_q) =
-      D • W u + (zipCost W p d_p + (d_z • W z + zipCost W q d_q)) by ac_rfl] at hle
-
-private theorem zipCost_swap_second_tail {γ β : Type*} [AddCommMonoid β] [PartialOrder β]
-    [IsOrderedAddMonoid β] (W : γ → β) (x : γ) {v z : γ} {p q : List γ} {D : ℕ} {es : List ℕ}
-    (hlen : (p ++ z :: q).length = es.length)
-    (hD : ∀ d ∈ es, d ≤ D) (hw : W z ≤ W v) :
-    zipCost W (x :: z :: (p ++ v :: q)) (D :: D :: es) ≤
-      zipCost W (x :: v :: (p ++ z :: q)) (D :: D :: es) :=
-  add_le_add le_rfl (zipCost_swap_head_tail W hlen hD hw)
-
-/-- Step B: when `x` already occupies slot 0 (`depth D`), move `y` into slot 1 (`depth D`). -/
-private theorem exists_perm_tail_stepB {γ β : Type*} [AddCommMonoid β] [PartialOrder β]
-    [IsOrderedAddMonoid β] (W : γ → β) (x y : γ) {F_rest : List γ}
-    {v : γ} {tail : List γ} {D : ℕ} {es : List ℕ}
-    (hperm : (y :: F_rest).Perm (v :: tail))
-    (hmin_y : ∀ z ∈ F_rest, W y ≤ W z)
-    (hlen : tail.length = es.length)
-    (hD : ∀ d ∈ es, d ≤ D) :
-    ∃ tail' : List γ, tail'.Perm F_rest ∧
-      zipCost W (x :: y :: tail') (D :: D :: es) ≤
-        zipCost W (x :: v :: tail) (D :: D :: es) := by
-  rcases List.mem_cons.mp (hperm.subset List.mem_cons_self) with rfl | hy_tail
-  · exact ⟨tail, (List.Perm.cons_inv hperm).symm, le_rfl⟩
-  · rcases List.append_of_mem hy_tail with ⟨p, q, rfl⟩
-    have hF_perm : F_rest.Perm (v :: p ++ q) := List.Perm.cons_inv <|
-      hperm.trans (by simpa using List.perm_middle (l₁ := v :: p) (a := y) (l₂ := q))
-    exact ⟨p ++ v :: q, List.perm_middle.trans hF_perm.symm,
-      zipCost_swap_second_tail W x hlen hD (hmin_y v (hF_perm.symm.subset List.mem_cons_self))⟩
+private theorem exists_move_head_le {γ β : Type*} [AddCommMonoid β] [PartialOrder β]
+    [IsOrderedAddMonoid β] (W : γ → β) {x u : γ} {R tail : List γ} {D : ℕ} {ds : List ℕ}
+    (hperm : (x :: R).Perm (u :: tail)) (hlen : tail.length = ds.length)
+    (hD : ∀ d ∈ ds, d ≤ D) (hw : u ∈ R → W x ≤ W u) :
+    ∃ tail', tail'.Perm R ∧
+      zipCost W (x :: tail') (D :: ds) ≤ zipCost W (u :: tail) (D :: ds) := by
+  rcases eq_or_ne x u with rfl | hne
+  · exact ⟨tail, hperm.cons_inv.symm, le_rfl⟩
+  obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem
+    ((List.mem_cons.mp (hperm.subset List.mem_cons_self)).resolve_left hne)
+  obtain ⟨d, d₂, hd⟩ := List.exists_cons_of_ne_nil (by simp [← hlen] : ds.drop l₁.length ≠ [])
+  have hwu := hw ((List.mem_cons.mp (hperm.symm.subset List.mem_cons_self)).resolve_left hne.symm)
+  refine ⟨l₁ ++ u :: l₂, (hperm.trans ((List.perm_middle.cons u).trans
+    ((List.Perm.swap x u _).trans (List.perm_middle.symm.cons x)))).cons_inv.symm, ?_⟩
+  rw [← List.take_append_drop l₁.length ds, hd]
+  simp only [zipCost, List.zip_cons_cons,
+    List.zip_append (show l₁.length = (ds.take l₁.length).length by simp [← hlen]),
+    List.map_cons, List.map_append, List.sum_cons, List.sum_append,
+    add_left_comm (D • W x), add_left_comm (D • W u)]
+  refine add_le_add le_rfl ?_
+  rw [← add_assoc, ← add_assoc, add_comm (d • W u)]
+  exact add_le_add
+    (rearrangement_nsmul_le (hD d (List.mem_of_mem_drop (hd ▸ List.mem_cons_self))) hwu) le_rfl
 
 /-- Moving a minimum-weight pair `(x, y)` into the first two leaf slots `(D, D)` of a depth profile
 `D :: D :: es` (`∀ d ∈ es, d ≤ D`) never increases `zipCost`. -/
@@ -233,34 +171,18 @@ private theorem exists_perm_tail_zipCost_le {γ β : Type*} [AddCommMonoid β] [
     ∃ tail' : List γ, tail'.Perm F_rest ∧
       zipCost W (x :: y :: tail') (D :: D :: es) ≤
         zipCost W (u :: v :: tail) (D :: D :: es) := by
-  have hmin_y : ∀ z ∈ F_rest, W y ≤ W z := fun z hz => (hmin z hz).2
-  rcases List.mem_cons.mp (hperm.subset List.mem_cons_self) with rfl | hx_vtail
-  · exact exists_perm_tail_stepB W x y (List.Perm.cons_inv hperm) hmin_y hlen hD
-  · rcases List.mem_cons.mp hx_vtail with rfl | hx_tail
-    · rcases exists_perm_tail_stepB W x y
-          (List.Perm.cons_inv (hperm.trans (List.Perm.swap x u tail))) hmin_y hlen hD with
-        ⟨tail', htp, hle⟩
-      exact ⟨tail', htp, hle.trans_eq (zipCost_swap_first_two W x u tail D es)⟩
-    · rcases List.append_of_mem hx_tail with ⟨a, b, rfl⟩
-      have hyF : (y :: F_rest).Perm (u :: (v :: a ++ b)) :=
-        (hperm.trans (List.perm_middle (l₁ := u :: v :: a))).cons_inv
-      rcases List.mem_cons.mp (hyF.subset List.mem_cons_self) with rfl | hy_rest
-      · have hF_perm := hyF.cons_inv
-        refine ⟨a ++ v :: b, List.perm_middle.trans hF_perm.symm, ?_⟩
-        rw [zipCost_swap_first_two]
-        exact zipCost_swap_second_tail W y hlen hD
-          (hmin v (hF_perm.symm.subset List.mem_cons_self)).1
-      · rcases List.append_of_mem hy_rest with ⟨p, q, hpq⟩
-        have hu : u ∈ F_rest := by
-          rw [hpq, ← List.cons_append] at hyF
-          exact ((hyF.trans List.perm_middle).cons_inv).symm.subset List.mem_cons_self
-        have hle_head := zipCost_swap_head_tail W (p := v :: a) (q := b)
-          (by simpa using hlen) (List.forall_mem_cons.mpr ⟨le_rfl, hD⟩) (hmin u hu).1
-        have hyF_new : (y :: F_rest).Perm (v :: (a ++ u :: b)) :=
-          (hyF.trans (List.Perm.swap v u _)).trans (List.perm_middle.symm.cons v)
-        rcases exists_perm_tail_stepB W x y hyF_new hmin_y (by simpa using hlen) hD with
-          ⟨tail', htp, hle_B⟩
-        exact ⟨tail', htp, hle_B.trans hle_head⟩
+  rcases (List.mem_cons.mp (hperm.symm.subset List.mem_cons_self)).elim
+    (fun h => Or.inr (h ▸ le_rfl))
+    fun hu => (List.mem_cons.mp hu).imp id fun h => (hmin u h).1 with rfl | hwu
+  · obtain ⟨t', htp, hle⟩ := exists_move_head_le W (((List.Perm.swap x u _).trans hperm).cons_inv)
+      hlen hD fun h => (hmin _ h).1
+    exact ⟨t', htp, (add_left_comm (D • W x) (D • W u) _).trans_le (add_le_add le_rfl hle)⟩
+  · obtain ⟨t₀, hp, hle₁⟩ := exists_move_head_le W hperm (by simp [hlen])
+      (List.forall_mem_cons.mpr ⟨le_rfl, hD⟩) fun _ => hwu
+    obtain ⟨v', t, rfl⟩ := List.exists_cons_of_length_eq_add_one hp.length_eq
+    obtain ⟨t', htp, hle₂⟩ := exists_move_head_le W hp.symm
+      (by grind [hp.length_eq, hperm.length_eq]) hD fun h => (hmin _ h).2
+    exact ⟨t', htp, (add_le_add le_rfl hle₂).trans hle₁⟩
 
 /-! ## Maximum-depth leftward rotation, relabeling, and cherry contraction -/
 
@@ -280,23 +202,16 @@ def rotateDeepestLeft {δ : Type*} : CodeTree δ → CodeTree δ
 
 theorem leaves_rotateDeepestLeft_perm {δ : Type*} (T : CodeTree δ) :
     (rotateDeepestLeft T).leaves.Perm T.leaves := by
-  fun_induction rotateDeepestLeft T with
-  | case1 => exact List.Perm.refl _
-  | case2 l r _ ih => exact ih.append (List.Perm.refl _)
-  | case3 l r _ ih => exact (ih.append (List.Perm.refl _)).trans List.perm_append_comm
+  fun_induction rotateDeepestLeft T
+  exacts [.refl _, List.Perm.append_right _ ‹_›,
+    (List.Perm.append_right _ ‹_›).trans List.perm_append_comm]
 
 theorem weightedPathLength_rotateDeepestLeft {δ β : Type*} [AddCommMonoid β]
     (W : δ → β) (T : CodeTree δ) :
     (rotateDeepestLeft T).weightedPathLength W = T.weightedPathLength W := by
-  fun_induction rotateDeepestLeft T with
-  | case1 => rfl
-  | case2 l r _ ih =>
-    have hw := CodeTree.weight_eq_of_leaves_perm W (leaves_rotateDeepestLeft_perm l)
-    simp only [CodeTree.weightedPathLength_branch, ih, hw]
-  | case3 l r _ ih =>
-    have hw := CodeTree.weight_eq_of_leaves_perm W (leaves_rotateDeepestLeft_perm r)
-    simp only [CodeTree.weightedPathLength_branch, ih, hw]
-    ac_rfl
+  fun_induction rotateDeepestLeft T
+  all_goals simp_all [CodeTree.weight_eq_of_leaves_perm W (leaves_rotateDeepestLeft_perm _)]
+  ac_rfl
 
 /-- `LeftCherryAtDepth T D u v C` witnesses that `T` has the sibling cherry
 `.branch (.leaf u) (.leaf v)` at depth `D` along its leftmost spine, with contraction context `C`
@@ -309,36 +224,23 @@ inductive LeftCherryAtDepth {δ : Type*} :
       LeftCherryAtDepth l d u v C →
       LeftCherryAtDepth (.branch l r) (d + 1) u v (fun z => .branch (C z) r)
 
-private theorem map_snd_map_succ {δ : Type*} (L : List (δ × ℕ)) :
-    (L.map fun p => (p.1, p.2 + 1)).map Prod.snd = (L.map Prod.snd).map (· + 1) := by
-  simp [List.map_map, Function.comp_def]
-
 theorem exists_leftCherryAtDepth_rotateDeepestLeft {δ : Type*} (l r : CodeTree δ) :
     ∃ u v C, LeftCherryAtDepth (rotateDeepestLeft (CodeTree.branch l r))
       (CodeTree.branch l r).maxDepth u v C := by
-  suffices h : ∀ T : CodeTree δ, 1 ≤ T.maxDepth →
+  suffices ∀ T : CodeTree δ, 1 ≤ T.maxDepth →
       ∃ u v C, LeftCherryAtDepth (rotateDeepestLeft T) T.maxDepth u v C from
-    h (.branch l r) (by simp [CodeTree.maxDepth])
+    this (.branch l r) (by simp [CodeTree.maxDepth])
   intro T h1
-  have hstep {a b : CodeTree δ} (hab : b.maxDepth ≤ a.maxDepth)
-      (iha : 1 ≤ a.maxDepth → ∃ u v C, LeftCherryAtDepth (rotateDeepestLeft a) a.maxDepth u v C) :
-      ∃ u v C, LeftCherryAtDepth (.branch (rotateDeepestLeft a) b)
-        (CodeTree.branch a b).maxDepth u v C := by
-    rw [CodeTree.maxDepth, Nat.max_eq_left hab]
-    cases a with
-    | leaf u =>
-      cases b with
-      | leaf v => exact ⟨u, v, .leaf, .base u v⟩
-      | branch _ _ => simp [CodeTree.maxDepth] at hab
-    | branch a₁ a₂ =>
-      rcases iha (by simp [CodeTree.maxDepth]) with ⟨u, v, C, hC⟩
-      exact ⟨u, v, fun z => .branch (C z) b, .left hC⟩
   fun_induction rotateDeepestLeft T with
   | case1 => simp [CodeTree.maxDepth] at h1
-  | case2 l r hcmp ih => exact hstep hcmp ih
-  | case3 l r hcmp ih =>
-    rw [CodeTree.maxDepth, Nat.max_comm]
-    exact hstep (by omega) ih
+  | case2 a b hcmp ih | case3 b a hcmp ih =>
+    rcases a with u | ⟨_, _⟩
+    · rcases b with v | ⟨_, _⟩ <;>
+        [exact ⟨u, v, .leaf, .base u v⟩; simp [CodeTree.maxDepth] at hcmp]
+    · obtain ⟨u, v, C, hC⟩ := ih (by simp [CodeTree.maxDepth])
+      refine ⟨u, v, fun z => .branch (C z) b, ?_⟩
+      convert hC.left
+      grind [CodeTree.maxDepth]
 
 theorem LeftCherryAtDepth.leaves_and_depths {δ : Type*} {T : CodeTree δ} {D : ℕ} {u v : δ}
     {C : δ → CodeTree δ} (h : LeftCherryAtDepth T D u v C) :
@@ -348,88 +250,32 @@ theorem LeftCherryAtDepth.leaves_and_depths {δ : Type*} {T : CodeTree δ} {D : 
       T.leafDepths.map Prod.snd = D :: D :: ds ∧
       tail.length = ds.length := by
   induction h with
-  | base u v =>
-    exact ⟨[], [], rfl, fun _ => rfl, rfl, rfl⟩
-  | @left l r d u v C _ ih =>
-    rcases ih with ⟨tail_l, ds_l, hl_leaves, hC_leaves, hl_depths, hlen_l⟩
-    refine ⟨tail_l ++ r.leaves,
-      ds_l.map (· + 1) ++ (r.leafDepths.map Prod.snd).map (· + 1),
-      congrArg (· ++ r.leaves) hl_leaves, fun z => congrArg (· ++ r.leaves) (hC_leaves z), ?_, ?_⟩
-    · simp only [CodeTree.leafDepths, List.map_append, map_snd_map_succ, hl_depths, List.map_cons,
-        List.cons_append]
-    · simp only [List.length_append, List.length_map, hlen_l, ← CodeTree.map_fst_leafDepths]
+  | base => exact ⟨[], [], rfl, fun _ => rfl, rfl, rfl⟩
+  | @left _ r _ _ _ _ _ ih =>
+    obtain ⟨tail_l, ds_l, hl, hC, hd, hlen⟩ := ih
+    have h' := congrArg (fun L => L.map (· + 1) ++ (r.leafDepths.map Prod.snd).map (· + 1)) hd
+    exact ⟨tail_l ++ r.leaves, ds_l.map (· + 1) ++ (r.leafDepths.map Prod.snd).map (· + 1),
+      by simp [hl], fun z => by simp [hC],
+      by simpa [CodeTree.leafDepths, Function.comp_def] using h',
+      by simp [hlen, ← CodeTree.map_fst_leafDepths]⟩
 
-/-- Relabel the leaves of `T` left-to-right from `as`, returning the relabeled tree and unconsumed
-suffix of `as`. -/
-private def relabel {δ γ : Type*} (fb : γ) : CodeTree δ → List γ → CodeTree γ × List γ
-  | .leaf _, [] => (.leaf fb, [])
-  | .leaf _, a :: as => (.leaf a, as)
-  | .branch l r, as =>
-    let res₁ := relabel fb l as
-    let res₂ := relabel fb r res₁.2
-    (.branch res₁.1 res₂.1, res₂.2)
-
-private theorem relabel_append_spec {δ γ : Type*} (fb : γ) (T : CodeTree δ)
-    {xs ys : List γ} (hlen : xs.length = T.leaves.length) :
-    relabel fb T (xs ++ ys) = ((relabel fb T xs).1, ys) ∧
-      (relabel fb T xs).1.leaves = xs ∧
-      (relabel fb T xs).1.leafDepths = xs.zip (T.leafDepths.map Prod.snd) := by
-  induction T generalizing xs ys with
-  | leaf _ =>
-    rcases xs with _ | ⟨x, _ | ⟨_, _⟩⟩ <;> simp [relabel, CodeTree.leafDepths] at hlen ⊢
-  | branch l r ihl ihr =>
-    simp only [CodeTree.leaves_branch, List.length_append] at hlen
-    let xs₁ := xs.take l.leaves.length
-    let xs₂ := xs.drop l.leaves.length
-    have hxs_split : xs = xs₁ ++ xs₂ := (List.take_append_drop l.leaves.length xs).symm
-    have hlen₁ : xs₁.length = l.leaves.length := by simp only [xs₁, List.length_take]; omega
-    have hlen₂ : xs₂.length = r.leaves.length := by simp only [xs₂, List.length_drop]; omega
-    rcases ihl (ys := xs₂ ++ ys) hlen₁ with ⟨hl_app_ys, hl_leaves, hl_depths⟩
-    rcases ihl (ys := xs₂) hlen₁ with ⟨hl_app, _, _⟩
-    rcases ihr (ys := ys) hlen₂ with ⟨hr_app_ys, hr_leaves, hr_depths⟩
-    have hbr_xs : (relabel fb (.branch l r) xs).1 =
-        .branch (relabel fb l xs₁).1 (relabel fb r xs₂).1 := by
-      rw [hxs_split]; simp only [relabel, hl_app]
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hbr_xs, hxs_split, List.append_assoc]; simp only [relabel, hl_app_ys, hr_app_ys]
-    · rw [hbr_xs, CodeTree.leaves_branch, hl_leaves, hr_leaves, ← hxs_split]
-    · have hdl_len : xs₁.length = ((l.leafDepths.map Prod.snd).map (· + 1)).length := by
-        simp only [List.length_map, hlen₁, ← CodeTree.map_fst_leafDepths]
-      rw [hbr_xs, CodeTree.leafDepths, hl_depths, hr_depths, hxs_split]
-      simp only [CodeTree.leafDepths, List.map_append, map_snd_map_succ, List.zip_append hdl_len,
-        List.zip_map_right, Prod.map_def, id_eq]
+/-- Relabel the leaves of `T` left-to-right from `xs`. -/
+private def relabel {δ γ : Type*} (fb : γ) : CodeTree δ → List γ → CodeTree γ
+  | .leaf _, [] => .leaf fb
+  | .leaf _, a :: _ => .leaf a
+  | .branch l r, xs =>
+    .branch (relabel fb l (xs.take l.leaves.length)) (relabel fb r (xs.drop l.leaves.length))
 
 private theorem LeftCherryAtDepth.relabel_spec {δ γ : Type*} {T : CodeTree δ} {D : ℕ} {u v : δ}
-    {C : δ → CodeTree δ} (h : LeftCherryAtDepth T D u v C)
-    (x y : γ) {rest : List γ} (hlen : (x :: y :: rest).length = T.leaves.length) :
-    ∃ C' : γ → CodeTree γ,
-      LeftCherryAtDepth (relabel x T (x :: y :: rest)).1 D x y C' ∧
-      ∀ z, (C' z).leaves = z :: rest := by
+    {C : δ → CodeTree δ} (h : LeftCherryAtDepth T D u v C) (x y : γ) (rest : List γ) :
+    ∃ C' : γ → CodeTree γ, LeftCherryAtDepth (relabel x T (x :: y :: rest)) D x y C' := by
   induction h generalizing rest with
-  | base u v =>
-    cases rest with
-    | nil => exact ⟨.leaf, by simpa [relabel] using LeftCherryAtDepth.base x y, fun _ => rfl⟩
-    | cons _ _ => simp at hlen
-  | @left l r d u v C hl ih =>
-    rcases hl.leaves_and_depths with ⟨tail_l, _, hl_leaves, _, _, _⟩
-    simp only [CodeTree.leaves_branch, hl_leaves, List.cons_append, List.length_cons,
-      List.length_append, Nat.succ.injEq] at hlen
-    let rest₁ := rest.take tail_l.length
-    let rest₂ := rest.drop tail_l.length
-    have hrest_split : rest = rest₁ ++ rest₂ := (List.take_append_drop tail_l.length rest).symm
-    have hlen₁ : (x :: y :: rest₁).length = l.leaves.length := by
-      rw [hl_leaves]; simp only [rest₁, List.length_cons, List.length_take]; omega
-    have hlen₂ : rest₂.length = r.leaves.length := by
-      simp only [rest₂, List.length_drop]; omega
-    rcases relabel_append_spec x l (xs := x :: y :: rest₁) (ys := rest₂) hlen₁ with ⟨hl_app, _, _⟩
-    rcases relabel_append_spec x r (xs := rest₂) (ys := []) hlen₂ with ⟨_, hr_leaves, _⟩
-    rcases ih hlen₁ with ⟨C'_l, hC'_l, hC'_leaves⟩
-    have hbr : (relabel x (.branch l r) (x :: y :: rest)).1 =
-        .branch (relabel x l (x :: y :: rest₁)).1 (relabel x r rest₂).1 := by
-      rw [show x :: y :: rest = (x :: y :: rest₁) ++ rest₂ by simp [hrest_split]]
-      simp only [relabel, hl_app]
-    refine ⟨fun z => .branch (C'_l z) (relabel x r rest₂).1,
-      hbr ▸ LeftCherryAtDepth.left hC'_l, fun z => by simp [hC'_leaves z, hr_leaves, ← hrest_split]⟩
+  | base => exact ⟨.leaf, .base x y⟩
+  | @left l r _ _ _ _ hl ih =>
+    obtain ⟨tail_l, _, hl_leaves, _⟩ := hl.leaves_and_depths
+    obtain ⟨C'_l, hC'_l⟩ := ih (rest.take tail_l.length)
+    exact ⟨fun z => .branch (C'_l z) (relabel x r (rest.drop tail_l.length)),
+      by simpa [relabel, hl_leaves] using hC'_l.left⟩
 
 /-- **Greedy-Choice Exchange Lemma** ([CLRS2009], Lemma 16.2): in any full binary tree `S` whose
 leaves contain a minimum-weight pair `(x, y)` (`∀ z ∈ F_rest, W x ≤ W z ∧ W y ≤ W z`), rotating and
@@ -447,39 +293,49 @@ theorem exists_cherry_weightedPathLength_le {γ β : Type*}
       (∀ z, (C' z).leaves = z :: tail') ∧
       S'.weightedPathLength W ≤ S.weightedPathLength W := by
   cases S with
-  | leaf a => have := hperm.length_eq; simp at this
+  | leaf => exact absurd hperm.length_eq (by simp)
   | branch l r =>
     let S₁ := rotateDeepestLeft (CodeTree.branch l r)
-    rcases exists_leftCherryAtDepth_rotateDeepestLeft l r with ⟨u, v, C, hC⟩
-    rcases hC.leaves_and_depths with ⟨tail, ds, hS₁_leaves, _, hS₁_depths, htail_len⟩
-    have hperm₁ : (x :: y :: F_rest).Perm (u :: v :: tail) :=
-      hS₁_leaves ▸ hperm.symm.trans (leaves_rotateDeepestLeft_perm (CodeTree.branch l r)).symm
-    have hD_ds (d : ℕ) (hd : d ∈ ds) : d ≤ (CodeTree.branch l r).maxDepth := by
-      rcases List.mem_map.mp (hS₁_depths ▸ List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hd)) with
-        ⟨p, hp, rfl⟩
-      exact (CodeTree.snd_le_maxDepth_of_mem_leafDepths hp).trans_eq (maxDepth_rotateDeepestLeft _)
-    rcases exists_perm_tail_zipCost_le W hperm₁ hmin htail_len hD_ds with ⟨tail', htail'_perm, hle⟩
-    have hlen_relabel : (x :: y :: tail').length = S₁.leaves.length :=
-      hS₁_leaves ▸ (((htail'_perm.cons y).cons x).trans hperm₁).length_eq
-    rcases relabel_append_spec x S₁ (xs := x :: y :: tail') (ys := []) hlen_relabel with
-      ⟨_, hS'_leaves, hS'_depths⟩
-    rcases hC.relabel_spec x y hlen_relabel with ⟨C', hC', hC'_leaves⟩
-    let S' := (relabel x S₁ (x :: y :: tail')).1
-    refine ⟨S', C', tail', hC', hS'_leaves, htail'_perm, hC'_leaves, ?_⟩
+    obtain ⟨u, v, _, hC⟩ := exists_leftCherryAtDepth_rotateDeepestLeft l r
+    obtain ⟨tail, ds, hS₁_leaves, _, hS₁_depths, htail_len⟩ := hC.leaves_and_depths
+    have hperm₁ :=
+      hperm.symm.trans ((leaves_rotateDeepestLeft_perm _).symm.trans (.of_eq hS₁_leaves))
+    obtain ⟨tail', htail'_perm, hle⟩ :=
+      exists_perm_tail_zipCost_le W hperm₁ hmin htail_len fun d hd => by
+        obtain ⟨_, hp, rfl⟩ := List.mem_map.mp
+          (hS₁_depths ▸ List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hd))
+        exact (CodeTree.snd_le_maxDepth_of_mem_leafDepths hp).trans_eq
+          (maxDepth_rotateDeepestLeft _)
+    have hrelabel : ∀ (T : CodeTree γ) (xs : List γ), xs.length = T.leaves.length →
+        (relabel x T xs).leafDepths = xs.zip (T.leafDepths.map Prod.snd) := fun T => by
+      induction T with
+      | leaf => rintro (_ | ⟨_, _ | _⟩) hlen <;> simp [relabel, CodeTree.leafDepths] at hlen ⊢
+      | branch a b iha ihb =>
+        intro xs hlen
+        simp only [CodeTree.leaves_branch, List.length_append] at hlen
+        conv_rhs => rw [← List.take_append_drop a.leaves.length xs]
+        rw [relabel, CodeTree.leafDepths, CodeTree.leafDepths, iha _ (by simp [hlen]),
+          ihb _ (by simp [hlen]), List.map_append,
+          List.zip_append (by grind [a.map_fst_leafDepths])]
+        simp [List.zip_map_right, List.map_map, Function.comp_def, Prod.map_def]
+    have hS'_depths :=
+      hrelabel S₁ (x :: y :: tail') (by grind [htail'_perm.length_eq, hperm₁.length_eq])
+    have hS'_leaves : (relabel x S₁ (x :: y :: tail')).leaves = x :: y :: tail' := by
+      rw [← CodeTree.map_fst_leafDepths, hS'_depths, List.map_fst_zip
+        (by grind [S₁.map_fst_leafDepths, htail'_perm.length_eq, hperm₁.length_eq])]
+    obtain ⟨C', hC'⟩ := hC.relabel_spec x y tail'
+    obtain ⟨_, _, hL', hC'_leaves, _⟩ := hC'.leaves_and_depths
+    refine ⟨relabel x S₁ (x :: y :: tail'), C', tail', hC', hS'_leaves, htail'_perm, by grind, ?_⟩
     rw [← weightedPathLength_rotateDeepestLeft W (.branch l r),
-      CodeTree.weightedPathLength_eq_sum_leafDepths W S',
-      CodeTree.weightedPathLength_eq_sum_leafDepths W (rotateDeepestLeft (.branch l r)),
-      ← List.zip_unzip S₁.leafDepths, List.unzip_fst, List.unzip_snd,
-      CodeTree.map_fst_leafDepths, hS'_depths, hS₁_leaves, hS₁_depths]
-    exact hle
+      CodeTree.weightedPathLength_eq_sum_leafDepths, CodeTree.weightedPathLength_eq_sum_leafDepths,
+      ← List.zip_unzip S₁.leafDepths, hS'_depths]
+    simpa [S₁, hS₁_leaves, hS₁_depths, zipCost] using hle
 
 theorem LeftCherryAtDepth.weight_contract_eq {γ β : Type*} [AddCommMonoid β]
     {S : CodeTree γ} {D : ℕ} {x y : γ} {C : γ → CodeTree γ}
     (h : LeftCherryAtDepth S D x y C) (W : γ → β) {z : γ} (hz : W z = W x + W y) :
     (C z).weight W = S.weight W := by
-  induction h with
-  | base _ _ => exact hz
-  | left _ ihl => simp [CodeTree.weight_branch, ihl hz]
+  induction h <;> simp_all
 
 /-- **Cherry-Contraction Path-Length Identity** ([CLRS2009], Lemma 16.3): contracting a sibling
 cherry `(x, y)` into a single leaf `z` of weight `W z = W x + W y` shifts `weightedPathLength` by
@@ -489,7 +345,7 @@ theorem LeftCherryAtDepth.weightedPathLength_eq_contract_add {γ β : Type*} [Ad
     (h : LeftCherryAtDepth S D x y C) (W : γ → β) {z : γ} (hz : W z = W x + W y) :
     S.weightedPathLength W = (C z).weightedPathLength W + (W x + W y) := by
   induction h with
-  | base _ _ => simp
+  | base => simp
   | left hl ihl =>
     simp only [CodeTree.weightedPathLength_branch, ihl hz, hl.weight_contract_eq W hz]
     ac_rfl
@@ -500,9 +356,7 @@ theorem LeftCherryAtDepth.join_contract_eq {α : Type*} {S : CodeTree (CodeTree 
     {t₁ t₂ : CodeTree α} {C : CodeTree α → CodeTree (CodeTree α)}
     (h : LeftCherryAtDepth S D t₁ t₂ C) :
     (C (.branch t₁ t₂)).join = S.join := by
-  induction h with
-  | base _ _ => rfl
-  | left _ ih => simp [CodeTree.join, ih]
+  induction h <;> simp_all [CodeTree.join]
 
 /-! ## Main optimality theorems ([CLRS2009], Theorem 16.4; [CoverThomas2006], Theorem 5.8.1) -/
 
@@ -516,20 +370,15 @@ theorem IsHuffmanBuild.weightedPathLength_le_join {α β : Type*}
     (S : CodeTree (CodeTree α)) (hS : S.leaves.Perm F) :
     T.weightedPathLength w ≤ S.join.weightedPathLength w := by
   induction hbuild generalizing S with
-  | single t => obtain rfl := CodeTree.eq_leaf_of_leaves_perm_singleton hS; exact le_rfl
-  | @step F F_rest t₁ t₂ T hmin _ ih =>
-    let W : CodeTree α → β := fun t => t.weight w
-    rcases exists_cherry_weightedPathLength_le W S (hS.trans hmin.perm) hmin.weight_le with
-      ⟨S', C', tail', hC', hS'_leaves, htail'_perm, hC'_leaves, hwpl_le⟩
-    have hS'_perm_S : S'.leaves.Perm S.leaves :=
-      hS'_leaves ▸ ((htail'_perm.cons t₂).cons t₁).trans (hS.trans hmin.perm).symm
-    have hjoin_le : S'.join.weightedPathLength w ≤ S.join.weightedPathLength w := by
-      rw [CodeTree.weightedPathLength_join, CodeTree.weightedPathLength_join,
-        (hS'_perm_S.map fun t => t.weightedPathLength w).sum_eq]
-      exact add_le_add hwpl_le le_rfl
-    have hSc_perm : (C' (.branch t₁ t₂)).leaves.Perm (.branch t₁ t₂ :: F_rest) :=
-      hC'_leaves _ ▸ htail'_perm.cons (.branch t₁ t₂)
-    exact (hC'.join_contract_eq ▸ ih _ hSc_perm).trans hjoin_le
+  | single => exact CodeTree.eq_leaf_of_leaves_perm_singleton hS ▸ le_rfl
+  | @step _ _ t₁ t₂ _ hmin _ ih =>
+    obtain ⟨S', C', tail', hC', hS'_leaves, htail'_perm, hC'_leaves, hwpl_le⟩ :=
+      exists_cherry_weightedPathLength_le (CodeTree.weight w) S (hS.trans hmin.perm) hmin.weight_le
+    refine (hC'.join_contract_eq ▸ ih _ (hC'_leaves _ ▸ htail'_perm.cons _)).trans ?_
+    rw [CodeTree.weightedPathLength_join, CodeTree.weightedPathLength_join,
+      (((List.Perm.of_eq hS'_leaves).trans (((htail'_perm.cons t₂).cons t₁).trans
+        (hS.trans hmin.perm).symm)).map (CodeTree.weightedPathLength w)).sum_eq]
+    exact add_le_add hwpl_le le_rfl
 
 /-- **Optimality of Huffman Coding over Full Binary Code Trees** ([Huffman1952]; [CLRS2009],
 Theorem 16.4): every tree `T` produced by `IsHuffmanBuild w (syms.map .leaf) T` minimizes
@@ -541,9 +390,8 @@ theorem IsHuffmanBuild.weightedPathLength_le {α β : Type*}
     (hbuild : IsHuffmanBuild w (syms.map .leaf) T)
     (T' : CodeTree α) (hT' : T'.leaves.Perm syms) :
     T.weightedPathLength w ≤ T'.weightedPathLength w := by
-  simpa only [CodeTree.join_map_leaf] using
-    hbuild.weightedPathLength_le_join (T'.map CodeTree.leaf)
-      (CodeTree.leaves_map CodeTree.leaf T' ▸ hT'.map CodeTree.leaf)
+  simpa only [CodeTree.join_map_leaf] using hbuild.weightedPathLength_le_join
+    (T'.map CodeTree.leaf) (CodeTree.leaves_map CodeTree.leaf T' ▸ hT'.map CodeTree.leaf)
 
 /-- **Optimality of Huffman Coding over Prefix-Free Binary Codes** ([Huffman1952];
 [CoverThomas2006], Section 5.8): under nonnegative symbol weights, a Huffman tree `T` achieves
@@ -557,9 +405,9 @@ theorem IsHuffmanBuild.weightedPathLength_le_of_isPrefixFree {α β : Type*}
     {code : α → List Bool}
     (hinj : Set.InjOn code {a | a ∈ syms})
     (hpf : InformationTheory.IsPrefixFree (code '' {a | a ∈ syms})) :
-    T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum := by
-  rcases exists_codeTree_of_isPrefixFree hne hnodup hinj hpf hw with ⟨T', hperm, hwpl⟩
-  exact le_trans (hbuild.weightedPathLength_le T' hperm) hwpl
+    T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum :=
+  (exists_codeTree_of_isPrefixFree hne hnodup hinj hpf hw).elim fun T' ⟨hperm, hwpl⟩ =>
+    (hbuild.weightedPathLength_le T' hperm).trans hwpl
 
 /-- **Optimality of Huffman Coding over All Uniquely Decodable Binary Codes** ([McMillan1956];
 [CoverThomas2006], Theorem 5.8.1 specialized to binary alphabet `Bool`, $D = 2$, and generalized to
@@ -582,9 +430,9 @@ theorem IsHuffmanBuild.weightedPathLength_le_of_isUniquelyDecodable {α β : Typ
     (hinj : Set.InjOn code {a | a ∈ syms})
     (hud : InformationTheory.IsUniquelyDecodable (code '' {a | a ∈ syms})) :
     InformationTheory.IsUniquelyDecodable T.codewordSet ∧
-      T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum := by
-  rcases exists_codeTree_of_isUniquelyDecodable h2 hnodup hinj hud hw with ⟨T', hperm, _, hwpl⟩
-  exact ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hbuild.leaves_perm.length_eq.symm ▸ h2),
-    le_trans (hbuild.weightedPathLength_le T' hperm) hwpl⟩
+      T.weightedPathLength w ≤ (syms.map fun a => (code a).length • w a).sum :=
+  (exists_codeTree_of_isUniquelyDecodable h2 hnodup hinj hud hw).elim fun T' ⟨hperm, _, hwpl⟩ =>
+    ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hbuild.leaves_perm.length_eq.symm ▸ h2),
+      (hbuild.weightedPathLength_le T' hperm).trans hwpl⟩
 
 end Cslib.Algorithms.Lean.Huffman

@@ -105,20 +105,12 @@ def findMin : List α → FreeM (LEQuery α) (Option α)
 /-- The scan makes one comparison per remaining element. -/
 @[simp] theorem countQueries_findMinFrom (oracle : {ι : Type} → LEQuery α ι → ι) (m : α)
     (xs : List α) : (findMinFrom m xs).countQueries oracle = xs.length := by
-  induction xs generalizing m with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [findMinFrom, FreeM.countQueries_bind, LEQuery.ask, FreeM.countQueries_lift,
-      FreeM.eval_lift, List.length_cons]
-    rcases Bool.eq_false_or_eq_true (oracle (.le m x)) with h | h <;>
-      simp only [h, Bool.false_eq_true, ↓reduceIte, ih] <;> omega
+  induction xs generalizing m <;> simp [findMinFrom, LEQuery.ask, *, Nat.add_comm]
 
 /-- `findMin` makes exactly `n - 1` comparisons on a list of `n` elements, under every oracle. -/
 @[simp] theorem countQueries_findMin (oracle : {ι : Type} → LEQuery α ι → ι) (xs : List α) :
     (findMin xs).countQueries oracle = xs.length - 1 := by
-  cases xs with
-  | nil => rfl
-  | cons x xs => simp [findMin]
+  cases xs <;> simp [findMin]
 
 /-- **Upper bound for the minimum**: `findMin` makes at most `n - 1` comparisons on lists of
 length at most `n`, under every oracle. -/
@@ -126,36 +118,35 @@ theorem findMin_upperBound : UpperBound (findMin (α := α)) List.length (· - 1
   UpperBound.of_pointwise (fun _ _ h => Nat.sub_le_sub_right h 1)
     fun oracle xs => (countQueries_findMin oracle xs).le
 
+private def IsLeastIn (r : α → α → Prop) (m : α) (xs : List α) : Prop :=
+  m ∈ xs ∧ ∀ x ∈ xs, r m x
+
+private theorem IsLeastIn.step {r : α → α → Prop} [IsTrans α r] {a b : α} {xs ys zs : List α}
+    (h : IsLeastIn r a (b :: xs)) (hb : IsLeastIn r b ys)
+    (hsub : ∀ z, z ∈ ys ∨ z ∈ xs ↔ z ∈ zs) : IsLeastIn r a zs :=
+  ⟨(hsub a).mp ((List.mem_cons.mp h.1).elim (fun e => .inl (e ▸ hb.1)) .inr),
+   fun z hz => ((hsub z).mpr hz).elim
+     (fun h' => _root_.trans (h.2 _ (.head _)) (hb.2 z h')) (fun h' => h.2 z (.tail _ h'))⟩
+
+private theorem pair_bounds {r : α → α → Prop} [DecidableRel r] [Std.Total r] (a b : α) :
+    IsLeastIn r (if r a b then a else b) [a, b] ∧
+      IsLeastIn (flip r) (if r a b then b else a) [a, b] := by
+  by_cases h : r a b
+  · simp [IsLeastIn, flip, h, (Std.Total.total a a).elim id id, (Std.Total.total b b).elim id id]
+  · simp [IsLeastIn, flip, h, (Std.Total.total a a).elim id id, (Std.Total.total b b).elim id id,
+      (Std.Total.total a b).resolve_left h]
+
 private theorem findMinFrom_correct (r : α → α → Prop) [DecidableRel r] [Std.Total r]
     [IsTrans α r] (oracle : {ι : Type} → LEQuery α ι → ι)
     (horacle : ∀ a b, oracle (.le a b) = decide (r a b)) (m : α) (xs : List α) :
-    ((findMinFrom m xs).eval oracle = m ∨ (findMinFrom m xs).eval oracle ∈ xs) ∧
-      r ((findMinFrom m xs).eval oracle) m ∧
-      ∀ x ∈ xs, r ((findMinFrom m xs).eval oracle) x := by
-  have hrefl : ∀ a, r a a := fun a => (Std.Total.total a a).elim id id
+    IsLeastIn r ((findMinFrom m xs).eval oracle) (m :: xs) := by
   induction xs generalizing m with
-  | nil => exact ⟨Or.inl rfl, hrefl m, by simp⟩
+  | nil => exact ⟨.head _, by simp [findMinFrom, (Std.Total.total m m).elim id id]⟩
   | cons x xs ih =>
-    simp only [findMinFrom, FreeM.eval_bind, LEQuery.ask, FreeM.eval_lift, horacle]
-    by_cases hmx : r m x
-    · simp only [hmx, decide_true, ↓reduceIte]
-      obtain ⟨hmem, hle, hall⟩ := ih m
-      refine ⟨hmem.imp_right (List.mem_cons_of_mem x), hle, ?_⟩
-      intro y hy
-      rcases List.mem_cons.mp hy with rfl | hy
-      · exact _root_.trans hle hmx
-      · exact hall y hy
-    · simp only [hmx, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hxm : r x m := (Std.Total.total m x).resolve_left hmx
-      obtain ⟨hmem, hle, hall⟩ := ih x
-      refine ⟨Or.inr ?_, _root_.trans hle hxm, ?_⟩
-      · rcases hmem with h | h
-        · rw [h]; exact List.mem_cons_self ..
-        · exact List.mem_cons_of_mem x h
-      intro y hy
-      rcases List.mem_cons.mp hy with rfl | hy
-      · exact hle
-      · exact hall y hy
+    simp only [findMinFrom, FreeM.eval_bind, LEQuery.ask, FreeM.eval_lift, horacle,
+      decide_eq_true_eq]
+    rw [apply_ite (FreeM.eval oracle), ← apply_ite (fun a => (findMinFrom a xs).eval oracle)]
+    exact (ih _).step (pair_bounds (r := r) m x).1 (by simp [or_assoc])
 
 /-- **Correctness of the linear scan.** Against an oracle implementing a total preorder `r`,
 `findMin xs` returns an element of `xs` that is `r`-below all elements of `xs`, for every nonempty
@@ -165,16 +156,8 @@ theorem findMin_correct (r : α → α → Prop) [DecidableRel r] [Std.Total r] 
     {xs : List α} (hxs : xs ≠ []) :
     ∃ m, (findMin xs).eval oracle = some m ∧ m ∈ xs ∧ ∀ x ∈ xs, r m x := by
   obtain _ | ⟨y, ys⟩ := xs
-  · exact absurd rfl hxs
-  obtain ⟨hmem, hle, hall⟩ := findMinFrom_correct r oracle horacle y ys
-  refine ⟨(findMinFrom y ys).eval oracle, by simp [findMin], ?_, ?_⟩
-  · rcases hmem with h | h
-    · rw [h]; exact List.mem_cons_self ..
-    · exact List.mem_cons_of_mem y h
-  · intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hle
-    · exact hall x hx
+  · contradiction
+  exact ⟨_, by simp [findMin], findMinFrom_correct r oracle horacle y ys⟩
 
 /-- `findMin` is a correct algorithm for the minimum. -/
 theorem findMin_isMinAlg : IsMinAlg (findMin (α := α)) where
@@ -217,8 +200,7 @@ element. -/
 @[simp] theorem countQueries_findMinMaxFrom (oracle : {ι : Type} → LEQuery α ι → ι) (m M : α) :
     ∀ xs : List α,
       (findMinMaxFrom m M xs).countQueries oracle = 3 * (xs.length / 2) + 2 * (xs.length % 2)
-  | [] => by simp [findMinMaxFrom]
-  | [x] => by simp [findMinMaxFrom]
+  | [] | [_] => by simp [findMinMaxFrom]
   | x :: y :: xs => by
     simp only [findMinMaxFrom, FreeM.countQueries_bind, LEQuery.ask, FreeM.countQueries_lift,
       FreeM.eval_lift, countQueries_findMinMaxFrom, List.length_cons]
@@ -229,17 +211,10 @@ elements, under every oracle (and none when `n ≤ 1`). -/
 @[simp] theorem countQueries_findMinMax (oracle : {ι : Type} → LEQuery α ι → ι) (xs : List α) :
     (findMinMax xs).countQueries oracle = (3 * xs.length + 1) / 2 - 2 := by
   match xs with
-  | [] => simp [findMinMax]
-  | [x] => simp [findMinMax]
-  | x :: y :: xs =>
-    by_cases h : xs.length % 2 = 0
-    · simp only [findMinMax, h, ↓reduceIte, FreeM.countQueries_bind, LEQuery.ask,
-        FreeM.countQueries_lift, FreeM.countQueries_map, countQueries_findMinMaxFrom,
-        List.length_cons]
-      omega
-    · simp only [findMinMax, h, ↓reduceIte, FreeM.countQueries_map, countQueries_findMinMaxFrom,
-        List.length_cons]
-      omega
+  | [] | [_] => simp [findMinMax]
+  | _ :: _ :: xs =>
+    grind [findMinMax, FreeM.countQueries_bind, FreeM.countQueries_lift, FreeM.countQueries_map,
+      countQueries_findMinMaxFrom]
 
 /-- **Upper bound for the minimum and maximum**: `findMinMax` makes at most `⌈3n/2⌉ - 2`
 comparisons on lists of length at most `n`, under every oracle. -/
@@ -252,93 +227,30 @@ section Correctness
 
 variable {r : α → α → Prop} [DecidableRel r]
 
-private theorem min_eq_or (a b : α) :
-    (if r a b then a else b) = a ∨ (if r a b then a else b) = b := by
-  split_ifs <;> simp
-
-private theorem max_eq_or (a b : α) :
-    (if r a b then b else a) = a ∨ (if r a b then b else a) = b := by
-  split_ifs <;> simp
-
-private theorem min_rel_left [Std.Total r] (a b : α) : r (if r a b then a else b) a := by
-  split_ifs with h
-  · exact (Std.Total.total a a).elim id id
-  · exact (Std.Total.total a b).resolve_left h
-
-private theorem min_rel_right [Std.Total r] (a b : α) : r (if r a b then a else b) b := by
-  split_ifs with h
-  · exact h
-  · exact (Std.Total.total b b).elim id id
-
-private theorem max_rel_left [Std.Total r] (a b : α) : r a (if r a b then b else a) := by
-  split_ifs with h
-  · exact h
-  · exact (Std.Total.total a a).elim id id
-
-private theorem max_rel_right [Std.Total r] (a b : α) : r b (if r a b then b else a) := by
-  split_ifs with h
-  · exact (Std.Total.total b b).elim id id
-  · exact (Std.Total.total a b).resolve_left h
-
-variable (r) in
-/-- The invariant of `findMinMaxFrom m M xs` with result `p`: each component of `p` is the
-corresponding one of `m`, `M` or an element of `xs`, and `p` bounds `m`, `M` and `xs`. -/
-private def MinMaxInv (m M : α) (xs : List α) (p : α × α) : Prop :=
-  (p.1 = m ∨ p.1 ∈ xs) ∧ (p.2 = M ∨ p.2 ∈ xs) ∧ r p.1 m ∧ r M p.2 ∧ ∀ x ∈ xs, r p.1 x ∧ r x p.2
-
-omit [DecidableRel r] in
-private theorem MinMaxInv.cons_cons [IsTrans α r] {m M m' M' x y : α} {xs : List α}
-    {p : α × α} (h : MinMaxInv r m' M' xs p)
-    (hm : m' = m ∨ m' = x ∨ m' = y) (hM : M' = M ∨ M' = x ∨ M' = y)
-    (hmm : r m' m) (hmx : r m' x) (hmy : r m' y) (hMM : r M M') (hMx : r x M') (hMy : r y M') :
-    MinMaxInv r m M (x :: y :: xs) p := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  refine ⟨?_, ?_, _root_.trans h3 hmm, _root_.trans hMM h4, ?_⟩
-  · rcases h1 with h1 | h1
-    · rcases hm with hm | hm | hm <;> simp [h1, hm]
-    · simp [h1]
-  · rcases h2 with h2 | h2
-    · rcases hM with hM | hM | hM <;> simp [h2, hM]
-    · simp [h2]
-  · intro z hz
-    rcases List.mem_cons.mp hz with rfl | hz
-    · exact ⟨_root_.trans h3 hmx, _root_.trans hMx h4⟩
-    rcases List.mem_cons.mp hz with rfl | hz
-    · exact ⟨_root_.trans h3 hmy, _root_.trans hMy h4⟩
-    exact h5 z hz
-
 private theorem findMinMaxFrom_correct [Std.Total r] [IsTrans α r]
     (oracle : {ι : Type} → LEQuery α ι → ι) (horacle : ∀ a b, oracle (.le a b) = decide (r a b))
-    (m M : α) : ∀ xs : List α, MinMaxInv r m M xs ((findMinMaxFrom m M xs).eval oracle)
-  | [] => by
-    refine ⟨Or.inl rfl, Or.inl rfl, ?_, ?_, by simp⟩ <;>
-      exact (Std.Total.total _ _).elim id id
+    (m M : α) : ∀ xs : List α,
+      IsLeastIn r ((findMinMaxFrom m M xs).eval oracle).1 (m :: xs) ∧
+        IsLeastIn (flip r) ((findMinMaxFrom m M xs).eval oracle).2 (M :: xs)
+  | [] =>
+    ⟨⟨.head _, by simp [findMinMaxFrom, (Std.Total.total m m).elim id id]⟩,
+     ⟨.head _, by simp [findMinMaxFrom, flip, (Std.Total.total M M).elim id id]⟩⟩
   | [x] => by
     simp only [findMinMaxFrom, FreeM.eval_bind, LEQuery.ask, FreeM.eval_lift, horacle,
       decide_eq_true_eq, FreeM.eval_pure]
-    refine ⟨?_, ?_, min_rel_left m x, max_rel_right x M, ?_⟩
-    · rcases min_eq_or (r := r) m x with h | h <;> simp [h]
-    · rcases max_eq_or (r := r) x M with h | h <;> simp [h]
-    · simp only [List.mem_singleton, forall_eq]
-      exact ⟨min_rel_right m x, max_rel_left x M⟩
+    exact ⟨(pair_bounds (r := r) m x).1,
+      by simpa only [IsLeastIn, List.mem_pair, forall_eq_or_imp, forall_eq, or_comm, and_comm]
+        using (pair_bounds (r := r) x M).2⟩
   | x :: y :: xs => by
+    have : IsTrans α (flip r) := ⟨fun _ _ _ h1 h2 => _root_.trans (r := r) h2 h1⟩
     simp only [findMinMaxFrom, FreeM.eval_bind, LEQuery.ask, FreeM.eval_lift, horacle,
       decide_eq_true_eq]
-    refine MinMaxInv.cons_cons (findMinMaxFrom_correct oracle horacle _ _ xs) ?_ ?_
-      (min_rel_left _ _) (_root_.trans (min_rel_right _ _) (min_rel_left x y))
-      (_root_.trans (min_rel_right _ _) (min_rel_right x y)) (max_rel_right _ _)
-      (_root_.trans (max_rel_left x y) (max_rel_left _ _))
-      (_root_.trans (max_rel_right x y) (max_rel_left _ _))
-    · have hs := min_eq_or (r := r) x y
-      generalize (if r x y then x else y) = s at hs ⊢
-      rcases min_eq_or (r := r) m s with h | h
-      · exact Or.inl h
-      · rcases hs with rfl | rfl <;> simp [h]
-    · have hl := max_eq_or (r := r) x y
-      generalize (if r x y then y else x) = l at hl ⊢
-      rcases max_eq_or (r := r) l M with h | h
-      · rcases hl with rfl | rfl <;> simp [h]
-      · exact Or.inl h
+    exact ⟨((findMinMaxFrom_correct oracle horacle _ _ xs).1.step (zs := _ :: m :: xs)
+        (pair_bounds (r := r) m _).1 (by simp [or_comm, or_left_comm, or_assoc])).step
+        (pair_bounds (r := r) x y).1 (by simp [or_left_comm, or_assoc]),
+      ((findMinMaxFrom_correct oracle horacle _ _ xs).2.step (zs := _ :: M :: xs)
+        (pair_bounds (r := r) _ M).2 (by simp [or_assoc])).step
+        (pair_bounds (r := r) x y).2 (by simp [or_left_comm, or_assoc])⟩
 
 /-- **Correctness of pairwise comparison.** Against an oracle implementing a total preorder `r`,
 `findMinMax xs` returns a pair `(m, M)` of elements of `xs` with `m` below and `M` above all
@@ -349,40 +261,20 @@ theorem findMinMax_correct (r : α → α → Prop) [DecidableRel r] [Std.Total 
     ∃ m M, (findMinMax xs).eval oracle = some (m, M) ∧ m ∈ xs ∧ M ∈ xs ∧
       ∀ x ∈ xs, r m x ∧ r x M := by
   match xs, hxs with
-  | [x], _ =>
-    have hx : r x x := (Std.Total.total x x).elim id id
-    exact ⟨x, x, rfl, by simp, by simp, by simp [hx]⟩
+  | [x], _ => exact ⟨x, x, rfl, by simp, by simp, by simp [(Std.Total.total x x).elim id id]⟩
   | x :: y :: xs, _ =>
     by_cases h : xs.length % 2 = 0
-    · simp only [findMinMax, h, ↓reduceIte, FreeM.eval_bind, LEQuery.ask, FreeM.eval_lift,
+    · have : IsTrans α (flip r) := ⟨fun _ _ _ h1 h2 => _root_.trans (r := r) h2 h1⟩
+      simp only [findMinMax, h, ↓reduceIte, FreeM.eval_bind, LEQuery.ask, FreeM.eval_lift,
         FreeM.eval_map, horacle, decide_eq_true_eq]
-      obtain ⟨h1, h2, h3, h4, h5⟩ :=
-        findMinMaxFrom_correct oracle horacle (if r x y then x else y) (if r x y then y else x) xs
-      generalize (findMinMaxFrom (if r x y then x else y) (if r x y then y else x) xs).eval oracle
-        = p at h1 h2 h3 h4 h5 ⊢
-      refine ⟨p.1, p.2, rfl, ?_, ?_, ?_⟩
-      · rcases h1 with h1 | h1
-        · rw [h1]; rcases min_eq_or (r := r) x y with h' | h' <;> rw [h'] <;> simp
-        · simp [h1]
-      · rcases h2 with h2 | h2
-        · rw [h2]; rcases max_eq_or (r := r) x y with h' | h' <;> rw [h'] <;> simp
-        · simp [h2]
-      · intro z hz
-        rcases List.mem_cons.mp hz with rfl | hz
-        · exact ⟨_root_.trans h3 (min_rel_left _ y), _root_.trans (max_rel_left _ y) h4⟩
-        rcases List.mem_cons.mp hz with rfl | hz
-        · exact ⟨_root_.trans h3 (min_rel_right x _), _root_.trans (max_rel_right x _) h4⟩
-        exact h5 z hz
+      have ⟨h1, h2⟩ := findMinMaxFrom_correct oracle horacle
+        (if r x y then x else y) (if r x y then y else x) xs
+      have h1' := h1.step (zs := x :: y :: xs) (pair_bounds (r := r) x y).1 (by simp [or_assoc])
+      have h2' := h2.step (zs := x :: y :: xs) (pair_bounds (r := r) x y).2 (by simp [or_assoc])
+      exact ⟨_, _, rfl, h1'.1, h2'.1, fun z hz => ⟨h1'.2 z hz, h2'.2 z hz⟩⟩
     · simp only [findMinMax, h, ↓reduceIte, FreeM.eval_map]
-      obtain ⟨h1, h2, h3, h4, h5⟩ := findMinMaxFrom_correct oracle horacle x x (y :: xs)
-      generalize (findMinMaxFrom x x (y :: xs)).eval oracle = p at h1 h2 h3 h4 h5 ⊢
-      refine ⟨p.1, p.2, rfl, ?_, ?_, ?_⟩
-      · rcases h1 with h1 | h1 <;> simp [h1]
-      · rcases h2 with h2 | h2 <;> simp [h2]
-      · intro z hz
-        rcases List.mem_cons.mp hz with rfl | hz
-        · exact ⟨h3, h4⟩
-        exact h5 z hz
+      have ⟨h1, h2⟩ := findMinMaxFrom_correct oracle horacle x x (y :: xs)
+      exact ⟨_, _, rfl, h1.1, h2.1, fun z hz => ⟨h1.2 z hz, h2.2 z hz⟩⟩
 
 end Correctness
 

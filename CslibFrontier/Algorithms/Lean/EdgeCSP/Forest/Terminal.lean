@@ -42,19 +42,11 @@ theorem sameParent_of_mem_outgoing {es : Log F} (hn : es.children.Nodup)
   induction es with
   | nil => simp [outgoing] at ho
   | cons e es ih =>
-    have hn' := List.nodup_append.mp hn
-    rcases List.mem_append.mp ho with ho | ho
-    · cases hfind : e.outputs.find? (fun p => p.var == o.var) with
-      | none => exact False.elim (List.find?_eq_none.mp hfind o ho (by simp))
-      | some p =>
-        have hv : p.var = o.var := by simpa only [beq_iff_eq] using List.find?_some hfind
-        cases List.inj_on_of_nodup_map hn'.1 (List.mem_of_find?_eq_some hfind) ho hv
-        simp [SameParent, parent?, hfind]
-    · have hnone : e.outputs.find? (fun p => p.var == o.var) = none :=
-        List.find?_eq_none.mpr fun p hp => beq_iff_eq.not.mpr fun he =>
-          hn'.2.2 p.var (List.mem_map_of_mem hp) o.var
-            (children_eq_map_outgoing _ ▸ List.mem_map_of_mem ho) he
-      simpa only [SameParent, parent?, hnone] using ih hn'.2.1 ho
+    obtain ⟨hn₁, hn₂, hdisj⟩ := List.nodup_append.mp hn
+    cases hfind : e.outputs.find? (fun p => p.var == o.var)
+    · simpa [SameParent, parent?, hfind] using ih hn₂ (by grind [List.find?_eq_none, outgoing])
+    · grind [SameParent, parent?, List.mem_of_find?_eq_some hfind,
+        List.inj_on_of_nodup_map hn₁, children_eq_map_outgoing, outgoing]
 
 
 end Log
@@ -69,13 +61,10 @@ older scan, including step-4b skips, is the essential reason. -/
 theorem not_partner_of_unused (hg : Grown sem f rs es) (hF : EdgeInstance F)
     {a : Arc F} (ha : a ∈ es.arcs) (hi : a.incoming = true)
     {b : Occurrence F} (hu : b ∉ es.used) (hc : a.occurrence.constraint = b.constraint) :
-    ¬ ValidLabeling sem (pairFlip f a.occurrence b) := by
-  intro hv
-  by_cases he : a.occurrence.var = b.var
-  · exact hu (hF.eq_of_constraint_eq he hc ▸ (es.mem_arcs ha).1)
-  · obtain ⟨c, hm, he, _, _⟩ := hg.saturated ha hi
-      ((mem_partners sem f _ _).mpr ⟨hc, he, hv⟩)
-    exact hu (he ▸ (es.mem_arcs hm).1)
+    ¬ ValidLabeling sem (pairFlip f a.occurrence b) := fun hv =>
+  if he : a.occurrence.var = b.var then hu (hF.eq_of_constraint_eq he hc ▸ (es.mem_arcs ha).1)
+  else (hg.saturated ha hi ((mem_partners sem f _ _).mpr ⟨hc, he, hv⟩)).elim fun _ h =>
+    hu (h.2.1 ▸ (es.mem_arcs h.1).1)
 
 end Grown
 
@@ -96,13 +85,6 @@ structure Partial (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F B
   /-- Every inserted child passed the actual partner test. -/
   feasible : ∀ o ∈ e.outputs, o ∈ partners sem f e.input
 
-omit [DecidableEq V] in
-/-- An arc of a log is older than the log, so its copy differs from every copy at the log's
-current time. -/
-private theorem copy_ne_of_mem_arcs {es : Log F} {a : Arc F} (ha : a ∈ es.arcs) {c : Copy F}
-    (hc : c.time = es.length) : a.copy ≠ c := fun he =>
-  (es.mem_arcs ha).2.ne ((congrArg Copy.time he).trans hc)
-
 namespace Partial
 
 variable {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling F Bool}
@@ -113,8 +95,8 @@ theorem port_unused (h : Partial sem f rs es e) {o : Occurrence F}
     (ho : o = e.input ∨ o ∈ e.outputs) : o ∉ es.used :=
   ho.elim (fun he => he ▸ h.unused) (Log.Grown.output_not_used h.grown h.fresh)
 
-private theorem arc_cases (_h : Partial sem f rs es e) {a : Arc F}
-    (ha : a ∈ Log.arcs (e :: es)) :
+omit [DecidableEq V] in
+private theorem arc_cases {a : Arc F} (ha : a ∈ Log.arcs (e :: es)) :
     a ∈ es.arcs ∨ a = ⟨e.input, es.length, true⟩ ∨
       ∃ o ∈ e.outputs, a = ⟨o, es.length, false⟩ := by
   simpa only [Log.arcs, List.mem_cons, List.mem_append, List.mem_map, eq_comm,
@@ -123,91 +105,73 @@ private theorem arc_cases (_h : Partial sem f rs es e) {a : Arc F}
 private theorem new_copy (h : Partial sem f rs es e) {a : Arc F}
     (ha : a = ⟨e.input, es.length, true⟩ ∨
       ∃ o ∈ e.outputs, a = ⟨o, es.length, false⟩) :
-    a.copy = ⟨e.input.constraint, es.length⟩ := by
-  rcases ha with rfl | ⟨o, ho, rfl⟩
-  · rfl
-  · exact Copy.ext ((mem_partners sem f _ _).mp (h.feasible o ho)).1.symm rfl
+    a.copy = ⟨e.input.constraint, es.length⟩ :=
+  ha.elim (· ▸ rfl) fun ⟨o, ho, he⟩ =>
+    he ▸ Copy.ext ((mem_partners sem f _ _).mp (h.feasible o ho)).1.symm rfl
 
 /-- Partial scans preserve uniqueness of used positional incidences. -/
-theorem used_nodup (h : Partial sem f rs es e) : (Log.used (e :: es)).Nodup := by
-  rw [Log.used, List.nodup_cons, List.nodup_append]
-  refine ⟨fun ho => ?_, h.distinct.of_map _, h.grown.used_nodup,
-    fun o ho p hp he => h.port_unused (Or.inr ho) (he.symm ▸ hp)⟩
-  exact (List.mem_append.mp ho).elim (fun ho => h.fresh _ ho h.visited) h.unused
+theorem used_nodup (h : Partial sem f rs es e) : (Log.used (e :: es)).Nodup :=
+  List.nodup_cons.mpr ⟨fun ho => (List.mem_append.mp ho).elim (fun ho => h.fresh _ ho h.visited)
+    h.unused, List.nodup_append.mpr ⟨h.distinct.of_map _, h.grown.used_nodup,
+      fun _ ho _ hp he => h.port_unused (.inr ho) (he.symm ▸ hp)⟩⟩
 
 /-- Partial scans preserve unique discovery variables. -/
 theorem children_nodup (h : Partial sem f rs es e) :
-    (Log.children (e :: es)).Nodup := by
-  rw [Log.children, List.nodup_append]
-  refine ⟨h.distinct, h.grown.children_nodup, fun v hv w hw he => ?_⟩
-  obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hv
-  exact h.fresh o ho (Or.inr (he.symm ▸ hw))
+    (Log.children (e :: es)).Nodup :=
+  List.nodup_append.mpr ⟨h.distinct, h.grown.children_nodup, fun _ hv _ hw he =>
+    (List.mem_map.mp hv).elim fun o ⟨ho, hvo⟩ => h.fresh o ho (.inr (hvo ▸ he.symm ▸ hw))⟩
 
-private theorem unique (h : Partial sem f rs es e) {a b : Arc F}
-    (ha : a ∈ Log.arcs (e :: es)) (hb : b ∈ Log.arcs (e :: es))
-    (he : a.occurrence = b.occurrence) : a = b := by
-  exact List.inj_on_of_nodup_map (Log.map_arcs_occurrence (e :: es) ▸ h.used_nodup) ha hb he
-
-private theorem rank_arc (h : Partial sem f rs es e) {a : Arc F}
-    (ha : a ∈ Log.arcs (e :: es)) :
-    if a.incoming then Log.birth (e :: es) a.occurrence.var < 2 * a.time + 1
-    else 2 * a.time + 1 < Log.birth (e :: es) a.occurrence.var := by
-  have hold (v : V) (hv : es.Visited rs v) : Log.birth (e :: es) v = es.birth v := by
-    have hn : v ∉ e.outputs.map Occurrence.var :=
-      fun hm => (List.mem_map.mp hm).elim fun o ⟨ho, he⟩ => h.fresh o ho (he.symm ▸ hv)
-    simp [Log.birth, hn]
-  rcases h.arc_cases ha with ha | rfl | ⟨o, ho, rfl⟩
-  · rw [hold _ (Log.Grown.used_visited h.grown (es.mem_arcs ha).1)]
-    exact h.grown.rank_arc ha
-  · simp only [↓reduceIte, hold _ h.visited]
-    exact Nat.lt_succ_of_le (es.birth_le e.input.var)
-  · have hm : o.var ∈ e.outputs.map Occurrence.var := List.mem_map.mpr ⟨o, ho, rfl⟩
-    simp only [Bool.false_eq_true, ↓reduceIte, Log.birth, hm]
-    omega
+private theorem isFDAG_extend {T : DAG F} (hp : Partial sem f rs es e) (hF : EdgeInstance F)
+    (hf : ValidLabeling sem f) (hsup : T.Supported)
+    (hcop : T.copies = (Log.toDAG rs (e :: es)).copies) {New : Arc F → Prop}
+    (harcs : ∀ a ∈ T.arcs, a ∈ es.arcs ∨ New a)
+    (hcopy : ∀ {a}, New a → a.copy = ⟨e.input.constraint, es.length⟩)
+    (hunused : ∀ {a}, New a → a.occurrence ∉ es.used)
+    (huniq : ∀ {a b}, New a → New b → a.occurrence = b.occurrence → a = b)
+    (hind : ∀ {a b}, New a → New b → a.incoming = false → b.incoming = false →
+      a.occurrence.var = b.occurrence.var → a = b)
+    (hfeas : ∀ {a b}, New a → New b → a.incoming = true →
+      ValidLabeling sem (pairFlip f a.occurrence b.occurrence))
+    (hvis : ∀ {a}, New a → if a.incoming then es.Visited rs a.occurrence.var
+      else a.occurrence.var ∈ e.outputs.map Occurrence.var) :
+    T.IsFDAG sem f := by
+  have htime {a} (ha : New a) : a.time = es.length := congrArg Copy.time (hcopy ha)
+  have hbirth {v} (hv : es.Visited rs v) : Log.birth (e :: es) v = es.birth v := by
+    grind [Log.birth, hp.fresh]
+  have hfresh {a} (ha : New a) (hi : a.incoming = false) : ¬ es.Visited rs a.occurrence.var := by
+    grind [hvis ha, hp.fresh]
+  refine ⟨hf, hsup, fun a ha b hb he => ?_, fun a ha b hb hai hbi he => ?_, ⟨fun c hc d hd ht => ?_,
+    ⟨Sum.elim (Log.birth (e :: es)) (fun c => 2 * c.time + 1), ?_⟩⟩,
+    fun a ha b hb hai hc => ?_, fun a ha b hb hai hc ht => ?_⟩
+  · rcases harcs a ha with ha | ha <;> rcases harcs b hb with hb | hb <;>
+      grind [hp.grown.unique, es.mem_arcs]
+  · rcases harcs a ha with ha | ha <;> rcases harcs b hb with hb | hb <;>
+      grind [hp.grown.indegree, Log.Grown.used_visited hp.grown, es.mem_arcs]
+  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp (hcop ▸ hc))
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp (hcop ▸ hd))
+    rcases arc_cases ha with ha | ha <;> rcases arc_cases hb with hb | hb <;>
+      grind [hp.grown.copy_unique, hp.new_copy, es.mem_arcs, Arc.copy]
+  · rintro _ _ (⟨a, ha, rfl, rfl⟩ | ⟨_, -, _, -, ht, rfl, rfl⟩) <;> try grind
+    rcases harcs a ha with ha | ha
+    · cases hi : a.incoming <;> grind [Arc.source, Arc.target, Arc.copy,
+        hbirth (Log.Grown.used_visited hp.grown (es.mem_arcs ha).1), hp.grown.rank_arc ha]
+    · cases hi : a.incoming <;> grind [Arc.source, Arc.target, Arc.copy, Log.birth,
+        htime ha, hvis ha, es.birth_le a.occurrence.var]
+  · rcases harcs a ha with ha | ha <;> rcases harcs b hb with hb | hb <;>
+      grind [hp.grown.feasible hf, es.mem_arcs, Arc.copy]
+  · rcases harcs a ha with ha | ha <;> rcases harcs b hb with hb | hb <;>
+      grind [hp.grown.noShortcut hF, hp.grown.not_partner_of_unused hF, es.mem_arcs]
 
 /-- Every partial scan satisfies all six f-DAG conditions. The current copy need not yet
 be saturated, and the local relations need not be even delta-matroids. -/
 theorem isFDAG (h : Partial sem f rs es e) (hF : EdgeInstance F)
-    (hf : ValidLabeling sem f) : (Log.toDAG rs (e :: es)).IsFDAG sem f where
-  valid := hf
-  supported := Log.toDAG_supported _ _
-  unique _ ha _ hb := h.unique (List.mem_toFinset.mp ha) (List.mem_toFinset.mp hb)
-  indegree a ha b hb hai hbi he :=
-    List.inj_on_of_nodup_map (Log.map_outgoing_arcs (e :: es) ▸ h.children_nodup)
-      (List.mem_filter.mpr ⟨List.mem_toFinset.mp ha, by simp [hai]⟩)
-      (List.mem_filter.mpr ⟨List.mem_toFinset.mp hb, by simp [hbi]⟩) he
-  ordered := by
-    refine ⟨fun c hc d hd ht => ?_, ⟨Sum.elim (Log.birth (e :: es)) (fun c => 2 * c.time + 1), ?_⟩⟩
-    · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hc)
-      obtain ⟨b, hb, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hd)
-      rcases h.arc_cases ha with ha | ha <;> rcases h.arc_cases hb with hb | hb
-      · exact h.grown.copy_unique ha hb ht
-      · exact absurd (ht.trans (congrArg Copy.time (h.new_copy hb))) (es.mem_arcs ha).2.ne
-      · exact absurd (ht.symm.trans (congrArg Copy.time (h.new_copy ha))) (es.mem_arcs hb).2.ne
-      · exact (h.new_copy ha).trans (h.new_copy hb).symm
-    · rintro x y (⟨a, ha, rfl, rfl⟩ | ⟨_, -, _, -, ht, rfl, rfl⟩)
-      · have hr := h.rank_arc (List.mem_toFinset.mp ha)
-        cases hi : a.incoming <;> simpa [Arc.source, Arc.target, hi, Arc.copy] using hr
-      · exact Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_left ht Nat.two_pos) 1
-  feasible a ha b hb hai hc := by
-    rcases h.arc_cases (List.mem_toFinset.mp ha) with ha | rfl | ⟨_, _, rfl⟩
-    · rcases h.arc_cases (List.mem_toFinset.mp hb) with hb | hb
-      · exact h.grown.feasible hf ha hb hai hc
-      · exact absurd (hc.trans (h.new_copy hb)) (copy_ne_of_mem_arcs ha rfl)
-    · rcases h.arc_cases (List.mem_toFinset.mp hb) with hb | rfl | ⟨o, ho, rfl⟩
-      · exact absurd hc.symm (copy_ne_of_mem_arcs hb rfl)
-      · simpa using hf
-      · exact ((mem_partners sem f _ _).mp (h.feasible o ho)).2.2
-    · cases hai
-  noShortcut a ha b hb hai hc ht := by
-    have hb' := List.mem_toFinset.mp hb
-    rcases h.arc_cases (List.mem_toFinset.mp ha) with ha | rfl | ⟨_, _, rfl⟩
-    · rcases h.arc_cases hb' with hb | rfl | ⟨o, ho, rfl⟩
-      · exact h.grown.noShortcut hF ha hb hai hc ht
-      · exact h.grown.not_partner_of_unused hF ha hai h.unused hc
-      · exact h.grown.not_partner_of_unused hF ha hai (h.port_unused (Or.inr ho)) hc
-    · exact absurd ht (Nat.le_of_lt_succ (Log.mem_arcs (e :: es) hb').2).not_gt
-    · cases hai
+    (hf : ValidLabeling sem f) : (Log.toDAG rs (e :: es)).IsFDAG sem f :=
+  isFDAG_extend h hF hf (Log.toDAG_supported _ _) rfl
+    (fun _ ha => arc_cases (List.mem_toFinset.mp ha)) h.new_copy
+    (by grind [h.unused, Log.Grown.output_not_used h.grown h.fresh]) (by grind [h.fresh, h.visited])
+    (by grind [List.inj_on_of_nodup_map h.distinct])
+    (by grind [pairFlip_self, fun o ho => ((mem_partners sem f _ _).mp (h.feasible o ho)).2.2])
+    (by grind [h.visited])
 
 end Partial
 
@@ -227,19 +191,13 @@ theorem scan_meeting_spec (rs : List V) (es : Log F) (input : Occurrence F)
     (bs os : List (Occurrence F)) {out : List (Occurrence F)} {b : Occurrence F}
     (hs : scan rs es input os bs = .meeting out b) :
     b ∈ bs ∧ Log.Visited rs (⟨input, out⟩ :: es) b.var ∧
-      ¬ Log.SameParent (⟨input, out⟩ :: es) b.var input.constraint := by
-  induction bs generalizing os with
-  | nil => cases hs
-  | cons c bs ih =>
+      ¬ Log.SameParent (⟨input, out⟩ :: es) b.var input.constraint :=
+  match bs with
+  | [] => by cases hs
+  | c :: bs => by
     simp only [scan] at hs
-    split at hs
-    · exact (ih _ hs).imp_left (List.mem_cons_of_mem c)
-    next hv =>
-      split at hs
-      · exact (ih _ hs).imp_left (List.mem_cons_of_mem c)
-      next hp =>
-        cases hs
-        exact ⟨List.mem_cons_self, of_not_not hv, hp⟩
+    split_ifs at hs with hv hp <;> try exact (scan_meeting_spec _ _ _ bs _ hs).imp_left (.tail c)
+    grind
 
 namespace Meeting
 
@@ -262,29 +220,22 @@ variable {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling F Bool} {m :
 
 /-- A terminal partner cannot be a child just inserted at the current copy: its predecessor
 would have this original constraint position, triggering source step 4b. -/
-theorem Trace.old_visited (h : Trace sem f m) : m.older.Visited m.roots m.output.var := by
-  refine h.visited.imp_right fun hv => (List.mem_append.mp hv).resolve_left fun hv => ?_
-  obtain ⟨o, ho, he⟩ := List.mem_map.mp hv
-  exact h.not_parent (by
-    simpa only [he, ← ((mem_partners sem f _ _).mp (h.expansion.feasible o ho)).1] using
-      Log.sameParent_of_mem_outgoing h.expansion.children_nodup
-        (List.mem_append_left m.older.outgoing ho))
+theorem Trace.old_visited (h : Trace sem f m) : m.older.Visited m.roots m.output.var :=
+  h.visited.imp_right fun hv => (List.mem_append.mp hv).resolve_left fun hv =>
+    (List.mem_map.mp hv).elim fun o ⟨ho, he⟩ => h.not_parent (by
+      simpa only [he, ← ((mem_partners sem f _ _).mp (h.expansion.feasible o ho)).1] using
+        Log.sameParent_of_mem_outgoing h.expansion.children_nodup (List.mem_append_left _ ho))
 
 /-- The second incoming port is fresh even if its variable was visited long ago. Old outgoing
 ports trigger step 4b; old incoming ports contradict saturation and current-input freshness. -/
-theorem Trace.output_unused (h : Trace sem f m) : m.output ∉ m.older.used := by
-  intro hu
+theorem Trace.output_unused (h : Trace sem f m) : m.output ∉ m.older.used := fun hu => by
   obtain ⟨a, ha, he⟩ := (Log.exists_arc_iff _ _).mpr hu
-  cases hi : a.incoming with
-  | false =>
-    have hp := Log.sameParent_of_mem_outgoing h.expansion.children_nodup
-      (List.mem_append_right m.current.outputs (he ▸ Log.mem_outgoing_of_arc ha hi))
-    exact h.not_parent (by simpa only [← ((mem_partners sem f _ _).mp h.partner).1] using hp)
-  | true =>
-    obtain ⟨hc1, hne, hv⟩ := (mem_partners sem f _ _).mp h.partner
-    obtain ⟨c, hc, he', _, _⟩ := h.expansion.grown.saturated ha hi
-      ((mem_partners sem f _ _).mpr ⟨he ▸ hc1.symm, he ▸ hne.symm, he ▸ pairFlip_comm f _ _ ▸ hv⟩)
-    exact h.expansion.unused (he' ▸ (m.older.mem_arcs hc).1)
+  obtain ⟨hc1, hne, hv⟩ := (mem_partners sem f _ _).mp h.partner
+  cases hi : a.incoming
+  · exact h.not_parent (hc1.symm ▸ Log.sameParent_of_mem_outgoing h.expansion.children_nodup
+      (List.mem_append_right _ (he ▸ Log.mem_outgoing_of_arc ha hi)))
+  · grind [h.expansion.grown.saturated ha hi ((mem_partners sem f _ _).mpr ⟨he ▸ hc1.symm,
+      he ▸ hne.symm, he ▸ pairFlip_comm f _ _ ▸ hv⟩), m.older.mem_arcs, h.expansion.unused]
 
 /-- After pruning, exactly the two incoming arcs remain at the terminal copy. All older
 arcs survive, and the supported variables include the pruned, now isolated children. -/
@@ -292,79 +243,29 @@ theorem Trace.pruned_arcs (h : Trace sem f m) :
     m.prunedDAG.arcs = insert ⟨m.output, m.older.length, true⟩
       (insert ⟨m.current.input, m.older.length, true⟩ m.older.arcs.toFinset) := by
   ext a
-  simp only [Meeting.prunedDAG, Meeting.toDAG, Log.toDAG, Finset.mem_insert, Finset.mem_filter,
-    List.mem_toFinset]
-  refine or_congr_right ⟨fun ⟨ha, hp⟩ => ?_, ?_⟩
-  · rcases h.expansion.arc_cases ha with ha | rfl | ⟨o, ho, rfl⟩
-    exacts [Or.inr ha, Or.inl rfl,
-      (hp.elim (fun hn => hn (h.expansion.new_copy (Or.inr ⟨o, ho, rfl⟩))) Bool.noConfusion).elim]
-  · rintro (rfl | ha)
-    exacts [⟨List.mem_cons_self, Or.inr rfl⟩,
-      ⟨List.mem_cons_of_mem _ (List.mem_append_right _ ha), Or.inl (copy_ne_of_mem_arcs ha rfl)⟩]
+  simp only [Meeting.prunedDAG, Meeting.toDAG, Log.toDAG, Log.arcs, Finset.mem_insert,
+    Finset.mem_filter, List.mem_toFinset]
+  have := m.older.mem_arcs (a := a)
+  grind [fun o ho => ((mem_partners sem f _ _).mp (h.expansion.feasible o ho)).1,
+    Arc.copy, Meeting.copy]
 
 /-- The terminal graph of Lemma 34's moreover clause is an f-DAG. This proves the
 claim for the executable pruning operation, including its retained isolated child support. -/
 theorem Trace.pruned_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
     (hf : ValidLabeling sem f) : m.prunedDAG.IsFDAG sem f := by
-  have ht := h.expansion.isFDAG hF hf
   have hp := (mem_partners sem f _ _).mp h.partner
-  have hin : m.current.input ≠ m.output := fun he => hp.2.1 (congrArg Occurrence.var he)
-  have hic : (⟨m.current.input, m.older.length, true⟩ : Arc F) ∈ m.toDAG.arcs :=
-    List.mem_toFinset.mpr List.mem_cons_self
-  have hcase {a} (ha : a ∈ m.prunedDAG.arcs) :
-      a = ⟨m.output, m.older.length, true⟩ ∨
-        (a = ⟨m.current.input, m.older.length, true⟩ ∨ a ∈ m.older.arcs) := by
-    simpa only [h.pruned_arcs, Finset.mem_insert, List.mem_toFinset] using ha
-  have hsub {a} (ha : a = ⟨m.current.input, m.older.length, true⟩ ∨ a ∈ m.older.arcs) :
-      a ∈ m.toDAG.arcs :=
-    ha.elim (fun he => he ▸ hic) fun ha =>
-      List.mem_toFinset.mpr (List.mem_cons_of_mem _ (List.mem_append_right _ ha))
-  have ho {a} (ha : a = ⟨m.current.input, m.older.length, true⟩ ∨ a ∈ m.older.arcs) :
-      a.occurrence ≠ m.output :=
-    ha.elim (fun he => he ▸ hin) fun ha he => h.output_unused (he ▸ (m.older.mem_arcs ha).1)
-  have hnewtime {a} (ha : a ∈ m.prunedDAG.arcs) : a.time ≤ m.older.length := by
-    rcases hcase ha with rfl | rfl | ha
-    exacts [le_rfl, le_rfl, (m.older.mem_arcs ha).2.le]
-  refine ⟨hf, fun a ha => ?_, fun a ha b hb he => ?_, fun a ha b hb hai hbi he => ?_, ?_,
-    fun a ha b hb hai hc => ?_, fun a ha b hb hai hc hlt => ?_⟩
-  · rcases hcase ha with rfl | ha
-    · exact ⟨Log.Visited.mem_vars (h.old_visited.imp_right (List.mem_append_right _)),
-        show ⟨m.output.constraint, m.older.length⟩ ∈ m.toDAG.copies from
-          hp.1 ▸ (ht.supported _ hic).2⟩
-    · exact ht.supported a (hsub ha)
-  · rcases hcase ha with rfl | ha <;> rcases hcase hb with rfl | hb
-    exacts [rfl, absurd he.symm (ho hb), absurd he (ho ha), ht.unique a (hsub ha) b (hsub hb) he]
-  · rcases hcase ha with rfl | ha
-    · cases hai
-    · rcases hcase hb with rfl | hb
-      exacts [Bool.noConfusion hbi, ht.indegree a (hsub ha) b (hsub hb) hai hbi he]
-  · refine ⟨ht.ordered.1, ⟨Sum.elim (Log.birth (m.current :: m.older))
-      (fun c => 2 * c.time + 1), ?_⟩⟩
-    rintro x y (⟨a, ha, rfl, rfl⟩ | ⟨_, -, _, -, hcd, rfl, rfl⟩)
-    · rcases hcase ha with rfl | ha
-      · have hn : m.output.var ∉ m.current.outputs.map Occurrence.var := fun hv =>
-          (List.mem_map.mp hv).elim fun o ⟨ho, he⟩ =>
-            h.expansion.fresh o ho (he.symm ▸ h.old_visited)
-        have hr := m.older.birth_le m.output.var
-        simp only [Arc.source, Arc.target, Arc.copy, ↓reduceIte, Sum.elim_inl,
-          Sum.elim_inr, Log.birth, hn]
-        omega
-      · have hr := h.expansion.rank_arc (List.mem_toFinset.mp (hsub ha))
-        cases hi : a.incoming <;> simpa [Arc.source, Arc.target, hi, Arc.copy] using hr
-    · exact Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_left hcd Nat.two_pos) 1
-  · rcases hcase ha with rfl | ha <;> rcases hcase hb with rfl | hb
-    · simpa using hf
-    · rcases hb with rfl | hb
-      exacts [pairFlip_comm f _ _ ▸ hp.2.2, absurd hc.symm (copy_ne_of_mem_arcs hb rfl)]
-    · rcases ha with rfl | ha
-      exacts [hp.2.2, absurd hc (copy_ne_of_mem_arcs ha rfl)]
-    · exact ht.feasible a (hsub ha) b (hsub hb) hai hc
-  · rcases hcase ha with rfl | rfl | ha
-    · exact absurd hlt (hnewtime hb).not_gt
-    · exact absurd hlt (hnewtime hb).not_gt
-    · rcases hcase hb with rfl | hb
-      · exact h.expansion.grown.not_partner_of_unused hF ha hai h.output_unused hc
-      · exact ht.noShortcut a (hsub (.inr ha)) b (hsub hb) hai hc hlt
+  have hsup := Log.toDAG_supported m.roots (m.current :: m.older)
+  refine Partial.isFDAG_extend h.expansion hF hf (fun a ha => ?_) rfl
+    (New := fun a => a = ⟨m.output, m.older.length, true⟩ ∨
+      a = ⟨m.current.input, m.older.length, true⟩)
+    (by grind [h.pruned_arcs, List.mem_toFinset]) (by grind [Arc.copy])
+    (by grind [h.output_unused, h.expansion.unused]) (by grind) (by grind)
+    (by grind [pairFlip_self, pairFlip_comm]) (by grind [h.old_visited, h.expansion.visited])
+  rcases Finset.mem_insert.mp (h.pruned_arcs ▸ ha) with rfl | ha
+  · exact ⟨Log.Visited.mem_vars (h.old_visited.imp_right (List.mem_append_right _)),
+      by simpa [Meeting.prunedDAG, Meeting.toDAG, Arc.copy, ← hp.1] using
+        (hsup _ (List.mem_toFinset.mpr (.head _))).2⟩
+  · exact hsup a (by grind [List.mem_toFinset, Log.toDAG, Log.arcs])
 
 end Meeting
 
@@ -380,22 +281,18 @@ theorem run_trace (sem : Rel → List Bool → Bool) (f : OccurrenceLabeling F B
     (hg : Grown sem f (roots f) es) (hu : ∀ o ∈ remaining, o ∉ es.used) :
     (run sem f (roots f) es remaining).Events (Meeting.Trace sem f) := by
   unfold run
-  split
-  · trivial
+  split <;> try trivial
   next input hi =>
-    have hv : es.Visited (roots f) input.var := by
-      simpa only [decide_eq_true_eq] using List.find?_some hi
+    have hv : es.Visited (roots f) input.var := by simpa using List.find?_some hi
     have hui := hu input (List.mem_of_find?_eq_some hi)
     split
-    next os o hs =>
-      obtain ⟨hfr, hnd, hsub⟩ :=
-        hs ▸ scan_outputs (roots f) es input (partners sem f input) [] (by simp) (by simp)
-      obtain ⟨ho, hvo, hpo⟩ := scan_meeting_spec (roots f) es input _ [] hs
+    · next os o hs =>
+      have h₁ := hs ▸ scan_outputs (roots f) es input (partners sem f input) [] (by simp) (by simp)
+      have h₂ := scan_meeting_spec (roots f) es input _ [] hs
       dsimp only
-      split <;> exact ⟨rfl, ⟨hg, hv, hui, hfr, hnd, hsub⟩, ho, hvo, hpo⟩
-    next os hs =>
-      exact run_trace sem f hF _ _ (hg.of_scan hF hv hui hs)
-        fun o ho => of_decide_eq_true (List.mem_filter.mp ho).2
+      split <;> exact ⟨rfl, ⟨hg, hv, hui, h₁.1, h₁.2.1, h₁.2.2⟩, h₂.1, h₂.2.1, h₂.2.2⟩
+    · exact run_trace sem f hF _ _ (hg.of_scan hF hv hui ‹_›)
+        fun _ ho => of_decide_eq_true (List.mem_filter.mp ho).2
 termination_by remaining.length
 decreasing_by exact length_filter_erase_lt (List.mem_of_find?_eq_some ‹_›)
 
@@ -410,10 +307,7 @@ theorem search_terminal_isFDAG (sem : Rel → List Bool → Bool)
     (f : OccurrenceLabeling F Bool) (hF : EdgeInstance F) (hf : ValidLabeling sem f) :
     (search sem f).Events (fun m => m.toDAG.IsFDAG sem f ∧ m.prunedDAG.IsFDAG sem f) := by
   have hs := search_trace sem f hF
-  cases hr : search sem f with
-  | exhausted _ => trivial
-  | augment m | blossom m =>
-    rw [hr] at hs
+  cases hr : search sem f <;> simp only [hr, Result.Events] at hs ⊢ <;>
     exact ⟨hs.expansion.isFDAG hF hf, hs.pruned_isFDAG hF hf⟩
 
 end Cslib.Logic.PL.CSP.Forest
