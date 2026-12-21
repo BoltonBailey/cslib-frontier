@@ -57,7 +57,9 @@ theorem continuous_qaryInnerExponent (q : ℕ) (p : ℝ) : Continuous (qaryInner
   unfold qaryInnerExponent
   by_cases hp0 : p = 0 <;> simp only [hp0, ↓reduceIte] <;> fun_prop
 
-private theorem exponent_slope {q : ℕ} {p : ℝ} (hq : 2 ≤ q)
+/-- Below the uniform crossover, the log likelihood ratio is positive and gives
+the slope of the tangent used in the inner exponent and noise comparison. -/
+theorem qaryInnerExponent_slope {q : ℕ} {p : ℝ} (hq : 2 ≤ q)
     (hp : p ∈ Ioo 0 (1 - 1 / q : ℝ)) :
     let L := log (q - 1 : ℝ) + log (1 - p) - log p
     0 < L ∧ qaryEntropy q p = p * L - log (1 - p) := by
@@ -99,7 +101,7 @@ theorem qaryInnerExponent_spec {q : ℕ} {p r : ℝ} (hq : 2 ≤ q)
   have ha : a < 1 := sub_lt_self _ (by positivity)
   have hp1 : p < 1 := hp.2.trans ha
   let L := log (q - 1 : ℝ) + log (1 - p) - log p
-  obtain ⟨hL, htangent⟩ := exponent_slope hq hp
+  obtain ⟨hL, htangent⟩ := qaryInnerExponent_slope hq hp
   change 0 < L at hL
   change _ = p * L - _ at htangent
   have tangent (x) (h : p < x) (hx : x < 1) : qaryEntropy q x < x * L - log (1 - p) := by
@@ -136,7 +138,7 @@ private theorem innerExponent_bounds {q : ℕ} {p : ℝ} (hq : 2 ≤ q)
     simp [qaryInnerExponent, sub_pos]
   have hq1 : (1 : ℝ) < q := by exact_mod_cast hq
   have hlog := log_pos hq1
-  obtain ⟨hL, htangent⟩ := exponent_slope hq ⟨hp0, hp.2⟩
+  obtain ⟨hL, htangent⟩ := qaryInnerExponent_slope hq ⟨hp0, hp.2⟩
   refine ⟨fun r hr => (qaryInnerExponent_spec hq ⟨hp0, hp.2⟩ hr).1, ?_⟩
   simp only [qaryInnerExponent, ite_eq_right hp0.ne']
   rw [sub_sub_cancel, div_mul_cancel₀ _ hlog.ne', htangent, add_sub_cancel,
