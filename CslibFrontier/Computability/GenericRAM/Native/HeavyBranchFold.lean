@@ -19,12 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Size
-import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
 /-!
@@ -878,20 +875,6 @@ def streamBranches (solver : ℕ → List (List (List ℕ)) → ℕ) (inp : Bran
 def countByBranching (solver : ℕ → List (List (List ℕ)) → ℕ) (inp : BranchInput) : ℕ :=
   (streamBranches solver inp).2.acc.totalCount
 
-private theorem foldl_branchBody_eq (solver : ℕ → List (List (List ℕ)) → ℕ)
-    (k : ℕ) (inp : BranchInput) (l : List (List Bool)) (acc₀ : ℕ) :
-    l.foldl (fun acc vals => branchBody solver ⟨⟨k, vals⟩, acc⟩) ⟨inp, acc₀⟩ =
-      ⟨inp, acc₀ + (l.map fun vals =>
-        branchCountOracle solver (prepareBranch inp.numVars inp.vars vals inp.system)).sum⟩ := by
-  induction l generalizing acc₀ with
-  | nil => simp only [List.foldl_nil, List.map_nil, List.sum_nil, Nat.add_zero]
-  | cons vals vs ih =>
-    rw [List.foldl_cons, List.map_cons, List.sum_cons,
-      show branchBody solver ⟨⟨k, vals⟩, ⟨inp, acc₀⟩⟩ =
-        ⟨inp, acc₀ + branchCountOracle solver
-          (prepareBranch inp.numVars inp.vars vals inp.system)⟩ from rfl,
-      ih, Nat.add_assoc]
-
 /-- Prefix invariant of `BooleanFold.runPrefix`: `inp` is preserved and the accumulator holds the
 sum of the first `j` decoded branch counts. -/
 theorem runPrefix_branchBody_accumulator (solver : ℕ → List (List (List ℕ)) → ℕ)
@@ -900,11 +883,19 @@ theorem runPrefix_branchBody_accumulator (solver : ℕ → List (List (List ℕ)
       ⟨inp, ((List.range j).map fun idx =>
         branchCountOracle solver
           (prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system)).sum⟩ := by
-  rw [BooleanFold.prefix_accumulator,
-    ← List.foldl_map (f := lowBits inp.vars.length)
-      (g := fun acc vals => branchBody solver ⟨⟨inp.vars.length, vals⟩, acc⟩),
-    foldl_branchBody_eq]
-  simp only [Nat.zero_add, List.map_map, Function.comp_def]
+  have hinp := congrArg Prod.snd (IndexFold.run_proj_eq_of_step
+    (BooleanFold.visit (branchBody solver)) (fun st => (st.width, st.acc.input))
+    (fun _ => rfl) j ⟨inp.vars.length, ⟨inp, 0⟩⟩)
+  have hsum := IndexFold.run_acc_eq_sum_range (BooleanFold.visit (branchBody solver))
+    (fun st => (st.width, st.acc.input)) (fun st => st.acc.totalCount)
+    (fun idx => branchCountOracle solver
+      (prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system))
+    ⟨inp.vars.length, ⟨inp, 0⟩⟩ rfl (fun _ => rfl)
+    (fun _ _ h => by
+      obtain ⟨hw, hi⟩ := Prod.mk.inj h
+      simp only [BooleanFold.visit, branchBody, hw, hi]) j
+  cases h : (BooleanFold.runPrefix (branchBody solver) inp.vars.length j ⟨inp, 0⟩).2.acc
+  simp_all [BooleanFold.runPrefix]
 
 /-- **Streaming correctness**: for `S.Nodup` in `< n` and `sys` on `< n`,
 `(streamBranches solver ⟨n, S, sys⟩).2.acc = ⟨⟨n, S, sys⟩, rootCount n sys⟩`
@@ -916,10 +907,8 @@ theorem streamBranches_correct {n : ℕ} {S : List ℕ} {sys : List (List (List 
       prepareBranch n S vals sys = .reduced n' sys' → solver n' sys' = rootCount n' sys') :
     (streamBranches solver ⟨n, S, sys⟩).2.acc =
       ⟨⟨n, S, sys⟩, rootCount n sys⟩ := by
-  rw [streamBranches, BooleanFold.run_accumulator, foldl_branchBody_eq, Nat.zero_add,
-    ← BooleanFold.decoded_range_eq_enumList, List.map_map]
-  exact congrArg (BranchAcc.mk (BranchInput.mk n S sys))
-    (sum_branch_count_eq_rootCount hS hSn hvars hsolver)
+  rw [streamBranches, BooleanFold.run, runPrefix_branchBody_accumulator,
+    sum_branch_count_eq_rootCount hS hSn hvars hsolver]
 
 /-- **Streaming count correctness**: for `S.Nodup` in `< n` and `sys` on `< n`, `countByBranching
 solver ⟨n, S, sys⟩ = rootCount n sys` when `solver` is exact on `.reduced` branches. -/
@@ -1093,8 +1082,6 @@ theorem dimCert_isPolynomial : dimCert.IsPolynomial :=
         rfl)).prod
       (NativeCertificate.const 0)).post
     encBranchAcc_mk_deg.inO_one
-private noncomputable def prepVisitCert := NativeCertificate.ofPolyTime
-  (BooleanFold.prepare_polyTime (encB := encBranchAcc))
 
 /-- Per-branch native callback certificate for `branchBody solver` (for a fixed `solver`). -/
 @[expose] noncomputable def branchBodyCertificate {solver : ℕ → List (List (List ℕ)) → ℕ}
@@ -1178,41 +1165,22 @@ theorem runPrefix_sum_le_two_pow {solver : ℕ → List (List (List ℕ)) → �
   (runPrefix_sum_le hbound hj).trans <| (Nat.mul_le_mul_right _ hj).trans_eq <|
     (Nat.pow_add 2 _ _).symm.trans (by rw [Nat.add_sub_of_le hSn])
 
-private noncomputable def monoPolyBound {α : Type*} {size u : α → ℕ}
-    (h : PolyBounded size u) (k : ℕ) : ℕ :=
-  Classical.choose h.exists_le * (k + 1) ^ Classical.choose (Classical.choose_spec h.exists_le)
-
-private theorem monoPolyBound_isPoly {α : Type*} {size u : α → ℕ}
-    (h : PolyBounded size u) : PolynomiallyBounded (monoPolyBound h) := by
-  unfold monoPolyBound; fun_prop
-
-attribute [local fun_prop] monoPolyBound_isPoly
-
-private theorem le_monoPolyBound {α : Type*} {size u : α → ℕ}
-    (h : PolyBounded size u) (a : α) {M : ℕ} (hM : size a ≤ M) :
-    u a ≤ monoPolyBound h M :=
-  (Classical.choose_spec (Classical.choose_spec h.exists_le) a).trans
-    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hM 1) _))
-
-private noncomputable def visitOverhead (L : ℕ) : ℕ :=
-  let hpv := NativeCertificate.ofPolyTime_isPolynomial
-    (BooleanFold.prepare_polyTime (encB := encBranchAcc))
-  let hps := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_prepareStep
-  let hadd := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_add
-  17 * L + 18 + monoPolyBound hpv.1 (5 * L + 5) + monoPolyBound hpv.2 (5 * L + 5) +
-    monoPolyBound hps.1 (6 * L + 4) + monoPolyBound hps.2 (6 * L + 4) +
-    20 * monoPolyBound computableInPolyTime_prepareStep.polyBounded_length (6 * L + 4) +
-    monoPolyBound hadd.1 (3 * L + 1) + monoPolyBound hadd.2 (3 * L + 1)
+private noncomputable def bodyOverhead (L : ℕ) : ℕ :=
+  12 * L + 13 + polyEnvelope prepareStepCert_isPolynomial.1 (6 * L + 4) +
+    polyEnvelope prepareStepCert_isPolynomial.2 (6 * L + 4) +
+    20 * polyEnvelope computableInPolyTime_prepareStep.polyBounded_length (6 * L + 4) +
+    polyEnvelope binaryAddCert_isPolynomial.1 (3 * L + 1) +
+    polyEnvelope binaryAddCert_isPolynomial.2 (3 * L + 1)
 
 /-- Solver-independent polynomial overhead per streaming round and for initialization. -/
 noncomputable def stepOverhead (L : ℕ) : ℕ :=
-  let hd := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_dim
-  2 * monoPolyBound hd.1 L + 2 * monoPolyBound hd.2 L +
-    visitOverhead L + 2 * (L + 2) ^ 2 + 25 * L + 25
+  polyEnvelope dimCert_isPolynomial.1 L + polyEnvelope dimCert_isPolynomial.2 L +
+    BooleanFold.prepareOverhead encBranchAcc (5 * L + 5) + bodyOverhead L +
+    (L + 2) ^ 2 + 7 * L + 3
 
 /-- `stepOverhead` is polynomially bounded in the encoded input length. -/
 @[fun_prop] theorem polynomiallyBounded_stepOverhead : PolynomiallyBounded stepOverhead := by
-  unfold stepOverhead visitOverhead; fun_prop
+  unfold stepOverhead bodyOverhead; fun_prop
 
 /-- Exact per-step time and workspace decomposition for `branchBodyCertificate csolver`. -/
 theorem branchBodyCertificate_eq {solver : ℕ → List (List (List ℕ)) → ℕ}
@@ -1251,14 +1219,14 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
       csolver.space (n', sys') ≤ Q_solver inp)
     (inp : BranchInput) {j : ℕ} (hj : j ≤ 2 ^ inp.vars.length) :
     let L := (encBranchInput inp).length
-    let st := BooleanFold.runPrefix (branchBody solver) inp.vars.length j ⟨inp, 0⟩
-    let vcert := BooleanFold.visitCertificate (branchBodyCertificate csolver)
-    (BooleanFold.encStreamAcc encBranchAcc st.2).length ≤ 4 * L + 1 ∧
-      vcert.time st ≤ visitOverhead L + R_solver inp ∧
-      vcert.space st ≤ visitOverhead L + Q_solver inp := by
-  intro L st vcert
+    let acc := (BooleanFold.runPrefix (branchBody solver) inp.vars.length j ⟨inp, 0⟩).2.acc
+    let q : BooleanFold.CallbackInput BranchAcc :=
+      ⟨⟨inp.vars.length, lowBits inp.vars.length j⟩, acc⟩
+    (encBranchAcc acc).length ≤ 3 * L + 1 ∧
+      (branchBodyCertificate csolver).time q ≤ bodyOverhead L + R_solver inp ∧
+      (branchBodyCertificate csolver).space q ≤ bodyOverhead L + Q_solver inp := by
+  intro L acc q
   have hL : 2 * inp.numVars + 2 * inp.vars.length + 2 ≤ L := length_le_encBranchInput inp
-  let acc := st.2.acc
   have hst_inp : acc.input = inp :=
     congrArg BranchAcc.input (runPrefix_branchBody_accumulator solver inp j)
   have hsum_le : acc.totalCount ≤ 2 ^ (inp.vars.length + inp.numVars) :=
@@ -1266,38 +1234,21 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
       (Nat.mul_le_mul hj (Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _))).trans_eq
         (Nat.pow_add 2 _ _).symm
   have hlen_accSum : (encNat acc.totalCount).length ≤ L := by
-    have h := length_encNat_le_of_le_two_pow hsum_le
-    omega
+    have := length_encNat_le_of_le_two_pow hsum_le; omega
   have hlen_acc : (encBranchAcc acc).length ≤ 3 * L + 1 := by
     enc_len [encBranchAcc_apply, encBranchAccFields, hst_inp]
-  have hst1 : st.1 = j := IndexFold.run_index _ _ _
-  have hst21 : st.2.width = inp.vars.length := BooleanFold.prefix_width _ _ _ _
-  have hlen_inner : (BooleanFold.encStreamAcc encBranchAcc st.2).length ≤ 4 * L + 1 := by
-    rw [BooleanFold.encStreamAcc_apply, BooleanFold.encStreamAccFields, length_encProd, hst21,
-      encUnary_apply, List.length_replicate]; dsimp only [acc] at hlen_acc ⊢; omega
-  have hlen_state : (BooleanFold.encStreamState encBranchAcc st).length ≤ 5 * L + 5 := by
-    have h := BooleanFold.length_prefix_le (encB := encBranchAcc)
-      (branchBody solver) inp.vars.length j (3 * L + 1) ⟨inp, 0⟩ hj hlen_acc
-    change (BooleanFold.encStreamState encBranchAcc st).length ≤ _ at h
-    omega
-  let vals := lowBits st.2.width st.1
-  let q : BooleanFold.CallbackInput BranchAcc := ⟨⟨st.2.width, vals⟩, acc⟩
   have hlen_q : (BooleanFold.encCallbackInput encBranchAcc q).length ≤ 6 * L + 4 := by
-    have h := BooleanFold.length_callback_input (encB := encBranchAcc)
-      st.2.width st.1 acc
-    dsimp only [q, vals]; rw [h, hst21]; omega
-  let idx' := if j < 2 ^ inp.vars.length then j else 0
-  have hidx'_lt : idx' < 2 ^ inp.vars.length := by
-    dsimp only [idx']; split_ifs with hlt; exacts [hlt, Nat.two_pow_pos _]
-  have hlow_eq : vals = lowBits inp.vars.length idx' := by
-    dsimp only [vals]; rw [hst21, hst1]; dsimp only [idx']; split_ifs with hlt
-    · rfl
-    · rw [show j = 2 ^ inp.vars.length by omega, lowBits_two_pow]
-  let o := prepareBranch acc.input.numVars acc.input.vars vals acc.input.system
+    have := BooleanFold.length_callback_input (encB := encBranchAcc) inp.vars.length j acc
+    dsimp only [q]; omega
+  let idx' := j % 2 ^ inp.vars.length
+  have hidx'_lt : idx' < 2 ^ inp.vars.length := Nat.mod_lt j (Nat.two_pow_pos _)
+  have hlow_eq : lowBits inp.vars.length j = lowBits inp.vars.length idx' :=
+    (lowBits_mod_two_pow inp.vars.length j).symm
+  let o :=
+    prepareBranch acc.input.numVars acc.input.vars (lowBits inp.vars.length j) acc.input.system
   have ho_eq :
       o = prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx') inp.system := by
-    dsimp only [o]
-    rw [hst_inp, hlow_eq]
+    dsimp only [o]; rw [hst_inp, hlow_eq]
   obtain ⟨hbc_le, hsolT, hsolS⟩ : branchCountOracle solver o ≤ 2 ^ inp.numVars ∧
       reducedCost csolver.time o ≤ R_solver inp ∧ reducedCost csolver.space o ≤ Q_solver inp := by
     rw [ho_eq]
@@ -1312,33 +1263,19 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
           (hn' ▸ Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _)),
         hR inp idx' hidx'_lt n' sys' hout, hQ inp idx' hidx'_lt n' sys' hout⟩
   have hlen_bc : (encNat (branchCountOracle solver o)).length ≤ L := by
-    have h := length_encNat_le_of_le_two_pow hbc_le
-    omega
+    have := length_encNat_le_of_le_two_pow hbc_le; omega
   have hlen_add : (encProd encNat encNat (acc.totalCount, branchCountOracle solver o)).length ≤
-      3 * L + 1 := by
-    rw [length_encProd]; dsimp only; omega
-  let hpv := NativeCertificate.ofPolyTime_isPolynomial
-    (BooleanFold.prepare_polyTime (encB := encBranchAcc))
-  let hps := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_prepareStep
-  let hadd := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_add
-  have hpvT := le_monoPolyBound hpv.1 st hlen_state
-  have hpvS := le_monoPolyBound hpv.2 st hlen_state
-  have hpsT := le_monoPolyBound hps.1 q hlen_q; have hpsS := le_monoPolyBound hps.2 q hlen_q
-  have houtL := le_monoPolyBound computableInPolyTime_prepareStep.polyBounded_length q hlen_q
-  have haddT := le_monoPolyBound hadd.1 _ hlen_add; have haddS := le_monoPolyBound hadd.2 _ hlen_add
+      3 * L + 1 := by rw [length_encProd]; dsimp only; omega
+  have hpsT := le_polyEnvelope prepareStepCert_isPolynomial.1 q hlen_q
+  have hpsS := le_polyEnvelope prepareStepCert_isPolynomial.2 q hlen_q
+  have houtL := le_polyEnvelope computableInPolyTime_prepareStep.polyBounded_length q hlen_q
+  have haddT := le_polyEnvelope binaryAddCert_isPolynomial.1 _ hlen_add
+  have haddS := le_polyEnvelope binaryAddCert_isPolynomial.2 _ hlen_add
   obtain ⟨hbcT, hbcS⟩ := branchCountCertificate_bounds csolver o
-  obtain ⟨hbodyT, hbodyS⟩ := branchBodyCertificate_eq csolver st.2.width vals acc
-  let sL := (BooleanFold.encStreamState encBranchAcc st).length
-  let bcert := branchBodyCertificate csolver
-  have hvT : vcert.time st = sL + (prepVisitCert.time st + bcert.time q) := rfl
-  have hvS : vcert.space st = sL + (prepVisitCert.space st + bcert.space q) := rfl
-  dsimp only [sL, bcert, o, q, prepVisitCert, prepareStepCert, binaryAddCert]
-    at hlen_q hpsT hpsS hbcT hbcS houtL hlen_add haddT haddS hsolT hsolS hvT hvS hbodyT hbodyS
-  rw [hvT, hbodyT, hvS, hbodyS]
-  refine ⟨hlen_inner, ?_, ?_⟩
-  all_goals
-    dsimp only [visitOverhead, prepareStepCert, binaryAddCert]
-    omega
+  obtain ⟨hbodyT, hbodyS⟩ :=
+    branchBodyCertificate_eq csolver inp.vars.length (lowBits inp.vars.length j) acc
+  exact ⟨hlen_acc, by dsimp only [bodyOverhead, q, o] at *; omega,
+    by dsimp only [bodyOverhead, q, o] at *; omega⟩
 
 /-- **Space-efficient streaming `ComputableInOWithOutput` bound for `streamBranches`** (§5.5 of
 [OpenAI2026ETH]): for fixed `solver` bounded by `2 ^ n'` with time `≤ R_solver` and space
@@ -1369,44 +1306,33 @@ theorem streamBranches_computableInO {solver : ℕ → List (List (List ℕ)) �
         stepOverhead (encBranchInput inp).length +
           (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + R_solver inp))
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) := by
-  have hfold := IndexFold.computableInO
-    (BooleanFold.clock.comp dimCert)
-    ((dimCert.prod initAccCert).post (BooleanFold.encStreamAcc_mk_deg encBranchAcc).inO_one)
-    (BooleanFold.visitCertificate (branchBodyCertificate csolver))
-    (fun inp => visitOverhead (encBranchInput inp).length + R_solver inp)
-    (fun inp => visitOverhead (encBranchInput inp).length + Q_solver inp)
-    (fun inp => 4 * (encBranchInput inp).length + 1)
+  have hfold := BooleanFold.computableInO dimCert initAccCert (branchBodyCertificate csolver)
+    (B := fun inp => 3 * (encBranchInput inp).length + 1)
+    (R := fun inp => bodyOverhead (encBranchInput inp).length + R_solver inp)
+    (Q := fun inp => bodyOverhead (encBranchInput inp).length + Q_solver inp)
+    (fun inp j hj => (branch_step_bounds csolver hbound hR hQ inp hj).1)
     (fun inp j hj => (branch_step_bounds csolver hbound hR hQ inp hj).2.1)
     (fun inp j hj => (branch_step_bounds csolver hbound hR hQ inp hj).2.2)
-    (fun inp j hj => (branch_step_bounds csolver hbound hR hQ inp hj).1)
-  let hd := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_dim
   refine hfold.mono_le (fun inp => ?_) (fun inp => ?_)
   all_goals
     let L := (encBranchInput inp).length
     have hL : 2 * inp.numVars + 2 * inp.vars.length + 2 ≤ L := length_le_encBranchInput inp
-    have hclk := length_encNat_two_pow inp.vars.length
-  · have hdT : dimCert.time inp ≤ monoPolyBound hd.1 L := le_monoPolyBound hd.1 inp le_rfl
-    have hsq : (inp.vars.length + 1 + 1) ^ 2 ≤ (L + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    have hct : BooleanFold.clock.time inp.vars.length = inp.vars.length := by
-      simp only [BooleanFold.clock, encUnary_apply, List.length_replicate]
-    simp only [NativeCertificate.comp_time, NativeCertificate.prod_time, initAccCert,
-      NativeCertificate.post_time, NativeCertificate.linear_time, NativeCertificate.const_time,
-      Function.comp_apply, hct, hclk]
-    have hmul :
-        (2 * (inp.vars.length + 1) + 1 + (4 * L + 1) +
-            (inp.vars.length + 1 + 1) ^ 2 + (visitOverhead L + R_solver inp)) +
-          (2 * (inp.vars.length + 1) + 1 + (4 * L + 1)) +
-          (inp.vars.length + 1 + 1) ^ 2 ≤ stepOverhead L + R_solver inp := by
-      dsimp only [stepOverhead, L] at hsq ⊢; omega
-    have hprod := Nat.mul_le_mul_left (2 ^ inp.vars.length + 1) hmul
-    dsimp only [stepOverhead, L] at hdT hprod ⊢; omega
-  · have hdS : dimCert.space inp ≤ monoPolyBound hd.2 L := le_monoPolyBound hd.2 inp le_rfl
-    have hcs : BooleanFold.clock.space inp.vars.length = inp.vars.length := by
-      simp only [BooleanFold.clock, encUnary_apply, List.length_replicate]
-    simp only [NativeCertificate.comp_space, NativeCertificate.prod_space, initAccCert,
-      NativeCertificate.post_space, NativeCertificate.linear_space, NativeCertificate.const_space,
-      Function.comp_apply, hcs, hclk]
-    dsimp only [stepOverhead, L] at hdS ⊢; omega
+    have hprep := BooleanFold.monotone_prepareOverhead encBranchAcc
+      (show 4 * inp.vars.length + 4 + (3 * L + 1) ≤ 5 * L + 5 by omega)
+  · have hdT := le_polyEnvelope dimCert_isPolynomial.1 inp le_rfl
+    have hsq : (inp.vars.length + 2) ^ 2 ≤ (L + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+    simp only [initAccCert, NativeCertificate.post_time, NativeCertificate.prod_time,
+      NativeCertificate.linear_time, NativeCertificate.const_time]
+    have hmul := Nat.mul_le_mul_left (2 ^ inp.vars.length + 1)
+      (show (inp.vars.length + 2) ^ 2 + (3 * L + 1) +
+          BooleanFold.prepareOverhead encBranchAcc (4 * inp.vars.length + 4 + (3 * L + 1)) +
+          (bodyOverhead L + R_solver inp) ≤ stepOverhead L + R_solver inp by
+        dsimp only [stepOverhead, L] at hprep hsq ⊢; omega)
+    dsimp only [stepOverhead, L] at hdT hmul ⊢; omega
+  · have hdS := le_polyEnvelope dimCert_isPolynomial.2 inp le_rfl
+    simp only [initAccCert, NativeCertificate.post_space, NativeCertificate.prod_space,
+      NativeCertificate.linear_space, NativeCertificate.const_space]
+    dsimp only [stepOverhead, L] at hdS hprep ⊢; omega
 
 /-- **Space-efficient streaming `ComputableInOWithOutput` bound for `countByBranching`** (§5.5 of
 [OpenAI2026ETH]): for fixed `solver` bounded by `2 ^ n'` with time `≤ R_solver` and space

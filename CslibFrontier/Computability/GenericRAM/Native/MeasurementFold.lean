@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.Nat.Radix.Measurement
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Int.Basic
 
 /-!
 # Streaming signed measurement values
@@ -186,42 +185,27 @@ def run (body : CallbackInput β → β) (p : Params) (initial : β) : ℕ × St
 /-- Neither dimension nor radius can be overwritten by the callback. -/
 @[simp] theorem prefix_parameters (body : CallbackInput β → β)
     (p : Params) (j : ℕ) (initial : β) :
-    (runPrefix body p j initial).2.toParams = p := by
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    change (IndexFold.run (visit body) (j + 1) ⟨p, initial⟩).2.toParams = p
-    rw [IndexFold.run_succ]
-    exact ih
+    (runPrefix body p j initial).2.toParams = p :=
+  IndexFold.run_proj_eq_of_step (visit body) StreamAcc.toParams (fun _ => rfl) j ⟨p, initial⟩
 
 /-- All prefixes follow the increasing-index order, with full parameters and captured state. -/
 theorem prefix_accumulator (body : CallbackInput β → β)
     (p : Params) (j : ℕ) (initial : β) :
     (runPrefix body p j initial).2.acc = (List.range j).foldl
-      (fun acc i => body ⟨⟨p, Cslib.Radix.measurementValues p.dim p.radius i⟩, acc⟩) initial := by
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    change (IndexFold.run (visit body) (j + 1) ⟨p, initial⟩).2.acc = _
-    rw [IndexFold.run_succ]
-    change body ⟨⟨(runPrefix body p j initial).2.toParams,
-      Cslib.Radix.measurementValues (runPrefix body p j initial).2.toParams.dim
-        (runPrefix body p j initial).2.toParams.radius (runPrefix body p j initial).1⟩,
-      (runPrefix body p j initial).2.acc⟩ = _
-    rw [prefix_parameters,
-      show (runPrefix body p j initial).1 = j from IndexFold.run_index _ _ _, ih]
-    simp [List.range_succ, List.foldl_append]
+      (fun acc i => body ⟨⟨p, Cslib.Radix.measurementValues p.dim p.radius i⟩, acc⟩) initial :=
+  IndexFold.run_acc_eq_foldl_range (visit body) StreamAcc.toParams StreamAcc.acc
+    (fun acc i => body ⟨⟨p, Cslib.Radix.measurementValues p.dim p.radius i⟩, acc⟩) ⟨p, initial⟩
+    (fun _ => rfl) (fun _ _ h => by simp only [visit, h]) j
 
 /-- Exact ordered-fold specification. With `measurementValues_coverage`, every fitting signed
 word is visited once. The materialized index/word lists occur only in this specification. -/
 theorem run_accumulator (body : CallbackInput β → β) (p : Params) (initial : β) :
     (run body p initial).2.acc =
       ((List.range (count p)).map (Cslib.Radix.measurementValues p.dim p.radius)).foldl
-        (fun acc word => body ⟨⟨p, word⟩, acc⟩) initial := by
-  rw [run, prefix_accumulator]
-  exact (List.foldl_map (f := Cslib.Radix.measurementValues p.dim p.radius)
-    (g := fun acc word => body ⟨⟨p, word⟩, acc⟩)
-    (l := List.range (count p)) (init := initial)).symm
+        (fun acc word => body ⟨⟨p, word⟩, acc⟩) initial :=
+  IndexFold.run_acc_eq_foldl_map (visit body) StreamAcc.toParams StreamAcc.acc
+    (Cslib.Radix.measurementValues p.dim p.radius) (fun acc word => body ⟨⟨p, word⟩, acc⟩)
+    ⟨p, initial⟩ (fun _ => rfl) (fun _ _ h => by simp only [visit, h]) (count p)
 
 /-- Streaming state `(j, st)` of `runPrefix`: the current index `j` in binary framed before the
 retained `StreamAcc β` (`encProd encNat (encStreamAcc encB)`). -/
@@ -237,17 +221,13 @@ theorem length_prefix_le (body : CallbackInput β → β)
     (hB : (encB (runPrefix body p j initial).2.acc).length ≤ B) :
     (encStreamState encB (runPrefix body p j initial)).length ≤
       2 * (p.dim * (p.radius.size + 1) + 1) + 4 * p.dim + 2 * p.radius.size + 4 + B := by
-  have hs : (encStreamAcc encB (runPrefix body p j initial).2).length ≤
-      2 * (encParams p).length + 1 + B := by
-    rw [encStreamAcc_apply, encStreamAccFields, length_encProd]
-    dsimp only
-    rw [prefix_parameters]
-    omega
-  have hi := IndexFold.length_run_le (encB := encStreamAcc encB) (visit body) ⟨p, initial⟩ hj hs
+  have hi := IndexFold.length_run_le_of_proj (encB := encStreamAcc encB) (encP := encParams)
+    (encG := encB) (visit body) StreamAcc.toParams StreamAcc.acc (fun _ => rfl)
+    (fun s => by rw [encStreamAcc_apply, encStreamAccFields, length_encProd]) ⟨p, initial⟩ hj hB
+  dsimp only at hi
   have hp : (encParams p).length = 2 * p.dim + 1 + p.radius.size := by
     simp [encParams_apply, encParamsFields, Nat.size_eq_bits_len]
   have hn := length_count_le p
-  rw [hp] at hi
   exact hi.trans (by omega)
 
 /-- Preparing a callback charges both parameters, every signed coordinate and the full captured
@@ -285,12 +265,10 @@ noncomputable def visitCertificate {body : CallbackInput β → β}
 /-- Polynomial per-visit bounds are derived from the actual callback and decoder machines. -/
 theorem visitCertificate_isPolynomial {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB)
-    (hcb : cb.IsPolynomial) : (visitCertificate cb).IsPolynomial := by
-  apply NativeCertificate.post_isPolynomial
-  apply NativeCertificate.prod_isPolynomial
-  · exact NativeCertificate.linear_isPolynomial _
-  · exact NativeCertificate.comp_isPolynomial cb _ hcb
-      (NativeCertificate.ofPolyTime_isPolynomial prepare_polyTime)
+    (hcb : cb.IsPolynomial) : (visitCertificate cb).IsPolynomial :=
+  NativeCertificate.prod_isPolynomial _ _ (NativeCertificate.linear_isPolynomial _)
+    (NativeCertificate.comp_isPolynomial cb _ hcb
+      (NativeCertificate.ofPolyTime_isPolynomial prepare_polyTime))
 
 /-- One fixed native machine streams all measurement values. Count preparation is charged,
 time retains the visit-count factor, and workspace uses the existing all-prefix maxima.

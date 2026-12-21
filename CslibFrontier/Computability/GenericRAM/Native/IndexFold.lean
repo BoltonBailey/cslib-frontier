@@ -21,15 +21,19 @@ accumulator. `List.range` occurs only in the correctness specification. The nati
 uses the existing binary-counted iterator, not a unary clock or a materialized range.
 
 This is an enumeration building block for the local-assignment and measurement loops of
-[OpenAI2026ETH], Lemma 3.2 and Proposition 3.4 (pp. 22–26). It does not yet decode indices into
-Boolean vectors or mixed-radix tuples. A callback may retain captured inputs in its accumulator;
-its certificate must cover the full index/accumulator encoding. Arbitrary callbacks need not
-have small outputs: the reachable-prefix size bound is an explicit hypothesis of the resource
-bounds below (`computableInO`, `computableInO_snd_indexFold`,
-`computableInO_snd_indexFold_polyOverhead`, `certificate_factorTimePolySpace`,
-and `certificate_factorTimePolySpace_of_polyBounded`), paired with the workspace predicate
-`HasPolySpace` and `exists_cert_of_polySpace` on `NativeCertificate`. No polynomial-time claim is
-made for an exponentially long whole loop.
+[OpenAI2026ETH], Lemma 3.2 and Proposition 3.4 (pp. 22–26). Alongside the raw binary-indexed
+iteration `IndexFold.run` and its resource bounds (`computableInO`, `certificate_bounds`,
+`certificate_factorTimePolySpace`, `exists_computableInO`, `computableInO_snd_indexFold`, and
+`computableInO_snd_indexFold_polyOverhead`), this module lifts
+the shared decoded-index / parameter-retaining fold compiler (`run_proj_eq_of_step`,
+`run_acc_eq_foldl_range`, `run_acc_eq_foldl_map`, `run_acc_eq_sum_range`, `length_run_le_of_proj`,
+`computableInO_decoded`, and `Cslib.GenericRAM.polyEnvelope`) consumed by `BooleanFold`,
+`MeasurementFold`, `SubsetPairFold`, `BooleanSearch`, and `HeavyBranchFold`. A callback may retain
+captured inputs in its accumulator; its certificate must cover the full index/accumulator encoding.
+Arbitrary callbacks need not have small outputs: the reachable-prefix size bound is an explicit
+hypothesis of every resource bound below, paired with the workspace predicate `HasPolySpace` and
+`exists_cert_of_polySpace` on `NativeCertificate`. No polynomial-time claim is made for an
+exponentially long whole loop.
 -/
 
 @[expose] public section
@@ -84,6 +88,56 @@ theorem run_eq (body : ℕ × β → β) (n : ℕ) (initial : β) :
       (n, (List.range n).foldl (fun acc i => body (i, acc)) initial) := by
   exact Prod.ext (run_index _ _ _) (run_accumulator _ _ _)
 
+/-- If `body` preserves a projection `proj : β → π` at every step, then `proj` is invariant across
+every prefix of `IndexFold.run`. -/
+theorem run_proj_eq_of_step {π : Type} (body : ℕ × β → β) (proj : β → π)
+    (hstep : ∀ p : ℕ × β, proj (body p) = proj p.2) (n : ℕ) (initial : β) :
+    proj (run body n initial).2 = proj initial := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [run_succ, step, hstep, ih]
+
+/-- If `body` preserves a projection `proj : β → π` and updates an accumulator view `acc : β → γ`
+by `f (acc s) i` whenever `proj s = proj initial`, then `acc` after `n` steps agrees with the
+ordered range fold `(List.range n).foldl f (acc initial)`. -/
+theorem run_acc_eq_foldl_range {π γ : Type} (body : ℕ × β → β)
+    (proj : β → π) (acc : β → γ) (f : γ → ℕ → γ) (initial : β)
+    (hproj : ∀ p : ℕ × β, proj (body p) = proj p.2)
+    (hacc : ∀ i s, proj s = proj initial → acc (body (i, s)) = f (acc s) i)
+    (n : ℕ) :
+    acc (run body n initial).2 = (List.range n).foldl f (acc initial) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [run_succ, step, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ← ih]
+    conv_lhs => rw [← Prod.mk.eta (p := run body n initial), run_index]
+    exact hacc n (run body n initial).2 (run_proj_eq_of_step body proj hproj n initial)
+
+/-- Decoded-index range fold: when `body` preserves `proj : β → π` and updates `acc : β → γ` via
+`g (acc s) (decode i)`, the accumulator after `n` steps equals
+`((List.range n).map decode).foldl g (acc initial)`. -/
+theorem run_acc_eq_foldl_map {π γ ε : Type} (body : ℕ × β → β)
+    (proj : β → π) (acc : β → γ) (decode : ℕ → ε) (g : γ → ε → γ) (initial : β)
+    (hproj : ∀ p : ℕ × β, proj (body p) = proj p.2)
+    (hacc : ∀ i s, proj s = proj initial → acc (body (i, s)) = g (acc s) (decode i))
+    (n : ℕ) :
+    acc (run body n initial).2 = ((List.range n).map decode).foldl g (acc initial) := by
+  rw [List.foldl_map]
+  exact run_acc_eq_foldl_range body proj acc (fun a i => g a (decode i)) initial hproj hacc n
+
+/-- Additive specialization of `run_acc_eq_foldl_range`: when `body` preserves `proj` and adds
+`term i` into an associative unital accumulator `acc` initialized at `0`, `acc` after `n` steps
+equals `((List.range n).map term).sum`. -/
+theorem run_acc_eq_sum_range {π M : Type} [Zero M] [Add M]
+    [Std.Associative (· + · : M → M → M)] [Std.LawfulIdentity (· + · : M → M → M) 0]
+    (body : ℕ × β → β) (proj : β → π) (acc : β → M) (term : ℕ → M) (initial : β)
+    (hinit : acc initial = 0)
+    (hproj : ∀ p : ℕ × β, proj (body p) = proj p.2)
+    (hacc : ∀ i s, proj s = proj initial → acc (body (i, s)) = acc s + term i) (n : ℕ) :
+    acc (run body n initial).2 = ((List.range n).map term).sum := by
+  rw [run_acc_eq_foldl_range body proj acc (fun a i => a + term i) initial hproj hacc n, hinit,
+    ← List.foldl_map, ← List.sum_eq_foldl]
+
 variable {encB : β ↪ List Bool}
 
 /-- The binary index adds only its encoded length to the live accumulator. -/
@@ -102,6 +156,21 @@ theorem length_run_le (body : ℕ × β → β) {n j B : ℕ} (initial : β)
   have : (encNat j).length ≤ (encNat n).length := by
     simpa [Nat.size_eq_bits_len] using Nat.size_le_size hj
   omega
+
+/-- When `encB` frames an invariant projection `proj` before an accumulator view `acc`, a prefix
+bound `B` on `(encG (acc ...)).length` lifts directly to a full-state bound on
+`encProd encNat encB (run body j initial)`. -/
+theorem length_run_le_of_proj {π γ : Type} {encP : π ↪ List Bool} {encG : γ ↪ List Bool}
+    (body : ℕ × β → β) (proj : β → π) (acc : β → γ)
+    (hproj : ∀ p : ℕ × β, proj (body p) = proj p.2)
+    (hlen : ∀ s, (encB s).length = 2 * (encP (proj s)).length + 1 + (encG (acc s)).length)
+    {n j B : ℕ} (initial : β) (hj : j ≤ n)
+    (hB : (encG (acc (run body j initial).2)).length ≤ B) :
+    (encProd encNat encB (run body j initial)).length ≤
+      2 * (encNat n).length + 2 * (encP (proj initial)).length + 2 + B := by
+  have hst : (encB (run body j initial).2).length ≤ 2 * (encP (proj initial)).length + 1 + B := by
+    rw [hlen, run_proj_eq_of_step body proj hproj]; omega
+  exact (length_run_le body initial hj hst).trans (by omega)
 
 /-- The native round is constructed from the existing binary successor and the actual callback
 certificate. Its input contains both the complete binary index and the complete accumulator. -/
@@ -167,29 +236,96 @@ theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial :
   apply ComputableInOWithOutput.iterate cn.computes
     ((NativeCertificate.const (em := encNat) 0).prod ci).computes (roundCertificate cb).computes
   · intro a j hj
-    change (encProd encNat encB (run body j (initial a))).length +
-      ((encNat (run body j (initial a)).1).length + 1) ^ 2 +
-      cb.time (run body j (initial a)) ≤ _
-    rw [run_index]
     have hs := length_run_le body (initial a) hj (hB a j hj)
     have hn : (encNat j).length ≤ (encNat (count a)).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size hj
     have hp := Nat.pow_le_pow_left (by omega :
       (encNat j).length + 1 ≤ (encNat (count a)).length + 1) 2
     have := hR a j hj
-    omega
+    dsimp only [roundCertificate, run] at hs this ⊢
+    rw [show ((step body)^[j] (0, initial a)).1 = j from run_index body j (initial a)]; omega
   · intro a j hj
-    change (encProd encNat encB (run body j (initial a))).length +
-      ((encNat (run body j (initial a)).1).length + 1) +
-      cb.space (run body j (initial a)) ≤ _
-    rw [run_index]
     have hs := length_run_le body (initial a) hj (hB a j hj)
     have hn : (encNat j).length ≤ (encNat (count a)).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size hj
     have := hQ a j hj
-    omega
+    dsimp only [roundCertificate, run] at hs this ⊢
+    rw [show ((step body)^[j] (0, initial a)).1 = j from run_index body j (initial a)]; omega
   · intro a j hj
     exact length_run_le body (initial a) hj (hB a j hj)
+
+/-- Simplified explicit resource bound for `IndexFold.run` absorbing the constant loop-maintenance
+multipliers into the `O(·)` factor: given an upper bound `L` on `(encNat (count a)).length` and
+prefix bounds `B`, `R`, `Q`, runs in time `O(cn.time + |encIn| + ci.time + (count + 1) *
+((L + 1) ^ 2 + B + R))` and workspace `O(cn.space + |encIn| + ci.space + (L + 1) + B + Q)`. -/
+private theorem computableInO_simplified {encIn : α ↪ List Bool} {count : α → ℕ} {initial : α → β}
+    {body : ℕ × β → β} (cn : NativeCertificate count encIn encNat)
+    (ci : NativeCertificate initial encIn encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
+    {L R Q B : α → ℕ}
+    (hL : ∀ a, (encNat (count a)).length ≤ L a)
+    (hR : ∀ a j, j ≤ count a → cb.time (run body j (initial a)) ≤ R a)
+    (hQ : ∀ a j, j ≤ count a → cb.space (run body j (initial a)) ≤ Q a)
+    (hB : ∀ a j, j ≤ count a → (encB (run body j (initial a)).2).length ≤ B a) :
+    ComputableInOWithOutput (fun a => run body (count a) (initial a)) encIn (encProd encNat encB)
+      (fun a => cn.time a + (encIn a).length + ci.time a +
+        (count a + 1) * ((L a + 1) ^ 2 + B a + R a))
+      (fun a => cn.space a + (encIn a).length + ci.space a + (L a + 1) + B a + Q a) := by
+  refine (computableInO cn ci cb R Q B hR hQ hB).mono 6 (fun a => ?_) (fun a => ?_)
+  · have hl := hL a
+    have hsq : ((encNat (count a)).length + 1) ^ 2 ≤ (L a + 1) ^ 2 :=
+      Nat.pow_le_pow_left (by omega) 2
+    have hlin : L a + 1 ≤ (L a + 1) ^ 2 := by rw [sq]; exact Nat.le_mul_of_pos_right _ (by omega)
+    have hstep : (2 * (encNat (count a)).length + 1 + B a + ((encNat (count a)).length + 1) ^ 2 +
+        R a) + (2 * (encNat (count a)).length + 1 + B a) + ((encNat (count a)).length + 1) ^ 2 ≤
+        6 * ((L a + 1) ^ 2 + B a + R a) := by omega
+    have hmul := Nat.mul_le_mul_left (count a + 1) hstep
+    rw [Nat.mul_left_comm] at hmul; omega
+  · have := hL a; omega
+
+/-- Decoded-index / parameter-retaining `IndexFold` resource compiler: when `encB` frames an
+invariant projection `proj : β → π` before an accumulator view `acc : β → γ`, prefix bounds on
+`encG (acc ...)` and per-step callback costs (evaluated with index `j`, invariant parameter
+`proj (initial a)`, and bounded encoded loop state `≤ 2 * L a + 2 * P_len a + 2 + B a`) compile
+directly into a clean `ComputableInOWithOutput` bound for `IndexFold.run`. -/
+theorem computableInO_decoded {π γ : Type} {encIn : α ↪ List Bool}
+    {encP : π ↪ List Bool} {encG : γ ↪ List Bool}
+    {count : α → ℕ} {initial : α → β} {body : ℕ × β → β}
+    (proj : β → π) (acc : β → γ)
+    (cn : NativeCertificate count encIn encNat)
+    (ci : NativeCertificate initial encIn encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
+    (hproj : ∀ p : ℕ × β, proj (body p) = proj p.2)
+    (hlen : ∀ s, (encB s).length = 2 * (encP (proj s)).length + 1 + (encG (acc s)).length)
+    {L P_len B R Q : α → ℕ}
+    (hL : ∀ a, (encNat (count a)).length ≤ L a)
+    (hP : ∀ a, (encP (proj (initial a))).length ≤ P_len a)
+    (hB : ∀ a j, j ≤ count a → (encG (acc (run body j (initial a)).2)).length ≤ B a)
+    (hR : ∀ a j, j ≤ count a →
+      (encProd encNat encB (run body j (initial a))).length ≤ 2 * L a + 2 * P_len a + 2 + B a →
+      cb.time (run body j (initial a)) ≤ R a)
+    (hQ : ∀ a j, j ≤ count a →
+      (encProd encNat encB (run body j (initial a))).length ≤ 2 * L a + 2 * P_len a + 2 + B a →
+      cb.space (run body j (initial a)) ≤ Q a) :
+    ComputableInOWithOutput (fun a => run body (count a) (initial a)) encIn (encProd encNat encB)
+      (fun a => cn.time a + (encIn a).length + ci.time a +
+        (count a + 1) * ((L a + 1) ^ 2 + P_len a + B a + R a))
+      (fun a => cn.space a + (encIn a).length + ci.space a + (L a + 1) + P_len a + B a + Q a) := by
+  have hst (a : α) (j : ℕ) (hj : j ≤ count a) :
+      (encProd encNat encB (run body j (initial a))).length ≤ 2 * L a + 2 * P_len a + 2 + B a :=
+    (length_run_le_of_proj body proj acc hproj hlen (initial a) hj (hB a j hj)).trans
+      (by have := hL a; have := hP a; omega)
+  have hloop := computableInO_simplified cn ci cb (L := L) (B := fun a => 2 * P_len a + 1 + B a)
+    hL (fun a j hj => hR a j hj (hst a j hj)) (fun a j hj => hQ a j hj (hst a j hj))
+    (fun a j hj => by
+      rw [hlen, run_proj_eq_of_step body proj hproj]; have := hP a; have := hB a j hj; omega)
+  refine hloop.mono 2 (fun a => ?_) (fun a => ?_)
+  · have h1 : 1 ≤ (L a + 1) ^ 2 := Nat.one_le_pow 2 _ (Nat.succ_pos _)
+    have hmul := Nat.mul_le_mul_left (count a + 1)
+      (show (L a + 1) ^ 2 + (2 * P_len a + 1 + B a) + R a ≤
+        2 * ((L a + 1) ^ 2 + P_len a + B a + R a) by omega)
+    rw [Nat.mul_left_comm] at hmul; omega
+  · omega
 
 end Cslib.GenericRAM.IndexFold
 end
@@ -260,11 +396,84 @@ theorem certificate_factorTimePolySpace_of_polyBounded {encIn : α ↪ List Bool
   (certificate_factorTimePolySpace hcn hci hcb hK hB hKbody hb).absorb_polyBounded
     (hcount.add (.const 1))
 
+/-- **Polynomial workspace and factored time `(count a + 1) * T a`** for a streaming
+`IndexFold.certificate` with polynomial `count`, `initial`, and `body`, whenever every reached
+prefix accumulator stays within a polynomial bound `B`. -/
+theorem certificate_bounds {encIn : α ↪ List Bool}
+    {count : α → ℕ} {initial : α → β} {body : ℕ × β → β}
+    {cn : NativeCertificate count encIn encNat}
+    {ci : NativeCertificate initial encIn encB}
+    {cb : NativeCertificate body (encProd encNat encB) encB}
+    (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial) (hcb : cb.IsPolynomial)
+    {B : α → ℕ} (hB : PolyBounded (fun a => (encIn a).length) B)
+    (hb : ∀ a j, j ≤ count a → (encB (run body j (initial a)).2).length ≤ B a) :
+    PolyBounded (fun a => (encIn a).length) (certificate cn ci cb).space ∧
+      ∃ T : α → ℕ, PolyBounded (fun a => (encIn a).length) T ∧
+        ∀ a, (certificate cn ci cb).time a ≤ (count a + 1) * T a := by
+  have hftp := (certificate_factorTimePolySpace hcn hci (.ofIsPolynomial hcb) (K := fun _ => 1)
+    (fun _ => le_rfl) hB (fun _ _ _ => le_rfl) hb).mono fun a => by rw [mul_one]
+  exact ⟨hftp.space_polyBounded, hftp.exists_time_polyBounded⟩
+
+/-- Streaming `IndexFold` under polynomial `count`, `initial`, and prefix-accumulator bound `B`,
+with arbitrary independent per-step bounds `R` (time) and `Q` (workspace). Packs all loop and
+binary-index maintenance into a single polynomial `overhead` so time is
+`O((count a + 1) * (overhead a + R a))` and workspace is `O(overhead a + Q a)`. -/
+theorem exists_computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial : α → β}
+    {body : ℕ × β → β}
+    (cn : NativeCertificate count encIn encNat)
+    (ci : NativeCertificate initial encIn encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
+    (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial)
+    {R Q B : α → ℕ} (hB_pb : PolyBounded (fun a => (encIn a).length) B)
+    (hR : ∀ a j, j ≤ count a → cb.time (run body j (initial a)) ≤ R a)
+    (hQ : ∀ a j, j ≤ count a → cb.space (run body j (initial a)) ≤ Q a)
+    (hB : ∀ a j, j ≤ count a → (encB (run body j (initial a)).2).length ≤ B a) :
+    ∃ overhead : α → ℕ,
+      PolyBounded (fun a => (encIn a).length) overhead ∧
+      ComputableInOWithOutput (fun a => run body (count a) (initial a)) encIn (encProd encNat encB)
+        (fun a => (count a + 1) * (overhead a + R a))
+        (fun a => overhead a + Q a) := by
+  let overhead : α → ℕ := fun a =>
+    cn.time a + cn.space a + (encIn a).length + ci.time a + ci.space a +
+      ((encNat (count a)).length + 1) ^ 2 + ((encNat (count a)).length + 1) + B a
+  refine ⟨overhead, by growth_poly,
+    (computableInO_simplified cn ci cb (fun _ => le_rfl) hR hQ hB).mono_le
+      (fun a => ?_) (fun a => ?_)⟩
+  · refine (Nat.add_le_add (Nat.le_mul_of_pos_left _ (Nat.succ_pos (count a))) le_rfl).trans ?_
+    rw [← Nat.mul_add]
+    exact Nat.mul_le_mul_left (count a + 1) (by dsimp only [overhead]; omega)
+  · dsimp only [overhead]; omega
+
 end Cslib.GenericRAM.IndexFold
 
 namespace Cslib.GenericRAM
 
 open Turing.MultiTapeTM
+
+/-- Canonical monotone polynomial envelope extracted from a `PolyBounded` witness. -/
+noncomputable def polyEnvelope {α : Type} {size u : α → ℕ} (h : PolyBounded size u) : ℕ → ℕ :=
+  (exists_mono_poly h).choose
+
+/-- `polyEnvelope h` is polynomially bounded. -/
+@[fun_prop] theorem polynomiallyBounded_polyEnvelope {α : Type} {size u : α → ℕ}
+    (h : PolyBounded size u) : Cslib.PolynomiallyBounded (polyEnvelope h) :=
+  (exists_mono_poly h).choose_spec.1
+
+/-- `polyEnvelope h` is monotone. -/
+theorem monotone_polyEnvelope {α : Type} {size u : α → ℕ}
+    (h : PolyBounded size u) : Monotone (polyEnvelope h) :=
+  (exists_mono_poly h).choose_spec.2.1
+
+/-- Every value `u a` is bounded by `polyEnvelope h M` whenever `size a ≤ M`. -/
+theorem le_polyEnvelope {α : Type} {size u : α → ℕ} (h : PolyBounded size u)
+    (a : α) {M : ℕ} (hM : size a ≤ M) : u a ≤ polyEnvelope h M :=
+  ((exists_mono_poly h).choose_spec.2.2 a).trans (monotone_polyEnvelope h hM)
+
+/-- Composing `polyEnvelope h` with a `PolyBounded` size bound `M` remains `PolyBounded`. -/
+theorem polyBounded_polyEnvelope_comp {α γ : Type} {size u : α → ℕ} {size' M : γ → ℕ}
+    (h : PolyBounded size u) (hM : PolyBounded size' M) :
+    PolyBounded size' (fun c => polyEnvelope h (M c)) :=
+  (PolyBounded.of_polynomiallyBounded M (polynomiallyBounded_polyEnvelope h)).comp hM
 
 /-- A native certificate `c` has polynomially bounded workspace in the encoded input length. -/
 @[expose] def HasPolySpace {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
@@ -315,22 +524,17 @@ theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
       ComputableInOWithOutput (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
         (fun x => (count x + 1) * (R x + P x)) P := by
   let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
-  obtain ⟨cs, ds, hcs⟩ := hcb.exists_le
-  let Q : ι → ℕ := fun x => cs * (S_st x + 1) ^ ds
-  have hloop := IndexFold.computableInO cn ci cb (fun x => R x + P_cb x) Q B
+  let Q : ι → ℕ := fun x => polyEnvelope hcb (S_st x)
+  obtain ⟨overhead, hov, hloop⟩ := IndexFold.exists_computableInO cn ci cb hcn hci hB_pb
+    (R := fun x => R x + P_cb x) (Q := Q)
     (fun x j hj => hR x j hj (IndexFold.length_run_le body (initial x) hj (hB x j hj)))
-    (fun x j hj => (hcs _).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left
-      (Nat.add_le_add_right (IndexFold.length_run_le body (initial x) hj (hB x j hj)) 1) ds))) hB
-  let cLoop : NativeCertificate (fun x => IndexFold.run body (count x) (initial x))
-      encIn (encProd encNat encB) := ⟨_, _, hloop⟩
-  let P : ι → ℕ := fun x => cn.time x + cn.space x + (encIn x).length + ci.time x + ci.space x +
-    2 * S_st x + 2 * (1 * ((encNat (count x)).length + 1) ^ 2) + P_cb x + Q x +
-    2 * (encNat (count x)).length + 1
-  refine ⟨P, by growth_poly, cLoop.snd.computes.mono_le (fun x => ?_) (fun x => ?_)⟩
-  · refine (Nat.add_le_add (Nat.le_mul_of_pos_left _ (Nat.succ_pos (count x))) le_rfl).trans ?_
-    rw [← Nat.mul_add]
-    exact Nat.mul_le_mul_left (count x + 1) (by dsimp only [S_st, P]; omega)
-  · dsimp only [NativeCertificate.snd_space, cLoop, S_st, P]; omega
+    (fun x j hj => le_polyEnvelope hcb _ (IndexFold.length_run_le body (initial x) hj (hB x j hj)))
+    hB
+  have hQ : PolyBounded (fun x => (encIn x).length) Q :=
+    polyBounded_polyEnvelope_comp hcb (by growth_poly)
+  refine ⟨fun x => overhead x + P_cb x + Q x, by growth_poly,
+    ((ComputableInOWithOutput.snd encNat encB).comp_linear hloop).mono_le
+      (fun x => Nat.mul_le_mul_left _ (by dsimp only; omega)) (fun x => by omega)⟩
 
 /-- Variant of `computableInO_snd_indexFold` when the callback time is bounded by an external
 per-step cost `R x` plus a polynomial overhead `c * (|state| + 1) ^ d` in the encoded loop state. -/
