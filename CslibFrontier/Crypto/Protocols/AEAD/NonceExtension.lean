@@ -35,11 +35,11 @@ strict oracle-PPT certificates (`PolyTime`) (note that `Basic` transitively impo
    reduction (`kdfIntCtxtReduction`, `slotIntCtxtReduction`,
    `intCtxtAdvantage_extendNonceCipher_le`) and a concrete single-prefix one-time-MAC
    non-vacuity witness.
-4. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime`: the syntactic word-level codec
-   bundle `PolyCodec` (reusing `NonceCipher.encEncQuery` and `NonceCipher.encForgery` from
-   `NonceBased`) and fixed-parameter strict oracle-PPT certificates
-   (`isOraclePPTOn_kdfCPAReduction`, `isOraclePPTOn_hybridCPAReduction`,
-   `isOraclePPTOn_kdfIntCtxtReduction`, `isOraclePPTOn_slotIntCtxtReduction`).
+4. `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime`: fixed-parameter strict
+   oracle-PPT certificates (`isOraclePPTOn_kdfCPAReduction`, `isOraclePPTOn_hybridCPAReduction`,
+   `isOraclePPTOn_kdfIntCtxtReduction`, `isOraclePPTOn_slotIntCtxtReduction`) over shared
+   `Cslib.Probability.PolyCodec` (`Computability.Probabilistic.Oracle.Codec`) and canonical
+   `NonceCipher.encEncQuery` / `NonceCipher.encForgery` (`NonceBased`).
 
 ## References
 

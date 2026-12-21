@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA
@@ -17,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -26,15 +26,13 @@ import CslibFrontier.Tactic.RealizePPT
 This module defines the direct Turing-machine encodings and fixed-parameter strict oracle-PPT
 (`IsOraclePPTOn`) certificates for the four generic reductions in
 `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA` and `IntCtxt` (reusing
-`NonceCipher.encEncQuery` and `NonceCipher.encForgery` from `NonceBased`):
+`Cslib.Probability.PolyCodec` from `Computability.Probabilistic.Oracle.Codec` and
+`NonceCipher.encEncQuery` / `NonceCipher.encForgery` from `NonceBased`):
 
-* `PolyCodec`: bundles a typed single-channel `OracleCodec` with polynomial-time coders and a
-  polynomial-time reply-truncation schedule. `PolyCodec` certifies syntactic word-level PPT runtime
-  on encoded queries and replies only (fixed-parameter `IsOraclePPTOn` under `encQ`/`encR`, not
-  asymptotic security-parameter scaling or hardware timing).
 * `isOraclePPTOn_kdfCPAReduction`, `isOraclePPTOn_hybridCPAReduction`,
   `isOraclePPTOn_kdfIntCtxtReduction`, and `isOraclePPTOn_slotIntCtxtReduction`: direct
-  `IsOraclePPTOn` certificates via `OracleCodec.toWord`, `IsOraclePPTOn.functionOracle_state`, and
+  `IsOraclePPTOn` certificates via `PolyCodec`, `OracleCodec.toWord`,
+  `IsOraclePPTOn.functionOracle_state`, and
   `IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth`.
 
 ## Main definitions
@@ -44,8 +42,6 @@ This module defines the direct Turing-machine encodings and fixed-parameter stri
   `Cslib.Crypto.Protocols.AEAD.encOptForgery`,
   `Cslib.Crypto.Protocols.AEAD.encNonceCipherInput`: named compound encodings for extended-nonce
   and single-user CPA queries, optional forgeries, and 4-tuple cipher inputs.
-* `Cslib.Crypto.Protocols.AEAD.PolyCodec`: syntactic word-level polynomial-time codec bundle for
-  certifying typed oracle reductions.
 
 ## Main results
 
@@ -54,13 +50,12 @@ This module defines the direct Turing-machine encodings and fixed-parameter stri
   `Cslib.Crypto.Protocols.AEAD.isOraclePPTOn_kdfIntCtxtReduction`,
   `Cslib.Crypto.Protocols.AEAD.isOraclePPTOn_slotIntCtxtReduction`: fixed-parameter strict
   oracle-PPT certificates for all four Layer-A reductions.
-* `Cslib.Crypto.Protocols.AEAD.polyCodec_query_len_le`,
-  `Cslib.Crypto.Protocols.AEAD.simulate_stateless_functionOracle`,
+* `Cslib.Crypto.Protocols.AEAD.simulate_stateless_functionOracle`,
   `Cslib.Crypto.Protocols.AEAD.isOraclePPTOn_toWord_simulate_adapt`,
   `Cslib.Crypto.Protocols.AEAD.isPPTOn_functionOracle_closed`,
   `Cslib.Crypto.Protocols.AEAD.isPPTOn_nonceCipher_cpaExperiment`,
   `Cslib.Crypto.Protocols.AEAD.isPPTOn_nonceCipher_intCtxtExperiment`: shared `PolyCodec`
-  query-length, stateless word-adapter, and single-user `NonceCipher` experiment PPT helpers.
+  stateless word-adapter and single-user `NonceCipher` experiment PPT helpers.
 
 ## References
 
@@ -109,107 +104,6 @@ private abbrev encSeenNoncePairs {N₁ N₂ : Type} (encN₁ : N₁ ↪ List Boo
     List (N₁ × N₂) ↪ List Bool :=
   encList (encProd encN₁ encN₂)
 
-/-- A typed single-channel word codec paired with polynomial-time query/reply coders and a reply
-length cap, used to certify typed oracle reductions with `IsOraclePPTOn`.
-
-`PolyCodec` certifies **syntactic word-level PPT runtime** on encoded queries and replies under
-`encQ` and `encR` (fixed-parameter `IsOraclePPTOn` overhead; it does not certify asymptotic
-security-parameter scaling or concrete hardware timing). -/
-structure PolyCodec (Q R : Type) (encQ : Q ↪ List Bool) (encR : R ↪ List Bool) where
-  /-- Underlying `OracleCodec` between typed queries `Q → R` and single-channel word requests. -/
-  codec : OracleCodec Unit Q (fun _ => R)
-  /-- Polynomial-time query decoder. -/
-  hDecodeQuery : ComputableInPolyTime codec.decodeQuery (encProd (encFinEnum Unit) encBits)
-    (encSilentOption encQ)
-  /-- Polynomial-time query encoder. -/
-  hEncodeQuery : ComputableInPolyTime codec.encodeQuery encQ (encProd (encFinEnum Unit) encBits)
-  /-- Polynomial-time reply encoder. -/
-  hEncodeReply : ComputableInPolyTime (fun p : Q × R => codec.encodeReply p.1 p.2)
-    (encProd encQ encR) encBits
-  /-- Per-query word-reply truncation cap. -/
-  replyCap : Q → ℕ
-  /-- Total reply decoder from capped word replies. -/
-  decodeReply : Q → List Bool → R
-  /-- Polynomial-time reply-cap schedule. -/
-  hReplyCap : ComputableInPolyTime replyCap encQ encUnary
-  /-- Polynomial-time reply decoder. -/
-  hDecodeReply : ComputableInPolyTime (fun p : Q × List Bool => decodeReply p.1 p.2)
-    (encProd encQ encBits) encR
-  /-- Inhabited fallback query for dead `Option.getD` branches. -/
-  defaultQuery : Q
-
-/-- Polynomial length bound recovering the typed query encoding length from its word-encoded
-request under a `PolyCodec`. -/
-theorem polyCodec_query_len_le {Q R : Type} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (pc : PolyCodec Q R encQ encR) :
-    ∃ c d : ℕ, ∀ q : Q, (encQ q).length ≤ c * ((pc.codec.encodeQuery q).2.length + 1) ^ d := by
-  obtain ⟨c, d, hlen⟩ := pc.hDecodeQuery.polyBounded_length.exists_le
-  refine ⟨c * 2 ^ d, d, fun q => ?_⟩
-  have h := hlen (pc.codec.encodeQuery q)
-  rw [pc.codec.decodeQuery_encodeQuery] at h
-  have hunit : (encFinEnum Unit (pc.codec.encodeQuery q).1).length = 0 := by
-    cases (pc.codec.encodeQuery q).1
-    rfl
-  have h2 : (encSilentOption encQ (some q)).length = (encQ q).length + 1 := by enc_len
-  have h3 : (encProd (encFinEnum Unit) encBits (pc.codec.encodeQuery q)).length =
-      (pc.codec.encodeQuery q).2.length + 1 := by
-    rw [length_encProd, hunit, encBits_apply]
-    omega
-  rw [h2, h3] at h
-  have h1 : (encQ q).length ≤ c * ((pc.codec.encodeQuery q).2.length + 2) ^ d := by
-    have heq : (pc.codec.encodeQuery q).2.length + 1 + 1 = (pc.codec.encodeQuery q).2.length + 2 :=
-      Nat.add_assoc _ 1 1
-    rw [heq] at h
-    omega
-  calc (encQ q).length ≤ c * ((pc.codec.encodeQuery q).2.length + 2) ^ d := h1
-    _ ≤ c * (2 * ((pc.codec.encodeQuery q).2.length + 1)) ^ d :=
-        Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-    _ = c * 2 ^ d * ((pc.codec.encodeQuery q).2.length + 1) ^ d := by
-        rw [Nat.mul_pow, mul_assoc]
-
-private theorem polyCodec_reply_len_le {Q R : Type} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (pc : PolyCodec Q R encQ encR) :
-    ∃ c d : ℕ, ∀ (q : Q) (w : List Bool),
-      (encR (pc.decodeReply q (List.take (pc.replyCap q) w))).length ≤
-        c * ((encQ q).length + 1) ^ d := by
-  obtain ⟨cr, dr, hcap⟩ := pc.hReplyCap.polyBounded_length.exists_le
-  obtain ⟨cd, dd, hdec⟩ := pc.hDecodeReply.polyBounded_length.exists_le
-  refine ⟨cd * (2 + cr + 2) ^ dd, (dr + 1) * dd, fun q w => ?_⟩
-  have hw : (List.take (pc.replyCap q) w).length ≤ cr * ((encQ q).length + 1) ^ dr := by
-    have h := hcap q
-    simp only [encUnary_apply, List.length_replicate] at h
-    exact (List.length_take_le _ _).trans h
-  have h := hdec (q, List.take (pc.replyCap q) w)
-  have hbase : (encProd encQ encBits (q, List.take (pc.replyCap q) w)).length + 1 ≤
-      (2 + cr + 2) * ((encQ q).length + 1) ^ (dr + 1) := by
-    have hp : (encProd encQ encBits (q, List.take (pc.replyCap q) w)).length =
-        2 * (encQ q).length + (List.take (pc.replyCap q) w).length + 1 := by enc_len
-    have hpow1 : (encQ q).length + 1 ≤ ((encQ q).length + 1) ^ (dr + 1) :=
-      Nat.le_self_pow (Nat.succ_ne_zero dr) _
-    have hpow2 : ((encQ q).length + 1) ^ dr ≤ ((encQ q).length + 1) ^ (dr + 1) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dr)
-    have h1 : 2 * (encQ q).length + 2 ≤ 2 * ((encQ q).length + 1) ^ (dr + 1) := by
-      have := Nat.mul_le_mul_left 2 hpow1
-      omega
-    have h2 : cr * ((encQ q).length + 1) ^ dr ≤ cr * ((encQ q).length + 1) ^ (dr + 1) :=
-      Nat.mul_le_mul_left cr hpow2
-    have h3 : (2 + cr) * ((encQ q).length + 1) ^ (dr + 1) ≤
-        (2 + cr + 2) * ((encQ q).length + 1) ^ (dr + 1) :=
-      Nat.mul_le_mul_right _ (by omega)
-    rw [hp]
-    calc 2 * (encQ q).length + (List.take (pc.replyCap q) w).length + 1 + 1
-        ≤ (2 * (encQ q).length + 2) + cr * ((encQ q).length + 1) ^ dr := by omega
-      _ ≤ 2 * ((encQ q).length + 1) ^ (dr + 1) + cr * ((encQ q).length + 1) ^ (dr + 1) :=
-          Nat.add_le_add h1 h2
-      _ = (2 + cr) * ((encQ q).length + 1) ^ (dr + 1) := (Nat.add_mul _ _ _).symm
-      _ ≤ _ := h3
-  calc (encR (pc.decodeReply q (List.take (pc.replyCap q) w))).length
-      ≤ cd * ((encProd encQ encBits (q, List.take (pc.replyCap q) w)).length + 1) ^ dd := h
-    _ ≤ cd * ((2 + cr + 2) * ((encQ q).length + 1) ^ (dr + 1)) ^ dd :=
-        Nat.mul_le_mul_left cd (Nat.pow_le_pow_left hbase dd)
-    _ = cd * (2 + cr + 2) ^ dd * ((encQ q).length + 1) ^ ((dr + 1) * dd) := by
-        rw [Nat.mul_pow, ← Nat.pow_mul, mul_assoc]
-
 private theorem lookupSlot_eq_find? {N₁ V : Type} [DecidableEq N₁] (slots : List (N₁ × V))
     (n₁ : N₁) :
     lookupSlot slots n₁ =
@@ -244,68 +138,6 @@ private theorem computableInPolyTime_lookupSlot {N₁ V : Type} [DecidableEq N�
     funext fun ⟨l, n₁⟩ => lookupSlot_eq_find? l n₁
   rw [heq]
   realize_ppt
-
-private theorem simulate_functionOracle {Q₁ Q₂ Q₃ R₁ S : Type}
-    {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (c : OracleCodec Unit Q₁ fun _ => R₁)
-    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
-    (h : (q : Q₁) → StateT S (ProbOracleComp spec₂) R₁) (req : Unit × List Bool) (s : S) :
-    ProbOracleComp.simulate sim
-      (c.functionOracle (m := StateT S (ProbOracleComp spec₂)) h req s) =
-      c.functionOracle (m := StateT S (ProbOracleComp spec₃))
-        (fun q st => ProbOracleComp.simulate sim (h q st)) req s := by
-  unfold OracleCodec.functionOracle
-  cases c.decodeQuery req with
-  | none => rfl
-  | some q =>
-    dsimp only
-    let h' : StateT S (ProbOracleComp spec₃) R₁ := fun st => ProbOracleComp.simulate sim (h q st)
-    change ProbOracleComp.simulate sim ((c.encodeReply q <$> h q).run s) =
-      (c.encodeReply q <$> h').run s
-    rw [StateT.run_map, StateT.run_map, ProbOracleComp.simulate_map]
-    rfl
-
-private theorem run_functionOracle_bounded_growth
-    {Q R α State : Type} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    {encOut : α ↪ List Bool} {encSt : State ↪ List Bool}
-    (pcIn : PolyCodec Q R encQ encR)
-    {AWord : FunctionOracleComp Unit α}
-    (hA : IsOraclePPTOn encUnit encOut fun _ => AWord)
-    {typed : Q → StateT State (FunctionOracleComp Unit) R}
-    (htyped : IsOraclePPTOn (encProd encUnit (encProd encQ encSt)) (encProd encR encSt)
-      fun p => typed p.2.1 p.2.2)
-    (init : State) (inv : State → Prop) (hinit : inv init)
-    {growth : List Bool → ℕ}
-    (hgrowth : PolyBounded (fun p : Unit × List Bool => (encProd encUnit encBits p).length)
-      fun p => growth p.2)
-    (hpreserve : ∀ q st, inv st → ∀ res ∈ OracleComp.support (typed q st),
-      inv res.2 ∧ (encSt res.2).length ≤ (encSt st).length + growth (pcIn.codec.encodeQuery q).2) :
-    IsOraclePPTOn encUnit (encProd encOut encSt) fun _ =>
-      (OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (pcIn.codec.functionOracle typed)) AWord).run init := by
-  have hhandler := IsOraclePPTOn.functionOracle_state (Caller := Unit)
-    (input := encUnit) (opEncoding := encFinEnum Unit) (typed := fun _ => typed)
-    pcIn.codec pcIn.defaultQuery pcIn.hDecodeQuery pcIn.hEncodeReply htyped
-  refine hA.run_interpret_preprocess_open_of_bounded_growth
-    (input := encUnit) (prepare := fun _ => ()) (initial := fun _ => init)
-    (growth := fun _ w => growth w) (.const ()) hhandler (.const init)
-    (fun _ => inv) (fun _ => hinit) hgrowth ?_
-  intro _ req st hinv res hres
-  unfold OracleCodec.functionOracle at hres
-  cases hd : pcIn.codec.decodeQuery req with
-  | none =>
-    simp only [hd] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-    exact ⟨hinv, Nat.le_add_right _ _⟩
-  | some q =>
-    simp only [hd] at hres
-    change res ∈ OracleComp.support ((pcIn.codec.encodeReply q <$> typed q).run st) at hres
-    rw [StateT.run_map] at hres
-    obtain ⟨raw, hraw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have hreq := (pcIn.codec.decodeQuery_eq_some_iff req q).mp hd
-    rw [← hreq]
-    exact hpreserve q st hinv raw hraw
 
 private theorem computableInPolyTime_cpaGuard {M D N₁ N₂ St : Type}
     [DecidableEq N₁] [DecidableEq N₂]
@@ -582,15 +414,16 @@ theorem isOraclePPTOn_kdfCPAReduction [DecidableEq N₁] [DecidableEq N₂]
         (kdfCPAReduction E valid validN₁ validN₂ b (pcIn.codec.adapt AWord)) := by
   have hTyped := isOraclePPTOn_kdfCPAHandler pcOut E valid validN₁ validN₂ b
     hEnc hValid hValidN₁ hValidN₂
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pcIn
-  obtain ⟨ck, dk, hkLen⟩ := polyCodec_reply_len_le pcOut
+  obtain ⟨cq, dq, hqLen⟩ := pcIn.exists_query_enc_length_le
+  obtain ⟨ck, dk, hkLen⟩ := pcOut.exists_decodeReply_enc_length_le
   let growth (w : List Bool) : ℕ :=
     16 * (cq * (w.length + 1) ^ dq) + 8 * (ck * (cq * (w.length + 1) ^ dq + 1) ^ dk) + 64
-  have hRun := run_functionOracle_bounded_growth pcIn hA
-    (typed := fun q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encUnit) pcIn
+    (typed := fun _ q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (kdfCPAHandler E valid validN₁ validN₂ b q st))
-    hTyped (⟨true, [], []⟩ : KdfCPAState N₁ N₂ K') (fun _ => True)
-    trivial (growth := growth) (by dsimp only [growth]; growth_poly) fun q st _ res hres => by
+    hTyped (⟨true, [], []⟩ : KdfCPAState N₁ N₂ K') (fun _ _ => True)
+    (fun _ => trivial) (growth := fun _ => growth) (by dsimp only [growth]; growth_poly)
+    fun _ q st _ res hres => by
       refine ⟨trivial, ?_⟩
       rcases q with ⟨pair, d, n₁, n₂⟩
       have hQ := hqLen (pair, d, (n₁, n₂))
@@ -621,10 +454,13 @@ theorem isOraclePPTOn_kdfCPAReduction [DecidableEq N₁] [DecidableEq N₂]
         enc_len [encKdfCPAState_apply, encSeenNoncePairs, growth]
   refine (hRun.map (f := fun p => p.2.ok && p.1) (by realize_ppt)).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (kdfCPAHandler E valid validN₁ validN₂ b) (pcIn.codec.adapt AWord) ⟨true, [], []⟩
+  dsimp only [ProbOracleComp.simulateState] at hsim
   simp only [kdfCPAReduction, OracleCodec.toWord, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_pure, simulate_run_interpret, OracleCodec.interpret_adapt,
-    map_eq_bind_pure_comp, Function.comp_def]
-  simp_rw [simulate_functionOracle]
+    ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, Function.comp_def]
+  rw [hsim, OracleCodec.interpret_adapt]
 
 private theorem isOraclePPTOn_hybridCPAHandler [DecidableEq N₁] [DecidableEq N₂]
     {encK' : K' ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
@@ -700,15 +536,16 @@ theorem isOraclePPTOn_hybridCPAReduction [DecidableEq N₁] [DecidableEq N₂]
         (hybridCPAReduction E valid validN₁ validN₂ sampleKey' j (pcIn.codec.adapt AWord)) := by
   have hTyped := isOraclePPTOn_hybridCPAHandler pcOut E valid validN₁ validN₂ sampleKey' j
     hEnc hValid hValidN₁ hValidN₂ hSample
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pcIn
+  obtain ⟨cq, dq, hqLen⟩ := pcIn.exists_query_enc_length_le
   obtain ⟨ck, dk, hSampLen⟩ := hSample.length_le
   let kMax : ℕ := ck * ((encUnit ()).length + 1) ^ dk
   let growth (w : List Bool) : ℕ := 16 * (cq * (w.length + 1) ^ dq) + 8 * kMax + 64
-  have hRun := run_functionOracle_bounded_growth pcIn hA
-    (typed := fun q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encUnit) pcIn
+    (typed := fun _ q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (hybridCPAHandler E valid validN₁ validN₂ sampleKey' j q st))
-    hTyped (⟨true, [], []⟩ : HybridCPAState N₁ N₂ K') (fun _ => True)
-    trivial (growth := growth) (by dsimp only [growth]; growth_poly) fun q st _ res hres => by
+    hTyped (⟨true, [], []⟩ : HybridCPAState N₁ N₂ K') (fun _ _ => True)
+    (fun _ => trivial) (growth := fun _ => growth) (by dsimp only [growth]; growth_poly)
+    fun _ q st _ res hres => by
       refine ⟨trivial, ?_⟩
       rcases q with ⟨pair, d, n₁, n₂⟩
       have hQ := hqLen (pair, d, (n₁, n₂))
@@ -751,10 +588,13 @@ theorem isOraclePPTOn_hybridCPAReduction [DecidableEq N₁] [DecidableEq N₂]
         enc_len [encHybridCPAState_apply, encSeenNoncePairs, growth]
   refine (hRun.map (f := fun p => p.2.ok && p.1) (by realize_ppt)).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (hybridCPAHandler E valid validN₁ validN₂ sampleKey' j) (pcIn.codec.adapt AWord) ⟨true, [], []⟩
+  dsimp only [ProbOracleComp.simulateState] at hsim
   simp only [hybridCPAReduction, OracleCodec.toWord, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_pure, simulate_run_interpret, OracleCodec.interpret_adapt,
-    map_eq_bind_pure_comp, Function.comp_def]
-  simp_rw [simulate_functionOracle]
+    ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, Function.comp_def]
+  rw [hsim, OracleCodec.interpret_adapt]
 
 private theorem isOraclePPTOn_kdfIntCtxtHandler [DecidableEq N₁] [DecidableEq N₂]
     {encK' : K' ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
@@ -861,8 +701,8 @@ theorem isOraclePPTOn_kdfIntCtxtReduction [DecidableEq C] [DecidableEq D] [Decid
         (kdfIntCtxtReduction E validMsg validN₁ validN₂ (pcIn.codec.adapt AWord)) := by
   have hTyped := isOraclePPTOn_kdfIntCtxtHandler pcOut E validMsg validN₁ validN₂
     hEnc hValidMsg hValidN₁ hValidN₂
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pcIn
-  obtain ⟨ck, dk, hkLen⟩ := polyCodec_reply_len_le pcOut
+  obtain ⟨cq, dq, hqLen⟩ := pcIn.exists_query_enc_length_le
+  obtain ⟨ck, dk, hkLen⟩ := pcOut.exists_decodeReply_enc_length_le
   obtain ⟨ce, de, heLen⟩ := hEnc.polyBounded_length.exists_le
   let inv (st : KdfIntCtxtState C D N₁ N₂ K') : Prop :=
     ∀ p ∈ st.cache, (encK' p.2).length ≤ ck * ((encN₁ p.1).length + 1) ^ dk
@@ -870,12 +710,13 @@ theorem isOraclePPTOn_kdfIntCtxtReduction [DecidableEq C] [DecidableEq D] [Decid
   let KLen (w : List Bool) : ℕ := ck * (Q w + 1) ^ dk
   let CLen (w : List Bool) : ℕ := ce * (2 * KLen w + 6 * Q w + 8) ^ de
   let growth (w : List Bool) : ℕ := 64 * Q w + 16 * KLen w + 32 * CLen w + 256
-  have hRun := run_functionOracle_bounded_growth pcIn hA
-    (typed := fun q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encUnit) pcIn
+    (typed := fun _ q st => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
       (kdfIntCtxtHandler E validMsg validN₁ validN₂ q st))
-    hTyped (⟨true, [], [], []⟩ : KdfIntCtxtState C D N₁ N₂ K') inv
-    (by simp [inv]) (growth := growth) (by dsimp only [growth, CLen, KLen, Q]; growth_poly)
-    fun q st hinv res hres => by
+    hTyped (⟨true, [], [], []⟩ : KdfIntCtxtState C D N₁ N₂ K') (fun _ => inv)
+    (fun _ => by simp [inv]) (growth := fun _ => growth)
+    (by dsimp only [growth, CLen, KLen, Q]; growth_poly)
+    fun _ q st hinv res hres => by
       have hQ : (NonceCipher.encEncQuery encM encD (encProd encN₁ encN₂) q).length ≤
           Q (pcIn.codec.encodeQuery q).2 := hqLen q
       obtain ⟨_, hD, hN₁, hN₂⟩ := encQuery_component_len_le hQ
@@ -914,9 +755,12 @@ theorem isOraclePPTOn_kdfIntCtxtReduction [DecidableEq C] [DecidableEq D] [Decid
   have hFinish := isOraclePPTOn_kdfIntCtxtFinish pcOut E validN₁ validN₂ hDec hValidN₁ hValidN₂
   refine (hRun.bind hFinish).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
-  simp only [kdfIntCtxtReduction, OracleCodec.toWord, ProbOracleComp.simulate_bind,
-    simulate_run_interpret, OracleCodec.interpret_adapt]
-  simp_rw [simulate_functionOracle]
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (kdfIntCtxtHandler E validMsg validN₁ validN₂) (pcIn.codec.adapt AWord) ⟨true, [], [], []⟩
+  dsimp only [ProbOracleComp.simulateState] at hsim
+  simp only [kdfIntCtxtReduction, OracleCodec.toWord, ProbOracleComp.simulate_bind]
+  rw [hsim, OracleCodec.interpret_adapt]
 
 private def slotIntCtxtReplyUpdate (q : NonceCipher.EncQuery M D (N₁ × N₂))
     (st : SlotIntCtxtState C D N₁ N₂ K') (nextSlots : List (N₁ × Option K')) (reply : Option C) :
@@ -1228,8 +1072,8 @@ theorem isOraclePPTOn_slotIntCtxtReduction [DecidableEq C] [DecidableEq D] [Deci
           (pcIn.codec.adapt AWord)) := by
   have hTyped := isOraclePPTOn_slotIntCtxtHandler pcOut E validMsg validN₁ validN₂ sampleKey' j
     hEnc hValidMsg hValidN₁ hValidN₂ hSample
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pcIn
-  obtain ⟨cr, dr, hrLen⟩ := polyCodec_reply_len_le pcOut
+  obtain ⟨cq, dq, hqLen⟩ := pcIn.exists_query_enc_length_le
+  obtain ⟨cr, dr, hrLen⟩ := pcOut.exists_decodeReply_enc_length_le
   obtain ⟨ck, dk, hSampLen⟩ := hSample.length_le
   obtain ⟨ce, de, heLen⟩ := hEnc.polyBounded_length.exists_le
   let kMax : ℕ := ck * ((encUnit ()).length + 1) ^ dk
@@ -1239,20 +1083,25 @@ theorem isOraclePPTOn_slotIntCtxtReduction [DecidableEq C] [DecidableEq D] [Deci
   let CLen (w : List Bool) : ℕ := ce * (2 * kMax + 6 * Q w + 8) ^ de
   let RLen (w : List Bool) : ℕ := cr * (6 * Q w + 8) ^ dr
   let growth (w : List Bool) : ℕ := 64 * Q w + 16 * kMax + 32 * CLen w + 32 * RLen w + 256
-  have hRun := run_functionOracle_bounded_growth pcIn hA hTyped
-    (⟨true, [], [], []⟩ : SlotIntCtxtState C D N₁ N₂ K') inv
-    (by simp [inv]) (growth := growth) (by dsimp only [growth, CLen, RLen, Q]; growth_poly)
-    fun q st hinv res hres =>
+  have hRun := hA.run_polyCodec_open_of_bounded_growth (input := encUnit) pcIn hTyped
+    (⟨true, [], [], []⟩ : SlotIntCtxtState C D N₁ N₂ K') (fun _ => inv)
+    (fun _ => by simp [inv]) (growth := fun _ => growth)
+    (by dsimp only [growth, CLen, RLen, Q]; growth_poly)
+    fun _ q st hinv res hres =>
       slotIntCtxt_step_growth pcIn pcOut E validMsg validN₁ validN₂ sampleKey' j
         hqLen hrLen heLen (hSampLen ()) q st hinv hres
   have hPost := computableInPolyTime_slotIntCtxtFinish (encK' := encK') (encD := encD)
     (encC := encC) (encN₁ := encN₁) (encN₂ := encN₂) validN₁ validN₂ j hValidN₁ hValidN₂
   refine (hRun.map hPost).congr fun _ _ _ _ => ?_
   refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
+  have hsim := ProbOracleComp.simulate_simulateState
+    (pcOut.codec.queryWord pcOut.replyCap pcOut.decodeReply)
+    (slotIntCtxtHandler E validMsg validN₁ validN₂ sampleKey' j)
+    (pcIn.codec.adapt AWord) ⟨true, [], [], []⟩
+  dsimp only [ProbOracleComp.simulateState] at hsim
   simp only [slotIntCtxtReduction, OracleCodec.toWord, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_pure, simulate_run_interpret, OracleCodec.interpret_adapt,
-    map_eq_bind_pure_comp, Function.comp_def]
-  simp_rw [simulate_functionOracle]
+    ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, Function.comp_def]
+  rw [hsim, OracleCodec.interpret_adapt]
 
 end ReductionPPT
 
@@ -1300,11 +1149,11 @@ theorem isOraclePPTOn_toWord_simulate_adapt
         (ProbOracleComp.simulate (typed a) (pcIn.codec.adapt (AWord (prepare a)))) := by
   have hDecQ := pcIn.hDecodeQuery
   have hEncR := pcIn.hEncodeReply
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
+  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller encUnit) encBits
       (fun p => pcIn.codec.functionOracle
         (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 q)) p.2) := by
     refine (by realize_ppt [encStatelessHandlerCall] :
-      IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
+      IsOraclePPTOn (encStatelessHandlerCall encCaller encUnit) encBits
         (fun p =>
           if (pcIn.codec.decodeQuery p.2).isSome then
             let q := (pcIn.codec.decodeQuery p.2).getD pcIn.defaultQuery
@@ -1313,7 +1162,7 @@ theorem isOraclePPTOn_toWord_simulate_adapt
           else pure [])).of_eq fun ⟨a, req⟩ => ?_
     unfold OracleCodec.functionOracle
     cases pcIn.codec.decodeQuery req <;> simp
-  refine (hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
+  refine (hA.isOraclePPTOn_simulate (operationEncoding := encUnit)
     (handler := fun a req => pcIn.codec.functionOracle
       (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed a q)) req)
     hPrepare hHandler).of_eq fun a => ?_
@@ -1335,14 +1184,14 @@ theorem isPPTOn_functionOracle_closed
     {typed : Caller → Q → StateT State ProbComp R}
     (hTyped : IsPPTOn (encProd encCaller (encProd encQ encSt)) (encProd encR encSt)
       fun p => typed p.1 p.2.1 p.2.2) :
-    IsPPTOn (encHandlerCall encCaller (encFinEnum Unit) encSt) (encProd encBits encSt)
+    IsPPTOn (encHandlerCall encCaller encUnit encSt) (encProd encBits encSt)
       (fun ⟨a, req, st⟩ => pc.codec.functionOracle (typed a) req st) := by
   have hLift : IsOraclePPTOn (Operation := Empty)
       (encProd encCaller (encProd encQ encSt)) (encProd encR encSt)
       (fun p => ProbOracleComp.sample (typed p.1 p.2.1 p.2.2)) :=
     hTyped.isOraclePPTOn
   have hOpen := IsOraclePPTOn.functionOracle_state (External := Empty)
-    (opEncoding := encFinEnum Unit)
+    (opEncoding := encUnit)
     (typed := fun a q st => ProbOracleComp.sample (typed a q st))
     pc.codec pc.defaultQuery pc.hDecodeQuery pc.hEncodeReply hLift
   refine (hOpen.congr fun ⟨a, req, st⟩ _ _ _ => ?_).isPPTOn
@@ -1391,11 +1240,11 @@ theorem isPPTOn_nonceCipher_cpaExperiment
       realize_ppt
   have hHandler := isPPTOn_functionOracle_closed
     (typed := fun a => E.cpaOracle valid validN (keyOf a) bit) pc hTyped
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pc
+  obtain ⟨cq, dq, hqLen⟩ := pc.exists_query_enc_length_le
   let Q (w : List Bool) : ℕ := cq * (w.length + 1) ^ dq
   let growth (_ : Caller) (w : List Bool) : ℕ := 2 * Q w + 8
   have hRun := hA.run_interpret_preprocess_of_bounded_growth
-    (input := encCaller) (operationEncoding := encFinEnum Unit)
+    (input := encCaller) (operationEncoding := encUnit)
     (stateEncoding := encProd encBool (encList encN))
     (handler := fun a req st => pc.codec.functionOracle (E.cpaOracle valid validN (keyOf a) bit)
       req st)
@@ -1522,7 +1371,7 @@ theorem isPPTOn_nonceCipher_intCtxtExperiment
     realize_ppt
   have hHandler := isPPTOn_functionOracle_closed
     (typed := fun a => E.intCtxtOracle validMsg validN (keyOf a)) pc hTyped
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pc
+  obtain ⟨cq, dq, hqLen⟩ := pc.exists_query_enc_length_le
   obtain ⟨ck, dk, hkLen⟩ := hKey.polyBounded_length.exists_le
   obtain ⟨ce, de, heLen⟩ := hEnc.polyBounded_length.exists_le
   let Q (w : List Bool) : ℕ := cq * (w.length + 1) ^ dq
@@ -1530,7 +1379,7 @@ theorem isPPTOn_nonceCipher_intCtxtExperiment
   let CLen (a : Caller) (w : List Bool) : ℕ := ce * (2 * KLen a + 6 * Q w + 8) ^ de
   let growth (a : Caller) (w : List Bool) : ℕ := 64 * Q w + 16 * CLen a w + 64
   have hRun := hA.run_interpret_preprocess_of_bounded_growth
-    (input := encCaller) (operationEncoding := encFinEnum Unit)
+    (input := encCaller) (operationEncoding := encUnit)
     (stateEncoding := encNonceCipherIntCtxtState encC encD encN)
     (handler := fun a req st => pc.codec.functionOracle
       (E.intCtxtOracle validMsg validN (keyOf a)) req st)

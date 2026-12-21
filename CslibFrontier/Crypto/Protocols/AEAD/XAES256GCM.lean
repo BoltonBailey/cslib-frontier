@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import Mathlib.Data.BitVec
+public import Mathlib.Data.FinEnum
 import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
 import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation

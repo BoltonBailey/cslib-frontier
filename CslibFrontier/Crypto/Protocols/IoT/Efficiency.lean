@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Strict-PPT Efficiency Certificates for `AuthKEM-EDHOC` and Group OSCORE Reductions
 
 Fixed-parameter strict-PPT (`IsPPTOn`) and strict oracle-PPT (`IsOraclePPTOn`, lowered to word
-oracles via `Cslib.OracleCodec.toWord` and `Cslib.Crypto.Protocols.AEAD.PolyCodec`) efficiency
+oracles via `Cslib.OracleCodec.toWord` and `Cslib.Probability.PolyCodec`) efficiency
 certificates for every explicit security reduction defined across:
 
 * `CslibFrontier.Crypto.Protocols.IoT.AuthKEMSecurity` (14 `AuthKEM-EDHOC` reductions), and

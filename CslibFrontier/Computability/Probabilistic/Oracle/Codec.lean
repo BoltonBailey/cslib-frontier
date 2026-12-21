@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -43,6 +45,10 @@ programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
 * `Cslib.OracleCodec.bitStrings`: `n`-bit queries with `w`-bit replies on channel `Unit`.
 * `Cslib.OracleCodec.queryWord`, `Cslib.OracleCodec.toWord`: explicit capped typed-to-word query and
   program translation.
+* `Cslib.Probability.PolyCodec`: syntactic word-level polynomial-time codec bundle pairing a
+  single-channel `OracleCodec` with polynomial-time coders and a reply-truncation schedule.
+* `Cslib.Probability.encStatefulQuery`: framed tuple encoding of a stateful oracle call
+  `(caller, query, state)`.
 
 ## Main results
 
@@ -51,11 +57,17 @@ programs `FunctionOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
   bisimulation against `c.functionOracle`.
 * `Cslib.OracleCodec.isCostBounded_toWord`, `Cslib.OracleCodec.isQueryBounded_toWord`: query-budget
   preservation for `toWord`.
+* `Cslib.OracleCodec.exists_query_enc_length_le`,
+  `Cslib.OracleCodec.exists_decodeReply_enc_length_le`,
+  `Cslib.Probability.PolyCodec.exists_query_enc_length_le`,
+  `Cslib.Probability.PolyCodec.exists_decodeReply_enc_length_le`: polynomial query- and capped-reply
+  encoding-length bounds for polynomial-time `OracleCodec` coders and `PolyCodec` bundles.
 * `Cslib.Probability.IsOraclePPTOn.queryWord`,
   `Cslib.Probability.IsOraclePPTOn.queryWord_const`,
   `Cslib.Probability.IsOraclePPTOn.functionOracle_state`,
-  `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`: strict `IsOraclePPTOn` certificates for
-  typed-to-word calls and open stateful `functionOracle` substitution.
+  `Cslib.Probability.IsOraclePPTOn.run_functionOracle_open`,
+  `Cslib.Probability.IsOraclePPTOn.run_polyCodec_open_of_bounded_growth`: strict `IsOraclePPTOn`
+  certificates for typed-to-word calls and open stateful `functionOracle` substitution.
 -/
 
 public section
@@ -249,11 +261,117 @@ theorem isQueryBounded_toWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → 
 
 end ToWord
 
+section EncodingBounds
+
+open Turing.MultiTapeTM
+
+/-- When `c.decodeQuery` is polynomial-time under a zero-length channel tag encoding `encOp`, the
+canonical encoding length `(encQ q).length` of every typed query `q` is polynomially bounded by
+the encoded word payload length `(c.encodeQuery q).2.length`. -/
+theorem exists_query_enc_length_le {Op Q : Type} {spec : OracleSpec Q}
+    (c : OracleCodec Op Q spec) {encOp : Op ↪ List Bool} {encQ : Q ↪ List Bool}
+    (hOp : ∀ op : Op, (encOp op).length = 0)
+    (hDecode : ComputableInPolyTime c.decodeQuery
+      (encProd encOp encBits) (encSilentOption encQ)) :
+    ∃ c₀ d : ℕ, ∀ q : Q, (encQ q).length ≤ c₀ * ((c.encodeQuery q).2.length + 1) ^ d := by
+  obtain ⟨c₀, d, hlen⟩ := hDecode.polyBounded_length.exists_le
+  refine ⟨c₀ * 2 ^ d, d, fun q => ?_⟩
+  have h := hlen (c.encodeQuery q)
+  rw [c.decodeQuery_encodeQuery] at h
+  have h2 : (encSilentOption encQ (some q)).length = (encQ q).length + 1 := by enc_len
+  have h3 : (encProd encOp encBits (c.encodeQuery q)).length = (c.encodeQuery q).2.length + 1 := by
+    rw [length_encProd, hOp, encBits_apply]
+    omega
+  rw [h2, h3] at h
+  have h1 : (encQ q).length ≤ c₀ * ((c.encodeQuery q).2.length + 2) ^ d := by
+    have heq : (c.encodeQuery q).2.length + 1 + 1 = (c.encodeQuery q).2.length + 2 :=
+      Nat.add_assoc _ 1 1
+    rw [heq] at h
+    omega
+  calc (encQ q).length ≤ c₀ * ((c.encodeQuery q).2.length + 2) ^ d := h1
+    _ ≤ c₀ * (2 * ((c.encodeQuery q).2.length + 1)) ^ d :=
+        Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (by omega) d)
+    _ = c₀ * 2 ^ d * ((c.encodeQuery q).2.length + 1) ^ d := by
+        rw [Nat.mul_pow, mul_assoc]
+
+/-- When `replyCap` and `decodeReply` are polynomial-time, the encoded length of a capped decoded
+reply is polynomially bounded in `(encQ q).length`, uniformly over raw word replies `w`. -/
+theorem exists_decodeReply_enc_length_le {Q R : Type}
+    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    {replyCap : Q → ℕ} {decodeReply : Q → List Bool → R}
+    (hReplyCap : ComputableInPolyTime replyCap encQ encUnary)
+    (hDecodeReply : ComputableInPolyTime (fun p : Q × List Bool => decodeReply p.1 p.2)
+      (encProd encQ encBits) encR) :
+    ∃ c₀ d : ℕ, ∀ (q : Q) (w : List Bool),
+      (encR (decodeReply q (List.take (replyCap q) w))).length ≤
+        c₀ * ((encQ q).length + 1) ^ d := by
+  obtain ⟨cr, dr, hcap⟩ := hReplyCap.polyBounded_length.exists_le
+  obtain ⟨cd, dd, hdec⟩ := hDecodeReply.polyBounded_length.exists_le
+  refine ⟨cd * (2 + cr) ^ dd, (dr + 1) * dd, fun q w => ?_⟩
+  let n := (encQ q).length + 1
+  have hw : (List.take (replyCap q) w).length ≤ cr * n ^ dr := (List.length_take_le _ _).trans
+    (by simpa only [encUnary_apply, List.length_replicate] using hcap q)
+  have h1 : n ≤ n ^ (dr + 1) := Nat.le_self_pow (Nat.succ_ne_zero dr) n
+  have h2 : cr * n ^ dr ≤ cr * n ^ (dr + 1) :=
+    Nat.mul_le_mul_left cr (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dr))
+  have hbase : (encProd encQ encBits (q, List.take (replyCap q) w)).length + 1 ≤
+      (2 + cr) * n ^ (dr + 1) := by
+    rw [Nat.add_mul]
+    enc_len
+  exact (hdec (q, List.take (replyCap q) w)).trans
+    ((Nat.mul_le_mul_left cd (Nat.pow_le_pow_left hbase dd)).trans_eq
+      (by rw [Nat.mul_pow, ← Nat.pow_mul, mul_assoc]))
+
+end EncodingBounds
+
 end Cslib.OracleCodec
 
 namespace Cslib.Probability
 
 open Turing.MultiTapeTM
+
+/-- A typed single-channel word codec paired with polynomial-time query/reply coders and a reply
+truncation cap, used to certify typed oracle reductions with `IsOraclePPTOn`.
+
+`PolyCodec` certifies **syntactic word-level PPT runtime** on encoded queries and replies under
+`encQ` and `encR` (fixed-parameter `IsOraclePPTOn` overhead; it does not certify asymptotic
+security-parameter scaling or concrete hardware timing). -/
+structure PolyCodec (Q R : Type) (encQ : Q ↪ List Bool) (encR : R ↪ List Bool) where
+  /-- Underlying `OracleCodec` between typed queries `Q → R` and single-channel word requests. -/
+  codec : OracleCodec Unit Q (fun _ => R)
+  /-- Polynomial-time query decoder. -/
+  hDecodeQuery : ComputableInPolyTime codec.decodeQuery (encProd encUnit encBits)
+    (encSilentOption encQ)
+  /-- Polynomial-time query encoder. -/
+  hEncodeQuery : ComputableInPolyTime codec.encodeQuery encQ (encProd encUnit encBits)
+  /-- Polynomial-time reply encoder. -/
+  hEncodeReply : ComputableInPolyTime (fun p : Q × R => codec.encodeReply p.1 p.2)
+    (encProd encQ encR) encBits
+  /-- Per-query word-reply truncation cap. -/
+  replyCap : Q → ℕ
+  /-- Total reply decoder from capped word replies. -/
+  decodeReply : Q → List Bool → R
+  /-- Polynomial-time reply-cap schedule. -/
+  hReplyCap : ComputableInPolyTime replyCap encQ encUnary
+  /-- Polynomial-time reply decoder. -/
+  hDecodeReply : ComputableInPolyTime (fun p : Q × List Bool => decodeReply p.1 p.2)
+    (encProd encQ encBits) encR
+  /-- Inhabited fallback query for dead `Option.getD` branches. -/
+  defaultQuery : Q
+
+/-- Polynomial query-encoding length bound for a `PolyCodec`. -/
+theorem PolyCodec.exists_query_enc_length_le {Q R : Type} {encQ : Q ↪ List Bool}
+    {encR : R ↪ List Bool} (pc : PolyCodec Q R encQ encR) :
+    ∃ c₀ d : ℕ, ∀ q : Q, (encQ q).length ≤ c₀ * ((pc.codec.encodeQuery q).2.length + 1) ^ d :=
+  pc.codec.exists_query_enc_length_le (fun _ => rfl) pc.hDecodeQuery
+
+/-- Polynomial capped-reply encoding length bound for a `PolyCodec`. -/
+theorem PolyCodec.exists_decodeReply_enc_length_le {Q R : Type} {encQ : Q ↪ List Bool}
+    {encR : R ↪ List Bool} (pc : PolyCodec Q R encQ encR) :
+    ∃ c₀ d : ℕ, ∀ (q : Q) (w : List Bool),
+      (encR (pc.decodeReply q (List.take (pc.replyCap q) w))).length ≤
+        c₀ * ((encQ q).length + 1) ^ d :=
+  OracleCodec.exists_decodeReply_enc_length_le pc.hReplyCap pc.hDecodeReply
 
 /-- Performing a single typed query `c.queryWord` over a finite multi-channel word interface `Op` is
 strict oracle PPT whenever `c.encodeQuery`, `replyCap`, and `decodeReply` are computable in plain
@@ -284,6 +402,12 @@ theorem IsOraclePPTOn.queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite O
   IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
     (ComputableInPolyTime.const maxReply) (by realize_ppt)
 
+/-- Framed tuple encoding of a stateful oracle call `(caller, query, state)`. -/
+abbrev encStatefulQuery {Caller Q State : Type} (encCaller : Caller ↪ List Bool)
+    (encQ : Q ↪ List Bool) (encState : State ↪ List Bool) :
+    Caller × Q × State ↪ List Bool :=
+  encProd encCaller (encProd encQ encState)
+
 /-- Lifting a strict oracle-PPT typed stateful handler `typed : Caller → Q → StateT State
 (FunctionOracleComp External) R` through `c.functionOracle` produces a strict oracle-PPT word
 handler on `encHandlerCall`. The explicit `defaultQuery : Q` is used only as the dead fallback of
@@ -300,7 +424,7 @@ theorem IsOraclePPTOn.functionOracle_state
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
-      (encProd input (encProd queryEncoding stateEncoding))
+      (encStatefulQuery input queryEncoding stateEncoding)
       (encProd replyEncoding stateEncoding)
       (fun p => typed p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
@@ -345,7 +469,7 @@ theorem IsOraclePPTOn.run_functionOracle_open
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
-      (encProd input (encProd queryEncoding stateEncoding))
+      (encStatefulQuery input queryEncoding stateEncoding)
       (encProd replyEncoding stateEncoding)
       (fun p => typed p.1 p.2.1 p.2.2))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
@@ -383,5 +507,54 @@ theorem IsOraclePPTOn.run_functionOracle_open
     have hreq : c.encodeQuery q = request := (c.decodeQuery_eq_some_iff request q).mp hd
     rw [← hreq]
     exact hpreserve a q state hinv raw hraw
+
+/-- Open stateful bounded-growth substitution through a `PolyCodec`: certifies running an
+`IsOraclePPTOn` single-channel word program `AWord` against `pcIn.codec.functionOracle
+(typed caller)` from `init`, checking invariant preservation and per-call additive state growth
+only on decoded typed queries `q : Q`. -/
+theorem IsOraclePPTOn.run_polyCodec_open_of_bounded_growth
+    {External Caller Q R α State : Type} [DecidableEq External]
+    {input : Caller ↪ List Bool}
+    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    {encOut : α ↪ List Bool} {encSt : State ↪ List Bool}
+    (pcIn : PolyCodec Q R encQ encR)
+    {AWord : FunctionOracleComp Unit α}
+    (hA : IsOraclePPTOn encUnit encOut fun _ => AWord)
+    {typed : Caller → Q → StateT State (FunctionOracleComp External) R}
+    (htyped : IsOraclePPTOn (encStatefulQuery input encQ encSt) (encProd encR encSt)
+      fun p => typed p.1 p.2.1 p.2.2)
+    (init : State) (inv : Caller → State → Prop) (hinit : ∀ caller, inv caller init)
+    {growth : Caller → List Bool → ℕ}
+    (hgrowth : PolyBounded (fun p : Caller × List Bool => (encProd input encBits p).length)
+      fun p => growth p.1 p.2)
+    (hpreserve : ∀ caller q st, inv caller st →
+      ∀ res ∈ OracleComp.support (typed caller q st),
+        inv caller res.2 ∧
+        (encSt res.2).length ≤ (encSt st).length + growth caller (pcIn.codec.encodeQuery q).2) :
+    IsOraclePPTOn input (encProd encOut encSt) fun caller =>
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+          (pcIn.codec.functionOracle (typed caller))) AWord).run init := by
+  have hhandler := IsOraclePPTOn.functionOracle_state (Caller := Caller)
+    (input := input) (opEncoding := encUnit) (typed := typed)
+    pcIn.codec pcIn.defaultQuery pcIn.hDecodeQuery pcIn.hEncodeReply htyped
+  refine hA.run_interpret_preprocess_open_of_bounded_growth
+    (input := input) (prepare := fun _ => ()) (initial := fun _ => init)
+    (growth := growth) (.const ()) hhandler (.const init) inv hinit hgrowth ?_
+  intro caller req st hinv res hres
+  unfold OracleCodec.functionOracle at hres
+  cases hd : pcIn.codec.decodeQuery req with
+  | none =>
+    simp only [hd] at hres
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+    exact ⟨hinv, Nat.le_add_right _ _⟩
+  | some q =>
+    simp only [hd] at hres
+    change res ∈ OracleComp.support ((pcIn.codec.encodeReply q <$> typed caller q).run st) at hres
+    rw [StateT.run_map] at hres
+    obtain ⟨raw, hraw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+    have hreq := (pcIn.codec.decodeQuery_eq_some_iff req q).mp hd
+    rw [← hreq]
+    exact hpreserve caller q st hinv raw hraw
 
 end Cslib.Probability

@@ -44,6 +44,10 @@ model constant-time tag comparison, nonce-uniqueness state, or computational AEA
 ## Main results
 
 * `Cslib.Crypto.ChaCha20Poly1305.length_macInput_mod`: framed MAC input is always 16-byte aligned.
+* `Cslib.Crypto.ChaCha20Poly1305.macInput_injective`,
+  `Cslib.Crypto.ChaCha20Poly1305.macInput_injective_of_ciphertext_length_eq`: framing injectivity
+  when associated data has length `< 2 ^ 64` (with no bound on ciphertext length) or when the two
+  ciphertexts have equal length (with no length bounds).
 * `Cslib.Crypto.ChaCha20Poly1305.length_chacha20Poly1305Seal_ciphertext`: sealing preserves
   plaintext length.
 * `Cslib.Crypto.ChaCha20Poly1305.chacha20Poly1305Open_seal`: opening a sealed message recovers the
@@ -115,6 +119,105 @@ def macInput (aad ciphertext : List Byte) : List Byte :=
     (macInput aad ciphertext).length % 16 = 0 := by
   simp only [macInput, List.length_append, length_pad16, FixedBytes.length_toList]
   omega
+
+private theorem natToFixedBytesLE_mod_two_pow_64 (n : ℕ) :
+    natToFixedBytesLE 8 (n % 2 ^ 64) = natToFixedBytesLE 8 n := by
+  funext i
+  apply Fin.ext
+  simp only [natToFixedBytesLE]
+  have hi : i.val < 8 := i.isLt
+  have h1 : 2 ^ 64 = 2 ^ (8 * i.val) * (2 ^ 8 * 2 ^ (56 - 8 * i.val)) := by
+    rw [← Nat.pow_add, ← Nat.pow_add]
+    congr 1
+    omega
+  have hdiv :
+      n = n % 2 ^ 64 + 2 ^ (8 * i.val) * (2 ^ 8 * (2 ^ (56 - 8 * i.val) * (n / 2 ^ 64))) := by
+    calc n = n % 2 ^ 64 + 2 ^ 64 * (n / 2 ^ 64) := (Nat.mod_add_div n (2 ^ 64)).symm
+      _ = n % 2 ^ 64 + 2 ^ (8 * i.val) * (2 ^ 8 * (2 ^ (56 - 8 * i.val) * (n / 2 ^ 64))) := by
+          rw [h1, Nat.mul_assoc, Nat.mul_assoc]
+  conv_rhs => rw [hdiv]
+  rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.add_mul_mod_self_left]
+
+private theorem mod_two_pow_64_eq_of_natToFixedBytesLE_toList_eq {a b : ℕ}
+    (h : (natToFixedBytesLE 8 a).toList = (natToFixedBytesLE 8 b).toList) :
+    a % 2 ^ 64 = b % 2 ^ 64 := by
+  have hfb : natToFixedBytesLE 8 (a % 2 ^ 64) = natToFixedBytesLE 8 (b % 2 ^ 64) := by
+    rw [natToFixedBytesLE_mod_two_pow_64, natToFixedBytesLE_mod_two_pow_64]
+    exact List.ofFn_injective h
+  exact natToFixedBytesLE_injOn 8 (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide)) hfb
+
+private theorem macInput_parts_of_eq {aad₁ ct₁ aad₂ ct₂ : List Byte}
+    (heq : macInput aad₁ ct₁ = macInput aad₂ ct₂) :
+    aad₁.length + (pad16 aad₁).length + ct₁.length + (pad16 ct₁).length =
+      aad₂.length + (pad16 aad₂).length + ct₂.length + (pad16 ct₂).length ∧
+    aad₁.length % 2 ^ 64 = aad₂.length % 2 ^ 64 ∧
+    ct₁.length % 2 ^ 64 = ct₂.length % 2 ^ 64 ∧
+    (aad₁.length = aad₂.length → ct₁.length = ct₂.length → aad₁ = aad₂ ∧ ct₁ = ct₂) := by
+  have hlen := congrArg List.length heq
+  simp only [macInput, List.length_append, FixedBytes.length_toList] at hlen
+  unfold macInput at heq
+  have hctTail := List.append_inj_right' heq (by simp)
+  have hpre1 := List.append_inj_left' heq (by simp)
+  have haadTail := List.append_inj_right' hpre1 (by simp)
+  have hpre2 := List.append_inj_left' hpre1 (by simp)
+  refine ⟨by omega, mod_two_pow_64_eq_of_natToFixedBytesLE_toList_eq haadTail,
+    mod_two_pow_64_eq_of_natToFixedBytesLE_toList_eq hctTail, fun haadLen hctLen => ?_⟩
+  have hpre3 := List.append_inj_left' hpre2 (by simp [hctLen])
+  have hct := List.append_inj_right' hpre3 hctLen
+  have hpre4 := List.append_inj_left' hpre3 hctLen
+  have haad := List.append_inj_left' hpre4 (by simp [haadLen])
+  exact ⟨haad, hct⟩
+
+/-- **Strict injectivity of RFC 8439 Section 2.8 MAC framing**: whenever both associated-data
+inputs are shorter than `2 ^ 64` bytes, `macInput aad ct` uniquely determines `(aad, ct)` with no
+upper bound required on `ct.length`. -/
+theorem macInput_injective {aad₁ ct₁ aad₂ ct₂ : List Byte}
+    (haad₁ : aad₁.length < 2 ^ 64) (haad₂ : aad₂.length < 2 ^ 64)
+    (heq : macInput aad₁ ct₁ = macInput aad₂ ct₂) :
+    aad₁ = aad₂ ∧ ct₁ = ct₂ := by
+  obtain ⟨htot, haadMod, hctMod, hrecover⟩ := macInput_parts_of_eq heq
+  have haadLen : aad₁.length = aad₂.length := by
+    rwa [Nat.mod_eq_of_lt haad₁, Nat.mod_eq_of_lt haad₂] at haadMod
+  have hp1 := length_pad16_lt ct₁
+  have hp2 := length_pad16_lt ct₂
+  have haadPad : (pad16 aad₁).length = (pad16 aad₂).length := by simp [haadLen]
+  have hctLen : ct₁.length = ct₂.length := by omega
+  exact hrecover haadLen hctLen
+
+/-- **Unconditional injectivity of RFC 8439 Section 2.8 MAC framing at equal ciphertext length**:
+whenever `ct₁.length = ct₂.length`, `macInput aad ct` uniquely determines `(aad, ct)` with no
+`< 2 ^ 64` length bounds on either `aad` or `ct`. -/
+theorem macInput_injective_of_ciphertext_length_eq {aad₁ ct₁ aad₂ ct₂ : List Byte}
+    (hct : ct₁.length = ct₂.length)
+    (heq : macInput aad₁ ct₁ = macInput aad₂ ct₂) :
+    aad₁ = aad₂ ∧ ct₁ = ct₂ := by
+  obtain ⟨htot, haadMod, _, hrecover⟩ := macInput_parts_of_eq heq
+  have hp1 := length_pad16_lt aad₁
+  have hp2 := length_pad16_lt aad₂
+  have hctPad : (pad16 ct₁).length = (pad16 ct₂).length := by simp [hct]
+  have haadLen : aad₁.length = aad₂.length := by omega
+  exact hrecover haadLen hct
+
+/-- Boundary witness showing that the `< 2 ^ 64` associated-data length bounds in
+`macInput_injective` cannot be dropped when ciphertext lengths are unconstrained: swapping
+`2 ^ 64` zero bytes between `aad` and `ct` yields identical `macInput` framing. -/
+private example :
+    ∃ aad₁ ct₁ aad₂ ct₂ : List Byte,
+      macInput aad₁ ct₁ = macInput aad₂ ct₂ ∧ (aad₁, ct₁) ≠ (aad₂, ct₂) := by
+  obtain ⟨z, hlen⟩ : ∃ z : List Byte, z.length = 2 ^ 64 :=
+    ⟨List.replicate (2 ^ 64) 0, List.length_replicate⟩
+  refine ⟨z, [], [], z, ?_, fun h => by
+    have h0 := congrArg (List.length ∘ Prod.fst) h
+    simp only [Function.comp_apply, List.length_nil, hlen] at h0
+    exact (Nat.ne_of_gt (Nat.two_pow_pos 64)) h0⟩
+  have hmod16 : 2 ^ 64 % 16 = 0 :=
+    Nat.mod_eq_zero_of_dvd (show 2 ^ 4 ∣ 2 ^ 64 from Nat.pow_dvd_pow 2 (by decide))
+  have hpadz : pad16 z = [] := by
+    simp only [pad16, hlen, hmod16, Nat.sub_zero, Nat.mod_self, List.replicate_zero]
+  have hpad0 : pad16 [] = [] := rfl
+  have hle : natToFixedBytesLE 8 (2 ^ 64) = natToFixedBytesLE 8 0 := by
+    rw [← natToFixedBytesLE_mod_two_pow_64 (2 ^ 64), Nat.mod_self]
+  simp only [macInput, hpadz, hpad0, List.length_nil, hlen, hle, List.append_nil, List.nil_append]
 
 /-- RFC 8439 Section 2.8 ChaCha20-Poly1305 authenticated encryption. -/
 def chacha20Poly1305Seal (key : FixedBytes 32) (nonce : FixedBytes 12)

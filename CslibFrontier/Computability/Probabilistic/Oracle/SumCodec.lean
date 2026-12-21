@@ -29,8 +29,6 @@ two-channel word interfaces.
   specification.
 * `Cslib.Probability.sumElimDecodeReply`: combine two reply decoders over `Sum.elim`.
 * `Cslib.Probability.sumElimStateHandler`: combine two stateful handlers over `Sum.elim`.
-* `Cslib.Probability.encStatefulQuery`: framed tuple encoding of a stateful oracle call
-  `(caller, query, state)`.
 
 ## Main results
 
@@ -80,12 +78,6 @@ specification. -/
     (q : Q₁ ⊕ Q₂) → StateT State m (Sum.elim (fun _ : Q₁ => R₁) (fun _ : Q₂ => R₂) q)
   | Sum.inl q => h₁ q
   | Sum.inr q => h₂ q
-
-/-- Framed tuple encoding of a stateful oracle call `(caller, query, state)`. -/
-abbrev encStatefulQuery {Caller Q State : Type} (encCaller : Caller ↪ List Bool)
-    (encQ : Q ↪ List Bool) (encState : State ↪ List Bool) :
-    Caller × Q × State ↪ List Bool :=
-  encProd encCaller (encProd encQ encState)
 
 /-- Transfers a decoded-query polynomial state-growth bound to word-level oracle queries. -/
 theorem polyBounded_wordGrowth_of_decode {Caller Op Q : Type}

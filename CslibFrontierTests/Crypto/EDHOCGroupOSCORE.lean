@@ -1161,7 +1161,7 @@ private def toyCPAPolyCodec (w : ℕ) :
   codec := toyCPACodec
   hDecodeQuery := by
     have hDec : ComputableInPolyTime (fun req : Unit × List Bool => decBitVec 4 req.2)
-        (encProd (encFinEnum Unit) encBits) (encOption (encBitVec 4)) :=
+        (encProd encUnit encBits) (encOption (encBitVec 4)) :=
       (ComputableInPolyTime.decBitVec 4).comp (ComputableInPolyTime.snd _ _)
     have hQuad : ComputableInPolyTime
         (fun ov : Option (BitVec 4) =>

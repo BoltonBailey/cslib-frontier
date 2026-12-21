@@ -554,29 +554,6 @@ private theorem run_interpret_query_bind {Q₁ Q₂ S α : Type}
   simp only [ProbOracleComp.query, OracleComp.interpret_query, StateT.run_bind]
   rfl
 
-/-- Commuting stateless `ProbOracleComp.simulate` into a stateful `StateT.run` interpretation. -/
-theorem simulate_run_interpret {Q₁ Q₂ Q₃ S α : Type}
-    {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
-    (h : (q : Q₁) → StateT S (ProbOracleComp spec₂) (spec₁ q))
-    (A : ProbOracleComp spec₁ α) (s : S) :
-    ProbOracleComp.simulate sim
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          h) A).run s) =
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (fun q st => ProbOracleComp.simulate sim (h q st))) A).run s := by
-  induction A using ProbOracleComp.induction generalizing s with
-  | pure a => rfl
-  | sample_bind m cont ih =>
-    rw [run_interpret_sample_bind, run_interpret_sample_bind, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample]
-    exact congrArg (Bind.bind _) (funext fun r => ih r s)
-  | query_bind q cont ih =>
-    rw [run_interpret_query_bind, run_interpret_query_bind, ProbOracleComp.simulate_bind]
-    exact congrArg (Bind.bind _) (funext fun ⟨r, s'⟩ => ih r s')
-
 /-- Interpreting a stateful `ProbOracleComp` run under a deterministic oracle equals `runWith`. -/
 theorem eval_run_interpret_deterministic {Q₁ Q₂ S α : Type}
     {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type}
