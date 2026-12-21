@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
@@ -207,11 +206,13 @@ private theorem step_exec {w q n : ℕ} (x : Data 21) (field : BitString n)
 def bitOffset {count : ℕ} (sizes : Fin count → ℕ) (i : ℕ) : ℕ :=
   ∑ j ∈ Finset.range i, if h : j < count then sizes ⟨j, h⟩ else 0
 
-private theorem bitOffset_next {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
+/-- Advancing past an in-range field adds its size to the prefix. -/
+theorem bitOffset_next {count : ℕ} (sizes : Fin count → ℕ) (i : Fin count) :
     bitOffset sizes (i.val + 1) = bitOffset sizes i.val + sizes i := by
   rw [bitOffset, bitOffset, Finset.sum_range_succ, dite_eq_left i.isLt]
 
-private theorem bitOffset_mono {count : ℕ} (sizes : Fin count → ℕ) :
+/-- Later bit offsets never precede earlier ones, even when some fields are empty. -/
+theorem bitOffset_mono {count : ℕ} (sizes : Fin count → ℕ) :
     Monotone (bitOffset sizes) := by
   intro _ _ h
   exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono h) (fun _ _ _ => Nat.zero_le _)
