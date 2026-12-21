@@ -22,9 +22,6 @@ import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Power-of-Two Ring-LWE Search-to-Decision Reduction (LPR '10 / '13)
@@ -145,17 +142,11 @@ private theorem pmf_map_sign_eq_self {q : ℕ} (μ : PMF (ZMod q))
     (hμ : ∀ x : ZMod q, μ (-x) = μ x) (n : ℕ) :
     μ.map (fun x : ZMod q => (-1 : ZMod q) ^ n * x) = μ := by
   rcases Nat.even_or_odd n with he | ho
-  · have hid : (fun x : ZMod q => (-1 : ZMod q) ^ n * x) = id := by
-      funext x
-      simp [he.neg_one_pow]
-    rw [hid, PMF.map_id]
-  · have hneg : (fun x : ZMod q => (-1 : ZMod q) ^ n * x) = (Equiv.neg (ZMod q)) := by
-      funext x
-      simp [ho.neg_one_pow]
-    rw [hneg]
+  · simp only [he.neg_one_pow, one_mul]
+    exact PMF.map_id μ
+  · simp only [ho.neg_one_pow, neg_one_mul]
     ext x
-    rw [PMF.map_equiv_apply]
-    exact hμ x
+    exact (PMF.map_equiv_apply μ (Equiv.neg (ZMod q)) x).trans (hμ x)
 
 private noncomputable def coordMulPerm (m k : ℕ) (hk : Odd k) : Fin (2 ^ m) ≃ Fin (2 ^ m) :=
   let hpos : 0 < 2 ^ m := Nat.two_pow_pos m
@@ -172,28 +163,23 @@ distribution with `μ (-x) = μ x` satisfies `IsGaloisInvariant`, directly from
 theorem isGaloisInvariant_of_iid_symm {m q : ℕ} [NeZero q] (μ : PMF (ZMod q))
     (hμ : ∀ x : ZMod q, μ (-x) = μ x) : IsGaloisInvariant (iidPolyLaw m μ) := by
   intro k hk
-  let hcop : Nat.Coprime k (2 ^ m) := (Nat.coprime_two_right.mpr hk).pow_right m
-  let π : Fin (2 ^ m) ≃ Fin (2 ^ m) := coordMulPerm m k hk
+  let π := coordMulPerm m k hk
   let signFn : (Fin (2 ^ m) → ZMod q) → (Fin (2 ^ m) → ZMod q) :=
     fun v j => (-1 : ZMod q) ^ (j.val * k / 2 ^ m) * v j
-  let permFn : (Fin (2 ^ m) → ZMod q) → (Fin (2 ^ m) → ZMod q) := fun w i => w (π.symm i)
-  have hcomp : (galoisAutomorph (R := ZMod q) (d := 2 ^ m) k hk ∘ Negacyclic.ofCoeffs) =
-      Negacyclic.ofCoeffs ∘ permFn ∘ signFn := by
+  have hcomp : galoisAutomorph (R := ZMod q) (d := 2 ^ m) k hk ∘ Negacyclic.ofCoeffs =
+      Negacyclic.ofCoeffs ∘ (fun w i => w (π.symm i)) ∘ signFn := by
     funext v
     ext i
-    simp only [Function.comp_apply, Negacyclic.coeffs_ofCoeffs, permFn, signFn]
-    have hcoeff := coeffs_galoisAutomorph hk hcop (Negacyclic.ofCoeffs v) (π.symm i)
     have hmk : (⟨((π.symm i).val * k) % (2 ^ m),
         Nat.mod_lt _ (Nat.two_pow_pos m)⟩ : Fin (2 ^ m)) = i := π.apply_symm_apply i
-    simpa only [hmk, Negacyclic.coeffs_ofCoeffs] using hcoeff
-  have hsign : (PMF.pi fun _ : Fin (2 ^ m) => μ).map signFn = PMF.pi fun _ : Fin (2 ^ m) => μ := by
-    rw [← PMF.pi_map]
-    congr 1
-    funext j
-    exact pmf_map_sign_eq_self μ hμ _
-  have hperm : (PMF.pi fun _ : Fin (2 ^ m) => μ).map permFn = PMF.pi fun _ : Fin (2 ^ m) => μ :=
-    PMF.pi_map_comp_equiv μ π.symm
-  rw [iidPolyLaw, PMF.map_comp, hcomp, ← PMF.map_comp, ← PMF.map_comp, hsign, hperm]
+    simpa only [Function.comp_apply, Negacyclic.coeffs_ofCoeffs, signFn, hmk] using
+      coeffs_galoisAutomorph hk ((Nat.coprime_two_right.mpr hk).pow_right m)
+        (Negacyclic.ofCoeffs v) (π.symm i)
+  rw [iidPolyLaw, PMF.map_comp, hcomp, ← PMF.map_comp, ← PMF.map_comp,
+    show (PMF.pi fun _ : Fin (2 ^ m) => μ).map signFn = PMF.pi fun _ => μ by
+      rw [← PMF.pi_map]
+      exact congrArg PMF.pi (funext fun _ => pmf_map_sign_eq_self μ hμ _),
+    PMF.pi_map_comp_equiv μ π.symm]
 
 /-! ### RLWE Sample Law, Hybrid Chain, and Single-Slot Shift -/
 
@@ -241,21 +227,10 @@ theorem rlweHybridLaw_last {m q : ℕ} [Fact q.Prime]
     (ζ : ZMod q) (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m))
     (s : Negacyclic (ZMod q) (2 ^ m)) (χ : PMF (Negacyclic (ZMod q) (2 ^ m))) :
     rlweHybridLaw ζ hprim s χ (Fin.last (2 ^ m)) = uniformCiphertext (2 ^ m) q := by
-  have hrep : ∀ v u : Fin (2 ^ m) → ZMod q,
-      (fun j : Fin (2 ^ m) => if j.val < (Fin.last (2 ^ m)).val then u j else v j) = u := by
-    intro v u
-    funext j
-    simp [j.isLt]
-  simp only [rlweHybridLaw, hrep, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_const]
-  have hinner (a : Negacyclic (ZMod q) (2 ^ m)) :
-      (PMF.uniformOfFintype (Fin (2 ^ m) → ZMod q)).bind
-          (fun u => PMF.pure (⟨a, (negacyclicCRTEquiv ζ hprim).symm u⟩ : Ciphertext (2 ^ m) q)) =
-        (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).bind fun b =>
-          PMF.pure (⟨a, b⟩ : Ciphertext (2 ^ m) q) := by
-    relabel_uniform (negacyclicCRTEquiv ζ hprim).symm.toEquiv with b
-  simp_rw [hinner]
-  simp only [uniformCiphertext, PMF.map, Function.comp_def, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind, PMF.pure_bind]
+  simp only [rlweHybridLaw, uniformCiphertext, Fin.val_last, Fin.is_lt, ↓reduceIte,
+    PMF.map, Function.comp_def, ← PMF.uniformOfFintype_prod, pmf_norm, PMF.bind_const]
+  refine congrArg _ (funext fun a => ?_)
+  relabel_uniform (negacyclicCRTEquiv ζ hprim).symm.toEquiv with b
 
 /-- Additive mask form of `rlweHybridLaw`: replacing slots `< i` by uniform values has the exact
 same law as adding an independent uniform mask supported on slots `< i`. -/
@@ -270,27 +245,17 @@ private theorem rlweHybridLaw_eq_add_mask {m q : ℕ} [Fact q.Prime]
             PMF.pure ⟨a, a * s + e + (negacyclicCRTEquiv ζ hprim).symm (maskSlotsLT i u)⟩ := by
   simp only [rlweHybridLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine congrArg _ (funext fun a => congrArg _ (funext fun e => ?_))
-  let v := negacyclicCRTEquiv ζ hprim (a * s + e)
-  let shiftU : (Fin (2 ^ m) → ZMod q) ≃ (Fin (2 ^ m) → ZMod q) :=
-    { toFun := fun u j => if j.val < i.val then v j + u j else u j
-      invFun := fun w j => if j.val < i.val then w j - v j else w j
-      left_inv := fun u => by
-        funext j
-        dsimp
-        split_ifs <;> ring
-      right_inv := fun w => by
-        funext j
-        dsimp
-        split_ifs <;> ring }
+  let shiftU := Equiv.piCongrRight fun j : Fin (2 ^ m) =>
+    if j.val < i.val then Equiv.addLeft (negacyclicCRTEquiv ζ hprim (a * s + e) j)
+    else Equiv.refl _
   relabel_uniform ← shiftU with u
   refine congrArg (fun b : Negacyclic (ZMod q) (2 ^ m) =>
-    PMF.pure (⟨a, b⟩ : Ciphertext (2 ^ m) q)) ?_
-  apply (negacyclicCRTEquiv ζ hprim).injective
-  rw [RingEquiv.apply_symm_apply]
-  conv_rhs => rw [map_add, RingEquiv.apply_symm_apply]
+    PMF.pure (⟨a, b⟩ : Ciphertext (2 ^ m) q)) ((negacyclicCRTEquiv ζ hprim).injective ?_)
+  rw [RingEquiv.apply_symm_apply, map_add (negacyclicCRTEquiv ζ hprim) (a * s + e),
+    RingEquiv.apply_symm_apply]
   funext j
-  simp only [shiftU, Equiv.coe_fn_mk, Pi.add_apply, maskSlotsLT, v]
-  split_ifs <;> ring
+  simp only [shiftU, Equiv.piCongrRight_apply, Pi.add_apply, maskSlotsLT]
+  split_ifs with h <;> simp [h]
 
 /-- Deterministic LPR '10 single-slot shift `⟨a, b⟩ ↦ ⟨a + r_i, b + g • r_i + u_{<i}⟩`,
 where `r_i` is `r` on CRT slot `i` and `0` elsewhere, and `u_{<i}` is supported on CRT slots
@@ -312,69 +277,34 @@ where `r_i` is `r` on CRT slot `i` and `0` elsewhere, and `u_{<i}` is supported 
   let u ← ProbComp.uniform (Fin (2 ^ m) → ZMod q)
   return rlweSlotShiftDet ζ hprim i g r u ct
 
-private theorem rlweSlotShiftDet_body {m q : ℕ} [Fact q.Prime]
+private theorem rlweSlotShiftDet_apply {m q : ℕ} [Fact q.Prime]
     (ζ : ZMod q) (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m))
     (s a e : Negacyclic (ZMod q) (2 ^ m)) (i : Fin (2 ^ m))
     (g r : ZMod q) (u : Fin (2 ^ m) → ZMod q) :
     let Φ := negacyclicCRTEquiv ζ hprim
     let r_i := Φ.symm (Pi.single i r)
-    (rlweSlotShiftDet ζ hprim i g r u ⟨a, a * s + e⟩).body =
-      (a + r_i) * s + e + Φ.symm (Pi.single i ((g - Φ s i) * r) + maskSlotsLT i.castSucc u) := by
-  intro Φ r_i
-  simp only [rlweSlotShiftDet, map_add]
-  rw [show (fun j : Fin (2 ^ m) => if j.val < i.castSucc.val then u j else 0) =
-    maskSlotsLT i.castSucc u from rfl]
-  have hdiff : g • r_i - r_i * s = Φ.symm (Pi.single i ((g - Φ s i) * r)) := by
-    apply Φ.injective
-    rw [map_sub, negacyclicCRTEquiv_smul, map_mul, RingEquiv.apply_symm_apply,
-      RingEquiv.apply_symm_apply]
-    funext j
-    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.mul_apply, Pi.single_apply]
-    split_ifs with hj
-    · subst hj
-      ring
-    · ring
-  linear_combination hdiff
+    rlweSlotShiftDet ζ hprim i g r u ⟨a, a * s + e⟩ =
+      ⟨a + r_i,
+        (a + r_i) * s + e + Φ.symm (Pi.single i ((g - Φ s i) * r) + maskSlotsLT i.castSucc u)⟩ := by
+  refine Ciphertext.ext rfl ((negacyclicCRTEquiv ζ hprim).injective ?_)
+  simp only [rlweSlotShiftDet, map_add, map_mul, negacyclicCRTEquiv_smul,
+    RingEquiv.apply_symm_apply]
+  funext j
+  simp only [Pi.add_apply, Pi.mul_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, maskSlotsLT]
+  by_cases hj : j = i
+  · subst hj
+    simp only [↓reduceIte]
+    ring
+  · simp only [hj, ↓reduceIte]
+    ring
 
 private theorem single_add_maskSlotsLT_eq_update {d q : ℕ} (i : Fin d) (c : ZMod q)
     (u : Fin d → ZMod q) :
     Pi.single i c + maskSlotsLT i.castSucc u = maskSlotsLT i.succ (Function.update u i c) := by
   funext j
   simp only [Pi.add_apply, Pi.single_apply, maskSlotsLT, Fin.val_castSucc, Fin.val_succ,
-    Function.update_apply]
-  by_cases hji : j = i
-  · subst hji
-    simp
-  · have hval_ne : j.val ≠ i.val := fun h => hji (Fin.ext h)
-    by_cases hlt : j.val < i.val
-    · have hlt' : j.val < i.val + 1 := by omega
-      simp [hji, hlt, hlt']
-    · have hnot : ¬ j.val < i.val + 1 := by omega
-      simp [hji, hlt, hnot]
-
-private theorem slot_shift_reparam {m q : ℕ} [Fact q.Prime]
-    (ζ : ZMod q) (hprim : IsPrimitiveRoot ζ (2 * 2 ^ m))
-    (s : Negacyclic (ZMod q) (2 ^ m)) (χ : PMF (Negacyclic (ZMod q) (2 ^ m)))
-    (i : Fin (2 ^ m)) (g : ZMod q) :
-    (rlweSampleLaw χ s).bind (fun ct => ProbComp.eval (rlweSlotShift ζ hprim i g ct)) =
-      (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).bind fun a =>
-        χ.bind fun e => (PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          (PMF.uniformOfFintype (Fin (2 ^ m) → ZMod q)).bind fun u =>
-            PMF.pure ⟨a, a * s + e + (negacyclicCRTEquiv ζ hprim).symm
-              (Pi.single i ((g - negacyclicCRTEquiv ζ hprim s i) * r) +
-                maskSlotsLT i.castSucc u)⟩ := by
-  have hf (a e : Negacyclic (ZMod q) (2 ^ m)) (r : ZMod q) (u : Fin (2 ^ m) → ZMod q) :
-      rlweSlotShiftDet ζ hprim i g r u ⟨a, a * s + e⟩ =
-        ⟨a + (negacyclicCRTEquiv ζ hprim).symm (Pi.single i r),
-          (a + (negacyclicCRTEquiv ζ hprim).symm (Pi.single i r)) * s + e +
-            (negacyclicCRTEquiv ζ hprim).symm
-              (Pi.single i ((g - negacyclicCRTEquiv ζ hprim s i) * r) +
-                maskSlotsLT i.castSucc u)⟩ :=
-    Ciphertext.ext rfl (rlweSlotShiftDet_body ζ hprim s a e i g r u)
-  simp only [rlweSlotShift, ProbComp.eval_uniform, rlweSampleLaw, hf, pmf_norm]
-  pmf_hoist (PMF.uniformOfFintype (ZMod q))
-  pmf_swap with r
-  relabel_uniform (Equiv.addRight ((negacyclicCRTEquiv ζ hprim).symm (Pi.single i r))) with a
+    Function.update_apply, Fin.ext_iff]
+  split_ifs <;> first | omega | simp
 
 /-- **LPR '10 single-slot shift identity**: shifting an `RLWE(s)` sample by
 `(r_i, g • r_i + u_{<i})` yields **exact** hybrid `i` when `g = (negacyclicCRTEquiv ζ hprim s) i`
@@ -386,19 +316,23 @@ theorem slot_shift_real_and_hybrid {m q : ℕ} [Fact q.Prime]
     (rlweSampleLaw χ s).bind (fun ct => ProbComp.eval (rlweSlotShift ζ hprim i g ct)) =
       if g = negacyclicCRTEquiv ζ hprim s i then rlweHybridLaw ζ hprim s χ i.castSucc
       else rlweHybridLaw ζ hprim s χ i.succ := by
-  rw [slot_shift_reparam ζ hprim s χ i g]
+  simp only [rlweSlotShift, ProbComp.eval_uniform, rlweSampleLaw, rlweSlotShiftDet_apply, pmf_norm]
+  pmf_hoist (PMF.uniformOfFintype (ZMod q))
+  conv_lhs =>
+    arg 2
+    ext r
+    rw [← PMF.uniformOfFintype_map_equiv
+      (Equiv.addRight (-(negacyclicCRTEquiv ζ hprim).symm (Pi.single i r))), PMF.bind_map]
+    simp only [Function.comp_def, Equiv.coe_addRight, neg_add_cancel_right]
   split_ifs with hg
   · rw [rlweHybridLaw_eq_add_mask]
     simp only [hg, sub_self, zero_mul, Pi.single_zero, zero_add, PMF.bind_const]
   · rw [rlweHybridLaw_eq_add_mask]
-    refine congrArg _ (funext fun a => congrArg _ (funext fun e => ?_))
-    have hc : g - negacyclicCRTEquiv ζ hprim s i ≠ 0 := sub_ne_zero.mpr hg
-    let mulC : ZMod q ≃ ZMod q := Equiv.mulLeft₀ (g - negacyclicCRTEquiv ζ hprim s i) hc
+    pmf_swap with a
+    pmf_swap with e
     simp_rw [single_add_maskSlotsLT_eq_update]
-    refine Eq.trans ?_ (PMF.bind_uniformOfFintype_update i fun u =>
-      PMF.pure (⟨a, a * s + e + (negacyclicCRTEquiv ζ hprim).symm
-        (maskSlotsLT i.succ u)⟩ : Ciphertext (2 ^ m) q)).symm
-    relabel_uniform mulC with r
+    conv_rhs => rw [PMF.bind_uniformOfFintype_update i]
+    relabel_uniform (Equiv.mulLeft₀ _ (sub_ne_zero.mpr hg)) with r
 
 /-- Applying `Ciphertext.mapAut k hk` to an RLWE sample with Galois-invariant noise maps secret
 `s` to `galoisAutomorph k hk s`. -/
@@ -421,11 +355,7 @@ theorem rlweSampleLaw_map_aut {m q : ℕ} [NeZero q]
 theorem rlweSampleLaw_map_rerandomize {d q : ℕ} [NeZero q]
     (χ : PMF (Negacyclic (ZMod q) d)) (s s' : Negacyclic (ZMod q) d) :
     (rlweSampleLaw χ s).map (rlweRerandomize s') = rlweSampleLaw χ (s + s') := by
-  simp only [rlweSampleLaw, rlweRerandomize, pmf_norm]
-  refine congrArg _ (funext fun a => congrArg _ (funext fun e => ?_))
-  congr 1
-  congr 1
-  ring
+  simp only [rlweSampleLaw, rlweRerandomize, pmf_norm, mul_add, add_right_comm]
 
 /-! ### Batch RLWE Games, Module-LWE Bridge, Hybrid Gap, and Single-Trial Law -/
 
@@ -498,17 +428,11 @@ private theorem rlweBatchLaw_eq_bind {d q n_samp : ℕ} [NeZero q]
       (PMF.uniformOfFintype (Fin n_samp → Negacyclic (ZMod q) d)).bind fun a =>
         (PMF.pi fun _ : Fin n_samp => χ).bind fun e =>
           PMF.pure fun t => (⟨a t, a t * s + e t⟩ : Ciphertext d q) := by
-  simp only [rlweBatchLaw, rlweSampleLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.pi_bind, PMF.pi_uniformOfFintype]
-  refine congrArg _ (funext fun a => congrArg _ (funext fun e => ?_))
-  ext B
-  simp only [PMF.pi_apply, PMF.pure_apply]
-  by_cases hB : B = fun t => ⟨a t, a t * s + e t⟩
-  · subst hB
-    simp
-  · obtain ⟨t, ht⟩ : ∃ t, B t ≠ ⟨a t, a t * s + e t⟩ := by simpa [funext_iff] using hB
-    rw [ite_eq_right hB]
-    exact Finset.prod_eq_zero (Finset.mem_univ t) (ite_eq_right ht)
+  rw [rlweBatchLaw]
+  simp_rw [rlweSampleLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  rw [PMF.pi_bind, PMF.pi_uniformOfFintype]
+  exact congrArg _ (funext fun a =>
+    PMF.pi_map (fun _ => χ) (fun t e => (⟨a t, a t * s + e⟩ : Ciphertext d q)))
 
 /-- **Rank-1 Module-LWE bridge**: `rlweDecisionAdvantage` coincides identically with
 `Cslib.Crypto.ModuleLWE.advantage` at module rank `1`, uniform secret, and i.i.d. error law
@@ -521,47 +445,28 @@ theorem rlweDecisionAdvantage_eq_moduleLWE {d q n_samp : ℕ} [NeZero q]
         (fun A b => D (rlweBatchEquivModuleLWE (A, b))) := by
   let eS : Negacyclic (ZMod q) d ≃ (Fin 1 → Fin d → ZMod q) :=
     Negacyclic.coeffsEquiv.trans (Equiv.funUnique (Fin 1) (Fin d → ZMod q)).symm
-  let eA : (Fin n_samp → Negacyclic (ZMod q) d) ≃
-      Matrix (Fin n_samp) (Fin 1) (Fin d → ZMod q) :=
-    (Equiv.piCongrRight fun _ => Negacyclic.coeffsEquiv).trans
-      (Equiv.piCongrRight fun _ => (Equiv.funUnique (Fin 1) (Fin d → ZMod q)).symm)
-  have hreal : (rlweRealBatchLaw n_samp χ).bind (fun B => ProbComp.eval (D B)) =
-      Cslib.Crypto.ModuleLWE.realGame (PMF.uniformOfFintype (Fin 1 → Fin d → ZMod q))
-        (PMF.pi fun _ : Fin n_samp => χ.map Negacyclic.coeffs)
-        (fun A b => D (rlweBatchEquivModuleLWE (A, b))) := by
-    rw [Cslib.Crypto.ModuleLWE.realGame, rlweRealBatchLaw, PMF.bind_bind]
+  let eA := Equiv.piCongrRight fun _ : Fin n_samp => eS
+  rw [rlweDecisionAdvantage, Cslib.Crypto.ModuleLWE.advantage]
+  congr 1
+  · rw [Cslib.Crypto.ModuleLWE.realGame, rlweRealBatchLaw, PMF.bind_bind]
     simp_rw [rlweBatchLaw_eq_bind, Cslib.Crypto.ModuleLWE.eval_realExperiment,
       PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind]
     relabel_uniform eS with s
     rw [PMF.pi_map, PMF.bind_map]
     pmf_swap with e
     relabel_uniform eA with a
-    congr 1
-    congr 1
-    funext t
-    refine Ciphertext.ext rfl ?_
-    have hmod := congrFun (Cslib.Crypto.ModuleLWE.ofCoeffs_comp_sample (eA a) (eS s)
-      (fun l => (e l).coeffs)) t
-    have ha_t : eA a t 0 = (a t).coeffs := rfl
-    have hs_0 : eS s 0 = s.coeffs := rfl
-    simpa only [Function.comp_apply, Matrix.mulVec, dotProduct, Fin.sum_univ_one, Matrix.map_apply,
-      ha_t, hs_0, Negacyclic.ofCoeffs_coeffs, Pi.add_apply, rlweBatchEquivModuleLWE,
-      Equiv.coe_fn_mk] using hmod.symm
-  have hunif : (rlweUniformBatchLaw n_samp).bind (fun B => ProbComp.eval (D B)) =
-      Cslib.Crypto.ModuleLWE.randomGame (fun A b => D (rlweBatchEquivModuleLWE (A, b))) := by
-    let eP := Equiv.piCongrRight fun _ : Fin n_samp => (ctEquivProd d q).symm
-    have hlaw : rlweUniformBatchLaw n_samp =
-        (PMF.uniformOfFintype (Fin n_samp → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d)).map
-          eP := by
-      simp only [rlweUniformBatchLaw, uniformCiphertext]
-      rw [← PMF.pi_uniformOfFintype]
-      exact PMF.pi_map (fun _ : Fin n_samp =>
-          PMF.uniformOfFintype (Negacyclic (ZMod q) d × Negacyclic (ZMod q) d))
-        (fun t p => eP (fun _ => p) t)
-    rw [hlaw, PMF.bind_map, Cslib.Crypto.ModuleLWE.randomGame_eq]
+    refine congrArg (fun B => ProbComp.eval (D B)) (funext fun t => Ciphertext.ext rfl ?_)
+    simpa only [Function.comp_apply, Matrix.mulVec, dotProduct, Fin.sum_univ_one,
+      show Matrix.map (eA a) Negacyclic.ofCoeffs t 0 = a t from Negacyclic.ofCoeffs_coeffs _,
+      show Negacyclic.ofCoeffs (eS s 0) = s from Negacyclic.ofCoeffs_coeffs _,
+      Negacyclic.ofCoeffs_coeffs, Pi.add_apply, rlweBatchEquivModuleLWE, Equiv.coe_fn_mk] using
+      (congrFun (Cslib.Crypto.ModuleLWE.ofCoeffs_comp_sample (eA a) (eS s)
+        (fun l => (e l).coeffs)) t).symm
+  · let eP := Equiv.piCongrRight fun _ : Fin n_samp => (ctEquivProd d q).symm
+    rw [rlweUniformBatchLaw, Cslib.Crypto.ModuleLWE.randomGame_eq]
+    simp only [uniformCiphertext, PMF.pi_map, PMF.pi_uniformOfFintype, PMF.bind_map]
     exact PMF.uniformOfFintype_bind_bijective (eP.trans rlweBatchEquivModuleLWE.symm).bijective
-      (fun _ => rfl)
-  rw [rlweDecisionAdvantage, Cslib.Crypto.ModuleLWE.advantage, hreal, hunif]
+      fun _ => rfl
 
 /-- Optionally negate a Boolean-output distinguisher `D` according to `flip : Bool`. -/
 @[expose] def orientDistinguisher {α : Type} (flip : Bool) (D : α → ProbComp Bool) :
@@ -573,16 +478,11 @@ private theorem toReal_orientDistinguisher {α : Type} (μ : PMF α) (flip : Boo
     ((μ.bind fun x => ProbComp.eval (orientDistinguisher flip D x)) true).toReal =
       if flip then 1 - ((μ.bind fun x => ProbComp.eval (D x)) true).toReal
       else ((μ.bind fun x => ProbComp.eval (D x)) true).toReal := by
-  cases flip with
-  | false => rfl
-  | true =>
-    have hmap : (μ.bind fun x => ProbComp.eval ((!·) <$> D x)) =
-        (μ.bind fun x => ProbComp.eval (D x)).map (!·) := by simp only [pmf_norm]
-    have hfalse : ((μ.bind fun x => ProbComp.eval (D x)).map (!·)) true =
-        (μ.bind fun x => ProbComp.eval (D x)) false := by
-      rw [PMF.map_apply, tsum_bool]
-      simp
-    simp only [orientDistinguisher, ↓reduceIte, hmap, hfalse, PMF.toReal_false_eq_one_sub]
+  cases flip
+  · rfl
+  · simp only [orientDistinguisher, ↓reduceIte, ProbComp.eval_map, ← PMF.map_bind]
+    rw [show (fun x => !x) = (fun x => !id x) from rfl, PMF.map_not_true, PMF.map_id,
+      ENNReal.toReal_sub_of_le (PMF.coe_le_one _ _) ENNReal.one_ne_top, ENNReal.toReal_one]
 
 /-- By the hybrid triangle inequality across `H_0, …, H_{2^m}`, any distinguisher with advantage
 `≥ ε` has an adjacent hybrid step `i₀` and Boolean orientation achieving bias `≥ ε / 2^m`. -/
@@ -598,50 +498,29 @@ theorem exists_rlweHybrid_gap {m q n_samp : ℕ} [Fact q.Prime]
             (fun B => ProbComp.eval (D' B)) true).toReal -
           ((rlweHybridBatchLaw ζ hprim χ n_samp i₀.succ).bind
             (fun B => ProbComp.eval (D' B)) true).toReal := by
-  let H : ℕ → Cslib.Crypto.Game := fun k =>
-    if h : k ≤ 2 ^ m then
-      (rlweHybridBatchLaw ζ hprim χ n_samp ⟨k, by omega⟩).bind fun B => ProbComp.eval (D B)
-    else PMF.pure false
-  have hH0 : H 0 = (rlweRealBatchLaw n_samp χ).bind fun B => ProbComp.eval (D B) := by
-    simp only [H, Nat.zero_le, ↓reduceDIte]
-    change (rlweHybridBatchLaw ζ hprim χ n_samp 0).bind _ = _
-    rw [rlweHybridBatchLaw_zero]
-  have hHd : H (2 ^ m) = (rlweUniformBatchLaw n_samp).bind fun B => ProbComp.eval (D B) := by
-    simp only [H, le_refl, ↓reduceDIte]
-    change (rlweHybridBatchLaw ζ hprim χ n_samp (Fin.last (2 ^ m))).bind _ = _
-    rw [rlweHybridBatchLaw_last]
-  have hsum : ε ≤ ∑ i : Fin (2 ^ m),
-      (Cslib.Crypto.Game.advantage (H i.val) (H (i.val + 1)) : ℝ) := by
-    refine hε.trans ?_
-    rw [rlweDecisionAdvantage, ← hH0, ← hHd]
-    hybrid_step
-  obtain ⟨i₀, -, hi₀⟩ := Finset.exists_le_of_sum_le (f := fun _ => ε / (2 ^ m : ℝ))
+  let H (k : ℕ) : Cslib.Crypto.Game :=
+    (rlweHybridBatchLaw ζ hprim χ n_samp ⟨min k (2 ^ m), by omega⟩).bind fun B =>
+      ProbComp.eval (D B)
+  obtain ⟨i₀, -, hi₀⟩ := Finset.exists_le_of_sum_le
+    (f := fun _ : Fin (2 ^ m) => ε / (2 ^ m : ℝ))
     (g := fun i : Fin (2 ^ m) => (Cslib.Crypto.Game.advantage (H i.val) (H (i.val + 1)) : ℝ))
     Finset.univ_nonempty (by
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow,
         Nat.cast_ofNat, mul_div_cancel₀ _ (by positivity)]
-      exact hsum)
-  have hHi₀ : H i₀.val = (rlweHybridBatchLaw ζ hprim χ n_samp i₀.castSucc).bind
-      fun B => ProbComp.eval (D B) := by
-    simp only [H, i₀.isLt.le, ↓reduceDIte]
-    rfl
-  have hHi₀' : H (i₀.val + 1) = (rlweHybridBatchLaw ζ hprim χ n_samp i₀.succ).bind
-      fun B => ProbComp.eval (D B) := by
-    simp only [H, Nat.succ_le_of_lt i₀.isLt, ↓reduceDIte]
-    rfl
-  rw [hHi₀, hHi₀', Cslib.Crypto.Game.coe_advantage, Cslib.Crypto.Game.coe_succProbability,
-    Cslib.Crypto.Game.coe_succProbability] at hi₀
-  set p0 := ((rlweHybridBatchLaw ζ hprim χ n_samp i₀.castSucc).bind
-    (fun B => ProbComp.eval (D B)) true).toReal
-  set p1 := ((rlweHybridBatchLaw ζ hprim χ n_samp i₀.succ).bind
-    (fun B => ProbComp.eval (D B)) true).toReal
-  by_cases hdir : p1 ≤ p0
-  · refine ⟨i₀, false, ?_⟩
-    simpa only [toReal_orientDistinguisher, Bool.false_eq_true, ↓reduceIte,
-      abs_of_nonneg (sub_nonneg.mpr hdir)] using hi₀
+      refine hε.trans ?_
+      simpa only [rlweDecisionAdvantage, H, Nat.zero_min, min_self,
+        show (⟨0, _⟩ : Fin (2 ^ m + 1)) = 0 from rfl, rlweHybridBatchLaw_zero,
+        show (⟨2 ^ m, _⟩ : Fin (2 ^ m + 1)) = Fin.last (2 ^ m) from rfl,
+        rlweHybridBatchLaw_last] using Cslib.Crypto.Game.coe_advantage_hybrid_le_fin_sum H (2 ^ m))
+  simp only [H, Nat.min_eq_left i₀.isLt.le, Nat.min_eq_left (Nat.succ_le_of_lt i₀.isLt),
+    show (⟨i₀.val, _⟩ : Fin (2 ^ m + 1)) = i₀.castSucc from rfl,
+    show (⟨i₀.val + 1, _⟩ : Fin (2 ^ m + 1)) = i₀.succ from rfl,
+    Cslib.Crypto.Game.coe_advantage, Cslib.Crypto.Game.coe_succProbability] at hi₀
+  rcases le_max_iff.mp (hi₀.trans_eq abs_eq_max_neg) with hpos | hneg
+  · exact ⟨i₀, false, by
+      simpa only [toReal_orientDistinguisher, Bool.false_eq_true, ↓reduceIte] using hpos⟩
   · refine ⟨i₀, true, ?_⟩
     simp only [toReal_orientDistinguisher, ↓reduceIte]
-    rw [abs_of_neg (sub_neg.mpr (not_le.mp hdir))] at hi₀
     linarith
 
 /-- One LPR '10 trial testing guess `g` for CRT slot `j` via Galois transport `τ_k` to slot
@@ -670,25 +549,18 @@ private theorem rlweSampleLaw_bind_trial_single {m q : ℕ} [Fact q.Prime]
         rlweHybridLaw ζ hprim (galoisAutomorph k hk s + s') χ i₀.castSucc
       else
         rlweHybridLaw ζ hprim (galoisAutomorph k hk s + s') χ i₀.succ := by
-  let τs := galoisAutomorph (d := 2 ^ m) k hk s
-  have hslot : (g + negacyclicCRTEquiv ζ hprim s' i₀ = negacyclicCRTEquiv ζ hprim (τs + s') i₀) ↔
+  have hslot : (g + negacyclicCRTEquiv ζ hprim s' i₀ =
+      negacyclicCRTEquiv ζ hprim (galoisAutomorph k hk s + s') i₀) ↔
       (g = negacyclicCRTEquiv ζ hprim s j) := by
-    have hτs : negacyclicCRTEquiv ζ hprim τs i₀ = negacyclicCRTEquiv ζ hprim s j := by
-      rw [← hperm]
-      exact negacyclicCRTEquiv_galoisAutomorph ζ hprim k hk s i₀
-    rw [map_add, Pi.add_apply, hτs]
+    rw [map_add, Pi.add_apply, negacyclicCRTEquiv_galoisAutomorph, hperm]
     exact add_right_cancel_iff
-  have hmap : (rlweSampleLaw χ s).map (rlweRerandomize s' ∘ Ciphertext.mapAut k hk) =
-      rlweSampleLaw χ (τs + s') := by
-    rw [← PMF.map_comp, rlweSampleLaw_map_aut hχ k hk s, rlweSampleLaw_map_rerandomize]
   change (rlweSampleLaw χ s).bind
-      ((fun ct => ProbComp.eval (rlweSlotShift ζ hprim i₀
-        (g + negacyclicCRTEquiv ζ hprim s' i₀) ct)) ∘
-        (rlweRerandomize s' ∘ Ciphertext.mapAut k hk)) = _
-  rw [← PMF.bind_map, hmap,
-    slot_shift_real_and_hybrid ζ hprim (τs + s') χ i₀ (g + negacyclicCRTEquiv ζ hprim s' i₀)]
+    ((fun ct => ProbComp.eval (rlweSlotShift ζ hprim i₀
+      (g + negacyclicCRTEquiv ζ hprim s' i₀) ct)) ∘
+      rlweRerandomize s' ∘ Ciphertext.mapAut k hk) = _
+  rw [← PMF.bind_map, ← PMF.map_comp, rlweSampleLaw_map_aut hχ k hk s,
+    rlweSampleLaw_map_rerandomize, slot_shift_real_and_hybrid]
   simp only [hslot]
-  rfl
 
 /-- Exact trial law: when `χ` is Galois-invariant and `slotPerm (2 ^ m) k i₀ = j`, running
 `rlweS2DTrial` on a fresh `n_samp`-sample batch from `RLWE(s)` yields `D'` on hybrid `i₀` if
@@ -705,31 +577,18 @@ theorem rlweBatchLaw_bind_trial {m q n_samp : ℕ} [Fact q.Prime]
         (rlweHybridBatchLaw ζ hprim χ n_samp i₀.castSucc).bind (fun B => ProbComp.eval (D' B))
       else
         (rlweHybridBatchLaw ζ hprim χ n_samp i₀.succ).bind (fun B => ProbComp.eval (D' B)) := by
-  let τs := galoisAutomorph (d := 2 ^ m) k hk s
-  let step (s' : Negacyclic (ZMod q) (2 ^ m)) (ct : Ciphertext (2 ^ m) q) :=
-    ProbComp.eval (rlweSlotShift ζ hprim i₀ (g + negacyclicCRTEquiv ζ hprim s' i₀)
-      (rlweRerandomize s' (Ciphertext.mapAut k hk ct)))
-  have hswap :
-      (rlweBatchLaw n_samp χ s).bind
-          (fun B => ProbComp.eval (rlweS2DTrial ζ hprim D' i₀ k hk g B)) =
-      (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).bind fun s' =>
-        ((rlweBatchLaw n_samp χ s).bind fun B => PMF.pi fun t : Fin n_samp => step s' (B t)).bind
-          fun B' => ProbComp.eval (D' B') := by
-    simp only [rlweS2DTrial, ProbComp.eval_sampleEach, ProbComp.eval_uniform, pmf_norm, step]
-    rw [PMF.bind_comm]
-  have hpi (s' : Negacyclic (ZMod q) (2 ^ m)) :
-      (rlweBatchLaw n_samp χ s).bind (fun B => PMF.pi fun t : Fin n_samp => step s' (B t)) =
-      PMF.pi fun _ : Fin n_samp =>
-        if g = negacyclicCRTEquiv ζ hprim s j then rlweHybridLaw ζ hprim (τs + s') χ i₀.castSucc
-        else rlweHybridLaw ζ hprim (τs + s') χ i₀.succ := by
-    simpa only [rlweBatchLaw, step,
-      rlweSampleLaw_bind_trial_single ζ hprim hχ i₀ j k hk hperm s s' g] using
-      (PMF.pi_bind (fun _ : Fin n_samp => rlweSampleLaw χ s) (fun _ ct => step s' ct)).symm
-  rw [hswap]
-  simp_rw [hpi]
+  simp only [rlweS2DTrial, ProbComp.eval_sampleEach, ProbComp.eval_uniform, pmf_norm]
+  rw [PMF.bind_comm]
+  conv_lhs =>
+    arg 2
+    ext s'
+    rw [← PMF.bind_bind, rlweBatchLaw, ← PMF.pi_bind _ fun _ ct => ProbComp.eval
+      (rlweSlotShift ζ hprim i₀ (g + negacyclicCRTEquiv ζ hprim s' i₀)
+        (rlweRerandomize s' (Ciphertext.mapAut k hk ct)))]
+    simp only [rlweSampleLaw_bind_trial_single ζ hprim hχ i₀ j k hk hperm s s' g]
   simp only [rlweHybridBatchLaw, PMF.bind_bind]
   split_ifs
-  all_goals relabel_uniform (Equiv.addLeft τs) with s0
+  all_goals relabel_uniform (Equiv.addLeft (galoisAutomorph (d := 2 ^ m) k hk s)) with s0
 
 /-! ### Multi-Trial Solver and Main Search-to-Decision Theorem -/
 
@@ -757,10 +616,8 @@ theorem rlweBlockEquiv_val (d q N n_samp : ℕ)
 
 private theorem headD_filter_mem {α : Type*} (l : List α) (p : α → Bool) (dflt : α) {x : α}
     (hx : x ∈ l.filter p) : (l.filter p).headD dflt ∈ l.filter p := by
-  have hne : l.filter p ≠ [] := List.ne_nil_of_mem hx
-  rw [List.headD_eq_head?_getD]
   cases hl : l.filter p with
-  | nil => exact absurd hl hne
+  | nil => exact absurd (hl ▸ hx) List.not_mem_nil
   | cons a as => simp
 
 /-- Deterministically find an odd `k < 2 * d` mapping slot `i` to slot `j` under `slotPerm d`. -/
@@ -774,12 +631,11 @@ theorem findGaloisK_spec (m : ℕ) (i j : Fin (2 ^ m)) :
     Odd (findGaloisK (2 ^ m) i.val j.val) ∧
       slotPerm (2 ^ m) (findGaloisK (2 ^ m) i.val j.val) i = j := by
   obtain ⟨k, hk_odd, hk_lt, hslot⟩ := galois_transitive_on_slots m i j
-  have hmem : k ∈ (List.range (2 * 2 ^ m)).filter fun k =>
-      decide (k % 2 = 1 ∧ ((2 * i.val + 1) * k % (2 * 2 ^ m)) / 2 = j.val) := by
-    rw [List.mem_filter, List.mem_range, decide_eq_true_eq]
-    exact ⟨hk_lt, Nat.odd_iff.mp hk_odd, by simpa [slotPerm] using congrArg Fin.val hslot⟩
-  have hhead := headD_filter_mem _ _ 1 hmem
-  rw [List.mem_filter, List.mem_range, decide_eq_true_eq] at hhead
+  have hhead := headD_filter_mem (List.range (2 * 2 ^ m))
+    (fun k => decide (k % 2 = 1 ∧ ((2 * i.val + 1) * k % (2 * 2 ^ m)) / 2 = j.val)) 1 (by
+      simp only [List.mem_filter, List.mem_range, decide_eq_true_eq]
+      exact ⟨hk_lt, Nat.odd_iff.mp hk_odd, by simpa [slotPerm] using congrArg Fin.val hslot⟩)
+  rw [List.mem_filter, decide_eq_true_eq] at hhead
   exact ⟨Nat.odd_iff.mpr hhead.2.1, Fin.ext hhead.2.2⟩
 
 /-- Deterministic argmax over `g ∈ [0, q)` maximizing `counts.getD g 0`. -/
@@ -792,33 +648,26 @@ theorem maxCountGuess_lt {q : ℕ} (hq : 0 < q) (counts : List ℕ) :
     maxCountGuess q counts < q := by
   obtain ⟨gmax, hgmax, hmax⟩ := Finset.exists_max_image (Finset.range q)
     (fun g => counts.getD g 0) ⟨0, Finset.mem_range.mpr hq⟩
-  have hmem : gmax ∈ (List.range q).filter fun g =>
-      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) := by
-    rw [List.mem_filter, List.mem_range, List.all_eq_true]
-    exact ⟨Finset.mem_range.mp hgmax, fun g' hg' =>
-      decide_eq_true (hmax g' (Finset.mem_range.mpr (List.mem_range.mp hg')))⟩
-  exact List.mem_range.mp (List.mem_filter.mp (headD_filter_mem _ _ 0 hmem)).1
+  have hmem := headD_filter_mem (List.range q) (fun g =>
+    (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)) 0
+    (by
+      simp only [List.mem_filter, List.mem_range, List.all_eq_true, decide_eq_true_eq]
+      exact ⟨Finset.mem_range.mp hgmax, fun g' hg' => hmax g' (Finset.mem_range.mpr hg')⟩)
+  exact List.mem_range.mp (List.mem_filter.mp hmem).1
 
 /-- If `g₀ < q` has strictly larger `counts.getD g₀ 0` than every other `g < q`, then
 `maxCountGuess q counts = g₀`. -/
 theorem maxCountGuess_eq_of_strict_max {q : ℕ} (counts : List ℕ)
     {g₀ : ℕ} (hg₀ : g₀ < q) (hstrict : ∀ g < q, g ≠ g₀ → counts.getD g 0 < counts.getD g₀ 0) :
     maxCountGuess q counts = g₀ := by
-  have hmem : g₀ ∈ (List.range q).filter fun g =>
-      (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0) := by
-    rw [List.mem_filter, List.mem_range, List.all_eq_true]
-    refine ⟨hg₀, fun g' hg' => decide_eq_true ?_⟩
-    by_cases heq : g' = g₀
-    · subst heq
-      exact le_rfl
-    · exact (hstrict g' (List.mem_range.mp hg') heq).le
-  have hhead := headD_filter_mem _ _ 0 hmem
-  rw [List.mem_filter, List.mem_range, List.all_eq_true] at hhead
-  by_contra hne_g
-  have hle : counts.getD g₀ 0 ≤ counts.getD (maxCountGuess q counts) 0 :=
-    decide_eq_true_eq.mp (hhead.2 g₀ (List.mem_range.mpr hg₀))
-  have hlt := hstrict (maxCountGuess q counts) hhead.1 hne_g
-  omega
+  have hhead := headD_filter_mem (List.range q) (fun g =>
+    (List.range q).all fun g' => decide (counts.getD g' 0 ≤ counts.getD g 0)) 0
+    (by
+      simp only [List.mem_filter, List.mem_range, List.all_eq_true, decide_eq_true_eq]
+      exact ⟨hg₀, fun g' hg' => (eq_or_ne g' g₀).elim (· ▸ le_rfl) fun h => (hstrict g' hg' h).le⟩)
+  simp only [List.mem_filter, List.mem_range, List.all_eq_true, decide_eq_true_eq] at hhead
+  by_contra hne
+  exact absurd (hhead.2 g₀ hg₀) (not_le.mpr (hstrict _ hhead.1 hne))
 
 private noncomputable def rlweS2DBlock {d q N n_samp : ℕ}
     (P : Fin (rlweS2DSamples d q N n_samp) → Ciphertext d q)
@@ -855,12 +704,9 @@ private theorem rlweBatchLaw_bind_runTrials {m q n_samp N : ℕ} [Fact q.Prime]
       PMF.pi fun jg => PMF.pi fun _ : Fin N => rlweS2DEstimatorLaw ζ hprim χ D' i₀ s jg := by
   let tr (jg : Fin (2 ^ m) × Fin q) :=
     rlweS2DTrial ζ hprim D' i₀ _ (findGaloisK_spec m i₀ jg.1).1 (jg.2 : ZMod q)
-  let blockIdx : ((Fin (2 ^ m) × Fin q) × Fin N) × Fin n_samp ≃
-      Fin (rlweS2DSamples (2 ^ m) q N n_samp) :=
-    ((Equiv.prodAssoc _ _ _).prodCongr (Equiv.refl _)).trans
-      ((Equiv.prodAssoc _ _ _).trans
-        (((Equiv.refl _).prodCongr (Equiv.prodAssoc _ _ _)).trans
-          (rlweBlockEquiv (2 ^ m) q N n_samp)))
+  let blockIdx := ((Equiv.prodAssoc (Fin (2 ^ m)) (Fin q) (Fin N)).prodCongr
+    (Equiv.refl (Fin n_samp))).trans <| (Equiv.prodAssoc _ _ _).trans <|
+      ((Equiv.refl _).prodCongr (Equiv.prodAssoc _ _ _)).trans (rlweBlockEquiv (2 ^ m) q N n_samp)
   have hmap : (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).map rlweS2DBlock =
       PMF.pi fun _ : Fin (2 ^ m) × Fin q => PMF.pi fun _ : Fin N => rlweBatchLaw n_samp χ s := by
     change (PMF.pi fun _ => rlweSampleLaw χ s).map
@@ -872,8 +718,7 @@ private theorem rlweBatchLaw_bind_runTrials {m q n_samp N : ℕ} [Fact q.Prime]
       ((fun B : Fin (2 ^ m) × Fin q → Fin N → Fin n_samp → Ciphertext (2 ^ m) q =>
         PMF.pi fun jg => PMF.pi fun t => ProbComp.eval (tr jg (B jg t))) ∘ rlweS2DBlock) = _
   rw [← PMF.bind_map, hmap]
-  refine (PMF.pi_bind (fun _ : Fin (2 ^ m) × Fin q => PMF.pi fun _ : Fin N =>
-      rlweBatchLaw n_samp χ s)
+  refine (PMF.pi_bind (fun _ => PMF.pi fun _ => rlweBatchLaw n_samp χ s)
     (fun jg B => PMF.pi fun t => ProbComp.eval (tr jg (B t)))).symm.trans ?_
   refine congrArg PMF.pi <| funext fun jg => (PMF.pi_bind _ _).symm.trans <| congrArg PMF.pi <|
     funext fun _ => rlweBatchLaw_bind_trial ζ hprim hχ D' i₀ jg.1 _
@@ -911,22 +756,12 @@ theorem eval_rlweS2DSolver {m q n_samp N : ℕ} [Fact q.Prime]
             ((maxCountGuess q (List.ofFn fun g : Fin q =>
               PrimeLWE.trueCount (countsFn g)) : ℕ) : ZMod q)).map
         (negacyclicInvEval ζ) := by
-  let slotGuess := fun (countsFn : Fin q → Fin N → Bool) =>
-    ((maxCountGuess q (List.ofFn fun g : Fin q => PrimeLWE.trueCount (countsFn g)) : ℕ) : ZMod q)
-  rw [rlweS2DSolver, ProbComp.eval_bind]
-  simp only [ProbComp.eval_pure, pmf_norm, rlweS2DRecoverSecret]
-  change (ProbComp.eval (rlweS2DRunTrials (N := N) ζ hprim D' i₀ P)).map
-      (negacyclicInvEval ζ ∘ fun X j => slotGuess fun g => X (j, g)) = _
-  have hcurry : (ProbComp.eval (rlweS2DRunTrials (N := N) ζ hprim D' i₀ P)).map
-      (fun X j => slotGuess fun g => X (j, g)) =
-      ((ProbComp.eval (rlweS2DRunTrials (N := N) ζ hprim D' i₀ P)).map Function.curry).map
-        (fun h j => slotGuess (h j)) := by
-    rw [PMF.map_comp]
-    rfl
-  rw [← PMF.map_comp, hcurry]
-  congr 1
-  simp only [rlweS2DRunTrials, ProbComp.eval_sampleEach, PMF.pi_map_curry]
-  rw [← PMF.pi_map _ (fun _ => slotGuess)]
+  simp only [rlweS2DSolver, rlweS2DRunTrials, rlweS2DRecoverSecret, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbComp.eval_sampleEach]
+  change (PMF.pi _).map ((negacyclicInvEval ζ) ∘
+    (fun h j => ((maxCountGuess q (List.ofFn fun g : Fin q => PrimeLWE.trueCount (h j g)) : ℕ) :
+      ZMod q)) ∘ Function.curry) = _
+  rw [← PMF.map_comp, ← PMF.map_comp, PMF.pi_map_curry, PMF.pi_map]
   rfl
 
 private theorem rlweS2DRecoverSecret_eq_of_close {m q N : ℕ} [Fact q.Prime]
@@ -937,41 +772,28 @@ private theorem rlweS2DRecoverSecret_eq_of_close {m q N : ℕ} [Fact q.Prime]
       |(∑ t : Fin N, if X (j, g) t = true then (1 : ℝ) else 0) / (N : ℝ) -
         (if (g : ZMod q) = negacyclicCRTEquiv ζ hprim s j then p0 else p1)| < (p0 - p1) / 2) :
     rlweS2DRecoverSecret ζ X = s := by
-  have hslot : ∀ j : Fin (2 ^ m),
+  suffices hslot : ∀ j,
       ((maxCountGuess q (List.ofFn fun g : Fin q => PrimeLWE.trueCount (X (j, g))) : ℕ) :
-        ZMod q) = negacyclicCRTEquiv ζ hprim s j := by
-    intro j
-    let gStar := negacyclicCRTEquiv ζ hprim s j
-    have hgStar_lt : gStar.val < q := ZMod.val_lt gStar
-    let gStarFin : Fin q := ⟨gStar.val, hgStar_lt⟩
-    have hgStarFin : (gStarFin : ZMod q) = gStar := by simp [gStarFin]
-    have hg_lt : ∀ g : ℕ, g < q → g ≠ gStar.val →
-        (List.ofFn fun g' : Fin q => PrimeLWE.trueCount (X (j, g'))).getD g 0 <
-        (List.ofFn fun g' : Fin q => PrimeLWE.trueCount (X (j, g'))).getD gStar.val 0 := by
-      intro g hg hne
-      let gFin : Fin q := ⟨g, hg⟩
-      have hg_ne : (gFin : ZMod q) ≠ gStar := fun h => hne (by
-        have := congrArg ZMod.val h
-        simpa [gFin, ZMod.val_natCast_of_lt hg] using this)
-      have h1 := hclose j gFin
-      have h2 := hclose j gStarFin
-      rw [hgStarFin] at h2
-      simp only [show (gFin : ZMod q) ≠ negacyclicCRTEquiv ζ hprim s j from hg_ne,
-        show gStar = negacyclicCRTEquiv ζ hprim s j from rfl, ↓reduceIte, abs_lt] at h1 h2
-      have hsum (g' : Fin q) :
-          (∑ t : Fin N, if X (j, g') t = true then (1 : ℝ) else 0) =
-            (PrimeLWE.trueCount (X (j, g')) : ℝ) := by
-        simp [PrimeLWE.trueCount, Finset.sum_boole]
-      rw [hsum] at h1
-      rw [hsum] at h2
-      have hlt_nat : PrimeLWE.trueCount (X (j, gFin)) < PrimeLWE.trueCount (X (j, gStarFin)) :=
-        Nat.cast_lt.mp ((div_lt_div_iff_of_pos_right (Nat.cast_pos.mpr hN : (0 : ℝ) < N)).mp
-          (by linarith))
-      simp [List.getD_eq_getElem?_getD, hg, hgStar_lt, gFin, gStarFin, hlt_nat]
-    rw [maxCountGuess_eq_of_strict_max _ hgStar_lt hg_lt, ZMod.natCast_zmod_val]
-  unfold rlweS2DRecoverSecret
-  simp_rw [hslot, ← negacyclicCRTEquiv_symm_apply ζ hprim]
-  exact (negacyclicCRTEquiv ζ hprim).left_inv s
+        ZMod q) = negacyclicCRTEquiv ζ hprim s j by
+    simpa only [rlweS2DRecoverSecret, hslot, ← negacyclicCRTEquiv_symm_apply ζ hprim] using
+      (negacyclicCRTEquiv ζ hprim).symm_apply_apply s
+  intro j
+  let gStar := negacyclicCRTEquiv ζ hprim s j
+  rw [maxCountGuess_eq_of_strict_max _ (ZMod.val_lt gStar) fun g hg hne => ?_,
+    ZMod.natCast_zmod_val]
+  have hg_ne : (g : ZMod q) ≠ gStar := fun h => hne <| by
+    simpa [ZMod.val_natCast_of_lt hg] using congrArg ZMod.val h
+  have h1 := hclose j ⟨g, hg⟩
+  have h2 := hclose j ⟨gStar.val, ZMod.val_lt gStar⟩
+  simp only [Finset.sum_boole, ZMod.natCast_zmod_val,
+    show (g : ZMod q) ≠ negacyclicCRTEquiv ζ hprim s j from hg_ne,
+    show gStar = negacyclicCRTEquiv ζ hprim s j from rfl, ↓reduceIte, abs_lt] at h1 h2
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hg, ZMod.val_lt gStar, ↓reduceDIte,
+    Option.getD_some]
+  refine Nat.cast_lt.mp <|
+    (div_lt_div_iff_of_pos_right (Nat.cast_pos.mpr hN : (0 : ℝ) < N)).mp ?_
+  dsimp only [PrimeLWE.trueCount]
+  linarith
 
 /-- Direct failure-probability bound for `rlweS2DSolver`: if `D'` separates hybrid `i₀` from
 `i₀ + 1` by `δ ≥ 0`, then on `N` trials `rlweS2DSolver (N := N) ζ hprim D' i₀` recovers **every**
@@ -995,45 +817,31 @@ theorem rlweS2DSolver_ne_le {m q n_samp : ℕ} [Fact q.Prime] (N : ℕ)
     exact (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.toOuterMeasure_le_one _ _)).trans
       (by simpa only [ENNReal.toReal_one, Nat.cast_zero, neg_zero, zero_mul, zero_div,
         Real.exp_zero, mul_one] using h1)
-  have hlaw : (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind
+  rw [show (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind
         (fun P => ProbComp.eval (rlweS2DSolver (N := N) ζ hprim D' i₀ P)) =
       (PMF.pi fun jg => PMF.pi fun _ : Fin N =>
-        rlweS2DEstimatorLaw ζ hprim χ D' i₀ s jg).map (rlweS2DRecoverSecret ζ) := by
-    rw [← rlweBatchLaw_bind_runTrials (N := N) ζ hprim hχ D' i₀ s]
-    simp only [rlweS2DSolver, pmf_norm, PMF.map]
-  rw [hlaw, PMF.toOuterMeasure_map_apply]
+        rlweS2DEstimatorLaw ζ hprim χ D' i₀ s jg).map (rlweS2DRecoverSecret ζ) by
+      rw [← rlweBatchLaw_bind_runTrials (N := N) ζ hprim hχ D' i₀ s]
+      simp only [rlweS2DSolver, pmf_norm, PMF.map], PMF.toOuterMeasure_map_apply]
   set p0 := ((rlweHybridBatchLaw ζ hprim χ n_samp i₀.castSucc).bind
     (fun B => ProbComp.eval (D' B)) true).toReal
   set p1 := ((rlweHybridBatchLaw ζ hprim χ n_samp i₀.succ).bind
     (fun B => ProbComp.eval (D' B)) true).toReal
-  let q_law := rlweS2DEstimatorLaw ζ hprim χ D' i₀ s
-  have hsub : (rlweS2DRecoverSecret ζ) ⁻¹' {s' | s' ≠ s} ⊆
-      {X | ∃ jg : Fin (2 ^ m) × Fin q, (p0 - p1) / 2 ≤
-        |(∑ t : Fin N, if X jg t = true then (1 : ℝ) else 0) / (N : ℝ) -
-          (q_law jg true).toReal|} := by
-    intro X hX
-    by_contra hnot
-    apply hX
-    refine rlweS2DRecoverSecret_eq_of_close ζ hprim X s (p0 := p0) (p1 := p1) hN fun j g => ?_
-    have hq : (q_law (j, g) true).toReal =
-        if (g : ZMod q) = negacyclicCRTEquiv ζ hprim s j then p0 else p1 := by
-      simp only [q_law, rlweS2DEstimatorLaw]
-      split_ifs <;> rfl
-    rw [← hq]
-    exact not_le.mp fun hle => hnot ⟨(j, g), hle⟩
-  have hhoeff := PMF.pi_iid_freq_hoeffding_union hN q_law (fun _ => true)
-    (γ := (p0 - p1) / 2) (by linarith)
-  have hexp : Real.exp (-2 * (N : ℝ) * ((p0 - p1) / 2) ^ 2) ≤ Real.exp (-N * δ ^ 2 / 2) :=
-    Real.exp_le_exp.mpr (by nlinarith [show (0 : ℝ) ≤ N from Nat.cast_nonneg N,
-      show δ ^ 2 / 4 ≤ ((p0 - p1) / 2) ^ 2 from by nlinarith])
-  have hle_exp : 2 * (Fintype.card (Fin (2 ^ m) × Fin q) : ℝ) *
-      Real.exp (-2 * (N : ℝ) * ((p0 - p1) / 2) ^ 2) ≤
-      2 * (2 ^ m : ℝ) * q * Real.exp (-N * δ ^ 2 / 2) := by
-    simpa only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Nat.cast_pow,
-      Nat.cast_ofNat, mul_assoc] using
+  refine le_trans (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
+    (MeasureTheory.measure_mono fun X hX => ?_))
+    ((PMF.pi_iid_freq_hoeffding_union hN (rlweS2DEstimatorLaw ζ hprim χ D' i₀ s)
+      (fun _ => true) (γ := (p0 - p1) / 2) (by linarith)).trans ?_)
+  · by_contra hnot
+    refine hX (rlweS2DRecoverSecret_eq_of_close ζ hprim X s (p0 := p0) (p1 := p1) hN fun j g => ?_)
+    have hlt := not_le.mp fun hle => hnot ⟨(j, g), hle⟩
+    dsimp only [rlweS2DEstimatorLaw] at hlt
+    split_ifs at hlt ⊢ <;> exact hlt
+  · have hexp : Real.exp (-2 * (N : ℝ) * ((p0 - p1) / 2) ^ 2) ≤ Real.exp (-N * δ ^ 2 / 2) :=
+      Real.exp_le_exp.mpr (by nlinarith [Nat.cast_nonneg (α := ℝ) N,
+        show δ ^ 2 ≤ (p0 - p1) ^ 2 by nlinarith])
+    simpa only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+      mul_assoc] using
       mul_le_mul_of_nonneg_left hexp (by positivity : (0 : ℝ) ≤ 2 * (2 ^ m : ℝ) * q)
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono hsub)).trans (hhoeff.trans hle_exp)
 
 /-- **Intermediate concrete search-to-decision step for power-of-two Ring-LWE**:
 an idealized concrete `PMF` / `ProbComp` reduction step toward `[LyubashevskyPeikertRegev2010]`
@@ -1075,26 +883,12 @@ theorem rlwe_searchToDecision_uniform_concrete {m q n_samp : ℕ} [Fact q.Prime]
                 (orientDistinguisher flip D) i₀ P)).map fun s' => decide (s' = s)) := by
   obtain ⟨i₀, flip, hsolver⟩ := rlwe_searchToDecision_concrete ζ hprim χ hχ D hε_nonneg hε
   refine ⟨i₀, flip, fun N => ?_⟩
-  set B := 2 * (2 ^ m : ℝ) * q * Real.exp (-N * (ε / (2 ^ m : ℝ)) ^ 2 / 2)
-  have hB : 0 ≤ B := by positivity
-  set game : Cslib.Crypto.Game :=
-    (PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).bind fun s =>
-      (rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind fun P =>
-        (ProbComp.eval (rlweS2DSolver (N := N) ζ hprim
-          (orientDistinguisher flip D) i₀ P)).map fun s' => decide (s' = s)
-  have hfalse : game false ≤ ENNReal.ofReal B := by
-    refine PMF.bind_apply_le_on_support _ fun s _ => ?_
-    have hmap : ((rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind fun P =>
-        (ProbComp.eval (rlweS2DSolver (N := N) ζ hprim
-          (orientDistinguisher flip D) i₀ P)).map fun s' => decide (s' = s)) =
-      ((rlweBatchLaw (rlweS2DSamples (2 ^ m) q N n_samp) χ s).bind fun P =>
-        ProbComp.eval (rlweS2DSolver (N := N) ζ hprim
-          (orientDistinguisher flip D) i₀ P)).map fun s' => decide (s' = s) := by
-      simp only [PMF.map_bind]
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hB]
-    simpa only [Set.preimage, Set.mem_singleton_iff, decide_eq_false_iff_not] using hsolver N s
-  rw [Cslib.Crypto.Game.coe_succProbability]
-  linarith [PMF.toReal_false_eq_one_sub game, ENNReal.toReal_le_of_le_ofReal hB hfalse]
+  have hB : 0 ≤ 2 * (2 ^ m : ℝ) * q * Real.exp (-N * (ε / (2 ^ m : ℝ)) ^ 2 / 2) := by positivity
+  rw [Cslib.Crypto.Game.coe_succProbability, PMF.toReal_true_eq_one_sub]
+  refine sub_le_sub_left (ENNReal.toReal_le_of_le_ofReal hB
+    (PMF.bind_apply_le_on_support _ fun s _ => ?_)) 1
+  rw [← PMF.map_bind, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+    ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hB]
+  simpa only [Set.preimage, Set.mem_singleton_iff, decide_eq_false_iff_not] using hsolver N s
 
 end Cslib.Crypto.RLWE

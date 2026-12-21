@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision
 public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Native
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -113,18 +114,12 @@ bounded error distributions, where no polynomial-time recovery algorithm is know
 private theorem rotMatrixResidues_polyResidues {d q : ℕ} [NeZero q] (a : Fin d → ZMod q) :
     rotMatrixResidues d q (polyResidues a) =
       List.ofFn fun i : Fin d => List.ofFn fun j : Fin d => (Cslib.rotMatrix a i j).val := by
-  apply List.ext_getElem (by simp [rotMatrixResidues]) fun i hi _ => ?_
-  have hid : i < d := by simpa [rotMatrixResidues] using hi
-  apply List.ext_getElem (by simp [rotMatrixResidues]) fun j hj _ => ?_
-  have hjd : j < d := by simpa [rotMatrixResidues] using hj
-  simp only [rotMatrixResidues, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    Cslib.rotMatrix, Matrix.of_apply, polyResidues, List.getD_eq_getElem?_getD,
-    List.getElem?_ofFn]
-  by_cases hij : j ≤ i
-  · have hlt : i - j < d := by omega
-    simp [hij, hlt, Nat.mod_eq_of_lt (ZMod.val_lt _)]
-  · have hlt : d + i - j < d := by omega
-    simp only [hij, ↓reduceIte, ↓reduceDIte, hlt, Option.getD_some,
+  simp only [rotMatrixResidues, List.map_range_eq_ofFn]
+  refine congrArg List.ofFn <| funext fun i => congrArg List.ofFn <| funext fun j => ?_
+  simp only [Cslib.rotMatrix, Matrix.of_apply, polyResidues]
+  split_ifs with hij
+  · rw [List.getD_ofFn_of_lt _ (by omega : i.val - j.val < d), Nat.mod_eq_of_lt (ZMod.val_lt _)]
+  · rw [List.getD_ofFn_of_lt _ (by omega : d + i.val - j.val < d),
       Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.neg_val]
     split_ifs with hz
     · simp [hz]
@@ -137,34 +132,18 @@ private theorem flatten_map_rotMatrixResidues {d q n_samp : ℕ} [NeZero q]
       List.ofFn fun p : Fin (n_samp * d) =>
         List.ofFn fun c : Fin (1 * d) =>
           (expandModuleMatrix (rlweBatchEquivModuleLWE.symm B).1 p c).val := by
-  have hmap : ((List.ofFn fun t : Fin n_samp => polyResidues (B t).mask.coeffs).map
-        (rotMatrixResidues d q)).flatten =
-      (List.finRange n_samp).flatMap fun t =>
-        List.ofFn fun r : Fin d =>
-          List.ofFn fun c : Fin (1 * d) =>
-            (Cslib.rotMatrix (B t).mask.coeffs r ⟨c.val, by omega⟩).val := by
-    rw [List.map_ofFn, List.ofFn_eq_map, ← List.flatMap_def]
-    refine List.flatMap_congr fun t _ => ?_
-    simp only [Function.comp_def, rotMatrixResidues_polyResidues]
-    congr 1
-    funext r
-    refine List.ext_getElem (by simp) fun c hc _ => ?_
-    simp
-  rw [hmap, List.flatMap_ofFn_prod]
-  refine List.ext_getElem (by simp) fun p hp _ => ?_
-  have hpd : p < n_samp * d := by simpa using hp
+  rw [List.map_ofFn, List.ofFn_eq_map, ← List.flatMap_def]
+  simp only [Function.comp_def, rotMatrixResidues_polyResidues]
+  rw [List.flatMap_ofFn_prod]
+  refine congrArg List.ofFn <| funext fun p => List.ext_getElem (by simp) fun c hc _ => ?_
   simp only [List.getElem_ofFn]
-  refine List.ext_getElem (by simp) fun c hc _ => ?_
   have hcd : c < 1 * d := by simpa using hc
-  simp only [List.getElem_ofFn]
-  let pt := finProdFinEquiv.symm (⟨p, hpd⟩ : Fin (n_samp * d))
-  have hp_eq : (⟨p, hpd⟩ : Fin (n_samp * d)) = finProdFinEquiv (pt.1, pt.2) :=
-    (finProdFinEquiv.apply_symm_apply _).symm
   have hc_eq : (⟨c, hcd⟩ : Fin (1 * d)) = finProdFinEquiv ((0 : Fin 1), ⟨c, by omega⟩) :=
     Fin.ext (by simp [finProdFinEquiv_apply_val])
-  have hexp : expandModuleMatrix (rlweBatchEquivModuleLWE.symm B).1 ⟨p, hpd⟩ ⟨c, hcd⟩ =
-      Cslib.rotMatrix (B pt.1).mask.coeffs pt.2 ⟨c, by omega⟩ := by
-    rw [hp_eq, hc_eq, expandModuleMatrix_apply]
+  have hexp : expandModuleMatrix (rlweBatchEquivModuleLWE.symm B).1 p ⟨c, hcd⟩ =
+      Cslib.rotMatrix (B (finProdFinEquiv.symm p).1).mask.coeffs (finProdFinEquiv.symm p).2
+        ⟨c, by omega⟩ := by
+    conv_lhs => rw [← finProdFinEquiv.apply_symm_apply p, hc_eq, expandModuleMatrix_apply]
     rfl
   exact congrArg ZMod.val hexp.symm
 
@@ -174,20 +153,8 @@ private theorem flatten_polyVecResidues_body {d q n_samp : ℕ}
       List.ofFn fun c : Fin (n_samp * d) =>
         (flattenPolyVec (rlweBatchEquivModuleLWE.symm B).2 c).val := by
   rw [List.ofFn_eq_map, ← List.flatMap_def]
-  change (List.finRange n_samp).flatMap (fun t => List.ofFn fun r : Fin d =>
-      ((B t).body.coeffs r).val) = _
-  rw [List.flatMap_ofFn_prod]
-  refine List.ext_getElem (by simp) fun c hc _ => ?_
-  have hcd : c < n_samp * d := by simpa using hc
-  simp only [List.getElem_ofFn]
-  let pt := finProdFinEquiv.symm (⟨c, hcd⟩ : Fin (n_samp * d))
-  have hc_eq : (⟨c, hcd⟩ : Fin (n_samp * d)) = finProdFinEquiv (pt.1, pt.2) :=
-    (finProdFinEquiv.apply_symm_apply _).symm
-  have hfl : flattenPolyVec (rlweBatchEquivModuleLWE.symm B).2 ⟨c, hcd⟩ =
-      (B pt.1).body.coeffs pt.2 := by
-    rw [hc_eq, flattenPolyVec_apply]
-    rfl
-  exact congrArg ZMod.val hfl.symm
+  simp only [polyResidues, List.flatMap_ofFn_prod, flattenPolyVec, Function.comp_apply]
+  rfl
 
 /-- `encodeRLWEBatchResidues` on canonical coefficient residue lists produces `encodeRLWEBatch`. -/
 theorem encodeRLWEBatchResidues_polyResidues {d q n_samp : ℕ} [NeZero q]
@@ -206,17 +173,11 @@ theorem decodeRLWEBatchResidues_encodeRLWEBatch {d q n_samp : ℕ}
     decodeRLWEBatchResidues n_samp d (encodeRLWEBatch B) =
       (List.ofFn fun t : Fin n_samp => polyResidues (B t).mask.coeffs,
         List.ofFn fun t : Fin n_samp => polyResidues (B t).body.coeffs) := by
-  dsimp only [decodeRLWEBatchResidues, encodeRLWEBatch, ModuleLWE.encodeSample]
-  rw [Decoder.decode_enc]
-  have hA := ModuleLWE.entryResidues_encodeMatrix (rlweBatchEquivModuleLWE.symm B).1
-  have hb := ModuleLWE.chunkResidues_flattenPolyVec (rlweBatchEquivModuleLWE.symm B).2
-  ext1
-  · rw [hA, List.map_ofFn]
-    apply List.ext_getElem (by simp) fun t ht _ => ?_
-    simp [polyVecResidues, rlweBatchEquivModuleLWE]
-  · rw [hb]
-    apply List.ext_getElem (by simp [polyVecResidues]) fun t ht _ => ?_
-    simp [polyVecResidues, rlweBatchEquivModuleLWE]
+  simp only [decodeRLWEBatchResidues, encodeRLWEBatch, ModuleLWE.encodeSample, Decoder.decode_enc,
+    ModuleLWE.entryResidues_encodeMatrix, ModuleLWE.chunkResidues_flattenPolyVec, List.map_ofFn,
+    polyVecResidues, rlweBatchEquivModuleLWE, Function.comp_def, List.ofFn_succ, List.ofFn_zero,
+    List.headD_cons]
+  rfl
 
 /-- `rlweTrialTransformResidues` computes the `encodeRLWEBatch` word of one `rlweS2DTrial`
 transformed batch. -/
@@ -232,57 +193,24 @@ theorem rlweTrialTransformResidues_eq {m q n_samp : ℕ} [Fact q.Prime] (ζ : ZM
       encodeRLWEBatch fun t =>
         rlweSlotShiftDet ζ hprim i₀ (g + negacyclicCRTEquiv ζ hprim s' i₀) (r t) (u t)
           (rlweRerandomize s' (Ciphertext.mapAut k hk (B t))) := by
-  let d := 2 ^ m
-  have hg' : ((g.val + crtEvalSlot d q ζ.val i₀.val (polyResidues s'.coeffs)) % q : ℕ) =
+  have hg' : (g.val + crtEvalSlot (2 ^ m) q ζ.val i₀.val (polyResidues s'.coeffs)) % q =
       (g + negacyclicCRTEquiv ζ hprim s' i₀).val := by
-    have heq :
-        (((g.val + crtEvalSlot d q ζ.val i₀.val (polyResidues s'.coeffs)) % q : ℕ) : ZMod q) =
-        g + negacyclicCRTEquiv ζ hprim s' i₀ := by
-      rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val, natCast_crtEvalSlot ζ hprim s' i₀]
-    have hval := congrArg ZMod.val heq
-    rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (NeZero.pos q))] at hval
+    rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (NeZero.pos q)), ZMod.natCast_mod, Nat.cast_add,
+      ZMod.natCast_zmod_val, natCast_crtEvalSlot]
   have huSlice : ∀ t : Fin n_samp,
-      (((List.ofFn fun t' : Fin n_samp => polyResidues (u t')).flatten.drop (t.val * d)).take d) =
-        polyResidues (u t) := by
-    refine (List.sliceBlocks_iff_eq_flatten (fun t' => polyResidues (u t'))
-      (fun _ => by simp [d, polyResidues]) ?_).mpr rfl
-    simp [List.length_flatten, List.map_ofFn, Function.comp_def, d, polyResidues]
-  have hslot (ft : Fin n_samp) :
-      rlweSlotShiftDetResidues d q ζ.val i₀.val
-          ((g.val + crtEvalSlot d q ζ.val i₀.val (polyResidues s'.coeffs)) % q) (r ft).val
-          (((List.ofFn fun t' => polyResidues (u t')).flatten.drop (ft.val * d)).take d)
-          (rlweRerandomizeResidues d q (polyResidues s'.coeffs)
-            (galoisAutomorphResidues d q k (polyResidues (B ft).mask.coeffs))
-            (galoisAutomorphResidues d q k (polyResidues (B ft).body.coeffs))).1
-          (rlweRerandomizeResidues d q (polyResidues s'.coeffs)
-            (galoisAutomorphResidues d q k (polyResidues (B ft).mask.coeffs))
-            (galoisAutomorphResidues d q k (polyResidues (B ft).body.coeffs))).2 =
-        (polyResidues (rlweSlotShiftDet ζ hprim i₀ (g + negacyclicCRTEquiv ζ hprim s' i₀)
-            (r ft) (u ft) (rlweRerandomize s' (Ciphertext.mapAut k hk (B ft)))).mask.coeffs,
-          polyResidues (rlweSlotShiftDet ζ hprim i₀ (g + negacyclicCRTEquiv ζ hprim s' i₀)
-            (r ft) (u ft) (rlweRerandomize s' (Ciphertext.mapAut k hk (B ft)))).body.coeffs) := by
-    rw [hg', huSlice ft, galoisAutomorphResidues_polyResidues k hk,
-      galoisAutomorphResidues_polyResidues k hk]
-    change rlweSlotShiftDetResidues d q ζ.val i₀.val
-        (g + negacyclicCRTEquiv ζ hprim s' i₀).val (r ft).val (polyResidues (u ft))
-        (rlweRerandomizeResidues d q (polyResidues s'.coeffs)
-          (polyResidues (Ciphertext.mapAut k hk (B ft)).mask.coeffs)
-          (polyResidues (Ciphertext.mapAut k hk (B ft)).body.coeffs)).1
-        (rlweRerandomizeResidues d q (polyResidues s'.coeffs)
-          (polyResidues (Ciphertext.mapAut k hk (B ft)).mask.coeffs)
-          (polyResidues (Ciphertext.mapAut k hk (B ft)).body.coeffs)).2 = _
-    rw [rlweRerandomizeResidues_eq, rlweSlotShiftDetResidues_eq]
-  rw [rlweTrialTransformResidues]
-  simp only [List.length_ofFn, ← encodeRLWEBatchResidues_polyResidues]
-  congr 1 <;> apply List.ext_getElem (by simp) fun t ht _ => by
-    have htn : t < n_samp := by simpa using ht
-    first
-    | simpa [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-        List.getD_eq_getElem?_getD, List.getElem?_ofFn, htn, Option.getD_some] using
-        congrArg Prod.fst (hslot ⟨t, htn⟩)
-    | simpa [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-        List.getD_eq_getElem?_getD, List.getElem?_ofFn, htn, Option.getD_some] using
-        congrArg Prod.snd (hslot ⟨t, htn⟩)
+      ((List.ofFn fun t' => polyResidues (u t')).flatten.drop (t.val * 2 ^ m)).take (2 ^ m) =
+        polyResidues (u t) :=
+    (List.sliceBlocks_iff_eq_flatten (fun t' => polyResidues (u t'))
+      (fun _ => by simp [polyResidues])
+      (by simp [List.length_flatten, List.map_ofFn, Function.comp_def, polyResidues])).mpr rfl
+  rw [rlweTrialTransformResidues, ← encodeRLWEBatchResidues_polyResidues]
+  simp only [List.length_ofFn, List.map_range_eq_ofFn, List.map_ofFn, Function.comp_def,
+    List.getD_ofFn, hg', huSlice, galoisAutomorphResidues_polyResidues k hk,
+    show ∀ t, galoisAutomorph k hk (B t).mask = (Ciphertext.mapAut k hk (B t)).mask from
+      fun _ => rfl,
+    show ∀ t, galoisAutomorph k hk (B t).body = (Ciphertext.mapAut k hk (B t)).body from
+      fun _ => rfl,
+    rlweRerandomizeResidues_eq, rlweSlotShiftDetResidues_eq ζ hprim]
 
 /-- Slice of `List.ofFn f` corresponding to block `(j, g, rep)` under `rlweBlockEquiv`. -/
 theorem slice_list_ofFn_rlweBlock {α : Type*} {d q N n_samp : ℕ}
@@ -290,26 +218,16 @@ theorem slice_list_ofFn_rlweBlock {α : Type*} {d q N n_samp : ℕ}
     (j : Fin d) (g : Fin q) (rep : Fin N) :
     ((List.ofFn f).drop (((j.val * q + g.val) * N + rep.val) * n_samp)).take n_samp =
       List.ofFn fun t : Fin n_samp => f (rlweBlockEquiv d q N n_samp (j, g, rep, t)) := by
-  let idx : ℕ := (j.val * q + g.val) * N + rep.val
-  have hidx_lt : idx < d * q * N := by
+  have hidx : (j.val * q + g.val) * N + rep.val < d * q * N := by
     have hlt := (finProdFinEquiv (finProdFinEquiv (j, g), rep)).isLt
-    change rep.val + N * (g.val + q * j.val) < d * q * N at hlt
-    have heq : idx = rep.val + N * (g.val + q * j.val) := by
-      dsimp only [idx]
-      ring
-    omega
-  have hbound : idx * n_samp + n_samp ≤ rlweS2DSamples d q N n_samp := by
-    calc idx * n_samp + n_samp = (idx + 1) * n_samp := by ring
-      _ ≤ (d * q * N) * n_samp := Nat.mul_le_mul_right n_samp hidx_lt
-      _ = rlweS2DSamples d q N n_samp := rfl
-  apply List.ext_getElem
-  · simp only [List.length_take, List.length_drop, List.length_ofFn]
-    exact Nat.min_eq_left (Nat.le_sub_of_add_le' hbound)
-  · intro t ht _
-    simp only [List.length_take, List.length_drop, List.length_ofFn] at ht
-    have ht_lt : t < n_samp := lt_of_lt_of_le ht (Nat.min_le_left _ _)
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
-    congr 1
-    exact Fin.ext (rlweBlockEquiv_val d q N n_samp j g rep ⟨t, ht_lt⟩).symm
+    simp only [finProdFinEquiv_apply_val] at hlt
+    nlinarith
+  have hbound : ((j.val * q + g.val) * N + rep.val) * n_samp + n_samp ≤
+      rlweS2DSamples d q N n_samp := by
+    simpa [rlweS2DSamples, Nat.succ_mul] using Nat.mul_le_mul_right n_samp hidx
+  refine List.ext_getElem (by simp [Nat.min_eq_left (Nat.le_sub_of_add_le' hbound)])
+    fun t _ ht => ?_
+  simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
+  exact congrArg f (Fin.ext (rlweBlockEquiv_val d q N n_samp j g rep ⟨t, by simpa using ht⟩).symm)
 
 end Cslib.Crypto.RLWE

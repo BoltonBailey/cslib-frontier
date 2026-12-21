@@ -103,9 +103,7 @@ theorem abs_polyDecomp_le {d q : ℕ} (b ℓ : ℕ) (a : Negacyclic (ZMod q) d)
     (j : Fin ℓ) (i : Fin d) :
     |(polyDecomp b ℓ a j).coeffs i| ≤ (2 ^ b - 1 : ℕ) := by
   rw [coeffs_polyDecomp, abs_of_nonneg (Int.natCast_nonneg _)]
-  have hlt : ((a.coeffs i).val / 2 ^ (j.val * b)) % 2 ^ b < 2 ^ b :=
-    Nat.mod_lt _ (Nat.two_pow_pos b)
-  exact Int.ofNat_le.mpr (Nat.le_sub_one_of_lt hlt)
+  exact Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (Nat.mod_lt _ (Nat.two_pow_pos b)))
 
 /-- Exact base-`2^b` recomposition: for arbitrary `[NeZero q]` with `q ≤ 2 ^ (ℓ * b)`, weighting
 `polyDecomp b ℓ a` by powers `2 ^ (j * b)` recovers `a`. -/
@@ -113,24 +111,17 @@ theorem polyDecomp_recompose {d q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 
     (a : Negacyclic (ZMod q) d) :
     (∑ j : Fin ℓ, (2 ^ (j.val * b) : ZMod q) • castPoly (polyDecomp b ℓ a j)) = a := by
   ext i
+  obtain ⟨x, hx, hval⟩ := Nat.exists_ofDigits_ofFn (B := 2 ^ b) (d := ℓ)
+    ((ZMod.val_lt (a.coeffs i)).trans_le (hq.trans_eq (by rw [mul_comm, pow_mul])))
+  have hcast := congrArg (Nat.cast (R := ZMod q)) (Nat.ofDigits_ofFn_eq_sum (2 ^ b) x ▸ hval)
+  simp only [Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ZMod.natCast_zmod_val,
+    ← pow_mul] at hcast
   simp only [Negacyclic.coeffs_sum, Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
     coeffs_mapPoly, Int.coe_castRingHom, coeffs_polyDecomp, smul_eq_mul, Int.cast_natCast]
-  have hlt : (a.coeffs i).val < (2 ^ b) ^ ℓ := by
-    rw [← pow_mul, mul_comm b ℓ]
-    exact lt_of_lt_of_le (ZMod.val_lt (a.coeffs i)) hq
-  obtain ⟨x, hx, hval⟩ := Nat.exists_ofDigits_ofFn hlt
-  have hnat : (∑ j : Fin ℓ, ((a.coeffs i).val / (2 ^ b) ^ j.val % 2 ^ b) * (2 ^ b) ^ j.val) =
-      (a.coeffs i).val := by
-    rw [← hval]
-    conv_rhs => rw [Nat.ofDigits_ofFn_eq_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Nat.ofDigits_ofFn_div_mod x hx j]
-  have hcast := congrArg (fun n : ℕ => (n : ZMod q)) hnat
-  simp only [Nat.cast_sum, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-    ZMod.natCast_zmod_val, ← pow_mul] at hcast
+  rw [← hval]
   conv_rhs => rw [← hcast]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [mul_comm b j.val, mul_comm]
+  rw [mul_comm j.val b, pow_mul, pow_mul, Nat.ofDigits_ofFn_div_mod x hx j, mul_comm]
 
 /-! ### RLWE Ciphertexts, Phase, Key-Switching, and Automorphism Key-Switching -/
 
@@ -260,14 +251,10 @@ if `‖u j‖_∞ ≤ B_u` and `‖e j‖_∞ ≤ B_e`, then `‖u ⬝ᵥ e‖_�
 theorem abs_dotProduct_le {d ℓ B_u B_e : ℕ} {u e : Fin ℓ → Negacyclic ℤ d}
     (hu : ∀ j i, |(u j).coeffs i| ≤ B_u) (he : ∀ j i, |(e j).coeffs i| ≤ B_e) (i : Fin d) :
     |(u ⬝ᵥ e).coeffs i| ≤ ℓ * d * B_u * B_e := by
-  have hcoeff : (u ⬝ᵥ e).coeffs i =
-      innerPoly (fun j => (u j).coeffs) (fun j => (e j).coeffs) i := by
-    have h := congrArg (fun p => p.coeffs i)
-      (Negacyclic.ofCoeffs_innerPoly (fun j => (u j).coeffs) (fun j => (e j).coeffs))
-    simpa only [Negacyclic.coeffs_ofCoeffs, Function.comp_def, Negacyclic.ofCoeffs_coeffs]
-      using h.symm
-  rw [hcoeff]
-  exact abs_innerPoly_le hu he i
+  have h := congrArg (fun p => p.coeffs i)
+    (Negacyclic.ofCoeffs_innerPoly (fun j => (u j).coeffs) (fun j => (e j).coeffs))
+  simp only [Function.comp_def, Negacyclic.ofCoeffs_coeffs] at h
+  exact h ▸ abs_innerPoly_le hu he i
 
 /-- Exact RLWE key-switching phase identity over arbitrary `[NeZero q]` with `q ≤ 2 ^ (ℓ * b)`:
 holds for arbitrary modular KSK error polynomials `e j` (supporting both standard and `t`-scaled
@@ -280,32 +267,14 @@ theorem phase_keySwitch {d q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (�
     (ct : Ciphertext d q) :
     (keySwitch b ℓ ksk ct).phase s =
       ct.phase s_in - ∑ j : Fin ℓ, castPoly (polyDecomp b ℓ ct.mask j) * e j := by
-  let u := polyDecomp b ℓ ct.mask
-  have hsum :
-      (∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).body) -
-        (∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).mask) * s =
-      ct.mask * s_in + ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
-    rw [Finset.sum_mul, ← Finset.sum_sub_distrib]
-    calc (∑ j : Fin ℓ, (castPoly (q := q) (u j) * (ksk.entries j).body -
-            castPoly (q := q) (u j) * (ksk.entries j).mask * s))
-        = ∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).phase s := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          simp only [Ciphertext.phase]
-          ring
-      _ = ∑ j : Fin ℓ,
-            (castPoly (q := q) (u j) * ((2 ^ (j.val * b) : ZMod q) • s_in) +
-              castPoly (q := q) (u j) * e j) := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [hksk j, mul_add]
-      _ = (∑ j : Fin ℓ, (2 ^ (j.val * b) : ZMod q) • castPoly (q := q) (u j)) * s_in +
-            ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
-          rw [Finset.sum_add_distrib, Finset.sum_mul]
-          congr 1
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [mul_smul_comm, smul_mul_assoc]
-      _ = ct.mask * s_in + ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
-          rw [polyDecomp_recompose b ℓ hq ct.mask]
-  simp only [Ciphertext.phase, keySwitch, neg_mul, sub_neg_eq_add]
+  simp only [Ciphertext.phase] at hksk
+  simp only [Ciphertext.phase, keySwitch, neg_mul, sub_neg_eq_add, Finset.sum_mul]
+  have hsum : (∑ j : Fin ℓ, castPoly (q := q) (polyDecomp b ℓ ct.mask j) * (ksk.entries j).body) -
+      (∑ j : Fin ℓ, castPoly (q := q) (polyDecomp b ℓ ct.mask j) * (ksk.entries j).mask * s) =
+      ct.mask * s_in + ∑ j : Fin ℓ, castPoly (q := q) (polyDecomp b ℓ ct.mask j) * e j := by
+    simp only [← Finset.sum_sub_distrib, mul_assoc, ← mul_sub, hksk, mul_add,
+      Finset.sum_add_distrib, mul_smul_comm, ← smul_mul_assoc, ← Finset.sum_mul,
+      polyDecomp_recompose b ℓ hq ct.mask]
   linear_combination -hsum
 
 /-- Integer-lifted RLWE key-switching phase identity and `ℓ_∞` noise upper bound
@@ -319,8 +288,8 @@ theorem phase_keySwitch_noise_le {d q : ℕ} [NeZero q] (b ℓ B_ksk : ℕ)
     (keySwitch b ℓ ksk ct).phase s = ct.phase s_in - castPoly e_ks ∧
       ∀ i : Fin d, |e_ks.coeffs i| ≤ ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk := by
   refine ⟨?_, fun i => abs_dotProduct_le (abs_polyDecomp_le b ℓ ct.mask) he i⟩
-  rw [phase_keySwitch b ℓ hq s s_in ksk (fun j => castPoly (e_int j)) hksk ct]
-  simp only [dotProduct, map_sum, map_mul]
+  simpa only [dotProduct, map_sum, map_mul] using
+    phase_keySwitch b ℓ hq s s_in ksk (fun j => castPoly (e_int j)) hksk ct
 
 /-- Modular phase identity for `automorphKeySwitch` with arbitrary KSK errors `e j`. -/
 theorem phase_automorphKeySwitch {d q : ℕ} [NeZero q] (b ℓ : ℕ)
@@ -334,9 +303,8 @@ theorem phase_automorphKeySwitch {d q : ℕ} [NeZero q] (b ℓ : ℕ)
     (automorphKeySwitch b ℓ k hk ksk ct).phase s =
       galoisAutomorph k hk (ct.phase s) -
         ∑ j : Fin ℓ, castPoly (polyDecomp b ℓ (galoisAutomorph k hk ct.mask) j) * e j := by
-  rw [automorphKeySwitch, phase_keySwitch b ℓ hq s (galoisAutomorph k hk s) ksk e hksk,
-    Ciphertext.phase_mapAut]
-  rfl
+  have h := phase_keySwitch b ℓ hq s (galoisAutomorph k hk s) ksk e hksk (ct.mapAut k hk)
+  rwa [Ciphertext.phase_mapAut] at h
 
 /-- RLWE automorphism key-switching phase identity and `ℓ_∞` noise upper bound:
 applying `automorphKeySwitch` yields phase `τ_k (ct.phase s) - castPoly e_ks` with
@@ -351,9 +319,8 @@ theorem phase_automorphKeySwitch_noise_le {d q : ℕ} [NeZero q] (b ℓ B_ksk : 
     (automorphKeySwitch b ℓ k hk ksk ct).phase s =
       galoisAutomorph k hk (ct.phase s) - castPoly e_ks ∧
       ∀ i : Fin d, |e_ks.coeffs i| ≤ ℓ * d * (2 ^ b - 1 : ℕ) * B_ksk := by
-  refine ⟨?_,
-    fun i => abs_dotProduct_le (abs_polyDecomp_le b ℓ (galoisAutomorph k hk ct.mask)) he i⟩
-  rw [phase_automorphKeySwitch b ℓ hq k hk s ksk (fun j => castPoly (e_int j)) hksk ct]
-  simp only [dotProduct, map_sum, map_mul]
+  have h := phase_keySwitch_noise_le b ℓ B_ksk hq s (galoisAutomorph k hk s) ksk e_int hksk he
+    (ct.mapAut k hk)
+  rwa [Ciphertext.phase_mapAut] at h
 
 end Cslib.Crypto.RLWE

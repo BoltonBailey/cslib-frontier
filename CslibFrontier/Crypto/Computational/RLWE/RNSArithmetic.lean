@@ -11,13 +11,6 @@ public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
 public import CslibFrontier.Foundations.NumberTheory.CRTCircle
 public import CslibFrontier.Foundations.NumberTheory.CRTSign
 
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-
 /-!
 # BEHZ '16 / HPS '19 RNS Arithmetic & Basis Conversion for FHE
 
@@ -147,11 +140,9 @@ theorem q_pos (i : Fin k) : 0 < B.q i := lt_trans zero_lt_one (B.hq i)
 
 theorem q_ne_zero (i : Fin k) : B.q i ≠ 0 := (B.q_pos i).ne'
 
-theorem qInt_pos (i : Fin k) : 0 < B.qInt i := by rw [qInt]; exact_mod_cast B.q_pos i
+theorem qInt_pos (i : Fin k) : 0 < B.qInt i := Int.natCast_pos.mpr (B.q_pos i)
 
-theorem Q_pos : 0 < B.Q :=
-  Finset.prod_induction B.q (fun n => 0 < n) (fun _ _ ha hb => Nat.mul_pos ha hb) Nat.one_pos
-    fun i _ => B.q_pos i
+theorem Q_pos : 0 < B.Q := Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun i _ => B.q_ne_zero i)
 
 theorem Q_ne_zero : B.Q ≠ 0 := B.Q_pos.ne'
 
@@ -170,11 +161,10 @@ theorem qInt_mul_cofactor (i : Fin k) : B.qInt i * B.cofactor i = (B.Q : ℤ) :=
   rw [cofactor, mul_crtCofactor, prod_qInt_eq_Q]
 
 theorem cofactorNat_pos (i : Fin k) : 0 < B.cofactorNat i :=
-  Finset.prod_induction B.q (fun n => 0 < n) (fun _ _ ha hb => Nat.mul_pos ha hb) Nat.one_pos
-    fun j _ => B.q_pos j
+  Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => B.q_ne_zero j)
 
-theorem cofactor_pos (i : Fin k) : 0 < B.cofactor i := by
-  rw [cofactor_eq_natCast]; exact_mod_cast B.cofactorNat_pos i
+theorem cofactor_pos (i : Fin k) : 0 < B.cofactor i :=
+  B.cofactor_eq_natCast i ▸ Int.natCast_pos.mpr (B.cofactorNat_pos i)
 
 theorem q_dvd_cofactorNat {i j : Fin k} (hij : i ≠ j) : B.q i ∣ B.cofactorNat j :=
   dvd_prod_of_mem B.q (mem_erase.mpr ⟨hij, mem_univ i⟩)
@@ -192,9 +182,8 @@ theorem cofactorNat_mul_invZMod (i : Fin k) :
 theorem cofactor_mul_inv_modEq (i : Fin k) :
     B.cofactor i * B.inv i ≡ 1 [ZMOD B.qInt i] := by
   have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
-  rw [qInt, ← ZMod.intCast_eq_intCast_iff, Int.cast_mul, Int.cast_one, cofactor_eq_natCast,
-    inv, Int.cast_natCast, Int.cast_natCast, ZMod.natCast_zmod_val]
-  exact B.cofactorNat_mul_invZMod i
+  rw [qInt, ← ZMod.intCast_eq_intCast_iff]
+  simpa [cofactor_eq_natCast, inv] using B.cofactorNat_mul_invZMod i
 
 end RNSBasis
 
@@ -299,17 +288,8 @@ theorem rnsPolyEquiv_phase {k d : ℕ} (B : RNSBasis k)
 theorem rnsCoeffUnsignedOfRes_intCast {k : ℕ} (B : RNSBasis k) (x : ℤ) (i : Fin k) :
     rnsCoeffUnsignedOfRes B (fun j => (x : ZMod (B.q j))) i = rnsCoeffUnsigned B x i := by
   have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
-  have hmem := crtCoefficient_mem (B.qInt_pos i) (B.inv i) x
-  have hcast :
-      ((rnsCoeffUnsigned B x i : ℤ) : ZMod (B.q i)) = (x : ZMod (B.q i)) * B.invZMod i := by
-    rw [rnsCoeffUnsigned, crtCoefficient, RNSBasis.qInt, ZMod.intCast_mod, Int.cast_mul,
-      RNSBasis.inv, Int.cast_natCast, ZMod.natCast_zmod_val]
-  have hnat : rnsCoeffUnsigned B x i = (((rnsCoeffUnsigned B x i).toNat : ℕ) : ℤ) :=
-    (Int.toNat_of_nonneg hmem.1).symm
-  have hlt : (rnsCoeffUnsigned B x i).toNat < B.q i := by
-    have : (rnsCoeffUnsigned B x i : ℤ) < (B.q i : ℤ) := hmem.2
-    omega
-  rw [rnsCoeffUnsignedOfRes, ← hcast, hnat, Int.cast_natCast, ZMod.val_natCast_of_lt hlt]
+  rw [rnsCoeffUnsignedOfRes, rnsCoeffUnsigned, crtCoefficient, RNSBasis.qInt, ← ZMod.val_intCast]
+  simp [RNSBasis.inv]
 
 theorem rnsCoeffUnsigned_modEq {k : ℕ} (B : RNSBasis k) (x : ℤ) (i : Fin k) :
     rnsCoeffUnsigned B x i * B.cofactor i ≡ x [ZMOD B.qInt i] :=
@@ -321,29 +301,25 @@ theorem rnsCoeffCentered_modEq {k : ℕ} (B : RNSBasis k) (x : ℤ) (i : Fin k) 
     ZMod.coe_valMinAbs, RNSBasis.cofactor_eq_natCast, Int.cast_natCast, mul_assoc,
     mul_comm (B.invZMod i), B.cofactorNat_mul_invZMod i, mul_one]
 
+private theorem rns_sum_div_qInt {k : ℕ} (B : RNSBasis k) (c : Fin k → ℤ) :
+    (∑ i : Fin k, (c i : ℚ) / (B.qInt i : ℚ)) =
+      ((∑ i : Fin k, c i * B.cofactor i : ℤ) : ℚ) / (B.Q : ℕ) := by
+  simp only [Int.cast_sum, Int.cast_mul, div_eq_mul_inv, sum_mul]
+  refine sum_congr rfl fun i _ => ?_
+  rw [← div_eq_mul_inv, ← div_eq_mul_inv,
+    show ((B.Q : ℕ) : ℚ) = (B.qInt i : ℚ) * (B.cofactor i : ℚ) by
+      exact_mod_cast (B.qInt_mul_cofactor i).symm,
+    mul_div_mul_right _ _ (by exact_mod_cast (B.cofactor_pos i).ne')]
+
 /-- Integer CRT sum identity derived directly from `Cslib.crt_circle_identity`:
 any valid CRT coefficient vector satisfies `∑ i, c_i * Q_i = x + z * Q` for some `z : ℤ`. -/
 theorem rns_crt_sum_eq_add_mul {k : ℕ} (B : RNSBasis k) (c : Fin k → ℤ) (x : ℤ)
     (hc : ∀ i, c i * B.cofactor i ≡ x [ZMOD B.qInt i]) :
     ∃ z : ℤ, (∑ i : Fin k, c i * B.cofactor i) = x + z * (B.Q : ℤ) := by
   obtain ⟨z, hz⟩ := crt_circle_identity B.qInt c x B.qInt_pos B.hcop_int hc
-  rw [B.prod_qInt_eq_Q] at hz
-  refine ⟨z, ?_⟩
-  have hQ0 : ((B.Q : ℤ) : ℚ) ≠ 0 := by exact_mod_cast B.Q_ne_zero
-  have hmul : (∑ i : Fin k, (c i : ℚ) * (B.cofactor i : ℚ)) =
-      ((B.Q : ℤ) : ℚ) * (∑ i : Fin k, (c i : ℚ) / (B.qInt i : ℚ)) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun i _ => ?_
-    have hqi : (B.qInt i : ℚ) ≠ 0 := by exact_mod_cast (B.qInt_pos i).ne'
-    have hQi : ((B.Q : ℤ) : ℚ) = (B.qInt i : ℚ) * (B.cofactor i : ℚ) := by
-      exact_mod_cast (B.qInt_mul_cofactor i).symm
-    rw [hQi]; field_simp
-  have hrat : (∑ i : Fin k, (c i : ℚ) * (B.cofactor i : ℚ)) =
-      (x : ℚ) + (z : ℚ) * ((B.Q : ℤ) : ℚ) := by
-    rw [hmul, show ∑ i, (c i : ℚ) / (B.qInt i : ℚ) = (x : ℚ) / ((B.Q : ℤ) : ℚ) + (z : ℚ) by
-      linarith]
-    field_simp
-  exact_mod_cast hrat
+  rw [B.prod_qInt_eq_Q, rns_sum_div_qInt, Int.cast_natCast, ← sub_div,
+    div_eq_iff (by exact_mod_cast B.Q_ne_zero), sub_eq_iff_eq_add'] at hz
+  exact ⟨z, by exact_mod_cast hz⟩
 
 /-- BEHZ '16 unsigned fast base conversion `FastBconv(r, p) = ∑ i, c_i * Q_i mod p`,
 computed purely from the RNS residues `r` in basis `B`. -/
@@ -366,35 +342,17 @@ theorem fastBconv_overflow_unsigned {k : ℕ} (B : RNSBasis k) (hk : 1 ≤ k) (x
         (x % (B.Q : ℤ)) + α * (B.Q : ℤ) ∧
       0 ≤ α ∧ α ≤ (k : ℤ) - 1 := by
   obtain ⟨z, hz⟩ := rns_crt_sum_eq_add_mul B (rnsCoeffUnsigned B x) x (rnsCoeffUnsigned_modEq B x)
-  have hQ : (0 : ℤ) < (B.Q : ℤ) := by exact_mod_cast B.Q_pos
-  let α : ℤ := z + x / (B.Q : ℤ)
-  have heq : (∑ i : Fin k, rnsCoeffUnsigned B x i * B.cofactor i) =
-      (x % (B.Q : ℤ)) + α * (B.Q : ℤ) := by
-    have hdiv := Int.mul_ediv_add_emod x (B.Q : ℤ)
-    rw [hz]; dsimp only [α]; linarith
+  have hQ : (0 : ℤ) < (B.Q : ℤ) := Int.natCast_pos.mpr B.Q_pos
   have hsum_nonneg : 0 ≤ ∑ i : Fin k, rnsCoeffUnsigned B x i * B.cofactor i :=
     sum_nonneg fun i _ =>
       mul_nonneg (crtCoefficient_mem (B.qInt_pos i) (B.inv i) x).1 (B.cofactor_pos i).le
-  have hsum_lt : (∑ i : Fin k, rnsCoeffUnsigned B x i * B.cofactor i) <
-      (k : ℤ) * (B.Q : ℤ) := by
-    calc (∑ i : Fin k, rnsCoeffUnsigned B x i * B.cofactor i)
-        ≤ ∑ i : Fin k, ((B.qInt i - 1) * B.cofactor i) := sum_le_sum fun i _ =>
-          mul_le_mul_of_nonneg_right
-            (by
-              unfold rnsCoeffUnsigned
-              linarith [(crtCoefficient_mem (B.qInt_pos i) (B.inv i) x).2])
-            (B.cofactor_pos i).le
-      _ ≤ ∑ _i : Fin k, ((B.Q : ℤ) - 1) := sum_le_sum fun i _ => by
-          have := B.qInt_mul_cofactor i; have := B.cofactor_pos i; linarith
-      _ = (k : ℤ) * ((B.Q : ℤ) - 1) := by simp [mul_sub]
-      _ < (k : ℤ) * (B.Q : ℤ) := by
-          have hk' : (0 : ℤ) < (k : ℤ) := by exact_mod_cast hk
-          nlinarith
-  have hmod_lo : 0 ≤ x % (B.Q : ℤ) := Int.emod_nonneg x hQ.ne'
-  have hmod_hi : x % (B.Q : ℤ) < (B.Q : ℤ) := Int.emod_lt_of_pos x hQ
-  refine ⟨α, heq, ?_, ?_⟩
-  · nlinarith
-  · nlinarith
+  have hsum_lt : (∑ i : Fin k, rnsCoeffUnsigned B x i * B.cofactor i) < ∑ _i : Fin k, (B.Q : ℤ) :=
+    sum_lt_sum_of_nonempty ⟨⟨0, hk⟩, mem_univ _⟩ fun i _ => B.qInt_mul_cofactor i ▸
+      mul_lt_mul_of_pos_right (crtCoefficient_mem (B.qInt_pos i) (B.inv i) x).2 (B.cofactor_pos i)
+  simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum_lt
+  refine ⟨z + x / (B.Q : ℤ), by linarith [Int.mul_ediv_add_emod x (B.Q : ℤ)],
+    by nlinarith [Int.emod_lt_of_pos x hQ, Int.mul_ediv_add_emod x (B.Q : ℤ)],
+    by nlinarith [Int.emod_nonneg x hQ.ne', Int.mul_ediv_add_emod x (B.Q : ℤ)]⟩
 
 /-- **Centered Fast Base Conversion Overflow**: for any `x : ZMod B.Q`, using centered CRT
 coefficients `c_i = ((rnsRingEquiv B x i * B.invZMod i).valMinAbs)`, the lift satisfies
@@ -405,53 +363,45 @@ theorem fastBconv_overflow_centered {k : ℕ} (B : RNSBasis k) (x : ZMod B.Q) :
       (∑ i : Fin k, c i * B.cofactor i) = x.valMinAbs + α * (B.Q : ℤ) ∧
       2 * |α| ≤ (k : ℤ) ∧ |α| ≤ (k / 2 : ℕ) := by
   intro c
+  have : NeZero B.Q := ⟨B.Q_ne_zero⟩
+  rcases ZMod.valMinAbs_mem_Ioc x with ⟨hx1, hx2⟩
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · have : NeZero B.Q := ⟨B.Q_ne_zero⟩
-    have hQ1 : B.Q = 1 := by simp [RNSBasis.Q]
-    have hQZ : (B.Q : ℤ) = 1 := by exact_mod_cast hQ1
-    have hx1 := (ZMod.valMinAbs_mem_Ioc x).1
-    have hx2 := (ZMod.valMinAbs_mem_Ioc x).2
-    rw [hQZ] at hx1 hx2
-    have hx0 : x.valMinAbs = 0 := by omega
-    exact ⟨0, by simp [hx0], by simp, by simp⟩
-  · have hres : rnsRingEquiv B x = fun j => (x.valMinAbs : ZMod (B.q j)) := by
-      funext j
-      rw [← rnsRingEquiv_intCast B x.valMinAbs j, ZMod.coe_valMinAbs]
-    have hc : ∀ i, c i * B.cofactor i ≡ x.valMinAbs [ZMOD B.qInt i] := fun i => by
-      simpa only [c, hres] using rnsCoeffCentered_modEq B x.valMinAbs i
-    obtain ⟨α, hα⟩ := rns_crt_sum_eq_add_mul B c x.valMinAbs hc
-    have : NeZero B.Q := ⟨B.Q_ne_zero⟩
-    have hQ : (0 : ℤ) < (B.Q : ℤ) := by exact_mod_cast B.Q_pos
-    have hx_ioc := ZMod.valMinAbs_mem_Ioc x
-    have hterm : ∀ i : Fin k,
-        -(B.Q : ℤ) < 2 * (c i * B.cofactor i) ∧ 2 * (c i * B.cofactor i) ≤ (B.Q : ℤ) := by
-      intro i
-      have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
-      have hci := ZMod.valMinAbs_mem_Ioc (rnsRingEquiv B x i * B.invZMod i)
-      change -(B.qInt i) < c i * 2 ∧ c i * 2 ≤ B.qInt i at hci
-      have hcof : 0 < B.cofactor i := B.cofactor_pos i
-      rw [← B.qInt_mul_cofactor i]
-      constructor <;> nlinarith
-    have hsum_lo : -(k : ℤ) * (B.Q : ℤ) < 2 * ∑ i : Fin k, c i * B.cofactor i := by
-      rw [mul_sum]
-      calc -(k : ℤ) * (B.Q : ℤ) = ∑ _i : Fin k, -(B.Q : ℤ) := by simp
-        _ < ∑ i : Fin k, 2 * (c i * B.cofactor i) :=
-          sum_lt_sum_of_nonempty ⟨⟨0, hk⟩, mem_univ _⟩ fun i _ => (hterm i).1
-    have hsum_hi : 2 * ∑ i : Fin k, c i * B.cofactor i ≤ (k : ℤ) * (B.Q : ℤ) := by
-      rw [mul_sum]
-      calc ∑ i : Fin k, 2 * (c i * B.cofactor i) ≤ ∑ _i : Fin k, (B.Q : ℤ) :=
-            sum_le_sum fun i _ => (hterm i).2
-        _ = (k : ℤ) * (B.Q : ℤ) := by simp
-    have hsub : 2 * α * (B.Q : ℤ) =
-        2 * (∑ i : Fin k, c i * B.cofactor i) - 2 * x.valMinAbs := by linarith
-    have hlo : -((k : ℤ) + 1) * (B.Q : ℤ) < 2 * α * (B.Q : ℤ) := by
-      rw [hsub]; linarith [hx_ioc.2]
-    have hhi : 2 * α * (B.Q : ℤ) < ((k : ℤ) + 1) * (B.Q : ℤ) := by
-      rw [hsub]; linarith [hx_ioc.1]
-    have h2α_lo : -((k : ℤ) + 1) < 2 * α := by nlinarith
-    have h2α_hi : 2 * α < (k : ℤ) + 1 := by nlinarith
-    exact ⟨α, hα, by rcases abs_cases α with ⟨h1, _⟩ | ⟨h1, _⟩ <;> omega,
-      by rcases abs_cases α with ⟨h1, _⟩ | ⟨h1, _⟩ <;> omega⟩
+  · have hQ1 : (B.Q : ℤ) = 1 := by simp [RNSBasis.Q]
+    exact ⟨0, by simp [show x.valMinAbs = 0 by omega], by simp, by simp⟩
+  obtain ⟨α, hα⟩ := rns_crt_sum_eq_add_mul B c x.valMinAbs fun i => by
+    simpa only [c, show rnsRingEquiv B x = fun j => (x.valMinAbs : ZMod (B.q j)) from
+      funext fun j => by rw [← rnsRingEquiv_intCast, ZMod.coe_valMinAbs]] using
+      rnsCoeffCentered_modEq B x.valMinAbs i
+  have hterm (i : Fin k) :
+      -(B.Q : ℤ) < 2 * (c i * B.cofactor i) ∧ 2 * (c i * B.cofactor i) ≤ (B.Q : ℤ) := by
+    have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
+    have : -(B.q i : ℤ) < c i * 2 ∧ c i * 2 ≤ B.q i := ZMod.valMinAbs_mem_Ioc _
+    have : (B.q i : ℤ) * B.cofactor i = B.Q := B.qInt_mul_cofactor i
+    constructor <;> nlinarith [B.cofactor_pos i]
+  have hlo : -(k : ℤ) * (B.Q : ℤ) < 2 * ∑ i : Fin k, c i * B.cofactor i := by
+    simpa [mul_sum] using sum_lt_sum_of_nonempty ⟨⟨0, hk⟩, mem_univ _⟩ fun i _ => (hterm i).1
+  have hhi : 2 * ∑ i : Fin k, c i * B.cofactor i ≤ (k : ℤ) * (B.Q : ℤ) := by
+    simpa [mul_sum] using sum_le_sum fun i (_ : i ∈ univ) => (hterm i).2
+  have hQ : (0 : ℤ) < B.Q := Int.natCast_pos.mpr B.Q_pos
+  have : -(k : ℤ) ≤ 2 * α ∧ 2 * α ≤ k := ⟨by nlinarith, by nlinarith⟩
+  have h2abs : 2 * |α| ≤ (k : ℤ) := by rcases abs_cases α with ⟨_, _⟩ | ⟨_, _⟩ <;> omega
+  exact ⟨α, hα, h2abs, by omega⟩
+
+private theorem fastBconv_cast_eq {k : ℕ} (B : RNSBasis k) (c : Fin k → ℤ) (m : ℕ) :
+    (∑ i : Fin k, (c i : ZMod m) * (B.cofactorNat i : ZMod m)) =
+      ((∑ i : Fin k, c i * B.cofactor i : ℤ) : ZMod m) := by
+  simp [RNSBasis.cofactor_eq_natCast]
+
+private theorem sk_exact_step {Q m_sk p : ℕ} (hcop : Nat.Coprime Q m_sk) {x α : ℤ}
+    {f : ∀ m : ℕ, ZMod m} (hf : ∀ m, f m = ((x + α * (Q : ℤ) : ℤ) : ZMod m))
+    (g : ZMod m_sk → ZMod p) (hg : g (α : ZMod m_sk) = (α : ZMod p)) :
+    f p - g ((f m_sk - (x : ZMod m_sk)) * (Q : ZMod m_sk)⁻¹) * (Q : ZMod p) = (x : ZMod p) := by
+  have hrec : (f m_sk - (x : ZMod m_sk)) * (Q : ZMod m_sk)⁻¹ = (α : ZMod m_sk) := by
+    rw [hf m_sk]
+    push_cast
+    rw [add_sub_cancel_left, mul_assoc, ZMod.coe_mul_inv_eq_one Q hcop, mul_one]
+  rw [hrec, hg, hf p]
+  simp only [Int.cast_add, Int.cast_mul, Int.cast_natCast, add_sub_cancel_right]
 
 /-- **BEHZ '16 / Shenoy–Kumaresan Exact Base Conversion (Unsigned)**: given RNS residues `r` in
 basis `B` and redundant residue `r_sk` mod `m_sk`, recovers the exact overflow `α ∈ [0, k - 1]`
@@ -469,34 +419,15 @@ theorem behz_exactBconvSK_eq {k : ℕ} (B : RNSBasis k) (m_sk : ℕ)
     {x : ℤ} (hx0 : 0 ≤ x) (hxQ : x < (B.Q : ℤ)) (p : ℕ) :
     behzExactBconvSK B m_sk (fun i => (x : ZMod (B.q i))) (x : ZMod m_sk) p = (x : ZMod p) := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · have hQ1 : B.Q = 1 := by simp [RNSBasis.Q]
-    have hx_zero : x = 0 := by omega
-    subst hx_zero
-    simp [behzExactBconvSK, fastBconv]
+  · simp only [RNSBasis.Q, Fin.prod_univ_zero, Nat.cast_one] at hxQ
+    simp [show x = 0 by omega, behzExactBconvSK, fastBconv]
   obtain ⟨α, hα, hα0, hαhi⟩ := fastBconv_overflow_unsigned B hk x
   rw [Int.emod_eq_of_lt hx0 hxQ] at hα
-  have hfast : ∀ m : ℕ, fastBconv B (fun i => (x : ZMod (B.q i))) m =
-      ((x + α * (B.Q : ℤ) : ℤ) : ZMod m) := fun m => by
-    rw [← hα, fastBconv, Int.cast_sum]
-    refine sum_congr rfl fun i _ => ?_
-    rw [rnsCoeffUnsignedOfRes_intCast, Int.cast_mul, RNSBasis.cofactor_eq_natCast,
-      Int.cast_natCast]
-  have hα_zmod : (fastBconv B (fun i => (x : ZMod (B.q i))) m_sk - (x : ZMod m_sk)) *
-      (B.Q : ZMod m_sk)⁻¹ = (α : ZMod m_sk) := by
-    rw [hfast m_sk, Int.cast_add, Int.cast_mul, Int.cast_natCast, add_sub_cancel_left, mul_assoc,
-      ZMod.coe_mul_inv_eq_one B.Q hcop, mul_one]
-  have hα_val : (((fastBconv B (fun i => (x : ZMod (B.q i))) m_sk - (x : ZMod m_sk)) *
-      (B.Q : ZMod m_sk)⁻¹).val : ℤ) = α := by
-    rw [hα_zmod]
-    have hnat : α = (α.toNat : ℤ) := (Int.toNat_of_nonneg hα0).symm
-    have hlt : α.toNat < m_sk := by omega
-    rw [hnat, Int.cast_natCast, ZMod.val_natCast_of_lt hlt]
-  unfold behzExactBconvSK
-  dsimp only
-  rw [hfast p, show (((fastBconv B (fun i => (x : ZMod (B.q i))) m_sk - (x : ZMod m_sk)) *
-      (B.Q : ZMod m_sk)⁻¹).val : ZMod p) = (α : ZMod p) by
-    rw [← hα_val, Int.cast_natCast]]
-  push_cast; ring
+  have : NeZero m_sk := ⟨by omega⟩
+  exact sk_exact_step (α := α) hcop
+    (fun m => by simp only [fastBconv, rnsCoeffUnsignedOfRes_intCast, fastBconv_cast_eq, hα])
+    (fun z => (z.val : ZMod p))
+    (by rw [← Int.cast_natCast, ZMod.val_intCast, Int.emod_eq_of_lt hα0 (by omega)])
 
 /-- **BEHZ '16 / Shenoy–Kumaresan Exact Base Conversion (Centered)**: uses centered CRT
 coefficients `c_i^± ∈ (-q_i/2, q_i/2]` and centered overflow recovery `α ∈ (-m_sk/2, m_sk/2]`
@@ -516,27 +447,15 @@ theorem behz_exactBconvSK_centered_eq {k : ℕ} (B : RNSBasis k) (m_sk : ℕ)
       (x : ZMod p) := by
   have : NeZero B.Q := ⟨B.Q_ne_zero⟩
   have : NeZero m_sk := ⟨by omega⟩
-  have hx_vma : (x : ZMod B.Q).valMinAbs = x := (ZMod.valMinAbs_spec (x : ZMod B.Q) x).mpr
-    ⟨rfl, by rcases abs_cases x with ⟨h, _⟩ | ⟨h, _⟩ <;> constructor <;> linarith⟩
+  have hvma {M : ℕ} [NeZero M] {z : ℤ} (hz : 2 * |z| < (M : ℤ)) : (z : ZMod M).valMinAbs = z :=
+    (ZMod.valMinAbs_spec _ z).mpr
+      ⟨rfl, by rcases abs_cases z with ⟨h, _⟩ | ⟨h, _⟩ <;> constructor <;> omega⟩
   obtain ⟨α, hα, -, hα_div⟩ := fastBconv_overflow_centered B (x : ZMod B.Q)
-  have hres : rnsRingEquiv B (x : ZMod B.Q) = fun i => (x : ZMod (B.q i)) := by
-    funext i; exact rnsRingEquiv_intCast B x i
-  rw [hres, hx_vma] at hα
-  have hfast : ∀ m : ℕ, fastBconvCentered B (fun i => (x : ZMod (B.q i))) m =
-      ((x + α * (B.Q : ℤ) : ℤ) : ZMod m) := fun m => by
-    rw [← hα, fastBconvCentered, Int.cast_sum]
-    refine sum_congr rfl fun i _ => ?_
-    rw [Int.cast_mul, RNSBasis.cofactor_eq_natCast, Int.cast_natCast]
-  have hα_zmod : (fastBconvCentered B (fun i => (x : ZMod (B.q i))) m_sk - (x : ZMod m_sk)) *
-      (B.Q : ZMod m_sk)⁻¹ = (α : ZMod m_sk) := by
-    rw [hfast m_sk, Int.cast_add, Int.cast_mul, Int.cast_natCast, add_sub_cancel_left, mul_assoc,
-      ZMod.coe_mul_inv_eq_one B.Q hcop, mul_one]
-  have hα_vma : (α : ZMod m_sk).valMinAbs = α := (ZMod.valMinAbs_spec (α : ZMod m_sk) α).mpr
-    ⟨rfl, by rcases abs_cases α with ⟨h1, _⟩ | ⟨h1, _⟩ <;> constructor <;> omega⟩
-  unfold behzExactBconvSKCentered
-  dsimp only
-  rw [hα_zmod, hα_vma, hfast p]
-  push_cast; ring
+  rw [show rnsRingEquiv B (x : ZMod B.Q) = fun i => (x : ZMod (B.q i)) from
+    funext (rnsRingEquiv_intCast B x), hvma hx] at hα
+  exact sk_exact_step (α := α) hcop
+    (fun m => by rw [fastBconvCentered, fastBconv_cast_eq, hα])
+    (fun z => (z.valMinAbs : ZMod p)) (by rw [hvma (by omega)])
 
 /-- Coefficientwise lift of unsigned Shenoy–Kumaresan exact base conversion to `Negacyclic`. -/
 @[expose] def behzExactBconvSKPoly {k d : ℕ} (B : RNSBasis k) (m_sk : ℕ)
@@ -551,9 +470,8 @@ theorem behz_exactBconvSKPoly_eq {k d : ℕ} (B : RNSBasis k) (m_sk : ℕ)
     (f : Negacyclic ℤ d) (hf0 : ∀ j, 0 ≤ f.coeffs j) (hfQ : ∀ j, f.coeffs j < (B.Q : ℤ))
     (p : ℕ) :
     behzExactBconvSKPoly B m_sk (fun i => castPoly (q := B.q i) f) (castPoly (q := m_sk) f) p =
-      castPoly (q := p) f := by
-  ext j
-  exact behz_exactBconvSK_eq B m_sk hcop hms (hf0 j) (hfQ j) p
+      castPoly (q := p) f :=
+  Negacyclic.ext (funext fun j => behz_exactBconvSK_eq B m_sk hcop hms (hf0 j) (hfQ j) p)
 
 /-! ## Section 3: HPS '19 Exact & Dyadic BFV Scale-and-Round -/
 
@@ -564,17 +482,13 @@ theorem hps_simpleScaling_exact {k : ℕ} (B : RNSBasis k) (t : ℕ) (x : ℤ) (
     round (∑ i : Fin k, (((t : ℤ) * c i : ℤ) : ℚ) / (B.qInt i : ℚ)) ≡
       round ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ)) [ZMOD (t : ℤ)] := by
   obtain ⟨z, hz⟩ := crt_circle_identity B.qInt c x B.qInt_pos B.hcop_int hc
-  rw [B.prod_qInt_eq_Q] at hz
-  have hsum : (∑ i : Fin k, (((t : ℤ) * c i : ℤ) : ℚ) / (B.qInt i : ℚ)) =
-      (((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ) + (((t : ℤ) * z : ℤ) : ℚ) := by
-    have hmul : (∑ i : Fin k, (((t : ℤ) * c i : ℤ) : ℚ) / (B.qInt i : ℚ)) =
-        (t : ℚ) * (∑ i : Fin k, (c i : ℚ) / (B.qInt i : ℚ)) := by
-      rw [mul_sum]; refine sum_congr rfl fun i _ => ?_; push_cast; ring
-    rw [hmul, show ∑ i, (c i : ℚ) / (B.qInt i : ℚ) = (x : ℚ) / ((B.Q : ℤ) : ℚ) + (z : ℚ) by
-      linarith]
-    push_cast; ring
-  rw [hsum, round_add_intCast]
-  exact (Int.modEq_iff_dvd).mpr ⟨-z, by ring⟩
+  rw [B.prod_qInt_eq_Q, sub_eq_iff_eq_add] at hz
+  rw [show (∑ i : Fin k, (((t : ℤ) * c i : ℤ) : ℚ) / (B.qInt i : ℚ)) =
+      (((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ) + (((t : ℤ) * z : ℤ) : ℚ) by
+      simp only [Int.cast_mul, Int.cast_natCast, mul_div_assoc, ← mul_sum, hz]
+      ring,
+    round_add_intCast]
+  exact Int.modEq_iff_dvd.mpr ⟨-z, by ring⟩
 
 /-- HPS '19 `prec`-bit dyadic RNS simple scaling via `Cslib.crtCircleApprox`. -/
 @[expose] def hpsSimpleScalingDyadic {k : ℕ} (B : RNSBasis k) (t prec : ℕ) (c : Fin k → ℤ) : ℤ :=
@@ -594,35 +508,18 @@ theorem hps_simpleScaling_dyadic {k : ℕ} (B : RNSBasis k) (t prec : ℕ)
       round ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ)) [ZMOD (t : ℤ)] := by
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · simp [hpsSimpleScalingDyadic]
-  have htQ : (0 : ℚ) < (t : ℚ) := by exact_mod_cast ht
-  have hεt : (Fintype.card (Fin k) : ℚ) / (2 : ℚ) ^ prec < ε / (t : ℚ) := by
+  have htQ : (0 : ℚ) < (t : ℚ) := Nat.cast_pos.mpr ht
+  obtain ⟨z, hz⟩ := crt_dyadicCircleApprox_close B.qInt c x prec B.qInt_pos B.hcop_int hc (by
     rw [Fintype.card_fin, lt_div_iff₀ htQ]
-    simpa [mul_div_right_comm] using hprec
-  obtain ⟨z, hz⟩ := crt_dyadicCircleApprox_close B.qInt c x prec B.qInt_pos B.hcop_int hc hεt
-  rw [B.prod_qInt_eq_Q] at hz
-  have hclose : |(t : ℚ) * crtCircleApprox B.qInt prec c -
-      ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ) + (((t : ℤ) * z : ℤ) : ℚ))| < ε := by
-    have hmul : (t : ℚ) * |dyadicCircleApprox prec (fun i => (c i : ℚ) / B.qInt i) -
-        (x : ℚ) / (B.Q : ℤ) - z| < (t : ℚ) * (ε / (t : ℚ)) :=
-      mul_lt_mul_of_pos_left hz htQ
-    rw [← abs_of_pos htQ, ← abs_mul, abs_of_pos htQ, mul_div_cancel₀ _ htQ.ne'] at hmul
-    convert hmul using 2
-    rw [crtCircleApprox]; push_cast; ring
-  set r : ℤ := round ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ))
-  have hdist : |(t : ℚ) * crtCircleApprox B.qInt prec c - ((r + (t : ℤ) * z : ℤ) : ℚ)| < 1 / 2 := by
-    have hsplit : (t : ℚ) * crtCircleApprox B.qInt prec c - ((r + (t : ℤ) * z : ℤ) : ℚ) =
-        ((t : ℚ) * crtCircleApprox B.qInt prec c -
-          ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ) + (((t : ℤ) * z : ℤ) : ℚ))) +
-        ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ) - (r : ℚ)) := by push_cast; ring
-    rw [hsplit]
-    exact (abs_add_le _ _).trans_lt (by linarith)
-  have hround : hpsSimpleScalingDyadic B t prec c = r + (t : ℤ) * z := by
-    unfold hpsSimpleScalingDyadic
-    rw [round_eq_iff, Set.mem_Ico]
-    rw [abs_lt] at hdist
-    constructor <;> linarith
-  rw [hround]
-  exact (Int.modEq_iff_dvd).mpr ⟨-z, by ring⟩
+    simpa [mul_div_right_comm] using hprec)
+  rw [show hpsSimpleScalingDyadic B t prec c =
+      round ((((t : ℤ) * x : ℤ) : ℚ) / (B.Q : ℕ)) + (t : ℤ) * z by
+    rw [hpsSimpleScalingDyadic, round_eq_iff, Set.mem_Ico]
+    have hmul := abs_lt.mp (B.prod_qInt_eq_Q ▸ hz)
+    have hne := abs_lt.mp hnoise
+    push_cast [crtCircleApprox] at hmul hne ⊢
+    constructor <;> nlinarith [mul_div_cancel₀ ε htQ.ne', mul_div_assoc (t : ℚ) (x : ℚ) (B.Q : ℚ)]]
+  exact Int.modEq_iff_dvd.mpr ⟨-z, by ring⟩
 
 /-- Exact HPS '19 RNS BFV decryption from the RNS representation of `ct.phase s`. -/
 @[expose] def hpsRNSBFVDecryptExact {k d : ℕ} (B : RNSBasis k) (t : ℕ)
@@ -635,18 +532,14 @@ private theorem rnsPhase_coeff_crt_modEq {k d : ℕ} (B : RNSBasis k)
     (s : Negacyclic (ZMod B.Q) d) (ct : Ciphertext d B.Q) (j : Fin d) (i : Fin k) :
     rnsCoeffUnsignedOfRes B (fun l => (rnsPolyEquiv B d (ct.phase s) l).coeffs j) i *
         B.cofactor i ≡ ((ct.phase s).coeffs j).valMinAbs [ZMOD B.qInt i] := by
-  set x : ℤ := ((ct.phase s).coeffs j).valMinAbs
-  have hres : (fun l => (rnsPolyEquiv B d (ct.phase s) l).coeffs j) =
-      (fun l => (x : ZMod (B.q l))) := by
-    funext l
-    rw [rnsPolyEquiv_coeffs, ← rnsRingEquiv_intCast B x l, ZMod.coe_valMinAbs]
-  rw [hres, rnsCoeffUnsignedOfRes_intCast]
-  exact rnsCoeffUnsigned_modEq B x i
+  simpa only [show (fun l => (rnsPolyEquiv B d (ct.phase s) l).coeffs j) =
+      (fun l => (((ct.phase s).coeffs j).valMinAbs : ZMod (B.q l))) from
+    funext fun l => by rw [rnsPolyEquiv_coeffs, ← rnsRingEquiv_intCast, ZMod.coe_valMinAbs],
+    rnsCoeffUnsignedOfRes_intCast] using rnsCoeffUnsigned_modEq B _ i
 
 private theorem modulusSwitch_eq_round_valMinAbs {Q : ℕ} (t : ℕ) (a : ZMod Q) :
     ZMod.modulusSwitch t a = (round ((((t : ℤ) * a.valMinAbs : ℤ) : ℚ) / (Q : ℕ)) : ZMod t) := by
-  unfold ZMod.modulusSwitch
-  congr 2; push_cast; ring
+  simp only [ZMod.modulusSwitch, Int.cast_mul, Int.cast_natCast, div_mul_eq_mul_div]
 
 /-- **Exact bridge to `BFV.decrypt`**: HPS '19 exact RNS simple scaling on the RNS phase
 `rnsPolyEquiv B d (ct.phase s)` equals `BFV.decrypt t s ct` identically on every ciphertext. -/
@@ -654,10 +547,9 @@ theorem hpsRNSBFVDecryptExact_eq_decrypt {k d : ℕ} (B : RNSBasis k) (t : ℕ)
     (s : Negacyclic (ZMod B.Q) d) (ct : Ciphertext d B.Q) :
     hpsRNSBFVDecryptExact B t (rnsPolyEquiv B d (ct.phase s)) = BFV.decrypt t s ct := by
   ext j
-  simp only [hpsRNSBFVDecryptExact, Negacyclic.coeffs_ofCoeffs, BFV.decrypt,
-    modulusSwitch_eq_round_valMinAbs]
-  exact (ZMod.intCast_eq_intCast_iff _ _ t).mpr
-    (hps_simpleScaling_exact B t _ _ (rnsPhase_coeff_crt_modEq B s ct j))
+  simpa [hpsRNSBFVDecryptExact, BFV.decrypt, modulusSwitch_eq_round_valMinAbs] using
+    (ZMod.intCast_eq_intCast_iff _ _ t).mpr
+      (hps_simpleScaling_exact B t _ _ (rnsPhase_coeff_crt_modEq B s ct j))
 
 /-- Dyadic `prec`-bit HPS '19 RNS BFV decryption from the RNS phase representation. -/
 @[expose] def hpsRNSBFVDecryptDyadic {k d : ℕ} (B : RNSBasis k) (t prec : ℕ)
@@ -674,32 +566,23 @@ private theorem bfv_phase_round_margin {q t : ℕ} (hq : 0 < q)
       (1 - 2 * ε) * (q : ℚ)) :
     |(((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ) -
       round ((((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ))| < 1 / 2 - ε := by
-  have hqQ : (0 : ℚ) < (q : ℕ) := by exact_mod_cast hq
-  have hqt : (t : ℤ) * (BFV.delta q t : ℤ) + ((q % t : ℕ) : ℤ) = (q : ℤ) := by
-    exact_mod_cast Nat.div_add_mod q t
+  have hqQ : (0 : ℚ) < (q : ℕ) := Nat.cast_pos.mpr hq
   obtain ⟨K, hK⟩ := hdvd
-  have hscaled : (t : ℤ) * x = (q : ℤ) * (m_j + (t : ℤ) * K) +
-      ((t : ℤ) * v_j - ((q % t : ℕ) : ℤ) * m_j) := by
-    linear_combination m_j * hqt + (t : ℤ) * hK
-  set e : ℤ := (t : ℤ) * v_j - ((q % t : ℕ) : ℤ) * m_j
-  have he_bd : |(e : ℚ)| < (1 / 2 - ε) * (q : ℕ) := by
-    have htri := abs_sub ((t : ℚ) * (v_j : ℚ)) (((q % t : ℕ) : ℚ) * (m_j : ℚ))
-    rw [abs_mul, abs_mul, abs_of_nonneg (Nat.cast_nonneg (α := ℚ) t),
-      abs_of_nonneg (Nat.cast_nonneg (α := ℚ) (q % t))] at htri
-    have hmQ : |(m_j : ℚ)| ≤ ((t - 1 : ℕ) : ℚ) := by exact_mod_cast hm
-    have hrm := mul_le_mul_of_nonneg_left hmQ (Nat.cast_nonneg (α := ℚ) (q % t))
-    have heQ : (e : ℚ) = (t : ℚ) * (v_j : ℚ) - ((q % t : ℕ) : ℚ) * (m_j : ℚ) := by
-      simp only [e, Int.cast_sub, Int.cast_mul, Int.cast_natCast]
-    rw [heQ]; linarith
-  have hdiv : (((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ) - ((m_j + (t : ℤ) * K : ℤ) : ℚ) =
-      (e : ℚ) / (q : ℕ) := by
-    have hsQ : (((t : ℤ) * x : ℤ) : ℚ) =
-        ((q : ℕ) : ℚ) * ((m_j + (t : ℤ) * K : ℤ) : ℚ) + (e : ℚ) := by exact_mod_cast hscaled
-    rw [hsQ]; field_simp; ring
-  calc |(((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ) - round ((((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ))|
-      ≤ |(((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ) - ((m_j + (t : ℤ) * K : ℤ) : ℚ)| := round_le _ _
-    _ = |(e : ℚ)| / (q : ℕ) := by rw [hdiv, abs_div, abs_of_pos hqQ]
-    _ < 1 / 2 - ε := (div_lt_iff₀ hqQ).mpr he_bd
+  have hsub : (((t : ℤ) * x : ℤ) : ℚ) / (q : ℕ) - ((m_j + (t : ℤ) * K : ℤ) : ℚ) =
+      ((t : ℚ) * v_j - ((q % t : ℕ) : ℚ) * m_j) / (q : ℕ) := by
+    have hdiv : (t : ℚ) * (BFV.delta q t : ℚ) + ((q % t : ℕ) : ℚ) = q := by
+      exact_mod_cast Nat.div_add_mod q t
+    have hKQ := congrArg (Int.cast : ℤ → ℚ) hK
+    simp only [Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_natCast] at hKQ
+    field_simp
+    push_cast
+    linear_combination (m_j : ℚ) * hdiv + (t : ℚ) * hKQ
+  have hmQ : |(m_j : ℚ)| ≤ ((t - 1 : ℕ) : ℚ) := by exact_mod_cast hm
+  have htri := abs_sub ((t : ℚ) * v_j) (((q % t : ℕ) : ℚ) * m_j)
+  simp only [abs_mul, Nat.abs_cast] at htri
+  refine (round_le _ (m_j + (t : ℤ) * K)).trans_lt ?_
+  rw [hsub, abs_div, abs_of_pos hqQ, div_lt_iff₀ hqQ]
+  nlinarith [Nat.cast_nonneg (α := ℚ) (q % t)]
 
 /-- **Dyadic bridge to `BFV.decrypt` and `BFV.decrypt_correct`**: with `prec`-bit precision
 `k * t / 2 ^ prec < ε` and `ε`-margin BFV noise
@@ -715,34 +598,20 @@ theorem hpsRNSBFVDecryptDyadic_correct {k d : ℕ} (B : RNSBasis k) (t prec : �
         (1 - 2 * ε) * (B.Q : ℚ)) :
     hpsRNSBFVDecryptDyadic B t prec (rnsPolyEquiv B d (ct.phase s)) = m := by
   have : NeZero B.Q := ⟨B.Q_ne_zero⟩
-  have hε0 : 0 ≤ ε := le_of_lt (lt_of_le_of_lt (by positivity) hprec)
-  have hdec : BFV.decrypt t s ct = m := by
-    refine BFV.decrypt_correct s ct m v hphase fun j => ?_
-    have hj : (2 : ℚ) * ((t : ℚ) * |(v.coeffs j : ℚ)| +
-        ((B.Q % t : ℕ) : ℚ) * (t - 1 : ℕ)) < (B.Q : ℚ) := by
-      have := hnoise j; nlinarith
-    have hlt : ((2 * ((t : ℤ) * |v.coeffs j| + ((B.Q % t * (t - 1) : ℕ) : ℤ)) : ℤ) : ℚ) <
-        ((B.Q : ℤ) : ℚ) := by
-      simp only [Int.cast_mul, Int.cast_ofNat, Int.cast_add, Int.cast_abs, Int.cast_natCast,
-        Nat.cast_mul]
-      exact hj
-    exact Int.cast_lt.mp hlt
-  rw [← hdec]
+  have hε0 : 0 ≤ ε := (show (0 : ℚ) ≤ _ by positivity).trans hprec.le
+  rw [← BFV.decrypt_correct s ct m v hphase fun j => Int.cast_lt (R := ℚ).mp <| by
+    simp only [Int.cast_mul, Int.cast_ofNat, Int.cast_add, Int.cast_abs, Int.cast_natCast]
+    nlinarith [hnoise j]]
   ext j
   simp only [hpsRNSBFVDecryptDyadic, Negacyclic.coeffs_ofCoeffs, BFV.decrypt,
     modulusSwitch_eq_round_valMinAbs]
-  set x : ℤ := ((ct.phase s).coeffs j).valMinAbs
-  have hdvd : (B.Q : ℤ) ∣
-      x - ((BFV.delta B.Q t : ℤ) * (BFV.plainLift m).coeffs j + v.coeffs j) := by
-    rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_sub, ZMod.coe_valMinAbs]
-    have hj := congrArg (fun p : Negacyclic (ZMod B.Q) d => p.coeffs j) hphase
-    simpa only [castPoly, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add,
-      Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Int.cast_add, Int.cast_mul,
-      Int.cast_natCast, sub_eq_zero] using hj
-  have hmargin := bfv_phase_round_margin B.Q_pos x ((BFV.plainLift m).coeffs j) (v.coeffs j)
-    hdvd (BFV.abs_plainLift_le m j) (hnoise j)
-  exact (ZMod.intCast_eq_intCast_iff _ _ t).mpr
-    (hps_simpleScaling_dyadic B t prec x _ (rnsPhase_coeff_crt_modEq B s ct j) hprec hmargin)
+  refine (ZMod.intCast_eq_intCast_iff _ _ t).mpr
+    (hps_simpleScaling_dyadic B t prec _ _ (rnsPhase_coeff_crt_modEq B s ct j) hprec
+      (bfv_phase_round_margin B.Q_pos _ _ _ ?_ (BFV.abs_plainLift_le m j) (hnoise j)))
+  rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_sub, ZMod.coe_valMinAbs, sub_eq_zero]
+  simpa only [castPoly, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add,
+    Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Int.cast_add, Int.cast_mul,
+    Int.cast_natCast] using congrArg (fun p : Negacyclic (ZMod B.Q) d => p.coeffs j) hphase
 
 /-- Dyadic rounded quotient correction `w` in HPS '19 complex scaling `Q → P`. -/
 @[expose] def hpsComplexScalingW {k : ℕ} (B : RNSBasis k) (t prec : ℕ) (c : Fin k → ℤ) : ℤ :=
@@ -773,16 +642,11 @@ private theorem hpsComplexScaling_exact_div {k : ℕ} (B : RNSBasis k) (t prec :
         hpsComplexScalingW B t prec (rnsCoeffUnsigned B y) - (t : ℤ) * α := by
   obtain ⟨α, hα⟩ := rns_crt_sum_eq_add_mul B (rnsCoeffUnsigned B y) y (rnsCoeffUnsigned_modEq B y)
   refine ⟨α, hα, ?_⟩
-  have hQ0 : (B.Q : ℤ) ≠ 0 := by exact_mod_cast B.Q_ne_zero
-  unfold hpsComplexScalingInt
-  dsimp only
-  have hsum : (∑ i : Fin k, (t : ℤ) * rnsCoeffUnsigned B y i * B.cofactor i) =
-      (t : ℤ) * (y + α * (B.Q : ℤ)) := by
-    rw [← hα, mul_sum]; refine sum_congr rfl fun i _ => by ring
-  rw [hsum, show (t : ℤ) * y - ((t : ℤ) * (y + α * (B.Q : ℤ)) -
-      hpsComplexScalingW B t prec (rnsCoeffUnsigned B y) * (B.Q : ℤ)) =
-      (hpsComplexScalingW B t prec (rnsCoeffUnsigned B y) - (t : ℤ) * α) * (B.Q : ℤ) by ring,
-    Int.mul_ediv_cancel _ hQ0]
+  dsimp only [hpsComplexScalingInt]
+  rw [show (∑ i : Fin k, (t : ℤ) * rnsCoeffUnsigned B y i * B.cofactor i) =
+      (t : ℤ) * (y + α * (B.Q : ℤ)) by simp only [← hα, mul_sum, mul_assoc]]
+  rw [show (t : ℤ) * y - _ = (hpsComplexScalingW B t prec (rnsCoeffUnsigned B y) - (t : ℤ) * α) *
+      (B.Q : ℤ) by ring, Int.mul_ediv_cancel _ (Int.natCast_ne_zero.mpr B.Q_ne_zero)]
 
 /-- **Exact RNS consistency of HPS '19 complex scaling `Q → P`**: for any target modulus `P`
 coprime to `B.Q`, the pure RNS routine `hpsComplexScalingMod` equals
@@ -792,37 +656,18 @@ theorem hps_complexScaling_mod_eq {k : ℕ} (B : RNSBasis k) (t prec P : ℕ)
     hpsComplexScalingMod B t prec P (fun i => (y : ZMod (B.q i))) (y : ZMod P) =
       (hpsComplexScalingInt B t prec y : ZMod P) := by
   obtain ⟨α, hα, hquot⟩ := hpsComplexScaling_exact_div B t prec y
-  have hq_inv : ∀ i : Fin k,
-      (B.cofactorNat i : ZMod P) * (B.Q : ZMod P)⁻¹ = (B.q i : ZMod P)⁻¹ := fun i => by
-    have hcop_i : Nat.Coprime (B.q i) P := hcop.coprime_dvd_left (B.q_dvd_Q i)
-    have h1 := ZMod.coe_mul_inv_eq_one (B.q i) hcop_i
-    have h2 := ZMod.coe_mul_inv_eq_one B.Q hcop
-    have hmul : (B.q i : ZMod P) * (B.cofactorNat i : ZMod P) = (B.Q : ZMod P) := by
-      rw [← Nat.cast_mul, B.q_mul_cofactorNat i]
-    calc (B.cofactorNat i : ZMod P) * (B.Q : ZMod P)⁻¹
-        = (B.q i : ZMod P)⁻¹ * ((B.q i : ZMod P) * (B.cofactorNat i : ZMod P)) *
-            (B.Q : ZMod P)⁻¹ := by rw [← mul_assoc, mul_comm (B.q i : ZMod P)⁻¹, h1, one_mul]
-      _ = (B.q i : ZMod P)⁻¹ * ((B.Q : ZMod P) * (B.Q : ZMod P)⁻¹) := by rw [hmul, mul_assoc]
-      _ = (B.q i : ZMod P)⁻¹ := by rw [h2, mul_one]
-  have hres : rnsCoeffUnsignedOfRes B (fun i => (y : ZMod (B.q i))) = rnsCoeffUnsigned B y := by
-    funext i; exact rnsCoeffUnsignedOfRes_intCast B y i
-  have hsumP : (∑ i : Fin k, (rnsCoeffUnsigned B y i : ZMod P) * (B.q i : ZMod P)⁻¹) =
-      (y : ZMod P) * (B.Q : ZMod P)⁻¹ + (α : ZMod P) := by
-    have hcast : (∑ i : Fin k, (rnsCoeffUnsigned B y i : ZMod P) * (B.cofactorNat i : ZMod P)) =
-        (y : ZMod P) + (α : ZMod P) * (B.Q : ZMod P) := by
-      have h := congrArg (Int.cast : ℤ → ZMod P) hα
-      simpa only [Int.cast_sum, Int.cast_mul, Int.cast_add, RNSBasis.cofactor_eq_natCast,
-        Int.cast_natCast] using h
-    calc (∑ i : Fin k, (rnsCoeffUnsigned B y i : ZMod P) * (B.q i : ZMod P)⁻¹)
-        = (∑ i : Fin k, (rnsCoeffUnsigned B y i : ZMod P) * (B.cofactorNat i : ZMod P)) *
-            (B.Q : ZMod P)⁻¹ := by
-          rw [sum_mul]; refine sum_congr rfl fun i _ => by rw [mul_assoc, hq_inv i]
-      _ = ((y : ZMod P) + (α : ZMod P) * (B.Q : ZMod P)) * (B.Q : ZMod P)⁻¹ := by rw [hcast]
-      _ = (y : ZMod P) * (B.Q : ZMod P)⁻¹ + (α : ZMod P) := by
-          rw [add_mul, mul_assoc, ZMod.coe_mul_inv_eq_one B.Q hcop, mul_one]
-  unfold hpsComplexScalingMod
-  dsimp only
-  rw [hres, hsumP, hquot, Int.cast_sub, Int.cast_mul, Int.cast_natCast]
+  have hq_inv (i : Fin k) :
+      (B.cofactorNat i : ZMod P) * (B.Q : ZMod P)⁻¹ = (B.q i : ZMod P)⁻¹ := by
+    rw [← one_mul ((B.cofactorNat i : ZMod P) * _),
+      ← ZMod.coe_mul_inv_eq_one (B.q i) (hcop.coprime_dvd_left (B.q_dvd_Q i)),
+      mul_comm (B.q i : ZMod P), mul_assoc, ← mul_assoc (B.q i : ZMod P), ← Nat.cast_mul,
+      B.q_mul_cofactorNat i, ZMod.coe_mul_inv_eq_one B.Q hcop, mul_one]
+  dsimp only [hpsComplexScalingMod]
+  rw [show rnsCoeffUnsignedOfRes B (fun i => (y : ZMod (B.q i))) = rnsCoeffUnsigned B y from
+    funext (rnsCoeffUnsignedOfRes_intCast B y), hquot]
+  simp_rw [← hq_inv, ← mul_assoc, ← sum_mul, fastBconv_cast_eq, hα]
+  push_cast
+  rw [add_mul, mul_assoc, ZMod.coe_mul_inv_eq_one B.Q hcop, mul_one]
   ring
 
 /-- **HPS '19 Complex Scaling Error Bound**: RNS BFV multiplication scaling `Q → P` at `prec`-bit
@@ -832,43 +677,18 @@ theorem hps_complexScaling_error {k : ℕ} (B : RNSBasis k) (t prec : ℕ) (y : 
     |(hpsComplexScalingInt B t prec y : ℚ) - (((t : ℤ) * y : ℤ) : ℚ) / (B.Q : ℕ)| ≤
       1 / 2 + (k : ℚ) * (t : ℚ) / (2 : ℚ) ^ prec := by
   obtain ⟨α, hα, hquot⟩ := hpsComplexScaling_exact_div B t prec y
-  set c := rnsCoeffUnsigned B y
-  set f : Fin k → ℚ := fun i => (c i : ℚ) / (B.qInt i : ℚ)
-  set s_approx : ℚ := (t : ℚ) * ((dyadicSumNumerator prec f : ℚ) / (2 : ℚ) ^ prec)
+  set f : Fin k → ℚ := fun i => (rnsCoeffUnsigned B y i : ℚ) / (B.qInt i : ℚ)
   have hsum_eq : (∑ i : Fin k, f i) = (y : ℚ) / (B.Q : ℕ) + (α : ℚ) := by
-    have hQ0 : ((B.Q : ℕ) : ℚ) ≠ 0 := by exact_mod_cast B.Q_ne_zero
-    have h1 : ((B.Q : ℕ) : ℚ) * (∑ i : Fin k, f i) =
-        ∑ i : Fin k, (c i : ℚ) * (B.cofactor i : ℚ) := by
-      rw [mul_sum]
-      refine sum_congr rfl fun i _ => ?_
-      have hqi : (B.qInt i : ℚ) ≠ 0 := by exact_mod_cast (B.qInt_pos i).ne'
-      have hQi : ((B.Q : ℕ) : ℚ) = (B.qInt i : ℚ) * (B.cofactor i : ℚ) := by
-        exact_mod_cast (B.qInt_mul_cofactor i).symm
-      dsimp only [f]; rw [hQi]; field_simp
-    have h2 : (∑ i : Fin k, (c i : ℚ) * (B.cofactor i : ℚ)) =
-        (y : ℚ) + (α : ℚ) * ((B.Q : ℕ) : ℚ) := by exact_mod_cast hα
-    rw [h2] at h1
-    apply mul_left_cancel₀ hQ0
-    rw [h1]; field_simp
-  have herr_id : (hpsComplexScalingInt B t prec y : ℚ) - (((t : ℤ) * y : ℤ) : ℚ) / (B.Q : ℕ) =
-      ((round s_approx : ℚ) - s_approx) + (s_approx - (t : ℚ) * (∑ i : Fin k, f i)) := by
-    rw [hquot, hpsComplexScalingW, hsum_eq]
-    push_cast; ring
-  have hdyad := dyadicSumNumerator_error prec f
-  have hd_bd : |s_approx - (t : ℚ) * (∑ i : Fin k, f i)| ≤
-      (k : ℚ) * (t : ℚ) / (2 : ℚ) ^ prec := by
-    have hsub : s_approx - (t : ℚ) * (∑ i : Fin k, f i) =
-        -((t : ℚ) * ((∑ i : Fin k, f i) - (dyadicSumNumerator prec f : ℚ) / (2 : ℚ) ^ prec)) := by
-      dsimp only [s_approx]; ring
-    rw [hsub, abs_neg, abs_mul, abs_of_nonneg (Nat.cast_nonneg t), abs_of_nonneg hdyad.1]
-    have hmul := mul_le_mul_of_nonneg_left hdyad.2 (Nat.cast_nonneg (α := ℚ) t)
-    calc (t : ℚ) * ((∑ i : Fin k, f i) - (dyadicSumNumerator prec f : ℚ) / (2 : ℚ) ^ prec)
-        ≤ (t : ℚ) * ((Fintype.card (Fin k) : ℚ) / (2 : ℚ) ^ prec) := hmul
-      _ = (k : ℚ) * (t : ℚ) / (2 : ℚ) ^ prec := by rw [Fintype.card_fin]; ring
-  have hr_bd : |(round s_approx : ℚ) - s_approx| ≤ 1 / 2 := by
-    rw [abs_sub_comm]; exact abs_sub_round s_approx
-  rw [herr_id]
-  exact (abs_add_le _ _).trans (add_le_add hr_bd hd_bd)
+    rw [rns_sum_div_qInt, hα, Int.cast_add, Int.cast_mul, Int.cast_natCast, add_div,
+      mul_div_cancel_right₀ _ (by exact_mod_cast B.Q_ne_zero)]
+  have hdyad := Fintype.card_fin k ▸ dyadicSumNumerator_error prec f
+  have hround := abs_le.mp (abs_sub_round
+    ((t : ℚ) * ((dyadicSumNumerator prec f : ℚ) / (2 : ℚ) ^ prec)))
+  rw [hquot, hpsComplexScalingW, abs_le]
+  push_cast
+  constructor <;> nlinarith [Nat.cast_nonneg (α := ℚ) t, hdyad.1, hdyad.2,
+    mul_div_assoc (t : ℚ) (y : ℚ) (B.Q : ℚ),
+    show (k : ℚ) * (t : ℚ) / (2 : ℚ) ^ prec = (t : ℚ) * ((k : ℚ) / (2 : ℚ) ^ prec) by ring]
 
 /-- Coefficientwise lift of HPS '19 complex scaling `Q → P` to integer negacyclic polynomials. -/
 @[expose] def hpsComplexScalingPolyInt {k d : ℕ} (B : RNSBasis k) (t prec : ℕ)
@@ -893,13 +713,12 @@ theorem hps_complexScalingPoly_rns_eq_and_error {k k' d : ℕ} (B : RNSBasis k) 
     ∀ j : Fin d,
       |((hpsComplexScalingPolyInt B t prec y).coeffs j : ℚ) -
           (((t : ℤ) * y.coeffs j : ℤ) : ℚ) / (B.Q : ℕ)| ≤
-        1 / 2 + (k : ℚ) * (t : ℚ) / (2 : ℚ) ^ prec := by
-  refine ⟨?_, fun j => hps_complexScaling_error B t prec (y.coeffs j)⟩
-  funext l; ext j
-  simp only [hpsComplexScalingPolyRNS, Negacyclic.coeffs_ofCoeffs, rnsPolyEquiv_coeffs,
-    castPoly, coeffs_mapPoly, Int.coe_castRingHom, hpsComplexScalingPolyInt, rnsRingEquiv_intCast]
-  exact hps_complexScaling_mod_eq B t prec (B'.q l) (hcop.coprime_dvd_right (B'.q_dvd_Q l))
-    (y.coeffs j)
+        1 / 2 + (k : ℚ) * (t : ℚ) / (2 : ℚ) ^ prec :=
+  ⟨funext fun l => Negacyclic.ext (funext fun j => by
+      simpa [hpsComplexScalingPolyRNS, castPoly, hpsComplexScalingPolyInt, rnsRingEquiv_intCast]
+        using hps_complexScaling_mod_eq B t prec (B'.q l) (hcop.coprime_dvd_right (B'.q_dvd_Q l))
+          (y.coeffs j)),
+    fun j => hps_complexScaling_error B t prec (y.coeffs j)⟩
 
 /-! ## Section 4: BGV RNS `ModDown` (Prime-Dropping Modulus Switch) -/
 
@@ -922,10 +741,9 @@ theorem hps_complexScalingPoly_rns_eq_and_error {k k' d : ℕ} (B : RNSBasis k) 
 `c + t * δ`, so `q_last * c' = c + t * δ`. -/
 theorem bgvRNSModDown_dvd (t q_last : ℕ) (hcop : Nat.Coprime t q_last) (c : ℤ) :
     (q_last : ℤ) ∣ c + (t : ℤ) * bgvRNSModDownDelta t q_last (c : ZMod q_last) := by
-  rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_add, Int.cast_mul, Int.cast_natCast,
-    bgvRNSModDownDelta, ZMod.coe_valMinAbs, neg_mul, mul_neg, ← mul_assoc,
-    mul_comm (t : ZMod q_last), mul_assoc, ZMod.coe_mul_inv_eq_one t hcop, mul_one,
-    add_neg_cancel]
+  rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, bgvRNSModDownDelta]
+  push_cast
+  linear_combination -(c : ZMod q_last) * ZMod.coe_mul_inv_eq_one t hcop
 
 /-- Exact integer multiplication identity `q_last * bgvRNSModDownInt t q_last c = c + t * δ`. -/
 theorem bgvRNSModDown_mul_eq (t q_last : ℕ) (hcop : Nat.Coprime t q_last) (c : ℤ) :
@@ -939,29 +757,24 @@ theorem bgvRNSModDown_eq_cast {k : ℕ} (B' : RNSBasis k) (t q_last : ℕ)
     (hcop_Q : Nat.Coprime B'.Q q_last) (hcop_t : Nat.Coprime t q_last) (c : ℤ) (i : Fin k) :
     bgvRNSModDown B' t q_last (fun j => (c : ZMod (B'.q j))) (c : ZMod q_last) i =
       (bgvRNSModDownInt t q_last c : ZMod (B'.q i)) := by
-  have hcop_i : Nat.Coprime q_last (B'.q i) := (hcop_Q.coprime_dvd_left (B'.q_dvd_Q i)).symm
   have hcast := congrArg (Int.cast : ℤ → ZMod (B'.q i)) (bgvRNSModDown_mul_eq t q_last hcop_t c)
   simp only [Int.cast_mul, Int.cast_add, Int.cast_natCast] at hcast
-  unfold bgvRNSModDown
-  dsimp only
+  dsimp only [bgvRNSModDown]
   rw [← hcast, mul_comm (q_last : ZMod (B'.q i)), mul_assoc,
-    ZMod.coe_mul_inv_eq_one q_last hcop_i, mul_one]
+    ZMod.coe_mul_inv_eq_one q_last (hcop_Q.coprime_dvd_left (B'.q_dvd_Q i)).symm, mul_one]
 
 /-- **General plaintext-modulus congruence of BGV `ModDown`**: `q_last * c' ≡ c [ZMOD t]`. -/
 theorem bgvRNSModDown_modEq (t q_last : ℕ) (hcop : Nat.Coprime t q_last) (c : ℤ) :
     (q_last : ℤ) * bgvRNSModDownInt t q_last c ≡ c [ZMOD (t : ℤ)] := by
   rw [bgvRNSModDown_mul_eq t q_last hcop c]
-  exact (Int.modEq_iff_dvd).mpr ⟨-bgvRNSModDownDelta t q_last (c : ZMod q_last), by ring⟩
+  simpa only [add_zero] using (Int.modEq_zero_iff_dvd.mpr (dvd_mul_right (t : ℤ) _)).add_left c
 
 /-- **Exact congruence `c' ≡ c [ZMOD t]`** when `q_last ≡ 1 [MOD t]` (standard BGV prime choice). -/
 theorem bgvRNSModDown_modEq_of_one (t q_last : ℕ) (h1 : q_last ≡ 1 [MOD t]) (c : ℤ) :
     bgvRNSModDownInt t q_last c ≡ c [ZMOD (t : ℤ)] := by
   have hcop : Nat.Coprime t q_last := (Nat.coprime_of_mul_modEq_one 1 (by simpa using h1)).symm
-  have h1z : (q_last : ℤ) ≡ 1 [ZMOD (t : ℤ)] := Int.natCast_modEq_iff.mpr h1
-  calc bgvRNSModDownInt t q_last c
-      = 1 * bgvRNSModDownInt t q_last c := (one_mul _).symm
-    _ ≡ (q_last : ℤ) * bgvRNSModDownInt t q_last c [ZMOD (t : ℤ)] := h1z.symm.mul_right _
-    _ ≡ c [ZMOD (t : ℤ)] := bgvRNSModDown_modEq t q_last hcop c
+  simpa only [Nat.cast_one, one_mul] using
+    ((Int.natCast_modEq_iff.mpr h1).symm.mul_right _).trans (bgvRNSModDown_modEq t q_last hcop c)
 
 /-- **General explicit `ZMod t` relation of BGV `ModDown`**:
 `(c' : ZMod t) = (q_last : ZMod t)⁻¹ * (c : ZMod t)` for any coprime `t, q_last`. -/
@@ -970,10 +783,8 @@ theorem bgvRNSModDown_zmod_eq (t q_last : ℕ) (hcop : Nat.Coprime t q_last) (c 
   have hcast : (q_last : ZMod t) * (bgvRNSModDownInt t q_last c : ZMod t) = (c : ZMod t) := by
     simpa [Int.cast_mul, Int.cast_natCast] using
       (ZMod.intCast_eq_intCast_iff _ _ t).mpr (bgvRNSModDown_modEq t q_last hcop c)
-  calc (bgvRNSModDownInt t q_last c : ZMod t)
-      = ((q_last : ZMod t)⁻¹ * (q_last : ZMod t)) * (bgvRNSModDownInt t q_last c : ZMod t) := by
-        rw [mul_comm (q_last : ZMod t)⁻¹, ZMod.coe_mul_inv_eq_one q_last hcop.symm, one_mul]
-    _ = (q_last : ZMod t)⁻¹ * (c : ZMod t) := by rw [mul_assoc, hcast]
+  linear_combination (bgvRNSModDownInt t q_last c : ZMod t) *
+    (-ZMod.coe_mul_inv_eq_one q_last hcop.symm) + (q_last : ZMod t)⁻¹ * hcast
 
 private theorem abs_bgvRNSModDownDelta_le {t q_last : ℕ} (hq : 0 < q_last) (c : ℤ) :
     |bgvRNSModDownDelta t q_last (c : ZMod q_last)| ≤ (q_last / 2 : ℕ) := by
@@ -981,26 +792,27 @@ private theorem abs_bgvRNSModDownDelta_le {t q_last : ℕ} (hq : 0 < q_last) (c 
   rw [bgvRNSModDownDelta, ← Int.natCast_natAbs]
   exact Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _)
 
+private theorem modDown_rat_error_le {t q_last : ℕ} (hq : 0 < q_last) {c' c e M : ℤ}
+    (hM : 0 ≤ M) (hmul : (q_last : ℤ) * c' = c + (t : ℤ) * e) (he : |e| ≤ M * (q_last / 2 : ℕ)) :
+    |(c' : ℚ) - (c : ℚ) / (q_last : ℕ)| ≤ ((t : ℚ) / 2) * (M : ℚ) := by
+  have hqQ : (0 : ℚ) < (q_last : ℕ) := Nat.cast_pos.mpr hq
+  have hdiff : (c' : ℚ) - (c : ℚ) / (q_last : ℕ) = (t : ℚ) * (e : ℚ) / (q_last : ℕ) := by
+    field_simp
+    exact_mod_cast (show c' * (q_last : ℤ) - c = (t : ℤ) * e by linarith)
+  have h2Q : (2 : ℚ) * |(e : ℚ)| ≤ (M : ℚ) * (q_last : ℕ) := by
+    exact_mod_cast (show 2 * |e| ≤ M * (q_last : ℤ) by
+      nlinarith [show (2 : ℤ) * ((q_last / 2 : ℕ) : ℤ) ≤ q_last by omega])
+  rw [hdiff, abs_div, abs_mul, abs_of_pos hqQ, abs_of_nonneg (Nat.cast_nonneg t), div_le_iff₀ hqQ]
+  nlinarith [Nat.cast_nonneg (α := ℚ) t]
+
 /-- **Rounding / noise-scaling bound of BGV RNS `ModDown`**:
 `|c' - c / q_last| ≤ t / 2` for every `q_last > 0` coprime to `t`. -/
 theorem bgvRNSModDown_error_le (t q_last : ℕ) (hq : 0 < q_last) (hcop : Nat.Coprime t q_last)
     (c : ℤ) :
     |(bgvRNSModDownInt t q_last c : ℚ) - (c : ℚ) / (q_last : ℕ)| ≤ (t : ℚ) / 2 := by
-  have hqQ : (0 : ℚ) < (q_last : ℕ) := by exact_mod_cast hq
-  have hmul : ((q_last : ℕ) : ℚ) * (bgvRNSModDownInt t q_last c : ℚ) =
-      (c : ℚ) + (t : ℚ) * (bgvRNSModDownDelta t q_last (c : ZMod q_last) : ℚ) := by
-    exact_mod_cast bgvRNSModDown_mul_eq t q_last hcop c
-  have hdiff : (bgvRNSModDownInt t q_last c : ℚ) - (c : ℚ) / (q_last : ℕ) =
-      (t : ℚ) * (bgvRNSModDownDelta t q_last (c : ZMod q_last) : ℚ) / (q_last : ℕ) := by
-    apply mul_left_cancel₀ hqQ.ne'
-    field_simp; linarith
-  have hδ : 2 * |(bgvRNSModDownDelta t q_last (c : ZMod q_last) : ℚ)| ≤ (q_last : ℕ) := by
-    have h2 : (2 : ℤ) * |bgvRNSModDownDelta t q_last (c : ZMod q_last)| ≤ (q_last : ℤ) := by
-      have := abs_bgvRNSModDownDelta_le (t := t) hq c; omega
-    exact_mod_cast h2
-  rw [hdiff, abs_div, abs_mul, abs_of_pos hqQ, abs_of_nonneg (Nat.cast_nonneg t),
-    div_le_div_iff₀ hqQ (by norm_num : (0 : ℚ) < 2)]
-  nlinarith [Nat.cast_nonneg (α := ℚ) t]
+  simpa only [Int.cast_one, mul_one] using modDown_rat_error_le hq zero_le_one
+    (bgvRNSModDown_mul_eq t q_last hcop c)
+    (by simpa only [one_mul] using abs_bgvRNSModDownDelta_le hq c)
 
 /-- Coefficientwise lift of pure-RNS BGV `ModDown` to `Negacyclic` polynomials. -/
 @[expose] def bgvRNSModDownPoly {k d : ℕ} (B' : RNSBasis k) (t q_last : ℕ)
@@ -1014,66 +826,6 @@ theorem bgvRNSModDown_error_le (t q_last : ℕ) (hq : 0 < q_last) (hcop : Nat.Co
 @[expose] def bgvRNSModDownPolyInt {d : ℕ} (t q_last : ℕ) (p : Negacyclic ℤ d) :
     Negacyclic ℤ d :=
   Negacyclic.ofCoeffs fun j => bgvRNSModDownInt t q_last (p.coeffs j)
-
-private theorem bgvRNSModDownPoly_phase_eq {d : ℕ} (t q_last : ℕ)
-    (hcop_t : Nat.Coprime t q_last) (a b s : Negacyclic ℤ d) :
-    let a' := bgvRNSModDownPolyInt t q_last a
-    let b' := bgvRNSModDownPolyInt t q_last b
-    let δa : Negacyclic ℤ d := Negacyclic.ofCoeffs fun j =>
-      bgvRNSModDownDelta t q_last (a.coeffs j : ZMod q_last)
-    let δb : Negacyclic ℤ d := Negacyclic.ofCoeffs fun j =>
-      bgvRNSModDownDelta t q_last (b.coeffs j : ZMod q_last)
-    (q_last : ℤ) • (b' - a' * s) = (b - a * s) + (t : ℤ) • (δb - δa * s) := by
-  intro a' b' δa δb
-  have ha' : (q_last : ℤ) • a' = a + (t : ℤ) • δa := by
-    ext j; exact bgvRNSModDown_mul_eq t q_last hcop_t (a.coeffs j)
-  have hb' : (q_last : ℤ) • b' = b + (t : ℤ) • δb := by
-    ext j; exact bgvRNSModDown_mul_eq t q_last hcop_t (b.coeffs j)
-  rw [smul_sub, ← smul_mul_assoc, hb', ha', add_mul, smul_mul_assoc, smul_sub]
-  abel
-
-private theorem bgvRNSModDownPoly_coeff_bound {d : ℕ} (t q_last : ℕ)
-    (hq : 0 < q_last) (hcop_t : Nat.Coprime t q_last) (a b s : Negacyclic ℤ d) (j : Fin d) :
-    let a' := bgvRNSModDownPolyInt t q_last a
-    let b' := bgvRNSModDownPolyInt t q_last b
-    |((b' - a' * s).coeffs j : ℚ) - ((b - a * s).coeffs j : ℚ) / (q_last : ℕ)| ≤
-      ((t : ℚ) / 2) * (1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|) := by
-  intro a' b'
-  have hqQ : (0 : ℚ) < (q_last : ℕ) := by exact_mod_cast hq
-  let δa : Negacyclic ℤ d := Negacyclic.ofCoeffs fun l =>
-    bgvRNSModDownDelta t q_last (a.coeffs l : ZMod q_last)
-  let δb : Negacyclic ℤ d := Negacyclic.ofCoeffs fun l =>
-    bgvRNSModDownDelta t q_last (b.coeffs l : ZMod q_last)
-  have hδa : ∀ l : Fin d, |δa.coeffs l| ≤ (q_last / 2 : ℕ) :=
-    fun l => abs_bgvRNSModDownDelta_le hq (a.coeffs l)
-  have hmul : |(δa * s).coeffs j| ≤ (∑ l : Fin d, |s.coeffs l|) * (q_last / 2 : ℕ) := by
-    rw [Negacyclic.coeffs_mul, negacyclicMul_comm]; exact abs_negacyclicMul_le_sum_abs_mul hδa j
-  have hnoise : |(δb - δa * s).coeffs j| ≤ (1 + ∑ l : Fin d, |s.coeffs l|) * (q_last / 2 : ℕ) := by
-    have hδb : |δb.coeffs j| ≤ (q_last / 2 : ℕ) := abs_bgvRNSModDownDelta_le hq (b.coeffs j)
-    have htri := abs_sub (δb.coeffs j) ((δa * s).coeffs j)
-    simp only [Negacyclic.coeffs_sub, Pi.sub_apply]; nlinarith
-  have h2 : (2 : ℚ) * |((δb - δa * s).coeffs j : ℚ)| ≤
-      (1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|) * (q_last : ℕ) := by
-    have h2q : (2 : ℤ) * ((q_last / 2 : ℕ) : ℤ) ≤ (q_last : ℤ) := by omega
-    have hnn : 0 ≤ (1 : ℤ) + ∑ l : Fin d, |s.coeffs l| :=
-      add_nonneg zero_le_one (sum_nonneg fun _ _ => abs_nonneg _)
-    have hint : 2 * |(δb - δa * s).coeffs j| ≤ (1 + ∑ l : Fin d, |s.coeffs l|) * (q_last : ℤ) :=
-      calc 2 * |(δb - δa * s).coeffs j|
-          ≤ (1 + ∑ l : Fin d, |s.coeffs l|) * (2 * ((q_last / 2 : ℕ) : ℤ)) := by linarith
-        _ ≤ (1 + ∑ l : Fin d, |s.coeffs l|) * (q_last : ℤ) := mul_le_mul_of_nonneg_left h2q hnn
-    exact_mod_cast hint
-  have hj := congrArg (fun p : Negacyclic ℤ d => p.coeffs j)
-    (bgvRNSModDownPoly_phase_eq t q_last hcop_t a b s)
-  simp only [Negacyclic.coeffs_smul, Negacyclic.coeffs_add, Pi.smul_apply, Pi.add_apply,
-    smul_eq_mul] at hj
-  have hdiff : ((b' - a' * s).coeffs j : ℚ) - ((b - a * s).coeffs j : ℚ) / (q_last : ℕ) =
-      (t : ℚ) * ((δb - δa * s).coeffs j : ℚ) / (q_last : ℕ) := by
-    have hjQ : ((q_last : ℕ) : ℚ) * ((b' - a' * s).coeffs j : ℚ) =
-        ((b - a * s).coeffs j : ℚ) + (t : ℚ) * ((δb - δa * s).coeffs j : ℚ) := by
-      exact_mod_cast hj
-    apply mul_left_cancel₀ hqQ.ne'; field_simp; linarith
-  rw [hdiff, abs_div, abs_mul, abs_of_pos hqQ, abs_of_nonneg (Nat.cast_nonneg t), div_le_iff₀ hqQ]
-  nlinarith [Nat.cast_nonneg (α := ℚ) t]
 
 /-- **Polynomial BGV RNS `ModDown` consistency and ciphertext phase scaling bound**:
 dropping `q_last` componentwise on `(a, b)` matches `bgvRNSModDownPolyInt` in every RNS limb of
@@ -1093,22 +845,35 @@ theorem bgvRNSModDownPoly_phase_error_le {k d : ℕ} (B' : RNSBasis k) (t q_last
       |((b' - a' * s).coeffs j : ℚ) - ((b - a * s).coeffs j : ℚ) / (q_last : ℕ)| ≤
         ((t : ℚ) / 2) * (1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|)) := by
   intro a' b'
-  refine ⟨?_, ?_, ?_, fun j => bgvRNSModDownPoly_coeff_bound t q_last hq hcop_t a b s j⟩
-  · funext i; ext j
-    simpa [bgvRNSModDownPoly, a', bgvRNSModDownPolyInt] using
-      bgvRNSModDown_eq_cast B' t q_last hcop_Q hcop_t (a.coeffs j) i
-  · funext i; ext j
-    simpa [bgvRNSModDownPoly, b', bgvRNSModDownPolyInt] using
-      bgvRNSModDown_eq_cast B' t q_last hcop_Q hcop_t (b.coeffs j) i
-  · intro j
-    have hj := congrArg (fun p : Negacyclic ℤ d => p.coeffs j)
-      (bgvRNSModDownPoly_phase_eq t q_last hcop_t a b s)
-    simp only [Negacyclic.coeffs_smul, Negacyclic.coeffs_add, Pi.smul_apply, Pi.add_apply,
-      smul_eq_mul] at hj
-    rw [hj]
-    exact (Int.modEq_iff_dvd).mpr ⟨-((Negacyclic.ofCoeffs fun l =>
-      bgvRNSModDownDelta t q_last (b.coeffs l : ZMod q_last)) -
-      (Negacyclic.ofCoeffs fun l =>
-        bgvRNSModDownDelta t q_last (a.coeffs l : ZMod q_last)) * s).coeffs j, by ring⟩
+  let δ (p : Negacyclic ℤ d) : Negacyclic ℤ d :=
+    Negacyclic.ofCoeffs fun l => bgvRNSModDownDelta t q_last (p.coeffs l : ZMod q_last)
+  have hph : (q_last : ℤ) • (b' - a' * s) = (b - a * s) + (t : ℤ) • (δ b - δ a * s) := by
+    have hmul (p : Negacyclic ℤ d) : (q_last : ℤ) • bgvRNSModDownPolyInt t q_last p =
+        p + (t : ℤ) • δ p :=
+      Negacyclic.ext (funext fun j => bgvRNSModDown_mul_eq t q_last hcop_t (p.coeffs j))
+    dsimp only [a', b']
+    rw [smul_sub, ← smul_mul_assoc, hmul b, hmul a, add_mul, smul_mul_assoc, smul_sub]
+    abel
+  have hj (j : Fin d) : (q_last : ℤ) * (b' - a' * s).coeffs j =
+      (b - a * s).coeffs j + (t : ℤ) * (δ b - δ a * s).coeffs j := by
+    simpa only [Negacyclic.coeffs_smul, Negacyclic.coeffs_add, Pi.smul_apply, Pi.add_apply,
+      smul_eq_mul] using congrArg (fun p : Negacyclic ℤ d => p.coeffs j) hph
+  have hcast (p : Negacyclic ℤ d) :
+      bgvRNSModDownPoly B' t q_last (fun i => castPoly (q := B'.q i) p) (castPoly p) =
+        rnsPolyEquiv B' d (castPoly (q := B'.Q) (bgvRNSModDownPolyInt t q_last p)) :=
+    funext fun i => Negacyclic.ext (funext fun j => by
+      simpa [bgvRNSModDownPoly, bgvRNSModDownPolyInt] using
+        bgvRNSModDown_eq_cast B' t q_last hcop_Q hcop_t (p.coeffs j) i)
+  refine ⟨hcast a, hcast b,
+    fun j => Int.modEq_iff_dvd.mpr ⟨-(δ b - δ a * s).coeffs j, by linarith [hj j]⟩,
+    fun j => ?_⟩
+  have hmul_bd : |(δ a * s).coeffs j| ≤ (∑ l : Fin d, |s.coeffs l|) * (q_last / 2 : ℕ) := by
+    rw [Negacyclic.coeffs_mul, negacyclicMul_comm]
+    exact abs_negacyclicMul_le_sum_abs_mul (fun l => abs_bgvRNSModDownDelta_le hq (a.coeffs l)) j
+  simpa only [Int.cast_add, Int.cast_one, Int.cast_sum, Int.cast_abs] using
+    modDown_rat_error_le (M := 1 + ∑ l : Fin d, |s.coeffs l|) hq (by positivity) (hj j) (by
+      rw [Negacyclic.coeffs_sub, Pi.sub_apply]
+      linarith [abs_sub ((δ b).coeffs j) ((δ a * s).coeffs j),
+        show |(δ b).coeffs j| ≤ (q_last / 2 : ℕ) from abs_bgvRNSModDownDelta_le hq (b.coeffs j)])
 
 end Cslib.Crypto.RLWE

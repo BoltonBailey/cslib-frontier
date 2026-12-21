@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.BFV
 
+import CslibFrontier.Crypto.Computational.LWE.Module.ControlUpTo
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -131,31 +131,13 @@ theorem bfvDecryptRatio_dvd {q t : ℕ} {B_v : ℚ} (hdvd : t ∣ q) :
 theorem bfvDecryptRatio_lt_one_of_delta_lt {q t : ℕ} {B_v : ℚ} (hB : 0 ≤ B_v) (ht : 0 < t)
     (hmarg : 2 * (B_v + ((t - 1 : ℕ) : ℚ)) < (delta q t : ℚ)) :
     bfvDecryptRatio q t B_v < 1 := by
-  have hq_pos : 0 < q := by
-    by_contra h0
-    have hq0 : q = 0 := by omega
-    subst hq0
-    simp only [delta, Nat.zero_div, Nat.cast_zero] at hmarg
-    have h0le : (0 : ℚ) ≤ B_v + ((t - 1 : ℕ) : ℚ) := by positivity
-    linarith
-  rw [bfvDecryptRatio, div_lt_one (Nat.cast_pos.mpr hq_pos)]
-  have ht_q : (0 : ℚ) < (t : ℚ) := Nat.cast_pos.mpr ht
-  have hrem_q : ((q % t : ℕ) : ℚ) < (t : ℚ) := Nat.cast_lt.mpr (Nat.mod_lt q ht)
-  have hdiv_q : (t : ℚ) * (delta q t : ℚ) ≤ (q : ℚ) := by
-    exact_mod_cast Nat.mul_div_le q t
-  have hmul : (t : ℚ) * (2 * (B_v + ((t - 1 : ℕ) : ℚ))) < (t : ℚ) * (delta q t : ℚ) :=
-    mul_lt_mul_of_pos_left hmarg ht_q
-  have htm1 : (0 : ℚ) ≤ ((t - 1 : ℕ) : ℚ) := Nat.cast_nonneg _
-  nlinarith
+  have hmul := mul_lt_mul_of_pos_left hmarg (Nat.cast_pos (α := ℚ).mpr ht)
+  have hdiv : (t : ℚ) * (delta q t : ℚ) ≤ q := by exact_mod_cast Nat.mul_div_le q t
+  have hrem : ((q % t : ℕ) : ℚ) < t := Nat.cast_lt.mpr (Nat.mod_lt q ht)
+  rw [bfvDecryptRatio, div_lt_one (by nlinarith [Nat.cast_nonneg (α := ℚ) (t - 1)])]
+  nlinarith [Nat.cast_nonneg (α := ℚ) (t - 1)]
 
 /-! ### Finite-Control Reductions and Asymptotic Recovery -/
-
-private theorem withinModuleLWEControl_ofWords {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {κ : ℕ} {B : ControlProfile} {W : Crypto.Distinguisher}
-    (hW : WithinDistinguisherControl κ B W) :
-    WithinModuleLWEControl m d n q κ B (ModuleLWE.Distinguisher.ofWords W) := by
-  rcases hW with ⟨k, State, hfin, machine, hk, hs, hrun⟩
-  exact ⟨k, State, hfin, machine, hk, hs, fun x => hrun (ModuleLWE.Input.words x)⟩
 
 /-- Word-level BFV-to-Module-LWE reduction distinguisher: shifts a rank-1 sample word by
 `scalePlain (q := q κ) (m κ)` and runs `W κ`. -/
@@ -163,52 +145,6 @@ private theorem withinModuleLWEControl_ofWords {m d n q : ℕ → ℕ} [∀ κ, 
     (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (W : Crypto.Distinguisher) :
     Crypto.Distinguisher :=
   fun κ word => W κ (shiftWord (q κ) (coeffResidues (scalePlain (q := q κ) (m κ))) word)
-
-private theorem exists_withinDistinguisherControl_prepareProd {f : ℕ × List Bool → List Bool}
-    (hf : ComputableInPolyTime f (encProd encUnary encBits) encBits) :
-    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      ∀ (κ : ℕ) (B : ControlProfile) (W : Crypto.Distinguisher),
-        WithinDistinguisherControl κ B W →
-        WithinDistinguisherControl κ (prepareControlProfile kGlue sGlue c dGlue B)
-          (fun k word => W k (f (k, word))) := by
-  have hp : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, f p))
-      (encProd encUnary encBits) (encProd encUnary encBits) := by
-    polytime
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hP⟩ := exists_withinControlProfile_prepare hp
-  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => hP κ B (fun x => W x.1 x.2) hW⟩
-
-private theorem exists_withinDistinguisherControl_prepareTwo
-    {f₀ f₁ : ℕ × List Bool → List Bool}
-    (hf₀ : ComputableInPolyTime f₀ (encProd encUnary encBits) encBits)
-    (hf₁ : ComputableInPolyTime f₁ (encProd encUnary encBits) encBits) :
-    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      ∀ (κ : ℕ) (B : ControlProfile) (W : Crypto.Distinguisher) (bit : Bool),
-        WithinDistinguisherControl κ B W →
-        WithinDistinguisherControl κ (prepareControlProfile kGlue sGlue c dGlue B)
-          (fun k word => W k (bif bit then f₁ (k, word) else f₀ (k, word))) := by
-  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := exists_withinDistinguisherControl_prepareProd hf₀
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := exists_withinDistinguisherControl_prepareProd hf₁
-  refine ⟨max k₀ k₁, max s₀ s₁, max c₀ c₁, max d₀ d₁,
-    le_trans hc₀ (le_max_left _ _), le_trans hd₀ (le_max_left _ _),
-    fun κ B W bit hW => ?_⟩
-  have monoProf {k s c d : ℕ} (hk : k ≤ max k₀ k₁) (hs : s ≤ max s₀ s₁)
-      (hc : c ≤ max c₀ c₁) (hd : d ≤ max d₀ d₁) (f : ℕ × List Bool → List Bool)
-      (h : WithinDistinguisherControl κ (prepareControlProfile k s c d B)
-        (fun k word => W k (f (k, word)))) :
-      WithinDistinguisherControl κ
-        (prepareControlProfile (max k₀ k₁) (max s₀ s₁) (max c₀ c₁) (max d₀ d₁) B)
-        (fun k word => W k (f (k, word))) := by
-    refine h.mono (by dsimp only [prepareControlProfile]; omega)
-      (by dsimp only [prepareControlProfile]; omega) fun x => ?_
-    dsimp only [prepareControlProfile, prepareSteps]
-    have hg := gluePoly_mono hc hd (le_refl (encProd encUnary encBits x).length)
-    have he := stepEnvelope_mono B.profile hg
-    omega
-  cases bit
-  · exact monoProf (le_max_left _ _) (le_max_left _ _) (le_max_left _ _) (le_max_left _ _)
-      f₀ (h₀ κ B W hW)
-  · exact monoProf (le_max_right _ _) (le_max_right _ _) (le_max_right _ _) (le_max_right _ _)
-      f₁ (h₁ κ B W hW)
 
 /-- Finite-control preparation bound for `bfvOneTimeWordDistinguisher` across both challenge bits
 `false`/`true` (`m₀`/`m₁`), with machine-dimension overheads `(kGlue, sGlue, c, dGlue)`
@@ -225,41 +161,51 @@ theorem exists_withinDistinguisherControl_bfvOneTime (d q t : ℕ → ℕ)
         WithinDistinguisherControl κ B W →
         WithinDistinguisherControl κ (prepareControlProfile kGlue sGlue c dGlue B)
           (bfvOneTimeWordDistinguisher d q t (bif bit then m₁ else m₀) W) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, h⟩ := exists_withinDistinguisherControl_prepareTwo
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, h, _⟩ := exists_withinDistinguisherControl_pairMap
     (computableInPolyTime_shiftWord hq hm₀) (computableInPolyTime_shiftWord hq hm₁)
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W bit hW => ?_⟩
-  cases bit
-  · exact h κ B W false hW
-  · exact h κ B W true hW
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W bit hW =>
+    bit.casesOn (h κ B W hW).1 (h κ B W hW).2⟩
 
-private theorem distinguishingGame_encodedEnsemble_eq_lweWord {d q t : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+private theorem bfvTwoHop_advantage_le {real ideal enc₀ enc₁ : PMF (List Bool)}
+    {f₀ f₁ : List Bool → List Bool} (W : List Bool → ProbComp Bool)
+    (hreal₀ : real.map f₀ = enc₀) (hreal₁ : real.map f₁ = enc₁)
+    (hideal₀ : ideal.map f₀ = ideal) (hideal₁ : ideal.map f₁ = ideal)
+    {ε : ℝ≥0}
+    (hb₀ : Game.advantage (distinguishingGame real fun w => W (f₀ w))
+      (distinguishingGame ideal fun w => W (f₀ w)) ≤ ε)
+    (hb₁ : Game.advantage (distinguishingGame real fun w => W (f₁ w))
+      (distinguishingGame ideal fun w => W (f₁ w)) ≤ ε) :
+    Game.advantage (distinguishingGame enc₀ W) (distinguishingGame enc₁ W) ≤ 2 * ε := by
+  have hmap (μ : PMF (List Bool)) (f : List Bool → List Bool) :
+      distinguishingGame (μ.map f) W = distinguishingGame μ (fun w => W (f w)) := by
+    simp only [distinguishingGame_eq_bind, pmf_norm, Function.comp_def]
+  rw [← hreal₀, ← hreal₁, hmap, hmap]
+  refine (Game.advantage_triangle _ (distinguishingGame ideal W) _).trans
+    ((add_le_add ?_ ?_).trans_eq (two_mul _).symm)
+  · rw [← hideal₀, hmap]
+    exact hb₀
+  · rw [← hideal₁, hmap, Game.advantage_comm]
+    exact hb₁
+
+private theorem realEnsemble_map_shiftWord {d q t : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (W : Crypto.Distinguisher) (κ : ℕ) :
-    distinguishingGame
-        (encodedEnsemble d q t (fun κ => polyLaw (secret κ)) (fun κ => polyLaw (error κ)) m κ)
-        (W κ) =
-      distinguishingGame
-        (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ)
-        (bfvOneTimeWordDistinguisher d q t m W κ) := by
-  simp only [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw,
-    shiftCtLaw_eq_moduleLWE_map, ModuleLWE.realEnsemble, bfvOneTimeWordDistinguisher, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun p => ?_)
-  rw [shiftWord_encodeSample]
-  rfl
+    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) :
+    (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ).map
+        (shiftWord (q κ) (coeffResidues (scalePlain (q := q κ) (m κ)))) =
+      encodedEnsemble d q t (fun κ => polyLaw (secret κ)) (fun κ => polyLaw (error κ)) m κ := by
+  simp only [ModuleLWE.realEnsemble, encodedEnsemble, ciphertextLaw, shiftCtLaw_eq_moduleLWE_map,
+    pmf_norm]
+  exact congrArg (PMF.bind _) (funext fun p =>
+    congrArg PMF.pure (shiftWord_encodeSample (scalePlain (q := q κ) (m κ)) p))
 
-private theorem distinguishingGame_uniformEnsemble_bfvOneTime {d q t : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (W : Crypto.Distinguisher) (κ : ℕ) :
-    distinguishingGame
-        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ)
-        (bfvOneTimeWordDistinguisher d q t m W κ) =
-      distinguishingGame
-        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ) := by
-  rw [distinguishingGame_eq_bind, distinguishingGame_eq_bind, ModuleLWE.uniformEnsemble]
-  simp only [pmf_norm]
-  conv_rhs => rw [← uniform_map_shiftSample (scalePlain (q := q κ) (m κ))]
-  simp only [pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun p => ?_)
-  simp only [bfvOneTimeWordDistinguisher, shiftWord_encodeSample]
+private theorem uniformEnsemble_map_shiftWord {d q t : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) :
+    (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ).map
+        (shiftWord (q κ) (coeffResidues (scalePlain (q := q κ) (m κ)))) =
+      ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ := by
+  rw [ModuleLWE.uniformEnsemble, PMF.map_comp]
+  conv_rhs => rw [← uniform_map_shiftSample (scalePlain (q := q κ) (m κ)), PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext fun p => shiftWord_encodeSample _ p)
 
 /-- **Finite-control concrete BFV single-ciphertext transfer from word-level Module-LWE.**
 Lifts concrete rank-1 `DecisionModuleLWEWith` bounds against `WithinDistinguisherControl` to
@@ -289,25 +235,14 @@ theorem oneTime_controlWithin_of_moduleLWEWord (d q t : ℕ → ℕ) [∀ κ, Ne
           (W κ))
         WithinDistinguisherControl
         fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hctrl⟩ :=
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hprof⟩ :=
     exists_withinDistinguisherControl_bfvOneTime d q t m₀ m₁ hq hm₀ hm₁
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => ?_⟩
-  have hhop (bit : Bool) :
-      Game.advantage
-        (distinguishingGame
-          (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ)
-          (bfvOneTimeWordDistinguisher d q t (bif bit then m₁ else m₀) W κ))
-        (distinguishingGame
-          (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ)) ≤
-        ε κ (prepareControlProfile kGlue sGlue c dGlue B) := by
-    rw [← distinguishingGame_uniformEnsemble_bfvOneTime (bif bit then m₁ else m₀) W κ]
-    exact hLWE κ _ _ (hctrl κ B W bit hW)
-  dsimp only
-  rw [distinguishingGame_encodedEnsemble_eq_lweWord secret error m₀ W κ,
-    distinguishingGame_encodedEnsemble_eq_lweWord secret error m₁ W κ, two_mul]
-  game_trans [distinguishingGame
-    (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ)]
-    using [by simpa using hhop false, by simpa using hhop true]
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW =>
+    bfvTwoHop_advantage_le (W κ) (realEnsemble_map_shiftWord secret error m₀ κ)
+      (realEnsemble_map_shiftWord secret error m₁ κ) (uniformEnsemble_map_shiftWord m₀ κ)
+      (uniformEnsemble_map_shiftWord m₁ κ)
+      (hLWE κ _ (bfvOneTimeWordDistinguisher d q t m₀ W) (hprof κ B W false hW))
+      (hLWE κ _ (bfvOneTimeWordDistinguisher d q t m₁ W) (hprof κ B W true hW))⟩
 
 /-- **Finite-control concrete BFV single-ciphertext transfer from typed rank-1 Module-LWE.** -/
 theorem oneTime_controlWithin_of_moduleLWEWith (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
@@ -345,25 +280,6 @@ samples `(rlk, sampleWord)`. -/
     Crypto.Distinguisher :=
   fun κ word => W κ (relinPost d q t m κ word)
 
-private theorem distinguishingGame_circularReal_relin {d q t b ℓ : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (W : Crypto.Distinguisher) (κ : ℕ) :
-    distinguishingGame (relinEncodedEnsemble d q t b ℓ secret error m κ) (W κ) =
-      distinguishingGame (circularRealEnsemble d q b ℓ secret error κ)
-        (bfvRelinWordDistinguisher d q t m W κ) := by
-  rw [← circularRealEnsemble_map_relinPost d q t b ℓ secret error m κ]
-  simp only [distinguishingGame_eq_bind, pmf_norm]
-  rfl
-
-private theorem distinguishingGame_circularIdeal_relin {d q t ℓ : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (W : Crypto.Distinguisher) (κ : ℕ) :
-    distinguishingGame (circularIdealEnsemble d q ℓ κ)
-        (bfvRelinWordDistinguisher d q t m W κ) =
-      distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ) := by
-  conv_rhs => rw [← circularIdealEnsemble_map_relinPost d q t ℓ m κ]
-  simp only [distinguishingGame_eq_bind, pmf_norm]
-  rfl
-
 /-- Finite-control preparation bound for `bfvRelinWordDistinguisher` across both challenge bits
 `false`/`true` (`m₀`/`m₁`), with machine-dimension overheads `(kGlue, sGlue, c, dGlue)`
 independent of `W`, `B`, and `κ`. -/
@@ -379,12 +295,10 @@ theorem exists_withinDistinguisherControl_bfvRelin (d q t : ℕ → ℕ)
         WithinDistinguisherControl κ B W →
         WithinDistinguisherControl κ (prepareControlProfile kGlue sGlue c dGlue B)
           (bfvRelinWordDistinguisher d q t (bif bit then m₁ else m₀) W) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, h⟩ := exists_withinDistinguisherControl_prepareTwo
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, h, _⟩ := exists_withinDistinguisherControl_pairMap
     (computableInPolyTime_relinPost hq hm₀) (computableInPolyTime_relinPost hq hm₁)
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W bit hW => ?_⟩
-  cases bit
-  · exact h κ B W false hW
-  · exact h κ B W true hW
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W bit hW =>
+    bit.casesOn (h κ B W hW).1 (h κ B W hW).2⟩
 
 /-- **Finite-control concrete BFV relinearization transfer.** Lifts concrete finite-control
 circular-security bounds (`circularRealEnsemble` vs `circularIdealEnsemble`) to concrete
@@ -408,22 +322,16 @@ theorem relin_controlWithin_of_circularControlWithin (d q t b ℓ : ℕ → ℕ)
         (fun W κ => distinguishingGame (relinEncodedEnsemble d q t b ℓ secret error m₁ κ) (W κ))
         WithinDistinguisherControl
         fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B) := by
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hctrl⟩ :=
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hprof⟩ :=
     exists_withinDistinguisherControl_bfvRelin d q t m₀ m₁ hq hm₀ hm₁
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => ?_⟩
-  have hhop (bit : Bool) :
-      Game.advantage
-        (distinguishingGame (circularRealEnsemble d q b ℓ secret error κ)
-          (bfvRelinWordDistinguisher d q t (bif bit then m₁ else m₀) W κ))
-        (distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ)) ≤
-        ε κ (prepareControlProfile kGlue sGlue c dGlue B) := by
-    rw [← distinguishingGame_circularIdeal_relin (bif bit then m₁ else m₀) W κ]
-    exact hcirc κ _ _ (hctrl κ B W bit hW)
-  dsimp only
-  rw [distinguishingGame_circularReal_relin secret error m₀ W κ,
-    distinguishingGame_circularReal_relin secret error m₁ W κ, two_mul]
-  game_trans [distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ)]
-    using [by simpa using hhop false, by simpa using hhop true]
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW =>
+    bfvTwoHop_advantage_le (W κ)
+      (circularRealEnsemble_map_relinPost d q t b ℓ secret error m₀ κ)
+      (circularRealEnsemble_map_relinPost d q t b ℓ secret error m₁ κ)
+      (circularIdealEnsemble_map_relinPost d q t ℓ m₀ κ)
+      (circularIdealEnsemble_map_relinPost d q t ℓ m₁ κ)
+      (hcirc κ _ (bfvRelinWordDistinguisher d q t m₀ W) (hprof κ B W false hW))
+      (hcirc κ _ (bfvRelinWordDistinguisher d q t m₁ W) (hprof κ B W true hW))⟩
 
 /-- Recover asymptotic BFV single-ciphertext symmetric indistinguishability directly from
 finite-control rank-1 `WithinModuleLWEControl` concrete bounds. -/
@@ -446,10 +354,8 @@ theorem oneTime_indistinguishable_of_controlWithin (d q t : ℕ → ℕ) [∀ κ
       (encodedEnsemble d q t (fun κ => polyLaw (secret κ)) (fun κ => polyLaw (error κ)) m₁) := by
   obtain ⟨kGlue, sGlue, c, dGlue, -, -, hconc⟩ :=
     oneTime_controlWithin_of_moduleLWEWith d q t m₀ m₁ hq hm₀ hm₁ hLWE
-  refine indistinguishable_of_controlWithin hconc fun B hB => ?_
-  have hpol : PolynomiallyBounded (prepareControlProfile kGlue sGlue c dGlue B).profile :=
-    polynomiallyBounded_prepareSteps hB
-  exact (hneg _ hpol).const_mul 2
+  exact indistinguishable_of_controlWithin hconc fun B hB =>
+    (hneg _ (polynomiallyBounded_prepareSteps hB)).const_mul 2
 
 /-- Recover asymptotic joint `(rlk, ct)` BFV single-ciphertext symmetric indistinguishability
 directly from finite-control `WithinDistinguisherControl` circular security. -/
@@ -473,10 +379,8 @@ theorem relin_oneTime_indistinguishable_of_circularControlWithin (d q t b ℓ : 
       (relinEncodedEnsemble d q t b ℓ secret error m₁) := by
   obtain ⟨kGlue, sGlue, c, dGlue, -, -, hconc⟩ :=
     relin_controlWithin_of_circularControlWithin d q t b ℓ m₀ m₁ hq hm₀ hm₁ hcirc
-  refine indistinguishable_of_controlWithin hconc fun B hB => ?_
-  have hpol : PolynomiallyBounded (prepareControlProfile kGlue sGlue c dGlue B).profile :=
-    polynomiallyBounded_prepareSteps hB
-  exact (hneg _ hpol).const_mul 2
+  exact indistinguishable_of_controlWithin hconc fun B hB =>
+    (hneg _ (polynomiallyBounded_prepareSteps hB)).const_mul 2
 
 /-! ### Parameter Degeneracy and Unconditional Concrete Breaks -/
 
@@ -501,14 +405,11 @@ theorem decrypt_encrypt_collides_of_lt {d q t : ℕ} (hd : 1 ≤ d) (ht : 2 ≤ 
       decrypt t s (encrypt t s a 0 (0 : Negacyclic (ZMod t) d)) =
         decrypt t s (encrypt t s a 0 1) := by
   have : NeZero t := ⟨by omega⟩
-  refine ⟨fun h => ?_, ?_⟩
-  · have h0 := congrArg (fun p : Negacyclic (ZMod t) d => (p.coeffs ⟨0, hd⟩).val) h
-    have ht1 : 1 < t := by omega
-    simp only [Negacyclic.coeffs_zero, Pi.zero_apply, ZMod.val_zero, Negacyclic.coeffs_one,
-      ↓reduceIte, ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt ht1] at h0
-    omega
-  · have hΔ : delta q t = 0 := Nat.div_eq_of_lt hqt
-    simp only [decrypt, Ciphertext.phase, encrypt, hΔ, Nat.cast_zero, zero_smul, zero_add]
+  refine ⟨fun h => ?_, by
+    simp only [decrypt, Ciphertext.phase, encrypt, delta, Nat.div_eq_of_lt hqt, Nat.cast_zero,
+      zero_smul, zero_add]⟩
+  have h0 := congrArg (fun p : Negacyclic (ZMod t) d => (p.coeffs ⟨0, hd⟩).val) h
+  simp [Negacyclic.coeffs_one, ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt (by omega : 1 < t)] at h0
 
 /-- Parameter-free strict-PPT word distinguisher testing whether every decoded sample body
 residue equals `0` (`sample.2.all (· == 0)`). -/
@@ -517,74 +418,44 @@ residue equals `0` (`sample.2.all (· == 0)`). -/
     pure (((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode word).2.all (· == 0))
 
 /-- `bfvZeroBodyDistinguisher` is uniform strict PPT without parameter-computability hypotheses. -/
-theorem isPPT_bfvZeroBodyDistinguisher : IsPPT encBool bfvZeroBodyDistinguisher := by
-  unfold bfvZeroBodyDistinguisher
-  have htest : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 == p.1)
-      (encProd encNat encNat) encBool := by polytime
-  have hlist : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode p.2).2)
-      (encProd encUnary encBits) (encList encNat) := by polytime
-  have hall := ComputableInPolyTime.allWith htest (ComputableInPolyTime.const 0) hlist
-  realize_ppt
+theorem isPPT_bfvZeroBodyDistinguisher : IsPPT encBool bfvZeroBodyDistinguisher :=
+  (by polytime : ComputableInPolyTime
+    (fun word => ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode word).2.all
+      (· == 0)) encBits encBool).isPPT
 
-private theorem coeffResidues_scalePlain_one_head_pos {d q t : ℕ} (hd : 1 ≤ d)
-    (ht : 2 ≤ t) (htq : t ≤ q) :
-    0 < (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d))).getD 0 0 := by
-  have : NeZero t := ⟨by omega⟩
-  have h1d : 0 < 1 * d := by omega
-  have h0eq : (finProdFinEquiv.symm ⟨0, h1d⟩) = (0, ⟨0, hd⟩) := by
-    apply finProdFinEquiv.symm_apply_eq.mpr
-    ext; rfl
-  have hΔ_pos : 0 < delta q t := Nat.div_pos htq (by omega)
-  have hΔ_lt : delta q t < q := Nat.div_lt_self (by omega) (by omega)
-  have hget : (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d))).getD 0 0 =
-      delta q t := by
-    simp only [coeffResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left h1d,
-      Option.getD_some, flattenPolyVec, Function.comp_apply, Function.uncurry, h0eq]
-    simp only [scalePlain, Negacyclic.coeffs_smul, coeffs_mapPoly, Int.coe_castRingHom,
-      Pi.smul_apply, coeffs_plainLift, Negacyclic.coeffs_one, ↓reduceIte, ZMod.val_one_eq_one_mod,
-      Nat.mod_eq_of_lt (by omega : 1 < t), Nat.cast_one, Int.cast_one, smul_eq_mul, mul_one,
-      ZMod.val_natCast, Nat.mod_eq_of_lt hΔ_lt]
-  omega
+private theorem not_controlWithin_of_ppt_adv {G₀ G₁ : Crypto.Distinguisher → ℕ → Game}
+    {W : Crypto.Distinguisher} (hW : IsPPT encBool W) {c : ℕ → ℝ≥0}
+    (hadv : ∀ κ, Game.advantage (G₀ W κ) (G₁ W κ) = c κ)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hε : ∀ B, PolynomiallyBounded B.profile → ∃ κ, ε κ B < c κ) :
+    ¬ Game.IndistinguishableWithin G₀ G₁ WithinDistinguisherControl ε := by
+  obtain ⟨B, hpol, hB⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hW
+  obtain ⟨κ, hlt⟩ := hε B hpol
+  exact Game.IndistinguishableWithin.not_of_lt κ B W (hB κ) (hadv κ ▸ hlt)
+
+private theorem decode_encodeCiphertext {d q : ℕ} (ct : Ciphertext d q) :
+    (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode (encodeCiphertext ct) =
+      (ModuleSIS.encodeMatrix ((matPolyEquiv d q).symm ct.mask), coeffResidues ct.body) := by
+  simp only [encodeCiphertext, ModuleLWE.encodeSample, Decoder.decode_enc]
+  rfl
 
 private theorem coeffResidues_scalePlain_zero_all_eq_zero {d q t : ℕ} :
     (coeffResidues (scalePlain (q := q) (0 : Negacyclic (ZMod t) d))).all (· == 0) = true := by
-  rw [List.all_eq_true]
-  intro x hx
-  simp only [coeffResidues, List.mem_ofFn, flattenPolyVec, scalePlain, Negacyclic.coeffs_smul,
-    coeffs_mapPoly, Int.coe_castRingHom, Pi.smul_apply, coeffs_plainLift, Negacyclic.coeffs_zero,
-    Pi.zero_apply, ZMod.val_zero, Nat.cast_zero, Int.cast_zero, smul_eq_mul, mul_zero,
-    Function.comp_apply, Function.uncurry] at hx
-  rcases hx with ⟨c, rfl⟩
-  simp
+  simp [coeffResidues, flattenPolyVec, scalePlain, plainLift]
 
 private theorem coeffResidues_scalePlain_one_all_eq_zero_false {d q t : ℕ} (hd : 1 ≤ d)
     (ht : 2 ≤ t) (htq : t ≤ q) :
     (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d))).all (· == 0) = false := by
-  have hpos := coeffResidues_scalePlain_one_head_pos (q := q) hd ht htq
-  rw [Bool.eq_false_iff]
-  intro hall
-  have h1d : 0 < (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d))).length := by
-    simp only [coeffResidues, List.length_ofFn]
-    omega
-  have hmem := List.getElem_mem h1d
-  have hzero : (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d)))[0] = 0 := by
-    simpa using (List.all_eq_true.mp hall _ hmem)
-  have hget : (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d))).getD 0 0 =
-      (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d)))[0] := by
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1d]
-  omega
-
-private theorem coeffResidues_scalePlain_one_ne_zero {d q t : ℕ} (hd : 1 ≤ d)
-    (ht : 2 ≤ t) (htq : t ≤ q) :
-    coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d)) ≠
-      coeffResidues (scalePlain (q := q) (0 : Negacyclic (ZMod t) d)) := by
-  intro h
-  have h0 : (coeffResidues (scalePlain (q := q) (0 : Negacyclic (ZMod t) d))).all (· == 0) =
-      true := coeffResidues_scalePlain_zero_all_eq_zero
-  rw [← h, coeffResidues_scalePlain_one_all_eq_zero_false hd ht htq] at h0
-  exact Bool.false_ne_true h0
+  have : NeZero t := ⟨by omega⟩
+  rw [List.all_eq_false]
+  refine ⟨_, List.mem_ofFn.mpr ⟨finProdFinEquiv ((0 : Fin 1), ⟨0, hd⟩), rfl⟩, ?_⟩
+  have hΔ_lt : delta q t < q := Nat.div_lt_self (by omega) (by omega)
+  simp only [flattenPolyVec, Function.comp_apply, Function.uncurry,
+    finProdFinEquiv.symm_apply_apply, scalePlain, Negacyclic.coeffs_smul, coeffs_mapPoly,
+    Int.coe_castRingHom, Pi.smul_apply, coeffs_plainLift, Negacyclic.coeffs_one, ↓reduceIte,
+    ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt (by omega : 1 < t), Nat.cast_one, Int.cast_one,
+    smul_eq_mul, mul_one, ZMod.val_natCast, Nat.mod_eq_of_lt hΔ_lt, beq_iff_eq]
+  exact (Nat.div_pos htq (by omega)).ne'
 
 /-- **Unconditional zero-secret noiseless ciphertext break (`advantage = 1`).** With `secret = 0`
 and `error = 0`, `bfvZeroBodyDistinguisher` achieves exact advantage `1` at `κ` whenever
@@ -601,16 +472,10 @@ theorem advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one (d q t : ℕ → ℕ) [
         (bfvZeroBodyDistinguisher κ) =
         PMF.pure ((coeffResidues (scalePlain (q := q κ) (m κ))).all (· == 0)) := by
     simp only [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw, shiftCtLaw,
-      bfvZeroBodyDistinguisher, encodeCiphertext, ModuleLWE.encodeSample, pmf_norm, mul_zero,
-      zero_add, ProbComp.eval_pure, Decoder.decode_enc]
-    change ((PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ))).bind fun _ =>
-        PMF.pure ((coeffResidues (scalePlain (q := q κ) (m κ))).all (· == 0))) =
-      PMF.pure ((coeffResidues (scalePlain (q := q κ) (m κ))).all (· == 0))
-    exact PMF.bind_const _ _
-  rw [heval _, heval _, coeffResidues_scalePlain_zero_all_eq_zero,
-    coeffResidues_scalePlain_one_all_eq_zero_false hd ht htq,
-    Game.advantage_comm, Game.advantage_pure_false_left, Game.succProbability]
-  simp
+      bfvZeroBodyDistinguisher, decode_encodeCiphertext, pmf_norm, mul_zero, zero_add,
+      ProbComp.eval_pure, PMF.bind_const]
+  simp [heval, coeffResidues_scalePlain_zero_all_eq_zero,
+    coeffResidues_scalePlain_one_all_eq_zero_false hd ht htq, Game.advantage, Game.succProbability]
 
 /-- No finite-control bound `ε` strictly below `1` on polynomially bounded profiles can hold for
 zero-secret noiseless BFV whenever `1 ≤ d κ`, `2 ≤ t κ ≤ q κ`. -/
@@ -624,12 +489,9 @@ theorem not_oneTimeControlWithin_zeroSecretZeroNoise_of_lt_one (d q t : ℕ → 
       (fun W κ => distinguishingGame
         (encodedEnsemble d q t (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) κ)
         (W κ))
-      WithinDistinguisherControl ε := by
-  obtain ⟨B, hpol, hW⟩ :=
-    ControlTime.exists_withinControlProfile_of_isPPTOn isPPT_bfvZeroBodyDistinguisher
-  obtain ⟨κ, hlt⟩ := hε B hpol
-  exact Game.IndistinguishableWithin.not_of_lt κ B bfvZeroBodyDistinguisher (hW κ)
-    (by rwa [advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one d q t κ (hd κ) (ht κ) (htq κ)])
+      WithinDistinguisherControl ε :=
+  not_controlWithin_of_ppt_adv isPPT_bfvZeroBodyDistinguisher
+    (fun κ => advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one d q t κ (hd κ) (ht κ) (htq κ)) hε
 
 /-- Zero-secret noiseless BFV is never `ComputationallyIndistinguishable` whenever `1 ≤ d κ` and
 `2 ≤ t κ ≤ q κ`. -/
@@ -638,10 +500,9 @@ theorem not_oneTime_indistinguishable_zeroSecretZeroNoise (d q t : ℕ → ℕ) 
     ¬ ComputationallyIndistinguishable
       (encodedEnsemble d q t (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0))
       (encodedEnsemble d q t (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1)) :=
-  fun h =>
-    not_negligible_const one_ne_zero
-      ((h bfvZeroBodyDistinguisher isPPT_bfvZeroBodyDistinguisher).congr
-        fun κ => advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one d q t κ (hd κ) (ht κ) (htq κ))
+  fun h => not_negligible_const one_ne_zero
+    ((h bfvZeroBodyDistinguisher isPPT_bfvZeroBodyDistinguisher).congr
+      fun κ => advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one d q t κ (hd κ) (ht κ) (htq κ))
 
 /-- Strict-PPT word distinguisher testing `mat = matTarget κ ∧ b = plainTarget κ` for an arbitrary
 secret distribution when encryption noise vanishes (`A = 0` reveals `Δ • m` unconditionally). -/
@@ -680,60 +541,37 @@ theorem advantage_bfvZeroMaskPlain_zeroNoise_eq_inv {d q t : ℕ} [NeZero q]
         secret (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ)) = (q ^ d : ℝ≥0)⁻¹ := by
   intro zeroMat target W
   have heval (s a : Negacyclic (ZMod q) d) (m : Negacyclic (ZMod t) d) :
-      (W κ (encodeCiphertext ⟨a, a * s + 0 + scalePlain (q := q) m⟩) : ProbComp Bool) =
+      (W κ (encodeCiphertext ⟨a, a * s + scalePlain (q := q) m⟩) : ProbComp Bool) =
         pure (decide (a = 0) && decide (coeffResidues (scalePlain (q := q) m) = target)) := by
-    simp only [W, bfvZeroMaskPlainDistinguisher, encodeCiphertext, ModuleLWE.encodeSample,
-      Decoder.decode_enc]
-    have hmat : (((pairToCtEquiv d q).symm ⟨a, a * s + 0 + scalePlain (q := q) m⟩).1) =
-        (Matrix.of fun _ _ => a.coeffs) := rfl
-    have hmat_eq : (ModuleSIS.encodeMatrix
-        ((pairToCtEquiv d q).symm ⟨a, a * s + 0 + scalePlain (q := q) m⟩).1 == zeroMat) =
-        decide (a = 0) := by
-      rw [hmat]
-      apply Bool.eq_iff_iff.mpr
-      simp only [beq_iff_eq, decide_eq_true_eq, zeroMat, ModuleSIS.encodeMatrix_injective.eq_iff]
-      constructor
-      · intro hA
-        ext i
-        exact congrFun (congrFun (congrFun hA 0) 0) i
-      · intro ha
-        subst ha
-        rfl
-    rw [hmat_eq]
+    simp only [W, bfvZeroMaskPlainDistinguisher, decode_encodeCiphertext]
     by_cases ha : a = 0
     · subst ha
-      simp only [decide_true, Bool.true_and, zero_mul, zero_add]
-      congr 1
-      apply Bool.eq_iff_iff.mpr
-      simp only [beq_iff_eq, decide_eq_true_eq]
-      rfl
-    · simp [ha]
+      simp only [zeroMat,
+        show (matPolyEquiv d q).symm 0 = 0 from (matPolyEquiv d q).symm_apply_eq.mpr rfl,
+        beq_self_eq_true, Bool.true_and, decide_true, zero_mul, zero_add]
+      exact congrArg pure (Bool.eq_iff_iff.mpr (by simp))
+    · have hne : ModuleSIS.encodeMatrix ((matPolyEquiv d q).symm a) ≠ zeroMat :=
+        fun h => ha ((matPolyEquiv d q).symm.injective (ModuleSIS.encodeMatrix_injective h))
+      simp [ha, hne]
+  have hne : coeffResidues (scalePlain (q := q) (0 : Negacyclic (ZMod t) d)) ≠ target := fun h =>
+    Bool.false_ne_true (by
+      dsimp only [target] at h
+      rw [← coeffResidues_scalePlain_one_all_eq_zero_false hd ht htq, ← h,
+        coeffResidues_scalePlain_zero_all_eq_zero])
   have h0 : distinguishingGame (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t)
       secret (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ) = PMF.pure false := by
-    simp only [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw, shiftCtLaw, pmf_norm,
-      heval, ProbComp.eval_pure]
-    have hne : decide (coeffResidues (scalePlain (q := q) (0 : Negacyclic (ZMod t) d)) = target) =
-        false := by
-      simpa [target] using (coeffResidues_scalePlain_one_ne_zero hd ht htq).symm
-    simp [hne]
-  have h1_succ : (distinguishingGame (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t)
+    simp [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw, shiftCtLaw, pmf_norm,
+      heval, ProbComp.eval_pure, hne]
+  have h1 : (distinguishingGame (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t)
       secret (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ)) true = (q ^ d : ENNReal)⁻¹ := by
-    have h1_eq : distinguishingGame (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t)
-        secret (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ) =
-        (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun a =>
-          PMF.pure (decide (a = 0)) := by
-      simp only [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw, shiftCtLaw, pmf_norm,
-        heval, ProbComp.eval_pure]
-      have htarg : decide (coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d)) =
-          target) = true := by
-        simp [target]
-      simp [htarg]
-    rw [h1_eq, PMF.bind_apply, tsum_eq_single (0 : Negacyclic (ZMod q) d)]
-    · simp [PMF.uniformOfFintype_apply, card_negacyclic_zmod]
-    · intro a ha
-      simp [ha]
-  rw [h0, Game.advantage_pure_false_left, Game.succProbability, h1_succ]
-  simp
+    simp only [distinguishingGame_eq_bind, encodedEnsemble, ciphertextLaw, shiftCtLaw, pmf_norm,
+      add_zero, heval, ProbComp.eval_pure,
+      show coeffResidues (scalePlain (q := q) (1 : Negacyclic (ZMod t) d)) = target from rfl,
+      decide_true, Bool.and_true, PMF.bind_const, PMF.bind_apply, PMF.uniformOfFintype_apply,
+      card_negacyclic_zmod, PMF.pure_apply]
+    rw [tsum_eq_single (0 : Negacyclic (ZMod q) d) (fun a ha => by simp [ha])]
+    simp
+  simp [h0, Game.advantage_pure_false_left, Game.succProbability, h1]
 
 private noncomputable def bfvZeroMaskPlainConstW (d q t : ℕ) : Crypto.Distinguisher :=
   let zeroMat : List Bool := ModuleSIS.encodeMatrix (0 : Matrix (Fin 1) (Fin 1) (Fin d → ZMod q))
@@ -758,13 +596,9 @@ theorem not_oneTimeControlWithin_zeroNoise_of_lt_inv {d q t : ℕ} [NeZero q]
         secret (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
       (fun W κ => distinguishingGame (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t)
         secret (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
-      WithinDistinguisherControl ε := by
-  obtain ⟨B, hpol, hW⟩ :=
-    ControlTime.exists_withinControlProfile_of_isPPTOn (isPPT_bfvZeroMaskPlainConstW d q t)
-  obtain ⟨κ, hlt⟩ := hε B hpol
-  refine Game.IndistinguishableWithin.not_of_lt κ B (bfvZeroMaskPlainConstW d q t) (hW κ) ?_
-  dsimp only [bfvZeroMaskPlainConstW]
-  rwa [advantage_bfvZeroMaskPlain_zeroNoise_eq_inv hd ht htq secret κ]
+      WithinDistinguisherControl ε :=
+  not_controlWithin_of_ppt_adv (isPPT_bfvZeroMaskPlainConstW d q t)
+    (advantage_bfvZeroMaskPlain_zeroNoise_eq_inv hd ht htq secret) hε
 
 /-- Fixed-parameter noiseless BFV (`error = 0`) fails `ComputationallyIndistinguishable` for ANY
 secret distribution `secret` whenever `1 ≤ d` and `2 ≤ t ≤ q`. -/
@@ -775,13 +609,10 @@ theorem not_oneTime_indistinguishable_zeroNoise_fixedParams {d q t : ℕ} [NeZer
       (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t) secret (fun _ => PMF.pure 0)
         (fun _ => 0))
       (encodedEnsemble (fun _ => d) (fun _ => q) (fun _ => t) secret (fun _ => PMF.pure 0)
-        (fun _ => 1)) := by
-  intro h
-  have hneg := h (bfvZeroMaskPlainConstW d q t) (isPPT_bfvZeroMaskPlainConstW d q t)
-  dsimp only [bfvZeroMaskPlainConstW] at hneg
-  have hc : (q ^ d : ℝ≥0)⁻¹ ≠ 0 := inv_ne_zero (pow_ne_zero d (by exact_mod_cast NeZero.ne q))
-  exact not_negligible_const hc
-    (hneg.congr (advantage_bfvZeroMaskPlain_zeroNoise_eq_inv hd ht htq secret))
+        (fun _ => 1)) :=
+  fun h => not_negligible_const (inv_ne_zero (pow_ne_zero d (by exact_mod_cast NeZero.ne q)))
+    ((h _ (isPPT_bfvZeroMaskPlainConstW d q t)).congr
+      (advantage_bfvZeroMaskPlain_zeroNoise_eq_inv hd ht htq secret))
 
 /-- Parameter-free strict-PPT word distinguisher for joint `(rlk, sampleWord)` or `(rlk, ct)`
 inputs extracting the second component and applying `bfvZeroBodyDistinguisher`. -/
@@ -790,17 +621,11 @@ inputs extracting the second component and applying `bfvZeroBodyDistinguisher`. 
 
 /-- `bfvRelinZeroBodyDistinguisher` is uniform strict PPT without parameter-computability
 hypotheses. -/
-theorem isPPT_bfvRelinZeroBodyDistinguisher : IsPPT encBool bfvRelinZeroBodyDistinguisher := by
-  unfold bfvRelinZeroBodyDistinguisher bfvZeroBodyDistinguisher
-  have htest : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 == p.1)
-      (encProd encNat encNat) encBool := by polytime
-  have hlist : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
-          ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2).2)
-      (encProd encUnary encBits) (encList encNat) := by polytime
-  have hall := ComputableInPolyTime.allWith htest (ComputableInPolyTime.const 0) hlist
-  realize_ppt
+theorem isPPT_bfvRelinZeroBodyDistinguisher : IsPPT encBool bfvRelinZeroBodyDistinguisher :=
+  (by polytime : ComputableInPolyTime
+    (fun word => ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
+      ((Decoder.pair Decoder.bits Decoder.bits).decode word).2).2.all (· == 0))
+    encBits encBool).isPPT
 
 /-- **Zero-secret noiseless `CircularSecure` concrete break (`advantage = 1 - 1 / q ^ d`).** For
 any `d, q, b, ℓ`, zero secret and zero error yield exact advantage `1 - (q κ ^ d κ : ℝ≥0)⁻¹`
@@ -819,53 +644,29 @@ theorem advantage_bfvRelinZeroBody_circular_eq_one_sub_inv (d q b ℓ : ℕ → 
     simp only [bfvRelinZeroBodyDistinguisher, bfvZeroBodyDistinguisher, encodeRelinAndSample,
       ModuleLWE.encodeSample, Decoder.decode_enc]
     congr 1
-    apply Bool.eq_iff_iff.mpr
-    simp only [decide_eq_true_eq, List.all_eq_true, beq_iff_eq]
-    constructor
-    · intro hl
-      ext i j
-      rw [Fin.eq_zero i]
-      have hmem : (flattenPolyVec p.2 (finProdFinEquiv (0, j))).val ∈
-          List.ofFn fun c : Fin (1 * d κ) => (flattenPolyVec p.2 c).val :=
-        List.mem_ofFn.mpr ⟨finProdFinEquiv (0, j), rfl⟩
-      have hv := hl _ hmem
-      simp only [flattenPolyVec, Function.comp_apply, Function.uncurry,
-        finProdFinEquiv.symm_apply_apply] at hv
-      exact ZMod.val_injective (q κ) (hv.trans ZMod.val_zero.symm)
-    · intro hp x hx
-      rw [hp] at hx
-      simp only [List.mem_ofFn, flattenPolyVec, Function.comp_apply, Function.uncurry,
-        Pi.zero_apply, ZMod.val_zero] at hx
-      rcases hx with ⟨c, rfl⟩
-      rfl
-  have hs0 (A : Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ))) :
-      ModuleLWE.sample A 0 0 = 0 := by
-    simp [ModuleLWE.sample]
+    rw [Bool.eq_iff_iff, List.all_eq_true, decide_eq_true_eq]
+    simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, beq_iff_eq,
+      ZMod.val_eq_zero, flattenPolyVec, Function.comp_apply, Function.uncurry]
+    rw [← finProdFinEquiv.forall_congr_left (p := fun x => p.2 x.1 x.2 = 0)]
+    simp only [Prod.forall, funext_iff, Pi.zero_apply]
   have hreal : distinguishingGame (circularRealEnsemble d q b ℓ
       (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) κ) (bfvRelinZeroBodyDistinguisher κ) =
       PMF.pure true := by
     simp only [distinguishingGame_eq_bind, circularRealEnsemble, pmf_norm, henc,
-      ProbComp.eval_pure, hs0, decide_true, PMF.bind_const]
-  have hideal_succ : (distinguishingGame (circularIdealEnsemble d q ℓ κ)
+      ProbComp.eval_pure, ModuleLWE.sample, moduleSISMap_zero, add_zero, decide_true,
+      PMF.bind_const]
+  have hideal : (distinguishingGame (circularIdealEnsemble d q ℓ κ)
       (bfvRelinZeroBodyDistinguisher κ)) true = (q κ ^ d κ : ENNReal)⁻¹ := by
-    have hinner (rlk : KeySwitchKey (d κ) (q κ) (ℓ κ)) :
-        ((PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ)) ×
-            (Fin 1 → Fin (d κ) → ZMod (q κ)))).bind fun p =>
-          ProbComp.eval (bfvRelinZeroBodyDistinguisher κ
-            (encodeRelinAndSample rlk (ModuleLWE.encodeSample p)))) true =
-          (q κ ^ d κ : ENNReal)⁻¹ := by
-      simp only [henc, ProbComp.eval_pure, PMF.bind_apply, PMF.uniformOfFintype_apply,
-        tsum_fintype, Fintype.sum_prod_type, PMF.pure_apply]
-      have hcard_mat_ne : (Fintype.card (Matrix (Fin 1) (Fin 1)
-          (Fin (d κ) → ZMod (q κ))) : ENNReal) ≠ 0 :=
-        Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      simp [Fintype.card_prod, ZMod.card, Finset.sum_ite_eq',
-        ENNReal.mul_inv (Or.inl hcard_mat_ne) (Or.inl (ENNReal.natCast_ne_top _)),
-        ← mul_assoc, ENNReal.mul_inv_cancel hcard_mat_ne (ENNReal.natCast_ne_top _)]
-    simp only [distinguishingGame_eq_bind, circularIdealEnsemble, pmf_norm, PMF.bind_apply, hinner,
-      ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    simp only [distinguishingGame_eq_bind, circularIdealEnsemble, pmf_norm, henc,
+      ProbComp.eval_pure, PMF.bind_const, PMF.bind_apply, PMF.uniformOfFintype_apply,
+      tsum_fintype, Fintype.sum_prod_type, PMF.pure_apply]
+    have hcard : (Fintype.card (Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ))) : ENNReal) ≠ 0 :=
+      Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    simp [Fintype.card_prod, ZMod.card, Finset.sum_ite_eq',
+      ENNReal.mul_inv (Or.inl hcard) (Or.inl (ENNReal.natCast_ne_top _)),
+      ← mul_assoc, ENNReal.mul_inv_cancel hcard (ENNReal.natCast_ne_top _)]
   rw [hreal, Game.advantage_comm, Game.advantage_pure_true, Game.failProbability_eq,
-    Game.succProbability, hideal_succ]
+    Game.succProbability, hideal]
   simp
 
 /-- Refute any finite-control circular-security bound `ε` strictly below `1 - (q κ ^ d κ)⁻¹`
@@ -878,12 +679,9 @@ theorem not_circularControlWithin_zeroSecretZeroNoise_of_lt (d q b ℓ : ℕ →
       (fun W κ => distinguishingGame (circularRealEnsemble d q b ℓ
         (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) κ) (W κ))
       (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
-      WithinDistinguisherControl ε := by
-  obtain ⟨B, hpol, hW⟩ :=
-    ControlTime.exists_withinControlProfile_of_isPPTOn isPPT_bfvRelinZeroBodyDistinguisher
-  obtain ⟨κ, hlt⟩ := hε B hpol
-  exact Game.IndistinguishableWithin.not_of_lt κ B bfvRelinZeroBodyDistinguisher (hW κ)
-    (by rwa [advantage_bfvRelinZeroBody_circular_eq_one_sub_inv d q b ℓ κ])
+      WithinDistinguisherControl ε :=
+  not_controlWithin_of_ppt_adv isPPT_bfvRelinZeroBodyDistinguisher
+    (advantage_bfvRelinZeroBody_circular_eq_one_sub_inv d q b ℓ) hε
 
 /-- **Unconditional joint `(rlk, ct)` zero-secret noiseless break (`advantage = 1`).** With an
 unscaled relinearization key present, zero secret and zero error distinguish `0` from `1` with
@@ -898,18 +696,16 @@ theorem advantage_bfvRelinZeroBody_zeroSecretZeroNoise_eq_one (d q t b ℓ : ℕ
         (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) κ)
         (bfvRelinZeroBodyDistinguisher κ)) = 1 := by
   have hrelin (m : (k : ℕ) → Negacyclic (ZMod (t k)) (d k)) :
-      distinguishingGame (relinEncodedEnsemble d q t b ℓ
-        (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) m κ)
-        (bfvRelinZeroBodyDistinguisher κ) =
+      distinguishingGame (relinEncodedEnsemble d q t b ℓ (fun _ => PMF.pure 0)
+        (fun _ => PMF.pure 0) m κ) (bfvRelinZeroBodyDistinguisher κ) =
         distinguishingGame (encodedEnsemble d q t (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) m κ)
           (bfvZeroBodyDistinguisher κ) := by
-    have hof0 : Negacyclic.ofCoeffs (0 : Fin (d κ) → ZMod (q κ)) = 0 := by ext; rfl
     simp only [distinguishingGame_eq_bind, relinEncodedEnsemble, withRelinKeyLaw, encodedEnsemble,
       ciphertextLaw, shiftCtLaw, polyLaw, pmf_norm, bfvRelinZeroBodyDistinguisher,
-      encodeRelinAndSample, Decoder.decode_enc, Pi.zero_apply, hof0,
+      encodeRelinAndSample, Decoder.decode_enc, Pi.zero_apply,
+      show Negacyclic.ofCoeffs (0 : Fin (d κ) → ZMod (q κ)) = 0 from rfl,
       bfvZeroBodyDistinguisher, ProbComp.eval_pure, PMF.bind_const]
-  rw [hrelin _, hrelin _]
-  exact advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one d q t κ hd ht htq
+  simpa only [hrelin] using advantage_bfvZeroBody_zeroSecretZeroNoise_eq_one d q t κ hd ht htq
 
 /-- No finite-control bound `ε` strictly below `1` on polynomially bounded profiles can hold for
 joint `(rlk, ct)` zero-secret noiseless BFV whenever `1 ≤ d κ` and `2 ≤ t κ ≤ q κ`. -/
@@ -921,13 +717,10 @@ theorem not_relinOneTimeControlWithin_zeroSecretZeroNoise_of_lt_one (d q t b ℓ
         (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
       (fun W κ => distinguishingGame (relinEncodedEnsemble d q t b ℓ
         (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
-      WithinDistinguisherControl ε := by
-  obtain ⟨B, hpol, hW⟩ :=
-    ControlTime.exists_withinControlProfile_of_isPPTOn isPPT_bfvRelinZeroBodyDistinguisher
-  obtain ⟨κ, hlt⟩ := hε B hpol
-  exact Game.IndistinguishableWithin.not_of_lt κ B bfvRelinZeroBodyDistinguisher (hW κ)
-    (by rwa [advantage_bfvRelinZeroBody_zeroSecretZeroNoise_eq_one d q t b ℓ κ
-      (hd κ) (ht κ) (htq κ)])
+      WithinDistinguisherControl ε :=
+  not_controlWithin_of_ppt_adv isPPT_bfvRelinZeroBodyDistinguisher
+    (fun κ => advantage_bfvRelinZeroBody_zeroSecretZeroNoise_eq_one d q t b ℓ κ
+      (hd κ) (ht κ) (htq κ)) hε
 
 /-- Joint `(rlk, ct)` zero-secret noiseless BFV is never `ComputationallyIndistinguishable` when
 `1 ≤ d κ` and `2 ≤ t κ ≤ q κ`. -/
@@ -938,10 +731,9 @@ theorem not_relinOneTime_indistinguishable_zeroSecretZeroNoise (d q t b ℓ : �
         (fun _ => 0))
       (relinEncodedEnsemble d q t b ℓ (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
         (fun _ => 1)) :=
-  fun h =>
-    not_negligible_const one_ne_zero
-      ((h bfvRelinZeroBodyDistinguisher isPPT_bfvRelinZeroBodyDistinguisher).congr
-        fun κ => advantage_bfvRelinZeroBody_zeroSecretZeroNoise_eq_one d q t b ℓ κ
-          (hd κ) (ht κ) (htq κ))
+  fun h => not_negligible_const one_ne_zero
+    ((h bfvRelinZeroBodyDistinguisher isPPT_bfvRelinZeroBodyDistinguisher).congr
+      fun κ => advantage_bfvRelinZeroBody_zeroSecretZeroNoise_eq_one d q t b ℓ κ
+        (hd κ) (ht κ) (htq κ))
 
 end Cslib.Crypto.RLWE.BFV

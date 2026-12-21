@@ -165,36 +165,26 @@ theorem add_phase_and_error_le {d q : ℕ} (hd : d ≠ 0) (s : Negacyclic (ZMod 
     (hB₂ : ∀ j : Fin (d / 2), ‖embedInt hd e₂ j‖ ≤ B₂) :
     (ct₁ + ct₂).phase s = castPoly ((m₁ + m₂) + (e₁ + e₂)) ∧
       ∀ j : Fin (d / 2), ‖embedInt hd (e₁ + e₂) j‖ ≤ B₁ + B₂ := by
-  refine ⟨?_, fun j => ?_⟩
-  · rw [Ciphertext.phase_add, hph₁, hph₂, ← map_add]
-    congr 1
-    ring
-  · rw [map_add, Pi.add_apply]
-    exact (norm_add_le _ _).trans (add_le_add (hB₁ j) (hB₂ j))
+  refine ⟨by rw [Ciphertext.phase_add, hph₁, hph₂, ← map_add, add_add_add_comm], fun j => ?_⟩
+  rw [map_add, Pi.add_apply]
+  exact (norm_add_le _ _).trans (add_le_add (hB₁ j) (hB₂ j))
 
 private theorem norm_embedInt_ks_le {d b ℓ B_ksk : ℕ} (hd : d ≠ 0) (e_ks : Negacyclic ℤ d)
     (hbd : ∀ i : Fin d, |e_ks.coeffs i| ≤ (ℓ * d * (2 ^ b - 1) * B_ksk : ℕ))
     (j : Fin (d / 2)) :
     ‖embedInt hd e_ks j‖ ≤
       (d : ℝ) * (ℓ : ℝ) * (d : ℝ) * ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ) := by
-  have h := norm_embedInt_le hd e_ks (fun i => by
-    have hi : |(e_ks.coeffs i : ℝ)| ≤ ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℝ) := by
-      exact_mod_cast hbd i
-    simpa only [Nat.cast_mul] using hi) j
-  linarith
+  simpa only [Nat.cast_mul, mul_assoc] using norm_embedInt_le hd e_ks
+    (B := ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)) (fun i => by exact_mod_cast hbd i) j
 
 private theorem norm_mul_approx_add_le {a b x y k : ℂ} {M₁ M₂ E₁ E₂ K : ℝ}
     (hM₁ : ‖a‖ ≤ M₁) (hM₂ : ‖b‖ ≤ M₂) (hE₁ : ‖x - a‖ ≤ E₁) (hE₂ : ‖y - b‖ ≤ E₂)
     (hK : ‖k‖ ≤ K) : ‖x * y + k - a * b‖ ≤ M₁ * E₂ + M₂ * E₁ + E₁ * E₂ + K := by
-  let t₁ := a * (y - b)
-  let t₂ := b * (x - a)
-  let t₃ := (x - a) * (y - b)
-  rw [show x * y + k - a * b = t₁ + t₂ + t₃ + k by simp only [t₁, t₂, t₃]; ring]
-  have hm (u v : ℂ) {U V : ℝ} (hu : ‖u‖ ≤ U) (hv : ‖v‖ ≤ V) : ‖u * v‖ ≤ U * V := by
-    rw [norm_mul]
-    exact mul_le_mul hu hv (norm_nonneg _) ((norm_nonneg _).trans hu)
-  linarith [norm_add_le (t₁ + t₂ + t₃) k, norm_add_le (t₁ + t₂) t₃, norm_add_le t₁ t₂,
-    hm a (y - b) hM₁ hE₂, hm b (x - a) hM₂ hE₁, hm (x - a) (y - b) hE₁ hE₂]
+  have hm {u v : ℂ} {U V : ℝ} (hu : ‖u‖ ≤ U) (hv : ‖v‖ ≤ V) : ‖u * v‖ ≤ U * V :=
+    (norm_mul u v).le.trans (mul_le_mul hu hv (norm_nonneg _) ((norm_nonneg _).trans hu))
+  rw [show x * y + k - a * b = a * (y - b) + b * (x - a) + (x - a) * (y - b) + k by ring]
+  exact norm_add_le_of_le (norm_add_le_of_le (norm_add_le_of_le (hm hM₁ hE₂) (hm hM₂ hE₁))
+    (hm hE₁ hE₂)) hK
 
 /-- CKKS multiplication + relinearization error bound:
 `‖σ(e_mul) j‖ ≤ ‖σ(m₁) j‖ * B₂ + ‖σ(m₂) j‖ * B₁ + B₁ * B₂ + d * ℓ * d * (2^b - 1) * B_ksk`. -/
@@ -219,18 +209,12 @@ theorem mulRelin_error_le {d q : ℕ} [NeZero q] (hd : d ≠ 0) (b ℓ B_ksk : �
   refine ⟨?_, fun j => ?_⟩
   · rw [mulRelin, hrel_ph, phase_tensorMul, hph₁, hph₂, ← map_mul, ← map_add]
     congr 1
-    simp only [tensorMul]
+    dsimp only [tensorMul]
     ring
-  · have hks := norm_embedInt_ks_le hd _ hrel_bd j
-    dsimp only [tensorMul] at hks
-    have hmain := norm_mul_approx_add_le (le_refl ‖embedInt hd m₁ j‖)
-      (le_refl ‖embedInt hd m₂ j‖)
-      (by simpa only [add_sub_cancel_left] using hB₁ j :
-        ‖(embedInt hd m₁ j + embedInt hd e₁ j) - embedInt hd m₁ j‖ ≤ B₁)
-      (by simpa only [add_sub_cancel_left] using hB₂ j :
-        ‖(embedInt hd m₂ j + embedInt hd e₂ j) - embedInt hd m₂ j‖ ≤ B₂) hks
-    convert hmain using 2
-    simp only [map_add, map_mul, Pi.add_apply, Pi.mul_apply]
+  · convert norm_mul_approx_add_le (le_refl ‖embedInt hd m₁ j‖) (le_refl ‖embedInt hd m₂ j‖)
+      (x := embedInt hd m₁ j + embedInt hd e₁ j) (y := embedInt hd m₂ j + embedInt hd e₂ j)
+      (by simpa using hB₁ j) (by simpa using hB₂ j) (norm_embedInt_ks_le hd _ hrel_bd j) using 2
+    simp only [tensorMul, map_add, map_mul, Pi.add_apply, Pi.mul_apply]
     ring
 
 /-- CKKS rescaling from modulus `q` to modulus `q'`: coefficientwise nearest-integer scaling via
@@ -263,51 +247,35 @@ theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
           (d : ℝ) * ((1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2)) := by
   by_cases hq' : q' = 0
   · subst hq'
-    refine ⟨0, 0, ?_, by simp, ?_, ?_⟩
-    · have h0 : ∀ p : Negacyclic (ZMod q) d,
-          Negacyclic.ofCoeffs (fun i => ZMod.modulusSwitch 0 (p.coeffs i)) = 0 := fun p => by
-        ext i
-        simp [ZMod.modulusSwitch]
-      simp [Ciphertext.phase, rescale, h0]
-    · intro _
-      simp only [Negacyclic.coeffs_zero, Pi.zero_apply, abs_zero]
-      positivity
-    · intro _
-      simp only [map_zero, norm_zero, Pi.zero_apply]
-      positivity
-  · let mct : ModuleLWECiphertext 1 d q := (fun _ => ct.mask.coeffs, ct.body.coeffs)
-    let ms : Fin 1 → Fin d → ℤ := fun _ => s.coeffs
-    have hs_cast (q₀ : ℕ) : (castPoly (q := q₀) s).coeffs = fun l => (s.coeffs l : ZMod q₀) :=
-      funext fun l => by simp [castPoly]
-    have he : (fun i => (v.coeffs i : ZMod q)) =
-        mct.2 - innerPoly mct.1 (fun j l => (ms j l : ZMod q)) := funext fun i => by
-      have hi := congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm
-      simpa only [mct, ms, Ciphertext.phase, hs_cast q, castPoly, coeffs_mapPoly, eq_intCast,
-        Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply, innerPoly,
-        Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using hi
+    have h0 (p : Negacyclic (ZMod q) d) :
+        Negacyclic.ofCoeffs (fun i => ZMod.modulusSwitch 0 (p.coeffs i)) = 0 :=
+      Negacyclic.ext (funext fun i => by simp [ZMod.modulusSwitch])
+    have hnn : 0 ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by positivity
+    exact ⟨0, 0, by simp [Ciphertext.phase, rescale, h0], by simp, fun _ => by simpa using hnn,
+      fun _ => by simpa using mul_nonneg (Nat.cast_nonneg d) hnn⟩
+  · have hc {q₀} (p : Negacyclic ℤ d) :
+        (castPoly (q := q₀) p).coeffs = fun l => (p.coeffs l : ZMod q₀) :=
+      funext fun _ => by simp [castPoly]
     obtain ⟨e', he'_ph, he'_near, _⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast
-      (NeZero.pos q) (Nat.pos_of_ne_zero hq') mct ms v.coeffs he
-    let v' : Negacyclic ℤ d := Negacyclic.ofCoeffs e'
-    let e_rs : Negacyclic ℝ d :=
-      mapPoly (Int.castRingHom ℝ) v' - ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v
-    have he_coeff : ∀ i : Fin d, |e_rs.coeffs i| ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 :=
-      fun i => by
-        have hq := he'_near i
-        simp only [ms, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] at hq
-        have hr : (((e' i : ℚ) - (q' : ℚ) / (q : ℚ) * (v.coeffs i : ℚ) : ℚ) : ℝ) =
-            e_rs.coeffs i := by
-          simp [e_rs, v']
-        rw [← hr, ← Rat.cast_abs]
-        exact_mod_cast hq
-    refine ⟨v', e_rs, ?_, by simp [e_rs], he_coeff, fun j =>
-      norm_canonicalEmbed_le d hd _ (fun k => by
-        simp only [coeffs_mapPoly, Complex.ofRealHom_eq_coe, Complex.norm_real, Real.norm_eq_abs]
-        exact he_coeff k) j⟩
-    ext i
-    simpa only [mct, ms, moduleLWEModulusSwitch, rescale, Ciphertext.phase, hs_cast q', castPoly,
-      coeffs_mapPoly, eq_intCast, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
-      innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, v'] using
-      congrFun he'_ph i
+      (NeZero.pos q) (Nat.pos_of_ne_zero hq') (fun _ : Fin 1 => ct.mask.coeffs, ct.body.coeffs)
+      (fun _ : Fin 1 => s.coeffs) v.coeffs (funext fun i => by
+        simpa only [Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
+          hc, innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using
+          congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm)
+    let e_rs : Negacyclic ℝ d := mapPoly (Int.castRingHom ℝ) (Negacyclic.ofCoeffs e') -
+      ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v
+    have he_coeff (i : Fin d) : |e_rs.coeffs i| ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
+      have hq := he'_near i
+      simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] at hq
+      rw [show e_rs.coeffs i = (((e' i : ℚ) - (q' : ℚ) / (q : ℚ) * (v.coeffs i : ℚ) : ℚ) : ℝ)
+        by simp [e_rs], ← Rat.cast_abs]
+      exact_mod_cast hq
+    refine ⟨Negacyclic.ofCoeffs e', e_rs, Negacyclic.ext (funext fun i => by
+      simpa only [moduleLWEModulusSwitch, rescale, Ciphertext.phase, Negacyclic.coeffs_sub,
+        Negacyclic.coeffs_mul, Pi.sub_apply, hc, innerPoly, Finset.univ_unique,
+        Fin.default_eq_zero, Finset.sum_singleton] using congrFun he'_ph i),
+      by simp [e_rs], he_coeff,
+      fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he_coeff k) j⟩
 
 /-- CKKS cyclic 1-slot homomorphic rotation via `automorphKeySwitch` with `k = 5`. -/
 def rotate {d q : ℕ} (b ℓ : ℕ)
@@ -340,21 +308,17 @@ theorem rotate_phase_and_error_le {m q : ℕ} [NeZero q] (hm : 1 ≤ m) (b ℓ B
         ‖embedInt hd e_rot j‖ ≤
           B + ((2 ^ m : ℕ) : ℝ) * (ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
             ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ)) := by
-  let hd := pow_ne_zero m two_ne_zero
   obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le b ℓ B_ksk hq 5 odd_five
     s rk e_int hrk he ct
-  refine ⟨?_, fun j => by
-    simp only [embedInt_apply, mapPoly_galoisAutomorph, canonicalEmbed_automorph_five hm],
-    fun j => ?_⟩
-  · rw [rotate, hks_ph, hph, ← mapPoly_galoisAutomorph, map_add, ← map_sub, add_sub_assoc]
-  · have hks := norm_embedInt_ks_le hd _ hks_bd j
-    have herr_rot : ‖embedInt hd (galoisAutomorph 5 odd_five err) j‖ ≤ B := by
-      rw [embedInt_apply, mapPoly_galoisAutomorph, canonicalEmbed_automorph_five hm,
-        ← embedInt_apply]
-      exact hB _
-    simp only [map_sub, Pi.sub_apply]
-    linarith [norm_sub_le (embedInt hd (galoisAutomorph 5 odd_five err) j)
-      (embedInt hd (polyDecomp b ℓ (galoisAutomorph 5 odd_five ct.mask) ⬝ᵥ e_int) j)]
+  refine ⟨by rw [rotate, hks_ph, hph, ← mapPoly_galoisAutomorph, map_add, ← map_sub, add_sub_assoc],
+    fun j => by
+      simp only [embedInt_apply, mapPoly_galoisAutomorph, canonicalEmbed_automorph_five hm],
+    fun j => by
+      rw [map_sub, Pi.sub_apply]
+      exact (norm_sub_le _ _).trans (add_le_add
+        (by simpa only [embedInt_apply, mapPoly_galoisAutomorph,
+          canonicalEmbed_automorph_five hm] using hB _)
+        (norm_embedInt_ks_le _ _ hks_bd j))⟩
 
 /-! ### Approximate Decryption and Leveled Circuit Evaluation -/
 
@@ -369,11 +333,10 @@ theorem decrypt_approx_error_le {d q : ℕ} (hd : d ≠ 0) {Δ : ℝ} (hΔ : 0 <
     (herr : ∀ j : Fin (d / 2), ‖embedInt hd v j - (Δ : ℂ) * target j‖ ≤ B)
     (j : Fin (d / 2)) :
     ‖decrypt hd Δ s ct j - target j‖ ≤ B / Δ := by
-  have hΔC : (Δ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hΔ.ne'
   rw [decrypt, hph, centerLiftPoly_castPoly_eq_of_real hnowrap,
-    show decode hd Δ v j - target j =
-        ((Δ : ℂ)⁻¹) * (embedInt hd v j - (Δ : ℂ) * target j) by
-      simp only [decode_apply, embedInt_apply]; field_simp [hΔC],
+    show decode hd Δ v j - target j = ((Δ : ℂ)⁻¹) * (embedInt hd v j - (Δ : ℂ) * target j) by
+      rw [decode_apply, ← embedInt_apply, mul_sub,
+        inv_mul_cancel_left₀ (Complex.ofReal_ne_zero.mpr hΔ.ne')],
     norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ, inv_mul_eq_div]
   exact div_le_div_of_nonneg_right (herr j) hΔ.le
 
@@ -474,17 +437,15 @@ theorem Circuit.norm_evalPlain_le {m : ℕ} (hm : 1 ≤ m)
     (inputs : (ℓ : ℕ) → ℕ → Fin (2 ^ m / 2) → ℂ) (inMag : ℕ → ℕ → ℝ)
     (hin : ∀ ℓ idx j, ‖inputs ℓ idx j‖ ≤ inMag ℓ idx) :
     ∀ {ℓ : ℕ} (c : Circuit m ℓ) (j : Fin (2 ^ m / 2)),
-      ‖c.evalPlain hm inputs j‖ ≤ c.plainBound inMag
-  | _, .input ℓ idx, j => hin ℓ idx j
-  | _, .add c₁ c₂, j => (norm_add_le _ _).trans
-      (add_le_add (c₁.norm_evalPlain_le hm inputs inMag hin j)
-        (c₂.norm_evalPlain_le hm inputs inMag hin j))
-  | _, .mulRescale c₁ c₂, j => by
-      simp only [Circuit.evalPlain, Circuit.plainBound, norm_mul]
-      have h1 := c₁.norm_evalPlain_le hm inputs inMag hin j
-      exact mul_le_mul h1 (c₂.norm_evalPlain_le hm inputs inMag hin j)
-        (norm_nonneg _) ((norm_nonneg _).trans h1)
-  | _, .rotate c, j => c.norm_evalPlain_le hm inputs inMag hin _
+      ‖c.evalPlain hm inputs j‖ ≤ c.plainBound inMag := by
+  intro ℓ c
+  induction c with
+  | input ℓ idx => exact hin ℓ idx
+  | add _ _ ih₁ ih₂ => exact fun j => (norm_add_le _ _).trans (add_le_add (ih₁ j) (ih₂ j))
+  | mulRescale _ _ ih₁ ih₂ =>
+    exact fun j => (norm_mul _ _).le.trans
+      (mul_le_mul (ih₁ j) (ih₂ j) (norm_nonneg _) ((norm_nonneg _).trans (ih₁ j)))
+  | rotate _ ih => exact fun _ => ih _
 
 /-- Validity of evaluation keys (`rlk`, `rotk`) across all levels for a `LeveledParams`. -/
 @[expose] def LeveledParams.ValidKeys {m : ℕ} (P : LeveledParams m)
@@ -536,50 +497,32 @@ theorem mulRescale_phase_and_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
           ((d : ℝ) / 2) * (1 + (d : ℝ) * (B_s : ℝ)) := by
   obtain ⟨hrel_ph, hrel_bd⟩ := relin_phase_and_noise_le b ℓ B_ksk hq (castPoly (q := q) s) rlk
     e_rlk hrlk he_rlk (tensorMul ct₁ ct₂)
-  let e_ks := polyDecomp b ℓ (ct₁.mask * ct₂.mask) ⬝ᵥ e_rlk
-  let v_mul : Negacyclic ℤ d := v₁ * v₂ + e_ks
-  have hmul_ph : (mulRelin b ℓ rlk ct₁ ct₂).phase (castPoly (q := q) s) =
-      castPoly (q := q) v_mul := by
-    rw [mulRelin, hrel_ph, phase_tensorMul, hph₁, hph₂, ← map_mul, ← map_add]
-    rfl
-  obtain ⟨v', e_rs, hrs_ph, hrs_eq, _, hrs_emb⟩ :=
-    rescale_phase_error_le (q' := q') hd s _ v_mul hmul_ph
-  have hrs_emb_Bs (j : Fin (d / 2)) :
-      ‖canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j‖ ≤
-        ((d : ℝ) / 2) * (1 + (d : ℝ) * (B_s : ℝ)) := by
-    have hsum : ∑ l : Fin d, |(s.coeffs l : ℝ)| ≤ (d : ℝ) * (B_s : ℝ) :=
-      (Finset.sum_le_sum fun l _ => (by exact_mod_cast hs l : |(s.coeffs l : ℝ)| ≤ B_s)).trans_eq
-        (by simp)
-    exact (hrs_emb j).trans (by nlinarith)
+  let e_ks := polyDecomp b ℓ (tensorMul ct₁ ct₂).c2 ⬝ᵥ e_rlk
+  obtain ⟨v', e_rs, hrs_ph, hrs_eq, _, hrs_emb⟩ := rescale_phase_error_le (q' := q') hd s
+    (mulRelin b ℓ rlk ct₁ ct₂) (v₁ * v₂ + e_ks)
+    (by rw [mulRelin, hrel_ph, phase_tensorMul, hph₁, hph₂, ← map_mul, ← map_add])
   refine ⟨v', hrs_ph, fun j => ?_⟩
   let r : ℝ := (q' : ℝ) / (q : ℝ)
-  have hr_nn : 0 ≤ r := by positivity
   have hscale (z : ℂ) {M : ℝ} (hM : ‖z‖ ≤ M) : ‖(Δ₁ : ℂ) * z‖ ≤ Δ₁ * M := by
-    rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ₁]
-    exact mul_le_mul_of_nonneg_left hM hΔ₁.le
-  have hmul_err : ‖embedInt hd v_mul j - ((Δ₁ : ℂ) ^ 2) * (z₁ j * z₂ j)‖ ≤
-      Δ₁ * M₁ * E₂ + Δ₁ * M₂ * E₁ + E₁ * E₂ +
-        (d : ℝ) * (ℓ : ℝ) * (d : ℝ) * ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ) := by
-    have h := norm_mul_approx_add_le (hscale (z₁ j) (hM₁ j)) (hscale (z₂ j) (hM₂ j))
-      (hE₁ j) (hE₂ j) (norm_embedInt_ks_le hd e_ks hrel_bd j)
-    convert h using 2
-    simp only [v_mul, map_add, map_mul, Pi.add_apply, Pi.mul_apply]
-    ring
-  have hcastC : ∀ p : Negacyclic ℤ d, mapPoly (Int.castRingHom ℂ) p =
-      mapPoly Complex.ofRealHom (mapPoly (Int.castRingHom ℝ) p) := fun p => by ext k; simp
-  have hv'_emb : embedInt hd v' j = (r : ℂ) * embedInt hd v_mul j +
-      canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j := by
-    simp only [embedInt_apply, hcastC v', hrs_eq, map_add, mapPoly_smul,
-      Complex.ofRealHom_eq_coe, canonicalEmbed_smul, Pi.add_apply, Pi.smul_apply,
-      smul_eq_mul, ← hcastC v_mul, r]
-  have hstepC : (Δ' : ℂ) = (r : ℂ) * (Δ₁ : ℂ) ^ 2 := by exact_mod_cast hstep
+    simpa [abs_of_pos hΔ₁] using mul_le_mul_of_nonneg_left hM hΔ₁.le
+  have hmul_err := norm_mul_approx_add_le (hscale (z₁ j) (hM₁ j)) (hscale (z₂ j) (hM₂ j))
+    (hE₁ j) (hE₂ j) (norm_embedInt_ks_le hd e_ks hrel_bd j)
+  have hsum : ∑ l : Fin d, |(s.coeffs l : ℝ)| ≤ (d : ℝ) * B_s :=
+    (Finset.sum_le_sum fun l _ => (by exact_mod_cast hs l : _ ≤ (B_s : ℝ))).trans_eq (by simp)
+  have hcastC (p : Negacyclic ℤ d) : mapPoly (Int.castRingHom ℂ) p =
+      mapPoly Complex.ofRealHom (mapPoly (Int.castRingHom ℝ) p) :=
+    Negacyclic.ext (funext fun _ => by simp)
   rw [show embedInt hd v' j - (Δ' : ℂ) * (z₁ j * z₂ j) =
-        (r : ℂ) * (embedInt hd v_mul j - (Δ₁ : ℂ) ^ 2 * (z₁ j * z₂ j)) +
-          canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j by
-      rw [hv'_emb, hstepC]; ring]
-  refine (norm_add_le _ _).trans (add_le_add ?_ (hrs_emb_Bs j))
-  rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hr_nn]
-  exact mul_le_mul_of_nonneg_left hmul_err hr_nn
+      (r : ℂ) * (embedInt hd v₁ j * embedInt hd v₂ j + embedInt hd e_ks j -
+        ((Δ₁ : ℂ) * z₁ j) * ((Δ₁ : ℂ) * z₂ j)) +
+        canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j by
+    simp only [embedInt_apply, hcastC v', hrs_eq, map_add, mapPoly_smul, Complex.ofRealHom_eq_coe,
+      canonicalEmbed_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← hcastC, map_mul,
+      Pi.mul_apply, (by exact_mod_cast hstep : (Δ' : ℂ) = (r : ℂ) * (Δ₁ : ℂ) ^ 2), r]
+    ring]
+  refine (norm_add_le _ _).trans (add_le_add ?_ ((hrs_emb j).trans (by nlinarith)))
+  simpa [r, abs_of_nonneg (by positivity : 0 ≤ r)] using
+    mul_le_mul_of_nonneg_left hmul_err (by positivity : 0 ≤ r)
 
 /-- Structural phase and canonical-embedding error invariant for `Circuit.evalCt`. -/
 theorem circuit_eval_phase_and_error_le {m : ℕ} (hm : 1 ≤ m) (P : LeveledParams m)
@@ -595,66 +538,42 @@ theorem circuit_eval_phase_and_error_le {m : ℕ} (hm : 1 ≤ m) (P : LeveledPar
           castPoly (q := P.q ℓ) v ∧
         ∀ j : Fin (2 ^ m / 2),
           ‖embedInt (pow_ne_zero m two_ne_zero) v j -
-              (P.Δ ℓ : ℂ) * c.evalPlain hm inputs j‖ ≤ c.errorBound P inMag
-  | ℓ, .input _ idx => by
-      obtain ⟨e_in, hph, he_bd⟩ := hinCt ℓ idx
-      refine ⟨encode hm (P.Δ ℓ) (inputs ℓ idx) + e_in, hph, fun j => ?_⟩
-      simp only [Circuit.evalPlain, Circuit.errorBound, map_add, Pi.add_apply]
-      rw [show embedInt (pow_ne_zero m two_ne_zero) (encode hm (P.Δ ℓ) (inputs ℓ idx)) j +
-            embedInt (pow_ne_zero m two_ne_zero) e_in j - (P.Δ ℓ : ℂ) * inputs ℓ idx j =
-          (embedInt (pow_ne_zero m two_ne_zero) (encode hm (P.Δ ℓ) (inputs ℓ idx)) j -
-            (P.Δ ℓ : ℂ) * inputs ℓ idx j) + embedInt (pow_ne_zero m two_ne_zero) e_in j by ring]
-      exact (norm_add_le _ _).trans
-        (add_le_add (norm_embedInt_encode_sub_le hm (P.Δ_pos ℓ) (inputs ℓ idx) j) (he_bd j))
-  | ℓ, .add c₁ c₂ => by
-      obtain ⟨v₁, hph₁, herr₁⟩ :=
-        circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c₁
-      obtain ⟨v₂, hph₂, herr₂⟩ :=
-        circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c₂
-      refine ⟨v₁ + v₂, by simp only [Circuit.evalCt, Ciphertext.phase_add, hph₁, hph₂, map_add],
-        fun j => ?_⟩
-      simp only [Circuit.evalPlain, Circuit.errorBound, map_add, Pi.add_apply]
-      rw [show embedInt (pow_ne_zero m two_ne_zero) v₁ j +
-            embedInt (pow_ne_zero m two_ne_zero) v₂ j -
-            (P.Δ ℓ : ℂ) * (c₁.evalPlain hm inputs j + c₂.evalPlain hm inputs j) =
-          (embedInt (pow_ne_zero m two_ne_zero) v₁ j - (P.Δ ℓ : ℂ) * c₁.evalPlain hm inputs j) +
-          (embedInt (pow_ne_zero m two_ne_zero) v₂ j - (P.Δ ℓ : ℂ) * c₂.evalPlain hm inputs j) by
-        ring]
-      exact (norm_add_le _ _).trans (add_le_add (herr₁ j) (herr₂ j))
-  | ℓ, .mulRescale c₁ c₂ => by
-      have : NeZero (P.q (ℓ + 1)) := ⟨(P.q_pos (ℓ + 1)).ne'⟩
-      obtain ⟨v₁, hph₁, herr₁⟩ :=
-        circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c₁
-      obtain ⟨v₂, hph₂, herr₂⟩ :=
-        circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c₂
-      obtain ⟨e_rlk, hrlk, he_rlk⟩ := hkeys.2.1 (ℓ + 1)
-      exact mulRescale_phase_and_error_le (pow_ne_zero m two_ne_zero) P.b (P.ksLen (ℓ + 1))
-        P.kskBound P.secretBound (P.q_le_gadget (ℓ + 1)) (P.Δ_pos (ℓ + 1)) (P.scale_step ℓ)
-        s hkeys.1 (rlk (ℓ + 1)) e_rlk hrlk he_rlk _ _ v₁ v₂ _ _ hph₁ hph₂
-        (c₁.norm_evalPlain_le hm inputs inMag hinMag)
-        (c₂.norm_evalPlain_le hm inputs inMag hinMag) herr₁ herr₂
-  | ℓ, .rotate c => by
-      let hd := pow_ne_zero m two_ne_zero
-      have : NeZero (P.q ℓ) := ⟨(P.q_pos ℓ).ne'⟩
-      obtain ⟨v, hph, herr⟩ :=
-        circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c
-      obtain ⟨e_rot, hrot, he_rot⟩ := hkeys.2.2 ℓ
-      obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le P.b (P.ksLen ℓ) P.kskBound
-        (P.q_le_gadget ℓ) 5 odd_five (castPoly (q := P.q ℓ) s) (rotk ℓ) e_rot hrot
-        he_rot (c.evalCt P rlk rotk inCt)
-      let e_ks := polyDecomp P.b (P.ksLen ℓ)
-        (galoisAutomorph 5 odd_five (c.evalCt P rlk rotk inCt).mask) ⬝ᵥ e_rot
-      refine ⟨galoisAutomorph 5 odd_five v - e_ks,
-        by rw [Circuit.evalCt, CKKS.rotate, hks_ph, hph, ← mapPoly_galoisAutomorph, ← map_sub],
-        fun j => ?_⟩
-      let j' : Fin (2 ^ m / 2) := ⟨(j.val + 1) % (2 ^ m / 2), Nat.mod_lt _ (halfDim_pos hm)⟩
-      simp only [Circuit.evalPlain, Circuit.errorBound, map_sub, Pi.sub_apply]
-      rw [show embedInt hd (galoisAutomorph 5 odd_five v) j = embedInt hd v j' by
-            simp only [embedInt_apply, mapPoly_galoisAutomorph, canonicalEmbed_automorph_five hm,
-              j'],
-        show embedInt hd v j' - embedInt hd e_ks j - (P.Δ ℓ : ℂ) * c.evalPlain hm inputs j' =
-          (embedInt hd v j' - (P.Δ ℓ : ℂ) * c.evalPlain hm inputs j') - embedInt hd e_ks j by ring]
-      exact (norm_sub_le _ _).trans (add_le_add (herr j') (norm_embedInt_ks_le hd e_ks hks_bd j))
+              (P.Δ ℓ : ℂ) * c.evalPlain hm inputs j‖ ≤ c.errorBound P inMag := by
+  intro ℓ c
+  induction c with
+  | input ℓ idx =>
+    obtain ⟨e_in, hph, he_bd⟩ := hinCt ℓ idx
+    refine ⟨encode hm (P.Δ ℓ) (inputs ℓ idx) + e_in, hph, fun j => ?_⟩
+    simp only [Circuit.evalPlain, Circuit.errorBound, map_add, Pi.add_apply, add_sub_right_comm]
+    exact (norm_add_le _ _).trans (add_le_add (norm_embedInt_encode_sub_le hm (P.Δ_pos ℓ) _ j)
+      (he_bd j))
+  | add _ _ ih₁ ih₂ =>
+    rcases ih₁, ih₂ with ⟨⟨v₁, hph₁, herr₁⟩, ⟨v₂, hph₂, herr₂⟩⟩
+    refine ⟨v₁ + v₂, by simp only [Circuit.evalCt, Ciphertext.phase_add, hph₁, hph₂, map_add],
+      fun j => ?_⟩
+    simp only [Circuit.evalPlain, Circuit.errorBound, map_add, Pi.add_apply, mul_add,
+      add_sub_add_comm]
+    exact (norm_add_le _ _).trans (add_le_add (herr₁ j) (herr₂ j))
+  | @mulRescale ℓ c₁ c₂ ih₁ ih₂ =>
+    have : NeZero (P.q (ℓ + 1)) := ⟨(P.q_pos (ℓ + 1)).ne'⟩
+    rcases ih₁, ih₂, hkeys.2.1 (ℓ + 1) with
+      ⟨⟨v₁, hph₁, herr₁⟩, ⟨v₂, hph₂, herr₂⟩, ⟨e_rlk, hrlk, he_rlk⟩⟩
+    exact mulRescale_phase_and_error_le _ P.b _ _ _ (P.q_le_gadget _) (P.Δ_pos _) (P.scale_step _)
+      s hkeys.1 _ e_rlk hrlk he_rlk _ _ v₁ v₂ _ _ hph₁ hph₂
+      (c₁.norm_evalPlain_le hm inputs inMag hinMag) (c₂.norm_evalPlain_le hm inputs inMag hinMag)
+      herr₁ herr₂
+  | @rotate ℓ c ih =>
+    have : NeZero (P.q ℓ) := ⟨(P.q_pos ℓ).ne'⟩
+    rcases ih, hkeys.2.2 ℓ with ⟨⟨v, hph, herr⟩, ⟨e_rot, hrot, he_rot⟩⟩
+    obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le P.b _ _ (P.q_le_gadget ℓ) 5
+      odd_five (castPoly s) (rotk ℓ) e_rot hrot he_rot (c.evalCt P rlk rotk inCt)
+    refine ⟨galoisAutomorph 5 odd_five v - _,
+      by rw [Circuit.evalCt, CKKS.rotate, hks_ph, hph, ← mapPoly_galoisAutomorph, ← map_sub],
+      fun j => ?_⟩
+    rw [Circuit.evalPlain, Circuit.errorBound, map_sub, Pi.sub_apply, sub_right_comm]
+    exact (norm_sub_le _ _).trans (add_le_add (by
+      simpa only [embedInt_apply, mapPoly_galoisAutomorph,
+        canonicalEmbed_automorph_five hm] using herr _) (norm_embedInt_ks_le _ _ hks_bd j))
 
 /-- End-to-end CKKS approximate evaluation theorem: evaluating any leveled `Circuit`
 homomorphically and decrypting at level `ℓ` approximates `c.evalPlain hm inputs` to within
@@ -676,19 +595,14 @@ theorem approx_eval_error_le {m ℓ : ℕ} (hm : 1 ≤ m) (P : LeveledParams m)
   have : NeZero (P.q ℓ) := ⟨(P.q_pos ℓ).ne'⟩
   obtain ⟨v, hph, herr⟩ :=
     circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c
-  have hv_emb : ∀ j' : Fin (2 ^ m / 2),
-      ‖embedInt (pow_ne_zero m two_ne_zero) v j'‖ ≤
-        P.Δ ℓ * c.plainBound inMag + c.errorBound P inMag := fun j' => by
-    have hΔ_pos := P.Δ_pos ℓ
-    have hpl : ‖(P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'‖ ≤ P.Δ ℓ * c.plainBound inMag := by
-      rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ_pos]
-      exact mul_le_mul_of_nonneg_left (c.norm_evalPlain_le hm inputs inMag hinMag j') hΔ_pos.le
-    rw [show embedInt (pow_ne_zero m two_ne_zero) v j' = (P.Δ ℓ : ℂ) * c.evalPlain hm inputs j' +
-      (embedInt (pow_ne_zero m two_ne_zero) v j' - (P.Δ ℓ : ℂ) * c.evalPlain hm inputs j') by ring]
-    exact (norm_add_le _ _).trans (add_le_add hpl (herr j'))
-  exact decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s) _ v
+  refine decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s) _ v
     (c.evalPlain hm inputs) hph
-    (fun i => (abs_coeffs_int_le_of_embedInt hm v hv_emb i).trans_lt hnowrap) herr j
+    (fun i => (abs_coeffs_int_le_of_embedInt hm v (fun j' => ?_) i).trans_lt hnowrap) herr j
+  have hpl : ‖(P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'‖ ≤ P.Δ ℓ * c.plainBound inMag := by
+    simpa [abs_of_pos (P.Δ_pos ℓ)] using
+      mul_le_mul_of_nonneg_left (c.norm_evalPlain_le hm inputs inMag hinMag j') (P.Δ_pos ℓ).le
+  linarith [norm_sub_norm_le (embedInt (pow_ne_zero m two_ne_zero) v j')
+    ((P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'), herr j']
 
 end
 
@@ -717,9 +631,8 @@ theorem diagMatVec_eq_mulVec {R : Type*} [NonUnitalNonAssocSemiring R] {n : ℕ}
     M.mulVec v = diagMatVec M v := by
   funext j
   have : NeZero n := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
-  simp only [Matrix.mulVec, dotProduct, diagMatVec_apply]
-  exact (Fintype.sum_equiv (Equiv.addLeft j) (fun k => M j (j + k) * v (j + k))
-    (fun i => M j i * v i) fun _ => rfl).symm
+  simpa only [Matrix.mulVec, dotProduct, diagMatVec_apply] using
+    (Fintype.sum_equiv (Equiv.addLeft j) (fun k => M j (j + k) * v (j + k)) _ fun _ => rfl).symm
 
 /-- Plaintext-level `CoeffToSlot` / `SlotToCoeff` identity over `canonicalEmbed`: summing diagonal
 products `diag k * τ_{5^k}(p)` computes `M *ᵥ canonicalEmbed (2 ^ m) hd p` whenever
@@ -736,14 +649,10 @@ theorem canonicalEmbed_diagTransform_eq_mulVec {m : ℕ}
       M.mulVec (canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero) p) := by
   rw [diagMatVec_eq_mulVec]
   funext j
-  have hm : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr fun hm0 => by
-    subst hm0
-    exact Fin.elim0 j
-  rw [map_sum, Finset.sum_apply, diagMatVec_apply]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [map_mul, Pi.mul_apply, hdiag j k]
-  simpa only [Fin.add_def] using
-    congrArg (M j (j + k) * ·) (canonicalEmbed_automorph_five_pow hm k.val p j)
+  have hm : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr fun h0 =>
+    Fin.elim0 (cast (congrArg (fun t => Fin (2 ^ t / 2)) h0) j)
+  simp only [map_sum, Finset.sum_apply, diagMatVec_apply, map_mul, Pi.mul_apply, hdiag,
+    canonicalEmbed_automorph_five_pow hm, Fin.add_def]
 
 /-- Homomorphic diagonal linear transform (`CoeffToSlot` / `SlotToCoeff`) on a `Ciphertext`,
 combining `automorphKeySwitch` for `τ_{5^k}` with `Ciphertext.mulConst` by `castPoly (diagPt k)`. -/
@@ -804,65 +713,31 @@ theorem diagLinear_phase_and_error_le {m q : ℕ} [NeZero q]
         (∑ i : Fin (2 ^ m / 2), ‖M j i‖) * (B_err +
           ((2 ^ m : ℕ) : ℝ) * (ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
             ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ)) := by
-  let hd := pow_ne_zero m two_ne_zero
-  have hterm (k : Fin (2 ^ m / 2)) :
-      let rct := automorphKeySwitch b ℓ (5 ^ k.val) (Odd.pow odd_five) (rotPow k) ct
-      let e_ks :=
-        polyDecomp b ℓ (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) ct.mask) ⬝ᵥ e_rot k
-      let e_k := galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) err - e_ks
-      (rct.mulConst (castPoly (diagPt k))).phase s =
-        castPoly (diagPt k * galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) msg +
-          diagPt k * e_k) ∧
-      ∀ j : Fin (2 ^ m / 2), ‖embedInt hd e_k j‖ ≤
-        B_err + ((2 ^ m : ℕ) : ℝ) * (ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
-          ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ) := by
-    obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le b ℓ B_ksk hq (5 ^ k.val)
-      (Odd.pow odd_five) s (rotPow k) (e_rot k) (hrk k) (he k) ct
-    refine ⟨?_, fun j => ?_⟩
-    · rw [Ciphertext.phase_mulConst, hks_ph, hph, ← mapPoly_galoisAutomorph, map_add, ← map_sub,
-        add_sub_assoc, ← map_mul]
-      congr 1
-      ring
-    · have hks_emb : ‖embedInt hd
-          (polyDecomp b ℓ (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) ct.mask) ⬝ᵥ e_rot k) j‖ ≤
-          ((2 ^ m : ℕ) : ℝ) * (ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
-            ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ) := by
-        have h1 := norm_embedInt_le hd _ (fun i => by
-          have hi : |((polyDecomp b ℓ (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) ct.mask) ⬝ᵥ
-              e_rot k).coeffs i : ℝ)| ≤ ((ℓ * 2 ^ m * (2 ^ b - 1 : ℕ) * B_ksk : ℕ) : ℝ) := by
-            exact_mod_cast hks_bd i
-          simpa only [Nat.cast_mul] using hi) j
-        linarith
-      have herr_rot : ‖embedInt hd (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) err) j‖ ≤
-          B_err := by
-        have hm : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr fun h0 =>
-          Fin.elim0 (cast (congrArg (fun t => Fin (2 ^ t / 2)) h0) j)
-        rw [embedInt_apply, mapPoly_galoisAutomorph, canonicalEmbed_automorph_five_pow hm,
-          ← embedInt_apply]
-        exact hBerr _
-      simp only [map_sub, Pi.sub_apply]
-      exact (norm_sub_le _ _).trans (add_le_add herr_rot hks_emb)
+  have hks (k : Fin (2 ^ m / 2)) := phase_automorphKeySwitch_noise_le b ℓ B_ksk hq (5 ^ k.val)
+    (Odd.pow odd_five) s (rotPow k) (e_rot k) (hrk k) (he k) ct
   refine ⟨?_, ?_, fun j => ?_⟩
-  · have hph_sum : (diagLinear b rotPow diagPt ct).phase s = ∑ k : Fin (2 ^ m / 2),
-        ((automorphKeySwitch b ℓ (5 ^ k.val) (Odd.pow odd_five) (rotPow k) ct).mulConst
-          (castPoly (diagPt k))).phase s := by
-      simp only [Ciphertext.phase, diagLinear, Finset.sum_mul, Finset.sum_sub_distrib]
-    rw [hph_sum, Finset.sum_congr rfl fun k _ => (hterm k).1, ← map_sum, Finset.sum_add_distrib]
-  · have hmul := canonicalEmbed_diagTransform_eq_mulVec M
-      (fun k => mapPoly (Int.castRingHom ℂ) (diagPt k))
-      (fun j k => by rw [← embedInt_apply]; exact hM j k)
-      (mapPoly (Int.castRingHom ℂ) msg)
-    funext j
-    have hj := congrFun hmul j
-    simpa only [embedInt_apply, map_sum, map_mul, mapPoly_galoisAutomorph, Matrix.mulVec,
-      dotProduct] using hj
-  · have : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
+  · simp only [Ciphertext.phase, diagLinear, Finset.sum_mul, ← Finset.sum_sub_distrib]
+    rw [Finset.sum_congr rfl fun k _ => by
+      rw [← Ciphertext.phase, Ciphertext.phase_mulConst, (hks k).1, hph, ← mapPoly_galoisAutomorph,
+        map_add, ← map_sub, add_sub_assoc, ← map_mul, mul_add], ← map_sum, Finset.sum_add_distrib]
+  · funext j
+    simpa only [embedInt_apply, map_sum, map_mul, mapPoly_galoisAutomorph, Finset.sum_apply,
+      Pi.mul_apply, Matrix.mulVec, dotProduct] using congrFun
+        (canonicalEmbed_diagTransform_eq_mulVec M (fun k => mapPoly (Int.castRingHom ℂ) (diagPt k))
+          (fun j k => by simpa only [← embedInt_apply] using hM j k)
+          (mapPoly (Int.castRingHom ℂ) msg)) j
+  · have hm : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr fun h0 =>
+      Fin.elim0 (cast (congrArg (fun t => Fin (2 ^ t / 2)) h0) j)
+    have : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
     rw [← Fintype.sum_equiv (Equiv.addLeft j) (fun k => ‖M j (j + k)‖)
       (fun i => ‖M j i‖) fun _ => rfl, Finset.sum_mul]
     simp only [map_sum, Finset.sum_apply]
     refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun k _ => ?_)
-    rw [map_mul, Pi.mul_apply, norm_mul, ← hM j k]
-    exact mul_le_mul_of_nonneg_left ((hterm k).2 j) (norm_nonneg _)
+    rw [map_mul, Pi.mul_apply, norm_mul, ← hM j k, map_sub, Pi.sub_apply]
+    exact mul_le_mul_of_nonneg_left ((norm_sub_le _ _).trans (add_le_add
+      (by simpa only [embedInt_apply, mapPoly_galoisAutomorph,
+        canonicalEmbed_automorph_five_pow hm] using hBerr _)
+      (norm_embedInt_ks_le _ _ (hks k).2 j))) (norm_nonneg _)
 
 /-! ### Scaled-Sine Modular Reduction & Double-Angle Cosine Recurrence -/
 
@@ -879,37 +754,19 @@ noncomputable def scaledSin (q x : ℝ) : ℝ :=
 theorem scaled_sine_mod_approx_le {q : ℝ} (hq : q ≠ 0) (x : ℝ) (k : ℤ) :
     |scaledSin q x - (x - (k : ℝ) * q)| ≤
       (2 * Real.pi ^ 2 / (3 * q ^ 2)) * |x - (k : ℝ) * q| ^ 3 := by
-  let m : ℝ := x - (k : ℝ) * q
-  let u : ℝ := 2 * Real.pi * m / q
-  have hpi : 0 < Real.pi := Real.pi_pos
-  have hsin_shift : Real.sin (2 * Real.pi * x / q) = Real.sin u := by
-    have harg : 2 * Real.pi * x / q = u + (k : ℤ) * (2 * Real.pi) := by
-      simp only [u, m]
-      field_simp [hq]
-      ring
-    rw [harg, Real.sin_add_int_mul_two_pi]
-  have hm_eq : m = (q / (2 * Real.pi)) * u := by
-    simp only [u]
-    field_simp [hq, hpi.ne']
-  have hdiff : scaledSin q x - m = (q / (2 * Real.pi)) * (Real.sin u - u) := by
-    rw [scaledSin_apply, hsin_shift]
-    nth_rw 1 [hm_eq]
-    ring
-  rw [hdiff, abs_mul]
-  have hsin_le : |Real.sin u - u| ≤ |u| ^ 3 / 6 := by
-    rw [abs_sub_comm]
-    exact Real.abs_sub_sin_le u
-  have hcube := mul_le_mul_of_nonneg_left hsin_le (abs_nonneg (q / (2 * Real.pi)))
-  have hu_abs : |u| = (2 * Real.pi / |q|) * |m| := by
-    rw [show u = (2 * Real.pi / q) * m by simp only [u]; ring, abs_mul, abs_div,
-      abs_of_pos (by positivity : 0 < 2 * Real.pi)]
-  have hq_abs : |q / (2 * Real.pi)| = |q| / (2 * Real.pi) := by
-    rw [abs_div, abs_of_pos (by positivity : 0 < 2 * Real.pi)]
-  refine hcube.trans_eq ?_
-  rw [hq_abs, hu_abs, mul_pow, ← sq_abs q]
-  have hqabs_ne : |q| ≠ 0 := abs_ne_zero.mpr hq
-  dsimp only [m]
-  field_simp [hqabs_ne, hpi.ne']
+  let u : ℝ := 2 * Real.pi * (x - (k : ℝ) * q) / q
+  rw [show scaledSin q x - (x - (k : ℝ) * q) = (q / (2 * Real.pi)) * (Real.sin u - u) by
+      rw [scaledSin_apply, show 2 * Real.pi * x / q = u + (k : ℤ) * (2 * Real.pi) by
+        dsimp only [u]
+        field_simp [hq]
+        ring, Real.sin_add_int_mul_two_pi]
+      dsimp only [u]
+      field_simp [hq, Real.pi_ne_zero],
+    abs_mul, abs_sub_comm]
+  refine (mul_le_mul_of_nonneg_left (Real.abs_sub_sin_le u) (abs_nonneg _)).trans_eq ?_
+  simp only [u, abs_div, abs_mul, abs_of_pos (by positivity : 0 < 2 * Real.pi), mul_pow, div_pow,
+    ← sq_abs q]
+  field_simp [abs_ne_zero.mpr hq, Real.pi_ne_zero]
   ring
 
 /-- Global `1`-Lipschitzness of `scaledSin q`: `|scaledSin q x₁ - scaledSin q x₂| ≤ |x₁ - x₂|`
@@ -917,22 +774,13 @@ for every `q : ℝ`. -/
 theorem abs_scaledSin_sub_le (q x₁ x₂ : ℝ) :
     |scaledSin q x₁ - scaledSin q x₂| ≤ |x₁ - x₂| := by
   by_cases hq : q = 0
-  · subst hq
-    simp [scaledSin_apply]
-  · have hpi : 0 < Real.pi := Real.pi_pos
-    have hqabs : 0 < |q| := abs_pos.mpr hq
-    rw [scaledSin_apply, scaledSin_apply, ← mul_sub, abs_mul, abs_div,
-      abs_of_pos (by positivity : 0 < 2 * Real.pi)]
-    have hsin := Real.abs_sin_sub_sin_le (2 * Real.pi * x₁ / q) (2 * Real.pi * x₂ / q)
-    have harg : |2 * Real.pi * x₁ / q - 2 * Real.pi * x₂ / q| =
-        (2 * Real.pi / |q|) * |x₁ - x₂| := by
-      rw [show 2 * Real.pi * x₁ / q - 2 * Real.pi * x₂ / q = (2 * Real.pi / q) * (x₁ - x₂) by ring,
-        abs_mul, abs_div, abs_of_pos (by positivity : 0 < 2 * Real.pi)]
-    calc (|q| / (2 * Real.pi)) *
-          |Real.sin (2 * Real.pi * x₁ / q) - Real.sin (2 * Real.pi * x₂ / q)|
-        ≤ (|q| / (2 * Real.pi)) * ((2 * Real.pi / |q|) * |x₁ - x₂|) :=
-          mul_le_mul_of_nonneg_left (hsin.trans_eq harg) (by positivity)
-      _ = |x₁ - x₂| := by field_simp [hqabs.ne', hpi.ne']
+  · simp [hq]
+  · have h2pi : 0 < 2 * Real.pi := by positivity
+    rw [scaledSin_apply, scaledSin_apply, ← mul_sub, abs_mul, abs_div, abs_of_pos h2pi]
+    refine (mul_le_mul_of_nonneg_left (Real.abs_sin_sub_sin_le _ _) (by positivity)).trans_eq ?_
+    rw [show 2 * Real.pi * x₁ / q - 2 * Real.pi * x₂ / q = (2 * Real.pi / q) * (x₁ - x₂) by ring,
+      abs_mul, abs_div, abs_of_pos h2pi]
+    field_simp [abs_ne_zero.mpr hq, Real.pi_ne_zero]
 
 /-- Double-angle cosine step `y ↦ 2 * y ^ 2 - 1` (`cos (2 * θ) = doubleAngleStep (cos θ)`). -/
 noncomputable def doubleAngleStep (y : ℝ) : ℝ := 2 * y ^ 2 - 1
@@ -944,41 +792,30 @@ theorem doubleAngleStep_iter_cos (r : ℕ) (θ : ℝ) :
     doubleAngleStep^[r] (Real.cos θ) = Real.cos (2 ^ r * θ) := by
   induction r with
   | zero => simp
-  | succ r ih =>
-      rw [Function.iterate_succ_apply', ih, doubleAngleStep_apply]
-      have h2 := Real.cos_two_mul (2 ^ r * θ)
-      rw [show (2 : ℝ) ^ (r + 1) * θ = 2 * (2 ^ r * θ) by rw [pow_succ']; ring, h2]
+  | succ r ih => rw [Function.iterate_succ_apply', ih, doubleAngleStep_apply, ← Real.cos_two_mul,
+      pow_succ', mul_assoc]
 
 /-- Cosine-to-sine double-angle identity for CKKS `EvalMod`: `r` double-angle steps at
 `cos ((2 * π * x / q - π / 2) / 2 ^ r)` yield `sin (2 * π * x / q)` for every `q : ℝ`. -/
 theorem doubleAngleStep_iter_cos_shift_eq_sin (q : ℝ) (r : ℕ) (x : ℝ) :
     doubleAngleStep^[r] (Real.cos ((2 * Real.pi * x / q - Real.pi / 2) / 2 ^ r)) =
       Real.sin (2 * Real.pi * x / q) := by
-  have h2r : (2 : ℝ) ^ r ≠ 0 := by positivity
-  rw [doubleAngleStep_iter_cos, mul_div_cancel₀ _ h2r, Real.cos_sub_pi_div_two]
+  rw [doubleAngleStep_iter_cos, mul_div_cancel₀ _ (by positivity), Real.cos_sub_pi_div_two]
 
 /-- Single-step error amplification for `doubleAngleStep`: if `|y - cos θ| ≤ δ ≤ 1 / 2`, then
 `|doubleAngleStep y - cos (2 * θ)| ≤ 5 * δ`. -/
 theorem doubleAngleStep_step_error_le {y θ δ : ℝ} (hy : |y - Real.cos θ| ≤ δ)
     (hδ : δ ≤ 1 / 2) :
     |doubleAngleStep y - Real.cos (2 * θ)| ≤ 5 * δ := by
-  let e : ℝ := y - Real.cos θ
-  have hy_eq : y = Real.cos θ + e := by simp [e]
-  have hcos2 : Real.cos (2 * θ) = 2 * (Real.cos θ) ^ 2 - 1 := Real.cos_two_mul θ
-  have hdiff : doubleAngleStep y - Real.cos (2 * θ) = (4 * Real.cos θ + 2 * e) * e := by
-    rw [doubleAngleStep_apply, hcos2, hy_eq]
-    ring
-  have hfac : |4 * Real.cos θ + 2 * e| ≤ 5 := by
-    have h1 := abs_add_le (4 * Real.cos θ) (2 * e)
-    have hcos_bd : |Real.cos θ| ≤ 1 := Real.abs_cos_le_one θ
-    have he_bd : |e| ≤ 1 / 2 := hy.trans hδ
-    rw [abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 4),
-      abs_of_pos (by norm_num : (0 : ℝ) < 2)] at h1
-    linarith
-  rw [hdiff, abs_mul]
-  calc |4 * Real.cos θ + 2 * e| * |e| ≤ 5 * |e| :=
-        mul_le_mul_of_nonneg_right hfac (abs_nonneg e)
-    _ ≤ 5 * δ := mul_le_mul_of_nonneg_left hy (by norm_num)
+  have hfac : |4 * Real.cos θ + 2 * (y - Real.cos θ)| ≤ 5 :=
+    (abs_add_le _ _).trans (by
+      norm_num [abs_mul]
+      linarith [Real.abs_cos_le_one θ, hy.trans hδ])
+  rw [show doubleAngleStep y - Real.cos (2 * θ) =
+      (4 * Real.cos θ + 2 * (y - Real.cos θ)) * (y - Real.cos θ) by
+    rw [doubleAngleStep_apply, Real.cos_two_mul]
+    ring, abs_mul]
+  nlinarith [abs_nonneg (y - Real.cos θ)]
 
 /-- Multi-step double-angle error propagation: if `|y₀ - cos θ₀| ≤ δ₀` and
 `r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2`, then
@@ -987,16 +824,13 @@ theorem doubleAngleStep_iter_error_le :
     ∀ {r : ℕ} {y₀ θ₀ δ₀ : ℝ},
       |y₀ - Real.cos θ₀| ≤ δ₀ → (r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2) →
       |doubleAngleStep^[r] y₀ - Real.cos (2 ^ r * θ₀)| ≤ 5 ^ r * δ₀
-  | 0, y₀, θ₀, δ₀, hy, _ => by simpa using hy
-  | r + 1, y₀, θ₀, δ₀, hy, hδ => by
-      have hδ_nn : 0 ≤ δ₀ := (abs_nonneg _).trans hy
-      have hδr_top : (5 : ℝ) ^ r * δ₀ ≤ 1 / 2 := by simpa using hδ (Nat.succ_ne_zero r)
-      have hδr_prev : r ≠ 0 → (5 : ℝ) ^ (r - 1) * δ₀ ≤ 1 / 2 := fun _ =>
+  | 0, _, _, _, hy, _ => by simpa using hy
+  | r + 1, _, _, δ₀, hy, hδ => by
+      have htop : (5 : ℝ) ^ r * δ₀ ≤ 1 / 2 := by simpa using hδ (Nat.succ_ne_zero r)
+      rw [Function.iterate_succ_apply', pow_succ', mul_assoc (2 : ℝ), pow_succ', mul_assoc]
+      exact doubleAngleStep_step_error_le (doubleAngleStep_iter_error_le (r := r) hy fun _ =>
         (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (Nat.sub_le r 1))
-          hδ_nn).trans hδr_top
-      have ih := doubleAngleStep_iter_error_le (r := r) hy hδr_prev
-      rw [Function.iterate_succ_apply', pow_succ', mul_assoc (2 : ℝ) (2 ^ r) θ₀]
-      exact (doubleAngleStep_step_error_le ih hδr_top).trans_eq (by rw [pow_succ']; ring)
+          ((abs_nonneg _).trans hy)).trans htop) htop
 
 /-! ### Combined CKKS Homomorphic-Sine Modular-Reduction Error Bound -/
 
@@ -1019,34 +853,21 @@ theorem bootstrap_modReduce_error_le
       (2 * Real.pi ^ 2 / (3 * q ^ 2)) * ε ^ 3 +
       (q / (2 * Real.pi)) * (5 ^ r * δ₀) +
       ε_c2s + ε_eval := by
-  have hpi : 0 < Real.pi := Real.pi_pos
   have hqpi : 0 ≤ q / (2 * Real.pi) := by positivity
-  let ideal_c2s : ℝ := (q / (2 * Real.pi)) * doubleAngleStep^[r] y₀
-  have h_mod : |scaledSin q x - m| ≤ (2 * Real.pi ^ 2 / (3 * q ^ 2)) * ε ^ 3 := by
-    have happrox := scaled_sine_mod_approx_le hq.ne' x k
-    rw [show x - (k : ℝ) * q = m by linarith [hx]] at happrox
-    exact happrox.trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg m) hm 3)
-      (by positivity))
-  have h_c2s_lip : |scaledSin q x_c2s - scaledSin q x| ≤ ε_c2s :=
-    (abs_scaledSin_sub_le q x_c2s x).trans hc2s
-  have h_dbl : |ideal_c2s - scaledSin q x_c2s| ≤ (q / (2 * Real.pi)) * (5 ^ r * δ₀) := by
+  let ideal : ℝ := (q / (2 * Real.pi)) * doubleAngleStep^[r] y₀
+  have h_mod : |scaledSin q x - m| ≤ (2 * Real.pi ^ 2 / (3 * q ^ 2)) * ε ^ 3 :=
+    (show |scaledSin q x - m| ≤ _ by simpa [hx] using scaled_sine_mod_approx_le hq.ne' x k).trans
+      (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg m) hm 3) (by positivity))
+  have h_dbl : |ideal - scaledSin q x_c2s| ≤ (q / (2 * Real.pi)) * (5 ^ r * δ₀) := by
     have herr := doubleAngleStep_iter_error_le hy hδ
     rw [mul_div_cancel₀ _ (by positivity : (2 : ℝ) ^ r ≠ 0), Real.cos_sub_pi_div_two] at herr
-    have hdiff : ideal_c2s - scaledSin q x_c2s =
-        (q / (2 * Real.pi)) * (doubleAngleStep^[r] y₀ - Real.sin (2 * Real.pi * x_c2s / q)) := by
-      simp only [ideal_c2s, scaledSin_apply]
-      ring
-    rw [hdiff, abs_mul, abs_of_nonneg hqpi]
+    simp only [ideal, scaledSin_apply, ← mul_sub, abs_mul, abs_of_nonneg hqpi]
     exact mul_le_mul_of_nonneg_left herr hqpi
-  have h_real : ‖((ideal_c2s : ℝ) : ℂ) - (m : ℂ)‖ ≤
-      (2 * Real.pi ^ 2 / (3 * q ^ 2)) * ε ^ 3 + (q / (2 * Real.pi)) * (5 ^ r * δ₀) + ε_c2s := by
-    rw [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs]
-    have h1 := abs_sub_le ideal_c2s (scaledSin q x_c2s) m
-    have h2 := abs_sub_le (scaledSin q x_c2s) (scaledSin q x) m
-    linarith
-  have hB := norm_sub_le (out_eval - (ideal_c2s : ℂ)) (-((ideal_c2s : ℂ) - (m : ℂ)))
-  simp only [sub_neg_eq_add, norm_neg, sub_add_sub_cancel] at hB
-  linarith
+  linarith [norm_sub_le_norm_sub_add_norm_sub out_eval (ideal : ℂ) (m : ℂ),
+    (by rw [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs] :
+      ‖(ideal : ℂ) - (m : ℂ)‖ = |ideal - m|),
+    abs_sub_le ideal (scaledSin q x_c2s) m, abs_sub_le (scaledSin q x_c2s) (scaledSin q x) m,
+    (abs_scaledSin_sub_le q x_c2s x).trans hc2s]
 
 end
 
@@ -1085,10 +906,8 @@ theorem ciphertextLaw_eq_encrypt {d q : ℕ} [NeZero q]
       return encrypt s a m e := by
   simp only [ciphertextLaw, shiftCtLaw, encrypt_eq, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun s => congrArg (PMF.bind _) (funext fun a =>
-    congrArg (PMF.bind _) (funext fun e => congrArg PMF.pure ?_)))
-  congr 1
-  ring
+  refine congrArg _ (funext fun s => congrArg _ (funext fun a =>
+    congrArg _ (funext fun e => congrArg PMF.pure (by rw [add_right_comm]))))
 
 /-- Concrete single-ciphertext, fixed-two-message symmetric distinguishing advantage bound for CKKS
 from rank-1 `ModuleLWE`, valid for any modulus `q` and arbitrary secret/error distributions. -/

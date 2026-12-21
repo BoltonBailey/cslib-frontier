@@ -132,23 +132,15 @@ theorem clientView_controlWithin_hybrid
           (hybridViewEnsemble m Q q ℓ secret queryError msg κ) (W κ))
         WithinDistinguisherControl
         fun κ B => εCirc κ (prepareControlProfile kC sC cC dC B) := by
-  have hpostBase := @computableInPolyTime_extractClientViewWord Q (fun κ => 2 ^ m κ) q
-    (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg
-  obtain ⟨kC, sC, cC, dC, hcC, hdC, hwrap, -⟩ := exists_withinDistinguisherControl_map hpostBase
+  obtain ⟨kC, sC, cC, dC, hcC, hdC, hwrap, -⟩ := exists_withinDistinguisherControl_map
+    (@computableInPolyTime_extractClientViewWord Q (fun κ => 2 ^ m κ) q
+      (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg)
   refine ⟨kC, sC, cC, dC, hcC, hdC, fun κ B W hW => ?_⟩
-  let W' : Distinguisher := fun j word =>
-    W j (extractClientViewWord (Q j) (2 ^ m j) (q j) (msgCoeffs (msg j)) word)
-  have hmap_game (μ : PMF (List Bool)) :
-      distinguishingGame
-        (μ.map (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)))) (W κ) =
-      distinguishingGame μ (W' κ) := by
-    rw [distinguishingGame_eq_bind, distinguishingGame_eq_bind]
-    simp only [Bind.bind, PMF.bind_map, Function.comp_def, W']
   dsimp only
   rw [← circularRealEnsemble_map_extractClientViewWord m Q q b ℓ secret kskError queryError msg κ,
-    ← circularHybridEnsemble_map_extractClientViewWord m Q q ℓ secret queryError msg κ,
-    hmap_game, hmap_game]
-  exact hCirc κ (prepareControlProfile kC sC cC dC B) W' (hwrap κ B W hW)
+    ← circularHybridEnsemble_map_extractClientViewWord m Q q ℓ secret queryError msg κ]
+  simpa only [distinguishingGame_eq_bind, pmf_norm, PMF.bind_map, Function.comp_def] using
+    hCirc κ (prepareControlProfile kC sC cC dC B) _ (hwrap κ B W hW)
 
 /-- **Finite-control rank-1 Module-LWE concrete bound**: fixed reduction overheads
 `(kS, sS, cS, dS)` lift any `WithinDistinguisherControl` bound `εMLWE` on rank-1
@@ -181,39 +173,32 @@ theorem hybridView_controlWithin_uniform
         fun κ B =>
           εMLWE κ (samplePrepareControlProfile kS sS cS dS B) +
             inspiRINGKeyBundleSlack (m κ) (ℓ κ) κ := by
-  let extW : ℕ → List Bool → List Bool := fun κ word =>
-    extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)) word
-  let samp : ℕ × List Bool → ProbComp (List Bool) := fun x =>
-    sampleApproxKeyBundleWord (2 ^ m x.1) (ℓ x.1) (q x.1) x.1
-  let prep : (ℕ × List Bool) × List Bool → ℕ × List Bool := fun z =>
-    (z.1.1, encProd encBits encBits (z.2, extW z.1.1 z.1.2))
-  have hsamp : IsPPTOn (encProd encUnary encBits) encBits samp :=
-    (isPPTOn_sampleApproxKeyBundleWord hd hℓ hq).preprocess
-      (ComputableInPolyTime.fst encUnary encBits)
+  let extW κ word := extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)) word
   have hextW := @computableInPolyTime_extractLWEQueriesWord Q (fun κ => 2 ^ m κ) q
     (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg
-  have hprep : ComputableInPolyTime prep
-      (encProd (encProd encUnary encBits) encBits) (encProd encUnary encBits) := by
-    refine ((ComputableInPolyTime.prod ?_ ((ComputableInPolyTime.prod ?_
-      (hextW.comp ?_)).of_enc_eq fun _ => rfl))).of_enc_eq fun _ => rfl <;> polytime
-  obtain ⟨kS, sS, cS, dS, hcS, hdS, hwrap⟩ := exists_withinControlProfile_samplePrepare hsamp hprep
+  obtain ⟨kS, sS, cS, dS, hcS, hdS, hwrap⟩ := exists_withinControlProfile_samplePrepare
+    ((isPPTOn_sampleApproxKeyBundleWord hd hℓ hq).preprocess
+      (ComputableInPolyTime.fst encUnary encBits))
+    (show ComputableInPolyTime
+        (fun z : (ℕ × List Bool) × List Bool =>
+          (z.1.1, encProd encBits encBits (z.2, extW z.1.1 z.1.2)))
+        (encProd (encProd encUnary encBits) encBits) (encProd encUnary encBits) from by
+      refine ((ComputableInPolyTime.prod ?_ ((ComputableInPolyTime.prod ?_
+        (hextW.comp ?_)).of_enc_eq fun _ => rfl))).of_enc_eq fun _ => rfl <;> polytime)
   refine ⟨kS, sS, cS, dS, hcS, hdS, fun κ B W hW => ?_⟩
-  let exactKB := (PMF.uniformOfFintype (KeyBundle (2 ^ m κ) (q κ) (ℓ κ))).map encodeKeyBundle
-  let approxKB := ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ)
   let realS := ModuleLWE.realEnsemble Q (fun _ => 1) (fun κ => 2 ^ m κ) q secret queryError κ
   let unifS := ModuleLWE.uniformEnsemble Q (fun _ => 1) (fun κ => 2 ^ m κ) q κ
+  let exactKB := (PMF.uniformOfFintype (KeyBundle (2 ^ m κ) (q κ) (ℓ κ))).map encodeKeyBundle
   let testView (S : PMF (List Bool)) (kbW : List Bool) : Game :=
     S.bind fun sw => ProbComp.eval (W κ (encProd encBits encBits (kbW, extW κ sw)))
   let Wred : Distinguisher := fun j sw => do
-    let kbW ← samp (j, sw)
-    W (prep ((j, sw), kbW)).1 (prep ((j, sw), kbW)).2
-  have hWred : WithinDistinguisherControl κ (samplePrepareControlProfile kS sS cS dS B) Wred :=
-    hwrap κ B (fun x => W x.1 x.2) hW
+    let kbW ← sampleApproxKeyBundleWord (2 ^ m j) (ℓ j) (q j) j
+    W j (encProd encBits encBits (kbW, extW j sw))
   have hReal : distinguishingGame (hybridViewEnsemble m Q q ℓ secret queryError msg κ) (W κ) =
       exactKB.bind (testView realS) := by
     rw [distinguishingGame_eq_bind, hybridViewEnsemble, hybridBaseLaw, PMF.bind_map]
-    simp only [realS, ModuleLWE.realEnsemble, testView, encodeClientView, extW,
-      pmf_norm, extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
+    simp only [realS, ModuleLWE.realEnsemble, testView, encodeClientView, extW, pmf_norm,
+      extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
   have hUnif : distinguishingGame (uniformViewEnsemble m Q q ℓ κ) (W κ) =
       exactKB.bind (testView unifS) := by
     rw [distinguishingGame_eq_bind, uniformViewEnsemble, uniformViewLaw,
@@ -221,21 +206,26 @@ theorem hybridView_controlWithin_uniform
       ← extractLWEQueries_uniform_eq (Q := Q κ) (q := q κ) (Nat.two_pow_pos (m κ)).ne' (msg κ)]
     simp only [exactKB, unifS, ModuleLWE.uniformEnsemble, testView, encodeClientView, extW,
       pmf_norm, extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
-  have hRed (S : PMF (List Bool)) : approxKB.bind (testView S) = distinguishingGame S (Wred κ) := by
-    rw [distinguishingGame_eq_bind]
-    simp only [approxKB, testView, Wred, samp, prep, ProbComp.eval_bind]
+  have hRed (S : PMF (List Bool)) :
+      (ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ)).bind (testView S) =
+        distinguishingGame S (Wred κ) := by
+    simp only [distinguishingGame_eq_bind, testView, Wred, ProbComp.eval_bind]
     pmf_swap
-  have hclose := closeTo_exact_approxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ
-  have hHop2 : Game.advantage (approxKB.bind (testView realS)) (approxKB.bind (testView unifS)) ≤
+  have hmid : Game.advantage
+      ((ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ)).bind (testView realS))
+      ((ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ)).bind (testView unifS)) ≤
       εMLWE κ (samplePrepareControlProfile kS sS cS dS B) := by
     rw [hRed realS, hRed unifS]
-    exact hMLWE κ (samplePrepareControlProfile kS sS cS dS B) Wred hWred
+    exact hMLWE κ _ Wred (hwrap κ B (fun x => W x.1 x.2) hW)
+  have hclose := closeTo_exact_approxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ
   dsimp only
   rw [hReal, hUnif]
-  game_trans using [Game.advantage_bind_le_of_closeTo hclose (testView realS), hHop2,
+  game_trans using [Game.advantage_bind_le_of_closeTo hclose (testView realS), hmid,
     Game.advantage_bind_le_of_closeTo hclose.symm (testView unifS)]
   simp only [inspiRINGKeyBundleSlack]
-  exact le_of_eq (by push_cast; ring)
+  refine le_of_eq ?_
+  push_cast
+  ring
 
 /-- **Finite-control concrete `(kb, queries)` pseudorandomness bound**: combines
 `AutomorphCircularSecure` key-decoupling (`clientView_controlWithin_hybrid`) and rank-1 Module-LWE
@@ -383,13 +373,11 @@ theorem hybridView_indistinguishable_uniform_of_controlWithin
     ComputationallyIndistinguishable
       (hybridViewEnsemble m Q q ℓ secret queryError msg)
       (uniformViewEnsemble m Q q ℓ) := by
-  obtain ⟨kS, sS, cS, dS, -, -, hconc⟩ :=
-    hybridView_controlWithin_uniform hMLWE hd hQ hℓ hq hmsg
-  have hslack : Negligible fun κ => inspiRINGKeyBundleSlack (m κ) (ℓ κ) κ := by
-    dsimp only [inspiRINGKeyBundleSlack]
-    negligible
+  obtain ⟨_, _, _, _, -, -, hconc⟩ := hybridView_controlWithin_uniform hMLWE hd hQ hℓ hq hmsg
   exact indistinguishable_of_controlWithin hconc fun B hB =>
-    (hnegMLWE _ (polynomiallyBounded_samplePrepareSteps hB)).add hslack
+    (hnegMLWE _ (polynomiallyBounded_samplePrepareSteps hB)).add (by
+      dsimp only [inspiRINGKeyBundleSlack]
+      negligible)
 
 /-- Recover asymptotic `(kb, queries)` pseudorandomness (`ComputationallyIndistinguishable`) from
 negligible finite-control `AutomorphCircularSecure` and rank-1 Module-LWE bounds. -/
@@ -482,21 +470,12 @@ theorem clientView_trivialModulus_indistinguishableWithin
       (fun W κ => distinguishingGame (uniformViewEnsemble m Q q ℓ κ) (W κ))
       Within (fun _ _ => 0) := by
   intro κ _ W _
-  have hsub : Subsingleton
-      (KeyBundle (2 ^ m κ) (q κ) (ℓ κ) × LWEQueries (Q κ) (2 ^ m κ) (q κ)) := by
-    have hqsub : Subsingleton (ZMod (q κ)) := by
-      rw [hq1 κ]
-      infer_instance
-    refine ⟨fun x y => Prod.ext ?_ ?_⟩
-    · apply (keyBundleArrayEquiv (2 ^ m κ) (q κ) (ℓ κ)).injective
-      funext k j c i
-      exact Subsingleton.elim _ _
-    · exact LWEQueries.ext (funext fun _ => funext fun _ => Subsingleton.elim _ _)
-        (funext fun _ => Subsingleton.elim _ _)
-  have heq : clientViewLaw (b κ) (ℓ κ) (secret κ) (kskError κ) (queryError κ) (msg κ) =
-      uniformViewLaw (m κ) (Q κ) (q κ) (ℓ κ) :=
-    Probability.PMF.eq_of_subsingleton _ _
-  simp only [clientViewEnsemble, uniformViewEnsemble, heq, Game.advantage_self, le_rfl]
+  have : Subsingleton (ZMod (q κ)) := hq1 κ ▸ inferInstance
+  have : Subsingleton (KeyBundle (2 ^ m κ) (q κ) (ℓ κ) × LWEQueries (Q κ) (2 ^ m κ) (q κ)) :=
+    ⟨fun x y => Prod.ext ((keyBundleArrayEquiv _ _ _).injective (Subsingleton.elim _ _))
+      (LWEQueries.ext (Subsingleton.elim _ _) (Subsingleton.elim _ _))⟩
+  simp [clientViewEnsemble, uniformViewEnsemble, Probability.PMF.eq_of_subsingleton
+    (clientViewLaw _ _ _ _ _ _) (uniformViewLaw _ _ _ _)]
 
 /-- Uniform strict-PPT distinguisher on `encodeBase` testing whether the first coefficient of the
 first `ksk5` body polynomial vanishes. -/
@@ -507,18 +486,10 @@ first `ksk5` body polynomial vanishes. -/
 
 /-- `firstKsk5BodyZeroDist` is uniformly strict PPT (`IsPPT encBool`). -/
 theorem isPPT_firstKsk5BodyZeroDist : IsPPT encBool firstKsk5BodyZeroDist := by
-  have hdec1 := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hdecArr :=
+  have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have _ :=
     (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).computableInPolyTime
-  have hread : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        let arr :=
-          (Decoder.list (Decoder.list (Decoder.list (Decoder.list Decoder.nat)))).decode
-            ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).1
-        decide ((((arr.headD []).headD []).getD 1 []).headD 0 = 0))
-      (encProd encUnary encBits) encBool := by
-    polytime
-  exact hread.isPPTOn
+  exact ComputableInPolyTime.isPPTOn (by polytime)
 
 private theorem firstKsk5BodyZeroDist_decode {m Q q ℓ : ℕ} (hℓ : 0 < ℓ)
     (kb : KeyBundle (2 ^ m) q ℓ)
@@ -527,12 +498,9 @@ private theorem firstKsk5BodyZeroDist_decode {m Q q ℓ : ℕ} (hℓ : 0 < ℓ)
       ((Decoder.pair Decoder.bits Decoder.bits).decode (encodeBase (kb, p))).1
     (((arr.headD []).headD []).getD 1 []).headD 0 =
       (keyBundleArray kb 0 ⟨0, hℓ⟩ 1 ⟨0, Nat.two_pow_pos m⟩).val := by
-  dsimp only
-  rw [encodeBase, Decoder.decode_enc]
-  dsimp only
-  rw [encodeKeyBundle, Decoder.decode_enc]
-  simp only [List.headD_eq_head?, List.head?_eq_getElem?, List.getD_eq_getElem?_getD,
-    List.getElem?_ofFn, dite_eq_left (Nat.two_pow_pos m), dite_eq_left hℓ,
+  simp only [encodeBase, encodeKeyBundle, Decoder.decode_enc, List.headD_eq_head?,
+    List.head?_eq_getElem?, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+    dite_eq_left (Nat.two_pow_pos m), dite_eq_left hℓ,
     dite_eq_left (by decide : 0 < 2), dite_eq_left (by decide : 1 < 2), Option.getD_some]
   rfl
 
@@ -540,46 +508,26 @@ private theorem eval_coord_uniform_keyBundle {m q ℓ : ℕ} [NeZero q] (hℓ : 
     (PMF.uniformOfFintype (KeyBundle (2 ^ m) q ℓ)).map
         (fun kb => keyBundleArray kb 0 ⟨0, hℓ⟩ 1 ⟨0, Nat.two_pow_pos m⟩) =
       PMF.uniformOfFintype (ZMod q) := by
-  have hkb :
-      (PMF.uniformOfFintype (KeyBundle (2 ^ m) q ℓ)).map
-          (fun kb => keyBundleArray kb 0 ⟨0, hℓ⟩ 1 ⟨0, Nat.two_pow_pos m⟩) =
-        (PMF.uniformOfFintype (Fin 2 → Fin ℓ → Fin 2 → Fin (2 ^ m) → ZMod q)).map
-          (fun arr => arr 0 ⟨0, hℓ⟩ 1 ⟨0, Nat.two_pow_pos m⟩) := by
-    relabel_uniform (keyBundleArrayEquiv (2 ^ m) q ℓ)
-  calc (PMF.uniformOfFintype (KeyBundle (2 ^ m) q ℓ)).map
-          (fun kb => keyBundleArray kb 0 ⟨0, hℓ⟩ 1 ⟨0, Nat.two_pow_pos m⟩)
-      = ((((PMF.uniformOfFintype (Fin 2 → Fin ℓ → Fin 2 → Fin (2 ^ m) → ZMod q)).map
-          (fun f => f 0)).map (fun f => f ⟨0, hℓ⟩)).map (fun f => f 1)).map
-            (fun f => f ⟨0, Nat.two_pow_pos m⟩) := by
-          rw [hkb]
-          simp only [PMF.map_comp]
-          rfl
-    _ = PMF.uniformOfFintype (ZMod q) := by
-          rw [PMF.uniformOfFintype_pi_map_eval (0 : Fin 2),
-            PMF.uniformOfFintype_pi_map_eval (⟨0, hℓ⟩ : Fin ℓ),
-            PMF.uniformOfFintype_pi_map_eval (1 : Fin 2),
-            PMF.uniformOfFintype_pi_map_eval (⟨0, Nat.two_pow_pos m⟩ : Fin (2 ^ m))]
+  conv_rhs =>
+    rw [← PMF.uniformOfFintype_pi_map_eval (π := fun _ => ZMod q)
+        (⟨0, Nat.two_pow_pos m⟩ : Fin (2 ^ m)),
+      ← PMF.uniformOfFintype_pi_map_eval (π := fun _ => _) (1 : Fin 2),
+      ← PMF.uniformOfFintype_pi_map_eval (π := fun _ => _) (⟨0, hℓ⟩ : Fin ℓ),
+      ← PMF.uniformOfFintype_pi_map_eval (π := fun _ => _) (0 : Fin 2)]
+    simp only [PMF.map_comp]
+  relabel_uniform (keyBundleArrayEquiv (2 ^ m) q ℓ)
 
 private theorem advantage_pure_true_uniform_zmod_zero (q : ℕ) [NeZero q] :
     Game.advantage (PMF.pure true)
       ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x.val = 0)) =
       1 - (q : ℝ≥0)⁻¹ := by
-  have h0 : ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x.val = 0)) true =
-      (q : ℝ≥0∞)⁻¹ := by
-    have hfun : (fun x : ZMod q => decide (x.val = 0)) = fun x => decide ((0 : ZMod q) = x) := by
-      funext x
-      exact decide_eq_decide.mpr
-        ⟨fun h => (ZMod.val_injective q (h.trans ZMod.val_zero.symm)).symm,
-         fun h => by rw [← h, ZMod.val_zero]⟩
-    rw [hfun, ← PMF.bind_pure_comp]
-    simpa only [Function.comp_def, ZMod.card] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
   rw [Game.advantage_pure_true_left, Game.failProbability_eq]
-  have hs : Game.succProbability ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x.val = 0)) =
-      (q : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability_eq_iff_apply_true_eq, h0, ENNReal.coe_inv (Nat.cast_ne_zero.mpr
-      (NeZero.ne q)), ENNReal.coe_natCast]
-  rw [hs]
+  congr 1
+  rw [Game.succProbability_eq_iff_apply_true_eq]
+  simp only [ZMod.val_eq_zero, eq_comm (b := (0 : ZMod q)), ← PMF.bind_pure_comp,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne q)), ENNReal.coe_natCast]
+  simpa only [Function.comp_def, ZMod.card] using
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)
 
 /-- **Exact zero-noise key-decoupling distinguishing advantage (`1 - (q κ)⁻¹`)**: under zero
 secret and KSK error, `firstKsk5BodyZeroDist` distinguishes `circularRealEnsemble` from
@@ -595,36 +543,22 @@ theorem advantage_circularZeroNoise_firstKsk5BodyZeroDist
       (distinguishingGame
         (circularHybridEnsemble m Q q ℓ (fun _ => PMF.pure 0) queryError κ)
         (firstKsk5BodyZeroDist κ)) = 1 - (q κ : ℝ≥0)⁻¹ := by
-  have hreal :
-      distinguishingGame
-          (circularRealEnsemble m Q q b ℓ (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
-            queryError κ) (firstKsk5BodyZeroDist κ) = PMF.pure true := by
-    have h0 : Negacyclic.ofCoeffs ((0 : Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)) 0) = 0 := by
-      ext i; rfl
-    rw [distinguishingGame_eq_bind]
+  rw [← advantage_pure_true_uniform_zmod_zero (q κ)]
+  congr 1
+  · rw [distinguishingGame_eq_bind]
     unfold circularRealEnsemble realBaseLaw keyBundleLaw kskLaw firstKsk5BodyZeroDist
-    simp only [pmf_norm, h0, mul_zero, map_zero, smul_zero, add_zero]
+    simp only [pmf_norm, show Negacyclic.ofCoeffs ((0 : Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)) 0) = 0
+      from rfl, mul_zero, map_zero, smul_zero, add_zero, firstKsk5BodyZeroDist_decode hℓ,
+      keyBundleArray, Fin.isValue, PMF.bind_const]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
-    have hf0 : (f ⟨0, hℓ⟩).2 = 0 := by
-      have h0f := (PMF.mem_support_pi_iff _ _).mp hf ⟨0, hℓ⟩
-      supp_cases h0f with ⟨_, hfeq⟩
-      simp [hfeq]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kskNeg _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun A _ =>
-        Probability.PMF.bind_eq_pure_of_forall_mem_support fun e _ => ?_
-    rw [firstKsk5BodyZeroDist_decode hℓ]
-    simp [keyBundleArray, hf0]
-  have hhyb :
-      distinguishingGame
-          (circularHybridEnsemble m Q q ℓ (fun _ => PMF.pure 0) queryError κ)
-          (firstKsk5BodyZeroDist κ) =
-        (PMF.uniformOfFintype (ZMod (q κ))).map fun x => decide (x.val = 0) := by
-    rw [← eval_coord_uniform_keyBundle (m := m κ) (q := q κ) hℓ, PMF.map_comp,
+    have h0f := (PMF.mem_support_pi_iff _ _).mp hf ⟨0, hℓ⟩
+    supp_cases h0f with ⟨_, hfeq⟩
+    simp [hfeq]
+  · rw [← eval_coord_uniform_keyBundle (m := m κ) (q := q κ) hℓ, PMF.map_comp,
       distinguishingGame_eq_bind]
-    unfold circularHybridEnsemble hybridBaseLaw firstKsk5BodyZeroDist
-    simp only [pmf_norm, firstKsk5BodyZeroDist_decode hℓ, PMF.bind_const]
+    simp only [circularHybridEnsemble, hybridBaseLaw, firstKsk5BodyZeroDist, pmf_norm,
+      firstKsk5BodyZeroDist_decode hℓ, PMF.bind_const]
     rfl
-  rw [hreal, hhyb, advantage_pure_true_uniform_zmod_zero (q κ)]
 
 /-- **Concrete zero-noise key-decoupling refutation**: there is a single polynomially bounded
 `ControlProfile` `B` (independent of all scheme parameters and `κ`) witnessing advantage
@@ -655,19 +589,10 @@ private def firstQueryBodyZeroDist : Distinguisher := fun _ word =>
   pure (decide (qs.2.headD 0 = 0))
 
 private theorem isPPT_firstQueryBodyZeroDist : IsPPT encBool firstQueryBodyZeroDist := by
-  have hdec1 := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hdec2 := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
+  have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have _ := (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
     (Decoder.list Decoder.nat)).computableInPolyTime
-  have hread : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        let qs :=
-          (Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
-            (Decoder.list Decoder.nat)).decode
-            ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2
-        decide (qs.2.headD 0 = 0))
-      (encProd encUnary encBits) encBool := by
-    polytime
-  exact hread.isPPTOn
+  exact ComputableInPolyTime.isPPTOn (by polytime)
 
 private theorem firstQueryBodyZeroDist_decode {m Q q ℓ : ℕ} (hQ : 0 < Q)
     (kb : KeyBundle (2 ^ m) q ℓ) (qs : LWEQueries Q (2 ^ m) q) :
@@ -675,33 +600,20 @@ private theorem firstQueryBodyZeroDist_decode {m Q q ℓ : ℕ} (hQ : 0 < Q)
       ((Decoder.pair Decoder.bits Decoder.bits).decode
         (encodeClientView (kb, qs))).2).2.headD 0 =
       (qs.bodies ⟨0, hQ⟩).val := by
-  rw [encodeClientView, Decoder.decode_enc]
-  dsimp only
-  rw [encodeLWEQueries, Decoder.decode_enc]
-  simp only [List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_ofFn, dite_eq_left hQ,
-    Option.getD_some]
+  simp only [encodeClientView, encodeLWEQueries, Decoder.decode_enc, List.headD_eq_head?,
+    List.head?_eq_getElem?, List.getElem?_ofFn, dite_eq_left hQ, Option.getD_some]
 
 private theorem eval_coord_uniform_view {m Q q ℓ : ℕ} [NeZero q] (hQ : 0 < Q) :
     (uniformViewLaw m Q q ℓ).map (fun v => v.2.bodies ⟨0, hQ⟩) =
       PMF.uniformOfFintype (ZMod q) := by
-  have hprod :
-      (PMF.uniformOfFintype (KeyBundle (2 ^ m) q ℓ × LWEQueries Q (2 ^ m) q)).map
-          (fun v => v.2.bodies ⟨0, hQ⟩) =
-        (PMF.uniformOfFintype (LWEQueries Q (2 ^ m) q)).map (fun qs => qs.bodies ⟨0, hQ⟩) := by
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [pmf_norm, PMF.bind_const]
-  have hlwe :
-      (PMF.uniformOfFintype (LWEQueries Q (2 ^ m) q)).map (fun qs => qs.bodies ⟨0, hQ⟩) =
-        (PMF.uniformOfFintype ((Fin Q → Fin (2 ^ m) → ZMod q) × (Fin Q → ZMod q))).map
-          (fun p => p.2 ⟨0, hQ⟩) := by
-    relabel_uniform (lweQueriesEquiv Q (2 ^ m) q)
-  have hsnd :
+  rw [uniformViewLaw, ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, PMF.bind_const]
+  rw [show (PMF.uniformOfFintype (LWEQueries Q (2 ^ m) q)).map (fun qs => qs.bodies ⟨0, hQ⟩) =
       (PMF.uniformOfFintype ((Fin Q → Fin (2 ^ m) → ZMod q) × (Fin Q → ZMod q))).map
-          (fun p => p.2 ⟨0, hQ⟩) =
-        (PMF.uniformOfFintype (Fin Q → ZMod q)).map (fun f => f ⟨0, hQ⟩) := by
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [pmf_norm, PMF.bind_const]
-  rw [uniformViewLaw, hprod, hlwe, hsnd, PMF.uniformOfFintype_pi_map_eval]
+        (fun p => p.2 ⟨0, hQ⟩) by relabel_uniform (lweQueriesEquiv Q (2 ^ m) q),
+    ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, PMF.bind_const]
+  exact PMF.uniformOfFintype_pi_map_eval (⟨0, hQ⟩ : Fin Q)
 
 private theorem distinguishingGame_clientView_zeroQuery
     (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
@@ -734,25 +646,17 @@ theorem exists_withinDistinguisherControl_clientViewZeroNoise :
           (fun W n => distinguishingGame (uniformViewEnsemble m Q q ℓ n) (W n))
           WithinDistinguisherControl ε := by
   obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_firstQueryBodyZeroDist
-  refine ⟨B, hBpoly, fun {m Q q b ℓ} _ kskError {ε} κ hQ hε => ?_⟩
-  have hreal := distinguishingGame_clientView_zeroQuery m Q q b ℓ kskError (fun _ _ => 0) hQ
-  have hreal' :
-      distinguishingGame
-          (clientViewEnsemble m Q q b ℓ (fun _ => PMF.pure 0) kskError (fun _ => PMF.pure 0)
-            (fun _ _ => 0) κ) (firstQueryBodyZeroDist κ) = PMF.pure true := by
-    simpa using hreal
-  have hunif :
-      distinguishingGame (uniformViewEnsemble m Q q ℓ κ) (firstQueryBodyZeroDist κ) =
-        (PMF.uniformOfFintype (ZMod (q κ))).map fun x => decide (x.val = 0) := by
-    rw [← eval_coord_uniform_view (m := m κ) (Q := Q κ) (q := q κ) (ℓ := ℓ κ) hQ, PMF.map_comp,
+  refine ⟨B, hBpoly, fun {m Q q b ℓ} _ kskError {ε} κ hQ hε =>
+    Game.IndistinguishableWithin.not_of_lt κ B firstQueryBodyZeroDist (hB κ) ?_⟩
+  rw [← advantage_pure_true_uniform_zmod_zero (q κ)] at hε
+  refine hε.trans_eq (congrArg₂ Game.advantage ?_ ?_)
+  · simpa using
+      (distinguishingGame_clientView_zeroQuery m Q q b ℓ kskError (fun _ _ => 0) hQ).symm
+  · rw [← eval_coord_uniform_view (m := m κ) (Q := Q κ) (q := q κ) (ℓ := ℓ κ) hQ, PMF.map_comp,
       distinguishingGame_eq_bind]
-    unfold uniformViewEnsemble firstQueryBodyZeroDist
-    simp only [pmf_norm, firstQueryBodyZeroDist_decode hQ]
+    simp only [uniformViewEnsemble, firstQueryBodyZeroDist, pmf_norm,
+      firstQueryBodyZeroDist_decode hQ]
     rfl
-  refine Game.IndistinguishableWithin.not_of_lt κ B (fun κ => firstQueryBodyZeroDist κ) (hB κ) ?_
-  dsimp only
-  rw [hreal', hunif, advantage_pure_true_uniform_zmod_zero (q κ)]
-  exact hε
 
 /-- **Concrete zero-noise fixed-query refutation**: there is a single polynomially bounded
 `ControlProfile` `B` witnessing exact advantage `1` separating `msg₀ = 0` from `msg₁ = 1` under
@@ -772,23 +676,11 @@ theorem exists_withinDistinguisherControl_fixedQueries_zeroNoise :
               (fun _ _ => 1) n) (W n))
           WithinDistinguisherControl ε := by
   obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn isPPT_firstQueryBodyZeroDist
-  refine ⟨B, hBpoly, fun {m Q q b ℓ} _ kskError {ε} κ hQ hq2 hε => ?_⟩
-  have h0 :
-      distinguishingGame
-          (clientViewEnsemble m Q q b ℓ (fun _ => PMF.pure 0) kskError (fun _ => PMF.pure 0)
-            (fun _ _ => 0) κ) (firstQueryBodyZeroDist κ) = PMF.pure true := by
-    simpa using distinguishingGame_clientView_zeroQuery m Q q b ℓ kskError (fun _ _ => 0) hQ
-  have h1 :
-      distinguishingGame
-          (clientViewEnsemble m Q q b ℓ (fun _ => PMF.pure 0) kskError (fun _ => PMF.pure 0)
-            (fun _ _ => 1) κ) (firstQueryBodyZeroDist κ) = PMF.pure false := by
-    have h := distinguishingGame_clientView_zeroQuery m Q q b ℓ kskError (fun _ _ => 1) hQ
-    have hval : (1 : ZMod (q κ)).val = 1 := by
-      rw [← Nat.cast_one, ZMod.val_natCast, Nat.mod_eq_of_lt (by omega)]
-    simpa [hval] using h
-  refine Game.IndistinguishableWithin.not_of_lt κ B (fun κ => firstQueryBodyZeroDist κ) (hB κ) ?_
-  dsimp only
-  rw [h0, h1, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
-  exact hε
+  refine ⟨B, hBpoly, fun {m Q q b ℓ} _ kskError {ε} κ hQ hq2 hε =>
+    Game.IndistinguishableWithin.not_of_lt κ B firstQueryBodyZeroDist (hB κ) ?_⟩
+  have : Fact (1 < q κ) := ⟨by omega⟩
+  simpa only [distinguishingGame_clientView_zeroQuery m Q q b ℓ kskError _ hQ,
+    ZMod.val_zero, ZMod.val_one, decide_true, one_ne_zero, decide_false,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
 
 end Cslib.Crypto.RLWE.InspiRING

@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.BGV.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Replicated
 
-import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
-
 /-!
 # 1-Round Threshold BFV and BGV Decryption
 
@@ -73,11 +70,6 @@ specializes to BFV at `scale = 1` and BGV at `scale = t`. -/
     (s_i : Negacyclic (ZMod q) d) (e_sm : Negacyclic ℤ d) : Negacyclic (ZMod q) d :=
   ct.mask * s_i + castPoly ((t : ℤ) • e_sm)
 
-private theorem partialScaled_one {d q : ℕ} (ct : Ciphertext d q)
-    (s_i : Negacyclic (ZMod q) d) (e_sm : Negacyclic ℤ d) :
-    partialScaled 1 ct s_i e_sm = bfvPartial ct s_i e_sm := by
-  simp [partialScaled, bfvPartial]
-
 /-- Combine partial decryption shares over a participating coalition `S`:
 `ct.body - ∑ i ∈ S, partials i`. -/
 @[expose] def combine {d q : ℕ} {ι : Type*} (S : Finset ι) (ct : Ciphertext d q)
@@ -104,14 +96,19 @@ theorem combine_scaled_eq {d q : ℕ} {ι : Type*} (S : Finset ι) (scale : ℤ)
     ← Finset.mul_sum, hs, ← map_sum, ← Finset.smul_sum]
   abel
 
+private theorem phase_zero_combine_scaled {d q : ℕ} {ι : Type*} (S : Finset ι) (scale : ℤ)
+    (s : Negacyclic (ZMod q) d) (s_share : ι → Negacyclic (ZMod q) d)
+    (hs : ∑ i ∈ S, s_share i = s) (ct : Ciphertext d q) (e_sm : ι → Negacyclic ℤ d) :
+    Ciphertext.phase 0 ⟨0, combine S ct fun i => partialScaled scale ct (s_share i) (e_sm i)⟩ =
+      ct.phase s - castPoly (scale • ∑ i ∈ S, e_sm i) := by
+  rw [Ciphertext.phase, mul_zero, sub_zero, combine_scaled_eq S scale s s_share hs ct e_sm]
+
 private theorem abs_sum_poly_le {d B : ℕ} {ι : Type*} (S : Finset ι)
     (e_sm : ι → Negacyclic ℤ d) (he : ∀ i ∈ S, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B : ℤ))
     (k : Fin d) : |(∑ i ∈ S, e_sm i).coeffs k| ≤ (S.card : ℤ) * (B : ℤ) := by
   rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  calc ∑ i ∈ S, |(e_sm i).coeffs k|
-      ≤ ∑ _i ∈ S, (B : ℤ) := Finset.sum_le_sum fun i hi => he i hi k
-    _ = (S.card : ℤ) * (B : ℤ) := by simp
+  exact (Finset.abs_sum_le_sum_abs _ _).trans
+    ((Finset.sum_le_sum fun i hi => he i hi k).trans_eq (by simp))
 
 /-- General coalition threshold BFV decryption correctness: any coalition `S` holding additive
 shares `∑ i ∈ S, s_share i = s` recovers `m` whenever
@@ -125,22 +122,13 @@ theorem bfv_decrypt_correct_of_sum {d t q B_e B_sm : ℕ} [NeZero t]
     (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
     (hsm : ∀ i ∈ S, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B_sm : ℤ))
     (hq : 2 * (t * (B_e + S.card * B_sm) + (q % t) * (t - 1)) < q) :
-    bfvDecrypt t S ct (fun i => bfvPartial ct (s_share i) (e_sm i)) = m := by
-  let v_tot : Negacyclic ℤ d := e - ∑ i ∈ S, e_sm i
-  have hph : (⟨0, combine S ct (fun i => bfvPartial ct (s_share i) (e_sm i))⟩ :
-      Ciphertext d q).phase 0 = castPoly ((BFV.delta q t : ℤ) • BFV.plainLift m + v_tot) := by
-    have hc := combine_scaled_eq S 1 s s_share hs ct e_sm
-    simp only [partialScaled_one, one_smul] at hc
-    rw [Ciphertext.phase, mul_zero, sub_zero, hc, hphase, ← map_sub]
-    simp only [v_tot, add_sub_assoc]
-  refine BFV.decrypt_correct_of_nat_bound (B := B_e + S.card * B_sm) 0 _ m v_tot hph
-    (fun k => ?_) hq
-  have htri := abs_sub (e.coeffs k) ((∑ i ∈ S, e_sm i).coeffs k)
-  have h1 := he k
-  have h2 := abs_sum_poly_le S e_sm hsm k
-  have hv : |v_tot.coeffs k| ≤ (B_e : ℤ) + (S.card : ℤ) * (B_sm : ℤ) := by
-    simpa only [v_tot, Negacyclic.coeffs_sub, Pi.sub_apply] using htri.trans (add_le_add h1 h2)
-  exact_mod_cast hv
+    bfvDecrypt t S ct (fun i => bfvPartial ct (s_share i) (e_sm i)) = m :=
+  BFV.decrypt_correct_of_nat_bound (B := B_e + S.card * B_sm) 0 _ m (e - ∑ i ∈ S, e_sm i)
+    (by simpa only [bfvPartial, partialScaled, one_smul, hphase, ← map_sub, add_sub_assoc] using
+      phase_zero_combine_scaled S 1 s s_share hs ct e_sm)
+    (fun k => by
+      simpa only [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add, Nat.cast_mul] using
+        (abs_sub _ _).trans (add_le_add (he k) (abs_sum_poly_le S e_sm hsm k))) hq
 
 /-- Additive `n`-of-`n` threshold BFV decryption correctness: for `s = ∑ i : Fin n, s_share i`,
 recovers `m` whenever `2 * (t * (B_e + n * B_sm) + (q % t) * (t - 1)) < q`. -/
@@ -169,25 +157,15 @@ theorem bgv_decrypt_correct_of_sum {d t q B_v B_sm : ℕ}
     (hsm : ∀ i ∈ S, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B_sm : ℤ))
     (hq : 2 * (B_v + S.card * t * B_sm) < q) :
     bgvDecrypt t S ct (fun i => bgvPartial t ct (s_share i) (e_sm i)) = m := by
-  let v_tot : Negacyclic ℤ d := v - (t : ℤ) • ∑ i ∈ S, e_sm i
-  have hph : (⟨0, combine S ct (fun i => bgvPartial t ct (s_share i) (e_sm i))⟩ :
-      Ciphertext d q).phase 0 = castPoly v_tot := by
-    have hc : combine S ct (fun i => bgvPartial t ct (s_share i) (e_sm i)) =
-        ct.phase s - castPoly ((t : ℤ) • ∑ i ∈ S, e_sm i) :=
-      combine_scaled_eq S (t : ℤ) s s_share hs ct e_sm
-    rw [Ciphertext.phase, mul_zero, sub_zero, hc, hphase, ← map_sub]
-  have hmod' : castPoly (q := t) v_tot = m := by
-    rw [map_sub, hmod, castPoly_smul_self, sub_zero]
-  refine BGV.decrypt_of_phase 0 _ v_tot m hph hmod' fun k => ?_
-  have htri : |v_tot.coeffs k| ≤ |v.coeffs k| + (t : ℤ) * |(∑ i ∈ S, e_sm i).coeffs k| := by
-    simpa only [v_tot, Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply,
-      smul_eq_mul, abs_mul, abs_of_nonneg (Int.natCast_nonneg t)] using
-      abs_sub (v.coeffs k) ((t : ℤ) * (∑ i ∈ S, e_sm i).coeffs k)
-  have hsum := mul_le_mul_of_nonneg_left (abs_sum_poly_le S e_sm hsm k) (Int.natCast_nonneg t)
-  have hq' : (2 : ℤ) * ((B_v : ℤ) + (S.card : ℤ) * (t : ℤ) * (B_sm : ℤ)) < (q : ℤ) := by
-    exact_mod_cast hq
-  have := hv k
-  linarith
+  refine BGV.decrypt_of_phase 0 _ (v - (t : ℤ) • ∑ i ∈ S, e_sm i) m
+    (by simpa only [bgvPartial, partialScaled, hphase, ← map_sub] using
+      phase_zero_combine_scaled S t s s_share hs ct e_sm)
+    (by rw [map_sub, hmod, castPoly_smul_self, sub_zero]) fun k => ?_
+  have htri := abs_sub (v.coeffs k) ((t : ℤ) * (∑ i ∈ S, e_sm i).coeffs k)
+  rw [abs_mul, Int.abs_natCast] at htri
+  have hq' : (2 : ℤ) * (B_v + S.card * t * B_sm) < q := by exact_mod_cast hq
+  rw [Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+  linarith [hv k, mul_le_mul_of_nonneg_left (abs_sum_poly_le S e_sm hsm k) (Int.natCast_nonneg t)]
 
 /-- Additive `n`-of-`n` threshold BGV decryption correctness: for `s = ∑ i : Fin n, s_share i` and
 full lifted phase `v` with `‖v‖_∞ ≤ B_v`, recovers `m` whenever
@@ -245,13 +223,7 @@ theorem sum_replicatedOwner_ite {α G : Type*} [Fintype α] [AddCommMonoid G]
     (S : Finset Party) (hS : A.authorized S) (u : α → maxUnqual A) (f : α → G) :
     ∑ i ∈ S, (∑ x : α, if replicatedOwner A S hS (u x) = i then f x else 0) = ∑ x : α, f x := by
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [Finset.sum_eq_single (replicatedOwner A S hS (u x))]
-  · simp
-  · intro i _ hne
-    simp [hne.symm]
-  · intro h
-    exact absurd (replicatedOwner_mem A S hS (u x)) h
+  exact Finset.sum_congr rfl fun x _ => by simp [replicatedOwner_mem A S hS (u x)]
 
 /-- Summing `replicatedEffectiveShare` over an authorized coalition `S` for `replicatedAccessScheme`
 recovers the shared secret `s` exactly. -/

@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.RLWE.Automorphism.Native
 public import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Native Residue Arithmetic for PPT RLWE Search-to-Decision
@@ -97,8 +96,7 @@ theorem computableInPolyTime_rotMatrixResidues {α : Type} {enc : α ↪ List Bo
     (hq : ComputableInPolyTime q enc encNat)
     (ha : ComputableInPolyTime a enc (encList encNat)) :
     ComputableInPolyTime (fun x => rotMatrixResidues (d x) (q x) (a x)) enc encPolyVecResidues := by
-  unfold rotMatrixResidues
-  realize_ppt
+  realize_ppt [rotMatrixResidues]
 
 /-- `encodeRLWEBatchResidues` is computable in polynomial time. -/
 @[fun_prop]
@@ -110,8 +108,7 @@ theorem computableInPolyTime_encodeRLWEBatchResidues {α : Type} {enc : α ↪ L
     (hb : ComputableInPolyTime bRes enc encPolyVecResidues) :
     ComputableInPolyTime (fun x => encodeRLWEBatchResidues (d x) (q x) (aRes x) (bRes x))
       enc encBits := by
-  unfold encodeRLWEBatchResidues
-  realize_ppt
+  realize_ppt [encodeRLWEBatchResidues]
 
 /-- `decodeRLWEBatchResidues` is computable in polynomial time. -/
 @[fun_prop]
@@ -122,8 +119,7 @@ theorem computableInPolyTime_decodeRLWEBatchResidues {α : Type} {enc : α ↪ L
     (hw : ComputableInPolyTime word enc encBits) :
     ComputableInPolyTime (fun x => decodeRLWEBatchResidues (n_samp x) (d x) (word x))
       enc (encProd encPolyVecResidues encPolyVecResidues) := by
-  unfold decodeRLWEBatchResidues
-  realize_ppt
+  realize_ppt [decodeRLWEBatchResidues]
 
 private def scalarMulResidues (q c : ℕ) (a : List ℕ) : List ℕ :=
   a.map fun x => c * x % q
@@ -132,16 +128,6 @@ private theorem scalarMulResidues_polyResidues {d q : ℕ} (c : ZMod q) (a : Fin
     scalarMulResidues q c.val (polyResidues a) = polyResidues (c • a) := by
   apply List.ext_getElem (by simp [scalarMulResidues, polyResidues]) fun i hi _ => ?_
   simp [scalarMulResidues, polyResidues, ZMod.val_mul]
-
-@[local fun_prop]
-private theorem computableInPolyTime_scalarMulResidues {α : Type} {enc : α ↪ List Bool}
-    {q c : α → ℕ} {a : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat)
-    (hc : ComputableInPolyTime c enc encNat)
-    (ha : ComputableInPolyTime a enc (encList encNat)) :
-    ComputableInPolyTime (fun x => scalarMulResidues (q x) (c x) (a x)) enc (encList encNat) := by
-  unfold scalarMulResidues
-  realize_ppt
 
 /-- CRT slot evaluation of a degree-`< d` polynomial `a` at root `ζ` and slot `j` modulo `q`. -/
 def crtEvalSlot (d q ζ j : ℕ) (a : List ℕ) : ℕ :=
@@ -154,12 +140,11 @@ theorem natCast_crtEvalSlot {m q : ℕ} [Fact q.Prime] (ζ : ZMod q)
     (j : Fin (2 ^ m)) :
     ((crtEvalSlot (2 ^ m) q ζ.val j.val (polyResidues a.coeffs) : ℕ) : ZMod q) =
       negacyclicCRTEquiv ζ hprim a j := by
-  have hq : q ≠ 0 := (Fact.out : q.Prime).ne_zero
   rw [crtEvalSlot, ZMod.natCast_mod, List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum,
     negacyclicCRTEquiv_apply]
   refine Finset.sum_congr rfl fun i _ => ?_
-  simp only [polyResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
-    Option.getD_some, Nat.cast_mul, ZMod.natCast_zmod_val, natCast_powMod hq, ← pow_mul]
+  simp only [polyResidues, List.getD_ofFn, Nat.cast_mul, ZMod.natCast_zmod_val,
+    natCast_powMod (Fact.out : q.Prime).ne_zero, ← pow_mul]
 
 /-- `crtEvalSlot` is computable in polynomial time. -/
 @[fun_prop]
@@ -171,8 +156,7 @@ theorem computableInPolyTime_crtEvalSlot {α : Type} {enc : α ↪ List Bool}
     (hj : ComputableInPolyTime j enc encUnary)
     (ha : ComputableInPolyTime a enc (encList encNat)) :
     ComputableInPolyTime (fun x => crtEvalSlot (d x) (q x) (ζ x) (j x) (a x)) enc encNat := by
-  unfold crtEvalSlot
-  realize_ppt
+  realize_ppt [crtEvalSlot]
 
 /-- Inverse CRT transformation `negacyclicInvEval` on residue lists of length `d` modulo prime
 `q ≠ 2`. -/
@@ -192,48 +176,27 @@ theorem negacyclicInvEvalResidues_eq {m q : ℕ} [Fact q.Prime] (hq2 : q ≠ 2) 
     negacyclicInvEvalResidues (2 ^ m) q ζ.val (List.ofFn fun j => (y j).val) =
       polyResidues (negacyclicInvEval ζ y).coeffs := by
   have hq : q ≠ 0 := (Fact.out : q.Prime).ne_zero
-  have hq_ge3 : 3 ≤ q := by
-    have := (Fact.out : q.Prime).two_le
-    omega
   have hd_ne : ((2 ^ m : ℕ) : ZMod q) ≠ 0 := by
-    intro h
-    have hdvd : q ∣ 2 ^ m := (ZMod.natCast_eq_zero_iff (2 ^ m) q).mp h
-    have h2 : q ∣ 2 := (Fact.out : q.Prime).dvd_of_dvd_pow hdvd
-    exact hq2 (((Nat.dvd_prime Nat.prime_two).mp h2).resolve_left (Fact.out : q.Prime).ne_one)
+    simpa only [Nat.cast_pow] using pow_ne_zero m (show ((2 : ℕ) : ZMod q) ≠ 0 by
+      rwa [Ne, ZMod.natCast_eq_zero_iff, Nat.prime_dvd_prime_iff_eq Fact.out Nat.prime_two])
   have hinvD : (powMod q (2 ^ m) (q - 2) : ZMod q) = ((2 ^ m : ℕ) : ZMod q)⁻¹ := by
-    rw [natCast_powMod hq]
-    refine (inv_eq_of_mul_eq_one_right ?_).symm
-    rw [← pow_succ', show q - 2 + 1 = q - 1 from by omega]
-    exact ZMod.pow_card_sub_one_eq_one hd_ne
-  have hinvZ : (powMod q ζ.val (q - 2) : ZMod q) = ζ⁻¹ := by
-    by_cases hζ0 : ζ = 0
-    · subst hζ0
-      simp [natCast_powMod hq, zero_pow (by omega : q - 2 ≠ 0)]
-    · exact powMod_sub_two_zmod ζ hζ0
-  apply List.ext_getElem (by simp [negacyclicInvEvalResidues, polyResidues]) fun i hi _ => ?_
-  have him : i < 2 ^ m := by simpa [negacyclicInvEvalResidues] using hi
-  let fi : Fin (2 ^ m) := ⟨i, him⟩
-  have hneg : (-fi).val = if i = 0 then 0 else 2 ^ m - i := by
+    rw [natCast_powMod hq, ← ZMod.natCast_zmod_val ((2 ^ m : ℕ) : ZMod q), ← natCast_powMod hq,
+      powMod_sub_two_zmod _ hd_ne, ZMod.natCast_zmod_val]
+  have hinvZ : ζ ^ (q - 2) = ζ⁻¹ := by
+    rcases eq_or_ne ζ 0 with rfl | hζ0
+    · have := (Fact.out : q.Prime).two_le
+      simp [zero_pow (by omega : q - 2 ≠ 0)]
+    · simpa only [natCast_powMod hq, ZMod.natCast_zmod_val] using powMod_sub_two_zmod ζ hζ0
+  rw [negacyclicInvEvalResidues, polyResidues, List.map_range_eq_ofFn]
+  refine congrArg List.ofFn <| funext fun i => ?_
+  have hneg : (-i).val = if i.val = 0 then 0 else 2 ^ m - i.val := by
     rw [Fin.val_neg]
-    by_cases hi0 : i = 0 <;> simp [fi, hi0]
-  simp only [negacyclicInvEvalResidues, List.getElem_map, List.getElem_range, polyResidues,
-    List.getElem_ofFn, negacyclicInvEval]
+    split_ifs <;> simp_all
   rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (NeZero.pos q)), ZMod.natCast_mod]
   congr 1
-  rw [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod, hinvD, natCast_powMod hq,
-    hinvZ, List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum]
-  have hdft :
-      (∑ j : Fin (2 ^ m),
-          (((List.ofFn fun j => (y j).val).getD j.val 0 *
-            powMod q (ζ.val * ζ.val % q) (j.val * if i = 0 then 0 else 2 ^ m - i) : ℕ) :
-              ZMod q)) =
-        dft (ζ ^ 2) y (-fi) := by
-    rw [dft]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Nat.cast_mul, List.getD_eq_getElem?_getD, List.getElem?_ofFn, j.isLt, ↓reduceDIte,
-      Option.getD_some, ZMod.natCast_zmod_val, natCast_powMod hq, ZMod.natCast_mod, hneg, sq]
-  rw [hdft]
-  norm_cast
+  simp only [negacyclicInvEval, Negacyclic.coeffs_ofCoeffs, Nat.cast_mul, ZMod.natCast_mod, hinvD,
+    natCast_powMod hq, hinvZ, List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum, dft,
+    List.getD_ofFn, ZMod.natCast_zmod_val, ← hneg, ← sq, Nat.cast_pow, Nat.cast_ofNat]
 
 /-- `negacyclicInvEvalResidues` is computable in polynomial time. -/
 @[fun_prop]
@@ -245,8 +208,7 @@ theorem computableInPolyTime_negacyclicInvEvalResidues {α : Type} {enc : α ↪
     (hy : ComputableInPolyTime y enc (encList encNat)) :
     ComputableInPolyTime (fun x => negacyclicInvEvalResidues (d x) (q x) (ζ x) (y x))
       enc (encList encNat) := by
-  unfold negacyclicInvEvalResidues
-  realize_ppt
+  realize_ppt [negacyclicInvEvalResidues]
 
 /-- Deterministically find the smallest `x < q` satisfying `powMod q x d = q - 1` (defaulting to
 `0` if none exists). When `d = 2 ^ m`, `q` is prime, and `2 * d ∣ q - 1`, this returns the smallest
@@ -260,39 +222,30 @@ theorem findNegacyclicRoot_spec {m q : ℕ} [Fact q.Prime] (hsplit : 2 * 2 ^ m �
     findNegacyclicRoot (2 ^ m) q < q ∧
       IsPrimitiveRoot ((findNegacyclicRoot (2 ^ m) q : ℕ) : ZMod q) (2 * 2 ^ m) := by
   have hq : q ≠ 0 := (Fact.out : q.Prime).ne_zero
-  have hq2 : 2 ≤ q := (Fact.out : q.Prime).two_le
+  have hcast : ((q - 1 : ℕ) : ZMod q) = -1 := by
+    rw [Nat.cast_sub (Fact.out : q.Prime).one_le, ZMod.natCast_self, zero_sub, Nat.cast_one]
   have hqne2 : q ≠ 2 := by
-    intro h
-    subst h
-    have hdvd : 2 * 2 ^ m ∣ 1 := hsplit
-    have := Nat.le_of_dvd Nat.one_pos hdvd
-    have := Nat.one_le_pow m 2 (by norm_num)
-    omega
+    rintro rfl
+    exact absurd (Nat.le_of_dvd Nat.one_pos hsplit) (by linarith [@Nat.one_le_two_pow m])
   obtain ⟨ζ, _, hζpow⟩ := exists_negacyclic_root (m := m) (q := q) hsplit
-  have hζ_mem : ζ.val ∈ (List.range q).filter fun x => decide (powMod q x (2 ^ m) = q - 1) := by
-    rw [List.mem_filter, List.mem_range]
+  let l := (List.range q).filter fun x => decide (powMod q x (2 ^ m) = q - 1)
+  have hζ_mem : ζ.val ∈ l := by
+    simp only [l, List.mem_filter, List.mem_range, decide_eq_true_eq]
     refine ⟨ZMod.val_lt ζ, ?_⟩
-    rw [decide_eq_true_eq]
-    have heq : ((powMod q ζ.val (2 ^ m) : ℕ) : ZMod q) = ((q - 1 : ℕ) : ZMod q) := by
-      rw [natCast_powMod hq, ZMod.natCast_zmod_val, hζpow, Nat.cast_sub (by omega),
-        ZMod.natCast_self, zero_sub, Nat.cast_one]
-    have hlt1 : powMod q ζ.val (2 ^ m) < q := by
+    have hlt : powMod q ζ.val (2 ^ m) < q := by
       rw [powMod_of_ne_zero hq]
       exact Nat.mod_lt _ (NeZero.pos q)
-    have hlt2 : q - 1 < q := Nat.sub_lt (NeZero.pos q) Nat.one_pos
-    simpa [ZMod.val_natCast_of_lt hlt1, ZMod.val_natCast_of_lt hlt2] using congrArg ZMod.val heq
-  have hhead_mem : findNegacyclicRoot (2 ^ m) q ∈
-      (List.range q).filter fun x => decide (powMod q x (2 ^ m) = q - 1) := by
-    have hne := List.ne_nil_of_mem hζ_mem
-    unfold findNegacyclicRoot
-    rw [List.headD_eq_head?_getD]
-    cases hl : (List.range q).filter fun x => decide (powMod q x (2 ^ m) = q - 1) with
-    | nil => exact absurd hl hne
-    | cons a as => simp
+    simpa only [ZMod.val_natCast_of_lt hlt,
+      ZMod.val_natCast_of_lt (Nat.sub_lt (NeZero.pos q) one_pos)] using congrArg ZMod.val
+      (show ((powMod q ζ.val (2 ^ m) : ℕ) : ZMod q) = ((q - 1 : ℕ) : ZMod q) by
+        rw [natCast_powMod hq, ZMod.natCast_zmod_val, hζpow, hcast])
+  have hhead_mem : findNegacyclicRoot (2 ^ m) q ∈ l := by
+    cases hl : l with
+    | nil => exact absurd (hl ▸ hζ_mem) List.not_mem_nil
+    | cons a as => simp [findNegacyclicRoot, show (List.range q).filter _ = l from rfl, hl]
   rw [List.mem_filter, List.mem_range, decide_eq_true_eq] at hhead_mem
   refine ⟨hhead_mem.1, negacyclicCRT_isPrimitiveRoot_of_pow_eq_neg_one hqne2 ?_⟩
-  rw [← natCast_powMod hq, hhead_mem.2, Nat.cast_sub (by omega), ZMod.natCast_self, zero_sub,
-    Nat.cast_one]
+  rw [← natCast_powMod hq, hhead_mem.2, hcast]
 
 /-- `findNegacyclicRoot` is computable in polynomial time with unary inputs `d` and `q`. -/
 @[fun_prop]
@@ -300,8 +253,7 @@ theorem computableInPolyTime_findNegacyclicRoot {α : Type} {enc : α ↪ List B
     {d q : α → ℕ} (hd : ComputableInPolyTime d enc encUnary)
     (hq : ComputableInPolyTime q enc encUnary) :
     ComputableInPolyTime (fun x => findNegacyclicRoot (d x) (q x)) enc encNat := by
-  unfold findNegacyclicRoot
-  realize_ppt
+  realize_ppt [findNegacyclicRoot]
 
 /-- `findGaloisK` is computable in polynomial time with unary inputs `d`, `i`, `j`. -/
 @[fun_prop]
@@ -311,8 +263,7 @@ theorem computableInPolyTime_findGaloisK {α : Type} {enc : α ↪ List Bool}
     (hi : ComputableInPolyTime i enc encUnary)
     (hj : ComputableInPolyTime j enc encUnary) :
     ComputableInPolyTime (fun x => findGaloisK (d x) (i x) (j x)) enc encUnary := by
-  unfold findGaloisK
-  realize_ppt
+  realize_ppt [findGaloisK]
 
 /-- Native residue-list computation of `rlweRerandomize`. -/
 def rlweRerandomizeResidues (d q : ℕ) (s' a b : List ℕ) : List ℕ × List ℕ :=
@@ -325,14 +276,14 @@ theorem rlweRerandomizeResidues_eq {d q : ℕ} [NeZero q]
         (polyResidues ct.mask.coeffs) (polyResidues ct.body.coeffs) =
       (polyResidues (rlweRerandomize s' ct).mask.coeffs,
         polyResidues (rlweRerandomize s' ct).body.coeffs) := by
-  have hmask : (polyResidues ct.mask.coeffs).map (· % q) = polyResidues ct.mask.coeffs := by
-    apply List.ext_getElem (by simp [polyResidues]) fun i hi _ => ?_
-    simp [polyResidues, Nat.mod_eq_of_lt (ZMod.val_lt _)]
-  have hmul : negacyclicMulResidues d q (polyResidues ct.mask.coeffs) (polyResidues s'.coeffs) =
-      polyResidues (ct.mask * s').coeffs := by
+  rw [rlweRerandomizeResidues]
+  refine Prod.ext (List.ext_getElem (by simp [polyResidues]) fun _ _ _ => by
+    simp [rlweRerandomize, polyResidues, Nat.mod_eq_of_lt (ZMod.val_lt _)]) ?_
+  rw [show negacyclicMulResidues d q (polyResidues ct.mask.coeffs) (polyResidues s'.coeffs) =
+      polyResidues (ct.mask * s').coeffs by
     simpa only [polyResidues, Negacyclic.coeffs_mul] using
-      negacyclicMulResidues_ofFn (NeZero.pos q) ct.mask.coeffs s'.coeffs
-  rw [rlweRerandomizeResidues, hmask, hmul, addResidues_polyResidues]
+      negacyclicMulResidues_ofFn (NeZero.pos q) ct.mask.coeffs s'.coeffs,
+    addResidues_polyResidues]
   rfl
 
 /-- `rlweRerandomizeResidues` is computable in polynomial time. -/
@@ -346,8 +297,7 @@ theorem computableInPolyTime_rlweRerandomizeResidues {α : Type} {enc : α ↪ L
     (hb : ComputableInPolyTime b enc (encList encNat)) :
     ComputableInPolyTime (fun x => rlweRerandomizeResidues (d x) (q x) (s' x) (a x) (b x))
       enc (encProd (encList encNat) (encList encNat)) := by
-  unfold rlweRerandomizeResidues
-  realize_ppt
+  realize_ppt [rlweRerandomizeResidues]
 
 /-- Native residue-list computation of `rlweSlotShiftDet`. -/
 def rlweSlotShiftDetResidues (d q ζ i₀ g r : ℕ) (u a b : List ℕ) : List ℕ × List ℕ :=
@@ -368,54 +318,25 @@ theorem rlweSlotShiftDetResidues_eq {m q : ℕ} [Fact q.Prime] (ζ : ZMod q)
         polyResidues (rlweSlotShiftDet ζ hprim i₀ g r u ct).body.coeffs) := by
   have hq2 : q ≠ 2 := by
     rintro rfl
-    have hpow := hprim.pow_eq_one
-    have hne := hprim.pow_ne_one_of_pos_of_lt (by norm_num) (by
-      have := Nat.one_le_two_pow (n := m)
-      omega : 1 < 2 * 2 ^ m)
-    rcases eq_or_ne ζ 0 with rfl | hζ0
-    · rw [zero_pow (by positivity)] at hpow
-      exact zero_ne_one hpow
-    · exact hne (by simpa using ZMod.pow_card_sub_one_eq_one hζ0)
+    fin_cases ζ
+    · exact hprim.ne_zero (by positivity) rfl
+    · exact hprim.pow_ne_one_of_pos_of_lt one_ne_zero
+        (by linarith [@Nat.one_le_two_pow m]) (pow_one 1)
   have hrVec : ((List.range (2 ^ m)).map fun j => if j = i₀.val then r.val % q else 0) =
       List.ofFn fun j : Fin (2 ^ m) => (Pi.single (M := fun _ => ZMod q) i₀ r j).val := by
-    apply List.ext_getElem (by simp) fun j hj _ => ?_
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-      Nat.mod_eq_of_lt (ZMod.val_lt r)]
-    by_cases hij : j = i₀.val
-    · simp only [hij, ↓reduceIte, Pi.single_eq_same]
-    · have hjne : (⟨j, by simpa using hj⟩ : Fin (2 ^ m)) ≠ i₀ :=
-        fun h => hij (congrArg Fin.val h)
-      simp only [hij, ↓reduceIte, Pi.single_eq_of_ne hjne, ZMod.val_zero]
+    rw [List.map_range_eq_ofFn]
+    refine congrArg List.ofFn <| funext fun j => ?_
+    by_cases hij : j = i₀ <;> simp [hij, Fin.val_inj, Nat.mod_eq_of_lt (ZMod.val_lt r)]
   have huVec : ((List.range (2 ^ m)).map fun j =>
         if j < i₀.val then (polyResidues u).getD j 0 % q else 0) =
       List.ofFn fun j : Fin (2 ^ m) => (if j.val < i₀.castSucc.val then u j else 0).val := by
-    apply List.ext_getElem (by simp) fun j hj _ => ?_
-    have hjm : j < 2 ^ m := by simpa using hj
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, polyResidues,
-      List.getD_eq_getElem?_getD, List.getElem?_ofFn, hjm, ↓reduceDIte, Option.getD_some,
-      Nat.mod_eq_of_lt (ZMod.val_lt _), Fin.val_castSucc]
-    split_ifs <;> simp
-  have hrPoly : negacyclicInvEvalResidues (2 ^ m) q ζ.val
-      ((List.range (2 ^ m)).map fun j => if j = i₀.val then r.val % q else 0) =
-      polyResidues ((negacyclicCRTEquiv ζ hprim).symm (Pi.single i₀ r)).coeffs := by
-    rw [hrVec, negacyclicInvEvalResidues_eq hq2, negacyclicCRTEquiv_symm_apply]
-  have huPoly : negacyclicInvEvalResidues (2 ^ m) q ζ.val
-      ((List.range (2 ^ m)).map fun j =>
-        if j < i₀.val then (polyResidues u).getD j 0 % q else 0) =
-      polyResidues ((negacyclicCRTEquiv ζ hprim).symm fun j =>
-        if j.val < i₀.castSucc.val then u j else 0).coeffs := by
-    rw [huVec, negacyclicInvEvalResidues_eq hq2, negacyclicCRTEquiv_symm_apply]
-  simp only [rlweSlotShiftDetResidues, rlweSlotShiftDet, hrPoly, huPoly,
-    Nat.mod_eq_of_lt (ZMod.val_lt g)]
-  refine Prod.ext (addResidues_polyResidues _ _) ?_
-  dsimp only
-  have h1 : addResidues q (polyResidues ct.body.coeffs)
-      (scalarMulResidues q g.val
-        (polyResidues ((negacyclicCRTEquiv ζ hprim).symm (Pi.single i₀ r)).coeffs)) =
-      polyResidues (ct.body + g • (negacyclicCRTEquiv ζ hprim).symm (Pi.single i₀ r)).coeffs := by
-    rw [scalarMulResidues_polyResidues, ← Negacyclic.coeffs_smul, addResidues_polyResidues,
-      ← Negacyclic.coeffs_add]
-  rw [h1, addResidues_polyResidues, ← Negacyclic.coeffs_add]
+    rw [List.map_range_eq_ofFn]
+    refine congrArg List.ofFn <| funext fun j => ?_
+    by_cases h : j.val < i₀.val <;> simp [h, polyResidues, Nat.mod_eq_of_lt (ZMod.val_lt _)]
+  simp only [rlweSlotShiftDetResidues, rlweSlotShiftDet, hrVec, huVec,
+    negacyclicInvEvalResidues_eq hq2, ← negacyclicCRTEquiv_symm_apply ζ hprim,
+    Nat.mod_eq_of_lt (ZMod.val_lt g), scalarMulResidues_polyResidues,
+    ← Negacyclic.coeffs_smul, addResidues_polyResidues, ← Negacyclic.coeffs_add]
 
 /-- `rlweSlotShiftDetResidues` is computable in polynomial time. -/
 @[fun_prop]
@@ -433,8 +354,7 @@ theorem computableInPolyTime_rlweSlotShiftDetResidues {α : Type} {enc : α ↪ 
     ComputableInPolyTime
       (fun x => rlweSlotShiftDetResidues (d x) (q x) (ζ x) (i₀ x) (g x) (r x) (u x) (a x) (b x))
       enc (encProd (encList encNat) (encList encNat)) := by
-  unfold rlweSlotShiftDetResidues
-  realize_ppt
+  realize_ppt [rlweSlotShiftDetResidues, scalarMulResidues]
 
 /-- Deterministic batch transformation of an `n_samp`-sample residue batch `(aRes, bRes)` in
 `rlweS2DTrial`, given sampled `s' : List ℕ` (len `d`), `r : List ℕ` (len `n_samp`), and
@@ -469,8 +389,7 @@ theorem computableInPolyTime_rlweTrialTransformResidues {α : Type} {enc : α �
       (fun x => rlweTrialTransformResidues (d x) (q x) (ζ x) (i₀ x) (k x) (g x)
         (s' x) (r x) (u x) (aRes x) (bRes x))
       enc encBits := by
-  unfold rlweTrialTransformResidues
-  realize_ppt
+  realize_ppt [rlweTrialTransformResidues]
 
 /-- `maxCountGuess` is computable in polynomial time with unary modulus `q` and unary count list
 `counts`. -/
@@ -480,7 +399,6 @@ theorem computableInPolyTime_maxCountGuess {α : Type} {enc : α ↪ List Bool}
     (hq : ComputableInPolyTime q enc encUnary)
     (hcounts : ComputableInPolyTime counts enc (encList encUnary)) :
     ComputableInPolyTime (fun x => maxCountGuess (q x) (counts x)) enc encUnary := by
-  unfold maxCountGuess
-  realize_ppt
+  realize_ppt [maxCountGuess]
 
 end Cslib.Crypto.RLWE

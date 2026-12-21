@@ -104,19 +104,19 @@ private theorem oddSum_polyResidues {d q : ℕ} [NeZero q] (hq2 : 2 ∣ q) (f : 
       ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs f) := by
     rw [polyResidues, List.countP_ofFn, Finset.card_filter, Nat.cast_sum, ModuleLWE.evalMod2]
     refine Finset.sum_congr rfl fun i _ => ?_
-    have hcast : ((f i).val : ZMod 2) = ZMod.castHom hq2 (ZMod 2) (f i) := by
-      rw [← map_natCast (ZMod.castHom hq2 (ZMod 2)), ZMod.natCast_zmod_val]
-    rcases Nat.mod_two_eq_zero_or_one (f i).val with h0 | h1
-    · have hc : ((f i).val : ZMod 2) = 0 := by rw [← ZMod.natCast_mod, h0]; rfl
-      simp [h0, ← hcast, hc]
-    · have hc : ((f i).val : ZMod 2) = 1 := by rw [← ZMod.natCast_mod, h1]; rfl
-      simp [h1, ← hcast, hc]
-  have heq : ((polyResidues f).countP (fun v => decide (v % 2 = 1)) % 2 == 1) =
-      decide (((polyResidues f).countP (fun v => decide (v % 2 = 1)) : ZMod 2) = 1) := by
-    rcases Nat.mod_two_eq_zero_or_one ((polyResidues f).countP (fun v => decide (v % 2 = 1)))
-        with hm | hm <;>
-      simp [hm, ← ZMod.natCast_mod]
-  rw [heq, hcount]
+    rw [Negacyclic.coeffs_ofCoeffs,
+      show ZMod.castHom hq2 (ZMod 2) (f i) = (((f i).val % 2 : ℕ) : ZMod 2) by
+        rw [ZMod.natCast_mod, ← map_natCast (ZMod.castHom hq2 (ZMod 2)), ZMod.natCast_zmod_val]]
+    rcases Nat.mod_two_eq_zero_or_one (f i).val with h | h <;> simp [h]
+  rw [← hcount]
+  rcases Nat.mod_two_eq_zero_or_one ((polyResidues f).countP (fun v => decide (v % 2 = 1)))
+      with h | h <;>
+    simp [h, ← ZMod.natCast_mod]
+
+private theorem all_range_iff_forall_fin {m : ℕ} (P : ℕ → Bool) :
+    (List.range m).all P = true ↔ ∀ k : Fin m, P k.val = true := by
+  simp only [List.all_eq_true, List.mem_range]
+  exact ⟨fun h k => h k.val k.isLt, fun h k hk => h ⟨k, hk⟩⟩
 
 private theorem polyVecResidues_getD {d q m : ℕ} (v : Fin m → Fin d → ZMod q)
     {k : ℕ} (hk : k < m) :
@@ -130,53 +130,20 @@ private theorem encodeMatrix_col0_getD {d q m : ℕ} (A : Matrix (Fin m) (Fin 1)
   simp [List.getD_eq_getElem?_getD, hk, polyVecResidues]
 
 private theorem rgswParityWord_encodeSample {d q ℓ : ℕ} [NeZero q] (hq2 : 2 ∣ q)
-    (A : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q))
-    (v : Fin (2 * ℓ) → Fin d → ZMod q) :
-    rgswParityWord ℓ d (ModuleLWE.encodeSample (A, v)) =
-      decide ((∀ k : Fin (2 * ℓ), ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k)) = 0) ∨
-        (∀ k : Fin (2 * ℓ), ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k)) =
-          ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (A k 0)))) := by
+    (p : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q)) :
+    rgswParityWord ℓ d (ModuleLWE.encodeSample p) =
+      decide ((∀ k : Fin (2 * ℓ), ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0) ∨
+        (∀ k : Fin (2 * ℓ), ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (p.2 k)) =
+          ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (p.1 k 0)))) := by
+  have h0 : ∀ x : ZMod 2, (!(decide (x = 1))) = decide (x = 0) := by decide
+  have heq : ∀ x y : ZMod 2, (decide (x = 1) == decide (y = 1)) = decide (x = y) := by decide
   unfold rgswParityWord ModuleLWE.encodeSample
   dsimp only
   rw [ModuleLWE.sampleDecoder.decode_enc, ModuleLWE.entryResidues_encodeMatrix,
     ModuleLWE.chunkResidues_flattenPolyVec]
-  have hz : ∀ (k : Fin (2 * ℓ)),
-      !(((polyResidues (v k)).countP (fun n => decide (n % 2 = 1)) % 2 == 1)) = true ↔
-        ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k)) = 0 := fun k => by
-    rw [oddSum_polyResidues hq2]
-    rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k))) with
-        hx | hx <;>
-      simp [hx]
-  have heq : ∀ (k : Fin (2 * ℓ)),
-      ((((polyResidues (v k)).countP (fun n => decide (n % 2 = 1)) % 2 == 1) ==
-        ((polyResidues (A k 0)).countP (fun n => decide (n % 2 = 1)) % 2 == 1)) = true) ↔
-        ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k)) =
-          ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (A k 0)) := fun k => by
-    rw [oddSum_polyResidues hq2, oddSum_polyResidues hq2]
-    rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k))) with
-        hx | hx <;>
-      rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (A k 0))) with
-        hy | hy <;>
-      simp [hx, hy]
   refine Bool.eq_iff_iff.mpr ?_
-  rw [Bool.or_eq_true, List.all_eq_true, List.all_eq_true, decide_eq_true_eq]
-  constructor
-  · rintro (h | h)
-    · refine Or.inl fun k => (hz k).mp ?_
-      have hk := h k.val (List.mem_range.mpr k.isLt)
-      rwa [polyVecResidues_getD v k.isLt] at hk
-    · refine Or.inr fun k => (heq k).mp ?_
-      have hk := h k.val (List.mem_range.mpr k.isLt)
-      rwa [polyVecResidues_getD v k.isLt, encodeMatrix_col0_getD A k.isLt] at hk
-  · rintro (h | h)
-    · refine Or.inl fun k hk => ?_
-      have hk' := List.mem_range.mp hk
-      rw [polyVecResidues_getD v hk']
-      exact (hz ⟨k, hk'⟩).mpr (h ⟨k, hk'⟩)
-    · refine Or.inr fun k hk => ?_
-      have hk' := List.mem_range.mp hk
-      rw [polyVecResidues_getD v hk', encodeMatrix_col0_getD A hk']
-      exact (heq ⟨k, hk'⟩).mpr (h ⟨k, hk'⟩)
+  simp only [Bool.or_eq_true, all_range_iff_forall_fin, polyVecResidues_getD _ (Fin.isLt _),
+    encodeMatrix_col0_getD _ (Fin.isLt _), oddSum_polyResidues hq2, h0, heq, decide_eq_true_eq]
 
 /-- `rgswNoiselessParityDistinguisher` is uniform strict PPT whenever `ℓ` and `d` are unary
 polynomial-time computable. -/
@@ -205,54 +172,28 @@ theorem succProbability_rgswNoiselessParity_zero (d q b ℓ : ℕ → ℕ) [∀ 
       (rgswNoiselessParityDistinguisher ℓ d κ)) = 1 := by
   rw [Game.succProbability_eq_one_iff]
   simp only [distinguishingGame_eq_bind, rgswEncodedEnsemble, rgswCiphertextLaw,
-    rgswNoiselessParityDistinguisher, pmf_norm]
+    rgswNoiselessParityDistinguisher, ProbComp.eval_pure, pmf_norm, Pi.zero_apply, neg_zero,
+    zero_mul, smul_zero, add_zero]
   refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
     Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₀ _ =>
       Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₁ _ => ?_
-  let C : RGSWCiphertext (d κ) (q κ) (ℓ κ) :=
-    ⟨fun j => ⟨a₀ j, a₀ j * s + (2 ^ (j.val * b κ) : ZMod (q κ)) • (-(0 : Negacyclic _ _) * s) + 0⟩,
-     fun j => ⟨a₁ j, a₁ j * s + (2 ^ (j.val * b κ) : ZMod (q κ)) • 0 + 0⟩⟩
-  change ProbComp.eval (pure (rgswParityWord (ℓ κ) (d κ) (encodeRGSW C))) = PMF.pure true
-  rw [ProbComp.eval_pure, encodeRGSW]
-  set p := (pairToRGSWEquiv (d κ) (q κ) (ℓ κ)).symm C
-  rw [show ModuleLWE.encodeSample p = ModuleLWE.encodeSample (p.1, p.2) from rfl,
-    rgswParityWord_encodeSample hq2]
-  have hval : ∀ k : Fin (2 * ℓ κ),
-      ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) =
-        ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.1 k 0)) *
-          ModuleLWE.evalMod2 (q κ) (d κ) hq2 s := by
-    intro k
-    by_cases hk : k.val < ℓ κ
-    · have hm : Negacyclic.ofCoeffs (p.2 k) = a₀ ⟨k.val, hk⟩ * s := by
-        ext i
-        simp [p, C, pairToRGSWEquiv, hk, Negacyclic.coeffs_mul]
-      have ha : Negacyclic.ofCoeffs (p.1 k 0) = a₀ ⟨k.val, hk⟩ := by
-        simp [p, C, pairToRGSWEquiv, hk]
-      rw [hm, ha, ModuleLWE.evalMod2_mul]
-    · have hm : Negacyclic.ofCoeffs (p.2 k) = a₁ ⟨k.val - ℓ κ, by omega⟩ * s := by
-        ext i
-        simp [p, C, pairToRGSWEquiv, hk, Negacyclic.coeffs_mul]
-      have ha : Negacyclic.ofCoeffs (p.1 k 0) = a₁ ⟨k.val - ℓ κ, by omega⟩ := by
-        simp [p, C, pairToRGSWEquiv, hk]
-      rw [hm, ha, ModuleLWE.evalMod2_mul]
-  have hor : (∀ k : Fin (2 * ℓ κ),
-        ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0) ∨
-      (∀ k : Fin (2 * ℓ κ),
-        ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) =
-          ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.1 k 0))) := by
-    rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 (q κ) (d κ) hq2 s) with hs | hs
-    · exact Or.inl fun k => by rw [hval k, hs, mul_zero]
-    · exact Or.inr fun k => by rw [hval k, hs, mul_one]
-  simp [hor]
+  rw [encodeRGSW]
+  set p := (pairToRGSWEquiv (d κ) (q κ) (ℓ κ)).symm
+    ⟨fun j => ⟨a₀ j, a₀ j * s⟩, fun j => ⟨a₁ j, a₁ j * s⟩⟩
+  rw [rgswParityWord_encodeSample hq2]
+  have hm (k : Fin (2 * ℓ κ)) :
+      Negacyclic.ofCoeffs (p.2 k) = Negacyclic.ofCoeffs (p.1 k 0) * s := by
+    by_cases hk : k.val < ℓ κ <;> ext i <;> simp [p, pairToRGSWEquiv, hk, Negacyclic.coeffs_mul]
+  rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 (q κ) (d κ) hq2 s) with hs | hs <;>
+    simp [hm, ModuleLWE.evalMod2_mul, hs]
 
 private theorem prob_uniform_forall_eq {ι α : Type*} [Fintype ι] [Fintype α] [Nonempty α]
     [DecidableEq ι] (P : ι → α → Bool) :
     ((PMF.uniformOfFintype (ι → α)).map fun w => decide (∀ i : ι, P i (w i) = true)) true =
       ∏ i : ι, ((PMF.uniformOfFintype α).map (P i)) true := by
   have hfun : (fun w : ι → α => decide (∀ i : ι, P i (w i) = true)) =
-      (fun g : ι → Bool => decide (g = fun _ => true)) ∘ (fun w i => P i (w i)) := by
-    funext w
-    simp [funext_iff]
+      (fun g : ι → Bool => decide (g = fun _ => true)) ∘ (fun w i => P i (w i)) :=
+    funext fun w => by simp [funext_iff]
   rw [hfun, ← PMF.map_comp, Probability.PMF.map_decide_eq_apply_true,
     ← Probability.PMF.pi_uniformOfFintype, ← Probability.PMF.pi_map, Probability.PMF.pi_apply]
 
@@ -260,27 +201,19 @@ private theorem prob_evalMod2_uniform_eq_half {d q : ℕ} [NeZero q] (hd : 0 < d
     (target : ZMod 2) :
     ((PMF.uniformOfFintype (Fin d → ZMod q)).map fun f =>
       decide (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs f) = target)) true = 1 / 2 := by
-  have hre : (PMF.uniformOfFintype (Fin d → ZMod q)).map
+  suffices h : (PMF.uniformOfFintype (Fin d → ZMod q)).map
       (fun f => decide (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs f) = target)) =
       (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).map
-        fun a => decide (ModuleLWE.evalMod2 q d hq2 a = target) := by
-    relabel_uniform Negacyclic.coeffsEquiv.symm
-  rw [hre]
-  rcases ZMod.eq_zero_or_one target with rfl | rfl
-  · simpa [PMF.map] using ModuleLWE.uniform_evalMod2_zero_prob d q hd hq2
-  · have hshift : (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).map
-        (fun a => decide (ModuleLWE.evalMod2 q d hq2 a = 1)) =
-        (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).map
-          (fun a => decide (ModuleLWE.evalMod2 q d hq2 a = 0)) := by
-      relabel_uniform (Equiv.addRight (1 : Negacyclic (ZMod q) d)) with a
-      refine Bool.eq_iff_iff.mpr ?_
-      simp only [Equiv.coe_addRight, decide_eq_true_eq, ModuleLWE.evalMod2_add,
-        ModuleLWE.evalMod2_one q d hd hq2]
-      rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 q d hq2 a) with h | h
-      · rw [h]; decide
-      · rw [h]; decide
-    rw [hshift]
+        fun a => decide (ModuleLWE.evalMod2 q d hq2 a = 0) by
+    rw [h]
     simpa [PMF.map] using ModuleLWE.uniform_evalMod2_zero_prob d q hd hq2
+  rcases ZMod.eq_zero_or_one target with rfl | rfl
+  · relabel_uniform Negacyclic.coeffsEquiv.symm
+  · relabel_uniform (Negacyclic.coeffsEquiv.symm.trans (Equiv.addRight 1)) with f
+    have h1 : ∀ x : ZMod 2, (x = 1 ↔ x + 1 = 0) := by decide
+    rw [show (Negacyclic.coeffsEquiv.symm.trans (Equiv.addRight 1)) f = Negacyclic.ofCoeffs f + 1
+        from rfl, ModuleLWE.evalMod2_add, ModuleLWE.evalMod2_one q d hd hq2]
+    simp [h1]
 
 private theorem prob_uniform_all_evalMod2_eq {d q m : ℕ} [NeZero q] (hd : 0 < d) (hq2 : 2 ∣ q)
     (g : Fin m → ZMod 2) :
@@ -289,13 +222,8 @@ private theorem prob_uniform_all_evalMod2_eq {d q m : ℕ} [NeZero q] (hd : 0 < 
       (1 / 2 : ℝ≥0∞) ^ m := by
   have hfac := prob_uniform_forall_eq (fun k (f : Fin d → ZMod q) =>
     decide (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs f) = g k))
-  simp only [decide_eq_true_eq] at hfac
-  rw [hfac]
-  calc (∏ k : Fin m, ((PMF.uniformOfFintype (Fin d → ZMod q)).map
-        fun f => decide (ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs f) = g k)) true)
-      = ∏ _k : Fin m, (1 / 2 : ℝ≥0∞) :=
-        Finset.prod_congr rfl fun k _ => prob_evalMod2_uniform_eq_half hd hq2 (g k)
-    _ = (1 / 2 : ℝ≥0∞) ^ m := by simp
+  simp only [decide_eq_true_eq, prob_evalMod2_uniform_eq_half hd hq2] at hfac
+  simpa only [Finset.prod_const, Finset.card_univ, Fintype.card_fin] using hfac
 
 private theorem evalMod2_smul {d q : ℕ} (hq2 : 2 ∣ q) (c : ZMod q)
     (p : Negacyclic (ZMod q) d) :
@@ -319,22 +247,22 @@ private theorem rgswNoiselessOne_parity_body {d q b ℓ : ℕ} (hd : 0 < d) (hq2
             ModuleLWE.evalMod2 q d hq2 s₀ +
           ZMod.castHom hq2 (ZMod 2) (2 ^ ((k.val - ℓ) * b) : ZMod q) := by
   intro C
+  have hneg (p : Negacyclic (ZMod q) d) :
+      ModuleLWE.evalMod2 q d hq2 (-p) = ModuleLWE.evalMod2 q d hq2 p := by
+    have hm1 : ZMod.castHom hq2 (ZMod 2) (-1 : ZMod q) = 1 := by
+      rw [map_neg, map_one]
+      decide
+    simpa [hm1, neg_one_smul] using evalMod2_smul hq2 (-1 : ZMod q) p
   by_cases hk : k.val < ℓ
   · have hm : Negacyclic.ofCoeffs (((pairToRGSWEquiv d q ℓ).symm C).2 k) =
-        a₀ ⟨k.val, hk⟩ * s₀ + (2 ^ (k.val * b) : ZMod q) • (-s₀) := by
-      ext i
-      simp [C, pairToRGSWEquiv, hk, Negacyclic.coeffs_mul, Negacyclic.coeffs_smul]
-    have hneg : ModuleLWE.evalMod2 q d hq2 (-s₀) = ModuleLWE.evalMod2 q d hq2 s₀ := by
-      have hm1 : ZMod.castHom hq2 (ZMod 2) (-1 : ZMod q) = 1 := by rw [map_neg, map_one]; decide
-      simpa [hm1, neg_one_smul] using evalMod2_smul hq2 (-1 : ZMod q) s₀
-    rw [hm, ModuleLWE.evalMod2_add, ModuleLWE.evalMod2_mul, evalMod2_smul hq2, hneg,
-      dite_eq_left hk, add_mul]
+        a₀ ⟨k.val, hk⟩ * s₀ + (2 ^ (k.val * b) : ZMod q) • (-s₀) :=
+      Negacyclic.ext (funext fun i => by simp [C, pairToRGSWEquiv, hk])
+    simp [hm, hk, ModuleLWE.evalMod2_add, ModuleLWE.evalMod2_mul, evalMod2_smul hq2, hneg, add_mul]
   · have hm : Negacyclic.ofCoeffs (((pairToRGSWEquiv d q ℓ).symm C).2 k) =
-        a₁ ⟨k.val - ℓ, by omega⟩ * s₀ + (2 ^ ((k.val - ℓ) * b) : ZMod q) • 1 := by
-      ext i
-      simp [C, pairToRGSWEquiv, hk, Negacyclic.coeffs_mul, Negacyclic.coeffs_smul]
-    rw [hm, ModuleLWE.evalMod2_add, ModuleLWE.evalMod2_mul, evalMod2_smul hq2,
-      ModuleLWE.evalMod2_one q d hd hq2, mul_one, dite_eq_right hk]
+        a₁ ⟨k.val - ℓ, by omega⟩ * s₀ + (2 ^ ((k.val - ℓ) * b) : ZMod q) • (1 : Negacyclic _ _) :=
+      Negacyclic.ext (funext fun i => by simp [C, pairToRGSWEquiv, hk])
+    simp [hm, hk, ModuleLWE.evalMod2_add, ModuleLWE.evalMod2_mul, evalMod2_smul hq2,
+      ModuleLWE.evalMod2_one q d hd hq2]
 
 private theorem rgswNoiselessOne_parity_event {d q b ℓ : ℕ} [NeZero q] (hd : 0 < d) (hq2 : 2 ∣ q)
     (a₀ a₁ : Fin ℓ → Negacyclic (ZMod q) d) (s₀ : Negacyclic (ZMod q) d) :
@@ -350,45 +278,33 @@ private theorem rgswNoiselessOne_parity_event {d q b ℓ : ℕ} [NeZero q] (hd :
             else ZMod.castHom hq2 (ZMod 2) (2 ^ (k.val * b) : ZMod q)
           else ZMod.castHom hq2 (ZMod 2) (2 ^ ((k.val - ℓ) * b) : ZMod q)) := by
   intro C
+  rw [encodeRGSW]
   set p := (pairToRGSWEquiv d q ℓ).symm C
-  rw [encodeRGSW, show ModuleLWE.encodeSample p = ModuleLWE.encodeSample (p.1, p.2) from rfl,
-    rgswParityWord_encodeSample hq2]
+  rw [rgswParityWord_encodeSample hq2]
   rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
   · simp
-  · have hp1 : ∀ k : Fin (2 * ℓ), Negacyclic.ofCoeffs (p.1 k 0) =
-        Negacyclic.ofCoeffs ((rgswVecSplitEquiv d q ℓ).symm (a₀, a₁) k) := fun k => by
+  · have hp1 (k : Fin (2 * ℓ)) : Negacyclic.ofCoeffs (p.1 k 0) =
+        Negacyclic.ofCoeffs ((rgswVecSplitEquiv d q ℓ).symm (a₀, a₁) k) := by
       by_cases hk : k.val < ℓ <;> simp [p, C, pairToRGSWEquiv, rgswVecSplitEquiv, hk]
-    have hpow0 : ZMod.castHom hq2 (ZMod 2) (2 ^ (0 * b) : ZMod q) = 1 := by
-      rw [zero_mul, pow_zero, map_one]
+    have hpow0 : ZMod.cast (1 : ZMod q) = (1 : ZMod 2) := by
+      rw [← ZMod.castHom_apply (h := hq2) (1 : ZMod q), map_one]
     have h0iff : ∀ x y : ZMod 2, x + y = 0 ↔ x = y := by decide
     have h1ne : ∀ x : ZMod 2, x + 1 ≠ x := by decide
     refine Bool.eq_iff_iff.mpr ?_
+    simp only [decide_eq_true_eq, hp1]
+    dsimp only [p, C]
+    simp only [rgswNoiselessOne_parity_body (b := b) hd hq2 a₀ a₁ s₀]
     rcases ZMod.eq_zero_or_one (ModuleLWE.evalMod2 q d hq2 s₀) with hσ | hσ
-    · have hnotz : ¬ ∀ k : Fin (2 * ℓ),
-          ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0 := by
-        intro hz
-        have hz0 := hz ⟨ℓ, by omega⟩
-        rw [rgswNoiselessOne_parity_body (b := b) hd hq2 a₀ a₁ s₀,
-          dite_eq_right (Nat.lt_irrefl ℓ), hσ, mul_zero, zero_add, Nat.sub_self, hpow0] at hz0
-        exact one_ne_zero hz0
-      simp only [decide_eq_true_eq, hnotz, false_or, hσ, ite_true]
-      refine forall_congr' fun k => ?_
-      rw [hp1 k, rgswNoiselessOne_parity_body (b := b) hd hq2 a₀ a₁ s₀]
-      by_cases hlt : k.val < ℓ <;> simp [hlt, hσ, eq_comm]
-    · have hnoteq : ¬ ∀ k : Fin (2 * ℓ),
-          ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (p.2 k)) =
-            ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (p.1 k 0)) := by
-        intro heq
-        have heq0 := heq ⟨0, by omega⟩
-        rw [rgswNoiselessOne_parity_body (b := b) hd hq2 a₀ a₁ s₀, hp1,
-          rgswVecSplitEquiv, Equiv.coe_fn_symm_mk, dite_eq_left hℓ, dite_eq_left hℓ, hσ,
-          mul_one, hpow0] at heq0
-        exact h1ne _ heq0
-      simp only [decide_eq_true_eq, hnoteq, or_false, hσ,
-        ite_eq_right (by decide : (1 : ZMod 2) ≠ 0)]
-      refine forall_congr' fun k => ?_
-      rw [rgswNoiselessOne_parity_body (b := b) hd hq2 a₀ a₁ s₀]
-      by_cases hlt : k.val < ℓ <;> simp [rgswVecSplitEquiv, hlt, hσ, h0iff]
+    · rw [or_iff_right fun hz =>
+        (one_ne_zero : (1 : ZMod 2) ≠ 0) (by simpa [hσ, hpow0] using hz ⟨ℓ, by omega⟩)]
+      simp only [hσ, ite_true]
+      exact forall_congr' fun k => by
+        by_cases hlt : k.val < ℓ <;> simp [rgswVecSplitEquiv, hlt, eq_comm]
+    · rw [or_iff_left fun heq => h1ne (ModuleLWE.evalMod2 q d hq2 (a₀ ⟨0, hℓ⟩))
+        (by simpa [rgswVecSplitEquiv, hℓ, hσ, hpow0] using heq ⟨0, by omega⟩)]
+      simp only [hσ, ite_eq_right (by decide : (1 : ZMod 2) ≠ 0)]
+      exact forall_congr' fun k => by
+        by_cases hlt : k.val < ℓ <;> simp [rgswVecSplitEquiv, hlt, h0iff]
 
 private theorem prob_rgswNoiselessOne_fixed_secret {d q b ℓ : ℕ} [NeZero q] (hd : 0 < d)
     (hq2 : 2 ∣ q) (s₀ : Negacyclic (ZMod q) d) :
@@ -400,26 +316,14 @@ private theorem prob_rgswNoiselessOne_fixed_secret {d q b ℓ : ℕ} [NeZero q] 
            fun j => ⟨a₁ j, a₁ j * s₀ + (2 ^ (j.val * b) : ZMod q) •
               (1 : Negacyclic _ _)⟩⟩))) true =
       (1 / 2 : ℝ≥0∞) ^ (2 * ℓ) := by
-  let target : Fin (2 * ℓ) → ZMod 2 := fun k =>
+  rw [← prob_uniform_all_evalMod2_eq hd hq2 (fun k : Fin (2 * ℓ) =>
     if _ : k.val < ℓ then
       if ModuleLWE.evalMod2 q d hq2 s₀ = 0 then 0
       else ZMod.castHom hq2 (ZMod 2) (2 ^ (k.val * b) : ZMod q)
-    else ZMod.castHom hq2 (ZMod 2) (2 ^ ((k.val - ℓ) * b) : ZMod q)
-  have hsplit :
-      ((PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) d)).bind fun a₀ =>
-        (PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) d)).bind fun a₁ =>
-          PMF.pure (rgswParityWord ℓ d (encodeRGSW
-            ⟨fun j => ⟨a₀ j, a₀ j * s₀ + (2 ^ (j.val * b) : ZMod q) •
-                (-(1 : Negacyclic _ _) * s₀)⟩,
-             fun j => ⟨a₁ j, a₁ j * s₀ + (2 ^ (j.val * b) : ZMod q) •
-                (1 : Negacyclic _ _)⟩⟩))) =
-      (PMF.uniformOfFintype (Fin (2 * ℓ) → Fin d → ZMod q)).map
-        fun v => decide (∀ k : Fin (2 * ℓ),
-          ModuleLWE.evalMod2 q d hq2 (Negacyclic.ofCoeffs (v k)) = target k) := by
-    relabel_uniform (rgswVecSplitEquiv d q ℓ).symm with p
-    rcases p with ⟨a₀, a₁⟩
-    exact congrArg PMF.pure (rgswNoiselessOne_parity_event (b := b) hd hq2 a₀ a₁ s₀)
-  rw [hsplit, prob_uniform_all_evalMod2_eq hd hq2]
+    else ZMod.castHom hq2 (ZMod 2) (2 ^ ((k.val - ℓ) * b) : ZMod q))]
+  refine congrArg (fun μ : PMF Bool => μ true) ?_
+  relabel_uniform (rgswVecSplitEquiv d q ℓ).symm with p
+  exact congrArg PMF.pure (rgswNoiselessOne_parity_event (b := b) hd hq2 p.1 p.2 s₀)
 
 /-- On noiseless (`0` error) RGSW encryptions of `1` with `0 < d` and an even modulus `2 ∣ q`,
 `rgswNoiselessParityDistinguisher` accepts with exact probability `(1 / 2) ^ (2 * ℓ)` (and `1`
@@ -431,16 +335,12 @@ theorem succProbability_rgswNoiselessParity_one (d q b ℓ : ℕ → ℕ) [∀ �
       (rgswEncodedEnsemble d q b ℓ secret (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
         (fun _ => 1) κ)
       (rgswNoiselessParityDistinguisher ℓ d κ)) = (1 / 2 : ℝ≥0) ^ (2 * ℓ κ) := by
-  have htrue :
-      (distinguishingGame
-        (rgswEncodedEnsemble d q b ℓ secret (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
-          (fun _ => 1) κ)
-        (rgswNoiselessParityDistinguisher ℓ d κ)) true = (1 / 2 : ℝ≥0∞) ^ (2 * ℓ κ) := by
-    simp only [distinguishingGame_eq_bind, rgswEncodedEnsemble, rgswCiphertextLaw,
-      rgswNoiselessParityDistinguisher, ProbComp.eval_pure, pmf_norm, Pi.zero_apply, add_zero]
-    exact Probability.PMF.bind_apply_of_forall _ fun s =>
-      prob_rgswNoiselessOne_fixed_secret (b := b κ) hd hq2 s
-  ennreal_to_nnreal [Game.succProbability] using htrue
+  rw [Game.succProbability_eq_iff_apply_true_eq]
+  simp only [distinguishingGame_eq_bind, rgswEncodedEnsemble, rgswCiphertextLaw,
+    rgswNoiselessParityDistinguisher, ProbComp.eval_pure, pmf_norm, Pi.zero_apply, add_zero]
+  exact (Probability.PMF.bind_apply_of_forall _ fun s =>
+    prob_rgswNoiselessOne_fixed_secret (b := b κ) hd hq2 s).trans (by
+      simp only [ENNReal.coe_pow, ENNReal.coe_div two_ne_zero, ENNReal.coe_one, ENNReal.coe_ofNat])
 
 /-- On `ModuleLWE.uniformEnsemble` with `0 < d` and an even modulus `2 ∣ q`,
 `rgswNoiselessParityDistinguisher` accepts with probability at most `2 * (1 / 2) ^ (2 * ℓ)`. -/
@@ -452,46 +352,30 @@ theorem succProbability_rgswNoiselessParity_uniform_le (d q ℓ : ℕ → ℕ) [
   have hle :
       (distinguishingGame (ModuleLWE.uniformEnsemble (fun k => 2 * ℓ k) (fun _ => 1) d q κ)
         (rgswNoiselessParityDistinguisher ℓ d κ)) true ≤ 2 * (1 / 2 : ℝ≥0∞) ^ (2 * ℓ κ) := by
-    rw [distinguishingGame_eq_bind, ModuleLWE.uniformEnsemble]
-    simp only [pmf_norm, rgswNoiselessParityDistinguisher, ProbComp.eval_pure]
-    have hrw : ∀ p : Matrix (Fin (2 * ℓ κ)) (Fin 1) (Fin (d κ) → ZMod (q κ)) ×
-        (Fin (2 * ℓ κ) → Fin (d κ) → ZMod (q κ)),
-        rgswParityWord (ℓ κ) (d κ) (ModuleLWE.encodeSample p) =
-          decide ((∀ k : Fin (2 * ℓ κ),
-              ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0) ∨
-            (∀ k : Fin (2 * ℓ κ),
-              ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) =
-                ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.1 k 0)))) :=
-      fun ⟨A, v⟩ => rgswParityWord_encodeSample hq2 A v
-    simp_rw [hrw]
-    let Mat := Matrix (Fin (2 * ℓ κ)) (Fin 1) (Fin (d κ) → ZMod (q κ))
-    let Vec := Fin (2 * ℓ κ) → Fin (d κ) → ZMod (q κ)
-    let pairLaw := PMF.uniformOfFintype (Mat × Vec)
-    have hbranch (g : Mat → Fin (2 * ℓ κ) → ZMod 2) :
+    let pairLaw := PMF.uniformOfFintype
+      (Matrix (Fin (2 * ℓ κ)) (Fin 1) (Fin (d κ) → ZMod (q κ)) ×
+        (Fin (2 * ℓ κ) → Fin (d κ) → ZMod (q κ)))
+    have hbranch (g : _ → Fin (2 * ℓ κ) → ZMod 2) :
         (pairLaw.map fun p => decide (∀ k : Fin (2 * ℓ κ),
           ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) = g p.1 k)) true =
           (1 / 2 : ℝ≥0∞) ^ (2 * ℓ κ) := by
       dsimp only [pairLaw]
       rw [← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-      refine Probability.PMF.bind_apply_of_forall _ fun A => ?_
-      rw [PMF.map_comp]
-      exact prob_uniform_all_evalMod2_eq hd hq2 (g A)
-    have h1 := hbranch fun _ _ => 0
-    have h2 := hbranch fun A k =>
-      ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (A k 0))
-    have hunion :
-        (pairLaw.map fun p => decide ((∀ k : Fin (2 * ℓ κ),
-            ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0) ∨
-          (∀ k : Fin (2 * ℓ κ),
-            ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) =
-              ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.1 k 0))))) true ≤
-          (pairLaw.map fun p => decide (∀ k : Fin (2 * ℓ κ),
-            ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0)) true +
-            (pairLaw.map fun p => decide (∀ k : Fin (2 * ℓ κ),
-              ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) =
-                ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.1 k 0)))) true :=
-      Cslib.Probability.PMF.map_true_le_add pairLaw fun p _ hp => by simpa using hp
-    exact hunion.trans (by rw [h1, h2, ← two_mul])
+      exact Probability.PMF.bind_apply_of_forall _ fun A => by
+        rw [PMF.map_comp]
+        exact prob_uniform_all_evalMod2_eq hd hq2 (g A)
+    rw [distinguishingGame_eq_bind, ModuleLWE.uniformEnsemble]
+    simp only [pmf_norm, rgswNoiselessParityDistinguisher, ProbComp.eval_pure,
+      rgswParityWord_encodeSample hq2]
+    refine (Cslib.Probability.PMF.map_true_le_add pairLaw
+      (A := fun p => decide (∀ k : Fin (2 * ℓ κ),
+        ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) = 0))
+      (B := fun p => decide (∀ k : Fin (2 * ℓ κ),
+        ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.2 k)) =
+          ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (p.1 k 0))))
+      fun p _ hp => by simpa using hp).trans ?_
+    rw [hbranch fun _ _ => 0, hbranch fun A k =>
+      ModuleLWE.evalMod2 (q κ) (d κ) hq2 (Negacyclic.ofCoeffs (A k 0)), ← two_mul]
   ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Exact distinguishing advantage `1 - (1 / 2) ^ (2 * ℓ κ)` of
@@ -575,23 +459,15 @@ theorem not_rgsw_indistinguishable_of_noiseless (d q b ℓ : ℕ → ℕ) [∀ �
       (rgswEncodedEnsemble d q b ℓ secret (fun _ => PMF.pure 0) (fun _ => PMF.pure 0)
         (fun _ => 1)) := by
   intro hind
-  have hnegl := hind (rgswNoiselessParityDistinguisher ℓ d)
-    (isPPT_rgswNoiselessParityDistinguisher hℓ hd)
-  refine not_negligible_of_frequently_ge (c := (3 / 4 : ℝ≥0)) (by norm_num) ?_ hnegl
-  refine hfreq.mono fun κ ⟨hd_pos, hℓ_pos, hqk⟩ => ?_
+  refine not_negligible_of_frequently_ge (c := (3 / 4 : ℝ≥0)) (by norm_num)
+    (hfreq.mono fun κ ⟨hd_pos, hℓ_pos, hqk⟩ => ?_)
+    (hind _ (isPPT_rgswNoiselessParityDistinguisher hℓ hd))
   rw [advantage_rgswNoiselessParity_zero_one d q b ℓ secret hd_pos hqk]
-  have hpow : (1 / 2 : ℝ≥0) ^ (2 * ℓ κ) ≤ 1 / 4 := by
-    have hexp : 2 ≤ 2 * ℓ κ := by omega
-    calc (1 / 2 : ℝ≥0) ^ (2 * ℓ κ)
-        ≤ (1 / 2 : ℝ≥0) ^ 2 := pow_le_pow_of_le_one zero_le (by norm_num) hexp
-      _ = 1 / 4 := by norm_num
-  have h14 : (1 / 4 : ℝ≥0) ≤ 1 := by
-    rw [← NNReal.coe_le_coe]
-    norm_num
-  have h34 : (1 : ℝ≥0) - 1 / 4 = 3 / 4 := by
-    apply NNReal.coe_injective
-    rw [NNReal.coe_sub h14]
-    norm_num
+  have hpow : (1 / 2 : ℝ≥0) ^ (2 * ℓ κ) ≤ 1 / 4 :=
+    (pow_le_pow_of_le_one zero_le (by norm_num) (by omega : 2 ≤ 2 * ℓ κ)).trans_eq (by norm_num)
+  have h34 : (1 : ℝ≥0) - 1 / 4 = 3 / 4 := NNReal.coe_injective (by
+    rw [NNReal.coe_sub (NNReal.coe_le_coe.mp (by norm_num))]
+    norm_num)
   exact h34 ▸ tsub_le_tsub_left hpow 1
 
 private def inZModBall (B q : ℕ) (z : ZMod q) : Bool :=
@@ -603,16 +479,13 @@ private theorem inZModBall_intCast {B q : ℕ} [NeZero q] {e : ℤ} (he : |e| �
 
 private theorem card_filter_inZModBall_le (B q : ℕ) [NeZero q] :
     (Finset.univ.filter fun z : ZMod q => inZModBall B q z = true).card ≤ 2 * B + 1 := by
-  have hsub : (Finset.univ.filter fun z : ZMod q => inZModBall B q z = true) ⊆
-      (Finset.Icc (-(B : ℤ)) (B : ℤ)).image (Int.cast : ℤ → ZMod q) := by
-    intro z hz
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, inZModBall, decide_eq_true_eq] at hz
+  refine (Finset.card_le_card (t := (Finset.Icc (-(B : ℤ)) B).image (Int.cast : ℤ → ZMod q))
+    fun z hz => ?_).trans (Finset.card_image_le.trans ?_)
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, inZModBall, decide_eq_true_eq] at hz
     exact Finset.mem_image.mpr
       ⟨z.valMinAbs, Finset.mem_Icc.mpr (abs_le.mp hz), ZMod.coe_valMinAbs z⟩
-  have hcard : (Finset.Icc (-(B : ℤ)) (B : ℤ)).card ≤ 2 * B + 1 := by
-    rw [Int.card_Icc]
+  · rw [Int.card_Icc]
     omega
-  exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans hcard)
 
 private def matchesSecretRow (d q B_e : ℕ) (a b s : List ℕ) : Bool :=
   let diff := subResidues q b (negacyclicMulResidues d q a s)
@@ -636,61 +509,45 @@ private theorem matchesSecretRow_polyResidues {d q B_e : ℕ} [NeZero q]
     (a v s : Fin d → ZMod q) :
     matchesSecretRow d q B_e (polyResidues a) (polyResidues v) (polyResidues s) =
       decide (∀ i : Fin d, inZModBall B_e q (v i - negacyclicMul a s i) = true) := by
-  have ha : polyResidues a = List.ofFn fun i => (a i).val := rfl
-  have hs : polyResidues s = List.ofFn fun i => (s i).val := rfl
-  have hp : polyResidues (negacyclicMul a s) = List.ofFn fun i => (negacyclicMul a s i).val := rfl
   rw [matchesSecretRow]
   dsimp only
-  rw [ha, hs, negacyclicMulResidues_ofFn (NeZero.pos q), ← hp, subResidues_polyResidues]
+  rw [show negacyclicMulResidues d q (polyResidues a) (polyResidues s) =
+      polyResidues (negacyclicMul a s) from negacyclicMulResidues_ofFn (NeZero.pos q) a s,
+    subResidues_polyResidues]
   refine Bool.eq_iff_iff.mpr ?_
-  simp only [List.all_eq_true, List.mem_range, decide_eq_true_eq, inZModBall]
-  constructor
-  · intro h i
-    have hi := h i.val i.isLt
-    have hget : (polyResidues (v - negacyclicMul a s)).getD i.val 0 =
-        (v i - negacyclicMul a s i).val := by
-      simp [polyResidues, List.getD_eq_getElem?_getD, i.isLt]
-    rwa [hget, valMinAbsResidue_val] at hi
-  · intro h i hi
-    have hget : (polyResidues (v - negacyclicMul a s)).getD i 0 =
-        (v ⟨i, hi⟩ - negacyclicMul a s ⟨i, hi⟩).val := by
-      simp [polyResidues, List.getD_eq_getElem?_getD, hi]
-    rw [hget, valMinAbsResidue_val]
-    exact h ⟨i, hi⟩
+  simp only [all_range_iff_forall_fin, polyResidues, List.getD_eq_getElem?_getD,
+    List.getElem?_ofFn, Fin.isLt, ↓reduceDIte, Option.getD_some, Pi.sub_apply,
+    valMinAbsResidue_val, inZModBall, decide_eq_true_eq]
 
 private theorem rgswSecretSearchWord_encodeSample {d q ℓ B_e : ℕ} [NeZero q]
-    (A : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q))
-    (v : Fin (2 * ℓ) → Fin d → ZMod q) :
-    rgswSecretSearchWord ℓ d q B_e (ModuleLWE.encodeSample (A, v)) =
+    (p : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) × (Fin (2 * ℓ) → Fin d → ZMod q)) :
+    rgswSecretSearchWord ℓ d q B_e (ModuleLWE.encodeSample p) =
       decide (∃ s : Fin d → ZMod q, ∀ (k : Fin (2 * ℓ)) (i : Fin d),
-        inZModBall B_e q (v k i - negacyclicMul (A k 0) s i) = true) := by
+        inZModBall B_e q (p.2 k i - negacyclicMul (p.1 k 0) s i) = true) := by
   unfold rgswSecretSearchWord ModuleLWE.encodeSample
   dsimp only
   rw [ModuleLWE.sampleDecoder.decode_enc, ModuleLWE.entryResidues_encodeMatrix,
     ModuleLWE.chunkResidues_flattenPolyVec]
   refine Bool.eq_iff_iff.mpr ?_
-  simp only [List.any_eq_true, List.all_eq_true, List.mem_range, decide_eq_true_eq,
-    Cslib.ForMathlib.List.mem_sections_replicate]
+  simp only [List.any_eq_true, all_range_iff_forall_fin, encodeMatrix_col0_getD _ (Fin.isLt _),
+    polyVecResidues_getD _ (Fin.isLt _), decide_eq_true_eq,
+    Cslib.ForMathlib.List.mem_sections_replicate, List.mem_range]
   constructor
   · rintro ⟨sL, ⟨hlen, hlt⟩, hall⟩
     let s : Fin d → ZMod q := fun i => (sL[i.val]'(by omega) : ZMod q)
-    have hsRes : polyResidues s = sL := by
-      refine List.ext_getElem (by simp [polyResidues, hlen]) fun i hi _ => ?_
-      have hi' : i < d := by simpa [polyResidues] using hi
-      simp only [polyResidues, List.getElem_ofFn, s]
-      exact ZMod.val_natCast_of_lt (hlt _ (List.getElem_mem _))
+    have hsRes : polyResidues s = sL :=
+      List.ext_getElem (by simp [polyResidues, hlen]) fun i hi _ => by
+        simpa [polyResidues, s] using ZMod.val_natCast_of_lt (hlt _ (List.getElem_mem _))
     refine ⟨s, fun k i => ?_⟩
-    have hk := hall k.val k.isLt
-    rw [encodeMatrix_col0_getD A k.isLt, polyVecResidues_getD v k.isLt, ← hsRes,
-      matchesSecretRow_polyResidues] at hk
+    have hk := hall k
+    rw [← hsRes, matchesSecretRow_polyResidues] at hk
     exact (of_decide_eq_true hk) i
   · rintro ⟨s, hs⟩
-    refine ⟨polyResidues s, ⟨by simp [polyResidues], fun x hx => ?_⟩, fun k hk => ?_⟩
-    · simp only [polyResidues, List.mem_ofFn] at hx
-      rcases hx with ⟨i, rfl⟩
-      exact ZMod.val_lt _
-    · rw [encodeMatrix_col0_getD A hk, polyVecResidues_getD v hk, matchesSecretRow_polyResidues]
-      exact decide_eq_true fun i => hs ⟨k, hk⟩ i
+    refine ⟨polyResidues s, ⟨by simp [polyResidues], fun x hx => ?_⟩, fun k => by
+      rw [matchesSecretRow_polyResidues]
+      exact decide_eq_true (hs k)⟩
+    rcases (by simpa [polyResidues] using hx : ∃ i, (s i).val = x) with ⟨i, rfl⟩
+    exact ZMod.val_lt _
 
 /-- On `B_e`-bounded-error RGSW encryptions of `0`, `rgswSecretSearchDistinguisher` accepts with
 probability `1`. -/
@@ -714,34 +571,15 @@ theorem succProbability_rgswSecretSearch_eq_one (d q b ℓ B_e : ℕ → ℕ) [�
       Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun a₁ _ =>
         Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₀ he0 =>
           Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun e₁ he1 => ?_
-  set C := rgswEncrypt (b κ) s (0 : Negacyclic (ZMod (q κ)) (d κ)) a₀ a₁ e₀ e₁
-  set p := (pairToRGSWEquiv (d κ) (q κ) (ℓ κ)).symm C
-  rw [encodeRGSW, show ModuleLWE.encodeSample p = ModuleLWE.encodeSample (p.1, p.2) from rfl,
-    rgswSecretSearchWord_encodeSample]
-  congr 1
-  refine decide_eq_true ⟨s.coeffs, fun k i => ?_⟩
+  set p := (pairToRGSWEquiv (d κ) (q κ) (ℓ κ)).symm
+    (rgswEncrypt (b κ) s (0 : Negacyclic (ZMod (q κ)) (d κ)) a₀ a₁ e₀ e₁)
+  rw [encodeRGSW, rgswSecretSearchWord_encodeSample]
+  refine congrArg PMF.pure (decide_eq_true ⟨s.coeffs, fun k i => ?_⟩)
   by_cases hk : k.val < ℓ κ
-  · have hdiff : p.2 k i - negacyclicMul (p.1 k 0) s.coeffs i =
-        ((e₀ ⟨k.val, hk⟩).coeffs i : ZMod (q κ)) := by
-      have hm : p.2 k = (a₀ ⟨k.val, hk⟩ * s + castPoly (e₀ ⟨k.val, hk⟩)).coeffs := by
-        simp [p, C, pairToRGSWEquiv, hk, rgswEncrypt_maskPart]
-      have ha : p.1 k 0 = (a₀ ⟨k.val, hk⟩).coeffs := by
-        simp [p, C, pairToRGSWEquiv, hk, rgswEncrypt_maskPart]
-      rw [hm, ha, Negacyclic.coeffs_add, Negacyclic.coeffs_mul]
-      simp [castPoly]
-    rw [hdiff]
-    exact inZModBall_intCast (he₀ e₀ he0 ⟨k.val, hk⟩ i)
-  · have hdiff : p.2 k i - negacyclicMul (p.1 k 0) s.coeffs i =
-        ((e₁ ⟨k.val - ℓ κ, by omega⟩).coeffs i : ZMod (q κ)) := by
-      have hm : p.2 k = (a₁ ⟨k.val - ℓ κ, by omega⟩ * s +
-          castPoly (e₁ ⟨k.val - ℓ κ, by omega⟩)).coeffs := by
-        simp [p, C, pairToRGSWEquiv, hk, rgswEncrypt_bodyPart]
-      have ha : p.1 k 0 = (a₁ ⟨k.val - ℓ κ, by omega⟩).coeffs := by
-        simp [p, C, pairToRGSWEquiv, hk, rgswEncrypt_bodyPart]
-      rw [hm, ha, Negacyclic.coeffs_add, Negacyclic.coeffs_mul]
-      simp [castPoly]
-    rw [hdiff]
-    exact inZModBall_intCast (he₁ e₁ he1 ⟨k.val - ℓ κ, by omega⟩ i)
+  · simpa [p, pairToRGSWEquiv, hk, rgswEncrypt_maskPart, Negacyclic.coeffs_mul, castPoly] using
+      inZModBall_intCast (q := q κ) (he₀ e₀ he0 ⟨k.val, hk⟩ i)
+  · simpa [p, pairToRGSWEquiv, hk, rgswEncrypt_bodyPart, Negacyclic.coeffs_mul, castPoly] using
+      inZModBall_intCast (q := q κ) (he₁ e₁ he1 ⟨k.val - ℓ κ, by omega⟩ i)
 
 private theorem prob_uniform_inZModBall_le {q B_e : ℕ} [NeZero q] :
     ((PMF.uniformOfFintype (ZMod q)).map (inZModBall B_e q)) true ≤
@@ -758,33 +596,19 @@ private theorem prob_uniform_inZModBall_rows_le {d q ℓ B_e : ℕ} [NeZero q]
       fun p => decide (∀ (k : Fin (2 * ℓ)) (i : Fin d),
         inZModBall B_e q (p.2 k i - negacyclicMul (p.1 k 0) s i) = true)) true ≤
       (((2 * B_e + 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞)) ^ (2 * ℓ * d) := by
-  let Mat := Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q)
-  let Vec := Fin (2 * ℓ) → Fin d → ZMod q
-  change ((PMF.uniformOfFintype (Mat × Vec)).map fun p =>
-    decide (∀ (k : Fin (2 * ℓ)) (i : Fin d),
-      inZModBall B_e q (p.2 k i - negacyclicMul (p.1 k 0) s i) = true)) true ≤ _
   rw [← Probability.PMF.uniformOfFintype_prod, PMF.map_bind, PMF.bind_apply]
   refine Probability.PMF.tsum_mul_le_of_forall_le _ fun A => ?_
   rw [PMF.map_comp]
-  let shift : Vec ≃ Vec := Equiv.subRight (fun k i => negacyclicMul (A k 0) s i)
-  have hshift :
-      ((PMF.uniformOfFintype Vec).map (fun p => decide (∀ (k : Fin (2 * ℓ)) (i : Fin d),
-        inZModBall B_e q (p k i - negacyclicMul (A k 0) s i) = true))) =
-      (PMF.uniformOfFintype (Fin (2 * ℓ) × Fin d → ZMod q)).map fun w =>
-        decide (∀ idx : Fin (2 * ℓ) × Fin d, inZModBall B_e q (w idx) = true) := by
-    relabel_uniform (shift.trans (Equiv.curry (Fin (2 * ℓ)) (Fin d) (ZMod q)).symm) with v
-    refine Bool.eq_iff_iff.mpr ?_
-    simp only [decide_eq_true_eq, Equiv.trans_apply, shift, Equiv.subRight_apply, Prod.forall]
-    rfl
-  change ((PMF.uniformOfFintype Vec).map (fun v => decide (∀ (k : Fin (2 * ℓ)) (i : Fin d),
-    inZModBall B_e q (v k i - negacyclicMul (A k 0) s i) = true))) true ≤ _
-  rw [hshift, prob_uniform_forall_eq (fun (_ : Fin (2 * ℓ) × Fin d) z => inZModBall B_e q z)]
-  calc (∏ _idx : Fin (2 * ℓ) × Fin d,
-        ((PMF.uniformOfFintype (ZMod q)).map (inZModBall B_e q)) true)
-      ≤ ∏ _idx : Fin (2 * ℓ) × Fin d, (((2 * B_e + 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞)) :=
-        Finset.prod_le_prod fun _ _ => prob_uniform_inZModBall_le
-    _ = (((2 * B_e + 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞)) ^ (2 * ℓ * d) := by
-        simp [Fintype.card_prod]
+  calc _ = ((PMF.uniformOfFintype (Fin (2 * ℓ) × Fin d → ZMod q)).map fun w =>
+          decide (∀ idx, inZModBall B_e q (w idx) = true)) true :=
+        congrArg (fun μ : PMF Bool => μ true) (by
+          relabel_uniform ((Equiv.subRight fun k i => negacyclicMul (A k 0) s i).trans
+            (Equiv.curry (Fin (2 * ℓ)) (Fin d) (ZMod q)).symm) with v
+          exact Bool.eq_iff_iff.mpr (by simp [Prod.forall]))
+    _ = ∏ _ : Fin (2 * ℓ) × Fin d, ((PMF.uniformOfFintype (ZMod q)).map (inZModBall B_e q)) true :=
+        prob_uniform_forall_eq _
+    _ ≤ _ := (Finset.prod_le_prod fun _ _ => prob_uniform_inZModBall_le).trans_eq
+        (by simp [Fintype.card_prod])
 
 /-- On `ModuleLWE.uniformEnsemble`, `rgswSecretSearchDistinguisher` accepts with probability at
 most `(q κ ^ d κ) * (((2 * B_e κ + 1) / q κ) ^ (2 * ℓ κ * d κ))`. -/
@@ -800,40 +624,16 @@ theorem succProbability_rgswSecretSearch_uniform_le (d q ℓ B_e : ℕ → ℕ) 
       ((q κ : ℝ≥0) ^ d κ : ℝ≥0∞) *
         ((((2 * B_e κ + 1 : ℕ) : ℝ≥0∞) / (q κ : ℝ≥0∞)) ^ (2 * ℓ κ * d κ)) := by
     rw [distinguishingGame_eq_bind, ModuleLWE.uniformEnsemble]
-    simp only [pmf_norm, rgswSecretSearchDistinguisher, ProbComp.eval_pure]
-    have hrw : ∀ p : Matrix (Fin (2 * ℓ κ)) (Fin 1) (Fin (d κ) → ZMod (q κ)) ×
-        (Fin (2 * ℓ κ) → Fin (d κ) → ZMod (q κ)),
-        rgswSecretSearchWord (ℓ κ) (d κ) (q κ) (B_e κ) (ModuleLWE.encodeSample p) =
-          decide (∃ s : Fin (d κ) → ZMod (q κ), ∀ (k : Fin (2 * ℓ κ)) (i : Fin (d κ)),
-            inZModBall (B_e κ) (q κ) (p.2 k i - negacyclicMul (p.1 k 0) s i) = true) :=
-      fun ⟨A, v⟩ => rgswSecretSearchWord_encodeSample A v
-    simp_rw [hrw]
-    let pairLaw := PMF.uniformOfFintype
-      (Matrix (Fin (2 * ℓ κ)) (Fin 1) (Fin (d κ) → ZMod (q κ)) ×
-        (Fin (2 * ℓ κ) → Fin (d κ) → ZMod (q κ)))
-    have hunion := Cslib.Probability.PMF.map_true_le_sum pairLaw
-      (Finset.univ : Finset (Fin (d κ) → ZMod (q κ)))
-      (E := fun p => decide (∃ s : Fin (d κ) → ZMod (q κ),
-        ∀ (k : Fin (2 * ℓ κ)) (i : Fin (d κ)),
-          inZModBall (B_e κ) (q κ) (p.2 k i - negacyclicMul (p.1 k 0) s i) = true))
+    simp only [pmf_norm, rgswSecretSearchDistinguisher, ProbComp.eval_pure,
+      rgswSecretSearchWord_encodeSample]
+    refine (Cslib.Probability.PMF.map_true_le_sum _ Finset.univ
       (F := fun s p => decide (∀ (k : Fin (2 * ℓ κ)) (i : Fin (d κ)),
         inZModBall (B_e κ) (q κ) (p.2 k i - negacyclicMul (p.1 k 0) s i) = true))
       fun p _ hp => by
         obtain ⟨s, hs⟩ := of_decide_eq_true hp
-        exact ⟨s, Finset.mem_univ s, decide_eq_true hs⟩
-    calc (pairLaw.map fun p => decide (∃ s : Fin (d κ) → ZMod (q κ),
-          ∀ (k : Fin (2 * ℓ κ)) (i : Fin (d κ)),
-            inZModBall (B_e κ) (q κ) (p.2 k i - negacyclicMul (p.1 k 0) s i) = true)) true
-        ≤ ∑ s : Fin (d κ) → ZMod (q κ),
-            (pairLaw.map fun p => decide (∀ (k : Fin (2 * ℓ κ)) (i : Fin (d κ)),
-              inZModBall (B_e κ) (q κ) (p.2 k i - negacyclicMul (p.1 k 0) s i) = true)) true :=
-          hunion
-      _ ≤ ∑ _s : Fin (d κ) → ZMod (q κ),
-            (((2 * B_e κ + 1 : ℕ) : ℝ≥0∞) / (q κ : ℝ≥0∞)) ^ (2 * ℓ κ * d κ) :=
-          Finset.sum_le_sum fun s _ => prob_uniform_inZModBall_rows_le s
-      _ = ((q κ : ℝ≥0) ^ d κ : ℝ≥0∞) *
-            ((((2 * B_e κ + 1 : ℕ) : ℝ≥0∞) / (q κ : ℝ≥0∞)) ^ (2 * ℓ κ * d κ)) := by
-          simp [ZMod.card]
+        exact ⟨s, Finset.mem_univ s, decide_eq_true hs⟩).trans ?_
+    exact (Finset.sum_le_sum fun s _ => prob_uniform_inZModBall_rows_le s).trans_eq
+      (by simp [ZMod.card])
   ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Simplified exhaustive-search statistical advantage lower bound for `0 < ℓ κ`: the advantage
@@ -859,20 +659,13 @@ theorem advantage_rgswSecretSearch_ge (d q b ℓ B_e : ℕ → ℕ) [∀ κ, NeZ
           (rgswSecretSearchDistinguisher ℓ d q B_e κ)) := by
   have h1 := succProbability_rgswSecretSearch_eq_one d q b ℓ B_e secret errInt₀ errInt₁ he₀ he₁
   have hu := succProbability_rgswSecretSearch_uniform_le d q ℓ B_e κ
-  have hq0 : (q κ : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (q κ))
-  have hrw : (q κ : ℝ≥0) ^ d κ * (((2 * B_e κ + 1 : ℕ) : ℝ≥0) / (q κ : ℝ≥0)) ^ (2 * ℓ κ * d κ) =
-      (((2 * B_e κ + 1 : ℕ) : ℝ≥0) ^ (2 * ℓ κ) / (q κ : ℝ≥0) ^ (2 * ℓ κ - 1)) ^ d κ := by
-    have hexp : 2 * ℓ κ * d κ = (2 * ℓ κ - 1) * d κ + d κ := by
-      cases h2 : 2 * ℓ κ with
-      | zero => omega
-      | succ k => simp [Nat.succ_mul]
-    have hqpow : (q κ : ℝ≥0) ^ (2 * ℓ κ * d κ) =
-        (q κ : ℝ≥0) ^ ((2 * ℓ κ - 1) * d κ) * (q κ : ℝ≥0) ^ d κ := by
-      rw [hexp, pow_add]
-    have hne : (q κ : ℝ≥0) ^ d κ ≠ 0 := pow_ne_zero _ hq0
-    rw [div_pow, div_pow, ← pow_mul, ← pow_mul, hqpow, mul_comm ((q κ : ℝ≥0) ^ d κ),
-      ← div_div, div_mul_cancel₀ _ hne]
-  rw [hrw] at hu
+  have hne : (q κ : ℝ≥0) ^ d κ ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.mpr (NeZero.ne (q κ)))
+  rw [div_pow, mul_comm ((q κ : ℝ≥0) ^ d κ),
+    show (q κ : ℝ≥0) ^ (2 * ℓ κ * d κ) =
+        (q κ : ℝ≥0) ^ ((2 * ℓ κ - 1) * d κ) * (q κ : ℝ≥0) ^ d κ by
+      rw [← pow_add, ← Nat.add_one_mul, Nat.sub_add_cancel (by omega)],
+    ← div_div, div_mul_cancel₀ _ hne, pow_mul _ (2 * ℓ κ) (d κ), pow_mul _ (2 * ℓ κ - 1) (d κ),
+    ← div_pow] at hu
   rw [Game.succProbability_eq_one_iff] at h1
   rw [h1, Game.advantage_pure_true_left, Game.failProbability_eq]
   exact tsub_le_tsub_left hu 1

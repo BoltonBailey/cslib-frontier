@@ -15,7 +15,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -103,8 +102,7 @@ open scoped NNReal ENNReal
 @[simp] theorem phase_shiftLWECt {n q : ℕ} (m : ZMod q) (s : Fin n → ZMod q)
     (ct : LWECiphertext n q) :
     (shiftLWECt m ct).phase s = ct.phase s + m := by
-  simp only [LWECiphertext.phase, shiftLWECt]
-  ring
+  simp [LWECiphertext.phase, shiftLWECt, add_sub_right_comm]
 
 /-- Equivalence between rank-`n`, degree-`1` `ModuleLWE` sample pairs `(A, b)` (`m = 1`) and
 scalar `LWECiphertext n q`. -/
@@ -154,10 +152,8 @@ theorem lwePairToCtEquiv_sample {n q : ℕ} (A : Matrix (Fin 1) (Fin n) (Fin 1 �
       lweEncrypt (fun j => s j 0) (fun j => A 0 j 0) (e 0 0) := by
   ext
   · rfl
-  · simp only [lwePairToCtEquiv, Equiv.coe_fn_mk, ModuleLWE.sample, moduleSISMap, Pi.add_apply,
-      lweEncrypt_body, dotProduct, Finset.sum_apply]
-    refine congrArg (· + e 0 0) (Finset.sum_congr rfl fun j _ => ?_)
-    simp [negacyclicMul, Matrix.mulVec, dotProduct, rotMatrix]
+  · simp [lwePairToCtEquiv, ModuleLWE.sample, moduleSISMap, dotProduct, negacyclicMul,
+      Matrix.mulVec, rotMatrix]
 
 private def maskColEquiv (n q : ℕ) :
     Matrix (Fin 1) (Fin n) (Fin 1 → ZMod q) ≃ (Fin n → ZMod q) where
@@ -177,10 +173,7 @@ theorem lweCtLaw_eq_moduleLWE_map {n q : ℕ} [NeZero q] (sLaw : PMF (Fin n → 
   simp only [pmf_norm]
   refine congrArg sLaw.bind (funext fun s => ?_)
   rw [← PMF.uniformOfFintype_map_equiv (maskColEquiv n q), PMF.bind_map]
-  refine congrArg (PMF.uniformOfFintype _).bind (funext fun A => ?_)
-  refine congrArg eLaw.bind (funext fun e => ?_)
-  rw [lwePairToCtEquiv_sample]
-  simp only [maskColEquiv]
+  simp only [lwePairToCtEquiv_sample, maskColEquiv, Function.comp_def]
   rfl
 
 /-- Canonical bitstring encoding of a scalar `LWECiphertext n q` as a rank-`n`, degree-`1`
@@ -198,16 +191,7 @@ theorem shiftWord_encodeLWECt {n q : ℕ} [NeZero q] (m : ZMod q) (ct : LWECiphe
     shiftWord q [m.val] (encodeLWECt ct) = encodeLWECt (shiftLWECt m ct) := by
   unfold encodeLWECt ModuleLWE.encodeSample shiftWord
   simp only [Decoder.decode_enc]
-  refine congrArg (encProd encBits (encList encNat)) (Prod.ext rfl ?_)
-  refine List.ext_getElem (by simp) fun idx hidx _ => ?_
-  have hidx0 : idx = 0 := by simpa using hidx
-  subst hidx0
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn, List.getElem?_cons_zero, Option.getD_some]
-  change (ct.body.val + m.val) % q = (ct.body + m).val
-  have hval : ((ct.body.val + m.val : ℕ) : ZMod q).val = (ct.body.val + m.val) % q :=
-    ZMod.val_natCast q (ct.body.val + m.val)
-  simpa only [Nat.cast_add, ZMod.natCast_zmod_val] using hval.symm
+  simp [List.ofFn_succ, lwePairToCtEquiv, flattenPolyVec, Function.uncurry, ZMod.val_add]
 
 /-! ### TFHE Evaluation Keys and Word Simulation -/
 
@@ -341,12 +325,11 @@ abbrev encodeEvalAndWord {d n q ℓ ℓ_ks : ℕ} (ek : TFHEEvalKey d n q ℓ �
 theorem encodeTFHEEvalKey_injective {d n q ℓ ℓ_ks : ℕ} [NeZero q] :
     Function.Injective (encodeTFHEEvalKey (d := d) (n := n) (q := q) (ℓ := ℓ) (ℓ_ks := ℓ_ks)) := by
   intro ek₁ ek₂ h
-  unfold encodeTFHEEvalKey encTFHEEvalKeyResidues at h
-  rw [EmbeddingLike.apply_eq_iff_eq, Prod.mk.injEq] at h
-  apply (evalKeyEquiv d n q ℓ ℓ_ks).injective
-  ext i
-  · exact ZMod.val_injective q (congrFun (List.ofFn_injective h.1) i)
-  · exact ZMod.val_injective q (congrFun (List.ofFn_injective h.2) i)
+  simp only [encodeTFHEEvalKey, encTFHEEvalKeyResidues, EmbeddingLike.apply_eq_iff_eq,
+    Prod.mk.injEq] at h
+  exact (evalKeyEquiv d n q ℓ ℓ_ks).injective <| Prod.ext
+    (funext fun i => ZMod.val_injective q (congrFun (List.ofFn_injective h.1) i))
+    (funext fun i => ZMod.val_injective q (congrFun (List.ofFn_injective h.2) i))
 
 /-- Bootstrapping-key sampling distribution under RLWE secret `S` and binary LWE secret `s_in`,
 drawing uniform masks `(a₀, a₁)` and RGSW error `(e₀, e₁)` from `bkErrLaw`. -/
@@ -410,34 +393,22 @@ theorem isPPTOn_sampleApproxEvalKeyWord {q prec d n ℓ ℓ_ks : ℕ → ℕ}
     (hℓks : ComputableInPolyTime ℓ_ks encUnary encUnary) :
     IsPPTOn encUnary encBits (fun κ =>
       sampleApproxEvalKeyWord (q κ) (prec κ) (d κ) (n κ) (ℓ κ) (ℓ_ks κ)) := by
-  have hwidth : ComputableInPolyTime (fun κ => (q κ).size + prec κ) encUnary encUnary := by
-    have hqsize : ComputableInPolyTime (fun κ => (q κ).size) encUnary encUnary := by
-      simpa only [Function.comp_def, Encoding.encNat_apply, Nat.size_eq_bits_len] using
-        ComputableInPolyTime.length_bits.comp hq.encoding_comp
-    exact ComputableInPolyTime.unary_add.comp (hqsize.prod hprec)
+  have hqsize : ComputableInPolyTime (fun κ => (q κ).size) encUnary encUnary := by
+    simpa only [Function.comp_def, Encoding.encNat_apply, Nat.size_eq_bits_len] using
+      ComputableInPolyTime.length_bits.comp hq.encoding_comp
   have hmod : IsPPTOn encUnary encNat (fun κ =>
       ProbComp.sampleModNat ((q κ).size + prec κ) (q κ)) :=
-    isPPTOn_sampleModNat hwidth hq
-  have hbkCount : ComputableInPolyTime (fun κ => bkResidueCount (d κ) (n κ) (ℓ κ))
-      encUnary encUnary := by
+    isPPTOn_sampleModNat (ComputableInPolyTime.unary_add.comp (hqsize.prod hprec)) hq
+  have hbk := hmod.replicate (count := fun κ => bkResidueCount (d κ) (n κ) (ℓ κ)) (by
     unfold bkResidueCount
-    polytime
-  have hkskCount : ComputableInPolyTime (fun κ => kskResidueCount (d κ) (n κ) (ℓ_ks κ))
-      encUnary encUnary := by
-    unfold kskResidueCount
-    polytime
-  have hbk := hmod.replicate hbkCount
-  have hkskRaw : IsPPTOn (encProd encUnary (encList encNat)) (encList encNat)
-      (fun p => OracleComp.replicate (kskResidueCount (d p.1) (n p.1) (ℓ_ks p.1))
-        (ProbComp.sampleModNat ((q p.1).size + prec p.1) (q p.1))) :=
-    IsPPTOn.preprocess (hmod.replicate hkskCount) (prepare := (Prod.fst : ℕ × List ℕ → ℕ))
-      (by polytime)
-  have hpair : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × List ℕ =>
-        encProd (encList encNat) (encList encNat) (p.1.2, p.2))
-      (encProd (encProd encUnary (encList encNat)) (encList encNat)) encBits := by
-    polytime
-  exact hbk.bind_pair (hkskRaw.map_pair hpair)
+    polytime)
+  have hksk : IsPPTOn (encProd encUnary (encList encNat)) (encList encNat) _ :=
+    (hmod.replicate (count := fun κ => kskResidueCount (d κ) (n κ) (ℓ_ks κ)) (by
+      unfold kskResidueCount
+      polytime)).preprocess (prepare := (Prod.fst : ℕ × List ℕ → ℕ)) (by polytime)
+  exact hbk.bind_pair (hksk.map_pair (show ComputableInPolyTime
+    (fun p : (ℕ × List ℕ) × List ℕ => encProd (encList encNat) (encList encNat) (p.1.2, p.2))
+    (encProd (encProd encUnary (encList encNat)) (encList encNat)) encBits by polytime))
 
 /-- Statistical distance between `encodeTFHEEvalKey` under `uniformTFHEEvalKeyLaw` and its
 finite-precision `ProbComp.sampleModNat` simulator is at most `evalKeyResidueCount * 2^(-prec)`. -/
@@ -451,43 +422,25 @@ theorem closeTo_uniformTFHEEvalKey_sampleApproxEvalKeyWord (d n q ℓ ℓ_ks pre
         ((PMF.uniformOfFintype (Fin k → ZMod q)).map fun v => List.ofFn fun i => (v i).val)
         (ProbComp.eval (OracleComp.replicate k (ProbComp.sampleModNat (q.size + prec) q)))
         ((k : ℕ) * ((1 : ENNReal) / 2 ^ prec)) := by
-    have h := ProbComp.closeTo_replicate_sampleModIndex k (q.size + prec) q
-    rw [ProbComp.sampleModIndex_eq_sampleModNat (q.size + prec) (NeZero.pos q)] at h
-    refine h.mono ?_
-    have hnum : (k : ENNReal) * q ≤ k * 2 ^ q.size := by
-      exact_mod_cast Nat.mul_le_mul_left k (Nat.lt_size_self q).le
-    calc
-      (k : ENNReal) * q / 2 ^ (q.size + prec)
-          ≤ (k * 2 ^ q.size) / (2 ^ prec * 2 ^ q.size) := by
-            rw [pow_add, mul_comm (2 ^ q.size)]
-            exact ENNReal.div_le_div_right hnum _
-      _ = (k : ENNReal) / 2 ^ prec :=
-            ENNReal.mul_div_mul_right _ _ (by positivity) (by finiteness)
-      _ = k * (1 / 2 ^ prec) := by rw [← mul_div_assoc, mul_one]
-  have hunif :
-      (uniformTFHEEvalKeyLaw d n q ℓ ℓ_ks).map encodeTFHEEvalKey =
-        ((PMF.uniformOfFintype (Fin (bkResidueCount d n ℓ) → ZMod q)).map
-            fun v => List.ofFn fun i => (v i).val).bind fun bkRes =>
-          ((PMF.uniformOfFintype (Fin (kskResidueCount d n ℓ_ks) → ZMod q)).map
-              fun w => List.ofFn fun j => (w j).val).map fun kskRes =>
-            encProd (encList encNat) (encList encNat) (bkRes, kskRes) := by
-    unfold uniformTFHEEvalKeyLaw encodeTFHEEvalKey encTFHEEvalKeyResidues evalKeyEquiv
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.map_comp]
-    simp only [pmf_norm, Function.comp_def, encBkResidues, encKskResidues,
-      Equiv.coe_fn_symm_mk, Equiv.apply_symm_apply]
-  have happrox :
-      ProbComp.eval (sampleApproxEvalKeyWord q prec d n ℓ ℓ_ks) =
-        (ProbComp.eval (OracleComp.replicate (bkResidueCount d n ℓ)
-            (ProbComp.sampleModNat (q.size + prec) q))).bind fun bkRes =>
-          (ProbComp.eval (OracleComp.replicate (kskResidueCount d n ℓ_ks)
-              (ProbComp.sampleModNat (q.size + prec) q))).map fun kskRes =>
-            encProd (encList encNat) (encList encNat) (bkRes, kskRes) := by
-    simp only [sampleApproxEvalKeyWord, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
-    rfl
-  rw [hunif, happrox]
-  refine ((hrep (bkResidueCount d n ℓ)).bind fun bkRes _ =>
+    refine (ProbComp.sampleModIndex_eq_sampleModNat (q.size + prec) (NeZero.pos q) ▸
+      ProbComp.closeTo_replicate_sampleModIndex k (q.size + prec) q).mono ?_
+    calc (k : ENNReal) * q / 2 ^ (q.size + prec)
+        ≤ (k * 2 ^ q.size) / (2 ^ prec * 2 ^ q.size) := by
+          rw [pow_add, mul_comm (2 ^ q.size)]
+          exact ENNReal.div_le_div_right
+            (by exact_mod_cast Nat.mul_le_mul_left k (Nat.lt_size_self q).le) _
+      _ = k * (1 / 2 ^ prec) := by
+          rw [ENNReal.mul_div_mul_right _ _ (by positivity) (by finiteness), ← mul_div_assoc,
+            mul_one]
+  unfold uniformTFHEEvalKeyLaw encodeTFHEEvalKey encTFHEEvalKeyResidues evalKeyEquiv
+    sampleApproxEvalKeyWord
+  rw [← Probability.PMF.uniformOfFintype_prod, PMF.map_comp]
+  simp only [pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def, encBkResidues,
+    encKskResidues, Equiv.coe_fn_symm_mk, Equiv.apply_symm_apply]
+  have hpair := (hrep (bkResidueCount d n ℓ)).bind fun bkRes _ =>
     (hrep (kskResidueCount d n ℓ_ks)).map fun kskRes =>
-      encProd (encList encNat) (encList encNat) (bkRes, kskRes)).mono ?_
-  simp only [evalKeyResidueCount, Nat.cast_add, add_mul, le_rfl]
+      encProd (encList encNat) (encList encNat) (bkRes, kskRes)
+  simp only [PMF.bind_map, PMF.map_comp, Function.comp_def] at hpair
+  exact hpair.mono (by simp only [evalKeyResidueCount, Nat.cast_add, add_mul, le_rfl])
 
 end Cslib.Crypto.RLWE.TFHE

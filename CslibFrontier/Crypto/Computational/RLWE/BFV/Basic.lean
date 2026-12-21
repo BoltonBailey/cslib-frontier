@@ -89,10 +89,8 @@ abbrev delta (q t : ℕ) : ℕ := q / t
 /-- Modulo `Q`, `BFV.delta Q q * q = -(Q % q)`. -/
 theorem delta_mul_mod_eq_neg_rem (Q q : ℕ) :
     (delta Q q : ZMod Q) * (q : ZMod Q) = -((Q % q : ℕ) : ZMod Q) := by
-  have hQ0 : ((q * delta Q q + Q % q : ℕ) : ZMod Q) = 0 := by
-    rw [delta, Nat.div_add_mod Q q, ZMod.natCast_self]
-  rw [Nat.cast_add, Nat.cast_mul, mul_comm] at hQ0
-  exact eq_neg_of_add_eq_zero_left hQ0
+  apply eq_neg_of_add_eq_zero_left
+  rw [mul_comm, ← Nat.cast_mul, ← Nat.cast_add, delta, Nat.div_add_mod, ZMod.natCast_self]
 
 /-- Coefficientwise canonical unsigned lift `[0, t - 1]` of a plaintext in
 `Negacyclic (ZMod t) d`. -/
@@ -115,16 +113,13 @@ theorem plainLift_nonneg {d t : ℕ} (m : Negacyclic (ZMod t) d) (i : Fin d) :
 
 /-- Every coefficient of `plainLift m` is at most `t - 1` when `t ≠ 0`. -/
 theorem plainLift_le {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) (i : Fin d) :
-    (plainLift m).coeffs i ≤ (t - 1 : ℕ) := by
-  have hlt := ZMod.val_lt (m.coeffs i)
-  have ht := NeZero.pos t
-  exact Int.ofNat_le.mpr (by omega)
+    (plainLift m).coeffs i ≤ (t - 1 : ℕ) :=
+  Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt (m.coeffs i)))
 
 /-- Every coefficient of `plainLift m` has magnitude at most `t - 1` when `t ≠ 0`. -/
 theorem abs_plainLift_le {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) (i : Fin d) :
-    |(plainLift m).coeffs i| ≤ (t - 1 : ℕ) := by
-  rw [abs_of_nonneg (plainLift_nonneg m i)]
-  exact plainLift_le m i
+    |(plainLift m).coeffs i| ≤ (t - 1 : ℕ) :=
+  (abs_of_nonneg (plainLift_nonneg m i)).trans_le (plainLift_le m i)
 
 /-! ### Encryption and Decryption -/
 
@@ -177,32 +172,23 @@ theorem phaseRel_add {t d q : ℕ} {s : Negacyclic (ZMod q) d}
     {ct₁ ct₂ : Ciphertext d q} {M₁ M₂ V₁ V₂ : Negacyclic ℤ d}
     (h₁ : PhaseRel t s ct₁ M₁ V₁) (h₂ : PhaseRel t s ct₂ M₂ V₂) :
     PhaseRel t s (ct₁ + ct₂) (M₁ + M₂) (V₁ + V₂) := by
-  unfold PhaseRel at *
-  rw [Ciphertext.phase_add, h₁, h₂, ← map_add, smul_add]
-  congr 1
-  abel
+  rw [PhaseRel, Ciphertext.phase_add, h₁, h₂, ← map_add, smul_add]
+  exact congrArg castPoly (by abel)
 
 /-- Subtractive closure of `PhaseRel`. -/
 theorem phaseRel_sub {t d q : ℕ} {s : Negacyclic (ZMod q) d}
     {ct₁ ct₂ : Ciphertext d q} {M₁ M₂ V₁ V₂ : Negacyclic ℤ d}
     (h₁ : PhaseRel t s ct₁ M₁ V₁) (h₂ : PhaseRel t s ct₂ M₂ V₂) :
     PhaseRel t s (ct₁ - ct₂) (M₁ - M₂) (V₁ - V₂) := by
-  unfold PhaseRel at *
-  rw [Ciphertext.phase_sub, h₁, h₂, ← map_sub, smul_sub]
-  congr 1
-  abel
+  rw [PhaseRel, Ciphertext.phase_sub, h₁, h₂, ← map_sub, smul_sub]
+  exact congrArg castPoly (by abel)
 
 /-- Integer scalar multiplication closure of `PhaseRel`. -/
 theorem phaseRel_smul {t d q : ℕ} {s : Negacyclic (ZMod q) d} (c : ℤ)
     {ct : Ciphertext d q} {M V : Negacyclic ℤ d} (h : PhaseRel t s ct M V) :
     PhaseRel t s ((c : ZMod q) • ct) (c • M) (c • V) := by
-  unfold PhaseRel at *
-  rw [Ciphertext.phase_smul, h]
-  ext i
-  simp only [Negacyclic.coeffs_smul, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add,
-    Pi.smul_apply, Pi.add_apply, smul_eq_mul]
-  push_cast
-  ring
+  rw [PhaseRel, Ciphertext.phase_smul, h, ← Int.coe_castRingHom, ← mapPoly_smul, smul_add,
+    smul_comm]
 
 /-- General BFV decryption correctness for an arbitrary integer message representative `m_int`
 whenever `2 * (t * |v_i| + (q % t) * |m_int_i|) < q` in every slot `i`. -/
@@ -213,17 +199,13 @@ theorem decrypt_correct_int {d t q : ℕ}
       2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * |m_int.coeffs i|) < (q : ℤ)) :
     decrypt t s ct = castPoly (q := t) m_int := by
   ext i
-  have hci : (ct.phase s).coeffs i =
-      (((delta q t : ℤ) * m_int.coeffs i + v.coeffs i : ℤ) : ZMod q) := by
-    rw [hphase]
-    simp only [coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
-      Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  have hb : 2 * (t * (v.coeffs i).natAbs + q % t * (m_int.coeffs i).natAbs) < q := by
-    have h := hnoise i
-    rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs] at h
-    exact_mod_cast h
-  rw [decrypt, Negacyclic.coeffs_ofCoeffs, hci, coeffs_mapPoly, Int.coe_castRingHom]
-  exact ZMod.modulusSwitch_scale_add_eq (Int.abs_eq_natAbs _).le (Int.abs_eq_natAbs _).le hb
+  rw [decrypt, Negacyclic.coeffs_ofCoeffs, hphase, coeffs_mapPoly, coeffs_mapPoly,
+    Int.coe_castRingHom, Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply,
+    Pi.smul_apply, smul_eq_mul]
+  refine ZMod.modulusSwitch_scale_add_eq (Int.abs_eq_natAbs _).le (Int.abs_eq_natAbs _).le ?_
+  have h := hnoise i
+  rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs] at h
+  exact_mod_cast h
 
 /-- BFV decryption correctness: recovers `m : Negacyclic (ZMod t) d` exactly whenever
 `ct.phase s = castPoly (Δ • plainLift m + v)` and `2 * (t * ‖v‖_∞ + (q % t) * (t - 1)) < q`. -/
@@ -234,12 +216,9 @@ theorem decrypt_correct {d t q : ℕ} [NeZero t]
     (hnoise : ∀ i : Fin d,
       2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) < (q : ℤ)) :
     decrypt t s ct = m := by
-  have hnoise' : ∀ i : Fin d,
-      2 * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * |(plainLift m).coeffs i|) < (q : ℤ) := by
-    intro i
-    have hm := mul_le_mul_of_nonneg_left (abs_plainLift_le m i) (Int.natCast_nonneg (q % t))
-    linarith [hnoise i]
-  simpa only [castPoly_plainLift] using decrypt_correct_int s ct (plainLift m) v hphase hnoise'
+  simpa only [castPoly_plainLift] using decrypt_correct_int s ct (plainLift m) v hphase fun i => by
+    linarith [hnoise i, mul_le_mul_of_nonneg_left (abs_plainLift_le m i)
+      (Int.natCast_nonneg (q % t))]
 
 /-- Rational-valued noise-bound bridge to `decrypt_correct`. -/
 theorem decrypt_correct_of_rat_bound {d t q : ℕ} [NeZero t]
@@ -249,15 +228,9 @@ theorem decrypt_correct_of_rat_bound {d t q : ℕ} [NeZero t]
     (hv : ∀ i : Fin d, |(v.coeffs i : ℚ)| ≤ B)
     (hq : 2 * ((t : ℚ) * B + ((q % t : ℕ) : ℚ) * (t - 1 : ℕ)) < (q : ℚ)) :
     decrypt t s ct = m := by
-  refine decrypt_correct s ct m v hphase fun i => ?_
-  have hi : (2 : ℚ) * ((t : ℚ) * |(v.coeffs i : ℚ)| +
-      ((q % t : ℕ) : ℚ) * (t - 1 : ℕ)) < (q : ℚ) := by
-    have hmul := mul_le_mul_of_nonneg_left (hv i) (Nat.cast_nonneg t)
-    linarith
-  have hi' : (((2 : ℤ) * ((t : ℤ) * |v.coeffs i| + ((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) : ℤ) : ℚ) <
-      ((q : ℤ) : ℚ) := by
-    simpa only [Int.cast_mul, Int.cast_add, Int.cast_abs, Int.cast_natCast, Int.cast_ofNat] using hi
-  exact Int.cast_lt.mp hi'
+  refine decrypt_correct s ct m v hphase fun i => (Int.cast_lt (R := ℚ)).mp ?_
+  simp only [Int.cast_mul, Int.cast_add, Int.cast_abs, Int.cast_natCast, Int.cast_ofNat]
+  linarith [mul_le_mul_of_nonneg_left (hv i) (Nat.cast_nonneg t)]
 
 /-- Natural-number noise-bound bridge to `decrypt_correct`. -/
 theorem decrypt_correct_of_nat_bound {d t q B : ℕ} [NeZero t]
@@ -267,10 +240,8 @@ theorem decrypt_correct_of_nat_bound {d t q B : ℕ} [NeZero t]
     (hv : ∀ i : Fin d, |v.coeffs i| ≤ B) (hq : 2 * (t * B + (q % t) * (t - 1)) < q) :
     decrypt t s ct = m := by
   refine decrypt_correct s ct m v hphase fun i => ?_
-  have hmul := mul_le_mul_of_nonneg_left (hv i) (Int.natCast_nonneg t)
-  have hq' : (2 : ℤ) * ((t : ℤ) * (B : ℤ) + ((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) < (q : ℤ) := by
-    exact_mod_cast hq
-  linarith
+  have hq' : (2 : ℤ) * ((t : ℤ) * B + ((q % t : ℕ) : ℤ) * (t - 1 : ℕ)) < q := by exact_mod_cast hq
+  linarith [mul_le_mul_of_nonneg_left (hv i) (Int.natCast_nonneg t)]
 
 /-- Fresh BFV encryption decrypts to `m` whenever `‖v‖_∞ ≤ B_v` and
 `2 * (t * B_v + (q % t) * (t - 1)) < q`. -/
@@ -293,17 +264,13 @@ private theorem plainLift_add_eq {d t : ℕ} [NeZero t] (m₁ m₂ : Negacyclic 
   ext i
   simp only [Negacyclic.coeffs_add, Pi.add_apply, coeffs_plainLift, Negacyclic.coeffs_smul,
     Pi.smul_apply, smul_eq_mul, addWrap, ZMod.val_add]
-  have hdiv := Nat.div_add_mod ((m₁.coeffs i).val + (m₂.coeffs i).val) t
-  exact_mod_cast (show (m₁.coeffs i).val + (m₂.coeffs i).val =
-    ((m₁.coeffs i).val + (m₂.coeffs i).val) % t +
-      t * (((m₁.coeffs i).val + (m₂.coeffs i).val) / t) by omega)
+  exact_mod_cast (Nat.mod_add_div ((m₁.coeffs i).val + (m₂.coeffs i).val) t).symm
 
 private theorem abs_addWrap_le_one {d t : ℕ} [NeZero t]
     (m₁ m₂ : Negacyclic (ZMod t) d) (i : Fin d) : |(addWrap m₁ m₂).coeffs i| ≤ 1 := by
-  simp only [addWrap, Negacyclic.coeffs_ofCoeffs, abs_of_nonneg (Int.natCast_nonneg _)]
-  have h1 := ZMod.val_lt (m₁.coeffs i)
-  have h2 := ZMod.val_lt (m₂.coeffs i)
-  exact_mod_cast Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by omega))
+  rw [addWrap, Negacyclic.coeffs_ofCoeffs, abs_of_nonneg (Int.natCast_nonneg _)]
+  exact_mod_cast Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul
+    (by linarith [ZMod.val_lt (m₁.coeffs i), ZMod.val_lt (m₂.coeffs i)]))
 
 /-- BFV homomorphic addition phase identity and wrap-around noise bound: modular plaintext
 wrap-around `m₁ + m₂ = (m₁ + m₂ mod t) + t • addWrap m₁ m₂` contributes `-(q % t) • addWrap m₁ m₂`
@@ -318,33 +285,24 @@ theorem phase_add_noise_le {d t q B₁ B₂ : ℕ} [NeZero t]
     (ct₁ + ct₂).phase s =
         castPoly ((delta q t : ℤ) • plainLift (m₁ + m₂) + v_add) ∧
       ∀ i : Fin d, |v_add.coeffs i| ≤ (B₁ + B₂ + q % t : ℕ) := by
-  have hqt : (t : ℤ) * ((q / t : ℕ) : ℤ) + ((q % t : ℕ) : ℤ) = (q : ℤ) := by
-    exact_mod_cast Nat.div_add_mod q t
-  have hpoly :
-      (delta q t : ℤ) • plainLift m₁ + v₁ + ((delta q t : ℤ) • plainLift m₂ + v₂) =
-        (delta q t : ℤ) • plainLift (m₁ + m₂) +
-          (v₁ + v₂ - ((q % t : ℕ) : ℤ) • addWrap m₁ m₂) +
-          (q : ℤ) • addWrap m₁ m₂ := by
-    have hsum : (delta q t : ℤ) • plainLift m₁ + (delta q t : ℤ) • plainLift m₂ =
-        (delta q t : ℤ) • (plainLift (m₁ + m₂) + (t : ℤ) • addWrap m₁ m₂) := by
-      rw [← smul_add, plainLift_add_eq]
-    ext i
-    have hsi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) hsum
-    simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_sub, Negacyclic.coeffs_smul,
-      Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hsi ⊢
-    linear_combination hsi + (addWrap m₁ m₂).coeffs i * hqt
   refine ⟨?_, fun i => ?_⟩
-  · rw [Ciphertext.phase_add, hph₁, hph₂, ← map_add, hpoly, map_add, castPoly_smul_self, add_zero]
+  · have hqt : (delta q t : ℤ) * (t : ℤ) = (q : ℤ) - (q % t : ℕ) := by
+      have h : (t : ℤ) * (delta q t : ℤ) + (q % t : ℕ) = q := by exact_mod_cast Nat.div_add_mod q t
+      linarith
+    have hrearr : (delta q t : ℤ) • plainLift m₁ + v₁ + ((delta q t : ℤ) • plainLift m₂ + v₂) =
+        (delta q t : ℤ) • (plainLift m₁ + plainLift m₂) + (v₁ + v₂) := by
+      rw [smul_add]
+      abel
+    rw [Ciphertext.phase_add, hph₁, hph₂, ← map_add, hrearr, plainLift_add_eq, smul_add,
+      ← mul_smul, hqt, sub_smul]
+    simp only [map_add, map_sub, castPoly_smul_self]
+    abel
   · simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
-      Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+      Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Nat.cast_add]
     have h1 := abs_sub (v₁.coeffs i + v₂.coeffs i) (((q % t : ℕ) : ℤ) * (addWrap m₁ m₂).coeffs i)
-    have h2 := abs_add_le (v₁.coeffs i) (v₂.coeffs i)
     rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)] at h1
-    have hw := mul_le_mul_of_nonneg_left (abs_addWrap_le_one m₁ m₂ i) (Int.natCast_nonneg (q % t))
-    have := hv₁ i
-    have := hv₂ i
-    rw [Nat.cast_add, Nat.cast_add]
-    linarith
+    linarith [abs_add_le (v₁.coeffs i) (v₂.coeffs i), hv₁ i, hv₂ i,
+      mul_le_mul_of_nonneg_left (abs_addWrap_le_one m₁ m₂ i) (Int.natCast_nonneg (q % t))]
 
 /-- BFV homomorphic addition decryption correctness: `ct₁ + ct₂` decrypts to `m₁ + m₂` whenever
 `2 * (t * (B₁ + B₂ + q % t) + (q % t) * (t - 1)) < q`. -/

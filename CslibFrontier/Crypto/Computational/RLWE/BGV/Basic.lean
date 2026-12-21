@@ -92,15 +92,9 @@ theorem castPoly_smul_nat {d q : ℕ} (c : ℕ) (p : Negacyclic ℤ d) :
 /-- Coefficientwise congruence modulo `t` is equivalent to equality under `castPoly (q := t)`. -/
 theorem modEq_iff_castPoly_eq {d t : ℕ} (p₁ p₂ : Negacyclic ℤ d) :
     (∀ i : Fin d, p₁.coeffs i ≡ p₂.coeffs i [ZMOD t]) ↔
-      castPoly (q := t) p₁ = castPoly (q := t) p₂ :=
-  ⟨fun h => by
-     ext i
-     simpa only [coeffs_mapPoly, Int.coe_castRingHom] using
-       (ZMod.intCast_eq_intCast_iff _ _ t).mpr (h i),
-   fun h i => by
-     simpa only [coeffs_mapPoly, Int.coe_castRingHom] using
-       (ZMod.intCast_eq_intCast_iff _ _ t).mp
-         (congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs i) h)⟩
+      castPoly (q := t) p₁ = castPoly (q := t) p₂ := by
+  simp only [Negacyclic.ext_iff, funext_iff, coeffs_mapPoly, Int.coe_castRingHom,
+    ZMod.intCast_eq_intCast_iff]
 
 /-! ### Symmetric BGV Encryption and Decryption -/
 
@@ -129,15 +123,13 @@ reduced modulo `t`. -/
 @[simp] theorem phase_encryptMod (t : ℕ) {d q : ℕ} (s a e : Negacyclic (ZMod q) d)
     (m : Negacyclic (ZMod t) d) :
     (encryptMod t s a e m).phase s = (t : ZMod q) • e + castPoly (centerLiftPoly m) := by
-  simp only [Ciphertext.phase, encryptMod]
-  ring
+  rw [Ciphertext.phase, encryptMod, add_assoc, add_sub_cancel_left]
 
 /-- Decryption phase of a fresh BGV ciphertext is `castPoly (centerLiftPoly m + t • e)`. -/
 @[simp] theorem phase_encrypt (t : ℕ) {d q : ℕ} (s a : Negacyclic (ZMod q) d)
     (e : Negacyclic ℤ d) (m : Negacyclic (ZMod t) d) :
     (encrypt t s a e m).phase s = castPoly (centerLiftPoly m + (t : ℤ) • e) := by
-  simp only [encrypt, phase_encryptMod, map_add, castPoly_smul_nat]
-  ring
+  rw [encrypt, phase_encryptMod, map_add, castPoly_smul_nat, add_comm]
 
 /-- General BGV decryption correctness: any ciphertext with phase `castPoly v` where `v` reduces
 to `m` modulo `t` and satisfies `2 * ‖v‖_∞ < q` decrypts to `m`. -/
@@ -157,31 +149,27 @@ theorem decrypt_correct {d t q : ℕ}
   decrypt_of_phase s ct (m_int + (t : ℤ) • e) (castPoly (q := t) m_int) hphase
     (by rw [map_add, castPoly_smul_self, add_zero]) hnoise
 
+/-- Scaling an integer polynomial by `t` scales its coefficient bound by `t`. -/
+private theorem abs_natSmul_coeffs_le {d t B : ℕ} {e : Negacyclic ℤ d}
+    (he : ∀ i : Fin d, |e.coeffs i| ≤ B) (i : Fin d) : |((t : ℤ) • e).coeffs i| ≤ (t * B : ℕ) := by
+  simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_natCast,
+    Nat.cast_mul] using mul_le_mul_of_nonneg_left (he i) (Int.natCast_nonneg t)
+
 private theorem two_mul_abs_lt_of_le {a : ℤ} {B q : ℕ} (ha : |a| ≤ B) (hq : 2 * B < q) :
     2 * |a| < q := by
-  have hq' : (2 : ℤ) * (B : ℤ) < (q : ℤ) := by exact_mod_cast hq
-  linarith
+  omega
 
 /-- Fresh BGV encryption decrypts to `m` whenever `‖e‖_∞ ≤ B_e` and
 `2 * (t / 2 + t * B_e) < q`. -/
 theorem decrypt_encrypt {d t q B_e : ℕ} [NeZero t]
     (s a : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d) (m : Negacyclic (ZMod t) d)
     (he : ∀ i : Fin d, |e.coeffs i| ≤ B_e) (hq : 2 * (t / 2 + t * B_e) < q) :
-    decrypt t s (encrypt t s a e m) = m := by
-  have hv : ∀ i : Fin d, 2 * |(centerLiftPoly m + (t : ℤ) • e).coeffs i| < q := fun i => by
-    refine two_mul_abs_lt_of_le (B := t / 2 + t * B_e) ?_ hq
-    have hm := abs_centerLiftPoly_le m i
-    have htri : |(centerLiftPoly m + (t : ℤ) • e).coeffs i| ≤
-        |(centerLiftPoly m).coeffs i| + (t : ℤ) * |e.coeffs i| := by
-      simpa only [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
-        smul_eq_mul, abs_mul, abs_of_nonneg (Int.natCast_nonneg t)] using
-        abs_add_le ((centerLiftPoly m).coeffs i) ((t : ℤ) * e.coeffs i)
-    have hmul := mul_le_mul_of_nonneg_left (he i) (Int.natCast_nonneg t)
-    rw [Nat.cast_add, Nat.cast_mul]
-    linarith
-  simpa only [castPoly_centerLiftPoly] using
-    decrypt_correct (t := t) s (encrypt t s a e m) (centerLiftPoly m) e
-      (phase_encrypt t s a e m) hv
+    decrypt t s (encrypt t s a e m) = m :=
+  (decrypt_correct (t := t) s _ (centerLiftPoly m) e (phase_encrypt t s a e m) fun i =>
+    two_mul_abs_lt_of_le (B := t / 2 + t * B_e) (by
+      simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using (abs_add_le _ _).trans
+        (add_le_add (abs_centerLiftPoly_le m i) (abs_natSmul_coeffs_le he i)))
+    hq).trans (castPoly_centerLiftPoly m)
 
 /-! ### `t`-Scaled Key-Switching Keys and Homomorphic Operations -/
 
@@ -194,12 +182,10 @@ theorem add_phase_and_noise_le {d t q B₁ B₂ : ℕ} (s : Negacyclic (ZMod q) 
     (hv₁ : ∀ i : Fin d, |v₁.coeffs i| ≤ B₁) (hv₂ : ∀ i : Fin d, |v₂.coeffs i| ≤ B₂) :
     let v_add := v₁ + v₂
     (ct₁ + ct₂).phase s = castPoly v_add ∧ castPoly (q := t) v_add = m₁ + m₂ ∧
-      ∀ i : Fin d, |v_add.coeffs i| ≤ (B₁ + B₂ : ℕ) := by
-  refine ⟨by rw [Ciphertext.phase_add, hph₁, hph₂, map_add],
-    by rw [map_add, hm₁, hm₂], fun i => ?_⟩
-  rw [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add]
-  have htri := abs_add_le (v₁.coeffs i) (v₂.coeffs i)
-  linarith [hv₁ i, hv₂ i]
+      ∀ i : Fin d, |v_add.coeffs i| ≤ (B₁ + B₂ : ℕ) :=
+  ⟨by rw [Ciphertext.phase_add, hph₁, hph₂, map_add], by rw [map_add, hm₁, hm₂], fun i => by
+    simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using
+      (abs_add_le _ _).trans (add_le_add (hv₁ i) (hv₂ i))⟩
 
 /-- BGV homomorphic addition correctness: if `2 * (B₁ + B₂) < q`, then `ct₁ + ct₂` decrypts to
 `m₁ + m₂`. -/
@@ -208,23 +194,16 @@ theorem add_correct {d t q B₁ B₂ : ℕ} (s : Negacyclic (ZMod q) d)
     (hph₁ : ct₁.phase s = castPoly v₁) (hph₂ : ct₂.phase s = castPoly v₂)
     (hm₁ : castPoly (q := t) v₁ = m₁) (hm₂ : castPoly (q := t) v₂ = m₂)
     (hv₁ : ∀ i : Fin d, |v₁.coeffs i| ≤ B₁) (hv₂ : ∀ i : Fin d, |v₂.coeffs i| ≤ B₂)
-    (hq : 2 * (B₁ + B₂) < q) : decrypt t s (ct₁ + ct₂) = m₁ + m₂ := by
-  obtain ⟨hph, hmod, hbd⟩ :=
-    add_phase_and_noise_le s ct₁ ct₂ v₁ v₂ m₁ m₂ hph₁ hph₂ hm₁ hm₂ hv₁ hv₂
-  exact decrypt_of_phase s (ct₁ + ct₂) (v₁ + v₂) (m₁ + m₂) hph hmod
-    fun i => two_mul_abs_lt_of_le (hbd i) hq
+    (hq : 2 * (B₁ + B₂) < q) : decrypt t s (ct₁ + ct₂) = m₁ + m₂ :=
+  let ⟨hph, hmod, hbd⟩ := add_phase_and_noise_le s ct₁ ct₂ v₁ v₂ m₁ m₂ hph₁ hph₂ hm₁ hm₂ hv₁ hv₂
+  decrypt_of_phase s _ _ _ hph hmod fun i => two_mul_abs_lt_of_le (hbd i) hq
 
-/-- Scaling an integer polynomial by `t` scales its coefficient bound by `t`. -/
-private theorem abs_natSmul_coeffs_le {d t B : ℕ} {e : Negacyclic ℤ d}
-    (he : ∀ i : Fin d, |e.coeffs i| ≤ B) (i : Fin d) : |((t : ℤ) • e).coeffs i| ≤ (t * B : ℕ) := by
-  rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-    abs_of_nonneg (Int.natCast_nonneg t), Nat.cast_mul]
-  exact mul_le_mul_of_nonneg_left (he i) (Int.natCast_nonneg t)
-
-/-- Key-switching with `t`-scaled key errors `t • e_int j` produces the `t`-scaled gadget error. -/
-private theorem dotProduct_natSmul {d t ℓ : ℕ} (u e_int : Fin ℓ → Negacyclic ℤ d) :
-    (u ⬝ᵥ fun j => (t : ℤ) • e_int j) = (t : ℤ) • (u ⬝ᵥ e_int) :=
-  dotProduct_smul (t : ℤ) u e_int
+private theorem ksNoise_bound_comm {x : ℤ} {t ℓ d b B_ksk : ℕ}
+    (hx : x ≤ ℓ * d * (2 ^ b - 1 : ℕ) * (t * B_ksk : ℕ)) :
+    x ≤ (t * ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) := by
+  refine hx.trans_eq ?_
+  push_cast
+  ring
 
 /-- Phase, residue, and key-switching noise of `mulRelin` under a `t`-scaled relinearization key
 for `s^2 → s` (key errors `t • e_int j`): the integer phase is `v₁ * v₂ + t • e_ks`, it reduces to
@@ -243,15 +222,13 @@ theorem mulRelin_phase_and_ksNoise_le {d t q : ℕ} [NeZero q] (b ℓ B_ksk : �
     (mulRelin b ℓ rlk ct₁ ct₂).phase s = castPoly (v₁ * v₂ + (t : ℤ) • e_ks) ∧
       castPoly (q := t) (v₁ * v₂ + (t : ℤ) • e_ks) = m₁ * m₂ ∧
       ∀ i : Fin d, |((t : ℤ) • e_ks).coeffs i| ≤ (t * ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) := by
-  obtain ⟨hrelin_ph, hrelin_bd⟩ := relin_phase_and_noise_le b ℓ (t * B_ksk) hq s rlk _ hrlk
+  obtain ⟨hph, hbd⟩ := relin_phase_and_noise_le b ℓ (t * B_ksk) hq s rlk ((t : ℤ) • e_int) hrlk
     (fun j => abs_natSmul_coeffs_le (he j)) (tensorMul ct₁ ct₂)
-  simp only [dotProduct_natSmul] at hrelin_ph hrelin_bd
-  refine ⟨?_, by rw [map_add, map_mul, hm₁, hm₂, castPoly_smul_self, add_zero], fun i => ?_⟩
-  · rw [mulRelin, hrelin_ph, phase_tensorMul, hph₁, hph₂, ← map_mul, ← map_add]
-    rfl
-  · have hcomm : ((ℓ * d * (2 ^ b - 1) * (t * B_ksk) : ℕ) : ℤ) =
-        ((t * ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℤ) := by push_cast; ring
-    exact hcomm ▸ hrelin_bd i
+  rw [dotProduct_smul] at hph hbd
+  exact ⟨by simpa only [mulRelin, phase_tensorMul, hph₁, hph₂, ← map_mul, ← map_add,
+      show (tensorMul ct₁ ct₂).c2 = ct₁.mask * ct₂.mask by simp only [tensorMul]] using hph,
+    by rw [map_add, map_mul, hm₁, hm₂, castPoly_smul_self, add_zero],
+    fun i => ksNoise_bound_comm (hbd i)⟩
 
 /-- BGV multiplication + relinearization phase and sharp `ℓ_∞` noise bound: under a `t`-scaled
 relinearization key for `s^2 → s` (key errors `t • e_int j`), `mulRelin b ℓ rlk ct₁ ct₂` has
@@ -274,13 +251,10 @@ theorem mul_phase_and_noise_le {d t q : ℕ} [NeZero q] (b ℓ B_ksk B₁ B₂ :
       ∀ i : Fin d, |v_mul.coeffs i| ≤ (d * B₁ * B₂ + t * ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) := by
   obtain ⟨hph, hmod, hks⟩ := mulRelin_phase_and_ksNoise_le b ℓ B_ksk hq s rlk e_int hrlk he
     ct₁ ct₂ v₁ v₂ m₁ m₂ hph₁ hph₂ hm₁ hm₂
-  refine ⟨hph, hmod, fun i => ?_⟩
-  rw [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add]
-  have hprod : |(v₁ * v₂).coeffs i| ≤ (d * B₁ * B₂ : ℕ) := by
-    simpa only [Negacyclic.coeffs_mul, Nat.cast_mul] using abs_negacyclicMul_le hv₁ hv₂ i
-  have htri := abs_add_le ((v₁ * v₂).coeffs i)
-    (((t : ℤ) • (polyDecomp b ℓ (ct₁.mask * ct₂.mask) ⬝ᵥ e_int)).coeffs i)
-  linarith [hks i]
+  exact ⟨hph, hmod, fun i => by
+    simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using (abs_add_le _ _).trans
+      (add_le_add (by simpa only [Negacyclic.coeffs_mul, Nat.cast_mul] using
+        abs_negacyclicMul_le hv₁ hv₂ i) (hks i))⟩
 
 /-- BGV homomorphic multiplication correctness: whenever
 `2 * (d * B₁ * B₂ + t * ℓ * d * (2^b - 1) * B_ksk) < q`, `mulRelin b ℓ rlk ct₁ ct₂` decrypts to
@@ -295,11 +269,10 @@ theorem mul_correct {d t q : ℕ} [NeZero q] (b ℓ B_ksk B₁ B₂ : ℕ)
     (hm₁ : castPoly (q := t) v₁ = m₁) (hm₂ : castPoly (q := t) v₂ = m₂)
     (hv₁ : ∀ i : Fin d, |v₁.coeffs i| ≤ B₁) (hv₂ : ∀ i : Fin d, |v₂.coeffs i| ≤ B₂)
     (hdec : 2 * (d * B₁ * B₂ + t * ℓ * d * (2 ^ b - 1) * B_ksk) < q) :
-    decrypt t s (mulRelin b ℓ rlk ct₁ ct₂) = m₁ * m₂ := by
-  obtain ⟨hph, hmod, hbd⟩ := mul_phase_and_noise_le b ℓ B_ksk B₁ B₂ hq s rlk e_int
+    decrypt t s (mulRelin b ℓ rlk ct₁ ct₂) = m₁ * m₂ :=
+  let ⟨hph, hmod, hbd⟩ := mul_phase_and_noise_le b ℓ B_ksk B₁ B₂ hq s rlk e_int
     hrlk he ct₁ ct₂ v₁ v₂ m₁ m₂ hph₁ hph₂ hm₁ hm₂ hv₁ hv₂
-  exact decrypt_of_phase s (mulRelin b ℓ rlk ct₁ ct₂) _ (m₁ * m₂) hph hmod
-    fun i => two_mul_abs_lt_of_le (hbd i) hdec
+  decrypt_of_phase s _ _ _ hph hmod fun i => two_mul_abs_lt_of_le (hbd i) hdec
 
 /-- Exact phase and sharp `ℓ_∞` noise bound for `automorphKeySwitch` under a `t`-scaled
 automorphism key-switching key. -/
@@ -317,19 +290,13 @@ theorem automorphKeySwitch_phase_and_noise_le {d t q : ℕ} [NeZero q]
     (automorphKeySwitch b ℓ k hk autk ct).phase s = castPoly v_aut ∧
       castPoly (q := t) v_aut = galoisAutomorph k hk m ∧
       ∀ i : Fin d, |v_aut.coeffs i| ≤ (B + t * ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) := by
-  obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le b ℓ (t * B_ksk) hq k hk s autk _
-    haut (fun j => abs_natSmul_coeffs_le (he j)) ct
-  simp only [dotProduct_natSmul] at hks_ph hks_bd
-  refine ⟨by rw [hks_ph, hph, ← mapPoly_galoisAutomorph, ← map_sub],
-    by rw [map_sub, mapPoly_galoisAutomorph, hm, castPoly_smul_self, sub_zero], fun i => ?_⟩
-  rw [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add]
-  have htau := abs_galoisAutomorph_le hk hcop hv i
-  have hsc := hks_bd i
-  have hcomm : ((ℓ : ℤ) * d * ((2 ^ b - 1 : ℕ) : ℤ) * ((t * B_ksk : ℕ) : ℤ)) =
-      ((t * ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℤ) := by push_cast; ring
-  have htri := abs_sub ((galoisAutomorph k hk v).coeffs i)
-    (((t : ℤ) • (polyDecomp b ℓ (galoisAutomorph k hk ct.mask) ⬝ᵥ e_int)).coeffs i)
-  linarith
+  obtain ⟨hks_ph, hks_bd⟩ := phase_automorphKeySwitch_noise_le b ℓ (t * B_ksk) hq k hk s autk
+    ((t : ℤ) • e_int) haut (fun j => abs_natSmul_coeffs_le (he j)) ct
+  rw [dotProduct_smul] at hks_ph hks_bd
+  exact ⟨by rw [hks_ph, hph, ← mapPoly_galoisAutomorph, ← map_sub],
+    by rw [map_sub, mapPoly_galoisAutomorph, hm, castPoly_smul_self, sub_zero], fun i => by
+      simpa only [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add] using (abs_sub _ _).trans
+        (add_le_add (abs_galoisAutomorph_le hk hcop hv i) (ksNoise_bound_comm (hks_bd i)))⟩
 
 /-- BGV Galois automorphism key-switching correctness: whenever
 `2 * (B + t * ℓ * d * (2^b - 1) * B_ksk) < q`, `automorphKeySwitch` decrypts to `τ_k(m)`. -/
@@ -341,10 +308,9 @@ theorem automorphKeySwitch_correct {d t q : ℕ} [NeZero q] (b ℓ B_ksk B : ℕ
     (m : Negacyclic (ZMod t) d) (hph : ct.phase s = castPoly v)
     (hm : castPoly (q := t) v = m) (hv : ∀ i : Fin d, |v.coeffs i| ≤ B)
     (hdec : 2 * (B + t * ℓ * d * (2 ^ b - 1) * B_ksk) < q) :
-    decrypt t s (automorphKeySwitch b ℓ k hk autk ct) = galoisAutomorph k hk m := by
-  obtain ⟨hph', hmod', hbd'⟩ := automorphKeySwitch_phase_and_noise_le b ℓ B_ksk B hq
+    decrypt t s (automorphKeySwitch b ℓ k hk autk ct) = galoisAutomorph k hk m :=
+  let ⟨hph', hmod', hbd'⟩ := automorphKeySwitch_phase_and_noise_le b ℓ B_ksk B hq
     k hk hcop s autk e_int haut he ct v m hph hm hv
-  exact decrypt_of_phase s (automorphKeySwitch b ℓ k hk autk ct) _ _ hph' hmod'
-    fun i => two_mul_abs_lt_of_le (hbd' i) hdec
+  decrypt_of_phase s _ _ _ hph' hmod' fun i => two_mul_abs_lt_of_le (hbd' i) hdec
 
 end Cslib.Crypto.RLWE.BGV
