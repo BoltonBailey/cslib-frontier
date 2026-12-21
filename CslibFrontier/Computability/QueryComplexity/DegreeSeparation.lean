@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Degree
+public import CslibFrontier.Foundations.BooleanAnalysis.HemiIcosahedron
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.DecisionTree.Sensitivity
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
@@ -82,62 +83,57 @@ open Cslib.BitString Cslib.DecisionTree Finset
 
 /-! ### Kushilevitz's 6-variable hemi-icosahedron function -/
 
-/-- The degree-`3` polynomial `p₆` of the 6-vertex, 15-edge, 10-triangle triangulation of `ℝℙ²`,
-over any ring `R`. -/
-@[expose] def kushilevitz6Poly {R : Type*} [Ring R] (b : Fin 6 → R) : R :=
-  (b 0 + b 1 + b 2 + b 3 + b 4 + b 5)
-    - (b 0 * b 1 + b 0 * b 2 + b 0 * b 3 + b 0 * b 4 + b 0 * b 5
-      + b 1 * b 2 + b 1 * b 3 + b 1 * b 4 + b 1 * b 5
-      + b 2 * b 3 + b 2 * b 4 + b 2 * b 5 + b 3 * b 4 + b 3 * b 5 + b 4 * b 5)
-    + (b 0 * b 1 * b 2 + b 0 * b 2 * b 3 + b 0 * b 3 * b 4 + b 0 * b 4 * b 5 + b 0 * b 5 * b 1
-      + b 1 * b 2 * b 4 + b 2 * b 3 * b 5 + b 3 * b 4 * b 1 + b 4 * b 5 * b 2 + b 5 * b 1 * b 3)
-
 /-- Kushilevitz's 6-variable Boolean function ([NisanWigderson1995]; [KushilevitzNisan1997];
-[BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)): `true` iff the degree-`3` hemi-icosahedron
-polynomial of the 6-vertex, 15-edge, 10-triangle triangulation of `ℝℙ²` evaluates to `1`. -/
+[BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)): `Cslib.BitString.hemiIcosahedron`
+reindexed by swapping coordinates `3` and `5`. -/
 @[expose] def kushilevitz6 (x : BitString 6) : Bool :=
-  decide (kushilevitz6Poly (R := ℤ) (fun j => (x j).toNat) = 1)
-
-/-- Exact degree-`3` real multilinear polynomial formula for `kushilevitz6`. -/
-private theorem bitVal_kushilevitz6 (x : BitString 6) :
-    bitVal ℝ (kushilevitz6 x) = kushilevitz6Poly (R := ℝ) (fun j => bitVal ℝ (x j)) := by
-  have hb (b : Bool) : bitVal ℝ b = ((b.toNat : ℤ) : ℝ) := by cases b <;> simp
-  have hv : (fun j : Fin 6 => ((x j).toNat : ℤ)) =
-      ![((x 0).toNat : ℤ), (x 1).toNat, (x 2).toNat, (x 3).toNat, (x 4).toNat, (x 5).toNat] :=
-    funext fun j => by fin_cases j <;> rfl
-  rw [kushilevitz6, hb, hv, ← (by decide : ∀ b0 b1 b2 b3 b4 b5 : Bool,
-    let v : Fin 6 → ℤ := ![b0.toNat, b1.toNat, b2.toNat, b3.toNat, b4.toNat, b5.toNat]
-    kushilevitz6Poly v = ((decide (kushilevitz6Poly v = 1)).toNat : ℤ))]
-  simp only [kushilevitz6Poly, ← hv, hb, Int.cast_add, Int.cast_sub, Int.cast_mul]
+  hemiIcosahedron (x ∘ Equiv.swap (3 : Fin 6) 5)
 
 /-- `kushilevitz6` evaluates to `false` on the all-`false` string. -/
 @[simp] theorem kushilevitz6_false : kushilevitz6 (fun _ => false) = false := by
-  decide
+  simp [kushilevitz6]
 
 /-- Flipping any single bit of `0⁶` turns `kushilevitz6` to `true`. -/
 theorem kushilevitz6_update_true (j : Fin 6) :
     kushilevitz6 (Function.update (fun _ => false) j true) = true := by
-  fin_cases j <;> decide
+  simpa [kushilevitz6, Function.update_comp_equiv] using
+    hemiIcosahedron_update_true (Equiv.swap (3 : Fin 6) 5 j)
 
 /-- Fixing `x₃ = x₄ = x₅ = false` restricts `kushilevitz6` to `x₀ ∨ x₁ ∨ x₂`. -/
 private theorem kushilevitz6_restrict_three {x : BitString 6}
     (h3 : x 3 = false) (h4 : x 4 = false) (h5 : x 5 = false) :
     kushilevitz6 x = (x 0 || x 1 || x 2) := by
-  simp only [kushilevitz6, kushilevitz6Poly, h3, h4, h5]
-  cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
+  have h0 : Equiv.swap (3 : Fin 6) 5 0 = 0 := by decide
+  have h1 : Equiv.swap (3 : Fin 6) 5 1 = 1 := by decide
+  have h2 : Equiv.swap (3 : Fin 6) 5 2 = 2 := by decide
+  have h4' : Equiv.swap (3 : Fin 6) 5 4 = 4 := by decide
+  simpa [kushilevitz6, h0, h1, h2] using
+    hemiIcosahedron_restrict_three (x := x ∘ Equiv.swap (3 : Fin 6) 5)
+      (by simpa using h5) (by simpa [h4'] using h4) (by simpa using h3)
 
-/-- `kushilevitz6` has real polynomial degree at most `3`. -/
-private theorem kushilevitz6_mem_lowDegree :
-    (fun x : BitString 6 => bitVal ℝ (kushilevitz6 x)) ∈ lowDegree ℝ (Fin 6) 3 := by
-  have hm (j : Fin 6) := bitVal_mem_lowDegree (R := ℝ) j
-  have h1 (j : Fin 6) := lowDegree_mono (by omega : 1 ≤ 3) (hm j)
-  have h2 (i j : Fin 6) := lowDegree_mono (by omega : 1 + 1 ≤ 3) (mul_mem_lowDegree (hm i) (hm j))
-  have h3 (i j k : Fin 6) := mul_mem_lowDegree (mul_mem_lowDegree (hm i) (hm j)) (hm k)
-  rw [funext bitVal_kushilevitz6]
-  change kushilevitz6Poly (R := BitString 6 → ℝ) (fun j x => bitVal ℝ (x j)) ∈ _
-  rw [kushilevitz6Poly]
-  refine add_mem (sub_mem ?_ ?_) ?_ <;>
-    repeat' first | refine add_mem ?_ ?_ | exact h1 _ | exact h2 _ _ | exact h3 _ _ _
+/-- `kushilevitz6` has exact real polynomial degree `3`. -/
+theorem degree_kushilevitz6 : degree kushilevitz6 = 3 := by
+  rw [degree_eq_totalDegree_signVal, ← totalDegree_signVal_hemiIcosahedron]
+  let e : Equiv.Perm (Fin 6) := Equiv.swap 3 5
+  have hcoeff (S : Finset (Fin 6)) :
+      fourierCoeff (fun x => signVal (kushilevitz6 x)) S =
+        fourierCoeff (fun x => signVal (hemiIcosahedron x)) (S.map e.toEmbedding) := by
+    simpa [kushilevitz6, e, Equiv.symm_swap, Function.comp_def] using
+      fourierCoeff_comp_arrowCongr e (fun x => signVal (hemiIcosahedron x)) S
+  refine le_antisymm ?_ ?_
+  · rw [totalDegree_le_iff_fourierCoeff_eq_zero]
+    intro S hS
+    rw [hcoeff]
+    exact totalDegree_le_iff_fourierCoeff_eq_zero.mp le_rfl _
+      (by simpa only [Finset.card_map] using hS)
+  · rw [totalDegree_le_iff_fourierCoeff_eq_zero]
+    intro S hS
+    have hS' : S = (S.map e.toEmbedding).map e.toEmbedding := by
+      ext i
+      simp [e]
+    rw [hS', ← hcoeff]
+    exact totalDegree_le_iff_fourierCoeff_eq_zero.mp le_rfl _
+      (by simpa only [Finset.card_map] using hS)
 
 /-! ### Iterated composition `kushilevitzIter t` on `6 ^ t` variables -/
 
@@ -209,7 +205,7 @@ private theorem kushilevitzIter_mem_lowDegree (t : ℕ) :
     rw [pow_succ' 3 t]
     exact comp_mem_lowDegree_mul
       (fun j => comp_mem_lowDegree (fun i => bitVal_mem_lowDegree _) ih)
-      kushilevitz6_mem_lowDegree
+      (degree_le_iff_mem_lowDegree.1 degree_kushilevitz6.le)
 
 /-! ### Exact real degree `3 ^ t` via `OR_{3 ^ t}` restriction -/
 
@@ -268,15 +264,6 @@ theorem degree_kushilevitzIter (t : ℕ) :
     ((degree_le_iff_mem_lowDegree (f := kushilevitzIter t)).1 le_rfl)
   simpa only [kushilevitzIter_extendThree, degree_threshold_one_right] using
     degree_le_iff_mem_lowDegree.2 hcomp
-
-/-- `kushilevitz6` has exact real polynomial degree `3`. -/
-theorem degree_kushilevitz6 : degree kushilevitz6 = 3 := by
-  refine le_antisymm (degree_le_iff_mem_lowDegree.2 kushilevitz6_mem_lowDegree) ?_
-  have hcomp := comp_mem_lowDegree
-    (φ := fun (x : BitString (6 ^ 1)) (j : Fin 6) => x (finProdFinEquiv (⟨0, Nat.one_pos⟩, j)))
-    (fun j => bitVal_mem_lowDegree _) ((degree_le_iff_mem_lowDegree (f := kushilevitz6)).1 le_rfl)
-  simpa only [degree_kushilevitzIter, pow_one] using
-    (degree_le_iff_mem_lowDegree (f := kushilevitzIter 1)).2 hcomp
 
 /-- **Nisan–Wigderson / Kushilevitz exact `log₃ 6 ≈ 1.6309` query-vs-degree separation**:
 for every `t : ℕ`, `DecisionTree.complexity (kushilevitzIter t) = (degree (kushilevitzIter t)) ^
