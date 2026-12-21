@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.DataStructure.BTree.Height
 public import CslibFrontier.DataStructure.BTree.Lookup
 public import Mathlib.Order.Interval.Finset.Nat
-import CslibFrontier.Tactic.UpdateSimp
+
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Flat Word-RAM Arena Representation and Split/Insert Operations for Classic B-Trees
@@ -92,26 +93,35 @@ open Cslib.DataStructure Cslib.WordRAM
 
 theorem nodeAddr_lt_arena {base t u o capNodes : ℕ} (hu : u < capNodes) (ho : o < nodeStride t) :
     nodeAddr base t u + o < base + arenaWords t capNodes := by
+  have hmul : (u + 1) * nodeStride t ≤ capNodes * nodeStride t := Nat.mul_le_mul_right _ hu
+  rw [Nat.add_mul, Nat.one_mul] at hmul
   unfold nodeAddr arenaWords
-  stride_omega
+  nat_farkas
 
-theorem base_lt_nodeAddr (base t u o : ℕ) : base + 1 < nodeAddr base t u + o := by
-  simp only [nodeAddr]; omega
+theorem base_lt_nodeAddr (base t u o : ℕ) : base + 1 < nodeAddr base t u + o :=
+  Nat.lt_of_lt_of_le (Nat.lt_succ_self _)
+    ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
 
 theorem nodeAddr_sep (base t : ℕ) {u v : ℕ} (huv : u ≠ v) :
     nodeAddr base t u + nodeStride t ≤ nodeAddr base t v ∨
       nodeAddr base t v + nodeStride t ≤ nodeAddr base t u := by
   wlog hlt : u < v generalizing u v
-  · exact (this huv.symm (by omega)).symm
+  · exact (this huv.symm (by nat_farkas)).symm
   left
+  have hmul : (u + 1) * nodeStride t ≤ v * nodeStride t := Nat.mul_le_mul_right _ hlt
+  rw [Nat.add_mul, Nat.one_mul] at hmul
   unfold nodeAddr
-  stride_omega
+  nat_farkas
 
 theorem nodeAddr_disjoint {base t u v o₁ o₂ : ℕ} (huv : u ≠ v)
     (ho₁ : o₁ < nodeStride t) (ho₂ : o₂ < nodeStride t) :
     nodeAddr base t u + o₁ ≠ nodeAddr base t v + o₂ := by
-  have := nodeAddr_sep base t huv
-  omega
+  rcases nodeAddr_sep base t huv with h | h <;> nat_farkas
+
+private theorem nodeAddr_outside {base t w u o : ℕ} (hwu : w ≠ u) (ho : o < nodeStride t) :
+    nodeAddr base t w + o < nodeAddr base t u ∨
+      nodeAddr base t u + nodeStride t ≤ nodeAddr base t w + o :=
+  (nodeAddr_sep base t hwu).imp (fun _ => by nat_farkas) fun _ => by nat_farkas
 
 /-- Leaf flag (`1` = leaf, `0` = internal) of node `u`. -/
 @[expose] def leafFlag (base t : ℕ) (mem : ℕ → ℕ) (u : ℕ) : ℕ :=
@@ -193,14 +203,11 @@ theorem mem_children_readTree_succ_iff (l base t : ℕ) (mem : ℕ → ℕ) (u :
     c ∈ (readTree (l + 1) base t mem u).children ↔
       ∃ j < numKeys base t mem u + 1, c = readTree l base t mem (childAt base t mem u j) := by
   simp only [readTree, BTree.children_node, List.mem_cons, List.mem_map, List.mem_ofFn]
-  constructor
-  · rintro (rfl | ⟨_, ⟨i, rfl⟩, rfl⟩)
-    · exact ⟨0, by omega, rfl⟩
-    · exact ⟨i.val + 1, by omega, rfl⟩
-  · rintro ⟨j, hj, rfl⟩
-    cases j with
-    | zero => exact Or.inl rfl
-    | succ i => exact Or.inr ⟨_, ⟨⟨i, by omega⟩, rfl⟩, rfl⟩
+  refine ⟨?_, fun ⟨j, hj, h⟩ => h ▸ match j, hj with
+    | 0, _ => Or.inl rfl
+    | i + 1, hj => Or.inr ⟨_, ⟨⟨i, Nat.lt_of_succ_lt_succ hj⟩, rfl⟩, rfl⟩⟩
+  rintro (rfl | ⟨_, ⟨i, rfl⟩, rfl⟩)
+  exacts [⟨0, Nat.zero_lt_succ _, rfl⟩, ⟨i.val + 1, Nat.succ_lt_succ i.isLt, rfl⟩]
 
 /-! ## 3. Structural validity (`ValidNode`) and memory framing -/
 
@@ -259,8 +266,8 @@ private theorem fields_eq_of_cells {base t u : ℕ} {mem mem' : ℕ → ℕ} (ht
         valAt base t mem' u i = valAt base t mem u i ∧
           childAt base t mem' u i = childAt base t mem u i := by
   have hst : nodeStride t = 6 * t := rfl
-  refine ⟨h 0 (by omega), h 1 (by omega), fun i hi => ⟨?_, ?_, ?_⟩⟩ <;>
-    simp only [keyAt, valAt, childAt, Nat.add_assoc] <;> exact h _ (by omega)
+  refine ⟨h 0 (by nat_farkas), h 1 (by nat_farkas), fun i hi => ⟨?_, ?_, ?_⟩⟩ <;>
+    simp only [keyAt, valAt, childAt, Nat.add_assoc] <;> exact h _ (by nat_farkas)
 
 /-- Rebuild an internal node `w` of `mem'` whose `n` children are the window at offset `off` of
 the children of `c` in `mem`, when each child in the window is unchanged and avoids `w`. -/
@@ -282,12 +289,12 @@ private theorem window_valid {l base t : ℕ} {mem mem' : ℕ → ℕ} {c w off 
   · simp only [ValidNode, hnk]
     refine ⟨hlf, hn, hn₂, fun j hj => ?_, fun j₁ j₂ hj₁ hj₂ hne => ?_⟩
     · rw [hcid j hj, hset j hj, hnkc j hj]
-      exact ⟨hvc j hj, hv.child_numKeys_ge (by omega), hw j hj⟩
+      exact ⟨hvc j hj, hv.child_numKeys_ge (by nat_farkas), hw j hj⟩
     · rw [hcid j₁ hj₁, hcid j₂ hj₂, hset j₁ hj₁, hset j₂ hj₂]
-      exact hv.2.2.2.2 _ _ (by omega) (by omega) (by omega)
+      exact hv.2.2.2.2 _ _ (by nat_farkas) (by nat_farkas) (by nat_farkas)
   · rw [mem_readNodeSet_succ, hnk]
-    refine or_congr Iff.rfl (exists_congr fun j => and_congr_right fun hj => ?_)
-    rw [hcid j hj, hset j hj]
+    exact or_congr Iff.rfl (exists_congr fun j => and_congr_right fun hj =>
+      (hcid j hj).symm ▸ (hset j hj).symm ▸ Iff.rfl)
 
 /-- Every valid node decodes to a balanced `BTree` of exact height `l + 1`. -/
 theorem ValidNode.balanced_and_height {l base t : ℕ} {mem : ℕ → ℕ} {u : ℕ}
@@ -298,43 +305,30 @@ theorem ValidNode.balanced_and_height {l base t : ℕ} {mem : ℕ → ℕ} {u : 
     exact BTree.balanced_node_of_forall .leaf
       (List.forall_mem_ofFn_iff.mpr fun _ => ⟨.leaf, rfl⟩)
   | succ l ih =>
-    obtain ⟨_, _, _, hch, _⟩ := hv
-    obtain ⟨hb₀, hh₀⟩ := ih (hch 0 (by omega)).1
-    have hboth := BTree.balanced_node_of_forall
-      (first := readTree l base t mem (childAt base t mem u 0))
-      (rest := List.ofFn fun i : Fin (numKeys base t mem u) =>
-        (keyAt base t mem u i.val, valAt base t mem u i.val,
-          readTree l base t mem (childAt base t mem u (i.val + 1))))
-      hb₀ (by
-        simp only [List.forall_mem_ofFn_iff]
-        intro ⟨i, hi⟩
-        obtain ⟨hbi, hhi⟩ := ih (hch (i + 1) (by omega)).1
-        exact ⟨hbi, hhi.trans hh₀.symm⟩)
-    exact ⟨hboth.1, hboth.2.trans (by omega)⟩
+    obtain ⟨hb₀, hh₀⟩ := ih (hv.2.2.2.1 0 (Nat.zero_lt_succ _)).1
+    exact (BTree.balanced_node_of_forall hb₀ (List.forall_mem_ofFn_iff.mpr fun ⟨i, hi⟩ =>
+      let ⟨hbi, hhi⟩ := ih (hv.2.2.2.1 (i + 1) (Nat.succ_lt_succ hi)).1
+      ⟨hbi, hhi.trans hh₀.symm⟩)).imp id (·.trans (congrArg Nat.succ hh₀))
 
 theorem ValidNode.occupied_of_le {l base t : ℕ} {mem : ℕ → ℕ} {u : ℕ}
     (hv : ValidNode l base t mem u) (hle : t - 1 ≤ numKeys base t mem u) :
-    BTree.Occupied t (readTree l base t mem u) := by
-  induction l generalizing u with
-  | zero =>
-    exact .node (hle.trans_eq List.length_ofFn.symm) (List.length_ofFn.trans_le hv.2.2) .leaf
+    BTree.Occupied t (readTree l base t mem u) := match l with
+  | 0 => .node (hle.trans_eq List.length_ofFn.symm) (List.length_ofFn.trans_le hv.2.2) .leaf
       (List.forall_mem_ofFn_iff.mpr fun _ => .leaf)
-  | succ l ih =>
-    obtain ⟨_, _, hm₂, hch, _⟩ := hv
-    exact .node (hle.trans_eq List.length_ofFn.symm) (List.length_ofFn.trans_le hm₂)
-      (ih (hch 0 (by omega)).1 (hch 0 (by omega)).2.1)
+  | _ + 1 => .node (hle.trans_eq List.length_ofFn.symm) (List.length_ofFn.trans_le hv.2.2.1)
+      ((hv.2.2.2.1 0 (Nat.zero_lt_succ _)).1.occupied_of_le (hv.2.2.2.1 0 (Nat.zero_lt_succ _)).2.1)
       (List.forall_mem_ofFn_iff.mpr fun ⟨i, hi⟩ =>
-        ih (hch (i + 1) (by omega)).1 (hch (i + 1) (by omega)).2.1)
+        (hv.2.2.2.1 (i + 1) (Nat.succ_lt_succ hi)).1.occupied_of_le
+          (hv.2.2.2.1 (i + 1) (Nat.succ_lt_succ hi)).2.1)
 
 theorem ValidNode.occupied_children {l base t : ℕ} {mem : ℕ → ℕ} {u : ℕ}
     (hv : ValidNode l base t mem u) :
-    ∀ c ∈ (readTree l base t mem u).children, BTree.Occupied t c := by
-  intro c hc
-  cases l with
-  | zero => exact (mem_children_readTree_zero_iff ..).mp hc ▸ .leaf
-  | succ l =>
-    obtain ⟨j, hj, rfl⟩ := (mem_children_readTree_succ_iff ..).mp hc
-    exact (hv.2.2.2.1 j hj).1.occupied_of_le (hv.2.2.2.1 j hj).2.1
+    ∀ c ∈ (readTree l base t mem u).children, BTree.Occupied t c :=
+  fun _ hc => match l with
+  | 0 => (mem_children_readTree_zero_iff ..).mp hc ▸ .leaf
+  | _ + 1 =>
+    let ⟨j, hj, h⟩ := (mem_children_readTree_succ_iff ..).mp hc
+    h ▸ (hv.2.2.2.1 j hj).1.occupied_of_le (hv.2.2.2.1 j hj).2.1
 
 /-! ## 4. Membership in `toList` and strict key-order predicate (`SortedNode`) -/
 
@@ -342,11 +336,7 @@ private theorem mem_toListRest_ofFn {m : ℕ} (f : Fin m → BTree.Triple ℕ �
     p ∈ BTree.toListRest (List.ofFn f) ↔
       ∃ i : Fin m, p = ((f i).1, (f i).val) ∨ p ∈ (f i).child.toList := by
   simp only [BTree.toListRest_eq_flatMap, List.mem_flatMap, List.mem_ofFn, List.mem_cons]
-  constructor
-  · rintro ⟨_, ⟨i, rfl⟩, hp⟩
-    exact ⟨i, hp⟩
-  · rintro ⟨i, hp⟩
-    exact ⟨f i, ⟨i, rfl⟩, hp⟩
+  exact ⟨fun ⟨_, ⟨i, rfl⟩, hp⟩ => ⟨i, hp⟩, fun ⟨i, hp⟩ => ⟨f i, ⟨i, rfl⟩, hp⟩⟩
 
 theorem toList_readTree_zero (base t : ℕ) (mem : ℕ → ℕ) (u : ℕ) :
     (readTree 0 base t mem u).toList =
@@ -370,16 +360,13 @@ theorem mem_toList_readTree_succ (l base t : ℕ) (mem : ℕ → ℕ) (u : ℕ) 
           p ∈ (readTree l base t mem (childAt base t mem u j)).toList := by
   simp only [readTree, BTree.toList_node, List.mem_append, mem_toListRest_ofFn,
     BTree.Triple.val_mk, BTree.Triple.child_mk]
-  constructor
-  · rintro (hp0 | ⟨⟨i, hi⟩, rfl | hpi⟩)
-    · exact Or.inr ⟨0, by omega, hp0⟩
-    · exact Or.inl ⟨i, hi, rfl⟩
-    · exact Or.inr ⟨i + 1, by omega, hpi⟩
-  · rintro (⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩)
-    · exact Or.inr ⟨⟨i, hi⟩, Or.inl rfl⟩
-    · cases j with
-      | zero => exact Or.inl hpj
-      | succ i => exact Or.inr ⟨⟨i, by omega⟩, Or.inr hpj⟩
+  exact ⟨fun
+    | Or.inl hp0 => Or.inr ⟨0, Nat.zero_lt_succ _, hp0⟩
+    | Or.inr ⟨⟨i, hi⟩, Or.inl h⟩ => Or.inl ⟨i, hi, h⟩
+    | Or.inr ⟨⟨i, hi⟩, Or.inr hpi⟩ => Or.inr ⟨i + 1, Nat.succ_lt_succ hi, hpi⟩, fun
+    | Or.inl ⟨i, hi, h⟩ => Or.inr ⟨⟨i, hi⟩, Or.inl h⟩
+    | Or.inr ⟨0, _, hpj⟩ => Or.inl hpj
+    | Or.inr ⟨i + 1, hj, hpj⟩ => Or.inr ⟨⟨i, Nat.lt_of_succ_lt_succ hj⟩, Or.inr hpj⟩⟩
 
 /-- Index-level strict key-order predicate for a subtree of height `l + 1` at node `u`. -/
 def SortedNode : ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → Prop
@@ -419,65 +406,61 @@ private theorem window_sorted {l base t : ℕ} {mem mem' : ℕ → ℕ} {c w off
   obtain ⟨hkeys, -, hleft, hright⟩ := hs
   simp only [SortedNode, hnk]
   refine ⟨fun i₁ i₂ h12 h2 => ?_, fun j hj => ?_, fun i hi p hp => ?_, fun i hi p hp => ?_⟩
-  · rw [hkey i₁ (by omega), hkey i₂ h2]; exact hkeys _ _ (by omega) (by omega)
+  · rw [hkey i₁ (by nat_farkas), hkey i₂ h2]; exact hkeys _ _ (by nat_farkas) (by nat_farkas)
   · rw [hcid j hj]; exact hsc j hj
-  · rw [hcid i (by omega), htr i (by omega)] at hp
-    rw [hkey i hi]; exact hleft _ (by omega) p hp
-  · rw [hcid (i + 1) (by omega), htr (i + 1) (by omega), Nat.add_right_comm i 1 off] at hp
-    rw [hkey i hi]; exact hright _ (by omega) p hp
+  · rw [hcid i (by nat_farkas), htr i (by nat_farkas)] at hp
+    rw [hkey i hi]; exact hleft _ (by nat_farkas) p hp
+  · rw [hcid (i + 1) (by nat_farkas), htr (i + 1) (by nat_farkas), Nat.add_right_comm i 1 off] at hp
+    rw [hkey i hi]; exact hright _ (by nat_farkas) p hp
+
+/-- Bundled framing result for a subtree whose cells agree between `mem` and `mem'`. -/
+private def SubtreeFrame (l base t : ℕ) (mem mem' : ℕ → ℕ) (u : ℕ) : Prop :=
+  ValidNode l base t mem' u ∧
+    readTree l base t mem' u = readTree l base t mem u ∧
+    readNodeSet l base t mem' u = readNodeSet l base t mem u ∧
+    (SortedNode l base t mem u → SortedNode l base t mem' u) ∧
+    numKeys base t mem' u = numKeys base t mem u
 
 /-- Agreement on the cells of a subtree transports all of its decoding facts in one induction. -/
 private theorem frame_subtree {l base t : ℕ} {mem mem' : ℕ → ℕ} {u : ℕ}
     (ht : 1 ≤ t) (hv : ValidNode l base t mem u)
     (hmem : ∀ v ∈ readNodeSet l base t mem u, ∀ o < nodeStride t,
       mem' (nodeAddr base t v + o) = mem (nodeAddr base t v + o)) :
-    ValidNode l base t mem' u ∧
-      readTree l base t mem' u = readTree l base t mem u ∧
-      readNodeSet l base t mem' u = readNodeSet l base t mem u ∧
-      (SortedNode l base t mem u → SortedNode l base t mem' u) ∧
-      numKeys base t mem' u = numKeys base t mem u := by
+    SubtreeFrame l base t mem mem' u := by
   induction l generalizing u <;>
     obtain ⟨hflag, hcount, hfields⟩ := fields_eq_of_cells ht (hmem u (self_mem_readNodeSet ..))
   all_goals
     have hmax := hv.numKeys_le
-    have hroom : numKeys base t mem u + 1 ≤ 2 * t := by lia
+    have hroom : numKeys base t mem u + 1 ≤ 2 * t := by nat_farkas
   case zero =>
-    refine ⟨⟨hflag.trans hv.1, hcount ▸ hv.2.1, hcount ▸ hv.2.2⟩, ?_, rfl, ?_, hcount⟩
-    · simp only [readTree]
-      congr 1
-      rw [List.ofFn_congr hcount, List.ofFn_inj]
-      funext ⟨i, hi⟩
-      obtain ⟨key, value, -⟩ := hfields i (hi.trans (Nat.lt_of_succ_le hroom))
-      simp only [Fin.val_cast, key, value]
-    · intro hs i j hij hj
-      rw [hcount] at hj
-      have hj' := hj.trans (Nat.lt_of_succ_le hroom)
-      rw [(hfields i (hij.trans hj')).1, (hfields j hj').1]
-      exact hs i j hij hj
+    refine ⟨⟨hflag.trans hv.1, hcount ▸ hv.2.1, hcount ▸ hv.2.2⟩,
+      congrArg (BTree.node .leaf) <| (List.ofFn_congr hcount _).trans <| List.ofFn_inj.mpr <|
+        funext fun ⟨i, hi⟩ => Prod.ext (hfields i (hi.trans (Nat.lt_of_succ_le hroom))).1 <|
+          Prod.ext (hfields i (hi.trans (Nat.lt_of_succ_le hroom))).2.1 rfl,
+      rfl, fun hs i j hij hj =>
+        (hfields i (hij.trans ((hcount ▸ hj).trans (Nat.lt_of_succ_le hroom)))).1.symm ▸
+        (hfields j ((hcount ▸ hj).trans (Nat.lt_of_succ_le hroom))).1.symm ▸
+        hs i j hij (hcount ▸ hj), hcount⟩
   case succ l ih =>
     have hchild j (hj : j < numKeys base t mem u + 1) :
         childAt base t mem' u j = childAt base t mem u j := (hfields j (hj.trans_le hroom)).2.2
     have hframe j (hj : j < numKeys base t mem u + 1) :=
-      ih (hv.child_valid hj)
-        (fun v hv' => hmem v (child_subset_readNodeSet l base t mem u j hj hv'))
+      ih (hv.child_valid hj) fun v hv' => hmem v (child_subset_readNodeSet l base t mem u j hj hv')
     obtain ⟨hv', hset⟩ := window_valid (off := 0) hv (hflag.trans hv.1) hcount hv.numKeys_pos
-      hmax le_rfl hchild (fun j hj => (hframe j hj).1)
-      (fun j hj => (hframe j hj).2.2.1) (fun j hj => (hframe j hj).2.2.2.2)
-      (fun j hj => hv.not_mem_child_readNodeSet hj)
-    refine ⟨hv', ?_, Finset.ext fun x => (hset x).trans mem_readNodeSet_succ.symm, ?_, hcount⟩
-    · simp only [readTree]
-      rw [hchild 0 (Nat.zero_lt_succ _), (hframe 0 (Nat.zero_lt_succ _)).2.1]
-      congr 1
-      rw [List.ofFn_congr hcount, List.ofFn_inj]
-      funext ⟨i, hi⟩
-      obtain ⟨key, value, -⟩ := hfields i (hi.trans (Nat.lt_of_succ_le hroom))
-      have hi' : i + 1 < numKeys base t mem u + 1 := Nat.succ_lt_succ hi
-      simp only [Fin.val_cast, key, value, hchild _ hi', (hframe _ hi').2.1]
-    · intro hs
-      exact window_sorted (off := 0) hs hcount le_rfl
-        (fun i hi => (hfields i (hi.trans (Nat.lt_of_succ_le hroom))).1)
-        hchild (fun j hj => (hframe j hj).2.2.2.1 (hs.child_sorted hj))
-        (fun j hj => (hframe j hj).2.1)
+      hmax le_rfl hchild (fun j hj => (hframe j hj).1) (fun j hj => (hframe j hj).2.2.1)
+      (fun j hj => (hframe j hj).2.2.2.2) (fun j hj => hv.not_mem_child_readNodeSet hj)
+    refine ⟨hv',
+      congrArg₂ BTree.node
+        ((hchild 0 (Nat.zero_lt_succ _)).symm ▸ (hframe 0 (Nat.zero_lt_succ _)).2.1)
+        ((List.ofFn_congr hcount _).trans <| List.ofFn_inj.mpr <| funext fun ⟨i, hi⟩ =>
+          Prod.ext (hfields i (hi.trans (Nat.lt_of_succ_le hroom))).1 <|
+            Prod.ext (hfields i (hi.trans (Nat.lt_of_succ_le hroom))).2.1
+              ((hchild _ (Nat.succ_lt_succ hi)).symm ▸ (hframe _ (Nat.succ_lt_succ hi)).2.1)),
+      Finset.ext fun x => (hset x).trans mem_readNodeSet_succ.symm, fun hs =>
+        window_sorted (off := 0) hs hcount le_rfl
+          (fun i hi => (hfields i (hi.trans (Nat.lt_of_succ_le hroom))).1) hchild
+          (fun j hj => (hframe j hj).2.2.2.1 (hs.child_sorted hj)) (fun j hj => (hframe j hj).2.1),
+      hcount⟩
 
 /-- Disjoint-node framing: if `mem'` agrees with `mem` on every node in
 `readNodeSet l base t mem u`, then `ValidNode`, `readTree`, and `readNodeSet` are preserved. -/
@@ -487,9 +470,9 @@ theorem ValidNode.congr_mem {l base t : ℕ} {mem mem' : ℕ → ℕ} {u : ℕ}
       mem' (nodeAddr base t v + o) = mem (nodeAddr base t v + o)) :
     ValidNode l base t mem' u ∧
       readTree l base t mem' u = readTree l base t mem u ∧
-      readNodeSet l base t mem' u = readNodeSet l base t mem u := by
-  obtain ⟨valid, tree, nodes, -, -⟩ := frame_subtree ht hv hmem
-  exact ⟨valid, tree, nodes⟩
+      readNodeSet l base t mem' u = readNodeSet l base t mem u :=
+  let h := frame_subtree ht hv hmem
+  ⟨h.1, h.2.1, h.2.2.1⟩
 
 theorem SortedNode.congr_mem {l base t : ℕ} {mem mem' : ℕ → ℕ} {u : ℕ}
     (ht : 1 ≤ t) (hv : ValidNode l base t mem u) (hs : SortedNode l base t mem u)
@@ -498,26 +481,12 @@ theorem SortedNode.congr_mem {l base t : ℕ} {mem mem' : ℕ → ℕ} {u : ℕ}
     SortedNode l base t mem' u :=
   (frame_subtree ht hv hmem).2.2.2.1 hs
 
-/-- Framing for a whole subtree: if `mem'` agrees with `mem` on every node of `c`'s subtree, then
-validity, decoding, node set, order and key count of `c` are preserved. -/
-private theorem congr_all {l base t : ℕ} {mem mem' : ℕ → ℕ} {c : ℕ} (ht : 1 ≤ t)
-    (hv : ValidNode l base t mem c) (hs : SortedNode l base t mem c)
-    (hmem : ∀ v ∈ readNodeSet l base t mem c, ∀ o < nodeStride t,
-      mem' (nodeAddr base t v + o) = mem (nodeAddr base t v + o)) :
-    ValidNode l base t mem' c ∧ readTree l base t mem' c = readTree l base t mem c ∧
-      readNodeSet l base t mem' c = readNodeSet l base t mem c ∧ SortedNode l base t mem' c ∧
-      numKeys base t mem' c = numKeys base t mem c := by
-  obtain ⟨valid, tree, nodes, sorted, count⟩ := frame_subtree ht hv hmem
-  exact ⟨valid, tree, nodes, sorted hs, count⟩
-
 theorem SortedNode.child_lt_key {l base t : ℕ} {mem : ℕ → ℕ} {u j i : ℕ}
     (hs : SortedNode (l + 1) base t mem u) (hji : j ≤ i) (hi : i < numKeys base t mem u)
     {p : ℕ × ℕ} (hp : p ∈ (readTree l base t mem (childAt base t mem u j)).toList) :
-    p.1 < keyAt base t mem u i := by
-  obtain ⟨hkeys, _, hleft, _⟩ := hs
-  have h1 := hleft j (by omega) p hp
-  rcases eq_or_lt_of_le hji with rfl | hlt
-  exacts [h1, h1.trans (hkeys j i hlt hi)]
+    p.1 < keyAt base t mem u i :=
+  (eq_or_lt_of_le hji).elim (· ▸ hs.2.2.1 j (hji.trans_lt hi) p hp) fun hlt =>
+    (hs.2.2.1 j (hji.trans_lt hi) p hp).trans (hs.1 j i hlt hi)
 
 theorem SortedNode.key_lt_child {l base t : ℕ} {mem : ℕ → ℕ} {u i j : ℕ}
     (hs : SortedNode (l + 1) base t mem u) (_hi : i < numKeys base t mem u)
@@ -528,7 +497,7 @@ theorem SortedNode.key_lt_child {l base t : ℕ} {mem : ℕ → ℕ} {u i j : �
   have h1 := hright (j - 1) (Nat.sub_lt_right_of_lt_add ((Nat.le_add_left 1 i).trans hij) hj) p
     (by rwa [Nat.sub_add_cancel ((Nat.le_add_left 1 i).trans hij)])
   rcases eq_or_lt_of_le hij with rfl | hlt
-  exacts [Nat.add_sub_cancel i 1 ▸ h1, (hkeys i (j - 1) (by omega) (by omega)).trans h1]
+  exacts [Nat.add_sub_cancel i 1 ▸ h1, (hkeys i (j - 1) (by nat_farkas) (by nat_farkas)).trans h1]
 
 private def toListUpTo (l base t : ℕ) (mem : ℕ → ℕ) (u : ℕ) : ℕ → List (ℕ × ℕ)
   | 0 => (readTree l base t mem (childAt base t mem u 0)).toList
@@ -571,28 +540,22 @@ theorem SortedNode.isSortedAssoc {l base t : ℕ} {mem : ℕ → ℕ} {u : ℕ}
     simpa only [List.getElem_ofFn, Function.comp_apply] using
       hs i j hij (hj.trans_eq List.length_ofFn)
   | succ l ih =>
-    obtain ⟨hkeys, hcs, hleft, hright⟩ := hs
-    rw [toList_readTree_succ_eq_upTo]
-    set m := numKeys base t mem u
-    suffices haux : ∀ n ≤ m,
-        (toListUpTo l base t mem u n).IsSortedAssoc ∧
-          (n < m → ∀ p ∈ toListUpTo l base t mem u n, p.1 < keyAt base t mem u n) from
-      (haux m le_rfl).1
-    intro n hn
+  have hboth n (hn : n ≤ numKeys base t mem u) :
+      (toListUpTo l base t mem u n).IsSortedAssoc ∧
+        (n < numKeys base t mem u →
+          ∀ p ∈ toListUpTo l base t mem u n, p.1 < keyAt base t mem u n) := by
     induction n with
-    | zero =>
-      exact ⟨ih (hcs 0 (by omega)), fun h0 p hp => hleft 0 h0 p hp⟩
+    | zero => exact ⟨ih (hs.2.1 0 (by nat_farkas)), fun h0 p hp => hs.2.2.1 0 h0 p hp⟩
     | succ n ihn =>
-      obtain ⟨hsn, hlt_n⟩ := ihn (by omega)
-      have hsort : (toListUpTo l base t mem u (n + 1)).IsSortedAssoc := by
-        rw [toListUpTo, List.isSortedAssoc_append_cons_iff]
-        exact ⟨hsn, ih (hcs (n + 1) (by omega)), hlt_n (by omega), hright n (by omega)⟩
-      refine ⟨hsort, fun hn1 p hp => ?_⟩
+      obtain ⟨hsn, hlt_n⟩ := ihn (Nat.le_of_succ_le hn)
+      refine ⟨List.isSortedAssoc_append_cons_iff.mpr
+          ⟨hsn, ih (hs.2.1 (n + 1) (by nat_farkas)), hlt_n hn, hs.2.2.2 n hn⟩,
+        fun hn1 p hp => ?_⟩
       rw [toListUpTo, List.mem_append, List.mem_cons] at hp
-      rcases hp with hp_pre | rfl | hp_c
-      · exact (hlt_n (by omega) p hp_pre).trans (hkeys n (n + 1) (by omega) hn1)
-      · exact hkeys n (n + 1) (by omega) hn1
-      · exact hleft (n + 1) hn1 p hp_c
+      rcases hp with hp | rfl | hp
+      exacts [(hlt_n hn p hp).trans (hs.1 n (n + 1) (Nat.lt_succ_self n) hn1),
+        hs.1 n (n + 1) (Nat.lt_succ_self n) hn1, hs.2.2.1 (n + 1) hn1 p hp]
+  exact (toList_readTree_succ_eq_upTo ..).symm ▸ (hboth _ le_rfl).1
 
 /-- A valid sorted node at `2 ≤ t` decodes to a well-formed `BTree.IsWF t` tree. -/
 theorem ValidNode.isWF {l base t : ℕ} {mem : ℕ → ℕ} {u : ℕ}
@@ -620,48 +583,42 @@ theorem slotCount_spec {base t : ℕ} {mem : ℕ → ℕ} {u k m : ℕ}
       (∀ i < s, keyAt base t mem u i < k) ∧
       (∀ i, s ≤ i → i < j → k ≤ keyAt base t mem u i) := by
   induction j with
-  | zero =>
-    exact ⟨le_rfl, fun _ hi => absurd hi (Nat.not_lt_zero _),
+  | zero => exact ⟨le_rfl, fun _ hi => absurd hi (Nat.not_lt_zero _),
       fun _ _ hi => absurd hi (Nat.not_lt_zero _)⟩
   | succ j ih =>
-    obtain ⟨hs_le, hlt, hge⟩ := ih (by omega)
-    dsimp only
+    obtain ⟨hs_le, hlt, hge⟩ := ih (Nat.le_of_succ_le hj)
     rw [slotCount]
     split_ifs with hjk
-    · have hsj_eq : slotCount base t mem u k j = j :=
-        le_antisymm hs_le (not_lt.mp fun hlt_j =>
-          not_le_of_gt ((hkeys _ j hlt_j hj).trans hjk) (hge _ le_rfl hlt_j))
+    · have hsj_eq : slotCount base t mem u k j = j := le_antisymm hs_le (not_lt.mp fun h =>
+        not_le_of_gt ((hkeys _ j h hj).trans hjk) (hge _ le_rfl h))
       rw [hsj_eq]
-      refine ⟨le_rfl, fun i hi => ?_, fun _ _ _ => by omega⟩
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ hi) with rfl | hi_lt
-      exacts [hjk, (hkeys i j hi_lt hj).trans hjk]
-    · refine ⟨by omega, hlt, fun i hi₁ hi₂ => ?_⟩
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ hi₂) with rfl | hi_lt
-      exacts [by omega, hge i (Nat.le_of_add_right_le hi₁) hi_lt]
+      refine ⟨le_rfl, fun i hi => (eq_or_lt_of_le (Nat.le_of_lt_succ hi)).elim
+        (fun h => h ▸ hjk) (fun h => (hkeys i j h hj).trans hjk),
+        fun _ _ _ => by exfalso; nat_farkas⟩
+    · exact ⟨by nat_farkas, hlt, fun i hi₁ hi₂ => (eq_or_lt_of_le (Nat.le_of_lt_succ hi₂)).elim
+        (fun h => h ▸ Nat.le_of_not_lt hjk) (fun h => hge i (Nat.le_of_add_right_le hi₁) h)⟩
 
 /-- When `slot < numKeys` and `keyAt u slot = k`, `BTree.lookup k (readTree ...)` returns
 `some (valAt u slot)`. -/
 theorem lookup_readTree_eq_some {l base t : ℕ} {mem : ℕ → ℕ} {u slot k : ℕ}
     (hs : SortedNode l base t mem u)
     (hslot : slot < numKeys base t mem u) (heq : keyAt base t mem u slot = k) :
-    BTree.lookup k (readTree l base t mem u) = some (valAt base t mem u slot) := by
-  have hsort := hs.isSortedAssoc
-  rw [BTree.lookup_eq_of_isSortedAssoc hsort, hsort.lookup_eq_some_iff]
-  subst heq
-  cases l with
-  | zero => exact (mem_toList_readTree_zero ..).mpr ⟨slot, hslot, rfl⟩
-  | succ l => exact (mem_toList_readTree_succ ..).mpr (Or.inl ⟨slot, hslot, rfl⟩)
+    BTree.lookup k (readTree l base t mem u) = some (valAt base t mem u slot) :=
+  (BTree.lookup_eq_of_isSortedAssoc hs.isSortedAssoc k).trans <|
+    hs.isSortedAssoc.lookup_eq_some_iff.mpr <| heq ▸ match l with
+    | 0 => (mem_toList_readTree_zero ..).mpr ⟨slot, hslot, rfl⟩
+    | _ + 1 => (mem_toList_readTree_succ ..).mpr (Or.inl ⟨slot, hslot, rfl⟩)
 
 /-- On a sorted leaf node `u` (`l = 0`), if `keyAt u i ≠ k` for all `i < m`, lookup returns
 `none`. -/
 theorem lookup_readTree_leaf_none {base t : ℕ} {mem : ℕ → ℕ} {u k : ℕ}
     (hs : SortedNode 0 base t mem u)
     (hne : ∀ i < numKeys base t mem u, keyAt base t mem u i ≠ k) :
-    BTree.lookup k (readTree 0 base t mem u) = none := by
-  rw [BTree.lookup_eq_of_isSortedAssoc hs.isSortedAssoc]
-  refine List.lookup_eq_none_of_forall_ne fun p hp => ?_
-  obtain ⟨i, hi, rfl⟩ := (mem_toList_readTree_zero ..).mp hp
-  exact hne i hi
+    BTree.lookup k (readTree 0 base t mem u) = none :=
+  (BTree.lookup_eq_of_isSortedAssoc hs.isSortedAssoc k).trans <|
+    List.lookup_eq_none_of_forall_ne fun _ hp =>
+      let ⟨i, hi, hp⟩ := (mem_toList_readTree_zero ..).mp hp
+      hp ▸ hne i hi
 
 /-- On a sorted internal node `u` (`l + 1`), when `slot ≤ m` satisfies `keyAt u i < k` for
 `i < slot` and `k < keyAt u i` for `slot ≤ i < m`, `BTree.lookup` reduces to child `slot`. -/
@@ -673,26 +630,22 @@ theorem lookup_readTree_succ_eq_child {l base t : ℕ} {mem : ℕ → ℕ} {u sl
     BTree.lookup k (readTree (l + 1) base t mem u) =
       BTree.lookup k (readTree l base t mem (childAt base t mem u slot)) := by
   have hsort_u := hs.isSortedAssoc
-  have hsort_c := (hs.2.1 slot (by omega)).isSortedAssoc
+  have hsort_c := (hs.2.1 slot (Nat.lt_succ_of_le hslot)).isSortedAssoc
   rw [BTree.lookup_eq_of_isSortedAssoc hsort_u, BTree.lookup_eq_of_isSortedAssoc hsort_c]
   cases hres : List.lookup k (readTree l base t mem (childAt base t mem u slot)).toList with
   | some v =>
     rw [hsort_u.lookup_eq_some_iff, mem_toList_readTree_succ]
-    exact Or.inr ⟨slot, by omega, hsort_c.lookup_eq_some_iff.mp hres⟩
+    exact Or.inr ⟨slot, Nat.lt_succ_of_le hslot, hsort_c.lookup_eq_some_iff.mp hres⟩
   | none =>
-    apply List.lookup_eq_none_of_forall_ne
-    intro p hp
-    rw [mem_toList_readTree_succ] at hp
-    rcases hp with ⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩
-    · rcases lt_or_ge i slot with hi_lt | hi_ge
-      exacts [(hlt i hi_lt).ne, (hgt i hi_ge hi).ne']
+    refine List.lookup_eq_none_of_forall_ne fun p hp => ?_
+    rcases (mem_toList_readTree_succ ..).mp hp with ⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩
+    · exact (lt_or_ge i slot).elim (fun h => (hlt i h).ne) (fun h => (hgt i h hi).ne')
     · rcases lt_trichotomy j slot with hj_lt | rfl | hj_gt
-      · exact ((hs.child_lt_key (by omega) (by omega) hpj).trans (hlt j hj_lt)).ne
-      · rintro rfl
-        exact nomatch hres.symm.trans (hsort_c.lookup_eq_some_iff.mpr hpj)
-      · have hslot_lt : slot < numKeys base t mem u := by omega
-        exact (lt_trans (hgt slot le_rfl hslot_lt)
-          (hs.key_lt_child hslot_lt (by omega) hj hpj)).ne'
+      · exact ((hs.child_lt_key le_rfl (hj_lt.trans_le hslot) hpj).trans (hlt j hj_lt)).ne
+      · exact fun h => nomatch hres.symm.trans
+          ((hsort_c.lookup_eq_some_iff (v := p.2)).mpr (by rwa [← h]))
+      · exact (lt_trans (hgt slot le_rfl (by nat_farkas))
+          (hs.key_lt_child (by nat_farkas) hj_gt hj hpj)).ne'
 
 /-! ## 6. Generic backward-shift and insertion-reindexing helpers -/
 
@@ -710,20 +663,39 @@ theorem shiftArrRight_outside (arrBase upper count : ℕ) (mem : ℕ → ℕ) (h
   induction count with
   | zero => rfl
   | succ j ih =>
-    update_simp [shiftArrRight] using ih (by omega) (by omega)
+    rw [shiftArrRight, Function.update_of_ne (by rcases ha with _ | _ <;> nat_farkas)]
+    exact ih (by nat_farkas) (ha.imp (fun _ => by nat_farkas) id)
+
+private theorem shiftArrRight_outside_lt (arrBase upper count : ℕ) (mem : ℕ → ℕ)
+    (hcount : count ≤ upper) (a : ℕ) (ha : a < arrBase + (upper - count) + 1) :
+    shiftArrRight arrBase upper count mem a = mem a :=
+  shiftArrRight_outside arrBase upper count mem hcount a (Or.inl ha)
+
+private theorem shiftArrRight_outside_gt (arrBase upper count : ℕ) (mem : ℕ → ℕ)
+    (hcount : count ≤ upper) (a : ℕ) (ha : arrBase + upper < a) :
+    shiftArrRight arrBase upper count mem a = mem a :=
+  shiftArrRight_outside arrBase upper count mem hcount a (Or.inr ha)
+
+private theorem copyPrefix_outside_lt {mem : ℕ → ℕ} {src dst k a : ℕ} (ha : a < dst) :
+    ArrayCopy.copyPrefix mem src dst k a = mem a :=
+  ArrayCopy.copyPrefix_outside fun h => Nat.not_lt_of_ge h.1 ha
+
+private theorem copyPrefix_outside_ge {mem : ℕ → ℕ} {src dst k a : ℕ} (ha : dst + k ≤ a) :
+    ArrayCopy.copyPrefix mem src dst k a = mem a :=
+  ArrayCopy.copyPrefix_outside fun h => Nat.not_lt_of_ge ha h.2
 
 theorem shiftArrRight_shifted (arrBase upper count : ℕ) (mem : ℕ → ℕ) (hcount : count ≤ upper)
     (i : ℕ) (hi₁ : upper - count < i) (hi₂ : i ≤ upper) :
     shiftArrRight arrBase upper count mem (arrBase + i) = mem (arrBase + (i - 1)) := by
   induction count with
-  | zero => omega
+  | zero => exact absurd (hi₁.trans_le hi₂) (Nat.lt_irrefl _)
   | succ j ih =>
-    have hge : upper - j ≤ i := by omega
+    have hge : upper - j ≤ i := by nat_farkas
     rcases eq_or_lt_of_le hge with rfl | hgt
-    · update_simp [shiftArrRight]
-      rw [Nat.sub_right_comm upper j 1]
-      exact shiftArrRight_outside arrBase upper j mem (by omega) _ (by omega)
-    · update_simp [shiftArrRight] using ih (by omega) hgt
+    · rw [shiftArrRight, Function.update_self, Nat.sub_right_comm upper j 1]
+      exact shiftArrRight_outside arrBase upper j mem (by nat_farkas) _ (Or.inl (by nat_farkas))
+    · rw [shiftArrRight, Function.update_of_ne (by nat_farkas)]
+      exact ih (by nat_farkas) hgt
 
 /-- Index `o` of a family with position `p` removed, read in the family with `p` present: `o`
 below `p` and `o + 1` from `p` on (an `ℕ`-indexed `Fin.succAbove`). Inserting at `p` moves the
@@ -731,19 +703,23 @@ entry at `o` to `skipAt p o`. -/
 private def skipAt (p o : ℕ) : ℕ := if o < p then o else o + 1
 
 private theorem skipAt_spec (p o : ℕ) : o < p ∧ skipAt p o = o ∨ p ≤ o ∧ skipAt p o = o + 1 := by
-  unfold skipAt; split_ifs <;> omega
+  unfold skipAt; split_ifs with h
+  · exact Or.inl ⟨h, rfl⟩
+  · exact Or.inr ⟨Nat.le_of_not_lt h, rfl⟩
 
 /-- Every index below `n + 1` is the inserted position `p` or the new place of an old index. -/
 private theorem eq_or_eq_skipAt {n p j : ℕ} (hp : p ≤ n) (hj : j < n + 1) :
     j = p ∨ ∃ o < n, j = skipAt p o := by
   rcases lt_trichotomy j p with h | rfl | h
-  · exact Or.inr ⟨j, by omega, by have := skipAt_spec p j; omega⟩
+  · exact Or.inr ⟨j, by nat_farkas, by simp only [skipAt, h, ↓reduceIte]⟩
   · exact Or.inl rfl
-  · exact Or.inr ⟨j - 1, by omega, by have := skipAt_spec p (j - 1); omega⟩
+  · exact Or.inr ⟨j - 1, by nat_farkas, by
+      simp only [skipAt, show ¬j - 1 < p by nat_farkas, ↓reduceIte]; nat_farkas⟩
 
 private theorem forall_lt_succ_skipAt {n p : ℕ} (hp : p ≤ n) {P : ℕ → Prop} :
     (∀ j < n + 1, P j) ↔ P p ∧ ∀ o < n, P (skipAt p o) := by
-  refine ⟨fun h => ⟨h p (by omega), fun o ho => h _ (by have := skipAt_spec p o; omega)⟩,
+  refine ⟨fun h => ⟨h p (by nat_farkas),
+      fun o ho => h _ (by unfold skipAt; split_ifs <;> nat_farkas)⟩,
     fun ⟨h₀, h⟩ j hj => ?_⟩
   rcases eq_or_eq_skipAt hp hj with rfl | ⟨o, ho, rfl⟩
   exacts [h₀, h o ho]
@@ -754,7 +730,7 @@ private theorem exists_lt_succ_skipAt {n p : ℕ} (hp : p ≤ n) {P : ℕ → Pr
   · rcases eq_or_eq_skipAt hp hj with rfl | ⟨o, ho, rfl⟩
     exacts [Or.inl h, Or.inr ⟨o, ho, h⟩]
   · rintro (h | ⟨o, ho, h⟩)
-    exacts [⟨p, by omega, h⟩, ⟨_, by have := skipAt_spec p o; omega, h⟩]
+    exacts [⟨p, by nat_farkas, h⟩, ⟨_, by unfold skipAt; split_ifs <;> nat_farkas, h⟩]
 
 /-- Inserting `K` at position `p` of a strictly increasing run `f` of length `n`, above the entries
 before `p` and below those from `p` on, gives a strictly increasing run `g` of length `n + 1`. -/
@@ -766,11 +742,14 @@ private theorem strict_skipAt {f g : ℕ → ℕ} {n p K : ℕ} (hp : p ≤ n)
   intro i₁ i₂ h12 h2
   rcases eq_or_eq_skipAt hp (h12.trans h2) with h₁ | ⟨o₁, ho₁, rfl⟩ <;>
     rcases eq_or_eq_skipAt hp h2 with h₂ | ⟨o₂, ho₂, rfl⟩
-  · omega
-  · rw [h₁, hgp, hg o₂ ho₂]; exact hgt o₂ (by have := skipAt_spec p o₂; omega) ho₂
-  · rw [h₂, hg o₁ ho₁, hgp]; exact hlt o₁ (by have := skipAt_spec p o₁; omega)
+  · exfalso; nat_farkas
+  · rw [h₁, hgp, hg o₂ ho₂]
+    exact hgt o₂ (by rcases skipAt_spec p o₂ with ⟨_, _⟩ | ⟨_, _⟩ <;> nat_farkas) ho₂
+  · rw [h₂, hg o₁ ho₁, hgp]
+    exact hlt o₁ (by rcases skipAt_spec p o₁ with ⟨_, _⟩ | ⟨_, _⟩ <;> nat_farkas)
   · rw [hg o₁ ho₁, hg o₂ ho₂]
-    exact hf o₁ o₂ (by have := skipAt_spec p o₁; have := skipAt_spec p o₂; omega) ho₂
+    exact hf o₁ o₂ (by rcases skipAt_spec p o₁ with _ | _ <;> rcases skipAt_spec p o₂ with _ | _ <;>
+      nat_farkas) ho₂
 
 /-! ## 7. Pure memory operations: init, overwrite, leaf insert, and split -/
 
@@ -794,14 +773,18 @@ theorem memInitSingle_spec {base t k v : ℕ} (ht : 2 ≤ t) (mem : ℕ → ℕ)
       readNodeSet 0 base t mem' 0 = {0} := by
   intro mem'
   have hb := base_lt_nodeAddr base t 0 0
-  have hnk : numKeys base t mem' 0 = 1 := by update_simp [numKeys, mem', memInitSingle]
-  refine ⟨?_, ?_, ⟨?_, by omega, by omega⟩, fun i₁ i₂ h12 h2 => by omega, ?_, rfl⟩
-  on_goal 4 =>
-    obtain ⟨hk0, hv0⟩ : keyAt base t mem' 0 0 = k ∧ valAt base t mem' 0 0 = v := by
-      constructor <;> update_simp [keyAt, valAt, mem', memInitSingle]
-    rw [toList_readTree_zero, List.ofFn_congr hnk, List.ofFn_succ, List.ofFn_zero]
-    simp only [Fin.val_cast, Fin.val_zero, hk0, hv0]
-  all_goals update_simp [leafFlag, mem', memInitSingle]
+  obtain ⟨hnk, hb0, hlf, hk0, hv0⟩ :
+      numKeys base t mem' 0 = 1 ∧ mem' base = 0 ∧ leafFlag base t mem' 0 = 1 ∧
+      keyAt base t mem' 0 0 = k ∧ valAt base t mem' 0 0 = v := by
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp (disch :=
+        refine id ?_
+        nat_farkas) only [leafFlag, numKeys, keyAt, valAt, mem',
+        memInitSingle, Function.update_of_ne, Function.update_self, Nat.add_zero]
+  refine ⟨hb0, Function.update_self .., ⟨hlf, by nat_farkas, by nat_farkas⟩,
+    fun _ _ h12 h2 => absurd (h12.trans h2) (by nat_farkas), ?_, rfl⟩
+  simp only [toList_readTree_zero, List.ofFn_congr hnk, List.ofFn_succ, List.ofFn_zero,
+    Fin.val_cast, Fin.val_zero, hk0, hv0]
 
 /-- Overwrite the value at `slot` of node `u` with `v`. -/
 @[expose] def memOverwriteVal (base t u slot v : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
@@ -819,71 +802,66 @@ theorem memOverwriteVal_spec {l base t u slot k v : ℕ} {mem : ℕ → ℕ}
   intro mem'
   have hst : nodeStride t = 6 * t := rfl
   have hm_le := hv_u.numKeys_le
-  have hlf' : leafFlag base t mem' u = leafFlag base t mem u := Function.update_of_ne (by omega) _ _
-  have hnk' : numKeys base t mem' u = numKeys base t mem u := Function.update_of_ne (by omega) _ _
-  have hkey' : ∀ i < numKeys base t mem u, keyAt base t mem' u i = keyAt base t mem u i :=
-    fun i hi => Function.update_of_ne (by omega) _ _
+  have hlf' : leafFlag base t mem' u = leafFlag base t mem u :=
+    Function.update_of_ne (by nat_farkas) _ _
+  have hnk' : numKeys base t mem' u = numKeys base t mem u :=
+    Function.update_of_ne (by nat_farkas) _ _
+  have hkey' i (hi : i < numKeys base t mem u) : keyAt base t mem' u i = keyAt base t mem u i :=
+    Function.update_of_ne (by nat_farkas) _ _
   have hval_self : valAt base t mem' u slot = v := Function.update_self ..
-  have hval_ne : ∀ i < numKeys base t mem u, i ≠ slot →
-      valAt base t mem' u i = valAt base t mem u i := fun i _ hne =>
-    Function.update_of_ne (by omega) _ _
+  have hval_ne i (_ : i < numKeys base t mem u) (hne : i ≠ slot) :
+      valAt base t mem' u i = valAt base t mem u i := Function.update_of_ne (by nat_farkas) _ _
   have entries_iff (p : ℕ × ℕ) :
       (∃ i < numKeys base t mem u, p = (keyAt base t mem' u i, valAt base t mem' u i)) ↔
         p = (k, v) ∨
           (∃ i < numKeys base t mem u, p = (keyAt base t mem u i, valAt base t mem u i)) ∧
             p.1 ≠ k := by
-    constructor
+    refine ⟨?_, ?_⟩
     · rintro ⟨i, hi, rfl⟩
       rw [hkey' i hi]
-      by_cases his : i = slot
-      · exact Or.inl (by rw [his, hk_eq, hval_self])
-      · rw [hval_ne i hi his]
-        refine Or.inr ⟨⟨i, hi, rfl⟩, ?_⟩
-        rcases lt_or_gt_of_ne his with hlt | hgt
-        exacts [(hk_eq ▸ hs_u.keys_strict hlt hslot).ne, (hk_eq ▸ hs_u.keys_strict hgt hi).ne']
+      rcases lt_trichotomy i slot with hlt | rfl | hgt
+      · exact Or.inr ⟨⟨i, hi, by rw [hval_ne i hi hlt.ne]⟩, (hk_eq ▸ hs_u.keys_strict hlt hslot).ne⟩
+      · exact Or.inl (by rw [hk_eq, hval_self])
+      · exact Or.inr ⟨⟨i, hi, by rw [hval_ne i hi hgt.ne']⟩, (hk_eq ▸ hs_u.keys_strict hgt hi).ne'⟩
     · rintro (rfl | ⟨⟨i, hi, rfl⟩, hne⟩)
-      · exact ⟨slot, hslot, by rw [hkey' slot hslot, hk_eq, hval_self]⟩
-      · have his : i ≠ slot := fun heq => hne (heq ▸ hk_eq)
-        exact ⟨i, hi, by rw [hkey' i hi, hval_ne i hi his]⟩
+      exacts [⟨slot, hslot, by rw [hkey' slot hslot, hk_eq, hval_self]⟩,
+        ⟨i, hi, by rw [hkey' i hi, hval_ne i hi fun h => hne (h ▸ hk_eq)]⟩]
+  have hsort_old := hs_u.isSortedAssoc
   cases l with
   | zero =>
     have hs' : SortedNode 0 base t mem' u := fun i₁ i₂ h12 h2 =>
-      hkey' i₁ (by omega) ▸ hkey' i₂ (hnk' ▸ h2) ▸ hs_u i₁ i₂ h12 (hnk' ▸ h2)
-    refine ⟨⟨hlf'.trans hv_u.1, hnk' ▸ hv_u.2.1, hnk' ▸ hv_u.2.2⟩, hs', rfl, ?_⟩
-    have hsort_old := hs_u.isSortedAssoc
-    refine hs'.isSortedAssoc.eq_of_forall_mem_iff (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old)
-      fun p => ?_
-    simpa only [Cslib.SortedAssoc.mem_insert_iff hsort_old, mem_toList_readTree_zero, hnk'] using
-      entries_iff p
+      hkey' i₁ (h12.trans (hnk' ▸ h2)) ▸ hkey' i₂ (hnk' ▸ h2) ▸ hs_u i₁ i₂ h12 (hnk' ▸ h2)
+    refine ⟨⟨hlf'.trans hv_u.1, hnk' ▸ hv_u.2.1, hnk' ▸ hv_u.2.2⟩, hs', rfl,
+      hs'.isSortedAssoc.eq_of_forall_mem_iff (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old)
+        fun p => by simpa only [Cslib.SortedAssoc.mem_insert_iff hsort_old,
+          mem_toList_readTree_zero, hnk'] using entries_iff p⟩
   | succ l =>
     have hcid' : ∀ j < numKeys base t mem u + 1, childAt base t mem' u j = childAt base t mem u j :=
-      fun j hj => Function.update_of_ne (by omega) _ _
+      fun j hj => Function.update_of_ne (by nat_farkas) _ _
     have hchild_congr := fun j (hj : j < numKeys base t mem u + 1) =>
-      congr_all (mem' := mem') (by omega) (hv_u.child_valid hj) (hs_u.child_sorted hj)
-        fun w hw o ho =>
-          have := nodeAddr_sep base t fun heq : w = u =>
-            hv_u.not_mem_child_readNodeSet hj (by rwa [heq] at hw)
-          Function.update_of_ne (by omega) _ _
+      frame_subtree (mem' := mem') (by nat_farkas) (hv_u.child_valid hj) fun w hw o ho => by
+        rcases nodeAddr_sep base t (fun heq : w = u =>
+          hv_u.not_mem_child_readNodeSet hj (heq ▸ hw)) with _ | _ <;>
+          exact Function.update_of_ne (by nat_farkas) _ _
     obtain ⟨hv', hset⟩ := window_valid (off := 0) hv_u (hlf'.trans hv_u.1) hnk'
       hv_u.numKeys_pos hm_le le_rfl hcid' (fun j hj => (hchild_congr j hj).1)
       (fun j hj => (hchild_congr j hj).2.2.1) (fun j hj => (hchild_congr j hj).2.2.2.2)
       fun j hj => hv_u.not_mem_child_readNodeSet hj
     have hs' := window_sorted (off := 0) hs_u hnk' le_rfl hkey' hcid'
-      (fun j hj => (hchild_congr j hj).2.2.2.1) fun j hj => (hchild_congr j hj).2.1
-    refine ⟨hv', hs', Finset.ext fun x => (hset x).trans mem_readNodeSet_succ.symm, ?_⟩
-    have hsort_old := hs_u.isSortedAssoc
-    apply hs'.isSortedAssoc.eq_of_forall_mem_iff (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old)
-    intro p
+      (fun j hj => (hchild_congr j hj).2.2.2.1 (hs_u.child_sorted hj))
+      fun j hj => (hchild_congr j hj).2.1
+    refine ⟨hv', hs', Finset.ext fun x => (hset x).trans mem_readNodeSet_succ.symm,
+      hs'.isSortedAssoc.eq_of_forall_mem_iff (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old)
+        fun p => ?_⟩
     rw [Cslib.SortedAssoc.mem_insert_iff hsort_old, mem_toList_readTree_succ,
       mem_toList_readTree_succ, hnk', entries_iff]
-    constructor
+    refine ⟨?_, ?_⟩
     · rintro (hroot | ⟨j, hj, hpj⟩)
       · exact hroot.imp_right fun ⟨hp, hne⟩ => ⟨Or.inl hp, hne⟩
       · rw [hcid' j hj, (hchild_congr j hj).2.1] at hpj
-        refine Or.inr ⟨Or.inr ⟨j, hj, hpj⟩, ?_⟩
-        rcases le_or_gt j slot with hj_le | hj_gt
-        · exact (hk_eq ▸ hs_u.child_lt_key hj_le hslot hpj).ne
-        · exact (hk_eq ▸ hs_u.key_lt_child hslot hj_gt hj hpj).ne'
+        exact Or.inr ⟨Or.inr ⟨j, hj, hpj⟩, (le_or_gt j slot).elim
+          (fun h => (hk_eq ▸ hs_u.child_lt_key h hslot hpj).ne)
+          (fun h => (hk_eq ▸ hs_u.key_lt_child hslot h hj hpj).ne')⟩
     · rintro (rfl | ⟨hroot | ⟨j, hj, hpj⟩, hne⟩)
       exacts [Or.inl (Or.inl rfl), Or.inl (Or.inr ⟨hroot, hne⟩),
         Or.inr ⟨j, hj, by rwa [hcid' j hj, (hchild_congr j hj).2.1]⟩]
@@ -902,10 +880,11 @@ theorem memInsertLeaf_outside {base t u m slot k v : ℕ} (ht : 2 ≤ t) (hm_le 
     (ha : a < nodeAddr base t u ∨ nodeAddr base t u + nodeStride t ≤ a) :
     memInsertLeaf base t u m slot k v mem a = mem a := by
   have hst : nodeStride t = 6 * t := rfl
-  update_simp [memInsertLeaf]
-  dsimp only
-  rw [shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega)]
+  rcases ha with ha | ha <;>
+    simp (disch :=
+      refine id ?_
+      nat_farkas) only
+      [memInsertLeaf, Function.update_of_ne, shiftArrRight_outside_lt, shiftArrRight_outside_gt]
 
 theorem memInsertLeaf_spec {base t u slot k v : ℕ} {mem : ℕ → ℕ}
     (ht : 2 ≤ t) (hv_u : ValidNode 0 base t mem u) (hs_u : SortedNode 0 base t mem u)
@@ -923,33 +902,37 @@ theorem memInsertLeaf_spec {base t u slot k v : ℕ} {mem : ℕ → ℕ}
   set m := numKeys base t mem u
   set mem' := memInsertLeaf base t u m slot k v mem
   have hlf' : leafFlag base t mem' u = 1 := by
-    simpa (disch := omega) only [leafFlag, mem', memInsertLeaf, Function.update_of_ne,
-      shiftArrRight_outside] using hv_u.1
-  have hnk' : numKeys base t mem' u = m + 1 := by update_simp [numKeys, mem', memInsertLeaf]
+    simpa (disch :=
+      refine id ?_
+      nat_farkas) only
+      [leafFlag, mem', memInsertLeaf, Function.update_of_ne, shiftArrRight_outside_lt] using hv_u.1
+  have hnk' : numKeys base t mem' u = m + 1 := Function.update_self ..
   have hkv_slot : (keyAt base t mem' u slot, valAt base t mem' u slot) = (k, v) := by
-    update_simp [keyAt, valAt, mem', memInsertLeaf]
-  have hkv' : ∀ o < m, (keyAt base t mem' u (skipAt slot o), valAt base t mem' u (skipAt slot o)) =
-      (keyAt base t mem u o, valAt base t mem u o) := by
-    intro o ho
+    simp (disch :=
+      refine id ?_
+      nat_farkas) only
+      [keyAt, valAt, mem', memInsertLeaf, Function.update_of_ne, Function.update_self]
+  have hkv' o (ho : o < m) : (keyAt base t mem' u (skipAt slot o),
+      valAt base t mem' u (skipAt slot o)) = (keyAt base t mem u o, valAt base t mem u o) := by
     rcases skipAt_spec slot o with ⟨h, he⟩ | ⟨h, he⟩ <;> rw [he] <;>
-      simp (disch := omega) only [keyAt, valAt, mem', memInsertLeaf, Function.update_of_ne,
-        shiftArrRight_outside, shiftArrRight_shifted, Nat.add_sub_cancel]
-  have hv' : ValidNode 0 base t mem' u := ⟨hlf', by rw [hnk']; omega, by rw [hnk']; omega⟩
+      simp (disch :=
+        refine id ?_
+        nat_farkas) only
+        [keyAt, valAt, mem', memInsertLeaf, Function.update_of_ne,
+          shiftArrRight_outside_lt, shiftArrRight_outside_gt,
+          shiftArrRight_shifted, Nat.add_sub_cancel]
+  have hv' : ValidNode 0 base t mem' u := ⟨hlf', by nat_farkas, by nat_farkas⟩
   have hs' : SortedNode 0 base t mem' u := by
-    rw [SortedNode, hnk']
-    exact strict_skipAt hslot hs_u (congrArg Prod.fst hkv_slot)
+    simpa only [SortedNode, hnk'] using strict_skipAt hslot hs_u (congrArg Prod.fst hkv_slot)
       (fun o ho => congrArg Prod.fst (hkv' o ho)) hlt hgt
-  refine ⟨hv', hs', hnk', ?_⟩
   have hsort_old := hs_u.isSortedAssoc
-  apply hs'.isSortedAssoc.eq_of_forall_mem_iff (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old)
-  intro p
+  refine ⟨hv', hs', hnk', hs'.isSortedAssoc.eq_of_forall_mem_iff
+    (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old) fun p => ?_⟩
   rw [Cslib.SortedAssoc.mem_insert_iff hsort_old, mem_toList_readTree_zero,
     mem_toList_readTree_zero, hnk', exists_lt_succ_skipAt hslot, hkv_slot]
-  refine or_congr_right ⟨fun ⟨o, ho, hp⟩ => ⟨⟨o, ho, hp.trans (hkv' o ho)⟩, ?_⟩,
+  refine or_congr_right ⟨fun ⟨o, ho, hp⟩ => ⟨⟨o, ho, hp.trans (hkv' o ho)⟩,
+      hp ▸ hkv' o ho ▸ (lt_or_ge o slot).elim (fun h => (hlt o h).ne) (fun h => (hgt o h ho).ne')⟩,
     fun ⟨⟨o, ho, hp⟩, _⟩ => ⟨o, ho, hp.trans (hkv' o ho).symm⟩⟩
-  rw [hp, hkv' o ho]
-  rcases lt_or_ge o slot with h | h
-  exacts [(hlt o h).ne, (hgt o h ho).ne']
 
 /-! ## 8. Upper-half copy, root/child splitting, and child-insertion lifting -/
 
@@ -971,8 +954,13 @@ theorem memCopyUpper_outside {base t c z : ℕ} (ht : 2 ≤ t) (mem : ℕ → �
     (haz : a < nodeAddr base t z ∨ nodeAddr base t z + nodeStride t ≤ a) :
     memCopyUpper base t c z mem a = mem a := by
   have hst : nodeStride t = 6 * t := rfl
-  simp (disch := lia) only [memCopyUpper, Function.update_of_ne, ite_apply,
-    ArrayCopy.copyPrefix_outside, ite_self]
+  dsimp only [memCopyUpper]
+  rw [Function.update_of_ne (hac.elim (fun _ => by nat_farkas) (fun _ => by nat_farkas))]
+  rcases haz with haz | haz <;>
+    simp (disch :=
+      refine id ?_
+      nat_farkas) only
+      [Function.update_of_ne, ite_apply, copyPrefix_outside_lt, copyPrefix_outside_ge, ite_self]
 
 theorem memCopyUpper_spec {l base t c z : ℕ} {mem : ℕ → ℕ}
     (ht : 2 ≤ t) (hv_c : ValidNode l base t mem c) (hs_c : SortedNode l base t mem c)
@@ -1008,135 +996,152 @@ theorem memCopyUpper_spec {l base t c z : ℕ} {mem : ℕ → ℕ}
       leafFlag base t mem₁ z = leafFlag base t mem c ∧ numKeys base t mem₁ z = t - 1 ∧
       (∀ i < t - 1, keyAt base t mem₁ z i = keyAt base t mem c (i + t)) ∧
       (∀ i < t - 1, valAt base t mem₁ z i = valAt base t mem c (i + t)) := by
+    dsimp only [leafFlag, numKeys, keyAt, valAt, mem₁, memCopyUpper]
+    generalize nodeAddr base t c = ac, nodeAddr base t z = az at hsep ⊢
     refine ⟨?_, ?_, fun i hi => ?_, fun i hi => ?_, ?_, ?_, fun i hi => ?_, fun i hi => ?_⟩ <;>
-      simp (disch := omega) only [leafFlag, numKeys, keyAt, valAt, mem₁, memCopyUpper,
-        Function.update_of_ne, Function.update_self, ite_apply, ArrayCopy.copyPrefix_outside,
-        ArrayCopy.copyPrefix_read, ite_self] <;> congr 1 <;> omega
+      (rcases hsep with hsep | hsep <;>
+        simp (disch :=
+          refine id ?_
+          nat_farkas) only
+          [Function.update_of_ne, Function.update_self, ite_apply,
+            copyPrefix_outside_lt, copyPrefix_outside_ge, ArrayCopy.copyPrefix_read, ite_self] <;>
+        congr 1 <;> nat_farkas)
   cases l with
   | zero =>
-    have hv_c' : ValidNode 0 base t mem₁ c := ⟨hlf_c.trans hv_c.1, by omega, by omega⟩
-    have hv_z' : ValidNode 0 base t mem₁ z := ⟨hlf_z.trans hv_c.1, by omega, by omega⟩
-    have hs_c' : SortedNode 0 base t mem₁ c := fun i₁ i₂ h12 h2 => by
-      rw [hkey_c i₁ (by omega), hkey_c i₂ (by omega)]; exact hs_c i₁ i₂ h12 (by omega)
-    have hs_z' : SortedNode 0 base t mem₁ z := fun i₁ i₂ h12 h2 => by
-      rw [hkey_z i₁ (by omega), hkey_z i₂ (by omega)]; exact hs_c _ _ (by omega) (by omega)
-    refine ⟨hv_c', hs_c', hnk_c, hv_z', hs_z', hnk_z, Finset.Subset.refl _,
-      Finset.singleton_subset_iff.mpr (Finset.mem_insert_self _ _), hz_fresh, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [readNodeSet, Finset.mem_singleton]; exact hcz
-    · simp only [readNodeSet, Finset.disjoint_singleton]; exact hcz
-    · intro p hp
-      obtain ⟨i, hi, rfl⟩ := (mem_toList_readTree_zero ..).mp hp
-      exact (hkey_c i (hnk_c ▸ hi)).trans_lt (hs_c i (t - 1) (hnk_c ▸ hi) (by omega))
-    · intro p hp
-      obtain ⟨i, hi, rfl⟩ := (mem_toList_readTree_zero ..).mp hp
-      exact (hs_c (t - 1) (i + t) (by omega) (by omega)).trans_eq (hkey_z i (hnk_z ▸ hi)).symm
+    refine ⟨⟨hlf_c.trans hv_c.1, by nat_farkas, by nat_farkas⟩,
+      fun i₁ i₂ h12 h2 => hkey_c i₁ (by nat_farkas) ▸ hkey_c i₂ (by nat_farkas) ▸
+        hs_c i₁ i₂ h12 (by nat_farkas),
+      hnk_c, ⟨hlf_z.trans hv_c.1, by nat_farkas, by nat_farkas⟩,
+      fun i₁ i₂ h12 h2 => hkey_z i₁ (by nat_farkas) ▸ hkey_z i₂ (by nat_farkas) ▸
+        hs_c _ _ (by nat_farkas) (by nat_farkas),
+      hnk_z, Finset.Subset.refl _, Finset.singleton_subset_iff.mpr (Finset.mem_insert_self _ _),
+      hz_fresh, by simpa only [readNodeSet, Finset.mem_singleton] using hcz,
+      by simpa only [readNodeSet, Finset.disjoint_singleton] using hcz, ?_, ?_, ?_⟩
+    · exact fun _ hp => let ⟨i, hi, hp⟩ := (mem_toList_readTree_zero ..).mp hp
+        hp ▸ (hkey_c i (hnk_c ▸ hi)).trans_lt (hs_c i (t - 1) (hnk_c ▸ hi) (by nat_farkas))
+    · exact fun _ hp => let ⟨i, hi, hp⟩ := (mem_toList_readTree_zero ..).mp hp
+        hp ▸ (hs_c (t - 1) (i + t) (by nat_farkas) (by nat_farkas)).trans_eq
+          (hkey_z i (hnk_z ▸ hi)).symm
     · intro p
       rw [mem_toList_readTree_zero, mem_toList_readTree_zero, mem_toList_readTree_zero,
         hfull, hnk_c, hnk_z]
-      constructor
+      refine ⟨?_, ?_⟩
       · rintro ⟨i, hi, rfl⟩
         rcases lt_trichotomy i (t - 1) with hlt | rfl | hgt
-        · exact Or.inl ⟨i, hlt, by rw [hkey_c i hlt, hval_c i hlt]⟩
-        · exact Or.inr (Or.inl rfl)
-        · obtain ⟨i, rfl⟩ : ∃ i', i = i' + t := ⟨i - t, by omega⟩
-          exact Or.inr (Or.inr ⟨i, by omega, by rw [hkey_z i (by omega), hval_z i (by omega)]⟩)
+        exacts [Or.inl ⟨i, hlt, by rw [hkey_c i hlt, hval_c i hlt]⟩, Or.inr (Or.inl rfl),
+          Or.inr (Or.inr ⟨i - t, by nat_farkas, by rw [hkey_z _ (by nat_farkas),
+            hval_z _ (by nat_farkas), Nat.sub_add_cancel (by nat_farkas)]⟩)]
       · rintro (⟨i, hi, rfl⟩ | rfl | ⟨i, hi, rfl⟩)
-        · exact ⟨i, by omega, by rw [hkey_c i hi, hval_c i hi]⟩
-        · exact ⟨t - 1, by omega, rfl⟩
-        · exact ⟨i + t, by omega, by rw [hkey_z i hi, hval_z i hi]⟩
+        exacts [⟨i, by nat_farkas, by rw [hkey_c i hi, hval_c i hi]⟩,
+          ⟨t - 1, by nat_farkas, rfl⟩, ⟨i + t, by nat_farkas, by rw [hkey_z i hi, hval_z i hi]⟩]
   | succ l =>
-    have hkeys := hs_c.1
     have hlf0 : mem (nodeAddr base t c) = 0 := hv_c.1
     obtain ⟨hcid_c, hcid_z⟩ : (∀ j < t, childAt base t mem₁ c j = childAt base t mem c j) ∧
         ∀ j < t, childAt base t mem₁ z j = childAt base t mem c (j + t) := by
+      dsimp only [childAt, mem₁, memCopyUpper]
+      rw [hlf0]
+      generalize nodeAddr base t c = ac, nodeAddr base t z = az at hsep ⊢
       refine ⟨fun j hj => ?_, fun j hj => ?_⟩ <;>
-        simp (disch := omega) only [childAt, mem₁, memCopyUpper, hlf0, ↓reduceIte,
-          Function.update_of_ne, ArrayCopy.copyPrefix_outside,
-          ArrayCopy.copyPrefix_read]
-      congr 1; omega
-    -- Every child `0 .. 2*t - 1` of `c` is untouched in `mem₁`:
+        (rcases hsep with hsep | hsep <;>
+          simp (disch :=
+            refine id ?_
+            nat_farkas) only
+            [↓reduceIte, Function.update_of_ne,
+              copyPrefix_outside_lt, copyPrefix_outside_ge, ArrayCopy.copyPrefix_read])
+      all_goals (congr 1; nat_farkas)
     have hchild_congr := fun j (hj : j < 2 * t) =>
-      congr_all (mem' := mem₁) (by omega) (hv_c.child_valid (j := j) (by omega))
-        (hs_c.child_sorted (j := j) (by omega)) fun w hw o ho => by
-          have := nodeAddr_sep base t fun heq : w = c =>
-            hv_c.not_mem_child_readNodeSet (j := j) (by omega) (by rwa [heq] at hw)
-          have := nodeAddr_sep base t fun heq : w = z =>
-            hz_fresh (child_subset_readNodeSet l base t mem c j (by omega) (by rwa [heq] at hw))
-          exact memCopyUpper_outside ht mem _ (by omega) (by omega)
-    obtain ⟨hv_c', hset_c⟩ := window_valid (off := 0) hv_c (hlf_c.trans hlf0) hnk_c (by omega)
-      (by omega) (by omega) (fun j hj => hcid_c j (by omega))
-      (fun j hj => (hchild_congr j (by omega)).1) (fun j hj => (hchild_congr j (by omega)).2.2.1)
-      (fun j hj => (hchild_congr j (by omega)).2.2.2.2)
-      fun j hj => hv_c.not_mem_child_readNodeSet (by omega)
-    obtain ⟨hv_z', hset_z⟩ := window_valid (off := t) hv_c (hlf_z.trans hlf0) hnk_z (by omega)
-      (by omega) (by omega) (fun j hj => hcid_z j (by omega))
-      (fun j hj => (hchild_congr _ (by omega)).1) (fun j hj => (hchild_congr _ (by omega)).2.2.1)
-      (fun j hj => (hchild_congr _ (by omega)).2.2.2.2)
-      fun j hj h => hz_fresh (child_subset_readNodeSet l base t mem c _ (by omega) h)
-    have hs_c' := window_sorted (off := 0) hs_c hnk_c (by omega) hkey_c
-      (fun j hj => hcid_c j (by omega)) (fun j hj => (hchild_congr j (by omega)).2.2.2.1)
-      fun j hj => (hchild_congr j (by omega)).2.1
-    have hs_z' := window_sorted (off := t) hs_c hnk_z (by omega) hkey_z
-      (fun j hj => hcid_z j (by omega)) (fun j hj => (hchild_congr _ (by omega)).2.2.2.1)
-      fun j hj => (hchild_congr _ (by omega)).2.1
+      frame_subtree (mem' := mem₁) (by nat_farkas) (hv_c.child_valid (j := j) (by nat_farkas))
+        fun w hw o ho => memCopyUpper_outside ht mem _
+          (nodeAddr_outside (fun heq : w = c =>
+            hv_c.not_mem_child_readNodeSet (j := j) (by nat_farkas) (heq ▸ hw)) ho)
+          (nodeAddr_outside (fun heq : w = z =>
+            hz_fresh (child_subset_readNodeSet l base t mem c j (by nat_farkas) (heq ▸ hw))) ho)
+    have hwin {v off : ℕ} (hoff : off + t ≤ 2 * t) (hlfv : leafFlag base t mem₁ v = 0)
+        (hnkv : numKeys base t mem₁ v = t - 1)
+        (hkv : ∀ i < t - 1, keyAt base t mem₁ v i = keyAt base t mem c (i + off))
+        (hcv : ∀ j < t, childAt base t mem₁ v j = childAt base t mem c (j + off))
+        (hnv : ∀ j < t, v ∉ readNodeSet l base t mem (childAt base t mem c (j + off))) :=
+      And.intro
+        (window_valid (off := off) hv_c hlfv hnkv (by nat_farkas) (by nat_farkas) (by nat_farkas)
+          (fun j _ => hcv j (by nat_farkas)) (fun j _ => (hchild_congr _ (by nat_farkas)).1)
+          (fun j _ => (hchild_congr _ (by nat_farkas)).2.2.1)
+          (fun j _ => (hchild_congr _ (by nat_farkas)).2.2.2.2) (fun j _ => hnv j (by nat_farkas)))
+        (window_sorted (off := off) hs_c hnkv (by nat_farkas) hkv (fun j _ => hcv j (by nat_farkas))
+          (fun j _ => (hchild_congr _ (by nat_farkas)).2.2.2.1 (hs_c.child_sorted (by nat_farkas)))
+          (fun j _ => (hchild_congr _ (by nat_farkas)).2.1))
+    obtain ⟨⟨hv_c', hset_c⟩, hs_c'⟩ := hwin (off := 0) (by nat_farkas) (hlf_c.trans hlf0) hnk_c
+      hkey_c hcid_c fun j _ => hv_c.not_mem_child_readNodeSet (by nat_farkas)
+    obtain ⟨⟨hv_z', hset_z⟩, hs_z'⟩ := hwin (off := t) (by nat_farkas) (hlf_z.trans hlf0) hnk_z
+      hkey_z hcid_z fun j _ h =>
+        hz_fresh (child_subset_readNodeSet l base t mem c _ (by nat_farkas) h)
     have hsub_c : readNodeSet (l + 1) base t mem₁ c ⊆ readNodeSet (l + 1) base t mem c :=
-      fun x hx => by
-        rcases (hset_c x).1 hx with rfl | ⟨j, hj, hx⟩
-        exacts [self_mem_readNodeSet .., child_subset_readNodeSet l base t mem c _ (by omega) hx]
-    have hsub_z : readNodeSet (l + 1) base t mem₁ z ⊆
-        insert z (readNodeSet (l + 1) base t mem c) := fun x hx => by
-      rcases (hset_z x).1 hx with rfl | ⟨j, hj, hx⟩
-      exacts [Finset.mem_insert_self _ _,
-        Finset.mem_insert_of_mem (child_subset_readNodeSet l base t mem c _ (by omega) hx)]
-    have hc_not_z : c ∉ readNodeSet (l + 1) base t mem₁ z := fun h => by
-      rcases (hset_z c).1 h with h | ⟨j, hj, hx⟩
-      exacts [hcz h, hv_c.not_mem_child_readNodeSet (by omega) hx]
-    have hdisj_cz : Disjoint (readNodeSet (l + 1) base t mem₁ c)
-        (readNodeSet (l + 1) base t mem₁ z) := Finset.disjoint_left.mpr fun x hxc hxz => by
-      rcases (hset_c x).1 hxc with rfl | ⟨j₁, hj₁, hx₁⟩
-      · exact hc_not_z hxz
-      rcases (hset_z x).1 hxz with heq | ⟨j₂, hj₂, hx₂⟩
-      · exact hz_fresh (child_subset_readNodeSet l base t mem c j₁ (by omega) (heq ▸ hx₁))
-      exact Finset.disjoint_left.mp (hv_c.2.2.2.2 _ _ (by omega) (by omega) (by omega)) hx₁ hx₂
-    refine ⟨hv_c', hs_c', hnk_c, hv_z', hs_z', hnk_z, hsub_c, hsub_z, fun h => hz_fresh (hsub_c h),
-      hc_not_z, hdisj_cz, ?_, ?_, ?_⟩
+      fun x hx => ((hset_c x).1 hx).elim (fun h => h ▸ self_mem_readNodeSet ..)
+        fun ⟨j, _, hx⟩ => child_subset_readNodeSet l base t mem c j (by nat_farkas) hx
+    have hc_not_z : c ∉ readNodeSet (l + 1) base t mem₁ z := fun h =>
+      ((hset_z c).1 h).elim hcz fun ⟨_, _, hx⟩ => hv_c.not_mem_child_readNodeSet (by nat_farkas) hx
+    refine ⟨hv_c', hs_c', hnk_c, hv_z', hs_z', hnk_z, hsub_c,
+      fun x hx => ((hset_z x).1 hx).elim (fun h => h ▸ Finset.mem_insert_self _ _)
+        fun ⟨j, _, hx⟩ =>
+          Finset.mem_insert_of_mem (child_subset_readNodeSet l base t mem c _ (by nat_farkas) hx),
+      fun h => hz_fresh (hsub_c h), hc_not_z, Finset.disjoint_left.mpr fun x hxc hxz => by
+        rcases (hset_c x).1 hxc with rfl | ⟨j₁, _, hx₁⟩
+        · exact hc_not_z hxz
+        rcases (hset_z x).1 hxz with rfl | ⟨j₂, _, hx₂⟩
+        · exact hz_fresh (child_subset_readNodeSet l base t mem c j₁ (by nat_farkas) hx₁)
+        exact Finset.disjoint_left.mp
+          (hv_c.2.2.2.2 _ _ (by nat_farkas) (by nat_farkas) (by nat_farkas)) hx₁ hx₂, ?_, ?_, ?_⟩
     · intro p hp
       rw [mem_toList_readTree_succ, hnk_c] at hp
-      rcases hp with ⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩
-      · rw [hkey_c i hi]; exact hkeys i (t - 1) hi (by omega)
-      · rw [hcid_c j (by omega), (hchild_congr j (by omega)).2.1] at hpj
-        exact hs_c.child_lt_key (by omega) (by omega) hpj
+      exact hp.elim
+        (fun ⟨i, hi, hp⟩ => hp ▸ (hkey_c i hi).trans_lt (hs_c.1 i (t - 1) hi (by nat_farkas)))
+        fun ⟨j, _, hpj⟩ => hs_c.child_lt_key (by nat_farkas) (by nat_farkas)
+          ((hchild_congr j (by nat_farkas)).2.1 ▸ hcid_c j (by nat_farkas) ▸ hpj)
     · intro p hp
       rw [mem_toList_readTree_succ, hnk_z] at hp
-      rcases hp with ⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩
-      · rw [hkey_z i hi]; exact hkeys (t - 1) (i + t) (by omega) (by omega)
-      · rw [hcid_z j (by omega), (hchild_congr (j + t) (by omega)).2.1] at hpj
-        exact hs_c.key_lt_child (by omega) (by omega) (by omega) hpj
+      exact hp.elim
+        (fun ⟨i, hi, hp⟩ => hp ▸
+          (hs_c.1 (t - 1) (i + t) (by nat_farkas) (by nat_farkas)).trans_eq (hkey_z i hi).symm)
+        fun ⟨j, _, hpj⟩ => hs_c.key_lt_child (by nat_farkas) (by nat_farkas) (by nat_farkas)
+          ((hchild_congr (j + t) (by nat_farkas)).2.1 ▸ hcid_z j (by nat_farkas) ▸ hpj)
     · intro p
       rw [mem_toList_readTree_succ, mem_toList_readTree_succ, mem_toList_readTree_succ,
         hfull, hnk_c, hnk_z]
-      constructor
-      · rintro (⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩)
+      refine ⟨?_, ?_⟩
+      · rintro (⟨i, hi, rfl⟩ | ⟨j, _, hpj⟩)
         · rcases lt_trichotomy i (t - 1) with hlt | rfl | hgt
-          · exact Or.inl (Or.inl ⟨i, hlt, by rw [hkey_c i hlt, hval_c i hlt]⟩)
-          · exact Or.inr (Or.inl rfl)
-          · obtain ⟨i, rfl⟩ : ∃ i', i = i' + t := ⟨i - t, by omega⟩
-            exact Or.inr (Or.inr (Or.inl ⟨i, by omega, by
-              rw [hkey_z i (by omega), hval_z i (by omega)]⟩))
-        · rcases lt_or_ge j t with hlt | hge
-          · refine Or.inl (Or.inr ⟨j, by omega, ?_⟩)
-            rwa [hcid_c j hlt, (hchild_congr j (by omega)).2.1]
-          · obtain ⟨j, rfl⟩ : ∃ j', j = j' + t := ⟨j - t, by omega⟩
-            refine Or.inr (Or.inr (Or.inr ⟨j, by omega, ?_⟩))
-            rwa [hcid_z j (by omega), (hchild_congr (j + t) (by omega)).2.1]
-      · rintro ((⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩) | rfl | (⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩))
-        · exact Or.inl ⟨i, by omega, by rw [hkey_c i hi, hval_c i hi]⟩
-        · rw [hcid_c j (by omega), (hchild_congr j (by omega)).2.1] at hpj
-          exact Or.inr ⟨j, by omega, hpj⟩
-        · exact Or.inl ⟨t - 1, by omega, rfl⟩
-        · exact Or.inl ⟨i + t, by omega, by rw [hkey_z i hi, hval_z i hi]⟩
-        · rw [hcid_z j (by omega), (hchild_congr (j + t) (by omega)).2.1] at hpj
-          exact Or.inr ⟨j + t, by omega, hpj⟩
+          exacts [Or.inl (Or.inl ⟨i, hlt, by rw [hkey_c i hlt, hval_c i hlt]⟩), Or.inr (Or.inl rfl),
+            Or.inr (Or.inr (Or.inl ⟨i - t, by nat_farkas, by rw [hkey_z _ (by nat_farkas),
+              hval_z _ (by nat_farkas), Nat.sub_add_cancel (by nat_farkas)]⟩))]
+        · exact (lt_or_ge j t).elim
+            (fun hlt => Or.inl (Or.inr ⟨j, by nat_farkas,
+              by rwa [hcid_c j hlt, (hchild_congr j (by nat_farkas)).2.1]⟩))
+            fun hge => Or.inr (Or.inr (Or.inr ⟨j - t, by nat_farkas, by
+              rwa [hcid_z _ (by nat_farkas), (hchild_congr _ (by nat_farkas)).2.1,
+                Nat.sub_add_cancel hge]⟩))
+      · rintro ((⟨i, hi, rfl⟩ | ⟨j, _, hpj⟩) | rfl | (⟨i, hi, rfl⟩ | ⟨j, _, hpj⟩))
+        exacts [Or.inl ⟨i, by nat_farkas, by rw [hkey_c i hi, hval_c i hi]⟩,
+          Or.inr ⟨j, by nat_farkas,
+            (hchild_congr j (by nat_farkas)).2.1 ▸ hcid_c j (by nat_farkas) ▸ hpj⟩,
+          Or.inl ⟨t - 1, by nat_farkas, rfl⟩,
+          Or.inl ⟨i + t, by nat_farkas, by rw [hkey_z i hi, hval_z i hi]⟩,
+          Or.inr ⟨j + t, by nat_farkas,
+            (hchild_congr (j + t) (by nat_farkas)).2.1 ▸ hcid_z j (by nat_farkas) ▸ hpj⟩]
+
+/-- Bundled post-copy properties of the two halves `c` and `z` in a later memory `mem'` that
+differs from `memCopyUpper` only on node `w`. -/
+private def CopyUpperFrame (l base t c z w : ℕ) (mem mem' : ℕ → ℕ) : Prop :=
+  ValidNode l base t mem' c ∧ SortedNode l base t mem' c ∧ numKeys base t mem' c = t - 1 ∧
+    ValidNode l base t mem' z ∧ SortedNode l base t mem' z ∧ numKeys base t mem' z = t - 1 ∧
+    readNodeSet l base t mem' c ⊆ readNodeSet l base t mem c ∧
+    readNodeSet l base t mem' z ⊆ insert z (readNodeSet l base t mem c) ∧
+    w ∉ readNodeSet l base t mem' c ∧ w ∉ readNodeSet l base t mem' z ∧
+    Disjoint (readNodeSet l base t mem' c) (readNodeSet l base t mem' z) ∧
+    (∀ p ∈ (readTree l base t mem' c).toList, p.1 < keyAt base t mem c (t - 1)) ∧
+    (∀ p ∈ (readTree l base t mem' z).toList, keyAt base t mem c (t - 1) < p.1) ∧
+    ∀ p, p ∈ (readTree l base t mem c).toList ↔
+      p ∈ (readTree l base t mem' c).toList ∨
+        p = (keyAt base t mem c (t - 1), valAt base t mem c (t - 1)) ∨
+        p ∈ (readTree l base t mem' z).toList
 
 /-- `memCopyUpper_spec` read in a later memory `mem'` that agrees with the copy on every node but
 `w`, when `w` lies in neither half. -/
@@ -1146,29 +1151,19 @@ private theorem memCopyUpper_spec_frame {l base t c z w : ℕ} {mem mem' : ℕ �
     (hw_c : w ∉ readNodeSet l base t mem c) (hw_z : w ≠ z)
     (hframe : ∀ v ≠ w, ∀ o < nodeStride t,
       mem' (nodeAddr base t v + o) = memCopyUpper base t c z mem (nodeAddr base t v + o)) :
-    let k_med := keyAt base t mem c (t - 1)
-    let v_med := valAt base t mem c (t - 1)
-    ValidNode l base t mem' c ∧ SortedNode l base t mem' c ∧ numKeys base t mem' c = t - 1 ∧
-      ValidNode l base t mem' z ∧ SortedNode l base t mem' z ∧ numKeys base t mem' z = t - 1 ∧
-      readNodeSet l base t mem' c ⊆ readNodeSet l base t mem c ∧
-      readNodeSet l base t mem' z ⊆ insert z (readNodeSet l base t mem c) ∧
-      w ∉ readNodeSet l base t mem' c ∧ w ∉ readNodeSet l base t mem' z ∧
-      Disjoint (readNodeSet l base t mem' c) (readNodeSet l base t mem' z) ∧
-      (∀ p ∈ (readTree l base t mem' c).toList, p.1 < k_med) ∧
-      (∀ p ∈ (readTree l base t mem' z).toList, k_med < p.1) ∧
-      (∀ p, p ∈ (readTree l base t mem c).toList ↔
-        p ∈ (readTree l base t mem' c).toList ∨ p = (k_med, v_med) ∨
-          p ∈ (readTree l base t mem' z).toList) := by
+    CopyUpperFrame l base t c z w mem mem' := by
   obtain ⟨hv_c₁, hs_c₁, hnk_c₁, hv_z₁, hs_z₁, hnk_z₁, hsub_c₁, hsub_z₁, -, -, hdisj, hlt, hgt,
     hiff⟩ := memCopyUpper_spec ht hv_c hs_c hfull hz_fresh
   have hw_c₁ := fun h => hw_c (hsub_c₁ h)
   have hw_z₁ := fun h => (Finset.mem_insert.mp (hsub_z₁ h)).elim hw_z hw_c
   have hframe' {S : Finset ℕ} (hS : w ∉ S) v (hv : v ∈ S) := hframe v fun h => hS (h ▸ hv)
-  obtain ⟨hv_c', htr_c, hset_c, hs_c', hnk_c⟩ := congr_all (by omega) hv_c₁ hs_c₁ (hframe' hw_c₁)
-  obtain ⟨hv_z', htr_z, hset_z, hs_z', hnk_z⟩ := congr_all (by omega) hv_z₁ hs_z₁ (hframe' hw_z₁)
-  rw [hset_c, hset_z, htr_c, htr_z, hnk_c, hnk_z]
-  exact ⟨hv_c', hs_c', hnk_c₁, hv_z', hs_z', hnk_z₁, hsub_c₁, hsub_z₁, hw_c₁, hw_z₁, hdisj, hlt,
-    hgt, hiff⟩
+  obtain ⟨hvc', htr_c', hset_c', hsc', hnk_c'⟩ :=
+    frame_subtree (by nat_farkas) hv_c₁ (hframe' hw_c₁)
+  obtain ⟨hvz', htr_z', hset_z', hsz', hnk_z'⟩ :=
+    frame_subtree (by nat_farkas) hv_z₁ (hframe' hw_z₁)
+  exact ⟨hvc', hsc' hs_c₁, hnk_c'.trans hnk_c₁, hvz', hsz' hs_z₁, hnk_z'.trans hnk_z₁,
+    hset_c' ▸ hsub_c₁, hset_z' ▸ hsub_z₁, hset_c' ▸ hw_c₁, hset_z' ▸ hw_z₁,
+    hset_c' ▸ hset_z' ▸ hdisj, htr_c' ▸ hlt, htr_z' ▸ hgt, htr_c' ▸ htr_z' ▸ hiff⟩
 
 /-- Split full root `oldRoot` (`2 * t - 1` keys), allocating right half `cnt` and new 1-key root
 `cnt + 1`, and updating the arena header `mem base = cnt + 1, mem (base + 1) = cnt + 2`. -/
@@ -1201,71 +1196,61 @@ theorem memSplitRoot_spec {l base t oldRoot cnt : ℕ} {mem : ℕ → ℕ}
         (readTree l base t mem oldRoot).toList := by
   set mem' := memSplitRoot base t oldRoot cnt mem
   have hst : nodeStride t = 6 * t := rfl
-  have hfresh {x} (hx : cnt ≤ x) : x ∉ readNodeSet l base t mem oldRoot := fun h => by
-    have := Finset.mem_range.mp (hrange h); omega
-  -- After the copy, only node `cnt + 1` and the header change:
-  obtain ⟨hv_c', hs_c', hnk_c', hv_z', hs_z', hnk_z', hsub_c', hsub_z', hcnt1_not_c, hcnt1_not_z,
-      hdisj_cz', hlt_med', hgt_med', hmem_iff'⟩ :=
-    memCopyUpper_spec_frame (w := cnt + 1) (mem' := mem') ht hv_r hs_r hfull (hfresh le_rfl)
-      (hfresh (by omega)) (by omega) fun v hv o ho => by
-        update_simp [mem', memSplitRoot, nodeAddr_sep base t hv, base_lt_nodeAddr base t v o]
-  -- Fields of `cnt + 1` in `mem'`:
-  have hb := base_lt_nodeAddr base t (cnt + 1) 0
-  obtain ⟨hlf_r, hnk_r, hk0_r, hv0_r, hc0_r, hc1_r⟩ :
+  have hb_r := base_lt_nodeAddr base t (cnt + 1) 0
+  have hfresh {x} (hx : cnt ≤ x) : x ∉ readNodeSet l base t mem oldRoot := fun h =>
+    Nat.not_lt_of_ge hx (Finset.mem_range.mp (hrange h))
+  obtain ⟨hv_c, hs_c, hnk_c, hv_z, hs_z, hnk_z, hsub_c, hsub_z, hnot_c, hnot_z, hdisj, hlt, hgt,
+      hiff⟩ := memCopyUpper_spec_frame (w := cnt + 1) (mem' := mem') ht hv_r hs_r hfull
+    (hfresh le_rfl) (hfresh (by nat_farkas)) (by nat_farkas) fun v hv o ho => by
+      have hb_v := base_lt_nodeAddr base t v o
+      rcases nodeAddr_sep base t hv with _ | _ <;>
+        simp (disch :=
+          refine id ?_
+          nat_farkas) only [mem', memSplitRoot, Function.update_of_ne]
+  obtain ⟨hlf_r, hnk_r, hk0_r, hv0_r, hc0_r, hc1_r, hb0_r⟩ :
       leafFlag base t mem' (cnt + 1) = 0 ∧ numKeys base t mem' (cnt + 1) = 1 ∧
       keyAt base t mem' (cnt + 1) 0 = keyAt base t mem oldRoot (t - 1) ∧
       valAt base t mem' (cnt + 1) 0 = valAt base t mem oldRoot (t - 1) ∧
-      childAt base t mem' (cnt + 1) 0 = oldRoot ∧ childAt base t mem' (cnt + 1) 1 = cnt := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-      update_simp [leafFlag, numKeys, keyAt, valAt, childAt, mem', memSplitRoot]
+      childAt base t mem' (cnt + 1) 0 = oldRoot ∧ childAt base t mem' (cnt + 1) 1 = cnt ∧
+      mem' base = cnt + 1 := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp (disch :=
+        refine id ?_
+        nat_farkas) only [leafFlag, numKeys, keyAt, valAt, childAt,
+        mem', memSplitRoot, Function.update_of_ne, Function.update_self, Nat.add_zero]
   have hv_new : ValidNode (l + 1) base t mem' (cnt + 1) := by
     simp only [ValidNode, hnk_r]
-    refine ⟨hlf_r, le_rfl, by omega, fun j hj => ?_, fun j₁ j₂ hj₁ hj₂ hne => ?_⟩
-    · obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
-      · rw [hc0_r, hnk_c']; exact ⟨hv_c', le_rfl, hcnt1_not_c⟩
-      · rw [hc1_r, hnk_z']; exact ⟨hv_z', le_rfl, hcnt1_not_z⟩
-    · obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ : (j₁ = 0 ∧ j₂ = 1) ∨ (j₁ = 1 ∧ j₂ = 0) := by omega
-      · rw [hc0_r, hc1_r]; exact hdisj_cz'
-      · rw [hc0_r, hc1_r]; exact hdisj_cz'.symm
+    refine ⟨hlf_r, le_rfl, by nat_farkas,
+      fun | 0, _ => ⟨hc0_r.symm ▸ hv_c, hc0_r.symm ▸ hnk_c.ge, hc0_r.symm ▸ hnot_c⟩
+          | 1, _ => ⟨hc1_r.symm ▸ hv_z, hc1_r.symm ▸ hnk_z.ge, hc1_r.symm ▸ hnot_z⟩,
+      fun | 0, 0, _, _, hne | 1, 1, _, _, hne => absurd rfl hne
+          | 0, 1, _, _, _ => hc0_r.symm ▸ hc1_r.symm ▸ hdisj
+          | 1, 0, _, _, _ => hc0_r.symm ▸ hc1_r.symm ▸ hdisj.symm⟩
   have hs_new : SortedNode (l + 1) base t mem' (cnt + 1) := by
     simp only [SortedNode, hnk_r]
-    refine ⟨fun i₁ i₂ h12 h2 => by omega, fun j hj => ?_, fun i hi p hp => ?_,
-      fun i hi p hp => ?_⟩
-    · obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
-      exacts [hc0_r.symm ▸ hs_c', hc1_r.symm ▸ hs_z']
-    · obtain rfl : i = 0 := by omega
-      exact (hlt_med' p (by rwa [hc0_r] at hp)).trans_eq hk0_r.symm
-    · obtain rfl : i = 0 := by omega
-      exact hk0_r.trans_lt (hgt_med' p (by rwa [hc1_r] at hp))
-  have hrange_new : readNodeSet (l + 1) base t mem' (cnt + 1) ⊆ Finset.range (cnt + 2) := by
-    intro x hx
-    rw [mem_readNodeSet_succ, hnk_r] at hx
-    rw [Finset.mem_range]
-    obtain rfl | ⟨j, hj, hx⟩ := hx
-    · omega
-    obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
-    · exact (Finset.mem_range.mp (hrange (hsub_c' (by rwa [hc0_r] at hx)))).trans
-        (by omega)
-    · rcases Finset.mem_insert.mp (hsub_z' (by rwa [hc1_r] at hx)) with rfl | hx'
-      · omega
-      · exact (Finset.mem_range.mp (hrange hx')).trans (by omega)
-  refine ⟨?_, ?_, hv_new, hs_new, hnk_r, hrange_new, ?_⟩
-  · update_simp [mem', memSplitRoot]
-  · simp only [mem', memSplitRoot, Function.update_self]
-  · apply hs_new.isSortedAssoc.eq_of_forall_mem_iff hs_r.isSortedAssoc
-    intro p
-    rw [mem_toList_readTree_succ, hnk_r, hmem_iff']
-    constructor
-    · rintro (⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩)
-      · obtain rfl : i = 0 := by omega
-        exact Or.inr (Or.inl (by rw [hk0_r, hv0_r]))
-      · obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
-        · rw [hc0_r] at hpj; exact Or.inl hpj
-        · rw [hc1_r] at hpj; exact Or.inr (Or.inr hpj)
-    · rintro (hpc | rfl | hpz)
-      · exact Or.inr ⟨0, by omega, by rwa [hc0_r]⟩
-      · exact Or.inl ⟨0, by omega, by rw [hk0_r, hv0_r]⟩
-      · exact Or.inr ⟨1, by omega, by rwa [hc1_r]⟩
+    refine ⟨fun _ _ h12 h2 => absurd (h12.trans h2) (by nat_farkas),
+      fun | 0, _ => hc0_r.symm ▸ hs_c | 1, _ => hc1_r.symm ▸ hs_z,
+      fun | 0, _, p, hp => (hlt p (hc0_r ▸ hp)).trans_eq hk0_r.symm,
+      fun | 0, _, p, hp => hk0_r.trans_lt (hgt p (hc1_r ▸ hp))⟩
+  have hrange_new : readNodeSet (l + 1) base t mem' (cnt + 1) ⊆ Finset.range (cnt + 2) :=
+    fun x hx => Finset.mem_range.mpr <| ((mem_readNodeSet_succ ..).mp hx).elim
+      (· ▸ Nat.lt_succ_self _) fun ⟨j, hj, hx⟩ => match j, hnk_r ▸ hj with
+      | 0, _ => (Finset.mem_range.mp (hrange (hsub_c (hc0_r ▸ hx)))).trans (by nat_farkas)
+      | 1, _ => (Finset.mem_insert.mp (hsub_z (hc1_r ▸ hx))).elim (· ▸ by nat_farkas)
+          fun hx' => (Finset.mem_range.mp (hrange hx')).trans (by nat_farkas)
+  refine ⟨hb0_r, Function.update_self .., hv_new, hs_new, hnk_r, hrange_new,
+    hs_new.isSortedAssoc.eq_of_forall_mem_iff hs_r.isSortedAssoc fun p => ?_⟩
+  rw [mem_toList_readTree_succ, hnk_r, hiff]
+  refine ⟨?_, ?_⟩
+  · rintro (⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩)
+    · exact Or.inr (Or.inl (Nat.lt_one_iff.mp hi ▸ by rw [hk0_r, hv0_r]))
+    · match j, hj with
+      | 0, _ => exact Or.inl (hc0_r ▸ hpj)
+      | 1, _ => exact Or.inr (Or.inr (hc1_r ▸ hpj))
+  · rintro (hpc | rfl | hpz)
+    exacts [Or.inr ⟨0, by nat_farkas, hc0_r.symm ▸ hpc⟩,
+      Or.inl ⟨0, Nat.zero_lt_one, by rw [hk0_r, hv0_r]⟩,
+      Or.inr ⟨1, by nat_farkas, hc1_r.symm ▸ hpz⟩]
 
 /-- Split full child `c = childAt u slot` (`2 * t - 1` keys) of non-full internal parent `u`
 (`m ≤ 2 * t - 2`), allocating right half `cnt`, shifting `u`'s keys/values/children, inserting the
@@ -1292,12 +1277,13 @@ theorem memSplitChild_outside {base t u m slot c cnt : ℕ} (ht : 2 ≤ t)
     (haz : a < nodeAddr base t cnt ∨ nodeAddr base t cnt + nodeStride t ≤ a) :
     memSplitChild base t u m slot c cnt mem a = mem a := by
   have hst : nodeStride t = 6 * t := rfl
-  update_simp [memSplitChild]
-  dsimp only
-  rw [shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega)]
-  exact memCopyUpper_outside ht mem a hac haz
+  rw [memSplitChild, Function.update_of_ne hne_b1]
+  rcases hau with hau | hau <;>
+    simp (disch :=
+      refine id ?_
+      nat_farkas) only
+      [Function.update_of_ne, shiftArrRight_outside_lt, shiftArrRight_outside_gt]
+  all_goals exact memCopyUpper_outside ht mem a hac haz
 
 /-- Field readbacks of `memSplitChild` on the parent node `u`: the key count grows by one, the
 median of `c` enters key slot `slot`, `cnt` enters child slot `slot + 1`, and the remaining keys
@@ -1314,13 +1300,21 @@ private theorem memSplitChild_fields {base t u m slot c cnt : ℕ} {mem : ℕ �
       ∀ o < m + 1, childAt base t mem' u (skipAt (slot + 1) o) = childAt base t mem u o := by
   intro mem'
   have hst : nodeStride t = 6 * t := rfl
-  have hsep_c := nodeAddr_sep base t hu_ne_c
-  have hsep_z := nodeAddr_sep base t hu_ne_cnt
   have hb := base_lt_nodeAddr base t u 0
-  refine ⟨?_, ?_, ?_, ?_, fun o ho => ?_, ?_, fun o ho => ?_⟩ <;> (try unfold skipAt; split_ifs) <;>
-    simp (disch := omega) only [leafFlag, numKeys, keyAt, valAt, childAt, mem',
-    memSplitChild, Function.update_of_ne, Function.update_self, shiftArrRight_outside,
-    shiftArrRight_shifted, memCopyUpper_outside, Nat.add_sub_cancel]
+  have hcu : ∀ a, nodeAddr base t u ≤ a → a < nodeAddr base t u + nodeStride t →
+      memCopyUpper base t c cnt mem a = mem a := fun a h1 h2 =>
+    memCopyUpper_outside ht mem a
+      ((nodeAddr_sep base t hu_ne_c).imp (fun _ => by nat_farkas) fun _ => by nat_farkas)
+      ((nodeAddr_sep base t hu_ne_cnt).imp (fun _ => by nat_farkas) fun _ => by nat_farkas)
+  dsimp only [leafFlag, numKeys, keyAt, valAt, childAt, mem', memSplitChild]
+  refine ⟨?_, ?_, ?_, ?_, fun o ho => ?_, ?_, fun o ho => ?_⟩
+  all_goals try unfold skipAt
+  all_goals try split_ifs
+  all_goals simp (disch :=
+      refine id ?_
+      nat_farkas) only
+      [Function.update_of_ne, Function.update_self, shiftArrRight_outside_lt,
+        shiftArrRight_outside_gt, shiftArrRight_shifted, Nat.add_sub_cancel, hcu]
 
 theorem memSplitChild_spec {l base t u slot cnt : ℕ} {mem : ℕ → ℕ}
     (ht : 2 ≤ t) (hv_u : ValidNode (l + 1) base t mem u) (hs_u : SortedNode (l + 1) base t mem u)
@@ -1349,7 +1343,7 @@ theorem memSplitChild_spec {l base t u slot cnt : ℕ} {mem : ℕ → ℕ}
   have hst : nodeStride t = 6 * t := rfl
   have ⟨hlf_u, hm₁, _, hch_u, hdisj_u⟩ := hv_u
   have ⟨hkeys_u, hcs_u, hleft_u, hright_u⟩ := hs_u
-  have hslot_lt1 : slot < m + 1 := by omega
+  have hslot_lt1 : slot < m + 1 := by nat_farkas
   have hu_ne_c : u ≠ c := fun heq =>
     (hch_u slot hslot_lt1).2.2 ((congrArg (· ∈ readNodeSet l base t mem c) heq).mpr
       (self_mem_readNodeSet l base t mem c))
@@ -1362,122 +1356,118 @@ theorem memSplitChild_spec {l base t u slot cnt : ℕ} {mem : ℕ → ℕ}
   set mem' := memSplitChild base t u m slot c cnt mem
   have hc_slot : childAt base t mem' u slot = c := by
     simpa only [skipAt, Nat.lt_add_one, ↓reduceIte] using hcid_u' slot hslot_lt1
-  -- After the copy, only node `u` and the header change:
-  obtain ⟨hv_c', hs_c', hnk_c', hv_z', hs_z', hnk_z', hsub_c', hsub_z', hu_not_c', hu_not_z',
-      hdisj_cz', hlt_med', hgt_med', hmem_iff'⟩ :=
-    memCopyUpper_spec_frame (c := c) (w := u) (mem' := mem') ht (hch_u slot hslot_lt1).1
-      (hcs_u slot hslot_lt1) hfull
-      (fun h => hcnt_fresh (child_subset_readNodeSet l base t mem u slot hslot_lt1 h))
-      (hch_u slot hslot_lt1).2.2 hu_ne_cnt fun v hv o ho => by
-        have hsep := nodeAddr_sep base t hv
-        have hb := base_lt_nodeAddr base t v o
-        simp (disch := omega) only [mem', memSplitChild, Function.update_of_ne,
-          shiftArrRight_outside]
-  -- Every sibling `j ≠ slot` (`j < m + 1`) of `u` is untouched from `mem` to `mem'`:
+  obtain ⟨hv_c, hs_c, hnk_c, hv_z, hs_z, hnk_z, hsub_c, hsub_z, -, hnot_z, hdisj, hlt, hgt,
+      hiff⟩ := memCopyUpper_spec_frame (c := c) (w := u) (mem' := mem') ht (hch_u slot hslot_lt1).1
+    (hcs_u slot hslot_lt1) hfull
+    (fun h => hcnt_fresh (child_subset_readNodeSet l base t mem u slot hslot_lt1 h))
+    (hch_u slot hslot_lt1).2.2 hu_ne_cnt fun v hv o ho => by
+      have hb := base_lt_nodeAddr base t v o
+      rcases nodeAddr_sep base t hv with _ | _ <;>
+        simp (disch :=
+          refine id ?_
+          nat_farkas) only
+          [mem', memSplitChild, Function.update_of_ne,
+            shiftArrRight_outside_lt, shiftArrRight_outside_gt]
   have hsib_congr := fun j (hj : j < m + 1) (hne : j ≠ slot) =>
-    congr_all (mem' := mem') (by omega) (hch_u j hj).1 (hcs_u j hj) fun w hw o ho => by
-      have := nodeAddr_sep base t fun heq : w = u => (hch_u j hj).2.2 (by rwa [heq] at hw)
-      have := nodeAddr_sep base t fun heq : w = c =>
-        Finset.disjoint_left.mp (hdisj_u j slot hj hslot_lt1 hne) hw
-          (by rw [heq]; exact self_mem_readNodeSet l base t mem c)
-      have := nodeAddr_sep base t fun heq : w = cnt =>
-        hcnt_fresh (child_subset_readNodeSet l base t mem u j hj (by rwa [heq] at hw))
-      have := base_lt_nodeAddr base t w o
-      exact memSplitChild_outside ht hm_nonfull hslot mem _ (by omega) (by omega) (by omega)
-        (by omega)
+    frame_subtree (mem' := mem') (by nat_farkas) (hch_u j hj).1 fun w hw o ho =>
+      memSplitChild_outside ht hm_nonfull hslot mem _
+        (by nat_farkas [base_lt_nodeAddr base t w o])
+        (nodeAddr_outside (fun heq : w = u => (hch_u j hj).2.2 (heq ▸ hw)) ho)
+        (nodeAddr_outside (fun heq : w = c =>
+          Finset.disjoint_left.mp (hdisj_u j slot hj hslot_lt1 hne) hw
+            (heq ▸ self_mem_readNodeSet l base t mem c)) ho)
+        (nodeAddr_outside (fun heq : w = cnt =>
+          hcnt_fresh (child_subset_readNodeSet l base t mem u j hj (heq ▸ hw))) ho)
   have hmed_in_c : (keyAt base t mem c (t - 1), valAt base t mem c (t - 1)) ∈
-      (readTree l base t mem c).toList := (hmem_iff' _).mpr (Or.inr (Or.inl rfl))
-  -- Old child `o` of `u` read in `mem'`: the left half of `c` when `o = slot`, else untouched.
-  have hold : ∀ o < m + 1, ValidNode l base t mem' (childAt base t mem u o) ∧
+      (readTree l base t mem c).toList := (hiff _).mpr (Or.inr (Or.inl rfl))
+  have hold o (ho : o < m + 1) : ValidNode l base t mem' (childAt base t mem u o) ∧
       SortedNode l base t mem' (childAt base t mem u o) ∧
       t - 1 ≤ numKeys base t mem' (childAt base t mem u o) ∧
       readNodeSet l base t mem' (childAt base t mem u o) ⊆
         readNodeSet l base t mem (childAt base t mem u o) ∧
       ∀ p ∈ (readTree l base t mem' (childAt base t mem u o)).toList,
         p ∈ (readTree l base t mem (childAt base t mem u o)).toList := by
-    intro o ho
     rcases eq_or_ne o slot with rfl | hos
-    · rw [← hc, hnk_c']
-      exact ⟨hv_c', hs_c', le_rfl, hsub_c', fun p hp => (hmem_iff' p).mpr (Or.inl hp)⟩
-    · obtain ⟨hv, htr, hset, hs, hnk⟩ := hsib_congr o ho hos
-      rw [htr, hset, hnk]
-      exact ⟨hv, hs, (hch_u o ho).2.1, subset_rfl, fun _ => id⟩
-  -- The right half `cnt` is disjoint from every old child read in `mem'`:
-  have hdisj_z : ∀ o < m + 1, Disjoint (readNodeSet l base t mem' (childAt base t mem u o))
+    · rw [← hc, hnk_c]
+      exact ⟨hv_c, hs_c, le_rfl, hsub_c, fun p hp => (hiff p).mpr (Or.inl hp)⟩
+    · obtain ⟨hvs, htrs, hsets, hss, hnks⟩ := hsib_congr o ho hos
+      exact ⟨hvs, hss (hcs_u o ho), hnks.symm ▸ (hch_u o ho).2.1, hsets.subset,
+        fun _ hp => htrs ▸ hp⟩
+  have hdisj_z o (ho : o < m + 1) : Disjoint (readNodeSet l base t mem' (childAt base t mem u o))
       (readNodeSet l base t mem' cnt) := by
-    intro o ho
     rcases eq_or_ne o slot with rfl | hos
-    · exact hdisj_cz'
+    · exact hdisj
     rw [(hsib_congr o ho hos).2.2.1]
-    refine Finset.disjoint_left.mpr fun x hx hxz => ?_
-    rcases Finset.mem_insert.mp (hsub_z' hxz) with rfl | hxc
-    exacts [hcnt_fresh (child_subset_readNodeSet l base t mem u o ho hx),
-      Finset.disjoint_left.mp (hdisj_u o slot ho hslot_lt1 hos) hx hxc]
-  -- Each entry below new child `j` lies below the old child it came from:
-  have hchild_old : ∀ j < m + 2, ∀ p ∈ (readTree l base t mem' (childAt base t mem' u j)).toList,
+    refine Finset.disjoint_left.mpr fun x hx hxz =>
+      (Finset.mem_insert.mp (hsub_z hxz)).elim
+        (fun h => hcnt_fresh (child_subset_readNodeSet l base t mem u o ho (h ▸ hx)))
+        fun hxc => Finset.disjoint_left.mp (hdisj_u o slot ho hslot_lt1 hos) hx hxc
+  have hchild_old j (hj : j < m + 2) p
+      (hp : p ∈ (readTree l base t mem' (childAt base t mem' u j)).toList) :
       ∃ o < m + 1, (o = j ∧ j ≤ slot ∨ o + 1 = j ∧ slot < j) ∧
         p ∈ (readTree l base t mem (childAt base t mem u o)).toList := by
-    intro j hj p hp
-    rcases eq_or_eq_skipAt (p := slot + 1) (by omega) hj with rfl | ⟨o, ho, rfl⟩
-    · rw [hc_slot1] at hp
-      exact ⟨slot, hslot_lt1, by omega, (hmem_iff' p).mpr (Or.inr (Or.inr hp))⟩
+    rcases eq_or_eq_skipAt (p := slot + 1) (by nat_farkas) hj with rfl | ⟨o, ho, rfl⟩
+    · exact ⟨slot, hslot_lt1, Or.inr ⟨rfl, by nat_farkas⟩,
+        (hiff p).mpr (Or.inr (Or.inr (hc_slot1 ▸ hp)))⟩
     · rw [hcid_u' o ho] at hp
-      exact ⟨o, ho, by have := skipAt_spec (slot + 1) o; omega, (hold o ho).2.2.2.2 p hp⟩
+      exact (skipAt_spec (slot + 1) o).elim
+        (fun ⟨h, he⟩ => ⟨o, ho, Or.inl ⟨he.symm, by nat_farkas⟩, (hold o ho).2.2.2.2 p hp⟩)
+        (fun ⟨h, he⟩ => ⟨o, ho, Or.inr ⟨he.symm, by nat_farkas⟩, (hold o ho).2.2.2.2 p hp⟩)
   have hv_u' : ValidNode (l + 1) base t mem' u := by
     simp only [ValidNode, hnk_u']
-    refine ⟨hlf_u', by omega, by omega,
-      (forall_lt_succ_skipAt (p := slot + 1) (by omega)).2 ⟨?_, fun o ho => ?_⟩, ?_⟩
-    · rw [hc_slot1, hnk_z']; exact ⟨hv_z', le_rfl, hu_not_z'⟩
+    refine ⟨hlf_u', by nat_farkas, by nat_farkas,
+      (forall_lt_succ_skipAt (p := slot + 1) (by nat_farkas)).2 ⟨?_, fun o ho => ?_⟩, ?_⟩
+    · exact ⟨hc_slot1.symm ▸ hv_z, (hc_slot1.symm ▸ hnk_z).ge, hc_slot1.symm ▸ hnot_z⟩
     · obtain ⟨hv, -, hnk, hsub, -⟩ := hold o ho
-      rw [hcid_u' o ho]; exact ⟨hv, hnk, fun h => (hch_u o ho).2.2 (hsub h)⟩
-    · -- Pairwise disjointness of the `m + 2` child node sets:
-      intro j₁ j₂ hj₁ hj₂ hne
-      rcases eq_or_eq_skipAt (p := slot + 1) (by omega) hj₁ with h₁ | ⟨o₁, ho₁, rfl⟩ <;>
-        rcases eq_or_eq_skipAt (p := slot + 1) (by omega) hj₂ with h₂ | ⟨o₂, ho₂, rfl⟩
+      rw [hcid_u' o ho]
+      exact ⟨hv, hnk, fun h => (hch_u o ho).2.2 (hsub h)⟩
+    · intro j₁ j₂ hj₁ hj₂ hne
+      rcases eq_or_eq_skipAt (p := slot + 1) (by nat_farkas) hj₁ with h₁ | ⟨o₁, ho₁, rfl⟩ <;>
+        rcases eq_or_eq_skipAt (p := slot + 1) (by nat_farkas) hj₂ with h₂ | ⟨o₂, ho₂, rfl⟩
       · exact absurd (h₁.trans h₂.symm) hne
-      · rw [h₁, hc_slot1, hcid_u' o₂ ho₂]; exact (hdisj_z o₂ ho₂).symm
-      · rw [h₂, hc_slot1, hcid_u' o₁ ho₁]; exact hdisj_z o₁ ho₁
+      · exact h₁.symm ▸ hc_slot1.symm ▸ (hcid_u' o₂ ho₂).symm ▸ (hdisj_z o₂ ho₂).symm
+      · exact h₂.symm ▸ hc_slot1.symm ▸ (hcid_u' o₁ ho₁).symm ▸ hdisj_z o₁ ho₁
       · rw [hcid_u' o₁ ho₁, hcid_u' o₂ ho₂]
         exact (hdisj_u o₁ o₂ ho₁ ho₂ fun h => hne (h ▸ rfl)).mono (hold o₁ ho₁).2.2.2.1
           (hold o₂ ho₂).2.2.2.1
   have hs_u' : SortedNode (l + 1) base t mem' u := by
     simp only [SortedNode, hnk_u']
     refine ⟨strict_skipAt hslot hkeys_u hk_slot (fun o ho => congrArg Prod.fst (hkv_u' o ho))
-        (fun o ho => hs_u.key_lt_child (by omega) (by omega) hslot_lt1 hmed_in_c)
+        (fun o ho => hs_u.key_lt_child (by nat_farkas) (by nat_farkas) hslot_lt1 hmed_in_c)
         (fun o ho ho' => hs_u.child_lt_key ho ho' hmed_in_c),
-      (forall_lt_succ_skipAt (p := slot + 1) (by omega)).2
-        ⟨hc_slot1 ▸ hs_z', fun o ho => (hcid_u' o ho).symm ▸ (hold o ho).2.1⟩,
+      (forall_lt_succ_skipAt (p := slot + 1) (by nat_farkas)).2
+        ⟨hc_slot1 ▸ hs_z, fun o ho => (hcid_u' o ho).symm ▸ (hold o ho).2.1⟩,
       fun i hi p hp => ?_, fun i hi p hp => ?_⟩
     · rcases eq_or_eq_skipAt hslot hi with rfl | ⟨o, ho, rfl⟩
-      · rw [hc_slot] at hp; rw [hk_slot]; exact hlt_med' p hp
-      obtain ⟨o', ho', hoj, hp'⟩ := hchild_old _ (by omega) p hp
-      obtain rfl : o' = o := by have := skipAt_spec slot o; omega
-      rw [(Prod.mk.inj (hkv_u' o' ho)).1]; exact hleft_u o' ho p hp'
+      · exact hk_slot.symm ▸ hlt p (hc_slot ▸ hp)
+      obtain ⟨o', ho', hoj, hp'⟩ := hchild_old _ (by nat_farkas) p hp
+      obtain rfl : o' = o := by
+        rcases skipAt_spec slot o with ⟨_, _⟩ | ⟨_, _⟩ <;> rcases hoj with ⟨_, _⟩ | ⟨_, _⟩ <;>
+          nat_farkas
+      exact (Prod.mk.inj (hkv_u' o' ho)).1.symm ▸ hleft_u o' ho p hp'
     · rcases eq_or_eq_skipAt hslot hi with rfl | ⟨o, ho, rfl⟩
-      · rw [hc_slot1] at hp; rw [hk_slot]; exact hgt_med' p hp
-      obtain ⟨o', ho', hoj, hp'⟩ := hchild_old _ (by omega) p hp
-      obtain rfl : o' = o + 1 := by have := skipAt_spec slot o; omega
-      rw [(Prod.mk.inj (hkv_u' o ho)).1]; exact hright_u o ho p hp'
+      · exact hk_slot.symm ▸ hgt p (hc_slot1 ▸ hp)
+      obtain ⟨o', ho', hoj, hp'⟩ := hchild_old _ (by nat_farkas) p hp
+      obtain rfl : o' = o + 1 := by
+        rcases skipAt_spec slot o with ⟨_, _⟩ | ⟨_, _⟩ <;> rcases hoj with ⟨_, _⟩ | ⟨_, _⟩ <;>
+          nat_farkas
+      exact (Prod.mk.inj (hkv_u' o ho)).1.symm ▸ hright_u o ho p hp'
   have hsub_u' : readNodeSet (l + 1) base t mem' u ⊆
       insert cnt (readNodeSet (l + 1) base t mem u) := fun x hx => by
-    rw [mem_readNodeSet_succ, hnk_u', exists_lt_succ_skipAt (p := slot + 1) (by omega)] at hx
+    rw [mem_readNodeSet_succ, hnk_u', exists_lt_succ_skipAt (p := slot + 1) (by nat_farkas)] at hx
     rcases hx with rfl | hx | ⟨o, ho, hx⟩
-    · exact Finset.mem_insert_of_mem (self_mem_readNodeSet _ _ _ _ _)
-    · rw [hc_slot1] at hx
-      exact Finset.insert_subset_insert _
-        (child_subset_readNodeSet l base t mem u slot hslot_lt1) (hsub_z' hx)
-    · rw [hcid_u' o ho] at hx
-      exact Finset.mem_insert_of_mem
-        (child_subset_readNodeSet l base t mem u o ho ((hold o ho).2.2.2.1 hx))
+    exacts [Finset.mem_insert_of_mem (self_mem_readNodeSet _ _ _ _ _),
+      Finset.insert_subset_insert _ (child_subset_readNodeSet l base t mem u slot hslot_lt1)
+        (hsub_z (hc_slot1 ▸ hx)),
+      Finset.mem_insert_of_mem
+        (child_subset_readNodeSet l base t mem u o ho ((hold o ho).2.2.2.1 (hcid_u' o ho ▸ hx)))]
   refine ⟨Function.update_self ..,
-    memSplitChild_outside ht hm_nonfull hslot mem base (by omega)
+    memSplitChild_outside ht hm_nonfull hslot mem base (by nat_farkas)
       (Or.inl (Nat.lt_of_succ_lt (base_lt_nodeAddr base t u 0)))
       (Or.inl (Nat.lt_of_succ_lt (base_lt_nodeAddr base t c 0)))
       (Or.inl (Nat.lt_of_succ_lt (base_lt_nodeAddr base t cnt 0))),
-    hv_u', hs_u', hnk_u', hk_slot, hv_slot, hc_slot, hc_slot1, hnk_c', hnk_z', hsub_u', ?_⟩
-  -- Entries: the median joins the keys, and child `slot` splits into `c` and `cnt`.
-  apply hs_u'.isSortedAssoc.eq_of_forall_mem_iff hs_u.isSortedAssoc
-  intro p
+    hv_u', hs_u', hnk_u', hk_slot, hv_slot, hc_slot, hc_slot1, hnk_c, hnk_z, hsub_u',
+    hs_u'.isSortedAssoc.eq_of_forall_mem_iff hs_u.isSortedAssoc fun p => ?_⟩
   have hkeys : (∃ i < m + 1, p = (keyAt base t mem' u i, valAt base t mem' u i)) ↔
       p = (keyAt base t mem c (t - 1), valAt base t mem c (t - 1)) ∨
         ∃ o < m, p = (keyAt base t mem u o, valAt base t mem u o) := by
@@ -1486,13 +1476,14 @@ theorem memSplitChild_spec {l base t u slot cnt : ℕ} {mem : ℕ → ℕ}
   have hkids : (∃ j < m + 1 + 1, p ∈ (readTree l base t mem' (childAt base t mem' u j)).toList) ↔
       p ∈ (readTree l base t mem' cnt).toList ∨ p ∈ (readTree l base t mem' c).toList ∨
         ∃ o < m, p ∈ (readTree l base t mem (childAt base t mem u (skipAt slot o))).toList := by
-    rw [exists_lt_succ_skipAt (p := slot + 1) (by omega), hc_slot1,
+    rw [exists_lt_succ_skipAt (p := slot + 1) (by nat_farkas), hc_slot1,
       exists_congr fun o => and_congr_right fun ho => by rw [hcid_u' o ho],
       exists_lt_succ_skipAt hslot, exists_congr fun o => and_congr_right fun ho => by
-        have := skipAt_spec slot o; rw [(hsib_congr _ (by omega) (by omega)).2.1]]
+        rw [(hsib_congr _ (by unfold skipAt; split_ifs <;> nat_farkas)
+          (by unfold skipAt; split_ifs <;> nat_farkas)).2.1]]
   rw [mem_toList_readTree_succ, mem_toList_readTree_succ, hnk_u', hkeys, hkids,
-    exists_lt_succ_skipAt hslot, hmem_iff']
-  constructor
+    exists_lt_succ_skipAt hslot, hiff]
+  refine ⟨?_, ?_⟩
   · rintro ((hmed | hkey) | hz | hc | hsib)
     exacts [Or.inr (Or.inl (Or.inr (Or.inl hmed))), Or.inl hkey,
       Or.inr (Or.inl (Or.inr (Or.inr hz))), Or.inr (Or.inl (Or.inl hc)), Or.inr (Or.inr hsib)]
@@ -1531,76 +1522,65 @@ theorem childInsert_spec {l base t u slot k v cnt cnt' : ℕ} {mem mem' : ℕ �
   set c := childAt base t mem u slot
   have ⟨hlf_u, hm₁, hm₂, hch_u, hdisj_u⟩ := hv_u
   have ⟨hkeys_u, hcs_u, hleft_u, hright_u⟩ := hs_u
-  have hslot_lt1 : slot < m + 1 := by omega
+  have hslot_lt1 : slot < m + 1 := by nat_farkas
   have hu_in_range : u < cnt :=
     Finset.mem_range.mp (hrange (self_mem_readNodeSet (l + 1) base t mem u))
   have hu_not_mod : u ∉ readNodeSet l base t mem c ∪ Finset.Ico cnt cnt' := by
     simp only [Finset.mem_union, Finset.mem_Ico, not_or]
-    exact ⟨(hch_u slot hslot_lt1).2.2, by omega⟩
-  obtain ⟨hlf_u', hnk_u', hf⟩ := fields_eq_of_cells (by omega) (hframe u hu_not_mod)
+    exact ⟨(hch_u slot hslot_lt1).2.2, by nat_farkas⟩
+  obtain ⟨hlf_u', hnk_u', hf⟩ := fields_eq_of_cells (by nat_farkas) (hframe u hu_not_mod)
   rw [hlf_u] at hlf_u'
-  have hkey_u' : ∀ i < m, keyAt base t mem' u i = keyAt base t mem u i := fun i hi =>
-    (hf i (by omega)).1
-  have hval_u' : ∀ i < m, valAt base t mem' u i = valAt base t mem u i := fun i hi =>
-    (hf i (by omega)).2.1
-  have hcid_u' : ∀ j < m + 1, childAt base t mem' u j = childAt base t mem u j := fun j hj =>
-    (hf j (by omega)).2.2
-  -- Every sibling `j ≠ slot` is untouched:
+  have hkey_u' i (hi : i < m) := (hf i (by nat_farkas)).1
+  have hval_u' i (hi : i < m) := (hf i (by nat_farkas)).2.1
+  have hcid_u' j (hj : j < m + 1) := (hf j (by nat_farkas)).2.2
   have hsib_congr := fun j (hj : j < m + 1) (hne : j ≠ slot) =>
-    congr_all (mem' := mem') (by omega) (hch_u j hj).1 (hcs_u j hj) fun w hw o ho => by
-      refine hframe w ?_ o ho
-      simp only [Finset.mem_union, Finset.mem_Ico, not_or]
-      refine ⟨fun hwc => Finset.disjoint_left.mp (hdisj_u j slot hj hslot_lt1 hne) hw hwc, ?_⟩
-      have := Finset.mem_range.mp (hrange (child_subset_readNodeSet l base t mem u j hj hw))
-      omega
+    frame_subtree (mem' := mem') (by nat_farkas) (hch_u j hj).1 fun w hw o ho =>
+      hframe w (by
+        simp only [Finset.mem_union, Finset.mem_Ico, not_or]
+        exact ⟨fun hwc => Finset.disjoint_left.mp (hdisj_u j slot hj hslot_lt1 hne) hw hwc,
+          fun h => Nat.not_lt_of_ge h.1
+            (Finset.mem_range.mp (hrange (child_subset_readNodeSet l base t mem u j hj hw)))⟩) o ho
   have hv_u'' : ValidNode (l + 1) base t mem' u := by
     simp only [ValidNode, hnk_u']
-    refine ⟨hlf_u', hm₁, hm₂, ?_, ?_⟩
-    · intro j hj
-      rw [hcid_u' j hj]
-      by_cases hjs : j = slot
-      · subst hjs
-        exact ⟨hv_c', hnk_c', fun hu_in => hu_not_mod (hsub_c' hu_in)⟩
+    refine ⟨hlf_u', hm₁, hm₂, fun j hj => ?_, fun j₁ j₂ hj₁ hj₂ hne => ?_⟩
+    · rw [hcid_u' j hj]
+      rcases eq_or_ne j slot with rfl | hjs
+      · exact ⟨hv_c', hnk_c', fun hu_in => hu_not_mod (hsub_c' hu_in)⟩
       · obtain ⟨hvs, -, hsets, -, hnks⟩ := hsib_congr j hj hjs
-        rw [hsets, hnks]
-        exact ⟨hvs, (hch_u j hj).2⟩
-    · -- Only child `slot` changed, and its new nodes lie in `Ico cnt cnt'`, above every old node:
-      intro j₁ j₂ hj₁ hj₂ hne
-      wlog h2 : j₂ ≠ slot generalizing j₁ j₂
-      · exact (this j₂ j₁ hj₂ hj₁ hne.symm (by omega)).symm
+        exact ⟨hvs, hnks.symm ▸ (hch_u j hj).2.1, hsets.symm ▸ (hch_u j hj).2.2⟩
+    · wlog h2 : j₂ ≠ slot generalizing j₁ j₂
+      · exact (this j₂ j₁ hj₂ hj₁ hne.symm (by have := of_not_not h2; nat_farkas)).symm
       rw [hcid_u' j₂ hj₂, (hsib_congr j₂ hj₂ h2).2.2.1, hcid_u' j₁ hj₁, Finset.disjoint_left]
       intro x hx₁ hx₂
-      by_cases h1 : j₁ = slot
-      · subst h1
-        rcases Finset.mem_union.mp (hsub_c' hx₁) with hx₁ | hx₁
+      rcases eq_or_ne j₁ slot with rfl | h1
+      · rcases Finset.mem_union.mp (hsub_c' hx₁) with hx₁ | hx₁
         · exact Finset.disjoint_left.mp (hdisj_u _ j₂ hslot_lt1 hj₂ hne) hx₁ hx₂
-        · have := Finset.mem_range.mp (hrange (child_subset_readNodeSet l base t mem u j₂ hj₂ hx₂))
-          simp only [Finset.mem_Ico] at hx₁; omega
-      · rw [(hsib_congr j₁ hj₁ h1).2.2.1] at hx₁
-        exact Finset.disjoint_left.mp (hdisj_u j₁ j₂ hj₁ hj₂ hne) hx₁ hx₂
+        · exact Nat.not_lt_of_ge (Finset.mem_Ico.mp hx₁).1
+            (Finset.mem_range.mp (hrange (child_subset_readNodeSet l base t mem u j₂ hj₂ hx₂)))
+      · exact Finset.disjoint_left.mp (hdisj_u j₁ j₂ hj₁ hj₂ hne)
+          ((hsib_congr j₁ hj₁ h1).2.2.1 ▸ hx₁) hx₂
   have hs_u'' : SortedNode (l + 1) base t mem' u := by
     simp only [SortedNode, hnk_u']
     refine ⟨fun i₁ i₂ h12 h2 =>
-      hkey_u' i₁ (by omega) ▸ hkey_u' i₂ h2 ▸ hkeys_u i₁ i₂ h12 h2,
-      fun j hj => ?_, ?_, ?_⟩
-    · rw [hcid_u' j hj]
-      rcases eq_or_ne j slot with rfl | hjs
-      exacts [hs_c', (hsib_congr j hj hjs).2.2.2.1]
-    · intro i hi p hp
-      rw [hcid_u' i (by omega)] at hp
+      hkey_u' i₁ (h12.trans h2) ▸ hkey_u' i₂ h2 ▸ hkeys_u i₁ i₂ h12 h2,
+      fun j hj => by
+        rw [hcid_u' j hj]
+        rcases eq_or_ne j slot with rfl | hjs
+        exacts [hs_c', (hsib_congr j hj hjs).2.2.2.1 (hcs_u j hj)],
+      fun i hi p hp => ?_, fun i hi p hp => ?_⟩
+    · rw [hcid_u' i (Nat.lt_succ_of_lt hi)] at hp
       rw [hkey_u' i hi]
       rcases eq_or_ne i slot with rfl | his
-      · rcases Cslib.SortedAssoc.eq_or_mem_of_mem_insert (htr_c' ▸ hp) with rfl | hp_old
-        exacts [hgt i le_rfl hi, hleft_u i hi p hp_old]
-      · exact hleft_u i hi p ((hsib_congr i (by omega) his).2.1 ▸ hp)
-    · intro i hi p hp
-      rw [hcid_u' (i + 1) (by omega)] at hp
+      · exact (Cslib.SortedAssoc.eq_or_mem_of_mem_insert (htr_c' ▸ hp)).elim
+          (fun h => (congrArg Prod.fst h).trans_lt (hgt i le_rfl hi)) (hleft_u i hi p)
+      · exact hleft_u i hi p ((hsib_congr i (Nat.lt_succ_of_lt hi) his).2.1 ▸ hp)
+    · rw [hcid_u' (i + 1) (Nat.succ_lt_succ hi)] at hp
       rw [hkey_u' i hi]
-      by_cases his1 : i + 1 = slot
-      · rw [his1, htr_c'] at hp
-        rcases Cslib.SortedAssoc.eq_or_mem_of_mem_insert hp with rfl | hp_old
-        exacts [hlt i (by omega), hright_u i hi p (his1 ▸ hp_old)]
-      · exact hright_u i hi p ((hsib_congr (i + 1) (by omega) his1).2.1 ▸ hp)
+      rcases eq_or_ne (i + 1) slot with his1 | his1
+      · exact (Cslib.SortedAssoc.eq_or_mem_of_mem_insert (htr_c' ▸ his1 ▸ hp)).elim
+          (fun h => (hlt i (by nat_farkas)).trans_eq (congrArg Prod.fst h).symm)
+          (fun hp' => hright_u i hi p (his1 ▸ hp'))
+      · exact hright_u i hi p ((hsib_congr (i + 1) (Nat.succ_lt_succ hi) his1).2.1 ▸ hp)
   have hsub_u'' : readNodeSet (l + 1) base t mem' u ⊆
       readNodeSet (l + 1) base t mem u ∪ Finset.Ico cnt cnt' := fun x hx => by
     rw [mem_readNodeSet_succ, hnk_u'] at hx
@@ -1614,31 +1594,27 @@ theorem childInsert_spec {l base t u slot k v cnt cnt' : ℕ} {mem mem' : ℕ �
         (Finset.mem_union_right _)
     · exact Finset.mem_union_left _
         (child_subset_readNodeSet l base t mem u j hj ((hsib_congr j hj hjs).2.2.1 ▸ hx))
-  refine ⟨hv_u'', hs_u'', hnk_u', hsub_u'', ?_⟩
   have hsort_old := hs_u.isSortedAssoc
   have hsort_c_old := (hcs_u slot hslot_lt1).isSortedAssoc
-  apply hs_u''.isSortedAssoc.eq_of_forall_mem_iff
-    (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old)
-  intro p
+  refine ⟨hv_u'', hs_u'', hnk_u', hsub_u'',
+    hs_u''.isSortedAssoc.eq_of_forall_mem_iff
+      (Cslib.SortedAssoc.isSortedAssoc_insert hsort_old) fun p => ?_⟩
   rw [Cslib.SortedAssoc.mem_insert_iff hsort_old, mem_toList_readTree_succ,
     mem_toList_readTree_succ, hnk_u']
-  constructor
+  refine ⟨?_, ?_⟩
   · rintro (⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩)
     · rw [hkey_u' i hi, hval_u' i hi]
-      refine Or.inr ⟨Or.inl ⟨i, hi, rfl⟩, ?_⟩
-      rcases lt_or_ge i slot with hi_lt | hi_ge
-      exacts [(hlt i hi_lt).ne, (hgt i hi_ge hi).ne']
+      exact Or.inr ⟨Or.inl ⟨i, hi, rfl⟩,
+        (lt_or_ge i slot).elim (fun h => (hlt i h).ne) (fun h => (hgt i h hi).ne')⟩
     · rw [hcid_u' j hj] at hpj
       rcases eq_or_ne j slot with rfl | hjs
-      · rcases (Cslib.SortedAssoc.mem_insert_iff hsort_c_old).mp (htr_c' ▸ hpj) with
-          rfl | ⟨hp_old, hne_k⟩
-        exacts [Or.inl rfl, Or.inr ⟨Or.inr ⟨j, hslot_lt1, hp_old⟩, hne_k⟩]
+      · exact ((Cslib.SortedAssoc.mem_insert_iff hsort_c_old).mp (htr_c' ▸ hpj)).imp_right
+          fun ⟨hp_old, hne⟩ => ⟨Or.inr ⟨j, hslot_lt1, hp_old⟩, hne⟩
       · rw [(hsib_congr j hj hjs).2.1] at hpj
-        refine Or.inr ⟨Or.inr ⟨j, hj, hpj⟩, ?_⟩
-        rcases lt_or_gt_of_ne hjs with hj_lt | hj_gt
-        · exact ((hs_u.child_lt_key (by omega) (by omega) hpj).trans (hlt j hj_lt)).ne
-        · exact (lt_trans (hgt slot le_rfl (by omega))
-            (hs_u.key_lt_child (by omega) (by omega) hj hpj)).ne'
+        exact Or.inr ⟨Or.inr ⟨j, hj, hpj⟩, (lt_or_gt_of_ne hjs).elim
+          (fun h => ((hs_u.child_lt_key le_rfl (h.trans_le hslot) hpj).trans (hlt j h)).ne)
+          (fun h => (lt_trans (hgt slot le_rfl (by nat_farkas))
+            (hs_u.key_lt_child (by nat_farkas) h hj hpj)).ne')⟩
   · rintro (rfl | ⟨⟨i, hi, rfl⟩ | ⟨j, hj, hpj⟩, hne_k⟩)
     · exact Or.inr ⟨slot, hslot_lt1,
         (hcid_u' slot hslot_lt1).symm ▸ htr_c'.symm ▸ Cslib.SortedAssoc.mem_insert_self⟩
@@ -1646,8 +1622,7 @@ theorem childInsert_spec {l base t u slot k v cnt cnt' : ℕ} {mem mem' : ℕ �
     · refine Or.inr ⟨j, hj, ?_⟩
       rw [hcid_u' j hj]
       rcases eq_or_ne j slot with rfl | hjs
-      · rw [htr_c', Cslib.SortedAssoc.mem_insert_iff hsort_c_old]
-        exact Or.inr ⟨hpj, hne_k⟩
+      · exact htr_c'.symm ▸ (Cslib.SortedAssoc.mem_insert_iff hsort_c_old).mpr (Or.inr ⟨hpj, hne_k⟩)
       · rwa [(hsib_congr j hj hjs).2.1]
 
 end Cslib.DataStructure.BTree.WordRAM

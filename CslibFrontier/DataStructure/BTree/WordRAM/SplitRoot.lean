@@ -13,7 +13,7 @@ import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Proactive Full-Root Split Subprogram (`splitRootCode`)
@@ -97,48 +97,48 @@ theorem splitRootCode_spec {w base capNodes t oldRoot cnt : ℕ} {x : Data 20}
       y.regs rKey = x.regs rKey ∧ y.regs rVal = x.regs rVal ∧
       y.regs rCur = cnt + 1 ∧ y.regs rCnt = cnt + 2 := by
   have hsep_rc := nodeAddr_add_le_of_lt (base := base) (t := t) hr_lt
-  have hsep_rn := nodeAddr_add_le_of_lt (base := base) (t := t) (by omega : oldRoot < cnt + 1)
+  have hsep_rn := nodeAddr_add_le_of_lt (base := base) (t := t) (by nat_farkas : oldRoot < cnt + 1)
   have har_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := cnt + 1)
-    (by omega) (o := 6 * t) le_rfl
+    (by nat_farkas) (o := 6 * t) le_rfl
   have hac_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := oldRoot)
-    (by omega) (o := 6 * t) le_rfl
-  have hcap_aw : base + 2 + capNodes ≤ base + arenaWords t capNodes := by
-    have : capNodes ≤ capNodes * nodeStride t :=
-      Nat.le_mul_of_pos_right _ (by simp only [nodeStride]; omega)
-    simp only [arenaWords]; omega
+    (by nat_farkas) (o := 6 * t) le_rfl
   have hna_r := nodeAddr_eq_add base t (cnt + 1)
   have hna_c := nodeAddr_eq_add base t oldRoot
+  set ar := nodeAddr base t (cnt + 1)
+  set ac := nodeAddr base t oldRoot
+  have hcap_aw : base + 2 + capNodes ≤ base + arenaWords t capNodes := by
+    have := Nat.le_mul_of_pos_right capNodes
+      (by nat_farkas [show nodeStride t = 6 * t from rfl] : 0 < nodeStride t)
+    nat_farkas [show arenaWords t capNodes = 2 + capNodes * nodeStride t from rfl]
+  have ⟨hc_cap, hz_cap, hcz⟩ : oldRoot < capNodes ∧ cnt < capNodes ∧ oldRoot ≠ cnt :=
+    ⟨by nat_farkas, by nat_farkas, by nat_farkas⟩
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
   unfold splitRootCode
-  wram_call (copyUpperCode_spec (capNodes := capNodes) ht)
+  wram_call (copyUpperCode_spec (capNodes := capNodes) ht hc_cap hz_cap hcz)
     with x₁ ⟨-, hmem₁, hmod₁, hz₁, hkeep₁⟩
-  have hk_med : x₁.mem (nodeAddr base t oldRoot + 2 + (t - 1)) =
-      keyAt base t x.mem oldRoot (t - 1) := by
-    simp only [keyAt, hmem₁, Nat.add_assoc]
-    exact memCopyUpper_at_c hsep_rc (2 + (t - 1)) (by omega) (by omega) x.mem
-  have hv_med : x₁.mem (nodeAddr base t oldRoot + (2 * t + 1) + (t - 1)) =
-      valAt base t x.mem oldRoot (t - 1) := by
-    simp only [valAt, hmem₁, Nat.add_assoc]
-    exact memCopyUpper_at_c hsep_rc (2 * t + (1 + (t - 1))) (by omega) (by omega) x.mem
-  set ar := nodeAddr base t (cnt + 1)
-  set ac := nodeAddr base t oldRoot
-  wram_exec * [splitRootPost, hna_r, hna_c, hk_med, hv_med,
-    (by omega : ac + t + t + 1 = ac + (2 * t + 1)),
-    (by omega : ar + t + t + 1 = ar + (2 * t + 1)),
-    (by omega : ar + t + t + t + t = ar + 4 * t),
-    (by omega : ac + 1 + 1 + (t - 1) = ac + 2 + (t - 1)),
-    (by omega : ar + 1 + 1 = ar + 2),
-    (by omega : cnt + 1 + 1 = cnt + 2)]
-  refine fun hb => ⟨by omega, hb, mem_and_modifies
-    (by dsimp only [memSplitRoot, ar]; wram_simp [← hmem₁]) ?_ (by wram_simp *)⟩
-  have hmod₂ : Modifies (Block.mk base (arenaWords t capNodes)).footprint x₁.mem
-      (memSplitRoot base t oldRoot cnt x.mem) := by
-    intro addr hnot
-    simp only [Block.mem_footprint, Block.Owns] at hnot har_le
-    update_simp [memSplitRoot, base_lt_nodeAddr base t (cnt + 1) 0]
-    rw [← hmem₁]
-  simpa only [Finset.union_self] using hmod₁.trans hmod₂
+  have hk_med : x₁.mem (ac + 2 + (t - 1)) = keyAt base t x.mem oldRoot (t - 1) := by
+    simpa only [keyAt, hmem₁, Nat.add_assoc] using
+      memCopyUpper_at_c hsep_rc (2 + (t - 1)) (by nat_farkas) (by nat_farkas) x.mem
+  have hv_med : x₁.mem (ac + (2 * t + 1) + (t - 1)) = valAt base t x.mem oldRoot (t - 1) := by
+    simpa only [valAt, hmem₁, Nat.add_assoc] using
+      memCopyUpper_at_c hsep_rc (2 * t + (1 + (t - 1))) (by nat_farkas) (by nat_farkas) x.mem
+  wram_exec * (disch := nat_farkas_disch) [splitRootPost, hna_r, hna_c, hk_med, hv_med,
+    id (by nat_farkas : ac + t + t + 1 = ac + (2 * t + 1)),
+    id (by nat_farkas : ar + t + t + 1 = ar + (2 * t + 1)),
+    id (by nat_farkas : ar + t + t + t + t = ar + 4 * t),
+    id (by nat_farkas : ac + 1 + 1 + (t - 1) = ac + 2 + (t - 1)),
+    id (by nat_farkas : ar + 1 + 1 = ar + 2), id (by nat_farkas : cnt + 1 + 1 = cnt + 2)]
+  refine fun hb => ⟨by nat_farkas, hb, mem_and_modifies
+    (by wram_simp (disch := nat_farkas_disch) [memSplitRoot, ← hmem₁, ar]) ?_
+    (by wram_simp * (disch := nat_farkas_disch))⟩
+  intro addr hnot
+  have hbr := base_lt_nodeAddr base t (cnt + 1) 0
+  dsimp only [memSplitRoot]
+  rcases (by simpa only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] using hnot :
+      addr < base ∨ base + arenaWords t capNodes ≤ addr) with hnot' | hnot' <;>
+    iterate 8 rw [Function.update_of_ne (by nat_farkas)]
+  all_goals exact (congrFun hmem₁ addr).symm.trans (hmod₁ addr hnot)
 
 theorem not_readsWidth_splitRootCode : ¬splitRootCode.ReadsWidth := by
   simp [splitRootCode, splitRootPost, Code.ReadsWidth, Op.ReadsWidth, Op.bin,

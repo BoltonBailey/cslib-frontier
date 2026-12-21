@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.BTree.WordRAM.CopyUpper
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Proactive Full-Child Split Subprogram (`splitChildCode`)
@@ -129,95 +130,107 @@ theorem splitChildCode_spec {w base capNodes t u m slot c cnt : ℕ} {x : Data 2
   have hsep_uc : au + 6 * t ≤ ac ∨ ac + 6 * t ≤ au := nodeAddr_sep base t huc
   have hsep_cz := nodeAddr_add_le_of_lt (base := base) (t := t) hc_lt
   have hau_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := u)
-    (by omega) (o := 6 * t) le_rfl
+    (by nat_farkas) (o := 6 * t) le_rfl
   have hac_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := c)
-    (by omega) (o := 6 * t) le_rfl
+    (by nat_farkas) (o := 6 * t) le_rfl
   have hcap_le : base + 2 + capNodes ≤ base + arenaWords t capNodes := by
-    have : capNodes ≤ capNodes * nodeStride t :=
-      Nat.le_mul_of_pos_right _ (by simp only [nodeStride]; omega)
-    simp only [arenaWords]; omega
+    nat_farkas [Nat.le_mul_of_pos_right capNodes
+      (by nat_farkas [show nodeStride t = 6 * t from rfl] : 0 < nodeStride t),
+      show arenaWords t capNodes = 2 + capNodes * nodeStride t from rfl]
+  have ⟨hc_cap, hz_cap, hcz, hf_k, hf_v, hf_c, hcnt_le⟩ :
+      c < capNodes ∧ cnt < capNodes ∧ c ≠ cnt ∧ Fits w (au + 2 + m) ∧
+      Fits w (au + (2 * t + 1) + m) ∧ Fits w (au + 4 * t + (m + 1)) ∧ m - slot ≤ m + 1 :=
+    ⟨by nat_farkas, by nat_farkas, by nat_farkas, by nat_farkas, by nat_farkas, by nat_farkas,
+      by nat_farkas⟩
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
   unfold splitChildCode
-  wram_call (copyUpperCode_spec (capNodes := capNodes) ht)
+  wram_call (copyUpperCode_spec (capNodes := capNodes) ht hc_cap hz_cap hcz)
     with x₁ ⟨hb₁, hmem₁, -, hz₁, hkeep₁⟩
-  wram_exec * [splitChildShifts, splitChildPre1, hna_u]
-  wram_call (shiftLoop_spec (arrBase := au + 2) (upper := m) (count := m - slot))
-    with x₃ ⟨hb₃, hmem₃, hreg₃⟩
-  case hbdd => wram_bounded <;> fits
+  wram_exec * (disch := nat_farkas_disch) [splitChildShifts, splitChildPre1, hna_u]
+  wram_call (shiftLoop_spec (arrBase := au + 2) (upper := m) (count := m - slot)
+      (hcount := Nat.sub_le m slot) (hf_arr := hf_k)) with x₃ ⟨hb₃, hmem₃, hreg₃⟩
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₃
-  wram_exec * [advanceSrc, (by omega : au + 2 + t + t - 1 = au + (2 * t + 1))]
-  wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot))
-    with x₅ ⟨hb₅, hmem₅, hreg₅⟩
-  case hbdd => wram_bounded <;> fits
+  wram_exec * (disch := nat_farkas_disch)
+    [advanceSrc, id (by nat_farkas : au + 2 + t + t - 1 = au + (2 * t + 1))]
+  wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot)
+      (hcount := Nat.sub_le m slot) (hf_arr := hf_v)) with x₅ ⟨hb₅, hmem₅, hreg₅⟩
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₅
-  wram_exec * [splitChildPre3, advanceSrc, (by omega : au + (2 * t + 1) + t + t - 1 = au + 4 * t)]
-  wram_call (shiftLoop_spec (arrBase := au + 4 * t) (upper := m + 1) (count := m - slot))
-    with x₇ ⟨-, hmem₇, hreg₇⟩
-  case hbdd => wram_bounded <;> fits
+  wram_exec * (disch := nat_farkas_disch)
+    [splitChildPre3, advanceSrc, id (by nat_farkas : au + (2 * t + 1) + t + t - 1 = au + 4 * t)]
+  wram_call (shiftLoop_spec (arrBase := au + 4 * t) (upper := m + 1) (count := m - slot)
+      (hcount := hcnt_le) (hf_arr := hf_c)) with x₇ ⟨-, hmem₇, hreg₇⟩
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₇
   have hx₇_c : ∀ o, 2 ≤ o → o < 6 * t → x₇.mem (ac + o) = x.mem (ac + o) := fun o hlo hhi => by
-    rw [hmem₇, shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
-      hmem₅, shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
-      hmem₃, shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
+    have hso {a u c} (h1 : au ≤ a) (h2 : a + u < au + 6 * t) :
+        ac + o < a + (u - c) + 1 ∨ a + u < ac + o :=
+      hsep_uc.elim (fun _ => Or.inr (by nat_farkas)) fun _ => Or.inl (by nat_farkas)
+    rw [hmem₇,
+      shiftArrRight_outside _ _ _ _ (by nat_farkas) _ (hso (by nat_farkas) (by nat_farkas)),
+      hmem₅, shiftArrRight_outside _ _ _ _ (by nat_farkas) _ (hso (by nat_farkas) (by nat_farkas)),
+      hmem₃, shiftArrRight_outside _ _ _ _ (by nat_farkas) _ (hso (by nat_farkas) (by nat_farkas)),
       hmem₁]
     exact memCopyUpper_at_c hsep_cz o hlo hhi x.mem
   have hk_med : x₇.mem (ac + 2 + (t - 1)) = keyAt base t x.mem c (t - 1) := by
-    simpa only [keyAt, Nat.add_assoc] using hx₇_c (2 + (t - 1)) (by omega) (by omega)
+    simpa only [keyAt, Nat.add_assoc] using hx₇_c (2 + (t - 1)) (by nat_farkas) (by nat_farkas)
   have hv_med : x₇.mem (ac + (2 * t + 1) + (t - 1)) = valAt base t x.mem c (t - 1) := by
-    simpa only [valAt, Nat.add_assoc] using hx₇_c (2 * t + 1 + (t - 1)) (by omega) (by omega)
-  wram_exec * [splitChildPost, hna_c, hna_u, hk_med, hv_med,
-    (by omega : ac + 1 + 1 + (t - 1) = ac + 2 + (t - 1)),
-    (by omega : au + 1 + 1 = au + 2),
-    (by omega : ac + t + t + 1 = ac + (2 * t + 1)),
-    (by omega : au + t + t + 1 = au + (2 * t + 1)),
-    (by omega : au + t + t + t + t = au + 4 * t),
-    (by omega : au + 4 * t + slot + 1 = au + 4 * t + (slot + 1))]
-  refine fun hb => ⟨by omega, hb, mem_and_modifies
-    (by wram_simp [hmem₇, hmem₅, hmem₃, hmem₁]; rfl)
+    simpa only [valAt, Nat.add_assoc] using
+      hx₇_c (2 * t + 1 + (t - 1)) (by nat_farkas) (by nat_farkas)
+  wram_exec * (disch := nat_farkas_disch) [splitChildPost, hna_c, hna_u, hk_med, hv_med,
+    id (by nat_farkas : ac + 1 + 1 + (t - 1) = ac + 2 + (t - 1)),
+    id (by nat_farkas : au + 1 + 1 = au + 2),
+    id (by nat_farkas : ac + t + t + 1 = ac + (2 * t + 1)),
+    id (by nat_farkas : au + t + t + 1 = au + (2 * t + 1)),
+    id (by nat_farkas : au + t + t + t + t = au + 4 * t),
+    id (by nat_farkas : au + 4 * t + slot + 1 = au + 4 * t + (slot + 1))]
+  refine fun hb => ⟨by nat_farkas, hb, mem_and_modifies
+    (by wram_simp (disch := nat_farkas_disch) [memSplitChild, hmem₇, hmem₅, hmem₃, hmem₁, au])
     (fun a ha => memSplitChild_outside ht hm_le hslot x.mem a
-      (fun h => ha <| by simp only [Block.mem_footprint, Block.Owns, arenaWords]; omega)
-      (outside_node_of_not_mem_arena (by omega) ha)
-      (outside_node_of_not_mem_arena (by omega) ha)
-      (outside_node_of_not_mem_arena (by omega) ha))
-    (by wram_simp *)⟩
+      (fun h => ha <| (Block.mem_footprint ..).mpr
+        (show base ≤ a ∧ a < base + arenaWords t capNodes from ⟨by nat_farkas, by nat_farkas⟩))
+      (outside_node_of_not_mem_arena (by nat_farkas) ha)
+      (outside_node_of_not_mem_arena (by nat_farkas) ha)
+      (outside_node_of_not_mem_arena (by nat_farkas) ha))
+    (by wram_simp * (disch := nat_farkas_disch))⟩
 
 private theorem keyAt_memSplitChild_eq_shift {base t u m slot c cnt i : ℕ} {mem : ℕ → ℕ}
-    (ht : 2 ≤ t) (hm_le : m ≤ 2 * t - 2) (hslot : slot ≤ m)
-    (huc : u ≠ c) (huz : u ≠ cnt) (hi : i < m + 1) (hne : i ≠ slot) :
+    (ht : 2 ≤ t) (hm_le : m ≤ 2 * t - 2) (hi : i < m + 1) (hne : i ≠ slot) :
     keyAt base t (memSplitChild base t u m slot c cnt mem) u i =
       shiftArrRight (nodeAddr base t u + 2) m (m - slot) (memCopyUpper base t c cnt mem)
         (nodeAddr base t u + 2 + i) := by
-  have hb_k := base_lt_nodeAddr base t u (2 + i)
-  have hst : nodeStride t = 6 * t := rfl
+  have hb := base_lt_nodeAddr base t u 0
   dsimp only [keyAt, memSplitChild]
-  iterate 5 rw [Function.update_of_ne (by omega)]
-  rw [shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega)]
+  iterate 5 rw [Function.update_of_ne (by nat_farkas)]
+  rw [shiftArrRight_outside _ _ _ _ (by nat_farkas) _ (Or.inl (by nat_farkas)),
+    shiftArrRight_outside _ _ _ _ (by nat_farkas) _ (Or.inl (by nat_farkas))]
 
 /-- Parent keys strictly before `slot` are unchanged by `memSplitChild`. -/
 theorem keyAt_memSplitChild_lt {base t u m slot c cnt i : ℕ} {mem : ℕ → ℕ}
     (ht : 2 ≤ t) (hm_le : m ≤ 2 * t - 2) (hslot : slot ≤ m)
     (huc : u ≠ c) (huz : u ≠ cnt) (hi : i < slot) :
     keyAt base t (memSplitChild base t u m slot c cnt mem) u i = keyAt base t mem u i := by
-  have hsu := nodeAddr_sep base t huc
-  have hsz := nodeAddr_sep base t huz
-  rw [keyAt_memSplitChild_eq_shift ht hm_le hslot huc huz (by omega) (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega)]
-  exact memCopyUpper_outside ht mem _ (by simp only [nodeStride] at hsu ⊢; omega)
-    (by simp only [nodeStride] at hsz ⊢; omega)
+  have hst : nodeStride t = 6 * t := rfl
+  rw [keyAt_memSplitChild_eq_shift ht hm_le (by nat_farkas) (by nat_farkas),
+    shiftArrRight_outside _ _ _ _ (by nat_farkas) _ (Or.inl (by nat_farkas))]
+  exact memCopyUpper_outside ht mem _
+    ((nodeAddr_sep base t huc).imp (fun _ => by nat_farkas) fun _ => by nat_farkas)
+    ((nodeAddr_sep base t huz).imp (fun _ => by nat_farkas) fun _ => by nat_farkas)
 
 /-- Parent keys strictly after `slot` shift right by `1` under `memSplitChild`. -/
 theorem keyAt_memSplitChild_gt {base t u m slot c cnt i : ℕ} {mem : ℕ → ℕ}
     (ht : 2 ≤ t) (hm_le : m ≤ 2 * t - 2) (hslot : slot ≤ m)
     (huc : u ≠ c) (huz : u ≠ cnt) (hge : slot + 1 ≤ i) (hi : i < m + 1) :
     keyAt base t (memSplitChild base t u m slot c cnt mem) u i = keyAt base t mem u (i - 1) := by
-  have hsu := nodeAddr_sep base t huc
-  have hsz := nodeAddr_sep base t huz
-  rw [keyAt_memSplitChild_eq_shift ht hm_le hslot huc huz hi (by omega),
-    shiftArrRight_shifted _ m (m - slot) _ (by omega) i (by omega) (by omega)]
-  exact memCopyUpper_outside ht mem _ (by simp only [nodeStride] at hsu ⊢; omega)
-    (by simp only [nodeStride] at hsz ⊢; omega)
+  have hst : nodeStride t = 6 * t := rfl
+  rw [keyAt_memSplitChild_eq_shift ht hm_le hi (by nat_farkas),
+    shiftArrRight_shifted _ m (m - slot) _ (Nat.sub_le m slot) i
+      ((Nat.sub_sub_self hslot).symm ▸ hge) (Nat.lt_succ_iff.mp hi)]
+  exact memCopyUpper_outside ht mem _
+    ((nodeAddr_sep base t huc).imp (fun _ => by nat_farkas) fun _ => by nat_farkas)
+    ((nodeAddr_sep base t huz).imp (fun _ => by nat_farkas) fun _ => by nat_farkas)
 
 theorem not_readsWidth_splitChildCode : ¬splitChildCode.ReadsWidth := by
   simp [splitChildCode, splitChildShifts, splitChildPre1, advanceSrc, splitChildPre3,

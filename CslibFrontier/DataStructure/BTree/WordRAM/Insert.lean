@@ -16,6 +16,7 @@ import CslibFrontier.DataStructure.BTree.WordRAM.SplitRoot
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Word-RAM B-Tree Proactive Top-Down Insertion (`O(t log_t n)`)
@@ -117,8 +118,8 @@ private theorem insertLoop_root_spec {l w base capNodes t u cnt k v : ℕ} {mem 
   have hrange' : readNodeSet l base t y.mem u ⊆ Finset.range cnt' :=
     hsub.trans <| Finset.union_subset (hrange.trans (Finset.range_subset_range.mpr hle))
       fun _ h => Finset.mem_range.mpr (Finset.mem_Ico.mp h).2
-  exact ⟨y, he, ⟨hby, ht, hby_reg, hdy, hfit, by omega, Or.inr ⟨by omega, l, by rw [hyr],
-    hyr ▸ hv', hyr ▸ hs', hyr ▸ hb1 ▸ hrange'⟩⟩, htr, by omega, hmod⟩
+  exact ⟨y, he, ⟨hby, ht, hby_reg, hdy, hfit, by nat_farkas, Or.inr ⟨by nat_farkas, l, by rw [hyr],
+    hyr ▸ hv', hyr ▸ hs', hyr ▸ hb1 ▸ hrange'⟩⟩, htr, by nat_farkas, hmod⟩
 
 /-- `insertCode` inserts `(k, v)` into `tr` in at most
 `(91 * t + 160) * (tr.height + 1) + (21 * t + 120)` standard Word-RAM instructions, preserving
@@ -137,66 +138,68 @@ theorem insertCode_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x : 
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
   dsimp only [allocCount] at hcap ⊢
   simp only [exists_and_left]
-  have ht := hr.two_le
-  have hfit := hr.fits_arena
-  have hbdd := hr.bounded
-  rcases hr.tree_spec with ⟨hcnt0, rfl⟩ | ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
-  · -- Empty tree: write a single-key leaf root at node `0`.
-    have : base + 2 ≤ base + arenaWords t capNodes := by simp only [arenaWords]; omega
-    wram_exec * [insertCode, hcnt0]
-    wram_call (initSingleCode_spec (capNodes := capNodes) ht)
+  have ⟨hbdd, ht, _, _, hfit, _, hspec⟩ := hr
+  have h2 : 2 ≤ arenaWords t capNodes := Nat.le_add_right 2 _
+  rcases hspec with ⟨hcnt0, rfl⟩ | ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
+  · have hcap1 : 1 ≤ capNodes := by nat_farkas
+    wram_exec * (disch := nat_farkas_disch) [insertCode, hcnt0]
+    wram_call (initSingleCode_spec (capNodes := capNodes) ht hcap1)
       with y ⟨hby, hym, hmod, hb, hd⟩
-    case hbdd => wram_bounded <;> fits
+    case hbdd => wram_bounded <;> nat_farkas [hbdd.2 (base + 1)]
     simp only [Data.set_mem] at hym hmod
-    obtain ⟨hb0, hb1, hv', hs', htl, hset⟩ := memInitSingle_spec (base := base) (k := k) (v := v)
-      ht x.mem
+    obtain ⟨hb0, hb1, hv', hs', htl, hset⟩ :=
+      memInitSingle_spec (base := base) (k := k) (v := v) ht x.mem
     rw [← hym] at hb0 hb1 hv' hs' htl hset
-    refine ⟨by omega, _, ⟨hby, ht, hb, hd, hfit, by omega, Or.inr ⟨by omega, 0, by rw [hb0],
-      hb0 ▸ hv', hb0 ▸ hs', ?_⟩⟩, htl, by omega, hmod⟩
-    rw [hb0, hset, hb1]; simp
-  · -- Nonempty tree of height `l + 1` rooted at `oldRoot`: split the root if it is full, then
-    -- descend from the (new) root.
-    obtain ⟨cnt, hcnt_def⟩ : ∃ cnt, x.mem (base + 1) = cnt := ⟨_, rfl⟩
-    obtain ⟨oldRoot, holdRoot_def⟩ : ∃ oldRoot, x.mem base = oldRoot := ⟨_, rfl⟩
-    rw [hcnt_def] at hcnt_pos hrange hcap ⊢
-    rw [holdRoot_def] at hv hs hrange hcap ⊢
-    have hh : (readTree l base t x.mem oldRoot).height = l + 1 := hv.balanced_and_height.2
-    rw [hh] at hcap ⊢
+    exact ⟨by nat_farkas, _, ⟨hby, ht, hb, hd, hfit, by nat_farkas, Or.inr ⟨by nat_farkas, 0,
+      by rw [hb0], hb0 ▸ hv', hb0 ▸ hs',
+      hb0.symm ▸ hset.symm ▸ hb1.symm ▸
+        Finset.singleton_subset_iff.mpr (Finset.mem_range.mpr Nat.zero_lt_one)⟩⟩,
+      htl, by nat_farkas, hmod⟩
+  · set cnt := x.mem (base + 1) with hcnt_def
+    set oldRoot := x.mem base with holdRoot_def
+    rw [hv.balanced_and_height.2] at hcap ⊢
     have hr_lt_cnt : oldRoot < cnt :=
       Finset.mem_range.mp (hrange (self_mem_readNodeSet l base t x.mem oldRoot))
     have har := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := oldRoot)
-      (by omega) (o := 6 * t) le_rfl
-    have hna : base + oldRoot * (6 * t) + 1 + 1 + 1 = nodeAddr base t oldRoot + 1 := by
-      simp only [nodeAddr, nodeStride]; omega
+      (by nat_farkas) (o := 6 * t) le_rfl
+    have hna_r := nodeAddr_eq_add base t oldRoot
     have hnk : x.mem (nodeAddr base t oldRoot + 1) = numKeys base t x.mem oldRoot := rfl
-    have h6t : t + t + (t + t + (t + t)) = 6 * t := by omega
-    have h2t : t + t - 1 = 2 * t - 1 := by omega
-    wram_exec * -split [insertCode, h6t, hna, h2t]
-    -- The data reached before the root test is word-sized; prove it once for both branches.
+    wram_exec * -split (disch := nat_farkas_disch) [insertCode, ← holdRoot_def, ← hcnt_def, hna_r,
+      id (by nat_farkas : t + t + (t + t + (t + t)) = 6 * t),
+      id (by nat_farkas : t + t - 1 = 2 * t - 1)]
     refine WP.name fun y hy => ?_
-    have hby : y.Bounded w := by subst hy; wram_bounded <;> fits
+    have hby : y.Bounded w := hy ▸ by
+      wram_bounded <;>
+        nat_farkas [hbdd.2 base, hbdd.2 (base + 1), hbdd.2 (nodeAddr base t oldRoot + 1)]
     subst hy
-    wram_exec * []
-    · -- Full root: split it into fresh nodes `cnt`, `cnt + 1`; the new root `cnt + 1` has one key.
-      wram_call (splitRootCode_spec (capNodes := capNodes) ht hr_lt_cnt)
+    wram_exec * (disch := nat_farkas_disch) []
+    · have hcap2 : cnt + 2 ≤ capNodes := by nat_farkas
+      wram_call (splitRootCode_spec (capNodes := capNodes) ht hr_lt_cnt hcap2)
         with x₂ ⟨hbx₂, hmem₂, hmod₂, hz₂, ho₂, hb₂, hd₂, hst₂, hk₂, hv₂, hcur₂, hcnt₂⟩
       simp only [Data.set_mem] at hmem₂ hmod₂
       obtain ⟨hmr_b0, hmr_b1, hv_r1, hs_r1, hnk_r1, hrange_r1, htr_r1⟩ :=
         memSplitRoot_spec ht hv hs hc hrange
       rw [← hmem₂] at hmr_b0 hmr_b1 hv_r1 hs_r1 hnk_r1 hrange_r1 htr_r1
-      wram_exec * []
-      wram_call (insertLoop_root_spec ht hfit hmr_b0 hv_r1 hs_r1 _ hrange_r1 _ hmr_b1)
+      have ⟨hnf1, hcap_r1⟩ : numKeys base t x₂.mem (cnt + 1) ≤ 2 * t - 2 ∧
+          cnt + 2 + (l + 1) ≤ capNodes := ⟨by nat_farkas, by nat_farkas⟩
+      wram_exec * (disch := nat_farkas_disch) []
+      wram_call (insertLoop_root_spec ht hfit hmr_b0 hv_r1 hs_r1 hnf1 hrange_r1 hcap_r1 hmr_b1)
         with y ⟨hrep, htr, hcnt', hmod⟩
-      case hbdd => wram_bounded; fits
-      exact ⟨by omega, _, hrep, htr.trans (by rw [htr_r1]), by omega,
+      case hbdd =>
+        wram_bounded
+        nat_farkas
+      exact ⟨by nat_farkas, _, hrep, htr.trans (by rw [htr_r1]), by nat_farkas,
         by simpa only [Finset.union_self] using hmod₂.trans hmod⟩
-    · -- Nonfull root: descend from `oldRoot`.
-      have := hv.numKeys_le
-      wram_call (insertLoop_root_spec ht hfit holdRoot_def hv hs _ hrange _ hcnt_def)
-        with y ⟨hrep, htr, hcnt', hmod⟩
-      case hbdd => wram_bounded <;> fits
-      have := Nat.mul_le_mul_left (91 * t + 160) (by omega : l + 1 ≤ l + 1 + 1)
-      exact ⟨by omega, _, hrep, htr, by omega, hmod⟩
+    · have := hv.numKeys_le
+      have ⟨hnf0, hcap_r0⟩ : numKeys base t x.mem oldRoot ≤ 2 * t - 2 ∧ cnt + l ≤ capNodes :=
+        ⟨by nat_farkas, by nat_farkas⟩
+      wram_call (insertLoop_root_spec ht hfit holdRoot_def.symm hv hs hnf0 hrange hcap_r0
+          hcnt_def.symm) with y ⟨hrep, htr, hcnt', hmod⟩
+      case hbdd =>
+        wram_bounded
+        nat_farkas
+      have := Nat.mul_le_mul_left (91 * t + 160) (by nat_farkas : l + 1 ≤ l + 1 + 1)
+      exact ⟨by nat_farkas, _, hrep, htr, by nat_farkas, hmod⟩
 
 /-- Logarithmic `O(t log_t n)` Word-RAM instruction bound for `insertCode`. -/
 theorem insertCode_log_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
@@ -212,10 +215,9 @@ theorem insertCode_log_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {
       allocCount base y ≤ allocCount base x + tr.height + 2 ∧
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
   obtain ⟨y, tr', he, hrep, htl, hcnt, hmod⟩ := insertCode_spec hr hkey hval hcap
-  have h2 : tr.height + 1 ≤ Nat.log t ((tr.size + 1) / 2) + 2 := by
-    have := hr.height_le_log; omega
-  have hle := Nat.mul_le_mul_left (91 * t + 160) h2
-  exact ⟨y, tr', he.mono (by omega), hrep, htl, hcnt, hmod⟩
+  have := Nat.mul_le_mul_left (91 * t + 160)
+    (show tr.height + 1 ≤ Nat.log t ((tr.size + 1) / 2) + 2 by have := hr.height_le_log; nat_farkas)
+  exact ⟨y, tr', he.mono (by nat_farkas), hrep, htl, hcnt, hmod⟩
 
 /-- Complete flat Word-RAM insertion program (`insertCode` followed by `halt rBase`). -/
 def insertProgram : Program .standard 20 := insertCode.program rBase
@@ -264,6 +266,6 @@ theorem insertProgram_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x
   have hhalt : step w insertProgram ⟨0 + insertCode.size, y⟩ = .halt (y.regs rBase) :=
     step_halt (by simp [insertProgram, Code.program])
   rw [Nat.zero_add, hrep.base_eq] at hhalt
-  exact ⟨y, tr', steps, hruns, hhalt, by omega, hrep, htl, hcnt, hmod⟩
+  exact ⟨y, tr', steps, hruns, hhalt, by nat_farkas, hrep, htl, hcnt, hmod⟩
 
 end Cslib.DataStructure.BTree.WordRAM

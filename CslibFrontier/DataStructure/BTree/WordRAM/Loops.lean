@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.Rep
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Shared Word-RAM B-Tree Scratch Registers, Inner Loops, and Node-Header Scanner
@@ -68,25 +68,36 @@ abbrev rTmp1 : Fin 20 := 18
 /-- Temporary arithmetic/address scratch register 2. -/
 abbrev rTmp2 : Fin 20 := 19
 
-attribute [local wram_arith] arenaWords nodeStride nodeAddr
-
 /-- One node stride `6 * t` fits inside any non-empty arena capacity `1 ≤ capNodes`. -/
 theorem stride_le_arena {base capNodes t : ℕ} (hcap : 1 ≤ capNodes) :
-    6 * t ≤ base + arenaWords t capNodes := by stride_omega
+    6 * t ≤ base + arenaWords t capNodes := by
+  have hmul : 6 * t ≤ capNodes * nodeStride t := Nat.le_mul_of_pos_left (6 * t) hcap
+  nat_farkas [show arenaWords t capNodes = 2 + capNodes * nodeStride t from rfl]
 
 /-- Every offset `o ≤ 6 * t` within node `u < capNodes` lies within `base + arenaWords t capNodes`.
 -/
 theorem nodeAddr_add_le_arena {base capNodes t u o : ℕ}
     (hu : u < capNodes) (ho : o ≤ 6 * t) :
-    nodeAddr base t u + o ≤ base + arenaWords t capNodes := by stride_omega
+    nodeAddr base t u + o ≤ base + arenaWords t capNodes := by
+  have hmul : u * nodeStride t + nodeStride t ≤ capNodes * nodeStride t := by
+    simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (nodeStride t) hu
+  nat_farkas [show nodeStride t = 6 * t from rfl,
+    show nodeAddr base t u = base + 2 + u * nodeStride t from rfl,
+    show arenaWords t capNodes = 2 + capNodes * nodeStride t from rfl]
 
 /-- Expanding `base + u * (6 * t) + 1 + 1` to `nodeAddr base t u` for Word-RAM arithmetic. -/
 theorem nodeAddr_eq_add (base t u : ℕ) :
-    base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by stride_omega
+    base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by
+  nat_farkas [show nodeAddr base t u = base + 2 + u * (6 * t) from rfl]
 
 /-- Strictly smaller node indices occupy disjoint prefixes (`nodeAddr u + 6 * t ≤ nodeAddr v`). -/
 theorem nodeAddr_add_le_of_lt {base t u v : ℕ} (huv : u < v) :
-    nodeAddr base t u + 6 * t ≤ nodeAddr base t v := by stride_omega
+    nodeAddr base t u + 6 * t ≤ nodeAddr base t v := by
+  have hmul : u * nodeStride t + nodeStride t ≤ v * nodeStride t := by
+    simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (nodeStride t) huv
+  nat_farkas [show nodeStride t = 6 * t from rfl,
+    show nodeAddr base t u = base + 2 + u * nodeStride t from rfl,
+    show nodeAddr base t v = base + 2 + v * nodeStride t from rfl]
 
 /-- Any address outside the arena footprint lies outside node `u < capNodes`. -/
 theorem outside_node_of_not_mem_arena {base capNodes t u a : ℕ} (hu : u < capNodes)
@@ -94,8 +105,9 @@ theorem outside_node_of_not_mem_arena {base capNodes t u a : ℕ} (hu : u < capN
     a < nodeAddr base t u ∨ nodeAddr base t u + nodeStride t ≤ a := by
   have hlo := base_lt_nodeAddr base t u 0
   have hhi := nodeAddr_add_le_arena (base := base) hu (o := 6 * t) le_rfl
+  have hst : nodeStride t = 6 * t := rfl
   simp only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-  stride_omega
+  exact ha.imp (fun _ => by nat_farkas) fun _ => by nat_farkas
 
 /-- Transport a `Modifies` proof across a memory equality `m₁ = f` inside a postcondition. -/
 theorem mem_and_modifies {s : Finset ℕ} {m₀ m₁ f : ℕ → ℕ} {P : Prop}
@@ -108,7 +120,7 @@ theorem slotCount_le (base t : ℕ) (mem : ℕ → ℕ) (u k j : ℕ) :
     slotCount base t mem u k j ≤ j := by
   induction j with
   | zero => simp [slotCount]
-  | succ n ihn => rw [slotCount]; split_ifs <;> omega
+  | succ n ihn => dsimp only [slotCount]; split_ifs <;> nat_farkas
 
 /-- When `slot = slotCount base t mem u k m` is not an exact hit on a strictly sorted node, every
 key at index `i ≥ slot` (`i < m`) is strictly greater than `k`. -/
@@ -120,13 +132,10 @@ theorem keyAt_gt_of_slotCount_not_hit {base t u k m : ℕ} {mem : ℕ → ℕ}
   set slot := slotCount base t mem u k m
   have hsc := slotCount_spec (k := k) (fun _ _ h1 h2 => hstrict h1 h2) m le_rfl
   intro i hge hi
-  rcases eq_or_lt_of_le hge with rfl | hgt
-  · have hle_s := hsc.2.2 slot le_rfl hi
-    have hne_s : keyAt base t mem u slot ≠ k := fun heq => hhit ⟨hi, heq⟩
-    omega
-  · have hle_s := hsc.2.2 slot le_rfl (by omega)
-    have hne_s : keyAt base t mem u slot ≠ k := fun heq => hhit ⟨by omega, heq⟩
-    exact (show k < keyAt base t mem u slot by omega).trans (hstrict hgt hi)
+  have hsl_lt : slot < m := lt_of_le_of_lt hge hi
+  have hlt_s : k < keyAt base t mem u slot :=
+    Nat.lt_of_le_of_ne (hsc.2.2 slot le_rfl hsl_lt) fun heq => hhit ⟨hsl_lt, heq.symm⟩
+  exact (eq_or_lt_of_le hge).elim (fun h => h ▸ hlt_s) fun h => hlt_s.trans (hstrict h hi)
 
 private abbrev copyRegMap : Fin 7 → Fin 20 :=
   ![rSrc, rDst, rLim, rIdx, rTmp1, rTmp2, rOne]
@@ -156,26 +165,21 @@ theorem copyArrayCode_spec {w srcBase dstBase N : ℕ} {x : Data 20}
       y.mem = ArrayCopy.copyPrefix x.mem srcBase dstBase N ∧
       ∀ reg : Fin 20, reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20)) → y.regs reg = x.regs reg := by
   have h1 : Fits w 1 := ho ▸ hbdd.1 rOne
-  have hcs : (x.comap copyRegMap).regs ArrayCopy.src = srcBase := hsrc
-  have hcd : (x.comap copyRegMap).regs ArrayCopy.dst = dstBase := hdst
-  have hcl : (x.comap copyRegMap).regs ArrayCopy.len = N := hlim
   apply WP.exists_execWithin_preserves copyArrayCode_preserves
   refine WP.bounded hbdd ?_
   unfold copyArrayCode
   wram_call (ArrayCopy.exec_of_separated_or_eq (x.comap copyRegMap) h1
-      (by rw [hcs, hcl]; exact hf_src) (by rw [hcd, hcl]; exact hf_dst)
-      (by rw [hcs, hcd, hcl]; exact hdisj))
+      (hsrc.symm ▸ hlim.symm ▸ hf_src) (hdst.symm ▸ hlim.symm ▸ hf_dst)
+      (hsrc.symm ▸ hdst.symm ▸ hlim.symm ▸ hdisj))
     renamed copyRegMap_injective with z ⟨⟨hzm, -⟩, -⟩
   have hlen : x.regs (copyRegMap ArrayCopy.len) = N := hlim
   change z.mem = ArrayCopy.copyPrefix x.mem (x.regs rSrc) (x.regs rDst) (x.regs rLim) at hzm
   rw [hsrc, hdst, hlim] at hzm
-  wram_exec * []
-  refine fun hb => ⟨by omega, fun hkeep => ⟨hb, hzm, fun reg hnot => ?_⟩⟩
-  by_cases hor : reg = rOne
-  · subst hor; wram_simp [ho]
-  · refine hkeep reg ?_
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot ⊢
-    exact ⟨hnot.1, hnot.2.1, hnot.2.2, hor⟩
+  wram_exec * (disch := nat_farkas_disch) []
+  exact fun hb => ⟨by nat_farkas, fun hkeep => ⟨hb, hzm, fun reg hnot =>
+    (eq_or_ne reg rOne).elim (fun h => by wram_simp [h, ho]) fun hor =>
+      hkeep reg (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot ⊢
+                    exact ⟨hnot.1, hnot.2.1, hnot.2.2, hor⟩)⟩⟩
 
 private def shiftBody : Code .standard 20 := ram[
   rTmp1 ← rDst - rIdx;
@@ -211,14 +215,14 @@ theorem shiftLoop_spec {w arrBase upper count : ℕ} {x : Data 20}
   apply WP.exists_execWithin_preserves
     (P := fun reg => reg ∉ ([rIdx, rTmp1, rTmp2] : List (Fin 20))) (by decide)
   refine WP.bounded hbdd ?_
-  wram_exec * [shiftLoop]
+  wram_exec * (disch := nat_farkas_disch) [shiftLoop]
   wram_loop_count (fun j z => z.mem = shiftArrRight arrBase upper j x.mem) limit count cost 7 [hlim]
   · rfl
   · intro k hk v m hidx hmem_z
-    wram_exec * [shiftBody, ho, hsrc, hdst, hidx]
-    wram_simp [Data.set_mem, Data.write_mem, shiftArrRight, hmem_z,
-      show upper - k - 1 = upper - 1 - k by omega]
-  · exact fun v m _ hymem hb => ⟨by omega, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
+    wram_exec * (disch := nat_farkas_disch) [shiftBody, ho, hsrc, hdst, hidx]
+    wram_simp (disch := nat_farkas_disch) [Data.set_mem, Data.write_mem, shiftArrRight, hmem_z,
+      show upper - k - 1 = upper - 1 - k by nat_farkas]
+  · exact fun v m _ hymem hb => ⟨by nat_farkas, fun hkeep => ⟨hb, hymem, hkeep⟩⟩
 
 private def slotScanBody : Code .standard 20 := ram[
   rTmp1 ← rSrc + rIdx;
@@ -254,17 +258,17 @@ theorem slotScanLoop_spec {w base t u k m : ℕ} {x : Data 20}
   apply WP.exists_execWithin_preserves
     (P := fun reg => reg ∉ ([rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20))) (by decide)
   refine WP.bounded hbdd ?_
-  wram_exec * [slotScanLoop]
+  wram_exec * (disch := nat_farkas_disch) [slotScanLoop]
   wram_loop_count
     (fun j z => z.mem = x.mem ∧ z.regs rSlot = slotCount base t x.mem u k j ∧ z.regs rZero = 0)
     limit m cost 6 [hlim, slotCount, hz]
   · intro j hj v m' hidx ⟨hmem_z, hslot_z, hz_z⟩
     have := slotCount_le base t x.mem u k j
     have hkj : m' (nodeAddr base t u + 2 + j) = keyAt base t x.mem u j := congrFun hmem_z _
-    wram_exec * [slotScanBody, ho, hkey, hsrc, hidx, hslot_z, hkj]
-    all_goals wram_simp [hmem_z, hslot_z, hz_z, slotCount, hc]
+    wram_exec * (disch := nat_farkas_disch) [slotScanBody, ho, hkey, hsrc, hidx, hslot_z, hkj]
+    all_goals wram_simp (disch := nat_farkas_disch) [hmem_z, hslot_z, hz_z, slotCount, hc]
   · exact fun v m' _ ⟨hymem, hyslot, hyz⟩ hb =>
-      ⟨by omega, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
+      ⟨by nat_farkas, fun hkeep => ⟨hb, hymem, hyslot, hyz, hkeep⟩⟩
 
 private def loadNodeHeader : Code .standard 20 := ram[
   rSrc ← rCur * rStride;
@@ -304,18 +308,19 @@ theorem loadAndScan_spec {w base capNodes t u k : ℕ} {x : Data 20}
   have ha_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hna := nodeAddr_eq_add base t u
   have hnk : x.mem (nodeAddr base t u + 1) = numKeys base t x.mem u := rfl
+  have hf_keys : Fits w (nodeAddr base t u + 2 + numKeys base t x.mem u) := by nat_farkas
   apply WP.exists_execWithin_preserves
     (P := fun reg => reg ∉ ([rSrc, rNumK, rLim, rSlot, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)))
     (by decide)
   refine WP.bounded hbdd ?_
-  wram_exec * [loadAndScan, loadNodeHeader, hna]
-  wram_call (slotScanLoop_spec (base := base) (t := t) (u := u) (k := k))
+  wram_exec * (disch := nat_farkas_disch) [loadAndScan, loadNodeHeader, hna]
+  wram_call (slotScanLoop_spec (base := base) (t := t) (u := u) (k := k) (hf_keys := hf_keys))
     with y ⟨-, hymem, hyslot, hyz, hreg⟩
   case hbdd =>
     have := hnk ▸ hbdd.2 _
-    wram_bounded <;> fits
+    wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hymem hyslot
-  refine fun hb => ⟨by omega, fun hkeep =>
+  refine fun hb => ⟨by nat_farkas, fun hkeep =>
     ⟨hb, hymem, hyz, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hyslot, hkeep⟩⟩
   all_goals regs_frame
 

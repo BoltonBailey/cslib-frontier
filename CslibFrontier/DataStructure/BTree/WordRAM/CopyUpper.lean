@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Upper-Half Node Copy Subprogram (`copyUpperCode`)
@@ -96,6 +97,23 @@ def copyUpperCode : Code .standard 20 := ram[
   ⟪copyUpperBranch⟫;
   ⟪copyUpperPost⟫ ]
 
+/-- Shared bounds and disjointness premises for the three `copyArrayCode_spec` calls in
+`copyUpperCode_spec`. -/
+private theorem copyUpper_copyArgs {w base capNodes t c z oc₁ oc₂ oz N : ℕ}
+    (hac_le : nodeAddr base t c + 6 * t ≤ base + arenaWords t capNodes)
+    (haz_le : nodeAddr base t z + 6 * t ≤ base + arenaWords t capNodes)
+    (hsep : nodeAddr base t c + nodeStride t ≤ nodeAddr base t z ∨
+      nodeAddr base t z + nodeStride t ≤ nodeAddr base t c)
+    (hfit : Fits w (base + arenaWords t capNodes))
+    (hoc : oc₁ + oc₂ + N ≤ 6 * t) (hoz : oz + N ≤ 6 * t) :
+    Fits w (nodeAddr base t c + oc₁ + oc₂ + N) ∧ Fits w (nodeAddr base t z + oz + N) ∧
+      (nodeAddr base t c + oc₁ + oc₂ + N ≤ nodeAddr base t z + oz ∨
+        nodeAddr base t z + oz + N ≤ nodeAddr base t c + oc₁ + oc₂ ∨
+        nodeAddr base t c + oc₁ + oc₂ = nodeAddr base t z + oz) := by
+  have hst : nodeStride t = 6 * t := rfl
+  exact ⟨by nat_farkas, by nat_farkas,
+    hsep.elim (fun _ => Or.inl (by nat_farkas)) fun _ => Or.inr (Or.inl (by nat_farkas))⟩
+
 /-- Specification of `copyUpperCode`, realizing `memCopyUpper base t c z` in `21 * t + 48`
 instructions. -/
 theorem copyUpperCode_spec {w base capNodes t c z : ℕ} {x : Data 20}
@@ -113,78 +131,78 @@ theorem copyUpperCode_spec {w base capNodes t c z : ℕ} {x : Data 20}
       ∀ reg : Fin 20,
         reg ∉ ([rSrc, rDst, rLim, rIdx, rTmp1, rTmp2, rZero] : List (Fin 20)) →
           y.regs reg = x.regs reg := by
-  have hac_le := nodeAddr_add_le_arena (base := base) hc_cap (o := 6 * t) le_rfl
-  have haz_le := nodeAddr_add_le_arena (base := base) hz_cap (o := 6 * t) le_rfl
-  have hsep : nodeAddr base t c + 6 * t ≤ nodeAddr base t z ∨
-      nodeAddr base t z + 6 * t ≤ nodeAddr base t c := nodeAddr_sep base t hcz
   have hna_c := nodeAddr_eq_add base t c
   have hna_z := nodeAddr_eq_add base t z
-  have hv_c : nodeAddr base t c + 2 + t + (t - 1) + t =
-      nodeAddr base t c + (2 * t + 1) + t := by omega
-  have hv_z : nodeAddr base t z + 2 + (t - 1) + t = nodeAddr base t z + (2 * t + 1) := by omega
-  have hc_c : nodeAddr base t c + (2 * t + 1) + t + (t - 1) + t =
-      nodeAddr base t c + 4 * t + t := by omega
-  have hc_z : nodeAddr base t z + (2 * t + 1) + (t - 1) + t = nodeAddr base t z + 4 * t := by omega
-  have hpres : ∀ reg : Fin 20,
-      reg ∉ ([rSrc, rDst, rLim, rIdx, rTmp1, rTmp2, rZero, rOne] : List (Fin 20)) →
-        copyUpperCode.Preserves reg := by
-    intro reg hnot
-    have hca : copyArrayCode.Preserves reg := copyArrayCode_preserves reg <| by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot ⊢
-      exact ⟨hnot.2.2.2.1, hnot.2.2.2.2.1, hnot.2.2.2.2.2.1, hnot.2.2.2.2.2.2.2⟩
-    simp only [copyUpperCode, copyUpperPre1, copyUpperPre2, copyUpperBranch, copyUpperPost,
-      Code.Preserves, Op.dest, Op.bin, hca, ne_eq, reduceCtorEq, not_false_eq_true,
-      Option.some.injEq, and_true, true_and]
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
-    grind
-  apply WP.exists_execWithin_preserves hpres
+  set ac := nodeAddr base t c
+  set az := nodeAddr base t z
+  have hac_le := nodeAddr_add_le_arena (base := base) hc_cap (o := 6 * t) le_rfl
+  have haz_le := nodeAddr_add_le_arena (base := base) hz_cap (o := 6 * t) le_rfl
+  have hst : nodeStride t = 6 * t := rfl
+  have hsep := nodeAddr_sep base t hcz
+  have h1 := copyUpper_copyArgs (oc₁ := 2) (oc₂ := t) (oz := 2) (N := t - 1)
+    hac_le haz_le hsep hfit (by nat_farkas) (by nat_farkas)
+  have h2 := copyUpper_copyArgs (oc₁ := 2 * t + 1) (oc₂ := t) (oz := 2 * t + 1) (N := t - 1)
+    hac_le haz_le hsep hfit (by nat_farkas) (by nat_farkas)
+  have h3 := copyUpper_copyArgs (oc₁ := 4 * t) (oc₂ := t) (oz := 4 * t) (N := t)
+    hac_le haz_le hsep hfit (by nat_farkas) (by nat_farkas)
+  apply WP.exists_execWithin_preserves
+    (P := fun reg => reg ∉ ([rSrc, rDst, rLim, rIdx, rTmp1, rTmp2, rZero, rOne] : List (Fin 20)))
+    (fun reg hnot => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot
+      have hca := copyArrayCode_preserves reg <| by
+        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
+        exact ⟨hnot.2.2.2.1, hnot.2.2.2.2.1, hnot.2.2.2.2.2.1, hnot.2.2.2.2.2.2.2⟩
+      simp only [copyUpperCode, copyUpperPre1, copyUpperPre2, copyUpperBranch, copyUpperPost,
+        Code.Preserves, Op.dest, Op.bin, hca, ne_eq, reduceCtorEq, not_false_eq_true,
+        Option.some.injEq, and_true, true_and]
+      grind)
   refine WP.bounded hbdd ?_
-  wram_exec * [copyUpperCode, copyUpperPre1, hna_c, hna_z]
-  wram_call (copyArrayCode_spec (srcBase := nodeAddr base t c + 2 + t)
-      (dstBase := nodeAddr base t z + 2) (N := t - 1))
-    with x₂ ⟨hb₂, hmem₂, hreg₂⟩
-  case hbdd => wram_bounded <;> fits
+  wram_exec * (disch := nat_farkas_disch) [copyUpperCode, copyUpperPre1, hna_c, hna_z]
+  wram_call (copyArrayCode_spec (srcBase := ac + 2 + t) (dstBase := az + 2) (N := t - 1)
+      (hf_src := h1.1) (hf_dst := h1.2.1) (hdisj := h1.2.2)) with x₂ ⟨hb₂, hmem₂, hreg₂⟩
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₂
-  wram_exec * [copyUpperPre2, hv_c, hv_z]
-  wram_call (copyArrayCode_spec (srcBase := nodeAddr base t c + (2 * t + 1) + t)
-      (dstBase := nodeAddr base t z + (2 * t + 1)) (N := t - 1))
+  wram_exec * (disch := nat_farkas_disch) [copyUpperPre2,
+    id (by nat_farkas : ac + 2 + t + (t - 1) + t = ac + (2 * t + 1) + t),
+    id (by nat_farkas : az + 2 + (t - 1) + t = az + (2 * t + 1))]
+  wram_call (copyArrayCode_spec (srcBase := ac + (2 * t + 1) + t) (dstBase := az + (2 * t + 1))
+      (N := t - 1) (hf_src := h2.1) (hf_dst := h2.2.1) (hdisj := h2.2.2))
     with x₄ ⟨hb₄, hmem₄, hreg₄⟩
-  case hbdd => wram_bounded <;> fits
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₄
-  have hlf₄ : x₄.mem (nodeAddr base t c) = x.mem (nodeAddr base t c) := by
-    rw [hmem₄, ArrayCopy.copyPrefix_outside (by omega), hmem₂,
-      ArrayCopy.copyPrefix_outside (by omega)]
+  have hlf₄ : x₄.mem ac = x.mem ac := by
+    rw [hmem₄, ArrayCopy.copyPrefix_outside (by rcases hsep with _ | _ <;> nat_farkas), hmem₂,
+      ArrayCopy.copyPrefix_outside (by rcases hsep with _ | _ <;> nat_farkas)]
   apply WP.seq
   refine WP.cut (fun x₅ T₅ => T₅ ≤ 7 * t + 16 ∧ x₅.mem =
-      (if x.mem (nodeAddr base t c) = 0 then
-        ArrayCopy.copyPrefix x₄.mem (nodeAddr base t c + 4 * t + t) (nodeAddr base t z + 4 * t) t
+      (if x.mem ac = 0 then ArrayCopy.copyPrefix x₄.mem (ac + 4 * t + t) (az + 4 * t) t
       else x₄.mem) ∧
       x₅.regs rZero = 0 ∧ x₅.regs rOne = 1 ∧ x₅.regs rBase = base ∧ x₅.regs rDeg = t ∧
       x₅.regs rStride = 6 * t ∧ x₅.regs rChild = c ∧ x₅.regs rCnt = z) ?_ ?_
-  · wram_exec * [copyUpperBranch, hna_c, hlf₄, hc_c, hc_z]
-    · wram_call (copyArrayCode_spec (srcBase := nodeAddr base t c + 4 * t + t)
-          (dstBase := nodeAddr base t z + 4 * t) (N := t))
-        with x₅ ⟨-, hmem₅, hreg₅⟩
-      case hbdd => wram_bounded <;> fits
-      exact ⟨by omega, by simp only [hmem₅, Data.set_mem, hc, ↓reduceIte], by regs_frame⟩
+  · wram_exec * (disch := nat_farkas_disch) [copyUpperBranch, hna_c, hlf₄,
+      id (by nat_farkas : ac + (2 * t + 1) + t + (t - 1) + t = ac + 4 * t + t),
+      id (by nat_farkas : az + (2 * t + 1) + (t - 1) + t = az + 4 * t)]
+    · wram_call (copyArrayCode_spec (srcBase := ac + 4 * t + t) (dstBase := az + 4 * t) (N := t)
+          (hf_src := h3.1) (hf_dst := h3.2.1) (hdisj := h3.2.2)) with x₅ ⟨-, hmem₅, hreg₅⟩
+      case hbdd => wram_bounded <;> nat_farkas
+      exact ⟨by nat_farkas, by simp only [hmem₅, Data.set_mem, hc, ↓reduceIte], by regs_frame⟩
     · exact ⟨by simp only [Data.set_mem, hc, ↓reduceIte], by regs_frame⟩
   · rintro x₅ T₅ ⟨hT₅, hmem₅, hz₅, ho₅, hb₅, hd₅, hst₅, hch₅, hcnt₅⟩
-    have hlf₅ : x₅.mem (nodeAddr base t c) = x.mem (nodeAddr base t c) := by
+    have hlf₅ : x₅.mem ac = x.mem ac := by
       rw [hmem₅]
       split_ifs
-      exacts [(ArrayCopy.copyPrefix_outside (by omega)).trans hlf₄, hlf₄]
-    wram_exec * [copyUpperPost, hna_c, hna_z, hlf₅]
-    refine fun hb => ⟨by omega, fun hkeep => ⟨hb, mem_and_modifies
-      (by dsimp only [memCopyUpper]; wram_simp [hmem₅, hmem₄, hmem₂])
+      exacts [(ArrayCopy.copyPrefix_outside (by rcases hsep with _ | _ <;> nat_farkas)).trans hlf₄,
+        hlf₄]
+    wram_exec * (disch := nat_farkas_disch) [copyUpperPost, hna_c, hna_z, hlf₅]
+    refine fun hb => ⟨by nat_farkas, fun hkeep => ⟨hb, mem_and_modifies
+      (by wram_simp (disch := nat_farkas_disch) [hmem₅, hmem₄, hmem₂]; rfl)
       (fun a ha => memCopyUpper_outside ht x.mem a
         (outside_node_of_not_mem_arena hc_cap ha) (outside_node_of_not_mem_arena hz_cap ha))
-      ⟨by wram_simp [hz₅], fun reg hnot => ?_⟩⟩⟩
-    by_cases hr1 : reg = rOne
-    · subst hr1; wram_simp [ho₅, ho]
-    · refine hkeep reg ?_
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hnot ⊢
-      exact ⟨hnot.1, hnot.2.1, hnot.2.2.1, hnot.2.2.2.1, hnot.2.2.2.2.1,
-        hnot.2.2.2.2.2.1, hnot.2.2.2.2.2.2, hr1⟩
+      ⟨by wram_simp (disch := nat_farkas_disch) [hz₅], fun reg hnot =>
+        (eq_or_ne reg rOne).elim (fun h => by wram_simp (disch := nat_farkas_disch) [h, ho₅, ho])
+          fun hr1 => hkeep reg <| by
+            simpa only [List.mem_cons, List.not_mem_nil, or_false, not_or, hr1,
+              not_false_eq_true, and_true] using hnot⟩⟩⟩
 
 /-- `memCopyUpper` leaves every key, value, and child cell (`2 ≤ o < 6 * t`) of `c` unchanged when
 `nodeAddr c + 6 * t ≤ nodeAddr cnt`. -/
@@ -194,8 +212,8 @@ theorem memCopyUpper_at_c {base t c cnt : ℕ}
     memCopyUpper base t c cnt mem (nodeAddr base t c + o) = mem (nodeAddr base t c + o) := by
   dsimp only [memCopyUpper]
   generalize nodeAddr base t c = ac, nodeAddr base t cnt = az at hsep ⊢
-  iterate 3 rw [Function.update_of_ne (by omega)]
-  split_ifs <;> repeat rw [ArrayCopy.copyPrefix_outside (by omega)]
+  iterate 3 rw [Function.update_of_ne (by nat_farkas)]
+  split_ifs <;> repeat rw [ArrayCopy.copyPrefix_outside (by nat_farkas)]
 
 theorem not_readsWidth_copyUpperCode : ¬copyUpperCode.ReadsWidth := by
   simp [copyUpperCode, copyUpperPre1, copyUpperPre2, copyUpperBranch, copyUpperPost,

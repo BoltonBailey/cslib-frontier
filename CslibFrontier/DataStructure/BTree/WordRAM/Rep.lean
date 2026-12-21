@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.DataStructure.BTree.WordRAM.Arena
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Word-RAM B-Tree Interface Registers, `Rep` Invariant, and Arena Initialization
@@ -174,32 +175,20 @@ theorem initCode_spec {w base capNodes t : ℕ} {x : Data 20}
       Rep base capNodes t w .leaf y ∧
       allocCount base y = 0 ∧
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
-  have hf1 : Fits w 1 := hfit.of_le (by simp only [arenaWords]; omega)
-  have hf_b1 : Fits w (base + 1) := hfit.of_le (by simp only [arenaWords]; omega)
-  let y : Data 20 :=
-    ((((x.set rZero 0).set rOne 1).write base 0).set rTmp1 (base + 1)).write (base + 1) 0
-  have hexec : ExecWithin w initCode x y 5 := by
-    unfold initCode
-    dsimp only [y]
-    wram_exec [hbase, hf1, hf_b1]
-  have hymem : y.mem = Function.update (Function.update x.mem base 0) (base + 1) 0 := by
-    dsimp only [y]
-    wram_simp
-  have hcnt0 : allocCount base y = 0 := by simp only [allocCount, hymem, Function.update_self]
-  refine ⟨y, hexec, ⟨hexec.bounded hbdd, ht, ?_, ?_, hfit, ?_, Or.inl ⟨hcnt0, rfl⟩⟩, hcnt0, ?_⟩
-  · dsimp only [y]
-    wram_simp
-    exact hbase
-  · dsimp only [y]
-    wram_simp
-    exact hdeg
-  · change allocCount base y ≤ capNodes
-    omega
-  · rw [hymem]
-    simpa only [Finset.union_self] using
+  have h2 : 2 ≤ arenaWords t capNodes := Nat.le_add_right 2 _
+  apply WP.exists_execWithin
+  refine WP.bounded hbdd ?_
+  wram_exec (disch := nat_farkas_disch) [initCode, hbase]
+  refine fun hb => ⟨le_rfl, ⟨hb, ht, by wram_simp (disch := nat_farkas_disch) [hbase],
+    by wram_simp (disch := nat_farkas_disch) [hdeg], hfit,
+    by wram_simp (disch := nat_farkas_disch) [Nat.zero_le],
+    Or.inl ⟨by wram_simp (disch := nat_farkas_disch), rfl⟩⟩,
+    by wram_simp (disch := nat_farkas_disch) [allocCount], ?_⟩
+  wram_simp (disch := nat_farkas_disch)
+  simpa only [Finset.union_self] using
+    (Modifies.write_of_owns (base := base) (n := arenaWords t capNodes)
+      ⟨le_rfl, by nat_farkas⟩ 0).trans
       (Modifies.write_of_owns (base := base) (n := arenaWords t capNodes)
-        ⟨le_rfl, by simp only [arenaWords]; omega⟩ 0).trans
-        (Modifies.write_of_owns (base := base) (n := arenaWords t capNodes)
-          ⟨by omega, by simp only [arenaWords]; omega⟩ 0)
+        ⟨by nat_farkas, by nat_farkas⟩ 0)
 
 end Cslib.DataStructure.BTree.WordRAM

@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Single-Node Leaf, Value-Overwrite, and Singleton-Root Subprograms
@@ -76,30 +77,32 @@ theorem leafInsertCode_spec {w base capNodes t u m slot k v : ℕ} {x : Data 20}
       y.regs rActive = 0 := by
   set au := nodeAddr base t u
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hav_eq : au + 2 + t + t - 1 = au + (2 * t + 1) := by omega
-  have hak_back : au + (2 * t + 1) - t - t + 1 = au + 2 := by omega
-  have hau1_back : au + 2 - 1 = au + 1 := by omega
+  have ⟨hf_k, hf_v⟩ : Fits w (au + 2 + m) ∧ Fits w (au + (2 * t + 1) + m) :=
+    ⟨by nat_farkas, by nat_farkas⟩
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
-  wram_exec * [leafInsertCode, leafInsertPre1]
-  wram_call (shiftLoop_spec (arrBase := au + 2) (upper := m) (count := m - slot))
-    with x₂ ⟨hb₂, hmem₂, hreg₂⟩
-  case hbdd => wram_bounded <;> fits
+  wram_exec * (disch := nat_farkas_disch) [leafInsertCode, leafInsertPre1]
+  wram_call (shiftLoop_spec (arrBase := au + 2) (upper := m) (count := m - slot)
+      (hcount := Nat.sub_le m slot) (hf_arr := hf_k)) with x₂ ⟨hb₂, hmem₂, hreg₂⟩
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₂
-  wram_exec * [advanceSrc, hav_eq]
-  wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot))
-    with x₄ ⟨hb₄, hmem₄, hreg₄⟩
-  case hbdd => wram_bounded <;> fits
+  wram_exec * (disch := nat_farkas_disch) [advanceSrc,
+    id (by nat_farkas : au + 2 + t + t - 1 = au + (2 * t + 1))]
+  wram_call (shiftLoop_spec (arrBase := au + (2 * t + 1)) (upper := m) (count := m - slot)
+      (hcount := Nat.sub_le m slot) (hf_arr := hf_v)) with x₄ ⟨hb₄, hmem₄, hreg₄⟩
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem] at hmem₄
-  wram_exec * [leafInsertPost, hak_back, hau1_back]
-  refine fun hb => ⟨by omega, hb, mem_and_modifies ?_
+  wram_exec * (disch := nat_farkas_disch) [leafInsertPost,
+    id (by nat_farkas : au + (2 * t + 1) - t - t + 1 = au + 2),
+    id (by nat_farkas : au + 2 - 1 = au + 1)]
+  refine fun hb => ⟨by nat_farkas, hb, mem_and_modifies ?_
     (fun a ha => memInsertLeaf_outside ht hm_le hslot x.mem a
       (outside_node_of_not_mem_arena hu_cap ha))
-    (by wram_simp *)⟩
+    (by wram_simp * (disch := nat_farkas_disch))⟩
   dsimp only [memInsertLeaf, au]
-  wram_simp [hmem₄, hmem₂]
+  wram_simp (disch := nat_farkas_disch) [hmem₄, hmem₂]
   rw [Function.update_comm
-    (by omega : nodeAddr base t u + (2 * t + 1) + slot ≠ nodeAddr base t u + 2 + slot)]
+    (by nat_farkas : nodeAddr base t u + (2 * t + 1) + slot ≠ nodeAddr base t u + 2 + slot)]
 
 /-- Overwrite value slot `rSlot` of node `rCur` with `rVal` and stop the descent loop. -/
 @[expose] def overwriteValCode : Code .standard 20 := ram[
@@ -131,15 +134,17 @@ theorem overwriteValCode_spec {w base capNodes t u slot v : ℕ} {x : Data 20}
       y.regs rDeg = t ∧
       y.regs rActive = 0 := by
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
+  have hb_lo := base_lt_nodeAddr base t u 0
   have hna := nodeAddr_eq_add base t u
-  have h2t : nodeAddr base t u + t + t + 1 = nodeAddr base t u + (2 * t + 1) := by omega
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
-  wram_exec * [overwriteValCode, hna, h2t]
-  refine fun hb => ⟨by omega, hb, by wram_simp [memOverwriteVal], ?_, by wram_simp *⟩
-  have hb_lo := base_lt_nodeAddr base t u 0
-  wram_simp
-  exact Modifies.write_of_owns (n := arenaWords t capNodes) ⟨by omega, by omega⟩ v
+  wram_exec * (disch := nat_farkas_disch) [overwriteValCode, hna,
+    id (by nat_farkas : nodeAddr base t u + t + t + 1 = nodeAddr base t u + (2 * t + 1))]
+  refine fun hb => ⟨by nat_farkas, hb,
+    by wram_simp (disch := nat_farkas_disch) [memOverwriteVal], ?_,
+    by wram_simp * (disch := nat_farkas_disch)⟩
+  wram_simp (disch := nat_farkas_disch)
+  exact Modifies.write_of_owns (n := arenaWords t capNodes) ⟨by nat_farkas, by nat_farkas⟩ v
 
 /-- Allocate node `0` as a singleton leaf root `(rKey, rVal)` when `cnt = 0` (`memInitSingle`). -/
 def initSingleCode : Code .standard 20 := ram[
@@ -171,20 +176,20 @@ theorem initSingleCode_spec {w base capNodes t k v : ℕ} {x : Data 20}
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem ∧
       y.regs rBase = base ∧
       y.regs rDeg = t := by
-  have ha0_eq : base + 1 + 1 = nodeAddr base t 0 := by simp only [nodeAddr]; omega
+  have ha0_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := 0)
+    (by nat_farkas) (o := 6 * t) le_rfl
+  have h2 : 2 ≤ arenaWords t capNodes := Nat.le_add_right 2 _
   have hb_lo := base_lt_nodeAddr base t 0 0
-  have ha0_le := nodeAddr_add_le_arena (base := base) (capNodes := capNodes) (u := 0) (by omega)
-    (o := 6 * t) le_rfl
-  have h2t1 : nodeAddr base t 0 + t + t + 1 = nodeAddr base t 0 + (2 * t + 1) := by omega
-  have ha02 : nodeAddr base t 0 + 1 + 1 = nodeAddr base t 0 + 2 := by omega
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
-  wram_exec * [initSingleCode, ha0_eq, h2t1, ha02]
-  refine fun hb => ⟨by omega, hb, by wram_simp [memInitSingle], ?_, by wram_simp *⟩
-  intro addr hnot
-  simp only [Data.set_mem, Data.write_mem]
-  repeat rw [Function.update_of_ne fun heq => hnot <| by
-    simp only [Block.mem_footprint, Block.Owns] at heq ha0_le ⊢; omega]
+  wram_exec * (disch := nat_farkas_disch) [initSingleCode,
+    (by rw [nodeAddr, Nat.zero_mul, Nat.add_zero] : base + 1 + 1 = nodeAddr base t 0),
+    id (by nat_farkas : nodeAddr base t 0 + t + t + 1 = nodeAddr base t 0 + (2 * t + 1)),
+    id (by nat_farkas : nodeAddr base t 0 + 1 + 1 = nodeAddr base t 0 + 2)]
+  refine fun hb => ⟨by nat_farkas, hb, by wram_simp (disch := nat_farkas_disch) [memInitSingle],
+    Modifies.block_iff.mpr fun addr (hnot : addr < base ∨ base + arenaWords t capNodes ≤ addr) =>
+      by rcases hnot with hnot | hnot <;> wram_simp (disch := nat_farkas_disch),
+    by wram_simp * (disch := nat_farkas_disch)⟩
 
 theorem not_readsWidth_leafInsertCode : ¬leafInsertCode.ReadsWidth := by
   simp [leafInsertCode, leafInsertPre1, advanceSrc, leafInsertPost,

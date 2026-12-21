@@ -14,7 +14,7 @@ import CslibFrontier.DataStructure.BTree.WordRAM.SplitChild
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Proactive Top-Down Non-Full Insertion Loop (`insertLoop`)
@@ -104,7 +104,7 @@ def insertLoop : Code .standard 20 := ram[
 
 private theorem insertDescendAfterSplit_spec {w base capNodes t u slot c cnt₁ k v : ℕ}
     {x : Data 20}
-    (ht : 2 ≤ t) (hu_cap : u < capNodes) (hslot : slot < 2 * t - 1) (hcnt_pos : 1 ≤ cnt₁)
+    (ht : 2 ≤ t) (hu_cap : u < capNodes) (hslot : slot < 2 * t - 1)
     (hbdd : x.Bounded w) (hfit : Fits w (base + arenaWords t capNodes))
     (ho : x.regs rOne = 1) (hbase : x.regs rBase = base) (hdeg : x.regs rDeg = t)
     (hstride : x.regs rStride = 6 * t) (hcur : x.regs rCur = u)
@@ -123,17 +123,19 @@ private theorem insertDescendAfterSplit_spec {w base capNodes t u slot c cnt₁ 
       else
         y.mem = x.mem ∧ y.regs rCur = cnt₁ - 1 ∧ y.regs rActive = x.regs rActive) := by
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hna := nodeAddr_eq_add base t u
-  have hks : x.mem (nodeAddr base t u + 2 + slot) = keyAt base t x.mem u slot := rfl
-  have h2t : nodeAddr base t u + t + t + 1 = nodeAddr base t u + (2 * t + 1) := by omega
+  have hb_lo := base_lt_nodeAddr base t u 0
+  have hfcnt : Fits w cnt₁ := hcnt ▸ hbdd.1 rCnt
+  have hna_u := nodeAddr_eq_add base t u
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
-  wram_exec * [insertDescendAfterSplit, overwriteValCode, hna, hks, h2t]
-  all_goals refine fun hb => ⟨by omega, hb, ?_⟩
-  all_goals wram_simp [ho, hbase, hdeg, hstride, hkey, hval, hcnt, Data.set_mem, Data.write_mem]
-  · have hb_lo := base_lt_nodeAddr base t u (2 * t + 1 + slot)
-    exact ⟨Modifies.write_of_owns ⟨by omega, by omega⟩ v, by simp only [hc, ↓reduceIte]; rfl⟩
-  all_goals exact ⟨Modifies.refl _ _, by split_ifs⟩
+  wram_exec * (disch := nat_farkas_disch) [insertDescendAfterSplit, overwriteValCode, hna_u,
+    id (by nat_farkas : nodeAddr base t u + t + t + 1 = nodeAddr base t u + (2 * t + 1))]
+  all_goals refine fun hb => ⟨by nat_farkas, hb, ?_⟩
+  all_goals wram_simp (disch := nat_farkas_disch)
+    [ho, hbase, hdeg, hstride, hkey, hval, hcnt, Data.set_mem, Data.write_mem, keyAt]
+  · exact ⟨Modifies.write_of_owns ⟨by nat_farkas, by nat_farkas⟩ v,
+      by simp only [hc, ↓reduceIte, memOverwriteVal]⟩
+  all_goals exact ⟨Modifies.refl _ _, by simp only [*, ↓reduceIte]⟩
 
 /-- `insertDescendOrLeaf` at internal node `u` whose child `c` at `slot` is full: splits `c` into
 fresh node `cnt`, then overwrites the median if it is `k` or moves `rCur` to the half holding `k`;
@@ -170,40 +172,37 @@ private theorem insertDescendOrLeaf_int_spec
           x₃.mem = mem₁ ∧ x₃.regs rCur = cnt ∧ x₃.regs rActive = 1)
       else
         x₃.mem = mem₀ ∧ x₃.regs rCur = c ∧ x₃.regs rCnt = cnt ∧ x₃.regs rActive = 1) := by
-  have hu_cap : u < capNodes := by omega
-  have hc_cap : c < capNodes := by omega
+  have ⟨hu_cap, hc_cap⟩ : u < capNodes ∧ c < capNodes := ⟨by nat_farkas, by nat_farkas⟩
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hac_le := nodeAddr_add_le_arena (base := base) hc_cap (o := 6 * t) le_rfl
-  have hna_c : base + c * (6 * t) + 1 + 1 + 1 = nodeAddr base t c + 1 := by
-    simp only [nodeAddr, nodeStride]; omega
-  have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by omega
-  have h4t : nodeAddr base t u + t + t + t + t = nodeAddr base t u + 4 * t := by omega
-  have h2t : t + t - 1 = 2 * t - 1 := by omega
-  have hlfz : z.mem (nodeAddr base t u) = 0 := hmz ▸ hlf0
-  have hcidz : z.mem (nodeAddr base t u + 4 * t + slot) = c := hmz ▸ hcid
-  have hnkc : z.mem (nodeAddr base t c + 1) = numKeys base t mem₀ c := by rw [hmz]; rfl
+  have hna_c := nodeAddr_eq_add base t c
+  set au := nodeAddr base t u
+  have hlfz : z.mem au = 0 := hmz ▸ hlf0
+  have hcidz : z.mem (au + 4 * t + slot) = c := hmz ▸ hcid
+  have hnkc : z.mem (nodeAddr base t c + 1) = numKeys base t mem₀ c := hmz ▸ rfl
   apply WP.exists_execWithin
   refine WP.bounded hbz ?_
-  wram_exec * [insertDescendOrLeaf, hreg, hzz, hoz, hbaz, hdz, hstz, hslz, hsrcz, hsub2, h4t, hna_c,
-    h2t]
+  wram_exec * (disch := nat_farkas_disch) [insertDescendOrLeaf, hreg, hzz, hoz, hbaz, hdz, hstz,
+    hslz, hsrcz, hna_c, id (by nat_farkas : au + 2 - 1 - 1 = au),
+    id (by nat_farkas : au + t + t + t + t = au + 4 * t),
+    id (by nat_farkas : t + t - 1 = 2 * t - 1)]
   · wram_call (splitChildCode_spec (capNodes := capNodes) (c := c) ht hu_lt_cnt hc_lt_cnt huc
       hcap_cnt1 hnonfull hslot_le) [hreg] with z₂ ⟨hbz₂, hmem₂, hmod₂, hz₂, ho₂, hb₂, hd₂, hst₂,
         hk₂, hv₂, hact₂, hcur₂, hsl₂, hch₂, -, hcnt₂⟩
-    case hbdd =>
-      have := hcidz ▸ hbz.2 _
-      have := hnkc ▸ hbz.2 _
-      wram_bounded <;> fits
+    case hbdd => have := hcidz ▸ hbz.2 _; have := hnkc ▸ hbz.2 _; wram_bounded <;> nat_farkas
     simp only [Data.set_mem, hmz] at hmem₂ hmod₂
-    wram_simp [hreg, hkz, hvz, hactz] at hk₂ hv₂ hact₂
-    wram_call (insertDescendAfterSplit_spec (capNodes := capNodes) ht hu_cap (by omega)
-      (by omega) hbz₂ hfit ho₂ hb₂ hd₂ hst₂ hcur₂ hsl₂ hch₂ hcnt₂ hk₂ hv₂)
+    wram_simp (disch := nat_farkas_disch) [hreg, hkz, hvz, hactz] at hk₂ hv₂ hact₂
+    have hslot_lt : slot < 2 * t - 1 := by nat_farkas
+    wram_call (insertDescendAfterSplit_spec (capNodes := capNodes) ht hu_cap hslot_lt
+      hbz₂ hfit ho₂ hb₂ hd₂ hst₂ hcur₂ hsl₂ hch₂ hcnt₂ hk₂ hv₂)
       with x₃ ⟨hbx₃, hmod₃, hz₃, ho₃, hb₃, hd₃, hst₃, hk₃, hv₃, hcnt₃, hbr⟩
     rw [hmem₂, hact₂, Nat.add_sub_cancel] at hbr
     simp only [hc, ↓reduceIte]
-    exact fun _ => ⟨by omega, hbx₃, by simpa using hmod₂.trans hmod₃, hz₃.trans hz₂, ho₃, hb₃, hd₃,
-      hst₃, hk₃, hv₃, hcnt₃, hbr⟩
+    exact fun _ => ⟨by nat_farkas, hbx₃, by simpa only [Finset.union_self] using hmod₂.trans hmod₃,
+      hz₃.trans hz₂, ho₃, hb₃, hd₃, hst₃, hk₃, hv₃, hcnt₃, hbr⟩
   · intro hb
-    wram_simp [hreg, hzz, hoz, hbaz, hdz, hstz, hkz, hvz, hcntz, hactz, hc]
+    wram_simp (disch := nat_farkas_disch)
+      [hreg, hzz, hoz, hbaz, hdz, hstz, hkz, hvz, hcntz, hactz, hc]
     exact ⟨hb, hmz ▸ Modifies.refl _ _, hmz⟩
 
 /-- `insertDescendOrLeaf` at leaf `u`: shift-inserts `(k, v)` at `slot` and stops the loop. -/
@@ -223,15 +222,15 @@ private theorem insertDescendOrLeaf_leaf_spec
       Modifies (Block.mk base (arenaWords t capNodes)).footprint mem₀ y.mem ∧
       y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rZero = 0 ∧ y.regs rActive = 0 := by
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by omega
+  have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by nat_farkas
   have hlfz : z.mem (nodeAddr base t u) = 1 := hmz ▸ hlf1
-  wram_exec * [insertDescendOrLeaf, hreg, hzz, hoz, hsrcz, hsub2]
+  wram_exec * (disch := nat_farkas_disch) [insertDescendOrLeaf, hreg, hzz, hoz, hsrcz, hsub2]
   wram_call (leafInsertCode_spec (capNodes := capNodes) ht hu_cap hnonfull hslot_le) [hreg]
     with y ⟨-, hym, hmod, hby, hdy, hzy, hacty⟩
-  case hbdd => wram_bounded <;> fits
+  case hbdd => wram_bounded <;> nat_farkas
   simp only [Data.set_mem, hmz] at hym hmod
-  wram_simp [hreg, hzz] at hzy
-  exact ⟨by omega, hym, hmod, hby, hdy, hzy, hacty⟩
+  wram_simp (disch := nat_farkas_disch) [hreg, hzz] at hzy
+  exact ⟨by nat_farkas, hym, hmod, hby, hdy, hzy, hacty⟩
 
 /-- Shared non-hit `insertBranch` wrapper: whether `slot < m` (with `keyAt u slot ≠ k`) or
 `slot = m`, `insertBranch` dispatches to `insertDescendOrLeaf` in `T + 7` steps, clobbering at most
@@ -251,16 +250,19 @@ private theorem insertBranch_of_not_hit {w base capNodes t u m slot k T : ℕ} {
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hks : x₂.mem (nodeAddr base t u + 2 + slot) = keyAt base t mem₀ u slot := congrFun hmem₂ _
   have := hks ▸ hb₂.2 _
-  have : Fits w (nodeAddr base t u + 2 + slot) := by fits
-  wram_exec * [insertBranch, hks]
+  have : Fits w (nodeAddr base t u + 2 + slot) := by nat_farkas
+  wram_exec * (disch := nat_farkas_disch) [insertBranch, hks]
   all_goals
-    wram_call (hbody _ (by wram_bounded) hmem₂ (fun _ _ _ => by wram_simp)) with y hP
-    exact ⟨by omega, hP⟩
+    wram_call (hbody _ (by wram_bounded) hmem₂
+        (fun _ _ _ => by wram_simp (disch := nat_farkas_disch)))
+      with y hP
+    exact ⟨by nat_farkas, hP⟩
 
 /-- The memory effect of inserting `(k, v)` below node `u` of height `l`, allocating the nodes
 `cnt, …, cnt' - 1`: everything `insertLoop_spec` states about the memory, except the bound on
 `cnt'`. -/
-private def InsertEffect (l base t capNodes u cnt k v : ℕ) (mem mem' : ℕ → ℕ) (cnt' : ℕ) : Prop :=
+private def InsertEffect (l base t capNodes u cnt k v : ℕ)
+    (mem mem' : ℕ → ℕ) (cnt' : ℕ) : Prop :=
   cnt ≤ cnt' ∧ mem' base = mem base ∧ mem' (base + 1) = cnt' ∧
     Modifies (Block.mk base (arenaWords t capNodes)).footprint mem mem' ∧
     (∀ w_id, w_id ∉ readNodeSet l base t mem u ∪ Finset.Ico cnt cnt' →
@@ -284,13 +286,13 @@ private theorem InsertEffect.of_node {l base t capNodes u cnt k v : ℕ} {mem me
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hb_lo := base_lt_nodeAddr base t u 0
   have hst : nodeStride t = 6 * t := rfl
-  refine ⟨le_rfl, hout _ (by omega), (hout _ (by omega)).trans hcnt,
-    Modifies.block_iff.mpr fun a ha => hout a (by simp only at ha; omega),
-    fun w_id hw o ho => hout _ ?_, hv, hs, hnk, hsub.trans Finset.subset_union_left, htr⟩
-  have hne : w_id ≠ u := fun h =>
-    hw (Finset.mem_union_left _ (h ▸ self_mem_readNodeSet l base t mem u))
-  have := nodeAddr_sep base t hne
-  omega
+  exact ⟨le_rfl, hout _ (Or.inl (by nat_farkas)), (hout _ (Or.inl (by nat_farkas))).trans hcnt,
+    Modifies.block_iff.mpr fun a ha => hout a ((show a < base ∨ base + arenaWords t capNodes ≤ a
+      from ha).imp (fun _ => by nat_farkas) fun _ => by nat_farkas),
+    fun w_id hw o ho => hout _ ((nodeAddr_sep base t fun h : w_id = u => hw (Finset.mem_union_left _
+      (h ▸ self_mem_readNodeSet l base t mem u))).imp (fun _ => by nat_farkas) fun _ => by
+      nat_farkas),
+    hv, hs, hnk, hsub.trans Finset.subset_union_left, htr⟩
 
 /-- Overwriting the value of key `k` at `slot` of `u`. -/
 private theorem InsertEffect.overwrite {l base t capNodes u cnt k v slot : ℕ} {mem : ℕ → ℕ}
@@ -302,9 +304,10 @@ private theorem InsertEffect.overwrite {l base t capNodes u cnt k v slot : ℕ} 
   have hm := hv.numKeys_le
   have hst : nodeStride t = 6 * t := rfl
   have hout : ∀ a, a ≠ nodeAddr base t u + (2 * t + 1) + slot →
-      memOverwriteVal base t u slot v mem a = mem a := fun _ _ => by update_simp [memOverwriteVal]
-  exact InsertEffect.of_node hu_cap hcnt (fun a ha => hout a (by omega)) hv' hs'
-    (hout _ (by omega)).ge hset'.subset htr'
+      memOverwriteVal base t u slot v mem a = mem a := fun _ h => Function.update_of_ne h _ _
+  exact InsertEffect.of_node hu_cap hcnt
+    (fun a ha => hout a (by rcases ha with _ | _ <;> nat_farkas))
+    hv' hs' (hout _ (by nat_farkas)).ge hset'.subset htr'
 
 /-- Descending into child `s` of `u`: an insertion into that child's subtree is one into `u`'s. -/
 private theorem InsertEffect.descend {l base t capNodes u cnt k v s cnt' : ℕ}
@@ -315,10 +318,10 @@ private theorem InsertEffect.descend {l base t capNodes u cnt k v s cnt' : ℕ}
     (hrange : readNodeSet (l + 1) base t mem u ⊆ Finset.range cnt)
     (h : InsertEffect l base t capNodes (childAt base t mem u s) cnt k v mem mem' cnt') :
     InsertEffect (l + 1) base t capNodes u cnt k v mem mem' cnt' := by
-  obtain ⟨hle, hb0, hb1, hmod, hfr, hv', hs', hnk', hsub', htr'⟩ := h
-  have hs1 : s < numKeys base t mem u + 1 := by omega
-  obtain ⟨hv_u, hs_u, hnk_u, hsub_u, htr_u⟩ := childInsert_spec ht hv hs hslot hlt hgt hrange hfr
-    hv' hs' ((hv.child_numKeys_ge hs1).trans hnk') hsub' htr'
+  obtain ⟨hle, hb0, hb1, hmod, hfr, hvc, hsc, hnkc, hsubc, htrc⟩ := h
+  have hs1 : s < numKeys base t mem u + 1 := Nat.lt_succ_of_le hslot
+  obtain ⟨hv_u, hs_u, hnk_u, hsub_u, htr_u⟩ := childInsert_spec ht hv hs hslot hlt hgt hrange
+    hfr hvc hsc ((hv.child_numKeys_ge hs1).trans hnkc) hsubc htrc
   exact ⟨hle, hb0, hb1, hmod, fun w_id hw => hfr w_id fun hin =>
       hw (Finset.union_subset_union (child_subset_readNodeSet l base t mem u s hs1) subset_rfl hin),
     hv_u, hs_u, hnk_u.ge, hsub_u, htr_u⟩
@@ -335,33 +338,35 @@ private theorem InsertEffect.split {l base t capNodes u cnt k v slot cnt' : ℕ}
       (memSplitChild base t u (numKeys base t mem u) slot (childAt base t mem u slot) cnt mem)
       mem' cnt') :
     InsertEffect (l + 1) base t capNodes u cnt k v mem mem' cnt' := by
-  have hcnt_fresh : cnt ∉ readNodeSet (l + 1) base t mem u := fun hin => by
-    have := Finset.mem_range.mp (hrange hin); omega
+  obtain ⟨hle, hb0, hb1, -, hfr, hv', hs', hnk', hsub', htr'⟩ := h
+  have hcnt_fresh : cnt ∉ readNodeSet (l + 1) base t mem u := fun hin =>
+    Nat.lt_irrefl cnt (Finset.mem_range.mp (hrange hin))
   obtain ⟨hm1_b1, hm1_b0, -, -, hnk_u1, -, -, -, -, -, -, hsub_u1, htr_u1⟩ :=
     memSplitChild_spec ht hv hs hnonfull hslot hfull hcnt_fresh
-  obtain ⟨hle, hb0, hb1, -, hfr, hv', hs', hnk', hsub', htr'⟩ := h
   set c := childAt base t mem u slot
   have hu_in := self_mem_readNodeSet (l + 1) base t mem u
   have hc_in : c ∈ readNodeSet (l + 1) base t mem u :=
-    child_subset_readNodeSet l base t mem u slot (by omega) (self_mem_readNodeSet l base t mem c)
+    child_subset_readNodeSet l base t mem u slot (Nat.lt_succ_of_le hslot)
+      (self_mem_readNodeSet l base t mem c)
   have hsub_mid :
       readNodeSet (l + 1) base t (memSplitChild base t u (numKeys base t mem u) slot c cnt mem) u ∪
         Finset.Ico (cnt + 1) cnt' ⊆ readNodeSet (l + 1) base t mem u ∪ Finset.Ico cnt cnt' := by
     intro w_id hw
     simp only [Finset.mem_union, Finset.mem_Ico] at hw ⊢
     rcases hw with hw | hw
-    · rcases Finset.mem_insert.mp (hsub_u1 hw) with rfl | hw
-      exacts [Or.inr ⟨le_rfl, by omega⟩, Or.inl hw]
-    · exact Or.inr ⟨by omega, hw.2⟩
-  refine ⟨by omega, hb0.trans hm1_b0, hb1, hmod, fun w_id hw o ho => ?_,
-    hv', hs', by omega, hsub'.trans hsub_mid, by rw [htr', htr_u1]⟩
+    · exact (Finset.mem_insert.mp (hsub_u1 hw)).elim
+        (fun he => Or.inr ⟨he.ge, by nat_farkas⟩) Or.inl
+    · exact Or.inr ⟨by nat_farkas, hw.2⟩
+  refine ⟨by nat_farkas, hb0.trans hm1_b0, hb1, hmod, fun w_id hw o ho => ?_,
+    hv', hs', by nat_farkas, hsub'.trans hsub_mid, htr'.trans (by rw [htr_u1])⟩
   rw [hfr w_id (fun hin => hw (hsub_mid hin)) o ho]
   simp only [Finset.mem_union, Finset.mem_Ico, not_or] at hw
-  have hb_lo := base_lt_nodeAddr base t w_id o
-  have hsu := nodeAddr_sep base t (fun h => hw.1 (h ▸ hu_in) : w_id ≠ u)
-  have hsc := nodeAddr_sep base t (fun h => hw.1 (h ▸ hc_in) : w_id ≠ c)
-  have hsz := nodeAddr_sep base t (by omega : w_id ≠ cnt)
-  exact memSplitChild_outside ht hnonfull hslot mem _ (by omega) (by omega) (by omega) (by omega)
+  have := base_lt_nodeAddr base t w_id o
+  have hout {v} (h : w_id ≠ v) := (nodeAddr_sep base t h).imp
+    (Nat.lt_of_lt_of_le (Nat.add_lt_add_left ho _)) (·.trans (Nat.le_add_right _ o))
+  exact memSplitChild_outside ht hnonfull hslot mem _ (by nat_farkas)
+    (hout fun he => hw.1 (he ▸ hu_in)) (hout fun he => hw.1 (he ▸ hc_in))
+    (hout fun he => hw.2 ⟨he.ge, by nat_farkas⟩)
 
 /-- One iteration of `insertLoop` (scan, then branch) followed by the rest of the loop. -/
 private theorem insertLoop_iter {w t l m T : ℕ} {x x₂ y z : Data 20} (ht : 2 ≤ t)
@@ -369,13 +374,13 @@ private theorem insertLoop_iter {w t l m T : ℕ} {x x₂ y z : Data 20} (ht : 2
     (h12 : ExecWithin w loadAndScan x x₂ (8 * m + 12)) (h3 : ExecWithin w insertBranch x₂ y T)
     (hT : T ≤ 75 * t + 162) (hrest : ExecWithin w insertLoop y z ((91 * t + 160) * l + 2)) :
     ExecWithin w insertLoop x z ((91 * t + 160) * (l + 1) + 2) :=
-  ((h12.seq h3).loop_iter hcond hrest).mono (by rw [Nat.mul_succ]; omega)
+  ((h12.seq h3).loop_iter hcond hrest).mono (by rw [Nat.mul_succ]; nat_farkas)
 
 /-- The loop exits once `rActive = 0`. -/
 private theorem insertLoop_exit {w t l : ℕ} {y : Data 20} (hz : y.regs rZero = 0)
     (hact : y.regs rActive = 0) : ExecWithin w insertLoop y y ((91 * t + 160) * l + 2) :=
   (ExecWithin.loop_exit (by simp only [Cond.holds_lt, hz, hact, Nat.lt_irrefl,
-    not_false_eq_true])).mono (by omega)
+    not_false_eq_true])).mono (by nat_farkas)
 
 /-- `insertLoop_spec` with its memory postcondition bundled as `InsertEffect`, by induction on the
 height: each case runs one `insertStep` and composes the `InsertEffect` lemmas. -/
@@ -396,7 +401,7 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
   all_goals
     have hu_lt_cnt : u < cnt :=
       Finset.mem_range.mp (hrange (self_mem_readNodeSet _ base t x.mem u))
-    have hu_cap : u < capNodes := by omega
+    have hu_cap : u < capNodes := by nat_farkas
     set m := numKeys base t x.mem u
     have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
     obtain ⟨x₂, h12, hb₂, hmem₂, hz₂, ho₂, hb₂_reg, hd₂, hst₂, hk₂, hcur₂, hsrc₂, hnk₂,
@@ -409,23 +414,23 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
       simp only [Cond.holds_lt, hz, hact, Nat.zero_lt_one]
     by_cases hhit : slot < m ∧ keyAt base t x.mem u slot = k
     · -- `k` is a key of `u`: overwrite its value and stop.
-      have hks : x₂.mem (nodeAddr base t u + 2 + slot) = k := by rw [hmem₂]; exact hhit.2
+      have hks : x₂.mem (nodeAddr base t u + 2 + slot) = k := hmem₂ ▸ hhit.2
       have := hk₂ ▸ hb₂.1 rKey
       obtain ⟨y, h3, hby, hym, hzy, hby_reg, hdy, hacty⟩ :
           ∃ y, ExecWithin w insertBranch x₂ y 15 ∧ y.Bounded w ∧
             y.mem = memOverwriteVal base t u slot v x.mem ∧ y.regs rZero = 0 ∧
             y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rActive = 0 := by
-        wram_exec * [insertBranch, hhit.1]
-        wram_call (overwriteValCode_spec (capNodes := capNodes) ht hu_cap)
+        wram_exec * (disch := nat_farkas_disch) [insertBranch, hhit.1]
+        have hslot_lt : slot < 2 * t - 1 := by nat_farkas
+        wram_call (overwriteValCode_spec (capNodes := capNodes) ht hu_cap hslot_lt)
           with y ⟨hby, hym, -, hzy, hby_reg, hdy, hacty⟩
-        case hbdd => wram_bounded; fits
+        case hbdd => wram_bounded; nat_farkas
         simp only [Data.set_mem, hmem₂] at hym
-        wram_simp [hz₂] at hzy
-        exact ⟨by omega, hby, hym, hzy, hby_reg, hdy, hacty⟩
-      refine ⟨y, cnt, insertLoop_iter ht hcond hnonfull h12 h3 (by omega)
-        (insertLoop_exit hzy hacty), hby, hby_reg, hdy, by omega, ?_⟩
-      rw [hym]
-      exact InsertEffect.overwrite ht hu_cap hv hs hhit.1 hhit.2 hcnt_mem
+        wram_simp (disch := nat_farkas_disch) [hz₂] at hzy
+        exact ⟨by nat_farkas, hby, hym, hzy, hby_reg, hdy, hacty⟩
+      exact ⟨y, cnt, insertLoop_iter ht hcond hnonfull h12 h3 (by nat_farkas)
+        (insertLoop_exit hzy hacty), hby, hby_reg, hdy, by nat_farkas,
+        hym.symm ▸ InsertEffect.overwrite ht hu_cap hv hs hhit.1 hhit.2 hcnt_mem⟩
     have hgt_all : ∀ i, slot ≤ i → i < m → k < keyAt base t x.mem u i :=
       keyAt_gt_of_slotCount_not_hit (fun _ _ => hs.keys_strict) hhit
   · -- Leaf: shift-insert `(k, v)` at `slot` and stop.
@@ -433,20 +438,19 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
       insertBranch_of_not_hit ht hu_cap hnonfull hsc.1 hfit hb₂ hmem₂ hk₂ hnk₂ hslot₂ hsrc₂ hhit
         fun z hbz hmz hreg => insertDescendOrLeaf_leaf_spec ht hu_cap hnonfull hsc.1
           hv.leafFlag_eq hfit hbz hmz hreg hz₂ ho₂ hb₂_reg hd₂ hk₂ hv₂ hnk₂ hslot₂ hsrc₂
-    have he := insertLoop_iter (l := 0) ht hcond hnonfull h12 h3 (by omega)
+    have he := insertLoop_iter (l := 0) ht hcond hnonfull h12 h3 (by nat_farkas)
       (insertLoop_exit hzy hacty)
     obtain ⟨hv', hs', hnk', htr'⟩ := memInsertLeaf_spec ht hv hs hnonfull hsc.1 hsc.2.1 hgt_all
-    refine ⟨y, cnt, he, he.bounded hbdd, hby_reg, hdy, le_rfl, ?_⟩
-    rw [hym]
-    exact InsertEffect.of_node hu_cap hcnt_mem (memInsertLeaf_outside ht hnonfull hsc.1 x.mem)
-      hv' hs' ((Nat.le_succ _).trans_eq hnk'.symm) (by simp only [readNodeSet_zero, subset_refl])
-      htr'
+    exact ⟨y, cnt, he, he.bounded hbdd, hby_reg, hdy, le_rfl,
+      hym.symm ▸ InsertEffect.of_node hu_cap hcnt_mem
+        (memInsertLeaf_outside ht hnonfull hsc.1 x.mem) hv' hs'
+        ((Nat.le_succ _).trans_eq hnk'.symm) (by simp only [readNodeSet_zero, subset_refl]) htr'⟩
   · -- Internal node: split child `c` first if it is full, then descend (or overwrite the median).
     rename_i l ih
     have hcnt₂ : x₂.regs rCnt = cnt := (hreg₂ rCnt (by decide)).trans hcnt_reg
     have hact₂ : x₂.regs rActive = 1 := (hreg₂ rActive (by decide)).trans hact
     obtain ⟨c, hc_def⟩ : ∃ c, childAt base t x.mem u slot = c := ⟨_, rfl⟩
-    have hslot1 : slot < m + 1 := by omega
+    have hslot1 : slot < m + 1 := Nat.lt_succ_of_le hsc.1
     have hv_c : ValidNode l base t x.mem c := hc_def ▸ hv.child_valid hslot1
     have hrange_c : readNodeSet l base t x.mem c ⊆ Finset.range cnt :=
       (hc_def ▸ child_subset_readNodeSet l base t x.mem u slot hslot1).trans hrange
@@ -457,17 +461,15 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
     obtain ⟨x₃, h3, hbx₃, hmod₃, hz₃, ho₃, hb₃, hd₃, hst₃, hk₃, hv₃, hbr₃⟩ :=
       insertBranch_of_not_hit ht hu_cap hnonfull hsc.1 hfit hb₂ hmem₂ hk₂ hnk₂ hslot₂ hsrc₂ hhit
         fun z hbz hmz hreg => insertDescendOrLeaf_int_spec (slot := slot) ht hu_lt_cnt hc_lt_cnt
-          huc (by omega) hnonfull hsc.1 hv.leafFlag_eq hc_def hfit hbz hmz hreg hz₂ ho₂ hb₂_reg hd₂
-          hst₂ hk₂ hv₂ hcur₂ hcnt₂ hnk₂ hslot₂ hsrc₂ hact₂
-    have hiter : ∀ {y}, ExecWithin w insertLoop x₃ y ((91 * t + 160) * (l + 1) + 2) →
-        ExecWithin w insertLoop x y ((91 * t + 160) * (l + 1 + 1) + 2) :=
-      insertLoop_iter ht hcond hnonfull h12 h3 (by omega)
+          huc (by nat_farkas) hnonfull hsc.1 hv.leafFlag_eq hc_def hfit hbz hmz hreg hz₂ ho₂
+          hb₂_reg hd₂ hst₂ hk₂ hv₂ hcur₂ hcnt₂ hnk₂ hslot₂ hsrc₂ hact₂
+    have hiter {z} := insertLoop_iter (z := z) (l := l + 1) ht hcond hnonfull h12 h3 (by nat_farkas)
     split_ifs at hbr₃ with hfull_c
     · obtain ⟨hcnt₃, hbr₃⟩ := hbr₃
-      have hfull : numKeys base t x.mem (childAt base t x.mem u slot) = 2 * t - 1 := by
-        rw [hc_def, hfull_c]
-      have hcnt_fresh : cnt ∉ readNodeSet (l + 1) base t x.mem u := fun hin => by
-        have := Finset.mem_range.mp (hrange hin); omega
+      have hfull : numKeys base t x.mem (childAt base t x.mem u slot) = 2 * t - 1 :=
+        hc_def.symm ▸ hfull_c
+      have hcnt_fresh : cnt ∉ readNodeSet (l + 1) base t x.mem u := fun hin =>
+        Nat.lt_irrefl cnt (Finset.mem_range.mp (hrange hin))
       have hmsc := memSplitChild_spec ht hv hs hnonfull hsc.1 hfull hcnt_fresh
       have hsplit := fun {mem' : ℕ → ℕ} {cnt' : ℕ} =>
         InsertEffect.split (capNodes := capNodes) (k := k) (v := v) (mem' := mem') (cnt' := cnt')
@@ -478,19 +480,13 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
       obtain ⟨hm1_b1, -, hv_u1, hs_u1, hnk_u1, -, -, hc_s1, hc_s11, hnk_c1, hnk_z1, hsub_u1, -⟩ :=
         hmsc
       have hrange_u1 : readNodeSet (l + 1) base t mem₁ u ⊆ Finset.range (cnt + 1) := fun w_id hw =>
-        Finset.mem_range.mpr <| by
-          rcases Finset.mem_insert.mp (hsub_u1 hw) with rfl | hw
-          · omega
-          · have := Finset.mem_range.mp (hrange hw); omega
+        Finset.mem_range.mpr <| (Finset.mem_insert.mp (hsub_u1 hw)).elim (· ▸ Nat.lt_succ_self _)
+          fun hw => Nat.lt_succ_of_lt (Finset.mem_range.mp (hrange hw))
       by_cases heq_med : keyAt base t mem₁ u slot = k
-      · -- The median of `c` is `k`: overwrite its value in `u` and stop.
-        simp only [heq_med, ↓reduceIte] at hbr₃
-        obtain ⟨hmem₃, hact₃⟩ := hbr₃
-        refine ⟨x₃, cnt + 1, hiter (insertLoop_exit hz₃ hact₃), hbx₃, hb₃, hd₃, by omega,
-          hsplit hmod₃ ?_⟩
-        rw [hmem₃]
-        exact InsertEffect.overwrite ht (by omega) hv_u1 hs_u1 (by omega) heq_med hm1_b1
-      -- Otherwise the loop descends into the new child `d` at position `s ∈ {slot, slot + 1}`:
+      · simp only [heq_med, ↓reduceIte] at hbr₃
+        exact ⟨x₃, cnt + 1, hiter (insertLoop_exit hz₃ hbr₃.2), hbx₃, hb₃, hd₃, by nat_farkas,
+          hsplit hmod₃ (hbr₃.1.symm ▸ InsertEffect.overwrite ht (by nat_farkas) hv_u1 hs_u1
+            (by nat_farkas) heq_med hm1_b1)⟩
       simp only [heq_med, ↓reduceIte] at hbr₃
       obtain ⟨s, d, hs, hcd, hlt_s, hgt_s, hnk_d, hmem₃, hcur₃, hact₃⟩ :
           ∃ s d, s ≤ numKeys base t mem₁ u ∧ childAt base t mem₁ u s = d ∧
@@ -500,38 +496,39 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
             x₃.mem = mem₁ ∧ x₃.regs rCur = d ∧ x₃.regs rActive = 1 := by
         by_cases hlt_med : k < keyAt base t mem₁ u slot
         · simp only [hlt_med, ↓reduceIte] at hbr₃
-          refine ⟨slot, c, by omega, hc_s1, fun i hi => ?_, fun i hge hi => ?_, hnk_c1, hbr₃⟩
-          · rw [← hmem₁, keyAt_memSplitChild_lt ht hnonfull hsc.1 huc (by omega) hi]
-            exact hsc.2.1 i hi
-          · rcases eq_or_lt_of_le hge with rfl | hgt
-            exacts [hlt_med, hlt_med.trans (hs_u1.keys_strict hgt hi)]
+          exact ⟨slot, c, by nat_farkas, hc_s1,
+            fun i hi => (hmem₁ ▸ keyAt_memSplitChild_lt ht hnonfull hsc.1 huc (by nat_farkas) hi) ▸
+              hsc.2.1 i hi,
+            fun i hge hi => (eq_or_lt_of_le hge).elim (fun h => h ▸ hlt_med)
+              fun h => hlt_med.trans (hs_u1.keys_strict h hi),
+            hnk_c1, hbr₃⟩
         · simp only [hlt_med, ↓reduceIte] at hbr₃
-          have hmed_lt_k : keyAt base t mem₁ u slot < k := by omega
-          refine ⟨slot + 1, cnt, by omega, hc_s11, fun i hi => ?_, fun i hge hi => ?_, hnk_z1,
-            hbr₃⟩
-          · rcases eq_or_lt_of_le (Nat.le_of_lt_succ hi) with rfl | hlt_s
-            exacts [hmed_lt_k, (hs_u1.keys_strict hlt_s (by omega)).trans hmed_lt_k]
-          · rw [hnk_u1] at hi
-            rw [← hmem₁, keyAt_memSplitChild_gt ht hnonfull hsc.1 huc (by omega) hge hi]
-            exact hgt_all (i - 1) (by omega) (by omega)
-      have hs1 : s < numKeys base t mem₁ u + 1 := by omega
+          have hmed_lt_k : keyAt base t mem₁ u slot < k := by nat_farkas
+          exact ⟨slot + 1, cnt, by nat_farkas, hc_s11,
+            fun i hi => (eq_or_lt_of_le (Nat.le_of_lt_succ hi)).elim (fun h => h ▸ hmed_lt_k)
+              fun h => (hs_u1.keys_strict h (by nat_farkas)).trans hmed_lt_k,
+            fun i hge hi =>
+              (hmem₁ ▸ keyAt_memSplitChild_gt ht hnonfull hsc.1 huc (by nat_farkas) hge
+                (hnk_u1 ▸ hi)) ▸ hgt_all (i - 1) (by nat_farkas) (by nat_farkas),
+            hnk_z1, hbr₃⟩
+      have hs1 : s < numKeys base t mem₁ u + 1 := Nat.lt_succ_of_le hs
       rw [hmem₃] at hmod₃
       obtain ⟨y, cnt', hy, hby, hby_reg, hdy, hcnt', heff⟩ :=
         ih hbx₃ (hmem₃ ▸ hcd ▸ hv_u1.child_valid hs1) (hmem₃ ▸ hcd ▸ hs_u1.child_sorted hs1)
-          (by rw [hmem₃, hnk_d]; omega)
+          (by rw [hmem₃, hnk_d]; nat_farkas)
           (hmem₃ ▸ (hcd ▸ child_subset_readNodeSet l base t mem₁ u s hs1).trans hrange_u1)
-          (by omega) (hmem₃ ▸ hm1_b1) hz₃ ho₃ hb₃ hd₃ hst₃ hk₃ hv₃ hcur₃ hcnt₃ hact₃
+          (by nat_farkas) (hmem₃ ▸ hm1_b1) hz₃ ho₃ hb₃ hd₃ hst₃ hk₃ hv₃ hcur₃ hcnt₃ hact₃
       rw [hmem₃] at heff
-      refine ⟨y, cnt', hiter hy, hby, hby_reg, hdy, by omega,
-        hsplit (by simpa using hmod₃.trans heff.2.2.2.1) ?_⟩
-      exact InsertEffect.descend ht hv_u1 hs_u1 hs hlt_s hgt_s hrange_u1 (hcd ▸ heff)
+      exact ⟨y, cnt', hiter hy, hby, hby_reg, hdy, by nat_farkas,
+        hsplit (by simpa only [Finset.union_self] using hmod₃.trans heff.2.2.2.1)
+          (InsertEffect.descend ht hv_u1 hs_u1 hs hlt_s hgt_s hrange_u1 (hcd ▸ heff))⟩
     · obtain ⟨hmem₃, hcur₃, hcnt₃, hact₃⟩ := hbr₃
       obtain ⟨y, cnt', hy, hby, hby_reg, hdy, hcnt', heff⟩ :=
         ih hbx₃ (hmem₃ ▸ hv_c) (hmem₃ ▸ hc_def ▸ hs.child_sorted hslot1)
-          (by rw [hmem₃]; have := hv_c.numKeys_le; omega) (hmem₃ ▸ hrange_c) (by omega)
+          (by rw [hmem₃]; have := hv_c.numKeys_le; nat_farkas) (hmem₃ ▸ hrange_c) (by nat_farkas)
           (hmem₃ ▸ hcnt_mem) hz₃ ho₃ hb₃ hd₃ hst₃ hk₃ hv₃ hcur₃ hcnt₃ hact₃
       rw [hmem₃] at heff
-      exact ⟨y, cnt', hiter hy, hby, hby_reg, hdy, by omega,
+      exact ⟨y, cnt', hiter hy, hby, hby_reg, hdy, by nat_farkas,
         InsertEffect.descend ht hv hs hsc.1 hsc.2.1 hgt_all hrange (hc_def ▸ heff)⟩
 
 /-- Specification of `insertLoop` starting from non-full node `u` of height `l`: runs in at most
@@ -570,11 +567,10 @@ theorem insertLoop_spec {l w base capNodes t u cnt k v : ℕ} {x : Data 20}
       readNodeSet l base t y.mem u ⊆ readNodeSet l base t x.mem u ∪ Finset.Ico cnt cnt' ∧
       (readTree l base t y.mem u).toList =
         Cslib.SortedAssoc.insert k v (readTree l base t x.mem u).toList := by
-  obtain ⟨y, cnt', he, hby, hby_reg, hdy, hcnt', hle, hb0, hb1, hmod, hfr, hv', hs', hnk', hsub',
-    htr'⟩ := insertLoop_spec_aux ht hbdd hfit hv hs hnonfull hrange hcap hcnt_mem hz ho hbase hdeg
+  obtain ⟨y, cnt', he, hby, hby_reg, hdy, hcnt', hle, hb0, hb1, hrest⟩ :=
+    insertLoop_spec_aux ht hbdd hfit hv hs hnonfull hrange hcap hcnt_mem hz ho hbase hdeg
       hstride hkey hval hcur hcnt_reg hact
-  exact ⟨y, cnt', he, hby, hle, hcnt', hb0, hb1, hby_reg, hdy, hmod, hfr, hv', hs', hnk', hsub',
-    htr'⟩
+  exact ⟨y, cnt', he, hby, hle, hcnt', hb0, hb1, hby_reg, hdy, hrest⟩
 
 theorem not_readsWidth_insertLoop : ¬insertLoop.ReadsWidth := by
   simp [insertLoop, insertStep, insertBranch, insertDescendOrLeaf, insertDescendAfterSplit,
