@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
+import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -31,7 +32,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 The order of systematic symbols and parity, a collision under truncation,
 uniqueness with one leading zero and message recovery with odd redundancy,
 the strict radius for hard decisions and the final distance test in GMD decoding,
-linear concatenation over a quadratic extension,
+linear concatenation over a quadratic extension, overlapping punctured Wozencraft codes,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -284,6 +285,28 @@ example : ∃ enc : Fin 2 → GaloisField 2 2 →ₗ[ZMod 2] (Fin 2 → ZMod 2),
   refine ⟨fun i => (enc i).toLinearMap, ?_⟩
   rw [finrank_linearConcatCode (fun i => (enc i).injective), GaloisField.finrank 2 (by decide),
     finrank_top, Module.finrank_fin_fun]
+
+/-! ### Punctured Wozencraft codes -/
+
+-- Keep just the first of two parity bits. The same nonzero message can then
+-- encode to the same word in two distinct codes.
+open Wozencraft in
+example :
+    ∃ (e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2)) (b : GaloisField 2 2),
+      let enc := encode e (by decide : 1 ≤ 2)
+      enc 0 1 = enc b 1 ∧ LinearMap.range (enc 0) ≠ LinearMap.range (enc b) := by
+  let e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2) :=
+    LinearEquiv.ofFinrankEq _ _ (by rw [GaloisField.finrank 2 (by decide), Module.finrank_fin_fun])
+  let b := e.symm ![0, 1]
+  refine ⟨e, b, ?_, (range_encode_injective e (by decide : 1 ≤ 2) (by decide)).ne ?_⟩
+  · ext (i | i)
+    · rfl
+    · obtain rfl := Subsingleton.elim i 0
+      change e (0 * 1) 0 = e (b * 1) 0
+      simp [b]
+  · intro h
+    have := congrFun (congrArg e h) 1
+    simp [b] at this
 
 /-! ### The binary Hamming code -/
 
