@@ -33,6 +33,7 @@ public section
 namespace Cslib.Reachability.Hoza
 
 open Finset LayeredDigraph
+open Cslib.ForMathlib.Nat (existsUnique_max_multiplicity_two_Icc)
 
 variable {V W : Type*} {ℓ n : ℕ}
 
@@ -95,14 +96,14 @@ private theorem card_equal_constrained_minima_le
 local notation "Vertex" => Fin (n + 1) × W
 
 private noncomputable def dominantLayer (a b : Vertex) (h : a.1.val + 1 < b.1.val) : ℕ :=
-  (Nat.existsUnique_max_multiplicity_two_Icc (a := a.1.val + 1) (b := b.1.val - 1)
+  (existsUnique_max_multiplicity_two_Icc (a := a.1.val + 1) (b := b.1.val - 1)
     (by omega) (by omega)).exists.choose
 
 private theorem dominantLayer_spec (a b : Vertex) (h : a.1.val + 1 < b.1.val) :
     dominantLayer a b h ∈ Icc (a.1.val + 1) (b.1.val - 1) ∧
       ∀ i ∈ Icc (a.1.val + 1) (b.1.val - 1),
         multiplicity 2 i ≤ multiplicity 2 (dominantLayer a b h) :=
-  (Nat.existsUnique_max_multiplicity_two_Icc (a := a.1.val + 1) (b := b.1.val - 1)
+  (existsUnique_max_multiplicity_two_Icc (a := a.1.val + 1) (b := b.1.val - 1)
     (by omega) (by omega)).exists.choose_spec
 
 private noncomputable def dominantVertex (a b : Vertex) (h : a.1.val + 1 < b.1.val)

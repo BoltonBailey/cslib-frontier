@@ -25,17 +25,19 @@ have residue `2 ^ k` modulo `2 ^ (k + 1)`. This gives the counting bound in
 
 ## Main results
 
-* `Nat.card_filter_Icc_multiplicity_two_le`: at most `2 ^ (m - k)` points have
+* `Cslib.ForMathlib.Nat.card_filter_Icc_multiplicity_two_le`: at most `2 ^ (m - k)` points have
   multiplicity `k` when every point has multiplicity at most `m`.
-* `Nat.existsUnique_max_multiplicity_two_Icc`: a nonempty positive interval
+* `Cslib.ForMathlib.Nat.existsUnique_max_multiplicity_two_Icc`: a nonempty positive interval
   has exactly one point of maximum multiplicity.
-* `Nat.two_mul_sum_six_pow_multiplicity_erase_le`: the contribution of all other
+* `Cslib.ForMathlib.Nat.two_mul_sum_six_pow_multiplicity_erase_le`: the contribution of all other
   points is at most half the dominant power of six.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
 
 private theorem mod_pow_succ_of_multiplicity_two {x k : ℕ} (hx : x ≠ 0)
     (hk : multiplicity 2 x = k) : x % 2 ^ (k + 1) = 2 ^ k := by
@@ -122,4 +124,4 @@ theorem two_mul_sum_six_pow_multiplicity_erase_le {a b j : ℕ} (ha : 0 < a)
         ⟨mem_of_mem_erase (mem_filter.mp hi).1, (mem_filter.mp hi).2⟩).trans
       (card_filter_Icc_multiplicity_two_le ha hk.le hmax)
 
-end Nat
+end Cslib.ForMathlib.Nat

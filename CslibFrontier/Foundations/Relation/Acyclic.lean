@@ -26,28 +26,34 @@ acyclicity:
   (`Cycle.Chain`), are related. Every closed walk contains a simple one, without repeated
   elements: cut the walk at a repeated element and keep the closed walk between its two
   occurrences. So `r` is acyclic exactly when it has no simple cycle
-  (`Relation.acyclic_iff_forall_nodup_not_cycle_chain`), the form in which feedback vertex and arc
-  sets are stated.
+  (`Cslib.ForMathlib.Relation.acyclic_iff_forall_nodup_not_cycle_chain`), the form in which
+  feedback vertex and arc sets are stated.
 * **Topological numberings.** When the related elements lie in a finite set `V`, `r` is acyclic
   exactly when some numbering `f : α → ℕ` strictly increases along every step of `r`
-  (`Relation.acyclic_iff_exists_rank`). The numbering may be taken below the number of
-  elements of `V`, which makes it a certificate of polynomial size: number each element by how many
-  elements of `V` reach it.
+  (`Cslib.ForMathlib.Relation.acyclic_iff_exists_rank`). The numbering may be taken below the
+  number of elements of `V`, which makes it a certificate of polynomial size: number each element
+  by how many elements of `V` reach it.
 
 ## Main results
 
-* `Relation.exists_nodup_of_cycle_chain`: a closed walk contains a simple cycle.
-* `Relation.exists_cycle_chain_of_transGen`, `Relation.transGen_of_cycle_chain`: closed walks are
-  the transitive closure relating an element to itself.
-* `Relation.acyclic_iff_forall_nodup_not_cycle_chain`: acyclicity as the absence of simple cycles.
-* `Relation.Acyclic.exists_rank`, `Relation.acyclic_of_rank`, `Relation.acyclic_iff_exists_rank`:
-  acyclicity on a finite set as a topological numbering bounded by the number of elements.
-* `Relation.not_transGen_of_rank`: a strictly increasing numbering excludes closed walks.
+* `Cslib.ForMathlib.Relation.exists_nodup_of_cycle_chain`: a closed walk contains a simple cycle.
+* `Cslib.ForMathlib.Relation.exists_cycle_chain_of_transGen`,
+  `Cslib.ForMathlib.Relation.transGen_of_cycle_chain`: closed walks are the transitive closure
+  relating an element to itself.
+* `Cslib.ForMathlib.Relation.acyclic_iff_forall_nodup_not_cycle_chain`: acyclicity as the absence
+  of simple cycles.
+* `Cslib.ForMathlib.Relation.Acyclic.exists_rank`, `Cslib.ForMathlib.Relation.acyclic_of_rank`,
+  `Cslib.ForMathlib.Relation.acyclic_iff_exists_rank`: acyclicity on a finite set as a topological
+  numbering bounded by the number of elements.
+* `Cslib.ForMathlib.Relation.not_transGen_of_rank`: a strictly increasing numbering excludes
+  closed walks.
 -/
 
 public section
 
-namespace Relation
+namespace Cslib.ForMathlib.Relation
+
+open _root_.Relation
 
 variable {α : Type*} {r : α → α → Prop}
 
@@ -137,6 +143,6 @@ elements of a finite set `V` (the hypothesis `hV`), `r` is acyclic exactly when 
 below the number of elements of `V` strictly increases along every step. -/
 theorem acyclic_iff_exists_rank (V : Finset α) (hV : ∀ a b, r a b → a ∈ V ∧ b ∈ V) :
     Acyclic r ↔ ∃ f : α → ℕ, (∀ a ∈ V, f a < V.card) ∧ ∀ a b, r a b → f a < f b :=
-  ⟨fun hr => hr.exists_rank V hV, fun ⟨_, _, hf⟩ => acyclic_of_rank hf⟩
+  ⟨fun hr => Acyclic.exists_rank hr V hV, fun ⟨_, _, hf⟩ => acyclic_of_rank hf⟩
 
-end Relation
+end Cslib.ForMathlib.Relation

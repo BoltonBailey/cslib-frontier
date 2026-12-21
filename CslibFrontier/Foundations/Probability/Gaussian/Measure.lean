@@ -33,6 +33,7 @@ public section
 noncomputable section
 
 open MeasureTheory Module
+open Cslib.ForMathlib.ProbabilityTheory (integrable_gaussianWeight fourier_gaussianWeight)
 open scoped FourierTransform
 
 namespace ProbabilityTheory

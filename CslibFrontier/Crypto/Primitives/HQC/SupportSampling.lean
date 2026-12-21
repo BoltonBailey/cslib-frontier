@@ -52,6 +52,7 @@ public section
 namespace Cslib.Crypto.HQC
 
 open Finset Probability Cslib.ForMathlib.Finset
+open Cslib.ForMathlib.Nat (mul_div_lt_of_lt)
 open scoped ENNReal
 
 /-- Process candidates in descending index order. The recursive tail contains the already
@@ -189,7 +190,7 @@ theorem sampleCandidate_mem_Ico {width n offset r : ℕ} (h : offset < n)
     r ∈ Ico offset n := by
   rw [eval_sampleCandidate, PMF.mem_support_map_iff] at hr
   obtain ⟨u, _, rfl⟩ := hr
-  have := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
+  have := mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
     (by omega) u.isLt
   exact mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩
 
@@ -218,7 +219,7 @@ theorem supportFromWords_mem_powersetCard {width n count : ℕ} (h : count ≤ n
   simpa only [supportFromWords, Nat.Ico_zero_eq_range] using
     resolveSupport_mem_powersetCard (n := n) (offset := 0) _ fun j => by
       have hj := j.isLt.trans_le h
-      have := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - j.val)
+      have := mul_div_lt_of_lt (M := 2 ^ width) (d := n - j.val)
         (by omega) (words j).isLt
       exact ⟨by simp, by omega⟩
 

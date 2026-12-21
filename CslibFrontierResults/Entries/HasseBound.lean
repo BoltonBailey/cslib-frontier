@@ -21,7 +21,7 @@ register_result "hasse-bound-finite-fields" where
   ]
   theorems := [
     Cslib.ForMathlib.WeierstrassCurve.hasse_bound,
-    WeierstrassCurve.abs_natCard_point_sub_le
+    Cslib.ForMathlib.WeierstrassCurve.abs_natCard_point_sub_le
   ]
   review := .agentReviewed
   reviewNote := "codex-hasse-scope-delta checked the 2014 version of record in PR #10743 \
@@ -36,7 +36,7 @@ register_result "katz-lindell-hasse-bound-theorem-9-72" where
   sources := [
     { paper := KatzLindell2020, theorem := "Theorem 9.72", locator := "Section 9.3.4, p. 351" }
   ]
-  theorems := [WeierstrassCurve.hasse_bound_zmod]
+  theorems := [Cslib.ForMathlib.WeierstrassCurve.hasse_bound_zmod]
   review := .agentReviewed
   reviewNote := "codex-hasse-scope-delta checked the third edition of Katz–Lindell in PR #10743 \
     (review 6208191429)."

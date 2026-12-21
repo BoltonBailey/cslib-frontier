@@ -31,6 +31,7 @@ public section
 namespace Cslib.Distributed.Byzantine
 
 open Finset
+open Cslib.ForMathlib.Finset (uniqueElem? uniqueElem?_eq_some_iff)
 
 /-! ### Unique threshold extraction -/
 
@@ -38,7 +39,7 @@ open Finset
 at least `k`, and `none` otherwise. -/
 @[expose] def uniqueAboveOn {P V : Type*} [DecidableEq V] (dom : Finset P) (k : ℕ) (f : P → V) :
     Option V :=
-  ((dom.image f).filter fun v => k ≤ (dom.filter fun p => f p = v).card).uniqueElem?
+  uniqueElem? ((dom.image f).filter fun v => k ≤ (dom.filter fun p => f p = v).card)
 
 /-- For `1 ≤ k`, `uniqueAboveOn dom k f = some v` if and only if `v` appears at least `k` times on
 `dom` and every value appearing at least `k` times on `dom` equals `v`. -/
@@ -52,7 +53,7 @@ theorem uniqueAboveOn_eq_some_iff {P V : Type*} [DecidableEq V] {dom : Finset P}
         k ≤ (dom.filter fun p => f p = w).card := by
     simp only [Finset.mem_filter, Finset.mem_image, and_iff_right_iff_imp]
     exact fun hw => (Finset.card_pos.1 (lt_of_lt_of_le hk hw)).imp fun _ => Finset.mem_filter.1
-  rw [uniqueAboveOn, Finset.uniqueElem?_eq_some_iff, Finset.ext_iff]
+  rw [uniqueAboveOn, uniqueElem?_eq_some_iff, Finset.ext_iff]
   simp only [hmem, Finset.mem_singleton]
   exact ⟨fun h => ⟨(h v).2 rfl, fun w hw => (h w).1 hw⟩,
     fun ⟨hv, huniq⟩ w => ⟨huniq w, fun hw => hw ▸ hv⟩⟩

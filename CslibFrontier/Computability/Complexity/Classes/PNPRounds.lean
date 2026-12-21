@@ -96,6 +96,7 @@ public section
 namespace Cslib.Complexity
 
 open Finset MvPolynomial Turing.MultiTapeTM Cslib.Code Cslib.Probability
+open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le)
 
 /-! ### Section 1: Bounded-round `P^{NP}[#rounds = r, length = s]` and census uniqueness -/
 
@@ -474,7 +475,7 @@ theorem ltBoundPoly_mem_restrictDegree (h m p bound : ℕ) (hh : 0 < h) (hp : h 
       rw [Lagrange.natDegree_basis ι.injective.injOn (mem_univ u), card_univ, Fintype.card_fin]
     have hto (u : Fin h) (v w : Fin m) :
         ((L u).toMvPolynomial v).degreeOf w ≤ if w = v then h - 1 else 0 :=
-      (MvPolynomial.degreeOf_toMvPolynomial_le (L u) v w).trans
+      (degreeOf_toMvPolynomial_le (L u) v w).trans
         (by split_ifs <;> [exact hLdeg u; rfl])
     rw [MvPolynomial.mem_restrictDegree]
     intro s hs w

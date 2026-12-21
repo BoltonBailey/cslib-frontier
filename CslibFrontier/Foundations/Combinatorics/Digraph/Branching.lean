@@ -153,7 +153,7 @@ theorem IsBranching.of_rank {B : Digraph V} {rk : V → ℕ}
     (hin : ∀ ⦃u₁ u₂ w : V⦄, B.Adj u₁ w → B.Adj u₂ w → u₁ = u₂) :
     B.IsBranching where
   in_unique := hin
-  acyclic := Relation.not_transGen_of_rank (f := rk) (fun _ _ h => hrank h)
+  acyclic := Cslib.ForMathlib.Relation.not_transGen_of_rank (f := rk) (fun _ _ h => hrank h)
 
 /-- Helper: following a walk in `outParentDigraph` backward tracks iterates of `p`. -/
 private theorem transGen_outParentDigraph_iterate {r : V} {p : V → V} {x y : V}

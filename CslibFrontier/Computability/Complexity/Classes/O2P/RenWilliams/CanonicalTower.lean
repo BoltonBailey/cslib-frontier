@@ -48,6 +48,7 @@ public section
 namespace Cslib.Complexity.RenWilliams
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Code Cslib.Complexity Finset
+open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le degreeOf_polynomial_aeval_le)
 
 /-! ### 1. Grid polynomial uniqueness and canonical `2 * m`-variate extensions -/
 
@@ -103,7 +104,7 @@ theorem rwGridExtPoly_spec {h m p : ℕ} (hp : h ≤ p) [Fact p.Prime]
   · refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ =>
       (MvPolynomial.degreeOf_C_mul_le _ w _).trans ((MvPolynomial.degreeOf_prod_le w _ _).trans ?_))
     refine (Finset.sum_le_sum (g := fun i : Fin m => if w.val = i.val then h - 1 else 0) fun i _ =>
-      (MvPolynomial.degreeOf_toMvPolynomial_le _ _ w).trans ?_).trans ?_
+      (degreeOf_toMvPolynomial_le _ _ w).trans ?_).trans ?_
     · simp only [Fin.ext_iff]
       split_ifs
       · exact hLdeg _
@@ -204,8 +205,8 @@ theorem rwZeroCheckPoly_mem_restrictDegree {h m p : ℕ} (hp : h ≤ p) [Fact p.
     refine (MvPolynomial.degreeOf_sum_le w _ _).trans (Finset.sup_le fun u _ => ?_)
     simp only [map_mul, MvPolynomial.aeval_toMvPolynomial, Sum.elim_inl, Sum.elim_inr]
     refine (MvPolynomial.degreeOf_mul_le w _ _).trans <|
-      (Nat.add_le_add (MvPolynomial.degreeOf_polynomial_aeval_le _ _ w)
-        (MvPolynomial.degreeOf_polynomial_aeval_le _ _ w)).trans ?_
+      (Nat.add_le_add (degreeOf_polynomial_aeval_le _ _ w)
+        (degreeOf_polynomial_aeval_le _ _ w)).trans ?_
     rw [← Nat.mul_add]
     simpa only [mul_ite, mul_one, mul_zero] using Nat.mul_le_mul
       (by rw [Lagrange.natDegree_basis (finEmbedZMod hp).injective.injOn (mem_univ u), card_univ,

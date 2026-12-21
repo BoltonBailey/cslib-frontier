@@ -128,6 +128,7 @@ public section
 namespace Cslib.Distributed.ByzantineQuorum
 
 open Finset
+open Cslib.ForMathlib.Finset (uniqueElem? uniqueElem?_singleton)
 
 /-! ### Quorum systems and fail-prone availability -/
 
@@ -517,7 +518,7 @@ surviving candidate `e` attains the maximum timestamp across all surviving candi
     (b : ℕ) (Q_r : Finset P) (resp : P → TimestampedVal T V) : Option V :=
   let cands := maskingCandidates b Q_r resp
   let top := cands.filter fun e => ∀ e' ∈ cands, e'.ts ≤ e.ts
-  top.uniqueElem?.map TimestampedVal.val
+  (uniqueElem? top).map TimestampedVal.val
 
 private lemma applyWrites_eq_latest {T V : Type*} [LinearOrder T]
     {init latest : TimestampedVal T V} {delivered : List (TimestampedVal T V)}
@@ -591,8 +592,8 @@ theorem threshold_maskingRead_eq_some_latest_write {P T V : Type*} [DecidableEq 
     refine ⟨fun ⟨he, hm⟩ => huniq e he hm, fun h => h ▸ ⟨hmem, fun e' he' => ?_⟩⟩
     obtain ⟨u, _, huF, rfl⟩ := maskingCandidates_sound hF he'
     exact hresp u huF ▸ (applyWrites_eq_latest hinit (hbound u huF)).1
-  change (cands.filter fun e => ∀ e' ∈ cands, e'.ts ≤ e.ts).uniqueElem?.map TimestampedVal.val =
+  change (uniqueElem? (cands.filter fun e => ∀ e' ∈ cands, e'.ts ≤ e.ts)).map TimestampedVal.val =
     some latest.val
-  rw [htop_eq, Finset.uniqueElem?_singleton, Option.map_some]
+  rw [htop_eq, uniqueElem?_singleton, Option.map_some]
 
 end Cslib.Distributed.ByzantineQuorum

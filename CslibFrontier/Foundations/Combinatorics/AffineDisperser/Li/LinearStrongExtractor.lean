@@ -98,6 +98,7 @@ public section
 namespace Cslib.AffineDisperser.Li
 
 open Cslib Cslib.BitString Cslib.Code Cslib.Probability Cslib.Probability.PMF Finset Matrix
+open Cslib.ForMathlib.Fin (prodGraph card_prodGraph card_inter_prodGraph)
 open scoped ENNReal
 
 /-! ### 1. Linear Toeplitz strong seeded extractor -/
@@ -436,9 +437,9 @@ private theorem list_sum_eq_sum_fin {l : List ℕ} :
 produces a `WeakDesign (t * d) t m (((d + 1 : ℝ) / d) ^ t)` via conditional expectations. -/
 def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
     WeakDesign (t * d) t m (((d + 1 : ℝ) / d) ^ t) where
-  block i := Fin.prodGraph ((rrvFunctionsImpl t d hd (i.val + 1))[i.val]'(by
+  block i := prodGraph ((rrvFunctionsImpl t d hd (i.val + 1))[i.val]'(by
     rw [length_rrvFunctionsImpl]; omega))
-  card_block i := Fin.card_prodGraph _
+  card_block i := card_prodGraph _
   sum_two_pow_inter_le i := by
     simp only [getElem_rrvFunctionsImpl_succ]
     set prev := rrvFunctions t d hd i.val
@@ -454,8 +455,8 @@ def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
     rw [length_rrvFunctions] at hpot
     have hpot_eq : rrvPotential prev t le_rfl (rrvBuildPrefix hd prev t le_rfl) =
         d ^ t * ∑ j : Fin i,
-          2 ^ #(Fin.prodGraph (rrvBuildPrefix hd prev t le_rfl) ∩
-            Fin.prodGraph ((rrvFunctions t d hd m)[j.val]'(by
+          2 ^ #(prodGraph (rrvBuildPrefix hd prev t le_rfl) ∩
+            prodGraph ((rrvFunctions t d hd m)[j.val]'(by
               rw [length_rrvFunctions]; exact lt_trans j.isLt i.isLt))) := by
       unfold rrvPotential
       simp only [Nat.sub_self, pow_zero, mul_one]
@@ -467,7 +468,7 @@ def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
       rw [Finset.mul_sum]
       refine Fintype.sum_equiv (finCongr hmap_len) _ _ fun j => ?_
       simp only [List.getElem_map, finCongr_apply, Fin.val_cast]
-      rw [prod_two_mul_ite_eq, ← Fin.card_inter_prodGraph]
+      rw [prod_two_mul_ite_eq, ← card_inter_prodGraph]
       have hj_eq : prev[j.val]'(by rw [hlen]; exact j.isLt.trans_eq hmap_len) =
           (rrvFunctions t d hd m)[j.val]'(by
             rw [length_rrvFunctions]; exact lt_trans (j.isLt.trans_eq hmap_len) i.isLt) :=
@@ -476,17 +477,17 @@ def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
     rw [hpot_eq] at hpot
     have hd_pos : (0 : ℝ) < d := by exact_mod_cast hd
     have hpot_r : (d : ℝ) ^ t * (∑ j : Fin i,
-        (2 : ℝ) ^ #(Fin.prodGraph ((rrvFunctions t d hd m)[i.val]'(by
+        (2 : ℝ) ^ #(prodGraph ((rrvFunctions t d hd m)[i.val]'(by
           rw [length_rrvFunctions]; exact i.isLt)) ∩
-          Fin.prodGraph ((rrvFunctions t d hd m)[j.val]'(by
+          prodGraph ((rrvFunctions t d hd m)[j.val]'(by
             rw [length_rrvFunctions]; exact lt_trans j.isLt i.isLt)))) ≤
         (i.val : ℝ) * ((d : ℝ) + 1) ^ t := by
       rw [hfi]
       exact_mod_cast hpot
     have hdiv : (∑ j : Fin i,
-        (2 : ℝ) ^ #(Fin.prodGraph ((rrvFunctions t d hd m)[i.val]'(by
+        (2 : ℝ) ^ #(prodGraph ((rrvFunctions t d hd m)[i.val]'(by
           rw [length_rrvFunctions]; exact i.isLt)) ∩
-          Fin.prodGraph ((rrvFunctions t d hd m)[j.val]'(by
+          prodGraph ((rrvFunctions t d hd m)[j.val]'(by
             rw [length_rrvFunctions]; exact lt_trans j.isLt i.isLt)))) ≤
         (i.val : ℝ) * (((d : ℝ) + 1) / d) ^ t := by
       rw [div_pow, mul_div_assoc', le_div_iff₀ (by positivity)]

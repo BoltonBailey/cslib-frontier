@@ -28,30 +28,36 @@ requires no case split for doubling or adding the identity `(0, 1)`, and the inv
 is `(-x, y)`.
 
 Over any field `F`, when `d` is a non-square (`¬ IsSquare E.d`), the addition denominators never
-vanish (`EdwardsCurve.denom_ne_zero`), making `EdwardsCurve.add` total on `E.Point` with identity
-`(0, 1)`, negation `(-x, y)`, commutativity, and inverse cancellation. Associativity and the
-equivalence with Montgomery and Weierstrass models are left to follow-up modules.
+vanish (`Cslib.ForMathlib.EdwardsCurve.denom_ne_zero`), making
+`Cslib.ForMathlib.EdwardsCurve.add` total on `E.Point` with identity `(0, 1)`, negation `(-x, y)`,
+commutativity, and inverse cancellation. Associativity and the equivalence with Montgomery and
+Weierstrass models are left to follow-up modules.
 
 ## Main definitions
 
-* `EdwardsCurve`: an Edwards curve `x² + y² = 1 + d x² y²` with `d ≠ 0` and `d ≠ 1`.
-* `EdwardsCurve.Equation`: the curve equation `x ^ 2 + y ^ 2 = 1 + E.d * x ^ 2 * y ^ 2`.
-* `EdwardsCurve.Point`: affine points `(x, y)` satisfying `E.Equation x y`.
-* `EdwardsCurve.zero`: the identity point `(0, 1)`.
-* `EdwardsCurve.neg`: the inverse map `(x, y) ↦ (-x, y)`.
-* `EdwardsCurve.order4Point`: the point `(1, 0)` (which has order four when `(2 : F) ≠ 0`).
-* `EdwardsCurve.add`: the unified Edwards addition law on `E.Point` when `¬ IsSquare E.d`.
+* `Cslib.ForMathlib.EdwardsCurve`: an Edwards curve `x² + y² = 1 + d x² y²` with `d ≠ 0` and
+  `d ≠ 1`.
+* `Cslib.ForMathlib.EdwardsCurve.Equation`: the curve equation
+  `x ^ 2 + y ^ 2 = 1 + E.d * x ^ 2 * y ^ 2`.
+* `Cslib.ForMathlib.EdwardsCurve.Point`: affine points `(x, y)` satisfying `E.Equation x y`.
+* `Cslib.ForMathlib.EdwardsCurve.zero`: the identity point `(0, 1)`.
+* `Cslib.ForMathlib.EdwardsCurve.neg`: the inverse map `(x, y) ↦ (-x, y)`.
+* `Cslib.ForMathlib.EdwardsCurve.order4Point`: the point `(1, 0)` (which has order four when
+  `(2 : F) ≠ 0`).
+* `Cslib.ForMathlib.EdwardsCurve.add`: the unified Edwards addition law on `E.Point` when
+  `¬ IsSquare E.d`.
 
 ## Main results
 
-* `EdwardsCurve.equation_add`: closure of `E.Equation` under the unified addition formula.
-* `EdwardsCurve.mul_xy_eq_zero_of_two_eq_zero`: in characteristic two, `¬ IsSquare E.d` forces
-  `R.x * R.y = 0` for every point `R`.
-* `EdwardsCurve.denom_ne_zero`: for `¬ IsSquare E.d`, `1 ± E.d * P.x * Q.x * P.y * Q.y ≠ 0`
-  over any field.
-* `EdwardsCurve.zero_add`, `EdwardsCurve.add_zero`, `EdwardsCurve.add_comm`,
-  `EdwardsCurve.neg_add_cancel`: left/right identity, commutativity, and inverse cancellation for
-  `E.add`.
+* `Cslib.ForMathlib.EdwardsCurve.equation_add`: closure of `E.Equation` under the unified addition
+  formula.
+* `Cslib.ForMathlib.EdwardsCurve.mul_xy_eq_zero_of_two_eq_zero`: in characteristic two,
+  `¬ IsSquare E.d` forces `R.x * R.y = 0` for every point `R`.
+* `Cslib.ForMathlib.EdwardsCurve.denom_ne_zero`: for `¬ IsSquare E.d`,
+  `1 ± E.d * P.x * Q.x * P.y * Q.y ≠ 0` over any field.
+* `Cslib.ForMathlib.EdwardsCurve.zero_add`, `Cslib.ForMathlib.EdwardsCurve.add_zero`,
+  `Cslib.ForMathlib.EdwardsCurve.add_comm`, `Cslib.ForMathlib.EdwardsCurve.neg_add_cancel`:
+  left/right identity, commutativity, and inverse cancellation for `E.add`.
 
 ## Implementation notes and deviations from the source
 
@@ -71,6 +77,8 @@ equivalence with Montgomery and Weierstrass models are left to follow-up modules
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 /-- An Edwards curve `x² + y² = 1 + d x² y²` over a commutative ring `R`, with `d ≠ 0` and
 `d ≠ 1` ([BonehShoup2023], Section 15.2.1, p. 619). -/
@@ -275,3 +283,5 @@ protected theorem neg_add_cancel (hd : ¬IsSquare E.d) (P : E.Point) :
 end Field
 
 end EdwardsCurve
+
+end Cslib.ForMathlib

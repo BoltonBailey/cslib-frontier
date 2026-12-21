@@ -25,6 +25,7 @@ public section
 namespace Cslib.Probability.PMF
 
 open scoped ENNReal
+open Cslib.ForMathlib.Nat (mul_div_lt_of_lt card_mul_div_fiber_bounds)
 
 private theorem density_factor_cancel {d M q : ℕ} (hd : 0 < d) :
     ((q * d : ℕ) : ℝ≥0∞) / M * (d : ℝ≥0∞)⁻¹ = (q : ℝ≥0∞) / M := by
@@ -43,16 +44,16 @@ theorem uniformOfFintype_mul_div_bounds {M d : ℕ}
     (((M / d * d : ℕ) : ℝ≥0∞) / M) * uniformOfFintype (Fin d) k ≤
       ((uniformOfFintype (Fin M)).map
         (fun u => (⟨u.val * d / M,
-          Nat.mul_div_lt_of_lt (Nat.pos_of_ne_zero (NeZero.ne d)) u.isLt⟩ : Fin d))) k ∧
+          mul_div_lt_of_lt (Nat.pos_of_ne_zero (NeZero.ne d)) u.isLt⟩ : Fin d))) k ∧
     ((uniformOfFintype (Fin M)).map
         (fun u => (⟨u.val * d / M,
-          Nat.mul_div_lt_of_lt (Nat.pos_of_ne_zero (NeZero.ne d)) u.isLt⟩ : Fin d))) k ≤
+          mul_div_lt_of_lt (Nat.pos_of_ne_zero (NeZero.ne d)) u.isLt⟩ : Fin d))) k ≤
       ((((M / d + 1) * d : ℕ) : ℝ≥0∞) / M) * uniformOfFintype (Fin d) k := by
   have hd : 0 < d := Nat.pos_of_ne_zero (NeZero.ne d)
   rw [uniformOfFintype_map_apply]
   simp only [Fin.ext_iff, Fintype.card_fin, uniformOfFintype_apply]
   rw [density_factor_cancel hd, density_factor_cancel hd]
-  obtain ⟨hl, hu⟩ := Nat.card_mul_div_fiber_bounds k
+  obtain ⟨hl, hu⟩ := card_mul_div_fiber_bounds k
   constructor
   · exact ENNReal.div_le_div_right (by exact_mod_cast hl) _
   · exact ENNReal.div_le_div_right (by exact_mod_cast hu) _

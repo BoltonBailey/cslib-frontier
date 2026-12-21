@@ -100,6 +100,7 @@ rest of Theorem 11.2 are not formalized here.
 namespace Cslib.Code
 
 open Finset
+open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le)
 
 variable {F : Type*} [Field F] {H : Type*} [Fintype H] [DecidableEq H] {m : ℕ}
 
@@ -144,7 +145,7 @@ theorem exists_degreeOf_le_eval_eq_lowDegreeExtension (h : H ↪ F) (f : (Fin m 
     (MvPolynomial.degreeOf_prod_le j _ _).trans ?_
   calc ∑ i, ((L (u i)).toMvPolynomial i).degreeOf j
       ≤ ∑ i, if j = i then Fintype.card H - 1 else 0 :=
-        sum_le_sum fun i _ => (MvPolynomial.degreeOf_toMvPolynomial_le _ i j).trans <| by rw [hL]
+        sum_le_sum fun i _ => (degreeOf_toMvPolynomial_le _ i j).trans <| by rw [hL]
     _ = Fintype.card H - 1 := by simp
 
 /-- **Interpolation on the grid**: for nonempty `H`, a polynomial of degree at most `|H| - 1` in

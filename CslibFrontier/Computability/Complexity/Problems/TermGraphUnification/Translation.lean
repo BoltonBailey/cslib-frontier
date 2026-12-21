@@ -44,6 +44,7 @@ variable are unused constant rows, so row numbers need no renumbering.
 public section
 
 open Turing.MultiTapeTM Cslib.TermRewriting FirstOrder
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
 
 namespace Cslib.Complexity.TermGraphUnification
 
@@ -196,7 +197,7 @@ private theorem valid (bounded : ∀ i < xs.length, ∀ k ∈ children xs i, k <
       rw [eq]
       exact (vertex_spec (bounded i hi _ (List.getElem_mem h))).1
   -- Pair edges go forward. A redirected variable may be earlier, but is a leaf.
-  · apply Relation.acyclic_of_rank (f := fun i => if xs[i]?.getD 0 = 0 then i else xs.length)
+  · apply acyclic_of_rank (f := fun i => if xs[i]?.getD 0 = 0 then i else xs.length)
     rintro i _ ⟨hi, j, hj, rfl⟩
     rw [table_length] at hi
     obtain ⟨h, eq⟩ := slot hi hj

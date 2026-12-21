@@ -49,6 +49,8 @@ public section
 namespace Cslib.TermRewriting
 
 open FirstOrder FirstOrder.Language
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 universe u v w z
 
@@ -101,7 +103,7 @@ theorem wellFounded_child [Finite V] {G : RankedTermGraph L V} (h : Relation.Acy
     WellFounded G.Child := by
   classical
   let : Fintype V := Fintype.ofFinite V
-  obtain ⟨rank, _, hRank⟩ := h.exists_rank Finset.univ (by simp)
+  obtain ⟨rank, _, hRank⟩ := exists_rank h Finset.univ (by simp)
   exact (measure rank).wf.mono hRank
 
 /-- Unfold a well-founded graph into terms, using each variable vertex as a variable name. -/
@@ -379,7 +381,7 @@ theorem app_of_quotientGraph_app {G : RankedTermGraph L V} {s : Setoid V}
 /-- In a finite model, the term at each child has smaller size than the term at its parent. -/
 theorem IsModel.acyclic_child {G : RankedTermGraph L V} {requests : List (V × V)}
     {value : V → L.Term X} (model : G.IsModel requests value) : Relation.Acyclic G.Child := by
-  apply Relation.acyclic_of_rank (f := termSize ∘ value)
+  apply acyclic_of_rank (f := termSize ∘ value)
   rintro child parent ⟨arity, f, children, hp, i, rfl⟩
   simp only [Function.comp_apply]
   rw [model.app hp]

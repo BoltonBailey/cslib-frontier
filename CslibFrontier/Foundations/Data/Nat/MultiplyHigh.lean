@@ -23,13 +23,16 @@ sampling; it differs from reduction modulo `d` in the placement of the larger fi
 
 ## Main results
 
-* `Nat.card_mul_div_fiber`: the exact fibre size as a difference of ceiling divisions.
-* `Nat.card_mul_div_fiber_bounds`: the lower and upper fibre counts.
+* `Cslib.ForMathlib.Nat.card_mul_div_fiber`: the exact fibre size as a difference of ceiling
+  divisions.
+* `Cslib.ForMathlib.Nat.card_mul_div_fiber_bounds`: the lower and upper fibre counts.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
 
 /-- Multiplication followed by division maps an input below `M` into the range below `d`. -/
 theorem mul_div_lt_of_lt {M d u : ℕ} (hd : 0 < d) (hu : u < M) :
@@ -77,4 +80,4 @@ theorem card_mul_div_fiber_bounds {M d : ℕ} (k : Fin d) :
   rw [h0, h1, Nat.add_div hd]
   split_ifs <;> simp [Nat.add_assoc]
 
-end Nat
+end Cslib.ForMathlib.Nat

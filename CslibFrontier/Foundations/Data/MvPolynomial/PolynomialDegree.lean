@@ -15,21 +15,23 @@ public import Mathlib.Algebra.MvPolynomial.Equiv
 # Individual-degree bounds through univariate polynomial embeddings
 
 Bounds `MvPolynomial.degreeOf` after embedding a univariate polynomial via
-`Polynomial.toMvPolynomial` (`MvPolynomial.degreeOf_toMvPolynomial_le`) or evaluating a univariate
-polynomial at a multivariate polynomial via `Polynomial.aeval`
-(`MvPolynomial.degreeOf_polynomial_aeval_le`).
+`Polynomial.toMvPolynomial` (`Cslib.ForMathlib.MvPolynomial.degreeOf_toMvPolynomial_le`) or
+evaluating a univariate polynomial at a multivariate polynomial via `Polynomial.aeval`
+(`Cslib.ForMathlib.MvPolynomial.degreeOf_polynomial_aeval_le`).
 
 ## Main results
 
-* `MvPolynomial.degreeOf_toMvPolynomial_le`: a univariate polynomial placed in variable `i` has
-  degree at most `p.natDegree` in `i` and `0` in all other variables.
-* `MvPolynomial.degreeOf_polynomial_aeval_le`: evaluating a univariate polynomial `q` at a
-  multivariate polynomial `v` has degree at most `q.natDegree * v.degreeOf w` in `w`.
+* `Cslib.ForMathlib.MvPolynomial.degreeOf_toMvPolynomial_le`: a univariate polynomial placed in
+  variable `i` has degree at most `p.natDegree` in `i` and `0` in all other variables.
+* `Cslib.ForMathlib.MvPolynomial.degreeOf_polynomial_aeval_le`: evaluating a univariate polynomial
+  `q` at a multivariate polynomial `v` has degree at most `q.natDegree * v.degreeOf w` in `w`.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 /-- A univariate polynomial placed in the variable `i` has degree at most its degree in `i`
 and degree zero in every other variable. -/
@@ -64,4 +66,4 @@ theorem degreeOf_polynomial_aeval_le {τ R : Type*} [CommSemiring R]
   refine (degreeOf_C_mul_le _ w _).trans ((degreeOf_pow_le w _ k).trans ?_)
   exact Nat.mul_le_mul_right _ (Nat.lt_succ_iff.1 (Finset.mem_range.1 hk))
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

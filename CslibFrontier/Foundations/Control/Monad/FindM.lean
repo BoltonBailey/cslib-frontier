@@ -18,13 +18,13 @@ returns the first element for which `p` returns `true`, or `none`. Core defines 
 without exposing its body and has no `nil` or `cons` equations for a general monad, so this module
 imports `Init.Data.List.Control` with `import all`, as
 `CslibFrontier.Foundations.Control.Monad.MapM` does, and provides those two equations,
-`List.findM?_nil` and `List.findM?_cons`, and nothing else. Both are general list lemmas destined
-for Lean core or Batteries.
+`Cslib.ForMathlib.List.findM?_nil` and `Cslib.ForMathlib.List.findM?_cons`, and nothing else.
+Both are general list lemmas destined for Lean core or Batteries.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 universe u
 
@@ -37,9 +37,9 @@ universe u
 theorem findM?_cons {m : Type → Type u} [Monad m] {α : Type} (p : α → m Bool) (a : α)
     (as : List α) :
     (a :: as).findM? p = p a >>= fun b => if b then pure (some a) else as.findM? p := by
-  simp only [findM?]
+  simp only [_root_.List.findM?]
   congr 1
   funext b
   cases b <;> rfl
 
-end List
+end Cslib.ForMathlib.List

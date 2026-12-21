@@ -51,6 +51,7 @@ public section
 namespace Cslib.PCP
 
 open BinaryField Turing.MultiTapeTM
+open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le)
 
 /-- The terms for membership of one answer in an explicit alphabet. The modulus tail omits
 its leading one, and alphabet words are read at the modulus width. -/
@@ -90,7 +91,7 @@ theorem degreeOf_alphabetMembershipTerms_le (tail : List Bool)
       (alphabetMembershipTerms tail alphabet index)).degreeOf j ≤
       if j = index then alphabet.length else 0 := by
   rw [polynomialOfTerms_alphabetMembershipTerms]
-  refine (MvPolynomial.degreeOf_toMvPolynomial_le _ index j).trans ?_
+  refine (degreeOf_toMvPolynomial_le _ index j).trans ?_
   split_ifs with hj
   · subst j
     simp [Lagrange.natDegree_nodal]
@@ -129,7 +130,7 @@ theorem degreeOf_alphabetMembershipTerms_of_nodup (tail : List Bool)
   intro decoded hnodup
   rw [polynomialOfTerms_alphabetMembershipTerms_of_nodup tail alphabet index hnodup]
   simpa only [Lagrange.natDegree_nodal] using
-    MvPolynomial.degreeOf_toMvPolynomial_le (Lagrange.nodal decoded.toFinset id) index j
+    degreeOf_toMvPolynomial_le (Lagrange.nodal decoded.toFinset id) index j
 
 /-- Compiling the terms takes polynomial time in the modulus tail, explicitly framed alphabet,
 and binary variable index. -/

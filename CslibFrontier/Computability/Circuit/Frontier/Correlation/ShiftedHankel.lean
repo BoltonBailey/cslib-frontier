@@ -45,7 +45,7 @@ The target ignores padding. The circuit can use all of it.
 
 public section
 namespace Cslib.Circuits.Frontier
-open Matrix Set
+open Matrix Cslib.ForMathlib.Matrix Set
 
 /-- View the data positions as a grid. Columns are little-endian bit strings. -/
 @[expose] def shiftedHankelGrid (m b : ℕ) :
@@ -64,7 +64,7 @@ open Matrix Set
     Matrix (Fin (m * 2 ^ b)) (Fin (m * 2 ^ b)) (ZMod 2) :=
   let w := shiftedHankelSeed m b u z
   let p := fun a : BitString b => (Equiv.addLeft a).symm
-  let M := (hankelFormMatrix m (w.2 ∘ Fin.castAdd u)).shiftedBlocks (p ∘ w.1)
+  let M := shiftedBlocks (hankelFormMatrix m (w.2 ∘ Fin.castAdd u)) (p ∘ w.1)
   M.submatrix (shiftedHankelGrid m b) (shiftedHankelGrid m b)
 
 /-- The parity of the column forms after shifting the data rows. -/
@@ -85,7 +85,7 @@ private theorem ncard_bad_shiftedHankel_of_product (X : Set (Fin (m * 2 ^ b))) (
     {R : ℝ}
     (hh : ({w : (Fin m → BitString b) × BitString (m + m - 1 + u) |
       let p (a : BitString b) := (Equiv.addLeft a).symm
-      let A := (hankelFormMatrix m (w.2 ∘ Fin.castAdd u)).shiftedBlocks (p ∘ w.1)
+      let A := shiftedBlocks (hankelFormMatrix m (w.2 ∘ Fin.castAdd u)) (p ∘ w.1)
       (A + Aᵀ).cutRank (shiftedHankelGrid m b '' X) < 2 ^ b * r}.ncard : ℝ) ≤
         Fintype.card ((Fin m → BitString b) × BitString (m + m - 1 + u)) * R) :
     ({z | (shiftedHankelMatrix m b u z + (shiftedHankelMatrix m b u z)ᵀ).cutRank X <
@@ -97,13 +97,13 @@ private theorem ncard_bad_shiftedHankel_of_product (X : Set (Fin (m * 2 ^ b))) (
       ({z | (shiftedHankelMatrix m b u z + (shiftedHankelMatrix m b u z)ᵀ).cutRank X <
         2 ^ b * r}.ncard : ℝ) ≤
         ({w : (Fin m → BitString b) × BitString (m + m - 1 + u) |
-          let A := (hankelFormMatrix m (w.2 ∘ Fin.castAdd u)).shiftedBlocks (p ∘ w.1)
+          let A := shiftedBlocks (hankelFormMatrix m (w.2 ∘ Fin.castAdd u)) (p ∘ w.1)
           (A + Aᵀ).cutRank (e '' X) < 2 ^ b * r}.ncard : ℝ) := by
     norm_cast
     refine Set.ncard_le_ncard_of_injOn f ?_ f.injective.injOn
     intro z hz
     exact lt_of_eq_of_lt (cutRank_relabel
-      ((hankelFormMatrix m ((f z).2 ∘ Fin.castAdd u)).shiftedBlocks (p ∘ (f z).1))
+      (shiftedBlocks (hankelFormMatrix m ((f z).2 ∘ Fin.castAdd u)) (p ∘ (f z).1))
       e X).symm hz
   have hcard : Fintype.card ((Fin m → BitString b) × BitString (m + m - 1 + u)) =
       2 ^ (m * b + (m + m - 1 + u)) := (Fintype.card_congr f).symm.trans BitString.card
@@ -142,7 +142,7 @@ theorem ncard_bad_shiftedHankel_seeds_le (X : Set (Fin (m * 2 ^ b))) {γ : ℝ}
         (2 ^ b * (2 * Real.exp (-2 * m * γ ^ 2) + (2 ^ t)⁻¹)) :=
   ncard_bad_shiftedHankel_of_product X r <| by
     simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-      Matrix.ncard_bad_shiftedBlocks_le
+      ncard_bad_shiftedBlocks_le
         (fun z : BitString (m + m - 1 + u) => hankelFormMatrix m (z ∘ Fin.castAdd u))
         (fun a : BitString b => (Equiv.addLeft a).symm)
         (fun a => (Equiv.addRight a).bijective) (shiftedHankelGrid m b '' X) hγ r (r + t)
@@ -163,7 +163,7 @@ theorem ncard_bad_shiftedHankel_seeds_mul_le (X : Set (Fin (m * 2 ^ b))) (r t : 
         (2 ^ b * (2 * Real.exp (-(↑(r + t) : ℝ) / 4) + (2 ^ t)⁻¹)) :=
   ncard_bad_shiftedHankel_of_product X r <| by
     simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-      Matrix.ncard_bad_shiftedBlocks_mul_le
+      ncard_bad_shiftedBlocks_mul_le
         (fun z : BitString (m + m - 1 + u) => hankelFormMatrix m (z ∘ Fin.castAdd u))
         (fun a : BitString b => (Equiv.addLeft a).symm)
         (fun a => (Equiv.addRight a).bijective) (shiftedHankelGrid m b '' X) r (r + t)

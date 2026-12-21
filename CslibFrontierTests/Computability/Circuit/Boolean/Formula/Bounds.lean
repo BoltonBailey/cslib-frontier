@@ -26,7 +26,8 @@ Concrete boundary and non-vacuity witnesses covering:
 * `KRW`: surjectivity boundary, exact parity composition, iterated `majority 3`, `krwSlice` &
   `tableFn`;
 * `ParityComposition`: partial-assignment projection and pure-`ℕ` Paterson–Zwick witness;
-* `TalAndreev`: `Fin.prodGraph`, read-once macro-tree decomposition, and finite Andreev bound.
+* `TalAndreev`: `Cslib.ForMathlib.Fin.prodGraph`, read-once macro-tree decomposition, and finite
+  Andreev bound.
 -/
 
 set_option linter.privateModule false
@@ -36,6 +37,7 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.Formula.Bounds
 open scoped NNReal BigOperators Cslib.Circuits
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Formula
 open Cslib.Circuits.Boolean.SemiCircuit Cslib.BooleanFunction Cslib.Circuits.Formula.Hastad Finset
+open Cslib.ForMathlib.Fin (prodGraph mem_prodGraph_iff card_inter_prodGraph)
 
 /-! ### `B2Equivalence` -/
 
@@ -184,16 +186,16 @@ example :
     let t : Fin 2 → Fin 3 := ![1, 2]
     let u : Fin 2 → Fin 3 := ![1, 0]
     let F : DMFormula 3 := .and (.lit 0 false) (.or (.lit 1 false) (.lit 2 true))
-    finProdFinEquiv ((0 : Fin 2), (1 : Fin 3)) ∈ Fin.prodGraph t ∧
-    finProdFinEquiv ((0 : Fin 2), (0 : Fin 3)) ∉ Fin.prodGraph t ∧
-    #(Fin.prodGraph t ∩ Fin.prodGraph u) = 1 ∧
+    finProdFinEquiv ((0 : Fin 2), (1 : Fin 3)) ∈ prodGraph t ∧
+    finProdFinEquiv ((0 : Fin 2), (0 : Fin 3)) ∉ prodGraph t ∧
+    #(prodGraph t ∩ prodGraph u) = 1 ∧
     (∃ (K : ℕ) (T : PosFormula K) (comp : Fin K → DMFormula 3),
       T.IsReadOnce ∧ (∀ i : Fin K, (comp i).leafSize ≤ 2) ∧
       (∀ x : BitString 3, T.eval (fun i => (comp i).eval x) = F.eval x) ∧ K ≤ 10) ∧
     1 ≤ formulaSize (andreev 4 12800) := by
   intro t u F
-  refine ⟨by rw [Fin.mem_prodGraph_iff]; simp [t], by rw [Fin.mem_prodGraph_iff]; simp [t],
-    by rw [Fin.card_inter_prodGraph]; decide, ?_, ?_⟩
+  refine ⟨by rw [mem_prodGraph_iff]; simp [t], by rw [mem_prodGraph_iff]; simp [t],
+    by rw [card_inter_prodGraph]; decide, ?_, ?_⟩
   · obtain ⟨K, T, comp, hro, hsz, hev, hK⟩ :=
       exists_readOnce_macroTree_of_leafSize (s := 1) le_rfl F
     refine ⟨K, T, comp, hro, hsz, hev, ?_⟩

@@ -20,20 +20,21 @@ Reading a permutation `σ` of a finite linear order as an order of its elements,
 exactly one element of a nonempty set `S` last, and composing with the transposition of `i` and
 `j` exchanges the orders putting `i` last among `S` and those putting `j` last. So each `i ∈ S` is
 last among `S` for a `1 / #S` fraction of the orders
-(`Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`).
+(`Cslib.ForMathlib.Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`).
 
 ## Main results
 
-* `Equiv.Perm.card_filter_forall_le_eq`: symmetry between elements of `S` being placed last.
-* `Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`: each element of `S` is placed last by a
-  `1 / #S` fraction of all permutations.
+* `Cslib.ForMathlib.Equiv.Perm.card_filter_forall_le_eq`: symmetry between elements of `S` being
+  placed last.
+* `Cslib.ForMathlib.Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`: each element of `S` is
+  placed last by a `1 / #S` fraction of all permutations.
 -/
 
 public section
 
-open Finset
+open Finset _root_.Equiv _root_.Equiv.Perm
 
-namespace Equiv.Perm
+namespace Cslib.ForMathlib.Equiv.Perm
 
 variable {α : Type*} [Fintype α] [DecidableEq α] [LinearOrder α] {S : Finset α}
 
@@ -76,4 +77,4 @@ theorem card_mul_card_filter_forall_le_eq_factorial {i : α} (hi : i ∈ S) :
     _ = #(S.biUnion M) := (card_biUnion hdisj).symm
     _ = _ := by rw [hcover, card_univ, Fintype.card_perm]
 
-end Equiv.Perm
+end Cslib.ForMathlib.Equiv.Perm

@@ -146,7 +146,7 @@ end LowDegreeExtension
 
 section Perm
 
-open Equiv Equiv.Perm
+open Equiv Equiv.Perm Cslib.ForMathlib.Equiv.Perm
 open scoped commutatorElement
 
 private theorem isFiveCycle_finRotate : IsFiveCycle (finRotate 5) := by

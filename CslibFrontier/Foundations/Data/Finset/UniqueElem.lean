@@ -14,13 +14,15 @@ public import Mathlib.Data.Finset.Card
 /-!
 # Unique-element extraction from a finite set
 
-Computable singleton extraction `Finset.uniqueElem?`, returning `some x` when a finite set is the
-singleton `{x}` and `none` otherwise.
+Computable singleton extraction `Cslib.ForMathlib.Finset.uniqueElem?`, returning `some x` when a
+finite set is the singleton `{x}` and `none` otherwise.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- Computable singleton extraction: returns `some x` if `s = {x}` (i.e. `s.card = 1`) and `none`
 otherwise. -/
@@ -33,10 +35,10 @@ otherwise. -/
   else
     none
 
-/-- `s.uniqueElem? = some x` if and only if `s` is the singleton `{x}`. -/
+/-- `uniqueElem? s = some x` if and only if `s` is the singleton `{x}`. -/
 @[simp]
 theorem uniqueElem?_eq_some_iff {α : Type*} {s : Finset α} {x : α} :
-    s.uniqueElem? = some x ↔ s = {x} := by
+    uniqueElem? s = some x ↔ s = {x} := by
   unfold uniqueElem?
   split_ifs with h
   · obtain ⟨y, hy⟩ := card_eq_one.mp h
@@ -51,7 +53,7 @@ theorem uniqueElem?_eq_some_iff {α : Type*} {s : Finset α} {x : α} :
 /-- Extracting the unique element of `{x}` returns `some x`. -/
 @[simp]
 theorem uniqueElem?_singleton {α : Type*} (x : α) :
-    ({x} : Finset α).uniqueElem? = some x :=
+    uniqueElem? ({x} : Finset α) = some x :=
   uniqueElem?_eq_some_iff.mpr rfl
 
-end Finset
+end Cslib.ForMathlib.Finset

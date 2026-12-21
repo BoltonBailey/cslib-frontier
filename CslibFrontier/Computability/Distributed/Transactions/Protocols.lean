@@ -100,7 +100,7 @@ public section
 
 namespace Cslib.Distributed.Transactions
 
-open Relation TxnHistory Cslib.Distributed.AtomicCommit
+open Relation Cslib.ForMathlib.Relation TxnHistory Cslib.Distributed.AtomicCommit
 
 variable {T K V : Type*}
 

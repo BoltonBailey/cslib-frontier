@@ -52,7 +52,8 @@ bound for Andreev's explicit function `Boolean.andreev` [Andreev1987]:
 3. **Block-uniform `1`-per-block spectral switching
    (`expect_blockRestrict_base_pow_totalDegree_le_formulaSize`):** under the uniform distribution
    over `1`-free-variable-per-block restrictions `(t, z)` on `Fin (b * m)` (where every parity
-   block survives automatically), every `A` of size `d` lies in `Fin.prodGraph t` with probability
+   block survives automatically), every `A` of size `d` lies in
+   `Cslib.ForMathlib.Fin.prodGraph t` with probability
    at most `(1 / m) ^ d`, giving `𝔼_{t, z}[β ^ deg(f ↾ (t, z))] ≤ 4` whenever
    `640 * (Nat.sqrt (formulaSize f) + 1) * β / m ≤ 1 / 2`.
 4. **Read-once macro-tree decomposition and Hamming-ball Möbius counting
@@ -104,6 +105,7 @@ namespace Cslib.Circuits.Boolean
 
 open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Circuits.Formula.Hastad
 open Finset Function
+open Cslib.ForMathlib.Fin (prodGraph mem_prodGraph_iff)
 open scoped BigOperators NNReal
 
 /-! ### Part 1: Parseval and Tal's exponential Fourier tail -/
@@ -517,14 +519,14 @@ private theorem totalDegree_comp_blockEmbed_le {b m : ℕ} (g : BooleanFunction 
     (t : Fin b → Fin m) (z : BitString (b * m)) :
     totalDegree (fun x : BitString b => bitVal ℝ (g (blockEmbed t z x))) ≤
       totalDegree (fun y : BitString (b * m) =>
-        bitVal ℝ (g ((Fin.prodGraph t).piecewise y z))) := by
+        bitVal ℝ (g ((prodGraph t).piecewise y z))) := by
   let φ : BitString b → BitString (b * m) := fun x u =>
     x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1
   rw [totalDegree_le_iff_mem_lowDegree]
   refine (Submodule.span_le.2 ?_ : lowDegree ℝ (Fin (b * m)) _ ≤
     (lowDegree ℝ (Fin b) _).comap (LinearMap.funLeft ℝ ℝ φ))
       (mem_lowDegree_totalDegree fun y : BitString (b * m) =>
-        bitVal ℝ (g ((Fin.prodGraph t).piecewise y z)))
+        bitVal ℝ (g ((prodGraph t).piecewise y z)))
   rintro _ ⟨S, hS, rfl⟩
   have hfun : (fun x : BitString b => monomial ℝ S (φ x)) =
       ∏ u ∈ S, fun x => bitVal ℝ (φ x u) := funext fun _ => by simp [monomial, Finset.prod_apply]
@@ -542,16 +544,16 @@ private theorem totalDegree_comp_blockEmbed_le {b m : ℕ} (g : BooleanFunction 
 private theorem card_filter_subset_prodGraph_le {b m : ℕ} (A : Finset (Fin (b * m)))
     (hvalid : ∀ u ∈ A, ∀ v ∈ A,
       (finProdFinEquiv.symm u).1 = (finProdFinEquiv.symm v).1 → u = v) :
-    #(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) ≤ m ^ (b - #A) := by
+    #(univ.filter fun t : Fin b → Fin m => A ⊆ prodGraph t) ≤ m ^ (b - #A) := by
   let blocks : Finset (Fin b) := A.image fun u => (finProdFinEquiv.symm u).1
   have hblocks : #blocks = #A := card_image_of_injOn fun u hu v hv => hvalid u hu v hv
   let allowed : Fin b → Finset (Fin m) := fun j =>
     univ.filter fun r => ∀ u ∈ A, (finProdFinEquiv.symm u).1 = j → (finProdFinEquiv.symm u).2 = r
-  have hsub : (univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) ⊆
+  have hsub : (univ.filter fun t : Fin b → Fin m => A ⊆ prodGraph t) ⊆
       Fintype.piFinset allowed := fun t ht => Fintype.mem_piFinset.2 fun j =>
     mem_filter.2 ⟨mem_univ _, fun u hu hblk => by
-      rw [(Fin.mem_prodGraph_iff t u).1 ((mem_filter.1 ht).2 hu), hblk]⟩
-  calc #(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t)
+      rw [(mem_prodGraph_iff t u).1 ((mem_filter.1 ht).2 hu), hblk]⟩
+  calc #(univ.filter fun t : Fin b → Fin m => A ⊆ prodGraph t)
       ≤ ∏ j : Fin b, #(allowed j) := (card_le_card hsub).trans_eq (Fintype.card_piFinset _)
     _ ≤ ∏ j : Fin b, if j ∈ blocks then 1 else m := Finset.prod_le_prod fun j _ => by
         split_ifs with hj
@@ -566,7 +568,7 @@ private theorem card_filter_subset_prodGraph_le {b m : ℕ} (A : Finset (Fin (b 
 
 private theorem expect_indicator_subset_prodGraph_le {b m : ℕ} (hm : 1 ≤ m)
     (A : Finset (Fin (b * m))) :
-    ∑ _t ∈ (univ : Finset (Fin b → Fin m)).filter (fun t => A ⊆ Fin.prodGraph t),
+    ∑ _t ∈ (univ : Finset (Fin b → Fin m)).filter (fun t => A ⊆ prodGraph t),
         ((m : ℝ) ^ b)⁻¹ ≤ (1 / (m : ℝ)) ^ #A := by
   have hm_pos : (0 : ℝ) < m := by positivity
   rw [Finset.sum_const, nsmul_eq_mul, ← div_eq_mul_inv]
@@ -575,20 +577,20 @@ private theorem expect_indicator_subset_prodGraph_le {b m : ℕ} (hm : 1 ≤ m)
   · have hA_le_b : #A ≤ b := by
       rw [← card_image_of_injOn (fun u hu v hv => hvalid u hu v hv)]
       simpa using card_le_univ (A.image fun u => (finProdFinEquiv.symm u).1)
-    have hcard_r : (#(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) : ℝ) ≤
+    have hcard_r : (#(univ.filter fun t : Fin b → Fin m => A ⊆ prodGraph t) : ℝ) ≤
         (m : ℝ) ^ (b - #A) := by exact_mod_cast card_filter_subset_prodGraph_le A hvalid
-    calc (#(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) : ℝ) / (m : ℝ) ^ b
+    calc (#(univ.filter fun t : Fin b → Fin m => A ⊆ prodGraph t) : ℝ) / (m : ℝ) ^ b
         ≤ (m : ℝ) ^ (b - #A) / (m : ℝ) ^ b := div_le_div_of_nonneg_right hcard_r (by positivity)
       _ = (1 / (m : ℝ)) ^ #A := by
           rw [one_div, inv_pow, ← one_div, div_eq_div_iff (by positivity) (by positivity), one_mul,
             ← pow_add, Nat.sub_add_cancel hA_le_b]
   · push Not at hvalid
     obtain ⟨u, hu, v, hv, hblk, hne⟩ := hvalid
-    have hemp : (univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) = ∅ :=
+    have hemp : (univ.filter fun t : Fin b → Fin m => A ⊆ prodGraph t) = ∅ :=
       eq_empty_iff_forall_notMem.2 fun t ht => by
         have hsub := (mem_filter.1 ht).2
         have hsnd : (finProdFinEquiv.symm u).2 = (finProdFinEquiv.symm v).2 := by
-          rw [(Fin.mem_prodGraph_iff t u).1 (hsub hu), (Fin.mem_prodGraph_iff t v).1 (hsub hv),
+          rw [(mem_prodGraph_iff t u).1 (hsub hu), (mem_prodGraph_iff t v).1 (hsub hv),
             hblk]
         exact hne (finProdFinEquiv.symm.injective (Prod.ext hblk hsnd))
     rw [hemp, card_empty, Nat.cast_zero, zero_div]
@@ -603,9 +605,9 @@ theorem expect_blockRestrict_base_pow_totalDegree_le_formulaSize {b m : ℕ} (hm
     (hsmall : (640 * ((Nat.sqrt (formulaSize f) + 1 : ℕ) : ℝ) * β) / (m : ℝ) ≤ 1 / 2) :
     𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
         β ^ totalDegree (fun y : BitString (b * m) =>
-          bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) ≤ 4 := by
+          bitVal ℝ (f ((prodGraph t).piecewise y z))) ≤ 4 := by
   let deg : (Fin b → Fin m) → BitString (b * m) → ℕ := fun t z =>
-    totalDegree (fun y : BitString (b * m) => bitVal ℝ (f ((Fin.prodGraph t).piecewise y z)))
+    totalDegree (fun y : BitString (b * m) => bitVal ℝ (f ((prodGraph t).piecewise y z)))
   have hexpand : 𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m), β ^ deg t z =
       ∑ d ∈ range (b * m + 1), β ^ d * 𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
         (if deg t z = d then (1 : ℝ) else 0) := by
@@ -613,7 +615,7 @@ theorem expect_blockRestrict_base_pow_totalDegree_le_formulaSize {b m : ℕ} (hm
         β ^ deg t z = ∑ d ∈ range (b * m + 1), β ^ d * (if deg t z = d then (1 : ℝ) else 0) := by
       have hle : deg t z < b * m + 1 := Nat.lt_succ_of_le <| by
         simpa using totalDegree_le_card (fun y : BitString (b * m) =>
-          bitVal ℝ (f ((Fin.prodGraph t).piecewise y z)))
+          bitVal ℝ (f ((prodGraph t).piecewise y z)))
       simp only [mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, mem_range, hle, ↓reduceIte]
     simp_rw [hpt, Finset.expect_sum_comm, ← Finset.mul_expect]
   rw [hexpand, Finset.sum_range_succ']
@@ -630,7 +632,7 @@ theorem expect_blockRestrict_base_pow_totalDegree_le_formulaSize {b m : ℕ} (hm
       rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
         Nat.cast_pow, div_eq_inv_mul, Finset.mul_sum]
       exact sum_expect_totalDegree_eq_le_formulaSize (Nat.succ_pos d) f (by positivity)
-        (fun _ => ((m : ℝ) ^ b)⁻¹) (fun _ => by positivity) Fin.prodGraph
+        (fun _ => ((m : ℝ) ^ b)⁻¹) (fun _ => by positivity) prodGraph
         fun A hA => hA ▸ expect_indicator_subset_prodGraph_le hm A
     calc β ^ (d + 1) * 𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
             (if deg t z = d + 1 then (1 : ℝ) else 0)
@@ -663,9 +665,9 @@ private theorem exists_blockRestrict_sum_pow_totalDegree_le {K b m s : ℕ} (hm 
     ∃ (t : Fin b → Fin m) (z : BitString (b * m)),
       ∑ i : Fin K, (b + 1) ^
         totalDegree (fun y : BitString (b * m) =>
-          bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z))) ≤ 4 * K := by
+          bitVal ℝ (g i ((prodGraph t).piecewise y z))) ≤ 4 * K := by
   let deg (i : Fin K) (t : Fin b → Fin m) (z : BitString (b * m)) : ℕ :=
-    totalDegree (fun y : BitString (b * m) => bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z)))
+    totalDegree (fun y : BitString (b * m) => bitVal ℝ (g i ((prodGraph t).piecewise y z)))
   have hsum_exp : 𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
       ∑ i : Fin K, ((b + 1 : ℕ) : ℝ) ^ deg i t z ≤ 4 * (K : ℝ) := by
     simp_rw [Finset.expect_sum_comm]

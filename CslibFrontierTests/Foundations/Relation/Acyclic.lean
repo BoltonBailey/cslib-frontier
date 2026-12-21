@@ -15,7 +15,7 @@ of elements, a relation with a cycle that has none, and simple cycles inside clo
 
 namespace CslibFrontierTests.RelationAcyclic
 
-open Relation
+open Relation Cslib.ForMathlib.Relation
 
 /-- The successor relation on `{0, 1, 2}`: a path, hence acyclic. -/
 private def step (a b : ℕ) : Prop := a < 2 ∧ b = a + 1
@@ -31,8 +31,8 @@ private theorem step_support (a b : ℕ) (h : step a b) : a ∈ ({0, 1, 2} : Fin
 
 -- The path has a numbering below its three elements.
 example : ∃ f : ℕ → ℕ, (∀ a ∈ ({0, 1, 2} : Finset ℕ), f a < 3) ∧ ∀ a b, step a b → f a < f b := by
-  simpa using (acyclic_of_rank (f := id) fun a b h => by rw [h.2]; exact Nat.lt_succ_self a :
-    Acyclic step).exists_rank _ step_support
+  simpa using Cslib.ForMathlib.Relation.Acyclic.exists_rank
+    (acyclic_of_rank (f := id) fun a b h => by rw [h.2]; exact Nat.lt_succ_self a) _ step_support
 
 -- Through the equivalence, the identity numbering certifies acyclicity.
 example : Acyclic step :=

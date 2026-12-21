@@ -27,6 +27,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.OracleChannelDemand
 
 open Cslib Cslib.OracleComp
+open Cslib.ForMathlib.List (findM?_cons)
 
 /-! ### Off-diagonal channel demand -/
 
@@ -129,28 +130,28 @@ example (xs : List ℕ) :
 example (a : ℕ) (as : List ℕ) :
     IsQueryBounded (spec := fun _ : ℕ => Bool)
       ((a :: as).findM? fun x => (fun _ => true) <$> query x) 1 := by
-  rw [List.findM?_cons, bind_map_left]
+  rw [findM?_cons, bind_map_left]
   exact IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure _ _⟩
 
 -- Tightness and negative query-predicate boundaries.
 example : ¬ IsQueryBounded (spec := fun _ : ℕ => Bool)
     ([0, 1].findM? fun x => query x) 1 := by
   intro h
-  simp only [List.findM?_cons] at h
+  simp only [findM?_cons] at h
   have h1 := (IsCostBounded.liftBind_iff.mp h).2 false
   exact absurd (IsCostBounded.liftBind_iff.mp h1).1 (by decide)
 
 example : ¬ QueriesSatisfy (spec := fun _ : ℕ => Bool) (fun q => q ≠ 1)
     ([0, 1].findM? fun x => query x) := by
   intro h
-  simp only [List.findM?_cons] at h
+  simp only [findM?_cons] at h
   have h1 := (QueriesSatisfy.liftBind_iff.mp h).2 false
   exact (QueriesSatisfy.liftBind_iff.mp h1).1 rfl
 
 example :
     [1, 2, 3].findM? (fun x : ℕ => if x = 2 then none else some false) = none ∧
     [1, 2, 3].findM? (fun x : ℕ => if x = 2 then none else some true) = some (some 1) := by
-  simp [List.findM?_cons]
+  simp [findM?_cons]
 
 /-! ### `List.findSomeM?` oracle rules and `QueriesWith.Cost` -/
 

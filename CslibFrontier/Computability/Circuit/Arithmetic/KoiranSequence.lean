@@ -81,6 +81,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Set
+open Cslib.ForMathlib.Polynomial (abs_lt_add_one_of_eval₂_eq_zero)
 
 /-! ### Koiran's zero-avoiding sequence -/
 
@@ -205,7 +206,7 @@ theorem eval_koiranSeq_ne_zero {k L D : ℕ}
           simpa [f, Polynomial.coeff_map] using
             congrArg (fun p : Polynomial ℤ ↦ p.coeff q.natDegree) hz)
     intro hzero
-    have hlt := Polynomial.abs_lt_add_one_of_eval₂_eq_zero hmap_ne
+    have hlt := abs_lt_add_one_of_eval₂_eq_zero hmap_ne
       (x := (koiranSeq L D k : ℝ)) (M := (koiranSeq L D k : ℝ) - 1)
       (sub_nonneg.mpr (by exact_mod_cast koiranSeq_pos L D k))
       (fun i _ ↦ by

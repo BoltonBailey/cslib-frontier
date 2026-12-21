@@ -32,7 +32,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
-open Cslib.Complexity GaloisRingArith Cslib.BitString Finset
+open Cslib.Complexity GaloisRingArith Cslib.BitString Finset Cslib.ForMathlib.Finset
 
 /-- The value of an incidence vertex at the bits of an edge word on its ports. -/
 noncomputable def vertexValue (P ℓ : ℕ) (word : List Bool) (v : List ℕ × Desc) :
@@ -113,7 +113,7 @@ The first coordinate is the position in this group's test list. -/
   let group := List.residueClass J sys.length g
   let tests := group.map (sys.getD · [])
   truncRingHom P ℓ (∏ t ∈ range group.length,
-    parityCoeff ℓ (((tests.getD t []).map List.toFinset).toFinset) (sel.prodFiber t))
+    parityCoeff ℓ (((tests.getD t []).map List.toFinset).toFinset) (prodFiber sel t))
 
 /-- The contribution of a variable group to the incidence weight. -/
 @[expose] noncomputable def columnFactor (P ℓ J n : ℕ) (h : Fin J) (sel : Finset (ℕ × ℕ)) :

@@ -581,7 +581,7 @@ private theorem mem_image_of_uniqueAboveOn_eq_some {P V : Type*} [DecidableEq V]
     {k : ℕ} {f : P → V} {v : V} (h : uniqueAboveOn dom k f = some v) :
     ∃ p ∈ dom, f p = v := by
   have hv : v ∈ (dom.image f).filter (fun v => k ≤ (dom.filter (fun p => f p = v)).card) := by
-    rw [Finset.uniqueElem?_eq_some_iff.mp h]
+    rw [Cslib.ForMathlib.Finset.uniqueElem?_eq_some_iff.mp h]
     exact Finset.mem_singleton_self v
   exact Finset.mem_image.mp (Finset.mem_filter.mp hv).1
 

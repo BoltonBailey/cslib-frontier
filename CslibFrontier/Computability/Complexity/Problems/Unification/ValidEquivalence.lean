@@ -51,6 +51,8 @@ The predicate `Unifiable` uses arbitrary substitutions into finite terms.
 public section
 
 open Cslib.TermRewriting FirstOrder FirstOrder.Language
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 namespace Cslib.Complexity.Unification
 
@@ -114,7 +116,7 @@ theorem of_subst {β : Type*} (nodes : List (L.Term α)) (σ : α → L.Term β)
       true_or, false_or]
     simpa only [Term.subst, root_func, Sum.inr.injEq] using congrArg root h
   acyclic := by
-    apply Relation.acyclic_of_rank (f := fun x => termSize (x.subst σ))
+    apply acyclic_of_rank (f := fun x => termSize (x.subst σ))
     rintro x y ⟨_, _, t, _, u, hu, hx, hy⟩
     rw [hx, ← hy]
     obtain ⟨i, hi⟩ := mem_children_iff_atPos?.mp hu
@@ -128,7 +130,7 @@ private theorem exists_level (h : ValidEquivalence nodes same) :
       (∀ x ∈ nodes, ∀ y ∈ nodes, same x y → level x = level y) ∧
       ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes → level y < level x := by
   classical
-  obtain ⟨rank, bound, strict⟩ := h.acyclic.exists_rank nodes.toFinset fun x y e =>
+  obtain ⟨rank, bound, strict⟩ := exists_rank h.acyclic nodes.toFinset fun x y e =>
     ⟨List.mem_toFinset.mpr e.1, List.mem_toFinset.mpr e.2.1⟩
   let cls (x : L.Term α) := {t | t ∈ nodes ∧ same x t}
   let rep x := if hc : (cls x).Nonempty then hc.some else x

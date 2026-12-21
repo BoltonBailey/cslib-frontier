@@ -21,7 +21,7 @@ Kernel-checked witnesses exercising
 * `skipDAG` (`s = 6, d = 2, d' = 2, b = 2`): a long edge `(0, 5)` produces four intermediate cable
   subdivision vertices, explicit cable blocks across layers `1..4`, a length-5 path in
   `cableLayeredDigraph`, tight quotient in-degree `2`, and a non-vacuity instance of
-  `Digraph.exists_lowDegree_dag_partition_two`.
+  `Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition_two`.
 * `laneDAG` (`s = 6, d = 2, d' = 3, b = 2`): four long edges into block `B_2 = {4, 5}` populate
   both parallel cable lanes `ℓ = 0` and `ℓ = 1`, each at capacity `b = 2`.
 * `cableNumLayers` rounding boundary (`s = 3, d = 2, d' = 2, b = 3`, inside `b ≤ s`) showing the
@@ -32,7 +32,7 @@ set_option linter.privateModule false
 
 namespace Cslib.Tests.LowDegreePartition
 
-open Digraph
+open Digraph Cslib.ForMathlib.Digraph
 
 /-! ### 1. Cable with intermediate vertices (`d = 2, d' = 2, b = 2`) -/
 
@@ -53,7 +53,7 @@ private theorem skipDAG_top : ∀ u v : Fin 6, skipDAG.Adj u v → u < v := by
   fin_cases u <;> fin_cases v <;> simp_all
 
 private theorem skipDAG_acyclic : Relation.Acyclic skipDAG.Adj :=
-  Relation.acyclic_of_rank (f := Fin.val) fun u v h ↦ skipDAG_top u v h
+  Cslib.ForMathlib.Relation.acyclic_of_rank (f := Fin.val) fun u v h ↦ skipDAG_top u v h
 
 private theorem skipDAG_inDegree_le : ∀ v : Fin 6, skipDAG.inDegree v ≤ 2 := by
   intro v

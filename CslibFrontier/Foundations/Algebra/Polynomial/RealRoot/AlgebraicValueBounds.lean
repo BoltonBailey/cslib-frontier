@@ -29,6 +29,9 @@ public section
 
 namespace Polynomial
 
+open Cslib.ForMathlib.Polynomial (abs_lt_coeffNorm1_add_one_of_eval₂_eq_zero
+  inv_coeffNorm1_add_one_lt_abs_of_eval₂_eq_zero abs_eval₂_le_coeffNorm1_mul_pow)
+
 /-- One exponent controls the reciprocal lower bound and the upper bound for the test magnitude.
 `D` and `E` bound the source and test degrees, and `2 ^ b` and `2 ^ c` bound their norms. -/
 @[expose] def algebraicValuePrecision (D E b c : ℕ) : ℕ :=

@@ -42,6 +42,7 @@ public section
 namespace Cslib.Crypto.HQC
 
 open Circuits Circuits.Boolean BitString
+open Cslib.ForMathlib.Nat (mul_div_lt_of_lt)
 
 /-- Compute one source candidate from its fair input word. Constants and zero padding use the
 existing shared two-gate constant-word circuit. The total circuit truncates to `bits` outputs. -/
@@ -66,7 +67,7 @@ theorem val_eval_candidateCircuit {width bits n offset : ℕ} (hoff : offset < n
       (fun i => by simp [zeroExtend, Nat.not_lt.mpr (Nat.le_add_right width i.val)]) i
   have hc (r a : ℕ) : (equivFin r (fun i : Fin r => a.testBit i.val) : ℕ) = a % 2 ^ r := by
     simpa using val_equivFin_eq_div_mod_of_testBit (s := 0) (N := a) (by simp)
-  have hlow := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
+  have hlow := mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
     (by omega) (equivFin width x).isLt
   let product := (Modular.multiply (width + bits)).eval interpretation
     (Fin.append (zeroExtend (d' := width + bits) x)

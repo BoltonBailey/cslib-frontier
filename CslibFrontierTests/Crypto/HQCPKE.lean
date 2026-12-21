@@ -246,10 +246,10 @@ example : (resolveSupport 0 ![0, 0, 0]).card = 2 := by decide
 
 -- This fibre distinguishes multiply-high from reduction modulo five, and also handles `M = 0`.
 example : Nat.card {u : Fin 8 // u.val * 5 / 8 = 2} = 1 := by
-  rw [Nat.card_mul_div_fiber (M := 8) (d := 5) ⟨2, by decide⟩]
+  rw [Cslib.ForMathlib.Nat.card_mul_div_fiber (M := 8) (d := 5) ⟨2, by decide⟩]
   decide
 example : Nat.card {u : Fin 0 // u.val * 5 / 0 = 2} = 0 := by
-  rw [Nat.card_mul_div_fiber (M := 0) (d := 5) ⟨2, by decide⟩]
+  rw [Cslib.ForMathlib.Nat.card_mul_div_fiber (M := 0) (d := 5) ⟨2, by decide⟩]
   decide
 example : Fintype.card {u : Fin 8 // u.val % 5 = 2} = 2 := by decide
 

@@ -28,8 +28,9 @@ proves:
 1. **Cayley's identity (`Cslib.ForMathlib.Matrix.pfaffian_sq`)**: for every alternating matrix `A`
    (`Aᵀ = -A` and `∀ i, A i i = 0`) over every commutative ring `R` (including characteristic `2`),
    `pfaffian A ^ 2 = A.det` [Cayley1849].
-2. **Standard symplectic block matrix (`Matrix.stdSkew`)**: `Matrix.pfaffian_stdSkew` proves
-   `pfaffian (Matrix.stdSkew m) = 1`.
+2. **Standard symplectic block matrix (`Cslib.ForMathlib.Matrix.stdSkew`)**:
+   `Cslib.ForMathlib.Matrix.pfaffian_stdSkew` proves
+   `pfaffian (Cslib.ForMathlib.Matrix.stdSkew m) = 1`.
 3. **Congruence and functoriality**: `Cslib.ForMathlib.Matrix.pfaffian_map` and
    `Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm` lift `Cslib.Pfaffian.map_wick` and
    `Cslib.Pfaffian.wick_ofFn_comp_perm` to matrices.
@@ -38,18 +39,20 @@ proves:
 
 * `Cslib.ForMathlib.Matrix.pfaffian`: the Pfaffian of a `(2 * m) × (2 * m)` matrix over any
   `[CommRing R]`, defined via `Cslib.Pfaffian.wick`.
-* `Matrix.stdSkew`: block-diagonal `[[0, 1], [-1, 0]]` alternating matrix of order `2 * m`.
+* `Cslib.ForMathlib.Matrix.stdSkew`: block-diagonal `[[0, 1], [-1, 0]]` alternating matrix of order
+  `2 * m`.
 
 ## Main results
 
-* `Matrix.pfaffian_zero`: the Pfaffian of a `0 × 0` matrix is `1`.
+* `Cslib.ForMathlib.Matrix.pfaffian_zero`: the Pfaffian of a `0 × 0` matrix is `1`.
 * `Cslib.ForMathlib.Matrix.pfaffian_map`: `pfaffian` commutes with ring homomorphisms.
 * `Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm`: congruent permutation scales `pfaffian` by the
   permutation sign.
-* `Matrix.pfaffian_stdSkew`: `pfaffian (Matrix.stdSkew m) = 1`.
-* `Matrix.skewPerturb`, `Matrix.skewPerturb_pfaffian_recurrence`: polynomial perturbation and
-  quadratic recurrence for `J_{2m} + X • B`.
-* `Matrix.lagrangePolyInt`: division-free `N!`-scaled integer Lagrange basis polynomials.
+* `Cslib.ForMathlib.Matrix.pfaffian_stdSkew`: `pfaffian (stdSkew m) = 1`.
+* `Cslib.ForMathlib.Matrix.skewPerturb`, `Cslib.ForMathlib.Matrix.skewPerturb_pfaffian_recurrence`:
+  polynomial perturbation and quadratic recurrence for `J_{2m} + X • B`.
+* `Cslib.ForMathlib.Matrix.lagrangePolyInt`: division-free `N!`-scaled integer Lagrange basis
+  polynomials.
 * `Cslib.ForMathlib.Matrix.pfaffian_sq`: `pfaffian A ^ 2 = A.det` for alternating matrices over
   every `CommRing`.
 
@@ -62,7 +65,7 @@ public section
 
 namespace Cslib.ForMathlib.Matrix
 
-open _root_.Matrix Equiv Equiv.Perm
+open _root_.Matrix Equiv Equiv.Perm Finset Cslib.Pfaffian
 
 /-! ### Definition and basic properties via `Cslib.Pfaffian.wick` -/
 
@@ -92,12 +95,6 @@ theorem pfaffian_submatrix_perm {R : Type*} [CommRing R] {m : ℕ}
   rw [show (fun x y => A.submatrix σ σ x y) = fun x y => A (σ x) (σ y) from rfl,
     ← Cslib.Pfaffian.wick_map (fun x y => A x y) σ, ← List.ofFn_id (n := 2 * m), List.map_ofFn]
   exact Cslib.Pfaffian.wick_ofFn_comp_perm (skew_apply hA) id σ
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Equiv Equiv.Perm Finset Cslib.ForMathlib.Matrix Cslib.Pfaffian
 
 /-- `Cslib.ForMathlib.Matrix.pfaffian` of the empty `0 × 0` matrix is `1`. -/
 @[simp] theorem pfaffian_zero {R : Type*} [CommRing R]
@@ -263,12 +260,6 @@ private theorem pfaffian_sq_of_field {F : Type*} [Field F] :
             simp only [S, of_apply, S', a₁, hA₁_diag]
             ring)]
 
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
 /-- **Cayley's Pfaffian identity** [Cayley1849]: for every alternating `(2 * m) × (2 * m)` matrix
 `A` (`Aᵀ = -A` and `∀ i, A i i = 0`) over any commutative ring `R` (including characteristic `2`),
 `pfaffian A ^ 2 = A.det`. -/
@@ -288,7 +279,7 @@ theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
   let K := FractionRing (MvPolynomial σ ℤ)
   let ι : MvPolynomial σ ℤ →+* K := algebraMap (MvPolynomial σ ℤ) K
   have hK : pfaffian (G.map ι) ^ 2 = (G.map ι).det :=
-    _root_.Matrix.pfaffian_sq_of_field (G.map ι)
+    pfaffian_sq_of_field (G.map ι)
       (Matrix.ext fun i j => by simp [← map_neg, skew_apply hG_skew i j])
       (fun i => by simp [G])
   have hG_id : pfaffian G ^ 2 = G.det := IsFractionRing.injective (MvPolynomial σ ℤ) K <| by
@@ -304,13 +295,6 @@ theorem pfaffian_sq {R : Type*} [CommRing R] {m : ℕ}
   have hres := congrArg ev hG_id
   simpa only [map_pow, ← pfaffian_map, RingHom.map_det, hmapG,
     show ev.mapMatrix G = A from hmapG] using hres
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Equiv Equiv.Perm Finset Cslib.ForMathlib.Matrix Cslib.Pfaffian
-
 
 /-! ### Section 4: Univariate polynomial square-root recurrence for `det(stdSkew m + X • B)` -/
 
@@ -500,5 +484,4 @@ theorem sum_eval_mul_coeff_lagrangePolyInt {N : ℕ} {P : Polynomial ℤ}
   rw [map_sum] at h
   simpa only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul] using h
 
-
-end Matrix
+end Cslib.ForMathlib.Matrix

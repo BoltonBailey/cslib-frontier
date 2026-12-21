@@ -22,13 +22,13 @@ register_result "shalunov-low-degree-dag-partition" where
         §§3.1–3.2 (and §1 Lemma 5, §3 Lemma 15)" }
   ]
   theorems := [
-    Digraph.exists_lowDegree_dag_partition_two,
-    Digraph.exists_lowDegree_dag_partition
+    Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition_two,
+    Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition
   ]
   corollaries := [
-    Digraph.cableNumLayers_le,
-    Digraph.cableNumLayers_sub_one_lt,
-    Digraph.cableNumLayers_eq
+    Cslib.ForMathlib.Digraph.cableNumLayers_le,
+    Cslib.ForMathlib.Digraph.cableNumLayers_sub_one_lt,
+    Cslib.ForMathlib.Digraph.cableNumLayers_eq
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author agent reviewer-neon-6a8b-pr9330 checked Shalunov2026 \

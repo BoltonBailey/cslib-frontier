@@ -107,6 +107,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Function Polynomial
+open Cslib.ForMathlib.Nat (choose_le_choose_add_add)
 open scoped BigOperators Nat
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -271,7 +272,7 @@ theorem abs_fourierCoeff_signVal_majority_le_singleton (m : ℕ) (S : Finset (Fi
     abs_of_nonneg (by positivity)]
   refine mul_le_of_le_one_left (by positivity) (div_le_one_of_le₀ ?_ (by positivity))
   exact_mod_cast two_mul j ▸
-    (Nat.choose_le_choose_add_add m j j).trans (Nat.choose_le_choose _ (by omega))
+    (choose_le_choose_add_add m j j).trans (Nat.choose_le_choose _ (by omega))
 
 /-- **The Fourier coefficients of majority decrease in size**
 [O'Donnell, Exercise 5.21][ODonnell2014]: for majority of `2 m + 1` bits and sets `S`, `T` of odd

@@ -96,7 +96,7 @@ example :
     Summable (fun w : (⊥ : Submodule ℤ ℝ) =>
       𝓕 (fun x : ℝ => (gaussianWeight 2 x : ℂ)) (w : ℝ)) :=
   ⟨ZLattice.continuous_gaussianMass _ _ (by norm_num),
-   ZLattice.summable_fourier_gaussianWeight ⊥ 2 (by norm_num)⟩
+   Cslib.ForMathlib.ZLattice.summable_fourier_gaussianWeight ⊥ 2 (by norm_num)⟩
 
 -- Zero-dimensional (`Fin 0`) Poisson summation and Gaussian mass `= 1`.
 private abbrev Point := EuclideanSpace ℝ (Fin 0)

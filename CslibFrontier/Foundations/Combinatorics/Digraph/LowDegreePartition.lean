@@ -40,7 +40,7 @@ edges into `d' - 1` parallel cable chains of bandwidth `b` yields a multi-step e
 * every block has cardinality at most `b`;
 * every vertex of the quotient digraph `G' / P` has in-degree at most `d'`;
 * `G' / P` is a strictly layered `Cslib.LayeredDigraph` with layers strictly below
-  `Digraph.cableNumLayers s d d' b = ⌈s / b₀⌉`.
+  `Cslib.ForMathlib.Digraph.cableNumLayers s d d' b = ⌈s / b₀⌉`.
 
 ## Scope and provenance
 
@@ -51,20 +51,22 @@ two parts of the published statements open:
 
 1. **Integer-rounded layer and path-length bounds (unrounded Lemma 5 / Lemma 15(3) bounds open).**
    The main theorems prove the exact rounded layer count
-   `Digraph.cableNumLayers s d d' b = ⌈s / ⌊(d' - 1) * b / d⌋⌉` produced by the §3.1 cable
-   construction, which is strictly weaker than the unrounded published statements on non-divisible
-   parameters (e.g., `s = 4, d = 2, b = 3` gives `< 4` rather than §1 Lemma 5's `< 8/3`, and
-   `s = 3, d = d' = 2, b = 3` gives `3` layers rather than §3 Lemma 15(3)'s `2`).
-   `Digraph.cableNumLayers_sub_one_lt` and `Digraph.cableNumLayers_eq` recover the unrounded
-   rational bound `(d / (d' - 1)) * (s / b)` under divisibility (`d ∣ (d' - 1) * b`, and
-   `initBlockSize d d' b ∣ s`), while `Digraph.cableNumLayers_le` gives the unconditional bound
-   `≤ 2 * d * s / ((d' - 1) * b) + 1`. Proving the unrounded bounds of §1 Lemma 5 and §3
-   Lemma 15(3) for non-divisible parameters remains open.
+   `Cslib.ForMathlib.Digraph.cableNumLayers s d d' b = ⌈s / ⌊(d' - 1) * b / d⌋⌉` produced by the
+   §3.1 cable construction, which is strictly weaker than the unrounded published statements on
+   non-divisible parameters (e.g., `s = 4, d = 2, b = 3` gives `< 4` rather than §1 Lemma 5's
+   `< 8/3`, and `s = 3, d = d' = 2, b = 3` gives `3` layers rather than §3 Lemma 15(3)'s `2`).
+   `Cslib.ForMathlib.Digraph.cableNumLayers_sub_one_lt` and
+   `Cslib.ForMathlib.Digraph.cableNumLayers_eq` recover the unrounded rational bound
+   `(d / (d' - 1)) * (s / b)` under divisibility (`d ∣ (d' - 1) * b`, and
+   `initBlockSize d d' b ∣ s`), while `Cslib.ForMathlib.Digraph.cableNumLayers_le` gives the
+   unconditional bound `≤ 2 * d * s / ((d' - 1) * b) + 1`. Proving the unrounded bounds of §1
+   Lemma 5 and §3 Lemma 15(3) for non-divisible parameters remains open.
 2. **Purely combinatorial scope (`O(log s)`-space computability open).**
-   `Digraph.exists_lowDegree_dag_partition` and `Digraph.exists_lowDegree_dag_partition_two` make
-   no `O(log s)`-space computability claim for the subdivision/partition construction of §3
-   Lemma 15 (deliberate combinatorial boundary of this graph-theoretic module; the logspace
-   computability clause remains open).
+   `Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition` and
+   `Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition_two` make no `O(log s)`-space
+   computability claim for the subdivision/partition construction of §3 Lemma 15 (deliberate
+   combinatorial boundary of this graph-theoretic module; the logspace computability clause
+   remains open).
 
 Shalunov's separate companion Lean repository
 (`Yakov-Shalunov/space-complexity-circuiteval-formalization`) likewise formalizes the
@@ -73,31 +75,34 @@ DAG representation assumed topologically sorted and direct subdivision maps. The
 is an independent formalization built on Mathlib's `Digraph`, `Cslib.LayeredDigraph`,
 `Digraph.inNeighbors`/`Digraph.inDegree`, and `Relation.Acyclic`, proving topological ordering
 and showing that the explicit multi-step cable subdivision realizes the inductive single-edge
-subdivision predicate `Digraph.IsSubdivision`.
+subdivision predicate `Cslib.ForMathlib.Digraph.IsSubdivision`.
 
 ## Main definitions
 
-* `Digraph.quotientDigraph`: quotient digraph `G / P` with parallel edges collapsed and self-loops
-  removed.
-* `Digraph.IsSingleSubdivision`, `Digraph.IsSubdivision`: single-step and inductive multi-step
-  edge subdivisions preserving original vertex labels via `ι : V ↪ V'`.
-* `Digraph.initBlockSize`, `Digraph.cableNumLayers`: initial block size `b₀ = ⌊(d' - 1) * b / d⌋`
-  and rounded layer count `⌈s / b₀⌉`.
+* `Cslib.ForMathlib.Digraph.quotientDigraph`: quotient digraph `G / P` with parallel edges
+  collapsed and self-loops removed.
+* `Cslib.ForMathlib.Digraph.IsSingleSubdivision`, `Cslib.ForMathlib.Digraph.IsSubdivision`:
+  single-step and inductive multi-step edge subdivisions preserving original vertex labels via
+  `ι : V ↪ V'`.
+* `Cslib.ForMathlib.Digraph.initBlockSize`, `Cslib.ForMathlib.Digraph.cableNumLayers`: initial
+  block size `b₀ = ⌊(d' - 1) * b / d⌋` and rounded layer count `⌈s / b₀⌉`.
 
 ## Main results
 
-* `Digraph.IsSubdivision.trans`, `Digraph.IsSubdivision.transGen_lift`: transitivity and directed
-  path lifting for edge subdivisions.
-* `Digraph.cableNumLayers_le`, `Digraph.cableNumLayers_sub_one_lt`, `Digraph.cableNumLayers_eq`:
-  unconditional upper bound and divisibility-case bounds relating `cableNumLayers` to
-  `(d / (d' - 1)) * (s / b)`.
-* `Digraph.exists_lowDegree_dag_partition`: combinatorial rounded cable-construction partition
-  ([Shalunov2026], §§3.1–3.2, matching clauses (1)–(2) of §3, Lemma 15 with rounded layer count
-  `< ⌈s / ⌊(d' - 1) * b / d⌋⌉` in place of the unrounded clause (3) bound and without the
-  `O(log s)`-space computability clause).
-* `Digraph.exists_lowDegree_dag_partition_two`: `d' = 2` specialization of the §§3.1–3.2 cable
-  construction with rounded directed path-length bound `< ⌈s / ⌊b / d⌋⌉` (rounded form of
-  [Shalunov2026], §1, Lemma 5).
+* `Cslib.ForMathlib.Digraph.IsSubdivision.trans`,
+  `Cslib.ForMathlib.Digraph.IsSubdivision.transGen_lift`: transitivity and directed path lifting
+  for edge subdivisions.
+* `Cslib.ForMathlib.Digraph.cableNumLayers_le`,
+  `Cslib.ForMathlib.Digraph.cableNumLayers_sub_one_lt`,
+  `Cslib.ForMathlib.Digraph.cableNumLayers_eq`: unconditional upper bound and divisibility-case
+  bounds relating `cableNumLayers` to `(d / (d' - 1)) * (s / b)`.
+* `Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition`: combinatorial rounded
+  cable-construction partition ([Shalunov2026], §§3.1–3.2, matching clauses (1)–(2) of §3, Lemma
+  15 with rounded layer count `< ⌈s / ⌊(d' - 1) * b / d⌋⌉` in place of the unrounded clause (3)
+  bound and without the `O(log s)`-space computability clause).
+* `Cslib.ForMathlib.Digraph.exists_lowDegree_dag_partition_two`: `d' = 2` specialization of the
+  §§3.1–3.2 cable construction with rounded directed path-length bound `< ⌈s / ⌊b / d⌋⌉` (rounded
+  form of [Shalunov2026], §1, Lemma 5).
 
 ## References
 
@@ -107,7 +112,10 @@ subdivision predicate `Digraph.IsSubdivision`.
 
 public section
 
-namespace Digraph
+namespace Cslib.ForMathlib.Digraph
+
+open _root_.Digraph
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 universe u
 
@@ -131,7 +139,7 @@ private theorem exists_topologicalOrder {V : Type*} [Fintype V] {G : Digraph V}
     ∃ e : V ≃ Fin (Fintype.card V), ∀ u v, G.Adj u v → e u < e v := by
   classical
   obtain ⟨rk, -, hrk⟩ :=
-    hDAG.exists_rank Finset.univ fun _ _ _ ↦ ⟨Finset.mem_univ _, Finset.mem_univ _⟩
+    exists_rank hDAG Finset.univ fun _ _ _ ↦ ⟨Finset.mem_univ _, Finset.mem_univ _⟩
   let e₀ := Fintype.equivFin V
   let n := Fintype.card V
   let key : V → ℕ := fun v ↦ rk v * n + (e₀ v).val
@@ -1055,4 +1063,4 @@ theorem exists_lowDegree_dag_partition_two {V : Type u} [Fintype V]
   have hc := hprops.2.2 c
   omega
 
-end Digraph
+end Cslib.ForMathlib.Digraph

@@ -27,37 +27,44 @@ change of variables to a Weierstrass curve of odd order.
 
 ## Main definitions
 
-* `MontgomeryCurve R`: a Montgomery curve `B v² = u³ + A u² + u` with `B (A² - 4) ≠ 0`.
-* `MontgomeryCurve.Equation M u v`: the affine curve equation `B v² = u³ + A u² + u`.
-* `MontgomeryCurve.Point M`: the point at infinity `.zero` together with affine solutions
-  `.some u v h`.
-* `MontgomeryCurve.pointEquivOption`: bijection between `M.Point` and `Option` of the affine
-  solution subtype.
-* `MontgomeryCurve.toWeierstrass M`: the Weierstrass model `ofCubic (M.A / M.B) (1 / M.B ^ 2) 0`.
-* `MontgomeryCurve.toWeierstrassEquiv`: bijection `M.Point ≃ M.toWeierstrass.toAffine.Point`
-  when `2 ≠ 0`.
-* `MontgomeryCurve.toShortWeierstrass M`: the shifted curve eliminating the quadratic term when
-  `3 ≠ 0`.
+* `Cslib.ForMathlib.MontgomeryCurve R`: a Montgomery curve `B v² = u³ + A u² + u` with
+  `B (A² - 4) ≠ 0`.
+* `Cslib.ForMathlib.MontgomeryCurve.Equation M u v`: the affine curve equation
+  `B v² = u³ + A u² + u`.
+* `Cslib.ForMathlib.MontgomeryCurve.Point M`: the point at infinity `.zero` together with affine
+  solutions `.some u v h`.
+* `Cslib.ForMathlib.MontgomeryCurve.pointEquivOption`: bijection between `M.Point` and `Option` of
+  the affine solution subtype.
+* `Cslib.ForMathlib.MontgomeryCurve.toWeierstrass M`: the Weierstrass model
+  `ofCubic (M.A / M.B) (1 / M.B ^ 2) 0`.
+* `Cslib.ForMathlib.MontgomeryCurve.toWeierstrassEquiv`: bijection
+  `M.Point ≃ M.toWeierstrass.toAffine.Point` when `2 ≠ 0`.
+* `Cslib.ForMathlib.MontgomeryCurve.toShortWeierstrass M`: the shifted curve eliminating the
+  quadratic term when `3 ≠ 0`.
 
 ## Main results
 
-* `MontgomeryCurve.natCard_point_eq_one_add`: over a finite field of any characteristic,
-  `Nat.card M.Point = 1 + Nat.card {uv : F × F // M.Equation uv.1 uv.2}`.
-* `MontgomeryCurve.toWeierstrass_eq_quadraticTwist`:
+* `Cslib.ForMathlib.MontgomeryCurve.natCard_point_eq_one_add`: over a finite field of any
+  characteristic, `Nat.card M.Point = 1 + Nat.card {uv : F × F // M.Equation uv.1 uv.2}`.
+* `Cslib.ForMathlib.MontgomeryCurve.toWeierstrass_eq_quadraticTwist`:
   `M.toWeierstrass = Cslib.ForMathlib.WeierstrassCurve.quadraticTwist (ofCubic M.A 1 0) M.B⁻¹`.
-* `MontgomeryCurve.toWeierstrass_Δ`, `MontgomeryCurve.isElliptic_toWeierstrass`,
-  `MontgomeryCurve.equation_iff_toWeierstrass`: discriminant, ellipticity (`2 ≠ 0`), and affine
-  equation equivalence for `M.toWeierstrass`, derived through `QuadraticTwist`.
-* `MontgomeryCurve.isShortNF_toShortWeierstrass`,
-  `MontgomeryCurve.not_isShortNF_toShortWeierstrass`,
-  `MontgomeryCurve.toShortWeierstrass_eq_toShortNF`,
-  `MontgomeryCurve.equation_iff_toShortWeierstrass`: short Weierstrass reduction (`3 ≠ 0` for
-  `IsShortNF`, comparison with `WeierstrassCurve.toShortNF` when `2` and `3` are invertible,
-  failure in characteristic `3` when `A ≠ 0`, and equation equivalence without `3 ≠ 0`).
-* `MontgomeryCurve.four_dvd_natCard_toWeierstrass_point`,
-  `MontgomeryCurve.four_dvd_natCard_point`, `MontgomeryCurve.not_variableChange_of_odd`: over a
-  finite field of characteristic `≠ 2`, `4` divides the order of `M`, ruling out any admissible
-  change of variables to an odd-order Weierstrass curve.
+* `Cslib.ForMathlib.MontgomeryCurve.toWeierstrass_Δ`,
+  `Cslib.ForMathlib.MontgomeryCurve.isElliptic_toWeierstrass`,
+  `Cslib.ForMathlib.MontgomeryCurve.equation_iff_toWeierstrass`: discriminant, ellipticity
+  (`2 ≠ 0`), and affine equation equivalence for `M.toWeierstrass`, derived through
+  `QuadraticTwist`.
+* `Cslib.ForMathlib.MontgomeryCurve.isShortNF_toShortWeierstrass`,
+  `Cslib.ForMathlib.MontgomeryCurve.not_isShortNF_toShortWeierstrass`,
+  `Cslib.ForMathlib.MontgomeryCurve.toShortWeierstrass_eq_toShortNF`,
+  `Cslib.ForMathlib.MontgomeryCurve.equation_iff_toShortWeierstrass`: short Weierstrass reduction
+  (`3 ≠ 0` for `IsShortNF`, comparison with `WeierstrassCurve.toShortNF` when `2` and `3` are
+  invertible, failure in characteristic `3` when `A ≠ 0`, and equation equivalence without
+  `3 ≠ 0`).
+* `Cslib.ForMathlib.MontgomeryCurve.four_dvd_natCard_toWeierstrass_point`,
+  `Cslib.ForMathlib.MontgomeryCurve.four_dvd_natCard_point`,
+  `Cslib.ForMathlib.MontgomeryCurve.not_variableChange_of_odd`: over a finite field of
+  characteristic `≠ 2`, `4` divides the order of `M`, ruling out any admissible change of variables
+  to an odd-order Weierstrass curve.
 
 ## References
 
@@ -67,7 +74,9 @@ change of variables to a Weierstrass curve of odd order.
 
 public section
 
-open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
+namespace Cslib.ForMathlib
+
+open _root_.WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
 
 /-- A Montgomery elliptic curve `B v² = u³ + A u² + u` over a commutative ring `R`, with
 non-degeneracy condition `B (A² - 4) ≠ 0` ([BonehShoup2023], Section 15.2.1, p. 619). -/
@@ -477,3 +486,5 @@ theorem not_variableChange_of_odd {W : WeierstrassCurve F} [Finite F] (hF : ring
 end DivFour
 
 end MontgomeryCurve
+
+end Cslib.ForMathlib

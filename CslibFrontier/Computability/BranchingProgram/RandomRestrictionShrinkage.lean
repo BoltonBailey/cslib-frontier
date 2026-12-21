@@ -93,6 +93,7 @@ public section
 namespace Cslib.BranchingPrograms
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Finset Function
+open Cslib.ForMathlib.Fin (prodGraph mem_prodGraph_iff)
 
 /-! ### Section 1: Random-Restriction Shrinkage (`Γ_BP = 1`) and `parity` Sharpness -/
 
@@ -440,7 +441,7 @@ private def andreevBlockRestrict {b m : ℕ} (h : BooleanFunction b) (t : Fin b 
     (z : BitString (b * m)) : PartialAssignment (Fin (2 ^ b + b * m)) :=
   Fin.addCases
     (fun idx => some (h ((BitString.equivFin b).symm idx)))
-    (fun u => if u ∈ Fin.prodGraph t then none else some (z u))
+    (fun u => if u ∈ prodGraph t then none else some (z u))
 
 private theorem free_andreevBlockRestrict {b m : ℕ} (h : BooleanFunction b)
     (t : Fin b → Fin m) (z : BitString (b * m)) :
@@ -455,11 +456,11 @@ private theorem free_andreevBlockRestrict {b m : ℕ} (h : BooleanFunction b)
     fin_index [andreevBlockVar]
   | right u =>
     simp only [andreevBlockRestrict, Fin.addCases_right, andreevBlockVar]
-    by_cases hu : u ∈ Fin.prodGraph t
+    by_cases hu : u ∈ prodGraph t
     · refine iff_of_true (by simp [hu]) ⟨(finProdFinEquiv.symm u).1, ?_⟩
-      rw [← (Fin.mem_prodGraph_iff t u).1 hu, Prod.mk.eta, Equiv.apply_symm_apply]
+      rw [← (mem_prodGraph_iff t u).1 hu, Prod.mk.eta, Equiv.apply_symm_apply]
     · exact iff_of_false (by simp [hu]) fun ⟨j, hj⟩ =>
-        hu ((Fin.natAdd_injective _ _ hj).symm ▸ by simp [Fin.mem_prodGraph_iff])
+        hu ((Fin.natAdd_injective _ _ hj).symm ▸ by simp [mem_prodGraph_iff])
 
 private theorem andreevBlockVar_diag_injective {b m : ℕ} (t : Fin b → Fin m) :
     Function.Injective (fun j : Fin b => andreevBlockVar b m j (t j)) :=
@@ -591,13 +592,13 @@ private theorem sum_sum_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (φ : BitSt
     rintro ⟨z, u⟩ ⟨z', u'⟩ h
     obtain ⟨hy, hv⟩ := Prod.mk.inj h
     have hz : z = z' := funext fun i => by
-      by_cases hi : i ∈ Fin.prodGraph t
+      by_cases hi : i ∈ prodGraph t
       · have := congrFun hv (finProdFinEquiv.symm i).1
-        rwa [← (Fin.mem_prodGraph_iff t i).1 hi, Prod.mk.eta, Equiv.apply_symm_apply] at this
+        rwa [← (mem_prodGraph_iff t i).1 hi, Prod.mk.eta, Equiv.apply_symm_apply] at this
       · simpa [blockEmbed, hi] using congrFun hy i
     subst hz
     refine Prod.ext rfl (funext fun j => ?_)
-    have hmem : finProdFinEquiv (j, t j) ∈ Fin.prodGraph t := by simp [Fin.mem_prodGraph_iff]
+    have hmem : finProdFinEquiv (j, t j) ∈ prodGraph t := by simp [mem_prodGraph_iff]
     simpa only [blockEmbed, Finset.piecewise_eq_of_mem _ _ _ hmem, Equiv.symm_apply_apply,
       Bool.xor_left_inj] using congrFun hy (finProdFinEquiv (j, t j))
   rw [← Fintype.sum_prod_type', Fintype.sum_bijective _ (Finite.injective_iff_bijective.1 hinj)

@@ -41,6 +41,7 @@ public section
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
 open Cslib.Complexity Cslib.BitString Cslib.GenericRAM.HeavyBranchFold Finset
+open Cslib.ForMathlib.Finset (prodFiber)
 open List (residueIndex residueIndex_mod bijective_residueIndex)
 
 /-- The precise block containing a local incidence. Membership in a block records both its test
@@ -64,12 +65,12 @@ theorem mem_pairInc_iff {J : ℕ} (sys : List (List (List ℕ))) (g h : Fin J) (
 noncomputable def equationSelection {J : ℕ} (hJ : 0 < J) (sys : List (List (List ℕ)))
     (S : Fin (J * J) → Finset (ℕ × ℕ)) (i : Fin sys.length) : Finset ℕ :=
   let p := (Equiv.ofBijective _ (bijective_residueIndex hJ sys.length)).symm i
-  (rowSelection S p.1).prodFiber p.2.val
+  prodFiber (rowSelection S p.1) p.2.val
 
 theorem equationSelection_residueIndex {J : ℕ} (hJ : 0 < J) (sys : List (List (List ℕ)))
     (S : Fin (J * J) → Finset (ℕ × ℕ))
     (p : (g : Fin J) × Fin (List.residueClass J sys.length g).length) :
-    equationSelection hJ sys S (residueIndex p) = (rowSelection S p.1).prodFiber p.2.val := by
+    equationSelection hJ sys S (residueIndex p) = prodFiber (rowSelection S p.1) p.2.val := by
   dsimp only [equationSelection]
   rw [show residueIndex p = (Equiv.ofBijective _ (bijective_residueIndex hJ sys.length)) p from rfl,
     Equiv.symm_apply_apply]
@@ -144,7 +145,7 @@ theorem sum_card_equationSelection {J : ℕ} (hJ : 0 < J) (sys : List (List (Lis
   rw [← (Equiv.ofBijective _ (bijective_residueIndex hJ sys.length)).sum_comp,
     ← finProdFinEquiv.sum_comp, Fintype.sum_sigma, Fintype.sum_prod_type]
   refine sum_congr rfl fun g _ => ?_
-  have hfib (t : ℕ) : #((rowSelection S g).prodFiber t) = #((rowSelection S g).filter (·.1 = t)) :=
+  have hfib (t : ℕ) : #(prodFiber (rowSelection S g) t) = #((rowSelection S g).filter (·.1 = t)) :=
     (card_preimage _ _ _).trans (congrArg Finset.card (ext fun ⟨_, _⟩ => by simp [eq_comm]))
   simp only [Equiv.ofBijective_apply, equationSelection_residueIndex, hfib]
   rw [Fin.sum_univ_eq_sum_range (fun t => #((rowSelection S g).filter (·.1 = t))),

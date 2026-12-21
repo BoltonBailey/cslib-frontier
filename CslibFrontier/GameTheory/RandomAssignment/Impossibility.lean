@@ -70,6 +70,7 @@ public section
 namespace Cslib.GameTheory.RandomAssignment
 
 open Finset Matrix
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 /-- Pairwise ordinal efficiency (`NoTwoCycle`): there is no mutually beneficial swap between two
 agents `i, j` over two objects `a, b` carrying positive weight (`0 < P i b` and `0 < P j a`). -/
@@ -352,7 +353,7 @@ private lemma dummy_fixed_of_isSDEfficient {n : ℕ} (hn : 4 ≤ n) (p : Profile
     (x.val < 4 ∧ ∃ j : Fin n, 4 ≤ j.val ∧ 0 < M j x) ∨ (4 ≤ x.val ∧ M x x < 1)
   have hSne : S.Nonempty := ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Or.inr ⟨hk, hlt1⟩⟩⟩
   obtain ⟨rank, -, hrank⟩ :=
-    hacyc.exists_rank Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
+    exists_rank hacyc Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
   obtain ⟨v, hvS, hmin⟩ := Finset.exists_min_image S rank hSne
   have hsrc : ∀ b ∈ S, ¬ tradeRel (padProfile hn p) M b v := fun b hb hbv =>
     (hrank b v hbv).not_ge (hmin b hb)

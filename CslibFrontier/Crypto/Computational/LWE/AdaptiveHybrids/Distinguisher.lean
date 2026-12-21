@@ -60,7 +60,8 @@ half-L1 statistical distance of the paper is `tvDist R R' / 2`.
 
 * `Cslib.Crypto.LWE.AdaptiveHybrids.tvDist_roundedLWE_le`: `m`-sample LWE total variation bound
   `tvDist / 2 ≤ m * (1 - w' / w)` for `0 ≤ w' ≤ w` (`0 < w`), derived from
-  `ProbabilityTheory.tvDist_gaussianReal_le_of_le` and `MeasureTheory.tvDist_pi_le`.
+  `ProbabilityTheory.tvDist_gaussianReal_le_of_le` and
+  `Cslib.ForMathlib.MeasureTheory.tvDist_pi_le`.
 * `Cslib.Crypto.LWE.AdaptiveHybrids.widthGaussian_conv`: convolution of independent Gaussians
   `widthGaussian w₁` and `widthGaussian w₂` has width `√(w₁² + w₂²)`.
 * `Cslib.Crypto.LWE.AdaptiveHybrids.addGaussianNoise_map_actSample`,
@@ -89,7 +90,7 @@ namespace Cslib.Crypto.LWE.AdaptiveHybrids
 
 open MeasureTheory ProbabilityTheory Matrix Real Cslib.Probability
 open Cslib.ForMathlib.MeasureTheory
-  (tvDist_map_le abs_integral_sub_le_tvDist_div_two integral_mem_Icc)
+  (tvDist_map_le tvDist_prod_le tvDist_pi_le abs_integral_sub_le_tvDist_div_two integral_mem_Icc)
 open scoped ENNReal NNReal unitInterval BigOperators
 
 /-! ### Gaussian total variation, convolution, and noise addition -/

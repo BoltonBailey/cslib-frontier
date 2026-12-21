@@ -85,6 +85,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 
 open Cslib.DataStructure.Dictionary
 open Finset
+open Cslib.ForMathlib.Nat (prod_choose_le_choose_sum)
 
 /-- Waiting-list bit width `⌈log₂(cap + 1)⌉ + cap * (I_cur + I_prev)` (`Section 5.2`). -/
 @[expose]
@@ -274,7 +275,7 @@ theorem allLeavesBits_le_padded_infoBits_add :
       (Nat.mul_pos (Nat.choose_pos hmA) (Nat.pow_pos hXV)).ne'
   have hvand : (A.choose m) ^ N_k ≤ (N_k * A).choose (N_k * m) := by
     simpa only [Finset.prod_const, Finset.sum_const, Finset.card_range, smul_eq_mul] using
-      Nat.prod_choose_le_choose_sum (Finset.range N_k) (fun _ => A) (fun _ => m)
+      prod_choose_le_choose_sum (Finset.range N_k) (fun _ => A) (fun _ => m)
   have hprod_le : X_leaf ^ N_k ≤ P.paddedUniv.choose (N_k * m) * V ^ (N_k * m) :=
     calc X_leaf ^ N_k = (Q_k ^ (N_k * m) * (A.choose m) ^ N_k) * V ^ (N_k * m) := by
           dsimp only [X_leaf]; ring

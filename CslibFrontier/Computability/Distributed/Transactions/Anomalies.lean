@@ -67,7 +67,7 @@ public section
 
 namespace Cslib.Distributed.Transactions
 
-open Relation TxnHistory
+open Relation Cslib.ForMathlib.Relation TxnHistory
 
 /-! ### Shared finite-trace elimination helpers -/
 

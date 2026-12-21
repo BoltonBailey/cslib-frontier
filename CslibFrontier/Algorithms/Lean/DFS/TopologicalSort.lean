@@ -81,7 +81,7 @@ along every edge. -/
 theorem IsTopologicalOrder.acyclic {l : List V} (hl : IsTopologicalOrder adj l) :
     Relation.Acyclic (Edge adj) := by
   classical
-  exact Relation.acyclic_of_rank (f := l.idxOf)
+  exact Cslib.ForMathlib.Relation.acyclic_of_rank (f := l.idxOf)
     (fun a b hab => idxOf_lt_of_sublist hl.nodup (hl.sublist a b hab))
 
 /-- **Topological sort**: the vertices in reverse order of finishing time under depth-first search

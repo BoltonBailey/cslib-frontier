@@ -32,6 +32,7 @@ Only the two selected subterms need to use the fixed signature.
 public section
 
 open Turing.MultiTapeTM Cslib.TermRewriting FirstOrder
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
 
 namespace Cslib.Complexity.TermGraphUnification
 
@@ -126,7 +127,7 @@ private example :
     obtain ⟨rfl, rfl⟩ := only a ha i hi pos
     obtain ⟨rfl, rfl⟩ := only b hb j hj (eq ▸ pos)
     exact ⟨rfl, rfl⟩
-  have H : G.Valid := ⟨wf, Relation.acyclic_of_rank (f := rank) (by
+  have H : G.Valid := ⟨wf, acyclic_of_rank (f := rank) (by
     rintro a _ ⟨ha, j, hj, rfl⟩
     exact order a ha j hj)⟩
   have h₀ : H.term 0 = embed x := by

@@ -53,6 +53,7 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib
+open Cslib.ForMathlib.List (findM?_nil findM?_cons)
 
 /-! ## 1. Base-Sort Transport and Embeddings (`SortEmbed`) -/
 
@@ -1018,9 +1019,9 @@ theorem Comp.mapBase_queriesAt {B₁ B₂ : Type} {mapB : B₁ → B₂} {S₁ :
 private theorem findM_map_comm {ι : Type} {T : OracleSpec ι} {α β : Type} (f : α → β)
     (p₁ : α → OracleComp T Bool) (p₂ : β → OracleComp T Bool) (hp : ∀ a, p₂ (f a) = p₁ a) :
     ∀ (l : List α), List.findM? p₂ (l.map f) = Option.map f <$> List.findM? p₁ l
-  | [] => by simp [List.findM?_nil]
+  | [] => by simp [findM?_nil]
   | a :: tl => by
-      simp only [List.map_cons, List.findM?_cons, hp a, map_eq_bind_pure_comp, bind_assoc]
+      simp only [List.map_cons, findM?_cons, hp a, map_eq_bind_pure_comp, bind_assoc]
       exact congrArg (p₁ a >>= ·) (funext fun b => by
         cases b
         · simpa only [Bool.false_eq_true, ↓reduceIte, map_eq_bind_pure_comp] using

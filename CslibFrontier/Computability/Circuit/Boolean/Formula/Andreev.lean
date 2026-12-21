@@ -86,6 +86,7 @@ explicit function (`Boolean.pow_two_mul_pow_three_le_formulaSize_andreev_sq`,
 namespace Cslib.Circuits.Boolean
 
 open BitString Finset Function Formula
+open Cslib.ForMathlib.Fin (prodGraph mem_prodGraph_iff)
 
 variable {n b m : ℕ}
 
@@ -254,7 +255,7 @@ come from `z`, while the free bit `(j, t j)` is set to `x j ^^ blockRestParity t
 block `j` has parity `x j`. -/
 def blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
     (x : BitString b) : BitString (b * m) :=
-  (Fin.prodGraph t).piecewise
+  (prodGraph t).piecewise
     (fun u => x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1) z
 
 /-- Block `j` of `blockEmbed t z x` has exact parity `x j`. -/
@@ -263,7 +264,7 @@ theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * 
     parity m (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) = x j := by
   rw [parity, parityOn_eq_xor_erase (mem_univ (t j))]
   have hat : blockEmbed t z x (finProdFinEquiv (j, t j)) = (x j ^^ blockRestParity t z j) := by
-    have hmem : finProdFinEquiv (j, t j) ∈ Fin.prodGraph t := by simp [Fin.mem_prodGraph_iff]
+    have hmem : finProdFinEquiv (j, t j) ∈ prodGraph t := by simp [mem_prodGraph_iff]
     simp [blockEmbed, Finset.piecewise, hmem]
   have hrest :
       parityOn (univ.erase (t j)) (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) =
@@ -271,8 +272,8 @@ theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * 
     unfold blockRestParity
     simp only [parityOn_eq_sum]
     refine Finset.sum_congr rfl fun r hr => ?_
-    have hnot : finProdFinEquiv (j, r) ∉ Fin.prodGraph t := by
-      rw [Fin.mem_prodGraph_iff]
+    have hnot : finProdFinEquiv (j, r) ∉ prodGraph t := by
+      rw [mem_prodGraph_iff]
       simpa using ne_of_mem_erase hr
     simp [blockEmbed, Finset.piecewise, hnot]
   rw [hat, hrest, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]

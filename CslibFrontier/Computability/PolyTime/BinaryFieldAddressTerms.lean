@@ -48,6 +48,7 @@ public section
 namespace Cslib.BinaryField
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le)
 
 /-- Interpolate the indicator for one index in the supplied node list and place it in one variable.
 An out-of-range index gives zero at every node. -/
@@ -107,7 +108,7 @@ theorem degreeOf_indicatorTerms_le (tail : List Bool)
     (polynomialOfTerms (modulusBasis tail) (indicatorTerms tail nodes slot index)).degreeOf j
       ≤ if j = slot then nodes.length - 1 else 0 := by
   rw [polynomialOfTerms_indicatorTerms]
-  refine (MvPolynomial.degreeOf_toMvPolynomial_le _ slot j).trans ?_
+  refine (degreeOf_toMvPolynomial_le _ slot j).trans ?_
   split_ifs
   · exact Polynomial.natDegree_le_pred_of_degree_lt (degree_interpolateWords_lt _ _ _)
   · exact Nat.zero_le _

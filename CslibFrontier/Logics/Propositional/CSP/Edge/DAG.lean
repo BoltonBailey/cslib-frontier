@@ -49,6 +49,8 @@ public section
 namespace Cslib.Logic.PL.CSP
 
 open BitString Finset
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 variable {Rel V : Type*} {F : CSP Rel V}
 
@@ -233,7 +235,7 @@ theorem isFDAG_empty {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling 
 theorem IsFDAG.acyclic {sem : Rel → List Bool → Bool} {f : OccurrenceLabeling F Bool}
     {T : DAG F} (h : T.IsFDAG sem f) : Relation.Acyclic T.edge := by
   obtain ⟨rank, hr⟩ := h.ordered.2
-  exact Relation.acyclic_of_rank fun x y hxy => hr x y (Or.inl hxy)
+  exact acyclic_of_rank fun x y hxy => hr x y (Or.inl hxy)
 
 /-- Supported arcs and timestamp comparisons remain inside the finite node support. -/
 theorem Supported.orderRelation {T : DAG F} (h : T.Supported) {x y : Node F}
@@ -248,8 +250,8 @@ This uses the existing finite topological-numbering theorem rather than a separa
 theorem ordered_iff_acyclic {T : DAG F} (h : T.Supported) : T.Ordered ↔
     (∀ c ∈ T.copies, ∀ d ∈ T.copies, c.time = d.time → c = d) ∧
       Relation.Acyclic T.orderRelation := by
-  refine ⟨fun ⟨ht, _, hr⟩ => ⟨ht, Relation.acyclic_of_rank hr⟩, fun ⟨ht, ha⟩ => ?_⟩
-  obtain ⟨rank, _, hr⟩ := ha.exists_rank T.nodes fun _ _ => h.orderRelation
+  refine ⟨fun ⟨ht, _, hr⟩ => ⟨ht, acyclic_of_rank hr⟩, fun ⟨ht, ha⟩ => ?_⟩
+  obtain ⟨rank, _, hr⟩ := exists_rank ha T.nodes fun _ _ => h.orderRelation
   exact ⟨ht, rank, hr⟩
 
 /-- Break rank ties on the finite support without changing any required strict comparison.

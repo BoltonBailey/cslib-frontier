@@ -41,6 +41,7 @@ public section
 namespace Cslib.Distributed.ByzantineQuorum
 
 open Finset
+open Cslib.ForMathlib.Finset (uniqueElem?_eq_some_iff)
 
 /-! ### Monotonicity helpers and inductive protocol invariants -/
 
@@ -565,7 +566,7 @@ theorem committedLocal_preserves_higher_prepared_idealAuth {P V : Type*} [Fintyp
     have hc_k_sc : c_k ∈ certs.filter fun c => c.slot = s :=
       Finset.mem_filter.mpr ⟨hc_k_certs, hc_k_s⟩
     rw [computeSlotVal, ite_eq_right (Finset.ne_empty_iff_nonempty.mpr ⟨c_k, hc_k_sc⟩),
-      Finset.uniqueElem?_eq_some_iff] at ho_s
+      uniqueElem?_eq_some_iff] at ho_s
     obtain ⟨c_max, hc_max_top, hc_max_val⟩ :=
       Finset.mem_image.mp (ho_s ▸ Finset.mem_singleton_self o_s)
     obtain ⟨hc_max_sc, hc_max_ge⟩ := Finset.mem_filter.mp hc_max_top

@@ -41,6 +41,7 @@ public section
 namespace Polynomial
 
 open Filter Set
+open Cslib.ForMathlib.Polynomial (abs_lt_coeffNorm1_add_one_of_eval₂_eq_zero)
 open scoped Topology
 
 /-- Along a nontrivial filter, a convergent family of roots limits to a root of the

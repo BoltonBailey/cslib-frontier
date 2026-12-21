@@ -40,7 +40,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
-open Cslib.Complexity GaloisRingArith Cslib.BitString Polynomial Finset
+open Cslib.Complexity GaloisRingArith Cslib.BitString Polynomial Finset Cslib.ForMathlib.Finset
 
 /-- The executable coefficient list represents the image of the integer parity-factor
 polynomial in the truncated ring, including at precision or truncation order zero. -/
@@ -133,7 +133,7 @@ theorem val_rowSum (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (�
 private theorem countP_monomials_eq_card (eq : List (List ℕ)) (h : (eq.map List.toFinset).Nodup)
     (t : ℕ) (T : Finset (ℕ × ℕ)) :
     (eq.countP fun M => M.all fun v => decide ((t, v) ∈ T)) =
-      #((eq.map List.toFinset).toFinset.filter fun M => M ⊆ T.prodFiber t) := by
+      #((eq.map List.toFinset).toFinset.filter fun M => M ⊆ prodFiber T t) := by
   rw [h.card_eq_countP, List.countP_map]
   congr 1
   funext M
@@ -151,13 +151,13 @@ theorem val_rowEntry_of_valid (P ℓ : ℕ) (tests : List (List (List ℕ))) (bl
     val P (truncFl ℓ) (rowEntry ⟨P, ℓ, tests, blocks⟩ bs) =
       truncRingHom P ℓ (∏ t ∈ range tests.length,
         parityCoeff ℓ (((tests.getD t []).map List.toFinset).toFinset)
-          ((selected blocks (blockIndices blocks bs)).toFinset.prodFiber t)) := by
+          (prodFiber (selected blocks (blockIndices blocks bs)).toFinset t)) := by
   rw [rowEntry, ite_eq_left hv, rowContext, val_rowSum _ _ _ _ hd]
   congr 1
   let f (t : ℕ) (U : Finset ℕ) :=
     parityFactor ℓ (#(((tests.getD t []).map List.toFinset).toFinset.filter (· ⊆ U)) : ℤ)
   have hr (T : Finset (ℕ × ℕ)) : rowPolynomial ℓ tests T =
-      ∏ t ∈ range tests.length, f t (T.prodFiber t) := by
+      ∏ t ∈ range tests.length, f t (prodFiber T t) := by
     refine prod_congr rfl fun t h => ?_
     have hm : tests.getD t [] ∈ tests := by
       rw [List.getD_eq_getElem _ _ (mem_range.mp h)]
@@ -205,7 +205,7 @@ theorem val_incEntry_rowVertex (P ℓ J g : ℕ) (sys : List (List (List ℕ))) 
       if validIndices blocks idx then
         truncRingHom P ℓ (∏ t ∈ range group.length,
           parityCoeff ℓ (((tests.getD t []).map List.toFinset).toFinset)
-            ((selected blocks idx).toFinset.prodFiber t))
+            (prodFiber (selected blocks idx).toFinset t))
       else 0 := by
   intro group tests blocks idx
   change val P (truncFl ℓ) (rowEntry ⟨P, ℓ, tests, blocks⟩ bs) = _

@@ -20,7 +20,8 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the twisted Edwards curve `edwards25519`
 (`-x² + y² = 1 + d x² y²` over `Fp25519` with `d = -121665 / 121666`), its explicit isomorphism
-`toUntwistedEquiv` to `untwistedEdwards25519 : EdwardsCurve Fp25519`, its complete unified
+`toUntwistedEquiv` to `untwistedEdwards25519 : Cslib.ForMathlib.EdwardsCurve Fp25519`, its
+complete unified
 `AddCommGroup` law (`Ed25519Point`), the RFC 7748 Section 4.1 birational group isomorphism
 `toWeierstrassAddEquiv` to `curve25519.toWeierstrass.toAffine.Point`, and RFC 8032 Section 5.1.4
 extended homogeneous coordinates (`ExtPoint`).
@@ -50,6 +51,7 @@ public section
 namespace Cslib.Crypto.Ed25519
 
 open Cslib.Crypto Cslib.Crypto.Curve25519 WeierstrassCurve
+open Cslib.ForMathlib (EdwardsCurve)
 
 /-! ### Constants and field-theoretic properties -/
 

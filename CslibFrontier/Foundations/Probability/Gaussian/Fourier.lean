@@ -20,9 +20,12 @@ identity is assumed.
 
 ## Main results
 
-* `ProbabilityTheory.integrable_gaussianWeight`: integrability of the complex-valued weight.
-* `ProbabilityTheory.fourier_gaussianWeight`: its Fourier transform at every frequency.
-* `ZLattice.summable_fourier_gaussianWeight`: summability on any discrete frequency lattice.
+* `Cslib.ForMathlib.ProbabilityTheory.integrable_gaussianWeight`: integrability of the
+  complex-valued weight.
+* `Cslib.ForMathlib.ProbabilityTheory.fourier_gaussianWeight`: its Fourier transform at every
+  frequency.
+* `Cslib.ForMathlib.ZLattice.summable_fourier_gaussianWeight`: summability on any discrete
+  frequency lattice.
 
 ## References
 
@@ -40,7 +43,7 @@ open scoped FourierTransform
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem gaussianWeight_eq_cexp (s : ℝ) (x : E) :
@@ -81,9 +84,11 @@ theorem fourier_gaussianWeight (s : ℝ) (hs : 0 < s) (w : E) :
     push_cast
     field_simp
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
+
+open _root_.ZLattice Cslib.ForMathlib.ProbabilityTheory
 
 /-- Gaussian Fourier samples are summable even when the discrete frequency lattice
 is not full rank. -/
@@ -95,4 +100,4 @@ theorem summable_fourier_gaussianWeight (D : Submodule ℤ E) [DiscreteTopology 
   apply Complex.summable_ofReal.mpr
   simpa only [sub_zero] using summable_gaussianWeight D (1 / s) (one_div_pos.mpr hs) (0 : E)
 
-end ZLattice
+end Cslib.ForMathlib.ZLattice

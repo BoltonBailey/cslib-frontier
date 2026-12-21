@@ -24,7 +24,8 @@ specified in RFC 7748 [LangleyHamburgTurner2016], Sections 4.1, 5, and 6.1.
 
 The underlying prime `p25519 = 2 ^ 255 - 19` is kernel-verified prime via `Cslib.Pratt`
 (`p25519_prime`), giving the finite field `Fp25519 := ZMod p25519`. The Montgomery curve
-`v² = u³ + 486662 u² + u` is instantiated directly on `MontgomeryCurve Fp25519` (`curve25519`),
+`v² = u³ + 486662 u² + u` is instantiated directly on
+`Cslib.ForMathlib.MontgomeryCurve Fp25519` (`curve25519`),
 together with its canonical base point `(9, basePointV)`.
 
 The executable RFC 7748 Section 5 codecs (`clampScalar`, `clampScalarBytes`, `decodeScalar25519`,
@@ -87,6 +88,7 @@ public section
 namespace Cslib.Crypto.Curve25519
 
 open Cslib.Crypto WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve
+open Cslib.ForMathlib (MontgomeryCurve)
 
 /-! ### Prime field `Fp25519` -/
 

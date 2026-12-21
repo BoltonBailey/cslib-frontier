@@ -93,7 +93,7 @@ public section
 
 namespace Cslib.Distributed.Transactions
 
-open Relation
+open Relation Cslib.ForMathlib.Relation
 
 variable {T K V : Type*}
 

@@ -41,7 +41,8 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
-open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfectEliminationOrder)
+open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfectEliminationOrder
+  cycleGraph_adj_iff_val isChordal_iff_not_cycleGraph_isIndContained)
 
 universe u
 
@@ -221,10 +222,10 @@ theorem dirac_isChordal_iff_minSep_isClique {V : Type u} [Finite V] (G : SimpleG
           (fun ha2 => ((SimpleGraph.Walk.mem_support_append_iff p₁ p₂).1 hb).elim
             (fun hb1 => by simpa only [Sym2.eq_swap] using hcross hb1 ha2 hab.symm)
             (fun hb2 => Or.inr (hp₂_ch.mem_edges ha2 hb2 hab)))
-  · rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
+  · rw [isChordal_iff_not_cycleGraph_isIndContained]
     intro hclique n hn ⟨f⟩
     have hcy (a b : Fin n) :=
-      SimpleGraph.cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := a) (v := b)
+      cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := a) (v := b)
     have hs {a b : Fin n} (h : a.val + 1 = b.val) : G.Adj (f a) (f b) :=
       f.map_adj_iff.2 ((hcy a b).2 (Or.inl h))
     obtain ⟨K, hmin⟩ := exists_isMinVertexSeparator_of_not_adj

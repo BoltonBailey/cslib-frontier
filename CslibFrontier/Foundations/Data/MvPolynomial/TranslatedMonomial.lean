@@ -25,19 +25,20 @@ exponents are all congruent to `p - 1` modulo `p`. The point `a` may have zero c
 
 ## Main results
 
-* `MvPolynomial.coeff_prod_X_add_C_pow`: every coefficient of `∏ i ∈ s, (X i + C (a i)) ^ n i`,
-  for a finite set `s` of variables in a possibly infinite type.
-* `MvPolynomial.coeff_prod_X_add_C_pow_char`: in characteristic `p`, the coefficient at
-  `p - 1` in every variable is `∏ i, a i ^ (n i - (p - 1))` if `n i % p = p - 1` for every `i`,
-  and `0` otherwise.
+* `Cslib.ForMathlib.MvPolynomial.coeff_prod_X_add_C_pow`: every coefficient of
+  `∏ i ∈ s, (X i + C (a i)) ^ n i`, for a finite set `s` of variables in a possibly infinite type.
+* `Cslib.ForMathlib.MvPolynomial.coeff_prod_X_add_C_pow_char`: in characteristic `p`, the
+  coefficient at `p - 1` in every variable is `∏ i, a i ^ (n i - (p - 1))` if `n i % p = p - 1`
+  for every `i`, and `0` otherwise.
 
 ## References
 
 In [OpenAI2026HamiltonianPermanent], Section 18.1 (p. 72), the operator `Λ_q` keeps the exponents
 congruent to `q - 1` in every ambient coordinate, and the proof of Lemma 18.2 (pp. 72–73) reads
 the coefficient at `y ^ ((q - 1) • 1)` in coordinates `y` vanishing at the point of the curve.
-`MvPolynomial.coeff_prod_X_add_C_pow_char` is this computation for a monomial, the translation
-`X = a + y` and `q = p`: the coefficient is nonzero only on the exponent class that `Λ_p` keeps.
+`Cslib.ForMathlib.MvPolynomial.coeff_prod_X_add_C_pow_char` is this computation for a monomial, the
+translation `X = a + y` and `q = p`: the coefficient is nonzero only on the exponent class that
+`Λ_p` keeps.
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 18.1 (p. 72)
   and proof of Lemma 18.2 (pp. 72–73)][OpenAI2026HamiltonianPermanent]
@@ -45,9 +46,9 @@ the coefficient at `y ^ ((q - 1) • 1)` in coordinates `y` vanishing at the poi
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
+open Finset _root_.MvPolynomial
 
 variable {ι K : Type*} [CommSemiring K]
 
@@ -96,4 +97,4 @@ theorem coeff_prod_X_add_C_pow_char [Fintype ι] (p : ℕ) [hp : Fact p.Prime] [
       simp [Nat.choose_eq_zero_of_lt (by omega : m % p < p - 1)]
   simp [coeff_prod_X_add_C_pow, Finsupp.indicator_of_mem (mem_univ _), hb, mul_ite, prod_ite_zero]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

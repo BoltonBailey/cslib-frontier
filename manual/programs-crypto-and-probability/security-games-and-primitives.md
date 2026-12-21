@@ -1699,12 +1699,14 @@ by `decide` and build the instance as `⟨isUnit_iff_ne_zero.2 h⟩`.
   `WeierstrassCurve.natCard_point_eq` gives `#E(F) = q + 1 + S`, where `S` is the character sum
   `WeierstrassCurve.cubicCharSum` of the cubic obtained by completing the square.
   `WeierstrassCurve.hasse_bound` gives `(#E(F) - (q + 1))² ≤ 4 q` in `ℤ`, and
-  `WeierstrassCurve.abs_natCard_point_sub_le` gives the real form `|#E(F) - (q + 1)| ≤ 2 √q`. The
+  `Cslib.ForMathlib.WeierstrassCurve.abs_natCard_point_sub_le` gives the real form
+  `|#E(F) - (q + 1)| ≤ 2 √q`. The
   proof adapts Manin's elementary argument [manin56][manin56]; the implementation notes of
   [`ManinHeight.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/ManinHeight.lean)
   say how the Lean steps correspond to his paper.
 - **Prime fields `ZMod p`, including `p = 2`.** Completing the square needs `2 ≠ 0`, so the
-  general theorem excludes characteristic two. `WeierstrassCurve.hasse_bound_zmod` states
+  general theorem excludes characteristic two. `Cslib.ForMathlib.WeierstrassCurve.hasse_bound_zmod`
+  states
   `p + 1 - 2 √p ≤ #E ≤ p + 1 + 2 √p` for every prime `p` (Theorem 9.72 of
   [katzlindell20][katzlindell20]); for `p = 2` it uses the direct count
   `WeierstrassCurve.natCard_point_zmod_two` (`1 ≤ #E ≤ 5`). Other fields of characteristic two are
@@ -1760,16 +1762,20 @@ Equation (15.4), p. 618), and checks quadratic twists over `ZMod 11`, `ZMod 7`, 
 **Edwards curves.** Import
 [`EllipticCurve/Edwards.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/Edwards.lean)
 (`CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Edwards`) for Edwards curves
-`x² + y² = 1 + d x² y²` with `d ≠ 0` and `d ≠ 1` over a commutative ring `R` (`EdwardsCurve`,
-`EdwardsCurve.Equation`, `EdwardsCurve.Point`, with identity `EdwardsCurve.zero` = `(0, 1)`,
-negation `EdwardsCurve.neg` = `(-x, y)`, and `EdwardsCurve.order4Point` = `(1, 0)`;
-[bs23][bs23], §15.2.1, p. 619). Over a field `F`, `EdwardsCurve.equation_add` verifies closure
-under the unified addition formula whenever both denominators `1 ± d x₁ x₂ y₁ y₂` are nonzero, and
-for a non-square parameter (`¬ IsSquare E.d`), `EdwardsCurve.denom_ne_zero` shows those
-denominators never vanish in any characteristic (in characteristic two the hypothesis excludes every
-finite field and leaves only the points `(0, 1)` and `(1, 0)`), yielding the total law
-`EdwardsCurve.add` with `EdwardsCurve.zero_add`, `EdwardsCurve.add_zero`, `EdwardsCurve.add_comm`,
-and `EdwardsCurve.neg_add_cancel`. The textbook ([bs23][bs23], §15.2.1, p. 619) omits the
+`x² + y² = 1 + d x² y²` with `d ≠ 0` and `d ≠ 1` over a commutative ring `R`
+(`Cslib.ForMathlib.EdwardsCurve`, `Cslib.ForMathlib.EdwardsCurve.Equation`,
+`Cslib.ForMathlib.EdwardsCurve.Point`, with identity `Cslib.ForMathlib.EdwardsCurve.zero` =
+`(0, 1)`, negation `Cslib.ForMathlib.EdwardsCurve.neg` = `(-x, y)`, and
+`Cslib.ForMathlib.EdwardsCurve.order4Point` = `(1, 0)`;
+[bs23][bs23], §15.2.1, p. 619). Over a field `F`, `Cslib.ForMathlib.EdwardsCurve.equation_add`
+verifies closure under the unified addition formula whenever both denominators
+`1 ± d x₁ x₂ y₁ y₂` are nonzero, and for a non-square parameter (`¬ IsSquare E.d`),
+`Cslib.ForMathlib.EdwardsCurve.denom_ne_zero` shows those denominators never vanish in any
+characteristic (in characteristic two the hypothesis excludes every finite field and leaves only
+the points `(0, 1)` and `(1, 0)`), yielding the total law `Cslib.ForMathlib.EdwardsCurve.add` with
+`Cslib.ForMathlib.EdwardsCurve.zero_add`, `Cslib.ForMathlib.EdwardsCurve.add_zero`,
+`Cslib.ForMathlib.EdwardsCurve.add_comm`, and `Cslib.ForMathlib.EdwardsCurve.neg_add_cancel`. The
+textbook ([bs23][bs23], §15.2.1, p. 619) omits the
 sufficient non-square hypothesis `¬ IsSquare E.d`, and `d ≠ 0, 1` alone is not enough: modulo `11`
 with `d = 4 = 2²`, the
 [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Foundations/AlgebraicGeometry/EdwardsCurve.lean) show both

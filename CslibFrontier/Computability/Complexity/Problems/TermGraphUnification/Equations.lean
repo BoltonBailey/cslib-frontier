@@ -37,6 +37,7 @@ The selected equality and all the row equations fit under a common function symb
 public section
 
 open Cslib.TermRewriting FirstOrder
+open Cslib.ForMathlib.Relation (acyclic_of_rank)
 
 namespace Cslib.Complexity.TermGraphUnification
 
@@ -78,7 +79,7 @@ private theorem acyclic_of_rows {β : Type*} (h : G.WellFormed)
     (rows : ∀ x < G.rows.length, τ (.inr x) = (rowTerm G x).subst τ) :
     Relation.Acyclic G.Edge := by
   have rev : Relation.Acyclic (flip G.Edge) := by
-    apply Relation.acyclic_of_rank (f := fun i => termSize (τ (.inr i)))
+    apply acyclic_of_rank (f := fun i => termSize (τ (.inr i)))
     rintro _ x ⟨hx, i, hi, rfl⟩
     have nf := h.func_of_slot hx hi
     rw [rows x hx, rowTerm, ite_eq_right (by simp [nf])]

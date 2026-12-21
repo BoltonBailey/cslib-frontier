@@ -201,16 +201,19 @@ prefers `a` over `b`. -/
     (a b : Fin n) : Prop :=
   ∃ i : Fin n, 0 < P i b ∧ (p i).symm a < (p i).symm b
 
+open Cslib.ForMathlib.Relation (exists_cycle_chain_of_transGen exists_nodup_of_cycle_chain)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
+
 /-- Every simple cycle extracted from a self-loop in `tradeRel p P`, reusing
-`Relation.exists_cycle_chain_of_transGen` and `Relation.exists_nodup_of_cycle_chain`. -/
+`Cslib.ForMathlib.Relation.exists_cycle_chain_of_transGen` and
+`Cslib.ForMathlib.Relation.exists_nodup_of_cycle_chain`. -/
 lemma exists_simple_tradeCycle {n : ℕ} {p : Profile n} {P : Matrix (Fin n) (Fin n) ℝ}
     {a : Fin n} (h : Relation.TransGen (tradeRel p P) a a) :
     ∃ (m : ℕ) (_ : 2 ≤ m) (c : Fin m → Fin n),
       Function.Injective c ∧
       ∀ j : Fin m, tradeRel p P (c ⟨(j.val + 1) % m, Nat.mod_lt _ (by omega)⟩) (c j) := by
-  obtain ⟨l₀, hal, hch₀⟩ := Relation.exists_cycle_chain_of_transGen (Relation.transGen_swap.mpr h)
-  obtain ⟨l, hlne, hlnd, -, hlch⟩ :=
-    Relation.exists_nodup_of_cycle_chain (List.ne_nil_of_mem hal) hch₀
+  obtain ⟨l₀, hal, hch₀⟩ := exists_cycle_chain_of_transGen (Relation.transGen_swap.mpr h)
+  obtain ⟨l, hlne, hlnd, -, hlch⟩ := exists_nodup_of_cycle_chain (List.ne_nil_of_mem hal) hch₀
   rcases l with _ | ⟨x, t⟩
   · exact absurd rfl hlne
   rw [Cycle.chain_coe_cons] at hlch
@@ -325,7 +328,7 @@ theorem isSDEfficient_iff_isAcyclicTrade {n : ℕ} (p : Profile n) (P : Matrix (
     obtain ⟨a₀, ha₀⟩ := Function.ne_iff.mp (SocialChoice.SDDominatesStrict.iff_ne.mp hstrict).2
     have hRne : R.Nonempty := ⟨a₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, i₀, ha₀⟩⟩
     obtain ⟨rank, -, hrank⟩ :=
-      hacyc.exists_rank Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
+      exists_rank hacyc Finset.univ fun _ _ _ => ⟨Finset.mem_univ _, Finset.mem_univ _⟩
     obtain ⟨a, haR, hmin⟩ := Finset.exists_min_image R rank hRne
     have hsrc : ∀ b ∈ R, ¬ tradeRel p P b a := fun b hb hba =>
       (hrank b a hba).not_ge (hmin b hb)

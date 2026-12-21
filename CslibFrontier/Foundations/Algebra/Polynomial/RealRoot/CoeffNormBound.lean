@@ -21,7 +21,9 @@ one. This is the bound used for exclusion of exceptional parameters in lean-cann
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 /-- Every real root of a nonzero integer polynomial has absolute value strictly less than
 `M + 1`, whenever `M ≥ 0` bounds `|(p.coeff i : ℝ)|` for every `i < p.natDegree`. -/
@@ -93,4 +95,4 @@ theorem abs_eval₂_le_coeffNorm1_mul_pow (p : Polynomial ℤ) {x R : ℝ}
       rw [← Finset.sum_mul, coeffNorm1, Nat.cast_sum]
       simp only [Nat.cast_natAbs, Int.cast_abs]
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

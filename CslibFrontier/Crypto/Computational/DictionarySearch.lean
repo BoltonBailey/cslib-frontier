@@ -109,6 +109,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib
+open Cslib.ForMathlib.List (findM?_cons)
 
 variable {P X Y : Type}
 
@@ -182,7 +183,7 @@ theorem dictionarySearch_cons (input : P → X) (accept : Y → Bool) (w : P) (w
     dictionarySearch input accept (w :: ws) =
       OracleComp.query (spec := fun _ : X => Y) (input w) >>= fun y =>
         if accept y then pure (some w) else dictionarySearch input accept ws := by
-  simp only [dictionarySearch, List.findM?_cons, bind_map_left]
+  simp only [dictionarySearch, findM?_cons, bind_map_left]
 
 /-- **The count is sharp.** If `accept` rejects some reply, no budget below `D.length` bounds the
 search. -/

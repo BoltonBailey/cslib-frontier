@@ -42,6 +42,7 @@ public section
 namespace Cslib.Reachability.Hoza
 
 open Finset Function
+open Cslib.ForMathlib.Nat (two_mul_sum_six_pow_multiplicity_erase_le)
 
 variable {V P : Type*} {ℓ : ℕ}
 
@@ -97,7 +98,7 @@ private theorem intervalWeight_update_bounds (code : V → Fin ℓ → Bool) (se
     refine sum_le_sum fun i _ => ?_
     cases code (column i) j <;> simp [coefficient, scaleAccumulatedWeight, Nat.padicValNat_def]
   have hdouble := (Nat.mul_le_mul_left 2 hsum).trans (Nat.mul_assoc 2 _ _ ▸ Nat.mul_le_mul_right
-    (6 ^ (ℓ - (j.val + 1))) (Nat.two_mul_sum_six_pow_multiplicity_erase_le ha hm hmax))
+    (6 ^ (ℓ - (j.val + 1))) (two_mul_sum_six_pow_multiplicity_erase_le ha hm hmax))
   simp only [coefficient, scaleAccumulatedWeight, Nat.padicValNat_def] at *
   omega
 

@@ -98,6 +98,7 @@ public section
 namespace Cslib.Computability.CostedIR
 
 open Cslib
+open Cslib.ForMathlib.List (findM?_nil findM?_cons)
 
 /-! ## 1. Syntactic Admissibility and Quotiented Values -/
 
@@ -648,9 +649,9 @@ theorem findM_congr_semEquiv {B : Type} {S : SortInterp B} {O : OpSig B}
       SemEquiv OI keyOrd (.list t) xs₁ xs₂ →
       (xs₁.findM? p₁).eval.map (toSemQuot? OI keyOrd (.opt t)) =
         (xs₂.findM? p₂).eval.map (toSemQuot? OI keyOrd (.opt t))
-  | [], [], _, _, .nil => by simp only [List.findM?_nil, ProbComp.eval_pure, PMF.pure_map]
+  | [], [], _, _, .nil => by simp only [findM?_nil, ProbComp.eval_pure, PMF.pure_map]
   | a :: xs₁, b :: xs₂, h1, h2, .cons hab htl => by
-    simp only [List.findM?_cons, ProbComp.eval_bind, PMF.map_bind]
+    simp only [findM?_cons, ProbComp.eval_bind, PMF.map_bind]
     have ha1 := h1 a List.mem_cons_self
     have hb2 := h2 b List.mem_cons_self
     rw [hp a b ha1 hb2 hab]

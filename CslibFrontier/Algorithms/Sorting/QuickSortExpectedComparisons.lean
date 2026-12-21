@@ -121,6 +121,8 @@ public section
 namespace Cslib.Algorithms.Sorting
 
 open Cslib Cslib.Query
+open Cslib.ForMathlib.Equiv.Perm (card_filter_forall_le_eq
+  card_mul_card_filter_forall_le_eq_factorial)
 open scoped BigOperators ENNReal
 
 /-! ## Execution records and comparison-query partition -/
@@ -1057,12 +1059,12 @@ theorem quicksort_pair_compared_card {n : ℕ} {i j : Fin n} (hij : i < j) :
     simp [quicksortCompared, S, and_imp]
   have hcard_union : (A i ∪ A j).card = 2 * (M i).card := by
     have hMj : (M j).card = (M i).card := by
-      convert Equiv.Perm.card_filter_forall_le_eq hiS hjS using 2 <;>
+      convert card_filter_forall_le_eq hiS hjS using 2 <;>
         exact Finset.ext fun σ => by simp [M]
     rw [Finset.card_union_of_disjoint hdisj_ij, hcard_eq i, hcard_eq j, hMj]
     omega
   have htotal : S.card * (M i).card = n.factorial := by
-    have h := Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial hiS
+    have h := card_mul_card_filter_forall_le_eq_factorial hiS
     rw [Fintype.card_fin] at h
     convert h using 3
     exact Finset.ext fun σ => by simp [M]

@@ -288,6 +288,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (coeff_prod_X_add_C_pow)
 
 variable {σ F R : Type*} [Field F] [CommRing R] [IsDomain R] [Algebra F R]
 

@@ -22,15 +22,17 @@ and finite products of probability measures.
 
 ## Main results
 
-* `MeasureTheory.tvDist_prod_le`: `tvDist (μ₁.prod ν₁) (μ₂.prod ν₂) ≤ tvDist μ₁ μ₂ + tvDist ν₁ ν₂`.
-* `MeasureTheory.tvDist_pi_le`: `tvDist (Measure.pi μ) (Measure.pi ν) ≤ ∑ i, tvDist (μ i) (ν i)`.
+* `Cslib.ForMathlib.MeasureTheory.tvDist_prod_le`:
+  `tvDist (μ₁.prod ν₁) (μ₂.prod ν₂) ≤ tvDist μ₁ μ₂ + tvDist ν₁ ν₂`.
+* `Cslib.ForMathlib.MeasureTheory.tvDist_pi_le`:
+  `tvDist (Measure.pi μ) (Measure.pi ν) ≤ ∑ i, tvDist (μ i) (ν i)`.
 -/
 
 public section
 
-namespace MeasureTheory
+namespace Cslib.ForMathlib.MeasureTheory
 
-open Cslib.ForMathlib.MeasureTheory (tvDist_map_le)
+open _root_.MeasureTheory
 
 variable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
 
@@ -89,4 +91,4 @@ theorem tvDist_pi_le {ι : Type*} [Fintype ι] {X : ι → Type*} [∀ i, Measur
   refine (tvDist_map_le _ _ (MeasurableEquiv.measurable _)).trans ?_
   simpa only [← e.sum_comp] using tvDist_pi_fin_le (fun i => μ (e i)) (fun i => ν (e i))
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

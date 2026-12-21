@@ -70,6 +70,7 @@ public section
 namespace Cslib.Distributed.ByzantineQuorum
 
 open Finset
+open Cslib.ForMathlib.Finset (uniqueElem?)
 
 /-! ### Quorum size, certificates, and authenticated PBFT messages -/
 
@@ -204,7 +205,7 @@ and `none` only if `certs` contains conflicting certificates at the same maximum
     some none
   else
     let topCerts := sc.filter fun c => ∀ c' ∈ sc, c'.view ≤ c.view
-    (topCerts.image PreparedCert.val).uniqueElem?
+    uniqueElem? (topCerts.image PreparedCert.val)
 
 /-- Compute the `O` set of `SlotProposal`s for `NEW-VIEW` from `vset` ([CastroLiskov1999], §4.4,
 p. 6, with `min-s = 0`): empty if `vset` reports no prepared certificates, and otherwise covering

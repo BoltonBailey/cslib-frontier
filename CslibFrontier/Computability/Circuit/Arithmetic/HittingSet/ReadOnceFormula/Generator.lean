@@ -49,6 +49,7 @@ read-once arithmetic formulas by Horton–Strahler partial-derivative induction
 -/
 
 open Finset MvPolynomial Cslib.Circuits Cslib.Circuits.ReadOnceFormula.Internal
+open Cslib.ForMathlib.MvPolynomial (degreeOf_polynomial_aeval_le)
 
 public section
 
@@ -479,14 +480,14 @@ private theorem degreeOf_svGenerator_le {F : Type*} [Field F] {n : ℕ}
     (MvPolynomial.degreeOf_mul_le _ _ _).trans ?_)
   cases v with
   | inl ℓ =>
-    have hlag := MvPolynomial.degreeOf_polynomial_aeval_le (Lagrange.basis Finset.univ α i)
+    have hlag := degreeOf_polynomial_aeval_le (Lagrange.basis Finset.univ α i)
       (X (R := F) (.inr m) : MvPolynomial (Fin k ⊕ Fin k) F) (.inl ℓ)
     rw [MvPolynomial.degreeOf_X_of_ne (by rintro ⟨⟩), mul_zero] at hlag
     rw [MvPolynomial.degreeOf_X, Sum.elim_inl]
     split_ifs <;> omega
   | inr ℓ =>
     rw [MvPolynomial.degreeOf_X_of_ne (by rintro ⟨⟩), zero_add, Sum.elim_inr]
-    refine (MvPolynomial.degreeOf_polynomial_aeval_le _ _ _).trans ?_
+    refine (degreeOf_polynomial_aeval_le _ _ _).trans ?_
     rw [MvPolynomial.degreeOf_X]
     split_ifs
     · rw [mul_one, Lagrange.natDegree_basis α.injective.injOn (Finset.mem_univ i),

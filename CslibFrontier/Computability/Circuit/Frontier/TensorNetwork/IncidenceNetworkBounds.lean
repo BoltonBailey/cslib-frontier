@@ -56,6 +56,8 @@ public section
 namespace Cslib.Circuits.Frontier.IncidenceNetwork
 
 open Cslib.Complexity Finset
+open Cslib.ForMathlib.Nat (prod_choose_le_choose_sum choose_le_add_choose_of_le
+  add_choose_le_three_mul_pow)
 
 /-- **The number of incidences** of a system: the sum of the sizes of the scopes. -/
 @[expose] def numInc (sys : List (List (List ℕ))) : ℕ :=
@@ -216,10 +218,10 @@ theorem two_pow_numWires_le (hJ : 0 < J) {K : ℕ} (hlive : live J K d = true) :
     _ ≤ 2 ^ (J * J) * (numInc sys).choose (∑ g ∈ range J, ∑ h ∈ range J, D' g h) := by
         refine Nat.mul_le_mul_left _ ?_
         rw [← sum_sum_length_pairInc hJ]
-        exact (Finset.prod_le_prod fun g _ => Nat.prod_choose_le_choose_sum _ _ _).trans
-          (Nat.prod_choose_le_choose_sum _ _ _)
+        exact (Finset.prod_le_prod fun g _ => prod_choose_le_choose_sum _ _ _).trans
+          (prod_choose_le_choose_sum _ _ _)
     _ ≤ 2 ^ (J * J) * (numInc sys + K).choose K :=
-        Nat.mul_le_mul_left _ (Nat.choose_le_add_choose_of_le hD')
+        Nat.mul_le_mul_left _ (choose_le_add_choose_of_le hD')
 
 /-- **The wire bound (D.3)**: if `N + K ≤ R K` for the `N` incidences of the system, a live array
 has at most `J² + K ⌈log₂ (3 R)⌉` index wires. -/
@@ -229,7 +231,7 @@ theorem numWires_le (hJ : 0 < J) {K R : ℕ} (hlive : live J K d = true)
   refine (Nat.pow_le_pow_iff_right one_lt_two).mp ?_
   rw [pow_add, pow_mul' 2 K]
   exact (two_pow_numWires_le (sys := sys) hJ hlive).trans <| Nat.mul_le_mul_left _ <|
-    (Nat.add_choose_le_three_mul_pow hR).trans
+    (add_choose_le_three_mul_pow hR).trans
       (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) _)
 
 end Cslib.Circuits.Frontier.IncidenceNetwork

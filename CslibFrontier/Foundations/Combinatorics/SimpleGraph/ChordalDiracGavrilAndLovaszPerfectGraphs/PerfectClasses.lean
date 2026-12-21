@@ -57,7 +57,8 @@ namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
 open Cslib.ForMathlib.SimpleGraph
   (IsChordal IsPerfect card_le_indepNum_mul_of_colorable induce_compl
-    isPerfect_iff_forall_colorable)
+    isPerfect_iff_forall_colorable cycleGraph_adj_iff_val
+    isChordal_iff_not_cycleGraph_isIndContained)
 
 universe u
 
@@ -174,15 +175,15 @@ private theorem cycleGraph_emb_four {V : Type u} {G : SimpleGraph V} {a b c d : 
     fin_cases i <;> fin_cases j <;> grind [SimpleGraph.irrefl]
   · intro i j
     change G.Adj (f i) (f j) ↔ (SimpleGraph.cycleGraph 4).Adj i j
-    rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)]
+    rw [cycleGraph_adj_iff_val (by omega)]
     fin_cases i <;> fin_cases j <;> grind [SimpleGraph.adj_comm, SimpleGraph.irrefl]
 
 private theorem isChordal_of_isSplitGraph {V : Type u} {G : SimpleGraph V}
     (hsplit : IsSplitGraph G) : IsChordal G := by
   obtain ⟨C, hC_clq, hC_ind⟩ := hsplit
-  rw [SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained]
+  rw [isChordal_iff_not_cycleGraph_isIndContained]
   rintro n hn ⟨f⟩
-  have hcy (a b : Fin n) := SimpleGraph.cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := a) (v := b)
+  have hcy (a b : Fin n) := cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := a) (v := b)
   have hmem (i j : Fin n) (h : (SimpleGraph.cycleGraph n).Adj i j) : f i ∈ C ∨ f j ∈ C :=
     by_contra fun h' => hC_ind _ (not_or.1 h').1 _ (not_or.1 h').2 (f.map_adj_iff.2 h)
   have hnon (i j : Fin n) (hne : i ≠ j) (h : ¬ (SimpleGraph.cycleGraph n).Adj i j) :
@@ -218,22 +219,22 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] (G : SimpleGraph V
       ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G := fun ⟨hG, hGc⟩ =>
     ⟨fun a b c d hac had hbc hbd hab hcd => by
       by_contra! ⟨hnac, hnad, hnbc, hnbd⟩
-      exact SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 hGc 4 (by omega) <|
+      exact isChordal_iff_not_cycleGraph_isIndContained.1 hGc 4 (by omega) <|
         cycleGraph_emb_four (G.ne_of_adj hab) (G.ne_of_adj hcd) ⟨hac, hnac⟩
           ⟨hbc.symm, fun h => hnbc h.symm⟩ ⟨hbd, hnbd⟩ ⟨had.symm, fun h => hnad h.symm⟩
           (fun h => h.2 hab) (fun h => h.2 hcd),
-     SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 hG 4 (by omega),
-     SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 hG 5 (by omega)⟩
+     isChordal_iff_not_cycleGraph_isIndContained.1 hG 4 (by omega),
+     isChordal_iff_not_cycleGraph_isIndContained.1 hG 5 (by omega)⟩
   have h31 : (IsTwoK2Free G ∧ ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 4) G ∧
       ¬ SimpleGraph.IsIndContained (SimpleGraph.cycleGraph 5) G) → IsSplitGraph G :=
     fun ⟨h2k2, hno4, hno5⟩ => by
       have hG : IsChordal G :=
-        SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.2 fun n hn ⟨f⟩ => by
+        isChordal_iff_not_cycleGraph_isIndContained.2 fun n hn ⟨f⟩ => by
         rcases (by omega : n = 4 ∨ n = 5 ∨ 6 ≤ n) with rfl | rfl | hn6
         · exact hno4 ⟨f⟩
         · exact hno5 ⟨f⟩
         · have hcy (a b : Fin n) :=
-            SimpleGraph.cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := a) (v := b)
+            cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := a) (v := b)
           have hne {a b : Fin n} (h : a.val ≠ b.val) := f.injective.ne (Fin.ne_of_val_ne h)
           have := h2k2 (f ⟨0, by omega⟩) (f ⟨1, by omega⟩) (f ⟨3, by omega⟩) (f ⟨4, by omega⟩)
             (hne (by simp)) (hne (by simp)) (hne (by simp)) (hne (by simp))
@@ -337,8 +338,8 @@ private theorem intervalGraph_props {W : Type u} (H : SimpleGraph W) (hH : IsInt
     IsChordal H ∧ IsPerfect H ∧ IsComparabilityGraph Hᶜ ∧
     ∀ a b c : W, ¬ IsAsteroidalTriple H a b c := by
   obtain ⟨l, r, hlr, hadj⟩ := hH
-  have hchord : IsChordal H := SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.2
-    fun n hn ⟨f⟩ => SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1
+  have hchord : IsChordal H := isChordal_iff_not_cycleGraph_isIndContained.2
+    fun n hn ⟨f⟩ => isChordal_iff_not_cycleGraph_isIndContained.1
       ((dirac_fulkerson_gross_chordal_iff (SimpleGraph.cycleGraph n)).2.2 fun S hne => by
         obtain ⟨i₀, hi₀S, hi₀⟩ := Finset.exists_min_image S (fun i => r (f i)) hne
         refine ⟨i₀, hi₀S, hi₀S, fun a ha b hb hia hib hab => f.map_adj_iff.1 <|
@@ -424,7 +425,7 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
   let n := 2 * k + 1
   let Cn := SimpleGraph.cycleGraph n
   have hadj_iff (u v : Fin n) :=
-    SimpleGraph.cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := u) (v := v)
+    cycleGraph_adj_iff_val (by omega : 2 ≤ n) (u := u) (v := v)
   have hω : Cn.cliqueNum = 2 := le_antisymm
     (by
       obtain ⟨C, hC⟩ := Cn.exists_isNClique_cliqueNum
@@ -477,7 +478,7 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
   exact ⟨hω, hα, hχ, fun h => by simpa [Cn, n, hχ, hω] using h.chromaticNumber_eq_cliqueNum,
     hωc, hαc, hχc, fun h => by simpa [Cn, n, hχc, hωc] using h.chromaticNumber_eq_cliqueNum,
     (bipartite_and_cobipartite_isPerfect (SimpleGraph.IsBipartite.cycleGraph_of_even ⟨2, rfl⟩)).1,
-    fun h => SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained.1 h 4 le_rfl
+    fun h => isChordal_iff_not_cycleGraph_isIndContained.1 h 4 le_rfl
       ⟨SimpleGraph.Embedding.refl⟩⟩
 
 end Cslib.Combinatorics.ChordalAndPerfectGraphs

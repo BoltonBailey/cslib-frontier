@@ -40,7 +40,7 @@ If every clause has at most `k` literals and `x` is isolated in direction `i` (f
 of `x` gives no solution), some clause is *critical* for `i` (`CNF.exists_critical`), and `i` is
 forced whenever it comes last among the variables of that clause, for at least a `1 / k` fraction
 of the orders (`CNF.factorial_le_mul_card_filter_mem_forced`, from
-`Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`). Hence
+`Cslib.ForMathlib.Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`). Hence
 `∑ₓ 2 ^ (ι(x) / k) ≤ 2 ^ N`, where `ι(x)` is the number of directions in which `x` is isolated
 (`CNF.sum_two_rpow_card_isolated_div_le`), and a `k`-CNF has at most `2 ^ ((1 - 1 / k) N)`
 solutions isolated in every direction (`CNF.card_isolatedInputs_mul_two_rpow_le`).
@@ -72,6 +72,7 @@ solutions isolated in every direction (`CNF.card_isolatedInputs_mul_two_rpow_le`
 namespace Cslib.Logic.PL
 
 open Finset
+open Cslib.ForMathlib.Equiv.Perm (card_mul_card_filter_forall_le_eq_factorial)
 
 variable {N : ℕ}
 
@@ -189,7 +190,7 @@ private theorem factorial_le_card_mul_card_filter_mem_forced {x : BitString N} {
     {c : Clause (Fin N)} (hc : c ∈ φ) (hcrit : Critical x c i) :
     N.factorial ≤ (c.map Prod.fst).toFinset.card *
       (univ.filter fun σ : Equiv.Perm (Fin N) => i ∈ φ.forced σ x).card := by
-  refine (Fintype.card_fin N ▸ Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial
+  refine (Fintype.card_fin N ▸ card_mul_card_filter_forall_le_eq_factorial
     (S := (c.map Prod.fst).toFinset)
     (List.mem_toFinset.2 (List.mem_map.2 ⟨_, hcrit.1, rfl⟩))).ge.trans
     (Nat.mul_le_mul_left _ (card_le_card fun σ hσ => ?_))

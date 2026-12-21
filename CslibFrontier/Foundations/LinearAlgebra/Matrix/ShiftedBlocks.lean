@@ -32,20 +32,22 @@ A union bound allows arbitrary dependence between different columns.
 
 ## Main definitions
 
-* `Matrix.shiftedBlocks` copies a matrix across columns with per-row column permutations.
+* `Cslib.ForMathlib.Matrix.shiftedBlocks` copies a matrix across columns with per-row column
+  permutations.
 
 ## Main results
 
-* `Matrix.sum_cutRank_le_shiftedBlocks` sums the polar ranks of the copies.
-* `Matrix.ncard_bad_shiftedBlocks_le` amplifies a rank estimate on small cuts.
-* `Matrix.ncard_bad_shiftedBlocks_mul_le` gives a multiplicative sparse-cut variant.
+* `Cslib.ForMathlib.Matrix.sum_cutRank_le_shiftedBlocks` sums the polar ranks of the copies.
+* `Cslib.ForMathlib.Matrix.ncard_bad_shiftedBlocks_le` amplifies a rank estimate on small cuts.
+* `Cslib.ForMathlib.Matrix.ncard_bad_shiftedBlocks_mul_le` gives a multiplicative sparse-cut
+  variant.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Set
+open _root_.Matrix Set
 
 /-- Row classes supported on disjoint column classes contribute additively to rank. -/
 private theorem sum_blockRank_le_of_labels {ι κ α K : Type*} [Field K] [Finite κ]
@@ -81,10 +83,10 @@ is reused in all columns. -/
 theorem sum_cutRank_le_shiftedBlocks (M : Matrix ι ι K) (p : ι → Equiv.Perm α)
     (X : Set (ι × α)) :
     ∑ a, (M + Mᵀ).cutRank {i | (i, (p i).symm a) ∈ X} ≤
-      (M.shiftedBlocks p + (M.shiftedBlocks p)ᵀ).cutRank X := by
-  let A := M.shiftedBlocks p + (M.shiftedBlocks p)ᵀ
+      (shiftedBlocks M p + (shiftedBlocks M p)ᵀ).cutRank X := by
+  let A := shiftedBlocks M p + (shiftedBlocks M p)ᵀ
   refine (Finset.sum_le_sum fun a _ => ?_).trans
-    (A.sum_blockRank_le_of_labels X Xᶜ (fun i => p i.1 i.2) (fun i => p i.1 i.2)
+    (sum_blockRank_le_of_labels A X Xᶜ (fun i => p i.1 i.2) (fun i => p i.1 i.2)
       (fun _ _ _ _ hne => by simp [A, shiftedBlocks, hne, Ne.symm hne]) Finset.univ)
   let e (i : ι) := (i, (p i).symm a)
   have he : Function.Injective e := fun _ _ h => congrArg Prod.fst h
@@ -217,7 +219,7 @@ private theorem ncard_bad_shiftedBlocks_of_bad_shifts [DecidableEq α]
       (A.ncard : ℝ) ≤ Fintype.card (Fin m → α) * ε ∧
       ∀ s ∉ A, u ≤ {i | (i, e (s i)) ∈ X}.ncard ∧ u ≤ {i | (i, e (s i)) ∈ X}ᶜ.ncard) :
     ({w : (Fin m → α) × β |
-      let A := (M w.2).shiftedBlocks (p ∘ w.1)
+      let A := shiftedBlocks (M w.2) (p ∘ w.1)
       (A + Aᵀ).cutRank X < Fintype.card α * r}.ncard : ℝ) ≤
         Fintype.card ((Fin m → α) × β) * (Fintype.card α * (ε + δ)) := by
   rcases isEmpty_or_nonempty α with hα | hα
@@ -235,12 +237,12 @@ private theorem ncard_bad_shiftedBlocks_of_bad_shifts [DecidableEq α]
     ((Nat.cast_nonneg _).trans (h _ hYcard.ge (by omega))) (by positivity)
   let B (a : α) := {w : (Fin m → α) × β |
     (M w.2 + (M w.2)ᵀ).cutRank {i | (i, (p (w.1 i)).symm a) ∈ X} < r}
-  have hu : {w : (Fin m → α) × β | let A := (M w.2).shiftedBlocks (p ∘ w.1)
+  have hu : {w : (Fin m → α) × β | let A := shiftedBlocks (M w.2) (p ∘ w.1)
       (A + Aᵀ).cutRank X < Fintype.card α * r} ⊆ ⋃ a, B a := fun w hw => by
     by_contra hn
     refine not_le_of_gt hw (((Finset.sum_le_sum fun a _ =>
       le_of_not_gt fun ha => hn (mem_iUnion.mpr ⟨a, ha⟩)).trans' (by simp)).trans
-        ((M w.2).sum_cutRank_le_shiftedBlocks (p ∘ w.1) X))
+        (sum_cutRank_le_shiftedBlocks (M w.2) (p ∘ w.1) X))
   refine (Nat.cast_le.mpr ((ncard_le_ncard hu).trans (ncard_iUnion_le_of_fintype B))).trans ?_
   rw [Nat.cast_sum]
   refine (Finset.sum_le_sum fun a _ => ?_).trans_eq
@@ -263,7 +265,7 @@ theorem ncard_bad_shiftedBlocks_le [DecidableEq α]
     (h : ∀ Y : Set (Fin m), u ≤ Y.ncard → Y.ncard ≤ m / 2 →
       ({z | (M z + (M z)ᵀ).cutRank Y < r}.ncard : ℝ) ≤ Fintype.card β * δ) :
     ({w : (Fin m → α) × β |
-      let A := (M w.2).shiftedBlocks (p ∘ w.1)
+      let A := shiftedBlocks (M w.2) (p ∘ w.1)
       (A + Aᵀ).cutRank X < Fintype.card α * r}.ncard : ℝ) ≤
         Fintype.card ((Fin m → α) × β) *
           (Fintype.card α * (2 * Real.exp (-2 * m * γ ^ 2) + δ)) :=
@@ -286,7 +288,7 @@ theorem ncard_bad_shiftedBlocks_mul_le [DecidableEq α]
     (h : ∀ Y : Set (Fin m), u ≤ Y.ncard → Y.ncard ≤ m / 2 →
       ({z | (M z + (M z)ᵀ).cutRank Y < r}.ncard : ℝ) ≤ Fintype.card β * δ) :
     ({w : (Fin m → α) × β |
-      let A := (M w.2).shiftedBlocks (p ∘ w.1)
+      let A := shiftedBlocks (M w.2) (p ∘ w.1)
       (A + Aᵀ).cutRank X < Fintype.card α * r}.ncard : ℝ) ≤
         Fintype.card ((Fin m → α) × β) *
           (Fintype.card α * (2 * Real.exp (-(u : ℝ) / 4) + δ)) :=
@@ -298,4 +300,4 @@ theorem ncard_bad_shiftedBlocks_mul_le [DecidableEq α]
         (by linarith [ncard_shift_low_le X e u hX, ncard_shift_low_le Xᶜ e u hY]),
       fun _ hs => ⟨Nat.le_of_not_gt (hs ∘ .inl), Nat.le_of_not_gt (hs ∘ .inr)⟩⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

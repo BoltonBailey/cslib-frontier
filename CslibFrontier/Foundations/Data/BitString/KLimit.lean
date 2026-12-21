@@ -28,7 +28,8 @@ of `S` (for `k = q + 1`) precisely when some set `Q ⊆ univ.erase i` of at most
 certifies the value `x i` among all members of `S` (so `insert i Q` has size at most `k`). In a
 uniformly random order `σ` of `Fin n`, a witness set of size at most `k` containing `i` places `i`
 last with probability at least `1 / k`, forcing `i` from the earlier positions
-(`Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`). For each fixed order `σ`, the subcubes
+(`Cslib.ForMathlib.Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial`). For each fixed order
+`σ`, the subcubes
 agreeing with distinct members of `S` outside their forced coordinates are pairwise disjoint, giving
 `∑ x ∈ S, 2 ^ |forced| ≤ 2 ^ n`, and Jensen's inequality (`Cslib.ForMathlib.Real.exp_expect_le`)
 yields at most `k · |S| · (n - log₂ |S|)` non-`k`-limit pairs `(x, i)`
@@ -65,6 +66,7 @@ namespace Cslib.BitString
 
 open Finset
 open Cslib.ForMathlib.Real (exp_expect_le)
+open Cslib.ForMathlib.Equiv.Perm (card_mul_card_filter_forall_le_eq_factorial)
 open scoped BigOperators
 
 variable {n : ℕ}
@@ -150,7 +152,7 @@ theorem card_not_kLimit_neighbors_le {k : ℕ} (S : Finset (BitString n)) (hS : 
           exact hpre j (lt_of_le_of_ne (hlast j hjQ) (σ.injective.ne hji)))
     have hlast_eq : #Q * #(univ.filter fun σ : Equiv.Perm (Fin n) => ∀ u ∈ Q, σ u ≤ σ i) =
         n.factorial := by
-      convert Equiv.Perm.card_mul_card_filter_forall_le_eq_factorial hiQ
+      convert card_mul_card_filter_forall_le_eq_factorial hiQ
       exact (Fintype.card_fin n).symm
     exact hlast_eq ▸ Nat.mul_le_mul hQle (card_le_card hsub)
   -- for each order `σ`, Jensen on `exp` bounds `∑ x ∈ S, |forced|` by `|S| (n - log₂ |S|)`

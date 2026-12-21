@@ -19,7 +19,7 @@ register_result "cayley-pfaffian-sq" where
   ]
   theorems := [Cslib.ForMathlib.Matrix.pfaffian_sq]
   corollaries := [
-    Matrix.pfaffian_stdSkew,
+    Cslib.ForMathlib.Matrix.pfaffian_stdSkew,
     Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm
   ]
   review := .recorded
@@ -27,6 +27,6 @@ register_result "cayley-pfaffian-sq" where
     alternating matrix A : Matrix (Fin (2 * m)) (Fin (2 * m)) R satisfying Aᵀ = -A and \
     ∀ i, A i i = 0, proves pfaffian A ^ 2 = A.det where Cslib.ForMathlib.Matrix.pfaffian is \
     defined directly on the Wick expansion Cslib.Pfaffian.wick along List.finRange (2 * m). Also \
-    proves pfaffian (Matrix.stdSkew m) = 1 and congruent permutation scaling \
+    proves pfaffian (Cslib.ForMathlib.Matrix.stdSkew m) = 1 and congruent permutation scaling \
     Cslib.ForMathlib.Matrix.pfaffian_submatrix_perm. The 1849 Crelle journal scan was not \
     inspected locally; citation is recorded at paper level."

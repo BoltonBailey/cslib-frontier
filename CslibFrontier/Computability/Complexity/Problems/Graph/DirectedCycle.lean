@@ -26,8 +26,9 @@ The feedback set problems remove vertices (`Cslib.Complexity.Graph.deleteVerts`)
 acyclic graph exactly when every directed cycle passes through a removed vertex
 (`Cslib.Complexity.Graph.isDirAcyclic_deleteVerts_iff`).
 
-Through `Relation.acyclic_iff_forall_nodup_not_cycle_chain`, a graph is acyclic exactly when its
-adjacency relation is `Relation.Acyclic`, and through `Relation.acyclic_iff_exists_rank`,
+Through `Cslib.ForMathlib.Relation.acyclic_iff_forall_nodup_not_cycle_chain`, a graph is acyclic
+exactly when its adjacency relation is `Relation.Acyclic`, and through
+`Cslib.ForMathlib.Relation.acyclic_iff_exists_rank`,
 exactly when its declared vertices can be numbered below their number so that every arc increases
 the number (`Cslib.Complexity.Graph.isDirAcyclic_iff_exists_rank`): a topological numbering. Such
 numberings, listed along the vertex list, are the `NP` certificates of the feedback set problems
@@ -59,6 +60,9 @@ numberings, listed along the vertex list, are the `NP` certificates of the feedb
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.Relation (transGen_of_cycle_chain acyclic_iff_forall_nodup_not_cycle_chain
+  acyclic_of_rank)
+open Cslib.ForMathlib.Relation.Acyclic (exists_rank)
 
 namespace Graph
 
@@ -127,14 +131,14 @@ theorem isDirCycle_iff {G : Graph} {c : List ℕ} :
       tauto
   · rintro ⟨hne, hnd, hch⟩
     refine ⟨hne, hnd, fun v hv => ?_, hch.imp fun _ _ h => h.2.2⟩
-    obtain ⟨w, hvw, -⟩ := Relation.TransGen.head'_iff.1 (Relation.transGen_of_cycle_chain hch hv)
+    obtain ⟨w, hvw, -⟩ := Relation.TransGen.head'_iff.1 (transGen_of_cycle_chain hch hv)
     exact hvw.1
 
 /-- **Acyclicity through walks**: a graph is acyclic exactly when its adjacency relation is
 acyclic (`Relation.Acyclic`), that is, when no vertex reaches itself by a nonempty walk along arcs
 between declared vertices. -/
 theorem isDirAcyclic_iff_acyclic {G : Graph} : G.IsDirAcyclic ↔ Relation.Acyclic G.DirAdj := by
-  rw [Relation.acyclic_iff_forall_nodup_not_cycle_chain]
+  rw [acyclic_iff_forall_nodup_not_cycle_chain]
   simp only [IsDirAcyclic, isDirCycle_iff, not_and]
 
 /-- An acyclic graph has a topological numbering: its declared vertices get numbers below the
@@ -143,7 +147,7 @@ number. -/
 theorem exists_rank_of_isDirAcyclic {G : Graph} (h : G.IsDirAcyclic) :
     ∃ f : ℕ → ℕ, (∀ v ∈ G.vertices, f v < G.vertices.toFinset.card) ∧
       ∀ u v, G.DirAdj u v → f u < f v := by
-  obtain ⟨f, hlt, hf⟩ := (isDirAcyclic_iff_acyclic.1 h).exists_rank G.vertices.toFinset
+  obtain ⟨f, hlt, hf⟩ := exists_rank (isDirAcyclic_iff_acyclic.1 h) G.vertices.toFinset
     (fun _ _ h => ⟨List.mem_toFinset.2 h.1, List.mem_toFinset.2 h.2.1⟩)
   exact ⟨f, fun v hv => hlt v (List.mem_toFinset.2 hv), hf⟩
 
@@ -151,7 +155,7 @@ theorem exists_rank_of_isDirAcyclic {G : Graph} (h : G.IsDirAcyclic) :
 acyclic. -/
 theorem isDirAcyclic_of_rank {G : Graph} {f : ℕ → ℕ} (hf : ∀ u v, G.DirAdj u v → f u < f v) :
     G.IsDirAcyclic :=
-  isDirAcyclic_iff_acyclic.2 (Relation.acyclic_of_rank hf)
+  isDirAcyclic_iff_acyclic.2 (acyclic_of_rank hf)
 
 /-- **Acyclicity through topological numberings.** -/
 theorem isDirAcyclic_iff_exists_rank {G : Graph} :

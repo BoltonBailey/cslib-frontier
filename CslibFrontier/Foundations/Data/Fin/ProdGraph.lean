@@ -14,25 +14,26 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 /-!
 # Graph of a function embedded in a flattened finite product
 
-The graph `Fin.prodGraph f` of a function `f : Fin b → Fin m` is the `b`-element subset of
-`Fin (b * m)` selecting one coordinate `(j, f j)` in each block `j : Fin b` under
+The graph `Cslib.ForMathlib.Fin.prodGraph f` of a function `f : Fin b → Fin m` is the `b`-element
+subset of `Fin (b * m)` selecting one coordinate `(j, f j)` in each block `j : Fin b` under
 `finProdFinEquiv`.
 
 ## Main definitions
 
-* `Fin.prodGraph`: the graph `{finProdFinEquiv (j, f j) | j : Fin b}` in `Fin (b * m)`.
+* `Cslib.ForMathlib.Fin.prodGraph`: the graph `{finProdFinEquiv (j, f j) | j : Fin b}` in
+  `Fin (b * m)`.
 
 ## Main results
 
-* `Fin.mem_prodGraph_iff`: membership characterization via `finProdFinEquiv.symm`.
-* `Fin.card_prodGraph`: `Fin.prodGraph f` has cardinality `b`.
-* `Fin.card_inter_prodGraph`: the intersection of two graphs counts the coordinates where the
-  two functions agree.
+* `Cslib.ForMathlib.Fin.mem_prodGraph_iff`: membership characterization via `finProdFinEquiv.symm`.
+* `Cslib.ForMathlib.Fin.card_prodGraph`: `prodGraph f` has cardinality `b`.
+* `Cslib.ForMathlib.Fin.card_inter_prodGraph`: the intersection of two graphs counts the
+  coordinates where the two functions agree.
 -/
 
 public section
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
 
 open Finset
 
@@ -42,7 +43,7 @@ open Finset
   univ.map ⟨fun j : Fin b => finProdFinEquiv (j, f j),
     fun _ _ h => congrArg Prod.fst (finProdFinEquiv.injective h)⟩
 
-/-- A coordinate `u : Fin (b * m)` lies in `Fin.prodGraph f` iff its second product coordinate
+/-- A coordinate `u : Fin (b * m)` lies in `prodGraph f` iff its second product coordinate
 equals `f` of its first product coordinate. -/
 theorem mem_prodGraph_iff {b m : ℕ} (f : Fin b → Fin m) (u : Fin (b * m)) :
     u ∈ prodGraph f ↔ (finProdFinEquiv.symm u).2 = f (finProdFinEquiv.symm u).1 := by
@@ -61,7 +62,7 @@ theorem mem_prodGraph_iff {b m : ℕ} (f : Fin b → Fin m) (u : Fin (b * m)) :
 theorem card_prodGraph {b m : ℕ} (f : Fin b → Fin m) : #(prodGraph f) = b := by
   rw [prodGraph, card_map, card_univ, Fintype.card_fin]
 
-/-- The intersection of `Fin.prodGraph f` and `Fin.prodGraph g` has cardinality equal to the
+/-- The intersection of `prodGraph f` and `prodGraph g` has cardinality equal to the
 number of coordinates `j : Fin b` where `f j = g j`. -/
 theorem card_inter_prodGraph {b m : ℕ} (f g : Fin b → Fin m) :
     #(prodGraph f ∩ prodGraph g) = #{j : Fin b | f j = g j} := by
@@ -84,4 +85,4 @@ theorem card_inter_prodGraph {b m : ℕ} (f g : Fin b → Fin m) :
       rw [← hfg, hj]
   rw [heq, card_map]
 
-end Fin
+end Cslib.ForMathlib.Fin

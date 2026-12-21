@@ -31,6 +31,8 @@ set_option linter.privateModule false
 /-! ## Edwards curves and their unified addition law: checked instances -/
 namespace CslibFrontierTests.Foundations.AlgebraicGeometry.EdwardsCurve
 
+open Cslib.ForMathlib (EdwardsCurve)
+
 section TestZMod7
 
 private local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -510,7 +512,8 @@ end CslibFrontierTests.EllipticCurveHasse
 /-! ## Montgomery curve tests -/
 namespace CslibFrontierTests.Montgomery
 
-open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve _root_.MontgomeryCurve
+open WeierstrassCurve Cslib.ForMathlib.WeierstrassCurve Cslib.ForMathlib
+open Cslib.ForMathlib.MontgomeryCurve
 
 section ZMod7
 

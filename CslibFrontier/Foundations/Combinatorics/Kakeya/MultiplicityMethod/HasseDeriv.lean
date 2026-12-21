@@ -50,6 +50,7 @@ namespace Cslib.Combinatorics.Kakeya
 
 open scoped BigOperators
 open Finset
+open Cslib.ForMathlib.MvPolynomial (coeff_prod_X_add_C_pow)
 
 section HasseDeriv
 
@@ -123,7 +124,7 @@ theorem mvHasseDeriv_monomial (α β : σ →₀ ℕ) (r : R) :
     · simp [MvPolynomial.shift, IsScalarTower.algebraMap_apply R (MvPolynomial σ R),
         MvPolynomial.algebraMap_eq]
     · exact Finset.prod_congr rfl fun i _ => by rw [map_pow, MvPolynomial.shift_X]
-  rw [mvHasseDeriv, hshift, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_prod_X_add_C_pow]
+  rw [mvHasseDeriv, hshift, MvPolynomial.coeff_C_mul, coeff_prod_X_add_C_pow]
   split_ifs with hsub
   · rw [Finset.prod_mul_distrib, ← Nat.cast_prod, ← prod_choose_subset hsub,
       ← MvPolynomial.C_eq_natCast, mul_comm _ (MvPolynomial.C _), ← mul_assoc,
