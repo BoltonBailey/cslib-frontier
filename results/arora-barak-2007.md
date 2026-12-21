@@ -27,15 +27,15 @@ cannot express by pointing at a theorem. A nearby theorem is not counted as full
 ## Coverage summary
 
 Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 3.1, 6.14, 16.24, 16.26 and exercises 3 §7, 6 §3 and 7 §5 since reclassified
-as Covered, and rows 16.21, 16.23, and 16.25 reclassified as Partial (restricted-model coverage). Counts refreshed on 2026-12-19 across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
+as Covered, and rows 1.8, 16.21, 16.23, and 16.25 and exercise 1 §5 reclassified as Partial (restricted-model coverage). Counts refreshed on 2026-12-21 across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 124 | 123 | 99 | 3 | 13 | 0 | 8 | 1 | 82.9% | 0.8% |
 | Theorem | 154 | 154 | 78 | 12 | 43 | 5 | 15 | 0 | 58.4% | 0.0% |
-| Lemma | 97 | 97 | 49 | 3 | 34 | 5 | 6 | 0 | 53.6% | 0.0% |
-| Exercise | 265 | 226 | 123 | 0 | 22 | 41 | 40 | 39 | 54.4% | 14.7% |
-| **All** | **640** | **600** | **349** | **18** | **112** | **51** | **69** | **40** | **61.2%** | **6.2%** |
+| Lemma | 97 | 97 | 49 | 3 | 35 | 5 | 5 | 0 | 53.6% | 0.0% |
+| Exercise | 265 | 226 | 123 | 0 | 23 | 41 | 39 | 39 | 54.4% | 14.7% |
+| **All** | **640** | **600** | **349** | **18** | **114** | **51** | **67** | **40** | **61.2%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 
@@ -121,7 +121,7 @@ records the analysis.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 1.8, alphabet reduction | Lemma | 19 / 35 | **Endpoint not located.** The machine and encoding APIs permit finite alphabets, but no inspected compiler establishes the draft's same-tape-count simulation over $\{0,1,\square,\triangleright\}$ within $4\lceil\log |\Gamma|\rceil T$ steps. Starting complexity classes with binary machines does not prove alphabet invariance. |
+| 1.8, alphabet reduction | Lemma | 19 / 35 | **Partial.** The native theorem is `Turing.MultiTapeTM.exists_computesFunInTimeAndSpace_of_finite_alphabet` in [TimeSpace.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/AlphabetReduction/TimeSpace.lean): a function computed within time $T$ and space $S$ by a machine with $k$ work tapes and finitely many states over a finite $\Gamma \supseteq \{0,1\}$ is computed by a machine over $\{0,1\}$ with $k$ work tapes within $3\lceil\log_2 (\lvert\Gamma\rvert+1)\rceil T$ steps and $(2\lceil\log_2 (\lvert\Gamma\rvert+1)\rceil + 1) S$ visited cells, whose work tapes hold only $\square$ and $1$. Remaining: the draft's machine model. Its $k$ tapes include the input tape and a read-write output tape, and its tapes are one-way with $\triangleright$ in the first cell; as with rows 1.9 and 1.11, no constant-cost conversion between that model and the native one is supplied, and comparing the constants after enlarging the alphabet does not supply one. The native result needs neither time-constructibility of $T$ nor a Boolean range of $f$. |
 | 1.9, single work tape | Lemma | 20 / 36 | **Endpoint not located.** No inspected multitape/single-tape bridge certifies one work tape plus separate input/output and the bound $5kT^2$. Single-tape crossing-sequence results concern a different input/output model. [#800](https://github.com/cslib-community/cslib-frontier/issues/800) owns universal-simulation improvements; [#798](https://github.com/cslib-community/cslib-frontier/issues/798) is a Kolmogorov consumer, not this endpoint. |
 | 1.11, folding bidirectional tapes | Lemma | 21 / 37 | **Endpoint not located.** Native tapes are already bidirectional. No conversion to the draft's one-way model with time $4T$ was located in the machine, tape or encoding modules. |
 | 1.13, efficient universal TM | Theorem | 24 / 40 | **Partial.** `Turing.MultiTapeTM.Universal.computableInO_universal_nlogn` in [WindowedComplexity.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Universal/WindowedComplexity.lean) certifies a clocked interpreter, with time and space $O(N+(D+M+2)^6(t+1)(\log_2(t+1)+1))$: $N$ is the encoded triple length, $D$ the description length and $M$ the largest input symbol. For fixed binary machines this gives the intended clocked near-linear simulation. The [fixed unclocked interpreter](../CslibFrontier/Computability/Machines/Turing/MultiTape/Universal/UnclockedSpace.lean) has a visited-space bound. The [source-specific two-tape simulator](../CslibFrontier/Computability/Machines/Turing/MultiTape/HennieStearns/Correct.lean) realizes prefixes within both time and space bounds. A near-linear time bound for the fixed unclocked machine remains open under [#800](https://github.com/cslib-community/cslib-frontier/issues/800). The additional library space upper bound counts visited cells; it is not a conversion to the draft's ever-nonblank measure. |
