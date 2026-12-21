@@ -149,12 +149,13 @@ theorem install_word {p n links : ℕ} (D : Diagram p n links) (base : ℕ)
     exact hlit _ h
 
 /-- Endpoints sharing an address must write the bit of the same link. -/
-private theorem slotValues {p n k : ℕ} {e : Fin k × Fin 2 → Slot p n}
+theorem slotValues {p n k : ℕ} {e : Fin k × Fin 2 → Slot p n}
     (he : Function.FactorsThrough Prod.fst e) (base : ℕ) (bits : BitString k) :
     Function.FactorsThrough (fun u => (bits u.1).toNat) (address base ∘ e) :=
   fun _ _ h => congrArg (fun i => (bits i).toNat) (he (address_injective base h))
 
-private theorem installed_injective {p n k : ℕ} {e : Fin k × Fin 2 → Slot p n}
+/-- Reading either endpoint recovers the bit of a record, even for a self-link. -/
+theorem installed_injective {p n k : ℕ} {e : Fin k × Fin 2 → Slot p n}
     (he : Function.FactorsThrough Prod.fst e) (base : ℕ) (mem : ℕ → ℕ) :
     Function.Injective fun bits : BitString k =>
       Function.extend (address base ∘ e) (fun u => (bits u.1).toNat) mem := by
@@ -456,7 +457,8 @@ private theorem finish_mem {p n k : ℕ} {e : Fin k × Fin 2 → Slot p n}
 /-- The running time of the linker: twenty steps per link and two to exit the loop. -/
 @[expose] def ticks (links : ℕ) : ℕ := 20 * links + 2
 
-private theorem exec_slots {p n links : ℕ} (e : Fin links × Fin 2 → Slot p n)
+/-- The linker works for repeated slots when a shared slot identifies its record. -/
+theorem exec_slots {p n links : ℕ} (e : Fin links × Fin 2 → Slot p n)
     (he : Function.FactorsThrough Prod.fst e) (w src base : ℕ) (mem : ℕ → ℕ)
     (hsep : src + 4 * links ≤ base) (hfit : Fits w (base + p * n))
     (hproc : ∀ u, mem (src + 4 * u.1.val + 2 * u.2.val) = (e u).1.val)
