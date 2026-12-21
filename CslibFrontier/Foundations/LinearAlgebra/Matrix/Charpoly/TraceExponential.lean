@@ -117,7 +117,7 @@ end Matrix
 
 namespace Cslib.ForMathlib.Matrix
 
-open _root_.Matrix Polynomial
+open _root_.Matrix _root_.Polynomial
 
 variable {R ι : Type*} [CommRing R] [Fintype ι] [DecidableEq ι]
 
@@ -164,6 +164,8 @@ end Polynomial
 namespace Matrix
 
 open Polynomial
+open Cslib.ForMathlib.Polynomial (finiteExponential finiteExponential_differential_coeff
+  finiteExponential_coeff_zero)
 open scoped BigOperators
 
 variable {K : Type*} [Field K] [DecidableEq K]

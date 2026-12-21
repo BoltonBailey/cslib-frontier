@@ -61,7 +61,7 @@ linear in the counted value.
 
 public section
 
-open Cslib.ForMathlib.Nat (flatten_map_range_halfBit halfBit iterate_div)
+open Cslib.ForMathlib.Nat (flatten_map_range_halfBit halfBit iterate_div sum_div_two_pow_le)
 
 namespace Turing.MultiTapeTM
 
@@ -129,7 +129,7 @@ namespace ComputableInOWithOutput
 /-- **Repeated halving with emission.** From `(n, m)` in unary, round `i < m` emits
 `emit (n / 2 ^ i)` and the last value `n / 2 ^ m` is finished by `finish`, within time and space
 `O(n + m)` when `emit` and `finish` are linear in the value: the rounds cost
-`n + n / 2 + ⋯ ≤ 2 n` (`Nat.sum_div_two_pow_le`). -/
+`n + n / 2 + ⋯ ≤ 2 n` (`Cslib.ForMathlib.Nat.sum_div_two_pow_le`). -/
 theorem unary_halvings {emit finish : ℕ → List Bool}
     (hemit : ComputableInOWithOutput emit encUnary encBits (fun v => v) fun v => v)
     (hfinish : ComputableInOWithOutput finish encUnary encBits (fun v => v) fun v => v) :
@@ -161,7 +161,7 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
   have hM (x : ℕ × ℕ) : c * (cF * (x.1 / 2 ^ x.2 + 1) +
       (∑ i ∈ Finset.range x.2, (cE + 9) * (x.1 / 2 ^ i + 1)) + x.1 + 1) ≤
       c * (cF + 2 * cE + 20) * (x.1 + x.2 + 1) := by
-    have hs := Nat.sum_div_two_pow_le x.1 x.2
+    have hs := sum_div_two_pow_le x.1 x.2
     have hq : x.1 / 2 ^ x.2 ≤ x.1 := Nat.div_le_self _ _
     rw [Nat.mul_assoc]
     refine Nat.mul_le_mul_left c ?_

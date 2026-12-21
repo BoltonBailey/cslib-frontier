@@ -24,7 +24,8 @@ Defines:
 * `Cslib.Circuits.HasTreewidthLe`: canonical `SimpleGraph.treewidth` bound on `gateGraph C`.
 * `Cslib.Circuits.LinearSize`, `Cslib.Circuits.BoundedTreewidthLinearSize`, and
   `Cslib.Circuits.DuffinSeriesParallelLinearSize`: linear-size circuit classes (the last using
-  Duffin two-terminal series-parallel gate graphs `SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`,
+  Duffin two-terminal series-parallel gate graphs `Cslib.ForMathlib.SimpleGraph.IsSeriesParallel`,
+  `treewidth ≤ 2`,
   distinct from Valiant's level-labeled series-parallel VSP class in
   `CslibFrontier.Computability.Circuit.ValiantSeriesParallel`).
 * `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`: embedding of De Morgan linear-size
@@ -35,7 +36,8 @@ Defines:
   lifting `Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut` to fan-in-`≤ 2` circuits.
 
 **Model note:** `gateGraph` contains gates only (inputs excluded). Excluding inputs can only reduce
-undirected `SimpleGraph.treewidth` and preserves `SimpleGraph.IsSeriesParallel`, so lower bounds
+undirected `SimpleGraph.treewidth` and preserves `Cslib.ForMathlib.SimpleGraph.IsSeriesParallel`,
+so lower bounds
 against `gateGraph`-based classes are at least as strong as lower bounds against the full
 input+gate undirected graph. Moreover, `DuffinSeriesParallelLinearSize` uses Duffin-TTSP graphs
 (`treewidth ≤ 2`), which is incomparable with Valiant's level-labeled series-parallel (VSP)
@@ -61,7 +63,8 @@ public section
 namespace Cslib.Circuits
 
 open SimpleGraph
-open Cslib.ForMathlib.SimpleGraph (exists_treewidth_separator_cut)
+open Cslib.ForMathlib.SimpleGraph (IsSeriesParallel SeriesParallelSpec
+  exists_treewidth_separator_cut)
 
 /-! ### Circuit gate graph, treewidth, and linear-size circuit classes -/
 
@@ -101,7 +104,8 @@ that every slice `L.slice n` is computed by a circuit of size at most `c * (n + 
 
 /-- Languages decidable by linear-size `σ`-circuits whose gate-dependency graph `gateGraph C`
 (gates only, inputs excluded) is a Duffin two-terminal series-parallel (TTSP) subgraph
-(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; distinct from Valiant's level-labeled VSP
+(`Cslib.ForMathlib.SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; distinct from Valiant's
+level-labeled VSP
 circuit class `ValiantSPLinearSize`). -/
 @[expose] def DuffinSeriesParallelLinearSize {σ : Signature} (I : Interpretation σ Bool) :
     Set (Language Bool) :=

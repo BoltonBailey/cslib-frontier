@@ -29,17 +29,17 @@ public section
 
 namespace Cslib.Algorithms.ExactTriangle.CountPrime
 
-open Cslib.CyclicIntRing Cslib.Algorithms.MatrixMultiplication.Strassen
+open Cslib.CyclicIntRing Cslib.Algorithms.MatrixMultiplication.Strassen Cslib.ForMathlib.Nat
 
 /-- Native P coefficient specification, including true zero padding outside the original side. -/
 @[expose] def pCoefficients {n : ℕ} (p : ℕ) (wAC : Fin n → Fin n → ℤ) (i : ℕ) : ℤ :=
-  if h : Nat.Morton.row (i / p) < n ∧ Nat.Morton.column (i / p) < n then
+  if h : Morton.row (i / p) < n ∧ Morton.column (i / p) < n then
     if i % p = (wAC ⟨_, h.1⟩ ⟨_, h.2⟩ % (p : ℤ)).toNat then 1 else 0
   else 0
 
 /-- Native Q coefficient specification; the original BC coordinates are transposed. -/
 @[expose] def qCoefficients {n : ℕ} (p : ℕ) (wBC : Fin n → Fin n → ℤ) (i : ℕ) : ℤ :=
-  if h : Nat.Morton.row (i / p) < n ∧ Nat.Morton.column (i / p) < n then
+  if h : Morton.row (i / p) < n ∧ Morton.column (i / p) < n then
     if i % p = (wBC ⟨_, h.2⟩ ⟨_, h.1⟩ % (p : ℤ)).toNat then 1 else 0
   else 0
 
@@ -60,7 +60,7 @@ private noncomputable def pad {n p : ℕ} (M : Matrix (Fin n) (Fin n) (CyclicInt
 private theorem pCoefficients_eq {n p : ℕ} (hp : p ≠ 0) (wAC : Fin n → Fin n → ℤ) :
     pCoefficients p wAC = coefficients hp (pad (matP wAC p)) := by
   funext i
-  by_cases h : Nat.Morton.row (i / p) < n ∧ Nat.Morton.column (i / p) < n
+  by_cases h : Morton.row (i / p) < n ∧ Morton.column (i / p) < n
   · simp only [pCoefficients, coefficients, pad, dite_eq_left h, matP, Matrix.of_apply,
       coeff_x_pow]
     rw [Nat.mod_eq_of_lt (show (wAC ⟨_, h.1⟩ ⟨_, h.2⟩ % (p : ℤ)).toNat < p from
@@ -85,10 +85,10 @@ has exactly the existing cyclic matrix-product meaning, including power-of-two p
 theorem multiply_entry_eq_coeff {n p k : ℕ} (hp : p ≠ 0) (hn : n ≤ 2 ^ k)
     (wBC wAC : Fin n → Fin n → ℤ) (a b : Fin n) (r : ℕ) (hr : r < p) :
     multiply p k (pCoefficients p wAC) (qCoefficients p wBC)
-      (Nat.Morton.index a b * p + r) =
+      (Morton.index a b * p + r) =
       CyclicIntRing.coeff hp r ((matP wAC p * matQ wBC p) a b) := by
-  have hi := Nat.Morton.index_lt (a.isLt.trans_le hn) (b.isLt.trans_le hn)
-  have hidx : Nat.Morton.index a b * p + r < 4 ^ k * p := by
+  have hi := Morton.index_lt (a.isLt.trans_le hn) (b.isLt.trans_le hn)
+  have hidx : Morton.index a b * p + r < 4 ^ k * p := by
     simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hi hr
   rw [multiply_eq_coefficients hp k (pad (matP wAC p)) (pad (matQ wBC p))
     (pCoefficients p wAC) (qCoefficients p wBC)
@@ -101,9 +101,9 @@ vertices. Native signed-to-unsigned extraction uses this bound before every sum.
 theorem multiply_entry_bounds {n p k : ℕ} (hp : p ≠ 0) (hn : n ≤ 2 ^ k)
     (wBC wAC : Fin n → Fin n → ℤ) (a b : Fin n) (r : ℕ) (hr : r < p) :
     0 ≤ multiply p k (pCoefficients p wAC) (qCoefficients p wBC)
-        (Nat.Morton.index a b * p + r) ∧
+        (Morton.index a b * p + r) ∧
       multiply p k (pCoefficients p wAC) (qCoefficients p wBC)
-        (Nat.Morton.index a b * p + r) ≤ (n : ℤ) := by
+        (Morton.index a b * p + r) ≤ (n : ℤ) := by
   classical
   rw [multiply_entry_eq_coeff hp hn wBC wAC a b r hr,
     coeff_matP_mul_matQ wBC wAC hp a b r hr]
@@ -119,7 +119,7 @@ finite recursion. The depth controls zero padding; it is not a supplied multipli
 @[expose] def count {n : ℕ} (p k : ℕ) (wAB wBC wAC : Fin n → Fin n → ℤ) : ℤ :=
   ∑ a : Fin n, ∑ b : Fin n,
     multiply p k (pCoefficients p wAC) (qCoefficients p wBC)
-      (Nat.Morton.index a b * p + ((-wAB a b) % (p : ℤ)).toNat)
+      (Morton.index a b * p + ((-wAB a b) % (p : ℤ)).toNat)
 
 /-- The finite coefficient algorithm counts exactly the existing modular-zero predicate,
 for every nonzero modulus and every power-of-two padding covering the input. -/

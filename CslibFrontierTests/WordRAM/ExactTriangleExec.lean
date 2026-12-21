@@ -470,7 +470,7 @@ These interpreter examples do not supply the general native correctness or resou
 namespace CslibFrontierTests.WordRAMCountPrime
 
 open Cslib.WordRAM Cslib.WordRAM.Signed
-open Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime
+open Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime Cslib.ForMathlib.Nat
 
 private def weights (xs : List ℤ) : List ℕ := xs.map encode
 
@@ -511,8 +511,8 @@ example : Cslib.Algorithms.ExactTriangle.CountPrime.count 2 1
       (fun i j : Fin 2 => b[i.val * 2 + j.val]!)
       (fun i j : Fin 2 => c[i.val * 2 + j.val]!) 2 = 4 := by decide
 
-example : Nat.Morton.index 1 2 = 6 ∧ Nat.Morton.index 2 1 = 9 ∧
-    Nat.Morton.row 15 = 3 ∧ Nat.Morton.column 15 = 3 := by decide
+example : Morton.index 1 2 = 6 ∧ Morton.index 2 1 = 9 ∧
+    Morton.row 15 = 3 ∧ Morton.column 15 = 3 := by decide
 
 -- Asymmetric BC verifies that the native construction really performs the required transpose.
 #guard match entryProgram.eval 20 100000 (initial 2 2 a b c) with

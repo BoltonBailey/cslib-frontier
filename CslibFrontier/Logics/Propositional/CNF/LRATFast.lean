@@ -110,6 +110,7 @@ public section
 namespace Cslib.Logic.PL
 
 open Std.Tactic.BVDecide (LRAT.IntAction)
+open Cslib.ForMathlib.Array (setGrow getD_setGrow getD_setIfInBounds_self)
 
 namespace CNF
 
@@ -118,12 +119,12 @@ namespace CNF
 /-- The database of clauses indexed by number, holding the clauses of an association list; an
 earlier entry shadows a later one with the same number. -/
 private def dbOfList (l : List (ℕ × Clause ℕ)) : Array (Option (Clause ℕ)) :=
-  l.foldr (fun e db => Array.setGrow db e.1 none (some e.2)) #[]
+  l.foldr (fun e db => setGrow db e.1 none (some e.2)) #[]
 
 private theorem getD_dbOfList (l : List (ℕ × Clause ℕ)) (n : ℕ) :
     (dbOfList l).getD n none = l.lookup n :=
   l.rec rfl fun _ _ ih => by
-    rw [dbOfList, List.foldr_cons, ← dbOfList, Array.getD_setGrow, ih, List.lookup_cons_eq_ite]
+    rw [dbOfList, List.foldr_cons, ← dbOfList, getD_setGrow, ih, List.lookup_cons_eq_ite]
 
 /-- Delete the clauses with the given numbers. -/
 private def deleteAll (db : Array (Option (Clause ℕ))) (ids : List ℕ) :
@@ -133,7 +134,7 @@ private def deleteAll (db : Array (Option (Clause ℕ))) (ids : List ℕ) :
 private theorem getD_deleteAll (db : Array (Option (Clause ℕ))) (ids : List ℕ) (n : ℕ) :
     (deleteAll db ids).getD n none = if ids.contains n then none else db.getD n none :=
   ids.rec (fun _ => rfl) (fun i _ ih _ => by
-    rw [deleteAll, List.foldl_cons, ← deleteAll, ih, Array.getD_setIfInBounds_self]
+    rw [deleteAll, List.foldl_cons, ← deleteAll, ih, getD_setIfInBounds_self]
     by_cases h : n = i <;> simp [h]) db
 
 /-- Whether `f n c` holds for every clause `c` stored under a number `n`. -/
@@ -159,7 +160,7 @@ private def isTrue (asg : Array Bool) (l : Literal ℕ) : Bool := asg.getD (litI
 
 /-- Mark the literal true. -/
 private def assign (asg : Array Bool) (l : Literal ℕ) : Array Bool :=
-  Array.setGrow asg (litIdx l) false true
+  setGrow asg (litIdx l) false true
 
 /-- Mark the literals true. -/
 private def assignAll (asg : Array Bool) (ls : List (Literal ℕ)) : Array Bool :=
@@ -171,7 +172,7 @@ private def unassign (asg : Array Bool) (ls : List (Literal ℕ)) : Array Bool :
 
 private theorem isTrue_assign (asg : Array Bool) (l l' : Literal ℕ) :
     isTrue (assign asg l) l' = (l' == l || isTrue asg l') := by
-  simp only [isTrue, assign, Array.getD_setGrow, litIdx_inj]
+  simp only [isTrue, assign, getD_setGrow, litIdx_inj]
   by_cases h : l' = l <;> simp [h]
 
 @[local simp] private theorem isTrue_assignAll (asg : Array Bool) (ls : List (Literal ℕ))
@@ -183,7 +184,7 @@ private theorem isTrue_assign (asg : Array Bool) (l l' : Literal ℕ) :
     (l' : Literal ℕ) : isTrue (unassign asg ls) l' = (isTrue asg l' && !ls.contains l') := by
   rw [unassign, ← List.foldl_hom (fun a => isTrue a l') (g₂ := fun ok l => ok && !(l' == l))
     (fun _ l => by
-      simp only [isTrue, Array.getD_setIfInBounds_self, litIdx_inj]
+      simp only [isTrue, getD_setIfInBounds_self, litIdx_inj]
       by_cases h : l' = l <;> simp [h]),
     foldl_and_eq_and_all, List.contains_eq_any_beq, List.not_any_eq_all_not]
 
@@ -215,21 +216,21 @@ private def checkLRATFastAux (lpr : Bool) :
     match readWitness lpr (Clause.ofDIMACS c.toList) with
     | some (cl, w) =>
       prWith (db.getD · none) (allArray db) cl w hints.toList [] &&
-        checkLRATFastAux lpr (Array.setGrow db id none (some cl)) asg rest
+        checkLRATFastAux lpr (setGrow db id none (some cl)) asg rest
     | none =>
       let cl := Clause.ofDIMACS c.toList
       let neg := cl.map Std.Sat.Literal.negate
       let r := propagateFast db (assignAll asg neg) neg hints.toList
-      r.1 && checkLRATFastAux lpr (Array.setGrow db id none (some cl)) r.2 rest
+      r.1 && checkLRATFastAux lpr (setGrow db id none (some cl)) r.2 rest
   | db, asg, .addRat id c _ rup rat :: rest =>
     match readWitness lpr (Clause.ofDIMACS c.toList) with
     | some (cl, w) =>
       prWith (db.getD · none) (allArray db) cl w rup.toList (ratHintList rat) &&
-        checkLRATFastAux lpr (Array.setGrow db id none (some cl)) asg rest
+        checkLRATFastAux lpr (setGrow db id none (some cl)) asg rest
     | none =>
       let cl := Clause.ofDIMACS c.toList
       ratWith (db.getD · none) (allArray db) cl rup.toList (ratHintList rat) &&
-        checkLRATFastAux lpr (Array.setGrow db id none (some cl)) asg rest
+        checkLRATFastAux lpr (setGrow db id none (some cl)) asg rest
   | db, asg, .del ids :: rest => checkLRATFastAux lpr (deleteAll db ids.toList) asg rest
 
 /-- **The array-based LRAT checker**: it accepts exactly the certificates that
@@ -270,7 +271,7 @@ private theorem checkLRATFastAux_eq (lpr : Bool) {db : Array (Option (Clause ℕ
     checkLRATFastAux lpr db asg cert = checkLRATRatAux lpr L cert := by
   have hset {db} {L : List (ℕ × Clause ℕ)} (hdb : ∀ n, db.getD n none = L.lookup n)
       (id : ℕ) (cl : Clause ℕ) (n : ℕ) :=
-    ((Array.getD_setGrow db id n none (some cl)).trans
+    ((getD_setGrow db id n none (some cl)).trans
       (congrArg (if n = id then some cl else ·) (hdb n))).trans
       (List.lookup_cons_eq_ite id n cl L).symm
   have hall {db : Array (Option (Clause ℕ))} {L : List (ℕ × Clause ℕ)}

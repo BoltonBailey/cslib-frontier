@@ -16,7 +16,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Finite polynomial exponentials
 
-`Polynomial.finiteExponential D G` is the sum of `G^j / j!` for `j ≤ D`.
+`Cslib.ForMathlib.Polynomial.finiteExponential D G` is the sum of `G^j / j!` for `j ≤ D`.
 Its differential equation holds through degree `D - 1` when `G` has zero constant term
 and the integers `1, …, D` are nonzero in the coefficient field. The degree bound also
 controls finite-field coefficient extraction.
@@ -27,7 +27,9 @@ Adapted from the finite-exponential argument in
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial
 
 open scoped BigOperators
 
@@ -96,4 +98,4 @@ theorem finiteExponential_coeff_zero (D : ℕ) (G : K[X]) (hG : G.coeff 0 = 0) :
   simp only [coeff_zero_eq_eval_zero, eval_mul, eval_C, eval_pow] at hG ⊢
   simp [hG]
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

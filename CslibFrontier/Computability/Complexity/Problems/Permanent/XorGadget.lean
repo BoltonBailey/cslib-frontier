@@ -76,6 +76,8 @@ is unresolved, but the figure is present. Two points of the formalization go bey
 public section
 
 open Finset Matrix Equiv Sum Function
+open Cslib.ForMathlib.Matrix (map_permOnList permOn permOnList permOn_laplace permOn_map_map
+  permOn_univ_eq_sum permanent_eq_permOn sum_perm_filter_eq_mul_permOn)
 
 namespace Cslib.Complexity.XorGadget
 

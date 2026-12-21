@@ -13,8 +13,8 @@ public import Mathlib.Data.Nat.Digits.Lemmas
 /-!
 # Morton indexing for square matrices
 
-`Nat.Morton.index a b` interleaves the binary row and column digits, with the row digit in
-the higher bit of each pair. Its inverse projections are `row` and `column`. For a square
+`Cslib.ForMathlib.Nat.Morton.index a b` interleaves the binary row and column digits, with the row
+digit in the higher bit of each pair. Its inverse projections are `row` and `column`. For a square
 of side `2^(k+1)`, the four contiguous blocks of length `4^k` are exactly its four quadrants.
 
 These elementary digit identities adapt Spec/Sec3/Theorem17/ZOrder.lean, lines 39–151, at
@@ -24,7 +24,7 @@ will compute the spread table in memory; these definitions do not supply a table
 
 public section
 
-namespace Nat.Morton
+namespace Cslib.ForMathlib.Nat.Morton
 
 /-- Move each binary digit to an even position, preserving its least-significant-first order. -/
 @[expose] def spread (i : ℕ) : ℕ := Nat.ofDigits 4 (Nat.digits 2 i)
@@ -144,4 +144,4 @@ theorem row_column_lt {k z : ℕ} (hz : z < 4 ^ k) : row z < 2 ^ k ∧ column z 
     have := ih (z := z / 4) (by rw [pow_succ] at hz; omega)
     rw [row_eq, column_eq, pow_succ]; omega
 
-end Nat.Morton
+end Cslib.ForMathlib.Nat.Morton

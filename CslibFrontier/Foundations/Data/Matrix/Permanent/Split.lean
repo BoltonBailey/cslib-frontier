@@ -15,37 +15,41 @@ import CslibFrontier.Tactic.UpdateSimp
 /-!
 # Permanents between row and column sets
 
-For finite sets `S` and `T` of indices, `Matrix.permOn M S T` sums, over the bijections `f` from
-`S` onto `T`, the products `∏ i ∈ S, M i (f i)`. A bijection is represented by a function on the
-whole index type that is the identity outside `S` (`Matrix.bijOn`). When `S` and `T` have
-different sizes there is no bijection and the sum is `0`; the permanent is `permOn M univ univ`
-(`Matrix.permanent_eq_permOn`).
+For finite sets `S` and `T` of indices, `Cslib.ForMathlib.Matrix.permOn M S T` sums, over the
+bijections `f` from `S` onto `T`, the products `∏ i ∈ S, M i (f i)`. A bijection is represented by a
+function on the whole index type that is the identity outside `S` (`Cslib.ForMathlib.Matrix.bijOn`).
+When `S` and `T` have different sizes there is no bijection and the sum is `0`; the permanent is
+`permOn M univ univ` (`Cslib.ForMathlib.Matrix.permanent_eq_permOn`).
 
 These sums are the minors of the permanent. They split along a subset of the rows: for
 `S' ⊆ S`, `permOn M S T` is the sum over `T' ⊆ T` of `permOn M S' T' * permOn M (S \ S') (T \ T')`
-(`Matrix.permOn_split`), the generalized Laplace expansion. For a sum of two matrices,
-`permOn (A + C) S T` is the sum over `S' ⊆ S` and `T' ⊆ T` of
-`permOn A S' T' * permOn C (S \ S') (T \ T')` (`Matrix.permOn_add`). This is how the
-cycle-cover analysis of gadget constructions, such as those of Valiant's theorem
+(`Cslib.ForMathlib.Matrix.permOn_split`), the generalized Laplace expansion. For a sum of two
+matrices, `permOn (A + C) S T` is the sum over `S' ⊆ S` and `T' ⊆ T` of
+`permOn A S' T' * permOn C (S \ S') (T \ T')` (`Cslib.ForMathlib.Matrix.permOn_add`). This is how
+the cycle-cover analysis of gadget constructions, such as those of Valiant's theorem
 [Valiant][Valiant1979], is carried out on matrices.
 
 ## Main definitions
 
-* `Matrix.bijOn`: the functions mapping `S` bijectively onto `T` and fixing everything else.
-* `Matrix.permOn`: the permanent sum between a row set and a column set.
-* `Matrix.permOnList`: Laplace expansion along explicit lists of rows and columns, for computation.
+* `Cslib.ForMathlib.Matrix.bijOn`: the functions mapping `S` bijectively onto `T` and fixing
+  everything else.
+* `Cslib.ForMathlib.Matrix.permOn`: the permanent sum between a row set and a column set.
+* `Cslib.ForMathlib.Matrix.permOnList`: Laplace expansion along explicit lists of rows and columns,
+  for computation.
 
 ## Main results
 
-* `Matrix.permanent_eq_permOn`: the permanent is the sum between all rows and all columns.
-* `Matrix.permOn_split`: generalized Laplace expansion along a set of rows.
-* `Matrix.permOn_add`: the permanent sum of a sum of two matrices.
-* `Matrix.permOn_laplace`: expansion along one row.
-* `Matrix.permOn_map_map`: reindexing the rows and the columns along embeddings.
-* `Matrix.sum_perm_filter_eq_mul_permOn`: the permutations with prescribed images of a set of
-  rows contribute the prescribed entries times a permanent sum of the other rows.
-* `Matrix.permOn_eq_permOnList`: `permOn` evaluated by `permOnList`.
-* `Matrix.permOn_eq_card`: for a 0/1 matrix, `permOn` counts the bijections along `1`-entries.
+* `Cslib.ForMathlib.Matrix.permanent_eq_permOn`: the permanent is the sum between all rows and all
+  columns.
+* `Cslib.ForMathlib.Matrix.permOn_split`: generalized Laplace expansion along a set of rows.
+* `Cslib.ForMathlib.Matrix.permOn_add`: the permanent sum of a sum of two matrices.
+* `Cslib.ForMathlib.Matrix.permOn_laplace`: expansion along one row.
+* `Cslib.ForMathlib.Matrix.permOn_map_map`: reindexing the rows and the columns along embeddings.
+* `Cslib.ForMathlib.Matrix.sum_perm_filter_eq_mul_permOn`: the permutations with prescribed images
+  of a set of rows contribute the prescribed entries times a permanent sum of the other rows.
+* `Cslib.ForMathlib.Matrix.permOn_eq_permOnList`: `permOn` evaluated by `permOnList`.
+* `Cslib.ForMathlib.Matrix.permOn_eq_card`: for a 0/1 matrix, `permOn` counts the bijections along
+  `1`-entries.
 
 ## References
 
@@ -56,7 +60,9 @@ cycle-cover analysis of gadget constructions, such as those of Valiant's theorem
 
 open Finset
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {V R : Type*} [Fintype V] [DecidableEq V] [CommSemiring R]
 
@@ -194,9 +200,9 @@ theorem permOn_split (M : Matrix V V R) {S S' : Finset V} (hS' : S' ⊆ S) (T : 
     rw [permOn_laplace M haS T, hsdiff]
     simp_rw [ih hS'sub, mul_sum, permOn_laplace M (mem_insert_self a S'), erase_insert ha, sum_mul]
     rw [← sum_sigma (s := T) (t := fun j => (T.erase j).powerset)
-        (f := fun x => M a x.1 * (M.permOn S' x.2 * M.permOn (S.erase a \ S') (T.erase x.1 \ x.2))),
+      (f := fun x => M a x.1 * (permOn M S' x.2 * permOn M (S.erase a \ S') (T.erase x.1 \ x.2))),
       ← sum_sigma (s := T.powerset) (t := fun T' => T')
-        (f := fun y => M a y.2 * M.permOn S' (y.1.erase y.2) * M.permOn (S.erase a \ S') (T \ y.1))]
+      (f := fun y => M a y.2 * permOn M S' (y.1.erase y.2) * permOn M (S.erase a \ S') (T \ y.1))]
     refine sum_nbij' (fun x => ⟨insert x.1 x.2, x.1⟩) (fun y => ⟨y.2, y.1.erase y.2⟩)
       ?_ ?_ ?_ ?_ ?_
     · rintro ⟨j, U⟩ hx
@@ -383,4 +389,4 @@ theorem permOn_eq_card {M : Matrix V V ℤ} (hM : ∀ i j, M i j = 0 ∨ M i j =
   · obtain ⟨i, hi, hne⟩ := not_forall₂.1 h
     exact prod_eq_zero hi ((hM i (f i)).resolve_right hne)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

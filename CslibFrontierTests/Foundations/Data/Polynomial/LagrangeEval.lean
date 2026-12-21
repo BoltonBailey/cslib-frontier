@@ -194,7 +194,9 @@ end CslibFrontierTests.RingLagrange
 namespace CslibFrontierTests.TaperedHermite
 
 open Finset Polynomial
-open Cslib.ForMathlib.Polynomial (hermiteBasis)
+open Cslib.ForMathlib (sum_Ico_erase_zero_padicValInt_two)
+open Cslib.ForMathlib.Polynomial (hermiteBasis padicValRat_eval_zero_hermiteBasis_dyadic
+  neg_le_padicValRat_eval_zero_hermiteBasis_taper)
 
 /-! ### Valuations on the grid `[-4, 4)`
 

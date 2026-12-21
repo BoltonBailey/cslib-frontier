@@ -74,6 +74,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Finset MvPolynomial
+open Cslib.ForMathlib.Matrix (mem_bijOn permOn permOnList permanent_eq_permOn)
 
 universe u
 
@@ -121,14 +122,14 @@ private theorem card_finset_fin2 : ∀ s : Finset (Fin 2),
 
 private theorem gadgetMatrix_minors {R : Type*} [CommRing R] {half y : R}
     (hhalf : 2 * half = 1) (hy : y * y = y) (O I : Finset (Fin 2)) :
-    Matrix.permOnList (gadgetMatrix half y) (mergeKept O) (mergeKept I) =
+    permOnList (gadgetMatrix half y) (mergeKept O) (mergeKept I) =
       y ^ I.card *
-        Matrix.permOnList (1 : Matrix (Fin 4) (Fin 4) R) (mergeKept O) (mergeKept I) := by
+        permOnList (1 : Matrix (Fin 4) (Fin 4) R) (mergeKept O) (mergeKept I) := by
   rw [card_finset_fin2 I]
   by_cases ho₀ : 0 ∈ O <;> by_cases ho₁ : 1 ∈ O <;>
     by_cases hi₀ : 0 ∈ I <;> by_cases hi₁ : 1 ∈ I <;>
     simp only [mergeKept, ho₀, ho₁, hi₀, hi₁, ↓reduceIte, List.nil_append, List.cons_append,
-      Matrix.permOnList, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      permOnList, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       List.erase_cons_head, List.erase_cons_tail, beq_iff_eq, Fin.reduceEq, not_false_eq_true,
       gadgetMatrix, Matrix.of_apply, Matrix.one_apply, Matrix.cons_val', Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val_fin_one, Matrix.cons_val, Fin.isValue,
@@ -143,8 +144,8 @@ private theorem gadgetMatrix_minors {R : Type*} [CommRing R] {half y : R}
 private theorem permOn_scale_cols {V R : Type*} [Fintype V] [DecidableEq V] [CommSemiring R]
     {D D' : Matrix V V R} {C : Finset V} {y : R}
     (hscale : ∀ i j, D' i j = if j ∈ C then y * D i j else D i j) (S T : Finset V) :
-    Matrix.permOn D' S T = y ^ (T ∩ C).card * Matrix.permOn D S T := by
-  rw [Matrix.permOn, Matrix.permOn, Finset.mul_sum]
+    permOn D' S T = y ^ (T ∩ C).card * permOn D S T := by
+  rw [permOn, permOn, Finset.mul_sum]
   refine Finset.sum_congr rfl fun f hf => ?_
   have hprod : ∏ i ∈ S, D' i (f i) =
       (∏ i ∈ S, if f i ∈ C then y else 1) * ∏ i ∈ S, D i (f i) := by
@@ -152,7 +153,7 @@ private theorem permOn_scale_cols {V R : Type*} [Fintype V] [DecidableEq V] [Com
     refine Finset.prod_congr rfl fun i _ => ?_
     rw [hscale]
     split_ifs <;> simp
-  obtain ⟨hmem, hinj, hsurj, -⟩ := Matrix.mem_bijOn.1 hf
+  obtain ⟨hmem, hinj, hsurj, -⟩ := mem_bijOn.1 hf
   have hbij : (∏ i ∈ S, if f i ∈ C then y else 1) = ∏ j ∈ T, if j ∈ C then y else 1 :=
     Finset.prod_bij (fun i _ => f i) hmem hinj
       (fun t ht => Exists.elim (hsurj t ht) fun i ⟨hi, hfi⟩ => ⟨i, hi, hfi⟩) (fun _ _ => rfl)
@@ -168,8 +169,8 @@ private theorem permanent_fromBlocks_gadget {α R : Type*} [Fintype α] [Decidab
     (hC : ∀ k : Fin 4, k ≠ 0 → k ≠ 1 → ∀ j, C k j = 0) :
     (Matrix.fromBlocks M₀ B C H).permanent =
       ∑ O : Finset (Fin 2), ∑ I : Finset (Fin 2),
-        Matrix.permOnList H (mergeKept O) (mergeKept I) *
-          Matrix.permOn (Matrix.fromBlocks M₀ B C 0)
+        permOnList H (mergeKept O) (mergeKept I) *
+          permOn (Matrix.fromBlocks M₀ B C 0)
             (Finset.univ \ Finset.univ.map Function.Embedding.inr ∪
               (O.map mergePort).map Function.Embedding.inr)
             (Finset.univ \ Finset.univ.map Function.Embedding.inr ∪
@@ -177,7 +178,7 @@ private theorem permanent_fromBlocks_gadget {α R : Type*} [Fintype α] [Decidab
   have hadd : Matrix.fromBlocks M₀ B C H =
       Matrix.fromBlocks 0 0 0 H + Matrix.fromBlocks M₀ B C 0 := by
     ext (i | i) (j | j) <;> simp
-  rw [hadd, Matrix.permanent_eq_permOn,
+  rw [hadd, permanent_eq_permOn,
     Matrix.permOn_add_of_gadget Function.Embedding.inr mergePort mergePort _ _
       (by rintro (_ | k) hi (_ | _) <;> first | rfl | exact (hi k rfl).elim)
       (by rintro (_ | k) hj (_ | _) <;> first | rfl | exact (hj k rfl).elim)

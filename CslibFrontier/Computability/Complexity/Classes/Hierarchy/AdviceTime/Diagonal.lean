@@ -323,7 +323,7 @@ private theorem adviceTimeDiagonal_branch_bounds (Da Dr Dlog : ℕ)
     refine hscale_Z ?_
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one,
       Cslib.BitString.length_enumList]
-    have hsd := Nat.sum_div_two_pow_le (2 ^ w) (2 ^ r)
+    have hsd := Cslib.ForMathlib.Nat.sum_div_two_pow_le (2 ^ w) (2 ^ r)
     have h2r_le_2w : 2 ^ r ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
     linarith
   have hQ_T : 256 * ((Cslib.BitString.enumList w).length + 1) * Z0 ≤ 256 * 9 * M * T := by

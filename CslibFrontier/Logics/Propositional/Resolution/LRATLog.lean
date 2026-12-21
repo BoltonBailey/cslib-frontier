@@ -51,6 +51,7 @@ empty-clause step, given hints refuting the empty clause, gives a RUP-only (LRUP
 namespace Cslib.Logic.PL.CNF
 
 open Std.Tactic.BVDecide (LRAT.IntAction)
+open Cslib.ForMathlib.Array (setGrow getD_setGrow getD_setIfInBounds_self)
 
 /-- **An index in chunks**: the entries by number, in arrays of `256`, so that updating a shared
 index copies the array of chunks and one chunk rather than every entry. -/
@@ -64,7 +65,7 @@ def chunkGet {α : Type} (a : Chunks α) (i : ℕ) : Option α :=
 def chunkSet {α : Type} (a : Chunks α) (i : ℕ) (x : Option α) : Chunks α :=
   let k := i / 256
   let a := if k < a.size then a else a ++ Array.replicate (k + 1 - a.size) #[]
-  a.modify k fun c => c.setGrow (i % 256) none x
+  a.modify k fun c => setGrow c (i % 256) none x
 
 theorem chunkGet_empty {α : Type} (j : ℕ) : chunkGet (#[] : Chunks α) j = none := by
   simp [chunkGet]
@@ -89,7 +90,7 @@ private theorem chunkGet_modify {α : Type} (a : Chunks α) (i j : ℕ) (x : Opt
 theorem chunkGet_chunkSet {α : Type} (a : Chunks α) (i j : ℕ) (x : Option α) :
     chunkGet (chunkSet a i x) j = if j = i then x else chunkGet a j := by
   dsimp only [chunkSet]
-  rw [chunkGet_modify _ i j x _ (fun c => Array.getD_setGrow c _ _ none x)
+  rw [chunkGet_modify _ i j x _ (fun c => getD_setGrow c _ _ none x)
     (.inl (by split <;> grind))]
   split
   · rfl
@@ -101,7 +102,7 @@ def chunkClear {α : Type} (a : Chunks α) (i : ℕ) : Chunks α :=
 
 theorem chunkGet_chunkClear {α : Type} (a : Chunks α) (i j : ℕ) :
     chunkGet (chunkClear a i) j = if j = i then none else chunkGet a j :=
-  chunkGet_modify a i j none _ (fun c => Array.getD_setIfInBounds_self c _ _ none) (.inr rfl)
+  chunkGet_modify a i j none _ (fun c => getD_setIfInBounds_self c _ _ none) (.inr rfl)
 
 /-- Clearing the entries `is` of a chunked index, in place. -/
 theorem chunkGet_foldl_chunkClear {α : Type} (is : List ℕ) (a : Chunks α) (j : ℕ) :

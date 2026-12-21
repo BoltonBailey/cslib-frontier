@@ -575,7 +575,7 @@ theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
           ∑ j ∈ Finset.range k, ((w - 1) / 2) / 2 ^ j :=
         Finset.sum_congr rfl fun j _ => by rw [pow_succ', ← Nat.div_div_eq_div_mul]
       rw [hshift]
-      exact (Nat.sum_div_two_pow_le ((w - 1) / 2) k).trans (by omega)
+      exact (Cslib.ForMathlib.Nat.sum_div_two_pow_le ((w - 1) / 2) k).trans (by omega)
     omega
   have hclogP : Nat.clog 2 (w - 1) ≤ k := Nat.clog_mono_right 2 (Nat.sub_le w 1)
   have hcost (f : Op → ℕ) : (binaryWeightInverter w).program.cost f =

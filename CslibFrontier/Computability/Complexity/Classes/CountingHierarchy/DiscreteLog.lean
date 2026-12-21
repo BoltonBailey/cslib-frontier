@@ -26,6 +26,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.ZMod (generatorLogSum generatorLogSum_spec)
 
 /-- Sum matching exponents below `p - 1`, reducing the target modulo `p`. This is total for every
 modulus, base and target; its logarithm specification requires a primitive prime-field base. -/
@@ -34,8 +35,8 @@ modulus, base and target; its logarithm specification requires a primitive prime
 
 /-- The natural matching-exponent sum agrees with its prime-field algebraic counterpart. -/
 theorem modularLogSum_eq_generatorLogSum {p : ℕ} (hp : p ≠ 0) (g x : ℕ) :
-    modularLogSum p g x = ZMod.generatorLogSum p (g : ZMod p) (x : ZMod p) := by
-  unfold modularLogSum ZMod.generatorLogSum
+    modularLogSum p g x = generatorLogSum p (g : ZMod p) (x : ZMod p) := by
+  unfold modularLogSum generatorLogSum
   refine Finset.sum_congr rfl fun e _ => if_congr ?_ rfl rfl
   rw [powMod_of_ne_zero hp]
   simpa only [Nat.cast_pow] using (ZMod.natCast_eq_natCast_iff' (g ^ e) x p).symm
@@ -64,6 +65,6 @@ theorem modularLogSum_spec {p : ℕ} [Fact p.Prime] {g x : ℕ}
     (hg : IsPrimitiveRoot (g : ZMod p) (p - 1)) (hx : (x : ZMod p) ≠ 0) :
     modularLogSum p g x < p - 1 ∧ (g : ZMod p) ^ modularLogSum p g x = x := by
   rw [modularLogSum_eq_generatorLogSum (Fact.out : p.Prime).ne_zero]
-  exact ZMod.generatorLogSum_spec hg hx
+  exact generatorLogSum_spec hg hx
 
 end Cslib.Complexity

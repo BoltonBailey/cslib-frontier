@@ -25,27 +25,29 @@ Chinese-remainder form (D.9) (`Polynomial.eval_eq_sum_hermiteBasis_mul_hermiteQu
 
 For a node `t` of valuation `i`,
 `v₂ (E_t(0)) = ∑_{i < j ≤ a} 2 ^ (a - j) (j - i) (m j - m i)`
-(`Polynomial.padicValRat_eval_zero_hermiteBasis_dyadic`), the middle expression of (D.10). The
-proof pairs `q` with the reflection of `t - q` into the grid: points of valuation below `i`
-contribute `0`, and the points of valuation `i` cancel the `i`-part of those above `i`. Counting
-the points of each valuation on the grid (`sum_Ico_erase_zero_padicValInt_two`) gives
-the closed form. If `m` drops by at most `h` per level, as the taper `m i = h * max(0, u - i)`
-does, then `v₂ (E_t(0)) ≥ -6 h 2 ^ (a - i)`, since `∑_{j ≥ 1} j ^ 2 / 2 ^ j = 6`
-(`Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_dyadic`,
-`Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_taper`). This is (D.10), with
-`D = 2 ^ (a - i) = L / 2 ^ i` for `L = 2 ^ a`.
+(`Cslib.ForMathlib.Polynomial.padicValRat_eval_zero_hermiteBasis_dyadic`), the middle expression of
+(D.10). The proof pairs `q` with the reflection of `t - q` into the grid: points of valuation below
+`i` contribute `0`, and the points of valuation `i` cancel the `i`-part of those above `i`. Counting
+the points of each valuation on the grid (`Cslib.ForMathlib.sum_Ico_erase_zero_padicValInt_two`)
+gives the closed form. If `m` drops by at most `h` per level, as the taper
+`m i = h * max(0, u - i)` does, then `v₂ (E_t(0)) ≥ -6 h 2 ^ (a - i)`, since
+`∑_{j ≥ 1} j ^ 2 / 2 ^ j = 6`
+(`Cslib.ForMathlib.Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_dyadic`,
+`Cslib.ForMathlib.Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_taper`). This is (D.10),
+with `D = 2 ^ (a - i) = L / 2 ^ i` for `L = 2 ^ a`.
 
 `E_t(0)` is rational, so this uses `padicValRat` and needs no valuation on the coefficient ring of
 Lemma D.5.
 
 ## Main results
 
-* `padicValRat.prod`: the `p`-adic valuation of a product of nonzero rationals.
-* `sum_Ico_erase_zero_padicValInt_two`: the valuation `j ≤ a` occurs `2 ^ (a - j)`
+* `Cslib.ForMathlib.padicValRat.prod`: the `p`-adic valuation of a product of nonzero rationals.
+* `Cslib.ForMathlib.sum_Ico_erase_zero_padicValInt_two`: the valuation `j ≤ a` occurs `2 ^ (a - j)`
   times on the nonzero points of `[-2 ^ a, 2 ^ a)`.
-* `Polynomial.padicValRat_eval_zero_hermiteBasis_dyadic`: the exact valuation of `E_t(0)`.
-* `Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_dyadic`,
-  `Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_taper`: the bound (D.10).
+* `Cslib.ForMathlib.Polynomial.padicValRat_eval_zero_hermiteBasis_dyadic`: the exact valuation of
+  `E_t(0)`.
+* `Cslib.ForMathlib.Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_dyadic`,
+  `Cslib.ForMathlib.Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_taper`: the bound (D.10).
 
 ## References
 
@@ -56,6 +58,8 @@ public section
 
 open Finset
 
+namespace Cslib.ForMathlib
+
 /-- The `p`-adic valuation of a finite product of nonzero rationals is the sum of the
 valuations. -/
 theorem padicValRat.prod {p : ℕ} [Fact p.Prime] {ι : Type*} (s : Finset ι) {f : ι → ℚ}
@@ -65,11 +69,13 @@ theorem padicValRat.prod {p : ℕ} [Fact p.Prime] {ι : Type*} (s : Finset ι) {
   | empty => simp
   | insert j s hj ih =>
     rw [prod_insert hj, sum_insert hj,
-      padicValRat.mul (hf j (mem_insert_self j s))
+      _root_.padicValRat.mul (hf j (mem_insert_self j s))
         (prod_ne_zero_iff.mpr fun i hi => hf i (mem_insert_of_mem hi)),
       ih fun i hi => hf i (mem_insert_of_mem hi)]
 
 namespace Polynomial
+
+open _root_.Polynomial
 
 /-! ### Two-adic valuations of integers -/
 
@@ -144,7 +150,7 @@ private theorem natAbs_sub_lt {a : ℕ} {t q : ℤ} (ht : t ∈ Ico (-(2 : ℤ) 
 
 /-- **The distribution of 2-adic valuations on the dyadic grid.** On the nonzero points of
 `[-2 ^ a, 2 ^ a)`, the valuation `j ≤ a` occurs `2 ^ (a - j)` times. -/
-theorem _root_.sum_Ico_erase_zero_padicValInt_two (a : ℕ) (f : ℕ → ℤ) :
+theorem _root_.Cslib.ForMathlib.sum_Ico_erase_zero_padicValInt_two (a : ℕ) (f : ℕ → ℤ) :
     ∑ q ∈ (Ico (-(2 : ℤ) ^ a) (2 ^ a)).erase 0, f (padicValInt 2 q) =
       ∑ j ∈ range (a + 1), 2 ^ (a - j) * f j := by
   induction a generalizing f with
@@ -218,7 +224,7 @@ end gridFlip
 
 section Dyadic
 
-open Cslib.ForMathlib.Polynomial (hermiteBasis)
+open _root_.padicValRat (inv mul neg of_int pow)
 
 variable {a : ℕ} {t q : ℤ}
 
@@ -316,8 +322,7 @@ theorem padicValRat_eval_zero_hermiteBasis_dyadic (m : ℕ → ℕ)
     have htq : ((t : ℚ) - q) ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast hq.1.symm)
     rw [Ring.inverse_eq_inv, zero_sub]
     refine ⟨pow_ne_zero _ (mul_ne_zero (inv_ne_zero htq) (neg_ne_zero.mpr hq0)), ?_⟩
-    rw [padicValRat.pow, padicValRat.mul (inv_ne_zero htq) (neg_ne_zero.mpr hq0), padicValRat.inv,
-      padicValRat.neg, ← Int.cast_sub, padicValRat.of_int, padicValRat.of_int]
+    rw [pow, mul (inv_ne_zero htq) (neg_ne_zero.mpr hq0), inv, neg, ← Int.cast_sub, of_int, of_int]
     ring
   rw [eval_hermiteBasis, padicValRat.prod _ fun q hq => (hfac q hq).1,
     sum_congr rfl fun q hq => (hfac q hq).2, sum_tapered_eq m ht ht0,
@@ -396,3 +401,5 @@ theorem neg_le_padicValRat_eval_zero_hermiteBasis_taper (u h : ℕ)
 end Dyadic
 
 end Polynomial
+
+end Cslib.ForMathlib

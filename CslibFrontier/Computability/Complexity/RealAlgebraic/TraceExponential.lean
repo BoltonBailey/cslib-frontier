@@ -25,7 +25,7 @@ intermediate and output lengths, without expanding the coefficient vector or fac
 
 Correctness at a prime requires `D < p` for the factorial denominators and
 `D * D < p - 1` for extraction without aliasing. The mathematical polynomial is
-`Polynomial.finiteExponential D (Polynomial.ofFn (D + 1) c)`.
+`Cslib.ForMathlib.Polynomial.finiteExponential D (Polynomial.ofFn (D + 1) c)`.
 
 Adapted from
 [lean-canny](https://github.com/edemaine/lean-canny/blob/970f28a5ecefc1327402ade16c068aa4b1b2c183/LeanCanny/CountingHierarchy/TraceExponential.lean).
@@ -36,6 +36,7 @@ public section
 namespace Cslib.Complexity.RealAlgebraic
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM Polynomial
+open Cslib.ForMathlib.Polynomial (finiteExponential natDegree_finiteExponential_le)
 open scoped BigOperators
 
 /-- Modular evaluation of the truncated exponential, using only short indices. -/

@@ -34,6 +34,7 @@ Proposition 6.21 [Goldreich, Section 6.2.1][Goldreich2007Draft], carried out on 
 @[expose] public section
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (permOn permanent_eq_permOn)
 
 namespace Cslib.Complexity.PermanentThreeSAT
 

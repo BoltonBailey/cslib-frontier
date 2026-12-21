@@ -30,7 +30,8 @@ recursion (`FastContraction.Reach.bound_add_depth_le`). From a root at depth `0`
 stack levels (`FastContraction.exists_eval_reachInv`), whatever the schedule.
 
 **The node count.** If every reached active call has depth below `D` and at most `b d` children at
-depth `d`, the derivation has at most `Nat.recursionBound b D 0` nodes and `D` stack levels
+depth `d`, the derivation has at most `Cslib.ForMathlib.Nat.recursionBound b D 0` nodes and `D`
+stack levels
 (`FastContraction.exists_eval_reachInv_count`).
 
 ## Main definitions
@@ -57,6 +58,7 @@ public section
 namespace Cslib.Circuits.Frontier.FastContraction
 
 open ChildCursor Cslib.Algorithms.StackRecursion
+open Cslib.ForMathlib.Nat (recursionBound)
 
 variable {T : Type} (ev : T → List Bool → List ℕ)
   (mk : Call T → State → ℕ × DescribedNetwork (VertexDesc T))
@@ -179,12 +181,13 @@ theorem exists_eval_reachInv (hx₀ : x₀.depth = 0) :
 
 /-- **A derivation of the root with its node count.** If every reached active call has depth below
 `D` and at most `b d` children at depth `d`, a root at depth `0` has a derivation of its tagged
-value over the reached calls with at most `Nat.recursionBound b D 0` nodes and `D` stack levels. -/
+value over the reached calls with at most `Cslib.ForMathlib.Nat.recursionBound b D 0` nodes and `D`
+stack levels. -/
 theorem exists_eval_reachInv_count (hx₀ : x₀.depth = 0) (D : ℕ) (b : ℕ → ℕ)
     (hcnt : ∀ x, Reach mk x₀ x → active x = true →
       x.depth < D ∧ (children x).length ≤ b x.depth) :
     ∃ N H, (scheme ev mk).Eval (reachInv ev mk x₀) x₀ (0, value ev mk x₀) N H ∧
-      N ≤ Nat.recursionBound b D 0 ∧ H ≤ D := by
+      N ≤ recursionBound b D 0 ∧ H ≤ D := by
   obtain ⟨N, H, he, hN, hH⟩ := Scheme.exists_eval_of_counted (R := scheme ev mk)
     (I := reachInv ev mk x₀)
     Call.bound Call.depth (fun x => (x.depth, value ev mk x)) b D (fun x _ hl => reach_leaf hl)

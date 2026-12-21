@@ -24,12 +24,12 @@ public section
 
 namespace Cslib.Algorithms.MatrixMultiplication.Strassen
 
-open Cslib.CyclicIntRing
+open Cslib.CyclicIntRing Cslib.ForMathlib.Nat
 
 /-- Flatten a cyclic-ring matrix into contiguous coefficient blocks in Morton order. -/
 @[expose] noncomputable def coefficients {p : ℕ} (hp : p ≠ 0)
     (M : ℕ → ℕ → CyclicIntRing p) (i : ℕ) : ℤ :=
-  coeff hp (i % p) (M (Nat.Morton.row (i / p)) (Nat.Morton.column (i / p)))
+  coeff hp (i % p) (M (Morton.row (i / p)) (Morton.column (i / p)))
 
 /-- Ring addition becomes pointwise signed coefficient addition. -/
 theorem coefficients_add {p : ℕ} (hp : p ≠ 0) (M N : ℕ → ℕ → CyclicIntRing p) :
@@ -54,7 +54,7 @@ theorem quarter_coefficients {p : ℕ} (hp : p ≠ 0) (k : ℕ)
       coefficients hp (submatrix k t M) i := by
   have hm : t * (4 ^ k * p) + i = p * (t * 4 ^ k) + i := by ring
   have hz : i / p < 4 ^ k := (Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero hp)).mpr hi
-  have hrc := Nat.Morton.row_column_quadrant ht hz
+  have hrc := Morton.row_column_quadrant ht hz
   simp only [quarter, coefficients, hm,
     Nat.mul_add_div (Nat.pos_of_ne_zero hp), Nat.mul_add_mod]
   rw [hrc.1, hrc.2]
@@ -64,15 +64,15 @@ theorem quarter_coefficients {p : ℕ} (hp : p ≠ 0) (k : ℕ)
 theorem coefficients_of_lt {p i : ℕ} (hp : p ≠ 0) (M : ℕ → ℕ → CyclicIntRing p)
     (hi : i < p) : coefficients hp M i = coeff hp i (M 0 0) := by
   simp only [coefficients, Nat.div_eq_of_lt hi, Nat.mod_eq_of_lt hi,
-    Nat.Morton.row_zero, Nat.Morton.column_zero]
+    Morton.row_zero, Morton.column_zero]
 
 /-- An actual Morton coefficient address reads exactly the requested ring entry and degree. -/
 theorem coefficients_at {p r : ℕ} (hp : p ≠ 0) (M : ℕ → ℕ → CyclicIntRing p)
     (a b : ℕ) (hr : r < p) :
-    coefficients hp M (Nat.Morton.index a b * p + r) = coeff hp r (M a b) := by
-  have hm : Nat.Morton.index a b * p + r = p * Nat.Morton.index a b + r := by ring
+    coefficients hp M (Morton.index a b * p + r) = coeff hp r (M a b) := by
+  have hm : Morton.index a b * p + r = p * Morton.index a b + r := by ring
   simp only [coefficients, hm, Nat.mul_add_div (Nat.pos_of_ne_zero hp), Nat.mul_add_mod,
     Nat.div_eq_of_lt hr, Nat.mod_eq_of_lt hr, Nat.add_zero,
-    Nat.Morton.row_index, Nat.Morton.column_index]
+    Morton.row_index, Morton.column_index]
 
 end Cslib.Algorithms.MatrixMultiplication.Strassen

@@ -48,6 +48,7 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM Finset
+open Cslib.ForMathlib.ZMod (generatorLogSum primitiveRoots_card_ne_zero prod_eq_generator_average)
 
 /-- Count canonical generators by their total Boolean test; nonprime moduli give zero. -/
 noncomputable def generatorCount (p : ℕ) : ℕ :=
@@ -99,7 +100,7 @@ private theorem generatorProductSum_cast {p : ℕ} [Fact p.Prime]
     (b : ℕ) (f : List Bool → ℕ) :
     (generatorProductSum p b f : ZMod p) =
       ∑ γ ∈ primitiveRoots (p - 1) (ZMod p),
-        γ ^ ((∑ i : Fin b → Bool, ZMod.generatorLogSum p γ (f (List.ofFn i))) % (p - 1)) := by
+        γ ^ ((∑ i : Fin b → Bool, generatorLogSum p γ (f (List.ofFn i))) % (p - 1)) := by
   classical
   rw [generatorProductSum, Nat.cast_sum, ← ZMod.sum_range_natCast_mem]
   apply sum_congr rfl
@@ -144,9 +145,9 @@ theorem primeFieldProduct_spec {p : ℕ} [Fact p.Prime] (b : ℕ) (f : List Bool
         Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp hi)⟩
     rw [primeFieldProduct, ite_eq_right hz, ZMod.natCast_mod, Nat.cast_mul,
       powMod_of_ne_zero hp.ne_zero, ZMod.natCast_mod, Nat.cast_pow, generatorCount_eq_card,
-      Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv ZMod.primitiveRoots_card_ne_zero,
+      Cslib.ForMathlib.ZMod.pow_card_sub_two_eq_inv primitiveRoots_card_ne_zero,
       generatorProductSum_cast, ← div_eq_mul_inv]
-    have h := ZMod.prod_eq_generator_average univ
+    have h := prod_eq_generator_average univ
       (fun i : Fin b → Bool => (f (List.ofFn i) : ZMod p))
     simp only [ite_eq_right hnonzero] at h
     exact h.symm

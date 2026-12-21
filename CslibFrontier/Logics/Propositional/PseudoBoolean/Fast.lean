@@ -326,6 +326,9 @@ private structure DB where
 
 namespace DB
 
+open Cslib.ForMathlib.Array (setGrow getD_setGrow getD_setIfInBounds_self lt_size_setGrow
+  size_le_size_setGrow)
+
 /-- The live constraint numbered `n`. -/
 private def get (d : DB) (n : ℕ) : Option PBConstr := d.arr.getD n none
 
@@ -340,7 +343,7 @@ private structure WF (d : DB) : Prop where
 
 /-- The database of the list `l`. -/
 private def ofList (l : List (ℕ × PBConstr)) : DB :=
-  ⟨l, l.foldr (fun e a => a.setGrow e.1 none (some e.2)) #[], 0⟩
+  ⟨l, l.foldr (fun e a => setGrow a e.1 none (some e.2)) #[], 0⟩
 
 /-- Delete the constraint numbered `i`. -/
 private def erase (d : DB) (i : ℕ) : DB := ⟨d.hist, d.arr.setIfInBounds i none, d.dead + 1⟩
@@ -355,14 +358,14 @@ private def compact (d : DB) : DB :=
 /-- Add the constraint `c` numbered `m` as the latest; in place if `m` is above every number
 seen. -/
 private def push (d : DB) (m : ℕ) (c : PBConstr) : DB :=
-  if d.arr.size ≤ m then ⟨(m, c) :: d.hist, d.arr.setGrow m none (some c), d.dead⟩
+  if d.arr.size ≤ m then ⟨(m, c) :: d.hist, setGrow d.arr m none (some c), d.dead⟩
   else ofList ((m, c) :: d.toList)
 
 private theorem get_ofList (l : List (ℕ × PBConstr)) (n : ℕ) : (ofList l).get n = lookup l n := by
   induction l with
   | nil => simp [get, ofList, lookup]
   | cons e l ih =>
-    simp only [get, ofList, List.foldr_cons, Array.getD_setGrow] at ih ⊢
+    simp only [get, ofList, List.foldr_cons, getD_setGrow] at ih ⊢
     rw [ih, lookup_cons]
     grind
 
@@ -375,19 +378,19 @@ private theorem wf_ofList (l : List (ℕ × PBConstr)) : (ofList l).WF where
     | nil => simp [ofList]
     | cons e l ih =>
       simp only [ofList, List.foldr_cons, List.mem_cons] at ih ⊢
-      grind [Array.lt_size_setGrow, Array.size_le_size_setGrow]
+      grind [lt_size_setGrow, size_le_size_setGrow]
   get n := by rw [toList_ofList, get_ofList]
 
 private theorem toList_erase (d : DB) (i : ℕ) :
     (d.erase i).toList = d.toList.filter (·.1 != i) := by
   simp only [toList, erase, get, List.filter_filter]
-  exact List.filter_congr fun e _ => by grind [Array.getD_setIfInBounds_self]
+  exact List.filter_congr fun e _ => by grind [getD_setIfInBounds_self]
 
 private theorem WF.erase {d : DB} (hd : d.WF) (i : ℕ) : (d.erase i).WF where
   lt e he := by simpa [DB.erase] using hd.lt e he
   get n := by
     rw [toList_erase d, lookup_filter_ne, hd.get]
-    simp only [DB.get, DB.erase, Array.getD_setIfInBounds_self]
+    simp only [DB.get, DB.erase, getD_setIfInBounds_self]
 
 private theorem eraseAll_spec (ids : List ℕ) :
     ∀ (d : DB), d.WF →
@@ -418,17 +421,17 @@ private theorem push_spec {d : DB} (hd : d.WF) (m : ℕ) (c : PBConstr) :
   unfold push
   split
   · rename_i hm
-    have htl : (⟨(m, c) :: d.hist, d.arr.setGrow m none (some c), d.dead⟩ : DB).toList =
+    have htl : (⟨(m, c) :: d.hist, setGrow d.arr m none (some c), d.dead⟩ : DB).toList =
         (m, c) :: d.toList := by
-      simp only [toList, get, List.filter_cons, Array.getD_setGrow, ↓reduceIte, Option.isSome_some]
+      simp only [toList, get, List.filter_cons, getD_setGrow, ↓reduceIte, Option.isSome_some]
       congr 1
       exact List.filter_congr fun e he => by grind [hd.lt e he]
     refine ⟨⟨fun e he => ?_, fun n => ?_⟩, htl⟩
     · rcases List.mem_cons.1 he with rfl | he
-      exacts [Array.lt_size_setGrow _ _ _ _,
-        (hd.lt e he).trans_le (Array.size_le_size_setGrow _ _ _ _)]
+      exacts [lt_size_setGrow _ _ _ _,
+        (hd.lt e he).trans_le (size_le_size_setGrow _ _ _ _)]
     · rw [htl, lookup_cons, hd.get]
-      grind [get, Array.getD_setGrow]
+      grind [get, getD_setGrow]
   · exact ⟨wf_ofList _, toList_ofList _⟩
 
 private theorem eraseAll_compact_spec {d : DB} (hd : d.WF) (ids : List ℕ) :

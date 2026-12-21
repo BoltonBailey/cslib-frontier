@@ -29,20 +29,26 @@ field can vanish in that field's characteristic.
 
 ## Main definitions
 
-* `ZMod.generatorLogSum`: the sum of all exponents whose power equals the supplied element.
+* `Cslib.ForMathlib.ZMod.generatorLogSum`: the sum of all exponents whose power equals the supplied
+  element.
 
 ## Main results
 
-* `ZMod.primitiveRoots_nonempty`: there is a generator of the prime field.
-* `ZMod.primitiveRoots_card_bounds`, `ZMod.primitiveRoots_card_ne_zero`: the generator count is
-  positive and invertible in the prime field.
-* `ZMod.generatorLogSum_spec`: the sum is the unique bounded logarithm on nonzero elements.
-* `ZMod.prod_eq_generator_average`: a product equals the average of its logarithm formulas.
+* `Cslib.ForMathlib.ZMod.primitiveRoots_nonempty`: there is a generator of the prime field.
+* `Cslib.ForMathlib.ZMod.primitiveRoots_card_bounds`,
+  `Cslib.ForMathlib.ZMod.primitiveRoots_card_ne_zero`: the generator count is positive and
+  invertible in the prime field.
+* `Cslib.ForMathlib.ZMod.generatorLogSum_spec`: the sum is the unique bounded logarithm on nonzero
+  elements.
+* `Cslib.ForMathlib.ZMod.prod_eq_generator_average`: a product equals the average of its logarithm
+  formulas.
 -/
 
 public section
 
-namespace ZMod
+namespace Cslib.ForMathlib.ZMod
+
+open _root_.ZMod
 
 variable {p : ℕ}
 
@@ -121,4 +127,4 @@ theorem prod_eq_generator_average {ι : Type*} (s : Finset ι) (f : ι → ZMod 
   rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul,
     mul_div_cancel_left₀ _ (primitiveRoots_card_ne_zero (p := p))]
 
-end ZMod
+end Cslib.ForMathlib.ZMod

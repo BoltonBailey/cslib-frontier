@@ -11,13 +11,15 @@ import CslibFrontier.Algorithms.Recursion.StackRecursionTree
 The full binary tree of height `k`: a node with `x > 0` levels below it has two children with
 `x - 1` levels, a leaf has value `1`, and a call adds its children's values. The value of a node
 with `x` levels is `2 ^ x`. `exists_eval_of_counted` derives its value with at most
-`Nat.recursionBound (fun _ => 2) k 0` nodes. The values are tagged with the depth, and
+`Cslib.ForMathlib.Nat.recursionBound (fun _ => 2) k 0` nodes. The values are tagged with the depth,
+and
 `value_of_run_eq_some` shows that a value tagged `0` returned by the run, with any fuel, is the
 root's. -/
 
 namespace CslibFrontierTests.StackRecursionTree
 
 open Cslib.Algorithms.StackRecursion
+open Cslib.ForMathlib.Nat (recursionBound)
 
 /-- The binary tree scheme on `(depth, levels below)`, with values tagged by the depth. The
 accumulator counts the children done and sums their values. -/
@@ -36,7 +38,7 @@ def inv (k : ℕ) : Invariant (ℕ × ℕ) (ℕ × ℕ) (ℕ × ℕ) :=
 /-- **The derivation of the root**, with the node count of the recursion tree. -/
 theorem exists_eval_tree (k : ℕ) :
     ∃ n h, tree.Eval (inv k) (0, k) (0, 2 ^ k) n h ∧
-      n ≤ Nat.recursionBound (fun _ => 2) k 0 ∧ h ≤ k := by
+      n ≤ recursionBound (fun _ => 2) k 0 ∧ h ≤ k := by
   have := Scheme.exists_eval_of_counted (R := tree) (I := inv k) (fun x => x.2) (fun x => x.1)
     (fun x => (x.1, 2 ^ x.2)) (fun _ => 2) k
     (fun x _ hl => by
@@ -68,7 +70,7 @@ theorem run_tree {k f y : ℕ}
     (a := ()) he hrun rfl
 
 -- The tree of height `3` has `15` nodes, within the bound.
-example : Nat.recursionBound (fun _ => 2) 3 0 = 15 := by decide
+example : recursionBound (fun _ => 2) 3 0 = 15 := by decide
 
 -- With `2 * 15 - 1` steps the run returns the root's value.
 example : tree.run (fun _ : Unit => 29) (fun _ => (0, 3)) () = some (0, 8) := by decide

@@ -29,26 +29,28 @@ formalize the probabilistic Lemma 4.9 expansion, an executable/polynomial-time A
 the full Proposition 5.6 / Lemma 7.1 endpoints; downstream integration is tracked in #16720:
 
 1. **Approximate matrix square roots (after §4 Definition 4.1 and p. 18):**
-   `Matrix.IsApproxSqrt α N Φ` records `α • N ≤ Φ * Φᵀ ≤ N`. Every positive-definite `N` admits
-   `CFC.sqrt N` as an exact, `noncomputable` invertible witness (`Matrix.PosDef.isApproxSqrt_sqrt`),
-   any approximate square root with `0 < α` is invertible (`Matrix.IsApproxSqrt.isUnit_det`), and
-   for arbitrary `α : ℝ` every approximate square root of a positive-definite matrix satisfies
-   `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` (`Matrix.IsApproxSqrt.inv_conj_bounds`), discharging the
-   conditioning hypothesis of `Matrix.PosDef.log_det_rankOne_gain_linear`.
+   `Cslib.ForMathlib.Matrix.IsApproxSqrt α N Φ` records `α • N ≤ Φ * Φᵀ ≤ N`. Every
+   positive-definite `N` admits `CFC.sqrt N` as an exact, `noncomputable` invertible witness
+   (`Cslib.ForMathlib.Matrix.PosDef.isApproxSqrt_sqrt`), any approximate square root with `0 < α` is
+   invertible (`Cslib.ForMathlib.Matrix.IsApproxSqrt.isUnit_det`), and for arbitrary `α : ℝ` every
+   approximate square root of a positive-definite matrix satisfies `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1`
+   (`Cslib.ForMathlib.Matrix.IsApproxSqrt.inv_conj_bounds`), discharging the conditioning hypothesis
+   of `Matrix.PosDef.log_det_rankOne_gain_linear`.
 2. **Definite-operator obstruction to still directions (steps toward §7.1 Lemma 7.1, p. 27):**
    assuming the abstract first-order PSD expansion `Matrix.HasFirstOrderExpansion B Θ C` (`0 < C`)
    and `±γ`-definiteness of `Θ`, every unit vector `z` exhibits variation at least `γ² / (4 C)` at
-   step size `γ / (2 C)` (`Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`), ruling out
+   step size `γ / (2 C)`
+   (`Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`), ruling out
    `2ε`-still unit directions whenever `γ = 3 / 4 * τ` and `ε ≤ τ² / (32 C)`
-   (`Matrix.HasFirstOrderExpansion.not_still_of_definite`).
+   (`Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.not_still_of_definite`).
 3. **Dyadic step sizing and single-step synthesis (steps toward §5.2 Algorithm 5.5 Steps 3–4,
    pp. 22–23):** `Cslib.CoarseExploration.dyadicStepBelow` selects `2 ^ ⌊log₂ x⌋`, which lies in
    `(x / 2, x]` for `x > 0` (`Cslib.CoarseExploration.dyadicStepBelow_bounds`). Combining
    finite-difference operator recovery with spectral stability transfers `±τ`-definiteness of the
    polarization estimator to `±(3 / 4) τ`-definiteness of `Θ`
-   (`Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`), while a flat-step dyadic
-   update bounds function drift by `2.35 ω τ` and increases `log det N` by at least `0.4 ω`
-   (`Matrix.HasFirstOrderExpansion.flatStep_bounds`).
+   (`Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`), while a
+   flat-step dyadic update bounds function drift by `2.35 ω τ` and increases `log det N` by at least
+   `0.4 ω` (`Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.flatStep_bounds`).
 4. **Multi-epoch exploration traces and concrete parameter calibration (steps toward §5.2
    Proposition 5.6(b), pp. 22–23):** `Cslib.CoarseExploration.ExplorationTrace` is an abstract
    trace tracking rank drops (basis trims), flat-direction noise additions inside a potential window
@@ -63,7 +65,8 @@ the full Proposition 5.6 / Lemma 7.1 endpoints; downstream integration is tracke
 
 ## Main definitions
 
-* `Matrix.IsApproxSqrt`: approximate square-root predicate `α • N ≤ Φ * Φᵀ ∧ Φ * Φᵀ ≤ N`.
+* `Cslib.ForMathlib.Matrix.IsApproxSqrt`: approximate square-root predicate
+  `α • N ≤ Φ * Φᵀ ∧ Φ * Φᵀ ≤ N`.
 * `Cslib.CoarseExploration.dyadicStepBelow`: power of two `2 ^ ⌊log₂ x⌋` (for `x > 0`, the largest
   power of two not exceeding `x`).
 * `Cslib.CoarseExploration.ExplorationState`: abstract round state
@@ -73,18 +76,20 @@ the full Proposition 5.6 / Lemma 7.1 endpoints; downstream integration is tracke
 
 ## Main results
 
-* `Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.IsApproxSqrt.isUnit_det`,
-  `Matrix.IsApproxSqrt.inv_conj_bounds`: existence of an exact real witness, invertibility for
-  `0 < α`, and two-sided inverse-conjugation bounds `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1` for approximate
-  square roots.
-* `Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`,
-  `Matrix.HasFirstOrderExpansion.not_still_of_definite`: abstract steps toward §7.1 Lemma 7.1
-  bounding rank-one variation under definiteness and ruling out `2ε`-still unit directions.
+* `Cslib.ForMathlib.Matrix.PosDef.isApproxSqrt_sqrt`,
+  `Cslib.ForMathlib.Matrix.IsApproxSqrt.isUnit_det`,
+  `Cslib.ForMathlib.Matrix.IsApproxSqrt.inv_conj_bounds`: existence of an exact real witness,
+  invertibility for `0 < α`, and two-sided inverse-conjugation bounds `α • 1 ≤ Φᵀ * N⁻¹ * Φ ≤ 1`
+  for approximate square roots.
+* `Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.le_abs_rankOne_of_definite`,
+  `Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.not_still_of_definite`: abstract steps toward
+  §7.1 Lemma 7.1 bounding rank-one variation under definiteness and ruling out `2ε`-still unit
+  directions.
 * `Cslib.CoarseExploration.dyadicStepBelow_bounds`,
-  `Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`,
-  `Matrix.HasFirstOrderExpansion.flatStep_bounds`: dyadic step sizing and abstract steps toward
-  Proposition 5.6(a) and Algorithm 5.5 Step 4 (definite-termination transfer, single-step drift,
-  and determinant gain).
+  `Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.definite_of_estimator_definite`,
+  `Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.flatStep_bounds`: dyadic step sizing and abstract
+  steps toward Proposition 5.6(a) and Algorithm 5.5 Step 4 (definite-termination transfer,
+  single-step drift, and determinant gain).
 * `Cslib.CoarseExploration.ExplorationTrace.abs_baseVal_sub_le`,
   `Cslib.CoarseExploration.ExplorationTrace.count_and_drift_le`,
   `Cslib.CoarseExploration.ExplorationTrace.adv_gt_of_budget`,
@@ -138,7 +143,9 @@ end Cslib.CoarseExploration
 
 /-! ### 2. Approximate Matrix Square Roots and Inverse Conjugation Bounds -/
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 section ApproxSqrt
 
@@ -221,7 +228,7 @@ private theorem PosDef.transpose_mul_inv_mul_le_one {ι : Type*} [Fintype ι] [D
 theorem IsApproxSqrt.inv_conj_bounds {ι : Type*} [Fintype ι] [DecidableEq ι] {α : ℝ}
     {N Φ : Matrix ι ι ℝ} (hN : N.PosDef) (h : IsApproxSqrt α N Φ) :
     α • (1 : Matrix ι ι ℝ) ≤ Φᵀ * N⁻¹ * Φ ∧ Φᵀ * N⁻¹ * Φ ≤ 1 := by
-  refine ⟨?_, hN.transpose_mul_inv_mul_le_one h.2⟩
+  refine ⟨?_, PosDef.transpose_mul_inv_mul_le_one hN h.2⟩
   rcases le_or_gt α 0 with hα0 | hα
   · have hneg : α • (1 : Matrix ι ι ℝ) ≤ 0 := by
       rw [Matrix.le_iff, zero_sub, ← neg_smul]
@@ -314,7 +321,7 @@ theorem HasFirstOrderExpansion.not_still_of_definite {ι : Type*} [Fintype ι] [
     (hdef : (3 / 4 * τ) • (1 : Matrix ι ι ℝ) ≤ Θ ∨ Θ ≤ -((3 / 4 * τ) • (1 : Matrix ι ι ℝ))) :
     ¬∃ z : ι → ℝ, z ⬝ᵥ z = 1 ∧ ∀ ξ : ℝ, 0 ≤ ξ → |B (ξ • vecMulVec z z) - B 0| ≤ 2 * ε := by
   rintro ⟨z, hz, hstill⟩
-  have hvar := hB.le_abs_rankOne_of_definite hC (by positivity) hdef hz
+  have hvar := HasFirstOrderExpansion.le_abs_rankOne_of_definite hB hC (by positivity) hdef hz
   have hup := hstill ((3 / 4 * τ) / (2 * C)) (by positivity)
   have hpos : 0 < τ ^ 2 / C := by positivity
   have hgap : (3 / 4 * τ) ^ 2 / (4 * C) - 2 * (τ ^ 2 / (32 * C)) = 5 / 64 * (τ ^ 2 / C) := by ring
@@ -392,7 +399,7 @@ theorem HasFirstOrderExpansion.flatStep_bounds {ι : Type*} [Fintype ι] [Decida
 
 end SingleStep
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 /-! ### 5. Multi-Epoch Exploration Trace and Parameter Calibration -/
 
@@ -673,16 +680,17 @@ end ExplorationTrace
 /-- Non-vacuity witness on `Fin 2`:
 1. `CFC.sqrt (1 : Matrix (Fin 2) (Fin 2) ℝ)` is an invertible `0.99`-approximate square root whose
    inverse conjugation satisfies `0.99 • 1 ≤ (CFC.sqrt 1)ᵀ * 1⁻¹ * CFC.sqrt 1`
-   (`Matrix.PosDef.isApproxSqrt_sqrt`, `Matrix.IsApproxSqrt.inv_conj_bounds`).
+   (`Cslib.ForMathlib.Matrix.PosDef.isApproxSqrt_sqrt`,
+   `Cslib.ForMathlib.Matrix.IsApproxSqrt.inv_conj_bounds`).
 2. For `B Δ = tr (2 • 1 * Δ)` (`Matrix.HasFirstOrderExpansion B (2 • 1) 1`), `2 • 1` is
    `(3 / 4) * 2`-definite and rules out `2 * (1 / 100)`-still unit directions
-   (`Matrix.HasFirstOrderExpansion.not_still_of_definite`).
+   (`Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.not_still_of_definite`).
 3. `dyadicStepBelow 1` lies in `(1 / 2, 1]` (`dyadicStepBelow_bounds`).
 4. A two-step `ExplorationTrace` (one `flatStep` + one `trim`) retains advantage strictly above
    `ε = 1 / 10` (`ExplorationTrace.adv_gt_of_budget`). -/
 private example :
     (IsUnit (CFC.sqrt (1 : Matrix (Fin 2) (Fin 2) ℝ)).det ∧
-      Matrix.IsApproxSqrt 0.99 (1 : Matrix (Fin 2) (Fin 2) ℝ) (CFC.sqrt 1) ∧
+      Cslib.ForMathlib.Matrix.IsApproxSqrt 0.99 (1 : Matrix (Fin 2) (Fin 2) ℝ) (CFC.sqrt 1) ∧
       (0.99 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ) ≤
         (CFC.sqrt (1 : Matrix (Fin 2) (Fin 2) ℝ)).transpose *
           (1 : Matrix (Fin 2) (Fin 2) ℝ)⁻¹ * CFC.sqrt 1) ∧
@@ -696,8 +704,8 @@ private example :
      ExplorationTrace 2 1 0.4 0.1 0.1 s₀ s₂ 1 (0 + |0.95 - 1| + |0.9 - 0.95|) ∧
        (0.1 : ℝ) < |s₂.baseVal - 0|) := by
   refine ⟨?_, ?_, dyadicStepBelow_bounds one_pos, ?_⟩
-  · obtain ⟨hdet, happrox⟩ :=
-      Matrix.PosDef.one.isApproxSqrt_sqrt (ι := Fin 2) (α := 0.99) (by norm_num)
+  · obtain ⟨hdet, happrox⟩ := Cslib.ForMathlib.Matrix.PosDef.isApproxSqrt_sqrt
+      (Matrix.PosDef.one (n := Fin 2)) (α := 0.99) (by norm_num)
     exact ⟨hdet, happrox, (happrox.inv_conj_bounds Matrix.PosDef.one).1⟩
   · have hB : Matrix.HasFirstOrderExpansion
         (fun Δ : Matrix (Fin 2) (Fin 2) ℝ => (((2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)) * Δ).trace)
@@ -709,7 +717,8 @@ private example :
         (2 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
       rw [Matrix.le_iff, ← sub_smul]
       exact Matrix.PosSemidef.one.smul (by norm_num)
-    exact hB.not_still_of_definite one_pos two_pos (by norm_num) (Or.inl hdef)
+    exact Cslib.ForMathlib.Matrix.HasFirstOrderExpansion.not_still_of_definite
+      hB one_pos two_pos (by norm_num) (Or.inl hdef)
   · dsimp only
     let s₀ : ExplorationState := ⟨2, 0, 0, 1⟩
     let s₁ : ExplorationState := ⟨2, 0.4, 0, 0.95⟩

@@ -35,12 +35,12 @@ coefficients in `ℤ_(2)` and constant term one, and so has the inverse power se
 is divisible by `2 ^ p_t` is therefore divisible by `2 ^ p_t`. Evaluating a polynomial of degree
 at most `q_t` at `-t / α` multiplies by rationals of valuation at least `-q_t (a + 1)`, and `E_t(0)`
 has valuation at least `-6 h D_t` with `D_t = 2 ^ (a - v₂ t)` ((D.10),
-`Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_taper`). So if the jets `G t` agree with
-`F(t + α z)` modulo `2 ^ p_t` below `z ^ q_t`, where `p + 6 h D_t + q_t (a + 1) ≤ p_t`, the
-recovered value agrees with `F(0)` modulo `2 ^ p` (`exists_taperedRecovery_eq_add`). The
-manuscript's choice `p_t = p + 8 h D_t + 8 M (a + 1)` satisfies this when `q_t ≤ 4 M`
-(`taperMult_le`); the manuscript's multiplicities have enough total weight
-(`le_sum_taperMult`).
+`Cslib.ForMathlib.Polynomial.neg_le_padicValRat_eval_zero_hermiteBasis_taper`). So if the jets
+`G t` agree with `F(t + α z)` modulo `2 ^ p_t` below `z ^ q_t`, where
+`p + 6 h D_t + q_t (a + 1) ≤ p_t`, the recovered value agrees with `F(0)` modulo `2 ^ p`
+(`exists_taperedRecovery_eq_add`). The manuscript's choice `p_t = p + 8 h D_t + 8 M (a + 1)`
+satisfies this when `q_t ≤ 4 M` (`taperMult_le`); the manuscript's multiplicities have enough
+total weight (`le_sum_taperMult`).
 
 Congruences are stated in `K` as `x = y + 2 ^ p * b` with `b ∈ B`.
 
@@ -71,7 +71,8 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Polynomial Finset
-open Cslib.ForMathlib.Polynomial (hermiteBasis)
+open Cslib.ForMathlib (sum_Ico_erase_zero_padicValInt_two)
+open Cslib.ForMathlib.Polynomial (hermiteBasis neg_le_padicValRat_eval_zero_hermiteBasis_taper)
 open scoped TensorNetwork
 
 /-! ### Nodes and multiplicities -/

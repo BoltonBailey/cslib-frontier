@@ -420,7 +420,7 @@ theorem countQueries_chainMaxima_le (oracle : {ι : Type} → LEQuery E ι → �
           (by simpa using Nat.mul_le_mul_left (l + 1) (hlen l (Finset.mem_range.mp hl))) _
   rw [Finset.sum_add_distrib] at hsum
   have h1 := sum_mul_le_of_halving hhalf K 0
-  have h2 := Nat.sum_div_two_pow_le qs.length K
+  have h2 := Cslib.ForMathlib.Nat.sum_div_two_pow_le qs.length K
   simp only [mul_zero, zero_add] at h1 hsum
   omega
 

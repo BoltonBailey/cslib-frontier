@@ -37,6 +37,7 @@ public section
 namespace Cslib.Complexity.RealAlgebraic
 
 open Cslib Cslib.Complexity Turing.MultiTapeTM Polynomial Matrix
+open Cslib.ForMathlib.Polynomial (finiteExponential)
 open scoped BigOperators
 
 /-- The zero logarithm slot is masked before Fermat inversion, including at p=2. -/

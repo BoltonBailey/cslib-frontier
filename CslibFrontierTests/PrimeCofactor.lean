@@ -217,21 +217,22 @@ end CslibFrontierTests.PrimeCollisionWindow
 namespace CslibFrontierTests.PrimeFieldProducts
 
 open Cslib
+open Cslib.ForMathlib.ZMod (generatorLogSum prod_eq_generator_average)
 
 private def factors : Fin 3 → ZMod 5 := ![2, 3, 4]
 
-example : ZMod.generatorLogSum 5 (2 : ZMod 5) 3 = 3 := by decide
-example : ZMod.generatorLogSum 2 (1 : ZMod 2) 1 = 0 := by decide
-example : ZMod.generatorLogSum 5 (2 : ZMod 5) 0 = 0 := by decide
+example : generatorLogSum 5 (2 : ZMod 5) 3 = 3 := by decide
+example : generatorLogSum 2 (1 : ZMod 2) 1 = 0 := by decide
+example : generatorLogSum 5 (2 : ZMod 5) 0 = 0 := by decide
 example : (∏ i, factors i) = 4 := by decide
 
 /-- The average evaluates a product without selecting a generator. -/
 example :
     (∑ γ ∈ primitiveRoots 4 (ZMod 5),
       if ∃ i : Fin 3, factors i = 0 then 0
-      else γ ^ ((∑ i, ZMod.generatorLogSum 5 γ (factors i)) % 4)) /
+      else γ ^ ((∑ i, generatorLogSum 5 γ (factors i)) % 4)) /
         ((primitiveRoots 4 (ZMod 5)).card : ZMod 5) = 4 := by
-  have h := (ZMod.prod_eq_generator_average Finset.univ factors).symm
+  have h := (prod_eq_generator_average Finset.univ factors).symm
   simpa only [Finset.mem_univ, true_and] using h.trans (by decide)
 
 /-- A short interval can be enumerated by wider words without multiplying its weights. -/

@@ -13,24 +13,26 @@ public import CslibFrontier.Init
 # Arrays as finite maps with defaults
 
 Compiled checkers keep finite maps from numbers to values in arrays indexed by the number,
-reading past the end as a default. `Array.setGrow` writes an entry, first padding the array with
-the default up to its index.
+reading past the end as a default. `Cslib.ForMathlib.Array.setGrow` writes an entry, first padding
+the array with the default up to its index.
 
 ## Main definitions
 
-* `Array.setGrow`: write an entry, growing the array as needed.
+* `Cslib.ForMathlib.Array.setGrow`: write an entry, growing the array as needed.
 
 ## Main results
 
-* `Array.getD_setGrow`, `Array.getD_setIfInBounds_self`: reading after a write, and after
-  resetting an entry to the default.
-* `Array.lt_size_setGrow`, `Array.size_le_size_setGrow`: the written index is in range, and the
-  array only grows.
+* `Cslib.ForMathlib.Array.getD_setGrow`, `Cslib.ForMathlib.Array.getD_setIfInBounds_self`: reading
+  after a write, and after resetting an entry to the default.
+* `Cslib.ForMathlib.Array.lt_size_setGrow`, `Cslib.ForMathlib.Array.size_le_size_setGrow`: the
+  written index is in range, and the array only grows.
 -/
 
 public section
 
-namespace Array
+namespace Cslib.ForMathlib.Array
+
+open _root_.Array
 
 /-- Write `x` at index `i`, first padding the array with `d` up to `i` if it is too short. A write
 just past the end is a plain `push`, which allocates no padding. Exposed, so that the kernel
@@ -41,7 +43,7 @@ evaluates its callers. -/
   else (a ++ Array.replicate (i - a.size) d).push x
 
 theorem getD_setGrow {α : Type*} (a : Array α) (i j : ℕ) (d x : α) :
-    (a.setGrow i d x).getD j d = if j = i then x else a.getD j d := by
+    (setGrow a i d x).getD j d = if j = i then x else a.getD j d := by
   unfold setGrow
   simp only [Array.getD_eq_getD_getElem?]
   split
@@ -70,14 +72,14 @@ theorem getD_setIfInBounds_self {α : Type*} (a : Array α) (i j : ℕ) (d : α)
   split <;> split <;> simp_all
 
 theorem size_le_size_setGrow {α : Type*} (a : Array α) (i : ℕ) (d x : α) :
-    a.size ≤ (a.setGrow i d x).size := by
+    a.size ≤ (setGrow a i d x).size := by
   unfold setGrow
   split
   · simp
   · split <;> simp
 
 theorem lt_size_setGrow {α : Type*} (a : Array α) (i : ℕ) (d x : α) :
-    i < (a.setGrow i d x).size := by
+    i < (setGrow a i d x).size := by
   unfold setGrow
   split
   · simpa
@@ -85,4 +87,4 @@ theorem lt_size_setGrow {α : Type*} (a : Array α) (i : ℕ) (d x : α) :
   · simp_all
   · simp only [size_push, size_append, size_replicate]; omega
 
-end Array
+end Cslib.ForMathlib.Array

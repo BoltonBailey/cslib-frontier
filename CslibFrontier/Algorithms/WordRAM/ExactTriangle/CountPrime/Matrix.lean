@@ -43,7 +43,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime
 
-open Cslib.WordRAM Cslib.WordRAM.Signed
+open Cslib.WordRAM Cslib.WordRAM.Signed Cslib.ForMathlib.Nat
 
 /-- Only the scan and arithmetic/address temporaries change while constructing the table. -/
 @[expose] def SpreadLocal (i : Fin 128) : Prop :=
@@ -61,7 +61,7 @@ theorem exec_spreadTable {w k : ℕ} (x : Data 128)
     (h2 : x.regs Reg.two = 2) (h4 : x.regs Reg.four = 4)
     (hw : Fits w (x.regs Reg.spread + 4 ^ k + 2 ^ k + 8)) :
     ∃ y, ExecWithin w spreadTable x y (11 * (2 ^ k - 1) + 5) ∧
-      (∀ j < 2 ^ k, y.mem (x.regs Reg.spread + j) = Nat.Morton.spread j) ∧
+      (∀ j < 2 ^ k, y.mem (x.regs Reg.spread + j) = Morton.spread j) ∧
       (∀ a, a < x.regs Reg.spread ∨ x.regs Reg.spread + 2 ^ k ≤ a → y.mem a = x.mem a) ∧
       ∀ i, ¬SpreadLocal i → y.regs i = x.regs i := by
   have hpow : 0 < 4 ^ k := by positivity
@@ -69,17 +69,17 @@ theorem exec_spreadTable {w k : ℕ} (x : Data 128)
   wram_exec * [spreadTable, spreadSetup, h0]
   wram_loop_count
     (fun idx y => 1 ≤ idx ∧
-      (∀ j < idx, y.mem (x.regs Reg.spread + j) = Nat.Morton.spread j) ∧
+      (∀ j < idx, y.mem (x.regs Reg.spread + j) = Morton.spread j) ∧
       ∀ a, ¬(x.regs Reg.spread ≤ a ∧ a < x.regs Reg.spread + idx) → y.mem a = x.mem a)
     limit (2 ^ k) cost 9 [hside]
   · refine ⟨fun j hj => ?_, fun a ha => by wram_simp [show a ≠ x.regs Reg.spread by omega]⟩
     obtain rfl : j = 0 := by omega
-    wram_simp [Nat.Morton.spread_zero]
+    wram_simp [Morton.spread_zero]
   · intro idx hlt v m hidx ⟨hge, hv, hf⟩
-    have hread : m (x.regs Reg.spread + idx / 2) = Nat.Morton.spread (idx / 2) := hv _ (by omega)
-    have hvalue := Nat.Morton.spread_lt hlt
-    have hrec : Nat.Morton.spread (idx / 2) * 4 + idx % 2 = Nat.Morton.spread idx := by
-      rw [Nat.Morton.spread_eq idx]
+    have hread : m (x.regs Reg.spread + idx / 2) = Morton.spread (idx / 2) := hv _ (by omega)
+    have hvalue := Morton.spread_lt hlt
+    have hrec : Morton.spread (idx / 2) * 4 + idx % 2 = Morton.spread idx := by
+      rw [Morton.spread_eq idx]
       omega
     wram_exec * [spreadStep, h1, h2, h4, hidx, hread, hrec]
     refine ⟨by wram_simp, fun j hj => ?_, fun a ha => ?_⟩
@@ -102,18 +102,18 @@ theorem exec_spreadTable {w k : ℕ} (x : Data 128)
 column and the original table pointer are preserved. -/
 theorem exec_morton {w k : ℕ} (x : Data 128) (h2 : x.regs Reg.two = 2)
     (hr : x.regs Reg.row < 2 ^ k) (hc : x.regs Reg.column < 2 ^ k)
-    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Morton.spread j)
     (hw : Fits w (x.regs Reg.spread + 4 ^ k + 2 ^ k)) :
     ∃ y, ExecWithin w morton x y 6 ∧ y.mem = x.mem ∧
-      y.regs Reg.position = Nat.Morton.index (x.regs Reg.row) (x.regs Reg.column) ∧
+      y.regs Reg.position = Morton.index (x.regs Reg.row) (x.regs Reg.column) ∧
       ∀ i, i ≠ Reg.address → i ≠ Reg.rowSpread → i ≠ Reg.columnSpread →
         i ≠ Reg.position → y.regs i = x.regs i := by
   have hreadr := htable _ hr
   have hreadc := htable _ hc
-  have hi := Nat.Morton.index_lt hr hc
-  unfold Nat.Morton.index at hi
+  have hi := Morton.index_lt hr hc
+  unfold Morton.index at hi
   wram_exec [morton, h2, hreadr, hreadc]
-  exact ⟨rfl, by wram_simp [Nat.Morton.index, Nat.mul_comm],
+  exact ⟨rfl, by wram_simp [Morton.index, Nat.mul_comm],
     fun i ha hr hc hp => by wram_simp [ha, hr, hc, hp]⟩
 
 /-- Four actual instructions perform an admitted original-matrix residue read. The
@@ -210,17 +210,17 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
     (hsrc : x.regs Reg.residueSource = source) (hdst : x.regs Reg.destination = destination)
     (ht : x.regs Reg.spread = table)
     (h0 : x.regs Reg.zero = 0) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
-    (htable : ∀ j < 2 ^ k, x.mem (table + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (table + j) = Morton.spread j)
     (hw : Fits w (destination + 4 ^ k * p + table + 4 ^ k + 2 ^ k +
       source + n * n + p + 16)) :
     ∃ y, ExecWithin w (matrixStep transpose) x y (7 * p + 22) ∧
       y.regs Reg.index = i + 1 ∧
-      (∀ j < p, y.mem (destination + Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) * p + j) =
+      (∀ j < p, y.mem (destination + Morton.index (i / 2 ^ k) (i % 2 ^ k) * p + j) =
         if j = (if i / 2 ^ k < n ∧ i % 2 ^ k < n then x.mem (source +
           if transpose then i % 2 ^ k * n + i / 2 ^ k else i / 2 ^ k * n + i % 2 ^ k)
         else p) then 2 else 0) ∧
-      (∀ d, (d < destination + Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) * p ∨
-        destination + Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) * p + p ≤ d) →
+      (∀ d, (d < destination + Morton.index (i / 2 ^ k) (i % 2 ^ k) * p ∨
+        destination + Morton.index (i / 2 ^ k) (i % 2 ^ k) * p + p ≤ d) →
         y.mem d = x.mem d) ∧
       ∀ r, ¬MatrixLocal r → y.regs r = x.regs r := by
   have hpos : 0 < 2 ^ k := by positivity
@@ -228,8 +228,8 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
   have hrlt : i / 2 ^ k < 2 ^ k :=
     (Nat.div_lt_iff_lt_mul hpos).mpr (by simpa only [hsquare] using hi)
   have hclt : i % 2 ^ k < 2 ^ k := Nat.mod_lt i hpos
-  have hzlt : Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) < 4 ^ k :=
-    Nat.Morton.index_lt hrlt hclt
+  have hzlt : Morton.index (i / 2 ^ k) (i % 2 ^ k) < 4 ^ k :=
+    Morton.index_lt hrlt hclt
   refine WP.exists_execWithin_preserves (fun j hj => matrixStep_preserves transpose j hj) ?_
   wram_exec [matrixStep, hindex, hN]
   wram_call (exec_morton (k := k) _ (by wram_simp [h2]) (by wram_simp; exact hrlt)
@@ -247,7 +247,7 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
     (by wram_simp [tsrc, tside, smod]; fits)) with r ⟨rm, key, rr⟩
   wram_simp [tsrc, tside, smod, trow, tcol, sm] at rm key
   have rblock : r.regs Reg.block =
-      destination + Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) * p := by regs_frame
+      destination + Morton.index (i / 2 ^ k) (i % 2 ^ k) * p := by regs_frame
   have rmod : r.regs Reg.modulus = p := by regs_frame
   wram_call (exec_writeCoefficients r (by regs_frame) (by regs_frame) (by regs_frame)
     (by rw [rblock, rmod]; unfold Fits at hw ⊢; stride_omega)) with s' ⟨values, memory, regs⟩
@@ -262,7 +262,7 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
   · intro d hd
     exact (memory d (by simpa only [rblock, rmod] using hd)).trans (congrFun rm d)
 
-private def cellPosition (N j : ℕ) : ℕ := Nat.Morton.index (j / N) (j % N)
+private def cellPosition (N j : ℕ) : ℕ := Morton.index (j / N) (j % N)
 
 private def cellKey (transpose : Bool) (n p N source : ℕ) (m : ℕ → ℕ) (j : ℕ) : ℕ :=
   if j / N < n ∧ j % N < n then m (source +
@@ -271,13 +271,13 @@ private def cellKey (transpose : Bool) (n p N source : ℕ) (m : ℕ → ℕ) (j
 private theorem cellPosition_injective (N : ℕ) : Function.Injective (cellPosition N) := by
   intro i j he
   exact (Nat.ext_div_mod_iff N i j).mpr ⟨
-    by simpa only [cellPosition, Nat.Morton.row_index] using congrArg Nat.Morton.row he,
-    by simpa only [cellPosition, Nat.Morton.column_index] using congrArg Nat.Morton.column he⟩
+    by simpa only [cellPosition, Morton.row_index] using congrArg Morton.row he,
+    by simpa only [cellPosition, Morton.column_index] using congrArg Morton.column he⟩
 
 private theorem cellPosition_lt {k j : ℕ} (hj : j < 4 ^ k) : cellPosition (2 ^ k) j < 4 ^ k := by
   have hN : 0 < 2 ^ k := by positivity
   have hsq : 2 ^ k * 2 ^ k = 4 ^ k := by rw [← mul_pow]; rfl
-  exact Nat.Morton.index_lt ((Nat.div_lt_iff_lt_mul hN).mpr (by simpa only [hsq] using hj))
+  exact Morton.index_lt ((Nat.div_lt_iff_lt_mul hN).mpr (by simpa only [hsq] using hj))
     (Nat.mod_lt _ hN)
 
 /-- Build every padded matrix cell using the actual loop and computed Morton table.
@@ -290,12 +290,12 @@ theorem exec_matrix {w n p k source destination table : ℕ} (src dst : Fin 128)
     (hsrc : x.regs src = source) (hdst : x.regs dst = destination) (ht : x.regs Reg.spread = table)
     (h0 : x.regs Reg.zero = 0) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
     (hsourceBefore : source + n * n ≤ destination) (htableBefore : table + 2 ^ k ≤ destination)
-    (htable : ∀ j < 2 ^ k, x.mem (table + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (table + j) = Morton.spread j)
     (hw : Fits w (destination + 4 ^ k * p + table + 4 ^ k + 2 ^ k +
       source + n * n + p + 16)) :
     ∃ y, ExecWithin w (matrix src dst transpose) x y ((7 * p + 24) * 4 ^ k + 5) ∧
       (∀ j < 4 ^ k, ∀ r < p,
-        y.mem (destination + Nat.Morton.index (j / 2 ^ k) (j % 2 ^ k) * p + r) =
+        y.mem (destination + Morton.index (j / 2 ^ k) (j % 2 ^ k) * p + r) =
           if r = (if j / 2 ^ k < n ∧ j % 2 ^ k < n then x.mem (source +
             if transpose then j % 2 ^ k * n + j / 2 ^ k else j / 2 ^ k * n + j % 2 ^ k)
             else p) then 2 else 0) ∧
@@ -340,12 +340,12 @@ theorem exec_matrix {w n p k source destination table : ℕ} (src dst : Fin 128)
         · subst j
           rw [← keyFrame]
           exact newValues r hrp
-        · have hne : cellPosition N j ≠ Nat.Morton.index (idx / 2 ^ k) (idx % 2 ^ k) :=
+        · have hne : cellPosition N j ≠ Morton.index (idx / 2 ^ k) (idx % 2 ^ k) :=
             fun h => hjnew (cellPosition_injective N h)
           rcases Nat.lt_or_gt_of_ne hne with h | h <;>
             have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := p) h <;>
             exact (cellFrame _ (by omega)).trans (values j (by omega) r hrp)
-      · have hm : Nat.Morton.index (idx / 2 ^ k) (idx % 2 ^ k) < 4 ^ k := cellPosition_lt hlt
+      · have hm : Morton.index (idx / 2 ^ k) (idx % 2 ^ k) < 4 ^ k := cellPosition_lt hlt
         have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := p) hm
         exact (cellFrame _ (by omega)).trans (memory d hd)
     · intro v m _ ⟨values, memory⟩
@@ -368,7 +368,7 @@ theorem exec_matrix_coefficients {w n p k source destination table : ℕ}
     (hsrc : x.regs src = source) (hdst : x.regs dst = destination) (ht : x.regs Reg.spread = table)
     (h0 : x.regs Reg.zero = 0) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
     (hsourceBefore : source + n * n ≤ destination) (htableBefore : table + 2 ^ k ≤ destination)
-    (htable : ∀ j < 2 ^ k, x.mem (table + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (table + j) = Morton.spread j)
     (hresidue : ∀ a b : Fin n, x.mem (source + a.val * n + b.val) =
       (weights a b % (p : ℤ)).toNat)
     (hw : Fits w (destination + 4 ^ k * p + table + 4 ^ k + 2 ^ k +
@@ -383,18 +383,18 @@ theorem exec_matrix_coefficients {w n p k source destination table : ℕ}
     hn hp hN harea hsrc hdst ht h0 h1 h2 hsourceBefore htableBefore htable hw
   refine ⟨y, he, fun i hi => ?_, memory, regs⟩
   let cell := i / p
-  let a := Nat.Morton.row cell
-  let b := Nat.Morton.column cell
+  let a := Morton.row cell
+  let b := Morton.column cell
   let N := 2 ^ k
   have hcell : cell < 4 ^ k := (Nat.div_lt_iff_lt_mul hpositive).mpr hi
-  obtain ⟨ha, hb⟩ : a < N ∧ b < N := Nat.Morton.row_column_lt hcell
+  obtain ⟨ha, hb⟩ : a < N ∧ b < N := Morton.row_column_lt hcell
   have hsquare : N * N = 4 ^ k := by dsimp only [N]; rw [← mul_pow]; rfl
   let j := a * N + b
   have hj : j < 4 ^ k := by
     simpa only [j, hsquare, Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt ha hb
   have hjDiv : j / N = a := by dsimp only [j]; exact Nat.mul_add_div_of_lt a hb
   have hjMod : j % N = b := by dsimp only [j]; exact Nat.mul_add_mod_of_lt hb
-  have hpos : Nat.Morton.index a b = cell := Nat.Morton.index_row_column cell
+  have hpos : Morton.index a b = cell := Morton.index_row_column cell
   have hidx : cell * p + i % p = i := Nat.div_add_mod' i p
   have hr : i % p < p := Nat.mod_lt i hpositive
   have hv := values j hj (i % p) hr
@@ -445,7 +445,7 @@ theorem exec_coefficientMatrices {w n p k scratch a b c : ℕ} (x : Data 128)
     ∃ y, ExecWithin w coefficientMatrices x y
         ((14 * p + 48) * 4 ^ k + 11 * (2 ^ k - 1) + 15) ∧
       CounterRegisters n p k scratch a b c y ∧
-      (∀ j < 2 ^ k, y.mem (x.regs Reg.spread + j) = Nat.Morton.spread j) ∧
+      (∀ j < 2 ^ k, y.mem (x.regs Reg.spread + j) = Morton.spread j) ∧
       (∀ i < 4 ^ k * p, y.mem (x.regs Reg.matrixP + i) = encode
         (Cslib.Algorithms.ExactTriangle.CountPrime.pCoefficients p wAC i)) ∧
       (∀ i < 4 ^ k * p, y.mem (x.regs Reg.matrixQ + i) = encode

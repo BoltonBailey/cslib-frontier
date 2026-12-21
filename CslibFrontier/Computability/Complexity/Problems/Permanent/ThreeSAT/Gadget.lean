@@ -53,6 +53,7 @@ This is Goldreich's gadget with `c = 12`, not the XOR gadget of the Arora–Bara
 @[expose] public section
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (permOn permOnList)
 
 namespace Cslib.Complexity.PermanentGadget
 

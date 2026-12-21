@@ -361,6 +361,8 @@ end Matrix
 namespace Matrix
 
 open Finset
+open Cslib.ForMathlib.Matrix (permOn permOnList permOnList_map permOn_add permOn_eq_permOnList
+  permOn_eq_zero_of_col permOn_eq_zero_of_row)
 
 variable {V W R : Type*} [DecidableEq V] [Fintype W] [CommSemiring R]
 

@@ -233,6 +233,7 @@ end CslibFrontierTests.PermanentSearch
 namespace CslibFrontierTests.PermanentThreeSAT
 
 open Cslib.Complexity Cslib.Complexity.PermanentThreeSAT Cslib.Complexity.PermanentGadget Matrix
+open Cslib.ForMathlib.Matrix (permOnList)
 
 /-- The clause gadget passes one literal track with weight `12`. -/
 example : permOnList gadget (keptRows {0}) (keptCols {0}) = 12 := by

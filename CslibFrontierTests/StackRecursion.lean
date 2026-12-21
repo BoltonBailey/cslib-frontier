@@ -22,6 +22,7 @@ arithmetic. -/
 namespace CslibFrontierTests.StackRecursion
 
 open Cslib.GenericRAM Cslib.Algorithms.StackRecursion Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (recursionBound recursionBound_le sum_div_two_pow_le)
 
 /-- The halving scheme. The accumulator counts the children done and sums their values. -/
 def halving : Scheme ℕ (ℕ × ℕ) ℕ where
@@ -251,14 +252,14 @@ theorem halvingCertificate_le : ∃ K : ℕ, ∀ x : ℕ,
 /-! ### Node-count arithmetic -/
 
 -- Binary branching for three levels: `1 + 2 (1 + 2 (1 + 2)) = 15` nodes.
-example : Nat.recursionBound (fun _ => 2) 3 0 = 15 := rfl
+example : recursionBound (fun _ => 2) 3 0 = 15 := rfl
 
 -- The product bound: `15 ≤ 4 * 2 ^ 3`.
-example : Nat.recursionBound (fun _ => 2) 3 0 ≤ (3 + 1) * ∏ _j ∈ Finset.range 3, max 1 2 :=
-  Nat.recursionBound_le _ 3 0
+example : recursionBound (fun _ => 2) 3 0 ≤ (3 + 1) * ∏ _j ∈ Finset.range 3, max 1 2 :=
+  recursionBound_le _ 3 0
 
 -- Halving excess exponents: `100 + 50 + 25 + 12 + 6 = 193 ≤ 200`.
-example : ∑ j ∈ Finset.range 5, 100 / 2 ^ j ≤ 2 * 100 := Nat.sum_div_two_pow_le 100 5
+example : ∑ j ∈ Finset.range 5, 100 / 2 ^ j ≤ 2 * 100 := sum_div_two_pow_le 100 5
 
 /-! ### The clock -/
 

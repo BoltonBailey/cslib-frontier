@@ -25,6 +25,7 @@ many as the assignments of the listed variables whose true occurrences are exact
 @[expose] public section
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (bijOn mem_bijOn permOn permOn_eq_card)
 
 namespace Cslib.Complexity.PermanentThreeSAT
 

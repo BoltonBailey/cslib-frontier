@@ -20,13 +20,13 @@ public section
 
 namespace Cslib.Algorithms.ExactTriangle.CountPrime
 
-open Cslib.Algorithms.MatrixMultiplication.Strassen
+open Cslib.Algorithms.MatrixMultiplication.Strassen Cslib.ForMathlib.Nat
 
 /-- The unsigned value extracted from one actual original-coordinate product coefficient. -/
 @[expose] def pairCoefficient {n : ℕ} (p k : ℕ)
     (wAB wBC wAC : Fin n → Fin n → ℤ) (a b : Fin n) : ℕ :=
   (multiply p k (pCoefficients p wAC) (qCoefficients p wBC)
-    (Nat.Morton.index a b * p + ((-wAB a b) % (p : ℤ)).toNat)).natAbs
+    (Morton.index a b * p + ((-wAB a b) % (p : ℤ)).toNat)).natAbs
 
 /-- For `p ≠ 0` and `n ≤ 2 ^ k` the selected product coefficient is nonnegative, so casting
 `pairCoefficient` (its `Int.natAbs`) back to `ℤ` returns that coefficient. -/
@@ -34,7 +34,7 @@ theorem pairCoefficient_cast {n p k : ℕ} (hp : p ≠ 0) (hn : n ≤ 2 ^ k)
     (wAB wBC wAC : Fin n → Fin n → ℤ) (a b : Fin n) :
     (pairCoefficient p k wAB wBC wAC a b : ℤ) =
       multiply p k (pCoefficients p wAC) (qCoefficients p wBC)
-        (Nat.Morton.index a b * p + ((-wAB a b) % (p : ℤ)).toNat) := by
+        (Morton.index a b * p + ((-wAB a b) % (p : ℤ)).toNat) := by
   exact Int.natAbs_of_nonneg
     (multiply_entry_bounds hp hn wBC wAC a b _ (Int.natMod_lt hp)).1
 

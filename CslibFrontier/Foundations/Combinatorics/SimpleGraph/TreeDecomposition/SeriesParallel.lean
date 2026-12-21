@@ -17,32 +17,38 @@ import CslibFrontier.Tactic.FinsetCard
 # Two-terminal series-parallel (TTSP) graphs and treewidth at most 2
 
 Defines Duffin two-terminal series-parallel (TTSP) graph specifications
-(`SimpleGraph.SeriesParallelSpec`) built inductively from a single edge by series and parallel
-composition, proves that every TTSP graph admits a nice tree decomposition of width at most `2`
-(`SimpleGraph.SeriesParallelSpec.treewidth_le_two`), and defines Duffin-TTSP embeddability
-(`SimpleGraph.IsSeriesParallel`) with `SimpleGraph.IsSeriesParallel.treewidth_le_two`.
+(`Cslib.ForMathlib.SimpleGraph.SeriesParallelSpec`) built inductively from a single edge by series
+and parallel composition, proves that every TTSP graph admits a nice tree decomposition of width at
+most `2` (`Cslib.ForMathlib.SimpleGraph.SeriesParallelSpec.treewidth_le_two`), and defines
+Duffin-TTSP embeddability (`Cslib.ForMathlib.SimpleGraph.IsSeriesParallel`) with
+`Cslib.ForMathlib.SimpleGraph.IsSeriesParallel.treewidth_le_two`.
 
 ## Main definitions
 
-* `SimpleGraph.SeriesParallelSpec`: syntax tree of a two-terminal series-parallel graph with source
-  `0` and sink `1`.
-* `SimpleGraph.SeriesParallelSpec.seriesLeftMap`, `seriesRightMap`, `parallelLeftMap`,
-  `parallelRightMap`: canonical vertex embeddings for series and parallel composition.
-* `SimpleGraph.SeriesParallelSpec.toSimpleGraph`: underlying undirected simple graph on
-  `Fin (sp.internalCount + 2)`, characterized by `toSimpleGraph_edge_adj`,
+* `Cslib.ForMathlib.SimpleGraph.SeriesParallelSpec`: syntax tree of a two-terminal series-parallel
+  graph with source `0` and sink `1`.
+* `Cslib.ForMathlib.SimpleGraph.SeriesParallelSpec.seriesLeftMap`, `seriesRightMap`,
+  `parallelLeftMap`, `parallelRightMap`: canonical vertex embeddings for series and parallel
+  composition.
+* `Cslib.ForMathlib.SimpleGraph.SeriesParallelSpec.toSimpleGraph`: underlying undirected simple
+  graph on `Fin (sp.internalCount + 2)`, characterized by `toSimpleGraph_edge_adj`,
   `toSimpleGraph_series_adj`, and `toSimpleGraph_parallel_adj`.
-* `SimpleGraph.IsSeriesParallel`: predicate that a simple graph admits an injective graph
-  homomorphism into some `SeriesParallelSpec.toSimpleGraph`.
+* `Cslib.ForMathlib.SimpleGraph.IsSeriesParallel`: predicate that a simple graph admits an injective
+  graph homomorphism into some `SeriesParallelSpec.toSimpleGraph`.
 
 ## Main results
 
-* `SimpleGraph.SeriesParallelSpec.treewidth_le_two`: every TTSP graph has `treewidth ≤ 2`.
-* `SimpleGraph.IsSeriesParallel.treewidth_le_two`: every Duffin-TTSP graph has `treewidth ≤ 2`.
+* `Cslib.ForMathlib.SimpleGraph.SeriesParallelSpec.treewidth_le_two`: every TTSP graph has
+  `treewidth ≤ 2`.
+* `Cslib.ForMathlib.SimpleGraph.IsSeriesParallel.treewidth_le_two`: every Duffin-TTSP graph has
+  `treewidth ≤ 2`.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 /-- Syntax tree of a two-terminal series-parallel (TTSP) graph with designated source `0` and
 sink `1`. -/
@@ -444,4 +450,4 @@ private example : ¬IsSeriesParallel (⊤ : SimpleGraph (Fin 4)) := by
   rw [treewidth_top, Fintype.card_fin] at htw
   omega
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

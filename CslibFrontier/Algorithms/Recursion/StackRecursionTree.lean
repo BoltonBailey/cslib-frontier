@@ -28,7 +28,8 @@ derivations.
 satisfying `I.node`, such that a leaf has its leaf value, and a call at depth `d < D` has at most
 `b d` counted children, all at depth `d + 1` and smaller in a measure, with its value the
 `finish` of the accumulated children's values. Then every node at depth `d ≤ D` has a derivation
-of its value, with at most `Nat.recursionBound b (D - d) d` nodes and at most `D - d` stack
+of its value, with at most `Cslib.ForMathlib.Nat.recursionBound b (D - d) d` nodes and at most
+`D - d` stack
 levels. This is the induction "from the leaves" of a recursive algorithm, with its node count;
 without the count, `Scheme.exists_eval_of_measure` is the induction alone.
 
@@ -59,6 +60,7 @@ public section
 namespace Cslib.Algorithms.StackRecursion.Scheme
 
 open Finset
+open Cslib.ForMathlib.Nat (recursionBound recursionBound_succ)
 
 variable {X A Y : Type} {R : Scheme X A Y} {I : Invariant X A Y}
 
@@ -118,10 +120,10 @@ theorem exists_eval_of_measure (μ : X → ℕ) (value : X → Y)
   · exact ⟨1, 0, by rw [hleaf x hx hl]; exact Eval.leaf hx hl (hleaf x hx hl ▸ hvalue x hx)⟩
 
 /-- A recursion tree has at least its root. -/
-private theorem one_le_recursionBound (b : ℕ → ℕ) (k d : ℕ) : 1 ≤ Nat.recursionBound b k d := by
+private theorem one_le_recursionBound (b : ℕ → ℕ) (k d : ℕ) : 1 ≤ recursionBound b k d := by
   cases k with
   | zero => simp
-  | succ k => rw [Nat.recursionBound_succ]; omega
+  | succ k => rw [recursionBound_succ]; omega
 
 /-- Shared depth-indexed induction for `exists_eval_of_counted` and `exists_eval_of_height`. -/
 private theorem exists_eval_of_depth (μ depth : X → ℕ) (value : X → Y) (D : ℕ)
@@ -167,7 +169,7 @@ private theorem exists_eval_of_depth (μ depth : X → ℕ) (value : X → Y) (D
   accumulator.
 
 Then every node at depth `d ≤ D` has a derivation of its value with at most
-`Nat.recursionBound b (D - d) d` nodes and at most `D - d` stack levels. -/
+`Cslib.ForMathlib.Nat.recursionBound b (D - d) d` nodes and at most `D - d` stack levels. -/
 theorem exists_eval_of_counted (μ depth : X → ℕ) (value : X → Y) (b : ℕ → ℕ) (D : ℕ)
     (hleaf : ∀ x, I.node x → R.isLeaf x = true → value x = R.leaf x)
     (hcall : ∀ x, I.node x → R.isLeaf x = false → depth x < D ∧
@@ -178,21 +180,21 @@ theorem exists_eval_of_counted (μ depth : X → ℕ) (value : X → Y) (b : ℕ
           depth (child c) = depth x + 1) ∧
         value x = R.finish x (acc cnt))
     (hvalue : ∀ x, I.node x → I.value (value x)) (x : X) (hx : I.node x) (hxD : depth x ≤ D) :
-    ∃ n h, R.Eval I x (value x) n h ∧ n ≤ Nat.recursionBound b (D - depth x) (depth x) ∧
+    ∃ n h, R.Eval I x (value x) n h ∧ n ≤ recursionBound b (D - depth x) (depth x) ∧
       h ≤ D - depth x := by
   have _ := hxD
   refine exists_eval_of_depth (R := R) (I := I) μ depth value D
-    (fun d n => n ≤ Nat.recursionBound b (D - d) d) (fun d cnt => cnt ≤ b d) hleaf
+    (fun d n => n ≤ recursionBound b (D - d) d) (fun d cnt => cnt ≤ b d) hleaf
     (fun d => one_le_recursionBound b (D - d) d) (fun d cnt nodes hd hcnt hnodes => ?_)
     hcall hvalue x hx
   obtain ⟨k', hk'⟩ : ∃ k', D - d = k' + 1 := ⟨D - d - 1, by omega⟩
-  rw [hk', Nat.recursionBound_succ]
-  have hsum : ∑ c ∈ range cnt, nodes c ≤ cnt * Nat.recursionBound b k' (d + 1) := by
+  rw [hk', recursionBound_succ]
+  have hsum : ∑ c ∈ range cnt, nodes c ≤ cnt * recursionBound b k' (d + 1) := by
     calc ∑ c ∈ range cnt, nodes c
-        ≤ ∑ _c ∈ range cnt, Nat.recursionBound b k' (d + 1) :=
+        ≤ ∑ _c ∈ range cnt, recursionBound b k' (d + 1) :=
           sum_le_sum fun c hc => (show D - (d + 1) = k' by omega) ▸ hnodes c (mem_range.mp hc)
-      _ = cnt * Nat.recursionBound b k' (d + 1) := by rw [sum_const, card_range, smul_eq_mul]
-  have := Nat.mul_le_mul_right (Nat.recursionBound b k' (d + 1)) hcnt
+      _ = cnt * recursionBound b k' (d + 1) := by rw [sum_const, card_range, smul_eq_mul]
+  have := Nat.mul_le_mul_right (recursionBound b k' (d + 1)) hcnt
   omega
 
 /-- **Derivations with their height.** Let `value` assign values to the nodes satisfying `I.node`,

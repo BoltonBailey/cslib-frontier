@@ -18,18 +18,19 @@ import Mathlib.Tactic.Ring
 # Counting the nodes of a recursion tree
 
 A recursion whose calls at depth `d` have at most `b d` children, with at most `k` levels below
-depth `d`, has at most `Nat.recursionBound b k d` nodes below and including a call at depth `d`:
-one for the call, plus `b d` subtrees of one level less (`Nat.recursionBound_succ`). This is at
-most `k + 1` times the product of the branching factors (`Nat.recursionBound_le`).
+depth `d`, has at most `Cslib.ForMathlib.Nat.recursionBound b k d` nodes below and including a call
+at depth `d`: one for the call, plus `b d` subtrees of one level less
+(`Cslib.ForMathlib.Nat.recursionBound_succ`). This is at most `k + 1` times the product of the
+branching factors (`Cslib.ForMathlib.Nat.recursionBound_le`).
 
 **Recursion trees of size `2 ^ O(n / √(log n))`.** If a call at depth `j` has at most
 `2 ^ (c ⌊log₂ n⌋ + e j)` children, there are at most `⌊log₂ n⌋` levels, and the excess exponents
 sum to `O(n / √⌊log₂ n⌋)`, then the tree has `2 ^ O(n / √⌊log₂ n⌋)` nodes
-(`Nat.mul_prod_le_two_pow_div_sqrt_log_two`, with the explicit constant `1 + 16 c + E`), in the
-natural-number scale of
+(`Cslib.ForMathlib.Nat.mul_prod_le_two_pow_div_sqrt_log_two`, with the explicit constant
+`1 + 16 c + E`), in the natural-number scale of
 `Nat.exists_three_pow_mul_le_two_pow_div_sqrt_log_two`. The polynomial factors `2 ^ (c ⌊log₂ n⌋)`
 contribute `2 ^ O(log² n)`, which the scale absorbs. Excess exponents halving with the depth sum to
-at most twice the first one (`Nat.sum_div_two_pow_le`).
+at most twice the first one (`Cslib.ForMathlib.Nat.sum_div_two_pow_le`).
 
 This is the call count in the proof of Theorem D.1 of [OpenAI2026ETH] (Appendix D.4.7, p. 64):
 a call at depth `d` has `s ^ O(1) exp(O(s / √λ · (√2 / 8) ^ d))` children and there are
@@ -37,14 +38,16 @@ a call at depth `d` has `s ^ O(1) exp(O(s / √λ · (√2 / 8) ^ d))` children 
 
 ## Main definitions
 
-* `Nat.recursionBound`: the node bound of a recursion tree with given branching factors.
+* `Cslib.ForMathlib.Nat.recursionBound`: the node bound of a recursion tree with given branching
+  factors.
 
 ## Main results
 
-* `Nat.recursionBound_le`: at most `k + 1` times the product of the branching factors.
-* `Nat.sum_div_two_pow_le`: `∑ j < D, x / 2 ^ j ≤ 2 x`.
-* `Nat.mul_prod_le_two_pow_div_sqrt_log_two`: recursion trees of size `2 ^ O(n / √⌊log₂ n⌋)`,
-  with an explicit constant.
+* `Cslib.ForMathlib.Nat.recursionBound_le`: at most `k + 1` times the product of the branching
+  factors.
+* `Cslib.ForMathlib.Nat.sum_div_two_pow_le`: `∑ j < D, x / 2 ^ j ≤ 2 x`.
+* `Cslib.ForMathlib.Nat.mul_prod_le_two_pow_div_sqrt_log_two`: recursion trees of size
+  `2 ^ O(n / √⌊log₂ n⌋)`, with an explicit constant.
 
 ## References
 
@@ -53,9 +56,9 @@ a call at depth `d` has `s ^ O(1) exp(O(s / √λ · (√2 / 8) ^ d))` children 
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
-open Finset
+open Finset _root_.Nat
 
 /-- The node bound of a recursion tree whose calls at depth `d` have at most `b d` children,
 for a call at depth `d` with at most `k` levels below it. -/
@@ -157,4 +160,4 @@ theorem mul_prod_le_two_pow_div_sqrt_log_two (c E : ℕ) {n D : ℕ} {b e : ℕ 
         have hbase : L + D * (c * L) ≤ (1 + 16 * c) * S := by nlinarith
         nlinarith
 
-end Nat
+end Cslib.ForMathlib.Nat

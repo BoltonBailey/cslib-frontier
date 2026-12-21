@@ -176,7 +176,7 @@ theorem assigned_set (A : Assign) (v w : ℕ) (x : Option Bool) :
 theorem value_clear (A : Assign) (v w : ℕ) :
     (A.clear v).value w = if w = v then none else A.value w := by
   unfold clear value
-  rw [Array.getD_setIfInBounds_self]
+  rw [Cslib.ForMathlib.Array.getD_setIfInBounds_self]
   split <;> simp
 
 theorem size_clear (A : Assign) (v : ℕ) : (A.clear v).vals.size = A.vals.size := by

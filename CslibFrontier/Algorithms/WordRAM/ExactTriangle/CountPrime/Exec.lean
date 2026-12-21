@@ -46,7 +46,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime
 
-open Cslib.WordRAM Cslib.WordRAM.Signed
+open Cslib.WordRAM Cslib.WordRAM.Signed Cslib.ForMathlib.Nat
 
 /-- Complete actual residue call for a matrix, with source and destination parameters in the
 protected metadata bank. No residue array is supplied to the algorithm. -/
@@ -150,11 +150,11 @@ theorem exec_countStep {w n p k i r value total : ℕ} (x : Data 128)
     (hn : x.regs Reg.side = n) (hp : x.regs Reg.modulus = p)
     (hi : x.regs Reg.index = i) (hlt : i < n * n) (hpadding : n ≤ 2 ^ k)
     (hr : x.mem (x.regs Reg.residueAB + i) = r) (hrlt : r < p)
-    (hvalue : x.mem (x.regs Reg.matrixR + Nat.Morton.index (i / n) (i % n) * p +
+    (hvalue : x.mem (x.regs Reg.matrixR + Morton.index (i / n) (i % n) * p +
       (if r = 0 then 0 else p - r)) = encode (value : ℤ))
     (hbound : value ≤ n) (hresult : x.regs Reg.result = total) (htotal : total ≤ i * n)
     (h0 : x.regs Reg.zero = 0) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
-    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Morton.spread j)
     (hw : Fits w (x.regs Reg.spread + x.regs Reg.residueAB + x.regs Reg.matrixR +
       4 ^ k * p + 4 ^ k + 2 ^ k + n * n * n + n * n + p + 16)) :
     ∃ y, ExecWithin w countStep x y 20 ∧ y.mem = x.mem ∧
@@ -163,7 +163,7 @@ theorem exec_countStep {w n p k i r value total : ℕ} (x : Data 128)
   have hnpos : 0 < n := by nlinarith
   have hrow : i / n < n := (Nat.div_lt_iff_lt_mul hnpos).mpr hlt
   have hcol : i % n < n := Nat.mod_lt _ hnpos
-  have hposition := Nat.Morton.index_lt (hrow.trans_le hpadding) (hcol.trans_le hpadding)
+  have hposition := Morton.index_lt (hrow.trans_le hpadding) (hcol.trans_le hpadding)
   have hprod := Nat.mul_le_mul_right p (Nat.succ_le_of_lt hposition)
   rw [Nat.succ_mul] at hprod
   have hsum : total + value ≤ n * n * n := by
@@ -205,10 +205,10 @@ theorem exec_count {w n p k : ℕ} (x : Data 128) (keys values : ℕ → ℕ)
     (hkeys : ∀ i < n * n, keys i < p) (hbound : ∀ i < n * n, values i ≤ n)
     (hresidues : ∀ i < n * n, x.mem (x.regs Reg.residueAB + i) = keys i)
     (hproduct : ∀ i < n * n,
-      x.mem (x.regs Reg.matrixR + Nat.Morton.index (i / n) (i % n) * p +
+      x.mem (x.regs Reg.matrixR + Morton.index (i / n) (i % n) * p +
         (if keys i = 0 then 0 else p - keys i)) = encode (values i : ℤ))
     (h0 : x.regs Reg.zero = 0) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
-    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Morton.spread j)
     (hw : Fits w (x.regs Reg.spread + x.regs Reg.residueAB + x.regs Reg.matrixR +
       4 ^ k * p + 4 ^ k + 2 ^ k + n * n * n + n * n + p + 16)) :
     ∃ y, ExecWithin w count x y (22 * (n * n) + 4) ∧ y.mem = x.mem ∧
@@ -251,7 +251,7 @@ theorem exec_count_coefficients {w n p k : ℕ} (x : Data 128)
         (Cslib.Algorithms.ExactTriangle.CountPrime.pCoefficients p wAC)
         (Cslib.Algorithms.ExactTriangle.CountPrime.qCoefficients p wBC) i))
     (h0 : x.regs Reg.zero = 0) (h1 : x.regs Reg.one = 1) (h2 : x.regs Reg.two = 2)
-    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Morton.spread j)
     (hw : Fits w (x.regs Reg.spread + x.regs Reg.residueAB + x.regs Reg.matrixR +
       4 ^ k * p + 4 ^ k + 2 ^ k + n * n * n + n * n + p + 16)) :
     ∃ y, ExecWithin w count x y (22 * (n * n) + 4) ∧ y.mem = x.mem ∧
@@ -273,7 +273,7 @@ theorem exec_count_coefficients {w n p k : ℕ} (x : Data 128)
     change x.mem (x.regs Reg.residueAB + i) = (wAB q.1 q.2 % (p : ℤ)).toNat
     simpa only [Nat.add_assoc, index] using hresidue q.1 q.2
   have product (i : ℕ) (hi : i < n * n) :
-      x.mem (x.regs Reg.matrixR + Nat.Morton.index (i / n) (i % n) * p +
+      x.mem (x.regs Reg.matrixR + Morton.index (i / n) (i % n) * p +
         (if keys i = 0 then 0 else p - keys i)) = encode (values i : ℤ) := by
     let q := finProdFinEquiv.symm (⟨i, hi⟩ : Fin (n * n))
     have qr : q.1.val = i / n := rfl
@@ -284,9 +284,9 @@ theorem exec_count_coefficients {w n p k : ℕ} (x : Data 128)
       simp only [values, Cslib.Algorithms.ExactTriangle.CountPrime.rowMajorCoefficient,
         dite_eq_left hi]
       rfl
-    have hidx := Nat.Morton.index_lt (q.1.isLt.trans_le hpadding) (q.2.isLt.trans_le hpadding)
+    have hidx := Morton.index_lt (q.1.isLt.trans_le hpadding) (q.2.isLt.trans_le hpadding)
     have hr : ((-wAB q.1 q.2) % (p : ℤ)).toNat < p := Int.natMod_lt hpositive.ne'
-    have entry := hproduct (Nat.Morton.index q.1 q.2 * p +
+    have entry := hproduct (Morton.index q.1 q.2 * p +
       ((-wAB q.1 q.2) % (p : ℤ)).toNat) (by
         simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hidx hr)
     rw [← Cslib.Algorithms.ExactTriangle.CountPrime.pairCoefficient_cast
@@ -349,7 +349,7 @@ theorem exec_product_count {w n p k scratch a b c : ℕ} (x : Data 128)
     (ready : CounterRegisters n p k scratch a b c x)
     (hAB : ∀ u v : Fin n, x.mem (x.regs Reg.residueAB + u.val * n + v.val) =
       (wAB u v % (p : ℤ)).toNat)
-    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Nat.Morton.spread j)
+    (htable : ∀ j < 2 ^ k, x.mem (x.regs Reg.spread + j) = Morton.spread j)
     (hleft : ∀ i < 4 ^ k * p, x.mem (x.regs Reg.matrixP + i) = encode
       (Cslib.Algorithms.ExactTriangle.CountPrime.pCoefficients p wAC i))
     (hright : ∀ i < 4 ^ k * p, x.mem (x.regs Reg.matrixQ + i) = encode

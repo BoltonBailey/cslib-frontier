@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.ForMathlib.Matrix
 
-open _root_.Matrix Polynomial
+open _root_.Matrix _root_.Polynomial
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
