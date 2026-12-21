@@ -448,6 +448,13 @@ private theorem sum_range_monomial_eq_zero_or_natDegree_lt (N : ℕ) (f : ℕ �
   rw [Polynomial.finsetSum_coeff]
   simp [Finsupp.single_apply, Nat.not_lt_of_ge hk]
 
+open Polynomial in
+/-- A prefix of `r` checks fits in `r` coefficients, including the empty prefix. -/
+theorem bchSyndromePrefix_degree_lt {n : ℕ} (loc : Fin n → F) (b r : ℕ) (w : Fin n → F) :
+    (bchSyndromePrefix loc b r w).degree < ↑r := by
+  exact degree_lt_coe_iff.mpr
+    (sum_range_monomial_eq_zero_or_natDegree_lt r (fun j => ∑ i, w i * loc i ^ (b + j)))
+
 /-- Bundled cross-multiplication and divisibility consequences of solving the BCH key equation. -/
 private structure BCHKeyEqCross [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (b t : ℕ) (c e : Fin n → F) (lam omg : Polynomial F) : Prop where
