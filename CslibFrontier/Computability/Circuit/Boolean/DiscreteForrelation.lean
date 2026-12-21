@@ -15,14 +15,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Probability.BoundedDifferences
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -209,14 +203,6 @@ private theorem exp_neg_inv_eight_rtEps {n : ℕ} (hn : 1 ≤ n) :
   rw [harg, mul_comm, ← Real.rpow_def_of_pos hN, show (-14 : ℝ) = ((-14 : ℤ) : ℝ) by norm_num,
     Real.rpow_intCast, zpow_neg, show (14 : ℤ) = (14 : ℕ) by rfl, zpow_natCast]
 
-/-- MGF factorization for a sum of coordinate functions over `ι → α`. -/
-private theorem expect_exp_sum_pi {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
-    (g : ι → α → ℝ) :
-    𝔼 x : ι → α, Real.exp (∑ i : ι, g i (x i)) = ∏ i : ι, 𝔼 a : α, Real.exp (g i a) := by
-  simp_rw [Real.exp_sum]
-  simp only [expect_eq_sum_div_card, card_univ, Fintype.card_fun, Nat.cast_pow]
-  rw [← Fintype.prod_sum (fun i a => Real.exp (g i a)), prod_div_distrib, prod_const, card_univ]
-
 /-- Single-step MGF bound: for every coordinate `idx : Fin (2 * 2 ^ n)` and every `lam : ℝ`,
 `𝔼 s, exp (lam * stepW n s idx) ≤ exp (lam ^ 2 * rtEps n / (2 * rtSteps n))`. -/
 private theorem expect_exp_stepW_le {n : ℕ} (hn : 1 ≤ n) (idx : Fin (2 * 2 ^ n)) (lam : ℝ) :
@@ -261,102 +247,39 @@ private theorem expect_exp_stepW_le {n : ℕ} (hn : 1 ≤ n) (idx : Fin (2 * 2 ^
     ring
 
 /-- Prefix walk MGF bound: `𝔼 S, exp (lam * walkPos n j S idx) ≤ exp (lam ^ 2 * rtEps n / 2)`. -/
-private theorem expect_exp_walkPos_le {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
+private theorem expect_exp_walkPos_le {n j : ℕ} (hn : 1 ≤ n)
     (idx : Fin (2 * 2 ^ n)) (lam : ℝ) :
     𝔼 S : Fin (rtSteps n) → (BitString n → Bool), Real.exp (lam * walkPos n j S idx) ≤
       Real.exp (lam ^ 2 * rtEps n / 2) := by
   have heps : 0 < rtEps n := rtEps_pos hn
-  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by
-    rw [rtSteps]
-    positivity
-  have hsplit : ∀ S : Fin (rtSteps n) → (BitString n → Bool),
-      lam * walkPos n j S idx =
-      ∑ r : Fin (rtSteps n), if r.val < j then lam * stepW n (S r) idx else 0 := fun S => by
-    simp only [walkPos, mul_sum, sum_filter]
-    exact sum_congr rfl fun r _ => by split_ifs <;> ring
-  simp_rw [hsplit]
-  rw [expect_exp_sum_pi (g := fun (r : Fin (rtSteps n)) (s : BitString n → Bool) =>
-    if r.val < j then lam * stepW n s idx else 0)]
-  have hcard : #(univ.filter fun r : Fin (rtSteps n) => r.val < j) = j := by
-    have heq : (univ.filter fun r : Fin (rtSteps n) => r.val < j) =
-        (Finset.range j).attach.map ⟨fun x => ⟨x.val, (mem_range.1 x.property).trans_le hj⟩,
-          fun _ _ h => Subtype.ext (congrArg Fin.val h)⟩ := by
-      ext r
-      simp only [mem_filter, mem_univ, true_and, mem_map, mem_attach, Subtype.exists, mem_range]
-      exact ⟨fun hr => ⟨r.val, hr, Fin.ext rfl⟩, fun ⟨_, hm, hmr⟩ => hmr ▸ hm⟩
-    rw [heq, card_map, card_attach, card_range]
-  calc (∏ r : Fin (rtSteps n),
-          𝔼 s : BitString n → Bool,
-            Real.exp (if r.val < j then lam * stepW n s idx else 0))
-      ≤ ∏ r : Fin (rtSteps n),
-          if r.val < j then Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))
-          else (1 : ℝ) := by
-        gcongr with r
-        by_cases hr : r.val < j
-        · simp only [hr, ↓reduceIte]
-          exact expect_exp_stepW_le hn idx lam
-        · simp only [hr, ↓reduceIte, Real.exp_zero, expect_const univ_nonempty, le_rfl]
-    _ = Real.exp ((j : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))) := by
-        rw [prod_ite, prod_const_one, mul_one, prod_const, hcard, ← Real.exp_natCast_mul]
-    _ ≤ Real.exp (lam ^ 2 * rtEps n / 2) := Real.exp_le_exp.2 <| by
-        have hjr : (j : ℝ) ≤ (rtSteps n : ℝ) := by exact_mod_cast hj
-        calc (j : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))
-            ≤ (rtSteps n : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) :=
-              mul_le_mul_of_nonneg_right hjr (by positivity)
-          _ = lam ^ 2 * rtEps n / 2 := by field_simp
+  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
+  refine (Cslib.Probability.expect_exp_mul_sum_pi_le
+    (univ.filter fun r : Fin (rtSteps n) => r.val < j)
+    (fun _ s => stepW n s idx) (fun _ => rtEps n / (rtSteps n : ℝ)) lam fun _ _ =>
+      (expect_exp_stepW_le hn idx lam).trans_eq (congrArg Real.exp (by ring))).trans
+    (Real.exp_le_exp.2 ?_)
+  have hle : (#(univ.filter fun r : Fin (rtSteps n) => r.val < j) : ℝ) ≤ (rtSteps n : ℝ) := by
+    exact_mod_cast (card_le_univ _).trans_eq (by simp)
+  rw [sum_const, nsmul_eq_mul]
+  exact (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left
+    (mul_le_mul_of_nonneg_right hle (by positivity)) (sq_nonneg lam)) (by norm_num)).trans_eq
+    (by field_simp)
 
-/-- **Pure-finite Hoeffding tail bound**: for every `n ≥ 1`, every prefix length `j ≤ rtSteps n`,
+/-- **Pure-finite Hoeffding tail bound**: for every `n ≥ 1`, every prefix length `j`,
 and every coordinate `idx : Fin (2 * 2 ^ n)`,
 `𝔼 S, (if |walkPos n j S idx| > 1/2 then 1 else 0) ≤ 2 * Real.exp (- 1 / (8 * rtEps n))`. -/
-private theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
+private theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n)
     (idx : Fin (2 * 2 ^ n)) :
     (𝔼 S : Fin (rtSteps n) → (BitString n → Bool),
         if (1 / 2 : ℝ) < |walkPos n j S idx| then (1 : ℝ) else 0) ≤
       2 * Real.exp (-(1 / (8 * rtEps n))) := by
   have heps : 0 < rtEps n := rtEps_pos hn
-  set lam := (2 * rtEps n)⁻¹
-  have hlam : 0 < lam := by positivity
-  have hmarkov : ∀ S : Fin (rtSteps n) → (BitString n → Bool),
-      (if (1 / 2 : ℝ) < |walkPos n j S idx| then (1 : ℝ) else 0) ≤
-        Real.exp (-(lam / 2)) * (Real.exp (lam * walkPos n j S idx) +
-          Real.exp ((-lam) * walkPos n j S idx)) := fun S => by
-    by_cases hgt : (1 / 2 : ℝ) < |walkPos n j S idx|
-    · simp only [hgt, ↓reduceIte]
-      rcases lt_abs.1 hgt with hpos | hneg
-      · have h1 : (1 : ℝ) ≤ Real.exp (-(lam / 2)) * Real.exp (lam * walkPos n j S idx) := by
-          rw [← Real.exp_add]
-          exact Real.one_le_exp (by nlinarith)
-        linarith [show 0 ≤ Real.exp (-(lam / 2)) *
-          Real.exp ((-lam) * walkPos n j S idx) by positivity]
-      · have h1 : (1 : ℝ) ≤ Real.exp (-(lam / 2)) * Real.exp ((-lam) * walkPos n j S idx) := by
-          rw [← Real.exp_add]
-          exact Real.one_le_exp (by nlinarith)
-        linarith [show 0 ≤ Real.exp (-(lam / 2)) * Real.exp (lam * walkPos n j S idx) by positivity]
-    · simp only [hgt, ↓reduceIte]
-      positivity
-  have hexp_simp : Real.exp (-(lam / 2)) * Real.exp (lam ^ 2 * rtEps n / 2) =
-      Real.exp (-(1 / (8 * rtEps n))) := by
-    rw [← Real.exp_add]
-    congr 1
-    simp only [lam]
-    field_simp
-    ring
-  calc (𝔼 S : Fin (rtSteps n) → (BitString n → Bool),
-          if (1 / 2 : ℝ) < |walkPos n j S idx| then (1 : ℝ) else 0)
-      ≤ 𝔼 S, Real.exp (-(lam / 2)) *
-          (Real.exp (lam * walkPos n j S idx) + Real.exp ((-lam) * walkPos n j S idx)) :=
-        expect_le_expect fun S _ => hmarkov S
-    _ = Real.exp (-(lam / 2)) * ((𝔼 S, Real.exp (lam * walkPos n j S idx)) +
-          (𝔼 S, Real.exp ((-lam) * walkPos n j S idx))) := by
-        rw [← mul_expect, expect_add_distrib]
-    _ ≤ Real.exp (-(lam / 2)) *
-          (Real.exp (lam ^ 2 * rtEps n / 2) + Real.exp ((-lam) ^ 2 * rtEps n / 2)) :=
-        mul_le_mul_of_nonneg_left
-          (add_le_add (expect_exp_walkPos_le hn hj idx lam)
-            (expect_exp_walkPos_le hn hj idx (-lam))) (by positivity)
-    _ = 2 * Real.exp (-(1 / (8 * rtEps n))) := by
-        rw [neg_sq]
-        linarith [hexp_simp]
+  refine (Cslib.Probability.expect_ite_abs_gt_le_of_expect_exp_le heps (by norm_num)
+    (expect_exp_walkPos_le hn idx _)
+    ((expect_exp_walkPos_le hn idx _).trans_eq (by rw [neg_sq]))).trans_eq ?_
+  congr 2
+  field_simp
+  ring
 
 /-! ### Section 2: Single-step moments and unconditional `AC⁰` indistinguishability -/
 
@@ -714,8 +637,8 @@ private theorem discreteRT_trunc_sub_stopped_le {n : ℕ} (hn : 1 ≤ n)
         congr 1
         exact sum_congr rfl fun r _ => expect_sum_comm _ _ _
     _ ≤ 2 * ∑ _r ∈ range (rtSteps n + 1), ∑ _i : Fin M, 2 * Real.exp (-(1 / (8 * rtEps n))) :=
-        mul_le_mul_of_nonneg_left (sum_le_sum fun r hr => sum_le_sum fun i _ =>
-          hoeffding_walk_tail hn (Nat.lt_succ_iff.1 (mem_range.1 hr)) i) (by norm_num)
+        mul_le_mul_of_nonneg_left (sum_le_sum fun r _ => sum_le_sum fun i _ =>
+          hoeffding_walk_tail hn i) (by norm_num)
     _ = 8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
         rw [exp_neg_inv_eight_rtEps hn]
         simp only [sum_const, card_univ, Fintype.card_fin, card_range, nsmul_eq_mul, M,

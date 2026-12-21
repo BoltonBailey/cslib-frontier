@@ -267,36 +267,19 @@ end Symmetrization
 
 /-! ### Bounded differences -/
 
-/-- The empirical mean of a function with values in `[a, b]` has bounded differences
-`(b - a) / m`. -/
-private theorem hasBoundedDifferences_expect_apply {m : ℕ} {f : Z → ℝ} {a b : ℝ}
-    (hf : ∀ z, f z ∈ Set.Icc a b) :
-    Probability.HasBoundedDifferences (fun S : Fin m → Z => 𝔼 i, f (S i))
-      fun _ => (b - a) / m := by
-  have h := Probability.hasBoundedDifferences_sum (α := fun _ : Fin m => Z)
-    (score := fun _ z => f z / m) (c := fun _ => (b - a) / m) fun _ z w => by
-      rw [← sub_div, abs_div, Nat.abs_cast]
-      gcongr
-      have hz := hf z
-      have hw := hf w
-      rw [abs_le]
-      constructor <;> linarith [hz.1, hz.2, hw.1, hw.2]
-  simpa only [Fintype.expect_eq_sum_div_card, Fintype.card_fin, Finset.sum_div] using h
-
 /-- The worst-case gap between population and empirical means over a class with values in
 `[a, b]` has bounded differences `(b - a) / m`. -/
 private theorem hasBoundedDifferences_ciSup_sub [Fintype Z] (D : PMF Z) {m : ℕ} (hm : 0 < m)
     {F : Set (Z → ℝ)} {a b : ℝ} (hab : a ≤ b) (hF : ∀ f ∈ F, ∀ z, f z ∈ Set.Icc a b) :
     Probability.HasBoundedDifferences (fun S : Fin m → Z =>
       ⨆ f : F, (∑ z, (D z).toReal * (f : Z → ℝ) z - 𝔼 i, (f : Z → ℝ) (S i)))
-      fun _ => (b - a) / m := by
-  refine Probability.HasBoundedDifferences.ciSup (fun _ => div_nonneg (sub_nonneg.2 hab)
-    (Nat.cast_nonneg m)) (fun f S i z => ?_) (bddAbove_range_sub D hm fun f hf z =>
-      abs_le_max_abs_abs (hF f hf z).1 (hF f hf z).2)
-  have := hasBoundedDifferences_expect_apply (m := m) (hF f f.property) S i z
-  dsimp only at this ⊢
-  rw [sub_sub_sub_cancel_left, abs_sub_comm]
-  exact this
+      fun _ => (b - a) / m :=
+  Probability.HasBoundedDifferences.ciSup (fun _ => div_nonneg (sub_nonneg.2 hab)
+    (Nat.cast_nonneg m)) (fun f => by
+      simpa only [Fintype.card_fin] using
+        (Probability.hasBoundedDifferences_expect_coord_of_mem_Icc
+          (score := fun _ : Fin m => (f : Z → ℝ)) fun _ z => hF f f.property z).const_sub _)
+    (bddAbove_range_sub D hm fun f hf z => abs_le_max_abs_abs (hF f hf z).1 (hF f hf z).2)
 
 /-- The empirical Rademacher complexity of a class with values in `[a, b]` has bounded differences
 `(b - a) / m` as a function of the sample [MohriRostamizadehTalwalkar2018, proof of Theorem 3.3]. -/
@@ -313,43 +296,13 @@ theorem hasBoundedDifferences_empiricalRademacherComplexity {m : ℕ} {F : Set (
     Probability.HasBoundedDifferences.ciSup hc (fun f => ?_)
       fun S => bddAbove_range_expect_signVal_mul (fun (g : F) i => (g : Z → ℝ) (S i))
         (fun g _ => hB g g.property _) σ
-  have h := Probability.hasBoundedDifferences_sum (α := fun _ : Fin m => Z)
-    (score := fun i z => signVal (σ i) * (f : Z → ℝ) z / m) (c := fun _ => (b - a) / m)
-    fun i z w => by
-      rw [← sub_div, ← mul_sub, abs_div, abs_mul, abs_signVal, one_mul, Nat.abs_cast]
-      gcongr
-      have hz := hF f f.property z
-      have hw := hF f f.property w
-      rw [abs_le]
-      constructor <;> linarith [hz.1, hz.2, hw.1, hw.2]
-  simpa only [Fintype.expect_eq_sum_div_card, Fintype.card_fin, Finset.sum_div] using h
+  simpa only [Fintype.card_fin] using Probability.hasBoundedDifferences_expect_coord
+    (score := fun i z => signVal (σ i) * (f : Z → ℝ) z) (c := fun _ => b - a) fun i z w => by
+      rw [← mul_sub, abs_mul, abs_signVal, one_mul, abs_le]
+      exact ⟨by linarith [(hF f f.property z).1, (hF f f.property w).2],
+        by linarith [(hF f f.property z).2, (hF f f.property w).1]⟩
 
 /-! ### Generalization bounds -/
-
-/-- `exp (-2 ε² / ((b - a)² / m)) ≤ δ` for the deviation `ε = (b - a) √(log (1 / δ) / (2 m))`. -/
-private theorem exp_neg_two_mul_sq_le {m : ℕ} (hm : 0 < m) {a b δ : ℝ} (hab : a < b)
-    (hδ : 0 < δ) :
-    Real.exp (-2 * ((b - a) * √(Real.log (1 / δ) / (2 * m))) ^ 2 / ((b - a) ^ 2 / m)) ≤ δ := by
-  have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have hba : 0 < b - a := sub_pos.2 hab
-  rcases le_or_gt δ 1 with hδ1 | hδ1
-  · have hdiv :
-        -2 * ((b - a) ^ 2 * (Real.log (1 / δ) / (2 * m))) / ((b - a) ^ 2 / m) = Real.log δ := by
-      rw [one_div, Real.log_inv]
-      field_simp
-    rw [mul_pow, Real.sq_sqrt (div_nonneg (Real.log_nonneg (by
-        rw [le_div_iff₀ hδ]
-        linarith)) (by positivity)), hdiv, Real.exp_log hδ]
-  · rw [Real.sqrt_eq_zero'.2 (div_nonpos_of_nonpos_of_nonneg (Real.log_nonpos (by positivity)
-      ((div_le_one hδ).2 hδ1.le)) (by positivity))]
-    simpa using hδ1.le
-
-/-- `∑ i < m, ((b - a) / m)² = (b - a)² / m`. -/
-private theorem sum_div_sq {m : ℕ} (hm : 0 < m) (c : ℝ) :
-    ∑ _i : Fin m, (c / m) ^ 2 = c ^ 2 / m := by
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, div_pow]
-  have : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hm.ne'
-  field_simp
 
 variable [Fintype Z]
 
@@ -364,6 +317,7 @@ theorem rademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ} (hm : 0 
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m +
         (b - a) * √(Real.log (1 / δ) / (2 * m)) < ∑ z, (D z).toReal * f z}).toReal ≤ δ := by
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
   set P := Probability.PMF.pi fun _ : Fin m => D
   set ε := (b - a) * √(Real.log (1 / δ) / (2 * m))
   set Φ : (Fin m → Z) → ℝ := fun S =>
@@ -372,21 +326,15 @@ theorem rademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ} (hm : 0 
     abs_le_max_abs_abs (hF f hf z).1 (hF f hf z).2
   have hmean : ∑ S, (P S).toReal * Φ S ≤ 2 * rademacherComplexity D F m :=
     sum_pi_mul_ciSup_sub_le_two_mul_rademacherComplexity D hm hB
-  have htail := (hasBoundedDifferences_ciSup_sub D hm hab.le hF).pi_ge_mean_add (fun _ => D)
-    ((sum_div_sq hm (b - a)).symm ▸ div_pos (sq_pos_of_pos (sub_pos.2 hab)) (Nat.cast_pos.2 hm))
-    (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
-  rw [sum_div_sq hm] at htail
-  have hsub : {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <
-      ∑ z, (D z).toReal * f z} ⊆ {S | (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S} := by
-    rintro S ⟨f, hf, hlt⟩
-    have hsup := le_ciSup (bddAbove_range_sub D hm hB S) ⟨f, hf⟩
-    dsimp only at hsup
-    change (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S
-    linarith
-  calc _ ≤ (P.toOuterMeasure {S | (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S}).toReal :=
-        Probability.PMF.toOuterMeasure_toReal_mono P hsub
-    _ ≤ Real.exp (-2 * ε ^ 2 / ((b - a) ^ 2 / m)) := htail
-    _ ≤ δ := exp_neg_two_mul_sq_le hm hab hδ
+  have htail := (hasBoundedDifferences_ciSup_sub D hm hab.le hF).pi_ge_mean_add_const_sqrt_le
+    (fun _ => D) (div_pos (sub_pos.2 hab) (Nat.cast_pos.2 hm)) hδ
+  rw [Fintype.card_fin, mul_div_cancel₀ _ (Nat.cast_ne_zero.2 hm.ne')] at htail
+  refine (Probability.PMF.toOuterMeasure_toReal_mono P ?_).trans htail
+  rintro S ⟨f, hf, hlt⟩
+  have hsup := le_ciSup (bddAbove_range_sub D hm hB S) ⟨f, hf⟩
+  dsimp only at hsup
+  change (∑ S', (P S').toReal * Φ S') + ε ≤ Φ S
+  linarith
 
 /-- **Data-dependent Rademacher generalization bound** [MohriRostamizadehTalwalkar2018,
 Theorem 3.3, (3.4)]: for a class `F` of functions with values in `[a, b]` and `m > 0` independent
@@ -401,24 +349,21 @@ theorem empiricalRademacherComplexity_generalization_bound (D : PMF Z) {m : ℕ}
       {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * empiricalRademacherComplexity F S +
         3 * ((b - a) * √(Real.log (2 / δ) / (2 * m))) < ∑ z, (D z).toReal * f z}).toReal ≤
       δ := by
-  -- The expected bound at confidence `δ / 2` has deviation `ε`.
+  have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
   have h1 := rademacherComplexity_generalization_bound D hm hab hF (half_pos hδ)
   rw [one_div_div] at h1
   set P := Probability.PMF.pi fun _ : Fin m => D
   set ε := (b - a) * √(Real.log (2 / δ) / (2 * m))
-  have hexp : Real.exp (-2 * ε ^ 2 / ((b - a) ^ 2 / m)) ≤ δ / 2 := by
-    simpa only [one_div_div] using exp_neg_two_mul_sq_le hm hab (half_pos hδ)
-  -- McDiarmid's lower tail for `R̂_S(F)` at confidence `δ / 2`.
   have htail := (hasBoundedDifferences_empiricalRademacherComplexity (m := m) hab.le
-    hF).pi_le_mean_sub (fun _ => D)
-    ((sum_div_sq hm (b - a)).symm ▸ div_pos (sq_pos_of_pos (sub_pos.2 hab)) (Nat.cast_pos.2 hm))
-    (mul_nonneg (sub_pos.2 hab).le (Real.sqrt_nonneg _)) (ε := ε)
-  rw [sum_div_sq hm, ← rademacherComplexity_def] at htail
+    hF).pi_le_mean_sub_const_sqrt_le (fun _ => D)
+    (div_pos (sub_pos.2 hab) (Nat.cast_pos.2 hm)) (half_pos hδ)
+  rw [Fintype.card_fin, mul_div_cancel₀ _ (Nat.cast_ne_zero.2 hm.ne'), one_div_div,
+    ← rademacherComplexity_def] at htail
   refine (Probability.PMF.toOuterMeasure_toReal_le_add P
     (s := {S | ∃ f ∈ F, 𝔼 i, f (S i) + 2 * rademacherComplexity D F m + ε <
       ∑ z, (D z).toReal * f z})
     (t := {S | empiricalRademacherComplexity F S ≤ rademacherComplexity D F m - ε})
-    ?_).trans (by linarith [h1, htail.trans hexp])
+    ?_).trans (by linarith [h1, htail])
   rintro S ⟨f, hf, hlt⟩
   by_contra hS
   simp only [Set.mem_ofPred_eq, not_or, not_exists, not_and, not_lt, not_le] at hS

@@ -16,8 +16,6 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Probability.BoundedDifferences
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -202,41 +200,6 @@ theorem expect_eq_decoupled {q : ℕ} (hq : 0 < q) {R : Type*} [Fintype R] [None
 
 /-! ### Finite-uniform Hoeffding/McDiarmid concentration -/
 
-private lemma sum_pi_uniform_div_mean {N : ℕ} {Ω : Type*} [Fintype Ω] [Nonempty Ω]
-    (g : Fin N → Ω → ℝ) :
-    ∑ y : Fin N → Ω, ((PMF.pi (fun _ => PMF.uniformOfFintype Ω)) y).toReal *
-        ((∑ k : Fin N, g k (y k)) / (N : ℝ)) =
-      (∑ k : Fin N, (∑ ω : Ω, g k ω) / (Fintype.card Ω : ℝ)) / (N : ℝ) := by
-  have hsum_div (y : Fin N → Ω) :
-      ((PMF.pi (fun _ => PMF.uniformOfFintype Ω)) y).toReal *
-          ((∑ k : Fin N, g k (y k)) / (N : ℝ)) =
-        ((PMF.pi (fun _ => PMF.uniformOfFintype Ω)) y).toReal *
-          (∑ k : Fin N, g k (y k) / (N : ℝ)) := by
-    rw [Finset.sum_div]
-  simp_rw [hsum_div]
-  rw [sum_pi_mul_sum (fun _ : Fin N => PMF.uniformOfFintype Ω) (fun k ω => g k ω / (N : ℝ))]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    div_eq_mul_inv, ← Finset.mul_sum, ← Finset.sum_mul]
-  ring
-
-private lemma hasBoundedDifferences_sum_div {N : ℕ} (hN : 0 < N) {Ω : Type*}
-    (g : Fin N → Ω → ℝ) {C : ℝ} (hg0 : ∀ k ω, 0 ≤ g k ω)
-    (hgC : ∀ k ω, g k ω ≤ C) :
-    HasBoundedDifferences (fun y : Fin N → Ω => (∑ k : Fin N, g k (y k)) / (N : ℝ))
-      (fun _ => C / (N : ℝ)) := by
-  have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
-  have hdiff : HasBoundedDifferences (fun y : Fin N → Ω => ∑ k : Fin N, g k (y k))
-      (fun _ => C) := by
-    refine hasBoundedDifferences_sum fun k a b => ?_
-    rw [abs_sub_le_iff]
-    constructor <;> linarith [hg0 k a, hg0 k b, hgC k a, hgC k b]
-  intro y k a
-  have h := hdiff y k a
-  rw [show (∑ i, g i (Function.update y k a i)) / (N : ℝ) - (∑ i, g i (y i)) / (N : ℝ) =
-      ((∑ i, g i (Function.update y k a i)) - (∑ i, g i (y i))) / (N : ℝ) from by ring,
-    abs_div, Nat.abs_cast]
-  exact div_le_div_of_nonneg_right h hNpos.le
-
 /-- **Lower-tail Hoeffding inequality** for an empirical average of `N` independent uniform samples
 with coordinate values in `[0, C]`. -/
 theorem hoeffding_pi_uniform_le {N : ℕ} (hN : 0 < N) {Ω : Type*} [Fintype Ω] [Nonempty Ω]
@@ -246,17 +209,9 @@ theorem hoeffding_pi_uniform_le {N : ℕ} (hN : 0 < N) {Ω : Type*} [Fintype Ω]
     let μ := (∑ k : Fin N, (∑ ω : Ω, g k ω) / (Fintype.card Ω : ℝ)) / (N : ℝ)
     ((PMF.pi p).toOuterMeasure {y | (∑ k : Fin N, g k (y k)) / (N : ℝ) ≤ μ - ε}).toReal ≤
       Real.exp (-2 * (N : ℝ) * ε ^ 2 / C ^ 2) := by
-  dsimp only
-  have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
-  have hbd := hasBoundedDifferences_sum_div hN g hg0 hgC
-  have hden : ∑ _k : Fin N, (C / (N : ℝ)) ^ 2 = C ^ 2 / (N : ℝ) := by
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  have htail := hbd.pi_le_mean_sub (fun _ : Fin N => PMF.uniformOfFintype Ω)
-    (hden ▸ div_pos (sq_pos_of_pos hC) hNpos) hε
-  rw [sum_pi_uniform_div_mean g, hden] at htail
-  refine htail.trans_eq (congrArg Real.exp ?_)
-  field_simp
+  have : Nonempty (Fin N) := Fin.pos_iff_nonempty.mp hN
+  simpa only [Fintype.card_fin, sub_zero] using
+    hoeffding_pi_uniform_avg_le g hC (fun k ω => ⟨hg0 k ω, hgC k ω⟩) hε
 
 /-- **Upper-tail Hoeffding inequality** for an empirical average of `N` independent uniform samples
 with coordinate values in `[0, C]`. -/
@@ -267,28 +222,9 @@ theorem hoeffding_pi_uniform_ge {N : ℕ} (hN : 0 < N) {Ω : Type*} [Fintype Ω]
     let μ := (∑ k : Fin N, (∑ ω : Ω, g k ω) / (Fintype.card Ω : ℝ)) / (N : ℝ)
     ((PMF.pi p).toOuterMeasure {y | μ + ε ≤ (∑ k : Fin N, g k (y k)) / (N : ℝ)}).toReal ≤
       Real.exp (-2 * (N : ℝ) * ε ^ 2 / C ^ 2) := by
-  have hle := hoeffding_pi_uniform_le hN (fun k ω => C - g k ω) hC
-    (fun k ω => sub_nonneg.mpr (hgC k ω)) (fun k ω => sub_le_self _ (hg0 k ω)) hε
-  dsimp only at hle ⊢
-  have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
-  have hc0 : (Fintype.card Ω : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hmu : (∑ k : Fin N, (∑ ω : Ω, (C - g k ω)) / (Fintype.card Ω : ℝ)) / (N : ℝ) =
-      C - (∑ k : Fin N, (∑ ω : Ω, g k ω) / (Fintype.card Ω : ℝ)) / (N : ℝ) := by
-    simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, sub_div, mul_div_cancel_left₀ _ hc0, mul_div_cancel_left₀ _ hN0]
-  have hset : {y : Fin N → Ω |
-      (∑ k : Fin N, (∑ ω : Ω, g k ω) / (Fintype.card Ω : ℝ)) / (N : ℝ) + ε ≤
-        (∑ k : Fin N, g k (y k)) / (N : ℝ)} =
-      {y : Fin N → Ω | (∑ k : Fin N, (C - g k (y k))) / (N : ℝ) ≤
-        (∑ k : Fin N, (∑ ω : Ω, (C - g k ω)) / (Fintype.card Ω : ℝ)) / (N : ℝ) - ε} := by
-    ext y
-    have hy : (∑ k : Fin N, (C - g k (y k))) / (N : ℝ) =
-        C - (∑ k : Fin N, g k (y k)) / (N : ℝ) := by
-      rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-        nsmul_eq_mul, sub_div, mul_div_cancel_left₀ _ hN0]
-    simp only [Set.mem_ofPred_eq, hmu, hy]
-    constructor <;> intro <;> linarith
-  rwa [hset]
+  have : Nonempty (Fin N) := Fin.pos_iff_nonempty.mp hN
+  simpa only [Fintype.card_fin, sub_zero] using
+    hoeffding_pi_uniform_avg_ge g hC (fun k ω => ⟨hg0 k ω, hgC k ω⟩) hε
 
 /-! ### Exponential arithmetic estimates -/
 

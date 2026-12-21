@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
 
@@ -48,44 +46,34 @@ private theorem seqProcess_exp_seqCount_ennreal_le {α : Type*}
         seqProcess step N h * ENNReal.ofReal (Real.exp (u * (seqCount E N h : ℝ))) ≤
       ENNReal.ofReal (∏ t ∈ Finset.range N, (1 + p t * (Real.exp u - 1))) := by
   classical
-  let tail : ℕ → ℝ := fun k => ∏ t ∈ Finset.Ico k N, (1 + p t * (Real.exp u - 1))
-  have htail_nn : ∀ k, 0 ≤ tail k := fun k =>
-    Finset.prod_nonneg fun t ht => hp_nonneg t (Finset.mem_Ico.1 ht).2
-  simpa [tail, seqCount_zero, Nat.Ico_zero_eq_range] using
-    tsum_seqProcess_le_initial step
-      (fun k h => ENNReal.ofReal (Real.exp (u * (seqCount E k h : ℝ)) * tail k)) N
-      fun k hk h hh => by
-        have hstep_eq (x : α) :
-            step k h x * ENNReal.ofReal (Real.exp (u * (seqCount E (k + 1) (Fin.snoc h x) : ℝ)) *
-              tail (k + 1)) =
-            ENNReal.ofReal (Real.exp (u * (seqCount E k h : ℝ)) * tail (k + 1)) *
-              ((E k h).indicator (step k h) x * ENNReal.ofReal (Real.exp u) +
-                (E k h)ᶜ.indicator (step k h) x) := by
-          rw [seqCount_snoc]
-          by_cases hx : x ∈ E k h
-          · simp only [hx, ↓reduceIte, Nat.cast_add, Nat.cast_one, mul_add, mul_one, Real.exp_add,
-              Set.indicator_of_mem, Set.indicator_of_notMem (Set.notMem_compl_iff.mpr hx), add_zero]
-            rw [mul_right_comm _ (Real.exp u),
-              ENNReal.ofReal_mul (mul_nonneg (Real.exp_pos _).le (htail_nn (k + 1)))]
-            ring
-          · simp only [hx, ↓reduceIte, add_zero, Set.indicator_of_notMem hx,
-              Set.indicator_of_mem (Set.mem_compl hx), zero_mul, zero_add]
-            ring
-        simp_rw [hstep_eq]
-        rw [ENNReal.tsum_mul_left, tsum_add, ENNReal.tsum_mul_right,
-          ← PMF.toOuterMeasure_apply, ← PMF.toOuterMeasure_apply]
-        have htail_split : tail k = (1 + p k * (Real.exp u - 1)) * tail (k + 1) := by
-          dsimp only [tail]
-          rw [← Finset.insert_Ico_succ_left_eq_Ico hk, Finset.prod_insert (by simp)]
-          rfl
-        rw [htail_split, ← mul_assoc, mul_right_comm _ (1 + p k * (Real.exp u - 1)),
-          ENNReal.ofReal_mul (mul_nonneg (Real.exp_pos _).le (htail_nn (k + 1)))]
-        refine mul_le_mul_right ?_ _
-        have hlin : ((step k h).toOuterMeasure (E k h)).toReal * Real.exp u +
-            ((step k h).toOuterMeasure (E k h)ᶜ).toReal ≤ 1 + p k * (Real.exp u - 1) := by
-          rw [PMF.toOuterMeasure_toReal_compl]
-          linarith [hcond k hk h hh]
-        ennreal_to_real using hlin
+  refine (tsum_seqProcess_le_mul_prod step
+    (fun k h => ENNReal.ofReal (Real.exp (u * (seqCount E k h : ℝ))))
+    (fun k => ENNReal.ofReal (1 + p k * (Real.exp u - 1))) N fun k hk h hh => ?_).trans_eq ?_
+  · have hstep_eq (x : α) :
+        step k h x * ENNReal.ofReal (Real.exp (u * (seqCount E (k + 1) (Fin.snoc h x) : ℝ))) =
+        ENNReal.ofReal (Real.exp (u * (seqCount E k h : ℝ))) *
+          ((E k h).indicator (step k h) x * ENNReal.ofReal (Real.exp u) +
+            (E k h)ᶜ.indicator (step k h) x) := by
+      rw [seqCount_snoc]
+      by_cases hx : x ∈ E k h
+      · simp only [hx, ↓reduceIte, Nat.cast_add, Nat.cast_one, mul_add, mul_one, Real.exp_add,
+          Set.indicator_of_mem, Set.indicator_of_notMem (Set.notMem_compl_iff.mpr hx), add_zero,
+          ENNReal.ofReal_mul (Real.exp_pos _).le]
+        ring
+      · simp only [hx, ↓reduceIte, add_zero, Set.indicator_of_notMem hx,
+          Set.indicator_of_mem (Set.mem_compl hx), zero_mul, zero_add]
+        ring
+    simp_rw [hstep_eq]
+    rw [ENNReal.tsum_mul_left, tsum_add, ENNReal.tsum_mul_right,
+      ← PMF.toOuterMeasure_apply, ← PMF.toOuterMeasure_apply]
+    refine mul_le_mul_right ?_ _
+    have hlin : ((step k h).toOuterMeasure (E k h)).toReal * Real.exp u +
+        ((step k h).toOuterMeasure (E k h)ᶜ).toReal ≤ 1 + p k * (Real.exp u - 1) := by
+      rw [PMF.toOuterMeasure_toReal_compl]
+      linarith [hcond k hk h hh]
+    ennreal_to_real using hlin
+  · rw [seqCount_zero, Nat.cast_zero, mul_zero, Real.exp_zero, ENNReal.ofReal_one, one_mul,
+      ← ENNReal.ofReal_prod_of_nonneg fun t ht => hp_nonneg t (Finset.mem_range.1 ht)]
 
 /-- Sequential MGF bound for `seqCount` valid for both signs of `u`: the sign of `Real.exp u - 1`
 determines whether the conditional probability is bounded above (`u ≥ 0`) or below (`u ≤ 0`). -/
@@ -145,28 +133,16 @@ theorem azuma_bernoulli_upper {α : Type*}
             (fun t _ => by linarith [Real.add_one_le_exp (p t * v)])
       _ = Real.exp (∑ t ∈ Finset.range N, p t * v) := (Real.exp_sum _ _).symm
       _ = Real.exp (v * μ) := by rw [← Finset.sum_mul, mul_comm]
-  have hmarkov_en :=
-    ((PMF.mul_toOuterMeasure_le_tsum (seqProcess step N)
-      (fun h => ENNReal.ofReal (Real.exp (u * (seqCount E N h : ℝ))))
-      (ENNReal.ofReal (Real.exp (u * (μ + Δ))))).trans
-      (seqProcess_exp_seqCount_ennreal_le step E p N u
-        (fun t ht => by nlinarith [hp0 t ht, Real.one_le_exp hu_pos.le])
-        (fun t ht h hh => mul_le_mul_of_nonneg_right (hp t ht h hh)
-          (sub_nonneg.2 (Real.one_le_exp hu_pos.le))))).trans (ENNReal.ofReal_le_ofReal hprod_le)
-  have hset : {h : Fin N → α |
-      ENNReal.ofReal (Real.exp (u * (μ + Δ))) ≤
-        ENNReal.ofReal (Real.exp (u * (seqCount E N h : ℝ)))} =
-      {h | μ + Δ ≤ (seqCount E N h : ℝ)} := by
-    ext h
-    simp [ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le, Real.exp_le_exp,
-      mul_le_mul_iff_right₀ hu_pos]
-  rw [hset] at hmarkov_en
-  ennreal_to_real at hmarkov_en
   have hprob_le :
       ((seqProcess step N).toOuterMeasure {h | μ + Δ ≤ (seqCount E N h : ℝ)}).toReal ≤
-        Real.exp (v * μ - u * (μ + Δ)) := by
-    rw [Real.exp_sub, le_div_iff₀ (Real.exp_pos _), mul_comm]
-    exact hmarkov_en
+        Real.exp (v * μ - u * (μ + Δ)) :=
+    toOuterMeasure_ge_toReal_le_of_tsum_mul_exp_le (seqProcess step N)
+      (fun h => (seqCount E N h : ℝ)) hu_pos.le
+      ((seqProcess_exp_seqCount_ennreal_le step E p N u
+        (fun t ht => by nlinarith [hp0 t ht, Real.one_le_exp hu_pos.le])
+        (fun t ht h hh => mul_le_mul_of_nonneg_right (hp t ht h hh)
+          (sub_nonneg.2 (Real.one_le_exp hu_pos.le)))).trans
+        (ENNReal.ofReal_le_ofReal hprod_le))
   refine hprob_le.trans (Real.exp_le_exp.2 ?_)
   have hu_lb : v - v ^ 2 / 2 ≤ u := by
     have hrat : v - v ^ 2 / 2 ≤ 2 * v / (v + 2) := by

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Probability.AzumaPi
 import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product.Resample
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -43,9 +44,14 @@ written as iterated finite averages. The tail bounds are finite-PMF event probab
 
 ## Main results
 
-* `Cslib.Probability.hasBoundedDifferences_sum`: sums of bounded coordinate scores.
-* `Cslib.Probability.HasBoundedDifferences.ciSup`, `Cslib.Probability.HasBoundedDifferences.expect`:
-  pointwise suprema and uniform averages of families with bounded differences.
+* `Cslib.Probability.hasBoundedDifferences_sum`,
+  `Cslib.Probability.hasBoundedDifferences_sum_of_mem_Icc`,
+  `Cslib.Probability.hasBoundedDifferences_sum_div`,
+  `Cslib.Probability.hasBoundedDifferences_expect_coord`,
+  `Cslib.Probability.hasBoundedDifferences_expect_coord_of_mem_Icc`: sums and empirical averages of
+  bounded coordinate scores.
+* `Cslib.Probability.HasBoundedDifferences.mono`, `.const_sub`, `.div_const`, `.add`, `.sub`,
+  `.ciSup`, `.expect`: algebraic, supremum, and averaging combinators for bounded differences.
 * `Cslib.Probability.HasBoundedDifferences.abs_sub_le_sum`,
   `Cslib.Probability.HasBoundedDifferences.eq_of_zero`: total variation bound across all
   coordinates and constancy when every coordinate difference vanishes.
@@ -53,11 +59,25 @@ written as iterated finite averages. The tail bounds are finite-PMF event probab
   bound.
 * `Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi`: the sub-Gaussian form.
 * `Cslib.Probability.HasBoundedDifferences.pi_ge_mean_add`,
-  `Cslib.Probability.HasBoundedDifferences.pi_le_mean_sub`: McDiarmid's inequality for the upper
-  and lower tails.
-* `Cslib.Probability.HasBoundedDifferences.pi_abs_sub_mean_ge`: the two-sided bound.
-* `Cslib.Probability.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi`: McDiarmid's
-  sub-Gaussian bound on arbitrary product probability spaces `Measure.pi μ`.
+  `Cslib.Probability.HasBoundedDifferences.pi_le_mean_sub`,
+  `Cslib.Probability.HasBoundedDifferences.pi_abs_sub_mean_ge`,
+  `Cslib.Probability.HasBoundedDifferences.pi_ge_mean_add_const_sqrt_le`,
+  `Cslib.Probability.HasBoundedDifferences.pi_le_mean_sub_const_sqrt_le`: McDiarmid's upper,
+  lower, two-sided, and confidence-`δ` constant-step inequalities on `PMF.pi`.
+* `Cslib.Probability.hoeffding_pi_avg_ge`, `Cslib.Probability.hoeffding_pi_avg_le`,
+  `Cslib.Probability.hoeffding_pi_uniform_avg_ge`, `Cslib.Probability.hoeffding_pi_uniform_avg_le`:
+  canonical `PMF.pi` Hoeffding inequalities for empirical averages (general and uniform).
+* `Cslib.Probability.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi`,
+  `Cslib.Probability.measureReal_ge_integral_add_of_boundedDifferences_pi`,
+  `Cslib.Probability.measureReal_ge_integral_add_of_const_boundedDifferences_pi`,
+  `Cslib.Probability.measureReal_gt_integral_add_sqrt_of_const_boundedDifferences_pi`: McDiarmid's
+  sub-Gaussian and upper-tail bounds on arbitrary product probability spaces `Measure.pi μ`.
+* `Cslib.Probability.expect_exp_sum_pi`, `Cslib.Probability.expect_exp_mul_sum_pi_le`,
+  `Cslib.Probability.expect_ite_ge_le_exp_mul_expect_exp`,
+  `Cslib.Probability.expect_ite_ge_le_of_expect_exp_le`,
+  `Cslib.Probability.expect_ite_abs_ge_le_of_expect_exp_le`,
+  `Cslib.Probability.expect_ite_abs_gt_le_of_expect_exp_le`: finite-expectation sub-Gaussian MGF
+  factorization and Chernoff tail bounds.
 
 ## References
 
@@ -84,9 +104,41 @@ namespace HasBoundedDifferences
 
 variable {f : (∀ i, α i) → ℝ} {c : ι → ℝ}
 
+/-- Monotonicity of bounded differences in the coordinate bounds. -/
+theorem mono {d : ι → ℝ} (hf : HasBoundedDifferences f c) (h : ∀ i, c i ≤ d i) :
+    HasBoundedDifferences f d :=
+  fun x i a => (hf x i a).trans (h i)
+
 /-- Negation preserves bounded differences. -/
 theorem neg (hf : HasBoundedDifferences f c) : HasBoundedDifferences (fun x => -f x) c :=
   fun x i a => by simpa only [neg_sub_neg, abs_sub_comm] using hf x i a
+
+/-- Subtracting a bounded-differences function from a constant preserves its bounds. -/
+theorem const_sub (hf : HasBoundedDifferences f c) (a : ℝ) :
+    HasBoundedDifferences (fun x => a - f x) c :=
+  fun x i b => by simpa only [sub_sub_sub_cancel_left, abs_sub_comm] using hf x i b
+
+/-- Dividing a bounded-differences function by a nonnegative constant `k` divides its bounds by
+`k`. -/
+theorem div_const (hf : HasBoundedDifferences f c) {k : ℝ} (hk : 0 ≤ k) :
+    HasBoundedDifferences (fun x => f x / k) (fun i => c i / k) :=
+  fun x i a => by
+    simpa only [← sub_div, abs_div, abs_of_nonneg hk] using div_le_div_of_nonneg_right (hf x i a) hk
+
+/-- The sum of two bounded-differences functions has coordinatewise summed bounds. -/
+theorem add {g : (∀ i, α i) → ℝ} {d : ι → ℝ} (hf : HasBoundedDifferences f c)
+    (hg : HasBoundedDifferences g d) :
+    HasBoundedDifferences (fun x => f x + g x) (fun i => c i + d i) :=
+  fun x i a => by
+    rw [show f (Function.update x i a) + g (Function.update x i a) - (f x + g x) =
+      (f (Function.update x i a) - f x) + (g (Function.update x i a) - g x) by ring]
+    exact (abs_add_le _ _).trans (add_le_add (hf x i a) (hg x i a))
+
+/-- The difference of two bounded-differences functions has coordinatewise summed bounds. -/
+theorem sub {g : (∀ i, α i) → ℝ} {d : ι → ℝ} (hf : HasBoundedDifferences f c)
+    (hg : HasBoundedDifferences g d) :
+    HasBoundedDifferences (fun x => f x - g x) (fun i => c i + d i) := by
+  simpa only [sub_eq_add_neg] using hf.add hg.neg
 
 /-- A pointwise supremum of a family of functions with bounded differences `c` has bounded
 differences `c`, provided the family is bounded above at every point. -/
@@ -164,6 +216,39 @@ theorem hasBoundedDifferences_sum [Fintype ι] {score : ∀ i, α i → ℝ} {c 
     ← Finset.add_sum_erase _ _ (Finset.mem_univ i), Function.update_self, hrest,
     add_sub_add_right_eq_sub]
   exact hscore i a (x i)
+
+/-- A sum of coordinate scores with `score i x ∈ [a i, b i]` has bounded differences
+`fun i => b i - a i`. -/
+theorem hasBoundedDifferences_sum_of_mem_Icc [Fintype ι] {score : ∀ i, α i → ℝ}
+    {a b : ι → ℝ} (hscore : ∀ i x, score i x ∈ Set.Icc (a i) (b i)) :
+    HasBoundedDifferences (fun x => ∑ i, score i (x i)) (fun i => b i - a i) :=
+  hasBoundedDifferences_sum fun i x y =>
+    abs_sub_le_iff.mpr ⟨by linarith [(hscore i x).2, (hscore i y).1],
+      by linarith [(hscore i y).2, (hscore i x).1]⟩
+
+/-- Dividing a sum of bounded coordinate scores by a nonnegative `k` gives bounded differences
+`fun i => c i / k`. -/
+theorem hasBoundedDifferences_sum_div [Fintype ι] {score : ∀ i, α i → ℝ} {c : ι → ℝ}
+    (hscore : ∀ i a b, |score i a - score i b| ≤ c i) {k : ℝ} (hk : 0 ≤ k) :
+    HasBoundedDifferences (fun x => (∑ i, score i (x i)) / k) (fun i => c i / k) :=
+  (hasBoundedDifferences_sum hscore).div_const hk
+
+/-- An empirical average `𝔼 i, score i (x i)` of coordinate scores varying by at most `c i` has
+bounded differences `fun i => c i / Fintype.card ι`. -/
+theorem hasBoundedDifferences_expect_coord [Fintype ι] {score : ∀ i, α i → ℝ} {c : ι → ℝ}
+    (hscore : ∀ i a b, |score i a - score i b| ≤ c i) :
+    HasBoundedDifferences (fun x => 𝔼 i, score i (x i)) (fun i => c i / Fintype.card ι) := by
+  simpa only [Fintype.expect_eq_sum_div_card] using
+    hasBoundedDifferences_sum_div hscore (Nat.cast_nonneg _)
+
+/-- An empirical average `𝔼 i, score i (x i)` of coordinate scores in `[a i, b i]` has bounded
+differences `fun i => (b i - a i) / Fintype.card ι`. -/
+theorem hasBoundedDifferences_expect_coord_of_mem_Icc [Fintype ι] {score : ∀ i, α i → ℝ}
+    {a b : ι → ℝ} (hscore : ∀ i x, score i x ∈ Set.Icc (a i) (b i)) :
+    HasBoundedDifferences (fun x => 𝔼 i, score i (x i))
+      (fun i => (b i - a i) / Fintype.card ι) := by
+  simpa only [Fintype.expect_eq_sum_div_card] using
+    (hasBoundedDifferences_sum_of_mem_Icc hscore).div_const (Nat.cast_nonneg _)
 
 /-! ### Partial averages -/
 
@@ -320,7 +405,135 @@ theorem pi_abs_sub_mean_ge (hf : HasBoundedDifferences f c) (p : ∀ i, PMF (α 
   linarith [toOuterMeasure_abs_sub_ge_toReal_le (pi p) f (∑ y, (pi p y).toReal * f y) ε,
     hf.pi_ge_mean_add p hc hε, hf.pi_le_mean_sub p hc hε]
 
+omit [DecidableEq ι] [Fintype ι] [∀ i, Fintype (α i)] in
+private theorem exp_neg_two_mul_sqrt_le {n : ℕ} (hn : 0 < n) {c δ : ℝ} (hc : 0 < c)
+    (hδ : 0 < δ) :
+    Real.exp (-2 * ((n * c) * Real.sqrt (Real.log (1 / δ) / (2 * n))) ^ 2 / (n * c ^ 2)) ≤
+      δ := by
+  have hnR : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  rcases le_or_gt δ 1 with hδ1 | hδ1
+  · have hlog : 0 ≤ Real.log (1 / δ) := Real.log_nonneg ((one_le_div hδ).2 hδ1)
+    rw [mul_pow, Real.sq_sqrt (by positivity),
+      show -2 * ((n * c) ^ 2 * (Real.log (1 / δ) / (2 * n))) / (n * c ^ 2) = Real.log δ by
+        rw [one_div, Real.log_inv]; field_simp,
+      Real.exp_log hδ]
+  · rw [Real.sqrt_eq_zero'.2 (div_nonpos_of_nonpos_of_nonneg
+      (Real.log_nonpos (by positivity) ((div_le_one hδ).2 hδ1.le)) (by positivity))]
+    simpa only [mul_zero, zero_pow two_ne_zero, zero_div, Real.exp_zero] using hδ1.le
+
+/-- **Constant-step McDiarmid upper tail at confidence `δ`**: if `f` has constant bounded
+differences `c > 0` on a nonempty index set, then `f` exceeds its mean by
+`(card ι * c) * √(log (1 / δ) / (2 * card ι))` with probability at most `δ`. -/
+theorem pi_ge_mean_add_const_sqrt_le [Nonempty ι] {c : ℝ}
+    (hf : HasBoundedDifferences f (fun _ => c)) (p : ∀ i, PMF (α i))
+    (hc : 0 < c) {δ : ℝ} (hδ : 0 < δ) :
+    ((pi p).toOuterMeasure {x | (∑ y, (pi p y).toReal * f y) +
+      (Fintype.card ι * c) * Real.sqrt (Real.log (1 / δ) / (2 * Fintype.card ι)) ≤
+        f x}).toReal ≤ δ := by
+  have hsum : ∑ _i : ι, c ^ 2 = Fintype.card ι * c ^ 2 := by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  exact (hf.pi_ge_mean_add p (hsum ▸ by positivity) (by positivity)).trans
+    (hsum ▸ exp_neg_two_mul_sqrt_le Fintype.card_pos hc hδ)
+
+/-- **Constant-step McDiarmid lower tail at confidence `δ`**: if `f` has constant bounded
+differences `c > 0` on a nonempty index set, then `f` falls below its mean by
+`(card ι * c) * √(log (1 / δ) / (2 * card ι))` with probability at most `δ`. -/
+theorem pi_le_mean_sub_const_sqrt_le [Nonempty ι] {c : ℝ}
+    (hf : HasBoundedDifferences f (fun _ => c)) (p : ∀ i, PMF (α i))
+    (hc : 0 < c) {δ : ℝ} (hδ : 0 < δ) :
+    ((pi p).toOuterMeasure {x | f x ≤ (∑ y, (pi p y).toReal * f y) -
+      (Fintype.card ι * c) * Real.sqrt (Real.log (1 / δ) / (2 * Fintype.card ι))}).toReal ≤ δ := by
+  have hsum : ∑ _i : ι, c ^ 2 = Fintype.card ι * c ^ 2 := by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  exact (hf.pi_le_mean_sub p (hsum ▸ by positivity) (by positivity)).trans
+    (hsum ▸ exp_neg_two_mul_sqrt_le Fintype.card_pos hc hδ)
+
 end HasBoundedDifferences
+
+/-! ### Hoeffding's inequality for `PMF.pi` empirical averages -/
+
+section HoeffdingPi
+
+private theorem sum_pi_mul_sum_div (p : ∀ i, PMF (α i)) (g : ∀ i, α i → ℝ) (k : ℝ) :
+    ∑ y, (pi p y).toReal * ((∑ i, g i (y i)) / k) =
+      (∑ i, ∑ x, (p i x).toReal * g i x) / k := by
+  simp_rw [Finset.sum_div]
+  rw [sum_pi_mul_sum p (fun i x => g i x / k)]
+  simp only [mul_div_assoc]
+
+omit [DecidableEq ι] [∀ i, Fintype (α i)] in
+private theorem hoeffding_avg_exp_eq [Nonempty ι] {a b ε : ℝ} (hab : a < b) :
+    -2 * ε ^ 2 / ∑ _i : ι, ((b - a) / Fintype.card ι) ^ 2 =
+      -2 * Fintype.card ι * ε ^ 2 / (b - a) ^ 2 := by
+  have hN : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
+  have hba : 0 < b - a := sub_pos.2 hab
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  field_simp
+
+omit [DecidableEq ι] in
+/-- **Hoeffding's inequality (upper tail)** for an empirical average `(∑ i, g i (x i)) / card ι`
+of independent coordinate scores in `[a, b]` under `PMF.pi p` [Hoeffding1963]. -/
+theorem hoeffding_pi_avg_ge [Nonempty ι] (p : ∀ i, PMF (α i)) (g : ∀ i, α i → ℝ)
+    {a b : ℝ} (hab : a < b) (hg : ∀ i x, g i x ∈ Set.Icc a b) {ε : ℝ} (hε : 0 ≤ ε) :
+    ((pi p).toOuterMeasure {x | (∑ i, ∑ y, (p i y).toReal * g i y) / Fintype.card ι + ε ≤
+      (∑ i, g i (x i)) / Fintype.card ι}).toReal ≤
+      Real.exp (-2 * Fintype.card ι * ε ^ 2 / (b - a) ^ 2) := by
+  classical
+  have hba : 0 < b - a := sub_pos.2 hab
+  have hV : 0 < ∑ _i : ι, ((b - a) / Fintype.card ι) ^ 2 := by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; positivity
+  simpa only [sum_pi_mul_sum_div, hoeffding_avg_exp_eq (ι := ι) hab] using
+    ((hasBoundedDifferences_sum_of_mem_Icc hg).div_const
+      (Nat.cast_nonneg (Fintype.card ι))).pi_ge_mean_add p hV hε
+
+omit [DecidableEq ι] in
+/-- **Hoeffding's inequality (lower tail)** for an empirical average `(∑ i, g i (x i)) / card ι`
+of independent coordinate scores in `[a, b]` under `PMF.pi p` [Hoeffding1963]. -/
+theorem hoeffding_pi_avg_le [Nonempty ι] (p : ∀ i, PMF (α i)) (g : ∀ i, α i → ℝ)
+    {a b : ℝ} (hab : a < b) (hg : ∀ i x, g i x ∈ Set.Icc a b) {ε : ℝ} (hε : 0 ≤ ε) :
+    ((pi p).toOuterMeasure {x | (∑ i, g i (x i)) / Fintype.card ι ≤
+      (∑ i, ∑ y, (p i y).toReal * g i y) / Fintype.card ι - ε}).toReal ≤
+      Real.exp (-2 * Fintype.card ι * ε ^ 2 / (b - a) ^ 2) := by
+  have h := hoeffding_pi_avg_ge p (fun i x => -g i x) (neg_lt_neg hab)
+    (fun i x => ⟨neg_le_neg (hg i x).2, neg_le_neg (hg i x).1⟩) hε
+  have hevent : {x : ∀ i, α i | (∑ i, ∑ y, (p i y).toReal * -g i y) / Fintype.card ι + ε ≤
+      (∑ i, -g i (x i)) / Fintype.card ι} =
+      {x | (∑ i, g i (x i)) / Fintype.card ι ≤
+        (∑ i, ∑ y, (p i y).toReal * g i y) / Fintype.card ι - ε} := by
+    ext x
+    simp only [Set.mem_ofPred_eq, mul_neg, Finset.sum_neg_distrib, neg_div]
+    constructor <;> intro hx <;> linarith
+  simpa only [hevent, neg_sub_neg] using h
+
+omit [DecidableEq ι] [∀ i, Fintype (α i)] in
+/-- **Uniform empirical-average Hoeffding inequality (upper tail)** [Hoeffding1963]: for
+independent uniform draws from `Ω` and coordinate scores in `[a, b]`, the empirical average exceeds
+its expectation by `ε ≥ 0` with probability at most `exp (-2 * card ι * ε² / (b - a)²)`. -/
+theorem hoeffding_pi_uniform_avg_ge [Nonempty ι] {Ω : Type*} [Fintype Ω] [Nonempty Ω]
+    (g : ι → Ω → ℝ) {a b : ℝ} (hab : a < b) (hg : ∀ i ω, g i ω ∈ Set.Icc a b)
+    {ε : ℝ} (hε : 0 ≤ ε) :
+    ((pi fun _ : ι => PMF.uniformOfFintype Ω).toOuterMeasure
+      {y | (∑ i, (∑ ω, g i ω) / Fintype.card Ω) / Fintype.card ι + ε ≤
+        (∑ i, g i (y i)) / Fintype.card ι}).toReal ≤
+      Real.exp (-2 * Fintype.card ι * ε ^ 2 / (b - a) ^ 2) := by
+  simpa only [PMF.sum_uniformOfFintype_toReal_mul_eq_div] using
+    hoeffding_pi_avg_ge (fun _ : ι => PMF.uniformOfFintype Ω) g hab hg hε
+
+omit [DecidableEq ι] [∀ i, Fintype (α i)] in
+/-- **Uniform empirical-average Hoeffding inequality (lower tail)** [Hoeffding1963]: for
+independent uniform draws from `Ω` and coordinate scores in `[a, b]`, the empirical average falls
+below its expectation by `ε ≥ 0` with probability at most `exp (-2 * card ι * ε² / (b - a)²)`. -/
+theorem hoeffding_pi_uniform_avg_le [Nonempty ι] {Ω : Type*} [Fintype Ω] [Nonempty Ω]
+    (g : ι → Ω → ℝ) {a b : ℝ} (hab : a < b) (hg : ∀ i ω, g i ω ∈ Set.Icc a b)
+    {ε : ℝ} (hε : 0 ≤ ε) :
+    ((pi fun _ : ι => PMF.uniformOfFintype Ω).toOuterMeasure
+      {y | (∑ i, g i (y i)) / Fintype.card ι ≤
+        (∑ i, (∑ ω, g i ω) / Fintype.card Ω) / Fintype.card ι - ε}).toReal ≤
+      Real.exp (-2 * Fintype.card ι * ε ^ 2 / (b - a) ^ 2) := by
+  simpa only [PMF.sum_uniformOfFintype_toReal_mul_eq_div] using
+    hoeffding_pi_avg_le (fun _ : ι => PMF.uniformOfFintype Ω) g hab hg hε
+
+end HoeffdingPi
 
 /-! ### Product-measure McDiarmid inequality -/
 
@@ -448,6 +661,164 @@ theorem hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi {m : ℕ} {α : 
   exact htel ▸ ProbabilityTheory.hasSubgaussianMGF_sum_pi (μ := μ) (c := c)
     (fun _ => (havg_meas _).sub (havg_meas _)) hadapted hmean hrange
 
+/-- **McDiarmid's inequality on `Measure.pi`, upper tail** [McDiarmid1989, Lemma 1.2]: a measurable
+function with bounded differences `c` exceeds its integral by `ε ≥ 0` with probability at most
+`exp (-2 ε² / ∑ i, c i ^ 2)`. -/
+theorem measureReal_ge_integral_add_of_boundedDifferences_pi {m : ℕ} {α : Fin m → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ≥0} (hf : Measurable f)
+    (hdiff : HasBoundedDifferences f fun i => (c i : ℝ)) {ε : ℝ} (hε : 0 ≤ ε) :
+    (Measure.pi μ).real {v | (∫ w, f w ∂Measure.pi μ) + ε ≤ f v} ≤
+      Real.exp (-2 * ε ^ 2 / ∑ i : Fin m, (c i : ℝ) ^ 2) := by
+  have h :=
+    (hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi (μ := μ) hf hdiff).measure_ge_le hε
+  simp only [le_sub_iff_add_le'] at h
+  refine h.trans_eq (congrArg Real.exp ?_)
+  push_cast
+  simp only [div_pow, ← Finset.sum_div]
+  ring
+
+/-- **Constant-step McDiarmid upper tail on `Measure.pi`**: for constant coordinate difference
+bound `c`, `f` exceeds its integral by `ε ≥ 0` with probability at most
+`exp (-2 ε² / (m * c²))`. -/
+theorem measureReal_ge_integral_add_of_const_boundedDifferences_pi {m : ℕ} {α : Fin m → Type*}
+    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {f : (∀ i, α i) → ℝ} (hf : Measurable f) {c : ℝ}
+    (hdiff : HasBoundedDifferences f fun _ => c) {ε : ℝ} (hε : 0 ≤ ε) :
+    (Measure.pi μ).real {v | (∫ w, f w ∂Measure.pi μ) + ε ≤ f v} ≤
+      Real.exp (-2 * ε ^ 2 / (m * c ^ 2)) := by
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, coe_nnNorm,
+    Real.norm_eq_abs, sq_abs]
+    using measureReal_ge_integral_add_of_boundedDifferences_pi (μ := μ)
+      (c := fun _ => ‖c‖₊) hf
+      (hdiff.mono fun _ => by simpa only [coe_nnNorm, Real.norm_eq_abs] using le_abs_self c) hε
+
+/-- **Confidence-`δ` constant-step McDiarmid upper tail on `Measure.pi`**: for `m > 0`,
+constant bounded differences `c`, and `δ > 0`, `f` strictly exceeds its integral by
+`(m * c) * √(log (1 / δ) / (2 * m))` with probability at most `δ`. -/
+theorem measureReal_gt_integral_add_sqrt_of_const_boundedDifferences_pi {m : ℕ} (hm : 0 < m)
+    {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)}
+    [∀ i, IsProbabilityMeasure (μ i)] {f : (∀ i, α i) → ℝ} (hf : Measurable f)
+    {c : ℝ} (hdiff : HasBoundedDifferences f fun _ => c) {δ : ℝ} (hδ : 0 < δ) :
+    (Measure.pi μ).real
+      {v | (∫ w, f w ∂Measure.pi μ) + (m * c) * Real.sqrt (Real.log (1 / δ) / (2 * m)) < f v} ≤
+      δ := by
+  have hc : 0 ≤ c :=
+    (abs_nonneg _).trans <|
+      hdiff (fun i => (nonempty_of_isProbabilityMeasure (μ i)).some) ⟨0, hm⟩
+        (nonempty_of_isProbabilityMeasure (μ ⟨0, hm⟩)).some
+  rcases hc.eq_or_lt with rfl | hc_pos
+  · have hempty : {v : ∀ i, α i | (∫ w, f w ∂Measure.pi μ) +
+        (m * (0 : ℝ)) * Real.sqrt (Real.log (1 / δ) / (2 * m)) < f v} = ∅ :=
+      Set.eq_empty_of_forall_notMem fun v hv => by
+        have hint : (∫ w, f w ∂Measure.pi μ) = f v := by
+          simpa only [integral_const, probReal_univ, one_smul] using
+            integral_congr_ae (μ := Measure.pi μ) (Filter.Eventually.of_forall fun w =>
+              hdiff.eq_of_zero (fun _ => rfl) w v)
+        simp only [Set.mem_ofPred_eq, hint, mul_zero, zero_mul, add_zero, lt_self_iff_false] at hv
+    simp only [hempty, measureReal_empty, hδ.le]
+  · exact (measureReal_mono (Set.ofPred_subset_ofPred.2 fun _ hv => hv.le)).trans <|
+      (measureReal_ge_integral_add_of_const_boundedDifferences_pi (μ := μ) hf hdiff
+        (by positivity)).trans (HasBoundedDifferences.exp_neg_two_mul_sqrt_le hm hc_pos hδ)
+
 end MeasurePi
+
+/-! ### Finite-expectation sub-Gaussian MGF factorization and Chernoff tails -/
+
+section FiniteExpectSubGaussian
+
+/-- **MGF factorization on finite product spaces**: the uniform average of `exp (∑ i, g i (x i))`
+over `ι → α` factors as the product of the coordinate averages `∏ i, 𝔼 a, exp (g i a)`. -/
+theorem expect_exp_sum_pi {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
+    (g : ι → α → ℝ) :
+    𝔼 x : ι → α, Real.exp (∑ i : ι, g i (x i)) = ∏ i : ι, 𝔼 a : α, Real.exp (g i a) := by
+  simp_rw [Real.exp_sum]
+  simp only [Finset.expect_eq_sum_div_card, Finset.card_univ, Fintype.card_fun, Nat.cast_pow]
+  rw [← Fintype.prod_sum (fun i a => Real.exp (g i a)), Finset.prod_div_distrib, Finset.prod_const,
+    Finset.card_univ]
+
+/-- **Sub-Gaussian MGF bound for partial sums of independent uniform coordinates**: if each
+coordinate `i ∈ s` has uniform MGF at most `exp (lam² * v i / 2)`, then `∑ i ∈ s, g i (x i)` has
+uniform MGF at most `exp (lam² * (∑ i ∈ s, v i) / 2)`. -/
+theorem expect_exp_mul_sum_pi_le {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
+    (s : Finset ι) (g : ι → α → ℝ) (v : ι → ℝ) (lam : ℝ)
+    (hg : ∀ i ∈ s, 𝔼 a : α, Real.exp (lam * g i a) ≤ Real.exp (lam ^ 2 * v i / 2)) :
+    𝔼 x : ι → α, Real.exp (lam * ∑ i ∈ s, g i (x i)) ≤
+      Real.exp (lam ^ 2 * (∑ i ∈ s, v i) / 2) := by
+  have hsplit (x : ι → α) :
+      lam * ∑ i ∈ s, g i (x i) = ∑ i : ι, if i ∈ s then lam * g i (x i) else 0 := by
+    rw [Finset.mul_sum, ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  simp_rw [hsplit]
+  rw [expect_exp_sum_pi (g := fun i a => if i ∈ s then lam * g i a else 0)]
+  calc ∏ i : ι, 𝔼 a : α, Real.exp (if i ∈ s then lam * g i a else 0)
+      ≤ ∏ i : ι, if i ∈ s then Real.exp (lam ^ 2 * v i / 2) else 1 := by
+        refine Finset.prod_le_prod₀ (fun _ _ => Finset.expect_nonneg fun _ _ => (Real.exp_pos _).le)
+          fun i _ => ?_
+        by_cases hi : i ∈ s
+        · simpa only [hi, ↓reduceIte] using hg i hi
+        · rcases isEmpty_or_nonempty α with _ | _
+          · simp only [hi, ↓reduceIte, Finset.univ_eq_empty, Finset.expect_empty, zero_le_one]
+          · simp only [hi, ↓reduceIte, Real.exp_zero, Fintype.expect_const, le_rfl]
+    _ = Real.exp (lam ^ 2 * (∑ i ∈ s, v i) / 2) := by
+        rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.filter_mem_eq_inter,
+          Finset.univ_inter, ← Real.exp_sum, Finset.mul_sum, Finset.sum_div]
+
+/-- **Finite-expectation exponential Markov (Chernoff) bound**: for `lam ≥ 0` and any threshold
+`t`, `𝔼 ω, 𝟙_{t ≤ X ω} ≤ exp (-lam * t) * 𝔼 ω, exp (lam * X ω)`. -/
+theorem expect_ite_ge_le_exp_mul_expect_exp {Ω : Type*} [Fintype Ω] (X : Ω → ℝ)
+    {lam : ℝ} (hlam : 0 ≤ lam) (t : ℝ) :
+    (𝔼 ω : Ω, if t ≤ X ω then (1 : ℝ) else 0) ≤
+      Real.exp (-lam * t) * 𝔼 ω : Ω, Real.exp (lam * X ω) := by
+  rw [Finset.mul_expect]
+  refine Finset.expect_le_expect fun ω _ => ?_
+  by_cases h : t ≤ X ω
+  · simp only [h, ↓reduceIte, ← Real.exp_add]
+    exact Real.one_le_exp (by nlinarith)
+  · simp only [h, ↓reduceIte]
+    positivity
+
+/-- **One-sided finite-expectation sub-Gaussian tail**: if `𝔼 ω, exp ((t / v) * X ω) ≤
+exp ((t / v)² * v / 2)` for `v > 0` and `t ≥ 0`, then `𝔼 ω, 𝟙_{t ≤ X ω} ≤ exp (-t² / (2 * v))`. -/
+theorem expect_ite_ge_le_of_expect_exp_le {Ω : Type*} [Fintype Ω] {X : Ω → ℝ} {v t : ℝ}
+    (hv : 0 < v) (ht : 0 ≤ t)
+    (hmgf : 𝔼 ω : Ω, Real.exp ((t / v) * X ω) ≤ Real.exp ((t / v) ^ 2 * v / 2)) :
+    (𝔼 ω : Ω, if t ≤ X ω then (1 : ℝ) else 0) ≤ Real.exp (-(t ^ 2 / (2 * v))) := by
+  refine (expect_ite_ge_le_exp_mul_expect_exp X (div_nonneg ht hv.le) t).trans ?_
+  refine (mul_le_mul_of_nonneg_left hmgf (Real.exp_pos _).le).trans_eq ?_
+  rw [← Real.exp_add]
+  congr 1
+  field_simp [hv.ne']
+  ring
+
+/-- **Two-sided finite-expectation sub-Gaussian tail**: if `𝔼 ω, exp (±(t / v) * X ω) ≤
+exp ((t / v)² * v / 2)` for `v > 0` and `t ≥ 0`, then
+`𝔼 ω, 𝟙_{t ≤ |X ω|} ≤ 2 * exp (-t² / (2 * v))`. -/
+theorem expect_ite_abs_ge_le_of_expect_exp_le {Ω : Type*} [Fintype Ω] {X : Ω → ℝ} {v t : ℝ}
+    (hv : 0 < v) (ht : 0 ≤ t)
+    (hpos : 𝔼 ω : Ω, Real.exp ((t / v) * X ω) ≤ Real.exp ((t / v) ^ 2 * v / 2))
+    (hneg : 𝔼 ω : Ω, Real.exp (-(t / v) * X ω) ≤ Real.exp ((t / v) ^ 2 * v / 2)) :
+    (𝔼 ω : Ω, if t ≤ |X ω| then (1 : ℝ) else 0) ≤ 2 * Real.exp (-(t ^ 2 / (2 * v))) := by
+  have hle : (𝔼 ω : Ω, if t ≤ |X ω| then (1 : ℝ) else 0) ≤
+      (𝔼 ω : Ω, if t ≤ X ω then (1 : ℝ) else 0) + (𝔼 ω : Ω, if t ≤ -X ω then (1 : ℝ) else 0) := by
+    rw [← Finset.expect_add_distrib]
+    refine Finset.expect_le_expect fun ω _ => ?_
+    by_cases h1 : t ≤ X ω <;> by_cases h2 : t ≤ -X ω <;>
+      simp only [le_abs, h1, h2, or_true, true_or, or_self, ↓reduceIte] <;> norm_num
+  linarith [expect_ite_ge_le_of_expect_exp_le hv ht hpos,
+    expect_ite_ge_le_of_expect_exp_le (X := fun ω => -X ω) hv ht
+      (by simpa only [mul_neg, neg_mul] using hneg)]
+
+/-- **Strict two-sided finite-expectation sub-Gaussian tail**: if `𝔼 ω, exp (±(t / v) * X ω) ≤
+exp ((t / v)² * v / 2)` for `v > 0` and `t ≥ 0`, then
+`𝔼 ω, 𝟙_{t < |X ω|} ≤ 2 * exp (-t² / (2 * v))`. -/
+theorem expect_ite_abs_gt_le_of_expect_exp_le {Ω : Type*} [Fintype Ω] {X : Ω → ℝ} {v t : ℝ}
+    (hv : 0 < v) (ht : 0 ≤ t)
+    (hpos : 𝔼 ω : Ω, Real.exp ((t / v) * X ω) ≤ Real.exp ((t / v) ^ 2 * v / 2))
+    (hneg : 𝔼 ω : Ω, Real.exp (-(t / v) * X ω) ≤ Real.exp ((t / v) ^ 2 * v / 2)) :
+    (𝔼 ω : Ω, if t < |X ω| then (1 : ℝ) else 0) ≤ 2 * Real.exp (-(t ^ 2 / (2 * v))) :=
+  (Finset.expect_le_expect fun ω _ => by split_ifs <;> linarith).trans
+    (expect_ite_abs_ge_le_of_expect_exp_le hv ht hpos hneg)
+
+end FiniteExpectSubGaussian
 
 end Cslib.Probability
