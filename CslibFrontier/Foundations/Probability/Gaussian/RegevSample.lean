@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Projection
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.MeasureTheory.Function.Floor
 
@@ -59,10 +60,13 @@ is formalized or claimed here.
 
 ## Main results
 
-* `ZLattice.closeTo_map_coefficientMod_discreteGaussian_uniform` and
+* `ZLattice.closeTo_map_coefficientMod_discreteGaussian_uniform`,
+  `Cslib.ForMathlib.ZLattice.closeTo_map_intCast_discreteGaussianInt_uniform`, and
   `ZLattice.tvDist_map_coefficientMod_discreteGaussian_le`: above `q * η_ε(L)`, the residue vector
-  `coefficientMod L b q v` of `v ~ D_{L, r, c}` is within half-L¹ distance `ε / (2 * (1 - ε))`
-  (full-L¹ `tvDist ≤ ε / (1 - ε)`) of uniform on `ι → ZMod q`.
+  `coefficientMod L b q v` of `v ~ D_{L, r, c}` (and in 1-D the cast residue
+  `(Int.cast : ℤ → ZMod q)` of `discreteGaussianInt`) is within half-L¹ distance
+  `ε / (2 * (1 - ε))` (full-L¹ `tvDist ≤ ε / (1 - ε)`) of uniform on `ι → ZMod q` (respectively
+  `ZMod q`).
 * `ProbabilityTheory.torusGaussian_prod_add`: convolution of two continuous torus Gaussians adds
   their squared width parameters.
 * `ProbabilityTheory.roundMod_add_div` and `ProbabilityTheory.roundUnitAddCircle_div_add`:
@@ -205,6 +209,47 @@ theorem tvDist_map_coefficientMod_discreteGaussian_le
 end ResidueUniformity
 
 end ZLattice
+
+namespace Cslib.ForMathlib.ZLattice
+
+open _root_.ZLattice
+
+private noncomputable def intLatticeRealBasis : Module.Basis Unit ℤ ↥intLatticeReal :=
+  Module.Basis.ofEquivFun
+    { toFun := fun v _ => intLatticeRealEquiv.symm v
+      invFun := fun f => intLatticeRealEquiv (f ())
+      left_inv := intLatticeRealEquiv.apply_symm_apply
+      right_inv := fun f => funext fun u =>
+        (Subsingleton.elim u ()).symm ▸ intLatticeRealEquiv.symm_apply_apply (f ())
+      map_add' := fun _ _ => funext fun _ => map_add _ _ _
+      map_smul' := fun _ _ => funext fun _ => map_zsmul _ _ _ }
+
+/-- One-dimensional specialization of `ZLattice.closeTo_map_coefficientMod_discreteGaussian_uniform`
+to `discreteGaussianInt`: above `q * η_ε(ℤ)`, reducing a 1-D integer discrete Gaussian modulo `q`
+is within half-L¹ statistical distance `ε / (2 * (1 - ε))` of uniform on `ZMod q`. -/
+theorem closeTo_map_intCast_discreteGaussianInt_uniform
+    (q : ℕ) [NeZero q] (s : ℝ) (hs : 0 < s) (c : ℝ)
+    (ε : ℝ) (hε0 : 0 < ε) (hε1 : ε < 1)
+    (hη : (q : ℝ) * smoothingParameter intLatticeReal ε ≤ s) :
+    CloseTo ((discreteGaussianInt s hs c).map (Int.cast : ℤ → ZMod q))
+      (PMF.uniformOfFintype (ZMod q))
+      (ENNReal.ofReal (ε / (2 * (1 - ε)))) := by
+  have hclose := (closeTo_map_coefficientMod_discreteGaussian_uniform
+    intLatticeReal intLatticeRealBasis q s hs c ε hε0 hε1 hη).map
+    (Equiv.funUnique Unit (ZMod q))
+  have hunif : (PMF.uniformOfFintype (Unit → ZMod q)).map (Equiv.funUnique Unit (ZMod q)) =
+      PMF.uniformOfFintype (ZMod q) := by
+    rw [← PMF.map_id (PMF.uniformOfFintype (ZMod q))]
+    relabel_uniform (Equiv.funUnique Unit (ZMod q))
+  rw [PMF.map_comp, hunif] at hclose
+  have hmap : (discreteGaussian intLatticeReal s hs c).map
+      (Equiv.funUnique Unit (ZMod q) ∘ coefficientMod intLatticeReal intLatticeRealBasis q) =
+      (discreteGaussianInt s hs c).map (Int.cast : ℤ → ZMod q) := by
+    rw [discreteGaussianInt_eq_map, PMF.map_comp]
+    rfl
+  rwa [hmap] at hclose
+
+end Cslib.ForMathlib.ZLattice
 
 /-! ### Part 2: Continuous torus Gaussian `Ψ_α` and rounded discrete Gaussian `Ψ̄_{q, α}` -/
 

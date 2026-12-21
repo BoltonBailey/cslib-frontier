@@ -13,7 +13,6 @@ import CslibFrontier.Probability.HashIsolation
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.UniversalHash.MultiSample
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Universal hashing and multi-sample leftover hash tests
@@ -301,5 +300,28 @@ example :
       collisionProbability_uniform]
     norm_num
   simpa [Fintype.sum_bool, collisionProbability_uniform, hcp_false] using h
+
+/-- Multiplicativity of collision probability over `PMF.piFin` (empty and dependent infinite
+`Fin 2` families), pairwise collision-sum swap, and average-collision `L₂`-to-`L₁` bound. -/
+example :
+    collisionProbability (PMF.piFin (k := 0) (α := fun _ => ℕ) fun i => i.elim0) = 1 ∧
+      collisionProbability (PMF.piFin (k := 2) (α := fun i => if i = 0 then Bool else ℕ)
+        fun i => if h : i = 0 then (ite_eq_left h).symm ▸ (PMF.uniformOfFintype Bool)
+          else (ite_eq_right h).symm ▸ PMF.pure (0 : ℕ)) = 1 / 2 ∧
+      4 * dist (seededHash (PMF.uniformOfFintype Bool) (PMF.pure false) xorHash)
+        ((PMF.uniformOfFintype Bool).bind (fun s => (PMF.uniformOfFintype Bool).map (s, ·))) ^ 2 ≤
+        Fintype.card Bool *
+          (∑ x : Bool, ∑ y : Bool, (PMF.pure false x).toReal * (PMF.pure false y).toReal *
+            (∑ s : Bool, if xorHash s x = xorHash s y
+              then (PMF.uniformOfFintype Bool s).toReal else 0)) - 1 := by
+  refine ⟨by rw [collisionProbability_piFin]; simp, ?_, ?_⟩
+  · rw [collisionProbability_piFin, Fin.prod_univ_two]
+    have hpure : collisionProbability (PMF.pure (0 : ℕ)) = 1 := by
+      rw [collisionProbability, tsum_eq_single (0 : ℕ) (fun n hn => by simp [PMF.pure_apply, hn])]
+      simp
+    simp [collisionProbability_uniform, hpure]
+  · rw [← sum_mul_collisionProbability_map (PMF.uniformOfFintype Bool) (PMF.pure false) xorHash]
+    exact four_mul_dist_seededHash_uniform_sq_le
+      (PMF.uniformOfFintype Bool) (PMF.pure false) xorHash
 
 end CslibFrontierTests.UniversalHash

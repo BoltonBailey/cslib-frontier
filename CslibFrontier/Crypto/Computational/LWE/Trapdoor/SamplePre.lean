@@ -56,6 +56,8 @@ and source-checked `CslibFrontierResults/` registration are tracked in #6861, #1
 
 ## Main results
 
+* `Cslib.Crypto.LWE.Trapdoor.gpvCastVector_mpInvertSyndrome_vecMul`: syndrome-inversion identity
+  `castVector w (gpvMPInvertSyndrome Hinv R u) ᵥ* gpvMPToDualRegevMatrix (taggedMatrix ...) = u`.
 * `Cslib.Crypto.LWE.Trapdoor.gpvSamplePreIdeal_syndrome_eq`: every sampled preimage satisfies
   `castVector w e ᵥ* A = u`.
 * `Cslib.Crypto.LWE.Trapdoor.gpvSamplePreIdeal_closeTo_cosetGaussian`: `gpvSamplePreIdeal` is
@@ -467,7 +469,9 @@ theorem gpvMPFullBasis_vecs {n mbar w : ℕ}
   fun i => invertSyndrome w Hinv R u
     ((finSumFinEquiv.symm.trans (Equiv.sumCongr (Equiv.refl _) finProdFinEquiv.symm)) i)
 
-private theorem gpvCastVector_mpInvertSyndrome_vecMul {n mbar w : ℕ}
+/-- Deterministic MP12 syndrome inversion satisfies `castVector w t ᵥ* A = u` for every tagged
+public matrix `A = gpvMPToDualRegevMatrix (taggedMatrix w Abar R H)` with `H * Hinv = 1`. -/
+theorem gpvCastVector_mpInvertSyndrome_vecMul {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
     {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)

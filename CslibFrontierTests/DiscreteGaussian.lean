@@ -7,9 +7,7 @@ Authors: Samuel Schlesinger, Mayank Rathee
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Analysis.Lattice.Dual
-import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
-import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
+import CslibFrontier.Foundations.Probability.Gaussian.RegevSample
 import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -344,5 +342,25 @@ example :
     ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum L2 (1 / 2) (by norm_num), hrhs,
     ZLattice.gaussianMass_dual_sub_one_le_of_successiveMinimum L2 (1 / 2) (by norm_num) _ hrhs
       le_rfl⟩
+
+/-- Explicit 1-D `ℤ` smoothing bracket at the boundary `ε = 1` (`1/2 ≤ η₁(ℤ) ≤ √2`) and
+mod-`2` residue uniformity of `discreteGaussianInt` at `s = 4 ≥ 2 √3 ≥ 2 η_{1/2}(ℤ)`. -/
+example :
+    (1 / 2 : ℝ) ≤ ZLattice.smoothingParameter ZLattice.intLatticeReal 1 ∧
+      ZLattice.smoothingParameter ZLattice.intLatticeReal 1 ≤ Real.sqrt 2 ∧
+      Cslib.Probability.CloseTo
+        ((ZLattice.discreteGaussianInt 4 (by norm_num) 0).map (Int.cast : ℤ → ZMod 2))
+        (Cslib.Probability.PMF.uniformOfFintype (ZMod 2))
+        (ENNReal.ofReal ((1 / 2 : ℝ) / (2 * (1 - (1 / 2 : ℝ))))) := by
+  have h1 := Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 0
+  have hhalf := Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 1
+  norm_num at h1 hhalf
+  have hwidth : (2 : ℝ) * ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 2) ≤ 4 := by
+    have hsq : Real.sqrt 3 ≤ 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    linarith
+  exact ⟨Cslib.ForMathlib.ZLattice.half_le_smoothingParameter_intLatticeReal (by norm_num) le_rfl,
+    h1,
+    Cslib.ForMathlib.ZLattice.closeTo_map_intCast_discreteGaussianInt_uniform 2 4 (by norm_num) 0
+      (1 / 2) (by norm_num) (by norm_num) (by simpa using hwidth)⟩
 
 end CslibFrontierTests.DiscreteGaussian

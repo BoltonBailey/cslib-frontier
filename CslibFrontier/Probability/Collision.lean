@@ -9,8 +9,8 @@ module
 
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.Conditioning
+public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.L2Uniformity
 
@@ -31,6 +31,9 @@ The distance-to-uniform estimate is the Cauchy–Schwarz step in the leftover ha
 ## Main results
 
 * `Cslib.Probability.PMF.collisionProbability_eq_probability`: independent-sample experiment.
+* `Cslib.Probability.PMF.collisionProbability_prod`,
+  `Cslib.Probability.PMF.collisionProbability_piFin`: multiplicativity over independent pairs and
+  `Fin`-indexed independent product families.
 * `Cslib.Probability.PMF.collisionProbability_le_of_mass_le`: pointwise mass upper bounds.
 * `Cslib.Probability.PMF.exists_le_toReal_of_le_collisionProbability`: a heavy point from a lower
   bound on the collision probability.
@@ -93,14 +96,18 @@ theorem collisionProbability_eq_probability [DecidableEq α] (p : PMF α) :
     ENNReal.toReal_natCast, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   field_simp
 
-/-- Independent sources multiply their collision probabilities. -/
-theorem collisionProbability_prod [Finite α] [Finite β] (p : PMF α) (q : PMF β) :
+/-- Independent sources multiply their collision probabilities. Both types may be infinite. -/
+theorem collisionProbability_prod (p : PMF α) (q : PMF β) :
     collisionProbability (p.bind (fun a => q.map (a, ·))) =
       collisionProbability p * collisionProbability q := by
-  let := Fintype.ofFinite α
-  let := Fintype.ofFinite β
-  simp only [collisionProbability_eq_sum, Fintype.sum_prod_type, bind_map_prodMk_apply,
-    ENNReal.toReal_mul, mul_pow, ← Finset.mul_sum, ← Finset.sum_mul]
+  have hmul : Summable fun x : α × β => (p x.1).toReal ^ 2 * (q x.2).toReal ^ 2 :=
+    (summable_collision p).mul_of_nonneg (summable_collision q)
+      (fun _ => sq_nonneg _) (fun _ => sq_nonneg _)
+  have hcongr : (fun x : α × β => ((p.bind (fun a => q.map (a, ·))) x).toReal ^ 2) =
+      fun x => (p x.1).toReal ^ 2 * (q x.2).toReal ^ 2 := funext fun ⟨a, b⟩ => by
+    rw [bind_map_prodMk_apply, ENNReal.toReal_mul, mul_pow]
+  rw [collisionProbability, hcongr, hmul.tsum_prod]
+  simp only [tsum_mul_left, tsum_mul_right, collisionProbability]
 
 /-- A bound on each individual mass also bounds the probability of a collision. -/
 theorem collisionProbability_le_of_mass_le (p : PMF α) {bound : ℝ}
@@ -177,6 +184,29 @@ theorem collisionProbability_map_of_injective (p : PMF α)
     collisionProbability (p.map f) = collisionProbability p := by
   classical
   simp [collisionProbability_eq_probability, PMF.map, Function.comp_def, hf.eq_iff]
+
+/-- Independent `Fin`-indexed sources multiply their collision probabilities. The coordinate types
+may be dependent and infinite. -/
+theorem collisionProbability_piFin :
+    ∀ {k : ℕ} {α : Fin k → Type*} (p : (i : Fin k) → PMF (α i)),
+      collisionProbability (piFin p) = ∏ i, collisionProbability (p i)
+  | 0, _, _ => by
+    rw [collisionProbability, Fin.prod_univ_zero, tsum_eq_single (fun i => i.elim0)
+      (fun f hf => absurd (Subsingleton.elim f _) hf), piFin, PMF.pure_apply_self]
+    simp
+  | _ + 1, α, p => by
+    have hmap : piFin p =
+        ((p 0).bind fun a => (piFin fun j => p j.succ).map (a, ·)).map
+          (fun pair : α 0 × ((j : Fin _) → α j.succ) => Fin.cons (α := α) pair.1 pair.2) := by
+      simp only [piFin, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    have hinj : Function.Injective
+        (fun pair : α 0 × ((j : Fin _) → α j.succ) => Fin.cons (α := α) pair.1 pair.2) := by
+      rintro ⟨a₁, v₁⟩ ⟨a₂, v₂⟩ h
+      exact Prod.ext
+        (by simpa only [Fin.cons_zero] using congrFun h 0)
+        (funext fun j => by simpa only [Fin.cons_succ] using congrFun h j.succ)
+    rw [hmap, collisionProbability_map_of_injective _ _ hinj, collisionProbability_prod,
+      collisionProbability_piFin (fun j => p j.succ), Fin.prod_univ_succ]
 
 /-- A uniform input conditioned on its image has collision probability reciprocal to the
 size of that image's fiber, even when different images have different fiber sizes. -/

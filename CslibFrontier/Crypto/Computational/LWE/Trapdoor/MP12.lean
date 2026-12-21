@@ -1263,18 +1263,9 @@ theorem mp12SamplePreIdeal_syndrome_eq {n mbar w : ℕ}
     (s : ℝ) (hs : 0 < s) (u : Fin n → ZMod (2 ^ w)) {e : Fin (mbar + n * w) → ℤ}
     (he : e ∈ (gpvSamplePreIdeal (mpFullBasis Abar R hH) s hs
       (gpvMPInvertSyndrome Hinv R u)).support) :
-    castVector w e ᵥ* gpvMPToDualRegevMatrix (taggedMatrix w Abar R H) = u := by
-  refine gpvSamplePreIdeal_syndrome_eq (mpFullBasis Abar R hH) s hs ?_ he
-  have hvec : castVector w (gpvMPInvertSyndrome Hinv R u) ᵥ*
-      gpvMPToDualRegevMatrix (taggedMatrix w Abar R H) =
-      taggedMatrix w Abar R H *ᵥ (fun c => (invertSyndrome w Hinv R u c : ZMod (2 ^ w))) := by
-    ext i
-    simp only [Matrix.vecMul, Matrix.mulVec, dotProduct, gpvMPToDualRegevMatrix, castVector,
-      gpvMPInvertSyndrome]
-    simpa [mul_comm, mpIndexEquiv] using (mpIndexEquiv n mbar w).sum_comp
-      (fun c => (invertSyndrome w Hinv R u c : ZMod (2 ^ w)) * taggedMatrix w Abar R H i c)
-  rw [hvec]
-  exact taggedMatrix_mulVec_invertSyndrome w Abar R hH u
+    castVector w e ᵥ* gpvMPToDualRegevMatrix (taggedMatrix w Abar R H) = u :=
+  gpvSamplePreIdeal_syndrome_eq (mpFullBasis Abar R hH) s hs
+    (gpvCastVector_mpInvertSyndrome_vecMul Abar R hH u) he
 
 /-- Idealized noncomputable untrimmed preimage sampling closeness (spectral-norm form; intermediate
 step built on `SamplePre.lean`'s noncomputable `gpvSamplePreIdeal`, not the MP12 Section 5.4 PPT
