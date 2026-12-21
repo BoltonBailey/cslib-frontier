@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Quantile
-import Mathlib.Tactic.Ring
 
 /-!
 # Large rectangles in separable and bi-monotone comparison trees
@@ -69,6 +68,8 @@ structure BiMonotoneComparison (X Y : Type*) where
 
 namespace BiMonotoneComparison
 
+open Finset
+
 variable {X Y : Type*}
 
 /-- The answer to a bi-monotone comparison. -/
@@ -82,12 +83,10 @@ noncomputable def ofMax (left : X → ℝ) (right : Y → ℝ) (threshold : ℝ)
   left := left
   right := right
   kernel a b := decide (threshold ≤ max a b)
-  monotone_left b a₁ a₂ ha := by
-    by_cases h : threshold ≤ max a₁ b <;>
-      simp [h, fun h : threshold ≤ max a₁ b => h.trans (max_le_max_right b ha)]
-  monotone_right a b₁ b₂ hb := by
-    by_cases h : threshold ≤ max a b₁ <;>
-      simp [h, fun h : threshold ≤ max a b₁ => h.trans (max_le_max_left a hb)]
+  monotone_left b _ _ ha := Bool.le_iff_imp.mpr fun h =>
+    decide_eq_true ((of_decide_eq_true h).trans (max_le_max_right b ha))
+  monotone_right a _ _ hb := Bool.le_iff_imp.mpr fun h =>
+    decide_eq_true ((of_decide_eq_true h).trans (max_le_max_left a hb))
 
 @[simp]
 theorem eval_ofMax (left : X → ℝ) (right : Y → ℝ) (threshold : ℝ) (x : X) (y : Y) :
@@ -101,12 +100,10 @@ noncomputable def ofMin (left : X → ℝ) (right : Y → ℝ) (threshold : ℝ)
   left := left
   right := right
   kernel a b := decide (threshold ≤ min a b)
-  monotone_left b a₁ a₂ ha := by
-    by_cases h : threshold ≤ min a₁ b <;>
-      simp [h, fun h : threshold ≤ min a₁ b => h.trans (min_le_min_right b ha)]
-  monotone_right a b₁ b₂ hb := by
-    by_cases h : threshold ≤ min a b₁ <;>
-      simp [h, fun h : threshold ≤ min a b₁ => h.trans (min_le_min_left a hb)]
+  monotone_left b _ _ ha := Bool.le_iff_imp.mpr fun h =>
+    decide_eq_true ((of_decide_eq_true h).trans (min_le_min_right b ha))
+  monotone_right a _ _ hb := Bool.le_iff_imp.mpr fun h =>
+    decide_eq_true ((of_decide_eq_true h).trans (min_le_min_left a hb))
 
 @[simp]
 theorem eval_ofMin (left : X → ℝ) (right : Y → ℝ) (threshold : ℝ) (x : X) (y : Y) :
@@ -125,24 +122,15 @@ theorem exists_rectangle (q : BiMonotoneComparison X Y) (A : Finset X) (B : Fins
   classical
   obtain ⟨x₀, hx₀, hxlo, hxhi⟩ := A.exists_quantile hA q.left ha ha₁
   obtain ⟨y₀, hy₀, hylo, hyhi⟩ := B.exists_quantile hB q.right ha ha₁
-  let A' := A.filter fun x =>
-    if q.eval x₀ y₀ then q.left x₀ ≤ q.left x else q.left x ≤ q.left x₀
-  let B' := B.filter fun y =>
-    if q.eval x₀ y₀ then q.right y₀ ≤ q.right y else q.right y ≤ q.right y₀
-  refine ⟨q.eval x₀ y₀, A', B', Finset.filter_subset _ _, Finset.filter_subset _ _,
-    ⟨x₀, Finset.mem_filter.mpr ⟨hx₀, by split_ifs <;> exact le_rfl⟩⟩,
-    ⟨y₀, Finset.mem_filter.mpr ⟨hy₀, by split_ifs <;> exact le_rfl⟩⟩, ?_⟩
   cases hq : q.eval x₀ y₀
-  · refine ⟨by simpa only [A', hq, Bool.false_eq_true, ↓reduceIte] using hxlo,
-      by simpa only [B', hq, Bool.false_eq_true, ↓reduceIte] using hylo, fun x hx y hy => ?_⟩
-    simp only [A', B', hq, Bool.false_eq_true, ↓reduceIte, Finset.mem_filter] at hx hy
-    exact le_antisymm (hq ▸ (q.monotone_left _ hx.2).trans (q.monotone_right _ hy.2))
-      (Bool.false_le _)
-  · refine ⟨by simpa only [A', hq, ↓reduceIte] using hxhi,
-      by simpa only [B', hq, ↓reduceIte] using hyhi, fun x hx y hy => ?_⟩
-    simp only [A', B', hq, ↓reduceIte, Finset.mem_filter] at hx hy
-    exact le_antisymm (Bool.le_true _)
-      (hq ▸ (q.monotone_left _ hx.2).trans (q.monotone_right _ hy.2))
+  · exact ⟨false, A.filter (q.left · ≤ q.left x₀), B.filter (q.right · ≤ q.right y₀),
+      filter_subset .., filter_subset .., ⟨x₀, by simp [hx₀]⟩, ⟨y₀, by simp [hy₀]⟩, hxlo, hylo,
+      fun x hx y hy => eq_bot_iff.mpr <| ((q.monotone_left _ (mem_filter.mp hx).2).trans
+        (q.monotone_right _ (mem_filter.mp hy).2)).trans_eq hq⟩
+  · exact ⟨true, A.filter (q.left x₀ ≤ q.left ·), B.filter (q.right y₀ ≤ q.right ·),
+      filter_subset .., filter_subset .., ⟨x₀, by simp [hx₀]⟩, ⟨y₀, by simp [hy₀]⟩, hxhi, hyhi,
+      fun x hx y hy => eq_top_iff.mpr <| hq.symm.trans_le
+        ((q.monotone_left _ (mem_filter.mp hx).2).trans (q.monotone_right _ (mem_filter.mp hy).2))⟩
 
 end BiMonotoneComparison
 
@@ -168,12 +156,10 @@ noncomputable def toBiMonotone (q : SeparableComparison X Y) : BiMonotoneCompari
   left := q.left
   right := q.right
   kernel a b := decide (q.threshold ≤ a + b)
-  monotone_left b a₁ a₂ ha := by
-    by_cases h : q.threshold ≤ a₁ + b <;>
-      simp [h, fun h : q.threshold ≤ a₁ + b => h.trans (add_le_add_left ha b)]
-  monotone_right a b₁ b₂ hb := by
-    by_cases h : q.threshold ≤ a + b₁ <;>
-      simp [h, fun h : q.threshold ≤ a + b₁ => h.trans (add_le_add_right hb a)]
+  monotone_left b _ _ ha := Bool.le_iff_imp.mpr fun h =>
+    decide_eq_true ((of_decide_eq_true h).trans (add_le_add_left ha b))
+  monotone_right a _ _ hb := Bool.le_iff_imp.mpr fun h =>
+    decide_eq_true ((of_decide_eq_true h).trans (add_le_add_right hb a))
 
 @[simp]
 theorem eval_toBiMonotone (q : SeparableComparison X Y) (x : X) (y : Y) :
@@ -195,6 +181,8 @@ end SeparableComparison
 
 namespace DecisionTree
 
+open Finset
+
 variable {X Y β : Type*}
 
 /-- Retain the target mass on each side for one of the two branches. For a fixed row, test
@@ -208,30 +196,21 @@ private theorem split_mass (q : BiMonotoneComparison X Y)
       (if s then c else a) ≤ ∑ x ∈ U, μ x ∧ (if s then d else b) ≤ ∑ y ∈ V, ν y ∧
       ∀ x ∈ U, ∀ y ∈ V, q.eval x y = s := by
   classical
-  let low (x : X) (y : Y) := q.eval x y = false
-  let good (x : X) := b ≤ ∑ y ∈ B with low x y, ν y
+  let good (x : X) := b ≤ ∑ y ∈ B with q.eval x y = false, ν y
   by_cases h : a ≤ ∑ x ∈ A with good x, μ x
   · obtain ⟨x₀, hx₀, hmax⟩ := (A.filter good).exists_max_image q.left
-      (Finset.nonempty_of_sum_ne_zero (ha.trans_le h).ne')
-    refine ⟨false, _, B.filter (low x₀), Finset.filter_subset _ _, Finset.filter_subset _ _,
-      h, (Finset.mem_filter.mp hx₀).2, ?_⟩
-    intro x hx y hy
-    have h₀ : q.eval x₀ y = false := (Finset.mem_filter.mp hy).2
-    exact le_antisymm ((q.monotone_left _ (hmax x hx)).trans_eq h₀) (Bool.false_le _)
-  · have h' : c ≤ ∑ x ∈ A with ¬good x, μ x := by
-      rw [← A.sum_filter_add_sum_filter_not good μ] at hA
-      exact le_of_add_le_add_left ((add_le_add_left (not_le.mp h).le _).trans hA)
-    obtain ⟨x₀, hx₀, hmin⟩ := (A.filter fun x => ¬good x).exists_min_image q.left
-      (Finset.nonempty_of_sum_ne_zero (hc.trans_le h').ne')
-    refine ⟨true, _, B.filter (fun y => ¬low x₀ y), Finset.filter_subset _ _,
-      Finset.filter_subset _ _, h', ?_, ?_⟩
-    · have h₀ : ¬good x₀ := (Finset.mem_filter.mp hx₀).2
-      rw [← B.sum_filter_add_sum_filter_not (low x₀) ν] at hB
-      exact le_of_add_le_add_left ((add_le_add_left (not_le.mp h₀).le _).trans hB)
-    · intro x hx y hy
-      have h₀ : q.eval x₀ y = true := by
-        simpa only [low, Bool.not_eq_false] using (Finset.mem_filter.mp hy).2
-      exact le_antisymm (Bool.le_true _) (h₀.symm.trans_le (q.monotone_left _ (hmin x hx)))
+      (nonempty_of_sum_ne_zero (ha.trans_le h).ne')
+    exact ⟨false, _, B.filter (q.eval x₀ · = false), filter_subset .., filter_subset .., h,
+      (mem_filter.mp hx₀).2, fun x hx y hy =>
+        eq_bot_iff.mpr ((q.monotone_left _ (hmax x hx)).trans_eq (mem_filter.mp hy).2)⟩
+  · have h' : c ≤ ∑ x ∈ A with ¬good x, μ x := by grind [A.sum_filter_add_sum_filter_not good μ]
+    obtain ⟨x₀, hx₀, hmin⟩ := (A.filter (¬good ·)).exists_min_image q.left
+      (nonempty_of_sum_ne_zero (hc.trans_le h').ne')
+    exact ⟨true, _, B.filter (q.eval x₀ · ≠ false), filter_subset .., filter_subset .., h',
+      by grind [(mem_filter.mp hx₀).2, B.sum_filter_add_sum_filter_not (q.eval x₀ · = false) ν],
+      fun x hx y hy => eq_top_iff.mpr
+        ((Bool.eq_true_of_not_eq_false (mem_filter.mp hy).2).symm.trans_le
+          (q.monotone_left _ (hmin x hx)))⟩
 
 /-- Weighted common-leaf rectangle for a bi-monotone comparison tree. Each side retains at
 least a `1 / leafCount` fraction of its original mass. Only the two totals need be positive,
@@ -245,39 +224,29 @@ theorem exists_weighted_leaf_rectangle (t : DecisionTree (BiMonotoneComparison X
       (∑ y ∈ B, ν y) / t.leafCount ≤ ∑ y ∈ V, ν y ∧
       ∀ x ∈ U, ∀ y ∈ V, t.path (fun q => q.eval x y) = p := by
   -- Keep a fixed target for each side. A subtree must retain one target per leaf.
-  have hL : (0 : ℝ) < t.leafCount := Nat.cast_pos.mpr t.leafCount_pos
-  suffices ∀ a b : ℝ, 0 < a → 0 < b →
-      t.leafCount * a ≤ ∑ x ∈ A, μ x → t.leafCount * b ≤ ∑ y ∈ B, ν y →
-      ∃ (U : Finset X) (V : Finset Y) (p : List Bool), U ⊆ A ∧ V ⊆ B ∧
-        a ≤ ∑ x ∈ U, μ x ∧ b ≤ ∑ y ∈ V, ν y ∧
-        ∀ x ∈ U, ∀ y ∈ V, t.path (fun q => q.eval x y) = p from
-    this _ _ (div_pos hA hL) (div_pos hB hL)
-      (mul_div_cancel₀ _ hL.ne').le (mul_div_cancel₀ _ hL.ne').le
-  clear hA hB hL
-  intro a b ha hb
   induction t generalizing A B with
-  | leaf z =>
-    simp only [leafCount, Nat.cast_one, one_mul]
-    exact fun hA hB => ⟨A, B, [], Finset.Subset.refl _, Finset.Subset.refl _, hA, hB,
-      fun _ _ _ _ => rfl⟩
+  | leaf _ => exact ⟨A, B, [], Subset.rfl, Subset.rfl, by simp [leafCount],
+      by simp [leafCount], fun _ _ _ _ => rfl⟩
   | node q l r ihl ihr =>
-    simp only [leafCount, Nat.cast_add, add_mul]
-    intro hA hB
+    have hL : (0 : ℝ) < (node q l r).leafCount := Nat.cast_pos.mpr (leafCount_pos _)
+    have hll : (0 : ℝ) < l.leafCount := Nat.cast_pos.mpr l.leafCount_pos
+    have hrl : (0 : ℝ) < r.leafCount := Nat.cast_pos.mpr r.leafCount_pos
+    have hsum (s : ℝ) : (l.leafCount : ℝ) * (s / (node q l r).leafCount) +
+        r.leafCount * (s / (node q l r).leafCount) ≤ s := by
+      simpa [leafCount, ← add_mul] using (mul_div_cancel₀ s hL.ne').le
     obtain ⟨s, U, V, hU, hV, hu, hv, hq⟩ := split_mass q A B μ ν
-      (mul_pos (Nat.cast_pos.mpr l.leafCount_pos) ha)
-      (mul_pos (Nat.cast_pos.mpr r.leafCount_pos) ha) hA hB
-    obtain ⟨U', V', p, hU', hV', hu', hv', hp⟩ :=
-      (show ∃ (S : Finset X) (T : Finset Y) (p : List Bool), S ⊆ U ∧ T ⊆ V ∧
-          a ≤ ∑ x ∈ S, μ x ∧ b ≤ ∑ y ∈ T, ν y ∧
-          ∀ x ∈ S, ∀ y ∈ T, (if s then r else l).path (fun q => q.eval x y) = p from by
-        cases s
-        · exact ihl _ _ hu hv
-        · exact ihr _ _ hu hv)
-    refine ⟨U', V', s :: p, hU'.trans hU, hV'.trans hV, hu', hv', ?_⟩
-    intro x hx y hy
-    have h := hp x hx y hy
-    rw [path, hq x (hU' hx) y (hV' hy)]
-    cases s <;> exact congrArg (List.cons _) h
+      (mul_pos hll (div_pos hA hL)) (mul_pos hrl (div_pos hA hL)) (hsum _) (hsum _)
+    cases s
+    · obtain ⟨U', V', p, hU', hV', hu', hv', hp⟩ := ihl U V
+        ((mul_pos hll (div_pos hA hL)).trans_le hu) ((mul_pos hll (div_pos hB hL)).trans_le hv)
+      exact ⟨U', V', false :: p, hU'.trans hU, hV'.trans hV, ((le_div_iff₀' hll).mpr hu).trans hu',
+        ((le_div_iff₀' hll).mpr hv).trans hv',
+        fun x hx y hy => by simp [path, hq x (hU' hx) y (hV' hy), hp x hx y hy]⟩
+    · obtain ⟨U', V', p, hU', hV', hu', hv', hp⟩ := ihr U V
+        ((mul_pos hrl (div_pos hA hL)).trans_le hu) ((mul_pos hrl (div_pos hB hL)).trans_le hv)
+      exact ⟨U', V', true :: p, hU'.trans hU, hV'.trans hV, ((le_div_iff₀' hrl).mpr hu).trans hu',
+        ((le_div_iff₀' hrl).mpr hv).trans hv',
+        fun x hx y hy => by simp [path, hq x (hU' hx) y (hV' hy), hp x hx y hy]⟩
 
 /-- A nonempty product domain contains a rectangle reaching one leaf of a bi-monotone comparison
 tree, with at most the leaf count lost from each side. The natural-number inequalities are the
@@ -289,8 +258,8 @@ theorem exists_leaf_rectangle_biMonotone (t : DecisionTree (BiMonotoneComparison
       ∀ x ∈ A', ∀ y ∈ B', t.path (fun q => q.eval x y) = p := by
   obtain ⟨U, V, p, hU, hV, hu, hv, hp⟩ := t.exists_weighted_leaf_rectangle A B
     (fun _ => 1) (fun _ => 1) (by simpa using hA.card_pos) (by simpa using hB.card_pos)
-  have hL : (0 : ℝ) < t.leafCount := Nat.cast_pos.mpr t.leafCount_pos
-  simp only [Finset.sum_const, nsmul_eq_mul, mul_one, div_le_iff₀ hL] at hu hv
+  simp only [Finset.sum_const, nsmul_eq_mul, mul_one,
+    div_le_iff₀ (Nat.cast_pos.mpr t.leafCount_pos : (0 : ℝ) < t.leafCount)] at hu hv
   have h₁ : A.card ≤ U.card * t.leafCount := by exact_mod_cast hu
   have h₂ : B.card ≤ V.card * t.leafCount := by exact_mod_cast hv
   exact ⟨U, V, p, hU, hV, Finset.card_pos.mp (Nat.pos_of_mul_pos_right (hA.card_pos.trans_le h₁)),
@@ -303,13 +272,13 @@ theorem card_mul_le_mul_leafCount_sq_biMonotone (t : DecisionTree (BiMonotoneCom
     (hR : ∀ (A' : Finset X), A' ⊆ A → ∀ (B' : Finset Y), B' ⊆ B → ∀ z,
       (∀ x ∈ A', ∀ y ∈ B', t.eval (fun q => q.eval x y) = z) → A'.card * B'.card ≤ R) :
     A.card * B.card ≤ R * t.leafCount ^ 2 := by
-  obtain ⟨A', B', p, hA', hB', ⟨x₀, hx₀⟩, ⟨y₀, hy₀⟩, hAc, hBc, hp⟩ :=
+  obtain ⟨A', B', _, hA', hB', ⟨x₀, hx₀⟩, ⟨y₀, hy₀⟩, hAc, hBc, hp⟩ :=
     t.exists_leaf_rectangle_biMonotone A B hA hB
   have harea := hR A' hA' B' hB' (t.eval fun q => q.eval x₀ y₀) fun x hx y hy =>
     t.eval_eq_of_path_eq ((hp x hx y hy).trans (hp x₀ hx₀ y₀ hy₀).symm)
-  calc A.card * B.card ≤ (A'.card * t.leafCount) * (B'.card * t.leafCount) := by gcongr
-    _ = (A'.card * B'.card) * t.leafCount ^ 2 := by ring
-    _ ≤ R * t.leafCount ^ 2 := Nat.mul_le_mul_right _ harea
+  exact (Nat.mul_le_mul hAc hBc).trans <| by
+    rw [mul_mul_mul_comm, sq]
+    exact Nat.mul_le_mul_right _ harea
 
 /-- A nonempty product domain contains a rectangle reaching one leaf, with at most the leaf
 count lost from each side. The natural-number inequalities are the division-free form of
@@ -329,10 +298,9 @@ theorem card_mul_le_mul_leafCount_sq (t : DecisionTree (SeparableComparison X Y)
     (hR : ∀ (A' : Finset X), A' ⊆ A → ∀ (B' : Finset Y), B' ⊆ B → ∀ z,
       (∀ x ∈ A', ∀ y ∈ B', t.eval (fun q => q.eval x y) = z) → A'.card * B'.card ≤ R) :
     A.card * B.card ≤ R * t.leafCount ^ 2 := by
-  have h := (t.mapQueries SeparableComparison.toBiMonotone).card_mul_le_mul_leafCount_sq_biMonotone
-    A B hA hB fun A' hA' B' hB' z hz => hR A' hA' B' hB' z fun x hx y hy => by
+  simpa using card_mul_le_mul_leafCount_sq_biMonotone (t.mapQueries (·.toBiMonotone)) A B hA hB
+    fun A' hA' B' hB' z hz => hR A' hA' B' hB' z fun x hx y hy => by
       simpa [Function.comp_def] using hz x hx y hy
-  simpa using h
 
 end DecisionTree
 

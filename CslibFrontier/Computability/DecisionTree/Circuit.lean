@@ -11,7 +11,6 @@ public import Cslib.Computability.Circuit.Boolean.Complexity
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Circuit factorization of adaptive table access
@@ -46,30 +45,17 @@ private theorem complexity_eval_le [DecidableEq ι] {n B : ℕ}
     (hout : ∀ b, Circuits.complexity interpretation (single (out b)) ≤ B) :
     Circuits.complexity interpretation (single fun x => out (t.eval (fun i => query i x)) x) ≤
       B * t.leafCount + 4 * t.nodeCount := by
-  revert hquery
   induction t with
-  | leaf b =>
-    intro _
-    simpa only [eval_leaf, leafCount, nodeCount_leaf, Nat.mul_one, Nat.mul_zero,
-      Nat.add_zero] using hout b
+  | leaf b => simpa [leafCount] using hout b
   | node i left right ihl ihr =>
-    intro hquery
-    have hroot := hquery i (by simp [allQueries])
-    have hleft := ihl fun j hj => hquery j (by simp [allQueries, hj])
-    have hright := ihr fun j hj => hquery j (by simp [allQueries, hj])
-    have heq : (fun x => out ((node i left right).eval (fun j => query j x)) x) =
+    rw [show (fun x => out ((node i left right).eval (fun j => query j x)) x) =
         fun x => if query i x then out (right.eval (fun j => query j x)) x
-          else out (left.eval (fun j => query j x)) x := by
-      funext x
-      cases h : query i x <;> simp [eval_node, h]
-    rw [heq]
-    have h := complexity_ite_le (query i)
-      (fun x => out (right.eval (fun j => query j x)) x)
-      (fun x => out (left.eval (fun j => query j x)) x)
-    rw [hroot, Nat.zero_add] at h
-    refine h.trans ((Nat.add_le_add_right (Nat.add_le_add hright hleft) 4).trans_eq ?_)
-    simp only [leafCount, nodeCount_node, Nat.mul_add, Nat.mul_one]
-    omega
+          else out (left.eval (fun j => query j x)) x from
+      funext fun x => by cases h : query i x <;> simp [h]]
+    grind [complexity_ite_le (query i) (fun x => out (right.eval (fun j => query j x)) x)
+        (fun x => out (left.eval (fun j => query j x)) x),
+      hquery i (by simp [allQueries]), ihl fun j hj => hquery j (by simp [allQueries, hj]),
+      ihr fun j hj => hquery j (by simp [allQueries, hj]), leafCount, nodeCount_node, Nat.mul_add]
 
 /-- An adaptive decision tree factors through one nonadaptive batch containing every distinct
 query label. The two surrounding functions are independent of the Boolean table `F`.
@@ -92,69 +78,26 @@ theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
           out (t.eval (fun i => F (addr i x))) x := by
   classical
   let e := t.allQueries.equivFin
-  let batch (x : BitString n) : BitString (t.allQueries.card * L) :=
-    BitString.blocksEquiv.symm (fun j => addr (e.symm j).val x)
-  let query (i : ι) (z : BitString (n + t.allQueries.card)) : Bool :=
+  let batch (x : BitString n) := BitString.blocksEquiv.symm fun j => addr (e.symm j).val x
+  let query (i : ι) (z : BitString (n + t.allQueries.card)) :=
     if hi : i ∈ t.allQueries then z (Fin.natAdd n (e ⟨i, hi⟩)) else false
-  let decode (z : BitString (n + t.allQueries.card)) : BitString p :=
-    out (t.eval (fun i => query i z)) (z ∘ Fin.castAdd t.allQueries.card)
-  have hbatch : Circuits.complexity interpretation batch ≤ t.allQueries.card * A := by
-    calc
-      Circuits.complexity interpretation batch ≤
-          ∑ j, Circuits.complexity interpretation (addr (e.symm j).val) :=
-        complexity_sharedFamily_le (I := interpretation) _
-      _ ≤ ∑ _j : Fin t.allQueries.card, A :=
-        Finset.sum_le_sum fun j _ => haddr _ (e.symm j).property
-      _ = t.allQueries.card * A := by simp
-  have hquery : ∀ i ∈ t.allQueries, Circuits.complexity interpretation (single (query i)) = 0 := by
-    intro i hi
-    have heq : query i = fun z => z (Fin.natAdd n (e ⟨i, hi⟩)) := by
-      funext z
-      simp only [query, dite_eq_left hi]
-    rw [heq]
-    exact complexity_wiring (I := interpretation) (fun _ : Fin 1 => Fin.natAdd n (e ⟨i, hi⟩))
-  have hleaf (b : β) (j : Fin p) :
-      Circuits.complexity interpretation
-        (single fun z : BitString (n + t.allQueries.card) =>
-          out b (z ∘ Fin.castAdd t.allQueries.card) j) ≤ B := by
-    have h := complexity_comp_le (I := interpretation)
-      (fun z : BitString (n + t.allQueries.card) => z ∘ Fin.castAdd t.allQueries.card)
-      (single fun x => out b x j)
-    rw [complexity_wiring, Nat.zero_add] at h
-    exact h.trans (hout b j)
-  have hdecode : Circuits.complexity interpretation decode ≤
-      p * (B * t.leafCount + 4 * t.nodeCount) := by
-    calc
-      Circuits.complexity interpretation decode ≤
-          ∑ j, Circuits.complexity interpretation
-            (single fun z => out (t.eval (fun i => query i z))
-              (z ∘ Fin.castAdd t.allQueries.card) j) :=
-        complexity_pi_le _
-      _ ≤ ∑ _j : Fin p, (B * t.leafCount + 4 * t.nodeCount) :=
-        Finset.sum_le_sum fun j _ =>
-          complexity_eval_le t query
-            (fun b z => out b (z ∘ Fin.castAdd t.allQueries.card) j) hquery (fun b => hleaf b j)
-      _ = p * (B * t.leafCount + 4 * t.nodeCount) := by simp
-  refine ⟨batch, decode, hbatch, hdecode, ?_⟩
-  intro F x
-  have hinput : (Fin.append x (directProduct F t.allQueries.card (batch x))) ∘
-      Fin.castAdd t.allQueries.card = x := by
-    funext j
-    exact Fin.append_left _ _ j
-  have heval : t.eval (fun i => query i
-      (Fin.append x (directProduct F t.allQueries.card (batch x)))) =
-      t.eval (fun i => F (addr i x)) := by
-    apply t.eval_eq_of_forall_mem_queries
-    intro i hi
-    have his : i ∈ t.allQueries := t.queries_subset_allQueries _ hi
-    dsimp only [query]
-    rw [dite_eq_left his, Fin.append_right]
-    change F (BitString.block (batch x) (e ⟨i, his⟩)) = _
-    have hblock : BitString.block (batch x) = fun j => addr (e.symm j).val x :=
-      BitString.block_blocksEquiv_symm _
-    rw [hblock]
-    simp only [Equiv.symm_apply_apply]
-  dsimp only [decode]
-  rw [hinput, heval]
+  refine ⟨batch, fun z => out (t.eval (query · z)) (z ∘ Fin.castAdd t.allQueries.card),
+    (complexity_sharedFamily_le (I := interpretation) _).trans <|
+      (Finset.sum_le_sum fun j _ => haddr _ (e.symm j).property).trans_eq (by simp),
+    ?_, fun F x => ?_⟩
+  · have hquery i (hi : i ∈ t.allQueries) :
+        Circuits.complexity interpretation (single (query i)) = 0 :=
+      (show query i = fun z => z (Fin.natAdd n (e ⟨i, hi⟩)) from funext fun _ => dite_eq_left hi) ▸
+        complexity_wiring (I := interpretation) (fun _ : Fin 1 => Fin.natAdd n (e ⟨i, hi⟩))
+    exact (complexity_pi_le _).trans <|
+      (Finset.sum_le_sum fun j _ => complexity_eval_le t query
+        (fun b z => out b (z ∘ Fin.castAdd t.allQueries.card) j) hquery fun b =>
+          (complexity_comp_le (I := interpretation) (· ∘ Fin.castAdd t.allQueries.card)
+            (single fun x => out b x j)).trans <| by
+              simpa only [complexity_wiring, Nat.zero_add] using hout b j).trans_eq (by simp)
+  · exact congrArg₂ out (t.eval_eq_of_forall_mem_queries fun i hi => by
+        have his := t.queries_subset_allQueries _ hi
+        simp [query, his, directProduct, batch])
+      (funext (Fin.append_left _ _))
 
 end Cslib.DecisionTree

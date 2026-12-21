@@ -10,14 +10,11 @@ module
 public import CslibFrontier.Computability.DecisionTree.Switching
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.DecisionTree.NormalForm
-import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Superset
 import CslibFrontier.Logics.Propositional.DNF.ModelCount
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Rify
 
 /-!
 # The switching lemma as a probability bound
@@ -74,41 +71,12 @@ open BitString DecisionTree
 
 namespace DNF
 
-variable {ι : Type*}
-
-/-- Every formula in disjunctive normal form with terms of at most `k` literals has an equivalent
-one whose terms also read each variable once: remove repeated literals, and the terms containing
-a variable with both signs, which are never satisfied. -/
-private theorem exists_nodup_of_length_le {k : ℕ} {F : DNF ι} (hk : ∀ T ∈ F, T.length ≤ k) :
-    ∃ F' : DNF ι, (∀ T ∈ F', T.length ≤ k) ∧ (∀ T ∈ F', (T.map Prod.fst).Nodup) ∧
-      ∀ x, DNF.eval x F' = DNF.eval x F := by
-  classical
-  refine ⟨(F.map List.dedup).filter fun T => (T.map Prod.fst).Nodup, fun T hT => ?_,
-    fun T hT => by simpa using (List.mem_filter.1 hT).2, fun x => ?_⟩
-  · obtain ⟨T₀, h₀, rfl⟩ := List.mem_map.1 (List.mem_filter.1 hT).1
-    exact (List.dedup_sublist T₀).length_le.trans (hk T₀ h₀)
-  · rw [Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
-    refine ⟨fun ⟨T, hT, hx⟩ => ?_, fun ⟨T₀, h₀, hx⟩ => ?_⟩
-    · obtain ⟨T₀, h₀, rfl⟩ := List.mem_map.1 (List.mem_filter.1 hT).1
-      exact ⟨T₀, h₀, (Term.eval_eq_true_iff _ _).2 fun l hl =>
-        (Term.eval_eq_true_iff _ _).1 hx l (List.mem_dedup.2 hl)⟩
-    · rw [Term.eval_eq_true_iff] at hx
-      refine ⟨T₀.dedup, List.mem_filter.2 ⟨List.mem_map_of_mem h₀, decide_eq_true <|
-        (List.nodup_dedup T₀).map_on fun a ha b hb hab => Prod.ext hab
-          (by rw [← hx a (List.mem_dedup.1 ha), ← hx b (List.mem_dedup.1 hb), hab])⟩,
-        (Term.eval_eq_true_iff _ _).2 fun l hl => hx l (List.mem_dedup.1 hl)⟩
-
-variable [Fintype ι]
-
-/-- A restricted function depends only on the free variables, so it has decision tree complexity
-at most their number. -/
-private theorem complexity_fill_le_card_free (ρ : PartialAssignment ι) (f : (ι → Bool) → Bool) :
-    complexity (fun x => f (ρ.fill x)) ≤ #ρ.free := by
-  classical
-  refine complexity_le_iff.2 ⟨queryAll (fun x => f (ρ.fill x)) ρ.free.toList fun _ => false,
-    fun x => ?_, (depth_queryAll_le _ _ _).trans_eq (length_toList _)⟩
-  rw [eval_queryAll]
-  exact congrArg f (funext fun i => by cases hi : ρ i <;> simp [hi])
+/-- Squaring a nonnegative base halves the exponent: `x ^ s ≤ y ^ (s / 2)` whenever `x ^ 2 ≤ y`. -/
+private theorem pow_le_rpow_half {x y : ℝ} {s : ℕ} (hx : 0 ≤ x) (h : x ^ 2 ≤ y) :
+    x ^ s ≤ y ^ ((s : ℝ) / 2) :=
+  (by rw [← Real.rpow_two, ← Real.rpow_mul hx, show (2 : ℝ) * ((s : ℝ) / 2) = s by ring,
+    Real.rpow_natCast] : x ^ s = (x ^ 2) ^ ((s : ℝ) / 2)).trans_le
+    (Real.rpow_le_rpow (by positivity) h (by positivity))
 
 /-! ### Terms of one literal -/
 
@@ -134,114 +102,67 @@ private theorem card_filter_not_cnf_div_card_le_of_length_le_one {n s t : ℕ}
     (((n - t : ℕ) : ℝ) / n) ^ ((s : ℝ) / 2) := by
   classical
   obtain ⟨F, hk, hF⟩ := hf
-  set u := n - t with hu
+  set u := n - t
   set W := PartialAssignment.withFree (Fin n) u
   set B := {ρ ∈ W | ¬ ∃ G : CNF (Fin n), (∀ c ∈ G, c.length ≤ s) ∧
     ∀ x, CNF.eval x G = f (ρ.fill x)}
-  set L : Finset (Literal (Fin n)) := F.flatten.toFinset
-  set V : Finset (Fin n) := L.image Prod.fst
-  have hmemL {T : Term (Fin n)} {l : Literal (Fin n)} (hT : T ∈ F) (hl : l ∈ T) : l ∈ L :=
-    List.mem_toFinset.2 (List.mem_flatten.2 ⟨T, hT, hl⟩)
+  set V : Finset (Fin n) := (CNF.vars F).toFinset
   -- a bad restriction fixes no literal of `F` to true and leaves more than `s` variables free
   set E : PartialAssignment (Fin n) → Prop :=
-    fun ρ => (∀ l ∈ L, ρ l.1 ≠ some l.2) ∧ s < #(ρ.free ∩ V)
-  have hsub : B ⊆ W.filter E := by
-    intro ρ hρ
-    obtain ⟨hρW, hbad⟩ := mem_filter.1 hρ
-    refine mem_filter.2 ⟨hρW, fun l hl hρl => hbad ⟨[], by simp, fun x => ?_⟩, ?_⟩
-    · obtain ⟨T, hT, hlT⟩ := List.mem_flatten.1 (List.mem_toFinset.1 hl)
-      rcases T with _ | ⟨a, _ | ⟨b, T⟩⟩
-      · nomatch hlT
-      · obtain rfl := List.mem_singleton.1 hlT
-        rw [CNF.eval_nil, ← hF, eq_comm, DNF.eval_eq_true_iff]
-        exact ⟨[l], hT, (Term.eval_eq_true_iff _ _).2 fun _ h =>
-          (List.mem_singleton.1 h) ▸ PartialAssignment.fill_of_eq_some hρl x⟩
-      · exact absurd (hk _ hT) (by simp)
-    · by_contra hle
-      set A := ρ.free ∩ V
-      refine hbad ⟨(queryAll (fun x => f (ρ.fill x)) A.toList fun _ => false).toCNF,
+    fun ρ => (∀ T ∈ F, ∀ l ∈ T, ρ l.1 ≠ some l.2) ∧ s < #(ρ.free ∩ V)
+  have hsub : B ⊆ W.filter E := fun ρ hρ =>
+    mem_filter.2 ⟨(mem_filter.1 hρ).1, fun T hT l hlT hρl => (mem_filter.1 hρ).2 ⟨[], by simp,
+        fun x => ((hF _).symm.trans <| (DNF.eval_eq_true_iff _ _).2 ⟨T, hT, by
+          have := hk T hT
+          rcases T with _ | ⟨a, _ | _⟩ <;> simp_all [Literal.eval]⟩).symm⟩,
+      by_contra fun hle => (mem_filter.1 hρ).2 ⟨(queryAll (fun x => f (ρ.fill x))
+        (ρ.free ∩ V).toList fun _ => false).toCNF,
         fun c hc => (length_le_depth_of_mem_toCNF hc).trans
-          ((depth_queryAll_le _ _ _).trans ((length_toList A).le.trans (not_lt.1 hle))),
-        fun x => ?_⟩
-      rw [eval_toCNF, eval_queryAll, ← hF, ← hF]
-      refine DNF.eval_congr fun v hv => ?_
-      obtain ⟨T, hT, b, hl⟩ := CNF.mem_vars.1 hv
-      rcases hρl : ρ v with _ | c
-      · have hA : v ∈ A := mem_inter.2 ⟨PartialAssignment.mem_free.2 hρl,
-          mem_image.2 ⟨(v, b), hmemL hT hl, rfl⟩⟩
-        rw [PartialAssignment.fill_of_eq_none hρl, PartialAssignment.fill_of_eq_none hρl]
-        simp only [mem_toList.2 hA, ↓reduceIte]
-      · simp [PartialAssignment.fill_of_eq_some hρl]
+          ((depth_queryAll_le _ _ _).trans ((length_toList _).le.trans (not_lt.1 hle))),
+        fun x => (eval_toCNF _ x).trans <| (eval_queryAll _ _ _ x).trans <| (hF _).symm.trans <|
+          (DNF.eval_congr fun v hv => by cases hρv : ρ v <;> simp [hρv, V, hv]).trans (hF _)⟩⟩
   rcases Nat.eq_zero_or_pos u with hu0 | hupos
   · -- no free variables: nothing is bad
-    have hB : B = ∅ := eq_empty_of_forall_notMem fun ρ hρ => by
-      obtain ⟨hρW, -, hs⟩ := mem_filter.1 (hsub hρ)
-      have := (PartialAssignment.mem_withFree.1 hρW) ▸
-        card_le_card (inter_subset_left (s₁ := ρ.free) (s₂ := V))
-      omega
-    rw [hB, card_empty, Nat.cast_zero, zero_div]; positivity
-  have hun : u ≤ n := by omega
-  have hn : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
-  -- the words completing a free set `J` to a restriction in `E`
-  set w : Fin n → Bool := fun i => if h : ∃ l ∈ L, l.1 = i then !h.choose.2 else false
-  have hword (J : Finset (Fin n)) :
-      (#{z : Fin n → Bool | E (PartialAssignment.outside J z)} : ℝ) ≤
-        2 ^ n * if s + 1 ≤ #(J ∩ V) then ((1 : ℝ) / 2) ^ #(V \ J) else 0 := by
-    split_ifs with hs
-    · have hVJ : #(V \ J) ≤ n := by simpa using card_le_univ (V \ J)
-      rw [div_pow, one_pow, ← div_eq_mul_one_div, div_eq_mul_inv, ← pow_sub₀ _ two_ne_zero hVJ]
-      have hc : #{z : Fin n → Bool | E (PartialAssignment.outside J z)} ≤ 2 ^ (n - #(V \ J)) :=
-        calc #{z : Fin n → Bool | E (PartialAssignment.outside J z)}
-          ≤ #{z : Fin n → Bool | ∀ i ∉ (V \ J)ᶜ, z i = w i} := by
-              refine card_le_card fun z hz => mem_filter.2 ⟨mem_univ _, fun i hi => ?_⟩
-              have hi' := mem_sdiff.1 (by simpa using hi)
-              have h : ∃ l ∈ L, l.1 = i := by simpa [V] using hi'.1
-              obtain ⟨hl, hli⟩ := h.choose_spec
-              have hne := (mem_filter.1 hz).2.1 _ hl
-              simp only [PartialAssignment.outside, hli, hi'.2, ite_false, ne_eq,
-                Option.some.injEq] at hne
-              simpa only [w, h, ↓reduceDIte] using Bool.eq_not_of_ne hne
-          _ = 2 ^ (n - #(V \ J)) := by
-            rw [card_filter_forall_notMem_eq, card_compl, Fintype.card_fin]
-      exact_mod_cast hc
-    · rw [mul_zero, Nat.cast_nonpos, card_eq_zero]
-      exact filter_false_of_mem fun z _ hz =>
-        hs (by simpa [PartialAssignment.free_outside] using hz.2 : s < #(J ∩ V))
-  have hW : (#W : ℝ) = n.choose u * 2 ^ (n - u) := by
-    rw [PartialAssignment.card_withFree, Fintype.card_fin]; push_cast; ring
-  have hcore := Cslib.sum_powersetCard_ite_half_pow_le (r := s + 1) hupos hun V
-  -- the probability is at most `g ^ (s + 1)` with `g = 2u / (n + u)`
+    rw [eq_empty_of_forall_notMem fun ρ hρ =>
+        ((mem_filter.1 (hsub hρ)).2.2.trans_le ((card_le_card inter_subset_left).trans_eq
+          ((PartialAssignment.mem_withFree.1 (mem_filter.1 hρ).1).trans hu0))).not_ge
+          (Nat.zero_le _), card_empty, Nat.cast_zero, zero_div]
+    positivity
+  have hun : u ≤ n := Nat.sub_le n t
+  -- the probability is at most `g ^ (s + 1)` with `g = 2u / (n + u)`, `g ≤ 1`, and `g ^ 2 ≤ u / n`
   set g : ℝ := 2 * u / (n + u)
-  have hg0 : 0 ≤ g := by positivity
-  have hP : (#(W.filter E) : ℝ) / #W ≤ g ^ (s + 1) := by
-    have hcount : (2 ^ u * #(W.filter E) : ℝ) ≤ 2 ^ n * (n.choose u * g ^ (s + 1)) :=
-      calc (2 ^ u * #(W.filter E) : ℝ)
-          = ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
-              (#{z : Fin n → Bool | E (PartialAssignment.outside J z)} : ℝ) := by
-            exact_mod_cast (PartialAssignment.sum_card_filter_outside E u).symm
-        _ ≤ 2 ^ n * ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
-              (if s + 1 ≤ #(J ∩ V) then ((1 : ℝ) / 2) ^ #(V \ J) else 0) := by
-            rw [mul_sum]; exact sum_le_sum fun J _ => hword J
-        _ ≤ 2 ^ n * (n.choose u * g ^ (s + 1)) := mul_le_mul_of_nonneg_left hcore (by positivity)
-    have hu2 : (2 : ℝ) ^ u * 2 ^ (n - u) = 2 ^ n := by rw [← pow_add]; congr 1; omega
-    have hWpos : (0 : ℝ) < #W := by
-      rw [hW]; exact mul_pos (by exact_mod_cast Nat.choose_pos hun) (by positivity)
-    rw [div_le_iff₀ hWpos, hW]
-    refine le_of_mul_le_mul_left (hcount.trans_eq ?_) (by positivity : (0 : ℝ) < 2 ^ u)
-    rw [← hu2]; ring
-  -- `g ≤ 1` and `g ^ 2 ≤ u / n`
-  have hg1 : g ≤ 1 := (div_le_one (by positivity)).2 (by cast_linarith)
-  have hg2 : g ^ 2 ≤ (u : ℝ) / n := by
-    rw [div_pow, div_le_div_iff₀ (by positivity) hn]
-    cast_nlinarith [sq_nonneg ((n : ℝ) - u)]
-  calc (#B : ℝ) / #W ≤ (#(W.filter E) : ℝ) / #W :=
-        div_le_div_of_nonneg_right (by exact_mod_cast card_le_card hsub) (by positivity)
-    _ ≤ g ^ (s + 1) := hP
-    _ ≤ g ^ s := pow_le_pow_of_le_one hg0 hg1 (by omega)
-    _ = (g ^ 2) ^ ((s : ℝ) / 2) := by
-        rw [← Real.rpow_natCast g 2, ← Real.rpow_mul hg0, ← Real.rpow_natCast g s]
-        congr 1; push_cast; ring
-    _ ≤ _ := Real.rpow_le_rpow (by positivity) hg2 (by positivity)
+  refine ((?_ : (#B : ℝ) / #W ≤ g ^ (s + 1)).trans (pow_le_pow_of_le_one (by positivity)
+    ((div_le_one (by positivity)).2 (by cast_linarith)) (Nat.le_succ s))).trans
+    (pow_le_rpow_half (by positivity) <| by
+      rw [div_pow, div_le_div_iff₀ (by positivity) (by cast_linarith)]
+      cast_nlinarith [sq_nonneg ((n : ℝ) - u)])
+  rw [show (#W : ℝ) = n.choose u * 2 ^ (n - u) by simp [W, PartialAssignment.card_withFree],
+    div_le_iff₀ (mul_pos (Nat.cast_pos.2 (Nat.choose_pos hun)) (by positivity))]
+  refine le_of_mul_le_mul_left (a := (2 : ℝ) ^ u) ?_ (by positivity)
+  calc (2 : ℝ) ^ u * #B
+      ≤ ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
+          (#{z : Fin n → Bool | E (PartialAssignment.outside J z)} : ℝ) := by
+        exact_mod_cast (Nat.mul_le_mul_left (2 ^ u) (card_le_card hsub)).trans_eq
+          (PartialAssignment.sum_card_filter_outside E u).symm
+    _ ≤ 2 ^ n * ∑ J ∈ (univ : Finset (Fin n)).powersetCard u,
+          (if s + 1 ≤ #(J ∩ V) then ((1 : ℝ) / 2) ^ #(V \ J) else 0) := by
+        rw [mul_sum]
+        refine sum_le_sum fun J _ => ?_
+        split_ifs with hs
+        · rw [one_div, inv_pow, ← pow_sub₀ _ two_ne_zero (by simpa using card_le_univ (V \ J))]
+          exact_mod_cast (card_le_of_forall_agree (F := V \ J) fun x hx y hy i hi => by
+            obtain ⟨T, hT, b, hl⟩ := CNF.mem_vars.1 (List.mem_toFinset.1 (mem_sdiff.1 hi).1)
+            have hv (z) (h : E (PartialAssignment.outside J z)) : z i = !b := Bool.eq_not_of_ne <|
+              by simpa [PartialAssignment.outside, (mem_sdiff.1 hi).2] using h.1 T hT _ hl
+            exact (hv x (mem_filter.1 hx).2).trans (hv y (mem_filter.1 hy).2).symm).trans_eq
+            (by simp)
+        · rw [mul_zero, Nat.cast_nonpos, card_eq_zero, filter_eq_empty_iff]
+          exact fun z _ hz => hs (by simpa using hz.2 : s < #(J ∩ V))
+    _ ≤ 2 ^ n * (n.choose u * g ^ (s + 1)) :=
+        mul_le_mul_of_nonneg_left (sum_powersetCard_ite_half_pow_le hupos hun V) (by positivity)
+    _ = 2 ^ u * (g ^ (s + 1) * (n.choose u * 2 ^ (n - u))) := by
+        rw [show (2 : ℝ) ^ n = 2 ^ u * 2 ^ (n - u) by rw [← pow_add, Nat.add_sub_of_le hun]]
+        ring
 
 open Classical in
 /-- **Arora–Barak, Lemma 13.2, for `k ≠ 1`** (Håstad's switching lemma; web draft 2007-01-08,
@@ -261,82 +182,66 @@ private theorem card_filter_not_cnf_div_card_le_of_ne_one {n k s t : ℕ} (hk : 
       #(PartialAssignment.withFree (Fin n) (n - t)) ≤
     (((n - t : ℕ) : ℝ) * k ^ 10 / n) ^ ((s : ℝ) / 2) := by
   obtain ⟨F₀, hk₀, hF₀⟩ := hf
-  obtain ⟨F, hkF, hnd, hFe⟩ := exists_nodup_of_length_le hk₀
-  set u := n - t with hu
+  set F := F₀.clean
+  have hkF : ∀ T ∈ F, T.length ≤ k := fun T hT =>
+    let ⟨T₀, h₀, h⟩ := List.mem_map.1 hT
+    h ▸ (List.dedup_sublist T₀).length_le.trans (hk₀ T₀ (List.mem_filter.1 h₀).1)
+  have hnd : ∀ T ∈ F, (T.map Prod.fst).Nodup := fun _ => DNF.nodup_map_fst_of_mem_clean
+  set u := n - t
   set W := PartialAssignment.withFree (Fin n) u
   set B := {ρ ∈ W | ¬ ∃ G : CNF (Fin n), (∀ c ∈ G, c.length ≤ s) ∧
     ∀ x, CNF.eval x G = f (ρ.fill x)}
   -- a restriction leaving `F` with decision tree complexity at most `s` makes `f` an `s`-CNF
-  have hsub : B ⊆ W.filter fun ρ => s ≤ complexity fun x => DNF.eval (ρ.fill x) F := by
-    intro ρ hρ
-    obtain ⟨hρW, hbad⟩ := mem_filter.1 hρ
-    refine mem_filter.2 ⟨hρW, ?_⟩
-    by_contra hlt
-    obtain ⟨tr, htr, hd⟩ := complexity_le_iff.1 (le_refl (complexity fun x =>
-      DNF.eval (ρ.fill x) F))
-    exact hbad ⟨tr.toCNF, fun c hc => (length_le_depth_of_mem_toCNF hc).trans (by omega),
-      fun x => (eval_toCNF tr x).trans ((htr x).trans ((hFe _).trans (hF₀ _)))⟩
+  have hsub : B ⊆ W.filter fun ρ => s ≤ complexity fun x => DNF.eval (ρ.fill x) F :=
+    fun ρ hρ => mem_filter.2 ⟨(mem_filter.1 hρ).1, le_of_not_gt fun hlt =>
+      let ⟨tr, htr, hd⟩ := exists_computes_depth_eq_complexity fun x => DNF.eval (ρ.fill x) F
+      (mem_filter.1 hρ).2 ⟨tr.toCNF, fun c hc =>
+        (length_le_depth_of_mem_toCNF hc).trans (by omega), fun x => by simp [htr x, F, hF₀]⟩⟩
   rcases lt_or_ge u s with hus | hsu
   · -- fewer than `s` free variables: the restricted function is always shallow
-    have hB : B = ∅ := eq_empty_of_forall_notMem fun ρ hρ => by
-      obtain ⟨hρW, hs⟩ := mem_filter.1 (hsub hρ)
-      have := (PartialAssignment.mem_extensions.1 hρW).2
-      have := complexity_fill_le_card_free ρ fun y => DNF.eval y F
-      omega
-    rw [hB, card_empty, Nat.cast_zero, zero_div]; positivity
-  -- the switching lemma: `#B (t' + 1) ^ s ≤ #W (8 k u) ^ s` with `t' = n - u`
-  have hun : u ≤ n := by omega
-  have hcount : #B * (n - u + 1) ^ s ≤ #W * (8 * k * u) ^ s := by
-    have hsw := card_switching_le hkF hnd PartialAssignment.empty u s
-    have hch := Nat.choose_sub_mul_pow_le hsu hun
-    rw [PartialAssignment.card_withFree, Fintype.card_fin]
-    have h2 : 2 ^ (n - (u - s)) = 2 ^ (n - u) * 2 ^ s := by rw [← pow_add]; congr 1; omega
-    have h8 : (8 : ℕ) ^ s = 2 ^ s * 4 ^ s := by rw [← mul_pow]; norm_num
-    calc #B * (n - u + 1) ^ s
-        ≤ #(PartialAssignment.withFree (Fin n) (u - s)) * (4 * k) ^ s * (n - u + 1) ^ s :=
-          Nat.mul_le_mul_right _ ((card_le_card hsub).trans hsw)
-      _ = n.choose (u - s) * (n - u + 1) ^ s * (2 ^ (n - u) * (8 * k) ^ s) := by
-          rw [PartialAssignment.card_withFree, Fintype.card_fin, h2, mul_pow, mul_pow, h8]
-          ring
-      _ ≤ n.choose u * u ^ s * (2 ^ (n - u) * (8 * k) ^ s) := Nat.mul_le_mul_right _ hch
-      _ = n.choose u * 2 ^ (n - u) * (8 * k * u) ^ s := by rw [mul_pow]; ring
-  have hWpos : 0 < #W := by
-    rw [PartialAssignment.card_withFree, Fintype.card_fin]
-    exact Nat.mul_pos (Nat.choose_pos hun) (by positivity)
-  -- the probability is at most `r ^ s` with `r = 8 k u / (n - u + 1)`, and at most `1`
-  set r : ℝ := 8 * k * u / ((n - u : ℕ) + 1)
-  have hr : (0 : ℝ) ≤ r := by positivity
-  have hP : (#B : ℝ) / #W ≤ r ^ s := by
-    rw [div_le_iff₀ (by exact_mod_cast hWpos), div_pow, div_mul_eq_mul_div,
-      le_div_iff₀ (by positivity)]
-    exact_mod_cast (by simpa [mul_comm] using hcount : #B * (n - u + 1) ^ s ≤ (8 * k * u) ^ s * #W)
+    rw [eq_empty_of_forall_notMem fun ρ hρ =>
+        (mem_filter.1 (hsub hρ)).2.not_gt <| complexity_lt_of_forall_pathLength_lt fun x =>
+          (pathLength_le_card_free hnd ρ x).trans_lt
+            ((PartialAssignment.mem_withFree.1 (mem_filter.1 hρ).1).trans_lt hus),
+      card_empty, Nat.cast_zero, zero_div]
+    positivity
+  have hun : u ≤ n := Nat.sub_le n t
   have hP1 : (#B : ℝ) / #W ≤ 1 :=
     div_le_one_of_le₀ (by exact_mod_cast card_le_card (filter_subset _ _)) (by positivity)
-  rcases Nat.eq_zero_or_pos s with hs0 | hs0
-  · simpa only [hs0, Nat.cast_zero, zero_div, Real.rpow_zero] using hP1
+  rcases Nat.eq_zero_or_pos s with rfl | hs0
+  · simpa using hP1
   rcases le_or_gt 1 ((u : ℝ) * k ^ 10 / n) with h1 | h1
   · exact hP1.trans (Real.one_le_rpow h1 (by positivity))
-  -- otherwise `u k ^ 10 < n`, so `k = 0` or `t` is most of `n`, and `r ^ 2 ≤ u k ^ 10 / n`
-  have hnpos : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
-  have hr2 : r ^ 2 ≤ (u : ℝ) * k ^ 10 / n := by
-    rw [div_lt_one hnpos] at h1
-    rcases Nat.eq_zero_or_pos k with hk0 | hk2
-    · simp [r, hk0]
-    have hk2 : (2 : ℝ) ≤ k := by exact_mod_cast (show 2 ≤ k by omega)
-    have hk8 : (256 : ℝ) ≤ (k : ℝ) ^ 8 := by linarith [pow_le_pow_left₀ zero_le_two hk2 8]
-    -- `t' + 1 ≥ n / 2`, so `64 n u ≤ 256 (t' + 1) ^ 2 ≤ k ^ 8 (t' + 1) ^ 2`
-    have ht' : (n : ℝ) ≤ 2 * ((n - u : ℕ) + 1) := by
-      rw [Nat.cast_sub hun]; nlinarith [pow_le_pow_left₀ zero_le_two hk2 10]
-    rw [div_pow, div_le_div_iff₀ (by positivity) hnpos]
-    have hkey : 64 * (n : ℝ) * u ≤ (k : ℝ) ^ 8 * (((n - u : ℕ) : ℝ) + 1) ^ 2 := by cast_nlinarith
-    calc (8 * k * u : ℝ) ^ 2 * n = (k ^ 2 * u) * (64 * n * u) := by ring
-      _ ≤ (k ^ 2 * u) * ((k : ℝ) ^ 8 * (((n - u : ℕ) : ℝ) + 1) ^ 2) := by gcongr
-      _ = u * k ^ 10 * (((n - u : ℕ) : ℝ) + 1) ^ 2 := by ring
-  calc (#B : ℝ) / #W ≤ r ^ s := hP
-    _ = (r ^ 2) ^ ((s : ℝ) / 2) := by
-        rw [← Real.rpow_natCast r 2, ← Real.rpow_mul hr, ← Real.rpow_natCast r s]
-        congr 1; push_cast; ring
-    _ ≤ _ := Real.rpow_le_rpow (by positivity) hr2 (by positivity)
+  -- otherwise `u k ^ 10 < n`; bound `Pr ≤ r ^ s` via the switching lemma and `r ^ 2 ≤ u k ^ 10 / n`
+  set r : ℝ := 8 * k * u / ((n - u : ℕ) + 1)
+  refine le_trans (b := r ^ s) ?_ (pow_le_rpow_half (by positivity) ?_)
+  · have hWpos : (0 : ℝ) < #W := by
+      rw [PartialAssignment.card_withFree, Fintype.card_fin]
+      exact Nat.cast_pos.2 (Nat.mul_pos (Nat.choose_pos hun) (by positivity))
+    rw [div_le_iff₀ hWpos, div_pow, div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+    norm_cast
+    have hsw := Nat.mul_le_mul_right ((n - u + 1) ^ s) ((card_le_card hsub).trans
+      (card_switching_le hkF hnd PartialAssignment.empty u s))
+    have hch := Nat.mul_le_mul_right (2 ^ (n - u) * 2 ^ s * (4 * k) ^ s)
+      (Nat.choose_sub_mul_pow_le hsu hun)
+    rw [PartialAssignment.card_withFree, Fintype.card_fin,
+      show 2 ^ (n - (u - s)) = 2 ^ (n - u) * 2 ^ s by
+        rw [← pow_add, show n - u + s = n - (u - s) by omega]] at hsw
+    rw [PartialAssignment.card_withFree, Fintype.card_fin,
+      show 8 * k * u = 2 * (4 * k) * u by ring, mul_pow, mul_pow]
+    ring_nf at hsw hch ⊢
+    linarith
+  · rw [div_lt_one (by cast_linarith)] at h1
+    rcases Nat.eq_zero_or_pos k with rfl | hkpos
+    · simp [r]
+    rw [div_pow, div_le_div_iff₀ (by positivity) (by cast_linarith)]
+    norm_cast at h1 ⊢
+    have hk2 : 2 ≤ k := by omega
+    have : 2 * u ≤ n := by nlinarith [Nat.pow_le_pow_left hk2 10]
+    rw [show (8 * k * u) ^ 2 * n = k ^ 2 * u * (64 * n * u) by ring,
+      show u * k ^ 10 * (n - u + 1) ^ 2 = k ^ 2 * u * (k ^ 8 * (n - u + 1) ^ 2) by ring]
+    exact Nat.mul_le_mul_left _ (by
+      nlinarith [Nat.pow_le_pow_left hk2 8, show n ≤ 2 * (n - u + 1) by omega])
 
 open Classical in
 /-- **Arora–Barak, Lemma 13.2** (Håstad's switching lemma; web draft 2007-01-08, p. 236/252). Let

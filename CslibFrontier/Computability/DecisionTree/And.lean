@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.MonomialSparsity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # AND-decision trees
@@ -92,20 +90,15 @@ theorem andOn_indicator_iff {ι : Type*} [DecidableEq ι] (S X : Finset ι) :
 
 theorem andOn_union {ι : Type*} [DecidableEq ι] (S T : Finset ι) (x : ι → Bool) :
     andOn (S ∪ T) x = (andOn S x && andOn T x) := by
-  by_cases hS : ∀ i ∈ S, x i = true <;> by_cases hT : ∀ i ∈ T, x i = true <;>
-    simp [andOn, Finset.mem_union, or_imp, forall_and, hS, hT]
+  simp [andOn, or_imp, forall_and]
 
 theorem andOn_and {ι : Type*} (S : Finset ι) (x y : ι → Bool) :
     andOn S (fun i => x i && y i) = (andOn S x && andOn S y) := by
-  by_cases hx : ∀ i ∈ S, x i = true <;> by_cases hy : ∀ i ∈ S, y i = true <;>
-    simp [andOn, Bool.and_eq_true, forall_and, hx, hy]
+  simp [andOn, forall_and]
 
 theorem bitVal_andOn {ι R : Type*} [CommRing R] (S : Finset ι) (x : ι → Bool) :
     bitVal R (andOn S x) = monomial R S x := by
-  rw [andOn, monomial_apply]
-  by_cases h : ∀ i ∈ S, x i = true
-  · rw [decide_eq_true h, ite_eq_left h, bitVal_true]
-  · rw [decide_eq_false h, ite_eq_right h, bitVal_false]
+  simp [andOn, monomial_apply, bitVal]
 
 end BitString
 
@@ -158,17 +151,11 @@ variable {ι ι' β γ : Type*}
 @[simp]
 theorem eval_ofDecisionTree (t : DecisionTree ι β) (x : ι → Bool) :
     (ofDecisionTree t).eval x = t.eval x := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    simp only [ofDecisionTree, eval, DecisionTree.eval, andOn_singleton]
-    cases x i <;> simp [ih₀, ih₁]
+  induction t <;> simp [ofDecisionTree, DecisionTree.eval, *]
 
 @[simp]
 theorem depth_ofDecisionTree (t : DecisionTree ι β) : (ofDecisionTree t).depth = t.depth := by
-  induction t with
-  | leaf b => rfl
-  | node i t₀ t₁ ih₀ ih₁ => simp only [ofDecisionTree, depth, DecisionTree.depth, ih₀, ih₁]
+  induction t <;> simp [ofDecisionTree, DecisionTree.depth, *]
 
 /-- Relabel the leaves of an AND-decision tree. -/
 @[expose] def map (g : β → γ) : AndDecisionTree ι β → AndDecisionTree ι γ
@@ -178,17 +165,11 @@ theorem depth_ofDecisionTree (t : DecisionTree ι β) : (ofDecisionTree t).depth
 @[simp]
 theorem eval_map (g : β → γ) (t : AndDecisionTree ι β) (x : ι → Bool) :
     (t.map g).eval x = g (t.eval x) := by
-  induction t with
-  | leaf b => rfl
-  | node S t₀ t₁ ih₀ ih₁ =>
-    simp only [map, eval]
-    cases andOn S x <;> simp [ih₀, ih₁]
+  induction t <;> simp [map, apply_ite g, *]
 
 @[simp]
 theorem depth_map (g : β → γ) (t : AndDecisionTree ι β) : (t.map g).depth = t.depth := by
-  induction t with
-  | leaf _ => rfl
-  | node _ t₀ t₁ ih₀ ih₁ => simp only [map, depth, ih₀, ih₁]
+  induction t <;> simp [map, *]
 
 /-- Map every query set `S : Finset ι'` along an embedding `e : ι' ↪ ι`. -/
 @[expose] def mapQueries (e : ι' ↪ ι) : AndDecisionTree ι' β → AndDecisionTree ι β
@@ -198,20 +179,12 @@ theorem depth_map (g : β → γ) (t : AndDecisionTree ι β) : (t.map g).depth 
 @[simp]
 theorem depth_mapQueries (e : ι' ↪ ι) (t : AndDecisionTree ι' β) :
     (t.mapQueries e).depth = t.depth := by
-  induction t with
-  | leaf _ => rfl
-  | node _ t₀ t₁ ih₀ ih₁ => simp only [mapQueries, depth, ih₀, ih₁]
+  induction t <;> simp [mapQueries, *]
 
 @[simp]
 theorem eval_mapQueries (e : ι' ↪ ι) (t : AndDecisionTree ι' β) (x : ι → Bool) :
     (t.mapQueries e).eval x = t.eval (x ∘ e) := by
-  induction t with
-  | leaf _ => rfl
-  | node S t₀ t₁ ih₀ ih₁ =>
-    have hand : andOn (S.map e) x = andOn S (x ∘ e) := by
-      simp [andOn]
-    simp only [mapQueries, eval, hand]
-    cases andOn S (x ∘ e) <;> simp [ih₀, ih₁]
+  induction t <;> simp [mapQueries, andOn, *]
 
 /-- Deterministic **AND-decision tree depth** `DT_∧(f)`: the minimum depth of an AND-decision tree
 computing `f` ([McGuire2026], Section 1). Finiteness ensures the feasible set is nonempty. -/
@@ -223,10 +196,9 @@ noncomputable def complexity [Finite ι] (f : (ι → Bool) → β) : ℕ :=
 /-- Every function `(ι → Bool) → β` on finitely many variables is computed by an AND-decision tree
 of depth at most `|ι|`. -/
 theorem exists_computes [Fintype ι] (f : (ι → Bool) → β) :
-    ∃ t : AndDecisionTree ι β, t.Computes f ∧ t.depth ≤ Fintype.card ι := by
-  obtain ⟨t, ht, hd⟩ := DecisionTree.exists_computes f
-  exact ⟨ofDecisionTree t, fun x => (eval_ofDecisionTree t x).trans (ht x),
-    (depth_ofDecisionTree t).le.trans hd⟩
+    ∃ t : AndDecisionTree ι β, t.Computes f ∧ t.depth ≤ Fintype.card ι :=
+  let ⟨t, ht, hd⟩ := DecisionTree.exists_computes f
+  ⟨ofDecisionTree t, fun x => by simp [ht x], by simpa using hd⟩
 
 /-- Witness extraction: there exists an AND-decision tree computing `f` of depth at most
 `complexity f`. -/
@@ -247,46 +219,35 @@ theorem complexity_le_decisionTree_complexity [Finite ι] (f : (ι → Bool) →
     complexity f ≤ DecisionTree.complexity f := by
   have := Fintype.ofFinite ι
   obtain ⟨t, ht, hd⟩ := DecisionTree.exists_computes_depth_eq_complexity f
-  have hcomp : (ofDecisionTree t).Computes f := fun x => (eval_ofDecisionTree t x).trans (ht x)
-  exact (complexity_le_of_computes hcomp).trans ((depth_ofDecisionTree t).trans hd).le
+  exact (complexity_le_of_computes (t := ofDecisionTree t) fun x => by simp [ht x]).trans
+    (by simp [hd])
 
 /-- `DT_∧(f) ≤ |ι|`. -/
-theorem complexity_le_card [Fintype ι] (f : (ι → Bool) → β) : complexity f ≤ Fintype.card ι := by
-  obtain ⟨t, ht, hd⟩ := exists_computes f
-  exact (complexity_le_of_computes ht).trans hd
+theorem complexity_le_card [Fintype ι] (f : (ι → Bool) → β) : complexity f ≤ Fintype.card ι :=
+  let ⟨_, ht, hd⟩ := exists_computes f
+  (complexity_le_of_computes ht).trans hd
 
 theorem complexity_eq_zero_of_const [Finite ι] {f : (ι → Bool) → β}
-    (h : ∃ b, ∀ x, f x = b) : complexity f = 0 := by
-  obtain ⟨b, hb⟩ := h
-  exact Nat.le_zero.mp (complexity_le_of_computes (t := .leaf b) fun x => (hb x).symm)
+    (h : ∃ b, ∀ x, f x = b) : complexity f = 0 :=
+  let ⟨b, hb⟩ := h
+  Nat.le_zero.mp (complexity_le_of_computes (t := .leaf b) fun x => (hb x).symm)
 
 /-- Any conjunction `andOn S` has AND-decision tree depth `1` if `S` is nonempty and `0` if `S` is
 empty (contrasting with ordinary decision tree depth `|S|`). -/
 theorem complexity_andOn [Finite ι] (S : Finset ι) :
     complexity (andOn S) = if S.Nonempty then 1 else 0 := by
-  by_cases hS : S.Nonempty
-  · rw [ite_eq_left hS]
-    refine le_antisymm ?_ ?_
-    · refine (complexity_le_of_computes (t := .node S (.leaf false) (.leaf true)) fun x => ?_).trans
-        (by simp)
-      cases h : andOn S x <;> simp [h]
-    · obtain ⟨t, ht, hd⟩ := exists_computes_complexity (andOn S)
-      cases t with
-      | leaf b =>
-        have h1 : b = true := by simpa [andOn] using ht (fun _ => true)
-        have h0 : b = false := by
-          obtain ⟨i, hi⟩ := hS
-          have := ht (fun _ => false)
-          have hf : andOn S (fun _ => false) = false := by
-            rw [andOn, decide_eq_false_iff_not]
-            exact fun h => Bool.false_ne_true (h i hi)
-          rw [eval_leaf, hf] at this
-          exact this
-        exact absurd (h1.symm.trans h0) (by decide)
-      | node _ _ _ => simp at hd; omega
-  · rw [ite_eq_right hS]
-    rw [Finset.not_nonempty_iff_eq_empty] at hS
-    subst hS
+  split_ifs with hS
+  · refine le_antisymm ((complexity_le_of_computes (t := .node S (.leaf false) (.leaf true))
+      fun x => by cases h : andOn S x <;> simp [h]).trans (by simp)) ?_
+    obtain ⟨t, ht, hd⟩ := exists_computes_complexity (andOn S)
+    cases t with
+    | leaf b =>
+      obtain ⟨i, hi⟩ := hS
+      have h : ∀ j, j ∉ S := by
+        simpa [andOn] using (ht fun _ => true).symm.trans (ht fun _ => false)
+      exact absurd hi (h i)
+    | node _ _ _ => exact (Nat.succ_pos _).trans_le hd
+  · rw [Finset.not_nonempty_iff_eq_empty.mp hS]
     exact complexity_eq_zero_of_const ⟨true, andOn_empty⟩
 
 /-- Negating the output of a Boolean function preserves `DT_∧(f)`. -/
@@ -294,27 +255,20 @@ theorem complexity_not [Finite ι] (f : (ι → Bool) → Bool) :
     complexity (fun x => !f x) = complexity f := by
   have key (g : (ι → Bool) → Bool) : complexity (fun x => !g x) ≤ complexity g := by
     obtain ⟨t, ht, hd⟩ := exists_computes_complexity g
-    exact (complexity_le_of_computes (t := t.map (!·)) fun x => by
-      simp [ht x]).trans (by simpa using hd)
-  refine le_antisymm (key f) ?_
-  simpa only [Bool.not_not] using key fun x => !f x
+    exact (complexity_le_of_computes (t := t.map (!·)) fun x => by simp [ht x]).trans
+      (by simpa using hd)
+  exact le_antisymm (key f) (by simpa using key fun x => !f x)
 
 /-- Relabeling variables along an equivalence preserves `DT_∧(f)`. -/
 theorem complexity_comp_equiv [Finite ι] [Finite ι'] (e : ι ≃ ι') (f : (ι' → Bool) → β) :
     complexity (fun x => f (x ∘ e.symm)) = complexity f := by
   refine le_antisymm ?_ ?_
   · obtain ⟨t, ht, hd⟩ := exists_computes_complexity f
-    refine (complexity_le_of_computes (t := t.mapQueries e.symm.toEmbedding) fun x => ?_).trans
-      (by simpa using hd)
-    rw [eval_mapQueries]
-    exact ht (x ∘ e.symm)
-  · obtain ⟨t, ht, hd⟩ := exists_computes_complexity (fun x => f (x ∘ e.symm))
-    refine (complexity_le_of_computes (t := t.mapQueries e.toEmbedding) fun y => ?_).trans
-      (by simpa using hd)
-    have hcomp : (y ∘ e) ∘ e.symm = y := by
-      funext j
-      simp
-    simpa [hcomp] using ht (y ∘ e)
+    exact (complexity_le_of_computes (t := t.mapQueries e.symm.toEmbedding) fun x => by
+      simpa using ht (x ∘ e.symm)).trans (by simpa using hd)
+  · obtain ⟨t, ht, hd⟩ := exists_computes_complexity fun x => f (x ∘ e.symm)
+    exact (complexity_le_of_computes (t := t.mapQueries e.toEmbedding) fun y => by
+      simpa [Function.comp_def] using ht (y ∘ e)).trans (by simpa using hd)
 
 end Core
 
@@ -340,18 +294,13 @@ private theorem measure_eval_le_three_pow_depth (μ : ((ι → Bool) → ℝ) �
     (t : AndDecisionTree ι Bool) :
     μ (fun x => bitVal ℝ (t.eval x)) ≤ (3 : ℝ) ^ t.depth := by
   induction t with
-  | leaf b =>
-    simpa [depth] using hconst b
+  | leaf b => simpa using hconst b
   | node S t₀ t₁ ih₀ ih₁ =>
-    have hfun : (fun x => bitVal ℝ ((node S t₀ t₁).eval x)) =
-        fun x => bitVal ℝ (t₀.eval x) +
-          monomial ℝ S x * (bitVal ℝ (t₁.eval x) - bitVal ℝ (t₀.eval x)) :=
-      funext (bitVal_eval_node S t₀ t₁)
-    rw [hfun, depth_node, pow_succ]
+    rw [funext (bitVal_eval_node S t₀ t₁), depth_node, pow_succ]
     have h1 := hadd (fun x => bitVal ℝ (t₀.eval x))
       (fun x => monomial ℝ S x * (bitVal ℝ (t₁.eval x) - bitVal ℝ (t₀.eval x)))
-    have h2 := hmul S (fun x => bitVal ℝ (t₁.eval x) - bitVal ℝ (t₀.eval x))
-    have h3 := hsub (fun x => bitVal ℝ (t₁.eval x)) (fun x => bitVal ℝ (t₀.eval x))
+    have h2 := (hmul S _).trans
+      (hsub (fun x => bitVal ℝ (t₁.eval x)) (fun x => bitVal ℝ (t₀.eval x)))
     have hp0 : (3 : ℝ) ^ t₀.depth ≤ (3 : ℝ) ^ max t₀.depth t₁.depth :=
       pow_le_pow_right₀ (by norm_num) (le_max_left _ _)
     have hp1 : (3 : ℝ) ^ t₁.depth ≤ (3 : ℝ) ^ max t₀.depth t₁.depth :=
@@ -362,32 +311,27 @@ private theorem measure_eval_le_three_pow_depth (μ : ((ι → Bool) → ℝ) �
 ([KnopLovettMcGuireYuan2021a]; [McGuire2026], Section 1). -/
 theorem card_monomialSupport_eval_le_three_pow_depth (t : AndDecisionTree ι Bool) :
     #(monomialSupport fun x => bitVal ℝ (t.eval x)) ≤ 3 ^ t.depth := by
-  have h := measure_eval_le_three_pow_depth (ι := ι)
-    (fun g => (#(monomialSupport g) : ℝ))
+  exact_mod_cast measure_eval_le_three_pow_depth (ι := ι) (fun g => (#(monomialSupport g) : ℝ))
     (fun b => by exact_mod_cast card_monomialSupport_const_le (ι := ι) (bitVal ℝ b))
     (fun f g => by exact_mod_cast card_monomialSupport_add_le f g)
     (fun f g => by exact_mod_cast card_monomialSupport_sub_le f g)
-    (fun S g => by exact_mod_cast card_monomialSupport_mul_monomial_le S g)
-    t
-  exact_mod_cast h
+    (fun S g => by exact_mod_cast card_monomialSupport_mul_monomial_le S g) t
 
 /-- An AND-decision tree of depth `d` computes a function with monomial `ℓ₁`-norm at most `3 ^ d`
 ([KnopLovettMcGuireYuan2021a]; [McGuire2026], Section 1). -/
 theorem monomialL1Norm_eval_le_three_pow_depth (t : AndDecisionTree ι Bool) :
     monomialL1Norm (fun x => bitVal ℝ (t.eval x)) ≤ (3 : ℝ) ^ t.depth :=
   measure_eval_le_three_pow_depth (ι := ι) monomialL1Norm
-    (fun b => by rw [monomialL1Norm_const]; cases b <;> norm_num)
+    (fun b => by cases b <;> simp [monomialL1Norm_const])
     monomialL1Norm_add_le monomialL1Norm_sub_le monomialL1Norm_mul_monomial_le t
 
 /-- Total monomial support size is at most `3 ^ DT_∧(f)`. -/
 theorem card_monomialSupport_le_three_pow_complexity (f : (ι → Bool) → Bool) :
     #(monomialSupport fun x => bitVal ℝ (f x)) ≤ 3 ^ complexity f := by
   obtain ⟨t, ht, hd⟩ := exists_computes_complexity f
-  have heq : (fun x => bitVal ℝ (f x)) = fun x => bitVal ℝ (t.eval x) :=
-    funext fun x => congrArg (bitVal ℝ) (ht x).symm
-  rw [heq]
-  exact (card_monomialSupport_eval_le_three_pow_depth t).trans
-    (Nat.pow_le_pow_right (by norm_num) hd)
+  rw [show (fun x => bitVal ℝ (f x)) = fun x => bitVal ℝ (t.eval x) from
+    funext fun x => congrArg _ (ht x).symm]
+  exact (card_monomialSupport_eval_le_three_pow_depth t).trans (Nat.pow_le_pow_right (by decide) hd)
 
 /-- Sparsity lower bound on AND-decision tree depth: `spar(f) ≤ 3 ^ DT_∧(f)`
 ([KnopLovettMcGuireYuan2021a]; [McGuire2026], Section 1). -/
@@ -400,11 +344,9 @@ theorem monomialSparsity_le_three_pow_complexity (f : (ι → Bool) → Bool) :
 ([KnopLovettMcGuireYuan2021a]; [McGuire2026], Section 1). -/
 theorem logb_three_monomialSparsity_le_complexity (f : (ι → Bool) → Bool) :
     Real.logb 3 (monomialSparsity fun x => bitVal ℝ (f x)) ≤ complexity f := by
-  set s := monomialSparsity fun x => bitVal ℝ (f x)
-  rcases Nat.eq_zero_or_pos s with hs0 | hspos
-  · simp [hs0]
-  · rw [Real.logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 3) (by positivity)]
-    rw [Real.rpow_natCast]
+  rcases Nat.eq_zero_or_pos (monomialSparsity fun x => bitVal ℝ (f x)) with h | h
+  · simp [h]
+  · rw [Real.logb_le_iff_le_rpow (by norm_num) (by positivity), Real.rpow_natCast]
     exact_mod_cast monomialSparsity_le_three_pow_complexity f
 
 /-- Monomial `ℓ₁`-norm upper bound in terms of AND-decision tree depth: `‖f‖₁ ≤ 3 ^ DT_∧(f)`
@@ -412,11 +354,9 @@ theorem logb_three_monomialSparsity_le_complexity (f : (ι → Bool) → Bool) :
 theorem monomialL1Norm_le_three_pow_complexity (f : (ι → Bool) → Bool) :
     monomialL1Norm (fun x => bitVal ℝ (f x)) ≤ (3 : ℝ) ^ complexity f := by
   obtain ⟨t, ht, hd⟩ := exists_computes_complexity f
-  have heq : (fun x => bitVal ℝ (f x)) = fun x => bitVal ℝ (t.eval x) :=
-    funext fun x => congrArg (bitVal ℝ) (ht x).symm
-  rw [heq]
-  exact (monomialL1Norm_eval_le_three_pow_depth t).trans
-    (pow_le_pow_right₀ (by norm_num) hd)
+  rw [show (fun x => bitVal ℝ (f x)) = fun x => bitVal ℝ (t.eval x) from
+    funext fun x => congrArg _ (ht x).symm]
+  exact (monomialL1Norm_eval_le_three_pow_depth t).trans (pow_le_pow_right₀ (by norm_num) hd)
 
 end SparsityAndL1LowerBounds
 

@@ -31,46 +31,6 @@ open Finset
 
 variable {X I Q β : Type*} [Fintype I]
 
-omit [Fintype I] in
-/-- Splitting `T` by whether `observe x i` is `false` or `true` partitions `T.image observe`. -/
-private theorem card_image_filter_false_add_true [DecidableEq (I → Bool)] (T : Finset X)
-    (observe : X → I → Bool) (i : I) :
-    ((T.filter fun x => observe x i = false).image observe).card +
-      ((T.filter fun x => observe x i = true).image observe).card =
-      (T.image observe).card := by
-  rw [← filter_image (s := T) (f := observe) (p := fun z => z i = false),
-    ← filter_image (s := T) (f := observe) (p := fun z => z i = true)]
-  simpa only [Bool.not_eq_false] using
-    (card_filter_add_card_filter_not (s := T.image observe) fun z => z i = false)
-
-omit [Fintype I] in
-/-- An observation `i` that takes both values `false` and `true` on `T` must belong to `remaining`
-whenever all coordinates outside `remaining` are constant on `T`. -/
-private theorem mem_remaining_of_branches {remaining : Finset I} {T : Finset X}
-    {observe : X → I → Bool} {i : I}
-    (hfixed : ∀ x ∈ T, ∀ y ∈ T, ∀ j ∉ remaining, observe x j = observe y j)
-    (hbranches : ∀ b : Bool, (T.filter fun x => observe x i = b).Nonempty) :
-    i ∈ remaining := by
-  by_contra hi
-  obtain ⟨x, hx⟩ := hbranches false
-  obtain ⟨y, hy⟩ := hbranches true
-  have := hfixed x (mem_filter.mp hx).1 y (mem_filter.mp hy).1 i hi
-  simp only [(mem_filter.mp hx).2, (mem_filter.mp hy).2, Bool.false_eq_true] at this
-
-omit [Fintype I] in
-/-- Restricting `T` to the fibre `observe · i = b` extends constancy outside `remaining` to
-`remaining.erase i`. -/
-private theorem fixed_of_mem_filter_erase [DecidableEq I] {remaining : Finset I} {T : Finset X}
-    {observe : X → I → Bool} {i : I} {b : Bool}
-    (hfixed : ∀ x ∈ T, ∀ y ∈ T, ∀ j ∉ remaining, observe x j = observe y j) :
-    ∀ x ∈ T.filter (fun x => observe x i = b), ∀ y ∈ T.filter (fun x => observe x i = b),
-      ∀ j ∉ remaining.erase i, observe x j = observe y j := by
-  intro x hx y hy j hj
-  by_cases hji : j = i
-  · exact hji ▸ (mem_filter.mp hx).2.trans (mem_filter.mp hy).2.symm
-  · exact hfixed x (mem_filter.mp hx).1 y (mem_filter.mp hy).1 j
-      fun h => hj (mem_erase.mpr ⟨hji, h⟩)
-
 /-- A domain-dependent query for a varying observation yields a tree with no empty branches.
 The output need only be constant on observation fibers inside the supplied finite domain. -/
 theorem exists_of_observations (S : Finset X) (hS : S.Nonempty)
@@ -83,32 +43,34 @@ theorem exists_of_observations (S : Finset X) (hS : S.Nonempty)
     ∃ t : DecisionTree Q β, (∀ x ∈ S, t.eval (fun q => answer q x) = output x) ∧
       t.depth ≤ Fintype.card I ∧ t.leafCount ≤ (S.image observe).card := by
   classical
-  have build (remaining : Finset I) : ∀ T : Finset X, T ⊆ S → T.Nonempty →
+  have build (remaining : Finset I) : ∀ T ⊆ S, T.Nonempty →
       (∀ x ∈ T, ∀ y ∈ T, ∀ i ∉ remaining, observe x i = observe y i) →
       ∃ t : DecisionTree Q β, (∀ x ∈ T, t.eval (fun q => answer q x) = output x) ∧
         t.depth ≤ remaining.card ∧ t.leafCount ≤ (T.image observe).card := by
-    induction remaining using Finset.strongInductionOn with
+    induction remaining using Finset.eraseInduction with
     | _ remaining ih =>
       intro T hTS ⟨x₀, hx₀⟩ hfixed
-      by_cases hconstant : ∀ x ∈ T, observe x = observe x₀
+      by_cases hne : ∃ x ∈ T, observe x ≠ observe x₀
+      · obtain ⟨x, hx, hne⟩ := hne
+        obtain ⟨q, i, hq, hbr⟩ := hquery T hTS ⟨x₀, hx₀⟩ ⟨x, hx, x₀, hx₀, hne⟩
+        have hi : i ∈ remaining := by_contra fun hi =>
+          (hbr false).elim fun a ha => (hbr true).elim fun b hb => by
+            grind [mem_filter.mp ha, mem_filter.mp hb]
+        choose tr htr hd hc using fun b => ih i hi _
+          ((filter_subset _ _).trans hTS) (hbr b) fun a ha b hb j hj => by
+            grind [mem_filter.mp ha, mem_filter.mp hb]
+        refine ⟨.node q (tr false) (tr true), fun x hx => by
+            cases hb : observe x i <;>
+              simpa [hq x hx, hb] using htr (observe x i) x (mem_filter.mpr ⟨hx, rfl⟩),
+          (Nat.add_le_add_right (max_le (hd false) (hd true)) 1).trans_eq (card_erase_add_one hi),
+          (Nat.add_le_add (hc false) (hc true)).trans_eq ?_⟩
+        rw [← filter_image (f := observe) (p := (· i = false)),
+          ← filter_image (f := observe) (p := (· i = true))]
+        simpa only [Bool.not_eq_false] using
+          card_filter_add_card_filter_not (s := T.image observe) (· i = false)
       · exact ⟨.leaf (output x₀), fun x hx =>
-          hout x₀ (hTS hx₀) x (hTS hx) (hconstant x hx).symm,
-          Nat.zero_le _, card_pos.mpr ⟨observe x₀, mem_image.mpr ⟨x₀, hx₀, rfl⟩⟩⟩
-      · obtain ⟨x, hx, hne⟩ := by simpa only [not_forall, not_imp] using hconstant
-        obtain ⟨q, i, hq, hbranches⟩ := hquery T hTS ⟨x₀, hx₀⟩ ⟨x, hx, x₀, hx₀, hne⟩
-        have hi : i ∈ remaining := mem_remaining_of_branches hfixed hbranches
-        have branch (b : Bool) := ih (remaining.erase i) (erase_ssubset hi) _
-          ((filter_subset _ _).trans hTS) (hbranches b) (fixed_of_mem_filter_erase hfixed)
-        obtain ⟨left, hl, hld, hlc⟩ := branch false
-        obtain ⟨right, hr, hrd, hrc⟩ := branch true
-        refine ⟨.node q left right, fun x hx => ?_,
-          (Nat.add_le_add_right (max_le hld hrd) 1).trans_eq (card_erase_add_one hi),
-          (Nat.add_le_add hlc hrc).trans_eq (card_image_filter_false_add_true T observe i)⟩
-        simp only [eval_node, hq x hx]
-        cases hb : observe x i
-        · exact hl x (mem_filter.mpr ⟨hx, hb⟩)
-        · exact hr x (mem_filter.mpr ⟨hx, hb⟩)
-  simpa only [card_univ] using build univ S (Subset.refl _) hS
-    fun _ _ _ _ i hi => (hi (mem_univ i)).elim
+          hout x₀ (hTS hx₀) x (hTS hx) (by_contra fun h => hne ⟨x, hx, Ne.symm h⟩),
+          Nat.zero_le _, card_pos.mpr ⟨_, mem_image_of_mem _ hx₀⟩⟩
+  simpa only [card_univ] using build univ S Subset.rfl hS fun _ _ _ _ i hi => (hi (mem_univ i)).elim
 
 end Cslib.DecisionTree

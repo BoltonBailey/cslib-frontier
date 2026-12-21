@@ -46,67 +46,50 @@ theorem exists_exceptional_sets (F : Finset ι → Bool) (S : Finset ι) (m B : 
       ∀ R ⊆ S, (∀ D ∈ E, ¬ D ⊆ R) → ∃ t : DecisionTree ι Bool,
         t.depth ≤ m ∧ t.Computes (fun x => F (R.filter fun i => x i)) := by
   -- T records earlier positive answers, A the coordinates still available for queries.
-  suffices build : ∀ (k : ℕ) (T A : Finset ι), T ⊆ S → A ⊆ S → #T + k ≤ m →
+  suffices ∀ (k : ℕ) (T A : Finset ι), T ⊆ S → A ⊆ S → #T + k ≤ m →
       ∃ E : Finset (Finset ι), #E ≤ (2 * B) ^ k ∧ (∀ D ∈ E, D ⊆ A ∧ #D = k) ∧
         ∀ R ⊆ A, (∀ D ∈ E, ¬ D ⊆ R) → ∃ t : DecisionTree ι Bool,
           t.depth ≤ k ∧ t.Computes (fun x => F (T ∪ R.filter fun i => x i)) by
-    simpa using build m ∅ S (empty_subset _) Subset.rfl (by simp)
+    simpa using this m ∅ S (empty_subset _) Subset.rfl (by simp)
   intro k
   induction k with
-  | zero =>
-    intro T A _ _ _
-    exact ⟨{∅}, by simp, by simp, fun R _ h => (h ∅ (by simp) (empty_subset R)).elim⟩
+  | zero => exact fun _ _ _ _ _ =>
+    ⟨{∅}, by simp, by simp, fun _ _ h => (h ∅ (by simp) (empty_subset _)).elim⟩
   | succ k ih =>
     intro T A hT hA hk
     obtain ⟨P, hPS, hB, hstable⟩ := hP T hT (by omega)
     let Q := A ∩ P
-    let next (i : Q) (b : Bool) := cond b (insert i.val T) T
-    have choices (i : Q) (b : Bool) := ih (next i b) (A.erase i.val)
-      (by
-        have hi := hA (mem_inter.mp i.property).1
-        cases b
-        · exact hT
-        · exact insert_subset hi hT)
-      ((erase_subset _ _).trans hA)
-      (by
-        have := card_insert_le i.val T
-        cases b <;> simp only [next, Bool.cond_false, Bool.cond_true] <;> omega)
-    choose E hE hsize htree using choices
-    let extend (a : Q × Bool) := (E a.1 a.2).image (insert a.1.val)
-    refine ⟨(Q.attach ×ˢ univ).biUnion extend, ?_, ?_, ?_⟩
-    · refine (card_biUnion_le_card_mul _ _ ((2 * B) ^ k) fun a _ =>
-        card_image_le.trans (hE a.1 a.2)).trans ?_
-      rw [card_product, card_attach, card_univ, Fintype.card_bool, pow_succ', mul_comm #Q]
-      exact Nat.mul_le_mul_right _
-        (Nat.mul_le_mul_left _ ((card_le_card inter_subset_right).trans hB))
+    choose E hE hsize htree using fun (i : Q) (b : Bool) =>
+      ih (cond b (insert i.val T) T) (A.erase i.val)
+        (by cases b <;> simp [insert_subset_iff, hT, hA (mem_inter.1 i.property).1])
+        ((erase_subset _ _).trans hA) (by cases b <;> grind [card_insert_le])
+    refine ⟨Q.attach.biUnion fun i => (E i false ∪ E i true).image (insert i.val), ?_, ?_, ?_⟩
+    · refine (card_biUnion_le_card_mul _ _ (2 * (2 * B) ^ k) fun i _ => card_image_le.trans <|
+        (card_union_le _ _).trans (by linarith [hE i false, hE i true])).trans ?_
+      rw [card_attach, pow_succ', mul_comm 2 B, mul_assoc]
+      exact Nat.mul_le_mul_right _ ((card_le_card inter_subset_right).trans hB)
     · intro D hD
-      obtain ⟨⟨i, b⟩, _, hD'⟩ := mem_biUnion.mp hD
-      obtain ⟨U, hU, rfl⟩ := mem_image.mp hD'
-      obtain ⟨hUA, hcard⟩ := hsize i b U hU
-      obtain ⟨hsub, hnot⟩ := subset_erase.mp hUA
-      exact ⟨insert_subset (mem_inter.mp i.property).1 hsub,
-        (card_insert_of_notMem hnot).trans (congrArg (· + 1) hcard)⟩
-    intro R hR havoid
-    by_cases h : Disjoint R P
-    · refine ⟨leaf (F T), Nat.zero_le _, fun x => (hstable _ subset_union_left
-        (union_subset hT ((filter_subset _ R).trans (hR.trans hA))) ?_).symm⟩
-      exact disjoint_union_left.mpr ⟨(subset_sdiff.mp hPS).2.symm,
-        disjoint_of_subset_left (filter_subset _ _) h⟩
-    obtain ⟨i, hi, hiP⟩ := not_disjoint_iff.mp h
-    let j : Q := ⟨i, mem_inter.mpr ⟨hR hi, hiP⟩⟩
-    have branch (b : Bool) := htree j b (R.erase i) (erase_subset_erase _ hR) (by
-      intro D hD hsub
-      exact havoid (insert i D) (mem_biUnion.mpr ⟨(j, b), by simp, mem_image_of_mem _ hD⟩)
-        (insert_subset hi (hsub.trans (erase_subset _ _))))
-    obtain ⟨t₀, hd₀, he₀⟩ := branch false
-    obtain ⟨t₁, hd₁, he₁⟩ := branch true
-    refine ⟨node i t₀ t₁, Nat.succ_le_succ (max_le hd₀ hd₁), fun x => ?_⟩
-    simp only [eval_node, he₀ x, he₁ x, filter_erase]
-    cases hx : x i
-    · rw [erase_eq_of_notMem (by simp [hx])]
-      rfl
-    · change F (insert i T ∪ (R.filter fun u => x u).erase i) = _
-      rw [insert_union, ← union_insert, insert_erase (mem_filter.mpr ⟨hi, hx⟩)]
+      obtain ⟨i, -, hD'⟩ := mem_biUnion.1 hD
+      obtain ⟨U, hU, rfl⟩ := mem_image.1 hD'
+      have ⟨hUA, hcard⟩ := (mem_union.1 hU).elim (hsize i false U) (hsize i true U)
+      exact ⟨insert_subset (mem_inter.1 i.property).1 (subset_erase.1 hUA).1,
+        by rw [card_insert_of_notMem (subset_erase.1 hUA).2, hcard]⟩
+    · intro R hR havoid
+      by_cases h : Disjoint R P
+      · exact ⟨leaf (F T), Nat.zero_le _, fun x => (hstable _ subset_union_left
+          (union_subset hT ((filter_subset _ R).trans (hR.trans hA)))
+          (disjoint_union_left.2 ⟨(subset_sdiff.1 hPS).2.symm,
+            disjoint_of_subset_left (filter_subset _ _) h⟩)).symm⟩
+      obtain ⟨i, hi, hiP⟩ := not_disjoint_iff.1 h
+      let j : Q := ⟨i, mem_inter.2 ⟨hR hi, hiP⟩⟩
+      have branch (b : Bool) := htree j b (R.erase i) (erase_subset_erase _ hR) fun D hD hsub =>
+        havoid (insert i D) (mem_biUnion.2 ⟨j, mem_attach _ _, mem_image_of_mem _
+          (by cases b <;> simp [hD])⟩) (insert_subset hi (hsub.trans (erase_subset _ _)))
+      obtain ⟨⟨t₀, hd₀, he₀⟩, ⟨t₁, hd₁, he₁⟩⟩ := And.intro (branch false) (branch true)
+      exact ⟨node i t₀ t₁, Nat.succ_le_succ (max_le hd₀ hd₁), fun x => by
+        cases hx : x i <;>
+          simp only [eval_node, hx, Bool.cond_false, Bool.cond_true, he₀ x, he₁ x] <;>
+          exact congrArg F (ext fun u => by by_cases hu : u = i <;> simp [j, hu, hx, hi])⟩
 
 omit [DecidableEq ι] in
 /-- Greedy packing. Each chosen set removes at most `c` available coordinates, and
@@ -117,27 +100,18 @@ private theorem exists_transversal (S : Finset ι) (H c : ℕ) (A : Finset ι �
     ∃ P ⊆ S, #P ≤ H * c ∧ ∀ D ⊆ S, #D ≤ c → Disjoint D P → ¬ A D := by
   classical
   induction H generalizing S with
-  | zero =>
-    exact (hpack ⟨Fin.elim0, fun i => i.elim0, fun {i} => i.elim0⟩).elim
+  | zero => exact (hpack ⟨Fin.elim0, fun i => i.elim0, fun {i} => i.elim0⟩).elim
   | succ H ih =>
-    by_cases h : ∃ D ⊆ S, #D ≤ c ∧ A D
-    · obtain ⟨D, hD, hc, ha⟩ := h
-      have hrest : ¬ ∃ U : Fin H → Finset ι,
-          (∀ i, U i ⊆ S \ D ∧ A (U i)) ∧ Pairwise (Disjoint on U) := by
-        rintro ⟨U, hU, hdis⟩
-        refine hpack ⟨Fin.cons D U, ?_, ?_⟩
-        · rw [Fin.forall_fin_succ]
-          exact ⟨⟨hD, ha⟩, fun i => ⟨(hU i).1.trans sdiff_subset, (hU i).2⟩⟩
-        · rw [pairwise_fin_succ_iff]
-          have hd (i) := (subset_sdiff.mp (hU i).1).2
-          exact ⟨hd, fun i => (hd i).symm, hdis⟩
-      obtain ⟨P, hP, hcard, hmeet⟩ := ih _ hrest
-      refine ⟨P ∪ D, union_subset (hP.trans sdiff_subset) hD, ?_, ?_⟩
-      · rw [Nat.succ_mul]
-        exact (card_union_le _ _).trans (Nat.add_le_add hcard hc)
-      · intro X hX hsize hdis
-        obtain ⟨hXP, hXD⟩ := disjoint_union_right.mp hdis
-        exact hmeet X (subset_sdiff.mpr ⟨hX, hXD⟩) hsize hXP
+    rcases em (∃ D ⊆ S, #D ≤ c ∧ A D) with ⟨D, hD, hc, ha⟩ | h
+    · obtain ⟨P, hP, hcard, hmeet⟩ := ih (S \ D) fun ⟨U, hU, hdis⟩ =>
+        hpack ⟨Fin.cons D U, Fin.forall_fin_succ.2 ⟨⟨hD, ha⟩,
+            fun i => ⟨(hU i).1.trans sdiff_subset, (hU i).2⟩⟩,
+          pairwise_fin_succ_iff.2 ⟨fun i => (subset_sdiff.1 (hU i).1).2,
+            fun i => (subset_sdiff.1 (hU i).1).2.symm, hdis⟩⟩
+      exact ⟨P ∪ D, union_subset (hP.trans sdiff_subset) hD,
+        (card_union_le P D).trans (by linarith),
+        fun X hX hsize hdis => hmeet X (subset_sdiff.2 ⟨hX, (disjoint_union_right.1 hdis).2⟩)
+          hsize (disjoint_union_right.1 hdis).1⟩
     · exact ⟨∅, empty_subset _, Nat.zero_le _, fun D hD hc _ ha => h ⟨D, hD, hc, ha⟩⟩
 
 /-- A step in the restriction argument. Suppose every accepting input has a certificate
@@ -154,49 +128,34 @@ theorem bernProb_no_tree_le_of_no_disjoint_extensions (F : Finset ι → Bool) (
     bernProb S p (fun R => ¬ ∃ t : DecisionTree ι Bool,
       t.depth ≤ m ∧ t.Computes (fun x => F (R.filter fun i => x i))) ≤
         (2 * (H * c : ℝ) * p) ^ m := by
-  have hP : ∀ T ⊆ S, #T ≤ m → ∃ P ⊆ S \ T, #P ≤ H * c ∧
-      ∀ Y, T ⊆ Y → Y ⊆ S → Disjoint Y P → F Y = F T := by
-    intro T hT hm
+  obtain ⟨E, hnum, hsize, htree⟩ := exists_exceptional_sets F S m (H * c) fun T hT hm => by
     cases ht : F T with
     | true =>
       obtain ⟨C, hC, hfix⟩ := hcert T hT ht
-      refine ⟨C ∩ (S \ T), inter_subset_right,
-        (card_le_card inter_subset_left).trans (hC.trans (Nat.le_mul_of_pos_left _ hH)), ?_⟩
-      intro Y hTY hY hdis
-      refine hfix Y hY fun i hi => ⟨fun h => ?_, fun h => hTY h⟩
-      exact by_contra fun hn =>
-        disjoint_left.mp hdis h (mem_inter.mpr ⟨hi, mem_sdiff.mpr ⟨hY h, hn⟩⟩)
+      exact ⟨C ∩ (S \ T), inter_subset_right,
+        (card_le_card inter_subset_left).trans (hC.trans (Nat.le_mul_of_pos_left _ hH)),
+        fun Y hTY hY hdis => hfix Y hY fun i hi =>
+          ⟨fun h => by_contra fun hn => disjoint_left.1 hdis h (by simp [hi, hY h, hn]),
+            fun h => hTY h⟩⟩
     | false =>
       obtain ⟨P, hPS, hcard, hmeet⟩ := exists_transversal (S \ T) H c
         (fun D => F (T ∪ D) = true) (hpack T hT hm ht)
-      refine ⟨P, hPS, hcard, ?_⟩
-      intro Y hTY hY hdis
-      apply Bool.eq_false_iff.mpr
-      intro ha
+      refine ⟨P, hPS, hcard, fun Y hTY hY hdis => Bool.eq_false_iff.2 fun ha => ?_⟩
       obtain ⟨C, hC, hfix⟩ := hcert Y hY ha
       -- Keep only the positive certificate coordinates outside T.
-      let D := C ∩ (Y \ T)
-      have hDY : D ⊆ Y := inter_subset_right.trans sdiff_subset
-      refine hmeet D (inter_subset_right.trans (sdiff_subset_sdiff hY Subset.rfl))
-        ((card_le_card inter_subset_left).trans hC)
-        (disjoint_of_subset_left hDY hdis) ?_
-      refine hfix _ ((union_subset hTY hDY).trans hY) fun i hi =>
-        ⟨fun h => union_subset hTY hDY h, fun h => ?_⟩
-      by_cases hiT : i ∈ T
-      · exact mem_union_left _ hiT
-      · exact mem_union_right _ (mem_inter.mpr ⟨hi, mem_sdiff.mpr ⟨h, hiT⟩⟩)
-  obtain ⟨E, hnum, hsize, htree⟩ := exists_exceptional_sets F S m _ hP
+      have hDY : C ∩ (Y \ T) ⊆ Y := inter_subset_right.trans sdiff_subset
+      exact hmeet _ (inter_subset_right.trans (sdiff_subset_sdiff hY Subset.rfl))
+        ((card_le_card inter_subset_left).trans hC) (disjoint_of_subset_left hDY hdis)
+        (hfix _ ((union_subset hTY hDY).trans hY) fun i hi =>
+          ⟨fun h => union_subset hTY hDY h, fun h => by by_cases hiT : i ∈ T <;> simp [hi, hiT, h]⟩)
   calc
-    _ ≤ bernProb S p (fun R => ∃ D ∈ E, D ⊆ R) := by
-      refine bernProb_mono hp0 hp1 fun R hR h => ?_
-      by_contra hn
-      exact h (htree R hR fun D hD hs => hn ⟨D, hD, hs⟩)
     _ ≤ ∑ D ∈ E, bernProb S p (fun R => D ⊆ R) :=
-      bernProb_exists_le E S hp0 hp1 fun D R => D ⊆ R
-    _ = ∑ _D ∈ E, p ^ m := sum_congr rfl fun D hD => by
-      rw [bernProb_subset (hsize D hD).1, (hsize D hD).2]
+      (bernProb_mono hp0 hp1 fun R hR h => by_contra fun hn =>
+        h (htree R hR fun D hD hs => hn ⟨D, hD, hs⟩)).trans (bernProb_exists_le E S hp0 hp1 _)
+    _ ≤ #E • p ^ m := sum_le_card_nsmul _ _ _ fun D hD =>
+      ((bernProb_subset (hsize D hD).1 p).trans (congrArg (p ^ ·) (hsize D hD).2)).le
     _ ≤ _ := by
-      rw [sum_const, nsmul_eq_mul, mul_pow]
-      exact mul_le_mul_of_nonneg_right (by exact_mod_cast hnum) (pow_nonneg hp0 _)
+      rw [nsmul_eq_mul, mul_pow]
+      exact mul_le_mul_of_nonneg_right (by exact_mod_cast hnum) (by positivity)
 
 end Cslib.DecisionTree

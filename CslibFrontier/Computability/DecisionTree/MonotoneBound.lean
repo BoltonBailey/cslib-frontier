@@ -59,23 +59,8 @@ open BitString QueryComplexity Finset Function
 variable {ι : Type*} [DecidableEq ι]
 variable {n : ℕ} {f : (Fin n → Bool) → Bool} {t : DecisionTree (Fin n) Bool} {k r : ℕ}
 
--- Fix the distinct queries of a prefix, padding to exactly k coordinates in H.
--- Repeated queries to those coordinates in the suffix stay fixed.
-private theorem exists_prefix_lowDegree (ht : t.Computes f) (hd : t.depth ≤ k + r)
-    {H : Finset (Fin n)} (hH : (t.truncate k).allQueries ⊆ H) (hk : k ≤ #H) (z : BitString n) :
-    ∃ P ⊆ H, #P = k ∧
-      (fun y => bitVal ℝ (f (P.piecewise z y))) ∈ lowDegree ℝ (Fin n) r := by
-  obtain ⟨Q, hQ, hq, u, hu, he⟩ := exists_prefix_restriction t hd z
-  obtain ⟨P, hQP, hP, hp⟩ := exists_subsuperset_card_eq (hQ.trans hH) hq hk
-  have heq (y : BitString n) : f (P.piecewise z y) = u.eval (P.piecewise z y) := by
-    rw [← ht]
-    exact he _ fun j hj => piecewise_eq_of_mem _ _ _ (hQP hj)
-  refine ⟨P, hP, hp, ?_⟩
-  simp only [heq]
-  exact piecewise_mem_lowDegree (lowDegree_mono hu (comp_eval_mem_lowDegree (bitVal ℝ) u)) P z
-
 -- A coordinate i in a support S of some residual function can be made relevant
--- on that whole prefix by changing at most r − |S| additional bits.
+-- on a padded k-prefix in H by changing at most r − |S| additional bits.
 private theorem exists_relevant_face (ht : t.Computes f) (hd : t.depth ≤ k + r)
     {H : Finset (Fin n)} (hH : (t.truncate k).allQueries ⊆ H) (hk : k ≤ #H)
     {i : Fin n} {S : Finset (Fin n)}
@@ -84,28 +69,27 @@ private theorem exists_relevant_face (ht : t.Computes f) (hd : t.depth ≤ k + r
       ∀ u : BitString n, (∀ j ∈ P, u j = z j) → ∃ w, (∀ j, j ∉ T → w j = u j) ∧
         ∃ x, f (Hᶜ.piecewise (update x i (!x i)) w) ≠ f (Hᶜ.piecewise x w) := by
   obtain ⟨hi, z, hz⟩ := mem_supportsAt.mp hS
-  obtain ⟨P, hP, hp, hdeg⟩ := exists_prefix_lowDegree ht hd hH hk z
+  obtain ⟨Q, hQ, hq, u, hu, heu⟩ := exists_prefix_restriction t hd z
+  obtain ⟨P, hQP, hP, hp⟩ := exists_subsuperset_card_eq (hQ.trans hH) hq hk
+  have hdeg : (fun y => bitVal ℝ (f (P.piecewise z y))) ∈ lowDegree ℝ (Fin n) r := by
+    simpa only [show ∀ y, u.eval (P.piecewise z y) = f (P.piecewise z y) from fun y =>
+      (heu _ fun j hj => piecewise_eq_of_mem _ _ _ (hQP hj)).symm.trans (ht _)] using
+      piecewise_mem_lowDegree (lowDegree_mono hu (comp_eval_mem_lowDegree (bitVal ℝ) u)) P z
   have he (y w : BitString n) :
-      P.piecewise z (Hᶜ.piecewise y w) = Hᶜ.piecewise y (P.piecewise z w) := by
-    funext j
-    by_cases hj : j ∈ P
-    · simp [hj, hP hj]
-    · simp [piecewise, hj]
-  have hc : fourierCoeff (fun y => bitVal ℝ (f (P.piecewise z (Hᶜ.piecewise y z)))) S ≠ 0 := by
-    simpa only [he, piecewise_same] using hz
-  obtain ⟨T, -, hT, ha⟩ := exists_face_fourierCoeff_ne_zero hdeg hc
+      P.piecewise z (Hᶜ.piecewise y w) = Hᶜ.piecewise y (P.piecewise z w) :=
+    funext fun j => if hj : j ∈ P then by simp [hj, hP hj] else by simp [piecewise, hj]
+  obtain ⟨T, -, hT, ha⟩ := exists_face_fourierCoeff_ne_zero (L := Hᶜ) (S := S) (z := z) hdeg
+    (by simpa only [he, piecewise_same] using hz)
   refine ⟨P, T \ P, z, hp, disjoint_sdiff_self_right,
-    (Nat.add_le_add_right
-    (card_le_card sdiff_subset) _).trans hT, fun u hu => ?_⟩
+    (Nat.add_le_add_right (card_le_card sdiff_subset) _).trans hT, fun u hu => ?_⟩
   obtain ⟨w, hw, hw'⟩ := ha u
-  refine ⟨P.piecewise z w, fun j hj => ?_, ?_⟩
-  · by_cases hjP : j ∈ P
-    · simp [hjP, hu j hjP]
-    · simp [hjP, hw j fun h => hj (mem_sdiff.mpr ⟨h, hjP⟩)]
-  · simp only [he] at hw'
-    obtain ⟨x, hx⟩ := (exists_mem_fourierCoeff_ne_zero_iff
-      (fun y => bitVal ℝ (f (Hᶜ.piecewise y (P.piecewise z w)))) i).mp ⟨S, hi, hw'⟩
-    exact ⟨x, fun h => hx (congrArg (bitVal ℝ) h)⟩
+  obtain ⟨x, hx⟩ := (exists_mem_fourierCoeff_ne_zero_iff
+    (fun y => bitVal ℝ (f (Hᶜ.piecewise y (P.piecewise z w)))) i).mp
+      ⟨S, hi, by simpa only [he] using hw'⟩
+  exact ⟨P.piecewise z w,
+    fun j hj => if hjP : j ∈ P then by simp [hjP, hu j hjP]
+      else by simp [hjP, hw j fun h => hj (mem_sdiff.mpr ⟨h, hjP⟩)],
+    x, fun h => hx (congrArg (bitVal ℝ) h)⟩
 
 -- Sum lower bounds on the number of hits against a per-chain upper bound on total weight.
 omit [DecidableEq ι] in
@@ -122,48 +106,13 @@ private theorem card_mul_le_of_weighted_hits {Ω : Type*} [Fintype Ω] [Nonempty
     have hu' := sum_le_sum (s := (univ : Finset Ω)) fun z _ => hu z
     simp only [sum_filter, sum_const, nsmul_eq_mul, card_univ] at hu'
     rw [sum_comm] at hu'
-    simp only [← sum_filter, sum_const, nsmul_eq_mul] at hu'
-    exact hu'
+    simpa only [← sum_filter, sum_const, nsmul_eq_mul] using hu'
   have hb := sum_le_sum h
   rw [sum_const, nsmul_eq_mul, ← mul_sum] at hb
   have hh := hb.trans (mul_le_mul_of_nonneg_left hs (by positivity))
-  have hh' : (r : ℝ) * #s * Fintype.card Ω ≤ 256 * (C : ℝ) * 2 ^ d * Fintype.card Ω := by
-    convert hh using 1 <;> ring
-  exact_mod_cast le_of_mul_le_mul_right hh' (Nat.cast_pos.mpr Fintype.card_pos)
-
-private theorem relevant_restriction {H : Finset (Fin n)} {i : Fin n} (hi : i ∉ H)
-    (hr : ∃ x, f (update x i (!x i)) ≠ f x) :
-    (supportsAt (fun z y => f (Hᶜ.piecewise y z)) i).Nonempty := by
-  obtain ⟨x, hx⟩ := hr
-  apply (supportsAt_nonempty_iff _ _).mpr
-  refine ⟨x, x, ?_⟩
-  have he : Hᶜ.piecewise (update x i (!x i)) x = update x i (!x i) := by
-    funext j
-    by_cases hj : j = i
-    · simp [hj, hi]
-    · simp [piecewise, update_of_ne hj]
-  rwa [he, piecewise_same]
-
-private theorem chain_hit_lower_bound (ht : t.Computes f) (hd : t.depth ≤ k + r)
-    (hk : r ^ 2 ≤ k) (hk' : k ≤ 4 * r ^ 2)
-    {H : Finset (Fin n)} (hH : (t.truncate k).allQueries ⊆ H) (hc : k ≤ #H)
-    {i : Fin n} (hi : i ∉ H) (hrel : ∃ x, f (update x i (!x i)) ≠ f x) :
-    let F := fun z y => f (Hᶜ.piecewise y z)
-    let N := 16 * r ^ 2
-    r * Fintype.card (Fin n → Fin N) * 2 ^ (supportsAt F i).sup card ≤
-      256 * 2 ^ (k + r) * #{z : Fin n → Fin N | ∃ a : Fin (N + 1), ∃ x,
-        F (chainCut z a.val) (update x i (!x i)) ≠ F (chainCut z a.val) x} := by
-  classical
-  intro F N
-  obtain ⟨S, hS, heq⟩ := exists_mem_eq_sup _ (relevant_restriction hi hrel) card
-  obtain ⟨P, T, x, hp, hdis, hsum, hw⟩ := exists_relevant_face ht hd hH hc hS
-  have hhit := card_mul_le_chainHit (r := r) P T (by omega) (by omega) (by omega) hdis x
-    (fun w => ∃ y, F w (update y i (!y i)) ≠ F w y) hw
-  rw [heq]
-  refine (Nat.mul_le_mul_right _ hhit).trans ?_
-  rw [mul_right_comm, mul_assoc 256, ← pow_add]
-  exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide)
-    (by omega)))
+  exact_mod_cast le_of_mul_le_mul_right
+    (show (r : ℝ) * #s * Fintype.card Ω ≤ 256 * (C : ℝ) * 2 ^ d * Fintype.card Ω by linarith)
+    (Nat.cast_pos.mpr Fintype.card_pos)
 
 private theorem card_late (hf : Monotone f) (ht : t.Computes f) (hd : t.depth ≤ k + r)
     (hr : 0 < r) (hk : r ^ 2 ≤ k) (hk' : k ≤ 4 * r ^ 2)
@@ -176,25 +125,26 @@ private theorem card_late (hf : Monotone f) (ht : t.Computes f) (hd : t.depth �
   let F := fun z y => f (Hᶜ.piecewise y z)
   let A (i : Fin n) (z : Fin n → Fin N) := ∃ a : Fin (N + 1), ∃ x,
     F (chainCut z a.val) (update x i (!x i)) ≠ F (chainCut z a.val) x
-  let q (i : Fin n) := (supportsAt F i).sup card
-  have : NeZero N := ⟨by
-    unfold N
-    positivity⟩
-  refine card_mul_le_of_weighted_hits s A q (fun i hi =>
-    chain_hit_lower_bound ht hd hk hk' hH hc (hl i hi) (hrel i hi)) (fun z => ?_)
-  let G (a : Fin (N + 1)) := F (chainCut z a.val)
-  have hG : Monotone G := by
-    intro a b hab x
-    apply hf
-    intro j
-    by_cases hj : j ∈ H
-    · simp only [mem_compl, hj, not_true_eq_false, piecewise_eq_of_notMem, not_false_eq_true,
-        chainCut, Bool.le_iff_imp, decide_eq_true_eq]
-      exact fun h => h.trans_le hab
-    · simp [hj]
-  refine sum_inv_two_pow_le_of_nested G hG _ _ (fun i hi => (mem_filter.mp hi).2)
-    (fun i _ a S hi h => ?_)
-  exact le_sup (f := card) (mem_supportsAt.mpr ⟨hi, chainCut z a.val, h⟩)
+  have : NeZero N := ⟨by positivity⟩
+  refine card_mul_le_of_weighted_hits s A (fun i => (supportsAt F i).sup card) (fun i hi => ?_)
+    fun z => sum_inv_two_pow_le_of_nested (fun a : Fin (N + 1) => F (chainCut z a.val))
+      (fun a b hab x => hf fun j => by grind [piecewise, chainCut, Bool.le_iff_imp]) _ _
+      (fun _ hi => (mem_filter.mp hi).2)
+      fun _ _ a _ hi h => le_sup (f := card) (mem_supportsAt.mpr ⟨hi, chainCut z a.val, h⟩)
+  have hne : (supportsAt F i).Nonempty := (supportsAt_nonempty_iff _ _).mpr <|
+    let ⟨x, hx⟩ := hrel i hi
+    ⟨x, x, show f (Hᶜ.piecewise (update x i (!x i)) x) ≠ f (Hᶜ.piecewise x x) by
+      rwa [show Hᶜ.piecewise (update x i (!x i)) x = update x i (!x i) from
+        funext fun j => by by_cases hj : j = i <;> simp [piecewise, hj, hl i hi], piecewise_same]⟩
+  obtain ⟨S, hS, heq⟩ := exists_mem_eq_sup _ hne card
+  obtain ⟨P, T, x, hp, hdis, hsum, hw⟩ := exists_relevant_face ht hd hH hc hS
+  have hhit := card_mul_le_chainHit (r := r) P T (by omega) (by omega) (by omega) hdis x
+    (fun w => ∃ y, F w (update y i (!y i)) ≠ F w y) hw
+  rw [heq]
+  exact (Nat.mul_le_mul_right _ hhit).trans <| by
+    rw [mul_right_comm, mul_assoc 256, ← pow_add]
+    exact Nat.mul_le_mul_right _
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (by omega)))
 
 private theorem card_mul_le_of_depth_split (hf : Monotone f) (ht : t.Computes f)
     (hd : t.depth ≤ k + r) (hr : 0 < r) (hk : r ^ 2 ≤ k) (hk' : k ≤ 4 * r ^ 2)
@@ -203,41 +153,35 @@ private theorem card_mul_le_of_depth_split (hf : Monotone f) (ht : t.Computes f)
   have hearly : r * 2 ^ k ≤ 2 ^ (k + r) := by
     rw [pow_add, mul_comm r]
     exact Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le
-  have hq := t.card_allQueries_truncate_lt k
   by_cases hn : k ≤ #(univ : Finset (Fin n))
   · obtain ⟨H, hH, hc, hH'⟩ : ∃ H, (t.truncate k).allQueries ⊆ H ∧ k ≤ #H ∧ #H ≤ 2 ^ k := by
       rcases le_total k #((t.truncate k).allQueries) with h | h
-      · exact ⟨_, Subset.rfl, h, hq.le⟩
+      · exact ⟨_, Subset.rfl, h, (t.card_allQueries_truncate_lt k).le⟩
       obtain ⟨H, hsub, -, he⟩ := exists_subsuperset_card_eq (subset_univ _) h hn
       exact ⟨H, hsub, he.ge, he.trans_le Nat.lt_two_pow_self.le⟩
     have hlate := card_late hf ht hd hr hk hk' hH hc (s := s \ H)
       (fun _ hi => (mem_sdiff.mp hi).2) (fun i hi => hrel i (mem_sdiff.mp hi).1)
-    refine (Nat.mul_le_mul_left r (card_le_card_sdiff_add_card (s := s) (t := H))).trans ?_
-    rw [mul_add]
-    have := (Nat.mul_le_mul_left r hH').trans hearly
+    have hsplit := Nat.mul_le_mul_left r (card_le_card_sdiff_add_card (s := s) (t := H))
+    have hHbound := (Nat.mul_le_mul_left r hH').trans hearly
+    nlinarith
+  · have hbound := (Nat.mul_le_mul_left r ((card_le_card (subset_univ s)).trans
+      ((le_of_not_ge hn).trans Nat.lt_two_pow_self.le))).trans hearly
     omega
-  · have hs : #s ≤ 2 ^ k :=
-      (card_le_card (subset_univ s)).trans ((le_of_not_ge hn).trans Nat.lt_two_pow_self.le)
-    exact ((Nat.mul_le_mul_left r hs).trans hearly).trans (Nat.le_mul_of_pos_left _ (by decide))
 
 private theorem card_mul_le_of_monotone_fin (hf : Monotone f) {d : ℕ}
-    (hd : complexity f ≤ d) (hd' : 9 ≤ d)
+    (ht : t.Computes f) (hd : t.depth ≤ d) (hd' : 9 ≤ d)
     {s : Finset (Fin n)} (hrel : ∀ i ∈ s, ∃ x, f (update x i (!x i)) ≠ f x) :
     d.sqrt * #s ≤ 7682 * 2 ^ d := by
   let r := d.sqrt - 1
   have hs : 3 ≤ d.sqrt := Nat.le_sqrt.mpr (by omega)
-  have he : d.sqrt = r + 1 := (Nat.sub_add_cancel (by omega)).symm
+  have hr : r + 1 = d.sqrt := by omega
   have h₁ := Nat.sqrt_le d
   have h₂ := Nat.lt_succ_sqrt d
-  rw [he] at h₁ h₂
-  let k := d - r
-  have hkd : k + r = d := Nat.sub_add_cancel (by nlinarith)
-  obtain ⟨t, ht, htd⟩ := complexity_le_iff.mp hd
-  have hsplit := card_mul_le_of_depth_split hf ht (hkd.symm ▸ htd) (by omega)
+  have hkd : d - r + r = d := Nat.sub_add_cancel (by nlinarith)
+  have hsplit := card_mul_le_of_depth_split hf ht (hkd.symm ▸ hd) (by omega)
     (by nlinarith) (by nlinarith) hrel
   rw [hkd] at hsplit
-  have hmul : 2 * (d.sqrt * #s) ≤ 3 * (r * #s) := by nlinarith
-  omega
+  nlinarith
 
 variable [Finite ι] {g : (ι → Bool) → Bool} {s : Finset ι}
 
@@ -250,50 +194,38 @@ theorem sqrt_mul_card_relevant_le_of_monotone (hg : Monotone g) {d : ℕ}
   · have hl : d.sqrt < 3 := Nat.sqrt_lt.mpr h
     have ht : #s < 326 := card_relevant_lt_of_monotone (k := 8) (b := 0) hg (by omega) hs
     have hp : 0 < 2 ^ d := by positivity
-    exact (Nat.mul_le_mul_right #s (by omega : d.sqrt ≤ 2)).trans (by omega)
+    nlinarith
   let := Fintype.ofFinite ι
   let e := Fintype.equivFin ι
-  let F := fun y => g (y ∘ e)
-  have hF : Monotone F := fun _ _ hxy => hg fun i => hxy (e i)
   obtain ⟨u, hu, hud⟩ := complexity_le_iff.mp hd
-  have hc : complexity F ≤ d :=
-    complexity_le_iff.mpr ⟨u.mapQueries e, fun y => (eval_mapQueries _ _ _).trans
-      (hu (y ∘ e)), (depth_mapQueries _ _).trans_le hud⟩
   rw [← card_map (f := e.toEmbedding) (s := s)]
-  apply card_mul_le_of_monotone_fin hF hc h
-  intro j hj
+  refine card_mul_le_of_monotone_fin (f := fun y => g (y ∘ e)) (t := u.mapQueries e)
+    (fun _ _ hxy => hg fun i => hxy (e i)) (fun y => (eval_mapQueries _ _ _).trans (hu _))
+    ((depth_mapQueries _ _).trans_le hud) h fun j hj => ?_
   obtain ⟨i, hi, rfl⟩ := mem_map.mp hj
   obtain ⟨x, hx⟩ := hs i hi
-  refine ⟨x ∘ e.symm, ?_⟩
-  change g (update (x ∘ e.symm) (e i) (!(x ∘ e.symm) (e i)) ∘ e) ≠ g (x ∘ e.symm ∘ e)
-  simpa [update_comp_eq_of_injective _ e.injective, comp_assoc] using hx
+  exact ⟨x ∘ e.symm, by simpa [update_comp_eq_of_injective _ e.injective, comp_assoc] using hx⟩
 
 private theorem two_pow_le_sqrt_mul_choose (k : ℕ) :
     2 ^ (k + 1) ≤ 8 * (k + 1).sqrt * k.choose (k / 2) := by
   rcases lt_or_ge k 3 with hk | hk
-  · have h1 : 2 ^ (k + 1) ≤ 8 := Nat.pow_le_pow_right (by decide) (by omega : k + 1 ≤ 3)
-    have h2 : 1 ≤ (k + 1).sqrt := Nat.le_sqrt.mpr (by omega)
-    have h3 : 1 ≤ k.choose (k / 2) := Nat.choose_pos (Nat.div_le_self k 2)
-    nlinarith
+  · rw [mul_assoc]
+    exact (Nat.pow_le_pow_right (by decide) (by omega : k + 1 ≤ 3)).trans
+      (Nat.le_mul_of_pos_right 8 (Nat.mul_pos (Nat.sqrt_pos.2 (by omega))
+        (Nat.choose_pos (Nat.div_le_self k 2))))
   let m := k / 2
   let r := (k + 1).sqrt
-  have hr : 2 ≤ r := Nat.le_sqrt.mpr (by omega)
-  have ht := Nat.lt_succ_sqrt (k + 1)
-  have hm : 4 * m + 1 ≤ (2 * r) ^ 2 := by
-    have : 4 * m + 1 ≤ 2 * (k + 1) := by omega
-    nlinarith
-  have hpow : 2 ^ (2 * m) ≤ 2 * r * m.centralBinom := by
-    apply (sq_le_sq₀ (Nat.zero_le _) (Nat.zero_le _)).mp
-    rw [← pow_mul, show 2 * m * 2 = 4 * m by omega, pow_mul, mul_pow]
-    exact (Nat.sixteen_pow_le_mul_centralBinom_sq m).trans (Nat.mul_le_mul_right _ hm)
-  calc
-    _ ≤ 2 ^ (2 * m + 2) := Nat.pow_le_pow_right (by decide) (by omega)
-    _ = 4 * 2 ^ (2 * m) := by rw [pow_add, mul_comm, show (2 : ℕ) ^ 2 = 4 by decide]
+  have hpow : 2 ^ (2 * m) ≤ 2 * r * m.centralBinom :=
+    (sq_le_sq₀ (Nat.zero_le _) (Nat.zero_le _)).mp <| by
+      rw [← pow_mul, show 2 * m * 2 = 4 * m by omega, pow_mul, mul_pow]
+      exact (Nat.sixteen_pow_le_mul_centralBinom_sq m).trans <| Nat.mul_le_mul_right _ <| by
+        nlinarith [Nat.le_sqrt.mpr (show 2 ^ 2 ≤ k + 1 by omega), Nat.lt_succ_sqrt (k + 1),
+          show 4 * m + 1 ≤ 2 * (k + 1) by omega]
+  calc 2 ^ (k + 1) ≤ 2 ^ (2 * m + 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    _ = 4 * 2 ^ (2 * m) := by ring
     _ ≤ 4 * (2 * r * k.choose m) := Nat.mul_le_mul_left _ (hpow.trans
-      (Nat.mul_le_mul_left _ (Nat.choose_le_choose _ (by omega : 2 * m ≤ k))))
-    _ = _ := by
-      change _ = 8 * r * k.choose m
-      ring
+        (Nat.mul_le_mul_left _ (Nat.choose_le_choose _ (by omega : 2 * m ≤ k))))
+    _ = 8 * r * k.choose m := by ring
 
 /-- Matching the middle-layer addressing construction up to an absolute constant,
 for all input dimensions and all positive depth bounds. -/

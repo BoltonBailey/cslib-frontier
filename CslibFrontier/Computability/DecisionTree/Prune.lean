@@ -72,37 +72,22 @@ recursing. Unlike `restrict`, the assignment grows along each branch. -/
 private theorem prune_spec (t : DecisionTree ι β) (ρ : PartialAssignment ι)
     (x : ι → Bool) (hx : ρ.Agrees x) (w : ι → ℕ) :
     (t.prune ρ).eval x = t.eval x ∧
-      (t.prune ρ).weightedCost w x ≤ t.weightedCost w x := by
-  induction t generalizing ρ with
-  | leaf b => simp [prune]
-  | node i left right ihl ihr =>
-    cases hρ : ρ i with
-    | some b =>
-      have hxi : x i = b := hx i b hρ
-      cases b with
-      | false =>
-        obtain ⟨he, hc⟩ := ihl ρ hx
-        simp only [prune, hρ, eval_node, weightedCost_node, hxi, Bool.cond_false]
-        exact ⟨he, by omega⟩
-      | true =>
-        obtain ⟨he, hc⟩ := ihr ρ hx
-        simp only [prune, hρ, eval_node, weightedCost_node, hxi, Bool.cond_true]
-        exact ⟨he, by omega⟩
-    | none =>
-      have hupdate := hx.update (i := i) rfl
-      cases hxi : x i with
-      | false =>
-        have hx' : PartialAssignment.Agrees (Function.update ρ i (some false)) x := by
-          simpa only [hxi] using hupdate
-        obtain ⟨he, hc⟩ := ihl _ hx'
-        simp only [prune, hρ, eval_node, weightedCost_node, hxi, Bool.cond_false]
-        exact ⟨he, Nat.add_le_add_right hc _⟩
-      | true =>
-        have hx' : PartialAssignment.Agrees (Function.update ρ i (some true)) x := by
-          simpa only [hxi] using hupdate
-        obtain ⟨he, hc⟩ := ihr _ hx'
-        simp only [prune, hρ, eval_node, weightedCost_node, hxi, Bool.cond_true]
-        exact ⟨he, Nat.add_le_add_right hc _⟩
+      (t.prune ρ).weightedCost w x ≤ t.weightedCost w x ∧
+      (t.prune ρ).queries x ⊆ t.queries x := by
+  fun_induction prune t ρ with
+  | case1 => exact ⟨rfl, le_rfl, Finset.Subset.rfl⟩
+  | case2 i _ _ _ hρ ih | case3 i _ _ _ hρ ih =>
+    obtain ⟨he, hc, hq⟩ := ih hx
+    simp only [eval_node, weightedCost_node, queries_node, hx i _ hρ,
+      Bool.cond_false, Bool.cond_true]
+    exact ⟨he, Nat.le_add_right_of_le hc, hq.trans (Finset.subset_insert i _)⟩
+  | case4 i _ _ _ _ ihl ihr =>
+    cases hxi : x i <;>
+      simp only [eval_node, weightedCost_node, queries_node, hxi, Bool.cond_false, Bool.cond_true]
+    · obtain ⟨he, hc, hq⟩ := ihl (hx.update hxi)
+      exact ⟨he, Nat.add_le_add_right hc _, Finset.insert_subset_insert i hq⟩
+    · obtain ⟨he, hc, hq⟩ := ihr (hx.update hxi)
+      exact ⟨he, Nat.add_le_add_right hc _, Finset.insert_subset_insert i hq⟩
 
 /-- Pruning preserves evaluation on inputs agreeing with the initial assignment. -/
 theorem eval_prune_of_agrees (t : DecisionTree ι β) (ρ : PartialAssignment ι)
@@ -113,42 +98,28 @@ theorem eval_prune_of_agrees (t : DecisionTree ι β) (ρ : PartialAssignment ι
 theorem weightedCost_prune_le_of_agrees (t : DecisionTree ι β) (ρ : PartialAssignment ι)
     {x : ι → Bool} (hx : ρ.Agrees x) (w : ι → ℕ) :
     (t.prune ρ).weightedCost w x ≤ t.weightedCost w x :=
-  (prune_spec t ρ x hx w).2
+  (prune_spec t ρ x hx w).2.1
 
 /-- Pruning never increases the structural depth of a decision tree. -/
 theorem depth_prune_le (t : DecisionTree ι β) (ρ : PartialAssignment ι) :
     (t.prune ρ).depth ≤ t.depth := by
   induction t generalizing ρ with
   | leaf _ => exact le_rfl
-  | node i left right ihl ihr =>
-    cases hρ : ρ i with
-    | some b =>
-      cases b <;> simp only [prune, hρ, depth_node]
-      · exact (ihl ρ).trans ((Nat.le_max_left _ _).trans (Nat.le_succ _))
-      · exact (ihr ρ).trans ((Nat.le_max_right _ _).trans (Nat.le_succ _))
-    | none =>
-      simp only [prune, hρ, depth_node]
-      exact Nat.succ_le_succ (max_le_max (ihl _) (ihr _))
+  | node i _ _ ihl ihr =>
+    rcases hρ : ρ i with _ | _ | _ <;> simp only [prune, hρ, depth_node]
+    · exact Nat.succ_le_succ (max_le_max (ihl _) (ihr _))
+    · exact (ihl ρ).trans ((Nat.le_max_left _ _).trans (Nat.le_succ _))
+    · exact (ihr ρ).trans ((Nat.le_max_right _ _).trans (Nat.le_succ _))
 
 /-- The depth after pruning is at most the number of initially free coordinates. -/
 theorem depth_prune_le_card_free [Fintype ι] (t : DecisionTree ι β) (ρ : PartialAssignment ι) :
     (t.prune ρ).depth ≤ ρ.free.card := by
-  induction t generalizing ρ with
-  | leaf b => simp [prune]
-  | node i left right ihl ihr =>
-    cases hρ : ρ i with
-    | some b =>
-      cases b with
-      | false => simpa only [prune, hρ] using ihl ρ
-      | true => simpa only [prune, hρ] using ihr ρ
-    | none =>
-      have hi : i ∈ ρ.free := PartialAssignment.mem_free.mpr hρ
-      have hl := ihl (Function.update ρ i (some false))
-      have hr := ihr (Function.update ρ i (some true))
-      rw [PartialAssignment.free_update] at hl hr
-      have hcard := Finset.card_erase_add_one hi
-      simp only [prune, hρ, depth_node]
-      omega
+  fun_induction prune t ρ with
+  | case4 i _ _ ρ hρ ihl ihr =>
+    have hcard := Finset.card_erase_add_one (PartialAssignment.mem_free.2 hρ)
+    simp only [depth_node, PartialAssignment.free_update] at ihl ihr ⊢
+    omega
+  | _ => grind [depth_leaf]
 
 @[simp] theorem eval_prune_empty (t : DecisionTree ι β) (x : ι → Bool) :
     (t.prune PartialAssignment.empty).eval x = t.eval x :=
@@ -177,69 +148,35 @@ abbrev QueriesDistinct (t : DecisionTree ι β) : Prop := QueriesDistinctFrom �
 theorem QueriesDistinctFrom.notMem_queries {A : Finset ι} {t : DecisionTree ι β}
     (h : t.QueriesDistinctFrom A) (x : ι → Bool) {j : ι} (hj : j ∈ t.queries x) : j ∉ A := by
   induction t generalizing A with
-  | leaf b => simp at hj
+  | leaf => simp at hj
   | node i t₀ t₁ ih₀ ih₁ =>
-    obtain ⟨hi, h₀, h₁⟩ := h
-    rcases Finset.mem_insert.1 hj with rfl | hj
-    · exact hi
-    cases hx : x i <;> simp only [hx, Bool.cond_false, Bool.cond_true] at hj
-    · exact fun hA => ih₀ h₀ hj (Finset.mem_insert_of_mem hA)
-    · exact fun hA => ih₁ h₁ hj (Finset.mem_insert_of_mem hA)
+    cases hx : x i <;> simp only [queries_node, hx, Bool.cond_false, Bool.cond_true,
+      Finset.mem_insert] at hj <;> grind [QueriesDistinctFrom]
 
 /-- Pruning does not add leaves. -/
 theorem leafCount_prune_le (t : DecisionTree ι β) (ρ : PartialAssignment ι) :
     (t.prune ρ).leafCount ≤ t.leafCount := by
   induction t generalizing ρ with
-  | leaf b => exact le_rfl
-  | node i t₀ t₁ ih₀ ih₁ =>
-    cases hρ : ρ i with
-    | some b =>
-      cases b
-      · simpa only [prune, hρ, leafCount] using (ih₀ ρ).trans (Nat.le_add_right _ _)
-      · simpa only [prune, hρ, leafCount] using (ih₁ ρ).trans (Nat.le_add_left _ _)
-    | none =>
-      simpa only [prune, hρ, leafCount] using Nat.add_le_add (ih₀ _) (ih₁ _)
+  | leaf _ => exact le_rfl
+  | node i _ _ ihl ihr =>
+    rcases hρ : ρ i with _ | _ | _ <;> simp only [prune, hρ, leafCount]
+    · exact Nat.add_le_add (ihl _) (ihr _)
+    · exact (ihl ρ).trans (Nat.le_add_right _ _)
+    · exact (ihr ρ).trans (Nat.le_add_left _ _)
 
 /-- **A pruned tree never repeats a query**, nor queries a coordinate fixed by `ρ`. -/
 theorem queriesDistinctFrom_prune {ρ : PartialAssignment ι} {A : Finset ι}
     (hA : ∀ j ∈ A, ρ j ≠ none) (t : DecisionTree ι β) : (t.prune ρ).QueriesDistinctFrom A := by
-  induction t generalizing ρ A with
-  | leaf b => trivial
-  | node i t₀ t₁ ih₀ ih₁ =>
-    cases hρ : ρ i with
-    | some b =>
-      cases b
-      · simpa only [prune, hρ] using ih₀ hA
-      · simpa only [prune, hρ] using ih₁ hA
-    | none =>
-      have hA' (b : Bool) : ∀ j ∈ insert i A, Function.update ρ i (some b) j ≠ none := by
-        intro j hj
-        by_cases hji : j = i
-        · subst hji; simp
-        · rw [Function.update_of_ne hji]; exact hA j ((Finset.mem_insert.1 hj).resolve_left hji)
-      simp only [prune, hρ]
-      exact ⟨fun hi => hA i hi hρ, ih₀ (hA' false), ih₁ (hA' true)⟩
+  fun_induction prune t ρ generalizing A with
+  | case1 => trivial
+  | case2 _ _ _ _ _ ih | case3 _ _ _ _ _ ih => exact ih hA
+  | case4 i _ _ ρ hρ ihl ihr =>
+    exact ⟨fun hi => hA i hi hρ, ihl fun j hj => by grind, ihr fun j hj => by grind⟩
 
 /-- Pruning only drops already-determined queries on any input agreeing with `ρ`. -/
 theorem queries_prune_subset_of_agrees (t : DecisionTree ι β) (ρ : PartialAssignment ι)
-    {x : ι → Bool} (hx : ρ.Agrees x) : (t.prune ρ).queries x ⊆ t.queries x := by
-  induction t generalizing ρ with
-  | leaf _ => simp [prune]
-  | node i left right ihl ihr =>
-    cases hρ : ρ i with
-    | some b =>
-      have hxi : x i = b := hx i b hρ
-      cases b
-      · simpa only [prune, hρ, queries_node, hxi, Bool.cond_false] using
-          (ihl ρ hx).trans (Finset.subset_insert i _)
-      · simpa only [prune, hρ, queries_node, hxi, Bool.cond_true] using
-          (ihr ρ hx).trans (Finset.subset_insert i _)
-    | none =>
-      have hupd := hx.update (i := i) rfl
-      cases hxi : x i <;>
-        simp only [prune, hρ, queries_node, hxi, Bool.cond_false, Bool.cond_true]
-      · exact Finset.insert_subset_insert i (ihl _ (by simpa only [hxi] using hupd))
-      · exact Finset.insert_subset_insert i (ihr _ (by simpa only [hxi] using hupd))
+    {x : ι → Bool} (hx : ρ.Agrees x) : (t.prune ρ).queries x ⊆ t.queries x :=
+  (prune_spec t ρ x hx (fun _ => 0)).2.2
 
 theorem queries_prune_empty_subset (t : DecisionTree ι β) (x : ι → Bool) :
     (t.prune PartialAssignment.empty).queries x ⊆ t.queries x :=
@@ -257,23 +194,19 @@ depth: the answers along a longest path are consistent. -/
 theorem QueriesDistinctFrom.exists_card_queries_eq_depth {A : Finset ι} {t : DecisionTree ι β}
     (h : t.QueriesDistinctFrom A) : ∃ x, (t.queries x).card = t.depth := by
   induction t generalizing A with
-  | leaf b => exact ⟨fun _ => false, rfl⟩
+  | leaf => exact ⟨fun _ => false, rfl⟩
   | node i t₀ t₁ ih₀ ih₁ =>
-    obtain ⟨-, h₀, h₁⟩ := h
-    have hstep (b : Bool) (u : DecisionTree ι β) (hu : u.QueriesDistinctFrom (insert i A))
-        (hnode : ∀ x : ι → Bool, x i = b → (node i t₀ t₁).queries x = insert i (u.queries x))
-        (ih : ∃ x, (u.queries x).card = u.depth) :
-        ∃ x, ((node i t₀ t₁).queries x).card = u.depth + 1 := by
-      obtain ⟨x, hx⟩ := ih
-      have hq := hu.queries_update_of_mem (Finset.mem_insert_self i A) x b
-      refine ⟨Function.update x i b, ?_⟩
-      rw [hnode _ (Function.update_self i b x), hq, Finset.card_insert_of_notMem, hx]
-      exact fun hi => hu.notMem_queries x hi (Finset.mem_insert_self i A)
+    have hstep {b : Bool} (hu : (cond b t₁ t₀).QueriesDistinctFrom (insert i A))
+        {x : ι → Bool} (hx : ((cond b t₁ t₀).queries x).card = max t₀.depth t₁.depth) :
+        ∃ y, ((node i t₀ t₁).queries y).card = (node i t₀ t₁).depth :=
+      ⟨Function.update x i b, by
+        rw [show (node i t₀ t₁).queries (Function.update x i b) =
+            insert i ((cond b t₁ t₀).queries (Function.update x i b)) by cases b <;> simp,
+          hu.queries_update_of_mem (Finset.mem_insert_self i A), Finset.card_insert_of_notMem
+            fun hi => hu.notMem_queries x hi (Finset.mem_insert_self i A), hx, depth_node]⟩
     rcases le_total t₀.depth t₁.depth with hle | hle
-    · rw [depth_node, max_eq_right hle]
-      exact hstep true t₁ h₁ (fun x hx => by rw [queries_node, hx, Bool.cond_true]) (ih₁ h₁)
-    · rw [depth_node, max_eq_left hle]
-      exact hstep false t₀ h₀ (fun x hx => by rw [queries_node, hx, Bool.cond_false]) (ih₀ h₀)
+    · exact (ih₁ h.2.2).elim fun x hx => hstep (b := true) h.2.2 (hx.trans (max_eq_right hle).symm)
+    · exact (ih₀ h.2.1).elim fun x hx => hstep (b := false) h.2.1 (hx.trans (max_eq_left hle).symm)
 
 /-- If on every input agreeing with `ρ` a tree queries at most `s` of the variables that `ρ`
 leaves free, the function it computes under `ρ` has decision tree complexity at most `s`: prune
@@ -281,22 +214,18 @@ the queries that `ρ` and earlier queries answer. -/
 theorem complexity_eval_fill_le [Fintype ι] (t : DecisionTree ι β) (ρ : PartialAssignment ι)
     {s : ℕ} (h : ∀ x, (t.queries (ρ.fill x) ∩ ρ.free).card ≤ s) :
     complexity (fun x => t.eval (ρ.fill x)) ≤ s := by
-  have hu : (t.prune ρ).QueriesDistinctFrom ρ.support :=
-    queriesDistinctFrom_prune (fun j hj => Option.isSome_iff_ne_none.1
-      (PartialAssignment.mem_support.1 hj)) t
-  have hfill (x : ι → Bool) : ∀ j ∈ (t.prune ρ).queries x, ρ.fill x j = x j := fun j hj => by
-    refine PartialAssignment.fill_of_eq_none ?_ x
-    have := hu.notMem_queries x hj
-    rwa [PartialAssignment.mem_support, Option.not_isSome_iff_eq_none] at this
-  have heval : (t.prune ρ).Computes fun x => t.eval (ρ.fill x) := fun x => by
-    rw [← (t.prune ρ).eval_eq_of_forall_mem_queries (hfill x),
-      eval_prune_of_agrees t ρ (PartialAssignment.agrees_fill ρ x)]
+  have hu : (t.prune ρ).QueriesDistinctFrom ρ.freeᶜ :=
+    queriesDistinctFrom_prune (fun _ hj => by simpa using hj) t
+  have hfree (x) {j} (hj : j ∈ (t.prune ρ).queries x) : j ∈ ρ.free := by
+    simpa using hu.notMem_queries x hj
+  have hfill (x) : ∀ j ∈ (t.prune ρ).queries x, ρ.fill x j = x j :=
+    fun _ hj => PartialAssignment.fill_of_eq_none (PartialAssignment.mem_free.1 (hfree x hj)) x
   obtain ⟨x, hx⟩ := hu.exists_card_queries_eq_depth
-  refine (complexity_le_depth heval).trans (hx ▸ (Finset.card_le_card fun j hj => ?_).trans (h x))
-  refine Finset.mem_inter.2 ⟨?_, PartialAssignment.mem_free.2 ?_⟩
-  · rw [← (t.prune ρ).queries_eq_of_forall_mem_queries (hfill x)] at hj
-    exact queries_prune_subset_of_agrees t ρ (PartialAssignment.agrees_fill ρ x) hj
-  · have := hu.notMem_queries x hj
-    rwa [PartialAssignment.mem_support, Option.not_isSome_iff_eq_none] at this
+  refine (complexity_le_depth (t := t.prune ρ) fun y =>
+    ((t.prune ρ).eval_eq_of_forall_mem_queries (hfill y)).symm.trans
+      (eval_prune_of_agrees t ρ (PartialAssignment.agrees_fill ρ y))).trans ?_
+  exact hx ▸ (Finset.card_le_card fun j hj => Finset.mem_inter.2
+    ⟨queries_prune_subset_of_agrees t ρ (PartialAssignment.agrees_fill ρ x)
+      (((t.prune ρ).queries_eq_of_forall_mem_queries (hfill x)).symm ▸ hj), hfree x hj⟩).trans (h x)
 
 end Cslib.DecisionTree

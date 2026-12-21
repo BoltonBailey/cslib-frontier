@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Affine leaf scores for decision trees
@@ -19,7 +17,7 @@ Every structural leaf `p ∈ t.paths` of a decision tree `t` of depth at most `d
 `leafScore B d q t p` in the real query margins `q : ι → ℝ`, summing `B ^ (d - 1 - depth) * q i`
 over the nodes along `p` where `p` takes the `true` branch.
 
-When every query margin has magnitude at most `M ≥ 1` and the Boolean oracle `x : ι → Bool` agrees
+When every query margin has magnitude at most `M` and the Boolean oracle `x : ι → Bool` agrees
 with the sign of `q` with margin at least `1` (`x i = true → 1 ≤ q i` and `x i = false → q i ≤ -1`),
 choosing base `B = 2 * M + 1` ensures that the score of the reached leaf `t.path x` exceeds the
 score of every other structural leaf `p ∈ t.paths` by at least `1` (Theorem 2.9).
@@ -72,9 +70,7 @@ theorem paths_node (i : ι) (left right : DecisionTree ι β) :
 /-- The number of structural root-to-leaf paths equals `leafCount`. -/
 @[simp]
 theorem length_paths (t : DecisionTree ι β) : t.paths.length = t.leafCount := by
-  induction t with
-  | leaf _ => rfl
-  | node _ left right ihl ihr => simp [paths, leafCount, ihl, ihr]
+  induction t <;> simp [paths, leafCount, *]
 
 /-- The path followed by any input belongs to `t.paths`. -/
 theorem path_mem_paths (t : DecisionTree ι β) (x : ι → Bool) : t.path x ∈ t.paths := by
@@ -84,22 +80,13 @@ theorem path_mem_paths (t : DecisionTree ι β) (x : ι → Bool) : t.path x ∈
 
 /-- The structural paths of a decision tree are pairwise distinct. -/
 theorem nodup_paths (t : DecisionTree ι β) : t.paths.Nodup := by
-  induction t with
-  | leaf => simp [paths]
-  | node _ _ _ ihl ihr =>
-    rw [paths, List.nodup_append]
-    refine ⟨ihl.map List.cons_injective, ihr.map List.cons_injective, ?_⟩
-    rintro _ hp₁ _ hp₂ rfl
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp₁
-    simp at hp₂
+  induction t <;> simp_all [paths, List.nodup_append, List.nodup_map_iff List.cons_injective]
 
 /-- Relabelling queries preserves the structural path list. -/
 @[simp]
 theorem paths_mapQueries {κ : Type*} (f : ι → κ) (t : DecisionTree ι β) :
     (t.mapQueries f).paths = t.paths := by
-  induction t with
-  | leaf _ => rfl
-  | node _ left right ihl ihr => simp [mapQueries, paths, ihl, ihr]
+  induction t <;> simp [mapQueries, paths, *]
 
 /-! ### Affine leaf scores and separation -/
 
@@ -119,10 +106,7 @@ private theorem leafScore_linear (B a b : ℝ) (d : ℕ) (q₁ q₂ : ι → ℝ
   induction t generalizing d p with
   | leaf => simp [leafScore]
   | node _ _ _ ihl ihr =>
-    rcases p with _ | ⟨_ | _, p⟩
-    · simp [leafScore]
-    · exact ihl (d - 1) p
-    · simp only [leafScore, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ihr (d - 1) p]; ring
+    rcases p with _ | ⟨_ | _, p⟩ <;> grind [leafScore, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
 
 @[simp]
 theorem leafScore_zero (B : ℝ) (d : ℕ) (t : DecisionTree ι β) (p : List Bool) :
@@ -141,11 +125,8 @@ theorem leafScore_mapQueries {κ : Type*} (f : ι → κ) (B : ℝ) (d : ℕ) (q
     (t : DecisionTree ι β) (p : List Bool) :
     leafScore B d q (t.mapQueries f) p = leafScore B d (q ∘ f) t p := by
   induction t generalizing d p with
-  | leaf _ => rfl
-  | node _ left right ihl ihr =>
-    cases p with
-    | nil => rfl
-    | cons b p => cases b <;> simp [mapQueries, leafScore, ihl, ihr]
+  | leaf => rfl
+  | node _ _ _ ihl ihr => rcases p with _ | ⟨_ | _, p⟩ <;> simp [mapQueries, leafScore, ihl, ihr]
 
 /-- For base `B = 2 * M + 1` and query margins bounded in magnitude by `M ≥ 0`, every leaf score at
 depth budget `d ≥ t.depth` has magnitude at most `((2 * M + 1) ^ d - 1) / 2`. -/
@@ -153,81 +134,69 @@ theorem two_mul_abs_leafScore_le {M : ℝ} {d : ℕ} {q : ι → ℝ} (t : Decis
     (p : List Bool) (ht : t.depth ≤ d) (hM : 0 ≤ M) (hq : ∀ i, |q i| ≤ M) :
     2 * |leafScore (2 * M + 1) d q t p| ≤ (2 * M + 1) ^ d - 1 := by
   induction t generalizing d p with
-  | leaf =>
-    simp only [leafScore, abs_zero, mul_zero]
-    linarith [one_le_pow₀ (by linarith : (1 : ℝ) ≤ 2 * M + 1) (n := d)]
+  | leaf => simpa [leafScore, sub_nonneg] using one_le_pow₀ (by grind : 1 ≤ 2 * M + 1) (n := d)
   | node i left right ihl ihr =>
-    rw [depth_node] at ht
-    have hpow_pos : (0 : ℝ) ≤ (2 * M + 1) ^ (d - 1) := pow_nonneg (by linarith) _
+    have hpow : (0 : ℝ) ≤ (2 * M + 1) ^ (d - 1) := pow_nonneg (by grind) _
     have hpow_eq : (2 * M + 1) ^ d = (2 * M + 1) ^ (d - 1) * (2 * M + 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel (show 1 ≤ d by omega), pow_succ]
+      rw [← pow_succ, Nat.sub_add_cancel (by grind [depth_node])]
     rcases p with _ | ⟨_ | _, p⟩
-    · simp only [leafScore, abs_zero, mul_zero]
-      linarith [one_le_pow₀ (by linarith : (1 : ℝ) ≤ 2 * M + 1) (n := d)]
-    · simp only [leafScore]
-      linarith [ihl (d := d - 1) p (by omega),
-        mul_nonneg hpow_pos (by linarith : (0 : ℝ) ≤ 2 * M)]
-    · have hterm : |(2 * M + 1) ^ (d - 1) * q i| ≤ (2 * M + 1) ^ (d - 1) * M := by
-        rw [abs_mul, abs_of_nonneg hpow_pos]
-        exact mul_le_mul_of_nonneg_left (hq i) hpow_pos
-      simp only [leafScore]
-      linarith [ihr (d := d - 1) p (by omega),
-        abs_add_le ((2 * M + 1) ^ (d - 1) * q i) (leafScore (2 * M + 1) (d - 1) q right p)]
+    · simpa [leafScore, sub_nonneg] using one_le_pow₀ (by grind : (1 : ℝ) ≤ 2 * M + 1) (n := d)
+    · grind [ihl (d := d - 1) p (by grind [depth_node]), mul_nonneg hpow hM, leafScore]
+    · grind [ihr (d := d - 1) p (by grind [depth_node]),
+        mul_le_mul_of_nonneg_left (hq i) hpow,
+        abs_add_le ((2 * M + 1) ^ (d - 1) * q i) (leafScore (2 * M + 1) (d - 1) q right p),
+        abs_of_nonneg hpow, leafScore]
 
 /-- When two subtrees `t₀` and `t₁` have depth at most `d - 1` and all query margins have magnitude
-at most `M` (`1 ≤ M`), a root shift of at least `(2 * M + 1) ^ (d - 1)` dominates the difference of
+at most `M` (`0 ≤ M`), a root shift of at least `(2 * M + 1) ^ (d - 1)` dominates the difference of
 their leaf scores by at least `1`. -/
 private theorem leafScore_add_one_le_add_of_le {M δ : ℝ} {d : ℕ} {q : ι → ℝ}
     (t₀ t₁ : DecisionTree ι β) (p₀ p₁ : List Bool) (ht₀ : t₀.depth ≤ d - 1)
-    (ht₁ : t₁.depth ≤ d - 1) (hM : 1 ≤ M) (hq : ∀ i, |q i| ≤ M) (hδ : 1 ≤ δ) :
+    (ht₁ : t₁.depth ≤ d - 1) (hM : 0 ≤ M) (hq : ∀ i, |q i| ≤ M) (hδ : 1 ≤ δ) :
     leafScore (2 * M + 1) (d - 1) q t₀ p₀ + 1 ≤
       (2 * M + 1) ^ (d - 1) * δ + leafScore (2 * M + 1) (d - 1) q t₁ p₁ := by
-  linarith [two_mul_abs_leafScore_le t₀ p₀ ht₀ (by linarith) hq,
-    two_mul_abs_leafScore_le t₁ p₁ ht₁ (by linarith) hq,
+  grind [two_mul_abs_leafScore_le t₀ p₀ ht₀ hM hq, two_mul_abs_leafScore_le t₁ p₁ ht₁ hM hq,
     le_abs_self (leafScore (2 * M + 1) (d - 1) q t₀ p₀),
     neg_le_abs (leafScore (2 * M + 1) (d - 1) q t₁ p₁),
-    mul_le_mul_of_nonneg_left hδ (pow_nonneg (by linarith : (0 : ℝ) ≤ 2 * M + 1) (d - 1))]
+    mul_le_mul_of_nonneg_left hδ (pow_nonneg (by grind : (0 : ℝ) ≤ 2 * M + 1) (d - 1))]
 
 /-- **Affine leaf scores** (Theorem 2.9): if `t` has depth at most `d`, every query margin `q i`
-has magnitude at most `M` (`1 ≤ M`), and `x : ι → Bool` agrees with the sign of `q` with margin at
+has magnitude at most `M`, and `x : ι → Bool` agrees with the sign of `q` with margin at
 least `1` (`x i = true → 1 ≤ q i` and `x i = false → q i ≤ -1`), then with base `B = 2 * M + 1`,
 the score of the reached leaf `t.path x` exceeds the score of every other structural leaf
 `p ∈ t.paths` (`p ≠ t.path x`) by at least `1`. -/
 theorem leafScore_add_one_le_leafScore_path {M : ℝ} {d : ℕ} {q : ι → ℝ} {x : ι → Bool}
-    (t : DecisionTree ι β) {p : List Bool} (ht : t.depth ≤ d) (hM : 1 ≤ M)
+    (t : DecisionTree ι β) {p : List Bool} (ht : t.depth ≤ d)
     (hq : ∀ i, |q i| ≤ M) (htrue : ∀ i, x i = true → 1 ≤ q i)
     (hfalse : ∀ i, x i = false → q i ≤ -1) (hp : p ∈ t.paths) (hne : p ≠ t.path x) :
     leafScore (2 * M + 1) d q t p + 1 ≤ leafScore (2 * M + 1) d q t (t.path x) := by
   induction t generalizing d p with
-  | leaf =>
-    rw [paths_leaf, List.mem_singleton] at hp
-    exact (hne (hp.trans rfl)).elim
+  | leaf => simp_all [paths, path]
   | node i left right ihl ihr =>
     have hleft : left.depth ≤ d - 1 := by grind [depth_node]
     have hright : right.depth ≤ d - 1 := by grind [depth_node]
-    rcases (by simpa [paths_node] using hp :
-        (∃ p' ∈ left.paths, false :: p' = p) ∨ ∃ p' ∈ right.paths, true :: p' = p) with
-      ⟨p', hp', rfl⟩ | ⟨p', hp', rfl⟩ <;> cases hx : x i
-    · simpa [path, hx, leafScore] using ihl hleft hp' fun h => hne (by simp [path, hx, h])
-    · simpa only [path, hx, Bool.cond_true, leafScore] using
-        leafScore_add_one_le_add_of_le left right p' (right.path x) hleft hright hM hq (htrue i hx)
-    · simp only [path, hx, Bool.cond_false, leafScore]
-      linarith [leafScore_add_one_le_add_of_le right left p' (left.path x) hright hleft hM hq
-        (show 1 ≤ -q i by linarith [hfalse i hx])]
-    · simp only [path, hx, Bool.cond_true, leafScore]
-      linarith [ihr hright hp' fun h => hne (by simp [path, hx, h])]
+    have hM : 0 ≤ M := by
+      cases hx : x i <;> grind [htrue i, hfalse i, hq i, le_abs_self (q i), neg_le_abs (q i)]
+    simp only [paths_node, List.mem_append, List.mem_map] at hp
+    rcases hp with ⟨p', hp', rfl⟩ | ⟨p', hp', rfl⟩ <;> cases hx : x i
+    · grind [ihl hleft hp' (by grind [path]), path, leafScore]
+    · grind [leafScore_add_one_le_add_of_le left right p' (right.path x) hleft hright hM hq
+        (htrue i hx), path, leafScore]
+    · grind [leafScore_add_one_le_add_of_le right left p' (left.path x) hright hleft hM hq
+        (δ := -q i) (by grind [hfalse i hx]), path, leafScore]
+    · grind [ihr hright hp' (by grind [path]), path, leafScore]
 
 /-- Specialization of `leafScore_add_one_le_leafScore_path` to the threshold query oracle
 `fun i => decide (0 ≤ q i)` when every query margin has magnitude between `1` and `M`. -/
 theorem leafScore_add_one_le_leafScore_path_decide {M : ℝ} {d : ℕ} {q : ι → ℝ}
-    (t : DecisionTree ι β) {p : List Bool} (ht : t.depth ≤ d) (hM : 1 ≤ M)
+    (t : DecisionTree ι β) {p : List Bool} (ht : t.depth ≤ d)
     (hq_min : ∀ i, 1 ≤ |q i|) (hq_max : ∀ i, |q i| ≤ M) (hp : p ∈ t.paths)
     (hne : p ≠ t.path (fun i => decide (0 ≤ q i))) :
     leafScore (2 * M + 1) d q t p + 1 ≤
       leafScore (2 * M + 1) d q t (t.path (fun i => decide (0 ≤ q i))) :=
-  leafScore_add_one_le_leafScore_path t ht hM hq_max
-    (fun i hi => by simpa [abs_of_nonneg (of_decide_eq_true hi)] using hq_min i)
-    (fun i hi => by linarith [abs_of_neg (not_le.mp (of_decide_eq_false hi)) ▸ hq_min i])
+  leafScore_add_one_le_leafScore_path t ht hq_max
+    (fun i hi => abs_of_nonneg (of_decide_eq_true hi) ▸ hq_min i)
+    (fun i hi => by grind [abs_of_neg (not_le.mp (of_decide_eq_false hi)), hq_min i])
     hp hne
 
 end Cslib.DecisionTree

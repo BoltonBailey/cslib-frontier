@@ -34,75 +34,48 @@ variable {ι : Type*} {P : Finset (PartialAssignment ι)} {S : Finset ι}
 private def Reports (P : Finset (PartialAssignment ι)) (t : DecisionTree ι (PartialAssignment ι)) :
     Prop := ∀ ρ ∈ P, ∀ x, ρ.Agrees x → t.eval x = ρ
 
-private theorem Reports.identifies {t : DecisionTree ι (PartialAssignment ι)}
-    (h : Reports P t) (hp : IsPartition P) : Identifies P t := by
-  intro x
-  obtain ⟨ρ, ⟨hρ, ha⟩, _⟩ := hp x
-  rw [h ρ hρ x ha]
-  exact ⟨hρ, ha⟩
-
 private theorem report_one (hne : P.Nonempty) (hc : P.card ≤ 1) :
-    ∃ t, Reports P t ∧ t.leafCount = P.card := by
-  obtain ⟨ρ, hρ⟩ := hne
-  refine ⟨.leaf ρ, fun σ hσ _ _ => card_le_one.mp hc ρ hρ σ hσ, ?_⟩
-  exact hc.antisymm' (card_pos.mpr ⟨ρ, hρ⟩)
+    ∃ t, Reports P t ∧ t.leafCount = P.card :=
+  hne.elim fun ρ hρ =>
+    ⟨.leaf ρ, fun σ hσ _ _ => card_le_one.mp hc ρ hρ σ hσ, hc.antisymm' (card_pos.mpr ⟨ρ, hρ⟩)⟩
 
 private theorem join_branches (i : ι)
     (ht : ∀ b, ∃ t, Reports (queryBranch P i b) t ∧ t.leafCount = (queryBranch P i b).card) :
     ∃ t, Reports P t ∧ t.leafCount = P.card + (P.filter fun ρ => ρ i = none).card := by
-  obtain ⟨t₀, h₀, hc₀⟩ := ht false
-  obtain ⟨t₁, h₁, hc₁⟩ := ht true
-  refine ⟨.node i t₀ t₁, ?_, by rw [leafCount, hc₀, hc₁, card_queryBranch_add_card_queryBranch]⟩
-  intro ρ hρ x ha
-  have hm : ρ ∈ queryBranch P i (x i) := by
-    refine mem_filter.mpr ⟨hρ, fun h => ?_⟩
-    have := ha i _ h
-    simp at this
-  cases h : x i
-  · rw [h] at hm
-    simpa [h] using h₀ ρ hm x ha
-  · rw [h] at hm
-    simpa [h] using h₁ ρ hm x ha
+  choose t hr hc using ht
+  refine ⟨.node i (t false) (t true), fun ρ hρ x ha => ?_,
+    by rw [leafCount, hc, hc, card_queryBranch_add_card_queryBranch]⟩
+  have hm : ρ ∈ queryBranch P i (x i) := mem_filter.mpr ⟨hρ, fun h => by simpa using ha i _ h⟩
+  cases h : x i <;> simpa [h] using hr (x i) ρ hm x ha
 
 private theorem SeparatesOn.split (h : SeparatesOn P S) (hc : 1 < P.card) (hs : S.card ≤ 2) :
     ∃ i ∈ S, (∀ ρ ∈ P, ρ i ≠ none) ∧ ∃ ρ ∈ P, ∃ σ ∈ P, ρ i ≠ σ i := by
   classical
   obtain ⟨ρ, hr, σ, hσ, hne⟩ := one_lt_card.mp hc
   obtain ⟨i, hi, _, _, hd⟩ := h _ hr _ hσ hne
-  by_cases hfix : ∀ τ ∈ P, τ i ≠ none
-  · exact ⟨i, hi, hfix, ρ, hr, σ, hσ, hd⟩
-  push Not at hfix
-  obtain ⟨τ, hτ, hτi⟩ := hfix
-  obtain ⟨υ, hυ, hne⟩ := exists_mem_ne hc τ
-  obtain ⟨j, hj, hτj, _, hd⟩ := h _ hτ _ hυ hne.symm
-  refine ⟨j, hj, ?_, τ, hτ, υ, hυ, hd⟩
-  intro η hη hηj
-  obtain ⟨k, hk, hτk, hηk, _⟩ := h _ hτ _ hη (fun e => hτj (e ▸ hηj))
-  have hij : i ≠ j := fun he => hτj (he ▸ hτi)
-  have hik : i ≠ k := fun he => hτk (he ▸ hτi)
-  have hjk : j ≠ k := fun he => hηk (he ▸ hηj)
-  have hsub : {i, j, k} ⊆ S := by
-    simpa only [insert_subset_iff, singleton_subset_iff] using And.intro hi (And.intro hj hk)
-  have h3 := (card_le_card hsub).trans hs
-  simp [hij, hik, hjk] at h3
+  by_cases hfix : ∃ τ ∈ P, τ i = none
+  · obtain ⟨τ, hτ, hτi⟩ := hfix
+    obtain ⟨υ, hυ, hne⟩ := exists_mem_ne hc τ
+    obtain ⟨j, hj, hτj, _, hd⟩ := h _ hτ _ hυ hne.symm
+    refine ⟨j, hj, fun η hη hηj => ?_, τ, hτ, υ, hυ, hd⟩
+    obtain ⟨k, hk, hτk, hηk, _⟩ := h _ hτ _ hη (by grind)
+    simpa [show i ≠ j by grind, show i ≠ k by grind, show j ≠ k by grind] using
+      (card_le_card (insert_subset hi (insert_subset hj (singleton_subset_iff.mpr hk)))).trans hs
+  · exact ⟨i, hi, fun τ hτ h => hfix ⟨τ, hτ, h⟩, ρ, hr, σ, hσ, hd⟩
 
 private theorem report_two (hne : P.Nonempty) (h : SeparatesOn P S) (hs : S.card ≤ 2) :
     ∃ t, Reports P t ∧ t.leafCount = P.card := by
   classical
-  induction S using Finset.strongInductionOn generalizing P with
+  induction S using Finset.eraseInduction generalizing P with
   | _ S ih =>
     by_cases hc : P.card ≤ 1
     · exact report_one hne hc
     obtain ⟨i, hi, hfix, ρ, hρ, σ, hσ, hd⟩ := h.split (not_le.mp hc) hs
-    have hb (b) : (queryBranch P i b).Nonempty := by
-      by_cases he : ρ i = some (!b)
-      · exact ⟨σ, mem_filter.mpr ⟨hσ, fun e => hd (he.trans e.symm)⟩⟩
-      · exact ⟨ρ, mem_filter.mpr ⟨hρ, he⟩⟩
-    have he : (P.filter fun τ => τ i = none) = ∅ := filter_eq_empty_iff.mpr hfix
-    obtain ⟨t, ht, hc⟩ := join_branches i (P := P) fun b =>
-      ih _ (erase_ssubset hi) (hb b) (h.queryBranch i b)
-        ((card_le_card (erase_subset _ _)).trans hs)
-    exact ⟨t, ht, by simpa [he] using hc⟩
+    refine (join_branches i (P := P) fun b => ih i hi ?_ (h.queryBranch i b)
+      ((card_le_card (erase_subset _ _)).trans hs)).imp
+      fun t ⟨ht, hc⟩ => ⟨ht, by simpa [filter_eq_empty_iff.mpr hfix] using hc⟩
+    exact if he : ρ i = some (!b) then ⟨σ, mem_filter.mpr ⟨hσ, fun e => hd (he.trans e.symm)⟩⟩
+      else ⟨ρ, mem_filter.mpr ⟨hρ, he⟩⟩
 
 variable [Fintype ι]
 
@@ -113,9 +86,9 @@ private theorem fixes_two (hp : IsPartition P) (hc : 1 < P.card)
   obtain ⟨σ, hσ, hne⟩ := exists_mem_ne hc ρ
   obtain ⟨i, hi, _, _⟩ := hp.conflict hρ hσ hne.symm
   obtain ⟨τ, hτ, hτi⟩ := hmiss i
-  obtain ⟨j, hj, hτj, _⟩ := hp.conflict hρ hτ (fun e => hi (e ▸ hτi))
-  exact one_lt_card.mpr ⟨i, by simp [Option.isSome_iff_ne_none, hi],
-    j, by simp [Option.isSome_iff_ne_none, hj], fun e => hτj (e ▸ hτi)⟩
+  obtain ⟨j, hj, hτj, _⟩ := hp.conflict hρ hτ (by grind)
+  exact one_lt_card.mpr ⟨i, by simp [Option.isSome_iff_ne_none, hi], j,
+    by simp [Option.isSome_iff_ne_none, hj], by grind⟩
 
 /-- Two parallel edges conflict at a fixed bit. An edge in the remaining direction
 would need a third value at that bit to avoid both. -/
@@ -125,34 +98,24 @@ private theorem one_edge (hp : IsPartition P) (hn : Fintype.card ι = 3)
     (P.filter fun ρ => ρ i = none).card = 1 := by
   classical
   obtain ⟨ρ, hρ, hρi⟩ := hmiss i
-  refine le_antisymm (card_le_one.mpr ?_) (card_pos.mpr ⟨ρ, mem_filter.mpr ⟨hρ, hρi⟩⟩)
-  intro σ hσ τ hτ
-  obtain ⟨hs, hsi⟩ := mem_filter.mp hσ
-  obtain ⟨ht, hti⟩ := mem_filter.mp hτ
-  by_contra hne
-  obtain ⟨j, hsj, htj, hd⟩ := hp.conflict hs ht hne
-  have hij : i ≠ j := fun e => hsj (e ▸ hsi)
-  obtain ⟨k, hk, hkj⟩ := exists_mem_ne (hfix σ hs) j
-  have hki : k ≠ i := by
-    rintro rfl
-    simp [hsi] at hk
+  refine le_antisymm (card_le_one.mpr fun σ hσ τ hτ => by_contra fun hne => ?_)
+    (card_pos.mpr ⟨ρ, mem_filter.mpr ⟨hρ, hρi⟩⟩)
+  simp only [mem_filter] at hσ hτ
+  obtain ⟨j, hsj, htj, hd⟩ := hp.conflict hσ.1 hτ.1 hne
+  obtain ⟨k, hk, hkj⟩ := exists_mem_ne (hfix σ hσ.1) j
+  have hki : k ≠ i := fun h => by simp [h, hσ.2] at hk
   obtain ⟨υ, hυ, hυk⟩ := hmiss k
-  have clash (η) (hη : η ∈ P) (hηi : η i = none) : υ j ≠ none ∧ η j ≠ υ j := by
-    have hne : η ≠ υ := by
-      rintro rfl
-      exact hki (card_le_one.mp (hfree _ hη) k (by simp [hυk]) i (by simp [hηi]))
-    obtain ⟨l, hl, hυl, hne⟩ := hp.conflict hη hυ hne
-    have hlj : l = j := by
-      by_contra hlj
-      have hli : l ≠ i := fun e => hl (e ▸ hηi)
-      have hlk : l ≠ k := fun e => hυl (e ▸ hυk)
-      have := card_le_univ ({l, k, i, j} : Finset ι)
-      simp [hli, hlj, hlk, hki, hkj, hij, hn] at this
-    exact hlj ▸ And.intro hυl hne
-  have noThird : ∀ a b c : Option Bool, a ≠ none → b ≠ none → c ≠ none →
-      a ≠ c → b ≠ c → a = b := by decide
-  obtain ⟨hυj, h₁⟩ := clash σ hs hsi
-  exact hd (noThird _ _ _ hsj htj hυj h₁ (clash τ ht hti).2)
+  have clash {η} (hη : η ∈ P) (hηi : η i = none) : υ j ≠ none ∧ η j ≠ υ j := by
+    obtain ⟨l, hl, hυl, hne⟩ := hp.conflict hη hυ fun h =>
+      hki (card_le_one.mp (hfree _ hη) k (by simp [h, hυk]) i (by simp [hηi]))
+    exact (by_contra fun hlj => by
+      simpa [show l ≠ i by grind, hlj, show l ≠ k by grind, hki, hkj,
+        show i ≠ j by grind, hn] using card_le_univ ({l, k, i, j} : Finset ι) : l = j) ▸
+      ⟨hυl, hne⟩
+  have ⟨hυj, h₁⟩ := clash hσ.1 hσ.2
+  have ⟨_, h₂⟩ := clash hτ.1 hτ.2
+  rcases hσ : σ j with _ | (_ | _) <;> rcases hτ : τ j with _ | (_ | _) <;>
+    rcases hυ : υ j with _ | (_ | _) <;> grind
 
 /-- In dimension three, a nontrivial partition has a query duplicating at most
 one fifth of its cells. -/
@@ -160,58 +123,42 @@ private theorem cheap_query (hp : IsPartition P) (hn : Fintype.card ι = 3) (hc 
     ∃ i, 5 * (P.filter fun ρ => ρ i = none).card ≤ P.card := by
   classical
   by_cases h : ∃ i, ∀ ρ ∈ P, ρ i ≠ none
-  · obtain ⟨i, hi⟩ := h
-    exact ⟨i, by simp [filter_eq_empty_iff.mpr hi]⟩
+  · exact h.imp fun i hi => by simp [filter_eq_empty_iff.mpr hi]
   push Not at h
-  have hfix (ρ) (hρ : ρ ∈ P) := fixes_two hp hc h hρ
   have hfree (ρ) (hρ : ρ ∈ P) : ρ.free.card ≤ 1 := by
-    have := hfix ρ hρ
-    have hs := card_add_card_compl ρ.free
-    rw [PartialAssignment.compl_free, hn] at hs
-    omega
-  have hedge := one_edge hp hn h hfix hfree
-  have hsum : ∑ ρ ∈ P, ρ.free.card = 3 := by
-    simp only [PartialAssignment.free, card_filter]
-    rw [sum_comm]
-    simp [hedge, hn]
-  have hcell (ρ) (hρ : ρ ∈ P) : 2 ^ ρ.free.card = ρ.free.card + 1 := by
-    have := hfree ρ hρ
-    have : ρ.free.card = 0 ∨ ρ.free.card = 1 := by omega
-    rcases this with he | he <;> simp [he]
+    grind [fixes_two hp hc h hρ, card_add_card_compl ρ.free, PartialAssignment.compl_free]
+  have hedge := one_edge hp hn h (fun ρ hρ => fixes_two hp hc h hρ) hfree
   have hv := hp.volume
-  rw [sum_congr rfl hcell, sum_add_distrib, hsum, hn] at hv
-  simp only [sum_const, smul_eq_mul, mul_one] at hv
-  obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-  refine ⟨i, ?_⟩
-  rw [hedge]
-  omega
+  rw [sum_congr rfl (g := fun ρ => ρ.free.card + 1) fun ρ hρ => by
+      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (hfree ρ hρ) with he | he <;> simp [he],
+    sum_add_distrib, show ∑ ρ ∈ P, ρ.free.card = 3 from by
+      simp only [PartialAssignment.free, card_filter]
+      rw [sum_comm]
+      simp [hedge, hn], hn, sum_const, smul_eq_mul, mul_one] at hv
+  obtain ⟨i⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card ι)
+  exact ⟨i, by simpa [hedge] using (by omega : 5 ≤ P.card)⟩
 
 /-- Every partition on at most three coordinates can be identified with at most six
 decision tree leaves per five cells. -/
 public theorem IsPartition.exists_identifies_of_card_le_three (hp : IsPartition P)
     (hn : Fintype.card ι ≤ 3) : ∃ t, Identifies P t ∧ 5 * t.leafCount ≤ 6 * P.card := by
   classical
-  have hs : SeparatesOn P univ := by
-    intro ρ hρ σ hσ hne
-    obtain ⟨i, hi⟩ := hp.conflict hρ hσ hne
-    exact ⟨i, mem_univ _, hi⟩
+  have hs : SeparatesOn P univ := fun ρ hρ σ hσ hne =>
+    (hp.conflict hρ hσ hne).imp fun i hi => ⟨mem_univ _, hi⟩
   obtain ⟨ρ, ⟨hρ, _⟩, _⟩ := hp (fun _ => false)
+  suffices ∃ t, Reports P t ∧ 5 * t.leafCount ≤ 6 * P.card from
+    this.imp fun t ⟨ht, hb⟩ =>
+      ⟨fun x => (hp x).exists.elim fun σ ⟨hσ, ha⟩ => ht σ hσ x ha ▸ ⟨hσ, ha⟩, hb⟩
   by_cases hc : P.card ≤ 1
-  · obtain ⟨t, ht, he⟩ := report_one ⟨ρ, hρ⟩ hc
-    exact ⟨t, ht.identifies hp, by omega⟩
+  · exact (report_one ⟨ρ, hρ⟩ hc).imp fun t ⟨ht, he⟩ => ⟨ht, by omega⟩
   by_cases h : Fintype.card ι ≤ 2
-  · obtain ⟨t, ht, he⟩ := report_two ⟨ρ, hρ⟩ hs (by simpa using h)
-    exact ⟨t, ht.identifies hp, by omega⟩
+  · exact (report_two ⟨ρ, hρ⟩ hs (by simpa using h)).imp fun t ⟨ht, he⟩ => ⟨ht, by omega⟩
   obtain ⟨i, hi⟩ := cheap_query hp (by omega) (by omega)
-  have he : (univ.erase i).card ≤ 2 := by
-    rw [card_erase_of_mem (mem_univ _), card_univ]
-    omega
-  have hb (b : Bool) : (queryBranch P i b).Nonempty := by
-    obtain ⟨σ, ⟨hσ, ha⟩, _⟩ := hp (fun _ => b)
-    exact ⟨σ, mem_filter.mpr ⟨hσ, fun e => by simpa using ha i _ e⟩⟩
-  obtain ⟨t, ht, hc⟩ := join_branches i (P := P) fun b =>
-    report_two (hb b) (hs.queryBranch i b) he
-  exact ⟨t, ht.identifies hp, by omega⟩
+  exact (join_branches i (P := P) fun b => report_two
+    ((hp fun _ => b).exists.imp fun σ ⟨hσ, ha⟩ =>
+      mem_filter.mpr ⟨hσ, fun e => by simpa using ha i _ e⟩)
+    (hs.queryBranch i b) (by grind [card_erase_of_mem (mem_univ i), card_univ])).imp
+    fun t ⟨ht, hc⟩ => ⟨ht, by omega⟩
 
 omit [Fintype ι] in
 /-- Each surviving cell requires a distinct leaf in the branch answering `b`. -/
@@ -220,16 +167,12 @@ private theorem card_queryBranch_le (hp : IsPartition P) (i : ι) (b : Bool)
     (h : ∀ x, x i = b → t.eval x ∈ P ∧ (t.eval x).Agrees x) :
     (queryBranch P i b).card ≤ t.leafCount := by
   classical
-  let A := (queryBranch P i b).image fun ρ => ρ.fill (fun _ => b)
-  refine (card_le_card ?_).trans (t.card_image_eval_le_leafCount A)
-  intro ρ hρ
-  obtain ⟨hr, hi⟩ := mem_filter.mp hρ
-  let y := ρ.fill fun _ => b
-  have hy : y i = b := by
-    cases b <;> rcases he : ρ i with _ | (_ | _) <;>
-      simp [y, he] at hi ⊢
-  exact mem_image.mpr ⟨y, mem_image.mpr ⟨ρ, hρ, rfl⟩,
-    (hp y).unique (h y hy) ⟨hr, ρ.agrees_fill _⟩⟩
+  refine (card_le_card (t := ((queryBranch P i b).image (·.fill fun _ => b)).image t.eval)
+    fun ρ hρ => mem_image.mpr ⟨_, mem_image.mpr ⟨ρ, hρ, rfl⟩,
+      (hp _).unique (h _ ?_) ⟨(mem_filter.mp hρ).1, ρ.agrees_fill _⟩⟩).trans
+    (t.card_image_eval_le_leafCount _)
+  have hi := (mem_filter.mp hρ).2
+  cases b <;> rcases he : ρ i with _ | (_ | _) <;> simp [he] at hi ⊢
 
 /-- A perfect matching of the four-cube with two edges in each direction. -/
 private def fourBitMatching : Finset (PartialAssignment (Fin 4)) :=
@@ -243,23 +186,18 @@ the factor of six leaves per five cells even for a nonsingular partition. -/
 public theorem exists_four_bit_obstruction :
     ∃ P : Finset (PartialAssignment (Fin 4)), IsPartition P ∧ Nonsingular P ∧ P.card = 8 ∧
       ∀ t, Identifies P t → 10 ≤ t.leafCount := by
-  have hp : IsPartition fourBitMatching := by
-    rw [isPartition_iff_card_filter]
-    decide
+  have hp : IsPartition fourBitMatching := isPartition_iff_card_filter.mpr (by decide)
   have hc : ∀ i b, (queryBranch fourBitMatching i b).card = 5 := by decide
-  refine ⟨fourBitMatching, hp, ?_, by decide, ?_⟩
-  · unfold Nonsingular
-    decide
-  intro t ht
+  refine ⟨fourBitMatching, hp,
+    show ∀ i b, 2 ≤ (fourBitMatching.filter fun ρ => ρ i = some b).card from by decide,
+    by decide, fun t ht => ?_⟩
   cases t with
   | leaf ρ =>
-    have h := card_queryBranch_le hp 0 false (t := .leaf ρ) (fun x _ => ht x)
-    rw [hc, leafCount] at h
-    omega
+    exact absurd (hc 0 false ▸ card_queryBranch_le hp 0 false (t := .leaf ρ) fun x _ => ht x)
+      (by simp [leafCount])
   | node i t₀ t₁ =>
-    have h₀ := card_queryBranch_le hp i false (t := t₀) (fun x hx => by simpa [hx] using ht x)
-    have h₁ := card_queryBranch_le hp i true (t := t₁) (fun x hx => by simpa [hx] using ht x)
-    rw [hc] at h₀ h₁
-    exact Nat.add_le_add h₀ h₁
+    exact Nat.add_le_add
+      (hc i false ▸ card_queryBranch_le hp i false fun x hx => by simpa [hx] using ht x)
+      (hc i true ▸ card_queryBranch_le hp i true fun x hx => by simpa [hx] using ht x)
 
 end Cslib.BitString.SubcubePartition

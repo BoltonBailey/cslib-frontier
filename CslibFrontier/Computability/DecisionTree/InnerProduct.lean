@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Nat.Choose.Real
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
-import Mathlib.Tactic.Positivity
 
 /-!
 # Inner-product lower bounds for separable and bi-monotone comparison trees
@@ -63,12 +62,11 @@ theorem two_pow_le_leafCount_sq_of_biMonotone_dotProduct {ι : Type*} [Fintype �
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
     2 ^ Fintype.card ι ≤ t.leafCount ^ 2 := by
   classical
-  have h := t.card_mul_le_mul_leafCount_sq_biMonotone Finset.univ Finset.univ (by simp) (by simp)
-    (R := 2 ^ Fintype.card ι) (fun A _ B _ b hb =>
-      card_mul_le_two_pow_of_dotProduct_eq A B b fun x hx y hy =>
-        (ht x y).symm.trans (hb x hx y hy))
+  have h := t.card_mul_le_mul_leafCount_sq_biMonotone Finset.univ Finset.univ Finset.univ_nonempty
+    Finset.univ_nonempty (R := 2 ^ Fintype.card ι) fun A _ B _ b hb =>
+      card_mul_le_two_pow_of_dotProduct_eq A B b fun x hx y hy => (ht x y).symm.trans (hb x hx y hy)
   simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool] at h
-  exact Nat.le_of_mul_le_mul_left h (by positivity)
+  exact Nat.le_of_mul_le_mul_left h (Nat.two_pow_pos _)
 
 /-- Computing inner product modulo two requires the square of the leaf count to be at least
 the cardinality of the Boolean cube. The statement includes zero coordinates. -/
@@ -76,28 +74,25 @@ theorem two_pow_le_leafCount_sq_of_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
     2 ^ Fintype.card ι ≤ t.leafCount ^ 2 := by
-  have h := two_pow_le_leafCount_sq_of_biMonotone_dotProduct
-    (t.mapQueries SeparableComparison.toBiMonotone)
-    fun x y => by simpa [Function.comp_def] using ht x y
-  simpa using h
+  simpa using two_pow_le_leafCount_sq_of_biMonotone_dotProduct
+    (t.mapQueries SeparableComparison.toBiMonotone) fun x y => by
+      simpa [Function.comp_def] using ht x y
 
 /-- Every bi-monotone comparison tree computing inner product modulo two satisfies
 `2 ^ Fintype.card ι ≤ (nodeCount + 1) ^ 2`. -/
 theorem two_pow_le_nodeCount_add_one_sq_of_biMonotone_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (BiMonotoneComparison (ι → Bool) (ι → Bool)) Bool)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
-    2 ^ Fintype.card ι ≤ (t.nodeCount + 1) ^ 2 := by
-  rw [← t.leafCount_eq_nodeCount_add_one]
-  exact t.two_pow_le_leafCount_sq_of_biMonotone_dotProduct ht
+    2 ^ Fintype.card ι ≤ (t.nodeCount + 1) ^ 2 :=
+  t.leafCount_eq_nodeCount_add_one ▸ t.two_pow_le_leafCount_sq_of_biMonotone_dotProduct ht
 
 /-- Every separable-comparison tree computing inner product modulo two satisfies
 `2 ^ Fintype.card ι ≤ (nodeCount + 1) ^ 2`. -/
 theorem two_pow_le_nodeCount_add_one_sq_of_dotProduct {ι : Type*} [Fintype ι]
     (t : DecisionTree (SeparableComparison (ι → Bool) (ι → Bool)) Bool)
     (ht : ∀ x y, t.eval (fun q => q.eval x y) = x ⬝ᵥ y) :
-    2 ^ Fintype.card ι ≤ (t.nodeCount + 1) ^ 2 := by
-  rw [← t.leafCount_eq_nodeCount_add_one]
-  exact t.two_pow_le_leafCount_sq_of_dotProduct ht
+    2 ^ Fintype.card ι ≤ (t.nodeCount + 1) ^ 2 :=
+  t.leafCount_eq_nodeCount_add_one ▸ t.two_pow_le_leafCount_sq_of_dotProduct ht
 
 /-- Every separable-comparison tree of rank at most `1` computing inner product modulo two
 satisfies `2 ^ Fintype.card ι ≤ (depth + 1) ^ 2`. -/
@@ -139,9 +134,7 @@ theorem two_pow_le_sum_choose_rank_sq_of_dotProduct {ι : Type*} [Fintype ι]
 private theorem one_le_of_two_pow_le_sum_choose_sq {m q e : ℕ} (hm : 0 < m)
     (h : 2 ^ m ≤ (∑ j ∈ Finset.range (e + 1), q.choose j) ^ 2) : 1 ≤ e := by
   by_contra he
-  have he0 : e = 0 := by omega
-  have hle : 2 ^ m ≤ 1 := by simpa [he0] using h
-  exact (not_le_of_gt (Nat.one_lt_two_pow hm.ne')) hle
+  exact (Nat.one_lt_two_pow hm.ne').not_ge (by simpa [show e = 0 by omega] using h)
 
 /-- Logarithmic rank-depth tradeoff for a separable-comparison tree computing inner product modulo
 two on positive input dimension. -/

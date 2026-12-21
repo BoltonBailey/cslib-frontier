@@ -50,119 +50,86 @@ open BitString Finset
 
 variable {ι β : Type*} [Fintype ι] [DecidableEq ι]
 
+/-- The subcube of inputs agreeing with `a` off `S`. -/
+private def subcube (S : Finset ι) (a : ι → Bool) : Finset (ι → Bool) :=
+  univ.filter fun x => ∀ j ∉ S, x j = a j
+
+/-- The signed character sum of a tree over a subcube. -/
+private noncomputable def subcubeSum (t : DecisionTree ι Bool) (S : Finset ι) (a : ι → Bool) : ℝ :=
+  ∑ x ∈ subcube S a, signVal (t.eval x) * chi ℝ S x
+
 /-- Summing over the inputs agreeing with `a` off `insert i S` splits into the inputs agreeing with
 `a` with bit `i` set to `false`, and set to `true`, off `S`. -/
 private theorem sum_filter_insert {i : ι} {S : Finset ι} (hi : i ∉ S) (a : ι → Bool)
     (g : (ι → Bool) → ℝ) :
-    ∑ x ∈ univ.filter (fun x => ∀ j ∉ insert i S, x j = a j), g x =
-      ∑ x ∈ univ.filter (fun x => ∀ j ∉ S, x j = Function.update a i false j), g x +
-        ∑ x ∈ univ.filter (fun x => ∀ j ∉ S, x j = Function.update a i true j), g x := by
+    ∑ x ∈ subcube (insert i S) a, g x =
+      ∑ x ∈ subcube S (Function.update a i false), g x +
+        ∑ x ∈ subcube S (Function.update a i true), g x := by
   have key (b : Bool) :
-      univ.filter (fun x : ι → Bool => ∀ j ∉ S, x j = Function.update a i b j) =
-        (univ.filter fun x : ι → Bool => ∀ j ∉ insert i S, x j = a j).filter
-          fun x => x i = b := by
+      subcube S (Function.update a i b) = (subcube (insert i S) a).filter fun x => x i = b := by
     ext x
-    simp only [mem_filter, mem_univ, true_and, mem_insert, not_or]
-    constructor
-    · intro h
-      refine ⟨fun j ⟨hji, hj⟩ => by simpa [hji] using h j hj, by simpa using h i hi⟩
-    · rintro ⟨h, hb⟩ j hj
-      by_cases hji : j = i
-      · subst hji
-        simpa using hb
-      · simpa [hji] using h j ⟨hji, hj⟩
+    grind [subcube]
   rw [key, key, ← sum_filter_add_sum_filter_not _ (fun x => x i = false)]
-  congr 2
-  ext x
-  simp
+  simp only [Bool.not_eq_false]
 
-/-- On a subcube, the characters of the free coordinates sum to `1` if there are none and to `0`
-otherwise. -/
-private theorem sum_filter_chi (S : Finset ι) (a : ι → Bool) :
-    ∑ x ∈ univ.filter (fun x => ∀ j ∉ S, x j = a j), chi ℝ S x = if S = ∅ then 1 else 0 := by
-  induction S using Finset.induction_on generalizing a with
-  | empty =>
-    have : univ.filter (fun x : ι → Bool => ∀ j, x j = a j) = {a} := by
-      ext x
-      simp [funext_iff]
-    simp [this]
-  | insert i S hi ih =>
-    rw [sum_filter_insert hi]
-    have hchi (b : Bool) : ∑ x ∈ univ.filter (fun x => ∀ j ∉ S, x j = Function.update a i b j),
-        chi ℝ (insert i S) x = signVal b * if S = ∅ then 1 else 0 := by
-      rw [← ih (Function.update a i b), mul_sum]
-      refine sum_congr rfl fun x hx => ?_
-      have hxi : x i = b := by simpa using (mem_filter.1 hx).2 i hi
-      rw [chi_eq_prod_signVal, chi_eq_prod_signVal, prod_insert hi, hxi]
-    rw [hchi, hchi, signVal_false, signVal_true, ite_eq_right (insert_nonempty i S).ne_empty]
-    ring
+/-- On a subcube with at least one free coordinate, the characters of the free coordinates sum to
+`0`. -/
+private theorem sum_filter_chi_eq_zero {S : Finset ι} (hS : S ≠ ∅) (a : ι → Bool) :
+    ∑ x ∈ subcube S a, chi ℝ S x = 0 := by
+  obtain ⟨i, hi⟩ := ne_empty_iff_nonempty.1 hS
+  refine sum_involution (fun x _ => Function.update x i (!x i)) (fun x _ => ?_)
+    (fun x _ _ h => Bool.not_ne_self (x i) (by simpa using congrFun h i))
+    (fun x hx => by grind [subcube]) (fun x _ => by simp)
+  have hself := chi_update_of_mem (R := ℝ) hi x (x i)
+  rw [Function.update_eq_self] at hself
+  rw [chi_update_of_mem hi, hself]
+  cases x i <;> simp
 
 /-- **The subcube form of the parity criterion.** If on the inputs agreeing with `a` off `S` the
 sum of `(-1) ^ t(x) χ_S(x)` is nonzero, some such input is followed along a path querying all of
 `S`. -/
-private theorem exists_subset_queries (t : DecisionTree ι Bool) :
-    ∀ (S : Finset ι) (a : ι → Bool),
-      ∑ x ∈ univ.filter (fun x => ∀ j ∉ S, x j = a j), signVal (t.eval x) * chi ℝ S x ≠ 0 →
-        ∃ x, (∀ j ∉ S, x j = a j) ∧ S ⊆ t.queries x := by
-  induction t with
+private theorem exists_subset_queries (t : DecisionTree ι Bool) (S : Finset ι) (a : ι → Bool)
+    (h : subcubeSum t S a ≠ 0) : ∃ x ∈ subcube S a, S ⊆ t.queries x := by
+  induction t generalizing S a with
   | leaf b =>
-    intro S a h
     by_cases hS : S = ∅
-    · subst hS
-      exact ⟨a, fun _ _ => rfl, empty_subset _⟩
-    · refine absurd ?_ h
-      simp only [eval_leaf]
-      rw [← mul_sum, sum_filter_chi, ite_eq_right hS, mul_zero]
+    · exact ⟨a, by simp [subcube, hS], by simp [hS]⟩
+    · exact absurd (by simp only [subcubeSum, eval_leaf, ← mul_sum, sum_filter_chi_eq_zero hS,
+        mul_zero]) h
   | node i t₀ t₁ ih₀ ih₁ =>
-    intro S a h
+    have ih (b : Bool) : ∀ S a, subcubeSum (cond b t₁ t₀) S a ≠ 0 →
+        ∃ x ∈ subcube S a, S ⊆ (cond b t₁ t₀).queries x := by
+      cases b <;> assumption
+    have heval (b x) (hx : x i = b) : (node i t₀ t₁).eval x = (cond b t₁ t₀).eval x := by
+      cases b <;> simp [hx]
+    have hq (b x) (hx : x i = b) :
+        (node i t₀ t₁).queries x = insert i ((cond b t₁ t₀).queries x) := by
+      cases b <;> simp [hx]
     by_cases hiS : i ∈ S
     · -- split the subcube along the queried free coordinate `i`
-      have hS : S = insert i (S.erase i) := (insert_erase hiS).symm
       have hi : i ∉ S.erase i := notMem_erase i S
-      rw [hS, sum_filter_insert hi] at h
       have hhalf (b : Bool) :
-          ∑ x ∈ univ.filter (fun x => ∀ j ∉ S.erase i, x j = Function.update a i b j),
+          ∑ x ∈ subcube (S.erase i) (Function.update a i b),
             signVal ((node i t₀ t₁).eval x) * chi ℝ (insert i (S.erase i)) x =
-          signVal b * ∑ x ∈ univ.filter (fun x => ∀ j ∉ S.erase i,
-            x j = Function.update a i b j),
-            signVal ((cond b t₁ t₀).eval x) * chi ℝ (S.erase i) x := by
-        rw [mul_sum]
+          signVal b * subcubeSum (cond b t₁ t₀) (S.erase i) (Function.update a i b) := by
+        rw [subcubeSum, mul_sum]
         refine sum_congr rfl fun x hx => ?_
-        have hxi : x i = b := by simpa using (mem_filter.1 hx).2 i hi
-        rw [chi_eq_prod_signVal, chi_eq_prod_signVal, prod_insert hi, hxi, eval_node, hxi]
-        cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> ring
-      rw [hhalf, hhalf] at h
-      obtain ⟨b, hb⟩ : ∃ b : Bool, ∑ x ∈ univ.filter (fun x => ∀ j ∉ S.erase i,
-          x j = Function.update a i b j),
-          signVal ((cond b t₁ t₀).eval x) * chi ℝ (S.erase i) x ≠ 0 := by
-        by_contra hne
-        simp only [not_exists, not_not] at hne
+        have hxi : x i = b := by simpa [subcube] using (mem_filter.1 hx).2 i hi
+        rw [chi_eq_prod_signVal, chi_eq_prod_signVal, prod_insert hi, heval b x hxi, hxi]
+        ring
+      rw [subcubeSum, ← insert_erase hiS, sum_filter_insert hi, hhalf, hhalf] at h
+      obtain ⟨b, hb⟩ : ∃ b, subcubeSum (cond b t₁ t₀) (S.erase i) (Function.update a i b) ≠ 0 := by
+        by_contra! hne
         exact h (by rw [hne false, hne true, mul_zero, mul_zero, add_zero])
-      obtain ⟨x, hxa, hxq⟩ : ∃ x, (∀ j ∉ S.erase i, x j = Function.update a i b j) ∧
-          S.erase i ⊆ (cond b t₁ t₀).queries x := by
-        cases b
-        · exact ih₀ _ _ hb
-        · exact ih₁ _ _ hb
-      have hxi : x i = b := by simpa using hxa i hi
-      refine ⟨x, fun j hj => ?_, ?_⟩
-      · have hji : j ≠ i := fun h => hj (h ▸ hiS)
-        simpa [hji] using hxa j (fun h => hj (mem_of_mem_erase h))
-      · rw [queries_node, hxi, hS]
-        exact insert_subset_insert i (by cases b <;> simpa using hxq)
+      obtain ⟨x, hxa, hxq⟩ := ih b _ _ hb
+      have hxi : x i = b := by simpa [subcube] using (mem_filter.1 hxa).2 i hi
+      exact ⟨x, by grind [subcube],
+        insert_erase hiS ▸ hq b x hxi ▸ insert_subset_insert i hxq⟩
     · -- the queried coordinate is fixed on the subcube, so the node follows one subtree
-      have heval : ∀ x ∈ univ.filter (fun x => ∀ j ∉ S, x j = a j),
-          (node i t₀ t₁).eval x = (cond (a i) t₁ t₀).eval x := by
-        intro x hx
-        rw [eval_node, (mem_filter.1 hx).2 i hiS]
-        cases a i <;> rfl
-      rw [sum_congr rfl fun x hx => by rw [heval x hx]] at h
-      obtain ⟨x, hxa, hxq⟩ : ∃ x, (∀ j ∉ S, x j = a j) ∧ S ⊆ (cond (a i) t₁ t₀).queries x := by
-        cases ha : a i <;> simp only [ha, Bool.cond_false, Bool.cond_true] at h ⊢
-        · exact ih₀ _ _ h
-        · exact ih₁ _ _ h
-      refine ⟨x, hxa, hxq.trans ?_⟩
-      rw [queries_node, hxa i hiS]
-      cases a i <;> exact subset_insert i _
+      rw [subcubeSum, sum_congr rfl fun x hx => by
+        rw [heval (a i) x ((mem_filter.1 hx).2 i hiS)]] at h
+      obtain ⟨x, hxa, hxq⟩ := ih (a i) S a h
+      exact ⟨x, hxa, hxq.trans (hq (a i) x ((mem_filter.1 hxa).2 i hiS) ▸ subset_insert i _)⟩
 
 /-- **The parity criterion for evasiveness** [Rivest and Vuillemin][RivestVuillemin1976]: if the
 top Fourier coefficient of `f`, read as signs, is nonzero, then every decision tree computing `f`
@@ -170,21 +137,18 @@ queries every variable on some input. -/
 theorem exists_queries_eq_univ_of_fourierCoeff_univ_ne_zero {f : (ι → Bool) → Bool}
     (hf : fourierCoeff (fun x => signVal (f x)) univ ≠ 0) {t : DecisionTree ι Bool}
     (ht : t.Computes f) : ∃ x, t.queries x = univ := by
-  obtain ⟨x, -, hx⟩ := exists_subset_queries t univ (fun _ => false) (by
-    rw [filter_true_of_mem fun x _ j hj => absurd (mem_univ j) hj,
-      sum_congr rfl fun x _ => by rw [ht x]]
-    intro h
-    exact hf (by rw [fourierCoeff_eq_sum, h, zero_div]))
+  obtain ⟨x, -, hx⟩ := exists_subset_queries t univ (fun _ => false) fun h =>
+    hf (by simp [fourierCoeff_eq_sum, show ∑ x, signVal (f x) * chi ℝ univ x = 0 by
+      simpa [subcubeSum, subcube, computes_iff.1 ht] using h])
   exact ⟨x, univ_subset_iff.1 hx⟩
 
 /-- A function with a nonzero top Fourier coefficient has decision tree complexity equal to the
 number of variables. -/
 theorem complexity_eq_card_of_fourierCoeff_univ_ne_zero {f : (ι → Bool) → Bool}
     (hf : fourierCoeff (fun x => signVal (f x)) univ ≠ 0) : complexity f = Fintype.card ι := by
-  refine le_antisymm (complexity_le_card f) ?_
   obtain ⟨t, ht, hd⟩ := exists_computes_depth_eq_complexity f
   obtain ⟨x, hx⟩ := exists_queries_eq_univ_of_fourierCoeff_univ_ne_zero hf ht
-  rw [← hd, ← card_univ, ← hx]
-  exact card_queries_le_depth t x
+  exact le_antisymm (complexity_le_card f)
+    (hd ▸ (card_univ (α := ι)) ▸ hx ▸ card_queries_le_depth t x)
 
 end Cslib.DecisionTree

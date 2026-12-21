@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.DecisionTree.Granularity
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # The spectral norm of decision trees
@@ -57,25 +56,13 @@ variable {ι β : Type*}
 
 variable [Fintype ι] [DecidableEq ι]
 
-/-- The triangle inequality for one coefficient at a node. -/
-private theorem abs_add_div_two_le (a b c e : ℝ) :
-    |(a + b) / 2 + (c - e) / 2| ≤ (|a| + |b|) / 2 + (|c| + |e|) / 2 := by
-  have := le_abs_self a; have := neg_abs_le a
-  have := le_abs_self b; have := neg_abs_le b
-  have := le_abs_self c; have := neg_abs_le c
-  have := le_abs_self e; have := neg_abs_le e
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
-
 /-- **The spectral norm of a decision tree is at most its number of leaves**: a function of the
 output of a decision tree with values in `[-1, 1]` has Fourier coefficients whose absolute values
 sum to at most the number of leaves [KushilevitzMansour1993]. -/
 theorem sum_abs_fourierCoeff_le_leafCount (g : β → ℝ) (hg : ∀ b, |g b| ≤ 1)
     (t : DecisionTree ι β) : ∑ S, |fourierCoeff (fun x => g (t.eval x)) S| ≤ t.leafCount := by
   induction t with
-  | leaf b =>
-    simp only [eval_leaf, fourierCoeff_const, apply_ite abs, abs_zero, sum_ite_eq', mem_univ,
-      ite_true, leafCount, Nat.cast_one]
-    exact hg b
+  | leaf b => simpa [fourierCoeff_const, apply_ite abs, leafCount] using hg b
   | node i t₀ t₁ ih₀ ih₁ =>
     simp only [fourierCoeff_eval_node, leafCount, Nat.cast_add]
     set c₀ := fourierCoeff (fun x => g (t₀.eval x))
@@ -83,12 +70,10 @@ theorem sum_abs_fourierCoeff_le_leafCount (g : β → ℝ) (hg : ∀ b, |g b| �
     calc ∑ S, |(c₀ S + c₁ S) / 2 + (c₀ (symmDiff {i} S) - c₁ (symmDiff {i} S)) / 2|
         ≤ ∑ S, ((|c₀ S| + |c₁ S|) / 2 +
             (|c₀ (symmDiff {i} S)| + |c₁ (symmDiff {i} S)|) / 2) :=
-          sum_le_sum fun S _ => abs_add_div_two_le _ _ _ _
-      _ = (∑ S, |c₀ S| + ∑ S, |c₁ S|) / 2 +
-            (∑ S, |c₀ (symmDiff {i} S)| + ∑ S, |c₁ (symmDiff {i} S)|) / 2 := by
-          simp only [sum_add_distrib, ← sum_div]
+          sum_le_sum fun S _ => by grind [abs_add_le, abs_sub, abs_two]
       _ = ∑ S, |c₀ S| + ∑ S, |c₁ S| := by
-          rw [Fintype.sum_symmDiff {i} fun S => |c₀ S|, Fintype.sum_symmDiff {i} fun S => |c₁ S|]
+          simp only [sum_add_distrib, ← sum_div, Fintype.sum_symmDiff {i} (|c₀ ·|),
+            Fintype.sum_symmDiff {i} (|c₁ ·|)]
           ring
       _ ≤ t₀.leafCount + t₁.leafCount := add_le_add ih₀ ih₁
 
@@ -115,24 +100,18 @@ theorem card_filter_fourierCoeff_signVal_ne_zero_le (g : β → Bool) (t : Decis
       t.leafCount * 2 ^ (t.depth - 1) := by
   set c := fourierCoeff (fun x => signVal (g (t.eval x)))
   have hpos : (0 : ℝ) < 2 ^ (t.depth - 1) := by positivity
-  have hge (S : Finset ι) (hS : c S ≠ 0) : 1 ≤ 2 ^ (t.depth - 1) * |c S| := by
-    obtain ⟨m, hm⟩ : ∃ m : ℤ, c S = m / 2 ^ (t.depth - 1) :=
-      exists_fourierCoeff_signVal_eq_intCast_div_two_pow_depth_sub_one g t S
-    have hm0 : m ≠ 0 := by
-      rintro rfl
-      exact hS (by rw [hm, Int.cast_zero, zero_div])
-    rw [hm, abs_div, abs_of_pos hpos, mul_div_cancel₀ _ hpos.ne']
-    exact_mod_cast Int.one_le_abs hm0
-  have h : (#{S | c S ≠ 0} : ℝ) ≤ t.leafCount * 2 ^ (t.depth - 1) :=
-    calc (#{S | c S ≠ 0} : ℝ) = ∑ S with c S ≠ 0, (1 : ℝ) := by rw [sum_const, nsmul_one]
-      _ ≤ ∑ S with c S ≠ 0, 2 ^ (t.depth - 1) * |c S| :=
-          sum_le_sum fun S hS => hge S (mem_filter.1 hS).2
-      _ ≤ ∑ S, 2 ^ (t.depth - 1) * |c S| :=
-          sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
-      _ = 2 ^ (t.depth - 1) * ∑ S, |c S| := (mul_sum _ _ _).symm
-      _ ≤ 2 ^ (t.depth - 1) * t.leafCount :=
-          mul_le_mul_of_nonneg_left (sum_abs_fourierCoeff_signVal_le_leafCount g t) hpos.le
-      _ = t.leafCount * 2 ^ (t.depth - 1) := mul_comm _ _
-  exact_mod_cast h
+  suffices (#{S | c S ≠ 0} : ℝ) ≤ 2 ^ (t.depth - 1) * t.leafCount by
+    exact_mod_cast mul_comm (2 ^ (t.depth - 1) : ℝ) t.leafCount ▸ this
+  calc (#{S | c S ≠ 0} : ℝ) = ∑ S with c S ≠ 0, (1 : ℝ) := by simp
+    _ ≤ ∑ S with c S ≠ 0, 2 ^ (t.depth - 1) * |c S| := sum_le_sum fun S hS => by
+        obtain ⟨m, hm⟩ : ∃ m : ℤ, c S = m / 2 ^ (t.depth - 1) :=
+          exists_fourierCoeff_signVal_eq_intCast_div_two_pow_depth_sub_one g t S
+        rw [hm, abs_div, abs_of_pos hpos, mul_div_cancel₀ _ hpos.ne']
+        exact_mod_cast Int.one_le_abs fun h => (mem_filter.mp hS).2 (by simp [hm, h])
+    _ ≤ ∑ S, 2 ^ (t.depth - 1) * |c S| :=
+        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
+    _ = 2 ^ (t.depth - 1) * ∑ S, |c S| := (mul_sum ..).symm
+    _ ≤ 2 ^ (t.depth - 1) * t.leafCount :=
+        mul_le_mul_of_nonneg_left (sum_abs_fourierCoeff_signVal_le_leafCount g t) hpos.le
 
 end Cslib.DecisionTree
