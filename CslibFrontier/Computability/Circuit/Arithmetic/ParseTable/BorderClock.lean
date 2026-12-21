@@ -28,6 +28,27 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open Filter Real
 
+/-- Rounding down the shorter clock stays within the input reservation volume. -/
+theorem short_clock_le {n R : ℕ} (hn : 1 ≤ n) {b : ℝ} (hb : 0 ≤ b) :
+    ⌊(R : ℝ) * (n : ℝ) ^ (1 - b)⌋₊ ≤ n * R := by
+  apply Nat.floor_le_of_le
+  rw [Nat.cast_mul, mul_comm (n : ℝ)]
+  exact mul_le_mul_of_nonneg_left
+    (Real.rpow_le_self_of_one_le (Nat.one_le_cast.mpr hn) (sub_le_self 1 hb)) (by positivity)
+
+/-- The square of the input reservation volume is an integer upper bound even
+after rounding the larger clock up. -/
+theorem large_clock_le_sq {n R : ℕ} (hn : 1 ≤ n) {b : ℝ} (hb : b ≤ 1) :
+    ⌈(R : ℝ) * (n : ℝ) ^ (1 + b)⌉₊ ≤ (n * R) ^ 2 := by
+  obtain rfl | hR := Nat.eq_zero_or_pos R
+  · simp
+  apply Nat.ceil_le.mpr
+  rw [Nat.cast_pow, Nat.cast_mul, mul_comm (n : ℝ), mul_pow]
+  refine mul_le_mul (le_self_pow₀ (Nat.one_le_cast.mpr hR) (by decide)) ?_
+    (by positivity) (by positivity)
+  rw [← Real.rpow_natCast]
+  exact Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn) (by norm_num; linarith)
+
 /-- Each polynomial resource of the border program, including the stored advice and entry
 clock, occupies at most `1/C` of the reservation for every fixed positive integer `C`. -/
 theorem eventually_border_resource_le {σ ρ : ℝ} (hσ : 0 < σ) (hσρ : σ < ρ)
