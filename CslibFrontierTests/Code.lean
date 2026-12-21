@@ -20,7 +20,7 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
-import CslibFrontier.Foundations.Data.Code.Trellis.Viterbi
+import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
@@ -752,6 +752,21 @@ example : ¬ ∃ es, Valid (· == 2) 0 fork es :=
 -- Skip an unreachable endpoint and choose the first of two tied parallel transitions.
 example : (viterbi (· == 1) ([[⟨0, 2, 0, 0⟩, ⟨0, 1, 7, 1⟩, ⟨0, 1, 4, 1⟩]] :
     List (Layer ℕ ℕ ℕ)) 0).map Path.labels = some [7] := by decide +kernel
+
+-- A unit delay emits the previous tag. Requiring a final false tag breaks the last tie.
+private def delay : Encoder Bool Bool Bool where
+  tr _ a := a
+  label s _ := s
+
+private def observe := encoderLayer [false, true] [true, false] delay
+  (fun x y => if x = y then (0 : ℕ) else 1)
+
+example : (viterbi (!·) ([true, true].map observe) false).map (fun p => (p.labels, p.cost)) =
+    some ([true, false], 1) := by decide +kernel
+
+-- Omitting the only allowed terminal tag leaves no path.
+example : viterbi (!·) [encoderLayer [false, true] [true] delay (fun _ _ => (0 : ℕ)) false]
+    false = none := by decide +kernel
 
 end Viterbi
 
