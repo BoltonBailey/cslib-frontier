@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Concatenated
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.SystematicCyclic
+import CslibFrontier.Foundations.Data.Code.Trellis.Viterbi
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
 import Mathlib.Data.ZMod.Basic
@@ -730,5 +731,28 @@ example :
   have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
     (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
   simp [hC, Finset.sum_range_succ] at h
+
+namespace Viterbi
+
+open Cslib.Code.Trellis
+
+-- Following the cheapest first edge would cost nine. The optimum depends on the endpoint.
+private def fork : List (Layer ℕ ℕ ℤ) :=
+  [[⟨0, 0, 10, 0⟩, ⟨0, 1, 11, 2⟩],
+   [⟨0, 0, 20, 9⟩, ⟨1, 0, 21, 1⟩, ⟨1, 1, 22, -4⟩]]
+
+example : IsOptimal (· == 0) 0 fork ⟨[⟨0, 1, 11, 2⟩, ⟨1, 0, 21, 1⟩], 3⟩ :=
+  viterbi_optimal (by decide +kernel)
+
+example : (viterbi (fun _ => true) fork 0).map Path.cost = some (-2) := by decide +kernel
+
+example : ¬ ∃ es, Valid (· == 2) 0 fork es :=
+  viterbi_eq_none_iff.mp (by decide +kernel)
+
+-- Skip an unreachable endpoint and choose the first of two tied parallel transitions.
+example : (viterbi (· == 1) ([[⟨0, 2, 0, 0⟩, ⟨0, 1, 7, 1⟩, ⟨0, 1, 4, 1⟩]] :
+    List (Layer ℕ ℕ ℕ)) 0).map Path.labels = some [7] := by decide +kernel
+
+end Viterbi
 
 end CslibFrontierTests.Code
