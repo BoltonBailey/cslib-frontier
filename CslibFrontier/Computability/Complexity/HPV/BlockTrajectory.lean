@@ -14,12 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Set.Card
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Block-trajectory partitions, fan-out-1 live-slot factor graphs, and Savitch–HPV envelopes
@@ -119,11 +114,11 @@ private theorem abs_sub_le_of_isOneLipschitz {h : ℕ → ℤ} (hlip : IsOneLips
     (hs : s₁ ≤ s₂) :
     |h s₂ - h s₁| ≤ (s₂ : ℤ) - s₁ := by
   induction s₂, hs using Nat.le_induction with
-  | base => simp only [sub_self, abs_zero, le_refl]
+  | base => simp
   | succ s₂ _ ih =>
-    have hstep := abs_le.mp (hlip s₂)
-    have hprev := abs_le.mp ih
-    rw [abs_le]; push_cast; constructor <;> linarith
+    have := abs_le.mp (hlip s₂)
+    rw [abs_le] at ih ⊢
+    omega
 
 /-- Block index `⌊h(e * b) / b⌋` occupied by `h` at the start of epoch `e`. -/
 @[expose] def epochBlock (b : ℕ) (h : ℕ → ℤ) (e : ℕ) : ℤ :=
@@ -136,16 +131,12 @@ theorem cell_mem_threeBlockWindow {b : ℕ} (hb : 0 < b) {h : ℕ → ℤ} (hlip
     {e s : ℕ} (hlo : e * b ≤ s) (hhi : s ≤ (e + 1) * b) :
     (b : ℤ) * (epochBlock b h e - 1) ≤ h s ∧ h s < (b : ℤ) * (epochBlock b h e + 2) := by
   have hb' : (0 : ℤ) < b := mod_cast hb
-  have hdist : |h s - h (e * b)| ≤ b := (abs_sub_le_of_isOneLipschitz hlip hlo).trans <| by
-    have hsub : s - e * b ≤ b := by rw [Nat.succ_mul] at hhi; omega
-    zify [hlo] at hsub; exact hsub
-  have hdiv := Int.mul_ediv_add_emod (h (e * b)) b
-  have hmod0 := Int.emod_nonneg (h (e * b)) hb'.ne'
-  have hmod1 := Int.emod_lt_of_pos (h (e * b)) hb'
-  have habs := abs_le.mp hdist
-  unfold epochBlock
-  rw [mul_sub, mul_one, mul_add, show (b : ℤ) * 2 = 2 * b from mul_comm _ _]
-  constructor <;> omega
+  have := abs_le.mp (abs_sub_le_of_isOneLipschitz hlip hlo)
+  have : (s : ℤ) ≤ (e * b : ℕ) + b := by exact_mod_cast (Nat.succ_mul e b ▸ hhi : s ≤ e * b + b)
+  have := Int.ediv_mul_le (h (e * b)) hb'.ne'
+  have := Int.lt_ediv_add_one_mul_self (h (e * b)) hb'
+  dsimp only [epochBlock]
+  constructor <;> nlinarith
 
 /-- **3-block window index bound:** `|h s / b - epochBlock b h e| ≤ 1` on `[e * b, (e + 1) * b]`. -/
 theorem abs_div_sub_epochBlock_le_one {b : ℕ} (hb : 0 < b) {h : ℕ → ℤ} (hlip : IsOneLipschitz h)
@@ -153,14 +144,10 @@ theorem abs_div_sub_epochBlock_le_one {b : ℕ} (hb : 0 < b) {h : ℕ → ℤ} (
     |h s / b - epochBlock b h e| ≤ 1 := by
   obtain ⟨hc₁, hc₂⟩ := cell_mem_threeBlockWindow hb hlip hlo hhi
   have hb' : (0 : ℤ) < b := mod_cast hb
-  have hdiv := Int.mul_ediv_add_emod (h s) b
-  have hmod0 := Int.emod_nonneg (h s) hb'.ne'
-  have hmod1 := Int.emod_lt_of_pos (h s) hb'
-  have hu := lt_of_mul_lt_mul_left (by linarith : (b : ℤ) * (h s / b) < b * (epochBlock b h e + 2))
-    hb'.le
-  have hl := lt_of_mul_lt_mul_left (by rw [mul_add, mul_one]; linarith :
-    (b : ℤ) * (epochBlock b h e - 1) < b * (h s / b + 1)) hb'.le
-  rw [abs_le]; constructor <;> omega
+  have := Int.le_ediv_of_mul_le hb' (mul_comm (b : ℤ) _ ▸ hc₁)
+  have := Int.ediv_lt_of_lt_mul hb' (mul_comm (b : ℤ) _ ▸ hc₂)
+  rw [abs_le]
+  omega
 
 /-- Consecutive epoch blocks shift by at most `1`. -/
 theorem abs_epochBlock_succ_sub_le_one {b : ℕ} (hb : 0 < b) {h : ℕ → ℤ} (hlip : IsOneLipschitz h)
@@ -179,10 +166,10 @@ theorem coe_trajectoryOfHeads {k b m : ℕ} (hb : 0 < b) {heads : Option (Fin k)
     {head : Option (Fin k)} (hlip : IsOneLipschitz (heads head)) (e : Fin m) :
     ((trajectoryOfHeads b m heads e head : SignType) : ℤ) =
       epochBlock b (heads head) (e.val + 1) - epochBlock b (heads head) e.val := by
-  have hd := abs_epochBlock_succ_sub_le_one hb hlip e.val
-  unfold trajectoryOfHeads
+  have hd := abs_le.mp (abs_epochBlock_succ_sub_le_one hb hlip e.val)
+  dsimp only [trajectoryOfHeads]
   generalize epochBlock b (heads head) (e.val + 1) - epochBlock b (heads head) e.val = d at hd ⊢
-  rcases (by rw [abs_le] at hd; omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
+  rcases (by omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
 
 /-- `scheduleBlock` of `trajectoryOfHeads` recovers `epochBlock` when starting in block `0`. -/
 theorem scheduleBlock_trajectoryOfHeads {k b m : ℕ} (hb : 0 < b) {heads : Option (Fin k) → ℕ → ℤ}
@@ -192,8 +179,8 @@ theorem scheduleBlock_trajectoryOfHeads {k b m : ℕ} (hb : 0 < b) {heads : Opti
   induction e with
   | zero => rw [scheduleBlock_zero, hzero]
   | succ e ih =>
-    have hem : e < m := by omega
-    rw [scheduleBlock_succ _ hem, ih (by omega), coe_trajectoryOfHeads hb hlip ⟨e, hem⟩]; ring
+    rw [scheduleBlock_succ _ (by omega), ih (by omega), coe_trajectoryOfHeads hb hlip ⟨e, by omega⟩]
+    ring
 
 /-- Coordinatewise `1`-Lipschitz `ℤ^d` head trajectory. -/
 @[expose] def IsOneLipschitzGrid {d : ℕ} (h : ℕ → Fin d → ℤ) : Prop :=
@@ -210,30 +197,24 @@ theorem scheduleBlock_trajectoryOfHeads {k b m : ℕ} (hb : 0 < b) {heads : Opti
 /-- Every `d`-dimensional window has cardinality `3 ^ d`. -/
 theorem card_gridWindow {d : ℕ} (center : Fin d → ℤ) :
     #(gridWindow center) = 3 ^ d := by
-  unfold gridWindow
-  rw [card_image_of_injective]
-  · simp only [card_univ, Fintype.card_fun, Fintype.card_fin]; rfl
-  · intro η₁ η₂ h
-    funext coord
-    have hcast : ((η₁ coord : SignType) : ℤ) = (η₂ coord : SignType) := by
-      have hc := congrFun h coord; dsimp only at hc; omega
-    revert hcast; cases η₁ coord <;> cases η₂ coord <;> decide
+  rw [gridWindow, card_image_of_injective _ fun η₁ η₂ h => funext fun c => ?_]
+  · simp only [card_univ, Fintype.card_fun, Fintype.card_fin]
+    rfl
+  · have hc := congrFun h c
+    cases h₁ : η₁ c <;> cases h₂ : η₂ c <;> simp [h₁, h₂] at hc ⊢
 
 /-- **`3 ^ d` hypercube window containment** for `1`-Lipschitz `ℤ^d` trajectories. -/
 theorem gridBlock_mem_gridWindow {d ℓ : ℕ} (hℓ : 0 < ℓ) {h : ℕ → Fin d → ℤ}
     (hlip : IsOneLipschitzGrid h) {e s : ℕ} (hlo : e * ℓ ≤ s) (hhi : s ≤ (e + 1) * ℓ) :
     (fun coord => h s coord / ℓ) ∈ gridWindow (gridEpochBlock ℓ h e) := by
-  rw [gridWindow, mem_image]
-  refine ⟨fun coord => SignType.sign (h s coord / ℓ - gridEpochBlock ℓ h e coord), mem_univ _,
-    funext fun coord => ?_⟩
-  have hd := abs_div_sub_epochBlock_le_one hℓ (hlip coord) hlo hhi
+  refine mem_image.mpr ⟨fun c => SignType.sign (h s c / ℓ - gridEpochBlock ℓ h e c), mem_univ _,
+    funext fun c => ?_⟩
+  have hd := abs_le.mp (abs_div_sub_epochBlock_le_one hℓ (hlip c) hlo hhi)
+  rw [← add_sub_cancel (gridEpochBlock ℓ h e c) (h s c / ℓ)]
+  congr 1
   dsimp only [gridEpochBlock]
-  have hsign :
-      ((SignType.sign (h s coord / ℓ - epochBlock ℓ (fun s => h s coord) e) : SignType) : ℤ) =
-        h s coord / ℓ - epochBlock ℓ (fun s => h s coord) e := by
-    generalize h s coord / ℓ - epochBlock ℓ (fun s => h s coord) e = d at hd ⊢
-    rcases (by rw [abs_le] at hd; omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
-  linarith [hsign]
+  generalize h s c / ℓ - epochBlock ℓ (fun s => h s c) e = d at hd ⊢
+  rcases (by omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
 
 /-- `m`-epoch movement schedule for `k` `d`-dimensional work tapes plus a `1`-D input tape. -/
 abbrev GridTrajectory (d k m : ℕ) : Type :=
@@ -243,8 +224,7 @@ abbrev GridTrajectory (d k m : ℕ) : Type :=
 theorem card_gridTrajectory (d k m : ℕ) :
     Fintype.card (GridTrajectory d k m) = 3 ^ ((d * k + 1) * m) := by
   simp only [Fintype.card_fun, Fintype.card_option, Fintype.card_prod, Fintype.card_fin,
-    show Fintype.card SignType = 3 from rfl, ← pow_mul]
-  exact congrArg (3 ^ ·) (by ring)
+    show Fintype.card SignType = 3 from rfl, ← pow_mul, mul_comm d k]
 
 /-! ### Section 2: `prevSlot`, `nextSlot`, exact duality, and fan-out `≤ 1` -/
 
@@ -252,7 +232,6 @@ theorem card_gridTrajectory (d k m : ℕ) :
 theorem portOf_portBlock {k m : ℕ} (τ : Schedule k m) (e : Fin m) (ℓ : Fin k)
     (η : Fin 3) :
     portOf τ e ℓ (portBlock τ e ℓ η) = η := by
-  have := η.isLt
   apply Fin.ext
   simp only [portOf, portBlock]
   omega
@@ -313,7 +292,7 @@ theorem prevSlot_eq_some_iff_nextSlot_eq_some {k m : ℕ} (τ : Schedule k m) (e
 theorem isSome_nextSlot_of_prevSlot {k m : ℕ} {τ : Schedule k m} {e e' : Fin m} {ℓ : Fin k}
     {η η' : Fin 3} (h : prevSlot τ e ℓ η = some (e', η')) :
     (nextSlot τ e' ℓ η').isSome = true := by
-  rw [(prevSlot_eq_some_iff_nextSlot_eq_some τ e e' ℓ η η').mp h]; rfl
+  simp [(prevSlot_eq_some_iff_nextSlot_eq_some τ e e' ℓ η η').mp h]
 
 /-- **Fan-out `≤ 1`:** at most one downstream `(e, η)` consumes output slot `(e', ℓ, η')`. -/
 theorem prevSlot_unique {k m : ℕ} {τ : Schedule k m} {e₁ e₂ e' : Fin m} {ℓ : Fin k}
@@ -329,15 +308,13 @@ theorem card_consumers_eq {k m : ℕ} (τ : Schedule k m) (e' : Fin m) (ℓ : Fi
       if (nextSlot τ e' ℓ η').isSome then 1 else 0 := by
   cases hn : nextSlot τ e' ℓ η' with
   | none =>
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, card_eq_zero,
-      filter_eq_empty_iff, mem_univ, forall_true_left]
-    exact fun _ hp => Bool.noConfusion (hn ▸ isSome_nextSlot_of_prevSlot hp)
+    simp [prevSlot_eq_some_iff_nextSlot_eq_some, hn]
   | some p₀ =>
-    simp only [Option.isSome_some, ↓reduceIte]
-    rw [show (univ.filter fun p : Fin m × Fin 3 => prevSlot τ p.1 ℓ p.2 = some (e', η')) = {p₀} by
-      ext ⟨e, η⟩
-      rw [mem_filter, mem_singleton, and_iff_right (mem_univ _),
-        prevSlot_eq_some_iff_nextSlot_eq_some, hn, Option.some.injEq, eq_comm], card_singleton]
+    rw [Option.isSome_some, ite_eq_left rfl, ← card_singleton p₀]
+    congr 1
+    ext ⟨e, η⟩
+    rw [mem_filter, mem_singleton, and_iff_right (mem_univ _),
+      prevSlot_eq_some_iff_nextSlot_eq_some, hn, Option.some.injEq, eq_comm]
 
 /-! ### Section 3: Abstract `k`-tape `EpochSystem` and live-slot bipartite factor graph -/
 
@@ -458,10 +435,11 @@ private def EpochLocalHolds {c_α c_blk : ℕ} (τ : Schedule k m)
   ∃ (α_in : Control) (win_in : Fin k → Fin 3 → BlockVal),
     (if he0 : e.val = 0 then α_in = S.initControl
       else (fun bit => y (.inl (⟨e.val - 1, by omega⟩, bit))) = codeControl α_in) ∧
-    (∀ ℓ η, prevSlot τ e ℓ η = none → win_in ℓ η = S.blankBlock) ∧
-    (∀ ℓ η e' η' (hprev : prevSlot τ e ℓ η = some (e', η')),
-      (fun bit => y (.inr (⟨e', ℓ, η', isSome_nextSlot_of_prevSlot hprev⟩, bit))) =
-        codeBlock (win_in ℓ η)) ∧
+    (∀ ℓ η, match hprev : prevSlot τ e ℓ η with
+      | none => win_in ℓ η = S.blankBlock
+      | some (e', η') =>
+        (fun bit => y (.inr (⟨e', ℓ, η', isSome_nextSlot_of_prevSlot hprev⟩, bit))) =
+          codeBlock (win_in ℓ η)) ∧
     let out := S.stepEpoch e we α_in win_in
     out.shift = τ e ∧
     (if hlast : e.val + 1 < m then
@@ -484,7 +462,7 @@ private theorem liveWireSrc_lt_tgt {c_α c_blk : ℕ} (τ : Schedule k m)
     (w : LiveWire τ c_α c_blk) :
     liveWireSrc τ w < liveWireTgt τ w := by
   rcases w with ⟨b, _⟩ | ⟨⟨e', ℓ, η', hlive⟩, _⟩
-  · simp only [liveWireSrc, liveWireTgt, Fin.lt_def]; omega
+  · exact Nat.lt_succ_self b.val
   · obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hlive
     simp only [liveWireSrc, liveWireTgt, hp, Option.get_some]
     exact (prevSlot_eq_some_iff.mp
@@ -497,21 +475,23 @@ private theorem epochLocalHolds_congr {c_α c_blk : ℕ} (τ : Schedule k m)
     (we : EpochWitness) :
     S.EpochLocalHolds τ codeControl codeBlock e y we ↔
       S.EpochLocalHolds τ codeControl codeBlock e y' we := by
-  unfold EpochLocalHolds
   refine exists_congr fun α_in => exists_congr fun win_in =>
-    and_congr ?_ (and_congr Iff.rfl (and_congr ?_ (and_congr Iff.rfl (and_congr ?_ ?_))))
+    and_congr ?_ (and_congr ?_ (and_congr Iff.rfl (and_congr ?_ ?_)))
   · split_ifs with he0
     · exact Iff.rfl
-    · rw [funext fun bit => h _ (Or.inr (Fin.ext (by simp only [liveWireTgt]; omega)))]
-  · refine forall_congr' fun ℓ => forall_congr' fun η =>
-      forall_congr' fun e' => forall_congr' fun η' => forall_congr' fun hprev => ?_
-    have hnext := (prevSlot_eq_some_iff_nextSlot_eq_some τ e e' ℓ η η').mp hprev
-    rw [funext fun bit => h _ (Or.inr (by simp only [liveWireTgt, hnext, Option.get_some]))]
+    · rw [funext fun bit => h (.inl (⟨e.val - 1, by omega⟩, bit))
+        (Or.inr (Fin.ext (Nat.sub_add_cancel (Nat.pos_of_ne_zero he0))))]
+  · refine forall_congr' fun ℓ => forall_congr' fun η => ?_
+    split
+    · exact Iff.rfl
+    · next e' η' hprev =>
+      have hnext := (prevSlot_eq_some_iff_nextSlot_eq_some τ e e' ℓ η η').mp hprev
+      rw [funext fun bit => h _ (Or.inr (by simp only [liveWireTgt, hnext, Option.get_some]))]
   · split_ifs with hlast
     · rw [funext fun bit => h _ (Or.inl rfl)]
     · exact Iff.rfl
-  · refine forall_congr' fun ℓ => forall_congr' fun η' => forall_congr' fun hlive => ?_
-    rw [funext fun bit => h _ (Or.inl rfl)]
+  · exact forall_congr' fun ℓ => forall_congr' fun η' => forall_congr' fun hlive => by
+      rw [funext fun bit => h _ (Or.inl rfl)]
 
 /-- Live-slot Boolean network on `Fin m` epoch vertices before subdivision (zero wires on
 unconsumed output slots). -/
@@ -567,9 +547,9 @@ private theorem tapes_runUpTo_eq_of_untouched (w : Fin m → EpochWitness) {ℓ 
   induction i₂, hle using Nat.le_induction with
   | base => rfl
   | succ i₂ hle ih =>
-    have hi₂m : i₂ < m := by omega
-    rw [S.runUpTo_succ_of_lt w hi₂m, stepGlobal]; dsimp only
-    rw [ite_eq_right (hnot ⟨i₂, hi₂m⟩ hle (Nat.lt_succ_self i₂))]
+    rw [S.runUpTo_succ_of_lt w (by omega), stepGlobal]
+    dsimp only
+    rw [ite_eq_right (hnot ⟨i₂, by omega⟩ hle (Nat.lt_succ_self i₂))]
     exact ih (by omega) fun j hj₁ hj₂ => hnot j hj₁ (by omega)
 
 private theorem tapes_runUpTo_succ_port (w : Fin m → EpochWitness) (j : Fin m) (ℓ : Fin k)
@@ -577,9 +557,12 @@ private theorem tapes_runUpTo_succ_port (w : Fin m → EpochWitness) (j : Fin m)
     (S.runUpTo w (j.val + 1)).tapes ℓ ((S.runUpTo w j.val).headBlock (some ℓ) + (η' : ℕ) - 1) =
       (S.epochStepAt w j).outWindow ℓ η' := by
   have := η'.isLt
-  rw [S.runUpTo_succ_of_lt w j.isLt, stepGlobal, epochStepAt]; dsimp only
-  rw [ite_eq_left (by rw [abs_le]; omega)]
-  exact congrArg ((S.epochStepAt w j).outWindow ℓ) (Fin.ext (by dsimp only; omega))
+  rw [S.runUpTo_succ_of_lt w j.isLt, stepGlobal, epochStepAt]
+  dsimp only
+  rw [ite_eq_left (abs_le.mpr (by omega))]
+  exact congrArg ((S.epochStepAt w j).outWindow ℓ) (Fin.ext (by
+    dsimp only
+    omega))
 
 private theorem control_runUpTo_succ (w : Fin m → EpochWitness) (e : Fin m) :
     (S.runUpTo w (e.val + 1)).control = (S.epochStepAt w e).nextControl := by
@@ -601,63 +584,14 @@ private theorem trueWinIn_eq {τ : Schedule k m} (w : Fin m → EpochWitness) (e
     S.headBlock_runUpTo_eq_scheduleBlock w τ (hn.trans e.isLt.le) fun j hj => hpref j (by omega)
   cases hprev : prevSlot τ e ℓ η with
   | none =>
-    rw [S.tapes_runUpTo_eq_of_untouched w (Nat.zero_le e.val) e.isLt.le fun j _ hje => by
-      rw [hhead j.val hje.le]; exact prevSlot_eq_none_iff.mp hprev j hje]
-    rfl
+    exact S.tapes_runUpTo_eq_of_untouched w (Nat.zero_le e.val) e.isLt.le fun j _ hje =>
+      hhead j.val hje.le ▸ prevSlot_eq_none_iff.mp hprev j hje
   | some p =>
-    rcases p with ⟨e', η'⟩
     obtain ⟨hlt, hpb, hbetween⟩ := prevSlot_eq_some_iff.mp hprev
-    rw [S.tapes_runUpTo_eq_of_untouched w hlt e.isLt.le (fun j hj₁ hj₂ => by
-      rw [hhead j.val hj₂.le]; exact hbetween j hj₁ hj₂), ← hpb, portBlock,
-      congrFun (hhead e'.val hlt.le).symm (some ℓ)]
-    exact S.tapes_runUpTo_succ_port w e' ℓ η'
-
-private theorem epochLocalHolds_step_at {c_α c_blk : ℕ}
-    (τ : Schedule k m) {codeControl : Control → Fin c_α → Bool}
-    {codeBlock : BlockVal → Fin c_blk → Bool} (hctrl : Injective codeControl)
-    (hblk : Injective codeBlock) (y : LiveWire τ c_α c_blk → Bool)
-    (w : Fin m → EpochWitness) (e : Fin m)
-    (he : S.EpochLocalHolds τ codeControl codeBlock e y (w e))
-    (ih_tr : ∀ j : Fin m, j.val < e.val → S.trajectory w j = τ j)
-    (ih_ctrl : ∀ b : Fin (m - 1), b.val < e.val →
-      (fun bit => y (.inl (b, bit))) = codeControl (S.runUpTo w (b.val + 1)).control)
-    (ih_slot : ∀ s : LiveSlot τ, s.epoch.val < e.val →
-      (fun bit => y (.inr (s, bit))) =
-        codeBlock ((S.epochStepAt w s.epoch).outWindow s.tape s.port)) :
-    S.trajectory w e = τ e ∧
-      (if hlt_m : e.val + 1 < m then
-        (fun bit => y (.inl (⟨e.val, by omega⟩, bit))) =
-          codeControl (S.epochStepAt w e).nextControl
-      else S.isAccept (S.epochStepAt w e).nextControl = true) ∧
-      ∀ ℓ η' (hlive : (nextSlot τ e ℓ η').isSome = true),
-        (fun bit => y (.inr (⟨e, ℓ, η', hlive⟩, bit))) =
-          codeBlock ((S.epochStepAt w e).outWindow ℓ η') := by
-  obtain ⟨α_in, win_in, hα, hwin_none, hwin_some, hshift, hout_ctrl, hout_slot⟩ := he
-  have hα_eq : α_in = (S.runUpTo w e.val).control := by
-    split_ifs at hα with he0
-    · rwa [he0, runUpTo_zero]
-    · have hprev := ih_ctrl ⟨e.val - 1, by omega⟩ (by dsimp only; omega)
-      rw [show (⟨e.val - 1,
-          by omega⟩ : Fin (m - 1)).val + 1 = e.val by dsimp only; omega] at hprev
-      exact hctrl (hα.symm.trans hprev)
-  have hhead_e := S.headBlock_runUpTo_eq_scheduleBlock w τ e.isLt.le ih_tr
-  have hwin_eq : win_in = fun ℓ (η : Fin 3) =>
-      (S.runUpTo w e.val).tapes ℓ ((S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1) := by
-    funext ℓ η
-    have hpb : portBlock τ e ℓ η = (S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1 := by
-      rw [portBlock, congrFun hhead_e (some ℓ)]
-    rw [← hpb, S.trueWinIn_eq w e ih_tr ℓ η]
-    cases hprev : prevSlot τ e ℓ η with
-    | none => exact hwin_none ℓ η hprev
-    | some p =>
-      exact hblk ((hwin_some ℓ η p.1 p.2 hprev).symm.trans
-        (ih_slot ⟨p.1, ℓ, p.2, isSome_nextSlot_of_prevSlot hprev⟩
-          (prevSlot_eq_some_iff.mp hprev).1))
-  have hstep_eq : S.stepEpoch e (w e) α_in win_in = S.epochStepAt w e := by
-    rw [hα_eq, hwin_eq]
-    rfl
-  rw [hstep_eq] at hshift hout_ctrl hout_slot
-  exact ⟨hshift, by split_ifs with hlt_m <;> simpa [hlt_m] using hout_ctrl, hout_slot⟩
+    rw [S.tapes_runUpTo_eq_of_untouched w hlt e.isLt.le (fun j hj₁ hj₂ =>
+        hhead j.val hj₂.le ▸ hbetween j hj₁ hj₂), ← hpb, portBlock,
+      congrFun (hhead p.1.val hlt.le).symm (some ℓ)]
+    exact S.tapes_runUpTo_succ_port w p.1 ℓ p.2
 
 private theorem forall_epochLocalHolds_iff {c_α c_blk : ℕ} [NeZero m]
     (τ : Schedule k m) {codeControl : Control → Fin c_α → Bool}
@@ -671,69 +605,68 @@ private theorem forall_epochLocalHolds_iff {c_α c_blk : ℕ} [NeZero m]
   · intro hall
     have hpref (n : ℕ) (hn : n ≤ m) :
         (∀ j : Fin m, j.val < n → S.trajectory w j = τ j) ∧
-        (∀ b : Fin (m - 1), b.val < n →
-          (fun bit => y (.inl (b, bit))) = codeControl (S.runUpTo w (b.val + 1)).control) ∧
-        (∀ s : LiveSlot τ, s.epoch.val < n →
-          (fun bit => y (.inr (s, bit))) =
-            codeBlock ((S.epochStepAt w s.epoch).outWindow s.tape s.port)) := by
+        (∀ u : LiveWire τ c_α c_blk, (liveWireSrc τ u).val < n →
+          y u = S.trueWires τ codeControl codeBlock w u) ∧
+        (n = m → S.accepts w = true) := by
       induction n with
-      | zero => exact ⟨by intro _ h; omega, by intro _ h; omega, by intro _ h; omega⟩
+      | zero => exact ⟨fun _ h => by omega, fun _ h => by omega, fun h => by omega⟩
       | succ n ih =>
-        obtain ⟨ih_tr, ih_ctrl, ih_slot⟩ := ih (by omega)
+        obtain ⟨ih_tr, ih_y, _⟩ := ih (by omega)
         let e : Fin m := ⟨n, by omega⟩
-        obtain ⟨hshift, hout_ctrl, hout_slot⟩ :=
-          S.epochLocalHolds_step_at τ hctrl hblk y w e (hall e) ih_tr ih_ctrl ih_slot
-        refine ⟨fun j hj => ?_, fun b hb => ?_, fun s hs => ?_⟩
-        · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | hj
-          · exact ih_tr j hj
-          · obtain rfl : j = e := Fin.ext hj
-            exact hshift
-        · rcases Nat.lt_succ_iff_lt_or_eq.mp hb with hb | hb
-          · exact ih_ctrl b hb
-          · have hbm := b.isLt
-            simp only [show e.val + 1 < m by dsimp only [e]; omega, ↓reduceDIte,
-              show (⟨e.val, by dsimp only [e]; omega⟩ : Fin (m - 1)) = b from Fin.ext hb.symm]
-              at hout_ctrl
-            rw [hout_ctrl, hb, S.control_runUpTo_succ w e]
-        · rcases Nat.lt_succ_iff_lt_or_eq.mp hs with hs | hs
-          · exact ih_slot s hs
-          · rcases s with ⟨e', ℓ, η', hlive⟩
-            obtain rfl : e' = e := Fin.ext hs
-            exact hout_slot ℓ η' hlive
-    obtain ⟨htr_all, hctrl_all, hslot_all⟩ := hpref m le_rfl
-    let elast : Fin m := ⟨m - 1, by omega⟩
-    have hout_last :=
-      (S.epochLocalHolds_step_at τ hctrl hblk y w elast (hall elast)
-        (fun j _ => htr_all j j.isLt) (fun b _ => hctrl_all b (by omega))
-        (fun s _ => hslot_all s s.epoch.isLt)).2.1
-    simp only [show ¬ elast.val + 1 < m by dsimp only [elast]; omega, ↓reduceDIte] at hout_last
-    refine ⟨funext ?_, ?_, funext fun j => htr_all j j.isLt⟩
-    · rintro (⟨b, bit⟩ | ⟨s, bit⟩)
-      · exact congrFun (hctrl_all b (by omega)) bit
-      · exact congrFun (hslot_all s s.epoch.isLt) bit
-    · rw [accepts, show S.runUpTo w m = S.runUpTo w (elast.val + 1) from
-        congrArg (S.runUpTo w) (by dsimp only [elast]; omega), S.control_runUpTo_succ w elast]
-      exact hout_last
+        obtain ⟨α_in, win_in, hα, hwin, hshift, hout_ctrl, hout_slot⟩ := hall e
+        obtain rfl : α_in = (S.runUpTo w n).control := by
+          split_ifs at hα with he0
+          · rwa [show n = 0 from he0, runUpTo_zero]
+          · have hn0 : n ≠ 0 := he0
+            refine hctrl <| hα.symm.trans <| funext fun bit => ?_
+            simpa only [trueWires, Nat.sub_add_cancel (Nat.pos_of_ne_zero hn0)] using
+              ih_y (.inl (⟨n - 1, by omega⟩, bit)) (show n - 1 < n by omega)
+        obtain rfl : win_in = fun ℓ (η : Fin 3) =>
+            (S.runUpTo w n).tapes ℓ ((S.runUpTo w n).headBlock (some ℓ) + (η : ℕ) - 1) := by
+          funext ℓ η
+          rw [congrFun (S.headBlock_runUpTo_eq_scheduleBlock w τ e.isLt.le ih_tr) (some ℓ),
+            ← portBlock, S.trueWinIn_eq w e ih_tr ℓ η]
+          have h := hwin ℓ η
+          split at h
+          · next hprev => exact hprev.symm ▸ h
+          · next e' η' hprev =>
+            rw [hprev]
+            exact hblk <| h.symm.trans <| funext fun bit =>
+              ih_y (.inr (⟨e', ℓ, η', isSome_nextSlot_of_prevSlot hprev⟩, bit))
+                (prevSlot_eq_some_iff.mp hprev).1
+        refine ⟨fun j hj => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (ih_tr j)
+            fun h => (Fin.ext h : j = e) ▸ hshift,
+          fun u hu => (Nat.lt_succ_iff_lt_or_eq.mp hu).elim (ih_y u) fun h => ?_,
+          fun hnm => ?_⟩
+        · rcases u with ⟨b, bit⟩ | ⟨⟨e', ℓ, η', hlive⟩, bit⟩
+          · simp only [liveWireSrc] at h
+            have hnb : n < m - 1 := h ▸ b.isLt
+            have hlt : e.val + 1 < m := Nat.add_lt_of_lt_sub hnb
+            have hbe : (⟨e.val, hnb⟩ : Fin (m - 1)) = b := Fin.ext h.symm
+            simp only [hlt, ↓reduceDIte] at hout_ctrl
+            simpa only [trueWires, ← hbe, S.control_runUpTo_succ w e, epochStepAt] using
+              congrFun hout_ctrl bit
+          · obtain rfl : e' = e := Fin.ext h
+            exact congrFun (hout_slot ℓ η' hlive) bit
+        · simp only [show ¬ e.val + 1 < m from hnm ▸ Nat.lt_irrefl m, ↓reduceDIte] at hout_ctrl
+          rwa [accepts, congrArg (S.runUpTo w) hnm.symm, S.control_runUpTo_succ w e]
+    obtain ⟨htr, hy, hacc⟩ := hpref m le_rfl
+    exact ⟨funext fun u => hy u (liveWireSrc τ u).isLt, hacc rfl, funext fun j => htr j j.isLt⟩
   · rintro ⟨rfl, hacc, htr⟩ e
     have hhead_e := S.headBlock_runUpTo_eq_scheduleBlock w τ e.isLt.le fun j _ => congrFun htr j
-    have hpb (ℓ : Fin k) (η : Fin 3) :
-        portBlock τ e ℓ η = (S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1 := by
-      rw [portBlock, congrFun hhead_e (some ℓ)]
     refine ⟨(S.runUpTo w e.val).control,
       fun ℓ η => (S.runUpTo w e.val).tapes ℓ ((S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1),
-      ?_, fun ℓ η hp => ?_, fun ℓ η e' η' hp => ?_, congrFun htr e, ?_, fun _ _ _ => rfl⟩
+      ?_, fun ℓ η => ?_, congrFun htr e, ?_, fun _ _ _ => rfl⟩
     · split_ifs with he0
-      · rw [he0]; rfl
-      · exact funext fun bit => by simp only [trueWires, show e.val - 1 + 1 = e.val by omega]
-    · dsimp only
-      rw [← hpb ℓ η, S.trueWinIn_eq w e (fun j _ => congrFun htr j) ℓ η, hp]
-    · dsimp only
-      rw [← hpb ℓ η, S.trueWinIn_eq w e (fun j _ => congrFun htr j) ℓ η, hp]; rfl
+      · simp only [he0, runUpTo_zero, initGlobalState]
+      · simp only [trueWires, Nat.sub_add_cancel (Nat.pos_of_ne_zero he0)]
+    · have h := S.trueWinIn_eq w e (fun j _ => congrFun htr j) ℓ η
+      rw [portBlock, ← congrFun hhead_e (some ℓ)] at h
+      split <;> next hprev => simp only [h, hprev, trueWires]
     · split_ifs with hlast
-      · exact funext fun bit => by simp only [trueWires, S.control_runUpTo_succ w e]; rfl
-      · rw [accepts, show S.runUpTo w m = S.runUpTo w (e.val + 1) from
+      · simp only [trueWires, S.control_runUpTo_succ w e, epochStepAt]
+      · rwa [accepts, show S.runUpTo w m = S.runUpTo w (e.val + 1) from
           congrArg (S.runUpTo w) (by omega), S.control_runUpTo_succ w e] at hacc
-        exact hacc
 
 /-- **Factor-graph contraction `Z(H_τ)`** counts accepting witness sequences with schedule `τ`. -/
 theorem contraction_liveFactorGraph [Fintype EpochWitness] [NeZero m] {c_α c_blk : ℕ}
@@ -744,22 +677,10 @@ theorem contraction_liveFactorGraph [Fintype EpochWitness] [NeZero m] {c_α c_bl
       #(univ.filter fun w : Fin m → EpochWitness => S.accepts w = true ∧ S.trajectory w = τ) := by
   classical
   rw [liveFactorGraph, TensorNetwork.contraction_subdivide, TensorNetwork.contraction]
-  have hcard (y : LiveWire τ c_α c_blk → Bool) (e : Fin m) :
-      (S.liveBinaryNetwork τ codeControl codeBlock).tensor e y =
-        ∑ we : EpochWitness, if S.EpochLocalHolds τ codeControl codeBlock e y we then 1 else 0 :=
-    card_filter _ _
-  have hprod (y : LiveWire τ c_α c_blk → Bool) :
-      (∏ e : Fin m, ∑ we : EpochWitness,
-        if S.EpochLocalHolds τ codeControl codeBlock e y we then (1 : ℕ) else 0) =
-      ∑ w : Fin m → EpochWitness,
-        if ∀ e, S.EpochLocalHolds τ codeControl codeBlock e y (w e) then 1 else 0 := by
-    rw [Finset.prod_univ_sum]
-    simp only [Fintype.piFinset_univ, Fintype.prod_boole]
-    refine sum_congr rfl fun w _ => ?_
-    by_cases h : ∀ e, S.EpochLocalHolds τ codeControl codeBlock e y (w e) <;>
-      simp only [h, ↓reduceIte]
-  simp only [hcard, hprod, S.forall_epochLocalHolds_iff τ hctrl hblk]
-  rw [sum_comm, card_eq_sum_ones, sum_filter]
+  dsimp only [liveBinaryNetwork]
+  simp only [card_filter, Finset.prod_univ_sum, Fintype.piFinset_univ,
+    Fintype.prod_boole, S.forall_epochLocalHolds_iff τ hctrl hblk]
+  rw [sum_comm]
   refine sum_congr rfl fun w _ => ?_
   rw [sum_eq_single (S.trueWires τ codeControl codeBlock w)]
   · simp only [true_and]
@@ -775,8 +696,9 @@ theorem sum_contraction_liveFactorGraph [Fintype EpochWitness] [NeZero m] {c_α 
   classical
   simp only [S.contraction_liveFactorGraph _ hctrl hblk]
   rw [← card_biUnion]
-  · congr 1; ext w
-    simp only [mem_biUnion, mem_univ, mem_filter, true_and, exists_and_left, exists_eq', and_true]
+  · congr 1
+    ext w
+    simp
   · intro τ₁ _ τ₂ _ hne
     exact disjoint_left.mpr fun w hw₁ hw₂ =>
       hne ((mem_filter.mp hw₁).2.2.symm.trans (mem_filter.mp hw₂).2.2)
@@ -785,20 +707,21 @@ theorem sum_contraction_liveFactorGraph [Fintype EpochWitness] [NeZero m] {c_α 
 theorem card_liveFactorGraph_edges_eq {c_α c_blk : ℕ} (τ : Schedule k m) :
     Fintype.card (LiveWire τ c_α c_blk ⊕ LiveWire τ c_α c_blk) =
       2 * ((m - 1) * c_α + Fintype.card (LiveSlot τ) * c_blk) := by
-  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]; ring
+  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
+  ring
 
 /-- **Schedule-uniform edge bound** `≤ 2 * m * (3 * k * c_blk + c_α)`. -/
 theorem card_liveFactorGraph_edges_le {c_α c_blk : ℕ} (τ : Schedule k m) :
     Fintype.card (LiveWire τ c_α c_blk ⊕ LiveWire τ c_α c_blk) ≤
       2 * m * (3 * k * c_blk + c_α) := by
   rw [card_liveFactorGraph_edges_eq]
-  have hlive_le : Fintype.card (LiveSlot τ) ≤ 3 * k * m :=
+  have hlive : Fintype.card (LiveSlot τ) ≤ 3 * k * m :=
     (Fintype.card_le_of_injective (fun s : LiveSlot τ => (s.epoch, s.tape, s.port))
-      fun s₁ s₂ h => by cases s₁; cases s₂; simpa using h).trans_eq
-      (by simp only [Fintype.card_prod, Fintype.card_fin]; ring)
-  exact (Nat.mul_le_mul_left 2 (Nat.add_le_add
-    (Nat.mul_le_mul_right c_α (Nat.sub_le m 1))
-    (Nat.mul_le_mul_right c_blk hlive_le))).trans_eq (by ring)
+      fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by simpa using h).trans_eq <| by
+        simp only [Fintype.card_prod, Fintype.card_fin]
+        ring
+  have hsub : m - 1 ≤ m := Nat.sub_le m 1
+  nlinarith
 
 /-- **Maximum-degree bound** `Δ₀ ≤ max 2 (6 * k * c_blk + 2 * c_α)` by fan-out `≤ 1`. -/
 theorem maxDegreeLE_liveFactorGraph [Fintype EpochWitness] {c_α c_blk : ℕ}
@@ -813,43 +736,32 @@ theorem maxDegreeLE_liveFactorGraph [Fintype EpochWitness] {c_α c_blk : ℕ}
       (hf : Set.InjOn f A) : A.ncard ≤ 3 * k * c_blk + c_α :=
     (Set.ncard_le_ncard_of_injOn f (fun _ _ => Set.mem_univ _) hf (Set.toFinite _)).trans_eq <| by
       rw [Set.ncard_univ, Nat.card_eq_fintype_card]
-      simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]; ring
+      simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
+      ring
   have hout : {w : LiveWire τ c_α c_blk | liveWireSrc τ w = e}.ncard ≤ 3 * k * c_blk + c_α :=
     hbound (f := fun | .inl (_, bit) => .inl bit | .inr (s, bit) => .inr ((s.tape, s.port), bit))
       fun w₁ he₁ w₂ he₂ heq => by
-        rcases w₁ with ⟨b₁, _⟩ | ⟨⟨_, _, _, _⟩, _⟩ <;>
-          rcases w₂ with ⟨b₂, _⟩ | ⟨⟨_, _, _, _⟩, _⟩
-        · simp only [Set.mem_ofPred_eq, liveWireSrc, Fin.ext_iff] at he₁ he₂
-          obtain rfl := Sum.inl.inj heq
-          exact congrArg Sum.inl (Prod.ext (Fin.ext (he₁.trans he₂.symm)) rfl)
-        · exact absurd heq Sum.inl_ne_inr
-        · exact absurd heq Sum.inr_ne_inl
-        · simp only [Set.mem_ofPred_eq, liveWireSrc] at he₁ he₂
-          obtain ⟨⟨rfl, rfl⟩, rfl⟩ := Prod.mk.inj (Sum.inr.inj heq)
-          subst he₁ he₂; rfl
+        cases w₁ <;> cases w₂ <;> simp_all only [Set.mem_ofPred_eq, liveWireSrc, Sum.inl.injEq,
+          Sum.inr.injEq, Prod.mk.injEq, reduceCtorEq]
+        · exact Prod.ext (Fin.ext (by simp_all [Fin.ext_iff])) heq
+        · exact Prod.ext (LiveSlot.ext (he₁.trans he₂.symm) heq.1.1 heq.1.2) heq.2
   have hin : {w : LiveWire τ c_α c_blk | liveWireTgt τ w = e}.ncard ≤ 3 * k * c_blk + c_α :=
     hbound (f := fun
       | .inl (_, bit) => .inl bit
       | .inr (s, bit) => .inr ((s.tape, ((nextSlot τ s.epoch s.tape s.port).get s.isLive).2), bit))
       fun w₁ he₁ w₂ he₂ heq => by
-        rcases w₁ with ⟨b₁, _⟩ | ⟨⟨e₁, ℓ₁, η₁, h₁⟩, _⟩ <;>
-          rcases w₂ with ⟨b₂, _⟩ | ⟨⟨e₂, ℓ₂, η₂, h₂⟩, _⟩
-        · simp only [Set.mem_ofPred_eq, liveWireTgt, Fin.ext_iff] at he₁ he₂
-          obtain rfl := Sum.inl.inj heq
-          exact congrArg Sum.inl (Prod.ext (Fin.ext (by omega : b₁.val = b₂.val)) rfl)
-        · exact absurd heq Sum.inl_ne_inr
-        · exact absurd heq Sum.inr_ne_inl
-        · simp only [Set.mem_ofPred_eq, liveWireTgt] at he₁ he₂
-          simp only [Sum.inr.injEq, Prod.mk.injEq] at heq
-          obtain ⟨⟨rfl, hη⟩, rfl⟩ := heq
-          set p₁ := (nextSlot τ e₁ ℓ₁ η₁).get h₁
-          have hp_eq : p₁ = (nextSlot τ e₂ ℓ₁ η₂).get h₂ := Prod.ext (he₁.trans he₂.symm) hη
-          have hpv₁ := (prevSlot_eq_some_iff_nextSlot_eq_some τ p₁.1 e₁ ℓ₁ p₁.2 η₁).mpr
+        rcases w₁ with ⟨b₁, bit₁⟩ | ⟨⟨e₁, ℓ₁, η₁, h₁⟩, bit₁⟩ <;>
+          rcases w₂ with ⟨b₂, bit₂⟩ | ⟨⟨e₂, ℓ₂, η₂, h₂⟩, bit₂⟩ <;>
+          simp only [Set.mem_ofPred_eq, liveWireTgt, Sum.inl.injEq, Sum.inr.injEq,
+            Prod.mk.injEq, reduceCtorEq] at he₁ he₂ heq ⊢
+        · exact ⟨Fin.ext (by grind [Fin.ext_iff]), heq⟩
+        · obtain ⟨⟨rfl, hη⟩, rfl⟩ := heq
+          have hp₁ := (prevSlot_eq_some_iff_nextSlot_eq_some τ _ e₁ ℓ₁ _ η₁).mpr
             (Option.some_get h₁).symm
-          have hpv₂ := (prevSlot_eq_some_iff_nextSlot_eq_some τ p₁.1 e₂ ℓ₁ p₁.2 η₂).mpr
-            (by rw [hp_eq]; exact (Option.some_get h₂).symm)
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hpv₁.symm.trans hpv₂))
-          rfl
+          have hp₂ := (prevSlot_eq_some_iff_nextSlot_eq_some τ _ e₂ ℓ₁ _ η₂).mpr
+            ((Prod.ext (he₁.trans he₂.symm) hη : _ = _) ▸ (Option.some_get h₂).symm)
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hp₁.symm.trans hp₂))
+          exact ⟨rfl, rfl⟩
   exact (((Set.ncard_le_ncard (fun _ hw => hw) (Set.toFinite _)).trans
     (Set.ncard_union_le _ _)).trans (Nat.add_le_add hout hin)).trans
     ((le_of_eq (by ring)).trans (le_max_right _ _))
@@ -875,57 +787,33 @@ theorem exists_depth_savitchHPV_le {t s : ℝ} (ht : 1 < t) (hs : 0 < s)
         2 * s * Real.logb 2 (2 + R) := by
   intro R
   have hsqrt_pos : 0 < Real.sqrt (Real.logb 2 t) :=
-    Real.sqrt_pos.mpr (Real.logb_pos (by norm_num) ht)
+    Real.sqrt_pos.mpr (Real.logb_pos one_lt_two ht)
   have hR_gt_one : 1 < R :=
     (one_lt_div (mul_pos hs hsqrt_pos)).mpr ((lt_div_iff₀ hsqrt_pos).mp hslt)
-  have hlogR_pos : 0 < Real.logb 2 R := Real.logb_pos (by norm_num) hR_gt_one
   let d : ℕ := ⌊Real.logb 2 R⌋₊ + 1
-  have hR_lt : R < (2 : ℝ) ^ d := by real_log [d, Real.logb, Nat.lt_floor_add_one (Real.logb 2 R)]
-  have h2d_pos : (0 : ℝ) < (2 : ℝ) ^ d := by positivity
-  have hleaf_le : t / ((2 : ℝ) ^ d * Real.sqrt (Real.logb 2 t)) ≤ s := by
-    rw [show t / ((2 : ℝ) ^ d * Real.sqrt (Real.logb 2 t)) = s * (R / (2 : ℝ) ^ d) by
-      dsimp only [R]; field_simp [hs.ne', hsqrt_pos.ne', h2d_pos.ne']]
-    exact mul_le_of_le_one_right hs.le ((div_le_one h2d_pos).mpr hR_lt.le)
-  refine ⟨d, hleaf_le, ?_⟩
+  have hR_lt : R < (2 : ℝ) ^ d := by
+    real_log [d, Real.logb, Nat.lt_floor_add_one (Real.logb 2 R)]
+  have hleaf : t / ((2 : ℝ) ^ d * Real.sqrt (Real.logb 2 t)) ≤ s := by real_log [R, hR_lt]
   have hd_le : (d : ℝ) ≤ Real.logb 2 R + 1 := by
     dsimp only [d]
-    cast_linarith [Nat.floor_le hlogR_pos.le]
-  have h4R : 4 * R ≤ (2 + R) ^ 2 := by
-    linarith [sq_nonneg (R - 2), sub_sq R 2, add_sq (2 : ℝ) R]
-  have hlog : 2 + Real.logb 2 R ≤ 2 * Real.logb 2 (2 + R) := by real_log [Real.logb, h4R]
-  have hds := mul_le_mul_of_nonneg_right hd_le hs.le
-  have hslog := mul_le_mul_of_nonneg_left hlog hs.le
-  rw [add_mul, one_mul] at hds
-  rw [mul_add, ← mul_assoc] at hslog
-  linarith
-
-private theorem sqrt_four_eq_two : Real.sqrt 4 = 2 := by
-  rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.sqrt_sq (by norm_num)]
-
-private theorem logb_two_sixteen : Real.logb 2 (16 : ℝ) = 4 := by
-  real_log [Real.logb, Real.log_pos one_lt_two]
+    cast_linarith [Nat.floor_le (Real.logb_pos one_lt_two hR_gt_one).le]
+  have hlog : 2 + Real.logb 2 R ≤ 2 * Real.logb 2 (2 + R) := by
+    real_log [Real.logb, show 4 * R ≤ (2 + R) ^ 2 by nlinarith]
+  exact ⟨d, hleaf, by nlinarith⟩
 
 /-- **Non-asymptotic compression bound at `s = t / log₂ t` (`t ≥ 16`).** -/
 theorem hybridSavitchHPVEnvelope_div_logb_le {t : ℝ} (ht : 16 ≤ t) :
     hybridSavitchHPVEnvelope t (t / Real.logb 2 t) ≤
       t * Real.logb 2 (Real.logb 2 t) / Real.logb 2 t := by
   set L := Real.logb 2 t
-  have hL4 : 4 ≤ L := by
-    linarith [Real.logb_le_logb_of_le (b := 2) (by norm_num) (by norm_num) ht, logb_two_sixteen]
-  have ht_pos : 0 < t := by linarith
-  have hL_pos : 0 < L := by linarith
-  have hsqrtL_ge2 : 2 ≤ Real.sqrt L := sqrt_four_eq_two ▸ Real.sqrt_le_sqrt hL4
-  have hsqrtL_pos : 0 < Real.sqrt L := by linarith
-  have hsq : Real.sqrt L * Real.sqrt L = L := Real.mul_self_sqrt hL_pos.le
-  have hratio : t / ((t / L) * Real.sqrt L) = Real.sqrt L := by
-    field_simp [ht_pos.ne', hL_pos.ne', hsqrtL_pos.ne']; linarith [Real.sq_sqrt hL_pos.le]
+  have hL4 : 4 ≤ L := by real_log [L, Real.logb, ht]
+  have hratio : t / ((t / L) * Real.sqrt L) = Real.sqrt L := by real_log
   have hlog_bound : Real.logb 2 (2 + Real.sqrt L) ≤ Real.logb 2 L :=
-    Real.logb_le_logb_of_le (by norm_num) (by linarith)
-      (by linarith [mul_le_mul_of_nonneg_left hsqrtL_ge2 hsqrtL_pos.le])
+    Real.logb_le_logb_of_le one_lt_two (by positivity)
+      (by nlinarith [sq_nonneg (Real.sqrt L - 2), Real.sq_sqrt (by linarith : 0 ≤ L)])
   calc hybridSavitchHPVEnvelope t (t / L)
       ≤ (t / L) * Real.logb 2 (2 + Real.sqrt L) := hratio ▸ min_le_right _ _
-    _ ≤ (t / L) * Real.logb 2 L :=
-        mul_le_mul_of_nonneg_left hlog_bound (div_nonneg ht_pos.le hL_pos.le)
+    _ ≤ (t / L) * Real.logb 2 L := by gcongr
     _ = t * Real.logb 2 L / L := by ring
 
 /-- **Strict dominance over both pure HPV and Savitch (`t > 16`)** at `s = t / log₂ t`. -/
@@ -935,36 +823,17 @@ theorem hybridSavitchHPVEnvelope_div_logb_lt_hpv_and_savitch {t : ℝ} (ht : 16 
       t / Real.sqrt (Real.logb 2 t) < s * Real.logb 2 t := by
   intro s
   set L := Real.logb 2 t
-  have hL4 : 4 < L := by
-    linarith [Real.logb_lt_logb (b := 2) (by norm_num) (by norm_num) ht, logb_two_sixteen]
-  have ht_pos : 0 < t := by linarith
-  have hL_pos : 0 < L := by linarith
+  have hL4 : 4 < L := by real_log [L, Real.logb, ht]
   set u := Real.sqrt L
-  have hu2 : 2 < u := sqrt_four_eq_two ▸ Real.sqrt_lt_sqrt (by norm_num) hL4
-  have hu_pos : 0 < u := by linarith
-  have hsq : u ^ 2 = L := Real.sq_sqrt hL_pos.le
-  have hratio : t / (s * u) = u := by
-    dsimp only [s]; field_simp [ht_pos.ne', hL_pos.ne', hu_pos.ne']; linarith
-  have h2pow : 2 + u < (2 : ℝ) ^ u := by
-    set δ := u - 2
-    have hu_eq : u = 2 + δ := by dsimp only [δ]; ring
-    have hδ_pos : 0 < δ := by linarith
-    have hln : δ / 2 < δ * Real.log 2 := by
-      have := mul_lt_mul_of_pos_left (by linarith [Real.log_two_gt_d9] : (1 / 2 : ℝ) < Real.log 2)
-        hδ_pos
-      linarith
-    have hexp := Real.add_one_le_exp (δ * Real.log 2)
-    rw [show (2 : ℝ) ^ u = 4 * Real.exp (δ * Real.log 2) by
-      rw [hu_eq]
-      real_log]
-    linarith
-  have hlog_lt : Real.logb 2 (2 + u) < u := by real_log [Real.logb, h2pow]
-  refine ⟨?_, by
-    rw [show s * L = t from div_mul_cancel₀ t hL_pos.ne']; exact div_lt_self ht_pos (by linarith)⟩
+  have hu2 : 2 < u := by nlinarith [Real.sq_sqrt (by linarith : 0 ≤ L), Real.sqrt_nonneg L]
+  have hlog_lt : Real.logb 2 (2 + u) < u := by
+    have : (2 : ℝ) ^ u = 4 * Real.exp ((u - 2) * Real.log 2) := by real_log
+    real_log [Real.logb, show 2 + u < (2 : ℝ) ^ u by
+      nlinarith [Real.add_one_le_exp ((u - 2) * Real.log 2), Real.log_two_gt_d9]]
+  refine ⟨?_, by real_log [s, L, hL4]⟩
   calc hybridSavitchHPVEnvelope t s
-      ≤ s * Real.logb 2 (2 + u) := hratio ▸ min_le_right _ _
-    _ < s * u := mul_lt_mul_of_pos_left hlog_lt (div_pos ht_pos hL_pos)
-    _ = t / u := by
-        dsimp only [s]; rw [show Real.logb 2 t = u ^ 2 from hsq.symm]; field_simp [hu_pos.ne']
+      ≤ s * Real.logb 2 (2 + u) := (by real_log [s, L, u] : t / (s * u) = u) ▸ min_le_right _ _
+    _ < s * u := by gcongr
+    _ = t / u := by real_log [s, L, u]
 
 end Cslib.Complexity.HPV

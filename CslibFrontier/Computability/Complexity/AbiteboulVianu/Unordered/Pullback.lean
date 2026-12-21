@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
+import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
 # Quotient-tuple pullback of ordered `FO(LFP)` and `FO(PFP)` formulas
@@ -92,9 +93,8 @@ theorem realize_pairTuple {L : Language.{0, 0}} {α M : Type} [L.Structure M] {k
     (fun p => (pairTuple x y p).realize v) =
       pairTuple (fun i => (x i).realize v) (fun i => (y i).realize v) := by
   funext p
-  refine Fin.addCases (fun i => ?_) (fun i => ?_) p
-  · simp only [pairTuple, Fin.addCases_left]
-  · simp only [pairTuple, Fin.addCases_right]
+  exact Fin.addCases (fun i => by rw [pairTuple_left, pairTuple_left])
+    (fun i => by rw [pairTuple_right, pairTuple_right]) p
 
 /-- Lift a closed-relation formula (context `[]`) into an arbitrary relation context `Γ`. -/
 @[expose] def liftNil {L : Language.{0, 0}} (Γ : List ℕ) {α : Type}
@@ -111,26 +111,28 @@ private theorem checkPolarity_liftNil {L : Language.{0, 0}} (Γ : List ℕ) {α 
     (liftNil Γ φ).checkPolarity LFP.policy.variance s mark = true := by
   rw [liftNil, Operator.Formula.checkPolarity_relabelRel]
   convert Operator.Formula.checkPolarity_false LFP.policy.variance φ s using 2
-  funext _ r; exact nomatch r
+  exact funext fun _ => funext fun r => nomatch r
 
 private theorem realize_liftNil {L : Language.{0, 0}} {Γ : List ℕ} {α M : Type} [L.Structure M]
     (I : Operator.Interpretation LFP.shape M) (φ : LFP.RawFormula L [] α)
     (ρ : Operator.RelEnv Γ M) (v : α → M) :
     (liftNil Γ φ).Realize I ρ v ↔ φ.Realize I ScopedEnv.empty v := by
   rw [liftNil, Operator.Formula.realize_relabelRel]
-  exact iff_of_eq (congrArg (fun e => φ.Realize I e v) (by ext _ r; exact nomatch r))
+  exact iff_of_eq (congrArg (fun e => φ.Realize I e v)
+    (ScopedEnv.ext (funext fun _ => funext fun r => nomatch r)))
 
 /-- Apply a binary `k`-tuple formula in `[]` to two variable mappings. -/
 @[expose] def app2 {L : Language.{0, 0}} {k : ℕ} {α : Type}
     (φ : LFP.RawFormula L [] (Fin k ⊕ Fin k)) (f g : Fin k → α) : LFP.RawFormula L [] α :=
   φ.relabel (Sum.elim f g)
 
-@[simp] private theorem realize_app2 {L : Language.{0, 0}} {k : ℕ} {α M : Type} [L.Structure M]
+private theorem realize_app2 {L : Language.{0, 0}} {k : ℕ} {α M : Type} [L.Structure M]
     (I : Operator.Interpretation LFP.shape M) (φ : LFP.RawFormula L [] (Fin k ⊕ Fin k))
     (f g : Fin k → α) (ρ : Operator.RelEnv [] M) (v : α → M) :
     (app2 φ f g).Realize I ρ v ↔ φ.Realize I ρ (Sum.elim (v ∘ f) (v ∘ g)) := by
-  rw [app2, Operator.Formula.realize_relabel]
-  exact iff_of_eq (congrArg (φ.Realize I ρ) (funext fun | .inl _ => rfl | .inr _ => rfl))
+  rw [app2, Operator.Formula.realize_relabel,
+    show v ∘ Sum.elim f g = Sum.elim (v ∘ f) (v ∘ g) from
+      funext fun | .inl _ => rfl | .inr _ => rfl]
 
 /-- Universal quantifier over a `k`-tuple (derived from `Operator.Formula.exs`). -/
 @[expose] def alls {L : Language.{0, 0}} {Γ : List ℕ} {α : Type} (k : ℕ)
@@ -310,277 +312,167 @@ variable {ltF} {q : ℕ} {M : Type} [L.Structure M] {rank : (Fin k → M) → Fi
 /-- Exact equality semantics of `eqvF`. -/
 theorem realize_eqvF (hr : RankSpec ltF rank) (u w : Fin k → M) :
     (eqvF ltF).Realize ScopedEnv.empty (Sum.elim u w) ↔ rank u = rank w := by
-  simp only [eqvF, LFP.Formula.Realize, Operator.Formula.realize_conj,
-    Operator.Formula.realize_neg, realize_app2, Sum.elim_comp_inr, Sum.elim_comp_inl]
-  have h1 := hr.realize_lt u w
-  have h2 := hr.realize_lt w u
-  dsimp only [LFP.Formula.Realize] at h1 h2
-  rw [h1, h2]
-  exact ⟨fun ⟨ha, hb⟩ => le_antisymm (not_lt.mp hb) (not_lt.mp ha),
-    fun h => ⟨by rw [h]; exact lt_irrefl _, by rw [h]; exact lt_irrefl _⟩⟩
+  have hlt := hr.realize_lt
+  dsimp only [LFP.Formula.Realize] at hlt
+  fo_simp [eqvF, LFP.Formula.Realize, realize_app2, hlt, Fin.ext_iff]
+  omega
 
 private theorem realize_leF (hr : RankSpec ltF rank) (u w : Fin k → M) :
-    (leF ltF).Realize ScopedEnv.empty (Sum.elim u w) ↔ rank u ≤ rank w := by
-  simp only [leF, LFP.Formula.Realize, Operator.Formula.realize_neg, realize_app2,
-    Sum.elim_comp_inr, Sum.elim_comp_inl]
-  have h := hr.realize_lt w u
-  dsimp only [LFP.Formula.Realize] at h
-  rw [h, not_lt]
+    (leF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u w) ↔ rank u ≤ rank w := by
+  fo_simp [leF, realize_app2]
+  exact (not_congr (hr.realize_lt w u)).trans not_lt
 
 private theorem realize_isZeroF (hr : RankSpec ltF rank) (u : Fin k → M) :
-    (isZeroF ltF).Realize ScopedEnv.empty u ↔ (rank u).val = 0 := by
-  simp only [isZeroF, LFP.Formula.Realize, realize_alls]
-  constructor
-  · intro h
-    obtain ⟨z, hz⟩ := hr.surj ⟨0, (rank u).pos⟩
-    have hle := (realize_leF hr u z).mp (h z)
-    rw [hz] at hle
-    exact Nat.eq_zero_of_le_zero hle
-  · intro hu w
-    exact (realize_leF hr u w).mpr (by rw [Fin.le_iff_val_le_val, hu]; exact Nat.zero_le _)
+    (isZeroF ltF).val.Realize LFP.interpretation ScopedEnv.empty u ↔ (rank u).val = 0 := by
+  simp only [isZeroF, realize_alls, realize_leF hr, Fin.le_iff_val_le_val]
+  rw [← hr.surj.forall (p := fun y => (rank u).val ≤ y.val)]
+  exact ⟨fun h => Nat.eq_zero_of_le_zero (h ⟨0, (rank u).pos⟩), fun hu y => by omega⟩
 
 private theorem realize_isMaxF (hr : RankSpec ltF rank) (u : Fin k → M) :
-    (isMaxF ltF).Realize ScopedEnv.empty u ↔ (rank u).val = q - 1 := by
-  simp only [isMaxF, LFP.Formula.Realize, realize_alls, realize_app2,
-    Sum.elim_comp_inr, Sum.elim_comp_inl]
-  constructor
-  · intro h
-    have hq : 0 < q := (rank u).pos
-    obtain ⟨z, hz⟩ := hr.surj ⟨q - 1, by omega⟩
-    have hle' := (realize_leF hr z u).mp (h z)
-    rw [hz] at hle'
-    have := (rank u).isLt
-    change q - 1 ≤ (rank u).val at hle'
-    omega
-  · intro hu w
-    exact (realize_leF hr w u).mpr (by
-      rw [Fin.le_iff_val_le_val, hu]; have := (rank w).isLt; omega)
+    (isMaxF ltF).val.Realize LFP.interpretation ScopedEnv.empty u ↔ (rank u).val = q - 1 := by
+  simp only [isMaxF, realize_alls, realize_app2, Sum.elim_comp_inr, Sum.elim_comp_inl,
+    realize_leF hr, Fin.le_iff_val_le_val]
+  rw [← hr.surj.forall (p := fun y => y.val ≤ (rank u).val)]
+  refine ⟨fun h => ?_, fun hu y => by omega⟩
+  have hmax : q - 1 ≤ (rank u).val := h ⟨q - 1, Nat.sub_lt (rank u).pos Nat.one_pos⟩
+  omega
 
 private theorem realize_isSuccF (hr : RankSpec ltF rank) (u w : Fin k → M) :
-    (isSuccF ltF).Realize ScopedEnv.empty (Sum.elim u w) ↔
+    (isSuccF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u w) ↔
       (rank u).val + 1 = (rank w).val := by
-  simp only [isSuccF, LFP.Formula.Realize, Operator.Formula.realize_conj, realize_alls,
-    Operator.Formula.realize_disj, Operator.Formula.realize_neg, realize_app2,
-    ← Function.comp_assoc, Sum.elim_comp_inl, Sum.elim_comp_inr]
-  have hlt_eq (x y : Fin k → M) :
-      ltF.val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim x y) ↔
-        (rank x).val < (rank y).val := hr.realize_lt x y
-  have hle_eq (x y : Fin k → M) :
-      (leF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim x y) ↔
-        (rank x).val ≤ (rank y).val := realize_leF hr x y
-  simp only [hlt_eq, hle_eq]
-  constructor
-  · rintro ⟨hlt, hmin⟩
-    obtain ⟨z, hz⟩ := hr.surj ⟨(rank u).val + 1, by omega⟩
-    rcases hmin z with hnot | hle
-    · rw [hz] at hnot; exact absurd (Nat.lt_succ_self _) hnot
-    · simp only [hz] at hle; omega
-  · intro h
-    refine ⟨by omega, fun z => ?_⟩
-    by_cases hlt : (rank u).val < (rank z).val
-    · exact Or.inr (by omega)
-    · exact Or.inl hlt
+  have hlt : ∀ x y, ltF.val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim x y) ↔
+      (rank x).val < (rank y).val := hr.realize_lt
+  simp only [isSuccF, Operator.Formula.realize_conj, realize_alls, Operator.Formula.realize_disj,
+    Operator.Formula.realize_neg, realize_app2, ← Function.comp_assoc, Sum.elim_comp_inl,
+    Sum.elim_comp_inr, hlt, realize_leF hr, Fin.le_iff_val_le_val]
+  rw [← hr.surj.forall (p := fun y => ¬ (rank u).val < y.val ∨ (rank w).val ≤ y.val)]
+  refine ⟨fun ⟨hl, hmin⟩ => ?_, fun h => ⟨by omega, fun y => by omega⟩⟩
+  have hs : ¬ (rank u).val < (rank u).val + 1 ∨ (rank w).val ≤ (rank u).val + 1 :=
+    hmin ⟨(rank u).val + 1, by omega⟩
+  omega
 
 private theorem realize_isOneF (hr : RankSpec ltF rank) (hq : 2 ≤ q) (u : Fin k → M) :
-    (isOneF ltF).Realize ScopedEnv.empty u ↔ (rank u).val = 1 := by
-  simp only [isOneF, LFP.Formula.Realize, Operator.Formula.realize_exs,
-    Operator.Formula.realize_conj, Operator.Formula.realize_relabel, realize_app2,
-    Sum.elim_comp_inr, Sum.elim_comp_inl]
-  have hz_eq (z : Fin k → M) := realize_isZeroF hr z
-  have hs_eq (z : Fin k → M) := realize_isSuccF hr z u
-  dsimp only [LFP.Formula.Realize] at hz_eq hs_eq
-  simp only [hz_eq, hs_eq]
-  constructor
-  · rintro ⟨_, h0, hs⟩; omega
-  · intro h
-    obtain ⟨z, hz⟩ := hr.surj ⟨0, by omega⟩
-    exact ⟨z, by simp only [hz], by simp only [hz, h, Nat.zero_add]⟩
+    (isOneF ltF).val.Realize LFP.interpretation ScopedEnv.empty u ↔ (rank u).val = 1 := by
+  simp only [isOneF, Operator.Formula.realize_exs, Operator.Formula.realize_conj,
+    Operator.Formula.realize_relabel, realize_app2, Sum.elim_comp_inr, Sum.elim_comp_inl,
+    realize_isZeroF hr, realize_isSuccF hr]
+  rw [← hr.surj.exists (p := fun y => y.val = 0 ∧ y.val + 1 = (rank u).val)]
+  exact ⟨fun ⟨_, h0, h1⟩ => by omega, fun h => ⟨⟨0, by omega⟩, rfl, h.symm⟩⟩
 
 private theorem realize_binaryLFP (body : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)))
     (hwf : body.wellFormed LFP.policy = true) (hpos : LFP.Positive body)
-    (R₀ : (Fin k → M) → (Fin k → M) → Prop)
-    (hclosed : ∀ zs : Fin (k + k) → M,
+    (P : Fin q → Fin q → Prop)
+    (hclosed : ∀ u w : Fin k → M,
       body.Realize LFP.interpretation
-        (ScopedEnv.cons
-          {ws | R₀ (fun i => ws (Fin.castAdd k i)) (fun i => ws (Fin.natAdd k i))}
-          ScopedEnv.empty)
-        (Sum.elim Empty.elim zs) →
-        R₀ (fun i => zs (Fin.castAdd k i)) (fun i => zs (Fin.natAdd k i)))
-    (hcomplete : ∀ x y : Fin k → M, R₀ x y →
-      pairTuple x y ∈ (LFP.stepHom (M := M) body hpos ScopedEnv.empty Empty.elim).lfp)
+        (ScopedEnv.cons {ws | P (rank (fun i => ws (Fin.castAdd k i)))
+          (rank (fun i => ws (Fin.natAdd k i)))} ScopedEnv.empty)
+        (Sum.elim Empty.elim (pairTuple u w)) → P (rank u) (rank w))
+    (hcomplete : ∀ R : Set (Fin (k + k) → M),
+      (∀ u w, body.Realize LFP.interpretation (ScopedEnv.cons R ScopedEnv.empty)
+        (Sum.elim Empty.elim (pairTuple u w)) → pairTuple u w ∈ R) →
+      ∀ u w, P (rank u) (rank w) → pairTuple u w ∈ R)
     (u w : Fin k → M) :
-    (binaryLFP body hwf hpos).Realize ScopedEnv.empty (Sum.elim u w) ↔ R₀ u w := by
+    (binaryLFP body hwf hpos).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u w) ↔
+      P (rank u) (rank w) := by
   let S := LFP.stepHom (M := M) body hpos ScopedEnv.empty Empty.elim
   have hposR : LFP.Positive (body.relabel (Sum.map (Empty.elim : Empty → Fin k ⊕ Fin k) id)) := by
-    unfold LFP.Positive; rwa [Operator.Formula.checkPolarity_relabel]
+    simpa only [LFP.Positive, Operator.Formula.checkPolarity_relabel] using hpos
   have hbody_eq : LFP.stepHom (body.relabel (Sum.map Empty.elim id)) hposR
-      ScopedEnv.empty (Sum.elim u w) = S := by
-    apply OrderHom.ext; funext R; ext zs
-    simp only [LFP.stepHom, OrderHom.coe_mk, LFP.step, Set.mem_ofPred_eq,
-      Operator.Formula.realize_relabel]
-    exact iff_of_eq (congrArg (body.Realize LFP.interpretation
-      (ScopedEnv.cons R ScopedEnv.empty))
+      ScopedEnv.empty (Sum.elim u w) = S := OrderHom.ext _ _ <| funext fun R => Set.ext fun zs => by
+    fo_simp [S, LFP.stepHom, OrderHom.coe_mk, LFP.step]
+    exact iff_of_eq (congrArg (body.Realize LFP.interpretation (ScopedEnv.cons R ScopedEnv.empty))
       (funext fun | .inl x => x.elim | .inr _ => rfl))
-  have hlfp_eq : S.lfp = {zs | R₀ (fun i => zs (Fin.castAdd k i))
-      (fun i => zs (Fin.natAdd k i))} := by
-    refine Set.Subset.antisymm (S.lfp_le fun zs hzs => hclosed zs hzs) fun zs hzs => ?_
-    rw [← pairTuple_eta zs]
-    exact hcomplete _ _ hzs
-  rw [binaryLFP, LFP.Formula.Realize, LFP.realize_lfp _ hposR, hbody_eq, hlfp_eq,
-    realize_pairTuple]
-  simp only [Term.realize_var, Sum.elim_inl, Sum.elim_inr, Set.mem_ofPred_eq,
-    pairTuple_left, pairTuple_right]
+  have hlfp : S.lfp = {zs | P (rank (fun i => zs (Fin.castAdd k i)))
+      (rank (fun i => zs (Fin.natAdd k i)))} :=
+    Set.Subset.antisymm (S.lfp_le fun zs hzs => hclosed _ _ (by rwa [pairTuple_eta]))
+      fun zs hzs => pairTuple_eta zs ▸ hcomplete S.lfp (fun x y hxy => S.map_lfp ▸ hxy) _ _ hzs
+  rw [binaryLFP, LFP.realize_lfp _ hposR, hbody_eq, hlfp, realize_pairTuple]
+  fo_simp [pairTuple_left, pairTuple_right]
 
 private theorem realize_doubleF (hr : RankSpec ltF rank) (u w : Fin k → M) :
-    (doubleF ltF).Realize ScopedEnv.empty (Sum.elim u w) ↔
+    (doubleF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u w) ↔
       2 * (rank u).val = (rank w).val := by
-  let S := LFP.stepHom (M := M) (doubleBody ltF) (positive_doubleBody ltF)
-    ScopedEnv.empty Empty.elim
-  have hstep_iff (R : Set (Fin (k + k) → M)) (zs : Fin (k + k) → M) :
-      zs ∈ S R ↔
-        ((rank (fun i => zs (Fin.castAdd k i))).val = 0 ∧
-         (rank (fun i => zs (Fin.natAdd k i))).val = 0) ∨
-        ∃ u0 w0 w1 : Fin k → M,
-          (rank u0).val + 1 = (rank (fun i => zs (Fin.castAdd k i))).val ∧
-          (rank w0).val + 1 = (rank w1).val ∧
-          (rank w1).val + 1 = (rank (fun i => zs (Fin.natAdd k i))).val ∧
-          pairTuple u0 w0 ∈ R := by
-    change (doubleBody ltF).Realize LFP.interpretation
-      (ScopedEnv.cons R ScopedEnv.empty) (Sum.elim Empty.elim zs) ↔ _
-    simp only [doubleBody, Operator.Formula.realize_disj, realize_liftNil,
-      Operator.Formula.realize_conj, Operator.Formula.realize_relabel,
-      Operator.Formula.realize_exs, Operator.Formula.realize_rel, realize_app2,
-      realize_pairTuple, Term.realize_var]
-    refine or_congr (and_congr (realize_isZeroF hr _) (realize_isZeroF hr _))
-      (exists_congr fun u0 => exists_congr fun w0 => exists_congr fun w1 =>
-        and_congr (realize_isSuccF hr u0 _)
-          (and_congr (realize_isSuccF hr w0 w1) (and_congr (realize_isSuccF hr w1 _) Iff.rfl)))
   refine realize_binaryLFP (doubleBody ltF) (wellFormed_doubleBody ltF) (positive_doubleBody ltF)
-    (fun x y => 2 * (rank x).val = (rank y).val) (fun zs hzs => ?_) (fun x y hxy => ?_) u w
-  · rcases (hstep_iff _ zs).mp hzs with ⟨h0, h1⟩ | ⟨u0, w0, w1, hs1, hs2, hs3, hrec⟩
-    · rw [h0, h1]
-    · simp only [Set.mem_ofPred_eq, pairTuple_left, pairTuple_right] at hrec
-      change 2 * (rank u0).val = (rank w0).val at hrec
-      omega
+    (fun a b => 2 * a.val = b.val) (fun x y h => ?_) (fun R hR x y hxy => ?_) u w
+  · fo_simp [doubleBody, realize_liftNil, realize_app2, realize_pairTuple, pairTuple_left,
+      pairTuple_right, ScopedEnv.cons_here, realize_isZeroF hr, realize_isSuccF hr] at h
+    rcases h with ⟨h0, h1⟩ | ⟨_, _, _, h1, h2, h3, hrec⟩ <;> grind
   · suffices ∀ n (x y : Fin k → M), (rank x).val = n → 2 * n = (rank y).val →
-        pairTuple x y ∈ S.lfp from this _ x y rfl hxy
+        pairTuple x y ∈ R from this _ x y rfl hxy
     intro n
     induction n with
     | zero =>
       intro x y hx hy
-      rw [← S.map_lfp, hstep_iff]
-      exact Or.inl ⟨by simpa only [pairTuple_left] using hx,
-        by simpa only [pairTuple_right] using (show (rank y).val = 0 by omega)⟩
+      apply hR
+      fo_simp [doubleBody, realize_liftNil, pairTuple_left, pairTuple_right, realize_isZeroF hr]
+      exact Or.inl ⟨hx, by grind⟩
     | succ n ih =>
       intro x y hx hy
-      have := (rank y).isLt
       obtain ⟨u0, hu0⟩ := hr.surj ⟨n, by omega⟩
       obtain ⟨w0, hw0⟩ := hr.surj ⟨2 * n, by omega⟩
       obtain ⟨w1, hw1⟩ := hr.surj ⟨2 * n + 1, by omega⟩
-      rw [← S.map_lfp, hstep_iff]
-      refine Or.inr ⟨u0, w0, w1, ?_, ?_, ?_, ih u0 w0 (by rw [hu0]) (by rw [hw0])⟩
-      · simp only [pairTuple_left, hu0, hx]
-      · simp only [hw0, hw1]
-      · simp only [pairTuple_right, hw1]; omega
-
-private theorem realize_doubleF_relEnv (hr : RankSpec ltF rank) {α : Type} (v : α → M)
-    (f g : Fin k → α) :
-    (app2 (doubleF ltF).val f g).Realize LFP.interpretation ScopedEnv.empty v ↔
-      2 * (rank (v ∘ f)).val = (rank (v ∘ g)).val :=
-  (realize_app2 LFP.interpretation (doubleF ltF).val f g ScopedEnv.empty v).trans
-    (realize_doubleF hr (v ∘ f) (v ∘ g))
+      apply hR
+      fo_simp [doubleBody, realize_liftNil, realize_app2, realize_pairTuple, pairTuple_left,
+        pairTuple_right, ScopedEnv.cons_here, realize_isSuccF hr]
+      exact Or.inr ⟨u0, w0, w1, by grind, by grind, by grind,
+        ih u0 w0 (by grind) (by grind)⟩
 
 private theorem realize_oddHalfF (hr : RankSpec ltF rank) (u h : Fin k → M) :
-    (oddHalfF ltF).Realize ScopedEnv.empty (Sum.elim u h) ↔
+    (oddHalfF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u h) ↔
       2 * (rank h).val + 1 = (rank u).val := by
-  simp only [oddHalfF, LFP.Formula.Realize, Operator.Formula.realize_exs,
-    Operator.Formula.realize_conj, realize_doubleF_relEnv hr, realize_app2,
-    ← Function.comp_assoc, Sum.elim_comp_inl, Sum.elim_comp_inr]
-  have hs (z : Fin k → M) :
-      (isSuccF ltF).val.Realize LFP.interpretation ScopedEnv.empty
-        (Sum.elim z u) ↔ (rank z).val + 1 = (rank u).val := realize_isSuccF hr z u
-  simp only [hs]
-  constructor
-  · rintro ⟨_, h1, h2⟩; omega
-  · intro hod
-    have := (rank u).isLt
-    obtain ⟨z, hz⟩ := hr.surj ⟨2 * (rank h).val, by omega⟩
-    exact ⟨z, by simp only [hz], by simp only [hz]; omega⟩
+  simp only [oddHalfF, Operator.Formula.realize_exs, Operator.Formula.realize_conj, realize_app2,
+    ← Function.comp_assoc, Sum.elim_comp_inl, Sum.elim_comp_inr, realize_doubleF hr,
+    realize_isSuccF hr]
+  rw [← hr.surj.exists (p := fun y => 2 * (rank h).val = y.val ∧ y.val + 1 = (rank u).val)]
+  exact ⟨fun ⟨_, h1, h2⟩ => by omega, fun hod => ⟨⟨2 * (rank h).val, by omega⟩, rfl, hod⟩⟩
 
 private theorem realize_isOddF (hr : RankSpec ltF rank) (u : Fin k → M) :
-    (isOddF ltF).Realize ScopedEnv.empty u ↔ (rank u).val % 2 = 1 := by
-  simp only [isOddF, LFP.Formula.Realize, Operator.Formula.realize_exs]
-  have hod (h : Fin k → M) :
-      (oddHalfF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u h) ↔
-        2 * (rank h).val + 1 = (rank u).val := realize_oddHalfF hr u h
-  simp only [hod]
-  constructor
-  · rintro ⟨_, h1⟩; omega
-  · intro hodd
-    have := (rank u).isLt
-    obtain ⟨h, hh⟩ := hr.surj ⟨(rank u).val / 2, by omega⟩
-    exact ⟨h, by simp only [hh]; omega⟩
+    (isOddF ltF).val.Realize LFP.interpretation ScopedEnv.empty u ↔ (rank u).val % 2 = 1 := by
+  simp only [isOddF, Operator.Formula.realize_exs, realize_oddHalfF hr]
+  rw [← hr.surj.exists (p := fun y => 2 * y.val + 1 = (rank u).val)]
+  exact ⟨fun ⟨_, h⟩ => by omega,
+    fun h => ⟨⟨(rank u).val / 2, by omega⟩,
+      (show 2 * ((rank u).val / 2) + 1 = (rank u).val by omega)⟩⟩
 
 private theorem realize_isHalfF (hr : RankSpec ltF rank) (u h : Fin k → M) :
-    (isHalfF ltF).Realize ScopedEnv.empty (Sum.elim u h) ↔
+    (isHalfF ltF).val.Realize LFP.interpretation ScopedEnv.empty (Sum.elim u h) ↔
       (rank u).val / 2 = (rank h).val := by
-  simp only [isHalfF, LFP.Formula.Realize, Operator.Formula.realize_disj,
-    realize_doubleF_relEnv hr, Sum.elim_comp_inr, Sum.elim_comp_inl]
-  have hod := realize_oddHalfF hr u h
-  dsimp only [LFP.Formula.Realize] at hod
-  rw [hod]
+  simp only [isHalfF, Operator.Formula.realize_disj, realize_app2, Sum.elim_comp_inr,
+    Sum.elim_comp_inl, realize_doubleF hr, realize_oddHalfF hr]
   omega
 
 /-- Exact `Nat.testBit` semantics of the synthesized `FO(LFP)` formula `bitF`. -/
 theorem realize_bitF (hr : RankSpec ltF rank) (u i : Fin k → M) :
     (bitF ltF).Realize ScopedEnv.empty (Sum.elim u i) ↔
       (rank u).val.testBit (rank i).val = true := by
-  let S := LFP.stepHom (M := M) (bitBody ltF) (positive_bitBody ltF)
-    ScopedEnv.empty Empty.elim
-  have hstep_iff (R : Set (Fin (k + k) → M)) (zs : Fin (k + k) → M) :
-      zs ∈ S R ↔
-        ((rank (fun j => zs (Fin.natAdd k j))).val = 0 ∧
-         (rank (fun j => zs (Fin.castAdd k j))).val % 2 = 1) ∨
-        ∃ i0 h : Fin k → M,
-          (rank i0).val + 1 = (rank (fun j => zs (Fin.natAdd k j))).val ∧
-          (rank (fun j => zs (Fin.castAdd k j))).val / 2 = (rank h).val ∧
-          pairTuple h i0 ∈ R := by
-    change (bitBody ltF).Realize LFP.interpretation
-      (ScopedEnv.cons R ScopedEnv.empty) (Sum.elim Empty.elim zs) ↔ _
-    simp only [bitBody, Operator.Formula.realize_disj, realize_liftNil,
-      Operator.Formula.realize_conj, Operator.Formula.realize_relabel,
-      Operator.Formula.realize_exs, Operator.Formula.realize_rel, realize_app2,
-      realize_pairTuple, Term.realize_var]
-    refine or_congr (and_congr (realize_isZeroF hr _) (realize_isOddF hr _))
-      (exists_congr fun i0 => exists_congr fun h =>
-        and_congr (realize_isSuccF hr i0 _) (and_congr (realize_isHalfF hr _ h) Iff.rfl))
   refine realize_binaryLFP (bitBody ltF) (wellFormed_bitBody ltF) (positive_bitBody ltF)
-    (fun x y => (rank x).val.testBit (rank y).val = true)
-    (fun zs hzs => ?_) (fun x y hxy => ?_) u i
-  · rcases (hstep_iff _ zs).mp hzs with ⟨h0, hodd⟩ | ⟨i0, h, hs, hhalf, hrec⟩
-    · rw [h0, Nat.testBit_zero, decide_eq_true_eq]; exact hodd
-    · simp only [Set.mem_ofPred_eq, pairTuple_left, pairTuple_right] at hrec
-      rwa [← hs, Nat.testBit_succ, hhalf]
+    (fun a b => a.val.testBit b.val = true) (fun x y h => ?_) (fun R hR x y hxy => ?_) u i
+  · fo_simp [bitBody, realize_liftNil, realize_app2, realize_pairTuple, pairTuple_left,
+      pairTuple_right, ScopedEnv.cons_here, realize_isZeroF hr, realize_isOddF hr,
+      realize_isSuccF hr, realize_isHalfF hr] at h
+    rcases h with ⟨h0, hodd⟩ | ⟨i0, h', hs, hhalf, hrec⟩
+    · rw [h0, Nat.testBit_zero, decide_eq_true_eq]
+      exact hodd
+    · rwa [← hs, Nat.testBit_succ, hhalf]
   · suffices ∀ n (x y : Fin k → M), (rank y).val = n → (rank x).val.testBit n = true →
-        pairTuple x y ∈ S.lfp from this _ x y rfl hxy
+        pairTuple x y ∈ R from this _ x y rfl hxy
     intro n
     induction n with
     | zero =>
       intro x y hy htb
-      rw [Nat.testBit_zero, decide_eq_true_eq] at htb
-      rw [← S.map_lfp, hstep_iff]
-      exact Or.inl ⟨by simpa only [pairTuple_right] using hy,
-        by simpa only [pairTuple_left] using htb⟩
+      apply hR
+      fo_simp [bitBody, realize_liftNil, pairTuple_left, pairTuple_right, realize_isZeroF hr,
+        realize_isOddF hr]
+      exact Or.inl ⟨hy, by simpa [Nat.testBit_zero] using htb⟩
     | succ n ih =>
       intro x y hy htb
-      rw [Nat.testBit_succ] at htb
-      have := (rank y).isLt; have := (rank x).isLt
       obtain ⟨i0, hi0⟩ := hr.surj ⟨n, by omega⟩
-      obtain ⟨h, hh⟩ := hr.surj ⟨(rank x).val / 2, by omega⟩
-      rw [← S.map_lfp, hstep_iff]
-      refine Or.inr ⟨i0, h, ?_, ?_, ih h i0 (by rw [hi0]) (by rw [hh]; exact htb)⟩
-      · simp only [pairTuple_right, hi0, hy]
-      · simp only [pairTuple_left, hh]
+      obtain ⟨h', hh'⟩ := hr.surj ⟨(rank x).val / 2, by omega⟩
+      apply hR
+      fo_simp [bitBody, realize_liftNil, realize_app2, realize_pairTuple, pairTuple_left,
+        pairTuple_right, ScopedEnv.cons_here, realize_isSuccF hr, realize_isHalfF hr]
+      exact Or.inr ⟨i0, h', by simp [hi0, hy], by simp [hh'],
+        ih h' i0 (by simp [hi0]) (by simpa [hh', Nat.testBit_succ] using htb)⟩
 
 end Numeric
 
@@ -603,15 +495,10 @@ variable {L L' : Language.{0, 0}} [L'.IsRelational] {k : ℕ}
 
 private theorem wellFormed_termEq {β : Type} (t : (Ordered.language L').Term β) :
     (termEq ltF t).wellFormed LFP.policy = true := by
-  cases t with
-  | var _ =>
-    simp only [termEq, app2, Operator.Formula.wellFormed_relabel, (eqvF ltF).property]
-  | func f _ =>
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr c =>
-      cases c <;> simp only [termEq, Operator.Formula.wellFormed_relabel,
-        (isZeroF ltF).property, (isOneF ltF).property, (isMaxF ltF).property]
+  rcases t with _ | ⟨f | c, _⟩
+  · simp [termEq, app2, (eqvF ltF).property]
+  · exact isEmptyElim f
+  · cases c <;> simp [termEq, (isZeroF ltF).property, (isOneF ltF).property, (isMaxF ltF).property]
 
 /-- Conjunction over `i : Fin r` asserting
 `rank (Cslib.BitString.block xs i) = (ts i).realize vt`. -/
@@ -686,23 +573,16 @@ private theorem wellFormed_onBoundedFormula {α : Type} :
       (onBoundedFormula ltF relF φ).wellFormed LFP.policy = true
   | _, .falsum => rfl
   | _, .equal _ _ => by
-    simp only [onBoundedFormula, withTerms₂, wellFormed_withTerms, app2,
-      Operator.Formula.wellFormed_relabel, (eqvF ltF).property]
-  | _, .rel (.inl R) _ => by
-    simp only [onBoundedFormula, wellFormed_withTerms, Operator.Formula.wellFormed_relabel,
-      (relF R).property]
+    simp [onBoundedFormula, withTerms₂, wellFormed_withTerms, app2, (eqvF ltF).property]
+  | _, .rel (.inl R) _ => by simp [onBoundedFormula, wellFormed_withTerms, (relF R).property]
   | _, .rel (.inr .le) _ => by
-    simp only [onBoundedFormula, withTerms₂, wellFormed_withTerms, app2,
-      Operator.Formula.wellFormed_relabel, (leF ltF).property]
+    simp [onBoundedFormula, withTerms₂, wellFormed_withTerms, app2, (leF ltF).property]
   | _, .rel (.inr .bit) _ => by
-    simp only [onBoundedFormula, withTerms₂, wellFormed_withTerms, app2,
-      Operator.Formula.wellFormed_relabel, (bitF ltF).property]
-  | _, .imp _ _ => by
-    simp only [onBoundedFormula, Operator.Formula.disj, Operator.Formula.wellFormed,
-      wellFormed_onBoundedFormula, Bool.and_self]
-  | _, .all _ => by
-    simp only [onBoundedFormula, wellFormed_alls, Operator.Formula.wellFormed_relabel,
-      wellFormed_onBoundedFormula]
+    simp [onBoundedFormula, withTerms₂, wellFormed_withTerms, app2, (bitF ltF).property]
+  | _, .imp φ ψ => by
+    simp [onBoundedFormula, Operator.Formula.disj, Operator.Formula.wellFormed,
+      wellFormed_onBoundedFormula φ, wellFormed_onBoundedFormula ψ]
+  | _, .all φ => by simp [onBoundedFormula, wellFormed_alls, wellFormed_onBoundedFormula φ]
 
 /-- Pull back a scoped `FO(LFP)`/`FO(PFP)` formula over `Ordered.language L'` to `k`-tuples over
 `L`, multiplying every relation arity by `k`. -/
@@ -733,22 +613,15 @@ theorem checkPolarity_onFormula {Γ : List ℕ} {α : Type}
   | rel _ _ => simp only [onFormula, checkPolarity_withTerms, Operator.Formula.checkPolarity]
   | neg _ ih => exact ih _ _
   | conj _ _ ih₁ ih₂ => simp only [onFormula, Operator.Formula.checkPolarity, ih₁, ih₂]
-  | ex _ ih =>
-    simp only [onFormula, Operator.Tuple.checkPolarity_exBlock, Operator.Formula.checkPolarity, ih]
-  | @op Γ' α' r body _ ih =>
-    rw [onFormula, checkPolarity_withTerms]
-    change decide (∀ i : Fin 1,
-      ((((onFormula ltF relF (body 0)).relabel Operator.Tuple.scopeMap).relabel
-        (Sum.map Sum.inl id)).checkPolarity LFP.policy.variance s (mark.outer [r * k])) = true) =
-      decide (∀ i : Fin 1, (body i).checkPolarity LFP.policy.variance s
-        (Operator.Marking.outer [r] (fun {_} v => mark (v.scale k))) = true)
-    simp only [Operator.Formula.checkPolarity_relabel, ih, Fin.forall_fin_one]
-    have hc := congrArg
-      (fun m : Operator.Marking (r :: Γ') => (body 0).checkPolarity LFP.policy.variance s m)
-      (show (fun {j} (v : Operator.RelVar (r :: Γ') j) => mark.outer [r * k] (v.scale k)) =
-          @Operator.Marking.outer Γ' [r] (fun {j} (v : Operator.RelVar Γ' j) => mark (v.scale k)) by
-        funext _ v; cases v <;> rfl)
-    exact congrArg (fun b : Bool => decide (b = true)) hc
+  | ex _ ih => simp only [onFormula, Operator.Tuple.checkPolarity_exBlock,
+      Operator.Formula.checkPolarity, ih]
+  | @op Γ' _ r body _ ih =>
+    simp only [onFormula, checkPolarity_withTerms, LFP.lfp, Operator.Formula.checkPolarity,
+      Operator.Formula.checkPolarity_relabel, ih, Fin.forall_fin_one]
+    dsimp only [LFP.policy]
+    exact congrArg (fun m : Operator.Marking (r :: Γ') =>
+        decide ((body 0).checkPolarity LFP.policy.variance s m = true))
+      (funext fun _ => funext fun v => by cases v <;> rfl)
 
 /-- Quotient-tuple pullback preserves `LFP.policy` well-formedness at every nested binder. -/
 theorem wellFormed_onFormula {Γ : List ℕ} {α : Type}
@@ -756,24 +629,22 @@ theorem wellFormed_onFormula {Γ : List ℕ} {α : Type}
     (onFormula ltF relF φ).wellFormed LFP.policy = φ.wellFormed LFP.policy := by
   induction φ with
   | ofFO _ =>
-    simp only [onFormula, wellFormed_liftNil, Operator.Formula.wellFormed_relabel,
-      wellFormed_onBoundedFormula, Operator.Formula.wellFormed]
+    simp [onFormula, wellFormed_liftNil, wellFormed_onBoundedFormula, Operator.Formula.wellFormed]
   | rel _ _ => simp only [onFormula, wellFormed_withTerms, Operator.Formula.wellFormed]
   | neg _ ih => exact ih
   | conj _ _ ih₁ ih₂ => simp only [onFormula, Operator.Formula.wellFormed, ih₁, ih₂]
-  | ex _ ih =>
-    simp only [onFormula, Operator.Tuple.wellFormed_exBlock, Operator.Formula.wellFormed, ih]
-  | @op Γ' α' r body _ ih =>
+  | ex _ ih => simp only [onFormula, Operator.Tuple.wellFormed_exBlock,
+      Operator.Formula.wellFormed, ih]
+  | @op Γ' _ r body _ ih =>
     apply Bool.eq_iff_iff.mpr
     simp only [onFormula, wellFormed_withTerms, LFP.wellFormed_lfp,
       Operator.Formula.wellFormed_relabel, LFP.Positive, Operator.Formula.checkPolarity_relabel,
       checkPolarity_onFormula, ih, Operator.Formula.wellFormed, decide_eq_true_eq,
       Fin.forall_fin_one, LFP.inner_positive_eq_headMark]
-    have hc := congrArg
-      (fun m : Operator.Marking (r :: Γ') => (body 0).checkPolarity LFP.policy.variance true m)
-      (show (fun {j} (v : Operator.RelVar (r :: Γ') j) => LFP.headMark (v.scale k)) =
-          (LFP.headMark : Operator.Marking (r :: Γ')) by funext _ v; cases v <;> rfl)
-    exact and_congr Iff.rfl (iff_of_eq (congrArg (fun b : Bool => b = true) hc))
+    exact and_congr Iff.rfl (iff_of_eq (congrArg
+      (fun m : Operator.Marking (r :: Γ') =>
+        (body 0).checkPolarity LFP.policy.variance true m = true)
+      (funext fun _ => funext fun v => by cases v <;> rfl)))
 
 /-! #### Semantic preservation under both `LFP.interpretation` and `PFP.interpretation` -/
 
@@ -784,28 +655,14 @@ private theorem realize_termEq {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure 
     (termEq ltF t).Realize LFP.interpretation ScopedEnv.empty (Sum.elim v xs) ↔
       rank xs = t.realize (fun b => rank (fun j => v (b, j))) := by
   let _ : Fact (2 ≤ q) := ⟨hq⟩
-  cases t with
-  | var x =>
-    simp only [termEq, realize_app2, Sum.elim_comp_inr, Term.realize_var]
-    rw [eq_comm]
-    exact realize_eqvF hr (fun j => v (x, j)) xs
-  | func f _ =>
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr c =>
-      cases c with
-      | zero =>
-        simp only [termEq, Operator.Formula.realize_relabel]
-        change (isZeroF ltF).Realize ScopedEnv.empty xs ↔ _
-        rw [realize_isZeroF hr, Fin.ext_iff]; rfl
-      | one =>
-        simp only [termEq, Operator.Formula.realize_relabel]
-        change (isOneF ltF).Realize ScopedEnv.empty xs ↔ _
-        rw [realize_isOneF hr hq, Fin.ext_iff]; rfl
-      | max =>
-        simp only [termEq, Operator.Formula.realize_relabel]
-        change (isMaxF ltF).Realize ScopedEnv.empty xs ↔ _
-        rw [realize_isMaxF hr, Fin.ext_iff]; rfl
+  rcases t with x | ⟨f | c, _⟩
+  · fo_simp [termEq, realize_app2]
+    exact (realize_eqvF hr _ _).trans eq_comm
+  · exact isEmptyElim f
+  · cases c <;> fo_simp [termEq, Fin.ext_iff]
+    · exact realize_isZeroF hr xs
+    · exact realize_isOneF hr hq xs
+    · exact realize_isMaxF hr xs
 
 private theorem realize_termsEq {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M]
     [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
@@ -815,32 +672,20 @@ private theorem realize_termsEq {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure
       letI : Fact (2 ≤ q) := ⟨hq⟩
       (termsEq ltF ts).Realize LFP.interpretation ScopedEnv.empty (Sum.elim v xs) ↔
         ∀ i, rank (Cslib.BitString.block xs i) = (ts i).realize (fun b => rank (fun j => v (b, j)))
-  | 0, _, _, _ => by
-    simp only [termsEq, Operator.Formula.realize_ofFO, FirstOrder.Language.Formula.realize_top,
-      true_iff]
-    intro i; exact i.elim0
+  | 0, _, _, _ => by simp [termsEq]
   | r + 1, ts, v, xs => by
     let _ : Fact (2 ≤ q) := ⟨hq⟩
-    simp only [termsEq, Operator.Formula.realize_conj, Operator.Formula.realize_relabel]
-    have h0 : (termEq ltF (ts 0)).Realize LFP.interpretation ScopedEnv.empty
-        (Sum.elim v xs ∘ Sum.map id (fun j => finProdFinEquiv (0, j))) ↔
-        rank (Cslib.BitString.block xs 0) = (ts 0).realize (fun b => rank (fun j => v (b, j))) := by
-      have h := realize_termEq ltF hq hr (ts 0) v (Cslib.BitString.block xs 0)
-      convert h using 2; funext x; cases x <;> rfl
     let xs' : Fin (r * k) → M := fun p =>
       xs (finProdFinEquiv ((finProdFinEquiv.symm p).1.succ, (finProdFinEquiv.symm p).2))
-    have ht : (termsEq ltF (fun i => ts i.succ)).Realize LFP.interpretation ScopedEnv.empty
-        (Sum.elim v xs ∘ Sum.map id (fun p => finProdFinEquiv
-          ((finProdFinEquiv.symm p).1.succ, (finProdFinEquiv.symm p).2))) ↔
-        ∀ i : Fin r, rank (Cslib.BitString.block xs i.succ) =
-          (ts i.succ).realize (fun b => rank (fun j => v (b, j))) := by
-      have h := realize_termsEq hq hr (fun i => ts i.succ) v xs'
-      have hblk (i : Fin r) : Cslib.BitString.block xs' i = Cslib.BitString.block xs i.succ := by
-        funext j; simp only [Cslib.BitString.block, xs', Equiv.symm_apply_apply]
-      simp only [hblk] at h
-      convert h using 2; funext x; cases x <;> rfl
-    rw [h0, ht]
-    exact ⟨fun ⟨ha, hb⟩ i => Fin.cases ha hb i, fun h => ⟨h 0, fun i => h i.succ⟩⟩
+    have h0 : Sum.elim v xs ∘ Sum.map id (fun j => finProdFinEquiv (0, j)) =
+        Sum.elim v (Cslib.BitString.block xs 0) := funext fun | .inl _ => rfl | .inr _ => rfl
+    have h1 : Sum.elim v xs ∘ Sum.map id (fun p => finProdFinEquiv
+        ((finProdFinEquiv.symm p).1.succ, (finProdFinEquiv.symm p).2)) =
+        Sum.elim v xs' := funext fun | .inl _ => rfl | .inr _ => rfl
+    have hblk (i : Fin r) : Cslib.BitString.block xs' i = Cslib.BitString.block xs i.succ :=
+      funext fun j => by simp only [Cslib.BitString.block, xs', Equiv.symm_apply_apply]
+    fo_simp [termsEq, h0, h1, realize_termEq ltF hq hr, realize_termsEq hq hr, hblk,
+      Fin.forall_fin_succ]
 
 private theorem blockMap_surjective {α β : Type*} {r : ℕ} {f : (Fin k → α) → β}
     (hf : Function.Surjective f) :
@@ -849,11 +694,8 @@ private theorem blockMap_surjective {α β : Type*} {r : ℕ} {f : (Fin k → α
   intro ys
   choose g hg using fun i => hf (ys i)
   refine ⟨fun p => g (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2, funext fun i => ?_⟩
-  have hblk : Cslib.BitString.block
-      (fun p => g (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2) i = g i := by
-    funext j; simp only [Cslib.BitString.block, Equiv.symm_apply_apply]
-  dsimp only
-  rw [hblk, hg]
+  exact (congrArg f (funext fun j => by
+    simp only [Cslib.BitString.block, Equiv.symm_apply_apply])).trans (hg i)
 
 private theorem realize_withTerms {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M]
     [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
@@ -872,16 +714,11 @@ private theorem realize_withTerms {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structu
     (withTerms ltF ts body).Realize I ρ v ↔
       P (fun i => (ts i).realize (fun b => rank (fun j => v (b, j)))) := by
   let _ : Fact (2 ≤ q) := ⟨hq⟩
-  simp only [withTerms, Operator.Formula.realize_exs, Operator.Formula.realize_conj,
-    realize_liftNil, hI _ (wellFormed_termsEq ltF ts), realize_termsEq ltF hq hr, hbody]
-  constructor
-  · rintro ⟨xs, hxs, hP⟩
-    rwa [← funext hxs]
-  · intro hP
-    obtain ⟨xs, hxs⟩ := blockMap_surjective (k := k) hr.surj
-      (fun i => (ts i).realize (fun b => rank (fun j => v (b, j))))
-    dsimp only at hxs
-    exact ⟨xs, fun i => congrFun hxs i, hxs.symm ▸ hP⟩
+  fo_simp [withTerms, realize_liftNil, hI _ (wellFormed_termsEq ltF ts),
+    realize_termsEq ltF hq hr, hbody, ← funext_iff]
+  rw [← (blockMap_surjective (k := k) hr.surj).exists
+    (p := fun ys => ys = (fun i => (ts i).realize (fun b => rank (fun j => v (b, j)))) ∧ P ys)]
+  simp only [exists_eq_left]
 
 private theorem rank_sumElim {q : ℕ} {M : Type} {rank : (Fin k → M) → Fin q}
     {α : Type} {n : ℕ} (v : (α ⊕ Fin n) × Fin k → M) :
@@ -902,12 +739,11 @@ private theorem realize_withTerms₂ {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Stru
         (fun i => rank (fun j => v (.inr i, j)))
       Q ((ts 0).realize vt) ((ts 1).realize vt) := by
   let _ : Fact (2 ≤ q) := ⟨hq⟩
-  have h := realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
+  simpa only [withTerms₂, rank_sumElim] using realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
     (app2 ψ.val (fun j => .inr (finProdFinEquiv (0, j))) (fun j => .inr (finProdFinEquiv (1, j))))
     ScopedEnv.empty v (fun ys => Q (ys 0) (ys 1)) fun xs =>
       (realize_app2 LFP.interpretation ψ.val _ _ ScopedEnv.empty _).trans
         (hψ (Cslib.BitString.block xs 0) (Cslib.BitString.block xs 1))
-  rw [withTerms₂, h, rank_sumElim]
 
 private theorem realize_onBoundedFormula {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M]
     [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
@@ -920,75 +756,54 @@ private theorem realize_onBoundedFormula {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.
       letI : Fact (2 ≤ q) := ⟨hq⟩
       (onBoundedFormula ltF relF φ).Realize LFP.interpretation ScopedEnv.empty v ↔
         φ.Realize (fun a => rank (fun j => v (.inl a, j)))
-          (fun i => rank (fun j => v (.inr i, j)))
-  | _, .falsum, _ => Iff.rfl
-  | _, .equal s t, v => by
-    let _ : Fact (2 ≤ q) := ⟨hq⟩
-    exact realize_withTerms₂ ltF hq hr ![s, t] (eqvF ltF) Eq (realize_eqvF hr) v
-  | _, .rel (.inl R) ts, v => by
-    let _ : Fact (2 ≤ q) := ⟨hq⟩
-    have h := realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
-      ((relF R).val.relabel (fun p => .inr (finProdFinEquiv p)))
-      ScopedEnv.empty v (Structure.RelMap R) fun xs => by
-        rw [Operator.Formula.realize_relabel]
-        exact hrel R (fun p => xs (finProdFinEquiv p))
-    rw [onBoundedFormula, h, rank_sumElim]; rfl
-  | _, .rel (.inr .le) ts, v => by
-    let _ : Fact (2 ≤ q) := ⟨hq⟩
-    exact realize_withTerms₂ ltF hq hr ts (leF ltF) (· ≤ ·) (realize_leF hr) v
-  | _, .rel (.inr .bit) ts, v => by
-    let _ : Fact (2 ≤ q) := ⟨hq⟩
-    exact realize_withTerms₂ ltF hq hr ts (bitF ltF) (fun x y => x.val.testBit y.val = true)
-      (realize_bitF hr) v
-  | _, .imp φ ψ, v => by
-    let _ : Fact (2 ≤ q) := ⟨hq⟩
-    simp only [onBoundedFormula, Operator.Formula.realize_disj, Operator.Formula.realize_neg,
-      realize_onBoundedFormula hq hr hrel, BoundedFormula.realize_imp,
-      or_iff_not_imp_left, not_not]
-  | n, .all φ, v => by
-    let _ : Fact (2 ≤ q) := ⟨hq⟩
-    simp only [onBoundedFormula, realize_alls, Operator.Formula.realize_relabel,
-      realize_onBoundedFormula hq hr hrel, BoundedFormula.realize_all]
+          (fun i => rank (fun j => v (.inr i, j))) := by
+  let _ : Fact (2 ≤ q) := ⟨hq⟩
+  intro n φ
+  induction φ with
+  | falsum => exact fun _ => Iff.rfl
+  | equal s t => exact realize_withTerms₂ ltF hq hr ![s, t] (eqvF ltF) Eq (realize_eqvF hr)
+  | rel R ts =>
+    cases R with
+    | inl R =>
+      intro v
+      change _ ↔ Structure.RelMap R _
+      simpa only [onBoundedFormula, rank_sumElim] using
+        realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
+          ((relF R).val.relabel (fun p => .inr (finProdFinEquiv p)))
+          ScopedEnv.empty v (Structure.RelMap R) fun xs => by
+            rw [Operator.Formula.realize_relabel]
+            exact hrel R (fun p => xs (finProdFinEquiv p))
+    | inr R =>
+      cases R with
+      | le => exact realize_withTerms₂ ltF hq hr ts (leF ltF) (· ≤ ·) (realize_leF hr)
+      | bit =>
+        exact realize_withTerms₂ ltF hq hr ts (bitF ltF) (fun x y => x.val.testBit y.val = true)
+          (realize_bitF hr)
+  | imp φ ψ ih₁ ih₂ =>
+    intro v
+    fo_simp [onBoundedFormula, ih₁, ih₂, or_iff_not_imp_left]
+  | @all n φ ih =>
+    intro v
     have hsnoc (xs : Fin k → M) :
         (fun i : Fin (n + 1) => rank (fun j => (Sum.elim v xs)
           (Fin.lastCases (.inr j) (fun l => .inl (.inr l, j)) i))) =
-        Fin.snoc (fun l => rank (fun j => v (.inr l, j))) (rank xs) := by
-      funext i
-      refine Fin.lastCases ?_ (fun l => ?_) i
-      · simp only [Fin.lastCases_last, Sum.elim_inr, Fin.snoc_last]
-      · simp only [Fin.lastCases_castSucc, Sum.elim_inl, Fin.snoc_castSucc]
-    simp only [Function.comp_apply, hsnoc]
-    exact ⟨fun h y => by obtain ⟨xs, rfl⟩ := hr.surj y; exact h xs, fun h xs => h (rank xs)⟩
-
-private theorem iterate_preimage_empty {α β : Type*} (p : α → β)
-    (F : Set α → Set α) (G : Set β → Set β)
-    (h : ∀ R, F (p ⁻¹' R) = p ⁻¹' (G R)) (m : ℕ) : F^[m] ∅ = p ⁻¹' (G^[m] ∅) := by
-  induction m with
-  | zero => rfl
-  | succ m ih => rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih, h]
-
-private theorem lfp_preimage_eq {α β : Type*} [Finite α] [Finite β]
-    (p : α → β) (F : Set α →o Set α) (G : Set β →o Set β)
-    (h : ∀ R, F (p ⁻¹' R) = p ⁻¹' (G R)) : F.lfp = p ⁻¹' G.lfp := by
-  let _ := Fintype.ofFinite α
-  let _ := Fintype.ofFinite β
-  let N := max (Fintype.card α) (Fintype.card β)
-  have hA : F^[N] ∅ = F.lfp := by
-    simpa only [Set.bot_eq_empty] using F.iterate_bot_eq_lfp_of_card_le (le_max_left _ _)
-  have hB : G^[N] ∅ = G.lfp := by
-    simpa only [Set.bot_eq_empty] using G.iterate_bot_eq_lfp_of_card_le (le_max_right _ _)
-  rw [← hA, ← hB, iterate_preimage_empty p F G h N]
+        Fin.snoc (fun l => rank (fun j => v (.inr l, j))) (rank xs) :=
+      funext fun i => Fin.lastCases (by simp) (fun _ => by simp) i
+    fo_simp [onBoundedFormula, realize_alls, ih, hsnoc]
+    exact (hr.surj.forall (p := fun a =>
+      φ.Realize (fun x => rank (fun j => v (.inl x, j)))
+        (Fin.snoc (fun l => rank (fun j => v (.inr l, j))) a))).symm
 
 private theorem pfpVal_preimage_eq {α β : Type*} {p : α → β} (hp : Function.Surjective p)
     (F : Set α → Set α) (G : Set β → Set β)
     (h : ∀ R, F (p ⁻¹' R) = p ⁻¹' (G R)) : PFP.pfpVal F = p ⁻¹' (PFP.pfpVal G) := by
-  have hpre_inj (S₁ S₂ : Set β) : p ⁻¹' S₁ = p ⁻¹' S₂ ↔ S₁ = S₂ :=
-    (Set.preimage_injective.mpr hp).eq_iff
+  have hiter (m : ℕ) : F^[m] ∅ = p ⁻¹' (G^[m] ∅) := by
+    induction m with
+    | zero => rfl
+    | succ m ih => rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih, h]
   ext x
-  simp only [PFP.pfpVal, Set.mem_preimage, Set.mem_ofPred_eq]
-  refine exists_congr fun m => ?_
-  rw [iterate_preimage_empty p F G h (m + 1), iterate_preimage_empty p F G h m, hpre_inj]
-  rfl
+  simp only [PFP.pfpVal, Set.mem_preimage, Set.mem_ofPred_eq, hiter,
+    (Set.preimage_injective.mpr hp).eq_iff]
 
 private theorem realize_exBlock_surj {q : ℕ} {M : Type} [L.Structure M]
     {rank : (Fin k → M) → Fin q} (hsurj : Function.Surjective rank)
@@ -999,89 +814,15 @@ private theorem realize_exBlock_surj {q : ℕ} {M : Type} [L.Structure M]
       φ.Realize I ρ w ↔ P (fun a => rank (fun j => w (a, j)))) :
     (Operator.Tuple.exBlock φ).Realize I ρ v ↔
       ∃ x : Fin q, P (Option.elim · x fun a => rank (fun j => v (a, j))) := by
+  have hopt (xs : Fin k → M) :
+      (fun a : Option α => rank fun j => (Sum.elim v xs ∘ fun p : Option α × Fin k =>
+        match p.1 with | none => .inr p.2 | some a => .inl (a, p.2)) (a, j)) =
+      (Option.elim · (rank xs) fun a => rank fun j => v (a, j)) :=
+    funext fun | none => rfl | some _ => rfl
   simp only [Operator.Tuple.exBlock, Operator.Formula.realize_exs,
     Operator.Formula.realize_relabel, hφ]
-  constructor
-  · rintro ⟨xs, hx⟩
-    refine ⟨rank xs, ?_⟩
-    convert hx using 2 with a
-    cases a <;> rfl
-  · rintro ⟨x, hx⟩
-    obtain ⟨xs, rfl⟩ := hsurj x
-    refine ⟨xs, ?_⟩
-    convert hx using 2 with a
-    cases a <;> rfl
-
-/-- Exact semantic preservation of `onFormula` for checked `FO(LFP)` formulas on finite
-structures. -/
-theorem realize_onFormula_lfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M] [Finite M]
-    [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
-    (hrel : ∀ {r} (R : L'.Relations r) (v : Fin r × Fin k → M),
-      (relF R).Realize ScopedEnv.empty v ↔
-        Structure.RelMap R (fun i => rank (fun j => v (i, j))))
-    {Γ : List ℕ} {α : Type} (φ : LFP.RawFormula (Ordered.language L') Γ α)
-    (hwf : φ.wellFormed LFP.policy = true) :
-    ∀ (ρs : Operator.RelEnv (Γ.map (· * k)) M) (ρt : Operator.RelEnv Γ (Fin q)),
-      (∀ {r} (b : Operator.RelVar Γ r) xs,
-        xs ∈ ρs (b.scale k) ↔ (fun i => rank (Cslib.BitString.block xs i)) ∈ ρt b) →
-      ∀ v : α × Fin k → M,
-        letI : Fact (2 ≤ q) := ⟨hq⟩
-        (onFormula ltF relF φ).Realize LFP.interpretation ρs v ↔
-          φ.Realize LFP.interpretation ρt (fun a => rank (fun j => v (a, j))) := by
-  let _ : Fact (2 ≤ q) := ⟨hq⟩
-  induction φ with
-  | ofFO ψ =>
-    intro ρs _ _ v
-    simp only [onFormula, realize_liftNil, Operator.Formula.realize_relabel]
-    rw [realize_onBoundedFormula ltF relF hq hr hrel]
-    exact iff_of_eq (congrArg (BoundedFormula.Realize ψ _) (Subsingleton.elim _ _))
-  | rel b ts =>
-    intro ρs ρt hρ v
-    exact realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
-      (.rel (b.scale k) (fun i => .var (.inr i))) ρs v (· ∈ ρt b) (fun xs => hρ b xs)
-  | neg _ ih =>
-    intro ρs ρt hρ v; exact not_congr (ih hwf ρs ρt hρ v)
-  | conj φ₁ φ₂ ih₁ ih₂ =>
-    intro ρs ρt hρ v
-    simp only [Operator.Formula.wellFormed, Bool.and_eq_true] at hwf
-    exact and_congr (ih₁ hwf.1 ρs ρt hρ v) (ih₂ hwf.2 ρs ρt hρ v)
-  | ex _ ih =>
-    intro ρs ρt hρ v
-    exact realize_exBlock_surj hr.surj LFP.interpretation _ ρs v _ (ih hwf ρs ρt hρ)
-  | @op Γ' α' r body ts ih =>
-    intro ρs ρt hρ v
-    have hop : Operator.Formula.op r body ts = LFP.lfp (body 0) ts := by
-      unfold LFP.lfp; congr 1 with i : 1; rw [Subsingleton.elim i 0]
-    rw [hop] at hwf
-    obtain ⟨hbwf, hbpos⟩ := (LFP.wellFormed_lfp (body 0) ts).mp hwf
-    let b : LFP.RawFormula L ((r * k) :: Γ'.map (· * k))
-        (((α' × Fin k) ⊕ Fin (r * k)) ⊕ Fin (r * k)) :=
-      ((onFormula ltF relF (body 0)).relabel Operator.Tuple.scopeMap).relabel (Sum.map Sum.inl id)
-    have hbpos' : LFP.Positive b := by
-      unfold LFP.Positive b
-      rw [Operator.Formula.checkPolarity_relabel, Operator.Formula.checkPolarity_relabel,
-        checkPolarity_onFormula]
-      exact (congrArg
-        (fun m : Operator.Marking (r :: Γ') => (body 0).checkPolarity LFP.policy.variance true m)
-        (show (fun {j} (v : Operator.RelVar (r :: Γ') j) => LFP.headMark (v.scale k)) =
-            (LFP.headMark : Operator.Marking (r :: Γ')) by funext _ v; cases v <;> rfl)).trans hbpos
-    let p : (Fin (r * k) → M) → (Fin r → Fin q) := fun xs i => rank (Cslib.BitString.block xs i)
-    let vt : α' → Fin q := fun a => rank (fun j => v (a, j))
-    rw [hop, LFP.realize_lfp (body 0) hbpos ts ρt vt]
-    exact realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
-      (LFP.lfp b (fun i => .var (.inr i))) ρs v
-      (· ∈ (LFP.stepHom (body 0) hbpos ρt vt).lfp) fun xs => by
-        rw [LFP.realize_lfp b hbpos']
-        have heq := lfp_preimage_eq p
-          (LFP.stepHom b hbpos' ρs (Sum.elim v xs))
-          (LFP.stepHom (body 0) hbpos ρt vt)
-          fun R => Set.ext fun ys => by
-            simp only [LFP.stepHom, OrderHom.coe_mk, LFP.step, Set.mem_preimage, Set.mem_ofPred_eq,
-              b, Operator.Formula.realize_relabel]
-            rw [ih 0 hbwf (ScopedEnv.cons (p ⁻¹' R) ρs) (ScopedEnv.cons R ρt)
-              fun {_} c zs => by cases c with | here => rfl | there c => exact hρ c zs]
-            exact iff_of_eq (congrArg _ (funext fun | .inl _ => rfl | .inr _ => rfl))
-        exact Set.ext_iff.mp heq xs
+  exact (exists_congr fun xs => iff_of_eq (congrArg P (hopt xs))).trans
+    (hsurj.exists (p := fun x => P (Option.elim · x fun a => rank fun j => v (a, j)))).symm
 
 /-- Exact semantic preservation of `onFormula` for arbitrary (possibly non-monotone) `FO(PFP)`
 formulas on finite structures. -/
@@ -1106,21 +847,16 @@ theorem realize_onFormula_pfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
   induction φ with
   | ofFO ψ =>
     intro ρs _ _ v
-    simp only [onFormula, realize_liftNil, Operator.Formula.realize_relabel]
-    rw [hI _ (wellFormed_onBoundedFormula ltF relF ψ),
+    fo_simp [onFormula, realize_liftNil, hI _ (wellFormed_onBoundedFormula ltF relF ψ),
       realize_onBoundedFormula ltF relF hq hr hrel]
     exact iff_of_eq (congrArg (BoundedFormula.Realize ψ _) (Subsingleton.elim _ _))
   | rel b ts =>
-    intro ρs ρt hρ v
-    exact realize_withTerms ltF hq hr hI ts
-      (.rel (b.scale k) (fun i => .var (.inr i))) ρs v (· ∈ ρt b) (fun xs => hρ b xs)
-  | neg _ ih =>
-    intro ρs ρt hρ v; exact not_congr (ih ρs ρt hρ v)
-  | conj _ _ ih₁ ih₂ =>
-    intro ρs ρt hρ v; exact and_congr (ih₁ ρs ρt hρ v) (ih₂ ρs ρt hρ v)
+    exact fun ρs ρt hρ v => realize_withTerms ltF hq hr hI ts
+      (.rel (b.scale k) (fun i => .var (.inr i))) ρs v (· ∈ ρt b) (hρ b)
+  | neg _ ih => exact fun ρs ρt hρ v => not_congr (ih ρs ρt hρ v)
+  | conj _ _ ih₁ ih₂ => exact fun ρs ρt hρ v => and_congr (ih₁ ρs ρt hρ v) (ih₂ ρs ρt hρ v)
   | ex _ ih =>
-    intro ρs ρt hρ v
-    exact realize_exBlock_surj hr.surj PFP.interpretation _ ρs v _ (ih ρs ρt hρ)
+    exact fun ρs ρt hρ v => realize_exBlock_surj hr.surj PFP.interpretation _ ρs v _ (ih ρs ρt hρ)
   | @op Γ' α' r body ts ih =>
     intro ρs ρt hρ v
     let p : (Fin (r * k) → M) → (Fin r → Fin q) := fun xs i => rank (Cslib.BitString.block xs i)
@@ -1135,40 +871,42 @@ theorem realize_onFormula_pfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
       (PFP.pfp b (fun i => .var (.inr i))) ρs v (· ∈ PFP.pfpVal (PFP.step (body 0) ρt vt))
       fun xs => by
         rw [PFP.realize_pfp]
-        have heq := pfpVal_preimage_eq (blockMap_surjective (k := k) hr.surj)
-          (PFP.step b ρs (Sum.elim v xs))
-          (PFP.step (body 0) ρt vt)
+        exact Set.ext_iff.mp (pfpVal_preimage_eq (blockMap_surjective (k := k) hr.surj)
+          (PFP.step b ρs (Sum.elim v xs)) (PFP.step (body 0) ρt vt)
           fun R => Set.ext fun ys => by
-            simp only [PFP.step, Set.mem_preimage, Set.mem_ofPred_eq, b,
-              Operator.Formula.realize_relabel]
+            fo_simp [PFP.step, b]
             rw [ih 0 (ScopedEnv.cons (p ⁻¹' R) ρs) (ScopedEnv.cons R ρt)
               fun {_} c zs => by cases c with | here => rfl | there c => exact hρ c zs]
-            exact iff_of_eq (congrArg _ (funext fun | .inl _ => rfl | .inr _ => rfl))
-        exact Set.ext_iff.mp heq xs
+            exact iff_of_eq (congrArg _ (funext fun | .inl _ => rfl | .inr _ => rfl))) xs
+
+/-- Exact semantic preservation of `onFormula` for checked `FO(LFP)` formulas on finite
+structures. -/
+theorem realize_onFormula_lfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M] [Finite M]
+    [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
+    (hrel : ∀ {r} (R : L'.Relations r) (v : Fin r × Fin k → M),
+      (relF R).Realize ScopedEnv.empty v ↔
+        Structure.RelMap R (fun i => rank (fun j => v (i, j))))
+    {Γ : List ℕ} {α : Type} (φ : LFP.RawFormula (Ordered.language L') Γ α)
+    (hwf : φ.wellFormed LFP.policy = true) :
+    ∀ (ρs : Operator.RelEnv (Γ.map (· * k)) M) (ρt : Operator.RelEnv Γ (Fin q)),
+      (∀ {r} (b : Operator.RelVar Γ r) xs,
+        xs ∈ ρs (b.scale k) ↔ (fun i => rank (Cslib.BitString.block xs i)) ∈ ρt b) →
+      ∀ v : α × Fin k → M,
+        letI : Fact (2 ≤ q) := ⟨hq⟩
+        (onFormula ltF relF φ).Realize LFP.interpretation ρs v ↔
+          φ.Realize LFP.interpretation ρt (fun a => rank (fun j => v (a, j))) :=
+  fun ρs ρt hρ v => by
+  let _ : Fact (2 ≤ q) := ⟨hq⟩
+  rw [PFP.realize_lfp_eq_pfp _ ((wellFormed_onFormula ltF relF φ).trans hwf),
+    PFP.realize_lfp_eq_pfp _ hwf]
+  exact realize_onFormula_pfp ltF relF hq hr hrel φ ρs ρt hρ v
 
 /-- Checked `FO(LFP)` sentence pullback along a quotient-tuple interpretation. -/
 @[expose] def onLFPSentence (φ : LFP.Formula (Ordered.language L') [] Empty) :
     LFP.Formula L [] Empty :=
   ⟨(onFormula ltF relF φ.val).relabel Prod.fst, by
-    rw [Operator.Formula.wellFormed_relabel, wellFormed_onFormula]; exact φ.property⟩
-
-/-- Exact truth preservation for `onLFPSentence` on finite structures. -/
-theorem realize_onLFPSentence {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M] [Finite M]
-    [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
-    (hrel : ∀ {r} (R : L'.Relations r) (v : Fin r × Fin k → M),
-      (relF R).Realize ScopedEnv.empty v ↔
-        Structure.RelMap R (fun i => rank (fun j => v (i, j))))
-    (φ : LFP.Formula (Ordered.language L') [] Empty) :
-    letI : Fact (2 ≤ q) := ⟨hq⟩
-    (onLFPSentence ltF relF φ).Realize (M := M) ScopedEnv.empty Empty.elim ↔
-      φ.Realize (M := Fin q) ScopedEnv.empty Empty.elim := by
-  let _ : Fact (2 ≤ q) := ⟨hq⟩
-  simp only [onLFPSentence, LFP.Formula.Realize, Operator.Formula.realize_relabel]
-  refine (realize_onFormula_lfp (M := M) ltF relF hq hr hrel φ.val φ.property
-    ScopedEnv.empty ScopedEnv.empty (fun {_} r => nomatch r)
-    (Empty.elim ∘ Prod.fst)).trans ?_
-  exact iff_of_eq (congrArg (φ.val.Realize (M := Fin q) LFP.interpretation ScopedEnv.empty)
-    (Subsingleton.elim _ _))
+    rw [Operator.Formula.wellFormed_relabel, wellFormed_onFormula]
+    exact φ.property⟩
 
 /-- `FO(PFP)` sentence pullback along a quotient-tuple interpretation. -/
 @[expose] def onPFPSentence (φ : PFP.Formula (Ordered.language L') [] Empty) :
@@ -1192,12 +930,26 @@ theorem realize_onPFPSentence {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
         Empty.elim ↔
       φ.Realize (M := Fin q) PFP.interpretation ScopedEnv.empty Empty.elim := by
   let _ : Fact (2 ≤ q) := ⟨hq⟩
-  simp only [onPFPSentence, Operator.Formula.realize_relabel]
-  refine (realize_onFormula_pfp (M := M) ltF relF hq hr hrel φ
-    ScopedEnv.empty ScopedEnv.empty (fun {_} r => nomatch r)
-    (Empty.elim ∘ Prod.fst)).trans ?_
+  rw [onPFPSentence, Operator.Formula.realize_relabel,
+    realize_onFormula_pfp (M := M) ltF relF hq hr hrel φ
+      ScopedEnv.empty ScopedEnv.empty (fun {_} r => nomatch r)]
   exact iff_of_eq (congrArg (φ.Realize (M := Fin q) PFP.interpretation ScopedEnv.empty)
     (Subsingleton.elim _ _))
+
+/-- Exact truth preservation for `onLFPSentence` on finite structures. -/
+theorem realize_onLFPSentence {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M] [Finite M]
+    [L'.Structure (Fin q)] {rank : (Fin k → M) → Fin q} (hr : RankSpec ltF rank)
+    (hrel : ∀ {r} (R : L'.Relations r) (v : Fin r × Fin k → M),
+      (relF R).Realize ScopedEnv.empty v ↔
+        Structure.RelMap R (fun i => rank (fun j => v (i, j))))
+    (φ : LFP.Formula (Ordered.language L') [] Empty) :
+    letI : Fact (2 ≤ q) := ⟨hq⟩
+    (onLFPSentence ltF relF φ).Realize (M := M) ScopedEnv.empty Empty.elim ↔
+      φ.Realize (M := Fin q) ScopedEnv.empty Empty.elim := by
+  let _ : Fact (2 ≤ q) := ⟨hq⟩
+  rw [LFP.Formula.Realize, PFP.realize_lfp_eq_pfp _ (onLFPSentence ltF relF φ).property,
+    onLFPSentence_val, LFP.Formula.Realize, PFP.realize_lfp_eq_pfp _ φ.property]
+  exact realize_onPFPSentence ltF relF hq hr hrel φ.val
 
 end Translate
 

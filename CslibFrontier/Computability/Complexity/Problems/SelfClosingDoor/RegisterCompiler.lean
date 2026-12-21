@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
-import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.Wiring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Enum
 
 /-!
 # Compiling Boolean register programs to symmetric self-closing doors
@@ -123,241 +121,25 @@ private theorem Place.code_injective : Function.Injective Place.code := by
     simp only [Place.code, Compiler.external, Compiler.entry, Compiler.input, Compiler.output] at h
   all_goals (try split_ifs at h) <;> simp_all <;> omega
 
-private structure MachineState where
-  location : Place
-  registers : List Bool
-  markers : List Bool
-
-private def MachineState.toState (s : MachineState) : State :=
-  ⟨s.location.code, s.registers ++ s.markers⟩
-
-private def MachineState.Valid (p : Program) (s : MachineState) : Prop :=
-  s.registers.length = p.initial.length ∧ s.markers.length = p.instructions.length
-
-private inductive MachineStep (p : Program) : MachineState → MachineState → Prop
-  | jump {registers markers : List Bool} {a : Tunnel} (ha : a ∈ p.jumps) :
-      MachineStep p ⟨.external a.source, registers, markers⟩
-        ⟨.external a.target, registers, markers⟩
-  | enter {registers markers : List Bool} (j : Fin p.instructions.length) :
-      MachineStep p ⟨.external p.instructions[j].source, registers, markers⟩
-        ⟨.entry j.val, registers, markers⟩
-  | approach {registers markers : List Bool} (j : Fin p.instructions.length) :
-      MachineStep p ⟨.entry j.val, registers, markers⟩
-        ⟨.input p.instructions[j].register p.instructions[j].guard, registers, markers⟩
-  | connect {registers markers : List Bool} (r : Fin p.initial.length) (b : Bool) :
-      MachineStep p ⟨.output r.val b, registers, markers⟩
-        ⟨.input r.val (!b), registers, markers⟩
-  | register {registers markers : List Bool} (r : Fin p.initial.length) (b : Bool)
-      (hb : registers.getD r.val false = b) :
-      MachineStep p ⟨.input r.val b, registers, markers⟩
-        ⟨.output r.val b, registers.set r.val (!b), markers⟩
-  | openMarker {registers markers : List Bool} (j : Fin p.instructions.length)
-      (hb : markers.getD j.val false = false) :
-      MachineStep p ⟨.entry j.val, registers, markers⟩
-        ⟨.entry j.val, registers, markers.set j.val true⟩
-  | returnMarker {registers markers : List Bool} (j : Fin p.instructions.length)
-      (hb : markers.getD j.val false = true) :
-      MachineStep p ⟨.output p.instructions[j].register (!p.instructions[j].write),
-          registers, markers⟩
-        ⟨.external p.instructions[j].target, registers, markers.set j.val false⟩
-
-private theorem MachineStep.valid_target {p : Program} {s t : MachineState}
-    (h : MachineStep p s t) (hs : s.Valid p) : t.Valid p := by
-  cases h <;> simpa only [MachineState.Valid, List.length_set] using hs
-
-private theorem registerDoors_length (p : Program) :
-    (registerDoors p).length = p.initial.length := by
-  simp [registerDoors]
-
-private theorem markerDoors_length (p : Program) :
-    (markerDoors p).length = p.instructions.length := by
-  simp [markerDoors]
-
-private theorem registerDoors_get (p : Program) (r : Fin p.initial.length) :
-    (registerDoors p)[r.val]'(by simpa only [registerDoors_length] using r.isLt) =
-      registerDoor r.val p.initial[r] := by
-  simp [registerDoors, List.getElem_zipIdx, Fin.getElem_fin]
-
-private theorem markerDoors_get (p : Program) (j : Fin p.instructions.length) :
-    (markerDoors p)[j.val]'(by simpa only [markerDoors_length] using j.isLt) =
-      markerDoor j.val p.instructions[j] := by
-  simp [markerDoors, List.getElem_zipIdx, Fin.getElem_fin]
-
-private theorem MachineState.actual_valid {p : Program} {s : MachineState} (hs : s.Valid p) :
-    s.toState.Valid (principalDoors p) := by
-  simp only [State.Valid, MachineState.toState, principalDoors, List.length_append,
-    registerDoors_length, markerDoors_length]
-  exact congrArg₂ (· + ·) hs.1 hs.2
+private theorem principalDoors_length (p : Program) :
+    (principalDoors p).length = p.initial.length + p.instructions.length := by
+  simp [principalDoors, registerDoors, markerDoors]
 
 private theorem register_tunnel (r : ℕ) (initial b : Bool) :
-    (registerDoor r initial).tunnel b = ⟨input r b, output r b⟩ := by
+    (registerDoor r initial).tunnel b = ⟨(Place.input r b).code, (Place.output r b).code⟩ := by
   cases b <;> rfl
-
-private theorem marker_tunnel_false (j : ℕ) (i : Instruction) :
-    (markerDoor j i).tunnel false = ⟨entry j, entry j⟩ := rfl
-
-private theorem marker_tunnel_true (j : ℕ) (i : Instruction) :
-    (markerDoor j i).tunnel true = ⟨output i.register (!i.write), external i.target⟩ := rfl
 
 private theorem principal_register_get (p : Program) (r : Fin p.initial.length) :
     (principalDoors p)[r.val]'(by
-      simp only [principalDoors, List.length_append, registerDoors_length, markerDoors_length]
+      rw [principalDoors_length]
       omega) = registerDoor r.val p.initial[r] := by
-  unfold principalDoors
-  rw [List.getElem_append_left (by simpa only [registerDoors_length] using r.isLt),
-    registerDoors_get]
+  simp [principalDoors, registerDoors, List.getElem_append_left, List.getElem_zipIdx]
 
 private theorem principal_marker_get (p : Program) (j : Fin p.instructions.length) :
     (principalDoors p)[p.initial.length + j.val]'(by
-      simp only [principalDoors, List.length_append, registerDoors_length, markerDoors_length]
+      rw [principalDoors_length]
       omega) = markerDoor j.val p.instructions[j] := by
-  unfold principalDoors
-  rw [List.getElem_append_right (by simp [registerDoors_length])]
-  simpa only [registerDoors_length, Nat.add_sub_cancel_left] using markerDoors_get p j
-
-private theorem actual_register_step (p : Program) (registers markers : List Bool)
-    (hr : registers.length = p.initial.length) (hm : markers.length = p.instructions.length)
-    (r : Fin p.initial.length) (b : Bool) (hb : registers.getD r.val false = b) :
-    SelfClosingDoor.Step (principalDoors p)
-      ⟨input r.val b, registers ++ markers⟩
-      ⟨output r.val b, registers.set r.val (!b) ++ markers⟩ := by
-  have hi : r.val < registers.length := by omega
-  have hd := principal_register_get p r
-  have hbits : (registers ++ markers).getD r.val false = b :=
-    (List.getD_append _ _ _ _ hi).trans hb
-  refine ⟨?_, ⟨r.val, by
-    simp only [principalDoors, List.length_append, registerDoors_length, markerDoors_length]
-    omega⟩, ?_, ?_⟩
-  · simp only [State.Valid, List.length_append, principalDoors, registerDoors_length,
-      markerDoors_length, hr, hm]
-  · simp only [Fin.getElem_fin, hd, hbits, register_tunnel]
-  · simp only [Fin.getElem_fin, hd, hbits, register_tunnel, List.set_append_left _ _ hi]
-
-private theorem actual_marker_step (p : Program) (registers markers : List Bool)
-    (hr : registers.length = p.initial.length) (hm : markers.length = p.instructions.length)
-    (j : Fin p.instructions.length) (b : Bool) (hb : markers.getD j.val false = b) :
-    let d := markerDoor j.val p.instructions[j]
-    SelfClosingDoor.Step (principalDoors p)
-      ⟨(d.tunnel b).source, registers ++ markers⟩
-      ⟨(d.tunnel b).target, registers ++ markers.set j.val (!b)⟩ := by
-  have hi : registers.length ≤ p.initial.length + j.val := by omega
-  have hd := principal_marker_get p j
-  have hbits : (registers ++ markers).getD (p.initial.length + j.val) false = b := by
-    rw [List.getD_append_right _ _ _ _ hi, hr, Nat.add_sub_cancel_left, hb]
-  refine ⟨?_, ⟨p.initial.length + j.val, by
-    simp only [principalDoors, List.length_append, registerDoors_length, markerDoors_length]
-    omega⟩, ?_, ?_⟩
-  · simp only [State.Valid, List.length_append, principalDoors, registerDoors_length,
-      markerDoors_length, hr, hm]
-  · simp only [Fin.getElem_fin, hd, hbits]
-  · simp only [Fin.getElem_fin, hd, hbits, List.set_append_right _ _ hi, hr,
-      Nat.add_sub_cancel_left]
-
-private theorem indexed_instruction_mem (p : Program) (j : Fin p.instructions.length) :
-    (p.instructions[j], j.val) ∈ p.instructions.zipIdx := by
-  simp [List.mk_mem_zipIdx_iff_getElem?, Fin.getElem_fin]
-
-private theorem MachineStep.actual {p : Program} {s t : MachineState}
-    (h : MachineStep p s t) (hs : s.Valid p) :
-    Wiring.Step (principalDoors p) (wiring p) s.toState t.toState := by
-  have hv := MachineState.actual_valid hs
-  cases h with
-  | @jump registers markers a ha =>
-    exact Or.inr ⟨hv, ⟨external a.source, external a.target⟩,
-      List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr ⟨_, ha, rfl⟩)), rfl, rfl⟩
-  | enter j =>
-    exact Or.inr ⟨hv, ⟨external p.instructions[j].source, entry j.val⟩,
-      List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, indexed_instruction_mem p j, by simp⟩),
-      rfl, rfl⟩
-  | approach j =>
-    exact Or.inr ⟨hv, ⟨entry j.val, input p.instructions[j].register p.instructions[j].guard⟩,
-      List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, indexed_instruction_mem p j, by simp⟩),
-      rfl, rfl⟩
-  | connect r b =>
-    exact Or.inr ⟨hv, ⟨output r.val b, input r.val (!b)⟩, List.mem_append_left _
-      (List.mem_append_right _ (List.mem_flatMap.mpr ⟨r.val, List.mem_range.mpr r.isLt,
-        by cases b <;> simp⟩)), rfl, rfl⟩
-  | register r b hb =>
-    exact Or.inl (actual_register_step p _ _ hs.1 hs.2 r b hb)
-  | openMarker j hb =>
-    exact Or.inl (actual_marker_step p _ _ hs.1 hs.2 j false hb)
-  | returnMarker j hb =>
-    exact Or.inl (actual_marker_step p _ _ hs.1 hs.2 j true hb)
-
-private theorem actual_door_complete {p : Program} {s : MachineState} {t : State}
-    (hs : s.Valid p) (h : SelfClosingDoor.Step (principalDoors p) s.toState t) :
-    ∃ u, MachineStep p s u ∧ u.toState = t := by
-  rcases s with ⟨location, registers, markers⟩
-  obtain ⟨_, i, hp, rfl⟩ := h
-  have hr : registers.length = p.initial.length := hs.1
-  by_cases hi : i.val < p.initial.length
-  · let b := registers.getD i.val false
-    have hir : i.val < registers.length := hr ▸ hi
-    have hd := principal_register_get p ⟨i.val, hi⟩
-    have hb : (registers ++ markers).getD i.val false = b := List.getD_append _ _ _ _ hir
-    obtain rfl : location = .input i.val b := Place.code_injective (by
-      simpa only [MachineState.toState, Place.code, Fin.getElem_fin, hd, hb, register_tunnel]
-        using hp)
-    refine ⟨⟨.output i.val b, registers.set i.val (!b), markers⟩,
-      MachineStep.register ⟨i.val, hi⟩ b rfl, ?_⟩
-    simp only [MachineState.toState, Place.code, Fin.getElem_fin, hd, hb,
-      register_tunnel, List.set_append_left _ _ hir]
-  · have hj : i.val - p.initial.length < p.instructions.length := by
-      simpa only [principalDoors, List.length_append, registerDoors_length, markerDoors_length,
-        tsub_lt_iff_left (Nat.le_of_not_lt hi), add_comm] using i.isLt
-    let j : Fin p.instructions.length := ⟨i.val - p.initial.length, hj⟩
-    have hd : (principalDoors p)[i.val] = markerDoor j.val p.instructions[j] := by
-      simpa only [j, Nat.add_sub_of_le (Nat.not_lt.1 hi)] using principal_marker_get p j
-    have hb : (registers ++ markers).getD i.val false = markers.getD j.val false := by
-      rw [List.getD_append_right _ _ _ _ (by omega), hr]
-    have hset (b : Bool) : (registers ++ markers).set i.val b =
-        registers ++ markers.set j.val b := by
-      rw [List.set_append_right _ _ (by omega), hr]
-    cases hmj : markers.getD j.val false with
-    | false =>
-      obtain rfl : location = .entry j.val := Place.code_injective (by
-        simpa only [MachineState.toState, Place.code, Fin.getElem_fin, hd, hb, hmj,
-          marker_tunnel_false] using hp)
-      refine ⟨⟨.entry j.val, registers, markers.set j.val true⟩,
-        MachineStep.openMarker j hmj, ?_⟩
-      simp only [MachineState.toState, Place.code, Fin.getElem_fin, hd, hb, hmj,
-        marker_tunnel_false, Bool.not_false, hset]
-    | true =>
-      obtain rfl : location = .output p.instructions[j].register (!p.instructions[j].write) :=
-        Place.code_injective (by
-          simpa only [MachineState.toState, Place.code, Fin.getElem_fin, hd, hb, hmj,
-            marker_tunnel_true] using hp)
-      refine ⟨⟨.external p.instructions[j].target, registers, markers.set j.val false⟩,
-        MachineStep.returnMarker j hmj, ?_⟩
-      simp only [MachineState.toState, Place.code, Fin.getElem_fin, hd, hb, hmj,
-        marker_tunnel_true, Bool.not_true, hset]
-
-private theorem actual_step_complete {p : Program} {s : MachineState} {t : State}
-    (hs : s.Valid p) (h : Wiring.Step (principalDoors p) (wiring p) s.toState t) :
-    ∃ u, MachineStep p s u ∧ u.toState = t := by
-  rcases h with h | ⟨_, a, ha, hp, rfl⟩
-  · exact actual_door_complete hs h
-  · rcases s with ⟨location, registers, markers⟩
-    simp only [wiring, List.mem_append] at ha
-    rcases ha with (ha | ha) | ha
-    · obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ha
-      obtain rfl : location = .external b.source := Place.code_injective hp
-      exact ⟨⟨.external b.target, registers, markers⟩, MachineStep.jump hb, rfl⟩
-    · obtain ⟨r, hr, ha⟩ := List.mem_flatMap.1 ha
-      have hr := List.mem_range.1 hr
-      rcases (by simpa using ha : a = _ ∨ a = _) with rfl | rfl
-      · obtain rfl : location = .output r false := Place.code_injective hp
-        exact ⟨⟨.input r true, registers, markers⟩, MachineStep.connect ⟨r, hr⟩ false, rfl⟩
-      · obtain rfl : location = .output r true := Place.code_injective hp
-        exact ⟨⟨.input r false, registers, markers⟩, MachineStep.connect ⟨r, hr⟩ true, rfl⟩
-    · obtain ⟨⟨i, j⟩, hj, ha⟩ := List.mem_flatMap.1 ha
-      obtain ⟨hbound, hi⟩ := List.mem_zipIdx' hj
-      rcases (by simpa [hi] using ha : a = _ ∨ a = _) with rfl | rfl
-      · obtain rfl : location = .external p.instructions[j].source := Place.code_injective hp
-        exact ⟨⟨.entry j, registers, markers⟩, MachineStep.enter ⟨j, hbound⟩, rfl⟩
-      · obtain rfl : location = .entry j := Place.code_injective hp
-        exact ⟨⟨.input p.instructions[j].register p.instructions[j].guard, registers, markers⟩,
-          MachineStep.approach ⟨j, hbound⟩, rfl⟩
+  simp [principalDoors, registerDoors, markerDoors, List.getElem_append_right, List.getElem_zipIdx]
 
 private def closedMarkers (p : Program) : List Bool :=
   List.replicate p.instructions.length false
@@ -365,161 +147,204 @@ private def closedMarkers (p : Program) : List Bool :=
 private def selectedMarkers (p : Program) (j : Fin p.instructions.length) (b : Bool) :
     List Bool := (closedMarkers p).set j.val b
 
-private theorem selectedMarkers_false (p : Program) (j : Fin p.instructions.length) :
-    selectedMarkers p j false = closedMarkers p := by
-  simp [selectedMarkers, closedMarkers]
-
-private theorem selectedMarkers_self (p : Program) (j : Fin p.instructions.length) (b : Bool) :
-    (selectedMarkers p j b).getD j.val false = b := by
-  simp [selectedMarkers, closedMarkers, List.getD_eq_getElem?_getD]
-
 private theorem selectedMarkers_true {p : Program} {j k : Fin p.instructions.length} {b : Bool}
     (h : (selectedMarkers p j b).getD k.val false = true) : k = j ∧ b = true := by
   rcases eq_or_ne k j with rfl | hkj
-  · exact ⟨rfl, (selectedMarkers_self p k b).symm.trans h⟩
+  · exact ⟨rfl, by simpa [selectedMarkers, closedMarkers, List.getD_eq_getElem?_getD] using h⟩
   · simp [selectedMarkers, closedMarkers, List.getD_eq_getElem?_getD,
       List.getElem_set_ne (Fin.val_ne_of_ne hkj).symm] at h
 
-private inductive Certified (p : Program) : MachineState → Prop
+private inductive Certified (p : Program) : State → Prop
   | boundary (s : State) (hr : p.Reachable p.initialState s) :
-      Certified p ⟨.external s.location, s.bits, closedMarkers p⟩
+      Certified p ⟨(Place.external s.location).code, s.bits ++ closedMarkers p⟩
   | entry (s : State) (hr : p.Reachable p.initialState s)
       (j : Fin p.instructions.length) (hp : s.location = p.instructions[j].source) (m : Bool) :
-      Certified p ⟨.entry j.val, s.bits, selectedMarkers p j m⟩
+      Certified p ⟨(Place.entry j.val).code, s.bits ++ selectedMarkers p j m⟩
   | ready (s : State) (hr : p.Reachable p.initialState s)
       (j : Fin p.instructions.length) (hp : s.location = p.instructions[j].source) (m : Bool) :
-      Certified p ⟨.input p.instructions[j].register p.instructions[j].guard,
-        s.bits, selectedMarkers p j m⟩
+      Certified p ⟨(Place.input p.instructions[j].register p.instructions[j].guard).code,
+        s.bits ++ selectedMarkers p j m⟩
   | input (s : State) (hr : p.Reachable p.initialState s)
       (j : Fin p.instructions.length) (hp : s.location = p.instructions[j].source)
       (hg : s.bits.getD p.instructions[j].register false = p.instructions[j].guard)
       (hreg : p.instructions[j].register < s.bits.length) (m b : Bool) :
-      Certified p ⟨.input p.instructions[j].register b,
-        s.bits.set p.instructions[j].register b, selectedMarkers p j m⟩
+      Certified p ⟨(Place.input p.instructions[j].register b).code,
+        s.bits.set p.instructions[j].register b ++ selectedMarkers p j m⟩
   | output (s : State) (hr : p.Reachable p.initialState s)
       (j : Fin p.instructions.length) (hp : s.location = p.instructions[j].source)
       (hg : s.bits.getD p.instructions[j].register false = p.instructions[j].guard)
       (hreg : p.instructions[j].register < s.bits.length) (m b : Bool) :
-      Certified p ⟨.output p.instructions[j].register b,
-        s.bits.set p.instructions[j].register (!b), selectedMarkers p j m⟩
+      Certified p ⟨(Place.output p.instructions[j].register b).code,
+        s.bits.set p.instructions[j].register (!b) ++ selectedMarkers p j m⟩
 
-private theorem Certified.step {p : Program} {s t : MachineState}
-    (hs : Certified p s) (hstep : MachineStep p s t) : Certified p t := by
-  generalize hsource : s = u at hstep
-  cases hs <;> cases hstep
-  all_goals
-    obtain ⟨hloc, hregs, hmarkers⟩ := MachineState.mk.inj hsource
-    try cases hloc
-  all_goals subst hregs hmarkers
-  case boundary.jump source hr a ha =>
-    exact Certified.boundary ⟨a.target, source.bits⟩
-      (hr.tail ⟨hr.length rfl, Or.inl ⟨a, ha, Place.external.inj hloc, rfl⟩⟩)
-  case boundary.enter source hr j =>
-    exact selectedMarkers_false p j ▸ Certified.entry source hr j (Place.external.inj hloc) false
-  case entry.approach source hr j hp m k =>
-    exact Fin.ext (Place.entry.inj hloc) ▸ Certified.ready source hr j hp m
-  case entry.openMarker source hr j hp m k hb =>
-    simpa only [← Fin.ext (Place.entry.inj hloc), selectedMarkers, List.set_set] using
-      Certified.entry source hr j hp true
-  case ready.register source hr j hp m r b hb =>
-    obtain ⟨hri, rfl⟩ := Place.input.inj hloc
-    have hg : source.bits.getD p.instructions[j].register false = p.instructions[j].guard :=
-      hri ▸ hb
-    have hreg : p.instructions[j].register < source.bits.length := by
-      simpa only [hri, hr.length rfl] using r.isLt
-    simpa only [hri] using Certified.output source hr j hp hg hreg m p.instructions[j].guard
-  case input.register source hr j hp hg hreg m b₀ r b hb =>
-    obtain ⟨hri, rfl⟩ := Place.input.inj hloc
-    simpa only [hri, List.set_set] using Certified.output source hr j hp hg hreg m b₀
-  case output.connect source hr j hp hg hreg m b₀ r b =>
-    obtain ⟨hri, rfl⟩ := Place.output.inj hloc
-    simpa only [hri] using Certified.input source hr j hp hg hreg m (!b₀)
-  case output.returnMarker source hr j hp hg hreg m b k hb =>
-    obtain ⟨rfl, rfl⟩ := selectedMarkers_true hb
-    have hnext : p.Step source
-        ⟨p.instructions[k].target, source.bits.set p.instructions[k].register
-          p.instructions[k].write⟩ :=
-      ⟨hr.length rfl, Or.inr ⟨p.instructions[k], List.getElem_mem k.isLt, hreg, hp, hg, rfl⟩⟩
-    simpa only [(Place.output.inj hloc).2, Bool.not_not, selectedMarkers, List.set_set,
-      closedMarkers, List.set_replicate_self] using Certified.boundary _ (hr.tail hnext)
+private theorem Certified.step_door {p : Program} {u v : State}
+    (hs : Certified p u) (hstep : SelfClosingDoor.Step (principalDoors p) u v) :
+    Certified p v := by
+  obtain ⟨hval, i, hp, rfl⟩ := hstep
+  clear hval
+  by_cases hi : i.val < p.initial.length
+  · simp only [Fin.getElem_fin, principal_register_get p ⟨i.val, hi⟩, register_tunnel] at hp ⊢
+    cases hs <;> dsimp only at hp ⊢
+    case ready s hr j hsrc m =>
+      have hir : i.val < s.bits.length := hr.length rfl ▸ hi
+      rw [List.getD_append _ _ _ _ hir] at hp ⊢
+      obtain ⟨hri, hg⟩ := Place.input.inj (Place.code_injective hp)
+      simpa only [List.set_append_left _ _ hir, hri, hg] using
+        Certified.output s hr j hsrc (hri ▸ hg.symm) (hri ▸ hir) m (s.bits.getD i.val false)
+    case input s hr j hsrc hg hreg m b =>
+      have hir : i.val < (s.bits.set p.instructions[j].register b).length :=
+        (List.length_set.trans (hr.length rfl)) ▸ hi
+      rw [List.getD_append _ _ _ _ hir] at hp ⊢
+      obtain ⟨hri, hb⟩ := Place.input.inj (Place.code_injective hp)
+      rw [List.set_append_left _ _ hir, ← hb]
+      simpa only [hri, List.set_set] using Certified.output s hr j hsrc hg hreg m b
+    all_goals cases Place.code_injective hp
+  · let j : Fin p.instructions.length := ⟨i.val - p.initial.length,
+      Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) (principalDoors_length p ▸ i.isLt)⟩
+    have hd : (principalDoors p)[i.val] = markerDoor j.val p.instructions[j] := by
+      simpa only [j, Nat.add_sub_of_le (Nat.not_lt.1 hi)] using principal_marker_get p j
+    simp only [Fin.getElem_fin, hd, markerDoor, Door.tunnel] at hp ⊢
+    cases hbit : u.bits.getD i.val false <;>
+      simp only [hbit, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.not_true] at hp ⊢
+    · change u.location = (Place.entry j.val).code at hp
+      cases hs <;> dsimp only at hp ⊢
+      case entry s hr k hsrc m =>
+        obtain rfl : k = j := Fin.ext (Place.entry.inj (Place.code_injective hp))
+        simpa only [List.set_append_right _ _ (hr.length rfl ▸ Nat.not_lt.1 hi), hr.length rfl,
+          selectedMarkers, j, List.set_set, Place.code] using Certified.entry s hr j hsrc true
+      all_goals cases Place.code_injective hp
+    · change u.location =
+        (Place.output p.instructions[j].register (!p.instructions[j].write)).code at hp
+      cases hs <;> dsimp only at hp hbit ⊢
+      case output s hr k hsrc hg hreg m b =>
+        have hge : (s.bits.set p.instructions[k].register (!b)).length ≤ i.val :=
+          (List.length_set.trans (hr.length rfl)) ▸ Nat.not_lt.1 hi
+        simp only [List.getD_append_right _ _ _ _ hge, List.set_append_right _ _ hge,
+          List.length_set, hr.length rfl] at hbit ⊢
+        obtain ⟨rfl, rfl⟩ := selectedMarkers_true (k := j) hbit
+        obtain ⟨_, hb⟩ := Place.output.inj (Place.code_injective hp)
+        simpa only [hb, Bool.not_not, selectedMarkers, j, List.set_set, closedMarkers,
+          List.set_replicate_self, Place.code, Fin.getElem_fin] using
+          Certified.boundary _ (hr.tail ⟨hr.length rfl,
+            .inr ⟨_, List.getElem_mem j.isLt, hreg, hsrc, hg, rfl⟩⟩)
+      all_goals cases Place.code_injective hp
 
-private def boundary (p : Program) (s : State) : MachineState :=
-  ⟨.external s.location, s.bits, List.replicate p.instructions.length false⟩
+private theorem Certified.step_wire {p : Program} {u : State} {a : Tunnel}
+    (hs : Certified p u) (ha : a ∈ wiring p) (hp : u.location = a.source) :
+    Certified p ⟨a.target, u.bits⟩ := by
+  simp only [wiring, coreWiring, instructionWiring, List.mem_append, List.mem_map,
+    List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil, or_false] at ha
+  rcases ha with ((⟨b, hb, rfl⟩ | ⟨r, _, hcore⟩) | ⟨⟨inst, j⟩, hj, hia⟩)
+  · change u.location = (Place.external b.source).code at hp
+    cases hs <;> dsimp only at hp ⊢
+    case boundary s hr => exact .boundary _ (hr.tail ⟨hr.length rfl,
+      .inl ⟨b, hb, Place.external.inj (Place.code_injective hp), rfl⟩⟩)
+    all_goals cases Place.code_injective hp
+  · obtain ⟨b, rfl⟩ : ∃ b, a = ⟨(Place.output r b).code, (Place.input r (!b)).code⟩ :=
+      hcore.elim (fun h => ⟨false, h⟩) (fun h => ⟨true, h⟩)
+    cases hs <;> dsimp only at hp ⊢
+    case output s hr k hsrc hg hreg m b' =>
+      obtain ⟨hri, rfl⟩ := Place.output.inj (Place.code_injective hp)
+      simpa only [hri] using Certified.input s hr k hsrc hg hreg m (!b')
+    all_goals cases Place.code_injective hp
+  · obtain ⟨hb, hinst⟩ := List.mem_zipIdx' hj
+    rcases hia with rfl | rfl
+    · change u.location = (Place.external inst.source).code at hp
+      cases hs <;> dsimp only at hp ⊢
+      case boundary s hr =>
+        simpa only [selectedMarkers, closedMarkers, List.set_replicate_self, Place.code] using
+          Certified.entry s hr ⟨j, hb⟩ (hinst ▸ Place.external.inj (Place.code_injective hp)) false
+      all_goals cases Place.code_injective hp
+    · change u.location = (Place.entry j).code at hp
+      cases hs <;> dsimp only at hp ⊢
+      case entry s hr k hsrc m =>
+        obtain rfl : k = ⟨j, hb⟩ := Fin.ext (Place.entry.inj (Place.code_injective hp))
+        simpa only [Place.code, hinst, Fin.getElem_fin] using Certified.ready s hr ⟨j, hb⟩ hsrc m
+      all_goals cases Place.code_injective hp
 
-private theorem machine_instruction_path (p : Program) (j : Fin p.instructions.length)
+private theorem wire_step {p : Program} {bits : List Bool}
+    (hv : bits.length = p.initial.length + p.instructions.length) {a : Tunnel} (ha : a ∈ wiring p) :
+    Wiring.Step (principalDoors p) (wiring p) ⟨a.source, bits⟩ ⟨a.target, bits⟩ :=
+  .inr ⟨by simp [State.Valid, principalDoors_length, hv], a, ha, rfl, rfl⟩
+
+private theorem reg_step {p : Program} {regs marks : List Bool}
+    (hr : regs.length = p.initial.length) (hm : marks.length = p.instructions.length)
+    (r : Fin p.initial.length) (b : Bool) (hb : regs.getD r.val false = b) :
+    Wiring.Step (principalDoors p) (wiring p)
+      ⟨input r.val b, regs ++ marks⟩ ⟨output r.val b, regs.set r.val (!b) ++ marks⟩ := by
+  have hi : r.val < regs.length := by omega
+  have hbits := (List.getD_append regs marks false r.val hi).trans hb
+  exact .inl ⟨by simp [State.Valid, principalDoors_length, hr, hm],
+    ⟨r.val, by simp [principalDoors_length, Nat.lt_add_right _ r.isLt]⟩,
+    by simp only [Fin.getElem_fin, principal_register_get, hbits, register_tunnel, Place.code],
+    by simp only [Fin.getElem_fin, principal_register_get, hbits, register_tunnel, Place.code,
+      List.set_append_left _ _ hi]⟩
+
+private theorem marker_step {p : Program} {regs marks : List Bool}
+    (hr : regs.length = p.initial.length) (hm : marks.length = p.instructions.length)
+    (j : Fin p.instructions.length) (b : Bool) (hb : marks.getD j.val false = b) :
+    let d := markerDoor j.val p.instructions[j]
+    Wiring.Step (principalDoors p) (wiring p)
+      ⟨(d.tunnel b).source, regs ++ marks⟩ ⟨(d.tunnel b).target, regs ++ marks.set j.val (!b)⟩ := by
+  have hi : regs.length ≤ p.initial.length + j.val := by omega
+  have hbits : (regs ++ marks).getD (p.initial.length + j.val) false = b := by
+    rw [List.getD_append_right _ _ _ _ hi, hr, Nat.add_sub_cancel_left, hb]
+  exact .inl ⟨by simp [State.Valid, principalDoors_length, hr, hm],
+    ⟨p.initial.length + j.val, by simp [principalDoors_length]⟩,
+    by simp only [Fin.getElem_fin, principal_marker_get, hbits],
+    by simp only [Fin.getElem_fin, principal_marker_get, hbits, List.set_append_right _ _ hi, hr,
+      Nat.add_sub_cancel_left]⟩
+
+private def boundary (p : Program) (s : State) : State :=
+  ⟨external s.location, s.bits ++ closedMarkers p⟩
+
+private theorem wiring_instruction_path (p : Program) (j : Fin p.instructions.length)
     (s t : State) (hs : s.bits.length = p.initial.length) (hi : p.instructions[j].Step s t) :
-    Relation.ReflTransGen (MachineStep p) (boundary p s) (boundary p t) := by
+    Wiring.Reachable (principalDoors p) (wiring p) (boundary p s) (boundary p t) := by
+  let inst := p.instructions[j]
   obtain ⟨hr, hsource, hguard, rfl⟩ := hi
-  let r : Fin p.initial.length := ⟨p.instructions[j].register, by omega⟩
-  let off := List.replicate p.instructions.length false
-  let on := off.set j.val true
-  have hprefix := ((Relation.ReflTransGen.single (a := boundary p s) (by
-      simpa only [boundary, hsource] using
-        MachineStep.enter (registers := s.bits) (markers := off) j)).tail
-    (MachineStep.openMarker j (by simp [off, List.getD_eq_getElem?_getD]))).tail
-    (MachineStep.approach j)
-  have hfirst := hprefix.tail (MachineStep.register r p.instructions[j].guard hguard)
-  have hready : Relation.ReflTransGen (MachineStep p) (boundary p s)
-      ⟨.output p.instructions[j].register (!p.instructions[j].write),
-        s.bits.set p.instructions[j].register p.instructions[j].write, on⟩ := by
-    by_cases hsame : p.instructions[j].guard = p.instructions[j].write
-    · simpa only [r, hsame, Bool.not_not, List.set_set] using
-        (hfirst.tail (MachineStep.connect r p.instructions[j].guard)).tail
-          (MachineStep.register r (!p.instructions[j].guard) (by
-            rw [List.getD_eq_getElem?_getD, List.getElem?_set_self hr, Option.getD_some]))
-    · simpa only [r, Bool.eq_not_of_ne hsame, Bool.not_not] using hfirst
-  simpa only [boundary, on, List.set_set, List.set_replicate_self, off] using
-    hready.tail (MachineStep.returnMarker j (by simp [on, off, List.getD_eq_getElem?_getD, j.isLt]))
+  let r : Fin p.initial.length := ⟨inst.register, hs ▸ hr⟩
+  have hmem {a} (ha : a ∈ [⟨external inst.source, entry j.val⟩,
+      ⟨entry j.val, input inst.register inst.guard⟩]) : a ∈ wiring p := List.mem_append_right _
+    (List.mem_flatMap.mpr ⟨(inst, j.val), by simp [inst, List.mk_mem_zipIdx_iff_getElem?], ha⟩)
+  have hm : (selectedMarkers p j true).length = p.instructions.length :=
+    List.length_set.trans List.length_replicate
+  have hfirst := (((Relation.ReflTransGen.single (a := boundary p s) (by
+      simpa only [boundary, hsource, markerDoor, Door.tunnel, Bool.false_eq_true, ↓reduceIte] using
+        wire_step (by simp [hs, closedMarkers]) (hmem List.mem_cons_self))).tail
+    (marker_step (marks := closedMarkers p) hs List.length_replicate j false
+      (by simp [closedMarkers, List.getD_eq_getElem?_getD]))).tail
+    (wire_step (by simp [hs, hm]) (hmem (List.mem_cons_of_mem _ List.mem_cons_self)))).tail
+    (reg_step hs hm r inst.guard hguard)
+  suffices Wiring.Reachable (principalDoors p) (wiring p) (boundary p s)
+      ⟨output inst.register (!inst.write),
+        s.bits.set inst.register inst.write ++ selectedMarkers p j true⟩ by
+    simpa only [boundary, selectedMarkers, closedMarkers, markerDoor, Door.tunnel, ↓reduceIte,
+      Bool.not_true, List.set_set, List.set_replicate_self] using this.tail (marker_step
+      (by simp [hs]) hm j true
+      (by simp [selectedMarkers, closedMarkers, List.getD_eq_getElem?_getD, j.isLt]))
+  by_cases hsame : inst.guard = inst.write
+  · simpa only [r, hsame, Bool.not_not, List.set_set, selectedMarkers] using
+      (hfirst.tail (wire_step (a := ⟨output r.val inst.guard, input r.val (!inst.guard)⟩)
+        (by simp [hs, hm]) (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr
+          ⟨r.val, List.mem_range.mpr r.isLt, by cases inst.guard <;> simp⟩))))).tail
+        (reg_step (by simp [hs]) hm r (!inst.guard)
+          (by rw [List.getD_eq_getElem?_getD, List.getElem?_set_self hr, Option.getD_some]))
+  · simpa only [r, Bool.eq_not_of_ne hsame, Bool.not_not, selectedMarkers] using hfirst
 
-private theorem machine_program_path {p : Program} {s t : State}
+private theorem wiring_program_path {p : Program} {s t : State}
     (hs : s.bits.length = p.initial.length) (hr : p.Reachable s t) :
-    Relation.ReflTransGen (MachineStep p) (boundary p s) (boundary p t) := by
+    Wiring.Reachable (principalDoors p) (wiring p) (boundary p s) (boundary p t) := by
   induction hr with
   | refl => exact .refl
   | @tail u v hprefix hstep ih =>
-    obtain ⟨_, h | ⟨i, hi, hist⟩⟩ := hstep
-    · obtain ⟨a, ha, hsource, rfl⟩ := h
-      exact ih.tail (by
-        simpa only [boundary, hsource] using
-          (MachineStep.jump (registers := u.bits)
-            (markers := List.replicate p.instructions.length false) ha))
+    have hu := Program.Reachable.length hprefix hs
+    rcases hstep.2 with ⟨a, ha, hsrc, rfl⟩ | ⟨i, hi, hist⟩
+    · exact ih.tail (by
+        simpa only [boundary, hsrc] using wire_step (by simp [hu, closedMarkers])
+          (List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr ⟨_, ha, rfl⟩))))
     · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hi
-      exact ih.trans (machine_instruction_path p ⟨j, hj⟩ u v
-        (Program.Reachable.length hprefix hs) hist)
-
-private theorem machine_reachable_valid {p : Program} {s t : MachineState}
-    (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) : t.Valid p :=
-  (Relation.preserves_reflTransGen_iff (r := MachineStep p) (P := (·.Valid p))).mpr
-    (fun _ _ hstep hv => hstep.valid_target hv) hr hs
-
-private theorem machine_reachable_actual {p : Program} {s t : MachineState}
-    (hs : s.Valid p) (hr : Relation.ReflTransGen (MachineStep p) s t) :
-    Wiring.Reachable (principalDoors p) (wiring p) s.toState t.toState := by
-  induction hr with
-  | refl => exact .refl
-  | tail hprefix hstep ih =>
-    exact ih.tail (hstep.actual (machine_reachable_valid hs hprefix))
-
-private theorem actual_reachable_complete {p : Program} {s : MachineState} {t : State}
-    (hs : s.Valid p) (hr : Wiring.Reachable (principalDoors p) (wiring p) s.toState t) :
-    ∃ u, Relation.ReflTransGen (MachineStep p) s u ∧ u.toState = t := by
-  induction hr with
-  | refl => exact ⟨s, .refl, rfl⟩
-  | tail _ hstep ih =>
-    obtain ⟨u, hu, rfl⟩ := ih
-    obtain ⟨v, hv, he⟩ := actual_step_complete (machine_reachable_valid hs hu) hstep
-    exact ⟨v, hu.tail hv, he⟩
-
-private theorem certified_reachable {p : Program} {s : MachineState}
-    (hr : Relation.ReflTransGen (MachineStep p) (boundary p p.initialState) s) : Certified p s :=
-  (Relation.preserves_reflTransGen_iff (r := MachineStep p) (P := Certified p)).mpr
-    (fun _ _ hstep hc => hc.step hstep) hr (Certified.boundary p.initialState .refl)
-
-private theorem Certified.accepts {p : Program} {s : MachineState}
-    (hs : Certified p s) (hp : s.location = .external p.target) : p.Accepts := by
-  cases hs with
-  | boundary source hr => exact ⟨source, hr, Place.external.inj hp⟩
-  | entry | ready | input | output => cases hp
+      exact ih.trans (wiring_instruction_path p ⟨j, hj⟩ u v hu hist)
 
 private theorem principal_initial (p : Program) :
     (principalDoors p).map Door.initial = p.initial ++ closedMarkers p := by
@@ -530,16 +355,15 @@ private theorem principal_initial (p : Program) :
 program, including instructions with out-of-range register indices. -/
 theorem compile_reachability_iff (p : Program) :
     compile p ∈ SelfClosingDoor.Reachability ↔ p.Accepts := by
-  change Wiring.compile (principalDoors p) (wiring p) (external p.start) (external p.target) ∈
-    SelfClosingDoor.Reachability ↔ p.Accepts
-  rw [Wiring.compile_reachability_iff, principal_initial]
-  have hs : (boundary p p.initialState).Valid p := ⟨rfl, List.length_replicate⟩
-  refine ⟨fun ⟨t, hr, hp⟩ => ?_, fun ⟨t, hr, hp⟩ => ⟨(boundary p t).toState,
-    machine_reachable_actual hs (machine_program_path rfl hr),
-    by simp only [boundary, MachineState.toState, Place.code, hp]⟩⟩
-  obtain ⟨u, hu, he⟩ := actual_reachable_complete hs hr
-  exact (certified_reachable hu).accepts
-    (Place.code_injective ((congrArg State.location he).trans hp))
+  rw [compile, Wiring.compile_reachability_iff, principal_initial]
+  refine ⟨fun ⟨t, hr, hp⟩ => ?_,
+    fun ⟨t, hr, hp⟩ => ⟨boundary p t, wiring_program_path rfl hr, congrArg external hp⟩⟩
+  have hc : Certified p t := hr.rec (.boundary _ .refl) fun _ hstep ih =>
+    hstep.elim ih.step_door fun ⟨_, _, ha, hloc, h⟩ => h ▸ ih.step_wire ha hloc
+  change t.location = (Place.external p.target).code at hp
+  cases hc <;> dsimp only at hp
+  case boundary source hr' => exact ⟨source, hr', Place.external.inj (Place.code_injective hp)⟩
+  all_goals cases Place.code_injective hp
 
 open _root_.Turing.MultiTapeTM Compiler
 
@@ -549,26 +373,16 @@ polynomial time, with binary labels and the explicitly listed register contents.
     ComputableInPolyTime compile encProgram encInstance := by
   have _ : ComputableInPolyTime Program.initial encProgram (encList encBool) :=
     ComputableInPolyTime.bitsToList.comp (by polytime)
-  have _ : ComputableInPolyTime registerDoors encProgram (encList encDoor) := by
-    have _ : ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
-        (encProd encBool encUnary) encDoor := by
-      dsimp only [registerDoor, input, output]
-      polytime
-    fun_prop [registerDoors]
-  have _ : ComputableInPolyTime markerDoors encProgram (encList encDoor) := by
-    have _ : ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
-        (encProd encInstruction encUnary) encDoor := by
-      dsimp only [markerDoor, entry, external, output, input]
-      polytime
-    fun_prop [markerDoors]
-  have _ : ComputableInPolyTime coreWiring encProgram (encList encTunnel) := by
-    unfold coreWiring
-    dsimp only [input, output]
-    polytime
-  have _ : ComputableInPolyTime instructionWiring encProgram (encList encTunnel) := by
-    unfold instructionWiring
-    dsimp only [external, entry, input]
-    polytime
-  polytime [compile, Wiring.compile, Wiring.diode, principalDoors, wiring, external]
+  have _ : ComputableInPolyTime (fun q : Bool × ℕ => registerDoor q.2 q.1)
+      (encProd encBool encUnary) encDoor := by polytime [registerDoor, output, input]
+  have _ : ComputableInPolyTime (fun q : Instruction × ℕ => markerDoor q.2 q.1)
+      (encProd encInstruction encUnary) encDoor :=
+    by polytime [markerDoor, entry, external, output, input]
+  have _ : ComputableInPolyTime coreWiring encProgram (encList encTunnel) :=
+    by polytime [coreWiring, output, input]
+  have _ : ComputableInPolyTime instructionWiring encProgram (encList encTunnel) :=
+    by polytime [instructionWiring, external, entry, input]
+  polytime [compile, Wiring.compile, Wiring.diode, principalDoors, registerDoors, markerDoors,
+    wiring, external]
 
 end Cslib.Complexity.SelfClosingDoor.RegisterProgram
