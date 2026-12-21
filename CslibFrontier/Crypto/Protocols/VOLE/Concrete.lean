@@ -15,13 +15,12 @@ public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -145,28 +144,18 @@ theorem faestChallengeF_injective_of_linearIndependent {F : Type}
     [CommSemiring F] [Module (ZMod 2) F] {d : ℕ} {beta : Fin d → F}
     (hlin : LinearIndependent (ZMod 2) beta) :
     Function.Injective (faestChallengeF beta) := by
-  intro idx₁ idx₂ heq
-  let c₁ : Fin d → ZMod 2 :=
-    fun j => BitString.bitVal (ZMod 2) ((BitString.equivFin d).symm idx₁ j)
-  let c₂ : Fin d → ZMod 2 :=
-    fun j => BitString.bitVal (ZMod 2) ((BitString.equivFin d).symm idx₂ j)
-  have hsum : ∑ j : Fin d, c₁ j • beta j = ∑ j : Fin d, c₂ j • beta j := by
-    have hcoeff (x : Fin (2 ^ d)) :
-        faestChallengeF beta x =
-          ∑ j : Fin d,
-            BitString.bitVal (ZMod 2) ((BitString.equivFin d).symm x j) • beta j := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      cases (BitString.equivFin d).symm x j <;> simp
-    simpa only [hcoeff] using heq
-  have hcomb :
-      Finsupp.linearCombination (ZMod 2) beta (Finsupp.equivFunOnFinite.symm c₁) =
-        Finsupp.linearCombination (ZMod 2) beta (Finsupp.equivFunOnFinite.symm c₂) := by
-    simpa [Finsupp.linearCombination_apply, Finsupp.sum_fintype] using hsum
-  have hfg : Finsupp.equivFunOnFinite.symm c₁ = Finsupp.equivFunOnFinite.symm c₂ := hlin hcomb
-  have hc : c₁ = c₂ := Finsupp.equivFunOnFinite.symm.injective hfg
-  apply (BitString.equivFin d).symm.injective
-  funext j
-  exact BitString.bitVal_zmod_two_injective (congrFun hc j)
+  have hfg : faestChallengeF beta =
+      Finsupp.linearCombination (ZMod 2) beta ∘ Finsupp.equivFunOnFinite.symm ∘
+        (fun bs j => BitString.bitVal (ZMod 2) (bs j)) ∘ (BitString.equivFin d).symm := by
+    funext x
+    simp only [Function.comp_def, faestChallengeF, Finsupp.linearCombination_apply]
+    rw [Finsupp.sum_fintype _ _ (fun i => zero_smul (ZMod 2) (beta i))]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    change _ = BitString.bitVal (ZMod 2) ((BitString.equivFin d).symm x j) • beta j
+    cases (BitString.equivFin d).symm x j <;> simp
+  rw [hfg]
+  exact Function.Injective.comp hlin (Finsupp.equivFunOnFinite.symm.injective.comp
+    (BitString.bitVal_zmod_two_injective.comp_left.comp (BitString.equivFin d).symm.injective))
 
 private theorem faestAdjustedTags_eq_wire_mul_add_mask {F : Type} [CommRing F] [CharP F 2]
     {d rowLen n wBits : ℕ} (beta : Fin d → F) (betaW : Fin wBits → F)
@@ -179,36 +168,13 @@ private theorem faestAdjustedTags_eq_wire_mul_add_mask {F : Type} [CommRing F] [
           faestChallengeF beta idx +
         faestMaskVec beta betaW wirePos rows i := by
   funext i
-  simp only [faestAdjustedTags, liftBitBlocks, faestMaskVec, Finset.sum_mul,
-    ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  have hbit_u :
-      BitString.bitVal F ((dCorr + (convertExpandedRows d rows).u) (wirePos i b)) =
-        BitString.bitVal F (dCorr (wirePos i b)) +
-          BitString.bitVal F ((convertExpandedRows d rows).u (wirePos i b)) := by
-    rw [Pi.add_apply, Bool.add_eq_xor]
-    exact BitString.bitVal_xor_of_char_two _ _
-  have hmul (a b : Bool) : BitString.bitVal F (a * b) =
-      BitString.bitVal F a * BitString.bitVal F b := by
+  have hmul (a b : Bool) :
+      BitString.bitVal F (a * b) = BitString.bitVal F a * BitString.bitVal F b := by
     cases a <;> cases b <;> simp [Bool.mul_eq_and]
-  have hcol_sum :
-      (∑ j : Fin d, BitString.bitVal F
-          ((convertExpandedRows d (verifierRows rows idx)).columns j (wirePos i b)) * beta j) =
-        BitString.bitVal F ((convertExpandedRows d rows).u (wirePos i b)) *
-            faestChallengeF beta idx +
-          ∑ j : Fin d,
-            BitString.bitVal F ((convertExpandedRows d rows).columns j (wirePos i b)) *
-              beta j := by
-    simp only [faestChallengeF, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hcorr := congrFun (convertExpandedRows_correlation rows idx j) (wirePos i b)
-    change BitString.bitVal F
-        ((convertExpandedRows d (verifierRows rows idx)).columns j (wirePos i b)) *
-        beta j = _
-    rw [hcorr, Pi.add_apply, Bool.add_eq_xor, BitString.bitVal_xor_of_char_two, hmul]
-    ring
-  rw [hcol_sum, hbit_u]
-  sum_ring [add_mul]
+  have hcorr (j : Fin d) (b : Fin wBits) :=
+    congrFun (convertExpandedRows_correlation rows idx j) (wirePos i b)
+  simp only [faestAdjustedTags, liftBitBlocks, faestMaskVec, faestChallengeF, Pi.add_apply]
+  sum_ring [hcorr, Bool.add_eq_xor, BitString.bitVal_xor_of_char_two, hmul, Pi.add_apply]
 
 /-- Honest QuickSilver lower-degree coefficient matrix `PreMsg : Fin t → Fin d_zk → F` computed
 from expanded prover rows and correction vector `dCorr`. -/
@@ -287,27 +253,14 @@ theorem qsScalarBatchCheckRel_complete {F C_qs Stmt : Type} [Field F] [Decidable
         (honestQSPreMsg d_zk beta betaW wirePos constraints stmt rows dCorr) delta = true := by
   dsimp only [qsScalarBatchCheckRel]
   refine decide_eq_true ?_
-  let w := liftBitBlocks betaW wirePos (dCorr + (convertExpandedRows d rows).u)
-  let v := faestMaskVec beta betaW wirePos rows
-  let deltaF := faestChallengeF beta (idxOfC delta.1)
-  let c : VOLECorrelation F n := { u := 0, v := v, delta := deltaF, w := v }
-  have hc : c.Valid := fun i => by simp [c]
-  have hadj :
-      faestAdjustedTags beta betaW wirePos
-          (convertExpandedRows d (verifierRows rows (idxOfC delta.1))).columns dCorr deltaF =
-        voleAdjustReceiver c.w (voleCommitWitness w c.u) c.delta := by
-    rw [faestAdjustedTags_eq_wire_mul_add_mask]
-    funext i
-    simp [c, voleAdjustReceiver, voleCommitWitness, w, v, deltaF, add_comm]
-  rw [hadj, qsPolySum_linearComb]
-  refine Finset.sum_congr rfl fun j _ => congrArg (quickSilverWeight delta.2 j * ·) ?_
-  exact show
-      qsHomogVerifierValue d_zk (constraints stmt j) deltaF
-          (voleAdjustReceiver c.w (voleCommitWitness w c.u) c.delta) =
-        qsPolySum d_zk
-          (fun k => (qsHomogPoly d_zk (constraints stmt j) w v).coeff k)
-          deltaF by
-    simpa [c] using qsHomogVerifierValue_complete (hdeg stmt j) w c hc (hvanish j)
+  rw [faestAdjustedTags_eq_wire_mul_add_mask, qsPolySum_linearComb]
+  refine Finset.sum_congr rfl fun j _ => congrArg _ ?_
+  have h := qsHomogVerifierValue_complete (hdeg stmt j)
+    (liftBitBlocks betaW wirePos (dCorr + (convertExpandedRows d rows).u))
+    (voleSample 0 (faestMaskVec beta betaW wirePos rows) (faestChallengeF beta (idxOfC delta.1)))
+    (valid_voleSample _ _ _) (hvanish j)
+  rwa [show voleAdjustReceiver _ _ _ = _ from
+    funext (voleAdjustReceiver_voleCommitWitness (valid_voleSample _ _ _) _)] at h
 
 /-- Proves `VOLEITHSoundnessError` for `qsScalarBatchCheckRel` from
 `HigherDegreeCheck.toOuterMeasure_qsHomogScalarBatch_le` over any finite `[CharP F 2]` field `F`,
@@ -331,63 +284,16 @@ theorem qsScalarBatchCheckRel_voleithSoundnessError {F C_qs Stmt Wit : Type}
       ((t : ℝ≥0) / (Fintype.card F : ℝ≥0) + (d_zk : ℝ≥0) / (Fintype.card C_qs : ℝ≥0)) := by
   intro stmt rows dCorr preMsg hRelFalse
   let ι : C_qs ↪ F := ⟨fun c => faestChallengeF beta (idxOfC c), hinj⟩
-  let w := liftBitBlocks betaW wirePos (dCorr + (convertExpandedRows d rows).u)
-  let v := faestMaskVec beta betaW wirePos rows
-  have hfalse : ∃ j : Fin t, MvPolynomial.eval w (constraints stmt j) ≠ 0 :=
-    hEncode stmt _ hRelFalse
-  have hqs := toOuterMeasure_qsHomogScalarBatch_le ι (constraints stmt) (hdeg stmt) w v hfalse
+  have hqs := toOuterMeasure_qsHomogScalarBatch_le ι (constraints stmt) (hdeg stmt)
+    (liftBitBlocks betaW wirePos (dCorr + (convertExpandedRows d rows).u))
+    (faestMaskVec beta betaW wirePos rows) (hEncode stmt _ hRelFalse)
     fun chi => PMF.pure fun k => ∑ j : Fin t, quickSilverWeight chi j * preMsg j k
-  have hpred (c : C_qs) (chi : F) :
-      qsScalarBatchCheckRel d_zk idxOfC beta betaW wirePos constraints stmt
-          (convertExpandedRows d (verifierRows rows (idxOfC c))).columns dCorr preMsg (c, chi) =
-        decide ((∑ j : Fin t, Polynomial.C (quickSilverWeight chi j) *
-            qsHomogPoly d_zk (constraints stmt j) w v).eval (ι c) =
-          qsPolySum d_zk (fun k => ∑ j : Fin t, quickSilverWeight chi j * preMsg j k) (ι c)) := by
-    simp only [qsScalarBatchCheckRel, ι, Function.Embedding.coeFn_mk]
-    rw [qsWeightedCheck_eq_qsHomogPoly_eval]
-  have hmeas_eq :
-      (PMF.uniformOfFintype (C_qs × F)).toOuterMeasure
-          {delta : C_qs × F | qsScalarBatchCheckRel d_zk idxOfC beta betaW wirePos constraints stmt
-            (convertExpandedRows d (verifierRows rows (idxOfC delta.1))).columns dCorr preMsg
-            delta = true} =
-        (do
-          let chi ← PMF.uniformOfFintype F
-          let reply ← PMF.pure (fun k => ∑ j : Fin t, quickSilverWeight chi j * preMsg j k)
-          let c ← PMF.uniformOfFintype C_qs
-          let P_batch := ∑ j : Fin t,
-            Polynomial.C (quickSilverWeight chi j) * qsHomogPoly d_zk (constraints stmt j) w v
-          return decide (P_batch.eval (ι c) = qsPolySum d_zk reply (ι c))).toOuterMeasure
-          {true} := by
-    let pred : F → C_qs → Bool := fun chi c =>
-      decide ((∑ j : Fin t, Polynomial.C (quickSilverWeight chi j) *
-          qsHomogPoly d_zk (constraints stmt j) w v).eval (ι c) =
-        qsPolySum d_zk (fun k => ∑ j : Fin t, quickSilverWeight chi j * preMsg j k) (ι c))
-    have hrhs :
-        (do
-          let chi ← PMF.uniformOfFintype F
-          let reply ← PMF.pure (fun k => ∑ j : Fin t, quickSilverWeight chi j * preMsg j k)
-          let c ← PMF.uniformOfFintype C_qs
-          let P_batch := ∑ j : Fin t,
-            Polynomial.C (quickSilverWeight chi j) * qsHomogPoly d_zk (constraints stmt j) w v
-          return decide (P_batch.eval (ι c) = qsPolySum d_zk reply (ι c))) =
-          (PMF.uniformOfFintype (F × C_qs)).map (fun p => pred p.1 p.2) := by
-      simpa only [pred, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-        ← PMF.bind_pure_comp, Function.comp_def] using PMF.uniformOfFintype_bind_map pred
-    rw [hrhs, ← PMF.uniformOfFintype_map_equiv (Equiv.prodComm C_qs F), PMF.map_comp,
-      PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext ⟨c, chi⟩
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_singleton_iff, Function.comp_def,
-      Equiv.prodComm_apply, Prod.swap_prod_mk, pred]
-    rw [hpred c chi]
-  have hcast :
-      ((t : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) + (d_zk : ℝ≥0∞) / (Fintype.card C_qs : ℝ≥0∞)) =
-        (((t : ℝ≥0) / (Fintype.card F : ℝ≥0) +
-          (d_zk : ℝ≥0) / (Fintype.card C_qs : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_add, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-      ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
-      ENNReal.coe_natCast, ENNReal.coe_natCast, ENNReal.coe_natCast]
-  exact hcast ▸ (hmeas_eq.trans_le hqs)
+  refine (PMF.toOuterMeasure_map_apply _ (PMF.uniformOfFintype (C_qs × F)) {true}).symm.trans_le ?_
+  refine (congrArg (PMF.toOuterMeasure · {true}) ?_).trans_le (hqs.trans_eq (by ennreal_to_nnreal))
+  rw [← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, qsScalarBatchCheckRel, qsWeightedCheck_eq_qsHomogPoly_eval, ι,
+    Function.Embedding.coeFn_mk]
+  pmf_swap
 
 end HigherDegreeSoundness
 
@@ -434,17 +340,9 @@ structure VOLEMulAdv (F S : Type) where
 theorem succProbability_voleMulCheckGame_le {F S : Type} [Field F] [Fintype F] [DecidableEq F]
     (c : VOLEMulAdv F S) :
     Game.succProbability (voleMulCheckGame c) ≤ 2 / (Fintype.card F : ℝ≥0) := by
-  have hmap : voleMulCheckGame c =
-      (do let s ← c.sender; let delta ← PMF.uniformOfFintype F; return (s, delta)).map
-        fun r : S × F => decide (c.x r.1 * c.y r.1 ≠ c.z r.1 ∧
-          (c.x r.1 * r.2 + c.vX r.1) * (c.y r.1 * r.2 + c.vY r.1) -
-            (c.z r.1 * r.2 + c.vZ r.1) * r.2 = c.a r.1 * r.2 + c.b r.1) := by
-    simp only [voleMulCheckGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  have hle : (voleMulCheckGame c) true ≤ 2 / (Fintype.card F : ℝ≥0∞) := by
-    rw [hmap, Probability.PMF.map_decide_apply_true]
-    exact toOuterMeasure_voleMulCheck_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.a c.b
-  ennreal_to_nnreal [Game.succProbability] using hle
+  have h := toOuterMeasure_voleMulCheck_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.a c.b
+  rw [← Probability.PMF.map_decide_apply_true] at h
+  ennreal_to_nnreal [Game.succProbability, voleMulCheckGame, pmf_norm] using h
 
 /-- **Concrete `2 / |F|` `Game.SuccWithin` soundness of `voleMulCheckGame`:** for arbitrary field
 family `F : ℕ → Type`, state type family `S : ℕ → Type`, adversary strategy schedule, and
@@ -501,20 +399,18 @@ theorem succProbability_voleBatchMulCheckGame_le_mixture {F ι S : Type}
     Game.succProbability (voleBatchMulCheckGame c) ≤
       (Fintype.card F : ℝ≥0)⁻¹ +
         (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / (Fintype.card F : ℝ≥0)) := by
-  have h := toOuterMeasure_voleMulCheck_batch_bind_le
-    c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
   ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
-    voleBatchMulCheckGame, ENNReal.toNNReal_sub] using h
+    voleBatchMulCheckGame, ENNReal.toNNReal_sub] using
+    toOuterMeasure_voleMulCheck_batch_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
 
 /-- Simpler `3 / |F|` soundness bound for `voleBatchMulCheckGame`. -/
 theorem succProbability_voleBatchMulCheckGame_le {F ι S : Type}
     [Field F] [Fintype F] [DecidableEq F] [Fintype ι] [DecidableEq ι]
     (c : VOLEBatchMulAdv F ι S) :
     Game.succProbability (voleBatchMulCheckGame c) ≤ 3 / (Fintype.card F : ℝ≥0) := by
-  have h := toOuterMeasure_voleMulCheck_batch_bind_le_three_div
-    c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
   ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
-    voleBatchMulCheckGame] using h
+    voleBatchMulCheckGame] using
+    toOuterMeasure_voleMulCheck_batch_bind_le_three_div c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
 
 /-- **Concrete mixture `Game.SuccWithin` bound for batched multiplication checks.** -/
 theorem voleBatchMulCheck_succWithin_mixture {Adversary Resource : Type*}
@@ -564,8 +460,7 @@ theorem maskedMulCheck_indistinguishableWithin {Resource : Type*} {Aux View : Ty
       Within (fun _ _ => 0) :=
   fun κ _ D _ => by
     dsimp only
-    rw [maskedMulCheckReceiverView_eq_simulate (left κ) (right κ) (output κ) (V κ) (w κ) z (hw κ),
-      ← ProbComp.eval_bind]
+    rw [maskedMulCheckReceiverView_eq_simulate _ _ _ _ _ _ (hw κ), ← ProbComp.eval_bind]
     exact (Game.advantage_self _).le
 
 /-- Bundled prover commitment `(stmt, rows, dCorr, preMsg)` for `qsScalarBatchCheckRel`. -/
@@ -620,14 +515,13 @@ theorem qsScalarBatchCheck_succWithin {Adversary Resource : Type*} {Stmt Wit : T
         (wirePos κ) (constraints κ) (strategy A κ))
       Within
       (fun κ _ => (t κ : ℝ≥0) / (Fintype.card (F κ) : ℝ≥0) +
-        (d_zk κ : ℝ≥0) / (Fintype.card (C_qs κ) : ℝ≥0)) := by
-  intro κ r A hw
-  have hsound := qsScalarBatchCheckRel_voleithSoundnessError (d_zk κ) (decWit κ) Rel
-    (idxOfC κ) (beta κ) (hinj κ) (betaW κ) (wirePos κ) (constraints κ) (hdeg κ) (hEncode κ)
-    (strategy A κ).stmt (strategy A κ).rows (strategy A κ).dCorr (strategy A κ).preMsg
-    (hfalse κ r A hw)
-  ennreal_to_nnreal [Game.succProbability, qsScalarBatchCheckGame,
-    Probability.PMF.map_apply_eq_toOuterMeasure] using hsound
+        (d_zk κ : ℝ≥0) / (Fintype.card (C_qs κ) : ℝ≥0)) :=
+  fun κ r A hw => by
+    ennreal_to_nnreal [Game.succProbability, qsScalarBatchCheckGame,
+      Probability.PMF.map_apply_eq_toOuterMeasure] using
+      qsScalarBatchCheckRel_voleithSoundnessError (d_zk κ) (decWit κ) Rel (idxOfC κ) (beta κ)
+        (hinj κ) (betaW κ) (wirePos κ) (constraints κ) (hdeg κ) (hEncode κ) (strategy A κ).stmt
+        (strategy A κ).rows (strategy A κ).dCorr (strategy A κ).preMsg (hfalse κ r A hw)
 
 /-! ### Non-vacuity: `2 / |F|` tightness and strict lower-bound refutation -/
 
@@ -652,28 +546,19 @@ theorem succProbability_voleMulCheckGame_twoRoot_eq (F : Type) [Field F] [Fintyp
     [DecidableEq F] :
     Game.succProbability (voleMulCheckGame (voleTwoRootAdv F)) =
       2 / (Fintype.card F : ℝ≥0) := by
-  have hev : (voleMulCheckGame (voleTwoRootAdv F)) =
-      (PMF.uniformOfFintype F).map (fun delta : F => decide (delta = 0 ∨ delta = 1)) := by
-    simp only [voleMulCheckGame, voleTwoRootAdv, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.pure_bind, one_ne_zero, ne_eq, not_false_eq_true, one_mul, add_zero, zero_mul, sub_zero,
-      true_and, PMF.map]
-    congr 1 with delta
-    congr 2
-    rw [decide_eq_decide]
-    constructor
-    · intro h
-      have hfac : delta * (delta - 1) = 0 := by linear_combination h
-      rcases mul_eq_zero.mp hfac with h0 | h1
-      · exact Or.inl h0
-      · exact Or.inr (sub_eq_zero.mp h1)
-    · rintro (rfl | rfl) <;> simp
-  have houter : (voleMulCheckGame (voleTwoRootAdv F)) true =
-      (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
+  have houter : (voleMulCheckGame (voleTwoRootAdv F)) true = (2 : ℝ≥0∞) / Fintype.card F := by
     classical
-    rw [hev, Probability.PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype]
-    have hset : (Finset.univ.filter fun delta : F => delta = 0 ∨ delta = 1) = {0, 1} := by
-      ext delta; simp
-    rw [show (Finset.univ.filter (· ∈ {delta : F | delta = 0 ∨ delta = 1})) = {0, 1} from hset,
+    rw [show voleMulCheckGame (voleTwoRootAdv F) =
+        (PMF.uniformOfFintype F).map (fun delta : F => decide (delta = 0 ∨ delta = 1)) by
+      simp only [voleMulCheckGame, voleTwoRootAdv, pmf_norm, PMF.map]
+      refine congrArg _ (funext fun delta => congrArg PMF.pure ?_)
+      simp only [one_mul, add_zero, zero_mul, sub_zero, one_ne_zero, ne_eq, not_false_eq_true,
+        true_and, decide_eq_decide]
+      exact ⟨fun h => (mul_eq_zero.mp (by linear_combination h)).imp_right sub_eq_zero.mp,
+        fun h => by rcases h with rfl | rfl <;> ring⟩,
+      Probability.PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype,
+      show (Finset.univ.filter (· ∈ {delta : F | delta = 0 ∨ delta = 1})) = {0, 1} from
+        Finset.ext fun _ => by simp,
       Finset.card_pair zero_ne_one, Nat.cast_ofNat, div_eq_mul_inv]
   ennreal_to_nnreal [Game.succProbability] using houter
 
@@ -688,12 +573,9 @@ theorem not_voleMulCheck_succWithin_lt {Adversary Resource : Type*}
     {κ₀ : ℕ} {r₀ : Resource} (A₀ : Adversary) (hA : Within κ₀ r₀ A₀)
     (hstrat : strategy A₀ κ₀ = voleTwoRootAdv (F κ₀))
     (hε : ε κ₀ r₀ < 2 / (Fintype.card (F κ₀) : ℝ≥0)) :
-    ¬ Game.SuccWithin (fun A κ => voleMulCheckGame (strategy A κ)) Within ε := by
-  intro h
-  have hle := h κ₀ r₀ A₀ hA
-  dsimp only at hle
-  rw [hstrat, succProbability_voleMulCheckGame_twoRoot_eq (F κ₀)] at hle
-  exact not_lt_of_ge hle hε
+    ¬ Game.SuccWithin (fun A κ => voleMulCheckGame (strategy A κ)) Within ε := fun h =>
+  not_lt_of_ge
+    (by simpa only [hstrat, succProbability_voleMulCheckGame_twoRoot_eq] using h κ₀ r₀ A₀ hA) hε
 
 end ConcreteBounds
 

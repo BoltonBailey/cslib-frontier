@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.UniformBase
 public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
 
@@ -114,6 +114,21 @@ theorem eval_sampleAlphas_eq (t d : ℕ) :
     (fun _ => by rw [BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform])]
   simp only [ProbComp.eval_pi, ProbComp.eval_uniform, PMF.pi_uniformOfFintype]
 
+/-- Decoding coordinatewise `List.ofFn`-encoded bit-strings via `BitString.ofList` and `List.getD`
+recovers the original vector `α`. -/
+theorem ofList_getD_alphas {t d : ℕ} (α : Fin t → BitString d) :
+    (fun i : Fin t => BitString.ofList d ((List.ofFn fun r => List.ofFn (α r)).getD i.val [])) =
+      α :=
+  funext fun i => by simp [List.getD_eq_getElem?_getD, i.isLt, BitString.ofList_ofFn]
+
+/-- Mapping a strict-PPT step over `List.range (len a)` is uniform strict-PPT. -/
+theorem isPPTOn_rangeMapM {α β : Type} {eα : α ↪ List Bool} {eβ : β ↪ List Bool}
+    {len : α → ℕ} {body : α → ℕ → ProbComp β}
+    (hlen : ComputableInPolyTime len eα encUnary)
+    (hbody : IsPPTOn (encProd eα encUnary) eβ fun p => body p.1 p.2) :
+    IsPPTOn eα (encList eβ) fun a => (List.range (len a)).mapM (body a) :=
+  hbody.mapMWith (ComputableInPolyTime.range.comp hlen)
+
 /-! ## 1. `RegularRingCode` and Standard `RingDualLPN` Assumption -/
 
 section RegularRingCodeSection
@@ -150,6 +165,17 @@ structure IsEfficient (C : RegularRingCode R) : Prop where
     (encProd encUnary (encProd encUnary encBits)) (encList encBits)
   /-- Block length `2 ^ C.blockDepth n` is polynomially bounded in `n`. -/
   twoPowD : PolynomiallyBounded fun n => 2 ^ C.blockDepth n
+
+/-- Replace the block-depth schedule of `C` with an explicit schedule `d`. -/
+abbrev withBlockDepth (C : RegularRingCode R) (d : ℕ → ℕ) : RegularRingCode R :=
+  { C with blockDepth := d }
+
+/-- Replacing the block-depth schedule of an efficient `RegularRingCode` by a unary-polytime
+schedule `d` with polynomially bounded `2 ^ d n` preserves `RegularRingCode.IsEfficient`. -/
+theorem IsEfficient.withBlockDepth {C : RegularRingCode R} (hC : C.IsEfficient) {d : ℕ → ℕ}
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (htwo : PolynomiallyBounded fun n => 2 ^ d n) : (C.withBlockDepth d).IsEfficient :=
+  ⟨hC.ring, hC.blocks, hd, hC.length, hC.column, htwo⟩
 
 /-- Parity-check matrix of `C` at parameter `n` with explicit block depth `d` (equals
 `C.parityCheckMatrix n` when `d = C.blockDepth n`). -/
@@ -197,30 +223,21 @@ theorem syndrome_eq_mulVec_regularSparseVec (C : RegularRingCode R) (n : ℕ)
     (α : Fin (C.blocks n) → BitString (C.blockDepth n))
     (uBase : Fin (C.blocks n) → R.Carrier n) :
     C.syndrome n (List.ofFn fun j => List.ofFn (α j)) (R.encodeVec n uBase) =
-      R.encodeVec n (C.parityCheckMatrix n *ᵥ regularSparseVec α uBase) := by
-  apply List.ext_getElem (by simp [syndrome, BitRingFamily.encodeVec])
-  intro i hi _
-  simp only [syndrome, List.length_map, List.length_range] at hi
-  simp only [syndrome, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
-    List.getElem_ofFn]
-  rw [R.wordSum_map_range_eq n (C.blocks n) _
-    (fun j => R.decodeElem n ((C.column n j.val (List.ofFn (α j))).getD i []) * uBase j)
-    fun j => by
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range,
-        List.getElem?_ofFn, j.isLt, ↓reduceDIte, Option.map_some, Option.getD_some,
-        BitString.listRow_zero, BitString.ofList_ofFn, ← R.encodeElem_decodeElem_eq_listRow,
-        R.decodeElem_encodeElem]
-      exact R.wordMul_eq n _ _]
-  congr 1
-  simp only [Matrix.mulVec, dotProduct, parityCheckMatrix, parityCheckMatrixAt, regularSparseVec,
-    packBlocks]
-  rw [← Equiv.sum_comp (blockIndexEquiv (C.blocks n) (C.blockDepth n)), Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  simp only [Equiv.symm_apply_apply]
-  rw [Finset.sum_eq_single (α j)]
-  · simp
-  · intro x _ hx; simp [hx]
-  · intro h; exact absurd (Finset.mem_univ _) h
+      R.encodeVec n (C.parityCheckMatrix n *ᵥ regularSparseVec α uBase) :=
+  List.ext_getElem (by simp [syndrome, BitRingFamily.encodeVec]) fun i hi _ => by
+    simp only [syndrome, List.length_map, List.length_range] at hi
+    simp only [syndrome, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
+      List.getElem_ofFn, Matrix.mulVec, dotProduct, parityCheckMatrix, parityCheckMatrixAt,
+      regularSparseVec, packBlocks]
+    rw [R.wordSum_map_range_eq n (C.blocks n) _ _ fun j => by
+          simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range,
+            List.getElem?_ofFn, j.isLt, ↓reduceDIte, Option.map_some, Option.getD_some,
+            BitString.listRow_zero, BitString.ofList_ofFn, ← R.encodeElem_decodeElem_eq_listRow,
+            R.decodeElem_encodeElem]
+          exact R.wordMul_eq n _ _,
+      ← Equiv.sum_comp (blockIndexEquiv (C.blocks n) (C.blockDepth n)), Fintype.sum_prod_type]
+    exact congrArg (R.encodeElem n) (Finset.sum_congr rfl fun j _ => by
+      simp [Equiv.symm_apply_apply, mul_ite, mul_zero, Finset.sum_ite_eq'])
 
 /-- `syndrome_eq_mulVec_regularSparseVec` at an explicit depth `d` equal to `C.blockDepth n`. -/
 theorem syndrome_eq_mulVec_regularSparseVec_of_eq (C : RegularRingCode R) (n d : ℕ)
@@ -236,28 +253,23 @@ theorem mulVecBlocks_eq_mulVec_packBlocks (C : RegularRingCode R) (n : ℕ)
     (M : Fin (C.blocks n) → BitString (C.blockDepth n) → R.Carrier n) :
     C.mulVecBlocks n (List.ofFn fun j => R.encodeVec n fun r : Fin (2 ^ C.blockDepth n) =>
         M j ((BitString.equivFin (C.blockDepth n)).symm r)) =
-      R.encodeVec n (C.parityCheckMatrix n *ᵥ packBlocks M) := by
-  apply List.ext_getElem (by simp [mulVecBlocks, BitRingFamily.encodeVec])
-  intro i hi _
-  simp only [mulVecBlocks, List.length_map, List.length_range] at hi
-  simp only [mulVecBlocks, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
-    List.getElem_ofFn, BitString.length_enumList]
-  rw [R.wordSum_map_range_eq n (C.blocks n) _
-    (fun j => ∑ r : Fin (2 ^ C.blockDepth n),
-      let x := (BitString.equivFin (C.blockDepth n)).symm r
-      R.decodeElem n ((C.column n j.val (List.ofFn x)).getD i []) * M j x)
-    fun j => R.wordSum_map_range_eq n (2 ^ C.blockDepth n) _ _ fun r => by
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range,
-        List.getElem?_ofFn, j.isLt, r.isLt, ↓reduceDIte, Option.map_some, Option.getD_some,
-        BitString.enumList_eq_ofFn, ← R.encodeElem_decodeElem_eq_listRow,
-        R.decodeElem_encodeElem]
-      exact R.wordMul_eq n _ _]
-  congr 1
-  simp only [Matrix.mulVec, dotProduct, parityCheckMatrix, parityCheckMatrixAt, packBlocks]
-  rw [← Equiv.sum_comp (blockIndexEquiv (C.blocks n) (C.blockDepth n)), Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [← Equiv.sum_comp (BitString.equivFin (C.blockDepth n)).symm]
-  exact Finset.sum_congr rfl fun r _ => by simp
+      R.encodeVec n (C.parityCheckMatrix n *ᵥ packBlocks M) :=
+  List.ext_getElem (by simp [mulVecBlocks, BitRingFamily.encodeVec]) fun i hi _ => by
+    simp only [mulVecBlocks, List.length_map, List.length_range] at hi
+    simp only [mulVecBlocks, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
+      List.getElem_ofFn, BitString.length_enumList, Matrix.mulVec, dotProduct, parityCheckMatrix,
+      parityCheckMatrixAt, packBlocks]
+    rw [R.wordSum_map_range_eq n (C.blocks n) _ _ fun j =>
+          R.wordSum_map_range_eq n (2 ^ C.blockDepth n) _ _ fun r => by
+            simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range,
+              List.getElem?_ofFn, j.isLt, r.isLt, ↓reduceDIte, Option.map_some, Option.getD_some,
+              BitString.enumList_eq_ofFn, ← R.encodeElem_decodeElem_eq_listRow,
+              R.decodeElem_encodeElem]
+            exact R.wordMul_eq n _ _,
+      ← Equiv.sum_comp (blockIndexEquiv (C.blocks n) (C.blockDepth n)), Fintype.sum_prod_type]
+    exact congrArg (R.encodeElem n) (Finset.sum_congr rfl fun j _ => by
+      rw [← Equiv.sum_comp (BitString.equivFin (C.blockDepth n)).symm]
+      simp)
 
 /-- `mulVecBlocks_eq_mulVec_packBlocks` at an explicit depth `d` equal to `C.blockDepth n`. -/
 theorem mulVecBlocks_eq_mulVec_packBlocks_of_eq (C : RegularRingCode R) (n d : ℕ)
@@ -284,26 +296,6 @@ theorem syndrome_of_raw_eq (C : RegularRingCode R) (n d : ℕ) (hd : C.blockDept
     R.encodeElem_decodeElem_eq_listRow, BitRingFamily.decodeVec, hd, BitString.listRow_zero,
     BitString.ofList_ofFn]
 
-private structure SyndromeRowCtx where
-  param : ℕ
-  cols : List (List (List Bool))
-  weights : List (List Bool)
-  deriving DecidableEq
-
-private enc_structure encSyndromeRowCtx : SyndromeRowCtx where
-  param : encUnary, cols : (encList (encList encBits)), weights : (encList encBits)
-
-private structure MulVecCtx where
-  param : ℕ
-  xsLen : ℕ
-  cols : List (List (List (List Bool)))
-  blocks : List (List (List Bool))
-  deriving DecidableEq
-
-private enc_structure encMulVecCtx : MulVecCtx where
-  param : encUnary, xsLen : encUnary,
-  cols : (encList (encList (encList encBits))), blocks : (encList (encList encBits))
-
 /-- `C.syndrome` is polynomial-time computable when `C` is efficient. -/
 theorem poly_syndrome {C : RegularRingCode R} (hC : C.IsEfficient) {α : Type}
     {encIn : α ↪ List Bool} {param : α → ℕ} {offsets weights : α → List (List Bool)}
@@ -312,49 +304,10 @@ theorem poly_syndrome {C : RegularRingCode R} (hC : C.IsEfficient) {α : Type}
     (hw : ComputableInPolyTime weights encIn (encList encBits)) :
     ComputableInPolyTime (fun a => C.syndrome (param a) (offsets a) (weights a))
       encIn (encList encBits) := by
-  have _ := hC.ring.bitLen
-  have _ := hC.blocks; have _ := hC.blockDepth; have _ := hC.length; have _ := hC.column
-  have hcols : ComputableInPolyTime (fun a => (List.range (C.blocks (param a))).map fun j =>
-      C.column (param a) j (BitString.listRow (C.blockDepth (param a)) 0
-        ((offsets a).getD j []))) encIn (encList (encList encBits)) :=
-    ComputableInPolyTime.mapWithInput (by polytime)
-      (by polytime : ComputableInPolyTime (fun p : α × ℕ =>
-        C.column (param p.1) p.2 (BitString.listRow (C.blockDepth (param p.1)) 0
-          ((offsets p.1).getD p.2 []))) (encProd encIn encUnary) (encList encBits))
-  let eI := encProd encSyndromeRowCtx encUnary
-  let eIJ := encProd eI encUnary
-  have hn : ComputableInPolyTime (fun q : (SyndromeRowCtx × ℕ) × ℕ => q.1.1.param) eIJ encUnary :=
-    by polytime
-  have hc : ComputableInPolyTime (fun q : (SyndromeRowCtx × ℕ) × ℕ =>
-      BitString.listRow (R.bitLen q.1.1.param) 0 ((q.1.1.cols.getD q.2 []).getD q.1.2 []))
-      eIJ encBits := by polytime
-  have hwt : ComputableInPolyTime (fun q : (SyndromeRowCtx × ℕ) × ℕ =>
-      BitString.listRow (R.bitLen q.1.1.param) 0 (q.1.1.weights.getD q.2 [])) eIJ encBits := by
-    polytime
-  have hterm : ComputableInPolyTime (fun q : (SyndromeRowCtx × ℕ) × ℕ =>
-      R.wordMul q.1.1.param
-        (BitString.listRow (R.bitLen q.1.1.param) 0 ((q.1.1.cols.getD q.2 []).getD q.1.2 []))
-        (BitString.listRow (R.bitLen q.1.1.param) 0 (q.1.1.weights.getD q.2 [])))
-      (encProd eI encUnary) encBits :=
-    hC.ring.wordMul.comp ((hn.prod hc).prod hwt)
-  have hrow := BitRingFamily.poly_wordSum hC.ring (encIn := eI)
-    (param := fun p => p.1.param) (by polytime)
-    (ComputableInPolyTime.mapWithInput (list := fun p => List.range (C.blocks p.1.param))
-      (f := fun p j => R.wordMul p.1.param
-        (BitString.listRow (R.bitLen p.1.param) 0 ((p.1.cols.getD j []).getD p.2 []))
-        (BitString.listRow (R.bitLen p.1.param) 0 (p.1.weights.getD j [])))
-      (by polytime) hterm)
-  have hmap : ComputableInPolyTime (fun c : SyndromeRowCtx =>
-      (List.range (C.length c.param)).map fun i =>
-        R.wordSum c.param ((List.range (C.blocks c.param)).map fun j =>
-          R.wordMul c.param
-            (BitString.listRow (R.bitLen c.param) 0 ((c.cols.getD j []).getD i []))
-            (BitString.listRow (R.bitLen c.param) 0 (c.weights.getD j []))))
-      encSyndromeRowCtx (encList encBits) :=
-    ComputableInPolyTime.mapWithInput
-      (by polytime : ComputableInPolyTime (fun c : SyndromeRowCtx => List.range (C.length c.param))
-        encSyndromeRowCtx (encList encUnary)) hrow
-  exact hmap.comp (encSyndromeRowCtx_mk_polyTime hparam hcols hw)
+  have ⟨⟨_, _, _, _, _⟩, _, _, _, _, _⟩ := hC
+  have := BitRingFamily.poly_wordSum hC.ring (encIn := encProd encUnary (encList encBits))
+    (param := Prod.fst) (xs := Prod.snd) (by realize_ppt) (by realize_ppt)
+  realize_ppt [syndrome]
 
 /-- `C.mulVecBlocks` is polynomial-time computable when `C` is efficient. -/
 theorem poly_mulVecBlocks {C : RegularRingCode R} (hC : C.IsEfficient) {α : Type}
@@ -363,42 +316,11 @@ theorem poly_mulVecBlocks {C : RegularRingCode R} (hC : C.IsEfficient) {α : Typ
     (hblks : ComputableInPolyTime blocks encIn (encList (encList encBits))) :
     ComputableInPolyTime (fun a => C.mulVecBlocks (param a) (blocks a))
       encIn (encList encBits) := by
-  have _ := hC.ring.bitLen
-  have _ := hC.ring.wordMul
-  have _ := hC.blocks
-  have _ := hC.blockDepth
-  have _ := hC.length
-  have _ := hC.column
-  have hxs := poly_bitsEnumList_le hC.twoPowD hparam (hC.blockDepth.comp hparam) (fun _ => le_rfl)
-  have hcols : ComputableInPolyTime (fun a => (List.range (C.blocks (param a))).map fun j =>
-      (BitString.enumList (C.blockDepth (param a))).map fun x => C.column (param a) j x)
-      encIn (encList (encList (encList encBits))) :=
-    ComputableInPolyTime.mapWithInput (by polytime)
-      (ComputableInPolyTime.mapWithInput (by polytime) (by polytime))
-  let eI := encProd encMulVecCtx encUnary
-  let eIJ := encProd eI encUnary
-  let term (q : (MulVecCtx × ℕ) × ℕ) (r : ℕ) :=
-    R.wordMul q.1.1.param
-      (BitString.listRow (R.bitLen q.1.1.param) 0
-        (((q.1.1.cols.getD q.2 []).getD r []).getD q.1.2 []))
-      (BitString.listRow (R.bitLen q.1.1.param) 0 ((q.1.1.blocks.getD q.2 []).getD r []))
-  have hterm : ComputableInPolyTime (fun p => term p.1 p.2) (encProd eIJ encUnary) encBits := by
-    refine hC.ring.wordMul.comp (.prod (.prod ?_ ?_) ?_) <;> polytime
-  let blk (p : MulVecCtx × ℕ) (j : ℕ) :=
-    R.wordSum p.1.param ((List.range p.1.xsLen).map (term (p, j)))
-  have hblk : ComputableInPolyTime (fun q => blk q.1 q.2) eIJ encBits :=
-    BitRingFamily.poly_wordSum hC.ring (by polytime)
-      (ComputableInPolyTime.mapWithInput (list := fun q => List.range q.1.1.xsLen)
-        (by polytime) hterm)
-  let row (c : MulVecCtx) (i : ℕ) :=
-    R.wordSum c.param ((List.range (C.blocks c.param)).map (blk (c, i)))
-  have hrow : ComputableInPolyTime (fun p => row p.1 p.2) eI encBits :=
-    BitRingFamily.poly_wordSum hC.ring (by polytime)
-      (ComputableInPolyTime.mapWithInput (list := fun p => List.range (C.blocks p.1.param))
-        (by polytime) hblk)
-  have hmap := ComputableInPolyTime.mapWithInput
-    (list := fun c : MulVecCtx => List.range (C.length c.param)) (by polytime) hrow
-  exact hmap.comp (encMulVecCtx_mk_polyTime hparam (by polytime) hcols hblks)
+  have ⟨⟨_, _, _, _, _⟩, _, _, _, _, _⟩ := hC
+  have := BitRingFamily.poly_wordSum hC.ring (encIn := encProd encUnary (encList encBits))
+    (param := Prod.fst) (xs := Prod.snd) (by realize_ppt) (by realize_ppt)
+  have := poly_bitsEnumList_le hC.twoPowD hparam (hC.blockDepth.comp hparam) (fun _ => le_rfl)
+  realize_ppt [mulVecBlocks]
 
 /-- Sample a regular-noise ring dual-LPN syndrome in word form. -/
 @[expose] noncomputable def syndromeSample (C : RegularRingCode R) (n : ℕ) :
@@ -462,19 +384,11 @@ theorem ringDualLPN_bridge_advantage (C : RegularRingCode R)
           (fun u => D n (R.encodeVec n u)))
         (ringDualLPNIdeal (C.length n) (fun u => D n (R.encodeVec n u))) =
       Game.advantage (C.ringDualLPNRealGame D n) (C.ringDualLPNIdealGame D n) := by
-  have hreal :
-      ringDualLPNReal (C.parityCheckMatrix n) (ProbComp.uniform (Fin (C.blocks n) → R.Carrier n))
-          (fun u => D n (R.encodeVec n u)) =
-        C.ringDualLPNRealGame D n := by
-    simp only [ringDualLPNReal, ringDualLPNRealGame, syndromeSample, pmf_norm,
-      eval_sampleAlphas_eq, R.eval_sampleVec_eq_uniform, PMF.bind_map, Function.comp_def,
-      C.syndrome_eq_mulVec_regularSparseVec]
-  have hideal :
-      ringDualLPNIdeal (C.length n) (fun u => D n (R.encodeVec n u)) =
-        C.ringDualLPNIdealGame D n := by
-    simp only [ringDualLPNIdeal, ringDualLPNIdealGame, uniformSample, ProbComp.eval_bind,
-      R.eval_sampleVec_eq_uniform, PMF.bind_map, Function.comp_def]
-  rw [hreal, hideal]
+  congr 1
+  · simp only [ringDualLPNReal, ringDualLPNRealGame, syndromeSample, pmf_norm,
+      eval_sampleAlphas_eq, R.eval_sampleVec_eq_uniform, C.syndrome_eq_mulVec_regularSparseVec]
+  · simp only [ringDualLPNIdeal, ringDualLPNIdealGame, uniformSample, pmf_norm,
+      R.eval_sampleVec_eq_uniform]
 
 /-- Depth-equality bridge for concrete `ringDualLPNReal`/`ringDualLPNIdeal` advantage on
 `C.parityCheckMatrixAt n d`. -/
@@ -650,80 +564,35 @@ theorem eval_wordSpvoleExec_eq (F : ExecSPVOLEFamily) (n : ℕ)
       (ProbComp.eval (spvoleExec (F.toSPVOLEFamily.fixedGen n) (F.toSPVOLEFamily.leafEquiv n)
         (F.otFam.ot n) (F.R.decodeElem n wBase) (BitString.ofList (F.d n) α)
         (F.R.decodeElem n uBase) (F.R.decodeElem n vBase))).map (F.encodeExecOut n) := by
-  let S := F.toSPVOLEFamily
-  unfold wordSpvoleExec spvoleExec
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    BitString.uniformList, ProbComp.eval_uniform]
-  rw [PMF.bind_map, PMF.map_bind (p := PMF.uniformOfFintype (BitString n))]
+  simp only [wordSpvoleExec, spvoleExec, BitString.eval_sampleList, BitString.uniformList,
+    ProbComp.eval_uniform, ← F.R.encodeElem_decodeElem_eq_listRow, BitString.listRow_zero,
+    List.map_ofFn, Function.comp_def, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun s => ?_)
-  dsimp only [Function.comp_def]
-  have hα : BitString.listRow (F.d n) 0 α = List.ofFn (BitString.ofList (F.d n) α) :=
-    BitString.listRow_zero (F.d n) α
-  have hnot : (List.ofFn (BitString.ofList (F.d n) α)).map Bool.not =
-      List.ofFn (fun l => !(BitString.ofList (F.d n) α l)) := by rw [List.map_ofFn]; rfl
-  rw [hα, hnot, S.wordLevelSums_eq n s, BaseOTFamily.encodePairs]
-  simp only [Equiv.refl_apply]
-  have hOT := F.otFam.eval_wordExec_eq n (spvoleLevelSums (S.fixedGen n) (F.d n) s)
+  rw [F.toSPVOLEFamily.wordLevelSums_eq n s, BaseOTFamily.encodePairs]
+  have hOT := F.otFam.eval_wordExec_eq n (spvoleLevelSums (F.toSPVOLEFamily.fixedGen n) (F.d n) s)
     (fun l => !(BitString.ofList (F.d n) α l))
-  simp only [Equiv.refl_apply] at hOT
-  rw [hOT, PMF.bind_map, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun otRes => ?_)
-  dsimp only [Function.comp_def]
-  have hch : F.otFam.wordCanonMsgs n (List.ofFn fun i => List.ofFn (otRes.chosen i)) =
-      List.ofFn fun i => List.ofFn (otRes.chosen i) := by
-    rw [F.otFam.toBaseOTFamily.wordCanonMsgs_eq]
-    have hdec : F.otFam.toBaseOTFamily.decodeMsgs n
-        (List.ofFn fun i => List.ofFn (otRes.chosen i)) = otRes.chosen := by
-      simpa only [Equiv.refl_apply] using F.otFam.toBaseOTFamily.decodeMsgs_ofFn n otRes.chosen
-    simp [hdec]
-  simp only [PMF.pure_map, encodeExecOut, SPVOLEFamily.encodeReceiverView,
-    SPVOLEFamily.encodeSenderView, ← F.R.encodeElem_decodeElem_eq_listRow,
-    F.toSPVOLEFamily.wordTreeLeaves_eq n s, F.toSPVOLEFamily.wordTreeMsgSum_eq n,
-    hch, F.toSPVOLEFamily.wordSenderOut_eq]
+  have hdec (ch) : F.otFam.toBaseOTFamily.decodeMsgs n (List.ofFn fun i => List.ofFn (ch i)) = ch :=
+    by simpa only [Equiv.refl_apply] using F.otFam.toBaseOTFamily.decodeMsgs_ofFn n ch
+  simp only [Equiv.refl_apply] at hOT ⊢
+  rw [hOT]
+  simp only [pmf_norm, encodeExecOut, SPVOLEFamily.encodeReceiverView,
+    SPVOLEFamily.encodeSenderView, F.toSPVOLEFamily.wordTreeLeaves_eq n s,
+    F.toSPVOLEFamily.wordTreeMsgSum_eq n, F.otFam.toBaseOTFamily.wordCanonMsgs_eq, hdec,
+    Equiv.refl_apply, F.toSPVOLEFamily.wordSenderOut_eq]
+
+attribute [local fun_prop] SPVOLEFamily.poly_wordLevelSums SPVOLEFamily.poly_wordTreeLeaves
+  BaseOTFamily.poly_wordCanonMsgs SPVOLEFamily.poly_wordTreeMsgSum SPVOLEFamily.poly_wordSenderOut
 
 /-- Uniform strict-PPT certificate for `F.wordSpvoleExec`. -/
 theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn encSPVOLEExecInput encWordSPVOLEExecOut fun p =>
       F.wordSpvoleExec p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2 := by
-  let S := F.toSPVOLEFamily
-  have _ := hF.toSPVOLE.ot.d; have _ := hF.toSPVOLE.ring.bitLen
-  let e1 := encProd encSPVOLEExecInput encBits
-  let e2 := encProd e1 encWordBaseOTExecResult
-  have hs : IsPPTOn encSPVOLEExecInput encBits fun p => BitString.sampleList p.1 := by realize_ppt
-  have hls := SPVOLEFamily.poly_wordLevelSums hF.toSPVOLE (encIn := e1) (param := fun p => p.1.1)
-    (seed := fun p => p.2) (by polytime) (by polytime)
-  have hot : IsPPTOn e1 encWordBaseOTExecResult fun p =>
-      F.otFam.wordExec p.1.1 (S.wordLevelSums p.1.1 p.2)
-        ((BitString.listRow (F.d p.1.1) 0 p.1.2.2.1).map Bool.not) :=
-    hF.wordExec.preprocess
-      ((by polytime : ComputableInPolyTime (fun p : (ℕ × List Bool × List Bool × List Bool ×
-          List Bool) × List Bool => p.1.1) e1 encUnary).prod (hls.prod (by polytime)))
-  have hn : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult => q.1.1.1) e2 encUnary := by polytime
-  have hs2 : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult => q.1.2) e2 encBits := by polytime
-  have hrow {f : ((ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool) ×
-      WordBaseOTExecResult → List Bool} (hf : ComputableInPolyTime f e2 encBits) :=
-    ComputableInPolyTime.bitsRowWithInput (hF.toSPVOLE.ring.bitLen.comp hn) (.const 0) hf
-  have hwB := hrow (f := fun q => q.1.1.2.1) (by polytime)
-  have huB := hrow (f := fun q => q.1.1.2.2.2.1) (by polytime)
-  have hvB := hrow (f := fun q => q.1.1.2.2.2.2) (by polytime)
-  have hα := ComputableInPolyTime.bitsRowWithInput (hF.toSPVOLE.ot.d.comp hn) (.const 0)
-    (by polytime : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool ×
-      List Bool) × List Bool) × WordBaseOTExecResult => q.1.1.2.2.1) e2 encBits)
-  have htrS : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult => q.2.trS) e2 encBits := by polytime
-  have htrR : ComputableInPolyTime (fun q : ((ℕ × List Bool × List Bool × List Bool × List Bool) ×
-      List Bool) × WordBaseOTExecResult => q.2.trR) e2 encBits := by polytime
-  have hw := SPVOLEFamily.poly_wordTreeLeaves hF.toSPVOLE hn hs2
-  have hmsg := SPVOLEFamily.poly_wordTreeMsgSum hF.toSPVOLE hn hwB hs2
-  have hch := BaseOTFamily.poly_wordCanonMsgs hF.toSPVOLE.ot hn
-    (ws := fun q => q.2.chosen) (by polytime)
-  have hv := SPVOLEFamily.poly_wordSenderOut hF.toSPVOLE hn hvB hα hch hmsg
-  have hmk := encWordSPVOLEExecOut_mk_polyTime hw
-    (encWordSPVOLEReceiverView_mk_polyTime hs2 hwB htrS) hv
-    (encWordSPVOLESenderView_mk_polyTime hα huB hvB hch htrR hmsg hv)
-  exact hs.bind_pair (hot.map_pair hmk)
+  have := hF.toSPVOLE
+  have := hF.toSPVOLE.ot
+  have := hF.toSPVOLE.ot.d
+  have := hF.toSPVOLE.ring.bitLen
+  have := hF.wordExec
+  realize_ppt [wordSpvoleExec]
 
 end ExecSPVOLEFamily
 

@@ -122,9 +122,7 @@ theorem RingBitDecomp.exists_true_of_ne_zero {F : Type} [AddCommMonoid F] {d : �
     ∃ i : Fin d, bd.bits x i = true := by
   by_contra hall
   push Not at hall
-  apply hx
-  rw [← bd.sum_bits x]
-  simp [toDelta, hall]
+  exact hx ((bd.sum_bits x).symm.trans (by simp [toDelta, hall]))
 
 /-- Corrupted VOLE-Sender trace for 3-layer Forward Silent-VOLE: Layer-1 Gilboa sender view and
 `t` Layer-2 SPVOLE sender views. -/
@@ -252,51 +250,25 @@ private theorem silentVoleExec_correct_prob_ennreal (pow2 : Fin dDelta → F)
         {out | ¬out.corr.Valid} ≤
       (ot1.failProb : ℝ≥0∞) + (t : ℝ≥0∞) * (ot2.failProb : ℝ≥0∞) := by
   simp only [silentVoleExec, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine (PMF.toOuterMeasure_bind_failure_le _ _
-      {g : GilboaExecOut dDelta t F Seed1 TrS1 TrR1 | g.corr.Valid}
-      {out : SilentVOLEExecOut dDelta dPprf t m κ F Seed1 TrS1 TrR1 TrS2 TrR2 | ¬out.corr.Valid}
-      ((t : ℝ≥0∞) * (ot2.failProb : ℝ≥0∞)) fun g _ hg => ?_).trans ?_
-  · let f : Fin t → ProbComp (SPVOLEExecOut κ dPprf F TrS2 TrR2) :=
-      fun i => spvoleExec G2 leaf ot2 (g.corr.w i) (α i) (g.corr.u i) (g.corr.v i)
-    let badI (i : Fin t) : Set (SPVOLEExecOut κ dPprf F TrS2 TrR2) :=
-      {out | ∃ x, out.w x ≠ (if x = α i then g.corr.u i else 0) * g.corr.delta + out.v x}
-    have hsub :
-        (fun pOuts : Fin t → SPVOLEExecOut κ dPprf F TrS2 TrR2 =>
-          (⟨⟨H *ᵥ regularSparseVec α g.corr.u, H *ᵥ packBlocks (fun i => (pOuts i).v),
-              g.corr.delta, H *ᵥ packBlocks (fun i => (pOuts i).w)⟩, g, pOuts⟩ :
-            SilentVOLEExecOut dDelta dPprf t m κ F Seed1 TrS1 TrR1 TrS2 TrR2)) ⁻¹'
-          {out | ¬out.corr.Valid} ⊆
-        ⋃ i : Fin t, (fun pOuts : Fin t → SPVOLEExecOut κ dPprf F TrS2 TrR2 => pOuts i) ⁻¹'
-          badI i := by
-      intro pOuts hbad
-      by_contra hnone
-      simp only [Set.mem_iUnion, Set.mem_preimage, badI, Set.mem_ofPred_eq, not_exists,
-        not_not] at hnone
-      exact hbad (silentVole_compress_valid H g.corr.delta α g.corr.u hnone)
-    change ((ProbComp.eval (OracleComp.pi f)).map _).toOuterMeasure _ ≤ _
-    rw [PMF.toOuterMeasure_map_apply]
-    refine (MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_iUnion_le _).trans ?_)
-    rw [tsum_fintype]
-    refine (Finset.sum_le_sum (g := fun _ : Fin t => (ot2.failProb : ℝ≥0∞)) fun i _ => ?_).trans_eq
-      (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
-    rw [← PMF.toOuterMeasure_map_apply, ProbComp.eval_pi_eq_piFin, PMF.piFin_map_eval]
-    have heq : (ProbComp.eval (f i)).toOuterMeasure (badI i) =
-        (ProbComp.eval (f i)).toOuterMeasure
-          {out | ∃ x, out.w x ≠ out.u x * g.corr.delta + out.v x} := by
-      rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-      refine tsum_congr fun out => ?_
-      by_cases hmem : out ∈ (ProbComp.eval (f i)).support
-      · have hu : out.u = fun x => if x = α i then g.corr.u i else 0 := by
-          supp_cases hmem [f, spvoleExec] with ⟨_, _, _, rfl⟩
-          rfl
-        by_cases h1 : out ∈ badI i
-        · rw [Set.indicator_of_mem h1, Set.indicator_of_mem (by simpa [badI, hu] using h1)]
-        · rw [Set.indicator_of_notMem h1, Set.indicator_of_notMem (by simpa [badI, hu] using h1)]
-      · have h0 : (ProbComp.eval (f i)) out = 0 := by simpa [PMF.mem_support_iff] using hmem
-        simp [Set.indicator, h0]
-    rw [heq]
-    exact spvoleExec_correct_prob G2 leaf ot2 (hg i) (α i)
-  · exact add_le_add (gilboaBaseVole_correct_prob pow2 G1 ot1 δ uBase) le_rfl
+  refine (PMF.toOuterMeasure_bind_failure_le _ _ {g | (GilboaExecOut.corr g).Valid}
+      {out | ¬(SilentVOLEExecOut.corr out).Valid} ((t : ℝ≥0∞) * ot2.failProb)
+      fun g _ hg => ?_).trans
+      (add_le_add (gilboaBaseVole_correct_prob pow2 G1 ot1 δ uBase) le_rfl)
+  let f i := spvoleExec G2 leaf ot2 (g.corr.w i) (α i) (g.corr.u i) (g.corr.v i)
+  change ((ProbComp.eval (OracleComp.pi f)).map _).toOuterMeasure _ ≤ _
+  rw [PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_apply_inter_support]
+  refine le_trans (MeasureTheory.measure_mono (t := ⋃ i : Fin t, (fun q : Fin t → _ => q i) ⁻¹'
+      {out | ∃ x, out.w x ≠ out.u x * g.corr.delta + out.v x}) fun pOuts ⟨hbad, hmem⟩ => by
+    by_contra hnone
+    simp only [Set.mem_iUnion, Set.mem_preimage, Set.mem_ofPred_eq, not_exists, not_not] at hnone
+    exact hbad (silentVole_compress_valid H g.corr.delta α g.corr.u fun i x => by
+      have hi := (ProbComp.mem_support_pi_iff _ _).mp hmem i
+      supp_cases hi [f, spvoleExec] with ⟨_, _, _, hEq⟩
+      simpa only [hEq] using hnone i x)) ((MeasureTheory.measure_iUnion_le _).trans ?_)
+  rw [tsum_fintype]
+  refine (Finset.sum_le_sum (g := fun _ : Fin t => (ot2.failProb : ℝ≥0∞)) fun i _ => by
+    simpa only [← PMF.toOuterMeasure_map_apply, ProbComp.eval_pi_eq_piFin, PMF.piFin_map_eval] using
+      spvoleExec_correct_prob G2 leaf ot2 (hg i) (α i)).trans_eq (by simp)
 
 /-- **3-Layer Forward Silent-VOLE Correctness (general `failProb`):** `out.corr.Valid` fails with
 probability at most `ot1.failProb + t * ot2.failProb`. -/
@@ -323,10 +295,9 @@ theorem silentVoleExec_correct (pow2 : Fin dDelta → F)
     (hout : out ∈ (ProbComp.eval (silentVoleExec pow2 G1 ot1 G2 leaf ot2 H δ α uBase)).support) :
     out.corr.Valid := by
   have hle := silentVoleExec_correct_prob_ennreal pow2 G1 ot1 G2 leaf ot2 H δ α uBase
-  rw [h01, h02, ENNReal.coe_zero, mul_zero, add_zero, nonpos_iff_eq_zero,
+  simp only [h01, h02, ENNReal.coe_zero, mul_zero, add_zero, nonpos_iff_eq_zero,
     PMF.toOuterMeasure_apply_eq_zero_iff] at hle
-  by_contra hbad
-  exact Set.disjoint_left.mp hle hout hbad
+  exact not_not.mp (Set.disjoint_left.mp hle hout)
 
 /-- **Realization Correctness (general `failProb`):** `(silentVoleRealization ...).exec` violates
 `VOLECorrelation.Valid` with probability at most `ot1.failProb + t * ot2.failProb`. -/
@@ -344,11 +315,9 @@ theorem silentVoleRealization_valid_fail_le [Fintype F]
         {out | ¬out.corr.Valid} ≤
       (ot1.failProb : ℝ≥0∞) + (t : ℝ≥0∞) * (ot2.failProb : ℝ≥0∞) := by
     simp only [silentVoleRealization, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine PMF.toOuterMeasure_bind_le _ _ _ fun Δ =>
-      PMF.toOuterMeasure_bind_le _ _ _ fun α =>
-        PMF.toOuterMeasure_bind_le _ _ _ fun uBase => ?_
-    change ((ProbComp.eval (silentVoleExec bd.pow2 G1 ot1 G2 leaf ot2 H (bd.bits Δ) α uBase)).map
-      _).toOuterMeasure _ ≤ _
+    refine PMF.toOuterMeasure_bind_le _ _ _ fun Δ => PMF.toOuterMeasure_bind_le _ _ _ fun α =>
+      PMF.toOuterMeasure_bind_le _ _ _ fun uBase => ?_
+    change ((ProbComp.eval _).map _).toOuterMeasure _ ≤ _
     rw [PMF.toOuterMeasure_map_apply]
     exact silentVoleExec_correct_prob_ennreal bd.pow2 G1 ot1 G2 leaf ot2 H (bd.bits Δ) α uBase
   ennreal_to_nnreal using hle
@@ -371,11 +340,9 @@ private theorem packBlocks_singlePoint_v_eq {F : Type} [CommRing F] {m t d : ℕ
     (uBase : Fin t → F) (w : Fin t → BitString d → F) :
     H *ᵥ packBlocks (fun i x => w i x - (if x = α i then uBase i else 0) * Δ) =
       fun k => (H *ᵥ packBlocks w) k - (H *ᵥ regularSparseVec α uBase) k * Δ := by
-  have hvalid := silentVole_compress_valid H Δ α uBase
-    (v := fun i x => w i x - (if x = α i then uBase i else 0) * Δ) (w := w) (fun _ _ => by ring)
   funext k
-  have hk := hvalid k
-  dsimp only at hk
+  have hk := silentVole_compress_valid H Δ α uBase
+    (v := fun i x => w i x - (if x = α i then uBase i else 0) * Δ) (w := w) (fun _ _ => by ring) k
   linear_combination -hk
 
 variable {F Seed1 TrS1 TrR1 TrS2 TrR2 : Type} [CommRing F] {dDelta dPprf t m κ : ℕ}
@@ -434,6 +401,12 @@ section ForwardHybrids
 
 variable [Fintype F] [Fintype Seed1] [Nonempty Seed1]
 
+private theorem eval_pi_bind_pure {k : ℕ} {α β : Type}
+    (f : Fin k → ProbComp α) (g : Fin k → α → β) :
+    ProbComp.eval (OracleComp.pi fun i => f i >>= fun a => pure (g i a)) =
+      (ProbComp.eval (OracleComp.pi f)).map fun xs i => g i (xs i) := by
+  simpa only [bind_pure_comp] using ProbComp.eval_pi_map f g
+
 /-- Real corrupted-sender experiment factored through `svToLayer1SenderDist`. -/
 theorem silentVole_fsSender_eval_real_eq (bd : RingBitDecomp F dDelta)
     (G1 : PRG.Generator Seed1 (Fin t → F)) (ot1 : BaseOTScheme dDelta Seed1 TrS1 TrR1)
@@ -479,28 +452,14 @@ theorem silentVole_fsSender_eval_hyb1_eq (bd : RingBitDecomp F dDelta)
           fun i => uBase i * Δ + gViewS.v i)
         let p := svSenderCompress H Δ α uBase xs
         D (p.1, ⟨gViewS, p.2⟩)) := by
-  simp only [svToLayer1SenderDist, svSenderCompress, bd.sum_bits, voleSample, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun Δ => congrArg (PMF.bind _) (funext fun α =>
-    congrArg (PMF.bind _) (funext fun uBase => congrArg (PMF.bind _) (funext fun gViewS => ?_))))
-  have hpi :
-      ProbComp.eval (OracleComp.pi (svSenderTreeReal G2 leaf ot2 α uBase gViewS.v
-          fun i => uBase i * Δ + gViewS.v i)) =
-        (ProbComp.eval (OracleComp.pi fun i =>
-          spvoleExec G2 leaf ot2 (uBase i * Δ + gViewS.v i) (α i) (uBase i) (gViewS.v i))).map
-          fun pOuts i => ((pOuts i).senderView, (pOuts i).w) := by
-    rw [show svSenderTreeReal G2 leaf ot2 α uBase gViewS.v (fun i => uBase i * Δ + gViewS.v i) =
-        fun i => (fun out => (out.senderView, out.w)) <$>
-          spvoleExec G2 leaf ot2 (uBase i * Δ + gViewS.v i) (α i) (uBase i) (gViewS.v i) from
-      funext fun i => by simp [svSenderTreeReal, bind_pure_comp]]
-    exact ProbComp.eval_pi_map _ _
-  rw [hpi, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun pOuts hpOuts => ?_
-  rw [ProbComp.mem_support_pi_iff] at hpOuts
-  have hv : (fun i => (pOuts i).senderView.v) = fun i => (pOuts i).v := funext fun i => by
-    have hi := hpOuts i
+  unfold svSenderTreeReal
+  simp only [svToLayer1SenderDist, svSenderCompress, bd.sum_bits, voleSample, eval_pi_bind_pure,
+    pmf_norm]
+  peel_binds Δ α uBase gViewS pOuts
+  simp only [show (fun i => (pOuts i).senderView.v) = fun i => (pOuts i).v from funext fun i => by
+    have hi := (ProbComp.mem_support_pi_iff _ _).mp pOuts_mem i
     supp_cases hi [spvoleExec] with ⟨_, _, _, hEq⟩
-    rw [hEq]
-  simp [hv]
+    rw [hEq]]
 
 /-- Ideal corrupted-sender identity equating `OracleComp.pi (svSenderTreeSim ...)` compressed by
 `svSenderCompress` with `fsVoleCorruptSenderIdeal F (silentVoleFsSenderSim ...) >>= D`. -/
@@ -521,60 +480,48 @@ theorem silentVole_fsSender_eval_ideal_eq (G1 : PRG.Generator Seed1 (Fin t → F
         D (p.1, ⟨gViewS, p.2⟩)) =
       ProbComp.eval (fsVoleCorruptSenderIdeal F
         (silentVoleFsSenderSim G1 simOT1S G2 leaf simOT2R H uDist) >>= D) := by
-  have hpi (Δ : F) (α : Fin t → BitString dPprf) (uBase : Fin t → F)
-      (gViewS : GilboaSenderView dDelta t F Seed1 TrS1) :
-      ProbComp.eval (OracleComp.pi (svSenderTreeSim G2 leaf simOT2R Δ α uBase gViewS.v)) =
-        (ProbComp.eval (OracleComp.pi fun i =>
-          spvoleSenderSim G2 leaf simOT2R (α i) (uBase i) (gViewS.v i))).map
-          fun pViewsS i => (pViewsS i,
-            fun x => (if x = α i then uBase i else 0) * Δ + (pViewsS i).v x) := by
-    rw [show svSenderTreeSim G2 leaf simOT2R Δ α uBase gViewS.v =
-        fun i => (fun viewS => (viewS, fun x => (if x = α i then uBase i else 0) * Δ + viewS.v x))
-          <$> spvoleSenderSim G2 leaf simOT2R (α i) (uBase i) (gViewS.v i) from
-      funext fun i => by simp [svSenderTreeSim, bind_pure_comp]]
-    exact ProbComp.eval_pi_map _ _
-  simp only [fsVoleCorruptSenderIdeal, silentVoleFsSenderSim, svSenderCompress, pmf_norm, hpi,
-    PMF.bind_map, Function.comp_def, packBlocks_singlePoint_w_eq, voleSample]
+  unfold svSenderTreeSim
+  simp only [fsVoleCorruptSenderIdeal, silentVoleFsSenderSim, svSenderCompress, eval_pi_bind_pure,
+    pmf_norm, packBlocks_singlePoint_w_eq, voleSample]
   pmf_swap
-
-private theorem coe_tsum_pmf_toNNReal_mul {α : Type*} (p : PMF α) (f : α → ℝ≥0) (B : ℝ≥0)
-    (hf : ∀ a, f a ≤ B) :
-    ((∑' a, (p a).toNNReal * f a : ℝ≥0) : ℝ≥0∞) = ∑' a, p a * (f a : ℝ≥0∞) := by
-  have hne : (∑' a, p a * (f a : ℝ≥0∞)) ≠ ⊤ :=
-    ne_top_of_le_ne_top (ENNReal.mul_ne_top ENNReal.one_ne_top ENNReal.coe_ne_top)
-      ((tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (hf a)) _).trans_eq
-        (by rw [ENNReal.tsum_mul_right, p.tsum_coe]))
-  have hsum : Summable fun a => (p a).toNNReal * f a := by
-    simpa only [Function.comp_def, ENNReal.toNNReal_mul, ENNReal.toNNReal_coe] using
-      ENNReal.summable_toNNReal_of_tsum_ne_top hne
-  rw [ENNReal.coe_tsum hsum]
-  exact tsum_congr fun a => by rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (p.apply_ne_top a)]
 
 private theorem advantage_bind_le_tsum_step {α : Type*} (p : PMF α) (g₁ g₂ : α → Game)
     {f : α → ℝ≥0} {B : ℝ≥0}
     (h : ∀ a, Game.advantage (g₁ a) (g₂ a) ≤ f a ∧ f a ≤ B) :
     Game.advantage (p.bind g₁) (p.bind g₂) ≤ ∑' a, (p a).toNNReal * f a ∧
       ∑' a, (p a).toNNReal * f a ≤ B := by
-  have hcoe := coe_tsum_pmf_toNNReal_mul p f B fun a => (h a).2
-  refine ⟨?_, ?_⟩
-  · rw [← ENNReal.coe_le_coe, hcoe]
-    exact (Game.coe_advantage_bind_le_tsum p g₁ g₂).trans
-      (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).1) _)
-  · rw [← ENNReal.coe_le_coe, hcoe]
-    exact (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).2) _).trans_eq
+  have hB : ∑' a, p a * (f a : ℝ≥0∞) ≤ B :=
+    (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).2) _).trans_eq
       (by rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul])
+  have hcoe : ((∑' a, (p a).toNNReal * f a : ℝ≥0) : ℝ≥0∞) = ∑' a, p a * (f a : ℝ≥0∞) :=
+    (ENNReal.coe_tsum (by simpa only [Function.comp_def, ENNReal.toNNReal_mul,
+        ENNReal.toNNReal_coe] using
+      ENNReal.summable_toNNReal_of_tsum_ne_top (ne_top_of_le_ne_top ENNReal.coe_ne_top hB))).trans
+      (tsum_congr fun a => by rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (p.apply_ne_top a)])
+  rw [← ENNReal.coe_le_coe, ← ENNReal.coe_le_coe, hcoe]
+  exact ⟨(Game.coe_advantage_bind_le_tsum p g₁ g₂).trans
+    (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).1) _), hB⟩
 
 private theorem avg_le_one_of_le_one {α : Type*} [Fintype α] (f : α → ℝ≥0)
     (hf : ∀ a, f a ≤ 1) : (∑ a : α, f a) / Fintype.card α ≤ 1 :=
   div_le_one_of_le₀
-    ((Finset.sum_le_card_nsmul Finset.univ f 1 fun a _ => hf a).trans_eq
-      (by simp only [Finset.card_univ, nsmul_eq_mul, mul_one])) zero_le
+    ((Finset.sum_le_card_nsmul Finset.univ f 1 fun a _ => hf a).trans_eq (by simp)) zero_le
 
-private theorem corruptSender_le_one {d : ℕ} {M TrS TrR : Type} (ot : BaseOTScheme d M TrS TrR)
-    (sim k δ D) : ot.corruptSenderAdvantage sim k δ D ≤ 1 := Game.advantage_le_one _ _
+private theorem fin_sum_le_card {k : ℕ} {c : ℝ≥0} (f : Fin k → ℝ≥0) (hf : ∀ a, f a ≤ c) :
+    ∑ a, f a ≤ c * k :=
+  (Finset.sum_le_card_nsmul Finset.univ f c fun a _ => hf a).trans_eq (by simp [mul_comm])
 
-private theorem corruptRecv_le_one {d : ℕ} {M TrS TrR : Type} (ot : BaseOTScheme d M TrS TrR)
-    (sim k δ D) : ot.corruptReceiverAdvantage sim k δ D ≤ 1 := Game.advantage_le_one _ _
+private theorem avg_otSender_le_one {d : ℕ} {M TrS TrR : Type} (ot : BaseOTScheme d M TrS TrR)
+    {ι : Type*} [Fintype ι] (sim) (k : ι → Fin d → Bool → M) (δ)
+    (D : ι → TrS × (Fin d → M) → ProbComp Bool) :
+    (∑ s : ι, ot.corruptSenderAdvantage sim (k s) δ (D s)) / Fintype.card ι ≤ 1 :=
+  avg_le_one_of_le_one _ fun _ => Game.advantage_le_one _ _
+
+private theorem avg_otRecv_le_one {d : ℕ} {M TrS TrR : Type} (ot : BaseOTScheme d M TrS TrR)
+    {ι : Type*} [Fintype ι] (sim) (k : ι → Fin d → Bool → M) (δ)
+    (D : ι → (Fin d → M) × TrR → ProbComp Bool) :
+    (∑ s : ι, ot.corruptReceiverAdvantage sim (k s) δ (D s)) / Fintype.card ι ≤ 1 :=
+  avg_le_one_of_le_one _ fun _ => Game.advantage_le_one _ _
 
 /-- **Concrete `F_sVOLE` Corrupted VOLE-Sender Security Bound:** over any finite characteristic-2
 commutative ring `F` (`[CharP F 2]`) with leaf bijection `leafEquiv : BitString κ ≃ F` (forcing
@@ -627,41 +574,31 @@ theorem silentVole_fsVoleCorruptSenderAdvantage_le [CharP F 2]
                         ProbComp.eval (svToLayer2PPRFDist G2 leafEquiv ot2 simOT2R H Δ α uBase
                           gViewS.v (fun i => uBase i * Δ + gViewS.v i)
                           (fun r => D (r.1, ⟨gViewS, r.2⟩)) j p)))) := by
-  let hyb1 : Game := ProbComp.eval do
-    let Δ ← ProbComp.uniform F
-    let α ← ProbComp.uniform (Fin t → BitString dPprf)
-    let uBase ← uDist
-    let gViewS ← gilboaSenderSim G1 simOT1S uBase
-    svToLayer1SenderDist G2 leafEquiv ot2 H α D
-      (gViewS, voleSample uBase gViewS.v (toDelta bd.pow2 (bd.bits Δ)))
   unfold fsVoleCorruptSenderAdvantage
   rw [silentVole_fsSender_eval_real_eq, ← silentVole_fsSender_eval_ideal_eq]
-  refine (Game.advantage_triangle _ hyb1 _).trans (add_le_add ?_ ?_)
-  · simp only [hyb1, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact (advantage_bind_le_tsum_step (B := 1) _ _ _ fun Δ =>
-      advantage_bind_le_tsum_step (B := 1) _ _ _ fun α =>
-        advantage_bind_le_tsum_step (B := 1) _ _ _ fun uBase =>
-          ⟨by
-            have h := gilboaBaseVole_corruptSenderAdvantage_le bd.pow2 G1 ot1 simOT1S (bd.bits Δ)
-              uBase (svToLayer1SenderDist G2 leafEquiv ot2 H α D)
-            rwa [ProbComp.eval_bind, ProbComp.eval_bind] at h,
-            avg_le_one_of_le_one _ fun _ => corruptSender_le_one ..⟩).1
-  · dsimp only [hyb1]
-    rw [silentVole_fsSender_eval_hyb1_eq]
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact (advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun Δ =>
-      advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun α =>
-        advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun uBase =>
-          advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun gViewS =>
-            ⟨by
-              have h := svSender_multiTree_advantage_le G2 leafEquiv ot2 simOT2R H Δ α uBase
-                gViewS.v (fun i => uBase i * Δ + gViewS.v i) (fun _ => rfl)
-                (fun r => D (r.1, ⟨gViewS, r.2⟩))
-              rwa [ProbComp.eval_bind, ProbComp.eval_bind] at h,
-              (Finset.sum_le_card_nsmul Finset.univ _ 2 fun _ _ =>
-                (add_le_add (avg_le_one_of_le_one _ fun _ => corruptRecv_le_one ..)
-                  (Game.advantage_le_one _ _)).trans_eq (by norm_num)).trans_eq
-                (by simp [nsmul_eq_mul, mul_comm])⟩).1
+  have h1 := advantage_bind_le_tsum_step (B := 1) (PMF.uniformOfFintype F) _ _ fun Δ =>
+    advantage_bind_le_tsum_step (B := 1) (PMF.uniformOfFintype (Fin t → BitString dPprf)) _ _
+      fun α => advantage_bind_le_tsum_step (B := 1) (ProbComp.eval uDist) _ _ fun uBase =>
+        ⟨by simpa only [ProbComp.eval_bind] using gilboaBaseVole_corruptSenderAdvantage_le
+              bd.pow2 G1 ot1 simOT1S (bd.bits Δ) uBase
+              (svToLayer1SenderDist G2 leafEquiv ot2 H α D),
+          avg_otSender_le_one ot1 simOT1S (fun k => k) ..⟩
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add
+    (by simpa only [ProbComp.eval_bind, ProbComp.eval_uniform] using h1.1)
+    ((le_of_eq (congrArg (Game.advantage · _) (by
+      simpa only [ProbComp.eval_bind, ProbComp.eval_uniform] using
+        silentVole_fsSender_eval_hyb1_eq bd G1 simOT1S G2 leafEquiv ot2 H uDist D))).trans ?_))
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact (advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun Δ =>
+    advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun α =>
+      advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun uBase =>
+        advantage_bind_le_tsum_step (B := 2 * t) _ _ _ fun gViewS =>
+          ⟨by simpa only [ProbComp.eval_bind] using svSender_multiTree_advantage_le G2 leafEquiv
+                ot2 simOT2R H Δ α uBase gViewS.v (fun i => uBase i * Δ + gViewS.v i)
+                (fun _ => rfl) (fun r => D (r.1, ⟨gViewS, r.2⟩)),
+            fin_sum_le_card _ fun _ =>
+              (add_le_add (avg_otRecv_le_one ot2 simOT2R (spvoleLevelSums G2 dPprf) ..)
+                (Game.advantage_le_one _ _)).trans_eq (by norm_num)⟩).1
 
 /-- Real corrupted-receiver experiment at fixed `Δ` factored through `svToLayer1RecvDist`. -/
 theorem silentVole_fsRecv_eval_real_eq (bd : RingBitDecomp F dDelta)
@@ -710,29 +647,14 @@ theorem silentVole_fsRecv_eval_hyb1_eq (bd : RingBitDecomp F dDelta)
           (fun j => wBase j + uBase j * Δ) wBase)
         let p := svRecvCompress G2 leaf H Δ α uBase xs
         D (p.1, ⟨gViewR, p.2⟩)) := by
-  simp only [svToLayer1RecvDist, svRecvCompress, bd.sum_bits, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun uBase =>
-    congrArg (PMF.bind _) (funext fun wBase => congrArg (PMF.bind _) (funext fun gViewR => ?_))))
-  have hpi :
-      ProbComp.eval (OracleComp.pi (svRecvTreeReal G2 leaf ot2 α uBase
-          (fun j => wBase j + uBase j * Δ) wBase)) =
-        (ProbComp.eval (OracleComp.pi fun i =>
-          spvoleExec G2 leaf ot2 (wBase i) (α i) (uBase i) (wBase i + uBase i * Δ))).map
-          fun pOuts i => ((pOuts i).receiverView, (pOuts i).v) := by
-    rw [show svRecvTreeReal G2 leaf ot2 α uBase (fun j => wBase j + uBase j * Δ) wBase =
-        fun i => (fun out => (out.receiverView, out.v)) <$>
-          spvoleExec G2 leaf ot2 (wBase i) (α i) (uBase i) (wBase i + uBase i * Δ) from
-      funext fun i => by simp [svRecvTreeReal, bind_pure_comp]]
-    exact ProbComp.eval_pi_map _ _
-  rw [hpi, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun pOuts hpOuts => ?_
-  rw [ProbComp.mem_support_pi_iff] at hpOuts
-  have hw : (fun i x => leaf (GGM.evalBits G2 (pOuts i).receiverView.rootSeed x)) =
-      fun i => (pOuts i).w := funext fun i => by
-    have hi := hpOuts i
+  unfold svRecvTreeReal
+  simp only [svToLayer1RecvDist, svRecvCompress, bd.sum_bits, eval_pi_bind_pure, pmf_norm]
+  peel_binds α uBase wBase gViewR pOuts
+  simp only [show (fun i x => leaf (GGM.evalBits G2 (pOuts i).receiverView.rootSeed x)) =
+      fun i => (pOuts i).w from funext fun i => by
+    have hi := (ProbComp.mem_support_pi_iff _ _).mp pOuts_mem i
     supp_cases hi [spvoleExec] with ⟨_, _, _, hEq⟩
-    rw [hEq]
-  simp [hw]
+    rw [hEq]]
 
 /-- Hybrid 2 corrupted-receiver identity at fixed `Δ` equating `OracleComp.pi (svRecvTreeSim ...)`
 compressed by `svRecvCompress` with the real ring dual-LPN game on `svToRingDualLPNDist`. -/
@@ -757,20 +679,9 @@ theorem silentVole_fsRecv_eval_hyb2_eq (bd : RingBitDecomp F dDelta)
         let uBase ← uDist
         svToRingDualLPNDist bd G1 simOT1R G2 leaf simOT2S H D Δ
           (H *ᵥ regularSparseVec α uBase)) := by
-  have hpi (α : Fin t → BitString dPprf) (uBase wBase : Fin t → F) :
-      ProbComp.eval (OracleComp.pi (svRecvTreeSim G2 leaf simOT2S Δ α uBase wBase)) =
-        (ProbComp.eval (OracleComp.pi fun i => spvoleReceiverSim G2 simOT2S (wBase i))).map
-          fun pViewsR i => (pViewsR i, fun x =>
-            leaf (GGM.evalBits G2 (pViewsR i).rootSeed x) -
-              (if x = α i then uBase i else 0) * Δ) := by
-    rw [show svRecvTreeSim G2 leaf simOT2S Δ α uBase wBase =
-        fun i => (fun viewR => (viewR, fun x =>
-            leaf (GGM.evalBits G2 viewR.rootSeed x) - (if x = α i then uBase i else 0) * Δ))
-          <$> spvoleReceiverSim G2 simOT2S (wBase i) from
-      funext fun i => by simp [svRecvTreeSim, bind_pure_comp]]
-    exact ProbComp.eval_pi_map _ _
-  simp only [svToRingDualLPNDist, silentVoleFsReceiverSim, svRecvCompress, pmf_norm, hpi,
-    PMF.bind_map, Function.comp_def, packBlocks_singlePoint_v_eq]
+  unfold svRecvTreeSim
+  simp only [svToRingDualLPNDist, silentVoleFsReceiverSim, svRecvCompress, eval_pi_bind_pure,
+    pmf_norm, packBlocks_singlePoint_v_eq]
 
 /-- Ideal corrupted-receiver identity factoring `fsVoleCorruptReceiverIdeal` through
 `svToRingDualLPNDist`. -/
@@ -788,105 +699,8 @@ theorem silentVole_fsRecv_eval_ideal_eq (bd : RingBitDecomp F dDelta)
         ProbComp.eval (ProbComp.uniform (Fin m → F) >>=
           svToRingDualLPNDist bd G1 simOT1R G2 leaf simOT2S H D Δ) := by
   simp only [fsVoleCorruptReceiverIdeal, svToRingDualLPNDist, pmf_norm, ProbComp.eval_uniform]
-  refine congrArg (PMF.bind _) (funext fun Δ => ?_)
+  peel_binds Δ
   pmf_swap
-
-private theorem silentVole_fsRecv_at_nonzero_le [CharP F 2]
-    (bd : RingBitDecomp F dDelta) (G1 : PRG.Generator Seed1 (Fin t → F))
-    (ot1 : BaseOTScheme dDelta Seed1 TrS1 TrR1)
-    (simOT1R : (Fin dDelta → Bool) → (Fin dDelta → Seed1) → ProbComp TrR1)
-    (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
-    (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
-    (simOT2S : (Fin dPprf → Bool → BitString κ) → ProbComp TrS2)
-    (H : Matrix (Fin m) (Fin (t * 2 ^ dPprf)) F) (uDist : ProbComp (Fin t → F))
-    (D : VOLECorrelation F m ×
-      SilentVOLEReceiverTrace dDelta t κ F Seed1 TrR1 TrS2 → ProbComp Bool)
-    {Δ : F} (hΔ : Δ ≠ 0) :
-    let bound :=
-      (∑' α : Fin t → BitString dPprf,
-        ((PMF.uniformOfFintype (Fin t → BitString dPprf)) α).toNNReal *
-          ∑' uBase : Fin t → F, ((ProbComp.eval uDist) uBase).toNNReal *
-            ((∑ k : Fin dDelta → Bool → Seed1,
-                ot1.corruptReceiverAdvantage simOT1R k (bd.bits Δ)
-                  (gilboaToOTRecvDist bd.pow2 G1 (bd.bits Δ) uBase
-                    (svToLayer1RecvDist G2 leaf ot2 H α D) k)) /
-              Fintype.card (Fin dDelta → Bool → Seed1) +
-            ∑ j : Fin dDelta, Game.advantage
-              (G1.realExperiment fun v => ProbComp.eval (gilboaToPRGDist bd.pow2 G1 (bd.bits Δ)
-                uBase simOT1R (svToLayer1RecvDist G2 leaf ot2 H α D) j v))
-              (PRG.Generator.idealExperiment fun v => ProbComp.eval (gilboaToPRGDist bd.pow2 G1
-                (bd.bits Δ) uBase simOT1R (svToLayer1RecvDist G2 leaf ot2 H α D) j v)))) +
-      (∑' α : Fin t → BitString dPprf,
-        ((PMF.uniformOfFintype (Fin t → BitString dPprf)) α).toNNReal *
-          ∑' uBase : Fin t → F, ((ProbComp.eval uDist) uBase).toNNReal *
-            ∑' wBase : Fin t → F, ((PMF.uniformOfFintype (Fin t → F)) wBase).toNNReal *
-              ∑' gViewR : GilboaReceiverView dDelta t F Seed1 TrR1,
-                ((ProbComp.eval (gilboaReceiverSim G1 simOT1R (bd.bits Δ) wBase)) gViewR).toNNReal *
-                  ∑ j : Fin t,
-                    (∑ s : BitString κ,
-                      ot2.corruptSenderAdvantage simOT2S (spvoleLevelSums G2 dPprf s)
-                        (fun l => !(α j l))
-                        (svToLayer2OTSenderDist G2 leaf ot2 simOT2S H Δ α uBase
-                          (fun i => wBase i + uBase i * Δ) wBase
-                          (fun r => D (r.1, ⟨gViewR, r.2⟩)) j s)) /
-                      Fintype.card (BitString κ)) +
-      Game.advantage
-        (ringDualLPNReal H uDist (svToRingDualLPNDist bd G1 simOT1R G2 leaf simOT2S H D Δ))
-        (ringDualLPNIdeal m (svToRingDualLPNDist bd G1 simOT1R G2 leaf simOT2S H D Δ))
-    Game.advantage
-      (ProbComp.eval do
-        let α ← ProbComp.uniform (Fin t → BitString dPprf)
-        let uBase ← uDist
-        let g ← gilboaBaseVoleExec bd.pow2 G1 ot1 (bd.bits Δ) uBase
-        svToLayer1RecvDist G2 leaf ot2 H α D (g.corr, g.receiverView))
-      (ProbComp.eval (ProbComp.uniform (Fin m → F) >>=
-        svToRingDualLPNDist bd G1 simOT1R G2 leaf simOT2S H D Δ)) ≤ bound ∧
-      bound ≤ 1 + dDelta + t + 1 := by
-  let hyb1 : Game := ProbComp.eval do
-    let α ← ProbComp.uniform (Fin t → BitString dPprf)
-    let uBase ← uDist
-    let wBase ← ProbComp.uniform (Fin t → F)
-    let gViewR ← gilboaReceiverSim G1 simOT1R (bd.bits Δ) wBase
-    svToLayer1RecvDist G2 leaf ot2 H α D
-      (⟨uBase, fun j => wBase j + uBase j * toDelta bd.pow2 (bd.bits Δ),
-        toDelta bd.pow2 (bd.bits Δ), wBase⟩, gViewR)
-  let hyb2 : Game :=
-    ringDualLPNReal H uDist (svToRingDualLPNDist bd G1 simOT1R G2 leaf simOT2S H D Δ)
-  have hsum1 {k : ℕ} (f : Fin k → ℝ≥0) (h : ∀ a, f a ≤ 1) : ∑ a, f a ≤ (k : ℝ≥0) :=
-    (Finset.sum_le_card_nsmul Finset.univ _ 1 fun a _ => h a).trans_eq (by simp)
-  have h1 := advantage_bind_le_tsum_step (B := 1 + dDelta)
-    (PMF.uniformOfFintype (Fin t → BitString dPprf)) _ _ fun α =>
-    advantage_bind_le_tsum_step (B := 1 + dDelta) (ProbComp.eval uDist) _ _ fun uBase =>
-      ⟨by
-        have hG := gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true bd.pow2 G1 ot1
-          simOT1R (bd.bits Δ) (bd.exists_true_of_ne_zero hΔ) uBase
-          (svToLayer1RecvDist G2 leaf ot2 H α D)
-        simp only [PRG.Generator.advantage_eq_game, ← NNReal.coe_sum, ← NNReal.coe_natCast,
-          ← NNReal.coe_div, ← NNReal.coe_add, NNReal.coe_le_coe] at hG
-        simpa only [ProbComp.eval_bind, ProbComp.eval_uniform] using hG,
-      add_le_add (avg_le_one_of_le_one _ fun _ => corruptRecv_le_one ..)
-        (hsum1 _ fun _ => Game.advantage_le_one _ _)⟩
-  have h2 := advantage_bind_le_tsum_step (B := t)
-    (PMF.uniformOfFintype (Fin t → BitString dPprf)) _ _ fun α =>
-    advantage_bind_le_tsum_step (B := t) (ProbComp.eval uDist) _ _ fun uBase =>
-      advantage_bind_le_tsum_step (B := t) (PMF.uniformOfFintype (Fin t → F)) _ _ fun wBase =>
-        advantage_bind_le_tsum_step (B := t)
-          (ProbComp.eval (gilboaReceiverSim G1 simOT1R (bd.bits Δ) wBase)) _ _ fun gViewR =>
-          ⟨by
-            have h := svRecv_multiTree_advantage_le G2 leaf ot2 simOT2S H Δ α uBase
-              (fun i => wBase i + uBase i * Δ) wBase
-              (fun i => by linear_combination -CharTwo.add_self_eq_zero (uBase i * Δ))
-              (fun r => D (r.1, ⟨gViewR, r.2⟩))
-            rwa [ProbComp.eval_bind, ProbComp.eval_bind] at h,
-          hsum1 _ fun _ => avg_le_one_of_le_one _ fun _ => corruptSender_le_one ..⟩
-  refine ⟨?_, add_le_add (add_le_add h1.2 h2.2) (Game.advantage_le_one _ _)⟩
-  game_trans [hyb1, hyb2] using [_, _, le_rfl]
-  · simpa only [hyb1, ProbComp.eval_bind, ProbComp.eval_uniform] using h1.1
-  · refine (le_of_eq ?_).trans h2.1
-    dsimp only [hyb1, hyb2, ringDualLPNReal]
-    rw [silentVole_fsRecv_eval_hyb1_eq, ← silentVole_fsRecv_eval_hyb2_eq]
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
-  · exact le_rfl
 
 /-- **Concrete `F_sVOLE` Corrupted VOLE-Receiver Security Bound:** over any finite characteristic-2
 commutative ring `F` (`[CharP F 2]`), bounds `fsVoleCorruptReceiverAdvantage` against
@@ -943,19 +757,48 @@ theorem silentVole_fsVoleCorruptReceiverAdvantage_le [CharP F 2] [DecidableEq F]
       else 0 := by
   unfold fsVoleCorruptReceiverAdvantage
   rw [silentVole_fsRecv_eval_real_eq, silentVole_fsRecv_eval_ideal_eq]
-  have hbad : Game.succProbability
-      ((PMF.uniformOfFintype F).bind fun Δ => PMF.pure (decide (Δ = 0))) ≤
-      (Fintype.card F : ℝ≥0)⁻¹ := by
-    simpa only [Game.advantage_pure_false] using Game.advantage_bind_uniformOfFintype_of_ne_le
-      (0 : F) (fun Δ => PMF.pure (decide (Δ = 0))) (PMF.pure false) (fun _ h => by simp [h])
-  refine ((Game.advantage_bind_split_bad (PMF.uniformOfFintype F) (fun Δ => decide (Δ = 0))
+  refine (Game.advantage_bind_split_bad (PMF.uniformOfFintype F) (fun Δ => decide (Δ = 0))
       (fun Δ => decide (Δ ≠ 0)) _ _ (fun _ h0 hne => by simp_all)).trans
-    (add_le_add hbad le_rfl)).trans (add_le_add le_rfl ?_)
+    (add_le_add (by
+      simpa only [Game.advantage_pure_false] using Game.advantage_bind_uniformOfFintype_of_ne_le
+        (0 : F) (fun Δ => PMF.pure (decide (Δ = 0))) (PMF.pure false) (fun _ h => by simp [h])) ?_)
   simp only [decide_eq_true_eq]
-  exact (advantage_bind_le_tsum_step (B := 1 + dDelta + t + 1) _ _ _ fun Δ => by
-      split_ifs with hΔ
-      · exact silentVole_fsRecv_at_nonzero_le bd G1 ot1 simOT1R G2 leaf ot2 simOT2S H uDist D hΔ
-      · simp).1
+  refine (advantage_bind_le_tsum_step (B := 1 + dDelta + t + 1) _ _ _ fun Δ => ?_).1
+  split_ifs with hΔ
+  · have h1 := advantage_bind_le_tsum_step (B := 1 + dDelta)
+      (PMF.uniformOfFintype (Fin t → BitString dPprf)) _ _ fun α =>
+      advantage_bind_le_tsum_step (B := 1 + dDelta) (ProbComp.eval uDist) _ _ fun uBase =>
+        ⟨by simpa only [PRG.Generator.advantage_eq_game, ← NNReal.coe_sum, ← NNReal.coe_natCast,
+              ← NNReal.coe_div, ← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind,
+              ProbComp.eval_uniform] using
+            gilboaBaseVole_corruptReceiverAdvantage_le_of_exists_true bd.pow2 G1 ot1 simOT1R
+              (bd.bits Δ) (bd.exists_true_of_ne_zero hΔ) uBase
+              (svToLayer1RecvDist G2 leaf ot2 H α D),
+        add_le_add (avg_otRecv_le_one ot1 simOT1R (fun k => k) ..)
+          (by simpa only [one_mul] using fin_sum_le_card _ fun _ => Game.advantage_le_one _ _)⟩
+    have h2 := advantage_bind_le_tsum_step (B := t)
+      (PMF.uniformOfFintype (Fin t → BitString dPprf)) _ _ fun α =>
+      advantage_bind_le_tsum_step (B := t) (ProbComp.eval uDist) _ _ fun uBase =>
+        advantage_bind_le_tsum_step (B := t) (PMF.uniformOfFintype (Fin t → F)) _ _ fun wBase =>
+          advantage_bind_le_tsum_step (B := t)
+            (ProbComp.eval (gilboaReceiverSim G1 simOT1R (bd.bits Δ) wBase)) _ _ fun gViewR =>
+            ⟨by simpa only [ProbComp.eval_bind] using svRecv_multiTree_advantage_le G2 leaf ot2
+                  simOT2S H Δ α uBase (fun i => wBase i + uBase i * Δ) wBase
+                  (fun i => by linear_combination -CharTwo.add_self_eq_zero (uBase i * Δ))
+                  (fun r => D (r.1, ⟨gViewR, r.2⟩)),
+            by simpa only [one_mul] using
+                fin_sum_le_card _ fun _ => avg_otSender_le_one ot2 simOT2S
+                  (spvoleLevelSums G2 dPprf) ..⟩
+    refine ⟨?_, add_le_add (add_le_add h1.2 h2.2) (Game.advantage_le_one _ _)⟩
+    simp only [ringDualLPNReal, ringDualLPNIdeal, ProbComp.eval_bind, ProbComp.eval_uniform]
+    have h2' := (le_of_eq (congrArg₂ Game.advantage
+      (by simpa only [ProbComp.eval_bind, ProbComp.eval_uniform] using
+        silentVole_fsRecv_eval_hyb1_eq bd G1 simOT1R G2 leaf ot2 H uDist D Δ)
+      (by simpa only [ProbComp.eval_bind, ProbComp.eval_uniform] using
+        (silentVole_fsRecv_eval_hyb2_eq bd G1 simOT1R G2 leaf simOT2S H uDist D Δ).symm))).trans
+      h2.1
+    game_trans [_, _] using [h1.1, h2', le_rfl]
+  · simp
 
 end ForwardHybrids
 
@@ -993,10 +836,8 @@ private theorem witnessBlockSumH_mulVec_regularSparseVec (α : Fin 2 → BitStri
   simp only [Matrix.mulVec, dotProduct, witnessBlockSumH, regularSparseVec, packBlocks]
   rw [← Equiv.sum_comp (blockIndexEquiv 2 1), Fintype.sum_prod_type]
   simp only [Equiv.symm_apply_apply]
-  rw [Finset.sum_eq_single i]
-  · simp
-  · intro j _ hj; simp [hj]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  rw [Fintype.sum_eq_single i fun j hj => by simp [hj]]
+  simp
 
 private noncomputable def witnessFailOT2 : BaseOTScheme 1 (BitString 1) Unit Unit where
   exec m γ := do
@@ -1006,12 +847,10 @@ private noncomputable def witnessFailOT2 : BaseOTScheme 1 (BitString 1) Unit Uni
   correct m γ := by
     rw [closeTo_pure_iff, ProbComp.eval_bind, ProbComp.eval_uniform,
       PMF.map_bind, PMF.toOuterMeasure_bind_apply]
-    simp only [ProbComp.eval_pure, PMF.pure_map, PMF.toOuterMeasure_pure_apply]
-    rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod 4)]
-    · simp only [PMF.uniformOfFintype_apply, ZMod.card, Nat.cast_ofNat, mul_ite, mul_one, mul_zero]
-      split_ifs <;> norm_num
-    · intro b _ hb; simp [hb]
-    · intro h; exact absurd (Finset.mem_univ _) h
+    simp only [ProbComp.eval_pure, PMF.pure_map, PMF.toOuterMeasure_pure_apply, tsum_fintype]
+    rw [Fintype.sum_eq_single (0 : ZMod 4) fun b hb => by simp [hb]]
+    simp only [PMF.uniformOfFintype_apply, ZMod.card, Nat.cast_ofNat, mul_ite, mul_one, mul_zero]
+    split_ifs <;> norm_num
 
 /-- Concrete `ZMod 2` correctness witness (`dDelta = 1`, `t = 2`, `m = 2`, `κ = 1`) exercising a
 genuinely failing `ot2` (`0 < badProb ≤ 1 / 2` via `silentVoleRealization_valid_fail_le`) alongside
@@ -1095,37 +934,34 @@ private example :
         (silentVoleFsReceiverSim witnessZMod2Decomp G1 (fun _ _ => pure ()) G2 witnessLeafEquiv
           (fun _ => pure ()) witnessBlockSumH) D ≤ 1 / 2) := by
   intro G1 G2 ot1 ot2 ot2Zero uDist
-  refine ⟨fun D => ?_, fun D => ?_⟩
-  · have h := silentVole_fsVoleCorruptSenderAdvantage_le witnessZMod2Decomp G1 ot1
+  have hS : ∀ {d M} (ot : BaseOTScheme d M Unit Unit), ot = idealBaseOTScheme d () () →
+      ∀ k γ D', ot.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 := by
+    rintro _ _ _ rfl _ _ _
+    simp [BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
+  have hR : ∀ {d M} (ot : BaseOTScheme d M Unit Unit), ot = idealBaseOTScheme d () () →
+      ∀ k γ D', ot.corruptReceiverAdvantage (fun _ _ => pure ()) k γ D' = 0 := by
+    rintro _ _ _ rfl _ _ _
+    simp [BaseOTScheme.corruptReceiverAdvantage, idealBaseOTScheme]
+  refine ⟨fun D => le_antisymm ?_ zero_le, fun D => ?_⟩
+  · have hpprf : ∀ α : BitString 0, pprfRealDist G2 α = pprfIdealDist G2 α := fun α => by
+      simp [pprfRealDist, pprfIdealDist, ggmPuncture, GGM.evalBits_zero, PMF.bind_const]
+    have h := silentVole_fsVoleCorruptSenderAdvantage_le witnessZMod2Decomp G1 ot1
       (fun _ => pure ()) G2 witnessLeafEquiv ot2Zero (fun _ _ => pure ())
       (1 : Matrix (Fin 2) (Fin (2 * 2 ^ 0)) (ZMod 2)) uDist D
-    have hot1S : ∀ k γ D', ot1.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 :=
-      fun _ _ _ => by simp [ot1, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
-    have hot2R : ∀ k γ D', ot2Zero.corruptReceiverAdvantage (fun _ _ => pure ()) k γ D' = 0 :=
-      fun _ _ _ => by simp [ot2Zero, BaseOTScheme.corruptReceiverAdvantage, idealBaseOTScheme]
-    have hpprf : ∀ α : BitString 0, pprfRealDist G2 α = pprfIdealDist G2 α := fun α => by
-      simp [pprfRealDist, pprfIdealDist, ggmPuncture, GGM.evalBits_zero, PMF.bind_const]
-    simp only [hot1S, hot2R, hpprf, Game.advantage_self, Finset.sum_const_zero, zero_div,
-      add_zero, mul_zero, tsum_zero] at h
-    exact le_antisymm h zero_le
-  · have h := silentVole_fsVoleCorruptReceiverAdvantage_le witnessZMod2Decomp G1 ot1
-      (fun _ _ => pure ()) G2 witnessLeafEquiv ot2 (fun _ => pure ()) witnessBlockSumH uDist D
-    have hG1 : ∀ A, Game.advantage (G1.realExperiment A) (PRG.Generator.idealExperiment A) = 0 :=
-      fun A => by
-        simp [PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
-          PRG.Generator.outputDist, G1]
-    have hot1R : ∀ k γ D', ot1.corruptReceiverAdvantage (fun _ _ => pure ()) k γ D' = 0 :=
-      fun _ _ _ => by simp [ot1, BaseOTScheme.corruptReceiverAdvantage, idealBaseOTScheme]
-    have hot2S : ∀ k γ D', ot2.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 :=
-      fun _ _ _ => by simp [ot2, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
+    simp only [hS ot1 rfl, hR ot2Zero rfl, hpprf, Game.advantage_self, Finset.sum_const_zero,
+      zero_div, add_zero, mul_zero, tsum_zero] at h
+    exact h
+  · have hG1 : ∀ A, Game.advantage (G1.realExperiment A) (PRG.Generator.idealExperiment A) = 0 :=
+      fun A => by simp [PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
+        PRG.Generator.outputDist, G1]
     have hlpn : ∀ D', Game.advantage (ringDualLPNReal witnessBlockSumH uDist D')
         (ringDualLPNIdeal 2 D') = 0 := fun D' => by
-      simp only [ringDualLPNReal, ringDualLPNIdeal, uDist, pmf_norm, ProbComp.eval_uniform]
-      simp_rw [witnessBlockSumH_mulVec_regularSparseVec]
-      simp [PMF.bind_const]
-    simp only [hot1R, hot2S, hG1, hlpn, Finset.sum_const_zero, zero_div, add_zero, mul_zero,
-      tsum_zero, ite_self] at h
-    simpa only [ZMod.card, Nat.cast_ofNat, one_div] using h
+      simp only [ringDualLPNReal, ringDualLPNIdeal, uDist, pmf_norm, ProbComp.eval_uniform,
+        witnessBlockSumH_mulVec_regularSparseVec, PMF.bind_const, Game.advantage_self]
+    simpa only [hR ot1 rfl, hS ot2 rfl, hG1, hlpn, Finset.sum_const_zero, zero_div, add_zero,
+      mul_zero, tsum_zero, ite_self, ZMod.card, Nat.cast_ofNat, one_div] using
+      silentVole_fsVoleCorruptReceiverAdvantage_le witnessZMod2Decomp G1 ot1 (fun _ _ => pure ())
+        G2 witnessLeafEquiv ot2 (fun _ => pure ()) witnessBlockSumH uDist D
 
 end Witness
 

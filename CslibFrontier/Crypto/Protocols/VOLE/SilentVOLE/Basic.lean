@@ -250,11 +250,7 @@ theorem svSender_multiTree_advantage_le [Fintype F]
   refine (Game.advantage_pi_le_sum _ _ _).trans (Finset.sum_le_sum fun j _ => ?_)
   simpa only [svSenderTreeReal, svSenderTreeSim, svToLayer2OTRecvDist, svToLayer2PPRFDist,
     bind_assoc, pure_bind] using
-    spvoleExec_corruptSenderAdvantage_le G2 leafEquiv ot2 simOT2R (hwBase j) (α j)
-      (Game.piSlotDistinguisher
-        (svSenderTreeReal G2 leafEquiv ot2 α uBase vBase wBase)
-        (svSenderTreeSim G2 leafEquiv simOT2R Δ α uBase vBase)
-        (fun xs => D (svSenderCompress H Δ α uBase xs)) j)
+    spvoleExec_corruptSenderAdvantage_le G2 leafEquiv ot2 simOT2R (hwBase j) (α j) _
 
 /-- **Shared Layer-2 multi-tree corrupted-receiver bound:** over any commutative ring `F` with
 valid base correlations `hwBase : ∀ i, wBase i = uBase i * Δ + vBase i`, replacing `t` real
@@ -280,11 +276,7 @@ theorem svRecv_multiTree_advantage_le
           Fintype.card (BitString κ) := by
   refine (Game.advantage_pi_le_sum _ _ _).trans (Finset.sum_le_sum fun j _ => ?_)
   simpa only [svRecvTreeReal, svRecvTreeSim, svToLayer2OTSenderDist, bind_assoc, pure_bind] using
-    spvoleExec_corruptReceiverAdvantage_le G2 leaf ot2 simOT2S (hwBase j) (α j)
-      (Game.piSlotDistinguisher
-        (svRecvTreeReal G2 leaf ot2 α uBase vBase wBase)
-        (svRecvTreeSim G2 leaf simOT2S Δ α uBase wBase)
-        (fun xs => D (svRecvCompress G2 leaf H Δ α uBase xs)) j)
+    spvoleExec_corruptReceiverAdvantage_le G2 leaf ot2 simOT2S (hwBase j) (α j) _
 
 end MultiTreeConcrete
 
@@ -307,12 +299,9 @@ private example :
       (2 : ℝ≥0∞)⁻¹ := by
     simp only [ringDualLPNIdeal, pmf_norm, ProbComp.eval_uniform, PMF.bind_apply, tsum_fintype,
       PMF.uniformOfFintype_apply, Fintype.card_fun, ZMod.card, Fintype.card_fin, pow_one]
-    rw [Finset.sum_eq_single (0 : Fin 1 → ZMod 2)]
-    · simp
-    · intro v _ hv
-      have hv0 : v 0 ≠ 0 := fun h0 => hv (funext fun i => by fin_cases i; exact h0)
-      simp [hv0]
-    · intro h; exact absurd (Finset.mem_univ _) h
+    rw [Fintype.sum_eq_single (0 : Fin 1 → ZMod 2) fun v hv => by
+      simp [show v 0 ≠ 0 from fun h0 => hv (funext fun i => by fin_cases i; exact h0)]]
+    simp
   rw [hR, Game.advantage, NNReal.nnDist_eq, Game.succProbability, Game.succProbability, hI]
   norm_num [PMF.pure_apply, ENNReal.toNNReal_ofNat]
 
@@ -343,20 +332,16 @@ private example (D_S : VOLECorrelation (ZMod 2) 2 ×
       (ProbComp.eval (OracleComp.pi (svRecvTreeSim G2 leafEquiv (fun _ => pure ()) 1 α 1 1) >>=
         fun xs => D_R (svRecvCompress G2 leafEquiv H 1 α 1 xs))) = 0 := by
   intro G2 leafEquiv ot2 H α
-  have hw : ∀ i : Fin 2, (1 : Fin 2 → ZMod 2) i = (1 : Fin 2 → ZMod 2) i * 1 + 0 :=
-    fun _ => by simp
-  refine ⟨le_antisymm ?_ zero_le, le_antisymm ?_ zero_le⟩
-  · have h := svSender_multiTree_advantage_le G2 leafEquiv ot2 (fun _ _ => pure ()) H 1 α 1 0 1
-      hw D_S
-    have hot : ∀ k γ D', ot2.corruptReceiverAdvantage (fun _ _ => pure ()) k γ D' = 0 :=
-      fun _ _ _ => by simp [ot2, BaseOTScheme.corruptReceiverAdvantage, idealBaseOTScheme]
-    have hpprf : ∀ x : BitString 0, pprfRealDist G2 x = pprfIdealDist G2 x := fun x => by
-      simp [pprfRealDist, pprfIdealDist, ggmPuncture, GGM.evalBits_zero, PMF.bind_const]
-    simpa only [hot, hpprf, Game.advantage_self, Finset.sum_const_zero, zero_div, add_zero] using h
-  · have h := svRecv_multiTree_advantage_le G2 leafEquiv ot2 (fun _ => pure ()) H 1 α 1 0 1 hw D_R
-    have hot : ∀ k γ D', ot2.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 :=
-      fun _ _ _ => by simp [ot2, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
-    simpa only [hot, Finset.sum_const_zero, zero_div] using h
+  have hotR : ∀ k γ D', ot2.corruptReceiverAdvantage (fun _ _ => pure ()) k γ D' = 0 :=
+    fun _ _ _ => by simp [ot2, BaseOTScheme.corruptReceiverAdvantage, idealBaseOTScheme]
+  have hotS : ∀ k γ D', ot2.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 :=
+    fun _ _ _ => by simp [ot2, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
+  have hpprf : ∀ x : BitString 0, pprfRealDist G2 x = pprfIdealDist G2 x := fun x => by
+    simp [pprfRealDist, pprfIdealDist, ggmPuncture, GGM.evalBits_zero, PMF.bind_const]
+  refine ⟨le_antisymm ((svSender_multiTree_advantage_le G2 leafEquiv ot2 _ H 1 α 1 0 1
+      (fun _ => by simp) D_S).trans_eq (by simp [hotR, hpprf])) zero_le,
+    le_antisymm ((svRecv_multiTree_advantage_le G2 leafEquiv ot2 _ H 1 α 1 0 1
+      (fun _ => by simp) D_R).trans_eq (by simp [hotS])) zero_le⟩
 
 end Witness
 

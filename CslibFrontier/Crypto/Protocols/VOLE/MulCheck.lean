@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Probability.LinearCombination
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
@@ -99,16 +98,12 @@ theorem card_filter_voleMulCheck_le_two [Fintype F] [DecidableEq F]
         a * delta + b).card ≤ 2 := by
   let p : Polynomial F := C (x * y - z) * X ^ 2 +
     C (voleMulCrossTerm x v_x y v_y v_z - a) * X + C (voleMulConstTerm v_x v_y - b)
-  have hp : p ≠ 0 := fun h => by
-    have hd : p.natDegree = 2 := natDegree_quadratic (sub_ne_zero.mpr hfalse)
-    simp [h] at hd
-  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hp fun delta hdelta => ?_).trans
-    natDegree_quadratic_le
-  have hc := (Finset.mem_filter.mp hdelta).2
-  have hid := voleMulCheck_sub_eq (x := x) (y := y) (z := z)
-    (v_x := v_x) (v_y := v_y) (v_z := v_z) (delta := delta) rfl rfl rfl
-  simp only [p, eval_add, eval_mul, eval_C, eval_pow, eval_X]
-  linear_combination hid.symm + hc
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero (p := p)
+    (Polynomial.ne_zero_of_natDegree_gt
+      (show 0 < p.natDegree from (natDegree_quadratic (sub_ne_zero.mpr hfalse)).symm ▸ Nat.two_pos))
+    fun delta hdelta => ?_).trans natDegree_quadratic_le
+  simp only [p, eval_add, eval_mul, eval_C, eval_pow, eval_X, voleMulCrossTerm, voleMulConstTerm]
+  linear_combination (Finset.mem_filter.mp hdelta).2
 
 /-- A false multiplication with arbitrary fixed affine coefficients passes the check under a
 uniform secret key with probability at most `2 / |F|`. -/
@@ -136,10 +131,8 @@ theorem toOuterMeasure_voleMulCheck_bind_le [Fintype F] {S : Type u} (sender : P
         (x r.1 * r.2 + v_x r.1) * (y r.1 * r.2 + v_y r.1) -
           (z r.1 * r.2 + v_z r.1) * r.2 = a r.1 * r.2 + b r.1} ≤
         2 / (Fintype.card F : ℝ≥0∞) := by
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.toOuterMeasure_bind_apply]
-  refine PMF.tsum_mul_le_of_forall_le sender fun s => ?_
-  change ((PMF.uniformOfFintype F).map (fun delta => (s, delta))).toOuterMeasure _ ≤ _
+  refine PMF.toOuterMeasure_bind_le sender _ _ fun s => ?_
+  change ((PMF.uniformOfFintype F).map (s, ·)).toOuterMeasure _ ≤ _
   rw [PMF.toOuterMeasure_map_apply]
   by_cases hfalse : x s * y s ≠ z s
   · exact (toOuterMeasure_voleMulCheck_le (v_x s) (v_y s) (v_z s) (a s) (b s) hfalse).trans'
@@ -166,6 +159,16 @@ theorem voleMulCheck_sum_sub_eq [CommRing F]
   simp_rw [voleMulCheck_sub_eq rfl rfl rfl]
   simp only [mul_add, ← mul_assoc, Finset.sum_add_distrib, ← Finset.sum_mul]
 
+private theorem toOuterMeasure_bind_uniform_decide_le {α β : Type} [Fintype β] [Nonempty β]
+    (p : PMF α) (P : α → β → Prop) [∀ a, DecidablePred (P a)] {B : ℝ≥0∞}
+    (h : ∀ a, (PMF.uniformOfFintype β).toOuterMeasure {b | P a b} ≤ B) :
+    (do let a ← p; let b ← PMF.uniformOfFintype β; return decide (P a b)).toOuterMeasure {true} ≤
+      B := by
+  refine PMF.toOuterMeasure_bind_le p _ {true} fun a => ?_
+  change ((PMF.uniformOfFintype β).map fun b => decide (P a b)).toOuterMeasure {true} ≤ B
+  rw [PMF.toOuterMeasure_map_apply]
+  exact (MeasureTheory.measure_mono fun _ hb => of_decide_eq_true hb).trans (h a)
+
 /-- With nonzero weighted residual, arbitrary affine coefficients pass the weighted check for
 an independent uniform key with probability at most `2 / |F|`. -/
 theorem toOuterMeasure_voleMulCheck_sum_le [Field F] [Fintype F]
@@ -175,14 +178,12 @@ theorem toOuterMeasure_voleMulCheck_sum_le [Field F] [Fintype F]
       {delta | ∑ i, r i * ((x i * delta + v_x i) * (y i * delta + v_y i) -
         (z i * delta + v_z i) * delta) = a * delta + b} ≤
       2 / (Fintype.card F : ℝ≥0∞) := by
-  have hkey := toOuterMeasure_voleMulCheck_le
-    (x := ∑ i, r i * (x i * y i - z i)) (y := 1) (z := 0) 0 0 0
-    (a - ∑ i, r i * voleMulCrossTerm (x i) (v_x i) (y i) (v_y i) (v_z i))
-    (b - ∑ i, r i * voleMulConstTerm (v_x i) (v_y i)) (by simpa using hne)
-  refine (MeasureTheory.measure_mono ?_).trans hkey
-  intro delta hdelta
-  rw [Set.mem_ofPred_eq, voleMulCheck_sum_sub_eq] at hdelta
-  change (_ * delta + 0) * (1 * delta + 0) - (0 * delta + 0) * delta = _
+  refine (MeasureTheory.measure_mono fun delta hdelta => ?_).trans
+    (toOuterMeasure_voleMulCheck_le (x := ∑ i, r i * (x i * y i - z i)) (y := 1) (z := 0) 0 0 0
+      (a - ∑ i, r i * voleMulCrossTerm (x i) (v_x i) (y i) (v_y i) (v_z i))
+      (b - ∑ i, r i * voleMulConstTerm (v_x i) (v_y i)) (by simpa using hne))
+  dsimp only [Set.mem_ofPred_eq] at hdelta ⊢
+  rw [voleMulCheck_sum_sub_eq] at hdelta
   linear_combination hdelta
 
 /-- Honest affine coefficients accept every weighted batch of true multiplication constraints,
@@ -197,25 +198,6 @@ theorem voleMulCheck_sum [CommRing F]
   simp [htrue]
 
 variable [Field F] [Fintype F] [DecidableEq F] [DecidableEq ι]
-
-omit [DecidableEq ι] in
-private theorem reply_key_le (r x y z v_x v_y v_z : ι → F) (reply : PMF (F × F))
-    (hne : ∑ i, r i * (x i * y i - z i) ≠ 0) :
-    (do
-      let ab ← reply
-      let delta ← PMF.uniformOfFintype F
-      return decide (∑ i, r i * ((x i * delta + v_x i) * (y i * delta + v_y i) -
-        (z i * delta + v_z i) * delta) = ab.1 * delta + ab.2)).toOuterMeasure {true} ≤
-      2 / (Fintype.card F : ℝ≥0∞) := by
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.toOuterMeasure_bind_apply]
-  refine PMF.tsum_mul_le_of_forall_le reply fun ab => ?_
-  change ((PMF.uniformOfFintype F).map (fun delta => decide _)).toOuterMeasure {true} ≤ _
-  rw [PMF.toOuterMeasure_map_apply]
-  refine (MeasureTheory.measure_mono ?_).trans
-    (toOuterMeasure_voleMulCheck_sum_le r x y z v_x v_y v_z ab.1 ab.2 hne)
-  intro delta hdelta
-  exact of_decide_eq_true hdelta
 
 /-- A false batch with an arbitrary randomized affine reply depending on the public weight
 vector passes with probability at most `1 / |F| + (1 - 1 / |F|) * (2 / |F|)`. Wire values and
@@ -234,7 +216,8 @@ theorem toOuterMeasure_voleMulCheck_batch_le
   let ⟨i, hi⟩ := hfalse
   toOuterMeasure_uniform_linearBatch_le (fun j => x j * y j - z j)
     ⟨i, sub_ne_zero.mpr hi⟩ _ {true} fun r hr =>
-      reply_key_le r x y z v_x v_y v_z (reply r) hr
+      toOuterMeasure_bind_uniform_decide_le (reply r) _ fun ab =>
+        toOuterMeasure_voleMulCheck_sum_le r x y z v_x v_y v_z ab.1 ab.2 hr
 
 /-- An arbitrary randomized sender fixes all wire values and masks before the public weights.
 Its randomized reply may depend on the entire sender state and those weights, but the hidden
@@ -252,8 +235,7 @@ theorem toOuterMeasure_voleMulCheck_batch_bind_le {S : Type} (sender : PMF S)
           (z s i * delta + v_z s i) * delta) = ab.1 * delta + ab.2)).toOuterMeasure {true} ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ +
         (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / (Fintype.card F : ℝ≥0∞)) := by
-  rw [PMF.monad_bind_eq_bind, PMF.toOuterMeasure_bind_apply]
-  refine PMF.tsum_mul_le_of_forall_le sender fun s => ?_
+  refine PMF.toOuterMeasure_bind_le sender _ {true} fun s => ?_
   by_cases hfalse : ∃ i, x s i * y s i ≠ z s i
   · simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hfalse, true_and] using
       toOuterMeasure_voleMulCheck_batch_le (x s) (y s) (z s) (v_x s) (v_y s) (v_z s)
@@ -273,11 +255,9 @@ theorem toOuterMeasure_voleMulCheck_batch_bind_le_three_div {S : Type} (sender :
           (z s i * delta + v_z s i) * delta) = ab.1 * delta + ab.2)).toOuterMeasure {true} ≤
       3 / (Fintype.card F : ℝ≥0∞) := by
   refine (toOuterMeasure_voleMulCheck_batch_bind_le sender x y z v_x v_y v_z reply).trans ?_
-  calc
-    _ ≤ (Fintype.card F : ℝ≥0∞)⁻¹ + 1 * (2 / (Fintype.card F : ℝ≥0∞)) := by
-      gcongr
-      exact tsub_le_self
-    _ = _ := by rw [div_eq_mul_inv, div_eq_mul_inv, one_mul]; ring
+  refine (add_le_add le_rfl (mul_le_mul_of_nonneg_right tsub_le_self zero_le)).trans_eq ?_
+  rw [one_mul, div_eq_mul_inv, div_eq_mul_inv]
+  ring
 
 end BatchMulCheck
 
@@ -355,46 +335,13 @@ theorem quickSilverMaskedReply_correct [CommRing F] (x y z v_x v_y v_z : Fin t �
       (quickSilverMaskedReply x y v_x v_y v_z chi (mask.u 0) (mask.v 0)).1 +
         (quickSilverMaskedReply x y v_x v_y v_z chi (mask.u 0) (mask.v 0)).2 *
           mask.delta := by
-  have hbase := quickSilverMulCheck_complete x y z v_x v_y v_z chi mask.delta htrue
-  simp only [quickSilverMaskedValue, quickSilverMaskedReply]
-  rw [hbase, hmask 0]
+  simp only [quickSilverMaskedValue, quickSilverMaskedReply,
+    quickSilverMulCheck_complete x y z v_x v_y v_z chi mask.delta htrue, hmask 0]
   ring
 
 section Soundness
 
-variable [Field F] [DecidableEq F]
-
-private def quickSilverResidualPolynomial (residual : Fin t → F) : Polynomial F :=
-  Polynomial.ofFn (t + 1) (Fin.cons 0 residual)
-
-private theorem quickSilverResidualPolynomial_eval (residual : Fin t → F) (chi : F) :
-    (quickSilverResidualPolynomial residual).eval chi =
-      ∑ i, quickSilverWeight chi i * residual i := by
-  rw [quickSilverResidualPolynomial, Polynomial.ofFn_eq_sum_monomial]
-  change Polynomial.evalRingHom chi
-    (∑ i : Fin (t + 1),
-      Polynomial.monomial i ((Fin.cons (α := fun _ => F) (0 : F) residual) i)) = _
-  rw [map_sum, Fin.sum_univ_succ]
-  simp [quickSilverWeight, Polynomial.eval_monomial, mul_comm]
-
-private theorem quickSilverResidualPolynomial_ne_zero (residual : Fin t → F)
-    (hne : ∃ i, residual i ≠ 0) : quickSilverResidualPolynomial residual ≠ 0 := by
-  intro hp
-  have hv : Fin.cons 0 residual = 0 :=
-    Polynomial.injective_ofFn (t + 1) <| by
-      rw [quickSilverResidualPolynomial] at hp
-      simpa only [Polynomial.ofFn_zero] using hp
-  obtain ⟨i, hi⟩ := hne
-  have hvi := congrFun hv i.succ
-  simp only [Fin.cons_succ, Pi.zero_apply] at hvi
-  exact hi hvi
-
-private theorem quickSilverResidualPolynomial_natDegree_le (residual : Fin t → F) :
-    (quickSilverResidualPolynomial residual).natDegree ≤ t := by
-  rw [quickSilverResidualPolynomial]
-  exact Nat.le_of_lt_succ (Polynomial.ofFn_natDegree_lt (by omega) (Fin.cons 0 residual))
-
-variable [Fintype F]
+variable [Field F] [DecidableEq F] [Fintype F]
 
 omit [DecidableEq F] in
 /-- If at least one fixed residual is nonzero, the scalar-power weighted sum vanishes for a
@@ -406,12 +353,15 @@ theorem toOuterMeasure_quickSilverWeight_sum_eq_zero_le (residual : Fin t → F)
       {chi | ∑ i, quickSilverWeight chi i * residual i = 0} ≤
       (t : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   classical
+  obtain ⟨i, hi⟩ := hne
   refine PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq
-    (quickSilverResidualPolynomial_ne_zero residual hne)
-    (quickSilverResidualPolynomial_natDegree_le residual) (by simp) ?_
-  intro chi hchi
-  rw [quickSilverResidualPolynomial_eval]
-  simpa only [Polynomial.eval_zero, Set.mem_ofPred_eq] using hchi
+    (p := Polynomial.ofFn (t + 1) (Fin.cons 0 residual))
+    (fun hp => hi (congrFun (Polynomial.injective_ofFn (t + 1)
+      (hp.trans (Polynomial.ofFn_zero (R := F) (n := t + 1)).symm)) i.succ))
+    (Nat.le_of_lt_succ (Polynomial.ofFn_natDegree_lt (Nat.succ_pos t) _)) (by simp)
+    fun chi hchi => ?_
+  rw [Polynomial.ofFn_eq_sum_monomial, Polynomial.eval_finsetSum, Fin.sum_univ_succ]
+  simpa [quickSilverWeight, Polynomial.eval_monomial, mul_comm] using hchi
 
 omit [DecidableEq F] in
 /-- Conditional on a nonzero scalar-weighted residual, an arbitrary source-order affine reply
@@ -427,21 +377,6 @@ theorem toOuterMeasure_quickSilverMulCheck_key_le (x y z v_x v_y v_z : Fin t →
   simpa only [quickSilverMulCheckValue, add_comm] using
     toOuterMeasure_voleMulCheck_sum_le (fun i => quickSilverWeight chi i)
       x y z v_x v_y v_z reply.2 reply.1 hne
-
-private theorem quickSilver_reply_key_le (x y z v_x v_y v_z : Fin t → F) (chi : F)
-    (reply : PMF (F × F))
-    (hne : ∑ i, quickSilverWeight chi i * (x i * y i - z i) ≠ 0) :
-    (do
-      let uv ← reply
-      let delta ← PMF.uniformOfFintype F
-      return decide (quickSilverMulCheckValue x y z v_x v_y v_z chi delta =
-        uv.1 + uv.2 * delta)).toOuterMeasure {true} ≤
-      2 / (Fintype.card F : ℝ≥0∞) := by
-  refine PMF.toOuterMeasure_bind_le reply _ {true} fun uv => ?_
-  change ((PMF.uniformOfFintype F).map (fun delta => decide _)).toOuterMeasure {true} ≤ _
-  rw [PMF.toOuterMeasure_map_apply]
-  exact (MeasureTheory.measure_mono fun _ h => of_decide_eq_true h).trans
-    (toOuterMeasure_quickSilverMulCheck_key_le x y z v_x v_y v_z chi uv hne)
 
 /-- A false fixed batch, followed by a uniform scalar challenge, an arbitrary randomized reply
 depending on that challenge, and an independent uniform hidden key, accepts with probability at
@@ -459,13 +394,12 @@ theorem toOuterMeasure_quickSilverMulCheck_le (x y z v_x v_y v_z : Fin t → F)
   refine (PMF.toOuterMeasure_bind_le_add (PMF.uniformOfFintype F) _
     {chi | ∑ j, quickSilverWeight chi j * (x j * y j - z j) = 0} {true}
     (2 / (Fintype.card F : ℝ≥0∞)) fun chi _ hchi =>
-      quickSilver_reply_key_le x y z v_x v_y v_z chi (reply chi) hchi).trans ?_
-  calc
-    _ ≤ (t : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) + 2 / (Fintype.card F : ℝ≥0∞) := by
-        gcongr
-        exact toOuterMeasure_quickSilverWeight_sum_eq_zero_le _ ⟨i, sub_ne_zero.mpr hi⟩
-    _ = _ := by
-        rw [← ENNReal.add_div, Nat.cast_add, Nat.cast_ofNat]
+      toOuterMeasure_bind_uniform_decide_le (reply chi) _ fun uv =>
+        toOuterMeasure_quickSilverMulCheck_key_le x y z v_x v_y v_z chi uv hchi).trans ?_
+  rw [Nat.cast_add, Nat.cast_ofNat, ENNReal.add_div]
+  exact add_le_add
+    (toOuterMeasure_quickSilverWeight_sum_eq_zero_le (fun j => x j * y j - z j)
+      ⟨i, sub_ne_zero.mpr hi⟩) le_rfl
 
 /-- An arbitrary randomized sender fixes all wires and masks before the scalar challenge. Its
 reply may depend on its state and on `chi`, but not on the subsequently sampled hidden key. The

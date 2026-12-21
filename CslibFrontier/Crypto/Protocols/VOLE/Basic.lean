@@ -11,9 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.SumRing
@@ -195,11 +192,8 @@ theorem valid_of_mem_support_voleIdealDist [Fintype R] [Nonempty R]
 theorem mem_support_voleIdealDist_iff [Fintype R] [Nonempty R] (c : VOLECorrelation R n) :
     c ∈ (voleIdealDist R n).support ↔ c.Valid :=
   ⟨valid_of_mem_support_voleIdealDist, fun hc => by
-    simp only [voleIdealDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-    exact ⟨c.u, PMF.mem_support_uniformOfFintype _, c.v, PMF.mem_support_uniformOfFintype _,
-      c.delta, PMF.mem_support_uniformOfFintype _,
-      VOLECorrelation.ext rfl rfl rfl (funext hc)⟩⟩
+    simp only [supp_norm, voleIdealDist]
+    exact ⟨c.u, c.v, c.delta, VOLECorrelation.ext rfl rfl rfl (funext hc)⟩⟩
 
 /-- Under `voleIdealDist R n`, the receiver's global key `delta` is uniformly distributed in `R`. -/
 theorem voleIdealDist_map_delta [Fintype R] [Nonempty R] (n : ℕ) :
@@ -354,9 +348,8 @@ variable {F : Type u} [Field F]
 theorem voleOpen_unique_delta_of_ne {w' x v x' v' : Fin n → F} {delta : F} {i : Fin n}
     (htrue : w' i = x i * delta + v i) (hforge : w' i = x' i * delta + v' i)
     (hne : x' i ≠ x i) :
-    delta = (v' i - v i) / (x i - x' i) := by
-  have hsub : (x i - x' i) * delta = v' i - v i := by linear_combination hforge - htrue
-  rw [← hsub, mul_div_cancel_left₀ _ (sub_ne_zero.mpr hne.symm)]
+    delta = (v' i - v i) / (x i - x' i) :=
+  (eq_div_iff (sub_ne_zero.mpr hne.symm)).mpr (by linear_combination hforge - htrue)
 
 /-- If both `(x, v)` and `(x', v')` pass `voleVerifyOpening w' delta`, then either `x' = x`
 (and `v' = v`) or there is a coordinate `i` where `x' i ≠ x i` and
@@ -377,10 +370,11 @@ theorem card_filter_voleVerifyOpening_le_one [Fintype F] [DecidableEq F]
     (Finset.univ.filter fun delta : F =>
       ∀ i, x i * delta + v i = x' i * delta + v' i).card ≤ 1 := by
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
-  refine Finset.card_le_one.mpr fun d₁ hd₁ d₂ hd₂ => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hd₁ hd₂
-  exact (voleOpen_unique_delta_of_ne (w' := fun j => x j * d₁ + v j) rfl (hd₁ i) hi).trans
-    (voleOpen_unique_delta_of_ne (w' := fun j => x j * d₂ + v j) rfl (hd₂ i) hi).symm
+  refine Finset.card_le_one.mpr fun d₁ hd₁ d₂ hd₂ =>
+    (voleOpen_unique_delta_of_ne (w' := fun j => x j * d₁ + v j) rfl
+      ((Finset.mem_filter.mp hd₁).2 i) hi).trans
+    (voleOpen_unique_delta_of_ne (w' := fun j => x j * d₂ + v j) rfl
+      ((Finset.mem_filter.mp hd₂).2 i) hi).symm
 
 /-- **IT-MAC soundness bound**: for any forged witness `x' ≠ x` and tag vector `v'`, the probability
 over a uniform global key `delta ← PMF.uniformOfFintype F` that `(x', v')` passes verification is at
@@ -391,10 +385,8 @@ theorem toOuterMeasure_voleVerifyOpening_le [Fintype F]
       {delta : F | ∀ i, x i * delta + v i = x' i * delta + v' i} ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
   classical
-  refine (Probability.PMF.toOuterMeasure_uniformOfFintype_le_div (A := 1) Fintype.card_pos
-    ?_).trans_eq (by rw [Nat.cast_one, one_div])
-  rw [one_mul]
-  exact mul_le_of_le_one_right (Nat.zero_le _) (card_filter_voleVerifyOpening_le_one hne)
+  rw [PMF.toOuterMeasure_uniformOfFintype]
+  exact mul_le_of_le_one_left zero_le (by exact_mod_cast card_filter_voleVerifyOpening_le_one hne)
 
 end ITMAC
 
@@ -421,8 +413,7 @@ theorem voleMulCheck_sub_eq {x y z v_x v_y v_z w_x w_y w_z delta : R}
     w_x * w_y - w_z * delta =
       (x * y - z) * delta ^ 2 + voleMulCrossTerm x v_x y v_y v_z * delta +
         voleMulConstTerm v_x v_y := by
-  rw [hwx, hwy, hwz]
-  simp only [voleMulCrossTerm, voleMulConstTerm]
+  rw [hwx, hwy, hwz, voleMulCrossTerm, voleMulConstTerm]
   ring
 
 /-- **Quicksilver / VOLE degree-2 multiplication check**: when `x * y = z`, the quadratic term
@@ -443,10 +434,8 @@ theorem voleMulCheck_iff_of_ne_zero {F : Type u} [Field F]
     (hdelta : delta ≠ 0) :
     w_x * w_y - w_z * delta =
       voleMulCrossTerm x v_x y v_y v_z * delta + voleMulConstTerm v_x v_y ↔ x * y = z := by
-  rw [voleMulCheck_sub_eq hwx hwy hwz]
-  refine ⟨fun h => ?_, fun h => by rw [sub_eq_zero.mpr h, zero_mul, zero_add]⟩
-  have hzero : (x * y - z) * delta ^ 2 = 0 := by linear_combination h
-  exact sub_eq_zero.mp ((mul_eq_zero.mp hzero).resolve_right (pow_ne_zero 2 hdelta))
+  rw [voleMulCheck_sub_eq hwx hwy hwz, add_assoc, add_eq_right, mul_eq_zero, sub_eq_zero]
+  simp [hdelta]
 
 end MulCheck
 
@@ -490,17 +479,13 @@ omit [NeZero q] in
 /-- The `voleInTheHeadSigma` response `(voleSample x v (ι c)).w` equals the linear Sigma response
 `v + ι c • x`. -/
 theorem voleSample_w_eq_linear_respond (x v : Fin n → ZMod q) (c : C) :
-    (voleSample x v (ι c)).w = v + ι c • x := by
-  ext i
-  simp only [voleSample_w, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-  ring
+    (voleSample x v (ι c)).w = v + ι c • x :=
+  funext fun _ => by grind [voleSample_w, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
 
 /-- `voleInTheHeadSigma` coincides with `SigmaProtocol.linear` on `Fin n → ZMod q`. -/
 theorem voleInTheHeadSigma_eq_linear :
     voleInTheHeadSigma ψ target ι = SigmaProtocol.linear ψ target ι := by
-  simp only [voleInTheHeadSigma, SigmaProtocol.linear]
-  congr with x y v c : 4
-  exact voleSample_w_eq_linear_respond ι x v c
+  simp only [voleInTheHeadSigma, SigmaProtocol.linear, voleSample_w_eq_linear_respond]
 
 @[simp]
 theorem voleInTheHeadSigma_accepts_iff {y : Y} {t : N} {c : C} {w : Fin n → ZMod q} :
@@ -509,25 +494,22 @@ theorem voleInTheHeadSigma_accepts_iff {y : Y} {t : N} {c : C} {w : Fin n → ZM
 
 /-- Completeness of `voleInTheHeadSigma`, from `SigmaProtocol.linear_complete`. -/
 theorem voleInTheHeadSigma_complete :
-    (voleInTheHeadSigma ψ target ι).Complete fun x y => ψ y x = target y := by
-  rw [voleInTheHeadSigma_eq_linear]
-  exact SigmaProtocol.linear_complete ψ target ι
+    (voleInTheHeadSigma ψ target ι).Complete fun x y => ψ y x = target y :=
+  voleInTheHeadSigma_eq_linear ψ target ι ▸ SigmaProtocol.linear_complete ψ target ι
 
 /-- Special soundness of `voleInTheHeadSigma` when `q` is prime, from
 `SigmaProtocol.linear_specialSoundness`. -/
 theorem voleInTheHeadSigma_specialSoundness [Fact q.Prime] :
     (voleInTheHeadSigma ψ target ι).SpecialSoundness (fun x y => ψ y x = target y)
-      (voleInTheHeadExtract ι) := by
-  rw [voleInTheHeadSigma_eq_linear]
-  exact SigmaProtocol.linear_specialSoundness ψ target ι
+      (voleInTheHeadExtract ι) :=
+  voleInTheHeadSigma_eq_linear ψ target ι ▸ SigmaProtocol.linear_specialSoundness ψ target ι
 
 /-- Special honest-verifier zero knowledge of `voleInTheHeadSigma`, from
 `SigmaProtocol.linear_specialHVZK`. -/
 theorem voleInTheHeadSigma_specialHVZK :
     (voleInTheHeadSigma ψ target ι).SpecialHVZK (fun x y => ψ y x = target y)
-      (voleInTheHeadSimulate ψ target ι) := by
-  rw [voleInTheHeadSigma_eq_linear]
-  exact SigmaProtocol.linear_specialHVZK ψ target ι
+      (voleInTheHeadSimulate ψ target ι) :=
+  voleInTheHeadSigma_eq_linear ψ target ι ▸ SigmaProtocol.linear_specialHVZK ψ target ι
 
 end VOLEInTheHead
 

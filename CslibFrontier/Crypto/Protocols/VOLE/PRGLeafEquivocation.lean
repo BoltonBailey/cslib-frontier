@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafSeparation
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Chosen-witness identification and unbounded PRG-leaf soundness
@@ -101,30 +97,22 @@ theorem exactOpening_half_bounds (stmt : Stmt) (w : Bool → Wit) (view : Bool �
     exactOpeningGame stmt w view ext true ≤ (2 : ℝ≥0∞)⁻¹ ∧
     (2 : ℝ≥0∞)⁻¹ ≤ exactOpeningGame stmt w view ext false := by
   have hview (b : Bool) : view b = view false := by cases b <;> simp [hv]
-  have he : exactOpeningGame stmt w view ext = (view false).bind fun p =>
-      (PMF.uniformOfFintype Bool).bind fun b =>
-        (PMF.pure (ext p.1 stmt p.2)).map fun z => decide (z = some (w b)) := by
+  have htrue : exactOpeningGame stmt w view ext true ≤ (2 : ℝ≥0∞)⁻¹ := by
     unfold exactOpeningGame
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hview]
     rw [PMF.bind_comm]
-    refine congrArg ((view false).bind) (funext fun p => ?_)
-    refine congrArg ((PMF.uniformOfFintype Bool).bind) (funext fun b => ?_)
-    rw [PMF.pure_map]
-  have htrue : exactOpeningGame stmt w view ext true ≤ (2 : ℝ≥0∞)⁻¹ := by
-    rw [he]
-    refine Probability.PMF.bind_apply_le_on_support _ fun p _ => ?_
-    refine (Probability.PMF.bind_le_card_mul_of_fiber_subsingleton (PMF.uniformOfFintype Bool)
-      (fun _ => ()) (fun _ => PMF.pure (ext p.1 stmt p.2)) (fun b z => z = some (w b))
-      (mass := (2 : ℝ≥0∞)⁻¹) (fun b => by simp [PMF.uniformOfFintype_apply]) ?_).trans_eq
-      (by simp)
-    intro _ z a ha b hb
-    cases a <;> cases b <;> simp_all [hw.symm]
+    refine Probability.PMF.bind_apply_le_on_support _ fun ⟨tr, prf⟩ _ => ?_
+    simp only [PMF.bind_apply, tsum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool,
+      Nat.cast_ofNat, PMF.pure_apply]
+    by_cases h1 : ext tr stmt prf = some (w false)
+    · simp [h1, hw]
+    · by_cases h2 : ext tr stmt prf = some (w true)
+      · simp [h2, hw.symm]
+      · simp [h1, h2]
   have hsum := Probability.PMF.apply_true_add_apply_false (exactOpeningGame stmt w view ext)
-  have hadd : exactOpeningGame stmt w view ext true + (2 : ℝ≥0∞)⁻¹ ≤
-      exactOpeningGame stmt w view ext true + exactOpeningGame stmt w view ext false := by
-    rw [hsum, ← ENNReal.inv_two_add_inv_two]
-    exact add_le_add htrue le_rfl
-  exact ⟨htrue, (ENNReal.add_le_add_iff_left (PMF.apply_ne_top _ _)).mp hadd⟩
+  refine ⟨htrue, ?_⟩
+  ennreal_to_real at htrue hsum ⊢
+  linarith
 
 end Recovery
 
@@ -170,9 +158,8 @@ theorem prgExactOpening_half_bounds [DecidableEq Wit]
       VOLEITHProof d comLen rowLen Key IV Msg → Option Wit) :
     let view b := prgProverView leaf expand encode hide pre dummy iv stmt (keys b) (w b)
     exactOpeningGame stmt w view ext true ≤ (2 : ℝ≥0∞)⁻¹ ∧
-      (2 : ℝ≥0∞)⁻¹ ≤ exactOpeningGame stmt w view ext false := by
-  apply exactOpening_half_bounds _ _ _ hw _ ext
-  simp only [prgProverView_eq, hp]
+      (2 : ℝ≥0∞)⁻¹ ≤ exactOpeningGame stmt w view ext false :=
+  exactOpening_half_bounds _ _ _ hw (by simp only [prgProverView_eq, hp]) ext
 
 end ProverView
 
@@ -213,11 +200,9 @@ noncomputable def prgPreimage [Fintype Key] [DecidableEq Image]
 theorem prgPreimage_eq_of_open [Fintype Key] [DecidableEq Image]
     (g : Key → IV → Tweak → Image) {iv twk y k} (h : g k iv twk = y)
     (hu : ¬prgAmbiguous g iv twk y) : prgPreimage g iv twk y = some k := by
-  unfold prgPreimage
-  let s := Finset.univ.filter fun j => g j iv twk = y
-  have hs : s.Nonempty := ⟨k, by simpa [s] using h⟩
-  rw [dite_eq_left hs]
-  apply congrArg some
+  have hs : (Finset.univ.filter fun j => g j iv twk = y).Nonempty :=
+    ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩⟩
+  simp only [prgPreimage, dite_eq_left hs, Option.some.injEq]
   by_contra hne
   exact hu ⟨_, k, hne, (Finset.mem_filter.mp hs.choose_spec).2, h⟩
 
@@ -282,21 +267,14 @@ theorem prgAccepted_canonical_check [Fintype Key] (r : FSQuery d comLen rowLen S
       (hide z))).columns r.dCorr r.preMsg z = true := by
   unfold prgVerifyAt prgLeafOpenRows at ha
   split_ifs at ha with hopen
-  · have he : (fun i : Fin (2 ^ d) => if i = 0 then 0 else
-        expand (leaf (keys (FAEST.xorIndex i (hide z))) r.iv (FAEST.xorIndex i (hide z))).seedOut) =
-        FAEST.verifierRows (prgCanonicalRows leaf expand r) (hide z) := by
-      funext i
-      by_cases hi : i = 0
-      · simp [hi, FAEST.verifierRows]
-      · let j := FAEST.xorIndex i (hide z)
-        have hu : ¬prgAmbiguous (fun k v i => (leaf k v i).com) r.iv j (r.coms j) := by
-          intro hamb
-          exact hgood ⟨j, by simpa [prgTargetsOfFS] using hamb⟩
-        have hk := prgPreimage_eq_of_open _ ((hopen i).resolve_left hi) hu
-        simp only [FAEST.verifierRows, hi, ↓reduceIte, prgCanonicalRows]
-        rw [show FAEST.xorIndex i (hide z) = j from rfl, hk]
-        rfl
-    simpa only [← he] using ha
+  · convert ha using 4
+    funext i
+    by_cases hi : i = 0
+    · simp [hi, FAEST.verifierRows]
+    · have hk := prgPreimage_eq_of_open (fun k v j => (leaf k v j).com)
+        ((hopen i).resolve_left hi) fun hamb =>
+          hgood ⟨FAEST.xorIndex i (hide z), by simpa [prgTargetsOfFS] using hamb⟩
+      simp [FAEST.verifierRows, hi, prgCanonicalRows, hk]
 
 /-- Failure in a flat game with an arbitrary joint first-stage law, one independent uniform
 challenge, then adversarial randomized openings. -/
@@ -323,31 +301,23 @@ theorem prgUnboundedFailure_le [Fintype Key] [Fintype Chal] [Nonempty Chal]
         {true} ≤ almostInjectiveBadProb (fun k v j => (leaf k v j).com)
           (first.map (prgTargetsOfFS ∘ request)) + ε := by
   classical
-  unfold prgUnboundedFailureGame almostInjectiveBadProb
-  rw [PMF.toOuterMeasure_map_apply]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  apply Probability.PMF.toOuterMeasure_bind_le_add
-  intro a _ hgood
-  let r := request a
-  let rows := prgCanonicalRows leaf expand r
+  simp only [prgUnboundedFailureGame, almostInjectiveBadProb, PMF.toOuterMeasure_map_apply,
+    pmf_norm]
+  refine Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ _ fun a _ hgood => ?_
+  set r := request a
+  set rows := prgCanonicalRows leaf expand r
   let lucky : Set Chal := {z | check r.stmt (FAEST.convertExpandedRows d
     (FAEST.verifierRows rows (hide z))).columns r.dCorr r.preMsg z = true ∧
       rel r.stmt (prgUnboundedWitness leaf expand decode r) = false}
-  have hγ : (PMF.uniformOfFintype Chal).toOuterMeasure lucky ≤ ε := by
+  refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ lucky _ 0 fun z _ hz =>
+    Probability.PMF.toOuterMeasure_bind_le _ _ _ fun keys => ?_).trans ?_
+  · simpa [PMF.toOuterMeasure_pure_apply] using fun h1 h2 =>
+      hz ⟨prgAccepted_canonical_check leaf expand hide check r z keys hgood h1, h2⟩
+  · rw [add_zero]
     by_cases hrel : rel r.stmt (prgUnboundedWitness leaf expand decode r) = false
-    · exact (MeasureTheory.measure_mono (s := lucky) (t := {z | check r.stmt
-          (FAEST.convertExpandedRows d
-          (FAEST.verifierRows rows (hide z))).columns r.dCorr r.preMsg z = true})
-          (fun _ h => h.1)).trans (hs r.stmt rows r.dCorr r.preMsg hrel)
+    · exact le_trans (MeasureTheory.measure_mono fun _ (h : _ ∈ lucky) => h.1)
+        (hs r.stmt rows r.dCorr r.preMsg hrel)
     · simp [lucky, hrel]
-  refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ lucky _ 0 ?_).trans (by simpa using hγ)
-  intro z _ hz
-  apply Probability.PMF.toOuterMeasure_bind_le
-  intro keys
-  have hh : ¬(prgVerifyAt expand leaf hide check r z keys = true ∧
-      rel r.stmt (prgUnboundedWitness leaf expand decode r) = false) :=
-    fun h => hz ⟨prgAccepted_canonical_check leaf expand hide check r z keys hgood h.1, h.2⟩
-  simpa [r, PMF.toOuterMeasure_pure_apply] using hh
 
 end FlatGame
 

@@ -176,34 +176,26 @@ theorem pcgExpand_valid_of_mem_support_withDelta
   supp_cases hs [pcgGenWithDelta] with ⟨blocks, hblocks, rfl⟩
   have hkeys (j : Fin t) : ((blocks j).senderKey, (blocks j).receiverKey) ∈
       (ProbComp.eval ((treeDPF prg id).gen (blocks j).point Δ)).support := by
-    obtain ⟨blk, hblk, hj⟩ : ∃ blk, blk = blocks j ∧
-        blk ∈ (ProbComp.eval (pcgBlockGen prg Δ)).support :=
-      ⟨blocks j, rfl, (ProbComp.mem_support_replicateFin_iff _ _ _).mp hblocks j⟩
+    have hj := (ProbComp.mem_support_replicateFin_iff _ _ _).mp hblocks j
     supp_cases hj [pcgBlockGen] with ⟨point, keys, hk, hb⟩
-    rw [← hb.symm.trans hblk]
-    exact hk
+    exact hb ▸ hk
   intro m
-  have hsum : (pcgExpand prg H ⟨Δ, blocks⟩).v m + (pcgExpand prg H ⟨Δ, blocks⟩).w m =
-      (pcgExpand prg H ⟨Δ, blocks⟩).u m * Δ := by
-    calc _ = ∑ j, ∑ x, if H j x m then pointFn (blocks j).point Δ x else 0 := by
-          simp only [pcgExpand, pcgCompress, ← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun x _ => ?_
-          rw [← treeDPF_correct prg id _ _ x _ _ (hkeys j)]
-          split_ifs <;> simp
-      _ = ∑ j, if H j (blocks j).point m then Δ else 0 := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [Finset.sum_eq_single (blocks j).point (fun x _ hx => by simp [pointFn, hx])
-            (by simp)]
-          simp
-      _ = _ := by
-          have hmul (b c : Bool) : (if b then c else 0) = b * c := by cases b <;> cases c <;> rfl
-          funext i
-          simp only [pcgExpand, pcgSenderBits, Finset.sum_apply, Pi.mul_apply, Finset.sum_mul,
-            ite_apply, Pi.zero_apply, hmul]
-  change (pcgExpand prg H ⟨Δ, blocks⟩).w m = (pcgExpand prg H ⟨Δ, blocks⟩).u m * Δ +
-    (pcgExpand prg H ⟨Δ, blocks⟩).v m
-  rw [← hsum, add_comm _ ((pcgExpand prg H ⟨Δ, blocks⟩).w m), add_assoc, BitString.add_self,
-    add_zero]
+  rw [← add_right_inj ((pcgExpand prg H ⟨Δ, blocks⟩).v m), add_left_comm,
+    BitString.add_self, add_zero]
+  funext i
+  simp only [pcgExpand, pcgCompress, pcgSenderBits, ← Finset.sum_add_distrib, Finset.sum_apply,
+    Pi.add_apply, Pi.mul_apply, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  have hpt (x : BitString d) :
+      (if H j x m then (treeDPF prg id).eval false (blocks j).senderKey x else 0) i +
+        (if H j x m then (treeDPF prg id).eval true (blocks j).receiverKey x else 0) i =
+        if x = (blocks j).point then H j x m * Δ i else 0 := by
+    have hc := congrFun (treeDPF_correct prg id _ _ x _ _ (hkeys j)) i
+    simp only [Pi.add_apply, pointFn] at hc
+    cases H j x m <;>
+      simp [hc, Bool.mul_eq_and, apply_ite (fun f : BitString κ => f i),
+        show (0 : Bool) = false from rfl]
+  simp [hpt]
 
 /-- **Correctness**: every expansion of seeds from `pcgGen` is a valid VOLE correlation, for
 every code `H`. -/
@@ -212,8 +204,7 @@ theorem pcgExpand_valid_of_mem_support
     (H : Fin t → BitString d → Fin M → Bool) {s : PCGSeeds κ d t}
     (hs : s ∈ (ProbComp.eval (pcgGen prg t)).support) :
     (pcgExpand prg H s).Valid := by
-  simp only [pcgGen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hs
-  obtain ⟨Δ, -, hwd⟩ := hs
+  supp_cases hs [pcgGen] with ⟨Δ, hwd⟩
   exact pcgExpand_valid_of_mem_support_withDelta H hwd
 
 /-- Every entry of `u` in `pcgExpand` lies in `{0, 1} ⊆ BitString κ`. -/
@@ -222,9 +213,7 @@ theorem pcgExpand_subfield
     (H : Fin t → BitString d → Fin M → Bool) (s : PCGSeeds κ d t) (m : Fin M) :
     (pcgExpand prg H s).u m = 0 ∨ (pcgExpand prg H s).u m = 1 := by
   dsimp only [pcgExpand]
-  cases h : pcgSenderBits H s m
-  · left; rfl
-  · right; rfl
+  cases pcgSenderBits H s m <;> [left; right] <;> rfl
 
 /-! ### Words and the security steps -/
 
@@ -261,30 +250,16 @@ theorem eval_replicate_append_split (S₁ S₂ : ProbComp (List Bool)) (L : ℕ)
   | 0 => by simp
   | t + 1 => by
     have ih := eval_replicate_append_split S₁ S₂ L hL t
-    simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-    trans (ProbComp.eval S₂).bind fun k =>
-      (ProbComp.eval S₁).bind fun x =>
-        (ProbComp.eval (OracleComp.replicate t (do
-          let r ← S₁
-          let k ← S₂
-          return k ++ r))).bind fun rest =>
-            PMF.pure ((k ++ x).take L :: rest.map (·.take L),
-              (k ++ x).drop L :: rest.map (·.drop L))
-    · pmf_swap
-    · refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-      have hk_len : k.length = L := hL k hk
-      trans (ProbComp.eval S₁).bind fun x =>
-        (ProbComp.eval (OracleComp.replicate t S₂)).bind fun ks =>
-          (ProbComp.eval (OracleComp.replicate t S₁)).bind fun rs =>
-            PMF.pure (k :: ks, x :: rs)
-      · refine Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-        have hstep := congrArg (PMF.map fun p : List (List Bool) × List (List Bool) =>
-            (k :: p.1, x :: p.2)) ih
-        simpa [PMF.map_comp, PMF.map_bind, PMF.map, Function.comp_def, List.take_left' hk_len,
-          List.drop_left' hk_len] using hstep
-      · simp only [Function.comp_def, PMF.map]
-        pmf_swap
+    simp only [OracleComp.replicate_succ, pmf_norm, List.map_cons]
+    pmf_hoist (ProbComp.eval S₂)
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+    simp only [List.take_left' (hL k hk), List.drop_left' (hL k hk)]
+    trans (ProbComp.eval S₁).bind fun r =>
+      ((ProbComp.eval (OracleComp.replicate t (do let r ← S₁; let k ← S₂; return k ++ r))).map
+        fun bs => (bs.map (·.take L), bs.map (·.drop L))).map fun p => (k :: p.1, r :: p.2)
+    · simp only [← PMF.bind_pure_comp, pmf_norm]
+    · rw [ih]
+      pmf_swap
 
 end Words
 
@@ -320,10 +295,7 @@ theorem silentROT_correct {L : Type} (Hcr : Fin M → BitString κ → L)
   simp only [silentROTReceiver, silentROTSender, hc m]
   by_cases h1 : c.u m = 1
   · simp [h1, add_comm c.delta, add_assoc]
-  · rcases hsub m with h0 | h1'
-    · simp only [h1, ↓reduceIte]
-      rw [h0, zero_mul, zero_add]
-    · exact absurd h1' h1
+  · rw [ite_eq_right fun h => absurd h h1, (hsub m).resolve_right h1, zero_mul, zero_add]
 
 /-- The unchosen pad equals `Hcr m (c.v m + c.delta)` whenever the VOLE correlation is valid and
 its `u` coordinates lie in `{0, 1}`. -/
@@ -334,10 +306,7 @@ theorem silentROTUnchosen_eq {L : Type} (Hcr : Fin M → BitString κ → L)
   simp only [silentROTUnchosen, silentROTSender, hc m]
   by_cases h1 : c.u m = 1
   · simp [h1, add_comm]
-  · rcases hsub m with h0 | h1'
-    · simp only [h1, ↓reduceIte]
-      rw [h0, zero_mul, zero_add]
-    · exact absurd h1' h1
+  · rw [ite_eq_right fun h => absurd h h1, (hsub m).resolve_right h1, zero_mul, zero_add]
 
 /-- The receiver's view in silent ROT when the subfield VOLE correlation is sampled from the ideal
 uniform distribution rather than `pcgGen`/`pcgExpand`: `(u, v)` together with the unchosen pads
@@ -368,27 +337,19 @@ private noncomputable def silentROTCRReduction (m : ℕ → ℕ) (D : Distinguis
 private theorem isPPT_silentROTCRReduction {m : ℕ → ℕ} {D : Distinguisher}
     (hD : IsPPT encBool D) :
     CorrelationRobust.Distinguisher.IsPPT (silentROTCRReduction m D) := by
-  have _ : ComputableInPolyTime (fun x : CorrelationRobust.Input m => x.level)
-      (CorrelationRobust.encInput m) encUnary :=
-    CorrelationRobust.encInput_level_polyTime m .id'
-  have _ : ComputableInPolyTime
-      (fun x : CorrelationRobust.Input m =>
-        CorrelationRobust.inputsWord x.level (m x.level) x.inputs)
-      (CorrelationRobust.encInput m) encBits :=
-    (CorrelationRobust.encInput_inputs_polyTime m .id').of_enc_eq fun _ => rfl
-  have hout : ComputableInPolyTime
-      (fun x : CorrelationRobust.Input m => List.ofFn x.outputs)
-      (CorrelationRobust.encInput m) encBits :=
-    (CorrelationRobust.encInput_outputs_polyTime m .id').of_enc_eq fun _ => rfl
+  have _ := CorrelationRobust.encInput_level_polyTime m .id'
+  have _ := (CorrelationRobust.encInput_inputs_polyTime m .id').of_enc_eq
+    (g := fun x : CorrelationRobust.Input m =>
+      CorrelationRobust.inputsWord x.level (m x.level) x.inputs) (encD := encBits) fun _ => rfl
+  have hout := (CorrelationRobust.encInput_outputs_polyTime m .id').of_enc_eq
+    (g := fun x : CorrelationRobust.Input m => List.ofFn x.outputs) (encD := encBits) fun _ => rfl
   have _ : ComputableInPolyTime (fun x : CorrelationRobust.Input m => m x.level)
       (CorrelationRobust.encInput m) encUnary := by
-    have hlen : (fun x : CorrelationRobust.Input m => m x.level) =
-        fun x => (List.ofFn x.outputs).length := funext fun x => by simp
-    rw [hlen]
+    rw [show (fun x : CorrelationRobust.Input m => m x.level) =
+      fun x => (List.ofFn x.outputs).length from funext fun x => by simp]
     realize_ppt
   have _ := hD.on
-  dsimp only [CorrelationRobust.Distinguisher.IsPPT]
-  realize_ppt [silentROTCRReduction]
+  realize_ppt [CorrelationRobust.Distinguisher.IsPPT, silentROTCRReduction]
 
 /-- Ideal-VOLE step toward [BoyleCouteauGilboaIshaiKohlScholl2019], Theorem 26 (not the cited
 result; `#5293`, `#13167`). On an ideal uniform subfield VOLE correlation of polynomially bounded
@@ -403,7 +364,6 @@ theorem silentROT_idealVOLE_sender_indistinguishable {hash : List Bool → Bool}
     (hCR : CorrelationRobust hash) {m : ℕ → ℕ} (hm : PolynomiallyBounded m) :
     ComputationallyIndistinguishable (silentROTOfIdealVOLEView hash m) (silentROTIdealView m) := by
   intro D hD
-  have hneg := hCR.secure m hm (silentROTCRReduction m D) (isPPT_silentROTCRReduction hD)
   have hreal (k : ℕ) : distinguishingGame (silentROTOfIdealVOLEView hash m k) (D k) =
       CorrelationRobust.realGame (CorrelationRobust.atLevel hash k (m k))
         (silentROTCRReduction m D k) := by
@@ -412,18 +372,20 @@ theorem silentROT_idealVOLE_sender_indistinguishable {hash : List Bool → Bool}
           (voleSample (fun j _ => u j) v delta) =
           fun j => CorrelationRobust.atLevel hash k (m k) j (v j + delta) := funext fun j =>
       silentROTUnchosen_eq _ (valid_voleSample _ _ _)
-        (fun i => by simp only [voleSample_u]; cases u i <;> [left; right] <;> rfl) j
+        (fun i => (Bool.eq_false_or_eq_true (u i)).symm.imp (fun h => funext fun _ => h)
+          (fun h => funext fun _ => h)) j
     simp only [silentROTOfIdealVOLEView, distinguishingGame_eq_bind, CorrelationRobust.realGame,
-      silentROTCRReduction, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.eval_sampleList,
-      BitString.uniformList, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def, hun]
+      silentROTCRReduction, ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList,
+      pmf_norm, hun]
     pmf_swap
   have hideal (k : ℕ) : distinguishingGame (silentROTIdealView m k) (D k) =
       CorrelationRobust.idealGame (silentROTCRReduction m D k) := by
     simp only [silentROTIdealView, distinguishingGame_eq_bind, CorrelationRobust.idealGame,
-      silentROTCRReduction, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.eval_sampleList,
-      BitString.uniformList, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+      silentROTCRReduction, ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList,
+      pmf_norm]
     pmf_swap
-  simpa only [hreal, hideal] using hneg
+  simpa only [hreal, hideal] using
+    hCR.secure m hm (silentROTCRReduction m D) (isPPT_silentROTCRReduction hD)
 
 end SilentROT
 

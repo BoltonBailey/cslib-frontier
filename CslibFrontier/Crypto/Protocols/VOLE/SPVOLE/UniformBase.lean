@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.RealizePPT
 
@@ -94,7 +93,7 @@ public section
 namespace Cslib.Crypto.Protocols.VOLE
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.OT Cslib.Probability Turing.MultiTapeTM
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal NNReal GGM
 
 /-! ## 1. Word-Level SPVOLE Records and Framed Encodings -/
 
@@ -265,12 +264,9 @@ variable (F : SPVOLEFamily)
 
 /-- Encoding `F.leafEquiv n z` into bits yields `List.ofFn z` identically. -/
 theorem encodeElem_leafEquiv (n : ℕ) (z : BitString n) :
-    F.R.encodeElem n (F.leafEquiv n z) = List.ofFn z := by
-  apply List.ext_getElem (by simp [BitRingFamily.encodeElem, F.hbitLen n])
-  intro i _ _
-  simp only [BitRingFamily.encodeElem, leafEquiv, Equiv.trans_apply, Equiv.apply_symm_apply,
-    List.getElem_ofFn, Equiv.arrowCongr_apply, Equiv.refl_apply, Function.comp_apply]
-  exact congrArg z (Fin.ext rfl)
+    F.R.encodeElem n (F.leafEquiv n z) = List.ofFn z :=
+  List.ext_getElem (by simp [BitRingFamily.encodeElem, F.hbitLen n]) fun i _ _ => by
+    simp [BitRingFamily.encodeElem, leafEquiv]
 
 /-- Fixed-width length-doubling generator at parameter `n`, truncating `F.generator` to `2 * n`. -/
 @[expose] def fixedGen (n : ℕ) : PRG.Generator (BitString n) (BitString (2 * n)) :=
@@ -327,28 +323,19 @@ abbrev typedAlpha (α : ℕ → List Bool) (n : ℕ) : BitString (F.d n) :=
 
 /-- Decoding `PuncturedKeyWord.ofFinite pk` recovers `pk`. -/
 theorem decodePuncturedKey_ofFinite (n : ℕ) (pk : PuncturedKey n (F.d n)) :
-    F.decodePuncturedKey n (.ofFinite pk) = pk := by
-  ext i
-  · simp [decodePuncturedKey, GGM.PuncturedKeyWord.ofFinite, BitString.ofList_ofFn]
-  · simp [decodePuncturedKey, GGM.PuncturedKeyWord.ofFinite, BaseOTFamily.decodeMsgs,
-      List.getD_eq_getElem?_getD, BitString.ofList_ofFn]
+    F.decodePuncturedKey n (.ofFinite pk) = pk :=
+  PuncturedKey.ext (by simp [decodePuncturedKey, GGM.PuncturedKeyWord.ofFinite])
+    (F.otFam.decodeMsgs_ofFn n pk.copath)
 
 private theorem child_listGenerator_fixedGen {n : ℕ} {seed : List Bool}
     (hseed : seed.length = n) (bit : Bool) :
     GGM.child (GGM.listGenerator (F.fixedGen n)) seed bit = GGM.child F.generator seed bit := by
+  have hlen : 2 * n ≤ (F.generator seed).length := by rw [F.hgenLen, hseed]; exact F.hdouble n
   have htake : GGM.listGenerator (F.fixedGen n) seed = (F.generator seed).take (2 * n) := by
-    have hfn : List.ofFn (fun i : Fin n => seed.getD i.val false) = seed :=
-      List.ext_getElem (by simp [hseed]) fun i _ hi2 => by simp [List.getD_eq_getElem?_getD, hi2]
-    have hlen : 2 * n ≤ (F.generator seed).length := by rw [F.hgenLen, hseed]; exact F.hdouble n
-    apply List.ext_getElem (by simp [GGM.listGenerator, fixedGen, hlen])
-    intro i hi _
-    have hi2n : i < 2 * n := by simpa only [GGM.listGenerator, List.length_ofFn] using hi
-    have hi' : i < (F.generator seed).length := lt_of_lt_of_le hi2n hlen
-    simp only [GGM.listGenerator, fixedGen, List.getElem_ofFn, List.getElem_take]
-    change BitString.ofList (2 * n) (F.generator (List.ofFn fun j : Fin n => seed.getD j.val false))
-        ⟨i, hi2n⟩ = (F.generator seed)[i]
-    rw [hfn]
-    simp [BitString.ofList, List.getD_eq_getElem?_getD, hi']
+    change List.ofFn (BitString.ofList (2 * n)
+      (F.generator (List.ofFn (BitString.ofList n seed)))) = _
+    rw [BitString.ofFn_ofList hseed, BitString.ofFn_ofList_eq_take,
+      List.take_append_of_le_length hlen]
   simp only [GGM.child, hseed, htake, GGM.selectChild_take]
 
 private theorem eval_listGenerator_fixedGen {n : ℕ} {seed : List Bool}
@@ -358,8 +345,7 @@ private theorem eval_listGenerator_fixedGen {n : ℕ} {seed : List Bool}
   | nil => rfl
   | cons b q ih =>
     rw [GGM.eval_cons, GGM.eval_cons, child_listGenerator_fixedGen F hseed b]
-    exact ih (by
-      rw [GGM.length_child (fun w => by rw [F.hgenLen]; exact F.hdouble w.length), hseed])
+    exact ih (by rw [GGM.length_child (fun w => F.hgenLen w ▸ F.hdouble w.length), hseed])
 
 private theorem ggmPunctureWord_listGenerator_fixedGen {n : ℕ} {seed : List Bool}
     (hseed : seed.length = n) (q : List Bool) :
@@ -368,21 +354,17 @@ private theorem ggmPunctureWord_listGenerator_fixedGen {n : ℕ} {seed : List Bo
   induction q generalizing seed with
   | nil => rfl
   | cons b q ih =>
-    ext
-    · rfl
-    · rw [GGM.ggmPunctureWord_cons, GGM.ggmPunctureWord_cons,
-        child_listGenerator_fixedGen F hseed (!b), child_listGenerator_fixedGen F hseed b]
-      have hsub := ih (seed := GGM.child F.generator seed b) (by
-        rw [GGM.length_child (fun w => by rw [F.hgenLen]; exact F.hdouble w.length), hseed])
-      rw [hsub]
+    refine GGM.PuncturedKeyWord.ext rfl ?_
+    rw [GGM.ggmPunctureWord_cons, GGM.ggmPunctureWord_cons,
+      child_listGenerator_fixedGen F hseed (!b), child_listGenerator_fixedGen F hseed b,
+      ih (by rw [GGM.length_child (fun w => F.hgenLen w ▸ F.hdouble w.length), hseed])]
 
 private theorem ofFn_block_fixedGen (n : ℕ) (s : BitString n) (b : Bool) :
     List.ofFn (BitString.block (F.fixedGen n s) (finTwoEquiv.symm b)) =
       GGM.child F.generator (List.ofFn s) b := by
-  have h := GGM.ofFn_evalBits (F.fixedGen n) s (fun _ : Fin 1 => b)
-  simp only [GGM.evalBits_succ, GGM.evalBits_zero, List.ofFn_succ, List.ofFn_zero,
-    GGM.eval_cons, GGM.eval_nil] at h
-  rw [h, child_listGenerator_fixedGen F (List.length_ofFn (f := s)) b]
+  simpa only [GGM.evalBits_succ, GGM.evalBits_zero, List.ofFn_succ, List.ofFn_zero,
+    GGM.eval_cons, GGM.eval_nil, child_listGenerator_fixedGen F (List.length_ofFn (f := s)) b]
+    using GGM.ofFn_evalBits (F.fixedGen n) s (fun _ : Fin 1 => b)
 
 /-- `GGM.evalBits (F.fixedGen n)` agrees with `GGM.eval F.generator` under `List.ofFn`. -/
 theorem ofFn_evalBits_fixedGen (n m : ℕ) (s : BitString n) (x : BitString m) :
@@ -411,12 +393,10 @@ theorem ggmEvalPuncWord_ofFn_fixedGen (n m : ℕ) (pk : PuncturedKey n m) (x : B
     simp only [GGM.PuncturedKeyWord.ofFinite, List.ofFn_succ]
     rw [GGM.ggmEvalPuncWord_cons _ _ _ _ _ _ _ (by simp) (by simp),
       GGM.ggmEvalPuncWord_cons _ _ _ _ _ _ _ (by simp) (by simp)]
-    by_cases h0 : x 0 = pk.puncturedPoint 0
-    · simp only [h0, ↓reduceIte]
-      exact ih ⟨Fin.tail pk.puncturedPoint, Fin.tail pk.copath⟩ (Fin.tail x)
-    · simp only [h0, ↓reduceIte]
-      exact congrArg some (eval_listGenerator_fixedGen F
-        (List.length_ofFn (f := pk.copath 0)) _).symm
+    split_ifs
+    · exact ih ⟨Fin.tail pk.puncturedPoint, Fin.tail pk.copath⟩ (Fin.tail x)
+    · exact congrArg some
+        (eval_listGenerator_fixedGen F (List.length_ofFn (f := pk.copath 0)) _).symm
 
 /-! ### Word-level SPVOLE operations and exact typed agreement -/
 
@@ -490,11 +470,9 @@ theorem wordSum_encodeFieldVec (n : ℕ) (f : BitString (F.d n) → F.R.Carrier 
 private theorem listXor_cons_ofFn {n m : ℕ} (head : BitString n) (rest : Fin m → BitString n) :
     BitString.listXor n (List.ofFn head :: List.ofFn fun j => List.ofFn (rest j)) =
       List.ofFn (head + ∑ j : Fin m, rest j) := by
-  have hcons : List.ofFn head :: (List.ofFn fun j : Fin m => List.ofFn (rest j)) =
-      List.ofFn (Fin.cons (List.ofFn head) fun j => List.ofFn (rest j)) := by
-    rw [List.ofFn_succ]
-    simp
-  rw [hcons, BitString.listXor_eq_ofFn_sum, Fin.sum_univ_succ]
+  rw [show List.ofFn head :: (List.ofFn fun j => List.ofFn (rest j)) =
+      List.ofFn (Fin.cons (List.ofFn head) fun j => List.ofFn (rest j)) by simp [List.ofFn_succ],
+    BitString.listXor_eq_ofFn_sum, Fin.sum_univ_succ]
   simp only [Fin.cons_zero, Fin.cons_succ, BitString.ofList_ofFn]
 
 private theorem ggmEvalPuncWord_ofFinite_getD (n : ℕ) (pk : PuncturedKey n (F.d n))
@@ -511,17 +489,9 @@ private theorem wordSubtreeLevelSum_eq (n : ℕ) (s : BitString n) {k : ℕ} (hk
     (b : Bool) :
     F.wordSubtreeLevelSum n (List.ofFn s) k b =
       List.ofFn (spvoleSubtreeLevelSum (F.fixedGen n) s k b) := by
-  simp only [wordSubtreeLevelSum, Nat.min_eq_left hk, BitString.enumList_eq_ofFn, List.map_ofFn]
-  have hfn :
-      ((fun p => GGM.child F.generator (GGM.eval F.generator (List.ofFn s) p) b) ∘
-          fun i : Fin (2 ^ k) => List.ofFn ((BitString.equivFin k).symm i)) =
-      fun i : Fin (2 ^ k) =>
-        List.ofFn (BitString.block (F.fixedGen n (GGM.evalBits (F.fixedGen n) s
-          ((BitString.equivFin k).symm i))) (finTwoEquiv.symm b)) :=
-    funext fun i => by
-      simp only [Function.comp_apply, ← ofFn_evalBits_fixedGen, ← ofFn_block_fixedGen]
-  rw [hfn, BitString.listXor_eq_ofFn_sum]
-  simp only [BitString.ofList_ofFn]
+  simp only [wordSubtreeLevelSum, Nat.min_eq_left hk, BitString.enumList_eq_ofFn, List.map_ofFn,
+    Function.comp_def, ← ofFn_evalBits_fixedGen, ← ofFn_block_fixedGen,
+    BitString.listXor_eq_ofFn_sum, BitString.ofList_ofFn, spvoleSubtreeLevelSum]
   exact congrArg List.ofFn (Equiv.sum_comp (BitString.equivFin k).symm
     fun p => BitString.block (F.fixedGen n (GGM.evalBits (F.fixedGen n) s p)) (finTwoEquiv.symm b))
 
@@ -529,8 +499,7 @@ private theorem wordSubtreeLevelSum_eq (n : ℕ) (s : BitString n) {k : ℕ} (hk
 theorem wordLevelSums_eq (n : ℕ) (s : BitString n) :
     F.wordLevelSums n (List.ofFn s) =
       F.otFam.encodePairs n (spvoleLevelSums (F.fixedGen n) (F.d n) s) := by
-  apply List.ext_getElem (by simp [wordLevelSums, BaseOTFamily.encodePairs])
-  intro l hl _
+  refine List.ext_getElem (by simp [wordLevelSums, BaseOTFamily.encodePairs]) fun l hl _ => ?_
   simp only [wordLevelSums, List.length_map, List.length_range] at hl
   simp only [wordLevelSums, BaseOTFamily.encodePairs, Equiv.refl_apply, List.getElem_map,
     List.getElem_range, List.getElem_ofFn, wordSubtreeLevelSum_eq F n s (Nat.le_of_lt hl),
@@ -540,8 +509,7 @@ theorem wordLevelSums_eq (n : ℕ) (s : BitString n) :
 theorem wordSibSums_eq (n : ℕ) (s : BitString n) (α : BitString (F.d n)) :
     F.wordSibSums n (List.ofFn s) (List.ofFn α) =
       List.ofFn fun l => List.ofFn (spvoleSibSums (F.fixedGen n) s α l) := by
-  apply List.ext_getElem (by simp [wordSibSums])
-  intro l hl _
+  refine List.ext_getElem (by simp [wordSibSums]) fun l hl _ => ?_
   simp only [wordSibSums, List.length_map, List.length_range] at hl
   simp only [wordSibSums, List.getElem_map, List.getElem_range, List.getElem_ofFn,
     List.getD_eq_getElem?_getD, List.getElem?_ofFn, hl, ↓reduceDIte, Option.getD_some,
@@ -555,12 +523,10 @@ private theorem map_range_wordSubtreeLevelSum_eq (n l m : ℕ) (hlm : l ≤ m) (
       List.ofFn fun j : Fin l =>
         List.ofFn (spvoleSubtreeLevelSum (F.fixedGen n)
           (seeds ⟨j.val, lt_of_lt_of_le j.isLt hlm⟩) (l - 1 - j.val) b) := by
-  apply List.ext_getElem (by simp)
-  intro j hj _
+  refine List.ext_getElem (by simp) fun j hj _ => ?_
   simp only [List.length_map, List.length_range] at hj
-  have hjm : j < m := lt_of_lt_of_le hj hlm
   simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, List.getD_eq_getElem?_getD,
-    List.getElem?_ofFn, hjm, ↓reduceDIte, Option.getD_some,
+    List.getElem?_ofFn, lt_of_lt_of_le hj hlm, ↓reduceDIte, Option.getD_some,
     wordSubtreeLevelSum_eq F n _ (show l - 1 - j ≤ F.d n by omega)]
 
 /-- `F.wordSibSumsOfCopath` agrees with `spvoleSibSumsOfCopath` on `PuncturedKeyWord.ofFinite`.
@@ -568,56 +534,39 @@ private theorem map_range_wordSubtreeLevelSum_eq (n l m : ℕ) (hlm : l ≤ m) (
 theorem wordSibSumsOfCopath_eq (n : ℕ) (pk : PuncturedKey n (F.d n)) :
     F.wordSibSumsOfCopath n (.ofFinite pk) =
       List.ofFn fun l => List.ofFn (spvoleSibSumsOfCopath (F.fixedGen n) pk l) := by
-  apply List.ext_getElem (by simp [wordSibSumsOfCopath])
-  intro l hl _
+  refine List.ext_getElem (by simp [wordSibSumsOfCopath]) fun l hl _ => ?_
   simp only [wordSibSumsOfCopath, List.length_map, List.length_range] at hl
   simp only [wordSibSumsOfCopath, GGM.PuncturedKeyWord.ofFinite, List.getElem_map,
     List.getElem_range, List.getElem_ofFn]
-  have hbit : (List.ofFn pk.puncturedPoint).getD l false = pk.puncturedPoint ⟨l, hl⟩ := by
-    simp [List.getD_eq_getElem?_getD, hl]
-  have hhead : (List.ofFn fun i => List.ofFn (pk.copath i)).getD l [] =
-      List.ofFn (pk.copath ⟨l, hl⟩) := by simp [List.getD_eq_getElem?_getD, hl]
-  rw [hbit, hhead, map_range_wordSubtreeLevelSum_eq F n l (F.d n) (Nat.le_of_lt hl) le_rfl
-    pk.copath, listXor_cons_ofFn, ← spvoleSibSumsOfCopath_eq_sum (F.fixedGen n) pk ⟨l, hl⟩]
+  rw [map_range_wordSubtreeLevelSum_eq F n l (F.d n) (Nat.le_of_lt hl) le_rfl pk.copath]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hl, ↓reduceDIte, Option.getD_some,
+    listXor_cons_ofFn, ← spvoleSibSumsOfCopath_eq_sum (F.fixedGen n) pk ⟨l, hl⟩]
 
 private theorem wordPeelCopath_eq (n : ℕ) (α : BitString (F.d n))
     (sibSums : Fin (F.d n) → BitString n) :
     F.wordPeelCopath n (List.ofFn α) (List.ofFn fun l => List.ofFn (sibSums l)) =
       .ofFinite (spvolePeelCopath (F.fixedGen n) α sibSums) := by
   let pk := spvolePeelCopath (F.fixedGen n) α sibSums
-  have hfold : ∀ k (hk : k ≤ F.d n),
+  suffices ∀ k (hk : k ≤ F.d n),
       (List.range k).foldl
           (F.wordPeelStep n (List.ofFn α) (List.ofFn fun l => List.ofFn (sibSums l))) [] =
-        List.ofFn fun i : Fin k => List.ofFn (pk.copath ⟨i.val, lt_of_lt_of_le i.isLt hk⟩) := by
-    intro k
-    induction k with
-    | zero => intro _; simp
-    | succ k ih =>
-      intro hk
-      have hklt : k < F.d n := hk
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-        ih (Nat.le_of_lt hklt)]
-      dsimp only [wordPeelStep]
-      have hbit : (List.ofFn α).getD k false = α ⟨k, hklt⟩ := by
-        simp [List.getD_eq_getElem?_getD, hklt]
-      have hsib : (List.ofFn fun l => List.ofFn (sibSums l)).getD k [] =
-          List.ofFn (sibSums ⟨k, hklt⟩) := by simp [List.getD_eq_getElem?_getD, hklt]
-      rw [hbit, hsib, map_range_wordSubtreeLevelSum_eq F n k k le_rfl (Nat.le_of_lt hklt)
-        (fun i => pk.copath ⟨i.val, lt_trans i.isLt hklt⟩), listXor_cons_ofFn,
-        ← spvolePeelCopath_copath_eq_sum (F.fixedGen n) α sibSums ⟨k, hklt⟩]
-      apply List.ext_getElem (by simp)
-      intro i hi _
-      simp only [List.length_append, List.length_ofFn, List.length_singleton] at hi
-      by_cases hik : i < k
-      · rw [List.getElem_append_left (by simp [hik]), List.getElem_ofFn, List.getElem_ofFn]
-      · have hieq : i = k := by omega
-        subst hieq
-        rw [List.getElem_append_right (by simp), List.getElem_ofFn]
-        simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton]
-        rfl
-  ext
-  · simp [wordPeelCopath, GGM.PuncturedKeyWord.ofFinite, BitString.listRow_zero]
-  · simp only [wordPeelCopath, GGM.PuncturedKeyWord.ofFinite, hfold (F.d n) le_rfl]
+        List.ofFn fun i : Fin k => List.ofFn (pk.copath ⟨i.val, lt_of_lt_of_le i.isLt hk⟩) from
+    GGM.PuncturedKeyWord.ext
+      (by simp [wordPeelCopath, GGM.PuncturedKeyWord.ofFinite, BitString.listRow_zero])
+      (this (F.d n) le_rfl)
+  intro k
+  induction k with
+  | zero => intro _; simp
+  | succ k ih =>
+    intro hk
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      ih (Nat.le_of_lt hk), List.ofFn_succ', List.concat_eq_append]
+    dsimp only [wordPeelStep]
+    rw [map_range_wordSubtreeLevelSum_eq F n k k le_rfl (Nat.le_of_lt hk)
+      (fun i => pk.copath ⟨i.val, lt_trans i.isLt hk⟩)]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, show k < F.d n from hk,
+      ↓reduceDIte, Option.getD_some, listXor_cons_ofFn]
+    rw [← spvolePeelCopath_copath_eq_sum (F.fixedGen n) α sibSums ⟨k, hk⟩]
     rfl
 
 /-- `F.wordTreeLeaves` agrees with `F.encodeFieldVec` on `fun x => F.leafEquiv n (GGM.evalBits …)`.
@@ -642,11 +591,8 @@ theorem wordPuncLeavesAt_eq (n : ℕ) (pk : PuncturedKey n (F.d n)) (α : BitStr
       F.encodeFieldVec n (fun x =>
         if x = α then atVal else spvoleEvalPunc (F.fixedGen n) (F.leafEquiv n) pk x) :=
   map_enumList_eq_encodeFieldVec F n _ _ fun x => by
-    by_cases hx : x = α
-    · subst hx; simp
-    · have hne : (List.ofFn x == List.ofFn α) = false := by
-        simp [List.ofFn_injective.eq_iff, hx]
-      simp [hx, hne, ggmEvalPuncWord_ofFinite_getD]
+    by_cases hx : x = α <;>
+      simp [hx, List.ofFn_injective.eq_iff, ggmEvalPuncWord_ofFinite_getD]
 
 /-- Summing `F.wordPuncLeavesAt … (F.R.wordZero n)` encodes the punctured sum off `α`. -/
 theorem wordSum_puncLeavesAt_zero (n : ℕ) (pk : PuncturedKey n (F.d n))
@@ -654,14 +600,9 @@ theorem wordSum_puncLeavesAt_zero (n : ℕ) (pk : PuncturedKey n (F.d n))
     F.R.wordSum n (F.wordPuncLeavesAt n (.ofFinite pk) (List.ofFn α) (F.R.wordZero n)) =
       F.R.encodeElem n (∑ y ∈ Finset.univ.erase α,
         spvoleEvalPunc (F.fixedGen n) (F.leafEquiv n) pk y) := by
-  rw [F.R.wordZero_eq n]
-  change F.R.wordSum n (F.wordPuncLeavesAt n (.ofFinite pk) (List.ofFn α) (F.R.encodeElem n 0)) = _
-  rw [wordPuncLeavesAt_eq, wordSum_encodeFieldVec]
-  congr 1
-  rw [← Finset.add_sum_erase Finset.univ (fun x => if x = α then 0 else
-      spvoleEvalPunc (F.fixedGen n) (F.leafEquiv n) pk x) (Finset.mem_univ α)]
-  simp only [↓reduceIte, zero_add]
-  exact Finset.sum_congr rfl fun y hy => by simp [(Finset.mem_erase.mp hy).1]
+  rw [show F.R.wordZero n = F.R.encodeElem n 0 from F.R.wordZero_eq n, wordPuncLeavesAt_eq,
+    wordSum_encodeFieldVec]
+  simp [Finset.sum_ite, Finset.filter_ne']
 
 /-- `F.wordSenderOut` agrees with `F.encodeFieldVec` on `spvoleSenderOut`. -/
 theorem wordSenderOut_eq (n : ℕ) (vBase : F.R.Carrier n) (α : BitString (F.d n))
@@ -670,10 +611,8 @@ theorem wordSenderOut_eq (n : ℕ) (vBase : F.R.Carrier n) (α : BitString (F.d 
         (List.ofFn fun l => List.ofFn (sibSums l)) (F.R.encodeElem n msgSum) =
       F.encodeFieldVec n
         (spvoleSenderOut (F.fixedGen n) (F.leafEquiv n) vBase α sibSums msgSum) := by
-  unfold wordSenderOut spvoleSenderOut
-  dsimp only
-  rw [BitString.listRow_zero, BitString.ofList_ofFn, wordPeelCopath_eq, wordSum_puncLeavesAt_zero,
-    F.R.wordSub_eq, F.R.wordSub_eq, wordPuncLeavesAt_eq]
+  simp only [wordSenderOut, spvoleSenderOut, BitString.listRow_zero, BitString.ofList_ofFn,
+    wordPeelCopath_eq, wordSum_puncLeavesAt_zero, F.R.wordSub_eq, wordPuncLeavesAt_eq]
 
 end Core
 
@@ -685,32 +624,25 @@ theorem _root_.Cslib.Crypto.Protocols.VOLE.poly_bitsEnumList_le {α : Type} {enc
     {d : ℕ → ℕ} (htwo : PolynomiallyBounded fun n => 2 ^ d n) {param k : α → ℕ}
     (hparam : ComputableInPolyTime param encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) (hle : ∀ a, k a ≤ d (param a)) :
-    ComputableInPolyTime (fun a => BitString.enumList (k a)) encIn (encList encBits) := by
-  have hp : PolyBounded (fun a => (encIn a).length) param := by
-    simpa only [encUnary_apply, List.length_replicate] using hparam.polyBounded_length
-  exact ComputableInPolyTime.bitsEnumList_of_polyBounded hk
-    ((PolyBounded.of_polynomiallyBounded_comp htwo hp).mono
+    ComputableInPolyTime (fun a => BitString.enumList (k a)) encIn (encList encBits) :=
+  ComputableInPolyTime.bitsEnumList_of_polyBounded hk
+    ((PolyBounded.of_polynomiallyBounded_comp htwo hparam.polyBounded).mono
       fun a => Nat.pow_le_pow_right two_pos (hle a))
 
 section PolyTime
 
 variable {F : SPVOLEFamily} {α : Type} {encIn : α ↪ List Bool}
 
-private theorem poly_wordSubtreeLevelSum (hF : F.IsEfficient) {param k : α → ℕ}
-    {seed : α → List Bool} {b : α → Bool} (hparam : ComputableInPolyTime param encIn encUnary)
-    (hseed : ComputableInPolyTime seed encIn encBits)
-    (hk : ComputableInPolyTime k encIn encUnary) (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun a => F.wordSubtreeLevelSum (param a) (seed a) (k a) (b a))
-      encIn encBits := by
-  have _ := hF.ot.d
-  have _ := GGM.computableInPolyTime_eval hF.generator
-  have _ := GGM.computableInPolyTime_child hF.generator
-  have henum := poly_bitsEnumList_le hF.twoPowD hparam
-    (k := fun a => min (k a) (F.d (param a))) (by polytime) (fun a => Nat.min_le_right _ _)
-  have hstep : ComputableInPolyTime (fun ⟨a, p⟩ =>
-      GGM.child F.generator (GGM.eval F.generator (seed a) p) (b a))
-      (encProd encIn encBits) encBits := by polytime
-  exact ComputableInPolyTime.bitsXorWithInput hparam (ComputableInPolyTime.mapWithInput henum hstep)
+private theorem poly_wordSubtreeLevelSum (hF : F.IsEfficient) :
+    ComputableInPolyTime (fun ⟨n, seed, k, b⟩ => F.wordSubtreeLevelSum n seed k b)
+      (encProd encUnary (encProd encBits (encProd encUnary encBool))) encBits := by
+  have := GGM.computableInPolyTime_eval hF.generator
+  have := GGM.computableInPolyTime_child hF.generator
+  have := poly_bitsEnumList_le hF.twoPowD
+    (encIn := encProd encUnary (encProd encBits (encProd encUnary encBool)))
+    (param := fun ⟨n, _, _, _⟩ => n) (k := fun ⟨n, _, k, _⟩ => min k (F.d n))
+    (by realize_ppt) (by polytime) fun _ => Nat.min_le_right _ _
+  realize_ppt [wordSubtreeLevelSum]
 
 /-- `F.wordLevelSums` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordLevelSums (hF : F.IsEfficient) {param : α → ℕ} {seed : α → List Bool}
@@ -718,12 +650,8 @@ theorem poly_wordLevelSums (hF : F.IsEfficient) {param : α → ℕ} {seed : α 
     (hseed : ComputableInPolyTime seed encIn encBits) :
     ComputableInPolyTime (fun a => F.wordLevelSums (param a) (seed a))
       encIn (encList encWordMsgPair) := by
-  have _ := hF.ot.d
-  have h0 := poly_wordSubtreeLevelSum hF (encIn := encProd encIn encUnary)
-    (hparam.comp (.fst _ _)) (hseed.comp (.fst _ _)) (.snd _ _) (ComputableInPolyTime.const false)
-  have h1 := poly_wordSubtreeLevelSum hF (encIn := encProd encIn encUnary)
-    (hparam.comp (.fst _ _)) (hseed.comp (.fst _ _)) (.snd _ _) (ComputableInPolyTime.const true)
-  exact ComputableInPolyTime.mapWithInput (by polytime) (encWordMsgPair_mk_polyTime h0 h1)
+  have := poly_wordSubtreeLevelSum hF
+  realize_ppt [wordLevelSums]
 
 /-- `F.wordSibSums` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordSibSums (hF : F.IsEfficient) {param : α → ℕ} {seed point : α → List Bool}
@@ -732,12 +660,8 @@ theorem poly_wordSibSums (hF : F.IsEfficient) {param : α → ℕ} {seed point :
     (hpoint : ComputableInPolyTime point encIn encBits) :
     ComputableInPolyTime (fun a => F.wordSibSums (param a) (seed a) (point a))
       encIn (encList encBits) := by
-  have _ := hF.ot.d
-  have hstep := poly_wordSubtreeLevelSum hF (encIn := encProd encIn encUnary)
-    (hparam.comp (.fst _ _)) (hseed.comp (.fst _ _)) (.snd _ _)
-    (by polytime : ComputableInPolyTime (fun ⟨a, l⟩ => !((point a).getD l false))
-      (encProd encIn encUnary) encBool)
-  exact ComputableInPolyTime.mapWithInput (by polytime) hstep
+  have := poly_wordSubtreeLevelSum hF
+  realize_ppt [wordSibSums]
 
 /-- `F.wordSibSumsOfCopath` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordSibSumsOfCopath (hF : F.IsEfficient) {param : α → ℕ}
@@ -745,79 +669,23 @@ theorem poly_wordSibSumsOfCopath (hF : F.IsEfficient) {param : α → ℕ}
     (hpk : ComputableInPolyTime pk encIn GGM.encPuncturedKeyWord) :
     ComputableInPolyTime (fun a => F.wordSibSumsOfCopath (param a) (pk a))
       encIn (encList encBits) := by
-  have _ := hF.ot.d
-  have _ := GGM.encPuncturedKeyWord_copath_polyTime hpk
-  have _ := GGM.encPuncturedKeyWord_puncturedPoint_polyTime hpk
-  let eL := encProd encIn encUnary
-  have hinner := poly_wordSubtreeLevelSum hF (encIn := encProd eL encUnary)
-    (param := fun ⟨⟨a, _⟩, _⟩ => param a) (seed := fun ⟨⟨a, _⟩, j⟩ => (pk a).copath.getD j [])
-    (k := fun ⟨⟨_, l⟩, j⟩ => l - 1 - j)
-    (b := fun ⟨⟨a, l⟩, _⟩ => !((pk a).puncturedPoint.getD l false))
-    (by polytime) (by polytime) (by polytime) (by polytime)
-  have hcontribs : ComputableInPolyTime (fun ⟨a, l⟩ => (List.range l).map fun j =>
-      F.wordSubtreeLevelSum (param a) ((pk a).copath.getD j []) (l - 1 - j)
-        (!((pk a).puncturedPoint.getD l false))) eL (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (by polytime) hinner
-  have hhead : ComputableInPolyTime (fun ⟨a, l⟩ => (pk a).copath.getD l []) eL encBits := by
-    polytime
-  have hstep : ComputableInPolyTime (fun ⟨a, l⟩ =>
-      BitString.listXor (param a) ((pk a).copath.getD l [] ::
-        (List.range l).map fun j => F.wordSubtreeLevelSum (param a) ((pk a).copath.getD j [])
-          (l - 1 - j) (!((pk a).puncturedPoint.getD l false)))) eL encBits :=
-    ComputableInPolyTime.bitsXorWithInput (by polytime)
-      ((ComputableInPolyTime.cons encBits).comp (hhead.prod hcontribs))
-  exact ComputableInPolyTime.mapWithInput (by polytime) hstep
+  have := poly_wordSubtreeLevelSum hF
+  realize_ppt [wordSibSumsOfCopath]
 
-private theorem poly_wordPeelCopath (hF : F.IsEfficient) {param : α → ℕ} {point : α → List Bool}
-    {sibSums : α → List (List Bool)} (hparam : ComputableInPolyTime param encIn encUnary)
-    (hpoint : ComputableInPolyTime point encIn encBits)
-    (hsib : ComputableInPolyTime sibSums encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => F.wordPeelCopath (param a) (point a) (sibSums a))
-      encIn GGM.encPuncturedKeyWord := by
-  have _ := hF.ot.d
+private theorem poly_wordPeelCopath (hF : F.IsEfficient) :
+    ComputableInPolyTime (fun ⟨n, pt, sibs⟩ => F.wordPeelCopath n pt sibs)
+      (encProd encUnary (encProd encBits (encList encBits))) GGM.encPuncturedKeyWord := by
+  have := poly_wordSubtreeLevelSum hF
   let ePar := encProd encUnary (encProd encBits (encList encBits))
-  let eStep := encProd (encProd ePar (encList encBits)) encUnary
-  have hinner := poly_wordSubtreeLevelSum hF (encIn := encProd eStep encUnary)
-    (param := fun ⟨⟨⟨⟨n, _, _⟩, _⟩, _⟩, _⟩ => n)
-    (seed := fun ⟨⟨⟨_, acc⟩, _⟩, j⟩ => acc.getD j [])
-    (k := fun ⟨⟨_, l⟩, j⟩ => l - 1 - j)
-    (b := fun ⟨⟨⟨⟨_, pt, _⟩, _⟩, l⟩, _⟩ => !(pt.getD l false))
-    (by polytime) (by polytime) (by polytime) (by polytime)
-  have hcontribs : ComputableInPolyTime
-      (fun ⟨⟨⟨n, pt, _⟩, acc⟩, l⟩ => (List.range l).map fun j =>
-        F.wordSubtreeLevelSum n (acc.getD j []) (l - 1 - j) (!(pt.getD l false)))
-      eStep (encList encBits) := ComputableInPolyTime.mapWithInput (by polytime) hinner
-  have hstep : ComputableInPolyTime
-      (fun ⟨⟨⟨n, pt, sibs⟩, acc⟩, l⟩ => F.wordPeelStep n pt sibs acc l)
-      eStep (encList encBits) := by
-    have _ := hcontribs
-    unfold wordPeelStep
-    polytime
-  have hp : PolyBounded (fun a => (encIn a).length) param := by
-    simpa only [encUnary_apply, List.length_replicate] using hparam.polyBounded_length
-  have hd : PolyBounded (fun a => (encIn a).length) (fun a => F.d (param a)) := by
-    simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
-      (hF.ot.d.comp hparam).polyBounded_length
-  have hfold := (ComputableInPolyTime.foldlWith_spec
-      (encP := ePar) (encA := encUnary) (encB := encList encBits) (encL := encList encUnary)
-      (par := fun a => (param a, point a, sibSums a))
-      (list := fun a => List.range (F.d (param a))) (init := fun _ => [])
+  have hp := (ComputableInPolyTime.fst encUnary (encProd encBits (encList encBits))).polyBounded
+  refine GGM.encPuncturedKeyWord_mk_polyTime (by realize_ppt)
+    (ComputableInPolyTime.foldlWith_of_bounded_growth (encP := ePar)
+      (encA := encUnary) (encB := encList encBits) (encL := encList encUnary)
+      (par := id) (list := fun p => List.range (F.d p.1)) (init := fun _ => [])
       (step := fun ⟨n, pt, sibs⟩ acc l => F.wordPeelStep n pt sibs acc l)
-      (by polytime) (by polytime) (by polytime) hstep
-      (fun a consumed state => state.length = consumed.length ∧ ∀ w ∈ state, w.length = param a)
-      (fun _ => ⟨rfl, by simp⟩)
-      (fun a _ _ _ _ hinv => ⟨by simp [wordPeelStep, hinv.1], fun w hw => by
-        simp only [wordPeelStep, List.mem_append, List.mem_singleton] at hw
-        rcases hw with hw | rfl
-        · exact hinv.2 w hw
-        · exact BitString.length_listXor _ _⟩)
-      (size := fun a => F.d (param a) * (2 * param a + 1))
-      (by growth_poly)
-      (fun a _ _ hpre hinv => length_encList_le_mul encBits
-        (hinv.1 ▸ hpre.length_le.trans (by simp))
-        fun w hw => by simp only [encBits_apply, hinv.2 w hw, le_rfl])).1
-  exact GGM.encPuncturedKeyWord_mk_polyTime
-    (ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hparam) (.const 0) hpoint) hfold
+      .id' (by realize_ppt) (.const []) (by realize_ppt [wordPeelStep])
+      (growth := fun p => 2 * p.1 + 1) (by growth_poly) fun p state l _ => ?_)
+  simp [wordPeelStep]
 
 /-- `F.wordTreeLeaves` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordTreeLeaves (hF : F.IsEfficient) {param : α → ℕ} {seed : α → List Bool}
@@ -825,11 +693,9 @@ theorem poly_wordTreeLeaves (hF : F.IsEfficient) {param : α → ℕ} {seed : α
     (hseed : ComputableInPolyTime seed encIn encBits) :
     ComputableInPolyTime (fun a => F.wordTreeLeaves (param a) (seed a))
       encIn (encList encBits) := by
-  have _ := GGM.computableInPolyTime_eval hF.generator
-  have hstep : ComputableInPolyTime (fun ⟨a, x⟩ => GGM.eval F.generator (seed a) x)
-      (encProd encIn encBits) encBits := by polytime
-  exact ComputableInPolyTime.mapWithInput
-    (poly_bitsEnumList_le hF.twoPowD hparam (hF.ot.d.comp hparam) (fun _ => le_rfl)) hstep
+  have := GGM.computableInPolyTime_eval hF.generator
+  have := poly_bitsEnumList_le hF.twoPowD hparam (hF.ot.d.comp hparam) fun _ => le_rfl
+  realize_ppt [wordTreeLeaves]
 
 /-- `F.wordTreeMsgSum` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordTreeMsgSum (hF : F.IsEfficient) {param : α → ℕ} {wBase sC : α → List Bool}
@@ -837,11 +703,8 @@ theorem poly_wordTreeMsgSum (hF : F.IsEfficient) {param : α → ℕ} {wBase sC 
     (hwB : ComputableInPolyTime wBase encIn encBits)
     (hsC : ComputableInPolyTime sC encIn encBits) :
     ComputableInPolyTime (fun a => F.wordTreeMsgSum (param a) (wBase a) (sC a)) encIn encBits := by
-  have _ := hF.ring.wordAdd
-  have _ := hF.ring.wordNeg
-  have _ := BitRingFamily.poly_wordSum hF.ring hparam (poly_wordTreeLeaves hF hparam hsC)
-  unfold wordTreeMsgSum BitRingFamily.wordSub
-  polytime
+  have := BitRingFamily.poly_wordSum hF.ring hparam (poly_wordTreeLeaves hF hparam hsC)
+  realize_ppt [wordTreeMsgSum, BitRingFamily.wordSub]
 
 /-- `F.wordPuncLeavesAt` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordPuncLeavesAt (hF : F.IsEfficient) {param : α → ℕ}
@@ -852,14 +715,9 @@ theorem poly_wordPuncLeavesAt (hF : F.IsEfficient) {param : α → ℕ}
     (hat : ComputableInPolyTime atVal encIn encBits) :
     ComputableInPolyTime (fun a => F.wordPuncLeavesAt (param a) (pk a) (αC a) (atVal a))
       encIn (encList encBits) := by
-  have _ := hF.ring.wordZero
-  have _ := GGM.computableInPolyTime_ggmEvalPuncWord hF.generator
-  have hstep : ComputableInPolyTime (fun ⟨a, x⟩ =>
-      if x == αC a then atVal a
-      else (GGM.ggmEvalPuncWord F.generator (pk a) x).getD (F.R.wordZero (param a)))
-      (encProd encIn encBits) encBits := by polytime
-  exact ComputableInPolyTime.mapWithInput
-    (poly_bitsEnumList_le hF.twoPowD hparam (hF.ot.d.comp hparam) (fun _ => le_rfl)) hstep
+  have := GGM.computableInPolyTime_ggmEvalPuncWord hF.generator
+  have := poly_bitsEnumList_le hF.twoPowD hparam (hF.ot.d.comp hparam) fun _ => le_rfl
+  realize_ppt [wordPuncLeavesAt]
 
 /-- `F.wordSenderOut` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordSenderOut (hF : F.IsEfficient) {param : α → ℕ}
@@ -872,22 +730,14 @@ theorem poly_wordSenderOut (hF : F.IsEfficient) {param : α → ℕ}
     ComputableInPolyTime (fun a =>
       F.wordSenderOut (param a) (vBase a) (point a) (sibSums a) (msgSum a))
       encIn (encList encBits) := by
-  have _ := hF.ring.wordAdd
-  have _ := hF.ring.wordNeg
-  have hαC := ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hparam) (.const 0) hpoint
-  have hpk := poly_wordPeelCopath hF hparam hαC hsib
-  have hsum := BitRingFamily.poly_wordSum hF.ring hparam
-    (poly_wordPuncLeavesAt hF hparam hpk hαC (hF.ring.wordZero.comp hparam))
-  have hvAlpha : ComputableInPolyTime (fun a =>
-      let αC := BitString.listRow (F.d (param a)) 0 (point a)
-      let pk := F.wordPeelCopath (param a) αC (sibSums a)
-      F.R.wordSub (param a) (F.R.wordSub (param a) (vBase a) (msgSum a))
-        (F.R.wordSum (param a) (F.wordPuncLeavesAt (param a) pk αC (F.R.wordZero (param a)))))
-      encIn encBits := by
-    have _ := hsum
-    unfold BitRingFamily.wordSub
-    polytime
-  exact poly_wordPuncLeavesAt hF hparam hpk hαC hvAlpha
+  have := poly_wordPeelCopath hF
+  have := BitRingFamily.poly_wordSum hF.ring (encIn := encProd encUnary (encList encBits))
+    (.fst _ _) (.snd _ _)
+  have : ComputableInPolyTime (fun ⟨n, pk, αC, atVal⟩ => F.wordPuncLeavesAt n pk αC atVal)
+      (encProd encUnary (encProd GGM.encPuncturedKeyWord (encProd encBits encBits)))
+      (encList encBits) :=
+    poly_wordPuncLeavesAt hF (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [wordSenderOut, BitRingFamily.wordSub]
 
 end PolyTime
 

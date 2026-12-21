@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Ring
 
 /-!
 # Interactive Single-Point VOLE (SPVOLE) from GGM Puncturable PRFs and Base-OT
@@ -204,14 +203,11 @@ theorem spvoleLevelSums_eq_sum {κ d : ℕ}
   induction d generalizing s with
   | zero => exact l.elim0
   | succ d ih =>
-    refine Fin.cases ?_ ?_ l
+    refine Fin.cases ?_ (fun l' => ?_) l
     · simp only [spvoleLevelSums, Fin.cases_zero, spvoleSubtreeLevelSum]
-      change BitString.block (G s) (finTwoEquiv.symm b) =
-        ∑ p : BitString 0, BitString.block (G (GGM.evalBits G s p)) (finTwoEquiv.symm b)
-      rw [Fintype.sum_unique]
-      rfl
-    · intro l'
-      simp only [spvoleLevelSums, Fin.cases_succ, ih, spvoleSubtreeLevelSum, Fin.val_succ]
+      exact (Fintype.sum_unique (fun p : BitString 0 =>
+        BitString.block (G (GGM.evalBits G s p)) (finTwoEquiv.symm b))).symm
+    · simp only [spvoleLevelSums, Fin.cases_succ, ih, spvoleSubtreeLevelSum, Fin.val_succ]
       rw [← Equiv.sum_comp (Fin.consEquiv fun _ : Fin (l'.val + 1) => Bool),
         Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
       rfl
@@ -229,44 +225,26 @@ theorem spvoleSibSumsOfCopath_eq_sum {κ d : ℕ}
   induction d with
   | zero => exact l.elim0
   | succ d ih =>
-    refine Fin.cases ?_ ?_ l
-    · change pk.copath 0 = pk.copath 0 + ∑ j : Fin 0,
-        spvoleSubtreeLevelSum G (pk.copath ⟨j.val, lt_trans j.isLt (Nat.zero_lt_succ d)⟩)
-          (0 - 1 - j.val) (!(pk.puncturedPoint 0))
-      simp
-    · intro l'
-      simp only [spvoleSibSumsOfCopath, Fin.cases_succ, spvoleLevelSums_eq_sum]
-      rw [ih ⟨Fin.tail pk.puncturedPoint, Fin.tail pk.copath⟩ l']
-      change (pk.copath l'.succ +
-          ∑ j : Fin l'.val,
-            spvoleSubtreeLevelSum G
-              (pk.copath ⟨j.val + 1, Nat.succ_lt_succ (lt_trans j.isLt l'.isLt)⟩)
-              (l'.val - 1 - j.val) (!(pk.puncturedPoint l'.succ))) +
-          spvoleSubtreeLevelSum G (pk.copath 0) l'.val (!(pk.puncturedPoint l'.succ)) =
-        pk.copath l'.succ +
-          ∑ j : Fin (l'.val + 1),
-            spvoleSubtreeLevelSum G (pk.copath ⟨j.val, lt_trans j.isLt l'.succ.isLt⟩)
-              (l'.val + 1 - 1 - j.val) (!(pk.puncturedPoint l'.succ))
-      rw [Fin.sum_univ_succ, add_assoc,
-        add_comm _ (spvoleSubtreeLevelSum G (pk.copath 0) l'.val _)]
-      congr 2
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [show l'.val - 1 - j.val = l'.val + 1 - 1 - (j.val + 1) by omega]
-      rfl
+    refine Fin.cases ?_ (fun l' => ?_) l
+    · simp only [spvoleSibSumsOfCopath, Fin.cases_zero]
+      exact (add_zero _).symm.trans (congrArg _ (Finset.sum_eq_zero fun j _ =>
+        absurd j.isLt (Nat.not_lt_zero _)).symm)
+    simp only [spvoleSibSumsOfCopath, Fin.cases_succ, spvoleLevelSums_eq_sum,
+      ih ⟨Fin.tail pk.puncturedPoint, Fin.tail pk.copath⟩ l', Fin.val_succ, Fin.sum_univ_succ,
+      Fin.tail, Fin.val_zero, Nat.add_sub_cancel, Nat.sub_zero, add_assoc]
+    rw [add_comm (∑ _, _)]
+    congr 2
+    exact Finset.sum_congr rfl fun j _ => by simp [Nat.sub_sub, add_comm 1]
 
 /-- Peeling after reconstructing level sums recovers `pk` identically. -/
 theorem spvolePeelCopath_sibSumsOfCopath {κ d : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (pk : PuncturedKey κ d) :
     spvolePeelCopath G pk.puncturedPoint (spvoleSibSumsOfCopath G pk) = pk := by
   induction d with
-  | zero =>
-    ext i <;> exact i.elim0
+  | zero => ext i <;> exact i.elim0
   | succ d ih =>
     simp only [spvolePeelCopath, spvoleSibSumsOfCopath, Fin.cases_zero, Fin.cases_succ,
-      BitString.add_cancel_right]
-    have hsub := ih ⟨Fin.tail pk.puncturedPoint, Fin.tail pk.copath⟩
-    dsimp only at hsub
-    rw [hsub]
+      BitString.add_cancel_right, ih ⟨Fin.tail pk.puncturedPoint, Fin.tail pk.copath⟩]
     exact PuncturedKey.ext rfl (Fin.cons_self_tail pk.copath)
 
 /-- Reconstructing level sums after peeling recovers `sibSums` identically. -/
@@ -275,25 +253,14 @@ theorem spvoleSibSumsOfCopath_peelCopath {κ d : ℕ}
     (α : BitString d) (sibSums : Fin d → BitString κ) :
     spvoleSibSumsOfCopath G (spvolePeelCopath G α sibSums) = sibSums := by
   induction d with
-  | zero =>
-    funext i
-    exact i.elim0
+  | zero => exact funext fun i => i.elim0
   | succ d ih =>
-    funext i
-    refine Fin.cases ?_ ?_ i
-    · simp [spvoleSibSumsOfCopath, spvolePeelCopath]
-    · intro l
-      simp only [spvoleSibSumsOfCopath, spvolePeelCopath, Fin.cases_succ, Fin.cons_zero,
-        Fin.tail_cons]
-      have hsub :
-          (⟨Fin.tail α, (spvolePeelCopath G (Fin.tail α) fun k =>
-              sibSums k.succ + spvoleLevelSums G d (sibSums 0) k (!(α k.succ))).copath⟩ :
-            PuncturedKey κ d) =
-          spvolePeelCopath G (Fin.tail α) fun k =>
-            sibSums k.succ + spvoleLevelSums G d (sibSums 0) k (!(α k.succ)) :=
-        PuncturedKey.ext (puncturedPoint_spvolePeelCopath G _ _).symm rfl
-      rw [hsub, ih]
-      exact BitString.add_cancel_right _ _
+    refine funext (Fin.cases (by simp [spvoleSibSumsOfCopath, spvolePeelCopath]) fun l => ?_)
+    simp only [spvoleSibSumsOfCopath, spvolePeelCopath, Fin.cases_succ, Fin.cons_zero,
+      Fin.tail_cons]
+    rw [show (⟨Fin.tail α, _⟩ : PuncturedKey κ d) = _ from
+      PuncturedKey.ext (puncturedPoint_spvolePeelCopath G _ _).symm rfl, ih]
+    exact BitString.add_cancel_right _ _
 
 /-- Reconstructing level sums from `ggmPuncture G s α` yields `spvoleSibSums G s α`. -/
 theorem spvoleSibSumsOfCopath_ggmPuncture {κ d : ℕ}
@@ -301,27 +268,17 @@ theorem spvoleSibSumsOfCopath_ggmPuncture {κ d : ℕ}
     (s : BitString κ) (α : BitString d) :
     spvoleSibSumsOfCopath G (ggmPuncture G s α) = spvoleSibSums G s α := by
   induction d generalizing s with
-  | zero =>
-    funext i
-    exact i.elim0
+  | zero => exact funext fun i => i.elim0
   | succ d ih =>
-    funext i
-    refine Fin.cases ?_ ?_ i
-    · simp [spvoleSibSumsOfCopath, ggmPuncture, spvoleSibSums, spvoleLevelSums]
-    · intro l
-      simp only [spvoleSibSumsOfCopath, ggmPuncture, Fin.cases_succ, Fin.cons_zero, Fin.tail_cons,
-        spvoleSibSums, spvoleLevelSums]
-      have hsub :
-          (⟨Fin.tail α,
-              (ggmPuncture G (BitString.block (G s) (finTwoEquiv.symm (α 0)))
-                (Fin.tail α)).copath⟩ : PuncturedKey κ d) =
-          ggmPuncture G (BitString.block (G s) (finTwoEquiv.symm (α 0))) (Fin.tail α) :=
-        PuncturedKey.ext (puncturedPoint_ggmPuncture G _ _).symm rfl
-      rw [hsub, ih]
-      dsimp only [spvoleSibSums, Fin.tail]
-      cases α 0
-      · rfl
-      · exact add_comm _ _
+    refine funext (Fin.cases (by simp [spvoleSibSumsOfCopath, ggmPuncture, spvoleSibSums,
+      spvoleLevelSums]) fun l => ?_)
+    simp only [spvoleSibSumsOfCopath, ggmPuncture, Fin.cases_succ, Fin.cons_zero, Fin.tail_cons,
+      spvoleSibSums, spvoleLevelSums]
+    rw [show (⟨Fin.tail α, _⟩ : PuncturedKey κ d) = _ from
+      PuncturedKey.ext (puncturedPoint_ggmPuncture G _ _).symm rfl, ih]
+    cases α 0
+    · rfl
+    · exact add_comm _ _
 
 /-- Peeling the honest off-path level sums `spvoleSibSums G s α` recovers `ggmPuncture G s α`. -/
 theorem spvolePeelCopath_sibSums {κ d : ℕ}
@@ -361,8 +318,7 @@ theorem spvoleEvalPunc_ggmPuncture {κ d : ℕ} {F : Type*} [Zero F]
       if x = α then 0 else leaf (GGM.evalBits G s x) := by
   by_cases hx : x = α
   · subst hx
-    simp only [↓reduceIte]
-    simpa only [puncturedPoint_ggmPuncture] using
+    simpa only [↓reduceIte, puncturedPoint_ggmPuncture] using
       spvoleEvalPunc_puncturedPoint G leaf (ggmPuncture G s x)
   · simp [spvoleEvalPunc, hx, ggmEvalPunc_of_ne G s hx]
 
@@ -535,6 +491,16 @@ end ProtocolDefinitions
 
 section ProtocolProofs
 
+private theorem add_sum_erase_spvoleEvalPunc_ggmPuncture {κ d : ℕ} {F : Type*} [AddCommMonoid F]
+    (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
+    (s : BitString κ) (α : BitString d) :
+    leaf (GGM.evalBits G s α) +
+        ∑ y ∈ Finset.univ.erase α, spvoleEvalPunc G leaf (ggmPuncture G s α) y =
+      ∑ x : BitString d, leaf (GGM.evalBits G s x) := by
+  rw [Finset.sum_congr rfl (g := fun y => leaf (GGM.evalBits G s y)) fun y hy => by
+    simp [spvoleEvalPunc_ggmPuncture, (Finset.mem_erase.mp hy).1]]
+  exact Finset.add_sum_erase Finset.univ (fun x => leaf (GGM.evalBits G s x)) (Finset.mem_univ α)
+
 /-- Exact algebraic correctness identity over any commutative ring `F`: when `wBase = uBase * Δ +
 vBase` and OT delivers the honest sibling level sums `spvoleSibSums G s α`, `spvoleSenderOut`
 yields `leaf (GGM.evalBits G s x) - (if x = α then uBase else 0) * Δ` at every `x : BitString d`.
@@ -548,19 +514,13 @@ theorem spvoleSenderOut_eq_honest {κ d : ℕ} {F : Type} [CommRing F]
       fun x => leaf (GGM.evalBits G s x) - (if x = α then uBase else 0) * Δ := by
   funext x
   dsimp only [spvoleSenderOut]
+  rw [spvolePeelCopath_sibSums]
   by_cases hx : x = α
   · subst hx
-    have hsum : ∑ y ∈ Finset.univ.erase x,
-        spvoleEvalPunc G leaf (spvolePeelCopath G x (spvoleSibSums G s x)) y =
-        ∑ y ∈ Finset.univ.erase x, leaf (GGM.evalBits G s y) :=
-      Finset.sum_congr rfl fun y hy => by
-        simp [spvoleEvalPunc_peelCopath_sibSums, (Finset.mem_erase.mp hy).1]
-    have hsplit : ∑ y : BitString d, leaf (GGM.evalBits G s y) =
-        leaf (GGM.evalBits G s x) + ∑ y ∈ Finset.univ.erase x, leaf (GGM.evalBits G s y) :=
-      (Finset.add_sum_erase Finset.univ _ (Finset.mem_univ x)).symm
-    simp only [↓reduceIte, hsum, hsplit, hwBase]
+    rw [← add_sum_erase_spvoleEvalPunc_ggmPuncture G leaf s x, hwBase]
+    simp only [↓reduceIte]
     ring
-  · simp only [hx, ↓reduceIte, zero_mul, sub_zero, spvoleEvalPunc_peelCopath_sibSums]
+  · simp [hx, spvoleEvalPunc_ggmPuncture]
 
 /-- **SPVOLE Correctness (pointwise, general `ot.failProb`):** when `wBase = uBase * Δ + vBase`,
 the VOLE relation `∀ x, out.w x = out.u x * Δ + out.v x` fails with probability at most
@@ -572,29 +532,16 @@ theorem spvoleExec_correct_prob {κ d : ℕ} {F TrOTS TrOTR : Type} [CommRing F]
     (ProbComp.eval (spvoleExec G leaf ot wBase α uBase vBase)).toOuterMeasure
         {out | ∃ x, out.w x ≠ out.u x * Δ + out.v x} ≤
       (ot.failProb : ℝ≥0∞) := by
-  simp only [spvoleExec, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  simp only [spvoleExec, pmf_norm, ProbComp.eval_uniform]
   refine PMF.toOuterMeasure_bind_le _ _ _ fun s => ?_
-  have hsub :
-      (fun otRes : BaseOTResult d (BitString κ) TrOTS TrOTR =>
-        let w : BitString d → F := fun x => leaf (GGM.evalBits G s x)
-        let msgSum : F := wBase - ∑ x : BitString d, w x
-        let u : BitString d → F := fun x => if x = α then uBase else 0
-        let v := spvoleSenderOut G leaf vBase α otRes.chosen msgSum
-        (⟨w, ⟨s, wBase, otRes.senderTranscript⟩, u, v,
-          ⟨α, uBase, vBase, otRes.chosen, otRes.receiverTranscript, msgSum, v⟩⟩ :
-          SPVOLEExecOut κ d F TrOTS TrOTR)) ⁻¹'
-        {out | ∃ x, out.w x ≠ out.u x * Δ + out.v x} ⊆
-      {res | res.chosen ≠ spvoleSibSums G s α} := by
-    intro otRes ⟨x, hx⟩ heq
-    apply hx
-    dsimp only
-    rw [heq, spvoleSenderOut_eq_honest G leaf hwBase s α]
-    ring
-  change ((ProbComp.eval (ot.exec (spvoleLevelSums G d s) (fun l => !(α l)))).map _).toOuterMeasure
-      _ ≤ _
-  rw [PMF.toOuterMeasure_map_apply]
-  exact (MeasureTheory.measure_mono hsub).trans
+  rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, PMF.toOuterMeasure_map_apply]
+  refine le_trans
+    (MeasureTheory.measure_mono (t := {res | res.chosen ≠ spvoleSibSums G s α})
+      fun otRes ⟨x, hx⟩ heq => hx ?_)
     (ot.toOuterMeasure_chosen_ne_le (spvoleLevelSums G d s) (fun l => !(α l)))
+  dsimp only [Set.mem_preimage, Set.mem_ofPred_eq] at hx ⊢
+  rw [heq, spvoleSenderOut_eq_honest G leaf hwBase s α]
+  ring
 
 /-- **SPVOLE Correctness as `VOLECorrelation.Valid`:** `(out.toVOLECorrelation Δ).Valid` fails
 with probability at most `ot.failProb`. -/
@@ -605,15 +552,11 @@ theorem spvoleExec_correct_prob_valid {κ d : ℕ} {F TrOTS TrOTR : Type} [CommR
     (ProbComp.eval (spvoleExec G leaf ot wBase α uBase vBase)).toOuterMeasure
         {out | ¬ (out.toVOLECorrelation Δ).Valid} ≤
       (ot.failProb : ℝ≥0∞) := by
-  have heq : {out : SPVOLEExecOut κ d F TrOTS TrOTR | ¬ (out.toVOLECorrelation Δ).Valid} =
-      {out | ∃ x, out.w x ≠ out.u x * Δ + out.v x} := by
-    ext out
-    simp only [Set.mem_ofPred_eq, VOLECorrelation.Valid, SPVOLEExecOut.toVOLECorrelation,
-      not_forall]
-    exact ⟨fun ⟨i, hi⟩ => ⟨(BitString.equivFin d).symm i, hi⟩,
-      fun ⟨x, hx⟩ => ⟨BitString.equivFin d x, by simpa using hx⟩⟩
-  rw [heq]
-  exact spvoleExec_correct_prob G leaf ot hwBase α
+  refine le_trans (MeasureTheory.measure_mono fun out h => ?_)
+    (spvoleExec_correct_prob G leaf ot hwBase α)
+  simp only [Set.mem_ofPred_eq, VOLECorrelation.Valid, SPVOLEExecOut.toVOLECorrelation,
+    Function.comp_apply, not_forall] at h ⊢
+  exact Exists.elim h fun i hi => ⟨(BitString.equivFin d).symm i, hi⟩
 
 /-- **SPVOLE Support Correctness (`ot.failProb = 0`):** every supported execution produces a
 valid length-`2 ^ d` `VOLECorrelation F (2 ^ d)`. -/
@@ -711,25 +654,13 @@ theorem spvoleExec_eval_sender_otSim_eq {κ d : ℕ} {F TrOTR : Type} [CommRing 
             (spvoleSibSums G s α, trR))) =
       (pprfRealDist G α).bind fun p =>
         ProbComp.eval (spvoleToPPRFDist G leaf simOTR wBase α uBase vBase D p) := by
-  simp only [pprfRealDist, spvoleToPPRFDist, spvoleToOTRecvDist, pmf_norm]
+  simp only [pprfRealDist, spvoleToPPRFDist, spvoleToOTRecvDist, pmf_norm,
+    spvoleSibSumsOfCopath_ggmPuncture, add_sum_erase_spvoleEvalPunc_ggmPuncture]
   refine congrArg (PMF.bind _) (funext fun s => ?_)
   have hw : (fun x => if x = α then leaf (GGM.evalBits G s α)
-      else spvoleEvalPunc G leaf (ggmPuncture G s α) x) =
-      fun x => leaf (GGM.evalBits G s x) := by
-    funext x
-    by_cases hx : x = α
-    · subst hx; simp
-    · simp [hx, spvoleEvalPunc_ggmPuncture]
-  have hsum : leaf (GGM.evalBits G s α) +
-      ∑ y ∈ Finset.univ.erase α, spvoleEvalPunc G leaf (ggmPuncture G s α) y =
-      ∑ x : BitString d, leaf (GGM.evalBits G s x) := by
-    have herase : ∑ y ∈ Finset.univ.erase α, spvoleEvalPunc G leaf (ggmPuncture G s α) y =
-        ∑ y ∈ Finset.univ.erase α, leaf (GGM.evalBits G s y) :=
-      Finset.sum_congr rfl fun y hy => by
-        simp [spvoleEvalPunc_ggmPuncture, (Finset.mem_erase.mp hy).1]
-    rw [herase, Finset.add_sum_erase Finset.univ (fun x => leaf (GGM.evalBits G s x))
-      (Finset.mem_univ α)]
-  simp only [spvoleSibSumsOfCopath_ggmPuncture, hw, hsum]
+      else spvoleEvalPunc G leaf (ggmPuncture G s α) x) = fun x => leaf (GGM.evalBits G s x) :=
+    funext fun x => by split_ifs with hx <;> simp [hx, spvoleEvalPunc_ggmPuncture]
+  simp only [hw]
 
 /-- Exact bijection equating `spvoleToPPRFDist` on `pprfIdealDist G α` with `spvoleSenderSim`
 paired with the honest receiver share `w x = u x * Δ + v x` over any finite commutative ring `F`.
@@ -747,27 +678,17 @@ theorem spvoleToPPRFDist_ideal_eq_sim {κ d : ℕ} {F TrOTR : Type} [CommRing F]
   simp only [pprfIdealDist, spvoleToPPRFDist, spvoleSenderSim, pmf_norm, ProbComp.eval_uniform]
   refine congrArg (PMF.bind _) (funext fun s' => ?_)
   set S : F := ∑ y ∈ Finset.univ.erase α, spvoleEvalPunc G leafEquiv (ggmPuncture G s' α) y
-  let eMsg : BitString κ ≃ F := leafEquiv.trans
-    { toFun := fun t => wBase - (t + S)
-      invFun := fun m => wBase - m - S
-      left_inv := fun t => by ring
-      right_inv := fun m => by ring }
+  let eMsg : BitString κ ≃ F := leafEquiv.trans ((Equiv.addRight S).trans (Equiv.subLeft wBase))
   relabel_uniform eMsg with y
   simp only [spvoleSibSumsOfCopath_ggmPuncture]
-  refine congrArg (PMF.bind _) (funext fun trOT => ?_)
-  have hw : (fun x => if x = α then leafEquiv y
-      else spvoleEvalPunc G leafEquiv (ggmPuncture G s' α) x) =
-      fun x => (if x = α then uBase else 0) * Δ +
-        spvoleSenderOut G leafEquiv vBase α (spvoleSibSums G s' α) (eMsg y) x := by
-    funext x
-    dsimp only [spvoleSenderOut, eMsg, S]
-    rw [spvolePeelCopath_sibSums]
-    by_cases hx : x = α
-    · subst hx
-      simp only [↓reduceIte, Equiv.trans_apply, Equiv.coe_fn_mk, hwBase]
-      ring
-    · simp [hx]
-  simp only [hw, eMsg, Equiv.trans_apply, Equiv.coe_fn_mk, S]
+  refine congrArg (PMF.bind _) (funext fun trOT =>
+    congrArg (ProbComp.eval ∘ D) (Prod.ext rfl (funext fun x => ?_)))
+  simp only [spvoleSenderOut, spvolePeelCopath_sibSums, eMsg, Equiv.trans_apply,
+    Equiv.coe_addRight, Equiv.subLeft_apply, S]
+  split_ifs
+  · rw [hwBase]
+    ring
+  · simp
 
 /-- **Concrete Semi-Honest Corrupted VOLE-Sender Reduction:** over any finite commutative ring `F`
 with leaf bijection `leafEquiv : BitString κ ≃ F`, compares the real SPVOLE execution against
@@ -797,9 +718,7 @@ theorem spvoleExec_corruptSenderAdvantage_le {κ d : ℕ} {F TrOTS TrOTR : Type}
         ((pprfIdealDist G α).bind fun p =>
           ProbComp.eval (spvoleToPPRFDist G leafEquiv simOTR wBase α uBase vBase D p)) := by
   rw [spvoleExec_eval_sender_real_eq, ← spvoleToPPRFDist_ideal_eq_sim G leafEquiv simOTR hwBase]
-  refine (Game.advantage_triangle _ ((pprfRealDist G α).bind fun p =>
-      ProbComp.eval (spvoleToPPRFDist G leafEquiv simOTR wBase α uBase vBase D p)) _).trans ?_
-  refine add_le_add ?_ le_rfl
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add ?_ le_rfl)
   rw [← spvoleExec_eval_sender_otSim_eq G leafEquiv simOTR wBase α uBase vBase D]
   exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.HashFamily
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import CslibFrontier.Probability.HashFamily.Collisions
-import Mathlib.Tactic.Module
 
 /-!
 # KOS consistency affine extractor and exact binomial loss
@@ -132,17 +131,13 @@ theorem eq_of_eval_eq {F V : Type*} [Field F] [AddCommGroup V] [Module F V]
     {line₁ line₂ : KOSLine V} {Δ₀ Δ₁ : F} (hne : Δ₀ ≠ Δ₁)
     (h₀ : line₁.eval Δ₀ = line₂.eval Δ₀) (h₁ : line₁.eval Δ₁ = line₂.eval Δ₁) :
     line₁ = line₂ := by
-  have hd : Δ₀ - Δ₁ ≠ 0 := sub_ne_zero.mpr hne
-  have hsub : (Δ₀ - Δ₁) • (line₁.slope - line₂.slope) = 0 := by
-    calc
-      (Δ₀ - Δ₁) • (line₁.slope - line₂.slope)
-          = (line₁.eval Δ₀ - line₁.eval Δ₁) - (line₂.eval Δ₀ - line₂.eval Δ₁) := by
-            simp only [KOSLine.eval]
-            module
-      _ = 0 := by rw [h₀, h₁, sub_self]
-  have hslope : line₁.slope = line₂.slope :=
-    sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_left hd)
-  exact KOSLine.ext hslope (by simpa [KOSLine.eval, hslope] using h₀)
+  have hsub : (Δ₀ - Δ₁) • (line₁.slope - line₂.slope) =
+      (line₁.eval Δ₀ - line₂.eval Δ₀) - (line₁.eval Δ₁ - line₂.eval Δ₁) := by
+    simp only [KOSLine.eval]
+    module
+  rw [h₀, h₁, sub_self, sub_self, sub_self, smul_eq_zero, sub_eq_zero, sub_eq_zero] at hsub
+  have hslope : line₁.slope = line₂.slope := hsub.resolve_left hne
+  exact KOSLine.ext hslope (by simpa only [KOSLine.eval, hslope, add_right_inj] using h₀)
 
 end KOSLine
 
@@ -174,35 +169,20 @@ private theorem interpolateKOSLine_eval_left (p₀ p₁ : F × V) :
     (interpolateKOSLine p₀ p₁).eval p₀.1 = p₀.2 := by
   simp [interpolateKOSLine, KOSLine.eval]
 
-private theorem interpolateKOSLine_eval_right {p₀ p₁ : F × V} (hne : p₁.1 ≠ p₀.1) :
-    (interpolateKOSLine p₀ p₁).eval p₁.1 = p₁.2 := by
-  have hd : p₁.1 - p₀.1 ≠ 0 := sub_ne_zero.mpr hne
-  calc
-    (interpolateKOSLine p₀ p₁).eval p₁.1
-        = p₀.2 + ((p₁.1 - p₀.1) * (p₁.1 - p₀.1)⁻¹) • (p₁.2 - p₀.2) := by
-          simp only [interpolateKOSLine, KOSLine.eval, smul_smul]
-          module
-    _ = p₁.2 := by
-          rw [mul_inv_cancel₀ hd, one_smul, add_sub_cancel]
-
 private theorem interpolateKOSLine_eval_eq_iff {p₀ p₁ : F × V} (hne : p₁.1 ≠ p₀.1) (p₂ : F × V) :
     (interpolateKOSLine p₀ p₁).eval p₂.1 = p₂.2 ↔ kosAffineDefect p₀ p₁ p₂ = 0 := by
   have hd : p₁.1 - p₀.1 ≠ 0 := sub_ne_zero.mpr hne
   have hdiff : (interpolateKOSLine p₀ p₁).eval p₂.1 - p₂.2 =
       -(p₁.1 - p₀.1)⁻¹ • kosAffineDefect p₀ p₁ p₂ := by
-    calc
-      (interpolateKOSLine p₀ p₁).eval p₂.1 - p₂.2
-          = (p₂.1 - p₀.1) • ((p₁.1 - p₀.1)⁻¹ • (p₁.2 - p₀.2)) - (p₂.2 - p₀.2) := by
-            simp only [interpolateKOSLine, KOSLine.eval]
-            module
-      _ = (p₂.1 - p₀.1) • ((p₁.1 - p₀.1)⁻¹ • (p₁.2 - p₀.2)) -
-            ((p₁.1 - p₀.1)⁻¹ * (p₁.1 - p₀.1)) • (p₂.2 - p₀.2) := by
-            rw [inv_mul_cancel₀ hd, one_smul]
-      _ = -(p₁.1 - p₀.1)⁻¹ • kosAffineDefect p₀ p₁ p₂ := by
-            simp only [kosAffineDefect, smul_smul]
-            module
+    simp only [interpolateKOSLine, KOSLine.eval, kosAffineDefect, smul_sub, smul_smul,
+      neg_mul, inv_mul_cancel₀ hd, neg_smul, one_smul]
+    module
   rw [← sub_eq_zero, hdiff, neg_smul, neg_eq_zero, smul_eq_zero]
-  simp [inv_ne_zero hd]
+  simp [hd]
+
+private theorem interpolateKOSLine_eval_right {p₀ p₁ : F × V} (hne : p₁.1 ≠ p₀.1) :
+    (interpolateKOSLine p₀ p₁).eval p₁.1 = p₁.2 :=
+  (interpolateKOSLine_eval_eq_iff hne p₁).mpr (by simp [kosAffineDefect])
 
 private theorem map_kosAffineDefect_eq_zero_of_collinear (h : V →ₗ[F] W) {target : KOSLine W}
     {p₀ p₁ p₂ : F × V} (h₀ : h p₀.2 = target.eval p₀.1) (h₁ : h p₁.2 = target.eval p₁.1)
@@ -217,16 +197,6 @@ theorem kosAffineDefect_eq_zero_of_eval_eq {line : KOSLine V} {p₀ p₁ p₂ : 
     kosAffineDefect p₀ p₁ p₂ = 0 :=
   map_kosAffineDefect_eq_zero_of_collinear LinearMap.id h₀.symm h₁.symm h₂.symm
 
-private theorem kosAffineDefect_swap₁₂ (p₀ p₁ p₂ : F × V) :
-    kosAffineDefect p₀ p₂ p₁ = -kosAffineDefect p₀ p₁ p₂ := by
-  simp only [kosAffineDefect]
-  module
-
-private theorem kosAffineDefect_swap₀₁ (p₀ p₁ p₂ : F × V) :
-    kosAffineDefect p₁ p₀ p₂ = -kosAffineDefect p₀ p₁ p₂ := by
-  simp only [kosAffineDefect]
-  module
-
 /-- Bad-triple predicate (step corresponding to Bad event 2 in [BaumEtAl2026FAEST], Lemma 10.26,
 p. 98): three openings in `responses` at pairwise distinct challenges have a nonzero
 `kosAffineDefect` mapped to `0` by `h`. -/
@@ -239,14 +209,11 @@ p. 98): three openings in `responses` at pairwise distinct challenges have a non
 never satisfy `HasKOSBadTriple`. -/
 theorem not_hasKOSBadTriple_of_length_le_two (h : V →ₗ[F] W) {responses : List (F × V)}
     (hlen : responses.length ≤ 2) : ¬ HasKOSBadTriple h responses := by
-  classical
-  rintro ⟨p₀, hp₀, p₁, hp₁, p₂, hp₂, hne₀₁, hne₀₂, hne₁₂, _, _⟩
-  have hsub : ({p₀.1, p₁.1, p₂.1} : Finset F) ⊆ (responses.map Prod.fst).toFinset := by
-    simp [Finset.insert_subset_iff, List.mem_map_of_mem hp₀, List.mem_map_of_mem hp₁,
-      List.mem_map_of_mem hp₂]
-  have hcard := (Finset.card_le_card hsub).trans (List.toFinset_card_le _)
-  rw [Finset.card_eq_three.mpr ⟨_, _, _, hne₀₁, hne₀₂, hne₁₂, rfl⟩, List.length_map] at hcard
-  omega
+  rintro ⟨_, hp₀, _, hp₁, _, hp₂, hne₀₁, hne₀₂, hne₁₂, _, _⟩
+  obtain ⟨i₀, rfl⟩ := List.mem_iff_get.mp hp₀
+  obtain ⟨i₁, rfl⟩ := List.mem_iff_get.mp hp₁
+  obtain ⟨i₂, rfl⟩ := List.mem_iff_get.mp hp₂
+  grind
 
 /-- Shared accepted-opening selector for `kosExtract` and `kosFailureWitness`: filters `responses`
 to openings satisfying `h p.2 = target.eval p.1` and searches the tail for a second distinct
@@ -277,13 +244,11 @@ private theorem selectAccepted_eq_some_none [DecidableEq F] [DecidableEq W]
   cases hfilt : responses.filter (fun p => decide (h p.2 = target.eval p.1)) with
   | nil => simp [selectAccepted, hfilt] at hsel
   | cons q₀ rest =>
-    simp only [selectAccepted, hfilt, Option.some.injEq, Prod.mk.injEq] at hsel
-    obtain ⟨rfl, hfind⟩ := hsel
-    obtain ⟨hp₀, h₀⟩ := List.mem_filter.mp (hfilt ▸ List.mem_cons_self)
-    refine ⟨hp₀, of_decide_eq_true h₀, fun p hp hhash => ?_⟩
-    rcases List.mem_cons.mp (hfilt ▸ List.mem_filter.mpr ⟨hp, decide_eq_true hhash⟩) with rfl | hr
-    · rfl
-    · simpa using List.find?_eq_none.mp hfind p hr
+    simp only [selectAccepted, hfilt, Option.some.injEq, Prod.mk.injEq, List.find?_eq_none,
+      decide_eq_true_eq] at hsel
+    have hmem : ∀ p, p ∈ q₀ :: rest ↔ p ∈ responses ∧ h p.2 = target.eval p.1 := by
+      simp [← hfilt]
+    grind
 
 omit [AddCommGroup V] [Module F V] in
 private theorem selectAccepted_eq_some_some [DecidableEq F] [DecidableEq W]
@@ -295,12 +260,12 @@ private theorem selectAccepted_eq_some_some [DecidableEq F] [DecidableEq W]
   | nil => simp [selectAccepted, hfilt] at hsel
   | cons q₀ rest =>
     simp only [selectAccepted, hfilt, Option.some.injEq, Prod.mk.injEq] at hsel
-    obtain ⟨rfl, hfind⟩ := hsel
-    obtain ⟨hp₀, h₀⟩ := List.mem_filter.mp (hfilt.symm ▸ List.mem_cons_self)
-    obtain ⟨hp₁, h₁⟩ := List.mem_filter.mp
-      (hfilt.symm ▸ List.mem_cons_of_mem q₀ (List.mem_of_find?_eq_some hfind))
-    exact ⟨hp₀, of_decide_eq_true h₀, hp₁, of_decide_eq_true h₁,
-      by simpa using List.find?_some hfind⟩
+    have hmem : ∀ p, p ∈ q₀ :: rest ↔ p ∈ responses ∧ h p.2 = target.eval p.1 := by
+      simp [← hfilt]
+    have h1 := List.mem_of_find?_eq_some hsel.2
+    have hne := List.find?_some hsel.2
+    simp only [decide_eq_true_eq] at hne
+    grind
 
 /-- Executable, total KOS affine-line extractor ([BaumEtAl2026FAEST], §10.6, Lemma 10.26 and
 Corollary 10.27, pp. 97–99). Selects accepted openings via `selectAccepted` and handles `0`, `1`,
@@ -435,39 +400,22 @@ p. 98): two openings in `responses` share the same challenge `Δ` with distinct 
 
 private theorem kosAffineDefect_index_perm_eq_or_neg (responses : List (F × V))
     {i₀ i₁ i₂ j₀ j₁ j₂ : Fin responses.length}
-    (hset : ({i₀, i₁, i₂} : Finset (Fin responses.length)) = {j₀, j₁, j₂})
+    (hi₀ : i₀ ∈ ({j₀, j₁, j₂} : Finset _)) (hi₁ : i₁ ∈ ({j₀, j₁, j₂} : Finset _))
+    (hi₂ : i₂ ∈ ({j₀, j₁, j₂} : Finset _))
     (hi₀₁ : i₀ ≠ i₁) (hi₀₂ : i₀ ≠ i₂) (hi₁₂ : i₁ ≠ i₂) :
     kosAffineDefect (responses.get i₀) (responses.get i₁) (responses.get i₂) =
         kosAffineDefect (responses.get j₀) (responses.get j₁) (responses.get j₂) ∨
       kosAffineDefect (responses.get i₀) (responses.get i₁) (responses.get i₂) =
         -kosAffineDefect (responses.get j₀) (responses.get j₁) (responses.get j₂) := by
-  have hm₀ : i₀ ∈ ({j₀, j₁, j₂} : Finset (Fin responses.length)) := hset ▸ by simp
-  have hm₁ : i₁ ∈ ({j₀, j₁, j₂} : Finset (Fin responses.length)) := hset ▸ by simp
-  have hm₂ : i₂ ∈ ({j₀, j₁, j₂} : Finset (Fin responses.length)) := hset ▸ by simp
-  simp only [Finset.mem_insert, Finset.mem_singleton] at hm₀ hm₁ hm₂
-  rcases hm₀ with rfl | rfl | rfl <;>
-    rcases hm₁ with rfl | rfl | rfl <;>
-    rcases hm₂ with rfl | rfl | rfl
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hi₀ hi₁ hi₂
+  rcases hi₀ with rfl | rfl | rfl <;>
+    rcases hi₁ with rfl | rfl | rfl <;>
+    rcases hi₂ with rfl | rfl | rfl
   all_goals try contradiction
   · exact Or.inl rfl
-  · exact Or.inr (kosAffineDefect_swap₁₂ _ _ _)
-  · exact Or.inr (kosAffineDefect_swap₀₁ _ _ _)
   all_goals simp only [kosAffineDefect]
-  exacts [Or.inl (by module), Or.inl (by module), Or.inr (by module)]
-
-private noncomputable def chooseTriple {α : Type*} [DecidableEq α] {T : Finset α}
-    (hcard : T.card = 3) : α × α × α :=
-  let j₀ := Classical.choose (Finset.card_eq_three.mp hcard)
-  let h₁ := Classical.choose_spec (Finset.card_eq_three.mp hcard)
-  let j₁ := Classical.choose h₁
-  let h₂ := Classical.choose_spec h₁
-  let j₂ := Classical.choose h₂
-  (j₀, j₁, j₂)
-
-private theorem chooseTriple_spec {α : Type*} [DecidableEq α] {T : Finset α} (hcard : T.card = 3) :
-    T = {(chooseTriple hcard).1, (chooseTriple hcard).2.1, (chooseTriple hcard).2.2} :=
-  (Classical.choose_spec
-    (Classical.choose_spec (Classical.choose_spec (Finset.card_eq_three.mp hcard)))).2.2.2
+  exacts [Or.inr (by module), Or.inr (by module), Or.inl (by module),
+    Or.inl (by module), Or.inr (by module)]
 
 omit [Field F] [AddCommGroup V] [Module F V] [AddCommGroup W] [Module F W] in
 /-- Bad-pair union-bound step of [BaumEtAl2026FAEST], §10.6, Lemma 10.26 (Bad event 1, p. 98),
@@ -481,18 +429,15 @@ theorem toOuterMeasure_hasKOSBadPair_le
       ε * (responses.length.choose 2 : ℝ≥0∞) := by
   classical
   let S : Finset V := (responses.map Prod.snd).toFinset
-  have hsub : {s | HasKOSBadPair (h s) responses} ⊆ {s | ¬ Set.InjOn (h s) S} := by
-    rintro s ⟨p₀, hp₀, p₁, hp₁, _, hqne, hcoll⟩ hinj
-    exact hqne (hinj (List.mem_toFinset.mpr (List.mem_map_of_mem hp₀))
-      (List.mem_toFinset.mpr (List.mem_map_of_mem hp₁)) hcoll)
-  have hchoose : (S.card.choose 2 : ℝ≥0∞) ≤ (responses.length.choose 2 : ℝ≥0∞) :=
-    mod_cast Nat.choose_le_choose 2 ((List.toFinset_card_le _).trans_eq (List.length_map _))
-  calc
-    seed.toOuterMeasure {s | HasKOSBadPair (h s) responses}
-        ≤ seed.toOuterMeasure {s | ¬ Set.InjOn (h s) S} := seed.toOuterMeasure.mono hsub
-    _ ≤ (S.card.choose 2 : ℕ) * ε := hh.toOuterMeasure_not_injOn_le S
-    _ ≤ (responses.length.choose 2 : ℝ≥0∞) * ε := by gcongr
-    _ = ε * (responses.length.choose 2 : ℝ≥0∞) := mul_comm _ _
+  have hle := (MeasureTheory.measure_mono (s := {s | HasKOSBadPair (h s) responses})
+    (t := {s | ¬ Set.InjOn (h s) S}) fun s ⟨_, hp₀, _, hp₁, _, hqne, hcoll⟩ hinj =>
+      hqne (hinj (List.mem_toFinset.mpr (List.mem_map_of_mem hp₀))
+        (List.mem_toFinset.mpr (List.mem_map_of_mem hp₁)) hcoll)).trans
+    (hh.toOuterMeasure_not_injOn_le S)
+  rw [mul_comm]
+  refine hle.trans ?_
+  gcongr
+  exact (List.toFinset_card_le _).trans_eq (List.length_map _)
 
 /-- Bad-triple union-bound step of [BaumEtAl2026FAEST], §10.6, Lemma 10.26 (Bad event 2, p. 98):
 for any `ε`-universal linear hash family `H`, `HasKOSBadTriple (H s) responses` holds with seed
@@ -503,47 +448,32 @@ theorem toOuterMeasure_hasKOSBadTriple_le
     seed.toOuterMeasure {s | HasKOSBadTriple (H s) responses} ≤
       ε * (responses.length.choose 3 : ℝ≥0∞) := by
   classical
-  let triples : Finset (Finset (Fin responses.length)) :=
-    (Finset.univ : Finset (Fin responses.length)).powersetCard 3
-  let repDefect : {T // T ∈ triples} → V := fun ⟨T, hT⟩ =>
-    let u := chooseTriple (Finset.mem_powersetCard.mp hT).2
-    kosAffineDefect (responses.get u.1) (responses.get u.2.1) (responses.get u.2.2)
-  let badSet : {T // T ∈ triples} → Set Seed := fun T =>
-    {s | repDefect T ≠ 0 ∧ H s (repDefect T) = 0}
-  have hcover : {s | HasKOSBadTriple (H s) responses} ⊆
-      ⋃ T ∈ triples.attach, badSet T := by
-    rintro s ⟨p₀, hp₀, p₁, hp₁, p₂, hp₂, hne₀₁, hne₀₂, hne₁₂, hdef, hzero⟩
+  let triples := (Finset.univ : Finset (Fin responses.length)).powersetCard 3
+  let badSet (T : Finset (Fin responses.length)) : Set Seed :=
+    {s | ∃ i₀ ∈ T, ∃ i₁ ∈ T, ∃ i₂ ∈ T, i₀ ≠ i₁ ∧ i₀ ≠ i₂ ∧ i₁ ≠ i₂ ∧
+      kosAffineDefect (responses.get i₀) (responses.get i₁) (responses.get i₂) ≠ 0 ∧
+      H s (kosAffineDefect (responses.get i₀) (responses.get i₁) (responses.get i₂)) = 0}
+  refine ((MeasureTheory.measure_mono (t := ⋃ T ∈ triples, badSet T) ?_).trans
+    (MeasureTheory.measure_biUnion_finset_le triples badSet)).trans
+    ((Finset.sum_le_sum (g := fun _ => ε) fun T hT => ?_).trans_eq
+      (by simp [triples, Finset.card_powersetCard, mul_comm]))
+  · rintro s ⟨_, hp₀, _, hp₁, _, hp₂, hne₀₁, hne₀₂, hne₁₂, hdef, hzero⟩
     obtain ⟨i₀, rfl⟩ := List.mem_iff_get.mp hp₀
     obtain ⟨i₁, rfl⟩ := List.mem_iff_get.mp hp₁
     obtain ⟨i₂, rfl⟩ := List.mem_iff_get.mp hp₂
-    have hi₀₁ : i₀ ≠ i₁ := fun heq => hne₀₁ (by rw [heq])
-    have hi₀₂ : i₀ ≠ i₂ := fun heq => hne₀₂ (by rw [heq])
-    have hi₁₂ : i₁ ≠ i₂ := fun heq => hne₁₂ (by rw [heq])
-    have hT : ({i₀, i₁, i₂} : Finset (Fin responses.length)) ∈ triples :=
-      Finset.mem_powersetCard.mpr
-        ⟨Finset.subset_univ _, Finset.card_eq_three.mpr ⟨i₀, i₁, i₂, hi₀₁, hi₀₂, hi₁₂, rfl⟩⟩
-    refine Set.mem_iUnion₂.mpr ⟨⟨_, hT⟩, Finset.mem_attach _ _, ?_⟩
-    dsimp only [badSet, repDefect]
-    rcases kosAffineDefect_index_perm_eq_or_neg responses
-        (chooseTriple_spec (Finset.mem_powersetCard.mp hT).2) hi₀₁ hi₀₂ hi₁₂ with heq | hneg
-    · exact ⟨heq ▸ hdef, heq ▸ hzero⟩
-    · exact ⟨by rwa [hneg, neg_ne_zero] at hdef,
-        by rwa [hneg, map_neg, neg_eq_zero] at hzero⟩
-  have hterm (T : {T // T ∈ triples}) (_ : T ∈ triples.attach) :
-      seed.toOuterMeasure (badSet T) ≤ ε := by
-    by_cases hr : repDefect T = 0
-    · simp [badSet, hr]
-    · exact (seed.toOuterMeasure.mono fun s (hs : s ∈ badSet T) =>
-        hs.2.trans (map_zero (H s)).symm).trans (hH (repDefect T) 0 hr)
-  calc
-    seed.toOuterMeasure {s | HasKOSBadTriple (H s) responses}
-        ≤ seed.toOuterMeasure (⋃ T ∈ triples.attach, badSet T) :=
-        seed.toOuterMeasure.mono hcover
-    _ ≤ ∑ T ∈ triples.attach, seed.toOuterMeasure (badSet T) :=
-        MeasureTheory.measure_biUnion_finset_le triples.attach badSet
-    _ ≤ ∑ _T ∈ triples.attach, ε := Finset.sum_le_sum hterm
-    _ = ε * (responses.length.choose 3 : ℝ≥0∞) := by
-        simp [triples, Finset.card_powersetCard, mul_comm]
+    refine Set.mem_iUnion₂.mpr ⟨{i₀, i₁, i₂}, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
+      Finset.card_eq_three.mpr ⟨_, _, _, by grind, by grind, by grind, rfl⟩⟩,
+      i₀, by simp, i₁, by simp, i₂, by simp, by grind, by grind, by grind, hdef, hzero⟩
+  · obtain ⟨j₀, j₁, j₂, _, _, _, rfl⟩ :=
+      Finset.card_eq_three.mp (Finset.mem_powersetCard.mp hT).2
+    set d := kosAffineDefect (responses.get j₀) (responses.get j₁) (responses.get j₂)
+    have hsub : badSet {j₀, j₁, j₂} ⊆ {s | d ≠ 0 ∧ H s d = H s 0} := by
+      rintro s ⟨i₀, hi₀, i₁, hi₁, i₂, hi₂, hi₀₁, hi₀₂, hi₁₂, hdef, hzero⟩
+      rcases kosAffineDefect_index_perm_eq_or_neg responses hi₀ hi₁ hi₂ hi₀₁ hi₀₂ hi₁₂
+        with h | h <;> simp_all [d, map_zero]
+    by_cases hd : d = 0
+    · simp [Set.eq_empty_of_subset_empty (hsub.trans (by simp [hd]))]
+    · exact (MeasureTheory.measure_mono fun s hs => (hsub hs).2).trans (hH d 0 hd)
 
 /-- Abstract response-graph step toward [BaumEtAl2026FAEST], §10.6, Corollary 10.27 (pp. 98–99),
 not the concrete `VOLEHash` / Lemma 10.19 endpoint (which remains open under #4987): when
@@ -578,45 +508,27 @@ theorem toOuterMeasure_kosExtract_failure_le [DecidableEq F] [DecidableEq W]
         p ∈ responses ∧ H s p.2 = target.eval p.1 ∧
           (kosExtract (H s) responses target).eval p.1 ≠ p.2} ≤
       ε * ((responses.length.choose 2 : ℝ≥0∞) + (responses.length.choose 3 : ℝ≥0∞)) := by
-  have hcover :
-      {s | ∃ (target : KOSLine W) (p : F × V),
-        p ∈ responses ∧ H s p.2 = target.eval p.1 ∧
-          (kosExtract (H s) responses target).eval p.1 ≠ p.2} ⊆
-        {s | HasKOSBadPair (H s) responses} ∪ {s | HasKOSBadTriple (H s) responses} := by
-    rintro s ⟨target, p, hp, hhash, hfail⟩
-    by_cases hpair : HasKOSBadPair (H s) responses
-    · exact Or.inl hpair
-    · right
-      let accepted := responses.filter (fun q => decide (H s q.2 = target.eval q.1))
-      have hgraph_acc : IsResponseGraph accepted := fun p₁ hp₁ p₂ hp₂ hfst => by
-        obtain ⟨hp₁_mem, hp₁_eq⟩ := List.mem_filter.mp hp₁
-        obtain ⟨hp₂_mem, hp₂_eq⟩ := List.mem_filter.mp hp₂
-        by_contra hne
-        exact hpair ⟨p₁, hp₁_mem, p₂, hp₂_mem, hfst, hne,
-          (of_decide_eq_true hp₁_eq).trans (hfst ▸ (of_decide_eq_true hp₂_eq).symm)⟩
-      have hext_acc : kosExtract (H s) responses target = kosExtract (H s) accepted target := by
-        simp [kosExtract, selectAccepted, accepted, List.filter_filter]
-      have hp_acc : p ∈ accepted := List.mem_filter.mpr ⟨hp, decide_eq_true hhash⟩
-      let w := kosFailureWitness (H s) hgraph_acc hp_acc hhash (hext_acc ▸ hfail)
-      exact ⟨w.p₀, List.mem_of_mem_filter w.p₀_mem, w.p₁, List.mem_of_mem_filter w.p₁_mem,
-        w.p₂, List.mem_of_mem_filter w.p₂_mem, w.challenge_ne₀₁, w.challenge_ne₀₂,
-        w.challenge_ne₁₂, w.defect_ne_zero, w.map_defect_eq_zero⟩
-  calc
-    seed.toOuterMeasure
-        {s | ∃ (target : KOSLine W) (p : F × V),
-          p ∈ responses ∧ H s p.2 = target.eval p.1 ∧
-            (kosExtract (H s) responses target).eval p.1 ≠ p.2}
-        ≤ seed.toOuterMeasure
-            ({s | HasKOSBadPair (H s) responses} ∪ {s | HasKOSBadTriple (H s) responses}) :=
-        seed.toOuterMeasure.mono hcover
-    _ ≤ seed.toOuterMeasure {s | HasKOSBadPair (H s) responses} +
-          seed.toOuterMeasure {s | HasKOSBadTriple (H s) responses} :=
-        MeasureTheory.measure_union_le _ _
-    _ ≤ ε * (responses.length.choose 2 : ℝ≥0∞) + ε * (responses.length.choose 3 : ℝ≥0∞) :=
-        add_le_add (toOuterMeasure_hasKOSBadPair_le hH responses)
-          (toOuterMeasure_hasKOSBadTriple_le hH responses)
-    _ = ε * ((responses.length.choose 2 : ℝ≥0∞) + (responses.length.choose 3 : ℝ≥0∞)) :=
-        (mul_add _ _ _).symm
+  rw [mul_add]
+  refine ((MeasureTheory.measure_mono ?_).trans (MeasureTheory.measure_union_le
+    {s | HasKOSBadPair (H s) responses} {s | HasKOSBadTriple (H s) responses})).trans
+    (add_le_add (toOuterMeasure_hasKOSBadPair_le hH responses)
+      (toOuterMeasure_hasKOSBadTriple_le hH responses))
+  rintro s ⟨target, p, hp, hhash, hfail⟩
+  by_cases hpair : HasKOSBadPair (H s) responses
+  · exact Or.inl hpair
+  · right
+    let accepted := responses.filter (fun q => decide (H s q.2 = target.eval q.1))
+    have hgraph : IsResponseGraph accepted := fun p₁ hp₁ p₂ hp₂ hfst => by
+      simp only [accepted, List.mem_filter, decide_eq_true_eq] at hp₁ hp₂
+      by_contra hne
+      exact hpair ⟨p₁, hp₁.1, p₂, hp₂.1, hfst, hne, by rw [hp₁.2, hfst, hp₂.2]⟩
+    have hext : kosExtract (H s) responses target = kosExtract (H s) accepted target := by
+      simp [kosExtract, selectAccepted, accepted, List.filter_filter]
+    let w := kosFailureWitness (H s) hgraph (List.mem_filter.mpr ⟨hp, decide_eq_true hhash⟩)
+      hhash (hext ▸ hfail)
+    exact ⟨w.p₀, List.mem_of_mem_filter w.p₀_mem, w.p₁, List.mem_of_mem_filter w.p₁_mem,
+      w.p₂, List.mem_of_mem_filter w.p₂_mem, w.challenge_ne₀₁, w.challenge_ne₀₂,
+      w.challenge_ne₁₂, w.defect_ne_zero, w.map_defect_eq_zero⟩
 
 end ProbabilityBounds
 

@@ -15,7 +15,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.ZMod.Basic -- shake: keep
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Concrete Semi-Honest Security of Reverse-Gilboa Base-VOLE
@@ -199,6 +198,15 @@ end ReverseSecurityDefinitions
 
 section ReverseSecurityProofs
 
+private theorem bind_sampleAdditiveShares_eq_uniform {F α : Type} [AddCommGroup F] [Fintype F]
+    (d : ℕ) [NeZero d] (k : (Fin d → F) → F → PMF α) :
+    ((PMF.uniformOfFintype F).bind fun s =>
+      (ProbComp.eval (ProbComp.sampleAdditiveShares d s)).bind fun r => k r s) =
+    (PMF.uniformOfFintype (Fin d → F)).bind fun r => k r (∑ i : Fin d, r i) := by
+  simpa only [ProbComp.eval_uniform, pmf_norm] using
+    (congrArg (·.bind fun p => k p.1 p.2)
+      (ProbComp.eval_uniform_pi_sum_eq_bind_sampleAdditiveShares d (G := F))).symm
+
 /-- Single-block hybrid factorization for real Reverse-Gilboa corrupted-Receiver execution. -/
 theorem revGilboaRecv_eval_real_eq {F TrS TrR : Type} [CommRing F] [Fintype F]
     {d t : ℕ} (pow2 : Fin d → F) (ot : BaseOTScheme d F TrS TrR)
@@ -213,8 +221,8 @@ theorem revGilboaRecv_eval_real_eq {F TrS TrR : Type} [CommRing F] [Fintype F]
           let w := revGilboaComputeW r
           D (⟨fun j => toDelta pow2 (γ j), fun j => (p j).shareV, delta, w⟩,
             ⟨delta, r, fun j => (p j).trOT, w⟩)) := by
-  simp only [revGilboaBaseVoleExec, revGilboaRecvBlockReal, pmf_norm,
-    ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
+  simp only [revGilboaBaseVoleExec, revGilboaRecvBlockReal, pmf_norm, ProbComp.eval_uniform,
+    ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
   rfl
 
 /-- Single-block hybrid factorization for ideal Reverse-Gilboa corrupted-Receiver execution. -/
@@ -233,12 +241,11 @@ theorem revGilboaRecv_eval_sim_eq {F TrS : Type} [CommRing F] [Fintype F]
           let w := revGilboaComputeW r
           D (⟨fun j => toDelta pow2 (γ j), fun j => (p j).shareV, delta, w⟩,
             ⟨delta, r, fun j => (p j).trOT, w⟩)) := by
-  simp only [revGilboaReceiverSim, revGilboaRecvBlockSim, pmf_norm,
-    ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
+  simp only [revGilboaReceiverSim, revGilboaRecvBlockSim, pmf_norm, ProbComp.eval_uniform,
+    ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
   refine congrArg _ (funext fun w => PMF.bind_congr_on_support _ _ _ fun r hr => ?_)
-  have hw : revGilboaComputeW r = w := funext fun j =>
-    ProbComp.sum_sampleAdditiveShares (w j) ((ProbComp.mem_support_pi_iff _ r).mp hr j)
-  rw [hw]
+  rw [show revGilboaComputeW r = w from funext fun j =>
+    ProbComp.sum_sampleAdditiveShares (w j) ((ProbComp.mem_support_pi_iff _ r).mp hr j)]
 
 /-- Single-block slot identity equating `revGilboaRecvBlockSim j` fed to `piSlotDistinguisher`
 with uniform mask sampling fed to `revGilboaToOTSenderDist`. -/
@@ -258,29 +265,12 @@ theorem revGilboaRecv_slot_sim_eq {F TrS TrR : Type} [CommRing F] [Fintype F]
         ProbComp.eval (simOTS (otMul2BasisPairs pow2 delta rj) >>= fun trS =>
           revGilboaToOTSenderDist pow2 ot simOTS delta γ D j rj
             (trS, fun i => otMul2BasisPairs pow2 delta rj i (γ j i))) := by
-  let fReal := fun k => revGilboaRecvBlockReal pow2 ot delta (γ k)
-  let fSim := fun k => revGilboaRecvBlockSim pow2 simOTS delta (γ k)
-  let K : (Fin t → RevGilboaRecvBlock d F TrS) → ProbComp Bool := fun p =>
-    let r : Fin t → Fin d → F := fun k => (p k).masks
-    let w := revGilboaComputeW r
-    D (⟨fun k => toDelta pow2 (γ k), fun k => (p k).shareV, delta, w⟩,
-      ⟨delta, r, fun k => (p k).trOT, w⟩)
-  let cont : (Fin d → F) × F → PMF Bool := fun p =>
-    (ProbComp.eval (simOTS (otMul2BasisPairs pow2 delta p.1))).bind fun trS =>
-      ProbComp.eval (Game.piSlotDistinguisher fReal fSim K j
-        ⟨p.1, trS, p.2 - toDelta pow2 (γ j) * delta⟩)
-  have hL' : ProbComp.eval (fSim j >>= Game.piSlotDistinguisher fReal fSim K j) =
-      ((ProbComp.eval (ProbComp.uniform F)).bind fun wk =>
-        (ProbComp.eval (ProbComp.sampleAdditiveShares d wk)).map fun rk => (rk, wk)).bind
-          cont := by
-    simp [fSim, revGilboaRecvBlockSim, cont, pmf_norm]
-  rw [hL', ← ProbComp.eval_uniform_pi_sum_eq_bind_sampleAdditiveShares d (G := F)]
-  simp only [ProbComp.eval_uniform, pmf_norm, cont, revGilboaToOTSenderDist]
-  refine congrArg _ (funext fun rj => ?_)
-  have hc := otMul2Basis_correct pow2 delta (γ j) rj
-  rw [← toDelta, mul_comm] at hc
-  rw [show ∑ i : Fin d, rj i - toDelta pow2 (γ j) * delta =
-    -(∑ i : Fin d, otMul2BasisPairs pow2 delta rj i (γ j i)) by linear_combination hc]
+  simp only [revGilboaRecvBlockSim, revGilboaToOTSenderDist, pmf_norm, ProbComp.eval_uniform]
+  rw [bind_sampleAdditiveShares_eq_uniform]
+  simp only [show ∀ rj : Fin d → F, ∑ i : Fin d, rj i - toDelta pow2 (γ j) * delta =
+      -(∑ i : Fin d, otMul2BasisPairs pow2 delta rj i (γ j i)) from fun rj => by
+    dsimp only [toDelta]
+    linear_combination otMul2Basis_correct pow2 delta (γ j) rj]
 
 /-- **Semi-Honest Corrupted VOLE-Receiver Concrete Reduction for Reverse-Gilboa Base-VOLE:**
 compares the real execution against the ideal experiment where `w ←$ (Fin t → F)` is sampled
@@ -306,24 +296,11 @@ theorem revGilboaBaseVole_corruptReceiverAdvantage_le {F TrS TrR : Type} [CommRi
           ot.corruptSenderAdvantage simOTS (otMul2BasisPairs pow2 delta rj) (γ j)
             (revGilboaToOTSenderDist pow2 ot simOTS delta γ D j rj)) /
           Fintype.card (Fin d → F) := by
-  let fReal := fun j => revGilboaRecvBlockReal pow2 ot delta (γ j)
-  let fSim := fun j => revGilboaRecvBlockSim pow2 simOTS delta (γ j)
-  let K : (Fin t → RevGilboaRecvBlock d F TrS) → ProbComp Bool := fun p =>
-    let r : Fin t → Fin d → F := fun j => (p j).masks
-    let w := revGilboaComputeW r
-    D (⟨fun j => toDelta pow2 (γ j), fun j => (p j).shareV, delta, w⟩,
-      ⟨delta, r, fun j => (p j).trOT, w⟩)
   rw [revGilboaRecv_eval_real_eq, revGilboaRecv_eval_sim_eq]
-  refine (Game.advantage_pi_le_sum fReal fSim K).trans (Finset.sum_le_sum fun j _ => ?_)
-  have hRealEq : ProbComp.eval (fReal j >>= Game.piSlotDistinguisher fReal fSim K j) =
-      (PMF.uniformOfFintype (Fin d → F)).bind fun rj =>
-        ProbComp.eval (ot.exec (otMul2BasisPairs pow2 delta rj) (γ j) >>= fun res =>
-          revGilboaToOTSenderDist pow2 ot simOTS delta γ D j rj
-            (res.senderTranscript, res.chosen)) := by
-    simp only [fReal, revGilboaRecvBlockReal, revGilboaToOTSenderDist, pmf_norm,
-      ProbComp.eval_uniform]
-    rfl
-  rw [hRealEq, revGilboaRecv_slot_sim_eq]
+  refine (Game.advantage_pi_le_sum _ _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+  rw [revGilboaRecv_slot_sim_eq]
+  simp only [revGilboaRecvBlockReal, revGilboaToOTSenderDist, BaseOTScheme.corruptSenderAdvantage,
+    pmf_norm, ProbComp.eval_uniform]
   exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 
 /-- Single-block hybrid factorization for real Reverse-Gilboa corrupted-Sender execution. -/
@@ -340,9 +317,8 @@ theorem revGilboaSend_eval_real_eq {F TrS TrR : Type} [CommRing F] [Fintype F]
           D (⟨γ, chosen, fun j => (p j).trOT, revGilboaComputeV chosen⟩,
             ⟨fun j => toDelta pow2 (γ j), revGilboaComputeV chosen, delta,
               fun j => (p j).shareW⟩)) := by
-  simp only [revGilboaBaseVoleExec, revGilboaSendBlockReal, pmf_norm,
-    ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform,
-    ProbComp.eval_pi_pure]
+  simp only [revGilboaBaseVoleExec, revGilboaSendBlockReal, pmf_norm, ProbComp.eval_uniform,
+    ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
   rfl
 
 /-- Single-block hybrid factorization for ideal Reverse-Gilboa corrupted-Sender execution. -/
@@ -361,14 +337,13 @@ theorem revGilboaSend_eval_sim_eq {F TrR : Type} [CommRing F] [Fintype F]
           D (⟨γ, chosen, fun j => (p j).trOT, revGilboaComputeV chosen⟩,
             ⟨fun j => toDelta pow2 (γ j), revGilboaComputeV chosen, delta,
               fun j => (p j).shareW⟩)) := by
-  simp only [revGilboaSenderSim, revGilboaSendBlockSim, voleSample, pmf_norm,
-    ProbComp.eval_uniform, ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
+  simp only [revGilboaSenderSim, revGilboaSendBlockSim, voleSample, pmf_norm, ProbComp.eval_uniform,
+    ProbComp.eval_pi_bind, ProbComp.eval_pi_uniform, ProbComp.eval_pi_pure]
   refine congrArg _ (funext fun v => PMF.bind_congr_on_support _ _ _ fun chosen hc => ?_)
-  have hv : revGilboaComputeV chosen = v := funext fun j => by
+  rw [show revGilboaComputeV chosen = v from funext fun j => by
     simpa only [revGilboaComputeV, neg_neg] using
       congrArg Neg.neg (ProbComp.sum_sampleAdditiveShares (-v j)
-        ((ProbComp.mem_support_pi_iff _ chosen).mp hc j))
-  rw [hv]
+        ((ProbComp.mem_support_pi_iff _ chosen).mp hc j))]
 
 /-- Single-block slot identity equating `revGilboaSendBlockSim j` fed to `piSlotDistinguisher`
 with uniform mask sampling fed to `revGilboaToOTRecvDist`. -/
@@ -389,33 +364,16 @@ theorem revGilboaSend_slot_sim_eq {F TrS TrR : Type} [CommRing F] [Fintype F]
         ProbComp.eval (simOTR (γ j) (fun i => otMul2BasisPairs pow2 delta rj i (γ j i)) >>=
           fun trR => revGilboaToOTRecvDist pow2 ot simOTR delta γ D j rj
             (fun i => otMul2BasisPairs pow2 delta rj i (γ j i), trR)) := by
-  let fReal := fun k => revGilboaSendBlockReal pow2 ot delta (γ k)
-  let fSim := fun k => revGilboaSendBlockSim pow2 simOTR delta (γ k)
-  let K : (Fin t → RevGilboaSendBlock d F TrR) → ProbComp Bool := fun p =>
-    let chosen : Fin t → Fin d → F := fun k => (p k).chosen
-    D (⟨γ, chosen, fun k => (p k).trOT, revGilboaComputeV chosen⟩,
-      ⟨fun k => toDelta pow2 (γ k), revGilboaComputeV chosen, delta, fun k => (p k).shareW⟩)
-  let cont : (Fin d → F) × F → PMF Bool := fun p =>
-    (ProbComp.eval (simOTR (γ j) p.1)).bind fun trR =>
-      ProbComp.eval (Game.piSlotDistinguisher fReal fSim K j
-        ⟨p.1, trR, toDelta pow2 (γ j) * delta - p.2⟩)
-  have hL' : ProbComp.eval (fSim j >>= Game.piSlotDistinguisher fReal fSim K j) =
-      ((ProbComp.eval (ProbComp.uniform F)).bind fun s =>
-        (ProbComp.eval (ProbComp.sampleAdditiveShares d s)).map fun ck => (ck, s)).bind
-          cont := by
-    simp only [fSim, revGilboaSendBlockSim, cont, pmf_norm, ProbComp.eval_uniform]
-    relabel_uniform (Equiv.neg F) with vk
-    simp only [Equiv.neg_apply, neg_neg, sub_eq_add_neg]
-  rw [hL', ← ProbComp.eval_uniform_pi_sum_eq_bind_sampleAdditiveShares d (G := F)]
-  simp only [ProbComp.eval_uniform, pmf_norm, cont, revGilboaToOTRecvDist]
+  simp only [revGilboaSendBlockSim, revGilboaToOTRecvDist, pmf_norm, ProbComp.eval_uniform]
+  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.neg F)]
+  simp only [Equiv.neg_apply, neg_neg]
+  rw [bind_sampleAdditiveShares_eq_uniform]
   symm
   relabel_uniform (otMul2BasisMaskEquiv pow2 delta (γ j)) with rj
-  have hsum : toDelta pow2 (γ j) * delta -
-      ∑ i : Fin d, otMul2BasisMaskEquiv pow2 delta (γ j) rj i = ∑ i : Fin d, rj i := by
-    have hm := otMul2Basis_share0_maskEquiv pow2 delta (γ j) rj
-    rw [← toDelta, mul_comm] at hm
-    linear_combination -hm
-  rw [hsum]
+  rw [show toDelta pow2 (γ j) * delta + -(∑ i : Fin d,
+      otMul2BasisMaskEquiv pow2 delta (γ j) rj i) = ∑ i : Fin d, rj i by
+    dsimp only [toDelta]
+    linear_combination -otMul2Basis_share0_maskEquiv pow2 delta (γ j) rj]
   rfl
 
 /-- **Semi-Honest Corrupted VOLE-Sender Concrete Reduction for Reverse-Gilboa Base-VOLE:**
@@ -442,22 +400,11 @@ theorem revGilboaBaseVole_corruptSenderAdvantage_le {F TrS TrR : Type} [CommRing
           ot.corruptReceiverAdvantage simOTR (otMul2BasisPairs pow2 delta rj) (γ j)
             (revGilboaToOTRecvDist pow2 ot simOTR delta γ D j rj)) /
           Fintype.card (Fin d → F) := by
-  let fReal := fun j => revGilboaSendBlockReal pow2 ot delta (γ j)
-  let fSim := fun j => revGilboaSendBlockSim pow2 simOTR delta (γ j)
-  let K : (Fin t → RevGilboaSendBlock d F TrR) → ProbComp Bool := fun p =>
-    let chosen : Fin t → Fin d → F := fun j => (p j).chosen
-    D (⟨γ, chosen, fun j => (p j).trOT, revGilboaComputeV chosen⟩,
-      ⟨fun j => toDelta pow2 (γ j), revGilboaComputeV chosen, delta, fun j => (p j).shareW⟩)
   rw [revGilboaSend_eval_real_eq, revGilboaSend_eval_sim_eq]
-  refine (Game.advantage_pi_le_sum fReal fSim K).trans (Finset.sum_le_sum fun j _ => ?_)
-  have hRealEq : ProbComp.eval (fReal j >>= Game.piSlotDistinguisher fReal fSim K j) =
-      (PMF.uniformOfFintype (Fin d → F)).bind fun rj =>
-        ProbComp.eval (ot.exec (otMul2BasisPairs pow2 delta rj) (γ j) >>= fun res =>
-          revGilboaToOTRecvDist pow2 ot simOTR delta γ D j rj
-            (res.chosen, res.receiverTranscript)) := by
-    simp only [fReal, fSim, K, revGilboaSendBlockReal, revGilboaToOTRecvDist, pmf_norm,
-      ProbComp.eval_uniform]
-  rw [hRealEq, revGilboaSend_slot_sim_eq]
+  refine (Game.advantage_pi_le_sum _ _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+  rw [revGilboaSend_slot_sim_eq]
+  simp only [revGilboaSendBlockReal, revGilboaToOTRecvDist, BaseOTScheme.corruptReceiverAdvantage,
+    pmf_norm, ProbComp.eval_uniform]
   exact Game.advantage_bind_uniformOfFintype_le_avg _ _
 
 end ReverseSecurityProofs

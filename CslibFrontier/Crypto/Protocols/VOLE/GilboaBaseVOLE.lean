@@ -15,12 +15,10 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.ZMod.Basic -- shake: keep
-import Mathlib.Tactic.Ring
 
 /-!
 # Interactive Gilboa and Reverse-Gilboa Base-VOLE Protocol Core
@@ -234,12 +232,8 @@ theorem gilboaComputeW_eq {F Seed : Type} [CommRing F] [CharP F 2] {d t : ℕ}
   simp only [gilboaComputeW, gilboaComputeV, gilboaCorrectionWords, toDelta, Finset.mul_sum,
     ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
-  cases δ i
-  · simp [add_comm]
-  · simp only [↓reduceIte]
-    have h : G (k i true) j + (G (k i false) j + G (k i true) j + pow2 i * u j) =
-        u j * pow2 i + G (k i false) j + (G (k i true) j + G (k i true) j) := by ring
-    rw [h, CharTwo.add_self_eq_zero, add_zero]
+  cases δ i <;> simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, zero_add, add_zero]
+  linear_combination CharTwo.add_self_eq_zero (G (k i true) j)
 
 /-- **Gilboa Base-VOLE Correctness (general `ot.failProb`):** the correlation invariant
 `out.corr.Valid` (`∀ j, w j = u j * Δ + v j`) fails with probability at most `ot.failProb`. -/
@@ -249,25 +243,14 @@ theorem gilboaBaseVole_correct_prob {F Seed TrS TrR : Type} [CommRing F] [CharP 
     (δ : Fin d → Bool) (u : Fin t → F) :
     (ProbComp.eval (gilboaBaseVoleExec pow2 G ot δ u)).toOuterMeasure {out | ¬out.corr.Valid} ≤
       (ot.failProb : ℝ≥0∞) := by
-  simp only [gilboaBaseVoleExec, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  simp only [gilboaBaseVoleExec, pmf_norm, ProbComp.eval_uniform]
   refine PMF.toOuterMeasure_bind_le _ _ _ fun k => ?_
-  have hsub :
-      (fun otRes : BaseOTResult d Seed TrS TrR =>
-        (⟨⟨u, gilboaComputeV G k, toDelta pow2 δ,
-            gilboaComputeW G δ otRes.chosen (gilboaCorrectionWords pow2 G k u)⟩,
-          ⟨u, k, otRes.senderTranscript, gilboaComputeV G k⟩,
-          ⟨δ, otRes.chosen, otRes.receiverTranscript, gilboaCorrectionWords pow2 G k u,
-            gilboaComputeW G δ otRes.chosen (gilboaCorrectionWords pow2 G k u)⟩⟩ :
-            GilboaExecOut d t F Seed TrS TrR)) ⁻¹' {out | ¬out.corr.Valid} ⊆
-      {res | res.chosen ≠ fun i => k i (δ i)} := by
-    intro otRes hmem heq
-    apply hmem
-    intro j
-    dsimp only
-    rw [heq, gilboaComputeW_eq]
   change ((ProbComp.eval (ot.exec k δ)).map _).toOuterMeasure _ ≤ _
-  rw [PMF.toOuterMeasure_map_apply]
-  exact (MeasureTheory.measure_mono hsub).trans (ot.toOuterMeasure_chosen_ne_le k δ)
+  simpa only [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_pure_apply, Set.preimage,
+    Set.mem_ofPred_eq, VOLECorrelation.Valid, gilboaComputeW_eq, implies_true,
+    not_true_eq_false, ↓reduceIte, zero_add] using
+    ot.correct k δ {chosen | ¬ (VOLECorrelation.mk u (gilboaComputeV G k) (toDelta pow2 δ)
+      (gilboaComputeW G δ chosen (gilboaCorrectionWords pow2 G k u))).Valid}
 
 /-- **Gilboa Base-VOLE Support Correctness (`ot.failProb = 0`):** every supported execution
 produces a valid `VOLECorrelation F t`. -/
@@ -280,45 +263,7 @@ theorem gilboaBaseVole_correct {F Seed TrS TrR : Type} [CommRing F] [CharP F 2]
     out.corr.Valid := by
   have hle := gilboaBaseVole_correct_prob pow2 G ot δ u
   rw [h0, ENNReal.coe_zero, nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff] at hle
-  by_contra hbad
-  exact Set.disjoint_left.mp hle hout hbad
-
-private theorem gilboaAllFalseDist_sim_prob_le {F Seed TrR : Type} [AddCommMonoid F]
-    [Fintype Seed] [Fintype F] [DecidableEq F] {d t : ℕ}
-    (G : PRG.Generator Seed (Fin t → F)) (u : Fin t → F)
-    (simR : (Fin d → Bool) → (Fin t → F) → ProbComp (GilboaReceiverView d t F Seed TrR)) :
-    Game.succProbability (ProbComp.eval do
-        let w ← ProbComp.uniform (Fin t → F)
-        let viewR ← simR (fun _ => false) w
-        gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR)) ≤
-      (Fintype.card Seed : ℝ≥0) ^ d / (Fintype.card F : ℝ≥0) ^ t := by
-  let fZ : (Fin d → Seed) → (Fin t → F) := fun kAct j => ∑ i : Fin d, G (kAct i) j
-  let img : Finset (Fin t → F) := Finset.univ.image fZ
-  let g : (Fin t → F) → Game := fun w =>
-    ProbComp.eval (simR (fun _ => false) w >>= fun viewR =>
-      gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR))
-  have hagree : ∀ w, w ∉ img → g w = PMF.pure false := fun w hw => by
-    simp only [g, gilboaAllFalseDist, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine (PMF.bind_congr_on_support _ _ _ fun rView _ => ?_).trans (PMF.bind_const _ _)
-    have hne : w ≠ fZ rView.otChosen := fun h =>
-      hw (Finset.mem_image.mpr ⟨rView.otChosen, Finset.mem_univ _, h.symm⟩)
-    simp [fZ, hne]
-  have hbound := Game.advantage_bind_uniformOfFintype_of_notMem_le img g (fun _ => PMF.pure false)
-    hagree
-  rw [PMF.bind_const, Game.advantage_pure_false] at hbound
-  have hNN : (img.card : ℝ≥0) ≤ (Fintype.card Seed : ℝ≥0) ^ d := by
-    exact_mod_cast (Finset.card_image_le.trans_eq
-      (by simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]))
-  have hcard : (Fintype.card (Fin t → F) : ℝ≥0) = (Fintype.card F : ℝ≥0) ^ t := by
-    simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
-  rw [hcard] at hbound
-  have hEq : (ProbComp.eval do
-      let w ← ProbComp.uniform (Fin t → F)
-      let viewR ← simR (fun _ => false) w
-      gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR)) = (PMF.uniformOfFintype (Fin t → F)).bind g := by
-    simp only [g, pmf_norm, ProbComp.eval_uniform]
-  rw [hEq]
-  exact hbound.trans (div_le_div_of_nonneg_right hNN zero_le)
+  exact not_not.mp (Set.disjoint_left.mp hle hout)
 
 /-- **All-False Choice-Vector Lower Bound for Forward Gilboa Base-VOLE:** when `δ = fun _ => false`,
 for every simulator `simR`, the explicit distinguisher `gilboaAllFalseDist` achieves advantage at
@@ -338,20 +283,25 @@ theorem gilboaBaseVole_allFalse_lower_bound {F Seed TrS TrR : Type} [CommRing F]
           let w ← ProbComp.uniform (Fin t → F)
           let viewR ← simR (fun _ => false) w
           gilboaAllFalseDist G (⟨u, w, 0, w⟩, viewR)) := by
-  have hReal : ProbComp.eval (do
-        let out ← gilboaBaseVoleExec pow2 G ot (fun _ => false) u
-        gilboaAllFalseDist G (out.corr, out.receiverView)) = PMF.pure true := by
-    rw [ProbComp.eval_bind]
-    have hconst : ∀ out ∈ (ProbComp.eval (gilboaBaseVoleExec pow2 G ot (fun _ => false) u)).support,
-        ProbComp.eval (gilboaAllFalseDist G (out.corr, out.receiverView)) = PMF.pure true := by
-      intro out hout
-      supp_cases hout [gilboaBaseVoleExec] with ⟨k, otRes, _, rfl⟩
-      simp only [gilboaAllFalseDist, ProbComp.eval_pure]
-      congr 1; rw [decide_eq_true_iff]; funext j; simp [gilboaComputeW]
-    rw [PMF.bind_congr_on_support _ _ _ hconst, PMF.bind_const]
-  rw [hReal]
-  exact Game.tsub_le_advantage_of_le (by simp [Game.succProbability])
-    (gilboaAllFalseDist_sim_prob_le G u simR)
+  refine Game.tsub_le_advantage_of_le (le_of_eq ?_) ?_
+  · have hw (chosen : Fin d → Seed) (cw : Fin d → Fin t → F) :
+        gilboaComputeW G (fun _ => false) chosen cw = fun j => ∑ i, G (chosen i) j :=
+      funext fun _ => by simp [gilboaComputeW]
+    simp only [gilboaBaseVoleExec, gilboaAllFalseDist, hw, decide_true, pmf_norm, PMF.bind_const,
+      Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  · simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
+    rw [← Game.advantage_pure_false,
+      ← PMF.bind_const (PMF.uniformOfFintype (Fin t → F)) (PMF.pure false)]
+    refine (Game.advantage_bind_uniformOfFintype_of_notMem_le
+      (Finset.univ.image fun (kAct : Fin d → Seed) j => ∑ i, G (kAct i) j) _ _ fun w hw => ?_).trans
+      ?_
+    · have hne (rView : GilboaReceiverView d t F Seed TrR) :
+          w ≠ fun j => ∑ i, G (rView.otChosen i) j := fun h =>
+        hw (Finset.mem_image.mpr ⟨rView.otChosen, Finset.mem_univ _, h.symm⟩)
+      simp only [gilboaAllFalseDist, ProbComp.eval_pure, decide_eq_false (hne _), PMF.bind_const]
+    · simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+      gcongr
+      exact_mod_cast Finset.card_image_le.trans_eq (by simp)
 
 end GilboaProofs
 
@@ -431,47 +381,21 @@ theorem revGilboaBaseVole_correct_prob {F TrS TrR : Type} [CommRing F] [Fintype 
     (γ : Fin t → Fin d → Bool) :
     (ProbComp.eval (revGilboaBaseVoleExec pow2 ot delta γ)).toOuterMeasure {out | ¬out.corr.Valid} ≤
       ((t : ℝ≥0) * ot.failProb : ℝ≥0) := by
-  simp only [revGilboaBaseVoleExec, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  simp only [revGilboaBaseVoleExec, pmf_norm, ProbComp.eval_uniform]
   refine PMF.toOuterMeasure_bind_le _ _ _ fun r => ?_
-  have hPi : CloseTo
-      ((ProbComp.eval (OracleComp.pi fun j =>
-          ot.exec (otMul2BasisPairs pow2 delta (r j)) (γ j))).map fun otRes j => (otRes j).chosen)
-      (PMF.pure fun j i => otMul2BasisPairs pow2 delta (r j) i (γ j i))
-      (((t : ℝ≥0) * ot.failProb : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ProbComp.eval_pi_map, ProbComp.eval_pi_eq_piFin]
-    have hPure : (PMF.pure fun j i => otMul2BasisPairs pow2 delta (r j) i (γ j i)) =
-        PMF.piFin fun j => PMF.pure fun i => otMul2BasisPairs pow2 delta (r j) i (γ j i) := by
-      simpa only [ProbComp.eval_pure, ProbComp.eval_pi_pure] using
-        ProbComp.eval_pi_eq_piFin (fun j => (pure (fun i =>
-          otMul2BasisPairs pow2 delta (r j) i (γ j i)) : ProbComp (Fin d → F)))
-    rw [hPure, ENNReal.coe_mul, ENNReal.coe_natCast]
-    exact CloseTo.piFin fun j => by
-      simpa only [ProbComp.eval_map] using ot.correct (otMul2BasisPairs pow2 delta (r j)) (γ j)
-  have hBad := closeTo_pure_iff.mp hPi
-  rw [PMF.toOuterMeasure_map_apply] at hBad
-  have hsub :
-      (fun otRes : Fin t → BaseOTResult d F TrS TrR =>
-        (⟨⟨fun j => toDelta pow2 (γ j), revGilboaComputeV fun j => (otRes j).chosen, delta,
-            revGilboaComputeW r⟩,
-          ⟨γ, fun j => (otRes j).chosen, fun j => (otRes j).receiverTranscript,
-            revGilboaComputeV fun j => (otRes j).chosen⟩,
-          ⟨delta, r, fun j => (otRes j).senderTranscript, revGilboaComputeW r⟩⟩ :
-            RevGilboaExecOut d t F TrS TrR)) ⁻¹' {out | ¬out.corr.Valid} ⊆
-      (fun otRes : Fin t → BaseOTResult d F TrS TrR => fun j => (otRes j).chosen) ⁻¹'
-        {fun j i => otMul2BasisPairs pow2 delta (r j) i (γ j i)}ᶜ := by
-    intro otRes hmem heq
-    apply hmem
-    intro j
-    dsimp only [revGilboaComputeW, revGilboaComputeV]
-    have hj : (otRes j).chosen = fun i => otMul2BasisPairs pow2 delta (r j) i (γ j i) :=
-      congrFun (Set.mem_singleton_iff.mp heq) j
-    rw [hj]
-    have hc := otMul2Basis_correct pow2 delta (γ j) (r j)
-    rw [← toDelta, mul_comm] at hc
-    linear_combination hc
+  have hPi := CloseTo.piFin fun j => ot.correct (otMul2BasisPairs pow2 delta (r j)) (γ j)
+  simp only [← ProbComp.eval_map, ← ProbComp.eval_pure, ← ProbComp.eval_pi_eq_piFin,
+    ProbComp.eval_pi_map, ProbComp.eval_pi_pure] at hPi
   change ((ProbComp.eval _).map _).toOuterMeasure _ ≤ _
-  rw [PMF.toOuterMeasure_map_apply]
-  exact (MeasureTheory.measure_mono hsub).trans hBad
+  simpa only [ENNReal.coe_mul, ENNReal.coe_natCast, ProbComp.eval_map, ProbComp.eval_pure,
+    PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_pure_apply, Set.preimage, Set.mem_ofPred_eq,
+    VOLECorrelation.Valid, revGilboaComputeW, revGilboaComputeV, toDelta,
+    show ∀ j, ∑ i, r j i = (∑ i, if γ j i then pow2 i else 0) * delta +
+        -(∑ i, otMul2BasisPairs pow2 delta (r j) i (γ j i)) from
+      fun j => by linear_combination otMul2Basis_correct pow2 delta (γ j) (r j),
+    implies_true, not_true_eq_false, ↓reduceIte, zero_add] using
+    hPi {chosen | ¬ (VOLECorrelation.mk (fun j => toDelta pow2 (γ j))
+      (revGilboaComputeV chosen) delta (revGilboaComputeW r)).Valid}
 
 /-- **Reverse-Gilboa Support Correctness (`ot.failProb = 0`):** every supported execution produces
 a valid `VOLECorrelation F t`. -/
@@ -481,10 +405,9 @@ theorem revGilboaBaseVole_correct {F TrS TrR : Type} [CommRing F] [Fintype F]
     (hout : out ∈ (ProbComp.eval (revGilboaBaseVoleExec pow2 ot delta γ)).support) :
     out.corr.Valid := by
   have hle := revGilboaBaseVole_correct_prob pow2 ot delta γ
-  rw [h0, mul_zero, ENNReal.coe_zero, nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff]
-    at hle
-  by_contra hbad
-  exact Set.disjoint_left.mp hle hout hbad
+  rw [h0, mul_zero, ENNReal.coe_zero, nonpos_iff_eq_zero,
+    PMF.toOuterMeasure_apply_eq_zero_iff] at hle
+  exact not_not.mp (Set.disjoint_left.mp hle hout)
 
 end ReverseGilboaProofs
 

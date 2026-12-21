@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE
 public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.UniformBase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.HybridInterval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.Uniform
@@ -264,9 +263,6 @@ abbrev ReceiverTrace (F : SilentVOLEFamily) (n : ℕ) : Type :=
     (p : VOLECorrelation (F.spvole.R.Carrier (n + 1)) (F.code.length (n + 1)) × F.ReceiverTrace n) :
     ProbComp Bool := D n (F.spvole.R.encodeVOLECorr (n + 1) p.1, F.encodeReceiverTrace n p.2)
 
-private abbrev codeAtDepth (F : SilentVOLEFamily) : RegularRingCode F.spvole.R :=
-  { F.code with blockDepth := F.spvole.d }
-
 /-- Word-level corrupted VOLE-Sender `F_sVOLE` simulator matching `F.fsSenderSim`. -/
 noncomputable def wordSilentVoleFsSenderSim (F : SilentVOLEFamily) (n : ℕ) :
     ProbComp ((List (List Bool) × List (List Bool)) × WordSilentVOLESenderTrace) := do
@@ -277,8 +273,8 @@ noncomputable def wordSilentVoleFsSenderSim (F : SilentVOLEFamily) (n : ℕ) :
   let pS ← (List.range (F.code.blocks (n + 1))).mapM fun i =>
     F.spvole.toSPVOLEFamily.wordSimSPVOLESender (n + 1) (αs.getD i []) (uB.getD i [])
       (gS.v.getD i [])
-  return (((codeAtDepth F).syndrome (n + 1) αs uB,
-    (codeAtDepth F).mulVecBlocks (n + 1) (pS.map (·.v))), ⟨gS, pS⟩)
+  let C' := F.code.withBlockDepth F.spvole.d
+  return ((C'.syndrome (n + 1) αs uB, C'.mulVecBlocks (n + 1) (pS.map (·.v))), ⟨gS, pS⟩)
 
 /-- Word-level corrupted VOLE-Receiver `F_sVOLE` simulator matching `F.fsReceiverSim`. -/
 noncomputable def wordSilentVoleFsReceiverSim (F : SilentVOLEFamily) (n : ℕ) (ΔW : List Bool) :
@@ -288,7 +284,7 @@ noncomputable def wordSilentVoleFsReceiverSim (F : SilentVOLEFamily) (n : ℕ) (
     (F.decomp.wordBits (n + 1) (BitString.listRow (n + 1) 0 ΔW)) wB
   let pR ← (List.range (F.code.blocks (n + 1))).mapM fun i =>
     F.spvole.toSPVOLEFamily.wordSimSPVOLEReceiver (n + 1) (wB.getD i [])
-  return ((codeAtDepth F).mulVecBlocks (n + 1)
+  return ((F.code.withBlockDepth F.spvole.d).mulVecBlocks (n + 1)
       (pR.map fun v => F.spvole.toSPVOLEFamily.wordTreeLeaves (n + 1) v.rootSeed), ⟨gR, pR⟩)
 
 /-- Uniform Layer-1 OT1-sender reduction via `gilboaToOTSenderDist` + `svToLayer1SenderDist`. -/
@@ -377,36 +373,17 @@ private noncomputable abbrev svReal (F : SilentVOLEFamily) (n : ℕ) :=
 private noncomputable abbrev svIdeal (F : SilentVOLEFamily) (n : ℕ) :=
   fun _ : Fin (D1 F n) => ProbComp.uniform (Fin (T1 F n) → R1 F n)
 
-private theorem isPPTOn_rangeMapM {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encG : γ ↪ List Bool} {f : β → ProbComp γ} (hf : IsPPTOn encB encG f)
-    {len : α → ℕ} (hlen : ComputableInPolyTime len encA encUnary)
-    {prep : α → ℕ → β} (hprep : ComputableInPolyTime (fun q : α × ℕ => prep q.1 q.2)
-      (encProd encA encUnary) encB) :
-    IsPPTOn encA (encList encG) fun a => (List.range (len a)).mapM fun i => f (prep a i) :=
-  (hf.preprocess (input := encProd encA encUnary) (prepare := fun q => prep q.1 q.2)
-    hprep).mapMWith (program := fun a i => f (prep a i)) (by polytime)
-
-private theorem isPPTOn_sampleListVec :
-    IsPPTOn (encProd encUnary encUnary) (encList encBits) fun p =>
-      (List.range p.1).mapM fun _ => BitString.sampleList p.2 :=
-  isPPTOn_rangeMapM (by realize_ppt : IsPPTOn encUnary encBits BitString.sampleList)
-    (by polytime) (by polytime)
-
 private theorem getD_encodeVec {R : BitRingFamily} {n k : ℕ} (v : Fin k → R.Carrier n)
     (i : Fin k) (d : List Bool) : (R.encodeVec n v).getD i.val d = R.encodeElem n (v i) := by
   simp [BitRingFamily.encodeVec, List.getD_eq_getElem?_getD, i.isLt]
-private theorem ofList_getD_alphas {t d : ℕ} (α : Fin t → BitString d) :
-    (fun i : Fin t => BitString.ofList d ((List.ofFn fun r => List.ofFn (α r)).getD i.val [])) =
-      α := funext fun i => by simp [List.getD_eq_getElem?_getD, i.isLt, BitString.ofList_ofFn]
 
 private theorem isPPTOn_natCases {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : ℕ → α → ProbComp β} (h0 : IsPPTOn encA encB (f 0))
     (hS : IsPPTOn (encProd encUnary encA) encB fun p => f (p.1 + 1) p.2) :
-    IsPPTOn (encProd encUnary encA) encB fun p => f p.1 p.2 := by
-  let fS (k : ℕ) (a : α) := f (k + 1) a
-  have _ : IsPPTOn (encProd encUnary encA) encB fun p => fS p.1 p.2 := hS
-  exact (by realize_ppt : IsPPTOn (encProd encUnary encA) encB fun p =>
-    if p.1 = 0 then f 0 p.2 else fS (p.1 - 1) p.2).congr fun | (0, _) => rfl | (_ + 1, _) => rfl
+    IsPPTOn (encProd encUnary encA) encB fun p => f p.1 p.2 :=
+  (by realize_ppt : IsPPTOn (encProd encUnary encA) encB fun p =>
+    if p.1 = 0 then f 0 p.2 else (fun q : ℕ × α => f (q.1 + 1) q.2) (p.1 - 1, p.2)).congr
+    fun | (0, _) => rfl | (_ + 1, _) => rfl
 
 section RingTransport
 variable (F : SilentVOLEFamily) (n : ℕ)
@@ -483,14 +460,13 @@ private theorem wordBits_eq_ringBitDecomp (x : R1 F n) :
 private theorem decodeVec_spvole_eq (ws : List (List Bool)) :
     F.spvole.R.decodeVec (n + 1) (T1 F n) ws =
       vecRingIso F n (F.gilboa.R.decodeVec n (F.gilboa.t n) ws) := funext fun _ => by
-  have hlen : F.gilboa.R.bitLen n = n + 1 := by
-    simpa only [BitRingFamily.encodeElem, List.length_ofFn, F.spvole.hbitLen] using
-      (congrArg List.length (F.hEnc n 0)).symm
   refine (F.spvole.R.equiv (n + 1)).injective (List.ofFn_injective ?_)
   change F.spvole.R.encodeElem (n + 1) _ = F.spvole.R.encodeElem (n + 1) _
-  rw [vecRingIso_apply, F.hEnc]
-  simp only [BitRingFamily.decodeVec, Fin.val_cast, F.spvole.R.encodeElem_decodeElem_eq_listRow,
-    F.gilboa.R.encodeElem_decodeElem_eq_listRow, F.spvole.hbitLen, hlen]
+  simp only [vecRingIso_apply, F.hEnc, BitRingFamily.decodeVec, Fin.val_cast,
+    F.spvole.R.encodeElem_decodeElem_eq_listRow, F.gilboa.R.encodeElem_decodeElem_eq_listRow,
+    F.spvole.hbitLen, show F.gilboa.R.bitLen n = n + 1 by
+      simpa only [BitRingFamily.encodeElem, List.length_ofFn, F.spvole.hbitLen] using
+        (congrArg List.length (F.hEnc n 0)).symm]
 
 private def wordLinAdd (k : ℕ) (base vec : List (List Bool)) (Δ : List Bool) : List (List Bool) :=
   (List.range k).map fun i =>
@@ -517,13 +493,9 @@ private theorem eval_wordGilboaSenderSim_spvole (uW : List (List Bool)) :
     ProbComp.eval (F.gilboa.wordGilboaSenderSim n uW) =
       (ProbComp.eval (gilboaSenderSim (F.gilboaGen n) (F.gilboa.otFam.simOTS n)
         (F.spvole.R.decodeVec (n + 1) (T1 F n) uW))).map (encGS F n) := by
-  simp only [F.gilboa.eval_wordGilboaSenderSim_eq n uW, gilboaSenderSim, pmf_norm,
-    ProbComp.eval_uniform]
-  refine congrArg (PMF.bind _) (funext fun k => congrArg (PMF.bind _) (funext fun _ =>
-    congrArg PMF.pure ?_))
-  dsimp only [GilboaVOLEFamily.encodeSenderView, encGS]
-  refine WordGilboaSenderView.ext (by rw [F.decodeVec_spvole_eq, F.encodeVec_vecRingIso]) rfl rfl ?_
-  rw [← F.vecRingIso_gilboaComputeV, F.encodeVec_vecRingIso]
+  simp only [F.gilboa.eval_wordGilboaSenderSim_eq n uW, gilboaSenderSim,
+    GilboaVOLEFamily.encodeSenderView, encGS, F.decodeVec_spvole_eq, ← F.vecRingIso_gilboaComputeV,
+    F.encodeVec_vecRingIso, pmf_norm, ProbComp.eval_uniform]
 
 private theorem eval_wordGilboaReceiverSim_spvole (δW : List Bool) (wW : List (List Bool)) :
     ProbComp.eval (F.gilboa.wordGilboaReceiverSim n δW wW) =
@@ -532,45 +504,31 @@ private theorem eval_wordGilboaReceiverSim_spvole (δW : List Bool) (wW : List (
         (encGR F n) := by
   simp only [F.gilboa.eval_wordGilboaReceiverSim_eq n δW wW, gilboaReceiverSim, pmf_norm,
     ProbComp.eval_uniform]
-  refine congrArg (PMF.bind _) (funext fun kAct => congrArg (PMF.bind _) (funext fun _ => ?_))
-  let e := Equiv.piCongrRight fun _ : Fin (D1 F n) => vecRingIso F n
+  peel_binds kAct trOT
   symm
-  relabel_uniform e with cwRand
-  refine congrArg PMF.pure ?_
+  relabel_uniform (Equiv.piCongrRight fun _ : Fin (D1 F n) => vecRingIso F n) with cwRand
   dsimp only [GilboaVOLEFamily.encodeReceiverView, encGR]
-  refine WordGilboaReceiverView.ext rfl rfl rfl (congrArg List.ofFn (funext fun i => ?_))
-    (by rw [F.decodeVec_spvole_eq, F.encodeVec_vecRingIso])
-  rw [← F.encodeVec_vecRingIso n]
-  refine congrArg (encV F n) (funext fun _ => ?_)
+  refine congrArg PMF.pure (WordGilboaReceiverView.ext rfl rfl rfl (congrArg List.ofFn (funext
+    fun i => (F.encodeVec_vecRingIso n _).symm.trans (congrArg (encV F n) (funext fun _ => ?_))))
+    (by rw [F.decodeVec_spvole_eq, F.encodeVec_vecRingIso]))
   unfold gilboaSimCW
   cases (List.finRange (D1 F n)).find? (BitString.ofList (D1 F n) δW) with
   | none => rfl
-  | some iStar =>
+  | some _ =>
     dsimp only
-    split_ifs
-    · simp only [F.decodeVec_spvole_eq, vecRingIso_apply, map_add, map_sum, gilboaGen]
-      exact congrArg _ (Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp [e, vecRingIso_apply])
-    · rfl
+    split_ifs <;> simp [F.decodeVec_spvole_eq, vecRingIso_apply, map_add, map_sum, gilboaGen,
+      apply_ite (F.ringIso n)]
 end RingTransport
 
-private theorem codeAtDepth_eff {F : SilentVOLEFamily} (hF : F.IsEfficient) :
-    (codeAtDepth F).IsEfficient :=
-  ⟨hF.code.ring, hF.code.blocks, hF.spvole.toSPVOLE.ot.d, hF.code.length, hF.code.column,
-    hF.spvole.toSPVOLE.twoPowD⟩
-private theorem poly_codeSyndrome {F : SilentVOLEFamily} (hF : F.IsEfficient) :
-    ComputableInPolyTime (fun p => (codeAtDepth F).syndrome p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd (encList encBits) (encList encBits))) (encList encBits) :=
-  RegularRingCode.poly_syndrome (codeAtDepth_eff hF) (by polytime) (by polytime) (by polytime)
-private theorem poly_codeMulVec {F : SilentVOLEFamily} (hF : F.IsEfficient) :
-    ComputableInPolyTime (fun p => (codeAtDepth F).mulVecBlocks p.1 p.2)
-      (encProd encUnary (encList (encList encBits))) (encList encBits) :=
-  RegularRingCode.poly_mulVecBlocks (codeAtDepth_eff hF) (by polytime) (by polytime)
+attribute [local fun_prop] isPPTOn_rangeMapM RegularRingCode.poly_syndrome
+  RegularRingCode.poly_mulVecBlocks SPVOLEFamily.poly_wordTreeLeaves
+  GilboaVOLEFamily.poly_wordGilboaOTViews BitRingFamily.poly_wordCanonVec
+
 private theorem poly_wordLinAdd {F : SilentVOLEFamily} (hF : F.IsEfficient) :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × (List (List Bool) × List (List Bool) × List Bool) =>
-        wordLinAdd F p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
+    ComputableInPolyTime (fun ((n, k), b, v, Δ) => wordLinAdd F n k b v Δ)
       (encProd (encProd encUnary encUnary) (encProd (encList encBits) (encProd (encList encBits)
         encBits))) (encList encBits) := by
-  have _ := hF.spvole.toSPVOLE.ring
+  have := hF.spvole.toSPVOLE.ring
   realize_ppt [wordLinAdd]
 
 /-- Distributional equality of `F.wordSilentVoleFsSenderSim` with `F.fsSenderSim`. -/
@@ -579,22 +537,20 @@ theorem eval_wordSilentVoleFsSenderSim_eq (F : SilentVOLEFamily) (n : ℕ) :
       (ProbComp.eval (F.fsSenderSim n)).map fun out =>
         ((F.spvole.R.encodeVec (n + 1) out.u, F.spvole.R.encodeVec (n + 1) out.v),
           F.encodeSenderTrace n out.transcript) := by
-  simp only [wordSilentVoleFsSenderSim, fsSenderSim, silentVoleFsSenderSim, ProbComp.eval_bind,
-    ProbComp.eval_pure, eval_sampleAlphas_eq, F.eval_sampleVec_eq, ProbComp.eval_uniform,
-    PMF.map_bind, PMF.bind_map, Function.comp_def, F.eval_wordGilboaSenderSim_spvole n,
-    F.spvole.R.decodeVec_encodeVec]
-  refine congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun uB =>
-    congrArg (PMF.bind _) (funext fun gS => ?_)))
+  simp only [wordSilentVoleFsSenderSim, fsSenderSim, silentVoleFsSenderSim, eval_sampleAlphas_eq,
+    F.eval_sampleVec_eq, ProbComp.eval_uniform, F.eval_wordGilboaSenderSim_spvole n,
+    F.spvole.R.decodeVec_encodeVec, pmf_norm]
+  peel_binds α uB gS
   rw [Game.eval_mapM_range_eq_pi_map _ _ ((S2 F).encodeSenderView (n + 1)) fun i => by
         simp only [encGS, getD_encodeVec]
         simpa only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, Fin.isLt, ↓reduceDIte,
           Option.getD_some, F.spvole.R.decodeElem_encodeElem] using
           (S2 F).eval_wordSimSPVOLESender_eq (n + 1) (List.ofFn (α i)) (encE F n (uB i))
-            (encE F n (gS.v i)), PMF.bind_map]
-  simp only [Function.comp_def, PMF.pure_map, encodeSenderTrace, encGS, List.map_ofFn,
-    SPVOLEFamily.encodeSenderView, SPVOLEFamily.encodeFieldVec,
-    (codeAtDepth F).syndrome_eq_mulVec_regularSparseVec (n + 1) α uB,
-    (codeAtDepth F).mulVecBlocks_eq_mulVec_packBlocks (n + 1)]
+            (encE F n (gS.v i))]
+  simp only [encodeSenderTrace, encGS, List.map_ofFn, SPVOLEFamily.encodeSenderView,
+    SPVOLEFamily.encodeFieldVec,
+    (F.code.withBlockDepth F.spvole.d).syndrome_eq_mulVec_regularSparseVec (n + 1) α uB,
+    (F.code.withBlockDepth F.spvole.d).mulVecBlocks_eq_mulVec_packBlocks (n + 1), pmf_norm]
   rfl
 
 /-- Distributional equality of `F.wordSilentVoleFsReceiverSim` with `F.fsReceiverSim`. -/
@@ -603,50 +559,38 @@ theorem eval_wordSilentVoleFsReceiverSim_eq (F : SilentVOLEFamily) (n : ℕ) (Δ
       (ProbComp.eval (F.fsReceiverSim n (F.spvole.R.decodeElem (n + 1) ΔW))).map fun out =>
         (F.spvole.R.encodeVec (n + 1) out.w, F.encodeReceiverTrace n out.transcript) := by
   simp only [wordSilentVoleFsReceiverSim, fsReceiverSim, silentVoleFsReceiverSim,
-    ProbComp.eval_bind, ProbComp.eval_pure, F.eval_sampleVec_eq, ProbComp.eval_uniform,
-    PMF.map_bind, PMF.bind_map, Function.comp_def, F.listRow_eq_encodeElem_decodeElem,
+    F.eval_sampleVec_eq, ProbComp.eval_uniform, F.listRow_eq_encodeElem_decodeElem,
     F.wordBits_eq_ringBitDecomp, F.eval_wordGilboaReceiverSim_spvole n, BitString.ofList_ofFn,
-    F.spvole.R.decodeVec_encodeVec]
-  refine congrArg (PMF.bind _) (funext fun wB => congrArg (PMF.bind _) (funext fun gR => ?_))
+    F.spvole.R.decodeVec_encodeVec, pmf_norm]
+  peel_binds wB gR
   rw [Game.eval_mapM_range_eq_pi_map _ _ ((S2 F).encodeReceiverView (n + 1)) fun i => by
         simpa only [getD_encodeVec, F.spvole.R.decodeElem_encodeElem] using
           (S2 F).eval_wordSimSPVOLEReceiver_eq (n + 1) (encE F n (wB i)), PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun pR => ?_)
-  simp only [Function.comp_def, PMF.pure_map, encodeReceiverTrace, encGR, List.map_ofFn,
+  peel_binds pR
+  simp only [encodeReceiverTrace, encGR, List.map_ofFn, Function.comp_def,
     SPVOLEFamily.encodeReceiverView, (S2 F).wordTreeLeaves_eq (n + 1), SPVOLEFamily.encodeFieldVec,
-    (codeAtDepth F).mulVecBlocks_eq_mulVec_packBlocks (n + 1)
-      (fun i x => L2 F n (GGM.evalBits (G2 F n) (pR i).rootSeed x))]
+    (F.code.withBlockDepth F.spvole.d).mulVecBlocks_eq_mulVec_packBlocks (n + 1)
+      fun i x => L2 F n (GGM.evalBits (G2 F n) (pR i).rootSeed x)]
   rfl
 
 /-- Uniform strict-PPT certificate for `F.wordSilentVoleFsSenderSim`. -/
 theorem isPPTOn_wordSilentVoleFsSenderSim {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn encUnary (encProd (encProd (encList encBits) (encList encBits))
       encWordSilentVOLESenderTrace) F.wordSilentVoleFsSenderSim := by
-  have _ := hF.spvole.toSPVOLE.ot.d
-  have _ := isPPTOn_sampleListVec
-  have _ := GilboaVOLEFamily.isPPTOn_wordGilboaSenderSim hF.gilboa
-  have _ := poly_codeSyndrome hF
-  have _ := poly_codeMulVec hF
-  have _ := isPPTOn_rangeMapM
-    (encA := encProd encUnary (encProd (encList encBits) (encProd (encList encBits)
-      (encList encBits))))
-    (SPVOLEFamily.isPPTOn_wordSimSPVOLESender hF.spvole.toSPVOLE) (len := fun p => T1 F p.1)
-    (by polytime) (prep := fun p i => (p.1 + 1, p.2.1.getD i [], p.2.2.1.getD i [],
-      p.2.2.2.getD i [])) (by polytime)
+  have := hF.code.withBlockDepth hF.spvole.toSPVOLE.ot.d hF.spvole.toSPVOLE.twoPowD
+  have := hF.spvole.toSPVOLE.ot.d
+  have := GilboaVOLEFamily.isPPTOn_wordGilboaSenderSim hF.gilboa
+  have := SPVOLEFamily.isPPTOn_wordSimSPVOLESender hF.spvole.toSPVOLE
   realize_ppt [wordSilentVoleFsSenderSim]
 
 /-- Uniform strict-PPT certificate for `F.wordSilentVoleFsReceiverSim`. -/
 theorem isPPTOn_wordSilentVoleFsReceiverSim {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn (encProd encUnary encBits) (encProd (encList encBits) encWordSilentVOLEReceiverTrace)
       fun p => F.wordSilentVoleFsReceiverSim p.1 p.2 := by
-  have _ := isPPTOn_sampleListVec
-  have _ := GilboaVOLEFamily.isPPTOn_wordGilboaReceiverSim hF.gilboa
-  have _ := SPVOLEFamily.poly_wordTreeLeaves hF.spvole.toSPVOLE (encIn := encProd encUnary encBits)
-    (param := Prod.fst) (seed := Prod.snd) (by polytime) (by polytime)
-  have _ := poly_codeMulVec hF
-  have _ := isPPTOn_rangeMapM (encA := encProd encUnary (encList encBits))
-    (SPVOLEFamily.isPPTOn_wordSimSPVOLEReceiver hF.spvole.toSPVOLE) (len := fun p => T1 F p.1)
-    (by polytime) (prep := fun p i => (p.1 + 1, p.2.getD i [])) (by polytime)
+  have := hF.code.withBlockDepth hF.spvole.toSPVOLE.ot.d hF.spvole.toSPVOLE.twoPowD
+  have := hF.spvole.toSPVOLE
+  have := GilboaVOLEFamily.isPPTOn_wordGilboaReceiverSim hF.gilboa
+  have := SPVOLEFamily.isPPTOn_wordSimSPVOLEReceiver hF.spvole.toSPVOLE
   realize_ppt [wordSilentVoleFsReceiverSim]
 
 /-! ### Layer-1/2/3 word realizations and reduction certificates -/
@@ -658,9 +602,9 @@ private noncomputable def wordSVLayer2Run (αs : List (List Bool)) (gCorr : Word
     ProbComp (WordVOLECorr × List WordSPVOLESenderView × List WordSPVOLEReceiverView) := do
   let pOuts ← (List.range (T1 F n)).mapM fun i => F.spvole.wordSpvoleExec (n + 1)
     (gCorr.w.getD i []) (αs.getD i []) (gCorr.u.getD i []) (gCorr.v.getD i [])
-  return (⟨(codeAtDepth F).syndrome (n + 1) αs gCorr.u,
-      (codeAtDepth F).mulVecBlocks (n + 1) (pOuts.map (·.v)), gCorr.delta,
-      (codeAtDepth F).mulVecBlocks (n + 1) (pOuts.map (·.w))⟩,
+  let C' := F.code.withBlockDepth F.spvole.d
+  return (⟨C'.syndrome (n + 1) αs gCorr.u, C'.mulVecBlocks (n + 1) (pOuts.map (·.v)), gCorr.delta,
+      C'.mulVecBlocks (n + 1) (pOuts.map (·.w))⟩,
     pOuts.map (·.senderView), pOuts.map (·.receiverView))
 private noncomputable def wordSVLayer1OTRun (aux : SVLayer1OTAux) (choices : List Bool)
     (m : List WordMsgPair) (chosen : List (List Bool)) (tr : List Bool) :
@@ -687,15 +631,16 @@ private theorem eval_wordSVLayer2Run_eq (αs : List (List Bool))
             H1 F n *ᵥ packBlocks (fun i => (p i).w)⟩,
           List.ofFn fun i => (S2 F).encodeSenderView (n + 1) (p i).senderView,
           List.ofFn fun i => (S2 F).encodeReceiverView (n + 1) (p i).receiverView) := by
-  intro α
-  simp only [wordSVLayer2Run, ProbComp.eval_bind, ProbComp.eval_pure, BitRingFamily.encodeVOLECorr]
+  simp only [wordSVLayer2Run, BitRingFamily.encodeVOLECorr, pmf_norm]
   rw [Game.eval_mapM_range_eq_pi_map _ _ (F.spvole.encodeExecOut (n + 1)) fun i => by
-        simpa only [α, getD_encodeVec, F.spvole.R.decodeElem_encodeElem] using
+        simpa only [getD_encodeVec, F.spvole.R.decodeElem_encodeElem] using
           F.spvole.eval_wordSpvoleExec_eq (n + 1) (encE F n (gCorr.w i)) (αs.getD i.val [])
-            (encE F n (gCorr.u i)) (encE F n (gCorr.v i)), PMF.bind_map, PMF.map]
-  simp only [List.map_ofFn, Function.comp_def, ExecSPVOLEFamily.encodeExecOut,
-    SPVOLEFamily.encodeFieldVec, (codeAtDepth F).syndrome_of_raw_eq (n + 1) (D2 F n) rfl,
-    F.spvole.R.decodeVec_encodeVec, (codeAtDepth F).mulVecBlocks_eq_mulVec_packBlocks (n + 1)]
+            (encE F n (gCorr.u i)) (encE F n (gCorr.v i))]
+  simp only [List.map_ofFn, ExecSPVOLEFamily.encodeExecOut, SPVOLEFamily.encodeFieldVec,
+    (F.code.withBlockDepth F.spvole.d).syndrome_of_raw_eq (n + 1) (D2 F n) rfl,
+    F.spvole.R.decodeVec_encodeVec,
+    (F.code.withBlockDepth F.spvole.d).mulVecBlocks_eq_mulVec_packBlocks (n + 1), pmf_norm,
+    PMF.map]
   rfl
 
 private theorem eval_wordSVLayer1OTRun_eq (aux : SVLayer1OTAux) (choices : List Bool)
@@ -717,8 +662,7 @@ private theorem eval_wordSVLayer1OTRun_eq (aux : SVLayer1OTAux) (choices : List 
           F.encodeReceiverTrace n ⟨⟨δ, F.gilboa.otFam.decodeMsgs n chosen, tr, cw, w⟩,
             fun i => (p i).receiverView⟩) := by
   have hcw : (fun i => vecRingIso F n (gilboaCorrectionWords (F.gilboa.pow2 n) (F.gilboa.G n)
-        (F.gilboa.otFam.decodePairs n m) (F.gilboa.R.decodeVec n (F.gilboa.t n) aux.uBase) i)) =
-      gilboaCorrectionWords (F.ringBitDecomp n).pow2 (F.gilboaGen n)
+        _ _ i)) = gilboaCorrectionWords (F.ringBitDecomp n).pow2 (F.gilboaGen n)
         (F.gilboa.otFam.decodePairs n m) (F.spvole.R.decodeVec (n + 1) (T1 F n) aux.uBase) :=
     F.decodeVec_spvole_eq n aux.uBase ▸ F.vecRingIso_cw n _ _ _
   simp only [wordSVLayer1OTRun, F.gilboa.wordGilboaOTViews_eq, F.encodeVOLECorr_vecRingIso,
@@ -736,35 +680,32 @@ private theorem eval_wordSVLayer1PRG1FromBase_eq
       ProbComp.eval (gilboaToPRGDist (F.ringBitDecomp n).pow2 (F.gilboaGen n)
         ((F.ringBitDecomp n).bits Δ) uB (F.gilboa.otFam.simOTR n) (svL1Recv F D n α)
         ⟨j, hj⟩ (F.spvole.R.decodeVec (n + 1) (T1 F n) vWord)) := by
-  simp only [wordSVLayer1PRG1FromBase, gilboaToPRGDist, ProbComp.eval_bind,
-    F.wordBits_eq_ringBitDecomp, F.gilboa.eval_wordGilboaPRGSample_eq n hj, BitString.ofList_ofFn,
-    pmf_norm, ProbComp.eval_uniform]
-  refine congrArg (PMF.bind _) (funext fun kAct => congrArg (PMF.bind _) (funext fun trR => ?_))
+  simp only [wordSVLayer1PRG1FromBase, gilboaToPRGDist, F.wordBits_eq_ringBitDecomp,
+    F.gilboa.eval_wordGilboaPRGSample_eq n hj, BitString.ofList_ofFn, pmf_norm,
+    ProbComp.eval_uniform]
+  peel_binds kAct trR
   rw [← pure_bind (F.spvole.R.decodeVec (n + 1) (T1 F n) vWord)
       (Game.piSlotDistinguisher (svReal F n) (svIdeal F n) _ ⟨j, hj⟩),
     Game.eval_piSlotDistinguisher (svReal F n) (svIdeal F n), ProbComp.eval_bind,
-    show ProbComp.eval (OracleComp.pi (Function.update
-        (Game.hybridFamily (svReal F n) (svIdeal F n) j) ⟨j, hj⟩ _)) =
-      (ProbComp.eval (OracleComp.pi (Function.update (Game.hybridFamily
+    ProbComp.eval_pi_eq_piFin, ProbComp.eval_pi_eq_piFin,
+    show _ = PMF.piFin (fun i => (ProbComp.eval (Function.update (Game.hybridFamily
         (fun _ => F.gilboa.G n <$> ProbComp.uniform _) (fun _ => ProbComp.uniform _) j)
-        ⟨j, hj⟩ (pure (F.gilboa.R.decodeVec n (F.gilboa.t n) vWord))))).map fun opp i =>
-        vecRingIso F n (opp i) by
-      simp only [ProbComp.eval_pi_eq_piFin, ← PMF.piFin_map]
-      refine congrArg PMF.piFin (funext fun i => by
+        ⟨j, hj⟩ (pure (F.gilboa.R.decodeVec n (F.gilboa.t n) vWord)) i)).map (vecRingIso F n))
+      from congrArg PMF.piFin (funext fun i => by
         rcases eq_or_ne i ⟨j, hj⟩ with rfl | hij
         · simp [F.decodeVec_spvole_eq]
         · simp only [Function.update_of_ne hij, Game.hybridFamily]
-          split_ifs
-          · exact (F.map_vecRingIso_uniform n).symm
-          · exact (F.map_vecRingIso_gilboaG n).symm), PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun opp => ?_)
-  rw [Function.comp_def, F.encodeVOLECorr_vecRingIso, eval_wordSVLayer2Run_eq, PMF.bind_map]
-  simp only [Function.comp_def, gilboaHybOut, F.vecRingIso_add_mul,
-    congrFun (F.vecRingIso_cw n (fun i => F.gilboa.G n (kAct i)) opp _), ← F.decodeVec_spvole_eq,
-    F.spvole.R.decodeVec_encodeVec, F.ringIso_toDelta, F.vecRingIso_gilboaComputeW,
-    ← F.encodeVec_vecRingIso, congrFun (ofList_getD_alphas α), svToLayer1RecvDist,
-    GilboaVOLEFamily.encodeReceiverView, typedRecvDist, encodeReceiverTrace,
-    BitRingFamily.encodeVOLECorr, pmf_norm]
+          split_ifs <;>
+            first | exact (F.map_vecRingIso_uniform n).symm
+                  | exact (F.map_vecRingIso_gilboaG n).symm),
+    PMF.piFin_map, PMF.bind_map]
+  peel_binds opp
+  simp only [F.encodeVOLECorr_vecRingIso, eval_wordSVLayer2Run_eq, gilboaHybOut,
+    F.vecRingIso_add_mul, congrFun (F.vecRingIso_cw n (fun i => F.gilboa.G n (kAct i)) _ _),
+    ← F.decodeVec_spvole_eq, F.spvole.R.decodeVec_encodeVec, F.ringIso_toDelta,
+    F.vecRingIso_gilboaComputeW, ← F.encodeVec_vecRingIso, congrFun (ofList_getD_alphas α),
+    svL1Recv, svToLayer1RecvDist, GilboaVOLEFamily.encodeReceiverView, typedRecvDist,
+    encodeReceiverTrace, pmf_norm]
   rfl
 end LayerWordRuns
 
@@ -772,27 +713,18 @@ private theorem isPPTOn_wordSVLayer2Run {F : SilentVOLEFamily} (hF : F.IsEfficie
     IsPPTOn (encProd encUnary (encProd (encList encBits) encWordVOLECorr))
       (encProd encWordVOLECorr (encProd (encList encWordSPVOLESenderView)
         (encList encWordSPVOLEReceiverView))) fun p => wordSVLayer2Run F p.1 p.2.1 p.2.2 := by
-  have _ := poly_codeSyndrome hF
-  have _ := poly_codeMulVec hF
-  have _ := isPPTOn_rangeMapM (encA := encProd encUnary (encProd (encList encBits) encWordVOLECorr))
-    (ExecSPVOLEFamily.isPPTOn_wordSpvoleExec hF.spvole) (len := fun p => T1 F p.1) (by polytime)
-    (prep := fun p i => (p.1 + 1, p.2.2.w.getD i [], p.2.1.getD i [], p.2.2.u.getD i [],
-      p.2.2.v.getD i [])) (by polytime)
+  have := hF.code.withBlockDepth hF.spvole.toSPVOLE.ot.d hF.spvole.toSPVOLE.twoPowD
+  have := ExecSPVOLEFamily.isPPTOn_wordSpvoleExec hF.spvole
   realize_ppt [wordSVLayer2Run]
 
 private theorem isPPTOn_wordSVLayer1OTRun {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn (encProd (encProd encUnary (encProd encSVLayer1OTAux encBits))
         (encProd (encList encWordMsgPair) (encProd (encList encBits) encBits)))
       (encProd encWordVOLECorr (encProd encWordSilentVOLESenderTrace
-        encWordSilentVOLEReceiverTrace)) fun p =>
-      wordSVLayer1OTRun F p.1.1 p.1.2.1 p.1.2.2 p.2.1 p.2.2.1 p.2.2.2 := by
-  have _ := GilboaVOLEFamily.poly_wordGilboaOTViews hF.gilboa
-    (encIn := encProd (encProd encUnary (encProd encSVLayer1OTAux encBits))
-      (encProd (encList encWordMsgPair) (encProd (encList encBits) encBits)))
-    (param := fun p => p.1.1) (δ := fun p => p.1.2.2) (u := fun p => p.1.2.1.uBase)
-    (m := fun p => p.2.1) (chosen := fun p => p.2.2.1) (tr := fun p => p.2.2.2)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-  have _ := isPPTOn_wordSVLayer2Run hF
+        encWordSilentVOLEReceiverTrace)) fun ((n, aux, δ), m, ch, tr) =>
+      wordSVLayer1OTRun F n aux δ m ch tr := by
+  have := hF.gilboa
+  have := isPPTOn_wordSVLayer2Run hF
   realize_ppt [wordSVLayer1OTRun]
 
 /-- Uniform strict-PPT certificate for `F.svWordToLayer1OTSenderDist`. -/
@@ -801,14 +733,13 @@ theorem isPPTOn_svWordToLayer1OTSenderDist {F : SilentVOLEFamily} (hF : F.IsEffi
     (hD : IsPPTOn encSilentVOLESenderInput encBool fun p => D p.1 p.2) :
     IsPPTOn encSampledOTSenderChalInput encBool fun p =>
       F.svWordToLayer1OTSenderDist D p.1 p.2 := by
-  have _ := decSVLayer1OTAux.computableInPolyTime
-  have _ := isPPTOn_wordSVLayer1OTRun hF
+  have := isPPTOn_wordSVLayer1OTRun hF
   refine (by realize_ppt : IsPPTOn encSampledOTSenderChalInput encBool fun p => do
       let res ← wordSVLayer1OTRun F p.1 (decSVLayer1OTAux.decode p.2.aux) p.2.choices p.2.m
         p.2.chosen p.2.trS
-      D p.1 (res.1, res.2.1)).congr fun p => ?_
-  simp only [ProbComp.eval_bind, eval_wordSVLayer1OTRun_eq, PMF.bind_map, Function.comp_def,
-    svWordToLayer1OTSenderDist, gilboaToOTSenderDist, svToLayer1SenderDist, typedSenderDist]
+      D p.1 (res.1, res.2.1)).congr fun p => by
+    simp only [eval_wordSVLayer1OTRun_eq, svWordToLayer1OTSenderDist, gilboaToOTSenderDist,
+      svToLayer1SenderDist, typedSenderDist, pmf_norm]
 
 /-- Uniform strict-PPT certificate for `F.svWordToLayer1OTRecvDist`. -/
 theorem isPPTOn_svWordToLayer1OTRecvDist {F : SilentVOLEFamily} (hF : F.IsEfficient)
@@ -816,38 +747,34 @@ theorem isPPTOn_svWordToLayer1OTRecvDist {F : SilentVOLEFamily} (hF : F.IsEffici
     (hD : IsPPTOn encSilentVOLERecvInput encBool fun p => D p.1 p.2) :
     IsPPTOn encSampledOTRecvChalInput encBool fun p =>
       F.svWordToLayer1OTRecvDist D p.1 p.2 := by
-  have _ := decSVLayer1OTAux.computableInPolyTime
-  have _ := hF.spvole.toSPVOLE.ring.wordZero
-  have _ := isPPTOn_wordSVLayer1OTRun hF
+  have := hF.spvole.toSPVOLE.ring.wordZero
+  have := isPPTOn_wordSVLayer1OTRun hF
   refine (by realize_ppt : IsPPTOn encSampledOTRecvChalInput encBool fun p =>
       let aux := decSVLayer1OTAux.decode p.2.aux
       if BitString.listRow (p.1 + 1) 0 aux.delta = F.spvole.R.wordZero (p.1 + 1) then pure false
       else do
         let res ← wordSVLayer1OTRun F p.1 aux p.2.choices p.2.m p.2.chosen p.2.trR
-        D p.1 (res.1, res.2.2)).congr fun p => ?_
-  simp only [svWordToLayer1OTRecvDist, F.listRow_eq_encodeElem_decodeElem,
-    F.encodeElem_eq_wordZero_iff]
-  split_ifs
-  · rfl
-  · simp only [ProbComp.eval_bind, eval_wordSVLayer1OTRun_eq, PMF.bind_map, Function.comp_def,
-      gilboaToOTRecvDist, svToLayer1RecvDist, typedRecvDist]
+        D p.1 (res.1, res.2.2)).congr fun p => by
+    simp only [svWordToLayer1OTRecvDist, F.listRow_eq_encodeElem_decodeElem,
+      F.encodeElem_eq_wordZero_iff]
+    split_ifs <;> simp only [eval_wordSVLayer1OTRun_eq, gilboaToOTRecvDist, svToLayer1RecvDist,
+      typedRecvDist, pmf_norm]
 
 /-- Uniform strict-PPT certificate for `F.svWordToLayer1PRG1Dist`. -/
 theorem isPPTOn_svWordToLayer1PRG1Dist {F : SilentVOLEFamily} (hF : F.IsEfficient)
     {D : ℕ → WordVOLECorr × WordSilentVOLEReceiverTrace → ProbComp Bool}
     (hD : IsPPTOn encSilentVOLERecvInput encBool fun p => D p.1 p.2) :
     IsPPTOn encWordVecInput encBool fun p => F.svWordToLayer1PRG1Dist D p.1 p.2 := by
-  have _ := hF.gilboa.ot.d
-  have _ := isPPTOn_sampleListVec
-  have _ := hF.spvole.toSPVOLE.ring.wordZero
-  have _ := hF.spvole.toSPVOLE.ot.d
-  have _ := GilboaVOLEFamily.isPPTOn_wordGilboaPRGSample hF.gilboa
-  have _ := isPPTOn_wordSVLayer2Run hF
+  have := hF.gilboa.ot.d
+  have := hF.spvole.toSPVOLE.ring.wordZero
+  have := hF.spvole.toSPVOLE.ot.d
+  have := GilboaVOLEFamily.isPPTOn_wordGilboaPRGSample hF.gilboa
+  have := isPPTOn_wordSVLayer2Run hF
   refine (by realize_ppt [wordSVLayer1PRG1FromBase] : IsPPTOn encWordVecInput encBool fun p => do
       let some j ← ProbComp.sampleUniformInterval (D1 F p.1) p.1 | return false
       if j < D1 F p.1 then do
         let ΔW ← BitString.sampleList (p.1 + 1)
-        if ΔW == F.spvole.R.wordZero (p.1 + 1) then pure false else do
+        if ΔW = F.spvole.R.wordZero (p.1 + 1) then pure false else do
           let αs ← (List.range (T1 F p.1)).mapM fun _ => BitString.sampleList (D2 F p.1)
           let uB ← (List.range (T1 F p.1)).mapM fun _ => BitString.sampleList (p.1 + 1)
           wordSVLayer1PRG1FromBase F p.1 D j p.2 ΔW αs uB
@@ -856,15 +783,10 @@ theorem isPPTOn_svWordToLayer1PRG1Dist {F : SilentVOLEFamily} (hF : F.IsEfficien
   refine congrArg (PMF.bind _) (funext fun | none => rfl | some j => ?_)
   dsimp only
   split_ifs with hj
-  · simp only [ProbComp.eval_bind, F.eval_sampleElem_eq, ProbComp.eval_uniform, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun Δ => by
-      by_cases h0 : Δ = 0
-      · simp [h0, F.encodeElem_eq_wordZero_iff]
-      · simp only [Function.comp_def, h0, beq_false_of_ne (mt (F.encodeElem_eq_wordZero_iff n Δ).mp
-          h0), ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, eval_sampleAlphas_eq,
-          F.eval_sampleVec_eq, ProbComp.eval_uniform, PMF.bind_map]
-        exact congrArg (PMF.bind _) (funext fun α => congrArg (PMF.bind _) (funext fun uB =>
-          eval_wordSVLayer1PRG1FromBase_eq F n D j hj vWord Δ α uB)))
+  · simp only [F.eval_sampleElem_eq, ProbComp.eval_uniform, pmf_norm, F.encodeElem_eq_wordZero_iff]
+    peel_binds Δ
+    split_ifs <;> simp only [eval_sampleAlphas_eq, F.eval_sampleVec_eq, ProbComp.eval_uniform,
+      pmf_norm, eval_wordSVLayer1PRG1FromBase_eq F n D j hj vWord Δ]
   · rfl
 
 /-- Uniform strict-PPT certificate for `F.svWordToRingDualLPNDist`. -/
@@ -872,22 +794,19 @@ theorem isPPTOn_svWordToRingDualLPNDist {F : SilentVOLEFamily} (hF : F.IsEfficie
     {D : ℕ → WordVOLECorr × WordSilentVOLEReceiverTrace → ProbComp Bool}
     (hD : IsPPTOn encSilentVOLERecvInput encBool fun p => D p.1 p.2) :
     IsPPTOn encWordVecInput encBool fun p => F.svWordToRingDualLPNDist D p.1 p.2 := by
-  let red : ℕ → List (List Bool) → ProbComp Bool
-    | 0, _ => pure false
-    | n + 1, uVecW => do
-      let ΔW ← BitString.sampleList (n + 1)
-      let simOut ← F.wordSilentVoleFsReceiverSim n ΔW
-      let uC := F.spvole.R.wordCanonVec (n + 1) (F.code.length (n + 1)) uVecW
-      D n (⟨uC, wordLinAdd F n (F.code.length (n + 1)) simOut.1 uC ΔW, ΔW, simOut.1⟩, simOut.2)
-  refine (isPPTOn_natCases (f := red) (by realize_ppt [red]) (by
-      have _ := isPPTOn_wordSilentVoleFsReceiverSim hF
-      have _ := BitRingFamily.poly_wordCanonVec hF.spvole.toSPVOLE.ring
-        (encIn := encProd (encProd encUnary encUnary) (encList encBits))
-        (param := fun p => p.1.1) (k := fun p => p.1.2) (ws := fun p => p.2)
-        (by polytime) (by polytime) (by polytime)
-      have _ := poly_wordLinAdd hF
-      realize_ppt [red])).congr fun | (0, _) => rfl | (n + 1, uVecW) => ?_
-  simp only [svWordToRingDualLPNDist, svToRingDualLPNDist, fsReceiverSim, typedRecvDist, red,
+  refine (isPPTOn_natCases (f := fun
+      | 0, _ => pure false
+      | n + 1, uVecW => do
+        let ΔW ← BitString.sampleList (n + 1)
+        let simOut ← F.wordSilentVoleFsReceiverSim n ΔW
+        let uC := F.spvole.R.wordCanonVec (n + 1) (F.code.length (n + 1)) uVecW
+        D n (⟨uC, wordLinAdd F n (F.code.length (n + 1)) simOut.1 uC ΔW, ΔW, simOut.1⟩, simOut.2))
+      (by realize_ppt) (by
+        have := hF.spvole.toSPVOLE.ring
+        have := isPPTOn_wordSilentVoleFsReceiverSim hF
+        have := poly_wordLinAdd hF
+        realize_ppt)).congr fun | (0, _) => rfl | (n + 1, uVecW) => ?_
+  simp only [svWordToRingDualLPNDist, svToRingDualLPNDist, fsReceiverSim, typedRecvDist,
     F.eval_sampleElem_eq, ProbComp.eval_uniform, F.eval_wordSilentVoleFsReceiverSim_eq n,
     F.spvole.R.decodeElem_encodeElem, BitRingFamily.encodeVOLECorr, F.spvole.R.wordCanonVec_eq,
     wordLinAdd_eq, CharTwo.sub_eq_add, pmf_norm]
@@ -906,13 +825,8 @@ private noncomputable def svLayer1OTSample (F : SilentVOLEFamily) (n : ℕ) :
 
 private theorem isPPTOn_svLayer1OTSample {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn encUnary encWordSampledOTInput F.svLayer1OTSample := by
-  have _ := hF.spvole.toSPVOLE.ot.d
-  have _ := hF.gilboa.ot
-  have _ := isPPTOn_sampleListVec
-  have _ := isPPTOn_rangeMapM (encA := encUnary) (by realize_ppt : IsPPTOn encUnary encWordMsgPair
-      fun n => BitString.sampleList (F.gilboa.seedLen n) >>= fun m0 =>
-        BitString.sampleList (F.gilboa.seedLen n) >>= fun m1 => pure ⟨m0, m1⟩)
-    (len := D1 F) (by polytime) (prep := fun n _ => n) (by polytime)
+  have := hF.spvole.toSPVOLE.ot.d
+  have := hF.gilboa.ot
   realize_ppt [svLayer1OTSample]
 
 private theorem eval_svLayer1OTSample_eq (F : SilentVOLEFamily) (n : ℕ) :
@@ -925,8 +839,7 @@ private theorem eval_svLayer1OTSample_eq (F : SilentVOLEFamily) (n : ℕ) :
               (F.gilboa.otFam.encodePairs n k) (List.ofFn ((F.ringBitDecomp n).bits Δ)) := by
   simp only [svLayer1OTSample, F.eval_sampleElem_eq, eval_sampleAlphas_eq, F.eval_sampleVec_eq,
     F.gilboa.otFam.eval_samplePairs_eq_uniform, ProbComp.eval_uniform,
-    F.wordBits_eq_ringBitDecomp, pmf_norm]
-  rfl
+    F.wordBits_eq_ringBitDecomp, pmf_norm, PMF.map, Function.comp_def]
 
 private noncomputable def mkSVLayer1 (F : SilentVOLEFamily) (AuxS : ℕ → Type) {AuxW : Type}
     (encAuxW : AuxW ↪ List Bool) (toW : ∀ n, AuxS n → AuxW)
@@ -974,8 +887,7 @@ private theorem isEfficient_mkSVLayer1 {F : SilentVOLEFamily} (hF : F.IsEfficien
   ⟨(isPPTOn_natCases (encA := encUnit)
       (f := fun n (_ : Unit) => (mkSVLayer1 F AuxS encAuxW toW step wStep heq hval).wordSample n)
       (by realize_ppt [mkSVLayer1]) (by
-        have _ := isPPTOn_sampleListVec
-        have _ : ComputableInPolyTime (fun x => encAuxW x) encAuxW encBits := .of_eq fun _ => rfl
+        have : ComputableInPolyTime (fun x => encAuxW x) encAuxW encBits := .of_eq fun _ => rfl
         realize_ppt [mkSVLayer1])).preprocess
     (input := encUnary) (prepare := fun n => (n, ())) (by polytime)⟩
 
@@ -1015,15 +927,14 @@ private noncomputable def recvMultiTreeLayer1 (F : SilentVOLEFamily) :
 private theorem isEfficient_senderMultiTreeLayer1 {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     F.senderMultiTreeLayer1.IsEfficient :=
   isEfficient_mkSVLayer1 hF (by
-    have _ := GilboaVOLEFamily.isPPTOn_wordGilboaSenderSim hF.gilboa
-    have _ := poly_wordLinAdd hF
+    have := GilboaVOLEFamily.isPPTOn_wordGilboaSenderSim hF.gilboa
+    have := poly_wordLinAdd hF
     realize_ppt)
 private theorem isEfficient_recvMultiTreeLayer1 {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     F.recvMultiTreeLayer1.IsEfficient :=
   isEfficient_mkSVLayer1 hF (by
-    have _ := isPPTOn_sampleListVec
-    have _ := GilboaVOLEFamily.isPPTOn_wordGilboaReceiverSim hF.gilboa
-    have _ := poly_wordLinAdd hF
+    have := GilboaVOLEFamily.isPPTOn_wordGilboaReceiverSim hF.gilboa
+    have := poly_wordLinAdd hF
     realize_ppt)
 
 private noncomputable def liftMultiTreeDist {G V T : Type} (decG : List Bool → G)
@@ -1068,44 +979,35 @@ theorem negligible_fsVoleCorruptSender_of_sampledOTSenderInd_sampledOTRecvInd_pr
     (hD : IsPPTOn encSilentVOLESenderInput encBool fun p => D p.1 p.2) :
     Negligible fun n =>
       fsVoleCorruptSenderAdvantage (F.realization n) (F.fsSenderSim n) (F.typedSenderDist D n) := by
-  let dOT := F.svWordToLayer1OTSenderDist D
-  let g1 n := senderHyb1 F D n
-  let gId n :=
-    ProbComp.eval (fsVoleCorruptSenderIdeal _ (F.fsSenderSim n) >>= F.typedSenderDist D n)
-  have _ := hOT1 F.svLayer1OTSample (isPPTOn_svLayer1OTSample hF) dOT
-    (isPPTOn_svWordToLayer1OTSenderDist hF hD)
-  have _ : Negligible fun n => Game.advantage (g1 n) (gId n) := by
+  have h1 : Negligible fun n => Game.advantage (ProbComp.eval ((F.realization n).exec >>= fun o =>
+        F.typedSenderDist D n (o.corr, o.senderTranscript))) (senderHyb1 F D n) := by
+    convert hOT1 F.svLayer1OTSample (isPPTOn_svLayer1OTSample hF) (F.svWordToLayer1OTSenderDist D)
+      (isPPTOn_svWordToLayer1OTSenderDist hF hD) using 2 with n
+    rw [realization, silentVole_fsSender_eval_real_eq]
+    congr 1 <;>
+    · simp only [senderHyb1, BaseOTFamily.sampledOTSenderRealGame,
+        BaseOTFamily.sampledOTSenderIdealGame, svWordToLayer1OTSenderDist, eval_svLayer1OTSample_eq,
+        decSVLayer1OTAux.decode_enc, F.gilboa.otFam.decodePairs_encodePairs,
+        F.gilboa.otFam.decodeMsgs_ofFn, BitString.ofList_ofFn, F.spvole.R.decodeVec_encodeVec,
+        ofList_getD_alphas, pmf_norm, ProbComp.eval_uniform]
+      peel_binds Δ α uB
+      first
+      | simpa only [ProbComp.eval_bind] using gilboaBaseVole_eval_sender_real_eq _ _ _ _ _ _
+      | simpa only [ProbComp.eval_bind] using gilboaBaseVole_eval_sender_sim_eq _ _ _ _ _ _
+  have h2 : Negligible fun n => Game.advantage (senderHyb1 F D n)
+      (ProbComp.eval (fsVoleCorruptSenderIdeal _ (F.fsSenderSim n) >>= F.typedSenderDist D n)) := by
     convert (ExecSPVOLEFamily.multiTree_spvole_corruptSender_negligible_of_sampledOTRecvInd_prg
       hF.spvole hF.code F.senderMultiTreeLayer1 (isEfficient_senderMultiTreeLayer1 hF) hOT2 hPRG2
       (isPPTOn_liftMultiTreeDist (mk := WordSilentVOLESenderTrace.mk)
         decWordGilboaSenderView.computableInPolyTime (by polytime) hD)).shift 1 using 2
-    dsimp only [g1, gId, senderHyb1, fsSenderSim]
+    dsimp only [senderHyb1, fsSenderSim]
     rw [silentVole_fsSender_eval_hyb1_eq, ← silentVole_fsSender_eval_ideal_eq]
     congr 1 <;>
     · simp only [senderMultiTreeLayer1, mkSVLayer1, liftMultiTreeDist,
         decWordGilboaSenderView.decode_enc, typedSenderDist, encodeSenderTrace, encGS, pmf_norm,
         ProbComp.eval_uniform]
       pmf_swap
-  have hle (n : ℕ) : fsVoleCorruptSenderAdvantage (F.realization n) (F.fsSenderSim n)
-      (F.typedSenderDist D n) ≤
-      Game.advantage (F.gilboa.otFam.sampledOTSenderRealGame F.svLayer1OTSample dOT n)
-        (F.gilboa.otFam.sampledOTSenderIdealGame F.svLayer1OTSample dOT n) +
-      Game.advantage (g1 n) (gId n) := by
-    unfold fsVoleCorruptSenderAdvantage realization
-    rw [silentVole_fsSender_eval_real_eq]
-    refine (Game.advantage_triangle _ (g1 n) _).trans (add_le_add (le_of_eq ?_) le_rfl)
-    congr 1 <;>
-    · simp only [g1, senderHyb1, dOT, BaseOTFamily.sampledOTSenderRealGame,
-        BaseOTFamily.sampledOTSenderIdealGame, svWordToLayer1OTSenderDist, eval_svLayer1OTSample_eq,
-        decSVLayer1OTAux.decode_enc, F.gilboa.otFam.decodePairs_encodePairs,
-        F.gilboa.otFam.decodeMsgs_ofFn, BitString.ofList_ofFn, F.spvole.R.decodeVec_encodeVec,
-        ofList_getD_alphas, pmf_norm, ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
-        congrArg (PMF.bind _) (funext fun _ => ?_)))
-      first
-      | simpa only [ProbComp.eval_bind] using gilboaBaseVole_eval_sender_real_eq _ _ _ _ _ _
-      | simpa only [ProbComp.eval_bind] using gilboaBaseVole_eval_sender_sim_eq _ _ _ _ _ _
-  negligible using hle
+  negligible using fun n => Game.advantage_triangle _ (senderHyb1 F D n) _
 
 section RecvHybrids
 variable (F : SilentVOLEFamily)
@@ -1151,43 +1053,24 @@ private theorem eval_svPRG1_slot_bind (n : ℕ) (isIdeal : Bool) :
         j?.elim (PMF.pure false) fun j => F.recvPrg1HybGame D n (if isIdeal then j + 1 else j) := by
   let pSrc : ProbComp (Fin (T1 F n) → R1 F n) :=
     if isIdeal then ProbComp.uniform _ else F.gilboaGen n <$> ProbComp.uniform (F.gilboa.Seed n)
-  rw [show (if isIdeal then PRG.Generator.idealExperiment (svPRGAdv F D n)
-      else (F.gilboa.G n).realExperiment (svPRGAdv F D n)) = (ProbComp.eval pSrc).bind
-        (fun v => ProbComp.eval (F.svWordToLayer1PRG1Dist D n (encV F n v))) by
-    cases isIdeal <;>
-    · simp only [pSrc, PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
-        PRG.Generator.outputDist, Bool.false_eq_true, ↓reduceIte, ← F.map_vecRingIso_uniform,
-        ← F.map_vecRingIso_gilboaG, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map]
-      exact congrArg _ (funext fun _ => by simp [F.encodeVec_vecRingIso])]
+  trans (ProbComp.eval pSrc).bind fun v => ProbComp.eval (F.svWordToLayer1PRG1Dist D n (encV F n v))
+  · cases isIdeal <;> simp only [pSrc, PRG.Generator.realExperiment, PRG.Generator.idealExperiment,
+      PRG.Generator.outputDist, Bool.false_eq_true, ↓reduceIte, ← F.map_vecRingIso_uniform,
+      ← F.map_vecRingIso_gilboaG, ProbComp.eval_uniform, F.encodeVec_vecRingIso, pmf_norm]
   simp only [svWordToLayer1PRG1Dist, F.spvole.R.decodeVec_encodeVec]
   refine Game.eval_bind_sampleUniformInterval_elim n (ProbComp.eval pSrc) _ _ (fun _ => rfl)
     fun j => ?_
   simp only [recvPrg1HybGame, bindR1, j.isLt, ↓reduceDIte, ProbComp.eval_bind,
     ProbComp.eval_uniform]
   pmf_swap with Δ
-  by_cases h0 : Δ = 0
-  · simp [h0, PMF.bind_const]
+  rcases eq_or_ne Δ 0 with rfl | h0
+  · simp [PMF.bind_const]
   · simp only [h0, ne_eq, not_false_eq_true, ↓reduceIte, gilboaToPRGDist, ProbComp.eval_bind,
       ProbComp.eval_uniform]
-    pmf_swap with αv
-    pmf_swap with uB
-    pmf_swap with kAct
-    pmf_swap with trR
-    cases isIdeal
-    · simpa only [pSrc, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind] using
-        Game.eval_piSlotDistinguisher_real (svReal F n) (svIdeal F n) _ j
-    · simpa only [pSrc, ↓reduceIte, ProbComp.eval_bind] using
-        Game.eval_piSlotDistinguisher_ideal (svReal F n) (svIdeal F n) _ j
-
-private theorem recv_layer1_prg1_hybrid_le (n : ℕ) :
-    Game.advantage (F.recvPrg1HybGame D n 0) (F.recvPrg1HybGame D n (D1 F n)) ≤
-      (D1 F n : ℝ≥0) * Game.advantage ((F.gilboa.G n).realExperiment (svPRGAdv F D n))
-        (PRG.Generator.idealExperiment (svPRGAdv F D n)) + ((2 : ℝ≥0) ^ n)⁻¹ := by
-  have hR := eval_svPRG1_slot_bind F D n false
-  have hI := eval_svPRG1_slot_bind F D n true
-  simp only [Bool.false_eq_true, ↓reduceIte] at hR hI
-  rw [hR, hI]
-  exact Game.advantage_hybrid_interval_le (D1 F n) n (F.recvPrg1HybGame D n)
+    pmf_swap with αv uB kAct trR
+    cases isIdeal <;> simp only [pSrc, Bool.false_eq_true, ↓reduceIte, ← ProbComp.eval_bind]
+    · exact Game.eval_piSlotDistinguisher_real (svReal F n) (svIdeal F n) _ j
+    · exact Game.eval_piSlotDistinguisher_ideal (svReal F n) (svIdeal F n) _ j
 end RecvHybrids
 
 private theorem recv_layer1_negligible {F : SilentVOLEFamily} (hF : F.IsEfficient)
@@ -1196,53 +1079,55 @@ private theorem recv_layer1_negligible {F : SilentVOLEFamily} (hF : F.IsEfficien
     (hD : IsPPTOn encSilentVOLERecvInput encBool fun p => D p.1 p.2) :
     Negligible fun n =>
       Game.advantage (bindR1 F n (recvRealAt F D n)) (bindR1 F n (recvHyb1At F D n)) := by
-  let dOT := F.svWordToLayer1OTRecvDist D
-  let eOT n := Game.advantage (F.gilboa.otFam.sampledOTRecvRealGame F.svLayer1OTSample dOT n)
-    (F.gilboa.otFam.sampledOTRecvIdealGame F.svLayer1OTSample dOT n)
-  have _ : Negligible eOT := hOT1 F.svLayer1OTSample (isPPTOn_svLayer1OTSample hF) dOT
-    (isPPTOn_svWordToLayer1OTRecvDist hF hD)
-  have _ := (PRG.Family.secure_iff_indistinguishable _ _).mp hPRG1 (svPRGAdv F D)
+  let g0 n := bindR1 F n fun Δ => if Δ ≠ 0 then recvRealAt F D n Δ else PMF.pure false
+  let gEnd n := bindR1 F n fun Δ => if Δ ≠ 0 then recvHyb1At F D n Δ else PMF.pure false
+  have hOT : Negligible fun n => Game.advantage (g0 n) (F.recvPrg1HybGame D n 0) := by
+    convert hOT1 F.svLayer1OTSample (isPPTOn_svLayer1OTSample hF) (F.svWordToLayer1OTRecvDist D)
+      (isPPTOn_svWordToLayer1OTRecvDist hF hD) using 2 with n
+    congr 1 <;>
+    · simp only [g0, bindR1, recvRealAt, recvPrg1HybGame, Game.hybridFamily_zero,
+        BaseOTFamily.sampledOTRecvRealGame, BaseOTFamily.sampledOTRecvIdealGame,
+        svWordToLayer1OTRecvDist, eval_svLayer1OTSample_eq, decSVLayer1OTAux.decode_enc,
+        F.spvole.R.decodeElem_encodeElem, F.gilboa.otFam.decodePairs_encodePairs,
+        F.gilboa.otFam.decodeMsgs_ofFn, BitString.ofList_ofFn, F.spvole.R.decodeVec_encodeVec,
+        ofList_getD_alphas, pmf_norm, ProbComp.eval_uniform]
+      peel_binds Δ
+      rcases eq_or_ne Δ 0 with rfl | h0
+      · simp [PMF.bind_const]
+      · simp only [h0, ne_eq, not_false_eq_true, ↓reduceIte]
+        peel_binds α uB
+        first
+        | simpa only [ProbComp.eval_bind] using gilboaBaseVole_eval_recv_real_eq ..
+        | simpa only [pmf_norm, ProbComp.eval_uniform] using
+            (gilboaBaseVole_eval_recv_otSim_eq ..).symm
+  have hPRG := (PRG.Family.secure_iff_indistinguishable _ _).mp hPRG1 (svPRGAdv F D)
     ⟨_, isPPTOn_svWordToLayer1PRG1Dist hF hD, fun _ _ => rfl⟩
-  have _ := hF.gilboa.ot.d.polynomiallyBounded
-  have hle (n : ℕ) : Game.advantage (bindR1 F n (recvRealAt F D n))
-      (bindR1 F n (recvHyb1At F D n)) ≤ ((2 : ℝ≥0) ^ (n + 1))⁻¹ + (eOT n + ((D1 F n : ℝ≥0) *
-      Game.advantage ((F.gilboa.G n).realExperiment (svPRGAdv F D n))
-        (PRG.Generator.idealExperiment (svPRGAdv F D n)) + ((2 : ℝ≥0) ^ n)⁻¹)) := by
-    refine (Game.advantage_bind_split_bad (PMF.uniformOfFintype (R1 F n)) (fun Δ => decide (Δ = 0))
-        (fun Δ => decide (Δ ≠ 0)) _ _ (fun _ _ _ => by simp_all)).trans (add_le_add (by
-      simpa [Game.advantage_pure_false, Fintype.card_congr (F.spvole.R.equiv (n + 1)),
-        F.spvole.hbitLen] using Game.advantage_bind_uniformOfFintype_of_ne_le (0 : R1 F n)
-        (fun Δ => PMF.pure (decide (Δ = 0))) (PMF.pure false) (fun _ h => by simp [h])) ?_)
-    simp only [decide_eq_true_eq]
-    refine (Game.advantage_triangle _ (F.recvPrg1HybGame D n 0) _).trans
-      (add_le_add (le_of_eq ?_) ?_)
-    · congr 1 <;>
-      · simp only [bindR1, recvRealAt, recvPrg1HybGame, Game.hybridFamily_zero, dOT,
-          BaseOTFamily.sampledOTRecvRealGame, BaseOTFamily.sampledOTRecvIdealGame,
-          svWordToLayer1OTRecvDist, eval_svLayer1OTSample_eq, decSVLayer1OTAux.decode_enc,
-          F.spvole.R.decodeElem_encodeElem, F.gilboa.otFam.decodePairs_encodePairs,
-          F.gilboa.otFam.decodeMsgs_ofFn, BitString.ofList_ofFn, F.spvole.R.decodeVec_encodeVec,
-          ofList_getD_alphas, pmf_norm, ProbComp.eval_uniform]
-        refine congrArg (PMF.bind _) (funext fun Δ => by
-          rcases eq_or_ne Δ 0 with rfl | h0
-          · simp [PMF.bind_const]
-          · simp only [h0, ne_eq, not_false_eq_true, ↓reduceIte]
-            refine congrArg (PMF.bind _) (funext fun _ =>
-              congrArg (PMF.bind _) (funext fun _ => ?_))
-            first
-            | simpa only [ProbComp.eval_bind] using gilboaBaseVole_eval_recv_real_eq ..
-            | simpa only [pmf_norm, ProbComp.eval_uniform] using
-                (gilboaBaseVole_eval_recv_otSim_eq ..).symm)
-    · refine (congrArg (Game.advantage _) ?_).trans_le (recv_layer1_prg1_hybrid_le F D n)
-      dsimp only [recvPrg1HybGame, bindR1]
-      refine congrArg (PMF.bind _) (funext fun Δ => by
-        split_ifs with h0
-        · simpa only [recvHyb1At, Game.hybridFamily_self, pmf_norm, ProbComp.eval_uniform]
-            using congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
+  have := hF.gilboa.ot.d.polynomiallyBounded
+  have hP n : Game.advantage (F.recvPrg1HybGame D n 0) (gEnd n) ≤
+      (D1 F n : ℝ≥0) * Game.advantage ((F.gilboa.G n).realExperiment (svPRGAdv F D n))
+        (PRG.Generator.idealExperiment (svPRGAdv F D n)) + ((2 : ℝ≥0) ^ n)⁻¹ := by
+    have hR := eval_svPRG1_slot_bind F D n false
+    have hI := eval_svPRG1_slot_bind F D n true
+    simp only [Bool.false_eq_true, ↓reduceIte] at hR hI
+    simpa only [show F.recvPrg1HybGame D n (D1 F n) = gEnd n from
+        congrArg (PMF.bind _) (funext fun Δ => by
+          dsimp only
+          split_ifs with h0
+          · simp only [recvHyb1At, Game.hybridFamily_self, ProbComp.eval_bind,
               (gilboaHyb_ideal_eq_sim _ _ _ _ _ ((F.ringBitDecomp n).exists_true_of_ne_zero h0)
-                _).symm))
-        · rfl)
-  negligible using hle
+                _).symm]
+          · rfl), hR, hI] using Game.advantage_hybrid_interval_le (D1 F n) n
+      (F.recvPrg1HybGame D n)
+  have hBad n : Game.advantage (bindR1 F n (recvRealAt F D n)) (bindR1 F n (recvHyb1At F D n)) ≤
+      ((2 : ℝ≥0) ^ (n + 1))⁻¹ + Game.advantage (g0 n) (gEnd n) := by
+    simpa only [g0, gEnd, decide_eq_true_eq] using
+      (Game.advantage_bind_split_bad (PMF.uniformOfFintype (R1 F n)) (fun Δ => decide (Δ = 0))
+        (fun Δ => decide (Δ ≠ 0)) _ _ (fun _ _ _ => by simp_all)).trans (add_le_add (by
+        simpa [Game.advantage_pure_false, Fintype.card_congr (F.spvole.R.equiv (n + 1)),
+          F.spvole.hbitLen] using Game.advantage_bind_uniformOfFintype_of_ne_le (0 : R1 F n)
+          (fun Δ => PMF.pure (decide (Δ = 0))) (PMF.pure false) (fun _ h => by simp [h])) le_rfl)
+  negligible using fun n => (hBad n).trans (add_le_add le_rfl
+    ((Game.advantage_triangle _ (F.recvPrg1HybGame D n 0) _).trans (add_le_add le_rfl (hP n))))
 
 /-- Uniform strict-PPT `F_sVOLE` corrupted VOLE-Receiver indistinguishability for 3-layer Forward
 Silent-VOLE over an exact-width characteristic-2 dyadic commutative ring family
@@ -1263,12 +1148,13 @@ theorem negligible_fsVoleCorruptRecv_of_sampledOTRecvInd_sampledOTSenderInd_prg_
     Negligible fun n =>
       fsVoleCorruptReceiverAdvantage (F.realization n) (F.fsReceiverSim n)
         (F.typedRecvDist D n) := by
+  let g0 n := bindR1 F n (recvRealAt F D n)
   let g1 n := bindR1 F n (recvHyb1At F D n)
   let g2 n := bindR1 F n (recvHyb2At F D n)
-  let red := F.svWordToRingDualLPNDist D
-  have _ := recv_layer1_negligible hF hOT1 hPRG1 hD
-  have _ := (hLPN red (isPPTOn_svWordToRingDualLPNDist hF hD)).shift 1
-  have _ : Negligible fun n => Game.advantage (g1 n) (g2 n) := by
+  let g3 n := ProbComp.eval (fsVoleCorruptReceiverIdeal _ (F.fsReceiverSim n) >>=
+    F.typedRecvDist D n)
+  have h1 := recv_layer1_negligible hF hOT1 hPRG1 hD
+  have h2 : Negligible fun n => Game.advantage (g1 n) (g2 n) := by
     convert (ExecSPVOLEFamily.multiTree_spvole_corruptReceiver_negligible_of_sampledOTSenderInd
       hF.spvole hF.code F.recvMultiTreeLayer1 (isEfficient_recvMultiTreeLayer1 hF) hOT2
       (isPPTOn_liftMultiTreeDist (mk := WordSilentVOLEReceiverTrace.mk)
@@ -1280,19 +1166,18 @@ theorem negligible_fsVoleCorruptRecv_of_sampledOTRecvInd_sampledOTSenderInd_prg_
         decWordGilboaReceiverView.decode_enc, typedRecvDist, encodeReceiverTrace, encGR, pmf_norm,
         ProbComp.eval_uniform]
       pmf_swap
-  have hle (n : ℕ) : fsVoleCorruptReceiverAdvantage (F.realization n) (F.fsReceiverSim n)
-      (F.typedRecvDist D n) ≤ Game.advantage (bindR1 F n (recvRealAt F D n)) (g1 n) +
-      Game.advantage (g1 n) (g2 n) + Game.advantage (F.code.ringDualLPNRealGame red (n + 1))
-        (F.code.ringDualLPNIdealGame red (n + 1)) := by
-    unfold fsVoleCorruptReceiverAdvantage realization fsReceiverSim
-    rw [silentVole_fsRecv_eval_real_eq, silentVole_fsRecv_eval_ideal_eq]
-    game_trans [g1 n, g2 n] using [le_rfl, le_rfl, le_rfl]
-    refine add_le_add le_rfl (le_of_eq ?_)
-    rw [← F.code.ringDualLPN_bridge_advantage_of_eq red (n + 1) (D2 F n) (hdepth n)]
+  have h3 : Negligible fun n => Game.advantage (g2 n) (g3 n) := by
+    convert (hLPN _ (isPPTOn_svWordToRingDualLPNDist hF hD)).shift 1 using 2 with n
+    rw [show g3 n = _ from silentVole_fsRecv_eval_ideal_eq ..,
+      ← F.code.ringDualLPN_bridge_advantage_of_eq _ (n + 1) (D2 F n) (hdepth n)]
     congr 1 <;>
-    · simp only [g2, bindR1, recvHyb2At, red, ringDualLPNReal, ringDualLPNIdeal,
+    · simp only [g2, bindR1, recvHyb2At, ringDualLPNReal, ringDualLPNIdeal,
         svWordToRingDualLPNDist, F.spvole.R.decodeVec_encodeVec, pmf_norm, ProbComp.eval_uniform]
       pmf_swap
+  have hle n : Game.advantage (g0 n) (g3 n) ≤ Game.advantage (g0 n) (g1 n) +
+      Game.advantage (g1 n) (g2 n) + Game.advantage (g2 n) (g3 n) := by
+    game_trans [g1 n, g2 n] using [le_rfl, le_rfl, le_rfl]
+  simp only [fsVoleCorruptReceiverAdvantage, realization, silentVole_fsRecv_eval_real_eq]
   negligible using hle
 
 /-! ## 5. Growing-Parameter Non-Vacuity Witness -/
@@ -1344,32 +1229,23 @@ private theorem witnessSVFam_isEfficient {g : List Bool → List Bool} {len : �
   all_goals realize_ppt [witnessSVFam, witnessIdealOT, witnessSVCode]
 
 private theorem witnessSVCode_ringDualLPN : witnessSVCode.RingDualLPN := fun D _ => by
-  have h0 (n : ℕ) : Game.advantage (witnessSVCode.ringDualLPNRealGame D n)
-      (witnessSVCode.ringDualLPNIdealGame D n) = 0 := by
-    rw [← witnessSVCode.ringDualLPN_bridge_advantage D n]
-    have h1 : (bitVecRingFamilyOf id).decodeElem n (List.replicate n true) = 1 :=
-      funext fun j => by
-        change BitString.bitEquiv.symm ((List.replicate n true).getD j.val false) = 1
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp)]
-        simp only [Option.getD_some, List.getElem_replicate]
-        rfl
-    have hmul (α : Fin 1 → BitString 1) (u : Fin 1 → (bitVecRingFamilyOf id).Carrier n) :
-        witnessSVCode.parityCheckMatrix n *ᵥ regularSparseVec α u = u := funext fun i => by
-      fin_cases i
-      simp only [Matrix.mulVec, dotProduct, RegularRingCode.parityCheckMatrix,
-        RegularRingCode.parityCheckMatrixAt, regularSparseVec, packBlocks, witnessSVCode,
-        List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some, h1, one_mul]
-      change (∑ i : Fin (1 * 2 ^ 1), if ((blockIndexEquiv 1 1).symm i).2 =
-        α ((blockIndexEquiv 1 1).symm i).1 then u ((blockIndexEquiv 1 1).symm i).1 else 0) = u 0
-      rw [← Equiv.sum_comp (blockIndexEquiv 1 1), Fintype.sum_prod_type]
-      simp
-    simp only [ringDualLPNReal, ringDualLPNIdeal, pmf_norm, ProbComp.eval_uniform]
-    simp_rw [show ∀ (α : Fin (witnessSVCode.blocks n) → BitString (witnessSVCode.blockDepth n))
-        (u : Fin (witnessSVCode.blocks n) → (bitVecRingFamilyOf id).Carrier n),
-        witnessSVCode.parityCheckMatrix n *ᵥ regularSparseVec α u = u from hmul]
-    rw [PMF.bind_const]
-    exact Game.advantage_self _
-  simp [h0]
+  suffices ∀ n, Game.advantage (witnessSVCode.ringDualLPNRealGame D n)
+      (witnessSVCode.ringDualLPNIdealGame D n) = 0 by simp [this]
+  intro n
+  rw [← witnessSVCode.ringDualLPN_bridge_advantage D n]
+  have hmul (α) (u) : witnessSVCode.parityCheckMatrix n *ᵥ regularSparseVec α u = u :=
+    funext fun i => by
+      have h1 (j) : witnessSVCode.parityCheckMatrix n i j = 1 := funext fun k => by
+        fin_cases i
+        change BitString.bitEquiv.symm ((List.replicate n true).getD k.val false) = 1
+        simp [List.getD_eq_getElem?_getD]
+      simp only [Matrix.mulVec, dotProduct, h1, one_mul, regularSparseVec, packBlocks]
+      rw [← Equiv.sum_comp (blockIndexEquiv _ _), Fintype.sum_prod_type]
+      simp only [Equiv.symm_apply_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+      exact Fintype.sum_eq_single i fun j hj => absurd (Subsingleton.elim (α := Fin 1) j i) hj
+  simp only [ringDualLPNReal, ringDualLPNIdeal, pmf_norm, ProbComp.eval_uniform, hmul,
+    PMF.bind_const]
+  exact Game.advantage_self _
 
 /-- Growing-parameter uniform non-vacuity witness on `bitVecRingFamily` / `bitVecRingFamilyOf id`
 certifying input-reading PPT distinguishers, both word simulators, and both `F_sVOLE` headlines. -/
