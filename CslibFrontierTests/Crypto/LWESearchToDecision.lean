@@ -913,23 +913,23 @@ example :
         (fun _ => posGapDistinguisher) p.2) :=
     isPPTOn_rerandomizeDistinguisherWord (by fun_prop) (ComputableInPolyTime.const 1)
       (ComputableInPolyTime.const 1)
-      (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by realize_ppt)
+      (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by fun_prop)
       (ComputableInPolyTime.snd encUnary encBits) hD
   have hSon : IsPPTOn (encProd encUnary encBits) encBits (fun p : ℕ × List Bool =>
       rerandomizeSearchWord 1 1 (2 ^ p.1) (p.1 + 1)
         (primeZeroSecretSolver (fun _ => 1) p.1) p.2) :=
     isPPTOn_rerandomizeSearchWord (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1)
-      (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by realize_ppt)
+      (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by fun_prop)
       (ComputableInPolyTime.snd encUnary encBits)
       (IsPPTOn.preprocess hS
         (prepare := fun p : (ℕ × List Bool) × List Bool => (p.1.1, p.2))
-        (by realize_ppt))
+        (by fun_prop))
   refine ⟨hDon,
     isPPT_rerandomizeDistinguisherWord (ComputableInPolyTime.const 1)
-      (ComputableInPolyTime.const 1) hq (by realize_ppt) hD,
+      (ComputableInPolyTime.const 1) hq (by fun_prop) hD,
     hSon,
     isPPT_rerandomizeSearchWord (ComputableInPolyTime.const 1)
-      (ComputableInPolyTime.const 1) hq (by realize_ppt) hS⟩
+      (ComputableInPolyTime.const 1) hq (by fun_prop) hS⟩
 
 -- Two-sided non-vacuous witness for the `PrimeDecisionLWE` contrapositive wrappers:
 -- (1) `exists_worstCaseSearchSolver_of_not_primeDecisionLWE` produces an overwhelming fixed-secret

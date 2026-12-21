@@ -17,11 +17,8 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # SIVP amplification, rank padding, and three-run LWE inversion
@@ -133,7 +130,8 @@ theorem pickBestSIVP_spec {L : Submodule ℤ E} {γ : ℝ} {j : ℕ}
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, v, hai, hv.linearIndependent, hv.mem⟩
   have hS : S.Nonempty := ⟨i, hiS⟩
   have hpick : pickBestSIVP L a = a (Finset.exists_min_image S score hS).choose := by
-    simp [pickBestSIVP, S, score, hS]
+    dsimp only [pickBestSIVP]
+    exact dite_eq_left hS
   have hspec := (Finset.exists_min_image S score hS).choose_spec
   obtain ⟨w, hwa, hli, hmem⟩ := (Finset.mem_filter.mp hspec.left).right
   refine ⟨w, hpick.trans hwa, hli, hmem, fun l => ?_⟩
@@ -154,32 +152,24 @@ theorem prob_pickBestSIVP_ge {L : Submodule ℤ E} {γ p : ℝ}
         {o | ∃ v, o = some v ∧ SIVP.IsSolution γ L v}).toReal := by
   let Good : Set (Option (Fin (finrank ℤ L) → E)) :=
     {o | ∃ v, o = some v ∧ SIVP.IsSolution γ L v}
-  have hq_le : (𝒪.toOuterMeasure Good).toReal ≤ 1 := by
-    ennreal_to_real using Cslib.Probability.PMF.toOuterMeasure_le_one 𝒪 Good
-  have hp_le : p ≤ 1 := h𝒪.trans hq_le
-  have hsub : {a : Fin j → Option (Fin (finrank ℤ L) → E) | ∃ i, a i ∈ Good} ⊆
-      pickBestSIVP L ⁻¹' Good := by
-    rintro a ⟨i, v, hai, hv⟩
-    exact pickBestSIVP_spec hai hv
-  have hmono : (Cslib.Probability.PMF.iid 𝒪 j).toOuterMeasure {a | ∃ i, a i ∈ Good} ≤
+  have hp_le : p ≤ 1 := h𝒪.trans (by
+    simpa only [ENNReal.toReal_one] using
+      ENNReal.toReal_mono ENNReal.one_ne_top (Cslib.Probability.PMF.toOuterMeasure_le_one 𝒪 Good))
+  have hmono : 1 - (1 - 𝒪.toOuterMeasure Good) ^ j ≤
       ((Cslib.Probability.PMF.iid 𝒪 j).map (pickBestSIVP L)).toOuterMeasure Good := by
-    rw [PMF.toOuterMeasure_map_apply]
-    exact (Cslib.Probability.PMF.iid 𝒪 j).toOuterMeasure.mono hsub
-  rw [Cslib.Probability.PMF.toOuterMeasure_iid_exists] at hmono
-  have h1 : ENNReal.ofReal (1 - (1 - p) ^ j) ≤ 1 - (1 - 𝒪.toOuterMeasure Good) ^ j := by
-    have hfail : 1 - 𝒪.toOuterMeasure Good ≤ ENNReal.ofReal (1 - p) := by
-      rw [← ENNReal.ofReal_one,
-        ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top 𝒪 Good),
-        ← ENNReal.ofReal_sub _ (by positivity)]
-      exact ENNReal.ofReal_le_ofReal (by linarith)
-    have hpow : (1 - 𝒪.toOuterMeasure Good) ^ j ≤ ENNReal.ofReal ((1 - p) ^ j) := by
-      rw [ENNReal.ofReal_pow (by linarith)]
-      exact pow_le_pow_left hfail j
-    rw [ENNReal.ofReal_sub 1 (pow_nonneg (by linarith) j), ENNReal.ofReal_one]
-    exact tsub_le_tsub_left hpow 1
-  have hfinal := h1.trans hmono
-  ennreal_to_real at hfinal
-  exact hfinal
+    rw [← Cslib.Probability.PMF.toOuterMeasure_iid_exists, PMF.toOuterMeasure_map_apply]
+    exact (Cslib.Probability.PMF.iid 𝒪 j).toOuterMeasure.mono fun _ ⟨_, _, hai, hv⟩ =>
+      pickBestSIVP_spec hai hv
+  have hfail : 1 - 𝒪.toOuterMeasure Good ≤ ENNReal.ofReal (1 - p) := by
+    rw [← ENNReal.ofReal_one,
+      ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top 𝒪 Good),
+      ← ENNReal.ofReal_sub _ ENNReal.toReal_nonneg]
+    exact ENNReal.ofReal_le_ofReal (by linarith)
+  refine (ENNReal.ofReal_le_iff_le_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)).mp
+    (le_trans ?_ hmono)
+  rw [ENNReal.ofReal_sub 1 (pow_nonneg (by linarith) j), ENNReal.ofReal_one,
+    ENNReal.ofReal_pow (by linarith)]
+  exact tsub_le_tsub_left (pow_le_pow_left hfail j) 1
 
 end Amplification
 
@@ -268,22 +258,21 @@ private theorem padEmbed_mem_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
     (hv : v ∈ L') : padEmbed n v ∈ padLattice n hle c L' :=
   ⟨by simpa using hv, fun i hi => ⟨0, by simp [padEmbed, not_lt.mpr hi]⟩⟩
 
+private theorem padProj_single_eq_zero {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} {j : Fin n}
+    (hj : n' ≤ j.val) :
+    padProj n hle (WithLp.toLp 2 (Pi.single j c)) = 0 := by
+  ext i
+  have hne : i.castLE hle ≠ j := fun h => by
+    have : i.val = j.val := congrArg Fin.val h
+    omega
+  simp only [padProj, LinearMap.coe_mk, AddHom.coe_mk, Pi.single_eq_of_ne hne, PiLp.zero_apply]
+
 private theorem single_mem_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
     {L' : Submodule ℤ (EuclideanSpace ℝ (Fin n'))} {j : Fin n} (hj : n' ≤ j.val) :
-    (WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n)) ∈ padLattice n hle c L' := by
-  refine ⟨?_, fun i _ => ?_⟩
-  · have hzero : padProj n hle (WithLp.toLp 2 (Pi.single j c)) = 0 := by
-      ext i
-      have hne : i.castLE hle ≠ j := fun h => by
-        have : i.val = j.val := congrArg Fin.val h
-        omega
-      simp [padProj, hne]
-    rw [hzero]
-    exact L'.zero_mem
-  · by_cases hij : i = j
-    · subst hij
-      exact ⟨1, by simp⟩
-    · exact ⟨0, by simp [hij]⟩
+    (WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n)) ∈ padLattice n hle c L' :=
+  ⟨padProj_single_eq_zero hj ▸ L'.zero_mem, fun i _ =>
+    if hij : i = j then ⟨1, by simp only [hij, Pi.single_eq_same, Int.cast_one, one_mul]⟩
+    else ⟨0, by simp only [Pi.single_eq_of_ne hij, Int.cast_zero, zero_mul]⟩⟩
 
 /-- Padding a discrete lattice with any step `c` preserves discreteness. -/
 instance discreteTopology_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
@@ -310,14 +299,17 @@ instance discreteTopology_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ}
   · exact congrFun (congrArg WithLp.ofLp hproj0) ⟨i.val, hi⟩
   · obtain ⟨k, hk⟩ := hv.right i (not_lt.mp hi)
     rcases eq_or_ne c 0 with rfl | hc
-    · simp [hk]
+    · rw [hk, mul_zero]
+      rfl
     have hki : |(k : ℝ)| * |c| < |c| := by
       calc |(k : ℝ)| * |c| = |v i| := by rw [hk, abs_mul]
         _ ≤ ‖v‖ := PiLp.norm_apply_le v i
         _ < |c| := hlt.trans_le (hεc hc)
-    have hklt : |(k : ℝ)| < 1 := by nlinarith [abs_pos.mpr hc]
+    have hklt : |(k : ℝ)| < 1 :=
+      lt_of_mul_lt_mul_right (by simpa only [one_mul] using hki) (abs_nonneg c)
     have hk0 : k = 0 := Int.abs_lt_one_iff.mp (by exact_mod_cast hklt)
-    simp [hk, hk0]
+    rw [hk, hk0, Int.cast_zero, zero_mul]
+    rfl
 
 /-- Padding a full-rank discrete lattice with a nonzero step `c ≠ 0` gives a full-rank lattice. -/
 theorem isZLattice_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} (hc : c ≠ 0)
@@ -325,46 +317,31 @@ theorem isZLattice_padLattice {n n' : ℕ} {hle : n' ≤ n} {c : ℝ} (hc : c �
     IsZLattice ℝ (padLattice n hle c L') := by
   refine ⟨Submodule.eq_top_iff'.mpr fun v => ?_⟩
   have hhead : padEmbed n (padProj n hle v) ∈
-      Submodule.span ℝ (padLattice n hle c L' : Set (EuclideanSpace ℝ (Fin n))) := by
-    have hmem' : padProj n hle v ∈ Submodule.span ℝ (L' : Set (EuclideanSpace ℝ (Fin n'))) := by
-      rw [IsZLattice.span_top (K := ℝ) (L := L')]
-      trivial
-    have hmap := Submodule.mem_map_of_mem (f := padEmbed (n' := n') n) hmem'
-    rw [Submodule.map_span] at hmap
-    refine Submodule.span_mono (fun _ hx => ?_) hmap
-    obtain ⟨u, hu, rfl⟩ := hx
-    exact padEmbed_mem_padLattice hu
+      Submodule.span ℝ (padLattice n hle c L' : Set (EuclideanSpace ℝ (Fin n))) :=
+    Submodule.span_mono (by
+        rintro _ ⟨_, hu, rfl⟩
+        exact padEmbed_mem_padLattice hu) <|
+      (Submodule.map_span (padEmbed (n' := n') n) _).symm ▸
+        Submodule.mem_map_of_mem (f := padEmbed (n' := n') n)
+          (IsZLattice.span_top (K := ℝ) (L := L') ▸ Submodule.mem_top)
   have htail : v - padEmbed n (padProj n hle v) =
       ∑ j ∈ Finset.univ.filter (fun j : Fin n => n' ≤ j.val),
         (v j / c) • (WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n)) := by
     ext i
-    simp only [PiLp.sub_apply, padEmbed, padProj, LinearMap.coe_mk, AddHom.coe_mk]
-    have hsum : (∑ j ∈ Finset.univ.filter (fun j : Fin n => n' ≤ j.val),
-        (v j / c) • (WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n))) i =
-        ∑ j ∈ Finset.univ.filter (fun j : Fin n => n' ≤ j.val),
-          (v j / c) * (Pi.single j c : Fin n → ℝ) i := by
-      simp [WithLp.ofLp_sum]
-    rw [hsum]
+    simp only [PiLp.sub_apply, padEmbed, padProj, LinearMap.coe_mk, AddHom.coe_mk,
+      WithLp.ofLp_sum, Finset.sum_apply, PiLp.smul_apply, smul_eq_mul]
     by_cases hi : i.val < n'
     · rw [dite_eq_left hi, show Fin.castLE hle ⟨i.val, hi⟩ = i from Fin.ext rfl, sub_self]
-      symm
-      refine Finset.sum_eq_zero fun j hj => ?_
-      have hne : i ≠ j := fun h => by
-        have := (Finset.mem_filter.mp hj).right
-        omega
-      simp [hne]
+      exact (Finset.sum_eq_zero fun j hj => by
+        rw [Pi.single_eq_of_ne (Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le hi
+          (Finset.mem_filter.mp hj).2))), mul_zero]).symm
     · rw [dite_eq_right hi, sub_zero, Finset.sum_eq_single i]
-      · simp [div_mul_cancel₀ _ hc]
-      · intro j _ hji
-        simp [hji.symm]
-      · intro hnot
-        simp [not_lt.mp hi] at hnot
-  have htail_mem : v - padEmbed n (padProj n hle v) ∈
-      Submodule.span ℝ (padLattice n hle c L' : Set (EuclideanSpace ℝ (Fin n))) := by
-    rw [htail]
-    exact Submodule.sum_mem _ fun j hj => Submodule.smul_mem _ _ <|
-      Submodule.subset_span (single_mem_padLattice (Finset.mem_filter.mp hj).right)
-  simpa using Submodule.add_mem _ hhead htail_mem
+      · rw [Pi.single_eq_same, div_mul_cancel₀ _ hc]
+      · exact fun j _ hji => by rw [Pi.single_eq_of_ne hji.symm, mul_zero]
+      · exact fun hnot => (hnot (Finset.mem_filter.mpr ⟨Finset.mem_univ i, not_lt.mp hi⟩)).elim
+  exact add_sub_cancel (padEmbed n (padProj n hle v)) v ▸ Submodule.add_mem _ hhead
+    (htail ▸ Submodule.sum_mem _ fun j hj => Submodule.smul_mem _ _ <|
+      Submodule.subset_span (single_mem_padLattice (Finset.mem_filter.mp hj).right))
 
 /-- From any `n` linearly independent vectors in `ℝ^n`, their `padProj` images span `ℝ^{n'}` and
 therefore contain a linearly independent `n'`-element subfamily. -/
@@ -373,7 +350,7 @@ private theorem exists_linearIndependent_padProj {n n' : ℕ} (hle : n' ≤ n)
     ∃ σ : Fin n' → Fin n, LinearIndependent ℝ (fun i => padProj n hle (w (σ i))) := by
   classical
   have hw_span : Submodule.span ℝ (Set.range w) = ⊤ :=
-    hli.span_eq_top_of_card_eq_finrank' (by simp)
+    hli.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, finrank_euclideanSpace_fin])
   have honto : LinearMap.range (padProj n hle) = ⊤ :=
     LinearMap.range_eq_top.mpr fun x => ⟨padEmbed n x, padProj_padEmbed n hle x⟩
   have hspan : Submodule.span ℝ (Set.range (fun j => padProj n hle (w j))) = ⊤ := by
@@ -413,24 +390,26 @@ private theorem linearIndependent_padExtend {n n' : ℕ} (hle : n' ≤ n) {c : �
     rw [← h0, show ∑ i : Fin n', g (i.castLE hle) • v i =
         ∑ r ∈ Finset.univ.map (Fin.castLEEmb hle), g r • padProj n hle (w r) from by
       rw [Finset.sum_map]
-      exact Finset.sum_congr rfl fun i _ => by simp [w]]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      simp only [w, Fin.castLEEmb_apply, Fin.val_castLE, i.isLt, ↓reduceDIte, Fin.eta,
+        padProj_padEmbed]]
     refine Finset.sum_subset (Finset.subset_univ _) fun r _ hr => ?_
     have hge : ¬ r.val < n' := fun hlt => hr (Finset.mem_map.mpr
       ⟨⟨r.val, hlt⟩, Finset.mem_univ _, Fin.ext rfl⟩)
-    have hzero : padProj n hle (w r) = 0 := by
-      ext i
-      have hne : i.castLE hle ≠ r := fun h => by
-        have : i.val = r.val := congrArg Fin.val h
-        omega
-      simp [w, hge, padProj, hne]
-    simp [hzero]
+    rw [show w r = WithLp.toLp 2 (Pi.single r c) from dite_eq_right hge,
+      padProj_single_eq_zero (not_lt.mp hge), smul_zero]
   by_cases hj : j.val < n'
   · exact Fintype.linearIndependent_iff.mp hv_li (fun i => g (i.castLE hle)) hproj ⟨j.val, hj⟩
   · have hcoord := congrFun (congrArg WithLp.ofLp hg) j
     rw [WithLp.ofLp_sum, Finset.sum_apply, Finset.sum_eq_single j (fun r _ hrj => by
-      dsimp only [w]
-      split_ifs with hr <;> simp [padEmbed, hj, hrj.symm]) (by simp)] at hcoord
-    exact (mul_eq_zero.mp (by simpa [w, hj] using hcoord)).resolve_right hc
+      simp only [PiLp.smul_apply, smul_eq_mul]
+      split_ifs with hr
+      · simp only [padEmbed, LinearMap.coe_mk, AddHom.coe_mk, hj, ↓reduceDIte, mul_zero]
+      · simp only [Pi.single_eq_of_ne hrj.symm, mul_zero])
+      (fun h => absurd (Finset.mem_univ j) h)] at hcoord
+    simp only [PiLp.smul_apply, smul_eq_mul, hj, ↓reduceDIte, Pi.single_eq_same,
+      PiLp.zero_apply] at hcoord
+    exact (mul_eq_zero.mp hcoord).resolve_right hc
 
 /-- Paper 3, Lemma 19.2(b): for `n' ≤ n` and `0 < c ≤ λ_{n'}(L')` (in particular for
 `0 < c ≤ λ₁(L')`), the last successive minimum of `L' ⊕ c ℤ^{n - n'}` equals `λ_{n'}(L')`. -/
@@ -450,8 +429,11 @@ theorem successiveMinimum_padLattice {n n' : ℕ} (hle : n' ≤ n) {c : ℝ}
     split_ifs with hj
     · exact (norm_padEmbed n hle _).trans_le (hv_norm _)
     · have hsing : ‖(WithLp.toLp 2 (Pi.single j c) : EuclideanSpace ℝ (Fin n))‖ = c := by
-        rw [EuclideanSpace.norm_eq]
-        simp [Pi.single_apply, Real.sqrt_sq hc.le]
+        rw [EuclideanSpace.norm_eq, Finset.sum_eq_single j
+          (fun i _ hij => by simp only [Pi.single_eq_of_ne hij, norm_zero,
+            ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow])
+          (fun h => absurd (Finset.mem_univ j) h)]
+        rw [WithLp.ofLp_toLp, Pi.single_eq_same, Real.norm_eq_abs, sq_abs, Real.sqrt_sq hc.le]
       exact hsing.trans_le hcle
   · obtain ⟨w, hw_li, hw_mem, hw_norm⟩ :=
       exists_linearIndependent_norm_le_successiveMinimum (padLattice n hle c L')
@@ -561,52 +543,49 @@ theorem prob_pickBestSIVP_invert_ge {E : Type*} [NormedAddCommGroup E] [NormedSp
     split_ifs with h
     · exact h.choose_spec.right
     · exact hz₀ a
-  have hstep : ∀ x ∈ ν.support, x ∉ (∅ : Set X) →
-      ((Z (idx x)).map (f x)).toOuterMeasure {s} ≤
-        ((chosen (idx x)).map (Option.map (f x))).toOuterMeasure {some s} +
-          ENNReal.ofReal ((1 - p) ^ j) := fun x _ _ => by
-    have hfail : (chosen (idx x)).toOuterMeasure (Good (idx x))ᶜ ≤
-        ENNReal.ofReal ((1 - p) ^ j) := by
-      have hsucc := prob_pickBestSIVP_ge (h𝒪 (idx x)) j
-      have hadd := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl (chosen (idx x))
-        (Good (idx x))
-      rw [← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
-      exact ENNReal.ofReal_le_ofReal (by linarith)
-    calc ((Z (idx x)).map (f x)).toOuterMeasure {s}
-        = (chosen (idx x)).toOuterMeasure {o | f x (fix (idx x) o) = s} := by
-          simp [Z, PMF.map_comp, PMF.toOuterMeasure_map_apply, Set.preimage]
-      _ ≤ (chosen (idx x)).toOuterMeasure
-            ({o | Option.map (f x) o = some s} ∪ (Good (idx x))ᶜ) := by
-          refine (chosen (idx x)).toOuterMeasure.mono fun o ho => ?_
-          by_cases hg : o ∈ Good (idx x)
-          · left
-            have ho_eq : o = some (fix (idx x) o) := by simpa [fix, hg] using hg.choose_spec.left
-            change Option.map (f x) o = some s
-            rw [ho_eq]
-            exact congrArg some ho
-          · exact Or.inr hg
-      _ ≤ (chosen (idx x)).toOuterMeasure {o | Option.map (f x) o = some s} +
-            (chosen (idx x)).toOuterMeasure (Good (idx x))ᶜ :=
-          MeasureTheory.measure_union_le _ _
-      _ ≤ _ := add_le_add
-            (PMF.toOuterMeasure_map_apply (Option.map (f x)) (chosen (idx x)) {some s}).ge hfail
   have hbind := Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le ν
     (fun x => (Z (idx x)).map (f x)) (fun x => (chosen (idx x)).map (Option.map (f x)))
-    {s} {some s} ∅ (ENNReal.ofReal ((1 - p) ^ j)) hstep
+    {s} {some s} ∅ (ENNReal.ofReal ((1 - p) ^ j)) fun x _ _ => by
+      have hfail : (chosen (idx x)).toOuterMeasure (Good (idx x))ᶜ ≤
+          ENNReal.ofReal ((1 - p) ^ j) := by
+        rw [← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
+        exact ENNReal.ofReal_le_ofReal (by
+          linarith [prob_pickBestSIVP_ge (h𝒪 (idx x)) j,
+            Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl (chosen (idx x)) (Good (idx x))])
+      calc ((Z (idx x)).map (f x)).toOuterMeasure {s}
+          = (chosen (idx x)).toOuterMeasure {o | f x (fix (idx x) o) = s} := by
+            simp [Z, PMF.map_comp, PMF.toOuterMeasure_map_apply, Set.preimage]
+        _ ≤ (chosen (idx x)).toOuterMeasure ({o | Option.map (f x) o = some s} ∪ (Good (idx x))ᶜ) :=
+            (chosen (idx x)).toOuterMeasure.mono fun o ho =>
+              if hg : o ∈ Good (idx x) then Or.inl (by
+                have ho_eq : o = some (fix (idx x) o) := by
+                  simpa [fix, hg] using hg.choose_spec.left
+                change Option.map (f x) o = some s
+                rw [ho_eq]
+                exact congrArg some ho)
+              else Or.inr hg
+        _ ≤ _ := (MeasureTheory.measure_union_le _ _).trans <| add_le_add
+              (PMF.toOuterMeasure_map_apply (Option.map (f x)) (chosen (idx x)) {some s}).ge hfail
   simp only [MeasureTheory.measure_empty, add_zero] at hbind
-  have hp_le : p ≤ 1 := by
-    obtain ⟨x₀, _⟩ := ν.support_nonempty
-    exact (h𝒪 (idx x₀)).trans (by ennreal_to_real using
-      Cslib.Probability.PMF.toOuterMeasure_le_one (𝒪 (idx x₀)) (Good (idx x₀)))
-  ennreal_to_real at hbind
+  obtain ⟨x₀, _⟩ := ν.support_nonempty
+  have hp_le : p ≤ 1 := (h𝒪 (idx x₀)).trans (by
+    simpa only [ENNReal.toReal_one] using ENNReal.toReal_mono ENNReal.one_ne_top
+      (Cslib.Probability.PMF.toOuterMeasure_le_one (𝒪 (idx x₀)) (Good (idx x₀))))
+  have hbind_real := ENNReal.toReal_mono
+    (ENNReal.add_ne_top.mpr
+      ⟨Cslib.Probability.PMF.toOuterMeasure_ne_top _ _, ENNReal.ofReal_ne_top⟩)
+    hbind
+  rw [ENNReal.toReal_add (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ENNReal.ofReal_ne_top,
+    ENNReal.toReal_ofReal (pow_nonneg (sub_nonneg.mpr hp_le) j)] at hbind_real
   linarith [hinverts Z hZ_sol]
 
 /-- Numerical failure budget of Paper 3, Lemma 19.3 and Theorem 20.1(c): for `N ≥ 256`,
 `1 / 4 + 2 ^ (-N / 8) + 1 / 27 + 1 / 32 ≤ 49 / 100` (leaving success probability `≥ 0.51`). -/
 theorem threeRuns_failure_budget_le {N : ℕ} (hN : 256 ≤ N) :
     (1 / 4 : ℝ) + (2 : ℝ) ^ (-(N : ℝ) / 8) + 1 / 27 + 1 / 32 ≤ 49 / 100 := by
+  have hN' : (256 : ℝ) ≤ N := Nat.cast_le.mpr hN
   have hle : (2 : ℝ) ^ (-(N : ℝ) / 8) ≤ (2 : ℝ) ^ (-32 : ℝ) :=
-    Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_linarith)
+    Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
   have h32 : (2 : ℝ) ^ (-32 : ℝ) ≤ 1 / 8 := by norm_num
   linarith
 
@@ -694,44 +673,37 @@ theorem prob_padSecretSolver_ge {N k d q : ℕ} [NeZero q]
   have hreal_eq : ((PMF.uniformOfFintype (Matrix (Fin N) (Fin k) (ZMod q))).bind fun A =>
       err.bind fun e => padSecretSolver padLaw solver A (A *ᵥ s + e)) = padLaw.bind cont := by
     simp only [padSecretSolver, cont]
-    pmf_swap
-  have hdist := (hclose.bind_left cont).abs_toReal_sub_le hδ {some s}
-  have hideal_ge : r ≤ ((ideal.bind cont).toOuterMeasure {some s}).toReal := by
-    have hideal_split : ideal.bind cont =
-        (PMF.uniformOfFintype (Fin d → ZMod q)).bind fun s' =>
-          ((PMF.uniformOfFintype (Matrix (Fin N) (Fin (k + d)) (ZMod q))).bind fun A =>
-            err.bind fun e => solver A (A *ᵥ Fin.append s s' + e)).map
-              (Option.map (· ∘ Fin.castAdd d)) := by
-      simp only [ideal, cont, ← PMF.uniformOfFintype_prod, ← uniformOfFintype_appendCols,
-        PMF.map_bind]
-      pmf_swap
-      simp only [appendCols_mulVec_append, add_right_comm]
-    rw [hideal_split]
-    have hpt : ∀ s' : Fin d → ZMod q, ENNReal.ofReal r ≤
-        (((PMF.uniformOfFintype (Matrix (Fin N) (Fin (k + d)) (ZMod q))).bind fun A =>
+    simp_rw [PMF.bind_comm err padLaw]
+    exact PMF.bind_comm _ padLaw _
+  have hideal_split : ideal.bind cont =
+      (PMF.uniformOfFintype (Fin d → ZMod q)).bind fun s' =>
+        ((PMF.uniformOfFintype (Matrix (Fin N) (Fin (k + d)) (ZMod q))).bind fun A =>
           err.bind fun e => solver A (A *ᵥ Fin.append s s' + e)).map
-            (Option.map (· ∘ Fin.castAdd d))).toOuterMeasure {some s} := fun s' => by
-      rw [PMF.toOuterMeasure_map_apply]
-      have hsub : {some (Fin.append s s')} ⊆ Option.map (· ∘ Fin.castAdd d) ⁻¹' {some s} := by
-        rintro _ rfl
-        simp [Function.comp_def]
-      refine le_trans ?_ (MeasureTheory.measure_mono hsub)
-      rw [← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
-      exact ENNReal.ofReal_le_ofReal (hsolv s')
-    have havg : ENNReal.ofReal r ≤
-        ((PMF.uniformOfFintype (Fin d → ZMod q)).bind fun s' =>
-          ((PMF.uniformOfFintype (Matrix (Fin N) (Fin (k + d)) (ZMod q))).bind fun A =>
-            err.bind fun e => solver A (A *ᵥ Fin.append s s' + e)).map
-              (Option.map (· ∘ Fin.castAdd d))).toOuterMeasure {some s} := by
-      rw [PMF.toOuterMeasure_bind_apply]
-      calc ENNReal.ofReal r
-          = ∑' s', PMF.uniformOfFintype (Fin d → ZMod q) s' * ENNReal.ofReal r := by
-            rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-        _ ≤ _ := tsum_le_tsum fun s' => mul_le_mul_of_nonneg_left (hpt s') zero_le
-    ennreal_to_real at havg
-    exact havg
+            (Option.map (· ∘ Fin.castAdd d)) := by
+    simp only [ideal, cont, ← PMF.uniformOfFintype_prod, ← uniformOfFintype_appendCols,
+      PMF.map_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun s' => ?_)
+    rw [PMF.bind_comm]
+    exact congrArg (PMF.bind _) (funext fun A₁ => congrArg (PMF.bind _) (funext fun A₂ =>
+      congrArg (PMF.bind _) (funext fun e => by rw [appendCols_mulVec_append, add_right_comm])))
+  have hideal_ge : r ≤ ((ideal.bind cont).toOuterMeasure {some s}).toReal := by
+    rw [hideal_split,
+      ← ENNReal.ofReal_le_iff_le_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _),
+      PMF.toOuterMeasure_bind_apply]
+    calc ENNReal.ofReal r
+        = ∑' s', PMF.uniformOfFintype (Fin d → ZMod q) s' * ENNReal.ofReal r := by
+          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      _ ≤ _ := tsum_le_tsum fun s' => mul_le_mul_of_nonneg_left (by
+          rw [PMF.toOuterMeasure_map_apply]
+          refine le_trans (ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ▸
+            ENNReal.ofReal_le_ofReal (hsolv s')) (MeasureTheory.measure_mono fun _ h => by
+              simp only [Set.mem_singleton_iff] at h
+              simp only [h, Set.mem_preimage, Set.mem_singleton_iff, Option.map_some,
+                Option.some.injEq]
+              exact funext (Fin.append_left s s')) ) zero_le
   rw [hreal_eq]
-  linarith [(abs_le.mp hdist).left]
+  linarith [(abs_le.mp ((hclose.bind_left cont).abs_toReal_sub_le hδ {some s})).left]
 
 end SecretPadding
 
@@ -792,14 +764,24 @@ namespace RankParams
 
 variable {N k q : ℕ} {α lq lα : ℝ}
 
-private theorem rank_pos (H : RankParams N k q α lq lα) : (0 : ℝ) < N := by
-  have := H.rank
-  cast_linarith
+private theorem rank_pos (H : RankParams N k q α lq lα) : (0 : ℝ) < N :=
+  Nat.cast_pos.mpr (lt_of_lt_of_le (by decide : 0 < 256) H.rank)
 
 private theorem one_le_log (H : RankParams N k q α lq lα) : 1 ≤ Real.log N :=
   (Real.le_log_iff_exp_le H.rank_pos).mpr <| by
+    have hhalf : (1 / 2 : ℝ) ≤ Real.exp (-(1 / 2 : ℝ)) := by
+      linarith [Real.add_one_le_exp (-(1 / 2 : ℝ))]
+    have hexph : Real.exp (1 / 2 : ℝ) ≤ 2 := by
+      rw [Real.exp_neg] at hhalf
+      have hpos := Real.exp_pos (1 / 2 : ℝ)
+      have hmul := mul_le_mul_of_nonneg_right hhalf hpos.le
+      rw [inv_mul_cancel₀ hpos.ne'] at hmul
+      linarith
+    have hexp1 : Real.exp 1 ≤ 4 := by
+      rw [show (1 : ℝ) = 1 / 2 + 1 / 2 by norm_num, Real.exp_add]
+      exact (mul_le_mul hexph hexph (Real.exp_pos _).le zero_le_two).trans (by norm_num)
     have hN : (256 : ℝ) ≤ N := Nat.cast_le.mpr H.rank
-    linarith [Real.exp_one_lt_d9]
+    linarith
 
 private theorem eighteen_le (H : RankParams N k q α lq lα) : 18 ≤ lα := by
   have hN1 : (1 : ℝ) ≤ N := le_trans (by norm_num) (Nat.cast_le.mpr H.rank)
@@ -813,45 +795,49 @@ private theorem star_mem (H : RankParams N k q α lq lα) :
   rw [← le_div_iff₀ hlα, ← div_le_iff₀ hlα, sub_le_iff_le_add]
   exact ⟨H.rank_eq ▸ (Nat.ceil_lt_add_one hnn).le, H.rank_eq ▸ Nat.le_ceil _⟩
 
+private theorem rpow_lα_ge (H : RankParams N k q α lq lα) :
+    2 ^ 18 * (N * Real.log N) ≤ (2 : ℝ) ^ lα := by
+  have hpow := Real.rpow_le_rpow_of_exponent_le one_le_two H.le_lα
+  rw [Real.rpow_add zero_lt_two,
+    Real.rpow_logb zero_lt_two (by norm_num)
+      (mul_pos H.rank_pos (zero_lt_one.trans_le H.one_le_log)),
+    show (2 : ℝ) ^ (18 : ℝ) = 2 ^ 18 by norm_num] at hpow
+  linarith
+
 /-- Lower bound `2 ^ 8 √N ≤ q ^ (k / N)` under `RankParams`. -/
 theorem root_ge (H : RankParams N k q α lq lα) : 2 ^ 8 * √N ≤ (q : ℝ) ^ ((k : ℝ) / N) := by
   have hN_pos := H.rank_pos
   have hq : (2 : ℝ) ≤ q := by exact_mod_cast H.modulus
-  have hlog := H.one_le_log
   have hlα : 0 < lα := by linarith [H.eighteen_le]
   have hprod_pos : 0 < 2 * (k : ℝ) * lq := (pow_pos hlα 2).trans_le H.sq_le
   have hratio : lα / (2 * k * lq / lα) ≤ 1 := by
     rw [div_div_eq_mul_div, ← sq]
     exact (div_le_one hprod_pos).mpr H.sq_le
-  have hinv_le : 1 / (N : ℝ) ≤ 1 / (2 * k * lq / lα) :=
-    one_div_le_one_div_of_le (div_pos hprod_pos hlα) ((div_le_iff₀ hlα).mpr H.star_mem.right)
   have hexp : (lα - 1) / 2 ≤ (k : ℝ) / N * lq :=
     calc (lα - 1) / 2 ≤ lα / 2 - lα / (2 * k * lq / lα) / 2 := by linarith
-      _ = lα / 2 * (1 - 1 / (2 * k * lq / lα)) := by ring
-      _ ≤ lα / 2 * (1 - 1 / N) := by gcongr
-      _ = ((N : ℝ) - 1) * lα / 2 / N := by field_simp [hN_pos.ne']
+      _ = lα / 2 * (1 - 1 / (2 * k * lq / lα)) := by
+          rw [mul_sub, mul_one, div_mul_div_comm, mul_one, div_div,
+            mul_comm (2 * (k : ℝ) * lq / lα) 2]
+      _ ≤ lα / 2 * (1 - 1 / N) := mul_le_mul_of_nonneg_left (sub_le_sub_left
+          (one_div_le_one_div_of_le (div_pos hprod_pos hlα)
+            ((div_le_iff₀ hlα).mpr H.star_mem.right)) 1)
+          (by linarith)
+      _ = ((N : ℝ) - 1) * lα / 2 / N := by
+          rw [one_sub_div hN_pos.ne', mul_div_assoc', div_mul_eq_mul_div, mul_comm lα,
+            div_div, mul_comm (2 : ℝ), ← div_div]
       _ ≤ (k : ℝ) / N * lq := by
           rw [div_mul_eq_mul_div, div_le_div_iff_of_pos_right hN_pos]
           linarith [H.star_mem.left]
-  have h2lα : 2 ^ 18 * (N * Real.log N) ≤ (2 : ℝ) ^ lα := by
-    have hpow := Real.rpow_le_rpow_of_exponent_le one_le_two H.le_lα
-    rw [Real.rpow_add zero_lt_two, Real.rpow_logb zero_lt_two (by norm_num) (by positivity)] at hpow
-    have h18 : (2 : ℝ) ^ (18 : ℝ) = 2 ^ 18 := by norm_num
-    linarith
-  have h2 : 2 ^ 8 * √N ≤ (2 : ℝ) ^ ((lα - 1) / 2) := by
-    refine le_of_sq_le_sq ?_ (by positivity)
-    have hsq_rhs : ((2 : ℝ) ^ ((lα - 1) / 2)) ^ 2 = (2 : ℝ) ^ lα / 2 := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ ((lα - 1) / 2)) 2, ← Real.rpow_mul zero_le_two,
-        show (lα - 1) / 2 * (2 : ℕ) = lα - 1 by ring, Real.rpow_sub zero_lt_two, Real.rpow_one]
-    rw [mul_pow, Real.sq_sqrt hN_pos.le, hsq_rhs]
-    nlinarith [mul_le_mul_of_nonneg_left hlog hN_pos.le]
-  have h3 : (2 : ℝ) ^ ((lα - 1) / 2) ≤ (q : ℝ) ^ ((k : ℝ) / N) := by
-    have hqpow : (q : ℝ) ^ ((k : ℝ) / N) = (2 : ℝ) ^ ((k : ℝ) / N * lq) := by
+  refine le_trans (le_of_sq_le_sq ?_ (Real.rpow_nonneg zero_le_two ((lα - 1) / 2))) ?_
+  · rw [mul_pow, Real.sq_sqrt hN_pos.le, ← Real.rpow_natCast ((2 : ℝ) ^ ((lα - 1) / 2)) 2,
+      ← Real.rpow_mul zero_le_two,
+      show (lα - 1) / 2 * (2 : ℕ) = lα - 1 by rw [Nat.cast_ofNat, div_mul_cancel₀ _ two_ne_zero],
+      Real.rpow_sub zero_lt_two, Real.rpow_one]
+    linarith [H.rpow_lα_ge, le_mul_of_one_le_right hN_pos.le H.one_le_log]
+  · rw [show (q : ℝ) ^ ((k : ℝ) / N) = (2 : ℝ) ^ ((k : ℝ) / N * lq) by
       rw [H.lq_eq, mul_comm, Real.rpow_mul zero_le_two,
-        Real.rpow_logb zero_lt_two (by norm_num) (by linarith)]
-    rw [hqpow]
+        Real.rpow_logb zero_lt_two (by norm_num) (by linarith)]]
     exact Real.rpow_le_rpow_of_exponent_le one_le_two hexp
-  exact h2.trans h3
 
 /-- Paper 3, Corollary 19.4: `RankParams` together with a truncation precision
 `logb 2 (2 ^ 8 N / α) ≤ p` implies `InvertParams` with
@@ -863,56 +849,49 @@ theorem toInvertParams (H : RankParams N k q α lq lα) {p : ℕ}
   have hN_pos := H.rank_pos
   have hq : (2 : ℝ) ≤ q := by exact_mod_cast H.modulus
   have hα := H.rate_pos
-  have hlog := H.one_le_log
   have hlα : 0 < lα := by linarith [H.eighteen_le]
-  have h2k : 2 * (k : ℝ) ≤ N :=
-    le_of_mul_le_mul_right
-      ((mul_le_mul_of_nonneg_left H.lα_le (by positivity)).trans H.star_mem.right) hlα
+  have hNlog_pos : 0 < (N : ℝ) * Real.log N := mul_pos hN_pos (zero_lt_one.trans_le H.one_le_log)
+  have hden_pos : 0 < √((N : ℝ) * Real.log N) := Real.sqrt_pos.mpr hNlog_pos
+  have h2k : 2 * (k : ℝ) ≤ N := le_of_mul_le_mul_right
+    ((mul_le_mul_of_nonneg_left H.lα_le (mul_nonneg zero_le_two (Nat.cast_nonneg k))).trans
+      H.star_mem.right) hlα
   have hinv : 2 ^ 18 * (N * Real.log N) ≤ 1 / α := by
-    have hpow := Real.rpow_le_rpow_of_exponent_le one_le_two H.le_lα
-    rw [Real.rpow_add zero_lt_two, Real.rpow_logb zero_lt_two (by norm_num) (by positivity),
-      H.lα_eq, Real.rpow_logb zero_lt_two (by norm_num) (by positivity)] at hpow
-    have h18 : (2 : ℝ) ^ (18 : ℝ) = 2 ^ 18 := by norm_num
-    linarith
+    have h := H.rpow_lα_ge
+    rwa [H.lα_eq, Real.rpow_logb zero_lt_two (by norm_num) (one_div_pos.mpr hα)] at h
+  have hα_sqrt : α ^ (-(1 / 2 : ℝ)) = √(1 / α) := by
+    rw [Real.sqrt_eq_rpow, one_div α, Real.inv_rpow hα.le, Real.rpow_neg hα.le]
   have hroot_le : (q : ℝ) ^ ((k : ℝ) / N) ≤ √(1 / α) := by
-    have hexp : (k : ℝ) / N * lq ≤ (1 / 2 : ℝ) * lα := by
+    have hpow := Real.rpow_le_rpow_of_exponent_le one_le_two
+      (show (k : ℝ) / N * lq ≤ (1 / 2 : ℝ) * lα by
       rw [div_mul_eq_mul_div, div_le_iff₀ hN_pos]
-      linarith [H.star_mem.right]
-    have hpow := Real.rpow_le_rpow_of_exponent_le one_le_two hexp
-    rw [H.lq_eq, H.lα_eq, mul_comm ((k : ℝ) / N), mul_comm (1 / 2 : ℝ),
+      linarith [H.star_mem.right])
+    rwa [H.lq_eq, H.lα_eq, mul_comm ((k : ℝ) / N), mul_comm (1 / 2 : ℝ),
       Real.rpow_mul zero_le_two, Real.rpow_mul zero_le_two,
       Real.rpow_logb zero_lt_two (by norm_num) (by linarith),
-      Real.rpow_logb zero_lt_two (by norm_num) (by positivity), ← Real.sqrt_eq_rpow] at hpow
-    exact hpow
+      Real.rpow_logb zero_lt_two (by norm_num) (one_div_pos.mpr hα), ← Real.sqrt_eq_rpow] at hpow
   have hgamma : 1 ≤ α ^ (-(1 / 2 : ℝ)) / (2 ^ 9 * √(N * Real.log N)) := by
-    rw [le_div_iff₀ (by positivity), one_mul]
-    refine le_of_sq_le_sq ?_ (by positivity)
-    rw [mul_pow, Real.sq_sqrt (by positivity), ← Real.rpow_natCast (α ^ _),
-      ← Real.rpow_mul hα.le, show -(1 / 2 : ℝ) * (2 : ℕ) = -1 by ring, Real.rpow_neg_one,
-      ← one_div]
+    rw [le_div_iff₀ (mul_pos (by norm_num) hden_pos), one_mul, hα_sqrt,
+      Real.le_sqrt (mul_nonneg (by norm_num) hden_pos.le) (one_div_nonneg.mpr hα.le),
+      mul_pow, Real.sq_sqrt hNlog_pos.le]
     linarith
-  have hlog4 : Real.log ((N : ℝ) / (1 / 4)) ≤ 2 * Real.log N := by
-    rw [show (N : ℝ) / (1 / 4) = 4 * N by ring, Real.log_mul (by norm_num) hN_pos.ne']
-    linarith [Real.log_le_log (by norm_num) (by linarith : (4 : ℝ) ≤ N)]
   have hnoise : 2 ^ 8 * (α ^ (-(1 / 2 : ℝ)) / (2 ^ 9 * √(N * Real.log N))) *
       √(N * Real.log ((N : ℝ) / (1 / 4))) * (q : ℝ) ^ ((k : ℝ) / N) ≤ 1 / α := by
-    have hsq1 : √(N * (2 * Real.log N)) = √2 * √(N * Real.log N) := by
-      rw [show (N : ℝ) * (2 * Real.log N) = 2 * (N * Real.log N) by ring,
-        Real.sqrt_mul zero_le_two]
-    have hsq2 : α ^ (-(1 / 2 : ℝ)) * √(1 / α) = 1 / α := by
-      rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_eq_rpow,
-        one_div (α ^ (1 / 2 : ℝ)), ← Real.rpow_neg hα.le, ← Real.rpow_add hα,
-        show -(1 / 2 : ℝ) + -(1 / 2 : ℝ) = -1 by ring, Real.rpow_neg_one, one_div]
-    have hden : √((N : ℝ) * Real.log N) ≠ 0 := by positivity
-    have hsqrt2 : √2 ≤ 2 := Real.sqrt_le_iff.mpr ⟨zero_le_two, by norm_num⟩
-    calc _ ≤ 2 ^ 8 * (α ^ (-(1 / 2 : ℝ)) / (2 ^ 9 * √(N * Real.log N))) *
-            √(N * (2 * Real.log N)) * √(1 / α) := by gcongr
-      _ = (√2 / 2) * (α ^ (-(1 / 2 : ℝ)) * √(1 / α)) := by
-          rw [hsq1]
-          field_simp [hden]
-      _ ≤ 1 / α := by
-          rw [hsq2]
-          nlinarith [div_nonneg zero_le_one hα.le]
+    have h1 : √(N * Real.log ((N : ℝ) / (1 / 4))) ≤ √2 * √(N * Real.log N) := by
+      rw [← Real.sqrt_mul zero_le_two, mul_left_comm]
+      refine Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left ?_ hN_pos.le)
+      rw [div_div_eq_mul_div, div_one, mul_comm, Real.log_mul (by norm_num) hN_pos.ne']
+      linarith [Real.log_le_log (by norm_num) (by linarith : (4 : ℝ) ≤ N)]
+    calc _ ≤ 2 ^ 8 * (√(1 / α) / (2 ^ 9 * √(N * Real.log N))) * (√2 * √(N * Real.log N)) *
+            √(1 / α) := by
+          rw [hα_sqrt]
+          gcongr
+      _ = (√2 / 2) * (1 / α) := by
+          rw [show (2 : ℝ) ^ 9 = 2 ^ 8 * 2 by norm_num, mul_div_assoc', mul_assoc ((2 : ℝ) ^ 8),
+            mul_div_mul_left _ _ (by norm_num : (2 : ℝ) ^ 8 ≠ 0), div_mul_eq_mul_div,
+            mul_left_comm (√(1 / α)), ← mul_assoc (√2), mul_div_mul_right _ _ hden_pos.ne',
+            mul_div_right_comm, mul_assoc, Real.mul_self_sqrt (one_div_nonneg.mpr hα.le)]
+      _ ≤ 1 / α := mul_le_of_le_one_left (one_div_nonneg.mpr hα.le)
+          ((div_le_one zero_lt_two).mpr (Real.sqrt_le_iff.mpr ⟨zero_le_two, by norm_num⟩))
   exact ⟨H.rank, by linarith, H.root_ge, H.lq_eq ▸ H.lq_le, hα, hgamma, by norm_num, by norm_num,
     hnoise, hp⟩
 
@@ -935,43 +914,39 @@ private example :
     intro g hg i
     rw [Fin.sum_univ_one] at hg
     have h0 := congrFun (congrArg (WithLp.ofLp ∘ Subtype.val) hg) 0
-    simpa [Subsingleton.elim i 0, e₀] using h0
+    simp only [Function.comp_apply, Submodule.coe_smul_of_tower, PiLp.smul_apply, zsmul_eq_mul,
+      e₀, Matrix.cons_val_zero, mul_one, ZeroMemClass.coe_zero, PiLp.zero_apply,
+      Int.cast_eq_zero] at h0
+    rwa [Subsingleton.elim i 0]
   let b : Module.Basis (Fin 1) ℤ L := Module.Basis.mk hb_li (by
     rintro ⟨v, hv⟩ _
     obtain ⟨k, rfl⟩ := Submodule.mem_span_singleton.mp hv
     exact Submodule.smul_mem _ k (Submodule.subset_span (Set.mem_range.mpr ⟨0, rfl⟩)))
   have h1 := sivp_of_rank_one b (le_refl (1 : ℝ))
   have hrk : finrank ℤ L = 1 := by rw [Module.finrank_eq_card_basis b, Fintype.card_fin]
+  have heq2 : (WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1)) = (2 : ℤ) • e₀ := by
+    ext i
+    fin_cases i
+    simp only [e₀, PiLp.smul_apply, zsmul_eq_mul]
+    norm_num
+  have hnorm1 : ‖e₀‖ = 1 := by
+    simp only [e₀, EuclideanSpace.norm_eq, Fin.sum_univ_one, Matrix.cons_val_zero,
+      norm_one, one_pow, Real.sqrt_one]
   have hmin1 : 1 ≤ successiveMinimum L (finrank ℤ L) := by
     have hnorm := h1.norm_le (⟨0, by omega⟩ : Fin (finrank ℤ L))
-    simpa [b, e₀, EuclideanSpace.norm_eq] using hnorm
-  have hmem : ∀ i : Fin (finrank ℤ L), (WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1)) ∈ L :=
-    fun _ => by
-      have : (WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1)) = (2 : ℤ) • e₀ := by
-        ext i
-        fin_cases i
-        norm_num [e₀]
-      rw [this]
-      exact Submodule.smul_mem L (2 : ℤ) (Submodule.subset_span rfl)
+    simpa only [b, Module.Basis.mk_apply, one_mul, hnorm1] using hnorm
   have hli : LinearIndependent ℝ
-      (fun _ : Fin (finrank ℤ L) => (WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1))) := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg i
-    have : Subsingleton (Fin (finrank ℤ L)) := by
-      rw [hrk]
-      infer_instance
-    have h0 := congrFun (congrArg WithLp.ofLp hg) 0
-    rw [WithLp.ofLp_sum, Finset.sum_apply, Finset.sum_eq_single i
-      (fun j _ hj => absurd (Subsingleton.elim j i) hj) (by simp)] at h0
-    simp only [PiLp.smul_apply, smul_eq_mul, Matrix.cons_val_zero, PiLp.zero_apply] at h0
-    linarith
-  have hsol : SIVP.IsSolution 2 L
       (fun _ : Fin (finrank ℤ L) => (WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1))) :=
-    ⟨hli, hmem, fun _ => by
-      have h2 : ‖(WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1))‖ = 2 := by
-        simp [EuclideanSpace.norm_eq]
-      linarith⟩
-  exact pickBestSIVP_spec (i := 2) rfl hsol
+    ((linearIndependent_unique_iff (R := ℝ)
+      (v := fun _ : Fin 1 => (WithLp.toLp 2 ![2] : EuclideanSpace ℝ (Fin 1)))).mpr fun h => by
+      have h0 := congrFun (congrArg WithLp.ofLp h) 0
+      simp only [Matrix.cons_val_zero, PiLp.zero_apply] at h0
+      norm_num at h0).comp (finCongr hrk) (finCongr hrk).injective
+  exact pickBestSIVP_spec (i := 2) rfl ⟨hli, fun _ =>
+    heq2 ▸ Submodule.smul_mem L (2 : ℤ) (Submodule.subset_span rfl), fun _ => by
+    rw [heq2, ← Int.cast_smul_eq_zsmul ℝ, norm_smul, hnorm1, mul_one, Int.cast_ofNat,
+      Real.norm_ofNat]
+    linarith⟩
 
 private example :
     RankParams 1024 256 (2 ^ 64) ((2 : ℝ) ^ (-32 : ℤ)) 64 32 ∧

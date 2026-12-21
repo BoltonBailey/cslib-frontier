@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
 
 import CslibFrontier.Foundations.Analysis.Lattice.Sublattice
 import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.RejectionSampling
 import CslibFrontier.Probability.StatisticalDistance.Filter
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Idealized GPV `SamplePre`, Micciancio–Peikert Kernel Basis, and `DualRegev.GPVTrapdoor`
@@ -184,37 +181,27 @@ private theorem gpvCastVector_euclidToInt_vecMul {n m w : ℕ}
 
 private theorem gpvOne_le_norm_intToEuclid {m : ℕ} {v : Fin m → ℤ} (hv : v ≠ 0) :
     (1 : ℝ) ≤ ‖gpvIntToEuclid v‖ := by
-  have hex : ∃ i, v i ≠ 0 := by
+  obtain ⟨i, hi⟩ : ∃ i, v i ≠ 0 := by
     by_contra h
     push Not at h
     exact hv (funext h)
-  obtain ⟨i, hi⟩ := hex
-  have h1 : (1 : ℝ) ≤ |(v i : ℝ)| := by exact_mod_cast Int.one_le_abs hi
-  have hle : |(v i : ℝ)| ≤ ‖gpvIntToEuclid v‖ := by
-    simpa only [gpvIntToEuclid, Real.norm_eq_abs] using
-      PiLp.norm_apply_le (gpvIntToEuclid v) i
-  exact h1.trans hle
+  exact (by exact_mod_cast Int.one_le_abs hi : (1 : ℝ) ≤ |(v i : ℝ)|).trans
+    (by simpa only [gpvIntToEuclid, Real.norm_eq_abs] using PiLp.norm_apply_le (gpvIntToEuclid v) i)
 
 instance {n m w : ℕ} (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) :
-    DiscreteTopology (gpvKernelLattice A) := by
-  refine discreteTopology_iff_isOpen_singleton.mpr fun x => ?_
-  have hball : Metric.ball x 1 = {x} := by
-    ext y
-    simp only [Metric.mem_ball, Set.mem_singleton_iff]
-    refine ⟨fun hlt => ?_, fun h => h ▸ by simp⟩
-    by_contra hne
-    have hsub : (y : EuclideanSpace ℝ (Fin m)) - (x : EuclideanSpace ℝ (Fin m)) ∈
-        gpvKernelLattice A := Submodule.sub_mem _ y.property x.property
-    obtain ⟨v, _, hv⟩ := (mem_gpvKernelLattice_iff A _).mp hsub
-    have hvne : v ≠ 0 := fun h0 => hne (Subtype.ext (sub_eq_zero.mp (by rw [← hv, h0,
-      gpvIntToEuclid_zero])))
-    have h1 := gpvOne_le_norm_intToEuclid hvne
-    have hdist : dist y x = ‖gpvIntToEuclid v‖ := by
-      change ‖(y : EuclideanSpace ℝ (Fin m)) - (x : EuclideanSpace ℝ (Fin m))‖ = _
-      rw [hv]
-    linarith
-  rw [← hball]
-  exact Metric.isOpen_ball
+    DiscreteTopology (gpvKernelLattice A) :=
+  discreteTopology_iff_isOpen_singleton.mpr fun x =>
+    (show Metric.ball x 1 = {x} from Set.ext fun y => by
+      simp only [Metric.mem_ball, Set.mem_singleton_iff]
+      refine ⟨fun hlt => by_contra fun hne => ?_, fun h => h ▸ by simp⟩
+      obtain ⟨v, _, hv⟩ :=
+        (mem_gpvKernelLattice_iff A _).mp (Submodule.sub_mem _ y.property x.property)
+      have hvne : v ≠ 0 := fun h0 => hne (Subtype.ext (sub_eq_zero.mp (by rw [← hv, h0,
+        gpvIntToEuclid_zero])))
+      have hdist : dist y x = ‖gpvIntToEuclid v‖ := by
+        change ‖(y : EuclideanSpace ℝ (Fin m)) - (x : EuclideanSpace ℝ (Fin m))‖ = _
+        rw [hv]
+      linarith [gpvOne_le_norm_intToEuclid hvne]) ▸ Metric.isOpen_ball
 
 /-- A full-rank integer basis of the `q`-ary kernel lattice `gpvKernelLattice A`. -/
 structure GPVKernelBasis {n m w : ℕ} (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) where
@@ -320,36 +307,27 @@ private theorem gpvMPBlockBasis_generates {n mbar w : ℕ}
     ext k
     cases k with
     | inl j =>
-      dsimp only [y₁, y₂, liftPreimage]
-      rw [gpvMPRightBlock, Matrix.fromRows_mulVec, Matrix.add_mulVec, Matrix.one_mulVec,
-        ← Matrix.mulVec_mulVec, Pi.sub_apply, Sum.elim_inl, Pi.add_apply, Pi.sub_apply,
+      simp only [gpvMPRightBlock, y₁, y₂, liftPreimage, Matrix.fromRows_mulVec, Matrix.add_mulVec,
+        Matrix.one_mulVec, ← Matrix.mulVec_mulVec, Pi.sub_apply, Sum.elim_inl, Pi.add_apply,
         Function.comp_apply, Matrix.mulVec_sub]
-      simp only [Sum.elim_inl, Matrix.mulVec_sub, Pi.sub_apply]
       abel
-    | inr p =>
-      dsimp only [gpvMPRightBlock, y₂, liftPreimage, W]
-      simp [Matrix.fromRows_mulVec]
+    | inr p => simp [gpvMPRightBlock, y₂, liftPreimage, W, Matrix.fromRows_mulVec]
   have hright0 : taggedMatrix w Abar R H *ᵥ
       (Int.cast ∘ (gpvMPRightBlock Abar R Hinv *ᵥ y₁)) = 0 := by
-    have hmapv : (Int.cast ∘ (gpvMPRightBlock Abar R Hinv *ᵥ y₁) :
-        Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)) =
-        (gpvMPRightBlock Abar R Hinv).map Int.cast *ᵥ (Int.cast ∘ y₁) :=
-      funext (RingHom.map_mulVec (Int.castRingHom _) (gpvMPRightBlock Abar R Hinv) y₁)
-    rw [hmapv, Matrix.mulVec_mulVec, gpvTaggedMatrix_mul_mpRightBlock Abar R hH, Matrix.zero_mulVec]
+    rw [show (Int.cast ∘ (gpvMPRightBlock Abar R Hinv *ᵥ y₁) :
+          Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)) =
+        (gpvMPRightBlock Abar R Hinv).map Int.cast *ᵥ (Int.cast ∘ y₁) from
+      funext (RingHom.map_mulVec (Int.castRingHom _) (gpvMPRightBlock Abar R Hinv) y₁),
+      Matrix.mulVec_mulVec, gpvTaggedMatrix_mul_mpRightBlock Abar R hH, Matrix.zero_mulVec]
   have hkerG : InKernelLattice (gadgetMatrix w) y₂ := by
     have hlift : H *ᵥ (gadgetMatrix w *ᵥ (Int.cast ∘ y₂)) = 0 := by
-      rw [← taggedMatrix_mulVec_liftPreimage w Abar R H y₂, ← hsplit]
-      have hsub : (Int.cast ∘ (x - gpvMPRightBlock Abar R Hinv *ᵥ y₁) :
-          Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)) =
-          (Int.cast ∘ x) - (Int.cast ∘ (gpvMPRightBlock Abar R Hinv *ᵥ y₁)) := funext fun k =>
-        by simp
-      rw [hsub, Matrix.mulVec_sub, hx, hright0, sub_zero]
-    unfold InKernelLattice
-    calc gadgetMatrix w *ᵥ (Int.cast ∘ y₂)
-        = (Hinv * H) *ᵥ (gadgetMatrix w *ᵥ (Int.cast ∘ y₂)) := by
-            rw [mul_eq_one_comm.mp hH, Matrix.one_mulVec]
-      _ = Hinv *ᵥ (H *ᵥ (gadgetMatrix w *ᵥ (Int.cast ∘ y₂))) := by rw [← Matrix.mulVec_mulVec]
-      _ = 0 := by rw [hlift, Matrix.mulVec_zero]
+      rw [← taggedMatrix_mulVec_liftPreimage w Abar R H y₂, ← hsplit,
+        show (Int.cast ∘ (x - gpvMPRightBlock Abar R Hinv *ᵥ y₁) :
+            Fin mbar ⊕ (Fin n × Fin w) → ZMod (2 ^ w)) =
+          (Int.cast ∘ x) - (Int.cast ∘ (gpvMPRightBlock Abar R Hinv *ᵥ y₁)) from
+          funext fun _ => Int.cast_sub _ _, Matrix.mulVec_sub, hx, hright0, sub_zero]
+    rw [InKernelLattice, ← Matrix.one_mulVec (gadgetMatrix w *ᵥ (Int.cast ∘ y₂)),
+      ← mul_eq_one_comm.mp hH, ← Matrix.mulVec_mulVec, hlift, Matrix.mulVec_zero]
   obtain ⟨c₁, hc₁⟩ := gadgetBasis_generates w hkerG
   refine ⟨Sum.elim c₁ y₁, ?_⟩
   rw [gpvMPBlockBasis, Matrix.fromCols_mulVec]
@@ -367,43 +345,44 @@ private theorem gpvMPFullBasis_linearIndependent {n mbar w : ℕ}
   let Bsq : Matrix ((Fin n × Fin w) ⊕ Fin mbar) ((Fin n × Fin w) ⊕ Fin mbar) ℝ :=
     ((gpvMPBlockBasis Abar R Hinv).submatrix
       (Equiv.sumComm (Fin n × Fin w) (Fin mbar)) id).map Int.cast
-  have hfac : Bsq =
-      Matrix.fromBlocks 1 0 (R.map (Int.cast : ℤ → ℝ)) 1 *
-        Matrix.fromBlocks ((gadgetBasis w).map Int.cast) (W.map Int.cast) 0 1 := by
-    rw [Matrix.fromBlocks_multiply]
-    ext a b
-    rcases a with p | j <;> rcases b with q | k
-    · simp [Bsq, gpvMPBlockBasis, extendedGadgetBasis_eq_fromRows]
-    · simp [Bsq, gpvMPBlockBasis, gpvMPRightBlock, W]
-    · simpa [Bsq, gpvMPBlockBasis, extendedGadgetBasis_eq_fromRows] using
-        RingHom.map_matrix_mul R (gadgetBasis w) j q (Int.castRingHom ℝ)
-    · by_cases hjk : j = k <;>
-        simpa [Bsq, gpvMPBlockBasis, gpvMPRightBlock, W, hjk, add_comm] using
-          RingHom.map_matrix_mul R W j k (Int.castRingHom ℝ)
   have hdet : Bsq.det ≠ 0 := by
-    rw [hfac, Matrix.det_mul, Matrix.det_fromBlocks_zero₁₂, Matrix.det_fromBlocks_zero₂₁,
-      Matrix.det_one, Matrix.det_one, one_mul, mul_one, one_mul,
+    rw [show Bsq = Matrix.fromBlocks 1 0 (R.map (Int.cast : ℤ → ℝ)) 1 *
+        Matrix.fromBlocks ((gadgetBasis w).map Int.cast) (W.map Int.cast) 0 1 by
+        simp only [Matrix.fromBlocks_multiply, Matrix.one_mul, Matrix.mul_zero,
+          Matrix.mul_one, add_zero]
+        ext a b
+        rcases a with p | j <;> rcases b with q | k <;>
+          simp only [Bsq, gpvMPBlockBasis, extendedGadgetBasis_eq_fromRows, gpvMPRightBlock, W,
+            Matrix.map_apply, Matrix.submatrix_apply, Equiv.sumComm_apply, Sum.swap_inl,
+            Sum.swap_inr, id_eq, Matrix.fromCols_apply_inl, Matrix.fromCols_apply_inr,
+            Matrix.fromRows_apply_inl, Matrix.fromRows_apply_inr, Matrix.fromBlocks_apply₁₁,
+            Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂,
+            Matrix.add_apply, Matrix.one_apply, Int.cast_add]
+        · exact RingHom.map_matrix_mul R (gadgetBasis w) j q (Int.castRingHom ℝ)
+        · rw [add_comm ((R.map (Int.cast : ℤ → ℝ) * W.map (Int.cast : ℤ → ℝ)) j k)]
+          exact congrArg₂ (· + ·) (by split_ifs <;> simp only [Int.cast_one, Int.cast_zero])
+            (RingHom.map_matrix_mul R W j k (Int.castRingHom ℝ)),
+      Matrix.det_mul, Matrix.det_fromBlocks_zero₁₂, Matrix.det_fromBlocks_zero₂₁, Matrix.det_one,
+      Matrix.det_one, one_mul, mul_one, one_mul,
       show (gadgetBasis w).map (Int.cast : ℤ → ℝ) = (Int.castRingHom ℝ).mapMatrix (gadgetBasis w)
-        from rfl,
-      ← RingHom.map_det, det_gadgetBasis, Fintype.card_fin]
+        from rfl, ← RingHom.map_det, det_gadgetBasis, Fintype.card_fin]
     simp only [map_pow, eq_intCast, Int.cast_ofNat]
     positivity
   rw [Fintype.linearIndependent_iff]
   intro g hg j
   let u : (Fin n × Fin w) ⊕ Fin mbar → ℝ := g ∘ (gpvMPColEquiv n mbar w).symm
-  have hu : Bsq *ᵥ u = 0 := by
-    funext a
-    let i := (gpvMPIndexEquiv n mbar w).symm (Equiv.sumComm _ _ a)
-    have ha := congrArg (fun x : EuclideanSpace ℝ (Fin (mbar + n * w)) => WithLp.ofLp x i) hg
+  have hu : Bsq *ᵥ u = 0 := funext fun a => by
+    have ha := congrArg (fun x : EuclideanSpace ℝ (Fin (mbar + n * w)) =>
+      WithLp.ofLp x ((gpvMPIndexEquiv n mbar w).symm (Equiv.sumComm _ _ a))) hg
     simp only [WithLp.ofLp_sum, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, Finset.sum_apply,
       WithLp.ofLp_zero, Pi.zero_apply, gpvIntToEuclid] at ha
     simp only [Matrix.mulVec, dotProduct, Bsq, Matrix.map_apply, Matrix.submatrix_apply, id_eq,
       u, Function.comp_apply, Pi.zero_apply]
     rw [← (gpvMPColEquiv n mbar w).sum_comp]
-    simpa only [i, Equiv.apply_symm_apply, Equiv.symm_apply_apply, mul_comm] using ha
+    simpa only [Equiv.apply_symm_apply, Equiv.symm_apply_apply, mul_comm] using ha
   have hu0 : u = 0 := by
-    have hinv := Matrix.nonsing_inv_mul Bsq (isUnit_iff_ne_zero.mpr hdet)
-    rw [← Matrix.one_mulVec u, ← hinv, ← Matrix.mulVec_mulVec, hu, Matrix.mulVec_zero]
+    rw [← Matrix.one_mulVec u, ← Matrix.nonsing_inv_mul Bsq (isUnit_iff_ne_zero.mpr hdet),
+      ← Matrix.mulVec_mulVec, hu, Matrix.mulVec_zero]
   simpa [u] using congrFun hu0 (gpvMPColEquiv n mbar w j)
 
 private theorem gpvMPFullBasis_span_eq {n mbar w : ℕ}
@@ -553,6 +532,13 @@ theorem gpvCosetGaussian_eq_map_discreteGaussian (A : Matrix (Fin m) (Fin n) (ZM
         (fun v : gpvKernelLattice A => fun i => t i + ⌊v.val i⌋) := by
   rfl
 
+private theorem gpvSub_mem_kernelLattice {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
+    {e t : Fin m → ℤ} (he : castVector w e ᵥ* A = castVector w t ᵥ* A) :
+    gpvIntToEuclid (e - t) ∈ gpvKernelLattice A :=
+  (mem_gpvKernelLattice_iff A _).mpr ⟨e - t, by
+    rw [sub_eq_add_neg, gpvCastVector_add, gpvCastVector_neg, Matrix.add_vecMul, Matrix.neg_vecMul,
+      he, add_neg_cancel], rfl⟩
+
 /-- Pointwise probability mass of `gpvCosetGaussian` on any coset element `e`. -/
 theorem gpvCosetGaussian_apply {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
     (s : ℝ) (hs : 0 < s) (t e : Fin m → ℤ) (he : castVector w e ᵥ* A = castVector w t ᵥ* A) :
@@ -560,21 +546,14 @@ theorem gpvCosetGaussian_apply {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
       ENNReal.ofReal (gaussianWeight s (gpvIntToEuclid e)) /
         ENNReal.ofReal (ZLattice.gaussianMass (gpvKernelLattice A) s (-gpvIntToEuclid t)) := by
   classical
-  have hmem : gpvIntToEuclid (e - t) ∈ gpvKernelLattice A := by
-    refine (mem_gpvKernelLattice_iff A _).mpr ⟨e - t, ?_, rfl⟩
-    rw [sub_eq_add_neg, gpvCastVector_add, gpvCastVector_neg, Matrix.add_vecMul, Matrix.neg_vecMul,
-      he, add_neg_cancel]
-  let v₀ : gpvKernelLattice A := ⟨gpvIntToEuclid (e - t), hmem⟩
+  let v₀ : gpvKernelLattice A := ⟨gpvIntToEuclid (e - t), gpvSub_mem_kernelLattice he⟩
   rw [gpvCosetGaussian, PMF.map_apply, tsum_eq_single v₀]
-  · have hsum : t + gpvEuclidToInt v₀.val = e := by
-      simp only [v₀, gpvEuclidToInt_intToEuclid, add_sub_cancel]
-    rw [ite_eq_left hsum.symm, ZLattice.discreteGaussian_apply]
-    have harg : v₀.val - -gpvIntToEuclid t = gpvIntToEuclid e := by simp [v₀]
-    rw [harg]
+  · rw [ite_eq_left (by simp only [v₀, gpvEuclidToInt_intToEuclid, add_sub_cancel]),
+      ZLattice.discreteGaussian_apply,
+      show v₀.val - -gpvIntToEuclid t = gpvIntToEuclid e by simp [v₀]]
   · intro v hv
     refine ite_eq_right fun hEq => hv (Subtype.ext ?_)
-    have hdec : gpvEuclidToInt v.val = e - t := eq_sub_of_add_eq' hEq.symm
-    rw [← gpvIntToEuclid_euclidToInt_of_mem v.property, hdec]
+    rw [← gpvIntToEuclid_euclidToInt_of_mem v.property, eq_sub_of_add_eq' hEq.symm]
 
 /-- `gpvCosetGaussian` depends only on the syndrome `castVector w t ᵥ* A`, not on the choice of
 representative `t`. -/
@@ -582,17 +561,12 @@ theorem gpvCosetGaussian_eq_of_syndrome_eq {A : Matrix (Fin m) (Fin n) (ZMod (2 
     (s : ℝ) (hs : 0 < s) {t₁ t₂ : Fin m → ℤ}
     (ht : castVector w t₁ ᵥ* A = castVector w t₂ ᵥ* A) :
     gpvCosetGaussian A s hs t₁ = gpvCosetGaussian A s hs t₂ := by
-  have hdiff : gpvIntToEuclid (t₁ - t₂) ∈ gpvKernelLattice A := by
-    refine (mem_gpvKernelLattice_iff A _).mpr ⟨t₁ - t₂, ?_, rfl⟩
-    rw [sub_eq_add_neg, gpvCastVector_add, gpvCastVector_neg, Matrix.add_vecMul, Matrix.neg_vecMul,
-      ht, add_neg_cancel]
   have hmass : ZLattice.gaussianMass (gpvKernelLattice A) s (-gpvIntToEuclid t₁) =
       ZLattice.gaussianMass (gpvKernelLattice A) s (-gpvIntToEuclid t₂) := by
-    have hshift : -gpvIntToEuclid t₂ = -gpvIntToEuclid t₁ +
-        ((⟨gpvIntToEuclid (t₁ - t₂), hdiff⟩ : gpvKernelLattice A) : EuclideanSpace ℝ (Fin m)) := by
-      simp only [gpvIntToEuclid_sub]
-      abel
-    rw [hshift, ZLattice.gaussianMass_add]
+    rw [show -gpvIntToEuclid t₂ = -gpvIntToEuclid t₁ +
+        ((⟨gpvIntToEuclid (t₁ - t₂), gpvSub_mem_kernelLattice ht⟩ : gpvKernelLattice A) :
+          EuclideanSpace ℝ (Fin m)) by simp only [gpvIntToEuclid_sub]; abel,
+      ZLattice.gaussianMass_add]
   ext e
   by_cases he : castVector w e ᵥ* A = castVector w t₁ ᵥ* A
   · rw [gpvCosetGaussian_apply s hs t₁ e he, gpvCosetGaussian_apply s hs t₂ e (he.trans ht), hmass]
@@ -612,7 +586,7 @@ theorem gpvSamplePreIdeal_syndrome_eq {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))
     (ht : castVector w t ᵥ* A = u) {e : Fin m → ℤ}
     (he : e ∈ (gpvSamplePreIdeal T s hs t).support) :
     castVector w e ᵥ* A = u := by
-  supp_cases he [gpvSamplePreIdeal] with ⟨v, _, rfl⟩
+  obtain ⟨v, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
   have hv : v.val ∈ gpvKernelLattice A := T.span_eq ▸ v.property
   rw [gpvCastVector_add, Matrix.add_vecMul, ht, gpvCastVector_euclidToInt_vecMul hv, add_zero]
 
@@ -704,16 +678,11 @@ theorem gpvSamplePreIdeal_support_eq_coset {A : Matrix (Fin m) (Fin n) (ZMod (2 
     (gpvSamplePreIdeal T s hs t).support =
       {e : Fin m → ℤ | castVector w e ᵥ* A = castVector w t ᵥ* A} := by
   ext e
-  refine ⟨fun he => gpvSamplePreIdeal_syndrome_eq T s hs rfl he, fun he => ?_⟩
-  have hmem : gpvIntToEuclid (e - t) ∈ Submodule.span ℤ (Set.range T.vecs) := by
-    rw [T.span_eq]
-    refine (mem_gpvKernelLattice_iff A _).mpr ⟨e - t, ?_, rfl⟩
-    rw [sub_eq_add_neg, gpvCastVector_add, gpvCastVector_neg, Matrix.add_vecMul, Matrix.neg_vecMul,
-      he, add_neg_cancel]
-  refine (PMF.mem_support_map_iff _ _ _).mpr ⟨⟨gpvIntToEuclid (e - t), hmem⟩, ?_, ?_⟩
-  · rw [sampleD_support]
-    trivial
-  · simp only [gpvEuclidToInt_intToEuclid, add_sub_cancel]
+  refine ⟨fun he => gpvSamplePreIdeal_syndrome_eq T s hs rfl he, fun he =>
+    (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨⟨gpvIntToEuclid (e - t), T.span_eq.symm ▸ gpvSub_mem_kernelLattice he⟩,
+        by rw [sampleD_support]; trivial,
+        by simp only [gpvEuclidToInt_intToEuclid, add_sub_cancel]⟩⟩
 
 /-- Idealized support guard: for `m > 0`, untrimmed `gpvSamplePreIdeal` never satisfies a
 worst-case infinity-norm bound `∀ e ∈ support, ∀ i, (e i).natAbs ≤ bound`, because its support is
@@ -725,28 +694,24 @@ theorem gpvSamplePreIdeal_not_bounded {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))
   let i₀ : Fin m := ⟨0, hm⟩
   let k : ℤ := (bound + (t i₀).natAbs + 1 : ℕ)
   let e : Fin m → ℤ := fun i => if i = i₀ then t i₀ + k * (2 ^ w : ℤ) else t i
-  have hsyn : castVector w e ᵥ* A = castVector w t ᵥ* A := by
-    have hcast : castVector w e = castVector w t := by
-      funext i
-      by_cases hi : i = i₀
-      · subst hi
-        have hq : ((2 ^ w : ℤ) : ZMod (2 ^ w)) = 0 := by
-          exact_mod_cast CharP.cast_eq_zero (ZMod (2 ^ w)) (2 ^ w)
-        simp [castVector, e, hq]
-      · simp [castVector, e, hi]
-    rw [hcast]
-  have hmem : e ∈ (gpvSamplePreIdeal T s hs t).support := by
-    rw [gpvSamplePreIdeal_support_eq_coset]
-    exact hsyn
-  have hle := hall e hmem i₀
-  have hqpos : (1 : ℤ) ≤ (2 ^ w : ℤ) := mod_cast Nat.one_le_two_pow
+  have hcast : castVector w e = castVector w t := funext fun i => by
+    by_cases hi : i = i₀
+    · subst hi
+      have hq : ((2 ^ w : ℤ) : ZMod (2 ^ w)) = 0 := by
+        exact_mod_cast CharP.cast_eq_zero (ZMod (2 ^ w)) (2 ^ w)
+      simp only [castVector, e, ↓reduceIte, Int.cast_add, Int.cast_mul, hq, mul_zero, add_zero]
+    · simp only [castVector, e, hi, ↓reduceIte]
+  have hle :=
+    hall e ((gpvSamplePreIdeal_support_eq_coset T s hs t).symm ▸ congrArg (· ᵥ* A) hcast) i₀
+  have hk1 : k ≤ k * (2 ^ w : ℤ) :=
+    le_mul_of_one_le_right (Nat.cast_nonneg _) (mod_cast Nat.one_le_two_pow)
   have hgt : (bound : ℤ) < e i₀ := by
     simp only [e, ↓reduceIte]
-    have ht_le : -((t i₀).natAbs : ℤ) ≤ t i₀ := by omega
-    have hk : (bound : ℤ) + (t i₀).natAbs + 1 ≤ k * (2 ^ w : ℤ) := by
-      have : (bound : ℤ) + (t i₀).natAbs + 1 = k := by simp [k]
-      nlinarith
-    linarith
+    have hkeq : k = (bound : ℤ) + (t i₀).natAbs + 1 := by
+      dsimp only [k]
+      push_cast
+      rfl
+    omega
   have hnat : (bound : ℤ) < ((e i₀).natAbs : ℤ) :=
     hgt.trans_le (le_trans (le_abs_self _) (Int.natCast_natAbs _).symm.le)
   omega
@@ -773,7 +738,7 @@ theorem gpvSamplePreBoundedIdeal_support {n m w : ℕ}
     (hu : castVector w t ᵥ* A = u) (bound : ℕ) (ht : ∀ i, (t i).natAbs ≤ bound)
     {e : Fin m → ℤ} (he : e ∈ (gpvSamplePreBoundedIdeal T s hs t bound ht).support) :
     castVector w e ᵥ* A = u ∧ ∀ i, (e i).natAbs ≤ bound := by
-  supp_cases he [gpvSamplePreBoundedIdeal, PMF.mem_support_filter_iff] with ⟨hbd, hsupp⟩
+  obtain ⟨hbd, hsupp⟩ := (PMF.mem_support_filter_iff _).mp he
   exact ⟨gpvSamplePreIdeal_syndrome_eq T s hs hu hsupp, hbd⟩
 
 /-- Idealized `PMF`-level conditioning bound: `gpvSamplePreBoundedIdeal` is within the discarded
@@ -806,21 +771,14 @@ private theorem gpvSum_floor_le {α : Type} (S : Finset α) (p : PMF α)
     (hp : p.support ⊆ (S : Set α)) (N : ℕ) :
     ∑ y ∈ S, ⌊(p y).toReal * N⌋₊ ≤ N := by
   have hsum_real : ∑ y ∈ S, (p y).toReal = 1 := by
-    have htsum : ∑' y : α, (p y).toReal = 1 := by
-      have hcoe := p.tsum_coe
-      ennreal_to_real at hcoe
-      exact hcoe
-    rw [← htsum, tsum_eq_sum]
-    intro y hy
-    have h0 : p y = 0 := (p.apply_eq_zero_iff y).mpr fun hsupp => hy (hp hsupp)
-    simp [h0]
-  have hreal : (∑ y ∈ S, (⌊(p y).toReal * N⌋₊ : ℝ)) ≤ N := by
-    calc ∑ y ∈ S, (⌊(p y).toReal * N⌋₊ : ℝ)
-        ≤ ∑ y ∈ S, (p y).toReal * N :=
-          Finset.sum_le_sum fun y _ =>
-            Nat.floor_le (mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg N))
-      _ = (∑ y ∈ S, (p y).toReal) * N := (Finset.sum_mul _ _ _).symm
-      _ = N := by rw [hsum_real, one_mul]
+    rw [← (by rw [← ENNReal.tsum_toReal_eq p.apply_ne_top, p.tsum_coe, ENNReal.toReal_one] :
+        ∑' y : α, (p y).toReal = 1),
+      tsum_eq_sum fun y hy => by
+        rw [(p.apply_eq_zero_iff y).mpr fun hsupp => hy (hp hsupp), ENNReal.toReal_zero]]
+  have hreal : (∑ y ∈ S, (⌊(p y).toReal * N⌋₊ : ℝ)) ≤ N :=
+    (Finset.sum_le_sum fun y _ =>
+      Nat.floor_le (mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg N))).trans_eq
+      (by rw [← Finset.sum_mul, hsum_real, one_mul])
   exact_mod_cast hreal
 
 private theorem gpvSum_quantWeight {α : Type} [DecidableEq α] (S : Finset α) (p : PMF α)
@@ -865,9 +823,10 @@ private theorem gpvCard_filter_getElem {α : Type} [DecidableEq α] (l : List α
     rw [Fin.sum_univ_succ, List.count_cons, ← ih, Finset.card_filter]
     by_cases h : a = x
     · subst h
-      simp
-      omega
-    · simp [h, Ne.symm h]
+      simp only [Fin.val_zero, List.getElem_cons_zero, ↓reduceIte, Fin.val_succ,
+        List.getElem_cons_succ, beq_self_eq_true, Nat.add_comm 1]
+    · simp only [Fin.val_zero, List.getElem_cons_zero, Ne.symm h, ↓reduceIte, zero_add,
+        Fin.val_succ, List.getElem_cons_succ, beq_iff_eq, h, Nat.add_zero]
 
 private def gpvQuantizePMF {α : Type} [DecidableEq α] (S : Finset α) (p : PMF α)
     (hp : p.support ⊆ (S : Set α)) (x₀ : α) (hx₀ : x₀ ∈ S) (N : ℕ) (hN : 0 < N) :
@@ -919,8 +878,9 @@ private theorem gpvCloseTo_quantizePMF {α : Type} [DecidableEq α] (S : Finset 
     · rw [ite_eq_left hx, gpvEval_quantizePMF_apply, ite_eq_left hx]
       have hfl : (p x).toReal * N - 1 ≤ (gpvQuantWeight S p x₀ N x : ℝ) := by
         have h1 := Nat.lt_floor_add_one ((p x).toReal * N)
-        have h2 : ⌊(p x).toReal * N⌋₊ ≤ gpvQuantWeight S p x₀ N x := Nat.le_add_right _ _
-        cast_linarith
+        have h2 : (⌊(p x).toReal * N⌋₊ : ℝ) ≤ gpvQuantWeight S p x₀ N x :=
+          Nat.cast_le.mpr (Nat.le_add_right _ _)
+        linarith
       have hdiv : (p x).toReal - (gpvQuantWeight S p x₀ N x : ℝ) / N ≤ 1 / N := by
         rw [sub_le_iff_le_add, ← add_div, le_div_iff₀ hNpos]
         linarith
@@ -1019,9 +979,9 @@ theorem mem_support_gpvMPTrapdoorIdeal_trapGen_iff (n mbar w η_R bound N : ℕ)
 theorem gpvMPTrapdoorIdeal_samplesShortPreimages (n mbar w η_R bound N : ℕ) (hN : 0 < N)
     (s : ℝ) (hs : 0 < s) (hbound : max 1 (n * w * η_R) ≤ bound) :
     (gpvMPTrapdoorIdeal n mbar w η_R bound N hN s hs).SamplesShortPreimages bound := by
-  intro keys hkeys u e he
-  supp_cases hkeys [gpvMPTrapdoorIdeal, LWE.eval_sampleMatrix, mem_support_sampleTrapdoorMatrix_iff]
-    with ⟨Abar, R, hR, rfl⟩
+  rintro ⟨A, ⟨Abar, R⟩⟩ hkeys u e he
+  obtain ⟨hR, rfl⟩ := (mem_support_gpvMPTrapdoorIdeal_trapGen_iff n mbar w η_R bound N hN s hs A
+    ⟨Abar, R⟩).mp hkeys
   have ht : ∀ i, (gpvMPInvertSyndrome (1 : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) R u i).natAbs ≤
       bound := fun i => (gpvNatAbs_mpInvertSyndrome_le 1 R hR u i).trans hbound
   dsimp only [gpvMPTrapdoorIdeal] at he
@@ -1052,12 +1012,8 @@ theorem gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian (n mbar w η_R bound 
       (ENNReal.ofReal (((2 * bound + 1 : ℕ) ^ (mbar + n * w) : ℝ) / (N : ℝ)) +
         (gpvSamplePreIdeal T s hs t).toOuterMeasure {e | ∀ i, (e i).natAbs ≤ bound}ᶜ +
         ENNReal.ofReal (1 - ((1 - ε) / (1 + ε)) ^ (mbar + n * w))) := by
-  supp_cases hkeys [gpvMPTrapdoorIdeal, LWE.eval_sampleMatrix, mem_support_sampleTrapdoorMatrix_iff]
-    with ⟨Abar', R', hR, hA, hdat⟩
-  obtain ⟨hAbar, hR_eq⟩ := GPVMPTrapdoorData.mk.inj hdat
-  subst hA
-  subst hAbar
-  subst hR_eq
+  obtain ⟨hR, rfl⟩ := (mem_support_gpvMPTrapdoorIdeal_trapGen_iff n mbar w η_R bound N hN s hs A
+    ⟨Abar, R⟩).mp hkeys
   intro t T
   have ht : ∀ i, (gpvMPInvertSyndrome (1 : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) R u i).natAbs ≤
       bound := fun i => (gpvNatAbs_mpInvertSyndrome_le 1 R hR u i).trans hbound
@@ -1074,13 +1030,9 @@ theorem gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian (n mbar w η_R bound 
     rw [dite_eq_left ht]
     refine (gpvCloseTo_quantizePMF _ _ _ _ _ N hN).symm.mono ?_
     exact ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right hcard (Nat.cast_nonneg N))
-  have hfilt := (gpvSamplePreBoundedIdeal_closeTo_samplePreIdeal T s hs t bound ht).symm
-  have hcos : CloseTo (gpvSamplePreIdeal T s hs t)
-      (gpvCosetGaussian (gpvMPToDualRegevMatrix (untaggedMatrix w Abar R)) s hs t)
-      (ENNReal.ofReal (1 - ((1 - ε) / (1 + ε)) ^ (mbar + n * w))) :=
-    gpvSamplePreIdeal_closeTo_cosetGaussian T s hs ε hε0 hε1 hη t
-  game_trans [gpvSamplePreBoundedIdeal T s hs t bound ht, gpvSamplePreIdeal T s hs t]
-    using [hquant, hfilt, hcos]
+  exact (hquant.trans
+    (gpvSamplePreBoundedIdeal_closeTo_samplePreIdeal T s hs t bound ht).symm).trans
+    (gpvSamplePreIdeal_closeTo_cosetGaussian T s hs ε hε0 hε1 hη t)
 
 end BoundedAndTrapdoor
 

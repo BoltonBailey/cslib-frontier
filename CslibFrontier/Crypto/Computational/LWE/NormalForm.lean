@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -23,8 +24,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.NonsingularMatrix
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Normal-form reductions for prime-modulus LWE
@@ -328,35 +328,31 @@ private theorem bind_split {β : Type*} (noise : PMF (ZMod q)) (μ : PMF β)
     simpa only [PMF.pi_apply, Fin.appendEquiv_symm_apply] using
       Fin.prod_univ_add fun i => noise (x i)
   have htop (A1 : Matrix (Fin n) (Fin n) (ZMod q)) (A2 : Matrix (Fin m) (Fin n) (ZMod q)) :
-      topBlock (stack (A1, A2)) = A1 :=
-    Matrix.ext fun i j => congrFun (Fin.append_left (fun r => A1 r) (fun r => A2 r) i) j
+      topBlock (stack (A1, A2)) = A1 := Matrix.ext fun i j => congrFun (Fin.append_left _ _ i) j
   have hbot (A1 : Matrix (Fin n) (Fin n) (ZMod q)) (A2 : Matrix (Fin m) (Fin n) (ZMod q)) :
-      bottomBlock (stack (A1, A2)) = A2 :=
-    Matrix.ext fun i j => congrFun (Fin.append_right (fun r => A1 r) (fun r => A2 r) i) j
+      bottomBlock (stack (A1, A2)) = A2 := Matrix.ext fun i j => congrFun (Fin.append_right _ _ i) j
   have htvec (e1 : Fin n → ZMod q) (e2 : Fin m → ZMod q) :
       topVec (Fin.append e1 e2) = e1 := funext (Fin.append_left e1 e2)
   have hbvec (e1 : Fin n → ZMod q) (e2 : Fin m → ZMod q) :
       bottomVec (Fin.append e1 e2) = e2 := funext (Fin.append_right e1 e2)
-  rw [PMF.bind_const, hpi]
-  trans ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).bind fun A1 =>
-      (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).bind fun A2 =>
-        (PMF.pi fun _ : Fin n => noise).bind fun e1 =>
-          (PMF.pi fun _ : Fin m => noise).bind fun e2 =>
-            if A1.det = 0 then PMF.pure false else K (-(A2 * A1⁻¹)) e1 e2)
-  · relabel_uniform ← stack with p
-    simp only [pmf_norm, htop, hbot, htvec, hbvec]
-  · congr 1
-    funext A1
-    split_ifs with h
-    · simp only [PMF.bind_const]
-    · have hu := isUnit_iff_ne_zero.mpr h
-      rw [PMF.bind_comm (PMF.pi fun _ : Fin n => noise)]
-      relabel_uniform
-        ({ toFun := fun A2 => -(A2 * A1⁻¹)
-           invFun := fun A2' => -(A2' * A1)
-           left_inv := fun A2 => by simp [Matrix.mul_assoc, Matrix.nonsing_inv_mul _ hu]
-           right_inv := fun A2' => by simp [Matrix.mul_assoc, Matrix.mul_nonsing_inv _ hu] } :
-          Matrix (Fin m) (Fin n) (ZMod q) ≃ Matrix (Fin m) (Fin n) (ZMod q)) with A2
+  rw [PMF.bind_const, hpi, ← PMF.uniformOfFintype_map_equiv stack, ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, htop, hbot, htvec, hbvec]
+  refine congrArg (PMF.bind _) (funext fun A1 => ?_)
+  split_ifs with h
+  · simp only [PMF.bind_const]
+  · have hu := isUnit_iff_ne_zero.mpr h
+    rw [PMF.bind_comm (PMF.pi fun _ : Fin n => noise)]
+    exact PMF.uniformOfFintype_bind_equiv
+      ({ toFun := fun A2 => -(A2 * A1⁻¹), invFun := fun A2' => -(A2' * A1),
+         left_inv := fun A2 => by
+           simp only [Matrix.neg_mul, neg_neg, Matrix.mul_assoc, Matrix.nonsing_inv_mul _ hu,
+             Matrix.mul_one],
+         right_inv := fun A2' => by
+           simp only [Matrix.neg_mul, neg_neg, Matrix.mul_assoc, Matrix.mul_nonsing_inv _ hu,
+             Matrix.mul_one] } :
+        Matrix (Fin m) (Fin n) (ZMod q) ≃ Matrix (Fin m) (Fin n) (ZMod q))
+      (fun A' => (PMF.pi fun _ : Fin n => noise).bind fun e1 =>
+        (PMF.pi fun _ : Fin m => noise).bind fun e2 => K A' e1 e2)
 
 omit [Fact (Nat.Prime q)] in
 private theorem toReal_bind_ite_apply_true {α : Type*} (μ : PMF α) (P : α → Prop)
@@ -412,8 +408,7 @@ private theorem advantage_reduceNormalDecision (noise : PMF (ZMod q))
         (distinguishingGame
           (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0) adversary) := by
   have hgame (ν : PMF (ZMod q)) :
-      (distinguishingGame
-          (realEnsemble (fun _ => n) (fun _ => n + m) (fun _ => q) (fun _ => ν) 0)
+      (distinguishingGame (realEnsemble (fun _ => n) (fun _ => n + m) (fun _ => q) (fun _ => ν) 0)
           (reduceNormalDecision (n := n) (m := m) (q := q) adversary) true).toReal =
         (1 - ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
           {A | A.det = 0}).toReal) *
@@ -429,23 +424,19 @@ private theorem advantage_reduceNormalDecision (noise : PMF (ZMod q))
           if (topBlock A).det = 0 then PMF.pure false else
             ProbComp.eval (adversary (encMatrix _ _ _
               (publicMatrix (-(bottomBlock A * (topBlock A)⁻¹)) (topVec e) (bottomVec e)))) := by
-      unfold reduceNormalDecision
-      rw [decodeMatrix_encMatrix]
-      simp only [publicMatrix_tail, gaussInv?_eq]
+      simp only [reduceNormalDecision, decodeMatrix_encMatrix, publicMatrix_tail, gaussInv?_eq]
       split_ifs with h
-      · simp
+      · exact ProbComp.eval_pure false
       · simp only [transformAugmented_publicMatrix A s e h]
     simpa only [distinguishingGame_eq_bind, realEnsemble, realEnsembleErrorSecret,
       publicMatrixLaw, publicMatrixLawErrorSecret, pmf_norm, heval] using
       bind_split ν (PMF.uniformOfFintype (Fin n → ZMod q))
         (fun A' e1 e2 => ProbComp.eval (adversary (encMatrix _ _ _ (publicMatrix A' e1 e2))))
-  have hR := hgame noise
   have hU := hgame (PMF.uniformOfFintype (ZMod q))
   rw [← uniformEnsemble_eq_realEnsemble, ← uniformEnsemble_eq_realEnsembleErrorSecret] at hU
-  have hδ1 := PMF.toOuterMeasure_toReal_le_one
-    (PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))) {A | A.det = 0}
-  simp only [Game.coe_advantage, Game.coe_succProbability, hR, hU, ← mul_sub, abs_mul,
-    abs_of_nonneg (sub_nonneg.mpr hδ1)]
+  simp only [Game.coe_advantage, Game.coe_succProbability, hgame noise, hU, ← mul_sub, abs_mul,
+    abs_of_nonneg (sub_nonneg.mpr (PMF.toOuterMeasure_toReal_le_one
+      (PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))) {A | A.det = 0}))]
 
 /-- On real samples with an invertible top block, the search reduction recovers the secret
 whenever the adversary names the error-secret sample's secret. -/
@@ -470,10 +461,8 @@ private theorem le_searchGame_reduceNormalSearch (noise : PMF (ZMod q))
       PMF.bind_apply_mono_on_support _ _ fun e _ => ?_
   split_ifs with h
   · simp
-  · unfold reduceNormalSearch
-    rw [decodeMatrix_encMatrix]
-    simp only [publicMatrix_tail, publicMatrix_head, gaussInv?_eq, h, ↓reduceIte,
-      transformAugmented_publicMatrix A s e h, pmf_norm]
+  · simp only [reduceNormalSearch, decodeMatrix_encMatrix, publicMatrix_tail, publicMatrix_head,
+      gaussInv?_eq, h, ↓reduceIte, transformAugmented_publicMatrix A s e h, pmf_norm]
     refine PMF.bind_apply_mono_on_support _ _ fun g _ => ?_
     rcases eq_or_ne g (encZModVec n q (topVec e)) with rfl | hg
     · have htop : topVec (A *ᵥ s + e) = topBlock A *ᵥ s + topVec e := rfl
@@ -506,16 +495,13 @@ theorem decisionNormalForm {n m q : ℕ} [Fact (Nat.Prime q)]
       ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
         {A | A.det = 0}).toReal := by
   have hred := advantage_reduceNormalDecision (n := n) (m := m) noise adversary
-  have hδ0 : 0 ≤ ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
-      {A | A.det = 0}).toReal := ENNReal.toReal_nonneg
-  have habs : (Game.advantage
-      (distinguishingGame
-        (realEnsembleErrorSecret (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
-        adversary)
-      (distinguishingGame
-        (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0) adversary) : ℝ) ≤ 1 := by
-    exact_mod_cast Game.advantage_le_one _ _
-  nlinarith
+  have h1 : (Game.advantage
+      (distinguishingGame (realEnsembleErrorSecret (fun _ => n) (fun _ => m) (fun _ => q)
+        (fun _ => noise) 0) adversary)
+      (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
+        adversary) : ℝ) ≤ 1 := by exact_mod_cast Game.advantage_le_one _ _
+  linarith [mul_le_mul_of_nonneg_left h1 (ENNReal.toReal_nonneg (a := (PMF.uniformOfFintype
+    (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure {A | A.det = 0}))]
 
 /-- **Concrete finite bound for normal-form search LWE** ([Peikert2016], §4.2.1, p. 23).
 An adversary's success probability in `searchGameErrorSecret` on `m` samples is bounded by
@@ -532,11 +518,10 @@ theorem searchNormalForm {n m q : ℕ} [Fact (Nat.Prime q)]
       ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
         {A | A.det = 0}).toReal := by
   have hS := le_searchGame_reduceNormalSearch (n := n) (m := m) noise adversary
-  have hδ0 : 0 ≤ ((PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure
-      {A | A.det = 0}).toReal := ENNReal.toReal_nonneg
-  have hS1 : (Game.succProbability (searchGameErrorSecret n m q noise adversary) : ℝ) ≤ 1 := by
+  have h1 : (Game.succProbability (searchGameErrorSecret n m q noise adversary) : ℝ) ≤ 1 := by
     exact_mod_cast Game.succProbability_le_one _
-  nlinarith
+  linarith [mul_le_mul_of_nonneg_left h1 (ENNReal.toReal_nonneg (a := (PMF.uniformOfFintype
+    (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure {A | A.det = 0}))]
 
 /-! ### Polynomial-time Gauss–Jordan realization and PPT witnesses -/
 
@@ -555,8 +540,15 @@ theorem computableInPolyTime_decodeZModRows {α : Type} {input : α ↪ List Boo
     (hq : ComputableInPolyTime q input encNat)
     (hword : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => decodeZModRows (q a) (word a))
-      input (encList (encList encNat)) := by
-  realize_ppt [decodeZModRows]
+      input (encList (encList encNat)) :=
+  ComputableInPolyTime.mapWithInput (computableInPolyTime_frames.comp hword) <|
+    ComputableInPolyTime.mapWithInput
+      (computableInPolyTime_frames.comp (ComputableInPolyTime.snd input encBits)) <|
+      ComputableInPolyTime.intBin_emodNat'
+        (computableInPolyTime_decodeIntBin.comp
+          (ComputableInPolyTime.snd (encProd input encBits) encBits))
+        (hq.comp ((ComputableInPolyTime.fst input encBits).comp
+          (ComputableInPolyTime.fst (encProd input encBits) encBits)))
 
 /-- `encodeNatRows` is computable in polynomial time. -/
 @[fun_prop, program_certificate]
@@ -564,11 +556,11 @@ theorem computableInPolyTime_encodeNatRows {α : Type} {input : α ↪ List Bool
     {rows : α → List (List ℕ)}
     (hrows : ComputableInPolyTime rows input (encList (encList encNat))) :
     ComputableInPolyTime (fun a => encodeNatRows (rows a)) input encBits :=
-  (by
-    have _ : ComputableInPolyTime Int.ofNat encNat encIntBin := ComputableInPolyTime.intBin_natCast
-    realize_ppt : ComputableInPolyTime
-      (fun a => (rows a).map (List.map Int.ofNat))
-      input (encList (encList encIntBin))).encoding_comp
+  (ComputableInPolyTime.mapWithInput hrows <|
+    ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.snd input (encList encNat))
+      (ComputableInPolyTime.intBin_natCast.comp
+        (ComputableInPolyTime.snd (encProd input (encList encNat)) encNat))).encoding_comp
 
 /-- `decodeZModVecRows` is computable in polynomial time for any binary modulus `q`. -/
 @[fun_prop, program_certificate]
@@ -576,8 +568,11 @@ theorem computableInPolyTime_decodeZModVecRows {α : Type} {input : α ↪ List 
     {q : α → ℕ} {word : α → List Bool}
     (hq : ComputableInPolyTime q input encNat)
     (hword : ComputableInPolyTime word input encBits) :
-    ComputableInPolyTime (fun a => decodeZModVecRows (q a) (word a)) input (encList encNat) := by
-  realize_ppt [decodeZModVecRows]
+    ComputableInPolyTime (fun a => decodeZModVecRows (q a) (word a)) input (encList encNat) :=
+  ComputableInPolyTime.mapWithInput (computableInPolyTime_frames.comp hword) <|
+    ComputableInPolyTime.intBin_emodNat'
+      (computableInPolyTime_decodeIntBin.comp (ComputableInPolyTime.snd input encBits))
+      (hq.comp (ComputableInPolyTime.fst input encBits))
 
 /-- `encodeNatVec` is computable in polynomial time. -/
 @[fun_prop, program_certificate]
@@ -585,11 +580,9 @@ theorem computableInPolyTime_encodeNatVec {α : Type} {input : α ↪ List Bool}
     {xs : α → List ℕ}
     (hxs : ComputableInPolyTime xs input (encList encNat)) :
     ComputableInPolyTime (fun a => encodeNatVec (xs a)) input encBits :=
-  (by
-    have _ : ComputableInPolyTime Int.ofNat encNat encIntBin := ComputableInPolyTime.intBin_natCast
-    realize_ppt : ComputableInPolyTime
-      (fun a => (xs a).map Int.ofNat)
-      input (encList encIntBin)).encoding_comp
+  (ComputableInPolyTime.mapWithInput hxs
+    (ComputableInPolyTime.intBin_natCast.comp
+      (ComputableInPolyTime.snd input encNat))).encoding_comp
 
 /-- Entrywise cast of `decodeZModVecRows` agrees with `decodeZModVec`. -/
 theorem decodeZModVecRows_getD_cast {n q : ℕ} (hq : 0 < q) (word : List Bool) (i : Fin n) :
@@ -620,13 +613,12 @@ theorem encodeNatVec_eq_encZModVec {n q : ℕ} [NeZero q] (xs : List ℕ)
     encList_eq_encList_bits_map (enc := encZMod q), List.map_map]
   congr 1
   refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
-  have hi : i < n := by simpa using hi₂
-  have hi' : i < xs.length := by omega
-  have hc : (xs[i] : ZMod q) = v ⟨i, hi⟩ := by
-    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi'] using hcast ⟨i, hi⟩
+  have hc : (xs[i]'(by simpa using hi₁) : ZMod q) = v ⟨i, by simpa using hi₂⟩ := by
+    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi₁)] using
+      hcast ⟨i, by simpa using hi₂⟩
   simp only [List.getElem_map, List.getElem_ofFn, Function.comp_def, encZMod,
     Function.Embedding.coeFn_mk, ZMod.cast_eq_val]
-  rw [← hc, ZMod.val_natCast_of_lt (hlt _ (List.getElem_mem hi'))]
+  rw [← hc, ZMod.val_natCast_of_lt (hlt _ (List.getElem_mem (by simpa using hi₁)))]
   rfl
 
 /-- Canonical residue row tables encode identically under `encodeNatRows` and `encMatrix`. -/
@@ -640,13 +632,13 @@ theorem encodeNatRows_eq_encMatrix {m k q : ℕ} [NeZero q] (rows : List (List �
     encList_eq_encList_bits_map (enc := encList (encZMod q)), List.map_map]
   congr 1
   refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
-  have hi : i < m := by simpa using hi₂
-  have hi' : i < rows.length := by omega
-  obtain ⟨hrlen, hrlt⟩ := hrow rows[i] (List.getElem_mem hi')
+  obtain ⟨hrlen, hrlt⟩ := hrow (rows[i]'(by simpa using hi₁)) (List.getElem_mem _)
   simpa only [List.getElem_map, List.getElem_ofFn, Function.comp_def, encodeNatVec, encZModVec,
     Function.Embedding.coeFn_mk] using
-    encodeNatVec_eq_encZModVec rows[i] (M ⟨i, hi⟩) hrlen hrlt fun j => by
-      simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi'] using hcast ⟨i, hi⟩ j
+    encodeNatVec_eq_encZModVec (rows[i]'(by simpa using hi₁)) (M ⟨i, by simpa using hi₂⟩) hrlen
+      hrlt fun j => by
+        simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi₁)] using
+          hcast ⟨i, by simpa using hi₂⟩ j
 
 /-- Build the initial Gauss–Jordan state `(true, [A | I])` of shape `n × (n + n)` with entries
 reduced modulo `q`, or `(false, [])` if `q = 0`. -/
@@ -730,10 +722,11 @@ private theorem augInv_gaussStepRows (n q : ℕ) (acc : Bool × List (List ℕ))
   · have hq : 0 < q := by
       simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, not_or] at hbad
       exact Nat.pos_of_ne_zero hbad.2
-    refine Or.inr ⟨rfl, hq, by simp [gaussElimRows], fun _ hrow => ?_⟩
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hrow
+    refine Or.inr ⟨rfl, hq, by rw [gaussElimRows, List.length_map, List.length_range],
+      fun _ hrow => ?_⟩
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp (by simpa only [gaussElimRows] using hrow)
     split_ifs <;>
-      exact ⟨by simp, fun v hv => by
+      exact ⟨by rw [List.length_map, List.length_range], fun v hv => by
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
         exact Nat.mod_lt _ hq⟩
 
@@ -781,32 +774,22 @@ private theorem det_eq_zero_of_no_pivot {A B C : Matrix (Fin n) (Fin n) (ZMod q)
     (hpre : ∀ i r : Fin n, r.val < j.val → B i r = if i = r then 1 else 0)
     (hcol : ∀ i : Fin n, j.val ≤ i.val → B i j = 0) : A.det = 0 := by
   let v : Fin n → ZMod q := fun r => if r < j then B r j else if r = j then -1 else 0
-  have hBv : B *ᵥ v = 0 := by
-    ext i
+  have hBv : B *ᵥ v = 0 := funext fun i => by
     simp only [Matrix.mulVec, dotProduct, Pi.zero_apply]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j)]
-    have herase : ∑ r ∈ Finset.univ.erase j, B i r * v r = if i < j then B i j else 0 := by
-      rw [Finset.sum_congr rfl fun r hr => show B i r * v r =
-          if r = i ∧ i < j then B i j else 0 by
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j), Finset.sum_congr rfl fun r hr =>
+      show B i r * v r = if r = i ∧ i < j then B i j else 0 by
         have hrj : r ≠ j := (Finset.mem_erase.mp hr).1
         by_cases hlt : r < j
-        · rcases eq_or_ne r i with rfl | hri
-          · simp [v, hlt, hpre r r hlt]
-          · simp [v, hpre i r hlt, Ne.symm hri, hri]
+        · rcases eq_or_ne r i with rfl | hri <;> simp [v, hpre _ r hlt, Ne.symm, *]
         · simp [v, hlt, hrj, show ¬ (r = i ∧ i < j) from fun ⟨h, hi⟩ => hlt (h ▸ hi)]]
-      by_cases hi : i < j
-      · simp [hi, Finset.mem_erase.mpr ⟨ne_of_lt hi, Finset.mem_univ i⟩]
-      · simp [hi]
-    rw [herase]
     by_cases hi : i < j
-    · simp [v, hi]
+    · simp [v, hi, Finset.mem_erase.mpr ⟨ne_of_lt hi, Finset.mem_univ i⟩]
     · simp [v, hi, hcol i (not_lt.mp hi)]
   by_contra hA
-  have hBu : IsUnit B.det :=
-    isUnit_iff_ne_zero.mpr (by rw [← hCA, Matrix.det_mul]; exact mul_ne_zero hC hA)
   have hv0 : v = 0 := by
-    rw [← Matrix.one_mulVec v, ← Matrix.nonsing_inv_mul B hBu, ← Matrix.mulVec_mulVec, hBv,
-      Matrix.mulVec_zero]
+    rw [← Matrix.one_mulVec v, ← Matrix.nonsing_inv_mul B
+      (isUnit_iff_ne_zero.mpr (by rw [← hCA, Matrix.det_mul]; exact mul_ne_zero hC hA)),
+      ← Matrix.mulVec_mulVec, hBv, Matrix.mulVec_zero]
   exact neg_ne_zero.mpr (one_ne_zero (α := ZMod q)) (by simpa [v] using congrFun hv0 j)
 
 private theorem exists_unit_mul_gaussStep (B : Matrix (Fin n) (Fin n) (ZMod q)) (j p : Fin n)
@@ -818,35 +801,41 @@ private theorem exists_unit_mul_gaussStep (B : Matrix (Fin n) (Fin n) (ZMod q)) 
           else M (Equiv.swap j p i) c - B (Equiv.swap j p i) j * (M p c * (B p j)⁻¹) := by
   let P : Matrix (Fin n) (Fin n) (ZMod q) :=
     Matrix.of fun i r => if r = Equiv.swap j p i then 1 else 0
-  let D : Matrix (Fin n) (Fin n) (ZMod q) :=
-    Matrix.diagonal fun i => if i = j then (B p j)⁻¹ else 1
+  let D : Matrix (Fin n) (Fin n) (ZMod q) := Matrix.diagonal fun i => if i = j then (B p j)⁻¹ else 1
   let N : Matrix (Fin n) (Fin n) (ZMod q) :=
     Matrix.of fun i r => if r = j ∧ i ≠ j then B (Equiv.swap j p i) j else 0
-  let L : Matrix (Fin n) (Fin n) (ZMod q) := 1 - N
-  have hPdet : P.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := P) (by
-    ext i c
+  have hPdet : P.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := P) (Matrix.ext fun i c => by
     simp only [Matrix.mul_apply, P, Matrix.of_apply, Matrix.one_apply, ite_mul, one_mul, zero_mul,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Equiv.swap_apply_self]
-    simp [eq_comm])).ne_zero
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Equiv.swap_apply_self, eq_comm])).ne_zero
   have hDdet : D.det ≠ 0 := by
     rw [Matrix.det_diagonal]
-    exact Finset.prod_ne_zero_iff.mpr fun i _ => by split_ifs <;> simp [hp]
+    exact Finset.prod_ne_zero_iff.mpr fun i _ => by
+      split_ifs <;> simp only [inv_ne_zero hp, one_ne_zero, ne_eq, not_false_eq_true]
   have hNN : N * N = 0 := Matrix.ext fun i c => by
-    simpa [Matrix.mul_apply] using
-      Finset.sum_eq_zero fun r _ => by by_cases hr : r = j <;> simp [N, hr]
-  have hLdet : L.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := 1 + N) (by
-    simp [L, add_mul, mul_sub, hNN])).ne_zero
+    rw [Matrix.mul_apply, Matrix.zero_apply]
+    exact Finset.sum_eq_zero fun r _ => by
+      by_cases hr : r = j <;>
+        simp only [N, Matrix.of_apply, hr, ne_eq, not_true_eq_false, and_false, false_and,
+          ↓reduceIte, mul_zero, zero_mul]
+  have hLdet : (1 - N).det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := 1 + N) (by
+    rw [add_mul, one_mul, mul_sub, mul_one, hNN, sub_zero, sub_add_cancel])).ne_zero
   have hDPM (M : Matrix (Fin n) (Fin n) (ZMod q)) (i c : Fin n) :
       (D * (P * M)) i c = if i = j then (B p j)⁻¹ * M p c else M (Equiv.swap j p i) c := by
-    rw [Matrix.diagonal_mul]
-    split_ifs with hi <;> simp [Matrix.mul_apply, P, hi]
-  refine ⟨L * (D * P),
-    by rw [Matrix.det_mul, Matrix.det_mul]; exact mul_ne_zero hLdet (mul_ne_zero hDdet hPdet),
-    fun M i c => ?_⟩
-  rw [Matrix.mul_assoc, Matrix.mul_assoc, show (L * (D * (P * M))) i c =
-      (D * (P * M)) i c - (N * (D * (P * M))) i c by simp [L, Matrix.sub_mul],
-    hDPM, Matrix.mul_apply, Finset.sum_eq_single j (fun r _ hr => by simp [N, hr]) (by simp), hDPM]
-  by_cases hi : i = j <;> simp [N, hi, mul_comm]
+    rw [Matrix.diagonal_mul, Matrix.mul_apply]
+    simp only [P, Matrix.of_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
+      Finset.mem_univ, ↓reduceIte]
+    split_ifs with hi
+    · rw [hi, Equiv.swap_apply_left]
+    · rfl
+  refine ⟨(1 - N) * (D * P), (Matrix.det_mul (1 - N) (D * P)).symm ▸ mul_ne_zero hLdet
+      ((Matrix.det_mul D P).symm ▸ mul_ne_zero hDdet hPdet), fun M i c => ?_⟩
+  rw [Matrix.mul_assoc, Matrix.mul_assoc, Matrix.sub_mul, Matrix.one_mul, Matrix.sub_apply,
+    hDPM, Matrix.mul_apply,
+    Finset.sum_eq_single j (fun r _ hr => by simp only [N, Matrix.of_apply, hr, false_and,
+      ↓reduceIte, zero_mul]) (fun h => (h (Finset.mem_univ j)).elim), hDPM]
+  by_cases hi : i = j <;>
+    simp only [N, Matrix.of_apply, hi, ne_eq, not_true_eq_false, not_false_eq_true, and_false,
+      and_self, ↓reduceIte, zero_mul, sub_zero, mul_comm (B p j)⁻¹]
 
 private theorem gaussElimRows_entry {M : List (List ℕ)} {j p : Fin n}
     (hp_lt_q : (M.getD p.val []).getD j.val 0 < q) (hp_nz : leftMat n q M p j ≠ 0)
@@ -900,8 +889,7 @@ private theorem gaussPivots_headD_spec {M : List (List ℕ)} {k : ℕ} (hk : k <
       Option.getD_some, List.getElem?_eq_getElem (by omega : k < (M[pIdx]'(by omega)).length)] using
       hrlt _ (List.getElem_mem (by omega : k < (M[pIdx]'(by omega)).length))
   exact ⟨hp_lt, hp_ge, hp_lt_q, fun h0 => hp_nz_nat <| by
-    have hval := congrArg ZMod.val h0
-    rwa [leftMat, ZMod.val_natCast_of_lt hp_lt_q, ZMod.val_zero] at hval⟩
+    simpa only [leftMat, ZMod.val_natCast_of_lt hp_lt_q, ZMod.val_zero] using congrArg ZMod.val h0⟩
 
 private theorem gaussStateInv_step {A : Matrix (Fin n) (Fin n) (ZMod q)} {k : ℕ} (hk : k < n)
     {acc : Bool × List (List ℕ)} (hacc : GaussStateInv n q A k acc) :
@@ -909,17 +897,22 @@ private theorem gaussStateInv_step {A : Matrix (Fin n) (Fin n) (ZMod q)} {k : �
   have hq : q ≠ 0 := (Fact.out : Nat.Prime q).ne_zero
   cases ha : acc.1 with
   | false =>
-    exact ⟨augInv_gaussStepRows n q acc k, fun _ => hacc.2.1 ha,
-      fun h => by simp [gaussStepRows, ha] at h⟩
+    exact ⟨augInv_gaussStepRows n q acc k, fun _ => hacc.2.1 ha, fun h => by
+      simp only [gaussStepRows, ha, Bool.not_false, Bool.true_or, ↓reduceIte,
+        Bool.false_eq_true] at h⟩
   | true =>
     obtain ⟨hCA, hCdet, hpre⟩ := hacc.2.2 ha
-    obtain ⟨_, _, hMlen, hMrows⟩ := hacc.1.resolve_left (by simp [ha])
+    obtain ⟨_, _, hMlen, hMrows⟩ :=
+      hacc.1.resolve_left (fun h => Bool.false_ne_true (h.1.symm.trans ha))
     cases hne : (gaussPivots n k acc.2).isEmpty with
     | true =>
-      refine ⟨augInv_gaussStepRows n q acc k, fun _ => ?_,
-        fun h => by simp [gaussStepRows, ha, hq, hne] at h⟩
-      refine det_eq_zero_of_no_pivot (j := ⟨k, hk⟩) hCA hCdet hpre fun i hi => ?_
-      have hnm : i.val ∉ gaussPivots n k acc.2 := by simp [List.isEmpty_iff.mp hne]
+      have hstep : gaussStepRows (n, q) acc k = (false, []) := by
+        simp only [gaussStepRows, ha, hq, decide_false, Bool.not_true, Bool.or_self,
+          Bool.false_eq_true, ↓reduceIte, hne]
+      refine ⟨augInv_gaussStepRows n q acc k, fun _ =>
+        det_eq_zero_of_no_pivot (j := ⟨k, hk⟩) hCA hCdet hpre fun i hi => ?_,
+        fun h => (Bool.false_ne_true ((congrArg Prod.fst hstep).symm.trans h)).elim⟩
+      have hnm : i.val ∉ gaussPivots n k acc.2 := (List.isEmpty_iff.mp hne) ▸ List.not_mem_nil
       simp only [gaussPivots, List.mem_filter, List.mem_range, Bool.and_eq_true,
         decide_eq_true_eq, not_and, not_not] at hnm
       rw [leftMat, hnm i.isLt hi, Nat.cast_zero]
@@ -927,34 +920,39 @@ private theorem gaussStateInv_step {A : Matrix (Fin n) (Fin n) (ZMod q)} {k : �
       obtain ⟨hp_lt, hp_ge, hp_lt_q, hp_nz⟩ := gaussPivots_headD_spec hk hMlen hMrows hne
       let j : Fin n := ⟨k, hk⟩
       let p : Fin n := ⟨(gaussPivots n k acc.2).headD 0, hp_lt⟩
-      change leftMat n q acc.2 p j ≠ 0 at hp_nz
       obtain ⟨U, hUdet, hUM⟩ := exists_unit_mul_gaussStep (leftMat n q acc.2) j p hp_nz
-      have hMstep : (gaussStepRows (n, q) acc k).2 = gaussElimRows n q j.val p.val acc.2 := by
-        simp [gaussStepRows, ha, hq, hne, j, p]
+      have hstep : gaussStepRows (n, q) acc k = (true, gaussElimRows n q j.val p.val acc.2) := by
+        simp only [gaussStepRows, ha, hq, decide_false, Bool.not_true, Bool.or_self,
+          Bool.false_eq_true, ↓reduceIte, hne, j, p]
       have hL' : leftMat n q (gaussStepRows (n, q) acc k).2 = U * leftMat n q acc.2 :=
-        Matrix.ext fun i c =>
-          hMstep ▸ (gaussElimRows_entry hp_lt_q hp_nz i c.val (by omega)).trans
+        Matrix.ext fun i c => (congrArg Prod.snd hstep) ▸
+          (gaussElimRows_entry hp_lt_q hp_nz i c.val (by omega)).trans
             (hUM (leftMat n q acc.2) i c).symm
       have hR' : rightMat n q (gaussStepRows (n, q) acc k).2 = U * rightMat n q acc.2 :=
-        Matrix.ext fun i c =>
-          hMstep ▸ (gaussElimRows_entry hp_lt_q hp_nz i (n + c.val) (by omega)).trans
+        Matrix.ext fun i c => (congrArg Prod.snd hstep) ▸
+          (gaussElimRows_entry hp_lt_q hp_nz i (n + c.val) (by omega)).trans
             (hUM (rightMat n q acc.2) i c).symm
-      refine ⟨augInv_gaussStepRows n q acc k, fun h => by simp [gaussStepRows, ha, hq, hne] at h,
+      refine ⟨augInv_gaussStepRows n q acc k,
+        fun h => (Bool.false_ne_true (h.symm.trans (congrArg Prod.fst hstep))).elim,
         fun _ => ⟨by rw [hL', hR', Matrix.mul_assoc, hCA],
-          by rw [hR', Matrix.det_mul]; exact mul_ne_zero hUdet hCdet, fun i r hr => ?_⟩⟩
+          (hR' ▸ Matrix.det_mul U (rightMat n q acc.2)).symm ▸ mul_ne_zero hUdet hCdet,
+          fun i r hr => ?_⟩⟩
       rw [hL', hUM]
       rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hr) with hrlt | hreq
-      · have hrj : r ≠ j := Fin.ne_of_val_ne (by dsimp [j]; omega)
-        have hrp : r ≠ p := Fin.ne_of_val_ne (by dsimp [p]; omega)
+      · have hrj : r ≠ j := Fin.ne_of_val_ne (Nat.ne_of_lt hrlt)
+        have hrp : r ≠ p := Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le hrlt hp_ge))
         have hpr : leftMat n q acc.2 p r = 0 := by rw [hpre p r hrlt, ite_eq_right hrp.symm]
         by_cases hij : i = j
-        · simp [hij, hpr, hrj.symm]
+        · rw [ite_eq_left hij, hpr, zero_mul, ite_eq_right (hij ▸ hrj.symm)]
         · have hiff : Equiv.swap j p i = r ↔ i = r := by
-            simpa [Equiv.swap_apply_of_ne_of_ne hrj hrp] using
+            simpa only [Equiv.swap_apply_of_ne_of_ne hrj hrp] using
               (Equiv.swap j p).apply_eq_iff_eq (x := i) (y := r)
-          simp [hij, hpr, hpre _ r hrlt, hiff]
+          rw [ite_eq_right hij, hpr, zero_mul, mul_zero, sub_zero, hpre _ r hrlt]
+          exact if_congr hiff rfl rfl
       · obtain rfl : r = j := Fin.ext hreq
-        by_cases hij : i = j <;> simp [hij, mul_inv_cancel₀ hp_nz]
+        by_cases hij : i = j
+        · rw [ite_eq_left hij, ite_eq_left hij, mul_inv_cancel₀ hp_nz]
+        · rw [ite_eq_right hij, ite_eq_right hij, mul_inv_cancel₀ hp_nz, mul_one, sub_self]
 
 private theorem gaussStateInv_foldl (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
     (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
@@ -977,23 +975,18 @@ private theorem gaussInvRows_spec (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows :
   set res := (List.range n).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows)
   cases hres : res.1 with
   | false =>
-    have hdet0 : A.det = 0 := hinv.2.1 hres
-    exact ⟨by simp [gaussInvRows, res, hres, hdet0], fun h => (h hdet0).elim⟩
+    exact ⟨by simp [gaussInvRows, res, hres, hinv.2.1 hres], fun h => (h (hinv.2.1 hres)).elim⟩
   | true =>
     obtain ⟨hCA, _, hB1⟩ := hinv.2.2 hres
     have hCA1 : rightMat n q res.2 * A = 1 :=
       hCA.trans (Matrix.ext fun i j => by simpa [Matrix.one_apply] using hB1 i j j.isLt)
     have hdet : A.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse hCA1).ne_zero
-    have hRinv : rightMat n q res.2 = A⁻¹ := (Matrix.inv_eq_left_inv hCA1).symm
     obtain ⟨_, _, hlen, hrows⟩ := hinv.1.resolve_left (by simp [hres])
-    refine ⟨by simp [gaussInvRows, res, hres, hdet],
-      fun _ => ⟨by simp [gaussInvRows, res, hres, hlen], ?_, ?_⟩⟩
-    · rintro _ hrow
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp (by simpa [gaussInvRows, res, hres] using hrow)
-      obtain ⟨hrlen, hrv⟩ := hrows r hr
-      exact ⟨by simp [hrlen], fun v hv => hrv v (List.mem_of_mem_drop hv)⟩
-    · intro i j
-      rw [← hRinv, rightMat]
+    refine ⟨by simp [gaussInvRows, res, hres, hdet], fun _ =>
+      ⟨by simp [gaussInvRows, res, hres, hlen], fun _ hrow => ?_, fun i j => ?_⟩⟩
+    · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp (by simpa [gaussInvRows, res, hres] using hrow)
+      exact ⟨by simp [(hrows r hr).1], fun v hv => (hrows r hr).2 v (List.mem_of_mem_drop hv)⟩
+    · rw [Matrix.inv_eq_left_inv hCA1, rightMat]
       simp [gaussInvRows, res, hres, List.getD_eq_getElem?_getD,
         List.getElem?_eq_getElem (by omega : i.val < res.2.length)]
 
@@ -1043,57 +1036,214 @@ def recoverNormalSearchWord (n q : ℕ) (word guessWord : List Bool) : List Bool
   let invRows := (gaussInvRows n q (extractTopARows n AbRows)).2
   encodeNatVec (recoverSecretRows n q invRows AbRows guessWord)
 
+private theorem poly_gaussInitRows :
+    ComputableInPolyTime (fun p : (ℕ × ℕ) × List (List ℕ) => gaussInitRows p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encNat) (encList (encList encNat)))
+      (encProd encBool (encList (encList encNat))) := by
+  open ComputableInPolyTime in
+  unfold gaussInitRows
+  have hn := (fst encUnary encNat).comp' (fst _ (encList (encList encNat)))
+  have hq := (snd encUnary encNat).comp' (fst _ (encList (encList encNat)))
+  have h1 := fst (encProd (encProd encUnary encNat) (encList (encList encNat))) encUnary
+  have h11 := h1.comp' (fst _ encUnary)
+  exact ite (decide_eq' hq (const 0)) (const (false, []))
+    ((const true).prod <| mapWithInput (unary_range' hn) <| (listAppend encNat).comp' <|
+      (mapWithInput (unary_range' (hn.comp' h1)) <| binary_mod' (listGetDWithInput
+        (listGetDWithInput ((snd _ _).comp' h11) ((snd _ _).comp' (fst _ _)) []) (snd _ _) 0)
+        (hq.comp' h11)).prod
+      (mapWithInput (unary_range' (hn.comp' h1)) <| ite_decide
+        (decide_eq' ((snd _ _).comp' (fst _ _)) (snd _ _))
+        (binary_mod' (const 1) (hq.comp' h11)) (const 0)))
+
+private theorem poly_gaussPivots :
+    ComputableInPolyTime (fun p : (ℕ × ℕ) × List (List ℕ) => gaussPivots p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnary encUnary) (encList (encList encNat))) (encList encUnary) := by
+  open ComputableInPolyTime in
+  unfold gaussPivots
+  have hpar := fst (encProd encUnary encUnary) (encList (encList encNat))
+  have hk := (snd encUnary encUnary).comp' hpar
+  have h1 := fst (encProd (encProd encUnary encUnary) (encList (encList encNat))) encUnary
+  exact filterWithInput (unary_range' ((fst encUnary encUnary).comp' hpar)) <|
+    bool_and' (unary_le' (hk.comp' h1) (snd _ _))
+      (decide_ne (listGetDWithInput (listGetDWithInput ((snd _ _).comp' h1) (snd _ _) [])
+        (hk.comp' h1) 0) (const 0))
+
+private theorem poly_gaussElimRows :
+    ComputableInPolyTime
+      (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × List (List ℕ) =>
+        gaussElimRows p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
+      (encProd (encProd (encProd (encProd encUnary encNat) encUnary) encUnary)
+        (encList (encList encNat)))
+      (encList (encList encNat)) := by
+  open ComputableInPolyTime in
+  unfold gaussElimRows
+  let eL := encProd (encProd (encProd encUnary encNat) encUnary) encUnary
+  let eIn := encProd eL (encList (encList encNat))
+  have hP := fst eL (encList (encList encNat))
+  have hK := (fst (encProd (encProd encUnary encNat) encUnary) encUnary).comp' hP
+  have hNQ := (fst (encProd encUnary encNat) encUnary).comp' hK
+  have hn := (fst encUnary encNat).comp' hNQ
+  have hq := (snd encUnary encNat).comp' hNQ
+  have hk := (snd (encProd encUnary encNat) encUnary).comp' hK
+  have hp := (snd (encProd (encProd encUnary encNat) encUnary) encUnary).comp' hP
+  have hM := snd eL (encList (encList encNat))
+  have h1 := fst eIn encUnary
+  have h21 := fst (encProd eIn encUnary) encUnary
+  have h11 := h1.comp' h21
+  have hscaledPiv := mapWithInput (f := fun p c => ((p.2.getD p.1.2 []).getD c 0 *
+      powMod p.1.1.1.2 ((p.2.getD p.1.2 []).getD p.1.1.2 0) (p.1.1.1.2 - 2)) % p.1.1.1.2)
+    (unary_range' (unary_add' hn hn)) <| binary_mod' (binary_mul'
+    (listGetDWithInput (listGetDWithInput (hM.comp' h1) (hp.comp' h1) []) (snd _ _) 0)
+    ((computableInPolyTime_powMod hq (listGetDWithInput (listGetDWithInput hM hp []) hk 0)
+      (binary_sub' hq (const 2))).comp' h1)) (hq.comp' h1)
+  have hsrcRow := ite_decide (decide_eq' ((snd _ _).comp' h21) (hp.comp' h11))
+    (listGetDWithInput (hM.comp' h11) (hk.comp' h11) [])
+    (listGetDWithInput (hM.comp' h11) ((snd _ _).comp' h21) [])
+  exact mapWithInput (unary_range' hn) <| ite_decide (decide_eq' (snd _ _) (hk.comp' h1))
+    (hscaledPiv.comp' h1) <| mapWithInput (unary_range' (unary_add' (hn.comp' h1) (hn.comp' h1))) <|
+      binary_mod' (binary_add' (listGetDWithInput hsrcRow (snd _ _) 0)
+        (binary_sub' (hq.comp' h11) (binary_mod' (binary_mul'
+          (listGetDWithInput hsrcRow (hk.comp' h11) 0)
+          (listGetDWithInput (hscaledPiv.comp' h11) (snd _ _) 0)) (hq.comp' h11)))) (hq.comp' h11)
+
+private theorem poly_gaussStepRows :
+    ComputableInPolyTime (fun p : ((ℕ × ℕ) × (Bool × List (List ℕ))) × ℕ =>
+      gaussStepRows p.1.1 p.1.2 p.2)
+      (encProd (encProd (encProd encUnary encNat) (encProd encBool (encList (encList encNat))))
+        encUnary)
+      (encProd encBool (encList (encList encNat))) := by
+  open ComputableInPolyTime in
+  unfold gaussStepRows
+  let ePA := encProd (encProd encUnary encNat) (encProd encBool (encList (encList encNat)))
+  have hPar := (fst (encProd encUnary encNat) _).comp' (fst ePA encUnary)
+  have hAcc := (snd (encProd encUnary encNat) _).comp' (fst ePA encUnary)
+  have hn := (fst encUnary encNat).comp' hPar
+  have hq := (snd encUnary encNat).comp' hPar
+  have hM := (snd encBool (encList (encList encNat))).comp' hAcc
+  have hpivots := poly_gaussPivots.comp' ((hn.prod (snd ePA encUnary)).prod hM)
+  exact ite (bool_or' (bool_not.comp' ((fst encBool _).comp' hAcc)) (decide_eq' hq (const 0)))
+    (const (false, [])) (ite ((listIsEmpty' encUnary).comp' hpivots) (const (false, []))
+      ((const true).prod (poly_gaussElimRows.comp' ((((hn.prod hq).prod
+        (snd ePA encUnary)).prod (listHeadDWithInput hpivots (const 0))).prod hM))))
+
 private theorem computableInPolyTime_gaussInvRows :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List (List ℕ) => gaussInvRows p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encNat) (encList (encList encNat)))
       (encProd encBool (encList (encList encNat))) := by
+  open ComputableInPolyTime in
   let encPar := encProd encUnary encNat
-  let encAcc := encProd encBool (encList (encList encNat))
   let encIn := encProd encPar (encList (encList encNat))
-  have _ : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List ℕ) =>
-        (List.range p.1.1).foldl (gaussStepRows p.1) (gaussInitRows p.1.1 p.1.2 p.2))
-      encIn encAcc := by
-    refine ComputableInPolyTime.foldlWith_inv (encA := encUnary) (encL := encList encUnary)
-      (encP := encPar) (par := Prod.fst) (list := fun p => List.range p.1.1)
-      (init := fun p => gaussInitRows p.1.1 p.1.2 p.2) (step := gaussStepRows)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt [gaussInitRows]) ?_
-      (fun p acc => AugInv p.1.1 p.1.2 acc) (fun p => augInv_gaussInitRows p.1.1 p.1.2 p.2)
-      (fun p acc k _ _ => augInv_gaussStepRows p.1.1 p.1.2 acc k)
-      (size := fun p => 3 + (encIn p).length *
-        (2 * (((encIn p).length + (encIn p).length) * (2 * (encIn p).length + 1)) + 1))
-      (PolyBounded.of_forall_le 16 3 fun p => by grind) fun p acc hinv => ?_
-    · have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => powMod p.1.1 p.1.2 p.2)
-          (encProd (encProd encNat encNat) encNat) encNat :=
-        computableInPolyTime_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      have _ : ComputableInPolyTime (@List.isEmpty ℕ) (encList encUnary) encBool :=
-        ComputableInPolyTime.listIsEmpty' encUnary
-      have _ : ComputableInPolyTime
-          (fun p : (ℕ × ℕ) × List (List ℕ) => gaussPivots p.1.1 p.1.2 p.2)
-          (encProd (encProd encUnary encUnary) (encList (encList encNat))) (encList encUnary) := by
-        realize_ppt [gaussPivots]
-      have _ : ComputableInPolyTime
-          (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × List (List ℕ) =>
-            gaussElimRows p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-          (encProd (encProd (encProd (encProd encUnary encNat) encUnary) encUnary)
-            (encList (encList encNat)))
-          (encList (encList encNat)) := by
-        realize_ppt [gaussElimRows]
-      realize_ppt [gaussStepRows]
-    · have hn' : p.1.1 ≤ (encIn p).length :=
-        (by simp [encUnary_apply] : p.1.1 ≤ (encUnary p.1.1).length).trans
-          ((length_le_encProd_left encUnary encNat p.1).trans (length_le_encProd_left _ _ p))
-      have hq' : (encNat p.1.2).length ≤ (encIn p).length :=
-        (length_le_encProd_right encUnary encNat p.1).trans (length_le_encProd_left _ _ p)
-      rw [length_encProd, show (encBool acc.1).length = 1 by cases acc.1 <;> rfl]
-      rcases hinv with ⟨_, h2⟩ | ⟨_, _, hlen, hrows⟩
-      · simp [h2]
-      · refine Nat.add_le_add_left (length_encList_le_mul (encList encNat) (hlen.le.trans hn')
-          fun row hrow => ?_) 3
-        obtain ⟨hrlen, hrv⟩ := hrows row hrow
-        refine length_encList_le_mul encNat (hrlen.le.trans (by omega)) fun v hv => le_trans ?_ hq'
-        simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.size_le_size (hrv v hv).le
-  realize_ppt [gaussInvRows]
+  have hfold := foldlWith_inv (encA := encUnary) (encL := encList encUnary) (encP := encPar)
+    (par := Prod.fst) (list := fun p : (ℕ × ℕ) × List (List ℕ) => List.range p.1.1)
+    (init := fun p => gaussInitRows p.1.1 p.1.2 p.2) (step := gaussStepRows)
+    (fst encPar _) (unary_range' ((fst encUnary encNat).comp' (fst encPar _)))
+    poly_gaussInitRows poly_gaussStepRows
+    (fun p acc => AugInv p.1.1 p.1.2 acc) (fun p => augInv_gaussInitRows p.1.1 p.1.2 p.2)
+    (fun p acc k _ _ => augInv_gaussStepRows p.1.1 p.1.2 acc k)
+    (size := fun p => 3 + (encIn p).length *
+      (2 * (((encIn p).length + (encIn p).length) * (2 * (encIn p).length + 1)) + 1))
+    ((PolyBounded.const 3).add <| PolyBounded.self.mul <| ((PolyBounded.const 2).mul <|
+      (PolyBounded.self.add PolyBounded.self).mul <|
+        ((PolyBounded.const 2).mul PolyBounded.self).add (PolyBounded.const 1)).add
+      (PolyBounded.const 1)) fun p acc hinv => by
+    have hn' : p.1.1 ≤ (encIn p).length :=
+      (by simp only [encUnary_apply, List.length_replicate, le_refl] :
+        p.1.1 ≤ (encUnary p.1.1).length).trans
+        ((length_le_encProd_left encUnary encNat p.1).trans (length_le_encProd_left _ _ p))
+    have hq' : (encNat p.1.2).length ≤ (encIn p).length :=
+      (length_le_encProd_right encUnary encNat p.1).trans (length_le_encProd_left _ _ p)
+    rw [length_encProd, show (encBool acc.1).length = 1 by cases acc.1 <;> rfl]
+    rcases hinv with ⟨_, h2⟩ | ⟨_, _, hlen, hrows⟩
+    · simp [h2]
+    · refine Nat.add_le_add_left (length_encList_le_mul (encList encNat) (hlen.le.trans hn')
+        fun row hrow => ?_) 3
+      obtain ⟨hrlen, hrv⟩ := hrows row hrow
+      refine length_encList_le_mul encNat (hrlen.le.trans (by omega)) fun v hv => le_trans ?_ hq'
+      simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.size_le_size (hrv v hv).le
+  exact ite hfold.fst' ((const true).prod <| mapWithInput hfold.snd' <| listDropWithInput
+    (snd encIn (encList encNat))
+    ((fst encUnary encNat).comp' ((fst encPar _).comp' (fst encIn (encList encNat)))))
+    (const (false, []))
+
+private theorem poly_extractTopARows {α : Type} {input : α ↪ List Bool}
+    {n : α → ℕ} {AbRows : α → List (List ℕ)}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hAb : ComputableInPolyTime AbRows input (encList (encList encNat))) :
+    ComputableInPolyTime (fun a => extractTopARows (n a) (AbRows a))
+      input (encList (encList encNat)) := by
+  open ComputableInPolyTime in
+  unfold extractTopARows
+  have h1 := fst input encUnary
+  have h11 := h1.comp' (fst (encProd input encUnary) encUnary)
+  exact mapWithInput (unary_range' hn) <| mapWithInput (unary_range' (hn.comp' h1)) <|
+    listGetDWithInput (listGetDWithInput (hAb.comp' h11)
+      ((snd input encUnary).comp' (fst (encProd input encUnary) encUnary)) [])
+      (unary_add' (snd _ _) (const 1)) 0
+
+private theorem poly_transformAugRows {α : Type} {input : α ↪ List Bool}
+    {n m q : α → ℕ} {invRows AbRows : α → List (List ℕ)}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hm : ComputableInPolyTime m input encUnary)
+    (hq : ComputableInPolyTime q input encNat)
+    (hinv : ComputableInPolyTime invRows input (encList (encList encNat)))
+    (hAb : ComputableInPolyTime AbRows input (encList (encList encNat))) :
+    ComputableInPolyTime
+      (fun a => transformAugRows (n a) (m a) (q a) (invRows a) (AbRows a))
+      input (encList (encList encNat)) := by
+  open ComputableInPolyTime in
+  unfold transformAugRows
+  have h1 := fst input encUnary
+  have hJ1 := fst (encProd input encUnary) encUnary
+  have h11 := h1.comp' hJ1
+  have hR1 := fst (encProd (encProd input encUnary) encUnary) encUnary
+  have h111 := h11.comp' hR1
+  have hr := snd (encProd (encProd input encUnary) encUnary) encUnary
+  have hrowA' := mapWithInput (f := fun p j => (q p.1 - ((List.range (n p.1)).map fun r =>
+      (((AbRows p.1).getD (n p.1 + p.2) []).getD (r + 1) 0 *
+        ((invRows p.1).getD r []).getD j 0) % q p.1).sum % q p.1) % q p.1)
+    (unary_range' (hn.comp' h1)) <| binary_mod'
+    (binary_sub' (hq.comp' h11) (binary_mod' (binary_sum.comp'
+      (mapWithInput (unary_range' (hn.comp' h11)) <| binary_mod' (binary_mul'
+        (listGetDWithInput (listGetDWithInput (hAb.comp' h111)
+          (unary_add' (hn.comp' h111) (((snd input encUnary).comp' hJ1).comp' hR1)) [])
+          (unary_add' hr (const 1)) 0)
+        (listGetDWithInput (listGetDWithInput (hinv.comp' h111) hr [])
+          ((snd (encProd input encUnary) encUnary).comp' hR1) 0)) (hq.comp' h111)))
+      (hq.comp' h11))) (hq.comp' h11)
+  exact mapWithInput (unary_range' hm) <| (cons encNat).comp' <|
+    (binary_mod' (binary_add'
+      (listGetDWithInput (listGetDWithInput (hAb.comp' h1)
+        (unary_add' (hn.comp' h1) (snd input encUnary)) []) (const 0) 0)
+      (binary_mod' (binary_sum.comp' (mapWithInput (unary_range' (hn.comp' h1)) <|
+        binary_mod' (binary_mul' (listGetDWithInput (hrowA'.comp' hJ1) (snd _ _) 0)
+          (listGetDWithInput (listGetDWithInput (hAb.comp' h11) (snd _ _) []) (const 0) 0))
+          (hq.comp' h11))) (hq.comp' h1))) (hq.comp' h1)).prod hrowA'
+
+private theorem poly_recoverSecretRows {α : Type} {input : α ↪ List Bool}
+    {n q : α → ℕ} {invRows AbRows : α → List (List ℕ)} {guessWord : α → List Bool}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hq : ComputableInPolyTime q input encNat)
+    (hinv : ComputableInPolyTime invRows input (encList (encList encNat)))
+    (hAb : ComputableInPolyTime AbRows input (encList (encList encNat)))
+    (hguess : ComputableInPolyTime guessWord input encBits) :
+    ComputableInPolyTime
+      (fun a => recoverSecretRows (n a) (q a) (invRows a) (AbRows a) (guessWord a))
+      input (encList encNat) := by
+  open ComputableInPolyTime in
+  unfold recoverSecretRows
+  have h1 := fst input encUnary
+  have hJ1 := fst (encProd input encUnary) encUnary
+  have h11 := h1.comp' hJ1
+  have hj := snd (encProd input encUnary) encUnary
+  exact mapWithInput (unary_range' hn) <| binary_mod' (binary_sum.comp'
+    (mapWithInput (unary_range' (hn.comp' h1)) <| binary_mod' (binary_mul'
+      (listGetDWithInput (listGetDWithInput (hinv.comp' h11) ((snd input encUnary).comp' hJ1) [])
+        hj 0)
+      (binary_mod' (binary_add'
+        (listGetDWithInput (listGetDWithInput (hAb.comp' h11) hj []) (const 0) 0)
+        (binary_sub' (hq.comp' h11) (binary_mod' (listGetDWithInput
+          (computableInPolyTime_decodeZModVecRows (hq.comp' h11) (hguess.comp' h11)) hj 0)
+          (hq.comp' h11)))) (hq.comp' h11))) (hq.comp' h11))) (hq.comp' h1)
 
 /-- `prepareNormalWord` is computable in polynomial time. -/
 theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α ↪ List Bool}
@@ -1104,9 +1254,14 @@ theorem computableInPolyTime_prepareNormalWord {α : Type} {input : α ↪ List 
     (hword : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => prepareNormalWord (n a) (m a) (q a) (word a))
       input (encProd encBool encBits) := by
-  have _ := ComputableInPolyTime.binary_sum
-  have _ := computableInPolyTime_gaussInvRows
-  realize_ppt [prepareNormalWord, extractTopARows, transformAugRows]
+  open ComputableInPolyTime in
+  have hAb := computableInPolyTime_decodeZModRows hq hword
+  have hres := computableInPolyTime_gaussInvRows.comp'
+    ((hn.prod hq).prod (poly_extractTopARows hn hAb))
+  exact ite hres.fst'
+    ((const true).prod <| computableInPolyTime_encodeNatRows <|
+      poly_transformAugRows hn hm hq hres.snd' hAb)
+    (const (false, []))
 
 /-- `recoverNormalSearchWord` is computable in polynomial time. -/
 theorem computableInPolyTime_recoverNormalSearchWord {α : Type} {input : α ↪ List Bool}
@@ -1117,9 +1272,10 @@ theorem computableInPolyTime_recoverNormalSearchWord {α : Type} {input : α ↪
     (hguess : ComputableInPolyTime guessWord input encBits) :
     ComputableInPolyTime (fun a => recoverNormalSearchWord (n a) (q a) (word a) (guessWord a))
       input encBits := by
-  have _ := ComputableInPolyTime.binary_sum
-  have _ := computableInPolyTime_gaussInvRows
-  realize_ppt [recoverNormalSearchWord, extractTopARows, recoverSecretRows]
+  have hAb := computableInPolyTime_decodeZModRows hq hword
+  have hres := computableInPolyTime_gaussInvRows.comp'
+    ((hn.prod hq).prod (poly_extractTopARows hn hAb))
+  exact computableInPolyTime_encodeNatVec <| poly_recoverSecretRows hn hq hres.snd' hAb hguess
 
 private theorem prepareNormalWord_spec {n m q : ℕ} [Fact (Nat.Prime q)] (word : List Bool) :
     let Ab := decodeMatrix (n + m) (n + 1) q word
@@ -1134,11 +1290,10 @@ private theorem prepareNormalWord_spec {n m q : ℕ} [Fact (Nat.Prime q)] (word 
   have hqp : 0 < q := (Fact.out : Nat.Prime q).pos
   let Ab := decodeMatrix (n + m) (n + 1) q word
   let A : Matrix (Fin (n + m)) (Fin n) (ZMod q) := fun r k => Ab r k.succ
-  let b : Fin (n + m) → ZMod q := fun r => Ab r 0
   let A1 := topBlock A
-  have htop : ∀ i j : Fin n,
+  have htop (i j : Fin n) :
       (((extractTopARows n (decodeZModRows q word)).getD i.val []).getD j.val 0 : ZMod q) =
-        A1 i j := fun i j => by
+        A1 i j := by
     simpa [extractTopARows, A1, A, Ab, topBlock] using
       decodeZModRows_getD_cast (n := n + m) (m := n + 1) hqp word (Fin.castAdd m i) j.succ
   obtain ⟨hflag, hsome⟩ := gaussInvRows_spec A1 (extractTopARows n (decodeZModRows q word)) htop
@@ -1146,21 +1301,18 @@ private theorem prepareNormalWord_spec {n m q : ℕ} [Fact (Nat.Prime q)] (word 
   · dsimp only [prepareNormalWord]
     split_ifs with h <;> simpa [h] using hflag
   obtain ⟨_, _, hinv⟩ := hsome hdet
-  have hres1 : (gaussInvRows n q (extractTopARows n (decodeZModRows q word))).1 = true := by
-    rw [hflag, decide_eq_true hdet]
   refine ⟨?_, hinv⟩
   dsimp only [prepareNormalWord]
-  rw [hres1]
-  refine encodeNatRows_eq_encMatrix _ _ (by simp [transformAugRows]) ?_ ?_
-  · rintro _ hrow
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hrow
-    refine ⟨by simp, fun x hx => ?_⟩
+  rw [hflag, decide_eq_true hdet, ite_eq_left rfl]
+  refine encodeNatRows_eq_encMatrix _ _
+    (by rw [transformAugRows, List.length_map, List.length_range]) (fun _ hrow => ?_) fun i c => ?_
+  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hrow
+    refine ⟨by rw [List.length_cons, List.length_map, List.length_range], fun x hx => ?_⟩
     rcases List.mem_cons.mp hx with rfl | hx
     · exact Nat.mod_lt _ hqp
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
       exact Nat.mod_lt _ hqp
-  · intro i c
-    set invRows := (gaussInvRows n q (extractTopARows n (decodeZModRows q word))).2
+  · set invRows := (gaussInvRows n q (extractTopARows n (decodeZModRows q word))).2
     have hA' (j : Fin n) :
         (((q - ((List.range n).map fun r =>
           (((decodeZModRows q word).getD (n + i.val) []).getD (r + 1) 0 *
@@ -1168,25 +1320,24 @@ private theorem prepareNormalWord_spec {n m q : ℕ} [Fact (Nat.Prime q)] (word 
           (-(bottomBlock A * A1⁻¹)) i j := by
       rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, natCast_sum_map_range_mod,
         Matrix.neg_apply, Matrix.mul_apply]
-      congr 1
-      refine Finset.sum_congr rfl fun r _ => ?_
+      refine congrArg Neg.neg (Finset.sum_congr rfl fun r _ => ?_)
       rw [Nat.cast_mul, hinv r j]
       simpa [bottomBlock, A, Ab, Fin.natAdd] using congrArg (· * A1⁻¹ r j)
         (decodeZModRows_getD_cast (n := n + m) (m := n + 1) hqp word (Fin.natAdd n i) r.succ)
     simp only [transformAugRows, List.getD_map_range _ _ i.isLt]
-    refine Fin.cases ?_ (fun j => ?_) c
-    · simp only [Fin.val_zero, List.getD_cons_zero, transformAugmented, transform, Fin.cons_zero,
-        ZMod.natCast_mod, Nat.cast_add, natCast_sum_map_range_mod, Pi.add_apply, Matrix.mulVec,
-        dotProduct]
-      congr 1
-      · simpa [bottomVec, b, Ab, Fin.natAdd] using
-          decodeZModRows_getD_cast (n := n + m) (m := n + 1) hqp word (Fin.natAdd n i) 0
-      · refine Finset.sum_congr rfl fun j _ => ?_
+    refine Fin.cases ?_ (fun j => by
+      simpa [transformAugmented, transform, List.getD_map_range _ _ j.isLt] using hA' j) c
+    simp only [Fin.val_zero, List.getD_cons_zero, transformAugmented, transform, Fin.cons_zero,
+      ZMod.natCast_mod, Nat.cast_add, natCast_sum_map_range_mod, Pi.add_apply, Matrix.mulVec,
+      dotProduct]
+    refine congrArg₂ HAdd.hAdd (by
+        simpa [bottomVec, Ab, Fin.natAdd] using
+          decodeZModRows_getD_cast (n := n + m) (m := n + 1) hqp word (Fin.natAdd n i) 0)
+      (Finset.sum_congr rfl fun j _ => by
         rw [Nat.cast_mul, List.getD_map_range _ _ j.isLt, hA' j]
-        congr 1
-        simpa [topVec, b, Ab, Fin.castAdd] using
-          decodeZModRows_getD_cast (n := n + m) (m := n + 1) hqp word (Fin.castAdd m j) 0
-    · simpa [transformAugmented, transform, List.getD_map_range _ _ j.isLt] using hA' j
+        exact congrArg _ (by
+          simpa [topVec, Ab, Fin.castAdd] using
+            decodeZModRows_getD_cast (n := n + m) (m := n + 1) hqp word (Fin.castAdd m j) 0))
 
 /-- Unfold `reduceNormalDecision` in terms of `prepareNormalWord`. -/
 theorem reduceNormalDecision_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q)]
@@ -1217,11 +1368,10 @@ theorem reduceNormalSearch_eq_prepare {n m q : ℕ} [Fact (Nat.Prime q)]
   · simp [hdet]
   · obtain ⟨henc, hinvCast⟩ := hsome hdet
     simp only [hdet, ↓reduceIte, decide_eq_true hdet, henc, bind_pure_comp]
-    congr 1
-    funext guessWord
-    symm
-    refine encodeNatVec_eq_encZModVec _ _ (by simp [recoverSecretRows]) (fun _ hx => ?_) fun i => ?_
-    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+    refine congrArg (· <$> _) (funext fun guessWord => Eq.symm ?_)
+    refine encodeNatVec_eq_encZModVec (recoverSecretRows n q _ _ guessWord) _
+      (by rw [recoverSecretRows, List.length_map, List.length_range]) (fun _ hx => ?_) fun i => ?_
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp (by simpa only [recoverSecretRows] using hx)
       exact Nat.mod_lt _ hqp
     simp only [recoverSecretRows, List.getD_map_range _ _ i.isLt, ZMod.natCast_mod,
       natCast_sum_map_range_mod, Matrix.mulVec, dotProduct, Pi.sub_apply]
@@ -1263,8 +1413,9 @@ theorem isPPT_reduceNormalDecision {n m q : ℕ → ℕ} [∀ κ, Fact (Nat.Prim
     {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
     IsPPT encBool fun κ word =>
       reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ) word :=
-  isPPTOn_reduceNormalDecision (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) hadversary
+  let hfst := ComputableInPolyTime.fst encUnary encBits
+  isPPTOn_reduceNormalDecision hfst (hn.comp hfst) (hm.comp hfst) (hq.comp hfst)
+    (ComputableInPolyTime.snd encUnary encBits) hadversary
 
 /-- Uniform strict PPT certificate for `reduceNormalSearch` over any unary polynomial-time
 dimension schedules `n, m` and binary polynomial-time prime modulus `q`. -/
@@ -1280,14 +1431,14 @@ theorem isPPTOn_reduceNormalSearch {α : Type} {input : α ↪ List Bool}
     (hadversary : IsPPT encBits adversary) :
     IsPPTOn input encBits fun a =>
       reduceNormalSearch (n := n a) (m := m a) (q := q a) (adversary (κ a)) (word a) := by
-  have _ := computableInPolyTime_prepareNormalWord hn hm hq hword
-  have _ : ComputableInPolyTime
-      (fun p : α × List Bool => recoverNormalSearchWord (n p.1) (q p.1) (word p.1) p.2)
-      (encProd input encBits) encBits :=
-    computableInPolyTime_recoverNormalSearchWord (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)
-  exact IsPPTOn.congr (by realize_ppt) fun a =>
-    congrArg ProbComp.eval (reduceNormalSearch_eq_prepare (adversary (κ a)) (word a)).symm
+  have hprep := computableInPolyTime_prepareNormalWord hn hm hq hword
+  have hfst := ComputableInPolyTime.fst input encBits
+  have hrec := computableInPolyTime_recoverNormalSearchWord (hn.comp hfst) (hq.comp hfst)
+    (hword.comp hfst) (ComputableInPolyTime.snd input encBits)
+  exact (IsPPTOn.cond hprep.fst'
+    ((hadversary.preprocess hκ hprep.snd').map_with hrec)
+    (ComputableInPolyTime.const []).isPPTOn).congr fun a =>
+      congrArg ProbComp.eval (reduceNormalSearch_eq_prepare (adversary (κ a)) (word a)).symm
 
 /-- `reduceNormalSearch` is uniform strict PPT whenever `n, m` are computable in unary polynomial
 time, `q` is a prime schedule computable in binary polynomial time, and `adversary` is uniform
@@ -1300,8 +1451,9 @@ theorem isPPT_reduceNormalSearch {n m q : ℕ → ℕ} [∀ κ, Fact (Nat.Prime 
     {adversary : ℕ → List Bool → ProbComp (List Bool)} (hadversary : IsPPT encBits adversary) :
     IsPPT encBits fun κ word =>
       reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ) word :=
-  isPPTOn_reduceNormalSearch (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) hadversary
+  let hfst := ComputableInPolyTime.fst encUnary encBits
+  isPPTOn_reduceNormalSearch hfst (hn.comp hfst) (hm.comp hfst) (hq.comp hfst)
+    (ComputableInPolyTime.snd encUnary encBits) hadversary
 
 /-! ### Dimension inference, nonsingularity lower bound, and asymptotic normal-form steps -/
 
@@ -1316,14 +1468,20 @@ def inferredSamples (word : List Bool) : ℕ :=
 
 /-- `inferredDim` is computable in polynomial time. -/
 theorem computableInPolyTime_inferredDim :
-    ComputableInPolyTime inferredDim encBits encUnary := by
-  realize_ppt [inferredDim]
+    ComputableInPolyTime inferredDim encBits encUnary :=
+  ComputableInPolyTime.unary_sub'
+    ((ComputableInPolyTime.length encBits).comp
+      (computableInPolyTime_frames.comp
+        (ComputableInPolyTime.listHeadDWithInput computableInPolyTime_frames
+          (ComputableInPolyTime.const []))))
+    (ComputableInPolyTime.const 1)
 
 /-- `inferredSamples` is computable in polynomial time. -/
 theorem computableInPolyTime_inferredSamples :
-    ComputableInPolyTime inferredSamples encBits encUnary := by
-  have _ := computableInPolyTime_inferredDim
-  realize_ppt [inferredSamples]
+    ComputableInPolyTime inferredSamples encBits encUnary :=
+  ComputableInPolyTime.unary_sub'
+    ((ComputableInPolyTime.length encBits).comp computableInPolyTime_frames)
+    computableInPolyTime_inferredDim
 
 private theorem frames_encMatrix {r c q : ℕ} (M : Matrix (Fin r) (Fin c) (ZMod q)) :
     frames (encMatrix r c q M) =
@@ -1373,11 +1531,11 @@ polynomial time and `adversary` is uniform strict PPT. -/
 theorem isPPT_normalDecisionReduction (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
     (hq : ComputableInPolyTime q encUnary encNat) {adversary : Distinguisher}
     (hadversary : IsPPT encBool adversary) :
-    IsPPT encBool (normalDecisionReduction q adversary) := by
-  have _ := computableInPolyTime_inferredDim
-  have _ := computableInPolyTime_inferredSamples
-  exact isPPTOn_reduceNormalDecision (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) hadversary
+    IsPPT encBool (normalDecisionReduction q adversary) :=
+  let hfst := ComputableInPolyTime.fst encUnary encBits
+  let hsnd := ComputableInPolyTime.snd encUnary encBits
+  isPPTOn_reduceNormalDecision hfst (computableInPolyTime_inferredDim.comp hsnd)
+    (computableInPolyTime_inferredSamples.comp hsnd) (hq.comp hfst) hsnd hadversary
 
 /-- Pointwise factor-`4` concrete advantage bound for `normalDecisionReduction` at parameter `κ`.
 -/
@@ -1403,18 +1561,14 @@ theorem advantage_errorSecret_le_four_mul_normalDecisionReduction (n m q : ℕ �
       (normalDecisionReduction q adversary κ) = _ from hcongr _,
     show distinguishingGame (uniformEnsemble n (fun k => n k + m k) q κ)
       (normalDecisionReduction q adversary κ) = _ from hcongr _]
-  set a := Game.advantage (distinguishingGame (realEnsembleErrorSecret n m q noise κ) (adversary κ))
-    (distinguishingGame (uniformEnsemble n m q κ) (adversary κ))
-  set b := Game.advantage
-    (distinguishingGame (realEnsemble n (fun k => n k + m k) q noise κ)
-      (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)))
-    (distinguishingGame (uniformEnsemble n (fun k => n k + m k) q κ)
-      (reduceNormalDecision (n := n κ) (m := m κ) (q := q κ) (adversary κ)))
-  have hred : (b : ℝ) = (1 - ((PMF.uniformOfFintype (Matrix (Fin (n κ)) (Fin (n κ))
-      (ZMod (q κ)))).toOuterMeasure {A | A.det = 0}).toReal) * a :=
-    advantage_reduceNormalDecision (n := n κ) (m := m κ) (noise κ) (adversary κ)
-  have hqtr := quarter_le_one_sub_singularProb (n κ) (q κ)
-  exact_mod_cast (by nlinarith [NNReal.coe_nonneg a] : (a : ℝ) ≤ 4 * b)
+  have hred := advantage_reduceNormalDecision (n := n κ) (m := m κ) (noise κ) (adversary κ)
+  have hmul := mul_le_mul_of_nonneg_right (quarter_le_one_sub_singularProb (n κ) (q κ))
+    (NNReal.coe_nonneg (Game.advantage
+      (distinguishingGame (realEnsembleErrorSecret n m q noise κ) (adversary κ))
+      (distinguishingGame (uniformEnsemble n m q κ) (adversary κ))))
+  dsimp only [realEnsemble, uniformEnsemble, realEnsembleErrorSecret] at hred hmul ⊢
+  rw [← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat]
+  linarith
 
 /-- Step toward normal-form decision LWE (`[Peikert2016]`, §4.2.1, p. 23, February 17, 2016 author
 PDF; unregistered in `CslibFrontierResults/`): when the prime modulus schedule `q` is computable in
@@ -1457,11 +1611,11 @@ time and `adversary` is uniform strict PPT. -/
 theorem isPPT_normalSearchReduction (q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
     (hq : ComputableInPolyTime q encUnary encNat)
     {adversary : ℕ → List Bool → ProbComp (List Bool)} (hadversary : IsPPT encBits adversary) :
-    IsPPT encBits (normalSearchReduction q adversary) := by
-  have _ := computableInPolyTime_inferredDim
-  have _ := computableInPolyTime_inferredSamples
-  exact isPPTOn_reduceNormalSearch (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) hadversary
+    IsPPT encBits (normalSearchReduction q adversary) :=
+  let hfst := ComputableInPolyTime.fst encUnary encBits
+  let hsnd := ComputableInPolyTime.snd encUnary encBits
+  isPPTOn_reduceNormalSearch hfst (computableInPolyTime_inferredDim.comp hsnd)
+    (computableInPolyTime_inferredSamples.comp hsnd) (hq.comp hfst) hsnd hadversary
 
 /-- Pointwise factor-`4` concrete search bound for `normalSearchReduction` at parameter `κ`. -/
 theorem succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction (n m q : ℕ → ℕ)
@@ -1470,20 +1624,16 @@ theorem succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction 
     Game.succProbability (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ)) ≤
       4 * Game.succProbability
         (searchGame (n κ) (n κ + m κ) (q κ) (noise κ) (normalSearchReduction q adversary κ)) := by
-  have hcongr :
-      searchGame (n κ) (n κ + m κ) (q κ) (noise κ) (normalSearchReduction q adversary κ) =
-        searchGame (n κ) (n κ + m κ) (q κ) (noise κ)
-          (reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ)) := by
-    simp only [searchGame, normalSearchReduction, inferredDim_encMatrix, inferredSamples_encMatrix]
-  rw [hcongr]
+  rw [show searchGame (n κ) (n κ + m κ) (q κ) (noise κ) (normalSearchReduction q adversary κ) =
+      searchGame (n κ) (n κ + m κ) (q κ) (noise κ)
+        (reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ)) by
+    simp only [searchGame, normalSearchReduction, inferredDim_encMatrix, inferredSamples_encMatrix]]
   have hS := le_searchGame_reduceNormalSearch (n := n κ) (m := m κ) (noise κ) (adversary κ)
-  have hqtr := quarter_le_one_sub_singularProb (n κ) (q κ)
-  exact_mod_cast (by
-    nlinarith [NNReal.coe_nonneg (Game.succProbability
-      (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ)))] :
-      (Game.succProbability (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ)) : ℝ) ≤
-        4 * Game.succProbability (searchGame (n κ) (n κ + m κ) (q κ) (noise κ)
-          (reduceNormalSearch (n := n κ) (m := m κ) (q := q κ) (adversary κ))))
+  have hmul := mul_le_mul_of_nonneg_right (quarter_le_one_sub_singularProb (n κ) (q κ))
+    (NNReal.coe_nonneg (Game.succProbability
+      (searchGameErrorSecret (n κ) (m κ) (q κ) (noise κ) (adversary κ))))
+  rw [← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat]
+  linarith
 
 /-- Step toward normal-form search LWE (`[Peikert2016]`, §4.2.1, p. 23, February 17, 2016 author
 PDF; unregistered in `CslibFrontierResults/`), under the novel uniform-secret negligible-success
@@ -1530,12 +1680,10 @@ private example :
   decisionNormalForm_of_primeDecisionLWE (fun _ => 1) (fun _ => 1) (fun _ => 2)
     (fun _ => PMF.uniformOfFintype (ZMod 2))
     (ComputableInPolyTime.const 2)
-    (by
-      intro D _
-      have heq (κ : ℕ) :
-          realEnsemble (fun _ => 1) (fun _ => 1 + 1) (fun _ => 2)
-            (fun _ => PMF.uniformOfFintype (ZMod 2)) κ =
-            uniformEnsemble (fun _ => 1) (fun _ => 1 + 1) (fun _ => 2) κ :=
+    (fun _ _ => by
+      have heq (κ : ℕ) : realEnsemble (fun _ => 1) (fun _ => 1 + 1) (fun _ => 2)
+          (fun _ => PMF.uniformOfFintype (ZMod 2)) κ =
+          uniformEnsemble (fun _ => 1) (fun _ => 1 + 1) (fun _ => 2) κ :=
         (uniformEnsemble_eq_realEnsemble (n := 1) (q := 2) (k := 1 + 1)).symm
       simp only [heq, Game.advantage_self]
       exact negligible_zero)
