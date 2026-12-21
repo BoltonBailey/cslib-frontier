@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.ObliviousPolyEval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -121,19 +121,13 @@ theorem opePolyOfList_coeff (q : ℕ) (coeffs : List ℕ) (i : ℕ) :
       if h : i < coeffs.length then (coeffs[i] : ZMod q) else 0 := by
   induction coeffs generalizing i with
   | nil => simp [opePolyOfList]
-  | cons c cs ih =>
-    cases i with
-    | zero => simp [opePolyOfList]
-    | succ k => simp [opePolyOfList, ih]
+  | cons _ _ ih => cases i <;> simp [opePolyOfList, ih]
 
 /-- Degree bound for `opePolyOfList`: `natDegree ≤ coeffs.length - 1`. -/
 theorem natDegree_opePolyOfList_le (q : ℕ) (coeffs : List ℕ) :
-    (opePolyOfList q coeffs).natDegree ≤ coeffs.length - 1 := by
-  cases coeffs with
-  | nil => simp [opePolyOfList]
-  | cons c cs =>
-    refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun i hi => ?_
-    rw [opePolyOfList_coeff, dite_eq_right_iff.mpr (by intro h; simp at hi h; omega)]
+    (opePolyOfList q coeffs).natDegree ≤ coeffs.length - 1 :=
+  Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun i hi => by
+    rw [opePolyOfList_coeff, dite_eq_right_iff.mpr fun _ => by omega]
 
 /-- Bridge from `opePolyOfList q (a :: v)` to `Shamir.Polynomial.sharingPolynomial` and
 `Shamir.Polynomial.tailPolynomial`. -/
@@ -141,32 +135,21 @@ theorem opePolyOfList_cons_eq_sharingPolynomial (q : ℕ) [Fact q.Prime] (a : �
     opePolyOfList q (a :: v) =
       Shamir.Polynomial.sharingPolynomial (a : ZMod q)
         (Shamir.Polynomial.tailPolynomial v.length fun i => (v[i] : ZMod q)) := by
-  ext i
-  cases i with
-  | zero =>
-    simp [opePolyOfList_coeff, Shamir.Polynomial.sharingPolynomial]
-  | succ k =>
-    rw [opePolyOfList_coeff, Shamir.Polynomial.sharingPolynomial, Polynomial.coeff_add,
-      Polynomial.coeff_C_succ, zero_add, Polynomial.coeff_X_mul]
-    by_cases hk : k < v.length
-    · simp only [List.length_cons, Nat.add_lt_add_iff_right, hk, ↓reduceDIte,
-        List.getElem_cons_succ]
-      simpa using (Shamir.Polynomial.tailPolynomial_coeff v.length
-        (fun j : Fin v.length => (v[j] : ZMod q)) ⟨k, hk⟩).symm
-    · have hdeg : (Shamir.Polynomial.tailPolynomial v.length
-          fun j : Fin v.length => (v[j] : ZMod q)).degree < (k : WithBot ℕ) :=
-        (Shamir.Polynomial.tailPolynomial_degree_lt v.length _).trans_le
-          (WithBot.coe_le_coe.mpr (Nat.le_of_not_lt hk))
-      simp only [List.length_cons, Nat.add_lt_add_iff_right, hk, ↓reduceDIte]
-      exact (Polynomial.coeff_eq_zero_of_degree_lt hdeg).symm
+  refine congrArg (C (a : ZMod q) + X * ·) ?_
+  ext k
+  by_cases hk : k < v.length
+  · simpa [opePolyOfList_coeff, hk] using
+      (Shamir.Polynomial.tailPolynomial_coeff v.length (fun i => (v[i] : ZMod q)) ⟨k, hk⟩).symm
+  · simpa [opePolyOfList_coeff, hk] using (Polynomial.coeff_eq_zero_of_degree_lt <|
+      (Shamir.Polynomial.tailPolynomial_degree_lt (F := ZMod q) v.length _).trans_le
+        (WithBot.coe_le_coe.mpr (Nat.le_of_not_lt hk))).symm
 
 /-- Zero-constant-term specialization: `opePolyOfList q (0 :: r)` equals
 `X * tailPolynomial r.length (fun i => r[i])`. -/
 theorem opePolyOfList_zero_cons_eq (q : ℕ) [Fact q.Prime] (r : List ℕ) :
     opePolyOfList q (0 :: r) =
       Polynomial.X * Shamir.Polynomial.tailPolynomial r.length fun i => (r[i] : ZMod q) := by
-  rw [opePolyOfList_cons_eq_sharingPolynomial, Shamir.Polynomial.sharingPolynomial]
-  simp
+  simp [opePolyOfList_cons_eq_sharingPolynomial, Shamir.Polynomial.sharingPolynomial]
 
 /-- Evaluate a coefficient list `[c₀, c₁, …, c_d]` at `x` modulo `q` via a single forward left
 fold maintaining `(acc, x^i mod q)`. -/
@@ -179,31 +162,22 @@ private theorem opePolyEvalStep_foldl_cast (q : ℕ) (coeffs : List ℕ) (x acc 
       (acc : ZMod q) + (pow : ZMod q) * (opePolyOfList q coeffs).eval (x : ZMod q) := by
   induction coeffs generalizing acc pow with
   | nil => simp [opePolyOfList]
-  | cons c cs ih =>
-    rw [List.foldl_cons, ih]
-    simp only [opePolyOfList, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
-      Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul, Polynomial.eval_X]
-    ring
+  | cons c cs ih => simp [ih, opePolyOfList, ZMod.natCast_mod]; ring
 
 /-- Modulo `q`, `opePolyEvalNat q coeffs x` equals `(opePolyOfList q coeffs).eval (x : ZMod q)`. -/
 theorem opePolyEvalNat_cast_eq (q : ℕ) (coeffs : List ℕ) (x : ℕ) :
     ((opePolyEvalNat q coeffs x : ℕ) : ZMod q) = (opePolyOfList q coeffs).eval (x : ZMod q) := by
-  rw [opePolyEvalNat, opePolyEvalStep_foldl_cast]
-  simp [ZMod.natCast_mod]
+  simpa [opePolyEvalNat, ZMod.natCast_mod] using opePolyEvalStep_foldl_cast q coeffs x 0 (1 % q)
 
 /-- When `0 < q`, `opePolyEvalNat q coeffs x < q`. -/
 theorem opePolyEvalNat_lt {q : ℕ} (hq : 0 < q) (coeffs : List ℕ) (x : ℕ) :
     opePolyEvalNat q coeffs x < q := by
-  unfold opePolyEvalNat
-  have h : ∀ (acc pow : ℕ), acc < q →
-      (coeffs.foldl (fun st c => ((st.1 + c * st.2) % q, (st.2 * x) % q)) (acc, pow)).1 < q := by
-    induction coeffs with
-    | nil => intro acc _ hacc; exact hacc
-    | cons c cs ih =>
-      intro acc pow _
-      rw [List.foldl_cons]
-      exact ih _ _ (Nat.mod_lt _ hq)
-  exact h 0 (1 % q) hq
+  suffices ∀ acc pow, acc < q →
+      (coeffs.foldl (fun st c => ((st.1 + c * st.2) % q, (st.2 * x) % q)) (acc, pow)).1 < q from
+    this 0 (1 % q) hq
+  induction coeffs with
+  | nil => exact fun _ _ h => h
+  | cons _ _ ih => exact fun _ _ _ => ih _ _ (Nat.mod_lt _ hq)
 
 /-- `opePolyEvalNat` modulo `F.order d` is computable in polynomial time. -/
 @[fun_prop]
@@ -214,35 +188,16 @@ theorem computableInPolyTime_opePolyEvalNat {F : PrimeOrderGroupFamily} {α : Ty
     (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => opePolyEvalNat (F.order (d a)) (coeffs a) (x a)) enc encNat := by
   have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
-  let E := encProd (encProd (encProd encNat encNat) (encProd encNat encNat)) encNat
-  let step : (ℕ × ℕ) → (ℕ × ℕ) → ℕ → (ℕ × ℕ) :=
-    fun par st c => ((st.1 + c * st.2) % par.1, (st.2 * par.2) % par.1)
-  have hstep : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => step p.1.1 p.1.2 p.2)
-      E (encProd encNat encNat) := by
-    realize_ppt [step]
-  have hfold : ComputableInPolyTime
-      (fun a => (coeffs a).foldl (step (F.order (d a), x a)) (0, 1 % F.order (d a)))
-      enc (encProd encNat encNat) := by
-    refine ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encProd encNat encNat)
-      (encL := encList encNat) (encP := encProd encNat encNat) (step := step)
-      (by realize_ppt) hcoeffs (by realize_ppt)
-      hstep (fun a st => st.1 ≤ F.order (d a) ∧ st.2 ≤ F.order (d a))
-      (fun a => ⟨Nat.zero_le _,
-        (Nat.mod_le _ _).trans (Nat.le_of_lt (F.prime_order (d a)).one_lt)⟩)
-      (fun a _ _ _ _ => ⟨(Nat.mod_lt _ (F.prime_order (d a)).pos).le,
-        (Nat.mod_lt _ (F.prime_order (d a)).pos).le⟩)
-      (size := fun a => 3 * (encNat (F.order (d a))).length + 2)
-      (by
-        obtain ⟨p, hp, hlen⟩ := hq.polyBounded_length
-        exact ⟨fun n => 3 * p n + 2, by fun_prop, fun a => by
-          have hl := hlen a; dsimp only at hl ⊢; omega⟩)
-      fun a st ⟨h1, h2⟩ => by
-        rw [length_encProd]
-        have hl1 := length_encNat_mono h1
-        have hl2 := length_encNat_mono h2
-        omega
-  realize_ppt [opePolyEvalNat]
+  refine (ComputableInPolyTime.fst encNat encNat).comp <| ComputableInPolyTime.foldlWith_inv
+    (encP := encProd encNat encNat)
+    (par := fun a => (F.order (d a), x a)) (init := fun a => (0, 1 % F.order (d a)))
+    (step := fun (par st : ℕ × ℕ) c => ((st.1 + c * st.2) % par.1, (st.2 * par.2) % par.1))
+    (inv := fun a st => st.1 ≤ F.order (d a) ∧ st.2 ≤ F.order (d a))
+    (by realize_ppt) hcoeffs (by realize_ppt) (by realize_ppt)
+    (fun a => ⟨Nat.zero_le _, (Nat.mod_lt _ (F.prime_order (d a)).pos).le⟩)
+    (fun a _ _ _ _ => by constructor <;> exact (Nat.mod_lt _ (F.prime_order (d a)).pos).le)
+    (((PolyBounded.const 3).mul hq.polyBounded_length).add (.const 1)) fun _ _ h => by
+      simp only [length_encProd]; linarith [length_encNat_mono h.1, length_encNat_mono h.2]
 
 /-- Word-level bivariate evaluation `Q(x, y) = R(x) + P(y) mod q` with `R(X) = X * tail(rTail)`. -/
 @[expose] def opeEvalPointNat (q : ℕ) (pCoeffs rTail : List ℕ) (x y : ℕ) : ℕ :=
@@ -284,10 +239,7 @@ theorem foldl_opeInterpolate_cast (q : ℕ) (pts : List ℕ)
         (PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 : ZMod q) * (p.2 : ZMod q)).sum := by
   induction pairs generalizing acc with
   | nil => simp
-  | cons p ps ih =>
-    rw [List.foldl_cons, ih, List.map_cons, List.sum_cons]
-    simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-    ring
+  | cons p ps ih => simp [ih, ZMod.natCast_mod]; ring
 
 /-- Modulo a prime `q`, `opeInterpolateZeroNat q pts vals` recovers `f.eval 0` whenever `pts` has
 distinct residues modulo `q`, `f.degree < pts.length`, and `vals` matches `f.eval` on `pts`. -/
@@ -297,33 +249,23 @@ theorem opeInterpolateZeroNat_cast_eq_eval_zero {q : ℕ} [Fact q.Prime] {pts va
     (hvals : ∀ (i : ℕ) (hi : i < pts.length),
       (vals[i]'(by omega) : ZMod q) = f.eval (pts[i] : ZMod q)) :
     ((opeInterpolateZeroNat q pts vals : ℕ) : ZMod q) = f.eval 0 := by
-  rw [opeInterpolateZeroNat, foldl_opeInterpolate_cast, Nat.cast_zero, zero_add]
-  have hmap : (pts.zip vals).map (fun p =>
-      (PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 : ZMod q) * (p.2 : ZMod q)) =
-      pts.map (fun j =>
-        (PrimeOrderGroupFamily.lagrangeWeightNat q pts j 0 : ZMod q) * f.eval (j : ZMod q)) := by
-    refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
-    simp only [List.getElem_map, List.getElem_zip]
-    rw [hvals i (by simpa using hi₂)]
-  rw [hmap]
-  simpa only [Nat.cast_zero] using
-    (PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval hpts hf 0).symm
+  rw [opeInterpolateZeroNat, foldl_opeInterpolate_cast, Nat.cast_zero, zero_add,
+    ← Nat.cast_zero (R := ZMod q),
+    PrimeOrderGroupFamily.eval_eq_sum_lagrangeWeightNat_mul_eval hpts hf 0]
+  refine congrArg List.sum <| List.ext_getElem (by simp; omega) fun i _ hi => ?_
+  simp only [List.getElem_map, List.getElem_zip, hvals i (by simpa using hi)]
 
 /-- When `0 < q`, `opeInterpolateZeroNat q pts vals < q`. -/
 theorem opeInterpolateZeroNat_lt {q : ℕ} (hq : 0 < q) (pts vals : List ℕ) :
     opeInterpolateZeroNat q pts vals < q := by
-  unfold opeInterpolateZeroNat
-  have h : ∀ (l : List (ℕ × ℕ)) (acc : ℕ), acc < q →
-      (l.foldl (fun acc p =>
-        (acc + PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 * p.2) % q) acc) < q := by
-    intro l
-    induction l with
-    | nil => intro acc hacc; exact hacc
-    | cons p ps ih =>
-      intro acc _
-      rw [List.foldl_cons]
-      exact ih _ (Nat.mod_lt _ hq)
-  exact h (pts.zip vals) 0 hq
+  suffices ∀ (pairs : List (ℕ × ℕ)) acc, acc < q →
+      pairs.foldl (fun acc p =>
+        (acc + PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 * p.2) % q) acc < q from
+    this (pts.zip vals) 0 hq
+  intro pairs
+  induction pairs with
+  | nil => exact fun _ h => h
+  | cons _ _ ih => exact fun _ _ => ih _ (Nat.mod_lt _ hq)
 
 /-- `opeInterpolateZeroNat` modulo `F.order d` is computable in polynomial time. -/
 @[fun_prop]
@@ -334,20 +276,12 @@ theorem computableInPolyTime_opeInterpolateZeroNat {F : PrimeOrderGroupFamily} {
     (hvals : ComputableInPolyTime vals enc (encList encNat)) :
     ComputableInPolyTime
       (fun a => opeInterpolateZeroNat (F.order (d a)) (pts a) (vals a)) enc encNat := by
-  unfold opeInterpolateZeroNat
-  have hzip : ComputableInPolyTime (fun a => (pts a).zip (vals a)) enc
-      (encList (encProd encNat encNat)) := by realize_ppt
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
-  let E := encProd (encProd (encProd F.encDesc (encList encNat)) encNat) (encProd encNat encNat)
-  let step : (F.Desc × List ℕ) → ℕ → (ℕ × ℕ) → ℕ :=
-    fun par acc p =>
+  exact ComputableInPolyTime.foldlWith_nat_le
+    (step := fun (par : F.Desc × List ℕ) acc (p : ℕ × ℕ) =>
       (acc + PrimeOrderGroupFamily.lagrangeWeightNat (F.order par.1) par.2 p.1 0 * p.2) %
-        F.order par.1
-  have hstep : ComputableInPolyTime
-      (fun p : ((F.Desc × List ℕ) × ℕ) × (ℕ × ℕ) => step p.1.1 p.1.2 p.2) E encNat := by
-    realize_ppt [step]
-  exact ComputableInPolyTime.foldlWith_nat_le (step := step) (hd.prod hpts) hzip (.const 0) hq
-    hstep (fun _ => Nat.zero_le _) fun a _ _ _ _ => (Nat.mod_lt _ (F.prime_order (d a)).pos).le
+        F.order par.1)
+    (hd.prod hpts) (by realize_ppt) (.const 0) (by realize_ppt) (by realize_ppt)
+    (fun _ => Nat.zero_le _) fun a _ _ _ _ => (Nat.mod_lt _ (F.prime_order (d a)).pos).le
 
 /-! ### Scalar OT-hybrid Naor–Pinkas OPE algorithms and PPT certificates -/
 
@@ -534,11 +468,25 @@ theorem opeSelectOT_senderEvalPairs_chaffPairs (q α : ℕ) (pCoeffs rTail sTail
     opeSelectOT bits
       (opeSenderEvalPairs q pCoeffs rTail pts (opeBuildChaffPairs q α sTail pts chaff bits)) =
       pts.map fun x => opeEvalPointNat q pCoeffs rTail x (opePolyEvalNat q (α :: sTail) x) := by
-  unfold opeSelectOT opeSenderEvalPairs opeBuildChaffPairs
-  refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
-  have hi : i < pts.length := by simpa using hi₂
-  simp only [List.getElem_map, List.getElem_zip]
-  cases bits[i]'(by omega) <;> rfl
+  refine List.ext_getElem (by simp [opeSelectOT, opeSenderEvalPairs, opeBuildChaffPairs]; omega)
+    fun i _ hi => ?_
+  cases h : bits[i]'(by simp at hi; omega) <;>
+    simp [opeSelectOT, opeSenderEvalPairs, opeBuildChaffPairs, h]
+
+private theorem maskedCurve_opePolyOfList_spec {q dP k dR α : ℕ}
+    {pCoeffs rTail sTail pts : List ℕ} (hP : pCoeffs.length ≤ dP + 1) (hS : sTail.length ≤ k)
+    (hR : rTail.length ≤ dR) (hdeg : dP * k ≤ dR) (hcard : dR + 1 ≤ pts.length) :
+    let M := maskedCurve (opePolyOfList q pCoeffs) (opePolyOfList q (0 :: rTail))
+      (opePolyOfList q (α :: sTail))
+    M.degree < pts.length ∧ M.eval 0 = (opePolyOfList q pCoeffs).eval (α : ZMod q) ∧
+      ∀ x, (opeEvalPointNat q pCoeffs rTail x (opePolyEvalNat q (α :: sTail) x) : ZMod q) =
+        M.eval (x : ZMod q) :=
+  ⟨(degree_maskedCurve_lt_succ ((natDegree_opePolyOfList_le q pCoeffs).trans (by omega))
+      ((natDegree_opePolyOfList_le q (α :: sTail)).trans (by simp; omega))
+      ((natDegree_opePolyOfList_le q (0 :: rTail)).trans (by simp; omega)) hdeg).trans_le
+      (WithBot.coe_le_coe.mpr hcard),
+    by simp [evalPoint, opePolyOfList],
+    fun _ => by simp [opeEvalPointNat_cast_eq, opePolyEvalNat_cast_eq]⟩
 
 /-- **Deterministic completeness of word-level scalar OPE:** whenever `pCoeffs.length ≤ dP + 1`,
 `sTail.length ≤ k`, `rTail.length ≤ dR`, `dP * k ≤ dR`, `pts` has distinct residues modulo prime
@@ -555,32 +503,12 @@ theorem ope_complete {q : ℕ} [Fact q.Prime] {dP k dR α : ℕ}
       (opeSelectOT bits
         (opeSenderEvalPairs q pCoeffs rTail pts (opeBuildChaffPairs q α sTail pts chaff bits))) =
       opePolyEvalNat q pCoeffs α := by
-  have hPdeg : (opePolyOfList q pCoeffs).natDegree ≤ dP :=
-    (natDegree_opePolyOfList_le q pCoeffs).trans (by omega)
-  have hSdeg : (opePolyOfList q (α :: sTail)).natDegree ≤ k :=
-    (natDegree_opePolyOfList_le q (α :: sTail)).trans (by simp; omega)
-  have hRdeg : (opePolyOfList q (0 :: rTail)).natDegree ≤ dR :=
-    (natDegree_opePolyOfList_le q (0 :: rTail)).trans (by simp; omega)
-  let M := maskedCurve (opePolyOfList q pCoeffs) (opePolyOfList q (0 :: rTail))
-    (opePolyOfList q (α :: sTail))
-  have hMlt : M.degree < pts.length :=
-    (degree_maskedCurve_lt_succ hPdeg hSdeg hRdeg hdeg).trans_le (WithBot.coe_le_coe.mpr hcard)
-  rw [opeSelectOT_senderEvalPairs_chaffPairs q α pCoeffs rTail sTail pts chaff bits hchaff hbits]
-  have hcast : ((opeInterpolateZeroNat q pts
-      (pts.map fun x => opeEvalPointNat q pCoeffs rTail x (opePolyEvalNat q (α :: sTail) x)) :
-      ℕ) : ZMod q) = (opePolyEvalNat q pCoeffs α : ZMod q) := by
-    rw [opeInterpolateZeroNat_cast_eq_eval_zero hpts (by simp) hMlt]
-    · simp only [M, eval_maskedCurve, evalPoint, opePolyOfList_cons_eq_sharingPolynomial,
-        Shamir.Polynomial.sharingPolynomial_eval, opePolyEvalNat_cast_eq, Nat.cast_zero, zero_mul,
-        add_zero, zero_add]
-    · intro i hi
-      simp only [List.getElem_map, opeEvalPointNat_cast_eq, opePolyEvalNat_cast_eq,
-        M, eval_maskedCurve]
-  have hlt1 := opeInterpolateZeroNat_lt (Fact.out : q.Prime).pos pts
-    (pts.map fun x => opeEvalPointNat q pCoeffs rTail x (opePolyEvalNat q (α :: sTail) x))
-  have hlt2 := opePolyEvalNat_lt (Fact.out : q.Prime).pos pCoeffs α
-  have hmod := (ZMod.natCast_eq_natCast_iff' _ _ q).mp hcast
-  rwa [Nat.mod_eq_of_lt hlt1, Nat.mod_eq_of_lt hlt2] at hmod
+  obtain ⟨hMlt, hM0, hMeval⟩ := maskedCurve_opePolyOfList_spec (q := q) hP hS hR hdeg hcard
+  rw [opeSelectOT_senderEvalPairs_chaffPairs q α pCoeffs rTail sTail pts chaff bits hchaff hbits,
+    ← Nat.mod_eq_of_lt (opeInterpolateZeroNat_lt (Fact.out : q.Prime).pos _ _),
+    ← Nat.mod_eq_of_lt (opePolyEvalNat_lt (Fact.out : q.Prime).pos _ _),
+    ← ZMod.natCast_eq_natCast_iff', opePolyEvalNat_cast_eq, ← hM0]
+  exact opeInterpolateZeroNat_cast_eq_eval_zero hpts (by simp) hMlt fun i _ => by simp [hMeval]
 
 /-- **Probabilistic OT-hybrid completeness:** every output in the support of honest
 `opeReceiverPrepare` followed by `opeSenderRespond`, `opeSelectOT`, and `opeInterpolateZeroNat`
@@ -595,29 +523,13 @@ theorem ope_otHybrid_complete (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
       return opeInterpolateZeroNat (F.order d) pts (opeSelectOT bits evalPairs)) =
       PMF.pure (opePolyEvalNat (F.order d) pCoeffs α) := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  unfold opeReceiverPrepare opeSenderRespond
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (opePolyEvalNat (F.order d) pCoeffs α))
-    fun sTail hsTail => ?_).trans (PMF.bind_const _ _)
-  have hsLen : sTail.length = k := by
-    rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hsTail
-    obtain ⟨v, _, rfl⟩ := hsTail; simp
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (opePolyEvalNat (F.order d) pCoeffs α))
-    fun chaff hchaff => ?_).trans (PMF.bind_const _ _)
-  have hcLen : chaff.length = pts.length := by
-    rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hchaff
-    obtain ⟨v, _, rfl⟩ := hchaff; simp
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (opePolyEvalNat (F.order d) pCoeffs α))
-    fun bits hbits => ?_).trans (PMF.bind_const _ _)
-  have hbLen : bits.length = pts.length := by
-    rw [BitString.eval_sampleList, BitString.uniformList, PMF.mem_support_map_iff] at hbits
-    obtain ⟨v, _, rfl⟩ := hbits; simp
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (opePolyEvalNat (F.order d) pCoeffs α))
-    fun rTail hrTail => ?_).trans (PMF.bind_const _ _)
-  have hrLen : rTail.length = dR := by
-    rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hrTail
-    obtain ⟨v, _, rfl⟩ := hrTail; simp
-  rw [ope_complete hP hsLen.le hrLen.le hdeg hpts hcard hcLen.ge hbLen.ge]
+  refine (PMF.map_id _).symm.trans (PMF.map_eq_pure_iff.mpr fun z hz => ?_)
+  simp only [opeReceiverPrepare, opeSenderRespond, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, ProbComp.eval_replicate_iid,
+    BitString.eval_sampleList, BitString.uniformList, PMF.mem_support_map_iff] at hz
+  rcases hz with ⟨_, ⟨_, ⟨_, _, rfl⟩, _, ⟨_, _, rfl⟩, _, ⟨_, _, rfl⟩, rfl⟩,
+    _, ⟨_, ⟨_, _, rfl⟩, rfl⟩, rfl⟩
+  exact ope_complete hP (by simp) (by simp) hdeg hpts hcard (by simp) (by simp)
 
 /-! ### Plain-model exponent-domain OPE via parallel ElGamal/DDH-OT -/
 
@@ -689,9 +601,7 @@ theorem opeExpDecryptBranch_encrypt (F : PrimeOrderGroupFamily) (d : F.Desc) (r 
       (opeExpEncryptBranch F d (F.encode d ((r : ZMod (F.order d)) • F.generator d)) val t) =
       F.encode d ((val : ZMod (F.order d)) • F.generator d) := by
   simp only [opeExpDecryptBranch, opeExpEncryptBranch, F.smul_encode, F.add_encode,
-    F.wordSub_encode, smul_smul]
-  congr 1
-  rw [mul_comm (t : ZMod (F.order d)) (r : ZMod (F.order d)), add_sub_cancel_right]
+    F.wordSub_encode, smul_smul, mul_comm (t : ZMod (F.order d)), add_sub_cancel_right]
 
 /-- Pure assembly of the sender's `m` branch-ciphertext pairs from sampled `rTail` and branch
 randomness `randPairs : List (ℕ × ℕ)`. -/
@@ -824,39 +734,18 @@ theorem opeExp_complete (F : PrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : �
       opeExpReceiverReconstruct F d pts elems =
         (opePolyOfList q pCoeffs).eval (α : ZMod q) • F.generator d := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  dsimp only
-  constructor
-  · unfold opeExpDecryptSelected opeExpSenderReplyWithCoins opeSenderEvalPairs opeBuildChaffPairs
-      opeExpReceiverKeys
-    refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
-    have hi : i < pts.length := by simpa using hi₂
-    simp only [List.getElem_map, List.getElem_zip]
-    cases hb : bits[i]'(by omega)
-    · simp only [Bool.false_eq_true, ↓reduceIte, F.smul_encode]
-      exact opeExpDecryptBranch_encrypt F d (recvCoins[i]'(by omega)) _ _
-    · simp only [↓reduceIte, F.smul_encode, F.wordSub_encode, sub_sub_cancel]
-      exact opeExpDecryptBranch_encrypt F d (recvCoins[i]'(by omega)) _ _
-  · have hPdeg : (opePolyOfList (F.order d) pCoeffs).natDegree ≤ dP :=
-      (natDegree_opePolyOfList_le (F.order d) pCoeffs).trans (by omega)
-    have hSdeg : (opePolyOfList (F.order d) (α :: sTail)).natDegree ≤ k :=
-      (natDegree_opePolyOfList_le (F.order d) (α :: sTail)).trans (by simp; omega)
-    have hRdeg : (opePolyOfList (F.order d) (0 :: rTail)).natDegree ≤ dR :=
-      (natDegree_opePolyOfList_le (F.order d) (0 :: rTail)).trans (by simp; omega)
-    let M := maskedCurve (opePolyOfList (F.order d) pCoeffs)
-      (opePolyOfList (F.order d) (0 :: rTail)) (opePolyOfList (F.order d) (α :: sTail))
-    have hMlt : M.degree < pts.length :=
-      (degree_maskedCurve_lt_succ hPdeg hSdeg hRdeg hdeg).trans_le (WithBot.coe_le_coe.mpr hcard)
-    have hzip : pts.zip (pts.map fun x =>
-        (opeEvalPointNat (F.order d) pCoeffs rTail x (opePolyEvalNat (F.order d) (α :: sTail) x) :
-          ZMod (F.order d)) • F.generator d) =
-        pts.map fun (j : ℕ) => (j, M.eval (j : ZMod (F.order d)) • F.generator d) := by
-      refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-      simp only [List.getElem_zip, List.getElem_map, opeEvalPointNat_cast_eq,
-        opePolyEvalNat_cast_eq, M, eval_maskedCurve]
-    rw [opeExpReceiverReconstruct, hzip, F.lagrangeCombine_eval_smul d hpts hMlt 0 (F.generator d)]
-    simp only [Nat.cast_zero, M, eval_maskedCurve, evalPoint,
-      opePolyOfList_cons_eq_sharingPolynomial, zero_mul, Shamir.Polynomial.sharingPolynomial_eval,
-      add_zero, zero_add]
+  obtain ⟨hMlt, hM0, hMeval⟩ :=
+    maskedCurve_opePolyOfList_spec (q := F.order d) hP hS hR hdeg hcard
+  refine ⟨List.ext_getElem (by simp [opeExpDecryptSelected, opeExpSenderReplyWithCoins,
+      opeSenderEvalPairs, opeBuildChaffPairs, opeExpReceiverKeys]; omega) fun i _ hi => ?_, ?_⟩
+  · simp only [opeExpDecryptSelected, opeExpSenderReplyWithCoins, opeSenderEvalPairs,
+      opeBuildChaffPairs, opeExpReceiverKeys, List.getElem_map, List.getElem_zip]
+    cases bits[i]'(by simp at hi; omega) <;>
+      simpa [F.smul_encode, F.wordSub_encode] using
+        opeExpDecryptBranch_encrypt F d (recvCoins[i]'(by simp at hi; omega)) _ _
+  · rw [opeExpReceiverReconstruct, ← hM0, ← Nat.cast_zero (R := ZMod (F.order d)),
+      ← F.lagrangeCombine_eval_smul d hpts hMlt 0 (F.generator d)]
+    exact congrArg _ (List.ext_getElem (by simp) fun _ _ _ => by simp [hMeval])
 
 /-- Input record for the keyless plain-model exponent-domain sender-privacy simulator
 `opeExpSimCiphertexts`. -/

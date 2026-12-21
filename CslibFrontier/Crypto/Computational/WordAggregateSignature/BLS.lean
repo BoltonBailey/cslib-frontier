@@ -116,32 +116,17 @@ private theorem computableInPolyTime_blsParamIdx_app {α : Type} {enc : α ↪ L
     ComputableInPolyTime (fun a => blsParamIdx (w a)) enc encUnary :=
   ((Decoder.unary.pair Decoder.bits).computableInPolyTime.comp hw).fst'
 
-private def optionGroupStep {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+private abbrev optionGroupStep {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (elem : ℕ → α → Option (List Bool)) (n : ℕ) (acc : Option (List Bool)) (a : α) :
     Option (List Bool) :=
   acc.elim none fun accW =>
     (elem n a).elim none fun elemW => some (F.add (d n, accW, elemW))
 
-private theorem optionGroupStep_inv {α : Type} {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    {elem : ℕ → α → Option (List Bool)}
-    (helem : ∀ n a w, elem n a = some w → ∃ y : F.Carrier (d n), w = F.encode (d n) y)
-    {n : ℕ} {acc : Option (List Bool)} {a : α}
-    (hacc : acc = none ∨ ∃ x : F.Carrier (d n), acc = some (F.encode (d n) x)) :
-    optionGroupStep F d elem n acc a = none ∨
-      ∃ y : F.Carrier (d n), optionGroupStep F d elem n acc a = some (F.encode (d n) y) := by
-  rcases hacc with rfl | ⟨x, rfl⟩
-  · exact Or.inl rfl
-  · cases heq : elem n a with
-    | none => simp [optionGroupStep, heq]
-    | some w =>
-      obtain ⟨y, rfl⟩ := helem n a w heq
-      exact Or.inr ⟨x + y, by simp [optionGroupStep, heq, F.add_encode]⟩
-
-private def blsAggregateElem (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+private abbrev blsAggregateElem (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (n : ℕ) (sig : List Bool) : Option (List Bool) :=
   if P.isElem₀ (d n, sig) then some sig else none
 
-private def blsVerifyElem (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+private abbrev blsVerifyElem (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
     (n : ℕ) (pair : List Bool × List Bool) : Option (List Bool) :=
   let dn := d n
@@ -151,28 +136,23 @@ private def blsVerifyElem (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
   else
     none
 
-private def blsAggregateStep (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc) (n : ℕ)
-    (acc : Option (List Bool)) (sig : List Bool) : Option (List Bool) :=
-  optionGroupStep P.G₀ d (blsAggregateElem P d) n acc sig
+private theorem blsIsElem₀_encode (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (x : P.G₀.Carrier d) : P.isElem₀ (d, P.G₀.encode d x) = true :=
+  P.toDecodableG₀.isElem_encode d x
 
-private def blsAggregateVerifyStep (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
-    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (n : ℕ)
-    (acc : Option (List Bool)) (pair : List Bool × List Bool) : Option (List Bool) :=
-  optionGroupStep P.GT.toFamily d (blsVerifyElem P d H) n acc pair
+private theorem blsIsElem₁_encode (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (x : P.G₁.Carrier d) : P.isElem₁ (d, P.G₁.encode d x) = true :=
+  P.G₁Dec.isElem_encode d x
 
-private theorem blsAggregateStep_eq (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
-    (n : ℕ) :
-    blsAggregateStep P d n = fun acc sig => acc.elim none fun accW =>
-      (if P.isElem₀ (d n, sig) then some sig else none).elim none fun elemW =>
-        some (P.G₀.add (d n, accW, elemW)) := rfl
+private theorem blsExists_encode₀ {P : BiDecodablePairingGroupFamily} {d : P.G₀.Desc}
+    {w : List Bool} (h : P.isElem₀ (d, w) = true) :
+    ∃ x : P.G₀.Carrier d, w = P.G₀.encode d x :=
+  (Option.isSome_iff_exists.mp h).imp fun _ => P.encode_eq_of_decode₀_eq_some
 
-private theorem blsAggregateVerifyStep_eq (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
-    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (n : ℕ) :
-    blsAggregateVerifyStep P d H n = fun acc pair => acc.elim none fun accW =>
-      (let pkWord := ((Decoder.unary.pair Decoder.bits).decode pair.fst).snd
-       if (pair.fst == encProd encUnary encBits (n, pkWord)) && P.isElem₁ (d n, pkWord) then
-         some (P.pairEncoded (d n, P.G₀.encode (d n) (H (d n) pair.snd), pkWord))
-       else none).elim none fun elemW => some (P.GT.add (d n, accW, elemW)) := rfl
+private theorem blsExists_encode₁ {P : BiDecodablePairingGroupFamily} {d : P.G₀.Desc}
+    {w : List Bool} (h : P.isElem₁ (d, w) = true) :
+    ∃ x : P.G₁.Carrier d, w = P.G₁.encode d x :=
+  (P.G₁Dec.exists_decode_eq_some_of_isElem h).imp fun _ hx => hx.2.symm
 
 /-- Single-signature verification predicate for naive BLS signatures. -/
 @[expose] def blsBaseVerify (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
@@ -216,11 +196,6 @@ private theorem blsAggregateVerifyStep_eq (P : BiDecodablePairingGroupFamily) (d
     P.isElem₀ (dn, sigAg) &&
     (accOpt == some (P.pairEncoded (dn, sigAg, g₁)))
 
-private theorem computableInPolyTime_lenBound (c k : ℕ) {α : Type} {encIn : α ↪ List Bool}
-    {encD : α → List Bool} (hD : ComputableInPolyTime encD encIn encBits) :
-    ComputableInPolyTime (fun x => c * ((encD x).length + 1) ^ k + 1) encIn encUnary := by
-  realize_ppt
-
 private theorem computableInPolyTime_optionGroupFold
     {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encL : List α ↪ List Bool}
     [ListEncoding encA encL] [SizedListEncoding encA encL]
@@ -236,17 +211,21 @@ private theorem computableInPolyTime_optionGroupFold
     ComputableInPolyTime
       (fun x => (list x).foldl (optionGroupStep F d elem (par x)) (some (F.encode (d (par x)) 0)))
       encIn (encSilentOption encBits) := by
-  obtain ⟨c, k, hc⟩ := F.exists_length_encode_le
-  have hdn : ComputableInPolyTime (fun x => d (par x)) encIn F.encDesc := by realize_ppt
   refine ComputableInPolyTime.foldlWith_inv hpar hlist (by realize_ppt)
-    (by realize_ppt [optionGroupStep])
-    (fun x acc => acc = none ∨ ∃ y : F.Carrier (d (par x)), acc = some (F.encode (d (par x)) y))
-    (fun x => Or.inr ⟨0, rfl⟩) (fun _ _ _ _ hacc => optionGroupStep_inv helem hacc)
-    (computableInPolyTime_lenBound c k (.encoding_comp hdn)).polyBounded
-    fun x acc hacc => length_encOption_le encBits fun w hw => ?_
-  rcases hacc with rfl | ⟨y, hy⟩
-  · cases hw
-  · exact Option.some.inj (hy.symm.trans hw) ▸ hc (d (par x)) y
+    (step := optionGroupStep F d elem) (by realize_ppt [optionGroupStep])
+    (fun x acc => ∀ w, acc = some w → ∃ y : F.Carrier (d (par x)), w = F.encode (d (par x)) y)
+    (fun _ _ hw => ⟨0, (Option.some.inj hw).symm⟩)
+    (fun x acc a _ hacc w hw => by
+      cases acc <;> simp only [optionGroupStep, Option.elim_none, Option.elim_some,
+        reduceCtorEq] at hw
+      cases heq : elem (par x) a <;> simp only [heq, Option.elim_none, Option.elim_some,
+        reduceCtorEq, Option.some.injEq] at hw
+      obtain ⟨y, rfl⟩ := hacc _ rfl
+      obtain ⟨z, rfl⟩ := helem _ _ _ heq
+      exact ⟨y + z, hw.symm.trans (F.add_encode _ _ _)⟩)
+    ((F.computableInPolyTime_elemLenBound (hd.comp hpar)).unary_add' (.const 1)).polyBounded
+    fun _ _ hacc => length_encOption_le encBits fun w hw =>
+      (hacc w hw).elim fun y hy => hy ▸ F.length_encode_le_elemLenBound _ y
 
 private theorem computableInPolyTime_blsBaseVerify (P : BiDecodablePairingGroupFamily)
     {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
@@ -265,33 +244,16 @@ private theorem computableInPolyTime_naiveBLSAggregateWord (P : BiDecodablePairi
         naiveBLSAggregateWord P d t.fst t.snd.snd.snd)
       (encProd encBits (encProd (encList encBits) (encProd (encList encBits) (encList encBits))))
       encBits := by
-  let encT := encProd encBits
-    (encProd (encList encBits) (encProd (encList encBits) (encList encBits)))
-  have helem : ∀ n sig w, blsAggregateElem P d n sig = some w →
-      ∃ y : P.G₀.Carrier (d n), w = P.G₀.encode (d n) y := by
-    intro n sig w hw
-    dsimp only [blsAggregateElem] at hw
-    split_ifs at hw with his
-    obtain ⟨y, _, hy⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem his
-    change P.G₀.Carrier (d n) at y
-    change P.G₀.encode (d n) y = sig at hy
-    exact ⟨y, by rw [← Option.some.inj hw, hy]⟩
-  have hfold := computableInPolyTime_optionGroupFold P.G₀ hd
-    (elem := fun n sig => blsAggregateElem P d n sig)
-    (by realize_ppt [blsAggregateElem]) helem
-    (encIn := encT) (par := fun t => blsParamIdx t.1) (list := fun t => t.2.2.2)
-    (by realize_ppt) (by realize_ppt)
-  dsimp only [optionGroupStep, blsAggregateElem] at hfold
+  have _ := computableInPolyTime_optionGroupFold P.G₀ hd (elem := blsAggregateElem P d)
+    (by realize_ppt [blsAggregateElem])
+    (fun n sig w hw => by
+      dsimp only [blsAggregateElem] at hw
+      split_ifs at hw with his
+      exact Option.some.inj hw ▸ blsExists_encode₀ his)
+    (encIn := encProd encBits
+      (encProd (encList encBits) (encProd (encList encBits) (encList encBits))))
+    (par := fun t => blsParamIdx t.1) (list := fun t => t.2.2.2) (by realize_ppt) (by realize_ppt)
   realize_ppt [naiveBLSAggregateWord]
-
-private theorem computableInPolyTime_blsVerifyElem (P : BiDecodablePairingGroupFamily)
-    {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
-    {H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d'}
-    (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
-      (encProd P.G₀.encDesc encBits) encBits) :
-    ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) => blsVerifyElem P d H q.1 q.2)
-      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
-  realize_ppt [blsVerifyElem]
 
 private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePairingGroupFamily)
     {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
@@ -303,33 +265,18 @@ private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePai
         naiveBLSAggregateVerify P d H t.fst t.snd.fst t.snd.snd.fst t.snd.snd.snd)
       (encProd encBits (encProd (encList encBits) (encProd (encList encBits) encBits)))
       encBool := by
-  let encT := encProd encBits (encProd (encList encBits) (encProd (encList encBits) encBits))
-  have helem : ∀ n pr w, blsVerifyElem P d H n pr = some w →
-      ∃ z : P.GT.Carrier (d n), w = P.GT.encode (d n) z := by
-    intro n pr w hw
-    dsimp only [blsVerifyElem] at hw
-    split_ifs at hw with hcond
-    obtain ⟨u, _, hu⟩ :=
-      P.G₁Dec.exists_decode_eq_some_of_isElem (Bool.and_eq_true _ _ |>.mp hcond).2
-    change P.G₁.Carrier (d n) at u
-    change P.G₁.encode (d n) u = _ at hu
-    refine ⟨P.pair (d n) (H (d n) pr.2) u, ?_⟩
-    rw [← Option.some.inj hw, ← hu, P.pairEncoded_encode]
-  have hfold := computableInPolyTime_optionGroupFold P.GT.toFamily hd
-    (computableInPolyTime_blsVerifyElem P hd hH) helem
-    (encIn := encT) (par := fun t => blsParamIdx t.1) (list := fun t => t.2.1.zip t.2.2.1)
+  have _ := computableInPolyTime_optionGroupFold P.GT.toFamily hd (elem := blsVerifyElem P d H)
+    (by realize_ppt [blsVerifyElem])
+    (fun n pr w hw => by
+      dsimp only [blsVerifyElem] at hw
+      split_ifs at hw with hcond
+      obtain ⟨u, hu⟩ := blsExists_encode₁ (Bool.and_eq_true _ _ |>.mp hcond).2
+      exact ⟨P.pair (d n) (H (d n) pr.2) u, by
+        rw [← Option.some.inj hw, hu, P.pairEncoded_encode]⟩)
+    (encIn := encProd encBits (encProd (encList encBits) (encProd (encList encBits) encBits)))
+    (par := fun t => blsParamIdx t.1) (list := fun t => t.2.1.zip t.2.2.1)
     (by realize_ppt) (by realize_ppt)
-  have hcheck : ComputableInPolyTime
-      (fun q : (List Bool × List (List Bool) × List (List Bool) × List Bool) × Option (List Bool) =>
-        let n := blsParamIdx q.1.1
-        let dn := d n
-        let g₁ := P.G₁.encode dn (P.G₁.generator dn)
-        (q.1.1 == encProd encUnary P.G₀.encDesc (n, dn)) &&
-          (q.1.2.1.length == q.1.2.2.1.length) &&
-          P.isElem₀ (dn, q.1.2.2.2) &&
-          (q.2 == some (P.pairEncoded (dn, q.1.2.2.2, g₁))))
-      (encProd encT (encSilentOption encBits)) encBool := by realize_ppt
-  exact hcheck.comp (.pair (by realize_ppt) hfold)
+  realize_ppt [naiveBLSAggregateVerify]
 
 private noncomputable abbrev blsBaseKeyGen (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (n : ℕ) : ProbComp (List Bool × List Bool) := do
@@ -364,25 +311,12 @@ private theorem blsBase_verify_sign (P : BiDecodablePairingGroupFamily) (d : ℕ
     (msg sig : List Bool) (hsig : sig ∈ (blsBaseSign P d H sk msg).eval.support) :
     blsBaseVerify P d H pk msg sig = true := by
   supp_cases hkeys with ⟨α, _, rfl, rfl⟩
-  have hdecSk : (Decoder.unary.pair Decoder.nat).decode (encProd encUnary encNat (n, α)) =
-      (n, α) :=
-    Decoder.decode_enc _ _
   supp_cases hsig
-  have hdecPk : (Decoder.unary.pair Decoder.bits).decode
-      (encProd encUnary encBits
-        (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n))))) =
-      (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n)))) :=
-    Decoder.decode_enc _ _
   dsimp only [blsBaseVerify]
-  rw [hdecSk, hdecPk]
-  have hs : P.isElem₀ (d n, P.G₀.encode (d n)
-      ((α : ZMod (P.G₀.order (d n))) • H (d n) msg)) = true :=
-    P.toDecodableG₀.isElem_encode (d n) _
-  have hpk : P.isElem₁ (d n, P.G₁.encode (d n)
-      ((α : ZMod (P.G₀.order (d n))) • P.G₁.generator (d n))) = true :=
-    P.G₁Dec.isElem_encode (d n) _
-  simp only [beq_self_eq_true, P.G₁.smul_encode, P.G₀.smul_encode,
-    hs, hpk, P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply, Bool.and_self]
+  rw [Decoder.decode_enc, Decoder.decode_enc]
+  simp only [beq_self_eq_true, P.G₁.smul_encode, P.G₀.smul_encode, blsIsElem₀_encode,
+    blsIsElem₁_encode, P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply,
+    Bool.and_self]
 
 /-- Underlying BLS single-signature `WordSignatureScheme` over a `BiDecodablePairingGroupFamily`,
 parameterized by a polynomial-time group schedule `d : ℕ → P.G₀.Desc` and hash `H`. -/
@@ -484,9 +418,7 @@ theorem naiveBLSAggregateVerify_eq_false_of_param_ne (P : BiDecodablePairingGrou
     {param : List Bool} {pks ms : List (List Bool)} {sigAg : List Bool}
     (h : param ≠ encProd encUnary P.G₀.encDesc (blsParamIdx param, d (blsParamIdx param))) :
     naiveBLSAggregateVerify P d H param pks ms sigAg = false := by
-  have hb : (param == encProd encUnary P.G₀.encDesc (blsParamIdx param, d (blsParamIdx param))) =
-      false := beq_false_of_ne h
-  simp only [naiveBLSAggregateVerify, hb, Bool.false_and]
+  simp only [naiveBLSAggregateVerify, beq_false_of_ne h, Bool.false_and]
 
 /-- `naiveBLSAggregateVerify` rejects mismatched public-key and message list lengths. -/
 theorem naiveBLSAggregateVerify_eq_false_of_length_ne (P : BiDecodablePairingGroupFamily)
@@ -494,8 +426,7 @@ theorem naiveBLSAggregateVerify_eq_false_of_length_ne (P : BiDecodablePairingGro
     {param : List Bool} {pks ms : List (List Bool)} {sigAg : List Bool}
     (h : pks.length ≠ ms.length) :
     naiveBLSAggregateVerify P d H param pks ms sigAg = false := by
-  have hb : (pks.length == ms.length) = false := beq_false_of_ne h
-  simp only [naiveBLSAggregateVerify, hb, Bool.and_false, Bool.false_and]
+  simp only [naiveBLSAggregateVerify, beq_false_of_ne h, Bool.and_false, Bool.false_and]
 
 /-- `naiveBLSAggregateVerify` rejects non-canonical or out-of-group aggregate signatures. -/
 theorem naiveBLSAggregateVerify_eq_false_of_not_isElem₀ (P : BiDecodablePairingGroupFamily)
@@ -504,85 +435,6 @@ theorem naiveBLSAggregateVerify_eq_false_of_not_isElem₀ (P : BiDecodablePairin
     (h : P.isElem₀ (d (blsParamIdx param), sigAg) = false) :
     naiveBLSAggregateVerify P d H param pks ms sigAg = false := by
   simp only [naiveBLSAggregateVerify, h, Bool.and_false, Bool.false_and]
-
-private theorem blsAggregateStep_encode (P : BiDecodablePairingGroupFamily)
-    (d : ℕ → P.G₀.Desc) (n : ℕ) (a b : P.G₀.Carrier (d n)) :
-    blsAggregateStep P d n (some (P.G₀.encode (d n) a)) (P.G₀.encode (d n) b) =
-      some (P.G₀.encode (d n) (a + b)) := by
-  have hb : P.isElem₀ (d n, P.G₀.encode (d n) b) = true := P.toDecodableG₀.isElem_encode (d n) b
-  simp only [blsAggregateStep, optionGroupStep, blsAggregateElem, Option.elim_some,
-    hb, ↓reduceIte, P.G₀.add_encode]
-
-private theorem blsAggregateVerifyStep_encode (P : BiDecodablePairingGroupFamily)
-    (d : ℕ → P.G₀.Desc) (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (n : ℕ)
-    (z : P.GT.Carrier (d n)) (u : P.G₁.Carrier (d n)) (m : List Bool) :
-    blsAggregateVerifyStep P d H n (some (P.GT.encode (d n) z))
-        (encProd encUnary encBits (n, P.G₁.encode (d n) u), m) =
-      some (P.GT.encode (d n) (z + P.pair (d n) (H (d n) m) u)) := by
-  have hdec : (Decoder.unary.pair Decoder.bits).decode
-      (encProd encUnary encBits (n, P.G₁.encode (d n) u)) = (n, P.G₁.encode (d n) u) :=
-    Decoder.decode_enc _ _
-  have hu : P.isElem₁ (d n, P.G₁.encode (d n) u) = true := P.G₁Dec.isElem_encode (d n) u
-  simp only [blsAggregateVerifyStep, optionGroupStep, blsVerifyElem, Option.elim_some, hdec,
-    beq_self_eq_true, hu, Bool.and_self, ↓reduceIte, P.pairEncoded_encode, P.GT.add_encode]
-
-private theorem foldl_blsAggregate_and_verify (P : BiDecodablePairingGroupFamily)
-    (d : ℕ → P.G₀.Desc)
-    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
-    (n : ℕ) (pks ms sigs : List (List Bool))
-    (hlen₁ : pks.length = ms.length) (hlen₂ : ms.length = sigs.length)
-    (hparam : ∀ pk ∈ pks, blsParamIdx pk = n)
-    (hver : ∀ (i : ℕ) (hi₁ : i < pks.length) (hi₂ : i < ms.length) (hi₃ : i < sigs.length),
-      blsBaseVerify P d H pks[i] ms[i] sigs[i] = true)
-    (accSig : P.G₀.Carrier (d n)) (accGT : P.GT.Carrier (d n))
-    (hacc : P.pair (d n) accSig (P.G₁.generator (d n)) = accGT) :
-    ∃ totalSig : P.G₀.Carrier (d n),
-      sigs.foldl (blsAggregateStep P d n) (some (P.G₀.encode (d n) accSig)) =
-        some (P.G₀.encode (d n) totalSig) ∧
-      (pks.zip ms).foldl (blsAggregateVerifyStep P d H n) (some (P.GT.encode (d n) accGT)) =
-        some (P.GT.encode (d n) (P.pair (d n) totalSig (P.G₁.generator (d n)))) := by
-  induction pks generalizing ms sigs accSig accGT with
-  | nil =>
-    cases ms with
-    | cons => simp at hlen₁
-    | nil =>
-      cases sigs with
-      | cons => simp at hlen₂
-      | nil => exact ⟨accSig, rfl, congrArg (some ∘ P.GT.encode (d n)) hacc.symm⟩
-  | cons pk pks ih =>
-    cases ms with
-    | nil => simp at hlen₁
-    | cons m ms =>
-      cases sigs with
-      | nil => simp at hlen₂
-      | cons s sigs =>
-        have hv0 := hver 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ _) (Nat.zero_lt_succ _)
-        dsimp only [blsBaseVerify] at hv0
-        simp only [List.getElem_cons_zero, Bool.and_eq_true, beq_iff_eq] at hv0
-        rcases hv0 with ⟨⟨⟨hpkCanon, hsElem⟩, hpkWordElem⟩, hpairEq⟩
-        have hdecFst : ((Decoder.unary.pair Decoder.bits).decode pk).fst = n :=
-          hparam pk List.mem_cons_self
-        rw [hdecFst] at hpkCanon hsElem hpkWordElem hpairEq
-        obtain ⟨σ, _, hσ⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hsElem
-        obtain ⟨u, _, hu⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem hpkWordElem
-        change P.G₀.Carrier (d n) at σ
-        change P.G₀.encode (d n) σ = s at hσ
-        change P.G₁.Carrier (d n) at u
-        change P.G₁.encode (d n) u = _ at hu
-        subst hσ
-        have hpair' : P.pair (d n) σ (P.G₁.generator (d n)) = P.pair (d n) (H (d n) m) u := by
-          apply P.GT.encode_injective (d n)
-          simpa only [P.pairEncoded_encode, ← hu] using hpairEq
-        rw [← hu] at hpkCanon
-        subst hpkCanon
-        simpa only [List.foldl_cons, List.zip_cons_cons, blsAggregateStep_encode,
-          blsAggregateVerifyStep_encode] using
-          ih ms sigs (by simpa using hlen₁) (by simpa using hlen₂)
-            (fun pk' hmem => hparam pk' (List.mem_cons_of_mem _ hmem))
-            (fun i h₁ h₂ h₃ => hver (i + 1) (Nat.succ_lt_succ h₁) (Nat.succ_lt_succ h₂)
-              (Nat.succ_lt_succ h₃))
-            (accSig + σ) (accGT + P.pair (d n) (H (d n) m) u)
-            (by rw [map_add, LinearMap.add_apply, hacc, hpair'])
 
 /-- Honest aggregate verification completeness for `naiveBLS`: for every equal-length vector of
 signatures passing `base.verify` under public keys carrying parameter `n`, aggregating them passes
@@ -605,17 +457,44 @@ theorem aggregateVerify_aggregate_naiveBLS (P : BiDecodablePairingGroupFamily)
       (ProbComp.eval ((naiveBLS P d hd H hH).aggregate param pks ms sigs)).support) :
     (naiveBLS P d hd H hH).aggregateVerify param pks ms sigAg = true := by
   supp_cases hparam [naiveBLS]
-  obtain ⟨totalSig, hfoldSig, hfoldGT⟩ := foldl_blsAggregate_and_verify P d H n pks ms sigs
-    hlen₁ hlen₂ hpks hver 0 0 (by simp only [map_zero, LinearMap.zero_apply])
-  rw [blsAggregateStep_eq] at hfoldSig
   supp_cases hsigAg [naiveBLS_aggregate_eq, naiveBLSAggregateWord]
-  simp only [naiveBLS_aggregateVerify_eq, naiveBLSAggregateVerify]
-  rw [blsParamIdx_enc, hfoldSig, Option.getD_some]
-  rw [blsAggregateVerifyStep_eq] at hfoldGT
-  rw [hfoldGT]
-  have hsig : P.isElem₀ (d n, P.G₀.encode (d n) totalSig) = true :=
-    P.toDecodableG₀.isElem_encode (d n) totalSig
-  simp only [Bool.and_eq_true, beq_iff_eq, hsig, P.pairEncoded_encode, hlen₁, and_self]
+  have hfold : ∀ (accSig : P.G₀.Carrier (d n)), ∃ totalSig : P.G₀.Carrier (d n),
+      sigs.foldl (optionGroupStep P.G₀ d (blsAggregateElem P d) n)
+          (some (P.G₀.encode (d n) accSig)) = some (P.G₀.encode (d n) totalSig) ∧
+        (pks.zip ms).foldl (optionGroupStep P.GT.toFamily d (blsVerifyElem P d H) n)
+          (some (P.GT.encode (d n) (P.pair (d n) accSig (P.G₁.generator (d n))))) =
+          some (P.GT.encode (d n) (P.pair (d n) totalSig (P.G₁.generator (d n)))) := by
+    induction pks generalizing ms sigs with
+    | nil =>
+      rcases ms with _ | _ <;> rcases sigs with _ | _ <;>
+        first | exact fun accSig => ⟨accSig, rfl, rfl⟩ | simp at hlen₁ hlen₂
+    | cons pk pks ih =>
+      rcases ms with _ | ⟨m, ms⟩ <;> rcases sigs with _ | ⟨s, sigs⟩ <;> simp at hlen₁ hlen₂
+      intro accSig
+      have hv0 := hver 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ _) (Nat.zero_lt_succ _)
+      dsimp only [naiveBLS, blsBase, blsBaseVerify, List.getElem_cons_zero] at hv0
+      rw [show ((Decoder.unary.pair Decoder.bits).decode pk).1 = n from
+        hpks pk List.mem_cons_self] at hv0
+      simp only [Bool.and_eq_true, beq_iff_eq] at hv0
+      rcases hv0 with ⟨⟨⟨hpk, hs⟩, hpkW⟩, hpair⟩
+      obtain ⟨σ, rfl⟩ := blsExists_encode₀ hs
+      obtain ⟨u, hu⟩ := blsExists_encode₁ hpkW
+      rw [hu] at hpk hpair
+      subst hpk
+      simpa only [List.foldl_cons, List.zip_cons_cons, optionGroupStep, blsAggregateElem,
+        blsVerifyElem, Option.elim_some, Decoder.decode_enc, beq_self_eq_true, Bool.and_self,
+        blsIsElem₀_encode, blsIsElem₁_encode, ↓reduceIte, P.G₀.add_encode, P.pairEncoded_encode,
+        P.GT.add_encode,
+        ← P.GT.encode_injective (d n) (by simpa only [P.pairEncoded_encode] using hpair),
+        ← LinearMap.add_apply, ← map_add] using
+        ih hlen₁ hlen₂ (fun _ hm => hpks _ (List.mem_cons_of_mem _ hm))
+          (fun i h₁ h₂ h₃ => hver (i + 1) (Nat.succ_lt_succ h₁) (Nat.succ_lt_succ h₂)
+            (Nat.succ_lt_succ h₃)) (accSig + σ)
+  obtain ⟨totalSig, hfoldSig, hfoldGT⟩ := hfold 0
+  simp only [map_zero, LinearMap.zero_apply] at hfoldGT
+  dsimp only [naiveBLS, naiveBLSAggregateVerify]
+  rw [blsParamIdx_enc, hfoldSig, Option.getD_some, hfoldGT]
+  simp only [blsIsElem₀_encode, P.pairEncoded_encode, hlen₁, beq_self_eq_true, Bool.and_self]
 
 /-- Deterministic strict PPT rogue-key adversary ([BonehShoup2023], Section 15.5.2.1, equation
 (15.12), p. 631): given target key `pk`, computes the rogue key `pk₂ = skAdv • g₁ - pk` (as
@@ -659,33 +538,14 @@ theorem aggregateVerify_naiveBLS_roguePair (P : BiDecodablePairingGroupFamily)
     let sigAg := P.G₀.smul (dn, skAdv, P.G₀.encode dn (H dn msg))
     naiveBLSAggregateVerify P d H (encProd encUnary P.G₀.encDesc (n, dn))
       [pk, pk₂] [msg, msg] sigAg = true := by
-  set q := P.G₀.order (d n)
-  have : NeZero q := ⟨(P.G₀.prime_order (d n)).ne_zero⟩
-  set g₁ := P.G₁.generator (d n)
-  have hinvW : P.G₁.smul (d n, q - 1, P.G₁.encode (d n) u) = P.G₁.encode (d n) (-u) := by
-    rw [P.G₁.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul]
-  have hfold :
-      ([encProd encUnary encBits (n, P.G₁.encode (d n) u),
-          encProd encUnary encBits (n, P.G₁.encode (d n) ((skAdv : ZMod q) • g₁ + (-u)))].zip
-          [msg, msg]).foldl
-        (blsAggregateVerifyStep P d H n) (some (P.GT.encode (d n) 0)) =
-        some (P.GT.encode (d n) (P.pair (d n) ((skAdv : ZMod q) • H (d n) msg) g₁)) := by
-    rw [List.zip_cons_cons, List.zip_cons_cons, List.zip_nil_right, List.foldl_cons,
-      blsAggregateVerifyStep_encode, List.foldl_cons, blsAggregateVerifyStep_encode, List.foldl_nil]
-    dsimp only [g₁]
-    congr 2
-    simp only [zero_add, ← map_add, add_add_neg_cancel'_right, LinearMap.map_smul,
-      LinearMap.smul_apply]
-  dsimp only
-  rw [P.G₁.smul_encode (d n) skAdv g₁, hinvW, P.G₁.add_encode, P.G₀.smul_encode]
+  have : NeZero (P.G₀.order (d n)) := ⟨(P.G₀.prime_order (d n)).ne_zero⟩
   dsimp only [naiveBLSAggregateVerify]
-  rw [blsAggregateVerifyStep_eq] at hfold
-  rw [blsParamIdx_enc, hfold]
-  dsimp only [g₁]
-  have hsig : P.isElem₀ (d n, P.G₀.encode (d n) ((skAdv : ZMod q) • H (d n) msg)) = true :=
-    P.toDecodableG₀.isElem_encode (d n) _
-  simp only [hsig, P.pairEncoded_encode, Bool.and_eq_true, beq_iff_eq,
-    List.length_cons, and_self]
+  rw [blsParamIdx_enc]
+  simp only [P.G₁.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, P.G₁.add_encode,
+    P.G₀.smul_encode, List.zip_cons_cons, List.zip_nil_right, List.foldl_cons, List.foldl_nil,
+    Decoder.decode_enc, Option.elim_some, blsIsElem₀_encode, blsIsElem₁_encode, beq_self_eq_true,
+    Bool.and_self, ↓reduceIte, P.pairEncoded_encode, P.GT.add_encode, zero_add, ← map_add,
+    add_add_neg_cancel'_right, LinearMap.map_smul, LinearMap.smul_apply, List.length_cons]
 
 /-- At every security parameter `n`, `rogueKeyForger` wins Attack Game 15.2 against `naiveBLS`
 with exact success probability `1`. -/
@@ -699,27 +559,12 @@ theorem succProbability_asigGame_rogueKeyForger (P : BiDecodablePairingGroupFami
         (ProbComp.eval ((naiveBLS P d hd H hH).asigGame
           (rogueKeyForger P.toPairingGroupFamily d H skAdv msg) n)) =
       1 := by
-  have hall : ∀ α : ℕ,
-      let dn := d n
-      let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
-      let pk := encProd encUnary encBits (n, pkWord)
-      let pk₂ := encProd encUnary encBits (n, P.G₁.add (dn,
-        P.G₁.smul (dn, skAdv, P.G₁.encode dn (P.G₁.generator dn)),
-        P.G₁.smul (dn, P.G₀.order dn - 1, pkWord)))
-      let sigAg := P.G₀.smul (dn, skAdv, P.G₀.encode dn (H dn msg))
-      ((naiveBLS P d hd H hH).aggregateVerify (encProd encUnary P.G₀.encDesc (n, dn))
-        [pk, pk₂] [msg, msg] sigAg && asigFresh pk [pk, pk₂] [msg, msg] []) = true := by
-    intro α
-    dsimp only
-    rw [P.G₁.smul_encode, naiveBLS_aggregateVerify_eq, aggregateVerify_naiveBLS_roguePair]
-    simp [asigFresh]
-  have hdec : ∀ w, (Decoder.unary.pair Decoder.bits).decode (encProd encUnary encBits (n, w)) =
-      (n, w) := fun w => Decoder.decode_enc _ _
   rw [Game.succProbability_eq_one_iff]
   simp only [asigGame, naiveBLS, blsBase, rogueKeyForger, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.runState_pure, StateT.run_pure, PMF.bind_bind, PMF.pure_bind, hdec]
+    ProbOracleComp.runState_pure, StateT.run_pure, PMF.bind_bind, PMF.pure_bind, Decoder.decode_enc]
   drop_uniform with α
-  exact congrArg PMF.pure (hall α)
+  rw [P.G₁.smul_encode, aggregateVerify_naiveBLS_roguePair]
+  simp [asigFresh]
 
 /-- **Attack Game 15.2 / Definition 15.5 refutation ([BonehShoup2023], Section 15.5.2.2, p. 632):**
 naive BLS aggregate signatures (without message augmentation or proofs of possession) are
@@ -730,16 +575,11 @@ theorem not_asig_naiveBLS (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
     (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
       (encProd P.G₀.encDesc encBits) encBits) :
-    ¬ (naiveBLS P d hd H hH).ASIG := by
-  intro hASIG
-  have hA := isOraclePPT_rogueKeyForger P.toPairingGroupFamily hd hH 1 []
-  have hneg := hASIG.negligible_succProbability (rogueKeyForger P.toPairingGroupFamily d H 1 []) hA
-  have hone : ∀ n, (1 : ℝ≥0) ≤
-      Game.succProbability
-        (ProbComp.eval ((naiveBLS P d hd H hH).asigGame
-          (rogueKeyForger P.toPairingGroupFamily d H 1 []) n)) :=
+    ¬ (naiveBLS P d hd H hH).ASIG := fun hASIG =>
+  not_negligible_const one_ne_zero <| negligible_of_le
+    (hASIG.negligible_succProbability _
+      (isOraclePPT_rogueKeyForger P.toPairingGroupFamily hd hH 1 []))
     fun n => (succProbability_asigGame_rogueKeyForger P hd hH 1 [] n).ge
-  exact not_negligible_const one_ne_zero (negligible_of_le hneg hone)
 
 end WordAggregateSignatureScheme
 

@@ -119,29 +119,6 @@ namespace Cslib.Crypto.PrimeOrderGroupFamily
 open Probability Probability.ControlTime Encryption Game Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### Finite-control KDF predicate -/
-
-section PrepareAndKDF
-
-private theorem exists_withinControlProfile_kemToKDFDistinguisher {F : PrimeOrderGroupFamily} :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (distinguisher : Distinguisher),
-        WithinDistinguisherControl n B distinguisher →
-        WithinKDFControl F n (prepareControlProfile kGlue sGlue c d B)
-          (F.kemToKDFDistinguisher distinguisher) := by
-  have hprep : ComputableInPolyTime
-      (fun x : F.KDFInput =>
-        (x.secParam,
-          encProd encBits (encProd encBits encBits)
-            (encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic),
-              (x.key, F.encode x.groupParameters x.rightPublic))))
-      F.encKDFInput (encProd encUnary encBits) := by
-    realize_ppt
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ := exists_withinControlProfile_prepare hprep
-  exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B D hD => hmap n B _ hD⟩
-
-end PrepareAndKDF
-
 /-! ### Finite-control IND-CPA transfers for multiplicative and bit ElGamal -/
 
 section MultiplicativeElGamal
@@ -168,23 +145,6 @@ private def elGamalPost (F : PrimeOrderGroupFamily) {Msg : Type}
       (encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic))
       choice.msg₀ choice.msg₁ && b
 
-private theorem computableInPolyTime_elGamalPrepGuess {F : PrimeOrderGroupFamily}
-    {Msg : Type} {encMsg : Msg ↪ List Bool} {encodeMsg : F.Desc → Msg → List Bool}
-    (hencMsg : ComputableInPolyTime (fun p : F.Desc × Msg => encodeMsg p.1 p.2)
-      (encProd F.encDesc encMsg) encBits) (bit : Bool) :
-    ComputableInPolyTime (elGamalPrepGuess F encodeMsg bit)
-      (encProd (encProd F.encDDHInput (encChoiceOut encMsg)) (encFinEnum Unit)) encGuessInput := by
-  cases bit <;> realize_ppt [elGamalPrepGuess]
-
-private theorem computableInPolyTime_elGamalPost {F : PrimeOrderGroupFamily}
-    {Msg : Type} {encMsg : Msg ↪ List Bool} {valid : ℕ → List Bool → Msg → Msg → Bool}
-    (hvalid : ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
-      (encChallengePairInput encMsg) encBool) :
-    ComputableInPolyTime (elGamalPost F valid)
-      (encProd (encProd (encProd F.encDDHInput (encChoiceOut encMsg)) (encFinEnum Unit)) encBool)
-      encBool := by
-  realize_ppt [elGamalPost]
-
 /-- Explicit finite-control bound for `F.elGamalMsgToDDHDistinguisher valid encodeMsg`: fixed
 reduction overheads `(kGlue, sGlue, c, d)` independent of `adversary`, `n`, and `bit` lift any
 `WithinStageControl` adversary to `WithinDDHControl F`. -/
@@ -201,22 +161,22 @@ theorem exists_withinControlProfile_elGamalMsgToDDHDistinguisher {F : PrimeOrder
         WithinDDHControl F n (twoStageWrapperControlProfile kGlue sGlue c d B)
           (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hwrap⟩ := exists_twoStageWrapper_bool_controlTime
-    (hpost := computableInPolyTime_elGamalPost hvalid)
+    (encMsg := encMsg) (encΓ := encFinEnum Unit)
+    (post := elGamalPost F valid) (hpost := by realize_ppt [elGamalPost])
     (prepChoose := elGamalPrepChoose F) (glue := fun _ _ => (pure () : ProbComp Unit))
     (prepGuess := fun bit => elGamalPrepGuess F encodeMsg bit)
     (by realize_ppt [elGamalPrepChoose]) (fun _ => by realize_ppt)
-    (fun bit => computableInPolyTime_elGamalPrepGuess hencMsg bit)
+    (fun bit => by cases bit <;> realize_ppt [elGamalPrepGuess])
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B bit hA =>
     (hwrap n adversary B bit hA).congr fun x => ?_⟩
   simp only [elGamalMsgToDDHDistinguisher, elGamalPrepChoose, elGamalPrepGuess, elGamalPost,
     ProbComp.eval_bind, ProbComp.eval_pure]
   refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : valid x.secParam
+  cases valid x.secParam
       (encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic))
-      choice.msg₀ choice.msg₁
-  · simp only [hv, Bool.true_and, ↓reduceIte, PMF.pure_bind, PMF.bind_pure]
-  · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_const,
-      ProbComp.eval_pure]
+      choice.msg₀ choice.msg₁ <;>
+    simp only [Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_pure,
+      PMF.bind_const, ProbComp.eval_pure]
 
 /-- Ideal-exponent intermediate step toward [BonehShoup2023], Exercise 11.5(a) (p. 459), not the
 cited strict-PPT result: finite-control concrete IND-CPA transfer for `F.elGamalMsgCPAGameOn`
@@ -240,13 +200,31 @@ theorem indcpaControlWithin_elGamalMsgCPAGameOn_ideal {F : PrimeOrderGroupFamily
       fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
     exists_withinControlProfile_elGamalMsgToDDHDistinguisher hvalid hencMsg
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA => ?_⟩
-  refine (F.advantage_elGamalMsgCPAGameOn_le_ideal valid encodeMsg setup adversary n
-    (hsound n)).trans ?_
-  dsimp only
-  rw [two_mul]
-  exact add_le_add (hDDH n _ _ (htime n adversary B false hA))
-    (hDDH n _ _ (htime n adversary B true hA))
+  exact ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    (F.advantage_elGamalMsgCPAGameOn_le_ideal valid encodeMsg setup adversary n (hsound n)).trans
+      ((add_le_add (hDDH n _ _ (htime n adversary B false hA))
+        (hDDH n _ _ (htime n adversary B true hA))).trans_eq (two_mul _).symm)⟩
+
+private theorem advantage_gameOn_elGamal_le_of_ddh {F : PrimeOrderGroupFamily} {Msg : Type}
+    {valid : ℕ → List Bool → Msg → Msg → Bool} {encodeMsg : F.Desc → Msg → List Bool}
+    {desc : ℕ → F.Desc}
+    (hsound : F.AdmitsGroupElementsOn (fun n => PMF.pure (desc n)) encodeMsg valid)
+    (adversary : AdversaryOf Msg) (n : ℕ) {ε : ℝ≥0}
+    (h : ∀ bit, Game.advantage
+      (F.ddhRealGame (fun m => PMF.pure (desc m))
+        (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) n)
+      (F.ddhRandomGame (fun m => PMF.pure (desc m))
+        (F.elGamalMsgToDDHDistinguisher valid encodeMsg adversary bit) n) ≤ ε) :
+    Game.advantage
+      (ProbComp.eval (gameOn valid (F.elGamalKeyGenProb desc)
+        (F.elGamalEncryptProb encodeMsg desc) adversary false n))
+      (ProbComp.eval (gameOn valid (F.elGamalKeyGenProb desc)
+        (F.elGamalEncryptProb encodeMsg desc) adversary true n)) ≤ 2 * ε + 4 / 2 ^ n :=
+  ((Game.advantage_four_hop_le
+    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid encodeMsg desc adversary false n)
+    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid encodeMsg desc adversary true n)).trans
+    (add_le_add (add_le_add le_rfl ((F.advantage_elGamalMsgCPAGameOn_le_ideal valid encodeMsg _
+      adversary n (hsound n)).trans (add_le_add (h false) (h true)))) le_rfl)).trans_eq (by ring)
 
 /-- **Finite-control concrete `(k, s, t, ε)` IND-CPA transfer for native multiplicative ElGamal**
 (`F.elGamalKeyGenProb desc`, `F.elGamalEncryptProb encodeMsg desc`; formal adaptation of
@@ -277,33 +255,11 @@ theorem indcpaControlWithin_elGamalEncryptProb {F : PrimeOrderGroupFamily}
             adversary true n))
       (WithinStageControl encMsg)
       fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 4 / 2 ^ n := by
-  obtain ⟨kGlue, sGlue, c, d, hid⟩ :=
-    indcpaControlWithin_elGamalMsgCPAGameOn_ideal hDDH hvalid hsound hencMsg
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA => ?_⟩
-  have hfour := Game.advantage_four_hop_le
-    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid encodeMsg desc adversary false n)
-    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid encodeMsg desc adversary true n)
-  have hmid := hid n B adversary hA
-  dsimp only at hmid ⊢
-  calc
-    Game.advantage _ _
-      ≤ 2 / 2 ^ n +
-          Game.advantage
-            (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m)) adversary false n)
-            (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m)) adversary true n) +
-          2 / 2 ^ n := hfour
-    _ ≤ 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 4 / 2 ^ n := by
-        have hring : (2 / 2 ^ n + 2 / 2 ^ n : ℝ≥0) = 4 / 2 ^ n := by ring
-        calc
-          _ = Game.advantage
-                (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m))
-                  adversary false n)
-                (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m))
-                  adversary true n) +
-              (2 / 2 ^ n + 2 / 2 ^ n) := by ring
-          _ ≤ 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 4 / 2 ^ n := by
-              rw [hring]
-              exact add_le_add hmid le_rfl
+  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
+    exists_withinControlProfile_elGamalMsgToDDHDistinguisher hvalid hencMsg
+  exact ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    advantage_gameOn_elGamal_le_of_ddh hsound adversary n fun bit =>
+      hDDH n _ _ (htime n adversary B bit hA)⟩
 
 /-- Scalar finite-control concrete IND-CPA transfer for native multiplicative ElGamal
 (`WithinStageControlUpTo` and `StageControlBudgets`), under `WithinControlProfileUpTo` DDH
@@ -337,31 +293,10 @@ theorem indcpaControlWithin_upTo_elGamalEncryptProb {F : PrimeOrderGroupFamily}
         2 * ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) + 4 / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ :=
     exists_withinControlProfile_elGamalMsgToDDHDistinguisher hvalid hencMsg
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA => ?_⟩
-  have hfour := Game.advantage_four_hop_le
-    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid encodeMsg desc adversary false n)
-    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid encodeMsg desc adversary true n)
-  have hid := F.advantage_elGamalMsgCPAGameOn_le_ideal valid encodeMsg
-    (fun m => PMF.pure (desc m)) adversary n (hsound n)
-  have hddh (bit : Bool) := hDDH n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
-    (fun B' hB' => htime n adversary B' bit hB') hA)
-  have hring : (2 / 2 ^ n + 2 / 2 ^ n : ℝ≥0) = 4 / 2 ^ n := by ring
-  dsimp only
-  calc
-    Game.advantage _ _
-      ≤ 2 / 2 ^ n +
-          Game.advantage
-            (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m)) adversary false n)
-            (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m)) adversary true n) +
-          2 / 2 ^ n := hfour
-    _ = Game.advantage
-          (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m)) adversary false n)
-          (F.elGamalMsgCPAGameOn valid encodeMsg (fun m => PMF.pure (desc m)) adversary true n) +
-        4 / 2 ^ n := by rw [← hring]; ring
-    _ ≤ 2 * ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
-          4 / 2 ^ n := by
-        rw [two_mul]
-        exact add_le_add (hid.trans (add_le_add (hddh false) (hddh true))) le_rfl
+  exact ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    advantage_gameOn_elGamal_le_of_ddh hsound adversary n fun bit =>
+      hDDH n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
+        (fun B' hB' => htime n adversary B' bit hB') hA)⟩
 
 /-- Finite-control concrete IND-CPA transfer for bit ElGamal (`F.encodeBit`) over deterministic
 `desc : ℕ → F.Desc` (cf. [BonehShoup2023], Exercise 11.5(a), p. 459). -/
@@ -485,25 +420,21 @@ theorem kemControlWithin_hashedElGamalEncapsProb {F : PrimeOrderGroupFamily}
         fun n B =>
           εDDH n (prepareControlProfile kD sD cD dD B) +
             εKDF n (prepareControlProfile kK sK cK dK B) + 4 / 2 ^ n := by
-  have hprepD : ComputableInPolyTime
-      (fun x : F.DDHInput =>
-        (x.secParam,
-          encProd encBits (encProd encBits encBits)
-            (encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic),
-              (H (x.groupParameters, F.encode x.groupParameters x.candidateShared),
-                F.encode x.groupParameters x.rightPublic))))
-      F.encDDHInput (encProd encUnary encBits) := by
-    have _ := hH
-    realize_ppt
-  obtain ⟨kD, sD, cD, dD, -, -, hKemToDdh⟩ := exists_withinControlProfile_prepare hprepD
-  obtain ⟨kK, sK, cK, dK, -, -, hKemToKdf⟩ :=
-    exists_withinControlProfile_kemToKDFDistinguisher (F := F)
-  refine ⟨kD, sD, cD, dD, kK, sK, cK, dK, fun n B D hD => ?_⟩
-  have hddhCtrl : WithinDDHControl F n (prepareControlProfile kD sD cD dD B)
-      (F.kemToDDHDistinguisher H D) := hKemToDdh n B (fun x => D x.1 x.2) hD
-  have hkdfCtrl := hKemToKdf n B D hD
-  refine (F.advantage_kemGame_hashedElGamalEncapsProb_le keyLen H desc D n).trans ?_
-  exact add_le_add (add_le_add (hDDH n _ _ hddhCtrl) (hKDF n _ _ hkdfCtrl)) le_rfl
+  obtain ⟨kD, sD, cD, dD, -, -, hDdh⟩ := exists_withinControlProfile_prepare (output := encBool)
+    (prep := fun x : F.DDHInput => (x.secParam, encProd encBits (encProd encBits encBits)
+      (encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic),
+        (H (x.groupParameters, F.encode x.groupParameters x.candidateShared),
+          F.encode x.groupParameters x.rightPublic))))
+    (input := F.encDDHInput) (target := encProd encUnary encBits) (by realize_ppt)
+  obtain ⟨kK, sK, cK, dK, -, -, hKdf⟩ := exists_withinControlProfile_prepare (output := encBool)
+    (prep := fun x : F.KDFInput => (x.secParam, encProd encBits (encProd encBits encBits)
+      (encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic),
+        (x.key, F.encode x.groupParameters x.rightPublic))))
+    (input := F.encKDFInput) (target := encProd encUnary encBits) (by realize_ppt)
+  exact ⟨kD, sD, cD, dD, kK, sK, cK, dK, fun n B D hD =>
+    (F.advantage_kemGame_hashedElGamalEncapsProb_le keyLen H desc D n).trans
+      (add_le_add (add_le_add (hDDH n _ _ (hDdh n B (fun x => D x.1 x.2) hD))
+        (hKDF n _ _ (hKdf n B _ hD))) le_rfl)⟩
 
 /-- **Finite-control concrete IND-CPA transfer for the $\mathcal{E}'_{\mathrm{EG}}$ KEM–DEM hybrid
 Hashed ElGamal scheme** (`hybridEncrypt (F.hashedElGamalEncapsProb H desc) encryptSym`; formal
@@ -555,7 +486,7 @@ theorem indcpaControlWithin_hybrid_hashedElGamal {F : PrimeOrderGroupFamily}
   obtain ⟨kT, sT, cT, dT, kC, sC, cC, dC, kG, sG, cG, dG, hhyb⟩ :=
     indcpaControlWithin_hybrid hkem hDEM (F.isPPTOn_elGamalKeyGenProb hdesc)
       (F.isPPTOn_hashedElGamalEncapsProb hH hdesc) hencryptSym
-  refine ⟨kD, sD, cD, dD, kK, sK, cK, dK, kT, sT, cT, dT, kC, sC, cC, dC, kG, sG, cG, dG,
+  exact ⟨kD, sD, cD, dD, kK, sK, cK, dK, kT, sT, cT, dT, kC, sC, cC, dC, kG, sG, cG, dG,
     fun n B adversary hA => (hhyb n B adversary hA).trans_eq (by dsimp only; ring)⟩
 
 end HashedElGamal
@@ -584,22 +515,14 @@ theorem isPPT_elGamalZeroExponentAdversary (F : PrimeOrderGroupFamily) {desc : �
   ⟨by realize_ppt [elGamalZeroExponentAdversary],
    by
      have _ := F.computableInPolyTime_encodeBit
-     have _ := hdesc
      realize_ppt [elGamalZeroExponentAdversary]⟩
-
-private theorem zeroExp_hzero (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (c : ZMod (F.order d)) : c • F.generator d = 0 ↔ c = 0 := by
-  simpa [zero_smul] using (F.smul_generator_bijective d).injective.eq_iff (b := 0)
 
 private theorem zeroExp_disj_eq_false (F : PrimeOrderGroupFamily) (d : F.Desc)
     (α β : ZMod (F.order d)) :
     ((decide (α • F.generator d = 0) || decide (β • F.generator d = 0)) &&
       decide ((α * β) • F.generator d = F.generator d)) = false := by
-  by_cases hα : α = 0
-  · simp [hα, (F.generator_ne_zero d).symm]
-  · by_cases hβ : β = 0
-    · simp [hβ, (F.generator_ne_zero d).symm]
-    · simp [hα, hβ, F.generator_ne_zero d]
+  by_cases hα : α = 0 <;> by_cases hβ : β = 0 <;>
+    simp [hα, hβ, F.generator_ne_zero d, (F.generator_ne_zero d).symm]
 
 private theorem prob_elGamalMsgCPAGameOn_zeroExp_false (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (n : ℕ) :
@@ -625,28 +548,16 @@ theorem inv_order_le_advantage_elGamalMsgCPAGameOn_zeroExp (F : PrimeOrderGroupF
   simp only [Game.succProbability, elGamalMsgCPAGameOn, elGamalZeroExponentAdversary, pmf_norm,
     Bool.false_eq_true, ↓reduceIte, dropDelimited_encProd_encBits, undelimit_encProd_encBits,
     F.encodeBit_eq_encode_bitElement, bitElement, F.add_encode,
-    (F.encode_injective (desc n)).eq_iff, zeroExp_hzero]
-  have hbody (α β : ZMod (F.order (desc n))) :
-      ((decide (α = 0) || decide (β = 0)) &&
-        decide ((α * β) • F.generator (desc n) + F.generator (desc n) =
-          F.generator (desc n))) =
-        decide (α = 0 ∨ β = 0) := by
-    by_cases hα : α = 0 <;> by_cases hβ : β = 0 <;> simp [hα, hβ]
-  simp_rw [hbody]
+    (F.encode_injective (desc n)).eq_iff, smul_eq_zero, F.generator_ne_zero, or_false,
+    add_eq_right, mul_eq_zero, ← Bool.decide_or, Bool.and_self]
   rw [Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal, ZMod.card]
-  have hpos : (1 : ℝ≥0) ≤ F.order (desc n) := by
-    exact_mod_cast (F.prime_order (desc n)).one_lt.le
-  have hne : (F.order (desc n) : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (F.prime_order (desc n)).ne_zero
-  calc
-    (F.order (desc n) : ℝ≥0)⁻¹
-      = (F.order (desc n) : ℝ≥0) / (F.order (desc n) : ℝ≥0) ^ 2 := by
-        rw [sq, div_mul_eq_div_div, div_self hne, one_div]
-    _ ≤ (2 * (F.order (desc n) : ℝ≥0) - 1) / (F.order (desc n) : ℝ≥0) ^ 2 :=
-        div_le_div_of_nonneg_right
-          (le_tsub_of_add_le_left
-            ((add_le_add_left hpos (F.order (desc n) : ℝ≥0)).trans_eq (two_mul _).symm))
-          (sq_nonneg _)
+  have hqN := (F.prime_order (desc n)).two_le
+  have hq : (2 : ℝ) ≤ F.order (desc n) := by exact_mod_cast hqN
+  rw [← NNReal.coe_le_coe, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_pow,
+    NNReal.coe_sub (by exact_mod_cast (by omega : 1 ≤ 2 * F.order (desc n)))]
+  push_cast
+  field_simp
+  nlinarith
 
 private theorem prob_gameOn_elGamalBit_zeroExp_false (F : PrimeOrderGroupFamily)
     (desc : ℕ → F.Desc) (n : ℕ) :
@@ -669,33 +580,12 @@ theorem inv_order_sub_le_advantage_gameOn_elGamalBit_zeroExp (F : PrimeOrderGrou
       Encryption.advantage
         (game (F.elGamalKeyGenProb desc) (F.elGamalEncryptProb F.encodeBit desc)
           (elGamalZeroExponentAdversary F desc)) n := by
-  have hid := F.inv_order_le_advantage_elGamalMsgCPAGameOn_zeroExp desc n
-  have hhop := F.advantage_gameOn_elGamalMsgCPAGameOn_le (fun _ _ _ _ => true) F.encodeBit desc
-    (elGamalZeroExponentAdversary F desc) true n
-  rw [prob_elGamalMsgCPAGameOn_zeroExp_false, Game.advantage_comm, Game.advantage_pure_false] at hid
-  rw [Encryption.advantage, prob_gameOn_elGamalBit_zeroExp_false, Game.advantage_comm,
-    Game.advantage_pure_false]
-  rw [← Game.advantage_pure_false] at hid ⊢
-  have htri :
-      Game.advantage
-        (F.elGamalMsgCPAGameOn (fun _ _ _ _ => true) F.encodeBit (fun k => PMF.pure (desc k))
-          (elGamalZeroExponentAdversary F desc) true n)
-        (PMF.pure false) ≤
-      Game.advantage
-        (ProbComp.eval
-          (gameOn (fun _ _ _ _ => true) (F.elGamalKeyGenProb desc)
-            (F.elGamalEncryptProb F.encodeBit desc) (elGamalZeroExponentAdversary F desc) true n))
-        (PMF.pure false) + 2 / 2 ^ n := by
-    have htr := Game.advantage_triangle
-      (F.elGamalMsgCPAGameOn (fun _ _ _ _ => true) F.encodeBit (fun k => PMF.pure (desc k))
-        (elGamalZeroExponentAdversary F desc) true n)
-      (ProbComp.eval
-        (gameOn (fun _ _ _ _ => true) (F.elGamalKeyGenProb desc)
-          (F.elGamalEncryptProb F.encodeBit desc) (elGamalZeroExponentAdversary F desc) true n))
-      (PMF.pure false)
-    rw [add_comm _ (2 / 2 ^ n)]
-    exact htr.trans (add_le_add ((Game.advantage_comm _ _).trans_le hhop) le_rfl)
-  exact tsub_le_iff_right.mpr (hid.trans htri)
+  refine tsub_le_iff_right.mpr
+    ((F.inv_order_le_advantage_elGamalMsgCPAGameOn_zeroExp desc n).trans ?_)
+  rw [Encryption.advantage, prob_elGamalMsgCPAGameOn_zeroExp_false,
+    ← prob_gameOn_elGamalBit_zeroExp_false]
+  exact (Game.advantage_triangle _ _ _).trans
+    (add_le_add le_rfl (F.advantage_gameOn_elGamalMsgCPAGameOn_le _ F.encodeBit desc _ true n))
 
 /-- Concrete refutation for bit ElGamal (`Game.IndistinguishableWithin.not_of_lt`): for any group
 schedule `desc : ℕ → F.Desc` and parameter `n`, no finite-control IND-CPA bound strictly below
@@ -733,46 +623,13 @@ theorem advantage_kemGame_constKdf (F : PrimeOrderGroupFamily) (desc : ℕ → F
           (F.hashedElGamalEncapsProb (fun _ => List.replicate k false) desc)
           (constKdfKEMDistinguisher k) n)) =
       1 - (1 : ℝ≥0) / 2 ^ k := by
-  have hreal :
-      ProbComp.eval
-        (kemRealGame (F.elGamalKeyGenProb desc)
-          (F.hashedElGamalEncapsProb (fun _ => List.replicate k false) desc)
-          (constKdfKEMDistinguisher k) n) = PMF.pure true := by
-    simp [kemRealGame, kemRealGameWith, hashedElGamalEncapsProb, constKdfKEMDistinguisher,
-      pmf_norm, PMF.map]
-  have hideal :
-      ProbComp.eval
-        (kemIdealGame (fun _ => k) (F.elGamalKeyGenProb desc)
-          (F.hashedElGamalEncapsProb (fun _ => List.replicate k false) desc)
-          (constKdfKEMDistinguisher k) n) =
-        (Cslib.BitString.uniformList k).map fun pad =>
-          decide (pad = List.replicate k false) := by
-    simp [kemIdealGame, kemIdealGameWith, kemRealGameWith, constKdfKEMDistinguisher,
-      Cslib.BitString.eval_sampleList, pmf_norm, PMF.map]
-  rw [hreal, hideal, Game.advantage, show Game.succProbability (PMF.pure true) = 1 by
-      simp [Game.succProbability],
-    Game.succProbability, Probability.PMF.map_decide_eq_apply_true]
-  have hunif :
-      ((Cslib.BitString.uniformList k) (List.replicate k false)).toNNReal =
-        (1 : ℝ≥0) / 2 ^ k := by
-    have hmap := Cslib.BitString.uniformList_map_apply id k (List.replicate k false)
-    simp only [PMF.map_id, id_eq] at hmap
-    have hcard :
-        (Finset.univ.filter fun r : Fin k → Bool =>
-          List.ofFn r = List.replicate k false).card = 1 := by
-      rw [Finset.card_eq_one]
-      refine ⟨fun _ => false, Finset.eq_singleton_iff_unique_mem.mpr ⟨?_, fun r hr => ?_⟩⟩
-      · simp
-      · exact List.ofFn_injective ((Finset.mem_filter.mp hr).2.trans (by simp))
-    have hunifE : (Cslib.BitString.uniformList k) (List.replicate k false) =
-        ((2 : ℝ≥0∞) ^ k)⁻¹ := by
-      rw [hmap, hcard, Nat.cast_one, one_div]
-    rw [hunifE]
-    ennreal_to_nnreal [one_div]
-  rw [hunif]
-  have hle : (1 : ℝ≥0) / 2 ^ k ≤ 1 := div_le_self zero_le_one (one_le_pow₀ (by norm_num))
-  rw [← NNReal.coe_inj, coe_nnDist, NNReal.dist_eq, NNReal.coe_sub hle,
-    abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr hle))]
+  simp only [kemRealGame, kemRealGameWith, kemIdealGame, kemIdealGameWith, hashedElGamalEncapsProb,
+    constKdfKEMDistinguisher, encKEMChallenge, dropDelimited_encProd, undelimit_encProd,
+    encBits_apply, Cslib.BitString.eval_sampleList, pmf_norm, PMF.bind_const, decide_true,
+    Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
+    Probability.PMF.bind_pure_decide_eq_apply_true', Cslib.BitString.uniformList_apply,
+    List.length_replicate, ↓reduceIte]
+  ennreal_to_nnreal [one_div]
 
 /-- Refute any concrete KEM bound strictly below `1 - 2⁻ᵏ` under constant KDF. -/
 theorem not_kemControlWithin_constKdf (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
@@ -811,33 +668,17 @@ theorem advantage_hybrid_constKdf_eq_one (F : PrimeOrderGroupFamily) (desc : ℕ
         (hybridEncrypt (F.hashedElGamalEncapsProb (fun _ => List.replicate (k + 1) false) desc)
           (otpKeyWordEncrypt (fun _ => k + 1)))
         (constKdfHybridAdversary k)) n = 1 := by
-  have hzeroXor (m : List Bool) (hm : m.length = k + 1) :
+  have hzero (m : List Bool) (hm : m.length = k + 1) :
       Cslib.BitString.listXor (k + 1) [List.replicate (k + 1) false, m] = m := by
-    have hz : Cslib.BitString.ofList (k + 1) (List.replicate (k + 1) false) = 0 := by
-      ext i
-      simp [Cslib.BitString.ofList, Bool.zero_eq_false, i.isLt]
-    rw [Cslib.BitString.listXor_pair, hz, zero_add, Cslib.BitString.ofFn_ofList hm]
-  have hfalse :
-      ProbComp.eval
-        (game (F.elGamalKeyGenProb desc)
-          (hybridEncrypt (F.hashedElGamalEncapsProb (fun _ => List.replicate (k + 1) false) desc)
-            (otpKeyWordEncrypt (fun _ => k + 1)))
-          (constKdfHybridAdversary k) false n) = PMF.pure false := by
-    have h0 := hzeroXor (List.replicate (k + 1) false) List.length_replicate
-    simp only [game, gameOn, hybridEncrypt, hashedElGamalEncapsProb, otpKeyWordEncrypt,
-      constKdfHybridAdversary, pmf_norm, ↓reduceIte, Bool.false_eq_true,
-      dropDelimited_encProd_encBits, h0, PMF.bind_const]
-    simp [List.replicate_succ]
-  have htrue :
-      ProbComp.eval
-        (game (F.elGamalKeyGenProb desc)
-          (hybridEncrypt (F.hashedElGamalEncapsProb (fun _ => List.replicate (k + 1) false) desc)
-            (otpKeyWordEncrypt (fun _ => k + 1)))
-          (constKdfHybridAdversary k) true n) = PMF.pure true := by
-    have h1 := hzeroXor (true :: List.replicate k false) (by simp)
-    simp [game, gameOn, hybridEncrypt, hashedElGamalEncapsProb, otpKeyWordEncrypt,
-      constKdfHybridAdversary, pmf_norm, h1, PMF.map]
-  simp [Encryption.advantage, Game.succProbability, hfalse, htrue]
+    rw [Cslib.BitString.listXor_pair, show Cslib.BitString.ofList (k + 1)
+        (List.replicate (k + 1) false) = 0 from funext fun i => by
+      simp [Cslib.BitString.ofList, Bool.zero_eq_false, i.isLt],
+      zero_add, Cslib.BitString.ofFn_ofList hm]
+  simp only [Encryption.advantage, game, gameOn, hybridEncrypt, hashedElGamalEncapsProb,
+    otpKeyWordEncrypt, constKdfHybridAdversary, pmf_norm, ↓reduceIte, Bool.false_eq_true,
+    dropDelimited_encProd_encBits, hzero (List.replicate (k + 1) false) List.length_replicate,
+    hzero (true :: List.replicate k false) (by simp), PMF.bind_const]
+  simp [Game.succProbability, List.replicate_succ]
 
 /-- Refute every concrete hybrid IND-CPA bound strictly below `1` under a constant KDF. -/
 theorem not_indcpaControlWithin_hybrid_constKdf (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
