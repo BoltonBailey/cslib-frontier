@@ -31,6 +31,9 @@ This is original infrastructure, not a cited result.
 
 * `Cslib.Crypto.Protocols.MPC.stepsEvalWith_noOracle_eq_pure`: evaluating a `noOracleSpec`
   execution in `noOracleWorld` is `PMF.pure (stepsExecDet steps st)`.
+* `Cslib.Crypto.Protocols.MPC.protocol_evalWith_noOracle_eq`: evaluating a `noOracleSpec`
+  protocol in `noOracleWorld` equals mapping deterministic honest views and outputs over
+  `OracleComp.pi proto.sampleCoins`.
 -/
 
 public section
@@ -69,5 +72,18 @@ theorem stepsEvalWith_noOracle_eq_pure {m : ℕ} {State Out : Fin m → Type}
     (proto : Protocol m noOracleSpec sc In Coins Out) (x : (i : Fin m) → In i)
     (r : (i : Fin m) → Coins i) (i : Fin m) : Out i :=
   proto.outputOfView i (protocolViewDet proto x r i)
+
+/-- Evaluating a no-oracle `MPC.Protocol` in `noOracleWorld` on inputs `inputs` equals mapping
+deterministic honest views and outputs over `OracleComp.pi proto.sampleCoins`. -/
+theorem protocol_evalWith_noOracle_eq {m : ℕ} {sc : Schedule m noOracleSpec}
+    {In Coins Out : Fin m → Type} (proto : Protocol m noOracleSpec sc In Coins Out)
+    (inputs : (i : Fin m) → In i) :
+    proto.evalWith noOracleWorld inputs =
+      (ProbComp.eval (OracleComp.pi proto.sampleCoins)).map fun coins =>
+        (fun i => protocolViewDet proto inputs coins i,
+         fun i => protocolOutDet proto inputs coins i) := by
+  rw [Protocol.evalWith_eq]
+  simp_rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map]
+  rfl
 
 end Cslib.Crypto.Protocols.MPC

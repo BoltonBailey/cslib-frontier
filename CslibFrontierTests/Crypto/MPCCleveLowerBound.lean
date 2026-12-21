@@ -812,6 +812,28 @@ example :
   · intro _
     rfl
 
+/-- Regression check exercising the exported `NoOracle` and `CleveMultiparty` helpers
+(`protocol_evalWith_noOracle_eq` on non-`Unit` inputs, `stepsExecQuit_ge_length` at and after
+`sc.length`, and `card_corruptCoalition_halfSide_le`). -/
+example (s : AbortStrategy seqXor3Schedule.length) (corrupt : Fin 3 → Bool)
+    (st : (i : Fin 3) → Unit × Bool) :
+    let p : Protocol 2 noOracleSpec [] (fun _ => Bool) (fun _ => Unit) (fun _ => Bool) :=
+      ⟨fun _ => pure (), .done fun _ x => x.1⟩
+    p.evalWith noOracleWorld (fun i => decide (i = 0)) =
+        (ProbComp.eval (OracleComp.pi p.sampleCoins)).map (fun coins =>
+          (fun i => protocolViewDet p (fun j => decide (j = 0)) coins i,
+           fun i => protocolOutDet p (fun j => decide (j = 0)) coins i)) ∧
+      stepsExecQuit seqXor3Quit corrupt seqXor3Schedule.length seqXor3Protocol.steps st =
+        stepsExecDet seqXor3Protocol.steps st ∧
+      stepsExecQuit seqXor3Quit corrupt (seqXor3Schedule.length + 1)
+          seqXor3Protocol.steps st =
+        stepsExecDet seqXor3Protocol.steps st ∧
+      (s.corruptCoalition (halfSide 3)).card ≤ 2 :=
+  ⟨protocol_evalWith_noOracle_eq _ _,
+   stepsExecQuit_ge_length le_rfl,
+   stepsExecQuit_ge_length (Nat.le_succ _),
+   card_corruptCoalition_halfSide_le s⟩
+
 /-! ### Computational bit-selection witnesses (`CleveComputational.Basic`) -/
 
 private noncomputable def seqXorParty : InteractiveParty where
