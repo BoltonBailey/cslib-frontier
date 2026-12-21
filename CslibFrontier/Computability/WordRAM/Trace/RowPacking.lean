@@ -34,6 +34,10 @@ private def columnEquiv (r : ℕ) : Fin (r + 2) ≃ Column r where
   right_inv c := by
     cases c <;> rfl
 
+/-- Every configuration column occurs among the physical word positions. -/
+theorem columnAt_surjective {r : ℕ} : Function.Surjective (columnAt (r := r)) :=
+  (columnEquiv r).surjective
+
 /-- All guessed chronological configurations as one Boolean witness, with status, value
 and register words stored in order. The encoding is bijective at every width. -/
 def rowBits (r k t : ℕ) : BitString (t * ((r + 2) * k)) ≃ (Fin t → Column r → Fin (2 ^ k)) :=
