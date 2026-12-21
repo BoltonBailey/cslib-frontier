@@ -13,9 +13,6 @@ public import CslibFrontier.Computability.Complexity.Problems.USAT
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
@@ -108,8 +105,7 @@ private theorem getD_mem_of_isFirst {φ : CNF ℕ} {i : ℕ} (h : isFirst φ i =
 
 theorem canonical_eq_true_iff {φ : CNF ℕ} {w : List Bool} :
     canonical φ w = true ↔ ∀ i < w.length, w.getD i false = true → isFirst φ i = true := by
-  simp only [canonical, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_eq_eq_not,
-    Bool.not_true]
+  simp only [canonical, List.all_eq_true, List.mem_range]
   exact forall₂_congr fun i _ => by cases w.getD i false <;> simp
 
 /-- **The counting verifier accepts one certificate for each satisfying assignment**: the
@@ -125,24 +121,21 @@ theorem acceptCount_verifier (φ : CNF ℕ) :
       fun h => funext fun i => ?_⟩) fun w => ⟨fun hw => ?_, ?_⟩
   · simpa only [isFirst_idxOf hv, List.getD_idxOf hv 0, Bool.true_and] using
       congrFun h ⟨_, hlt hv⟩
-  · cases hi : isFirst φ i
-    · rfl
-    · simp only [Bool.true_and]
-      exact h _ (getD_mem_of_isFirst hi).1
+  · by_cases hi : isFirst φ i = true
+    · simpa only [hi, Bool.true_and] using h _ (getD_mem_of_isFirst hi).1
+    · simp [hi]
   · simp only [verifier, Bool.and_eq_true] at hw
     refine ⟨SAT.assignment φ (List.ofFn w), hw.1, funext fun i => ?_⟩
-    cases hi : isFirst φ i
-    · rw [Bool.false_and]
-      cases hwi : w i
-      · rfl
-      · exact absurd (hi ▸ canonical_eq_true_iff.1 hw.2 i (by simp)
-          (by rw [List.getD_ofFn, hwi])) Bool.false_ne_true
-    · rw [Bool.true_and, SAT.assignment, (getD_mem_of_isFirst hi).2, List.getD_ofFn]
+    by_cases hi : isFirst φ i = true
+    · simp only [hi, Bool.true_and, SAT.assignment, (getD_mem_of_isFirst hi).2, List.getD_ofFn]
+    · cases hwi : w i with
+      | false => simp [hi]
+      | true => exact absurd (canonical_eq_true_iff.1 hw.2 i (by simp) (by simpa using hwi)) hi
   · rintro ⟨σ, hσ, rfl⟩
     simp only [verifier, Bool.and_eq_true]
     refine ⟨(CNF.eval_congr fun v hv => ?_).trans hσ, canonical_eq_true_iff.2 fun i hi h => ?_⟩
-    · rw [SAT.assignment, List.getD_ofFn_of_lt _ (hlt hv) false]
-      simp only [isFirst_idxOf hv, List.getD_idxOf hv 0, Bool.true_and]
+    · simp only [SAT.assignment, List.getD_ofFn_of_lt _ (hlt hv), isFirst_idxOf hv,
+        List.getD_idxOf hv 0, Bool.true_and]
     · rw [List.length_ofFn] at hi
       rw [List.getD_ofFn_of_lt _ hi false, Bool.and_eq_true] at h
       exact h.1
@@ -160,7 +153,7 @@ theorem computableInPolyTime_isFirst :
 @[fun_prop]
 theorem computableInPolyTime_card_vars :
     ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.toFinset.card) encCNF encUnary :=
-  (CNF.computableInPolyTime_numVars encNat)
+  SAT.computableInPolyTime_numVars
 
 /-- The counting verifier is polynomial-time, including on certificates of arbitrary length. -/
 @[fun_prop]
@@ -170,8 +163,8 @@ theorem computableInPolyTime_verifier :
 
 /-- **`#SAT` belongs to `#P`**, with certificates as long as the encoded formula. -/
 theorem mem_SharpP : SharpSAT ∈ SharpP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, fun φ => by
-    rw [Polynomial.eval_X, acceptCount_verifier]⟩
+  ⟨Polynomial.X, verifier, computableInPolyTime_verifier,
+    fun φ => by simpa using (acceptCount_verifier φ).symm⟩
 
 end SharpSAT
 

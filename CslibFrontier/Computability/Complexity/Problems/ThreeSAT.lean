@@ -13,9 +13,6 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
 
 /-!
@@ -117,19 +114,15 @@ def verifier (x : CNF ℕ × List Bool) : Bool :=
 /-- `ThreeSAT.verifier` verifies `ThreeSAT` with certificates as long as the encoded formula: it
 is `SAT.verifier` guarded by the clause-width test. -/
 theorem isVerifier : ∀ a, a ∈ ThreeSAT ↔
-    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
-  have h : ThreeSAT = {φ | (φ.all fun c => decide (c.length ≤ 3)) = true ∧ φ ∈ SAT} := by
-    ext φ
-    simp only [ThreeSAT, Set.mem_ofPred_eq, List.all_eq_true, decide_eq_true_eq, mem_SAT]
-  rw [h]
-  exact mem_iff_exists_certificate_guard _ SAT.isVerifier
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true :=
+  SAT.isVerifier_guard (check := fun φ => φ.all fun c => decide (c.length ≤ 3)) fun φ => by
+    simp [ThreeSAT, mem_SAT]
 
 /-- Checking the clause-width bound and evaluating the formula is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
-  unfold verifier
-  fun_prop
+  fun_prop [verifier]
 
 /-- `ThreeSAT` belongs to `NP`. -/
 theorem mem_NP : ThreeSAT ∈ NP encCNF :=

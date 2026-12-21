@@ -68,40 +68,29 @@ def padClause (c : Clause ℕ) : Clause ℕ :=
 
 /-- Padding a clause neither adds nor removes literals. -/
 private theorem mem_padClause (c : Clause ℕ) (l : Literal ℕ) : l ∈ padClause c ↔ l ∈ c := by
-  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, t⟩⟩⟩
-  · simp [padClause]
-  · simp [padClause]
-  · simp [padClause]; tauto
-  · simp [padClause]
+  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, t⟩⟩⟩ <;> grind [padClause]
 
 /-- Padding a clause does not shorten it. -/
 private theorem length_le_length_padClause (c : Clause ℕ) : c.length ≤ (padClause c).length := by
-  unfold padClause
-  split_ifs <;> simp
+  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, t⟩⟩⟩ <;> simp [padClause]
 
 /-- Padding a nonempty clause of at most three literals gives exactly three. -/
 theorem length_padClause {c : Clause ℕ} (h0 : c ≠ []) (h3 : c.length ≤ 3) :
     (padClause c).length = 3 := by
-  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, t⟩⟩⟩⟩
-  · exact absurd rfl h0
-  · rfl
-  · rfl
-  · rfl
-  · simp only [List.length_cons] at h3; omega
+  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, t⟩⟩⟩⟩ <;>
+    first | rfl | exact absurd rfl h0 | exact absurd h3 (by simp)
 
 /-- Repeating literals does not change the value of a clause. -/
 theorem eval_padClause (σ : ℕ → Bool) (c : Clause ℕ) :
-    Clause.eval σ (padClause c) = Clause.eval σ c := by
-  rw [Bool.eq_iff_iff]
-  simp only [Clause.eval_eq_true_iff, mem_padClause]
+    Clause.eval σ (padClause c) = Clause.eval σ c :=
+  Bool.eq_iff_iff.mpr <| by simp [Clause.eval_eq_true_iff, mem_padClause]
 
 /-- Padding a clause is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_padClause :
     ComputableInPolyTime padClause (encList (encProd encNat encBool))
       (encList (encProd encNat encBool)) := by
-  unfold padClause
-  fun_prop
+  fun_prop [padClause]
 
 /-- The verifier for `ExactThreeSAT`: check that every clause has exactly three literals and
 evaluate the formula under the certificate assignment. -/
@@ -111,18 +100,15 @@ def verifier (x : CNF ℕ × List Bool) : Bool :=
 /-- `ExactThreeSAT.verifier` verifies `ExactThreeSAT` with certificates as long as the encoded
 formula: it is `SAT.verifier` guarded by the clause-width test. -/
 theorem isVerifier : ∀ a, a ∈ ExactThreeSAT ↔
-    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
-  suffices ExactThreeSAT = {φ | (φ.all fun c => c.length == 3) = true ∧ φ ∈ SAT} from
-    this ▸ mem_iff_exists_certificate_guard _ SAT.isVerifier
-  ext φ
-  simp only [ExactThreeSAT, Set.mem_ofPred_eq, List.all_eq_true, beq_iff_eq, mem_SAT]
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true :=
+  SAT.isVerifier_guard (check := fun φ => φ.all fun c => c.length == 3) fun φ => by
+    simp [ExactThreeSAT, mem_SAT]
 
 /-- Checking the clause widths and evaluating the formula is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
-  unfold verifier
-  fun_prop
+  fun_prop [verifier]
 
 /-- `ExactThreeSAT` belongs to `NP`. -/
 theorem mem_NP : ExactThreeSAT ∈ NP encCNF :=
@@ -148,8 +134,7 @@ theorem mem_ExactThreeSAT_toExactThreeSAT_iff (φ : CNF ℕ) :
     simp only [toExactThreeSAT, CNF.eval, List.all_map, Function.comp_def, eval_padClause]
   refine ⟨fun ⟨hlen, σ, hσ⟩ => ⟨fun c hc => (length_le_length_padClause c).trans
       (hlen _ (List.mem_map_of_mem hc)).le, σ, heval σ ▸ hσ⟩,
-    fun ⟨hlen, σ, hσ⟩ => ⟨?_, σ, (heval σ).symm ▸ hσ⟩⟩
-  intro d hd
+    fun ⟨hlen, σ, hσ⟩ => ⟨fun d hd => ?_, σ, (heval σ).symm ▸ hσ⟩⟩
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hd
   exact length_padClause (fun h0 => by simpa [h0] using (CNF.eval_eq_true_iff σ _).1 hσ c hc)
     (hlen c hc)

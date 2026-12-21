@@ -11,11 +11,10 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ThreeEncoding
-public import CslibFrontier.Logics.Propositional.CNF.ExactThree.ThreeOccurrence
 import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Logics.Propositional.CNF.ExactThree.ThreeOccurrence
 
 /-!
 # EU3SAT: exactly three distinct variables per clause
@@ -66,17 +65,15 @@ theorem syntaxCheck_iff (φ : CNF ℕ) : syntaxCheck φ = true ↔ φ.IsExactThr
 @[fun_prop]
 theorem computableInPolyTime_syntaxCheck :
     ComputableInPolyTime syntaxCheck encCNF encBool := by
-  fun_prop [syntaxCheck, encCNF]
+  fun_prop [syntaxCheck]
 
 /-- The ordinary SAT verifier guarded by exact-three distinct-variable syntax. -/
 def verifier (x : CNF ℕ × List Bool) : Bool := syntaxCheck x.1 && SAT.verifier x
 
 /-- The syntax guard preserves the usual first-occurrence certificate convention. -/
 theorem isVerifier : ∀ a, a ∈ EUThreeSAT ↔
-    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
-  have h : EUThreeSAT = {φ | syntaxCheck φ = true ∧ φ ∈ SAT} :=
-    Set.ext fun φ => by simp [EUThreeSAT, syntaxCheck_iff, SAT]
-  exact h ▸ mem_iff_exists_certificate_guard _ SAT.isVerifier
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true :=
+  SAT.isVerifier_guard fun φ => by simp [EUThreeSAT, syntaxCheck_iff, SAT]
 
 /-- EU3SAT belongs to NP under the ordinary binary formula encoding. -/
 theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
@@ -85,10 +82,8 @@ theorem mem_NP : EUThreeSAT ∈ NP encCNF :=
 /-- Read a literal position, supplying a fixed value outside the clause. -/
 theorem computableInPolyTime_literalAt (i : ℕ) :
     ComputableInPolyTime (fun c : Clause ℕ => c.getD i (0, false))
-      (encList (encProd encNat encBool)) (encProd encNat encBool) :=
-  ComputableInPolyTime.listGetDWithInput
-    (ComputableInPolyTime.id' (encIn := encList (encProd encNat encBool)))
-    (ComputableInPolyTime.const i) (0, false)
+      (encList (encProd encNat encBool)) (encProd encNat encBool) := by
+  fun_prop
 
 /-- Emit the five-clause truth table for the first three literal positions. -/
 def clause (c : Clause ℕ) : CNF ℕ :=
@@ -99,8 +94,7 @@ def clause (c : Clause ℕ) : CNF ℕ :=
 @[fun_prop]
 theorem computableInPolyTime_clause :
     ComputableInPolyTime clause (encList (encProd encNat encBool)) encCNF := by
-  unfold clause Clause.oneThreeEncoding encCNF
-  fun_prop [computableInPolyTime_literalAt]
+  fun_prop [clause, Clause.oneThreeEncoding, computableInPolyTime_literalAt]
 
 /-- On a triple, the replacement expresses exactly-one semantics. -/
 theorem eval_clause (σ : ℕ → Bool) (c : Clause ℕ) (hc : c.length = 3) :
@@ -111,9 +105,8 @@ theorem eval_clause (σ : ℕ → Bool) (c : Clause ℕ) (hc : c.length = 3) :
 /-- The replacement preserves exact-three distinct-variable syntax. -/
 theorem exact_clause (c : Clause ℕ) (hc : c.IsExactThreeDistinct) :
     (clause c).IsExactThreeDistinct := by
-  obtain ⟨a, b, d, rfl, h⟩ := Clause.isExactThreeDistinct_iff.mp hc
-  simpa [clause] using Clause.isExactThreeDistinct_oneThreeEncoding a b d
-    (Clause.isExactThreeDistinct_iff.mpr ⟨a, b, d, rfl, h⟩)
+  obtain ⟨a, b, d, rfl, _⟩ := Clause.isExactThreeDistinct_iff.mp hc
+  exact Clause.isExactThreeDistinct_oneThreeEncoding a b d hc
 
 end EUThreeSAT
 
@@ -128,13 +121,10 @@ theorem mem_EUThreeSATThree_iff (φ : CNF ℕ) :
     fun h => ⟨h.1, h.2, CNF.satisfiable_of_exactThreeDistinct_of_count_le_three h.1 h.2⟩⟩
 
 /-- EU3SAT-3 is decidable in native polynomial time by checking only its syntax. -/
-theorem EUThreeSATThree.mem_P : EUThreeSATThree ∈ P encCNF := by
-  refine ⟨fun φ => EUThreeSAT.syntaxCheck φ &&
-      ThreeSATThree.syntaxCheck φ, by fun_prop, fun φ => ?_⟩
-  rw [mem_EUThreeSATThree_iff, Bool.and_eq_true, EUThreeSAT.syntaxCheck_iff,
-    ThreeSATThree.syntaxCheck_iff]
-  exact ⟨fun h => ⟨h.1, (fun c hc => (h.1 c hc).1.le), h.2⟩,
-    fun h => ⟨h.1, h.2.2⟩⟩
+theorem EUThreeSATThree.mem_P : EUThreeSATThree ∈ P encCNF :=
+  ⟨fun φ => EUThreeSAT.syntaxCheck φ && ThreeSATThree.syntaxCheck φ, by fun_prop, fun φ => by
+    grind [mem_EUThreeSATThree_iff, EUThreeSAT.syntaxCheck_iff, ThreeSATThree.syntaxCheck_iff,
+      CNF.IsExactThreeDistinct, Clause.IsExactThreeDistinct]⟩
 
 /-- **Total correctness of a guarded exact-three compiler.** Suppose the compiler rejects inputs
 failing the positive exact-three syntax guard and otherwise replaces each clause `c` by `f c`.
@@ -154,8 +144,8 @@ theorem PositiveOneInExactThreeSAT.ite_flatMap_mem_iff {P : CNF ℕ → Prop}
       obtain ⟨c, hc, hd⟩ := List.mem_flatMap.mp hd
       exact hex c (hw c hc) d hd
     exact ⟨fun h => ⟨hw, hp, (hsem hw).mp h.2⟩, fun h => ⟨he, (hsem hw).mpr h.2.2⟩⟩
-  · refine iff_of_false (fun h => ?_) fun h => hg ((syntaxCheck_iff φ).mpr ⟨h.1, h.2.1⟩)
-    simpa [Clause.IsExactThreeDistinct] using h.1 [] (by simp)
+  · exact iff_of_false (fun h => by simpa [Clause.IsExactThreeDistinct] using h.1 [] (by simp))
+      fun h => hg ((syntaxCheck_iff φ).mpr ⟨h.1, h.2.1⟩)
 
 /-- Replace positive exact-one triples by ordinary exact-three clauses; reject invalid syntax. -/
 def toEUThreeSAT (φ : CNF ℕ) : CNF ℕ :=
@@ -165,16 +155,15 @@ def toEUThreeSAT (φ : CNF ℕ) : CNF ℕ :=
 @[fun_prop]
 theorem computableInPolyTime_toEUThreeSAT :
     ComputableInPolyTime toEUThreeSAT encCNF encCNF := by
-  fun_prop [toEUThreeSAT, encCNF]
+  fun_prop [toEUThreeSAT]
 
 /-- Total correctness includes source inputs outside the positive exact-three syntax. -/
 theorem mem_EUThreeSAT_toEUThreeSAT_iff (φ : CNF ℕ) :
-    toEUThreeSAT φ ∈ EUThreeSAT ↔ φ ∈ PositiveOneInExactThreeSAT := by
-  refine PositiveOneInExactThreeSAT.ite_flatMap_mem_iff EUThreeSAT.exact_clause fun hw => ?_
-  have hv (σ : ℕ → Bool) : CNF.eval σ (φ.flatMap EUThreeSAT.clause) = φ.evalOne σ := by
-    rw [Bool.eq_iff_iff, CNF.eval_flatMap_eq_true_iff, CNF.evalOne_eq_true_iff]
-    exact forall₂_congr fun c hc => by rw [EUThreeSAT.eval_clause σ c (hw c hc).1]
-  grind [CNF.Satisfiable, CNF.OneSatisfiable]
+    toEUThreeSAT φ ∈ EUThreeSAT ↔ φ ∈ PositiveOneInExactThreeSAT :=
+  PositiveOneInExactThreeSAT.ite_flatMap_mem_iff EUThreeSAT.exact_clause fun hw =>
+    exists_congr fun σ => by
+      simp only [CNF.eval_flatMap_eq_true_iff, CNF.evalOne_eq_true_iff]
+      exact forall₂_congr fun c hc => by rw [EUThreeSAT.eval_clause σ c (hw c hc).1]
 
 /-- Positive exact-three exact-one SAT reduces to ordinary EU3SAT. -/
 theorem polyTimeReducible_PositiveOneInExactThreeSAT_EUThreeSAT :

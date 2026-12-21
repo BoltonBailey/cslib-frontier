@@ -57,10 +57,8 @@ def verifier (x : CNF ℕ × List Bool) : Bool := x.1.evalOne (SAT.assignment x.
 
 /-- The standard SAT certificates also represent every exact-one satisfying assignment. -/
 theorem isVerifier : ∀ a, a ∈ OneSAT ↔
-    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
-  refine mem_iff_exists_certificate_of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
-  exact ⟨φ.vars.map τ, by simpa using SAT.length_vars_le φ, fun k =>
-    (CNF.evalOne_congr fun _ hv => SAT.assignment_vars_map_append φ τ _ hv).trans hτ⟩
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true :=
+  SAT.isVerifier_of_eval CNF.evalOne_congr
 
 /-- Count the true literal occurrences of a clause in native polynomial time. -/
 @[fun_prop]
@@ -69,9 +67,7 @@ theorem computableInPolyTime_clause_count :
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.countP (Literal.eval (SAT.assignment p.1.1 p.1.2)))
       (encProd (encProd encCNF encBits) (encClause encNat)) encUnary :=
-  ComputableInPolyTime.countPWithInput (encA := encProd encNat encBool) (by fun_prop)
-    (SAT.computableInPolyTime_literal.comp
-      (g := fun p : ((CNF ℕ × List Bool) × Clause ℕ) × Literal ℕ => (p.1.1, p.2)) (by fun_prop))
+  ComputableInPolyTime.countPWithInput (encA := encProd encNat encBool) (by fun_prop) (by fun_prop)
 
 /-- An exact-one clause is verified in polynomial time. -/
 @[fun_prop]
@@ -102,10 +98,8 @@ theorem positiveCheck_iff (φ : CNF ℕ) :
 
 /-- Under positive literals, the true literal occurrences of a clause are its true variables. -/
 theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
-    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
-  rw [List.countP_map]
-  refine List.countP_congr fun l hl => ?_
-  simp [Literal.eval, hpos l hl]
+    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ :=
+  (List.countP_congr fun l hl => by simp [Literal.eval, hpos l hl]).trans List.countP_map.symm
 
 /-- Check for three distinct variable positions without any restriction on the input length. -/
 def exactClauseCheck (c : Clause ℕ) : Bool :=
@@ -117,16 +111,14 @@ def exactClauseCheck (c : Clause ℕ) : Bool :=
 /-- The exact-clause check requires three pairwise distinct variables. -/
 theorem exactClauseCheck_iff (c : Clause ℕ) :
     exactClauseCheck c = true ↔ c.length = 3 ∧ (c.map Prod.fst).Nodup := by
-  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, t⟩⟩⟩⟩
-  all_goals simp [exactClauseCheck, List.getD, List.nodup_cons, and_assoc, and_left_comm,
-    and_comm]
+  rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, t⟩⟩⟩⟩ <;>
+    simp [exactClauseCheck, List.getD, List.nodup_cons, and_assoc, and_left_comm, and_comm]
 
 /-- Positivity is decidable in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_positiveCheck :
     ComputableInPolyTime positiveCheck encCNF encBool := by
-  unfold positiveCheck encCNF
-  fun_prop
+  fun_prop [positiveCheck]
 
 /-- Exact length and distinctness of a clause are decidable in native polynomial time. -/
 @[fun_prop]
@@ -168,7 +160,7 @@ theorem syntaxCheck_iff (φ : CNF ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_syntaxCheck :
     ComputableInPolyTime syntaxCheck encCNF encBool := by
-  fun_prop [syntaxCheck, encCNF]
+  fun_prop [syntaxCheck]
 
 /-- Membership is the syntax guard together with exact-one satisfiability. -/
 theorem mem_iff_syntaxCheck (φ : CNF ℕ) :
@@ -197,7 +189,7 @@ theorem syntaxCheck_iff (φ : CNF ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_syntaxCheck :
     ComputableInPolyTime syntaxCheck encCNF encBool := by
-  fun_prop [syntaxCheck, encCNF]
+  fun_prop [syntaxCheck]
 
 /-- Membership is the syntax guard together with exact-one satisfiability. -/
 theorem mem_iff_syntaxCheck (φ : CNF ℕ) :
@@ -220,8 +212,7 @@ def syntaxCheck (φ : CNF ℕ) : Bool :=
 @[fun_prop]
 theorem computableInPolyTime_syntaxCheck :
     ComputableInPolyTime syntaxCheck encCNF encBool := by
-  unfold syntaxCheck
-  fun_prop
+  fun_prop [syntaxCheck]
 
 /-- The bounded positive syntax guard checks exactly the syntactic restrictions. -/
 theorem syntaxCheck_iff (φ : CNF ℕ) :
@@ -232,8 +223,7 @@ theorem syntaxCheck_iff (φ : CNF ℕ) :
 /-- Membership is the syntax guard together with exact-one satisfiability. -/
 theorem mem_iff_syntaxCheck (φ : CNF ℕ) :
     φ ∈ PositiveOneInThreeSATThree ↔ syntaxCheck φ = true ∧ φ ∈ OneSAT := by
-  simp [PositiveOneInThreeSATThree, PositiveOneInThreeSAT, syntaxCheck_iff, OneSAT,
-    and_assoc, and_comm, and_left_comm]
+  grind [PositiveOneInThreeSATThree, PositiveOneInThreeSAT, syntaxCheck_iff, OneSAT]
 
 /-- Positive width-three exact-one satisfiability with occurrence bound three belongs to NP. -/
 theorem mem_NP : PositiveOneInThreeSATThree ∈ NP encCNF :=
@@ -251,24 +241,19 @@ def syntaxCheck (φ : CNF ℕ) : Bool :=
 @[fun_prop]
 theorem computableInPolyTime_syntaxCheck :
     ComputableInPolyTime syntaxCheck encCNF encBool := by
-  unfold syntaxCheck
-  fun_prop
+  fun_prop [syntaxCheck]
 
 /-- The bounded exact-three guard checks exactly the syntactic restrictions. -/
 theorem syntaxCheck_iff (φ : CNF ℕ) :
     syntaxCheck φ = true ↔
       (∀ c ∈ φ, c.length = 3 ∧ (c.map Prod.fst).Nodup) ∧
         OneSAT.positiveCheck φ = true ∧ ∀ v, φ.vars.count v ≤ 3 := by
-  rw [syntaxCheck, Bool.and_eq_true, PositiveOneInExactThreeSAT.syntaxCheck_iff,
-    ThreeSATThree.syntaxCheck_iff]
-  exact ⟨fun ⟨⟨hc, hp⟩, _, hv⟩ => ⟨hc, hp, hv⟩,
-    fun ⟨hc, hp, hv⟩ => ⟨⟨hc, hp⟩, fun c h => (hc c h).1.le, hv⟩⟩
+  grind [syntaxCheck, PositiveOneInExactThreeSAT.syntaxCheck_iff, ThreeSATThree.syntaxCheck_iff]
 
 /-- Membership is the syntax guard together with exact-one satisfiability. -/
 theorem mem_iff_syntaxCheck (φ : CNF ℕ) :
     φ ∈ PositiveOneInExactThreeSATThree ↔ syntaxCheck φ = true ∧ φ ∈ OneSAT := by
-  simp [PositiveOneInExactThreeSATThree, PositiveOneInExactThreeSAT, syntaxCheck_iff,
-    OneSAT, and_assoc, and_comm, and_left_comm]
+  grind [PositiveOneInExactThreeSATThree, PositiveOneInExactThreeSAT, syntaxCheck_iff, OneSAT]
 
 /-- Positive exact-three exact-one satisfiability with occurrence bound three belongs to NP. -/
 theorem mem_NP : PositiveOneInExactThreeSATThree ∈ NP encCNF :=

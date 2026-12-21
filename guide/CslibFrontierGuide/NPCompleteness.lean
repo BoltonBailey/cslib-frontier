@@ -43,6 +43,7 @@ import CslibFrontier.Computability.PolyTime.CSP.Gadget
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Endpoint
 import CslibFrontier.Logics.Polymorphism.BooleanClone
 import CslibFrontier.Logics.BooleanClone.Post
+import CslibFrontier.Logics.Propositional.CNF.ExactThree.ThreeOccurrence
 import CslibFrontier.Logics.Propositional.CNF.Majority
 import CslibFrontier.Tactic.PolyTime
 

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Reduction.Guard
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # Exactly One 3SAT
@@ -62,8 +62,8 @@ theorem syntaxCheck_iff (φ : CNF ℕ) : syntaxCheck φ = true ↔ ∀ c ∈ φ,
 /-- The width guard is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_syntaxCheck :
-    ComputableInPolyTime syntaxCheck encCNF encBool := by
-  fun_prop [syntaxCheck, encCNF]
+    ComputableInPolyTime syntaxCheck encCNF encBool :=
+  computableInPolyTime_all_length_le 3
 
 /-- Membership is the width guard together with exact-one satisfiability. -/
 theorem mem_iff_syntaxCheck (φ : CNF ℕ) :
@@ -75,9 +75,8 @@ theorem mem_NP : OneInThreeSAT ∈ NP encCNF :=
   mem_NP_of_guard computableInPolyTime_syntaxCheck OneSAT.mem_NP mem_iff_syntaxCheck
 
 /-- The formula with one empty clause is not exact-one satisfiable. -/
-theorem nil_clause_not_mem : ([[]] : CNF ℕ) ∉ OneInThreeSAT := by
-  rintro ⟨-, σ, hσ⟩
-  simp [CNF.evalOne] at hσ
+theorem nil_clause_not_mem : ([[]] : CNF ℕ) ∉ OneInThreeSAT :=
+  fun ⟨_, _, hσ⟩ => by simp [CNF.evalOne] at hσ
 
 end OneInThreeSAT
 
@@ -85,9 +84,8 @@ end OneInThreeSAT
 theorem mem_PositiveOneInThreeSAT_iff (φ : CNF ℕ) :
     φ ∈ PositiveOneInThreeSAT ↔
       PositiveOneInThreeSAT.syntaxCheck φ = true ∧ φ ∈ OneInThreeSAT := by
-  rw [PositiveOneInThreeSAT.mem_iff_syntaxCheck, PositiveOneInThreeSAT.syntaxCheck_iff,
-    OneInThreeSAT]
-  exact ⟨fun ⟨h, ho⟩ => ⟨h, h.1, ho⟩, fun ⟨h, _, ho⟩ => ⟨h, ho⟩⟩
+  grind [PositiveOneInThreeSAT.mem_iff_syntaxCheck, PositiveOneInThreeSAT.syntaxCheck_iff,
+    OneInThreeSAT, OneSAT]
 
 /-- The guarded identity map reduces positive to signed width-three exact-one SAT. -/
 theorem polyTimeReducible_PositiveOneInThreeSAT_OneInThreeSAT :

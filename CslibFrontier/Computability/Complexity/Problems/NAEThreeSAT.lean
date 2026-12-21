@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual.ThreeOccurrence
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
-import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Reduction.Guard
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
@@ -72,10 +70,8 @@ def verifier (x : CNF ℕ × List Bool) : Bool := x.1.evalNAE (SAT.assignment x.
 
 /-- First-occurrence certificates also encode all NAE assignments. -/
 theorem isVerifier : ∀ a, a ∈ NAESAT ↔
-    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
-  refine mem_iff_exists_certificate_of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
-  exact ⟨φ.vars.map τ, by simpa using SAT.length_vars_le φ, fun k =>
-    (CNF.evalNAE_congr fun _ hv => SAT.assignment_vars_map_append φ τ _ hv).trans hτ⟩
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true :=
+  SAT.isVerifier_of_eval CNF.evalNAE_congr
 
 /-- Evaluating the complemented certificate assignment is polynomial-time. -/
 @[fun_prop]
@@ -84,9 +80,7 @@ theorem computableInPolyTime_complementClause :
       (fun p : (CNF ℕ × List Bool) × Clause ℕ =>
         p.2.eval (fun v => !SAT.assignment p.1.1 p.1.2 v))
       (encProd (encProd encCNF encBits) (encList (encProd encNat encBool))) encBool :=
-  Clause.computableInPolyTime_eval (encV := encNat) (by fun_prop) <|
-    ComputableInPolyTime.bool_not.comp <| SAT.computableInPolyTime_assignment.comp
-      (g := fun p : ((CNF ℕ × List Bool) × Clause ℕ) × ℕ => (p.1.1, p.2)) (by fun_prop)
+  Clause.computableInPolyTime_eval (encV := encNat) (by fun_prop) (by fun_prop)
 
 /-- NAE evaluation of an arbitrary certificate takes native polynomial time. -/
 @[fun_prop]
@@ -102,8 +96,8 @@ end NAESAT
 
 /-- Width-three NAE satisfiability belongs to NP. -/
 theorem NAEThreeSAT.mem_NP : NAEThreeSAT ∈ NP encCNF :=
-  mem_NP_of_guard (c := fun φ => φ.all fun c => decide (c.length ≤ 3)) (by fun_prop [encCNF])
-    NAESAT.mem_NP fun φ => by simp [NAEThreeSAT, NAESAT]
+  mem_NP_of_guard (computableInPolyTime_all_length_le 3) NAESAT.mem_NP fun φ => by
+    simp [NAEThreeSAT, NAESAT]
 
 /-- Exact-three distinct-variable NAE satisfiability belongs to NP. -/
 theorem NAEEUThreeSAT.mem_NP : NAEEUThreeSAT ∈ NP encCNF :=
@@ -129,16 +123,16 @@ def clause (c : Clause ℕ) : CNF ℕ :=
 @[fun_prop]
 theorem computableInPolyTime_clause :
     ComputableInPolyTime clause (encList (encProd encNat encBool)) encCNF := by
-  fun_prop [clause, Clause.oneNAEEncoding, liftLiteral, encCNF]
+  fun_prop [clause, Clause.oneNAEEncoding, liftLiteral]
 
 /-- A true reference makes every triple's replacement express exactly-one semantics. -/
 theorem eval_clause (σ : ℕ → Bool) (hσ : σ 0 = true) (c : Clause ℕ) (hc : c.length = 3) :
     (clause c).evalNAE σ = c.evalOne (fun v => σ (v + 1)) := by
   match c, hc with
   | [a, b, c], _ =>
-    have ht : Literal.eval σ (0, true) = true := by simp [Literal.eval, hσ]
     simpa [clause, liftLiteral, Clause.evalOne, List.countP_cons, Literal.eval] using
-      Clause.eval_oneNAEEncoding σ (0, true) (liftLiteral a) (liftLiteral b) (liftLiteral c) ht
+      Clause.eval_oneNAEEncoding σ (0, true) (liftLiteral a) (liftLiteral b) (liftLiteral c)
+        (by simp [Literal.eval, hσ])
 
 /-- All four target clauses have three distinct variables. The reference is fresh. -/
 theorem exact_clause (c : Clause ℕ) (hc : c.IsExactThreeDistinct) :
@@ -147,8 +141,8 @@ theorem exact_clause (c : Clause ℕ) (hc : c.IsExactThreeDistinct) :
   intro e he
   simp only [clause, List.getD, Clause.oneNAEEncoding, List.mem_cons, List.not_mem_nil,
     or_false] at he
-  rcases he with rfl | rfl | rfl | rfl
-  all_goals simp [Clause.IsExactThreeDistinct, liftLiteral, hab, had, hbd]
+  rcases he with rfl | rfl | rfl | rfl <;>
+    simp [Clause.IsExactThreeDistinct, liftLiteral, hab, had, hbd]
 
 /-- A true reference gives the original exact-one formula under the shifted assignment. -/
 theorem eval_formula (σ : ℕ → Bool) (hσ : σ 0 = true) (φ : CNF ℕ)
@@ -160,13 +154,11 @@ theorem eval_formula (σ : ℕ → Bool) (hσ : σ 0 = true) (φ : CNF ℕ)
 /-- Global complement symmetry removes the need to pin the fresh reference variable. -/
 theorem naeSatisfiable_formula (φ : CNF ℕ) (hw : φ.IsExactThreeDistinct) :
     CNF.NAESatisfiable (φ.flatMap clause) ↔ φ.OneSatisfiable := by
-  refine ⟨?_, fun ⟨σ, hσ⟩ =>
+  refine ⟨fun ⟨σ, hσ⟩ => ?_, fun ⟨σ, hσ⟩ =>
     ⟨Nat.rec true (fun n _ => σ n), (eval_formula _ rfl φ hw).mpr hσ⟩⟩
-  rintro ⟨σ, hσ⟩
   cases h0 : σ 0 with
   | false =>
-    exact ⟨fun v => !σ (v + 1), (eval_formula (fun v => !σ v) (by simp [h0]) φ hw).mp
-      (by simpa using hσ)⟩
+    exact ⟨fun v => !σ (v + 1), (eval_formula (!σ ·) (by simp [h0]) φ hw).mp (by simpa using hσ)⟩
   | true => exact ⟨fun v => σ (v + 1), (eval_formula σ h0 φ hw).mp hσ⟩
 
 end NAEEUThreeSAT
@@ -179,7 +171,7 @@ def toNAEEUThreeSAT (φ : CNF ℕ) : CNF ℕ :=
 @[fun_prop]
 theorem computableInPolyTime_toNAEEUThreeSAT :
     ComputableInPolyTime toNAEEUThreeSAT encCNF encCNF := by
-  fun_prop [toNAEEUThreeSAT, encCNF]
+  fun_prop [toNAEEUThreeSAT]
 
 /-- Total correctness of the exact-three distinct-variable NAE compiler. -/
 theorem mem_NAEEUThreeSAT_toNAEEUThreeSAT_iff (φ : CNF ℕ) :
@@ -204,11 +196,11 @@ theorem NAEEUThreeSAT_npComplete : NPComplete encCNF NAEEUThreeSAT :=
 
 /-- Forget exact-three syntax after rejecting formulas outside that source syntax. -/
 theorem polyTimeReducible_NAEEUThreeSAT_NAEThreeSAT :
-    PolyTimeReducible encCNF encCNF NAEEUThreeSAT NAEThreeSAT := by
-  refine .of_guard (f := id) [[]] EUThreeSAT.computableInPolyTime_syntaxCheck (by fun_prop)
-    (by simp [NAEThreeSAT, CNF.NAESatisfiable, CNF.evalNAE]) fun φ => ?_
-  rw [EUThreeSAT.syntaxCheck_iff]
-  exact ⟨fun h => ⟨h.1, fun c hc => (h.1 c hc).1.le, h.2⟩, fun h => ⟨h.1, h.2.2⟩⟩
+    PolyTimeReducible encCNF encCNF NAEEUThreeSAT NAEThreeSAT :=
+  .of_guard (f := id) [[]] EUThreeSAT.computableInPolyTime_syntaxCheck (by fun_prop)
+    (by simp [NAEThreeSAT, CNF.NAESatisfiable, CNF.evalNAE]) fun φ => by
+      grind [EUThreeSAT.syntaxCheck_iff, CNF.IsExactThreeDistinct, Clause.IsExactThreeDistinct,
+        NAEEUThreeSAT, NAEThreeSAT]
 
 /-- Width-at-most-three NAE SAT is NP-hard. -/
 theorem NAEThreeSAT_npHard : NPHard encCNF NAEThreeSAT :=
@@ -223,16 +215,14 @@ theorem mem_NAEThreeSATThree_toThreeSATThree_iff (φ : CNF ℕ) :
     toThreeSATThree φ ∈ NAEThreeSATThree ↔ φ ∈ NAEThreeSAT := by
   unfold toThreeSATThree
   split_ifs with hg
-  · have hw : ∀ c ∈ φ, c.length ≤ 3 := by simpa using hg
-    have hs := (CNF.naeSatisfiable_relabel ThreeSATThree.numberCopy_injective
+  · have hs := (CNF.naeSatisfiable_relabel ThreeSATThree.numberCopy_injective
       φ.toThreeOccurrence).trans (CNF.naeSatisfiable_toThreeOccurrence φ)
     have hc := count_vars_toThreeSATThree_le φ
     have ht := width_toThreeSATThree φ
     simp only [toThreeSATThree, hg, ↓reduceIte] at hc ht
-    change (_ ∧ _ ∧ _) ↔ _ ∧ _
-    exact ⟨fun h => ⟨hw, hs.mp h.2.2⟩, fun h => ⟨ht, hc, hs.mpr h.2⟩⟩
-  · have hw : ¬∀ c ∈ φ, c.length ≤ 3 := by simpa using hg
-    simp [NAEThreeSATThree, NAEThreeSAT, hw, CNF.NAESatisfiable, CNF.evalNAE]
+    exact ⟨fun h => ⟨by simpa using hg, hs.mp h.2.2⟩, fun h => ⟨ht, hc, hs.mpr h.2⟩⟩
+  · simp [NAEThreeSATThree, NAEThreeSAT, show ¬∀ c ∈ φ, c.length ≤ 3 by simpa using hg,
+      CNF.NAESatisfiable, CNF.evalNAE]
 
 /-- The native occurrence splitter gives the bounded-occurrence NAE reduction. -/
 theorem polyTimeReducible_NAEThreeSAT_NAEThreeSATThree :

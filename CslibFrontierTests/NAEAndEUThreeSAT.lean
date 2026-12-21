@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NAEThreeSAT
+import CslibFrontier.Logics.Propositional.CNF.ExactThree.ThreeOccurrence
 
 /-!
 # NAE and exact-three distinct-variable SAT examples

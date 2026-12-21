@@ -13,9 +13,6 @@ import CslibFrontier.Logics.Propositional.CNF.Compact.Relabel
 import CslibFrontier.Logics.Propositional.CNF.ModelCount.Relabel
 import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # 3SAT with at most three occurrences per variable
@@ -93,19 +90,13 @@ def verifier (x : CNF ℕ × List Bool) : Bool :=
 
 /-- The occurrence restriction is a polynomial-time guard on the usual SAT verifier. -/
 theorem isVerifier : ∀ a, a ∈ ThreeSATThree ↔
-    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
-  have he : ThreeSATThree = {φ | ((φ.all fun c => decide (c.length ≤ 3)) &&
-      (φ.vars.all fun v => decide (φ.vars.count v ≤ 3))) = true ∧ φ ∈ SAT} := by
-    ext φ
-    simp only [ThreeSATThree, Set.mem_ofPred_eq, Bool.and_eq_true, List.all_eq_true,
-      decide_eq_true_eq, mem_SAT]
-    refine ⟨fun ⟨hw, ho, hs⟩ => ⟨⟨hw, fun v _ => ho v⟩, hs⟩,
-      fun ⟨⟨hw, ho⟩, hs⟩ => ⟨hw, fun v => ?_, hs⟩⟩
-    by_cases hv : v ∈ φ.vars
-    · exact ho v hv
-    · simp [List.count_eq_zero.2 hv]
-  rw [he]
-  exact mem_iff_exists_certificate_guard _ SAT.isVerifier
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true :=
+  SAT.isVerifier_guard
+    (check := fun φ => (φ.all fun c => decide (c.length ≤ 3)) &&
+      (φ.vars.all fun v => decide (φ.vars.count v ≤ 3)))
+    fun φ => by
+      rw [Bool.and_eq_true, all_vars_count_le_iff]
+      simp [ThreeSATThree, mem_SAT, and_assoc]
 
 /-- The width/occurrence tests and SAT evaluation run in native polynomial time. -/
 @[fun_prop]

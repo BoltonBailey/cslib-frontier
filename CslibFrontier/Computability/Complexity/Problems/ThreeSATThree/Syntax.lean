@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 
 /-!
 # A native syntax guard for finite 3SAT-3
@@ -48,14 +45,8 @@ def syntaxCheck (φ : CNF ℕ) : Bool :=
 theorem syntaxCheck_iff (φ : CNF ℕ) :
     syntaxCheck φ = true ↔
       (∀ c ∈ φ, c.length ≤ 3) ∧ (∀ v, φ.vars.count v ≤ 3) := by
-  simp only [syntaxCheck, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
-  constructor
-  · rintro ⟨hw, hv⟩
-    refine ⟨hw, fun v => ?_⟩
-    by_cases hm : v ∈ φ.vars
-    · exact hv v hm
-    · simp [List.count_eq_zero.mpr hm]
-  · exact fun h => ⟨h.1, fun v _ => h.2 v⟩
+  rw [syntaxCheck, Bool.and_eq_true, all_vars_count_le_iff]
+  simp
 
 /-- The syntactic guard is computed in native polynomial time under binary CNF encoding. -/
 @[fun_prop]
