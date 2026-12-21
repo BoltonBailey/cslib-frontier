@@ -14,10 +14,7 @@ public import Mathlib.LinearAlgebra.UnitaryGroup
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.Finset.CardFilter
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tensor-power diagonal phase layers and Walsh–Hadamard transforms of Hamming exponentials
@@ -100,19 +97,14 @@ variable {K : Type*} [Fintype K]
 `∏ i, if x i then c else 1`. -/
 theorem pow_hammingNorm_eq_prod (c : ℂ) (x : K → Bool) :
     c ^ hammingNorm x = ∏ i : K, if x i then c else 1 := by
-  have hfilter : (univ.filter fun i : K => x i = true) = univ.filter fun i : K => x i ≠ 0 := by
-    ext i; simp [Bool.zero_eq_false]
-  rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const, hfilter]
-  rfl
+  simp [hammingNorm, Finset.prod_ite, Bool.zero_eq_false]
 
 /-- The binary inner-product character `(-1)^{z ⬝ᵥ x}` factors across coordinates. -/
 theorem signVal_dotProduct_eq_prod (z x : K → Bool) :
     ((signVal (z ⬝ᵥ x) : ℝ) : ℂ) =
       ∏ i : K, if x i then ((signVal (z i) : ℝ) : ℂ) else 1 := by
   rw [dotProduct, signVal_sum, Complex.ofReal_prod]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  change ((signVal (z i && x i) : ℝ) : ℂ) = _
-  cases x i <;> simp
+  exact prod_congr rfl fun i _ => by change ((signVal (z i && x i) : ℝ) : ℂ) = _; cases x i <;> simp
 
 end Combinatorics
 
@@ -131,15 +123,13 @@ variable {K : Type*} [Fintype K] [DecidableEq K]
 `∑ x, c ^ w(x) * (-1)^{z ⬝ᵥ x} = ∏ i, (1 + c * (-1)^{z i})`. -/
 theorem phaseWalshSum_eq_prod (c : ℂ) (z : K → Bool) :
     phaseWalshSum c z = ∏ i : K, (1 + c * ((signVal (z i) : ℝ) : ℂ)) := by
-  have hterm (x : K → Bool) :
-      c ^ hammingNorm x * ((signVal (z ⬝ᵥ x) : ℝ) : ℂ) =
-        ∏ i : K, if x i then c * ((signVal (z i) : ℝ) : ℂ) else 1 := by
-    rw [pow_hammingNorm_eq_prod, signVal_dotProduct_eq_prod, ← Finset.prod_mul_distrib]
-    exact Finset.prod_congr rfl fun i _ => by cases x i <;> simp
+  have hterm (x : K → Bool) : c ^ hammingNorm x * ((signVal (z ⬝ᵥ x) : ℝ) : ℂ) =
+      ∏ i : K, if x i then c * ((signVal (z i) : ℝ) : ℂ) else 1 := by
+    rw [pow_hammingNorm_eq_prod, signVal_dotProduct_eq_prod, ← prod_mul_distrib]
+    exact prod_congr rfl fun i _ => by cases x i <;> simp
   simp only [phaseWalshSum, hterm]
-  rw [← Fintype.prod_sum fun (i : K) (b : Bool) =>
-    if b then c * ((signVal (z i) : ℝ) : ℂ) else 1]
-  exact Finset.prod_congr rfl fun i _ => by rw [Fintype.sum_bool]; simp [add_comm]
+  rw [← Fintype.prod_sum fun (i : K) (b : Bool) => if b then c * ((signVal (z i) : ℝ) : ℂ) else 1]
+  exact prod_congr rfl fun i _ => by rw [Fintype.sum_bool]; simp [add_comm]
 
 /-- **Closed form of `phaseWalshSum`** ([MacWilliams and Sloane, Chapter 5,
 Section 2][MacWilliamsSloane1977]):
@@ -151,10 +141,9 @@ theorem phaseWalshSum_eq_pow_mul_pow (c : ℂ) (z : K → Bool) :
   have hcoord (i : K) :
       1 + c * ((signVal (z i) : ℝ) : ℂ) = if z i = true then 1 - c else 1 + c := by
     cases z i <;> simp [sub_eq_add_neg]
-  simp_rw [hcoord, Finset.prod_ite, Finset.prod_const]
-  have htrue : (univ.filter fun i : K => z i = true).card = hammingNorm z :=
-    weight_eq_hammingNorm z
-  rw [Finset.card_filter_not, Finset.card_univ, htrue, mul_comm]
+  simp_rw [hcoord, prod_ite, prod_const]
+  have htrue : (univ.filter fun i : K => z i = true).card = hammingNorm z := weight_eq_hammingNorm z
+  rw [card_filter_not, card_univ, htrue, mul_comm]
 
 /-- Exact closed form of `phaseWalshSum` for the Clifford phase `c = Complex.I`:
 `∑ x, i ^ w(x) * (-1)^{z ⬝ᵥ x} = (-1) ^ w(z) * i ^ w(z) * (1 + i) ^ |K|`. -/
@@ -163,19 +152,10 @@ theorem phaseWalshSum_I_eq (z : K → Bool) :
       (-1 : ℂ) ^ hammingNorm z * Complex.I ^ hammingNorm z *
         (1 + Complex.I) ^ Fintype.card K := by
   rw [phaseWalshSum_eq_pow_mul_pow,
-    show (1 : ℂ) - Complex.I = (-1 : ℂ) * Complex.I * (1 + Complex.I)
-      by linear_combination Complex.I_sq,
-    mul_pow, mul_pow]
-  calc
-    (1 + Complex.I) ^ (Fintype.card K - hammingNorm z) *
-        ((-1 : ℂ) ^ hammingNorm z * Complex.I ^ hammingNorm z *
-          (1 + Complex.I) ^ hammingNorm z)
-        = (-1 : ℂ) ^ hammingNorm z * Complex.I ^ hammingNorm z *
-            ((1 + Complex.I) ^ (Fintype.card K - hammingNorm z) *
-              (1 + Complex.I) ^ hammingNorm z) := by ring
-    _ = (-1 : ℂ) ^ hammingNorm z * Complex.I ^ hammingNorm z *
-          (1 + Complex.I) ^ Fintype.card K := by
-        rw [← pow_add, Nat.sub_add_cancel hammingNorm_le_card_fintype]
+    show (1 : ℂ) - Complex.I = (-1 : ℂ) * Complex.I * (1 + Complex.I) by
+      linear_combination Complex.I_sq, mul_pow, mul_pow]
+  conv_rhs => rw [← Nat.sub_add_cancel (hammingNorm_le_card_fintype (x := z)), pow_add]
+  ring
 
 /-- **Even-dimension closed form** for `c = Complex.I`: when `|K| = 2 * m`,
 `phaseWalshSum i z = (-1) ^ w(z) * i ^ (m + w(z)) * 2 ^ m`. -/
@@ -207,8 +187,9 @@ theorem norm_phaseWalshSum_I (z : K → Bool) :
   have h1mI : ‖(1 : ℂ) - Complex.I‖ = Real.sqrt 2 := by
     rw [Complex.norm_def, Complex.normSq_apply]; norm_num
   rw [phaseWalshSum_eq_pow_mul_pow, norm_mul, norm_pow, norm_pow, h1pI, h1mI, ← pow_add,
-    Nat.sub_add_cancel hammingNorm_le_card_fintype, eq_comm, Real.sqrt_eq_iff_eq_sq (by positivity)
-      (by positivity), ← pow_mul, mul_comm, pow_mul, Real.sq_sqrt (by positivity)]
+    Nat.sub_add_cancel hammingNorm_le_card_fintype, eq_comm,
+    Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity), ← pow_mul, mul_comm, pow_mul,
+    Real.sq_sqrt (by positivity)]
 
 /-! ### Diagonal phase layers -/
 
@@ -225,13 +206,11 @@ Clifford phase gate `S = diag(1, i)` ([Nielsen and Chuang, Section 4.2][NielsenC
 theorem phaseGateMatrix_mem_unitaryGroup {c : ℂ} (hc : ‖c‖ = 1) :
     phaseGateMatrix c ∈ unitaryGroup Bool ℂ := by
   have hmul : c * (starRingEnd ℂ) c = 1 := by
-    rw [Complex.mul_conj, Complex.normSq_eq_norm_sq, hc]; norm_num
+    simp [Complex.mul_conj, Complex.normSq_eq_norm_sq, hc]
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose, phaseGateMatrix, diagonal_conjTranspose,
     diagonal_mul_diagonal, ← diagonal_one]
   congr 1 with b : 1
-  cases b
-  · simp
-  · simpa [Complex.star_def] using hmul
+  cases b <;> simp [hmul]
 
 /-- The `|K|`-qubit tensor-power diagonal phase matrix `diag(1, c)^{⊗ K}` acting as
 `|x⟩ ↦ c ^ hammingNorm x |x⟩`. -/
@@ -259,7 +238,7 @@ theorem phaseLayerMatrix_eq_tensorPower (c : ℂ) (y x : K → Bool) :
 theorem phaseLayerMatrix_mem_unitaryGroup {c : ℂ} (hc : ‖c‖ = 1) :
     phaseLayerMatrix c ∈ unitaryGroup (K → Bool) ℂ := by
   have hmul : c * star c = 1 := by
-    rw [Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq, hc]; norm_num
+    simp [Complex.mul_conj, Complex.normSq_eq_norm_sq, hc]
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose, phaseLayerMatrix, diagonal_conjTranspose,
     diagonal_mul_diagonal, ← diagonal_one]
   congr 1 with x : 1
@@ -306,9 +285,7 @@ theorem phaseLayer_ofLp_eq_mulVec {c : ℂ} (hc : ‖c‖ = 1)
 `D_c^{⊗ K} |x⟩ = c ^ hammingNorm x |x⟩`. -/
 theorem phaseLayer_ket {c : ℂ} (hc : ‖c‖ = 1) (x : K → Bool) :
     phaseLayer c hc (ket x) = c ^ hammingNorm x • ket x := by
-  ext z
-  simp only [phaseLayer_apply, ket_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul]
-  by_cases hzx : z = x <;> simp [hzx]
+  ext z; by_cases hzx : z = x <;> simp [hzx]
 
 /-! ### The conjugated operator `H^{⊗ K} D_c^{⊗ K} H^{⊗ K}` -/
 
@@ -329,32 +306,18 @@ theorem hadamardPhaseSandwich_ket_apply {c : ℂ} (hc : ‖c‖ = 1) (y z : K �
     rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by positivity)]
     push_cast; rfl
   change (hadamardTransform (Equiv.prodUnique (K → Bool) Unit).symm
-    (phaseLayer c hc (hadamardTransform (Equiv.prodUnique (K → Bool) Unit).symm (ket y)))).ofLp z =
-      _
+    (phaseLayer c hc
+      (hadamardTransform (Equiv.prodUnique (K → Bool) Unit).symm (ket y)))).ofLp z = _
   rw [hadamardTransform_apply]
   simp only [phaseLayer_apply, hadamardTransform_ket, Equiv.prodUnique_symm_apply,
     Equiv.symm_symm, Equiv.prodUnique_apply, ↓reduceIte]
-  rw [phaseWalshSum, Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [phaseWalshSum, mul_sum, mul_sum]
+  refine sum_congr rfl fun x _ => ?_
   have hsign : ((signVal (y ⬝ᵥ x) : ℝ) : ℂ) * ((signVal (x ⬝ᵥ z) : ℝ) : ℂ) =
       ((signVal ((y + z) ⬝ᵥ x) : ℝ) : ℂ) := by
     rw [dotProduct_comm x z, add_dotProduct]
-    change ((signVal (y ⬝ᵥ x) : ℝ) : ℂ) * ((signVal (z ⬝ᵥ x) : ℝ) : ℂ) =
-      ((signVal (y ⬝ᵥ x ^^ z ⬝ᵥ x) : ℝ) : ℂ)
-    rw [signVal_xor, Complex.ofReal_mul]
-  calc
-    (((Real.sqrt (2 ^ Fintype.card K))⁻¹ : ℝ) : ℂ) *
-        (((signVal (x ⬝ᵥ z) : ℝ) : ℂ) *
-          (c ^ hammingNorm x *
-            ((((Real.sqrt (2 ^ Fintype.card K))⁻¹ : ℝ) : ℂ) *
-              ((signVal (y ⬝ᵥ x) : ℝ) : ℂ))))
-        = ((((Real.sqrt (2 ^ Fintype.card K))⁻¹ : ℝ) : ℂ) *
-            (((Real.sqrt (2 ^ Fintype.card K))⁻¹ : ℝ) : ℂ)) *
-          (c ^ hammingNorm x *
-            (((signVal (y ⬝ᵥ x) : ℝ) : ℂ) * ((signVal (x ⬝ᵥ z) : ℝ) : ℂ))) := by ring
-    _ = ((2 : ℂ) ^ Fintype.card K)⁻¹ *
-          (c ^ hammingNorm x * ((signVal ((y + z) ⬝ᵥ x) : ℝ) : ℂ)) := by
-        rw [h2, hsign]
+    exact_mod_cast (signVal_xor _ _).symm
+  rw [← h2, ← hsign]; ring
 
 /-- Matrix entries of `H^{⊗ K} D_c^{⊗ K} H^{⊗ K}` in terms of Hamming distance:
 `⟨z | H^{⊗ K} D_c^{⊗ K} H^{⊗ K} | y⟩ = 2^{-|K|} * (1 + c)^{|K| - d(y, z)} * (1 - c)^{d(y, z)}`. -/

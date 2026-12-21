@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 import CslibFrontier.Foundations.Data.ZMod.Two
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Symplectic Pauli subsystem codes, Cleaning Lemma, Union Lemma, and Quantum Singleton Bound
@@ -115,88 +114,63 @@ theorem even_finrank_sub_radical {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n))
     intro U hm
     let R : Submodule (ZMod 2) (PauliVec n) := U ⊓ sympOrth U
     by_cases hUR : U ≤ R
-    · have hEq : U = U ⊓ sympOrth U := le_antisymm hUR inf_le_left
-      have hm0 : m = 0 := by rw [← hm, ← hEq, Nat.sub_self]
-      rw [hm0]
-      exact Even.zero
-    · obtain ⟨u, huU, huR⟩ : ∃ u ∈ U, u ∉ R := by
-        by_contra hall
-        push Not at hall
-        exact hUR hall
-      have hu_not_orth : u ∉ sympOrth U := fun h => huR ⟨huU, h⟩
-      rw [mem_sympOrth] at hu_not_orth
-      push Not at hu_not_orth
-      rcases hu_not_orth with ⟨v, hvU, huv_ne⟩
+    · exact (by rw [← hm, ← show U = U ⊓ sympOrth U from le_antisymm hUR inf_le_left,
+        Nat.sub_self] : m = 0) ▸ Even.zero
+    · obtain ⟨u, huU, huR⟩ : ∃ u ∈ U, u ∉ R := Set.not_subset.mp hUR
+      obtain ⟨v, hvU, huv_ne⟩ : ∃ v ∈ U, pauliSymp u v ≠ 0 := by
+        simpa [R, huU, mem_sympOrth] using huR
       have huv : pauliSymp u v = 1 := ZMod.eq_one_of_ne_zero huv_ne
       have hsymp_v (a b : ZMod 2) : pauliSymp (a • u + b • v) v = a := by
-        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, huv, pauliSymp_self,
-          mul_one, mul_zero, add_zero]
+        simp [pauliSymp_add_left, pauliSymp_smul_left, huv, pauliSymp_self]
       have hsymp_u (a b : ZMod 2) : pauliSymp (a • u + b • v) u = b := by
-        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_self,
-          pauliSymp_comm v u, huv, mul_zero, mul_one, zero_add]
+        simp [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_self, pauliSymp_comm v u, huv]
       let H : Submodule (ZMod 2) (PauliVec n) := Submodule.span (ZMod 2) ({u, v} : Set (PauliVec n))
       let U' : Submodule (ZMod 2) (PauliVec n) := U ⊓ sympOrth H
       have hH_le : H ≤ U := Submodule.span_le.mpr (Set.pair_subset huU hvU)
-      have hmem_pair (a b : ZMod 2) : a • u + b • v ∈ H :=
-        Submodule.add_mem _
-          (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert u {v})))
-          (Submodule.smul_mem _ _
-            (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v))))
+      have hmem (a b : ZMod 2) : a • u + b • v ∈ H := Submodule.mem_span_pair.mpr ⟨a, b, rfl⟩
       have hH_dim : Module.finrank (ZMod 2) H = 2 := by
         let e : (ZMod 2 × ZMod 2) ≃ₗ[ZMod 2] H :=
-          { toFun := fun p => ⟨p.fst • u + p.snd • v, hmem_pair p.fst p.snd⟩
+          { toFun := fun p => ⟨p.1 • u + p.2 • v, hmem p.1 p.2⟩
             invFun := fun x => (pauliSymp x.val v, pauliSymp x.val u)
-            map_add' := fun p q => Subtype.ext (by
-              simp only [Submodule.coe_add, Prod.fst_add, Prod.snd_add, add_smul]
-              abel)
-            map_smul' := fun c p => Subtype.ext (by
-              simp only [SetLike.val_smul, Prod.smul_fst, Prod.smul_snd, RingHom.id_apply,
-                smul_add, smul_smul, smul_eq_mul])
+            map_add' := fun _ _ => Subtype.ext
+              (by simp only [Submodule.coe_add, Prod.fst_add, Prod.snd_add, add_smul,
+                add_add_add_comm])
+            map_smul' := fun _ _ => Subtype.ext (by simp [smul_add, smul_smul])
             left_inv := fun ⟨a, b⟩ => Prod.ext (hsymp_v a b) (hsymp_u a b)
-            right_inv := fun ⟨x, hx⟩ => Subtype.ext (by
+            right_inv := fun ⟨_, hx⟩ => Subtype.ext (by
               rcases Submodule.mem_span_pair.mp hx with ⟨a, b, rfl⟩
-              change pauliSymp (a • u + b • v) v • u + pauliSymp (a • u + b • v) u • v = _
-              rw [hsymp_v, hsymp_u]) }
+              simp [hsymp_v, hsymp_u]) }
         rw [← e.finrank_eq, Module.finrank_prod, Module.finrank_self]
       have hHU'_inf : H ⊓ U' = ⊥ := by
         rw [Submodule.eq_bot_iff]
         intro x ⟨hxH, _, hxO⟩
         rcases Submodule.mem_span_pair.mp hxH with ⟨a, b, rfl⟩
-        have h1 := hxO v (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v)))
-        have h2 := hxO u (Submodule.subset_span (Set.mem_insert u {v}))
-        rw [hsymp_v] at h1
-        rw [hsymp_u] at h2
-        rw [h1, h2, zero_smul, zero_smul, add_zero]
-      have hHU'_sup : H ⊔ U' = U := by
-        refine le_antisymm (sup_le hH_le inf_le_left) fun w hwU => ?_
+        have h1 : a = 0 := by simpa [hsymp_v] using hxO v (Submodule.subset_span (by simp))
+        have h2 : b = 0 := by simpa [hsymp_u] using hxO u (Submodule.subset_span (by simp))
+        simp [h1, h2]
+      have hHU'_sup : H ⊔ U' = U := le_antisymm (sup_le hH_le inf_le_left) fun w hwU => by
         let hpart : PauliVec n := pauliSymp w v • u + pauliSymp w u • v
-        have hhH : hpart ∈ H := hmem_pair _ _
-        have hw'_mem : w + hpart ∈ U' := by
-          refine ⟨U.add_mem hwU (hH_le hhH), fun q hqH => ?_⟩
+        have hw'_mem : w + hpart ∈ U' := ⟨U.add_mem hwU (hH_le (hmem _ _)), fun _ hqH => by
           rcases Submodule.mem_span_pair.mp hqH with ⟨c, d, rfl⟩
-          have hwu : pauliSymp (w + hpart) u = 0 := by
-            rw [pauliSymp_add_left, hsymp_u, CharTwo.add_self_eq_zero]
-          have hwv : pauliSymp (w + hpart) v = 0 := by
-            rw [pauliSymp_add_left, hsymp_v, CharTwo.add_self_eq_zero]
-          rw [pauliSymp_add_right, pauliSymp_smul_right, pauliSymp_smul_right, hwu, hwv,
-            mul_zero, mul_zero, add_zero]
-        have hdecomp : hpart + (w + hpart) = w := by
-          rw [add_comm hpart (w + hpart), pauliVec_add_cancel_right]
-        exact hdecomp ▸ Submodule.add_mem_sup hhH hw'_mem
-      have hrad_eq : (U' ⊓ sympOrth U' : Submodule (ZMod 2) (PauliVec n)) = R := by
-        refine le_antisymm (fun x ⟨⟨hxU, hxOH⟩, hxOU'⟩ => ⟨hxU, ?_⟩)
-          (fun x ⟨hxU, hxOU⟩ =>
+          simp [pauliSymp_add_right, pauliSymp_smul_right, pauliSymp_add_left, hpart,
+            hsymp_u, hsymp_v, CharTwo.add_self_eq_zero]⟩
+        exact (by rw [add_comm hpart, pauliVec_add_cancel_right] : hpart + (w + hpart) = w) ▸
+          Submodule.add_mem_sup (hmem _ _) hw'_mem
+      have hrad_eq : (U' ⊓ sympOrth U' : Submodule (ZMod 2) (PauliVec n)) = R :=
+        le_antisymm
+          (fun _ ⟨⟨hxU, hxOH⟩, hxOU'⟩ => ⟨hxU, hHU'_sup ▸ sympOrth_sup H U' ▸ ⟨hxOH, hxOU'⟩⟩)
+          (fun _ ⟨hxU, hxOU⟩ =>
             ⟨⟨hxU, sympOrth_antitone hH_le hxOU⟩, sympOrth_antitone inf_le_left hxOU⟩)
-        rw [← hHU'_sup, sympOrth_sup]
-        exact ⟨hxOH, hxOU'⟩
       have hmod := Submodule.finrank_sup_add_finrank_inf_eq H U'
       rw [hHU'_sup, hHU'_inf, hH_dim, finrank_bot, add_zero] at hmod
-      have hR_le_U' : Module.finrank (ZMod 2) R ≤ Module.finrank (ZMod 2) U' := by
-        rw [← hrad_eq]
-        exact Submodule.finrank_mono inf_le_left
-      have hm' : Module.finrank (ZMod 2) U - Module.finrank (ZMod 2) R = m := hm
-      have hev := ih (m - 2) (by omega) U' (by rw [hrad_eq]; omega)
-      rcases hev with ⟨r, hr⟩
+      have hR_le : Module.finrank (ZMod 2) R ≤ Module.finrank (ZMod 2) U' :=
+        hrad_eq ▸ Submodule.finrank_mono inf_le_left
+      change Module.finrank (ZMod 2) U - Module.finrank (ZMod 2) R = m at hm
+      have hm' : Module.finrank (ZMod 2) U' -
+          Module.finrank (ZMod 2) (U' ⊓ sympOrth U' : Submodule (ZMod 2) (PauliVec n)) = m - 2 := by
+        rw [hrad_eq]
+        omega
+      rcases ih (m - 2) (by omega) U' hm' with ⟨r, hr⟩
       exact ⟨r + 1, by omega⟩
 
 /-! ### 2. Symplectic Pauli subsystem codes and exact dimension law -/
@@ -256,39 +230,35 @@ theorem bareLogical_le_dressedLogical (C : SubsystemCode n) :
 theorem finrank_bareLogical_eq (C : SubsystemCode n) :
     Module.finrank (ZMod 2) C.bareLogical =
       Module.finrank (ZMod 2) C.stab + 2 * C.logicalDim := by
-  have hrad : (C.bareLogical ⊓ sympOrth C.bareLogical : Submodule (ZMod 2) (PauliVec n)) =
-      C.stab := by
-    rw [bareLogical, sympOrth_sympOrth, inf_comm, stab]
   have hev := even_finrank_sub_radical C.bareLogical
-  rw [hrad] at hev
-  have hle : Module.finrank (ZMod 2) C.stab ≤ Module.finrank (ZMod 2) C.bareLogical :=
-    Submodule.finrank_mono C.stab_le_bareLogical
+  rw [show C.bareLogical ⊓ sympOrth C.bareLogical = C.stab by
+    rw [bareLogical, sympOrth_sympOrth, inf_comm, stab]] at hev
+  have hle := Submodule.finrank_mono C.stab_le_bareLogical
   rcases hev with ⟨r, hr⟩
-  rw [logicalDim]
-  omega
+  rw [logicalDim]; omega
 
 /-- **Exact Subsystem Code Dimension Law** ([Poulin2005, Section II]):
 `2 * k + dim G + dim S = 2 * n`. -/
 theorem two_mul_logicalDim_add_finrank_gauge_add_finrank_stab (C : SubsystemCode n) :
     2 * C.logicalDim + Module.finrank (ZMod 2) C.gauge + Module.finrank (ZMod 2) C.stab =
       2 * n := by
-  have hdual := finrank_sympOrth_add_finrank C.gauge
+  have hdual : Module.finrank (ZMod 2) C.bareLogical + Module.finrank (ZMod 2) C.gauge = 2 * n :=
+    finrank_sympOrth_add_finrank C.gauge
   have hbare := C.finrank_bareLogical_eq
-  change Module.finrank (ZMod 2) C.bareLogical + Module.finrank (ZMod 2) C.gauge = 2 * n at hdual
   omega
 
 /-- Exact dressed logical dimension: `dim C(S) = dim G + 2 * k`. -/
 theorem finrank_dressedLogical_eq (C : SubsystemCode n) :
     Module.finrank (ZMod 2) C.dressedLogical =
       Module.finrank (ZMod 2) C.gauge + 2 * C.logicalDim := by
-  have hdual := finrank_sympOrth_add_finrank C.stab
+  have hdual : Module.finrank (ZMod 2) C.dressedLogical + Module.finrank (ZMod 2) C.stab = 2 * n :=
+    finrank_sympOrth_add_finrank C.stab
   have hlaw := C.two_mul_logicalDim_add_finrank_gauge_add_finrank_stab
-  change Module.finrank (ZMod 2) C.dressedLogical + Module.finrank (ZMod 2) C.stab = 2 * n at hdual
   omega
 
 /-- The logical dimension is at most the number of physical qubits `n`. -/
 theorem logicalDim_le (C : SubsystemCode n) : C.logicalDim ≤ n := by
-  have hlaw := C.two_mul_logicalDim_add_finrank_gauge_add_finrank_stab
+  have := C.two_mul_logicalDim_add_finrank_gauge_add_finrank_stab
   omega
 
 /-! ### 3. Dressed distance, correctability, Cleaning Lemmas, Union and Expansion Lemmas -/
@@ -433,10 +403,8 @@ if `M` is bare-correctable, then `C.logicalDim ≤ Mᶜ.card`. -/
 theorem logicalDim_le_card_compl_of_isBareCorrectable (C : SubsystemCode n)
     {M : Finset (Fin n)} (hM : C.IsBareCorrectable M) :
     C.logicalDim ≤ Mᶜ.card :=
-  C.logicalDim_le_card_of_bare_and_correctable hM C.isCorrectable_empty fun i => by
-    by_cases hi : i ∈ M
-    · exact Or.inl hi
-    · exact Or.inr (Or.inr (Finset.mem_compl.mpr hi))
+  C.logicalDim_le_card_of_bare_and_correctable hM C.isCorrectable_empty fun i =>
+    (em (i ∈ M)).imp_right fun hi => Or.inr (Finset.mem_compl.mpr hi)
 
 /-- **Subsystem Tripartition Bound** ([Bravyi2011, Sections VI–VII]):
 if `Fin n` is covered by `A ∪ B ∪ R` with both `A` and `B` dressed-correctable, then

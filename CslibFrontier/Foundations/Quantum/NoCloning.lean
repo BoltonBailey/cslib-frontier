@@ -12,7 +12,6 @@ public import Mathlib.Analysis.InnerProductSpace.TensorProduct
 public import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
-import Mathlib.LinearAlgebra.Dimension.RankNullity
 
 /-!
 # The no-cloning theorem
@@ -106,10 +105,10 @@ private theorem inner_eq_zero_or_exists_smul_of_clone_apparatus_core (T : E → 
     ⟪ψ, φ⟫_ℂ = 0 ∨ ∃ c : ℂ, ‖c‖ = 1 ∧ φ = c • ψ := by
   have norm_app {x : E} {ax : A} (hx : ‖x‖ = 1) (hUx : U (T x e a₀) = T x x ax) : ‖ax‖ = 1 := by
     have hn := U.inner_map_map (T x e a₀) (T x e a₀)
-    rw [hUx, hT, hT, inner_self_eq_one_of_norm_eq_one hx, inner_self_eq_one_of_norm_eq_one he,
-      inner_self_eq_one_of_norm_eq_one ha₀, one_mul, one_mul, mul_one] at hn
-    refine (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp ?_
-    simpa [norm_sq_eq_re_inner (𝕜 := ℂ)] using congrArg RCLike.re hn
+    simp only [hUx, hT, inner_self_eq_one_of_norm_eq_one hx, inner_self_eq_one_of_norm_eq_one he,
+      inner_self_eq_one_of_norm_eq_one ha₀, one_mul, mul_one] at hn
+    exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp
+      (by simpa [norm_sq_eq_re_inner (𝕜 := ℂ)] using congrArg RCLike.re hn)
   refine or_iff_not_imp_left.mpr fun h0 => ?_
   set c : ℂ := ⟪ψ, φ⟫_ℂ with hc_def
   have hn := congrArg norm (U.inner_map_map (T ψ e a₀) (T φ e a₀))
@@ -121,8 +120,8 @@ private theorem inner_eq_zero_or_exists_smul_of_clone_apparatus_core (T : E → 
   have ha_le : ‖⟪aψ, aφ⟫_ℂ‖ ≤ 1 := by
     simpa only [norm_app hψ₁ hψ, norm_app hφ₁ hφ, mul_one] using norm_inner_le_norm aψ aφ
   have hc1 : ‖c‖ = 1 := by nlinarith [norm_nonneg c, norm_nonneg ⟪aψ, aφ⟫_ℂ]
-  have hcψ : ‖c • ψ‖ = 1 := by rw [norm_smul, hc1, hψ₁, one_mul]
-  refine ⟨c, hc1, ((inner_eq_one_iff_of_norm_eq_one (𝕜 := ℂ) hcψ hφ₁).mp ?_).symm⟩
+  refine ⟨c, hc1, ((inner_eq_one_iff_of_norm_eq_one (𝕜 := ℂ)
+    (by rw [norm_smul, hc1, hψ₁, one_mul]) hφ₁).mp ?_).symm⟩
   rw [inner_smul_left, ← hc_def, RCLike.conj_mul, hc1]; norm_num
 
 /-- No linear apparatus-assisted cloning for a ternary pairing `T` that is multiplicative on inner
@@ -137,19 +136,17 @@ private theorem not_clone_apparatus_core (T : E → E → A → G)
   have hvu : ⟪v, u⟫_ℂ = 0 := inner_eq_zero_symm.mp huv
   have huu : ⟪u, u⟫_ℂ = 1 := inner_self_eq_one_of_norm_eq_one hu
   have hvv : ⟪v, v⟫_ℂ = 1 := inner_self_eq_one_of_norm_eq_one hv
-  set s : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) with hs_def
+  set s : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
   have hs : starRingEnd ℂ s * s = 1 / 2 := by
-    rw [hs_def, Complex.conj_ofReal, ← Complex.ofReal_mul, ← mul_inv,
-      Real.mul_self_sqrt (by norm_num)]
+    rw [Complex.conj_ofReal, ← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num)]
     norm_num
-  have hs0 : s ≠ 0 := Complex.ofReal_ne_zero.mpr (inv_ne_zero (Real.sqrt_ne_zero'.mpr zero_lt_two))
   have hw : ‖s • u + s • v‖ = 1 := by
     have h2 : ⟪s • u + s • v, s • u + s • v⟫_ℂ = 1 := by
       simp only [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right, huu, hvv,
         huv, hvu]
       linear_combination 2 * hs
-    refine (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp ?_
-    simpa [norm_sq_eq_re_inner (𝕜 := ℂ)] using congrArg RCLike.re h2
+    exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp
+      (by simpa [norm_sq_eq_re_inner (𝕜 := ℂ)] using congrArg RCLike.re h2)
   obtain ⟨au, _, hLu⟩ := hL u hu
   obtain ⟨av, _, hLv⟩ := hL v hv
   obtain ⟨aw, haw, hLw⟩ := hL _ hw
@@ -157,7 +154,9 @@ private theorem not_clone_apparatus_core (T : E → E → A → G)
   have key := congrArg (⟪T u v aw, ·⟫_ℂ) hLw
   simp only [inner_add_right, inner_smul_right, hT, huu, hvv, huv, hvu] at key
   exact (mul_eq_zero.mp (by linear_combination -key : (s * s) * ⟪aw, aw⟫_ℂ = 0)).elim
-    (fun h => hs0 (mul_self_eq_zero.mp h)) (fun h => haw (inner_self_eq_zero.mp h))
+    (fun h => Complex.ofReal_ne_zero.mpr (inv_ne_zero (Real.sqrt_ne_zero'.mpr zero_lt_two))
+      (mul_self_eq_zero.mp h))
+    (fun h => haw (inner_self_eq_zero.mp h))
 
 /-- No linear cloning, up to nonzero factors, for a pairing `T` that is multiplicative and
 linear in its first argument, in the presence of an orthonormal pair `u, v`. -/
@@ -317,12 +316,8 @@ theorem not_exists_matrix_clone_apparatus [Nontrivial ι] (e : EuclideanSpace �
   obtain ⟨u, v, hu, hv, huv⟩ := exists_orthonormal_ket ι
   exact not_clone_apparatus_core (fun x y a => prodState (prodState x y) a)
     (fun _ _ _ _ _ _ => by rw [inner_prodState, inner_prodState])
-    (fun _ _ _ _ => by
-      ext ⟨⟨p, q⟩, r⟩
-      simp [add_mul])
-    (fun _ _ _ _ => by
-      ext ⟨⟨p, q⟩, r⟩
-      simp [mul_assoc])
+    (fun _ _ _ _ => by ext ⟨⟨p, q⟩, r⟩; simp [add_mul])
+    (fun _ _ _ _ => by ext ⟨⟨p, q⟩, r⟩; simp [mul_assoc])
     hu hv huv e a₀ (Matrix.toEuclideanLin U) fun ψ hψ =>
       let ⟨aψ, haψ, h⟩ := hU ψ hψ
       ⟨aψ, haψ, WithLp.ofLp_injective 2 h⟩
@@ -337,15 +332,8 @@ theorem not_exists_matrix_clone_smul [Nontrivial ι] (e : EuclideanSpace ℂ ι)
   classical
   rintro ⟨U, c, hU⟩
   obtain ⟨u, v, hu, hv, huv⟩ := exists_orthonormal_ket ι
-  -- The linearity of `prodState` is restated at the `EuclideanSpace` instances; passing
-  -- `prodState_add_left` directly makes the elaborator unify the `PiLp` and `WithLp` additions.
   exact not_clone_core prodState (fun x y x' y' => inner_prodState x x' y y')
-    (fun _ _ _ => by
-      ext p
-      simp [add_mul])
-    (fun _ _ _ => by
-      ext p
-      simp [mul_assoc])
+    (fun _ _ _ => by ext p; simp [add_mul]) (fun _ _ _ => by ext p; simp [mul_assoc])
     hu hv huv e (Matrix.toEuclideanLin U) c (fun ψ hψ => (hU ψ hψ).1) fun ψ hψ =>
       WithLp.ofLp_injective 2 ((hU ψ hψ).2.trans (WithLp.ofLp_smul ..).symm)
 

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
-public import CslibFrontier.Foundations.Quantum.Algebra.Expect
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -146,9 +146,8 @@ omit [Group G] [DecidableEq G] in
 private theorem regularScale_sq :
     (((√(Fintype.card G))⁻¹ : ℝ) : ℂ) * (((√(Fintype.card G))⁻¹ : ℝ) : ℂ) =
     ((Fintype.card G : ℂ))⁻¹ := by
-  rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (Nat.cast_nonneg _)]
-  push_cast
-  rfl
+  rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (Nat.cast_nonneg _),
+    Complex.ofReal_inv, Complex.ofReal_natCast]
 
 /-- **Compression of the regular representation**: `Vᴴ g(y) V = E_z f(z)ᴴ f(zy)`. -/
 theorem regularIsometry_compress (y : G) :
@@ -199,16 +198,15 @@ theorem sum_norm_regularIsometry_mul_sub_eq (ψ : EuclideanSpace ℂ ι) :
       ψ.ofLp) : EuclideanSpace ℂ (ι × G))‖ ^ 2) / Fintype.card G =
     (∑ x, ∑ y, ‖(WithLp.toLp 2 ((f x * f y - f (x * y)) *ᵥ ψ.ofLp) :
       EuclideanSpace ℂ ι)‖ ^ 2) / (Fintype.card G) ^ 2 := by
-  have hc : (0 : ℝ) < Fintype.card G := by exact_mod_cast Fintype.card_pos
   have hrow (y : G) :
       ‖(WithLp.toLp 2 ((regularIsometry f * f y - regularRep y * regularIsometry f) *ᵥ
         ψ.ofLp) : EuclideanSpace ℂ (ι × G))‖ ^ 2 = ((Fintype.card G : ℝ))⁻¹ *
       ∑ z, ‖(WithLp.toLp 2 ((f z * f y - f (z * y)) *ᵥ ψ.ofLp) : EuclideanSpace ℂ ι)‖ ^ 2 := by
     rw [Matrix.norm_toLp_mulVec_sq_eq, regularIsometry_mul_sub_gram]
     simp only [Finset.expect, ← NNRat.cast_smul_eq_nnqsmul ℂ, smul_mulVec, dotProduct_smul,
-      sum_mulVec, dotProduct_sum, smul_eq_mul, NNRat.cast_inv, NNRat.cast_natCast, card_univ]
-    rw [← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul, Complex.re_sum]
-    simp only [Matrix.norm_toLp_mulVec_sq_eq]
+      sum_mulVec, dotProduct_sum, smul_eq_mul, NNRat.cast_inv, NNRat.cast_natCast, card_univ,
+      ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul, Complex.re_sum,
+      Matrix.norm_toLp_mulVec_sq_eq]
   sum_ring [hrow, div_eq_mul_inv]
 
 open scoped MatrixOrder ComplexOrder in
@@ -223,11 +221,10 @@ theorem expect_norm_sub_compress_sq_le (φ : AlgState (Matrix ι ι ℂ))
       𝔼 x, 𝔼 y, φ.norm (f x * f y - f (x * y)) ^ 2 := by
   rw [expect_comm]
   refine expect_le_expect fun y _ => ?_
-  have hdiff : f y - (regularIsometry f)ᴴ * regularRep y * regularIsometry f =
-      𝔼 x, (f x)ᴴ * (f x * f y - f (x * y)) := by
+  rw [show f y - (regularIsometry f)ᴴ * regularRep y * regularIsometry f =
+      𝔼 x, (f x)ᴴ * (f x * f y - f (x * y)) by
     simp only [regularIsometry_compress, Matrix.mul_sub, ← Matrix.mul_assoc, hf,
-      Matrix.one_mul, expect_sub_distrib, expect_const univ_nonempty]
-  rw [hdiff]
+      Matrix.one_mul, expect_sub_distrib, expect_const univ_nonempty]]
   exact φ.norm_expect_mul_sq_le _ fun x _ => by
     rw [star_eq_conjTranspose, conjTranspose_conjTranspose, mul_eq_one_comm.mp (hf x)]
 

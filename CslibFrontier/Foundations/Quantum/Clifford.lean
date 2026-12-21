@@ -117,40 +117,23 @@ private theorem cliffordStep_anticommute {m : ℕ} {α : Type*} [Fintype α] [De
     (hanti : ∀ {i j : Fin m}, i ≠ j → G i * G j = -(G j * G i))
     {i j : Fin (m + 2)} (hij : i ≠ j) :
     cliffordStep G i * cliffordStep G j = -(cliffordStep G j * cliffordStep G i) := by
-  have hij_val : i.val ≠ j.val := fun h => hij (Fin.ext h)
-  by_cases hi1 : i.val < m
-  · by_cases hj1 : j.val < m
-    · have hne : (⟨i.val, hi1⟩ : Fin m) ≠ ⟨j.val, hj1⟩ := fun h => hij_val (Fin.mk.inj h)
-      simp only [cliffordStep, hi1, hj1, ↓reduceDIte]
-      rw [← mul_kronecker_mul, ← mul_kronecker_mul, pauliZ_mul_self, hanti hne,
-        kronecker_neg]
-    · by_cases hj2 : j.val = m
-      · simp only [cliffordStep, hi1, hj2, lt_irrefl, ↓reduceDIte, ↓reduceIte]
-        rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
-          pauliZ_mul_pauliX, neg_kronecker]
-      · simp only [cliffordStep, hi1, hj1, hj2, ↓reduceDIte, ↓reduceIte]
-        rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
-          pauliZ_mul_pauliY, neg_kronecker]
-  · by_cases hi2 : i.val = m
-    · by_cases hj1 : j.val < m
-      · have hZX : pauliX * pauliZ = -(pauliZ * pauliX) := by rw [pauliZ_mul_pauliX, neg_neg]
-        simp only [cliffordStep, hi2, lt_irrefl, hj1, ↓reduceDIte, ↓reduceIte]
-        rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.one_mul, Matrix.mul_one,
-          hZX, neg_kronecker]
-      · have hj2 : j.val ≠ m := fun h => hij_val (hi2.trans h.symm)
-        simp only [cliffordStep, hi2, lt_irrefl, hj1, hj2, ↓reduceDIte, ↓reduceIte]
-        rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one,
-          pauliX_mul_pauliY, neg_kronecker]
-    · by_cases hj1 : j.val < m
-      · have hZY : pauliY * pauliZ = -(pauliZ * pauliY) := by rw [pauliZ_mul_pauliY, neg_neg]
-        simp only [cliffordStep, hi1, hi2, hj1, ↓reduceDIte, ↓reduceIte]
-        rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.one_mul, Matrix.mul_one,
-          hZY, neg_kronecker]
-      · have hj2 : j.val = m := by omega
-        have hYX : pauliY * pauliX = -(pauliX * pauliY) := by rw [pauliX_mul_pauliY, neg_neg]
-        simp only [cliffordStep, hi1, hi2, hj2, lt_irrefl, ↓reduceDIte, ↓reduceIte]
-        rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one,
-          hYX, neg_kronecker]
+  wlog hij_lt : i.val < j.val generalizing i j with H
+  · exact neg_eq_iff_eq_neg.mp (H hij.symm (by have := Fin.val_ne_of_ne hij; omega)).symm
+  unfold cliffordStep
+  split_ifs with hi1 hj1 hj2 hi2 hj2'
+  · rw [← mul_kronecker_mul, ← mul_kronecker_mul, pauliZ_mul_self,
+      hanti (by intro h; exact absurd (Fin.mk.inj h) (by omega)), kronecker_neg]
+  · rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+      pauliZ_mul_pauliX, neg_kronecker]
+  · rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+      pauliZ_mul_pauliY, neg_kronecker]
+  · omega
+  · omega
+  · rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.mul_one,
+      pauliX_mul_pauliY, neg_kronecker]
+  · omega
+  · omega
+  · omega
 
 /-- Splitting an `(k + 1)`-qubit basis string into its head bit and `k`-qubit tail. -/
 private def qubitConsEquiv (k : ℕ) : (Fin (k + 1) → Bool) ≃ Bool × (Fin k → Bool) :=
@@ -196,10 +179,7 @@ theorem cliffordGen_anticommute (k : ℕ) {i j : Fin (2 * k)} (hij : i ≠ j) :
 private theorem trace_mul_eq_zero_of_anticommute {α : Type*} [Fintype α] {A B : Matrix α α ℂ}
     (h : A * B = -(B * A)) : (A * B).trace = 0 := by
   have htr : (A * B).trace = -(A * B).trace := by
-    calc
-      (A * B).trace = (-(B * A)).trace := by rw [h]
-      _ = -(B * A).trace := trace_neg _
-      _ = -(A * B).trace := by rw [trace_mul_comm]
+    conv_lhs => rw [h, trace_neg, trace_mul_comm]
   linear_combination (1 / 2 : ℂ) * htr
 
 theorem trace_cliffordGen_mul (k : ℕ) (i j : Fin (2 * k)) :
@@ -228,63 +208,33 @@ theorem isHermitian_cliffordObservable {m : ℕ} (u : EuclideanSpace ℝ (Fin m)
 theorem cliffordObservable_mul_self_eq_norm_sq {m : ℕ} (u : EuclideanSpace ℝ (Fin m)) :
     cliffordObservable u * cliffordObservable u = ((‖u‖ ^ 2 : ℝ) : ℂ) • 1 := by
   let k := (m + 1) / 2
-  let G (j : Fin m) : Matrix (Fin k → Bool) (Fin k → Bool) ℂ :=
-    cliffordGen k ⟨j.val, by omega⟩
-  have hG_sq (j : Fin m) : G j * G j = 1 := cliffordGen_mul_self k _
-  have hG_anti {i j : Fin m} (hij : i ≠ j) : G i * G j = -(G j * G i) :=
-    cliffordGen_anticommute k (fun h => hij (Fin.ext (Fin.mk.inj h)))
-  let M := cliffordObservable u
-  have hMM1 : M * M = ∑ i : Fin m, ∑ j : Fin m, ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G i * G j) := by
-    dsimp only [M, cliffordObservable]
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← Complex.ofReal_mul]
-  have hMM2 : M * M = ∑ i : Fin m, ∑ j : Fin m, ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G j * G i) := by
-    rw [hMM1, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    rw [mul_comm (u.ofLp j) (u.ofLp i)]
-  have hdouble : M * M + M * M = (2 : ℂ) • (((‖u‖ ^ 2 : ℝ) : ℂ) • 1) := by
-    conv_lhs =>
-      lhs
-      rw [hMM1]
-    conv_lhs =>
-      rhs
-      rw [hMM2]
-    rw [← Finset.sum_add_distrib]
-    have hinner (i : Fin m) :
-        (∑ j : Fin m, (((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G i * G j) +
-            ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G j * G i))) =
-          ((u.ofLp i ^ 2 : ℝ) : ℂ) • ((2 : ℂ) • 1) := by
-      have hterm (j : Fin m) :
-          (((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G i * G j) +
-              ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G j * G i)) =
-            if j = i then ((u.ofLp i ^ 2 : ℝ) : ℂ) • ((2 : ℂ) • 1) else 0 := by
-        by_cases hij : j = i
-        · subst hij
-          simp only [↓reduceIte, hG_sq, ← sq, ← smul_add, two_smul]
-        · simp only [hij, ↓reduceIte, hG_anti (Ne.symm hij), smul_neg, neg_add_cancel]
-      rw [Finset.sum_eq_single i (fun j _ hj => by rw [hterm j, ite_eq_right_iff.mpr (by tauto)])
-        (fun hi => absurd (Finset.mem_univ i) hi), hterm i]
-      simp only [eq_self, ↓reduceIte]
-    have hsum_i :
-        (∑ i : Fin m, ((∑ j : Fin m, ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G i * G j)) +
-            ∑ j : Fin m, ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G j * G i))) =
-          ∑ i : Fin m, ((u.ofLp i ^ 2 : ℝ) : ℂ) • ((2 : ℂ) • 1) := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [← Finset.sum_add_distrib]
-      exact hinner i
-    rw [hsum_i, ← Finset.sum_smul]
-    rw [EuclideanSpace.norm_sq_eq]
-    have hnorm : (∑ i : Fin m, ((u.ofLp i ^ 2 : ℝ) : ℂ)) =
-        ((∑ i : Fin m, ‖u.ofLp i‖ ^ 2 : ℝ) : ℂ) := by
-      rw [Complex.ofReal_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Real.norm_eq_abs, sq_abs]
-    rw [hnorm, smul_comm]
-  calc
-    M * M = (2⁻¹ : ℂ) • (M * M + M * M) := by rw [← two_smul ℂ (M * M), smul_smul]; norm_num
+  let G (j : Fin m) := cliffordGen k ⟨j.val, by omega⟩
+  have hMM : cliffordObservable u * cliffordObservable u =
+      ∑ i : Fin m, ∑ j : Fin m, ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G i * G j) := by
+    rw [cliffordObservable, Finset.sum_mul]
+    simp only [G, k, Finset.mul_sum, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
+      ← Complex.ofReal_mul]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by rw [mul_comm (u.ofLp _)]
+  have hMM2 : cliffordObservable u * cliffordObservable u =
+      ∑ i : Fin m, ∑ j : Fin m, ((u.ofLp i * u.ofLp j : ℝ) : ℂ) • (G j * G i) := by
+    rw [hMM, Finset.sum_comm]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by rw [mul_comm (u.ofLp _)]
+  have hanti (i j : Fin m) : G i * G j + G j * G i = if j = i then (2 : ℂ) • 1 else 0 := by
+    rcases eq_or_ne j i with rfl | hij
+    · simp [G, cliffordGen_mul_self, two_smul]
+    · simp [G, hij, cliffordGen_anticommute k (fun h => hij (Fin.ext (Fin.mk.inj h)).symm)]
+  have hdouble : cliffordObservable u * cliffordObservable u +
+      cliffordObservable u * cliffordObservable u = (2 : ℂ) • (((‖u‖ ^ 2 : ℝ) : ℂ) • 1) := by
+    conv_lhs => lhs; rw [hMM]
+    conv_lhs => rhs; rw [hMM2]
+    simp only [← Finset.sum_add_distrib, ← smul_add, hanti, smul_ite, smul_zero, sum_ite_eq',
+      mem_univ, ite_true, ← sq, ← Finset.sum_smul, EuclideanSpace.norm_sq_eq, Real.norm_eq_abs,
+      sq_abs, Complex.ofReal_sum]
+    rw [smul_comm]
+  calc cliffordObservable u * cliffordObservable u
+      = (2⁻¹ : ℂ) • (cliffordObservable u * cliffordObservable u +
+          cliffordObservable u * cliffordObservable u) := by
+        rw [← two_smul ℂ, smul_smul]; norm_num
     _ = ((‖u‖ ^ 2 : ℝ) : ℂ) • 1 := by rw [hdouble, smul_smul]; norm_num
 
 /-- When `u` is a real unit vector, `cliffordObservable u` squares to the identity. -/
@@ -307,46 +257,12 @@ theorem transpose_cliffordObservable_mul_self {m : ℕ} {v : EuclideanSpace ℝ 
 theorem trace_cliffordObservable_mul {m : ℕ} (u v : EuclideanSpace ℝ (Fin m)) :
     (cliffordObservable u * cliffordObservable v).trace =
       (inner ℝ u v : ℂ) * (Fintype.card (Fin ((m + 1) / 2) → Bool) : ℂ) := by
-  let k := (m + 1) / 2
-  unfold cliffordObservable
-  rw [Finset.sum_mul, trace_sum]
-  have hrow (i : Fin m) :
-      ((∑ j : Fin m, ((u.ofLp i : ℂ) • cliffordGen k ⟨i.val, by omega⟩) *
-          ((v.ofLp j : ℂ) • cliffordGen k ⟨j.val, by omega⟩))).trace =
-        ((u.ofLp i * v.ofLp i : ℝ) : ℂ) * (Fintype.card (Fin k → Bool) : ℂ) := by
-    rw [trace_sum]
-    have hterm (j : Fin m) :
-        (((u.ofLp i : ℂ) • cliffordGen k ⟨i.val, by omega⟩) *
-            ((v.ofLp j : ℂ) • cliffordGen k ⟨j.val, by omega⟩)).trace =
-          if j = i then ((u.ofLp i * v.ofLp i : ℝ) : ℂ) * (Fintype.card (Fin k → Bool) : ℂ)
-          else 0 := by
-      rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, trace_smul, smul_eq_mul,
-        trace_cliffordGen_mul]
-      by_cases hij : j = i
-      · subst hij
-        simp only [↓reduceIte, Complex.ofReal_mul]
-      · have hne : (⟨i.val, by omega⟩ : Fin (2 * k)) ≠ ⟨j.val, by omega⟩ :=
-          fun h => hij (Fin.ext (Fin.mk.inj h)).symm
-        simp only [hne, hij, ↓reduceIte, mul_zero]
-    rw [Finset.sum_eq_single i (fun j _ hj => by rw [hterm j, ite_eq_right_iff.mpr (by tauto)])
-      (fun hi => absurd (Finset.mem_univ i) hi), hterm i]
-    simp only [eq_self, ↓reduceIte]
-  -- Distribute `(u_i • G_i) * ∑ j, ...` inside the outer sum first:
-  have hdist (i : Fin m) :
-      (((u.ofLp i : ℂ) • cliffordGen k ⟨i.val, by omega⟩) *
-          ∑ j : Fin m, (v.ofLp j : ℂ) • cliffordGen k ⟨j.val, by omega⟩).trace =
-        ((u.ofLp i * v.ofLp i : ℝ) : ℂ) * (Fintype.card (Fin k → Bool) : ℂ) := by
-    rw [Finset.mul_sum]
-    exact hrow i
-  have hsum_dist :
-      (∑ i : Fin m, (((u.ofLp i : ℂ) • cliffordGen ((m + 1) / 2) ⟨i.val, by omega⟩) *
-          ∑ j : Fin m, (v.ofLp j : ℂ) • cliffordGen ((m + 1) / 2) ⟨j.val, by omega⟩).trace) =
-        ∑ i : Fin m, ((u.ofLp i * v.ofLp i : ℝ) : ℂ) * (Fintype.card (Fin k → Bool) : ℂ) :=
-    Finset.sum_congr rfl fun i _ => hdist i
-  rw [hsum_dist, ← Finset.sum_mul, PiLp.inner_apply, Complex.ofReal_sum]
-  congr 1
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [RCLike.inner_apply, conj_trivial, mul_comm (v.ofLp i) (u.ofLp i)]
+  simp only [cliffordObservable, Finset.sum_mul, Finset.mul_sum, trace_sum, Matrix.smul_mul,
+    Matrix.mul_smul, smul_smul, trace_smul, smul_eq_mul, trace_cliffordGen_mul, Fin.mk.injEq,
+    ← Fin.ext_iff, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
+  rw [← Finset.sum_mul, PiLp.inner_apply, Complex.ofReal_sum]
+  exact congrArg (· * _) (sum_congr rfl fun _ _ => by
+    simp only [RCLike.inner_apply, conj_trivial, Complex.ofReal_mul, mul_comm])
 
 /-- Pairing `cliffordObservable u` with `(cliffordObservable v)ᵀ` on the maximally entangled state
 recovers `(inner ℝ u v : ℂ)` exactly. -/

@@ -90,9 +90,7 @@ theorem pauliZPow_apply (b y z : ι → Bool) :
 
 theorem pauliString_apply (a b y z : ι → Bool) :
     pauliString a b y z = if z = y + a then (signVal (b ⬝ᵥ z) : ℂ) else 0 := by
-  rw [pauliString, Matrix.mul_apply,
-    Finset.sum_eq_single (y + a) (fun w _ hw => by simp [pauliXPow_apply, hw]) (by simp)]
-  by_cases h : z = y + a <;> simp [pauliXPow_apply, pauliZPow_apply, h, eq_comm]
+  simp [pauliString, pauliZPow, Matrix.mul_diagonal, pauliXPow_apply]
 
 theorem conjTranspose_pauliString_apply (a b y z : ι → Bool) :
     (pauliString a b)ᴴ y z = if y = z + a then (signVal (b ⬝ᵥ y) : ℂ) else 0 := by
@@ -102,9 +100,8 @@ theorem conjTranspose_pauliString_apply (a b y z : ι → Bool) :
 omit [DecidableEq ι] in
 theorem pauliXPow_isHermitian (a : ι → Bool) : (pauliXPow a).IsHermitian := by
   ext y z
-  have : (y = z + a) ↔ (z = y + a) := by
-    constructor <;> rintro rfl <;> simp
-  by_cases h : z = y + a <;> simp [conjTranspose_apply, pauliXPow_apply, h, this]
+  have h : (y = z + a) ↔ (z = y + a) := ⟨fun h => by simp [h], fun h => by simp [h]⟩
+  simp [conjTranspose_apply, pauliXPow_apply, h]
 
 omit [DecidableEq ι] in
 theorem pauliZPow_isHermitian (b : ι → Bool) : (pauliZPow b).IsHermitian :=
@@ -112,60 +109,39 @@ theorem pauliZPow_isHermitian (b : ι → Bool) : (pauliZPow b).IsHermitian :=
 
 theorem pauliXPow_mul (a a' : ι → Bool) : pauliXPow a * pauliXPow a' = pauliXPow (a + a') := by
   ext y z
-  rw [Matrix.mul_apply, sum_eq_single (y + a) (fun w _ hw => by
-    rw [pauliXPow_apply, ite_eq_right (fun h => hw h), zero_mul]) (by simp)]
-  simp only [pauliXPow_apply, ite_true, one_mul, add_assoc]
-
-omit [DecidableEq ι] in
-private theorem signVal_add_dotProduct (b b' z : ι → Bool) :
-    (signVal ((b + b') ⬝ᵥ z) : ℂ) = signVal (b ⬝ᵥ z) * signVal (b' ⬝ᵥ z) := by
-  rw [add_dotProduct]
-  exact_mod_cast signVal_xor _ _
-
-private theorem mul_pauliZPow_apply {M : Matrix (ι → Bool) (ι → Bool) ℂ} (b y z : ι → Bool) :
-    (M * pauliZPow b) y z = M y z * signVal (b ⬝ᵥ z) := by
-  rw [Matrix.mul_apply, sum_eq_single z (fun w _ hw => by
-    rw [pauliZPow_apply, ite_eq_right hw, mul_zero]) (by simp)]
-  rw [pauliZPow_apply, ite_eq_left rfl]
-
-private theorem pauliZPow_mul_apply {M : Matrix (ι → Bool) (ι → Bool) ℂ} (b y z : ι → Bool) :
-    (pauliZPow b * M) y z = signVal (b ⬝ᵥ y) * M y z := by
-  rw [Matrix.mul_apply, sum_eq_single y (fun w _ hw => by
-    rw [pauliZPow_apply, ite_eq_right (Ne.symm hw), zero_mul]) (by simp)]
-  rw [pauliZPow_apply, ite_eq_left rfl]
+  simp only [Matrix.mul_apply, pauliXPow_apply, ite_mul, one_mul, zero_mul, sum_ite_eq',
+    mem_univ, ite_true, add_assoc]
 
 theorem pauliZPow_mul (b b' : ι → Bool) : pauliZPow b * pauliZPow b' = pauliZPow (b + b') := by
-  ext y z
-  rw [mul_pauliZPow_apply, pauliZPow_apply, pauliZPow_apply]
-  split_ifs <;> simp only [signVal_add_dotProduct, zero_mul]
+  simp only [pauliZPow, diagonal_mul_diagonal]
+  congr 1 with z : 1
+  rw [add_dotProduct]
+  exact_mod_cast (signVal_xor _ _).symm
 
 omit [DecidableEq ι] in
 theorem pauliXPow_zero : pauliXPow (0 : ι → Bool) = 1 := by
   classical
   ext y z
-  rw [pauliXPow_apply, add_zero, Matrix.one_apply]
-  exact if_congr eq_comm rfl rfl
+  simp [pauliXPow_apply, Matrix.one_apply, eq_comm]
 
 omit [DecidableEq ι] in
 theorem pauliZPow_zero : pauliZPow (0 : ι → Bool) = 1 := by
   classical
-  ext y z
-  have h0 : signVal (0 : Bool) = 1 := signVal_false
-  rw [pauliZPow_apply, Matrix.one_apply, zero_dotProduct, h0, Complex.ofReal_one]
+  simp [pauliZPow, show signVal (0 : Bool) = 1 from signVal_false]
 
 theorem pauliZPow_mul_pauliXPow (a b : ι → Bool) :
     pauliZPow b * pauliXPow a = (signVal (a ⬝ᵥ b) : ℂ) • (pauliXPow a * pauliZPow b) := by
   ext y z
-  rw [pauliZPow_mul_apply, Matrix.smul_apply, mul_pauliZPow_apply, pauliXPow_apply, smul_eq_mul]
+  simp only [pauliZPow, diagonal_mul, mul_diagonal, Matrix.smul_apply, pauliXPow_apply,
+    smul_eq_mul, mul_ite, ite_mul, mul_one, one_mul, mul_zero, zero_mul]
   split_ifs with h
   · subst h
-    have e : b ⬝ᵥ (y + a) = (b ⬝ᵥ y ^^ a ⬝ᵥ b) := by
-      rw [dotProduct_add, dotProduct_comm b a]; rfl
-    rw [e]
-    push_cast [signVal_xor]
-    linear_combination -(signVal (b ⬝ᵥ y) : ℂ) *
-      (by exact_mod_cast signVal_mul_self (a ⬝ᵥ b) : (signVal (a ⬝ᵥ b) : ℂ) * signVal (a ⬝ᵥ b) = 1)
-  · simp
+    have hs : signVal (b ⬝ᵥ (y + a)) = signVal (b ⬝ᵥ y) * signVal (a ⬝ᵥ b) := by
+      rw [dotProduct_add, dotProduct_comm b a]
+      exact signVal_xor _ _
+    rw [hs, Complex.ofReal_mul, mul_left_comm, ← Complex.ofReal_mul,
+      signVal_mul_self, Complex.ofReal_one, mul_one]
+  · rfl
 
 theorem pauliXPow_mul_self (a : ι → Bool) : pauliXPow a * pauliXPow a = 1 := by
   rw [pauliXPow_mul, BitString.add_self, pauliXPow_zero]
@@ -194,18 +170,25 @@ theorem pauliString_mul_mul_conjTranspose_apply (a b : ι → Bool)
   simp only [Matrix.mul_apply, conjTranspose_pauliString_apply, pauliString_apply, ite_mul,
     zero_mul, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
 
-/-- Summing over the phase flips `b` keeps only the entries with `u = u'`. -/
-private theorem sum_signVal_mul_mul_signVal (u u' : ι → Bool) (c : ℂ) :
-    ∑ b : ι → Bool, (signVal (b ⬝ᵥ u) : ℂ) * c * signVal (b ⬝ᵥ u') =
-      if u = u' then 2 ^ Fintype.card ι * c else 0 := by
-  have h := sum_signVal_dotProduct_mul_signVal_dotProduct u u'
-  simp only [dotProduct_comm u, dotProduct_comm u'] at h
-  calc ∑ b : ι → Bool, (signVal (b ⬝ᵥ u) : ℂ) * c * signVal (b ⬝ᵥ u')
-      = ((∑ b : ι → Bool, signVal (b ⬝ᵥ u) * signVal (b ⬝ᵥ u') : ℝ) : ℂ) * c := by
-        sum_ring [Complex.ofReal_sum, Complex.ofReal_mul]
-    _ = _ := by
-        rw [h]
-        split_ifs <;> simp
+/-- Summing the Pauli twirl entries over `(a, b)` kills off-diagonal terms and averages the
+diagonal. -/
+private theorem sum_pauliTwirl_entry (f : (ι → Bool) → (ι → Bool) → ℂ) (y y' : ι → Bool) :
+    ∑ a : ι → Bool, ∑ b : ι → Bool,
+        (signVal (b ⬝ᵥ (y + a)) : ℂ) * f (y + a) (y' + a) * signVal (b ⬝ᵥ (y' + a)) =
+      if y = y' then (2 : ℂ) ^ Fintype.card ι * ∑ u, f u u else 0 := by
+  have hinner (u u' : ι → Bool) (c : ℂ) :
+      ∑ b : ι → Bool, (signVal (b ⬝ᵥ u) : ℂ) * c * signVal (b ⬝ᵥ u') =
+        if u = u' then (2 : ℂ) ^ Fintype.card ι * c else 0 := by
+    have h := sum_signVal_dotProduct_mul_signVal_dotProduct u u'
+    simp only [dotProduct_comm u, dotProduct_comm u'] at h
+    calc _ = ((∑ b : ι → Bool, signVal (b ⬝ᵥ u) * signVal (b ⬝ᵥ u') : ℝ) : ℂ) * c := by
+          sum_ring [Complex.ofReal_sum, Complex.ofReal_mul]
+      _ = _ := by rw [h]; split_ifs <;> simp
+  simp only [hinner, add_left_inj]
+  rcases Decidable.eq_or_ne y y' with rfl | h
+  · simp only [↓reduceIte, ← mul_sum]
+    exact congrArg _ (Fintype.sum_equiv (Equiv.addRight y) _ _ fun a => by simp [add_comm])
+  · simp [h]
 
 /-- **The Pauli twirl** is completely depolarizing:
 `∑_{a, b} X^a Z^b ρ (X^a Z^b)ᴴ = 2ⁿ tr ρ • 1` on `n = |ι|` qubits. -/
@@ -214,12 +197,8 @@ theorem sum_pauliTwirl (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) :
       (2 ^ Fintype.card ι * ρ.trace) • (1 : Matrix (ι → Bool) (ι → Bool) ℂ) := by
   ext y y'
   simp only [Matrix.sum_apply, pauliString_mul_mul_conjTranspose_apply,
-    sum_signVal_mul_mul_signVal, add_left_inj, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
-    mul_ite, mul_one, mul_zero]
-  rcases Decidable.eq_or_ne y y' with rfl | h
-  · simp only [↓reduceIte, ← mul_sum, trace]
-    exact congrArg _ (Fintype.sum_equiv (Equiv.addRight y) _ _ fun a => by simp [add_comm])
-  · simp [h]
+    sum_pauliTwirl_entry ρ, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
+    mul_ite, mul_one, mul_zero, trace, Matrix.diag]
 
 /-- **The Pauli twirl with a reference system**: twirling the first system of `ρ` on
 `ℂ^{(ι → Bool) × κ}` gives `2ⁿ 1 ⊗ Tr_A ρ`, a product state, so every correlation with the
@@ -230,20 +209,11 @@ theorem sum_pauliTwirl_kronecker_one [Fintype κ] [DecidableEq κ]
         (pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ * (pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ =
       (2 ^ Fintype.card ι : ℂ) • ((1 : Matrix (ι → Bool) (ι → Bool) ℂ) ⊗ₖ partialTraceLeft ρ) := by
   ext ⟨y, k⟩ ⟨y', k'⟩
-  have hentry (a b : ι → Bool) :
-      ((pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ)) * ρ *
-          (pauliString a b ⊗ₖ (1 : Matrix κ κ ℂ))ᴴ) (y, k) (y', k') =
-        (signVal (b ⬝ᵥ (y + a)) : ℂ) * ρ (y + a, k) (y' + a, k') *
-          signVal (b ⬝ᵥ (y' + a)) := by
-    simp only [Matrix.mul_apply, conjTranspose_kronecker, conjTranspose_one, kroneckerMap_apply,
-      conjTranspose_pauliString_apply, pauliString_apply, Fintype.sum_prod_type, Matrix.one_apply,
-      ite_mul, zero_mul, mul_ite, mul_zero, mul_one, sum_ite_eq', sum_ite_eq, mem_univ, ite_true]
-  simp only [Matrix.sum_apply, hentry, sum_signVal_mul_mul_signVal, add_left_inj,
-    Matrix.smul_apply, kroneckerMap_apply, Matrix.one_apply, partialTraceLeft_apply, smul_eq_mul,
-    ite_mul, one_mul, zero_mul]
-  rcases Decidable.eq_or_ne y y' with rfl | h
-  · simp only [↓reduceIte, ← mul_sum]
-    exact congrArg _ (Fintype.sum_equiv (Equiv.addRight y) _ _ fun a => by simp [add_comm])
-  · simp [h]
+  simp only [Matrix.sum_apply, Matrix.mul_apply, conjTranspose_kronecker, conjTranspose_one,
+    kroneckerMap_apply, conjTranspose_pauliString_apply, pauliString_apply,
+    Fintype.sum_prod_type, Matrix.one_apply, ite_mul, zero_mul, mul_ite, mul_zero, mul_one,
+    one_mul, sum_ite_eq', sum_ite_eq, mem_univ, ite_true,
+    sum_pauliTwirl_entry (fun u u' => ρ (u, k) (u', k')),
+    Matrix.smul_apply, partialTraceLeft_apply, smul_eq_mul]
 
 end Cslib.Quantum

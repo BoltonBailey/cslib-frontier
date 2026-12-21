@@ -71,16 +71,13 @@ variable {ι κ ι' A B : Type*}
 
 /-- The expectation `v† M v` of a positive semidefinite matrix is real. -/
 private theorem ofReal_re_of_posSemidef [Fintype ι] {M : Matrix ι ι ℂ} (hM : M.PosSemidef)
-    (v : ι → ℂ) : ((star v ⬝ᵥ (M *ᵥ v)).re : ℂ) = star v ⬝ᵥ (M *ᵥ v) := by
-  have h := Complex.nonneg_iff.mp (hM.dotProduct_mulVec_nonneg v)
-  exact Complex.ext (Complex.ofReal_re _) (by rw [Complex.ofReal_im]; exact h.2)
+    (v : ι → ℂ) : ((star v ⬝ᵥ (M *ᵥ v)).re : ℂ) = star v ⬝ᵥ (M *ᵥ v) :=
+  Complex.ext (Complex.ofReal_re _) (Complex.nonneg_iff.mp (hM.dotProduct_mulVec_nonneg v)).2
 
 /-- A Hermitian idempotent matrix is positive semidefinite. -/
 private theorem posSemidef_of_isHermitian_of_mul_self [Fintype ι] {P : Matrix ι ι ℂ}
-    (hP : P.IsHermitian) (hPP : P * P = P) : P.PosSemidef := by
-  have : P = Pᴴ * P := by rw [hP.eq, hPP]
-  rw [this]
-  exact posSemidef_conjTranspose_mul_self P
+    (hP : P.IsHermitian) (hPP : P * P = P) : P.PosSemidef :=
+  (by rw [hP.eq, hPP] : Pᴴ * P = P) ▸ posSemidef_conjTranspose_mul_self P
 
 /-- A **positive-operator-valued measurement** (POVM) with outcomes `A` on the system `ℂ^ι`:
 positive semidefinite effects `E_a` summing to the identity
@@ -100,12 +97,9 @@ section Basic
 variable [Fintype A] [Fintype ι] [DecidableEq ι]
 
 @[ext]
-theorem ext {M N : POVM A ι} (h : ∀ a, M.effect a = N.effect a) : M = N := by
-  have he := funext h
-  cases M
-  cases N
-  cases he
-  rfl
+theorem ext {M N : POVM A ι} (h : ∀ a, M.effect a = N.effect a) : M = N :=
+  match M, N, funext h with
+  | ⟨_, _, _⟩, ⟨_, _, _⟩, rfl => rfl
 
 /-- The probability `⟨ψ|E_a|ψ⟩` of the outcome `a` when measuring `ψ` with `M`. -/
 @[expose] noncomputable def prob (M : POVM A ι) (ψ : EuclideanSpace ℂ ι) (a : A) : ℝ :=
@@ -140,19 +134,14 @@ noncomputable def measure (M : POVM A ι) (ψ : EuclideanSpace ℂ ι) (hψ : �
 /-- The trivial measurement that always reports the outcome `a`. -/
 @[expose] noncomputable def const [DecidableEq A] (a : A) : POVM A ι where
   effect a' := if a' = a then 1 else 0
-  posSemidef a' := by
-    split_ifs
-    · exact PosSemidef.one
-    · exact PosSemidef.zero
+  posSemidef a' := by by_cases h : a' = a <;> simp [h, PosSemidef.one, PosSemidef.zero]
   sum_effect := by simp
 
 theorem prob_const [DecidableEq A] (a : A) (ψ : EuclideanSpace ℂ ι) (a' : A) :
     (const a : POVM A ι).prob ψ a' = if a' = a then ‖ψ‖ ^ 2 else 0 := by
   simp only [prob, const]
-  split_ifs
-  · rw [one_mulVec, Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
-      ← Complex.ofReal_pow, Complex.ofReal_re]
-  · rw [zero_mulVec, dotProduct_zero, Complex.zero_re]
+  by_cases h : a' = a <;>
+    simp [h, Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, ← Complex.ofReal_pow]
 
 end Basic
 
@@ -163,11 +152,8 @@ variable [Fintype ι] [DecidableEq ι]
 /-- The **computational-basis measurement**, with the rank-one projections `|x⟩⟨x|` as effects. -/
 noncomputable def basis : POVM ι ι where
   effect x := single x x 1
-  posSemidef x := by
-    have : single x x (1 : ℂ) = (single x x 1)ᴴ * single x x 1 := by
-      rw [conjTranspose_single, star_one, single_mul_single_same, one_mul]
-    rw [this]
-    exact posSemidef_conjTranspose_mul_self _
+  posSemidef x := posSemidef_of_isHermitian_of_mul_self
+    (by simp [IsHermitian]) (by rw [single_mul_single_same, one_mul])
   sum_effect := sum_single_one
 
 /-- Each basis effect is the projector onto its basis vector. -/
@@ -197,11 +183,9 @@ variable [Fintype A] [Fintype B] [Fintype ι] [DecidableEq ι] [Fintype κ] [Dec
   effect ab := M.effect ab.1 ⊗ₖ N.effect ab.2
   posSemidef ab := (M.posSemidef ab.1).kronecker (N.posSemidef ab.2)
   sum_effect := by
-    have h : ∑ ab : A × B, M.effect ab.1 ⊗ₖ N.effect ab.2 =
-        (∑ a, M.effect a) ⊗ₖ ∑ b, N.effect b := by
-      ext ⟨i, k⟩ ⟨j, l⟩
-      simp only [Matrix.sum_apply, kronecker_apply, Finset.sum_mul_sum, Fintype.sum_prod_type]
-    rw [h, M.sum_effect, N.sum_effect, one_kronecker_one]
+    rw [← one_kronecker_one, ← M.sum_effect, ← N.sum_effect]
+    ext ⟨i, k⟩ ⟨j, l⟩
+    simp only [Matrix.sum_apply, kronecker_apply, Finset.sum_mul_sum, Fintype.sum_prod_type]
 
 end Kronecker
 
@@ -244,6 +228,14 @@ section Observable
 
 variable [Fintype ι] [DecidableEq ι]
 
+/-- `(1 + O)/2` is positive semidefinite for any Hermitian involution `O`. -/
+private theorem posSemidef_half_one_add {O : Matrix ι ι ℂ} (hO : O.IsHermitian) (hO2 : O * O = 1) :
+    ((2⁻¹ : ℂ) • (1 + O)).PosSemidef := by
+  refine posSemidef_of_isHermitian_of_mul_self
+    ((isHermitian_one.add hO).smul (by simp [IsSelfAdjoint])) ?_
+  simp only [smul_mul_smul_comm, add_mul, mul_add, hO2, one_mul, mul_one]
+  module
+
 /-- The two-outcome projective measurement of a **`±1` observable** `O` (Hermitian, `O² = 1`): the
 effects are `(1 + O)/2` for `false` (eigenvalue `+1`) and `(1 - O)/2` for `true` (eigenvalue `-1`)
 [Cleve, Høyer, Toner, Watrous, §2][CleveHoyerTonerWatrous2004]. -/
@@ -251,16 +243,10 @@ noncomputable def ofObservable (O : Matrix ι ι ℂ) (hO : O.IsHermitian) (hO2 
     POVM Bool ι where
   effect b := bif b then (2⁻¹ : ℂ) • (1 - O) else (2⁻¹ : ℂ) • (1 + O)
   posSemidef b := by
-    have h2 : IsSelfAdjoint (2⁻¹ : ℂ) := by simp [IsSelfAdjoint]
     cases b
-    · rw [Bool.cond_false]
-      refine posSemidef_of_isHermitian_of_mul_self ((isHermitian_one.add hO).smul h2) ?_
-      simp only [smul_mul_smul_comm, add_mul, mul_add, hO2, one_mul, mul_one]
-      module
-    · rw [Bool.cond_true]
-      refine posSemidef_of_isHermitian_of_mul_self ((isHermitian_one.sub hO).smul h2) ?_
-      simp only [smul_mul_smul_comm, sub_mul, mul_sub, hO2, one_mul, mul_one]
-      module
+    · exact posSemidef_half_one_add hO hO2
+    · simpa only [Bool.cond_true, sub_eq_add_neg] using
+        posSemidef_half_one_add hO.neg (by simp [hO2])
   sum_effect := by
     rw [Fintype.sum_bool, Bool.cond_true, Bool.cond_false]
     module
@@ -287,17 +273,13 @@ theorem observable_ofObservable (O : Matrix ι ι ℂ) (hO : O.IsHermitian) (hO2
 theorem posSemidef_one_sub_observable_mul_self (M : POVM Bool ι) :
     (1 - M.observable * M.observable).PosSemidef := by
   set E := M.effect false
-  have hF : M.effect true = 1 - E := by
-    rw [← M.sum_effect, Fintype.sum_bool]; abel
+  have hF : M.effect true = 1 - E := by rw [← M.sum_effect, Fintype.sum_bool]; abel
   have h : 1 - M.observable * M.observable = (E + E)ᴴ * (1 - E) * (E + E) +
       ((1 - E) + (1 - E))ᴴ * E * ((1 - E) + (1 - E)) := by
-    rw [conjTranspose_add, (M.posSemidef false).isHermitian.eq, conjTranspose_add,
-      conjTranspose_sub, conjTranspose_one, (M.posSemidef false).isHermitian.eq, observable, hF]
+    simp only [conjTranspose_add, conjTranspose_sub, conjTranspose_one, observable, hF]
     noncomm_ring
-  rw [h]
-  refine PosSemidef.add ?_ ?_
-  · exact (hF ▸ M.posSemidef true).conjTranspose_mul_mul_same _
-  · exact (M.posSemidef false).conjTranspose_mul_mul_same _
+  exact h ▸ ((hF ▸ M.posSemidef true).conjTranspose_mul_mul_same _).add
+    ((M.posSemidef false).conjTranspose_mul_mul_same _)
 
 end Observable
 

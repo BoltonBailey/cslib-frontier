@@ -84,15 +84,12 @@ private theorem conjDiag_mul (hU : Uᴴ * U = 1) (f g : ι → ℝ) :
 
 private theorem conjDiag_sub (f g : ι → ℝ) : conjDiag U (f - g) = conjDiag U f - conjDiag U g := by
   simp only [conjDiag, ← Matrix.mul_sub, ← Matrix.sub_mul, diagonal_sub]
-  congr 3
-  ext k
-  simp
+  exact congrArg (fun d => U * diagonal d * Uᴴ) (funext fun k => Complex.ofReal_sub _ _)
 
 private theorem conjTranspose_conjDiag (f : ι → ℝ) : (conjDiag U f)ᴴ = conjDiag U f := by
-  have : star (fun k => (f k : ℂ)) = fun k => (f k : ℂ) := by
-    ext k; simp
   simp only [conjDiag, conjTranspose_mul, conjTranspose_conjTranspose, diagonal_conjTranspose,
-    Matrix.mul_assoc, this]
+    Matrix.mul_assoc]
+  exact congrArg (fun d => U * (diagonal d * Uᴴ)) (funext fun k => by simp)
 
 private theorem posSemidef_conjDiag {f : ι → ℝ} (hf : ∀ k, 0 ≤ f k) : (conjDiag U f).PosSemidef :=
   (posSemidef_diagonal_iff.mpr fun k =>
@@ -100,14 +97,11 @@ private theorem posSemidef_conjDiag {f : ι → ℝ} (hf : ∀ k, 0 ≤ f k) : (
 
 private theorem conjDiag_eq_sum (f : ι → ℝ) :
     conjDiag U f = ∑ k, (f k : ℂ) • conjDiag U (Pi.single k 1) := by
-  have : diagonal (fun k => (f k : ℂ)) =
+  have hd : diagonal (fun k => (f k : ℂ)) =
       ∑ k, (f k : ℂ) • diagonal (fun j => (((Pi.single k (1 : ℝ) : ι → ℝ) j : ℝ) : ℂ)) := by
     ext i j
-    by_cases hij : i = j
-    · subst hij
-      simp [Matrix.sum_apply, Pi.single_apply, apply_ite]
-    · simp [Matrix.sum_apply, hij]
-  simp only [conjDiag, this, Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_smul, Matrix.smul_mul]
+    by_cases hij : i = j <;> simp [Matrix.sum_apply, hij, Pi.single_apply, apply_ite]
+  simp only [conjDiag, hd, Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_smul, Matrix.smul_mul]
 
 private theorem conjDiag_apply (f : ι → ℝ) (j j' : ι) :
     conjDiag U f j j' = ∑ k, U j k * (f k : ℂ) * star (U j' k) := by
@@ -116,10 +110,8 @@ private theorem conjDiag_apply (f : ι → ℝ) (j j' : ι) :
 /-- The state of `U diag(f) Uᴴ` is linear in `f`. -/
 private theorem re_apply_conjDiag (φ : AlgState (Matrix ι ι ℂ)) (f : ι → ℝ) :
     (φ (conjDiag U f)).re = ∑ k, f k * (φ (conjDiag U (Pi.single k 1))).re := by
-  conv_lhs => rw [conjDiag_eq_sum]
-  rw [map_sum, Complex.re_sum]
-  refine sum_congr rfl fun k _ => ?_
-  rw [map_smul, smul_eq_mul, Complex.re_ofReal_mul]
+  rw [conjDiag_eq_sum, map_sum, Complex.re_sum]
+  exact sum_congr rfl fun k _ => by rw [map_smul, smul_eq_mul, Complex.re_ofReal_mul]
 
 end Cslib.Quantum
 
@@ -138,135 +130,101 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
   classical
   have hpsd : ∀ a, (M.effect a).PosSemidef := fun a => nonneg_iff_posSemidef.mp (M.nonneg a)
   let U : α → Matrix ι ι ℂ := fun a => ((hpsd a).1.eigenvectorUnitary : Matrix ι ι ℂ)
-  have hU1 : ∀ a, (U a)ᴴ * U a = 1 := fun a => by
-    rw [← star_eq_conjTranspose]; exact Unitary.coe_star_mul_self _
+  have hU1 : ∀ a, (U a)ᴴ * U a = 1 := fun a =>
+    star_eq_conjTranspose (U a) ▸ Unitary.coe_star_mul_self _
   set lam : α → ι → ℝ := fun a => (hpsd a).1.eigenvalues
   have hM : ∀ a, M.effect a = conjDiag (U a) (lam a) := fun a => (hpsd a).1.spectral_theorem
   have hl0 : ∀ a k, 0 ≤ lam a k := fun a => (hpsd a).eigenvalues_nonneg
   have hl1 : ∀ a k, lam a k ≤ 1 := fun a =>
     (hpsd a).1.le_smul_one_iff_eigenvalues_le.mp (by simpa only [one_smul] using M.effect_le_one a)
-  -- The eigenvalues of all effects sum to the dimension.
   have hsum : ∑ p : α × ι, lam p.1 p.2 = Fintype.card ι := by
-    have h := congrArg (fun A : Matrix ι ι ℂ => A.trace) M.sum_effect
+    have h := congrArg Matrix.trace M.sum_effect
     simp only [trace_sum, hM, conjDiag, trace_isometry_mul_conjTranspose (hU1 _), trace_diagonal,
       trace_one] at h
     rw [Fintype.sum_prod_type]
     exact_mod_cast h
-  -- Select the `|ι|` largest weights.
   set w : α × ι → ℝ := fun p => lam p.1 p.2 * (φ (conjDiag (U p.1) (Pi.single p.2 1))).re
   obtain ⟨S, hS, hSw⟩ := exists_card_eq_sum_mul_le w (fun p => lam p.1 p.2)
     (fun p => hl0 _ _) (fun p => hl1 _ _) hsum
   set sel : α → ι → ℝ := fun a k => if (a, k) ∈ S then 1 else 0
   set q : α → Matrix ι ι ℂ := fun a => conjDiag (U a) (sel a)
-  have hqM : ∀ a, q a * M.effect a = conjDiag (U a) (sel a * lam a) := fun a => by
-    rw [hM, conjDiag_mul (hU1 a)]
-  -- The selection beats the measurement: `φ(∑_a M_a²) ≤ φ(∑_a q_a M_a)`.
+  have hqM : ∀ a, q a * M.effect a = conjDiag (U a) (sel a * lam a) := fun a =>
+    hM a ▸ conjDiag_mul (hU1 a) (sel a) (lam a)
   have hsel : ∑ a, (φ (M.effect a * M.effect a)).re ≤ (φ (∑ a, q a * M.effect a)).re := by
     have e1 : ∑ a, (φ (M.effect a * M.effect a)).re = ∑ p : α × ι, w p * lam p.1 p.2 := by
       rw [Fintype.sum_prod_type]
       refine sum_congr rfl fun a _ => ?_
       rw [hM, conjDiag_mul (hU1 a), re_apply_conjDiag]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [w, Pi.mul_apply]
-      ring
+      exact sum_congr rfl fun k _ => mul_right_comm (lam a k) _ _
     have e2 : (φ (∑ a, q a * M.effect a)).re = ∑ p ∈ S, w p := by
       rw [← Finset.filter_univ_mem S, Finset.sum_filter, Fintype.sum_prod_type, map_sum,
         Complex.re_sum]
       refine sum_congr rfl fun a _ => ?_
       rw [hqM, re_apply_conjDiag]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [w, sel, Pi.mul_apply]
-      split_ifs <;> ring
-    rw [e1, e2]
-    exact hSw
-  -- The square matrix `y` with rows `√λ_{a,k} e_{a,k}ᴴ` over the selection.
+      exact sum_congr rfl fun k _ => by
+        simp only [w, sel, Pi.mul_apply, ite_mul, one_mul, zero_mul]
+    rwa [e1, e2]
   let y : Matrix S ι ℂ :=
     Matrix.of fun s j => (√(lam s.val.1 s.val.2) : ℂ) * star (U s.val.1 j s.val.2)
-  have hyT : ∀ t : α → ℝ, yᴴ * diagonal (fun s : S => (t s.val.1 : ℂ)) * y =
-      ∑ a, (t a : ℂ) • (q a * M.effect a) := fun t => by
+  have hyT (t : α → ℂ) : yᴴ * diagonal (fun s : S => t s.val.1) * y =
+      ∑ a, t a • (q a * M.effect a) := by
     ext j j'
     simp only [Matrix.mul_apply, conjTranspose_apply, diagonal_apply, y, Matrix.of_apply,
-      Matrix.sum_apply, Matrix.smul_apply, hqM, conjDiag_apply, smul_eq_mul, mul_sum]
-    have hsq : ∀ s : S, star ((√(lam s.val.1 s.val.2) : ℂ) * star (U s.val.1 j s.val.2)) *
-        (√(lam s.val.1 s.val.2) : ℂ) =
-          (lam s.val.1 s.val.2 : ℂ) * U s.val.1 j s.val.2 := fun s => by
-      have e :
-          (√(lam s.val.1 s.val.2) : ℂ) * (√(lam s.val.1 s.val.2) : ℂ) = lam s.val.1 s.val.2 := by
-        rw [← Complex.ofReal_mul, Real.mul_self_sqrt (hl0 _ _)]
-      rw [star_mul', star_star, Complex.star_def, Complex.conj_ofReal]
-      linear_combination (U s.val.1 j s.val.2) * e
-    simp only [mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
-    let F : α × ι → ℂ := fun p =>
-      (t p.1 : ℂ) * ((lam p.1 p.2 : ℂ) * U p.1 j p.2) * star (U p.1 j' p.2)
-    have hl : ∀ x : S,
-        star ((√(lam x.val.1 x.val.2) : ℂ) * star (U x.val.1 j x.val.2)) * (t x.val.1 : ℂ) *
-        ((√(lam x.val.1 x.val.2) : ℂ) * star (U x.val.1 j' x.val.2)) = F x.val := fun x => by
-      simp only [F]
-      rw [← hsq x]
-      ring
-    rw [sum_congr rfl fun x _ => hl x, Finset.sum_coe_sort S F, ← Finset.filter_univ_mem S,
-      Finset.sum_filter, Fintype.sum_prod_type]
+      Matrix.sum_apply, Matrix.smul_apply, hqM, conjDiag_apply, smul_eq_mul, mul_sum,
+      mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true, star_mul', Complex.star_def,
+      Complex.conj_ofReal, Complex.conj_conj]
+    rw [Finset.sum_coe_sort S fun p =>
+        (√(lam p.1 p.2) : ℂ) * U p.1 j p.2 * t p.1 *
+          ((√(lam p.1 p.2) : ℂ) * (starRingEnd ℂ) (U p.1 j' p.2)),
+      ← Finset.filter_univ_mem S, Finset.sum_filter, Fintype.sum_prod_type]
     refine sum_congr rfl fun a _ => sum_congr rfl fun k _ => ?_
-    simp only [F, sel, Pi.mul_apply]
-    split_ifs <;> push_cast <;> ring
+    have hsq : (√(lam a k) : ℂ) * (√(lam a k) : ℂ) = lam a k := by
+      rw [← Complex.ofReal_mul, Real.mul_self_sqrt (hl0 a k)]
+    simp only [sel, Pi.mul_apply]
+    split_ifs
+    · rw [one_mul]
+      linear_combination t a * U a j k * (starRingEnd ℂ) (U a j' k) * hsq
+    · simp
   have hyy : yᴴ * y = ∑ a, q a * M.effect a := by
     simpa [show diagonal (fun _ : S => (1 : ℂ)) = 1 from rfl] using hyT 1
-  -- Indicator of the outcome `a` on the selection.
-  let T : α → Matrix S S ℂ := fun a =>
-    diagonal fun s : S => (((fun a' : α => if a' = a then (1 : ℝ) else 0) s.val.1 : ℝ) : ℂ)
-  have hyTa : ∀ a, yᴴ * T a * y = q a * M.effect a := fun a => by
-    simpa using hyT (fun a' => if a' = a then (1 : ℝ) else 0)
-  have hTT : ∀ a, T a * T a = T a := fun a => by
-    simp only [T, diagonal_mul_diagonal]
-    congr 1
-    ext s
-    split_ifs <;> simp
+  let T : α → Matrix S S ℂ := fun a => diagonal fun s : S => if s.val.1 = a then 1 else 0
+  have hTT (a : α) : T a * T a = T a :=
+    (diagonal_mul_diagonal _ _).trans
+      (congrArg diagonal (funext fun s => by split_ifs <;> simp))
   have hTsum : ∑ a, T a = 1 := by
     ext s s'
-    by_cases hss : s = s'
-    · subst hss
-      simp [T, Matrix.sum_apply, apply_ite]
-    · simp [T, Matrix.sum_apply, hss]
-  -- Polar decomposition `y = R h`.
-  have hcard : Fintype.card S = Fintype.card ι := by rw [Fintype.card_coe, hS]
-  obtain ⟨R, h, hR1, hR2, hh0, hhh, hyR, hle⟩ := Matrix.exists_polar y hcard
+    by_cases hss : s = s' <;> simp [T, Matrix.sum_apply, Matrix.one_apply, hss]
+  obtain ⟨R, h, hR1, hR2, hh0, hhh, hyR, hle⟩ :=
+    Matrix.exists_polar y (by rw [Fintype.card_coe, hS])
   have hqMle : yᴴ * y ≤ 1 := by
     rw [hyy, Matrix.le_iff, ← M.sum_effect, ← sum_sub_distrib]
     refine posSemidef_sum _ fun a _ => ?_
     rw [hqM, hM, ← conjDiag_sub]
     refine posSemidef_conjDiag fun k => ?_
-    simp only [sel, Pi.sub_apply, Pi.mul_apply]
+    dsimp only [sel, Pi.sub_apply, Pi.mul_apply]
     split_ifs <;> simp [hl0 a k]
-  -- The projective measurement `p_a = Rᴴ T_a R`.
   let P : Measurement α (Matrix ι ι ℂ) :=
     { effect := fun a => Rᴴ * T a * R
       nonneg := fun a => nonneg_iff_posSemidef.mpr
         ((posSemidef_diagonal_iff.mpr fun s => by
-          dsimp only
           split_ifs <;> simp).conjTranspose_mul_mul_same R)
-      sum_effect := by
-        rw [← Matrix.sum_mul, ← Matrix.mul_sum, hTsum, Matrix.mul_one, hR1] }
+      sum_effect := by rw [← Matrix.sum_mul, ← Matrix.mul_sum, hTsum, Matrix.mul_one, hR1] }
   have hP : P.IsProjective := fun a => by
-    change Rᴴ * T a * R * (Rᴴ * T a * R) = Rᴴ * T a * R
-    simp only [Matrix.mul_assoc]
+    simp only [P, Matrix.mul_assoc]
     rw [← Matrix.mul_assoc R Rᴴ, hR2, Matrix.one_mul, ← Matrix.mul_assoc (T a) (T a), hTT]
-  have hhs : hᴴ = h := hh0.1
-  have hp : ∀ a, h * P.effect a * h = q a * M.effect a := fun a => by
-    change h * (Rᴴ * T a * R) * h = q a * M.effect a
-    rw [← hyTa, hyR, conjTranspose_mul, hhs]
-    simp only [Matrix.mul_assoc]
-  refine ⟨P, hP, sum_norm_sub_sq_le_of_dilation φ M P hP q (fun a => ?_) (fun a => ?_)
-    (fun a => ?_) (nonneg_iff_posSemidef.mpr hh0) (hle hqMle) (by rw [hhh, hyy]) hp hsel⟩
-  · change conjDiag (U a) (sel a) * conjDiag (U a) (sel a) = conjDiag (U a) (sel a)
-    rw [conjDiag_mul (hU1 a)]
-    congr 1
-    ext k
-    simp only [sel, Pi.mul_apply]
-    split_ifs <;> simp
-  · rw [IsSelfAdjoint, star_eq_conjTranspose]
-    exact conjTranspose_conjDiag _
-  · change conjDiag (U a) (sel a) * M.effect a = M.effect a * conjDiag (U a) (sel a)
-    rw [hM, conjDiag_mul (hU1 a), conjDiag_mul (hU1 a), mul_comm]
+  refine ⟨P, hP, sum_norm_sub_sq_le_of_dilation φ M P hP q
+    (fun a => (conjDiag_mul (hU1 a) _ _).trans
+      (congrArg (conjDiag (U a)) (funext fun k => by
+        by_cases hk : (a, k) ∈ S <;> simp [sel, hk])))
+    (fun _ => (star_eq_conjTranspose _).trans (conjTranspose_conjDiag _))
+    (fun a => by
+      change conjDiag (U a) (sel a) * M.effect a = M.effect a * conjDiag (U a) (sel a)
+      rw [hM, conjDiag_mul (hU1 a), conjDiag_mul (hU1 a), mul_comm])
+    (nonneg_iff_posSemidef.mpr hh0) (hle hqMle) (by rw [hhh, hyy])
+    (fun a => by
+      simpa [P, T, hyR, conjTranspose_mul, hh0.1.eq, Matrix.mul_assoc] using
+        hyT (fun a' => if a' = a then 1 else 0))
+    hsel⟩
 
 /-- **Orthogonalization of measurements**, with the defect as a hypothesis: if
 `φ(∑_a M_a²) ≥ 1 - ε`, then `M` is `9ε`-close to a projective measurement. -/
@@ -274,9 +232,9 @@ theorem exists_isProjective_sum_norm_sub_sq_le_of_le (φ : AlgState (Matrix ι �
     (M : Measurement α (Matrix ι ι ℂ)) {ε : ℝ}
     (hε : 1 - ε ≤ ∑ a, (φ (M.effect a * M.effect a)).re) :
     ∃ P : Measurement α (Matrix ι ι ℂ), P.IsProjective ∧
-      ∑ a, φ.norm (M.effect a - P.effect a) ^ 2 ≤ 9 * ε := by
-  obtain ⟨P, hP, h⟩ := exists_isProjective_sum_norm_sub_sq_le φ M
-  exact ⟨P, hP, h.trans (by linarith)⟩
+      ∑ a, φ.norm (M.effect a - P.effect a) ^ 2 ≤ 9 * ε :=
+  let ⟨P, hP, h⟩ := exists_isProjective_sum_norm_sub_sq_le φ M
+  ⟨P, hP, h.trans (by linarith)⟩
 
 /-- Orthogonalize on the original space, measuring the distance in a state
 after a unital star-algebra embedding into a larger matrix algebra. -/
@@ -288,18 +246,14 @@ theorem exists_isProjective_sum_norm_map_sub_sq_le_of_le {κ : Type*} [Fintype �
       ∑ a, φ.norm (e (M.effect a) - e (P.effect a)) ^ 2 ≤ 9 * ε := by
   let ψ : AlgState (Matrix ι ι ℂ) :=
     { toFun := φ ∘ e
-      map_add' := fun X Y => by simp only [Function.comp_apply, map_add]
-      map_smul' := fun z X => by simp only [Function.comp_apply, map_smul, RingHom.id_apply]
+      map_add' := fun _ _ => by simp
+      map_smul' := fun _ _ => by simp
       monotone' := fun _ _ h => φ.apply_mono (OrderHomClass.mono e h)
-      map_one' := by simp only [Function.comp_apply, map_one, φ.map_one] }
+      map_one' := by simp [φ.map_one] }
   obtain ⟨P, hP, h⟩ := exists_isProjective_sum_norm_sub_sq_le_of_le ψ M hε
-  have he (a : α) :
-      ψ.norm (M.effect a - P.effect a) ^ 2 =
-        φ.norm (e (M.effect a) - e (P.effect a)) ^ 2 := by
-    rw [AlgState.norm_sq, AlgState.norm_sq]
-    change (φ (e (star (M.effect a - P.effect a) * (M.effect a - P.effect a)))).re = _
-    rw [map_mul, map_star, map_sub]
-  exact ⟨P, hP, by simpa only [he] using h⟩
+  refine ⟨P, hP, ?_⟩
+  have hψ : ∀ X, ψ X = φ (e X) := fun _ => rfl
+  simpa only [AlgState.norm_sq, hψ, map_mul, map_star, map_sub] using h
 
 /-- **Orthogonalization of families of measurements**: if every measurement of a family has
 `φ(∑_a M^q_a²) ≥ 1 - ε`, a family of projective measurements is `√(9ε)`-close to it, in the family

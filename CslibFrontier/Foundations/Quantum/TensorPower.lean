@@ -107,22 +107,19 @@ theorem sum_filter_mul_norm_tensorPowerApply_le
     ∑ u with u j ∈ T, g u * ‖tensorPowerApply A Φ u‖ ^ 2 ≤
       s * ∑ u, g u * ‖tensorPowerApply A Φ u‖ ^ 2 := by
   obtain ⟨n, rfl⟩ : ∃ n, k = n + 1 := ⟨k - 1, by have := j.pos; omega⟩
-  set e := Fin.insertNthEquiv (fun _ => κ) j
-  rw [sum_filter, ← e.sum_comp, ← e.sum_comp, Fintype.sum_prod_type_right,
+  rw [sum_filter, ← (Fin.insertNthEquiv (fun _ => κ) j).sum_comp,
+    ← (Fin.insertNthEquiv (fun _ => κ) j).sum_comp, Fintype.sum_prod_type_right,
     Fintype.sum_prod_type_right, mul_sum]
   refine sum_le_sum fun v _ => ?_
-  simp only [e, Fin.insertNthEquiv, Equiv.coe_fn_mk, Fin.insertNth_apply_same]
-  rcases isEmpty_or_nonempty κ with hκ | ⟨⟨a₀⟩⟩
+  simp only [Fin.insertNthEquiv, Equiv.coe_fn_mk, Fin.insertNth_apply_same]
+  rcases isEmpty_or_nonempty κ with _ | ⟨⟨a₀⟩⟩
   · simp
   have hc (a : κ) : g (j.insertNth a v) = g (j.insertNth a₀ v) := by
     rw [← hgj (j.insertNth a₀ v) a, Fin.update_insertNth]
-  simp only [hc, ← sum_filter, ← mul_sum]
-  set φ : β → ℂ := fun b => ∑ w, Φ (j.insertNth b w) * ∏ i, A (v i) (w i)
-  have hΩ (a : κ) : tensorPowerApply A Φ (j.insertNth a v) = ∑ b, A a b * φ b :=
-    tensorPowerApply_insertNth A Φ j a v
-  simp only [hΩ, hiso φ, filter_mem_eq_inter, univ_inter]
+  simp only [hc, ← sum_filter, ← mul_sum, tensorPowerApply_insertNth, hiso, filter_mem_eq_inter,
+    univ_inter]
   rw [mul_left_comm]
-  exact mul_le_mul_of_nonneg_left (hA φ) (hg _)
+  exact mul_le_mul_of_nonneg_left (hA _) (hg _)
 
 /-- **The exponential moment of the number of copies in `T`**: for `t ≥ 1`, the expectation of
 `t ^ #{j | u j ∈ T}` is at most `(1 + (t - 1) s) ^ k` times the squared norm, as for `k`
@@ -134,38 +131,29 @@ theorem sum_pow_card_filter_mul_norm_tensorPowerApply_le
     ∑ u, t ^ (univ.filter fun j => u j ∈ T).card * ‖tensorPowerApply A Φ u‖ ^ 2 ≤
       (1 + (t - 1) * s) ^ k * ∑ u, ‖tensorPowerApply A Φ u‖ ^ 2 := by
   set μ : (Fin k → κ) → ℝ := fun u => ‖tensorPowerApply A Φ u‖ ^ 2
-  have key (S : Finset (Fin k)) :
-      ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u ≤ (1 + (t - 1) * s) ^ S.card * ∑ u, μ u := by
-    induction S using Finset.induction_on with
-    | empty => simp
-    | insert J S hJ ih =>
-      have hsplit (u : Fin k → κ) : t ^ ((insert J S).filter fun j => u j ∈ T).card * μ u =
-          t ^ (S.filter fun j => u j ∈ T).card * μ u +
-            (if u J ∈ T then (t - 1) * (t ^ (S.filter fun j => u j ∈ T).card * μ u) else 0) := by
-        rw [filter_insert]
-        split_ifs with h
-        · rw [card_insert_of_notMem (fun h' => hJ (mem_filter.mp h').1), pow_succ]
-          ring
-        · ring
-      simp only [hsplit, sum_add_distrib, ← sum_filter, ← mul_sum]
-      have hA' := sum_filter_mul_norm_tensorPowerApply_le A T s hA hiso Φ J
-        (fun u => t ^ (S.filter fun j => u j ∈ T).card) (fun u => by positivity)
-        (fun u a => congrArg (t ^ Finset.card ·) (filter_congr fun j hj => by
-          rw [Function.update_of_ne (fun (h : j = J) => hJ (h ▸ hj))]))
-      rw [card_insert_of_notMem hJ, pow_succ]
-      have h1 : 0 ≤ t - 1 := by linarith
-      have h2 : 0 ≤ ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u :=
-        sum_nonneg fun u _ => by positivity
-      have h3 : 0 ≤ 1 + (t - 1) * s := by positivity
-      calc ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u +
-            (t - 1) * ∑ u with u J ∈ T, t ^ (S.filter fun j => u j ∈ T).card * μ u
-          ≤ ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u +
-            (t - 1) * (s * ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u) := by
-            gcongr
-        _ = (1 + (t - 1) * s) * ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u := by ring
-        _ ≤ (1 + (t - 1) * s) * ((1 + (t - 1) * s) ^ S.card * ∑ u, μ u) := by gcongr
-        _ = _ := by ring
-  simpa using key univ
+  suffices ∀ S : Finset (Fin k),
+      ∑ u, t ^ (S.filter fun j => u j ∈ T).card * μ u ≤ (1 + (t - 1) * s) ^ S.card * ∑ u, μ u by
+    simpa using this univ
+  intro S
+  induction S using Finset.induction_on with
+  | empty => simp
+  | insert J S hJ ih =>
+    have hsplit (u : Fin k → κ) : t ^ ((insert J S).filter fun j => u j ∈ T).card * μ u =
+        t ^ (S.filter fun j => u j ∈ T).card * μ u +
+          if u J ∈ T then (t - 1) * (t ^ (S.filter fun j => u j ∈ T).card * μ u) else 0 := by
+      rw [filter_insert]
+      split_ifs
+      · rw [card_insert_of_notMem fun h' => hJ (mem_filter.mp h').1, pow_succ]; ring
+      · ring
+    simp only [hsplit, sum_add_distrib, ← sum_filter, ← mul_sum]
+    have hA' := sum_filter_mul_norm_tensorPowerApply_le A T s hA hiso Φ J
+      (fun u => t ^ (S.filter fun j => u j ∈ T).card) (fun _ => by positivity)
+      (fun u a => congrArg (t ^ Finset.card ·) (filter_congr fun j hj => by
+        rw [Function.update_of_ne (ne_of_mem_of_not_mem hj hJ)]))
+    rw [card_insert_of_notMem hJ, pow_succ]
+    have h1 : 0 ≤ t - 1 := sub_nonneg.mpr ht
+    have h2 : 0 ≤ 1 + (t - 1) * s := by positivity
+    nlinarith [mul_le_mul_of_nonneg_left hA' h1, mul_le_mul_of_nonneg_left ih h2]
 
 /-- **At least half of `2 r` copies in `T`** has probability at most `(8 / 9) ^ r` times the
 squared norm, when each copy is in `T` with probability at most `1 / 3`. -/
@@ -176,24 +164,19 @@ theorem sum_card_filter_ge_norm_tensorPowerApply_le
     ∑ u with r ≤ (univ.filter fun j => u j ∈ T).card, ‖tensorPowerApply A Φ u‖ ^ 2 ≤
       (8 / 9) ^ r * ∑ u, ‖tensorPowerApply A Φ u‖ ^ 2 := by
   set μ : (Fin (2 * r) → κ) → ℝ := fun u => ‖tensorPowerApply A Φ u‖ ^ 2
-  have hB := sum_pow_card_filter_mul_norm_tensorPowerApply_le A T s hA hiso hs Φ
-    (t := 2) (by norm_num)
-  have hμ : 0 ≤ ∑ u, μ u := sum_nonneg fun u _ => by positivity
+  have hB := sum_pow_card_filter_mul_norm_tensorPowerApply_le A T s hA hiso hs Φ (t := 2)
+    (by norm_num)
   have hpow : (1 + (2 - 1) * s) ^ (2 * r) ≤ (16 / 9 : ℝ) ^ r := by
-    rw [pow_mul]
-    exact pow_le_pow_left₀ (by positivity) (by nlinarith) r
+    rw [pow_mul]; exact pow_le_pow_left₀ (by positivity) (by nlinarith) r
   have hlow : (2 : ℝ) ^ r * ∑ u with r ≤ (univ.filter fun j => u j ∈ T).card, μ u ≤
       ∑ u, (2 : ℝ) ^ (univ.filter fun j => u j ∈ T).card * μ u := by
     rw [mul_sum]
-    refine (sum_le_sum fun u hu => ?_).trans
-      (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun u _ _ => by positivity)
-    exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (mem_filter.mp hu).2)
-      (by positivity)
-  rw [← mul_le_mul_iff_of_pos_left (by positivity : (0 : ℝ) < 2 ^ r)]
-  calc (2 : ℝ) ^ r * ∑ u with r ≤ (univ.filter fun j => u j ∈ T).card, μ u
-      ≤ (16 / 9 : ℝ) ^ r * ∑ u, μ u := hlow.trans (hB.trans (by gcongr))
-    _ = 2 ^ r * ((8 / 9) ^ r * ∑ u, μ u) := by
-      rw [← mul_assoc, ← mul_pow]
-      norm_num
+    exact (sum_le_sum fun u hu => mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by norm_num) (mem_filter.mp hu).2) (by positivity)).trans
+      (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity)
+  rw [← mul_le_mul_iff_of_pos_left (by positivity : (0 : ℝ) < 2 ^ r), ← mul_assoc, ← mul_pow]
+  norm_num only
+  exact hlow.trans
+    (hB.trans (mul_le_mul_of_nonneg_right hpow (sum_nonneg fun _ _ => by positivity)))
 
 end Cslib.Quantum

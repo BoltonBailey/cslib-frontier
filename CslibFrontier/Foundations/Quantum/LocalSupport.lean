@@ -58,43 +58,31 @@ theorem liftOp_mul_apply_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
   by_cases hout : ∀ i, i ∉ S ∪ T → x i = y i
   · rw [ite_eq_left hout]
     let z₀ : QuditConfig n q := fun i => if i ∈ S then y i else x i
-    have hzero : ∀ z ∈ Finset.univ, z ≠ z₀ →
-        (if ∀ i, i ∉ S → x i = z i then A (fun i => x i.val) (fun i => z i.val) else 0) *
-        (if ∀ i, i ∉ T → z i = y i then B (fun i => z i.val) (fun i => y i.val) else 0) = 0 := by
-      intro z _ hne
+    rw [Finset.sum_eq_single z₀ (fun z _ hne => by
       by_cases hS : ∀ i, i ∉ S → x i = z i
-      · have hT : ¬ ∀ i, i ∉ T → z i = y i := by
-          intro hT; apply hne; funext i
+      · have hT : ¬ ∀ i, i ∉ T → z i = y i := fun hT => hne <| funext fun i => by
           by_cases hiS : i ∈ S
-          · simp only [z₀, hiS, ite_true]
-            exact hT i (Finset.disjoint_left.mp hST hiS)
-          · simp only [z₀, hiS, ite_false]
-            exact (hS i hiS).symm
-        simp only [hT, ite_false, mul_zero]
-      · simp only [hS, ite_false, zero_mul]
-    rw [Finset.sum_eq_single z₀ hzero (by simp)]
-    have hS : ∀ i, i ∉ S → x i = z₀ i := fun i hi => by simp only [z₀, hi, ite_false]
+          · simpa [z₀, hiS] using hT i (Finset.disjoint_left.mp hST hiS)
+          · simpa [z₀, hiS] using (hS i hiS).symm
+        simp [hT]
+      · simp [hS]) (by simp)]
+    have hS : ∀ i, i ∉ S → x i = z₀ i := fun i hi => by simp [z₀, hi]
     have hT : ∀ i, i ∉ T → z₀ i = y i := fun i hiT => by
       by_cases hiS : i ∈ S
-      · simp only [z₀, hiS, ite_true]
-      · have hiU : i ∉ S ∪ T := by simp only [Finset.mem_union, not_or]; exact ⟨hiS, hiT⟩
-        simp only [z₀, hiS, ite_false, hout i hiU]
-    have hzS : (fun i : S => z₀ i.val) = fun i : S => y i.val := by
-      funext i; simp only [z₀, i.property, ite_true]
-    have hzT : (fun i : T => z₀ i.val) = fun i : T => x i.val := by
-      funext i; simp only [z₀, Finset.disjoint_right.mp hST i.property, ite_false]
-    rw [ite_eq_left hS, ite_eq_left hT, hzS, hzT]
+      · simp [z₀, hiS]
+      · simp [z₀, hiS, hout i (by simp [hiS, hiT])]
+    rw [ite_eq_left hS, ite_eq_left hT]
+    exact congrArg₂ (· * ·)
+      (congrArg (A _) (funext fun i => by simp [z₀, i.property]))
+      (congrArg (fun f => B f _)
+        (funext fun i => by simp [z₀, Finset.disjoint_right.mp hST i.property]))
   · rw [ite_eq_right hout]
     refine Finset.sum_eq_zero fun z _ => ?_
     by_cases hS : ∀ i, i ∉ S → x i = z i
-    · have hT : ¬ ∀ i, i ∉ T → z i = y i := by
-        intro hT
-        apply hout
-        intro i hiU
-        exact (hS i fun h => hiU (Finset.mem_union_left T h)).trans
-          (hT i fun h => hiU (Finset.mem_union_right S h))
-      simp only [hT, ite_false, mul_zero]
-    · simp only [hS, ite_false, zero_mul]
+    · have hT : ¬ ∀ i, i ∉ T → z i = y i := fun hT => hout fun i hiU =>
+        (hS i fun h => hiU (mem_union_left T h)).trans (hT i fun h => hiU (mem_union_right S h))
+      simp [hT]
+    · simp [hS]
 
 /-- Operators supported on disjoint subsets of qudits commute. -/
 theorem isSupportedOn_comm_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
@@ -113,29 +101,25 @@ theorem isSupportedOn_mul_diag_of_disjoint {S T : Finset (Fin n)} (hdisj : Disjo
     (A * B) x x = A x x * B x x := by
   obtain ⟨A₀, rfl⟩ := hA
   obtain ⟨B₀, rfl⟩ := hB
-  rw [liftOp_mul_apply_of_disjoint hdisj]
-  simp only [liftOp_apply, implies_true, ↓reduceIte]
+  simp only [liftOp_mul_apply_of_disjoint hdisj, liftOp_apply, implies_true, ↓reduceIte]
 
-theorem isSupportedOn_zero (S : Finset (Fin n)) : IsSupportedOn S (0 : QuditOp n q) := by
-  refine ⟨0, ?_⟩
-  ext x y
-  simp only [liftOp_apply, Matrix.zero_apply, ite_self]
+theorem isSupportedOn_zero (S : Finset (Fin n)) : IsSupportedOn S (0 : QuditOp n q) :=
+  ⟨0, by ext x y; simp [liftOp_apply]⟩
 
 theorem isSupportedOn_one (S : Finset (Fin n)) : IsSupportedOn S (1 : QuditOp n q) :=
   ⟨1, (liftOp_one S).symm⟩
 
 theorem isSupportedOn_add {S : Finset (Fin n)} {A B : QuditOp n q}
     (hA : IsSupportedOn S A) (hB : IsSupportedOn S B) :
-    IsSupportedOn S (A + B) := by
-  obtain ⟨A₀, rfl⟩ := hA
-  obtain ⟨B₀, rfl⟩ := hB
-  exact ⟨A₀ + B₀, (liftOp_add S A₀ B₀).symm⟩
+    IsSupportedOn S (A + B) :=
+  match hA, hB with
+  | ⟨A₀, hA⟩, ⟨B₀, hB⟩ => ⟨A₀ + B₀, by rw [liftOp_add, hA, hB]⟩
 
 theorem isSupportedOn_smul {S : Finset (Fin n)} (c : ℂ) {A : QuditOp n q}
     (hA : IsSupportedOn S A) :
-    IsSupportedOn S (c • A) := by
-  obtain ⟨A₀, rfl⟩ := hA
-  exact ⟨c • A₀, (liftOp_smul S c A₀).symm⟩
+    IsSupportedOn S (c • A) :=
+  match hA with
+  | ⟨A₀, hA⟩ => ⟨c • A₀, by rw [liftOp_smul, hA]⟩
 
 theorem isSupportedOn_neg {S : Finset (Fin n)} {A : QuditOp n q}
     (hA : IsSupportedOn S A) :
@@ -144,31 +128,21 @@ theorem isSupportedOn_neg {S : Finset (Fin n)} {A : QuditOp n q}
 
 theorem isSupportedOn_sum {α : Type*} (s : Finset α) (S : Finset (Fin n))
     (f : α → QuditOp n q) (hf : ∀ a ∈ s, IsSupportedOn S (f a)) :
-    IsSupportedOn S (∑ a ∈ s, f a) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp only [Finset.sum_empty]; exact isSupportedOn_zero S
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact isSupportedOn_add (hf a (Finset.mem_insert_self a s))
-      (ih fun b hb => hf b (Finset.mem_insert_of_mem hb))
+    IsSupportedOn S (∑ a ∈ s, f a) :=
+  Finset.sum_induction f (IsSupportedOn S) (fun _ _ => isSupportedOn_add) (isSupportedOn_zero S) hf
 
 /-- An operator supported on the empty set of sites is a scalar multiple of the identity. -/
 theorem isSupportedOn_empty_exists_smul {A : QuditOp n q}
     (hA : IsSupportedOn (∅ : Finset (Fin n)) A) :
     ∃ c : ℂ, A = c • (1 : QuditOp n q) := by
   obtain ⟨A₀, rfl⟩ := hA
-  let emp : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty i.val i.property).elim
+  let emp : (∅ : Finset (Fin n)) → Fin q := fun i => (notMem_empty i.val i.property).elim
   refine ⟨A₀ emp emp, ?_⟩
   ext x y
-  simp only [liftOp_apply, Finset.notMem_empty, not_false_eq_true, forall_const,
-    Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
-  have hfun : ∀ z : QuditConfig n q, (fun i : (∅ : Finset (Fin n)) => z i.val) = emp := fun z => by
-    funext i; exact (Finset.notMem_empty i.val i.property).elim
   by_cases hxy : x = y
   · subst hxy
-    simp [hfun]
-  · have hne : ¬ ∀ i, x i = y i := fun h => hxy (funext h)
-    simp [hxy, hne]
+    simp [liftOp_apply, show (fun i : (∅ : Finset (Fin n)) => x i.val) = emp from funext fun i =>
+      (notMem_empty i.val i.property).elim]
+  · simp [liftOp_apply, hxy, show ¬ ∀ i, x i = y i from fun h => hxy (funext h)]
 
 end Cslib.Quantum

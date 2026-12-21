@@ -81,10 +81,8 @@ structure PauliRep (ι κ : Type*) [Fintype ι] [Fintype κ] [DecidableEq κ] wh
 private theorem sum_signVal_dotProduct (c : ι → Bool) :
     ∑ b : ι → Bool, (signVal (c ⬝ᵥ b) : ℂ) = if c = 0 then (2 : ℂ) ^ Fintype.card ι else 0 := by
   have h := sum_signVal_dotProduct_mul_signVal_dotProduct c 0
-  have h0 : signVal (0 : Bool) = 1 := signVal_false
-  simp only [zero_dotProduct, h0, mul_one] at h
-  rw [← Complex.ofReal_sum, h]
-  split_ifs <;> push_cast <;> rfl
+  simp only [zero_dotProduct, show signVal (0 : Bool) = 1 from signVal_false, mul_one] at h
+  rw [← Complex.ofReal_sum, h]; split_ifs <;> push_cast <;> rfl
 
 namespace PauliRep
 
@@ -105,16 +103,12 @@ noncomputable def codeProj : Matrix κ κ ℂ :=
   ((2 : ℂ) ^ Fintype.card ι)⁻¹ • ∑ b, R.Z b
 
 theorem Z_mul_codeProj (b : ι → Bool) : R.Z b * R.codeProj = R.codeProj := by
-  rw [codeProj, Matrix.mul_smul, Matrix.mul_sum]
-  congr 1
-  simp only [R.Z_mul]
-  exact Fintype.sum_equiv (Equiv.addLeft b) _ _ fun _ => rfl
+  simp only [codeProj, Matrix.mul_smul, Matrix.mul_sum, R.Z_mul]
+  exact congrArg _ (Fintype.sum_equiv (Equiv.addLeft b) _ _ fun _ => rfl)
 
 theorem codeProj_mul_Z (b : ι → Bool) : R.codeProj * R.Z b = R.codeProj := by
-  rw [codeProj, Matrix.smul_mul, Matrix.sum_mul]
-  congr 1
-  simp only [R.Z_mul]
-  exact Fintype.sum_equiv (Equiv.addRight b) _ _ fun _ => rfl
+  simp only [codeProj, Matrix.smul_mul, Matrix.sum_mul, R.Z_mul]
+  exact congrArg _ (Fintype.sum_equiv (Equiv.addRight b) _ _ fun _ => rfl)
 
 theorem isHermitian_codeProj : R.codeProj.IsHermitian := by
   rw [codeProj, IsHermitian, conjTranspose_smul, conjTranspose_sum]
@@ -122,9 +116,8 @@ theorem isHermitian_codeProj : R.codeProj.IsHermitian := by
 
 theorem codeProj_mul_self : R.codeProj * R.codeProj = R.codeProj := by
   nth_rewrite 1 [codeProj]
-  rw [Matrix.smul_mul, Matrix.sum_mul]
-  simp only [R.Z_mul_codeProj, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool]
-  rw [← Nat.cast_smul_eq_nsmul ℂ, smul_smul]
+  simp only [Matrix.smul_mul, Matrix.sum_mul, R.Z_mul_codeProj, sum_const, card_univ,
+    Fintype.card_fun, Fintype.card_bool, ← Nat.cast_smul_eq_nsmul ℂ, smul_smul]
   push_cast
   rw [inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero), one_smul]
 
@@ -133,29 +126,25 @@ theorem codeProj_mul_X_mul_codeProj (c : ι → Bool) :
     R.codeProj * R.X c * R.codeProj = if c = 0 then R.codeProj else 0 := by
   have h1 : R.codeProj * R.X c =
       R.X c * (((2 : ℂ) ^ Fintype.card ι)⁻¹ • ∑ b, (signVal (c ⬝ᵥ b) : ℂ) • R.Z b) := by
-    rw [codeProj, Matrix.smul_mul, Matrix.sum_mul, Matrix.mul_smul, Matrix.mul_sum]
-    simp only [R.Z_mul_X, Matrix.mul_smul]
+    simp only [codeProj, Matrix.smul_mul, Matrix.sum_mul, Matrix.mul_smul, Matrix.mul_sum,
+      R.Z_mul_X]
   rw [h1, Matrix.mul_assoc, Matrix.smul_mul, Matrix.sum_mul]
   simp only [Matrix.smul_mul, R.Z_mul_codeProj, ← Finset.sum_smul, sum_signVal_dotProduct]
   split_ifs with hc
   · subst hc
-    rw [smul_smul, inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero), one_smul, R.X_zero,
-      Matrix.one_mul]
+    rw [smul_smul, inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero), one_smul, R.X_zero, Matrix.one_mul]
   · simp
 
 /-- `∑_z X(z) Π X(z) = 1`. -/
 theorem sum_X_mul_codeProj_mul_X : ∑ z, R.X z * R.codeProj * R.X z = 1 := by
-  have h1 (z b : ι → Bool) : R.X z * R.Z b * R.X z = (signVal (z ⬝ᵥ b) : ℂ) • R.Z b := by
-    rw [R.X_mul_Z, Matrix.smul_mul, Matrix.mul_assoc, R.X_mul_self, Matrix.mul_one]
-  have h2 (z : ι → Bool) : R.X z * R.codeProj * R.X z =
-      ((2 : ℂ) ^ Fintype.card ι)⁻¹ • ∑ b, (signVal (b ⬝ᵥ z) : ℂ) • R.Z b := by
-    rw [codeProj, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_sum, Matrix.sum_mul]
-    simp only [h1, dotProduct_comm]
-  simp only [h2, ← Finset.smul_sum]
+  have h1 (z b : ι → Bool) : R.X z * R.Z b * R.X z = (signVal (b ⬝ᵥ z) : ℂ) • R.Z b := by
+    rw [R.X_mul_Z, Matrix.smul_mul, Matrix.mul_assoc, R.X_mul_self, Matrix.mul_one, dotProduct_comm]
+  simp only [codeProj, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_sum, Matrix.sum_mul, h1,
+    ← Finset.smul_sum]
   rw [Finset.sum_comm]
   simp only [← Finset.sum_smul, sum_signVal_dotProduct, ite_smul, zero_smul, sum_ite_eq',
     mem_univ, ite_true, R.Z_zero, smul_smul]
-  rw [inv_mul_cancel₀ (pow_ne_zero _ two_ne_zero), one_smul]
+  rw [inv_mul_cancel₀ (pow_ne_zero _ (two_ne_zero : (2 : ℂ) ≠ 0)), one_smul]
 
 omit [Fintype ι] [DecidableEq ι] in
 private theorem boolVec_add_eq_zero_iff {z z' : ι → Bool} : z + z' = 0 ↔ z = z' :=
@@ -168,14 +157,14 @@ private theorem isometry_X_mul_X {L : Type*} [DecidableEq L] {E : Matrix κ L �
     Eᴴ * (R.X z * R.X z') * E = if z = z' then 1 else 0 := by
   have hEPh : Eᴴ * R.codeProj = Eᴴ := by
     rw [← R.isHermitian_codeProj.eq, ← conjTranspose_mul, hPE]
-  calc Eᴴ * (R.X z * R.X z') * E
-      = (Eᴴ * R.codeProj) * R.X (z + z') * (R.codeProj * E) := by rw [R.X_mul, hEPh, hPE]
+  rw [R.X_mul]
+  calc Eᴴ * R.X (z + z') * E
+      = (Eᴴ * R.codeProj) * R.X (z + z') * (R.codeProj * E) := by rw [hEPh, hPE]
     _ = Eᴴ * (R.codeProj * R.X (z + z') * R.codeProj) * E := by simp only [Matrix.mul_assoc]
     _ = if z = z' then 1 else 0 := by
-      rw [codeProj_mul_X_mul_codeProj]
-      by_cases h : z = z'
-      · simp [h, Matrix.mul_assoc, hPE, hEE]
-      · simp [h, boolVec_add_eq_zero_iff]
+        rw [codeProj_mul_X_mul_codeProj]
+        by_cases h : z = z' <;> simp [h, Matrix.mul_assoc, hPE, hEE, boolVec_add_eq_zero_iff]
+
 /-- The code space has an isometry: `E` with `Eᴴ E = 1` and `E Eᴴ = Π`. -/
 theorem exists_isometry_codeProj : ∃ L : Finset κ, ∃ E : Matrix κ L ℂ,
     Eᴴ * E = 1 ∧ E * Eᴴ = R.codeProj :=
@@ -197,18 +186,15 @@ theorem exists_unitary_eq_pauli : ∃ (L : Finset κ) (Φ : Matrix κ ((ι → B
     have h := congrFun (congrFun (R.isometry_X_mul_X hEE hPE z z') l) l'
     change ((R.X z * E)ᴴ * (R.X z' * E)) l l' = _
     rw [conjTranspose_mul, (R.isHermitian_X z).eq, ← Matrix.mul_assoc, Matrix.mul_assoc Eᴴ, h]
-    by_cases hz : z = z'
-    · subst hz; simp [Matrix.one_apply]
-    · simp [hz]
+    by_cases hz : z = z' <;> simp [hz, Matrix.one_apply]
   have hΦΦ' : Φ * Φᴴ = 1 := by
     rw [← R.sum_X_mul_codeProj_mul_X]
     ext i j
     rw [Matrix.mul_apply, Fintype.sum_prod_type, Matrix.sum_apply]
     refine sum_congr rfl fun z _ => ?_
     have hz : R.X z * R.codeProj * R.X z = (R.X z * E) * (R.X z * E)ᴴ := by
-      rw [← hEP, conjTranspose_mul, (R.isHermitian_X z).eq, Matrix.mul_assoc, Matrix.mul_assoc,
-        ← Matrix.mul_assoc (R.X z)]
-    rw [hz]; rfl
+      simp only [← hEP, conjTranspose_mul, (R.isHermitian_X z).eq, Matrix.mul_assoc]
+    exact (congrFun (congrFun hz i) j).symm
   have hΦ_kron (A : Matrix (ι → Bool) (ι → Bool) ℂ) (i : κ) (z : ι → Bool) (l : L) :
       (Φ * (A ⊗ₖ (1 : Matrix L L ℂ))) i (z, l) = ∑ z', (R.X z' * E) i l * A z' z := by
     rw [Matrix.mul_apply, Fintype.sum_prod_type]
@@ -216,8 +202,8 @@ theorem exists_unitary_eq_pauli : ∃ (L : Finset κ) (Φ : Matrix κ ((ι → B
   have hX (a : ι → Bool) : R.X a * Φ = Φ * (pauliXPow a ⊗ₖ (1 : Matrix L L ℂ)) := by
     ext i ⟨z, l⟩
     rw [hΦ_kron]
-    have hiff (z' : ι → Bool) : (z = z' + a) ↔ (z' = z + a) := by
-      constructor <;> rintro rfl <;> simp
+    have hiff (z' : ι → Bool) : (z = z' + a) ↔ (z' = z + a) :=
+      ⟨fun h => by simp [h], fun h => by simp [h]⟩
     simp only [pauliXPow_apply, hiff, mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true]
     change (R.X a * (R.X z * E)) i l = _
     rw [← Matrix.mul_assoc, R.X_mul, add_comm]

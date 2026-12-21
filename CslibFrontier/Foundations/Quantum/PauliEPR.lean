@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
 import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import Mathlib.LinearAlgebra.Matrix.Reindex
-import Mathlib.LinearAlgebra.Matrix.Trace
 
 /-!
 # EPR projection from paired Pauli strings
@@ -71,24 +69,22 @@ theorem expect_pauliString_kronecker_self :
     smul_eq_mul, ← mul_sum, ← mul_assoc, pureState_apply, maxEntangled_apply]
   rw [mul_assoc, he]
   rcases eq_or_ne y y' with rfl | hy
-  · rw [trace_single_eq_same, mul_one, Matrix.one_apply]
-    have hne : (Fintype.card (ι → Bool) : ℂ) ≠ 0 := mod_cast Fintype.card_ne_zero
+  · have hne : (Fintype.card (ι → Bool) : ℂ) ≠ 0 := mod_cast Fintype.card_ne_zero
     by_cases hx : x = x'
-    · simp only [hx, ite_true, inv_mul_cancel₀ hne, mul_one,
-        Complex.star_def, Complex.conj_ofReal, hscale]
-    · simp [hx]
+    · simp only [trace_single_eq_same, Matrix.one_apply, hx, ↓reduceIte, mul_one,
+        ← mul_assoc, inv_mul_cancel_right₀ hne, Complex.star_def, Complex.conj_ofReal, hscale]
+    · simp [trace_single_eq_same, hx]
   · simp [trace_single_eq_of_ne y y' (1 : ℂ) hy, hy]
 
 private theorem one_sub_involution_nonneg
     {A : Type*} [CStarAlgebra A] [PartialOrder A] [StarOrderedRing A]
     {U : A} (hU : IsSelfAdjoint U) (hU2 : U * U = 1) : 0 ≤ 1 - U := by
-  have h := nonneg_of_isSelfAdjoint_of_mul_self (isSelfAdjoint_signProj hU true)
-    (signProj_mul_self hU2 true)
   have hs : (2 : ℂ) • signProj U true = 1 - U := by
     rw [signProj, smul_smul, show (2 : ℂ) * 2⁻¹ = 1 by norm_num, one_smul]
     simp [signVal_true, sub_eq_add_neg]
-  rw [← hs]
-  exact smul_nonneg (by norm_num : (0 : ℂ) ≤ 2) h
+  exact hs ▸ smul_nonneg (by norm_num : (0 : ℂ) ≤ 2)
+    (nonneg_of_isSelfAdjoint_of_mul_self (isSelfAdjoint_signProj hU true)
+      (signProj_mul_self hU2 true))
 
 private theorem re_apply_one_sub_kronecker_self
     (φ : AlgState (Matrix ((ι → Bool) × (ι → Bool)) ((ι → Bool) × (ι → Bool)) ℂ))
@@ -109,16 +105,11 @@ private theorem one_sub_mul_le_of_involutions
     {U V : A} (hsU : IsSelfAdjoint U) (hsV : IsSelfAdjoint V)
     (hU2 : U * U = 1) (hV2 : V * V = 1) (hc : Commute U V) :
     1 - U * V ≤ (1 - U) + (1 - V) := by
-  have hcomm : Commute (1 - U) (1 - V) :=
-    (Commute.one_right (1 - U)).sub_right ((Commute.one_left V).sub_left hc)
-  have hpos : 0 ≤ (1 - U) * (1 - V) :=
-    Commute.mul_nonneg (one_sub_involution_nonneg hsU hU2)
-      (one_sub_involution_nonneg hsV hV2) hcomm
-  rw [← sub_nonneg]
-  have he : (1 - U) + (1 - V) - (1 - U * V) = (1 - U) * (1 - V) := by
-    simp only [sub_mul, mul_sub, mul_one, one_mul]
-    abel
-  rwa [he]
+  rw [← sub_nonneg, show (1 - U) + (1 - V) - (1 - U * V) = (1 - U) * (1 - V) by
+    simp only [sub_mul, mul_sub, mul_one, one_mul]; abel]
+  exact Commute.mul_nonneg (one_sub_involution_nonneg hsU hU2)
+    (one_sub_involution_nonneg hsV hV2)
+    ((Commute.one_right (1 - U)).sub_right ((Commute.one_left V).sub_left hc))
 
 private theorem re_apply_one_sub_pairedPauli_le
     (φ : AlgState (Matrix ((ι → Bool) × (ι → Bool)) ((ι → Bool) × (ι → Bool)) ℂ))
@@ -126,25 +117,17 @@ private theorem re_apply_one_sub_pairedPauli_le
       (φ (1 - pauliString a b ⊗ₖ pauliString a b)).re ≤
         (φ (1 - pauliXPow a ⊗ₖ pauliXPow a)).re +
         (φ (1 - pauliZPow b ⊗ₖ pauliZPow b)).re := by
-  let U := pauliXPow a ⊗ₖ pauliXPow a
-  let V := pauliZPow b ⊗ₖ pauliZPow b
-  have hsU : IsSelfAdjoint U := by
-    change Uᴴ = U
-    simp only [U, conjTranspose_kronecker, (pauliXPow_isHermitian a).eq]
-  have hsV : IsSelfAdjoint V := by
-    change Vᴴ = V
-    simp only [V, conjTranspose_kronecker, (pauliZPow_isHermitian b).eq]
-  have hU2 : U * U = 1 := by
-    simp only [U, ← mul_kronecker_mul, pauliXPow_mul_self, one_kronecker_one]
-  have hV2 : V * V = 1 := by
-    simp only [V, ← mul_kronecker_mul, pauliZPow_mul_self, one_kronecker_one]
-  have hc : Commute U V := by
-    change U * V = V * U
-    simp only [U, V, ← mul_kronecker_mul, pauliZPow_mul_pauliXPow,
-      smul_kronecker, kronecker_smul, smul_smul, ← Complex.ofReal_mul, signVal_mul_self,
-      Complex.ofReal_one, one_smul]
-  have hp := φ.re_apply_mono (one_sub_mul_le_of_involutions hsU hsV hU2 hV2 hc)
-  simpa only [map_add, Complex.add_re, U, V, ← mul_kronecker_mul, pauliString] using hp
+  have hp := φ.re_apply_mono <| one_sub_mul_le_of_involutions
+    (U := pauliXPow a ⊗ₖ pauliXPow a) (V := pauliZPow b ⊗ₖ pauliZPow b)
+    (by change _ᴴ = _; simp only [conjTranspose_kronecker, (pauliXPow_isHermitian a).eq])
+    (by change _ᴴ = _; simp only [conjTranspose_kronecker, (pauliZPow_isHermitian b).eq])
+    (by simp only [← mul_kronecker_mul, pauliXPow_mul_self, one_kronecker_one])
+    (by simp only [← mul_kronecker_mul, pauliZPow_mul_self, one_kronecker_one])
+    (by
+      change _ * _ = _ * _
+      simp only [← mul_kronecker_mul, pauliZPow_mul_pauliXPow, smul_kronecker, kronecker_smul,
+        smul_smul, ← Complex.ofReal_mul, signVal_mul_self, Complex.ofReal_one, one_smul])
+  simpa only [map_add, Complex.add_re, ← mul_kronecker_mul, pauliString] using hp
 
 /-- Squared leakage is the state's weight on the complementary EPR projection. -/
 theorem norm_sub_eprProjector_sq_eq
@@ -153,11 +136,9 @@ theorem norm_sub_eprProjector_sq_eq
     φ.norm (E - 1) ^ 2 = (φ (1 - E)).re := by
   intro E
   have hE : IsSelfAdjoint E := (posSemidef_pureState _).isHermitian.isSelfAdjoint
-  have hE2 : E * E = E := pureState_mul_self_of_norm_eq_one _ norm_maxEntangled
   rw [φ.norm_sq, star_sub, hE.star_eq, star_one, sub_mul, mul_sub, mul_sub,
-    hE2, mul_one, one_mul, one_mul]
-  congr 2
-  abel
+    pureState_mul_self_of_norm_eq_one _ norm_maxEntangled, mul_one, one_mul, one_mul]
+  congr 2; abel
 
 /-- Agreement of the two ideal X and Z families controls the part of a state outside
 the EPR projection. The state may be the restriction of a state with extra registers. -/

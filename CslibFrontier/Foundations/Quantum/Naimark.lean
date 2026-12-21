@@ -61,10 +61,9 @@ theorem conjTranspose_ancillaEmbed_mul (a₀ : A) :
     (ancillaEmbed (ι := ι) a₀)ᴴ * ancillaEmbed (ι := ι) a₀ = 1 := by
   ext i i'
   rw [Matrix.mul_apply, Matrix.one_apply, Fintype.sum_prod_type]
-  by_cases h : i = i'
-  · subst h
-    simp [ancillaEmbed, ite_and]
-  · simp [ancillaEmbed, ite_and, h, Ne.symm h]
+  rcases eq_or_ne i i' with rfl | h
+  · simp [ancillaEmbed, ite_and]
+  · simp [ancillaEmbed, ite_and, h, h.symm]
 
 omit [Fintype ι] [DecidableEq ι] [Fintype A] [DecidableEq A] in
 /-- The basis coordinates with the ancilla fixed to `a₀`. -/
@@ -99,12 +98,10 @@ omit [Fintype ι] in
 theorem sum_ancillaProj : ∑ a, ancillaProj (ι := ι) (A := A) a = 1 := by
   ext ⟨i, c⟩ ⟨i', c'⟩
   simp only [ancillaProj, Matrix.sum_apply, kroneckerMap_apply, Matrix.single_apply]
-  by_cases h : c = c'
-  · subst h
-    simp [Matrix.one_apply]
+  rcases eq_or_ne c c' with rfl | h
+  · simp [Matrix.one_apply]
   · rw [Matrix.one_apply_ne fun hp => h (Prod.mk.inj hp).2]
-    refine Finset.sum_eq_zero fun x _ => ?_
-    by_cases hx : x = c <;> simp [hx, h]
+    exact Finset.sum_eq_zero fun x _ => by by_cases hx : x = c <;> simp [hx, h]
 
 private theorem ancillaProj_conjTranspose_mul_self (a : A) :
     (ancillaProj (ι := ι) a)ᴴ * ancillaProj a = ancillaProj a := by
@@ -124,17 +121,15 @@ omit [DecidableEq A] in
 private theorem sum_conj_sqrtEffect (a : A) (j j' : ι) :
     ∑ i, star (M.sqrtEffect a i j) * M.sqrtEffect a i j' = M.effect a j j' := by
   rw [← M.sqrtEffect_mul_self a, Matrix.mul_apply]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← conjTranspose_apply, M.conjTranspose_sqrtEffect]
+  exact Finset.sum_congr rfl fun i _ => by rw [← conjTranspose_apply, M.conjTranspose_sqrtEffect]
 
 omit [DecidableEq A] in
 theorem conjTranspose_naimarkIsometry_mul : (M.naimarkIsometry)ᴴ * M.naimarkIsometry = 1 := by
   rw [← M.sum_effect]
   ext j j'
   rw [Matrix.mul_apply, Fintype.sum_prod_type, Finset.sum_comm, Matrix.sum_apply]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [← M.sum_conj_sqrtEffect a]
-  simp [naimarkIsometry, conjTranspose_apply]
+  exact Finset.sum_congr rfl fun a _ => by
+    simp [← M.sum_conj_sqrtEffect a, naimarkIsometry, conjTranspose_apply]
 
 theorem naimarkIsometry_compress (a : A) :
     (M.naimarkIsometry)ᴴ * ancillaProj a * M.naimarkIsometry = M.effect a := by
@@ -142,16 +137,14 @@ theorem naimarkIsometry_compress (a : A) :
       Matrix.of fun p j => if p.2 = a then M.sqrtEffect a p.1 j else 0 := by
     ext ⟨i, c⟩ j
     rw [Matrix.mul_apply, Fintype.sum_prod_type, Matrix.of_apply]
-    by_cases hc : c = a
-    · subst hc
-      simp [ancillaProj, kroneckerMap_apply, Matrix.single_apply, Matrix.one_apply,
-        naimarkIsometry]
-    · simp [ancillaProj, kroneckerMap_apply, hc, Ne.symm hc]
+    rcases eq_or_ne c a with rfl | hc
+    · simp [ancillaProj, kroneckerMap_apply, Matrix.single_apply, Matrix.one_apply, naimarkIsometry]
+    · simp [ancillaProj, kroneckerMap_apply, hc, hc.symm]
   rw [Matrix.mul_assoc, hW]
   ext j j'
   rw [Matrix.mul_apply, Fintype.sum_prod_type, ← M.sum_conj_sqrtEffect a]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  simp [naimarkIsometry, conjTranspose_apply, Matrix.of_apply]
+  exact Finset.sum_congr rfl fun i _ => by
+    simp [naimarkIsometry, conjTranspose_apply, Matrix.of_apply]
 
 variable (a₀ : A)
 
@@ -204,13 +197,9 @@ theorem dilate_effect (a : A) : (M.dilate a₀).effect a =
 /-- The Naimark dilation is projective. -/
 theorem dilate_effect_mul_self (a : A) :
     (M.dilate a₀).effect a * (M.dilate a₀).effect a = (M.dilate a₀).effect a := by
-  simp only [dilate_effect]
-  rw [show (M.naimarkUnitary a₀)ᴴ * ancillaProj a * M.naimarkUnitary a₀ *
-      ((M.naimarkUnitary a₀)ᴴ * ancillaProj a * M.naimarkUnitary a₀) =
-      (M.naimarkUnitary a₀)ᴴ * ancillaProj a * (M.naimarkUnitary a₀ * (M.naimarkUnitary a₀)ᴴ) *
-        ancillaProj a * M.naimarkUnitary a₀ by simp only [Matrix.mul_assoc],
-    M.naimarkUnitary_mul_conjTranspose, Matrix.mul_one, Matrix.mul_assoc (M.naimarkUnitary a₀)ᴴ,
-    ancillaProj_mul_self]
+  simp only [dilate_effect, Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc (M.naimarkUnitary a₀), M.naimarkUnitary_mul_conjTranspose, Matrix.one_mul,
+    ← Matrix.mul_assoc (ancillaProj a), ancillaProj_mul_self]
 
 theorem isProjective_dilate : (M.dilate a₀).toMeasurement.IsProjective :=
   M.dilate_effect_mul_self a₀
@@ -225,14 +214,8 @@ theorem compress_dilate (a : A) :
 /-- Restricting the dilation of a POVM recovers the original POVM. -/
 @[simp] theorem restrictBasis_dilate :
     (M.dilate a₀).restrictBasis (ancillaBasis a₀) = M := by
-  have h : ((M.dilate a₀).restrictBasis (ancillaBasis a₀)).effect = M.effect := by
-    funext a
-    rw [restrictBasis_effect, ← compress_ancillaEmbed, compress_dilate]
-  generalize (M.dilate a₀).restrictBasis (ancillaBasis a₀) = N at h ⊢
-  cases N
-  cases M
-  cases h
-  rfl
+  ext a
+  rw [restrictBasis_effect, ← compress_ancillaEmbed, compress_dilate]
 
 end POVM
 
