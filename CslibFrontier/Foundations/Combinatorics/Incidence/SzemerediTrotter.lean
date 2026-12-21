@@ -12,13 +12,16 @@ public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlanarEuler
 
 /-!
-# Straight-Line Crossing Number, Szemerédi–Trotter, `k`-Rich Lines, and Elekes Sum–Product
+# Straight-Line Crossing Number, Szemerédi–Trotter, Beck, Reiman, and Elekes Bounds
 
 This umbrella module re-exports the public API for straight-line graph drawings in `ℝ²`
 (`Cslib.Incidence.StraightLineDrawing`), the Crossing Number Inequality, the Szemerédi–Trotter
-point–line incidence theorem, the `k`-rich lines bound, and Elekes's sum–product lower bound
-proved without topological Jordan-curve machinery ([AjtaiChvatalNewbornSzemeredi1982];
-[Leighton1983]; [Szekely1997]; [SzemerediTrotter1983]; [Elekes1997]).
+point–line incidence theorem, the `k`-rich lines bound, Elekes's sum–product lower bound,
+field-polymorphic planar affine lines (`AffineLine2`), Beck's Two-Extremes Theorem, Elekes's
+rich-lattice tightness witnesses, and the all-field Reiman `K_{2,2}` bound with its `AG(2, 47)`
+real-geometry barrier, proved without topological Jordan-curve machinery
+([AjtaiChvatalNewbornSzemeredi1982]; [Beck1983]; [Elekes1997]; [Leighton1983]; [Reiman1958];
+[Szekely1997]; [SzemerediTrotter1983]).
 
 ## Module structure
 
@@ -30,8 +33,10 @@ proved without topological Jordan-curve machinery ([AjtaiChvatalNewbornSzemeredi
   `HullAngleSum`).
 * `SzemerediTrotter.CrossingNumber`: Crossing Number Inequality
   (`e ^ 3 ≤ 64 * n ^ 2 * cr(D)`) and rectilinear lower bound for `K_{m,m}`.
-* `SzemerediTrotter.Incidences`: `AffineLineR2`, `incidenceCount`, `richLines`,
-  Szemerédi–Trotter bounds, `k`-rich lines bound, and Elekes's sum–product theorem.
+* `SzemerediTrotter.Incidences`: `AffineLineR2`, `AffineLine2`, `affineLineR2Equiv`,
+  `incidenceCount`, `incidenceCount2`, `richLines`, Szemerédi–Trotter bounds, `k`-rich lines bound,
+  Elekes's sum–product theorem, Beck's Two-Extremes Theorem, Elekes rich-lattice tightness
+  witnesses, and the all-field Reiman `K_{2,2}` bound with `AG(2, 47)` separation.
 
 ## Main definitions
 
@@ -43,6 +48,15 @@ proved without topological Jordan-curve machinery ([AjtaiChvatalNewbornSzemeredi
 * `Cslib.Incidence.AffineLineR2`, `Cslib.Incidence.AffineLineR2.Contains`,
   `Cslib.Incidence.incidenceCount`, `Cslib.Incidence.richLines`: affine lines in `ℝ²`,
   point–line incidence count, and `k`-rich line selection.
+* `Cslib.Incidence.AffineLine2`, `Cslib.Incidence.AffineLine2.Contains`,
+  `Cslib.Incidence.affineLineR2Equiv`, `Cslib.Incidence.incidenceCount2`,
+  `Cslib.Incidence.ag2Points`, `Cslib.Incidence.ag2Lines`: field-polymorphic affine lines and
+  finite affine planes `AG(2, K)`.
+* `Cslib.Incidence.lineThrough`, `Cslib.Incidence.connectingLines`,
+  `Cslib.Incidence.maxCollinear`: connecting lines and maximum collinearity in `ℝ²`.
+* `Cslib.Incidence.elekesRectPoints`, `Cslib.Incidence.elekesRectLines`,
+  `Cslib.Incidence.elekesLatticePoints`, `Cslib.Incidence.elekesLatticeLines`: Elekes rich-lattice
+  tightness families in `ℝ²`.
 
 ## Main results
 
@@ -67,6 +81,14 @@ proved without topological Jordan-curve machinery ([AjtaiChvatalNewbornSzemeredi
 * `Cslib.Incidence.elekes_sum_product_ge`: unconditional Elekes sum–product bound
   `(3 / 8 : ℝ) * (A.card : ℝ) ^ (5 / 4 : ℝ) ≤ max (A + A).card (A * A).card` for every
   finite `A : Finset ℝ`.
+* `Cslib.Incidence.beck_two_extremes_r2`: quantitative threshold-free Beck Two-Extremes Theorem in
+  `ℝ²` ([Beck1983]).
+* `Cslib.Incidence.elekesRect_incidenceCount` and `Cslib.Incidence.elekesLattice_incidenceCount_eq`:
+  exact `Θ(|P|^(2/3) |L|^(2/3))` Szemerédi–Trotter tightness on rectangular and square integer
+  grids ([Elekes1997]).
+* `Cslib.Incidence.reiman_pointLine_all_fields`, `Cslib.Incidence.ag2_reiman_eq`, and
+  `Cslib.Incidence.ag2_violates_real_szemerediTrotter_at_47`: all-field Reiman `K_{2,2}` incidence
+  bound ([Reiman1958]) and exact `AG(2, 47)` finite-field separation from real Szemerédi–Trotter.
 
 ## Scope
 
@@ -83,8 +105,11 @@ proved without topological Jordan-curve machinery ([AjtaiChvatalNewbornSzemeredi
 
 * [M. Ajtai, V. Chvátal, M. M. Newborn, and E. Szemerédi, *Crossing-free
   subgraphs*][AjtaiChvatalNewbornSzemeredi1982].
+* [J. Beck, *On the lattice property of the plane and some problems of Dirac, Motzkin and Erdős in
+  combinatorial geometry*][Beck1983].
 * [G. Elekes, *On the number of sums and products*][Elekes1997].
 * [F. T. Leighton, *Complexity Issues in VLSI*][Leighton1983].
+* [I. Reiman, *Über ein Problem von K. Zarankiewicz*][Reiman1958].
 * [L. A. Székely, *Crossing numbers and hard Erdős problems in discrete
   geometry*][Szekely1997].
 * [E. Szemerédi and W. T. Trotter, *Extremal problems in discrete

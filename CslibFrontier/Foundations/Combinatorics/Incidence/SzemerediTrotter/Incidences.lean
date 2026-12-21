@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
@@ -9,32 +9,61 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Combinatorics.Design.PG2AndReiman
 import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.CrossingNumber
 import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlaneSegment
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Szemerédi–Trotter Point–Line Incidence Bound, `k`-Rich Lines, and Elekes Sum–Product
+# Szemerédi–Trotter Incidence Bound, Beck's Theorem, Reiman's Bound, and Elekes Witnesses
 
-Defines affine lines in `ℝ²` (`AffineLineR2`), point–line incidence counts (`incidenceCount`),
-and `k`-rich line sets (`richLines`), then proves the Szemerédi–Trotter incidence bound via
-Székely's crossing-number argument (`CrossingNumber`), its `k`-rich lines corollary, and
-Elekes's unconditional `Ω(|A|^(5/4))` sum–product lower bound
-([SzemerediTrotter1983]; [Szekely1997]; [Elekes1997]).
+Defines affine lines in `ℝ²` (`AffineLineR2`), field-polymorphic affine lines (`AffineLine2`),
+point–line incidence counts (`incidenceCount`, `incidenceCount2`), and `k`-rich line sets
+(`richLines`), then proves:
+
+1. **Szemerédi–Trotter incidence bound and `k`-rich lines** via Székely's crossing-number argument
+   (`CrossingNumber`), together with **Elekes's unconditional `Ω(|A|^(5/4))` sum–product bound**
+   ([SzemerediTrotter1983]; [Szekely1997]; [Elekes1997]).
+2. **Quantitative threshold-free Beck Two-Extremes Theorem in `ℝ²`** (`beck_two_extremes_r2`,
+   [Beck1983]), derived directly from `richLines_card_le` via exact Abel summation and telescoping.
+3. **Elekes rich-lattice tightness witnesses** (`elekesRectPoints`, `elekesRectLines`,
+   `elekesLatticePoints`, `elekesLatticeLines`, `elekesRect_incidenceCount`,
+   `elekesLattice_incidenceCount_eq`), certifying exact `Θ(|P|^(2/3) |L|^(2/3))` tightness.
+4. **All-field Reiman `K_{2,2}` incidence bound and `AG(2, 47)` finite-field barrier**
+   (`reiman_pointLine_all_fields`, `ag2Points`, `ag2Lines`, `ag2_reiman_eq`,
+   `ag2_violates_real_szemerediTrotter_at_47`; [Reiman1958]), deduced from
+   `Cslib.Combinatorics.Design.reiman_sq_card_inc_le` and certifying that real Euclidean order is
+   strictly necessary for exponent `4 / 3`.
 
 ## Main definitions
 
 * `Cslib.Incidence.AffineLineR2`: non-vertical (`y = m * x + c`) or vertical (`x = x₀`) affine
   line in `ℝ²`.
 * `Cslib.Incidence.AffineLineR2.Contains`: incidence predicate for a point on an affine line.
-* `Cslib.Incidence.incidenceCount`: number of point–line incidences between finite sets `P` and `L`.
+* `Cslib.Incidence.AffineLine2`, `Cslib.Incidence.AffineLine2.Contains`,
+  `Cslib.Incidence.affineLineR2Equiv`: field-polymorphic planar affine lines and equivalence with
+  `AffineLineR2`.
+* `Cslib.Incidence.incidenceCount`, `Cslib.Incidence.incidenceCount2`: point–line incidence counts
+  in `ℝ²` and over arbitrary fields `K`.
 * `Cslib.Incidence.richLines`: lines in `L` incident to at least `k` points of `P`.
+* `Cslib.Incidence.lineThrough`, `Cslib.Incidence.connectingLines`,
+  `Cslib.Incidence.maxCollinear`: connecting lines and maximum collinearity in `ℝ²`.
+* `Cslib.Incidence.elekesRectPoints`, `Cslib.Incidence.elekesRectLines`,
+  `Cslib.Incidence.elekesLatticePoints`, `Cslib.Incidence.elekesLatticeLines`: Elekes rich-lattice
+  families.
+* `Cslib.Incidence.ag2Points`, `Cslib.Incidence.ag2Lines`: point and line sets of the finite
+  affine plane `AG(2, K)`.
 
 ## Main results
 
+* `Cslib.Incidence.affineLine2_eq_of_contains_two` and
+  `Cslib.Incidence.affineLineR2_eq_of_contains_two`: two distinct points determine at most one
+  planar affine line.
 * `Cslib.Incidence.szemerediTrotter_incidences_le_cube`: exact polynomial form
   `(I - |L| - 4|P|) ^ 3 ≤ 32 * |L| ^ 2 * |P| ^ 2`.
 * `Cslib.Incidence.szemerediTrotter_incidences_le`:
@@ -42,6 +71,12 @@ Elekes's unconditional `Ω(|A|^(5/4))` sum–product lower bound
 * `Cslib.Incidence.richLines_card_le`: `m_k ≤ 256 |P|^2 / (k - 1)^3 + 8 |P| / (k - 1)` for `2 ≤ k`.
 * `Cslib.Incidence.elekes_sum_product_ge`:
   `(3 / 8) * |A| ^ (5 / 4) ≤ max |A + A| |A * A|` for every finite `A : Finset ℝ`.
+* `Cslib.Incidence.beck_two_extremes_r2`: quantitative threshold-free Beck Two-Extremes Theorem.
+* `Cslib.Incidence.elekesRect_incidenceCount` and `Cslib.Incidence.elekesLattice_incidenceCount_eq`:
+  exact `Θ(|P|^(2/3) |L|^(2/3))` Szemerédi–Trotter tightness on rectangular and square lattices.
+* `Cslib.Incidence.reiman_pointLine_all_fields`, `Cslib.Incidence.ag2_reiman_eq`, and
+  `Cslib.Incidence.ag2_violates_real_szemerediTrotter_at_47`: all-field Reiman bound and `AG(2, 47)`
+  real-vs-finite-field separation.
 
 ## Implementation notes
 
@@ -49,6 +84,20 @@ Elekes's unconditional `Ω(|A|^(5/4))` sum–product lower bound
   a 1D line coordinate (`x` for non-vertical lines, `y` for vertical lines), producing a
   straight-line drawing with at least `I(P, L) - |L|` edges and at most `|L| (|L| - 1) / 2`
   crossings.
+* `affineLineR2_eq_of_contains_two` delegates to the field-polymorphic
+  `affineLine2_eq_of_contains_two` via `affineLineR2Equiv`, and `reiman_pointLine_all_fields`
+  delegates to `Cslib.Combinatorics.Design.reiman_sq_card_inc_le`.
+
+## References
+
+* [J. Beck, *On the lattice property of the plane and some problems of Dirac, Motzkin and Erdős in
+  combinatorial geometry*][Beck1983].
+* [G. Elekes, *On the number of sums and products*][Elekes1997].
+* [I. Reiman, *Über ein Problem von K. Zarankiewicz*][Reiman1958].
+* [L. A. Székely, *Crossing numbers and hard Erdős problems in discrete
+  geometry*][Szekely1997].
+* [E. Szemerédi and W. T. Trotter, *Extremal problems in discrete
+  geometry*][SzemerediTrotter1983].
 -/
 
 open scoped Pointwise
@@ -79,32 +128,95 @@ public theorem AffineLineR2.contains_vert_iff (x₀ : ℝ) (p : ℝ × ℝ) :
     (AffineLineR2.vert x₀).Contains p ↔ p.1 = x₀ :=
   Iff.rfl
 
-/-- Two distinct points in `ℝ²` determine a unique `AffineLineR2`. -/
-public theorem affineLineR2_eq_of_contains_two {ℓ₁ ℓ₂ : AffineLineR2} {p q : ℝ × ℝ} (hpq : p ≠ q)
+/-- Affine line in `K × K` over any field `K`: non-vertical `y = slope * x + intercept` or
+vertical `x = xCoord`. -/
+public inductive AffineLine2 (K : Type*) : Type _
+  /-- Non-vertical line `y = slope * x + intercept`. -/
+  | nonvert (slope intercept : K)
+  /-- Vertical line `x = xCoord`. -/
+  | vert (xCoord : K)
+  deriving DecidableEq
+
+section AffineLine2Basic
+
+variable {K : Type*}
+
+/-- Point–line incidence predicate over any field `K`. -/
+@[expose] public def AffineLine2.Contains [Ring K] (ℓ : AffineLine2 K) (p : K × K) : Prop :=
+  match ℓ with
+  | .nonvert m c => p.snd = m * p.fst + c
+  | .vert x₀ => p.fst = x₀
+
+/-- Decidability of `AffineLine2.Contains` when `K` has decidable equality. -/
+public instance AffineLine2.instDecidableContains [Ring K] [DecidableEq K]
+    (ℓ : AffineLine2 K) (p : K × K) : Decidable (ℓ.Contains p) := by
+  cases ℓ with
+  | nonvert m c => exact inferInstanceAs (Decidable (p.snd = m * p.fst + c))
+  | vert x₀ => exact inferInstanceAs (Decidable (p.fst = x₀))
+
+@[simp]
+public theorem AffineLine2.contains_nonvert_iff [Ring K] (m c : K) (p : K × K) :
+    (AffineLine2.nonvert m c).Contains p ↔ p.2 = m * p.1 + c :=
+  Iff.rfl
+
+@[simp]
+public theorem AffineLine2.contains_vert_iff [Ring K] (x₀ : K) (p : K × K) :
+    (AffineLine2.vert x₀).Contains p ↔ p.1 = x₀ :=
+  Iff.rfl
+
+/-- Over every field `K`, two distinct points determine at most one `AffineLine2 K`. -/
+public theorem affineLine2_eq_of_contains_two [Field K] {ℓ₁ ℓ₂ : AffineLine2 K}
+    {p q : K × K} (hpq : p ≠ q)
     (h1p : ℓ₁.Contains p) (h1q : ℓ₁.Contains q)
     (h2p : ℓ₂.Contains p) (h2q : ℓ₂.Contains q) : ℓ₁ = ℓ₂ := by
   cases ℓ₁ with
   | nonvert m₁ c₁ =>
     cases ℓ₂ with
     | nonvert m₂ c₂ =>
-      simp only [AffineLineR2.contains_nonvert_iff] at h1p h1q h2p h2q
-      have hne_x : p.1 ≠ q.1 := fun hx => hpq (Prod.ext hx (by rw [h1p, h1q, hx]))
-      have hm : m₁ = m₂ := sub_eq_zero.mp ((mul_eq_zero.mp (by linarith :
-        (m₁ - m₂) * (q.1 - p.1) = 0)).resolve_right (sub_ne_zero.mpr hne_x.symm))
+      simp only [AffineLine2.contains_nonvert_iff] at h1p h1q h2p h2q
+      have hne : p.1 ≠ q.1 := fun hx => hpq (Prod.ext hx (by rw [h1p, h1q, hx]))
+      have hsub : (m₁ - m₂) * (p.1 - q.1) = 0 := by
+        rw [show (m₁ - m₂) * (p.1 - q.1) =
+            (m₁ * p.1 + c₁ - (m₂ * p.1 + c₂)) - (m₁ * q.1 + c₁ - (m₂ * q.1 + c₂)) by ring,
+          h1p.symm.trans h2p, h1q.symm.trans h2q, sub_self, sub_self, sub_self]
+      have hm : m₁ = m₂ :=
+        sub_eq_zero.mp ((mul_eq_zero.mp hsub).resolve_right (sub_ne_zero.mpr hne))
       rw [hm] at h1p ⊢
-      exact congrArg (AffineLineR2.nonvert m₂) (by linarith)
+      exact congrArg (AffineLine2.nonvert m₂) (add_left_cancel (h1p.symm.trans h2p))
     | vert x₂ =>
-      simp only [AffineLineR2.contains_nonvert_iff,
-        AffineLineR2.contains_vert_iff] at h1p h1q h2p h2q
       exact absurd (Prod.ext (h2p.trans h2q.symm) (by rw [h1p, h1q, h2p, h2q])) hpq
   | vert x₁ =>
     cases ℓ₂ with
     | nonvert m₂ c₂ =>
-      simp only [AffineLineR2.contains_nonvert_iff,
-        AffineLineR2.contains_vert_iff] at h1p h1q h2p h2q
       exact absurd (Prod.ext (h1p.trans h1q.symm) (by rw [h2p, h2q, h1p, h1q])) hpq
     | vert x₂ =>
-      exact congrArg AffineLineR2.vert (h1p.symm.trans h2p)
+      exact congrArg AffineLine2.vert (h1p.symm.trans h2p)
+
+end AffineLine2Basic
+
+/-- Equivalence between `AffineLineR2` and `AffineLine2 ℝ`. -/
+@[expose] public def affineLineR2Equiv : AffineLineR2 ≃ AffineLine2 ℝ where
+  toFun
+    | .nonvert m c => .nonvert m c
+    | .vert x₀ => .vert x₀
+  invFun
+    | .nonvert m c => .nonvert m c
+    | .vert x₀ => .vert x₀
+  left_inv := by rintro (⟨m, c⟩ | x₀) <;> rfl
+  right_inv := by rintro (⟨m, c⟩ | x₀) <;> rfl
+
+/-- `affineLineR2Equiv` preserves point–line incidence. -/
+public theorem affineLineR2Equiv_contains_iff (ℓ : AffineLineR2) (p : ℝ × ℝ) :
+    (affineLineR2Equiv ℓ).Contains p ↔ ℓ.Contains p := by
+  cases ℓ <;> rfl
+
+/-- Two distinct points in `ℝ²` determine a unique `AffineLineR2`. -/
+public theorem affineLineR2_eq_of_contains_two {ℓ₁ ℓ₂ : AffineLineR2} {p q : ℝ × ℝ} (hpq : p ≠ q)
+    (h1p : ℓ₁.Contains p) (h1q : ℓ₁.Contains q)
+    (h2p : ℓ₂.Contains p) (h2q : ℓ₂.Contains q) : ℓ₁ = ℓ₂ :=
+  affineLineR2Equiv.injective <| affineLine2_eq_of_contains_two hpq
+    ((affineLineR2Equiv_contains_iff ..).mpr h1p) ((affineLineR2Equiv_contains_iff ..).mpr h1q)
+    ((affineLineR2Equiv_contains_iff ..).mpr h2p) ((affineLineR2Equiv_contains_iff ..).mpr h2q)
 
 open Classical in
 /-- Number of point-line incidences between a finite point set `P` and a finite line set `L`. -/
@@ -666,5 +778,494 @@ public theorem elekes_sum_product_ge (A : Finset ℝ) :
     exact elekes_poly_contradiction (Nat.cast_pos.mpr (by omega)) hu_gt7 (Nat.cast_nonneg _) hNu
       hn_lt (by rw [Finset.card_image_of_injOn hline_inj, Finset.card_product, Nat.cast_mul, hu2])
       hI_ge (szemerediTrotter_incidences_le_cube P L)
+
+/-! ### Beck's Two-Extremes Theorem in `ℝ²` -/
+
+/-- The affine line in `ℝ²` passing through points `p` and `q` (vertical when `p.fst = q.fst`). -/
+@[expose] public noncomputable def lineThrough (p q : ℝ × ℝ) : AffineLineR2 :=
+  open scoped Classical in
+  if p.fst = q.fst then AffineLineR2.vert p.fst
+  else
+    let m := (q.snd - p.snd) / (q.fst - p.fst)
+    AffineLineR2.nonvert m (p.snd - m * p.fst)
+
+/-- `lineThrough p q` contains `p`. -/
+public theorem lineThrough_contains_left (p q : ℝ × ℝ) : (lineThrough p q).Contains p := by
+  classical
+  unfold lineThrough
+  split_ifs with hx
+  · rfl
+  · rw [AffineLineR2.contains_nonvert_iff]
+    ring
+
+/-- `lineThrough p q` contains `q`. -/
+public theorem lineThrough_contains_right (p q : ℝ × ℝ) : (lineThrough p q).Contains q := by
+  classical
+  unfold lineThrough
+  split_ifs with hx
+  · exact hx.symm
+  · rw [AffineLineR2.contains_nonvert_iff]
+    have hne : q.fst - p.fst ≠ 0 := sub_ne_zero.mpr (Ne.symm hx)
+    field_simp [hne]
+    ring
+
+/-- The finite set of affine lines determined by pairs of distinct points in `P`. -/
+@[expose] public noncomputable def connectingLines (P : Finset (ℝ × ℝ)) : Finset AffineLineR2 :=
+  open scoped Classical in
+  P.offDiag.image fun pq => lineThrough pq.fst pq.snd
+
+/-- Membership characterization of `connectingLines`. -/
+public theorem mem_connectingLines_iff {P : Finset (ℝ × ℝ)} {ℓ : AffineLineR2} :
+    ℓ ∈ connectingLines P ↔
+      ∃ p ∈ P, ∃ q ∈ P, p ≠ q ∧ ℓ.Contains p ∧ ℓ.Contains q := by
+  classical
+  simp only [connectingLines, Finset.mem_image, Finset.mem_offDiag]
+  refine ⟨fun ⟨⟨p, q⟩, ⟨hp, hq, hne⟩, h⟩ =>
+      ⟨p, hp, q, hq, hne, h ▸ lineThrough_contains_left p q, h ▸ lineThrough_contains_right p q⟩,
+    fun ⟨p, hp, q, hq, hne, hlp, hlq⟩ => ⟨(p, q), ⟨hp, hq, hne⟩,
+      affineLineR2_eq_of_contains_two hne
+        (lineThrough_contains_left p q) (lineThrough_contains_right p q) hlp hlq⟩⟩
+
+/-- Maximum number of points of `P` lying on any single line of `connectingLines P`. -/
+@[expose] public noncomputable def maxCollinear (P : Finset (ℝ × ℝ)) : ℕ :=
+  open scoped Classical in
+  (connectingLines P).sup fun ℓ => (P.filter fun p => ℓ.Contains p).card
+
+/-- Every line in `connectingLines P` contains at most `maxCollinear P` points of `P`. -/
+public theorem card_filter_le_maxCollinear {P : Finset (ℝ × ℝ)} {ℓ : AffineLineR2}
+    [DecidablePred ℓ.Contains] (hℓ : ℓ ∈ connectingLines P) :
+    (P.filter fun p => ℓ.Contains p).card ≤ maxCollinear P := by
+  classical
+  unfold maxCollinear
+  convert Finset.le_sup (f := fun ℓ' : AffineLineR2 => (P.filter fun p => ℓ'.Contains p).card) hℓ
+
+/-- If `2 ≤ P.card`, then `connectingLines P` is nonempty and `2 ≤ maxCollinear P`. -/
+public theorem two_le_maxCollinear_of_two_le_card {P : Finset (ℝ × ℝ)} (hP : 2 ≤ P.card) :
+    2 ≤ maxCollinear P := by
+  classical
+  obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp (by omega : 1 < P.card)
+  have hℓ : lineThrough p q ∈ connectingLines P :=
+    mem_connectingLines_iff.mpr
+      ⟨p, hp, q, hq, hpq, lineThrough_contains_left p q, lineThrough_contains_right p q⟩
+  have hsub : ({p, q} : Finset (ℝ × ℝ)) ⊆ P.filter fun r => (lineThrough p q).Contains r := by
+    intro r hr
+    rcases Finset.mem_insert.mp hr with hrp | hr'
+    · exact hrp.symm ▸ Finset.mem_filter.mpr ⟨hp, lineThrough_contains_left p q⟩
+    · exact (Finset.mem_singleton.mp hr').symm ▸
+        Finset.mem_filter.mpr ⟨hq, lineThrough_contains_right p q⟩
+  exact ((Finset.card_pair hpq).symm.trans_le (Finset.card_le_card hsub)).trans
+    (card_filter_le_maxCollinear hℓ)
+
+/-- Ordered-pair double counting over `connectingLines P`:
+`|P| * (|P| - 1) = ∑ ℓ ∈ connectingLines P, r_ℓ * (r_ℓ - 1)`. -/
+private theorem card_offDiag_eq_sum_connectingLines (P : Finset (ℝ × ℝ)) :
+    P.card * (P.card - 1) =
+      open scoped Classical in
+      ∑ ℓ ∈ connectingLines P,
+        (P.filter fun p => ℓ.Contains p).card *
+          ((P.filter fun p => ℓ.Contains p).card - 1) := by
+  classical
+  rw [Nat.mul_sub_one, ← Finset.offDiag_card,
+    Finset.card_eq_sum_card_fiberwise (f := fun pq : (ℝ × ℝ) × (ℝ × ℝ) => lineThrough pq.1 pq.2)
+      (t := connectingLines P) fun pq hpq => Finset.mem_image.mpr ⟨pq, hpq, rfl⟩]
+  refine Finset.sum_congr rfl fun ℓ _ => ?_
+  rw [Nat.mul_sub_one, ← Finset.offDiag_card]
+  congr 1
+  ext ⟨p, q⟩
+  simp only [Finset.mem_filter, Finset.mem_offDiag]
+  exact ⟨fun ⟨⟨hp, hq, hne⟩, h⟩ =>
+      ⟨⟨hp, h ▸ lineThrough_contains_left p q⟩, ⟨hq, h ▸ lineThrough_contains_right p q⟩, hne⟩,
+    fun ⟨⟨hp, hlp⟩, ⟨hq, hlq⟩, hne⟩ => ⟨⟨hp, hq, hne⟩, affineLineR2_eq_of_contains_two hne
+      (lineThrough_contains_left p q) (lineThrough_contains_right p q) hlp hlq⟩⟩
+
+/-- Exact Abel summation bound on `r * (r - 1)` above threshold `T` up to `K`. -/
+private theorem mul_pred_le_abel_sum (T K r : ℕ) (hrK : r ≤ K) :
+    r * (r - 1) ≤ T * (T - 1) +
+      ∑ k ∈ Finset.Icc (T + 1) K, if k ≤ r then 2 * (k - 1) else 0 := by
+  by_cases hrT : r ≤ T
+  · exact (Nat.mul_le_mul hrT (Nat.sub_le_sub_right hrT 1)).trans (Nat.le_add_right _ _)
+  · have hsum_eq : ∑ k ∈ Finset.Icc (T + 1) K, (if k ≤ r then 2 * (k - 1) else 0) =
+        ∑ k ∈ Finset.Icc (T + 1) r, 2 * (k - 1) := by
+      rw [← Finset.sum_filter]
+      refine Finset.sum_congr (Finset.ext fun k => ?_) fun _ _ => rfl
+      simp only [Finset.mem_filter, Finset.mem_Icc]
+      omega
+    rw [hsum_eq]
+    suffices ∀ m, T ≤ m → m * (m - 1) = T * (T - 1) + ∑ k ∈ Finset.Icc (T + 1) m, 2 * (k - 1) from
+      (this r (by omega)).le
+    intro m hTm
+    induction m, hTm using Nat.le_induction with
+    | base => simp
+    | succ j hTj ih =>
+      rw [Finset.sum_Icc_succ_top (by omega), ← Nat.add_assoc, ← ih, Nat.add_sub_cancel]
+      rcases j with _ | t
+      · simp
+      · simp only [Nat.add_sub_cancel]
+        ring
+
+/-- Elementary telescoping sum bound:
+`∑ k ∈ Icc (T + 1) K, 1 / (k - 1)^2 ≤ 1 / (T - 1)` for `2 ≤ T`. -/
+private theorem sum_inv_sq_Icc_le (T K : ℕ) (hT : 2 ≤ T) :
+    ∑ k ∈ Finset.Icc (T + 1) K, (1 : ℝ) / ((k : ℝ) - 1) ^ 2 ≤ 1 / ((T : ℝ) - 1) := by
+  have hT1 : (0 : ℝ) < (T : ℝ) - 1 := by cast_linarith only [hT]
+  by_cases hTK : K < T + 1
+  · rw [Finset.Icc_eq_empty (by omega), Finset.sum_empty]
+    positivity
+  · have htele : ∀ m, T ≤ m →
+        ∑ k ∈ Finset.Icc (T + 1) m, (1 / ((k : ℝ) - 2) - 1 / ((k : ℝ) - 1)) =
+          1 / ((T : ℝ) - 1) - 1 / ((m : ℝ) - 1) := by
+      intro m hTm
+      induction m, hTm using Nat.le_induction with
+      | base => simp
+      | succ j hTj ih =>
+        rw [Finset.sum_Icc_succ_top (by omega), ih]
+        push_cast
+        ring
+    have hstep : ∀ k ∈ Finset.Icc (T + 1) K,
+        (1 : ℝ) / ((k : ℝ) - 1) ^ 2 ≤ 1 / ((k : ℝ) - 2) - 1 / ((k : ℝ) - 1) := by
+      intro k hk
+      have hklo : T + 1 ≤ k := (Finset.mem_Icc.mp hk).1
+      have ha : (0 : ℝ) < (k : ℝ) - 2 := by cast_linarith only [hT, hklo]
+      have hb : (0 : ℝ) < (k : ℝ) - 1 := by linarith
+      have hdiff : 1 / ((k : ℝ) - 2) - 1 / ((k : ℝ) - 1) =
+          1 / (((k : ℝ) - 2) * ((k : ℝ) - 1)) := by
+        field_simp [ha.ne', hb.ne']
+        ring
+      rw [hdiff]
+      exact one_div_le_one_div_of_le (mul_pos ha hb) (by nlinarith)
+    have hK1 : (0 : ℝ) < (K : ℝ) - 1 := by cast_linarith only [hT, hTK]
+    calc _ ≤ ∑ k ∈ Finset.Icc (T + 1) K, (1 / ((k : ℝ) - 2) - 1 / ((k : ℝ) - 1)) :=
+          Finset.sum_le_sum hstep
+      _ = 1 / ((T : ℝ) - 1) - 1 / ((K : ℝ) - 1) := htele K (by omega)
+      _ ≤ 1 / ((T : ℝ) - 1) := sub_le_self _ (by positivity)
+
+/-- **Quantitative Threshold-Free Beck Two-Extremes Theorem in `ℝ²`** ([Beck1983]):
+for every finite point set `P : Finset (ℝ × ℝ)` with `2 ≤ P.card`, either at least `|P| / 48`
+points are collinear, or `P` determines at least `|P|^2 / 9443328` distinct connecting lines.
+Proved directly from `Cslib.Incidence.richLines_card_le` via exact Abel summation and
+telescoping (zero dyadic rounding loss, no large-`n₀` threshold). -/
+public theorem beck_two_extremes_r2 (P : Finset (ℝ × ℝ)) (hP : 2 ≤ P.card) :
+    P.card ≤ 48 * maxCollinear P ∨ P.card ^ 2 ≤ 9443328 * (connectingLines P).card := by
+  classical
+  by_cases hcol : P.card ≤ 48 * maxCollinear P
+  · exact Or.inl hcol
+  · right
+    set L := connectingLines P
+    set K := maxCollinear P
+    set n := P.card
+    let T : ℕ := 1537
+    have hK_ge2 : 2 ≤ K := two_le_maxCollinear_of_two_le_card hP
+    have h48K_lt : 48 * K < n := Nat.lt_of_not_ge hcol
+    -- Phase 1: Abel summation on ordered pairs across `connectingLines P`
+    have hpair_nat : n * (n - 1) ≤
+        T * (T - 1) * L.card +
+          ∑ k ∈ Finset.Icc (T + 1) K, 2 * (k - 1) * (richLines P L k).card := by
+      rw [card_offDiag_eq_sum_connectingLines P]
+      calc _ ≤ ∑ ℓ ∈ L, (T * (T - 1) +
+              ∑ k ∈ Finset.Icc (T + 1) K,
+                if k ≤ (P.filter fun p => ℓ.Contains p).card then 2 * (k - 1) else 0) :=
+            Finset.sum_le_sum fun ℓ hℓ =>
+              mul_pred_le_abel_sum T K _ (card_filter_le_maxCollinear hℓ)
+        _ = T * (T - 1) * L.card +
+              ∑ k ∈ Finset.Icc (T + 1) K,
+                ∑ ℓ ∈ L, if k ≤ (P.filter fun p => ℓ.Contains p).card then 2 * (k - 1) else 0 := by
+            rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_comm L.card,
+              Finset.sum_comm]
+        _ = _ := by
+            refine congrArg (T * (T - 1) * L.card + ·) (Finset.sum_congr rfl fun k _ => ?_)
+            rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_comm]
+            refine congrArg (2 * (k - 1) * ·) (congrArg Finset.card ?_)
+            ext ℓ
+            rw [Finset.mem_filter, mem_richLines_iff]
+    have hpair_real : (n : ℝ) * ((n : ℝ) - 1) ≤
+        2360832 * (L.card : ℝ) +
+          ∑ k ∈ Finset.Icc (T + 1) K, 2 * ((k : ℝ) - 1) * ((richLines P L k).card : ℝ) := by
+      have hcast : ((n * (n - 1) : ℕ) : ℝ) ≤
+          ((T * (T - 1) * L.card +
+            ∑ k ∈ Finset.Icc (T + 1) K, 2 * (k - 1) * (richLines P L k).card : ℕ) : ℝ) :=
+        Nat.cast_le.mpr hpair_nat
+      rw [Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ n), Nat.cast_one, Nat.cast_add, Nat.cast_mul,
+        Nat.cast_sum, show ((T * (T - 1) : ℕ) : ℝ) = 2360832 by norm_num [T]] at hcast
+      refine hcast.trans_eq (congrArg (2360832 * (L.card : ℝ) + ·)
+        (Finset.sum_congr rfl fun k hk => ?_))
+      have hklo : T + 1 ≤ k := (Finset.mem_Icc.mp hk).1
+      rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ k), Nat.cast_ofNat, Nat.cast_one]
+    -- Phase 2: Bound the high-richness tail via `richLines_card_le` and telescoping
+    have hterm : ∀ k ∈ Finset.Icc (T + 1) K,
+        2 * ((k : ℝ) - 1) * ((richLines P L k).card : ℝ) ≤
+          512 * (n : ℝ) ^ 2 * (1 / ((k : ℝ) - 1) ^ 2) + 16 * (n : ℝ) := by
+      intro k hk
+      have hklo : T + 1 ≤ k := (Finset.mem_Icc.mp hk).1
+      have hk2 : 2 ≤ k := by omega
+      have hk1_pos : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith only [hk2]
+      refine (mul_le_mul_of_nonneg_left (richLines_card_le P L hk2) (by linarith)).trans_eq ?_
+      field_simp [hk1_pos.ne']
+      ring
+    have hcard_r : ((Finset.Icc (T + 1) K).card : ℝ) ≤ (K : ℝ) := by
+      have hcard_nat : (Finset.Icc (T + 1) K).card ≤ K := by
+        rw [Nat.card_Icc]
+        omega
+      exact_mod_cast hcard_nat
+    have hsum_rich : ∑ k ∈ Finset.Icc (T + 1) K,
+        2 * ((k : ℝ) - 1) * ((richLines P L k).card : ℝ) ≤
+          (1 / 3 : ℝ) * (n : ℝ) ^ 2 + 16 * (n : ℝ) * (K : ℝ) := by
+      calc _ ≤ ∑ k ∈ Finset.Icc (T + 1) K,
+              (512 * (n : ℝ) ^ 2 * (1 / ((k : ℝ) - 1) ^ 2) + 16 * (n : ℝ)) :=
+            Finset.sum_le_sum hterm
+        _ = 512 * (n : ℝ) ^ 2 * (∑ k ∈ Finset.Icc (T + 1) K, (1 : ℝ) / ((k : ℝ) - 1) ^ 2) +
+              ((Finset.Icc (T + 1) K).card : ℝ) * (16 * (n : ℝ)) := by
+            rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, nsmul_eq_mul]
+        _ ≤ 512 * (n : ℝ) ^ 2 * (1 / ((T : ℝ) - 1)) + (K : ℝ) * (16 * (n : ℝ)) := by
+            gcongr
+            exact sum_inv_sq_Icc_le T K (by decide)
+        _ = (1 / 3 : ℝ) * (n : ℝ) ^ 2 + 16 * (n : ℝ) * (K : ℝ) := by
+            norm_num [T]
+            ring
+    -- Phase 3: Absorb the tail into `(2 / 3) * n^2` and solve for `|L|`
+    have hK_real : (48 : ℝ) * (K : ℝ) ≤ (n : ℝ) := by exact_mod_cast h48K_lt.le
+    have hn12 : (12 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (show 12 ≤ n by omega)
+    have hfinal : (n : ℝ) ^ 2 ≤ 9443328 * (L.card : ℝ) := by
+      nlinarith only [hpair_real, hsum_rich, hK_real, hn12, Nat.cast_nonneg (α := ℝ) n]
+    exact_mod_cast hfinal
+
+/-! ### Elekes rich-lattice tightness witnesses -/
+
+/-- Rectangular integer lattice `[0, a) × [0, 2ab)` embedded in `ℝ²` (`2 * a ^ 2 * b` points). -/
+@[expose] public noncomputable def elekesRectPoints (a b : ℕ) : Finset (ℝ × ℝ) :=
+  (Finset.range a ×ˢ Finset.range (2 * a * b)).image fun xy => ((xy.fst : ℝ), (xy.snd : ℝ))
+
+/-- Rich integer lines `{y = u * x + v : 0 ≤ u < b, 0 ≤ v < a * b}` (`a * b ^ 2` lines). -/
+@[expose] public noncomputable def elekesRectLines (a b : ℕ) : Finset AffineLineR2 :=
+  open scoped Classical in
+  (Finset.range b ×ˢ Finset.range (a * b)).image fun uv =>
+    AffineLineR2.nonvert (uv.fst : ℝ) (uv.snd : ℝ)
+
+/-- Cardinality of `elekesRectPoints a b` is `2 * a ^ 2 * b`. -/
+public theorem card_elekesRectPoints (a b : ℕ) : (elekesRectPoints a b).card = 2 * a ^ 2 * b := by
+  rw [elekesRectPoints, Finset.card_image_of_injective _ (fun _ _ h =>
+      Prod.ext (Nat.cast_injective (Prod.ext_iff.mp h).1)
+        (Nat.cast_injective (Prod.ext_iff.mp h).2)),
+    Finset.card_product, Finset.card_range, Finset.card_range]
+  ring
+
+/-- Cardinality of `elekesRectLines a b` is `a * b ^ 2`. -/
+public theorem card_elekesRectLines (a b : ℕ) : (elekesRectLines a b).card = a * b ^ 2 := by
+  classical
+  rw [elekesRectLines, Finset.card_image_of_injective _ (fun _ _ h => by
+      simp only [AffineLineR2.nonvert.injEq] at h
+      exact Prod.ext (Nat.cast_injective h.1) (Nat.cast_injective h.2)),
+    Finset.card_product, Finset.card_range, Finset.card_range]
+  ring
+
+/-- Every line in `elekesRectLines a b` contains exactly `a` points of `elekesRectPoints a b`. -/
+public theorem elekesRect_line_card (a b : ℕ) {ℓ : AffineLineR2} (hℓ : ℓ ∈ elekesRectLines a b)
+    [DecidablePred ℓ.Contains] :
+    ((elekesRectPoints a b).filter fun p => ℓ.Contains p).card = a := by
+  classical
+  rcases Finset.mem_image.mp hℓ with ⟨⟨u, v⟩, huv, rfl⟩
+  obtain ⟨hu, hv⟩ := Finset.mem_product.mp huv
+  rw [Finset.mem_range] at hu hv
+  have heq : (elekesRectPoints a b).filter
+      (fun p => (AffineLineR2.nonvert (u : ℝ) (v : ℝ)).Contains p) =
+      (Finset.range a).image fun x : ℕ => ((x : ℝ), ((u * x + v : ℕ) : ℝ)) := by
+    ext ⟨px, py⟩
+    simp only [Finset.mem_filter, AffineLineR2.contains_nonvert_iff, elekesRectPoints,
+      Finset.mem_image, Finset.mem_product, Finset.mem_range]
+    constructor
+    · rintro ⟨⟨⟨x, y⟩, ⟨hx, _⟩, hxy⟩, hline⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
+      exact ⟨x, hx, Prod.ext rfl (by cast_linarith only [hline])⟩
+    · rintro ⟨x, hx, hxy⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
+      refine ⟨⟨(x, u * x + v), ⟨hx, ?_⟩, rfl⟩, ?_⟩
+      · have hux : u * x < b * a := Nat.mul_lt_mul'' hu hx
+        nlinarith
+      · push_cast
+        ring
+  rw [heq, Finset.card_image_of_injective _ (fun _ _ h => Nat.cast_injective (Prod.ext_iff.mp h).1),
+    Finset.card_range]
+
+/-- Total incidence count of the rectangular Elekes lattice is `a ^ 2 * b ^ 2`. -/
+public theorem elekesRect_incidenceCount (a b : ℕ) :
+    incidenceCount (elekesRectPoints a b) (elekesRectLines a b) = a ^ 2 * b ^ 2 := by
+  classical
+  rw [incidenceCount_eq_sum_lines, Finset.sum_congr rfl fun _ hℓ => elekesRect_line_card a b hℓ,
+    Finset.sum_const, smul_eq_mul, card_elekesRectLines]
+  ring
+
+/-- Square Elekes integer lattice points `[0, k) × [0, 2k²)` (`2 * k ^ 3` points). -/
+@[expose] public noncomputable def elekesLatticePoints (k : ℕ) : Finset (ℝ × ℝ) :=
+  elekesRectPoints k k
+
+/-- Square Elekes rich lines `{y = a * x + b : 0 ≤ a < k, 0 ≤ b < k²}` (`k ^ 3` lines). -/
+@[expose] public noncomputable def elekesLatticeLines (k : ℕ) : Finset AffineLineR2 :=
+  elekesRectLines k k
+
+/-- Cardinality of `elekesLatticePoints k` is `2 * k ^ 3`. -/
+public theorem card_elekesLatticePoints (k : ℕ) : (elekesLatticePoints k).card = 2 * k ^ 3 := by
+  rw [elekesLatticePoints, card_elekesRectPoints]
+  ring
+
+/-- Cardinality of `elekesLatticeLines k` is `k ^ 3`. -/
+public theorem card_elekesLatticeLines (k : ℕ) : (elekesLatticeLines k).card = k ^ 3 := by
+  rw [elekesLatticeLines, card_elekesRectLines]
+  ring
+
+/-- **Matching `Θ(|P|^(2/3) |L|^(2/3))` tightness of Szemerédi–Trotter** on `elekesLattice`
+([SzemerediTrotter1983]; [Elekes1997]): `I(P_k, L_k) = k ^ 4` and
+`4 * I(P_k, L_k) ^ 3 = |P_k| ^ 2 * |L_k| ^ 2` for every `k : ℕ`. -/
+public theorem elekesLattice_incidenceCount_eq (k : ℕ) :
+    incidenceCount (elekesLatticePoints k) (elekesLatticeLines k) = k ^ 4 ∧
+      4 * (incidenceCount (elekesLatticePoints k) (elekesLatticeLines k)) ^ 3 =
+        (elekesLatticePoints k).card ^ 2 * (elekesLatticeLines k).card ^ 2 := by
+  have hI : incidenceCount (elekesLatticePoints k) (elekesLatticeLines k) = k ^ 4 := by
+    rw [elekesLatticePoints, elekesLatticeLines, elekesRect_incidenceCount]
+    ring
+  refine ⟨hI, ?_⟩
+  rw [hI, card_elekesLatticePoints, card_elekesLatticeLines]
+  ring
+
+/-! ### All-field Reiman `K_{2,2}` bound and exact `AG(2, 47)` finite-field barrier -/
+
+section ReimanAndAG2
+
+variable {K : Type*}
+
+/-- Point–line incidence count over an arbitrary field `K`. -/
+@[expose] public noncomputable def incidenceCount2 [Ring K]
+    (P : Finset (K × K)) (L : Finset (AffineLine2 K)) : ℕ :=
+  letI := Classical.propDecidable
+  ((P ×ˢ L).filter fun pl => pl.snd.Contains pl.fst).card
+
+/-- `incidenceCount2 P L` equals the sum of point counts per line `ℓ ∈ L`. -/
+public theorem incidenceCount2_eq_sum_lines [Ring K]
+    (P : Finset (K × K)) (L : Finset (AffineLine2 K))
+    [∀ (ℓ : AffineLine2 K) (p : K × K), Decidable (ℓ.Contains p)] :
+    incidenceCount2 P L = ∑ ℓ ∈ L, (P.filter fun p => ℓ.Contains p).card := by
+  classical
+  rw [incidenceCount2, Finset.card_filter, Finset.sum_product_right]
+  refine Finset.sum_congr rfl fun ℓ _ => ?_
+  rw [Finset.card_filter]
+  exact Finset.sum_congr rfl fun p _ => by split_ifs <;> rfl
+
+/-- **All-field Reiman `K_{2,2}` incidence bound** ([Reiman1958]): over **every** field `K`,
+every finite point set `P` and line set `L` satisfy
+`I * (I - |L|) ≤ |L| * |P| * (|P| - 1)`. -/
+public theorem reiman_pointLine_all_fields [Field K]
+    (P : Finset (K × K)) (L : Finset (AffineLine2 K)) :
+    incidenceCount2 P L * (incidenceCount2 P L - L.card) ≤
+      L.card * P.card * (P.card - 1) := by
+  classical
+  let inc : ↥L → ↥P → Bool := fun ℓ p => decide (ℓ.val.Contains p.val)
+  have hK22 : ∀ p₁ p₂ : ↥P, p₁ ≠ p₂ →
+      (Finset.univ.filter fun ℓ : ↥L => inc ℓ p₁ = true ∧ inc ℓ p₂ = true).card ≤ 1 := by
+    intro p₁ p₂ hne
+    refine Finset.card_le_one.mpr fun ℓ₁ h₁ ℓ₂ h₂ => ?_
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, inc, decide_eq_true_eq] at h₁ h₂
+    exact Subtype.ext (affineLine2_eq_of_contains_two (Subtype.coe_ne_coe.mpr hne)
+      h₁.1 h₁.2 h₂.1 h₂.2)
+  have hE : (Finset.univ.filter fun lp : ↥L × ↥P => inc lp.1 lp.2 = true).card =
+      incidenceCount2 P L := by
+    rw [incidenceCount2_eq_sum_lines, Finset.card_filter, Fintype.sum_prod_type,
+      ← Finset.sum_coe_sort L]
+    refine Finset.sum_congr rfl fun ℓ _ => ?_
+    rw [Finset.card_filter, ← Finset.sum_coe_sort P]
+    exact Finset.sum_congr rfl fun p _ => by simp only [inc, decide_eq_true_eq]
+  have hI2 : incidenceCount2 P L ^ 2 ≤ L.card * (P.card * (P.card - 1) + incidenceCount2 P L) := by
+    have h := Cslib.Combinatorics.Design.reiman_sq_card_inc_le inc
+      (Fintype.card_coe L) (Fintype.card_coe P) hK22
+    rwa [hE] at h
+  set I := incidenceCount2 P L
+  by_cases hle : I ≤ L.card
+  · rw [Nat.sub_eq_zero_of_le hle, mul_zero]
+    exact Nat.zero_le _
+  · have hmul : I * (I - L.card) + I * L.card = I ^ 2 := by
+      rw [← Nat.mul_add, Nat.sub_add_cancel (Nat.le_of_not_ge hle), sq]
+    nlinarith
+
+end ReimanAndAG2
+
+section FiniteAffinePlane
+
+variable (K : Type*)
+
+/-- All points of the affine plane `AG(2, K)` over a finite field `K`. -/
+@[expose] public def ag2Points [Fintype K] : Finset (K × K) := Finset.univ
+
+/-- All affine lines of `AG(2, K)` over a finite field `K`. -/
+@[expose] public def ag2Lines [Fintype K] [DecidableEq K] : Finset (AffineLine2 K) :=
+  (Finset.univ.image fun mc : K × K => AffineLine2.nonvert mc.fst mc.snd) ∪
+    (Finset.univ.image AffineLine2.vert)
+
+/-- Cardinality of `ag2Points K` is `(Fintype.card K) ^ 2`. -/
+public theorem card_ag2Points [Fintype K] :
+    (ag2Points K).card = Fintype.card K ^ 2 := by
+  simp [ag2Points, Fintype.card_prod, sq]
+
+/-- Cardinality of `ag2Lines K` is `q ^ 2 + q`. -/
+public theorem card_ag2Lines [Fintype K] [DecidableEq K] :
+    (ag2Lines K).card = Fintype.card K ^ 2 + Fintype.card K := by
+  have hdisj : Disjoint
+      (Finset.univ.image fun mc : K × K => AffineLine2.nonvert mc.fst mc.snd)
+      (Finset.univ.image AffineLine2.vert) := by
+    rw [Finset.disjoint_left]
+    rintro _ h1 h2
+    rcases Finset.mem_image.mp h1 with ⟨_, _, rfl⟩
+    rcases Finset.mem_image.mp h2 with ⟨_, _, h⟩
+    cases h
+  rw [ag2Lines, Finset.card_union_of_disjoint hdisj,
+    Finset.card_image_of_injective _ (fun _ _ h => by
+      simp only [AffineLine2.nonvert.injEq] at h
+      exact Prod.ext h.1 h.2),
+    Finset.card_image_of_injective _ (fun _ _ => AffineLine2.vert.inj)]
+  simp [Fintype.card_prod, sq]
+
+/-- Incidence count of `AG(2, K)` is `q ^ 3 + q ^ 2`, attaining Reiman's bound with equality. -/
+public theorem ag2_reiman_eq [Field K] [Fintype K] [DecidableEq K] :
+    incidenceCount2 (ag2Points K) (ag2Lines K) = Fintype.card K ^ 3 + Fintype.card K ^ 2 ∧
+      incidenceCount2 (ag2Points K) (ag2Lines K) *
+          (incidenceCount2 (ag2Points K) (ag2Lines K) - (ag2Lines K).card) =
+        (ag2Lines K).card * (ag2Points K).card * ((ag2Points K).card - 1) := by
+  have hline : ∀ ℓ ∈ ag2Lines K,
+      ((ag2Points K).filter fun p => ℓ.Contains p).card = Fintype.card K := by
+    rintro (⟨m, c⟩ | x₀) _
+    · have heq : (ag2Points K).filter (fun p => (AffineLine2.nonvert m c).Contains p) =
+          Finset.univ.image fun x : K => (x, m * x + c) := by
+        ext ⟨x, y⟩
+        simp [ag2Points, eq_comm]
+      rw [heq, Finset.card_image_of_injective _ (fun _ _ h => (Prod.ext_iff.mp h).1),
+        Finset.card_univ]
+    · have heq : (ag2Points K).filter (fun p => (AffineLine2.vert x₀).Contains p) =
+          Finset.univ.image fun y : K => (x₀, y) := by
+        ext ⟨x, y⟩
+        simp [ag2Points, eq_comm]
+      rw [heq, Finset.card_image_of_injective _ (fun _ _ h => (Prod.ext_iff.mp h).2),
+        Finset.card_univ]
+  have hI : incidenceCount2 (ag2Points K) (ag2Lines K) =
+      Fintype.card K ^ 3 + Fintype.card K ^ 2 := by
+    rw [incidenceCount2_eq_sum_lines, Finset.sum_congr rfl hline, Finset.sum_const, smul_eq_mul,
+      card_ag2Lines]
+    ring
+  refine ⟨hI, ?_⟩
+  rw [hI, card_ag2Lines, card_ag2Points]
+  have hq : 1 ≤ Fintype.card K := Fintype.card_pos
+  have hq2 : 1 ≤ Fintype.card K ^ 2 := by nlinarith
+  have hle : Fintype.card K ^ 2 + Fintype.card K ≤ Fintype.card K ^ 3 + Fintype.card K ^ 2 := by
+    nlinarith
+  zify [hq2, hle]
+  ring
+
+end FiniteAffinePlane
+
+/-- **Exact `AG(2, 47)` finite-field barrier:** over `ZMod 47`, `AG(2, 47)` violates the real
+Szemerédi–Trotter cube inequality `szemerediTrotter_incidences_le_cube`, proving that real
+Euclidean order/geometry is strictly necessary for exponent `4 / 3`. -/
+public theorem ag2_violates_real_szemerediTrotter_at_47 :
+    (32 : ℝ) * ((ag2Lines (ZMod 47)).card : ℝ) ^ 2 * ((ag2Points (ZMod 47)).card : ℝ) ^ 2 <
+      ((incidenceCount2 (ag2Points (ZMod 47)) (ag2Lines (ZMod 47)) : ℝ) -
+        (ag2Lines (ZMod 47)).card - 4 * (ag2Points (ZMod 47)).card) ^ 3 := by
+  have : Fact (Nat.Prime 47) := ⟨by decide⟩
+  rw [(ag2_reiman_eq (ZMod 47)).1, card_ag2Lines, card_ag2Points, ZMod.card]
+  norm_num
 
 end Cslib.Incidence
