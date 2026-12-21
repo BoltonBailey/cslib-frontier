@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.HardDecision
+import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Vector
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
@@ -30,6 +31,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 The order of systematic symbols and parity, a collision under truncation,
 uniqueness with one leading zero and message recovery with odd redundancy,
 the strict radius for hard decisions and the final distance test in GMD decoding,
+linear concatenation over a quadratic extension,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -267,6 +269,20 @@ example :
     hammingDist (concat rep (rep false)) y = 2 ∧
       tryWord (rep false) = none ∧ tryWord mixed = none := by
   decide +kernel
+
+/-! ### Linear concatenation over the field with four elements -/
+
+-- Give each of two outer symbols two binary coordinates, reversing the
+-- coordinate order for the second symbol.
+example : ∃ enc : Fin 2 → GaloisField 2 2 →ₗ[ZMod 2] (Fin 2 → ZMod 2),
+    Module.finrank (ZMod 2) (linearConcatCode enc ⊤) = 4 := by
+  let e : GaloisField 2 2 ≃ₗ[ZMod 2] (Fin 2 → ZMod 2) :=
+    LinearEquiv.ofFinrankEq _ _ (by rw [GaloisField.finrank 2 (by decide), Module.finrank_fin_fun])
+  let enc := fun i : Fin 2 =>
+    if i = 0 then e else e.trans (LinearEquiv.funCongrLeft (ZMod 2) (ZMod 2) (Equiv.swap 0 1))
+  refine ⟨fun i => (enc i).toLinearMap, ?_⟩
+  rw [finrank_linearConcatCode (fun i => (enc i).injective), GaloisField.finrank 2 (by decide),
+    finrank_top, Module.finrank_fin_fun]
 
 /-! ### The binary Hamming code -/
 
