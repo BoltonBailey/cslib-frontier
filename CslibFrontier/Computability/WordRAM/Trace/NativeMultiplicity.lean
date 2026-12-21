@@ -97,17 +97,12 @@ theorem multiplicityGate_weight (x : Data r) (depth fuel budget : ℕ)
       let y := (x.set draw b).set count (x.regs count + b)
       let z := y.set count ((x.regs count + b) / 2)
       have hy : y.regs one = 1 := by simp [y, hoc, hod, hu]
-      have add : (Op.exactBin .add count count draw).eval w (x.set draw b) = some y := by
-        rw [Op.eval_exactBin, BinOp.evalExact]
-        simp only [Data.set_regs, Function.update_of_ne hcd, Function.update_self]
-        exact Data.put_of_fits hf
-      have shr : (Op.exactBin .shiftRight count count one).eval w y = some z := by
-        rw [Op.eval_exactBin, BinOp.evalExact, hy, Nat.shiftRight_eq_div_pow]
-        have yc : y.regs count = x.regs count + b := by simp [y]
-        rw [yc]
-        exact Data.put_of_fits (hf.of_le (Nat.div_le_self _ 2))
-      rw [jobMass.of_emission f _ (Emission.op halve.head add),
-        jobMass.of_emission f _ (Emission.op halve.cons_tail.head shr),
+      have yc : y.regs count = x.regs count + b := by simp [y]
+      rw [jobMass.exactBin f (x.set draw b) _ halve.head (by
+          simp only [BinOp.evalExact, Data.set_regs, Function.update_of_ne hcd,
+            Function.update_self]) hf,
+        jobMass.exactBin f y _ halve.cons_tail.head (by
+          rw [BinOp.evalExact, hy, yc, Nat.shiftRight_eq_div_pow]) (hf.of_le (Nat.div_le_self _ 2)),
         jobMass.of_emission f t (Emission.jump _ halve.cons_tail.cons_tail.head)]
       have frame (j : Fin r) (hj : j ≠ count) (hj' : j ≠ draw) : z.regs j = x.regs j := by
         simp [z, y, hj, hj']

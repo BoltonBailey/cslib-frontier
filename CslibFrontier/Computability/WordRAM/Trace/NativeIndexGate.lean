@@ -85,10 +85,7 @@ theorem indexGate_weight (x : Data r) (d fuel budget : ℕ)
     have fit : Fits w (y.regs idx + 1) := hf.of_le (by omega)
     let z := y.set idx (y.regs idx + 1)
     have next : jobMass w program f (t + 2) (pc + 4) y = ∑ i : Fin d, a i.succ := by
-      have inc : (Op.exactBin .add idx idx one).eval w y = some z := by
-        rw [Op.eval_exactBin, yu, BinOp.evalExact]
-        exact Data.put_of_fits fit
-      rw [jobMass.of_emission f _ (Emission.op advance.head inc),
+      rw [jobMass.exactBin f y _ advance.head (by rw [yu]; rfl) fit,
         jobMass.of_emission f t (Emission.jump _ advance.cons_tail.head)]
       have zi : z.regs idx = x.regs idx + 1 := by simp [z, yi]
       have frame (j : Fin r) (hj : j ≠ idx) (hd : j ≠ draw) : z.regs j = x.regs j := by

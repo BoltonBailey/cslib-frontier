@@ -96,11 +96,7 @@ theorem bitMultiplicityGate_weight {M : Type*} [AddMonoid M]
       have yp : y.regs ptr = x.regs ptr := by simp [y, hpd]
       have yu : y.regs one = 1 := by simp [y, hod, hu]
       have fit : Fits w (y.regs ptr + 1) := hf.of_le (by omega)
-      have inc : (Op.exactBin .add ptr ptr one).eval w y =
-          some (y.set ptr (y.regs ptr + 1)) := by
-        rw [Op.eval_exactBin, yu, BinOp.evalExact]
-        exact Data.put_of_fits fit
-      rw [jobMass.of_emission f _ (Emission.op (h.fetch 8) inc),
+      rw [jobMass.exactBin f y _ (h.fetch 8) (by rw [yu]; rfl) fit,
         jobMass.of_emission f t (Emission.jump _ (h.fetch 9))]
       let z := y.set ptr (y.regs ptr + 1)
       have fr (j : Fin r) (jp : j ≠ ptr) (jd : j ≠ draw) : z.regs j = x.regs j := by

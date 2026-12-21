@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixStep
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixTape
+public import CslibFrontier.Computability.WordRAM.Trace.NativeJobMass
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixPowers
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixStep
 import CslibFrontier.Computability.Program.Contains
 
 /-!
