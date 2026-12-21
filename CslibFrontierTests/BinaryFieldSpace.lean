@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 meta import
   CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryFieldHorner
 meta import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
@@ -246,3 +247,45 @@ example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
   fun_prop
 
 end CslibFrontierTests.Merged.BinaryMultiplicationFacade
+
+namespace CslibFrontierTests.BinaryFieldCoordinates
+
+open Cslib Cslib.BinaryField
+
+-- The least linear modulus is X. The root therefore represents zero.
+example : (equivFin (by decide : 1 ≠ 0) (AdjoinRoot.root (leastIrreducible 1))).val = 0 := by
+  have h : leastIrreducible 1 = polyOfCode 2 := by
+    rw [← polyOfCode_leastIrreducibleCode (B := 4) (by decide) (by decide),
+      show leastIrreducibleCode 4 1 = 2 by decide +kernel]
+  have hz : AdjoinRoot.root (leastIrreducible 1) = 0 := by
+    rw [← AdjoinRoot.mk_X, ← polyOfCode_two, ← h, AdjoinRoot.mk_self]
+  rw [hz, val_equivFin_zero]
+
+private theorem modulus_two : leastIrreducible 2 = polyOfCode 7 := by
+  rw [← polyOfCode_leastIrreducibleCode (B := 8) (by decide) (by decide),
+    show leastIrreducibleCode 8 2 = 7 by decide +kernel]
+
+-- With the high bit set, shifting the root requires a reduction.
+example :
+    (equivFin (by decide : 2 ≠ 0)
+      (AdjoinRoot.root (leastIrreducible 2) * AdjoinRoot.root (leastIrreducible 2))).val = 3 := by
+  rw [val_equivFin_mul_root _ modulus_two, val_equivFin_root (by decide : 1 < 2)]
+  decide +kernel
+
+-- Shifting one needs no reduction.
+example :
+    (equivFin (by decide : 2 ≠ 0) (1 * AdjoinRoot.root (leastIrreducible 2))).val = 2 := by
+  rw [val_equivFin_mul_root _ modulus_two, val_equivFin_one]
+  decide +kernel
+
+-- A six-bit product crosses the modulus degree. Compute the modulus by bounded search.
+example :
+    let α := AdjoinRoot.root (leastIrreducible 6)
+    (equivFin (by decide : 6 ≠ 0) ((α ^ 5 + α) * α)).val = 7 := by
+  have h := (polyOfCode_leastIrreducibleCode (B := 128) (p := 6) (by decide) (by decide)).symm
+  dsimp only
+  rw [val_equivFin_mul _ h, val_equivFin_add, val_equivFin_pow _ h,
+    val_equivFin_root (by decide : 1 < 6)]
+  decide +kernel
+
+end CslibFrontierTests.BinaryFieldCoordinates

@@ -29,8 +29,8 @@ power-of-two degrees `n = 2 ^ e` with pentanomial moduli `X^n + X^c + X^b + X^a 
 3. **Two-pass pentanomial bitwise reduction (`pentanomialReduceStep`, `pentanomialReduce`)**:
    loop-free bitwise reduction modulo `X^n + X^c + X^b + X^a + 1` (for `a ≤ c`, `b ≤ c`,
    `2 * c ≤ n`) preserving residue classes (`mk_polyOfCode_pentanomialReduce`) and mapping
-   `< 2 ^ (2 * n)` into `< 2 ^ n` (`pentanomialReduce_lt`), together with the coordinate-law bridge
-   `BinaryField.val_equivFin_mul_of_reduce` for `Cslib.BinaryField n`.
+   `< 2 ^ (2 * n)` into `< 2 ^ n` (`pentanomialReduce_lt`), ready to apply
+   `BinaryField.val_equivFin_mul_of_reduce` from `CodeArithmetic`.
 
 ## Main definitions
 
@@ -49,8 +49,6 @@ power-of-two degrees `n = 2 ^ e` with pentanomial moduli `X^n + X^c + X^b + X^a 
   from irreducibility plus a checked odd-factor list.
 * `Cslib.mk_polyOfCode_pentanomialReduce`, `Cslib.pentanomialReduce_lt`: correctness and output
   range of two-pass pentanomial bitwise reduction.
-* `Cslib.BinaryField.val_equivFin_add`, `Cslib.BinaryField.val_equivFin_mul_of_reduce`: XOR
-  addition and carryless-multiply + reduction multiplication laws on `BinaryField.equivFin`.
 
 ## References
 
@@ -319,38 +317,5 @@ theorem pentanomialReduce_lt {n a b c x : ℕ}
       pentanomialReduceStep_lt_of_lt (n := n) (k := 2 * n) ha hb hx
   simpa only [pentanomialReduce, show max n (n + c - n + c) = n by omega] using
     pentanomialReduceStep_lt_of_lt (n := n) (k := n + c) ha hb h1
-
-namespace BinaryField
-
-/-- Addition in `BinaryField n` corresponds to bitwise XOR on `BinaryField.equivFin` coordinates. -/
-theorem val_equivFin_add {n : ℕ} (hn : n ≠ 0) (x y : BinaryField n) :
-    (BinaryField.equivFin hn (x + y)).val =
-      (BinaryField.equivFin hn x).val ^^^ (BinaryField.equivFin hn y).val := by
-  change (BitString.equivFin n (BinaryField.equivBits hn (x + y))).val = _
-  rw [map_add, BitString.val_equivFin_add]
-  rfl
-
-/-- Multiplication in `BinaryField n` corresponds to carryless multiplication `clmul` followed by
-any valid code reduction `red` modulo `leastIrreducible n` on `2 * n`-bit products. -/
-theorem val_equivFin_mul_of_reduce {n : ℕ} (hn : n ≠ 0) (red : ℕ → ℕ)
-    (hred_lt : ∀ c, c < 2 ^ (2 * n) → red c < 2 ^ n)
-    (hred_mk : ∀ c, c < 2 ^ (2 * n) →
-      AdjoinRoot.mk (leastIrreducible n) (polyOfCode (red c)) =
-        AdjoinRoot.mk (leastIrreducible n) (polyOfCode c))
-    (x y : BinaryField n) :
-    (BinaryField.equivFin hn (x * y)).val =
-      red (clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val) := by
-  have hprod :
-      clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val < 2 ^ (2 * n) :=
-    clmul_lt_two_pow_two_mul (BinaryField.equivFin hn x).isLt (BinaryField.equivFin hn y).isLt
-  have hlt : red (clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val) < 2 ^ n :=
-    hred_lt _ hprod
-  conv_lhs =>
-    rw [← BinaryField.mk_polyOfCode_val_equivFin hn x,
-      ← BinaryField.mk_polyOfCode_val_equivFin hn y]
-  rw [← map_mul, ← polyOfCode_clmul, ← hred_mk _ hprod,
-    BinaryField.val_equivFin_mk_polyOfCode hn hlt]
-
-end BinaryField
 
 end Cslib

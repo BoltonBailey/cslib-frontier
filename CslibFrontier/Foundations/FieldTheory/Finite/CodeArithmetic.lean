@@ -1,7 +1,8 @@
 /-
 Copyright (c) 2026 Matthew Doty. All rights reserved.
+Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Matthew Doty
+Authors: Matthew Doty, Karn Seth, Brandon Weeks
 -/
 
 module
@@ -49,6 +50,15 @@ keeps its clients.
 * `Cslib.polyOfCode_modCode`: `modCode` is the remainder `Polynomial.modByMonic`.
 * `Cslib.mk_polyOfCode_powModCode`, `Cslib.powModCode_eq_one_iff`: `powModCode b e p` is
   `b ^ e` modulo `p`, and it is `1` exactly when `b ^ e = 1` in `AdjoinRoot (polyOfCode p)`.
+* `Cslib.BinaryField.val_equivFin_zero`, `Cslib.BinaryField.val_equivFin_one` and
+  `Cslib.BinaryField.val_equivFin_root`: coordinates of zero, one and the residue of `X`.
+  The last has code 2 only in degrees above one.
+* `Cslib.BinaryField.val_equivFin_add`, `Cslib.BinaryField.val_equivFin_mul` and
+  `Cslib.BinaryField.val_equivFin_pow`: field operations in polynomial coordinates.
+  `Cslib.BinaryField.val_equivFin_mul_root` specializes multiplication by the root to
+  one left shift and a conditional XOR.
+  `Cslib.BinaryField.val_equivFin_mul_of_reduce` also permits specialized reduction algorithms.
+  The addition and general reduction lemmas come from `RabinCertificate`.
 -/
 
 @[expose] public section
@@ -244,5 +254,123 @@ theorem powModCode_eq_one_iff {p : ℕ} (hp : 1 ≤ p.log2) (b e : ℕ) :
   constructor
   · intro h; rw [h, polyOfCode_one, map_one]
   · exact eq_one_of_mk_polyOfCode_eq_one hp (modCode_lt hp0 _)
+
+namespace BinaryField
+
+@[simp] theorem val_equivFin_zero {w : ℕ} (hw : w ≠ 0) : (equivFin hw 0).val = 0 := by
+  simpa only [polyOfCode_zero, map_zero] using
+    val_equivFin_mk_polyOfCode hw (Nat.two_pow_pos w)
+
+@[simp] theorem val_equivFin_one {w : ℕ} (hw : w ≠ 0) : (equivFin hw 1).val = 1 := by
+  simpa only [polyOfCode_one, map_one] using
+    val_equivFin_mk_polyOfCode hw (one_lt_pow₀ (by decide : 1 < (2 : ℕ)) hw)
+
+/-- The residue of `X` occupies bit one when the extension degree exceeds one. -/
+theorem val_equivFin_root {w : ℕ} (hw : 1 < w) :
+    (equivFin (by omega : w ≠ 0) (AdjoinRoot.root (leastIrreducible w))).val = 2 := by
+  have h : 2 < 2 ^ w := by simpa using Nat.pow_lt_pow_right (by decide : 1 < 2) hw
+  simpa only [polyOfCode_two, AdjoinRoot.mk_X] using
+    val_equivFin_mk_polyOfCode (by omega : w ≠ 0) h
+
+/-- Addition in `BinaryField n` corresponds to bitwise XOR on `BinaryField.equivFin` coordinates. -/
+theorem val_equivFin_add {n : ℕ} (hn : n ≠ 0) (x y : BinaryField n) :
+    (BinaryField.equivFin hn (x + y)).val =
+      (BinaryField.equivFin hn x).val ^^^ (BinaryField.equivFin hn y).val := by
+  change (BitString.equivFin n (BinaryField.equivBits hn (x + y))).val = _
+  rw [map_add, BitString.val_equivFin_add]
+  rfl
+
+/-- Multiplication in `BinaryField n` corresponds to carryless multiplication `clmul` followed by
+any valid code reduction `red` modulo `leastIrreducible n` on `2 * n`-bit products. -/
+theorem val_equivFin_mul_of_reduce {n : ℕ} (hn : n ≠ 0) (red : ℕ → ℕ)
+    (hred_lt : ∀ c, c < 2 ^ (2 * n) → red c < 2 ^ n)
+    (hred_mk : ∀ c, c < 2 ^ (2 * n) →
+      AdjoinRoot.mk (leastIrreducible n) (polyOfCode (red c)) =
+        AdjoinRoot.mk (leastIrreducible n) (polyOfCode c))
+    (x y : BinaryField n) :
+    (BinaryField.equivFin hn (x * y)).val =
+      red (clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val) := by
+  have hprod :
+      clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val < 2 ^ (2 * n) :=
+    clmul_lt_two_pow_two_mul (BinaryField.equivFin hn x).isLt (BinaryField.equivFin hn y).isLt
+  have hlt : red (clmul (BinaryField.equivFin hn x).val (BinaryField.equivFin hn y).val) < 2 ^ n :=
+    hred_lt _ hprod
+  conv_lhs =>
+    rw [← BinaryField.mk_polyOfCode_val_equivFin hn x,
+      ← BinaryField.mk_polyOfCode_val_equivFin hn y]
+  rw [← map_mul, ← polyOfCode_clmul, ← hred_mk _ hprod,
+    BinaryField.val_equivFin_mk_polyOfCode hn hlt]
+
+variable {w p : ℕ} (hw : w ≠ 0) (hp : leastIrreducible w = polyOfCode p)
+
+include hw hp in
+private theorem modulus_log2 : p ≠ 0 ∧ p.log2 = w := by
+  have hn : p ≠ 0 := by
+    rintro rfl
+    exact (irreducible_leastIrreducible w).ne_zero (hp.trans polyOfCode_zero)
+  refine ⟨hn, ?_⟩
+  rw [Nat.log2_eq_log_two, ← natDegree_polyOfCode hn, ← hp, natDegree_leastIrreducible hw]
+
+include hw hp in
+private theorem modCode_lt_width (a : ℕ) : modCode a p < 2 ^ w := by
+  obtain ⟨hn, he⟩ := modulus_log2 hw hp
+  exact he ▸ modCode_lt hn a
+
+include hw hp in
+private theorem shift_xor_lt {a : ℕ} (ha : a < 2 ^ w) :
+    (a <<< 1) ^^^ (if a.testBit (w - 1) then p else 0) < 2 ^ w := by
+  have top : (a <<< 1).testBit w = a.testBit (w - 1) := by
+    rw [Nat.testBit_shiftLeft, decide_eq_true (show w ≥ 1 by omega), Bool.true_and]
+  rw [← top]
+  by_cases h : a <<< 1 < 2 ^ w
+  · simpa [Nat.testBit_lt_two_pow h] using h
+  have hs : a <<< 1 < 2 ^ (w + 1) := by
+    rw [Nat.shiftLeft_eq, pow_succ]
+    omega
+  have hl := Nat.le_of_not_lt h
+  have hnz := (lt_of_lt_of_le (Nat.two_pow_pos w) hl).ne'
+  have he := (Nat.log2_eq_iff hnz).mpr ⟨hl, hs⟩
+  obtain ⟨hn, hw'⟩ := modulus_log2 hw hp
+  rw [ite_eq_left (Nat.testBit_of_two_pow_le_and_two_pow_add_one_gt hl hs)]
+  simpa [he, hw'] using xor_shiftLeft_lt hn (hw'.symm ▸ hl : 2 ^ p.log2 ≤ a <<< 1)
+
+include hp in
+/-- Multiplication by the polynomial basis root shifts the coordinates left once.
+If the high bit was set, XOR with the modulus cancels the resulting degree-`w` term. -/
+theorem val_equivFin_mul_root (x : BinaryField w) :
+    let a := (equivFin hw x).val
+    (equivFin hw (x * AdjoinRoot.root (leastIrreducible w))).val =
+      (a <<< 1) ^^^ (if a.testBit (w - 1) then p else 0) := by
+  have hc : AdjoinRoot.mk (leastIrreducible w)
+      (polyOfCode (if (equivFin hw x).val.testBit (w - 1) then p else 0)) = 0 := by
+    split
+    · rw [← hp, AdjoinRoot.mk_self]
+    · rw [polyOfCode_zero, map_zero]
+  simpa only [polyOfCode_xor, map_add, hc, add_zero, polyOfCode_shiftLeft, pow_one,
+    map_mul, AdjoinRoot.mk_X, mk_polyOfCode_val_equivFin, mul_comm] using
+    val_equivFin_mk_polyOfCode hw (shift_xor_lt hw hp (equivFin hw x).isLt)
+
+include hp in
+/-- With a known modulus code, the coordinates of a product are obtained by
+carryless multiplication followed by ordinary polynomial reduction. -/
+theorem val_equivFin_mul (x y : BinaryField w) :
+    (equivFin hw (x * y)).val =
+      modCode (mulCode (equivFin hw x).val (equivFin hw y).val) p := by
+  rw [mulCode, clmulFuel_eq_clmul _ _ _ Nat.lt_log2_self]
+  exact val_equivFin_mul_of_reduce hw (fun a => modCode a p)
+    (fun a _ => modCode_lt_width hw hp a)
+    (fun a _ => by rw [hp, mk_polyOfCode_modCode]) x y
+
+include hp in
+/-- Modular exponentiation on codes computes powers in the canonical binary field. -/
+theorem val_equivFin_pow (x : BinaryField w) (n : ℕ) :
+    (equivFin hw (x ^ n)).val = powModCode (equivFin hw x).val n p := by
+  have h (a : ℕ) : AdjoinRoot.mk (leastIrreducible w) (polyOfCode (powModCode a n p)) =
+      AdjoinRoot.mk (leastIrreducible w) (polyOfCode a) ^ n := by
+    rw [← map_pow, hp, map_pow, mk_polyOfCode_powModCode]
+  have small : powModCode (equivFin hw x).val n p < 2 ^ w := modCode_lt_width hw hp _
+  simpa only [h, mk_polyOfCode_val_equivFin] using val_equivFin_mk_polyOfCode hw small
+
+end BinaryField
 
 end Cslib
