@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.Module
+public import CslibFrontier.Crypto.Game.StatisticalIndistinguishability
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
@@ -76,6 +77,10 @@ internal theorem/section locators or `register_result` entries are claimed.
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.closeTo_exact_approxRLWECtVecWith`,
   `isPPTOn_sampleApproxRLWECtVecWith`: statistical-closeness and uniform strict-PPT certificates
   for approximate RLWE vector sampling.
+* `simplePIRQueryWithSide_indistinguishable_uniform` (same namespace): `DecisionLWE` hop for the
+  shifted SimplePIR query paired with independent side information that a uniform strict-PPT
+  sampler approximates statistically; `hintlessHybrid_indistinguishable_uniform` is its instance
+  with the uniform RLWE ciphertext vector as side information.
 * `Cslib.Crypto.Protocols.PIR.Computational.HintlessPIR.hintlessQuery_indistinguishable_hybrid`,
   `hintlessHybrid_indistinguishable_uniform`, `hintlessPIR_query_indistinguishable_uniform`,
   `hintlessPIR_query_private`, `hintlessPIR_query_private_of_decisionModuleLWE`: asymptotic
@@ -419,13 +424,8 @@ private theorem extractShiftedRLWECtVecWord_encodeSample {n d w Q : ℕ} [NeZero
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
       List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left hidx, Option.getD_some]
     rw [hp, flattenPolyVec_apply]
-    have hsk : Cslib.Matrix.binaryEntry n w (LWE.serializeSecret s) 0 k = (s ⟨k, hkn⟩).val := by
-      have hcast : ((Cslib.Matrix.binaryEntry n w (LWE.serializeSecret s) 0 k : ℕ) : ZMod (2 ^ w)) =
-          s ⟨k, hkn⟩ := by
-        simpa [LWE.serializeSecret] using Cslib.Matrix.binaryEntry_toBinary
-          (fun (_ : Fin 1) => s : _root_.Matrix (Fin 1) (Fin n) (ZMod (2 ^ w))) 0 ⟨k, hkn⟩
-      have hval := congrArg ZMod.val hcast
-      rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (Cslib.Matrix.binaryEntry_lt n w _ 0 k)] at hval
+    have hsk : Cslib.Matrix.binaryEntry n w (LWE.serializeSecret s) 0 k = (s ⟨k, hkn⟩).val :=
+      LWE.binaryEntry_serializeSecret s ⟨k, hkn⟩
     by_cases ht0 : t = 0
     · simp only [ht0, decide_true, ↓reduceIte, hsk, moduleLWEPairToRLWECtVec,
         moduleLWEPairToRLWECtVecOf, Negacyclic.coeffs_ofCoeffs, Int.cast_natCast]
@@ -622,6 +622,49 @@ theorem hintlessQuery_indistinguishable_hybrid (c n w η B m Q : ℕ → ℕ) [�
     simpa only [moduleLWEPairToRLWECtVec, pmf_norm, PMF.map] using hct
   rwa [hL, hR] at hbind
 
+/-- **DecisionLWE hop with independent side information**: let `side` be any ensemble of side words
+that is statistically indistinguishable from the output of a uniform strict-PPT sampler
+`sideSamp`. Under `DecisionLWE`, pairing the column-`j`-shifted SimplePIR query word with an
+independent side word is `ComputationallyIndistinguishable` whether the query matrix word is drawn
+from `LWE.realEnsemble` or from `LWE.uniformEnsemble`. The reduction samples the side word with
+`sideSamp`, so no assumption on the side information itself is needed. -/
+theorem simplePIRQueryWithSide_indistinguishable_uniform (c n w η B : ℕ → ℕ)
+    (j : (κ : ℕ) → Fin (c κ))
+    (side : ℕ → PMF (List Bool)) (sideSamp : ℕ → ProbComp (List Bool))
+    (hc : ComputableInPolyTime c encUnary encUnary)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hj : ComputableInPolyTime (fun κ => (j κ).val) encUnary encNat)
+    (hside : StatisticallyIndistinguishable side fun κ => ProbComp.eval (sideSamp κ))
+    (hsamp : IsPPTOn encUnary encBits sideSamp)
+    (hLWE : DecisionLWE n c w (fun κ => LWE.noiseLaw (w κ) (η κ))) :
+    ComputationallyIndistinguishable
+      (fun κ => (side κ).bind fun sW =>
+        (LWE.realEnsemble n c w (fun k => LWE.noiseLaw (w k) (η k)) κ).map fun qW =>
+          encProd encBits encBits (addScaleToCol0 (n κ) (c κ) (w κ) (B κ) (j κ).val qW, sW))
+      (fun κ => (side κ).bind fun sW =>
+        (LWE.uniformEnsemble n c w κ).map fun qW =>
+          encProd encBits encBits (addScaleToCol0 (n κ) (c κ) (w κ) (B κ) (j κ).val qW, sW)) := by
+  let mkView (qL sL : ℕ → PMF (List Bool)) (κ : ℕ) :=
+    (sL κ).bind fun sW => (qL κ).map fun qW =>
+      encProd encBits encBits (addScaleToCol0 (n κ) (c κ) (w κ) (B κ) (j κ).val qW, sW)
+  let approx κ := ProbComp.eval (sideSamp κ)
+  let procLWE : ℕ → List Bool → ProbComp (List Bool) := fun κ matW => do
+    let sW ← sideSamp κ
+    return encProd encBits encBits (addScaleToCol0 (n κ) (c κ) (w κ) (B κ) (j κ).val matW, sW)
+  have hproc : IsPPT encBits procLWE := by
+    realize_ppt [procLWE]
+  have hmap_eq (qL : ℕ → PMF (List Bool)) :
+      (fun κ => (qL κ).bind fun matW => ProbComp.eval (procLWE κ matW)) = mkView qL approx :=
+    funext fun κ => by
+      simp only [procLWE, mkView, approx, pmf_norm, PMF.map]
+      pmf_swap
+  have hHop := hLWE.encoded.bind hproc
+  rw [hmap_eq, hmap_eq] at hHop
+  exact ((hside.bind _).computationallyIndistinguishable.trans hHop).trans
+    (hside.symm.bind _).computationallyIndistinguishable
+
 /-- **Hop 2 (LWE secrecy)**: under `DecisionLWE`, `hintlessHybridQueryEnsemble` is
 `ComputationallyIndistinguishable` from `hintlessUniformQueryEnsemble` (replacing the SimplePIR
 LWE query with uniform while sampling the independent uniform RLWE ciphertexts to `2 * n * d / 2^κ`
@@ -662,23 +705,9 @@ theorem hintlessHybrid_indistinguishable_uniform (c n w η B m Q : ℕ → ℕ) 
       simpa only [LWE.uniformEnsemble, pmf_norm, PMF.map] using hsh.symm
   have hCT : StatisticallyIndistinguishable exactCT approxCT :=
     ⟨_, by negligible, fun κ => closeTo_exact_approxRLWECtVecWord (n κ) (2 ^ m κ) (Q κ) κ⟩
-  let procLWE : ℕ → List Bool → ProbComp (List Bool) := fun κ matW => do
-    let ctW ← sampleApproxRLWECtVecWord (n κ) (2 ^ m κ) (Q κ) κ
-    return encProd encBits encBits (addScaleToCol0 (n κ) (c κ) (w κ) (B κ) (j κ).val matW, ctW)
-  have hctPPT := isPPTOn_sampleApproxRLWECtVecWord hn hd hQ
-  have hproc : IsPPT encBits procLWE := by
-    realize_ppt [procLWE]
-  have hmap_eq (Q_ens : ℕ → PMF (List Bool)) :
-      (fun κ => (Q_ens κ).bind fun matW => ProbComp.eval (procLWE κ matW)) =
-        mkView Q_ens approxCT :=
-    funext fun κ => by
-      simp only [procLWE, mkView, approxCT, pmf_norm, PMF.map]
-      pmf_swap
-  have hHop := hLWE.encoded.bind hproc
-  rw [hmap_eq realQ, hmap_eq unifQ] at hHop
   rw [hHyb, hUnif]
-  exact ((hCT.bind _).computationallyIndistinguishable.trans hHop).trans
-    (hCT.symm.bind _).computationallyIndistinguishable
+  exact simplePIRQueryWithSide_indistinguishable_uniform c n w η B j exactCT _ hc hn hw hB hj hCT
+    (isPPTOn_sampleApproxRLWECtVecWord hn hd hQ) hLWE
 
 /-- **Asymptotic uniform strict-PPT indistinguishability of HintlessPIR queries from uniform**:
 under `DecisionLWE` and rank-1 `DecisionModuleLWEWith`, the real HintlessPIR query ensemble for any

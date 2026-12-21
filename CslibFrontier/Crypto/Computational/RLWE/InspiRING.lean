@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
@@ -24,6 +21,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -47,13 +45,16 @@ over `Negacyclic (ZMod q) (2 ^ m)`, stacked on and re-exporting
    the Module-LWE samples remain real in both worlds, `AutomorphCircularSecure` does not subsume
    `DecisionModuleLWEWith`.
 3. **Asymptotic uniform strict-PPT reductions**
-   (`clientView_indistinguishable_hybrid_of_automorphCircularSecure`,
+   (`seededClientView_indistinguishable_uniform_of_automorphCircularSecure`,
+   `clientView_indistinguishable_hybrid_of_automorphCircularSecure`,
    `hybridView_indistinguishable_uniform_of_moduleLWEWith`,
    `keyBundle_and_queries_indistinguishable_of_automorphCircularSecure`,
    `fixedQueries_indistinguishable_of_automorphCircularSecure`): modular four-hop hybrid for
    arbitrary nonzero binary modulus families `q κ` (including odd moduli) using
    `ProbComp.sampleModNat` (statistical error `4 * ℓ * d / 2 ^ κ`) and rank-1
-   `DecisionModuleLWEWith`.
+   `DecisionModuleLWEWith`. The hybrid is proved once, for *seeded* views whose query plaintexts
+   are computed in polynomial time from a seed that a uniform strict-PPT sampler draws and that
+   the distinguisher also sees; the fixed-query statements are its empty-seed case.
 
 ## Scope
 
@@ -63,9 +64,12 @@ deterministic algebraic phase recovery and worst-case `ℓ_∞` noise bounds for
 `q`, `q ≤ 2 ^ (ℓ * b)`). Security here proves fixed-query pseudorandomness and two-message
 fixed-query indistinguishability of `(kb, queries)` for preselected poly-time computable query
 plaintext vectors chosen independently of the sampled key bundle under rank-1
-`DecisionModuleLWEWith` and the novel key-decoupling assumption `AutomorphCircularSecure`. It does
-not construct a full PIR protocol, adaptive chosen-query PIR privacy, sampled-noise decryption
-failure bounds, or machine runtime certificates; full PIR and FHE objectives are tracked in
+`DecisionModuleLWEWith` and the novel key-decoupling assumption `AutomorphCircularSecure`. The
+seeded statement extends this to plaintexts that are a polynomial-time function of an efficiently
+sampled seed revealed to the distinguisher, so they may depend on keys of a surrounding protocol
+but still not on the InspiRING secret or key bundle. It does not construct a full PIR protocol,
+adaptive chosen-query PIR privacy, sampled-noise decryption failure bounds, or machine runtime
+certificates; full PIR and FHE objectives are tracked in
 [roadmap/cryptography.md](https://github.com/cslib-community/cslib-frontier/blob/main/roadmap/cryptography.md).
 No primary-source internal theorem/section locators or `register_result` entries are claimed.
 
@@ -81,6 +85,12 @@ No primary-source internal theorem/section locators or `register_result` entries
   injective framed word encodings.
 * `Cslib.Crypto.RLWE.InspiRING.AutomorphCircularSecure`: explicit two-key RLWE automorphism
   key-decoupling assumption (novel to this library).
+* `Cslib.Crypto.RLWE.InspiRING.sampleApproxKeyBundleWord`,
+  `Cslib.Crypto.RLWE.InspiRING.sampleApproxClientViewWord`: `ProbComp.sampleModNat`-based word
+  samplers approximating the encoded uniform key bundle and the encoded joint ideal view.
+* `Cslib.Crypto.RLWE.InspiRING.seededClientViewEnsemble`,
+  `Cslib.Crypto.RLWE.InspiRING.seededUniformViewEnsemble`: real and ideal encoded views paired
+  with the seed word that determines the query plaintexts.
 
 ## Main results
 
@@ -89,6 +99,13 @@ No primary-source internal theorem/section locators or `register_result` entries
   pushforward identity.
 * `Cslib.Crypto.RLWE.InspiRING.keyBundle_and_queries_advantage_le`: concrete two-hop
   pseudorandomness advantage bound.
+* `Cslib.Crypto.RLWE.InspiRING.closeTo_exact_approxClientViewWord`,
+  `Cslib.Crypto.RLWE.InspiRING.isPPTOn_sampleApproxClientViewWord`: the encoded ideal view
+  `uniformViewLaw` is within `(4 * ℓ * d + Q * d + Q) / 2 ^ prec` of a uniform strict-PPT sampler,
+  so reductions that pair it with other data can sample it themselves.
+* `seededClientView_indistinguishable_uniform_of_automorphCircularSecure`: seeded pseudorandomness
+  of the seed word together with `(kb, queries)` under `AutomorphCircularSecure` and rank-1
+  `DecisionModuleLWEWith`.
 * `Cslib.Crypto.RLWE.InspiRING.clientView_indistinguishable_hybrid_of_automorphCircularSecure`,
   `Cslib.Crypto.RLWE.InspiRING.hybridView_indistinguishable_uniform_of_moduleLWEWith`,
   `Cslib.Crypto.RLWE.InspiRING.keyBundle_and_queries_indistinguishable_of_automorphCircularSecure`,
@@ -558,6 +575,38 @@ theorem extractLWEQueriesWord_encodeSample {d Q q : ℕ} [NeZero q] (hd : d ≠ 
       (show (((B ⟨r, hrQ⟩ ⟨0, hpos⟩).val + (msg ⟨r, hrQ⟩).val : ℕ) : ZMod q) =
           B ⟨r, hrQ⟩ ⟨0, hpos⟩ + msg ⟨r, hrQ⟩ by simp [Nat.cast_add])
 
+/-- Polynomial-time computability of `extractLWEQueriesWord` over an arbitrary input encoding, from
+polynomial-time schedules, plaintext coefficient lists, and sample words that may all depend on
+the input (for example on a seed sampled by a reduction). -/
+@[fun_prop]
+theorem computableInPolyTime_extractLWEQueriesWord_comp {α : Type} {encIn : α ↪ List Bool}
+    {Q d q : α → ℕ} {mCoeffs : α → List ℕ} {word : α → List Bool}
+    (hQ : ComputableInPolyTime Q encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary)
+    (hq : ComputableInPolyTime q encIn encNat)
+    (hmsg : ComputableInPolyTime mCoeffs encIn (encList encNat))
+    (hword : ComputableInPolyTime word encIn encBits) :
+    ComputableInPolyTime
+      (fun a => extractLWEQueriesWord (Q a) (d a) (q a) (mCoeffs a) (word a)) encIn encBits := by
+  have hdec1 := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).computableInPolyTime
+  have hdecMat := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
+  have haRows : ComputableInPolyTime
+      (fun a =>
+        (List.range (Q a)).map fun r =>
+          ((Decoder.list (Decoder.list Decoder.nat)).decode
+            ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode (word a)).1).getD
+            (r * d a) [])
+      encIn (encList (encList encNat)) := by
+    polytime
+  have hbEntries : ComputableInPolyTime
+      (fun a =>
+        (List.range (Q a)).map fun r =>
+          (((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode (word a)).2.getD
+            (r * d a) 0 + (mCoeffs a).getD r 0) % q a)
+      encIn (encList encNat) := by
+    polytime
+  exact (haRows.prod hbEntries).of_enc_eq fun _ => rfl
+
 /-- Polynomial-time computability of `extractLWEQueriesWord` from polynomial-time schedules and
 plaintext coefficient lists. -/
 theorem computableInPolyTime_extractLWEQueriesWord {Q d q : ℕ → ℕ}
@@ -569,29 +618,32 @@ theorem computableInPolyTime_extractLWEQueriesWord {Q d q : ℕ → ℕ}
     ComputableInPolyTime
       (fun p : ℕ × List Bool => extractLWEQueriesWord (Q p.1) (d p.1) (q p.1) (mCoeffs p.1) p.2)
       (encProd encUnary encBits) encBits := by
-  have hdec1 := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).computableInPolyTime
-  have hdecMat := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-  have haRows : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        (List.range (Q p.1)).map fun r =>
-          ((Decoder.list (Decoder.list Decoder.nat)).decode
-            ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode p.2).1).getD
-            (r * d p.1) [])
-      (encProd encUnary encBits) (encList (encList encNat)) := by
-    polytime
-  have hbEntries : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        (List.range (Q p.1)).map fun r =>
-          (((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode p.2).2.getD
-            (r * d p.1) 0 + (mCoeffs p.1).getD r 0) % q p.1)
-      (encProd encUnary encBits) (encList encNat) := by
-    polytime
-  exact (haRows.prod hbEntries).of_enc_eq fun _ => rfl
+  polytime
 
 /-- Word-level extraction of `(kb, queries)` client view from an encoded `(kb, sample)` pair. -/
 def extractClientViewWord (Q d q : ℕ) (mCoeffs : List ℕ) (word : List Bool) : List Bool :=
   let pair := (Decoder.pair Decoder.bits Decoder.bits).decode word
   encProd encBits encBits (pair.1, extractLWEQueriesWord Q d q mCoeffs pair.2)
+
+/-- Polynomial-time computability of `extractClientViewWord` over an arbitrary input encoding, from
+polynomial-time schedules, plaintext coefficient lists, and base words that may all depend on the
+input. -/
+@[fun_prop]
+theorem computableInPolyTime_extractClientViewWord_comp {α : Type} {encIn : α ↪ List Bool}
+    {Q d q : α → ℕ} {mCoeffs : α → List ℕ} {word : α → List Bool}
+    (hQ : ComputableInPolyTime Q encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary)
+    (hq : ComputableInPolyTime q encIn encNat)
+    (hm : ComputableInPolyTime mCoeffs encIn (encList encNat))
+    (hword : ComputableInPolyTime word encIn encBits) :
+    ComputableInPolyTime
+      (fun a => extractClientViewWord (Q a) (d a) (q a) (mCoeffs a) (word a)) encIn encBits := by
+  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have hpair : ComputableInPolyTime
+      (fun a => (Decoder.pair Decoder.bits Decoder.bits).decode (word a))
+      encIn (encProd encBits encBits) := by polytime
+  exact (hpair.fst'.prod
+    (computableInPolyTime_extractLWEQueriesWord_comp hQ hd hq hm hpair.snd')).of_enc_eq fun _ => rfl
 
 /-- Polynomial-time computability of `extractClientViewWord` from polynomial-time schedules and
 plaintext coefficient lists. -/
@@ -604,13 +656,7 @@ theorem computableInPolyTime_extractClientViewWord {Q d q : ℕ → ℕ}
     ComputableInPolyTime
       (fun p : ℕ × List Bool => extractClientViewWord (Q p.1) (d p.1) (q p.1) (mCoeffs p.1) p.2)
       (encProd encUnary encBits) encBits := by
-  have hextW := computableInPolyTime_extractLWEQueriesWord hQ hd hq hm
-  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
-  have hpair : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (Decoder.pair Decoder.bits Decoder.bits).decode p.2)
-      (encProd encUnary encBits) (encProd encBits encBits) := by polytime
-  exact (hpair.fst'.prod (hextW.comp ((ComputableInPolyTime.fst encUnary encBits).prod
-    hpair.snd'))).of_enc_eq fun _ => rfl
+  polytime
 
 private theorem extractClientViewWord_encodeBase {m Q q ℓ : ℕ} [NeZero q]
     (msg : Fin Q → ZMod q) (kb : KeyBundle (2 ^ m) q ℓ)
@@ -644,37 +690,6 @@ theorem circularHybridEnsemble_map_extractClientViewWord (m Q q ℓ : ℕ → �
       hybridViewEnsemble m Q q ℓ secret queryError msg κ := by
   rw [hybridViewEnsemble, circularHybridEnsemble, PMF.map_comp]
   exact congrArg (PMF.map · _) (funext fun x => extractClientViewWord_encodeBase _ x.1 x.2)
-
-/-- Key-decoupling step for InspiRING: under `AutomorphCircularSecure`, `clientViewEnsemble` is
-`ComputationallyIndistinguishable` from `hybridViewEnsemble` (independent uniform key bundle paired
-with real extracted LWE queries). -/
-theorem clientView_indistinguishable_hybrid_of_automorphCircularSecure
-    (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
-    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
-    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
-    (msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ))
-    (hd : ComputableInPolyTime (fun κ => 2 ^ m κ) encUnary encUnary)
-    (hQ : ComputableInPolyTime Q encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hmsg : ComputableInPolyTime (fun κ => msgCoeffs (msg κ)) encUnary (encList encNat))
-    (hcirc : AutomorphCircularSecure m Q q b ℓ secret kskError queryError) :
-    ComputationallyIndistinguishable
-      (clientViewEnsemble m Q q b ℓ secret kskError queryError msg)
-      (hybridViewEnsemble m Q q ℓ secret queryError msg) := by
-  have hpostBase := @computableInPolyTime_extractClientViewWord Q (fun κ => 2 ^ m κ) q
-    (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg
-  have hmap := hcirc.map
-    (f := fun κ => extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ))) hpostBase
-  have hL : (fun κ => (circularRealEnsemble m Q q b ℓ secret kskError queryError κ).map
-        (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)))) =
-      clientViewEnsemble m Q q b ℓ secret kskError queryError msg :=
-    funext (circularRealEnsemble_map_extractClientViewWord m Q q b ℓ secret kskError queryError msg)
-  have hR : (fun κ => (circularHybridEnsemble m Q q ℓ secret queryError κ).map
-        (extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ)))) =
-      hybridViewEnsemble m Q q ℓ secret queryError msg :=
-    funext (circularHybridEnsemble_map_extractClientViewWord m Q q ℓ secret queryError msg)
-  rwa [hL, hR] at hmap
 
 /-- Approximate uniform word-level sampler for `encodeKeyBundle` using `ProbComp.sampleModNat` at
 precision `q.size + prec`. -/
@@ -732,6 +747,363 @@ theorem isPPTOn_sampleApproxKeyBundleWord {d ℓ q : ℕ → ℕ}
   exact hrep.map ((ComputableInPolyTime.id'
     (encIn := encList (encList (encList (encList encNat))))).of_enc_eq fun _ => rfl)
 
+/-- Approximate uniform word-level sampler for `encodeLWEQueries` using `ProbComp.sampleModNat` at
+precision `q.size + prec`. -/
+private noncomputable def sampleApproxLWEQueriesWord (Q d q prec : ℕ) : ProbComp (List Bool) := do
+  let masks ← OracleComp.replicate Q
+    (OracleComp.replicate d (ProbComp.sampleModNat (q.size + prec) q))
+  let bodies ← OracleComp.replicate Q (ProbComp.sampleModNat (q.size + prec) q)
+  return encProd (encList (encList encNat)) (encList encNat) (masks, bodies)
+
+/-- Statistical closeness `(Q * d + Q) / 2 ^ prec` between the exact uniform encoded `LWEQueries`
+and `sampleApproxLWEQueriesWord`. -/
+private theorem closeTo_exact_approxLWEQueriesWord (Q d q prec : ℕ) [NeZero q] :
+    CloseTo
+      ((PMF.uniformOfFintype (LWEQueries Q d q)).map encodeLWEQueries)
+      (ProbComp.eval (sampleApproxLWEQueriesWord Q d q prec))
+      ((((Q * d + Q : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ prec : ℝ≥0) : ℝ≥0∞) := by
+  let coeffLaw : PMF (ZMod q) :=
+    (ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q)).map (Nat.cast : ℕ → ZMod q)
+  let encArr : (Fin Q → Fin d → ZMod q) × (Fin Q → ZMod q) → List Bool := fun p =>
+    encProd (encList (encList encNat)) (encList encNat)
+      (List.ofFn fun r => List.ofFn fun j => (p.1 r j).val, List.ofFn fun r => (p.2 r).val)
+  have hmask := ((closeTo_uniform_sampleModNat_residue q prec).iid d).iid Q
+  have hbody := (closeTo_uniform_sampleModNat_residue q prec).iid Q
+  simp only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype] at hmask hbody
+  have hrepMask := ProbComp.eval_replicateFin_map
+    (ProbComp.eval_replicateFin_map (ProbComp.eval_sampleModNat_eq_map_val (q.size + prec) q) d) Q
+  have hrepBody := ProbComp.eval_replicateFin_map
+    (ProbComp.eval_sampleModNat_eq_map_val (q.size + prec) q) Q
+  simp only [ProbComp.eval_replicateFin, ProbComp.eval_map] at hrepMask hrepBody
+  have hUniform : (PMF.uniformOfFintype (LWEQueries Q d q)).map encodeLWEQueries =
+      (PMF.uniformOfFintype ((Fin Q → Fin d → ZMod q) × (Fin Q → ZMod q))).map encArr := by
+    relabel_uniform (lweQueriesEquiv Q d q)
+  have hSample : ProbComp.eval (sampleApproxLWEQueriesWord Q d q prec) =
+      ((PMF.pi fun _ : Fin Q => PMF.pi fun _ : Fin d => coeffLaw).bind fun a =>
+        (PMF.pi fun _ : Fin Q => coeffLaw).map fun b => (a, b)).map encArr := by
+    unfold sampleApproxLWEQueriesWord
+    simp only [pmf_norm, PMF.map, hrepMask, hrepBody, coeffLaw, encArr]
+  rw [hUniform, hSample, ← PMF.uniformOfFintype_prod]
+  refine ((hmask.bind fun _ _ => hbody.map _).map encArr).mono ?_
+  push_cast [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
+  simp only [div_eq_mul_inv, one_mul]
+  ring_nf
+  rfl
+
+/-- `sampleApproxLWEQueriesWord` is uniformly strict PPT on polynomial-time parameter schedules. -/
+private theorem isPPTOn_sampleApproxLWEQueriesWord {Q d q : ℕ → ℕ}
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat) :
+    IsPPTOn encUnary encBits (fun κ => sampleApproxLWEQueriesWord (Q κ) (d κ) (q κ) κ) := by
+  have hwidth : ComputableInPolyTime (fun κ => (q κ).size + κ) encUnary encUnary := by fun_prop
+  have hbase : IsPPTOn encUnary encNat
+      (fun κ => ProbComp.sampleModNat ((q κ).size + κ) (q κ)) :=
+    isPPTOn_sampleModNat hwidth hq
+  realize_ppt [sampleApproxLWEQueriesWord]
+
+/-- Approximate uniform word-level sampler for `encodeClientView`: an approximately uniform encoded
+2-KSK key bundle paired with approximately uniform encoded LWE queries. -/
+noncomputable def sampleApproxClientViewWord (d Q ℓ q prec : ℕ) : ProbComp (List Bool) := do
+  let kbW ← sampleApproxKeyBundleWord d ℓ q prec
+  let qsW ← sampleApproxLWEQueriesWord Q d q prec
+  return encProd encBits encBits (kbW, qsW)
+
+/-- Statistical closeness `(4 * ℓ * 2 ^ m + (Q * 2 ^ m + Q)) / 2 ^ prec` between the encoded ideal
+uniform view `uniformViewLaw` and `sampleApproxClientViewWord`. -/
+theorem closeTo_exact_approxClientViewWord (m Q q ℓ prec : ℕ) [NeZero q] :
+    CloseTo
+      ((uniformViewLaw m Q q ℓ).map encodeClientView)
+      (ProbComp.eval (sampleApproxClientViewWord (2 ^ m) Q ℓ q prec))
+      ((((4 * ℓ * 2 ^ m + (Q * 2 ^ m + Q) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ prec : ℝ≥0) : ℝ≥0∞) := by
+  have hExact : (uniformViewLaw m Q q ℓ).map encodeClientView =
+      ((PMF.uniformOfFintype (KeyBundle (2 ^ m) q ℓ)).map encodeKeyBundle).bind fun kbW =>
+        ((PMF.uniformOfFintype (LWEQueries Q (2 ^ m) q)).map encodeLWEQueries).map fun qsW =>
+          encProd encBits encBits (kbW, qsW) := by
+    rw [uniformViewLaw, ← PMF.uniformOfFintype_prod]
+    simp only [encodeClientView, pmf_norm, PMF.map]
+  have hApprox : ProbComp.eval (sampleApproxClientViewWord (2 ^ m) Q ℓ q prec) =
+      (ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m) ℓ q prec)).bind fun kbW =>
+        (ProbComp.eval (sampleApproxLWEQueriesWord Q (2 ^ m) q prec)).map fun qsW =>
+          encProd encBits encBits (kbW, qsW) := by
+    simp only [sampleApproxClientViewWord, pmf_norm, PMF.map]
+  rw [hExact, hApprox]
+  refine ((closeTo_exact_approxKeyBundleWord (2 ^ m) ℓ q prec).bind fun kbW _ =>
+    (closeTo_exact_approxLWEQueriesWord Q (2 ^ m) q prec).map _).mono ?_
+  rw [← ENNReal.coe_add, ← add_div]
+  push_cast
+  rfl
+
+/-- `sampleApproxClientViewWord` is uniformly strict PPT on polynomial-time parameter schedules. -/
+theorem isPPTOn_sampleApproxClientViewWord {d Q ℓ q : ℕ → ℕ}
+    (hd : ComputableInPolyTime d encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat) :
+    IsPPTOn encUnary encBits
+      (fun κ => sampleApproxClientViewWord (d κ) (Q κ) (ℓ κ) (q κ) κ) := by
+  have hkb := isPPTOn_sampleApproxKeyBundleWord hd hℓ hq
+  have hqs := isPPTOn_sampleApproxLWEQueriesWord hQ hd hq
+  realize_ppt [sampleApproxClientViewWord]
+
+/-! ### Seeded Views: Plaintexts Determined by an Efficiently Sampled Seed -/
+
+/-- Seeded real view: a seed word drawn by `src κ`, paired with the encoded client view
+`clientViewLaw` of the seed-dependent query plaintext vector `msg κ seed`. The seed is part of the
+view, so it may carry any side information correlated with the plaintexts (for example a key that
+a protocol samples and that determines them). -/
+@[expose] noncomputable def seededClientViewEnsemble (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (src : ℕ → ProbComp (List Bool))
+    (msg : (κ : ℕ) → List Bool → Fin (Q κ) → ZMod (q κ)) (κ : ℕ) : PMF (List Bool) :=
+  (ProbComp.eval (src κ)).bind fun seed =>
+    (clientViewLaw (b κ) (ℓ κ) (secret κ) (kskError κ) (queryError κ) (msg κ seed)).map fun v =>
+      encProd encBits encBits (seed, encodeClientView v)
+
+/-- Seeded ideal view: a seed word drawn by `src κ`, paired with an independent encoded uniform
+view `uniformViewLaw`. -/
+@[expose] noncomputable def seededUniformViewEnsemble (m Q q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (src : ℕ → ProbComp (List Bool)) (κ : ℕ) : PMF (List Bool) :=
+  (ProbComp.eval (src κ)).bind fun seed =>
+    (uniformViewLaw (m κ) (Q κ) (q κ) (ℓ κ)).map fun v =>
+      encProd encBits encBits (seed, encodeClientView v)
+
+/-- Seeded hybrid view: the seed word paired with an independent uniform key bundle and the real
+LWE queries extracted for the seed-dependent plaintext vector. -/
+private noncomputable def seededHybridViewEnsemble (m Q q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (src : ℕ → ProbComp (List Bool))
+    (msg : (κ : ℕ) → List Bool → Fin (Q κ) → ZMod (q κ)) (κ : ℕ) : PMF (List Bool) :=
+  (ProbComp.eval (src κ)).bind fun seed =>
+    (hybridBaseLaw (ℓ κ) (secret κ) (queryError κ)).map fun x =>
+      encProd encBits encBits
+        (seed, encodeClientView
+          (x.1, extractLWEQueries (Nat.two_pow_pos (m κ)).ne' (msg κ seed) x.2))
+
+/-- Key-decoupling hop for seeded views: the reduction draws the seed itself and extracts the
+client view of the seed-dependent plaintexts from the key-decoupling challenge. -/
+private theorem seededClientView_indistinguishable_hybrid
+    (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (src : ℕ → ProbComp (List Bool))
+    (msg : (κ : ℕ) → List Bool → Fin (Q κ) → ZMod (q κ))
+    (hd : ComputableInPolyTime (fun κ => 2 ^ m κ) encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hsrc : IsPPTOn encUnary encBits src)
+    (hmsg : ComputableInPolyTime (fun p : ℕ × List Bool => msgCoeffs (msg p.1 p.2))
+      (encProd encUnary encBits) (encList encNat))
+    (hcirc : AutomorphCircularSecure m Q q b ℓ secret kskError queryError) :
+    ComputationallyIndistinguishable
+      (seededClientViewEnsemble m Q q b ℓ secret kskError queryError src msg)
+      (seededHybridViewEnsemble m Q q ℓ secret queryError src msg) := by
+  let proc : ℕ → List Bool → ProbComp (List Bool) := fun κ baseW => do
+    let seed ← src κ
+    return encProd encBits encBits
+      (seed, extractClientViewWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ seed)) baseW)
+  have hproc : IsPPT encBits proc := by
+    realize_ppt [proc]
+  have hbind := hcirc.bind hproc
+  have hL : (fun κ => (circularRealEnsemble m Q q b ℓ secret kskError queryError κ).bind
+        fun baseW => ProbComp.eval (proc κ baseW)) =
+      seededClientViewEnsemble m Q q b ℓ secret kskError queryError src msg := by
+    funext κ
+    simp only [proc, circularRealEnsemble, seededClientViewEnsemble, clientViewLaw_eq_map,
+      pmf_norm, PMF.map, Prod.map, id_eq]
+    pmf_swap
+    rename_i seed x
+    rw [← extractClientViewWord_encodeBase _ x.1 x.2]
+  have hR : (fun κ => (circularHybridEnsemble m Q q ℓ secret queryError κ).bind
+        fun baseW => ProbComp.eval (proc κ baseW)) =
+      seededHybridViewEnsemble m Q q ℓ secret queryError src msg := by
+    funext κ
+    simp only [proc, circularHybridEnsemble, seededHybridViewEnsemble, pmf_norm, PMF.map]
+    pmf_swap
+    rename_i seed x
+    rw [← extractClientViewWord_encodeBase _ x.1 x.2]
+  rwa [hL, hR] at hbind
+
+/-- Module-LWE hop for seeded views: the reduction draws the seed and an approximately uniform
+key bundle itself (statistical closeness `4 * ℓ * d / 2 ^ κ`) and extracts the LWE queries of the
+seed-dependent plaintexts from the rank-1 Module-LWE challenge. -/
+private theorem seededHybridView_indistinguishable_uniform
+    (m Q q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (src : ℕ → ProbComp (List Bool))
+    (msg : (κ : ℕ) → List Bool → Fin (Q κ) → ZMod (q κ))
+    (hd : ComputableInPolyTime (fun κ => 2 ^ m κ) encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hsrc : IsPPTOn encUnary encBits src)
+    (hmsg : ComputableInPolyTime (fun p : ℕ × List Bool => msgCoeffs (msg p.1 p.2))
+      (encProd encUnary encBits) (encList encNat))
+    (hlwe : DecisionModuleLWEWith Q (fun _ => 1) (fun κ => 2 ^ m κ) q secret queryError) :
+    ComputationallyIndistinguishable
+      (seededHybridViewEnsemble m Q q ℓ secret queryError src msg)
+      (seededUniformViewEnsemble m Q q ℓ src) := by
+  let mkView (kbL sL : ℕ → PMF (List Bool)) (κ : ℕ) :=
+    (kbL κ).bind fun kbW => (sL κ).bind fun sw => (ProbComp.eval (src κ)).map fun seed =>
+      encProd encBits encBits
+        (seed, encProd encBits encBits
+          (kbW, extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ seed)) sw))
+  let exactKB κ := (PMF.uniformOfFintype (KeyBundle (2 ^ m κ) (q κ) (ℓ κ))).map encodeKeyBundle
+  let approxKB κ := ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ)
+  let realS := ModuleLWE.realEnsemble Q (fun _ => 1) (fun κ => 2 ^ m κ) q secret queryError
+  let unifS := ModuleLWE.uniformEnsemble Q (fun _ => 1) (fun κ => 2 ^ m κ) q
+  have hG1 : seededHybridViewEnsemble m Q q ℓ secret queryError src msg = mkView exactKB realS :=
+    funext fun κ => by
+      simp only [seededHybridViewEnsemble, hybridBaseLaw, mkView, exactKB, realS,
+        ModuleLWE.realEnsemble, encodeClientView, pmf_norm, PMF.map,
+        extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
+      pmf_swap
+  have hG2 : seededUniformViewEnsemble m Q q ℓ src = mkView exactKB unifS :=
+    funext fun κ => by
+      rw [seededUniformViewEnsemble]
+      simp only [mkView, exactKB, unifS, ModuleLWE.uniformEnsemble, uniformViewLaw,
+        ← PMF.uniformOfFintype_prod, encodeClientView, pmf_norm, PMF.map,
+        extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
+      pmf_swap
+      rename_i kb seed
+      have hqs := congrArg (PMF.map fun qs => encProd encBits encBits
+        (seed, encProd encBits encBits (encodeKeyBundle kb, encodeLWEQueries qs)))
+        (extractLWEQueries_uniform_eq (Q := Q κ) (q := q κ) (Nat.two_pow_pos (m κ)).ne'
+          (msg κ seed))
+      rw [← PMF.uniformOfFintype_prod] at hqs
+      simpa only [pmf_norm, PMF.map] using hqs.symm
+  have hKB : StatisticallyIndistinguishable exactKB approxKB :=
+    ⟨_, by negligible, fun κ => closeTo_exact_approxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ⟩
+  let proc : ℕ → List Bool → ProbComp (List Bool) := fun κ sampleW => do
+    let kbW ← sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ
+    let seed ← src κ
+    return encProd encBits encBits
+      (seed, encProd encBits encBits
+        (kbW, extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ seed)) sampleW))
+  have hkb := isPPTOn_sampleApproxKeyBundleWord hd hℓ hq
+  have hproc : IsPPT encBits proc := by
+    realize_ppt [proc]
+  have hmap_eq (S : ℕ → PMF (List Bool)) :
+      (fun κ => (S κ).bind fun sw => ProbComp.eval (proc κ sw)) = mkView approxKB S :=
+    funext fun κ => by
+      simp only [proc, mkView, approxKB, pmf_norm, PMF.map]
+      pmf_swap
+  have hHop := hlwe.encoded.bind hproc
+  rw [hmap_eq realS, hmap_eq unifS] at hHop
+  rw [hG1, hG2]
+  exact ((hKB.bind _).computationallyIndistinguishable.trans hHop).trans
+    (hKB.symm.bind _).computationallyIndistinguishable
+
+/-- Seeded pseudorandomness step for InspiRING `(kb, queries)`: under the novel key-decoupling
+assumption `AutomorphCircularSecure` and rank-1 `DecisionModuleLWEWith`, for any uniform strict-PPT
+seed sampler `src` and any plaintext map `msg` whose coefficient list is polynomial-time
+computable from the seed, `seededClientViewEnsemble` (the seed with the client view of
+`msg κ seed`) is `ComputationallyIndistinguishable` from `seededUniformViewEnsemble` (the seed with
+an independent uniform view). The plaintexts may therefore depend on a key that the surrounding
+protocol samples, and the distinguisher may see that key; the fixed-query statements below are the
+special case of an empty seed. -/
+theorem seededClientView_indistinguishable_uniform_of_automorphCircularSecure
+    (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (src : ℕ → ProbComp (List Bool))
+    (msg : (κ : ℕ) → List Bool → Fin (Q κ) → ZMod (q κ))
+    (hd : ComputableInPolyTime (fun κ => 2 ^ m κ) encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hsrc : IsPPTOn encUnary encBits src)
+    (hmsg : ComputableInPolyTime (fun p : ℕ × List Bool => msgCoeffs (msg p.1 p.2))
+      (encProd encUnary encBits) (encList encNat))
+    (hcirc : AutomorphCircularSecure m Q q b ℓ secret kskError queryError)
+    (hlwe : DecisionModuleLWEWith Q (fun _ => 1) (fun κ => 2 ^ m κ) q secret queryError) :
+    ComputationallyIndistinguishable
+      (seededClientViewEnsemble m Q q b ℓ secret kskError queryError src msg)
+      (seededUniformViewEnsemble m Q q ℓ src) :=
+  (seededClientView_indistinguishable_hybrid m Q q b ℓ secret kskError queryError src msg
+      hd hQ hq hsrc hmsg hcirc).trans
+    (seededHybridView_indistinguishable_uniform m Q q ℓ secret queryError src msg
+      hd hQ hℓ hq hsrc hmsg hlwe)
+
+/-! ### Fixed-Query Statements as the Empty-Seed Case -/
+
+/-- Drop the seed component of a seeded view word. -/
+private def dropSeedWord (word : List Bool) : List Bool :=
+  ((Decoder.pair Decoder.bits Decoder.bits).decode word).2
+
+/-- `dropSeedWord` is polynomial-time computable. -/
+private theorem computableInPolyTime_dropSeedWord :
+    ComputableInPolyTime (fun p : ℕ × List Bool => dropSeedWord p.2)
+      (encProd encUnary encBits) encBits := by
+  have hdec := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  unfold dropSeedWord
+  polytime
+
+/-- Dropping the empty seed from `seededClientViewEnsemble` recovers `clientViewEnsemble`. -/
+private theorem seededClientViewEnsemble_pure_map_dropSeedWord
+    (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ)) :
+    (fun κ => (seededClientViewEnsemble m Q q b ℓ secret kskError queryError
+        (fun _ => pure []) (fun κ _ => msg κ) κ).map dropSeedWord) =
+      clientViewEnsemble m Q q b ℓ secret kskError queryError msg := by
+  funext κ
+  simp only [seededClientViewEnsemble, clientViewEnsemble, dropSeedWord, ProbComp.eval_pure,
+    PMF.pure_bind, PMF.map_comp, Function.comp_def, Decoder.decode_enc]
+
+/-- Dropping the empty seed from `seededHybridViewEnsemble` recovers `hybridViewEnsemble`. -/
+private theorem seededHybridViewEnsemble_pure_map_dropSeedWord
+    (m Q q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ)) :
+    (fun κ => (seededHybridViewEnsemble m Q q ℓ secret queryError
+        (fun _ => pure []) (fun κ _ => msg κ) κ).map dropSeedWord) =
+      hybridViewEnsemble m Q q ℓ secret queryError msg := by
+  funext κ
+  simp only [seededHybridViewEnsemble, hybridViewEnsemble, dropSeedWord, ProbComp.eval_pure,
+    PMF.pure_bind, PMF.map_comp, Function.comp_def, Decoder.decode_enc]
+
+/-- Dropping the empty seed from `seededUniformViewEnsemble` recovers `uniformViewEnsemble`. -/
+private theorem seededUniformViewEnsemble_pure_map_dropSeedWord
+    (m Q q ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)] :
+    (fun κ => (seededUniformViewEnsemble m Q q ℓ (fun _ => pure []) κ).map dropSeedWord) =
+      uniformViewEnsemble m Q q ℓ := by
+  funext κ
+  simp only [seededUniformViewEnsemble, uniformViewEnsemble, dropSeedWord, ProbComp.eval_pure,
+    PMF.pure_bind, PMF.map_comp, Function.comp_def, Decoder.decode_enc]
+
+/-- Key-decoupling step for InspiRING: under `AutomorphCircularSecure`, `clientViewEnsemble` is
+`ComputationallyIndistinguishable` from `hybridViewEnsemble` (independent uniform key bundle paired
+with real extracted LWE queries). -/
+theorem clientView_indistinguishable_hybrid_of_automorphCircularSecure
+    (m Q q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (secret : (κ : ℕ) → PMF (Fin 1 → Fin (2 ^ m κ) → ZMod (q κ)))
+    (kskError : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)))
+    (queryError : (κ : ℕ) → PMF (Fin (Q κ) → Fin (2 ^ m κ) → ZMod (q κ)))
+    (msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ))
+    (hd : ComputableInPolyTime (fun κ => 2 ^ m κ) encUnary encUnary)
+    (hQ : ComputableInPolyTime Q encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
+    (hmsg : ComputableInPolyTime (fun κ => msgCoeffs (msg κ)) encUnary (encList encNat))
+    (hcirc : AutomorphCircularSecure m Q q b ℓ secret kskError queryError) :
+    ComputationallyIndistinguishable
+      (clientViewEnsemble m Q q b ℓ secret kskError queryError msg)
+      (hybridViewEnsemble m Q q ℓ secret queryError msg) := by
+  have h := (seededClientView_indistinguishable_hybrid m Q q b ℓ secret kskError queryError
+    (fun _ => pure []) (fun κ _ => msg κ) hd hQ hq (by realize_ppt) (hmsg.comp (.fst _ _))
+    hcirc).map (f := fun _ => dropSeedWord) computableInPolyTime_dropSeedWord
+  rwa [seededClientViewEnsemble_pure_map_dropSeedWord,
+    seededHybridViewEnsemble_pure_map_dropSeedWord] at h
+
 /-- Under standard rank-1 `DecisionModuleLWEWith`, `hybridViewEnsemble` (an independent uniform
 2-KSK key bundle paired with real extracted LWE queries for a preselected poly-time computable
 vector `msg`) is `ComputationallyIndistinguishable` from `uniformViewEnsemble` for arbitrary nonzero
@@ -751,42 +1123,11 @@ theorem hybridView_indistinguishable_uniform_of_moduleLWEWith
     ComputationallyIndistinguishable
       (hybridViewEnsemble m Q q ℓ secret queryError msg)
       (uniformViewEnsemble m Q q ℓ) := by
-  let extW κ := extractLWEQueriesWord (Q κ) (2 ^ m κ) (q κ) (msgCoeffs (msg κ))
-  let mkView (kbL sL : ℕ → PMF (List Bool)) (κ : ℕ) :=
-    (kbL κ).bind fun k => (sL κ).map fun w => encProd encBits encBits (k, extW κ w)
-  let exactKB κ := (PMF.uniformOfFintype (KeyBundle (2 ^ m κ) (q κ) (ℓ κ))).map encodeKeyBundle
-  let approxKB κ := ProbComp.eval (sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ)
-  let realS := ModuleLWE.realEnsemble Q (fun _ => 1) (fun κ => 2 ^ m κ) q secret queryError
-  let unifS := ModuleLWE.uniformEnsemble Q (fun _ => 1) (fun κ => 2 ^ m κ) q
-  have hG1 : hybridViewEnsemble m Q q ℓ secret queryError msg = mkView exactKB realS :=
-    funext fun κ => by
-      simp only [hybridViewEnsemble, hybridBaseLaw, mkView, exactKB, realS, ModuleLWE.realEnsemble,
-        encodeClientView, extW, pmf_norm, PMF.map,
-        extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
-  have hG4 : uniformViewEnsemble m Q q ℓ = mkView exactKB unifS :=
-    funext fun κ => by
-      rw [uniformViewEnsemble, uniformViewLaw, ← PMF.uniformOfFintype_prod,
-        ← extractLWEQueries_uniform_eq (Q := Q κ) (q := q κ) (Nat.two_pow_pos (m κ)).ne' (msg κ)]
-      simp only [mkView, exactKB, unifS, ModuleLWE.uniformEnsemble, encodeClientView, extW,
-        pmf_norm, PMF.map, extractLWEQueriesWord_encodeSample (Nat.two_pow_pos (m κ)).ne']
-  have hKB : StatisticallyIndistinguishable exactKB approxKB :=
-    ⟨_, by negligible, fun κ => closeTo_exact_approxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ⟩
-  let proc κ sw := (fun kbW => encProd encBits encBits (kbW, extW κ sw)) <$>
-    sampleApproxKeyBundleWord (2 ^ m κ) (ℓ κ) (q κ) κ
-  have hextW := @computableInPolyTime_extractLWEQueriesWord Q (fun κ => 2 ^ m κ) q
-    (fun κ => msgCoeffs (msg κ)) hQ hd hq hmsg
-  have hproc : IsPPT encBits proc :=
-    ((isPPTOn_sampleApproxKeyBundleWord hd hℓ hq).preprocess (by polytime)).map_with (by polytime)
-  have hmap_eq (S : ℕ → PMF (List Bool)) :
-      (fun κ => (S κ).bind fun sw => ProbComp.eval (proc κ sw)) = mkView approxKB S :=
-    funext fun κ => by
-      simp only [proc, mkView, approxKB, ProbComp.eval_map, PMF.map, Function.comp_def]
-      pmf_swap
-  have hHop3 := hlwe.encoded.bind hproc
-  rw [hmap_eq realS, hmap_eq unifS] at hHop3
-  rw [hG1, hG4]
-  exact ((hKB.bind _).computationallyIndistinguishable.trans hHop3).trans
-    (hKB.symm.bind _).computationallyIndistinguishable
+  have h := (seededHybridView_indistinguishable_uniform m Q q ℓ secret queryError
+    (fun _ => pure []) (fun κ _ => msg κ) hd hQ hℓ hq (by realize_ppt) (hmsg.comp (.fst _ _))
+    hlwe).map (f := fun _ => dropSeedWord) computableInPolyTime_dropSeedWord
+  rwa [seededHybridViewEnsemble_pure_map_dropSeedWord,
+    seededUniformViewEnsemble_pure_map_dropSeedWord] at h
 
 /-- Fixed-query pseudorandomness step for InspiRING `(kb, queries)`: under the novel key-decoupling
 assumption `AutomorphCircularSecure` and rank-1 `DecisionModuleLWEWith`, `clientViewEnsemble` for

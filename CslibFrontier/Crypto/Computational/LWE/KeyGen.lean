@@ -326,6 +326,18 @@ def decodeSecret (n w : ℕ) (word : List Bool) : Fin n → ZMod (2 ^ w) :=
     decodeSecret n w (serializeSecret secret) = secret := by
   exact congrArg (fun A => A 0) (Cslib.Matrix.ofBinary_toBinary (fun _ : Fin 1 => secret))
 
+/-- The canonical representative of a decoded secret residue is the corresponding word entry, for
+every word. -/
+theorem val_decodeSecret (n w : ℕ) (word : List Bool) (k : Fin n) :
+    (decodeSecret n w word k).val = Cslib.Matrix.binaryEntry n w word 0 k.val := by
+  simp only [decodeSecret, Cslib.Matrix.ofBinary_apply, ZMod.val_natCast, Fin.val_zero]
+  exact Nat.mod_eq_of_lt (Cslib.Matrix.binaryEntry_lt n w word 0 k.val)
+
+/-- Entry `k` of a canonical secret word is the canonical representative of the `k`-th residue. -/
+theorem binaryEntry_serializeSecret {n w : ℕ} (secret : Fin n → ZMod (2 ^ w)) (k : Fin n) :
+    Cslib.Matrix.binaryEntry n w (serializeSecret secret) 0 k.val = (secret k).val := by
+  rw [← val_decodeSecret, decode_serializeSecret]
+
 /-- Compute the canonical residue modulo `2 ^ w` of row `row` of an `(n + 1)`-column binary matrix
 `ciphertextWord` multiplied by `secretVector (decodeSecret n w secretWord)` using signed binary
 subtraction. -/

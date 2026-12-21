@@ -84,10 +84,7 @@ private theorem centeredSecretLift_binaryEntry {n w : ℕ} (sWord : List Bool) (
     centeredSecretLift w (Cslib.Matrix.binaryEntry n w sWord 0 k.val) =
       (LWE.decodeSecret n w sWord k).valMinAbs := by
   have : NeZero (2 ^ w) := ⟨(Nat.two_pow_pos w).ne'⟩
-  have hsk : Cslib.Matrix.binaryEntry n w sWord 0 k.val = (LWE.decodeSecret n w sWord k).val := by
-    simp only [LWE.decodeSecret, Cslib.Matrix.ofBinary_apply, ZMod.val_natCast]
-    exact (Nat.mod_eq_of_lt (Cslib.Matrix.binaryEntry_lt n w sWord 0 k.val)).symm
-  rw [hsk, centeredSecretLift, ZMod.valMinAbs_def_pos]
+  rw [← LWE.val_decodeSecret n w sWord k, centeredSecretLift, ZMod.valMinAbs_def_pos]
   have hle : (2 * (LWE.decodeSecret n w sWord k).val ≤ 2 ^ w) ↔
       (LWE.decodeSecret n w sWord k).val ≤ 2 ^ w / 2 := by omega
   simp only [hle, decide_eq_true_eq]
