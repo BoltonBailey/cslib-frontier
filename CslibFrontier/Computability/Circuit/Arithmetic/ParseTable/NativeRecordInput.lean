@@ -184,11 +184,7 @@ theorem initial_bounded {s n k p w : ℕ} (mem : ℕ → ℕ)
   have h6 : Fits w 6 := by
     have hspan : 0 < counterSpan (n * 2) s n := by unfold counterSpan; positivity
     have h4 : Fits w 4 := hc.of_le (by rw [space_eq]; omega)
-    have hw : 3 ≤ w := by
-      by_contra! hw
-      exact (Nat.not_lt_of_ge (Nat.pow_le_pow_right (by decide : 0 < 2)
-        (show w ≤ 2 by omega))) h4
-    exact lt_of_lt_of_le (by decide : 6 < 2 ^ 3) (Nat.pow_le_pow_right (by decide) hw)
+    exact (show Fits 3 6 by decide).mono (h4.lt_of_pow_le (show 2 ^ 2 ≤ 4 by decide))
   have hone : Fits w 1 := h6.of_le (by decide)
   have hstack : Fits w (stackBase L s n) := h.end_fits
   have hspan := hstack.of_le (Nat.le_add_left (counterSpan (n * 2) s n) L.parameters)
