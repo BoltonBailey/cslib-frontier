@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Binary.Append
 
 /-!
 # Bundle order from source-relative arc numbers
@@ -52,12 +53,6 @@ theorem relativeArcNumber_zero {n j r : ℕ}
   change arcNumber n _ _ (a, (readShrinkLane j r).symm (mask, slot, tag, rest + 0)) = _
   rw [add_zero]
 
-private theorem appendValue {a b : ℕ} (u : BitString a) (v : BitString b) :
-    (BitString.equivFin _ (Fin.append u v)).val =
-      (BitString.equivFin _ u).val + 2 ^ a * (BitString.equivFin _ v).val := by
-  rw [← BitString.lsbValue_ofFn, List.ofFn_fin_append, BitString.lsbValue_append,
-    List.length_ofFn, BitString.lsbValue_ofFn, BitString.lsbValue_ofFn]
-
 /-- Numeric comparison key for a class sublist, with XOR on the residual lane. -/
 @[expose] def relativeWord (j r arc mask slot tag rest lane : ℕ) : ℕ :=
   let d := 2 ^ j
@@ -73,7 +68,7 @@ theorem relativeArcNumber_word {n j r : ℕ} (lane : BitString r)
   let sh := (BitString.toZModSpace (Fin (tagBits (2 ^ j)))).symm tag
   change (BitString.equivFin _ (Fin.append mask (Fin.append ((BitString.equivFin j).symm slot)
       (Fin.append sh (rest + lane))))).val + 2 ^ shrinkBits j r * (finProdFinEquiv a).val = _
-  simp only [appendValue, Equiv.apply_symm_apply, BitString.val_equivFin_add]
+  simp only [BitString.val_equivFin_append, Equiv.apply_symm_apply, BitString.val_equivFin_add]
   unfold relativeWord
   rfl
 
