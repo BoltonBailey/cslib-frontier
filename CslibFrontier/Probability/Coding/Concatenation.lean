@@ -17,6 +17,7 @@ import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Probability.Product.Split
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -30,8 +31,9 @@ and then applies an outer decoder. The proofs use a union bound over sets of err
 Different transmitted symbols may have different error probabilities.
 
 These steps toward [Roth2006], §12.5, pp. 378–381 assume an inner error bound and an
-outer correction guarantee for a fixed transmitted word. Constructing codes that meet
-these premises uniformly and proving the rate and complexity claims remain open (#5194).
+outer correction guarantee for a fixed transmitted word. The companion module
+`ConcatenatedCapacity` supplies a rate and uniform error bound for a symmetric channel.
+The construction and decoding time claims remain open (#5194).
 
 ## Main definitions
 
@@ -42,6 +44,8 @@ these premises uniformly and proving the rate and complexity claims remain open 
 * `Cslib.Code.memorylessError_pure_eq_zero_iff` characterizes noiseless success.
 * `Cslib.Code.memorylessError_concat_le_of_correct` counts sets of erroneous blocks.
 * `Cslib.Code.memorylessError_concat_le_of_inner_exponent` transfers an inner error estimate.
+* `memorylessError_concat_le_of_gap` absorbs the union bound factor at fixed length.
+* `eventually_memorylessError_concat_le_of_inner_exponent` gives the asymptotic guarantee.
 
 ## References
 
@@ -180,5 +184,55 @@ private example :
     (fun _ : Fin 3 => false) (fun y : Unit → Bool => y ()) vote false hi ho
   norm_num [Nat.choose] at h
   exact h
+
+/-- Absorb the factor `4 ^ N` in the finite concatenation bound when the gap to the
+target exponent pays for it at the given inner length. -/
+theorem memorylessError_concat_le_of_gap {q E δ b : ℝ} (hq : 1 < q) (hδ : δ ∈ Set.Icc 0 1)
+    (hn : 0 < Fintype.card κ) (hgap : Real.logb q 4 / Fintype.card κ ≤ E * δ / 2 - b)
+    (hinner : ∀ i, memorylessError W (inner (c i)) D (c i) ≤
+      4 * q ^ (-(Fintype.card κ : ℝ) * E))
+    (houter : ∀ z, (hammingDist z c : ℝ) < δ * Fintype.card ι / 2 → outer z = m) :
+    memorylessError W (concat inner c) (fun y => outer (D ∘ Function.curry y)) m ≤
+      q ^ (-(Fintype.card κ : ℝ) * Fintype.card ι * b) := by
+  have hq' := zero_lt_one.trans hq
+  refine (memorylessError_concat_le_of_inner_exponent W inner c D outer m hq' hδ
+    hinner houter).trans ?_
+  rw [← Real.rpow_logb hq' hq.ne' (show (0 : ℝ) < 4 by norm_num),
+    ← Real.rpow_mul_natCast hq'.le, ← Real.rpow_add hq']
+  apply Real.rpow_le_rpow_of_exponent_le hq.le
+  have hlog := (div_le_iff₀ (by positivity : (0 : ℝ) < Fintype.card κ)).mp hgap
+  linarith only [mul_le_mul_of_nonneg_right hlog (Nat.cast_nonneg (α := ℝ) (Fintype.card ι))]
+
+open Filter Topology
+
+/-- Asymptotic step after [Roth2006], (12.13), pp. 380–381. Along any family with growing
+inner length and inner exponents tending to `E`, if the inner error and outer correction
+estimates eventually hold, then every exponent strictly below `E δ / 2` eventually holds
+for the concatenated decoder. Allowing the exponent to vary permits rounding the inner
+dimension to an integer. The bound also covers zero error without taking its logarithm. -/
+theorem eventually_memorylessError_concat_le_of_inner_exponent
+    {J : Type*} {l : Filter J} {I K S T : J → Type*}
+    [∀ j, Fintype (I j)] [∀ j, Fintype (K j)] [∀ j, DecidableEq (S j)]
+    (enc : ∀ j, S j → K j → B) (word : ∀ j, I j → S j)
+    (dec : ∀ j, (K j → Y) → S j) (out : ∀ j, (I j → S j) → T j) (msg : ∀ j, T j)
+    {q E δ b : ℝ} {e : J → ℝ} (hq : 1 < q) (hδ : δ ∈ Set.Icc 0 1) (hb : b < E * δ / 2)
+    (hn : Tendsto (fun j => Fintype.card (K j)) l atTop)
+    (he : Tendsto e l (𝓝 E))
+    (hinner : ∀ᶠ j in l, ∀ i, memorylessError W (enc j (word j i)) (dec j) (word j i) ≤
+      4 * q ^ (-(Fintype.card (K j) : ℝ) * e j))
+    (houter : ∀ᶠ j in l, ∀ z, (hammingDist z (word j) : ℝ) < δ * Fintype.card (I j) / 2 →
+      out j z = msg j) :
+    ∀ᶠ j in l, memorylessError W (concat (enc j) (word j))
+      (fun y => out j (dec j ∘ Function.curry y)) (msg j) ≤
+        q ^ (-(Fintype.card (K j) : ℝ) * Fintype.card (I j) * b) := by
+  have hn' : Tendsto (fun j => (Fintype.card (K j) : ℝ)) l atTop :=
+    tendsto_natCast_atTop_atTop.comp hn
+  have hlim := ((he.mul_const δ).div_const 2).sub
+    ((tendsto_const_nhds (x := Real.logb q 4)).div_atTop hn')
+  rw [sub_zero] at hlim
+  filter_upwards [hinner, houter, hn'.eventually_gt_atTop 0, hlim.eventually (lt_mem_nhds hb)]
+    with j hi ho hj hgap
+  exact memorylessError_concat_le_of_gap W (enc j) (word j) (dec j) (out j) (msg j)
+    hq hδ (by exact_mod_cast hj) (lt_sub_comm.mp hgap).le hi ho
 
 end Cslib.Code
