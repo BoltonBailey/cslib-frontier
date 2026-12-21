@@ -29,6 +29,16 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.IsHermitian.cfc_le_cfc_iff`, `Matrix.IsHermitian.posDef_cfc_iff`,
   `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`,
   `Matrix.IsHermitian.smul_one_le_iff_le_eigenvalues`.
+* **Real-symmetric spectral diagonalization and Parseval:**
+  `Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.sum_sq_transpose_mulVec_eigenvectorUnitary`.
+* **`toEuclideanCLM` spectral expansion and operator norm:**
+  `Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eigenvectorBasis`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eq_sum_eigenvectorBasis`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.opNorm_toEuclideanCLM_le_iff`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
   `Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
@@ -410,6 +420,123 @@ theorem exists_unit_sum_norm_sq_mulVec_eq_sup_eigenvalues [Nonempty n] [Decidabl
 end SingularValue
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open scoped _root_.Matrix
+
+/-! ### `toEuclideanCLM` spectral expansion and operator-norm characterization -/
+
+section HermitianSpectral
+
+variable {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜] {A : _root_.Matrix n n 𝕜}
+
+/-- `Matrix.toEuclideanCLM A` acts on each orthonormal eigenvector basis vector by scalar
+multiplication by the corresponding real eigenvalue. -/
+theorem IsHermitian.toEuclideanCLM_eigenvectorBasis (hA : A.IsHermitian) (i : n) :
+    _root_.Matrix.toEuclideanCLM (𝕜 := 𝕜) A (hA.eigenvectorBasis i) =
+      (hA.eigenvalues i : 𝕜) • hA.eigenvectorBasis i := by
+  ext j
+  simpa only [_root_.Matrix.ofLp_toEuclideanCLM, PiLp.smul_apply, Pi.smul_apply,
+    RCLike.real_smul_eq_coe_smul (K := 𝕜)] using congrFun (hA.mulVec_eigenvectorBasis i) j
+
+/-- Spectral expansion of `Matrix.toEuclideanCLM A ψ` in the orthonormal eigenvector basis of a
+Hermitian matrix `A`. -/
+theorem IsHermitian.toEuclideanCLM_eq_sum_eigenvectorBasis (hA : A.IsHermitian)
+    (ψ : EuclideanSpace 𝕜 n) :
+    _root_.Matrix.toEuclideanCLM (𝕜 := 𝕜) A ψ =
+      ∑ i : n, ((hA.eigenvalues i : 𝕜) * hA.eigenvectorBasis.repr ψ i) •
+        hA.eigenvectorBasis i := by
+  conv_lhs => rw [← hA.eigenvectorBasis.sum_repr ψ]
+  rw [map_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [map_smul, IsHermitian.toEuclideanCLM_eigenvectorBasis hA, smul_smul, mul_comm]
+
+/-- For a Hermitian matrix `A` over `𝕜` and `0 ≤ M`, its Euclidean operator norm is at most `M` if
+and only if every eigenvalue satisfies `|hA.eigenvalues i| ≤ M`. -/
+theorem IsHermitian.opNorm_toEuclideanCLM_le_iff (hA : A.IsHermitian) {M : ℝ} (hM : 0 ≤ M) :
+    ‖_root_.Matrix.toEuclideanCLM (𝕜 := 𝕜) A‖ ≤ M ↔ ∀ i : n, |hA.eigenvalues i| ≤ M := by
+  refine ⟨fun h i => ?_, fun h => ?_⟩
+  · have h1 := (_root_.Matrix.toEuclideanCLM (𝕜 := 𝕜) A).le_opNorm (hA.eigenvectorBasis i)
+    rw [IsHermitian.toEuclideanCLM_eigenvectorBasis hA, norm_smul, RCLike.norm_ofReal,
+      hA.eigenvectorBasis.orthonormal.1 i, mul_one, mul_one] at h1
+    exact h1.trans h
+  · refine ContinuousLinearMap.opNorm_le_bound _ hM fun ψ => ?_
+    have hsq : ‖_root_.Matrix.toEuclideanCLM (𝕜 := 𝕜) A ψ‖ ^ 2 ≤ (M * ‖ψ‖) ^ 2 := by
+      rw [IsHermitian.toEuclideanCLM_eq_sum_eigenvectorBasis hA ψ,
+        ← hA.eigenvectorBasis.repr.norm_map, ← hA.eigenvectorBasis.repr.norm_map ψ,
+        mul_pow, PiLp.norm_sq_eq_of_L2, PiLp.norm_sq_eq_of_L2, Finset.mul_sum]
+      refine Finset.sum_le_sum fun i _ => ?_
+      rw [hA.eigenvectorBasis.repr_apply_apply, inner_sum]
+      simp only [inner_smul_right, orthonormal_iff_ite.mp hA.eigenvectorBasis.orthonormal,
+        mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+        norm_mul, RCLike.norm_ofReal, mul_pow]
+      exact mul_le_mul_of_nonneg_right
+        (pow_le_pow_left₀ (abs_nonneg _) (h i) 2) (sq_nonneg _)
+    exact (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hM (norm_nonneg ψ))).mp hsq
+
+/-- Every eigenvalue of a Hermitian matrix `A` over `𝕜` has magnitude at most
+`‖Matrix.toEuclideanCLM (𝕜 := 𝕜) A‖`. -/
+theorem IsHermitian.abs_eigenvalues_le_opNorm (hA : A.IsHermitian) (i : n) :
+    |hA.eigenvalues i| ≤ ‖_root_.Matrix.toEuclideanCLM (𝕜 := 𝕜) A‖ :=
+  (IsHermitian.opNorm_toEuclideanCLM_le_iff hA (norm_nonneg _)).mp le_rfl i
+
+end HermitianSpectral
+
+/-! ### Real symmetric diagonalization and Parseval -/
+
+section RealSymmetric
+
+variable {m' : Type*} [Fintype m'] [DecidableEq m'] {B : _root_.Matrix m' m' ℝ}
+
+/-- For a real symmetric (Hermitian) matrix `B`, the orthogonal eigenvector matrix `U` satisfies
+`Uᵀ * U = 1`. -/
+@[simp]
+theorem IsHermitian.eigenvectorUnitary_transpose_mul_self (hB : B.IsHermitian) :
+    (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ *
+      (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ) = 1 := by
+  simpa only [_root_.Matrix.star_eq_conjTranspose,
+    _root_.Matrix.conjTranspose_eq_transpose_of_trivial] using
+    Unitary.coe_star_mul_self hB.eigenvectorUnitary
+
+/-- For a real symmetric (Hermitian) matrix `B`, the orthogonal eigenvector matrix `U` satisfies
+`U * Uᵀ = 1`. -/
+@[simp]
+theorem IsHermitian.eigenvectorUnitary_mul_transpose_self (hB : B.IsHermitian) :
+    (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ) *
+      (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ = 1 := by
+  simpa only [Unitary.coe_star, _root_.Matrix.star_eq_conjTranspose,
+    _root_.Matrix.conjTranspose_eq_transpose_of_trivial] using
+    Unitary.coe_mul_star_self hB.eigenvectorUnitary
+
+/-- Real symmetric spectral diagonalization: `B = U * diagonal hB.eigenvalues * Uᵀ`. -/
+theorem IsHermitian.eq_mul_diagonal_mul_transpose (hB : B.IsHermitian) :
+    B = (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ) * _root_.Matrix.diagonal hB.eigenvalues *
+      (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ := by
+  simpa only [Unitary.conjStarAlgAut_apply, _root_.Matrix.star_eq_conjTranspose,
+    _root_.Matrix.conjTranspose_eq_transpose_of_trivial, RCLike.ofReal_real_eq_id,
+    Function.id_comp] using hB.spectral_theorem
+
+/-- Orthogonal Parseval norm identity in the real eigenbasis:
+`∑ s, ((Uᵀ *ᵥ v) s) ^ 2 = ∑ x, v x ^ 2`. -/
+@[simp]
+theorem IsHermitian.sum_sq_transpose_mulVec_eigenvectorUnitary (hB : B.IsHermitian)
+    (v : m' → ℝ) :
+    ∑ s : m', ((hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ *ᵥ v) s ^ 2 =
+      ∑ x : m', v x ^ 2 := by
+  have hdot : ((hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ *ᵥ v) ⬝ᵥ
+      ((hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ *ᵥ v) = v ⬝ᵥ v := by
+    calc _ = (v ᵥ* (hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)) ⬝ᵥ
+          ((hB.eigenvectorUnitary : _root_.Matrix m' m' ℝ)ᵀ *ᵥ v) := by
+            rw [_root_.Matrix.mulVec_transpose]
+      _ = v ⬝ᵥ v := by
+            rw [← _root_.Matrix.dotProduct_mulVec, _root_.Matrix.mulVec_mulVec,
+              IsHermitian.eigenvectorUnitary_mul_transpose_self hB, _root_.Matrix.one_mulVec]
+  simpa only [dotProduct, sq] using hdot
+
+end RealSymmetric
+
+end Cslib.ForMathlib.Matrix
 
 /-! ### Symmetric linear maps in their orthonormal eigenbasis -/
 

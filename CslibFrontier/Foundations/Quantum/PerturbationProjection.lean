@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -96,64 +97,6 @@ theorem inner_toEuclideanCLM_eq_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
   sum_ring [EuclideanSpace.inner_eq_star_dotProduct, Matrix.ofLp_toEuclideanCLM, dotProduct,
     Matrix.mulVec, Pi.star_apply]
 
-/-- For a Hermitian matrix `H`, `toEuclideanCLM H` acts on each spectral basis vector by
-multiplication by the corresponding real eigenvalue. -/
-private theorem toEuclideanCLM_eigenvectorBasis {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (i : ι) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) H (hH.eigenvectorBasis i) =
-      (hH.eigenvalues i : ℂ) • hH.eigenvectorBasis i := by
-  ext j
-  have hmul := congrFun (hH.mulVec_eigenvectorBasis i) j
-  change (H *ᵥ (hH.eigenvectorBasis i).ofLp) j =
-    (hH.eigenvalues i : ℂ) * (hH.eigenvectorBasis i).ofLp j
-  rw [hmul, Pi.smul_apply, Complex.real_smul]
-
-/-- Spectral expansion of `toEuclideanCLM H ψ` in the orthonormal eigenbasis. -/
-private theorem toEuclideanCLM_eq_sum_eigenvectorBasis {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (ψ : EuclideanSpace ℂ ι) :
-    Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ =
-      ∑ i : ι, ((hH.eigenvalues i : ℂ) * hH.eigenvectorBasis.repr ψ i) •
-        hH.eigenvectorBasis i := by
-  set b := hH.eigenvectorBasis
-  conv_lhs => rw [← b.sum_repr ψ]
-  rw [map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [map_smul, toEuclideanCLM_eigenvectorBasis, smul_smul, mul_comm]
-
-/-- Spectral expansion of the complex Rayleigh form `⟪ψ, H ψ⟫`. -/
-private theorem inner_toEuclideanCLM_spectral {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (ψ : EuclideanSpace ℂ ι) :
-    ⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ =
-      ∑ i : ι, (hH.eigenvalues i : ℂ) * ((‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 : ℝ) : ℂ) := by
-  set b := hH.eigenvectorBasis
-  rw [toEuclideanCLM_eq_sum_eigenvectorBasis hH ψ, inner_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [inner_smul_right]
-  have hrepr : ⟪ψ, b i⟫_ℂ = star (b.repr ψ i) := by
-    rw [b.repr_apply_apply, Complex.star_def, inner_conj_symm]
-  rw [hrepr]
-  calc
-    (hH.eigenvalues i : ℂ) * b.repr ψ i * star (b.repr ψ i)
-        = (hH.eigenvalues i : ℂ) * (b.repr ψ i * star (b.repr ψ i)) := by ring
-    _ = (hH.eigenvalues i : ℂ) * ((‖b.repr ψ i‖ ^ 2 : ℝ) : ℂ) := by
-          rw [Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-
-/-- Spectral expansion of the real part `Re ⟪ψ, H ψ⟫`. -/
-private theorem re_inner_toEuclideanCLM_spectral {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (ψ : EuclideanSpace ℂ ι) :
-    (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re =
-      ∑ i : ι, hH.eigenvalues i * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
-  rw [inner_toEuclideanCLM_spectral hH ψ, Complex.re_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [← Complex.ofReal_mul, Complex.ofReal_re]
-
-/-- Parseval identity for `hH.eigenvectorBasis`. -/
-private theorem norm_sq_eq_sum_eigenvectorBasis_repr {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {H : Matrix ι ι ℂ} (hH : H.IsHermitian) (ψ : EuclideanSpace ℂ ι) :
-    ‖ψ‖ ^ 2 = ∑ i : ι, ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
-  have hmap : ‖hH.eigenvectorBasis.repr ψ‖ = ‖ψ‖ := hH.eigenvectorBasis.repr.norm_map ψ
-  rw [← hmap, PiLp.norm_sq_eq_of_L2]
-
 end Helpers
 
 /-! ### Ground-state energy and Rayleigh–Ritz characterization -/
@@ -182,7 +125,17 @@ private theorem rayleigh_sub_groundEnergy_mul_norm_sq {H : Matrix ι ι ℂ} (hH
     (ψ : EuclideanSpace ℂ ι) :
     (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re - groundEnergy hH * ‖ψ‖ ^ 2 =
       ∑ i : ι, (hH.eigenvalues i - groundEnergy hH) * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
-  sum_ring [re_inner_toEuclideanCLM_spectral hH ψ, norm_sq_eq_sum_eigenvectorBasis_repr hH ψ]
+  have hre : (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re =
+      ∑ i : ι, hH.eigenvalues i * ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
+    rw [Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eq_sum_eigenvectorBasis hH ψ,
+      inner_sum, Complex.re_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [inner_smul_right, mul_assoc, hH.eigenvectorBasis.repr_apply_apply, ← inner_conj_symm,
+      RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.re_to_complex.symm, RCLike.re_ofReal_mul,
+      RCLike.ofReal_re, RCLike.norm_conj]
+  have hnorm : ‖ψ‖ ^ 2 = ∑ i : ι, ‖hH.eigenvectorBasis.repr ψ i‖ ^ 2 := by
+    rw [← hH.eigenvectorBasis.repr.norm_map ψ, PiLp.norm_sq_eq_of_L2]
+  sum_ring [hre, hnorm]
 
 /-- Variational Rayleigh–Ritz lower bound for arbitrary vectors:
 `groundEnergy hH * ‖ψ‖² ≤ Re ⟪ψ, H ψ⟫`. -/
@@ -214,10 +167,12 @@ theorem exists_groundState {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
   obtain ⟨i₀, _, hi₀⟩ := Finset.exists_mem_eq_inf' Finset.univ_nonempty hH.eigenvalues
   have heig : hH.eigenvalues i₀ = groundEnergy hH := hi₀.symm
   refine ⟨hH.eigenvectorBasis i₀, hH.eigenvectorBasis.orthonormal.1 i₀, ?_, ?_⟩
-  · rw [toEuclideanCLM_eigenvectorBasis hH i₀, heig]
-  · rw [toEuclideanCLM_eigenvectorBasis hH i₀, heig, inner_smul_right, Complex.mul_re,
-      Complex.ofReal_re, Complex.ofReal_im, re_inner_self_eq_norm_sq,
-      hH.eigenvectorBasis.orthonormal.1 i₀]
+  · rw [Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eigenvectorBasis hH i₀,
+      RCLike.ofReal_eq_complex_ofReal, heig]
+  · rw [Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eigenvectorBasis hH i₀,
+      RCLike.ofReal_eq_complex_ofReal, heig,
+      inner_smul_right, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
+      re_inner_self_eq_norm_sq, hH.eigenvectorBasis.orthonormal.1 i₀]
     ring
 
 /-- Any state attaining the Rayleigh minimum `Re ⟪ψ, H ψ⟫ = groundEnergy hH * ‖ψ‖²` is a
@@ -235,10 +190,10 @@ theorem isEigenvector_of_rayleigh_eq_groundEnergy {H : Matrix ι ι ℂ} (hH : H
         (hH.eigenvalues i - groundEnergy hH) * ‖b.repr ψ i‖ ^ 2 = 0 :=
     (Finset.sum_eq_zero_iff_of_nonneg fun i _ =>
       mul_nonneg (sub_nonneg.mpr (groundEnergy_le_eigenvalue hH i)) (sq_nonneg _)).mp hsum0
-  rw [toEuclideanCLM_eq_sum_eigenvectorBasis hH ψ]
+  rw [Cslib.ForMathlib.Matrix.IsHermitian.toEuclideanCLM_eq_sum_eigenvectorBasis hH ψ]
   conv_rhs => rw [← b.sum_repr ψ, Finset.smul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [smul_smul]
+  rw [smul_smul, RCLike.ofReal_eq_complex_ofReal]
   rcases mul_eq_zero.mp (hterm0 i (Finset.mem_univ i)) with hdiff | hnorm
   · rw [sub_eq_zero.mp hdiff]
   · rw [norm_eq_zero.mp (sq_eq_zero_iff.mp hnorm), mul_zero, mul_zero]

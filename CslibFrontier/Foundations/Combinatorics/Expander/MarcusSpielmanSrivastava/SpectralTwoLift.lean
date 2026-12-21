@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava.Basic
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -75,34 +75,25 @@ public theorem abs_dotProduct_mulVec_le_of_charpoly_roots {V : Type*} [Fintype V
     (hroots : ∀ r ∈ A.charpoly.roots, |r| ≤ B) (f : V → ℝ) :
     |f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f) := by
   have hH : A.IsHermitian := by
-    simpa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial] using hA.eq
-  let U : Matrix V V ℝ := hH.eigenvectorUnitary
-  let y : V → ℝ := Uᵀ *ᵥ f
-  have hUU : U * Uᵀ = 1 := by
-    simpa [U, Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using
-      Unitary.coe_mul_star_self hH.eigenvectorUnitary
-  have hnorm : y ⬝ᵥ y = f ⬝ᵥ f := by
-    calc y ⬝ᵥ y = (f ᵥ* U) ⬝ᵥ (Uᵀ *ᵥ f) := congrArg (· ⬝ᵥ (Uᵀ *ᵥ f)) (Matrix.mulVec_transpose U f)
-      _ = f ⬝ᵥ (U *ᵥ (Uᵀ *ᵥ f)) := (Matrix.dotProduct_mulVec f U (Uᵀ *ᵥ f)).symm
-      _ = f ⬝ᵥ f := by rw [Matrix.mulVec_mulVec, hUU, Matrix.one_mulVec]
-  have hquad : f ⬝ᵥ (A *ᵥ f) = ∑ i : V, hH.eigenvalues i * y i ^ 2 := by
-    have hspec : A = U * Matrix.diagonal hH.eigenvalues * Uᵀ := by
-      simpa [U, Unitary.conjStarAlgAut_apply, Matrix.star_eq_conjTranspose,
-        Matrix.conjTranspose_eq_transpose_of_trivial] using hH.spectral_theorem
-    conv_lhs => rw [hspec]
-    rw [Matrix.mul_assoc, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
-      Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
-    simp [dotProduct, Matrix.mulVec_diagonal, y, sq, mul_left_comm]
-  rw [hquad, ← hnorm, dotProduct, Finset.mul_sum]
-  calc |∑ i : V, hH.eigenvalues i * y i ^ 2|
-      ≤ ∑ i : V, |hH.eigenvalues i * y i ^ 2| := Finset.abs_sum_le_sum_abs _ _
-    _ = ∑ i : V, |hH.eigenvalues i| * y i ^ 2 :=
-        Finset.sum_congr rfl fun i _ => by rw [abs_mul, abs_of_nonneg (sq_nonneg (y i))]
-    _ ≤ ∑ i : V, B * (y i * y i) := Finset.sum_le_sum fun i _ => by
-        rw [← sq]
-        have hmem : hH.eigenvalues i ∈ A.charpoly.roots :=
-          hH.roots_charpoly_eq_eigenvalues ▸ Multiset.mem_map_of_mem _ (Finset.mem_univ i)
-        exact mul_le_mul_of_nonneg_right (hroots _ hmem) (sq_nonneg _)
+    rwa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
+  have hquad : f ⬝ᵥ (A *ᵥ f) =
+      ∑ i : V, hH.eigenvalues i *
+        ((hH.eigenvectorUnitary : Matrix V V ℝ)ᵀ *ᵥ f) i ^ 2 := by
+    have h := hH.re_star_dotProduct_cfc_mulVec id f
+    rw [cfc_id ℝ A hH.isSelfAdjoint] at h
+    simpa only [RCLike.re_to_real, star_trivial, Matrix.conjTranspose_eq_transpose_of_trivial,
+      Real.norm_eq_abs, sq_abs, id_eq] using h
+  have hnorm : f ⬝ᵥ f =
+      ∑ i : V, ((hH.eigenvectorUnitary : Matrix V V ℝ)ᵀ *ᵥ f) i ^ 2 := by
+    rw [Cslib.ForMathlib.Matrix.IsHermitian.sum_sq_transpose_mulVec_eigenvectorUnitary hH]
+    simp only [dotProduct, sq]
+  rw [hquad, hnorm, Finset.mul_sum]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
+  rw [abs_mul,
+    abs_of_nonneg (sq_nonneg (((hH.eigenvectorUnitary : Matrix V V ℝ)ᵀ *ᵥ f) i))]
+  exact mul_le_mul_of_nonneg_right
+    (hroots _ (hH.roots_charpoly_eq_eigenvalues ▸ Multiset.mem_map_of_mem _ (Finset.mem_univ i)))
+    (sq_nonneg _)
 
 /-- Parameterized 2-lift bipartite Rayleigh-bound transfer: if `G` is `d`-regular with 2-coloring
 `c` and nontrivial Rayleigh bound `B`, and `s : Sym2 V → Bool` is an edge signing whose signed

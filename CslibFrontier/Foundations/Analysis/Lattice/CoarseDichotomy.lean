@@ -302,16 +302,6 @@ private theorem finrank_span_eigenvectors_gt {A : Matrix ι ι ℝ} (hA : A.IsHe
   rw [hspan, finrank_span_eq_card (hef_li.comp Subtype.val Subtype.val_injective),
     Fintype.card_ofFinset (univ.filter fun i : ι => c < hA.eigenvalues i) (by simp)]
 
-private theorem sum_sq_eigenvectorUnitary_mulVec {A : Matrix ι ι ℝ} (hA : A.IsHermitian)
-    (x : ι → ℝ) :
-    ∑ i : ι, ((hA.eigenvectorUnitary : Matrix ι ι ℝ)ᴴ *ᵥ x) i ^ 2 = x ⬝ᵥ x := by
-  have hUU : ((hA.eigenvectorUnitary : Matrix ι ι ℝ)ᴴ)ᴴ *
-      (hA.eigenvectorUnitary : Matrix ι ι ℝ)ᴴ = 1 := by
-    rw [Matrix.conjTranspose_conjTranspose]
-    exact Unitary.coe_mul_star_self hA.eigenvectorUnitary
-  simpa [RCLike.re_to_real, Real.norm_eq_abs, sq_abs, star_trivial] using
-    Matrix.sum_norm_sq_isometry_mulVec hUU x
-
 private theorem norm_sq_cfc_mulVec {A : Matrix ι ι ℝ} (hA : A.IsHermitian) {g : ℝ → ℝ}
     (hg : Continuous g) (u : ι → ℝ) :
     ‖WithLp.toLp 2 (cfc g A *ᵥ u)‖ ^ 2 =
@@ -326,36 +316,6 @@ private theorem norm_sq_cfc_mulVec {A : Matrix ι ι ℝ} (hA : A.IsHermitian) {
   rw [hH.eq, hsq] at h1
   simpa [EuclideanSpace.real_norm_sq_eq, RCLike.re_to_real, Real.norm_eq_abs, sq_abs,
     star_trivial] using h1.trans (hA.re_star_dotProduct_cfc_mulVec _ u)
-
-private theorem opNorm_toEuclideanCLM_le_iff_eigenvalues {A : Matrix ι ι ℝ} (hA : A.IsHermitian)
-    {c : ℝ} (hc : 0 ≤ c) :
-    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ ≤ c ↔ ∀ i : ι, |hA.eigenvalues i| ≤ c := by
-  constructor
-  · intro h i
-    let x := hA.eigenvectorBasis i
-    have hx1 : ‖x‖ = 1 := hA.eigenvectorBasis.orthonormal.1 i
-    have hAx : Matrix.toEuclideanCLM (𝕜 := ℝ) A x = hA.eigenvalues i • x := by
-      ext j
-      simpa [Matrix.ofLp_toEuclideanCLM, x] using congrFun (hA.mulVec_eigenvectorBasis i) j
-    have hle := ContinuousLinearMap.le_opNorm (Matrix.toEuclideanCLM (𝕜 := ℝ) A) x
-    rw [hAx, norm_smul, Real.norm_eq_abs, hx1, mul_one, mul_one] at hle
-    exact hle.trans h
-  · intro h
-    refine ContinuousLinearMap.opNorm_le_bound _ hc fun x => ?_
-    have hlhs : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A x‖ ^ 2 =
-        ∑ i : ι, hA.eigenvalues i ^ 2 *
-          ((hA.eigenvectorUnitary : Matrix ι ι ℝ)ᴴ *ᵥ x.ofLp) i ^ 2 := by
-      have h1 := norm_sq_cfc_mulVec hA continuous_id x.ofLp
-      rw [cfc_id ℝ A hA.isSelfAdjoint] at h1
-      simpa [EuclideanSpace.real_norm_sq_eq, Matrix.ofLp_toEuclideanCLM] using h1
-    have hparseval : ∑ i : ι, ((hA.eigenvectorUnitary : Matrix ι ι ℝ)ᴴ *ᵥ x.ofLp) i ^ 2 =
-        ‖x‖ ^ 2 := by
-      rw [sum_sq_eigenvectorUnitary_mulVec hA x.ofLp, dotProduct_self_eq_norm_sq]
-    refine le_of_sq_le_sq ?_ (by positivity)
-    rw [hlhs, mul_pow, ← hparseval, Finset.mul_sum]
-    simp_rw [← sq_abs (hA.eigenvalues _)]
-    gcongr with i
-    exact h i
 
 end SpectralHelpers
 
@@ -944,7 +904,9 @@ private theorem expandsOn_of_le (hf : 0 < f) (hh : 0 < h) {P' : Matrix (Fin n) (
       hU.re_star_dotProduct_cfc_mulVec
         (fun x : ℝ => 1 + max (1 - (upsThreshold f h : ℝ)⁻¹ * x) 0) w
   have hparseval : w ⬝ᵥ w = ∑ i : Fin n, ‖(Uᴴ *ᵥ w) i‖ ^ 2 := by
-    simpa [U, Real.norm_eq_abs, sq_abs] using (sum_sq_eigenvectorUnitary_mulVec hU w).symm
+    simp_rw [Real.norm_eq_abs, sq_abs]
+    simpa only [U, Matrix.conjTranspose_eq_transpose_of_trivial, dotProduct, sq] using
+      (Cslib.ForMathlib.Matrix.IsHermitian.sum_sq_transpose_mulVec_eigenvectorUnitary hU w).symm
   rw [hquad, hparseval, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   rcases lt_or_ge ((upsThreshold f h : ℝ) / 2) (hU.eigenvalues i) with hlarge | hsmall
@@ -1260,7 +1222,10 @@ theorem lo_short (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef) (hZ : Dual h Q Z)
   set c := Uᴴ *ᵥ u
   let low : Fin n → ℝ := fun i => if hU.eigenvalues i < upsThreshold f h then c i else 0
   let g : ℝ → ℝ := fun x => 1 + max (1 - (upsThreshold f h : ℝ)⁻¹ * x) 0
-  have htotal : ∑ i : Fin n, c i ^ 2 = 1 := (sum_sq_eigenvectorUnitary_mulVec hU u).trans hu1
+  have htotal : ∑ i : Fin n, c i ^ 2 = 1 := by
+    rw [show ∑ i : Fin n, c i ^ 2 = ∑ x : Fin n, u x ^ 2 from
+      Cslib.ForMathlib.Matrix.IsHermitian.sum_sq_transpose_mulVec_eigenvectorUnitary hU u]
+    simpa only [dotProduct, sq] using hu1
   have hcomp : ∑ i : Fin n, low i ^ 2 ≤ (2 / (tt h : ℝ)) ^ 2 := by
     let a := U *ᵥ low
     have ha_dot : a ⬝ᵥ a = ∑ i : Fin n, low i ^ 2 := by
@@ -1289,8 +1254,8 @@ theorem lo_short (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef) (hZ : Dual h Q Z)
   · by_contra hlt
     push Not at hlt
     have hall : low = c := funext fun i => ite_eq_left_iff.mpr fun hge => False.elim <| hge <|
-      ((le_abs_self _).trans ((opNorm_toEuclideanCLM_le_iff_eigenvalues hU
-        (norm_nonneg _)).mp le_rfl i)).trans_lt hlt
+      ((le_abs_self _).trans
+        (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hU i)).trans_lt hlt
     rw [hall, htotal] at hcomp
     linarith [pow_lt_one₀ (by positivity : (0 : ℝ) ≤ 2 / tt h)
       ((div_lt_one (tt_pos hh)).mpr (by exact_mod_cast (show 2 < 16 * h by omega))) two_ne_zero]
@@ -1359,7 +1324,7 @@ theorem DualStep.restart (hf : 0 < f) (hh : 0 < h) {c ς : ℝ} (hc : 1 / 2 < c)
   have hex : ∃ i : Fin n, (upsThreshold f h : ℝ) / 2 < hU.eigenvalues i := by
     by_contra hall
     push Not at hall
-    have hle_op := (opNorm_toEuclideanCLM_le_iff_eigenvalues hU
+    have hle_op := (Cslib.ForMathlib.Matrix.IsHermitian.opNorm_toEuclideanCLM_le_iff hU
       (half_pos (upsThreshold_pos hf hh)).le).mpr fun i => by
         rw [abs_of_nonneg ((posSemidef_ups Q Z).eigenvalues_nonneg i)]
         exact hall i

@@ -13,10 +13,8 @@ public import Mathlib.Analysis.Matrix.Spectrum
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Matrix.PosDef
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -50,21 +48,15 @@ theorem hermitian_spectral_sq {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ} (hA : A
     let U : Matrix (Fin n) (Fin n) ℝ := (hA.eigenvectorUnitary : Matrix (Fin n) (Fin n) ℝ)
     A = U * diagonal hA.eigenvalues * Uᵀ ∧
     A * A = U * diagonal (fun i => hA.eigenvalues i ^ 2) * Uᵀ ∧
-    A.trace = ∑ i : Fin n, hA.eigenvalues i := by
-  intro U; have hspec := hA.spectral_theorem; rw [Unitary.conjStarAlgAut_apply] at hspec
-  have hst : Uᵀ = star U := by
-    rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial]
-  change A = U * diagonal hA.eigenvalues * star U at hspec; rw [← hst] at hspec
-  refine ⟨hspec, ?_, ?_⟩
-  · conv_lhs => rw [hspec]
-    have hUtU : Uᵀ * U = 1 := hst ▸ Unitary.coe_star_mul_self hA.eigenvectorUnitary
-    calc (U * diagonal hA.eigenvalues * Uᵀ) * (U * diagonal hA.eigenvalues * Uᵀ)
-        = U * diagonal hA.eigenvalues * (Uᵀ * U) * diagonal hA.eigenvalues * Uᵀ := by
-          simp only [← Matrix.mul_assoc]
-      _ = U * diagonal (fun i => hA.eigenvalues i ^ 2) * Uᵀ := by
-          rw [hUtU, Matrix.mul_one, Matrix.mul_assoc U, diagonal_mul_diagonal]; simp only [← sq]
-  · conv_lhs => rw [hspec]
-    rw [Matrix.trace_mul_cycle, hst, Unitary.coe_star_mul_self, Matrix.one_mul, trace_diagonal]
+    A.trace = ∑ i : Fin n, hA.eigenvalues i :=
+  ⟨Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA, by
+    conv_lhs => rw [Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc _ᵀ,
+      Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_transpose_mul_self hA,
+      Matrix.one_mul, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
+    simp only [← Matrix.mul_assoc, ← sq],
+    by simpa only [RCLike.ofReal_real_eq_id, id_eq] using hA.trace_eq_sum_eigenvalues⟩
 
 /-- `Tr(X B) > 0` whenever `X ≻ 0` and `B ⪰ 0`, `B ≠ 0`. -/
 theorem trace_mul_pos_of_posDef {n : ℕ}

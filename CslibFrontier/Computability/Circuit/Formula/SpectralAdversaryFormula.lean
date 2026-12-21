@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdversary
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Analysis.Normed.Module.Seminorm.Basic
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -728,119 +726,6 @@ open scoped RealInnerProductSpace Cslib.Circuits
 
 section BlockComposition
 
-private theorem symm_spectral_eigenvalue_le_opNorm {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (A U : Matrix κ κ ℝ) (lam : κ → ℝ)
-    (hcol : ∀ s t, ∑ x, U x s * U x t = if s = t then 1 else 0)
-    (hmulVec : ∀ s, (A *ᵥ fun y => U y s) = fun y => lam s * U y s) (s : κ) :
-    |lam s| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ := by
-  let v : EuclideanSpace ℝ κ := WithLp.toLp 2 fun y => U y s
-  have hc : ∑ x, U x s * U x s = 1 := by simpa only [↓reduceIte] using hcol s s
-  have hv : ‖v‖ ≤ 1 := by
-    rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one]
-    have hsq : ∑ x, U x s ^ 2 = 1 := by simpa only [sq] using hc
-    simp [v, hsq]
-  have hinner : inner ℝ v (Matrix.toEuclideanCLM (𝕜 := ℝ) A v) = lam s := by
-    rw [Matrix.inner_toEuclideanCLM]
-    have hmv : A *ᵥ v.ofLp = fun y => lam s * U y s := hmulVec s
-    rw [hmv]
-    simp only [dotProduct, v]
-    calc ∑ x, U x s * (lam s * U x s)
-        = lam s * ∑ x, U x s * U x s := by sum_ring
-      _ = lam s := by rw [hc, mul_one]
-  rw [← hinner]
-  exact Matrix.abs_inner_toEuclideanCLM_le_opNorm A hv hv
-
-/-- Spectral decomposition of a real symmetric matrix `A`: orthonormal columns `U` and real
-eigenvalues `λ` such that `A x y = ∑ s, λ s * U x s * U y s` and `|λ s| ≤ ‖A‖`. -/
-private theorem exists_symm_spectral {κ : Type*} [Fintype κ] [DecidableEq κ]
-    {A : Matrix κ κ ℝ} (hsym : A.IsSymm) :
-    ∃ (lam : κ → ℝ) (U : Matrix κ κ ℝ),
-      (∀ x y, ∑ s, U x s * U y s = if x = y then 1 else 0) ∧
-      (∀ s t, ∑ x, U x s * U x t = if s = t then 1 else 0) ∧
-      (∀ x y, A x y = ∑ s, lam s * U x s * U y s) ∧
-      (∀ s, |lam s| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖) ∧
-      (∀ x, (A *ᵥ fun y => U y x) = fun y => lam x * U y x) := by
-  have hH : A.IsHermitian := by
-    rw [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
-    exact hsym
-  let U : Matrix κ κ ℝ := hH.eigenvectorUnitary
-  have hUtU : Uᵀ * U = 1 := by
-    simpa [U, Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using
-      Unitary.coe_star_mul_self hH.eigenvectorUnitary
-  have hUUt : U * Uᵀ = 1 := by
-    simpa [U, Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using
-      Unitary.coe_mul_star_self hH.eigenvectorUnitary
-  have hspec : A = U * Matrix.diagonal hH.eigenvalues * Uᵀ := by
-    conv_lhs => rw [hH.spectral_theorem]
-    simp [U, Unitary.conjStarAlgAut_apply, Matrix.star_eq_conjTranspose,
-      Matrix.conjTranspose_eq_transpose_of_trivial]
-  have hrow (x y : κ) : ∑ s, U x s * U y s = if x = y then 1 else 0 := by
-    simpa [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply] using
-      congrFun (congrFun hUUt x) y
-  have hcol (s t : κ) : ∑ x, U x s * U x t = if s = t then 1 else 0 := by
-    simpa [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply] using
-      congrFun (congrFun hUtU s) t
-  have hentry (x y : κ) : A x y = ∑ s, hH.eigenvalues s * U x s * U y s := by
-    have h := congrFun (congrFun hspec x) y
-    simp only [Matrix.mul_apply, Matrix.diagonal_apply, Matrix.transpose_apply, mul_ite, mul_zero,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at h
-    rw [h]
-    exact Finset.sum_congr rfl fun s _ => by ring
-  have hmulVec (s : κ) : (A *ᵥ fun y => U y s) = fun y => hH.eigenvalues s * U y s := by
-    funext y
-    simp only [Matrix.mulVec, dotProduct, hentry]
-    calc ∑ z, (∑ t, hH.eigenvalues t * U y t * U z t) * U z s
-        = ∑ t, hH.eigenvalues t * U y t * ∑ z, U z t * U z s := by sum_ring
-      _ = hH.eigenvalues s * U y s := by simp [hcol]
-  exact ⟨hH.eigenvalues, U, hrow, hcol, hentry,
-    symm_spectral_eigenvalue_le_opNorm A U hH.eigenvalues hcol hmulVec, hmulVec⟩
-
-private theorem symm_spectral_parseval {κ : Type*} [Fintype κ] [DecidableEq κ] (U : Matrix κ κ ℝ)
-    (hrow : ∀ x y, ∑ s, U x s * U y s = if x = y then 1 else 0)
-    (w : EuclideanSpace ℝ κ) (hw : ‖w‖ ≤ 1) :
-    ∑ s, (∑ x, w.ofLp x * U x s) ^ 2 ≤ 1 := by
-  have hUUt : U * Uᵀ = 1 := Matrix.ext fun x y => by
-    simpa only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply] using hrow x y
-  have heq : ∑ s, (∑ x, w.ofLp x * U x s) ^ 2 = ∑ x, w.ofLp x ^ 2 := by
-    calc ∑ s, (∑ x, w.ofLp x * U x s) ^ 2
-        = (w.ofLp ᵥ* U) ⬝ᵥ (w.ofLp ᵥ* U) := by simp only [dotProduct, Matrix.vecMul, sq]
-      _ = w.ofLp ⬝ᵥ (U *ᵥ (Uᵀ *ᵥ w.ofLp)) := by
-            rw [Matrix.dotProduct_mulVec, Matrix.mulVec_transpose]
-      _ = w.ofLp ⬝ᵥ w.ofLp := by rw [Matrix.mulVec_mulVec, hUUt, Matrix.one_mulVec]
-      _ = ∑ x, w.ofLp x ^ 2 := by simp only [dotProduct, sq]
-  rw [heq]
-  exact (EuclideanSpace.norm_le_one_iff_sum_sq_le_one w).1 hw
-
-private theorem symm_opNorm_le_of_spectral_bound {κ : Type*} [Fintype κ] [DecidableEq κ]
-    (A U : Matrix κ κ ℝ) (eigs : κ → ℝ) {B : ℝ} (hB : 0 ≤ B)
-    (hrow : ∀ x y, ∑ s, U x s * U y s = if x = y then 1 else 0)
-    (hentry : ∀ x y, A x y = ∑ s, eigs s * U x s * U y s)
-    (heigs : ∀ s, |eigs s| ≤ B) :
-    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ ≤ B := by
-  refine Matrix.opNorm_toEuclideanCLM_le_of_inner _ hB fun u v hu hv => ?_
-  let cu : κ → ℝ := fun s => ∑ x, u.ofLp x * U x s
-  let cv : κ → ℝ := fun s => ∑ y, v.ofLp y * U y s
-  have hexpand : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) A v) = ∑ s, eigs s * cu s * cv s := by
-    sum_ring [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, hentry, cu, cv]
-  rw [hexpand]
-  calc ∑ s, eigs s * cu s * cv s
-      ≤ ∑ s, |eigs s| * (|cu s| * |cv s|) :=
-        Finset.sum_le_sum fun s _ =>
-          (le_abs_self _).trans_eq (by rw [abs_mul, abs_mul, mul_assoc])
-    _ ≤ ∑ s, B * (|cu s| * |cv s|) :=
-        Finset.sum_le_sum fun s _ =>
-          mul_le_mul_of_nonneg_right (heigs s) (mul_nonneg (abs_nonneg _) (abs_nonneg _))
-    _ = B * ∑ s, |cu s| * |cv s| := (Finset.mul_sum _ _ _).symm
-    _ ≤ B * (√(∑ s, |cu s| ^ 2) * √(∑ s, |cv s| ^ 2)) :=
-        mul_le_mul_of_nonneg_left (Real.sum_mul_le_sqrt_mul_sqrt univ _ _) hB
-    _ ≤ B * (√1 * √1) := by
-        simp only [sq_abs]
-        exact mul_le_mul_of_nonneg_left
-          (mul_le_mul (Real.sqrt_le_sqrt (symm_spectral_parseval U hrow u hu))
-            (Real.sqrt_le_sqrt (symm_spectral_parseval U hrow v hv))
-            (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)) hB
-    _ = B := by simp
-
 /-- A real symmetric matrix on a nonempty index type attains its Euclidean operator norm at some
 eigenvalue. -/
 private theorem exists_eigenpair_opNorm {κ : Type*} [Fintype κ] [DecidableEq κ] [Nonempty κ]
@@ -849,15 +734,18 @@ private theorem exists_eigenpair_opNorm {κ : Type*} [Fintype κ] [DecidableEq �
       |lam| = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ ∧
       (∑ x, v x ^ 2 = 1) ∧
       (A *ᵥ v = fun x => lam * v x) := by
-  obtain ⟨eigs, U, hrow, hcol, hentry, hlam, hmulVec⟩ := exists_symm_spectral hsym
+  have hH : A.IsHermitian := by
+    rwa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
   obtain ⟨s₀, -, hs₀⟩ :=
-    Finset.exists_max_image (univ : Finset κ) (fun s => |eigs s|) univ_nonempty
-  have hge := symm_opNorm_le_of_spectral_bound A U eigs (abs_nonneg (eigs s₀)) hrow hentry
-    fun s => hs₀ s (mem_univ s)
-  refine ⟨eigs s₀, fun y => U y s₀, le_antisymm (hlam s₀) hge, ?_, hmulVec s₀⟩
-  have hc := hcol s₀ s₀
-  simp only [↓reduceIte] at hc
-  simpa only [sq] using hc
+    Finset.exists_max_image (univ : Finset κ) (fun s => |hH.eigenvalues s|) univ_nonempty
+  have hge := (Cslib.ForMathlib.Matrix.IsHermitian.opNorm_toEuclideanCLM_le_iff hH
+    (abs_nonneg (hH.eigenvalues s₀))).mpr fun s => hs₀ s (mem_univ s)
+  refine ⟨hH.eigenvalues s₀, ⇑(hH.eigenvectorBasis s₀),
+    le_antisymm (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH s₀) hge, ?_,
+    hH.mulVec_eigenvectorBasis s₀⟩
+  have h1 := EuclideanSpace.norm_sq_eq (hH.eigenvectorBasis s₀)
+  rw [hH.eigenvectorBasis.orthonormal.1 s₀, one_pow] at h1
+  simpa only [Real.norm_eq_abs, sq_abs] using h1.symm
 
 private theorem sum_mulVec_sq_le_opNorm_sq {κ : Type*} [Fintype κ] [DecidableEq κ]
     (A : Matrix κ κ ℝ) (w : κ → ℝ) :
@@ -1561,20 +1449,19 @@ private theorem composeMatrix_hadamard_term_le {m k : ℕ} (g : BooleanFunction 
 private theorem exists_one_add_symm_gram {κ : Type*} [Fintype κ] [DecidableEq κ]
     {A : Matrix κ κ ℝ} (hsym : A.IsSymm) (hnorm : ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ = 1) :
     ∃ w : κ → κ → ℝ, ∀ x y, (1 + A) x y = ∑ s, w x s * w y s := by
-  obtain ⟨lam, U, hrow, _, hentry, hlam, _⟩ := exists_symm_spectral hsym
-  have h1lam (s : κ) : 0 ≤ 1 + lam s := by
-    have h := (abs_le.1 ((hlam s).trans_eq hnorm)).1
-    linarith
-  refine ⟨fun x s => √(1 + lam s) * U x s, fun x y => ?_⟩
-  simp only [Matrix.add_apply, Matrix.one_apply, hentry]
-  have h1 : (if x = y then (1 : ℝ) else 0) = ∑ s, U x s * U y s := (hrow x y).symm
-  rw [h1, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  have hsq : √(1 + lam s) * √(1 + lam s) = 1 + lam s := Real.mul_self_sqrt (h1lam s)
-  calc U x s * U y s + lam s * U x s * U y s
-      = (1 + lam s) * (U x s * U y s) := by ring
-    _ = (√(1 + lam s) * √(1 + lam s)) * (U x s * U y s) := by rw [hsq]
-    _ = √(1 + lam s) * U x s * (√(1 + lam s) * U y s) := by ring
+  have hH : A.IsHermitian := by
+    rwa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial]
+  have hpsd : (1 + A).PosSemidef := by
+    open scoped MatrixOrder in
+    have hle : (-1 : ℝ) • (1 : Matrix κ κ ℝ) ≤ A :=
+      hH.smul_one_le_iff_le_eigenvalues.mpr fun s =>
+        (abs_le.mp ((Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH s).trans_eq
+          hnorm)).1
+    simpa only [neg_smul, one_smul, sub_neg_eq_add, add_comm] using Matrix.le_iff.mp hle
+  obtain ⟨w, hw⟩ := hpsd.exists_gram_vectors (Equiv.refl κ)
+  refine ⟨fun x s => (w x).ofLp s, fun x y => ?_⟩
+  simpa only [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct,
+    mul_comm] using (hw x y).symm
 
 /-- Coordinate-mask operator-norm bound for `composeMatrix`:
 `‖Γ_{f ⋄ g} ∘ D_{(i, j)}‖ ≤ maxDiffNorm Γf · maxDiffNorm Γg`. -/
@@ -1588,17 +1475,20 @@ private theorem opNorm_composeMatrix_hadamard_le {m k : ℕ}
   let i₀ : Fin m := (finProdFinEquiv.symm p).1
   let j₀ : Fin k := (finProdFinEquiv.symm p).2
   obtain ⟨wE, hE_eq⟩ := exists_one_add_symm_gram hsymg hnormg
-  have hsymD : (Γg.hadamard (diffMatrix j₀)).IsSymm := by
+  have hHD : (Γg.hadamard (diffMatrix j₀)).IsHermitian := by
     ext x y
-    simp only [Matrix.transpose_apply, Matrix.hadamard_apply, diffMatrix_apply, ne_comm]
+    simp only [Matrix.conjTranspose_apply, star_trivial, Matrix.hadamard_apply, diffMatrix_apply,
+      ne_comm]
     rw [hsymg.apply x y]
-  obtain ⟨lamD, UD, hrowD, _hcolD, hentryD, hlamD, _⟩ := exists_symm_spectral hsymD
+  let UD : Matrix (BitString k) (BitString k) ℝ := hHD.eigenvectorUnitary
   let frm (r : Fin m) (x s : BitString k) : ℝ := if r = i₀ then UD x s else wE x s
   have hfrm_orth (r : Fin m) (x x' : BitString k) (hgx : g x = g x') :
       ∑ s, frm r x s * frm r x' s = if x = x' then 1 else 0 := by
     by_cases hr : r = i₀
     · simp only [frm, hr, ↓reduceIte]
-      exact hrowD x x'
+      have hU := Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hHD
+      simpa only [Matrix.mul_apply, Matrix.transpose_apply, Matrix.one_apply] using
+        congrFun (congrFun hU x) x'
     · simp only [frm, hr, ↓reduceIte, ← hE_eq, Matrix.add_apply, Matrix.one_apply]
       have h0 : Γg x x' = 0 := by_contra fun hne => (hΓg x x' hne).2.2 hgx
       simp [h0]
@@ -1606,16 +1496,22 @@ private theorem opNorm_composeMatrix_hadamard_le {m k : ℕ}
     (mul_nonneg (maxDiffNorm_nonneg Γf) (maxDiffNorm_nonneg Γg)) fun u v hu hv => ?_
   have hpu := block_frame_parseval g frm hfrm_orth u hu
   have hpv := block_frame_parseval g frm hfrm_orth v hv
-  rw [composeMatrix_inner_expansion p Γf hΓg lamD frm
-    (fun x y => by simpa only [frm, i₀, j₀, ↓reduceIte] using hentryD x y)
+  have hspec := Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hHD
+  rw [composeMatrix_inner_expansion p Γf hΓg hHD.eigenvalues frm
+    (fun x y => by
+      have h := congrFun (congrFun hspec x) y
+      simp only [Matrix.mul_apply, Matrix.diagonal_apply, Matrix.transpose_apply, mul_ite,
+        mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at h
+      simpa only [frm, i₀, j₀, UD, ↓reduceIte, mul_comm (hHD.eigenvalues _)] using h)
     (fun r hr x y => by simpa only [frm, i₀, hr, ↓reduceIte] using hE_eq x y) u v]
-  calc ∑ S : Fin m → BitString k, lamD (S i₀) * ∑ z, ∑ w,
+  calc ∑ S : Fin m → BitString k, hHD.eigenvalues (S i₀) * ∑ z, ∑ w,
           blockFrameProj g frm u S z * (Γf.hadamard (diffMatrix i₀)) z w *
             blockFrameProj g frm v S w
       ≤ ∑ S : Fin m → BitString k, (maxDiffNorm Γf * maxDiffNorm Γg) *
           (√(∑ z, blockFrameProj g frm u S z ^ 2) * √(∑ w, blockFrameProj g frm v S w ^ 2)) :=
         Finset.sum_le_sum fun S _ =>
-          composeMatrix_hadamard_term_le g i₀ j₀ Γf Γg lamD hlamD frm u v S
+          composeMatrix_hadamard_term_le g i₀ j₀ Γf Γg hHD.eigenvalues
+            (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hHD) frm u v S
     _ = (maxDiffNorm Γf * maxDiffNorm Γg) * ∑ S : Fin m → BitString k,
           √(∑ z, blockFrameProj g frm u S z ^ 2) * √(∑ w, blockFrameProj g frm v S w ^ 2) :=
         (Finset.mul_sum _ _ _).symm

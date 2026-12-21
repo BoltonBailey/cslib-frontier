@@ -15,10 +15,10 @@ public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 import CslibFrontier.Computability.Communication.GapHamming.Projection
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
-import Mathlib.Analysis.Matrix.Spectrum
+import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -274,9 +274,7 @@ private theorem gramMatrix_det_ge_and_trace_eq {n k : ℕ} (x : Fin k → BitStr
       simp
     · intro hnot
       exact absurd (mem_univ a) hnot
-  refine ⟨?_, ?_, ?_⟩
-  · ext i j
-    simp [G, real_inner_comm]
+  refine ⟨Matrix.isHermitian_gram ℝ xv, ?_, ?_⟩
   · rw [hG_fac, Matrix.det_mul, Matrix.det_mul, Matrix.det_transpose, hC_det, Matrix.det_diagonal]
     simp only [one_mul, mul_one]
     calc ((8 / 9 : ℝ) * n) ^ k = ∏ _i : Fin k, ((8 / 9 : ℝ) * n) := by simp
@@ -288,66 +286,32 @@ private theorem gramMatrix_det_ge_and_trace_eq {n k : ℕ} (x : Fin k → BitStr
         norm_signWord_sq, Fintype.card_fin]
     simp_rw [hterm, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
-/-- Bilinear form identity for a Gram matrix `G_{i, j} = ⟪xv i, xv j⟫`. -/
-private theorem inner_sum_smul_eq_dotProduct_mulVec {n k : ℕ}
-    (xv : Fin k → EuclideanSpace ℝ (Fin n)) (a b : Fin k → ℝ) :
-    ⟪∑ j : Fin k, a j • xv j, ∑ l : Fin k, b l • xv l⟫ =
-      dotProduct a ((Matrix.of fun i j => ⟪xv i, xv j⟫) *ᵥ b) := by
-  sum_ring [sum_inner, inner_sum, inner_smul_left, inner_smul_right, conj_trivial, dotProduct,
-    Matrix.mulVec, Matrix.of_apply]
-
-/-- Every eigenvalue of a real Gram matrix `G_{i, j} = ⟪xv i, xv j⟫` is nonnegative. -/
-private theorem gramMatrix_eigenvalues_nonneg {n k : ℕ} (xv : Fin k → EuclideanSpace ℝ (Fin n))
-    (hG_herm : (Matrix.of fun i j => ⟪xv i, xv j⟫).IsHermitian) (i : Fin k) :
-    0 ≤ hG_herm.eigenvalues i := by
-  rw [hG_herm.eigenvalues_eq i]
-  have hval := inner_sum_smul_eq_dotProduct_mulVec xv
-    (hG_herm.eigenvectorBasis i).ofLp (hG_herm.eigenvectorBasis i).ofLp
-  rw [real_inner_self_eq_norm_sq] at hval
-  simp only [RCLike.re_to_real, star_trivial]
-  change 0 ≤ dotProduct (hG_herm.eigenvectorBasis i).ofLp
-    ((Matrix.of fun a b => ⟪xv a, xv b⟫) *ᵥ (hG_herm.eigenvectorBasis i).ofLp)
-  rw [← hval]
-  exact sq_nonneg _
-
 /-- Right singular vectors associated to strictly positive eigenvalues of a Gram matrix form an
 orthonormal family. -/
 private theorem gramMatrix_rightSingular_orthonormal {n k s : ℕ}
     (xv : Fin k → EuclideanSpace ℝ (Fin n))
-    (hG_herm : (Matrix.of fun i j => ⟪xv i, xv j⟫).IsHermitian)
+    (hG_herm : (Matrix.gram ℝ xv).IsHermitian)
     (idx : Fin s ↪ Fin k) (hpos : ∀ a : Fin s, 0 < hG_herm.eigenvalues (idx a)) :
     Orthonormal ℝ fun a : Fin s =>
       (Real.sqrt (hG_herm.eigenvalues (idx a)))⁻¹ •
         ∑ j : Fin k, (hG_herm.eigenvectorBasis (idx a)).ofLp j • xv j := by
-  let w : Fin s → EuclideanSpace ℝ (Fin n) := fun a =>
-    (Real.sqrt (hG_herm.eigenvalues (idx a)))⁻¹ •
-      ∑ j : Fin k, (hG_herm.eigenvectorBasis (idx a)).ofLp j • xv j
-  have hw_inner (a b : Fin s) : ⟪w a, w b⟫ = if a = b then 1 else 0 := by
-    set ia := idx a
-    set ib := idx b
-    have hquad :
-        ⟪∑ j : Fin k, (hG_herm.eigenvectorBasis ia).ofLp j • xv j,
-         ∑ l : Fin k, (hG_herm.eigenvectorBasis ib).ofLp l • xv l⟫ =
-        hG_herm.eigenvalues ib * ⟪hG_herm.eigenvectorBasis ia, hG_herm.eigenvectorBasis ib⟫ := by
-      rw [inner_sum_smul_eq_dotProduct_mulVec, hG_herm.mulVec_eigenvectorBasis ib]
-      sum_ring [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Pi.smul_apply, star_trivial]
-    dsimp only [w]
-    rw [inner_smul_left, inner_smul_right, hquad]
-    simp only [conj_trivial]
-    by_cases hab : a = b
-    · subst hab
-      have hnorm1 : ⟪hG_herm.eigenvectorBasis ia, hG_herm.eigenvectorBasis ia⟫ = 1 := by
-        rw [real_inner_self_eq_norm_sq, hG_herm.eigenvectorBasis.orthonormal.1 ia]
-        norm_num
-      rw [hnorm1, mul_one, ite_eq_left_iff.mpr (fun h => absurd rfl h),
-        ← mul_assoc, ← mul_inv, Real.mul_self_sqrt (hpos a).le]
-      exact inv_mul_cancel₀ (hpos a).ne'
-    · rw [hG_herm.eigenvectorBasis.orthonormal.2 (idx.injective.ne hab)]
-      simp [hab]
-  refine ⟨fun a => ?_, fun {a b} hne => by simpa [hne] using hw_inner a b⟩
-  have h := hw_inner a a
-  simp only [↓reduceIte, real_inner_self_eq_norm_sq] at h
-  nlinarith [norm_nonneg (w a)]
+  rw [orthonormal_iff_ite]
+  intro a b
+  have hinner : ⟪∑ j : Fin k, (hG_herm.eigenvectorBasis (idx a)).ofLp j • xv j,
+      ∑ l : Fin k, (hG_herm.eigenvectorBasis (idx b)).ofLp l • xv l⟫ =
+      if idx a = idx b then hG_herm.eigenvalues (idx a) else 0 := by
+    rw [← Matrix.star_dotProduct_gram_mulVec, hG_herm.mulVec_eigenvectorBasis (idx b),
+      dotProduct_smul, smul_eq_mul, dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct,
+      orthonormal_iff_ite.mp hG_herm.eigenvectorBasis.orthonormal (idx a) (idx b)]
+    split_ifs with h
+    · rw [h, mul_one]
+    · rw [mul_zero]
+  rw [inner_smul_left, inner_smul_right, conj_trivial, hinner]
+  by_cases hab : a = b
+  · subst hab
+    simp only [↓reduceIte]
+    rw [← mul_assoc, ← mul_inv, Real.mul_self_sqrt (hpos a).le, inv_mul_cancel₀ (hpos a).ne']
+  · simp only [hab, idx.injective.ne hab, ↓reduceIte, mul_zero]
 
 /-- Squared Euclidean norm bound for a vector of `k` inner products bounded by `√n / 4`. -/
 private theorem norm_sq_signInner_vec_le {n k : ℕ} (x : Fin k → BitString n) {y : BitString n}
@@ -444,7 +408,8 @@ theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n)
   let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun i => signWord (x i)
   obtain ⟨hG_herm, hG_det, hG_trace⟩ :=
     gramMatrix_det_ge_and_trace_eq x (gramSchmidt_norm_sq_ge_of_proj_le x hproj)
-  have hev_nn := gramMatrix_eigenvalues_nonneg xv hG_herm
+  have hev_nn : ∀ i : Fin k, 0 ≤ hG_herm.eigenvalues i :=
+    (Matrix.posSemidef_gram ℝ xv).eigenvalues_nonneg
   have hsum_ev : ∑ i : Fin k, hG_herm.eigenvalues i = k * n := by
     simpa [hG_trace] using hG_herm.trace_eq_sum_eigenvalues.symm
   have hprod_ev : ((8 / 9 : ℝ) * n) ^ k ≤ ∏ i : Fin k, hG_herm.eigenvalues i := by
