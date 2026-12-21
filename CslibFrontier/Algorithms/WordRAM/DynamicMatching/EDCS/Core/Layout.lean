@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Spec
 public import CslibFrontier.Computability.WordRAM.GhostLoop
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -689,11 +688,13 @@ theorem exec_load_modify_storeHdr_step {w base slot v v' : ℕ} {c : Code .stand
       (∀ i : Fin 48, i ≠ rPtr → i ≠ dst → y.regs i = x.regs i) ∧
       y.mem (base + slot) = v' ∧
       (∀ a, a ≠ base + slot → y.mem a = x.mem a) := by
-  obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadHdr_step (w := w) (base := base)
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadHdr_step (w := w) (base := base)
     (slot := slot) (dst := dst) hdst_b hb hfit_s
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
   rw [hmem] at rv1
-  obtain ⟨_, y, e2, e3, by_, rvy, rry, my, fmy⟩ := exec_set_storeHdr_step hdst_p hdst_b b1
+  obtain ⟨_, y, e2, e3, hrest2⟩ := exec_set_storeHdr_step hdst_p hdst_b b1
     (hstep x1 rv1 rr1) hfit_s
+  obtain ⟨by_, rvy, rry, my, fmy⟩ := hrest2
   exact ⟨y, e1.seq (e2.seq e3), by_, rvy,
     fun i hi1 hi2 => (rry i hi1 hi2).trans (rr1 i hi1 hi2), my,
     fun a ha => (fmy a ha).trans (congrFun m1 a)⟩
@@ -714,10 +715,11 @@ theorem exec_subOne_storeArr_step {w base ptrSlot v val : ℕ}
   have e1 : ExecWithin w (ram[ idx ← idxSrc - rOne ] : Code .standard 48) x (x.set idx v) 1 := by
     simpa using exec_subOne_step (dst := idx) hs h1
       (by simpa using hfit_a.of_le (Nat.le_add_left _ _))
-  obtain ⟨y, e2, by_, rry, my, fmy⟩ := exec_storeArr_step (w := w) (base := base)
+  obtain ⟨y, e2, by_, hrest⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := ptrSlot) (idxVal := v) (val := val) (idx := idx) (src := valReg)
     (x := x.set idx v) hidx_p hval_p (by simp [Data.set, hidx_b.symm, hb]) (by simp [Data.set])
     (by simp [Data.set, hval_i, hval]) hfit_s hfit_a
+  obtain ⟨rry, my, fmy⟩ := hrest
   exact ⟨x.set idx v, y, e1, e2, by_, (rry idx hidx_p).trans (by simp [Data.set]),
     fun i hi1 hi2 => (rry i hi1).trans (by simp [Data.set, hi2]), my, fmy⟩
 
@@ -737,10 +739,10 @@ theorem exec_branch_eqZero_neg_subOne_storeArr {w base ptrSlot aBase v val : ℕ
   have hnc : ¬(Cond.eq idxSrc rZero).Holds x := by
     rw [Cond.holds_eq, hs, h0]
     omega
-  obtain ⟨_, y, e1, e2, by_, hidx, rry, my, fmy⟩ := exec_subOne_storeArr_step
-    hidx_p hidx_b hval_p hval_i hb hs h1 hval hfit_s (hptr ▸ hfit_a)
-  rw [hptr] at my fmy
-  exact ⟨y, (e1.seq e2).branch_neg hnc, by_, hidx, rry, my, fmy⟩
+  obtain ⟨_, y, e1, e2, hrest⟩ := exec_subOne_storeArr_step hidx_p hidx_b hval_p hval_i hb hs h1
+    hval hfit_s (hptr ▸ hfit_a)
+  obtain ⟨hb', hidx', hrr, hw, hfm⟩ := hrest
+  exact ⟨y, (e1.seq e2).branch_neg hnc, hb', hidx', hrr, hptr ▸ hw, hptr ▸ hfm⟩
 
 end Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 

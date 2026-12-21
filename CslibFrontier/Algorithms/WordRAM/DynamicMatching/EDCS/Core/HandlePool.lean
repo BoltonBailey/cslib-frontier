@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Invariants
 
-import CslibFrontier.Tactic.Fits
-import Mathlib.Tactic.Ring
-
 /-!
 # Handle-Pool Allocation and Graph-Adjacency Linking for Dynamic EDCS
 
@@ -123,32 +120,22 @@ theorem edcs_edge_frame_regions {P : Params} {base ft : ℕ} {mem mem' : ℕ →
         (aDegHL P base ≤ a ∧ a < aHeadR P base) ∨
         (aDegHR P base ≤ a ∧ a < aHK P base)) →
       mem' a = mem a := fun a ha => by
-    have ha' := ha
-    dsimp only [aPosHL, aInM, aPosM, aFreeStack, aDegHL, aHeadR, aDegHR, aHK,
-      aAdjHR, aAdjHL, aRightBase, aLeftBase] at ha'
-    exact hframe a
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
-      (by rcases ha' with h1 | h1 | h1 | h1 | h1 | h1 <;> edcs_addr)
+    dsimp only [sBump, sFreeTop, sNumG, aUEnd, aVEnd, aAlive, aInH, aInM, aPrevL, aPosHL, aPosM,
+      aFreeStack, aHeadL, aDegHL, aHeadR, aDegHR, aAdjHL, aAdjHR, aHK, aRightBase, aLeftBase] at *
+    rcases ha with h1 | h1 | h1 | h1 | h1 | h1 <;>
+      exact hframe a (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+        (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   have hne_arr : ∀ (off : ℕ) (h' : Fin P.maxEdges), h' ≠ h →
       (off = aAlive P base ∨ off = aUEnd P base ∨ off = aVEnd P base ∨
         off = aInH P base ∨ off = aInM P base) →
       mem' (off + h'.val) = mem (off + h'.val) := fun off h' hne hoff => by
     have := h'.isLt
     have hneq : h'.val ≠ h.val := fun heq => hne (Fin.ext heq)
-    rcases hoff with rfl | rfl | rfl | rfl | rfl <;>
-      exact hframe _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-        (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
+    rcases hoff with rfl | rfl | rfl | rfl | rfl <;> (
+      dsimp only [sBump, sFreeTop, sNumG, aUEnd, aVEnd, aAlive, aInH, aInM, aPrevL, aPosHL,
+        aFreeStack, aHeadL, aHeadR, aRightBase, aLeftBase] at *
+      exact hframe _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+        (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
   exact
     { hdr := fun a ha => hdisj a (ha.elim Or.inl fun h1 => Or.inr (Or.inl ⟨by omega, h1.2⟩))
       scalars := fun s hs1 hs2 => hdisj (base + s) (Or.inr (Or.inl ⟨by omega, by omega⟩))
@@ -322,12 +309,13 @@ theorem exec_storeEdgeArr_step {P : Params} {w base ptrSlot aBase val : ℕ}
     Nat.mul_le_mul_right _ (by omega)
   have hr : (ptrSlot - 21 + 1) * P.maxEdges = (ptrSlot - 21) * P.maxEdges + P.maxEdges := by ring
   have hh_lt : h.val < P.maxEdges := h.isLt
-  obtain ⟨y, e, by_, rry, my, fmy⟩ := exec_storeArr_step (w := w) (base := base)
+  obtain ⟨y, e, by_, hrest⟩ := exec_storeArr_step (w := w) (base := base)
     (ptrSlot := ptrSlot) (idxVal := h.val) (val := val) (idx := rH) (src := src)
     (by decide) hsrc hb hh hv (hfit_sp.of_le (by edcs_addr))
     (by
       rw [hptr_eq, haddr_eq]
       exact hfit_sp.of_le (by edcs_addr))
+  obtain ⟨rry, my, fmy⟩ := hrest
   rw [hptr_eq] at my fmy
   have hhdr' : HdrInv P base y.mem := hhdr.of_eq fun a ha =>
     fmy a (by
@@ -382,180 +370,155 @@ private def linkGCode : Code .standard 48 :=
 def allocAndLinkGCode : Code .standard 48 :=
   .seq allocHandleCode linkGCode
 
-private structure AllocHandlePost (P : Params) (base : ℕ) (mem mem' : ℕ → ℕ)
+private structure AllocHandlePost (P : Params) (w base : ℕ) (x y : Data 48)
     (h : Fin P.maxEdges) : Prop where
-  alive_h0 : mem (aAlive P base + h.val) = 0
-  bump_mono : mem (base + sBump) ≤ mem' (base + sBump)
-  bump_le : mem' (base + sBump) ≤ P.maxEdges
-  freeTop_le : mem' (base + sFreeTop) ≤ mem' (base + sBump)
-  h_lt_bump : h.val < mem' (base + sBump)
-  freeStack_lt : ∀ i < mem' (base + sFreeTop),
-    mem' (aFreeStack P base + i) < mem' (base + sBump)
-  freeStack_nodup : ∀ i j, i < mem' (base + sFreeTop) → j < mem' (base + sFreeTop) →
-    mem' (aFreeStack P base + i) = mem' (aFreeStack P base + j) → i = j
-  free_iff_ne : ∀ h' : Fin P.maxEdges, h'.val < mem' (base + sBump) → h' ≠ h →
-    (mem (aAlive P base + h'.val) = 0 ↔
-      ∃ i < mem' (base + sFreeTop), mem' (aFreeStack P base + i) = h'.val)
-  freeStack_ne_h : ∀ i < mem' (base + sFreeTop), mem' (aFreeStack P base + i) ≠ h.val
-  frame : ∀ a, a ≠ base + sBump → a ≠ base + sFreeTop → mem' a = mem a
+  exec : ExecWithin w allocHandleCode x y 20
+  base_eq : y.regs rBase = base
+  h_eq : y.regs rH = h.val
+  regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rH → y.regs i = x.regs i
+  alive_h0 : x.mem (aAlive P base + h.val) = 0
+  bump_mono : x.mem (base + sBump) ≤ y.mem (base + sBump)
+  bump_le : y.mem (base + sBump) ≤ P.maxEdges
+  freeTop_le : y.mem (base + sFreeTop) ≤ y.mem (base + sBump)
+  h_lt_bump : h.val < y.mem (base + sBump)
+  freeStack_lt : ∀ i < y.mem (base + sFreeTop),
+    y.mem (aFreeStack P base + i) < y.mem (base + sBump)
+  freeStack_nodup : ∀ i j, i < y.mem (base + sFreeTop) → j < y.mem (base + sFreeTop) →
+    y.mem (aFreeStack P base + i) = y.mem (aFreeStack P base + j) → i = j
+  free_iff_ne : ∀ h' : Fin P.maxEdges, h'.val < y.mem (base + sBump) → h' ≠ h →
+    (x.mem (aAlive P base + h'.val) = 0 ↔
+      ∃ i < y.mem (base + sFreeTop), y.mem (aFreeStack P base + i) = h'.val)
+  freeStack_ne_h : ∀ i < y.mem (base + sFreeTop), y.mem (aFreeStack P base + i) ≠ h.val
+  frame : ∀ a, a ≠ base + sBump → a ≠ base + sFreeTop → y.mem a = x.mem a
 
 private theorem exec_allocHandleCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base))
     {x : Data 48} (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (h1 : x.regs rOne = 1)
     (hhdr : HdrInv P base x.mem) (hp : PoolInv P base x.mem)
     (hfree : ∃ h₀ : Fin P.maxEdges, x.mem (aAlive P base + h₀.val) = 0) :
-    ∃ (y : Data 48) (h : Fin P.maxEdges), ExecWithin w allocHandleCode x y 20 ∧
-      y.regs rBase = base ∧ y.regs rH = h.val ∧
-      (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rH → y.regs i = x.regs i) ∧
-      AllocHandlePost P base x.mem y.mem h := by
+    ∃ (y : Data 48) (h : Fin P.maxEdges), AllocHandlePost P w base x y h := by
   have hfit_sp : Fits w (base + P.space) := hw.of_le (by edcs_addr)
-  obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadHdr_step (w := w) (base := base)
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadHdr_step (w := w) (base := base)
     (slot := sFreeTop) (dst := rVal) (by decide) hb (hfit_sp.of_le (by edcs_addr))
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
   have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide)).trans h0
   have h1_1 : x1.regs rOne = 1 := (rr1 rOne (by decide) (by decide)).trans h1
   by_cases hft0 : x.mem (base + sFreeTop) = 0
-  · -- Branch 1 (`freeTop = 0`): bump-allocate a fresh handle `h = bump`.
-    have hcond : (Cond.eq rVal rZero).Holds x1 := by rw [Cond.holds_eq, rv1, hft0, h0_1]
+  · have hcond : (Cond.eq rVal rZero).Holds x1 := by rw [Cond.holds_eq, rv1, hft0, h0_1]
     have hbump_lt : x.mem (base + sBump) < P.maxEdges := by
       obtain ⟨h₀, hh₀⟩ := hfree
       by_contra hge
-      have hlt : h₀.val < x.mem (base + sBump) := by
-        have := h₀.isLt
-        omega
-      obtain ⟨i, hi, _⟩ := (hp.free_iff h₀ hlt).mp hh₀
+      have := h₀.isLt
+      obtain ⟨_, hi, _⟩ := (hp.free_iff h₀ (by omega)).mp hh₀
       omega
     let h : Fin P.maxEdges := ⟨x.mem (base + sBump), hbump_lt⟩
-    have hal_h : x.mem (aAlive P base + h.val) = 0 := by
-      rcases hp.alive_bool h with h0' | h1'
-      · exact h0'
-      · have := hp.alive_lt_bump h h1'
-        dsimp only [h] at this
-        omega
-    obtain ⟨x2, e2, m2, b2, rh2, rr2⟩ := exec_loadHdr_step (w := w) (base := base)
+    have hal_h : x.mem (aAlive P base + h.val) = 0 :=
+      (hp.alive_bool h).resolve_right fun h1' => Nat.lt_irrefl _ (hp.alive_lt_bump h h1')
+    obtain ⟨x2, e2, m2, hrest2⟩ := exec_loadHdr_step (w := w) (base := base)
       (slot := sBump) (dst := rH) (by decide) b1 (hfit_sp.of_le (by edcs_addr))
+    obtain ⟨b2, rh2, rr2⟩ := hrest2
     rw [m1] at rh2
-    have h1_2 : x2.regs rOne = 1 := (rr2 rOne (by decide) (by decide)).trans h1_1
-    obtain ⟨_, y, e3, e4, by_, _, rry, mby, fmy⟩ := exec_addOne_storeHdr_step (w := w)
+    obtain ⟨_, y, e3, e4, hrest3⟩ := exec_addOne_storeHdr_step (w := w)
       (base := base) (slot := sBump) (v := x.mem (base + sBump)) (dst := rVal) (src := rH)
-      (by decide) (by decide) b2 rh2 h1_2 (hfit_sp.of_le (by
-        dsimp only [Params.space]
-        omega))
+      (by decide) (by decide) b2 rh2 ((rr2 rOne (by decide) (by decide)).trans h1_1)
+      (hfit_sp.of_le ((Nat.succ_le_of_lt hbump_lt).trans (by edcs_addr)))
       (hfit_sp.of_le (by edcs_addr))
-    have hframe : ∀ a, a ≠ base + sBump → y.mem a = x.mem a :=
-      fun a ha => (fmy a ha).trans ((congrFun m2 a).trans (congrFun m1 a))
+    obtain ⟨by_, _, rry, mby, fmy⟩ := hrest3
+    have hframe a (ha : a ≠ base + sBump) : y.mem a = x.mem a :=
+      (fmy a ha).trans ((congrFun m2 a).trans (congrFun m1 a))
     have hft_y : y.mem (base + sFreeTop) = 0 := (hframe _ (by edcs_addr)).trans hft0
-    refine ⟨y, h, (e1.seq ((e2.seq (e3.seq e4)).branch_pos hcond)).mono (by omega), by_,
+    refine ⟨y, h, ⟨(e1.seq ((e2.seq (e3.seq e4)).branch_pos hcond)).mono (by omega), by_,
       (rry rH (by decide) (by decide)).trans rh2,
       fun i hi1 hi2 hi3 => (rry i hi1 hi2).trans ((rr2 i hi1 hi3).trans (rr1 i hi1 hi2)),
-      ⟨hal_h, by omega, by omega, by omega, by
-        dsimp only [h]
-        omega,
-       fun i hi => by omega, fun i _ hi => by omega, ?_, fun i hi => by omega,
-       fun a ha _ => hframe a ha⟩⟩
-    intro h' hlt' hne
+      hal_h, by omega, by omega, by omega, by simp [h, mby],
+      fun _ hi => by omega, fun _ _ hi => by omega, fun h' hlt' hne => ?_,
+      fun _ hi => by omega, fun a ha _ => hframe a ha⟩⟩
     have hlt_old : h'.val < x.mem (base + sBump) := by
       have : h'.val ≠ x.mem (base + sBump) := fun heq => hne (Fin.ext heq)
       omega
     rw [hft_y]
-    constructor
-    · intro h0'
-      obtain ⟨i, hi, _⟩ := (hp.free_iff h' hlt_old).mp h0'
-      omega
-    · rintro ⟨i, hi, _⟩
-      omega
-  · -- Branch 2 (`freeTop > 0`): pop a recycled handle from `freeStack`.
-    have hnc : ¬(Cond.eq rVal rZero).Holds x1 := by
+    refine ⟨fun h0' => ?_, fun ⟨_, hi, _⟩ => by omega⟩
+    obtain ⟨_, hi, _⟩ := (hp.free_iff h' hlt_old).mp h0'
+    omega
+  · have hnc : ¬(Cond.eq rVal rZero).Holds x1 := by
       rw [Cond.holds_eq, rv1, h0_1]
       omega
-    have hft_pos : 1 ≤ x.mem (base + sFreeTop) := by omega
-    set topIdx := x.mem (base + sFreeTop) - 1 with htop_def
+    set topIdx := x.mem (base + sFreeTop) - 1
     have htop_lt : topIdx < x.mem (base + sFreeTop) := by omega
-    have hh_lt_bump : x.mem (aFreeStack P base + topIdx) < x.mem (base + sBump) :=
-      hp.freeStack_lt topIdx htop_lt
-    have hh_lt : x.mem (aFreeStack P base + topIdx) < P.maxEdges :=
-      lt_of_lt_of_le hh_lt_bump hp.bump_le
-    let h : Fin P.maxEdges := ⟨x.mem (aFreeStack P base + topIdx), hh_lt⟩
+    have hh_lt_bump := hp.freeStack_lt topIdx htop_lt
+    let h : Fin P.maxEdges := ⟨x.mem (aFreeStack P base + topIdx), hh_lt_bump.trans_le hp.bump_le⟩
     have hal_h : x.mem (aAlive P base + h.val) = 0 :=
       (hp.free_iff h hh_lt_bump).mpr ⟨topIdx, htop_lt, rfl⟩
-    have htop_lt_me : topIdx < P.maxEdges := by
-      have hft := hp.freeTop_le
-      have hbm := hp.bump_le
-      omega
-    obtain ⟨_, x3, e2, e3, b3, hrv3, rr3, mft3, fm3⟩ := exec_subOne_storeHdr_step (w := w)
+    have htop_lt_me : topIdx < P.maxEdges :=
+      lt_of_lt_of_le htop_lt (hp.freeTop_le.trans hp.bump_le)
+    obtain ⟨_, x3, e2, e3, hrest3⟩ := exec_subOne_storeHdr_step (w := w)
       (base := base) (slot := sFreeTop) (v := x.mem (base + sFreeTop)) (dst := rVal) (src := rVal)
-      (by decide) (by decide) b1 rv1 h1_1 (hfit_sp.of_le (by
-        dsimp only [Params.space]
-        omega))
+      (by decide) (by decide) b1 rv1 h1_1
+      (hfit_sp.of_le (htop_lt_me.le.trans (by edcs_addr)))
       (hfit_sp.of_le (by edcs_addr))
-    have hfs_ptr : x3.mem (base + pFreeStack) = aFreeStack P base := by
-      rw [fm3 _ (by edcs_addr), m1]
-      exact hhdr.hPtr pFreeStack (by decide) (by decide)
-    obtain ⟨y, e4, my, by_, rhy, rry⟩ := exec_loadArr_step (w := w) (base := base)
+    obtain ⟨b3, hrv3, rr3, mft3, fm3⟩ := hrest3
+    have hfs_ptr : x3.mem (base + pFreeStack) = aFreeStack P base :=
+      (fm3 _ (by edcs_addr)).trans (m1.symm ▸ hhdr.hPtr pFreeStack (by decide) (by decide))
+    obtain ⟨y, e4, my, hrest4⟩ := exec_loadArr_step (w := w) (base := base)
       (ptrSlot := pFreeStack) (idxVal := topIdx) (dst := rH) (idx := rVal)
       (by decide) (by decide) b3 hrv3 (hfit_sp.of_le (by edcs_addr))
-      (by
-        rw [hfs_ptr]
-        exact hfit_sp.of_le (by edcs_addr))
-    have hframe : ∀ a, a ≠ base + sFreeTop → y.mem a = x.mem a :=
-      fun a ha => (congrFun my a).trans ((fm3 a ha).trans (congrFun m1 a))
-    have hfs_eq : ∀ i < P.maxEdges, y.mem (aFreeStack P base + i) = x.mem (aFreeStack P base + i) :=
-      fun i _ => hframe _ (by edcs_addr)
+      (hfs_ptr.symm ▸ hfit_sp.of_le (by edcs_addr))
+    obtain ⟨by_, rhy, rry⟩ := hrest4
+    have hframe a (ha : a ≠ base + sFreeTop) : y.mem a = x.mem a :=
+      (congrFun my a).trans ((fm3 a ha).trans (congrFun m1 a))
+    have hfs_eq i (_ : i < P.maxEdges) := hframe (aFreeStack P base + i) (by edcs_addr)
     have hft_y : y.mem (base + sFreeTop) = topIdx := (congrFun my _).trans mft3
     have hbm_y : y.mem (base + sBump) = x.mem (base + sBump) := hframe _ (by edcs_addr)
-    have rhy' : y.regs rH = h.val := by
-      rw [rhy, hfs_ptr, fm3 _ (by edcs_addr), m1]
-    refine ⟨y, h, (e1.seq ((e2.seq (e3.seq e4)).branch_neg hnc)).mono (by omega), by_, rhy',
+    refine ⟨y, h, ⟨(e1.seq ((e2.seq (e3.seq e4)).branch_neg hnc)).mono (by omega), by_,
+      by rw [rhy, hfs_ptr, fm3 _ (by edcs_addr), m1],
       fun i hi1 hi2 hi3 => (rry i hi1 hi3).trans ((rr3 i hi1 hi2).trans (rr1 i hi1 hi2)),
-      ⟨hal_h, hbm_y.ge, hbm_y.symm ▸ hp.bump_le,
-       by
-         have := hp.freeTop_le
-         omega,
-       hbm_y.symm ▸ hh_lt_bump, ?_, ?_, ?_, ?_, fun a _ ha => hframe a ha⟩⟩
-    · intro i hi
-      rw [hft_y] at hi
-      rw [hbm_y, hfs_eq i (by omega)]
-      exact hp.freeStack_lt i (by omega)
-    · intro i j hi hj heq
-      rw [hft_y] at hi hj
-      rw [hfs_eq i (by omega), hfs_eq j (by omega)] at heq
-      exact hp.freeStack_nodup i j (by omega) (by omega) heq
-    · intro h' hlt' hne
-      rw [hbm_y] at hlt'
-      rw [hp.free_iff h' hlt']
-      constructor
-      · rintro ⟨i, hi, heq⟩
-        have hine : i ≠ topIdx := by
-          intro hEq
-          subst hEq
-          exact hne (Fin.ext heq.symm)
-        exact ⟨i, by omega, (hfs_eq i (by omega)).trans heq⟩
-      · rintro ⟨i, hi, heq⟩
-        rw [hft_y] at hi
-        exact ⟨i, by omega, (hfs_eq i (by omega)).symm.trans heq⟩
-    · intro i hi heq
-      rw [hft_y] at hi
-      rw [hfs_eq i (by omega)] at heq
-      have := hp.freeStack_nodup i topIdx (by omega) htop_lt heq
-      omega
+      hal_h, hbm_y.ge, hbm_y.symm ▸ hp.bump_le,
+      hft_y.symm ▸ hbm_y.symm ▸ (Nat.sub_le _ _).trans hp.freeTop_le,
+      hbm_y.symm ▸ hh_lt_bump,
+      fun i hi => by
+        rw [hbm_y, hfs_eq i (by omega)]
+        exact hp.freeStack_lt i (by omega),
+      fun i j hi hj heq => by
+        rw [hfs_eq i (by omega), hfs_eq j (by omega)] at heq
+        exact hp.freeStack_nodup i j (by omega) (by omega) heq,
+      fun h' hlt' hne => by
+        rw [hbm_y] at hlt'
+        rw [hp.free_iff h' hlt', hft_y]
+        exact ⟨fun ⟨i, hi, heq⟩ => ⟨i,
+            Nat.lt_of_le_of_ne (Nat.le_sub_one_of_lt hi) fun hEq =>
+              hne (Fin.ext (hEq ▸ heq).symm),
+            (hfs_eq i (by omega)).trans heq⟩,
+          fun ⟨i, hi, heq⟩ => ⟨i, by omega, (hfs_eq i (by omega)).symm.trans heq⟩⟩,
+      fun i hi heq => by
+        rw [hfs_eq i (by omega)] at heq
+        have := hp.freeStack_nodup i topIdx (by omega) htop_lt heq
+        omega,
+      fun a _ ha => hframe a ha⟩⟩
 
 private theorem edcs_inactive_flag_eq {P : Params} {base aFlag : ℕ} {mem mem' : ℕ → ℕ}
     {h : Fin P.maxEdges}
     (hal_h0 : mem (aAlive P base + h.val) = 0)
-    (hflag_bool : ∀ h' : Fin P.maxEdges, mem (aFlag + h'.val) = 0 ∨ mem (aFlag + h'.val) = 1)
-    (hflag_alive : ∀ h' : Fin P.maxEdges, mem (aFlag + h'.val) = 1 →
+    (hb : ∀ h' : Fin P.maxEdges, mem (aFlag + h'.val) = 0 ∨ mem (aFlag + h'.val) = 1)
+    (ha : ∀ h' : Fin P.maxEdges, mem (aFlag + h'.val) = 1 →
       mem (aAlive P base + h'.val) = 1)
     (hflag_h0 : mem' (aFlag + h.val) = 0)
     (hflag_ne : ∀ h' : Fin P.maxEdges, h' ≠ h → mem' (aFlag + h'.val) = mem (aFlag + h'.val)) :
-    ∀ h' : Fin P.maxEdges, mem' (aFlag + h'.val) = mem (aFlag + h'.val) := by
-  intro h'
-  by_cases hne : h' = h
-  · subst hne
-    rw [hflag_h0]
-    rcases hflag_bool h' with h0 | h1
-    · exact h0.symm
-    · exfalso
-      have := hflag_alive h' h1
-      omega
-  · exact hflag_ne h' hne
+    ∀ h' : Fin P.maxEdges, mem' (aFlag + h'.val) = mem (aFlag + h'.val) := fun h' =>
+  if hne : h' = h then hne ▸ hflag_h0.trans
+    ((hb h).resolve_right fun h1 => Nat.zero_ne_one (hal_h0.symm.trans (ha h h1))).symm
+  else hflag_ne h' hne
+
+private structure DLInsertEdcsRes (P : Params)
+    (w base headPtr prevPtr nextPtr hBase pBase nBase v : ℕ)
+    (vReg : Fin 48) (h : Fin P.maxEdges) (xs : List ℕ) (x y : Data 48) : Prop where
+  exec : ExecWithin w (dlInsertCode headPtr prevPtr nextPtr vReg) x y 32
+  base_eq : y.regs rBase = base
+  regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → y.regs i = x.regs i
+  chain : DLChain (y.mem (hBase + v)) (fun k => y.mem (pBase + k)) (fun k => y.mem (nBase + k))
+    (h.val :: xs)
+  hdr : HdrInv P base y.mem
+  frame : ∀ a, a ≠ hBase + v → a ≠ pBase + h.val → a ≠ nBase + h.val →
+    (∀ y₀ ys, xs = y₀ :: ys → a ≠ pBase + y₀) → y.mem a = x.mem a
+  frame_out : ∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) → y.mem a = x.mem a
 
 private theorem exec_dlInsert_edcs {P : Params}
     {w base headPtr prevPtr nextPtr cap hBase pBase nBase v : ℕ}
@@ -572,28 +535,21 @@ private theorem exec_dlInsert_edcs {P : Params}
     (hxs_lt : ∀ k ∈ xs, k < P.maxEdges) (hnot : h.val ∉ xs)
     (hdl : DLChain (x.mem (hBase + v)) (fun k => x.mem (pBase + k))
       (fun k => x.mem (nBase + k)) xs) :
-    ∃ y, ExecWithin w (dlInsertCode headPtr prevPtr nextPtr vReg) x y 32 ∧
-      y.regs rBase = base ∧
-      (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → y.regs i = x.regs i) ∧
-      DLChain (y.mem (hBase + v)) (fun k => y.mem (pBase + k)) (fun k => y.mem (nBase + k))
-        (h.val :: xs) ∧
-      HdrInv P base y.mem ∧
-      (∀ a, a ≠ hBase + v → a ≠ pBase + h.val → a ≠ nBase + h.val →
-        (∀ y₀ ys, xs = y₀ :: ys → a ≠ pBase + y₀) → y.mem a = x.mem a) ∧
-      (∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) → y.mem a = x.mem a) := by
+    ∃ y, DLInsertEdcsRes P w base headPtr prevPtr nextPtr hBase pBase nBase v vReg h xs x y := by
   have hmem := edcs_dl_addrs_ok hhdr hw hp1_lo hp1_hi hp1_val hp2_lo hp2_hi hp2_val
     hp3_lo hp3_hi hp3_val hp_lo hpn_le hnh_le hh_hi
-  obtain ⟨y, e, by_, rry, hdl', fm⟩ := exec_dlInsertCode hv_ne hb h0 h1 hv_reg
+  obtain ⟨y, e, by_, hrest⟩ := exec_dlInsertCode hv_ne hb h0 h1 hv_reg
     hh_reg hv_lt h.isLt hmem hxs_lt hnot hdl
+  obtain ⟨rry, hdl', fm⟩ := hrest
   have hfm_out : ∀ a, a ≠ hBase + v → ¬(pBase ≤ a ∧ a < nBase + P.maxEdges) →
       y.mem a = x.mem a := fun a ha1 ha2 => by
     have := h.isLt
     exact fm a ha1 (by omega) (by omega) fun y₀ ys heq => by
       have := hxs_lt y₀ (heq ▸ List.mem_cons_self)
       omega
-  exact ⟨y, e, by_, rry, hdl', hhdr.of_eq fun a ha =>
+  exact ⟨y, ⟨e, by_, rry, hdl', hhdr.of_eq fun a ha =>
     hfm_out a (by rcases ha with ⟨_, _⟩ | ⟨_, _⟩ <;> omega)
-      (by rcases ha with ⟨_, _⟩ | ⟨_, _⟩ <;> omega), fm, hfm_out⟩
+      (by rcases ha with ⟨_, _⟩ | ⟨_, _⟩ <;> omega), fm, hfm_out⟩⟩
 
 private theorem pool_list_free_handle {P : Params} {base aEnd aHead aPrev aNext w₀ : ℕ}
     {mem mem' : ℕ → ℕ} {h : Fin P.maxEdges}
@@ -652,47 +608,30 @@ private theorem pool_list_cons_preserve {P : Params} {base cap aEnd aHead aPrev 
   rcases eq_or_ne w' w₀ with rfl | hne
   · refine ⟨h.val :: xs₀, hdl_y, fun k => ?_⟩
     rw [List.mem_cons, hmem₀ k]
-    constructor
-    · rintro (rfl | ⟨h', rfl, hal', hw'⟩)
-      · exact ⟨h, rfl, hy_al, hy_end⟩
-      · have hne_h : h' ≠ h := fun heq => by
-          subst heq
-          omega
-        exact ⟨h', rfl, (hy_al_ne h' hne_h).trans hal', (hy_end_ne h' hne_h).trans hw'⟩
-    · rintro ⟨h', rfl, hal', hw'⟩
-      rcases eq_or_ne h' h with rfl | hne_h
-      · exact Or.inl rfl
-      · rw [hy_al_ne h' hne_h] at hal'
-        rw [hy_end_ne h' hne_h] at hw'
-        exact Or.inr ⟨h', rfl, hal', hw'⟩
+    refine ⟨fun hm => hm.elim (fun e => ⟨h, e.symm, hy_al, hy_end⟩) fun ⟨h', hk, hal', hw'⟩ =>
+        let hne_h : h' ≠ h := fun e => Nat.zero_ne_one (hal_h0.symm.trans (e ▸ hal'))
+        ⟨h', hk, (hy_al_ne h' hne_h).trans hal', (hy_end_ne h' hne_h).trans hw'⟩,
+      fun ⟨h', hk, hal', hw'⟩ => (eq_or_ne h' h).elim (fun e => Or.inl (hk.symm.trans (e ▸ rfl)))
+        fun hne_h => Or.inr ⟨h', hk, (hy_al_ne h' hne_h).symm.trans hal',
+          (hy_end_ne h' hne_h).symm.trans hw'⟩⟩
   · obtain ⟨xs, hdl, hmem⟩ := hlist w'
-    have hxs_disj : ∀ k ∈ xs, k < P.maxEdges ∧ k ≠ h.val ∧ k ∉ xs₀ := fun k hk => by
+    have hxs_disj k (hk : k ∈ xs) : k < P.maxEdges ∧ k ≠ h.val ∧ k ∉ xs₀ := by
       obtain ⟨h', rfl, hal', hw'⟩ := (hmem k).mp hk
-      refine ⟨h'.isLt, fun heq => ?_, fun hm => ?_⟩
-      · have : h' = h := Fin.ext heq
-        subst this
-        omega
-      · obtain ⟨h'', heq, _, hw''⟩ := (hmem₀ h'.val).mp hm
-        have : h'' = h' := Fin.ext heq
-        subst this
-        exact hne (Fin.ext (hw'.symm.trans hw''))
+      exact ⟨h'.isLt, fun heq => Nat.zero_ne_one (hal_h0.symm.trans (Fin.ext heq ▸ hal')),
+        fun hm => by
+          obtain ⟨h'', heq, _, hw''⟩ := (hmem₀ h'.val).mp hm
+          exact hne (Fin.ext (hw'.symm.trans (Fin.ext heq ▸ hw'')))⟩
     refine ⟨xs, hdl.of_mem_eq (hhead_ne w' hne)
-      (fun k hk => hprev_ne k (hxs_disj k hk).1 (hxs_disj k hk).2.1 (hxs_disj k hk).2.2)
-      (fun k hk => hnext_ne k (hxs_disj k hk).1 (hxs_disj k hk).2.1), fun k => ?_⟩
+      (fun k hk => match hxs_disj k hk with | ⟨h1, h2, h3⟩ => hprev_ne k h1 h2 h3)
+      (fun k hk => match hxs_disj k hk with | ⟨h1, h2, _⟩ => hnext_ne k h1 h2), fun k => ?_⟩
     rw [hmem k]
-    constructor
-    · rintro ⟨h', rfl, hal', hw'⟩
-      have hne_h : h' ≠ h := fun heq => by
-        subst heq
-        omega
-      exact ⟨h', rfl, (hy_al_ne h' hne_h).trans hal', (hy_end_ne h' hne_h).trans hw'⟩
-    · rintro ⟨h', rfl, hal', hw'⟩
-      rcases eq_or_ne h' h with rfl | hne_h
-      · rw [hy_end] at hw'
-        exact absurd (Fin.ext hw'.symm) hne
-      · rw [hy_al_ne h' hne_h] at hal'
-        rw [hy_end_ne h' hne_h] at hw'
-        exact ⟨h', rfl, hal', hw'⟩
+    exact ⟨fun ⟨h', hk, hal', hw'⟩ =>
+        let hne_h : h' ≠ h := fun e => Nat.zero_ne_one (hal_h0.symm.trans (e ▸ hal'))
+        ⟨h', hk, (hy_al_ne h' hne_h).trans hal', (hy_end_ne h' hne_h).trans hw'⟩,
+      fun ⟨h', hk, hal', hw'⟩ => (eq_or_ne h' h).elim
+        (fun e => absurd (Fin.ext (hy_end.symm.trans (e ▸ hw'))) hne.symm)
+        fun hne_h => ⟨h', hk, (hy_al_ne h' hne_h).symm.trans hal',
+          (hy_end_ne h' hne_h).symm.trans hw'⟩⟩
 
 private structure AllocAndLinkPost (P : Params) (base : ℕ) (mem mem' : ℕ → ℕ)
     (h : Fin P.maxEdges) (u : Fin P.nL) (v : Fin P.nR) : Prop where
@@ -766,6 +705,51 @@ private theorem allocAndLinkG_post_invs {P : Params} {base : ℕ} {mem mem' : �
   exact ⟨hpres.sub, hpres.matchInv, hhe_none, hhe_upd, hgr_upd, hpres.matching_eq, hpotM,
     hpres.potEpoch_eq⟩
 
+private structure StoreEdgeArrRes (P : Params) (w base ptrSlot aBase val : ℕ)
+    (h : Fin P.maxEdges) (src : Fin 48) (x0 x y : Data 48) : Prop where
+  exec : ExecWithin w (storeArr ptrSlot rH src) x y 5
+  base_eq : y.regs rBase = base
+  regs : ∀ i : Fin 48, i ≠ rPtr → y.regs i = x0.regs i
+  hdr : HdrInv P base y.mem
+  wrote : y.mem (aBase + h.val) = val
+  frame : ∀ a, a ≠ aBase + h.val → y.mem a = x.mem a
+
+private theorem storeEdgeArr_res {P : Params} {w base ptrSlot aBase val : ℕ}
+    {h : Fin P.maxEdges} {src : Fin 48} {x0 x : Data 48}
+    (hrr0 : ∀ i : Fin 48, i ≠ rPtr → x.regs i = x0.regs i)
+    (b0 : x0.regs rBase = base) (hh0 : x0.regs rH = h.val) (hv0 : x0.regs src = val)
+    (hhdr : HdrInv P base x.mem) (hw : Fits w (P.wordBound base))
+    (hptr_lo : 21 ≤ ptrSlot := by decide) (hptr_hi : ptrSlot < 35 := by decide)
+    (hv_ptr : ptrSlotVal P base ptrSlot = aBase := by rfl) (hsrc : src ≠ rPtr := by decide) :
+    ∃ y, StoreEdgeArrRes P w base ptrSlot aBase val h src x0 x y := by
+  obtain ⟨y, e, by_, hrest⟩ := exec_storeEdgeArr_step hptr_lo hptr_hi hv_ptr hsrc
+    ((hrr0 rBase (by decide)).trans b0) ((hrr0 rH (by decide)).trans hh0)
+    ((hrr0 src hsrc).trans hv0) hhdr hw
+  obtain ⟨rry, hhdr', my, fmy⟩ := hrest
+  exact ⟨y, ⟨e, by_, fun i hi => (rry i hi).trans (hrr0 i hi), hhdr', my, fmy⟩⟩
+
+private structure LinkGRes (P : Params) (w base : ℕ) (x1 y : Data 48)
+    (h : Fin P.maxEdges) (u : Fin P.nL) (v : Fin P.nR) (xsL xsR : List ℕ) : Prop where
+  exec : ExecWithin w linkGCode x1 y 105
+  regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → y.regs i = x1.regs i
+  uEnd : y.mem (aUEnd P base + h.val) = u.val
+  vEnd : y.mem (aVEnd P base + h.val) = v.val
+  alive : y.mem (aAlive P base + h.val) = 1
+  inH : y.mem (aInH P base + h.val) = 0
+  inM : y.mem (aInM P base + h.val) = 0
+  numG : y.mem (base + sNumG) = x1.mem (base + sNumG) + 1
+  chainL : DLChain (y.mem (aHeadL P base + u.val))
+    (fun k => y.mem (aPrevL P base + k)) (fun k => y.mem (aNextL P base + k)) (h.val :: xsL)
+  chainR : DLChain (y.mem (aHeadR P base + v.val))
+    (fun k => y.mem (aPrevR P base + k)) (fun k => y.mem (aNextR P base + k)) (h.val :: xsR)
+  frame : ∀ a, a ≠ base + sNumG → a ≠ aUEnd P base + h.val → a ≠ aVEnd P base + h.val →
+    a ≠ aAlive P base + h.val → a ≠ aInH P base + h.val → a ≠ aInM P base + h.val →
+    a ≠ aHeadL P base + u.val → a ≠ aPrevL P base + h.val → a ≠ aNextL P base + h.val →
+    (∀ y₀ ys, xsL = y₀ :: ys → a ≠ aPrevL P base + y₀) →
+    a ≠ aHeadR P base + v.val → a ≠ aPrevR P base + h.val → a ≠ aNextR P base + h.val →
+    (∀ y₀ ys, xsR = y₀ :: ys → a ≠ aPrevR P base + y₀) →
+    y.mem a = x1.mem a
+
 private theorem exec_linkG_raw {P : Params} {w base : ℕ} (hw : Fits w (P.wordBound base))
     {x1 : Data 48} {h : Fin P.maxEdges} {u : Fin P.nL} {v : Fin P.nR}
     {xsL xsR : List ℕ}
@@ -779,153 +763,115 @@ private theorem exec_linkG_raw {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
     (hdlR1 : DLChain (x1.mem (aHeadR P base + v.val))
       (fun k => x1.mem (aPrevR P base + k)) (fun k => x1.mem (aNextR P base + k)) xsR)
     (hng_lt : x1.mem (base + sNumG) < P.maxEdges) :
-    ∃ y : Data 48, ExecWithin w linkGCode x1 y 105 ∧
-      (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → y.regs i = x1.regs i) ∧
-      y.mem (aUEnd P base + h.val) = u.val ∧
-      y.mem (aVEnd P base + h.val) = v.val ∧
-      y.mem (aAlive P base + h.val) = 1 ∧
-      y.mem (aInH P base + h.val) = 0 ∧
-      y.mem (aInM P base + h.val) = 0 ∧
-      y.mem (base + sNumG) = x1.mem (base + sNumG) + 1 ∧
-      DLChain (y.mem (aHeadL P base + u.val))
-        (fun k => y.mem (aPrevL P base + k)) (fun k => y.mem (aNextL P base + k)) (h.val :: xsL) ∧
-      DLChain (y.mem (aHeadR P base + v.val))
-        (fun k => y.mem (aPrevR P base + k)) (fun k => y.mem (aNextR P base + k)) (h.val :: xsR) ∧
-      (∀ a, a ≠ base + sNumG → a ≠ aUEnd P base + h.val → a ≠ aVEnd P base + h.val →
-        a ≠ aAlive P base + h.val → a ≠ aInH P base + h.val → a ≠ aInM P base + h.val →
-        a ≠ aHeadL P base + u.val → a ≠ aPrevL P base + h.val → a ≠ aNextL P base + h.val →
-        (∀ y₀ ys, xsL = y₀ :: ys → a ≠ aPrevL P base + y₀) →
-        a ≠ aHeadR P base + v.val → a ≠ aPrevR P base + h.val → a ≠ aNextR P base + h.val →
-        (∀ y₀ ys, xsR = y₀ :: ys → a ≠ aPrevR P base + y₀) →
-        y.mem a = x1.mem a) := by
+    ∃ y : Data 48, LinkGRes P w base x1 y h u v xsL xsR := by
   have hfit_sp : Fits w (base + P.space) := hw.of_le (by edcs_addr)
   have hh_lt : h.val < P.maxEdges := h.isLt
   have hu_lt := u.isLt
   have hv_lt := v.isLt
   -- Phase 1: Write edge-record fields `(uEnd, vEnd, alive, inH, inM)` at handle `h`.
-  obtain ⟨x2, e2, b2, rr2, hhdr2, mu2, fm2⟩ := exec_storeEdgeArr_step (ptrSlot := pUEnd)
-    (aBase := aUEnd P base) (by decide) (by decide) rfl (by decide) b1 rh1 hu1 hhdr1 hw
-  obtain ⟨x3, e3, b3, rr3, hhdr3, mv3, fm3⟩ := exec_storeEdgeArr_step (ptrSlot := pVEnd)
-    (aBase := aVEnd P base) (by decide) (by decide) rfl (by decide) b2
-    ((rr2 rH (by decide)).trans rh1) ((rr2 rV (by decide)).trans hv1) hhdr2 hw
-  obtain ⟨x4, e4, b4, rr4, hhdr4, mal4, fm4⟩ := exec_storeEdgeArr_step (ptrSlot := pAlive)
-    (aBase := aAlive P base) (by decide) (by decide) rfl (by decide) b3
-    ((rr3 rH (by decide)).trans ((rr2 rH (by decide)).trans rh1))
-    ((rr3 rOne (by decide)).trans ((rr2 rOne (by decide)).trans h1_1)) hhdr3 hw
-  obtain ⟨x5, e5, b5, rr5, hhdr5, mih5, fm5⟩ := exec_storeEdgeArr_step (ptrSlot := pInH)
-    (aBase := aInH P base) (by decide) (by decide) rfl (by decide) b4
-    ((rr4 rH (by decide)).trans ((rr3 rH (by decide)).trans ((rr2 rH (by decide)).trans rh1)))
-    ((rr4 rZero (by decide)).trans ((rr3 rZero (by decide)).trans
-      ((rr2 rZero (by decide)).trans h0_1))) hhdr4 hw
-  obtain ⟨x6, e6, b6, rr6, hhdr6, mim6, fm6⟩ := exec_storeEdgeArr_step (ptrSlot := pInM)
-    (aBase := aInM P base) (by decide) (by decide) rfl (by decide) b5
-    ((rr5 rH (by decide)).trans ((rr4 rH (by decide)).trans
-      ((rr3 rH (by decide)).trans ((rr2 rH (by decide)).trans rh1))))
-    ((rr5 rZero (by decide)).trans ((rr4 rZero (by decide)).trans
-      ((rr3 rZero (by decide)).trans ((rr2 rZero (by decide)).trans h0_1)))) hhdr5 hw
-  have hrr6 : ∀ i : Fin 48, i ≠ rPtr → x6.regs i = x1.regs i := fun i hi =>
-    (rr6 i hi).trans ((rr5 i hi).trans ((rr4 i hi).trans ((rr3 i hi).trans (rr2 i hi))))
-  have hfm6 : ∀ a, a ≠ aUEnd P base + h.val → a ≠ aVEnd P base + h.val →
-      a ≠ aAlive P base + h.val → a ≠ aInH P base + h.val → a ≠ aInM P base + h.val →
-      x6.mem a = x1.mem a := fun a h1 h2 h3 h4 h5 =>
-    (fm6 a h5).trans ((fm5 a h4).trans ((fm4 a h3).trans ((fm3 a h2).trans (fm2 a h1))))
-  -- Phase 2: Prepend `h` onto both `G`-adjacency lists and increment `numG`.
-  have hdlL6 := hdlL1.of_mem_eq
-    (hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun k hk => by
-      have := hxsL_lt k hk
-      exact hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-    (fun k hk => by
-      have := hxsL_lt k hk
-      exact hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr))
-  obtain ⟨x7, e7, b7, rr7, hdlL7, hhdr7, fm7, hfm7_out⟩ := exec_dlInsert_edcs (P := P)
+  obtain ⟨x2, s2⟩ := storeEdgeArr_res (ptrSlot := pUEnd) (aBase := aUEnd P base)
+    (fun _ _ => rfl) b1 rh1 hu1 hhdr1 hw
+  obtain ⟨x3, s3⟩ := storeEdgeArr_res (ptrSlot := pVEnd) (aBase := aVEnd P base)
+    s2.regs b1 rh1 hv1 s2.hdr hw
+  obtain ⟨x4, s4⟩ := storeEdgeArr_res (ptrSlot := pAlive) (aBase := aAlive P base)
+    s3.regs b1 rh1 h1_1 s3.hdr hw
+  obtain ⟨x5, s5⟩ := storeEdgeArr_res (ptrSlot := pInH) (aBase := aInH P base)
+    s4.regs b1 rh1 h0_1 s4.hdr hw
+  obtain ⟨x6, s6⟩ := storeEdgeArr_res (ptrSlot := pInM) (aBase := aInM P base)
+    s5.regs b1 rh1 h0_1 s5.hdr hw
+  have hf a (h1 : a ≠ aUEnd P base + h.val) (h2 : a ≠ aVEnd P base + h.val)
+      (h3 : a ≠ aAlive P base + h.val) (h4 : a ≠ aInH P base + h.val)
+      (h5 : a ≠ aInM P base + h.val) : x6.mem a = x1.mem a :=
+    (s6.frame a h5).trans ((s5.frame a h4).trans ((s4.frame a h3).trans
+      ((s3.frame a h2).trans (s2.frame a h1))))
+  have hfm6_out (a : ℕ) (ha : a < aUEnd P base ∨ aPrevL P base ≤ a ∧ a < aInM P base ∨
+      aPosM P base ≤ a) : x6.mem a = x1.mem a := by
+    dsimp only [aUEnd, aVEnd, aAlive, aInH, aPrevL, aInM, aPosM] at ha hf
+    rcases ha with h | h | h <;> exact hf a (by omega) (by omega) (by omega) (by omega) (by omega)
+  have hdl_in {aB lo hi : ℕ} {ls : List ℕ} (hlt : ∀ k ∈ ls, k < P.maxEdges)
+      (k : ℕ) (hk : k ∈ ls) (h1 : lo ≤ aB := by edcs_addr)
+      (h2 : aB + P.maxEdges ≤ hi := by edcs_addr) : lo ≤ aB + k ∧ aB + k < hi := by
+    have := hlt k hk
+    omega
+  have hdlL6 := hdlL1.of_mem_eq (hfm6_out _ (Or.inr (Or.inr (by edcs_addr))))
+    (fun k hk => hfm6_out _ (Or.inr (Or.inl (hdl_in hxsL_lt (aB := aPrevL P base) k hk))))
+    (fun k hk => hfm6_out _ (Or.inr (Or.inl (hdl_in hxsL_lt (aB := aNextL P base) k hk))))
+  obtain ⟨x7, s7⟩ := exec_dlInsert_edcs (P := P)
     (headPtr := pHeadL) (prevPtr := pPrevL) (nextPtr := pNextL) (cap := P.nL)
     (hBase := aHeadL P base) (pBase := aPrevL P base) (nBase := aNextL P base) (vReg := rU)
-    (by decide) b6 ((hrr6 rZero (by decide)).trans h0_1)
-    ((hrr6 rOne (by decide)).trans h1_1) ((hrr6 rU (by decide)).trans hu1)
-    ((hrr6 rH (by decide)).trans rh1) u.isLt hhdr6 hw
+    (by decide) s6.base_eq ((s6.regs rZero (by decide)).trans h0_1)
+    ((s6.regs rOne (by decide)).trans h1_1) ((s6.regs rU (by decide)).trans hu1)
+    ((s6.regs rH (by decide)).trans rh1) u.isLt s6.hdr hw
     (by decide) (by decide) rfl (by decide) (by decide) rfl (by decide) (by decide) rfl
     (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) hxsL_lt hnotL hdlL6
+  have hrr7 (r : Fin 48) (h1 : r ≠ rPtr := by decide) (h2 : r ≠ rVal := by decide)
+      (h3 : r ≠ rVal2 := by decide) : x7.regs r = x1.regs r :=
+    (s7.regs r h1 h2 h3).trans (s6.regs r h1)
+  have hfm7_R (a : ℕ) (ha : aPrevR P base ≤ a ∧ a < aPosHL P base) : x7.mem a = x1.mem a := by
+    dsimp only [aPrevR, aPosHL] at ha
+    exact (s7.frame_out a (by edcs_addr) (by edcs_addr)).trans
+      (hfm6_out a (Or.inr (Or.inl (by edcs_addr))))
   have hdlR7 := hdlR1.of_mem_eq
-    ((hfm7_out _ (by edcs_addr) (by edcs_addr)).trans
-      (hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)))
-    (fun k hk => by
-      have := hxsR_lt k hk
-      exact (hfm7_out _ (by edcs_addr) (by edcs_addr)).trans
-        (hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)))
-    (fun k hk => by
-      have := hxsR_lt k hk
-      exact (hfm7_out _ (by edcs_addr) (by edcs_addr)).trans
-        (hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)))
-  obtain ⟨x8, e8, b8, rr8, hdlR8, _, fm8, hfm8_out⟩ := exec_dlInsert_edcs (P := P)
+    ((s7.frame_out _ (by edcs_addr) (by edcs_addr)).trans
+      (hfm6_out _ (Or.inr (Or.inr (by edcs_addr)))))
+    (fun k hk => hfm7_R _ (hdl_in hxsR_lt (aB := aPrevR P base) k hk))
+    (fun k hk => hfm7_R _ (hdl_in hxsR_lt (aB := aNextR P base) k hk))
+  obtain ⟨x8, s8⟩ := exec_dlInsert_edcs (P := P)
     (headPtr := pHeadR) (prevPtr := pPrevR) (nextPtr := pNextR) (cap := P.nR)
     (hBase := aHeadR P base) (pBase := aPrevR P base) (nBase := aNextR P base) (vReg := rV)
-    (by decide) b7
-    ((rr7 rZero (by decide) (by decide) (by decide)).trans ((hrr6 rZero (by decide)).trans h0_1))
-    ((rr7 rOne (by decide) (by decide) (by decide)).trans ((hrr6 rOne (by decide)).trans h1_1))
-    ((rr7 rV (by decide) (by decide) (by decide)).trans ((hrr6 rV (by decide)).trans hv1))
-    ((rr7 rH (by decide) (by decide) (by decide)).trans ((hrr6 rH (by decide)).trans rh1))
-    v.isLt hhdr7 hw
+    (by decide) s7.base_eq ((hrr7 rZero).trans h0_1) ((hrr7 rOne).trans h1_1)
+    ((hrr7 rV).trans hv1) ((hrr7 rH).trans rh1) v.isLt s7.hdr hw
     (by decide) (by decide) rfl (by decide) (by decide) rfl (by decide) (by decide) rfl
     (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) hxsR_lt hnotR hdlR7
   have hng_x8 : x8.mem (base + sNumG) = x1.mem (base + sNumG) :=
-    (hfm8_out _ (by edcs_addr) (by edcs_addr)).trans
-      ((hfm7_out _ (by edcs_addr) (by edcs_addr)).trans
-        (hfm6 _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)))
+    (s8.frame_out _ (by edcs_addr) (by edcs_addr)).trans
+      ((s7.frame_out _ (by edcs_addr) (by edcs_addr)).trans (hfm6_out _ (Or.inl (by edcs_addr))))
   have h1_8 : x8.regs rOne = 1 :=
-    (rr8 rOne (by decide) (by decide) (by decide)).trans
-      ((rr7 rOne (by decide) (by decide) (by decide)).trans ((hrr6 rOne (by decide)).trans h1_1))
-  obtain ⟨y, e9, _, _, rry, mngy, fmy⟩ := exec_load_modify_storeHdr_step (w := w) (base := base)
+    (s8.regs rOne (by decide) (by decide) (by decide)).trans ((hrr7 rOne).trans h1_1)
+  have hng_fit : Fits w (x1.mem (base + sNumG) + 1) :=
+    hfit_sp.of_le ((Nat.succ_le_of_lt hng_lt).trans (by edcs_addr))
+  obtain ⟨y, e9, _, _, hrest9⟩ := exec_load_modify_storeHdr_step (w := w) (base := base)
     (slot := sNumG) (v := x1.mem (base + sNumG)) (v' := x1.mem (base + sNumG) + 1)
-    (c := ram[ rVal ← rVal + rOne ]) (dst := rVal) (by decide) (by decide) b8 hng_x8
+    (c := ram[ rVal ← rVal + rOne ]) (dst := rVal) (by decide) (by decide) s8.base_eq hng_x8
     (hfit_sp.of_le (by edcs_addr)) fun _ hv rr =>
-      exec_addOne_step hv ((rr rOne (by decide) (by decide)).trans h1_8)
-        (hfit_sp.of_le (by
-          dsimp only [sNumG] at hng_lt
-          edcs_addr))
-  -- Phase 3: Re-check stored edge fields and doubly-linked chains against the final frame.
-  have he_exec : ExecWithin w linkGCode x1 y 105 :=
-    (e2.seq (e3.seq (e4.seq (e5.seq (e6.seq (e7.seq (e8.seq e9))))))).mono (by omega)
-  clear e2 e3 e4 e5 e6 e7 e8 e9
-  have htail : ∀ a, a ≠ base + sNumG → a ≠ aHeadR P base + v.val →
-      ¬(aPrevR P base ≤ a ∧ a < aNextR P base + P.maxEdges) →
-      a ≠ aHeadL P base + u.val → ¬(aPrevL P base ≤ a ∧ a < aNextL P base + P.maxEdges) →
-      y.mem a = x6.mem a := fun a h1 h2 h3 h4 h5 =>
-    (fmy a h1).trans ((hfm8_out a h2 h3).trans (hfm7_out a h4 h5))
-  have hdlL_y := hdlL7.of_mem_eq
-    ((fmy _ (by edcs_addr)).trans (hfm8_out _ (by edcs_addr) (by edcs_addr)))
-    (fun k hk => by
-      have hk_lt : k < P.maxEdges := by
-        rcases List.mem_cons.mp hk with rfl | hm
-        · exact hh_lt
-        · exact hxsL_lt _ hm
-      exact (fmy _ (by edcs_addr)).trans (hfm8_out _ (by edcs_addr) (by edcs_addr)))
-    (fun k hk => by
-      have hk_lt : k < P.maxEdges := by
-        rcases List.mem_cons.mp hk with rfl | hm
-        · exact hh_lt
-        · exact hxsL_lt _ hm
-      exact (fmy _ (by edcs_addr)).trans (hfm8_out _ (by edcs_addr) (by edcs_addr)))
-  have hdlR_y := hdlR8.of_mem_eq (fmy _ (by edcs_addr))
+      exec_addOne_step hv ((rr rOne (by decide) (by decide)).trans h1_8) hng_fit
+  obtain ⟨rry, mngy, fmy⟩ := hrest9
+  have htail_edge (a : ℕ) (ha : (aUEnd P base ≤ a ∧ a < aPrevL P base) ∨
+      (aInM P base ≤ a ∧ a < aPosM P base)) : y.mem a = x6.mem a := by
+    have hf8 := s8.frame_out
+    have hf7 := s7.frame_out
+    dsimp only [sNumG, aUEnd, aPrevL, aNextL, aPrevR, aNextR, aInM, aPosM, aHeadL, aHeadR,
+      aRightBase, aLeftBase] at ha fmy hf8 hf7
+    rcases ha with ha | ha <;>
+      exact (fmy a (by omega)).trans ((hf8 a (by omega) (by omega)).trans
+        (hf7 a (by omega) (by omega)))
+  have hdlL_out (a : ℕ) (ha : aPrevL P base ≤ a ∧ a < aPrevR P base) : y.mem a = x7.mem a := by
+    dsimp only [aPrevL, aPrevR] at ha
+    exact (fmy a (by edcs_addr)).trans (s8.frame_out a (by edcs_addr) (by edcs_addr))
+  have hdlL_mem k (hk : k ∈ h.val :: xsL) : k < P.maxEdges :=
+    (List.mem_cons.mp hk).elim (· ▸ hh_lt) (hxsL_lt _)
+  have hdlL_y := s7.chain.of_mem_eq
+    ((fmy _ (by edcs_addr)).trans (s8.frame_out _ (by edcs_addr) (by edcs_addr)))
+    (fun k hk => hdlL_out _ (hdl_in hdlL_mem (aB := aPrevL P base) k hk))
+    (fun k hk => hdlL_out _ (hdl_in hdlL_mem (aB := aNextL P base) k hk))
+  have hdlR_y := s8.chain.of_mem_eq (fmy _ (by edcs_addr))
     (fun _ _ => fmy _ (by edcs_addr)) (fun _ _ => fmy _ (by edcs_addr))
-  refine ⟨y, he_exec, fun i hi1 hi2 hi3 =>
-      (rry i hi1 hi2).trans ((rr8 i hi1 hi2 hi3).trans ((rr7 i hi1 hi2 hi3).trans (hrr6 i hi1))),
-    (htail _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)).trans
-      ((fm6 _ (by edcs_addr)).trans ((fm5 _ (by edcs_addr)).trans
-        ((fm4 _ (by edcs_addr)).trans ((fm3 _ (by edcs_addr)).trans mu2)))),
-    (htail _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)).trans
-      ((fm6 _ (by edcs_addr)).trans ((fm5 _ (by edcs_addr)).trans
-        ((fm4 _ (by edcs_addr)).trans mv3))),
-    (htail _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)).trans
-      ((fm6 _ (by edcs_addr)).trans ((fm5 _ (by edcs_addr)).trans mal4)),
-    (htail _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)).trans
-      ((fm6 _ (by edcs_addr)).trans mih5),
-    (htail _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)).trans
-      mim6,
+  exact ⟨y, ⟨(s2.exec.seq (s3.exec.seq (s4.exec.seq (s5.exec.seq (s6.exec.seq
+      (s7.exec.seq (s8.exec.seq e9))))))).mono (by omega),
+    fun i hi1 hi2 hi3 => (rry i hi1 hi2).trans ((s8.regs i hi1 hi2 hi3).trans (hrr7 i hi1 hi2 hi3)),
+    (htail_edge _ (Or.inl (by edcs_addr))).trans ((s6.frame _ (by edcs_addr)).trans
+      ((s5.frame _ (by edcs_addr)).trans ((s4.frame _ (by edcs_addr)).trans
+        ((s3.frame _ (by edcs_addr)).trans s2.wrote)))),
+    (htail_edge _ (Or.inl (by edcs_addr))).trans ((s6.frame _ (by edcs_addr)).trans
+      ((s5.frame _ (by edcs_addr)).trans ((s4.frame _ (by edcs_addr)).trans s3.wrote))),
+    (htail_edge _ (Or.inl (by edcs_addr))).trans ((s6.frame _ (by edcs_addr)).trans
+      ((s5.frame _ (by edcs_addr)).trans s4.wrote)),
+    (htail_edge _ (Or.inl (by edcs_addr))).trans ((s6.frame _ (by edcs_addr)).trans s5.wrote),
+    (htail_edge _ (Or.inr (by edcs_addr))).trans s6.wrote,
     mngy, hdlL_y, hdlR_y,
     fun a h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 =>
-      (fmy a h1).trans ((fm8 a h11 h12 h13 h14).trans ((fm7 a h7 h8 h9 h10).trans
-        (hfm6 a h2 h3 h4 h5 h6)))⟩
+      (fmy a h1).trans ((s8.frame a h11 h12 h13 h14).trans ((s7.frame a h7 h8 h9 h10).trans
+        (hf a h2 h3 h4 h5 h6)))⟩⟩
 
 /-- Execution certificate for `allocAndLinkGCode`: allocates a free handle `h` and links non-present
 edge `(u, v)` into `G` in `≤ 125` `Basis.standard` steps while preserving `HdrInv`, `PoolInv`,
@@ -958,11 +904,11 @@ theorem exec_allocAndLinkGCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
         a ≠ aHeadL P base + u.val → a ≠ aHeadR P base + v.val →
         y.mem a = x.mem a) := by
   -- Phase 1: Allocate handle `h` from `freeStack` or `bump`.
-  obtain ⟨x1, h, e1, b1, rh1, rr1, halloc⟩ := exec_allocHandleCode hw hb h0 h1 hhdr hp hfree
-  have hu1 : x1.regs rU = u.val := (rr1 rU (by decide) (by decide) (by decide)).trans hu
-  have hv1 : x1.regs rV = v.val := (rr1 rV (by decide) (by decide) (by decide)).trans hv
-  have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide) (by decide)).trans h0
-  have h1_1 : x1.regs rOne = 1 := (rr1 rOne (by decide) (by decide) (by decide)).trans h1
+  obtain ⟨x1, h, halloc⟩ := exec_allocHandleCode hw hb h0 h1 hhdr hp hfree
+  have hu1 : x1.regs rU = u.val := (halloc.regs rU (by decide) (by decide) (by decide)).trans hu
+  have hv1 : x1.regs rV = v.val := (halloc.regs rV (by decide) (by decide) (by decide)).trans hv
+  have h0_1 : x1.regs rZero = 0 := (halloc.regs rZero (by decide) (by decide) (by decide)).trans h0
+  have h1_1 : x1.regs rOne = 1 := (halloc.regs rOne (by decide) (by decide) (by decide)).trans h1
   have hhdr1 : HdrInv P base x1.mem := hhdr.of_eq fun a ha =>
     halloc.frame a (by rcases ha with ⟨_, _⟩ | ⟨_, _⟩ <;> edcs_addr)
       (by rcases ha with ⟨_, _⟩ | ⟨_, _⟩ <;> edcs_addr)
@@ -983,155 +929,148 @@ theorem exec_allocAndLinkGCode {P : Params} {w base : ℕ} (hw : Fits w (P.wordB
     halloc.frame _ (by edcs_addr) (by edcs_addr)
   have hng_lt : x1.mem (base + sNumG) < P.maxEdges := by
     rw [hng1, hp.numG_eq]
-    have hnot : h ∉ Finset.univ.filter (fun h' : Fin P.maxEdges =>
-      x.mem (aAlive P base + h'.val) = 1) := by simp [halloc.alive_h0]
-    have hss : Finset.univ.filter (fun h' : Fin P.maxEdges => x.mem (aAlive P base + h'.val) = 1) ⊂
-        Finset.univ :=
-      Finset.ssubset_iff_subset_ne.mpr
-        ⟨Finset.filter_subset _ _, fun heq => hnot (heq.symm ▸ Finset.mem_univ h)⟩
-    simpa using Finset.card_lt_card hss
-  -- Phase 2: Link `(u, v)` into `G` and establish the combined memory frame.
-  obtain ⟨y, e2, hreg_keep, hy_u, hy_v, hy_al, hy_inH, hy_inM, mngy, hdlL_y, hdlR_y, fmy⟩ :=
-    exec_linkG_raw hw b1 h0_1 h1_1 rh1 hu1 hv1 hhdr1 hxsL_lt hnotL hdlL1 hxsR_lt hnotR hdlR1 hng_lt
-  rw [hng1] at mngy
-  have he_exec : ExecWithin w allocAndLinkGCode x y 125 := (e1.seq e2).mono (by omega)
-  clear e1 e2
+    exact (Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr
+      ⟨Finset.filter_subset _ _, fun heq => by
+        have hm : h ∈ Finset.univ.filter fun h' : Fin P.maxEdges =>
+            x.mem (aAlive P base + h'.val) = 1 := by
+          rw [heq]
+          exact Finset.mem_univ h
+        exact Nat.zero_ne_one (halloc.alive_h0.symm.trans (Finset.mem_filter.mp hm).2)⟩)).trans_eq
+      (by simp)
+  obtain ⟨y, sl⟩ := exec_linkG_raw hw halloc.base_eq h0_1 h1_1 halloc.h_eq hu1 hv1 hhdr1
+    hxsL_lt hnotL hdlL1 hxsR_lt hnotR hdlR1 hng_lt
+  have mngy : y.mem (base + sNumG) = x.mem (base + sNumG) + 1 := sl.numG.trans (by rw [hng1])
   have hnot_hd {arr : ℕ} {ls : List ℕ} (hlt : ∀ k ∈ ls, k < P.maxEdges) {a : ℕ}
-      (hout : a < arr ∨ arr + P.maxEdges ≤ a) : ∀ y₀ ys, ls = y₀ :: ys → a ≠ arr + y₀ :=
-    fun y₀ _ heq => by
-      have := hlt y₀ (heq ▸ List.mem_cons_self)
-      omega
-  have hup_a : ∀ a, a ≠ base + sNumG → a ≠ aUEnd P base + h.val → a ≠ aVEnd P base + h.val →
-      a ≠ aAlive P base + h.val → a ≠ aInH P base + h.val → a ≠ aInM P base + h.val →
-      ¬(aPrevL P base ≤ a ∧ a < aPosHL P base) → a ≠ aHeadL P base + u.val →
-      a ≠ aHeadR P base + v.val → y.mem a = x1.mem a := fun a h1 h2 h3 h4 h5 h6 h7 h8 h9 => by
-    dsimp only [aPrevL, aPosHL] at h7
-    exact fmy a h1 h2 h3 h4 h5 h6 h8 (by edcs_addr) (by edcs_addr)
-      (hnot_hd hxsL_lt (by edcs_addr)) h9 (by edcs_addr) (by edcs_addr)
-      (hnot_hd hxsR_lt (by edcs_addr))
-  have hframe_all : ∀ a, a ≠ base + sBump → a ≠ base + sFreeTop → a ≠ base + sNumG →
-      a ≠ aUEnd P base + h.val → a ≠ aVEnd P base + h.val →
-      a ≠ aAlive P base + h.val → a ≠ aInH P base + h.val → a ≠ aInM P base + h.val →
-      ¬(aPrevL P base ≤ a ∧ a < aPosHL P base) →
-      a ≠ aHeadL P base + u.val → a ≠ aHeadR P base + v.val →
-      y.mem a = x.mem a := fun a h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
+      (hout : a < arr ∨ arr + P.maxEdges ≤ a) y₀ ys (heq : ls = y₀ :: ys) : a ≠ arr + y₀ := by
+    have := hlt y₀ (heq ▸ List.mem_cons_self)
+    omega
+  have hup_a a (h1 : a ≠ base + sNumG) (h2 : a ≠ aUEnd P base + h.val)
+      (h3 : a ≠ aVEnd P base + h.val) (h4 : a ≠ aAlive P base + h.val)
+      (h5 : a ≠ aInH P base + h.val) (h6 : a ≠ aInM P base + h.val)
+      (h7 : ¬(aPrevL P base ≤ a ∧ a < aPosHL P base)) (h8 : a ≠ aHeadL P base + u.val)
+      (h9 : a ≠ aHeadR P base + v.val) : y.mem a = x1.mem a := by
+    have hf := sl.frame
+    dsimp only [aPrevL, aNextL, aPrevR, aNextR, aPosHL] at h7 hf
+    exact hf a h1 h2 h3 h4 h5 h6 h8 (by omega) (by omega)
+      (hnot_hd hxsL_lt (by omega)) h9 (by omega) (by omega) (hnot_hd hxsR_lt (by omega))
+  have hframe_all a h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 : y.mem a = x.mem a :=
     (hup_a a h3 h4 h5 h6 h7 h8 h9 h10 h11).trans (halloc.frame a h1 h2)
-  -- Phase 3: Re-establish `HdrInv` and `PoolInv`.
   have hreg := edcs_edge_frame_regions (P := P) (base := base) (ft := 0) (h := h) (u := u) (v := v)
     (Nat.zero_lt_of_lt h.isLt)
     (fun a h1 h2 h3 h4 h5 h6 h7 h8 _ h10 h11 h12 =>
       hframe_all a h1 h2 h3 h4 h5 h6 h7 h8 h10 h11 h12)
-  have hhdr_y : HdrInv P base y.mem := hhdr.of_eq hreg.hdr
-  have hbm_y : y.mem (base + sBump) = x1.mem (base + sBump) :=
-    hup_a _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-  have hft_y : y.mem (base + sFreeTop) = x1.mem (base + sFreeTop) :=
-    hup_a _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-  have hfs_y : ∀ i < P.maxEdges, y.mem (aFreeStack P base + i) = x1.mem (aFreeStack P base + i) :=
-    fun i hi => hup_a _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-      (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
+  have hup_out (a : ℕ) (ha : (base + 8 ≤ a ∧ a < base + 10) ∨
+      (aFreeStack P base ≤ a ∧ a < aHeadL P base)) : y.mem a = x1.mem a := by
+    dsimp only [sNumG, aUEnd, aVEnd, aAlive, aInH, aInM, aPrevL, aPosHL, aFreeStack, aHeadL, aHeadR,
+      aRightBase, aLeftBase] at ha hup_a
+    rcases ha with ha | ha <;>
+      exact hup_a a (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+        (by omega) (by omega) (by omega)
+  have hbm_y : y.mem (base + sBump) = x1.mem (base + sBump) := hup_out _ (Or.inl (by edcs_addr))
+  have hft_y := hup_out (base + sFreeTop) (Or.inl (by edcs_addr))
+  have hfs_y i (hi : i < P.maxEdges) := hup_out (aFreeStack P base + i) (Or.inr (by edcs_addr))
+  have hf_dl {a : ℕ} (ha : aPrevL P base ≤ a ∧ a < aPosHL P base)
+      (h1 : a ≠ aPrevL P base + h.val) (h2 : a ≠ aNextL P base + h.val)
+      (h3 : ∀ y₀ ys, xsL = y₀ :: ys → a ≠ aPrevL P base + y₀)
+      (h4 : a ≠ aPrevR P base + h.val) (h5 : a ≠ aNextR P base + h.val)
+      (h6 : ∀ y₀ ys, xsR = y₀ :: ys → a ≠ aPrevR P base + y₀) : y.mem a = x.mem a := by
+    have hf1 := sl.frame
+    have hf2 := halloc.frame
+    dsimp only [sBump, sFreeTop, sNumG, aUEnd, aVEnd, aAlive, aInH, aInM, aPrevL, aPosHL,
+      aHeadL, aHeadR, aRightBase, aLeftBase] at ha hf1 hf2
+    exact (hf1 a (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+      h1 h2 h3 (by omega) h4 h5 h6).trans (hf2 a (by omega) (by omega))
+  have hhead_ne (a : ℕ) (ha : aHeadL P base ≤ a ∧ a < aDegHL P base ∨
+      aHeadR P base ≤ a ∧ a < aDegHR P base)
+      (hL : a ≠ aHeadL P base + u.val) (hR : a ≠ aHeadR P base + v.val) : y.mem a = x.mem a := by
+    dsimp only [sBump, sFreeTop, sNumG, aUEnd, aVEnd, aAlive, aInH, aInM, aPrevL, aPosHL,
+      aHeadL, aDegHL, aHeadR, aDegHR, aRightBase, aLeftBase] at ha hframe_all
+    rcases ha with ha | ha <;>
+      exact hframe_all a (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+        (by omega) (by omega) (by omega) hL hR
   have hpool_y : PoolInv P base y.mem := by
     refine ⟨hbm_y.symm ▸ hbm_le, hbm_y.symm ▸ hft_y.symm ▸ hft_le,
       fun i hi => hbm_y.symm ▸ (hfs_y i (by omega)).symm ▸ halloc.freeStack_lt i (hft_y ▸ hi),
       fun i j hi hj heq => halloc.freeStack_nodup i j (hft_y ▸ hi) (hft_y ▸ hj)
         ((hfs_y i (by omega)).symm.trans (heq.trans (hfs_y j (by omega)))),
-      fun h' => by
+      fun h' => (eq_or_ne h' h).elim (fun e => Or.inr (e ▸ sl.alive))
+        (fun hne => (hreg.alive_ne h' hne).symm ▸ hp.alive_bool h'),
+      fun h' ha' => hbm_y.symm ▸ (eq_or_ne h' h).elim (· ▸ halloc.h_lt_bump) fun hne =>
+        lt_of_lt_of_le (hp.alive_lt_bump h' (hreg.alive_ne h' hne ▸ ha')) halloc.bump_mono,
+      fun h' hlt' => by
+        rw [hbm_y] at hlt'
         rcases eq_or_ne h' h with rfl | hne
-        · exact Or.inr hy_al
-        · exact (hreg.alive_ne h' hne).symm ▸ hp.alive_bool h',
-      fun h' ha' => by
-        rw [hbm_y]
-        rcases eq_or_ne h' h with rfl | hne
-        · exact halloc.h_lt_bump
-        · exact lt_of_lt_of_le (hp.alive_lt_bump h' (hreg.alive_ne h' hne ▸ ha')) halloc.bump_mono,
-      ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro h' hlt'
-      rw [hbm_y] at hlt'
-      rcases eq_or_ne h' h with rfl | hne
-      · rw [hy_al]
-        exact ⟨fun hc => by omega, fun ⟨i, hi, heq⟩ =>
-          absurd ((hfs_y i (by omega)).symm.trans heq) (halloc.freeStack_ne_h i (hft_y ▸ hi))⟩
-      · rw [hreg.alive_ne h' hne, halloc.free_iff_ne h' hlt' hne, hft_y]
-        exact ⟨fun ⟨i, hi, heq⟩ => ⟨i, hi, (hfs_y i (by omega)).trans heq⟩,
-          fun ⟨i, hi, heq⟩ => ⟨i, hi, (hfs_y i (by omega)).symm.trans heq⟩⟩
-    · intro h' ha'
-      rcases eq_or_ne h' h with rfl | hne
-      · exact ⟨hy_u.symm ▸ u.isLt, hy_v.symm ▸ v.isLt⟩
-      · rw [hreg.uEnd_ne h' hne, hreg.vEnd_ne h' hne]
-        exact hp.ends_lt h' (hreg.alive_ne h' hne ▸ ha')
-    · intro h₁ h₂ ha₁ ha₂ hu12 hv12
-      have hdup : ∀ h' : Fin P.maxEdges, h' ≠ h → y.mem (aAlive P base + h'.val) = 1 →
-          y.mem (aUEnd P base + h'.val) = u.val → y.mem (aVEnd P base + h'.val) = v.val → False :=
-        fun h' hne ha' hu' hv' => by
-          have hG : memGraph P base x.mem (u, v) = true := (memGraph_eq_true_iff u v).mpr
-            ⟨h', hreg.alive_ne h' hne ▸ ha', hreg.uEnd_ne h' hne ▸ hu', hreg.vEnd_ne h' hne ▸ hv'⟩
-          exact Bool.false_ne_true (hnotG.symm.trans hG)
-      by_cases hn1 : h₁ = h <;> by_cases hn2 : h₂ = h
-      · exact hn1.trans hn2.symm
-      · subst hn1
-        exact absurd (hdup h₂ hn2 ha₂ (hu12.symm.trans hy_u) (hv12.symm.trans hy_v)) id
-      · subst hn2
-        exact absurd (hdup h₁ hn1 ha₁ (hu12.trans hy_u) (hv12.trans hy_v)) id
-      · exact hp.simple h₁ h₂ (hreg.alive_ne h₁ hn1 ▸ ha₁) (hreg.alive_ne h₂ hn2 ▸ ha₂)
-          (((hreg.uEnd_ne h₁ hn1).symm.trans hu12).trans (hreg.uEnd_ne h₂ hn2))
-          (((hreg.vEnd_ne h₁ hn1).symm.trans hv12).trans (hreg.vEnd_ne h₂ hn2))
-    · rw [mngy, hp.numG_eq]
-      have hset : (Finset.univ.filter fun h' : Fin P.maxEdges =>
-        y.mem (aAlive P base + h'.val) = 1) =
-          insert h (Finset.univ.filter fun h' : Fin P.maxEdges =>
-            x.mem (aAlive P base + h'.val) = 1) := by
+        · exact ⟨fun hc => absurd (sl.alive.symm.trans hc) (by decide), fun ⟨i, hi, heq⟩ =>
+            absurd ((hfs_y i (by omega)).symm.trans heq) (halloc.freeStack_ne_h i (hft_y ▸ hi))⟩
+        · rw [hreg.alive_ne h' hne, halloc.free_iff_ne h' hlt' hne, hft_y]
+          exact ⟨fun ⟨i, hi, heq⟩ => ⟨i, hi, (hfs_y i (by omega)).trans heq⟩,
+            fun ⟨i, hi, heq⟩ => ⟨i, hi, (hfs_y i (by omega)).symm.trans heq⟩⟩,
+      fun h' ha' => (eq_or_ne h' h).elim (fun e => ⟨e ▸ sl.uEnd.symm ▸ u.isLt,
+          e ▸ sl.vEnd.symm ▸ v.isLt⟩)
+        fun hne => (hreg.uEnd_ne h' hne).symm ▸ (hreg.vEnd_ne h' hne).symm ▸
+          hp.ends_lt h' (hreg.alive_ne h' hne ▸ ha'),
+      fun h₁ h₂ ha₁ ha₂ hu12 hv12 => ?_, ?_,
+      pool_list_cons_preserve hp.listL hmemL sl.chainL halloc.alive_h0 sl.alive sl.uEnd
+        hreg.alive_ne hreg.uEnd_ne
+        (fun u' hne => hhead_ne (aHeadL P base + u'.val) (Or.inl ⟨by omega, by
+            have := u'.isLt
+            edcs_addr⟩)
+          (fun heq => hne (Fin.ext (Nat.add_left_cancel heq))) (by
+            have := u'.isLt
+            edcs_addr))
+        (fun k hk hk_h hk_xs => hf_dl (by edcs_addr) (by omega) (by edcs_addr)
+          (fun y₀ _ heq heq' => hk_xs (heq ▸ (Nat.add_left_cancel heq') ▸ List.mem_cons_self))
+          (by edcs_addr) (by edcs_addr) (hnot_hd hxsR_lt (by edcs_addr)))
+        (fun k hk hk_h => hf_dl (by edcs_addr) (by edcs_addr) (by omega)
+          (hnot_hd hxsL_lt (by edcs_addr)) (by edcs_addr) (by edcs_addr)
+          (hnot_hd hxsR_lt (by edcs_addr))),
+      pool_list_cons_preserve hp.listR hmemR sl.chainR halloc.alive_h0 sl.alive sl.vEnd
+        hreg.alive_ne hreg.vEnd_ne
+        (fun v' hne => hhead_ne (aHeadR P base + v'.val) (Or.inr ⟨by omega, by
+            have := v'.isLt
+            edcs_addr⟩)
+          (by
+            have := v'.isLt
+            edcs_addr)
+          (fun heq => hne (Fin.ext (Nat.add_left_cancel heq))))
+        (fun k hk hk_h hk_xs => hf_dl (by edcs_addr) (by edcs_addr) (by edcs_addr)
+          (hnot_hd hxsL_lt (by edcs_addr)) (by omega) (by edcs_addr)
+          (fun y₀ _ heq heq' => hk_xs (heq ▸ (Nat.add_left_cancel heq') ▸ List.mem_cons_self)))
+        (fun k hk hk_h => hf_dl (by edcs_addr) (by edcs_addr) (by edcs_addr)
+          (hnot_hd hxsL_lt (by edcs_addr)) (by edcs_addr) (by omega)
+          (hnot_hd hxsR_lt (by edcs_addr)))⟩
+    · have hdup (h' : Fin P.maxEdges) (hne : h' ≠ h) (ha' : y.mem (aAlive P base + h'.val) = 1)
+          (hu' : y.mem (aUEnd P base + h'.val) = u.val)
+          (hv' : y.mem (aVEnd P base + h'.val) = v.val) : False :=
+        Bool.false_ne_true (hnotG.symm.trans ((memGraph_eq_true_iff u v).mpr
+          ⟨h', hreg.alive_ne h' hne ▸ ha', hreg.uEnd_ne h' hne ▸ hu', hreg.vEnd_ne h' hne ▸ hv'⟩))
+      rcases eq_or_ne h₁ h with rfl | hn1
+      · exact (eq_or_ne h₂ h₁).elim Eq.symm fun hn2 =>
+          (hdup h₂ hn2 ha₂ (hu12.symm.trans sl.uEnd) (hv12.symm.trans sl.vEnd)).elim
+      · rcases eq_or_ne h₂ h with rfl | hn2
+        · exact (hdup h₁ hn1 ha₁ (hu12.trans sl.uEnd) (hv12.trans sl.vEnd)).elim
+        · exact hp.simple h₁ h₂ (hreg.alive_ne h₁ hn1 ▸ ha₁) (hreg.alive_ne h₂ hn2 ▸ ha₂)
+            (((hreg.uEnd_ne h₁ hn1).symm.trans hu12).trans (hreg.uEnd_ne h₂ hn2))
+            (((hreg.vEnd_ne h₁ hn1).symm.trans hv12).trans (hreg.vEnd_ne h₂ hn2))
+    · rw [mngy, hp.numG_eq, show (Finset.univ.filter fun h' : Fin P.maxEdges =>
+        y.mem (aAlive P base + h'.val) = 1) = insert h (Finset.univ.filter fun h' =>
+          x.mem (aAlive P base + h'.val) = 1) from by
         ext h'
         rcases eq_or_ne h' h with rfl | hne
-        · simp [hy_al]
-        · simp [hne, hreg.alive_ne h' hne]
-      rw [hset, Finset.card_insert_of_notMem (by simp [halloc.alive_h0])]
-    · exact pool_list_cons_preserve hp.listL hmemL hdlL_y halloc.alive_h0 hy_al hy_u
-        hreg.alive_ne hreg.uEnd_ne
-        (fun u' hne => by
-          have := u'.isLt
-          exact hframe_all _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (fun heq => hne (Fin.ext (by omega))) (by edcs_addr))
-        (fun k hk hk_h hk_xs => (fmy _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (by edcs_addr) (by edcs_addr) (by edcs_addr) (by omega) (by edcs_addr)
-          (fun y₀ _ heq heq' => hk_xs (heq ▸ (Nat.add_left_cancel heq') ▸ List.mem_cons_self))
-          (by edcs_addr) (by edcs_addr) (by edcs_addr) (hnot_hd hxsR_lt (by edcs_addr))).trans
-          (halloc.frame _ (by edcs_addr) (by edcs_addr)))
-        (fun k hk hk_h => (fmy _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by omega)
-          (hnot_hd hxsL_lt (by edcs_addr)) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (hnot_hd hxsR_lt (by edcs_addr))).trans (halloc.frame _ (by edcs_addr) (by edcs_addr)))
-    · exact pool_list_cons_preserve hp.listR hmemR hdlR_y halloc.alive_h0 hy_al hy_v
-        hreg.alive_ne hreg.vEnd_ne
-        (fun v' hne => by
-          have := v'.isLt
-          exact hframe_all _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-            (by edcs_addr) (fun heq => hne (Fin.ext (by omega))))
-        (fun k hk hk_h hk_xs => (fmy _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (hnot_hd hxsL_lt (by edcs_addr)) (by edcs_addr) (by omega) (by edcs_addr)
-          (fun y₀ _ heq heq' =>
-            hk_xs (heq ▸ (Nat.add_left_cancel heq') ▸ List.mem_cons_self))).trans
-          (halloc.frame _ (by edcs_addr) (by edcs_addr)))
-        (fun k hk hk_h => (fmy _ (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr) (by edcs_addr)
-          (hnot_hd hxsL_lt (by edcs_addr)) (by edcs_addr) (by edcs_addr) (by omega)
-          (hnot_hd hxsR_lt (by edcs_addr))).trans
-          (halloc.frame _ (by edcs_addr) (by edcs_addr)))
-  -- Phase 4: Re-establish `SubgraphInv`, `MatchInv`, semantic updates, and potentials.
-  have hpost := allocAndLinkG_post_invs hp hsub hm halloc.alive_h0 hy_u hy_v hy_al hy_inH
-    hy_inM mngy hframe_all
-  refine ⟨y, h, he_exec,
-    (hreg_keep rBase (by decide) (by decide) (by decide)).trans b1,
-    (hreg_keep rH (by decide) (by decide) (by decide)).trans rh1,
-    (hreg_keep rU (by decide) (by decide) (by decide)).trans hu1,
-    (hreg_keep rV (by decide) (by decide) (by decide)).trans hv1,
-    (hreg_keep rZero (by decide) (by decide) (by decide)).trans h0_1,
-    (hreg_keep rOne (by decide) (by decide) (by decide)).trans h1_1,
-    hpost.handle_none, hhdr_y, hpool_y, hpost.sub, hpost.matchInv, hpost.handle_upd,
-    hpost.graph_upd, hpost.matching_eq, hy_inH, mngy, hpost.potMaint_eq, hpost.potEpoch_eq,
+        · simp [sl.alive]
+        · simp [hne, hreg.alive_ne h' hne],
+        Finset.card_insert_of_notMem (by simp [halloc.alive_h0])]
+  have hpost := allocAndLinkG_post_invs hp hsub hm halloc.alive_h0 sl.uEnd sl.vEnd sl.alive sl.inH
+    sl.inM mngy hframe_all
+  refine ⟨y, h, (halloc.exec.seq sl.exec).mono (by omega),
+    (sl.regs rBase (by decide) (by decide) (by decide)).trans halloc.base_eq,
+    (sl.regs rH (by decide) (by decide) (by decide)).trans halloc.h_eq,
+    (sl.regs rU (by decide) (by decide) (by decide)).trans hu1,
+    (sl.regs rV (by decide) (by decide) (by decide)).trans hv1,
+    (sl.regs rZero (by decide) (by decide) (by decide)).trans h0_1,
+    (sl.regs rOne (by decide) (by decide) (by decide)).trans h1_1,
+    hpost.handle_none, hhdr.of_eq hreg.hdr, hpool_y, hpost.sub, hpost.matchInv, hpost.handle_upd,
+    hpost.graph_upd, hpost.matching_eq, sl.inH, mngy, hpost.potMaint_eq, hpost.potEpoch_eq,
     hframe_all⟩
 
 end Cslib.Algorithms.WordRAM.DynamicMatching.EDCS

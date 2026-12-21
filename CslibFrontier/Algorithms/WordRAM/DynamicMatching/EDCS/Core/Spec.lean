@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 
-import Mathlib.Tactic.Linarith
-
 /-!
 # Parameters and State-Transition Specification for Dynamic EDCS Matching
 
@@ -211,7 +209,7 @@ theorem balancedParams_approx {nL nR maxEdges invEps : ℕ} (hEps : 1 ≤ invEps
   set g := max 1 (Nat.sqrt (max nL nR) / invEps)
   have hg : 1 ≤ g := le_max_left _ _
   have hblo : P.betaLo = 8 * invEps * g := by
-    change (8 * invEps * g + 2 * g) - 2 * g = 8 * invEps * g
+    dsimp only [P, g, balancedParams, Params.betaLo]
     omega
   have hnum : P.approxNum = 2 * (16 * invEps) * (8 * invEps * g) * (16 * invEps - 1) := by
     unfold Params.approxNum
@@ -231,8 +229,7 @@ theorem balancedParams_approx {nL nR maxEdges invEps : ℕ} (hEps : 1 ≤ invEps
   have hratio : 2 * invEps * P.approxDen ≤ (3 * invEps + 2) * P.approxNum := by
     rw [hnum, hden]
     obtain ⟨e, rfl⟩ : ∃ e, invEps = e + 1 := ⟨invEps - 1, by omega⟩
-    have h16 : 16 * (e + 1) - 1 = 16 * e + 15 := by omega
-    rw [h16]
+    rw [show 16 * (e + 1) - 1 = 16 * e + 15 by omega]
     have hdiff : (3 * (e + 1) + 2) * (2 * (16 * (e + 1)) * (8 * (e + 1) * g) * (16 * e + 15)) =
         2 * (e + 1) * ((16 * (e + 1)) * ((16 * (e + 1) + 1) *
           (2 * (8 * (e + 1) * g + 4 * g) + 8 * (e + 1) * g)) +
@@ -260,124 +257,90 @@ theorem balancedParams_charge_le {nL nR maxEdges invEps : ℕ}
   set s := Nat.sqrt (max nL nR)
   -- Phase 1: Establish scale bounds on `γ`, `β`, `β_scan`, `β⁻`, and `δ_gap`.
   have hs_ge : 1 ≤ s := le_trans hEps hSqrt
-  have hdiv_pos : 1 ≤ s / invEps := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  have hg_eq : P.gamma = s / invEps := Nat.max_eq_right hdiv_pos
+  have hg_eq : P.gamma = s / invEps :=
+    Nat.max_eq_right ((Nat.le_div_iff_mul_le (by omega)).mpr (by omega))
   have hg_pos : 1 ≤ P.gamma := P.hGamma
   have hg_le : P.gamma * invEps ≤ s := hg_eq ▸ Nat.div_mul_le_self s invEps
   have hs_le_2g : s ≤ 2 * P.gamma * invEps := by
-    have hlt := Nat.lt_div_mul_add (a := s) (b := invEps) (by omega)
-    rw [← hg_eq] at hlt
-    nlinarith
+    have hlt := hg_eq ▸ Nat.lt_div_mul_add (a := s) (b := invEps) (by omega)
+    nlinarith only [hlt, hg_pos, hEps]
   have hmax_le : P.maxSide ≤ 4 * s ^ 2 := by
-    change max nL nR ≤ 4 * s ^ 2
     have hlt : max nL nR < (s + 1) * (s + 1) := Nat.lt_succ_sqrt (max nL nR)
-    nlinarith
-  have hbeta_le : P.beta ≤ 12 * s := by
-    change 8 * invEps * P.gamma + 4 * P.gamma ≤ 12 * s
-    nlinarith
-  have hbetaScan_le : P.betaScan ≤ 10 * s := by
-    change 8 * invEps * P.gamma + 2 * P.gamma ≤ 10 * s
-    nlinarith
+    dsimp only [P, balancedParams, Params.maxSide]
+    nlinarith only [hlt, hs_ge]
+  have hbeta_eq : P.beta = 8 * invEps * P.gamma + 4 * P.gamma := rfl
+  have hbetaScan_eq : P.betaScan = 8 * invEps * P.gamma + 2 * P.gamma := rfl
+  have hbeta_le : P.beta ≤ 12 * s := by nlinarith only [hbeta_eq, hg_le, hEps]
+  have hbetaScan_le : P.betaScan ≤ 10 * s := by nlinarith only [hbetaScan_eq, hg_le, hEps]
   have hblo_eq : P.betaLo = 8 * invEps * P.gamma := by
-    change (8 * invEps * P.gamma + 2 * P.gamma) - 2 * P.gamma = 8 * invEps * P.gamma
+    dsimp only [Params.betaLo]
     omega
   have hdg_eq : P.deltaGap = 2 * P.gamma := by
-    change (8 * invEps * P.gamma + 4 * P.gamma) - (8 * invEps * P.gamma + 2 * P.gamma) =
-      2 * P.gamma
+    dsimp only [Params.deltaGap]
     omega
   have he2_pos : 1 ≤ invEps ^ 2 := Nat.one_le_pow 2 invEps (by omega)
   have hes_pos : 1 ≤ invEps * s := Nat.mul_pos hEps hs_ge
   have hunit : 1 ≤ invEps ^ 2 * s := Nat.mul_pos he2_pos hs_ge
-  -- Phase 2: Bound the derived cost multipliers (`cOv`, `cSc`, `kFlip`, `ratioFactor`, `cEpoch`).
-  have hcOv_le : P.cOv ≤ 890 * s := by
-    unfold Params.cOv
-    omega
-  have hcScFull_le : P.cScFull ≤ 340 * s ^ 2 := by
-    unfold Params.cScFull
-    have : 1 ≤ s ^ 2 := Nat.one_le_pow 2 s hs_ge
-    omega
-  have hcSc_le : P.cSc ≤ 690 * (invEps * s) := by
-    unfold Params.cSc
-    have h1 : 340 * s ^ 2 ≤ 680 * (invEps * s) * P.gamma := by
-      have hs2 : s * s ≤ (2 * P.gamma * invEps) * s := Nat.mul_le_mul_right s hs_le_2g
-      have hr1 : s ^ 2 = s * s := sq s
-      have hr2 : 340 * ((2 * P.gamma * invEps) * s) = 680 * (invEps * s) * P.gamma := by ring
-      omega
-    have hgp : P.gamma ≤ s := by
-      have : P.gamma * 1 ≤ P.gamma * invEps := Nat.mul_le_mul_left P.gamma hEps
-      omega
-    have hnum_le : P.cScFull + 80 + P.gamma ≤ (P.gamma + 1) * (689 * (invEps * s)) := by
-      have hr : (P.gamma + 1) * (689 * (invEps * s)) =
-          680 * (invEps * s) * P.gamma + 9 * (invEps * s) * P.gamma + 689 * (invEps * s) := by ring
-      have hss : s ≤ invEps * s := Nat.le_mul_of_pos_left s hEps
-      omega
-    have hdiv_le := Nat.div_le_of_le_mul hnum_le
-    omega
-  have hkFlip_le : P.kFlip ≤ 2200 * invEps ^ 2 := by
-    unfold Params.kFlip
-    rw [hdg_eq]
-    have hs_es : s ≤ invEps * s := Nat.le_mul_of_pos_left s hEps
-    have hmax_bound : max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) ≤ 2100 * (invEps * s) :=
-      max_le (by omega) (by omega)
-    have h1 : 2100 * (invEps * s) ≤ 2100 * invEps ^ 2 * (2 * P.gamma) := by
-      have hm := Nat.mul_le_mul_left (2100 * invEps) hs_le_2g
-      have hr1 : 2100 * (invEps * s) = 2100 * invEps * s := by ring
-      have hr2 : 2100 * invEps * (2 * P.gamma * invEps) = 2100 * invEps ^ 2 * (2 * P.gamma) := by
-        ring
-      omega
-    have h2g_le : 2 * P.gamma ≤ 99 * invEps ^ 2 * (2 * P.gamma) := by
-      simpa only [Nat.one_mul] using Nat.mul_le_mul_right (2 * P.gamma) (show 1 ≤ 99 * invEps ^ 2 by
-        omega)
-    have hnum_le : max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + 2 * P.gamma - 1 ≤
-        (2 * P.gamma) * (2199 * invEps ^ 2) := by
-      have hr : (2 * P.gamma) * (2199 * invEps ^ 2) =
-          2100 * invEps ^ 2 * (2 * P.gamma) + 99 * invEps ^ 2 * (2 * P.gamma) := by ring
-      omega
-    have hdiv_le := Nat.div_le_of_le_mul hnum_le
-    omega
-  have hrf_le : P.ratioFactor ≤ 6 := by
-    unfold Params.ratioFactor
-    have h2b_le : 2 * P.beta + 2 * P.betaLo ≤ 5 * P.betaLo := by
-      rw [hblo_eq]
-      change 2 * (8 * invEps * P.gamma + 4 * P.gamma) + 2 * (8 * invEps * P.gamma) ≤
-        5 * (8 * invEps * P.gamma)
-      have hge : 8 * P.gamma ≤ 8 * invEps * P.gamma := Nat.mul_le_mul_right P.gamma (by omega)
-      omega
-    have hdiv_le : (2 * P.beta + 2 * P.betaLo) / P.betaLo ≤ 5 :=
-      Nat.div_le_of_le_mul (by linarith)
-    omega
-  have hcEpoch_le : P.cEpoch ≤ 5500000 * (invEps ^ 2 * s) := by
-    unfold Params.cEpoch
-    change 40 * (16 * invEps) +
-        (260 * (16 * invEps) + 300) * P.beta * (P.ratioFactor * (16 * invEps) + 1) +
-        64 * (16 * invEps) + 300 ≤ 5500000 * (invEps ^ 2 * s)
-    have hrfR : P.ratioFactor * (16 * invEps) + 1 ≤ 97 * invEps := by
-      have := Nat.mul_le_mul_right (16 * invEps) hrf_le
-      omega
-    have hterm : (260 * (16 * invEps) + 300) * P.beta * (P.ratioFactor * (16 * invEps) + 1) ≤
-        4460 * invEps * (12 * s) * (97 * invEps) :=
-      Nat.mul_le_mul (Nat.mul_le_mul (by omega) hbeta_le) hrfR
-    have hprod : 4460 * invEps * (12 * s) * (97 * invEps) = 5191440 * (invEps ^ 2 * s) := by ring
-    have h2 : invEps ≤ invEps ^ 2 * s := by
-      have hm : invEps * 1 ≤ invEps * (invEps * s) := Nat.mul_le_mul_left invEps hes_pos
-      have hr : invEps * (invEps * s) = invEps ^ 2 * s := by ring
-      omega
-    omega
-  -- Phase 3: Assemble the `insertCharge` and `deleteCharge` bounds.
-  have hs_le_es : s ≤ invEps ^ 2 * s := by
+  have hs_es : s ≤ invEps * s := Nat.le_mul_of_pos_left s hEps
+  have hs_le_e2s : s ≤ invEps ^ 2 * s := by
     simpa only [Nat.one_mul] using Nat.mul_le_mul_right s he2_pos
   have hes_le_e2s : invEps * s ≤ invEps ^ 2 * s := by
     have : invEps ≤ invEps ^ 2 := by
       simpa only [sq, Nat.mul_one] using Nat.mul_le_mul_left invEps hEps
     exact Nat.mul_le_mul_right s this
+  -- Phase 2: Bound the derived cost multipliers (`cOv`, `cSc`, `kFlip`, `ratioFactor`, `cEpoch`).
+  have hcOv_le : P.cOv ≤ 890 * s := by
+    dsimp only [Params.cOv]
+    omega
+  have hcScFull_le : P.cScFull ≤ 340 * s ^ 2 := by
+    dsimp only [Params.cScFull]
+    have : 1 ≤ s ^ 2 := Nat.one_le_pow 2 s hs_ge
+    omega
+  have hcSc_le : P.cSc ≤ 690 * (invEps * s) := by
+    dsimp only [Params.cSc]
+    have hnum_le : P.cScFull + 80 + P.gamma ≤ (P.gamma + 1) * (689 * (invEps * s)) := by
+      nlinarith only [hcScFull_le, hs_le_2g, hg_le, hg_pos, hes_pos, hs_es, hEps]
+    have hdiv_le := Nat.div_le_of_le_mul hnum_le
+    omega
+  have hkFlip_le : P.kFlip ≤ 2200 * invEps ^ 2 := by
+    dsimp only [Params.kFlip]
+    rw [hdg_eq]
+    have hmax_bound : max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) ≤ 2100 * (invEps * s) :=
+      max_le (by omega) (by omega)
+    have hmul_s : invEps * s ≤ 2 * P.gamma * invEps ^ 2 := by nlinarith only [hs_le_2g, hEps]
+    have hnum_le : max (320 + 2 * P.cOv) (320 + 2 * P.cSc + 160) + 2 * P.gamma - 1 ≤
+        (2 * P.gamma) * (2199 * invEps ^ 2) := by
+      have h1 : (2 * P.gamma) * (2199 * invEps ^ 2) = 2199 * (2 * P.gamma * invEps ^ 2) := by ring
+      have h2 : 2 * P.gamma ≤ 2 * P.gamma * invEps ^ 2 := Nat.le_mul_of_pos_right _ he2_pos
+      omega
+    have hdiv_le := Nat.div_le_of_le_mul hnum_le
+    omega
+  have hrf_le : P.ratioFactor ≤ 6 := by
+    dsimp only [Params.ratioFactor]
+    have hdiv_le : (2 * P.beta + 2 * P.betaLo) / P.betaLo ≤ 5 :=
+      Nat.div_le_of_le_mul (by nlinarith only [hbeta_eq, hblo_eq, hEps, hg_pos])
+    omega
+  have hcEpoch_le : P.cEpoch ≤ 5500000 * (invEps ^ 2 * s) := by
+    dsimp only [Params.cEpoch]
+    rw [show P.phasesK = 16 * invEps from rfl, show P.epochR = 16 * invEps from rfl]
+    have hrfR : P.ratioFactor * (16 * invEps) + 1 ≤ 97 * invEps := by nlinarith only [hrf_le, hEps]
+    have hterm : (260 * (16 * invEps) + 300) * P.beta * (P.ratioFactor * (16 * invEps) + 1) ≤
+        5191440 * (invEps ^ 2 * s) := by
+      have h1 := Nat.mul_le_mul (Nat.mul_le_mul (show 260 * (16 * invEps) + 300 ≤ 4460 * invEps by
+        omega) hbeta_le) hrfR
+      have h2 : 4460 * invEps * (12 * s) * (97 * invEps) = 5191440 * (invEps ^ 2 * s) := by ring
+      omega
+    have h2 : invEps ≤ invEps ^ 2 * s := by nlinarith only [hEps, hs_ge]
+    omega
+  -- Phase 3: Assemble the `insertCharge` and `deleteCharge` bounds.
   have h3 : 6000000 * invEps ^ 2 * s = 6000000 * (invEps ^ 2 * s) := by ring
-  constructor
-  · unfold Params.insertCharge
+  refine ⟨?_, ?_⟩
+  · dsimp only [Params.insertCharge]
     have h1 : P.kFlip * (P.beta + P.betaScan) ≤ (2200 * invEps ^ 2) * (22 * s) :=
       Nat.mul_le_mul hkFlip_le (by omega)
     have h2 : (2200 * invEps ^ 2) * (22 * s) = 48400 * (invEps ^ 2 * s) := by ring
     omega
-  · unfold Params.deleteCharge
+  · dsimp only [Params.deleteCharge]
     omega
 
 /-! ## Relational State-Transition Specification -/

@@ -14,7 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Primitives
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.DLList
 
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Representation Invariants, Potentials, and Semantic Bridges for Dynamic EDCS
@@ -543,46 +543,28 @@ private theorem sub_le_of_empty_queue {a b g flag len : ℕ} {Q : ℕ → Prop}
 /-- A quiescent memory state induces a valid `(P.beta, P.betaLo)`-EDCS `memH` of `memGraph`. -/
 theorem QuiescentInv.isEDCS (hq : QuiescentInv P base mem) :
     IsEDCS (memGraph P base mem) (memH P base mem) P.beta P.betaLo := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro ⟨u, v⟩ hH
-    rw [memH_eq_true_iff hq.sub] at hH
-    rw [memGraph_eq_true_iff]
-    obtain ⟨h, hin, hu, hv⟩ := hH
-    exact ⟨h, hq.sub.inH_alive h hin, hu, hv⟩
-  · intro u v hH
-    rw [degLeft_memH_eq hq.pool hq.sub, degRight_memH_eq hq.pool hq.sub]
-    rw [memH_eq_true_iff hq.sub] at hH
-    obtain ⟨h, hin, hu, hv⟩ := hH
+  refine ⟨fun ⟨u, v⟩ hH => ?_, fun u v hH => ?_, fun u v hG hH => ?_⟩
+  · obtain ⟨h, hin, hu, hv⟩ := (memH_eq_true_iff hq.sub u v).mp hH
+    exact (memGraph_eq_true_iff u v).mpr ⟨h, hq.sub.inH_alive h hin, hu, hv⟩
+  · rw [degLeft_memH_eq hq.pool hq.sub, degRight_memH_eq hq.pool hq.sub]
+    obtain ⟨h, hin, hu, hv⟩ := (memH_eq_true_iff hq.sub u v).mp hH
     by_contra hgt
-    have hp1 := hq.maint.p1_queued h (hq.sub.inH_alive h hin) hin (by
-      rw [hu, hv]
-      omega)
-    rw [hu, hv] at hp1
-    rcases hp1 with hovL | hovR
-    · obtain ⟨i, hi, _⟩ := (hq.sub.inOvL_iff u).2.mp hovL
-      rw [hq.ovL_empty] at hi
+    rcases hu ▸ hv ▸ hq.maint.p1_queued h (hq.sub.inH_alive h hin) hin (by
+        rw [hu, hv]
+        omega) with hovL | hovR
+    · obtain ⟨_, hi, _⟩ := (hq.sub.inOvL_iff u).2.mp hovL
+      have := hq.ovL_empty
       omega
-    · obtain ⟨i, hi, _⟩ := (hq.sub.inOvR_iff v).2.mp hovR
-      rw [hq.ovR_empty] at hi
+    · obtain ⟨_, hi, _⟩ := (hq.sub.inOvR_iff v).2.mp hovR
+      have := hq.ovR_empty
       omega
-  · intro u v hG hH
-    rw [degLeft_memH_eq hq.pool hq.sub, degRight_memH_eq hq.pool hq.sub]
-    rw [memGraph_eq_true_iff] at hG
-    obtain ⟨h, hal, hu, hv⟩ := hG
-    have hin0 : mem (aInH P base + h.val) = 0 := by
-      rcases hq.sub.inH_bool h with h0 | h1
-      · exact h0
-      · exfalso
-        have : memH P base mem (u, v) = true :=
-          (memH_eq_true_iff hq.sub u v).mpr ⟨h, h1, hu, hv⟩
-        rw [this] at hH
-        cases hH
-    have hl2 := hq.maint.l2_scan h hal hin0
-    rw [hu, hv] at hl2
-    have hl1L : mem (aScanDegL P base + u.val) - mem (aDegHL P base + u.val) ≤ P.gamma :=
-      sub_le_of_empty_queue hq.scL_empty (hq.sub.inScL_iff u).2 (hq.maint.l1_queuedL u)
-    have hl1R : mem (aScanDegR P base + v.val) - mem (aDegHR P base + v.val) ≤ P.gamma :=
-      sub_le_of_empty_queue hq.scR_empty (hq.sub.inScR_iff v).2 (hq.maint.l1_queuedR v)
+  · rw [degLeft_memH_eq hq.pool hq.sub, degRight_memH_eq hq.pool hq.sub]
+    obtain ⟨h, hal, hu, hv⟩ := (memGraph_eq_true_iff u v).mp hG
+    have hin0 : mem (aInH P base + h.val) = 0 := (hq.sub.inH_bool h).resolve_right fun h1 => by
+      simp [(memH_eq_true_iff hq.sub u v).mpr ⟨h, h1, hu, hv⟩] at hH
+    have hl2 := hu ▸ hv ▸ hq.maint.l2_scan h hal hin0
+    have hl1L := sub_le_of_empty_queue hq.scL_empty (hq.sub.inScL_iff u).2 (hq.maint.l1_queuedL u)
+    have hl1R := sub_le_of_empty_queue hq.scR_empty (hq.sub.inScR_iff v).2 (hq.maint.l1_queuedR v)
     have hgeL := hq.sub.scanDegL_ge u
     have hgeR := hq.sub.scanDegR_ge v
     unfold Params.betaLo
@@ -655,16 +637,12 @@ theorem QuiescentInv.approx_bound (hq : QuiescentInv P base mem) :
       IsMatching (memGraph P base mem) M' →
       P.approxNum * M'.card ≤ P.approxDen * (memMatching P base mem).card := by
   intro M' hM'
-  obtain ⟨G₀, M₀, htau, _, hEp0, hloss, hadd⟩ := hq.epoch.witness
-  have hd_le : (mem (base + sEpochTau) - mem (base + sEpochRem)) * P.epochR ≤ M₀.card := by
-    have h1 : (mem (base + sEpochTau) - mem (base + sEpochRem)) * P.epochR ≤
-        mem (base + sEpochTau) * P.epochR := Nat.mul_le_mul_right _ (Nat.sub_le _ _)
-    have h2 : mem (base + sEpochTau) * P.epochR ≤ M₀.card := by
-      rw [htau]
-      exact Nat.div_mul_le_self _ _
-    exact h1.trans h2
-  have happrox := epoch_approx_preserved P.hR hd_le hloss hadd hEp0 hM'
-  simpa only [Params.approxNum, Params.approxDen] using happrox
+  obtain ⟨G₀, M₀, htau, hrest⟩ := hq.epoch.witness
+  obtain ⟨_, hEp0, hloss, hadd⟩ := hrest
+  have hd_le : (mem (base + sEpochTau) - mem (base + sEpochRem)) * P.epochR ≤ M₀.card :=
+    (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans (htau.symm ▸ Nat.div_mul_le_self _ _)
+  simpa only [Params.approxNum, Params.approxDen] using
+    epoch_approx_preserved P.hR hd_le hloss hadd hEp0 hM'
 
 /-- Extract the certified `AbstractState P` represented by a quiescent memory state. -/
 @[expose] def QuiescentInv.abstractState (hq : QuiescentInv P base mem) : AbstractState P where
@@ -695,42 +673,30 @@ theorem QuiescentInv.numH_le_of_epoch_step
   obtain ⟨M_old, hMold_M, hsplit⟩ := exists_matching_split_old (G₀ := G₀) hMH_G
   have hMH_split : M_H.card ≤ M_old.card + (mem (base + sEpochTau) + 1) :=
     hsplit.trans (Nat.add_le_add_left hG_add _)
-  -- Bound `|M_old| ≤ ratioFactor * |M₀|` from the epoch-start approximation guarantee.
+  have hK := P.hK
+  have hR := P.hR
+  have hblo_pos := P.betaLo_pos
   have hMold_le_rf : M_old.card ≤ P.ratioFactor * M₀.card := by
-    have h0 := hEp0 M_old hMold_M
-    have hK_le : P.phasesK + 1 ≤ 2 * P.phasesK := by
-      have := P.hK
-      omega
-    have hK_pos : 0 < P.phasesK := by
-      have := P.hK
-      omega
-    have hblo_pos : 0 < P.betaLo := P.betaLo_pos
-    have h1 : P.betaLo * M_old.card ≤ (2 * P.beta + P.betaLo) * M₀.card := by
-      apply Nat.le_of_mul_le_mul_left _ (show 0 < 2 * P.phasesK by omega)
-      calc 2 * P.phasesK * (P.betaLo * M_old.card)
-          = 2 * P.phasesK * P.betaLo * M_old.card := by ring
-        _ ≤ (P.phasesK + 1) * (2 * P.beta + P.betaLo) * M₀.card := h0
-        _ ≤ (2 * P.phasesK) * (2 * P.beta + P.betaLo) * M₀.card :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hK_le)
-        _ = 2 * P.phasesK * ((2 * P.beta + P.betaLo) * M₀.card) := by ring
+    have h1 : P.betaLo * M_old.card ≤ (2 * P.beta + P.betaLo) * M₀.card :=
+      Nat.le_of_mul_le_mul_left
+        (calc 2 * P.phasesK * (P.betaLo * M_old.card)
+            = 2 * P.phasesK * P.betaLo * M_old.card := by ring
+          _ ≤ (P.phasesK + 1) * (2 * P.beta + P.betaLo) * M₀.card := hEp0 M_old hMold_M
+          _ ≤ (2 * P.phasesK) * (2 * P.beta + P.betaLo) * M₀.card :=
+              Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
+          _ = 2 * P.phasesK * ((2 * P.beta + P.betaLo) * M₀.card) := by ring)
+        (by omega)
     have hrf : 2 * P.beta + P.betaLo ≤ P.betaLo * P.ratioFactor := by
-      unfold Params.ratioFactor
-      have hlt := Nat.lt_div_mul_add (a := 2 * P.beta + 2 * P.betaLo) (b := P.betaLo) hblo_pos
-      have hr : P.betaLo * ((2 * P.beta + 2 * P.betaLo) / P.betaLo + 1) =
-          (2 * P.beta + 2 * P.betaLo) / P.betaLo * P.betaLo + P.betaLo := by ring
+      have hlt := Nat.lt_div_mul_add (a := 2 * P.beta + 2 * P.betaLo) hblo_pos
+      have hr : P.betaLo * P.ratioFactor =
+          (2 * P.beta + 2 * P.betaLo) / P.betaLo * P.betaLo + P.betaLo := by
+        unfold Params.ratioFactor
+        ring
       omega
-    apply Nat.le_of_mul_le_mul_left _ hblo_pos
-    calc P.betaLo * M_old.card
-        ≤ (2 * P.beta + P.betaLo) * M₀.card := h1
-      _ ≤ (P.betaLo * P.ratioFactor) * M₀.card := Nat.mul_le_mul_right _ hrf
-      _ = P.betaLo * (P.ratioFactor * M₀.card) := by ring
-  -- Bound `|M₀| ≤ epochR * (epochTau + 1)` and combine with König's sparsity bound.
+    exact Nat.le_of_mul_le_mul_left
+      (h1.trans ((Nat.mul_le_mul_right _ hrf).trans (Nat.mul_assoc _ _ _).le)) hblo_pos
   have hM0_le : M₀.card ≤ P.epochR * (mem (base + sEpochTau) + 1) := by
-    have hRpos : 0 < P.epochR := by
-      have := P.hR
-      omega
-    have hlt := Nat.lt_div_mul_add (a := M₀.card) (b := P.epochR) hRpos
-    rw [← htau] at hlt
+    have hlt := htau ▸ Nat.lt_div_mul_add (a := M₀.card) (b := P.epochR) (by omega)
     have hr : P.epochR * (mem (base + sEpochTau) + 1) =
         mem (base + sEpochTau) * P.epochR + P.epochR := by ring
     omega
@@ -761,14 +727,14 @@ theorem HdrInv.of_eq (h : HdrInv P base mem)
   have hpar : ∀ s < 8, mem' (base + s) = mem (base + s) :=
     fun s hs => heq _ (Or.inl ⟨by omega, by omega⟩)
   exact
-    { hNL := (hpar sNL (by edcs_addr)).trans h.hNL
-      hNR := (hpar sNR (by edcs_addr)).trans h.hNR
-      hMaxE := (hpar sMaxE (by edcs_addr)).trans h.hMaxE
-      hBeta := (hpar sBeta (by edcs_addr)).trans h.hBeta
-      hBetaScan := (hpar sBetaScan (by edcs_addr)).trans h.hBetaScan
-      hGamma := (hpar sGamma (by edcs_addr)).trans h.hGamma
-      hPhasesK := (hpar sPhasesK (by edcs_addr)).trans h.hPhasesK
-      hEpochR := (hpar sEpochR (by edcs_addr)).trans h.hEpochR
+    { hNL := (hpar sNL (by decide)).trans h.hNL
+      hNR := (hpar sNR (by decide)).trans h.hNR
+      hMaxE := (hpar sMaxE (by decide)).trans h.hMaxE
+      hBeta := (hpar sBeta (by decide)).trans h.hBeta
+      hBetaScan := (hpar sBetaScan (by decide)).trans h.hBetaScan
+      hGamma := (hpar sGamma (by decide)).trans h.hGamma
+      hPhasesK := (hpar sPhasesK (by decide)).trans h.hPhasesK
+      hEpochR := (hpar sEpochR (by decide)).trans h.hEpochR
       hPtr := fun s hs1 hs2 => (heq _ (Or.inr ⟨by omega, by omega⟩)).trans (h.hPtr s hs1 hs2) }
 
 /-- Read an array base pointer from header slot `s ∈ [21, 57]`. -/
@@ -815,36 +781,33 @@ theorem PoolInv.of_eq (hp : PoolInv P base mem)
     (h4 : ∀ v : Fin P.nR, mem' (aHeadR P base + v.val) = mem (aHeadR P base + v.val)) :
     PoolInv P base mem' := by
   obtain ⟨hbump, hft, hng⟩ := h1
-  have huEq : ∀ h : Fin P.maxEdges, mem' (aUEnd P base + h.val) = mem (aUEnd P base + h.val) :=
-    fun h => match h2 h with | ⟨heq, _⟩ => heq
-  have hvEq : ∀ h : Fin P.maxEdges, mem' (aVEnd P base + h.val) = mem (aVEnd P base + h.val) :=
-    fun h => match h2 h with | ⟨_, heq, _⟩ => heq
-  have halEq : ∀ h : Fin P.maxEdges, mem' (aAlive P base + h.val) = mem (aAlive P base + h.val) :=
-    fun h => match h2 h with | ⟨_, _, heq, _⟩ => heq
-  have hfs : ∀ i < mem (base + sFreeTop),
-      mem' (aFreeStack P base + i) = mem (aFreeStack P base + i) := fun i hi =>
-    match h2 ⟨i, lt_of_lt_of_le hi (hp.freeTop_le.trans hp.bump_le)⟩ with
-    | ⟨_, _, _, _, _, _, _, heq⟩ => heq
-  have hlist : ∀ (headOff prevOff nextOff endOff v : ℕ),
-      mem' (headOff + v) = mem (headOff + v) →
-      (∀ h : Fin P.maxEdges, mem' (prevOff + h.val) = mem (prevOff + h.val)) →
-      (∀ h : Fin P.maxEdges, mem' (nextOff + h.val) = mem (nextOff + h.val)) →
-      (∀ h : Fin P.maxEdges, mem' (endOff + h.val) = mem (endOff + h.val)) →
-      (∃ xs : List ℕ, DLChain (mem (headOff + v)) (fun k => mem (prevOff + k))
+  have huEq h := (h2 h).1
+  have hvEq h := match h2 h with | ⟨_, hv, _⟩ => hv
+  have halEq h := match h2 h with | ⟨_, _, ha, _⟩ => ha
+  have hlinks h := match h2 h with | ⟨_, _, _, hr⟩ => hr
+  have hfs i (hi : i < mem (base + sFreeTop)) :=
+    match hlinks ⟨i, lt_of_lt_of_le hi (hp.freeTop_le.trans hp.bump_le)⟩ with
+    | ⟨_, _, _, _, heq⟩ => heq
+  have hlist (headOff prevOff nextOff endOff v : ℕ)
+      (hhd : mem' (headOff + v) = mem (headOff + v))
+      (hpE : ∀ h : Fin P.maxEdges, mem' (prevOff + h.val) = mem (prevOff + h.val))
+      (hnE : ∀ h : Fin P.maxEdges, mem' (nextOff + h.val) = mem (nextOff + h.val))
+      (heE : ∀ h : Fin P.maxEdges, mem' (endOff + h.val) = mem (endOff + h.val))
+      (hxs : ∃ xs : List ℕ, DLChain (mem (headOff + v)) (fun k => mem (prevOff + k))
           (fun k => mem (nextOff + k)) xs ∧
         (∀ k, k ∈ xs ↔ ∃ h : Fin P.maxEdges,
-          h.val = k ∧ mem (aAlive P base + h.val) = 1 ∧ mem (endOff + h.val) = v)) →
+          h.val = k ∧ mem (aAlive P base + h.val) = 1 ∧ mem (endOff + h.val) = v)) :
       ∃ xs : List ℕ, DLChain (mem' (headOff + v)) (fun k => mem' (prevOff + k))
           (fun k => mem' (nextOff + k)) xs ∧
         (∀ k, k ∈ xs ↔ ∃ h : Fin P.maxEdges,
-          h.val = k ∧ mem' (aAlive P base + h.val) = 1 ∧ mem' (endOff + h.val) = v) :=
-    fun _ _ _ _ _ hhd hpE hnE heE ⟨xs, hdl, hmem⟩ =>
-      ⟨xs, hdl.of_mem_eq hhd
-        (fun k hk => match (hmem k).mp hk with | ⟨h, hk', _⟩ => hk' ▸ hpE h)
-        (fun k hk => match (hmem k).mp hk with | ⟨h, hk', _⟩ => hk' ▸ hnE h),
-       fun k => (hmem k).trans
-        ⟨fun ⟨h, hk, ha, he⟩ => ⟨h, hk, (halEq h).trans ha, (heE h).trans he⟩,
-         fun ⟨h, hk, ha, he⟩ => ⟨h, hk, (halEq h).symm.trans ha, (heE h).symm.trans he⟩⟩⟩
+          h.val = k ∧ mem' (aAlive P base + h.val) = 1 ∧ mem' (endOff + h.val) = v) := by
+    obtain ⟨xs, hdl, hmem⟩ := hxs
+    exact ⟨xs, hdl.of_mem_eq hhd
+      (fun k hk => match (hmem k).mp hk with | ⟨h, hk', _⟩ => hk' ▸ hpE h)
+      (fun k hk => match (hmem k).mp hk with | ⟨h, hk', _⟩ => hk' ▸ hnE h),
+     fun k => (hmem k).trans
+      ⟨fun ⟨h, hk, ha, he⟩ => ⟨h, hk, (halEq h).trans ha, (heE h).trans he⟩,
+       fun ⟨h, hk, ha, he⟩ => ⟨h, hk, (halEq h).symm.trans ha, (heE h).symm.trans he⟩⟩⟩
   refine ⟨hbump.symm ▸ hp.bump_le, hbump.symm ▸ hft.symm ▸ hp.freeTop_le,
     fun i hi => hbump.symm ▸ (hfs i (hft ▸ hi)).symm ▸ hp.freeStack_lt i (hft ▸ hi),
     fun i j hi hj heq => hp.freeStack_nodup i j (hft ▸ hi) (hft ▸ hj)
@@ -862,15 +825,12 @@ theorem PoolInv.of_eq (hp : PoolInv P base mem)
       (((huEq h₁).symm.trans hu).trans (huEq h₂)) (((hvEq h₁).symm.trans hv).trans (hvEq h₂)),
     by
       rw [hng, hp.numG_eq]
-      congr 1
-      ext h
-      simp [halEq h],
-    fun u => hlist _ _ _ _ u.val (h3 u)
-      (fun h => match h2 h with | ⟨_, _, _, heq, _⟩ => heq)
-      (fun h => match h2 h with | ⟨_, _, _, _, heq, _⟩ => heq) huEq (hp.listL u),
+      exact congrArg Finset.card (Finset.filter_congr fun h _ => by rw [halEq h]),
+    fun u => hlist _ _ _ _ u.val (h3 u) (fun h => (hlinks h).1)
+      (fun h => match hlinks h with | ⟨_, hn, _⟩ => hn) huEq (hp.listL u),
     fun v => hlist _ _ _ _ v.val (h4 v)
-      (fun h => match h2 h with | ⟨_, _, _, _, _, heq, _⟩ => heq)
-      (fun h => match h2 h with | ⟨_, _, _, _, _, _, heq, _⟩ => heq) hvEq (hp.listR v)⟩
+      (fun h => match hlinks h with | ⟨_, _, hp', _⟩ => hp')
+      (fun h => match hlinks h with | ⟨_, _, _, hn, _⟩ => hn) hvEq (hp.listR v)⟩
 
 /-- Transfer `SubgraphInv` across memories agreeing on the EDCS subgraph, active-list, and
 work-stack regions. -/
@@ -893,20 +853,16 @@ theorem SubgraphInv.of_eq
     (hL : ∀ a, aDegHL P base ≤ a → a < aHeadR P base → mem' a = mem a)
     (hR : ∀ a, aDegHR P base ≤ a → a < aHK P base → mem' a = mem a) :
     SubgraphInv P base mem' := by
-  obtain ⟨hnumH, hactLC, hactRC, hovLL, hovRL, hscLL, hscRL⟩ := hscal
-  have hL_arr : ∀ (off : ℕ), aDegHL P base ≤ off → off + P.nL ≤ aHeadR P base →
-      ∀ i < P.nL, mem' (off + i) = mem (off + i) :=
-    fun off h1 h2 i hi => hL _ (by omega) (by omega)
-  have hR_arr : ∀ (off : ℕ), aDegHR P base ≤ off → off + P.nR ≤ aHK P base →
-      ∀ i < P.nR, mem' (off + i) = mem (off + i) :=
-    fun off h1 h2 i hi => hR _ (by omega) (by omega)
-  have hR_adj : ∀ (off cap : ℕ), aDegHR P base ≤ off → off + cap * P.betaScan ≤ aHK P base →
-      ∀ (u : Fin cap) (p : ℕ), p < P.betaScan →
-        mem' (off + u.val * P.betaScan + p) = mem (off + u.val * P.betaScan + p) := by
-    intro off cap h1 h2 u p hp_lt
-    have hmul : (u.val + 1) * P.betaScan ≤ cap * P.betaScan := Nat.mul_le_mul_right _ u.isLt
-    have hr : (u.val + 1) * P.betaScan = u.val * P.betaScan + P.betaScan := by ring
-    exact hR _ (by omega) (by omega)
+  obtain ⟨hnumH, hactLC, hactRC, hst_lens⟩ := hscal
+  obtain ⟨hovLL, hovRL, hscLL, hscRL⟩ := hst_lens
+  have hL_arr (off : ℕ) (h1 : aDegHL P base ≤ off) (h2 : off + P.nL ≤ aHeadR P base) i
+      (hi : i < P.nL) : mem' (off + i) = mem (off + i) := hL _ (by omega) (by omega)
+  have hR_arr (off : ℕ) (h1 : aDegHR P base ≤ off) (h2 : off + P.nR ≤ aHK P base) i
+      (hi : i < P.nR) : mem' (off + i) = mem (off + i) := hR _ (by omega) (by omega)
+  have hR_adj (off cap : ℕ) (h1 : aDegHR P base ≤ off) (h2 : off + cap * P.betaScan ≤ aHK P base)
+      (u : Fin cap) (p : ℕ) (hp_lt : p < P.betaScan) :
+      mem' (off + u.val * P.betaScan + p) = mem (off + u.val * P.betaScan + p) :=
+    hR _ (by omega) (by stride_omega)
   have hdL (u : Fin P.nL) := hL_arr (aDegHL P base) (by edcs_addr) (by edcs_addr) u.val u.isLt
   have hdR (v : Fin P.nR) := hR_arr (aDegHR P base) (by edcs_addr) (by edcs_addr) v.val v.isLt
   have hsL (u : Fin P.nL) := hL_arr (aScanDegL P base) (by edcs_addr) (by edcs_addr) u.val u.isLt
@@ -940,9 +896,8 @@ theorem SubgraphInv.of_eq
   have hscR := hst ⟨hs.scRLen_le, hs.scR_mem, hs.scR_nodup, fun v hv => hs.inScR_iff ⟨v, hv⟩⟩
     hscRL (hR_arr _ (by edcs_addr) (by edcs_addr)) (hR_arr _ (by edcs_addr) (by edcs_addr))
   refine ⟨fun h => (hinH h).symm ▸ hs.inH_bool h,
-    fun h hh => by
-      obtain ⟨hal, _⟩ := hinH_edge h ((hinH h).symm.trans hh)
-      exact hal.trans (hs.inH_alive h ((hinH h).symm.trans hh)),
+    fun h hh => (hinH_edge h ((hinH h).symm.trans hh)).1.trans
+      (hs.inH_alive h ((hinH h).symm.trans hh)),
     by
       rw [hnumH, hs.numH_eq]
       exact congrArg Finset.card (Finset.filter_congr fun h _ => by rw [hinH h]),
@@ -952,31 +907,29 @@ theorem SubgraphInv.of_eq
     fun v => (hdR v).symm ▸ (hsR v).symm ▸ hs.scanDegR_ge v,
     fun v => (hsR v).symm ▸ hs.scanDegR_le v,
     fun u p hp_lt => by
-      rw [hdL u] at hp_lt
-      obtain ⟨h, ha, hh, hu, hpos⟩ := hs.adjHL_valid u p hp_lt
+      obtain ⟨h, ha, hh, hu, hpos⟩ := hs.adjHL_valid u p (hdL u ▸ hp_lt)
       obtain ⟨_, heu, _, hepL, _⟩ := hinH_edge h hh
-      exact ⟨h, (hadjL u p (lt_of_lt_of_le hp_lt (hs.degHL_le u))).trans ha,
+      exact ⟨h, (hadjL u p (lt_of_lt_of_le (hdL u ▸ hp_lt) (hs.degHL_le u))).trans ha,
         (hinH h).trans hh, heu.trans hu, hepL.trans hpos⟩,
     fun h hh => by
-      have hh' : mem (aInH P base + h.val) = 1 := (hinH h).symm.trans hh
+      have hh' := (hinH h).symm.trans hh
       obtain ⟨_, heu, _, hepL, _⟩ := hinH_edge h hh'
       have hpos := hs.posHL_valid h hh'
-      have hu_lt : mem (aUEnd P base + h.val) < P.nL := (hp.ends_lt h (hs.inH_alive h hh')).1
+      have hu_lt := (hp.ends_lt h (hs.inH_alive h hh')).1
       dsimp only
       rw [heu, hepL, hdL ⟨_, hu_lt⟩,
         hadjL ⟨_, hu_lt⟩ _ (lt_of_lt_of_le hpos.1 (hs.degHL_le ⟨_, hu_lt⟩))]
       exact hpos,
     fun v p hp_lt => by
-      rw [hdR v] at hp_lt
-      obtain ⟨h, ha, hh, hv, hpos⟩ := hs.adjHR_valid v p hp_lt
+      obtain ⟨h, ha, hh, hv, hpos⟩ := hs.adjHR_valid v p (hdR v ▸ hp_lt)
       obtain ⟨_, _, hev, _, hepR⟩ := hinH_edge h hh
-      exact ⟨h, (hadjR v p (lt_of_lt_of_le hp_lt (hs.degHR_le v))).trans ha,
+      exact ⟨h, (hadjR v p (lt_of_lt_of_le (hdR v ▸ hp_lt) (hs.degHR_le v))).trans ha,
         (hinH h).trans hh, hev.trans hv, hepR.trans hpos⟩,
     fun h hh => by
-      have hh' : mem (aInH P base + h.val) = 1 := (hinH h).symm.trans hh
+      have hh' := (hinH h).symm.trans hh
       obtain ⟨_, _, hev, _, hepR⟩ := hinH_edge h hh'
       have hpos := hs.posHR_valid h hh'
-      have hv_lt : mem (aVEnd P base + h.val) < P.nR := (hp.ends_lt h (hs.inH_alive h hh')).2
+      have hv_lt := (hp.ends_lt h (hs.inH_alive h hh')).2
       dsimp only
       rw [hev, hepR, hdR ⟨_, hv_lt⟩,
         hadjR ⟨_, hv_lt⟩ _ (lt_of_lt_of_le hpos.1 (hs.degHR_le ⟨_, hv_lt⟩))]
@@ -1005,43 +958,35 @@ theorem MatchInv.of_eq (hm : MatchInv P base mem)
     (hmL : ∀ u : Fin P.nL, mem' (aMatchL P base + u.val) = mem (aMatchL P base + u.val))
     (hmR : ∀ v : Fin P.nR, mem' (aMatchR P base + v.val) = mem (aMatchR P base + v.val)) :
     MatchInv P base mem' := by
-  have hmem_iff : ∀ (u : Fin P.nL) (v : Fin P.nR),
+  have hmem_iff (u : Fin P.nL) (v : Fin P.nR) :
       (∃ h : Fin P.maxEdges, mem (aInM P base + h.val) = 1 ∧
         mem (aUEnd P base + h.val) = u.val ∧ mem (aVEnd P base + h.val) = v.val) ↔
       (∃ h : Fin P.maxEdges, mem' (aInM P base + h.val) = 1 ∧
         mem' (aUEnd P base + h.val) = u.val ∧ mem' (aVEnd P base + h.val) = v.val) :=
-    fun u v =>
-      ⟨fun ⟨h, hh, hu, hv⟩ => by
-        obtain ⟨_, heu, hev, _⟩ := hM_edge h hh
-        exact ⟨h, (hinM h).trans hh, heu.trans hu, hev.trans hv⟩,
-       fun ⟨h, hh, hu, hv⟩ => by
-        have hh' := (hinM h).symm.trans hh
-        obtain ⟨_, heu, hev, _⟩ := hM_edge h hh'
-        exact ⟨h, hh', heu.symm.trans hu, hev.symm.trans hv⟩⟩
-  have huniq : ∀ (f f' : Fin P.maxEdges → ℕ),
-      (∀ h, mem (aInM P base + h.val) = 1 → f' h = f h) →
-      (∀ h₁ h₂, mem (aInM P base + h₁.val) = 1 → mem (aInM P base + h₂.val) = 1 →
-        f h₁ = f h₂ → h₁ = h₂) →
-      ∀ h₁ h₂, mem' (aInM P base + h₁.val) = 1 → mem' (aInM P base + h₂.val) = 1 →
-        f' h₁ = f' h₂ → h₁ = h₂ := by
-    intro f f' hfeq hu h₁ h₂ h1 h2 heq
-    have h1' := (hinM h₁).symm.trans h1
-    have h2' := (hinM h₂).symm.trans h2
-    exact hu h₁ h₂ h1' h2' (((hfeq h₁ h1').symm.trans heq).trans (hfeq h₂ h2'))
+    ⟨fun ⟨h, hh, hu, hv⟩ => match hM_edge h hh with
+      | ⟨_, heu, hev, _⟩ => ⟨h, (hinM h).trans hh, heu.trans hu, hev.trans hv⟩,
+     fun ⟨h, hh, hu, hv⟩ => match hM_edge h ((hinM h).symm.trans hh) with
+      | ⟨_, heu, hev, _⟩ => ⟨h, (hinM h).symm.trans hh, heu.symm.trans hu, hev.symm.trans hv⟩⟩
+  have huniq (f f' : Fin P.maxEdges → ℕ)
+      (hfeq : ∀ h, mem (aInM P base + h.val) = 1 → f' h = f h)
+      (hu : ∀ h₁ h₂, mem (aInM P base + h₁.val) = 1 → mem (aInM P base + h₂.val) = 1 →
+        f h₁ = f h₂ → h₁ = h₂)
+      h₁ h₂ (h1 : mem' (aInM P base + h₁.val) = 1) (h2 : mem' (aInM P base + h₂.val) = 1)
+      (heq : f' h₁ = f' h₂) :=
+    hu h₁ h₂ ((hinM h₁).symm.trans h1) ((hinM h₂).symm.trans h2)
+      (((hfeq h₁ ((hinM h₁).symm.trans h1)).symm.trans heq).trans
+        (hfeq h₂ ((hinM h₂).symm.trans h2)))
   exact
     { inM_bool := fun h => (hinM h).symm ▸ hm.inM_bool h
-      inM_alive := fun h hh => by
-        have hh' := (hinM h).symm.trans hh
-        obtain ⟨hal, _⟩ := hM_edge h hh'
-        exact hal.trans (hm.inM_alive h hh')
+      inM_alive := fun h hh => (hM_edge h ((hinM h).symm.trans hh)).1.trans
+        (hm.inM_alive h ((hinM h).symm.trans hh))
       matchCard_le := hmc.symm ▸ hm.matchCard_le
       matchEdges_valid := fun i hi => by
-        rw [hmc] at hi
-        obtain ⟨h, hme', hin', hpm'⟩ := hm.matchEdges_valid i hi
+        obtain ⟨h, hme', hin', hpm'⟩ := hm.matchEdges_valid i (hmc ▸ hi)
         obtain ⟨_, _, _, hpm_eq⟩ := hM_edge h hin'
-        exact ⟨h, (hme i hi).trans hme', (hinM h).trans hin', hpm_eq.trans hpm'⟩
+        exact ⟨h, (hme i (hmc ▸ hi)).trans hme', (hinM h).trans hin', hpm_eq.trans hpm'⟩
       posM_valid := fun h hh => by
-        have hh' : mem (aInM P base + h.val) = 1 := (hinM h).symm.trans hh
+        have hh' := (hinM h).symm.trans hh
         obtain ⟨_, _, _, hpm_eq⟩ := hM_edge h hh'
         have hpm := hm.posM_valid h hh'
         rw [hmc, hpm_eq, hme _ hpm.1]

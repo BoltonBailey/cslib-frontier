@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
 
 /-!
 # Doubly-Linked List Chains and Word-RAM Insert/Unlink Subroutines
@@ -114,23 +113,15 @@ private theorem DLChain.cons_of_notMem {head head' : ℕ} {prev prev' next next'
         simpa using (hprev_other _ hmem hnot_hd).trans (hc.prev_eq (k + 1) hlt)
   next_eq i hi := by
     cases i with
-    | zero =>
-      cases xs with
-      | nil => simpa [hc.head_eq] using hnext_h
-      | cons y ys => simpa [hc.head_eq] using hnext_h
+    | zero => cases xs <;> simpa [hc.head_eq] using hnext_h
     | succ j =>
       have hlt : j < xs.length := by
         simp at hi
         omega
-      have hmem : xs[j]'hlt ∈ xs := List.getElem_mem hlt
-      have h1 := (hnext_other _ hmem).trans (hc.next_eq j hlt)
-      by_cases hlt2 : j + 1 < xs.length
-      · simp only [List.getElem_cons_succ, List.length_cons, Nat.add_lt_add_iff_right, hlt2,
-          ↓reduceDIte] at h1 ⊢
-        exact h1
-      · simp only [List.getElem_cons_succ, List.length_cons, Nat.add_lt_add_iff_right, hlt2,
-          ↓reduceDIte] at h1 ⊢
-        exact h1
+      have h1 := (hnext_other _ (List.getElem_mem hlt)).trans (hc.next_eq j hlt)
+      by_cases hlt2 : j + 1 < xs.length <;>
+        simpa only [List.getElem_cons_succ, List.length_cons, Nat.add_lt_add_iff_right, hlt2,
+          ↓reduceDIte] using h1
 
 /-- Transfer `DLChain` across head/pointer functions that agree on all chain members. -/
 theorem DLChain.of_mem_eq {head head' : ℕ} {prev prev' next next' : ℕ → ℕ}
@@ -173,12 +164,8 @@ private theorem DLChain.erase_at {head head' : ℕ} {prev prev' next next' : ℕ
   refine ⟨hnd, ?_, ?_, ?_⟩
   · -- Head pointer after unlinking.
     cases pre with
-    | nil =>
-      cases suf with
-      | nil => simpa [optSucc] using hhead'
-      | cons y ys => simpa [optSucc] using hhead'
-    | cons a as =>
-      simpa [hc.head_eq] using hhead'
+    | nil => cases suf <;> simpa [optSucc] using hhead'
+    | cons a as => simpa [hc.head_eq] using hhead'
   · -- Predecessor pointers across `pre` and `suf`.
     intro i hi
     have hi' : i < pre.length + suf.length := by omega
@@ -353,6 +340,28 @@ structure DLMemSpec (w base headPtr prevPtr nextPtr cap maxE hBase pBase nBase :
   /-- End of `next` array fits in `w` bits. -/
   fit_nextArr : Fits w (nBase + maxE)
 
+private structure DLBranchStoreRes (w base addr val : ℕ) (c : Code .standard 48) (idx : Fin 48)
+    (x y : Data 48) : Prop where
+  exec : ExecWithin w c x y 8
+  base : y.regs rBase = base
+  regs : ∀ i : Fin 48, i ≠ rPtr → i ≠ idx → y.regs i = x.regs i
+  wrote : y.mem addr = val
+  frame : ∀ a, a ≠ addr → y.mem a = x.mem a
+
+private theorem dlBranchSubOneStoreArr_res {w base ptrSlot aBase v val : ℕ}
+    {idx idxSrc valReg : Fin 48} {thenCode : Code .standard 48} {x : Data 48}
+    (hidx_p : idx ≠ rPtr) (hidx_b : idx ≠ rBase) (hval_p : valReg ≠ rPtr) (hval_i : valReg ≠ idx)
+    (hb : x.regs rBase = base) (h0 : x.regs rZero = 0) (hs : x.regs idxSrc = v + 1)
+    (h1 : x.regs rOne = 1) (hval : x.regs valReg = val) (hptr : x.mem (base + ptrSlot) = aBase)
+    (hfit_s : Fits w (base + ptrSlot)) (hfit_a : Fits w (aBase + v)) :
+    ∃ y, DLBranchStoreRes w base (aBase + v) val
+      (.branch (.eq idxSrc rZero) thenCode
+        (.seq (ram[ idx ← idxSrc - rOne ]) (storeArr ptrSlot idx valReg))) idx x y := by
+  obtain ⟨y, e, hb', hrest⟩ := exec_branch_eqZero_neg_subOne_storeArr hidx_p hidx_b hval_p hval_i
+    hb h0 hs h1 hval hptr hfit_s hfit_a
+  obtain ⟨_, hrr, hw, hfm⟩ := hrest
+  exact ⟨y, ⟨e, hb', hrr, hw, hfm⟩⟩
+
 /-- Execution certificate for `dlInsertCode` (`≤ 32` `Basis.standard` steps). -/
 theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBase nBase : ℕ}
     {vReg : Fin 48} (hv_ne : vReg ∉ [rPtr, rVal, rVal2])
@@ -376,32 +385,26 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   have hptr_p := hmem.disj_ptrs prevPtr (by simp)
   have hptr_n := hmem.disj_ptrs nextPtr (by simp)
   -- Phase 1: Read old head, write `prev[h] := 0`, `next[h] := oldHead`, `head[v] := h + 1`.
-  obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
-    (ptrSlot := headPtr) (idxVal := v) (dst := rVal) (idx := vReg)
-    (by decide) hv_ptr hb hv_reg hmem.fit_headPtr
-    (by
-      rw [hmem.head_ptr]
-      fits [hmem.fit_headArr])
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := headPtr) (dst := rVal)
+    (by decide) hv_ptr hb hv_reg hmem.fit_headPtr (hmem.head_ptr.symm ▸ by fits [hmem.fit_headArr])
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
   rw [hmem.head_ptr] at rv1
   have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
   have h0_1 : x1.regs rZero = 0 := (rr1 rZero (by decide) (by decide)).trans h0
-  obtain ⟨x2, e2, b2, rr2, mp2, fm2⟩ := exec_storeArr_step (w := w) (base := base)
-    (ptrSlot := prevPtr) (idxVal := h) (val := 0) (idx := rH) (src := rZero)
+  have hp1 : x1.mem (base + prevPtr) = pBase := m1.symm ▸ hmem.prev_ptr
+  obtain ⟨x2, e2, b2, hrest2⟩ := exec_storeArr_step (ptrSlot := prevPtr) (idx := rH) (src := rZero)
     (by decide) (by decide) b1 hh1 h0_1 hmem.fit_prevPtr
-    (by
-      rw [m1, hmem.prev_ptr]
-      fits [hmem.fit_prevArr])
-  rw [m1, hmem.prev_ptr] at mp2 fm2
+    (hp1.symm ▸ by fits [hmem.fit_prevArr])
+  obtain ⟨rr2, mw2, fm2⟩ := hrest2
+  rw [hp1] at mw2 fm2
   have hh2 : x2.regs rH = h := (rr2 rH (by decide)).trans hh1
   have hrv2 : x2.regs rVal = x.mem (hBase + v) := (rr2 rVal (by decide)).trans rv1
-  have hnb2 : x2.mem (base + nextPtr) = nBase := (fm2 _ (hptr_n.2 h hh_lt).1).trans hmem.next_ptr
-  obtain ⟨x3, e3, b3, rr3, mn3, fm3⟩ := exec_storeArr_step (w := w) (base := base)
-    (ptrSlot := nextPtr) (idxVal := h) (val := x.mem (hBase + v)) (idx := rH) (src := rVal)
-    (by decide) (by decide) b2 hh2 hrv2 hmem.fit_nextPtr
-    (by
-      rw [hnb2]
-      fits [hmem.fit_nextArr])
-  rw [hnb2] at mn3 fm3
+  have hnb2 : x2.mem (base + nextPtr) = nBase :=
+    (fm2 _ (hptr_n.2 h hh_lt).1).trans (m1.symm ▸ hmem.next_ptr)
+  obtain ⟨x3, e3, b3, hrest3⟩ := exec_storeArr_step (ptrSlot := nextPtr) (idx := rH) (src := rVal)
+    (by decide) (by decide) b2 hh2 hrv2 hmem.fit_nextPtr (hnb2.symm ▸ by fits [hmem.fit_nextArr])
+  obtain ⟨rr3, mw3, fm3⟩ := hrest3
+  rw [hnb2] at mw3 fm3
   have hh3 : x3.regs rH = h := (rr3 rH (by decide)).trans hh2
   have h1_3 : x3.regs rOne = 1 :=
     (rr3 rOne (by decide)).trans ((rr2 rOne (by decide)).trans
@@ -411,14 +414,13 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
     simp only [Data.set, Function.update_of_ne hv_val2]
     exact (rr3 vReg hv_ptr).trans ((rr2 vReg hv_ptr).trans ((rr1 vReg hv_ptr hv_val).trans hv_reg))
   have hhb4 : (x3.set rVal2 (h + 1)).mem (base + headPtr) = hBase :=
-    (fm3 _ (hptr_h.2 h hh_lt).2).trans ((fm2 _ (hptr_h.2 h hh_lt).1).trans hmem.head_ptr)
-  obtain ⟨x5, e5, b5, rr5, mh5, fm5⟩ := exec_storeArr_step (w := w) (base := base)
-    (ptrSlot := headPtr) (idxVal := v) (val := h + 1) (idx := vReg) (src := rVal2)
-    (x := x3.set rVal2 (h + 1)) hv_ptr (by decide) (by wram_simp [b3]) hv4 (by wram_simp)
-    hmem.fit_headPtr (by
-      rw [hhb4]
-      fits [hmem.fit_headArr])
-  rw [hhb4] at mh5 fm5
+    (fm3 _ (hptr_h.2 h hh_lt).2).trans
+      ((fm2 _ (hptr_h.2 h hh_lt).1).trans (m1.symm ▸ hmem.head_ptr))
+  obtain ⟨x5, e5, b5, hrest5⟩ := exec_storeArr_step (ptrSlot := headPtr) (val := h + 1)
+    (idx := vReg) (src := rVal2) (x := x3.set rVal2 (h + 1)) hv_ptr (by decide)
+    (by wram_simp [b3]) hv4 (by wram_simp) hmem.fit_headPtr (hhb4.symm ▸ by fits [hmem.fit_headArr])
+  obtain ⟨rr5, mw5, fm5⟩ := hrest5
+  rw [hhb4] at mw5 fm5
   have hrv5 : x5.regs rVal = x.mem (hBase + v) := by
     rw [rr5 rVal (by decide)]
     simp only [Data.set, Function.update_of_ne (show rVal ≠ rVal2 by decide)]
@@ -427,58 +429,52 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
     rw [rr5 rZero (by decide)]
     simp only [Data.set, Function.update_of_ne (show rZero ≠ rVal2 by decide)]
     exact (rr3 rZero (by decide)).trans ((rr2 rZero (by decide)).trans h0_1)
-  have hframe5 : ∀ a, a ≠ hBase + v → a ≠ pBase + h → a ≠ nBase + h → x5.mem a = x.mem a :=
-    fun a h1 h2 h3 => (fm5 a h1).trans ((fm3 a h3).trans (fm2 a h2))
-  -- Phase 2: If the old list was non-empty (`y₀ :: ys`), patch `prev[y₀] := h + 1`.
-  cases xs with
-  | nil =>
-    have hhd0 : x.mem (hBase + v) = 0 := hc.head_eq
-    have hcond : (Cond.eq rVal rZero).Holds x5 := by
-      rw [Cond.holds_eq, hrv5, hhd0, h0_5]
-    have hdl : DLChain (x5.mem (hBase + v)) (fun k => x5.mem (pBase + k))
-        (fun k => x5.mem (nBase + k)) (h :: []) := by
-      refine hc.cons_of_notMem hnot mh5 ?_ ?_
-        (fun _ _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
-      · exact (fm5 _ (hmem.disj_hp v h hv_lt hh_lt).symm).trans
-          ((fm3 _ (hmem.disj_pn h h hh_lt hh_lt)).trans mp2)
-      · exact (fm5 _ (hmem.disj_hn v h hv_lt hh_lt).symm).trans mn3
-    refine ⟨x5, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq
-        ((exec_nop_step rVal x5).branch_pos hcond)))))).mono (by omega),
-      b5, ?_, hdl, fun a h1 h2 h3 _ => hframe5 a h1 h2 h3⟩
-    intro i hi1 hi2 hi3
+  have hframe5 a (h1 : a ≠ hBase + v) (h2 : a ≠ pBase + h) (h3 : a ≠ nBase + h) :
+      x5.mem a = x.mem a :=
+    (fm5 a h1).trans ((fm3 a h3).trans ((fm2 a h2).trans (congrFun m1 a)))
+  have hrr5 (i : Fin 48) (hi1 : i ≠ rPtr) (hi2 : i ≠ rVal) (hi3 : i ≠ rVal2) :
+      x5.regs i = x.regs i := by
     rw [rr5 i hi1]
     simp only [Data.set, Function.update_of_ne hi3]
     exact (rr3 i hi1).trans ((rr2 i hi1).trans (rr1 i hi1 hi2))
+  -- Phase 2: If the old list was non-empty (`y₀ :: ys`), patch `prev[y₀] := h + 1`.
+  cases xs with
+  | nil =>
+    have hcond : (Cond.eq rVal rZero).Holds x5 := by rw [Cond.holds_eq, hrv5, hc.head_eq, h0_5]
+    have hdl : DLChain (x5.mem (hBase + v)) (fun k => x5.mem (pBase + k))
+        (fun k => x5.mem (nBase + k)) (h :: []) :=
+      hc.cons_of_notMem hnot mw5
+        ((fm5 _ (hmem.disj_hp v h hv_lt hh_lt).symm).trans
+          ((fm3 _ (hmem.disj_pn h h hh_lt hh_lt)).trans mw2))
+        ((fm5 _ (hmem.disj_hn v h hv_lt hh_lt).symm).trans mw3)
+        (fun _ _ h => nomatch h) (fun _ h => nomatch h) (fun _ h => nomatch h)
+    exact ⟨x5, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq
+        ((exec_nop_step rVal x5).branch_pos hcond)))))).mono (by omega),
+      b5, hrr5, hdl, fun a h1 h2 h3 _ => hframe5 a h1 h2 h3⟩
   | cons y₀ ys =>
     have hy₀_lt : y₀ < maxE := hxs_lt y₀ (by simp)
     have hy₀_ne_h : y₀ ≠ h := fun heq => hnot (heq ▸ List.mem_cons_self)
-    have hhd_eq : x.mem (hBase + v) = y₀ + 1 := hc.head_eq
-    have h1_5 : x5.regs rOne = 1 := by
-      rw [rr5 rOne (by decide)]
-      simp only [Data.set, Function.update_of_ne (show rOne ≠ rVal2 by decide)]
-      exact h1_3
+    have h1_5 : x5.regs rOne = 1 := (hrr5 rOne (by decide) (by decide) (by decide)).trans h1
     have hrv2_5 : x5.regs rVal2 = h + 1 := by
       rw [rr5 rVal2 (by decide)]
       simp [Data.set]
     have hpb5 : x5.mem (base + prevPtr) = pBase :=
-      (fm5 _ (hptr_p.1 v hv_lt)).trans ((fm3 _ (hptr_p.2 h hh_lt).2).trans
-        ((fm2 _ (hptr_p.2 h hh_lt).1).trans hmem.prev_ptr))
-    obtain ⟨x6, e6, b6, _, rr6, mp6, fm6⟩ := exec_branch_eqZero_neg_subOne_storeArr (w := w)
-      (base := base) (ptrSlot := prevPtr) (aBase := pBase) (v := y₀) (val := h + 1)
-      (idx := rVal) (idxSrc := rVal) (valReg := rVal2) (thenCode := ram[ rVal ← rVal ])
-      (by decide) (by decide) (by decide) (by decide) b5 h0_5 (hrv5.trans hhd_eq) h1_5 hrv2_5
-      hpb5 hmem.fit_prevPtr (hmem.fit_prevArr.of_le (by omega))
+      (hframe5 _ (hptr_p.1 v hv_lt) (hptr_p.2 h hh_lt).1 (hptr_p.2 h hh_lt).2).trans hmem.prev_ptr
+    obtain ⟨x6, s6⟩ := dlBranchSubOneStoreArr_res (ptrSlot := prevPtr) (idx := rVal)
+      (idxSrc := rVal) (valReg := rVal2) (thenCode := ram[ rVal ← rVal ])
+      (by decide) (by decide) (by decide) (by decide) b5 h0_5 (hrv5.trans hc.head_eq)
+      h1_5 hrv2_5 hpb5 hmem.fit_prevPtr (hmem.fit_prevArr.of_le (by omega))
     have hframe6 : ∀ a, a ≠ hBase + v → a ≠ pBase + h → a ≠ nBase + h → a ≠ pBase + y₀ →
-        x6.mem a = x.mem a := fun a h1 h2 h3 h4 => (fm6 a h4).trans (hframe5 a h1 h2 h3)
+        x6.mem a = x.mem a := fun a h1 h2 h3 h4 => (s6.frame a h4).trans (hframe5 a h1 h2 h3)
     have hdl : DLChain (x6.mem (hBase + v)) (fun k => x6.mem (pBase + k))
         (fun k => x6.mem (nBase + k)) (h :: (y₀ :: ys)) := by
       refine hc.cons_of_notMem hnot
-        ((fm6 _ (hmem.disj_hp v y₀ hv_lt hy₀_lt)).trans mh5)
-        ((fm6 _ (by omega)).trans ((fm5 _ (hmem.disj_hp v h hv_lt hh_lt).symm).trans
-          ((fm3 _ (hmem.disj_pn h h hh_lt hh_lt)).trans mp2)))
-        ((fm6 _ (hmem.disj_pn y₀ h hy₀_lt hh_lt).symm).trans
-          ((fm5 _ (hmem.disj_hn v h hv_lt hh_lt).symm).trans mn3))
-        (fun _ _ heq => List.cons.inj heq |>.1 ▸ mp6)
+        ((s6.frame _ (hmem.disj_hp v y₀ hv_lt hy₀_lt)).trans mw5)
+        ((s6.frame _ (by omega)).trans ((fm5 _ (hmem.disj_hp v h hv_lt hh_lt).symm).trans
+          ((fm3 _ (hmem.disj_pn h h hh_lt hh_lt)).trans mw2)))
+        ((s6.frame _ (hmem.disj_pn y₀ h hy₀_lt hh_lt).symm).trans
+          ((fm5 _ (hmem.disj_hn v h hv_lt hh_lt).symm).trans mw3))
+        (fun _ _ heq => List.cons.inj heq |>.1 ▸ s6.wrote)
         (fun y₁ hy₁ hnhd => by
           have hy₁_lt : y₁ < maxE := hxs_lt y₁ hy₁
           have hy₁_ne_y0 : y₁ ≠ y₀ := fun heq => hnhd ys (by rw [heq])
@@ -491,12 +487,9 @@ theorem exec_dlInsertCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
           exact hframe6 _ (hmem.disj_hn v y₁ hv_lt hy₁_lt).symm
             (hmem.disj_pn h y₁ hh_lt hy₁_lt).symm (by omega)
             (hmem.disj_pn y₀ y₁ hy₀_lt hy₁_lt).symm)
-    refine ⟨x6, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq e6))))).mono (by omega), b6, ?_, hdl,
+    exact ⟨x6, (e1.seq (e2.seq (e3.seq (e4.seq (e5.seq s6.exec))))).mono (by omega), s6.base,
+      fun i hi1 hi2 hi3 => (s6.regs i hi1 hi2).trans (hrr5 i hi1 hi2 hi3), hdl,
       fun a h1 h2 h3 h4 => hframe6 a h1 h2 h3 (h4 y₀ ys rfl)⟩
-    intro i hi1 hi2 hi3
-    rw [rr6 i hi1 hi2, rr5 i hi1]
-    simp only [Data.set, Function.update_of_ne hi3]
-    exact (rr3 i hi1).trans ((rr2 i hi1).trans (rr1 i hi1 hi2))
 
 /-- Execution certificate for `dlUnlinkCode` (`≤ 32` `Basis.standard` steps). -/
 theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBase nBase : ℕ}
@@ -522,32 +515,26 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
   have hp_eq : x.mem (pBase + h) = optSucc pre.getLast? := hc.prev_at_split
   have hn_eq : x.mem (nBase + h) = optSucc suf.head? := hc.next_at_split
   -- Phase 1: Load `prev[h]` into `rVal` and `next[h]` into `rVal2`.
-  obtain ⟨x1, e1, m1, b1, rv1, rr1⟩ := exec_loadArr_step (w := w) (base := base)
-    (ptrSlot := prevPtr) (idxVal := h) (dst := rVal) (idx := rH)
+  obtain ⟨x1, e1, m1, hrest1⟩ := exec_loadArr_step (ptrSlot := prevPtr) (dst := rVal) (idx := rH)
     (by decide) (by decide) hb hh_reg hmem.fit_prevPtr
-    (by
-      rw [hmem.prev_ptr]
-      fits [hmem.fit_prevArr])
-  rw [hmem.prev_ptr] at rv1
-  have hh1 : x1.regs rH = h := (rr1 rH (by decide) (by decide)).trans hh_reg
-  obtain ⟨x2, e2, m2, b2, rv2, rr2⟩ := exec_loadArr_step (w := w) (base := base)
-    (ptrSlot := nextPtr) (idxVal := h) (dst := rVal2) (idx := rH)
-    (by decide) (by decide) b1 hh1 hmem.fit_nextPtr
-    (by
-      rw [m1, hmem.next_ptr]
-      fits [hmem.fit_nextArr])
-  rw [m1, hmem.next_ptr] at rv2
+    (hmem.prev_ptr.symm ▸ by fits [hmem.fit_prevArr])
+  obtain ⟨b1, rv1, rr1⟩ := hrest1
+  have hnb1 : x1.mem (base + nextPtr) = nBase := m1.symm ▸ hmem.next_ptr
+  obtain ⟨x2, e2, m2, hrest2⟩ := exec_loadArr_step (ptrSlot := nextPtr) (dst := rVal2) (idx := rH)
+    (by decide) (by decide) b1 ((rr1 rH (by decide) (by decide)).trans hh_reg)
+    hmem.fit_nextPtr (hnb1.symm ▸ by fits [hmem.fit_nextArr])
+  obtain ⟨b2, rv2, rr2⟩ := hrest2
   have hm2 : x2.mem = x.mem := m2.trans m1
-  have hrv1_2 : x2.regs rVal = x.mem (pBase + h) := (rr2 rVal (by decide) (by decide)).trans rv1
-  have h0_2 : x2.regs rZero = 0 :=
-    (rr2 rZero (by decide) (by decide)).trans ((rr1 rZero (by decide) (by decide)).trans h0)
-  have h1_2 : x2.regs rOne = 1 :=
-    (rr2 rOne (by decide) (by decide)).trans ((rr1 rOne (by decide) (by decide)).trans h1)
-  have hv2 : x2.regs vReg = v :=
-    (rr2 vReg hv_ptr hv_val2).trans ((rr1 vReg hv_ptr hv_val).trans hv_reg)
+  have hrv2 : x2.regs rVal2 = x.mem (nBase + h) := (hnb1 ▸ rv2).trans (congrFun m1 _)
+  have hrv1_2 := (rr2 rVal (by decide) (by decide)).trans (hmem.prev_ptr ▸ rv1)
+  have hrr2 (i : Fin 48) (hi1 : i ≠ rPtr) (hi2 : i ≠ rVal) (hi3 : i ≠ rVal2) :
+      x2.regs i = x.regs i := (rr2 i hi1 hi3).trans (rr1 i hi1 hi2)
+  have h0_2 : x2.regs rZero = 0 := (hrr2 rZero (by decide) (by decide) (by decide)).trans h0
+  have h1_2 : x2.regs rOne = 1 := (hrr2 rOne (by decide) (by decide) (by decide)).trans h1
+  have hv2 : x2.regs vReg = v := (hrr2 vReg hv_ptr hv_val hv_val2).trans hv_reg
   -- Phase 2: Splice predecessor pointer (`head[v]` when `pre = []`, else `next[pre.last]`).
-  have hbranch1 : ∃ x3, ExecWithin w
-      (.branch (.eq rVal rZero) (storeArr headPtr vReg rVal2)
+  have hbranch1 : ∃ x3,
+      ExecWithin w (.branch (.eq rVal rZero) (storeArr headPtr vReg rVal2)
         (.seq (ram[ rVal3 ← rVal - rOne ]) (storeArr nextPtr rVal3 rVal2))) x2 x3 10 ∧
       x3.regs rBase = base ∧
       (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal3 → x3.regs i = x2.regs i) ∧
@@ -559,48 +546,48 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
     | nil =>
       have hp0 : x.mem (pBase + h) = 0 := by simpa [optSucc] using hp_eq
       have hcond : (Cond.eq rVal rZero).Holds x2 := by rw [Cond.holds_eq, hrv1_2, hp0, h0_2]
-      obtain ⟨x3, e3, b3, rr3, mh3, fm3⟩ := exec_storeArr_step (w := w) (base := base)
-        (ptrSlot := headPtr) (idxVal := v) (val := x.mem (nBase + h)) (idx := vReg) (src := rVal2)
-        hv_ptr (by decide) b2 hv2 rv2 hmem.fit_headPtr
-        (by
-          rw [hm2, hmem.head_ptr]
-          fits [hmem.fit_headArr])
-      rw [hm2, hmem.head_ptr] at mh3 fm3
+      have hh2 : x2.mem (base + headPtr) = hBase := hm2.symm ▸ hmem.head_ptr
+      obtain ⟨x3, e3, b3, hrest3⟩ := exec_storeArr_step (ptrSlot := headPtr) (idx := vReg)
+        (src := rVal2) hv_ptr (by decide) b2 hv2 hrv2 hmem.fit_headPtr
+        (hh2.symm ▸ by fits [hmem.fit_headArr])
+      obtain ⟨rr3, mw3, fm3⟩ := hrest3
+      rw [hh2] at mw3 fm3
       exact ⟨x3, (e3.branch_pos hcond).mono (by omega), b3, fun i hi _ => rr3 i hi,
-        by simpa using mh3.trans hn_eq, fun k hk => by simp at hk, fun a ha _ => fm3 a ha⟩
+        by simpa using mw3.trans hn_eq, fun k hk => by simp at hk,
+        fun a ha _ => (fm3 a ha).trans (congrFun hm2 a)⟩
     | cons a as =>
       set p := (a :: as)[as.length]'(by simp)
       have hp_mem : p ∈ a :: as := List.getElem_mem (by simp)
       have hp_lt : p < maxE := hxs_lt p (List.mem_append_left _ hp_mem)
       have hp_p1 : x.mem (pBase + h) = p + 1 := by simpa [getLast?_cons_eq, optSucc] using hp_eq
-      obtain ⟨x3, e3, b3, _, rr3, mn3, fm3⟩ := exec_branch_eqZero_neg_subOne_storeArr (w := w)
-        (base := base) (ptrSlot := nextPtr) (aBase := nBase) (v := p) (val := x.mem (nBase + h))
-        (idx := rVal3) (idxSrc := rVal) (valReg := rVal2) (thenCode := storeArr headPtr vReg rVal2)
-        (by decide) (by decide) (by decide) (by decide) b2 h0_2 (hrv1_2.trans hp_p1) h1_2 rv2
-        (hm2 ▸ hmem.next_ptr) hmem.fit_nextPtr (hmem.fit_nextArr.of_le (by omega))
+      obtain ⟨x3, s3⟩ := dlBranchSubOneStoreArr_res (ptrSlot := nextPtr) (idx := rVal3)
+        (idxSrc := rVal) (valReg := rVal2) (thenCode := storeArr headPtr vReg rVal2)
+        (by decide) (by decide) (by decide) (by decide) b2 h0_2 (hrv1_2.trans hp_p1)
+        h1_2 hrv2 (hm2 ▸ hmem.next_ptr) hmem.fit_nextPtr (hmem.fit_nextArr.of_le (by omega))
       have hframe3 : ∀ c, c ≠ nBase + p → x3.mem c = x.mem c :=
-        fun c hc => (fm3 c hc).trans (congrFun hm2 c)
-      refine ⟨x3, e3.mono (by omega), b3, rr3,
+        fun c hc => (s3.frame c hc).trans (congrFun hm2 c)
+      refine ⟨x3, s3.exec.mono (by omega), s3.base, s3.regs,
         by simpa using hframe3 _ (hmem.disj_hn v p hv_lt hp_lt), ?_,
         fun c _ hc => hframe3 c (hc p hp_mem)⟩
       intro k hk
       by_cases hkl : k + 1 = (a :: as).length
       · have hk_eq : k = as.length := Nat.succ_inj.mp hkl
         subst hk_eq
-        simpa only [List.length_cons, ↓reduceIte] using mn3.trans hn_eq
+        simpa only [List.length_cons, ↓reduceIte] using s3.wrote.trans hn_eq
       · have hne_p : (a :: as)[k]'hk ≠ p := fun heq => by
           have := (List.Nodup.getElem_inj_iff hnd_pre).mp heq
           simp at hkl
           omega
         simpa only [hkl, ↓reduceIte] using hframe3 _ (by omega)
-  obtain ⟨x3, e3, b3, rr3, hhd3, hnext3, hframe3⟩ := hbranch1
-  have hrv1_3 : x3.regs rVal = x.mem (pBase + h) := (rr3 rVal (by decide) (by decide)).trans hrv1_2
-  have hrv2_3 : x3.regs rVal2 = x.mem (nBase + h) := (rr3 rVal2 (by decide) (by decide)).trans rv2
-  have h0_3 : x3.regs rZero = 0 := (rr3 rZero (by decide) (by decide)).trans h0_2
-  have h1_3 : x3.regs rOne = 1 := (rr3 rOne (by decide) (by decide)).trans h1_2
+  obtain ⟨x3, eb1, b3, rrb1, hrest1⟩ := hbranch1
+  obtain ⟨hhead3, hnext3, hfm3⟩ := hrest1
+  have hrv1_3 := (rrb1 rVal (by decide) (by decide)).trans hrv1_2
+  have hrv2_3 := (rrb1 rVal2 (by decide) (by decide)).trans hrv2
+  have h0_3 : x3.regs rZero = 0 := (rrb1 rZero (by decide) (by decide)).trans h0_2
+  have h1_3 : x3.regs rOne = 1 := (rrb1 rOne (by decide) (by decide)).trans h1_2
   -- Phase 3: Splice successor pointer (`prev[suf.head]` when `suf ≠ []`, else no-op).
-  have hbranch2 : ∃ y, ExecWithin w
-      (.branch (.eq rVal2 rZero) (ram[ rVal2 ← rVal2 ])
+  have hbranch2 : ∃ y,
+      ExecWithin w (.branch (.eq rVal2 rZero) (ram[ rVal2 ← rVal2 ])
         (.seq (ram[ rVal3 ← rVal2 - rOne ]) (storeArr prevPtr rVal3 rVal))) x3 y 10 ∧
       y.regs rBase = base ∧
       (∀ i : Fin 48, i ≠ rPtr → i ≠ rVal2 → i ≠ rVal3 → y.regs i = x3.regs i) ∧
@@ -618,60 +605,60 @@ theorem exec_dlUnlinkCode {w base headPtr prevPtr nextPtr cap maxE v h hBase pBa
       have hy₀_lt : y₀ < maxE := hxs_lt y₀ (by simp)
       have hn_y0 : x.mem (nBase + h) = y₀ + 1 := by simpa [optSucc] using hn_eq
       have hpb3 : x3.mem (base + prevPtr) = pBase := by
-        rw [hframe3 _ (hptr_p.1 v hv_lt)
+        rw [hfm3 _ (hptr_p.1 v hv_lt)
           (fun k hk => (hptr_p.2 k (hxs_lt k (List.mem_append_left _ hk))).2)]
         exact hmem.prev_ptr
-      obtain ⟨y, e4, by_, _, rry, mpy, fmy⟩ := exec_branch_eqZero_neg_subOne_storeArr (w := w)
-        (base := base) (ptrSlot := prevPtr) (aBase := pBase) (v := y₀) (val := x.mem (pBase + h))
-        (idx := rVal3) (idxSrc := rVal2) (valReg := rVal) (thenCode := ram[ rVal2 ← rVal2 ])
-        (by decide) (by decide) (by decide) (by decide) b3 h0_3 (hrv2_3.trans hn_y0) h1_3 hrv1_3
-        hpb3 hmem.fit_prevPtr (hmem.fit_prevArr.of_le (by omega))
-      refine ⟨y, e4.mono (by omega), by_,
-        fun i hi1 _ hi3 => rry i hi1 hi3, ?_, fun a ha => fmy a (ha y₀ (by simp))⟩
+      obtain ⟨y, s4⟩ := dlBranchSubOneStoreArr_res (ptrSlot := prevPtr) (idx := rVal3)
+        (idxSrc := rVal2) (valReg := rVal) (thenCode := ram[ rVal2 ← rVal2 ])
+        (by decide) (by decide) (by decide) (by decide) b3 h0_3 (hrv2_3.trans hn_y0)
+        h1_3 hrv1_3 hpb3 hmem.fit_prevPtr (hmem.fit_prevArr.of_le (by omega))
+      refine ⟨y, s4.exec.mono (by omega), s4.base,
+        fun i hi1 _ hi3 => s4.regs i hi1 hi3, ?_, fun a ha => s4.frame a (ha y₀ (by simp))⟩
       intro k hk
       by_cases hk0 : k = 0
       · subst hk0
-        exact mpy.trans hp_eq
+        exact s4.wrote.trans hp_eq
       · have hne_y0 : (y₀ :: ys)[k]'hk ≠ y₀ := fun heq => by
           have := (List.Nodup.getElem_inj_iff hnd_suf).mp
             (heq.trans (rfl : (y₀ :: ys)[0]'(by simp) = y₀).symm)
           omega
         have hk_lt : (y₀ :: ys)[k]'hk < maxE :=
           hxs_lt _ (List.mem_append_right _ (List.mem_cons_of_mem h (List.getElem_mem hk)))
-        simpa only [hk0, ↓reduceIte] using (fmy _ (by omega)).trans
-          (hframe3 _ (hmem.disj_hp v _ hv_lt hk_lt).symm
+        simpa only [hk0, ↓reduceIte] using (s4.frame _ (by omega)).trans
+          (hfm3 _ (hmem.disj_hp v _ hv_lt hk_lt).symm
             (fun p hp => hmem.disj_pn _ p hk_lt (hxs_lt p (List.mem_append_left _ hp))))
-  obtain ⟨y, e4, by_, rry, hprev_suf, hframe4⟩ := hbranch2
+  obtain ⟨y, eb2, by_, rrb2, hrest2⟩ := hbranch2
+  obtain ⟨hprev_suf, hfm_y⟩ := hrest2
   -- Phase 4: Re-establish `DLChain` on `pre ++ suf`.
   have hdl : DLChain (y.mem (hBase + v)) (fun k => y.mem (pBase + k))
       (fun k => y.mem (nBase + k)) (pre ++ suf) := by
     refine hc.erase_at ?_ ?_ ?_ hprev_suf ?_
-    · exact (hframe4 _ (fun k hk => hmem.disj_hp v k hv_lt
-        (hxs_lt k (List.mem_append_right _ (List.mem_cons_of_mem h hk))))).trans hhd3
+    · exact (hfm_y _ (fun k hk => hmem.disj_hp v k hv_lt
+        (hxs_lt k (List.mem_append_right _ (List.mem_cons_of_mem h hk))))).trans hhead3
     · intro k hk
       have hk_lt : pre[k]'hk < maxE := hxs_lt _ (List.mem_append_left _ (List.getElem_mem hk))
-      exact (hframe4 _ (fun s hs => (hmem.disj_pn s _
+      exact (hfm_y _ (fun s hs => (hmem.disj_pn s _
         (hxs_lt s (List.mem_append_right _ (List.mem_cons_of_mem h hs))) hk_lt).symm)).trans
         (hnext3 k hk)
     · intro p hp
       have hp_lt : p < maxE := hxs_lt p (List.mem_append_left _ hp)
       have hp_not_suf : ∀ s ∈ suf, p ≠ s := fun s hs heq =>
         hdisj_ps p hp s (List.mem_cons_of_mem h hs) heq
-      exact (hframe4 _ (fun s hs hEq => hp_not_suf s hs (Nat.add_left_cancel hEq))).trans
-        (hframe3 _ (hmem.disj_hp v p hv_lt hp_lt).symm
+      exact (hfm_y _ (fun s hs hEq => hp_not_suf s hs (Nat.add_left_cancel hEq))).trans
+        (hfm3 _ (hmem.disj_hp v p hv_lt hp_lt).symm
           (fun q hq => hmem.disj_pn p q hp_lt (hxs_lt q (List.mem_append_left _ hq))))
     · intro s hs
       have hs_lt : s < maxE := hxs_lt s (List.mem_append_right _ (List.mem_cons_of_mem h hs))
       have hs_not_pre : ∀ p ∈ pre, s ≠ p := fun p hp heq =>
         hdisj_ps p hp s (List.mem_cons_of_mem h hs) heq.symm
-      exact (hframe4 _ (fun t ht => (hmem.disj_pn t s
+      exact (hfm_y _ (fun t ht => (hmem.disj_pn t s
         (hxs_lt t (List.mem_append_right _ (List.mem_cons_of_mem h ht))) hs_lt).symm)).trans
-        (hframe3 _ (hmem.disj_hn v s hv_lt hs_lt).symm
+        (hfm3 _ (hmem.disj_hn v s hv_lt hs_lt).symm
           (fun p hp hEq => hs_not_pre p hp (Nat.add_left_cancel hEq)))
-  refine ⟨y, (e1.seq (e2.seq (e3.seq e4))).mono (by omega), by_, ?_, hdl,
-    fun a h1 h2 h3 => (hframe4 a h3).trans (hframe3 a h1 h2)⟩
-  intro i hi1 hi2 hi3 hi4
-  exact (rry i hi1 hi3 hi4).trans ((rr3 i hi1 hi4).trans ((rr2 i hi1 hi3).trans (rr1 i hi1 hi2)))
+  exact ⟨y, (e1.seq (e2.seq (eb1.seq eb2))).mono (by omega), by_,
+    fun i hi1 hi2 hi3 hi4 => (rrb2 i hi1 hi3 hi4).trans
+      ((rrb1 i hi1 hi4).trans (hrr2 i hi1 hi2 hi3)),
+    hdl, fun a h1 h2 h3 => (hfm_y a h3).trans (hfm3 a h1 h2)⟩
 
 end Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 
