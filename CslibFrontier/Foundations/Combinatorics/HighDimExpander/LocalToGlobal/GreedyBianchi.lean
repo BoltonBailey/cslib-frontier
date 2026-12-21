@@ -122,17 +122,10 @@ private theorem vote_eq_iff_not_bad (W : WeightedPureComplex α d) (φ : Cochain
     φ.val u z * φ.val z w = φ.val u w ↔ ({u, w, z} : Finset α) ∉ φ.badTriangles := by
   rw [Cochain1.mem_badTriangles]
   simp only [ht, true_and, not_not, Cochain1.isFlatTriangle_iff_triple φ ht]
-  obtain ⟨_, _, _, _, hwz, hzu⟩ := Cochain1.edges_of_mem_level_three ht
-  have hz1 : φ.val w z = (φ.val z w)⁻¹ := φ.inv_symm (by rwa [pair_comm])
-  have hz2 : φ.val z u = (φ.val u z)⁻¹ := φ.inv_symm (by rwa [pair_comm])
-  rw [hz1, hz2]
-  constructor
-  · intro h
-    rw [← h]
-    simp only [mul_assoc, mul_inv_cancel, one_mul]
-  · intro h
-    have h1 := congrArg (· * (φ.val u z * φ.val z w)) h
-    simpa only [mul_assoc, inv_mul_cancel_left, inv_mul_cancel, mul_one, one_mul] using h1.symm
+  let he := (Cochain1.edges_of_mem_level_three ht).2.2.2.2
+  have hz1 : φ.val w z = (φ.val z w)⁻¹ := φ.inv_symm (pair_comm w z ▸ he.1)
+  have hz2 : φ.val z u = (φ.val u z)⁻¹ := φ.inv_symm (pair_comm z u ▸ he.2)
+  rw [hz1, hz2, mul_assoc, ← mul_inv_rev, mul_inv_eq_one, eq_comm]
 
 /-- For `e = {u, w} ∈ X(2)` (`3 ≤ d`), the vote weight of `φ(u, w)` equals `1 - ρ_φ(e)`. -/
 theorem edgeVoteWeight_self (W : WeightedPureComplex α d) (hd : 3 ≤ d)
@@ -147,26 +140,13 @@ theorem edgeVoteWeight_self (W : WeightedPureComplex α d) (hd : 3 ≤ d)
     obtain ⟨_, hdisj, hunion, hcard⟩ := PureComplex.mem_linkLevel.mp hs
     obtain ⟨z, rfl⟩ := card_eq_one.mp hcard
     have htri_eq : ({u, w} : Finset α) ∪ {z} = {u, w, z} := by
-      ext x
-      simp only [mem_union, mem_insert, mem_singleton]
-      tauto
-    have htf : ({u, w, z} : Finset α) ∈ W.complex.faces :=
-      (union_comm {u, w} {z} ▸ htri_eq) ▸ hunion
-    have htc : ({u, w, z} : Finset α).card = 3 := by
-      rw [← htri_eq, union_comm, card_union_of_disjoint hdisj, card_singleton,
-        (PureComplex.mem_level.mp he).2]
-    have ht : ({u, w, z} : Finset α) ∈ W.complex.level 3 := PureComplex.mem_level.mpr ⟨htf, htc⟩
-    have hiff : (∃ z', ({z} : Finset α) = {z'} ∧ φ.val u z' * φ.val z' w = φ.val u w) ↔
-        ({u, w} : Finset α) ∪ {z} ∉ φ.badTriangles := by
-      rw [htri_eq, ← vote_eq_iff_not_bad W φ ht]
-      exact ⟨fun ⟨z', hz', hv⟩ => singleton_injective hz' ▸ hv, fun hv => ⟨z, rfl, hv⟩⟩
-    by_cases hbad : ({u, w} : Finset α) ∪ {z} ∈ φ.badTriangles
-    · have hneg : ¬ ∃ z', ({z} : Finset α) = {z'} ∧ φ.val u z' * φ.val z' w = φ.val u w :=
-        fun h => (hiff.mp h) hbad
-      simp only [hbad, hneg, ↓reduceIte, mul_zero, mul_one, zero_add]
-    · have hpos : ∃ z', ({z} : Finset α) = {z'} ∧ φ.val u z' * φ.val z' w = φ.val u w :=
-        hiff.mpr hbad
-      simp only [hbad, hpos, ↓reduceIte, mul_one, mul_zero, add_zero]
+      rw [union_comm, singleton_union, insert_comm, pair_comm z w]
+    have ht : ({u, w, z} : Finset α) ∈ W.complex.level 3 :=
+      PureComplex.mem_level.mpr ⟨(union_comm {u, w} {z} ▸ htri_eq) ▸ hunion, by
+        rw [← htri_eq, union_comm, card_union_of_disjoint hdisj, card_singleton,
+          (PureComplex.mem_level.mp he).2]⟩
+    simp only [singleton_inj, exists_eq_left', vote_eq_iff_not_bad W φ ht, ← htri_eq]
+    split_ifs <;> simp
   rw [W.sum_condWeight_eq_one (r := 2) (t := 1) hd he] at hsum
   linarith
 
@@ -185,20 +165,41 @@ structure IsLocallyMinimal (W : WeightedPureComplex α d) (φ : Cochain1 W.compl
 
 section Step1GreedyDescent
 
-/-- Expressing a weighted difference over triangles containing a face `s ∈ X(r)` via `linkLevel`. -/
-private theorem sum_filter_superset_level3_diff (W : WeightedPureComplex α d) {r t : ℕ}
+/-- Cochains agreeing on all ordered pairs inside a triangle `t` agree on `t ∈ badTriangles`. -/
+private theorem mem_badTriangles_congr {W : WeightedPureComplex α d}
+    {φ φ' : Cochain1 W.complex Γ} {t : Finset α} (ht : t ∈ W.complex.level 3)
+    (heq : ∀ a ∈ t, ∀ b ∈ t, φ'.val a b = φ.val a b) :
+    t ∈ φ'.badTriangles ↔ t ∈ φ.badTriangles := by
+  simp only [Cochain1.mem_badTriangles, ht, true_and, not_iff_not]
+  refine forall_congr' fun a => forall_congr' fun b => forall_congr' fun c =>
+    forall_congr' fun htri => ?_
+  subst htri
+  simp only [heq a (by simp) b (by simp), heq b (by simp) c (by simp), heq c (by simp) a (by simp)]
+
+/-- Expressing a defect-weight drop supported on triangles containing `s ∈ X(r)` via `linkLevel`. -/
+private theorem defectWeight_sub_of_bad_congr (W : WeightedPureComplex α d) {r t : ℕ}
     (hrt : r + t = 3) (hch : (3 : ℕ).choose t = 3) {s : Finset α}
-    (hs : s ∈ W.complex.level r) (φ φ' : Cochain1 W.complex Γ) :
-    ∑ τ ∈ (W.complex.level 3).filter (fun τ => s ⊆ τ),
-        W.weight 3 τ * ((if τ ∈ φ.badTriangles then (1 : ℝ) else 0) -
-          (if τ ∈ φ'.badTriangles then (1 : ℝ) else 0)) =
+    (hs : s ∈ W.complex.level r) {φ φ' : Cochain1 W.complex Γ}
+    (hcongr : ∀ τ ∈ W.complex.level 3, ¬ s ⊆ τ → (τ ∈ φ'.badTriangles ↔ τ ∈ φ.badTriangles)) :
+    W.defectWeight φ - W.defectWeight φ' =
       3 * W.weight r s *
         ((∑ σ ∈ W.complex.linkLevel s t,
             W.condWeight r s t σ * (if s ∪ σ ∈ φ.badTriangles then (1 : ℝ) else 0)) -
           (∑ σ ∈ W.complex.linkLevel s t,
             W.condWeight r s t σ * (if s ∪ σ ∈ φ'.badTriangles then (1 : ℝ) else 0))) := by
-  rw [← hrt]
-  rw [← sum_linkLevel_eq_superset W.complex hs (r := r) (t := t)
+  rw [W.defectWeight_eq_sum_ind φ, W.defectWeight_eq_sum_ind φ', ← sum_sub_distrib]
+  have hfilt : ∑ τ ∈ W.complex.level 3,
+        (W.weight 3 τ * (if τ ∈ φ.badTriangles then (1 : ℝ) else 0) -
+          W.weight 3 τ * (if τ ∈ φ'.badTriangles then (1 : ℝ) else 0)) =
+      ∑ τ ∈ (W.complex.level 3).filter (fun τ => s ⊆ τ),
+        W.weight 3 τ * ((if τ ∈ φ.badTriangles then (1 : ℝ) else 0) -
+          (if τ ∈ φ'.badTriangles then (1 : ℝ) else 0)) := by
+    rw [sum_filter]
+    refine sum_congr rfl fun τ hτ => ?_
+    by_cases hsub : s ⊆ τ
+    · simp only [hsub, ↓reduceIte, mul_sub]
+    · simp only [hsub, ↓reduceIte, hcongr τ hτ hsub, sub_self]
+  rw [hfilt, ← hrt, ← sum_linkLevel_eq_superset W.complex hs (r := r) (t := t)
     (fun τ => W.weight (r + t) τ * ((if τ ∈ φ.badTriangles then (1 : ℝ) else 0) -
       (if τ ∈ φ'.badTriangles then (1 : ℝ) else 0))), ← sum_sub_distrib, mul_sum]
   refine sum_congr rfl fun σ hσ => ?_
@@ -211,40 +212,6 @@ private theorem sum_filter_superset_level3_diff (W : WeightedPureComplex α d) {
   rw [heq, union_comm σ s]
   ring
 
-/-- Single-edge flip preserves flatness of every triangle not containing `{u, w}`. -/
-private theorem flipEdge_bad_diff_subset (W : WeightedPureComplex α d) (φ : Cochain1 W.complex Γ)
-    {u w : α} (huw : u ≠ w) (γ : Γ) {t : Finset α} (ht : t ∈ W.complex.level 3)
-    (hnot : ¬ ({u, w} : Finset α) ⊆ t) :
-    t ∈ (φ.flipEdge u w huw γ).badTriangles ↔ t ∈ φ.badTriangles := by
-  have heq : ∀ a b : α, a ∈ t → b ∈ t → (φ.flipEdge u w huw γ).val a b = φ.val a b := by
-    intro a b ha hb
-    have h1 : ¬ (a = u ∧ b = w) := fun ⟨rau, rbw⟩ => hnot (by
-      intro x hx
-      simp only [mem_insert, mem_singleton] at hx
-      rcases hx with rfl | rfl
-      · exact rau ▸ ha
-      · exact rbw ▸ hb)
-    have h2 : ¬ (a = w ∧ b = u) := fun ⟨raw, rbu⟩ => hnot (by
-      intro x hx
-      simp only [mem_insert, mem_singleton] at hx
-      rcases hx with rfl | rfl
-      · exact rbu ▸ hb
-      · exact raw ▸ ha)
-    simp only [Cochain1.flipEdge, h1, h2, ↓reduceIte]
-  rw [Cochain1.mem_badTriangles, Cochain1.mem_badTriangles]
-  simp only [ht, true_and, not_iff_not]
-  constructor
-  · intro h a b c htri hab hbc hac
-    have hflat := h a b c htri hab hbc hac
-    rwa [heq a b (htri ▸ by simp) (htri ▸ by simp),
-      heq b c (htri ▸ by simp) (htri ▸ by simp),
-      heq c a (htri ▸ by simp) (htri ▸ by simp)] at hflat
-  · intro h a b c htri hab hbc hac
-    rw [heq a b (htri ▸ by simp) (htri ▸ by simp),
-      heq b c (htri ▸ by simp) (htri ▸ by simp),
-      heq c a (htri ▸ by simp) (htri ▸ by simp)]
-    exact h a b c htri hab hbc hac
-
 /-- Flipping `(u, w)` leaves all votes `c_{(u,w)}(z)` unchanged. -/
 private theorem edgeVoteWeight_flipEdge (W : WeightedPureComplex α d) (hd : 3 ≤ d)
     (φ : Cochain1 W.complex Γ) {u w : α} (he : ({u, w} : Finset α) ∈ W.complex.level 2) (γ : Γ) :
@@ -254,56 +221,39 @@ private theorem edgeVoteWeight_flipEdge (W : WeightedPureComplex α d) (hd : 3 �
   set huw := Cochain1.ne_of_mem_level_two he
   set φ' := φ.flipEdge u w huw γ
   have hval : φ'.val u w = γ := by simp only [φ', Cochain1.flipEdge, and_self, ↓reduceIte]
-  have hsame : W.edgeVoteWeight φ u w γ = W.edgeVoteWeight φ' u w (φ'.val u w) := by
-    rw [hval]
-    refine sum_congr rfl fun s hs => ?_
-    obtain ⟨_, hdj, _, hcard⟩ := PureComplex.mem_linkLevel.mp hs
-    obtain ⟨z, rfl⟩ := card_eq_one.mp hcard
-    have hzu : z ≠ u := fun h => disjoint_left.mp hdj (mem_singleton_self z) (by simp [h])
-    have hzw : z ≠ w := fun h => disjoint_left.mp hdj (mem_singleton_self z) (by simp [h])
-    have ha1 : φ'.val u z = φ.val u z := by
-      simp only [φ', Cochain1.flipEdge, hzw, hzu, huw, and_false, ↓reduceIte]
-    have ha2 : φ'.val z w = φ.val z w := by
-      simp only [φ', Cochain1.flipEdge, hzu, hzw, false_and, ↓reduceIte]
-    have heq : (∃ z', ({z} : Finset α) = {z'} ∧ φ.val u z' * φ.val z' w = γ) ↔
-        (∃ z', ({z} : Finset α) = {z'} ∧ φ'.val u z' * φ'.val z' w = γ) := by
-      simp only [singleton_inj, exists_eq_left', ha1, ha2]
-    congr 1
-    exact if_congr heq rfl rfl
-  rw [hsame, W.edgeVoteWeight_self hd φ' he]
+  rw [← W.edgeVoteWeight_self hd φ' he, hval]
+  refine sum_congr rfl fun s hs => ?_
+  obtain ⟨_, hdj, _, hcard⟩ := PureComplex.mem_linkLevel.mp hs
+  obtain ⟨z, rfl⟩ := card_eq_one.mp hcard
+  have hzu : z ≠ u := fun h => disjoint_left.mp hdj (mem_singleton_self z) (by simp [h])
+  have hzw : z ≠ w := fun h => disjoint_left.mp hdj (mem_singleton_self z) (by simp [h])
+  have ha1 : φ'.val u z = φ.val u z := by
+    simp only [φ', Cochain1.flipEdge, hzw, hzu, huw, and_false, ↓reduceIte]
+  have ha2 : φ'.val z w = φ.val z w := by
+    simp only [φ', Cochain1.flipEdge, hzu, hzw, false_and, ↓reduceIte]
+  simp only [singleton_inj, exists_eq_left', ha1, ha2]
 
 /-- Exact drop in `defectWeight` after a single-edge flip on `{u, w}`. -/
 private theorem defectWeight_sub_flipEdge (W : WeightedPureComplex α d) (hd : 3 ≤ d)
     (φ : Cochain1 W.complex Γ) {u w : α} (he : ({u, w} : Finset α) ∈ W.complex.level 2) (γ : Γ) :
     W.defectWeight φ - W.defectWeight (φ.flipEdge u w (Cochain1.ne_of_mem_level_two he) γ) =
       3 * W.weight 2 {u, w} * (W.edgeVoteWeight φ u w γ - (1 - W.edgeDefect φ {u, w})) := by
-  set huw := Cochain1.ne_of_mem_level_two he
-  set φ' := φ.flipEdge u w huw γ
-  have hvote := W.edgeVoteWeight_flipEdge hd φ he γ
-  have hdiff : W.defectWeight φ - W.defectWeight φ' =
-      ∑ t ∈ (W.complex.level 3).filter (fun t => ({u, w} : Finset α) ⊆ t),
-        W.weight 3 t * ((if t ∈ φ.badTriangles then (1 : ℝ) else 0) -
-          (if t ∈ φ'.badTriangles then (1 : ℝ) else 0)) := by
-    rw [W.defectWeight_eq_sum_ind φ, W.defectWeight_eq_sum_ind φ', ← sum_sub_distrib, sum_filter]
-    refine sum_congr rfl fun t ht => ?_
-    by_cases hsub : ({u, w} : Finset α) ⊆ t
-    · simp only [hsub, ↓reduceIte, mul_sub]
-    · simp only [hsub, ↓reduceIte]
-      rw [if_congr (flipEdge_bad_diff_subset W φ huw γ ht hsub) rfl rfl, sub_self]
-  have hbij : ∑ t ∈ (W.complex.level 3).filter (fun t => ({u, w} : Finset α) ⊆ t),
-        W.weight 3 t * ((if t ∈ φ.badTriangles then (1 : ℝ) else 0) -
-          (if t ∈ φ'.badTriangles then (1 : ℝ) else 0)) =
-      3 * W.weight 2 {u, w} * (W.edgeDefect φ {u, w} - W.edgeDefect φ' {u, w}) :=
-    W.sum_filter_superset_level3_diff (r := 2) (t := 1) rfl rfl he φ φ'
-  rw [hdiff, hbij, hvote]
+  have hsub := W.defectWeight_sub_of_bad_congr (r := 2) (t := 1) rfl rfl he (φ := φ)
+    (φ' := φ.flipEdge u w (Cochain1.ne_of_mem_level_two he) γ) fun τ hτ hnot =>
+    mem_badTriangles_congr hτ fun a ha b hb => by
+      have h1 : ¬ (a = u ∧ b = w) := fun ⟨rau, rbw⟩ =>
+        hnot (insert_subset (rau ▸ ha) (singleton_subset_iff.mpr (rbw ▸ hb)))
+      have h2 : ¬ (a = w ∧ b = u) := fun ⟨raw, rbu⟩ =>
+        hnot (insert_subset (rbu ▸ hb) (singleton_subset_iff.mpr (raw ▸ ha)))
+      simp only [Cochain1.flipEdge, h1, h2, ↓reduceIte]
+  simp only [hsub, W.edgeVoteWeight_flipEdge hd φ he γ, edgeDefect]
   ring
 
 /-- Distance bound for a single-edge flip on `{u, w}`. -/
 private theorem cochainDist_flipEdge_le (W : WeightedPureComplex α d) (φ : Cochain1 W.complex Γ)
     {u w : α} (huw : u ≠ w) (γ : Γ) :
     W.cochainDist φ (φ.flipEdge u w huw γ) ≤ W.weight 2 {u, w} := by
-  set φ' := φ.flipEdge u w huw γ
-  have hsub : φ.diffEdges φ' ⊆ {{u, w}} := by
+  have hsub : φ.diffEdges (φ.flipEdge u w huw γ) ⊆ {{u, w}} := by
     intro e hm
     classical
     obtain ⟨_, a, b, rfl, hne⟩ := mem_filter.mp hm
@@ -312,9 +262,8 @@ private theorem cochainDist_flipEdge_le (W : WeightedPureComplex α d) (φ : Coc
       · exact mem_singleton_self _
       · rw [pair_comm]
         exact mem_singleton_self _
-    · exfalso
-      apply hne
-      simp only [φ', Cochain1.flipEdge, (not_or.mp h1).1, (not_or.mp h1).2, ↓reduceIte]
+    · exact (hne (by simp only [Cochain1.flipEdge, (not_or.mp h1).1, (not_or.mp h1).2,
+        ↓reduceIte])).elim
   exact (sum_le_sum_of_subset_of_nonneg hsub fun e _ _ => W.weight_nonneg 2 e).trans_eq
     (sum_singleton _ _)
 
@@ -332,92 +281,50 @@ private theorem updateStar_starDefect_eq (W : WeightedPureComplex α d) (hd : 3 
   by_cases he : e ∈ W.complex.linkLevel {v} 2
   · obtain ⟨_, hdj, _, hcard⟩ := PureComplex.mem_linkLevel.mp he
     obtain ⟨a, b, _, rfl⟩ := card_eq_two.mp hcard
-    have ha : a ≠ v := fun h => disjoint_left.mp hdj (mem_insert_self a {b})
-      (h ▸ mem_singleton_self v)
-    have hb : b ≠ v := fun h => disjoint_left.mp hdj
-      (mem_insert_of_mem (mem_singleton_self b)) (h ▸ mem_singleton_self v)
-    have hab' : φ'.val a b = φ.val a b := by
-      simp only [φ', Cochain1.updateStar, ha, hb, false_and, ↓reduceIte]
-    have ha' : φ'.val v a = g' a := by
-      simp only [φ', Cochain1.updateStar, ha, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-    have hb' : φ'.val v b = g' b := by
-      simp only [φ', Cochain1.updateStar, hb, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-    have hL : ({a, b} : Finset α) ∈ (φ'.restrictLink hv).diffEdges
-          (Cochain1.coboundary (W.complex.link 1 {v} hv) (fun u => φ'.val v u)) ↔
-        φ'.val a b ≠ (φ'.val v a)⁻¹ * φ'.val v b :=
-      Cochain1.mem_diffEdges_pair (X := W.complex.link 1 {v} hv) he
-    have hR : ({a, b} : Finset α) ∈ (φ.restrictLink hv).diffEdges
-          (Cochain1.coboundary (W.complex.link 1 {v} hv) g') ↔
-        φ.val a b ≠ (g' a)⁻¹ * g' b :=
-      Cochain1.mem_diffEdges_pair (X := W.complex.link 1 {v} hv) he
-    have he1 : ({a, b} : Finset α) ∈ (φ'.restrictLink hv).diffEdges
-          (Cochain1.coboundary (W.complex.link 1 {v} hv) (fun u => φ'.val v u)) ↔
-        φ.val a b ≠ (g' a)⁻¹ * g' b := by
-      simpa only [Cochain1.restrictLink, Cochain1.coboundary, hab', ha', hb'] using hL
-    exact he1.trans hR.symm
+    have ha : a ≠ v := fun h =>
+      disjoint_left.mp hdj (mem_insert_self a {b}) (h ▸ mem_singleton_self v)
+    have hb : b ≠ v := fun h =>
+      disjoint_left.mp hdj (mem_insert_of_mem (mem_singleton_self b)) (h ▸ mem_singleton_self v)
+    have hL := Cochain1.mem_diffEdges_pair (X := W.complex.link 1 {v} hv)
+      (φ₁ := φ'.restrictLink hv)
+      (φ₂ := Cochain1.coboundary (W.complex.link 1 {v} hv) (fun u => φ'.val v u)) he
+    have hR := Cochain1.mem_diffEdges_pair (X := W.complex.link 1 {v} hv)
+      (φ₁ := φ.restrictLink hv)
+      (φ₂ := Cochain1.coboundary (W.complex.link 1 {v} hv) g') he
+    refine hL.trans (Iff.trans ?_ hR.symm)
+    simp only [φ', Cochain1.restrictLink, Cochain1.coboundary, Cochain1.updateStar,
+      ha, hb, ne_eq, not_false_eq_true, false_and, and_self, ↓reduceIte]
   · classical
-    have hL : e ∉ (φ'.restrictLink hv).diffEdges
-        (Cochain1.coboundary (W.complex.link 1 {v} hv) (fun u => φ'.val v u)) := fun hm =>
-      he (mem_filter.mp hm).1
-    have hR : e ∉ (φ.restrictLink hv).diffEdges
-        (Cochain1.coboundary (W.complex.link 1 {v} hv) g') := fun hm => he (mem_filter.mp hm).1
-    exact iff_of_false hL hR
+    exact iff_of_false (fun hm => he (mem_filter.mp hm).1) (fun hm => he (mem_filter.mp hm).1)
 
 /-- Exact drop in `defectWeight` after star decoding at vertex `v`. -/
 private theorem defectWeight_sub_updateStar (W : WeightedPureComplex α d)
     (φ : Cochain1 W.complex Γ) {v : α} (hv : ({v} : Finset α) ∈ W.complex.level 1)
     (g' : α → Γ) :
     W.defectWeight φ - W.defectWeight (φ.updateStar v g') =
-      3 * W.weight 1 {v} * (W.vertexStarDefect φ v - W.vertexStarDefect (φ.updateStar v g') v) := by
-  set φ' := φ.updateStar v g'
-  have hsame : ∀ {a b : α}, a ≠ v → b ≠ v → φ'.val a b = φ.val a b := fun ha hb => by
-    simp only [φ', Cochain1.updateStar, ha, hb, false_and, ↓reduceIte]
-  have htri_nv : ∀ t ∈ W.complex.level 3, v ∉ t →
-      (t ∈ φ'.badTriangles ↔ t ∈ φ.badTriangles) := fun t ht hvt => by
-    rw [Cochain1.mem_badTriangles, Cochain1.mem_badTriangles]
-    simp only [ht, true_and, not_iff_not]
-    constructor
-    · intro h a b c heq hab hbc hac
-      have ha : a ≠ v := fun r => hvt (heq ▸ r ▸ by simp)
-      have hb : b ≠ v := fun r => hvt (heq ▸ r ▸ by simp)
-      have hc : c ≠ v := fun r => hvt (heq ▸ r ▸ by simp)
-      simpa only [hsame ha hb, hsame hb hc, hsame hc ha] using h a b c heq hab hbc hac
-    · intro h a b c heq hab hbc hac
-      have ha : a ≠ v := fun r => hvt (heq ▸ r ▸ by simp)
-      have hb : b ≠ v := fun r => hvt (heq ▸ r ▸ by simp)
-      have hc : c ≠ v := fun r => hvt (heq ▸ r ▸ by simp)
-      rw [hsame ha hb, hsame hb hc, hsame hc ha]
-      exact h a b c heq hab hbc hac
-  rw [W.defectWeight_eq_sum_ind φ, W.defectWeight_eq_sum_ind φ', ← sum_sub_distrib]
-  trans ∑ t ∈ (W.complex.level 3).filter (fun t => ({v} : Finset α) ⊆ t),
-      W.weight 3 t * ((if t ∈ φ.badTriangles then (1 : ℝ) else 0) -
-        (if t ∈ φ'.badTriangles then (1 : ℝ) else 0))
-  · rw [sum_filter]
-    refine sum_congr rfl fun t ht => ?_
-    by_cases hvt : v ∈ t
-    · simp only [singleton_subset_iff, hvt, ↓reduceIte, mul_sub]
-    · simp only [singleton_subset_iff, hvt, ↓reduceIte, htri_nv t ht hvt, sub_self]
-  · exact W.sum_filter_superset_level3_diff (r := 1) (t := 2) rfl rfl hv φ φ'
+      3 * W.weight 1 {v} * (W.vertexStarDefect φ v - W.vertexStarDefect (φ.updateStar v g') v) :=
+  W.defectWeight_sub_of_bad_congr (r := 1) (t := 2) rfl rfl hv fun τ hτ hnot =>
+    mem_badTriangles_congr hτ fun a ha b hb => by
+      have hav : a ≠ v := fun h => hnot (singleton_subset_iff.mpr (h ▸ ha))
+      have hbv : b ≠ v := fun h => hnot (singleton_subset_iff.mpr (h ▸ hb))
+      simp only [Cochain1.updateStar, hav, hbv, false_and, ↓reduceIte]
 
 /-- Edge distance bound for star decoding at vertex `v`. -/
 private theorem cochainDist_updateStar_le (W : WeightedPureComplex α d) (hd : 3 ≤ d)
     (φ : Cochain1 W.complex Γ) {v : α} (hv : ({v} : Finset α) ∈ W.complex.level 1)
     (g' : α → Γ) :
     W.cochainDist φ (φ.updateStar v g') ≤ 2 * W.weight 1 {v} := by
-  set φ' := φ.updateStar v g'
-  have hsame : ∀ {a b : α}, a ≠ v → b ≠ v → φ'.val a b = φ.val a b := fun ha hb => by
-    simp only [φ', Cochain1.updateStar, ha, hb, false_and, ↓reduceIte]
-  have hsub : φ.diffEdges φ' ⊆ (W.complex.level 2).filter (fun e => ({v} : Finset α) ⊆ e) := by
+  have hsub : φ.diffEdges (φ.updateStar v g') ⊆
+      (W.complex.level 2).filter (fun e => ({v} : Finset α) ⊆ e) := by
     intro e hm
     classical
     obtain ⟨heL, a, b, rfl, hne⟩ := mem_filter.mp hm
-    refine mem_filter.mpr ⟨heL, ?_⟩
-    by_contra hnv
-    exact hne (hsame (fun h => hnv (singleton_subset_iff.mpr (by simp [h])))
-      (fun h => hnv (singleton_subset_iff.mpr (by simp [h])))).symm
+    refine mem_filter.mpr ⟨heL, by_contra fun hnv => hne ?_⟩
+    have ha : a ≠ v := fun h => hnv (singleton_subset_iff.mpr (by simp [h]))
+    have hb : b ≠ v := fun h => hnv (singleton_subset_iff.mpr (by simp [h]))
+    simp only [Cochain1.updateStar, ha, hb, false_and, ↓reduceIte]
   have hsup := W.sum_weight_superset (r := 1) (m := 2) (by omega) (by omega) hv
-  have hchoose : ((2 : ℕ).choose 1 : ℝ) = 2 := by norm_num
-  rw [hchoose] at hsup
+  rw [show ((2 : ℕ).choose 1 : ℝ) = 2 by norm_num] at hsup
   exact (sum_le_sum_of_subset_of_nonneg hsub fun e _ _ => W.weight_nonneg 2 e).trans_eq hsup
 
 /-- Positive minimum step size `m₀ > 0` for terminating slack greedy descent. -/
@@ -552,25 +459,15 @@ theorem bianchi_vote_eq (W : WeightedPureComplex α d) {φ : Cochain1 W.complex 
     φ.val v w * φ.val w u = φ.val v z * φ.val z u := by
   have h1 := (Cochain1.isFlatTriangle_iff_triple φ hv_flat).mp hfv
   have h2 := (Cochain1.isFlatTriangle_iff_triple φ hu_flat).mp hfu
-  obtain ⟨_, _, _, _, hwz, hzv⟩ := Cochain1.edges_of_mem_level_three hv_flat
-  obtain ⟨_, _, _, huw, _, _⟩ := Cochain1.edges_of_mem_level_three hu_flat
-  have hvz_inv : φ.val z v = (φ.val v z)⁻¹ := φ.inv_symm (by rwa [pair_comm])
-  have hwz_inv : φ.val z w = (φ.val w z)⁻¹ := φ.inv_symm hwz
-  have hwu_inv : φ.val w u = (φ.val u w)⁻¹ := φ.inv_symm huw
-  have hvp : φ.val v z = φ.val v w * φ.val w z := by
-    rw [hvz_inv] at h1
-    have ht := congrArg (· * φ.val v z) h1
-    simpa only [mul_assoc, inv_mul_cancel, mul_one, one_mul] using ht.symm
-  have hup : φ.val z u = φ.val z w * φ.val w u := by
-    have hz := mul_mul_eq_one_cyc (mul_mul_eq_one_cyc h2)
-    calc
-      φ.val z u = (φ.val z u * φ.val u w * φ.val w z) *
-          (φ.val w z)⁻¹ * (φ.val u w)⁻¹ := by
-          simp only [mul_assoc, mul_inv_cancel, mul_one]
-      _ = (φ.val w z)⁻¹ * (φ.val u w)⁻¹ := by rw [hz, one_mul]
-      _ = φ.val z w * φ.val w u := by rw [hwz_inv, hwu_inv]
-  rw [hvp, hup, hwz_inv]
-  simp only [mul_assoc, mul_inv_cancel_left]
+  have hvz_inv : φ.val z v = (φ.val v z)⁻¹ :=
+    φ.inv_symm (pair_comm z v ▸ (Cochain1.edges_of_mem_level_three hv_flat).2.2.2.2.2)
+  rw [hvz_inv] at h1
+  have hvp : φ.val v z = φ.val v w * φ.val w z := (mul_inv_eq_one.mp h1).symm
+  have hwu : φ.val w z * φ.val z u = φ.val w u := by
+    rw [mul_assoc] at h2
+    exact (eq_inv_of_mul_eq_one_right h2).trans
+      (φ.inv_symm (Cochain1.edges_of_mem_level_three hu_flat).2.2.2.1).symm
+  rw [hvp, mul_assoc, hwu]
 
 /-- **Unique-bad-edge conjugation rule:** if `t = {u, w, z} ∈ X_v(3)` contains `{v, u, w}` bad
 and both `{v, w, z}`, `{v, z, u}` flat, then `t` itself is bad. -/
@@ -585,35 +482,20 @@ theorem bad_triangle_of_unique_bad_edge (W : WeightedPureComplex α d) {φ : Coc
     (hgood_zu : ({v, z, u} : Finset α) ∉ φ.badTriangles) :
     ({u, w, z} : Finset α) ∈ φ.badTriangles := by
   have hfwz : φ.val v w * φ.val w z * φ.val z v = 1 :=
-    (Cochain1.isFlatTriangle_iff_triple φ hvwz).mp (by
-      by_contra h
-      exact hgood_wz (Cochain1.mem_badTriangles.mpr ⟨hvwz, h⟩))
+    (Cochain1.isFlatTriangle_iff_triple φ hvwz).mp <|
+      not_not.mp fun h => hgood_wz (Cochain1.mem_badTriangles.mpr ⟨hvwz, h⟩)
   have hfzu : φ.val v z * φ.val z u * φ.val u v = 1 :=
-    (Cochain1.isFlatTriangle_iff_triple φ hvzu).mp (by
-      by_contra h
-      exact hgood_zu (Cochain1.mem_badTriangles.mpr ⟨hvzu, h⟩))
-  obtain ⟨_, _, _, h1, _, _⟩ := Cochain1.edges_of_mem_level_three hvwz
-  obtain ⟨_, _, _, h2, _, _⟩ := Cochain1.edges_of_mem_level_three hvzu
-  obtain ⟨_, _, _, h3, _, _⟩ := Cochain1.edges_of_mem_level_three hvuw
-  have hwv_inv : φ.val w v = (φ.val v w)⁻¹ := φ.inv_symm h1
-  have hzv_inv : φ.val z v = (φ.val v z)⁻¹ := φ.inv_symm h2
-  have huv_inv : φ.val u v = (φ.val v u)⁻¹ := φ.inv_symm h3
+    (Cochain1.isFlatTriangle_iff_triple φ hvzu).mp <|
+      not_not.mp fun h => hgood_zu (Cochain1.mem_badTriangles.mpr ⟨hvzu, h⟩)
   refine Cochain1.mem_badTriangles.mpr ⟨ht, fun hf => ?_⟩
-  have hf_t := (Cochain1.isFlatTriangle_iff_triple φ ht).mp hf
   have hprod : (φ.val v u * φ.val u w * φ.val w v) *
       (φ.val v w * φ.val w z * φ.val z v) * (φ.val v z * φ.val z u * φ.val u v) =
       φ.val v u * (φ.val u w * φ.val w z * φ.val z u) * (φ.val v u)⁻¹ := by
-    rw [hwv_inv, hzv_inv, huv_inv]
-    calc
-      φ.val v u * φ.val u w * (φ.val v w)⁻¹ *
-          (φ.val v w * φ.val w z * (φ.val v z)⁻¹) *
-          (φ.val v z * φ.val z u * (φ.val v u)⁻¹)
-          = φ.val v u * φ.val u w * ((φ.val v w)⁻¹ * φ.val v w) * φ.val w z *
-              ((φ.val v z)⁻¹ * φ.val v z) * φ.val z u * (φ.val v u)⁻¹ := by
-            simp only [mul_assoc]
-      _ = φ.val v u * (φ.val u w * φ.val w z * φ.val z u) * (φ.val v u)⁻¹ := by
-            simp only [inv_mul_cancel, mul_one, mul_assoc]
-  rw [hfwz, hfzu, hf_t] at hprod
+    rw [φ.inv_symm (Cochain1.edges_of_mem_level_three hvwz).2.2.2.1,
+      φ.inv_symm (Cochain1.edges_of_mem_level_three hvzu).2.2.2.1,
+      φ.inv_symm (Cochain1.edges_of_mem_level_three hvuw).2.2.2.1]
+    simp only [mul_assoc, inv_mul_cancel_left]
+  rw [hfwz, hfzu, (Cochain1.isFlatTriangle_iff_triple φ ht).mp hf] at hprod
   simp only [mul_one, mul_inv_cancel] at hprod
   exact (Cochain1.mem_badTriangles.mp hbad_uw).2
     ((Cochain1.isFlatTriangle_iff_triple φ hvuw).mpr hprod)
@@ -624,31 +506,21 @@ private theorem one_sub_sum_sq_ge {ι : Type*} {s : Finset ι} {p : ι → ℝ}
     {ρ : ℝ} (hρ : p i₀ = 1 - ρ) (hmax : ∀ i ∈ s, p i ≤ 1 - ρ + 1 / 10) :
     (4 / 5 : ℝ) * ρ ≤ 1 - ∑ i ∈ s, p i ^ 2 := by
   classical
-  have hρ0 : 0 ≤ ρ := by
-    have hle : p i₀ ≤ 1 := hsum ▸ single_le_sum hnn hi₀
-    linarith
+  have hρ0 : 0 ≤ ρ := by linarith [hsum ▸ single_le_sum hnn hi₀]
   by_cases hhalf : ρ ≤ 1 / 2
-  · have hrem : ∑ i ∈ s.erase i₀, p i = ρ := by
-      have := add_sum_erase s p hi₀
-      linarith
+  · have hrem : ∑ i ∈ s.erase i₀, p i = ρ := by linarith [add_sum_erase s p hi₀]
     have hsq_le : ∑ i ∈ s.erase i₀, p i ^ 2 ≤ ρ ^ 2 := by
-      rw [← hrem, sq]
-      calc
-        ∑ i ∈ s.erase i₀, p i ^ 2
-            = ∑ i ∈ s.erase i₀, p i * p i := sum_congr rfl fun i _ => sq _
-        _ ≤ ∑ i ∈ s.erase i₀, p i * (∑ j ∈ s.erase i₀, p j) :=
-            sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
-              (single_le_sum (fun j hj => hnn j (mem_of_mem_erase hj)) hi)
-              (hnn i (mem_of_mem_erase hi))
-        _ = (∑ i ∈ s.erase i₀, p i) * ∑ j ∈ s.erase i₀, p j := (sum_mul _ _ _).symm
+      rw [← hrem, sq, sum_mul]
+      refine sum_le_sum fun i hi => ?_
+      rw [sq]
+      exact mul_le_mul_of_nonneg_left
+        (single_le_sum (fun j hj => hnn j (mem_of_mem_erase hj)) hi)
+        (hnn i (mem_of_mem_erase hi))
     have htot := (add_sum_erase s (fun i => p i ^ 2) hi₀).symm
     nlinarith
   · have hbound : ∑ i ∈ s, p i ^ 2 ≤ (1 - ρ + 1 / 10) * ∑ i ∈ s, p i := by
       rw [mul_sum]
-      refine sum_le_sum fun i hi => ?_
-      rw [sq]
-      have := hmax i hi
-      nlinarith [hnn i hi]
+      exact sum_le_sum fun i hi => by nlinarith [hmax i hi, hnn i hi]
     rw [hsum, mul_one] at hbound
     linarith
 
@@ -693,28 +565,15 @@ private theorem edge_link_same_vote_le (W : WeightedPureComplex α d) (hd : 4 �
   have hsplit : ∑ f ∈ (L.complex.level 2).filter (fun f => ∃ γ ∈ gammas, f ⊆ fiber γ),
         L.weight 2 f ≤
       ∑ γ ∈ gammas, ∑ f ∈ (L.complex.level 2).filter (fun f => f ⊆ fiber γ), L.weight 2 f := by
-    rw [sum_filter]
-    calc
-      ∑ f ∈ L.complex.level 2, (if ∃ γ ∈ gammas, f ⊆ fiber γ then L.weight 2 f else 0)
-          ≤ ∑ f ∈ L.complex.level 2,
-              ∑ γ ∈ gammas, (if f ⊆ fiber γ then L.weight 2 f else 0) := by
-            refine sum_le_sum fun f _ => ?_
-            by_cases hex : ∃ γ ∈ gammas, f ⊆ fiber γ
-            · obtain ⟨γ, hγ, hfγ⟩ := hex
-              simp only [show ∃ γ ∈ gammas, f ⊆ fiber γ from ⟨γ, hγ, hfγ⟩, ↓reduceIte]
-              have hs := single_le_sum (f := fun γ' => if f ⊆ fiber γ' then L.weight 2 f else 0)
-                (fun γ' _ => by
-                  by_cases hf : f ⊆ fiber γ' <;>
-                    simp only [hf, ↓reduceIte, le_refl, L.weight_nonneg 2 f]) hγ
-              simpa only [hfγ, ↓reduceIte] using hs
-            · simp only [hex, ↓reduceIte]
-              exact sum_nonneg fun γ' _ => by
-                by_cases hf : f ⊆ fiber γ' <;>
-                  simp only [hf, ↓reduceIte, le_refl, L.weight_nonneg 2 f]
-      _ = ∑ γ ∈ gammas, ∑ f ∈ (L.complex.level 2).filter (fun f => f ⊆ fiber γ),
-            L.weight 2 f := by
-          rw [sum_comm]
-          exact sum_congr rfl fun γ _ => by rw [sum_filter]
+    simp only [sum_filter]
+    rw [sum_comm]
+    refine sum_le_sum fun f _ => ?_
+    split_ifs with hex
+    · obtain ⟨γ, hγ, hfγ⟩ := hex
+      simpa only [hfγ, ↓reduceIte] using single_le_sum (f := fun γ' =>
+        if f ⊆ fiber γ' then L.weight 2 f else 0)
+        (fun _ _ => by split_ifs <;> [exact L.weight_nonneg 2 f; exact le_rfl]) hγ
+    · exact sum_nonneg fun _ _ => by split_ifs <;> [exact L.weight_nonneg 2 f; exact le_rfl]
   have heach : ∑ γ ∈ gammas, ∑ f ∈ (L.complex.level 2).filter (fun f => f ⊆ fiber γ), L.weight 2 f ≤
       ∑ γ ∈ gammas, ((∑ z ∈ fiber γ, L.weight 1 {z}) ^ 2 +
         lam * (∑ z ∈ fiber γ, L.weight 1 {z}) * (1 - ∑ z ∈ fiber γ, L.weight 1 {z})) :=
@@ -744,34 +603,29 @@ private theorem bianchi_pair_in_fiber (W : WeightedPureComplex α d) (φ : Cocha
   set L := W.link 2 {v, u} he
   obtain ⟨hf_face, hdisj, hunion, hcard⟩ := PureComplex.mem_linkLevel.mp hf
   obtain ⟨w, z, hwz, rfl⟩ := card_eq_two.mp hcard
-  have hmem_vs : ∀ x : α, x ∈ L.complex.verts ↔ ({x} : Finset α) ∈ L.complex.level 1 := fun x => by
-    rw [L.complex.mem_verts_iff, PureComplex.mem_level]
-    simp only [card_singleton, and_true]
-  have mk1 : ∀ x ∈ ({w, z} : Finset α), x ∈ L.complex.verts := fun x hx => (hmem_vs x).mpr
-    (PureComplex.mem_linkLevel.mpr ⟨W.complex.down_closed hf_face (singleton_subset_iff.mpr hx),
-      hdisj.mono_left (singleton_subset_iff.mpr hx),
-      W.complex.down_closed hunion (union_subset_union_left (singleton_subset_iff.mpr hx)),
-      card_singleton x⟩)
-  have mk3 : ∀ a ∈ ({v, u} : Finset α), ({a, w, z} : Finset α) ∈ W.complex.level 3 := fun a ha => by
-    refine PureComplex.mem_level.mpr ⟨W.complex.down_closed hunion fun y hy => ?_, ?_⟩
-    · simp only [mem_insert, mem_singleton] at hy
-      rcases hy with hy1 | hy2 | hy3
-      · rw [hy1]
-        exact mem_union_right _ ha
-      · rw [hy2]
-        exact mem_union_left _ (mem_insert_self w {z})
-      · rw [hy3]
-        exact mem_union_left _ (mem_insert_of_mem (mem_singleton_self z))
-    · rw [← singleton_union,
-        card_union_of_disjoint (hdisj.symm.mono_left (singleton_subset_iff.mpr ha)),
-        card_singleton, card_pair hwz]
+  have mk1 : ∀ x ∈ ({w, z} : Finset α), x ∈ L.complex.verts := fun x hx =>
+    L.complex.mem_verts_iff.mpr <| (PureComplex.mem_level.mp <|
+      show ({x} : Finset α) ∈ L.complex.level 1 from PureComplex.mem_linkLevel.mpr
+        ⟨W.complex.down_closed hf_face (singleton_subset_iff.mpr hx),
+          hdisj.mono_left (singleton_subset_iff.mpr hx),
+          W.complex.down_closed hunion (union_subset_union_left (singleton_subset_iff.mpr hx)),
+          card_singleton x⟩).1
+  have mk3 : ∀ a ∈ ({v, u} : Finset α), ({a, w, z} : Finset α) ∈ W.complex.level 3 := fun a ha =>
+    PureComplex.mem_level.mpr
+      ⟨W.complex.down_closed hunion <| by
+          rw [← singleton_union, union_comm]
+          exact union_subset_union_right (singleton_subset_iff.mpr ha),
+        by
+          rw [← singleton_union,
+            card_union_of_disjoint (hdisj.symm.mono_left (singleton_subset_iff.mpr ha)),
+            card_singleton, card_pair hwz]⟩
   have hv_l := mk3 v (mem_insert_self v {u})
   have hu_l := mk3 u (mem_insert_of_mem (mem_singleton_self u))
-  have hfv : φ.IsFlatTriangle {v, w, z} := by_contra fun hnf =>
-    hbv ((singleton_union v {w, z}).symm ▸ Cochain1.mem_badTriangles.mpr ⟨hv_l, hnf⟩)
-  have hfu : φ.IsFlatTriangle {u, w, z} := by_contra fun hnf =>
-    hbu ((singleton_union u {w, z}).symm ▸ Cochain1.mem_badTriangles.mpr ⟨hu_l, hnf⟩)
-  have heq_c := W.bianchi_vote_eq hv_l hu_l hfv hfu
+  have heq_c := W.bianchi_vote_eq hv_l hu_l
+    (by_contra fun hnf => hbv ((singleton_union v {w, z}).symm ▸
+      Cochain1.mem_badTriangles.mpr ⟨hv_l, hnf⟩))
+    (by_contra fun hnf => hbu ((singleton_union u {w, z}).symm ▸
+      Cochain1.mem_badTriangles.mpr ⟨hu_l, hnf⟩))
   refine ⟨φ.val v w * φ.val w u,
     mem_insert_of_mem (mem_image.mpr ⟨w, mk1 w (mem_insert_self w {z}), rfl⟩), fun y hy => ?_⟩
   rcases mem_insert.mp hy with hyw | hyz
@@ -798,10 +652,6 @@ theorem bianchi_edge_link_bound (W : WeightedPureComplex α d) (hd : 4 ≤ d)
   set c : α → Γ := fun z => φ.val v z * φ.val z u
   set gammas := insert (φ.val v u) (vs.image c)
   set fiber : Γ → Finset α := fun γ => vs.filter (fun z => c z = γ)
-  have hwt1 : ∀ s, L.weight 1 s = W.condWeight 2 {v, u} 1 s := fun _ =>
-    W.link_weight_eq he (by omega)
-  have hwt2 : ∀ f, L.weight 2 f = W.condWeight 2 {v, u} 2 f := fun _ =>
-    W.link_weight_eq he (by omega)
   have hcov_g : ∀ z ∈ vs, c z ∈ gammas := fun z hz =>
     mem_insert_of_mem (mem_image.mpr ⟨z, hz, rfl⟩)
   -- Upper bound monochromatic pairs in `L` via spectral expansion across vote fibers.
@@ -809,21 +659,14 @@ theorem bianchi_edge_link_bound (W : WeightedPureComplex α d) (hd : 4 ≤ d)
   have hvote_eq : ∀ γ, ∑ z ∈ fiber γ, L.weight 1 {z} = W.edgeVoteWeight φ v u γ := fun γ => by
     unfold edgeVoteWeight
     rw [sum_filter]
-    refine (sum_congr rfl fun z _ => ?_).trans (L.complex.sum_verts_eq_sum_level_one
-      (fun s => W.condWeight 2 {v, u} 1 s *
-        (if ∃ z, s = {z} ∧ φ.val v z * φ.val z u = γ then 1 else 0)))
-    rw [hwt1 {z}]
-    by_cases hc : c z = γ
-    · have hex : ∃ z', ({z} : Finset α) = {z'} ∧ φ.val v z' * φ.val z' u = γ := ⟨z, rfl, hc⟩
-      simp only [hc, hex, ↓reduceIte, mul_one]
-    · have hnex : ¬ ∃ z', ({z} : Finset α) = {z'} ∧ φ.val v z' * φ.val z' u = γ :=
-        fun ⟨_, hz', hv⟩ => hc (singleton_injective hz' ▸ hv)
-      simp only [hc, hnex, ↓reduceIte, mul_zero]
-  have hfiber_sum : ∑ γ ∈ gammas, ∑ z ∈ fiber γ, L.weight 1 {z} = 1 :=
-    sum_fiber_weight_eq_one L (by omega) c gammas hcov_g
+    refine (sum_congr rfl fun z _ => ?_).trans (L.complex.sum_verts_eq_sum_level_one _)
+    rw [W.link_weight_eq he (by omega)]
+    simp only [singleton_inj, exists_eq_left']
+    split_ifs <;> simp
   -- Lower bound `1 - ∑ p(γ)^2` using Move 1 local minimality.
   have hvar := one_sub_sum_sq_ge (mem_insert_self (φ.val v u) (vs.image c))
-    (fun γ _ => sum_nonneg fun z _ => L.weight_nonneg 1 {z}) hfiber_sum
+    (fun γ _ => sum_nonneg fun z _ => L.weight_nonneg 1 {z})
+    (sum_fiber_weight_eq_one L (by omega) c gammas hcov_g)
     (by rw [hvote_eq, W.edgeVoteWeight_self (by omega) φ he])
     (fun γ _ => hvote_eq γ ▸ hmin.edgeVoteWeight_le he γ)
   -- Every bichromatic pair in `L` witnesses at least one bad triangle `{u} ∪ f` or `{v} ∪ f`.
@@ -834,7 +677,7 @@ theorem bianchi_edge_link_bound (W : WeightedPureComplex α d) (hd : 4 ≤ d)
     conv_lhs => rw [← L.sum_weight_eq_one (r := 2) (by omega), sum_filter, ← sum_sub_distrib]
     rw [← sum_add_distrib]
     refine sum_le_sum fun f hf => ?_
-    rw [hwt2 f]
+    rw [W.link_weight_eq he (by omega)]
     have hnnf := W.condWeight_nonneg 2 {v, u} 2 f
     by_cases hgood : ∃ γ ∈ gammas, f ⊆ fiber γ
     · simp only [hgood, ↓reduceIte, sub_self]

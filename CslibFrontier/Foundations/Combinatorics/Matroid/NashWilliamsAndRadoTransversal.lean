@@ -131,16 +131,15 @@ private theorem krogdahl_weighted_sorted_exchange {E : Type u} [DecidableEq E]
       ¬ M.Indep ((insert (y j) (I.erase (x i)) : Finset E) : Set E)) :
     M.Indep (((insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y : Finset E) : Set E) := by
   let key (i : Fin t) : ℤ ×ₗ ℕ := toLex (u (x i), i.val)
-  have hkey_inj : Function.Injective key := fun _ _ hab =>
-    Fin.ext (congrArg (fun p : ℤ ×ₗ ℕ => (ofLex p).2) hab)
   let π : Equiv.Perm (Fin t) := Tuple.sort key
-  have hπ_mono : StrictMono (key ∘ π) :=
-    (Tuple.monotone_sort key).strictMono_of_injective (hkey_inj.comp π.injective)
-  have himg_comp (f : Fin t → E) : Finset.univ.image (f ∘ π) = Finset.univ.image f := by
-    rw [← Finset.image_image, Finset.image_univ_of_surjective π.surjective]
-  have hchord : ∀ a b : Fin t, a < b →
-      ¬ M.Indep ((insert (y (π b)) (I.erase (x (π a))) : Finset E) : Set E) := by
-    intro a b hab hind
+  have hπ_mono : StrictMono (key ∘ π) := (Tuple.monotone_sort key).strictMono_of_injective
+    ((show Function.Injective key from
+      fun _ _ hab => Fin.ext (congrArg (fun p : ℤ ×ₗ ℕ => (ofLex p).2) hab)).comp π.injective)
+  have himg_comp (f : Fin t → E) : Finset.univ.image (f ∘ π) = Finset.univ.image f :=
+    (Finset.image_image ..).symm.trans
+      (congrArg (Finset.image f) (Finset.image_univ_of_surjective π.surjective))
+  have hchord (a b : Fin t) (hab : a < b)
+      (hind : M.Indep ((insert (y (π b)) (I.erase (x (π a))) : Finset E) : Set E)) : False := by
     have hsw := htight (π b) ▸ hswap_le (x (π a)) (hxI (π a)) (y (π b))
       (fun h => hy_not (π b) (Finset.mem_insert_of_mem h)) hind
     rcases Prod.Lex.toLex_lt_toLex.mp (hπ_mono hab) with hlt | ⟨hw_eq, htie⟩
@@ -155,8 +154,7 @@ private theorem take_succ_ne_nil {α : Type*} {p : List α} {j : ℕ} (hj : j < 
   List.ne_nil_of_length_pos (List.length_take.symm ▸ Nat.lt_min.mpr ⟨Nat.succ_pos j, by omega⟩)
 
 private theorem drop_ne_nil {α : Type*} {p : List α} {j : ℕ} (hj : j < p.length) :
-    p.drop j ≠ [] :=
-  mt List.drop_eq_nil_iff.mp (by omega)
+    p.drop j ≠ [] := mt List.drop_eq_nil_iff.mp (by omega)
 
 private theorem getLast_take_succ {α : Type*} {p : List α} {j : ℕ} (hj : j < p.length) :
     (p.take (j + 1)).getLast (take_succ_ne_nil hj) = p[j]'hj := by
@@ -283,13 +281,12 @@ private theorem exchArcCost_nonneg {k : ℕ}
 private theorem walkArcCost_nonneg {k : ℕ}
     (hOpt₁ : IsCardWeightOpt M₁ w₁ k I) (hOpt₂ : IsCardWeightOpt M₂ w₂ k I)
     {p : List E} (hch : List.IsChain (IsExchArc M₁ M₂ Finset.univ I) p) :
-    0 ≤ walkArcCost I w₁ w₂ p := by
+    0 ≤ walkArcCost I w₁ w₂ p :=
   match p with
-  | [] | [_] => exact le_rfl
-  | u :: v :: t =>
-    rw [List.isChain_cons_cons] at hch
-    exact add_nonneg (exchArcCost_nonneg hOpt₁ hOpt₂ hch.1)
-      (walkArcCost_nonneg hOpt₁ hOpt₂ hch.2)
+  | [] | [_] => le_rfl
+  | _ :: _ :: _ =>
+    let ⟨h1, h2⟩ := List.isChain_cons_cons.mp hch
+    add_nonneg (exchArcCost_nonneg hOpt₁ hOpt₂ h1) (walkArcCost_nonneg hOpt₁ hOpt₂ h2)
 
 private theorem walkArcCost_reverse {p : List E}
     (hch : List.IsChain (IsExchArc M₁ M₂ Finset.univ I) p) :
@@ -297,14 +294,15 @@ private theorem walkArcCost_reverse {p : List E}
   match p with
   | [] | [_] => rfl
   | u :: v :: t =>
-    rw [List.isChain_cons_cons] at hch
-    have hne : (v :: t).reverse ≠ [] := List.reverse_ne_nil_iff.mpr (List.cons_ne_nil _ _)
+    obtain ⟨harc, hrest⟩ := List.isChain_cons_cons.mp hch
     have hswap : exchArcCost I w₂ w₁ v u = exchArcCost I w₁ w₂ u v := by
-      rcases hch.1 with ⟨huI, hvI, _⟩ | ⟨huI, hvI, _⟩
+      rcases harc with ⟨huI, hvI, _⟩ | ⟨huI, hvI, _⟩
       · simp [exchArcCost, huI, (Finset.mem_sdiff.mp hvI).2]
       · simp [exchArcCost, (Finset.mem_sdiff.mp huI).2, hvI]
-    rw [List.reverse_cons, walkArcCost_append_cons I w₂ w₁ hne u [], walkArcCost, add_zero,
-      List.getLast_reverse, List.head_cons, hswap, walkArcCost_reverse hch.2, walkArcCost, add_comm]
+    rw [List.reverse_cons, walkArcCost_append_cons I w₂ w₁
+        (List.reverse_ne_nil_iff.mpr (List.cons_ne_nil _ _)) u [],
+      walkArcCost, add_zero, List.getLast_reverse, List.head_cons, hswap,
+      walkArcCost_reverse hrest, walkArcCost, add_comm]
 
 private theorem augCost_reverse {p : List E} (hp : IsExchAugWalk M₁ M₂ Finset.univ I p) :
     augCost I w₂ w₁ p.reverse = augCost I w₁ w₂ p := by
@@ -328,13 +326,13 @@ private theorem augWalk_splice_drop {p q : List E}
       (q ++ r.tail).getLast (List.append_ne_nil_of_left_ne_nil hqne _) = r.getLast hrne ∧
         List.IsChain (IsExchArc M₁ M₂ Finset.univ I) (q ++ r.tail) ∧
         walkArcCost I w₁ w₂ (q ++ r.tail) = walkArcCost I w₁ w₂ q + walkArcCost I w₁ w₂ r := by
-    rintro (_ | ⟨a, _ | ⟨b, t⟩⟩) hrne hjoin hrch
+    rintro (_ | ⟨_, _ | ⟨b, t⟩⟩) hrne hjoin hrch
     · exact absurd rfl hrne
     · exact ⟨by simpa using hjoin, by simpa using hqch, by simp [walkArcCost]⟩
-    · rw [List.isChain_cons_cons] at hrch
+    · obtain ⟨h1, h2⟩ := List.isChain_cons_cons.mp hrch
       refine ⟨by simp [List.getLast_append_of_ne_nil _ (List.cons_ne_nil b t)],
-        isChain_append_of_arc hqch hrch.2 hqne (List.cons_ne_nil _ _)
-          (by simpa [hjoin] using hrch.1), ?_⟩
+        isChain_append_of_arc hqch h2 hqne (List.cons_ne_nil _ _)
+          (by simpa [hjoin] using h1), ?_⟩
       simp only [List.tail_cons, walkArcCost_append_cons I w₁ w₂ hqne b t, hjoin, List.head_cons,
         walkArcCost]
       ring
@@ -355,12 +353,13 @@ private theorem IsMinAugWalk.not_shorter_le {p q : List E}
   Nat.not_le.mpr hlen (hMin.min_len q hq (le_antisymm hcost (hMin.min_cost q hq)))
 
 private theorem IsMinAugWalk.reverse {p : List E} (hMin : IsMinAugWalk M₁ M₂ I w₁ w₂ p) :
-    IsMinAugWalk M₂ M₁ I w₂ w₁ p.reverse := by
-  refine ⟨hMin.aug.reverse, fun q hq => ?_, fun q hq hceq => ?_⟩
-  · rw [augCost_reverse hMin.aug, ← augCost_reverse hq]
-    exact hMin.min_cost q.reverse hq.reverse
-  · rw [augCost_reverse hMin.aug, ← augCost_reverse hq] at hceq
-    simpa only [List.length_reverse] using hMin.min_len q.reverse hq.reverse hceq
+    IsMinAugWalk M₂ M₁ I w₂ w₁ p.reverse :=
+  ⟨hMin.aug.reverse, fun q hq => by
+      rw [augCost_reverse hMin.aug, ← augCost_reverse hq]
+      exact hMin.min_cost q.reverse hq.reverse,
+    fun q hq hceq => by
+      rw [augCost_reverse hMin.aug, ← augCost_reverse hq] at hceq
+      simpa only [List.length_reverse] using hMin.min_len q.reverse hq.reverse hceq⟩
 
 private theorem IsMinAugWalk.nodup {k : ℕ} {p : List E}
     (hOpt₁ : IsCardWeightOpt M₁ w₁ k I) (hOpt₂ : IsCardWeightOpt M₂ w₂ k I)
@@ -369,11 +368,12 @@ private theorem IsMinAugWalk.nodup {k : ℕ} {p : List E}
   rw [List.nodup_iff_injective_getElem]
   intro ⟨i, hi⟩ ⟨j, hj⟩ heq
   by_contra hne_ij
-  have hne_val : i ≠ j := fun h => hne_ij (Fin.ext h)
   wlog hij : i < j generalizing i j
-  · exact this j hj i hi heq.symm (Ne.symm hne_ij) hne_val.symm (by omega)
-  obtain ⟨s, hs, hslen, hscost⟩ := augWalk_splice_drop (w₁ := w₁) (w₂ := w₂)
-    hMin.aug hj ⟨take_succ_ne_nil hi, by rwa [List.head_take],
+  · exact this j hj i hi heq.symm (Ne.symm hne_ij) (by
+      have : i ≠ j := fun h => hne_ij (Fin.ext h)
+      omega)
+  obtain ⟨s, hs, hslen, hscost⟩ := augWalk_splice_drop (w₁ := w₁) (w₂ := w₂) hMin.aug hj
+    ⟨take_succ_ne_nil hi, by rwa [List.head_take],
       by simpa only [getLast_take_succ hi] using heq, hch.take (i + 1)⟩
   have hpre := srcCost_take_add_drop I w₁ w₂ (p := p.take (j + 1)) (j := i) (by
     rw [List.length_take]
@@ -389,15 +389,12 @@ private theorem IsMinAugWalk.no_intermediate_X₁ {k : ℕ}
     (hOpt₁ : IsCardWeightOpt M₁ w₁ k I) (hOpt₂ : IsCardWeightOpt M₂ w₂ k I) {p : List E}
     (hMin : IsMinAugWalk M₁ M₂ I w₁ w₂ p)
     {idx : ℕ} (hidx : idx + 1 < p.length) (hxI : p[idx] ∈ I) (hy_notI : p[idx + 1] ∉ I) :
-    ¬ M₁.Indep ((insert (p[idx + 1]'hidx) I : Finset E) : Set E) := by
-  intro hind
+    ¬ M₁.Indep ((insert (p[idx + 1]'hidx) I : Finset E) : Set E) := fun hind => by
   obtain ⟨hne, hX1, hX2, _, hch⟩ := hMin.aug
   have hstep := srcCost_take_succ I w₁ w₂ hidx
   simp only [exchArcCost, hxI, ↓reduceIte] at hstep
-  have hhd_le : w₁ (p.head hne) ≤ w₁ (p[idx]'(by omega)) :=
-    isCardWeightOpt_swap_le hOpt₁ hxI (Finset.mem_sdiff.mp hX1.1).2
-      (hX1.2.subset (Finset.coe_subset.mpr
-        (Finset.insert_subset_insert _ (Finset.erase_subset _ I))))
+  have hhd_le := isCardWeightOpt_swap_le hOpt₁ hxI (Finset.mem_sdiff.mp hX1.1).2
+    (hX1.2.subset (Finset.coe_subset.mpr (Finset.insert_subset_insert _ (Finset.erase_subset _ I))))
   refine hMin.not_shorter_le
     ⟨drop_ne_nil hidx,
       ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, by simpa only [List.head_drop] using hy_notI⟩,
@@ -417,8 +414,7 @@ private theorem IsMinAugWalk.no_zero_shortcut {delta : E → ℤ} {p : List E}
     {a b : ℕ} (hab : a + 1 < b) (hb : b < p.length)
     (harc : IsExchArc M₁ M₂ Finset.univ I (p[a]'(by omega)) (p[b]'hb)) :
     delta (p[a]'(by omega)) + exchArcCost I w₁ w₂ (p[a]'(by omega)) (p[b]'hb) ≠
-      delta (p[b]'hb) := by
-  intro heq
+      delta (p[b]'hb) := fun heq => by
   obtain ⟨hne, hX1, _, _, hch⟩ := hMin.aug
   have ha : a < p.length := by omega
   obtain ⟨hqb, hqcost⟩ := SrcWalk.snoc (w₁ := w₁) (w₂ := w₂)
@@ -451,11 +447,13 @@ private theorem frank_augment_half {delta : E → ℤ} {p : List E}
   obtain ⟨hne, hX1, hX2, _, hch⟩ := hMin.aug
   have hpar := isExchWalk_parity hch hne (Finset.mem_sdiff.mp hX1.1).2
   have hlen_pos : 0 < p.length := List.length_pos_of_ne_nil hne
-  have hodd : (p.length - 1) % 2 ≠ 1 := fun h =>
-    (Finset.mem_sdiff.mp hX2.1).2 (List.getLast_eq_getElem hne ▸ (hpar _ _).mpr h)
-  have hlen : p.length = 2 * ((p.length - 1) / 2) + 1 := by omega
-  obtain ⟨hsymm, hy₀_notI, hxI, hx_inj, hy_not, hy_inj⟩ :=
+  have hlen : p.length = 2 * ((p.length - 1) / 2) + 1 := by
+    have : (p.length - 1) % 2 ≠ 1 := fun h =>
+      (Finset.mem_sdiff.mp hX2.1).2 (List.getLast_eq_getElem hne ▸ (hpar _ _).mpr h)
+    omega
+  obtain ⟨hsymm, hy₀_notI, hxI, hx_inj, hrest⟩ :=
     symmDiff_of_alt_walk hlen (hMin.nodup hOpt₁ hOpt₂) hpar
+  obtain ⟨hy_not, hy_inj⟩ := hrest
   let t : ℕ := (p.length - 1) / 2
   let y₀ : E := p[0]'hlen_pos
   let x (i : Fin t) : E := p[2 * i.val + 1]'(by omega)
@@ -465,16 +463,15 @@ private theorem frank_augment_half {delta : E → ℤ} {p : List E}
     have hstep := srcCost_take_succ I w₁ w₂ (p := p) (r := 2 * i.val + 1) (by omega)
     simp only [exchArcCost, show p[2 * i.val + 1]'(by omega) ∈ I from hxI i, ↓reduceIte] at hstep
     linarith [hpref_delta (2 * i.val + 1) (by omega), hpref_delta (2 * i.val + 2) (by omega)]
-  have hno_chord : ∀ i j : Fin t, w₁' (x i) = w₁' (x j) → i < j →
-      ¬ M₁.Indep ((insert (y j) (I.erase (x i)) : Finset E) : Set E) := fun i j hw hij hind =>
+  have hno_chord (i j : Fin t) (hw : w₁' (x i) = w₁' (x j)) (hij : i < j)
+      (hind : M₁.Indep ((insert (y j) (I.erase (x i)) : Finset E) : Set E)) : False :=
     hMin.no_zero_shortcut hpref_delta (a := 2 * i.val + 1) (b := 2 * j.val + 2)
       (by omega) (by omega)
-      (.inl ⟨hxI i, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hy_notI j⟩, hind⟩)
-      (by
+      (.inl ⟨hxI i, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hy_notI j⟩, hind⟩) <| by
         simp only [exchArcCost, show p[2 * i.val + 1]'(by omega) ∈ I from hxI i, ↓reduceIte]
         have := hw.trans (htight j)
         dsimp only [w₁', x, y] at this
-        linarith)
+        linarith
   have hI'_ind := krogdahl_weighted_sorted_exchange M₁ w₁'
     (by simpa only [y₀, ← List.head_eq_getElem hne] using hX1.2) hw₁'_swap x y hx_inj hy_inj
     hxI hy_not
@@ -493,14 +490,12 @@ private theorem frank_augment_half {delta : E → ℤ} {p : List E}
       Finset.disjoint_left.mpr fun _ hz1 hz2 => by
         obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz2
         exact hy_not i (Finset.mem_sdiff.mp hz1).1
-    have hxy : ∑ i : Fin t, w₁' (y i) = ∑ e ∈ Finset.univ.image x, w₁' e := by
-      rw [Finset.sum_image fun _ _ _ _ h => hx_inj h]
-      exact Finset.sum_congr rfl fun i _ => (htight i).symm
-    rw [hsymm, Finset.sum_union hdisj, Finset.sum_image fun _ _ _ _ h => hy_inj h, hxy,
+    rw [hsymm, Finset.sum_union hdisj, Finset.sum_image fun _ _ _ _ h => hy_inj h,
+      Finset.sum_congr rfl fun i _ => (htight i).symm,
+      ← Finset.sum_image (f := w₁') fun _ _ _ _ h => hx_inj h,
       Finset.sum_sdiff (Finset.image_subset_iff.mpr fun i _ => Finset.mem_insert_of_mem (hxI i)),
       Finset.sum_insert hy₀_notI, hw₁'_y0, zero_add]
-  rw [← hOpt₁.2.1]
-  exact isCardWeightOpt_succ_of_swap_and_source M₁ w₁' hOpt₁.1 hw₁'_swap hw₁'_X₁
+  exact hOpt₁.2.1 ▸ isCardWeightOpt_succ_of_swap_and_source M₁ w₁' hOpt₁.1 hw₁'_swap hw₁'_X₁
     (hsymm.symm ▸ hI'_ind)
     (by rw [hsymm, card_exchange hxI hx_inj hy_not hy_inj, Finset.card_insert_of_notMem hy₀_notI])
     hsum_I'.ge
@@ -509,10 +504,9 @@ private theorem exists_minAugWalk (hex : ∃ p : List E, IsExchAugWalk M₁ M₂
     ∃ pStar : List E, IsMinAugWalk M₁ M₂ I w₁ w₂ pStar := by
   obtain ⟨pInit, hpInit⟩ := hex
   have hE : (Finset.univ : Finset E).Nonempty := ⟨pInit.head hpInit.1, Finset.mem_univ _⟩
-  let B₁ := Finset.univ.sup' hE w₁
-  let B₂ := Finset.univ.sup' hE w₂
   obtain ⟨pStar, hp, hcost, hlen⟩ := exists_min_bdd_pair (IsExchAugWalk M₁ M₂ Finset.univ I)
-    (augCost I w₁ w₂) List.length (-(B₁ + B₂)) ⟨pInit, hpInit⟩ fun q ⟨hqne, _, _, _, hqch⟩ => by
+    (augCost I w₁ w₂) List.length (-(Finset.univ.sup' hE w₁ + Finset.univ.sup' hE w₂))
+    ⟨pInit, hpInit⟩ fun q ⟨hqne, _, _, _, hqch⟩ => by
       rw [augCost_eq I w₁ w₂ hqne, srcCost_eq I w₁ w₂ hqne]
       linarith [Finset.le_sup' w₁ (Finset.mem_univ (q.head hqne)),
         Finset.le_sup' w₂ (Finset.mem_univ (q.getLast hqne)), walkArcCost_nonneg hOpt₁ hOpt₂ hqch]
@@ -617,8 +611,7 @@ private theorem frank_augment_or_separator :
   by_cases hex : ∃ p : List E, IsExchAugWalk M₁ M₂ Finset.univ I p
   · right
     obtain ⟨pStar, hMin⟩ := exists_minAugWalk hOpt₁ hOpt₂ hex
-    let hE : (Finset.univ : Finset E).Nonempty := ⟨pStar.head hMin.aug.1, Finset.mem_univ _⟩
-    let B₂ := Finset.univ.sup' hE w₂
+    let B₂ := Finset.univ.sup' ⟨pStar.head hMin.aug.1, Finset.mem_univ _⟩ w₂
     let D := augCost I w₁ w₂ pStar
     let delta := dualPot hOpt₁ hOpt₂ (D + B₂)
     obtain ⟨hw₁'_X₁, hw₂'_X₂, hpref_delta⟩ := dualPot_endpoints_and_prefix hOpt₁ hOpt₂ hMin B₂
@@ -630,12 +623,12 @@ private theorem frank_augment_or_separator :
         simp only [exchArcCost, hx, ↓reduceIte] at h
         linarith)
       hw₁'_X₁ hpref_delta
-    have hpref_rev : ∀ j (hj : j < pStar.reverse.length),
+    have hpref_rev (j : ℕ) (hj : j < pStar.reverse.length) :
         D - delta (pStar.reverse[j]'hj) = srcCost I w₂ w₁ (pStar.reverse.take (j + 1)) := by
-      intro j hj
-      have hj_len : j < pStar.length := by simpa using hj
       let j' : ℕ := pStar.length - 1 - j
-      have hj' : j' < pStar.length := by omega
+      have hj' : j' < pStar.length := by
+        rw [List.length_reverse] at hj
+        omega
       obtain ⟨hne, _, _, _, hch⟩ := hMin.aug
       dsimp only [D, delta]
       rw [List.getElem_reverse, hpref_delta j' hj', List.take_reverse,
@@ -676,22 +669,21 @@ private theorem frank_card_weighted_matroid_intersection_finite {E : Type u} [Fi
   | zero =>
     have h0 (M : Matroid E) (v : E → ℤ) : IsCardWeightOpt M v 0 ∅ :=
       ⟨(Finset.coe_empty (α := E)).symm ▸ M.empty_indep, rfl,
-        fun J _ hJ => by rw [Finset.card_eq_zero.mp hJ]⟩
+        fun _ _ hJ => by rw [Finset.card_eq_zero.mp hJ]⟩
     exact ⟨∅, w, fun _ => 0, fun e => add_zero (w e), h0 M₁ w, h0 M₂ _⟩
   | succ k ih =>
     obtain ⟨I₀, hI₀1, hI₀2, hI₀_card⟩ := hk
     obtain ⟨e₀, he₀⟩ : I₀.Nonempty := Finset.card_pos.mp (by omega)
-    obtain ⟨I, w₁, w₂, hw_sum, hOpt₁, hOpt₂⟩ := ih
+    obtain ⟨I, w₁, w₂, hw_sum, hOpt⟩ := ih
       ⟨I₀.erase e₀, hI₀1.subset (Finset.coe_subset.mpr (Finset.erase_subset e₀ I₀)),
         hI₀2.subset (Finset.coe_subset.mpr (Finset.erase_subset e₀ I₀)),
         (Finset.card_erase_of_mem he₀).trans (by omega)⟩
-    rcases frank_augment_or_separator hOpt₁ hOpt₂ with ⟨U, hsep⟩ |
-        ⟨I', w₁', w₂', hw'_sum, hOpt₁', hOpt₂'⟩
+    rcases frank_augment_or_separator hOpt.1 hOpt.2 with ⟨U, hsep⟩ | ⟨I', w₁', w₂', hw'_sum, hOpt'⟩
     · have hle := IsCommonIndep.card_le_eRk_add_eRk (M₁ := M₁) (M₂ := M₂) ⟨hI₀1, hI₀2⟩
         (Finset.subset_univ I₀) U
-      rw [← hsep, Nat.cast_le, hOpt₁.2.1] at hle
+      rw [← hsep, Nat.cast_le, hOpt.1.2.1] at hle
       omega
-    · exact ⟨I', w₁', w₂', fun e => (hw'_sum e).trans (hw_sum e), hOpt₁', hOpt₂'⟩
+    · exact ⟨I', w₁', w₂', fun e => (hw'_sum e).trans (hw_sum e), hOpt'.1, hOpt'.2⟩
 
 /-- **Frank's Fixed-Cardinality Pure-`ℤ` Weighted Matroid Intersection Theorem** ([Frank1981];
 [Edmonds1970]; [Schrijver2003]): for matroids `M₁, M₂ : Matroid E` with finite common ground set
@@ -711,20 +703,19 @@ theorem frank_card_weighted_matroid_intersection {E : Type u}
   let S : Finset E := hfin.toFinset
   let emb : S ↪ E := Function.Embedding.subtype (· ∈ S)
   obtain ⟨I₀, hI₀1, hI₀2, hI₀c⟩ := hk
-  have hI₀_map : (I₀.subtype (· ∈ S)).map emb = I₀ :=
-    Finset.subtype_map_of_mem fun e he =>
-      hfin.mem_toFinset.mpr ⟨hI₀1.subset_ground he, hI₀2.subset_ground he⟩
-  obtain ⟨I, u₁, u₂, hu_sum, hOpt₁, hOpt₂⟩ :=
-    frank_card_weighted_matroid_intersection_finite
-      (M₁.comap (Subtype.val : S → E)) (M₂.comap (Subtype.val : S → E)) (w ∘ Subtype.val)
-      ⟨I₀.subtype (· ∈ S), (comap_subtype_indep_iff M₁ _).mpr (hI₀_map.symm ▸ hI₀1),
-        (comap_subtype_indep_iff M₂ _).mpr (hI₀_map.symm ▸ hI₀2), by
-          rw [← Finset.card_map emb, hI₀_map, hI₀c]⟩
-  obtain ⟨w₁, w₂, hsum, hw₁_in, hw₁_out, hw₂_in, hw₂_out⟩ :=
+  have hI₀_map : (I₀.subtype (· ∈ S)).map emb = I₀ := Finset.subtype_map_of_mem fun _ he =>
+    hfin.mem_toFinset.mpr ⟨hI₀1.subset_ground he, hI₀2.subset_ground he⟩
+  obtain ⟨I, u₁, u₂, hu_sum, hOpt⟩ := frank_card_weighted_matroid_intersection_finite
+    (M₁.comap (Subtype.val : S → E)) (M₂.comap (Subtype.val : S → E)) (w ∘ Subtype.val)
+    ⟨I₀.subtype (· ∈ S), (comap_subtype_indep_iff M₁ _).mpr (hI₀_map.symm ▸ hI₀1),
+      (comap_subtype_indep_iff M₂ _).mpr (hI₀_map.symm ▸ hI₀2),
+      by rw [← Finset.card_map emb, hI₀_map, hI₀c]⟩
+  obtain ⟨w₁, w₂, hsum, hw₁_in, hrest⟩ :=
     exists_ext_split hfin w u₁ u₂ hu_sum (-2 * ∑ s : S, |u₁ s|) (-2 * ∑ s : S, |u₂ s|)
+  obtain ⟨hw₁_out, hw₂_in, hw₂_out⟩ := hrest
   exact ⟨I.map emb, w₁, w₂, hsum,
-    isCardWeightOpt_push_subtype M₁ hw₁_in (fun e he₁ heS => (hw₁_out e he₁ heS).le) hOpt₁,
-    isCardWeightOpt_push_subtype M₂ hw₂_in (fun e he₂ heS => (hw₂_out e he₂ heS).le) hOpt₂⟩
+    isCardWeightOpt_push_subtype M₁ hw₁_in (fun e he₁ heS => (hw₁_out e he₁ heS).le) hOpt.1,
+    isCardWeightOpt_push_subtype M₂ hw₂_in (fun e he₂ heS => (hw₂_out e he₂ heS).le) hOpt.2⟩
 
 /-- **Frank's Unconstrained Pure-`ℤ` Weighted Two-Matroid Intersection Weight-Splitting Theorem**
 ([Frank1981]; [Edmonds1970]; [Schrijver2003]): for any two matroids `M₁, M₂ : Matroid E` with
@@ -746,20 +737,20 @@ theorem frank_weighted_matroid_intersection {E : Type u}
   have hI₀_ind (N : Matroid S) : (N.sum free).Indep (I₀ : Set (S ⊕ Fin (S.card + 2))) :=
     (sum_freeOn_indep_iff N I₀).mpr (by
       simpa only [I₀, Finset.toLeft_disjSum, Finset.coe_empty] using N.empty_indep)
-  obtain ⟨T, u₁, u₂, hu_sum, hOpt₁, hOpt₂⟩ :=
+  obtain ⟨T, u₁, u₂, hu_sum, hOpt⟩ :=
     frank_card_weighted_matroid_intersection_finite ((M₁.comap Subtype.val).sum free)
       ((M₂.comap Subtype.val).sum free) (Sum.elim (w ∘ Subtype.val) fun _ => 0) (k := S.card + 1)
       ⟨I₀, hI₀_ind _, hI₀_ind _, by simp [I₀]⟩
   have hT_card : T.toLeft.card + T.toRight.card = S.card + 1 :=
-    Finset.card_toLeft_add_card_toRight.trans hOpt₁.2.1
+    Finset.card_toLeft_add_card_toRight.trans hOpt.1.2.1
   have hI_le : T.toLeft.card ≤ S.card := by
     simpa only [Fintype.card_coe] using Finset.card_le_univ T.toLeft
   obtain ⟨d₀, hd₀⟩ : T.toRight.Nonempty := Finset.card_pos.mp (by omega)
   obtain ⟨d₁, hd₁⟩ : T.toRightᶜ.Nonempty := Finset.card_pos.mp (by
     rw [Finset.card_compl, Fintype.card_fin]
     omega)
-  have hswap_eq : ∀ d ∈ T.toRight, ∀ d' ∈ T.toRightᶜ, u₁ (.inr d) = u₁ (.inr d') := by
-    intro d hd d' hd'
+  have hswap_eq (d) (hd : d ∈ T.toRight) (d') (hd' : d' ∈ T.toRightᶜ) :
+      u₁ (.inr d) = u₁ (.inr d') := by
     have hT'_left : (insert (Sum.inr d') (T.erase (Sum.inr d))).toLeft = T.toLeft :=
       Finset.ext fun _ => by simp [Finset.mem_toLeft, Finset.mem_erase]
     have hsw {N : Matroid S} {v : _ → ℤ} (hO : IsCardWeightOpt (N.sum free) v (S.card + 1) T) :
@@ -767,7 +758,7 @@ theorem frank_weighted_matroid_intersection {E : Type u}
       isCardWeightOpt_swap_le hO (Finset.mem_toRight.mp hd)
         (mt Finset.mem_toRight.mpr (Finset.mem_compl.mp hd'))
         ((sum_freeOn_indep_iff _ _).mpr (hT'_left.symm ▸ (sum_freeOn_indep_iff _ T).mp hO.1))
-    linarith [hsw hOpt₁, hsw hOpt₂, show u₁ (.inr d) + u₂ (.inr d) = 0 from hu_sum (.inr d),
+    linarith [hsw hOpt.1, hsw hOpt.2, show u₁ (.inr d) + u₂ (.inr d) = 0 from hu_sum (.inr d),
       show u₁ (.inr d') + u₂ (.inr d') = 0 from hu_sum (.inr d')]
   let c : ℤ := u₁ (.inr d₀)
   have hu₁_inr (d : Fin (S.card + 2)) : u₁ (.inr d) = c :=
@@ -775,17 +766,17 @@ theorem frank_weighted_matroid_intersection {E : Type u}
     else (hswap_eq d₀ hd₀ d (Finset.mem_compl.mpr hd)).symm
   have hu₂_inr (d : Fin (S.card + 2)) : u₂ (.inr d) = -c := by
     linarith [show u₁ (.inr d) + u₂ (.inr d) = 0 from hu_sum (.inr d), hu₁_inr d]
-  obtain ⟨w₁, w₂, hsum, hw₁_in, hw₁_out, hw₂_in, hw₂_out⟩ :=
+  obtain ⟨w₁, w₂, hsum, hw₁_in, hrest⟩ :=
     exists_ext_split hfin w (fun x => u₁ (.inl x) - c) (fun x => u₂ (.inl x) - (-c))
       (fun x => by linarith [show u₁ (.inl x) + u₂ (.inl x) = w x.val from hu_sum (.inl x)]) 0 0
-  have hk_le : S.card + 1 ≤ Fintype.card (Fin (S.card + 2)) := by
-    rw [Fintype.card_fin]
-    omega
+  obtain ⟨hw₁_out, hw₂_in, hw₂_out⟩ := hrest
+  have hk_le : S.card + 1 ≤ Fintype.card (Fin (S.card + 2)) :=
+    (Fintype.card_fin _).symm ▸ Nat.le_succ _
   exact ⟨T.toLeft.map (Function.Embedding.subtype (· ∈ S)), w₁, w₂, hsum,
     isWeightOpt_of_sum_freeOn M₁ (Nat.le_succ S.card) hk_le hw₁_in
-      (fun e he₁ heS => (hw₁_out e he₁ heS).le) hOpt₁ hu₁_inr,
+      (fun e he₁ heS => (hw₁_out e he₁ heS).le) hOpt.1 hu₁_inr,
     isWeightOpt_of_sum_freeOn M₂ (Nat.le_succ S.card) hk_le hw₂_in
-      (fun e he₂ heS => (hw₂_out e he₂ heS).le) hOpt₂ hu₂_inr⟩
+      (fun e he₂ heS => (hw₂_out e he₂ heS).le) hOpt.2 hu₂_inr⟩
 
 /-- **Strong integer min–max duality for weighted two-matroid intersection** ([Frank1981];
 [Edmonds1970]; [Schrijver2003]):
@@ -801,12 +792,12 @@ theorem frank_maxWeight_eq_min_optSum {E : Type u}
       ∑ e ∈ I, w e = maxIndepWeight M₁ w₁ + maxIndepWeight M₂ w₂ := by
   refine ⟨fun J u₁ u₂ hJ₁ hJ₂ hsum => ?_, ?_⟩
   · have hsplit : ∑ e ∈ J, w e = (∑ e ∈ J, u₁ e) + ∑ e ∈ J, u₂ e :=
-      (Finset.sum_congr rfl fun e _ => (hsum e).symm).trans (Finset.sum_add_distrib)
+      (Finset.sum_congr rfl fun e _ => (hsum e).symm).trans Finset.sum_add_distrib
     linarith [sum_le_maxIndepWeight u₁ hJ₁, sum_le_maxIndepWeight u₂ hJ₂]
-  · obtain ⟨I, w₁, w₂, hsum, hOpt₁, hOpt₂⟩ :=
+  · obtain ⟨I, w₁, w₂, hsum, hOpt⟩ :=
       frank_weighted_matroid_intersection M₁ M₂ (M₁.ground_finite.inter_of_left M₂.E) w
-    refine ⟨I, w₁, w₂, hOpt₁.1, hOpt₂.1, hsum, ?_⟩
-    rw [maxIndepWeight_eq_of_isWeightOpt hOpt₁, maxIndepWeight_eq_of_isWeightOpt hOpt₂,
+    refine ⟨I, w₁, w₂, hOpt.1.1, hOpt.2.1, hsum, ?_⟩
+    rw [maxIndepWeight_eq_of_isWeightOpt hOpt.1, maxIndepWeight_eq_of_isWeightOpt hOpt.2,
       ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun e _ => (hsum e).symm
 
@@ -832,20 +823,20 @@ theorem rado_partial_transversal_minmax {E : Type u} {ι : Type v} [Fintype ι]
   classical
   refine ⟨fun J f K => rado_partial_transversal_weak M A J f K, ?_⟩
   let inc : Finset (ι × E) := Finset.univ.biUnion fun i => (A i).image (Prod.mk i)
-  have hmem_inc : ∀ p : ι × E, p ∈ inc ↔ p.snd ∈ A p.fst := fun ⟨i, e⟩ => by
+  have hmem_inc : ∀ p : ι × E, p ∈ inc ↔ p.2 ∈ A p.1 := fun ⟨i, e⟩ => by
     simp only [inc, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image, Prod.mk.injEq]
     exact ⟨fun ⟨_, _, he, hi, heq⟩ => hi ▸ heq ▸ he, fun he => ⟨i, e, he, rfl, rfl⟩⟩
   obtain ⟨S, U, _, hmax, hsep⟩ := exists_commonIndep_card_eq_eRk_add_eRk
     (M.comap (Prod.snd : ι × E → E)) (unitPartitionMatroid (Prod.fst : ι × E → ι)) inc
-  obtain ⟨J₀, f, hJ₀_card, hf_inj, hfA, hInd, _⟩ := commonIndep_to_partialTransversal M A
+  obtain ⟨J₀, f, hJ₀_card, hf_inj, hrest⟩ := commonIndep_to_partialTransversal M A
     (fun p hp => (hmem_inc p).mp (hmax.1 hp))
     (unitPartitionMatroid_indep_iff.mp hmax.2.1.indep_right) hmax.2.1.indep_left
+  obtain ⟨hfA, hInd, _⟩ := hrest
   let K : Finset ι := Finset.univ.filter fun i => ∀ e ∈ A i, (i, e) ∈ U
-  have hrk₁ : M.eRk (⋃ i ∈ K, (A i : Set E)) ≤ (M.comap Prod.snd).eRk (U : Set (ι × E)) := by
-    rw [Matroid.eRk_comap]
-    exact M.eRk_mono fun e he => by
-      obtain ⟨i, hiK, heA⟩ := Set.mem_iUnion₂.mp he
-      exact ⟨(i, e), (Finset.mem_filter.mp hiK).2 e heA, rfl⟩
+  have hrk₁ : M.eRk (⋃ i ∈ K, (A i : Set E)) ≤ (M.comap Prod.snd).eRk (U : Set (ι × E)) :=
+    (Matroid.eRk_comap ..).symm ▸ M.eRk_mono fun e he =>
+      let ⟨i, hiK, heA⟩ := Set.mem_iUnion₂.mp he
+      ⟨(i, e), (Finset.mem_filter.mp hiK).2 e heA, rfl⟩
   have hrk₂ : ((Fintype.card ι - K.card : ℕ) : ℕ∞) ≤
       (unitPartitionMatroid Prod.fst).eRk ((inc \ U : Finset (ι × E)) : Set (ι × E)) := by
     rw [← Finset.card_compl, ← Set.encard_coe_eq_coe_finsetCard, unitPartitionMatroid_eRk]
@@ -867,13 +858,12 @@ theorem rado_transversal_iff {E : Type u} {ι : Type v} [Finite ι]
     (∃ f : ι → E, Function.Injective f ∧ (∀ i : ι, f i ∈ A i) ∧ M.Indep (Set.range f)) ↔
       ∀ J : Finset ι, (J.card : ℕ∞) ≤ M.eRk (⋃ i ∈ J, (A i : Set E)) := by
   let _ : Fintype ι := Fintype.ofFinite ι
-  constructor
-  · rintro ⟨f, hf_inj, hfA, hInd⟩ J
-    rw [← Set.encard_coe_eq_coe_finsetCard, ← hf_inj.encard_image (J : Set ι)]
+  refine ⟨fun ⟨f, hf_inj, hfA, hInd⟩ J => ?_, fun hall => ?_⟩
+  · rw [← Set.encard_coe_eq_coe_finsetCard, ← hf_inj.encard_image (J : Set ι)]
     exact (hInd.subset (Set.image_subset_range f _)).encard_le_eRk_of_subset
       fun _ ⟨i, hiJ, hi⟩ => hi ▸ Set.mem_iUnion₂.mpr ⟨i, hiJ, hfA i⟩
-  · intro hall
-    obtain ⟨J₀, K, f, hf_inj, hfA, hInd, hJ₀_eq⟩ := (rado_partial_transversal_minmax M A).2
+  · obtain ⟨J₀, K, f, hf_inj, hrest⟩ := (rado_partial_transversal_minmax M A).2
+    obtain ⟨hfA, hInd, hJ₀_eq⟩ := hrest
     have hle : (Fintype.card ι : ℕ∞) ≤ (J₀.card : ℕ∞) := by
       rw [hJ₀_eq]
       conv_lhs => rw [← Nat.add_sub_cancel' (Finset.card_le_univ K), Nat.cast_add]
@@ -898,10 +888,10 @@ private theorem le_posSup {α : Type*} {S : Finset α} {f : α → ℤ} {a : α}
   Finset.le_max' _ _ (Finset.mem_insert_of_mem (Finset.mem_image_of_mem f ha))
 
 private theorem exists_mem_eq_posSup {α : Type*} {S : Finset α} {f : α → ℤ}
-    (hpos : 0 < posSup S f) : ∃ a ∈ S, posSup S f = f a := by
-  have hmem := (Finset.mem_insert.mp (Finset.max'_mem _ _)).resolve_left hpos.ne'
-  obtain ⟨a, ha, heq⟩ := Finset.mem_image.mp hmem
-  exact ⟨a, ha, heq.symm⟩
+    (hpos : 0 < posSup S f) : ∃ a ∈ S, posSup S f = f a :=
+  let ⟨a, ha, heq⟩ :=
+    Finset.mem_image.mp ((Finset.mem_insert.mp (Finset.max'_mem _ _)).resolve_left hpos.ne')
+  ⟨a, ha, heq.symm⟩
 
 private theorem sum_le_maxIndepWeight_of_pick {α β : Type*} [DecidableEq β]
     {N : Matroid β} [N.Finite] {T : Finset α} {f : α → ℤ} {w : β → ℤ}
@@ -915,8 +905,7 @@ private theorem sum_le_maxIndepWeight_of_pick {α β : Type*} [DecidableEq β]
   have himg : ∑ q ∈ Finset.univ.image pick, w q = ∑ x ∈ T.filter fun x => 0 < f x, f x := by
     rw [Finset.sum_image fun _ _ _ _ h => hinj h, Finset.sum_congr rfl fun x _ => heq x]
     simpa only [Finset.univ_eq_attach] using (T.filter fun x => 0 < f x).sum_attach f
-  rw [← hfilt, ← himg]
-  exact sum_le_maxIndepWeight w hind
+  exact (hfilt.symm.trans himg.symm) ▸ sum_le_maxIndepWeight w hind
 
 /-- **Weighted Rado Transversal Pure-`ℤ` Potential Duality** ([Rado1942]; [Frank1981];
 [Schrijver2003]): for a finite matroid `M : Matroid E` (with arbitrary ground set `M.E`), finite
@@ -937,27 +926,27 @@ theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype ι
   classical
   refine ⟨fun J' f' p' u' => rado_weighted_weak M A w J' f' p' u', ?_⟩
   let M₁ : Matroid (ι × E) :=
-    (unitPartitionMatroid (Prod.fst : ι × E → ι)).restrict {q : ι × E | q.snd ∈ A q.fst}
+    (unitPartitionMatroid (Prod.fst : ι × E → ι)).restrict {q : ι × E | q.2 ∈ A q.1}
   let M₂ : Matroid (ι × E) := M.comap (Prod.snd : ι × E → E)
   have : M₁.Finite := ⟨(Set.finite_iUnion fun i : ι => (A i).finite_toSet.image (Prod.mk i)).subset
     fun ⟨i, e⟩ he => Set.mem_iUnion.mpr ⟨i, e, he, rfl⟩⟩
-  have : M₂.Finite := ⟨(Set.finite_univ.prod M.ground_finite).subset fun _ hq =>
-    ⟨Set.mem_univ _, hq⟩⟩
-  obtain ⟨S, w₁, w₂, hS₁, hS₂, hw_split, hS_opt⟩ :=
+  have : M₂.Finite := ⟨(Set.finite_univ.prod M.ground_finite).subset fun _ hq => ⟨trivial, hq⟩⟩
+  obtain ⟨S, w₁, w₂, hS₁, hrest⟩ :=
     (frank_maxWeight_eq_min_optSum M₁ M₂ fun q : ι × E => w q.1 q.2).2
+  obtain ⟨hS₂, hw_split, hS_opt⟩ := hrest
   rcases Matroid.restrict_indep_iff.mp hS₁ with ⟨hS₁_part, hS₁_sub⟩
-  obtain ⟨J, f, _, hf_inj, hfA, hInd, hf_sum⟩ := commonIndep_to_partialTransversal M A
+  obtain ⟨J, f, _, hf_inj, hrest2⟩ := commonIndep_to_partialTransversal M A
     (fun _ hq => hS₁_sub hq) (unitPartitionMatroid_indep_iff.mp hS₁_part) hS₂
+  obtain ⟨hfA, hInd, hf_sum⟩ := hrest2
   let p (i : ι) : ℤ := posSup (A i) fun e => w₁ (i, e)
   let fib (e : E) : Finset ι := Finset.univ.filter fun i : ι => e ∈ A i
   let u (e : E) : ℤ := posSup (fib e) fun i => w₂ (i, e)
   have hcov (i : ι) (e : E) (heA : e ∈ A i) : w i e ≤ p i + u e := by
-    have h1 : w₁ (i, e) ≤ p i := le_posSup heA
-    have h2 : w₂ (i, e) ≤ u e := le_posSup (Finset.mem_filter.mpr ⟨Finset.mem_univ i, heA⟩)
-    linarith [hw_split (i, e)]
+    linarith [hw_split (i, e), le_posSup (S := A i) (f := fun e => w₁ (i, e)) heA,
+      le_posSup (S := fib e) (f := fun i => w₂ (i, e))
+        (Finset.mem_filter.mpr ⟨Finset.mem_univ i, heA⟩)]
   have hp_sum_le : (∑ i : ι, p i) ≤ maxIndepWeight M₁ w₁ := by
-    have hex (i : {x // x ∈ Finset.univ.filter fun i => 0 < p i}) :
-        ∃ e ∈ A i.val, p i.val = w₁ (i.val, e) :=
+    have hex (i : {x // x ∈ Finset.univ.filter fun i => 0 < p i}) :=
       exists_mem_eq_posSup (Finset.mem_filter.mp i.property).2
     refine sum_le_maxIndepWeight_of_pick (fun i _ => posSup_nonneg _ _)
       (fun i => (i.val, (hex i).choose)) (fun _ _ h => Subtype.ext (congrArg Prod.fst h))
@@ -971,19 +960,19 @@ theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype ι
       exact (hex i).choose_spec.1
   have hu_opt_le : maxIndepWeight M u ≤ maxIndepWeight M₂ w₂ :=
     maxIndepWeight_le_iff.mpr fun K hK => by
-      have hex (e : {x // x ∈ K.filter fun e => 0 < u e}) :
-          ∃ i ∈ fib e.val, u e.val = w₂ (i, e.val) :=
+      have hex (e : {x // x ∈ K.filter fun e => 0 < u e}) :=
         exists_mem_eq_posSup (Finset.mem_filter.mp e.property).2
       refine sum_le_maxIndepWeight_of_pick (fun e _ => posSup_nonneg _ _)
         (fun e => ((hex e).choose, e.val)) (fun _ _ h => Subtype.ext (congrArg Prod.snd h))
         (fun e => (hex e).choose_spec.2.symm) ?_
       rw [Matroid.comap_indep_iff]
-      refine ⟨hK.subset fun _ ⟨_, hq, he⟩ => ?_, fun _ hq₁ _ hq₂ hsnd => ?_⟩
-      · obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp hq
-        exact he ▸ (Finset.mem_filter.mp x.property).1
-      · obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hq₁
-        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hq₂
-        rw [Subtype.ext hsnd]
+      refine ⟨hK.subset fun _ ⟨_, hq, he⟩ =>
+          let ⟨x, _, hx⟩ := Finset.mem_image.mp hq
+          he ▸ hx ▸ (Finset.mem_filter.mp x.property).1,
+        fun _ hq₁ _ hq₂ hsnd => ?_⟩
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hq₁
+      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hq₂
+      rw [Subtype.ext hsnd]
   exact ⟨J, f, p, u, hf_inj, hfA, hInd, fun i => posSup_nonneg _ _, hcov,
     by linarith [rado_weighted_weak M A w J f p u hf_inj hfA hInd (fun i => posSup_nonneg _ _) hcov,
       hf_sum w]⟩
@@ -995,8 +984,7 @@ private theorem mul_sub_one_split {V : Type u} [Fintype V] [DecidableEq V] [None
     k * (Fintype.card V - 1) =
       k * (Fintype.card V - Fintype.card H.ConnectedComponent) +
         k * (Fintype.card H.ConnectedComponent - 1) := by
-  have hc_le_V : Fintype.card H.ConnectedComponent ≤ Fintype.card V :=
-    Fintype.card_le_of_surjective H.connectedComponentMk Quot.exists_rep
+  have hc_le_V := Fintype.card_le_of_surjective H.connectedComponentMk Quot.exists_rep
   have hc_pos : 1 ≤ Fintype.card H.ConnectedComponent := Fintype.card_pos
   rw [← Nat.mul_add]
   congr 1
@@ -1027,9 +1015,8 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           SimpleGraph.card_connectedComponent_eq_one_iff.mpr hGconn]
       rw [exists_disjoint_spanningTree_iff_isBase hGconn,
         exists_disjoint_isBase_iff (cycleMatroid G) (Set.toFinite _), cycleMatroid_ground, heRank]
-      constructor
-      · intro hmat P
-        let T := G.edgeFinset \ partitionCrossEdges G P
+      refine ⟨fun hmat P => ?_, fun hpart T hTG => ?_⟩
+      · let T := G.edgeFinset \ partitionCrossEdges G P
         let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
         have hT_sub : (T : Set (Sym2 V)) ⊆ G.edgeSet :=
           G.coe_edgeFinset ▸ Finset.coe_subset.mpr Finset.sdiff_subset
@@ -1041,16 +1028,14 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
         have hm := hmat (T : Set (Sym2 V)) hT_sub
         rw [hsdiff_eq, Set.encard_coe_eq_coe_finsetCard, cycleMatroid_eRk_finset G hT_sub] at hm
         have hm_nat : (k' + 1) * (Fintype.card V - 1) ≤ (partitionCrossEdges G P).card +
-            (k' + 1) * (Fintype.card V - Fintype.card H.ConnectedComponent) := by
-          exact_mod_cast hm
+            (k' + 1) * (Fintype.card V - Fintype.card H.ConnectedComponent) := by exact_mod_cast hm
         have hmul : (k' + 1) * (P.parts.card - 1) ≤
             (k' + 1) * (Fintype.card H.ConnectedComponent - 1) :=
           Nat.mul_le_mul_left (k' + 1)
             (Nat.sub_le_sub_right (card_parts_le_card_connectedComponent_intra G P) 1)
         have hlin := mul_sub_one_split H (k' + 1)
         omega
-      · intro hpart T hTG
-        let Tf : Finset (Sym2 V) := (Set.toFinite T).toFinset
+      · let Tf : Finset (Sym2 V) := (Set.toFinite T).toFinset
         have hTf : (Tf : Set (Sym2 V)) = T := (Set.toFinite T).coe_toFinset
         let H := SimpleGraph.fromEdgeSet (Tf : Set (Sym2 V))
         have hcross_le : (partitionCrossEdges G (componentFinpartition H)).card ≤
@@ -1060,8 +1045,7 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
               notMem_edgeSet_of_mem_partitionCrossEdges_componentFinpartition G H he
                 (by rwa [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset
                   (hTf.symm ▸ hTG)])⟩
-        have hp_le := hpart (componentFinpartition H)
-        rw [card_parts_componentFinpartition H] at hp_le
+        have hp_le := card_parts_componentFinpartition H ▸ hpart (componentFinpartition H)
         have hlin := mul_sub_one_split H (k' + 1)
         rw [← hTf, ← G.coe_edgeFinset, ← Finset.coe_sdiff, Set.encard_coe_eq_coe_finsetCard,
           cycleMatroid_eRk_finset G (hTf.symm ▸ hTG)]
@@ -1111,9 +1095,8 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
       ∀ S : Finset V, 2 ≤ S.card → (inducedEdgeFinset G S).card ≤ k * (S.card - 1) := by
   rw [exists_forest_partition_iff_cycleMatroid,
     exists_partition_indep_const_iff (cycleMatroid G) k G.edgeFinset]
-  constructor
-  · intro hmat S hS2
-    have hT_set : (inducedEdgeFinset G S : Set (Sym2 V)) ⊆ G.edgeSet :=
+  refine ⟨fun hmat S hS2 => ?_, fun hall T hTG => ?_⟩
+  · have hT_set : (inducedEdgeFinset G S : Set (Sym2 V)) ⊆ G.edgeSet :=
       G.coe_edgeFinset ▸ Finset.coe_subset.mpr Finset.inter_subset_left
     have hc_ge :=
       card_connectedComponent_inducedEdgeFinset_ge G (Finset.card_pos.mp (by omega : 0 < S.card))
@@ -1122,26 +1105,21 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
     rw [cycleMatroid_eRk_finset G hT_set] at hm
     have hm_nat : (inducedEdgeFinset G S).card ≤ k * (Fintype.card V -
         Fintype.card (SimpleGraph.fromEdgeSet
-          (inducedEdgeFinset G S : Set (Sym2 V))).ConnectedComponent) := by
-      exact_mod_cast hm
+          (inducedEdgeFinset G S : Set (Sym2 V))).ConnectedComponent) := by exact_mod_cast hm
     exact hm_nat.trans (Nat.mul_le_mul_left k (by omega))
-  · intro hall T hTG
-    let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
+  · let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
     let P := componentFinpartition H
     let P₂ := P.parts.filter fun C => 2 ≤ C.card
-    have hT_sub : T ⊆ P₂.biUnion (inducedEdgeFinset G) := by
-      intro e
-      induction e using Sym2.ind with
-      | _ u w =>
-        intro heT
-        have heG : s(u, w) ∈ G.edgeFinset := hTG heT
-        have hne : u ≠ w := (SimpleGraph.mem_edgeFinset.mp heG).ne
+    have hT_sub : T ⊆ P₂.biUnion (inducedEdgeFinset G) := fun e =>
+      Sym2.ind (fun u w heT => by
+        have heG := hTG heT
+        have hne := (SimpleGraph.mem_edgeFinset.mp heG).ne
         obtain ⟨C, hCP, hallC⟩ := exists_part_componentFinpartition_of_adj H
           ((SimpleGraph.fromEdgeSet_adj _).mpr ⟨heT, hne⟩)
         exact Finset.mem_biUnion.mpr
           ⟨C, Finset.mem_filter.mpr ⟨hCP, Finset.one_lt_card.mpr
             ⟨u, hallC u (Sym2.mem_mk_left u w), w, hallC w (Sym2.mem_mk_right u w), hne⟩⟩,
-            mem_inducedEdgeFinset.mpr ⟨heG, hallC⟩⟩
+            mem_inducedEdgeFinset.mpr ⟨heG, hallC⟩⟩) e
     have hrk_sum : Fintype.card V - Fintype.card H.ConnectedComponent = ∑ C ∈ P₂, (C.card - 1) := by
       rw [← card_parts_componentFinpartition H, ← Finset.card_univ, ← sum_card_parts_sub_one P]
       exact (Finset.sum_subset (Finset.filter_subset _ P.parts) fun C hCP hnot => by
@@ -1153,8 +1131,8 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
             (Finset.card_le_card hT_sub).trans Finset.card_biUnion_le
         _ ≤ ∑ C ∈ P₂, k * (C.card - 1) :=
             Finset.sum_le_sum fun C hC => hall C (Finset.mem_filter.mp hC).2
-        _ = k * ∑ C ∈ P₂, (C.card - 1) := (Finset.mul_sum _ _ _).symm
-        _ = k * (Fintype.card V - Fintype.card H.ConnectedComponent) := by rw [hrk_sum]
+        _ = k * (Fintype.card V - Fintype.card H.ConnectedComponent) := by
+            rw [← Finset.mul_sum, hrk_sum]
 
 /-- `G` decomposes into `k` forests if and only if `graphArboricity G ≤ k`. -/
 theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
@@ -1170,10 +1148,8 @@ theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
 `2 ≤ n`. -/
 theorem graphArboricity_completeGraph (n : ℕ) (hn : 2 ≤ n) :
     graphArboricity (⊤ : SimpleGraph (Fin n)) = (n + 1) / 2 := by
-  refine le_antisymm ?_ ?_
-  · rw [graphArboricity_le_iff_inducedEdgeFinset]
-    intro S hS2
-    have hS_le : S.card ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
+  refine le_antisymm ((graphArboricity_le_iff_inducedEdgeFinset _ _).mpr fun S hS2 => ?_) ?_
+  · have hS_le : S.card ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
     have hmul : 2 * (inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) S).card ≤
         2 * (((n + 1) / 2) * (S.card - 1)) :=
       (two_mul_card_inducedEdgeFinset_top S).trans_le
@@ -1193,19 +1169,16 @@ private theorem card_inducedEdgeFinset_completeBipartiteGraph {m n : ℕ}
     (inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S).card =
       S.toLeft.card * S.toRight.card := by
   let f : Fin m × Fin n → Sym2 (Fin m ⊕ Fin n) := fun p => s(Sum.inl p.1, Sum.inr p.2)
-  have hf_inj : Function.Injective f := fun _ _ h => by
-    rcases Sym2.eq_iff.mp h with ⟨h1, h2⟩ | ⟨h1, _⟩
-    · exact Prod.ext (Sum.inl.inj h1) (Sum.inr.inj h2)
-    · cases h1
+  have hf_inj : Function.Injective f := fun _ _ h =>
+    (Sym2.eq_iff.mp h).elim (fun ⟨h1, h2⟩ => Prod.ext (Sum.inl.inj h1) (Sum.inr.inj h2))
+      (fun ⟨h1, _⟩ => by cases h1)
   have himg : (S.toLeft ×ˢ S.toRight).image f =
-      inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S := by
-    ext e
-    induction e using Sym2.ind with
-    | _ u w =>
+      inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S := Finset.ext fun e =>
+    Sym2.ind (fun u w => by
       simp only [f, Finset.mem_image, Finset.mem_product, Finset.mem_toLeft, Finset.mem_toRight,
         mem_inducedEdgeFinset, SimpleGraph.mem_edgeFinset, Sym2.mem_iff, forall_eq_or_imp,
         forall_eq, Prod.exists, Sym2.eq_iff]
-      rcases u with i | j <;> rcases w with i' | j' <;> simp [and_comm]
+      rcases u with i | j <;> rcases w with i' | j' <;> simp [and_comm]) e
   rw [← himg, Finset.card_image_of_injective _ hf_inj, Finset.card_product]
 
 /-- Exact arboricity of complete bipartite graphs: `completeBipartiteGraph (Fin m) (Fin n)` has
@@ -1216,10 +1189,8 @@ theorem graphArboricity_completeBipartiteGraph (m n : ℕ)
     graphArboricity (completeBipartiteGraph (Fin m) (Fin n)) =
       (m * n + m + n - 2) / (m + n - 1) := by
   let kOpt := (m * n + m + n - 2) / (m + n - 1)
-  refine le_antisymm ?_ ?_
-  · rw [graphArboricity_le_iff_inducedEdgeFinset]
-    intro S hS2
-    rw [card_inducedEdgeFinset_completeBipartiteGraph S, ← Finset.card_toLeft_add_card_toRight]
+  refine le_antisymm ((graphArboricity_le_iff_inducedEdgeFinset _ _).mpr fun S hS2 => ?_) ?_
+  · rw [card_inducedEdgeFinset_completeBipartiteGraph S, ← Finset.card_toLeft_add_card_toRight]
     set a := S.toLeft.card
     set b := S.toRight.card
     have ha_le : a ≤ m := by simpa only [Fintype.card_fin] using Finset.card_le_univ S.toLeft
@@ -1259,18 +1230,17 @@ theorem graphArboricity_completeBipartiteGraph (m n : ℕ)
 theorem graphArboricity_le_three_of_planar_density {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj]
     (hplanar : ∀ S : Finset V, 3 ≤ S.card → (inducedEdgeFinset G S).card ≤ 3 * S.card - 6) :
-    graphArboricity G ≤ 3 := by
-  rw [graphArboricity_le_iff_inducedEdgeFinset]
-  intro S hS2
-  by_cases hS3 : 3 ≤ S.card
-  · have := hplanar S hS3
-    omega
-  · have hle : (inducedEdgeFinset G S).card ≤ (inducedEdgeFinset (⊤ : SimpleGraph V) S).card :=
-      Finset.card_le_card
-        (Finset.inter_subset_inter_right (SimpleGraph.edgeFinset_mono (le_top : G ≤ ⊤)))
-    have h2e := two_mul_card_inducedEdgeFinset_top S
-    have hS2' : S.card = 2 := by omega
-    rw [hS2'] at h2e
-    omega
+    graphArboricity G ≤ 3 :=
+  (graphArboricity_le_iff_inducedEdgeFinset G 3).mpr fun S hS2 => by
+    by_cases hS3 : 3 ≤ S.card
+    · have := hplanar S hS3
+      omega
+    · have hle : (inducedEdgeFinset G S).card ≤ (inducedEdgeFinset (⊤ : SimpleGraph V) S).card :=
+        Finset.card_le_card (Finset.inter_subset_inter_right
+          (SimpleGraph.edgeFinset_mono (le_top : G ≤ ⊤)))
+      have h2e := two_mul_card_inducedEdgeFinset_top S
+      have : S.card = 2 := by omega
+      rw [this] at h2e
+      omega
 
 end Cslib.Combinatorics.MatroidDuality

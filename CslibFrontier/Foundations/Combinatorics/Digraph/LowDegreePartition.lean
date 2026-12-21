@@ -16,17 +16,9 @@ public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Relation.Acyclic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Field.Rat
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Fin
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -127,6 +119,7 @@ Duplicate edges are collapsed and self-loops are discarded. -/
 @[expose] def quotientDigraph {V Q : Type*} (G : Digraph V) (P : V → Q) : Digraph Q where
   Adj q₁ q₂ := q₁ ≠ q₂ ∧ ∃ u v, P u = q₁ ∧ P v = q₂ ∧ G.Adj u v
 
+/-- Decidability of adjacency in `quotientDigraph G P`. -/
 instance instDecidableRelQuotientDigraph {V Q : Type*} [Fintype V] [DecidableEq Q]
     (G : Digraph V) [DecidableRel G.Adj] (P : V → Q) :
     DecidableRel (quotientDigraph G P).Adj :=
@@ -142,33 +135,27 @@ private theorem exists_topologicalOrder {V : Type*} [Fintype V] {G : Digraph V}
   let e₀ := Fintype.equivFin V
   let n := Fintype.card V
   let key : V → ℕ := fun v ↦ rk v * n + (e₀ v).val
-  have hkey_inj : Function.Injective key := by
-    intro a b h
-    have hmod : (e₀ a).val = (e₀ b).val := by
-      have h1 := congrArg (· % n) h
-      simp only [key, Nat.mul_add_mod_self_right] at h1
-      rwa [Nat.mod_eq_of_lt (e₀ a).isLt, Nat.mod_eq_of_lt (e₀ b).isLt] at h1
-    exact e₀.injective (Fin.ext hmod)
-  have hkey_lt : ∀ u v, G.Adj u v → key u < key v := by
-    intro u v huv
-    have hlt := hrk u v huv
-    have hu := (e₀ u).isLt
+  have hkey_inj : Function.Injective key := fun a b h ↦ by
+    have h1 := congrArg (· % n) h
+    simp only [key, Nat.mul_add_mod_self_right] at h1
+    rw [Nat.mod_eq_of_lt (e₀ a).isLt, Nat.mod_eq_of_lt (e₀ b).isLt] at h1
+    exact e₀.injective (Fin.ext h1)
+  have hkey_lt : ∀ u v, G.Adj u v → key u < key v := fun u v huv ↦ by
+    have := hrk u v huv
+    have := (e₀ u).isLt
     dsimp only [key]
     nlinarith
   let img := Finset.univ.image key
-  have himg_card : img.card = n := by
-    rw [Finset.card_image_of_injective _ hkey_inj, Finset.card_univ]
-  let ord : Fin n ≃o img := img.orderIsoOfFin himg_card
+  let ord : Fin n ≃o img :=
+    img.orderIsoOfFin ((Finset.card_image_of_injective _ hkey_inj).trans (Finset.card_univ))
   let toImg : V ≃ img :=
     Equiv.ofBijective (fun v ↦ ⟨key v, Finset.mem_image_of_mem key (Finset.mem_univ v)⟩)
       ⟨fun _ _ h ↦ hkey_inj (congrArg Subtype.val h), fun ⟨_, hy⟩ ↦ by
         obtain ⟨v, -, rfl⟩ := Finset.mem_image.mp hy
         exact ⟨v, rfl⟩⟩
-  refine ⟨toImg.trans ord.toEquiv.symm, fun u v huv ↦ ?_⟩
-  rw [Equiv.trans_apply, Equiv.trans_apply, ← ord.lt_iff_lt]
-  change ord (ord.symm (toImg u)) < ord (ord.symm (toImg v))
-  rw [ord.apply_symm_apply, ord.apply_symm_apply]
-  exact hkey_lt u v huv
+  refine ⟨toImg.trans ord.symm.toEquiv, fun u v huv ↦ ord.lt_iff_lt.mp ?_⟩
+  rw [Equiv.trans_apply, Equiv.trans_apply]
+  exact (ord.apply_symm_apply _).symm ▸ (ord.apply_symm_apply _).symm ▸ hkey_lt u v huv
 
 /-! ### Edge Subdivisions -/
 
@@ -189,11 +176,14 @@ vertex `w` and edges `(u₀, w), (w, v₀)`, embedding `V` into `V'` via `ι`. -
 /-- A digraph `G'` is a subdivision of `G` preserving original vertex labels via `ι : V ↪ V'`
 if `G'` is obtained from `G` by `0` or more single-edge subdivisions (up to vertex relabeling). -/
 inductive IsSubdivision : ∀ {V V' : Type u}, Digraph V → Digraph V' → (V ↪ V') → Prop
+  /-- Every digraph is a zero-step subdivision of itself. -/
   | refl {V : Type u} (G : Digraph V) : IsSubdivision G G (Function.Embedding.refl V)
+  /-- Composing a subdivision with a single-edge subdivision yields a subdivision. -/
   | step {V V₁ V₂ : Type u} {G : Digraph V} {G₁ : Digraph V₁} {G₂ : Digraph V₂}
       {ι₁ : V ↪ V₁} {ι₂ : V₁ ↪ V₂}
       (h₁ : IsSubdivision G G₁ ι₁) (h₂ : IsSingleSubdivision G₁ G₂ ι₂) :
       IsSubdivision G G₂ (ι₁.trans ι₂)
+  /-- Relabeling vertices of a subdivision along a digraph isomorphism yields a subdivision. -/
   | iso {V V₁ V₂ : Type u} {G : Digraph V} {G₁ : Digraph V₁} {G₂ : Digraph V₂}
       {ι₁ : V ↪ V₁} (h₁ : IsSubdivision G G₁ ι₁) (e : V₁ ≃ V₂)
       (hadj : ∀ a b : V₁, G₁.Adj a b ↔ G₂.Adj (e a) (e b)) :
@@ -217,7 +207,8 @@ private theorem isSingleSubdivision_transGen_lift {V₁ V₂ : Type u}
     {G₁ : Digraph V₁} {G₂ : Digraph V₂} {ι : V₁ ↪ V₂}
     (h₂ : IsSingleSubdivision G₁ G₂ ι) {x y : V₁} (hp : Relation.TransGen G₁.Adj x y) :
     Relation.TransGen G₂.Adj (ι x) (ι y) := by
-  obtain ⟨u₀, v₀, w, _, _, _, hadj⟩ := h₂
+  obtain ⟨u₀, v₀, w, hrest⟩ := h₂
+  have hadj := hrest.2.2.2
   refine Relation.TransGen.lift' ι (fun a b hab ↦ ?_) _ _ hp
   by_cases heq : a = u₀ ∧ b = v₀
   · rcases heq with ⟨rfl, rfl⟩
@@ -231,15 +222,10 @@ theorem IsSubdivision.transGen_lift {V V' : Type u} {G : Digraph V} {G' : Digrap
     {ι : V ↪ V'} (hsub : IsSubdivision G G' ι) :
     ∀ {u v : V}, G.Adj u v → Relation.TransGen G'.Adj (ι u) (ι v) := by
   induction hsub with
-  | refl _ =>
-    intro u v huv
-    exact Relation.TransGen.single huv
-  | step _ h₂ ih =>
-    intro u v huv
-    exact isSingleSubdivision_transGen_lift h₂ (ih huv)
+  | refl _ => exact fun huv ↦ Relation.TransGen.single huv
+  | step _ h₂ ih => exact fun huv ↦ isSingleSubdivision_transGen_lift h₂ (ih huv)
   | iso _ e hadj ih =>
-    intro u v huv
-    exact Relation.TransGen.lift e (fun a b h ↦ (hadj a b).mp h) _ _ (ih huv)
+    exact fun huv ↦ Relation.TransGen.lift e (fun a b h ↦ (hadj a b).mp h) _ _ (ih huv)
 
 /-- Helper: adding a single vertex `Option V` to subdivide edge `(u₀, v₀)` yields an
 `IsSingleSubdivision` step. -/
@@ -346,9 +332,6 @@ private theorem isSubdivision_multiSub_step {V : Type u} [DecidableEq V]
     dsimp only [dst]
     split_ifs with hlen <;>
       simp [multiSubDigraph, show ¬ 0 < len u₀ v₀ → len u₀ v₀ = 0 by omega, *]
-  have h1 : IsSubdivision G (subdivideOneDigraph (multiSubDigraph G len) (.orig u₀) dst)
-      ((multiSubEmbed G len).trans ⟨Option.some, Option.some_injective _⟩) :=
-    IsSubdivision.step hsub (isSingleSubdivision_subdivideOne _ hdst_adj)
   have hlen_le : ∀ u v, len u v ≤ len' u v := fun u v ↦ by
     dsimp only [len']
     split_ifs <;> omega
@@ -372,8 +355,7 @@ private theorem isSubdivision_multiSub_step {V : Type u} [DecidableEq V]
           dsimp only
           split_ifs with hk
           · rfl
-          · obtain ⟨rfl, rfl⟩ : u = u₀ ∧ v = v₀ := by
-              by_contra hne
+          · obtain ⟨rfl, rfl⟩ : u = u₀ ∧ v = v₀ := by_contra fun hne ↦ by
               have : len' u v = len u v := by simp [len', hne]
               omega
             obtain rfl : k = len u v + 1 := by
@@ -383,7 +365,8 @@ private theorem isSubdivision_multiSub_step {V : Type u} [DecidableEq V]
   have hcomp : ((multiSubEmbed G len).trans ⟨Option.some, Option.some_injective _⟩).trans
       e.toEmbedding = multiSubEmbed G len' := Function.Embedding.ext fun _ ↦ rfl
   rw [← hcomp]
-  refine IsSubdivision.iso h1 e fun a b ↦ ?_
+  refine IsSubdivision.iso
+    (IsSubdivision.step hsub (isSingleSubdivision_subdivideOne _ hdst_adj)) e fun a b ↦ ?_
   cases a with
   | none =>
     cases b with
@@ -435,59 +418,49 @@ private theorem isSubdivision_multiSubDigraph {V : Type u} [Finite V]
   classical
   let := Fintype.ofFinite V
   suffices h : ∀ N : ℕ, ∀ (f : V → V → ℕ),
-      (∀ u v, ¬ G.Adj u v → f u v = 0) →
-      (∑ u : V, ∑ v : V, f u v) = N →
-      IsSubdivision G (multiSubDigraph G f) (multiSubEmbed G f) from
-    h _ len hzero rfl
+      (∀ u v, ¬ G.Adj u v → f u v = 0) → (∑ u : V, ∑ v : V, f u v) = N →
+      IsSubdivision G (multiSubDigraph G f) (multiSubEmbed G f) from h _ len hzero rfl
   intro N
   induction N with
   | zero =>
     intro f _ hsum
-    have hf0 : ∀ u v, f u v = 0 := by
-      intro u v
-      have h1 : ∑ v' : V, f u v' = 0 :=
-        Finset.sum_eq_zero_iff.mp hsum u (Finset.mem_univ u)
-      exact Finset.sum_eq_zero_iff.mp h1 v (Finset.mem_univ v)
+    have hf0 : ∀ u v, f u v = 0 := fun u v ↦
+      Finset.sum_eq_zero_iff.mp (Finset.sum_eq_zero_iff.mp hsum u (Finset.mem_univ u)) v
+        (Finset.mem_univ v)
     let e : V ≃ MultiSubVertex G f :=
       { toFun := MultiSubVertex.orig
-        invFun := fun x ↦ match x with
+        invFun := fun
           | .orig v => v
           | .sub u v _ k hk1 hk2 => absurd (hf0 u v ▸ hk2) (by omega)
         left_inv := fun _ ↦ rfl
-        right_inv := fun x ↦ match x with
+        right_inv := fun
           | .orig _ => rfl
           | .sub u v _ k hk1 hk2 => absurd (hf0 u v ▸ hk2) (by omega) }
-    have hcomp : (Function.Embedding.refl V).trans e.toEmbedding = multiSubEmbed G f := by
-      ext v; rfl
-    rw [← hcomp]
-    refine IsSubdivision.iso (IsSubdivision.refl G) e fun a b ↦ ?_
-    simp [e, multiSubDigraph, hf0]
+    rw [show multiSubEmbed G f = (Function.Embedding.refl V).trans e.toEmbedding from
+      Function.Embedding.ext fun _ ↦ rfl]
+    exact IsSubdivision.iso (IsSubdivision.refl G) e fun _ _ ↦ by simp [e, multiSubDigraph, hf0]
   | succ N ih =>
     intro f hfzero hsum
-    have hpos : ∃ u₀ v₀, 0 < f u₀ v₀ := by
-      by_contra hall
+    have hpos : ∃ u₀ v₀, 0 < f u₀ v₀ := by_contra fun hall ↦ by
       push Not at hall
-      have h0 : ∑ u : V, ∑ v : V, f u v = 0 :=
-        Finset.sum_eq_zero fun u _ ↦
-          Finset.sum_eq_zero fun v _ ↦ Nat.eq_zero_of_le_zero (hall u v)
+      have h0 : ∑ u : V, ∑ v : V, f u v = 0 := Finset.sum_eq_zero fun u _ ↦
+        Finset.sum_eq_zero fun v _ ↦ Nat.eq_zero_of_le_zero (hall u v)
       omega
     obtain ⟨u₀, v₀, hpos0⟩ := hpos
-    have hadj0 : G.Adj u₀ v₀ := by
-      by_contra hna
-      have := hfzero u₀ v₀ hna
-      omega
+    have hadj0 : G.Adj u₀ v₀ := by_contra fun hna ↦ absurd (hfzero u₀ v₀ hna) (by omega)
     let f' : V → V → ℕ := fun u v ↦ if u = u₀ ∧ v = v₀ then f u v - 1 else f u v
-    have hf'zero : ∀ u v, ¬ G.Adj u v → f' u v = 0 := by
-      intro u v hna
+    have hf'zero : ∀ u v, ¬ G.Adj u v → f' u v = 0 := fun u v hna ↦ by
       dsimp only [f']
       split_ifs <;> simp [hfzero u v hna]
     have hsum' : ∑ u : V, ∑ v : V, f' u v = N := by
       have hf_split : ∀ u v,
-          f u v = f' u v + if u = u₀ then (if v = v₀ then 1 else 0) else 0 := by
-        intro u v
+          f u v = f' u v + if u = u₀ then (if v = v₀ then 1 else 0) else 0 := fun u v ↦ by
         dsimp only [f']
         by_cases hu : u = u₀ <;> by_cases hv : v = v₀
-        · subst hu; subst hv; simp only [and_self, ↓reduceIte]; omega
+        · subst hu
+          subst hv
+          simp only [and_self, ↓reduceIte]
+          omega
         · simp [hu, hv]
         · simp [hu]
         · simp [hu]
@@ -500,7 +473,8 @@ private theorem isSubdivision_multiSubDigraph {V : Type u} [Finite V]
       funext u v
       dsimp only [f']
       split_ifs with h
-      · rcases h with ⟨rfl, rfl⟩; omega
+      · rcases h with ⟨rfl, rfl⟩
+        omega
       · rfl
     rwa [hfeq] at hstep
 
@@ -508,15 +482,8 @@ private theorem isSubdivision_multiSubDigraph {V : Type u} [Finite V]
 
 private theorem pos_of_le_sub_one_mul {d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b) :
     2 ≤ d' ∧ 0 < b := by
-  constructor
-  · by_contra h
-    have : d' - 1 = 0 := by omega
-    rw [this, Nat.zero_mul] at hb
-    omega
-  · by_contra h
-    have : b = 0 := by omega
-    rw [this, Nat.mul_zero] at hb
-    omega
+  have h1 : 0 < d' - 1 := Nat.pos_of_mul_pos_right (lt_of_lt_of_le hd hb)
+  exact ⟨by omega, Nat.pos_of_mul_pos_left (lt_of_lt_of_le hd hb)⟩
 
 /-- Initial block size `b₀ = ⌊(d' - 1) * b / d⌋`. -/
 @[expose] def initBlockSize (d d' b : ℕ) : ℕ := (d' - 1) * b / d
@@ -653,33 +620,29 @@ private theorem card_cablePartition_fiber_le {d d' b : ℕ} (hd : 0 < d)
     let toFin : MultiSubVertex G (cableLen G b₀) → Fin s
       | .orig v => v
       | .sub _ v _ _ _ _ => v
-    have hmaps : Set.MapsTo toFin (S : Set _) (T : Set _) := by
-      intro x hx
+    have hmaps : Set.MapsTo toFin (S : Set _) (T : Set _) := fun x hx ↦ by
       have hx' := (Finset.mem_filter.mp hx).2
       cases x with
       | orig v =>
         simp only [cablePartition, CableBlock.init.injEq] at hx'
         exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, congrArg Fin.val hx'⟩
       | sub _ _ _ _ _ _ => simp [cablePartition] at hx'
-    have hinj : Set.InjOn toFin (S : Set _) := by
-      intro x hx y hy hxy
+    have hinj : Set.InjOn toFin (S : Set _) := fun x hx y hy hxy ↦ by
       cases x with
       | sub _ _ _ _ _ _ => exact absurd (Finset.mem_filter.mp hx).2 (by simp [cablePartition])
-      | orig v₁ =>
+      | orig _ =>
         cases y with
         | sub _ _ _ _ _ _ => exact absurd (Finset.mem_filter.mp hy).2 (by simp [cablePartition])
-        | orig v₂ => exact congrArg MultiSubVertex.orig hxy
+        | orig _ => exact congrArg MultiSubVertex.orig hxy
     exact (Finset.card_le_card_of_injOn toFin hmaps hinj).trans
       ((Fin.card_filter_div_eq_le hb₀_pos j.val).trans hb₀_le)
   | cable j k ℓ =>
     let S := Finset.univ.filter fun x ↦ cablePartition G d d' b hd hdeg hb x = .cable j k ℓ
     have hb_pos : 0 < b := (pos_of_le_sub_one_mul hd hb).2
-    let slot : MultiSubVertex G (cableLen G b₀) → ℕ := fun x ↦
-      match x with
+    let slot : MultiSubVertex G (cableLen G b₀) → ℕ
       | .orig _ => 0
       | .sub u v _ _ _ _ => (d * (v.val % b₀) + inEdgeRank G u v) % b
-    have hinj : Set.InjOn slot (S : Set _) := by
-      intro x hx y hy hxy
+    have hinj : Set.InjOn slot (S : Set _) := fun x hx y hy hxy ↦ by
       have hx' := (Finset.mem_filter.mp hx).2
       have hy' := (Finset.mem_filter.mp hy).2
       cases x with
@@ -688,52 +651,32 @@ private theorem card_cablePartition_fiber_le {d d' b : ℕ} (hd : 0 < d)
         cases y with
         | orig _ => simp [cablePartition] at hy'
         | sub u₂ v₂ h₂ k₂ hk1₂ hk2₂ =>
-          simp only [cablePartition, CableBlock.cable.injEq] at hx' hy'
+          simp only [cablePartition, CableBlock.cable.injEq, ← hb₀_def] at hx' hy'
           obtain ⟨hv₁, hk₁, hℓ₁⟩ := hx'
           obtain ⟨hv₂, hk₂, hℓ₂⟩ := hy'
+          obtain rfl : k₁ = k₂ := (congrArg Fin.val hk₁).trans (congrArg Fin.val hk₂).symm
+          have hℓ1v : (d * (v₁.val % b₀) + inEdgeRank G u₁ v₁) / b = ℓ.val := congrArg Fin.val hℓ₁
+          have hℓ2v : (d * (v₂.val % b₀) + inEdgeRank G u₂ v₂) / b = ℓ.val := congrArg Fin.val hℓ₂
+          have hreq : d * (v₁.val % b₀) + inEdgeRank G u₁ v₁ =
+              d * (v₂.val % b₀) + inEdgeRank G u₂ v₂ := by
+            rw [← Nat.div_add_mod (d * (v₁.val % b₀) + inEdgeRank G u₁ v₁) b,
+              ← Nat.div_add_mod (d * (v₂.val % b₀) + inEdgeRank G u₂ v₂) b, hℓ1v, hℓ2v]
+            exact congrArg (b * ℓ.val + ·) hxy
+          obtain ⟨hmod_v, hrank_eq⟩ := Nat.mul_add_inj_right
+            (lt_of_lt_of_le (inEdgeRank_lt_inDegree G h₁) (hdeg v₁))
+            (lt_of_lt_of_le (inEdgeRank_lt_inDegree G h₂) (hdeg v₂))
+            (by simpa only [Nat.mul_comm d] using hreq)
           have hdv1 : v₁.val / b₀ = j.val := congrArg Fin.val hv₁
           have hdv2 : v₂.val / b₀ = j.val := congrArg Fin.val hv₂
-          have hk1v : k₁ = k.val := congrArg Fin.val hk₁
-          have hk2v : k₂ = k.val := congrArg Fin.val hk₂
-          have hℓ1v : (d * (v₁.val % b₀) + inEdgeRank G u₁ v₁) / b = ℓ.val :=
-            congrArg Fin.val hℓ₁
-          have hℓ2v : (d * (v₂.val % b₀) + inEdgeRank G u₂ v₂) / b = ℓ.val :=
-            congrArg Fin.val hℓ₂
-          have hkeq : k₁ = k₂ := by omega
-          subst hkeq
-          have hr₁ := Nat.div_add_mod (d * (v₁.val % b₀) + inEdgeRank G u₁ v₁) b
-          have hr₂ := Nat.div_add_mod (d * (v₂.val % b₀) + inEdgeRank G u₂ v₂) b
-          rw [hℓ1v] at hr₁
-          rw [hℓ2v] at hr₂
-          dsimp only [slot] at hxy
-          have hreq : d * (v₁.val % b₀) + inEdgeRank G u₁ v₁ =
-              d * (v₂.val % b₀) + inEdgeRank G u₂ v₂ := by omega
-          have hrank₁ : inEdgeRank G u₁ v₁ < d :=
-            lt_of_lt_of_le (inEdgeRank_lt_inDegree G h₁) (hdeg v₁)
-          have hrank₂ : inEdgeRank G u₂ v₂ < d :=
-            lt_of_lt_of_le (inEdgeRank_lt_inDegree G h₂) (hdeg v₂)
-          have hreq' : v₁.val % b₀ * d + inEdgeRank G u₁ v₁ =
-              v₂.val % b₀ * d + inEdgeRank G u₂ v₂ := by
-            simpa only [Nat.mul_comm d] using hreq
-          obtain ⟨hmod_v, hrank_eq⟩ := Nat.mul_add_inj_right hrank₁ hrank₂ hreq'
-          have hveq : v₁ = v₂ := by
-            apply Fin.ext
-            have h1 := Nat.div_add_mod v₁.val b₀
-            have h2 := Nat.div_add_mod v₂.val b₀
-            rw [hdv1] at h1
-            rw [hdv2] at h2
-            omega
-          subst hveq
-          have hueq : u₁ = u₂ := inEdgeRank_injective G h₁ h₂ hrank_eq
-          subst hueq
+          obtain rfl : v₁ = v₂ := Fin.ext <| by
+            rw [← Nat.div_add_mod v₁.val b₀, ← Nat.div_add_mod v₂.val b₀, hdv1, hdv2, hmod_v]
+          cases inEdgeRank_injective G h₁ h₂ hrank_eq
           rfl
-    have hmaps : Set.MapsTo slot (S : Set _) (Finset.range b : Set ℕ) := by
-      intro x _
+    have hmaps : Set.MapsTo slot (S : Set _) (Finset.range b : Set ℕ) := fun x _ ↦ by
       cases x with
       | orig _ => exact Finset.mem_range.mpr hb_pos
       | sub _ _ _ _ _ _ => exact Finset.mem_range.mpr (Nat.mod_lt _ hb_pos)
-    calc S.card ≤ (Finset.range b).card := Finset.card_le_card_of_injOn _ hmaps hinj
-      _ = b := Finset.card_range b
+    exact (Finset.card_le_card_of_injOn _ hmaps hinj).trans_eq (Finset.card_range b)
 
 private theorem nat_sub_sub_eq {a b : ℕ} (h : 1 ≤ a - b - 1) :
     a - (a - b - 1) = b + 1 ∧ 2 ≤ a := by omega
@@ -758,93 +701,60 @@ private theorem cableQuotient_adj_cases {d d' b : ℕ} (hd : 0 < d)
         (∃ hk1 : k.val + 1 < cableNumLayers s d d' b, A = .cable j ⟨k.val + 1, hk1⟩ ℓ) := by
   set b₀ := initBlockSize d d' b with hb₀_def
   have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
-  rcases hadj with ⟨hne, x, y, rfl, rfl, hxy⟩
+  rcases hadj with ⟨hne, x, y, hrest⟩
+  rcases hrest with ⟨rfl, rfl, hxy⟩
   cases x with
   | orig u =>
     cases y with
     | orig v =>
       rcases hxy with ⟨huv, hlen0⟩
-      set xu := u.val / b₀ with hxu
-      set xv := v.val / b₀ with hxv
-      have hdiv_le : xu ≤ xv := Nat.div_le_div_right (htop u v huv).le
-      have hlen0' : xv - xu - 1 = 0 := by
-        simpa [cableLen, huv, ← hb₀_def, ← hxu, ← hxv] using hlen0
-      have hne_div : xu ≠ xv := by
-        intro heq
-        apply hne
+      have hdiv_le : u.val / b₀ ≤ v.val / b₀ := Nat.div_le_div_right (htop u v huv).le
+      have hlen0' : v.val / b₀ - u.val / b₀ - 1 = 0 := by
+        simpa [cableLen, huv, ← hb₀_def] using hlen0
+      have hne_div : u.val / b₀ ≠ v.val / b₀ := fun heq ↦ hne <| by
         simp only [cablePartition, ← hb₀_def]
-        congr 1
-        exact Fin.ext heq
-      have hsucc : xv = xu + 1 := by omega
-      have hu_lt : xu < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div u.isLt hb₀_pos
-      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def, ← hxu, ← hxv] using hsucc, ?_⟩
+        exact congrArg CableBlock.init (Fin.ext heq)
+      have hsucc : v.val / b₀ = u.val / b₀ + 1 := by omega
+      have hu_lt : u.val / b₀ < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div u.isLt hb₀_pos
+      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def] using hsucc, ?_⟩
       simp only [cablePartition, ← hb₀_def]
-      left
-      refine ⟨?_, ?_⟩
-      · change xv - 1 < _
-        rwa [hsucc, Nat.add_sub_cancel]
-      · congr 1
-        apply Fin.ext
-        change xu = xv - 1
-        rw [hsucc, Nat.add_sub_cancel]
+      exact Or.inl ⟨by simpa only [hsucc, Nat.add_sub_cancel] using hu_lt,
+        congrArg CableBlock.init (Fin.ext (by simp only [hsucc, Nat.add_sub_cancel]))⟩
     | sub u' v' hv' k hk1 hk2 =>
       rcases hxy with ⟨rfl, rfl⟩
       rw [← hb₀_def] at hk1 hk2
-      set xu := u.val / b₀ with hxu
-      set xv := v'.val / b₀ with hxv
-      have hk_eq : cableLen G b₀ u v' = xv - xu - 1 := by simp [cableLen, hv', hxu, hxv]
-      have hdiv_le : xu ≤ xv := Nat.div_le_div_right (htop u v' hv').le
-      have hk_pos : 1 ≤ xv - xu - 1 := by
-        rwa [← hk_eq]
-      have hlayer : xv - cableLen G b₀ u v' = xu + 1 := by
+      have hk_eq : cableLen G b₀ u v' = v'.val / b₀ - u.val / b₀ - 1 := by simp [cableLen, hv']
+      have hlayer : v'.val / b₀ - cableLen G b₀ u v' = u.val / b₀ + 1 := by
         rw [hk_eq]
-        exact (nat_sub_sub_eq hk_pos).1
-      have hu_lt : xu < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div u.isLt hb₀_pos
-      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def, ← hxu, ← hxv] using hlayer, ?_⟩
+        exact (nat_sub_sub_eq (hk_eq ▸ hk1)).1
+      have hu_lt : u.val / b₀ < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div u.isLt hb₀_pos
+      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def] using hlayer, ?_⟩
       simp only [cablePartition, ← hb₀_def]
-      left
-      refine ⟨?_, ?_⟩
-      · change xv - cableLen G b₀ u v' - 1 < _
-        rwa [hlayer, Nat.add_sub_cancel]
-      · congr 1
-        apply Fin.ext
-        change xu = xv - cableLen G b₀ u v' - 1
-        rw [hlayer, Nat.add_sub_cancel]
+      exact Or.inl ⟨by simpa only [hlayer, Nat.add_sub_cancel] using hu_lt,
+        congrArg CableBlock.init (Fin.ext (by simp only [hlayer, Nat.add_sub_cancel]))⟩
   | sub u v hv k hk1 hk2 =>
     cases y with
     | orig v' =>
       rcases hxy with ⟨rfl, rfl⟩
       rw [← hb₀_def] at hk2
-      set xu := u.val / b₀ with hxu
-      set xv := v.val / b₀ with hxv
-      have hlen_eq : cableLen G b₀ u v = xv - xu - 1 := by simp [cableLen, hv, hxu, hxv]
-      have hlen_ge : 1 ≤ xv - xu - 1 := by
-        rwa [← hlen_eq]
-      have hxv_ge : 2 ≤ xv := (nat_sub_sub_eq hlen_ge).2
-      have hlayer : xv = (xv - 1) + 1 := by omega
-      have hv_lt : xv < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div v.isLt hb₀_pos
-      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def, ← hxv] using hlayer, ?_⟩
+      have hxv_ge : 2 ≤ v.val / b₀ :=
+        (nat_sub_sub_eq (show 1 ≤ v.val / b₀ - u.val / b₀ - 1 by simpa [cableLen, hv] using hk2)).2
+      have hv_lt : v.val / b₀ < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div v.isLt hb₀_pos
+      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def] using (by omega :
+          v.val / b₀ = (v.val / b₀ - 1) + 1), ?_⟩
       simp only [cablePartition, ← hb₀_def]
-      right
-      exact ⟨by omega, _, rfl⟩
+      exact Or.inr ⟨by omega, _, rfl⟩
     | sub u' v' hv' k' hk1' hk2' =>
       rcases hxy with ⟨rfl, rfl, rfl⟩
       rw [← hb₀_def] at hk2 hk2'
-      set xu := u.val / b₀ with hxu
-      set xv := v.val / b₀ with hxv
-      have hdiv_le : xu ≤ xv := Nat.div_le_div_right (htop u v hv).le
-      have hlen_eq : cableLen G b₀ u v = xv - xu - 1 := by simp [cableLen, hv, hxu, hxv]
-      have hle_diff : k' + 1 ≤ xv - xu - 1 := by
-        rwa [← hlen_eq]
-      have hxv_ge : k' + 1 ≤ xv := by
-        have h1 : xv - xu - 1 ≤ xv := le_trans (Nat.sub_le _ _) (Nat.sub_le _ _)
-        omega
-      have hlayer : xv - k' = (xv - (k' + 1)) + 1 := by omega
-      have hv_lt : xv < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div v.isLt hb₀_pos
-      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def, ← hxv] using hlayer, ?_⟩
+      have hle_diff : k' + 1 ≤ v.val / b₀ - u.val / b₀ - 1 := by simpa [cableLen, hv] using hk2
+      have hxv_ge : k' + 1 ≤ v.val / b₀ :=
+        hle_diff.trans ((Nat.sub_le _ _).trans (Nat.sub_le _ _))
+      have hv_lt : v.val / b₀ < cableNumLayers s d d' b := Nat.div_lt_add_sub_one_div v.isLt hb₀_pos
+      refine ⟨by simpa [cablePartition, cableBlockLayer, ← hb₀_def] using (by omega :
+          v.val / b₀ - k' = (v.val / b₀ - (k' + 1)) + 1), ?_⟩
       simp only [cablePartition, ← hb₀_def]
-      right
-      exact ⟨by omega, trivial⟩
+      exact Or.inr ⟨by omega, trivial⟩
 
 /-- The quotient graph `G' / P` is a strict `Cslib.LayeredDigraph` with layers in
 `0, ..., ⌈s / b₀⌉ - 1`. -/
@@ -882,23 +792,20 @@ private theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
       if h : 1 < cableNumLayers s d d' b then
         Finset.univ.image fun ℓ : Fin (d' - 1) ↦ CableBlock.cable j ⟨1, h⟩ ℓ
       else ∅
-    have hsub : Q.inNeighbors (.init j) ⊆ S₁ ∪ S₂ := by
-      intro A hA
-      have hcases :=
-        (cableQuotient_adj_cases G hd htop hdeg hb (mem_inNeighbors.mp hA)).2
-      rcases hcases with ⟨hj, rfl⟩ | ⟨h1, ℓ, rfl⟩
+    have hsub : Q.inNeighbors (.init j) ⊆ S₁ ∪ S₂ := fun A hA ↦ by
+      rcases (cableQuotient_adj_cases G hd htop hdeg hb (mem_inNeighbors.mp hA)).2 with
+        ⟨hj, rfl⟩ | ⟨h1, ℓ, rfl⟩
       · exact Finset.mem_union_left _ (by simp [S₁, hj])
       · exact Finset.mem_union_right _ (by simp [S₂, h1])
-    have hc1 : S₁.card ≤ 1 := by dsimp only [S₁]; split_ifs <;> simp
+    have hc1 : S₁.card ≤ 1 := by
+      dsimp only [S₁]
+      split_ifs <;> simp
     have hc2 : S₂.card ≤ d' - 1 := by
       dsimp only [S₂]
       split_ifs
-      · exact (Finset.card_image_le).trans (by simp)
+      · exact Finset.card_image_le.trans (by simp)
       · simp
-    calc (Q.inNeighbors (.init j)).card ≤ (S₁ ∪ S₂).card := Finset.card_le_card hsub
-      _ ≤ S₁.card + S₂.card := Finset.card_union_le S₁ S₂
-      _ ≤ 1 + (d' - 1) := Nat.add_le_add hc1 hc2
-      _ = d' := by omega
+    finset_card
   | cable j k ℓ =>
     let S₁ : Finset (CableBlock (cableNumLayers s d d' b) d') :=
       if h : j.val - k.val - 1 < cableNumLayers s d d' b then
@@ -908,19 +815,18 @@ private theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
       if h : k.val + 1 < cableNumLayers s d d' b then
         {.cable j ⟨k.val + 1, h⟩ ℓ}
       else ∅
-    have hsub : Q.inNeighbors (.cable j k ℓ) ⊆ S₁ ∪ S₂ := by
-      intro A hA
-      have hcases :=
-        (cableQuotient_adj_cases G hd htop hdeg hb (mem_inNeighbors.mp hA)).2
-      rcases hcases with ⟨h1, rfl⟩ | ⟨h2, rfl⟩
+    have hsub : Q.inNeighbors (.cable j k ℓ) ⊆ S₁ ∪ S₂ := fun A hA ↦ by
+      rcases (cableQuotient_adj_cases G hd htop hdeg hb (mem_inNeighbors.mp hA)).2 with
+        ⟨h1, rfl⟩ | ⟨h2, rfl⟩
       · exact Finset.mem_union_left _ (by simp [S₁, h1])
       · exact Finset.mem_union_right _ (by simp [S₂, h2])
-    have hc1 : S₁.card ≤ 1 := by dsimp only [S₁]; split_ifs <;> simp
-    have hc2 : S₂.card ≤ 1 := by dsimp only [S₂]; split_ifs <;> simp
-    calc (Q.inNeighbors (.cable j k ℓ)).card ≤ (S₁ ∪ S₂).card := Finset.card_le_card hsub
-      _ ≤ S₁.card + S₂.card := Finset.card_union_le S₁ S₂
-      _ ≤ 1 + 1 := Nat.add_le_add hc1 hc2
-      _ ≤ d' := hd'
+    have hc1 : S₁.card ≤ 1 := by
+      dsimp only [S₁]
+      split_ifs <;> simp
+    have hc2 : S₂.card ≤ 1 := by
+      dsimp only [S₂]
+      split_ifs <;> simp
+    finset_card
 
 end CableConstruction
 
@@ -936,24 +842,22 @@ theorem cableNumLayers_le {s d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b
     have hdiv := Nat.div_add_mod ((d' - 1) * b) d
     have hmod := Nat.mod_lt ((d' - 1) * b) hd
     have h1 : d * b₀ + d > (d' - 1) * b := by
-      rw [hb₀_def, initBlockSize]; omega
+      rw [hb₀_def, initBlockSize]
+      omega
     nlinarith
   rcases Nat.eq_zero_or_pos s with rfl | hs
-  · change (0 + b₀ - 1) / b₀ ≤ _
-    rw [Nat.zero_add, Nat.div_eq_of_lt (by omega)]
-    exact Nat.zero_le _
+  · simp only [cableNumLayers, ← hb₀_def, Nat.zero_add,
+      Nat.div_eq_of_lt (by omega : b₀ - 1 < b₀), Nat.zero_le]
   · have hceil : cableNumLayers s d d' b ≤ (s - 1) / b₀ + 1 := by
-      change (s + b₀ - 1) / b₀ ≤ _
+      simp only [cableNumLayers, ← hb₀_def]
       rw [show s + b₀ - 1 = (s - 1) + b₀ by omega, Nat.add_div_right _ hb₀_pos]
     have hdiv : (s - 1) / b₀ ≤ 2 * d * s / ((d' - 1) * b) := by
       rw [Nat.le_div_iff_mul_le (by nlinarith)]
-      have h1 : (s - 1) / b₀ * b₀ ≤ s - 1 := Nat.div_mul_le_self (s - 1) b₀
-      have h2 : (s - 1) / b₀ * ((d' - 1) * b) ≤ (s - 1) / b₀ * (2 * d * b₀) :=
-        Nat.mul_le_mul_left _ h2b₀.le
-      have h3 : (s - 1) / b₀ * (2 * d * b₀) = 2 * d * ((s - 1) / b₀ * b₀) := by ring
-      have h4 : 2 * d * ((s - 1) / b₀ * b₀) ≤ 2 * d * s :=
-        Nat.mul_le_mul_left (2 * d) (by omega)
-      exact h2.trans (h3.symm ▸ h4)
+      have h1 := Nat.div_mul_le_self (s - 1) b₀
+      calc (s - 1) / b₀ * ((d' - 1) * b)
+          ≤ (s - 1) / b₀ * (2 * d * b₀) := Nat.mul_le_mul_left _ h2b₀.le
+        _ = 2 * d * ((s - 1) / b₀ * b₀) := by ring
+        _ ≤ 2 * d * s := Nat.mul_le_mul_left (2 * d) (by omega)
     omega
 
 private theorem cableNumLayers_rat_setup {d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b)
@@ -964,9 +868,8 @@ private theorem cableNumLayers_rat_setup {d d' b : ℕ} (hd : 0 < d) (hb : d ≤
   have hsub : ((d' - 1 : ℕ) : ℚ) = (d' : ℚ) - 1 := Nat.cast_sub (by omega)
   have hcast := congrArg (Nat.cast (R := ℚ)) (Nat.mul_div_cancel' hdvd)
   push_cast [hsub] at hcast
-  refine ⟨?_, Nat.cast_pos.mpr hb_pos, hcast⟩
-  have hq : (1 : ℚ) < (d' : ℚ) := Nat.one_lt_cast.mpr (by omega)
-  linarith
+  refine ⟨by linarith [Nat.one_lt_cast (α := ℚ).mpr (by omega : 1 < d')],
+    Nat.cast_pos.mpr hb_pos, hcast⟩
 
 /-- When `d ∣ (d' - 1) * b` and `0 < s`, `cableNumLayers s d d' b - 1` is strictly less than
 the unrounded rational `(d / (d' - 1)) * (s / b)` of [Shalunov2026], §3, Lemma 15. -/
@@ -977,12 +880,11 @@ theorem cableNumLayers_sub_one_lt {s d d' b : ℕ} (hs : 0 < s) (hd : 0 < d)
   set b₀ := initBlockSize d d' b
   have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
   have hceil_sub : cableNumLayers s d d' b - 1 = (s - 1) / b₀ := by
-    change (s + b₀ - 1) / b₀ - 1 = (s - 1) / b₀
+    simp only [cableNumLayers]
     rw [show s + b₀ - 1 = (s - 1) + b₀ by omega, Nat.add_div_right _ hb₀_pos, Nat.add_sub_cancel]
   rw [hceil_sub, div_mul_div_comm, lt_div_iff₀ (mul_pos hd'1_pos hb_q), ← hq2]
   have hmul_lt : (((s - 1) / b₀ : ℕ) : ℚ) * (b₀ : ℚ) < (s : ℚ) := by
-    exact_mod_cast show ((s - 1) / b₀) * b₀ < s by
-      have := Nat.div_mul_le_self (s - 1) b₀; omega
+    exact_mod_cast (Nat.div_mul_le_self (s - 1) b₀).trans_lt (Nat.sub_lt hs Nat.one_pos)
   have hd_q : (0 : ℚ) < (d : ℚ) := Nat.cast_pos.mpr hd
   nlinarith
 
@@ -992,14 +894,14 @@ theorem cableNumLayers_eq {s d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b
     (hdvd : d ∣ (d' - 1) * b) (hsb₀ : initBlockSize d d' b ∣ s) :
     (cableNumLayers s d d' b : ℚ) = ((d : ℚ) / (d' - 1 : ℚ)) * ((s : ℚ) / (b : ℚ)) := by
   obtain ⟨hd'1_pos, hb_q, hq2⟩ := cableNumLayers_rat_setup hd hb hdvd
-  set b₀ := initBlockSize d d' b
+  set b₀ := initBlockSize d d' b with hb₀_def
   have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
   have hceil_eq : cableNumLayers s d d' b = s / b₀ := by
     obtain ⟨q, rfl⟩ := hsb₀
     rcases Nat.eq_zero_or_pos q with rfl | hq
-    · change (b₀ * 0 + b₀ - 1) / b₀ = (b₀ * 0) / b₀
-      rw [Nat.mul_zero, Nat.zero_add, Nat.div_eq_of_lt (by omega), Nat.zero_div]
-    · change (b₀ * q + b₀ - 1) / b₀ = (b₀ * q) / b₀
+    · simp only [cableNumLayers, ← hb₀_def, Nat.mul_zero, Nat.zero_add,
+        Nat.div_eq_of_lt (by omega : b₀ - 1 < b₀), Nat.zero_div]
+    · simp only [cableNumLayers, ← hb₀_def]
       rw [show b₀ * q + b₀ - 1 = (b₀ - 1) + b₀ * q by omega,
         Nat.add_mul_div_left _ _ hb₀_pos,
         Nat.div_eq_of_lt (by omega : b₀ - 1 < b₀), Nat.zero_add,
@@ -1095,11 +997,13 @@ theorem exists_lowDegree_dag_partition {V : Type u} [Fintype V]
   have hquot : quotientDigraph G' P = quotientDigraph (cableSubdivision Gs b₀) Ps := by
     ext q₁ q₂
     constructor
-    · rintro ⟨hne, x, y, hx, hy, hxy⟩
-      exact ⟨hne, eqV x, eqV y, hx, hy, (multiSubEquiv_adj G Gs e hadj _ x y).mp hxy⟩
-    · rintro ⟨hne, x, y, hx, hy, hxy⟩
-      refine ⟨hne, eqV.symm x, eqV.symm y, by simpa [P] using hx, by simpa [P] using hy, ?_⟩
-      exact (multiSubEquiv_adj G Gs e hadj _ _ _).mpr (by simpa [eqV] using hxy)
+    · rintro ⟨hne, x, y, hrest⟩
+      exact ⟨hne, eqV x, eqV y, hrest.1, hrest.2.1,
+        (multiSubEquiv_adj G Gs e hadj _ x y).mp hrest.2.2⟩
+    · rintro ⟨hne, x, y, hrest⟩
+      refine ⟨hne, eqV.symm x, eqV.symm y, by simpa [P] using hrest.1,
+        by simpa [P] using hrest.2.1, ?_⟩
+      exact (multiSubEquiv_adj G Gs e hadj _ _ _).mpr (by simpa [eqV] using hrest.2.2)
   have hsub : IsSubdivision G G' (multiSubEmbed G lenV) :=
     isSubdivision_multiSubDigraph G lenV fun u v hna ↦ by
       simp [lenV, cableLen, (hadj u v).not.mp hna]
@@ -1141,11 +1045,14 @@ theorem exists_lowDegree_dag_partition_two {V : Type u} [Fintype V]
       (∀ q : Q, (Finset.univ.filter fun x : V' ↦ P x = q).card ≤ b) ∧
       (∀ q : Q, (quotientDigraph G' P).inDegree q ≤ 2) ∧
       (∀ (a c : Q) (p : L.Path a c), p.length < cableNumLayers (Fintype.card V) d 2 b) := by
-  obtain ⟨V', Q, hFV', hFQ, hDecQ, G', hDecG', ι, P, L, hsub, hL, hcard, hindeg, hlayer⟩ :=
+  obtain ⟨V', Q, hFV', hFQ, hrest⟩ :=
     exists_lowDegree_dag_partition G hDAG hd hdeg (d' := 2) (by omega) (by simpa)
-  refine ⟨V', Q, hFV', hFQ, hDecQ, G', hDecG', ι, P, L, hsub, hL, hcard, hindeg, fun a c p ↦ ?_⟩
+  obtain ⟨hDecQ, G', hDecG', ι, hrest⟩ := hrest
+  obtain ⟨P, L, hsub, hL, hprops⟩ := hrest
+  refine ⟨V', Q, hFV', hFQ, hDecQ, G', hDecG', ι, P, L, hsub, hL, hprops.1, hprops.2.1,
+    fun a c p ↦ ?_⟩
   have hend := p.layer_end
-  have hc := hlayer c
+  have hc := hprops.2.2 c
   omega
 
 end Digraph

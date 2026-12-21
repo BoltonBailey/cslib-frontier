@@ -13,11 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeCentroid
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Data.Finset.SDiff
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -140,6 +136,7 @@ theorem isClique_edge (H : Hypergraph V E) (e : E) :
     [DecidableEq V] : Matrix E V K :=
   Matrix.of fun e v => if v ∈ H.edge e then 1 else 0
 
+/-- Entry formula for the vertex-hyperedge incidence matrix. -/
 @[simp] theorem incidenceMatrix_apply (H : Hypergraph V E) (K : Type*) [Zero K] [One K]
     [DecidableEq V] (e : E) (v : V) :
     H.incidenceMatrix K e v = if v ∈ H.edge e then 1 else 0 := rfl
@@ -149,33 +146,30 @@ theorem isClique_edge (H : Hypergraph V E) (e : E) :
     [DecidableEq V] : Matrix V V K :=
   (H.incidenceMatrix K)ᵀ * H.incidenceMatrix K
 
+/-- Entry `(u, v)` of the co-occurrence matrix counts hyperedges containing both `u` and `v`. -/
 theorem cooccurrenceMatrix_apply (H : Hypergraph V E) (K : Type*) [Fintype E] [CommSemiring K]
     [DecidableEq V] (u v : V) :
     H.cooccurrenceMatrix K u v =
       ((Finset.univ.filter fun e : E => u ∈ H.edge e ∧ v ∈ H.edge e).card : K) := by
-  simp only [cooccurrenceMatrix, Matrix.mul_apply, Matrix.transpose_apply, incidenceMatrix_apply]
-  have hterm : ∀ e : E,
-      (if u ∈ H.edge e then (1 : K) else 0) * (if v ∈ H.edge e then 1 else 0) =
-        if u ∈ H.edge e ∧ v ∈ H.edge e then 1 else 0 := by
-    intro e
-    by_cases hu : u ∈ H.edge e <;> by_cases hv : v ∈ H.edge e <;> simp [hu, hv]
-  simp_rw [hterm, ← Finset.sum_boole]
+  simp only [cooccurrenceMatrix, Matrix.mul_apply, Matrix.transpose_apply, incidenceMatrix_apply,
+    ← Finset.sum_boole]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  by_cases hu : u ∈ H.edge e <;> by_cases hv : v ∈ H.edge e <;> simp [hu, hv]
 
 /-- Off-diagonal entries of `M` can be nonzero only on vertex pairs contained in a common
 hyperedge of `H`. -/
 @[expose] def SupportedOn (H : Hypergraph V E) {K : Type*} [Zero K] (M : Matrix V V K) : Prop :=
   ∀ ⦃u v : V⦄, u ≠ v → M u v ≠ 0 → ∃ e : E, u ∈ H.edge e ∧ v ∈ H.edge e
 
+/-- The co-occurrence matrix of `H` is supported on `H`. -/
 theorem cooccurrenceMatrix_supportedOn (H : Hypergraph V E) (K : Type*) [Fintype E]
     [CommSemiring K] [DecidableEq V] :
     H.SupportedOn (H.cooccurrenceMatrix K) := by
   intro u v _ hnz
   rw [H.cooccurrenceMatrix_apply] at hnz
-  have hne : (Finset.univ.filter fun e : E => u ∈ H.edge e ∧ v ∈ H.edge e).Nonempty := by
-    by_contra hem
-    rw [Finset.not_nonempty_iff_eq_empty] at hem
-    apply hnz
-    simp only [hem, Finset.card_empty, Nat.cast_zero]
+  have hne : (Finset.univ.filter fun e : E => u ∈ H.edge e ∧ v ∈ H.edge e).Nonempty :=
+    Finset.ne_empty_iff_nonempty.mp fun hem =>
+      hnz (by simp only [hem, Finset.card_empty, Nat.cast_zero])
   obtain ⟨e, he⟩ := hne
   exact ⟨e, (Finset.mem_filter.mp he).2⟩
 
@@ -195,6 +189,7 @@ variable {V : Type uV} {E : Type uE} {k : ℕ}
 @[expose] def part [Fintype V] (π : V → Fin k) (c : Fin k) : Finset V :=
   Finset.univ.filter fun v => π v = c
 
+/-- Membership characterization for `part π c`. -/
 @[simp] theorem mem_part [Fintype V] (π : V → Fin k) (c : Fin k) (v : V) :
     v ∈ part π c ↔ π v = c := by
   simp only [part, Finset.mem_filter, Finset.mem_univ, true_and]
@@ -204,6 +199,7 @@ parts. -/
 @[expose] def Crosses (H : Hypergraph V E) (π : V → Fin k) (e : E) : Prop :=
   ∃ u ∈ H.edge e, ∃ v ∈ H.edge e, π u ≠ π v
 
+/-- Decidability of hyperedge crossing for finite hyperedges. -/
 instance (H : Hypergraph V E) (π : V → Fin k) (e : E) : Decidable (Crosses H π e) :=
   inferInstanceAs (Decidable (∃ u ∈ H.edge e, ∃ v ∈ H.edge e, π u ≠ π v))
 
@@ -211,6 +207,7 @@ instance (H : Hypergraph V E) (π : V → Fin k) (e : E) : Decidable (Crosses H 
 @[expose] def crossEdges (H : Hypergraph V E) [Fintype E] (π : V → Fin k) : Finset E :=
   Finset.univ.filter fun e => Crosses H π e
 
+/-- Membership characterization for `crossEdges H π`. -/
 @[simp] theorem mem_crossEdges (H : Hypergraph V E) [Fintype E] (π : V → Fin k) (e : E) :
     e ∈ crossEdges H π ↔ Crosses H π e := by
   simp only [crossEdges, Finset.mem_filter, Finset.mem_univ, true_and]
@@ -244,6 +241,7 @@ private theorem crosses_iff_one_le_edgeSplitCount (H : Hypergraph V E) (π : V �
   rw [crosses_iff_two_le_card_image, edgeSplitCount]
   omega
 
+/-- A hyperedge crosses `twoWayCut S` iff it meets both `S` and `Sᶜ`. -/
 theorem crosses_twoWayCut_iff [Fintype V] [DecidableEq V] (H : Hypergraph V E)
     (S : Finset V) (e : E) :
     Crosses H (twoWayCut S) e ↔ ¬Disjoint (H.edge e) S ∧ ¬Disjoint (H.edge e) Sᶜ := by
@@ -251,26 +249,23 @@ theorem crosses_twoWayCut_iff [Fintype V] [DecidableEq V] (H : Hypergraph V E)
   constructor
   · rintro ⟨u, hu, v, hv, hne⟩
     by_cases huS : u ∈ S <;> by_cases hvS : v ∈ S
-    · exfalso; apply hne; simp [twoWayCut, huS, hvS]
+    · exact (hne (by simp [twoWayCut, huS, hvS])).elim
     · exact ⟨⟨u, hu, huS⟩, ⟨v, hv, hvS⟩⟩
     · exact ⟨⟨v, hv, hvS⟩, ⟨u, hu, huS⟩⟩
-    · exfalso; apply hne; simp [twoWayCut, huS, hvS]
-  · rintro ⟨⟨u, hu, huS⟩, ⟨v, hv, hvS⟩⟩
-    refine ⟨u, hu, v, hv, ?_⟩
-    simp [twoWayCut, huS, hvS]
+    · exact (hne (by simp [twoWayCut, huS, hvS])).elim
+  · rintro ⟨hu, hv⟩
+    obtain ⟨u, hu, huS⟩ := hu
+    obtain ⟨v, hv, hvS⟩ := hv
+    exact ⟨u, hu, v, hv, by simp [twoWayCut, huS, hvS]⟩
 
 private theorem edgeSplitCount_le_pred (H : Hypergraph V E) (π : V → Fin k) (e : E) :
-    edgeSplitCount H π e ≤ k - 1 := by
-  unfold edgeSplitCount
-  have hle : ((H.edge e).image π).card ≤ k := by
-    calc ((H.edge e).image π).card ≤ (Finset.univ : Finset (Fin k)).card :=
-          Finset.card_le_univ _
-      _ = k := Fintype.card_fin k
-  omega
+    edgeSplitCount H π e ≤ k - 1 :=
+  Nat.sub_le_sub_right ((Finset.card_le_univ _).trans_eq (Fintype.card_fin k)) 1
 
+/-- The `k`-way cut size is bounded above by the `k`-way splitting cost. -/
 theorem kWayCutSize_le_kWaySplitCost (H : Hypergraph V E) [Fintype E] (π : V → Fin k) :
     kWayCutSize H π ≤ kWaySplitCost H π := by
-  calc kWayCutSize H π = ∑ e ∈ crossEdges H π, 1 := by
+  calc kWayCutSize H π = ∑ _e ∈ crossEdges H π, 1 := by
         simp only [kWayCutSize, Finset.card_eq_sum_ones]
     _ ≤ ∑ e ∈ crossEdges H π, edgeSplitCount H π e :=
         Finset.sum_le_sum fun e he =>
@@ -278,19 +273,19 @@ theorem kWayCutSize_le_kWaySplitCost (H : Hypergraph V E) [Fintype E] (π : V �
     _ ≤ ∑ e : E, edgeSplitCount H π e :=
         Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
 
+/-- The `k`-way splitting cost is at most `(k - 1)` times the `k`-way cut size. -/
 theorem kWaySplitCost_le_mul_kWayCutSize (H : Hypergraph V E) [Fintype E] (π : V → Fin k) :
     kWaySplitCost H π ≤ (k - 1) * kWayCutSize H π := by
-  have hzero : ∀ e : E, ¬Crosses H π e → edgeSplitCount H π e = 0 := by
-    intro e hnc
-    have hlt : ¬(1 ≤ edgeSplitCount H π e) := mt (crosses_iff_one_le_edgeSplitCount H π e).mpr hnc
-    omega
   calc kWaySplitCost H π = ∑ e ∈ crossEdges H π, edgeSplitCount H π e := by
         rw [kWaySplitCost, ← Finset.sum_filter_add_sum_filter_not (Finset.univ : Finset E)
           (Crosses H π)]
         have hrest : (∑ e ∈ Finset.univ.filter (fun e => ¬Crosses H π e),
             edgeSplitCount H π e) = 0 :=
-          Finset.sum_eq_zero fun e he => hzero e (Finset.mem_filter.mp he).2
-        rw [hrest, add_zero]; rfl
+          Finset.sum_eq_zero fun e he => by
+            have := mt (crosses_iff_one_le_edgeSplitCount H π e).mpr (Finset.mem_filter.mp he).2
+            omega
+        rw [hrest, add_zero]
+        rfl
     _ ≤ ∑ _e ∈ crossEdges H π, (k - 1) :=
         Finset.sum_le_sum fun e _ => edgeSplitCount_le_pred H π e
     _ = (k - 1) * kWayCutSize H π := by
@@ -349,22 +344,22 @@ private theorem partBoundaryIncRank_eq_crossEdges [Finite V] [DecidableEq V] (H 
     exact hnc ⟨⟨u, hu, v, hve, fun heq => hv (huc.symm.trans heq).symm⟩, u, hu, huc⟩
   simp only [Hypergraph.incidenceMatrix_apply, hv_not, ↓reduceIte]
 
+/-- Part-boundary incidence rank is bounded above by crossing-edge incidence rank. -/
 theorem partBoundaryIncRank_le_crossIncRank [Finite V] [DecidableEq V] (H : Hypergraph V E)
     (K : Type*) [Field K] (π : V → Fin k) (c : Fin k) :
     partBoundaryIncRank H K π c ≤ crossIncRank H K π := by
   rw [partBoundaryIncRank_eq_crossEdges]
   exact (H.incidenceMatrix K).blockRank_mono (fun _ h => h.1) (fun _ _ => trivial)
 
+/-- Crossing-edge incidence rank is bounded above by the `k`-way cut size. -/
 theorem crossIncRank_le_kWayCutSize [Fintype E] [DecidableEq V] (H : Hypergraph V E)
     (K : Type*) [Field K] (π : V → Fin k) :
     crossIncRank H K π ≤ kWayCutSize H π := by
-  calc crossIncRank H K π ≤ ({e : E | Crosses H π e} : Set E).ncard :=
-        (H.incidenceMatrix K).blockRank_le_ncard _ _
-    _ = kWayCutSize H π := by
-        rw [kWayCutSize, crossEdges, ← Set.ncard_coe_finset]
-        congr 1
-        ext e
-        simp only [Set.mem_ofPred_eq, Finset.coe_filter, Finset.mem_univ, true_and]
+  refine ((H.incidenceMatrix K).blockRank_le_ncard _ _).trans_eq ?_
+  rw [kWayCutSize, crossEdges, ← Set.ncard_coe_finset]
+  congr 1
+  ext e
+  simp only [Set.mem_ofPred_eq, Finset.coe_filter, Finset.mem_univ, true_and]
 
 /-- Co-occurrence cut-rank of any part is bounded above by its part-boundary incidence rank. -/
 theorem cooccurrenceMatrix_cutRank_le_partBoundaryIncRank [Finite V] [Fintype E] [DecidableEq V]
@@ -417,24 +412,18 @@ theorem blockRank_le_of_separator [Finite V] {H : Hypergraph V E}
       exact hsep e u hue v hve hu hv
     rw [Matrix.blockRank, hbot, finrank_bot]
   have h1 : M.blockRank S (T \ ↑B) ≤ M.blockRank (S \ ↑B) (T \ ↑B) + (S ∩ ↑B).ncard := by
-    have hs : S \ (S \ ↑B) = S ∩ ↑B := by
-      ext x; simp only [Set.mem_sdiff, Set.mem_inter_iff]; tauto
-    rw [← hs]
+    rw [show S ∩ ↑B = S \ (S \ ↑B) by ext x; simp only [Set.mem_sdiff, Set.mem_inter_iff]; tauto]
     exact M.blockRank_le_add_ncard_sdiff _
   have h2 : M.blockRank S T ≤ M.blockRank S (T \ ↑B) + (T ∩ ↑B).ncard := by
-    have ht : T \ (T \ ↑B) = T ∩ ↑B := by
-      ext x; simp only [Set.mem_sdiff, Set.mem_inter_iff]; tauto
-    rw [← M.blockRank_transpose S T, ← M.blockRank_transpose S (T \ ↑B), ← ht]
+    rw [← M.blockRank_transpose S T, ← M.blockRank_transpose S (T \ ↑B),
+      show T ∩ ↑B = T \ (T \ ↑B) by ext x; simp only [Set.mem_sdiff, Set.mem_inter_iff]; tauto]
     exact Mᵀ.blockRank_le_add_ncard_sdiff _
   have hcard : (S ∩ ↑B).ncard + (T ∩ ↑B).ncard ≤ B.card := by
-    have hdisj : Disjoint (S ∩ ↑B) (T ∩ ↑B) :=
-      hST.mono Set.inter_subset_left Set.inter_subset_left
-    have hun : (S ∩ ↑B ∪ T ∩ ↑B).ncard ≤ B.card := by
-      rw [← Set.ncard_coe_finset B]
-      exact Set.ncard_le_ncard (Set.union_subset Set.inter_subset_right Set.inter_subset_right)
-        B.finite_toSet
-    rwa [Set.ncard_union_eq hdisj (B.finite_toSet.subset Set.inter_subset_right)
-      (B.finite_toSet.subset Set.inter_subset_right)] at hun
+    rw [← Set.ncard_union_eq (hST.mono Set.inter_subset_left Set.inter_subset_left)
+      (B.finite_toSet.subset Set.inter_subset_right)
+      (B.finite_toSet.subset Set.inter_subset_right), ← Set.ncard_coe_finset B]
+    exact Set.ncard_le_ncard (Set.union_subset Set.inter_subset_right Set.inter_subset_right)
+      B.finite_toSet
   omega
 
 /-- Specialization of `blockRank_le_of_separator` to cut-rank across `(S, Sᶜ)`. -/
@@ -477,11 +466,13 @@ variable {H : Hypergraph V E}
 @[expose] def width [Fintype ι] (D : H.BagDecomposition ι) : ℕ :=
   (Finset.univ.sup fun t => (D.bag t).card) - 1
 
+/-- A bag decomposition has width at most `w` iff every bag has cardinality at most `w + 1`. -/
 theorem width_le_iff [Fintype ι] (D : H.BagDecomposition ι) {w : ℕ} :
     D.width ≤ w ↔ ∀ t, (D.bag t).card ≤ w + 1 := by
   rw [width, Nat.sub_le_iff_le_add, Finset.sup_le_iff]
   simp only [Finset.mem_univ, true_implies]
 
+/-- Every bag of `D` has cardinality at most `D.width + 1`. -/
 theorem card_bag_le [Fintype ι] (D : H.BagDecomposition ι) (t : ι) :
     (D.bag t).card ≤ D.width + 1 :=
   D.width_le_iff.1 le_rfl t
@@ -499,13 +490,11 @@ theorem card_bag_le [Fintype ι] (D : H.BagDecomposition ι) (t : ι) :
     ⟨t, ht hu, ht hv⟩
   preconnected_bag := D.preconnected_bag
 
+/-- Converting a bag decomposition to a primal-graph tree decomposition preserves width. -/
 @[simp] theorem width_toSimpleGraph [Fintype ι] (D : H.BagDecomposition ι) :
-    D.toSimpleGraph.width = D.width := by
-  apply le_antisymm
-  · rw [SimpleGraph.TreeDecomposition.width_le_iff]
-    exact fun t => D.card_bag_le t
-  · rw [BagDecomposition.width_le_iff]
-    exact fun t => D.toSimpleGraph.card_bag_le t
+    D.toSimpleGraph.width = D.width :=
+  le_antisymm (D.toSimpleGraph.width_le_iff.mpr D.card_bag_le)
+    (D.width_le_iff.mpr D.toSimpleGraph.card_bag_le)
 
 /-- Lift any finite `SimpleGraph.TreeDecomposition` of `H.primalGraph` to a hypergraph
 bag decomposition using `exists_subset_bag_of_isClique`. -/
@@ -518,14 +507,12 @@ bag decomposition using `exists_subset_bag_of_isClique`. -/
   exists_edge_subset_bag e := D.exists_subset_bag_of_isClique (H.isClique_edge e)
   preconnected_bag := D.preconnected_bag
 
+/-- Lifting a primal-graph tree decomposition to a bag decomposition preserves width. -/
 @[simp] theorem width_ofSimpleGraph [Fintype ι]
     (D : H.primalGraph.TreeDecomposition ι) :
-    (ofSimpleGraph D).width = D.width := by
-  apply le_antisymm
-  · rw [BagDecomposition.width_le_iff]
-    exact fun t => D.card_bag_le t
-  · rw [SimpleGraph.TreeDecomposition.width_le_iff]
-    exact fun t => (ofSimpleGraph D).card_bag_le t
+    (ofSimpleGraph D).width = D.width :=
+  le_antisymm ((ofSimpleGraph D).width_le_iff.mpr D.card_bag_le)
+    (D.width_le_iff.mpr (ofSimpleGraph D).card_bag_le)
 
 end BagDecomposition
 
@@ -533,16 +520,16 @@ end BagDecomposition
 @[expose] noncomputable def treewidth (H : Hypergraph V E) : ℕ :=
   H.primalGraph.treewidth
 
+/-- The treewidth of `H` is bounded above by the width of any bag decomposition of `H`. -/
 theorem treewidth_le_width [Finite V] [Fintype ι] {H : Hypergraph V E}
-    (D : H.BagDecomposition ι) : H.treewidth ≤ D.width := by
-  rw [treewidth, ← D.width_toSimpleGraph]
-  exact H.primalGraph.treewidth_le_width D.toSimpleGraph
+    (D : H.BagDecomposition ι) : H.treewidth ≤ D.width :=
+  D.width_toSimpleGraph ▸ H.primalGraph.treewidth_le_width D.toSimpleGraph
 
+/-- Every finite hypergraph admits a finite bag decomposition attaining its treewidth. -/
 theorem exists_width_eq_treewidth [Finite V] (H : Hypergraph V E) :
     ∃ n, ∃ D : H.BagDecomposition (Fin n), D.width = H.treewidth := by
   obtain ⟨n, D, hD⟩ := H.primalGraph.exists_width_eq_treewidth
-  exact ⟨n, BagDecomposition.ofSimpleGraph D,
-    by rw [BagDecomposition.width_ofSimpleGraph, hD]; rfl⟩
+  exact ⟨n, BagDecomposition.ofSimpleGraph D, (BagDecomposition.width_ofSimpleGraph D).trans hD⟩
 
 /-- Every hyperedge has size at most `H.treewidth + 1`. -/
 theorem rank_sub_one_le_treewidth [Finite V] [Fintype E] (H : Hypergraph V E) :
@@ -587,6 +574,12 @@ private theorem disjoint_sideVerts [Fintype V] {H : Hypergraph V E} (D : H.BagDe
     Set.disjoint_left.mp (D.isTree.disjoint_treeSide_of_adj hu hu' hne).symm ht'
   exact hc (SimpleGraph.mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hu ht ht'_not hvt hvt').1
 
+private theorem mem_treeSide_parent {T : SimpleGraph ι} (hT : T.IsTree) {c t : ι} (hct : c ≠ t) :
+    t ∈ hT.treeSide (hT.parent t c) c := by
+  have := hT.length_pathTo_parent t hct
+  simp only [SimpleGraph.IsTree.treeSide, Set.mem_ofPred_eq]
+  omega
+
 private theorem sdiff_bag_eq_biUnion_sideVerts [Fintype V] [Fintype ι] [DecidableEq V]
     {H : Hypergraph V E} (D : H.BagDecomposition ι) [DecidableRel D.tree.Adj] (c : ι) :
     Finset.univ \ D.bag c =
@@ -594,19 +587,11 @@ private theorem sdiff_bag_eq_biUnion_sideVerts [Fintype V] [Fintype ι] [Decidab
   ext v
   simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_biUnion,
     SimpleGraph.mem_neighborFinset, mem_sideVerts_iff]
-  constructor
-  · intro hv
-    obtain ⟨t, hvt⟩ := D.exists_mem_bag v
-    have htc : c ≠ t := fun heq => hv (heq ▸ hvt)
-    let u := D.isTree.parent t c
-    have hcu : D.tree.Adj c u := D.isTree.adj_parent t htc
-    have hlen := D.isTree.length_pathTo_parent t htc
-    have ht_side : t ∈ D.isTree.treeSide u c := by
-      change (D.isTree.pathTo t (D.isTree.parent t c)).length < (D.isTree.pathTo t c).length
-      omega
-    exact ⟨u, hcu, hv, t, ht_side, hvt⟩
-  · rintro ⟨_, _, hv, _⟩
-    exact hv
+  refine ⟨fun hv => ?_, fun ⟨_, _, hv, _⟩ => hv⟩
+  obtain ⟨t, hvt⟩ := D.exists_mem_bag v
+  have hct : c ≠ t := fun heq => hv (heq ▸ hvt)
+  exact ⟨D.isTree.parent t c, D.isTree.adj_parent t hct, hv, t,
+    mem_treeSide_parent D.isTree hct, hvt⟩
 
 private theorem edge_subset_of_mem_bag_or_treeSide [Fintype V] [DecidableEq V] {H : Hypergraph V E}
     (D : H.BagDecomposition ι) {c u : ι} (e : E)
@@ -636,10 +621,11 @@ private theorem finset_two_thirds_partition {α : Type*} [DecidableEq α] (s : F
     | @insert a s' ha ih =>
       rw [Finset.sum_insert ha] at hsum
       have ha3 : 3 * f a < W := hex a (Finset.mem_insert_self a s')
-      obtain ⟨s₁, s₂, hdisj, hun, h1, h2⟩ := ih
+      obtain ⟨s₁, s₂, hdisj, hun, h12⟩ := ih
         (fun x hx => hf_half x (Finset.mem_insert_of_mem hx))
         (by omega)
         (fun x hx => hex x (Finset.mem_insert_of_mem hx))
+      obtain ⟨h1, h2⟩ := h12
       have ha1 : a ∉ s₁ := fun h => ha (hun ▸ Finset.mem_union_left _ h)
       have ha2 : a ∉ s₂ := fun h => ha (hun ▸ Finset.mem_union_right _ h)
       have htot : (∑ x ∈ s₁, f x) + (∑ x ∈ s₂, f x) = ∑ x ∈ s', f x := by
@@ -647,10 +633,12 @@ private theorem finset_two_thirds_partition {α : Type*} [DecidableEq α] (s : F
       by_cases hle : ∑ x ∈ s₁, f x ≤ ∑ x ∈ s₂, f x
       · refine ⟨insert a s₁, s₂, Finset.disjoint_insert_left.mpr ⟨ha2, hdisj⟩,
           by rw [Finset.insert_union, hun], ?_, h2⟩
-        rw [Finset.sum_insert ha1]; omega
+        rw [Finset.sum_insert ha1]
+        omega
       · refine ⟨s₁, insert a s₂, Finset.disjoint_insert_right.mpr ⟨ha1, hdisj⟩,
           by rw [Finset.union_insert, hun], h1, ?_⟩
-        rw [Finset.sum_insert ha2]; omega
+        rw [Finset.sum_insert ha2]
+        omega
 
 private theorem balanced_bag_edge_cover [Fintype V] [Fintype ι] [DecidableEq V] [DecidableEq ι]
     {H : Hypergraph V E} (D : H.BagDecomposition ι) [DecidableRel D.tree.Adj]
@@ -662,18 +650,13 @@ private theorem balanced_bag_edge_cover [Fintype V] [Fintype ι] [DecidableEq V]
   · exact Or.inl ((htc ▸ ht).trans Finset.subset_union_right)
   · have hct : c ≠ t := Ne.symm htc
     let u := D.isTree.parent t c
-    have hcu : D.tree.Adj c u := D.isTree.adj_parent t hct
-    have hlen := D.isTree.length_pathTo_parent t hct
-    have ht_side : t ∈ D.isTree.treeSide u c := by
-      change (D.isTree.pathTo t (D.isTree.parent t c)).length < (D.isTree.pathTo t c).length
-      omega
-    have hedge := edge_subset_of_mem_bag_or_treeSide D e ht ht_side
-    have huN : u ∈ D.tree.neighborFinset c := (SimpleGraph.mem_neighborFinset D.tree c u).mpr hcu
-    rw [← hN_union, Finset.mem_union] at huN
-    rcases huN with hu1 | hu2
-    · exact Or.inl (hedge.trans (Finset.union_subset_union
+    have hedge := edge_subset_of_mem_bag_or_treeSide D e ht (mem_treeSide_parent D.isTree hct)
+    have huN : u ∈ N₁ ∪ N₂ := hN_union.symm ▸
+      (SimpleGraph.mem_neighborFinset D.tree c u).mpr (D.isTree.adj_parent t hct)
+    exact (Finset.mem_union.mp huN).imp
+      (fun hu1 => hedge.trans (Finset.union_subset_union
         (Finset.subset_biUnion_of_mem (fun x => sideVerts D x c) hu1) Finset.Subset.rfl))
-    · exact Or.inr (hedge.trans (Finset.union_subset_union
+      (fun hu2 => hedge.trans (Finset.union_subset_union
         (Finset.subset_biUnion_of_mem (fun x => sideVerts D x c) hu2) Finset.Subset.rfl))
 
 /-- **Weighted `1/3`–`2/3` balanced bag separator:** every finite bag decomposition `D` and vertex
@@ -726,44 +709,36 @@ theorem exists_balanced_bag_separator [Fintype V] [Finite ι] [DecidableEq V]
               fun _ _ => rfl
     have hcent := hc u hcu
     rw [htot] at hcent
-    have hle' : f u ≤ ∑ t ∈ @Finset.filter ι (fun t => t ∈ D.isTree.treeSide u c)
-        (Classical.decPred _) Finset.univ, wTree t := by
-      convert hle
-    have hcent' : 2 * f u ≤ ∑ v : V, w v := by
-      calc 2 * f u ≤ 2 * ∑ t ∈ @Finset.filter ι (fun t => t ∈ D.isTree.treeSide u c)
-              (Classical.decPred _) Finset.univ, wTree t := Nat.mul_le_mul_left 2 hle'
-        _ ≤ ∑ v : V, w v := by convert hcent
-    exact hcent'
+    exact (Nat.mul_le_mul_left 2 (by convert hle)).trans (by convert hcent)
   have hdisj_N : (N : Set ι).PairwiseDisjoint (fun u => sideVerts D u c) := fun u hu u' hu' hne =>
     disjoint_sideVerts D ((SimpleGraph.mem_neighborFinset D.tree c u).mp hu)
       ((SimpleGraph.mem_neighborFinset D.tree c u').mp hu') hne
   have hf_sum : ∑ u ∈ N, f u ≤ ∑ v : V, w v := by
     rw [← Finset.sum_biUnion hdisj_N]
     exact Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  obtain ⟨N₁, N₂, hdisjN, hN_union, hN₁, hN₂⟩ :=
+  obtain ⟨N₁, N₂, hdisjN, hN_union, hNw⟩ :=
     finset_two_thirds_partition N f (∑ v : V, w v) hf_half hf_sum
+  obtain ⟨hN₁, hN₂⟩ := hNw
   have hN₁_sub : N₁ ⊆ N := hN_union ▸ Finset.subset_union_left
   have hN₂_sub : N₂ ⊆ N := hN_union ▸ Finset.subset_union_right
   let A := N₁.biUnion (fun u => sideVerts D u c)
   let B := N₂.biUnion (fun u => sideVerts D u c)
-  refine ⟨c, A, B, ?_, ?_, ?_, ?_, ?_, ?_, balanced_bag_edge_cover D hN_union⟩
-  · refine Finset.disjoint_left.mpr fun v hv hvb => ?_
-    obtain ⟨u, _, hvu⟩ := Finset.mem_biUnion.mp hv
-    exact Finset.disjoint_left.mp (disjoint_sideVerts_bag D u c) hvu hvb
-  · refine Finset.disjoint_left.mpr fun v hv hvb => ?_
-    obtain ⟨u, _, hvu⟩ := Finset.mem_biUnion.mp hv
-    exact Finset.disjoint_left.mp (disjoint_sideVerts_bag D u c) hvu hvb
-  · refine Finset.disjoint_left.mpr fun v hv₁ hv₂ => ?_
+  have hdisj_bag : ∀ M : Finset ι, Disjoint (M.biUnion fun u => sideVerts D u c) (D.bag c) :=
+    fun _ => Finset.disjoint_left.mpr fun _ hv hvb =>
+      let ⟨u, _, hvu⟩ := Finset.mem_biUnion.mp hv
+      Finset.disjoint_left.mp (disjoint_sideVerts_bag D u c) hvu hvb
+  refine ⟨c, A, B, hdisj_bag N₁, hdisj_bag N₂, ?_, ?_, ?_, ?_, balanced_bag_edge_cover D hN_union⟩
+  · refine Finset.disjoint_left.mpr fun _ hv₁ hv₂ => ?_
     obtain ⟨u₁, hu₁, hvu₁⟩ := Finset.mem_biUnion.mp hv₁
     obtain ⟨u₂, hu₂, hvu₂⟩ := Finset.mem_biUnion.mp hv₂
     exact Finset.disjoint_left.mp
       (disjoint_sideVerts D ((SimpleGraph.mem_neighborFinset D.tree c u₁).mp (hN₁_sub hu₁))
         ((SimpleGraph.mem_neighborFinset D.tree c u₂).mp (hN₂_sub hu₂))
         fun heq => Finset.disjoint_left.mp hdisjN hu₁ (heq ▸ hu₂)) hvu₁ hvu₂
-  · change N₁.biUnion (fun u => sideVerts D u c) ∪ N₂.biUnion (fun u => sideVerts D u c) = _
+  · dsimp only [A, B]
     rw [← Finset.union_biUnion, hN_union, ← sdiff_bag_eq_biUnion_sideVerts D c]
-  · rw [Finset.sum_biUnion (hdisj_N.subset hN₁_sub)]; exact hN₁
-  · rw [Finset.sum_biUnion (hdisj_N.subset hN₂_sub)]; exact hN₂
+  · rwa [Finset.sum_biUnion (hdisj_N.subset hN₁_sub)]
+  · rwa [Finset.sum_biUnion (hdisj_N.subset hN₂_sub)]
 
 /-- **Treewidth `1/3`–`2/3` balanced separator:** every finite hypergraph `H` and weight `w` admits
 a separator `S` of cardinality at most `H.treewidth + 1` splitting `V \ S` into `A, B` of weight
@@ -777,9 +752,9 @@ theorem exists_balanced_treewidth_separator [Fintype V] [DecidableEq V]
       3 * (∑ v ∈ A, w v) ≤ 2 * (∑ v : V, w v) ∧
       3 * (∑ v ∈ B, w v) ≤ 2 * (∑ v : V, w v) ∧
       ∀ e : E, H.edge e ⊆ A ∪ S ∨ H.edge e ⊆ B ∪ S := by
-  obtain ⟨n, D, hDw⟩ := H.exists_width_eq_treewidth
-  obtain ⟨c, A, B, hAS, hBS, hAB, hun, hwA, hwB, hedge⟩ := exists_balanced_bag_separator D w
-  exact ⟨D.bag c, A, B, hDw ▸ D.card_bag_le c, hAS, hBS, hAB, hun, hwA, hwB, hedge⟩
+  obtain ⟨_, D, hDw⟩ := H.exists_width_eq_treewidth
+  obtain ⟨c, A, B, hAS, hrest⟩ := exists_balanced_bag_separator D w
+  exact ⟨D.bag c, A, B, hDw ▸ D.card_bag_le c, hAS, hrest⟩
 
 open scoped Classical in
 /-- Vertices belonging to a connected component `C` of `D.tree - Q` outside `B = ⋃_{q ∈ Q} D.bag q`.
@@ -790,6 +765,7 @@ open scoped Classical in
   Finset.univ.filter fun v =>
     v ∉ Q.biUnion D.bag ∧ ∃ t : ↥(Q : Set ι)ᶜ, t ∈ C.supp ∧ v ∈ D.bag t.val
 
+/-- Membership characterization for `compVerts D Q C`. -/
 theorem mem_compVerts_iff [Fintype V] [DecidableEq V] {H : Hypergraph V E}
     (D : H.BagDecomposition ι) (Q : Finset ι)
     (C : (D.tree.induce (Q : Set ι)ᶜ).ConnectedComponent) {v : V} :
@@ -902,17 +878,10 @@ private structure BalancedSep {V : Type uV} {E : Type uE} [Fintype V] [Decidable
 private noncomputable def chooseBalancedSep [Fintype V] [DecidableEq V]
     (H : Hypergraph V E) (w : V → ℕ) : BalancedSep H w :=
   Classical.choice <| by
-    obtain ⟨S, A₀, B₀, hS, hAS, hBS, hAB, hunAB, hwA, hwB, hedge₀⟩ :=
-      exists_balanced_treewidth_separator H w
+    obtain ⟨S, A₀, B₀, hS, h1⟩ := exists_balanced_treewidth_separator H w
+    obtain ⟨hAS, hBS, hAB, hunAB, h2⟩ := h1
+    obtain ⟨hwA, hwB, hedge₀⟩ := h2
     exact ⟨⟨S, A₀, B₀, hS, hAS, hBS, hAB, hunAB, hwA, hwB, hedge₀⟩⟩
-
-private structure DyadicSplit {V : Type uV} {E : Type uE} [Fintype V] [DecidableEq V]
-    (H : Hypergraph V E) (w : V → ℕ) (t : ℕ) (st : DyadicState H w t) where
-  partSep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0)
-
-private noncomputable def dyadicSplit [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} (st : DyadicState H w t) : DyadicSplit H w t st :=
-  ⟨fun i => chooseBalancedSep H (fun v => if v ∈ st.P i then w v else 0)⟩
 
 private def dyadicParent (t : ℕ) (j : Fin (2 ^ (t + 1))) : Fin (2 ^ t) :=
   ⟨j.val / 2, Nat.div_lt_of_lt_mul (by rw [mul_comm, ← pow_succ]; exact j.isLt)⟩
@@ -928,35 +897,42 @@ private theorem dyadicParent_odd (t : ℕ) (i : Fin (2 ^ t)) :
   ⟨Fin.ext (by dsimp [dyadicParent]; omega), by dsimp; omega⟩
 
 private def dyadicStepB [Fintype V] [DecidableEq V] {H : Hypergraph V E} {w : V → ℕ} {t : ℕ}
-    {st : DyadicState H w t} (sp : DyadicSplit H w t st) : Finset V :=
-  st.B ∪ Finset.univ.biUnion fun i => (sp.partSep i).S ∩ st.P i
+    {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0)) : Finset V :=
+  st.B ∪ Finset.univ.biUnion fun i => (sep i).S ∩ st.P i
 
 private def dyadicStepP [Fintype V] [DecidableEq V] {H : Hypergraph V E} {w : V → ℕ} {t : ℕ}
-    {st : DyadicState H w t} (sp : DyadicSplit H w t st) (j : Fin (2 ^ (t + 1))) : Finset V :=
-  if j.val % 2 = 0 then st.P (dyadicParent t j) ∩ (sp.partSep (dyadicParent t j)).A₀
-  else st.P (dyadicParent t j) ∩ (sp.partSep (dyadicParent t j)).B₀
+    {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0))
+    (j : Fin (2 ^ (t + 1))) : Finset V :=
+  if j.val % 2 = 0 then st.P (dyadicParent t j) ∩ (sep (dyadicParent t j)).A₀
+  else st.P (dyadicParent t j) ∩ (sep (dyadicParent t j)).B₀
 
 private theorem dyadicStep_card_B [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st) :
-    (dyadicStepB sp).card ≤ (2 ^ (t + 1) - 1) * (H.treewidth + 1) := by
-  have h2 : (Finset.univ.biUnion fun i => (sp.partSep i).S ∩ st.P i).card ≤
+    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0)) :
+    (dyadicStepB sep).card ≤ (2 ^ (t + 1) - 1) * (H.treewidth + 1) := by
+  have h2 : (Finset.univ.biUnion fun i => (sep i).S ∩ st.P i).card ≤
       2 ^ t * (H.treewidth + 1) :=
     Finset.card_biUnion_le.trans <|
       (Finset.sum_le_sum fun i _ =>
-        (Finset.card_le_card Finset.inter_subset_left).trans (sp.partSep i).hS).trans
+        (Finset.card_le_card Finset.inter_subset_left).trans (sep i).hS).trans
         (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, le_refl])
-  have h1 := Finset.card_union_le st.B (Finset.univ.biUnion fun i => (sp.partSep i).S ∩ st.P i)
+  have h1 := Finset.card_union_le st.B (Finset.univ.biUnion fun i => (sep i).S ∩ st.P i)
   have h3 := st.card_B
   have hp : 1 ≤ 2 ^ t := Nat.one_le_pow t 2 (by decide)
   have heq : (2 ^ t - 1) * (H.treewidth + 1) + 2 ^ t * (H.treewidth + 1) =
       (2 ^ (t + 1) - 1) * (H.treewidth + 1) := by
-    rw [Nat.pow_succ, ← Nat.add_mul]; congr 1; omega
-  change (st.B ∪ Finset.univ.biUnion fun i => (sp.partSep i).S ∩ st.P i).card ≤ _
+    rw [Nat.pow_succ, ← Nat.add_mul]
+    congr 1
+    omega
+  dsimp only [dyadicStepB]
   omega
 
 private theorem dyadicStep_disjoint_PB [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st)
-    (j : Fin (2 ^ (t + 1))) : Disjoint (dyadicStepP sp j) (dyadicStepB sp) := by
+    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0))
+    (j : Fin (2 ^ (t + 1))) : Disjoint (dyadicStepP sep j) (dyadicStepB sep) := by
   refine Finset.disjoint_left.mpr fun v hvP hvB => ?_
   dsimp only [dyadicStepP] at hvP
   have hvPi : v ∈ st.P (dyadicParent t j) := by
@@ -965,126 +941,116 @@ private theorem dyadicStep_disjoint_PB [Fintype V] [DecidableEq V] {H : Hypergra
   · exact Finset.disjoint_left.mp (st.disjoint_PB _) hvPi hvB0
   · obtain ⟨i', _, hvi'⟩ := Finset.mem_biUnion.mp hvS
     obtain ⟨hvSi', hvPi'⟩ := Finset.mem_inter.mp hvi'
-    rcases eq_or_ne (dyadicParent t j) i' with heq | hne
-    · rw [← heq] at hvSi'
-      split_ifs at hvP
-      · exact Finset.disjoint_left.mp (sp.partSep _).hAS (Finset.mem_inter.mp hvP).2 hvSi'
-      · exact Finset.disjoint_left.mp (sp.partSep _).hBS (Finset.mem_inter.mp hvP).2 hvSi'
+    rcases eq_or_ne (dyadicParent t j) i' with rfl | hne
+    · split_ifs at hvP
+      · exact Finset.disjoint_left.mp (sep _).hAS (Finset.mem_inter.mp hvP).2 hvSi'
+      · exact Finset.disjoint_left.mp (sep _).hBS (Finset.mem_inter.mp hvP).2 hvSi'
     · exact Finset.disjoint_left.mp (st.disjoint_PP _ _ hne) hvPi hvPi'
 
 private theorem dyadicStep_disjoint_PP [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st)
+    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0))
     {j₁ j₂ : Fin (2 ^ (t + 1))} (hne : j₁ ≠ j₂) :
-    Disjoint (dyadicStepP sp j₁) (dyadicStepP sp j₂) := by
+    Disjoint (dyadicStepP sep j₁) (dyadicStepP sep j₂) := by
   dsimp only [dyadicStepP]
   by_cases hi : dyadicParent t j₁ = dyadicParent t j₂
-  · have hmod : j₁.val % 2 ≠ j₂.val % 2 := fun hm => hne <| Fin.ext <| by
-      have hdiv : j₁.val / 2 = j₂.val / 2 := congrArg Fin.val hi
-      omega
+  · have hmod : j₁.val % 2 ≠ j₂.val % 2 := fun hm =>
+      hne <| Fin.ext (by have : j₁.val / 2 = j₂.val / 2 := congrArg Fin.val hi; omega)
     split_ifs with h1 h2
     · exact absurd (h1.trans h2.symm) hmod
-    · exact (sp.partSep (dyadicParent t j₁)).hAB.mono Finset.inter_subset_right
+    · exact (sep (dyadicParent t j₁)).hAB.mono Finset.inter_subset_right
         (hi ▸ Finset.inter_subset_right)
-    · exact (sp.partSep (dyadicParent t j₁)).hAB.symm.mono Finset.inter_subset_right
+    · exact (sep (dyadicParent t j₁)).hAB.symm.mono Finset.inter_subset_right
         (hi ▸ Finset.inter_subset_right)
-    · have h1m := Nat.mod_two_eq_zero_or_one j₁.val
-      have h2m := Nat.mod_two_eq_zero_or_one j₂.val
-      omega
+    · omega
   · exact (st.disjoint_PP _ _ hi).mono (by split_ifs <;> exact Finset.inter_subset_left)
       (by split_ifs <;> exact Finset.inter_subset_left)
 
 private theorem dyadicStep_union_eq [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st) :
-    dyadicStepB sp ∪ Finset.univ.biUnion (dyadicStepP sp) = Finset.univ := by
-  apply Finset.eq_univ_of_forall
-  intro v
-  have hv0 : v ∈ st.B ∪ Finset.univ.biUnion st.P := by rw [st.union_eq]; exact Finset.mem_univ v
+    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0)) :
+    dyadicStepB sep ∪ Finset.univ.biUnion (dyadicStepP sep) = Finset.univ := by
+  refine Finset.eq_univ_of_forall fun v => ?_
+  have hv0 : v ∈ st.B ∪ Finset.univ.biUnion st.P := st.union_eq.symm ▸ Finset.mem_univ v
   rcases Finset.mem_union.mp hv0 with hvB | hvP
   · exact Finset.mem_union_left _ (Finset.mem_union_left _ hvB)
   · obtain ⟨i, _, hvPi⟩ := Finset.mem_biUnion.mp hvP
-    by_cases hvSi : v ∈ (sp.partSep i).S
+    by_cases hvSi : v ∈ (sep i).S
     · exact Finset.mem_union_left _ (Finset.mem_union_right _
         (Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ _, Finset.mem_inter.mpr ⟨hvSi, hvPi⟩⟩))
-    · have hmemAB : v ∈ (sp.partSep i).A₀ ∪ (sp.partSep i).B₀ := by
-        rw [(sp.partSep i).hunAB]; exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hvSi⟩
+    · have hmemAB : v ∈ (sep i).A₀ ∪ (sep i).B₀ :=
+        (sep i).hunAB.symm ▸ Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hvSi⟩
       refine Finset.mem_union_right _ (Finset.mem_biUnion.mpr ?_)
       rcases Finset.mem_union.mp hmemAB with hvA | hvB₀
-      · let j : Fin (2 ^ (t + 1)) := ⟨2 * i.val, by rw [Nat.pow_succ, mul_comm]; omega⟩
-        refine ⟨j, Finset.mem_univ _, ?_⟩
+      · refine ⟨⟨2 * i.val, by rw [Nat.pow_succ, mul_comm]; omega⟩, Finset.mem_univ _, ?_⟩
         dsimp only [dyadicStepP]
         rw [ite_eq_left (dyadicParent_even t i).2, (dyadicParent_even t i).1]
         exact Finset.mem_inter.mpr ⟨hvPi, hvA⟩
-      · let j : Fin (2 ^ (t + 1)) := ⟨2 * i.val + 1, by rw [Nat.pow_succ, mul_comm]; omega⟩
-        refine ⟨j, Finset.mem_univ _, ?_⟩
+      · refine ⟨⟨2 * i.val + 1, by rw [Nat.pow_succ, mul_comm]; omega⟩, Finset.mem_univ _, ?_⟩
         dsimp only [dyadicStepP]
         rw [ite_eq_right (dyadicParent_odd t i).2, (dyadicParent_odd t i).1]
         exact Finset.mem_inter.mpr ⟨hvPi, hvB₀⟩
 
 private theorem dyadicStep_weight_le [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st)
+    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0))
     (j : Fin (2 ^ (t + 1))) :
-    3 ^ (t + 1) * (∑ v ∈ dyadicStepP sp j, w v) ≤ 2 ^ (t + 1) * (∑ v : V, w v) := by
-  dsimp only [dyadicStepP]
+    3 ^ (t + 1) * (∑ v ∈ dyadicStepP sep j, w v) ≤ 2 ^ (t + 1) * (∑ v : V, w v) := by
   set i := dyadicParent t j
-  have hPi_sum : (∑ v : V, if v ∈ st.P i then w v else 0) = ∑ v ∈ st.P i, w v := by
-    rw [← Finset.sum_filter]
-    exact Finset.sum_congr (by ext v; simp only [Finset.mem_filter, Finset.mem_univ, true_and])
-      fun _ _ => rfl
   have hsum_inter : ∀ X : Finset V,
       ∑ v ∈ st.P i ∩ X, w v = ∑ v ∈ X, if v ∈ st.P i then w v else 0 := fun X => by
     rw [Finset.inter_comm, ← Finset.sum_filter]
-    exact Finset.sum_congr (by ext v; simp only [Finset.mem_inter, Finset.mem_filter])
-      fun _ _ => rfl
-  have hstep : 3 * (∑ v ∈ (if j.val % 2 = 0 then st.P i ∩ (sp.partSep i).A₀
-        else st.P i ∩ (sp.partSep i).B₀), w v) ≤
-      2 * (∑ v ∈ st.P i, w v) := by
+    exact Finset.sum_congr
+      (by ext v; simp only [Finset.mem_inter, Finset.mem_filter]) fun _ _ => rfl
+  have hPi_sum : (∑ v : V, if v ∈ st.P i then w v else 0) = ∑ v ∈ st.P i, w v := by
+    simpa only [Finset.inter_univ] using (hsum_inter Finset.univ).symm
+  have hstep : 3 * (∑ v ∈ dyadicStepP sep j, w v) ≤ 2 * (∑ v ∈ st.P i, w v) := by
+    dsimp only [dyadicStepP]
     split_ifs
-    · rw [hsum_inter, ← hPi_sum]; exact (sp.partSep i).hwA
-    · rw [hsum_inter, ← hPi_sum]; exact (sp.partSep i).hwB
-  calc 3 ^ (t + 1) * (∑ v ∈ (if j.val % 2 = 0 then st.P i ∩ (sp.partSep i).A₀
-          else st.P i ∩ (sp.partSep i).B₀), w v)
-      = 3 ^ t * (3 * (∑ v ∈ (if j.val % 2 = 0 then st.P i ∩ (sp.partSep i).A₀
-          else st.P i ∩ (sp.partSep i).B₀), w v)) := by rw [pow_succ]; ring
+    · rw [hsum_inter, ← hPi_sum]; exact (sep i).hwA
+    · rw [hsum_inter, ← hPi_sum]; exact (sep i).hwB
+  calc 3 ^ (t + 1) * (∑ v ∈ dyadicStepP sep j, w v)
+      = 3 ^ t * (3 * (∑ v ∈ dyadicStepP sep j, w v)) := by rw [pow_succ]; ring
     _ ≤ 3 ^ t * (2 * (∑ v ∈ st.P i, w v)) := Nat.mul_le_mul_left _ hstep
     _ = 2 * (3 ^ t * (∑ v ∈ st.P i, w v)) := by ring
     _ ≤ 2 * (2 ^ t * (∑ v : V, w v)) := Nat.mul_le_mul_left _ (st.weight_le i)
     _ = 2 ^ (t + 1) * (∑ v : V, w v) := by rw [pow_succ]; ring
 
 private theorem dyadicStep_edge_covered [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t} (sp : DyadicSplit H w t st) (e : E) :
-    ∃ j : Fin (2 ^ (t + 1)), H.edge e ⊆ dyadicStepB sp ∪ dyadicStepP sp j := by
+    {w : V → ℕ} {t : ℕ} {st : DyadicState H w t}
+    (sep : ∀ i : Fin (2 ^ t), BalancedSep H (fun v => if v ∈ st.P i then w v else 0)) (e : E) :
+    ∃ j : Fin (2 ^ (t + 1)), H.edge e ⊆ dyadicStepB sep ∪ dyadicStepP sep j := by
   obtain ⟨i, hi⟩ := st.edge_covered e
   have hcover : ∀ (X : Finset V) (j : Fin (2 ^ (t + 1))),
-      dyadicStepP sp j = st.P i ∩ X → H.edge e ⊆ X ∪ (sp.partSep i).S →
-      H.edge e ⊆ dyadicStepB sp ∪ dyadicStepP sp j := by
-    intro X j hj heX v hv
+      dyadicStepP sep j = st.P i ∩ X → H.edge e ⊆ X ∪ (sep i).S →
+      H.edge e ⊆ dyadicStepB sep ∪ dyadicStepP sep j := fun X j hj heX v hv => by
     rcases Finset.mem_union.mp (hi hv) with hvB | hvPi
     · exact Finset.mem_union_left _ (Finset.mem_union_left _ hvB)
     · rcases Finset.mem_union.mp (heX hv) with hvX | hvS
       · exact Finset.mem_union_right _ (hj.symm ▸ Finset.mem_inter.mpr ⟨hvPi, hvX⟩)
       · exact Finset.mem_union_left _ (Finset.mem_union_right _
           (Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ _, Finset.mem_inter.mpr ⟨hvS, hvPi⟩⟩))
-  rcases (sp.partSep i).hedge₀ e with heA | heB
-  · let j : Fin (2 ^ (t + 1)) := ⟨2 * i.val, by rw [Nat.pow_succ, mul_comm]; omega⟩
-    exact ⟨j, hcover (sp.partSep i).A₀ j (by
-      dsimp only [dyadicStepP]
-      rw [ite_eq_left (dyadicParent_even t i).2, (dyadicParent_even t i).1]) heA⟩
-  · let j : Fin (2 ^ (t + 1)) := ⟨2 * i.val + 1, by rw [Nat.pow_succ, mul_comm]; omega⟩
-    exact ⟨j, hcover (sp.partSep i).B₀ j (by
-      dsimp only [dyadicStepP]
-      rw [ite_eq_right (dyadicParent_odd t i).2, (dyadicParent_odd t i).1]) heB⟩
+  rcases (sep i).hedge₀ e with heA | heB
+  · exact ⟨⟨2 * i.val, by rw [Nat.pow_succ, mul_comm]; omega⟩,
+      hcover (sep i).A₀ _ (by
+        dsimp only [dyadicStepP]
+        rw [ite_eq_left (dyadicParent_even t i).2, (dyadicParent_even t i).1]) heA⟩
+  · exact ⟨⟨2 * i.val + 1, by rw [Nat.pow_succ, mul_comm]; omega⟩,
+      hcover (sep i).B₀ _ (by
+        dsimp only [dyadicStepP]
+        rw [ite_eq_right (dyadicParent_odd t i).2, (dyadicParent_odd t i).1]) heB⟩
 
 private theorem dyadic_step [Fintype V] [DecidableEq V] {H : Hypergraph V E} {w : V → ℕ} {t : ℕ}
     (st : DyadicState H w t) : Nonempty (DyadicState H w (t + 1)) :=
-  let sp := dyadicSplit st
-  ⟨{ B := dyadicStepB sp
-     P := dyadicStepP sp
-     card_B := dyadicStep_card_B sp
-     disjoint_PB := dyadicStep_disjoint_PB sp
-     disjoint_PP := fun _ _ h => dyadicStep_disjoint_PP sp h
-     union_eq := dyadicStep_union_eq sp
-     weight_le := dyadicStep_weight_le sp
-     edge_covered := dyadicStep_edge_covered sp }⟩
+  let sep := fun i => chooseBalancedSep H (fun v => if v ∈ st.P i then w v else 0)
+  ⟨{ B := dyadicStepB sep
+     P := dyadicStepP sep
+     card_B := dyadicStep_card_B sep
+     disjoint_PB := dyadicStep_disjoint_PB sep
+     disjoint_PP := fun _ _ h => dyadicStep_disjoint_PP sep h
+     union_eq := dyadicStep_union_eq sep
+     weight_le := dyadicStep_weight_le sep
+     edge_covered := dyadicStep_edge_covered sep }⟩
 
 private theorem exists_dyadic_partition_aux [Fintype V] [DecidableEq V]
     (H : Hypergraph V E) (w : V → ℕ) : ∀ t : ℕ, Nonempty (DyadicState H w t)
@@ -1109,39 +1075,29 @@ theorem exists_dyadic_balanced_treewidth_partition [Fintype V] [DecidableEq V]
   let zero : Fin (2 ^ t) := ⟨0, pow_pos (by decide) t⟩
   let π : V → Fin (2 ^ t) := fun v =>
     if h : ∃ i, v ∈ st.P i then Classical.choose h else zero
-  have hmem_part : ∀ c : Fin (2 ^ t), part π c \ st.B = st.P c := by
-    intro c
+  have hmem_part : ∀ c : Fin (2 ^ t), part π c \ st.B = st.P c := fun c => by
     ext v
     simp only [Finset.mem_sdiff, mem_part]
-    constructor
-    · rintro ⟨hπ, hvB⟩
-      have hv_uni : v ∈ st.B ∪ Finset.univ.biUnion st.P := by
-        rw [st.union_eq]; exact Finset.mem_univ v
-      rcases Finset.mem_union.mp hv_uni with h1 | h2
+    refine ⟨fun ⟨hπ, hvB⟩ => ?_, fun hvPc => ?_⟩
+    · rcases Finset.mem_union.mp (st.union_eq.symm ▸ Finset.mem_univ v) with h1 | h2
       · exact absurd h1 hvB
-      · have hex : ∃ i, v ∈ st.P i := by
-          obtain ⟨i, _, hi⟩ := Finset.mem_biUnion.mp h2
-          exact ⟨i, hi⟩
+      · obtain ⟨i, _, hi⟩ := Finset.mem_biUnion.mp h2
+        have hex : ∃ i, v ∈ st.P i := ⟨i, hi⟩
         have hπ_eq : π v = Classical.choose hex := dite_eq_left hex
         have hch := Classical.choose_spec hex
         rwa [← hπ_eq, hπ] at hch
-    · intro hvPc
-      have hex : ∃ i, v ∈ st.P i := ⟨c, hvPc⟩
-      have hπ_eq : π v = Classical.choose hex := dite_eq_left hex
+    · have hex : ∃ i, v ∈ st.P i := ⟨c, hvPc⟩
       have hch := Classical.choose_spec hex
-      have hci : Classical.choose hex = c := by
-        by_contra hne
-        exact Finset.disjoint_left.mp (st.disjoint_PP _ _ hne) hch hvPc
-      exact ⟨hπ_eq.trans hci, Finset.disjoint_left.mp (st.disjoint_PB c) hvPc⟩
+      have hci : Classical.choose hex = c := by_contra fun hne =>
+        Finset.disjoint_left.mp (st.disjoint_PP _ _ hne) hch hvPc
+      exact ⟨(dite_eq_left hex).trans hci, Finset.disjoint_left.mp (st.disjoint_PB c) hvPc⟩
   have hno_cross : ∀ e : E, ∀ u ∈ H.edge e, ∀ v ∈ H.edge e,
-      u ∉ st.B → v ∉ st.B → π u = π v := by
-    intro e u hu v hv huB hvB
+      u ∉ st.B → v ∉ st.B → π u = π v := fun e u hu v hv huB hvB => by
     obtain ⟨i, hi⟩ := st.edge_covered e
-    have huP : u ∈ st.P i := (Finset.mem_union.mp (hi hu)).resolve_left huB
-    have hvP : v ∈ st.P i := (Finset.mem_union.mp (hi hv)).resolve_left hvB
-    have huπ := (Finset.mem_sdiff.mp ((hmem_part i).symm ▸ huP)).1
-    have hvπ := (Finset.mem_sdiff.mp ((hmem_part i).symm ▸ hvP)).1
-    simp only [mem_part] at huπ hvπ
+    have huπ := (mem_part π i u).mp (Finset.mem_sdiff.mp
+      ((hmem_part i).symm ▸ (Finset.mem_union.mp (hi hu)).resolve_left huB)).1
+    have hvπ := (mem_part π i v).mp (Finset.mem_sdiff.mp
+      ((hmem_part i).symm ▸ (Finset.mem_union.mp (hi hv)).resolve_left hvB)).1
     exact huπ.trans hvπ.symm
   obtain ⟨hcross, hrank⟩ := crosses_and_kWayMatrixCutRankMax_le_of_separator st.B π hno_cross
   exact ⟨st.B, π, st.card_B, fun c => by rw [hmem_part c]; exact st.weight_le c, hcross, hrank⟩

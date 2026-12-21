@@ -168,10 +168,13 @@ theorem tamariMirror_involutive (T : BinaryTree Unit) :
 
 /-- Single right-rotation step `((A △ B) △ C) → (A △ (B △ C))` at any internal node. -/
 inductive TamariRotStep : BinaryTree Unit → BinaryTree Unit → Prop
+  /-- Right rotation at the root: `((A △ B) △ C) → (A △ (B △ C))`. -/
   | rotRoot (A B C : BinaryTree Unit) :
       TamariRotStep (.node () (.node () A B) C) (.node () A (.node () B C))
+  /-- Right rotation inside the left subtree. -/
   | rotLeft {L L' : BinaryTree Unit} (R : BinaryTree Unit) :
       TamariRotStep L L' → TamariRotStep (.node () L R) (.node () L' R)
+  /-- Right rotation inside the right subtree. -/
   | rotRight (L : BinaryTree Unit) {R R' : BinaryTree Unit} :
       TamariRotStep R R' → TamariRotStep (.node () L R) (.node () L R')
 
@@ -183,16 +186,18 @@ inductive TamariRotStep : BinaryTree Unit → BinaryTree Unit → Prop
 @[expose] def TamariTreeOfSize (n : ℕ) : Type :=
   {T : BinaryTree Unit // T.numNodes = n}
 
+/-- Decidable equality on `n`-node full binary trees. -/
 instance instDecidableEqTamariTreeOfSize (n : ℕ) : DecidableEq (TamariTreeOfSize n) :=
   inferInstanceAs (DecidableEq {T : BinaryTree Unit // T.numNodes = n})
 
+/-- Computable `Fintype` instance on `n`-node full binary trees. -/
 @[no_expose] instance instFintypeTamariTreeOfSize (n : ℕ) : Fintype (TamariTreeOfSize n) :=
   Fintype.subtype (BinaryTree.treesOfNumNodesEq n) fun _ => BinaryTree.mem_treesOfNumNodesEq
 
 /-- The number of `n`-node binary trees in the Tamari lattice is the `n`-th Catalan number. -/
 theorem card_tamariTreeOfSize (n : ℕ) : Fintype.card (TamariTreeOfSize n) = catalan n := by
   let _ : Fintype {T : BinaryTree Unit // T.numNodes = n} := instFintypeTamariTreeOfSize n
-  change Fintype.card {T : BinaryTree Unit // T.numNodes = n} = catalan n
+  dsimp only [TamariTreeOfSize]
   rw [Fintype.card_of_subtype (BinaryTree.treesOfNumNodesEq n)
     fun _ => BinaryTree.mem_treesOfNumNodesEq, BinaryTree.treesOfNumNodesEq_card_eq_catalan]
 
@@ -202,6 +207,7 @@ verified offline). -/
   (∀ i : Fin n, i.val ≤ v i ∧ v i < n) ∧
     ∀ i j : Fin n, i ≤ j → j.val ≤ v i → v j ≤ v i
 
+/-- Decidability of the Huang–Tamari nested bracket-vector predicate. -/
 instance instDecidablePredIsTamariBracketVec (n : ℕ) : DecidablePred (IsTamariBracketVec n) :=
   fun v => inferInstanceAs (Decidable (
     (∀ i : Fin n, i.val ≤ v i ∧ v i < n) ∧
@@ -211,6 +217,7 @@ instance instDecidablePredIsTamariBracketVec (n : ℕ) : DecidablePred (IsTamari
 @[expose] def TamariBracketVec (n : ℕ) : Type :=
   {v : Fin n → ℕ // IsTamariBracketVec n v}
 
+/-- Decidable equality on Huang–Tamari bracket vectors of length `n`. -/
 instance instDecidableEqTamariBracketVec (n : ℕ) : DecidableEq (TamariBracketVec n) :=
   inferInstanceAs (DecidableEq {v : Fin n → ℕ // IsTamariBracketVec n v})
 
@@ -219,15 +226,10 @@ private def bracketVecEquivFinSubtype (n : ℕ) :
       {w : Fin n → Fin n // IsTamariBracketVec n (fun i => (w i).val)} where
   toFun v := ⟨fun i => ⟨v.val i, (v.prop.1 i).2⟩, v.prop⟩
   invFun w := ⟨fun i => (w.val i).val, w.prop⟩
-  left_inv v := by
-    apply Subtype.ext
-    funext i
-    rfl
-  right_inv w := by
-    apply Subtype.ext
-    funext i
-    exact Fin.eta (w.val i) _
+  left_inv _ := Subtype.ext (funext fun _ => rfl)
+  right_inv w := Subtype.ext (funext fun i => Fin.eta (w.val i) _)
 
+/-- Computable `Fintype` instance on Huang–Tamari bracket vectors of length `n`. -/
 @[no_expose] instance instFintypeTamariBracketVec (n : ℕ) : Fintype (TamariBracketVec n) :=
   letI : DecidablePred (fun w : Fin n → Fin n => IsTamariBracketVec n (fun i => (w i).val)) :=
     fun w => instDecidablePredIsTamariBracketVec n (fun i => (w i).val)
@@ -236,47 +238,36 @@ private def bracketVecEquivFinSubtype (n : ℕ) :
 /-! #### Private lattice operations on `TamariBracketVec n` -/
 
 private def bracketMeet {n : ℕ} (u w : TamariBracketVec n) : TamariBracketVec n :=
-  ⟨fun i => min (u.val i) (w.val i), by
-    refine ⟨fun i => ?_, fun i j hij hji => ?_⟩
-    · have hu := u.prop.1 i
-      have hw := w.prop.1 i
-      exact ⟨le_min hu.1 hw.1, lt_of_le_of_lt (min_le_left _ _) hu.2⟩
-    · have hju : j.val ≤ u.val i := le_trans hji (min_le_left _ _)
-      have hjw : j.val ≤ w.val i := le_trans hji (min_le_right _ _)
-      have h1 := u.prop.2 i j hij hju
-      have h2 := w.prop.2 i j hij hjw
-      exact le_min (le_trans (min_le_left _ _) h1) (le_trans (min_le_right _ _) h2)⟩
+  ⟨fun i => min (u.val i) (w.val i),
+    ⟨fun i => ⟨le_min (u.prop.1 i).1 (w.prop.1 i).1,
+        lt_of_le_of_lt (min_le_left _ _) (u.prop.1 i).2⟩,
+      fun i j hij hji => le_min
+        ((min_le_left _ _).trans (u.prop.2 i j hij (hji.trans (min_le_left _ _))))
+        ((min_le_right _ _).trans (w.prop.2 i j hij (hji.trans (min_le_right _ _))))⟩⟩
 
-private def bracketClosureStep {n : ℕ} (z : Fin n → ℕ) : Fin n → ℕ :=
-  fun i =>
-    if hi : i.val ≤ z i then
-      (Finset.univ.filter fun j : Fin n => i ≤ j ∧ j.val ≤ z i).sup'
-        ⟨i, by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨le_rfl, hi⟩⟩ z
-    else z i
+private def bracketClosureStep {n : ℕ} (z : Fin n → ℕ) (i : Fin n) : ℕ :=
+  if hi : i.val ≤ z i then
+    (Finset.univ.filter fun j : Fin n => i ≤ j ∧ j.val ≤ z i).sup'
+      ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, le_rfl, hi⟩⟩ z
+  else z i
 
 private theorem le_bracketClosureStep {n : ℕ} (z : Fin n → ℕ) (i : Fin n) :
     z i ≤ bracketClosureStep z i := by
   unfold bracketClosureStep
   split_ifs with hi
-  · refine Finset.le_sup' z ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨le_rfl, hi⟩
+  · exact Finset.le_sup' z (Finset.mem_filter.mpr ⟨Finset.mem_univ _, le_rfl, hi⟩)
   · exact le_rfl
 
 private theorem bracketClosureStep_bounds {n : ℕ} {z : Fin n → ℕ}
     (hz : ∀ i : Fin n, i.val ≤ z i ∧ z i < n) (i : Fin n) :
     i.val ≤ bracketClosureStep z i ∧ bracketClosureStep z i < n := by
   have hi := (hz i).1
-  refine ⟨le_trans hi (le_bracketClosureStep z i), ?_⟩
-  unfold bracketClosureStep
-  simp only [hi, ↓reduceDIte]
+  refine ⟨hi.trans (le_bracketClosureStep z i), ?_⟩
+  simp only [bracketClosureStep, hi, ↓reduceDIte]
   obtain ⟨j, _, hjEq⟩ := Finset.exists_mem_eq_sup'
-    (⟨i, by simp only [Finset.mem_filter, Finset.mem_univ, true_and]; exact ⟨le_rfl, hi⟩⟩ :
+    (⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, le_rfl, hi⟩⟩ :
       (Finset.univ.filter fun j : Fin n => i ≤ j ∧ j.val ≤ z i).Nonempty) z
-  rw [hjEq]
-  exact (hz j).2
+  exact hjEq ▸ (hz j).2
 
 private theorem bracketClosureStep_le_of_le {n : ℕ} {z : Fin n → ℕ} {v : TamariBracketVec n}
     (hzv : ∀ i : Fin n, z i ≤ v.val i) (i : Fin n) :
@@ -284,8 +275,8 @@ private theorem bracketClosureStep_le_of_le {n : ℕ} {z : Fin n → ℕ} {v : T
   unfold bracketClosureStep
   split_ifs with hi
   · refine Finset.sup'_le _ _ fun j hj => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-    exact le_trans (hzv j) (v.prop.2 i j hj.1 (le_trans hj.2 (hzv i)))
+    obtain ⟨_, hij, hji⟩ := Finset.mem_filter.mp hj
+    exact (hzv j).trans (v.prop.2 i j hij (hji.trans (hzv i)))
   · exact hzv i
 
 private theorem bracketClosureStep_fixed_isBracket {n : ℕ} {z : Fin n → ℕ}
@@ -293,101 +284,80 @@ private theorem bracketClosureStep_fixed_isBracket {n : ℕ} {z : Fin n → ℕ}
     (hfix : bracketClosureStep z = z) :
     IsTamariBracketVec n z := by
   refine ⟨hz, fun i j hij hji => ?_⟩
-  have h1 : bracketClosureStep z i = z i := congrFun hfix i
-  rw [← h1]
-  unfold bracketClosureStep
-  simp only [(hz i).1, ↓reduceDIte]
-  refine Finset.le_sup' z ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  exact ⟨hij, hji⟩
+  rw [← congrFun hfix i]
+  simp only [bracketClosureStep, (hz i).1, ↓reduceDIte]
+  exact Finset.le_sup' z (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hij, hji⟩)
 
 private theorem bracketClosureStep_iter_bounds {n : ℕ} {z : Fin n → ℕ}
     (hz : ∀ i : Fin n, i.val ≤ z i ∧ z i < n) :
     ∀ k (i : Fin n), i.val ≤ (bracketClosureStep^[k] z) i ∧ (bracketClosureStep^[k] z) i < n
   | 0, i => hz i
-  | k + 1, i => by
-    rw [Function.iterate_succ_apply']
-    exact bracketClosureStep_bounds (bracketClosureStep_iter_bounds hz k) i
+  | k + 1, i => Function.iterate_succ_apply' .. ▸
+      bracketClosureStep_bounds (bracketClosureStep_iter_bounds hz k) i
 
 private theorem bracketClosureStep_iter_mono {n : ℕ} (z : Fin n → ℕ) :
     ∀ k (i : Fin n), z i ≤ (bracketClosureStep^[k] z) i
   | 0, _ => le_rfl
-  | k + 1, i => by
-    rw [Function.iterate_succ_apply']
-    exact le_trans (bracketClosureStep_iter_mono z k i) (le_bracketClosureStep _ i)
+  | k + 1, i => Function.iterate_succ_apply' .. ▸
+      (bracketClosureStep_iter_mono z k i).trans (le_bracketClosureStep _ i)
 
 private theorem bracketClosureStep_iter_le_of_le {n : ℕ} {z : Fin n → ℕ} {v : TamariBracketVec n}
     (hzv : ∀ i : Fin n, z i ≤ v.val i) :
     ∀ k (i : Fin n), (bracketClosureStep^[k] z) i ≤ v.val i
   | 0, i => hzv i
-  | k + 1, i => by
-    rw [Function.iterate_succ_apply']
-    exact bracketClosureStep_le_of_le (bracketClosureStep_iter_le_of_le hzv k) i
+  | k + 1, i => Function.iterate_succ_apply' .. ▸
+      bracketClosureStep_le_of_le (bracketClosureStep_iter_le_of_le hzv k) i
 
 private theorem bracketClosureStep_iter_fixed {n : ℕ} {z : Fin n → ℕ}
     (hz : ∀ i : Fin n, i.val ≤ z i ∧ z i < n) :
     bracketClosureStep (bracketClosureStep^[n * n] z) = bracketClosureStep^[n * n] z := by
   let S : ℕ → ℕ := fun k => ∑ i : Fin n, (bracketClosureStep^[k] z) i
   have hstep_lt : ∀ k, bracketClosureStep (bracketClosureStep^[k] z) ≠ bracketClosureStep^[k] z →
-      S k < S (k + 1) := by
-    intro k hne
+      S k < S (k + 1) := fun k hne => by
     have hex : ∃ i : Fin n, (bracketClosureStep^[k] z) i < (bracketClosureStep^[k + 1] z) i := by
-      by_contra hno
-      push Not at hno
-      apply hne
-      funext i
-      have hge := le_bracketClosureStep (bracketClosureStep^[k] z) i
-      have hle := hno i
-      rw [Function.iterate_succ_apply'] at hle
-      exact le_antisymm hle hge
+      by_contra! hno
+      exact hne (funext fun i => by
+        have h := hno i
+        rw [Function.iterate_succ_apply'] at h
+        exact le_antisymm h (le_bracketClosureStep _ i))
     obtain ⟨i₀, hi₀⟩ := hex
     exact Finset.sum_lt_sum (fun i _ => by
-      rw [Function.iterate_succ_apply']
-      exact le_bracketClosureStep _ i) ⟨i₀, Finset.mem_univ i₀, hi₀⟩
+      rw [Function.iterate_succ_apply']; exact le_bracketClosureStep _ i)
+      ⟨i₀, Finset.mem_univ i₀, hi₀⟩
   have hfix_prop : ∀ k, bracketClosureStep (bracketClosureStep^[k] z) = bracketClosureStep^[k] z →
       ∀ m, k ≤ m → bracketClosureStep (bracketClosureStep^[m] z) = bracketClosureStep^[m] z := by
     intro k hk m hkm
     induction hkm with
     | refl => exact hk
-    | @step m' _ ih =>
-      rw [Function.iterate_succ_apply', ih]
-      exact ih
+    | @step _ _ ih => rwa [Function.iterate_succ_apply', ih]
   by_contra hne
   have hall_ne : ∀ k ≤ n * n,
-      bracketClosureStep (bracketClosureStep^[k] z) ≠ bracketClosureStep^[k] z := by
-    intro k hk hEq
-    exact hne (hfix_prop k hEq (n * n) hk)
-  have hgrow : ∀ k ≤ n * n, S 0 + k ≤ S k := by
-    intro k hk
+      bracketClosureStep (bracketClosureStep^[k] z) ≠ bracketClosureStep^[k] z :=
+    fun k hk hEq => hne (hfix_prop k hEq (n * n) hk)
+  have hgrow : ∀ k ≤ n * n, S 0 + k ≤ S k := fun k hk => by
     induction k with
-    | zero => simp only [add_zero, le_rfl]
+    | zero => exact le_rfl
     | succ k ih =>
-      have h1 := ih (Nat.le_of_succ_le hk)
-      have h2 := hstep_lt k (hall_ne k (Nat.le_of_succ_le hk))
+      have := ih (Nat.le_of_succ_le hk)
+      have := hstep_lt k (hall_ne k (Nat.le_of_succ_le hk))
       omega
-  have hsum_le : ∀ m, S m ≤ n * n := fun m => by
-    calc
-      S m = ∑ i : Fin n, (bracketClosureStep^[m] z) i := rfl
-      _ ≤ ∑ _i : Fin n, n := Finset.sum_le_sum fun i _ =>
-        Nat.le_of_lt (bracketClosureStep_iter_bounds hz m i).2
-      _ = n * n := by
-        rw [Finset.sum_const_nat (fun _ _ => rfl), Finset.card_univ, Fintype.card_fin]
-  have hlast := hstep_lt (n * n) (hall_ne (n * n) le_rfl)
-  have hup2 := hsum_le (n * n + 1)
-  have hge := hgrow (n * n) le_rfl
+  have hsum_le : S (n * n + 1) ≤ n * n :=
+    (Finset.sum_le_sum fun i _ =>
+      Nat.le_of_lt (bracketClosureStep_iter_bounds hz (n * n + 1) i).2).trans_eq
+      (by rw [Finset.sum_const_nat (fun _ _ => rfl), Finset.card_univ, Fintype.card_fin])
+  have := hstep_lt (n * n) (hall_ne (n * n) le_rfl)
+  have := hgrow (n * n) le_rfl
   omega
 
 private def bracketJoin {n : ℕ} (u w : TamariBracketVec n) : TamariBracketVec n :=
   let m : Fin n → ℕ := fun i => max (u.val i) (w.val i)
-  have hm : ∀ i : Fin n, i.val ≤ m i ∧ m i < n := fun i => by
-    have hu := u.prop.1 i
-    have hw := w.prop.1 i
-    dsimp only [m]
-    exact ⟨le_trans hu.1 (le_max_left _ _), max_lt hu.2 hw.2⟩
+  have hm : ∀ i : Fin n, i.val ≤ m i ∧ m i < n := fun i =>
+    ⟨(u.prop.1 i).1.trans (le_max_left _ _), max_lt (u.prop.1 i).2 (w.prop.1 i).2⟩
   ⟨bracketClosureStep^[n * n] m,
     bracketClosureStep_fixed_isBracket (bracketClosureStep_iter_bounds hm (n * n))
       (bracketClosureStep_iter_fixed hm)⟩
 
+/-- Lattice structure on Huang–Tamari bracket vectors (coordinatewise meet and closure join). -/
 @[no_expose] instance instLatticeTamariBracketVec (n : ℕ) : Lattice (TamariBracketVec n) where
   le u v := ∀ i : Fin n, u.val i ≤ v.val i
   le_refl _ _ := le_rfl
@@ -407,16 +377,14 @@ private def bracketJoin {n : ℕ} (u w : TamariBracketVec n) : TamariBracketVec 
   inf_le_right u w i := min_le_right (u.val i) (w.val i)
   le_inf u w v hvu hvw i := le_min (hvu i) (hvw i)
 
+/-- Bounded-order structure on Huang–Tamari bracket vectors (`⊥ = id`, `⊤ = const (n - 1)`). -/
 @[no_expose] instance instBoundedOrderTamariBracketVec (n : ℕ) :
     BoundedOrder (TamariBracketVec n) where
   bot := ⟨fun i => i.val, ⟨fun i => ⟨le_rfl, i.isLt⟩, fun _ _ _ hji => hji⟩⟩
   bot_le v i := (v.prop.1 i).1
   top := ⟨fun _ => n - 1,
     ⟨fun i => by dsimp only; have := i.isLt; exact ⟨by omega, by omega⟩, fun _ _ _ _ => le_rfl⟩⟩
-  le_top v i := by
-    have hv := (v.prop.1 i).2
-    change v.val i ≤ n - 1
-    omega
+  le_top v i := Nat.le_sub_one_of_lt (v.prop.1 i).2
 
 /-- Coordinatewise characterization of the order on `TamariBracketVec n`. -/
 theorem tamariBracketVec_le_iff {n : ℕ} (u v : TamariBracketVec n) :
@@ -630,25 +598,21 @@ private theorem toBV_fromBVSlice {v : ℕ → ℕ} :
     intro lo hi hd hv k hk
     have hlt : lo < hi := by omega
     obtain ⟨hr1, hr2, hr3, _⟩ := findRoot_spec hv hlt
-    let r := findRoot v lo hi
+    set r := findRoot v lo hi
     have hvL := findRoot_left_closed hv hlt
     have hvR := findRoot_right_closed hv hlt
-    have hsL : (fromBVSlice v lo r).numNodes = r - lo :=
-      fromBVSlice_size (r - lo) lo r rfl hvL
+    have hsL : (fromBVSlice v lo r).numNodes = r - lo := fromBVSlice_size _ lo r rfl hvL
     have hsR : (fromBVSlice v (r + 1) hi).numNodes = hi - (r + 1) :=
-      fromBVSlice_size (hi - (r + 1)) (r + 1) hi rfl hvR
+      fromBVSlice_size _ (r + 1) hi rfl hvR
     rw [fromBVSlice_eq_node hv hlt]
     rcases lt_trichotomy k (fromBVSlice v lo r).numNodes with h1 | h2 | h3
     · rw [toBV_node_lt h1]
       exact ih (r - lo) (by omega) lo r rfl hvL k (by omega)
-    · rw [h2, toBV_node_eq, hsL, hsR]
-      have hEq : lo + (r - lo) = r := by omega
-      rw [hEq, hr3]
+    · rw [h2, toBV_node_eq, hsL, hsR, show lo + (r - lo) = r by omega, hr3]
       omega
     · rw [toBV_node_gt h3, hsL]
       have hR := ih (hi - (r + 1)) (by omega) (r + 1) hi rfl hvR (k - (r - lo) - 1) (by omega)
-      have hEq : r + 1 + (k - (r - lo) - 1) = lo + k := by omega
-      rw [hEq] at hR
+      rw [show r + 1 + (k - (r - lo) - 1) = lo + k by omega] at hR
       dsimp only [r] at hR ⊢
       omega
 
@@ -659,110 +623,86 @@ private theorem fromBVSlice_toBV (T : BinaryTree Unit) :
   induction T with
   | nil =>
     intro v lo _
-    rw [BinaryTree.numNodes, add_zero, fromBVSlice]
-    simp only [lt_irrefl, ↓reduceDIte]
+    simp only [BinaryTree.numNodes, add_zero, fromBVSlice, lt_irrefl, ↓reduceDIte]
   | node u L R ihL ihR =>
     cases u
     intro v lo hv
     simp only [BinaryTree.numNodes] at hv
     have hhi : lo < lo + (BinaryTree.node () L R).numNodes := by
-      simp only [BinaryTree.numNodes]; omega
+      simp only [BinaryTree.numNodes]
+      omega
+    have hval_at : ∀ i, lo ≤ i → i < lo + (BinaryTree.node () L R).numNodes →
+        v i = lo + toBV (.node () L R) (i - lo) := fun i hi1 hi2 => by
+      simp only [BinaryTree.numNodes] at hi2
+      simpa only [show lo + (i - lo) = i by omega] using hv (i - lo) (by omega)
     have hclosed : IsClosedBV v lo (lo + (BinaryTree.node () L R).numNodes) := by
       refine ⟨fun i hi1 hi2 => ?_, fun i j hi1 hij hj2 hji => ?_⟩
-      · simp only [BinaryTree.numNodes] at hi2 ⊢
-        have hvi := hv (i - lo) (by omega)
-        have hEq : lo + (i - lo) = i := by omega
-        rw [hEq] at hvi
-        have hb := toBV_bounds (.node PUnit.unit L R) (i - lo)
-          (by simp only [BinaryTree.numNodes]; omega)
-        simp only [BinaryTree.numNodes] at hb
+      · rw [hval_at i hi1 hi2]
+        have hb := toBV_bounds (.node () L R) (i - lo) (by omega)
         omega
-      · simp only [BinaryTree.numNodes] at hj2
-        have hvi := hv (i - lo) (by omega)
-        have hvj := hv (j - lo) (by omega)
-        have hEq1 : lo + (i - lo) = i := by omega
-        have hEq2 : lo + (j - lo) = j := by omega
-        rw [hEq1] at hvi
-        rw [hEq2] at hvj
-        have hn := toBV_nested (.node PUnit.unit L R) (i - lo) (j - lo) (by omega)
-          (by simp only [BinaryTree.numNodes]; omega) (by omega)
+      · rw [hval_at i hi1 (lt_of_le_of_lt hij hj2)] at hji ⊢
+        rw [hval_at j (le_trans hi1 hij) hj2]
+        have hn := toBV_nested (.node () L R) (i - lo) (j - lo) (by omega) (by omega) (by omega)
         omega
-    have hroot : findRoot v lo (lo + (BinaryTree.node () L R).numNodes) =
-        lo + L.numNodes := by
+    have hroot : findRoot v lo (lo + (BinaryTree.node () L R).numNodes) = lo + L.numNodes := by
       obtain ⟨hr1, hr2, hr3, hmin⟩ := findRoot_spec hclosed hhi
       have hval : v (lo + L.numNodes) = lo + (BinaryTree.node () L R).numNodes - 1 := by
-        have h1 := hv L.numNodes (by omega)
-        rw [h1, toBV_node_eq]
+        rw [hv L.numNodes (by omega), toBV_node_eq]
         simp only [BinaryTree.numNodes]
         omega
       by_contra hne
       rcases lt_or_gt_of_ne hne with hlt | hgt
-      · let r := findRoot v lo (lo + (BinaryTree.node () L R).numNodes)
-        have hr_lt : r - lo < L.numNodes := by dsimp only [r]; omega
-        have h1 := hv (r - lo) (by omega)
-        have hEq : lo + (r - lo) = r := by dsimp only [r]; omega
-        rw [hEq] at h1
-        change v r = lo + (BinaryTree.node () L R).numNodes - 1 at hr3
-        rw [h1, toBV_node_lt hr_lt] at hr3
+      · set r := findRoot v lo (lo + (BinaryTree.node () L R).numNodes)
+        have hr_lt : r - lo < L.numNodes := by omega
+        rw [hval_at r hr1 hr2, toBV_node_lt hr_lt] at hr3
         have hb := (toBV_bounds L (r - lo) hr_lt).2
         simp only [BinaryTree.numNodes] at hr3
         omega
       · exact hmin (lo + L.numNodes) (by omega) hgt hval
     rw [fromBVSlice_eq_node hclosed hhi, hroot]
     congr 1
-    · exact ihL v lo fun k hk => by
-        have h1 := hv k (by omega)
-        rw [h1, toBV_node_lt hk]
-    · have hRhi : lo + (BinaryTree.node () L R).numNodes =
-          (lo + L.numNodes + 1) + R.numNodes := by
-        simp only [BinaryTree.numNodes]; omega
-      rw [hRhi]
+    · exact ihL v lo fun k hk => (hv k (by omega)).trans (by rw [toBV_node_lt hk])
+    · rw [show lo + (BinaryTree.node () L R).numNodes = (lo + L.numNodes + 1) + R.numNodes by
+        simp only [BinaryTree.numNodes]; omega]
       exact ihR v (lo + L.numNodes + 1) fun k hk => by
         have h1 := hv (L.numNodes + 1 + k) (by omega)
-        have hEq : lo + (L.numNodes + 1 + k) = lo + L.numNodes + 1 + k := by omega
-        rw [hEq] at h1
-        rw [h1, toBV_node_gt (by omega)]
-        have hsub : L.numNodes + 1 + k - L.numNodes - 1 = k := by omega
-        rw [hsub]
+        rw [show lo + (L.numNodes + 1 + k) = lo + L.numNodes + 1 + k by omega,
+          toBV_node_gt (by omega), show L.numNodes + 1 + k - L.numNodes - 1 = k by omega] at h1
         omega
 
 private def extendBV {n : ℕ} (v : TamariBracketVec n) (i : ℕ) : ℕ :=
   if hi : i < n then v.val ⟨i, hi⟩ else 0
 
 private theorem extendBV_isClosedBV {n : ℕ} (v : TamariBracketVec n) :
-    IsClosedBV (extendBV v) 0 n := by
-  refine ⟨fun i _ hi => ?_, fun i j _ hij hj hji => ?_⟩
-  · simp only [extendBV, hi, ↓reduceDIte]
-    exact v.prop.1 ⟨i, hi⟩
-  · have hi : i < n := lt_of_le_of_lt hij hj
-    simp only [extendBV, hi, hj, ↓reduceDIte] at hji ⊢
-    exact v.prop.2 ⟨i, hi⟩ ⟨j, hj⟩ hij hji
+    IsClosedBV (extendBV v) 0 n :=
+  ⟨fun i _ hi => by simpa only [extendBV, hi, ↓reduceDIte] using v.prop.1 ⟨i, hi⟩,
+    fun i j _ hij hj hji => by
+      have hi : i < n := lt_of_le_of_lt hij hj
+      simp only [extendBV, hi, hj, ↓reduceDIte] at hji ⊢
+      exact v.prop.2 ⟨i, hi⟩ ⟨j, hj⟩ hij hji⟩
 
 /-- Computable inverse reconstruction of a full binary tree from a Huang–Tamari bracket vector. -/
 def bracketVecToTree (n : ℕ) : TamariBracketVec n → TamariTreeOfSize n :=
   fun v => ⟨fromBVSlice (extendBV v) 0 n, by
-    have h := fromBVSlice_size n 0 n (Nat.sub_zero n) (extendBV_isClosedBV v)
-    simpa only [Nat.sub_zero] using h⟩
+    simpa only [Nat.sub_zero] using
+      fromBVSlice_size n 0 n (Nat.sub_zero n) (extendBV_isClosedBV v)⟩
 
 private theorem bracketVecToTree_treeToBracketVec (n : ℕ) (T : TamariTreeOfSize n) :
     bracketVecToTree n (treeToBracketVec n T) = T := by
   apply Subtype.ext
-  change fromBVSlice (extendBV (treeToBracketVec n T)) 0 n = T.val
   have h1 := fromBVSlice_toBV T.val (extendBV (treeToBracketVec n T)) 0 fun k hk => by
-    have hkn : k < n := by rw [← T.prop]; exact hk
+    have hkn : k < n := T.prop ▸ hk
     simp only [zero_add, extendBV, hkn, ↓reduceDIte, treeToBracketVec]
-  rw [zero_add, T.prop] at h1
-  exact h1
+  rwa [zero_add, T.prop] at h1
 
 private theorem treeToBracketVec_bracketVecToTree (n : ℕ) (v : TamariBracketVec n) :
     treeToBracketVec n (bracketVecToTree n v) = v := by
   apply Subtype.ext
   funext i
-  change toBV (fromBVSlice (extendBV v) 0 n) i.val = v.val i
+  dsimp only [treeToBracketVec, bracketVecToTree]
   have h := toBV_fromBVSlice n 0 n (Nat.sub_zero n) (extendBV_isClosedBV v) i.val
-    (by simp only [Nat.sub_zero]; exact i.isLt)
-  simp only [zero_add, extendBV, i.isLt, ↓reduceDIte] at h
-  exact h
+    (by simpa only [Nat.sub_zero] using i.isLt)
+  simpa only [zero_add, extendBV, i.isLt, ↓reduceDIte] using h
 
 private def treeBracketEquiv (n : ℕ) : TamariTreeOfSize n ≃ TamariBracketVec n where
   toFun := treeToBracketVec n
@@ -784,33 +724,23 @@ private theorem toBV_rotRoot (A B C : BinaryTree Unit) (k : ℕ) :
       else
         toBV (.node () (.node () A B) C) k := by
   rcases lt_trichotomy k A.numNodes with hltA | rfl | hgtA
-  · have hne : k ≠ A.numNodes := ne_of_lt hltA
-    simp only [hne, ↓reduceIte]
+  · simp only [ne_of_lt hltA, ↓reduceIte]
     rw [toBV_node_lt hltA, toBV_node_lt (by simp only [BinaryTree.numNodes]; omega),
       toBV_node_lt hltA]
-  · simp only [↓reduceIte]
-    rw [toBV_node_eq]
-    simp only [BinaryTree.numNodes]
+  · simp only [↓reduceIte, toBV_node_eq, BinaryTree.numNodes]
     omega
-  · have hne : k ≠ A.numNodes := ne_of_gt hgtA
-    simp only [hne, ↓reduceIte]
-    rw [toBV_node_gt hgtA]
+  · simp only [ne_of_gt hgtA, ↓reduceIte, toBV_node_gt hgtA]
     rcases lt_trichotomy (k - A.numNodes - 1) B.numNodes with hltB | hEqB | hgtB
     · rw [toBV_node_lt hltB,
-        toBV_node_lt (by simp only [BinaryTree.numNodes]; omega),
-        toBV_node_gt hgtA]
-    · rw [hEqB, toBV_node_eq]
-      have hkEq : k = (BinaryTree.node () A B).numNodes := by
-        simp only [BinaryTree.numNodes]; omega
-      rw [hkEq, toBV_node_eq]
+        toBV_node_lt (by simp only [BinaryTree.numNodes]; omega), toBV_node_gt hgtA]
+    · rw [hEqB, toBV_node_eq,
+        show k = (BinaryTree.node () A B).numNodes by simp only [BinaryTree.numNodes]; omega,
+        toBV_node_eq]
       simp only [BinaryTree.numNodes]
       omega
-    · rw [toBV_node_gt hgtB,
-        toBV_node_gt (by simp only [BinaryTree.numNodes]; omega)]
+    · rw [toBV_node_gt hgtB, toBV_node_gt (by simp only [BinaryTree.numNodes]; omega)]
       simp only [BinaryTree.numNodes]
-      have hsub : k - A.numNodes - 1 - B.numNodes - 1 =
-          k - (A.numNodes + B.numNodes + 1) - 1 := by omega
-      rw [hsub]
+      rw [show k - A.numNodes - 1 - B.numNodes - 1 = k - (A.numNodes + B.numNodes + 1) - 1 by omega]
       omega
 
 private theorem toBV_rotStep_spec {S T : BinaryTree Unit} (h : TamariRotStep S T) :
@@ -824,72 +754,48 @@ private theorem toBV_rotStep_spec {S T : BinaryTree Unit} (h : TamariRotStep S T
       rw [toBV_node_lt (by simp only [BinaryTree.numNodes]; omega), toBV_node_eq]
     have hvp : toBV (.node () (.node () A B) C) (A.numNodes + B.numNodes + 1) =
         A.numNodes + B.numNodes + 1 + C.numNodes := by
-      have hidx : A.numNodes + B.numNodes + 1 = (BinaryTree.node () A B).numNodes := by
-        simp only [BinaryTree.numNodes]
-      rw [hidx, toBV_node_eq]
-    refine ⟨A.numNodes, by simp only [BinaryTree.numNodes]; omega, ?_, ?_⟩
-    · rw [hv]
-      simp only [BinaryTree.numNodes]
-      omega
-    · intro k _
-      rw [hv, hvp]
-      exact toBV_rotRoot A B C k
+      rw [show A.numNodes + B.numNodes + 1 = (BinaryTree.node () A B).numNodes from rfl,
+        toBV_node_eq]
+    refine ⟨A.numNodes, by simp only [BinaryTree.numNodes]; omega,
+      by rw [hv]; simp only [BinaryTree.numNodes]; omega, fun k _ => ?_⟩
+    rw [hv, hvp]
+    exact toBV_rotRoot A B C k
   | @rotLeft L L' R hstep ih =>
     obtain ⟨i, hi, hip, hspec⟩ := ih
     have hsize := tamariRotStep_size hstep
     have hvi : toBV (.node () L R) i = toBV L i := toBV_node_lt hi
     have hvp : toBV (.node () L R) (toBV L i + 1) = toBV L (toBV L i + 1) := toBV_node_lt hip
-    refine ⟨i, by simp only [BinaryTree.numNodes]; omega, ?_, ?_⟩
-    · rw [hvi]
-      simp only [BinaryTree.numNodes]
-      omega
-    · intro k hk
-      rw [hvi, hvp]
-      rcases lt_trichotomy k L.numNodes with hkL | rfl | hkR
-      · rw [toBV_node_lt (hsize ▸ hkL), toBV_node_lt hkL]
-        exact hspec k hkL
-      · have hne : L.numNodes ≠ i := ne_of_gt hi
-        simp only [hne, ↓reduceIte]
-        rw [hsize, toBV_node_eq, ← hsize, toBV_node_eq]
-      · have hne : k ≠ i := by omega
-        simp only [hne, ↓reduceIte]
-        rw [toBV_node_gt (hsize ▸ hkR), toBV_node_gt hkR, ← hsize]
+    refine ⟨i, by simp only [BinaryTree.numNodes]; omega,
+      by rw [hvi]; simp only [BinaryTree.numNodes]; omega, fun k hk => ?_⟩
+    rw [hvi, hvp]
+    rcases lt_trichotomy k L.numNodes with hkL | rfl | hkR
+    · rw [toBV_node_lt (hsize ▸ hkL), toBV_node_lt hkL]
+      exact hspec k hkL
+    · simp only [ne_of_gt hi, ↓reduceIte]
+      rw [hsize, toBV_node_eq, ← hsize, toBV_node_eq]
+    · simp only [show k ≠ i by omega, ↓reduceIte]
+      rw [toBV_node_gt (hsize ▸ hkR), toBV_node_gt hkR, ← hsize]
   | @rotRight L R R' hstep ih =>
     obtain ⟨i, hi, hip, hspec⟩ := ih
     have hsize := tamariRotStep_size hstep
     have hvi : toBV (.node () L R) (L.numNodes + 1 + i) = L.numNodes + 1 + toBV R i := by
-      rw [toBV_node_gt (by omega)]
-      have hsub : L.numNodes + 1 + i - L.numNodes - 1 = i := by omega
-      rw [hsub]
+      rw [toBV_node_gt (by omega), show L.numNodes + 1 + i - L.numNodes - 1 = i by omega]
     have hvp : toBV (.node () L R) (L.numNodes + 1 + toBV R i + 1) =
         L.numNodes + 1 + toBV R (toBV R i + 1) := by
-      rw [toBV_node_gt (by omega)]
-      have hsub : L.numNodes + 1 + toBV R i + 1 - L.numNodes - 1 = toBV R i + 1 := by omega
-      rw [hsub]
-    refine ⟨L.numNodes + 1 + i, by simp only [BinaryTree.numNodes]; omega, ?_, ?_⟩
-    · rw [hvi]
-      simp only [BinaryTree.numNodes]
-      omega
-    · intro k hk
-      rw [hvi, hvp]
-      rcases lt_trichotomy k L.numNodes with hkL | rfl | hkR
-      · have hne : k ≠ L.numNodes + 1 + i := by omega
-        simp only [hne, ↓reduceIte]
-        rw [toBV_node_lt hkL, toBV_node_lt hkL]
-      · have hne : L.numNodes ≠ L.numNodes + 1 + i := by omega
-        simp only [hne, ↓reduceIte]
-        rw [toBV_node_eq, toBV_node_eq, hsize]
-      · rw [toBV_node_gt hkR, toBV_node_gt hkR]
-        have hkR_lt : k - L.numNodes - 1 < R.numNodes := by
-          simp only [BinaryTree.numNodes] at hk; omega
-        rw [hspec _ hkR_lt]
-        by_cases hEq : k = L.numNodes + 1 + i
-        · subst hEq
-          have hsub : L.numNodes + 1 + i - L.numNodes - 1 = i := by omega
-          rw [hsub]
-          simp only [↓reduceIte]
-        · have hEq' : k - L.numNodes - 1 ≠ i := by omega
-          simp only [hEq, hEq', ↓reduceIte]
+      rw [toBV_node_gt (by omega),
+        show L.numNodes + 1 + toBV R i + 1 - L.numNodes - 1 = toBV R i + 1 by omega]
+    refine ⟨L.numNodes + 1 + i, by simp only [BinaryTree.numNodes]; omega,
+      by rw [hvi]; simp only [BinaryTree.numNodes]; omega, fun k hk => ?_⟩
+    rw [hvi, hvp]
+    rcases lt_trichotomy k L.numNodes with hkL | rfl | hkR
+    · simp only [show k ≠ L.numNodes + 1 + i by omega, ↓reduceIte, toBV_node_lt hkL]
+    · simp only [show L.numNodes ≠ L.numNodes + 1 + i by omega, ↓reduceIte, toBV_node_eq, hsize]
+    · rw [toBV_node_gt hkR, toBV_node_gt hkR,
+        hspec _ (by simp only [BinaryTree.numNodes] at hk; omega)]
+      by_cases hEq : k = L.numNodes + 1 + i
+      · subst hEq
+        simp only [show L.numNodes + 1 + i - L.numNodes - 1 = i by omega, ↓reduceIte]
+      · simp only [hEq, show k - L.numNodes - 1 ≠ i by omega, ↓reduceIte]
 
 private theorem toBV_le_of_rotStep {S T : BinaryTree Unit} (h : TamariRotStep S T)
     (k : ℕ) (hk : k < S.numNodes) :
@@ -898,7 +804,7 @@ private theorem toBV_le_of_rotStep {S T : BinaryTree Unit} (h : TamariRotStep S 
   rw [hspec k hk]
   split_ifs with heq
   · subst heq
-    have hb := (toBV_bounds S (toBV S k + 1) hip).1
+    have := (toBV_bounds S (toBV S k + 1) hip).1
     omega
   · exact le_rfl
 
@@ -907,9 +813,8 @@ private theorem toBV_le_of_tamariLe {S T : BinaryTree Unit} (h : TamariLe S T) :
   induction h with
   | refl => exact ⟨rfl, fun _ _ => le_rfl⟩
   | @tail B C _ hstep ih =>
-    have hs := tamariRotStep_size hstep
-    refine ⟨ih.1.trans hs, fun k hk => le_trans (ih.2 k hk) ?_⟩
-    exact toBV_le_of_rotStep hstep k (ih.1 ▸ hk)
+    exact ⟨ih.1.trans (tamariRotStep_size hstep),
+      fun k hk => (ih.2 k hk).trans (toBV_le_of_rotStep hstep k (ih.1 ▸ hk))⟩
 
 private theorem exists_rotStep_at_eq (T : BinaryTree Unit) :
     ∀ i < T.numNodes,
@@ -919,10 +824,7 @@ private theorem exists_rotStep_at_eq (T : BinaryTree Unit) :
         ∀ k < T.numNodes,
           toBV T' k = if k = i then toBV T (toBV T i + 1) else toBV T k := by
   induction T with
-  | nil =>
-    intro i hi
-    simp only [BinaryTree.numNodes] at hi
-    omega
+  | nil => intro i hi; simp only [BinaryTree.numNodes] at hi; omega
   | node u L R ihL ihR =>
     cases u
     intro i hi hip hmin
@@ -931,20 +833,17 @@ private theorem exists_rotStep_at_eq (T : BinaryTree Unit) :
       have hvi_lt : toBV L i < L.numNodes := (toBV_bounds L i hiL).2
       by_cases hstrict : toBV L i + 1 < L.numNodes
       · have hminL : ∀ q < i, toBV L q ≠ toBV L i := fun q hq => by
-          have h1 := hmin q hq
-          rwa [toBV_node_lt (lt_trans hq hiL), hvi] at h1
+          simpa only [toBV_node_lt (lt_trans hq hiL), hvi] using hmin q hq
         obtain ⟨L', hstep, hsize, hspec⟩ := ihL i hiL hstrict hminL
-        refine ⟨.node () L' R, .rotLeft R hstep, by simp only [BinaryTree.numNodes]; omega, ?_⟩
-        intro k hk
+        refine ⟨.node () L' R, .rotLeft R hstep, by simp only [BinaryTree.numNodes]; omega,
+          fun k hk => ?_⟩
         rw [hvi, toBV_node_lt hstrict]
         rcases lt_trichotomy k L.numNodes with hkL | rfl | hkR
         · rw [toBV_node_lt (by omega), toBV_node_lt hkL]
           exact hspec k hkL
-        · have hne : L.numNodes ≠ i := ne_of_gt hiL
-          simp only [hne, ↓reduceIte]
+        · simp only [ne_of_gt hiL, ↓reduceIte]
           rw [← hsize, toBV_node_eq, hsize, toBV_node_eq]
-        · have hne : k ≠ i := by omega
-          simp only [hne, ↓reduceIte]
+        · simp only [show k ≠ i by omega, ↓reduceIte]
           rw [toBV_node_gt (by omega), toBV_node_gt hkR, hsize]
       · have hvi_eq : toBV L i = L.numNodes - 1 := by omega
         cases L with
@@ -955,30 +854,21 @@ private theorem exists_rotStep_at_eq (T : BinaryTree Unit) :
             toBV_node_eq A B
           have hiA : i = A.numNodes := by
             rcases lt_trichotomy i A.numNodes with hlt | heq | hgt
-            · have h1 : toBV (.node () A B) i = toBV A i := toBV_node_lt hlt
-              have h2 := (toBV_bounds A i hlt).2
+            · have := (toBV_bounds A i hlt).2
+              rw [toBV_node_lt hlt] at hvi_eq
               simp only [BinaryTree.numNodes] at hvi_eq
-              rw [h1] at hvi_eq
               omega
             · exact heq
             · have h1 := hmin A.numNodes hgt
-              rw [toBV_node_lt (by simp only [BinaryTree.numNodes]; omega),
-                hvi, hrootA] at h1
+              rw [toBV_node_lt (by simp only [BinaryTree.numNodes]; omega), hvi, hrootA] at h1
               simp only [BinaryTree.numNodes] at hvi_eq
               omega
           subst hiA
           refine ⟨.node () A (.node () B R), .rotRoot A B R,
-            by simp only [BinaryTree.numNodes]; omega, ?_⟩
-          intro k _
-          have hvp : toBV (.node () (.node () A B) R)
-              (toBV (.node () (.node () A B) R) A.numNodes + 1) =
-              A.numNodes + B.numNodes + 1 + R.numNodes := by
-            rw [hvi, hrootA]
-            have hidx : A.numNodes + B.numNodes + 1 =
-                (BinaryTree.node () A B).numNodes := by
-              simp only [BinaryTree.numNodes]
-            rw [hidx, toBV_node_eq]
-          rw [hvp]
+            by simp only [BinaryTree.numNodes]; omega, fun k _ => ?_⟩
+          rw [hvi, hrootA,
+            show A.numNodes + B.numNodes + 1 = (BinaryTree.node () A B).numNodes from rfl,
+            toBV_node_eq]
           exact toBV_rotRoot A B R k
     · rw [toBV_node_eq] at hip
       simp only [BinaryTree.numNodes] at hip
@@ -988,43 +878,30 @@ private theorem exists_rotStep_at_eq (T : BinaryTree Unit) :
       have hvi : toBV (.node () L R) i = L.numNodes + 1 + toBV R (i - L.numNodes - 1) :=
         toBV_node_gt hiR
       have hipR : toBV R (i - L.numNodes - 1) + 1 < R.numNodes := by
-        rw [hvi] at hip
-        simp only [BinaryTree.numNodes] at hip
-        omega
-      have hminR : ∀ q < i - L.numNodes - 1,
-          toBV R q ≠ toBV R (i - L.numNodes - 1) := by
-        intro q hq hEq
-        have h1 := hmin (L.numNodes + 1 + q) (by omega)
-        rw [toBV_node_gt (by omega), hvi] at h1
-        have hsub : L.numNodes + 1 + q - L.numNodes - 1 = q := by omega
-        rw [hsub, hEq] at h1
-        exact h1 rfl
+        rw [hvi] at hip; simp only [BinaryTree.numNodes] at hip; omega
+      have hminR : ∀ q < i - L.numNodes - 1, toBV R q ≠ toBV R (i - L.numNodes - 1) :=
+        fun q hq hEq => by
+          have h1 := hmin (L.numNodes + 1 + q) (by omega)
+          rw [toBV_node_gt (by omega), hvi,
+            show L.numNodes + 1 + q - L.numNodes - 1 = q by omega, hEq] at h1
+          exact h1 rfl
       obtain ⟨R', hstep, hsize, hspec⟩ := ihR (i - L.numNodes - 1) hiR_lt hipR hminR
-      refine ⟨.node () L R', .rotRight L hstep, by simp only [BinaryTree.numNodes]; omega, ?_⟩
-      intro k hk
+      refine ⟨.node () L R', .rotRight L hstep, by simp only [BinaryTree.numNodes]; omega,
+        fun k hk => ?_⟩
       have hvp : toBV (.node () L R) (toBV (.node () L R) i + 1) =
           L.numNodes + 1 + toBV R (toBV R (i - L.numNodes - 1) + 1) := by
-        rw [hvi, toBV_node_gt (by omega)]
-        have hsub : L.numNodes + 1 + toBV R (i - L.numNodes - 1) + 1 -
-            L.numNodes - 1 = toBV R (i - L.numNodes - 1) + 1 := by omega
-        rw [hsub]
+        rw [hvi, toBV_node_gt (by omega),
+          show L.numNodes + 1 + toBV R (i - L.numNodes - 1) + 1 - L.numNodes - 1 =
+            toBV R (i - L.numNodes - 1) + 1 by omega]
       rw [hvp]
       rcases lt_trichotomy k L.numNodes with hkL | rfl | hkR
-      · have hne : k ≠ i := by omega
-        simp only [hne, ↓reduceIte]
-        rw [toBV_node_lt hkL, toBV_node_lt hkL]
-      · have hne : L.numNodes ≠ i := ne_of_lt hiR
-        simp only [hne, ↓reduceIte]
-        rw [toBV_node_eq, toBV_node_eq, hsize]
-      · rw [toBV_node_gt hkR, toBV_node_gt hkR]
-        have hkR_lt : k - L.numNodes - 1 < R.numNodes := by
-          simp only [BinaryTree.numNodes] at hk; omega
-        rw [hspec _ hkR_lt]
+      · simp only [show k ≠ i by omega, ↓reduceIte, toBV_node_lt hkL]
+      · simp only [ne_of_lt hiR, ↓reduceIte, toBV_node_eq, hsize]
+      · rw [toBV_node_gt hkR, toBV_node_gt hkR,
+          hspec _ (by simp only [BinaryTree.numNodes] at hk; omega)]
         by_cases hEq : k = i
-        · subst hEq
-          simp only [↓reduceIte]
-        · have hEq' : k - L.numNodes - 1 ≠ i - L.numNodes - 1 := by omega
-          simp only [hEq, hEq', ↓reduceIte]
+        · subst hEq; simp only [↓reduceIte]
+        · simp only [hEq, show k - L.numNodes - 1 ≠ i - L.numNodes - 1 by omega, ↓reduceIte]
 
 private theorem tamariLe_of_treeToBracketVec_le {n : ℕ} :
     ∀ d (S T : TamariTreeOfSize n),
@@ -1036,17 +913,12 @@ private theorem tamariLe_of_treeToBracketVec_le {n : ℕ} :
   | ind d ih =>
     intro S T hle hd
     by_cases hEq : treeToBracketVec n S = treeToBracketVec n T
-    · have hST : S = T := (treeBracketEquiv n).injective hEq
-      rw [hST]
+    · rw [(treeBracketEquiv n).injective hEq]
       exact Relation.ReflTransGen.refl
     · have hex : ∃ k, ∃ hk : k < n,
           (treeToBracketVec n S).val ⟨k, hk⟩ < (treeToBracketVec n T).val ⟨k, hk⟩ := by
-        by_contra hno
-        push Not at hno
-        apply hEq
-        apply Subtype.ext
-        funext j
-        exact le_antisymm (hle j) (hno j.val j.isLt)
+        by_contra! hno
+        exact hEq (Subtype.ext (funext fun j => le_antisymm (hle j) (hno j.val j.isLt)))
       let i : ℕ := Nat.find hex
       have hi_spec : ∃ hk : i < n,
           (treeToBracketVec n S).val ⟨i, hk⟩ < (treeToBracketVec n T).val ⟨i, hk⟩ :=
@@ -1054,67 +926,49 @@ private theorem tamariLe_of_treeToBracketVec_le {n : ℕ} :
       obtain ⟨hi_lt, hi_strict⟩ := hi_spec
       have hi_min : ∀ q (hq : q < i),
           (treeToBracketVec n S).val ⟨q, lt_trans hq hi_lt⟩ =
-            (treeToBracketVec n T).val ⟨q, lt_trans hq hi_lt⟩ := by
-        intro q hq
+            (treeToBracketVec n T).val ⟨q, lt_trans hq hi_lt⟩ := fun q hq => by
         have hnot := Nat.find_min hex hq
         push Not at hnot
         exact le_antisymm (hle ⟨q, lt_trans hq hi_lt⟩) (hnot (lt_trans hq hi_lt))
       have hvi_lt : toBV S.val i < (treeToBracketVec n T).val ⟨i, hi_lt⟩ := hi_strict
       have hip : toBV S.val i + 1 < S.val.numNodes := by
-        have hTlt := ((treeToBracketVec n T).prop.1 ⟨i, hi_lt⟩).2
-        rw [S.prop]
+        have := ((treeToBracketVec n T).prop.1 ⟨i, hi_lt⟩).2
+        have := S.prop
         omega
-      have hminS : ∀ q < i, toBV S.val q ≠ toBV S.val i := by
-        intro q hq hEqBV
+      have hminS : ∀ q < i, toBV S.val q ≠ toBV S.val i := fun q hq hEqBV => by
         have hq_lt : q < n := lt_trans hq hi_lt
-        have hTq : (treeToBracketVec n T).val ⟨q, hq_lt⟩ = toBV S.val i := by
-          rw [← hi_min q hq]
-          exact hEqBV
-        have hle_qi : (⟨q, hq_lt⟩ : Fin n) ≤ ⟨i, hi_lt⟩ := le_of_lt hq
-        have hi_le_Tq : i ≤ (treeToBracketVec n T).val ⟨q, hq_lt⟩ := by
-          rw [hTq]
-          exact (toBV_bounds S.val i (by rw [S.prop]; exact hi_lt)).1
-        have hnest := (treeToBracketVec n T).prop.2 ⟨q, hq_lt⟩ ⟨i, hi_lt⟩ hle_qi hi_le_Tq
-        rw [hTq] at hnest
+        have hTq : (treeToBracketVec n T).val ⟨q, hq_lt⟩ = toBV S.val i :=
+          (hi_min q hq).symm.trans hEqBV
+        have hnest := (treeToBracketVec n T).prop.2 ⟨q, hq_lt⟩ ⟨i, hi_lt⟩ (le_of_lt hq)
+          (hTq.symm ▸ (toBV_bounds S.val i (S.prop.symm ▸ hi_lt)).1)
         omega
       obtain ⟨S'val, hstep, hS'size, hS'bv⟩ :=
-        exists_rotStep_at_eq S.val i (by rw [S.prop]; exact hi_lt) hip hminS
+        exists_rotStep_at_eq S.val i (S.prop.symm ▸ hi_lt) hip hminS
       let S' : TamariTreeOfSize n := ⟨S'val, hS'size.trans S.prop⟩
-      have hS'le : treeToBracketVec n S' ≤ treeToBracketVec n T := by
-        intro j
-        change toBV S'val j.val ≤ (treeToBracketVec n T).val j
-        rw [hS'bv j.val (by rw [S.prop]; exact j.isLt)]
+      have hS'le : treeToBracketVec n S' ≤ treeToBracketVec n T := fun j => by
+        dsimp only [treeToBracketVec, S']
+        rw [hS'bv j.val (S.prop.symm ▸ j.isLt)]
         split_ifs with hj
-        · have hj_fin : j = ⟨i, hi_lt⟩ := Fin.ext hj
-          rw [hj_fin]
-          have hp_lt : toBV S.val i + 1 < n := by have hS := S.prop; omega
-          have hp_le_T : toBV S.val (toBV S.val i + 1) ≤
-              (treeToBracketVec n T).val ⟨toBV S.val i + 1, hp_lt⟩ :=
-            hle ⟨toBV S.val i + 1, hp_lt⟩
-          have hT_nest : (treeToBracketVec n T).val ⟨toBV S.val i + 1, hp_lt⟩ ≤
-              (treeToBracketVec n T).val ⟨i, hi_lt⟩ := by
-            have hbi := (toBV_bounds S.val i (by rw [S.prop]; exact hi_lt)).1
-            exact (treeToBracketVec n T).prop.2 ⟨i, hi_lt⟩ ⟨toBV S.val i + 1, hp_lt⟩
-              (by change i ≤ toBV S.val i + 1; omega) (by change toBV S.val i + 1 ≤ _; omega)
-          exact le_trans hp_le_T hT_nest
+        · rw [show j = ⟨i, hi_lt⟩ from Fin.ext hj]
+          have hp_lt : toBV S.val i + 1 < n := by have := S.prop; omega
+          have hbi := (toBV_bounds S.val i (S.prop.symm ▸ hi_lt)).1
+          exact (hle ⟨toBV S.val i + 1, hp_lt⟩).trans
+            ((treeToBracketVec n T).prop.2 ⟨i, hi_lt⟩ ⟨toBV S.val i + 1, hp_lt⟩
+              (Fin.mk_le_mk.mpr (by omega)) (by dsimp only [Fin.val_mk]; omega))
         · exact hle j
       have hd_lt :
           (∑ j : Fin n, ((treeToBracketVec n T).val j - (treeToBracketVec n S').val j)) < d := by
         rw [← hd]
         refine Finset.sum_lt_sum (fun j _ => ?_) ⟨⟨i, hi_lt⟩, Finset.mem_univ _, ?_⟩
-        · change (treeToBracketVec n T).val j - toBV S'val j.val ≤
-            (treeToBracketVec n T).val j - (treeToBracketVec n S).val j
-          have hge : (treeToBracketVec n S).val j ≤ toBV S'val j.val :=
-            toBV_le_of_rotStep hstep j.val (by rw [S.prop]; exact j.isLt)
+        · have hge := toBV_le_of_rotStep hstep j.val (S.prop.symm ▸ j.isLt)
+          dsimp only [treeToBracketVec, S']
           omega
-        · change (treeToBracketVec n T).val ⟨i, hi_lt⟩ - toBV S'val i <
-            (treeToBracketVec n T).val ⟨i, hi_lt⟩ - toBV S.val i
-          rw [hS'bv i (by rw [S.prop]; exact hi_lt)]
+        · dsimp only [treeToBracketVec, S'] at hi_strict ⊢
+          rw [hS'bv i (S.prop.symm ▸ hi_lt)]
           simp only [↓reduceIte]
-          have hbp := (toBV_bounds S.val (toBV S.val i + 1) hip).1
+          have := (toBV_bounds S.val (toBV S.val i + 1) hip).1
           omega
-      have htail := ih _ hd_lt S' T hS'le rfl
-      exact Relation.ReflTransGen.head hstep htail
+      exact Relation.ReflTransGen.head hstep (ih _ hd_lt S' T hS'le rfl)
 
 private theorem tamariLe_iff_treeToBracketVec_le {n : ℕ} (S T : TamariTreeOfSize n) :
     TamariLe S.val T.val ↔ treeToBracketVec n S ≤ treeToBracketVec n T := by
@@ -1200,19 +1054,20 @@ private theorem toBV_rightCombTree (n : ℕ) : ∀ k < n, toBV (rightCombTree n)
     exact le_inf ((tamariLe_iff_treeToBracketVec_le U S).mp hUS)
       ((tamariLe_iff_treeToBracketVec_le U T).mp hUT))
 
+/-- Bounded-order structure on `TamariTreeOfSize n` (`⊥ = leftCombTree n`,
+`⊤ = rightCombTree n`). -/
 @[no_expose] instance instBoundedOrderTamariTreeOfSize (n : ℕ) :
     BoundedOrder (TamariTreeOfSize n) where
   bot := ⟨leftCombTree n, leftCombTree_numNodes n⟩
-  bot_le S := (tamariLe_iff_treeToBracketVec_le _ _).mpr (fun i => by
-    change toBV (leftCombTree n) i.val ≤ (treeToBracketVec n S).val i
+  bot_le S := (tamariLe_iff_treeToBracketVec_le _ _).mpr fun i => by
+    dsimp only [treeToBracketVec]
     rw [toBV_leftCombTree n i.val i.isLt]
-    exact ((treeToBracketVec n S).prop.1 i).1)
+    exact ((treeToBracketVec n S).prop.1 i).1
   top := ⟨rightCombTree n, rightCombTree_numNodes n⟩
-  le_top S := (tamariLe_iff_treeToBracketVec_le _ _).mpr (fun i => by
-    change (treeToBracketVec n S).val i ≤ toBV (rightCombTree n) i.val
+  le_top S := (tamariLe_iff_treeToBracketVec_le _ _).mpr fun i => by
+    dsimp only [treeToBracketVec]
     rw [toBV_rightCombTree n i.val i.isLt]
-    have hlt := ((treeToBracketVec n S).prop.1 i).2
-    omega)
+    exact Nat.le_sub_one_of_lt ((treeToBracketVec n S).prop.1 i).2
 
 /-- S. Huang and D. Tamari's computable order isomorphism `TamariTreeOfSize n ≃o TamariBracketVec n`
 (1972). -/
@@ -1239,9 +1094,8 @@ theorem huangTamariOrderIso_symm_apply {n : ℕ} (v : TamariBracketVec n) :
 theorem treeToBracketVec_inf {n : ℕ} (S T : TamariTreeOfSize n) (i : Fin n) :
     (treeToBracketVec n (S ⊓ T)).val i =
       min ((treeToBracketVec n S).val i) ((treeToBracketVec n T).val i) := by
-  change (treeToBracketVec n (bracketVecToTree n
-    (treeToBracketVec n S ⊓ treeToBracketVec n T))).val i = _
-  rw [treeToBracketVec_bracketVecToTree]
+  rw [show S ⊓ T = bracketVecToTree n (treeToBracketVec n S ⊓ treeToBracketVec n T) from rfl,
+    treeToBracketVec_bracketVecToTree]
   rfl
 
 /-- The bottom element of `TamariTreeOfSize n` is the left comb tree `leftCombTree n`. -/
@@ -1523,76 +1377,48 @@ theorem tamariRotStep_iff_covBy {n : ℕ} (S T : TamariTreeOfSize n) :
     TamariRotStep S.val T.val ↔ S ⋖ T := by
   constructor
   · intro hstep
-    have hle : S ≤ T := Relation.ReflTransGen.single hstep
-    have hne : S ≠ T := fun h => tamariRotStep_ne hstep (congrArg Subtype.val h)
-    refine ⟨lt_of_le_of_ne hle hne, fun U hSU hUT => ?_⟩
+    refine ⟨lt_of_le_of_ne (Relation.ReflTransGen.single hstep)
+      fun h => tamariRotStep_ne hstep (congrArg Subtype.val h), fun U hSU hUT => ?_⟩
     obtain ⟨i, hi, hip, hspec⟩ := toBV_rotStep_spec hstep
-    have hi_lt : i < n := by rw [← S.prop]; exact hi
+    have hi_lt : i < n := S.prop ▸ hi
     have hS_le_U := (tamariLe_iff_treeToBracketVec_le S U).mp hSU.le
     have hU_le_T := (tamariLe_iff_treeToBracketVec_le U T).mp hUT.le
+    have hT_off : ∀ j : Fin n, j.val ≠ i →
+        (treeToBracketVec n T).val j = (treeToBracketVec n S).val j := fun j hj => by
+      dsimp only [treeToBracketVec]
+      rw [hspec j.val (S.prop.symm ▸ j.isLt)]
+      simp only [hj, ↓reduceIte]
     have hU_eq_off : ∀ j : Fin n, j.val ≠ i →
-        (treeToBracketVec n U).val j = (treeToBracketVec n S).val j := by
-      intro j hj
-      have hTj : (treeToBracketVec n T).val j = (treeToBracketVec n S).val j := by
-        change toBV T.val j.val = toBV S.val j.val
-        rw [hspec j.val (by rw [S.prop]; exact j.isLt)]
-        simp only [hj, ↓reduceIte]
-      exact le_antisymm (hTj ▸ hU_le_T j) (hS_le_U j)
+        (treeToBracketVec n U).val j = (treeToBracketVec n S).val j :=
+      fun j hj => le_antisymm (hT_off j hj ▸ hU_le_T j) (hS_le_U j)
     have hU_strict :
         (treeToBracketVec n S).val ⟨i, hi_lt⟩ < (treeToBracketVec n U).val ⟨i, hi_lt⟩ := by
-      by_contra hnot
-      push Not at hnot
-      have hUi_eq : (treeToBracketVec n U).val ⟨i, hi_lt⟩ =
-          (treeToBracketVec n S).val ⟨i, hi_lt⟩ :=
-        le_antisymm hnot (hS_le_U ⟨i, hi_lt⟩)
-      have hbv : treeToBracketVec n U = treeToBracketVec n S := by
-        apply Subtype.ext
-        funext j
-        by_cases hj : j.val = i
-        · have hj' : j = ⟨i, hi_lt⟩ := Fin.ext hj
-          rw [hj', hUi_eq]
-        · exact hU_eq_off j hj
-      exact hSU.ne' ((treeBracketEquiv n).injective hbv)
-    have hp_lt : toBV S.val i + 1 < n := by have hS := S.prop; omega
+      by_contra! hnot
+      have hUi_eq := le_antisymm hnot (hS_le_U ⟨i, hi_lt⟩)
+      exact hSU.ne' <| (treeBracketEquiv n).injective <| Subtype.ext <| funext fun j =>
+        if hj : j.val = i then (Fin.ext hj : j = ⟨i, hi_lt⟩) ▸ hUi_eq else hU_eq_off j hj
+    have hp_lt : toBV S.val i + 1 < n := by have := S.prop; omega
     have hbi := (toBV_bounds S.val i hi).1
-    have hp_ne_i : toBV S.val i + 1 ≠ i := by omega
-    have hUp : (treeToBracketVec n U).val ⟨toBV S.val i + 1, hp_lt⟩ =
-        toBV S.val (toBV S.val i + 1) :=
-      hU_eq_off ⟨toBV S.val i + 1, hp_lt⟩ hp_ne_i
+    have hUp := hU_eq_off ⟨toBV S.val i + 1, hp_lt⟩ (by dsimp only; omega)
     have hnest := (treeToBracketVec n U).prop.2 ⟨i, hi_lt⟩ ⟨toBV S.val i + 1, hp_lt⟩
-      (by change i ≤ toBV S.val i + 1; omega)
-      (by change toBV S.val i + 1 ≤ (treeToBracketVec n U).val ⟨i, hi_lt⟩; exact hU_strict)
+      (Fin.mk_le_mk.mpr (by omega)) hU_strict
     rw [hUp] at hnest
     have hTi : (treeToBracketVec n T).val ⟨i, hi_lt⟩ = toBV S.val (toBV S.val i + 1) := by
-      change toBV T.val i = _
+      dsimp only [treeToBracketVec]
       rw [hspec i hi]
       simp only [↓reduceIte]
-    have hbvT : treeToBracketVec n U = treeToBracketVec n T := by
-      apply Subtype.ext
-      funext j
-      by_cases hj : j.val = i
-      · have hj' : j = ⟨i, hi_lt⟩ := Fin.ext hj
-        rw [hj', hTi]
-        exact le_antisymm (hTi ▸ hU_le_T ⟨i, hi_lt⟩) hnest
-      · rw [hU_eq_off j hj]
-        change toBV S.val j.val = toBV T.val j.val
-        rw [hspec j.val (by rw [S.prop]; exact j.isLt)]
-        simp only [hj, ↓reduceIte]
-    exact hUT.ne ((treeBracketEquiv n).injective hbvT)
+    exact hUT.ne <| (treeBracketEquiv n).injective <| Subtype.ext <| funext fun j =>
+      if hj : j.val = i then
+        (Fin.ext hj : j = ⟨i, hi_lt⟩) ▸ hTi.symm ▸ le_antisymm (hTi ▸ hU_le_T ⟨i, hi_lt⟩) hnest
+      else (hU_eq_off j hj).trans (hT_off j hj).symm
   · rintro ⟨hST, hcov⟩
-    have hle : TamariLe S.val T.val := hST.le
-    rcases Relation.ReflTransGen.cases_tail hle with hEq | ⟨U, hSU, hUT_step⟩
+    rcases Relation.ReflTransGen.cases_tail hST.le with hEq | ⟨U, hSU, hUT_step⟩
     · exact absurd (Subtype.ext hEq.symm) hST.ne
-    · have hU_size : U.numNodes = n := (tamariRotStep_size hUT_step).trans T.prop
-      let U' : TamariTreeOfSize n := ⟨U, hU_size⟩
+    · let U' : TamariTreeOfSize n := ⟨U, (tamariRotStep_size hUT_step).trans T.prop⟩
       by_cases hEq : S = U'
-      · rw [hEq]
-        exact hUT_step
-      · exfalso
-        have hSU_lt : S < U' := lt_of_le_of_ne hSU hEq
-        have hUT_lt : U' < T := lt_of_le_of_ne (Relation.ReflTransGen.single hUT_step)
-          (fun h => tamariRotStep_ne hUT_step (congrArg Subtype.val h))
-        exact hcov hSU_lt hUT_lt
+      · exact hEq ▸ hUT_step
+      · exact (hcov (lt_of_le_of_ne hSU hEq) (lt_of_le_of_ne (Relation.ReflTransGen.single hUT_step)
+          fun h => tamariRotStep_ne hUT_step (congrArg Subtype.val h))).elim
 
 /-- J. D. Stasheff's (1963) `(n - 1)`-regularity of the
 associahedron 1-skeleton: every `n`-node tree has `outDeg + inDeg = n - 1` (including `n = 0`,
@@ -1607,54 +1433,38 @@ theorem two_mul_card_tamariCoverEdges (n : ℕ) :
     2 * (tamariCoverEdges n).card = (n - 1) * catalan n := by
   have hcard_out :
       (tamariCoverEdges n).card = ∑ S : TamariTreeOfSize n, (tamariOutNeighbors S).card := by
-    unfold tamariCoverEdges
-    rw [Finset.card_biUnion]
-    · refine Finset.sum_congr rfl fun S _ => ?_
-      rw [Finset.card_map]
-    · intro S₁ _ S₂ _ hne
-      dsimp only [Function.onFun]
-      rw [Finset.disjoint_left]
-      intro e he1 he2
-      simp only [Finset.mem_map] at he1 he2
-      obtain ⟨_, _, rfl⟩ := he1
-      obtain ⟨_, _, hEq⟩ := he2
+    rw [tamariCoverEdges, Finset.card_biUnion]
+    · exact Finset.sum_congr rfl fun S _ => Finset.card_map _
+    · refine fun S₁ _ S₂ _ hne => Finset.disjoint_left.mpr fun e he1 he2 => ?_
+      obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp he1
+      obtain ⟨_, _, hEq⟩ := Finset.mem_map.mp he2
       exact hne (Prod.mk.inj hEq).1.symm
   have hcover_eq_in : tamariCoverEdges n =
       Finset.univ.biUnion fun T : TamariTreeOfSize n =>
         (tamariInNeighbors T).map ⟨fun S => (S, T), fun _ _ h => (Prod.mk.inj h).1⟩ := by
     ext ⟨S, T⟩
-    rw [mem_tamariCoverEdges_iff]
-    simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_map]
-    constructor
-    · intro h
-      exact ⟨T, S, (mem_tamariInNeighbors_iff S T).mpr h, rfl⟩
-    · rintro ⟨T', S', hS', hEq⟩
-      have hS : S' = S := (Prod.mk.inj hEq).1
-      have hT : T' = T := (Prod.mk.inj hEq).2
-      rw [← hS, ← hT]
-      exact (mem_tamariInNeighbors_iff S' T').mp hS'
+    simp only [mem_tamariCoverEdges_iff, Finset.mem_biUnion, Finset.mem_univ, true_and,
+      Finset.mem_map]
+    refine ⟨fun h => ⟨T, S, (mem_tamariInNeighbors_iff S T).mpr h, rfl⟩, ?_⟩
+    rintro ⟨T', S', hS', hEq⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
+    exact (mem_tamariInNeighbors_iff S' T').mp hS'
   have hcard_in :
       (tamariCoverEdges n).card = ∑ T : TamariTreeOfSize n, (tamariInNeighbors T).card := by
     rw [hcover_eq_in, Finset.card_biUnion]
-    · refine Finset.sum_congr rfl fun T _ => ?_
-      rw [Finset.card_map]
-    · intro T₁ _ T₂ _ hne
-      dsimp only [Function.onFun]
-      rw [Finset.disjoint_left]
-      intro e he1 he2
-      simp only [Finset.mem_map] at he1 he2
-      obtain ⟨_, _, rfl⟩ := he1
-      obtain ⟨_, _, hEq⟩ := he2
+    · exact Finset.sum_congr rfl fun T _ => Finset.card_map _
+    · refine fun T₁ _ T₂ _ hne => Finset.disjoint_left.mpr fun e he1 he2 => ?_
+      obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp he1
+      obtain ⟨_, _, hEq⟩ := Finset.mem_map.mp he2
       exact hne (Prod.mk.inj hEq).2.symm
-  calc
-    2 * (tamariCoverEdges n).card
-        = (tamariCoverEdges n).card + (tamariCoverEdges n).card := Nat.two_mul _
+  calc 2 * (tamariCoverEdges n).card
+      = (tamariCoverEdges n).card + (tamariCoverEdges n).card := Nat.two_mul _
     _ = ∑ T : TamariTreeOfSize n, ((tamariOutNeighbors T).card + (tamariInNeighbors T).card) := by
-      rw [Finset.sum_add_distrib, ← hcard_out, ← hcard_in]
+        rw [Finset.sum_add_distrib, ← hcard_out, ← hcard_in]
     _ = ∑ _T : TamariTreeOfSize n, (n - 1) :=
-      Finset.sum_congr rfl fun T _ => card_tamariOutNeighbors_add_inNeighbors T
+        Finset.sum_congr rfl fun T _ => card_tamariOutNeighbors_add_inNeighbors T
     _ = (n - 1) * Fintype.card (TamariTreeOfSize n) := by
-      rw [Finset.sum_const_nat (fun _ _ => rfl), Finset.card_univ, mul_comm]
+        rw [Finset.sum_const_nat (fun _ _ => rfl), Finset.card_univ, mul_comm]
     _ = (n - 1) * catalan n := by rw [card_tamariTreeOfSize]
 
 /-! #### Sharp pentagon `N_5` dichotomy (`IsModularLattice` and distributivity) -/
@@ -1662,28 +1472,20 @@ theorem two_mul_card_tamariCoverEdges (n : ℕ) :
 private theorem tamariBracketVec_linear_of_le_two {n : ℕ} (hn : n ≤ 2)
     (u v : TamariBracketVec n) : u ≤ v ∨ v ≤ u := by
   by_cases h0 : 0 < n
-  · have hcoord : ∀ a b : TamariBracketVec n, a.val ⟨0, h0⟩ ≤ b.val ⟨0, h0⟩ → a ≤ b := by
-      intro a b hab i
-      have hi_lt := i.isLt
-      rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
-      · exact (Fin.ext hi0 : i = ⟨0, h0⟩) ▸ hab
-      · have ha := a.prop.1 i
-        have hb := b.prop.1 i
-        omega
-    rcases le_total (u.val ⟨0, h0⟩) (v.val ⟨0, h0⟩) with h | h
-    · exact Or.inl (hcoord u v h)
-    · exact Or.inr (hcoord v u h)
+  · have hcoord : ∀ a b : TamariBracketVec n, a.val ⟨0, h0⟩ ≤ b.val ⟨0, h0⟩ → a ≤ b :=
+      fun a b hab i => by
+        rcases Nat.eq_zero_or_pos i.val with hi0 | hipos
+        · exact (Fin.ext hi0 : i = ⟨0, h0⟩) ▸ hab
+        · have := a.prop.1 i; have := b.prop.1 i; have := i.isLt; omega
+    exact (le_total (u.val ⟨0, h0⟩) (v.val ⟨0, h0⟩)).imp (hcoord u v) (hcoord v u)
   · exact Or.inl fun i => by have := i.isLt; omega
 
 private theorem tamari_distributive_of_le_two {n : ℕ} (hn : n ≤ 2)
     (x y z : TamariTreeOfSize n) :
     x ⊓ (y ⊔ z) = (x ⊓ y) ⊔ (x ⊓ z) := by
-  have htot : ∀ a b : TamariTreeOfSize n, a ≤ b ∨ b ≤ a := fun a b => by
-    rcases tamariBracketVec_linear_of_le_two hn (treeToBracketVec n a) (treeToBracketVec n b)
-      with h | h
-    · exact Or.inl ((tamariLe_iff_treeToBracketVec_le a b).mpr h)
-    · exact Or.inr ((tamariLe_iff_treeToBracketVec_le b a).mpr h)
-  rcases htot y z with hyz | hzy
+  rcases (tamariBracketVec_linear_of_le_two hn (treeToBracketVec n y) (treeToBracketVec n z)).imp
+      (tamariLe_iff_treeToBracketVec_le y z).mpr (tamariLe_iff_treeToBracketVec_le z y).mpr with
+    hyz | hzy
   · rw [sup_eq_right.mpr hyz, sup_eq_right.mpr (inf_le_inf_left x hyz)]
   · rw [sup_eq_left.mpr hzy, sup_eq_left.mpr (inf_le_inf_left x hzy)]
 
@@ -1692,8 +1494,7 @@ private theorem tamari_not_modular_of_three_le {n : ℕ} (hn : 3 ≤ n) :
   intro hmod
   let mkBV (a b c : ℕ) (hvalid : IsTamariBracketVec n
       (fun i : Fin n => if i.val = 0 then a else if i.val = 1 then b else if i.val = 2 then c
-        else i.val)) : TamariBracketVec n :=
-    ⟨_, hvalid⟩
+        else i.val)) : TamariBracketVec n := ⟨_, hvalid⟩
   let bx : TamariBracketVec n := mkBV 1 1 2
     ⟨fun i => by dsimp only; have := i.isLt; split_ifs <;> omega,
       fun i j hij hji => by
@@ -1708,33 +1509,24 @@ private theorem tamari_not_modular_of_three_le {n : ℕ} (hn : 3 ≤ n) :
         dsimp only at hji ⊢; have := i.isLt; have := j.isLt; split_ifs at hji ⊢ <;> omega⟩
   have hxy : bx ≤ by_ := fun i => by dsimp only [bx, by_, mkBV]; split_ifs <;> omega
   have hzy_le_x : by_ ⊓ bz ≤ bx := fun i => by
-    change min (by_.val i) (bz.val i) ≤ bx.val i
+    have hmin : (by_ ⊓ bz).val i = min (by_.val i) (bz.val i) := rfl
+    rw [hmin]
     dsimp only [bx, by_, bz, mkBV]
     split_ifs <;> omega
   have hy_le_xz : by_ ≤ bx ⊔ bz := by
-    have h01 : (⟨0, by omega⟩ : Fin n) ≤ ⟨1, by omega⟩ := by change (0 : ℕ) ≤ 1; omega
     have hx0 : 1 ≤ (bx ⊔ bz).val ⟨0, by omega⟩ := le_sup_left (a := bx) (b := bz) ⟨0, by omega⟩
     have hz1 : 2 ≤ (bx ⊔ bz).val ⟨1, by omega⟩ := le_sup_right (a := bx) (b := bz) ⟨1, by omega⟩
     have h0_ge2 : 2 ≤ (bx ⊔ bz).val ⟨0, by omega⟩ :=
-      le_trans hz1 ((bx ⊔ bz).prop.2 ⟨0, by omega⟩ ⟨1, by omega⟩ h01 hx0)
+      hz1.trans ((bx ⊔ bz).prop.2 ⟨0, by omega⟩ ⟨1, by omega⟩ (Fin.mk_le_mk.mpr (by omega)) hx0)
     intro i
     by_cases hi0 : i.val = 0
     · exact (Fin.ext hi0 : i = ⟨0, by omega⟩) ▸ h0_ge2
-    · have hle_x : by_.val i ≤ bx.val i := by dsimp only [bx, by_, mkBV]; split_ifs <;> omega
-      exact le_trans hle_x (le_sup_left (a := bx) (b := bz) i)
-  let x := (huangTamariOrderIso n).symm bx
-  let y := (huangTamariOrderIso n).symm by_
-  let z := (huangTamariOrderIso n).symm bz
-  have hxy_t : x ≤ y := (huangTamariOrderIso n).symm.monotone hxy
-  have hinf_t : y ⊓ z ≤ x := by
-    rw [← map_inf]
-    exact (huangTamariOrderIso n).symm.monotone hzy_le_x
-  have hsup_t : y ≤ x ⊔ z := by
-    rw [← map_sup]
-    exact (huangTamariOrderIso n).symm.monotone hy_le_xz
-  have hEq_t : x = y := eq_of_le_of_inf_le_of_le_sup hxy_t hinf_t hsup_t
-  have hEq_bv : bx = by_ := (huangTamariOrderIso n).symm.injective hEq_t
-  have h0 := congrArg (fun v : TamariBracketVec n => v.val ⟨0, by omega⟩) hEq_bv
+    · exact (show by_.val i ≤ bx.val i by dsimp only [bx, by_, mkBV]; split_ifs <;> omega).trans
+        (le_sup_left (a := bx) (b := bz) i)
+  let e := (huangTamariOrderIso n).symm
+  have hEq_t : e bx = e by_ := eq_of_le_of_inf_le_of_le_sup (e.monotone hxy)
+    (by rw [← map_inf]; exact e.monotone hzy_le_x) (by rw [← map_sup]; exact e.monotone hy_le_xz)
+  have h0 := congrArg (fun v : TamariBracketVec n => v.val ⟨0, by omega⟩) (e.injective hEq_t)
   dsimp only [bx, by_, mkBV] at h0
   simp only [↓reduceIte] at h0
   omega
@@ -1857,15 +1649,10 @@ private theorem max_min_powersetCard_bounds {k : ℕ} {α : Type*} [LinearOrder 
     omega
   · obtain ⟨S₀, _, hS₀eq⟩ := Finset.exists_mem_eq_sup' hFne
       (fun T : {U // U ∈ F} => T.val.inf' (mem_powersetCard_nonempty T.prop) f)
-    have hsub : S₀.val ⊆ Finset.univ.filter fun i : Fin (k + 1) => x ≤ f i := by
-      intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      change F.attach.sup' hFne _ ≤ f i
-      rw [hS₀eq]
-      exact Finset.inf'_le f hi
-    have hcard := (Finset.mem_powersetCard.mp S₀.prop).2
-    rw [← hcard]
-    exact Finset.card_le_card hsub
+    have hsub : S₀.val ⊆ Finset.univ.filter fun i : Fin (k + 1) => x ≤ f i := fun i hi => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, x]
+      exact hS₀eq ▸ Finset.inf'_le f hi
+    exact (Finset.mem_powersetCard.mp S₀.prop).2 ▸ Finset.card_le_card hsub
 
 /-- Teo–Sethuraman generalized median stable matching theorem (1998; exact locator not verified
 offline) on arbitrary unequal-size incomplete markets `IncompleteInstance m n`: every proposer gets
@@ -1882,32 +1669,42 @@ theorem stableQuantile_rank_spec {m n k : ℕ} (I : IncompleteInstance m n)
         g (Tuple.sort g ⟨k - j.val, Nat.lt_succ_of_le (Nat.sub_le k j.val)⟩)) := by
   let F := Finset.powersetCard (k + 1 - j.val) (Finset.univ : Finset (Fin (k + 1)))
   have hFne : F.attach.Nonempty := Finset.attach_nonempty_iff.mpr (powersetCard_univ_nonempty k j)
+  have hmap : ∀ {L : Type} [Lattice L] (h : I.Stable → L),
+      (∀ a b, h (a ⊓ b) = h a ⊓ h b) → (∀ a b, h (a ⊔ b) = h a ⊔ h b) →
+      h (stableQuantile I M j) =
+        F.attach.inf' hFne fun S => S.val.sup' (mem_powersetCard_nonempty S.prop) (h ∘ M) := by
+    intro L _ h hinf hsup
+    unfold stableQuantile
+    rw [Finset.apply_inf'_eq_inf'_comp hFne h hinf]
+    exact Finset.inf'_congr hFne rfl fun S _ =>
+      Finset.apply_sup'_eq_sup'_comp (mem_powersetCard_nonempty S.prop) h hsup
   constructor
   · intro p
     dsimp only
     let f : Fin (k + 1) → ℕ := fun i => I.propRank p ((M i).val p)
     let φ : I.Stable → ℕᵒᵈ := fun μ => OrderDual.toDual (I.propRank p (μ.val p))
-    have hφ_inf : ∀ a b : I.Stable, φ (a ⊓ b) = φ a ⊓ φ b := fun a b => by
-      change OrderDual.toDual (I.propRank p ((a ⊓ b).val p)) =
-        OrderDual.toDual (max (I.propRank p (a.val p)) (I.propRank p (b.val p)))
-      rw [IncompleteInstance.Stable.coe_inf, IncompleteInstance.propRank_propMeet]
-    have hφ_sup : ∀ a b : I.Stable, φ (a ⊔ b) = φ a ⊔ φ b := fun a b => by
-      change OrderDual.toDual (I.propRank p ((a ⊔ b).val p)) =
-        OrderDual.toDual (min (I.propRank p (a.val p)) (I.propRank p (b.val p)))
-      rw [IncompleteInstance.Stable.coe_sup, IncompleteInstance.propRank_propJoin]
-    have hval_dual : φ (stableQuantile I M j) =
-        F.attach.inf' hFne fun S => S.val.sup' (mem_powersetCard_nonempty S.prop) (φ ∘ M) := by
-      unfold stableQuantile
-      rw [Finset.apply_inf'_eq_inf'_comp hFne φ hφ_inf]
-      refine Finset.inf'_congr hFne rfl fun S _ => ?_
-      exact Finset.apply_sup'_eq_sup'_comp (mem_powersetCard_nonempty S.prop) φ hφ_sup
+    have hval_dual := hmap φ
+      (fun a b => by
+        have h : φ a ⊓ φ b =
+            OrderDual.toDual (max (I.propRank p (a.val p)) (I.propRank p (b.val p))) := rfl
+        rw [h]
+        dsimp only [φ]
+        rw [IncompleteInstance.Stable.coe_inf, IncompleteInstance.propRank_propMeet])
+      (fun a b => by
+        have h : φ a ⊔ φ b =
+            OrderDual.toDual (min (I.propRank p (a.val p)) (I.propRank p (b.val p))) := rfl
+        rw [h]
+        dsimp only [φ]
+        rw [IncompleteInstance.Stable.coe_sup, IncompleteInstance.propRank_propJoin])
     have hval : I.propRank p ((stableQuantile I M j).val p) =
         F.attach.sup' hFne fun S => S.val.inf' (mem_powersetCard_nonempty S.prop) f := by
-      have hof := congrArg OrderDual.ofDual hval_dual
-      change I.propRank p ((stableQuantile I M j).val p) = _ at hof
+      have hof : I.propRank p ((stableQuantile I M j).val p) =
+          OrderDual.ofDual (F.attach.inf' hFne fun S =>
+            S.val.sup' (mem_powersetCard_nonempty S.prop) (φ ∘ M)) :=
+        congrArg OrderDual.ofDual hval_dual
       rw [hof, Finset.ofDual_inf']
-      refine Finset.sup'_congr hFne rfl fun S _ => ?_
-      exact Finset.ofDual_sup' (mem_powersetCard_nonempty S.prop) (φ ∘ M)
+      exact Finset.sup'_congr hFne rfl fun S _ =>
+        Finset.ofDual_sup' (mem_powersetCard_nonempty S.prop) (φ ∘ M)
     rw [hval]
     obtain ⟨hb1, hb2⟩ := max_min_powersetCard_bounds f j
     exact eq_apply_tuple_sort_of_card_bounds f j _ hb1 hb2
@@ -1915,19 +1712,15 @@ theorem stableQuantile_rank_spec {m n k : ℕ} (I : IncompleteInstance m n)
     dsimp only
     let g : Fin (k + 1) → ℕ := fun i => I.recvRank r ((M i).val.symm r)
     let ψ : I.Stable → ℕ := fun μ => I.recvRank r (μ.val.symm r)
-    have hψ_inf : ∀ a b : I.Stable, ψ (a ⊓ b) = ψ a ⊓ ψ b := fun a b => by
-      dsimp only [ψ]
-      rw [IncompleteInstance.Stable.coe_inf, IncompleteInstance.recvRank_propMeet]
-    have hψ_sup : ∀ a b : I.Stable, ψ (a ⊔ b) = ψ a ⊔ ψ b := fun a b => by
-      dsimp only [ψ]
-      rw [IncompleteInstance.Stable.coe_sup, IncompleteInstance.recvRank_propJoin]
-    have hval : ψ (stableQuantile I M j) =
-        F.attach.inf' hFne fun S => S.val.sup' (mem_powersetCard_nonempty S.prop) g := by
-      unfold stableQuantile
-      rw [Finset.apply_inf'_eq_inf'_comp hFne ψ hψ_inf]
-      refine Finset.inf'_congr hFne rfl fun S _ => ?_
-      exact Finset.apply_sup'_eq_sup'_comp (mem_powersetCard_nonempty S.prop) ψ hψ_sup
-    change ψ (stableQuantile I M j) = _
+    have hval : I.recvRank r ((stableQuantile I M j).val.symm r) =
+        F.attach.inf' hFne fun S => S.val.sup' (mem_powersetCard_nonempty S.prop) g :=
+      hmap ψ
+        (fun a b => by
+          dsimp only [ψ]
+          rw [IncompleteInstance.Stable.coe_inf, IncompleteInstance.recvRank_propMeet])
+        (fun a b => by
+          dsimp only [ψ]
+          rw [IncompleteInstance.Stable.coe_sup, IncompleteInstance.recvRank_propJoin])
     rw [hval]
     let gDual : Fin (k + 1) → ℕᵒᵈ := fun i => OrderDual.toDual (g i)
     obtain ⟨hb1, hb2⟩ := max_min_powersetCard_bounds gDual j
@@ -1935,17 +1728,14 @@ theorem stableQuantile_rank_spec {m n k : ℕ} (I : IncompleteInstance m n)
         (F.attach.sup' hFne fun S => S.val.inf' (mem_powersetCard_nonempty S.prop) gDual) =
         F.attach.inf' hFne fun S => S.val.sup' (mem_powersetCard_nonempty S.prop) g := by
       rw [Finset.ofDual_sup']
-      refine Finset.inf'_congr hFne rfl fun S _ => ?_
-      exact Finset.ofDual_inf' (mem_powersetCard_nonempty S.prop) gDual
+      exact Finset.inf'_congr hFne rfl fun S _ =>
+        Finset.ofDual_inf' (mem_powersetCard_nonempty S.prop) gDual
     let j' : Fin (k + 1) := ⟨k - j.val, Nat.lt_succ_of_le (Nat.sub_le k j.val)⟩
     have hj := j.isLt
-    have hj'1 : j'.val + 1 = k + 1 - j.val := by dsimp only [j']; omega
-    have hj'2 : k + 1 - j'.val = j.val + 1 := by dsimp only [j']; omega
-    refine eq_apply_tuple_sort_of_card_bounds g j' _ ?_ ?_
-    · rw [hj'1, ← hdual_eq]
-      exact hb2
-    · rw [hj'2, ← hdual_eq]
-      exact hb1
+    have hj1 : j'.val + 1 = k + 1 - j.val := by dsimp only [j']; omega
+    have hj2 : k + 1 - j'.val = j.val + 1 := by dsimp only [j']; omega
+    refine eq_apply_tuple_sort_of_card_bounds g j' _
+      (hj1.symm ▸ hdual_eq ▸ hb2) (hj2.symm ▸ hdual_eq ▸ hb1)
 
 /-! #### Gale–Shapley Stable Roommates dichotomy (`Fin 4` vs `Fin 2`) -/
 
@@ -1954,8 +1744,10 @@ ranks all `n` agents with itself ranked strictly last). -/
 @[ext] structure RoommatesPref (n : ℕ) where
   /-- Strict ranking of all `n` agents by each agent (`0` is most preferred). -/
   rank : Fin n → (Fin n ≃ Fin n)
+  /-- Every agent ranks itself strictly last (rank `n - 1`). -/
   rank_self : ∀ a : Fin n, (rank a a).val + 1 = n
 
+/-- Decidable equality on `RoommatesPref n`. -/
 instance instDecidableEqRoommatesPref (n : ℕ) : DecidableEq (RoommatesPref n) := fun R₁ R₂ =>
   decidable_of_iff (∀ a b : Fin n, R₁.rank a b = R₂.rank a b)
     ⟨fun h => RoommatesPref.ext (funext fun a => Equiv.ext (h a)),
@@ -1989,24 +1781,17 @@ theorem galeShapley_roommates_counterexample :
   constructor
   · intro μ ⟨hinv, hnb⟩
     have hinv_pair : ∀ (a b c : Fin 4), a ≠ 3 → b ≠ 3 → c ≠ 3 → a ≠ b → a ≠ c → b ≠ c →
-        μ 3 = a → μ a = 3 ∧ μ b = c ∧ μ c = b := by
-      intro a b c ha3 hb3 hc3 hab hac hbc h3a
-      have ha : μ a = 3 := by rw [← h3a, (hinv 3).1]
-      have hmb_ne_b : μ b ≠ b := (hinv b).2
-      have hmb_ne_a : μ b ≠ a := fun h => by
-        have := congrArg μ h; rw [(hinv b).1, ha] at this; exact hb3 this
-      have hmb_ne_3 : μ b ≠ 3 := fun h => by
-        have := congrArg μ h; rw [(hinv b).1, h3a] at this; exact hab.symm this
+        μ 3 = a → μ a = 3 ∧ μ b = c ∧ μ c = b := fun a b c ha3 hb3 hc3 hab hac hbc h3a => by
+      have ha : μ a = 3 := h3a ▸ (hinv 3).1
       have hmb : μ b = c := by
         have hall : ∀ x : Fin 4, x = 3 ∨ x = a ∨ x = b ∨ x = c := by
-          fin_cases a <;> fin_cases b <;> fin_cases c <;>
-            first | contradiction | decide
+          fin_cases a <;> fin_cases b <;> fin_cases c <;> first | contradiction | decide
         rcases hall (μ b) with h | h | h | h
-        · exact absurd h hmb_ne_3
-        · exact absurd h hmb_ne_a
-        · exact absurd h hmb_ne_b
+        · exact (hab.symm (by have := congrArg μ h; rwa [(hinv b).1, h3a] at this)).elim
+        · exact (hb3 (by have := congrArg μ h; rwa [(hinv b).1, ha] at this)).elim
+        · exact ((hinv b).2 h).elim
         · exact h
-      exact ⟨ha, hmb, by rw [← hmb, (hinv b).1]⟩
+      exact ⟨ha, hmb, hmb ▸ (hinv b).1⟩
     generalize hμ3 : μ 3 = x3
     fin_cases x3
     · obtain ⟨h0, _, h2⟩ := hinv_pair 0 1 2
@@ -2020,25 +1805,18 @@ theorem galeShapley_roommates_counterexample :
       exact hnb 2 1 (by decide) (by rw [h2, h1]; decide)
     · exact (hinv 3).2 hμ3
   · intro R
-    refine ⟨![1, 0], ?_, ?_⟩
-    · refine ⟨by decide, fun a b hab ⟨ha, _⟩ => ?_⟩
-      fin_cases a <;> fin_cases b
-      · exact hab rfl
-      · exact lt_irrefl _ ha
-      · exact lt_irrefl _ ha
-      · exact hab rfl
-    · intro μ ⟨hinv, _⟩
-      funext a
-      fin_cases a
-      · change μ 0 = 1
+    refine ⟨![1, 0], ⟨by decide, fun a b hab ⟨ha, _⟩ => ?_⟩, fun μ ⟨hinv, _⟩ => funext fun a => ?_⟩
+    · fin_cases a <;> fin_cases b <;> first | exact hab rfl | exact lt_irrefl _ ha
+    · fin_cases a
+      · dsimp only
         generalize hμ0 : μ 0 = x0
         fin_cases x0
         · exact absurd hμ0 (hinv 0).2
-        · rfl
-      · change μ 1 = 0
+        · exact hμ0
+      · dsimp only
         generalize hμ1 : μ 1 = x1
         fin_cases x1
-        · rfl
+        · exact hμ1
         · exact absurd hμ1 (hinv 1).2
 
 end Cslib.Combinatorics.TamariLatticeAndStableRoommates

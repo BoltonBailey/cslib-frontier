@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Four-pass column sort
@@ -72,11 +73,9 @@ private theorem reaches (f : Fin n → ℕ) (hf : Function.Injective f) (i : Fin
     ∃ j ≤ i, i.val ≤ f j := by
   by_contra! h
   let g (j : Fin (i.val + 1)) : Fin i.val :=
-    ⟨f ⟨j, by omega⟩, h _ (by change j.val ≤ i.val; omega)⟩
-  have hg : Function.Injective g := by
-    intro j k e
-    apply Fin.ext
-    exact congrArg (fun u : Fin n => u.val) (hf (Fin.val_eq_of_eq e))
+    ⟨f ⟨j, by omega⟩, h _ (Fin.mk_le_mk.mpr (Nat.le_of_lt_succ j.isLt))⟩
+  have hg : Function.Injective g := fun j k e =>
+    Fin.ext (congrArg (fun u : Fin n => u.val) (hf (Fin.val_eq_of_eq e)))
   have := Fintype.card_le_of_injective _ hg
   simp only [Fintype.card_fin] at this
   omega
@@ -104,7 +103,7 @@ private theorem interlace (x : Grid c n → α) (a b : Fin c) (d : ℕ)
   let f (k : Fin n) := if k.val < d then k.val else (σ.symm (back d k)).val + d
   have hf : Function.Injective f := by
     intro k l e
-    unfold f at e
+    dsimp only [f] at e
     split at e <;> split at e
     · exact Fin.ext e
     · omega
@@ -113,9 +112,8 @@ private theorem interlace (x : Grid c n → α) (a b : Fin c) (d : ℕ)
       simp only [back, Fin.mk.injEq] at hb
       omega
   obtain ⟨k, hkj, hk⟩ := reaches _ (hf.comp τ.injective) j
-  change j.val ≤ f (τ k) at hk
-  have hdk : d ≤ (τ k).val := by unfold f at hk; split at hk <;> omega
-  dsimp only [f] at hk
+  dsimp only [f, Function.comp_apply] at hk
+  have hdk : d ≤ (τ k).val := by split at hk <;> omega
   rw [ite_eq_right (by omega : ¬ (τ k).val < d)] at hk
   calc
     pass x (a, i) ≤ pass x (a, σ.symm (back d (τ k))) := sorted x a (by omega)
@@ -168,8 +166,8 @@ private theorem spread {d : ℕ} (x : Grid c (d * c) → α) (a b : Fin c)
   refine interlace _ _ _ _ ?_ _ _ hij
   intro k hk
   obtain ⟨⟨u, v⟩, rfl⟩ := finProdFinEquiv.surjective k
+  simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk] at hk
   have hu : 0 < u.val := by
-    change c ≤ v.val + c * u.val at hk
     by_contra! h
     rw [show u.val = 0 by omega, Nat.mul_zero, Nat.add_zero] at hk
     omega
@@ -177,11 +175,11 @@ private theorem spread {d : ℕ} (x : Grid c (d * c) → α) (a b : Fin c)
     rw [← Nat.mul_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel hu]
   have he : back c (finProdFinEquiv (u, v)) = finProdFinEquiv (back 1 u, v) := by
     apply Fin.ext
-    change v.val + c * u.val - c = v.val + c * (u.val - 1)
+    simp only [back, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk]
     omega
   simp only [Function.comp_apply, he, deal_apply]
   apply sorted
-  change a.val + c * (u.val - 1) ≤ b.val + c * u.val
+  simp only [Fin.le_def, finProdFinEquiv, Equiv.coe_fn_mk, back]
   omega
 
 variable {r : ℕ}
@@ -198,9 +196,8 @@ private theorem crossing (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
   obtain ⟨⟨u, v⟩, rfl⟩ := finProdFinEquiv.surjective i
   obtain ⟨⟨y, z⟩, rfl⟩ := finProdFinEquiv.surjective j
   simp only [firstTwo, Function.comp_apply, align_apply] at h
-  have near : y.val + 2 * r * b.val < u.val + 2 * r * a.val + c := by
-    by_contra! hh
-    exact h.not_ge (spread x _ _ _ _ hh)
+  have near : y.val + 2 * r * b.val < u.val + 2 * r * a.val + c :=
+    lt_of_not_ge fun hh => h.not_ge (spread x _ _ _ _ hh)
   have reach (k : ℕ) (hk : a.val + k ≤ b.val) :
       2 * r * a.val + 2 * r * k ≤ 2 * r * b.val := by
     rw [← Nat.mul_add]
@@ -210,11 +207,9 @@ private theorem crossing (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
     have := reach 2 (by omega)
     omega
   have := reach 1 hnext.le
-  have hu : r ≤ u.val := by omega
-  have hy : y.val + 1 ≤ r := by omega
-  change _ ∧ r * c ≤ v.val + c * u.val ∧ z.val + c * y.val < r * c
-  have hlo := Nat.mul_le_mul_left c hu
-  have hhi := Nat.mul_le_mul_left c hy
+  have hlo := Nat.mul_le_mul_left c (show r ≤ u.val by omega)
+  have hhi := Nat.mul_le_mul_left c (show y.val + 1 ≤ r by omega)
+  simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk]
   rw [Nat.mul_add] at hhi
   rw [Nat.mul_comm r c]
   omega
@@ -275,7 +270,7 @@ private theorem stagger_le (u v : Grid c (2 * r * c))
   have he : 2 * r * c = 2 * (r * c) := Nat.mul_assoc ..
   rw [Prod.Lex.toLex_le_toLex]
   simp only [stagger, Equiv.coe_fn_mk] at h ⊢
-  split_ifs at * <;> simp only [Fin.ext_iff, Fin.le_def, Fin.lt_def] at h ⊢ <;> omega
+  split_ifs at * <;> fin_index
 
 /-- All remaining inversions after pass three lie in one staggered block per inversion. -/
 private theorem afterThree (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
@@ -285,17 +280,17 @@ private theorem afterThree (hc : c ≤ r) (x : Grid c (2 * r * c) → α)
   obtain ⟨a, i⟩ := u
   obtain ⟨b, j⟩ := v
   rcases Prod.Lex.toLex_le_toLex.mp hle with hab | ⟨he, hij⟩
-  · by_contra! inv
-    obtain ⟨k, hk, hk'⟩ := (witnesses (firstTwo x) a i).1
-    obtain ⟨l, hl, hl'⟩ := (witnesses (firstTwo x) b j).2
+  · dsimp only at hab
+    by_contra! inv
+    obtain ⟨k, _, hk'⟩ := (witnesses (firstTwo x) a i).1
+    obtain ⟨l, _, hl'⟩ := (witnesses (firstTwo x) b j).2
     obtain ⟨he, hhi, hlo⟩ := crossing hc x hab ((hl'.trans_lt inv).trans_le hk')
-    change a.val + 1 = b.val at he
     apply hne
     simp only [stagger, Equiv.coe_fn_mk, dite_eq_left (by omega : j.val < r * c),
       dite_eq_right (by omega : ¬ i.val < r * c), dite_eq_left (by omega : a.val + 1 < c),
       ite_eq_right (by omega : ¬ b.val = 0)]
     exact Fin.ext he
-  · change a = b at he
+  · dsimp only at he
     subst b
     exact sorted _ _ hij
 
@@ -305,11 +300,12 @@ private theorem cleanup (y : Grid c n → α) (g : Equiv.Perm (Grid c n))
     (u v : Grid c n) (h : toLex u ≤ toLex v) :
     pass (y ∘ g.symm) (g u) ≤ pass (y ∘ g.symm) (g v) := by
   by_cases he : (g u).1 = (g v).1
-  · have := sorted (y ∘ g.symm) (g u).1 ((hg u v he).2 h)
-    change pass _ (g u) ≤ pass _ ((g u).1, (g v).2) at this
-    rwa [he] at this
-  · obtain ⟨i, hi, hi'⟩ := (witnesses (y ∘ g.symm) (g u).1 (g u).2).1
-    obtain ⟨j, hj, hj'⟩ := (witnesses (y ∘ g.symm) (g v).1 (g v).2).2
+  · have hs := sorted (y ∘ g.symm) (g u).1 ((hg u v he).2 h)
+    dsimp only at hs
+    rw [Prod.mk.eta] at hs
+    rwa [he, Prod.mk.eta] at hs
+  · obtain ⟨i, _, hi'⟩ := (witnesses (y ∘ g.symm) (g u).1 (g u).2).1
+    obtain ⟨j, _, hj'⟩ := (witnesses (y ∘ g.symm) (g v).1 (g v).2).2
     let a := g.symm ((g u).1, i)
     let b := g.symm ((g v).1, j)
     have ha : g a = ((g u).1, i) := g.apply_symm_apply _
@@ -337,19 +333,19 @@ theorem fourPass_perm (x : Grid c (2 * r * c) → α) :
   obtain ⟨e₄, h₄⟩ := pass_perm (pass (firstTwo x) ∘ (stagger c r).symm)
   refine ⟨(stagger c r).trans (e₄.trans ((stagger c r).symm.trans
     (e₃.trans ((align c (2 * r)).trans (e₂.trans ((deal c (2 * r)).trans e₁)))))), ?_⟩
-  change pass (pass (firstTwo x) ∘ (stagger c r).symm) ∘ stagger c r = _
-  rw [h₄, h₃, firstTwo, h₂, h₁]
+  rw [fourPass, show pass (pass x ∘ deal c (2 * r)) ∘ align c (2 * r) = firstTwo x from rfl,
+    h₄, h₃, firstTwo, h₂, h₁]
   rfl
 
 private theorem unpack_monotone {i j : Fin (c * n)} (h : i ≤ j) :
     toLex (finProdFinEquiv.symm i) ≤ toLex (finProdFinEquiv.symm j) := by
   obtain ⟨⟨a, u⟩, rfl⟩ := finProdFinEquiv.surjective i
   obtain ⟨⟨b, v⟩, rfl⟩ := finProdFinEquiv.surjective j
-  change u.val + n * a.val ≤ v.val + n * b.val at h
+  simp only [Fin.le_def, finProdFinEquiv, Equiv.coe_fn_mk] at h
   rw [Equiv.symm_apply_apply, Equiv.symm_apply_apply, Prod.Lex.toLex_le_toLex]
   rcases lt_trichotomy a b with hab | rfl | hab
   · exact .inl hab
-  · exact .inr ⟨rfl, by change u ≤ v; omega⟩
+  · exact .inr ⟨rfl, Fin.le_def.mpr (by dsimp only; omega)⟩
   · have := Nat.mul_le_mul_left n (show b.val + 1 ≤ a.val by omega)
     rw [Nat.mul_add] at this
     omega
@@ -359,12 +355,10 @@ private theorem tuple_eq (x : Fin (c * n) → α) (y : Grid c n → α)
     (he : ∃ e : Equiv.Perm (Grid c n), y = (x ∘ finProdFinEquiv) ∘ e) :
     y = (x ∘ Tuple.sort x) ∘ finProdFinEquiv := by
   let p := @finProdFinEquiv c n
-  have hm : Monotone (y ∘ p.symm) :=
-    fun i j h => hs _ _ (unpack_monotone h)
+  have hm : Monotone (y ∘ p.symm) := fun i j h => hs _ _ (unpack_monotone h)
   obtain ⟨e, he⟩ := he
   rw [he] at hm ⊢
-  change Monotone (x ∘ (p.symm.trans (e.trans p))) at hm
-  have h := Tuple.unique_monotone hm (Tuple.monotone_sort x)
+  have h := Tuple.unique_monotone (σ := p.symm.trans (e.trans p)) hm (Tuple.monotone_sort x)
   funext z
   simpa only [Function.comp_apply, Equiv.trans_apply, Equiv.symm_apply_apply]
     using congrFun h (p z)
@@ -377,9 +371,7 @@ theorem factor (hc : c ≤ r) (hn : n = 2 * r * c) :
       pass (pass (pass (pass (x ∘ finProdFinEquiv) ∘ D) ∘ A) ∘ S.symm) ∘ S =
         (x ∘ Tuple.sort x) ∘ finProdFinEquiv := by
   subst n
-  refine ⟨deal c (2 * r), align c (2 * r), stagger c r, fun x => ?_⟩
-  let p := @finProdFinEquiv c (2 * r * c)
-  change fourPass (x ∘ p) = (x ∘ Tuple.sort x) ∘ p
-  exact tuple_eq x _ (fourPass_sorted hc _) (fourPass_perm _)
+  exact ⟨deal c (2 * r), align c (2 * r), stagger c r,
+    fun x => tuple_eq x (fourPass (x ∘ finProdFinEquiv)) (fourPass_sorted hc _) (fourPass_perm _)⟩
 
 end Cslib.ColumnSort

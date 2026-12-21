@@ -81,13 +81,11 @@ private def broadcastBits (h b sites : ℕ) : ℕ := (broadcastDepth h b + sites
 @[expose] def broadcastOverhead (sites h : ℕ) : ℝ :=
   (broadcastDim h : ℝ) * ((broadcastDim h : ℝ) + 2 + sites)
 
-private theorem broadcastModulus_pos (h b sites : ℕ) : 0 < broadcastModulus h b sites := by
-  unfold broadcastModulus
-  positivity
+private theorem broadcastModulus_pos (h b sites : ℕ) : 0 < broadcastModulus h b sites :=
+  pow_pos (by decide) _
 
-private theorem broadcastSide_pos (h b : ℕ) : 0 < broadcastSide h b := by
-  unfold broadcastSide
-  positivity
+private theorem broadcastSide_pos (h b : ℕ) : 0 < broadcastSide h b :=
+  pow_pos (by decide) _
 
 private theorem broadcastModulus_pow_dim (h b sites : ℕ) :
     broadcastModulus h b sites ^ broadcastDim h = 2 ^ broadcastBits h b sites := by
@@ -101,18 +99,15 @@ private theorem broadcast_no_wrap (h b sites : ℕ) :
 
 private theorem box_bucket_bound (h b : ℕ) :
     1 + broadcastDim h * (broadcastSide h b - 1) ^ 2 ≤ broadcastSide h b ^ 3 := by
-  let m := broadcastDim h
-  let q := broadcastSide h b
-  have hmq : m + 1 ≤ q := by
-    have hmd : m ≤ broadcastDepth h b :=
-      (Nat.le_add_left m (b / h)).trans (Nat.le_add_right _ 2)
-    exact Nat.succ_le_of_lt (lt_of_le_of_lt hmd (Nat.lt_two_pow_self (n := broadcastDepth h b)))
-  have hq : 0 < q := broadcastSide_pos h b
-  have sq : 1 ≤ q ^ 2 := Nat.succ_le_of_lt (pow_pos hq 2)
-  calc
-    1 + m * (q - 1) ^ 2 ≤ q ^ 2 + m * q ^ 2 := by
-      gcongr
-      exact Nat.sub_le _ _
+  set m := broadcastDim h
+  set q := broadcastSide h b
+  have hmq : m + 1 ≤ q := Nat.succ_le_of_lt (lt_of_le_of_lt
+    ((Nat.le_add_left m (b / h)).trans (Nat.le_add_right _ 2))
+    (Nat.lt_two_pow_self (n := broadcastDepth h b)))
+  have hsq : 1 ≤ q ^ 2 := Nat.one_le_pow 2 q (broadcastSide_pos h b)
+  calc 1 + m * (q - 1) ^ 2
+      ≤ q ^ 2 + m * q ^ 2 := Nat.add_le_add hsq
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sub_le _ _) 2))
     _ = (m + 1) * q ^ 2 := by ring
     _ ≤ q * q ^ 2 := Nat.mul_le_mul_right _ hmq
     _ = q ^ 3 := by ring
@@ -121,7 +116,7 @@ private theorem broadcast_code_capacity {h : ℕ} (hh : 0 < h) (b : ℕ) :
     (1 + broadcastDim h * (broadcastSide h b - 1) ^ 2) ^ 2 * 2 ^ b ≤
       broadcastSide h b ^ broadcastDim h := by
   have hb : b ≤ broadcastDepth h b * h := by
-    have hr := Nat.mod_lt b hh
+    have hmod := Nat.mod_lt b hh
     have hdiv := Nat.div_add_mod b h
     unfold broadcastDepth
     rw [Nat.add_mul, Nat.add_mul, mul_comm (b / h)]
@@ -129,10 +124,8 @@ private theorem broadcast_code_capacity {h : ℕ} (hh : 0 < h) (b : ℕ) :
   have hcap : 2 ^ b ≤ broadcastSide h b ^ h := by
     rw [broadcastSide, ← pow_mul]
     exact Nat.pow_le_pow_right (by decide) hb
-  calc
-    _ ≤ (broadcastSide h b ^ 3) ^ 2 * broadcastSide h b ^ h := by
-      gcongr
-      exact box_bucket_bound h b
+  calc _ ≤ (broadcastSide h b ^ 3) ^ 2 * broadcastSide h b ^ h :=
+        Nat.mul_le_mul (Nat.pow_le_pow_left (box_bucket_bound h b) 2) hcap
     _ = broadcastSide h b ^ (h + 6) := by rw [← pow_mul, pow_add, mul_comm]
 
 private theorem broadcastBits_le {h : ℕ} (hh : 0 < h) (b sites : ℕ) :
@@ -142,8 +135,7 @@ private theorem broadcastBits_le {h : ℕ} (hh : 0 < h) (b sites : ℕ) :
   have hdiv : ((b / h : ℕ) : ℝ) ≤ b / h := Nat.cast_div_le
   unfold broadcastBits broadcastDepth broadcastOverhead
   push_cast
-  calc
-    _ ≤ ((b : ℝ) / h + broadcastDim h + 2 + sites) * broadcastDim h := by gcongr
+  calc _ ≤ ((b : ℝ) / h + broadcastDim h + 2 + sites) * broadcastDim h := by gcongr
     _ = _ := by
       unfold broadcastDim
       push_cast
@@ -186,13 +178,9 @@ private def dot {m q : ℕ} (a b : Fin m → Fin q) : ℕ :=
 
 private theorem dot_le {m q : ℕ} (a b : Fin m → Fin q) :
     dot a b ≤ m * (q - 1) ^ 2 := by
-  have hab (j : Fin m) : (a j : ℕ) * (b j : ℕ) ≤ (q - 1) ^ 2 := by
-    have ha := (a j).isLt
-    have hb := (b j).isLt
-    rw [pow_two]
-    exact Nat.mul_le_mul (by omega) (by omega)
-  calc
-    _ ≤ ∑ _j : Fin m, (q - 1) ^ 2 := Finset.sum_le_sum fun j _ => hab j
+  calc dot a b ≤ ∑ _j : Fin m, (q - 1) ^ 2 := Finset.sum_le_sum fun j _ => by
+        rw [pow_two]
+        exact Nat.mul_le_mul (Nat.le_sub_one_of_lt (a j).isLt) (Nat.le_sub_one_of_lt (b j).isLt)
     _ = _ := by simp
 
 /-- Pigeonhole existence of a `BroadcastCode m q N` whenever
@@ -201,29 +189,18 @@ theorem nonempty_of_card {m q N : ℕ}
     (h : (1 + m * (q - 1) ^ 2) ^ 2 * N ≤ q ^ m) :
     Nonempty (BroadcastCode m q N) := by
   let B := 1 + m * (q - 1) ^ 2
-  have hB : 0 < B := by dsimp [B]; omega
-  let : NeZero B := ⟨Nat.ne_of_gt hB⟩
-  let val (a b : Fin m → Fin q) : Fin B := ⟨dot a b, by
-    have := dot_le a b
-    dsimp [B]
-    omega⟩
+  let : NeZero B := ⟨(Nat.add_pos_left Nat.zero_lt_one _).ne'⟩
+  let val (a b : Fin m → Fin q) : Fin B := ⟨dot a b, Nat.lt_one_add_iff.mpr (dot_le a b)⟩
   let radius (b : Fin m → Fin q) := val b b
   have h₂ : Fintype.card (Fin B × Fin B) * N ≤ Fintype.card (Fin m → Fin q) := by
     simpa [B, pow_two] using h
-  obtain ⟨H, hH⟩ := exists_constant_embedding
-    (fun b : Fin m → Fin q => (radius b, radius b)) h₂
-  have hV (x : Fin N) := exists_constant_embedding
-    (fun b : Fin m → Fin q => (radius b, val (H x) b)) h₂
-  choose V hV using hV
-  refine ⟨⟨H, V, ?_, ?_, ?_⟩⟩
+  obtain ⟨H, hH⟩ := exists_constant_embedding (fun b => (radius b, radius b)) h₂
+  choose V hV using fun x => exists_constant_embedding (fun b => (radius b, val (H x) b)) h₂
+  refine ⟨⟨H, V, ?_, ?_, fun x y z => congrArg (fun p : Fin B × Fin B => p.2.val) (hV x y z)⟩⟩
   · intro x y
-    simpa [radius, val, dot, pow_two] using
-      congrArg (fun z : Fin B × Fin B => z.1.val) (hH x y)
+    simpa [radius, val, dot, pow_two] using congrArg (fun z : Fin B × Fin B => z.1.val) (hH x y)
   · intro x y z
-    simpa [radius, val, dot, pow_two] using
-      congrArg (fun p : Fin B × Fin B => p.1.val) (hV x y z)
-  · intro x y z
-    exact congrArg (fun p : Fin B × Fin B => p.2.val) (hV x y z)
+    simpa [radius, val, dot, pow_two] using congrArg (fun p : Fin B × Fin B => p.1.val) (hV x y z)
 
 end BroadcastCode
 
@@ -239,33 +216,29 @@ private theorem sphere_rigidity_int {D Z : Type*} [Fintype D] [Fintype Z]
   classical
   have hdist (z : Z) :
       ∑ i, (w z i - u i) ^ 2 = 2 * ((∑ i, (u i) ^ 2) - ∑ i, u i * w z i) := by
-    calc
-      _ = ∑ i, ((w z i) ^ 2 + (u i) ^ 2 - 2 * (u i * w z i)) :=
-        sum_congr rfl fun i _ => by ring
-      _ = _ := by rw [sum_sub_distrib, sum_add_distrib, ← mul_sum, hn]; ring
+    calc _ = ∑ i, ((w z i) ^ 2 + (u i) ^ 2 - 2 * (u i * w z i)) :=
+          sum_congr rfl fun i _ => by ring
+      _ = _ := by
+        rw [sum_sub_distrib, sum_add_distrib, ← mul_sum, hn]
+        ring
   have hz : ∑ z, ∑ i, (w z i - u i) ^ 2 = 0 := by
-    simp_rw [hdist]
-    rw [← mul_sum, sum_sub_distrib, hd, sum_const, card_univ, nsmul_eq_mul]
+    simp_rw [hdist, ← mul_sum, sum_sub_distrib, hd, sum_const, card_univ, nsmul_eq_mul]
     ring
   intro z
-  have hz' := (sum_eq_zero_iff_of_nonneg fun z _ => sum_nonneg
-    fun i _ => sq_nonneg (w z i - u i)).mp hz z (mem_univ _)
   funext i
-  have hi := (sum_eq_zero_iff_of_nonneg fun i _ => sq_nonneg (w z i - u i)).mp
-    hz' i (mem_univ _)
-  exact sub_eq_zero.mp (sq_eq_zero_iff.mp hi)
+  have hz' := (sum_eq_zero_iff_of_nonneg fun z _ =>
+    sum_nonneg fun i _ => sq_nonneg (w z i - u i)).mp hz z (mem_univ _)
+  exact sub_eq_zero.mp (sq_eq_zero_iff.mp ((sum_eq_zero_iff_of_nonneg
+    fun i _ => sq_nonneg (w z i - u i)).mp hz' i (mem_univ _)))
 
 private theorem sphere_rigidity {D Z : Type*} [Fintype D] [Fintype Z]
     (u : D → ℕ) (w : Z → D → ℕ)
     (hn : ∀ z, ∑ i, (w z i) ^ 2 = ∑ i, (u i) ^ 2)
     (hd : ∑ z, ∑ i, u i * w z i = Fintype.card Z * ∑ i, (u i) ^ 2) :
     ∀ z, w z = u := by
-  classical
   have he := sphere_rigidity_int (fun i => (u i : ℤ)) (fun z i => (w z i : ℤ))
     (fun z => by exact_mod_cast hn z) (by exact_mod_cast hd)
-  intro z
-  funext i
-  exact_mod_cast congrFun (he z) i
+  exact fun z => funext fun i => by exact_mod_cast congrFun (he z) i
 
 private theorem dot_sum {D Z : Type*} [Fintype D] [Fintype Z] (u : D → ℕ) (w : Z → D → ℕ) :
     ∑ i, u i * (∑ z, w z i) = ∑ z, ∑ i, u i * w z i := by
@@ -376,24 +349,24 @@ private theorem sum_bPhase {Γ : Type} [AddCommGroup Γ] (P T : Finset I)
       (∑ z : T, H ((y z).2 z.property)) + (P.erase s).card • V a ((y s).1 hs) =
         T.card • H a + ∑ j : P.erase s, V a ((y j).1 (Finset.mem_of_mem_erase j.property)) := by
   classical
-  let f (i : I) := bPhase P T s H V i (c i) (y i)
-  have hex : (∑ i ∈ P.erase s, f i) =
+  have hex : (∑ i ∈ P.erase s, bPhase P T s H V i (c i) (y i)) =
       -(∑ j : P.erase s, V a ((y j).1 (Finset.mem_of_mem_erase j.property))) := by
     rw [← Finset.sum_coe_sort, ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have h := Finset.mem_erase.mp j.property
-    simp [f, bPhase, h.1, h.2, hc j h.2]
-  have htar : (∑ i ∈ T, f i) = ∑ z : T, H ((y z).2 z.property) := by
+    obtain ⟨hne, hjP⟩ := Finset.mem_erase.mp j.property
+    simp [bPhase, hne, hjP, hc j hjP]
+  have htar : (∑ i ∈ T, bPhase P T s H V i (c i) (y i)) = ∑ z : T, H ((y z).2 z.property) := by
     rw [← Finset.sum_coe_sort]
     refine Finset.sum_congr rfl fun z _ => ?_
-    have hz : (z : I) ∉ P := fun hp => Finset.disjoint_left.mp hPT hp z.property
-    simp [f, bPhase, hz, z.property]
-  have hsrc : f s = (P.erase s).card • V a ((y s).1 hs) - T.card • H a := by
-    simp [f, bPhase, hs, hc s hs]
-  change (∑ i ∈ P ∪ T, f i) = 0 ↔ _
-  rw [Finset.sum_union hPT, ← Finset.sum_erase_add P f hs, hex, hsrc, htar]
-  exact ⟨fun h => sub_eq_zero.mp (by convert h using 1; abel),
-    fun h => by convert sub_eq_zero.mpr h using 1; abel⟩
+    simp [bPhase, Finset.disjoint_right.mp hPT z.property, z.property]
+  have hsrc : bPhase P T s H V s (c s) (y s) = (P.erase s).card • V a ((y s).1 hs) - T.card • H a :=
+    by simp [bPhase, hs, hc s hs]
+  rw [Finset.sum_union hPT, ← Finset.sum_erase_add P _ hs, hex, hsrc, htar]
+  refine ⟨fun h => sub_eq_zero.mp ?_, fun h => ?_⟩
+  · convert h using 1
+    abel
+  · convert sub_eq_zero.mpr h using 1
+    abel
 
 omit [Fintype I] in
 private theorem zero_sum_agrees {m q N L : ℕ} (d : BroadcastCode m q N) (e : A ≃ Fin N)
@@ -410,29 +383,23 @@ private theorem zero_sum_agrees {m q N L : ℕ} (d : BroadcastCode m q N) (e : A
   rw [sum_bPhase P T hPT s hs _ _ a c hc]
   let h (x : A) (i : Fin m) : ℕ := d.H (e x) i
   let v (x : A) (i : Fin m) : ℕ := d.V (e a) (e x) i
-  let idx (j : P.erase s) := (y j).1 (Finset.mem_of_mem_erase j.property)
-  let tar (z : T) := (y z).2 z.property
-  let t₀ := (y s).1 hs
-  have hinj : Function.Injective h := fun x z he =>
+  have hinj : Function.Injective h := fun _ _ he =>
     e.injective (d.H.injective (funext fun i => Fin.ext (congrFun he i)))
-  have vinj : Function.Injective v := fun x z he =>
+  have vinj : Function.Injective v := fun _ _ he =>
     e.injective ((d.V (e a)).injective (funext fun i => Fin.ext (congrFun he i)))
-  have hb (x : Fin q) : x.val ≤ q - 1 := by have := x.isLt; omega
+  have hb (x : Fin q) : x.val ≤ q - 1 := Nat.le_sub_one_of_lt x.isLt
   have rel := broadcast_mod_relation_iff (D := Fin m) (Z := T) (J := P.erase s)
-    (q := q) (L := L) (by simpa using hL) (h a) (v t₀)
-    (fun z => h (tar z)) (fun j => v (idx j))
+    (q := q) (L := L) (by simpa using hL) (h a) (v ((y s).1 hs))
+    (fun z => h ((y z).2 z.property)) (fun j => v ((y j).1 (Finset.mem_of_mem_erase j.property)))
     (fun _ => hb _) (fun _ => hb _) (fun _ _ => hb _) (fun _ _ => hb _)
     (fun _ => d.H_norm _ _) (fun _ => d.V_norm _ _ _) (fun _ => d.dot_eq _ _ _)
   simp only [Fintype.card_coe] at rel
-  refine rel.trans ⟨?_, ?_⟩
-  · rintro ⟨ht, hp⟩
-    refine ⟨fun i hi => ?_, funext fun i => funext fun hi => hinj (ht ⟨i, hi⟩)⟩
-    by_cases hsame : i = s
-    · subst i; rfl
-    · exact vinj (hp ⟨i, Finset.mem_erase.mpr ⟨hsame, hi⟩⟩)
-  · rintro ⟨hp, ht⟩
-    exact ⟨fun z => congrArg h (congrFun (congrFun ht z) z.property),
-      fun j => congrArg v (hp j (Finset.mem_of_mem_erase j.property))⟩
+  refine rel.trans ⟨fun ⟨ht, hp⟩ => ⟨fun i hi =>
+      if hsame : i = s then hsame ▸ rfl
+      else vinj (hp ⟨i, Finset.mem_erase.mpr ⟨hsame, hi⟩⟩),
+    funext fun i => funext fun hi => hinj (ht ⟨i, hi⟩)⟩,
+    fun ⟨hp, ht⟩ => ⟨fun z => congrArg h (congrFun (congrFun ht z) z.property),
+      fun j => congrArg v (hp j (Finset.mem_of_mem_erase j.property))⟩⟩
 
 private theorem broadcasts_code [Fintype A] [DecidableEq A] {m q N L : ℕ} [NeZero L]
     (d : BroadcastCode m q N) (e : A ≃ Fin N) (P T : Finset I) (hPT : Disjoint P T)
@@ -441,8 +408,8 @@ private theorem broadcasts_code [Fintype A] [DecidableEq A] {m q N L : ℕ} [NeZ
   classical
   let H (x : A) (j : Fin m) : ZMod L := (d.H (e x) j : ℕ)
   let V (x t : A) (j : Fin m) : ZMod L := (d.V (e x) (e t) j : ℕ)
-  refine ⟨fourierMatrix (P ∪ T) s (bPhase P T s H V), fun a c hc y => ?_⟩
-  change ∀ i, MaskLeg P A i × MaskLeg T A i at y
+  refine ⟨fourierMatrix (P ∪ T) s (bPhase P T s H V),
+    fun a c hc (y : ∀ i, MaskLeg P A i × MaskLeg T A i) => ?_⟩
   refine (eval_fourierMatrix (P ∪ T) s (bPhase P T s H V) c y).trans ?_
   rw [maskDiagonal_entry_at hs (fun i => (y i).1),
     if_congr (zero_sum_agrees d e P T hPT s hs hL a c hc y) rfl rfl]
@@ -460,37 +427,33 @@ theorem exists_broadcast [Nonempty I] [Fintype A]
         (maskDiagonalPrice φ (P ∪ T) - maskDiagonalPrice φ P + 6 / (h : ℝ)) * b +
           broadcastOverhead (Fintype.card I) h := by
   classical
-  have : Nonempty A := Fintype.card_pos_iff.mp (by rw [hA]; positivity)
+  have : Nonempty A := Fintype.card_pos_iff.mp (hA ▸ pow_pos (by decide) b)
   obtain ⟨s, hs⟩ := hP
   let sites := Fintype.card I
   let L := broadcastModulus h b sites
-  let m := broadcastDim h
-  let q := broadcastSide h b
   let : NeZero L := ⟨(broadcastModulus_pos _ _ _).ne'⟩
   obtain ⟨code⟩ := BroadcastCode.nonempty_of_card (broadcast_code_capacity hh b)
-  let e : A ≃ Fin (2 ^ b) := Fintype.equivOfCardEq (by simpa using hA)
-  have hcard : T.card + (P.erase s).card ≤ sites := by
-    dsimp [sites]
+  have hcard : T.card + (P.erase s).card ≤ Fintype.card I := by
     finset_card [hPT, hs]
-  have hn : (T.card + (P.erase s).card) * (q - 1) < L :=
+  have hn : (T.card + (P.erase s).card) * (broadcastSide h b - 1) < L :=
     (Nat.mul_le_mul_right _ hcard).trans_lt (broadcast_no_wrap h b sites)
-  let D := AddChar (Fin m → ZMod L) ℂ
+  let D := AddChar (Fin (broadcastDim h) → ZMod L) ℂ
   have hk : (P ∪ T).Nonempty := ⟨s, Finset.mem_union_left _ hs⟩
   refine ⟨maskDiagonal (P ∪ T) D, maskDiagonal P A,
     maskDiagonal_exists_ne_zero hk D, maskDiagonal_exists_ne_zero ⟨s, hs⟩ A,
-    broadcasts_code code e P T hPT s hs hn, ?_⟩
+    broadcasts_code code (Fintype.equivOfCardEq (by simpa using hA)) P T hPT s hs hn, ?_⟩
   have dcard : Fintype.card D = 2 ^ broadcastBits h b sites := by
-    simp [D, AddChar.card_eq, ZMod.card, L, m, broadcastModulus_pow_dim]
+    simp [D, AddChar.card_eq, ZMod.card, L, broadcastModulus_pow_dim]
   rw [logPrice_maskDiagonal φ hk D, logPrice_maskDiagonal φ ⟨s, hs⟩ A, dcard, hA]
   push_cast
   simp only [Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one]
-  have wpos := maskDiagonalPrice_nonneg φ (P ∪ T)
-  have wle := maskDiagonalPrice_le_one φ (P ∪ T)
-  have hbits := broadcastBits_le hh b sites
-  have costnn : 0 ≤ broadcastOverhead sites h := by unfold broadcastOverhead; positivity
-  have hover : 0 ≤ 6 / (h : ℝ) * (b : ℝ) + broadcastOverhead sites h := by positivity
-  have hu := mul_le_mul_of_nonneg_left hbits wpos
-  have hv := mul_le_mul_of_nonneg_right wle hover
+  have costnn : 0 ≤ broadcastOverhead sites h := by
+    unfold broadcastOverhead
+    positivity
+  have hu := mul_le_mul_of_nonneg_left (broadcastBits_le hh b sites)
+    (maskDiagonalPrice_nonneg φ (P ∪ T))
+  have hv := mul_le_mul_of_nonneg_right (maskDiagonalPrice_le_one φ (P ∪ T))
+    (by positivity : 0 ≤ 6 / (h : ℝ) * (b : ℝ) + broadcastOverhead sites h)
   linarith only [hu, hv]
 
 /-- Controlled correction maps emitting the unique nonzero difference direction on unequal
@@ -550,9 +513,9 @@ private theorem correction_maps {b : ℕ} (P T : Finset I) (hT : T.Nonempty)
   let a₁ i := ((o i).1.1, left i (c i) (q i))
   let a₂ i := ((o i).1.2, right i (q i))
   let c₂ i := ctrl i (c i) (q i)
-  refine (ControlMap.eval_prodMap (C := fun _ : I => Unit) (fun i _ => M i (c i))
-    (fun i _ => N i (c₂ i)) (fun _ => ()) R₁.entry R₂.entry (fun i => (a₁ i, a₂ i))).trans ?_
-  change M.eval c R₁.entry a₁ * N.eval c₂ R₂.entry a₂ = _
+  refine Eq.trans (b := M.eval c R₁.entry a₁ * N.eval c₂ R₂.entry a₂)
+    (ControlMap.eval_prodMap (C := fun _ : I => Unit) (fun i _ => M i (c i))
+      (fun i _ => N i (c₂ i)) (fun _ => ()) R₁.entry R₂.entry (fun i => (a₁ i, a₂ i))) ?_
   refine Eq.trans (b := ((Q₁ * Q₂).entry fun i => (o i).1) *
       if ∀ i (hi : i ∈ P ∪ T), (q i hi).val = x + y then 1 else 0) ?_
     (congrArg (((Q₁ * Q₂).entry fun i => (o i).1) * ·)
@@ -597,15 +560,16 @@ theorem exists_correction [Nonempty I] (φ : AdditiveSpectralPoint ℂ I)
           (maskDiagonalPrice φ P + maskDiagonalPrice φ T - maskDiagonalPrice φ (P ∪ T)) +
           12 / (h : ℝ)) * (b + 1 : ℕ) + 2 * broadcastOverhead (Fintype.card I) h := by
   classical
-  obtain ⟨R₁, Q₁, hR₁, hQ₁, hB₁, e₁⟩ :=
+  obtain ⟨R₁, Q₁, hR₁, hQ₁, h₁⟩ :=
     exists_broadcast (A := BinaryWord (b + 1)) φ P T hP hPT hh _ (card_binaryWord _)
-  obtain ⟨R₂, Q₂, hR₂, hQ₂, hB₂, e₂⟩ :=
+  obtain ⟨R₂, Q₂, hR₂, hQ₂, h₂⟩ :=
     exists_broadcast (A := BinaryWord (b + 1)) φ T P hT hPT.symm hh _ (card_binaryWord _)
   refine ⟨R₁ * R₂, Q₁ * Q₂, mul_exists_ne_zero hR₁ hR₂, mul_exists_ne_zero hQ₁ hQ₂,
-    correction_maps P T hT R₁ Q₁ R₂ Q₂ hB₁ hB₂, ?_⟩
+    correction_maps P T hT R₁ Q₁ R₂ Q₂ h₁.1 h₂.1, ?_⟩
   rw [logPrice_mul φ hR₁ hR₂, logPrice_mul φ hQ₁ hQ₂]
+  have e₂ := h₂.2
   rw [Finset.union_comm T P] at e₂
-  linear_combination e₁ + e₂
+  linear_combination h₁.2 + e₂
 
 end BroadcastAndCorrection
 
@@ -743,8 +707,8 @@ private theorem filterRatio_bounded_of_affine {f : ℕ → ℝ} {A d : ℝ} (hd 
     (hstep : ∀ b : ℕ, f (b + 1) ≤ f b + (2 : ℝ) ^ (A - d * (b : ℝ))) :
     ∃ M : ℝ, 1 ≤ M ∧ ∀ b, f b ≤ M := by
   let q := (2 : ℝ) ^ (-d)
-  have hq : q < 1 := Real.rpow_lt_one_of_one_lt_of_neg (by norm_num) (neg_lt_zero.mpr hd)
-  have hq1 : 0 < 1 - q := sub_pos.mpr hq
+  have hq1 : 0 < 1 - q :=
+    sub_pos.mpr (Real.rpow_lt_one_of_one_lt_of_neg (by norm_num) (neg_lt_zero.mpr hd))
   let reserve := (2 : ℝ) ^ A / (1 - q)
   have hr : reserve * (1 - q) = (2 : ℝ) ^ A := div_mul_cancel₀ _ hq1.ne'
   have budget (b : ℕ) : f b + reserve * q ^ b ≤ f 0 + reserve := by
@@ -756,8 +720,8 @@ private theorem filterRatio_bounded_of_affine {f : ℕ → ℝ} {A d : ℝ} (hd 
         Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_mul_natCast (by norm_num), ← hr] at h
       rw [pow_succ]
       linarith only [h, ih]
-  refine ⟨max 1 (f 0 + reserve), le_max_left .., fun b => ?_⟩
-  exact (le_add_of_nonneg_right (by positivity)).trans ((budget b).trans (le_max_right ..))
+  exact ⟨max 1 (f 0 + reserve), le_max_left .., fun b =>
+    (le_add_of_nonneg_right (by positivity)).trans ((budget b).trans (le_max_right ..))⟩
 
 private theorem matchingIndex_log_lower (b : ℕ) :
     (b : ℝ) ≤ Real.logb 2 ((2 ^ (b + 1) - 1 : ℕ) : ℝ) := by
@@ -813,32 +777,32 @@ private theorem bounded_filter_induction [Nonempty I] (φ : AdditiveSpectralPoin
     | zero =>
       exact ⟨1, 1, ⟨fun _ => (), one_ne_zero⟩, ⟨fun _ => (), one_ne_zero⟩, by simp [f], hbase⟩
     | succ b ih =>
-      obtain ⟨R, Q, ⟨xR, hxR⟩, ⟨xQ, hxQ⟩, hratio, hmaps⟩ := ih
-      obtain ⟨U, V, ⟨xU, hxU⟩, ⟨xV, hxV⟩, hc, hnext⟩ := hstep b R Q hmaps
+      obtain ⟨R, Q, hR, hQ, hih⟩ := ih
+      obtain ⟨U, V, hU, hV, hs⟩ := hstep b R Q hih.2
       let D := maskDiagonal (P ∪ T) (BinaryDirection (b + 1))
-      obtain ⟨xD, hxD⟩ := maskDiagonal_exists_ne_zero hK (BinaryDirection (b + 1))
-      have hvalD : spectralValue φ D = ((2 ^ (b + 1) - 1 : ℕ) : ℝ) ^ θ := by
-        simpa [D, θ] using spectralValue_maskDiagonal φ hK (BinaryDirection (b + 1))
+      have hD := maskDiagonal_exists_ne_zero hK (BinaryDirection (b + 1))
+      have hVD := mul_exists_ne_zero hV hD
       have hinc := filterIncrement_le_of_cost b (d := d) (B := B)
-        (spectralValue_pos φ hxU) (spectralValue_pos φ hxV) (maskDiagonalPrice_nonneg φ (P ∪ T)) hc
-      have hR' : 0 < spectralValue φ ((R * (V * D)).directSum (Q * U)) := by
-        rw [spectralValue_directSum]
-        exact add_pos
-          (spectralValue_pos φ (T := R * (V * D)) (x := fun i => (xR i, (xV i, xD i)))
-            (mul_ne_zero hxR (mul_ne_zero hxV hxD)))
-          (spectralValue_pos φ (T := Q * U) (x := fun i => (xQ i, xU i)) (mul_ne_zero hxQ hxU))
+        (spectralValue_pos φ hU.choose_spec) (spectralValue_pos φ hV.choose_spec)
+        (maskDiagonalPrice_nonneg φ (P ∪ T)) hs.1
+      have hR' : 0 < spectralValue φ ((R * (V * D)).directSum (Q * U)) :=
+        spectralValue_directSum φ _ _ ▸ add_pos
+          (spectralValue_pos φ (mul_exists_ne_zero hR hVD).choose_spec)
+          (spectralValue_pos φ (mul_exists_ne_zero hQ hU).choose_spec)
       refine ⟨_, _, exists_entry_ne_zero_of_spectralValue_pos φ hR',
-        mul_exists_ne_zero ⟨xQ, hxQ⟩ (mul_exists_ne_zero ⟨xV, hxV⟩ ⟨xD, hxD⟩), ?_, hnext⟩
-      rw [spectralRatio_filter_step φ R Q U V D ⟨xQ, hxQ⟩ ⟨xV, hxV⟩ ⟨xD, hxD⟩, hvalD, hf]
-      exact add_le_add hratio hinc
+        mul_exists_ne_zero hQ hVD, ?_, hs.2⟩
+      rw [spectralRatio_filter_step φ R Q U V D hQ hV hD,
+        show spectralValue φ D = ((2 ^ (b + 1) - 1 : ℕ) : ℝ) ^ θ by
+          simpa [D, θ] using spectralValue_maskDiagonal φ hK (BinaryDirection (b + 1)), hf]
+      exact add_le_add hih.1 hinc
   refine ⟨Real.logb 2 M, fun n => ?_⟩
-  obtain ⟨R, Q, ⟨xR, hxR⟩, ⟨xQ, hxQ⟩, hratio, hmaps⟩ := hlevels n
-  refine ⟨R, Q, ⟨xR, hxR⟩, ⟨xQ, hxQ⟩, ?_, hmaps.precompose (binaryAlphabetEmbedding n)⟩
-  have hposR := spectralValue_pos φ hxR
-  have hposQ := spectralValue_pos φ hxQ
+  obtain ⟨R, Q, hR, hQ, hrest⟩ := hlevels n
+  refine ⟨R, Q, hR, hQ, ?_, hrest.2.precompose (binaryAlphabetEmbedding n)⟩
+  have hposR := spectralValue_pos φ hR.choose_spec
+  have hposQ := spectralValue_pos φ hQ.choose_spec
   simpa [logPrice, Real.logb_div hposR.ne' hposQ.ne'] using
     Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (div_pos hposR hposQ)
-      (hratio.trans (hbound n))
+      (hrest.1.trans (hbound n))
 
 /-- Corrections with slope strictly below `maskDiagonalPrice φ (P ∪ T)` yield alphabet-uniform
 equality filters. -/
@@ -850,8 +814,8 @@ theorem exists_equality_filter_of_corrections [Nonempty I] (φ : AdditiveSpectra
     ∃ C : ℝ, ∀ n : ℕ, ∃ R Q : PartyTensor ℂ I, (∃ x, R.entry x ≠ 0) ∧ (∃ x, Q.entry x ≠ 0) ∧
       logPrice φ R - logPrice φ Q ≤ C ∧ EqualityMaps P T (Fin n) R Q := by
   refine bounded_filter_induction φ P T hK hd (B := B) (equalityMaps_one P T) fun b R Q hmaps => ?_
-  obtain ⟨U, V, hU, hV, hc, hC⟩ := hcorr b
-  exact ⟨U, V, hU, hV, hc, filter_step_maps (Classical.choice inferInstance) hmaps hC⟩
+  obtain ⟨U, V, hU, hV, h⟩ := hcorr b
+  exact ⟨U, V, hU, hV, h.1, filter_step_maps (Classical.choice inferInstance) hmaps h.2⟩
 
 /-- A strict partial-diagonal gap `0 < maskDiagonalPrice φ P + maskDiagonalPrice φ T -
 maskDiagonalPrice φ (P ∪ T)` yields equality-test devices for every finite alphabet `Fin n` at a
@@ -873,8 +837,8 @@ theorem exists_equality_filter [Nonempty I] (φ : AdditiveSpectralPoint ℂ I)
   obtain ⟨h, hh, he⟩ := exists_broadcastParameter (g := g) hg
   refine exists_equality_filter_of_corrections φ P T (hP.mono Finset.subset_union_left)
     (half_pos hg) (B := 2 * broadcastOverhead (Fintype.card I) h) fun b => ?_
-  obtain ⟨U, V, hU, hV, hcor, hcost⟩ := exists_correction φ P T hP hT hPT (by omega : 0 < h) b
-  refine ⟨U, V, hU, hV, hcost.trans ?_, hcor⟩
+  obtain ⟨U, V, hU, hV, hrest⟩ := exists_correction φ P T hP hT hPT (by omega : 0 < h) b
+  refine ⟨U, V, hU, hV, hrest.2.trans ?_, hrest.1⟩
   push_cast
   refine add_le_add_left (mul_le_mul_of_nonneg_right ?_ (by positivity)) _
   dsimp [g] at he ⊢

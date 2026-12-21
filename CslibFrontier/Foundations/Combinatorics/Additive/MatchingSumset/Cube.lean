@@ -63,10 +63,10 @@ private theorem sidon (A B D : Finset G) (h : Fintype.card G < #A + #B)
 
 omit [Fintype G] in
 private theorem rows_iff_degree {A B S : Finset G} : Rows A B S ↔ Deg A B S 1 :=
-  ⟨fun h a ha => card_le_one.mpr fun b hb c hc => by
-      simp only [mem_filter] at hb hc
-      exact h a ha b hb.1 c hc.1 hb.2 hc.2,
-    fun h a ha b hb c hc h₁ h₂ =>
+  ⟨fun h a ha => card_le_one.mpr fun _ hb _ hc =>
+      h a ha _ (mem_filter.mp hb).1 _ (mem_filter.mp hc).1
+        (mem_filter.mp hb).2 (mem_filter.mp hc).2,
+    fun h a ha _ hb _ hc h₁ h₂ =>
       card_le_one.mp (h a ha) _ (mem_filter.mpr ⟨hb, h₁⟩) _ (mem_filter.mpr ⟨hc, h₂⟩)⟩
 
 private def ball (A : Finset G) (d i : ℕ) : Finset G :=
@@ -83,31 +83,27 @@ private theorem grow (A S : Finset G) (d i : ℕ)
     #(ball A d i) + #(S.offDiag.image (fun p => p.1 - p.2)) ≤ #(ball A d (i + 3)) := by
   obtain ⟨g, hg, hn⟩ := h
   simp only [mem_ball, add_mul] at hg hn
-  have hsub : ball A d i ⊆ ball A d (i + 3) := fun x hx => by
-    simp only [mem_ball, add_mul] at hx ⊢
-    omega
-  refine le_trans ?_ (le_of_eq ((add_comm _ _).trans (card_sdiff_add_card_eq_card hsub)))
-  refine Nat.add_le_add_left (card_le_card_of_injOn (g + ·) (fun _ hx => ?_)
-    (add_right_injective g).injOn) _
+  refine le_trans (Nat.add_le_add_left (card_le_card_of_injOn (g + ·) (fun _ hx => ?_)
+    (add_right_injective g).injOn) _) (le_of_eq ((add_comm _ _).trans
+      (card_sdiff_add_card_eq_card fun x hx =>
+        mem_ball.mpr ((mem_ball.mp hx).trans (Nat.mul_le_mul_right _ (Nat.le_add_right i 3))))))
   obtain ⟨⟨x, y⟩, hxy, rfl⟩ := mem_image.mp hx
   obtain ⟨hx, hy, _⟩ := mem_offDiag.mp hxy
   have f := Nat.mul_le_mul_left d (loss_add A g (x - y))
   have b := Nat.mul_le_mul_left d (loss_add A (g + (x - y)) (y - x))
-  rw [mul_add] at f
-  rw [show g + (x - y) + (y - x) = g by grind, mul_add] at b
+  rw [show g + (x - y) + (y - x) = g by grind] at b
   have := hs x hx y hy
   have := hs y hy x hx
-  simp only [mem_coe, mem_sdiff, mem_ball, add_mul]
-  omega
+  simp only [mem_coe, mem_sdiff, mem_ball, add_mul, mul_add] at f b ⊢
+  grind
 
 private theorem periods_of_gap (A S : Finset G) (d i : ℕ)
     (hs : ∀ x ∈ S, ∀ y ∈ S, d * loss A (x - y) ≤ 4 * #A)
     (h : ball A d (i + 2) ⊆ ball A d (i + 1)) :
     ∀ x ∈ S, ∀ y ∈ S, x - y ∈ AddAction.stabilizer G (ball A d (i + 1)) := fun x hx y hy =>
   AddAction.mem_stabilizer_finset'.mpr fun g hg => h <| by
-    change x - y + g ∈ ball A d (i + 2)
     have f := Nat.mul_le_mul_left d (loss_add A g (x - y))
-    rw [add_comm g] at f
+    rw [vadd_eq_add, add_comm (x - y) g]
     simp only [mem_ball] at hg ⊢
     nlinarith only [f, hg, hs x hx y hy]
 
@@ -126,9 +122,8 @@ private theorem find_gap (A S : Finset G) (d n : ℕ)
       exact (Nat.add_le_add_right (ih (by omega)) _).trans
         (grow A S d (3 * k) hs (not_subset.mp (hn _ (by omega))))
   refine hbig.not_ge ((hsteps n le_rfl).trans (few_shifts A _ ha fun g hg => ?_))
-  have he := mem_ball.mp hg
   have hp : 0 < n := Nat.pos_of_ne_zero fun e => by simp [e] at hbig
-  nlinarith only [he, hd, hp]
+  nlinarith only [mem_ball.mp hg, hd, hp]
 
 private theorem many_differences (A B D S : Finset G)
     (h : Fintype.card G < #A + #B) (hab : Rows A B D) (hba : Rows B A D)
@@ -159,13 +154,15 @@ private theorem restrict_coset (A B S : Finset G) (r k e : ℕ)
     (H : AddSubgroup G) [Fintype H]
     (hd : ∀ i ∈ S, ∀ j ∈ S, i - j ∈ H) (hl : ∀ g ∈ H, 64 * k * loss A g ≤ #A)
     (he : e ≤ 1) (hp' : e = 0 → S ⊆ A + B) :
-    ∃ (X Y T : Finset H) (s : G), Fintype.card H + e ≤ #X + #Y ∧ 0 < #X ∧ 0 < #Y ∧
-      Deg X Y T r ∧ Deg Y X T r ∧ T = slice H S s ∧
-      #T = #S ∧ 16 * k * min #X #Y ≤ #A := by
+    ∃ (X Y : Finset H) (s : G),
+      (Fintype.card H + e ≤ #X + #Y ∧ 0 < #X ∧ 0 < #Y) ∧
+      (Deg X Y (slice H S s) r ∧ Deg Y X (slice H S s) r) ∧
+      #(slice H S s) = #S ∧ 16 * k * min #X #Y ≤ #A := by
   obtain ⟨s, hs'⟩ := card_pos.mp hp
-  obtain ⟨x, hx, ha, hb, h₁, h₂, hT⟩ := good_slices A B S r e h hab hba H s
+  obtain ⟨x, hx, ha, hb, hrest⟩ := good_slices A B S r e h hab hba H s
     (fun i hi => hd i hi s hs') he (fun h₀ => mem_add.mp (hp' h₀ hs'))
-  refine ⟨_, _, _, s, hx, ha, hb, h₁, h₂, rfl, hT, ?_⟩
+  obtain ⟨h₁, h₂, hT⟩ := hrest
+  refine ⟨_, _, s, ⟨hx, ha, hb⟩, ⟨h₁, h₂⟩, hT, ?_⟩
   have hcol := columns_bound _ _ _ r h₂ (hT.symm ▸ hs) (hT.symm ▸ hp)
   have hb := small_side (slice H A x) #A (32 * k) fun g => by
     rw [← mul_assoc]
@@ -190,24 +187,21 @@ private theorem pack [Finite G] (A S : Finset G) (k w v : ℕ)
   have hu : 0 < #U := Nat.pos_of_mul_pos_right ((Nat.zero_le _).trans_lt hbig)
   let d := w / v
   have hd : 8 ≤ d := (Nat.le_div_iff_mul_le hv).mpr hw
-  have hshift (x) (hx : x ∈ S) (y) (hy : y ∈ S) : d * loss A (x - y) ≤ 4 * #A := by
-    have := Nat.div_mul_le_self w v
-    dsimp only [d]
-    nlinarith only [this, hs x hx y hy, hv]
+  have hshift (x) (hx : x ∈ S) (y) (hy : y ∈ S) : d * loss A (x - y) ≤ 4 * #A :=
+    Nat.le_of_mul_le_mul_right ((mul_right_comm d (loss A (x - y)) v ▸
+      Nat.mul_le_mul_right (loss A (x - y)) (Nat.div_mul_le_self w v)).trans (hs x hx y hy)) hv
   have hub : #U ≤ 2 * #A := few_shifts A U ha fun g hg => by
     obtain ⟨⟨x, y⟩, hp, rfl⟩ := mem_image.mp hg
-    obtain ⟨hx, hy, _⟩ := mem_offDiag.mp hp
-    nlinarith only [hd, hshift x hx y hy]
+    nlinarith only [hd, hshift x (mem_offDiag.mp hp).1 y (mem_offDiag.mp hp).2.1]
   let n := 2 * #A / #U + 1
   have hn : 2 * #A < n * #U := (Nat.div_lt_iff_lt_mul hu).mp (Nat.lt_succ_self _)
   have hn' : n * #U ≤ 4 * #A := by
     have := Nat.div_mul_le_self (2 * #A) #U
-    dsimp only [n]
-    nlinarith only [this, hub]
-  have hc : 768 * k * n ≤ d :=
-    (Nat.le_div_iff_mul_le hv).mpr (by
-      change 3072 * k * #A * v < #U * w at hbig
-      nlinarith only [Nat.mul_le_mul_left (768 * k * v) hn', hbig, hu])
+    rw [Nat.succ_mul]
+    omega
+  have hc : 768 * k * n ≤ d := (Nat.le_div_iff_mul_le hv).mpr <| by
+    dsimp only [U] at hn' hu
+    nlinarith only [Nat.mul_le_mul_left (768 * k * v) hn', hbig, hu]
   obtain ⟨i, hi, hg⟩ := find_gap A S d n hshift hn ha (by nlinarith only [hc, hk])
   refine ⟨_, periods_of_gap A S d i hshift hg, fun g hmem => ?_⟩
   have hb : d * loss A g ≤ (i + 1) * (4 * #A) := by
@@ -220,11 +214,10 @@ private def rho (S : Finset G) (t : G) := #{x ∈ S | x + t ∈ S}
 omit [Fintype G] in
 private theorem loss_neg (A : Finset G) (t : G) : loss A (-t) = loss A t := by
   have h : rho A t = rho A (-t) := card_equiv (Equiv.addRight t) fun x => by simp [and_comm]
-  have hc (u : G) : rho A u + loss A u = #A :=
-    card_filter_add_card_filter_not (s := A) (fun x => x + u ∈ A)
-  have := hc t
-  have := hc (-t)
-  omega
+  have h1 : rho A t + loss A t = #A := card_filter_add_card_filter_not (s := A) (fun x => x + t ∈ A)
+  have h2 : rho A (-t) + loss A (-t) = #A :=
+    card_filter_add_card_filter_not (s := A) (fun x => x + -t ∈ A)
+  exact Nat.add_left_cancel (h2.trans (h1.symm.trans (congrArg (· + loss A t) h)))
 
 private theorem rho_sum (S : Finset G) (f : G → ℕ) :
     ∑ t, rho S t * f t = ∑ x ∈ S, ∑ y ∈ S, f (y - x) := by
@@ -248,27 +241,23 @@ private theorem far_pairs (A S : Finset G) (r : ℕ) (ha : 0 < #A) (hr : 0 < r)
       (if t ∈ U then W * (4 * r) else 0) := by
     by_cases h : #S ^ 2 * loss A t ≤ W
     · simp [f, h.not_gt]
-    · simp only [f, h, not_false_eq_true, ite_true, mul_one]
-      by_cases he : 4 * r ≤ rho S t
-      · rw [ite_eq_left he]
-        nlinarith only [not_le.mp h, Nat.zero_le (if t ∈ U then W * (4 * r) else 0)]
-      · rw [ite_eq_right he, mul_zero, zero_add]
-        rcases Nat.eq_zero_or_pos (rho S t) with hp | hp
-        · simp [hp]
-        obtain ⟨x, hx⟩ := card_pos.mp hp
-        obtain ⟨hx, hy⟩ := mem_filter.mp hx
-        have hn : t ≠ 0 := fun e => h (by simp [e])
-        rw [ite_eq_left (mem_image.mpr ⟨(x + t, x), mem_offDiag.mpr ⟨hy, hx, by simpa⟩,
-          add_sub_cancel_left x t⟩)]
-        nlinarith only [he]
+    simp only [f, h, not_false_eq_true, ite_true, mul_one]
+    by_cases he : 4 * r ≤ rho S t
+    · simp only [he, ite_true]
+      nlinarith only [not_le.mp h, Nat.zero_le (if t ∈ U then W * (4 * r) else 0)]
+    rcases Nat.eq_zero_or_pos (rho S t) with hp | hp
+    · simp [hp]
+    obtain ⟨x, hx⟩ := card_pos.mp hp
+    have hu : t ∈ U := mem_image.mpr ⟨(x + t, x), mem_offDiag.mpr ⟨(mem_filter.mp hx).2,
+      (mem_filter.mp hx).1, by simpa using fun e => h (by simp [e])⟩, add_sub_cancel_left x t⟩
+    simp only [he, hu, ite_false, ite_true, mul_zero, zero_add]
+    nlinarith only [he]
   have h := sum_le_sum (s := univ) fun t _ => point t
   rw [← mul_sum, rho_sum, sum_add_distrib, ← mul_sum, ← sum_filter, ← sum_filter,
     filter_mem_eq_inter, univ_inter, sum_const, smul_eq_mul] at h
-  simp only [f, ← card_filter] at h
+  simp only [f, ← card_filter, W, U] at h
   rw [← sum_filter] at hh
-  dsimp only [W, U] at h
-  have hw : 0 < r ^ 2 * #A := Nat.mul_pos (pow_pos hr 2) ha
-  nlinarith only [h, hh, hd, hw]
+  nlinarith only [h, hh, hd, Nat.mul_pos (pow_pos hr 2) ha]
 
 private theorem choose_shifts (A S : Finset G) (r : ℕ) (ha : 0 < #A) (hr : 0 < r)
     (hs : 2 ≤ #S)
@@ -277,15 +266,12 @@ private theorem choose_shifts (A S : Finset G) (r : ℕ) (ha : 0 < #A) (hr : 0 <
       ∃ T ⊆ S, #S ≤ 2 * #T ∧ ∀ i ∈ T, ∀ j ∈ T, #S ^ 2 * loss A (i - j) ≤ 32 * (r ^ 2 * #A) := by
   refine or_iff_not_imp_left.mpr fun hd => ?_
   let P (x y : G) := #S ^ 2 * loss A (y - x) ≤ 16 * (r ^ 2 * #A)
-  let bad (x : G) := #{y ∈ S | ¬ P x y}
-  obtain ⟨x, _, hm⟩ := S.exists_min_image bad (card_pos.mp (by omega))
-  have h := (Nat.mul_le_mul_left 2 (S.card_nsmul_le_sum bad _ hm)).trans
+  obtain ⟨x, _, hm⟩ := S.exists_min_image (fun x => #{y ∈ S | ¬ P x y}) (card_pos.mp (by omega))
+  have h := (Nat.mul_le_mul_left 2 (S.card_nsmul_le_sum _ _ hm)).trans
     (far_pairs A S r ha hr hh (not_le.mp hd))
-  rw [smul_eq_mul, sq] at h
+  rw [smul_eq_mul] at h
   refine ⟨S.filter (P x), filter_subset _ _, ?_, fun i hi j hj => ?_⟩
-  · have := card_filter_add_card_filter_not (s := S) (P x)
-    dsimp only [bad] at h
-    nlinarith only [h, this, hs]
+  · nlinarith only [h, card_filter_add_card_filter_not (s := S) (P x), hs]
   · have ht := Nat.mul_le_mul_left (#S ^ 2) (loss_add A (i - x) (x - j))
     rw [sub_add_sub_cancel, ← neg_sub j x, loss_neg] at ht
     nlinarith only [ht, (mem_filter.mp hi).2, (mem_filter.mp hj).2]
@@ -344,13 +330,12 @@ private theorem column_pairs (A B S : Finset G) (r : ℕ) (hba : Deg B A S r) (z
 private theorem heavy_total (A B S : Finset G) (r : ℕ) (h : Fintype.card G ≤ #A + #B)
     (hab : Deg A B S r) (hba : Deg B A S r) :
     (∑ t : G, if 4 * r ≤ rho S t then rho S t * loss A t else 0) ≤ 2 * r ^ 2 * #A := by
-  have h₁ (t : G) : (if 4 * r ≤ rho S t then rho S t * loss A t else 0) ≤
-      2 * ∑ z ∈ S, (if z + t ∈ S then reps {a ∈ A | a + t ∈ A} B z else 0) := by
-    rw [← sum_filter]
+  refine (sum_le_sum (s := univ) (g := fun t =>
+      2 * ∑ z ∈ S, if z + t ∈ S then reps {a ∈ A | a + t ∈ A} B z else 0) fun t _ => ?_).trans ?_
+  · rw [← sum_filter]
     split_ifs with ht
     · exact heavy_one A B S r h hab t ht
     · exact Nat.zero_le _
-  refine (sum_le_sum (s := univ) fun t _ => h₁ t).trans ?_
   rw [← mul_sum, sum_comm, mul_assoc, sq, mul_assoc]
   refine Nat.mul_le_mul_left 2 ((sum_le_sum fun z _ => column_pairs A B S r hba z).trans ?_)
   rw [← mul_sum]
@@ -413,18 +398,14 @@ private theorem compress (A B D : Finset G) (r C : ℕ)
     ∃ (T : Finset G) (H : AddSubgroup G) (k : ℕ), T ⊆ D ∧ 2 * r < #T ∧
       0 < k ∧ #D ^ 3 ≤ 16 * k * #T ^ 3 ∧
       (∀ i ∈ T, ∀ j ∈ T, i - j ∈ H) ∧ ∀ g ∈ H, 64 * k * loss A g ≤ #A := by
-  have ha : 0 < #A := by
-    have := card_le_univ B
-    omega
+  have ha : 0 < #A := by linarith only [h, card_le_univ B]
   have hr : 0 < r := by
     obtain ⟨z, hz⟩ := card_pos.mp (show 0 < #D by omega)
-    have := (holes_lt A B h z).trans_le ((single_le_sum (f := reps A B)
-      (fun _ _ => Nat.zero_le _) hz).trans (total_reps A B D r hab))
-    exact Nat.pos_of_mul_pos_right ((Nat.zero_le _).trans_lt this)
+    exact Nat.pos_of_mul_pos_right ((Nat.zero_le _).trans_lt ((holes_lt A B h z).trans_le
+      ((single_le_sum (f := reps A B) (fun _ _ => Nat.zero_le _) hz).trans
+        (total_reps A B D r hab))))
   obtain ⟨S, hs, hl, hshift⟩ := many_small_shifts A B D r h.le hab
-  have hlarge := many_labels r #A #D (by
-      have := labels_le A B D r h.le hab ha
-      omega)
+  have hlarge := many_labels r #A #D (by linarith only [labels_le A B D r h.le hab ha, hd])
     (by rcases hc with ⟨rfl, rfl⟩ | rfl <;> nlinarith only [hbig])
   rcases hc with ⟨rfl, rfl⟩ | rfl
   · have hu := many_differences A B D S h (rows_iff_degree.mpr hab)
@@ -434,11 +415,11 @@ private theorem compress (A B D : Finset G) (r C : ℕ)
       (by nlinarith only [hbig, Nat.mul_le_mul_right #D hu])
     exact ⟨S, H, 1, hs, by omega, by decide,
       by nlinarith only [Nat.pow_le_pow_left hl 3, Nat.zero_le (#S ^ 3)], hg, hp⟩
-  obtain ⟨T, H, ht, hm, hg, hp⟩ :=
+  obtain ⟨T, H, ht, hm, hrest⟩ :=
     bounded_pack A B D S r 4 (by decide) ha h.le (deg_subset hab hs) (deg_subset hba hs)
       hr hlarge hl hshift hbig
   exact ⟨T, H, 4, ht.trans hs, by omega, by decide,
-    by nlinarith only [Nat.pow_le_pow_left (show #D ≤ 4 * #T by omega) 3], hg, hp⟩
+    by nlinarith only [Nat.pow_le_pow_left (show #D ≤ 4 * #T by omega) 3], hrest.1, hrest.2⟩
 
 private theorem bound (n r C : ℕ) (hc : (r = 1 ∧ C = 24576) ∨ C = 3145728 * r ^ 2)
     (A B D : Finset G) (h : Fintype.card G < #A + #B) (hab : Deg A B D r) (hba : Deg B A D r)
@@ -447,22 +428,20 @@ private theorem bound (n r C : ℕ) (hc : (r = 1 ∧ C = 24576) ∨ C = 3145728 
   induction n using Nat.strong_induction_on generalizing G with
   | ind n ih =>
     by_contra! hbig
-    obtain ⟨S, H, k, hsub, hs, hk, hpow, hg, hl⟩ := compress A B D r C h hab hba hc hd hbig
+    obtain ⟨S, H, k, hsub, hrest⟩ := compress A B D r C h hab hba hc hd hbig
+    obtain ⟨hs, hk, hpow, hg, hl⟩ := hrest
     let _ := Fintype.ofFinite H
-    obtain ⟨X, Y, T, _, hxy, _, _, hr, ht', _, ht, hm⟩ :=
+    obtain ⟨X, Y, s, hsz, hrest'⟩ :=
       restrict_coset A B S r k 1 h (deg_subset hab hsub) (deg_subset hba hsub)
         hs.le (by omega) H hg hl le_rfl (by simp)
-    have hpos : 0 < #A := by
-      have := card_le_univ B
-      omega
+    obtain ⟨hdeg, ht, hm⟩ := hrest'
+    have hpos : 0 < #A := by linarith only [h, card_le_univ B]
     have hlt : min #X #Y < n := by nlinarith only [hm, hk, ha, hpos]
-    have small : #T ^ 3 ≤ C * min #X #Y := by
-      rcases le_total #X #Y with he | he
-      · rw [min_eq_left he] at hlt ⊢
-        exact ih #X hlt X Y T hxy hr ht' le_rfl (by omega)
-      · rw [min_eq_right he] at hlt ⊢
-        exact ih #Y hlt Y X T (by omega) ht' hr le_rfl (by omega)
-    rw [ht] at small
+    have small : #S ^ 3 ≤ C * min #X #Y := ht ▸ (le_total #X #Y).elim
+      (fun he => (min_eq_left he).symm ▸
+        ih #X (min_eq_left he ▸ hlt) X Y _ hsz.1 hdeg.1 hdeg.2 le_rfl (by omega))
+      fun he => (min_eq_right he).symm ▸
+        ih #Y (min_eq_right he ▸ hlt) Y X _ (by omega) hdeg.2 hdeg.1 le_rfl (by omega)
     nlinarith only [hbig, hpow, small, hm]
 
 private theorem cube (r C : ℕ) (hc : (r = 1 ∧ C = 24576) ∨ C = 3145728 * r ^ 2)
@@ -486,21 +465,19 @@ private theorem period_coset (X Y U : Finset G) (h : Fintype.card G ≤ #X + #Y)
     have : reps X Y i = 0 := card_eq_zero.mpr (filter_eq_empty_iff.mpr (hu i hi))
     omega
   refine ⟨K, fun i hi j hj => AddAction.mem_stabilizer_finset'.mpr fun a ha => ?_, ?_⟩
-  · change i - j + a ∈ X
-    rw [show i - j + a = i - (j - a) by grind]
+  · rw [vadd_eq_add, show i - j + a = i - (j - a) by grind]
     exact not_not.mp (filter_eq_empty_iff.mp (card_eq_zero.mp (exact_cover i hi).1)
       (mem_compl.mpr (hu j hj a ha)))
   obtain ⟨i, hi⟩ := hne
   obtain ⟨x, hx⟩ := card_pos.mp hx
   obtain ⟨y, hy⟩ := card_pos.mp hy
   let _ := Fintype.ofFinite K
-  have hX : #(K : Set G).toFinset ≤ #X :=
-    card_le_card_of_injOn (· + x) (fun _ hg =>
-      AddAction.mem_stabilizer_finset'.mp (Set.mem_toFinset.mp hg) hx) (add_left_injective x).injOn
-  have hY : #(K : Set G).toFinset ≤ #Xᶜ :=
-    card_le_card_of_injOn (· + (i - y)) (fun g hg => mem_compl.mpr fun hg' =>
-      hu i hi (i - y) ((AddAction.mem_stabilizer_finset.mp (Set.mem_toFinset.mp hg) _).mp hg')
-        (by rwa [sub_sub_cancel])) (add_left_injective _).injOn
+  have hX : #(K : Set G).toFinset ≤ #X := card_le_card_of_injOn (· + x) (fun _ hg =>
+    AddAction.mem_stabilizer_finset'.mp (Set.mem_toFinset.mp hg) hx) (add_left_injective x).injOn
+  have hY : #(K : Set G).toFinset ≤ #Xᶜ := card_le_card_of_injOn (· + (i - y)) (fun g hg =>
+    mem_compl.mpr fun hg' => hu i hi (i - y)
+      ((AddAction.mem_stabilizer_finset.mp (Set.mem_toFinset.mp hg) _).mp hg')
+      (by rwa [sub_sub_cancel])) (add_left_injective _).injOn
   have hk : Nat.card K = #(K : Set G).toFinset := by simp [Nat.card_eq_fintype_card]
   have := (exact_cover i hi).2
   finset_card [X, Y, (K : Set G).toFinset]
@@ -521,7 +498,8 @@ private theorem concentrate (A S : Finset G) (r : ℕ) (L : AddSubgroup G)
     50331648 * r ^ 2 * min #A (32768 * Nat.card H) < #T ^ 3
   have hp : ∃ n, P n := ⟨_, L, S, rfl, le_rfl, Subset.rfl, hd,
     (Nat.mul_le_mul_left _ (min_le_left _ _)).trans_lt hm⟩
-  obtain ⟨H, T, hn, hL, ht, hd', hb⟩ := Nat.find_spec hp
+  obtain ⟨H, T, hn, hL, hrest⟩ := Nat.find_spec hp
+  obtain ⟨ht, hd', hb⟩ := hrest
   refine ⟨H, T, hL, ht, hd', hb, fun J hj hlt W hw hg => ?_⟩
   by_contra! hbig
   exact Nat.find_min hp (hn ▸ hlt) ⟨J, W, rfl, hj.trans hL, hw.trans ht, hg, hbig⟩
@@ -542,62 +520,58 @@ private theorem retain (H : AddSubgroup G) [Fintype H] (A T : Finset G) (s : G)
   by_contra! hn
   obtain ⟨K, hk, hk₁, hk₂⟩ := period_coset X Y U h hx hy (card_pos.mp (by omega))
     fun i hi a ha hei => (mem_sdiff.mp hi).2 (mem_add.mpr ⟨a, ha, i - a, hei, add_sub_cancel _ _⟩)
-  obtain ⟨J, W, hj, he, hw, hw', hg⟩ := lift_coset H T s U sdiff_subset K hk
-  rw [← Nat.card_eq_fintype_card] at hk₂
-  have hv := hmin J hj (by
-      have := Nat.card_pos (α := H)
-      omega) W hw hg
-  rw [hw', he] at hv
+  obtain ⟨J, W, hj, he, hrest⟩ := lift_coset H T s U sdiff_subset K hk
+  have hk₂' : 2 * Nat.card K ≤ Nat.card H := Nat.card_eq_fintype_card (α := H) ▸ hk₂
+  have hv := hmin J hj (by linarith only [he, hk₂', Nat.card_pos (α := H)]) W hrest.1 hrest.2.2
+  rw [hrest.2.1, he] at hv
   have hu := Nat.pow_le_pow_left (show 7 * #T ≤ 8 * #U by omega) 3
   rw [mul_pow, mul_pow] at hu
-  have hh := Nat.mul_le_mul_left (50331648 * r ^ 2)
+  have hh := mul_left_comm (50331648 * r ^ 2) 2 _ ▸ Nat.mul_le_mul_left (50331648 * r ^ 2)
     (show 2 * min #A (32768 * Nat.card K) ≤ min #A (32768 * Nat.card H) by omega)
-  rw [mul_left_comm] at hh
   omega
 
 private theorem critical_step (A B D : Finset G) (r : ℕ)
     (h : Fintype.card G ≤ #A + #B) (hab : Deg A B D r) (hba : Deg B A D r)
     (hw : D ⊆ A + B) (hd : 2 * r < #D) (hb : 3221225472 * r ^ 2 * #A < #D ^ 3) :
-    ∃ (H : AddSubgroup G) (X Y V : Finset H), Nat.card H ≤ #X + #Y ∧
-      Deg X Y V r ∧ Deg Y X V r ∧ V ⊆ X + Y ∧ min #X #Y < #A ∧
-      2 * r < #V ∧ 3221225472 * r ^ 2 * min #X #Y < #V ^ 3 := by
+    ∃ (H : AddSubgroup G) (X Y V : Finset H),
+      Nat.card H ≤ #X + #Y ∧ (Deg X Y V r ∧ Deg Y X V r) ∧ V ⊆ X + Y ∧
+      (min #X #Y < #A ∧ 2 * r < #V ∧ 3221225472 * r ^ 2 * min #X #Y < #V ^ 3) := by
   classical
   obtain ⟨z, hz⟩ := card_pos.mp (show 0 < #D by omega)
   obtain ⟨a, ha, b, hy, he⟩ := mem_add.mp (hw hz)
   have hr : 0 < r := (card_pos.mpr ⟨b, mem_filter.mpr ⟨hy, he.symm ▸ hz⟩⟩).trans_le (hab a ha)
   have hp := card_pos.mpr ⟨a, ha⟩
   have hle := labels_le A B D r h hab hp
-  have hlarge := many_labels r #A #D (by omega) (by nlinarith only [hb])
   obtain ⟨S, hs, hc, hl⟩ := many_small_shifts A B D r h hab
-  obtain ⟨P, L, hP, hsize, hg, hL⟩ :=
-    bounded_pack A B D S r 4096 (by decide) hp h (deg_subset hab hs) (deg_subset hba hs)
-      hr hlarge hc hl hb
+  obtain ⟨P, L, hP, hsize, hPL⟩ := bounded_pack A B D S r 4096 (by decide) hp h (deg_subset hab hs)
+    (deg_subset hba hs) hr (many_labels r #A #D (by omega) (by nlinarith only [hb])) hc hl hb
   have hmass : 50331648 * r ^ 2 * #A < #P ^ 3 := by
     nlinarith only [Nat.pow_le_pow_left (show #D ≤ 4 * #P by omega) 3, hb]
-  obtain ⟨H, T, hj, ht, hdiff, hbad, hmin⟩ := concentrate A P r L hg hmass
+  obtain ⟨H, T, hj, ht, hHT⟩ := concentrate A P r L hPL.1 hmass
+  obtain ⟨hdiff, hbad, hmin⟩ := hHT
   let _ := Fintype.ofFinite H
   have hpos : 0 < #T := Nat.pos_of_ne_zero fun e => by simp [e] at hbad
   obtain ⟨w, hw'⟩ := card_pos.mp hpos
-  have htH : #T ≤ Nat.card H :=
-    (slice_card H T w fun i hi => hdiff i hi w hw').symm.trans_le
-      ((card_le_univ _).trans_eq (Nat.card_eq_fintype_card (α := H)).symm)
+  have htH : #T ≤ Nat.card H := (slice_card H T w fun i hi => hdiff i hi w hw').symm.trans_le
+    ((card_le_univ _).trans_eq (Nat.card_eq_fintype_card (α := H)).symm)
   have hsub := ht.trans (hP.trans hs)
   have hmany := many_labels r (min #A (32768 * Nat.card H)) #T
     (by
       have := card_le_card hsub
       omega)
     (by nlinarith only [hbad, Nat.zero_le (r ^ 2 * min #A (32768 * Nat.card H))])
-  obtain ⟨X, Y, _, s, hxy, hx, hy, h₁, h₂, rfl, hcard, hm⟩ :=
+  obtain ⟨X, Y, s, hsz, hrest⟩ :=
     restrict_coset A B T r 4096 0 h (deg_subset hab hsub) (deg_subset hba hsub)
-      (by omega) hpos H hdiff (fun g hg => hL g (hj hg)) (by decide) (fun _ => hsub.trans hw)
+      (by omega) hpos H hdiff (fun g hg => hPL.2 g (hj hg)) (by decide) (fun _ => hsub.trans hw)
   let V := slice H T s ∩ (X + Y)
-  have hv : #T ≤ 8 * #V := retain H A T s X Y r hxy hx hy hcard hm hbad hmin
-  refine ⟨H, X, Y, V, by rwa [Nat.card_eq_fintype_card], deg_subset h₁ inter_subset_left,
-    deg_subset h₂ inter_subset_left, inter_subset_right, by omega, by omega, ?_⟩
-  have hbound : 32768 * min #X #Y ≤ min #A (32768 * Nat.card H) := by
-    rw [Nat.card_eq_fintype_card]
-    have := card_le_univ X
-    omega
+  have hv : #T ≤ 8 * #V := retain H A T s X Y r hsz.1 hsz.2.1 hsz.2.2 hrest.2.1 hrest.2.2 hbad hmin
+  refine ⟨H, X, Y, V, Nat.card_eq_fintype_card (α := H) ▸ (Nat.add_zero _ ▸ hsz.1),
+    ⟨deg_subset hrest.1.1 inter_subset_left, deg_subset hrest.1.2 inter_subset_left⟩,
+    inter_subset_right, by linarith only [hrest.2.2, hpos, hle, htH, card_le_card hsub, hd],
+    by omega, ?_⟩
+  have hbound : 32768 * min #X #Y ≤ min #A (32768 * Nat.card H) := le_min (by omega)
+    (Nat.mul_le_mul_left 32768 ((min_le_left _ _).trans
+      ((card_le_univ X).trans_eq (Nat.card_eq_fintype_card (α := H)).symm)))
   nlinarith only [Nat.pow_le_pow_left hv 3, hbad, Nat.mul_le_mul_left (50331648 * r ^ 2) hbound]
 
 private theorem critical_bound (n r : ℕ) (A B D : Finset G)
@@ -608,18 +582,14 @@ private theorem critical_bound (n r : ℕ) (A B D : Finset G)
   induction n using Nat.strong_induction_on generalizing G with
   | ind n ih =>
     by_contra! hb
-    have step : ∃ (H : AddSubgroup G) (X Y V : Finset H), Nat.card H ≤ #X + #Y ∧
-        Deg X Y V r ∧ Deg Y X V r ∧ V ⊆ X + Y ∧ min #X #Y < min #A #B ∧
-        2 * r < #V ∧ 3221225472 * r ^ 2 * min #X #Y < #V ^ 3 := by
-      rcases le_total #A #B with ha | ha
-      · rw [min_eq_left ha] at hb ⊢
-        exact critical_step A B D r h hab hba hw hd hb
-      · rw [min_eq_right ha] at hb ⊢
-        exact critical_step B A D r (by omega) hba hab (add_comm A B ▸ hw) hd hb
-    obtain ⟨H, X, Y, V, hxy, hr, hc, hv, hm, hl, hu⟩ := step
+    wlog ha : #A ≤ #B generalizing A B
+    · exact this B A (by omega) hba hab (add_comm A B ▸ hw) (min_comm #A #B ▸ hn)
+        (min_comm #A #B ▸ hb) (le_of_not_ge ha)
+    obtain ⟨H, X, Y, V, hrest⟩ := critical_step A B D r h hab hba hw hd (min_eq_left ha ▸ hb)
+    obtain ⟨hxy, hdeg, hV, hbd⟩ := hrest
     let _ := Fintype.ofFinite H
-    exact hu.not_ge (ih _ (hm.trans_le hn) X Y V (Nat.card_eq_fintype_card (α := H) ▸ hxy)
-      hr hc hv hl le_rfl)
+    exact hbd.2.2.not_ge (ih _ (hbd.1.trans_le (min_eq_left ha ▸ hn)) X Y V
+      (Nat.card_eq_fintype_card (α := H) ▸ hxy) hdeg.1 hdeg.2 hV hbd.2.1 le_rfl)
 
 end Cslib.MissingSums
 
@@ -647,9 +617,7 @@ public theorem matching_sumset_cube {G : Type*} [AddCommGroup G] [Fintype G] [De
           (edge c b hc' hb (add_comm b c ▸ h₂)) rfl)) hd
   have := card_le_univ A
   have := card_le_univ B
-  have := Nat.pow_le_pow_left (show #D ≤ 2 by omega) 3
-  change #D ^ 3 ≤ _
-  omega
+  exact (Nat.pow_le_pow_left (show #D ≤ 2 by omega) 3).trans (by omega)
 
 /-- For sets whose sizes sum to more than the group order, suppose each row and
 column contains at most `r` pairs with sum in `D`. Then either there are at most

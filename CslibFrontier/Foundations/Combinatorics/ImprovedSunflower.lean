@@ -16,7 +16,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.PMF.Event
@@ -25,7 +24,7 @@ import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -199,15 +198,11 @@ variable {α : Type*} [Fintype α]
 
 private theorem mem_support_bernoulliSubsetPMF {q : Set.Icc (0 : ℝ) 1}
     (hq0 : 0 < (q : ℝ)) (hq1 : (q : ℝ) < 1) (Z : Finset α) :
-    Z ∈ (bernoulliSubsetPMF q).support := by
-  rw [PMF.mem_support_iff]
-  intro h0
-  have htr : (bernoulliSubsetPMF q Z).toReal = 0 := by simp [h0]
-  rw [bernoulliSubsetPMF_apply] at htr
-  have hpos : 0 < (q : ℝ) ^ Z.card * (1 - (q : ℝ)) ^ (Fintype.card α - Z.card) := by
-    have : 0 < 1 - (q : ℝ) := by linarith
-    positivity
-  linarith
+    Z ∈ (bernoulliSubsetPMF q).support :=
+  (PMF.mem_support_iff _ _).mpr fun h0 => by
+    have hpos : 0 < (q : ℝ) ^ Z.card * (1 - (q : ℝ)) ^ (Fintype.card α - Z.card) :=
+      mul_pos (pow_pos hq0 _) (pow_pos (sub_pos.mpr hq1) _)
+    linarith [bernoulliSubsetPMF_apply q Z, show (bernoulliSubsetPMF q Z).toReal = 0 by simp [h0]]
 
 private theorem entropy_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) :
     PMF.entropy (bernoulliSubsetPMF (α := α) q) =
@@ -226,19 +221,16 @@ private theorem expect_card_union_bernoulliSubsetPMF [DecidableEq α]
       ((Finset.univ.filter (fun a => w a = true) ∪ A).card : ℝ) =
         ∑ a : α, if (w a = true ∨ a ∈ A) then (1 : ℝ) else 0 := by
     rw [Finset.sum_boole]
-    congr 1
-    congr 1
+    congr 2
     ext a
     simp
   simp_rw [hcard, BitString.bernoulliAverage_sum]
   have hterm (a : α) :
       BitString.bernoulliAverage (ι := α) q (fun w => if (w a = true ∨ a ∈ A) then 1 else 0) =
         if a ∈ A then 1 else (q : ℝ) := by
-    by_cases ha : a ∈ A
-    · simp [ha, BitString.bernoulliAverage_const]
-    · simp [ha, BitString.bernoulliAverage_coordinate]
-  simp_rw [hterm]
-  rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_one,
+    by_cases ha : a ∈ A <;>
+      simp [ha, BitString.bernoulliAverage_const, BitString.bernoulliAverage_coordinate]
+  simp_rw [hterm, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, mul_one,
     Finset.filter_mem_eq_of_subset (Finset.subset_univ A), Finset.filter_notMem_eq_sdiff,
     Finset.card_sdiff_of_subset (Finset.subset_univ A), Finset.card_univ,
     Nat.cast_sub (Finset.card_le_univ A)]
@@ -258,13 +250,8 @@ theorem bernoulliSubsetPMF_bind_union [DecidableEq α] (q₁ q₂ : Set.Icc (0 :
   let score (V : Finset α) : ℝ := if V = W then 1 else 0
   have mass (μ : PMF (Finset α)) : (μ W).toReal = ∑ V, (μ V).toReal * score V := by
     simp [score, mul_ite]
-  simp_rw [mass, PMF.sum_bind_mul, PMF.sum_map_mul, sum_bernoulliSubsetPMF_mul]
-  have hunion (x y : α → Bool) :
-      Finset.univ.filter (fun a => x a = true) ∪ Finset.univ.filter (fun a => y a = true) =
-        Finset.univ.filter (fun a => (x a || y a) = true) := by
-    ext a
-    simp
-  simp_rw [hunion]
+  simp_rw [mass, PMF.sum_bind_mul, PMF.sum_map_mul, sum_bernoulliSubsetPMF_mul,
+    ← Finset.filter_or, ← Bool.or_eq_true]
   rw [BitString.bernoulliAverage_union _ _
     (fun x : α → Bool => score (Finset.univ.filter fun i => x i = true))]
   congr 1
@@ -289,13 +276,10 @@ private theorem minSubMember_subset_and_card_le {α ι : Type*} [DecidableEq α]
     (A : ι → Finset α) {Z : Finset α} {i : ι} (hi : A i ⊆ Z) :
     minSubMember A Z ⊆ Z ∧ (minSubMember A Z).card ≤ (A i).card ∧
       ∃ j : ι, minSubMember A Z = A j := by
-  let cands := Finset.univ.filter fun j : ι => A j ⊆ Z
-  have hne : cands.Nonempty := ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
-  have heq : minSubMember A Z =
-      A (Classical.choose (Finset.exists_min_image cands (fun j => (A j).card) hne)) :=
-    dite_eq_left hne
-  have hspec := Classical.choose_spec (Finset.exists_min_image cands (fun j => (A j).card) hne)
-  rw [heq]
+  have hne : (Finset.univ.filter fun j : ι => A j ⊆ Z).Nonempty :=
+    ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
+  have hspec := Classical.choose_spec (Finset.exists_min_image _ (fun j => (A j).card) hne)
+  rw [minSubMember, dite_eq_left hne]
   exact ⟨(Finset.mem_filter.mp hspec.1).2,
     hspec.2 i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩), _, rfl⟩
 
@@ -304,15 +288,17 @@ variable {α ι : Type*} [Fintype α] [Fintype ι] [Nonempty ι]
 private noncomputable def bernoulliIdxJoint (q : Set.Icc (0 : ℝ) 1) : PMF (Finset α × ι) :=
   (bernoulliSubsetPMF q).bind fun W => (PMF.uniformOfFintype ι).map fun i => (W, i)
 
-private theorem bernoulliIdxJoint_apply (q : Set.Icc (0 : ℝ) 1) (W : Finset α) (i : ι) :
-    bernoulliIdxJoint q (W, i) = bernoulliSubsetPMF q W * PMF.uniformOfFintype ι i :=
-  PMF.bind_map_prodMk_apply (bernoulliSubsetPMF q) (fun _ => PMF.uniformOfFintype ι) (W, i)
-
 private theorem bernoulliIdxJoint_apply_toReal (q : Set.Icc (0 : ℝ) 1) (W : Finset α) (i : ι) :
     (bernoulliIdxJoint q (W, i)).toReal =
       (bernoulliSubsetPMF q W).toReal * (Fintype.card ι : ℝ)⁻¹ := by
-  rw [bernoulliIdxJoint_apply, ENNReal.toReal_mul]
+  rw [bernoulliIdxJoint, PMF.bind_map_prodMk_apply, ENNReal.toReal_mul]
   simp [PMF.uniformOfFintype_apply]
+
+private theorem entropy_bernoulliIdxJoint (q : Set.Icc (0 : ℝ) 1) :
+    PMF.entropy (bernoulliIdxJoint (α := α) (ι := ι) q) =
+      PMF.entropy (bernoulliSubsetPMF (α := α) q) + PMF.entropy (PMF.uniformOfFintype ι) := by
+  unfold bernoulliIdxJoint
+  exact PMF.entropy_prod _ _
 
 variable [DecidableEq α]
 
@@ -332,26 +318,12 @@ private theorem expect_card_union_bernoulliIdxJoint (q : Set.Icc (0 : ℝ) 1) (A
         (((bernoulliIdxJoint q).map fun p => p.1 ∪ A p.2) Z).toReal * (Z.card : ℝ) =
       (q : ℝ) * Fintype.card α +
       (1 - (q : ℝ)) * ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) := by
-  have hcardι : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  rw [PMF.sum_map_mul, Fintype.sum_prod_type]
-  have h1 :
-      ∑ W : Finset α, ∑ i : ι,
-          (bernoulliIdxJoint q (W, i)).toReal * ((W ∪ A i).card : ℝ) =
-        ∑ i : ι, (Fintype.card ι : ℝ)⁻¹ *
-          ((q : ℝ) * Fintype.card α + (1 - (q : ℝ)) * (A i).card) := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    calc ∑ W : Finset α, (bernoulliIdxJoint q (W, i)).toReal * ((W ∪ A i).card : ℝ)
-        = (Fintype.card ι : ℝ)⁻¹ *
-            ∑ W : Finset α, (bernoulliSubsetPMF q W).toReal * ((W ∪ A i).card : ℝ) := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun W _ => ?_
-          rw [bernoulliIdxJoint_apply_toReal]
-          ring
-      _ = _ := by rw [expect_card_union_bernoulliSubsetPMF q (A i)]
-  rw [h1, ← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, ← Finset.mul_sum, mul_add, ← mul_assoc, inv_mul_cancel₀ hcardι.ne', one_mul]
-  ring
+  have hcardι : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [PMF.sum_map_mul, Fintype.sum_prod_type, Finset.sum_comm]
+  simp_rw [bernoulliIdxJoint_apply_toReal, mul_right_comm _ (Fintype.card ι : ℝ)⁻¹,
+    ← Finset.sum_mul, expect_card_union_bernoulliSubsetPMF, Finset.sum_add_distrib,
+    Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
+  field_simp
 
 /-- Gibbs's inequality step: `H(W ∪ A i) - H(W) ≤ (1 - q) E[#(A i)] log₂((1 - q) / q)`. -/
 private theorem entropy_union_sub_le {q : Set.Icc (0 : ℝ) 1} (hq0 : 0 < (q : ℝ)) (hq1 : (q : ℝ) < 1)
@@ -360,37 +332,16 @@ private theorem entropy_union_sub_le {q : Set.Icc (0 : ℝ) 1} (hq0 : 0 < (q : �
         PMF.entropy (bernoulliSubsetPMF (α := α) q) ≤
       (1 - (q : ℝ)) * ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) *
         Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
-  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have hsupp : ((bernoulliIdxJoint q).map fun p => p.1 ∪ A p.2).support ⊆
-      (bernoulliSubsetPMF (α := α) q).support := fun Z _ =>
-    mem_support_bernoulliSubsetPMF hq0 hq1 Z
-  have hg := PMF.entropy_le_sum_mul_surprisal hsupp
-  have hsum_surp :
-      ∑ Z : Finset α,
-          (((bernoulliIdxJoint q).map fun p => p.1 ∪ A p.2) Z).toReal *
-            PMF.surprisal (bernoulliSubsetPMF (α := α) q) Z =
-        (Fintype.card α : ℝ) * Real.logb 2 (1 / (1 - (q : ℝ))) +
-        (∑ Z : Finset α,
-          (((bernoulliIdxJoint q).map fun p => p.1 ∪ A p.2) Z).toReal * (Z.card : ℝ)) *
-          Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
-    simp_rw [surprisal_bernoulliSubsetPMF hq0 hq1, mul_add, Finset.sum_add_distrib]
-    congr 1
-    · rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-    · rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun Z _ => by ring
-  have hentW :
-      PMF.entropy (bernoulliSubsetPMF (α := α) q) =
-        (Fintype.card α : ℝ) * Real.logb 2 (1 / (1 - (q : ℝ))) +
-        ((q : ℝ) * Fintype.card α) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
-    rw [entropy_bernoulliSubsetPMF]
-    have h1q : 0 < 1 - (q : ℝ) := by linarith
-    have hbe : Real.binEntropy (q : ℝ) / Real.log 2 =
-        Real.logb 2 (1 / (1 - (q : ℝ))) + (q : ℝ) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
-      rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
-      real_log [Real.logb]
-    rw [hbe]
-    ring
-  rw [hsum_surp, expect_card_union_bernoulliIdxJoint] at hg
+  have h1q : 0 < 1 - (q : ℝ) := by linarith
+  have hg := PMF.entropy_le_sum_mul_surprisal (p := (bernoulliIdxJoint q).map fun p => p.1 ∪ A p.2)
+    (q := bernoulliSubsetPMF (α := α) q) fun Z _ => mem_support_bernoulliSubsetPMF hq0 hq1 Z
+  simp_rw [surprisal_bernoulliSubsetPMF hq0 hq1, mul_add, Finset.sum_add_distrib, ← mul_assoc,
+    ← Finset.sum_mul, PMF.sum_toReal, one_mul, expect_card_union_bernoulliIdxJoint] at hg
+  have hbe : Real.binEntropy (q : ℝ) / Real.log 2 =
+      Real.logb 2 (1 / (1 - (q : ℝ))) + (q : ℝ) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) := by
+    rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
+    real_log [Real.logb]
+  rw [entropy_bernoulliSubsetPMF, hbe]
   linarith
 
 /-- Bijection between subsets of `B : Finset α` and Boolean indicators `B → Bool`. -/
@@ -406,16 +357,9 @@ private def subsetEquivBoolFun {α : Type*} [DecidableEq α] (B : Finset α) :
     ext x
     simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
       Function.Embedding.coeFn_mk, decide_eq_true_eq]
-    constructor
-    · rintro ⟨a, ha, rfl⟩
-      exact ha
-    · intro hx
-      exact ⟨⟨x, S.property hx⟩, hx, rfl⟩
-  right_inv f := by
-    funext a
-    simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-      Function.Embedding.coeFn_mk, Subtype.val_inj, exists_eq_right]
-    cases f a <;> simp
+    exact ⟨fun ⟨_, ha, h⟩ => h ▸ ha, fun hx => ⟨⟨x, S.property hx⟩, hx, rfl⟩⟩
+  right_inv f := funext fun a => by
+    simp [Finset.mem_filter]
 
 private theorem entropy_inter_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) (B : Finset α) :
     PMF.entropy ((bernoulliSubsetPMF q).map fun W => W ∩ B) =
@@ -424,7 +368,7 @@ private theorem entropy_inter_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) (B : 
   let restrictBool (w : α → Bool) : B → Bool := fun a => w a.val
   have hfac : ((bernoulliSubsetPMF q).map fun W => W ∩ B) =
       ((PMF.pi fun _ : α => PMF.coin q).map restrictBool).map
-        fun f => ((subsetEquivBoolFun B).symm f).val := by
+        (Subtype.val ∘ (subsetEquivBoolFun B).symm) := by
     simp only [bernoulliSubsetPMF_eq_map, BitString.bernoulliPMF, PMF.map_comp]
     congr 1
     funext w
@@ -432,18 +376,11 @@ private theorem entropy_inter_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) (B : 
     simp only [Function.comp_apply, Finset.mem_inter, Finset.mem_filter, Finset.mem_univ,
       true_and, BitString.supportEquiv_apply, subsetEquivBoolFun, Equiv.coe_fn_symm_mk,
       Finset.mem_map, Function.Embedding.coeFn_mk, restrictBool]
-    constructor
-    · rintro ⟨hwx, hxb⟩
-      exact ⟨⟨x, hxb⟩, hwx, rfl⟩
-    · rintro ⟨⟨y, hyb⟩, hwy, rfl⟩
-      exact ⟨hwy, hyb⟩
+    exact ⟨fun ⟨hwx, hxb⟩ => ⟨⟨x, hxb⟩, hwx, rfl⟩, fun ⟨⟨_, hyb⟩, hwy, h⟩ => h ▸ ⟨hwy, hyb⟩⟩
   have hrestrict_law :
       (PMF.pi fun _ : α => PMF.coin q).map restrictBool = PMF.pi fun _ : B => PMF.coin q := by
     convert PMF.pi_map_restrict (· ∈ B) (fun _ : α => PMF.coin q)
-  rw [hfac, hrestrict_law]
-  change PMF.entropy
-    ((PMF.pi fun _ : B => PMF.coin q).map (Subtype.val ∘ (subsetEquivBoolFun B).symm)) = _
-  rw [PMF.entropy_map_of_injective _
+  rw [hfac, hrestrict_law, PMF.entropy_map_of_injective _
     (Subtype.val_injective.comp (subsetEquivBoolFun B).symm.injective), PMF.entropy_pi]
   simp [PMF.entropy_coin]
 
@@ -451,84 +388,33 @@ private theorem conditionalEntropy_union_self_single_le (q : Set.Icc (0 : ℝ) 1
     PMF.conditionalEntropy ((bernoulliSubsetPMF q).map fun W => (W ∪ B, W)) ≤
       (B.card : ℝ) * (Real.binEntropy (q : ℝ) / Real.log 2) := by
   let μW : PMF (Finset α) := bernoulliSubsetPMF q
-  have hinj : Function.Injective (fun W : Finset α => (W ∪ B, W ∩ B)) := by
-    intro W₁ W₂ h
-    have hU : W₁ ∪ B = W₂ ∪ B := (Prod.mk.inj h).1
-    have hI : W₁ ∩ B = W₂ ∩ B := (Prod.mk.inj h).2
+  have hinj : Function.Injective (fun W : Finset α => (W ∪ B, W ∩ B)) := fun W₁ W₂ h => by
     ext a
     by_cases ha : a ∈ B
-    · simpa [ha] using Finset.ext_iff.mp hI a
-    · simpa [ha] using Finset.ext_iff.mp hU a
-  have hce_eq : PMF.conditionalEntropy (μW.map fun W => (W ∪ B, W)) =
+    · simpa [ha] using Finset.ext_iff.mp (Prod.mk.inj h).2 a
+    · simpa [ha] using Finset.ext_iff.mp (Prod.mk.inj h).1 a
+  have hce : PMF.conditionalEntropy (μW.map fun W => (W ∪ B, W)) =
       PMF.conditionalEntropy (μW.map fun W => (W ∪ B, W ∩ B)) := by
-    simp only [PMF.conditionalEntropy, PMF.map_comp]
-    have h1 : PMF.entropy (μW.map fun W => (W ∪ B, W)) =
-        PMF.entropy (μW.map fun W => (W ∪ B, W ∩ B)) := by
-      rw [PMF.entropy_map_of_injective μW (fun _ _ h => (Prod.mk.inj h).2),
-        PMF.entropy_map_of_injective μW hinj]
-    rw [h1]
+    simp only [PMF.conditionalEntropy, PMF.map_comp,
+      PMF.entropy_map_of_injective μW fun _ _ h => (Prod.mk.inj h).2,
+      PMF.entropy_map_of_injective μW hinj]
     rfl
-  rw [hce_eq]
-  have hle := PMF.conditionalEntropy_le_entropy_map_snd (μW.map fun W => (W ∪ B, W ∩ B))
-  have hsnd : (μW.map fun W => (W ∪ B, W ∩ B)).map Prod.snd = μW.map fun W => W ∩ B := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hsnd] at hle
-  exact hle.trans_eq (entropy_inter_bernoulliSubsetPMF q B)
+  rw [hce]
+  refine (PMF.conditionalEntropy_le_entropy_map_snd _).trans_eq ?_
+  rw [PMF.map_comp]
+  exact entropy_inter_bernoulliSubsetPMF q B
 
 private theorem entropy_union_idx_eq (q : Set.Icc (0 : ℝ) 1) (A : ι → Finset α) :
     PMF.entropy ((bernoulliIdxJoint q).map fun p => (p.1 ∪ A p.2, p.2)) =
       PMF.entropy (PMF.uniformOfFintype ι) +
         ∑ i : ι, (PMF.uniformOfFintype ι i).toReal *
           PMF.entropy ((bernoulliSubsetPMF q).map fun W => W ∪ A i) := by
-  classical
-  let μW : PMF (Finset α) := bernoulliSubsetPMF q
-  let μI : PMF ι := PMF.uniformOfFintype ι
-  let joint : PMF (Finset α × ι) := bernoulliIdxJoint q
-  have hswap : (joint.map fun p => (p.1 ∪ A p.2, p.2)) =
-      (μI.bind fun i => (μW.map fun W => W ∪ A i).map fun Z => (i, Z)).map Prod.swap := by
-    ext ⟨Z, i⟩
-    conv_rhs =>
-      rw [show (Z, i) = Prod.swap (i, Z) from rfl,
-        PMF.map_apply_of_injective _ Prod.swap_injective]
-    rw [PMF.map_apply, PMF.bind_apply, tsum_fintype, tsum_fintype, Fintype.sum_prod_type]
-    have hleft :
-        ∑ W : Finset α, ∑ j : ι,
-          (if (Z, i) = (W ∪ A j, j) then joint (W, j) else 0) =
-        μI i * ∑ W : Finset α, if Z = W ∪ A i then μW W else 0 := by
-      rw [Finset.sum_comm, Finset.sum_eq_single i]
-      · rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun W _ => ?_
-        have hji : joint (W, i) = μW W * μI i := bernoulliIdxJoint_apply q W i
-        simp only [Prod.mk.injEq, and_true, hji]
-        split_ifs <;> ring
-      · intro j _ hji
-        exact Finset.sum_eq_zero fun W _ => by
-          split_ifs with h
-          · exact absurd (Prod.mk.inj h).2.symm hji
-          · rfl
-      · intro h
-        exact absurd (Finset.mem_univ i) h
-    have hright :
-        ∑ j : ι, μI j * ((μW.map fun W => W ∪ A j).map fun Z' => (j, Z')) (i, Z) =
-        μI i * ∑ W : Finset α, if Z = W ∪ A i then μW W else 0 := by
-      rw [Finset.sum_eq_single i]
-      · congr 1
-        rw [PMF.map_comp, PMF.map_apply, tsum_fintype]
-        refine Finset.sum_congr rfl fun W _ => by simp
-      · intro j _ hji
-        have hz : ((μW.map fun W => W ∪ A j).map fun Z' => (j, Z')) (i, Z) = 0 := by
-          rw [PMF.map_apply, tsum_fintype]
-          exact Finset.sum_eq_zero fun Z' _ => by
-            split_ifs with h
-            · exact absurd (Prod.mk.inj h).1.symm hji
-            · rfl
-        rw [hz, mul_zero]
-      · intro h
-        exact absurd (Finset.mem_univ i) h
-    refine (Finset.sum_congr rfl fun W _ => Finset.sum_congr rfl fun j _ => ?_).trans
-      (hleft.trans hright.symm)
-    by_cases h : (Z, i) = (W ∪ A j, j) <;> simp [h]
+  have hswap : ((bernoulliIdxJoint q).map fun p => (p.1 ∪ A p.2, p.2)) =
+      ((PMF.uniformOfFintype ι).bind fun i =>
+        ((bernoulliSubsetPMF q).map fun W => W ∪ A i).map fun Z => (i, Z)).map Prod.swap := by
+    simp only [bernoulliIdxJoint, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
+      Prod.swap_prod_mk]
+    exact PMF.bind_comm _ _ _
   rw [hswap, PMF.entropy_map_of_injective _ Prod.swap_injective, PMF.entropy_bind_pair]
 
 /-- Conditional entropy of `(W, i)` given `(W ∪ A i, i)` is at most `E[#(A i)] * h₂(q)`. -/
@@ -536,48 +422,30 @@ private theorem conditionalEntropy_union_self_le (q : Set.Icc (0 : ℝ) 1) (A : 
     PMF.conditionalEntropy ((bernoulliIdxJoint q).map fun p => ((p.1 ∪ A p.2, p.2), p)) ≤
       ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) *
         (Real.binEntropy (q : ℝ) / Real.log 2) := by
-  have hcardι : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   let μW : PMF (Finset α) := bernoulliSubsetPMF q
   let μI : PMF ι := PMF.uniformOfFintype ι
   let joint : PMF (Finset α × ι) := bernoulliIdxJoint q
   have hstep :
       PMF.conditionalEntropy (joint.map fun p => ((p.1 ∪ A p.2, p.2), p)) =
         ∑ i : ι, (μI i).toReal * PMF.conditionalEntropy (μW.map fun W => (W ∪ A i, W)) := by
-    simp only [PMF.conditionalEntropy, PMF.map_comp]
-    have htot : PMF.entropy (joint.map fun p => ((p.1 ∪ A p.2, p.2), p)) =
-        PMF.entropy μI +
-          ∑ i : ι, (μI i).toReal * PMF.entropy (μW.map fun W => (W ∪ A i, W)) := by
-      have h1 : PMF.entropy (joint.map fun p => ((p.1 ∪ A p.2, p.2), p)) = PMF.entropy joint :=
-        PMF.entropy_map_of_injective joint fun _ _ h => (Prod.mk.inj h).2
-      have h2 (i : ι) : PMF.entropy (μW.map fun W => (W ∪ A i, W)) = PMF.entropy μW :=
-        PMF.entropy_map_of_injective μW fun _ _ h => (Prod.mk.inj h).2
-      simp_rw [h1, h2, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-      change PMF.entropy (μW.bind fun W => μI.map fun i => (W, i)) = _
-      rw [PMF.entropy_prod]
-      ring
-    have hobs := entropy_union_idx_eq q A
-    have hfst_map : (joint.map (Prod.fst ∘ fun p => ((p.1 ∪ A p.2, p.2), p))) =
+    simp only [PMF.conditionalEntropy, PMF.map_comp, mul_sub, Finset.sum_sub_distrib,
+      PMF.entropy_map_of_injective joint fun _ _ h => (Prod.mk.inj h).2,
+      PMF.entropy_map_of_injective μW fun _ _ h => (Prod.mk.inj h).2,
+      ← Finset.sum_mul, PMF.sum_toReal, one_mul]
+    have h1 : (joint.map (Prod.fst ∘ fun p => ((p.1 ∪ A p.2, p.2), p))) =
         joint.map fun p => (p.1 ∪ A p.2, p.2) := rfl
-    rw [hfst_map, htot, hobs]
-    have hrhs :
-        ∑ i : ι, (μI i).toReal *
-          (PMF.entropy (μW.map fun W => (W ∪ A i, W)) - PMF.entropy (μW.map fun W => W ∪ A i)) =
-        (∑ i : ι, (μI i).toReal * PMF.entropy (μW.map fun W => (W ∪ A i, W))) -
-        (∑ i : ι, (μI i).toReal * PMF.entropy (μW.map fun W => W ∪ A i)) := by
-      simp_rw [mul_sub, Finset.sum_sub_distrib]
-    have hfst2 (i : ι) : (μW.map (Prod.fst ∘ fun W => (W ∪ A i, W))) =
+    have h2 (i : ι) : (μW.map (Prod.fst ∘ fun W => (W ∪ A i, W))) =
         μW.map fun W => W ∪ A i := rfl
-    simp_rw [hfst2]
-    linarith
-  have hμI (i : ι) : (μI i).toReal = (Fintype.card ι : ℝ)⁻¹ := by
-    simp [μI, PMF.uniformOfFintype_apply]
+    simp_rw [h1, h2, joint, entropy_bernoulliIdxJoint, entropy_union_idx_eq]
+    ring
   rw [hstep]
-  simp_rw [hμI, ← Finset.mul_sum]
+  simp_rw [μI, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    ← Finset.mul_sum]
   calc (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, PMF.conditionalEntropy (μW.map fun W => (W ∪ A i, W))
       ≤ (Fintype.card ι : ℝ)⁻¹ *
           ∑ i : ι, ((A i).card : ℝ) * (Real.binEntropy (q : ℝ) / Real.log 2) :=
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ =>
-          conditionalEntropy_union_self_single_le q (A i)) (inv_nonneg.mpr hcardι.le)
+          conditionalEntropy_union_self_single_le q (A i)) (inv_nonneg.mpr (Nat.cast_nonneg _))
     _ = _ := by rw [← Finset.sum_mul, mul_assoc]
 
 private theorem conditionalEntropy_map_le_sum {γ β₁ β₂ : Type*} [Fintype β₁] [Finite β₂]
@@ -587,11 +455,8 @@ private theorem conditionalEntropy_map_le_sum {γ β₁ β₂ : Type*} [Fintype 
     PMF.conditionalEntropy (μ.map fun x => (f x, g x)) ≤
       ∑ a : β₁, ((μ.map f) a).toReal * B a := by
   let := Fintype.ofFinite β₂
-  rw [PMF.conditionalEntropy_eq_sum]
-  have hfst : (μ.map fun x => (f x, g x)).map Prod.fst = μ.map f := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hfst]
+  rw [PMF.conditionalEntropy_eq_sum, PMF.map_comp]
+  dsimp only [Function.comp_def]
   refine Finset.sum_le_sum fun a _ => ?_
   by_cases ha : a ∈ (μ.map f).support
   · exact mul_le_mul_of_nonneg_left (hB a ha) ENNReal.toReal_nonneg
@@ -613,37 +478,27 @@ private theorem conditionalEntropy_minSubInter_le (q : Set.Icc (0 : ℝ) 1) (A :
       PMF.entropy (PMF.conditionalSnd (joint.map fun p => (fZ p, fT p)) Z) ≤
         ((minSubMember A Z).card : ℝ) := by
     have hsupp : (PMF.conditionalSnd (joint.map fun p => (fZ p, fT p)) Z).support ⊆
-        (minSubMember A Z).powerset := by
-      intro T hT
+        (minSubMember A Z).powerset := fun T hT => by
       rw [PMF.mem_support_conditionalSnd_iff _ _ (hfst.symm ▸ hZ), PMF.mem_support_map_iff] at hT
       obtain ⟨p, _, hp⟩ := hT
-      have hpZ : fZ p = Z := (Prod.mk.inj hp).1
-      have hpT : fT p = T := (Prod.mk.inj hp).2
-      rw [Finset.mem_coe, Finset.mem_powerset, ← hpT, ← hpZ]
+      rw [Finset.mem_coe, Finset.mem_powerset, ← (Prod.mk.inj hp).2, ← (Prod.mk.inj hp).1]
       exact Finset.inter_subset_right
-    have hle := PMF.entropy_le_logb_card_of_support_subset _ hsupp
-    rw [Finset.card_powerset, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
-      Real.logb_self_eq_one one_lt_two, mul_one] at hle
-    exact hle
+    simpa only [Finset.card_powerset, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
+      Real.logb_self_eq_one one_lt_two, mul_one] using
+      PMF.entropy_le_logb_card_of_support_subset _ hsupp
   calc PMF.conditionalEntropy (joint.map fun p => (fZ p, fT p))
       ≤ ∑ Z : Finset α, ((joint.map fZ) Z).toReal * ((minSubMember A Z).card : ℝ) :=
         conditionalEntropy_map_le_sum joint fZ fT (fun Z => ((minSubMember A Z).card : ℝ)) hB
     _ = ∑ p : Finset α × ι, (joint p).toReal * ((minSubMember A (fZ p)).card : ℝ) :=
         PMF.sum_map_mul joint fZ fun Z => ((minSubMember A Z).card : ℝ)
-    _ ≤ ∑ p : Finset α × ι, (joint p).toReal * ((A p.2).card : ℝ) := by
-        refine Finset.sum_le_sum fun p _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        exact Nat.cast_le.mpr (minSubMember_subset_and_card_le A Finset.subset_union_right).2.1
+    _ ≤ ∑ p : Finset α × ι, (joint p).toReal * ((A p.2).card : ℝ) :=
+        Finset.sum_le_sum fun p _ => mul_le_mul_of_nonneg_left
+          (Nat.cast_le.mpr (minSubMember_subset_and_card_le A Finset.subset_union_right).2.1)
+          ENNReal.toReal_nonneg
     _ = (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ) := by
-        rw [Fintype.sum_prod_type]
-        dsimp only [joint]
-        simp_rw [bernoulliIdxJoint_apply_toReal]
-        rw [Finset.sum_comm]
-        have hinner (i : ι) :
-            ∑ W : Finset α,
-                (bernoulliSubsetPMF q W).toReal * (Fintype.card ι : ℝ)⁻¹ * ((A i).card : ℝ) =
-              (Fintype.card ι : ℝ)⁻¹ * ((A i).card : ℝ) := by
-          rw [← Finset.sum_mul, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-        simp_rw [hinner, ← Finset.mul_sum]
+        rw [Fintype.sum_prod_type, Finset.sum_comm]
+        simp_rw [joint, bernoulliIdxJoint_apply_toReal, mul_assoc, ← Finset.sum_mul,
+          PMF.sum_toReal, one_mul, ← Finset.mul_sum]
 
 private theorem conditionalEntropy_idx_given_union_inter_le {κ : ℝ} (hκ : 1 < κ)
     (q : Set.Icc (0 : ℝ) 1) (A : ι → Finset α)
@@ -666,67 +521,40 @@ private theorem conditionalEntropy_idx_given_union_inter_le {κ : ℝ} (hκ : 1 
       PMF.entropy (PMF.conditionalSnd (joint.map fun p => (fZT p, p.2)) zt) ≤
         Real.logb 2 (Fintype.card ι) - (zt.2.card : ℝ) * Real.logb 2 κ := by
     let sT : Finset ι := Finset.univ.filter fun i : ι => zt.2 ⊆ A i
-    have hsupp : (PMF.conditionalSnd (joint.map fun p => (fZT p, p.2)) zt).support ⊆ sT := by
-      intro i hi
-      rw [PMF.mem_support_conditionalSnd_iff _ _ (hfst.symm ▸ hzt), PMF.mem_support_map_iff] at hi
-      obtain ⟨p, _, hp⟩ := hi
-      have hpT : (fZT p).2 = zt.2 := congrArg Prod.snd (Prod.mk.inj hp).1
-      have hpI : p.2 = i := (Prod.mk.inj hp).2
-      rw [Finset.mem_coe, Finset.mem_filter]
-      exact ⟨Finset.mem_univ i, hpT ▸ hpI ▸ Finset.inter_subset_left⟩
+    have hsupp : (PMF.conditionalSnd (joint.map fun p => (fZT p, p.2)) zt).support ⊆ sT :=
+      fun i hi => by
+        rw [PMF.mem_support_conditionalSnd_iff _ _ (hfst.symm ▸ hzt), PMF.mem_support_map_iff] at hi
+        obtain ⟨p, _, hp⟩ := hi
+        rw [Finset.mem_coe, Finset.mem_filter]
+        exact ⟨Finset.mem_univ i,
+          congrArg Prod.snd (Prod.mk.inj hp).1 ▸ (Prod.mk.inj hp).2 ▸ Finset.inter_subset_left⟩
     obtain ⟨i₀, hi₀⟩ := (PMF.conditionalSnd _ zt).support_nonempty
     have hsT_pos : (0 : ℝ) < sT.card := Nat.cast_pos.mpr (Finset.Nonempty.card_pos ⟨i₀, hsupp hi₀⟩)
-    have hle := PMF.entropy_le_logb_card_of_support_subset _ hsupp
     have hκpos : 0 < κ ^ zt.2.card := pow_pos (by linarith) _
     have h1 := Real.logb_le_logb_of_le one_lt_two (mul_pos hκpos hsT_pos) (hspread zt.2)
     rw [Real.logb_mul hκpos.ne' hsT_pos.ne', Real.logb_pow] at h1
-    linarith
-  calc PMF.conditionalEntropy (joint.map fun p => (fZT p, p.2))
-      ≤ ∑ zt : Finset α × Finset α, ((joint.map fZT) zt).toReal *
-          (Real.logb 2 (Fintype.card ι) - (zt.2.card : ℝ) * Real.logb 2 κ) :=
-        conditionalEntropy_map_le_sum joint fZT Prod.snd _ hB
-    _ = Real.logb 2 (Fintype.card ι) -
-          (∑ zt : Finset α × Finset α, ((joint.map fZT) zt).toReal * (zt.2.card : ℝ)) *
-            Real.logb 2 κ := by
-        simp_rw [mul_sub, Finset.sum_sub_distrib]
-        congr 1
-        · rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-        · rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun zt _ => by ring
-    _ = Real.logb 2 (Fintype.card ι) -
-          (∑ p : Finset α × ι, (joint p).toReal * ((fZT p).2.card : ℝ)) * Real.logb 2 κ := by
-        congr 2
-        exact PMF.sum_map_mul joint fZT (fun zt => (zt.2.card : ℝ))
+    linarith [PMF.entropy_le_logb_card_of_support_subset _ hsupp]
+  refine (conditionalEntropy_map_le_sum joint fZT Prod.snd _ hB).trans_eq ?_
+  simp_rw [mul_sub, Finset.sum_sub_distrib, ← mul_assoc, ← Finset.sum_mul, PMF.sum_toReal, one_mul,
+    PMF.sum_map_mul]
+  rfl
 
 private theorem expect_nextSet_le_inter (q : Set.Icc (0 : ℝ) 1) (A : ι → Finset α) :
     (∑ W : Finset α, (bernoulliSubsetPMF q W).toReal *
         ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((minSubMember A (W ∪ A i) \ W).card : ℝ))) ≤
       ∑ p : Finset α × ι,
         (bernoulliIdxJoint q p).toReal * ((A p.2 ∩ minSubMember A (p.1 ∪ A p.2)).card : ℝ) := by
-  have hcardι : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   rw [Fintype.sum_prod_type]
-  simp_rw [bernoulliIdxJoint_apply_toReal]
   refine Finset.sum_le_sum fun W _ => ?_
   rw [Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
-  have hsub_set : minSubMember A (W ∪ A i) \ W ⊆ A i ∩ minSubMember A (W ∪ A i) := by
-    intro x hx
-    rw [Finset.mem_sdiff] at hx
-    rw [Finset.mem_inter]
-    have hmemZ : x ∈ W ∪ A i :=
-      (minSubMember_subset_and_card_le A Finset.subset_union_right).1 hx.1
-    rw [Finset.mem_union] at hmemZ
-    exact ⟨hmemZ.resolve_left hx.2, hx.1⟩
-  have hcard_le :
-      ((minSubMember A (W ∪ A i) \ W).card : ℝ) ≤ ((A i ∩ minSubMember A (W ∪ A i)).card : ℝ) :=
-    Nat.cast_le.mpr (Finset.card_le_card hsub_set)
-  have hfac : (bernoulliSubsetPMF q W).toReal *
-      ((Fintype.card ι : ℝ)⁻¹ * ((minSubMember A (W ∪ A i) \ W).card : ℝ)) =
-      (bernoulliSubsetPMF q W).toReal * (Fintype.card ι : ℝ)⁻¹ *
-        ((minSubMember A (W ∪ A i) \ W).card : ℝ) := by ring
-  rw [hfac]
-  exact mul_le_mul_of_nonneg_left hcard_le
-    (mul_nonneg ENNReal.toReal_nonneg (inv_nonneg.mpr hcardι.le))
+  rw [bernoulliIdxJoint_apply_toReal, ← mul_assoc]
+  refine mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (Finset.card_le_card fun x hx => ?_))
+    (mul_nonneg ENNReal.toReal_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _)))
+  rw [Finset.mem_sdiff] at hx
+  exact Finset.mem_inter.mpr ⟨(Finset.mem_union.mp
+    ((minSubMember_subset_and_card_le A Finset.subset_union_right).1 hx.1)).resolve_left hx.2,
+    hx.1⟩
 
 /-- **One-round entropy contraction ([AlweissLovettWuZhang2021], [Rao2020]):**
 Given an indexed family `A : ι → Finset α` satisfying `κ ^ #T * #{i | T ⊆ A i} ≤ |ι|` for all `T`,
@@ -741,54 +569,31 @@ private theorem one_round_entropy_shrink {κ : ℝ} (hκ : 1 < κ)
         ((Fintype.card ι : ℝ)⁻¹ *
           ∑ i : ι, ((minSubMember A (W ∪ A i) \ W).card : ℝ))) * Real.logb 2 κ ≤
       ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) * Real.logb 2 (2 / (q : ℝ)) := by
-  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hlogκ : 0 < Real.logb 2 κ := Real.logb_pos one_lt_two hκ
+  have h1q : 0 < 1 - (q : ℝ) := by linarith
   let joint : PMF (Finset α × ι) := bernoulliIdxJoint q
   let fZ (p : Finset α × ι) : Finset α := p.1 ∪ A p.2
-  let fI (p : Finset α × ι) : ι := p.2
   let fT (p : Finset α × ι) : Finset α := A p.2 ∩ minSubMember A (fZ p)
-  have hchain := PMF.entropy_chain_rule_deterministic joint fZ fI
-  have hent_joint :
-      PMF.entropy joint = PMF.entropy (bernoulliSubsetPMF (α := α) q) +
-        Real.logb 2 (Fintype.card ι) := by
-    change PMF.entropy ((bernoulliSubsetPMF q).bind fun W =>
-      (PMF.uniformOfFintype ι).map fun i => (W, i)) = _
-    rw [PMF.entropy_prod, PMF.entropy_uniform]
-  have hgibbs := entropy_union_sub_le hq0 hq1 A
-  have hcond_W := conditionalEntropy_union_self_le q A
+  have hchain := PMF.entropy_chain_rule_deterministic joint fZ Prod.snd
+  have hent_joint : PMF.entropy joint =
+      PMF.entropy (bernoulliSubsetPMF (α := α) q) + Real.logb 2 (Fintype.card ι) := by
+    rw [entropy_bernoulliIdxJoint, PMF.entropy_uniform]
   have hq_cancel :
       (1 - (q : ℝ)) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) +
-        Real.binEntropy (q : ℝ) / Real.log 2 = Real.logb 2 (1 / (q : ℝ)) := by
-    have h1q : 0 < 1 - (q : ℝ) := by linarith
+        Real.binEntropy (q : ℝ) / Real.log 2 + 1 = Real.logb 2 (2 / (q : ℝ)) := by
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
-    real_log [Real.logb]
-  have hlower_H :
-      Real.logb 2 (Fintype.card ι) -
-        ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) * Real.logb 2 (1 / (q : ℝ)) ≤
-      PMF.conditionalEntropy (joint.map fun p => (fZ p, fI p)) := by
-    have hsum := add_le_add hgibbs hcond_W
-    have hrhs :
-        (1 - (q : ℝ)) * ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) *
-          Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) +
-        ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) *
-          (Real.binEntropy (q : ℝ) / Real.log 2) =
-        ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) *
-          ((1 - (q : ℝ)) * Real.logb 2 ((1 - (q : ℝ)) / (q : ℝ)) +
-            Real.binEntropy (q : ℝ) / Real.log 2) := by ring
-    rw [hrhs, hq_cancel] at hsum
-    linarith
-  have hsub := PMF.conditionalEntropy_le_add_conditionalEntropy joint fZ fT fI
-  have hH_T := conditionalEntropy_minSubInter_le q A
-  have hH_I := conditionalEntropy_idx_given_union_inter_le hκ q A hspread
-  have hnext_le_T := expect_nextSet_le_inter q A
-  have hlog_two_div : 1 + Real.logb 2 (1 / (q : ℝ)) = Real.logb 2 (2 / (q : ℝ)) := by
     real_log [Real.logb]
   have hcomb :
       (∑ p : Finset α × ι, (joint p).toReal * ((fT p).card : ℝ)) * Real.logb 2 κ ≤
         ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ)) * Real.logb 2 (2 / (q : ℝ)) := by
-    rw [← hlog_two_div]
+    rw [← hq_cancel]
+    have hsum := add_le_add (add_le_add (entropy_union_sub_le hq0 hq1 A)
+      (conditionalEntropy_union_self_le q A))
+      (add_le_add (conditionalEntropy_minSubInter_le q A)
+        (conditionalEntropy_idx_given_union_inter_le hκ q A hspread))
+    have hsub := PMF.conditionalEntropy_le_add_conditionalEntropy joint fZ fT Prod.snd
     linarith
-  exact (mul_le_mul_of_nonneg_right hnext_le_T hlogκ.le).trans hcomb
+  exact (mul_le_mul_of_nonneg_right (expect_nextSet_le_inter q A) hlogκ.le).trans hcomb
 
 end EntropyContraction
 
@@ -806,22 +611,15 @@ private theorem multi_round_shrink_support_step {ι : Type*} [Fintype ι]
       fun W => (p.1 ∪ W, fun i => minSubMember p.2 (W ∪ p.2 i) \ W)).support)
     (i : ι) :
     p'.2 i ⊆ A i ∧ ∃ j : ι, A j ⊆ p'.2 i ∪ p'.1 := by
-  rw [PMF.mem_support_bind_iff] at hp'
-  obtain ⟨p, hp₀, hp_step⟩ := hp'
-  rw [PMF.mem_support_map_iff] at hp_step
-  obtain ⟨W, _, rfl⟩ := hp_step
+  supp_cases hp' with ⟨p, hp₀, W, _, rfl⟩
   have hsub := minSubMember_subset_and_card_le p.2 (Z := W ∪ p.2 i) (i := i)
     Finset.subset_union_right
-  have hsub_p : minSubMember p.2 (W ∪ p.2 i) \ W ⊆ p.2 i := by
-    intro x hx
+  have hsub_p : minSubMember p.2 (W ∪ p.2 i) \ W ⊆ p.2 i := fun x hx => by
     rw [Finset.mem_sdiff] at hx
-    have hmem := hsub.1 hx.1
-    rw [Finset.mem_union] at hmem
-    exact hmem.resolve_left hx.2
+    exact (Finset.mem_union.mp (hsub.1 hx.1)).resolve_left hx.2
   obtain ⟨j, hj⟩ := hsub.2.2
   obtain ⟨_, k, hk⟩ := hinv₀ p hp₀ j
-  refine ⟨hsub_p.trans (hinv₀ p hp₀ i).1, k, hk.trans ?_⟩
-  intro x hx
+  refine ⟨hsub_p.trans (hinv₀ p hp₀ i).1, k, hk.trans fun x hx => ?_⟩
   rw [Finset.mem_union] at hx ⊢
   rcases hx with hxj | hxp1
   · by_cases hxW : x ∈ W
@@ -844,56 +642,24 @@ private theorem multi_round_shrink_expect_step {ι : Type*} [Fintype ι] [Decida
         ∑ p : Finset α × (ι → Finset α),
           (ν₀ p).toReal * ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p.2 i).card : ℝ)) := by
   have hlogκ : 0 < Real.logb 2 κ := Real.logb_pos one_lt_two hκ
-  let step (p : Finset α × (ι → Finset α)) (W : Finset α) : Finset α × (ι → Finset α) :=
-    (p.1 ∪ W, fun i => minSubMember p.2 (W ∪ p.2 i) \ W)
-  have hpush :
-      ∑ p' : Finset α × (ι → Finset α),
-          ((ν₀.bind fun p => (bernoulliSubsetPMF q).map (step p)) p').toReal *
-            ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p'.2 i).card : ℝ)) =
-        ∑ p : Finset α × (ι → Finset α), (ν₀ p).toReal *
-          ∑ W : Finset α, (bernoulliSubsetPMF q W).toReal *
-            ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (((step p W).2 i).card : ℝ)) := by
-    rw [PMF.sum_bind_mul]
-    refine Finset.sum_congr rfl fun p _ => ?_
-    congr 1
-    exact PMF.sum_map_mul (bernoulliSubsetPMF q) (step p) _
-  rw [hpush]
-  have hper_p (p : Finset α × (ι → Finset α)) :
-      (ν₀ p).toReal *
-        ∑ W : Finset α, (bernoulliSubsetPMF q W).toReal *
-          ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (((step p W).2 i).card : ℝ)) ≤
-      (ν₀ p).toReal *
-        ((Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) *
-          ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p.2 i).card : ℝ))) := by
-    by_cases hp : p ∈ ν₀.support
-    · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      have hsp_p : ∀ T : Finset α,
-          κ ^ T.card * (Finset.univ.filter fun i : ι => T ⊆ p.2 i).card ≤ Fintype.card ι := by
-        intro T
-        have hle_filt : (Finset.univ.filter fun i : ι => T ⊆ p.2 i).card ≤
-            (Finset.univ.filter fun i : ι => T ⊆ A i).card :=
-          Finset.card_le_card fun i hi => by
-            rw [Finset.mem_filter] at hi ⊢
-            exact ⟨hi.1, hi.2.trans (hinv₀ p hp i).1⟩
-        exact (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hle_filt)
-          (pow_nonneg (by linarith) _)).trans (hspread T)
-      have h1 := one_round_entropy_shrink hκ hq0 hq1 p.2 hsp_p
-      rw [div_mul_eq_mul_div, le_div_iff₀ hlogκ, mul_comm (Real.logb 2 (2 / (q : ℝ)))]
-      exact h1
-    · rw [PMF.mem_support_iff, not_not] at hp
-      simp [hp]
-  calc ∑ p : Finset α × (ι → Finset α), (ν₀ p).toReal *
-          ∑ W : Finset α, (bernoulliSubsetPMF q W).toReal *
-            ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (((step p W).2 i).card : ℝ))
-      ≤ ∑ p : Finset α × (ι → Finset α), (ν₀ p).toReal *
-          ((Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) *
-            ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p.2 i).card : ℝ))) :=
-        Finset.sum_le_sum fun p _ => hper_p p
-    _ = (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) *
-          ∑ p : Finset α × (ι → Finset α), (ν₀ p).toReal *
-            ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p.2 i).card : ℝ)) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun p _ => by ring
+  rw [PMF.sum_bind_mul, Finset.mul_sum]
+  refine Finset.sum_le_sum fun p _ => ?_
+  rw [PMF.sum_map_mul, mul_left_comm]
+  by_cases hp : p ∈ ν₀.support
+  · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+    have hsp_p (T : Finset α) :
+        κ ^ T.card * (Finset.univ.filter fun i : ι => T ⊆ p.2 i).card ≤ Fintype.card ι := by
+      have hle_filt : (Finset.univ.filter fun i : ι => T ⊆ p.2 i).card ≤
+          (Finset.univ.filter fun i : ι => T ⊆ A i).card :=
+        Finset.card_le_card fun i hi => by
+          rw [Finset.mem_filter] at hi ⊢
+          exact ⟨hi.1, hi.2.trans (hinv₀ p hp i).1⟩
+      exact (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hle_filt)
+        (pow_nonneg (by linarith) _)).trans (hspread T)
+    rw [div_mul_eq_mul_div, le_div_iff₀ hlogκ, mul_comm (Real.logb 2 (2 / (q : ℝ)))]
+    exact one_round_entropy_shrink hκ hq0 hq1 p.2 hsp_p
+  · rw [PMF.mem_support_iff, not_not] at hp
+    simp [hp]
 
 /-- Iterated `m`-round random-layer residual contraction for an indexed family `A : ι → Finset α`.
 Produces a `PMF` over `(W, A')` where `W` has exact law `bernoulliSubsetPMF (1 - (1 - q) ^ m)`,
@@ -918,12 +684,10 @@ private theorem multi_round_shrink_exists {ι : Type*} [Fintype ι] [DecidableEq
     · ext Z
       apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
       rw [PMF.pure_map, bernoulliSubsetPMF_apply]
-      by_cases hZ : Z = ∅
-      · subst hZ
-        simp
-      · have hpos : Z.card ≠ 0 := Finset.card_ne_zero.mpr (Finset.ne_empty_iff_nonempty.mp hZ)
-        simp [hZ, zero_pow hpos]
-    · intro p hp i
+      rcases eq_or_ne Z ∅ with rfl | hZ
+      · simp
+      · simp [hZ, zero_pow (Finset.card_ne_zero.mpr (Finset.ne_empty_iff_nonempty.mp hZ))]
+    · rintro p hp i
       rw [PMF.mem_support_pure_iff] at hp
       subst hp
       exact ⟨Finset.Subset.rfl, i, Finset.subset_union_left⟩
@@ -931,8 +695,7 @@ private theorem multi_round_shrink_exists {ι : Type*} [Fintype ι] [DecidableEq
       · simp
       · intro p _ hp
         simp [PMF.pure_apply, hp]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
+      · simp
   | m + 1, A, hspread => by
     have hlogκ : 0 < Real.logb 2 κ := Real.logb_pos one_lt_two hκ
     have hlog2q : 0 ≤ Real.logb 2 (2 / (q : ℝ)) :=
@@ -951,17 +714,9 @@ private theorem multi_round_shrink_exists {ι : Type*} [Fintype ι] [DecidableEq
       ext
       simp only [pow_succ]
       ring
-    · calc ∑ p' : Finset α × (ι → Finset α),
-              (ν p').toReal * ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p'.2 i).card : ℝ))
-          ≤ (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) *
-              ∑ p : Finset α × (ι → Finset α),
-                (ν₀ p).toReal * ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((p.2 i).card : ℝ)) :=
-            multi_round_shrink_expect_step hκ hq0 hq1 hspread hinv₀
-        _ ≤ (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) *
-              ((Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) ^ m *
-                ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, ((A i).card : ℝ))) :=
-            mul_le_mul_of_nonneg_left hexp₀ (div_nonneg hlog2q hlogκ.le)
-        _ = _ := by rw [pow_succ', mul_assoc]
+    · exact (multi_round_shrink_expect_step hκ hq0 hq1 hspread hinv₀).trans
+        ((mul_le_mul_of_nonneg_left hexp₀ (div_nonneg hlog2q hlogκ.le)).trans_eq
+          (by rw [pow_succ', mul_assoc]))
 
 private theorem miss_prob_le_expect_card {F : Finset (Finset α)} (hFne : F.Nonempty)
     {ν : PMF (Finset α × (F → Finset α))}
@@ -976,24 +731,20 @@ private theorem miss_prob_le_expect_card {F : Finset (Finset α)} (hFne : F.None
   by_cases hp : p ∈ ν.support
   · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     by_cases hno : ∀ S ∈ F, ¬ S ⊆ p.1
-    · rw [ite_eq_left hno]
-      have hpos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
-      rw [le_inv_mul_iff₀ hpos, mul_one]
+    · rw [ite_eq_left hno, le_inv_mul_iff₀ (Nat.cast_pos.mpr Fintype.card_pos), mul_one]
       calc (Fintype.card F : ℝ) = ∑ _i : F, (1 : ℝ) := by simp
-        _ ≤ ∑ i : F, ((p.2 i).card : ℝ) := by
-            refine Finset.sum_le_sum fun i _ => ?_
+        _ ≤ ∑ i : F, ((p.2 i).card : ℝ) := Finset.sum_le_sum fun i _ => by
             have hne : (p.2 i).Nonempty := by
               by_contra hempty
-              rw [Finset.not_nonempty_iff_eq_empty] at hempty
               obtain ⟨j, hj⟩ := (hinv p hp i).2
-              rw [hempty, Finset.empty_union] at hj
+              rw [Finset.not_nonempty_iff_eq_empty.mp hempty, Finset.empty_union] at hj
               exact hno j.val j.property hj
             exact_mod_cast hne.card_pos
     · rw [ite_eq_right hno]
       exact mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
         (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _)
   · rw [PMF.mem_support_iff, not_not] at hp
-    rw [hp, ENNReal.toReal_zero, zero_mul, zero_mul]
+    simp [hp]
 
 omit [DecidableEq α] in
 private theorem miss_prob_bernoulliSubsetPMF_one {F : Finset (Finset α)} (hFne : F.Nonempty) :
@@ -1004,15 +755,11 @@ private theorem miss_prob_bernoulliSubsetPMF_one {F : Finset (Finset α)} (hFne 
   refine Finset.sum_eq_zero fun W _ => ?_
   by_cases hW : W = Finset.univ
   · obtain ⟨S, hSF⟩ := hFne
-    have hnot : ¬ (∀ T ∈ F, ¬ T ⊆ W) := fun h => h S hSF (hW ▸ Finset.subset_univ S)
-    simp [hnot]
-  · have hlt : W.card < Fintype.card α := by
-      refine lt_of_le_of_ne (Finset.card_le_univ W) fun h => hW ?_
-      exact Finset.eq_univ_of_card W h
-    have hzero : (bernoulliSubsetPMF (α := α) ⟨1, ⟨zero_le_one, le_rfl⟩⟩ W).toReal = 0 := by
-      rw [bernoulliSubsetPMF_apply]
-      simp [zero_pow (by omega : Fintype.card α - W.card ≠ 0)]
-    rw [hzero, zero_mul]
+    simp [show ¬ (∀ T ∈ F, ¬ T ⊆ W) from fun h => h S hSF (hW ▸ Finset.subset_univ S)]
+  · have hlt : W.card < Fintype.card α :=
+      lt_of_le_of_ne (Finset.card_le_univ W) fun h => hW (Finset.eq_univ_of_card W h)
+    rw [bernoulliSubsetPMF_apply]
+    simp [zero_pow (by omega : Fintype.card α - W.card ≠ 0)]
 
 omit [DecidableEq α] in
 private theorem miss_prob_eq_zero_of_card_zero {F : Finset (Finset α)} (hFne : F.Nonempty)
@@ -1020,14 +767,22 @@ private theorem miss_prob_eq_zero_of_card_zero {F : Finset (Finset α)} (hFne : 
     ((bernoulliSubsetPMF (α := α) p).toOuterMeasure {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}).toReal =
       0 := by
   obtain ⟨S, hSF⟩ := hFne
-  have hS0 : S = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp (hF0 S hSF))
-  have hempty : {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W} = ∅ := by
+  have hempty : {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W} = ∅ := Set.eq_empty_iff_forall_notMem.mpr
+    fun W hW => hW S hSF (Finset.card_eq_zero.mp (Nat.le_zero.mp (hF0 S hSF)) ▸
+      Finset.empty_subset W)
+  simp [hempty]
+
+omit [DecidableEq α] in
+private theorem hit_prob_add_miss_prob (p : Set.Icc (0 : ℝ) 1) (F : Finset (Finset α)) :
+    ((bernoulliSubsetPMF (α := α) p).toOuterMeasure {W : Finset α | ∃ S ∈ F, S ⊆ W}).toReal +
+      ((bernoulliSubsetPMF (α := α) p).toOuterMeasure
+        {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}).toReal = 1 := by
+  have hcompl : ({W : Finset α | ∃ S ∈ F, S ⊆ W} : Set (Finset α))ᶜ =
+      {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W} := by
     ext W
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_forall, not_not]
-    exact ⟨S, hSF, hS0 ▸ Finset.empty_subset W⟩
-  rw [hempty]
-  simp only [PMF.toOuterMeasure_apply_fintype, Set.indicator_empty,
-    Finset.sum_const_zero, ENNReal.toReal_zero]
+    simp
+  rw [← hcompl]
+  exact PMF.toOuterMeasure_toReal_add_compl _ _
 
 /-- **General `m`-round spread miss-probability bound:** for any nonempty `κ`-spread family `F`
 of sets of size at most `w`, `1 < κ`, `0 < q ≤ 1`, and `m : ℕ`, a Bernoulli random subset of
@@ -1046,61 +801,44 @@ theorem multi_round_spread_miss_prob_le {F : Finset (Finset α)} (hFne : F.Nonem
   have hlog2q : 0 ≤ Real.logb 2 (2 / (q : ℝ)) :=
     Real.logb_nonneg one_lt_two (by rw [one_le_div hq0]; linarith [q.property.2])
   rcases eq_or_lt_of_le q.property.2 with hq1 | hq1
-  · rcases Nat.eq_zero_or_pos m with rfl | hm
-    · have hrhs : (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) ^ 0 * (w : ℝ) = (w : ℝ) := by simp
-      rw [hrhs]
+  · set pₘ : Set.Icc (0 : ℝ) 1 := ⟨1 - (1 - (q : ℝ)) ^ m,
+      ⟨sub_nonneg.mpr (pow_le_one₀ (sub_nonneg.mpr q.property.2) (sub_le_self _ q.property.1)),
+       sub_le_self _ (pow_nonneg (sub_nonneg.mpr q.property.2) m)⟩⟩
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · rw [show (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 κ) ^ 0 * (w : ℝ) = (w : ℝ) by simp]
       rcases Nat.eq_zero_or_pos w with rfl | hw
-      · rw [miss_prob_eq_zero_of_card_zero hFne hFw]
-        simp
-      · let p₀ : Set.Icc (0 : ℝ) 1 := ⟨1 - (1 - (q : ℝ)) ^ 0,
-          ⟨sub_nonneg.mpr (pow_le_one₀ (sub_nonneg.mpr q.property.2)
-             (sub_le_self _ q.property.1)),
-           sub_le_self _ (pow_nonneg (sub_nonneg.mpr q.property.2) 0)⟩⟩
-        have hle1 : ((bernoulliSubsetPMF (α := α) p₀).toOuterMeasure
+      · rw [miss_prob_eq_zero_of_card_zero hFne hFw, Nat.cast_zero]
+      · have hle1 : ((bernoulliSubsetPMF (α := α) pₘ).toOuterMeasure
             {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}).toReal ≤ 1 := by
-          have hadd := PMF.toOuterMeasure_toReal_add_compl (bernoulliSubsetPMF (α := α) p₀)
-            {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}
-          linarith [ENNReal.toReal_nonneg (a := (bernoulliSubsetPMF (α := α) p₀).toOuterMeasure
-            {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}ᶜ)]
+          linarith [hit_prob_add_miss_prob (α := α) pₘ F,
+            ENNReal.toReal_nonneg (a := (bernoulliSubsetPMF (α := α) pₘ).toOuterMeasure
+              {W : Finset α | ∃ S ∈ F, S ⊆ W})]
         exact hle1.trans (by exact_mod_cast hw)
-    · have hp1 : (⟨1 - (1 - (q : ℝ)) ^ m,
-          ⟨sub_nonneg.mpr (pow_le_one₀ (sub_nonneg.mpr q.property.2)
-             (sub_le_self _ q.property.1)),
-           sub_le_self _ (pow_nonneg (sub_nonneg.mpr q.property.2) m)⟩⟩ : Set.Icc (0 : ℝ) 1) =
-          ⟨1, ⟨zero_le_one, le_rfl⟩⟩ := by
-        ext
-        simp [hq1, zero_pow hm.ne']
+    · have hp1 : pₘ = ⟨1, ⟨zero_le_one, le_rfl⟩⟩ :=
+        Subtype.ext (by simp [pₘ, hq1, zero_pow hm.ne'])
       rw [hp1, miss_prob_bernoulliSubsetPMF_one hFne]
       exact mul_nonneg (pow_nonneg (div_nonneg hlog2q hlogκ.le) m) (Nat.cast_nonneg w)
   have : Nonempty F := hFne.coe_sort
-  let A : F → Finset α := Subtype.val
-  have hspA : ∀ T : Finset α,
-      κ ^ T.card * (Finset.univ.filter fun i : F => T ⊆ A i).card ≤ Fintype.card F := by
-    intro T
-    have hcard_eq : (Finset.univ.filter fun i : F => T ⊆ A i).card =
-        (F.filter fun S => T ⊆ S).card := by
-      refine Finset.card_bij (fun i _ => i.val) ?_ ?_ ?_
-      · intro i hi
-        rw [Finset.mem_filter] at hi ⊢
-        exact ⟨i.property, hi.2⟩
-      · intro _ _ _ _ h
-        exact Subtype.ext h
-      · intro S hS
-        rw [Finset.mem_filter] at hS
-        exact ⟨⟨S, hS.1⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hS.2⟩, rfl⟩
+  have hspA (T : Finset α) :
+      κ ^ T.card * (Finset.univ.filter fun i : F => T ⊆ i.val).card ≤ Fintype.card F := by
+    have hcard_eq : (Finset.univ.filter fun i : F => T ⊆ i.val).card =
+        (F.filter fun S => T ⊆ S).card :=
+      Finset.card_bij (fun i _ => i.val)
+        (fun i hi => Finset.mem_filter.mpr ⟨i.property, (Finset.mem_filter.mp hi).2⟩)
+        (fun _ _ _ _ h => Subtype.ext h)
+        (fun S hS => ⟨⟨S, (Finset.mem_filter.mp hS).1⟩,
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hS).2⟩, rfl⟩)
     rw [hcard_eq, Fintype.card_coe]
     exact hspread T
-  obtain ⟨ν, hfst, hinv, hexp⟩ := multi_round_shrink_exists hκ hq0 hq1 m A hspA
-  have havg_le_w : (Fintype.card F : ℝ)⁻¹ * ∑ i : F, ((A i).card : ℝ) ≤ (w : ℝ) := by
-    have hpos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
-    rw [inv_mul_le_iff₀ hpos]
-    calc ∑ i : F, ((A i).card : ℝ) ≤ ∑ _i : F, (w : ℝ) :=
+  obtain ⟨ν, hfst, hinv, hexp⟩ := multi_round_shrink_exists hκ hq0 hq1 m Subtype.val hspA
+  have havg_le_w : (Fintype.card F : ℝ)⁻¹ * ∑ i : F, ((i.val).card : ℝ) ≤ (w : ℝ) := by
+    rw [inv_mul_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
+    calc ∑ i : F, ((i.val).card : ℝ) ≤ ∑ _i : F, (w : ℝ) :=
           Finset.sum_le_sum fun i _ => Nat.cast_le.mpr (hFw i.val i.property)
       _ = (Fintype.card F : ℝ) * w := by simp
-  have hmiss := miss_prob_le_expect_card hFne hinv
   rw [← hfst]
-  exact hmiss.trans (hexp.trans (mul_le_mul_of_nonneg_left havg_le_w
-    (pow_nonneg (div_nonneg hlog2q hlogκ.le) m)))
+  exact (miss_prob_le_expect_card hFne hinv).trans
+    (hexp.trans (mul_le_mul_of_nonneg_left havg_le_w (pow_nonneg (div_nonneg hlog2q hlogκ.le) m)))
 
 /-- Elementary bound `2 k ≤ 2 ^ k` for all `k ≥ 2`. -/
 private theorem two_mul_le_two_pow : ∀ {k : ℕ}, 2 ≤ k → 2 * k ≤ 2 ^ k
@@ -1113,35 +851,24 @@ private theorem two_mul_le_two_pow : ∀ {k : ℕ}, 2 ≤ k → 2 * k ≤ 2 ^ k
     omega
 
 private theorem one_sub_inv_pos {r : ℕ} (hr : 2 ≤ r) : 0 < 1 - 1 / (r : ℝ) := by
-  have hr_pos : (0 : ℝ) < r := by positivity
-  have : 1 / (r : ℝ) ≤ 1 / 2 := by
-    rw [div_le_div_iff₀ hr_pos (by norm_num)]
-    cast_linarith [hr]
+  have : 1 / (r : ℝ) ≤ 1 / 2 := one_div_le_one_div_of_le two_pos (by exact_mod_cast hr)
   linarith
 
-private theorem one_sub_inv_nonneg {L : ℕ} (hL : 1 ≤ L) : 0 ≤ 1 - 1 / (L : ℝ) := by
-  have hLpos : (0 : ℝ) < L := by positivity
-  have : 1 / (L : ℝ) ≤ 1 := by
-    rw [div_le_one hLpos]
-    cast_linarith [hL]
-  linarith
+private theorem one_sub_inv_nonneg {L : ℕ} (hL : 1 ≤ L) : 0 ≤ 1 - 1 / (L : ℝ) :=
+  sub_nonneg.mpr (div_le_one_of_le₀ (by exact_mod_cast hL) (Nat.cast_nonneg _))
 
 private theorem layerDensity_ge_inv_mul {r m : ℕ} (hr : 2 ≤ r) (hm : 0 < m) :
     1 / ((r : ℝ) * m) ≤ 1 - (1 - 1 / (r : ℝ)) ^ ((m : ℝ)⁻¹) := by
-  have hr_pos : (0 : ℝ) < r := by positivity
-  have hrm_pos : (0 : ℝ) < (r : ℝ) * m := by positivity
   have h1r_pos : 0 < 1 - 1 / (r : ℝ) := one_sub_inv_pos hr
   have hinv_le1 : 1 / ((r : ℝ) * m) ≤ 1 := by
-    rw [div_le_one hrm_pos]
+    rw [div_le_one (by positivity)]
     cast_nlinarith [hr, hm]
   have hbern : 1 - 1 / (r : ℝ) ≤ (1 - 1 / ((r : ℝ) * m)) ^ m := by
-    have h1 : 1 + (m : ℝ) * (-(1 / ((r : ℝ) * m))) ≤ (1 + -(1 / ((r : ℝ) * m))) ^ m :=
-      one_add_mul_le_pow (by linarith) m
+    have h1 := one_add_mul_le_pow (a := -(1 / ((r : ℝ) * m))) (by linarith) m
     have hsimp : 1 + (m : ℝ) * (-(1 / ((r : ℝ) * m))) = 1 - 1 / (r : ℝ) := by
-      field_simp [hr_pos.ne', (Nat.cast_ne_zero.mpr hm.ne')]
+      field_simp [(by positivity : (r : ℝ) ≠ 0), (Nat.cast_ne_zero.mpr hm.ne')]
       ring
-    have hsimp2 : 1 + -(1 / ((r : ℝ) * m)) = 1 - 1 / ((r : ℝ) * m) := by ring
-    rwa [hsimp, hsimp2] at h1
+    linarith [h1, show (1 + -(1 / ((r : ℝ) * m))) ^ m = (1 - 1 / ((r : ℝ) * m)) ^ m by ring]
   have hrp := Real.rpow_le_rpow h1r_pos.le hbern (inv_nonneg.mpr (Nat.cast_nonneg m))
   rw [← Real.rpow_natCast, ← Real.rpow_mul (by linarith),
     mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hm.ne'), Real.rpow_one] at hrp
@@ -1179,24 +906,16 @@ private theorem spreadThreshold_params_ge {r w : ℕ} (hr : 2 ≤ r) :
     le_trans (by decide : 4 ≤ Nat.clog 2 16)
       (Nat.clog_mono_right 2
         (by have : 2 ≤ max 1 s := le_trans hs_ge (le_max_right 1 s); nlinarith))
-  have hL_ge : 8 ≤ spreadInnerRounds r w := by
-    change 8 ≤ 2 * k
-    omega
-  have hm_pos : 0 < spreadRounds r w := Nat.mul_pos (by omega) (by omega)
-  refine ⟨hs_ge, hL_ge, hm_pos, ?_, ?_⟩
+  have hL_ge : 8 ≤ spreadInnerRounds r w := Nat.mul_le_mul_left 2 hk_ge
+  refine ⟨hs_ge, hL_ge, Nat.mul_pos (by omega) (by omega), ?_, ?_⟩
   · have h1 : 4 * r * s ≤ 2 ^ k :=
       (Nat.mul_le_mul_left _ (le_max_right 1 s)).trans (Nat.le_pow_clog one_lt_two _)
-    have h2 : 2 * k ≤ 2 ^ k := two_mul_le_two_pow (k := k) (by omega)
     calc 2 * r * spreadRounds r w = (2 * r * s) * (2 * k) := by
           simp only [spreadRounds, spreadInnerRounds, s, k]
           ring
       _ ≤ (4 * r * s) * (2 * k) := Nat.mul_le_mul_right (2 * k) (by nlinarith)
-      _ ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul h1 h2
-      _ = 2 ^ spreadInnerRounds r w := by
-          rw [← pow_add]
-          change 2 ^ (k + k) = 2 ^ (2 * k)
-          congr 1
-          omega
+      _ ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul h1 (two_mul_le_two_pow (by omega))
+      _ = 2 ^ spreadInnerRounds r w := by simp only [spreadInnerRounds, two_mul, pow_add, k, s]
   · simp only [spreadThreshold, spreadRounds, spreadOuterRounds, spreadInnerRounds,
       Nat.cast_mul, Nat.cast_ofNat]
     ring
@@ -1212,14 +931,13 @@ private theorem spreadThreshold_log_ratio_le {r w : ℕ} (hr : 2 ≤ r) {q_val :
     Real.logb 2 (2 / q_val) / Real.logb 2 (spreadThreshold r w : ℝ) ≤
       1 - 1 / (spreadInnerRounds r w : ℝ) := by
   obtain ⟨_, hL_ge, hm_pos, h2rm_le, hκ_eq⟩ := spreadThreshold_params_ge (w := w) hr
-  have hr_pos : (0 : ℝ) < r := by positivity
   have hLpos : (0 : ℝ) < spreadInnerRounds r w := by positivity
   have h2q_le : 2 / q_val ≤ 2 * (r : ℝ) * spreadRounds r w := by
     rw [div_le_iff₀ hq0]
     have hmul := mul_le_mul_of_nonneg_left hq_ge
       (by positivity : (0 : ℝ) ≤ 2 * (r : ℝ) * spreadRounds r w)
     have h1 : 2 * (r : ℝ) * spreadRounds r w * (1 / ((r : ℝ) * spreadRounds r w)) = 2 := by
-      field_simp [hr_pos.ne', (Nat.cast_ne_zero.mpr hm_pos.ne')]
+      field_simp [(by positivity : (r : ℝ) ≠ 0), (Nat.cast_ne_zero.mpr hm_pos.ne')]
     linarith
   have hlog2q_le_L : Real.logb 2 (2 / q_val) ≤ (spreadInnerRounds r w : ℝ) := by
     have hle : 2 * (r : ℝ) * spreadRounds r w ≤ (2 : ℝ) ^ spreadInnerRounds r w := by
@@ -1233,16 +951,15 @@ private theorem spreadThreshold_log_ratio_le {r w : ℕ} (hr : 2 ≤ r) {q_val :
   rw [div_le_iff₀ (Real.logb_pos one_lt_two (one_lt_spreadThreshold_real hr))]
   have h1 : Real.logb 2 (2 / q_val) ≤
       (1 - 1 / (spreadInnerRounds r w : ℝ)) * (Real.logb 2 (2 / q_val) + 3) := by
-    have hdiff :
-        (1 - 1 / (spreadInnerRounds r w : ℝ)) * (Real.logb 2 (2 / q_val) + 3) -
-          Real.logb 2 (2 / q_val) =
+    have hdiv_nn : 0 ≤ (3 * (spreadInnerRounds r w : ℝ) - Real.logb 2 (2 / q_val) - 3) /
+        (spreadInnerRounds r w : ℝ) :=
+      div_nonneg (by cast_linarith [hL_ge, hlog2q_le_L]) hLpos.le
+    have hdiff : (1 - 1 / (spreadInnerRounds r w : ℝ)) * (Real.logb 2 (2 / q_val) + 3) -
+        Real.logb 2 (2 / q_val) =
         (3 * (spreadInnerRounds r w : ℝ) - Real.logb 2 (2 / q_val) - 3) /
           (spreadInnerRounds r w : ℝ) := by
       field_simp [hLpos.ne']
       ring
-    have hdiv_nn : 0 ≤ (3 * (spreadInnerRounds r w : ℝ) - Real.logb 2 (2 / q_val) - 3) /
-        (spreadInnerRounds r w : ℝ) :=
-      div_nonneg (by cast_linarith [hL_ge, hlog2q_le_L]) hLpos.le
     linarith
   exact h1.trans (mul_le_mul_of_nonneg_left hlogκ_ge (one_sub_inv_nonneg (by omega)))
 
@@ -1252,26 +969,19 @@ private theorem spreadThreshold_miss_bound_lt_inv {r w : ℕ} (hr : 2 ≤ r) {q 
         (w : ℝ) <
       1 / (r : ℝ) := by
   obtain ⟨_, hL_ge, _, _, _⟩ := spreadThreshold_params_ge (w := w) hr
-  have hr_pos : (0 : ℝ) < r := by positivity
   have hlogκ_pos : 0 < Real.logb 2 (spreadThreshold r w : ℝ) :=
     Real.logb_pos one_lt_two (one_lt_spreadThreshold_real hr)
   have hlog2q_nn : 0 ≤ Real.logb 2 (2 / (q : ℝ)) :=
     Real.logb_nonneg one_lt_two (by rw [one_le_div hq0]; linarith [q.property.2])
   have hpow_m :
       (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 (spreadThreshold r w : ℝ)) ^ spreadRounds r w ≤
-        (1 / 2 : ℝ) ^ spreadOuterRounds r w := by
-    calc (Real.logb 2 (2 / (q : ℝ)) / Real.logb 2 (spreadThreshold r w : ℝ)) ^ spreadRounds r w
-        ≤ (1 - 1 / (spreadInnerRounds r w : ℝ)) ^ spreadRounds r w :=
-          pow_le_pow_left₀ (div_nonneg hlog2q_nn hlogκ_pos.le)
-            (spreadThreshold_log_ratio_le hr hq0 hq_ge) _
-      _ = ((1 - 1 / (spreadInnerRounds r w : ℝ)) ^ spreadInnerRounds r w) ^
-            spreadOuterRounds r w := by
-          rw [show spreadRounds r w = spreadInnerRounds r w * spreadOuterRounds r w by
-            simp only [spreadRounds]
-            ring, pow_mul]
-      _ ≤ (1 / 2 : ℝ) ^ spreadOuterRounds r w :=
-          pow_le_pow_left₀ (pow_nonneg (one_sub_inv_nonneg (by omega)) _)
-            (one_sub_inv_pow_le_half (by omega)) _
+        (1 / 2 : ℝ) ^ spreadOuterRounds r w :=
+    (pow_le_pow_left₀ (div_nonneg hlog2q_nn hlogκ_pos.le)
+      (spreadThreshold_log_ratio_le hr hq0 hq_ge) _).trans <| by
+      rw [show spreadRounds r w = spreadInnerRounds r w * spreadOuterRounds r w from
+        mul_comm _ _, pow_mul]
+      exact pow_le_pow_left₀ (pow_nonneg (one_sub_inv_nonneg (by omega)) _)
+        (one_sub_inv_pow_le_half (by omega)) _
   have h2s : 2 * r * w ≤ 2 ^ spreadOuterRounds r w :=
     (Nat.mul_le_mul_left _ (le_max_right 1 w)).trans (Nat.le_pow_clog one_lt_two _)
   have hfinal : (1 / 2 : ℝ) ^ spreadOuterRounds r w * (w : ℝ) ≤ 1 / (2 * (r : ℝ)) := by
@@ -1279,8 +989,8 @@ private theorem spreadThreshold_miss_bound_lt_inv {r w : ℕ} (hr : 2 ≤ r) {q 
       mul_one_div, le_div_iff₀ (by positivity : (0 : ℝ) < 2 * r)]
     cast_linarith [h2s]
   have hstrict : 1 / (2 * (r : ℝ)) < 1 / (r : ℝ) := by
-    rw [div_lt_div_iff₀ (by positivity) hr_pos]
-    linarith
+    rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+    linarith [(by positivity : (0 : ℝ) < r)]
   exact (mul_le_mul_of_nonneg_right hpow_m (Nat.cast_nonneg w)).trans_lt (hfinal.trans_lt hstrict)
 
 /-- **The Alweiss–Lovett–Wu–Zhang Spread Lemma** ([AlweissLovettWuZhang2021], Section 1 /
@@ -1296,26 +1006,12 @@ theorem spread_lemma {r w : ℕ} (hr : 1 ≤ r) {F : Finset (Finset α)} (hFne :
             by rw [div_le_one (by positivity)]; exact_mod_cast hr⟩⟩).toOuterMeasure
         {W : Finset α | ∃ S ∈ F, S ⊆ W}).toReal := by
   let p_r : Set.Icc (0 : ℝ) 1 :=
-    ⟨1 / (r : ℝ), ⟨by positivity, by rw [div_le_one (by positivity)]; exact_mod_cast hr⟩⟩
-  have hcompl_set : ({W : Finset α | ∃ S ∈ F, S ⊆ W} : Set (Finset α))ᶜ =
-      {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W} := by
-    ext W
-    simp
-  have hcompl :
-      ((bernoulliSubsetPMF (α := α) p_r).toOuterMeasure {W : Finset α | ∃ S ∈ F, S ⊆ W}).toReal =
-        1 - ((bernoulliSubsetPMF (α := α) p_r).toOuterMeasure
-          {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}).toReal := by
-    have hadd := PMF.toOuterMeasure_toReal_add_compl (bernoulliSubsetPMF (α := α) p_r)
-      {W : Finset α | ∃ S ∈ F, S ⊆ W}
-    rw [hcompl_set] at hadd
-    linarith
-  rw [hcompl]
+    ⟨1 / (r : ℝ), ⟨by positivity, div_le_one_of_le₀ (by exact_mod_cast hr) (Nat.cast_nonneg _)⟩⟩
   suffices hlt : ((bernoulliSubsetPMF (α := α) p_r).toOuterMeasure
-      {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}).toReal < 1 / (r : ℝ) by linarith
+      {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W}).toReal < 1 / (r : ℝ) by
+    linarith [hit_prob_add_miss_prob (α := α) p_r F]
   rcases eq_or_lt_of_le hr with rfl | hr2
-  · have hp1 : p_r = ⟨1, ⟨zero_le_one, le_rfl⟩⟩ := by
-      ext
-      simp [p_r]
+  · have hp1 : p_r = ⟨1, ⟨zero_le_one, le_rfl⟩⟩ := Subtype.ext (by simp [p_r])
     rw [hp1, miss_prob_bernoulliSubsetPMF_one hFne]
     norm_num
   rcases Nat.eq_zero_or_pos w with rfl | hw
@@ -1323,26 +1019,22 @@ theorem spread_lemma {r w : ℕ} (hr : 1 ≤ r) {F : Finset (Finset α)} (hFne :
     positivity
   have hm_pos : 0 < spreadRounds r w := (spreadThreshold_params_ge (w := w) hr2).2.2.1
   have h1r_pos : 0 < 1 - 1 / (r : ℝ) := one_sub_inv_pos hr2
-  have h1r_lt : 1 - 1 / (r : ℝ) < 1 := by linarith [div_pos one_pos (by positivity : (0 : ℝ) < r)]
-  let q_val : ℝ := 1 - (1 - 1 / (r : ℝ)) ^ ((spreadRounds r w : ℝ)⁻¹)
-  have hpow_lt := Real.rpow_lt_one h1r_pos.le h1r_lt (inv_pos.mpr (Nat.cast_pos.mpr hm_pos))
+  have hpow_lt := Real.rpow_lt_one h1r_pos.le
+    (by linarith [div_pos one_pos (by positivity : (0 : ℝ) < r)])
+    (inv_pos.mpr (Nat.cast_pos.mpr hm_pos))
   have hpow_pos := Real.rpow_pos_of_pos h1r_pos ((spreadRounds r w : ℝ)⁻¹)
-  let q : Set.Icc (0 : ℝ) 1 := ⟨q_val, ⟨by linarith, by linarith⟩⟩
-  have hq0 : 0 < (q : ℝ) := by
-    change 0 < q_val
-    linarith
+  let q : Set.Icc (0 : ℝ) 1 :=
+    ⟨1 - (1 - 1 / (r : ℝ)) ^ ((spreadRounds r w : ℝ)⁻¹), ⟨by linarith, by linarith⟩⟩
+  have hq0 : 0 < (q : ℝ) := sub_pos.mpr hpow_lt
   have h1sub_pow : 1 - (1 - (q : ℝ)) ^ spreadRounds r w = 1 / (r : ℝ) := by
-    have h1q : 1 - (q : ℝ) = (1 - 1 / (r : ℝ)) ^ ((spreadRounds r w : ℝ)⁻¹) := by simp [q, q_val]
+    have h1q : 1 - (q : ℝ) = (1 - 1 / (r : ℝ)) ^ ((spreadRounds r w : ℝ)⁻¹) := by simp [q]
     rw [h1q, ← Real.rpow_natCast, ← Real.rpow_mul h1r_pos.le,
       inv_mul_cancel₀ (Nat.cast_ne_zero.mpr hm_pos.ne'), Real.rpow_one]
     ring
   have hmain := multi_round_spread_miss_prob_le (q := q) hFne hFw
     (one_lt_spreadThreshold_real hr2) hspread hq0 (m := spreadRounds r w)
-  have hp_eq : (⟨1 - (1 - (q : ℝ)) ^ spreadRounds r w,
-      ⟨sub_nonneg.mpr (pow_le_one₀ (sub_nonneg.mpr q.property.2) (sub_le_self _ q.property.1)),
-       sub_le_self _ (pow_nonneg (sub_nonneg.mpr q.property.2) _)⟩⟩ : Set.Icc (0 : ℝ) 1) = p_r :=
-    Subtype.ext h1sub_pow
-  rw [hp_eq] at hmain
+  rw [show (⟨1 - (1 - (q : ℝ)) ^ spreadRounds r w, _⟩ : Set.Icc (0 : ℝ) 1) = p_r from
+    Subtype.ext h1sub_pow] at hmain
   exact hmain.trans_lt (spreadThreshold_miss_bound_lt_inv hr2 hq0
     (layerDensity_ge_inv_mul hr2 hm_pos))
 
@@ -1351,52 +1043,27 @@ private theorem uniform_coloring_marginal_eq_bernoulliSubsetPMF {r : ℕ} [Nonem
     (PMF.uniformOfFintype (α → Fin r)).map (fun c => Finset.univ.filter fun a => c a = j) =
       bernoulliSubsetPMF ⟨1 / (r : ℝ),
         ⟨by positivity, by rw [div_le_one (by positivity)]; exact_mod_cast hr⟩⟩ := by
-  have hr_pos : (0 : ℝ) < r := by exact_mod_cast hr
   let p_r : Set.Icc (0 : ℝ) 1 :=
-    ⟨1 / (r : ℝ), ⟨by positivity, by rw [div_le_one hr_pos]; exact_mod_cast hr⟩⟩
+    ⟨1 / (r : ℝ), ⟨by positivity, div_le_one_of_le₀ (by exact_mod_cast hr) (Nat.cast_nonneg _)⟩⟩
   have hcoord :
       (PMF.uniformOfFintype (Fin r)).map (fun k => decide (k = j)) = PMF.coin p_r := by
-    ext b
-    apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-    rw [PMF.map_apply, tsum_fintype]
-    have hsum_congr :
-        (∑ k : Fin r,
-          @ite ℝ≥0∞ (b = decide (k = j)) (Classical.propDecidable _)
-            (PMF.uniformOfFintype (Fin r) k) 0) =
-        ∑ k : Fin r, if b = decide (k = j) then PMF.uniformOfFintype (Fin r) k else 0 :=
-      Finset.sum_congr rfl fun k _ => by by_cases h : b = decide (k = j) <;> simp [h]
-    rw [hsum_congr]
-    have hnt (k : Fin r) (_ : k ∈ Finset.univ) :
-        (if b = decide (k = j) then (PMF.uniformOfFintype (Fin r) k) else 0) ≠ ⊤ := by
-      split_ifs
-      · exact PMF.apply_ne_top _ _
-      · simp
-    rw [ENNReal.toReal_sum hnt]
-    cases b with
-    | true =>
-      rw [Finset.sum_eq_single j]
+    have htrue : ((PMF.uniformOfFintype (Fin r)).map (fun k => decide (k = j))) true =
+        PMF.coin p_r true := by
+      apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+      rw [PMF.map_apply, tsum_fintype, Finset.sum_eq_single j]
       · simp [PMF.uniformOfFintype_apply, PMF.coin_apply_toReal, p_r]
       · intro k _ hkj
         simp [hkj]
-      · intro h
-        exact absurd (Finset.mem_univ j) h
+      · simp
+    ext b
+    cases b with
+    | true => exact htrue
     | false =>
-      have hterm (k : Fin r) :
-          (if false = decide (k = j) then (PMF.uniformOfFintype (Fin r) k) else 0).toReal =
-            if k = j then 0 else (r : ℝ)⁻¹ := by
-        by_cases hk : k = j <;> simp [hk, PMF.uniformOfFintype_apply]
-      simp_rw [hterm]
-      rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, nsmul_eq_mul]
-      have hcnt : (Finset.univ.filter fun k : Fin r => k ≠ j).card = r - 1 := by
-        have := Finset.card_erase_of_mem (Finset.mem_univ j)
-        rw [Finset.card_univ, Fintype.card_fin] at this
-        rw [← this]
-        congr 1
-        ext k
-        simp [ne_comm]
-      rw [hcnt, Nat.cast_sub hr, Nat.cast_one, PMF.coin_apply_toReal]
-      simp only [p_r, Bool.false_eq_true, ↓reduceIte]
-      field_simp [hr_pos.ne']
+      have hsum₁ := ((PMF.uniformOfFintype (Fin r)).map (fun k => decide (k = j))).tsum_coe
+      have hsum₂ := (PMF.coin p_r).tsum_coe
+      rw [tsum_bool, htrue] at hsum₁
+      rw [tsum_bool] at hsum₂
+      exact (ENNReal.add_left_inj (PMF.apply_ne_top _ true)).mp (hsum₁.trans hsum₂.symm)
   have h1 : (PMF.uniformOfFintype (α → Fin r)).map (fun c a => decide (c a = j)) =
       PMF.pi fun _ : α => PMF.coin p_r := by
     rw [← PMF.pi_uniformOfFintype,
@@ -1409,8 +1076,7 @@ private theorem uniform_coloring_marginal_eq_bernoulliSubsetPMF {r : ℕ} [Nonem
     funext c
     ext a
     simp
-  rw [h2, ← PMF.map_comp, h1]
-  rw [bernoulliSubsetPMF_eq_map, BitString.bernoulliPMF]
+  rw [h2, ← PMF.map_comp, h1, bernoulliSubsetPMF_eq_map, BitString.bernoulliPMF]
   rfl
 
 private theorem exists_coloring_hitting_all_classes {r w : ℕ} (hr : 1 ≤ r)
@@ -1433,43 +1099,28 @@ private theorem exists_coloring_hitting_all_classes {r w : ℕ} (hr : 1 ≤ r)
         _root_.PMF.toOuterMeasure_map_apply]
       rfl
     rw [heq]
-    have hsp := spread_lemma hr hFne hFw hspread
-    have hcompl_set : ({W : Finset α | ∃ S ∈ F, S ⊆ W} : Set (Finset α))ᶜ =
-        {W : Finset α | ∀ S ∈ F, ¬ S ⊆ W} := by
-      ext W
-      simp
-    have hadd := PMF.toOuterMeasure_toReal_add_compl (bernoulliSubsetPMF (α := α) p_r)
-      {W : Finset α | ∃ S ∈ F, S ⊆ W}
-    rw [hcompl_set] at hadd
-    linarith
+    linarith [spread_lemma hr hFne hFw hspread, hit_prob_add_miss_prob (α := α) p_r F]
   by_contra hall
   push Not at hall
   have huniv :
       (⋃ j ∈ (Finset.univ : Finset (Fin r)),
-        {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j}) = Set.univ := by
-    ext c
-    simp only [Set.mem_iUnion, Finset.mem_univ, Set.mem_ofPred_eq, exists_true_left, Set.mem_univ,
-      iff_true]
-    exact hall c
+        {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j}) = Set.univ :=
+    Set.eq_univ_iff_forall.mpr fun c => by simpa only [Set.mem_iUnion, Finset.mem_univ,
+      Set.mem_ofPred_eq, exists_true_left] using hall c
   have hbad_sum :
       (1 : ℝ) ≤ ∑ j : Fin r,
         ((PMF.uniformOfFintype (α → Fin r)).toOuterMeasure
           {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j}).toReal := by
     have hub := PMF.toOuterMeasure_toReal_biUnion_finset_le (PMF.uniformOfFintype (α → Fin r))
-      (Finset.univ : Finset (Fin r)) (fun j => {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j})
+      Finset.univ (fun j => {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j})
     rw [huniv, PMF.toOuterMeasure_apply_toReal] at hub
     simpa only [Set.mem_univ, ite_true, PMF.sum_toReal] using hub
   have hlt_one :
       ∑ j : Fin r,
         ((PMF.uniformOfFintype (α → Fin r)).toOuterMeasure
-          {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j}).toReal < 1 := by
-    calc ∑ j : Fin r,
-            ((PMF.uniformOfFintype (α → Fin r)).toOuterMeasure
-              {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j}).toReal
-        < ∑ _j : Fin r, (1 / (r : ℝ)) :=
-          Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun j _ => hmiss_lt j
-      _ = (r : ℝ) * (1 / (r : ℝ)) := by simp
-      _ = 1 := mul_one_div_cancel hr_pos.ne'
+          {c : α → Fin r | ∀ S ∈ F, ¬ S ⊆ colorClass c j}).toReal < 1 :=
+    (Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun j _ => hmiss_lt j).trans_eq
+      (by simp [mul_inv_cancel₀ hr_pos.ne'])
   linarith
 
 private theorem exists_pairwiseDisjoint_of_isSpread_finite {α : Type*} [Finite α] [DecidableEq α]
@@ -1480,28 +1131,20 @@ private theorem exists_pairwiseDisjoint_of_isSpread_finite {α : Type*} [Finite 
   let := Fintype.ofFinite α
   obtain ⟨c, hc⟩ := exists_coloring_hitting_all_classes hr hFne hFw hspread
   choose S hSF hSsub using hc
-  let colorClass (j : Fin r) : Finset α := Finset.univ.filter fun a => c a = j
   have hdisj_color {j₁ j₂ : Fin r} (hne : j₁ ≠ j₂) :
-      Disjoint (colorClass j₁) (colorClass j₂) := by
-    rw [Finset.disjoint_left]
-    intro a h1 h2
-    simp only [colorClass, Finset.mem_filter] at h1 h2
-    exact hne (h1.2.symm.trans h2.2)
-  have hS_inj : Function.Injective S := by
-    intro j₁ j₂ heq
-    by_contra hne
+      Disjoint (Finset.univ.filter fun a => c a = j₁) (Finset.univ.filter fun a => c a = j₂) :=
+    Finset.disjoint_left.mpr fun _ h₁ h₂ =>
+      hne ((Finset.mem_filter.mp h₁).2.symm.trans (Finset.mem_filter.mp h₂).2)
+  have hS_inj : Function.Injective S := fun j₁ j₂ heq => by_contra fun hne => by
     obtain ⟨a, ha⟩ := hFpos (S j₁) (hSF j₁)
     exact Finset.disjoint_left.mp (hdisj_color hne) (hSsub j₁ ha) (hSsub j₂ (heq ▸ ha))
-  refine ⟨Finset.univ.image S, ?_, ?_, ?_⟩
-  · intro X hX
-    obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hX
+  refine ⟨Finset.univ.image S, fun _ hX => ?_, ?_, fun _ hX _ hY hXY => ?_⟩
+  · obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hX
     exact hSF j
   · rw [Finset.card_image_of_injective _ hS_inj, Finset.card_univ, Fintype.card_fin]
-  · intro X hX Y hY hXY
-    obtain ⟨j₁, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hX)
+  · obtain ⟨j₁, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hX)
     obtain ⟨j₂, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hY)
-    have hne : j₁ ≠ j₂ := fun h => hXY (congrArg S h)
-    exact (hdisj_color hne).mono (hSsub j₁) (hSsub j₂)
+    exact (hdisj_color fun h => hXY (congrArg S h)).mono (hSsub j₁) (hSsub j₂)
 
 end SpreadLemma
 
@@ -1511,6 +1154,12 @@ section ImprovedSunflower
 
 variable {α : Type*} [DecidableEq α]
 
+private theorem map_subtype_eq_self {U S : Finset α} (hS : S ⊆ U) :
+    (S.subtype (· ∈ U)).map (Function.Embedding.subtype (· ∈ U)) = S := by
+  ext x
+  simp only [Finset.mem_map, Finset.mem_subtype, Function.Embedding.subtype_apply]
+  exact ⟨fun ⟨_, hu, hux⟩ => hux ▸ hu, fun hx => ⟨⟨x, hS hx⟩, hx, rfl⟩⟩
+
 private theorem isSpread_restrict_image {κ : ℝ} {F : Finset (Finset α)}
     (hspread : IsSpread κ F) :
     let U : Finset α := F.biUnion id
@@ -1518,33 +1167,22 @@ private theorem isSpread_restrict_image {κ : ℝ} {F : Finset (Finset α)}
   intro U R
   let emb : {x // x ∈ U} ↪ α := Function.Embedding.subtype (· ∈ U)
   let restrict (S : Finset α) : Finset {x // x ∈ U} := S.subtype (· ∈ U)
-  have hsubU {S : Finset α} (hS : S ∈ F) : S ⊆ U := fun x hx =>
-    Finset.mem_biUnion.mpr ⟨S, hS, hx⟩
-  have hmap_restrict {S : Finset α} (hS : S ⊆ U) : (restrict S).map emb = S := by
-    ext x
-    simp only [restrict, emb, Finset.mem_map, Finset.mem_subtype, Function.Embedding.subtype_apply]
-    exact ⟨fun ⟨u, hu, hux⟩ => hux ▸ hu, fun hx => ⟨⟨x, hS hx⟩, hx, rfl⟩⟩
-  have hrestrict_inj : Set.InjOn restrict F := fun S₁ h₁ S₂ h₂ hEq => by
-    rw [← hmap_restrict (hsubU h₁), ← hmap_restrict (hsubU h₂), hEq]
-  have hHcard : (F.image restrict).card = F.card := Finset.card_image_of_injOn hrestrict_inj
+  have hsubU {S : Finset α} (hS : S ∈ F) : S ⊆ U := Finset.subset_biUnion_of_mem id hS
+  have hrestrict_inj : Set.InjOn restrict F := fun _ h₁ _ h₂ hEq => by
+    dsimp only [restrict] at hEq
+    rw [← map_subtype_eq_self (hsubU h₁), ← map_subtype_eq_self (hsubU h₂), hEq]
   let R' : Finset α := R.map emb
   have hfilt : (F.image restrict).filter (fun A => R ⊆ A) =
       (F.filter fun S => R' ⊆ S).image restrict := by
     ext A
     simp only [Finset.mem_filter, Finset.mem_image]
-    constructor
-    · rintro ⟨⟨S, hSF, rfl⟩, hRA⟩
-      refine ⟨S, ⟨hSF, ?_⟩, rfl⟩
-      rw [← hmap_restrict (hsubU hSF)]
-      exact Finset.map_subset_map.mpr hRA
-    · rintro ⟨S, ⟨hSF, hR'S⟩, rfl⟩
-      refine ⟨⟨S, hSF, rfl⟩, fun u hu => ?_⟩
-      exact Finset.mem_subtype.mpr (hR'S (Finset.mem_map.mpr ⟨u, hu, rfl⟩))
-  have hcard : ((F.image restrict).filter fun A => R ⊆ A).card =
-      (F.filter fun S => R' ⊆ S).card := by
-    rw [hfilt]
-    exact Finset.card_image_of_injOn (hrestrict_inj.mono (Finset.filter_subset _ _))
-  rw [hcard, hHcard, ← Finset.card_map emb]
+    refine ⟨fun ⟨⟨S, hSF, hSA⟩, hRA⟩ => ⟨S, ⟨hSF, ?_⟩, hSA⟩,
+      fun ⟨S, ⟨hSF, hR'S⟩, hSA⟩ => ⟨⟨S, hSF, hSA⟩, fun u hu =>
+        hSA ▸ Finset.mem_subtype.mpr (hR'S (Finset.mem_map.mpr ⟨u, hu, rfl⟩))⟩⟩
+    rw [← map_subtype_eq_self (hsubU hSF)]
+    exact Finset.map_subset_map.mpr (by simpa only [← hSA] using hRA)
+  rw [hfilt, Finset.card_image_of_injOn (hrestrict_inj.mono (Finset.filter_subset _ _)),
+    Finset.card_image_of_injOn hrestrict_inj, ← Finset.card_map emb]
   exact hspread R'
 
 /-- Lift a pairwise-disjoint extractor for `κ`-spread families on finite ground types
@@ -1560,34 +1198,23 @@ theorem exists_pairwiseDisjoint_of_isSpread_fin_lift {κ : ℝ} {r w : ℕ}
   set U : Finset α := F.biUnion id
   let emb : {x // x ∈ U} ↪ α := Function.Embedding.subtype (· ∈ U)
   let restrict (S : Finset α) : Finset {x // x ∈ U} := S.subtype (· ∈ U)
-  let H : Finset (Finset {x // x ∈ U}) := F.image restrict
-  have hsubU {S : Finset α} (hS : S ∈ F) : S ⊆ U := fun x hx =>
-    Finset.mem_biUnion.mpr ⟨S, hS, hx⟩
-  have hmap_restrict {S : Finset α} (hS : S ⊆ U) : (restrict S).map emb = S := by
-    ext x
-    simp only [restrict, emb, Finset.mem_map, Finset.mem_subtype, Function.Embedding.subtype_apply]
-    exact ⟨fun ⟨u, hu, hux⟩ => hux ▸ hu, fun hx => ⟨⟨x, hS hx⟩, hx, rfl⟩⟩
+  have hsubU {S : Finset α} (hS : S ∈ F) : S ⊆ U := Finset.subset_biUnion_of_mem id hS
   have hrestrict_card {S : Finset α} (hS : S ∈ F) : (restrict S).card = S.card := by
-    rw [← Finset.card_map emb, hmap_restrict (hsubU hS)]
-  have hHpos : ∀ A ∈ H, A.Nonempty := by
-    intro A hA
+    rw [← Finset.card_map emb, map_subtype_eq_self (hsubU hS)]
+  have hHpos : ∀ A ∈ F.image restrict, A.Nonempty := fun A hA => by
     obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hA
-    exact Finset.card_pos.mp (by rw [hrestrict_card hS]; exact (hFpos S hS).card_pos)
-  have hHw : ∀ A ∈ H, A.card ≤ w := by
-    intro A hA
+    exact Finset.card_pos.mp (hrestrict_card hS ▸ (hFpos S hS).card_pos)
+  have hHw : ∀ A ∈ F.image restrict, A.card ≤ w := fun A hA => by
     obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hA
-    rw [hrestrict_card hS]
-    exact hFw S hS
+    exact hrestrict_card hS ▸ hFw S hS
   obtain ⟨D, hDH, hDcard, hDdisj⟩ :=
-    hfin U H (hFne.image restrict) hHpos hHw (isSpread_restrict_image hspread)
-  refine ⟨D.image (Finset.map emb), ?_, ?_, ?_⟩
-  · intro S hS
-    obtain ⟨A, hAD, rfl⟩ := Finset.mem_image.mp hS
+    hfin U (F.image restrict) (hFne.image restrict) hHpos hHw (isSpread_restrict_image hspread)
+  refine ⟨D.image (Finset.map emb), fun S hS => ?_, ?_, fun S₁ hS₁ S₂ hS₂ hne => ?_⟩
+  · obtain ⟨A, hAD, rfl⟩ := Finset.mem_image.mp hS
     obtain ⟨T, hTF, rfl⟩ := Finset.mem_image.mp (hDH hAD)
-    rwa [hmap_restrict (hsubU hTF)]
+    rwa [map_subtype_eq_self (hsubU hTF)]
   · rw [Finset.card_image_of_injective D (Finset.map_injective emb), hDcard]
-  · intro S₁ hS₁ S₂ hS₂ hne
-    obtain ⟨A₁, h₁, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hS₁)
+  · obtain ⟨A₁, h₁, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hS₁)
     obtain ⟨A₂, h₂, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hS₂)
     have hdisj := hDdisj h₁ h₂ fun h => hne (congrArg (Finset.map emb) h)
     rw [Finset.disjoint_iff_inter_eq_empty, ← Finset.map_inter,
@@ -1607,46 +1234,26 @@ theorem exists_pairwiseDisjoint_of_isSpread {r w : ℕ}
         exists_pairwiseDisjoint_of_isSpread_finite hr hHne hHpos hHw hHsp
 
 private theorem one_le_clog_mul_max {c r n : ℕ} (hc : 2 ≤ c) (hr : 1 ≤ r) :
-    1 ≤ Nat.clog 2 (c * r * max 1 n) := by
-  have hcr : 2 ≤ c * r := by nlinarith
-  have h2 : 2 ≤ c * r * max 1 n := by
-    have : 1 ≤ max 1 n := le_max_left 1 n
-    nlinarith
-  exact le_trans (by decide : 1 ≤ Nat.clog 2 2) (Nat.clog_mono_right 2 h2)
+    1 ≤ Nat.clog 2 (c * r * max 1 n) :=
+  le_trans (by decide : 1 ≤ Nat.clog 2 2)
+    (Nat.clog_mono_right 2 (Nat.mul_le_mul (Nat.mul_le_mul hc hr) (le_max_left 1 n)))
 
 private theorem one_le_spreadThreshold {r w : ℕ} (hr : 1 ≤ r) : 1 ≤ spreadThreshold r w := by
-  set s := Nat.clog 2 (2 * r * max 1 w)
-  have hs : 1 ≤ s := one_le_clog_mul_max (by decide) hr
-  have hL : 2 ≤ 2 * Nat.clog 2 (4 * r * max 1 s) := by
-    have hc : 1 ≤ Nat.clog 2 (4 * r * max 1 s) := one_le_clog_mul_max (by decide) hr
-    omega
-  change 1 ≤ 16 * r * s * (2 * Nat.clog 2 (4 * r * max 1 s))
-  exact Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by decide) (by omega)) hs) (by omega)
+  unfold spreadThreshold
+  exact Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by decide) hr) (one_le_clog_mul_max (by decide) hr))
+    (Nat.mul_pos two_pos (one_le_clog_mul_max (by decide) hr))
 
 private theorem containsSunflower_of_lt_two {r : ℕ} (hr : r < 2) {F : Finset (Finset α)}
     (hcard : r ≤ F.card) : ContainsSunflower r F := by
   obtain ⟨S, hSF, hS⟩ := Finset.exists_subset_card_eq hcard
-  refine ⟨S, hSF, hS, ∅, fun _ _ => Finset.empty_subset _, fun s hs t ht hne => ?_⟩
-  exact absurd (Finset.card_le_one.mp (by omega : S.card ≤ 1) s hs t ht) hne
+  exact ⟨S, hSF, hS, ∅, fun _ _ => Finset.empty_subset _, fun s hs t ht hne =>
+    absurd (Finset.card_le_one.mp (by omega : S.card ≤ 1) s hs t ht) hne⟩
 
 private theorem card_link_eq_card_filter (F : Finset (Finset α)) (T : Finset α) :
     ((F.filter fun S => T ⊆ S).image (· \ T)).card = (F.filter fun S => T ⊆ S).card :=
   Finset.card_image_of_injOn fun _ h₁ _ h₂ hEq => by
     rw [← Finset.sdiff_union_of_subset (Finset.mem_filter.mp h₁).right,
       ← Finset.sdiff_union_of_subset (Finset.mem_filter.mp h₂).right, hEq]
-
-private theorem card_filter_link_eq_zero_of_not_good {F : Finset (Finset α)} {T R : Finset α}
-    (hgood : ¬ (Disjoint R T ∧ R ⊆ F.biUnion id)) :
-    (((F.filter fun S => T ⊆ S).image (· \ T)).filter fun A => R ⊆ A).card = 0 := by
-  rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  intro A hAlink hRA
-  obtain ⟨S, hSFT, rfl⟩ := Finset.mem_image.mp hAlink
-  have hSF : S ∈ F := (Finset.mem_filter.mp hSFT).left
-  have hdisjRT : Disjoint R T :=
-    Finset.disjoint_left.mpr fun x hxR hxT => (Finset.mem_sdiff.mp (hRA hxR)).right hxT
-  have hRU : R ⊆ F.biUnion id := fun x hx =>
-    Finset.mem_biUnion.mpr ⟨S, hSF, (Finset.mem_sdiff.mp (hRA hx)).left⟩
-  exact hgood ⟨hdisjRT, hRU⟩
 
 private theorem isSpread_link_of_maximal_heavy {w κ : ℕ} {F : Finset (Finset α)}
     (hFw : ∀ S ∈ F, S.card = w) {T : Finset α}
@@ -1656,58 +1263,54 @@ private theorem isSpread_link_of_maximal_heavy {w κ : ℕ} {F : Finset (Finset 
     IsSpread (κ : ℝ) ((F.filter fun S => T ⊆ S).image (· \ T)) := by
   set U : Finset α := F.biUnion id
   set F_T : Finset (Finset α) := F.filter fun S => T ⊆ S
-  let link : Finset (Finset α) := F_T.image (· \ T)
+  set link : Finset (Finset α) := F_T.image (· \ T)
   have hlink_card : link.card = F_T.card := card_link_eq_card_filter F T
   intro R
   rcases R.eq_empty_or_nonempty with rfl | hRne
-  · simp only [Finset.card_empty, pow_zero, one_mul, Finset.empty_subset, Finset.filter_true,
-      le_refl]
+  · simp
   by_cases hgood : Disjoint R T ∧ R ⊆ U
   · obtain ⟨hdisjRT, hRU⟩ := hgood
-    have hfilt_sub :
-        link.filter (fun A => R ⊆ A) ⊆ (F.filter fun S => T ∪ R ⊆ S).image (· \ T) := by
-      intro A hA
-      obtain ⟨hAlink, hRA⟩ := Finset.mem_filter.mp hA
-      obtain ⟨S, hSFT, rfl⟩ := Finset.mem_image.mp hAlink
-      obtain ⟨hSF, hTS⟩ := Finset.mem_filter.mp hSFT
-      exact Finset.mem_image.mpr ⟨S, Finset.mem_filter.mpr
-        ⟨hSF, Finset.union_subset hTS (hRA.trans Finset.sdiff_subset)⟩, rfl⟩
     have hfilt_le :
         (link.filter fun A => R ⊆ A).card ≤ (F.filter fun S => T ∪ R ⊆ S).card :=
-      (Finset.card_le_card hfilt_sub).trans Finset.card_image_le
+      (Finset.card_le_card fun A hA => by
+        obtain ⟨hAlink, hRA⟩ := Finset.mem_filter.mp hA
+        obtain ⟨S, hSFT, rfl⟩ := Finset.mem_image.mp hAlink
+        obtain ⟨hSF, hTS⟩ := Finset.mem_filter.mp hSFT
+        exact Finset.mem_image.mpr ⟨S, Finset.mem_filter.mpr
+          ⟨hSF, Finset.union_subset hTS (hRA.trans Finset.sdiff_subset)⟩, rfl⟩).trans
+        Finset.card_image_le
     have hTR_card : (T ∪ R).card = T.card + R.card := Finset.card_union_of_disjoint hdisjRT.symm
     have hTR_le : (F.filter fun S => T ∪ R ⊆ S).card ≤ κ ^ (w - (T ∪ R).card) := by
       by_contra hgt
-      push Not at hgt
-      have hmem : T ∪ R ∈ U.powerset.filter
-          (fun T' => κ ^ (w - T'.card) < (F.filter fun S => T' ⊆ S).card) :=
-        Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.union_subset hTU hRU), hgt⟩
-      have hle := hTmax (T ∪ R) hmem
-      have hRpos : 0 < R.card := hRne.card_pos
+      have hle := hTmax (T ∪ R) (Finset.mem_filter.mpr
+        ⟨Finset.mem_powerset.mpr (Finset.union_subset hTU hRU), Nat.lt_of_not_ge hgt⟩)
+      have hRpos := hRne.card_pos
       omega
     have hnat : κ ^ R.card * (link.filter fun A => R ⊆ A).card ≤ link.card := by
       by_cases hle_w : T.card + R.card ≤ w
       · calc κ ^ R.card * (link.filter fun A => R ⊆ A).card
-            ≤ κ ^ R.card * (F.filter fun S => T ∪ R ⊆ S).card := Nat.mul_le_mul_left _ hfilt_le
-          _ ≤ κ ^ R.card * κ ^ (w - (T ∪ R).card) := Nat.mul_le_mul_left _ hTR_le
-          _ = κ ^ (R.card + (w - (T.card + R.card))) := by rw [← pow_add, hTR_card]
+            ≤ κ ^ R.card * κ ^ (w - (T ∪ R).card) :=
+              Nat.mul_le_mul_left _ (hfilt_le.trans hTR_le)
           _ = κ ^ (w - T.card) := by
+              rw [← pow_add, hTR_card]
               congr 1
               omega
-          _ ≤ F_T.card := hTgt.le
-          _ = link.card := hlink_card.symm
-      · have hzero : (F.filter fun S => T ∪ R ⊆ S).card = 0 := by
-          rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-          intro S hSF hsub
-          have := Finset.card_le_card hsub
-          rw [hFw S hSF, hTR_card] at this
-          omega
-        have hlzero : (link.filter fun A => R ⊆ A).card = 0 :=
-          Nat.eq_zero_of_le_zero (hzero ▸ hfilt_le)
-        simp only [hlzero, mul_zero, Nat.zero_le]
+          _ ≤ link.card := hlink_card ▸ hTgt.le
+      · have hzero : (F.filter fun S => T ∪ R ⊆ S).card = 0 :=
+          Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun S hSF hsub => by
+            have := Finset.card_le_card hsub
+            rw [hFw S hSF, hTR_card] at this
+            omega)
+        simp [Nat.eq_zero_of_le_zero (hzero ▸ hfilt_le)]
     exact_mod_cast hnat
-  · rw [card_filter_link_eq_zero_of_not_good hgood]
-    simp only [Nat.cast_zero, mul_zero, Nat.cast_nonneg]
+  · have hzero : (link.filter fun A => R ⊆ A).card = 0 :=
+      Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun A hAlink hRA => by
+        obtain ⟨S, hSFT, rfl⟩ := Finset.mem_image.mp hAlink
+        exact hgood ⟨Finset.disjoint_left.mpr fun _ hxR hxT =>
+            (Finset.mem_sdiff.mp (hRA hxR)).2 hxT,
+          fun _ hx => Finset.mem_biUnion.mpr
+            ⟨S, (Finset.mem_filter.mp hSFT).1, (Finset.mem_sdiff.mp (hRA hx)).1⟩⟩)
+    simp [hzero]
 
 private theorem containsSunflower_of_link_disjoint {r : ℕ} {F : Finset (Finset α)} {T : Finset α}
     {D : Finset (Finset α)}
@@ -1717,32 +1320,24 @@ private theorem containsSunflower_of_link_disjoint {r : ℕ} {F : Finset (Finset
   have hDdisjT {A : Finset α} (hA : A ∈ D) : Disjoint A T := by
     obtain ⟨S, _, rfl⟩ := Finset.mem_image.mp (hDlink hA)
     exact Finset.disjoint_left.mpr fun _ hx => (Finset.mem_sdiff.mp hx).right
-  have hunion_inj : Set.InjOn (· ∪ T) D := by
-    intro A₁ h₁ A₂ h₂ hEq
+  have hunion_inj : Set.InjOn (· ∪ T) D := fun A₁ h₁ A₂ h₂ hEq => by
     dsimp only at hEq
-    ext x
-    by_cases hxT : x ∈ T
-    · exact ⟨fun hx => absurd hxT (Finset.disjoint_left.mp (hDdisjT h₁) hx),
-        fun hx => absurd hxT (Finset.disjoint_left.mp (hDdisjT h₂) hx)⟩
-    · have hmem := Finset.ext_iff.mp hEq x
-      simp only [Finset.mem_union, hxT, or_false] at hmem
-      exact hmem
-  refine ⟨D.image (· ∪ T), ?_, ?_, T, ?_, ?_⟩
-  · intro S hS
-    obtain ⟨A, hAD, rfl⟩ := Finset.mem_image.mp hS
+    rw [← Finset.union_sdiff_cancel_right (hDdisjT h₁),
+      ← Finset.union_sdiff_cancel_right (hDdisjT h₂), hEq]
+  refine ⟨D.image (· ∪ T), fun S hS => ?_,
+    (Finset.card_image_of_injOn hunion_inj).trans hDcard, T, fun S hS => ?_,
+    fun S₁ hS₁ S₂ hS₂ hne => ?_⟩
+  · obtain ⟨A, hAD, rfl⟩ := Finset.mem_image.mp hS
     obtain ⟨S₀, hS₀FT, rfl⟩ := Finset.mem_image.mp (hDlink hAD)
     obtain ⟨hS₀F, hTS₀⟩ := Finset.mem_filter.mp hS₀FT
     rwa [Finset.sdiff_union_of_subset hTS₀]
-  · rw [Finset.card_image_of_injOn hunion_inj, hDcard]
-  · intro S hS
-    obtain ⟨A, _, rfl⟩ := Finset.mem_image.mp hS
+  · obtain ⟨A, _, rfl⟩ := Finset.mem_image.mp hS
     exact Finset.subset_union_right
-  · intro S₁ hS₁ S₂ hS₂ hne
-    obtain ⟨A₁, h₁, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hS₁)
+  · obtain ⟨A₁, h₁, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hS₁)
     obtain ⟨A₂, h₂, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hS₂)
-    have hAne : A₁ ≠ A₂ := fun h => hne (congrArg (· ∪ T) h)
     rw [← Finset.inter_union_distrib_right,
-      Finset.disjoint_iff_inter_eq_empty.mp (hDdisj h₁ h₂ hAne), Finset.empty_union]
+      Finset.disjoint_iff_inter_eq_empty.mp (hDdisj h₁ h₂ fun h => hne (congrArg (· ∪ T) h)),
+      Finset.empty_union]
 
 /-- Maximal heavy-link reduction: any `κ`-spread pairwise-disjoint extractor for families of
 nonempty sets of size at most `w` yields an `r`-sunflower in every `w`-uniform family of size
@@ -1756,42 +1351,33 @@ theorem containsSunflower_of_pow_lt_of_spread_disjoint {r w κ : ℕ}
   set U : Finset α := F.biUnion id
   let heavy : Finset (Finset α) :=
     U.powerset.filter fun T => κ ^ (w - T.card) < (F.filter fun S => T ⊆ S).card
-  have hheavy_ne : heavy.Nonempty := by
-    refine ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.empty_subset U), ?_⟩⟩
-    simpa only [Finset.card_empty, Nat.sub_zero, Finset.empty_subset, Finset.filter_true]
-      using hlarge
+  have hheavy_ne : heavy.Nonempty :=
+    ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.empty_subset U),
+      by simpa only [Finset.card_empty, Nat.sub_zero, Finset.empty_subset, Finset.filter_true]
+        using hlarge⟩⟩
   obtain ⟨T, hTheavy, hTmax⟩ := Finset.exists_max_image heavy Finset.card hheavy_ne
   obtain ⟨hTpow, hTgt⟩ := Finset.mem_filter.mp hTheavy
-  have hTU : T ⊆ U := Finset.mem_powerset.mp hTpow
   have hTlt : T.card < w := by
     by_contra hge
-    push Not at hge
-    rw [Nat.sub_eq_zero_of_le hge, pow_zero] at hTgt
-    have hle1 : (F.filter fun S => T ⊆ S).card ≤ 1 := by
-      refine Finset.card_le_one.mpr fun S₁ h₁ S₂ h₂ => ?_
+    have hge' := Nat.le_of_not_lt hge
+    rw [Nat.sub_eq_zero_of_le hge', pow_zero] at hTgt
+    have hle1 : (F.filter fun S => T ⊆ S).card ≤ 1 := Finset.card_le_one.mpr fun S₁ h₁ S₂ h₂ => by
       obtain ⟨hS₁F, hTS₁⟩ := Finset.mem_filter.mp h₁
       obtain ⟨hS₂F, hTS₂⟩ := Finset.mem_filter.mp h₂
-      have heq₁ : T = S₁ := Finset.eq_of_subset_of_card_le hTS₁ (by rw [hFw S₁ hS₁F]; exact hge)
-      have heq₂ : T = S₂ := Finset.eq_of_subset_of_card_le hTS₂ (by rw [hFw S₂ hS₂F]; exact hge)
+      have heq₁ : T = S₁ := Finset.eq_of_subset_of_card_le hTS₁ (hFw S₁ hS₁F ▸ hge')
+      have heq₂ : T = S₂ := Finset.eq_of_subset_of_card_le hTS₂ (hFw S₂ hS₂F ▸ hge')
       exact heq₁.symm.trans heq₂
     omega
-  set F_T : Finset (Finset α) := F.filter fun S => T ⊆ S
-  let link : Finset (Finset α) := F_T.image (· \ T)
-  have hlink_card : link.card = F_T.card := card_link_eq_card_filter F T
-  have hlink_ne : link.Nonempty :=
-    Finset.card_pos.mp (by rw [hlink_card]; exact Nat.lt_of_le_of_lt (Nat.zero_le _) hTgt)
-  have hlink_size : ∀ A ∈ link, A.card = w - T.card := by
-    intro A hA
+  let link : Finset (Finset α) := (F.filter fun S => T ⊆ S).image (· \ T)
+  have hlink_size : ∀ A ∈ link, A.card = w - T.card := fun A hA => by
     obtain ⟨S, hS, rfl⟩ := Finset.mem_image.mp hA
     obtain ⟨hSF, hTS⟩ := Finset.mem_filter.mp hS
     rw [Finset.card_sdiff_of_subset hTS, hFw S hSF]
-  have hlink_pos : ∀ A ∈ link, A.Nonempty := fun A hA =>
-    Finset.card_pos.mp (by rw [hlink_size A hA]; omega)
-  have hlink_w : ∀ A ∈ link, A.card ≤ w := fun A hA => by
-    rw [hlink_size A hA]
-    exact Nat.sub_le w T.card
-  obtain ⟨D, hDlink, hDcard, hDdisj⟩ := hdisj link hlink_ne hlink_pos hlink_w
-    (isSpread_link_of_maximal_heavy hFw hTU hTgt hTmax)
+  obtain ⟨D, hDlink, hDcard, hDdisj⟩ := hdisj link
+    (Finset.card_pos.mp ((card_link_eq_card_filter F T).symm ▸ Nat.zero_lt_of_lt hTgt))
+    (fun A hA => Finset.card_pos.mp ((hlink_size A hA).symm ▸ Nat.sub_pos_of_lt hTlt))
+    (fun A hA => (hlink_size A hA).le.trans (Nat.sub_le w T.card))
+    (isSpread_link_of_maximal_heavy hFw (Finset.mem_powerset.mp hTpow) hTgt hTmax)
   exact containsSunflower_of_link_disjoint hDlink hDcard hDdisj
 
 /-- **Alweiss–Lovett–Wu–Zhang improved sunflower lemma (uniform families)**
@@ -1823,24 +1409,18 @@ theorem containsSunflower_of_forall_card_le_of_uniform {r w : ℕ} {B : ℕ → 
       exact ⟨fun hS => ⟨S.card, Nat.lt_succ_of_le (hFw S hS), hS, rfl⟩,
         fun ⟨_, _, hS, _⟩ => hS⟩
     · intro k₁ _ k₂ _ hne
-      change Disjoint (F.filter fun S => S.card = k₁) (F.filter fun S => S.card = k₂)
-      rw [Finset.disjoint_left]
-      intro S h₁ h₂
-      exact hne ((Finset.mem_filter.mp h₁).2.symm.trans (Finset.mem_filter.mp h₂).2)
+      exact Finset.disjoint_left.mpr fun S h₁ h₂ =>
+        hne ((Finset.mem_filter.mp h₁).2.symm.trans (Finset.mem_filter.mp h₂).2)
   have hex : ∃ k ∈ Finset.range (w + 1), B w < (F.filter fun S => S.card = k).card := by
     by_contra hall
     push Not at hall
-    have hle : F.card ≤ (w + 1) * B w := by
-      rw [hsum]
-      calc ∑ k ∈ Finset.range (w + 1), (F.filter fun S => S.card = k).card
-          ≤ ∑ _k ∈ Finset.range (w + 1), B w := Finset.sum_le_sum hall
-        _ = (w + 1) * B w := by simp
+    have hle : F.card ≤ (w + 1) * B w :=
+      hsum ▸ (Finset.sum_le_sum hall).trans_eq (by simp)
     omega
   obtain ⟨k, hk, hFk_gt⟩ := hex
   have hkw : k ≤ w := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-  obtain ⟨S, hSFk, hScard, K, hSun⟩ :=
-    hunif hkw (F.filter fun S => S.card = k)
-      (fun X hX => (Finset.mem_filter.mp hX).2) (lt_of_le_of_lt (hB_mono hkw) hFk_gt)
+  obtain ⟨S, hSFk, hScard, K, hSun⟩ := hunif hkw (F.filter fun S => S.card = k)
+    (fun _ hX => (Finset.mem_filter.mp hX).2) (lt_of_le_of_lt (hB_mono hkw) hFk_gt)
   exact ⟨S, hSFk.trans (Finset.filter_subset _ F), hScard, K, hSun⟩
 
 /-- **Alweiss–Lovett–Wu–Zhang improved sunflower lemma (non-uniform families of sets of size at
@@ -1859,16 +1439,10 @@ theorem containsSunflower_of_forall_card_le_improved {r w : ℕ}
       exact containsSunflower_of_lt_two hr (by omega)
   exact containsSunflower_of_forall_card_le_of_uniform (B := improvedSunflowerBound r)
     (fun {k} hkw => by
-      have hs : Nat.clog 2 (2 * r * max 1 k) ≤ Nat.clog 2 (2 * r * max 1 w) :=
-        Nat.clog_mono_right 2 (Nat.mul_le_mul_left _ (max_le_max_left 1 hkw))
-      have hL :
-          2 * Nat.clog 2 (4 * r * max 1 (Nat.clog 2 (2 * r * max 1 k))) ≤
-            2 * Nat.clog 2 (4 * r * max 1 (Nat.clog 2 (2 * r * max 1 w))) :=
-        Nat.mul_le_mul_left 2
-          (Nat.clog_mono_right 2 (Nat.mul_le_mul_left _ (max_le_max_left 1 hs)))
-      have hκ_mono : spreadThreshold r k ≤ spreadThreshold r w :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ hs) hL
-      exact (Nat.pow_le_pow_left hκ_mono k).trans
+      have hs := Nat.clog_mono_right 2 (Nat.mul_le_mul_left (2 * r) (max_le_max_left 1 hkw))
+      have hL := Nat.mul_le_mul_left 2
+        (Nat.clog_mono_right 2 (Nat.mul_le_mul_left (4 * r) (max_le_max_left 1 hs)))
+      exact (Nat.pow_le_pow_left (Nat.mul_le_mul (Nat.mul_le_mul_left _ hs) hL) k).trans
         (Nat.pow_le_pow_right (one_le_spreadThreshold (by omega)) hkw))
     hFw hlarge fun _ _ hH hHlarge =>
       containsSunflower_of_improvedSunflowerBound_lt hH hHlarge
@@ -1876,23 +1450,18 @@ theorem containsSunflower_of_forall_card_le_improved {r w : ℕ}
 private theorem nat_pow_seven_le_two_pow : ∀ k : ℕ, k ^ 7 ≤ 2 ^ 24 * 2 ^ k
   | 0 => by norm_num
   | k + 1 => by
-    have ih := nat_pow_seven_le_two_pow k
-    by_cases hk : k ≤ 35
-    · interval_cases k <;> norm_num
-    · have h1 : (k + 1) ^ 7 ≤ 2 * k ^ 7 := by
-        have hk36 : 36 ≤ k := by omega
-        have h2 : (k + 1) ^ 7 = k ^ 7 + 7 * k ^ 6 + 21 * k ^ 5 + 35 * k ^ 4 +
-            35 * k ^ 3 + 21 * k ^ 2 + 7 * k + 1 := by ring
-        have ha : 1 ≤ k := by omega
-        have hb : 7 * k + 1 ≤ k ^ 2 := by nlinarith
-        have hc : 22 * k ^ 2 ≤ k ^ 3 := by nlinarith
-        have hd : 36 * k ^ 3 ≤ k ^ 4 := by nlinarith
-        have he : 36 * k ^ 4 ≤ k ^ 5 := by nlinarith
-        have hf : 22 * k ^ 5 ≤ k ^ 6 := by nlinarith
-        have hg : 8 * k ^ 6 ≤ k ^ 7 := by nlinarith
-        omega
-      calc (k + 1) ^ 7 ≤ 2 * k ^ 7 := h1
-        _ ≤ 2 * (2 ^ 24 * 2 ^ k) := Nat.mul_le_mul_left 2 ih
+    by_cases hk : k + 1 ≤ 10
+    · exact (Nat.pow_le_pow_left hk 7).trans
+        ((by decide : 10 ^ 7 ≤ 2 ^ 24).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos two_pos)))
+    · have hmul : 10 ^ 7 * (k + 1) ^ 7 ≤ 10 ^ 7 * (2 * k ^ 7) := by
+        calc 10 ^ 7 * (k + 1) ^ 7 = (10 * (k + 1)) ^ 7 := by ring
+          _ ≤ (11 * k) ^ 7 := Nat.pow_le_pow_left (by omega) 7
+          _ = 11 ^ 7 * k ^ 7 := by ring
+          _ ≤ (2 * 10 ^ 7) * k ^ 7 := Nat.mul_le_mul_right _ (by decide)
+          _ = 10 ^ 7 * (2 * k ^ 7) := by ring
+      have hstep : (k + 1) ^ 7 ≤ 2 * k ^ 7 := Nat.le_of_mul_le_mul_left hmul (by decide)
+      calc (k + 1) ^ 7 ≤ 2 * k ^ 7 := hstep
+        _ ≤ 2 * (2 ^ 24 * 2 ^ k) := Nat.mul_le_mul_left 2 (nat_pow_seven_le_two_pow k)
         _ = 2 ^ 24 * 2 ^ (k + 1) := by ring
 
 private theorem clog_pow_seven_le (n : ℕ) : (Nat.clog 2 n) ^ 7 ≤ 2 ^ 25 * n := by
@@ -1912,27 +1481,19 @@ theorem improvedSunflowerBound_lt_sunflowerBound_eventually {r : ℕ} (hr : 2 �
   have hw4 : 4 ≤ w := le_trans (le_max_left _ _) hw
   have hwC : 2 * (3 ^ 6 * C ^ 3 + 1) ≤ w := le_trans (le_max_right _ _) hw
   set s := Nat.clog 2 (2 * r * max 1 w)
-  set L := 2 * Nat.clog 2 (4 * r * max 1 s)
   have hs_le : s ^ 7 ≤ 2 ^ 26 * r * w := by
     have h1 := clog_pow_seven_le (2 * r * w)
-    have hmax : max 1 w = w := max_eq_right (by omega)
-    have h2 : 2 ^ 25 * (2 * r * w) = 2 ^ 26 * r * w := by ring
-    change Nat.clog 2 (2 * r * max 1 w) ^ 7 ≤ 2 ^ 26 * r * w
-    rw [hmax, ← h2]
-    exact h1
-  have hs_ge1 : 1 ≤ s := one_le_clog_mul_max (by decide) (by omega)
-  have hL_le : L ≤ 8 * r * s := by
-    have hmaxs : max 1 s = s := max_eq_right hs_ge1
-    have hc : Nat.clog 2 (4 * r * s) ≤ 4 * r * s :=
-      (Nat.clog_le_iff_le_pow one_lt_two).mpr Nat.lt_two_pow_self.le
-    change 2 * Nat.clog 2 (4 * r * max 1 s) ≤ 8 * r * s
-    rw [hmaxs]
-    calc 2 * Nat.clog 2 (4 * r * s) ≤ 2 * (4 * r * s) := Nat.mul_le_mul_left 2 hc
-      _ = 8 * r * s := by ring
+    rw [show 2 ^ 25 * (2 * r * w) = 2 ^ 26 * r * w by ring] at h1
+    simpa only [s, max_eq_right (by omega : 1 ≤ w)] using h1
+  have hL_le : 2 * Nat.clog 2 (4 * r * max 1 s) ≤ 8 * r * s := by
+    rw [max_eq_right (one_le_clog_mul_max (by decide) (by omega) : 1 ≤ s)]
+    have hc := (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_two_pow_self (n := 4 * r * s)).le
+    linarith
   have hκ7 : spreadThreshold r w ^ 7 ≤ C * w ^ 2 := by
     have hκ_le : spreadThreshold r w ≤ 128 * r ^ 2 * s ^ 2 := by
-      change 16 * r * s * L ≤ 128 * r ^ 2 * s ^ 2
-      calc 16 * r * s * L ≤ 16 * r * s * (8 * r * s) := Nat.mul_le_mul_left _ hL_le
+      dsimp only [spreadThreshold]
+      calc 16 * r * s * (2 * Nat.clog 2 (4 * r * max 1 s))
+          ≤ 16 * r * s * (8 * r * s) := Nat.mul_le_mul_left _ hL_le
         _ = 128 * r ^ 2 * s ^ 2 := by ring
     calc spreadThreshold r w ^ 7
         ≤ (128 * r ^ 2 * s ^ 2) ^ 7 := Nat.pow_le_pow_left hκ_le 7
@@ -1940,31 +1501,26 @@ theorem improvedSunflowerBound_lt_sunflowerBound_eventually {r : ℕ} (hr : 2 �
       _ ≤ 128 ^ 7 * r ^ 14 * (2 ^ 26 * r * w) ^ 2 :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hs_le 2)
       _ = C * w ^ 2 := by
-          simp only [C]
+          dsimp only [C]
           ring
-  have hκ3_lt : spreadThreshold r w ^ 3 < w / 2 := by
-    have hw3 : w ≤ 3 * (w / 2) := by omega
-    have hpow7 : (spreadThreshold r w ^ 3) ^ 7 < (w / 2) ^ 7 := by
+  have hκ3_lt : spreadThreshold r w ^ 3 < w / 2 :=
+    lt_of_pow_lt_pow_left₀ 7 (Nat.zero_le _) <|
       calc (spreadThreshold r w ^ 3) ^ 7 = (spreadThreshold r w ^ 7) ^ 3 := by ring
         _ ≤ (C * w ^ 2) ^ 3 := Nat.pow_le_pow_left hκ7 3
-        _ = C ^ 3 * w ^ 6 := by ring
-        _ ≤ C ^ 3 * (3 * (w / 2)) ^ 6 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hw3 6)
-        _ = (3 ^ 6 * C ^ 3) * (w / 2) ^ 6 := by ring
-        _ < (w / 2) * (w / 2) ^ 6 :=
-            Nat.mul_lt_mul_of_pos_right (by omega) (Nat.pow_pos (by omega))
-        _ = (w / 2) ^ 7 := by ring
-    exact lt_of_pow_lt_pow_left₀ 7 (Nat.zero_le _) hpow7
-  have hpow_lt : spreadThreshold r w ^ w < (w / 2) ^ (w / 2) := by
-    calc spreadThreshold r w ^ w
-        ≤ spreadThreshold r w ^ (3 * (w / 2)) :=
-          Nat.pow_le_pow_right (one_le_spreadThreshold (by omega)) (by omega)
-      _ = (spreadThreshold r w ^ 3) ^ (w / 2) := by rw [pow_mul]
-      _ < (w / 2) ^ (w / 2) := Nat.pow_lt_pow_left hκ3_lt (by omega)
-  calc improvedSunflowerBound r w = spreadThreshold r w ^ w := rfl
-    _ < (w / 2) ^ (w / 2) := hpow_lt
+        _ ≤ C ^ 3 * (3 * (w / 2)) ^ 6 := by
+            rw [show (C * w ^ 2) ^ 3 = C ^ 3 * w ^ 6 by ring]
+            exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) 6)
+        _ < (w / 2) ^ 7 := by
+            rw [show C ^ 3 * (3 * (w / 2)) ^ 6 = (3 ^ 6 * C ^ 3) * (w / 2) ^ 6 by ring,
+              show (w / 2) ^ 7 = (w / 2) * (w / 2) ^ 6 by ring]
+            exact Nat.mul_lt_mul_of_pos_right (by omega) (Nat.pow_pos (by omega))
+  calc improvedSunflowerBound r w
+      ≤ spreadThreshold r w ^ (3 * (w / 2)) :=
+        Nat.pow_le_pow_right (one_le_spreadThreshold (by omega)) (by omega)
+    _ = (spreadThreshold r w ^ 3) ^ (w / 2) := pow_mul _ _ _
+    _ < (w / 2) ^ (w / 2) := Nat.pow_lt_pow_left hκ3_lt (by omega)
     _ ≤ w.factorial := Nat.half_pow_half_le_factorial w
-    _ ≤ (r - 1) ^ w * w.factorial := Nat.le_mul_of_pos_left _ (Nat.pow_pos (by omega))
-    _ = sunflowerBound r w := rfl
+    _ ≤ sunflowerBound r w := Nat.le_mul_of_pos_left _ (Nat.pow_pos (by omega))
 
 end ImprovedSunflower
 

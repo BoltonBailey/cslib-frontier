@@ -15,9 +15,7 @@ public import Mathlib.Order.Hom.Basic
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Sort
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -81,8 +79,8 @@ theorem containsColumnPattern_mono {α : Type*} [Preorder α] {h a c : ℕ}
     {p : Fin a → Fin h} {R T : Finset α} {M N : α → Finset (Fin c)}
     (hRT : R ⊆ T) (hMN : ∀ u ∈ R, M u ⊆ N u)
     (hp : ContainsColumnPattern p R M) : ContainsColumnPattern p T N := by
-  obtain ⟨rows, cols, hr, hc, hrows, hmem⟩ := hp
-  exact ⟨rows, cols, hr, hc, fun i => hRT (hrows i), fun i => hMN _ (hrows _) (hmem i)⟩
+  obtain ⟨rows, cols, hr, hc, hrest⟩ := hp
+  exact ⟨rows, cols, hr, hc, fun i => hRT (hrest.1 i), fun i => hMN _ (hrest.1 _) (hrest.2 i)⟩
 
 /-- Restricting the ambient row set preserves column-pattern avoidance. -/
 private theorem avoidsColumnPattern_restrict_rows {α : Type*} [Preorder α] {h a c : ℕ}
@@ -94,15 +92,12 @@ private theorem avoidsColumnPattern_restrict_rows {α : Type*} [Preorder α] {h 
 theorem containsColumnPattern_image_iff {α : Type*} [Preorder α] {h a c d : ℕ}
     (p : Fin a → Fin h) (R : Finset α) (M : α → Finset (Fin c)) (f : Fin c ↪o Fin d) :
     ContainsColumnPattern p R (fun u => (M u).image f) ↔ ContainsColumnPattern p R M := by
-  constructor
-  · rintro ⟨rows, cols, hr, hc, hrows, hmem⟩
-    choose col hcol hmap using fun i => Finset.mem_image.mp (hmem i)
-    refine ⟨rows, col, hr, fun i j hij => f.lt_iff_lt.mp ?_, hrows, hcol⟩
-    rw [hmap, hmap]
-    exact hc hij
-  · rintro ⟨rows, cols, hr, hc, hrows, hmem⟩
-    exact ⟨rows, f ∘ cols, hr, f.strictMono.comp hc, hrows,
-      fun i => Finset.mem_image.mpr ⟨cols i, hmem i, rfl⟩⟩
+  refine ⟨?_, fun ⟨rows, cols, hr, hc, hrest⟩ => ⟨rows, f ∘ cols, hr, f.strictMono.comp hc,
+    hrest.1, fun i => Finset.mem_image_of_mem f (hrest.2 i)⟩⟩
+  rintro ⟨rows, cols, hr, hc, hrest⟩
+  choose col hcol hmap using fun i => Finset.mem_image.mp (hrest.2 i)
+  refine ⟨rows, col, hr, fun i j hij => f.lt_iff_lt.mp ?_, hrest.1, hcol⟩
+  simpa only [hmap] using hc hij
 
 /-- Injective column embeddings preserve `columnMatrixWeight`. -/
 theorem columnMatrixWeight_image {α : Type*} {c d : ℕ}
@@ -125,12 +120,10 @@ private theorem nonempty_rows_lt_of_avoids_single_column {α : Type*} [LinearOrd
     (R.filter fun u => (M u).Nonempty).card < h := by
   by_contra hnot
   obtain ⟨T, hTR, hT⟩ := Finset.exists_subset_card_eq (le_of_not_gt hnot)
-  let rows := T.orderEmbOfFin hT
-  have hrowT : ∀ i, rows i ∈ T := fun i => T.orderEmbOfFin_mem hT i
-  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (hTR (hrowT (p 0)))).2
-  exact havoid ⟨rows, fun _ => x, rows.strictMono,
-    fun i j hij => (lt_irrefl i (Subsingleton.elim j i ▸ hij)).elim,
-    fun i => (Finset.mem_filter.mp (hTR (hrowT i))).1,
+  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (hTR (T.orderEmbOfFin_mem hT (p 0)))).2
+  exact havoid ⟨T.orderEmbOfFin hT, fun _ => x, (T.orderEmbOfFin hT).strictMono,
+    fun i j hij => by omega,
+    fun i => (Finset.mem_filter.mp (hTR (T.orderEmbOfFin_mem hT i))).1,
     fun i => by simpa only [Subsingleton.elim i 0] using hx⟩
 
 private theorem columnMatrixWeight_le_of_avoids_single_column {α : Type*} [LinearOrder α]
@@ -138,16 +131,11 @@ private theorem columnMatrixWeight_le_of_avoids_single_column {α : Type*} [Line
     (havoid : AvoidsColumnPattern p R M) :
     columnMatrixWeight R M ≤ (h - 1) * c := by
   have heq : columnMatrixWeight R M =
-      columnMatrixWeight (R.filter fun u => (M u).Nonempty) M := by
-    symm
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun u hu hnot => ?_
-    have hempty : M u = ∅ := by
-      by_contra hne
-      exact hnot (Finset.mem_filter.mpr ⟨hu, Finset.ne_empty_iff_nonempty.mp hne⟩)
-    simp [hempty]
+      columnMatrixWeight (R.filter fun u => (M u).Nonempty) M :=
+    (Finset.sum_filter_of_ne fun _ _ h => Finset.card_pos.mp (Nat.pos_of_ne_zero h)).symm
   have hactive := nonempty_rows_lt_of_avoids_single_column p R M havoid
-  rw [heq]
-  exact (columnMatrixWeight_le_rows_mul_columns _ _).trans (Nat.mul_le_mul_right c (by omega))
+  exact heq.trans_le <| (columnMatrixWeight_le_rows_mul_columns _ _).trans
+    (Nat.mul_le_mul_right c (by omega))
 
 private def columnLeft {α : Type*} {c : ℕ} (M : α → Finset (Fin (c + c)))
     (u : α) : Finset (Fin c) :=
@@ -180,50 +168,32 @@ private def columnGlobalRows {α : Type*} {c : ℕ}
 private theorem card_columnLeft_add_card_columnRight {α : Type*} {c : ℕ}
     (M : α → Finset (Fin (c + c))) (u : α) :
     (columnLeft M u).card + (columnRight M u).card = (M u).card := by
-  have heq : M u = (columnLeft M u).image (Fin.castAdd c) ∪
-      (columnRight M u).image (Fin.natAdd c) := by
-    ext x
-    constructor
-    · intro hx
-      by_cases hxc : x.val < c
-      · let y : Fin c := ⟨x.val, hxc⟩
-        have hyx : Fin.castAdd c y = x := Fin.ext rfl
-        refine Finset.mem_union_left _ (Finset.mem_image.mpr ⟨y, ?_, hyx⟩)
-        simpa only [columnLeft, Finset.mem_filter, Finset.mem_univ, true_and, hyx] using hx
-      · let y : Fin c := ⟨x.val - c, by have := x.isLt; omega⟩
-        have hyx : Fin.natAdd c y = x := Fin.ext (by dsimp [y]; omega)
-        refine Finset.mem_union_right _ (Finset.mem_image.mpr ⟨y, ?_, hyx⟩)
-        simpa only [columnRight, Finset.mem_filter, Finset.mem_univ, true_and, hyx] using hx
-    · intro hx
-      rcases Finset.mem_union.mp hx with hx | hx
-      · obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hx
-        exact (Finset.mem_filter.mp hy).2
-      · obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hx
-        exact (Finset.mem_filter.mp hy).2
-  have hdis : Disjoint ((columnLeft M u).image (Fin.castAdd c))
-      ((columnRight M u).image (Fin.natAdd c)) :=
-    Finset.disjoint_left.mpr fun _ hxl hxr => by
-      obtain ⟨y, _, hy⟩ := Finset.mem_image.mp hxl
-      obtain ⟨z, _, hz⟩ := Finset.mem_image.mp hxr
-      fin_index
-  rw [heq, Finset.card_union_of_disjoint hdis,
-    Finset.card_image_of_injective _ (Fin.strictMono_castAdd c).injective,
-    Finset.card_image_of_injective _ (Fin.strictMono_natAdd c).injective]
+  rw [← Finset.card_filter_add_card_filter_not (s := M u) (p := fun x => x.val < c)]
+  congr 1
+  · refine Finset.card_bij (fun y _ => Fin.castAdd c y)
+      (fun y hy => Finset.mem_filter.mpr ⟨mem_columnLeft.mp hy, by fin_index⟩)
+      (fun _ _ _ _ h => (Fin.strictMono_castAdd c).injective h) fun x hx => ?_
+    obtain ⟨hM, hlt⟩ := Finset.mem_filter.mp hx
+    exact ⟨⟨x.val, hlt⟩, mem_columnLeft.mpr hM, Fin.ext rfl⟩
+  · refine Finset.card_bij (fun y _ => Fin.natAdd c y)
+      (fun y hy => Finset.mem_filter.mpr ⟨mem_columnRight.mp hy, by fin_index⟩)
+      (fun _ _ _ _ h => (Fin.strictMono_natAdd c).injective h) fun x hx => ?_
+    obtain ⟨hM, hge⟩ := Finset.mem_filter.mp hx
+    have hsub : Fin.natAdd c ⟨x.val - c, by omega⟩ = x := by
+      ext
+      dsimp only [Fin.val_natAdd]
+      omega
+    exact ⟨⟨x.val - c, by omega⟩, mem_columnRight.mpr (hsub.symm ▸ hM), hsub⟩
 
 private theorem column_row_partition_card {α : Type*} {c : ℕ}
     (R : Finset α) (M : α → Finset (Fin (c + c))) :
     (columnLocalLeft R M).card + (columnLocalRight R M).card +
       (columnGlobalRows R M).card = R.card := by
   simp only [Finset.card_eq_sum_ones, columnLocalLeft, columnLocalRight,
-    columnGlobalRows, Finset.sum_filter]
-  rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    columnGlobalRows, Finset.sum_filter, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun u _ => ?_
-  by_cases hr : columnRight M u = ∅
-  · simp [hr]
-  · have hrn := Finset.ne_empty_iff_nonempty.mp hr
-    by_cases hl : columnLeft M u = ∅
-    · simp [hr, hrn, hl]
-    · simp [hr, hrn, hl, Finset.ne_empty_iff_nonempty.mp hl]
+  by_cases hr : columnRight M u = ∅ <;> by_cases hl : columnLeft M u = ∅ <;>
+    simp [hr, hl, ← Finset.ne_empty_iff_nonempty]
 
 private theorem columnMatrixWeight_partition {α : Type*} {c : ℕ}
     (R : Finset α) (M : α → Finset (Fin (c + c))) :
@@ -232,68 +202,48 @@ private theorem columnMatrixWeight_partition {α : Type*} {c : ℕ}
       columnMatrixWeight (columnLocalRight R M) (columnRight M) +
       columnMatrixWeight (columnGlobalRows R M) (columnLeft M) +
       columnMatrixWeight (columnGlobalRows R M) (columnRight M) := by
-  have hsplit : columnMatrixWeight R M =
-      columnMatrixWeight R (columnLeft M) + columnMatrixWeight R (columnRight M) := by
-    unfold columnMatrixWeight
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun u _ => (card_columnLeft_add_card_columnRight M u).symm
-  rw [hsplit]
   simp only [columnMatrixWeight, columnLocalLeft, columnLocalRight,
-    columnGlobalRows, Finset.sum_filter]
-  rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib,
-    ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    columnGlobalRows, Finset.sum_filter, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun u _ => ?_
-  by_cases hr : columnRight M u = ∅
-  · simp [hr]
-  · have hrn := Finset.ne_empty_iff_nonempty.mp hr
-    by_cases hl : columnLeft M u = ∅
-    · simp [hr, hrn, hl]
-    · simp [hr, hrn, hl, Finset.ne_empty_iff_nonempty.mp hl]
+  rw [← card_columnLeft_add_card_columnRight M u]
+  by_cases hr : columnRight M u = ∅ <;> by_cases hl : columnLeft M u = ∅ <;>
+    simp [hr, hl, ← Finset.ne_empty_iff_nonempty]
 
 private theorem avoidsColumnPattern_dropLast_on_global {α : Type*} [Preorder α]
     {h a c : ℕ} (p : Fin (a + 1) → Fin h) (R : Finset α)
     (M : α → Finset (Fin (c + c))) (havoid : AvoidsColumnPattern p R M) :
     AvoidsColumnPattern (fun i => p i.castSucc) (columnGlobalRows R M) (columnLeft M) := by
-  rintro ⟨rows, cols, hr, hc, hrows, hmem⟩
-  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (hrows (p (Fin.last a)))).2.2
+  rintro ⟨rows, cols, hr, hc, hrest⟩
+  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (hrest.1 (p (Fin.last a)))).2.2
   refine havoid ⟨rows, Fin.snoc (fun i => Fin.castAdd c (cols i)) (Fin.natAdd c x),
-    hr, ?_, fun i => (Finset.mem_filter.mp (hrows i)).1, ?_⟩
-  · intro i j
-    refine Fin.lastCases ?_ (fun j' => ?_) j
-    · refine Fin.lastCases (fun h => (lt_irrefl _ h).elim) (fun i' _ => ?_) i
-      rw [Fin.snoc_castSucc, Fin.snoc_last]
-      change (cols i').val < c + x.val
-      omega
-    · refine Fin.lastCases
-        (fun h => (not_lt_of_ge j'.castSucc.le_last h).elim) (fun i' h => ?_) i
-      rw [Fin.snoc_castSucc, Fin.snoc_castSucc]
-      exact (Fin.strictMono_castAdd c) (hc (Fin.castSucc_lt_castSucc_iff.mp h))
-  · intro i
-    refine Fin.lastCases ?_ (fun i' => ?_) i
-    · simpa only [Fin.snoc_last] using (Finset.mem_filter.mp hx).2
-    · simpa only [Fin.snoc_castSucc] using (Finset.mem_filter.mp (hmem i')).2
+    hr, ?_, fun i => (Finset.mem_filter.mp (hrest.1 i)).1,
+    Fin.lastCases (by simpa only [Fin.snoc_last] using mem_columnRight.mp hx)
+      (fun i' => by simpa only [Fin.snoc_castSucc] using mem_columnLeft.mp (hrest.2 i'))⟩
+  refine Fin.strictMono_iff_lt_succ.mpr fun i => ?_
+  rw [Fin.snoc_castSucc]
+  refine Fin.lastCases (fun _ => ?_) (fun j h => ?_) i.succ i.castSucc_lt_succ
+  · rw [Fin.snoc_last]
+    fin_index
+  · rw [Fin.snoc_castSucc]
+    exact Fin.strictMono_castAdd c (hc (Fin.castSucc_lt_castSucc_iff.mp h))
 
 private theorem avoidsColumnPattern_dropFirst_on_global {α : Type*} [Preorder α]
     {h a c : ℕ} (p : Fin (a + 1) → Fin h) (R : Finset α)
     (M : α → Finset (Fin (c + c))) (havoid : AvoidsColumnPattern p R M) :
     AvoidsColumnPattern (fun i => p i.succ) (columnGlobalRows R M) (columnRight M) := by
-  rintro ⟨rows, cols, hr, hc, hrows, hmem⟩
-  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (hrows (p 0))).2.1
+  rintro ⟨rows, cols, hr, hc, hrest⟩
+  obtain ⟨x, hx⟩ := (Finset.mem_filter.mp (hrest.1 (p 0))).2.1
   refine havoid ⟨rows, Fin.cons (Fin.castAdd c x) (fun i => Fin.natAdd c (cols i)),
-    hr, ?_, fun i => (Finset.mem_filter.mp (hrows i)).1, ?_⟩
-  · intro i j
-    refine Fin.cases ?_ (fun i' => ?_) i
-    · refine Fin.cases (fun h => (lt_irrefl _ h).elim) (fun j' _ => ?_) j
-      rw [Fin.cons_zero, Fin.cons_succ]
-      change x.val < c + (cols j').val
-      omega
-    · refine Fin.cases (fun h => (Fin.not_lt_zero _ h).elim) (fun j' h => ?_) j
-      rw [Fin.cons_succ, Fin.cons_succ]
-      exact (Fin.strictMono_natAdd c) (hc (Fin.succ_lt_succ_iff.mp h))
-  · intro i
-    refine Fin.cases ?_ (fun i' => ?_) i
-    · simpa only [Fin.cons_zero] using (Finset.mem_filter.mp hx).2
-    · simpa only [Fin.cons_succ] using (Finset.mem_filter.mp (hmem i')).2
+    hr, ?_, fun i => (Finset.mem_filter.mp (hrest.1 i)).1,
+    Fin.cases (by simpa only [Fin.cons_zero] using mem_columnLeft.mp hx)
+      (fun i' => by simpa only [Fin.cons_succ] using mem_columnRight.mp (hrest.2 i'))⟩
+  refine Fin.strictMono_iff_lt_succ.mpr fun i => ?_
+  rw [Fin.cons_succ]
+  refine Fin.cases (fun _ => ?_) (fun j h => ?_) i.castSucc i.castSucc_lt_succ
+  · rw [Fin.cons_zero]
+    fin_index
+  · rw [Fin.cons_succ]
+    exact Fin.strictMono_natAdd c (hc (Fin.succ_lt_succ_iff.mp h))
 
 private def columnDyadicWidth : ℕ → ℕ
   | 0 => 1
@@ -330,39 +280,23 @@ private theorem columnMatrixWeight_le_dyadic_step {α : Type*}
     columnMatrixWeight R M ≤
       columnPatternConstant h (a + 2) *
         (R.card + columnDyadicWidth (j + 1) * (j + 2) ^ (a + 1)) := by
-  have hcard := column_row_partition_card R M
   have hcoef : columnPatternConstant h (a + 2) = 2 * columnPatternConstant h (a + 1) := by
-    simp only [columnPatternConstant, pow_succ]; ring
-  have hcoefle : columnPatternConstant h (a + 1) ≤ columnPatternConstant h (a + 2) := by omega
+    simp only [columnPatternConstant, pow_succ]
+    ring
   have hpoly : (j + 1) ^ (a + 1) + (j + 1) ^ a ≤ (j + 2) ^ (a + 1) := calc
     _ = (j + 2) * (j + 1) ^ a := by ring
     _ ≤ (j + 2) * (j + 2) ^ a := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) a)
     _ = (j + 2) ^ (a + 1) := by ring
-  let w := columnDyadicWidth j
-  calc
-    columnMatrixWeight R M
-      = columnMatrixWeight (columnLocalLeft R M) (columnLeft M) +
-        columnMatrixWeight (columnLocalRight R M) (columnRight M) +
-        columnMatrixWeight (columnGlobalRows R M) (columnLeft M) +
-        columnMatrixWeight (columnGlobalRows R M) (columnRight M) :=
-          columnMatrixWeight_partition R M
-    _ ≤ columnPatternConstant h (a + 2) *
-          ((columnLocalLeft R M).card + (columnLocalRight R M).card +
-            (columnGlobalRows R M).card) +
-        columnPatternConstant h (a + 2) * (w + w) * (j + 1) ^ (a + 1) +
-        columnPatternConstant h (a + 1) * (w + w) * (j + 1) ^ a := by
-          have := Nat.add_le_add (Nat.add_le_add (Nat.add_le_add hLL hQR) hGL) hGR
-          rw [hcoef] at this ⊢; linarith
-    _ ≤ columnPatternConstant h (a + 2) * R.card +
-        columnPatternConstant h (a + 2) * (w + w) * (j + 1) ^ (a + 1) +
-        columnPatternConstant h (a + 2) * (w + w) * (j + 1) ^ a := by
-          rw [hcard]
-          exact Nat.add_le_add_left
-            (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hcoefle)) _
-    _ = columnPatternConstant h (a + 2) *
-        (R.card + (w + w) * ((j + 1) ^ (a + 1) + (j + 1) ^ a)) := by ring
-    _ ≤ columnPatternConstant h (a + 2) * (R.card + (w + w) * (j + 2) ^ (a + 1)) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_left _ hpoly) _)
+  have hsum : columnMatrixWeight R M ≤ columnPatternConstant h (a + 2) *
+      (R.card + (columnDyadicWidth j + columnDyadicWidth j) *
+        ((j + 1) ^ (a + 1) + (j + 1) ^ a)) := by
+    have hcomb := Nat.add_le_add (Nat.add_le_add (Nat.add_le_add hLL hQR) hGL) hGR
+    rw [← columnMatrixWeight_partition R M] at hcomb
+    rw [← column_row_partition_card R M]
+    rw [hcoef] at hcomb ⊢
+    exact hcomb.trans <| (Nat.le_add_right _
+      (2 * columnPatternConstant h (a + 1) * columnDyadicWidth j * (j + 1) ^ a)).trans_eq (by ring)
+  exact hsum.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_left (Nat.mul_le_mul_left _ hpoly) _))
 
 private theorem columnMatrixWeight_le_dyadic {α : Type*} [LinearOrder α] (h a : ℕ) :
     ∀ (j : ℕ) (p : Fin (a + 1) → Fin h) (R : Finset α)
@@ -373,30 +307,31 @@ private theorem columnMatrixWeight_le_dyadic {α : Type*} [LinearOrder α] (h a 
   induction a with
   | zero =>
     intro j p R M havoid
-    have hbase := columnMatrixWeight_le_of_avoids_single_column p R M havoid
     have hcoef : h - 1 ≤ columnPatternConstant h 1 := by
-      simp only [columnPatternConstant, pow_one]; omega
-    simpa only [Nat.pow_zero, Nat.mul_one] using hbase.trans <|
-      (Nat.mul_le_mul_right _ hcoef).trans <|
-        Nat.mul_le_mul_left _ (Nat.le_add_left _ R.card)
+      simp only [columnPatternConstant, pow_one]
+      omega
+    simpa only [Nat.pow_zero, Nat.mul_one] using
+      (columnMatrixWeight_le_of_avoids_single_column p R M havoid).trans <|
+        (Nat.mul_le_mul_right _ hcoef).trans <|
+          Nat.mul_le_mul_left _ (Nat.le_add_left _ R.card)
   | succ a iha =>
     intro j
     induction j with
     | zero =>
       intro p R M _
-      have hbase := columnMatrixWeight_le_rows_mul_columns R M
-      have hpos : 0 < columnPatternConstant h (a + 2) :=
+      have hpos : 1 ≤ columnPatternConstant h (a + 2) :=
         Nat.mul_pos (pow_pos (by decide) _) (by omega)
-      simp only [columnDyadicWidth, Nat.mul_one, Nat.zero_add, one_pow] at hbase ⊢
-      nlinarith
+      simpa only [columnDyadicWidth, Nat.mul_one, Nat.zero_add, one_pow] using
+        (columnMatrixWeight_le_rows_mul_columns R M).trans <|
+          (Nat.le_add_right _ 1).trans (Nat.le_mul_of_pos_left _ hpos)
     | succ j ihj =>
       intro p R M havoid
-      have hleft : AvoidsColumnPattern p R (columnLeft M) := fun ⟨rows, cols, hr, hc, hR, hm⟩ =>
-        havoid ⟨rows, fun i => Fin.castAdd _ (cols i), hr, (Fin.strictMono_castAdd _).comp hc, hR,
-          fun i => mem_columnLeft.mp (hm i)⟩
-      have hright : AvoidsColumnPattern p R (columnRight M) := fun ⟨rows, cols, hr, hc, hR, hm⟩ =>
-        havoid ⟨rows, fun i => Fin.natAdd _ (cols i), hr, (Fin.strictMono_natAdd _).comp hc, hR,
-          fun i => mem_columnRight.mp (hm i)⟩
+      have hleft : AvoidsColumnPattern p R (columnLeft M) := fun ⟨rows, cols, hr, hc, hrest⟩ =>
+        havoid ⟨rows, fun i => Fin.castAdd _ (cols i), hr, (Fin.strictMono_castAdd _).comp hc,
+          hrest.1, fun i => mem_columnLeft.mp (hrest.2 i)⟩
+      have hright : AvoidsColumnPattern p R (columnRight M) := fun ⟨rows, cols, hr, hc, hrest⟩ =>
+        havoid ⟨rows, fun i => Fin.natAdd _ (cols i), hr, (Fin.strictMono_natAdd _).comp hc,
+          hrest.1, fun i => mem_columnRight.mp (hrest.2 i)⟩
       exact columnMatrixWeight_le_dyadic_step
         (ihj p _ _ (avoidsColumnPattern_restrict_rows (Finset.filter_subset _ _) hleft))
         (ihj p _ _ (avoidsColumnPattern_restrict_rows (Finset.filter_subset _ _) hright))
@@ -411,48 +346,45 @@ private theorem columnMatrixWeight_le_linear_log {α : Type*} [LinearOrder α]
     columnMatrixWeight R M ≤ columnPatternRectangularConstant h (a + 1) *
       (R.card + c * (Nat.log2 c + 1) ^ a) := by
   rcases Nat.eq_zero_or_pos c with rfl | hc
-  · have hzero := columnMatrixWeight_le_rows_mul_columns R M
-    simp only [Nat.mul_zero] at hzero
+  · have := columnMatrixWeight_le_rows_mul_columns R M
     omega
   · let j := Nat.log2 c + 1
     have hpad : c ≤ columnDyadicWidth j := by
       rw [columnDyadicWidth_eq_two_pow]
       dsimp only [j]
       nat_log
-    let f : Fin c ↪o Fin (columnDyadicWidth j) := Fin.castLEOrderEmb hpad
-    let P := fun u => (M u).image f
-    have hP := columnMatrixWeight_le_dyadic h a j p R P
-      (fun hP => havoid ((containsColumnPattern_image_iff p R M f).mp hP))
-    have hweight : columnMatrixWeight R P = columnMatrixWeight R M :=
-      columnMatrixWeight_image R M f.toEmbedding
-    rw [hweight] at hP
     have hwidth : columnDyadicWidth j ≤ 2 * c := by
       rw [columnDyadicWidth_eq_two_pow]
       dsimp only [j]
       nat_log
+    let f : Fin c ↪o Fin (columnDyadicWidth j) := Fin.castLEOrderEmb hpad
+    have hP : columnMatrixWeight R M ≤ columnPatternConstant h (a + 1) *
+        (R.card + columnDyadicWidth j * (j + 1) ^ a) :=
+      (columnMatrixWeight_image R M f.toEmbedding).symm.trans_le <|
+        columnMatrixWeight_le_dyadic h a j p R (fun u => (M u).image f)
+          (fun hP => havoid ((containsColumnPattern_image_iff p R M f).mp hP))
     have hpoly : (j + 1) ^ a ≤ 2 ^ a * (Nat.log2 c + 1) ^ a := by
-      have hle : j + 1 ≤ 2 * (Nat.log2 c + 1) := by omega
-      simpa only [mul_pow] using Nat.pow_le_pow_left hle a
+      simpa only [mul_pow] using Nat.pow_le_pow_left (show j + 1 ≤ 2 * (Nat.log2 c + 1) by omega) a
     have herror : columnDyadicWidth j * (j + 1) ^ a ≤
         2 ^ (a + 1) * (c * (Nat.log2 c + 1) ^ a) := by
-      calc
-        _ ≤ (2 * c) * (2 ^ a * (Nat.log2 c + 1) ^ a) := Nat.mul_le_mul hwidth hpoly
-        _ = _ := by rw [pow_succ]; ring
-    have hfactor : 1 ≤ 2 ^ (a + 1) := Nat.succ_le_iff.mpr (pow_pos (by decide) _)
-    calc
-      columnMatrixWeight R M ≤ columnPatternConstant h (a + 1) *
-          (R.card + columnDyadicWidth j * (j + 1) ^ a) := hP
-      _ ≤ columnPatternConstant h (a + 1) *
-          (R.card + 2 ^ (a + 1) * (c * (Nat.log2 c + 1) ^ a)) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add_left herror _)
-      _ ≤ columnPatternConstant h (a + 1) *
-          (2 ^ (a + 1) * R.card + 2 ^ (a + 1) * (c * (Nat.log2 c + 1) ^ a)) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add_right
-          (by simpa only [one_mul] using Nat.mul_le_mul_right R.card hfactor) _)
+      calc columnDyadicWidth j * (j + 1) ^ a
+          ≤ (2 * c) * (2 ^ a * (Nat.log2 c + 1) ^ a) := Nat.mul_le_mul hwidth hpoly
+        _ = _ := by
+          rw [pow_succ]
+          ring
+    have hR : R.card ≤ 2 ^ (a + 1) * R.card :=
+      Nat.le_mul_of_pos_left _ (Nat.one_le_pow _ _ (by decide))
+    have hmul : columnPatternConstant h (a + 1) * 2 ^ (a + 1) =
+        columnPatternRectangularConstant h (a + 1) := by
+      simp only [columnPatternRectangularConstant, columnPatternConstant]
+      rw [show (4 : ℕ) = 2 * 2 by rfl, mul_pow]
+      ring
+    calc columnMatrixWeight R M
+        ≤ columnPatternConstant h (a + 1) *
+            (2 ^ (a + 1) * R.card + 2 ^ (a + 1) * (c * (Nat.log2 c + 1) ^ a)) :=
+          hP.trans (Nat.mul_le_mul_left _ (Nat.add_le_add hR herror))
       _ = _ := by
-        simp only [columnPatternRectangularConstant, columnPatternConstant]
-        rw [show (4 : ℕ) = 2 * 2 by rfl, mul_pow]
-        ring
+        rw [← mul_add, ← mul_assoc, hmul]
 
 /-- Rectangular weight bound for any `a`-column, `h`-row pattern `p` (including `a = 0`, where
 avoidance forces `R.card < h`, and `a - 1` denotes truncated `ℕ` subtraction so `0 - 1 = 0`
@@ -469,13 +401,9 @@ theorem columnMatrixWeight_le_rectangular {α : Type*} [LinearOrder α]
       obtain ⟨T, hTR, hT⟩ := Finset.exists_subset_card_eq (le_of_not_gt hnot)
       exact havoid ⟨T.orderEmbOfFin hT, Fin.elim0, (T.orderEmbOfFin hT).strictMono,
         fun i => i.elim0, fun i => hTR (T.orderEmbOfFin_mem hT i), fun i => i.elim0⟩
-    have hbase := columnMatrixWeight_le_rows_mul_columns R M
     simp only [columnPatternRectangularConstant, Nat.zero_sub, pow_zero, one_mul, Nat.mul_one]
-    have hle : R.card ≤ h + 1 := by omega
-    calc
-      columnMatrixWeight R M ≤ R.card * c := hbase
-      _ ≤ (h + 1) * c := Nat.mul_le_mul_right c hle
-      _ ≤ (h + 1) * (R.card + c) := Nat.mul_le_mul_left _ (Nat.le_add_left c R.card)
+    exact (columnMatrixWeight_le_rows_mul_columns R M).trans <|
+      (Nat.mul_le_mul_right c (by omega)).trans (Nat.mul_le_mul_left _ (Nat.le_add_left c R.card))
   | succ b =>
     simpa only [Nat.add_sub_cancel] using columnMatrixWeight_le_linear_log h b p R M havoid
 

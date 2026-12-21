@@ -87,14 +87,12 @@ state of `checkpointHull f H` has an anchor. -/
 theorem exists_forest_anchor (hL : 0 < L)
     (hcover : ∀ x, Repeats f x L ∨ ∃ t < 2 * L, f^[t] x ∈ H)
     {y : α} (hy : y ∈ checkpointHull f H) : ∃ a, ForestAnchor f H L y a := by
-  rcases forest_hull_partition f H hL hcover hy with hm | ⟨a, d, i, he, hd, hi, hiy⟩
+  rcases forest_hull_partition f H hL hcover hy with hm | ⟨a, d, i, h⟩
   · exact ⟨y, Or.inl ⟨hm, rfl⟩⟩
-  · refine ⟨a, Or.inr ⟨d, d - 1 - i, he, hd, by lia, ?_, ?_⟩⟩
-    · rw [← hiy, transientDepth_iterate]
-      exact Nat.sub_le _ _
-    · rw [← hiy, ← Function.iterate_add_apply]
-      congr 1
-      lia
+  · obtain ⟨he, hd, hi, hiy⟩ := h
+    exact ⟨a, Or.inr ⟨d, d - 1 - i, he, hd, by lia,
+      hiy ▸ transientDepth_iterate f a i ▸ Nat.sub_le _ _,
+      by rw [← hiy, ← Function.iterate_add_apply, show d - 1 - i + i = d - 1 by lia]⟩⟩
 
 /-- Every state in `checkpointHull f H` has at most one anchor. -/
 theorem forestAnchor_unique {y a₁ a₂ : α} (hy : y ∈ checkpointHull f H)
@@ -103,25 +101,29 @@ theorem forestAnchor_unique {y a₁ a₂ : α} (hy : y ∈ checkpointHull f H)
       (hiy : f^[i] a = y) (hm : y ∈ forestMarks f H) : a = y :=
     i.eq_zero_or_pos.elim (fun h0 => by simpa [h0] using hiy)
       fun hp => (he.interior i hp hi (hiy ▸ hm)).elim
-  rcases h₁, h₂ with ⟨⟨hm, rfl⟩ | ⟨_, _, he₁, _, _, hd₁, hk₁⟩,
-    ⟨hm₂, rfl⟩ | ⟨_, _, he₂, _, _, hd₂, hk₂⟩⟩
-  · rfl
-  · obtain ⟨i, hi, hiy⟩ := forest_segment_contains_of_depth f H he₂ hy hd₂ hk₂
-    exact (hmark he₂ hi hiy hm).symm
-  · obtain ⟨i, hi, hiy⟩ := forest_segment_contains_of_depth f H he₁ hy hd₁ hk₁
-    exact hmark he₁ hi hiy hm₂
-  · obtain ⟨i₁, hi₁, hiy₁⟩ := forest_segment_contains_of_depth f H he₁ hy hd₁ hk₁
-    obtain ⟨i₂, hi₂, hiy₂⟩ := forest_segment_contains_of_depth f H he₂ hy hd₂ hk₂
-    exact (forest_edge_interior_inj f H he₁ he₂ hi₁ hi₂ (hiy₁.trans hiy₂.symm)).1
+  rcases h₁ with ⟨hm, rfl⟩ | ⟨_, _, he₁, h₁'⟩
+  · rcases h₂ with ⟨_, rfl⟩ | ⟨_, _, he₂, h₂'⟩
+    · rfl
+    · obtain ⟨_, _, hd₂, hk₂⟩ := h₂'
+      obtain ⟨i, hi, hiy⟩ := forest_segment_contains_of_depth f H he₂ hy hd₂ hk₂
+      exact (hmark he₂ hi hiy hm).symm
+  · obtain ⟨_, _, hd₁, hk₁⟩ := h₁'
+    obtain ⟨i₁, hi₁, hiy₁⟩ := forest_segment_contains_of_depth f H he₁ hy hd₁ hk₁
+    rcases h₂ with ⟨hm₂, rfl⟩ | ⟨_, _, he₂, h₂'⟩
+    · exact hmark he₁ hi₁ hiy₁ hm₂
+    · obtain ⟨_, _, hd₂, hk₂⟩ := h₂'
+      obtain ⟨i₂, hi₂, hiy₂⟩ := forest_segment_contains_of_depth f H he₂ hy hd₂ hk₂
+      exact (forest_edge_interior_inj f H he₁ he₂ hi₁ hi₂ (hiy₁.trans hiy₂.symm)).1
 
 /-- All eligible keys are safe on hull points; selection need not choose the first key. -/
 theorem forest_anchor_contains {y a : α} (hy : y ∈ checkpointHull f H)
     (ha : ForestAnchor f H L y a) :
     a ∈ forestMarks f H ∧ (∃ i ≤ 2 * L, f^[i] a = y) ∧
       ∀ h ∈ forestMarks f H, (∃ t, f^[t] h = y) → ∃ t, f^[t] h = a := by
-  rcases ha with ⟨hm, rfl⟩ | ⟨d, k, hedge, hd, _, hdepth, he⟩
+  rcases ha with ⟨hm, rfl⟩ | ⟨d, k, hedge, hrest⟩
   · exact ⟨hm, ⟨0, Nat.zero_le _, rfl⟩, fun _ _ hr => hr⟩
-  · obtain ⟨i, hi, hiy⟩ := forest_segment_contains_of_depth f H hedge hy hdepth he
+  · obtain ⟨hd, _, hdepth, he⟩ := hrest
+    obtain ⟨i, hi, hiy⟩ := forest_segment_contains_of_depth f H hedge hy hdepth he
     exact ⟨hedge.start_mem, ⟨i, hi.le.trans hd, hiy⟩, fun h hh ⟨t, ht⟩ =>
       forest_reaches_through_edge f H hedge hh hi (ht.trans hiy.symm)⟩
 
@@ -132,10 +134,8 @@ private theorem reaches_from_prefix {x y h : α} (hr : ∃ t, f^[t] x = y)
     ∃ t, f^[t] h = y := by
   obtain ⟨t, ht⟩ := hr
   obtain ⟨d, hd, rfl⟩ := hp
-  have hgt : 2 * L < t := by by_contra h; exact hfar t (by lia) ht
-  refine ⟨t - d, ?_⟩
-  rw [← Function.iterate_add_apply, Nat.sub_add_cancel (by lia : d ≤ t)]
-  exact ht
+  have hgt : 2 * L < t := not_le.mp fun h => hfar t h ht
+  exact ⟨t - d, by rw [← Function.iterate_add_apply, Nat.sub_add_cancel (by lia)]; exact ht⟩
 
 /-- Exact transient reachability using two selected records and one verification prefix. -/
 theorem forest_navigation_spec (hL : 0 < L)
@@ -164,12 +164,13 @@ theorem forest_navigation_spec (hL : 0 < L)
     have hafound := hAcomplete (exists_forest_anchor f H L hL hcover hyS)
     obtain ⟨_, ⟨i, hiL, hiy⟩, hthrough⟩ := forest_anchor_contains f H L hyS (hAsound hafound)
     obtain ⟨t, ht⟩ := hthrough h hh hreach
-    have ha := hiy ▸ transientDepth_iterate f a i
-    have hdepth := ht ▸ transientDepth_iterate f h t
+    have := hiy ▸ transientDepth_iterate f a i
+    have := ht ▸ transientDepth_iterate f h t
     exact .inr ⟨hfound, hafound, ⟨i, hiL, hiy⟩, (hinterval h a).mpr ⟨t, by lia, ht⟩⟩
-  · rintro (⟨i, _, hi⟩ | ⟨hfound, _, ⟨i, _, hi⟩, hlo, hhi⟩)
+  · rintro (⟨i, _, hi⟩ | ⟨hfound, _, hi, hlo, hhi⟩)
     · exact ⟨i, hi⟩
-    · obtain ⟨_, d, _, hd⟩ := hHsound hfound
+    · obtain ⟨i, _, hi⟩ := hi
+      obtain ⟨_, d, _, hd⟩ := hHsound hfound
       obtain ⟨t, _, ht⟩ := (hinterval h a).mp ⟨hlo, hhi⟩
       exact ⟨i + t + d, by rw [Function.iterate_add_apply, hd, Function.iterate_add_apply, ht, hi]⟩
 
@@ -223,14 +224,16 @@ theorem anchor_iff (y a : α) : ForestAnchor f H L y a ↔
     (y ∈ forestMarks f H ∧ a = y) ∨ ∃ j k, table.start j = a ∧ k ≤ 2 * L ∧
       transientDepth f y ≤ transientDepth f a ∧ f^[k] y = table.key j := by
   refine ⟨?_, ?_⟩
-  · rintro (hm | ⟨d, k, hedge, _, hk, hdepth, he⟩)
+  · rintro (hm | ⟨d, k, hedge, hrest⟩)
     · exact .inl hm
-    · obtain ⟨j, hj⟩ := table.complete a hedge.start_mem (hedge.pos.trans_le hedge.le_depth)
+    · obtain ⟨_, hk, hdepth, he⟩ := hrest
+      obtain ⟨j, hj⟩ := table.complete a hedge.start_mem (hedge.pos.trans_le hedge.le_depth)
       exact .inr ⟨j, k, hj, hk, hdepth,
         by simpa only [key, hj, hedge.unique f H (hj ▸ table.edge j)] using he⟩
-  · rintro (hm | ⟨j, k, rfl, hk, hdepth, he⟩)
+  · rintro (hm | ⟨j, k, rfl, hrest⟩)
     · exact .inl hm
-    · exact .inr ⟨table.length j, k, table.edge j, table.short j, hk, hdepth, he⟩
+    · obtain ⟨hk, hdepth, he⟩ := hrest
+      exact .inr ⟨table.length j, k, table.edge j, table.short j, hk, hdepth, he⟩
 
 end ForestEdgeTable
 
@@ -253,14 +256,14 @@ theorem iter_add (a c : ℕ) (u : α) : iter σ (a + c) u = (iter σ a u).bind (
   induction c with
   | zero => cases iter σ a u <;> rfl
   | succ c ih =>
-    change (iter σ (a + c) u).bind σ = (iter σ a u).bind fun x => (iter σ c x).bind σ
-    rw [ih]
-    cases iter σ a u <;> rfl
+    have h : (iter σ (a + c) u).bind σ = (iter σ a u).bind fun x => (iter σ c x).bind σ := by
+      rw [ih]
+      cases iter σ a u <;> rfl
+    exact h
 
 private theorem iter_add_of_eq {a : ℕ} {u w : α} (h : iter σ a u = some w) (c : ℕ) :
-    iter σ (a + c) u = iter σ c w := by
-  rw [iter_add, h]
-  rfl
+    iter σ (a + c) u = iter σ c w :=
+  (iter_add σ a c u).trans (h ▸ rfl)
 
 /-- A directed path in an in-forest, specified by its starting vertex and its number of
 vertices. -/
@@ -322,8 +325,8 @@ private def Before (w v : α) : Prop :=
   ∃ k, 0 < k ∧ iter σ k w = some v
 
 private theorem before_wellFounded [Finite α] (hac : Acyclic σ) : WellFounded (Before σ) := by
-  have : IsTrans α (Before σ) := ⟨fun a b c ⟨k, hk, hab⟩ ⟨l, hl, hbc⟩ =>
-    ⟨k + l, by omega, by rw [iter_add_of_eq σ hab]; exact hbc⟩⟩
+  have : IsTrans α (Before σ) := ⟨fun _ _ _ ⟨k, hk, hab⟩ ⟨l, hl, hbc⟩ =>
+    ⟨k + l, by omega, (iter_add_of_eq σ hab l).trans hbc⟩⟩
   have : Std.Irrefl (Before σ) := ⟨fun a ⟨k, hk, h⟩ => hac a k hk h⟩
   exact Finite.wellFounded_of_trans_of_irrefl _
 
@@ -334,19 +337,15 @@ private theorem shared_vertex {q W : FPath α} {u v w : α} (hqw : q.End (σ := 
     q.Mem (σ := σ) v ∨ Before σ w v := by
   obtain ⟨a, ha, hau⟩ := hqu
   obtain ⟨b, hb, hbu⟩ := hWu
-  obtain ⟨hq0, hqe⟩ := hqw
-  obtain ⟨hW0, hWe⟩ := hWv
   have hv : iter σ (W.len - 1 - b) u = some v := by
     rw [← iter_add_of_eq σ hbu, show b + (W.len - 1 - b) = W.len - 1 by omega]
-    exact hWe
+    exact hWv.2
   have hw : iter σ (q.len - 1 - a) u = some w := by
     rw [← iter_add_of_eq σ hau, show a + (q.len - 1 - a) = q.len - 1 by omega]
-    exact hqe
+    exact hqw.2
   by_cases hle : W.len - 1 - b ≤ q.len - 1 - a
-  · left
-    exact ⟨a + (W.len - 1 - b), by omega, by rw [iter_add_of_eq σ hau]; exact hv⟩
-  · right
-    refine ⟨W.len - 1 - b - (q.len - 1 - a), by omega, ?_⟩
+  · exact .inl ⟨a + (W.len - 1 - b), by omega, (iter_add_of_eq σ hau _).trans hv⟩
+  · refine .inr ⟨W.len - 1 - b - (q.len - 1 - a), by omega, ?_⟩
     rw [← iter_add_of_eq σ hw, show q.len - 1 - a + (W.len - 1 - b - (q.len - 1 - a)) =
       W.len - 1 - b by omega]
     exact hv
@@ -362,14 +361,15 @@ theorem exists_cover_packing [Finite α] (hac : Acyclic σ) (r : α → ℕ) :
   | H S ih =>
   let E : Set α := {v | ∃ p : FPath α, p.Required (σ := σ) r ∧ p.Within (σ := σ) S ∧
     p.End (σ := σ) v}
-  by_cases hE : E.Nonempty
-  swap
+  by_cases hE : ¬ E.Nonempty
   · exact ⟨∅, Finset.empty_subset _, ∅,
       fun p ⟨v, hv, hr⟩ hin => (hE ⟨v, p, ⟨v, hv, hr⟩, hin, hv⟩).elim, ⟨by simp, by simp⟩, rfl⟩
-  obtain ⟨v, ⟨W, hWreq, hWin, hWv⟩, hmin⟩ := (before_wellFounded σ hac).has_min E hE
+  obtain ⟨v, hEv, hmin⟩ := (before_wellFounded σ hac).has_min E (not_not.mp hE)
+  obtain ⟨W, hWreq, hWin, hWv⟩ := hEv
   have hWv_mem : W.Mem (σ := σ) v := ⟨W.len - 1, by have := hWv.1; omega, hWv.2⟩
   have hvS : v ∈ S := hWin v hWv_mem
-  obtain ⟨H', hH'S, P', hcov, hpack, hcard⟩ := ih (S.erase v) (Finset.erase_ssubset hvS)
+  obtain ⟨H', hH'S, P', hHP⟩ := ih (S.erase v) (Finset.erase_ssubset hvS)
+  obtain ⟨hcov, hpack, hcard⟩ := hHP
   have avoid (q : FPath α) (hq : q ∈ P') (u : α) (hqu : q.Mem (σ := σ) u)
       (hWu : W.Mem (σ := σ) u) : False := by
     obtain ⟨⟨w, hqw, hrw⟩, hqin⟩ := hpack.1 q hq
@@ -383,9 +383,8 @@ theorem exists_cover_packing [Finite α] (hac : Acyclic σ) (r : α → ℕ) :
     · obtain ⟨x, hx, hqx⟩ := hcov q hqreq fun x hx =>
         Finset.mem_erase.2 ⟨fun h => hqv (h ▸ hx), hqin x hx⟩
       exact ⟨x, Finset.mem_insert_of_mem hx, hqx⟩
-  · rcases Finset.mem_insert.1 hp with rfl | hp
-    · exact ⟨hWreq, hWin⟩
-    · exact ⟨(hpack.1 p hp).1, fun x hx => Finset.mem_of_mem_erase ((hpack.1 p hp).2 x hx)⟩
+  · exact (Finset.mem_insert.1 hp).elim (fun h => h ▸ ⟨hWreq, hWin⟩) fun hp =>
+      ⟨(hpack.1 p hp).1, fun x hx => Finset.mem_of_mem_erase ((hpack.1 p hp).2 x hx)⟩
   · rcases Finset.mem_insert.1 hp with rfl | hpP <;> rcases Finset.mem_insert.1 hq with rfl | hqP
     · exact hne rfl
     · exact avoid q hqP x hqx hpx
@@ -403,7 +402,8 @@ theorem forest_duality [Finite α] (hac : Acyclic σ) (r : α → ℕ)
       Covers σ r S H ∧ Packing σ r S P ∧ P.card = H.card ∧
       (∀ H' : Finset α, Covers σ r S H' → H.card ≤ H'.card) ∧
       (∀ P' : Finset (FPath α), Packing σ r S P' → P'.card ≤ P.card) := by
-  obtain ⟨H, -, P, hcov, hpack, hcard⟩ := exists_cover_packing σ hac r S
+  obtain ⟨H, -, P, hcov, hrest⟩ := exists_cover_packing σ hac r S
+  obtain ⟨hpack, hcard⟩ := hrest
   exact ⟨H, P, hcov, hpack, hcard, fun _ hH' => hcard ▸ packing_card_le_cover σ hpack hH',
     fun _ hP' => hcard.symm ▸ packing_card_le_cover σ hP' hcov⟩
 
