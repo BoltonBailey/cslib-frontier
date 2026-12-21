@@ -21,6 +21,7 @@ supplies either a semantic progress invariant or a register holding the row numb
 
 * `ExecWithin.loop_permuteRows` tracks a semantic row number under an arbitrary guard.
 * `ExecWithin.loop_scatterRows` uses a register counter and returns its final value.
+* `ExecWithin.loop_checkRows` emits records in order and accumulates a Boolean verdict.
 -/
 
 public section
@@ -108,5 +109,65 @@ theorem loop_scatterRows {B : Basis} {r w ticks count width : ℕ} (visit : Code
       obtain ⟨y, run, valid, inc, written⟩ := step j z hz.2 hz.1 frame
       exact ⟨y, run, ⟨valid, inc⟩, written⟩)
   exact ⟨y, run, fixed, done, saved, frame⟩
+
+/-- A scan that checks each row and emits a fixed-width result, including on rejection.
+The local step specifies just the stored words and the frame. The final bit is one
+exactly when every row passes. -/
+theorem loop_checkRows {B : Basis} {r w ticks count width : ℕ} (visit : Code B r)
+    (index limit verdict : Fin r) (x : Data r) (base : ℕ)
+    (row : Fin count → Fin width → ℕ) (accept : Fin count → Prop) (state : Data r → Prop)
+    (initial : state x) (zero : x.regs index = 0) (one : x.regs verdict = 1)
+    (stop : ∀ z, state z → z.regs limit = count)
+    (step : ∀ (i : Fin count) z, z.regs index = i.val → state z →
+      (z.regs verdict = 0 ∨ z.regs verdict = 1) →
+      (∀ a, a < base ∨ base + count * width ≤ a → z.mem a = x.mem a) →
+      ∃ y, ExecWithin w visit z y ticks ∧ state y ∧ y.regs index = i.val + 1 ∧
+        (y.regs verdict = 0 ∨ y.regs verdict = 1) ∧
+        (y.regs verdict = 1 ↔ z.regs verdict = 1 ∧ accept i) ∧
+        (∀ j, y.mem (base + i.val * width + j.val) = row i j) ∧
+        ∀ a, a < base + i.val * width ∨ base + i.val * width + width ≤ a → y.mem a = z.mem a) :
+    ∃ y, ExecWithin w (.loop (.lt index limit) visit) x y ((ticks + 2) * count + 2) ∧
+      state y ∧ y.regs index = count ∧ (y.regs verdict = 0 ∨ y.regs verdict = 1) ∧
+      (y.regs verdict = 1 ↔ ∀ i, accept i) ∧
+      (∀ i j, y.mem (base + i.val * width + j.val) = row i j) ∧
+      ∀ a, a < base ∨ base + count * width ≤ a → y.mem a = x.mem a := by
+  let inv (k : ℕ) (z : Data r) := state z ∧ z.regs index = k ∧
+    (z.regs verdict = 0 ∨ z.regs verdict = 1) ∧
+    (z.regs verdict = 1 ↔ ∀ i : Fin count, i.val < k → accept i)
+  have start : inv 0 x := ⟨initial, zero, .inr one, by simp [one]⟩
+  have test (j : ℕ) (z : Data r) (h : inv j z) : (Cond.lt index limit).Holds z ↔ j < count := by
+    change z.regs index < z.regs limit ↔ _
+    rw [stop _ h.1, h.2.1]
+  have advance (i : Fin count) (z : Data r) (h : inv i.val z)
+      (prior : ∀ a, a < base ∨ base + width * count ≤ a → z.mem a = x.mem a) :
+      ∃ y, ExecWithin w visit z y ticks ∧ inv (i.val + 1) y ∧
+        y.mem = writeWords z.mem (base + width * i.val) (row i) := by
+    rw [Nat.mul_comm width count] at prior
+    obtain ⟨y, run, keep, inc, bit, yes, stored, frame⟩ :=
+      step i z h.2.1 h.1 h.2.2.1 prior
+    refine ⟨y, run, ⟨keep, inc, bit, ?_⟩, ?_⟩
+    · rw [yes, h.2.2.2]
+      constructor
+      · rintro ⟨before, now⟩ j hj
+        rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with lt | eq
+        · exact before j lt
+        · exact (Fin.ext eq : j = i).symm ▸ now
+      · intro all
+        exact ⟨fun j hj => all j (Nat.lt_succ_of_lt hj), all i (Nat.lt_succ_self _)⟩
+    · rw [Nat.mul_comm width i.val]
+      let addr := base + i.val * width
+      funext a
+      by_cases inside : addr ≤ a ∧ a < addr + width
+      · let j : Fin width := ⟨a - addr, by omega⟩
+        rw [show a = addr + j.val from (Nat.add_sub_of_le inside.1).symm, writeWords_add_fin]
+        exact stored j
+      · rw [writeWords_of_not_owns inside]
+        exact frame a (by change a < addr ∨ addr + width ≤ a; omega)
+  obtain ⟨y, run, ⟨keep, done, bit, yes⟩, cells, frame⟩ :=
+    loop_permuteRows visit (.lt index limit) x base (Equiv.refl _) row inv start test advance
+  refine ⟨y, run, keep, done, bit, ?_, ?_, ?_⟩
+  · exact yes.trans ⟨fun h i => h i i.isLt, fun h i _ => h i⟩
+  · exact fun i j => by simpa only [Equiv.refl_apply, Nat.mul_comm width] using cells i j
+  · rwa [Nat.mul_comm count width]
 
 end Cslib.WordRAM.ExecWithin
