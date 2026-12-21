@@ -88,20 +88,9 @@ private theorem mem_restrictedAtCoord {A : AffineSubspace F (ι → β)} {y : ι
 
 private theorem direction_restrictedAtCoord_le (A : AffineSubspace F (ι → β)) (y : ι → β) (i : ι) :
     (restrictedAtCoord A y i).direction ≤
-      A.direction ⊓ LinearMap.ker (LinearMap.proj (R := F) (φ := fun _ : ι ↦ β) i) := by
-  rcases Set.eq_empty_or_nonempty (restrictedAtCoord A y i : Set (ι → β)) with hempty | ⟨f₀, hf₀⟩
-  · have hbot : restrictedAtCoord A y i = ⊥ := by
-      ext f
-      simp [← SetLike.mem_coe, hempty]
-    rw [hbot, AffineSubspace.direction_bot]
-    exact bot_le
-  · intro v hv
-    have ⟨hf₀A, hf₀i⟩ := mem_restrictedAtCoord.mp hf₀
-    have ⟨hvA, hvi⟩ := mem_restrictedAtCoord.mp (AffineSubspace.vadd_mem_of_mem_direction hv hf₀)
-    refine ⟨by simpa [vsub_eq_sub] using AffineSubspace.vsub_mem_direction hvA hf₀A, ?_⟩
-    change v i = 0
-    simp only [vadd_eq_add, Pi.add_apply] at hvi
-    exact add_eq_right.mp (hf₀i ▸ hvi)
+      A.direction ⊓ LinearMap.ker (LinearMap.proj (R := F) (φ := fun _ : ι ↦ β) i) :=
+  le_inf (AffineSubspace.direction_le inf_le_left) <|
+    (AffineSubspace.direction_le inf_le_right).trans_eq (AffineSubspace.direction_mk' y _)
 
 variable [Fintype ι]
 
@@ -145,91 +134,53 @@ private theorem pow_le_card_certTuples [Nonempty ι] [DecidableEq β] [Module.Fi
   induction r with
   | zero =>
     intro A _ hAdim f hfA _
-    have hmem : (Fin.elim0 : Fin 0 → ι) ∈ certTuples A y f 0 := by
-      rw [mem_certTuples]
-      ext g
-      simp only [IsEmpty.forall_iff, and_true, Set.mem_ofPred_eq, Set.mem_singleton_iff]
-      refine ⟨fun hg ↦ ?_, fun h ↦ h ▸ hfA⟩
-      have hv : g -ᵥ f ∈ A.direction := AffineSubspace.vsub_mem_direction hg hfA
-      rwa [Submodule.finrank_eq_zero.mp (Nat.le_zero.mp hAdim), Submodule.mem_bot,
-        vsub_eq_zero_iff_eq] at hv
     rw [pow_zero]
-    exact Nat.one_le_cast.mpr (Finset.card_pos.mpr ⟨_, hmem⟩)
+    refine Nat.one_le_cast.mpr <| Finset.card_pos.mpr ⟨Fin.elim0, mem_certTuples.mpr <|
+      Set.eq_singleton_iff_unique_mem.mpr ⟨⟨hfA, isEmptyElim⟩, fun g hg ↦
+        vsub_eq_zero_iff_eq.mp <| by
+          simpa [Submodule.finrank_eq_zero.mp (Nat.le_zero.mp hAdim)] using
+            AffineSubspace.vsub_mem_direction hg.1 hfA⟩⟩
   | succ r ih =>
     intro A hdist hAdim f hfA hfB
-    have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-    have hfy : ((Finset.univ.filter fun i : ι ↦ f i = y i).card : ℝ) +
-        (hammingDist f y : ℝ) = (Fintype.card ι : ℝ) := by
+    set eqSet : Finset ι := Finset.univ.filter fun i ↦ f i = y i
+    have hfy : (eqSet.card : ℝ) + (hammingDist f y : ℝ) = Fintype.card ι := by
       exact_mod_cast card_filter_eq_add_hammingDist f y
-    -- At least `ε * |ι|` agreement coordinates leave a restriction of dimension at most `r`.
     obtain ⟨G, hG_ge, hG⟩ : ∃ G : Finset ι, ε * (Fintype.card ι : ℝ) ≤ (G.card : ℝ) ∧
         ∀ i ∈ G, f i = y i ∧ Module.finrank F (restrictedAtCoord A y i).direction ≤ r := by
       by_cases hdim0 : Module.finrank F A.direction = 0
-      · refine ⟨Finset.univ.filter fun i : ι ↦ f i = y i, ?_, fun i hi ↦
-          ⟨(Finset.mem_filter.mp hi).2, ?_⟩⟩
-        · linarith [mul_nonneg (sub_nonneg.mpr hδ1) hn_pos.le]
-        · exact (Submodule.finrank_mono
-            ((direction_restrictedAtCoord_le A y i).trans inf_le_left)).trans (by omega)
-      · have hdir_ne_bot : A.direction ≠ ⊥ := fun hbot ↦ hdim0 (by rw [hbot, finrank_bot])
-        obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hdir_ne_bot
-        have hnorm_v : δ * (Fintype.card ι : ℝ) ≤ (hammingNorm v : ℝ) := hdist v hv_dir hv0
-        have hv_part : ((Finset.univ.filter fun i : ι ↦ v i = 0).card : ℝ) +
-            (hammingNorm v : ℝ) = (Fintype.card ι : ℝ) := by
-          exact_mod_cast card_filter_eq_add_hammingDist v 0
-        refine ⟨Finset.univ.filter fun i : ι ↦ f i = y i ∧ v i ≠ 0, ?_, fun i hi ↦
-          ⟨(Finset.mem_filter.mp hi).2.1, ?_⟩⟩
-        · have hsub : (Finset.univ.filter fun i : ι ↦ f i = y i) ⊆
-              (Finset.univ.filter fun i : ι ↦ f i = y i ∧ v i ≠ 0) ∪
-                (Finset.univ.filter fun i : ι ↦ v i = 0) := by
-            intro i hi
-            simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-            tauto
-          have hcard_le : ((Finset.univ.filter fun i : ι ↦ f i = y i).card : ℝ) ≤
-              ((Finset.univ.filter fun i : ι ↦ f i = y i ∧ v i ≠ 0).card : ℝ) +
-                ((Finset.univ.filter fun i : ι ↦ v i = 0).card : ℝ) := by
-            exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-          linarith
-        · have hdir_lt : (restrictedAtCoord A y i).direction < A.direction := by
-            refine lt_of_le_of_ne ((direction_restrictedAtCoord_le A y i).trans inf_le_left)
-              fun hEq ↦ ?_
-            have hv_ker : v i = 0 := (direction_restrictedAtCoord_le A y i (hEq ▸ hv_dir)).2
-            exact (Finset.mem_filter.mp hi).2.2 hv_ker
-          have hlt := Submodule.finrank_lt_finrank_of_lt hdir_lt
-          omega
-    -- Prepend a coordinate of `G` to a certificate in the corresponding restriction.
-    let consFun : ι → (Fin r → ι) → Fin (r + 1) → ι := fun i s ↦ Fin.cons (α := fun _ ↦ ι) i s
-    let T : Finset (Fin (r + 1) → ι) :=
-      G.biUnion fun i ↦ (certTuples (restrictedAtCoord A y i) y f r).image (consFun i)
-    have hdisj : (G : Set ι).PairwiseDisjoint fun i ↦
-        (certTuples (restrictedAtCoord A y i) y f r).image (consFun i) := by
-      intro i₁ _ i₂ _ hne
-      change Disjoint _ _
-      rw [Finset.disjoint_left]
-      intro s h₁ h₂
-      obtain ⟨s₁, _, rfl⟩ := Finset.mem_image.mp h₁
-      obtain ⟨s₂, _, hEq⟩ := Finset.mem_image.mp h₂
-      have h0 := congr_fun hEq 0
-      simp only [consFun, Fin.cons_zero] at h0
-      exact hne h0.symm
-    have hT_sub : T ⊆ certTuples A y f (r + 1) := by
-      intro s hs
-      obtain ⟨i, _, hmem⟩ := Finset.mem_biUnion.mp hs
-      obtain ⟨s', hs', rfl⟩ := Finset.mem_image.mp hmem
-      exact cons_mem_certTuples.mpr hs'
+      · refine ⟨eqSet, ?_, fun i hi ↦ ⟨(Finset.mem_filter.mp hi).2,
+          (Submodule.finrank_mono ((direction_restrictedAtCoord_le A y i).trans inf_le_left)).trans
+            (by omega)⟩⟩
+        linarith [mul_nonneg (sub_nonneg.mpr hδ1) (Nat.cast_nonneg (α := ℝ) (Fintype.card ι))]
+      · obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (p := A.direction)
+          fun h ↦ hdim0 (by rw [h, finrank_bot])
+        set supp : Finset ι := Finset.univ.filter fun i ↦ v i ≠ 0
+        have hle : (eqSet.card : ℝ) + (hammingNorm v : ℝ) ≤
+            Fintype.card ι + ((eqSet ∩ supp).card : ℝ) := by
+          exact_mod_cast (Finset.card_union_add_card_inter eqSet supp).symm.trans_le
+            (Nat.add_le_add_right (Finset.card_le_univ _) _)
+        refine ⟨eqSet ∩ supp, by linarith [hdist v hv_dir hv0], fun i hi ↦
+          ⟨(Finset.mem_filter.mp (Finset.mem_inter.mp hi).1).2,
+            Nat.lt_succ_iff.mp <| (Submodule.finrank_lt_finrank_of_lt <| lt_of_le_of_ne
+              ((direction_restrictedAtCoord_le A y i).trans inf_le_left) fun hEq ↦
+                (Finset.mem_filter.mp (Finset.mem_inter.mp hi).2).2
+                  (direction_restrictedAtCoord_le A y i (hEq ▸ hv_dir)).2).trans_le hAdim⟩⟩
     calc (ε * (Fintype.card ι : ℝ)) ^ (r + 1)
-        = (ε * (Fintype.card ι : ℝ)) * (ε * (Fintype.card ι : ℝ)) ^ r := pow_succ' _ r
-      _ ≤ (G.card : ℝ) * (ε * (Fintype.card ι : ℝ)) ^ r :=
-          mul_le_mul_of_nonneg_right hG_ge (by positivity)
-      _ = ∑ _i ∈ G, (ε * (Fintype.card ι : ℝ)) ^ r := by rw [Finset.sum_const, nsmul_eq_mul]
+        ≤ (G.card : ℝ) * (ε * (Fintype.card ι : ℝ)) ^ r :=
+          (pow_succ' _ r).trans_le (by gcongr)
       _ ≤ ∑ i ∈ G, ((certTuples (restrictedAtCoord A y i) y f r).card : ℝ) :=
-          Finset.sum_le_sum fun i hi ↦ ih (restrictedAtCoord A y i)
-            (fun v hv hv0 ↦ hdist v (direction_restrictedAtCoord_le A y i hv).1 hv0) (hG i hi).2 f
-            (mem_restrictedAtCoord.mpr ⟨hfA, (hG i hi).1⟩) hfB
-      _ = (T.card : ℝ) := by
-          rw [Finset.card_biUnion hdisj, Nat.cast_sum]
-          exact Finset.sum_congr rfl fun i _ ↦ by
-            rw [Finset.card_image_of_injective _ (Fin.cons_right_injective (α := fun _ ↦ ι) i)]
-      _ ≤ ((certTuples A y f (r + 1)).card : ℝ) := Nat.cast_le.mpr (Finset.card_le_card hT_sub)
+          (nsmul_eq_mul ..).symm.trans_le <| Finset.card_nsmul_le_sum _ _ _ fun i hi ↦
+            ih (restrictedAtCoord A y i)
+              (fun v hv ↦ hdist v (direction_restrictedAtCoord_le A y i hv).1) (hG i hi).2 f
+              (mem_restrictedAtCoord.mpr ⟨hfA, (hG i hi).1⟩) hfB
+      _ ≤ ∑ i ∈ G, (({t ∈ certTuples A y f (r + 1) | t 0 = i}).card : ℝ) := by
+          exact_mod_cast Finset.sum_le_sum fun i _ ↦ Finset.card_le_card_of_injOn
+            (Fin.cons (α := fun _ ↦ ι) i)
+            (fun _ hs ↦ Finset.mem_filter.mpr ⟨cons_mem_certTuples.mpr hs, Fin.cons_zero _ _⟩)
+            (fun _ _ _ _ h ↦ Fin.cons_right_injective (α := fun _ ↦ ι) i h)
+      _ ≤ ((certTuples A y f (r + 1)).card : ℝ) := by
+          exact_mod_cast (Finset.sum_card_fiberwise_eq_card_filter ..).trans_le
+            (Finset.card_filter_le _ _)
 
 end Certificates
 
@@ -249,23 +200,18 @@ private theorem finset_card_le_of_affineSubspace_finrank_le [Nonempty ι] [Modul
       (hammingDist f y : ℝ) ≤ (δ - ε) * (Fintype.card ι : ℝ)}) :
     (S.card : ℝ) ≤ (1 / ε) ^ r := by
   classical
-  have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  -- Distinct points of `S` have disjoint sets of certificates among the `|ι| ^ r` tuples.
   have hcount : (S.card : ℝ) * (ε * (Fintype.card ι : ℝ)) ^ r ≤ (Fintype.card ι : ℝ) ^ r :=
     calc (S.card : ℝ) * (ε * (Fintype.card ι : ℝ)) ^ r
-        = ∑ _f ∈ S, (ε * (Fintype.card ι : ℝ)) ^ r := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ ∑ f ∈ S, ((certTuples A y f r).card : ℝ) :=
-          Finset.sum_le_sum fun f hf ↦
+        ≤ ∑ f ∈ S, ((certTuples A y f r).card : ℝ) :=
+          (nsmul_eq_mul ..).symm.trans_le <| Finset.card_nsmul_le_sum _ _ _ fun f hf ↦
             pow_le_card_certTuples hε0 hδ1 y r A hdist hAdim f (hS hf).1 (hS hf).2
-      _ = ((S.biUnion fun f ↦ certTuples A y f r).card : ℝ) := by
-          rw [Finset.card_biUnion fun _ _ _ _ hne ↦ disjoint_certTuples hne, Nat.cast_sum]
       _ ≤ (Fintype.card ι : ℝ) ^ r := by
-          have h := Finset.card_le_univ (S.biUnion fun f ↦ certTuples A y f r)
-          rw [Fintype.card_fun, Fintype.card_fin] at h
-          exact_mod_cast h
+          exact_mod_cast
+            (Finset.card_biUnion fun _ _ _ _ hne ↦ disjoint_certTuples hne).symm.trans_le
+              ((Finset.card_le_univ _).trans_eq (by simp))
   rw [one_div_pow, le_div_iff₀ (pow_pos hε0 r)]
-  refine le_of_mul_le_mul_right ?_ (pow_pos hn_pos r)
-  rwa [one_mul, mul_assoc, ← mul_pow]
+  exact le_of_mul_le_mul_right (by rwa [one_mul, mul_assoc, ← mul_pow])
+    (pow_pos (Nat.cast_pos.mpr Fintype.card_pos) r)
 
 /-- **A low-dimensional affine subspace meets a Hamming ball in few points** (the combinatorial
 list-decoding `ℓ = 1` case of [Tamo2024, Lemma 3.1]). If `A` is an affine subspace of `ι → β` of
@@ -310,12 +256,9 @@ theorem isListDecodable_of_forall_affineSubspace_finrank_le [Nonempty ι] [Modul
     IsListDecodable (C : Set (ι → β)) ρ ⌊(1 / ε) ^ r⌋₊ := by
   intro y
   obtain ⟨A, hAdir, hAdim, hLsub⟩ := haff y
-  have hsub : {c ∈ (C : Set (ι → β)) | (hammingDist c y : ℝ) ≤ ρ * Fintype.card ι} ⊆
-      {f ∈ (A : Set (ι → β)) | (hammingDist f y : ℝ) ≤ (δ - ε) * Fintype.card ι} :=
-    fun _ hc ↦ ⟨hLsub hc, hc.2.trans (mul_le_mul_of_nonneg_right hρ (Nat.cast_nonneg _))⟩
-  exact (Set.encard_le_encard hsub).trans
-    (encard_affineSubspace_inter_le_of_finrank_le hε0 hδ1
-      (fun v hv hv0 ↦ hdist v (hAdir hv) hv0) hAdim y)
+  refine (Set.encard_le_encard fun _ hc ↦ ?_).trans
+    (encard_affineSubspace_inter_le_of_finrank_le hε0 hδ1 (fun v hv ↦ hdist v (hAdir hv)) hAdim y)
+  exact ⟨hLsub hc, hc.2.trans (mul_le_mul_of_nonneg_right hρ (Nat.cast_nonneg _))⟩
 
 end CertificateBounds
 
@@ -344,67 +287,47 @@ theorem encard_affine_line_inter_lt_le
     {f ∈ (A : Set (ι → β)) |
       (hammingDist f y : ℝ) < (t : ℝ) / ((t : ℝ) + 1) * δ * (Fintype.card ι : ℝ)}.encard ≤ t := by
   classical
-  have hdir_ne_bot : A.direction ≠ ⊥ := fun hbot ↦ by rw [hbot, finrank_bot] at hAdim; omega
-  obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hdir_ne_bot
+  obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (p := A.direction)
+    fun h ↦ Nat.zero_ne_one ((finrank_bot F (ι → β)).symm.trans (h ▸ hAdim))
   have : Module.Finite F A.direction := Module.finite_of_finrank_pos (by omega)
   have hspan_v : F ∙ (⟨v, hv_dir⟩ : A.direction) = ⊤ :=
     Submodule.eq_top_of_finrank_eq <| by rw [finrank_span_singleton (by simpa using hv0), hAdim]
-  -- Support of a nonzero direction vector `v`; distinct points of `A` differ on every `i ∈ supp`.
   let supp : Finset ι := Finset.univ.filter fun i : ι ↦ v i ≠ 0
-  have hsupp_pos : (0 : ℝ) < (supp.card : ℝ) := by
-    have ⟨i, hi⟩ : ∃ i, v i ≠ 0 := Function.ne_iff.mp hv0
-    exact Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩)
-  have hsupp_ge : δ * (Fintype.card ι : ℝ) ≤ (supp.card : ℝ) := by
-    simpa [supp, hammingNorm] using hdist v hv_dir hv0
-  have hdisj_agree : ∀ f ∈ A, ∀ g ∈ A, f ≠ g →
-      Disjoint (supp.filter fun i ↦ f i = y i) (supp.filter fun i ↦ g i = y i) := by
-    intro f hf g hg hfg
-    obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.mp
-      (show (⟨f -ᵥ g, AffineSubspace.vsub_mem_direction hf hg⟩ : A.direction) ∈
-        F ∙ (⟨v, hv_dir⟩ : A.direction) by rw [hspan_v]; trivial)
-    have hc_eq : c • v = f - g := by simpa [vsub_eq_sub] using congrArg Subtype.val hc
-    have hc0 : c ≠ 0 := fun h0 ↦ hfg <| sub_eq_zero.mp <| by simpa [h0] using hc_eq.symm
-    refine Finset.disjoint_left.mpr fun i hif hig ↦ ?_
-    rw [Finset.mem_filter] at hif hig
-    have hvi0 : v i = 0 := (smul_eq_zero.mp <| by
-      have hi := congr_fun hc_eq i
-      simpa [hif.2, hig.2] using hi).resolve_left hc0
-    exact (Finset.mem_filter.mp hif.1).2 hvi0
+  have hsupp_pos : (0 : ℝ) < supp.card := by exact_mod_cast hammingNorm_pos_iff.mpr hv0
+  have hsupp_ge : δ * Fintype.card ι ≤ supp.card := hdist v hv_dir hv0
   refine Set.encard_le_coe_iff_forall_finset.mpr fun S hSsub ↦ ?_
   rcases S.eq_empty_or_nonempty with rfl | hSne
   · simp
-  have ht1_pos : (0 : ℝ) < (t : ℝ) + 1 := by positivity
-  have hsum_gt : (S.card : ℝ) * ((supp.card : ℝ) / ((t : ℝ) + 1)) <
-      ∑ f ∈ S, ((supp.filter fun i ↦ f i = y i).card : ℝ) := by
-    rw [← nsmul_eq_mul, ← Finset.sum_const]
+  have hsum_gt : (S.card : ℝ) * supp.card <
+      ((t : ℝ) + 1) * ∑ f ∈ S, ((supp.filter fun i ↦ f i = y i).card : ℝ) := by
+    rw [← nsmul_eq_mul, ← Finset.sum_const, Finset.mul_sum]
     refine Finset.sum_lt_sum_of_nonempty hSne fun f hf ↦ ?_
     have hsplit : ((supp.filter fun i ↦ f i = y i).card : ℝ) +
-        ((supp.filter fun i ↦ f i ≠ y i).card : ℝ) = (supp.card : ℝ) := by
+        ((supp.filter fun i ↦ f i ≠ y i).card : ℝ) = supp.card := by
       exact_mod_cast Finset.card_filter_add_card_filter_not (s := supp) (fun i ↦ f i = y i)
-    have hdis_le : ((supp.filter fun i ↦ f i ≠ y i).card : ℝ) ≤ (hammingDist f y : ℝ) := by
-      exact_mod_cast Finset.card_le_card fun i hi ↦ by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-        exact hi.2
-    have hlt_supp : (hammingDist f y : ℝ) < (t : ℝ) / ((t : ℝ) + 1) * (supp.card : ℝ) :=
-      (hSsub (Finset.mem_coe.mpr hf)).2.trans_le <| by
-        rw [mul_assoc]
-        exact mul_le_mul_of_nonneg_left hsupp_ge (by positivity)
-    have hident : (supp.card : ℝ) / ((t : ℝ) + 1) + (t : ℝ) / ((t : ℝ) + 1) * (supp.card : ℝ) =
-        (supp.card : ℝ) := by
-      field_simp [ht1_pos.ne']
-      ring
-    linarith
-  have hsum_le : ∑ f ∈ S, ((supp.filter fun i ↦ f i = y i).card : ℝ) ≤ (supp.card : ℝ) := by
-    have hdisj : (S : Set (ι → β)).PairwiseDisjoint fun f ↦ supp.filter fun i ↦ f i = y i :=
-      fun f hf g hg hfg ↦ hdisj_agree f (hSsub hf).1 g (hSsub hg).1 hfg
-    exact_mod_cast (Finset.card_biUnion hdisj).symm.trans_le <|
+    have hdis : ((supp.filter fun i ↦ f i ≠ y i).card : ℝ) ≤ hammingDist f y := by
+      exact_mod_cast Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_univ supp))
+    have hmul : ((t : ℝ) + 1) * hammingDist f y < t * supp.card :=
+      (lt_div_iff₀' (by positivity)).mp <| ((hSsub hf).2.trans_le <|
+        (mul_assoc _ δ _).trans_le (mul_le_mul_of_nonneg_left hsupp_ge (by positivity))).trans_eq
+        (div_mul_eq_mul_div ..)
+    linarith [mul_le_mul_of_nonneg_left hdis (by positivity : (0 : ℝ) ≤ t + 1),
+      congrArg (((t : ℝ) + 1) * ·) hsplit]
+  have hsum_le : ∑ f ∈ S, ((supp.filter fun i ↦ f i = y i).card : ℝ) ≤ supp.card := by
+    refine mod_cast (Finset.card_biUnion fun f hf g hg hfg ↦ ?_).symm.trans_le <|
       Finset.card_le_card <| Finset.biUnion_subset.mpr fun _ _ ↦ Finset.filter_subset _ _
-  have hS_lt_real : (S.card : ℝ) < (t : ℝ) + 1 := by
-    have h := hsum_gt.trans_le hsum_le
-    rw [mul_div_assoc', div_lt_iff₀ ht1_pos, mul_comm (supp.card : ℝ) ((t : ℝ) + 1)] at h
-    exact lt_of_mul_lt_mul_right h hsupp_pos.le
-  have hS_lt : S.card < t + 1 := by exact_mod_cast hS_lt_real
-  omega
+    obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.mp
+      (hspan_v.symm ▸ Submodule.mem_top :
+        (⟨f -ᵥ g, AffineSubspace.vsub_mem_direction (hSsub hf).1 (hSsub hg).1⟩ : A.direction) ∈ _)
+    have hcv : c • v = f - g := by simpa [vsub_eq_sub] using congrArg Subtype.val hc
+    refine Finset.disjoint_left.mpr fun i hif hig ↦
+      (Finset.mem_filter.mp (Finset.mem_filter.mp hif).1).2 <| (show c = 0 ∨ v i = 0 by
+        simpa [(Finset.mem_filter.mp hif).2, (Finset.mem_filter.mp hig).2] using
+          congr_fun hcv i).resolve_left fun h0 ↦
+        hfg <| sub_eq_zero.mp <| by simpa [h0] using hcv.symm
+  exact Nat.lt_succ_iff.mp <| by
+    exact_mod_cast lt_of_mul_lt_mul_right
+      (hsum_gt.trans_le (mul_le_mul_of_nonneg_left hsum_le (by positivity))) hsupp_pos.le
 
 /-- A one-dimensional affine subspace `A` whose nonzero direction vectors have Hamming weight at
 least `δ * |ι|` is `(ρ, t)`-list-decodable for every `t : ℕ` and `ρ < (t / (t + 1)) * δ`: the
@@ -416,19 +339,14 @@ theorem isListDecodable_affine_line
     (hdist : ∀ v ∈ A.direction, v ≠ 0 → δ * (Fintype.card ι : ℝ) ≤ (hammingNorm v : ℝ))
     (hAdim : Module.finrank F A.direction = 1) :
     IsListDecodable (A : Set (ι → β)) ρ t := by
-  have hdir_ne_bot : A.direction ≠ ⊥ := fun hbot ↦ by rw [hbot, finrank_bot] at hAdim; omega
-  obtain ⟨v, _, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hdir_ne_bot
-  have hne : Nonempty ι := by
-    by_contra hempty
-    rw [not_nonempty_iff] at hempty
-    exact hv0 (funext fun i ↦ isEmptyElim i)
-  have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
+  obtain ⟨v, _, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot (p := A.direction)
+    fun h ↦ Nat.zero_ne_one ((finrank_bot F (ι → β)).symm.trans (h ▸ hAdim))
+  obtain ⟨i, _⟩ : ∃ i, v i ≠ 0 := Function.ne_iff.mp hv0
+  have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨i⟩)
   intro y
-  have hsub : {c ∈ (A : Set (ι → β)) | (hammingDist c y : ℝ) ≤ ρ * Fintype.card ι} ⊆
-      {f ∈ (A : Set (ι → β)) |
-        (hammingDist f y : ℝ) < (t : ℝ) / ((t : ℝ) + 1) * δ * (Fintype.card ι : ℝ)} :=
-    fun _ ⟨hcA, hcdist⟩ ↦ ⟨hcA, lt_of_le_of_lt hcdist (mul_lt_mul_of_pos_right hρ hn_pos)⟩
-  exact (Set.encard_le_encard hsub).trans (encard_affine_line_inter_lt_le t hdist hAdim y)
+  refine (Set.encard_le_encard fun _ hc ↦ ?_).trans
+    (encard_affine_line_inter_lt_le t hdist hAdim y)
+  exact ⟨hc.1, hc.2.trans_lt (mul_lt_mul_of_pos_right hρ hn_pos)⟩
 
 end AffineLineBound
 

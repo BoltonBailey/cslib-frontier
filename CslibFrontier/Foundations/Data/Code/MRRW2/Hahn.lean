@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Algebra.Polynomial.ThreeTermOrthogonal
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Vandermonde
 
@@ -69,25 +68,11 @@ theorem johnsonDiffOp_eval {n w : ℕ} (hw : w ≤ n) (p : Polynomial ℝ) (x : 
     (johnsonDiffOp n w p).eval x =
       x ^ 2 * p.eval (x - 1) + x * ((n : ℝ) - 2 * x) * p.eval x +
         ((w : ℝ) - x) * ((n : ℝ) - (w : ℝ) - x) * p.eval (x + 1) := by
-  simp only [johnsonDiffOp, eval_add, eval_mul, eval_pow, eval_X, eval_sub, eval_C, eval_ofNat,
-    eval_one, eval_comp, Nat.cast_sub hw]
-
-private theorem johnsonDiffOp_add (n w : ℕ) (p q : Polynomial ℝ) :
-    johnsonDiffOp n w (p + q) = johnsonDiffOp n w p + johnsonDiffOp n w q := by
-  simp only [johnsonDiffOp, add_comp, mul_add]
-  ring
+  simp [johnsonDiffOp, Nat.cast_sub hw]
 
 private theorem johnsonDiffOp_C_mul (n w : ℕ) (c : ℝ) (p : Polynomial ℝ) :
     johnsonDiffOp n w (C c * p) = C c * johnsonDiffOp n w p := by
-  simp only [johnsonDiffOp, mul_comp, C_comp]
-  ring
-
-private theorem johnsonDiffOp_sum {α : Type*} (n w : ℕ) (s : Finset α) (f : α → Polynomial ℝ) :
-    johnsonDiffOp n w (∑ a ∈ s, f a) = ∑ a ∈ s, johnsonDiffOp n w (f a) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp [johnsonDiffOp]
-  | insert a s ha ih => rw [sum_insert ha, johnsonDiffOp_add, ih, sum_insert ha]
+  simp only [johnsonDiffOp, mul_comp, C_comp]; ring
 
 /-- The Johnson eigenvalue `λ_k(n, w) = (w - k)(n - w - k) - k`. -/
 @[expose] noncomputable def johnsonEigenval (n w k : ℕ) : ℝ :=
@@ -96,11 +81,8 @@ private theorem johnsonDiffOp_sum {α : Type*} (n w : ℕ) (s : Finset α) (f : 
 /-- Distinct indices `k, ℓ` with `k + ℓ ≤ n` have distinct Johnson eigenvalues. -/
 theorem johnsonEigenval_sub_ne_zero {n w k ℓ : ℕ} (hkℓ : k + ℓ ≤ n) (hne : k ≠ ℓ) :
     johnsonEigenval n w k - johnsonEigenval n w ℓ ≠ 0 := by
-  have hfac : johnsonEigenval n w k - johnsonEigenval n w ℓ =
-      ((ℓ : ℝ) - (k : ℝ)) * ((n : ℝ) + 1 - (k : ℝ) - (ℓ : ℝ)) := by
-    simp only [johnsonEigenval]
-    ring
-  rw [hfac]
+  rw [show johnsonEigenval n w k - johnsonEigenval n w ℓ =
+    ((ℓ : ℝ) - k) * ((n : ℝ) + 1 - k - ℓ) by simp only [johnsonEigenval]; ring]
   exact mul_ne_zero (sub_ne_zero.mpr (by exact_mod_cast hne.symm)) (by cast_linarith)
 
 private theorem johnsonDiffOp_binomPoly (n w j : ℕ) (hw : w ≤ n) :
@@ -111,8 +93,7 @@ private theorem johnsonDiffOp_binomPoly (n w j : ℕ) (hw : w ≤ n) :
             binomPoly ℝ (j - 1) := by
   rcases j with _ | j
   · simp only [binomPoly_zero, johnsonDiffOp, one_comp, mul_one, johnsonEigenval,
-      Nat.cast_zero, sub_zero, ↓reduceIte, add_zero, Nat.cast_sub hw, C_sub, C_mul]
-    ring
+      Nat.cast_zero, sub_zero, ↓reduceIte, add_zero, Nat.cast_sub hw, C_sub, C_mul]; ring
   · have h1 := X_mul_binomPoly_comp_sub_one (K := ℝ) (j + 1)
     have h2 := X_mul_binomPoly (K := ℝ) (j + 1)
     have h3 := X_mul_binomPoly (K := ℝ) j
@@ -140,9 +121,8 @@ theorem hahnWeight_zero (n w : ℕ) : hahnWeight n w 0 = 1 := by
   simp [hahnWeight]
 
 /-- Sphere cardinalities `hahnWeight n w i` are always nonnegative. -/
-theorem hahnWeight_nonneg (n w i : ℕ) : 0 ≤ hahnWeight n w i := by
-  unfold hahnWeight
-  positivity
+theorem hahnWeight_nonneg (n w i : ℕ) : 0 ≤ hahnWeight n w i :=
+  mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
 
 scoped grind_pattern hahnWeight_nonneg => hahnWeight n w i
 
@@ -160,23 +140,32 @@ scoped grind_pattern hahnWeight_pos => hahnWeight n w i
 @[simp]
 theorem hahnMult_zero (n : ℕ) : hahnMult n 0 = 1 := rfl
 
-private theorem nat_choose_succ_cast (m j : ℕ) (hjm : j < m) :
-    ((m.choose (j + 1) : ℝ) * ((j : ℝ) + 1)) = ((m : ℝ) - (j : ℝ)) * (m.choose j : ℝ) := by
-  have hcast : ((m.choose (j + 1) * (j + 1) : ℕ) : ℝ) = ((m.choose j * (m - j) : ℕ) : ℝ) := by
-    exact_mod_cast Nat.choose_succ_right_eq m j
-  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_sub hjm.le] at hcast
+private theorem nat_choose_succ_div {m j : ℕ} (hjm : j ≤ m) :
+    (m.choose (j + 1) : ℝ) = ((m : ℝ) - j) / ((j : ℝ) + 1) * (m.choose j : ℝ) := by
+  have h : (m.choose (j + 1) : ℝ) * ((j : ℝ) + 1) = (m.choose j : ℝ) * ((m : ℝ) - j) := by
+    simpa [Nat.cast_sub hjm] using congrArg (Nat.cast : ℕ → ℝ) (Nat.choose_succ_right_eq m j)
+  field_simp
   linarith
 
-private theorem nat_choose_succ_left_cast (m j : ℕ) (hjm : j ≤ m) :
-    (((m : ℝ) + 1 - (j : ℝ)) * ((m + 1).choose j : ℝ)) =
-      ((m : ℝ) + 1) * (m.choose j : ℝ) := by
-  have hcast : (((m + 1 - j) * (m + 1).choose j : ℕ) : ℝ) = (((m + 1) * m.choose j : ℕ) : ℝ) := by
-    have h := Nat.add_one_mul_choose_eq m (m - j)
-    rw [show m - j + 1 = m + 1 - j by omega, Nat.choose_symm hjm,
-      Nat.choose_symm (by omega : j ≤ m + 1)] at h
-    exact_mod_cast (Nat.mul_comm _ _).trans h.symm
-  rwa [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega : j ≤ m + 1), Nat.cast_add,
-    Nat.cast_one] at hcast
+private theorem nat_choose_succ_succ_div (m j : ℕ) :
+    ((m + 1).choose (j + 1) : ℝ) = ((m : ℝ) + 1) / ((j : ℝ) + 1) * (m.choose j : ℝ) := by
+  have h : ((m : ℝ) + 1) * (m.choose j : ℝ) = ((m + 1).choose (j + 1) : ℝ) * ((j : ℝ) + 1) := by
+    simpa using congrArg (Nat.cast : ℕ → ℝ) (Nat.add_one_mul_choose_eq m j)
+  field_simp
+  linarith
+
+private theorem nat_choose_pred_succ_div {m j : ℕ} (hjm : j < m) :
+    ((m - 1).choose (j + 1) : ℝ) =
+      ((m : ℝ) - 1 - j) * ((m : ℝ) - j) / ((m : ℝ) * ((j : ℝ) + 1)) * (m.choose j : ℝ) := by
+  have h1 := nat_choose_succ_div (m := m - 1) (j := j) (by omega)
+  have h2 := nat_choose_succ_succ_div (m - 1) j
+  have h3 := nat_choose_succ_div (m := m) (j := j) hjm.le
+  rw [Nat.sub_add_cancel (by omega : 1 ≤ m)] at h2
+  rw [Nat.cast_sub (by omega : 1 ≤ m), Nat.cast_one] at h1 h2
+  have _ : (0 : ℝ) < m := by cast_linarith
+  rw [h1]
+  field_simp at h2 h3 ⊢
+  linear_combination ((m : ℝ) - 1 - j) * (h3 - h2)
 
 private lemma choose_cast_pos {a b : ℕ} (h : b ≤ a) : (0 : ℝ) < (a.choose b : ℝ) :=
   Nat.cast_pos.mpr (Nat.choose_pos h)
@@ -184,21 +173,19 @@ private lemma choose_cast_pos {a b : ℕ} (h : b ≤ a) : (0 : ℝ) < (a.choose 
 /-- Closed-form ratio expressing `hahnMult n k` in terms of `n.choose k` for `k ≤ n`. -/
 theorem hahnMult_eq_choose {n k : ℕ} (hkn : k ≤ n) :
     hahnMult n k = ((n : ℝ) + 1 - 2 * (k : ℝ)) / ((n : ℝ) + 1 - (k : ℝ)) * (n.choose k : ℝ) := by
-  rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · have : (n : ℝ) + 1 ≠ 0 := by positivity
-    simp [div_self this]
-  · have hcast := nat_choose_succ_cast n (k - 1) (by omega)
-    rw [Nat.sub_add_cancel hkpos, Nat.cast_sub hkpos, Nat.cast_one] at hcast
-    have hn1k : (n : ℝ) + 1 - (k : ℝ) ≠ 0 := by cast_linarith
-    rw [hahnMult, ite_eq_right (by omega : k ≠ 0)]
-    field_simp [hn1k]
-    linear_combination hcast
+  rcases k with _ | k
+  · simp [div_self (by positivity : (n : ℝ) + 1 ≠ 0)]
+  · rw [hahnMult, ite_eq_right (Nat.succ_ne_zero k), Nat.add_sub_cancel,
+      nat_choose_succ_div (by omega : k ≤ n)]
+    have hne : (n : ℝ) + 1 - ((k : ℝ) + 1) ≠ 0 := by cast_linarith
+    push_cast
+    field_simp [hne]
+    ring
 
 /-- The eigenspace multiplicity `hahnMult n k` is strictly positive whenever `2 * k ≤ n`. -/
 theorem hahnMult_pos {n k : ℕ} (hk : 2 * k ≤ n) : 0 < hahnMult n k := by
   rw [hahnMult_eq_choose (by omega)]
-  exact mul_pos (div_pos (by cast_linarith) (by cast_linarith))
-    (Nat.cast_pos.mpr (Nat.choose_pos (by omega)))
+  exact mul_pos (div_pos (by cast_linarith) (by cast_linarith)) (choose_cast_pos (by omega))
 
 scoped grind_pattern hahnMult_pos => hahnMult n k
 
@@ -207,8 +194,8 @@ theorem sum_hahnMult (n w : ℕ) : ∑ k ∈ range (w + 1), hahnMult n k = (n.ch
   induction w with
   | zero => simp
   | succ w ih =>
-      rw [sum_range_succ, ih]
-      simp [hahnMult]
+    rw [sum_range_succ, ih]
+    simp [hahnMult]
 
 /-- Coefficient of `binomPoly ℝ j` in `hahnQNorm n w k`. -/
 private noncomputable def hahnQCoeff (n w k j : ℕ) : ℝ :=
@@ -247,11 +234,8 @@ theorem eval_sum_hahnQNorm (n w m : ℕ) (c : ℕ → ℝ) (x : ℝ) :
 /-- Every normalized Hahn polynomial evaluates to `1` at `0`. -/
 @[simp]
 theorem hahnQNorm_eval_zero (n w k : ℕ) : (hahnQNorm n w k).eval 0 = 1 := by
-  rw [hahnQNorm, eval_range_sum, sum_eq_single 0]
-  · simp [hahnQCoeff]
-  · intro j _ hj
-    simp [eval_binomPoly_zero, hj]
-  · exact fun h => absurd (mem_range.mpr (Nat.succ_pos k)) h
+  rw [hahnQNorm, eval_range_sum, sum_eq_single 0] <;>
+    simp +contextual [hahnQCoeff, eval_binomPoly_zero]
 
 /-- The unnormalized Hahn polynomial `hahnQ n w k` evaluates to `hahnMult n k` at `0`. -/
 @[simp]
@@ -271,43 +255,36 @@ theorem hahnQNorm_eval_one {n w k : ℕ} (hk : k ≤ n + 1) (hw : w ≤ n) :
     (hahnQNorm n w k).eval 1 =
       1 - (k : ℝ) * ((n : ℝ) + 1 - (k : ℝ)) / ((w : ℝ) * ((n : ℝ) - (w : ℝ))) := by
   rcases k with _ | k
-  · simp [hahnQNorm, hahnQCoeff]
-  · rw [hahnQNorm, eval_range_sum, sum_range_succ', sum_range_succ']
-    have hrest : ∑ x ∈ range k,
-        (C (hahnQCoeff n w (k + 1) (x + 2)) * binomPoly ℝ (x + 2)).eval 1 = 0 :=
-      sum_eq_zero fun x _ => by simp [eval_binomPoly_one]
-    rw [hrest, zero_add]
-    simp [hahnQCoeff, Nat.cast_sub (show k ≤ n by omega), Nat.cast_sub hw]
-    ring
+  · simp
+  · rw [hahnQNorm, eval_range_sum, sum_range_succ', sum_range_succ',
+      sum_eq_zero fun _ _ => by simp [eval_binomPoly_one]]
+    simp only [zero_add, eval_mul, eval_C, eval_binomPoly_one, le_refl, zero_le, ↓reduceIte,
+      mul_one, hahnQCoeff, pow_zero, pow_one, Nat.choose_zero_right, Nat.choose_one_right,
+      Nat.cast_one, div_one, Nat.cast_sub (show k + 1 ≤ n + 1 by omega), Nat.cast_sub hw,
+      Nat.cast_add]; ring
 
 private theorem natDegree_and_leadingCoeff_hahnQNorm {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
     (hahnQNorm n w k).natDegree = k ∧
       (hahnQNorm n w k).leadingCoeff = hahnQCoeff n w k k / (k.factorial : ℝ) := by
-  have hck : hahnQCoeff n w k k ≠ 0 := by
-    rw [hahnQCoeff, Nat.choose_self, Nat.cast_one, one_mul]
-    exact div_ne_zero
-      (mul_ne_zero (pow_ne_zero _ (by norm_num)) (choose_cast_pos (by omega)).ne')
-      (mul_ne_zero (choose_cast_pos hk).ne' (choose_cast_pos (by omega)).ne')
-  have htop_deg : (C (hahnQCoeff n w k k) * binomPoly ℝ k).natDegree = k := by
-    rw [natDegree_C_mul hck, natDegree_binomPoly]
-  have htop_lc : (C (hahnQCoeff n w k k) * binomPoly ℝ k).leadingCoeff =
-      hahnQCoeff n w k k / (k.factorial : ℝ) := by
-    rw [leadingCoeff_mul, leadingCoeff_C, leadingCoeff_binomPoly, div_eq_mul_inv]
-  rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · simp [hahnQCoeff]
-  · have hlt : (∑ j ∈ range k, C (hahnQCoeff n w k j) * binomPoly ℝ j).natDegree <
-        (C (hahnQCoeff n w k k) * binomPoly ℝ k).natDegree := by
-      rw [htop_deg]
-      refine (natDegree_sum_le (range k) _).trans_lt ?_
-      rw [Finset.fold_max_lt]
-      refine ⟨hkpos, fun j hj => ?_⟩
-      dsimp only [Function.comp_apply]
-      have := natDegree_binomPoly (K := ℝ) j
-      have := mem_range.mp hj
-      nat_degree
-    rw [hahnQNorm, sum_range_succ]
-    exact ⟨by rw [natDegree_add_eq_right_of_natDegree_lt hlt, htop_deg],
-      by rw [leadingCoeff_add_of_degree_lt (degree_lt_degree hlt), htop_lc]⟩
+  have hcoeff : (hahnQNorm n w k).coeff k = hahnQCoeff n w k k / (k.factorial : ℝ) := by
+    rw [hahnQNorm, ← lcoeff_apply, map_sum, sum_eq_single k]
+    · rw [lcoeff_apply, coeff_C_mul, coeff_binomPoly_self, div_eq_mul_inv]
+    · intro j hj hjk
+      rw [lcoeff_apply, coeff_C_mul, coeff_eq_zero_of_natDegree_lt
+        ((natDegree_binomPoly_le ℝ j).trans_lt
+          (lt_of_le_of_ne (Nat.lt_succ_iff.mp (mem_range.mp hj)) hjk)), mul_zero]
+    · simp
+  have hne : (hahnQNorm n w k).coeff k ≠ 0 := by
+    rw [hcoeff, hahnQCoeff, Nat.choose_self, Nat.cast_one, one_mul]
+    have _ := choose_cast_pos (show k ≤ n + 1 - k by omega)
+    have _ := choose_cast_pos hk
+    have _ := choose_cast_pos (show k ≤ n - w by omega)
+    positivity
+  have hdeg : (hahnQNorm n w k).natDegree = k := le_antisymm
+    (natDegree_sum_le_of_forall_le _ _ fun j hj => (natDegree_C_mul_le _ _).trans
+      ((natDegree_binomPoly_le ℝ j).trans (Nat.lt_succ_iff.mp (mem_range.mp hj))))
+    (le_natDegree_of_ne_zero hne)
+  exact ⟨hdeg, by rw [leadingCoeff, hdeg, hcoeff]⟩
 
 /-- For `k ≤ w` and `2 * w ≤ n`, `hahnQNorm n w k` has exact degree `k`. -/
 @[scoped grind =]
@@ -327,76 +304,65 @@ theorem leadingCoeff_hahnQNorm {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
 /-- For `k ≤ w` and `2 * w ≤ n`, `hahnQNorm n w k` is nonzero. -/
 theorem hahnQNorm_ne_zero {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
     hahnQNorm n w k ≠ 0 := by
-  rcases Nat.eq_zero_or_pos k with rfl | hkpos
+  rcases k with _ | k
   · simp
-  · intro h
-    have hdeg := natDegree_hahnQNorm hk hw
-    rw [h, natDegree_zero] at hdeg
-    omega
+  · exact fun h => by simpa [h] using natDegree_hahnQNorm hk hw
 
-private theorem hahnQCoeff_step {n w k j : ℕ} (hj : j < k) (hk : k ≤ w) (hw : 2 * w ≤ n) :
-    hahnQCoeff n w k (j + 1) * (((w : ℝ) - (j : ℝ)) * (((n : ℝ) - (w : ℝ)) - (j : ℝ))) =
-      -hahnQCoeff n w k j * (((k : ℝ) - (j : ℝ)) * (((n : ℝ) + 1 - (k : ℝ)) - (j : ℝ))) := by
-  have h1 := nat_choose_succ_cast k j hj
-  have h2 := nat_choose_succ_cast (n + 1 - k) j (by omega)
-  have h3 := nat_choose_succ_cast w j (by omega)
-  have h4 := nat_choose_succ_cast (n - w) j (by omega)
-  rw [Nat.cast_sub (by omega : k ≤ n + 1)] at h2
-  rw [Nat.cast_sub (by omega : w ≤ n)] at h4
-  push_cast at h2 h4
-  have _ : (w.choose j : ℝ) ≠ 0 := (choose_cast_pos (by omega)).ne'
-  have _ : ((n - w).choose j : ℝ) ≠ 0 := (choose_cast_pos (by omega)).ne'
-  have _ : (w.choose (j + 1) : ℝ) ≠ 0 := (choose_cast_pos (by omega)).ne'
-  have _ : ((n - w).choose (j + 1) : ℝ) ≠ 0 := (choose_cast_pos (by omega)).ne'
-  rw [hahnQCoeff, hahnQCoeff, pow_succ]
+private lemma hahnQCoeff_eq_zero {n w k j : ℕ} (h : k < j) : hahnQCoeff n w k j = 0 := by
+  simp [hahnQCoeff, Nat.choose_eq_zero_of_lt h]
+
+private lemma hahnQCoeff_zero_right (n w k : ℕ) : hahnQCoeff n w k 0 = 1 := by
+  simp [hahnQCoeff]
+
+private theorem hahnQCoeff_succ_r {n w k r : ℕ} (hk : k ≤ w) (hrk : r ≤ k) (hrw : r < w)
+    (hw : 2 * w ≤ n) :
+    hahnQCoeff n w k (r + 1) =
+      -(((k : ℝ) - r) * ((n : ℝ) + 1 - k - r)) / (((w : ℝ) - r) * ((n : ℝ) - w - r)) *
+        hahnQCoeff n w k r := by
+  have _ : (w : ℝ) - r ≠ 0 := by cast_linarith
+  have _ : (n : ℝ) - w - r ≠ 0 := by cast_linarith
+  have _ := choose_cast_pos hrw.le
+  have _ := choose_cast_pos (show r ≤ n - w by omega)
+  rw [hahnQCoeff, hahnQCoeff, pow_succ, nat_choose_succ_div hrk,
+    nat_choose_succ_div (show r ≤ n + 1 - k by omega), nat_choose_succ_div hrw.le,
+    nat_choose_succ_div (show r ≤ n - w by omega), Nat.cast_sub (by omega : k ≤ n + 1),
+    Nat.cast_sub (by omega : w ≤ n)]
+  push_cast
   field_simp
-  refine mul_right_cancel₀ (pow_ne_zero 2 (by positivity : (j : ℝ) + 1 ≠ 0)) ?_
-  linear_combination
-    -((n + 1 - k).choose (j + 1) : ℝ) * ((j : ℝ) + 1) * ((w : ℝ) - j) *
-      ((n : ℝ) - w - j) * (w.choose j : ℝ) * ((n - w).choose j : ℝ) * h1 -
-    ((k : ℝ) - j) * (k.choose j : ℝ) * ((w : ℝ) - j) * ((n : ℝ) - w - j) *
-      (w.choose j : ℝ) * ((n - w).choose j : ℝ) * h2 +
-    ((k : ℝ) - j) * (k.choose j : ℝ) * ((n : ℝ) + 1 - k - j) *
-      ((n + 1 - k).choose j : ℝ) * ((n : ℝ) - w - j) * ((n - w).choose j : ℝ) * h3 +
-    ((k : ℝ) - j) * (k.choose j : ℝ) * ((n : ℝ) + 1 - k - j) *
-      ((n + 1 - k).choose j : ℝ) * (w.choose (j + 1) : ℝ) * ((j : ℝ) + 1) * h4
 
 private theorem johnsonDiffOp_hahnQNorm {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
     johnsonDiffOp n w (hahnQNorm n w k) = C (johnsonEigenval n w k) * hahnQNorm n w k := by
-  have hwn : w ≤ n := by omega
-  let step : ℕ → Polynomial ℝ := fun j =>
-    C (hahnQCoeff n w k (j + 1) * (((w : ℝ) - (j : ℝ)) * (((n : ℝ) - (w : ℝ)) - (j : ℝ)))) *
-      binomPoly ℝ j
-  rw [hahnQNorm, johnsonDiffOp_sum]
-  have hterm : ∑ j ∈ range (k + 1), johnsonDiffOp n w (C (hahnQCoeff n w k j) * binomPoly ℝ j) =
-      (∑ j ∈ range (k + 1), C (hahnQCoeff n w k j * johnsonEigenval n w j) * binomPoly ℝ j) +
-      ∑ j ∈ range (k + 1), if j = 0 then (0 : Polynomial ℝ) else step (j - 1) := by
-    rw [← sum_add_distrib]
-    refine sum_congr rfl fun j _ => ?_
-    rw [johnsonDiffOp_C_mul, johnsonDiffOp_binomPoly n w j hwn, mul_add]
-    congr 1
-    · rw [← mul_assoc, ← C_mul]
-    · rcases j with _ | j
-      · simp
-      · simp [step, ← mul_assoc]
-  have hshift : ∑ j ∈ range (k + 1), (if j = 0 then (0 : Polynomial ℝ) else step (j - 1)) =
-      ∑ j ∈ range (k + 1), if j < k then step j else 0 := by
-    rw [sum_range_succ', ite_eq_left rfl, add_zero, sum_range_succ, ite_eq_right (lt_irrefl k),
-      add_zero]
-    exact sum_congr rfl fun j hj => by simp [mem_range.mp hj]
-  rw [hterm, hshift, ← sum_add_distrib, mul_sum]
+  let step (j : ℕ) : Polynomial ℝ :=
+    C (hahnQCoeff n w k (j + 1) * (((w : ℝ) - j) * ((n : ℝ) - w - j))) * binomPoly ℝ j
+  rw [hahnQNorm, show johnsonDiffOp n w
+        (∑ j ∈ range (k + 1), C (hahnQCoeff n w k j) * binomPoly ℝ j) =
+        (∑ j ∈ range (k + 1), C (hahnQCoeff n w k j * johnsonEigenval n w j) * binomPoly ℝ j) +
+        ∑ j ∈ range (k + 1), (if j = 0 then 0 else step (j - 1)) by
+      rw [← sum_add_distrib]
+      trans ∑ j ∈ range (k + 1), johnsonDiffOp n w (C (hahnQCoeff n w k j) * binomPoly ℝ j)
+      · simp only [johnsonDiffOp, Polynomial.sum_comp]
+        sum_ring
+      · refine sum_congr rfl fun j _ => ?_
+        rw [johnsonDiffOp_C_mul, johnsonDiffOp_binomPoly n w j (by omega),
+          mul_add, ← mul_assoc, ← C_mul]
+        rcases j with _ | j <;> simp [step, ← mul_assoc],
+    show ∑ j ∈ range (k + 1), (if j = 0 then (0 : Polynomial ℝ) else step (j - 1)) =
+        ∑ j ∈ range (k + 1), step j by
+      rw [sum_range_succ', ite_eq_left rfl, add_zero, sum_range_succ]
+      simp [step, hahnQCoeff_eq_zero (Nat.lt_succ_self k)],
+    ← sum_add_distrib, mul_sum]
   refine sum_congr rfl fun j hj => ?_
-  rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp (mem_range.mp hj)) with rfl | hjlt
-  · rw [ite_eq_right (lt_irrefl j), add_zero, ← mul_assoc, ← C_mul,
-      mul_comm (johnsonEigenval n w j)]
-  · rw [ite_eq_left hjlt, ← add_mul, ← C_add]
-    have hcoeff : hahnQCoeff n w k j * johnsonEigenval n w j +
-        hahnQCoeff n w k (j + 1) * (((w : ℝ) - j) * ((n : ℝ) - w - j)) =
-        johnsonEigenval n w k * hahnQCoeff n w k j := by
-      rw [hahnQCoeff_step hjlt hk hw]
-      simp only [johnsonEigenval]
-      ring
-    rw [hcoeff, C_mul, mul_assoc]
+  have hjk : j ≤ k := Nat.lt_succ_iff.mp (mem_range.mp hj)
+  rw [← add_mul, ← C_add, ← mul_assoc (C _), ← C_mul]
+  congr 2
+  rcases hjk.eq_or_lt with rfl | hjlt
+  · simp [hahnQCoeff_eq_zero (Nat.lt_succ_self j), mul_comm]
+  · have h1 : (w : ℝ) - j ≠ 0 := by cast_linarith
+    have h2 : (n : ℝ) - w - j ≠ 0 := by cast_linarith
+    rw [hahnQCoeff_succ_r hk hjk (by omega) hw]
+    simp only [johnsonEigenval]
+    field_simp [h1, h2]
+    ring
 
 /-- The unnormalized Hahn polynomial `hahnQ n w k` is an eigenfunction of `johnsonDiffOp n w` with
 eigenvalue `johnsonEigenval n w k`. -/
@@ -410,34 +376,23 @@ private theorem johnsonDiffOp_selfAdjoint (n w : ℕ) (hw : 2 * w ≤ n) (f g : 
         hahnWeight n w i * f.eval (i : ℝ) * (johnsonDiffOp n w g).eval (i : ℝ) =
       ∑ i ∈ range (w + 1),
         hahnWeight n w i * (johnsonDiffOp n w f).eval (i : ℝ) * g.eval (i : ℝ) := by
-  have hweight : ∀ i < w,
-      hahnWeight n w i * (((w : ℝ) - (i : ℝ)) * ((n : ℝ) - (w : ℝ) - (i : ℝ))) =
-        hahnWeight n w (i + 1) * ((i : ℝ) + 1) ^ 2 := fun i hi => by
-    have h1 := nat_choose_succ_cast w i hi
-    have h2 := nat_choose_succ_cast (n - w) i (by omega)
-    rw [Nat.cast_sub (by omega : w ≤ n)] at h2
-    rw [hahnWeight, hahnWeight]
-    linear_combination
-      ((n - w).choose i : ℝ) * ((n : ℝ) - w - i) * (-h1) -
-        (w.choose (i + 1) : ℝ) * ((i : ℝ) + 1) * h2
   let S (p q : Polynomial ℝ) : ℝ := ∑ i ∈ range (w + 1), hahnWeight n w i * p.eval (i : ℝ) *
-    (((w : ℝ) - (i : ℝ)) * ((n : ℝ) - (w : ℝ) - (i : ℝ)) * q.eval ((i : ℝ) + 1))
+    (((w : ℝ) - i) * ((n : ℝ) - w - i) * q.eval ((i : ℝ) + 1))
   let T (p q : Polynomial ℝ) : ℝ := ∑ i ∈ range (w + 1), hahnWeight n w i *
     ((i : ℝ) ^ 2 * p.eval ((i : ℝ) - 1)) * q.eval (i : ℝ)
-  have hcross : ∀ p q : Polynomial ℝ, S p q = T p q := fun p q => by
+  have hcross (p q : Polynomial ℝ) : S p q = T p q := by
     dsimp only [S, T]
     rw [sum_range_succ, sum_range_succ']
-    simp only [sub_self, zero_mul, mul_zero, add_zero, Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero,
-      not_false_eq_true, zero_pow]
+    simp only [sub_self, zero_mul, mul_zero, add_zero, Nat.cast_zero, zero_pow two_ne_zero]
     refine sum_congr rfl fun i hi => ?_
-    push_cast
-    rw [show (i : ℝ) + 1 - 1 = (i : ℝ) by ring]
-    linear_combination p.eval (i : ℝ) * q.eval ((i : ℝ) + 1) * hweight i (mem_range.mp hi)
-  have hdiff :
+    have hiw : i < w := mem_range.mp hi
+    rw [Nat.cast_succ, add_sub_cancel_right, hahnWeight, hahnWeight, nat_choose_succ_div hiw.le,
+      nat_choose_succ_div (show i ≤ n - w by omega), Nat.cast_sub (by omega : w ≤ n)]
+    field_simp
+  have hdiff : (∑ i ∈ range (w + 1),
+        hahnWeight n w i * f.eval (i : ℝ) * (johnsonDiffOp n w g).eval (i : ℝ)) -
       (∑ i ∈ range (w + 1),
-          hahnWeight n w i * f.eval (i : ℝ) * (johnsonDiffOp n w g).eval (i : ℝ)) -
-        (∑ i ∈ range (w + 1),
-          hahnWeight n w i * (johnsonDiffOp n w f).eval (i : ℝ) * g.eval (i : ℝ)) =
+        hahnWeight n w i * (johnsonDiffOp n w f).eval (i : ℝ) * g.eval (i : ℝ)) =
       (S f g - T f g) - (S g f - T g f) := by
     sum_ring [S, T, johnsonDiffOp_eval (by omega : w ≤ n)]
   linear_combination hdiff + hcross f g - hcross g f
@@ -450,29 +405,21 @@ theorem sum_hahnWeight_mul_hahnQNorm_ne {n w k ℓ : ℕ} (hk : k ≤ w) (hℓ :
         hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) * (hahnQNorm n w ℓ).eval (i : ℝ) = 0 := by
   have hsym := johnsonDiffOp_selfAdjoint n w hw (hahnQNorm n w k) (hahnQNorm n w ℓ)
   rw [johnsonDiffOp_hahnQNorm hk hw, johnsonDiffOp_hahnQNorm hℓ hw] at hsym
-  have hmul : (johnsonEigenval n w ℓ - johnsonEigenval n w k) *
-      ∑ i ∈ range (w + 1), hahnWeight n w i *
-        (hahnQNorm n w k).eval (i : ℝ) * (hahnQNorm n w ℓ).eval (i : ℝ) = 0 := by
-    have hdiff : ∑ i ∈ range (w + 1), hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) *
-          (C (johnsonEigenval n w ℓ) * hahnQNorm n w ℓ).eval (i : ℝ) -
-        ∑ i ∈ range (w + 1), hahnWeight n w i *
-          (C (johnsonEigenval n w k) * hahnQNorm n w k).eval (i : ℝ) *
-            (hahnQNorm n w ℓ).eval (i : ℝ) = 0 := sub_eq_zero.mpr hsym
-    rw [← hdiff]
-    sum_ring [eval_mul, eval_C]
-  exact (mul_eq_zero.mp hmul).resolve_left (johnsonEigenval_sub_ne_zero (by omega) hne.symm)
+  refine (mul_eq_zero.mp
+    (?_ : (johnsonEigenval n w ℓ - johnsonEigenval n w k) * _ = 0)).resolve_left
+    (johnsonEigenval_sub_ne_zero (by omega) hne.symm)
+  rw [← sub_eq_zero.mpr hsym]
+  sum_ring [eval_mul, eval_C]
 
 private theorem natDegree_sub_leading_le {p q : Polynomial ℝ} {m : ℕ}
     (hp : p.natDegree ≤ m + 1) (hq : q.natDegree = m + 1) (hq_ne : q ≠ 0) :
     (p - C (p.coeff (m + 1) / q.leadingCoeff) * q).natDegree ≤ m := by
   refine natDegree_le_iff_coeff_eq_zero.mpr fun N hN => ?_
-  rcases eq_or_lt_of_le (Nat.succ_le_of_lt hN) with rfl | hgt
-  · have htop : q.coeff (m + 1) = q.leadingCoeff := by rw [leadingCoeff, hq]
-    simp only [coeff_sub, coeff_C_mul, htop, div_mul_cancel₀ _ (leadingCoeff_ne_zero.mpr hq_ne),
-      sub_self]
-  · have hgt' : m + 1 < N := hgt
-    simp [coeff_eq_zero_of_natDegree_lt (hp.trans_lt hgt'),
-      coeff_eq_zero_of_natDegree_lt (hq.symm ▸ hgt')]
+  rcases eq_or_lt_of_le (show m + 1 ≤ N by omega) with rfl | hgt
+  · simp [show q.coeff (m + 1) = q.leadingCoeff by rw [leadingCoeff, hq],
+      div_mul_cancel₀ _ (leadingCoeff_ne_zero.mpr hq_ne)]
+  · simp [coeff_eq_zero_of_natDegree_lt (hp.trans_lt hgt),
+      coeff_eq_zero_of_natDegree_lt (hq.symm ▸ hgt)]
 
 /-- Every real polynomial of degree at most `m ≤ w` is a linear combination of
 `hahnQNorm n w 0, …, hahnQNorm n w m`. -/
@@ -482,19 +429,13 @@ theorem exists_hahnQNorm_linear_comb {n w : ℕ} (hw : 2 * w ≤ n) :
   | 0, _, P, hP =>
       ⟨fun _ => P.coeff 0, by simpa using eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hP)⟩
   | m + 1, hm, P, hP => by
-      let a : ℝ := P.coeff (m + 1) / (hahnQNorm n w (m + 1)).leadingCoeff
-      let R : Polynomial ℝ := P - C a * hahnQNorm n w (m + 1)
-      have hR_deg : R.natDegree ≤ m :=
-        natDegree_sub_leading_le hP (natDegree_hahnQNorm hm hw) (hahnQNorm_ne_zero hm hw)
-      obtain ⟨c, hc⟩ := exists_hahnQNorm_linear_comb hw m (by omega) R hR_deg
-      refine ⟨fun k => if k = m + 1 then a else c k, ?_⟩
-      rw [sum_range_succ]
-      simp only [↓reduceIte]
-      have hsum : ∑ k ∈ range (m + 1), C (if k = m + 1 then a else c k) * hahnQNorm n w k = R := by
-        rw [hc]
-        exact sum_congr rfl fun k hk => by simp [(mem_range.mp hk).ne]
-      rw [hsum]
-      dsimp only [R]
+      let a := P.coeff (m + 1) / (hahnQNorm n w (m + 1)).leadingCoeff
+      obtain ⟨c, hc⟩ := exists_hahnQNorm_linear_comb hw m (by omega)
+        (P - C a * hahnQNorm n w (m + 1))
+        (natDegree_sub_leading_le hP (natDegree_hahnQNorm hm hw) (hahnQNorm_ne_zero hm hw))
+      refine ⟨Function.update c (m + 1) a, ?_⟩
+      rw [sum_range_succ, Function.update_self,
+        sum_congr rfl fun k hk => by rw [Function.update_of_ne (mem_range.mp hk).ne], ← hc]
       ring
 
 /-- Every `hahnQNorm n w k` (`k ≤ w`, `2 * w ≤ n`) is orthogonal to all polynomials of degree
@@ -503,18 +444,16 @@ theorem sum_hahnWeight_mul_hahnQNorm_mul_poly_eq_zero {n w k : ℕ} (hk : k ≤ 
     {P : Polynomial ℝ} (hP : P.natDegree < k) :
     ∑ i ∈ range (w + 1),
         hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) * P.eval (i : ℝ) = 0 := by
-  rcases Nat.eq_zero_or_pos k with rfl | hkpos
+  rcases k with _ | k
   · omega
-  · obtain ⟨c, hc⟩ := exists_hahnQNorm_linear_comb hw (k - 1) (by omega) P (by omega)
-    rw [hc, Nat.sub_add_cancel hkpos]
-    calc ∑ i ∈ range (w + 1), hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) *
-            (∑ r ∈ range k, C (c r) * hahnQNorm n w r).eval (i : ℝ)
-        = ∑ r ∈ range k, c r * ∑ i ∈ range (w + 1),
-            hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) * (hahnQNorm n w r).eval (i : ℝ) := by
-          sum_ring [eval_sum_hahnQNorm]
-      _ = 0 := sum_eq_zero fun r hr => by
-          have hrk := mem_range.mp hr
-          rw [sum_hahnWeight_mul_hahnQNorm_ne hk (by omega) hw hrk.ne', mul_zero]
+  · obtain ⟨c, hc⟩ := exists_hahnQNorm_linear_comb hw k (by omega) P (by omega)
+    rw [show ∑ i ∈ range (w + 1), hahnWeight n w i * (hahnQNorm n w (k + 1)).eval (i : ℝ) *
+          P.eval (i : ℝ) = ∑ r ∈ range (k + 1), c r * ∑ i ∈ range (w + 1), hahnWeight n w i *
+            (hahnQNorm n w (k + 1)).eval (i : ℝ) * (hahnQNorm n w r).eval (i : ℝ) by
+        sum_ring [hc, eval_sum_hahnQNorm]]
+    exact sum_eq_zero fun r hr => by
+      rw [sum_hahnWeight_mul_hahnQNorm_ne hk (by have := mem_range.mp hr; omega) hw
+        (mem_range.mp hr).ne', mul_zero]
 
 /-- Forward step coefficient `A_k` in the normalized Hahn three-term recurrence
 `x q_k(x) = A_k q_{k + 1}(x) + B_k q_k(x) + C_k q_{k - 1}(x)`. -/
@@ -550,324 +489,134 @@ private theorem hahnC_neg {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 *
   exact div_pos (mul_pos (mul_pos (by cast_linarith) (by cast_linarith)) (by cast_linarith))
     (mul_pos (by cast_linarith) (by cast_linarith))
 
-private theorem sum_hahnWeight_mul_hahnQNorm_sq_pos (n w k : ℕ) :
-    0 < ∑ i ∈ range (w + 1), hahnWeight n w i * ((hahnQNorm n w k).eval (i : ℝ)) ^ 2 := by
-  have h0 : 0 < hahnWeight n w 0 * ((hahnQNorm n w k).eval ((0 : ℕ) : ℝ)) ^ 2 := by simp
-  exact h0.trans_le (single_le_sum
-    (f := fun i => hahnWeight n w i * ((hahnQNorm n w k).eval (i : ℝ)) ^ 2)
-    (fun i _ => mul_nonneg (hahnWeight_nonneg n w i) (sq_nonneg _))
-    (mem_range.mpr (Nat.succ_pos w)))
-
-private theorem hahnQNorm_three_term_zero {n w : ℕ} (hw1 : 1 ≤ w) (hw : 2 * w ≤ n) :
-    X * hahnQNorm n w 0 =
-      C (hahnA n w 0) * hahnQNorm n w 1 + C (hahnB n w 0) * hahnQNorm n w 0 := by
-  have h1 : hahnQNorm n w 1 = 1 - C ((n : ℝ) / ((w : ℝ) * ((n : ℝ) - (w : ℝ)))) * X := by
-    rw [hahnQNorm, sum_range_succ, sum_range_one]
-    simp only [hahnQCoeff, pow_zero, Nat.choose_zero_right, Nat.cast_one, one_mul, div_one,
-      mul_one, pow_one, Nat.choose_one_right, show n + 1 - 1 = n by omega, neg_mul, binomPoly_zero,
-      binomPoly_one, C_1, Nat.cast_sub (by omega : w ≤ n), neg_div, map_neg]
-    ring
-  have hc : hahnA n w 0 * ((n : ℝ) / ((w : ℝ) * ((n : ℝ) - (w : ℝ)))) = -1 := by
-    have _ : (0 : ℝ) < w := by cast_linarith
-    have _ : (0 : ℝ) < (n : ℝ) - w := by cast_linarith
-    have _ : (0 : ℝ) < n := by cast_linarith
-    simp only [hahnA, Nat.cast_zero, sub_zero, mul_zero]
-    field_simp
-  rw [hahnQNorm_zero, mul_one, h1, hahnB, hahnC_zero, sub_zero, mul_sub, mul_one,
-    ← mul_assoc, ← C_mul, hc]
-  simp only [map_neg, C_1]
-  ring
-
-private theorem hahnQNorm_eval_one_sub_prev {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w)
+private theorem hahnQCoeff_three_term {n w k r : ℕ} (hk : k ≤ w) (hrk : r ≤ k) (hrw : r < w)
     (hw : 2 * w ≤ n) :
-    (hahnQNorm n w (k - 1)).eval 1 - (hahnQNorm n w k).eval 1 =
-      ((n : ℝ) + 2 - 2 * (k : ℝ)) / ((w : ℝ) * ((n : ℝ) - (w : ℝ))) := by
-  have hwn : (w : ℝ) ≠ 0 := by cast_linarith
-  have hnw : (n : ℝ) - (w : ℝ) ≠ 0 := by cast_linarith
-  rw [hahnQNorm_eval_one (by omega) (by omega), hahnQNorm_eval_one (by omega) (by omega),
-    Nat.cast_sub hk1, Nat.cast_one]
-  field_simp [hwn, hnw]
-  ring
-
-private theorem hahnQNorm_eval_one_diff_ne_zero {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w)
-    (hw : 2 * w ≤ n) :
-    (hahnQNorm n w (k - 1)).eval 1 - (hahnQNorm n w k).eval 1 ≠ 0 := by
-  rw [hahnQNorm_eval_one_sub_prev hk1 hk hw]
-  exact div_ne_zero (by cast_linarith) (mul_ne_zero (by cast_linarith) (by cast_linarith))
-
-private theorem hahnA_self (n w : ℕ) : hahnA n w w = 0 := by
-  simp [hahnA]
-
-private theorem hahnQNorm_eval_one_recurrence {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w)
-    (hw : 2 * w ≤ n) :
-    (hahnQNorm n w k).eval 1 =
-      hahnA n w k * ((hahnQNorm n w (k + 1)).eval 1 - (hahnQNorm n w k).eval 1) +
-        hahnC n w k * ((hahnQNorm n w (k - 1)).eval 1 - (hahnQNorm n w k).eval 1) := by
-  have _ : (0 : ℝ) < w := by cast_linarith
-  have _ : (0 : ℝ) < (n : ℝ) - w := by cast_linarith
-  rw [hahnQNorm_eval_one_sub_prev hk1 hk hw, hahnC, ite_eq_right (by omega)]
-  rcases hk.eq_or_lt with rfl | hklt
-  · rw [hahnA_self, zero_mul, zero_add, hahnQNorm_eval_one (by omega) (by omega)]
-    set d1 : ℝ := (n : ℝ) + 1 - 2 * k
-    set d3 : ℝ := (n : ℝ) + 2 - 2 * k
-    have _ : 0 < d1 := by cast_linarith
-    have _ : 0 < d3 := by cast_linarith
+    ((r : ℝ) + 1) * (hahnQCoeff n w k r + hahnQCoeff n w k (r + 1)) =
+      hahnA n w k * hahnQCoeff n w (k + 1) (r + 1) +
+        hahnB n w k * hahnQCoeff n w k (r + 1) +
+        hahnC n w k * hahnQCoeff n w (k - 1) (r + 1) := by
+  have hwr : (w : ℝ) - r ≠ 0 := by cast_linarith
+  have hnwr : (n : ℝ) - w - r ≠ 0 := by cast_linarith
+  have hn1k : (n : ℝ) + 1 - k ≠ 0 := by cast_linarith
+  have hd1 : (n : ℝ) + 1 - (k : ℝ) * 2 ≠ 0 := by cast_linarith
+  have _ := choose_cast_pos hrw.le
+  have _ := choose_cast_pos (show r ≤ n - w by omega)
+  have hW : (w.choose (r + 1) : ℝ) * ((n - w).choose (r + 1) : ℝ) =
+      ((w : ℝ) - r) * ((n : ℝ) - w - r) * ((w.choose r : ℝ) * ((n - w).choose r : ℝ)) /
+        ((r : ℝ) + 1) ^ 2 := by
+    rw [nat_choose_succ_div hrw.le, nat_choose_succ_div (show r ≤ n - w by omega),
+      Nat.cast_sub (by omega : w ≤ n)]
     field_simp
-    dsimp only [d1, d3]
+  have hA_sub (hklt : k < w) : hahnQCoeff n w (k + 1) (r + 1) =
+      -(((k : ℝ) + 1) * ((n : ℝ) - k - r) * ((n : ℝ) + 1 - k - r)) /
+        (((n : ℝ) + 1 - k) * ((w : ℝ) - r) * ((n : ℝ) - w - r)) * hahnQCoeff n w k r := by
+    rw [hahnQCoeff, hahnQCoeff, pow_succ, hW, nat_choose_succ_succ_div k r,
+      show n + 1 - (k + 1) = (n + 1 - k) - 1 by omega,
+      nat_choose_pred_succ_div (show r < n + 1 - k by omega), Nat.cast_sub (by omega : k ≤ n + 1)]
+    push_cast
+    field_simp [hn1k, hwr, hnwr]
     ring
-  · have hdiff1 : (hahnQNorm n w (k + 1)).eval 1 - (hahnQNorm n w k).eval 1 =
-        -(((n : ℝ) - 2 * k) / ((w : ℝ) * ((n : ℝ) - w))) := by
-      have h := hahnQNorm_eval_one_sub_prev (n := n) (w := w) (k := k + 1) (by omega) hklt hw
-      simp only [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_one] at h
-      linear_combination -h
-    rw [hdiff1, hahnQNorm_eval_one (by omega) (by omega), hahnA]
-    set d1 : ℝ := (n : ℝ) + 1 - 2 * k
-    set d2 : ℝ := (n : ℝ) - 2 * k
-    set d3 : ℝ := (n : ℝ) + 2 - 2 * k
-    have _ : 0 < d1 := by cast_linarith
-    have _ : 0 < d2 := by cast_linarith
-    have _ : 0 < d3 := by cast_linarith
-    field_simp
-    dsimp only [d1, d2, d3]
+  rcases hrk.eq_or_lt with rfl | hrlt
+  · have hd2 : (n : ℝ) - (r : ℝ) * 2 ≠ 0 := by cast_linarith
+    rw [hahnQCoeff_eq_zero (Nat.lt_succ_self r), hahnQCoeff_eq_zero (show r - 1 < r + 1 by omega),
+      hA_sub hrw, hahnA]
+    field_simp [hwr, hnwr, hn1k, hd1, hd2]
     ring
+  · have hk0 : (k : ℝ) ≠ 0 := by cast_linarith
+    have hd3 : (n : ℝ) + 2 - (k : ℝ) * 2 ≠ 0 := by cast_linarith
+    have hC_sub : hahnQCoeff n w (k - 1) (r + 1) =
+        -(((k : ℝ) - 1 - r) * ((k : ℝ) - r) * ((n : ℝ) + 2 - k)) /
+          ((k : ℝ) * ((w : ℝ) - r) * ((n : ℝ) - w - r)) * hahnQCoeff n w k r := by
+      rw [hahnQCoeff, hahnQCoeff, pow_succ, hW, nat_choose_pred_succ_div hrlt,
+        show n + 1 - (k - 1) = (n + 1 - k) + 1 by omega, nat_choose_succ_succ_div (n + 1 - k) r,
+        Nat.cast_sub (by omega : k ≤ n + 1)]
+      push_cast
+      field_simp [hk0, hwr, hnwr]
+      ring
+    rw [hahnQCoeff_succ_r hk hrlt.le hrw hw, hC_sub, hahnB, hahnC, ite_eq_right (by omega : k ≠ 0)]
+    rcases hk.eq_or_lt with rfl | hklt
+    · simp only [hahnA, sub_self, mul_zero, zero_mul, neg_zero, zero_div]
+      field_simp [hk0, hwr, hnwr, hd1, hd3]
+      ring
+    · have hd2 : (n : ℝ) - (k : ℝ) * 2 ≠ 0 := by cast_linarith
+      rw [hA_sub hklt, hahnA]
+      field_simp [hk0, hn1k, hwr, hnwr, hd1, hd2, hd3]
+      ring
 
-/-- Solving for the diagonal and backward three-term coefficients `(b, c)` from evaluations at `0`
-and `1`, once the forward coefficient `a = hahnA n w k` is known. -/
-private theorem hahnQNorm_three_term_bc {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ w) (hw : 2 * w ≤ n)
-    {b c : ℝ} (h0 : hahnA n w k + b + c = 0)
-    (h1 : (hahnQNorm n w k).eval 1 =
-      hahnA n w k * (hahnQNorm n w (k + 1)).eval 1 + b * (hahnQNorm n w k).eval 1 +
-        c * (hahnQNorm n w (k - 1)).eval 1) :
-    c = hahnC n w k ∧ b = hahnB n w k := by
-  have hmul : (c - hahnC n w k) * ((hahnQNorm n w (k - 1)).eval 1 - (hahnQNorm n w k).eval 1) =
-      0 := by
-    linear_combination -h1 - (hahnQNorm n w k).eval 1 * h0 + hahnQNorm_eval_one_recurrence hk1 hk hw
-  have hc : c = hahnC n w k :=
-    sub_eq_zero.mp ((mul_eq_zero.mp hmul).resolve_right (hahnQNorm_eval_one_diff_ne_zero hk1 hk hw))
-  refine ⟨hc, ?_⟩
-  rw [hahnB]
-  linarith only [h0, hc]
-
-/-- In any Hahn expansion of `X * q_k` on the discrete grid `0 ≤ i ≤ w`, all coefficients of
-degree `r < k - 1` vanish by discrete orthogonality. -/
-private theorem hahnQNorm_X_mul_coeff_eq_zero {n w k M r : ℕ} (hk : k ≤ w) (hM : M ≤ w)
-    (hr : r ≤ M) (hrk : r < k - 1) (hw : 2 * w ≤ n) {c : ℕ → ℝ}
-    (hf : ∀ i ∈ range (w + 1), (i : ℝ) * (hahnQNorm n w k).eval (i : ℝ) =
-      ∑ m ∈ range (M + 1), c m * (hahnQNorm n w m).eval (i : ℝ)) :
-    c r = 0 := by
-  have horth : ∑ i ∈ range (w + 1), hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
-      (hahnQNorm n w r).eval (i : ℝ) = 0 :=
-    (sum_congr rfl fun i _ => by
-      simp only [eval_mul, eval_X]
-      ring).trans (sum_hahnWeight_mul_hahnQNorm_mul_poly_eq_zero (P := X * hahnQNorm n w r) hk hw
-        (by
-          have : (hahnQNorm n w r).natDegree = r := by grind
-          nat_degree))
-  have hinner : ∑ i ∈ range (w + 1), hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
-      (hahnQNorm n w r).eval (i : ℝ) =
-      c r * ∑ i ∈ range (w + 1), hahnWeight n w i * ((hahnQNorm n w r).eval (i : ℝ)) ^ 2 := by
-    have h1 : ∑ i ∈ range (w + 1), hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
-          (hahnQNorm n w r).eval (i : ℝ) =
-        ∑ m ∈ range (M + 1), c m * ∑ i ∈ range (w + 1), hahnWeight n w i *
-          (hahnQNorm n w m).eval (i : ℝ) * (hahnQNorm n w r).eval (i : ℝ) := by
-      rw [sum_congr rfl fun i hi => by rw [hf i hi]]
-      sum_ring
-    rw [h1, sum_eq_single r]
-    · sum_ring
-    · intro m hm hmr
-      have := mem_range.mp hm
-      rw [sum_hahnWeight_mul_hahnQNorm_ne (by omega) (by omega) hw hmr, mul_zero]
-    · exact fun h => absurd (mem_range.mpr (by omega)) h
-  rw [horth] at hinner
-  exact (mul_eq_zero.mp hinner.symm).resolve_right (sum_hahnWeight_mul_hahnQNorm_sq_pos n w r).ne'
-
-private theorem hahnQNorm_leadingCoeff_ratio {n w k : ℕ} (hk : k < w) (hw : 2 * w ≤ n) :
-    hahnA n w k * (hahnQNorm n w (k + 1)).leadingCoeff = (hahnQNorm n w k).leadingCoeff := by
-  rw [leadingCoeff_hahnQNorm hk hw, leadingCoeff_hahnQNorm hk.le hw, hahnA]
-  have h1 := nat_choose_succ_cast w k hk
-  have h2 := nat_choose_succ_cast (n - w) k (by omega)
-  have h3 := nat_choose_succ_cast (n - k) k (by omega)
-  have h4 := nat_choose_succ_left_cast (n - k) k (by omega)
-  rw [Nat.cast_sub (by omega : w ≤ n)] at h2
-  rw [Nat.cast_sub (by omega : k ≤ n)] at h3 h4
-  rw [show n - k + 1 = n + 1 - k by omega] at h4
-  set d1 : ℝ := (n : ℝ) + 1 - 2 * k
-  set d2 : ℝ := (n : ℝ) - 2 * k
-  have _ : 0 < d1 := by cast_linarith
-  have _ : 0 < d2 := by cast_linarith
-  have _ := choose_cast_pos hk.le
-  have _ := choose_cast_pos (show k ≤ n - w by omega)
-  have _ := choose_cast_pos hk
-  have _ := choose_cast_pos (show k + 1 ≤ n - w by omega)
-  have _ : (0 : ℝ) < k.factorial := Nat.cast_pos.mpr (Nat.factorial_pos k)
-  rw [show n + 1 - (k + 1) = n - k by omega, Nat.factorial_succ, Nat.cast_mul, Nat.cast_add,
-    Nat.cast_one, pow_succ]
-  field_simp
-  dsimp only [d1, d2]
-  linear_combination
-    -((n : ℝ) + 1 - k) * ((n - k).choose (k + 1) : ℝ) * ((n : ℝ) - w - k) * ((n - w).choose k : ℝ) *
-        h1 -
-    ((n : ℝ) + 1 - k) * ((n - k).choose (k + 1) : ℝ) * (w.choose (k + 1) : ℝ) * ((k : ℝ) + 1) * h2 +
-    ((n : ℝ) + 1 - k) * (w.choose (k + 1) : ℝ) * ((n - w).choose (k + 1) : ℝ) * ((k : ℝ) + 1) * h3 -
-    ((n : ℝ) - 2 * k) * (w.choose (k + 1) : ℝ) * ((n - w).choose (k + 1) : ℝ) * ((k : ℝ) + 1) * h4
-
-private theorem hahnQNorm_three_term {n w k : ℕ} (hk1 : 1 ≤ k) (hk : k < w) (hw : 2 * w ≤ n) :
+private theorem hahnQNorm_X_mul_eq {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w ≤ n) :
     X * hahnQNorm n w k =
-      C (hahnA n w k) * hahnQNorm n w (k + 1) +
+      (if k < w then C (hahnA n w k) * hahnQNorm n w (k + 1)
+       else C (((w : ℝ) + 1) * hahnQCoeff n w w w) * binomPoly ℝ (w + 1)) +
         C (hahnB n w k) * hahnQNorm n w k +
         C (hahnC n w k) * hahnQNorm n w (k - 1) := by
-  have hdeg : (X * hahnQNorm n w k).natDegree ≤ k + 1 := by
-    have : (hahnQNorm n w k).natDegree = k := by grind
-    nat_degree
-  obtain ⟨c, hc⟩ := exists_hahnQNorm_linear_comb hw (k + 1) hk (X * hahnQNorm n w k) hdeg
-  have hcr : ∀ r < k - 1, c r = 0 := fun r hr =>
-    hahnQNorm_X_mul_coeff_eq_zero hk.le hk (by omega) hr hw fun i _ => by
-      simpa [eval_sum_hahnQNorm] using congrArg (eval (i : ℝ)) hc
-  have h3 : X * hahnQNorm n w k =
-      C (c (k + 1)) * hahnQNorm n w (k + 1) + C (c k) * hahnQNorm n w k +
-        C (c (k - 1)) * hahnQNorm n w (k - 1) := by
-    rw [hc, sum_range_succ, sum_range_succ, ← Nat.sub_add_cancel hk1, sum_range_succ,
-      Nat.sub_add_cancel hk1,
-      sum_eq_zero fun r hr => by rw [hcr r (mem_range.mp hr), C_0, zero_mul], zero_add]
-    ring
-  have hc_top : c (k + 1) = hahnA n w k := by
-    have hlc := congrArg (fun p => p.coeff (k + 1)) h3
-    simp only [coeff_X_mul, coeff_add, coeff_C_mul,
-      coeff_eq_zero_of_natDegree_lt (show (hahnQNorm n w k).natDegree < k + 1 by grind),
-      coeff_eq_zero_of_natDegree_lt (show (hahnQNorm n w (k - 1)).natDegree < k + 1 by grind),
-      mul_zero, add_zero] at hlc
-    rw [show (hahnQNorm n w k).coeff k = (hahnQNorm n w k).leadingCoeff by
-        rw [leadingCoeff, natDegree_hahnQNorm hk.le hw],
-      show (hahnQNorm n w (k + 1)).coeff (k + 1) = (hahnQNorm n w (k + 1)).leadingCoeff by
-        rw [leadingCoeff, natDegree_hahnQNorm hk hw]] at hlc
-    exact mul_right_cancel₀ (leadingCoeff_ne_zero.mpr (hahnQNorm_ne_zero hk hw))
-      (hlc.symm.trans (hahnQNorm_leadingCoeff_ratio hk hw).symm)
-  obtain ⟨hc_bot, hc_mid⟩ := hahnQNorm_three_term_bc (b := c k) (c := c (k - 1)) hk1 hk.le hw
-    (by
-      have he0 := congrArg (eval 0) h3
-      simp only [eval_mul, eval_X, eval_add, eval_C, hahnQNorm_eval_zero, mul_one, hc_top] at he0
-      linarith only [he0])
-    (by simpa only [eval_mul, eval_X, one_mul, eval_add, eval_C, hc_top] using congrArg (eval 1) h3)
-  rw [h3, hc_top, hc_mid, hc_bot]
+  have htop : (if k < w then C (hahnA n w k) * hahnQNorm n w (k + 1)
+        else C (((w : ℝ) + 1) * hahnQCoeff n w w w) * binomPoly ℝ (w + 1)) =
+      C (((k : ℝ) + 1) * hahnQCoeff n w k k) * binomPoly ℝ (k + 1) +
+        ∑ j ∈ range (k + 1), C (hahnA n w k * hahnQCoeff n w (k + 1) j) * binomPoly ℝ j := by
+    split_ifs with hlt
+    · have h := hahnQCoeff_three_term hk le_rfl hlt hw
+      rw [hahnQCoeff_eq_zero (Nat.lt_succ_self k),
+        hahnQCoeff_eq_zero (show k - 1 < k + 1 by omega)] at h
+      rw [hahnQNorm, sum_range_succ, mul_add, mul_sum, add_comm, ← mul_assoc, ← C_mul]
+      exact congrArg₂ (· + ·) (congrArg (· * _) (congrArg C (by linarith)))
+        (sum_congr rfl fun _ _ => by rw [← mul_assoc, ← C_mul])
+    · obtain rfl : k = w := by omega
+      simp [hahnA]
+  have hL : X * hahnQNorm n w k =
+      C (((k : ℝ) + 1) * hahnQCoeff n w k k) * binomPoly ℝ (k + 1) +
+        ∑ r ∈ range k,
+          C (((r : ℝ) + 1) * (hahnQCoeff n w k r + hahnQCoeff n w k (r + 1))) *
+            binomPoly ℝ (r + 1) := by
+    rw [hahnQNorm, mul_sum,
+      sum_congr rfl fun j _ => show X * (C (hahnQCoeff n w k j) * binomPoly ℝ j) =
+          C (((j : ℝ) + 1) * hahnQCoeff n w k j) * binomPoly ℝ (j + 1) +
+          C ((j : ℝ) * hahnQCoeff n w k j) * binomPoly ℝ j by
+        rw [mul_left_comm, X_mul_binomPoly]
+        simp only [C_mul]
+        ring,
+      sum_add_distrib, sum_range_succ, sum_range_succ', Nat.cast_zero, zero_mul, C_0, zero_mul,
+      add_zero, add_comm _ (C _ * binomPoly ℝ (k + 1)), add_assoc, ← sum_add_distrib]
+    exact congrArg _ <| sum_congr rfl fun r _ => by
+      push_cast
+      simp only [C_add, C_mul]
+      ring
+  rw [hL, htop, show hahnQNorm n w (k - 1) =
+        ∑ j ∈ range (k + 1), C (hahnQCoeff n w (k - 1) j) * binomPoly ℝ j from
+      sum_subset (range_mono (by omega)) fun j _ hj => by
+        rw [hahnQCoeff_eq_zero (Nat.lt_of_not_ge fun h => hj (mem_range.mpr (by omega))),
+          C_0, zero_mul],
+    hahnQNorm, mul_sum, mul_sum, add_assoc, add_assoc, ← sum_add_distrib, ← sum_add_distrib,
+    sum_range_succ']
+  congr 1
+  simp only [hahnQCoeff_zero_right, binomPoly_zero, C_1, mul_one, ← C_add,
+    show hahnA n w k + (hahnB n w k + hahnC n w k) = 0 by simp only [hahnB]; ring, C_0, add_zero]
+  exact sum_congr rfl fun r hr => by
+    simp only [← mul_assoc, ← C_mul, ← add_mul, ← C_add, ← add_assoc,
+      hahnQCoeff_three_term hk (mem_range.mp hr).le ((mem_range.mp hr).trans_le hk) hw]
 
 private theorem sum_hahnWeight (n w : ℕ) (hw : w ≤ n) :
     ∑ i ∈ range (w + 1), hahnWeight n w i = (n.choose w : ℝ) := by
-  have hvan := Nat.add_choose_eq w (n - w) w
-  rw [Nat.add_sub_of_le hw, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk] at hvan
-  have hnat : ∑ i ∈ range (w + 1), w.choose i * (n - w).choose i = n.choose w := by
-    rw [hvan, ← sum_range_reflect (fun i => w.choose i * (n - w).choose (w - i)) (w + 1)]
-    refine sum_congr rfl fun i hi => ?_
-    have hiw : i ≤ w := Nat.lt_succ_iff.mp (mem_range.mp hi)
-    rw [show w + 1 - 1 - i = w - i by omega, Nat.sub_sub_self hiw, Nat.choose_symm hiw]
+  have hvan := Nat.add_choose_eq (n - w) w w
+  rw [Nat.sub_add_cancel hw, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk] at hvan
+  have hnat : ∑ i ∈ range (w + 1), w.choose i * (n - w).choose i = n.choose w :=
+    (sum_congr rfl fun i hi => by
+      rw [Nat.mul_comm, Nat.choose_symm (Nat.lt_succ_iff.mp (mem_range.mp hi))]).trans hvan.symm
   simpa only [hahnWeight, Nat.cast_sum, Nat.cast_mul] using congrArg (Nat.cast : ℕ → ℝ) hnat
 
 private theorem hahnMult_succ_mul_hahnC {n w k : ℕ} (hk : k < w) (hw : 2 * w ≤ n) :
     hahnMult n (k + 1) * hahnC n w (k + 1) = hahnMult n k * hahnA n w k := by
-  set d1 : ℝ := (n : ℝ) + 1 - 2 * (k : ℝ) with hd1_def
-  set d2 : ℝ := (n : ℝ) - 2 * (k : ℝ) with hd2_def
-  set d3 : ℝ := (n : ℝ) - 1 - 2 * (k : ℝ) with hd3_def
-  set n1k : ℝ := (n : ℝ) + 1 - (k : ℝ)
-  have hd1 : 0 < d1 := by cast_linarith
-  have hd2 : 0 < d2 := by cast_linarith
-  have hd3 : 0 < d3 := by cast_linarith
-  have hn1k : 0 < n1k := by cast_linarith
-  have hnat1 := nat_choose_succ_cast n k (by omega)
-  have hm2 : hahnMult n (k + 1) * ((k : ℝ) + 1) = d3 * (n.choose k : ℝ) := by
-    rw [hahnMult, ite_eq_right (by omega), Nat.add_sub_cancel, sub_mul]
-    linear_combination hnat1 - (n.choose k : ℝ) * hd3_def
-  rw [hahnMult_eq_choose (by omega : k ≤ n), hahnC, ite_eq_right (by omega), hahnA]
+  have hnk : (n : ℝ) - k ≠ 0 := by cast_linarith
+  have hn1k : (n : ℝ) + 1 - k ≠ 0 := by cast_linarith
+  have hd1 : (n : ℝ) + 1 - (k : ℝ) * 2 ≠ 0 := by cast_linarith
+  have hd2 : (n : ℝ) - (k : ℝ) * 2 ≠ 0 := by cast_linarith
+  have hd3 : (n : ℝ) - 1 - (k : ℝ) * 2 ≠ 0 := by cast_linarith
+  rw [hahnMult_eq_choose (by omega : k + 1 ≤ n), hahnMult_eq_choose (by omega : k ≤ n),
+    nat_choose_succ_div (by omega : k ≤ n), hahnC, ite_eq_right (Nat.succ_ne_zero k), hahnA]
   push_cast
-  rw [show (n : ℝ) + 2 - 2 * ((k : ℝ) + 1) = d2 by linarith,
-    show (n : ℝ) + 1 - 2 * ((k : ℝ) + 1) = d3 by linarith]
-  change _ * (-(((k : ℝ) + 1) * _ * _) / (d2 * d3)) = d1 / n1k * _ * (-(n1k * _ * _) / (d1 * d2))
-  field_simp
-  linear_combination -((w : ℝ) - k) * ((n : ℝ) - w - k) * hm2
-
-private theorem hahnQNorm_three_term_eval_self {n w : ℕ} (hw : 2 * w ≤ n)
-    {i : ℕ} (hi : i ≤ w) :
-    (i : ℝ) * (hahnQNorm n w w).eval (i : ℝ) =
-      hahnB n w w * (hahnQNorm n w w).eval (i : ℝ) +
-        hahnC n w w * (hahnQNorm n w (w - 1)).eval (i : ℝ) := by
-  rcases Nat.eq_zero_or_pos w with rfl | hw1
-  · simp [Nat.le_zero.mp hi, hahnB, hahnA]
-  have hV_ne : binomPoly ℝ (w + 1) ≠ 0 := fun h0 =>
-    Nat.factorial_ne_zero _ (by simpa [h0] using (leadingCoeff_binomPoly (K := ℝ) (w + 1)).symm)
-  let P : Polynomial ℝ := X * hahnQNorm n w w -
-    C ((X * hahnQNorm n w w).coeff (w + 1) / (binomPoly ℝ (w + 1)).leadingCoeff) *
-      binomPoly ℝ (w + 1)
-  obtain ⟨d, hd⟩ := exists_hahnQNorm_linear_comb hw w le_rfl P
-    (natDegree_sub_leading_le
-      (by
-        have : (hahnQNorm n w w).natDegree = w := by grind
-        nat_degree)
-      (natDegree_binomPoly (w + 1)) hV_ne)
-  have hP_eval : ∀ j ∈ range (w + 1), (j : ℝ) * (hahnQNorm n w w).eval (j : ℝ) =
-      ∑ m ∈ range (w + 1), d m * (hahnQNorm n w m).eval (j : ℝ) := fun j hj => by
-    have hPe : P.eval (j : ℝ) = (j : ℝ) * (hahnQNorm n w w).eval (j : ℝ) := by
-      simp [P, eval_binomPoly_natCast_of_charZero, Nat.choose_eq_zero_of_lt (mem_range.mp hj)]
-    rw [← hPe, hd, eval_sum_hahnQNorm]
-  have hd_zero : ∀ r < w - 1, d r = 0 := fun r hr =>
-    hahnQNorm_X_mul_coeff_eq_zero le_rfl le_rfl (by omega) hr hw hP_eval
-  have hP_two : ∀ j ∈ range (w + 1), (j : ℝ) * (hahnQNorm n w w).eval (j : ℝ) =
-      d w * (hahnQNorm n w w).eval (j : ℝ) + d (w - 1) * (hahnQNorm n w (w - 1)).eval (j : ℝ) :=
-    fun j hj => by
-      rw [hP_eval j hj, sum_range_succ, ← Nat.sub_add_cancel hw1, sum_range_succ,
-        Nat.sub_add_cancel hw1,
-        sum_eq_zero fun r hr => by rw [hd_zero r (mem_range.mp hr), zero_mul], zero_add]
-      ring
-  obtain ⟨hdc, hdb⟩ := hahnQNorm_three_term_bc (b := d w) hw1 le_rfl hw
-    (by
-      have := hP_two 0 (mem_range.mpr (Nat.succ_pos w))
-      simp only [Nat.cast_zero, hahnQNorm_eval_zero, mul_one] at this
-      rw [hahnA_self]
-      linarith)
-    (by
-      have := hP_two 1 (mem_range.mpr (by omega))
-      rw [hahnA_self, zero_mul, zero_add]
-      simpa only [Nat.cast_one, one_mul] using this)
-  simpa [hdb, hdc] using hP_two i (mem_range.mpr (Nat.lt_succ_of_le hi))
-
-private theorem sum_hahnWeight_mul_X_mul_hahnQNorm_eq_hahnC_mul_sq {n w k : ℕ} (hk : k < w)
-    (hw : 2 * w ≤ n) :
-    ∑ i ∈ range (w + 1),
-        hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
-          (hahnQNorm n w (k + 1)).eval (i : ℝ) =
-      hahnC n w (k + 1) *
-        ∑ i ∈ range (w + 1), hahnWeight n w i * ((hahnQNorm n w k).eval (i : ℝ)) ^ 2 := by
-  let q2 : Polynomial ℝ := if k + 1 < w then hahnQNorm n w (k + 2) else 0
-  have hev : ∀ i ∈ range (w + 1),
-      (i : ℝ) * (hahnQNorm n w (k + 1)).eval (i : ℝ) =
-        hahnA n w (k + 1) * q2.eval (i : ℝ) +
-          hahnB n w (k + 1) * (hahnQNorm n w (k + 1)).eval (i : ℝ) +
-          hahnC n w (k + 1) * (hahnQNorm n w k).eval (i : ℝ) := fun i hi => by
-    dsimp only [q2]
-    split_ifs with hlt
-    · simpa [Nat.succ_eq_add_one, Nat.add_sub_cancel] using
-        congrArg (eval (i : ℝ)) (hahnQNorm_three_term (Nat.succ_pos k) hlt hw)
-    · have hkw : k + 1 = w := by omega
-      simpa [← hkw] using
-        hahnQNorm_three_term_eval_self hw (Nat.lt_succ_iff.mp (mem_range.mp hi))
-  have h1 : ∑ i ∈ range (w + 1), hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
-        (hahnQNorm n w (k + 1)).eval (i : ℝ) =
-      hahnA n w (k + 1) * (∑ i ∈ range (w + 1), hahnWeight n w i * q2.eval (i : ℝ) *
-          (hahnQNorm n w k).eval (i : ℝ)) +
-        hahnB n w (k + 1) * (∑ i ∈ range (w + 1), hahnWeight n w i *
-          (hahnQNorm n w (k + 1)).eval (i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) +
-        hahnC n w (k + 1) * (∑ i ∈ range (w + 1), hahnWeight n w i *
-          ((hahnQNorm n w k).eval (i : ℝ)) ^ 2) := by
-    rw [show ∑ i ∈ range (w + 1), hahnWeight n w i * ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) *
-        (hahnQNorm n w (k + 1)).eval (i : ℝ) =
-      ∑ i ∈ range (w + 1), hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) *
-        ((i : ℝ) * (hahnQNorm n w (k + 1)).eval (i : ℝ)) by sum_ring,
-      sum_congr rfl fun i hi => by rw [hev i hi]]
-    sum_ring
-  have ha0 : ∑ i ∈ range (w + 1), hahnWeight n w i * q2.eval (i : ℝ) *
-      (hahnQNorm n w k).eval (i : ℝ) = 0 := by
-    dsimp only [q2]
-    split_ifs with hlt
-    · exact sum_hahnWeight_mul_hahnQNorm_ne hlt hk.le hw (by omega)
-    · simp
-  rw [h1, ha0, sum_hahnWeight_mul_hahnQNorm_ne hk hk.le hw (by omega)]
+  rw [show (n : ℝ) + 2 - 2 * ((k : ℝ) + 1) = (n : ℝ) - (k : ℝ) * 2 by ring,
+    show (n : ℝ) + 1 - 2 * ((k : ℝ) + 1) = (n : ℝ) - 1 - (k : ℝ) * 2 by ring,
+    show (n : ℝ) + 1 - ((k : ℝ) + 1) = (n : ℝ) - k by ring]
+  field_simp [hnk, hn1k, hd1, hd2, hd3]
   ring
 
 /-- Discrete squared norm of `hahnQNorm n w k`:
@@ -878,37 +627,44 @@ theorem sum_hahnWeight_mul_hahnQNorm_sq {n w k : ℕ} (hk : k ≤ w) (hw : 2 * w
   induction k with
   | zero => simp [sum_hahnWeight n w (by omega)]
   | succ k ih =>
-      have hk_lt : k < w := hk
-      have hrec : ∀ i : ℕ, (i : ℝ) * (hahnQNorm n w k).eval (i : ℝ) =
-          hahnA n w k * (hahnQNorm n w (k + 1)).eval (i : ℝ) +
-            hahnB n w k * (hahnQNorm n w k).eval (i : ℝ) +
-            hahnC n w k * (hahnQNorm n w (k - 1)).eval (i : ℝ) := fun i => by
-        rcases Nat.eq_zero_or_pos k with rfl | hkpos
-        · simpa using congrArg (eval (i : ℝ)) (hahnQNorm_three_term_zero (by omega) hw)
-        · simpa using congrArg (eval (i : ℝ)) (hahnQNorm_three_term hkpos hk_lt hw)
-      have hsq : hahnA n w k * ∑ i ∈ range (w + 1),
-            hahnWeight n w i * ((hahnQNorm n w (k + 1)).eval (i : ℝ)) ^ 2 =
+      let ip (p q : Polynomial ℝ) : ℝ :=
+        ∑ i ∈ range (w + 1), hahnWeight n w i * p.eval (i : ℝ) * q.eval (i : ℝ)
+      have horth (a b : ℕ) (ha : a ≤ w) (hb : b ≤ w) (hab : a ≠ b) :
+          ip (hahnQNorm n w a) (hahnQNorm n w b) = 0 :=
+        sum_hahnWeight_mul_hahnQNorm_ne ha hb hw hab
+      have hlin (p₁ p₂ p₃ q : Polynomial ℝ) (b c : ℝ) :
+          ip (p₁ + C b * p₂ + C c * p₃) q = ip p₁ q + b * ip p₂ q + c * ip p₃ q := by
+        sum_ring [ip, eval_add, eval_mul, eval_C]
+      have hC (a : ℝ) (p q : Polynomial ℝ) : ip (C a * p) q = a * ip p q := by
+        sum_ring [ip, eval_mul, eval_C]
+      have hR : ip (X * hahnQNorm n w (k + 1)) (hahnQNorm n w k) =
           hahnC n w (k + 1) * ((n.choose w : ℝ) / hahnMult n k) := by
-        rw [← ih hk_lt.le, ← sum_hahnWeight_mul_X_mul_hahnQNorm_eq_hahnC_mul_sq hk_lt hw]
-        have h1 : ∑ i ∈ range (w + 1), hahnWeight n w i *
-              ((i : ℝ) * (hahnQNorm n w k).eval (i : ℝ)) * (hahnQNorm n w (k + 1)).eval (i : ℝ) =
-            hahnA n w k * (∑ i ∈ range (w + 1), hahnWeight n w i *
-                ((hahnQNorm n w (k + 1)).eval (i : ℝ)) ^ 2) +
-              hahnB n w k * (∑ i ∈ range (w + 1), hahnWeight n w i *
-                (hahnQNorm n w k).eval (i : ℝ) * (hahnQNorm n w (k + 1)).eval (i : ℝ)) +
-              hahnC n w k * (∑ i ∈ range (w + 1), hahnWeight n w i *
-                (hahnQNorm n w (k - 1)).eval (i : ℝ) * (hahnQNorm n w (k + 1)).eval (i : ℝ)) := by
-          sum_ring [hrec]
-        rw [h1, sum_hahnWeight_mul_hahnQNorm_ne hk_lt.le hk hw (Nat.lt_succ_self k).ne,
-          sum_hahnWeight_mul_hahnQNorm_ne (by omega) hk hw (by omega)]
+        rw [hahnQNorm_X_mul_eq hk hw, Nat.add_sub_cancel, hlin,
+          horth (k + 1) k hk (by omega) (by omega),
+          (by sum_ring [ip] : ip (hahnQNorm n w k) (hahnQNorm n w k) = _).trans (ih (by omega)),
+          show ip (if k + 1 < w then C (hahnA n w (k + 1)) * hahnQNorm n w (k + 1 + 1)
+              else C (((w : ℝ) + 1) * hahnQCoeff n w w w) * binomPoly ℝ (w + 1))
+              (hahnQNorm n w k) = 0 by
+            split_ifs with hlt
+            · rw [hC, horth (k + 2) k hlt (by omega) (by omega), mul_zero]
+            · rw [hC, show ip (binomPoly ℝ (w + 1)) (hahnQNorm n w k) = 0 from
+                sum_eq_zero fun i hi => by
+                  simp [eval_binomPoly_natCast_of_charZero,
+                    Nat.choose_eq_zero_of_lt (mem_range.mp hi)], mul_zero]]
         ring
-      have hA_ne : hahnA n w k ≠ 0 := by grind
+      have hsq : ip (X * hahnQNorm n w k) (hahnQNorm n w (k + 1)) =
+          ip (X * hahnQNorm n w (k + 1)) (hahnQNorm n w k) := by sum_ring [ip, eval_mul, eval_X]
+      rw [hahnQNorm_X_mul_eq (by omega) hw, ite_eq_left (by omega : k < w), hlin, hC,
+        horth k (k + 1) (by omega) hk (by omega), horth (k - 1) (k + 1) (by omega) hk (by omega),
+        hR] at hsq
       have hm_ne : hahnMult n k ≠ 0 := by grind
-      have hm1_ne : hahnMult n (k + 1) ≠ 0 := by grind
-      have hrel := hahnMult_succ_mul_hahnC hk_lt hw
+      have _ : hahnMult n (k + 1) ≠ 0 := by grind
+      rw [show ∑ i ∈ range (w + 1), hahnWeight n w i * ((hahnQNorm n w (k + 1)).eval (i : ℝ)) ^ 2 =
+        ip (hahnQNorm n w (k + 1)) (hahnQNorm n w (k + 1)) by sum_ring [ip]]
       field_simp at hsq ⊢
-      refine mul_right_cancel₀ (mul_ne_zero hA_ne hm_ne) ?_
-      linear_combination hahnMult n (k + 1) * hsq + (n.choose w : ℝ) * hrel
+      refine mul_right_cancel₀ (mul_ne_zero (by grind : hahnA n w k ≠ 0) hm_ne) ?_
+      linear_combination hahnMult n (k + 1) * hsq +
+        (n.choose w : ℝ) * hahnMult_succ_mul_hahnC (by omega : k < w) hw
 
 /-- Normalized Hahn polynomials bundled as a `DiscreteThreeTermFamily w`. -/
 noncomputable def hahnFamily {n w : ℕ} (hw : 2 * w ≤ n) :
@@ -929,8 +685,9 @@ noncomputable def hahnFamily {n w : ℕ} (hw : 2 * w ≤ n) :
   dualWeight_pos := fun _ hk => by grind
   a_neg := fun _ hk => by grind
   c_neg := fun _ hk1 hk => hahnC_neg hk1 hk hw
-  three_term_zero := fun hw1 => hahnQNorm_three_term_zero hw1 hw
-  three_term := fun _ hk1 hk => hahnQNorm_three_term hk1 hk hw
+  three_term_zero := fun hw1 => by
+    simpa [show 0 < w by omega] using hahnQNorm_X_mul_eq (Nat.zero_le w) hw
+  three_term := fun _ _ hk => by simpa [hk] using hahnQNorm_X_mul_eq hk.le hw
   dualWeight_mul_c := fun _ hk => hahnMult_succ_mul_hahnC hk hw
 
 /-- The polynomial sequence of `hahnFamily hw` is `hahnQNorm n w`. -/

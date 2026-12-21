@@ -11,9 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.Code.Concatenation
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
-import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.Finset.Max
 
 /-!
 # The duplicated first-order Reed–Muller code used by HQC
@@ -134,10 +132,8 @@ def drmEncode (μ : ℕ) (m : RMMessage) : DRMWord μ :=
 
 /-- `RM.Encode` with zero slope is the constant sign word. -/
 @[simp]
-theorem rmEncode_zero_slope (b : Bool) : rmEncode ⟨b, 0⟩ = fun _ => b := by
-  funext x
-  simp only [rmEncode, hadamardCode_apply, zero_dotProduct]
-  exact Bool.xor_false b
+theorem rmEncode_zero_slope (b : Bool) : rmEncode ⟨b, 0⟩ = fun _ => b :=
+  funext fun _ => by simp [rmEncode, Bool.zero_eq_false]
 
 /-- The encoder is the Hadamard word shifted by the source byte's most significant bit. -/
 theorem rmEncode_eq_add_hadamardCode (m : RMMessage) :
@@ -146,13 +142,11 @@ theorem rmEncode_eq_add_hadamardCode (m : RMMessage) :
 
 /-- The 128 points of `RM(1, 7)`. -/
 theorem card_rmPoint : Fintype.card RMPoint = 128 := by
-  simp only [RMPoint, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  decide
+  simp [RMPoint]
 
 /-- A duplicated word has `128 * μ` bits. -/
 theorem card_drmWordIndex (μ : ℕ) : Fintype.card (Fin μ × RMPoint) = 128 * μ := by
-  rw [Fintype.card_prod, Fintype.card_fin, card_rmPoint]
-  omega
+  rw [Fintype.card_prod, Fintype.card_fin, card_rmPoint, mul_comm]
 
 /-- Duplication does not change the bit within any repeated block. -/
 @[simp]
@@ -185,24 +179,16 @@ def drmHadamardTransform : {n : ℕ} → (BitString n → ℤ) → BitString n �
 
 private theorem sum_bitString_succ {n : ℕ} (f : BitString (n + 1) → ℤ) :
     (∑ x, f x) = ∑ y : BitString n, (f (Fin.cons false y) + f (Fin.cons true y)) := by
-  calc
-    (∑ x, f x) = ∑ p : Bool × BitString n, f (Fin.cons p.1 p.2) := by
-      symm
-      exact Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (n + 1) => Bool) _ _ fun _ => rfl
-    _ = ∑ b : Bool, ∑ y : BitString n, f (Fin.cons b y) := Fintype.sum_prod_type _
-    _ = ∑ y : BitString n, (f (Fin.cons false y) + f (Fin.cons true y)) := by
-      rw [Fintype.sum_bool, sum_add_distrib, add_comm]
+  rw [← Fintype.sum_equiv (Fin.consEquiv fun _ : Fin (n + 1) => Bool) _ _ fun _ => rfl,
+    Fintype.sum_prod_type, Fintype.sum_bool, add_comm, ← sum_add_distrib]
+  rfl
 
 private theorem walshSign_cons {n : ℕ} (b c : Bool) (a x : BitString n) :
     walshSign (Fin.cons b a) (Fin.cons c x) =
       (if b && c then -1 else 1) * walshSign a x := by
-  have hdot : (Fin.cons b a) ⬝ᵥ (Fin.cons c x) = ((b && c) ^^ (a ⬝ᵥ x)) := by
-    simp only [dotProduct, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ,
-      Bool.mul_eq_and, Bool.add_eq_xor]
-  have hpow (q : Bool) : (if q then (-1 : ℤ) else 1) = (-1 : ℤ) ^ q.toNat := by
-    cases q <;> rfl
-  simpa only [walshSign, hdot, hpow] using
-    (neg_one_pow_toNat_xor (R := ℤ) (b && c) (a ⬝ᵥ x))
+  simp only [walshSign, dotProduct, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ,
+    Bool.mul_eq_and, Bool.add_eq_xor]
+  cases b <;> cases c <;> cases (∑ i, (a i && x i)) <;> rfl
 
 /-- The staged transform computes the direct Walsh correlation.  This pins the source's butterfly
 implementation to the mathematical transform used in the decoder proof. -/
@@ -210,18 +196,13 @@ theorem drmHadamardTransform_eq_sum {n : ℕ} (v : BitString n → ℤ) (a : Bit
     drmHadamardTransform v a = ∑ x, walshSign a x * v x := by
   induction n with
   | zero =>
-    rw [Fintype.sum_subsingleton _ a]
-    simp [drmHadamardTransform, walshSign, dotProduct]
+    simpa [drmHadamardTransform, walshSign, dotProduct] using
+      (Fintype.sum_subsingleton (fun x => walshSign a x * v x) a).symm
   | succ n ih =>
     rw [← Fin.cons_self_tail a]
-    cases a 0 <;>
-    · simp only [drmHadamardTransform, Fin.cons_zero, Fin.tail_cons, Bool.false_eq_true,
-        ite_false, ite_true]
-      rw [ih, sum_bitString_succ]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [walshSign_cons, Bool.and_false, Bool.and_true, Bool.false_eq_true, ite_true,
-        ite_false]
-      ring
+    cases a 0 <;> simp only [drmHadamardTransform, Fin.cons_zero, Fin.tail_cons,
+      Bool.false_eq_true, ite_false, ite_true, ih, sum_bitString_succ, walshSign_cons,
+      Bool.and_false, Bool.and_true] <;> exact sum_congr rfl fun _ _ => by ring
 
 /-- The corrected Walsh–Hadamard coefficient used by the source decoder.  The subtraction at
 the zero slope is line 15 of `dRM.Decode.Hadamard`. -/
@@ -229,47 +210,23 @@ def drmHadamardCoeff {μ : ℕ} (w : DRMWord μ) (a : RMPoint) : ℤ :=
   drmHadamardTransform (drmExpandAndSum w) a -
     if a = 0 then 64 * μ else 0
 
-private theorem walshSign_mul_toNat (p q : Bool) :
-    (if p then (-1 : ℤ) else 1) * q.toNat =
-      (if p ≠ q then (1 : ℤ) else 0) - p.toNat := by
-  cases p <;> cases q <;> decide
-
-private theorem card_dotProduct_eq_true (a : RMPoint) :
-    #{x | a ⬝ᵥ x = true} = if a = 0 then 0 else 64 := by
-  rcases eq_or_ne a 0 with rfl | ha
-  · simp [dotProduct]
-  · rw [ite_eq_right ha]
-    have h := two_mul_card_dotProduct_eq_true_add a
-    simp only [Fintype.card_fin, ha, ite_false] at h
-    omega
-
 /-- The corrected coefficient at `a` is the distance from the received word to the unsigned
 affine word of slope `a`, centered at half the duplicated block length. -/
 theorem drmHadamardCoeff_eq_hammingDist_sub {μ : ℕ} (w : DRMWord μ) (a : RMPoint) :
     drmHadamardCoeff w a =
       (hammingDist (drmEncode μ ⟨false, a⟩) w : ℤ) - 64 * μ := by
-  have hpoint (x : RMPoint) (r : Fin μ) :
-      walshSign a x * (w (r, x)).toNat =
-        (if drmEncode μ ⟨false, a⟩ (r, x) ≠ w (r, x) then (1 : ℤ) else 0) -
-          (a ⬝ᵥ x).toNat := by
-    simpa only [walshSign, drmEncode_apply, rmEncode, Bool.false_xor, hadamardCode_apply] using
-      walshSign_mul_toNat (a ⬝ᵥ x) (w (r, x))
-  have hraw :
-      (∑ x : RMPoint, walshSign a x * drmExpandAndSum w x) =
-        (hammingDist (drmEncode μ ⟨false, a⟩) w : ℤ) -
-          μ * #{x | a ⬝ᵥ x = true} := by
-    rw [hammingDist, ← Finset.sum_boole, Fintype.sum_prod_type]
-    simp only [drmExpandAndSum, mul_sum, hpoint, sum_sub_distrib]
-    rw [sum_comm (s := univ) (t := univ)]
-    congr 1
-    calc
-      (∑ x : RMPoint, ∑ _r : Fin μ, ((a ⬝ᵥ x).toNat : ℤ)) =
-          (μ : ℤ) * ∑ x : RMPoint, ((a ⬝ᵥ x).toNat : ℤ) := by
-            simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_sum]
-      _ = (μ : ℤ) * #{x | a ⬝ᵥ x = true} := by
-            rw [← Nat.cast_sum]
-            exact congrArg (fun n : ℕ => (μ : ℤ) * n) (weight_eq_sum_toNat (hadamardCode a)).symm
-  rw [drmHadamardCoeff, drmHadamardTransform_eq_sum, hraw, card_dotProduct_eq_true]
+  have hsum : (∑ x : RMPoint, walshSign a x * drmExpandAndSum w x) =
+      (hammingDist (drmEncode μ ⟨false, a⟩) w : ℤ) - μ * #{x | a ⬝ᵥ x = true} := by
+    have hμ (c : ℤ) : (μ : ℤ) * c = ∑ _r : Fin μ, c := by simp
+    rw [hammingDist, ← Finset.sum_boole (R := ℤ), ← Finset.sum_boole (R := ℤ),
+      Fintype.sum_prod_type_right, mul_sum, ← sum_sub_distrib]
+    simp only [drmExpandAndSum, mul_sum, hμ, ← sum_sub_distrib, walshSign, drmEncode_apply,
+      rmEncode, Bool.false_xor, hadamardCode_apply]
+    exact sum_congr rfl fun x _ => sum_congr rfl fun r _ => by
+      cases a ⬝ᵥ x <;> cases w (r, x) <;> decide
+  have hcard : #{x | a ⬝ᵥ x = true} = if a = 0 then 0 else 64 := by
+    grind [Fintype.card_fin 7 ▸ two_mul_card_dotProduct_eq_true_add a]
+  rw [drmHadamardCoeff, drmHadamardTransform_eq_sum, hsum, hcard]
   split_ifs <;> push_cast <;> ring
 
 /-- The largest absolute corrected Hadamard coefficient. -/
@@ -304,17 +261,13 @@ including when other slopes tie it. -/
 theorem drmFindPeak_eq_zero_of_max {μ : ℕ} (w : DRMWord μ)
     (hmax : ∀ a, (drmHadamardCoeff w a).natAbs ≤ (drmHadamardCoeff w 0).natAbs) :
     drmFindPeak w = 0 := by
-  have hpeakMagnitude : drmPeakMagnitude w = (drmHadamardCoeff w 0).natAbs :=
-    le_antisymm (max'_le _ _ _ (forall_mem_image.2 fun a _ => hmax a))
-      (le_max' _ _ (mem_image_of_mem (fun a => (drmHadamardCoeff w a).natAbs) (mem_univ 0)))
-  have hzeroFin : BitString.equivFin 7 (0 : RMPoint) = 0 :=
-    Fin.eq_of_val_eq (BitString.val_equivFin_false 7)
-  have hmemZero : (0 : Fin (2 ^ 7)) ∈ (drmPeakSlopes w).image (BitString.equivFin 7) :=
-    hzeroFin ▸ mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ _, hpeakMagnitude.symm⟩)
-  have hmin : ((drmPeakSlopes w).image (BitString.equivFin 7)).min'
-      ((drmPeakSlopes_nonempty w).image _) = 0 :=
-    Fin.eq_of_val_eq (Nat.eq_zero_of_le_zero (Fin.le_iff_val_le_val.mp (min'_le _ _ hmemZero)))
-  rw [drmFindPeak, hmin, ← hzeroFin, Equiv.symm_apply_apply]
+  have h0 : BitString.equivFin 7 (0 : RMPoint) = 0 := Fin.ext (BitString.val_equivFin_false 7)
+  have hmem : (0 : Fin 128) ∈ (drmPeakSlopes w).image (BitString.equivFin 7) :=
+    h0 ▸ mem_image_of_mem _ (mem_filter.2 ⟨mem_univ _,
+      (le_antisymm (max'_le _ _ _ (forall_mem_image.2 fun a _ => hmax a))
+        (le_max' _ _ (mem_image_of_mem (fun a => (drmHadamardCoeff w a).natAbs)
+          (mem_univ 0)))).symm⟩)
+  rw [drmFindPeak, le_antisymm (min'_le _ _ hmem) (Fin.zero_le _), ← h0, Equiv.symm_apply_apply]
 
 /-- The selected peak has coefficient magnitude at least that of every slope. -/
 theorem drmHadamardCoeff_natAbs_le_findPeak {μ : ℕ} (w : DRMWord μ) (a : RMPoint) :
@@ -322,23 +275,17 @@ theorem drmHadamardCoeff_natAbs_le_findPeak {μ : ℕ} (w : DRMWord μ) (a : RMP
   (le_max' _ _ (mem_image_of_mem _ (mem_univ a))).trans_eq
     (mem_filter.mp (drmFindPeak_mem_peakSlopes w)).2.symm
 
-private theorem drmEncode_true_eq_not (μ : ℕ) (a : RMPoint) :
-    drmEncode μ ⟨true, a⟩ = fun i => !drmEncode μ ⟨false, a⟩ i := by
-  funext i
-  simp [drmEncode, rmEncode]
-
 private theorem hammingDist_not_left_add {I : Type*} [Fintype I] (f g : I → Bool) :
     hammingDist (fun i => !f i) g + hammingDist f g = Fintype.card I := by
-  have hcomplement : (fun i => !f i) + g = fun i => !((f + g) i) := funext fun i => by
-    simp only [Pi.add_apply, Bool.add_eq_xor]
-    cases f i <;> cases g i <;> decide
-  rw [hammingDist_eq_weight_add, hammingDist_eq_weight_add, hcomplement]
-  exact weight_not_add (f + g)
+  have hnot : ∀ a b : Bool, (!a ≠ b) ↔ (a = b) := by decide
+  simpa [hammingDist, hnot] using card_filter_eq_add_hammingDist f g
 
 private theorem hammingDist_drmEncode_true_add_false {μ : ℕ} (w : DRMWord μ) (a : RMPoint) :
     hammingDist (drmEncode μ ⟨true, a⟩) w +
         hammingDist (drmEncode μ ⟨false, a⟩) w = 128 * μ := by
-  rw [drmEncode_true_eq_not, hammingDist_not_left_add, card_drmWordIndex]
+  rw [show drmEncode μ ⟨true, a⟩ = fun i => !drmEncode μ ⟨false, a⟩ i from
+      funext fun _ => by simp [drmEncode, rmEncode],
+    hammingDist_not_left_add, card_drmWordIndex]
 
 /-- At the encoded slope, the corrected coefficient is `-64 * μ` for a clear source sign bit and
 `64 * μ` for a set sign bit.  This pins the source decoder's coefficient-sign convention. -/
@@ -347,104 +294,66 @@ theorem drmHadamardCoeff_encode (μ : ℕ) (m : RMMessage) :
       if m.sign then (64 * μ : ℤ) else -(64 * μ : ℤ) := by
   rcases m with ⟨b, a⟩
   have htotal := hammingDist_drmEncode_true_add_false (drmEncode μ ⟨true, a⟩) a
-  rw [drmHadamardCoeff_eq_hammingDist_sub]
-  cases b <;> simp only [Bool.false_eq_true, ite_false, ite_true, hammingDist_self, zero_add]
-    at htotal ⊢ <;> omega
-
-private theorem hammingDist_chosenSign_add_natAbs {μ : ℕ} (w : DRMWord μ) (a : RMPoint) :
-    hammingDist (drmEncode μ ⟨0 < drmHadamardCoeff w a, a⟩) w +
-        (drmHadamardCoeff w a).natAbs = 64 * μ := by
-  have hcoeff := drmHadamardCoeff_eq_hammingDist_sub w a
-  have htotal := hammingDist_drmEncode_true_add_false w a
-  by_cases hpos : 0 < drmHadamardCoeff w a <;>
-    simp only [hpos, decide_true, decide_false] <;> omega
+  cases b <;> simp [drmHadamardCoeff_eq_hammingDist_sub] at htotal ⊢
+  omega
 
 /-- The source's deterministic best-effort duplicated Reed–Muller decoder. -/
 def drmDecode {μ : ℕ} (w : DRMWord μ) : RMMessage :=
   let a := drmFindPeak w
   ⟨0 < drmHadamardCoeff w a, a⟩
 
-private theorem hammingDist_chosenSign_le {μ : ℕ} (w : DRMWord μ) (m : RMMessage) :
-    hammingDist (drmEncode μ ⟨0 < drmHadamardCoeff w m.slope, m.slope⟩) w ≤
-      hammingDist (drmEncode μ m) w := by
-  rcases m with ⟨b, a⟩
-  have hcoeff := drmHadamardCoeff_eq_hammingDist_sub w a
-  have htotal := hammingDist_drmEncode_true_add_false w a
-  cases b <;> by_cases hpos : 0 < drmHadamardCoeff w a <;>
-    simp only [hpos, decide_true, decide_false] <;> omega
-
 /-- The source decoder chooses a nearest duplicated Reed–Muller codeword.  Its strict peak update
 fixes one deterministic member when several messages are tied. -/
 theorem drmDecode_isNearestDecoder (μ : ℕ) :
-    BitString.IsNearestDecoder (drmEncode μ) drmDecode := fun w m => by
-  dsimp only [drmDecode]
-  linarith [hammingDist_chosenSign_add_natAbs w (drmFindPeak w),
-    drmHadamardCoeff_natAbs_le_findPeak w m.slope, hammingDist_chosenSign_add_natAbs w m.slope,
-    hammingDist_chosenSign_le w m]
+    BitString.IsNearestDecoder (drmEncode μ) drmDecode := fun w ⟨b, a⟩ => by
+  have := drmHadamardCoeff_eq_hammingDist_sub w (drmFindPeak w)
+  have := hammingDist_drmEncode_true_add_false w (drmFindPeak w)
+  have := drmHadamardCoeff_eq_hammingDist_sub w a
+  have := hammingDist_drmEncode_true_add_false w a
+  have := drmHadamardCoeff_natAbs_le_findPeak w a
+  by_cases hpos : 0 < drmHadamardCoeff w (drmFindPeak w) <;> cases b <;>
+    simp only [drmDecode, hpos, decide_true, decide_false] <;> omega
 
-@[simp] private theorem rmEncode_false (a : RMPoint) :
-    rmEncode ⟨false, a⟩ = hadamardCode a :=
-  funext fun _ => Bool.false_xor _
-
-private theorem rmEncode_true (a : RMPoint) :
-    rmEncode ⟨true, a⟩ = fun x => !hadamardCode a x :=
-  funext fun x => Bool.true_xor (hadamardCode a x)
-
-private theorem two_mul_hammingDist_rmEncode_of_slope_ne (b c : Bool) {a a' : RMPoint}
-    (haa' : a ≠ a') :
-    2 * hammingDist (rmEncode ⟨b, a⟩) (rmEncode ⟨c, a'⟩) = 128 := by
-  have hhalf : 2 * hammingDist (hadamardCode a) (hadamardCode a') = 128 := by
-    simpa [Fintype.card_fin] using two_mul_hammingDist_hadamardCode haa'
-  have hnot1 := card_rmPoint ▸ hammingDist_not_left_add (hadamardCode a) (hadamardCode a')
-  have hnot2 : hammingDist (hadamardCode a) (fun x => !hadamardCode a' x) +
-      hammingDist (hadamardCode a) (hadamardCode a') = 128 := by
-    simpa only [hammingDist_comm, card_rmPoint] using
-      hammingDist_not_left_add (hadamardCode a') (hadamardCode a)
-  cases b <;> cases c <;> simp only [rmEncode_false, rmEncode_true, hammingDist_not] <;> omega
+private theorem hammingDist_rmEncode (m m' : RMMessage) :
+    hammingDist (rmEncode m) (rmEncode m') =
+      if m.slope = m'.slope then (if m.sign = m'.sign then 0 else 128) else 64 := by
+  rcases m, m' with ⟨⟨b, a⟩, ⟨b', a'⟩⟩
+  rw [← hammingDist_add_left (fun _ => b'),
+    show (fun _ => b') + rmEncode ⟨b, a⟩ =
+        if b = b' then hadamardCode a else fun x => !hadamardCode a x from
+      funext fun _ => by cases b <;> cases b' <;> simp [rmEncode, Bool.add_eq_xor],
+    show (fun _ => b') + rmEncode ⟨b', a'⟩ = hadamardCode a' from
+      funext fun _ => by cases b' <;> simp [rmEncode, Bool.add_eq_xor]]
+  have hnot := card_rmPoint ▸ hammingDist_not_left_add (hadamardCode a) (hadamardCode a')
+  rcases eq_or_ne a a' with rfl | ha
+  · split_ifs <;> simp_all
+  · grind [Fintype.card_fin 7 ▸ two_mul_hammingDist_hadamardCode ha]
 
 /-- Distinct affine `RM(1, 7)` messages have Hamming distance at least `64`. -/
 theorem sixtyFour_le_hammingDist_rmEncode {m m' : RMMessage} (hmm' : m ≠ m') :
     64 ≤ hammingDist (rmEncode m) (rmEncode m') := by
   rcases m, m' with ⟨⟨b, a⟩, ⟨b', a'⟩⟩
-  by_cases haa' : a = a'
-  · subst a'
-    have htot : hammingDist (rmEncode ⟨true, a⟩) (rmEncode ⟨false, a⟩) = 128 := by
-      simpa [rmEncode_true, rmEncode_false, card_rmPoint] using
-        hammingDist_not_left_add (hadamardCode a) (hadamardCode a)
-    cases b <;> cases b' <;> simp_all [hammingDist_comm]
-  · have := two_mul_hammingDist_rmEncode_of_slope_ne b b' haa'
-    omega
+  rw [hammingDist_rmEncode]
+  split_ifs <;> simp_all
 
 /-- Duplication multiplies the inner Reed–Muller distance by its parameter `μ`. -/
 theorem hammingDist_drmEncode (μ : ℕ) (m m' : RMMessage) :
     hammingDist (drmEncode μ m) (drmEncode μ m') =
-      μ * hammingDist (rmEncode m) (rmEncode m') := by
-  change hammingDist (concat rmEncode (fun _ : Fin μ => m))
-      (concat rmEncode (fun _ : Fin μ => m')) = _
-  simp [hammingDist_concat]
+      μ * hammingDist (rmEncode m) (rmEncode m') :=
+  (hammingDist_concat rmEncode (fun _ : Fin μ => m) (fun _ => m')).trans (by simp)
 
 /-- Messages with distinct slopes are exactly `64 * μ` bits apart, independently of their sign
 bits.  Thus the lower bound is attained for every positive multiplicity. -/
 theorem hammingDist_drmEncode_of_slope_ne (μ : ℕ) {m m' : RMMessage}
     (hslopes : m.slope ≠ m'.slope) :
     hammingDist (drmEncode μ m) (drmEncode μ m') = 64 * μ := by
-  rcases m, m' with ⟨⟨b, a⟩, ⟨b', a'⟩⟩
-  rw [hammingDist_drmEncode]
-  nlinarith [two_mul_hammingDist_rmEncode_of_slope_ne b b' hslopes]
+  rw [hammingDist_drmEncode, hammingDist_rmEncode, ite_eq_right hslopes, mul_comm]
 
 /-- Distinct messages in the multiplicity-`μ` code are at distance at least `64 * μ`. -/
 theorem sixtyFour_mul_le_hammingDist_drmEncode (μ : ℕ) {m m' : RMMessage} (hmm' : m ≠ m') :
-    64 * μ ≤ hammingDist (drmEncode μ m) (drmEncode μ m') := by
-  rw [hammingDist_drmEncode, mul_comm μ]
-  exact Nat.mul_le_mul_right μ (sixtyFour_le_hammingDist_rmEncode hmm')
-
-private theorem hammingDist_drmEncode_add (μ : ℕ) (m : RMMessage) (error : DRMWord μ) :
-    hammingDist (drmEncode μ m) (drmEncode μ m + error) = weight error := by
-  calc
-    hammingDist (drmEncode μ m) (drmEncode μ m + error) =
-        hammingDist (drmEncode μ m + 0) (drmEncode μ m + error) := by rw [add_zero]
-    _ = hammingDist 0 error := hammingDist_add_left _ _ _
-    _ = weight error := by rw [hammingDist_eq_weight_add, zero_add]
+    64 * μ ≤ hammingDist (drmEncode μ m) (drmEncode μ m') :=
+  (hammingDist_drmEncode μ m m').symm ▸ mul_comm 64 μ ▸
+    Nat.mul_le_mul_left μ (sixtyFour_le_hammingDist_rmEncode hmm')
 
 /-- **Unique decoding below half distance.**  The actual HQC duplicated Reed–Muller decoder
 recovers a message after adding any error word whose weight `e` satisfies `2 * e < 64 * μ`. -/
@@ -453,7 +362,7 @@ theorem drmDecode_add_eq_of_two_mul_weight_lt {μ : ℕ} (m : RMMessage) (error 
     drmDecode (drmEncode μ m + error) = m :=
   (drmDecode_isNearestDecoder μ).eq_of_hammingDist_le
     (fun _ ha => herror.trans_le (sixtyFour_mul_le_hammingDist_drmEncode μ ha.symm))
-    (hammingDist_drmEncode_add μ m error).le
+    (by simp [hammingDist_eq_weight_add])
 
 /-- For every positive multiplicity, decoding is a left inverse to duplicated encoding. -/
 theorem drmDecode_leftInverse {μ : ℕ} (hμ : 0 < μ) :
