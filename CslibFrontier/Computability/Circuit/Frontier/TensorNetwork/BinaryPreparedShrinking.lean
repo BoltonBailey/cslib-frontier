@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryAddressedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalArguments
 
 /-!
 # Prepare a selected shrinking summand from its fixed hidden assignment
@@ -211,5 +212,15 @@ noncomputable def preparedTerm :
   mapValue_eq v := by exact preparedMapLabels_correct step N term v S grid
   prepare v := step.prepareWord N term v S grid
   correct v := by exact step.tensor_eq_preparedChoices N term v
+
+/-- Each old tensor in the ownership fiber keeps both kinds of original port records.
+The selected entry reads the full word of the callback, including its dependent width. -/
+noncomputable def originalPorts : OriginalPortRecords (step.preparedTerm N term S grid) where
+  key := step.halfKey
+  read_at v h _ u s := by
+    let args := h.1 (step.fiberEquiv v u)
+    cases s with
+    | inl i => exact congrArg some (step.originalArguments_departure v N u args i).symm
+    | inr i => exact congrArg some (step.originalArguments_arrival v N u args i).symm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
