@@ -13,9 +13,6 @@ public import CslibFrontier.DataStructure.Dictionary.Minimap
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
 
@@ -240,11 +237,9 @@ redundancy ratio. -/
 private theorem le_redundancyRatio {n R a : ℕ} (ha : 0 < a)
     (haM : a ≤ max minRedundancyRatio (2 ^ Nat.logStar n)) (hn : a ≤ n) :
     a ≤ redundancyRatio n R := by
-  have h1 := Nat.div_le_div_left (a := n) haM ha
-  have h2 : 1 ≤ n / a := (Nat.le_div_iff_mul_le ha).mpr (by omega)
-  dsimp only [redundancyRatio, effRedundancy]
-  rw [Nat.le_div_iff_mul_le (by positivity), mul_comm, ← Nat.le_div_iff_mul_le ha]
-  omega
+  rw [redundancyRatio, Nat.le_div_iff_mul_le (by omega), mul_comm, ← Nat.le_div_iff_mul_le ha]
+  grind [effRedundancy, Nat.div_le_div_left (a := n) haM ha,
+    (Nat.le_div_iff_mul_le ha).mpr (by omega : 1 * a ≤ n)]
 
 theorem minRedundancyRatio_le_redundancyRatio {n R : ℕ} (hn : minRedundancyRatio ≤ n) :
     minRedundancyRatio ≤ redundancyRatio n R :=
@@ -264,21 +259,12 @@ private theorem treeDepthAux_le (U r cur fuel : ℕ) :
 private theorem iterLog_treeDepthAux_le {U r cur fuel : ℕ}
     (hend : Nat.iterLog (cur + fuel) U ≤ max (4 * r) 1) :
     Nat.iterLog (treeDepthAux U r cur fuel) U ≤ max (4 * r) 1 := by
-  fun_induction treeDepthAux U r cur fuel with
-  | case1 => simpa only [Nat.add_zero] using hend -- fuel exhausted
-  | case2 _ _ hle => exact hle.trans (le_max_left _ _) -- iterLog cur U ≤ 4 * r: stop at cur
-  -- iterLog cur U > 4 * r: try cur + 1
-  | case3 _ _ _ ih => exact ih (by rwa [Nat.add_right_comm, Nat.add_assoc])
+  fun_induction treeDepthAux U r cur fuel <;> grind
 
 private theorem lt_iterLog_of_lt_treeDepthAux {U r cur fuel ℓ : ℕ}
     (hlo : cur ≤ ℓ) (hlt : ℓ < treeDepthAux U r cur fuel) :
     4 * r < Nat.iterLog ℓ U := by
-  fun_induction treeDepthAux U r cur fuel with
-  | case3 cur _ hgt' ih => -- iterLog cur U > 4 * r: try cur + 1
-    rcases eq_or_lt_of_le hlo with rfl | hgt
-    · exact not_le.mp hgt'
-    · exact ih (Nat.succ_le_of_lt hgt) hlt
-  | _ => omega -- fuel exhausted, or iterLog cur U ≤ 4 * r: stop at cur
+  fun_induction treeDepthAux U r cur fuel <;> grind
 
 theorem two_le_treeDepth (U r : ℕ) : 2 ≤ treeDepth U r :=
   le_treeDepthAux U r 2 _
@@ -288,9 +274,9 @@ theorem treeDepth_le (U r : ℕ) : treeDepth U r ≤ Nat.floorLogStar U + 2 :=
 
 theorem iterLog_treeDepth_le {U r : ℕ} (hr : 1 ≤ r) :
     Nat.iterLog (treeDepth U r) U ≤ 4 * r := by
-  have hend := (Nat.iterLog_anti_left U (Nat.le_add_left _ 2)).trans
+  have h := (Nat.iterLog_anti_left U (Nat.le_add_left _ 2)).trans
     (Nat.iterLog_floorLogStar_le_one U)
-  exact max_eq_left (by omega : 1 ≤ 4 * r) ▸ iterLog_treeDepthAux_le (hend.trans (le_max_right _ _))
+  exact max_eq_left (by omega : 1 ≤ 4 * r) ▸ iterLog_treeDepthAux_le (h.trans (le_max_right _ _))
 
 theorem lt_iterLog_of_lt_treeDepth {U r ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < treeDepth U r) :
     4 * r < Nat.iterLog ℓ U :=
@@ -361,12 +347,8 @@ def cumBranchBits (P : TreeSchedule) : ℕ → ℕ
 
 /-- Monotonicity of `TreeSchedule.cumBranchBits`. -/
 theorem cumBranchBits_mono {a b : ℕ} (h : a ≤ b) :
-    P.cumBranchBits a ≤ P.cumBranchBits b := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
-  clear h
-  induction d with
-  | zero => exact le_rfl
-  | succ d ih => exact ih.trans (Nat.le_add_right _ (P.branchBits (a + d)))
+    P.cumBranchBits a ≤ P.cumBranchBits b :=
+  monotone_nat_of_le_succ (fun _ => Nat.le_add_right _ _) h
 
 /-- Total number of level-`ℓ` nodes `N_ℓ = 2 ^ S_ℓ` across the forest. -/
 @[expose]
@@ -401,17 +383,15 @@ def waitCap (ℓ : ℕ) : ℕ :=
   2 * P.delta ℓ
 
 theorem nLow_pos {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) : 1 ≤ P.nLow ℓ := by
-  have := P.two_le_cap
   have := P.delta_lt_nFloor ℓ
-  grind
+  grind [P.two_le_cap]
 
 theorem nLow_le_nHigh (ℓ : ℕ) : P.nLow ℓ ≤ P.nHigh ℓ := by
   grind
 
 theorem nHigh_sub_nLow {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     P.nHigh ℓ - P.nLow ℓ = P.waitCap ℓ := by
-  have := P.delta_lt_nFloor ℓ h1 hℓ
-  grind
+  grind [P.delta_lt_nFloor ℓ h1 hℓ]
 
 /-- Quotient remainder bit-shift `I_ℓ - s_ℓ - I_{ℓ + 1}` on edge `ℓ → ℓ + 1`. -/
 @[expose, wram_arith]
@@ -431,9 +411,8 @@ def paddedUniv : ℕ :=
   P.branchFactor 0 * 2 ^ P.idBits 1 * P.quotOne
 
 theorem quotUniv_pos (ℓ : ℕ) : 1 ≤ P.quotUniv ℓ := by
-  fun_induction quotUniv P ℓ with
-  | case3 _ ih => exact Nat.mul_pos ih (Nat.two_pow_pos _) -- ℓ + 2
-  | _ => exact P.quotOne_pos -- ℓ = 0 or ℓ = 1
+  fun_induction quotUniv P ℓ <;>
+    first | exact P.quotOne_pos | exact Nat.mul_pos ‹_› (Nat.two_pow_pos _)
 
 theorem quotUniv_succ_of_pos {ℓ : ℕ} (h1 : 1 ≤ ℓ) :
     P.quotUniv (ℓ + 1) = P.quotUniv ℓ * 2 ^ P.remBits ℓ := by
@@ -443,26 +422,13 @@ theorem quotUniv_succ_of_pos {ℓ : ℕ} (h1 : 1 ≤ ℓ) :
 `1 ≤ ℓ ≤ depth`. -/
 theorem numNodes_mul_idUniv_mul_quotUniv {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     P.numNodes ℓ * 2 ^ P.idBits ℓ * P.quotUniv ℓ = P.paddedUniv := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h1
-  induction d with
-  | zero =>
-    simp [numNodes_succ, numNodes_zero, quotUniv, paddedUniv]
-  | succ d ih =>
-    have hstep := P.idBits_step_le (1 + d) (Nat.le_add_right 1 d) (by omega)
-    have hexp : P.idBits (1 + d + 1) + P.branchBits (1 + d) + P.remBits (1 + d) =
-        P.idBits (1 + d) := by wram_omega
-    calc P.numNodes (1 + (d + 1)) * 2 ^ P.idBits (1 + (d + 1)) * P.quotUniv (1 + (d + 1))
-        = (P.numNodes (1 + d) * 2 ^ P.branchBits (1 + d)) *
-            2 ^ P.idBits (1 + d + 1) *
-            (P.quotUniv (1 + d) * 2 ^ P.remBits (1 + d)) := by
-          rw [← Nat.add_assoc, numNodes_succ, branchFactor,
-            quotUniv_succ_of_pos P (Nat.le_add_right 1 d)]
-      _ = P.numNodes (1 + d) *
-            (2 ^ P.idBits (1 + d + 1) * 2 ^ P.branchBits (1 + d) * 2 ^ P.remBits (1 + d)) *
-            P.quotUniv (1 + d) := by ring
-      _ = P.numNodes (1 + d) * 2 ^ P.idBits (1 + d) * P.quotUniv (1 + d) := by
-          rw [← Nat.pow_add, ← Nat.pow_add, hexp]
-      _ = P.paddedUniv := ih (by omega) (by omega)
+  induction ℓ, h1 using Nat.le_induction with
+  | base => simp [numNodes_succ, numNodes_zero, quotUniv, paddedUniv]
+  | succ m hm ih =>
+    rw [numNodes_succ, branchFactor, quotUniv_succ_of_pos P hm, ← ih (by omega),
+      show P.idBits m = P.idBits (m + 1) + P.branchBits m + P.remBits m by
+        wram_omega [P.idBits_step_le m hm (by omega)]]
+    simp only [Nat.pow_add]; ring
 
 /-- Right-coordinate universe `T_ℓ` of the level-`ℓ` Feistel child router (`2 ^ I_1 * Q_1` at
 `ℓ = 0`, `2 ^ (I_ℓ - s_ℓ)` for `1 ≤ ℓ < depth`). -/
@@ -473,9 +439,8 @@ def routerRightUniv (ℓ : ℕ) : ℕ :=
 
 /-- Root router domain factorization `2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv`. -/
 theorem two_pow_branchBits_mul_routerRightUniv_zero :
-    2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv := by
-  dsimp only [routerRightUniv, paddedUniv, branchFactor]
-  rw [ite_eq_left rfl, Nat.mul_assoc]
+    2 ^ P.branchBits 0 * P.routerRightUniv 0 = P.paddedUniv :=
+  (Nat.mul_assoc _ _ _).symm
 
 /-- Right-coordinate universe `T'_ℓ` of the level-`ℓ` Feistel ID compressor (`Q_1` at `ℓ = 1`,
 `2 ^ (I_{ℓ - 1} - s_{ℓ - 1} - I_ℓ) = 2 ^ remBits (ℓ - 1)` for `2 ≤ ℓ ≤ depth`). -/
@@ -494,16 +459,11 @@ def tableCap (ℓ : ℕ) : ℕ :=
 /-- Product of node count and floor load is antitone along `i ≤ j ≤ depth`. -/
 theorem numNodes_mul_nFloor_antitone {i j : ℕ} (hij : i ≤ j) (hj : j ≤ P.depth) :
     P.numNodes j * P.nFloor j ≤ P.numNodes i * P.nFloor i := by
-  induction j with
-  | zero =>
-    obtain rfl := Nat.eq_zero_of_le_zero hij
-    exact le_rfl
-  | succ m ih =>
-    rcases Nat.eq_or_lt_of_le hij with rfl | hlt
-    · exact le_rfl
-    · rw [P.numNodes_succ, branchFactor, Nat.mul_assoc]
-      exact (Nat.mul_le_mul_left _ (P.nFloor_step_le m hj)).trans
-        (ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hj))
+  induction j, hij using Nat.le_induction with
+  | base => exact le_rfl
+  | succ m _ ih =>
+    rw [P.numNodes_succ, branchFactor, Nat.mul_assoc]
+    exact (Nat.mul_le_mul_left _ (P.nFloor_step_le m hj)).trans (ih (by omega))
 
 /-- Product of node count and floor load at any level `ℓ ≤ depth` is at most `cap`. -/
 theorem numNodes_mul_nFloor_le_cap {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
@@ -528,15 +488,13 @@ theorem numNodes_two_mul_nLow_two_le_cap : P.numNodes 2 * P.nLow 2 ≤ P.cap :=
 `B_ℓ * nLow (ℓ + 1) ≤ nLow ℓ` for `2 ≤ ℓ < depth`. -/
 theorem branchFactor_mul_nLow_succ_le_nLow {ℓ : ℕ} (h1 : 2 ≤ ℓ) (hlt : ℓ < P.depth) :
     P.branchFactor ℓ * P.nLow (ℓ + 1) ≤ P.nLow ℓ := by
-  have := P.inner_cap_le ℓ h1 hlt
-  grind [branchFactor]
+  grind [branchFactor, P.inner_cap_le ℓ h1 hlt]
 
 /-- Inner table capacity identity:
 `tableCap ℓ + B_ℓ * nLow (ℓ + 1) = nLow ℓ` for `2 ≤ ℓ < depth`. -/
 theorem tableCap_add_branchFactor_mul_nLow_succ {ℓ : ℕ} (h1 : 2 ≤ ℓ) (hlt : ℓ < P.depth) :
     P.tableCap ℓ + P.branchFactor ℓ * P.nLow (ℓ + 1) = P.nLow ℓ := by
-  have := P.branchFactor_mul_nLow_succ_le_nLow h1 hlt
-  grind
+  grind [P.branchFactor_mul_nLow_succ_le_nLow h1 hlt]
 
 scoped grind_pattern two_le_cap => self.cap
 scoped grind_pattern two_le_depth => self.depth
@@ -547,30 +505,20 @@ theorem leaf_add_inner_slots_eq :
     P.numNodes P.depth * P.nLow P.depth +
       ∑ ℓ ∈ Finset.Ico 2 P.depth, P.numNodes ℓ * P.tableCap ℓ =
       P.numNodes 2 * P.nLow 2 := by
-  have hgen : ∀ m, 2 ≤ m → m ≤ P.depth →
-      P.numNodes m * P.nLow m + ∑ ℓ ∈ Finset.Ico 2 m, P.numNodes ℓ * P.tableCap ℓ =
-        P.numNodes 2 * P.nLow 2 := by
-    intro m hm2 hm_le
-    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hm2
-    induction d with
-    | zero => simp
-    | succ d ih =>
-      have hcomb : P.numNodes (2 + d + 1) * P.nLow (2 + d + 1) +
-          P.numNodes (2 + d) * P.tableCap (2 + d) = P.numNodes (2 + d) * P.nLow (2 + d) := by
-        rw [numNodes_succ, Nat.mul_assoc, ← Nat.mul_add, add_comm (P.branchFactor (2 + d) * _),
-          P.tableCap_add_branchFactor_mul_nLow_succ (by omega) (by omega)]
-      rw [← Nat.add_assoc, Finset.sum_Ico_succ_top (by omega)]
-      linarith [ih (by omega) (by omega), hcomb]
-  exact hgen P.depth P.two_le_depth le_rfl
+  refine @Nat.le_induction 2 (fun m _ => m ≤ P.depth → P.numNodes m * P.nLow m +
+      ∑ ℓ ∈ Finset.Ico 2 m, P.numNodes ℓ * P.tableCap ℓ = P.numNodes 2 * P.nLow 2)
+    (fun _ => by simp) (fun k hk ih hm => ?_) P.depth P.two_le_depth le_rfl
+  rw [Finset.sum_Ico_succ_top hk, numNodes_succ, ← ih (by omega),
+    ← P.tableCap_add_branchFactor_mul_nLow_succ hk hm]
+  ring
 
 /-- Total value-slot conservation across leaf minimaps, inner tables, and the shared root value
 pool: `leafSlots + innerSlots + rootValPoolCap = cap` (`= n`). -/
 theorem total_value_slots_eq_cap :
     P.numNodes P.depth * P.nLow P.depth +
       (∑ ℓ ∈ Finset.Ico 2 P.depth, P.numNodes ℓ * P.tableCap ℓ) +
-      P.rootValPoolCap = P.cap := by
-  rw [P.leaf_add_inner_slots_eq]
-  exact Nat.add_sub_of_le P.numNodes_two_mul_nLow_two_le_cap
+      P.rootValPoolCap = P.cap :=
+  P.leaf_add_inner_slots_eq.symm ▸ Nat.add_sub_of_le P.numNodes_two_mul_nLow_two_le_cap
 
 /-- Probabilistic concentration readiness for `Claim 5.4` and `Lemma 5.3` across all levels of
 `P`. -/
@@ -598,29 +546,17 @@ theorem nHigh_one : P.nHigh 1 = P.nFloor 1 + P.delta 1 :=
 /-- `nFloor` is antitone along `i ≤ j ≤ depth`. -/
 theorem nFloor_antitone {i j : ℕ} (hij : i ≤ j) (hj : j ≤ P.depth) :
     P.nFloor j ≤ P.nFloor i := by
-  induction j with
-  | zero =>
-    obtain rfl := Nat.eq_zero_of_le_zero hij
-    exact le_rfl
-  | succ m ih =>
-    rcases Nat.eq_or_lt_of_le hij with rfl | hlt
-    · exact le_rfl
-    · have hstep := (Nat.le_mul_of_pos_left (P.nFloor (m + 1)) (Nat.two_pow_pos _)).trans
-        (P.nFloor_step_le m hj)
-      exact hstep.trans (ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hj))
+  induction j, hij using Nat.le_induction with
+  | base => exact le_rfl
+  | succ m _ ih =>
+    exact ((Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans (P.nFloor_step_le m hj)).trans
+      (ih (by omega))
 
 /-- Upper load threshold bound `P.nHigh ℓ ≤ 2 * P.nFloor ℓ` for all `ℓ ≤ depth`. -/
 theorem nHigh_le_two_mul_nFloor {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
     P.nHigh ℓ ≤ 2 * P.nFloor ℓ := by
-  by_cases h0 : ℓ = 0
-  · subst h0
-    dsimp only [nHigh]
-    rw [ite_eq_left rfl, P.nFloor_zero]
-    omega
-  · have hdl : P.delta ℓ < P.nFloor ℓ := P.delta_lt_nFloor ℓ (by omega) hℓ
-    dsimp only [nHigh]
-    rw [ite_eq_right h0]
-    omega
+  have := P.delta_lt_nFloor ℓ
+  grind [P.nFloor_zero]
 
 end TreeSchedule
 
@@ -633,18 +569,12 @@ def levelScale (U r k ℓ : ℕ) : ℕ :=
 
 theorem targetSize_eq_levelScale_pow {n U r k ℓ : ℕ} (h1 : 1 ≤ ℓ) :
     targetSize n U r k ℓ = (levelScale U r k ℓ) ^ 9 := by
-  dsimp only [targetSize, levelScale]
-  rw [ite_eq_right (by omega)]
-  split_ifs <;> rfl
+  grind [targetSize, levelScale]
 
 theorem r_le_levelScale {U r ℓ : ℕ} (h1 : 1 ≤ ℓ) (hU : 4 * r ≤ Nat.log 2 U) :
     r ≤ levelScale U r (treeDepth U r) ℓ := by
-  dsimp only [levelScale]
-  split_ifs with hlt
-  · rcases eq_or_lt_of_le h1 with rfl | hgt
-    · simpa only [Nat.iterLog_succ, Nat.iterLog_zero] using (by omega : r ≤ Nat.log 2 U)
-    · linarith [lt_iterLog_of_lt_treeDepth (Nat.succ_le_of_lt hgt) hlt]
-  · exact le_rfl
+  have := @lt_iterLog_of_lt_treeDepth U r ℓ
+  grind [levelScale, show Nat.iterLog 1 U = Nat.log 2 U from rfl]
 
 /-- Across all `0 ≤ ℓ < treeDepth U r`, consecutive target sizes shrink by at least `2 ^ 18`
 (`= 4 ^ 9`). -/
@@ -656,79 +586,58 @@ theorem two_pow_eighteen_mul_targetSize_succ_le {n U r ℓ : ℕ}
     let k := treeDepth U r
     2 ^ 18 * targetSize n U r k (ℓ + 1) ≤ targetSize n U r k ℓ := by
   intro k
-  have hk2 : 2 ≤ k := two_le_treeDepth U r
-  have hr256 : 256 ≤ r := hr
   rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
-  · dsimp only [targetSize]
-    rw [ite_eq_right (by omega), ite_eq_left (by omega), ite_eq_left rfl]
-    simpa only [Nat.iterLog_succ, Nat.iterLog_zero] using hn
-  · rw [targetSize_eq_levelScale_pow (by omega), targetSize_eq_levelScale_pow hpos]
-    change 4 ^ 9 * (levelScale U r k (ℓ + 1)) ^ 9 ≤ _
-    rw [← Nat.mul_pow]
+  · simpa only [targetSize, ↓reduceIte, Nat.zero_add, ite_eq_right one_ne_zero,
+      ite_eq_left (by grind [two_le_treeDepth U r] : 1 < k),
+      show Nat.iterLog 1 U = Nat.log 2 U from rfl] using hn
+  · rw [targetSize_eq_levelScale_pow (by omega), targetSize_eq_levelScale_pow hpos,
+      show 2 ^ 18 = 4 ^ 9 by decide, ← Nat.mul_pow]
     refine Nat.pow_le_pow_left ?_ 9
-    dsimp only [levelScale]
-    rw [ite_eq_left hlt]
-    by_cases hlt1 : ℓ + 1 < k
-    · rw [ite_eq_left hlt1]
-      set s := Nat.iterLog (ℓ + 1) U
-      have hs_gt : 4 * r < s := lt_iterLog_of_lt_treeDepth (by omega) hlt1
-      have hs_ge : 4 ≤ s := by omega
-      have h4s : 4 * s ≤ 2 ^ s := by nlinarith [Nat.sq_le_two_pow hs_ge]
-      refine h4s.trans (Nat.pow_log_le_self 2 fun h0 => ?_)
-      simp only [s, Nat.iterLog_succ, h0, Nat.log_zero_right] at hs_gt
-      omega
-    · rw [ite_eq_right hlt1]
-      rcases eq_or_lt_of_le (Nat.succ_le_of_lt hpos) with rfl | hgt
-      · simpa only [Nat.iterLog_succ, Nat.iterLog_zero] using hU
-      · exact (lt_iterLog_of_lt_treeDepth (Nat.succ_le_of_lt hgt) hlt).le
+    simp only [levelScale, show ℓ < k from hlt, ↓reduceIte]
+    split_ifs with hlt1
+    · have hs := lt_iterLog_of_lt_treeDepth (by omega : 2 ≤ ℓ + 1) hlt1
+      have h4 : 4 ≤ Nat.iterLog (ℓ + 1) U := by grind [minRedundancyRatio]
+      exact (by nlinarith [Nat.sq_le_two_pow h4] :
+        4 * Nat.iterLog (ℓ + 1) U ≤ 2 ^ Nat.iterLog (ℓ + 1) U).trans
+        (Nat.pow_log_le_self 2 fun h0 => by simp [Nat.iterLog_succ, h0] at hs)
+    · have := @lt_iterLog_of_lt_treeDepth U r ℓ
+      grind [show Nat.iterLog 1 U = Nat.log 2 U from rfl]
 
 theorem targetSize_le_of_step {n U r k : ℕ}
     (hstep : ∀ j < k, 2 ^ 18 * targetSize n U r k (j + 1) ≤ targetSize n U r k j) :
-    ∀ ℓ ≤ k, targetSize n U r k ℓ ≤ n := by
-  intro ℓ hℓ
-  induction ℓ with
-  | zero => simp [targetSize]
-  | succ j ih => linarith [hstep j (Nat.lt_of_succ_le hℓ), ih (Nat.le_of_succ_le hℓ)]
+    ∀ ℓ ≤ k, targetSize n U r k ℓ ≤ n :=
+  Nat.rec (fun _ => le_rfl) fun j ih h => by linarith [hstep j (by omega), ih (by omega)]
 
 theorem targetSize_pos {n U r k ℓ : ℕ}
     (hn : 1 ≤ n) (hr : 1 ≤ r) (hU : 4 * r ≤ Nat.log 2 U) (hℓ : ℓ ≤ treeDepth U r)
     (hk : k = treeDepth U r) :
     1 ≤ targetSize n U r k ℓ := by
-  subst hk
   rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
-  · simpa only [targetSize, ↓reduceIte] using hn
-  · rw [targetSize_eq_levelScale_pow hpos]
-    exact Nat.one_le_pow 9 _ (hr.trans (r_le_levelScale hpos hU))
+  · exact hn
+  · exact hk ▸ targetSize_eq_levelScale_pow hpos ▸
+      Nat.one_le_pow 9 _ (hr.trans (r_le_levelScale hpos hU))
 
 theorem numNodes_mul_targetSize_bounds {n U r k ℓ : ℕ}
     (hpos : 1 ≤ targetSize n U r k ℓ) (hle : targetSize n U r k ℓ ≤ n) :
     numNodes n U r k ℓ * targetSize n U r k ℓ ≤ n ∧
       n < 2 * numNodes n U r k ℓ * targetSize n U r k ℓ := by
   rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ_pos
-  · simp only [numNodes, cumBranchBits, targetSize, ↓reduceIte, pow_zero, one_mul]
-    exact ⟨hle, by omega⟩
-  · set T := targetSize n U r k ℓ with hT
-    set q := n / T
-    have hN : numNodes n U r k ℓ = 2 ^ Nat.log 2 q := by
-      simp only [numNodes, cumBranchBits, hℓ_pos.ne', ↓reduceIte, ← hT, max_eq_left hpos, q]
-    have hlo : numNodes n U r k ℓ ≤ q :=
-      hN ▸ Nat.pow_log_le_self 2 (Nat.div_pos hle hpos).ne'
-    have hhi : q < 2 * numNodes n U r k ℓ := by
-      rw [hN, mul_comm 2, ← pow_succ]
-      exact Nat.lt_pow_succ_log_self Nat.one_lt_two q
-    refine ⟨(Nat.mul_le_mul_right T hlo).trans (Nat.div_mul_le_self n T), ?_⟩
-    calc n < T * (q + 1) := Nat.lt_mul_div_succ n hpos
-      _ ≤ T * (2 * numNodes n U r k ℓ) := Nat.mul_le_mul_left T hhi
-      _ = 2 * numNodes n U r k ℓ * T := by ring
+  · simp only [numNodes, cumBranchBits, targetSize, ↓reduceIte, pow_zero, one_mul]; omega
+  · simp only [numNodes, cumBranchBits, hℓ_pos.ne', ↓reduceIte, max_eq_left hpos]
+    have hhi : n / targetSize n U r k ℓ < 2 * 2 ^ Nat.log 2 (n / targetSize n U r k ℓ) := by
+      simpa only [mul_comm 2, ← pow_succ] using Nat.lt_pow_succ_log_self Nat.one_lt_two _
+    exact ⟨(Nat.mul_le_mul_right _
+        (Nat.pow_log_le_self 2 (Nat.div_pos hle hpos).ne')).trans (Nat.div_mul_le_self n _),
+      by nlinarith [Nat.lt_mul_div_succ n hpos]⟩
 
 theorem targetSize_le_nFloor_and_lt {n U r k ℓ : ℕ}
     (hpos : 1 ≤ targetSize n U r k ℓ) (hle : targetSize n U r k ℓ ≤ n) :
     targetSize n U r k ℓ ≤ nFloor n U r k ℓ ∧
       nFloor n U r k ℓ < 2 * targetSize n U r k ℓ := by
   obtain ⟨hlo, hhi⟩ := numNodes_mul_targetSize_bounds hpos hle
-  have hN_pos : 0 < numNodes n U r k ℓ := Nat.two_pow_pos _
-  exact ⟨(Nat.le_div_iff_mul_le hN_pos).mpr (by rwa [Nat.mul_comm]),
-    (Nat.div_lt_iff_lt_mul hN_pos).mpr (by linarith)⟩
+  have hN : 0 < numNodes n U r k ℓ := Nat.two_pow_pos _
+  exact ⟨(Nat.le_div_iff_mul_le hN).mpr (by linarith),
+    (Nat.div_lt_iff_lt_mul hN).mpr (by linarith)⟩
 
 theorem cumBranchBits_add_seventeen_le {n U r k ℓ : ℕ}
     (hpos_cur : 1 ≤ targetSize n U r k ℓ)
@@ -736,147 +645,87 @@ theorem cumBranchBits_add_seventeen_le {n U r k ℓ : ℕ}
     (hle_cur : targetSize n U r k ℓ ≤ n)
     (hstep : 2 ^ 18 * targetSize n U r k (ℓ + 1) ≤ targetSize n U r k ℓ) :
     cumBranchBits n U r k ℓ + 17 ≤ cumBranchBits n U r k (ℓ + 1) := by
-  have hle_next : targetSize n U r k (ℓ + 1) ≤ n := by omega
   obtain ⟨hlo, _⟩ := numNodes_mul_targetSize_bounds hpos_cur hle_cur
-  obtain ⟨_, hhi⟩ := numNodes_mul_targetSize_bounds hpos_next hle_next
-  set T_next := targetSize n U r k (ℓ + 1)
-  have hmul : (2 ^ 17 * numNodes n U r k ℓ) * (2 * T_next) <
-      numNodes n U r k (ℓ + 1) * (2 * T_next) := by
-    calc (2 ^ 17 * numNodes n U r k ℓ) * (2 * T_next)
-        = numNodes n U r k ℓ * (2 ^ 18 * T_next) := by ring
-      _ ≤ numNodes n U r k ℓ * targetSize n U r k ℓ := Nat.mul_le_mul_left _ hstep
-      _ ≤ n := hlo
-      _ < 2 * numNodes n U r k (ℓ + 1) * T_next := hhi
-      _ = numNodes n U r k (ℓ + 1) * (2 * T_next) := by ring
+  obtain ⟨_, hhi⟩ := numNodes_mul_targetSize_bounds hpos_next (by omega)
   refine ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp ?_).le
-  rw [Nat.pow_add, Nat.mul_comm _ (2 ^ 17)]
-  exact Nat.lt_of_mul_lt_mul_right hmul
+  have := Nat.mul_le_mul_left (numNodes n U r k ℓ) hstep
+  simp only [Nat.pow_add, numNodes] at this hlo hhi ⊢; nlinarith
 
 theorem nFloor_succ_eq_div {n U r k ℓ : ℕ}
     (hle : cumBranchBits n U r k ℓ ≤ cumBranchBits n U r k (ℓ + 1)) :
     nFloor n U r k (ℓ + 1) = nFloor n U r k ℓ / branchFactor n U r k ℓ := by
-  dsimp only [nFloor, numNodes, branchFactor, branchBits]
-  rw [Nat.div_div_eq_div_mul, ← Nat.pow_add, Nat.add_sub_of_le hle]
+  simp only [nFloor, numNodes, branchFactor, branchBits, Nat.div_div_eq_div_mul, ← Nat.pow_add,
+    Nat.add_sub_of_le hle]
 
 theorem two_mul_delta_le_nFloor_of_eight_le {n U r k ℓ : ℕ}
     (h8 : 8 ≤ nFloor n U r k ℓ) :
     2 * delta n U r k ℓ ≤ nFloor n U r k ℓ := by
-  set y := nFloor n U r k ℓ
-  set d := delta n U r k ℓ
-  have hd3 : d ^ 3 ≤ y ^ 2 := Nat.pow_nthRoot_le (.inl (by decide))
-  have hcube : (2 * d) ^ 3 ≤ y ^ 3 := by
-    calc (2 * d) ^ 3 = 8 * d ^ 3 := by ring
-      _ ≤ y * y ^ 2 := Nat.mul_le_mul h8 hd3
-      _ = y ^ 3 := by ring
-  exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp hcube
+  have hd3 : (delta n U r k ℓ) ^ 3 ≤ (nFloor n U r k ℓ) ^ 2 := Nat.pow_nthRoot_le (.inl (by decide))
+  exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp (by nlinarith)
 
 theorem ten_mul_delta_le_branchFactor_mul_delta_succ {n U r k ℓ : ℕ}
     (hS : cumBranchBits n U r k ℓ + 17 ≤ cumBranchBits n U r k (ℓ + 1))
     (hx8 : 8 ≤ nFloor n U r k (ℓ + 1)) :
     10 * delta n U r k ℓ ≤ branchFactor n U r k ℓ * delta n U r k (ℓ + 1) := by
   set B := branchFactor n U r k ℓ
-  set y := nFloor n U r k ℓ
   set x := nFloor n U r k (ℓ + 1)
-  set d_cur := delta n U r k ℓ
-  set d_next := delta n U r k (ℓ + 1)
-  have hB : 2 ^ 17 ≤ B := by
-    dsimp only [B, branchFactor, branchBits]
-    exact Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have hx_eq : x = y / B := nFloor_succ_eq_div (by omega)
-  have hy_lt : y < B * (x + 1) := hx_eq ▸ Nat.lt_mul_div_succ y (by positivity)
-  have hy_le : y ≤ 2 * B * x := by nlinarith
-  have hd_next_pos : 1 ≤ d_next := by
-    dsimp only [d_next, delta]
-    rw [Nat.le_nthRoot_iff (by decide)]
-    nlinarith
-  have hx2_le : x ^ 2 ≤ 8 * d_next ^ 3 := by
-    have hlt : x ^ 2 < (d_next + 1) ^ 3 := Nat.lt_pow_nthRoot_add_one (by decide) (x ^ 2)
-    have hle2 : d_next + 1 ≤ 2 * d_next := by omega
-    calc x ^ 2 ≤ (d_next + 1) ^ 3 := hlt.le
-      _ ≤ (2 * d_next) ^ 3 := Nat.pow_le_pow_left hle2 3
-      _ = 8 * d_next ^ 3 := by ring
-  have hd_cur3 : d_cur ^ 3 ≤ y ^ 2 := Nat.pow_nthRoot_le (.inl (by decide))
-  have hcube : (10 * d_cur) ^ 3 ≤ (B * d_next) ^ 3 := by
-    have hB_num : 32000 ≤ B := le_trans (by norm_num) hB
-    calc (10 * d_cur) ^ 3 = 1000 * d_cur ^ 3 := by ring
-      _ ≤ 1000 * y ^ 2 := Nat.mul_le_mul_left 1000 hd_cur3
-      _ ≤ 1000 * (2 * B * x) ^ 2 := by gcongr
-      _ = 4000 * B ^ 2 * x ^ 2 := by ring
-      _ ≤ 4000 * B ^ 2 * (8 * d_next ^ 3) := Nat.mul_le_mul_left _ hx2_le
-      _ = 32000 * (B ^ 2 * d_next ^ 3) := by ring
-      _ ≤ B * (B ^ 2 * d_next ^ 3) := Nat.mul_le_mul_right _ hB_num
-      _ = (B * d_next) ^ 3 := by ring
-  exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp hcube
+  have hB : 2 ^ 17 ≤ B := Nat.pow_le_pow_right Nat.two_pos (by simp only [branchBits]; omega)
+  have hy : nFloor n U r k ℓ ≤ 2 * B * x := by
+    have := nFloor_succ_eq_div (n := n) (U := U) (r := r) (k := k) (ℓ := ℓ) (by omega) ▸
+      Nat.lt_mul_div_succ (nFloor n U r k ℓ) (Nat.two_pow_pos (branchBits n U r k ℓ))
+    dsimp only [B, x, branchFactor]; nlinarith
+  have hd_pos : 1 ≤ Nat.nthRoot 3 (x ^ 2) := (Nat.le_nthRoot_iff (by decide)).mpr (by nlinarith)
+  have hx2 : x ^ 2 ≤ 8 * (Nat.nthRoot 3 (x ^ 2)) ^ 3 :=
+    (Nat.lt_pow_nthRoot_add_one (by decide) (x ^ 2)).le.trans
+      ((Nat.pow_le_pow_left (by omega : _ ≤ 2 * Nat.nthRoot 3 (x ^ 2)) 3).trans_eq (by ring))
+  refine (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp ?_
+  have hd3 : (delta n U r k ℓ) ^ 3 ≤ (nFloor n U r k ℓ) ^ 2 :=
+    Nat.pow_nthRoot_le (.inl (by decide))
+  dsimp only [delta, x] at hd3 ⊢
+  nlinarith [Nat.pow_le_pow_left hy 2, Nat.mul_le_mul_left (4000 * B ^ 2) hx2,
+    Nat.mul_le_mul_right (B ^ 2 * (Nat.nthRoot 3 (x ^ 2)) ^ 3) (by omega : 32000 ≤ B)]
 
 theorem four_mul_branchBits_add_idBits_succ_le {n U r k ℓ : ℕ}
     (hle : cumBranchBits n U r k ℓ ≤ cumBranchBits n U r k (ℓ + 1))
     (hx1 : 1 ≤ nFloor n U r k (ℓ + 1)) :
     4 * branchBits n U r k ℓ + idBits n U r k (ℓ + 1) ≤ idBits n U r k ℓ := by
   set s := branchBits n U r k ℓ
-  set x := nFloor n U r k (ℓ + 1)
-  set y := nFloor n U r k ℓ
-  have hstep : 2 ^ s * x ≤ y :=
-    (Nat.mul_le_mul_left (2 ^ s) (nFloor_succ_eq_div hle).le).trans (Nat.mul_div_le y (2 ^ s))
-  have hy1 : 1 ≤ y := hx1.trans ((Nat.le_mul_of_pos_left x (Nat.two_pow_pos s)).trans hstep)
-  set a := Nat.clog 2 (2 * max x 1)
-  set b := Nat.clog 2 (2 * max y 1)
-  have hmx : max x 1 = x := max_eq_left hx1
-  have hmy : max y 1 = y := max_eq_left hy1
-  have ha1 : 1 ≤ a := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hpow_lt : 2 ^ (a - 1) < 2 * x := by
-    by_contra hge
-    have hcl := Nat.clog_le_of_le_pow (hmx.symm ▸ not_lt.mp hge)
-    omega
-  have hlt_pow : 2 ^ (s + (a - 1)) < 2 ^ b := by
-    calc 2 ^ (s + (a - 1)) = 2 ^ s * 2 ^ (a - 1) := Nat.pow_add 2 s (a - 1)
-      _ < 2 ^ s * (2 * x) := Nat.mul_lt_mul_of_pos_left hpow_lt (Nat.two_pow_pos s)
-      _ = 2 * (2 ^ s * x) := by ring
-      _ ≤ 2 * y := Nat.mul_le_mul_left 2 hstep
-      _ = 2 * max y 1 := by rw [hmy]
-      _ ≤ 2 ^ b := Nat.le_pow_clog Nat.one_lt_two _
-  have hlt_exp := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hlt_pow
-  change 4 * s + 4 * a ≤ 4 * b
-  omega
+  set b := Nat.clog 2 (2 * max (nFloor n U r k ℓ) 1)
+  have hle_pow : 2 ^ s * (2 * nFloor n U r k (ℓ + 1)) ≤ 2 ^ b :=
+    (by linarith [nFloor_succ_eq_div hle ▸ Nat.mul_div_le (nFloor n U r k ℓ) (2 ^ s),
+      le_max_left (nFloor n U r k ℓ) 1] : _ ≤ 2 * max (nFloor n U r k ℓ) 1).trans
+      (Nat.le_pow_clog Nat.one_lt_two _)
+  have hs_le : s ≤ b := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
+    ((Nat.le_mul_of_pos_right _ (by omega)).trans hle_pow)
+  rw [← Nat.add_sub_of_le hs_le, Nat.pow_add] at hle_pow
+  wram_omega [Nat.clog_le_of_le_pow
+    (max_eq_left hx1 ▸ Nat.le_of_mul_le_mul_left hle_pow (Nat.two_pow_pos s))]
 
 theorem nHigh_sq_mul_nFloor_sq_le_four_mul_two_pow_idBits {n U r k ℓ : ℕ}
     (h1 : 1 ≤ ℓ) (h8 : 8 ≤ nFloor n U r k ℓ) :
     (nHigh n U r k ℓ) ^ 2 * (nFloor n U r k ℓ) ^ 2 ≤ 4 * 2 ^ idBits n U r k ℓ := by
-  set y := nFloor n U r k ℓ
-  have hd : 2 * delta n U r k ℓ ≤ y := two_mul_delta_le_nFloor_of_eight_le h8
-  have hnh : nHigh n U r k ℓ ≤ 2 * y := by
-    simp only [nHigh, Nat.ne_of_gt h1, ↓reduceIte]; omega
-  have h2y_pow : 2 * y ≤ 2 ^ Nat.clog 2 (2 * max y 1) := by
-    rw [max_eq_left (by omega)]
-    exact Nat.le_pow_clog Nat.one_lt_two (2 * y)
-  calc (nHigh n U r k ℓ) ^ 2 * y ^ 2
-      ≤ (2 * y) ^ 2 * y ^ 2 := by gcongr
-    _ ≤ (2 * y) ^ 4 := by nlinarith [sq_nonneg y]
-    _ ≤ (2 ^ Nat.clog 2 (2 * max y 1)) ^ 4 := Nat.pow_le_pow_left h2y_pow 4
-    _ = 2 ^ idBits n U r k ℓ := by
-        dsimp only [idBits]
-        rw [← Nat.pow_mul, Nat.mul_comm 4]
-    _ ≤ 4 * 2 ^ idBits n U r k ℓ := by omega
+  have hpow : (2 * nFloor n U r k ℓ) ^ 4 ≤ 2 ^ idBits n U r k ℓ :=
+    (Nat.pow_le_pow_left ((Nat.mul_le_mul_left 2 (le_max_left _ _)).trans
+      (Nat.le_pow_clog Nat.one_lt_two _)) 4).trans_eq
+      (by rw [idBits, Nat.mul_comm 4, Nat.pow_mul])
+  have := Nat.mul_le_mul_right ((nFloor n U r k ℓ) ^ 2) (Nat.pow_le_pow_left
+    (by grind [nHigh, two_mul_delta_le_nFloor_of_eight_le h8] :
+      nHigh n U r k ℓ ≤ 2 * nFloor n U r k ℓ) 2)
+  nlinarith
 
 theorem numNodes_mul_delta_mul_levelScale_cubed_le {n U r k ℓ : ℕ}
     (h1 : 1 ≤ ℓ)
     (hpos : 1 ≤ targetSize n U r k ℓ)
     (hle : targetSize n U r k ℓ ≤ n) :
     numNodes n U r k ℓ * delta n U r k ℓ * (levelScale U r k ℓ) ^ 3 ≤ n := by
-  set N := numNodes n U r k ℓ
-  set d := delta n U r k ℓ
-  set s := levelScale U r k ℓ
-  obtain ⟨hNT, _⟩ := numNodes_mul_targetSize_bounds hpos hle
-  rw [targetSize_eq_levelScale_pow h1] at hNT
-  have hNy : N * nFloor n U r k ℓ ≤ n := Nat.mul_div_le n N
-  have hd3 : d ^ 3 ≤ (nFloor n U r k ℓ) ^ 2 := Nat.pow_nthRoot_le (.inl (by decide))
-  have hcube : (N * d * s ^ 3) ^ 3 ≤ n ^ 3 := by
-    calc (N * d * s ^ 3) ^ 3
-        = N ^ 3 * d ^ 3 * s ^ 9 := by ring
-      _ ≤ N ^ 3 * (nFloor n U r k ℓ) ^ 2 * s ^ 9 := by gcongr
-      _ = (N * nFloor n U r k ℓ) ^ 2 * (N * s ^ 9) := by ring
-      _ ≤ n ^ 2 * n := by gcongr
-      _ = n ^ 3 := (pow_succ n 2).symm
-  exact (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp hcube
+  refine (Nat.pow_le_pow_iff_left (by decide : 3 ≠ 0)).mp ?_
+  have h1 := Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.mul_div_le n (numNodes n U r k ℓ)) 2)
+    (targetSize_eq_levelScale_pow h1 ▸ (numNodes_mul_targetSize_bounds hpos hle).1)
+  have h2 := Nat.mul_le_mul_right ((levelScale U r k ℓ) ^ 9) (Nat.mul_le_mul_left
+    ((numNodes n U r k ℓ) ^ 3)
+    (Nat.pow_nthRoot_le (n := 3) (a := (n / numNodes n U r k ℓ) ^ 2) (.inl (by decide))))
+  ring_nf at h1 h2 ⊢
+  exact h2.trans h1
 
 theorem idBits_pred_le_mul_levelScale {n U r ℓ : ℕ}
     (hr : minRedundancyRatio ≤ r)
@@ -886,30 +735,21 @@ theorem idBits_pred_le_mul_levelScale {n U r ℓ : ℕ}
     let k := treeDepth U r
     idBits n U r k (ℓ - 1) ≤ 148 * levelScale U r k ℓ := by
   intro k
-  obtain ⟨hlo, hhi⟩ := targetSize_le_nFloor_and_lt hpos_pred hle_pred
+  have hhi := (targetSize_le_nFloor_and_lt hpos_pred hle_pred).2
   rw [targetSize_eq_levelScale_pow (by omega), levelScale, ite_eq_left (by omega)] at hhi
-  have heq : Nat.iterLog ℓ U = Nat.log 2 (Nat.iterLog (ℓ - 1) U) := by
-    rw [← Nat.iterLog_succ, Nat.sub_add_cancel (by omega : 1 ≤ ℓ)]
-  set X := Nat.iterLog (ℓ - 1) U
-  set s := levelScale U r k ℓ
-  have hs : 256 ≤ s ∧ Nat.log 2 X ≤ 4 * s := by
-    dsimp only [s, levelScale]
-    split_ifs with hlt
-    · have := lt_iterLog_of_lt_treeDepth h2 hlt
-      have : 256 ≤ r := hr
-      omega
-    · rw [← heq, le_antisymm hℓ (not_lt.mp hlt)]
-      exact ⟨hr, iterLog_treeDepth_le (le_trans (by decide) hr)⟩
-  have hX_lt : X < 2 ^ (4 * s + 1) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two X).trans_le
-      (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  have h2y_le : 2 * max (nFloor n U r k (ℓ - 1)) 1 ≤ 2 ^ (36 * s + 11) := by
-    rw [max_eq_left (hpos_pred.trans hlo)]
-    calc 2 * nFloor n U r k (ℓ - 1)
-        ≤ 4 * X ^ 9 := by dsimp only [k]; omega
-      _ ≤ 4 * (2 ^ (4 * s + 1)) ^ 9 := by gcongr
-      _ = 2 ^ (36 * s + 11) := by ring
-  have := Nat.clog_le_of_le_pow h2y_le
-  wram_omega
+  have hs : 256 ≤ levelScale U r k ℓ ∧
+      Nat.log 2 (Nat.iterLog (ℓ - 1) U) ≤ 4 * levelScale U r k ℓ := by
+    have := @lt_iterLog_of_lt_treeDepth U r ℓ h2
+    have := (Nat.sub_add_cancel (by omega : 1 ≤ ℓ)) ▸ Nat.iterLog_succ (ℓ - 1) U
+    grind [levelScale, minRedundancyRatio, iterLog_treeDepth_le (U := U) (le_trans (by decide) hr)]
+  wram_omega [Nat.clog_le_of_le_pow (b := 2) (y := 36 * levelScale U r k ℓ + 11)
+    ((by dsimp only [k]; omega : 2 * max (nFloor n U r k (ℓ - 1)) 1 ≤
+        4 * (Nat.iterLog (ℓ - 1) U) ^ 9).trans
+      ((Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left
+        ((Nat.lt_pow_succ_log_self Nat.one_lt_two _).le.trans (Nat.pow_le_pow_right Nat.two_pos
+          (by omega : _ ≤ 4 * levelScale U r k ℓ + 1))) 9)).trans_eq
+        (by rw [← Nat.pow_mul,
+          show 36 * levelScale U r k ℓ + 11 = 2 + (4 * levelScale U r k ℓ + 1) * 9 by omega,
+          Nat.pow_add])))]
 
 end Cslib.DataStructure.Dictionary.SubconstantRedundancy

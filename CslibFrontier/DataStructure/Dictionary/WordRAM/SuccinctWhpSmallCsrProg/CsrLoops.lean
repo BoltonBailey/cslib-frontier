@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg.Common
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -143,10 +141,9 @@ theorem mkCsrRtGenProg_spec {c U V w n_max base : ℕ} (hth : whpThreshold c ≤
       (mkCsrRtGenProg (mkWhpCoreParams c U V w n_max, base)) s
       (mkCsrRt c U V w n_max base) 0 := by
   unfold mkCsrRtGenProg mkCsrRt
-  dsimp only
-  rw [pure_bind, wp_large_w hth, wp_large_nMax hth, wp_large_M hth, wp_large_globalPtrBits hth,
-    wp_large_quotBits hth, wp_large_valBits hth, wp_large_offFbStart hth, wp_large_offQuot hth,
-    wp_large_offVal hth]
+  simp only [pure_bind, wp_large_w hth, wp_large_nMax hth, wp_large_M hth,
+    wp_large_globalPtrBits hth, wp_large_quotBits hth, wp_large_valBits hth,
+    wp_large_offFbStart hth, wp_large_offQuot hth, wp_large_offVal hth]
   exact .pure s _
 
 /-! ## Section 2: Segment Layout Bounds and `(quot, val)` Packed Helpers -/
@@ -190,31 +187,25 @@ variable {c U V w n_max base : ℕ}
 theorem CsrSegBounds.base_quot_le (h : CsrSegBounds c U V w n_max) (base : ℕ) :
     base + offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w ≤
       base + largeSpaceWhp c U V w n_max := by
-  have := h.quot_le
-  omega
+  simpa only [Nat.add_assoc] using Nat.add_le_add_left h.quot_le base
 
 /-- Base-shifted upper bound for the packed value array. -/
 theorem CsrSegBounds.base_val_le (h : CsrSegBounds c U V w n_max) (base : ℕ) :
     base + offValWhp c U w n_max + packedWords n_max (valBits V) w ≤
       base + largeSpaceWhp c U V w n_max := by
-  have := h.val_le
-  omega
+  simpa only [Nat.add_assoc] using Nat.add_le_add_left h.val_le base
 
 /-- Base-shifted upper bound for the packed bucket-start array. -/
 theorem CsrSegBounds.base_fbStart_le (h : CsrSegBounds c U V w n_max) (base : ℕ) :
     base + offFbStart c U V w n_max +
       packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤
       base + largeSpaceWhp c U V w n_max := by
-  have := h.fbStart_le
-  omega
+  simpa only [Nat.add_assoc] using Nat.add_le_add_left h.fbStart_le base
 
 /-- In the large regime, the bucket count is strictly smaller than `n_max`. -/
 theorem numBuckets_lt_n_max (henv : WhpLargeEnv c U V w n_max w base) :
     numBucketsWhp n_max < n_max := by
-  obtain ⟨_, _, _, hth, _, _, _, _⟩ := henv
-  have h16 := sixteen_mul_numBuckets_le_n_max hth
-  have hM := (large_bounds_lt_n_max hth).1
-  omega
+  grind [sixteen_mul_numBuckets_le_n_max henv.2.2.2.1, (large_bounds_lt_n_max henv.2.2.2.1).1]
 
 /-- Memory representation of the CSR quotient and value arrays on slots `0 .. n_max - 1`. -/
 structure CsrQVRep (base c U V w n_max : ℕ) (q v mem : ℕ → ℕ) : Prop where
@@ -228,9 +219,8 @@ structure CsrQVRep (base c U V w n_max : ℕ) (q v mem : ℕ → ℕ) : Prop whe
 /-- Extract `CsrQVRep` from a full `CsrMemRep`. -/
 theorem CsrQVRep.of_csrMemRep {csr : CsrState} {mem : ℕ → ℕ}
     (hrep : CsrMemRep base c U V w n_max csr mem) :
-    CsrQVRep base c U V w n_max csr.qArr csr.vArr mem := by
-  obtain ⟨_, _, hqv⟩ := hrep
-  exact ⟨fun i hi => (hqv i hi).1, fun i hi => (hqv i hi).2⟩
+    CsrQVRep base c U V w n_max csr.qArr csr.vArr mem :=
+  ⟨fun i hi => (hrep.2.2 i hi).1, fun i hi => (hrep.2.2 i hi).2⟩
 
 /-- Convert `CsrQVRep` to the pairwise conjunction form used by `CsrMemRep`. -/
 theorem CsrQVRep.to_pairs {q v mem : ℕ → ℕ} (hqv : CsrQVRep base c U V w n_max q v mem) :
@@ -250,24 +240,18 @@ theorem csrQVWrite_rep {pos x y : ℕ} {q v mem : ℕ → ℕ} (hw : 0 < w)
     (hpos : pos < n_max) (hx : x < 2 ^ quotBitsWhp U n_max) (hy : y < 2 ^ valBits V) :
     CsrQVRep base c U V w n_max (Function.update q pos x) (Function.update v pos y)
       (csrQVWrite base c U V w n_max mem pos x y) := by
-  have hseg := csrSegBounds c U V w n_max
-  have hqv_le := hseg.quot_le_val
-  unfold csrQVWrite
-  refine ⟨fun i hi => ?_, fun i hi => readPacked_writePacked_update hw hy ?_⟩
-  · rw [readPacked_writePacked_disjoint hw hi hpos (by omega)]
-    exact readPacked_writePacked_update hw hx (hqv.quot_eq i hi)
-  · rw [readPacked_writePacked_disjoint hw hi hpos (by omega)]
-    exact hqv.val_eq i hi
+  have hqv_le := (csrSegBounds c U V w n_max).quot_le_val
+  exact ⟨fun i hi => (readPacked_writePacked_disjoint hw hi hpos (by omega)).trans
+      (readPacked_writePacked_update hw hx (hqv.quot_eq i hi)),
+    fun i hi => readPacked_writePacked_update hw hy <|
+      (readPacked_writePacked_disjoint hw hi hpos (by omega)).trans (hqv.val_eq i hi)⟩
 
 /-- `csrQVWrite` leaves memory outside `[base + offQuotWhp, base + offPermAct)` unchanged. -/
 theorem csrQVWrite_outside {pos x y a : ℕ} {mem : ℕ → ℕ} (hw : 0 < w) (hpos : pos < n_max)
     (ha : a < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ a) :
     csrQVWrite base c U V w n_max mem pos x y a = mem a := by
-  have hseg := csrSegBounds c U V w n_max
-  have hqv_le := hseg.quot_le_val
-  have hpa : offPermAct c U V w n_max =
-      offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
-  unfold csrQVWrite
+  have hqv_le := (csrSegBounds c U V w n_max).quot_le_val
+  dsimp only [csrQVWrite, offPermAct] at ha ⊢
   rw [writePacked_outside hw _ hpos _ (by omega), writePacked_outside hw _ hpos _ (by omega)]
 
 /-- The CSR quotient and value arrays depend only on memory below `offFbStart`. -/
@@ -275,15 +259,11 @@ theorem csr_qv_congr {q v mem mem' : ℕ → ℕ} (hw : 0 < w)
     (hqv : CsrQVRep base c U V w n_max q v mem)
     (hmem : ∀ a, a < base + offFbStart c U V w n_max → mem' a = mem a) :
     CsrQVRep base c U V w n_max q v mem' := by
-  have hseg := csrSegBounds c U V w n_max
-  have hqv_le := hseg.quot_le_val
-  have hvf_le := hseg.val_le_fbStart
-  exact ⟨fun i hi =>
-      (readPacked_congr hw (hidx := hi) fun a ⟨_, ha⟩ => hmem a (by omega)).trans
-        (hqv.quot_eq i hi),
-    fun i hi =>
-      (readPacked_congr hw (hidx := hi) fun a ⟨_, ha⟩ => hmem a (by omega)).trans
-        (hqv.val_eq i hi)⟩
+  obtain ⟨_, _, _, _, _, hqv_le, hvf_le⟩ := csrSegBounds c U V w n_max
+  exact ⟨fun i hi => (readPacked_congr hw (hidx := hi) fun a ⟨_, ha⟩ => hmem a (by omega)).trans
+      (hqv.quot_eq i hi),
+    fun i hi => (readPacked_congr hw (hidx := hi) fun a ⟨_, ha⟩ => hmem a (by omega)).trans
+      (hqv.val_eq i hi)⟩
 
 end CsrSafety
 
@@ -348,60 +328,38 @@ theorem realizes_csrScanBody :
     Realizes .exact csrScanBodyProg WordEncoding.encode WordEncoding.encode
       CsrScanBodyPre (fun _ _ => 0) := by
   unfold csrScanBodyProg
-  realize [realizes_readPackedGen]
+  realize [realizes_readPackedGen] cases ⟨⟨⟨crt, lo, q_val⟩, k⟩, f1⟩
   all_goals (
-    rcases d with ⟨⟨⟨crt, lo, q_val⟩, k⟩, f1⟩
-    clear hwords hmem
-    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hpos_lt, hf1_le⟩ := h
-    have ⟨_, hw, hw_eq, _, hnU, hU, _, _⟩ := henv
-    subst hw_eq
-    have hn_lt : n_max < 2 ^ w := hnU.trans_lt hU
+    obtain ⟨⟨c, U, V, _, n_max, base, henv, rfl⟩, hpos_lt, _⟩ := h
+    obtain rfl := henv.2.2.1
     dsimp only [mkCsrRt] at *
     first
-    | exact Nat.one_lt_two_pow hw.ne'
-    | exact (by omega : lo + k < n_max).trans hn_lt
-    | exact (by omega : lo + k + 1 ≤ n_max).trans_lt hn_lt
-    | exact henv.quot_safe hpos_lt
-  )
+    | exact henv.fits_const (by decide)
+    | exact henv.fits_of_le_n_max (by omega)
+    | exact henv.quot_safe hpos_lt)
 
 /-- Nonzero output of `csrScanRange` decodes to a slot index in `[lo, lo + len)`. -/
 theorem csrScanRange_lt_of_ne_zero {qArr : ℕ → ℕ} {lo q_val : ℕ} :
     ∀ len, csrScanRange qArr lo q_val len ≠ 0 →
       lo ≤ csrScanRange qArr lo q_val len - 1 ∧
-      csrScanRange qArr lo q_val len - 1 < lo + len := by
-  intro len
-  induction len with
-  | zero =>
-    intro h
-    exact absurd rfl h
-  | succ len ih =>
-    intro hne
+      csrScanRange qArr lo q_val len - 1 < lo + len
+  | 0, h => absurd rfl h
+  | len + 1, hne => by
     dsimp only [csrScanRange] at hne ⊢
-    set prev := csrScanRange qArr lo q_val len
-    by_cases hp : prev != 0
-    · have hp_ne : prev ≠ 0 := by simpa using hp
-      simp only [hp, ↓reduceIte]
-      obtain ⟨h1, h2⟩ := ih hp_ne
-      exact ⟨h1, by omega⟩
-    · simp only [hp, Bool.false_eq_true, ↓reduceIte] at hne ⊢
-      by_cases hq : qArr (lo + len) == q_val
-      · simp only [hq, ↓reduceIte]
-        exact ⟨by omega, by omega⟩
-      · simp [hq] at hne
+    split_ifs at hne ⊢ with hp hq
+    · have := csrScanRange_lt_of_ne_zero len (by simpa using hp)
+      omega
+    · omega
+    · exact absurd rfl hne
 
 /-- `csrScanRange` depends only on the quotient array values on `[lo, lo + len)`. -/
 theorem csrScanRange_congr {q1 q2 : ℕ → ℕ} {lo q_val : ℕ} :
     ∀ len, (∀ k < len, q1 (lo + k) = q2 (lo + k)) →
-      csrScanRange q1 lo q_val len = csrScanRange q2 lo q_val len := by
-  intro len
-  induction len with
-  | zero =>
-    intro _
-    rfl
-  | succ len ih =>
-    intro h
+      csrScanRange q1 lo q_val len = csrScanRange q2 lo q_val len
+  | 0, _ => rfl
+  | len + 1, h => by
     dsimp only [csrScanRange]
-    rw [ih (fun k hk => h k (Nat.lt_succ_of_lt hk)), h len (Nat.lt_succ_self len)]
+    rw [csrScanRange_congr len fun k hk => h k (Nat.lt_succ_of_lt hk), h len (Nat.lt_succ_self len)]
 
 /-- Postcondition for the `csrScanBodyProg` range-fold loop. -/
 structure CsrScanLoopSpec (c U V w n_max base lo q_val m : ℕ) (s : Memory.State) : Prop where
@@ -428,38 +386,28 @@ theorem csrScanLoop_spec {c U V w n_max base lo q_val : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) (s : Memory.State) (m : ℕ)
     (hm : lo + m ≤ n_max) :
     CsrScanLoopSpec c U V w n_max base lo q_val m s := by
-  have ⟨_, hw, _, _, _, _, _, _⟩ := henv
-  have hseg := csrSegBounds c U V w n_max
-  set crt := mkCsrRt c U V w n_max base
   set qMem : ℕ → ℕ :=
     fun i => readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem i
-  have hle_n : ∀ k ≤ m, csrScanRange qMem lo q_val k ≤ n_max := fun k hk => by
-    by_cases h0 : csrScanRange qMem lo q_val k = 0
-    · omega
-    · have := (csrScanRange_lt_of_ne_zero _ h0).2
-      omega
-  have hread_st : ∀ x t,
-      (Memory.spec 0).clientState t (readPackedGenProg x) = t := fun _ _ => rfl
+  have hle_n k (hk : k ≤ m) : csrScanRange qMem lo q_val k ≤ n_max :=
+    if h0 : csrScanRange qMem lo q_val k = 0 then h0 ▸ Nat.zero_le _
+    else Nat.le_trans (Nat.le_of_pred_lt (csrScanRange_lt_of_ne_zero k h0).2) (by omega)
   obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_forRangeFold_readOnly (body := csrScanBodyProg)
     (safe := CsrScanBodyPre) (w := w) (F := base + largeSpaceWhp c U V w n_max)
-    (env := ⟨crt, lo, q_val⟩) (n := m) (s := s) (csrScanRange qMem lo q_val) fun k hk => by
-    have hpos : lo + k < n_max := by omega
-    refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hpos, hle_n k hk.le⟩, ?_, ?_, ?_⟩
-    · unfold csrScanBodyProg
-      simp only [pure_bind]
-      valid_prog [validProg_readPacked hw hpos (hseg.base_quot_le base)]
-    · unfold csrScanBodyProg
-      simp only [pure_bind, StateTransitionSpec.clientState_bind, hread_st]
-      split_ifs <;> rfl
-    · unfold csrScanBodyProg
-      simp only [pure_bind, clientResult_bind, hread_st]
-      have hrp : (Memory.spec 0).clientResult s
-          (readPackedGenProg (((crt.base, crt.offQuot), (crt.quotBits, crt.w)), lo + k)) =
-          qMem (lo + k) := clientResult_readPackedProg _ _ _ _ _ _
-      rw [hrp]
-      by_cases hf0 : csrScanRange qMem lo q_val k = 0
-      · by_cases hq : qMem (lo + k) = q_val <;> simp [csrScanRange, hf0, hq]
-      · simp [csrScanRange, hf0]
+    (env := ⟨mkCsrRt c U V w n_max base, lo, q_val⟩) (n := m) (s := s) (csrScanRange qMem lo q_val)
+    fun k hk => by
+      have hpos : lo + k < n_max := by omega
+      have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+          (csrScanBodyProg ((⟨mkCsrRt c U V w n_max base, lo, q_val⟩, k),
+            csrScanRange qMem lo q_val k)) s (csrScanRange qMem lo q_val (k + 1)) (2 + 0) := by
+        unfold csrScanBodyProg
+        simp only [pure_bind]
+        refine (CostBoundedStep.readPackedGen (N := n_max) henv.2.1 hpos
+          ((csrSegBounds c U V w n_max).base_quot_le base) (val := qMem (lo + k)) rfl).bind ?_
+        by_cases hf0 : csrScanRange qMem lo q_val k = 0 <;>
+          by_cases hq : qMem (lo + k) = q_val <;>
+          simpa [csrScanRange, hf0, hq] using CostBoundedStep.pure s _
+      exact ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hpos, hle_n k hk.le⟩,
+        hstep.validProg, hstep.clientState_eq, hstep.clientResult_eq⟩
   exact ⟨hsafe, hst, hres ▸ hle_n m le_rfl, hvp, hres⟩
 
 /-! ## Section 4: Loop 2 — `csrShiftDown` / `csrShiftUp` -/
@@ -528,25 +476,15 @@ theorem realizes_csrShiftBody :
     Realizes .exact csrShiftBodyProg WordEncoding.encode WordEncoding.encode
       CsrShiftBodyPre (fun _ _ => 0) := by
   unfold csrShiftBodyProg
-  realize [realizes_readPackedGen, realizes_writePackedGen]
+  realize [realizes_readPackedGen, realizes_writePackedGen] cases ⟨⟨⟨crt, anchor, upTag⟩, k⟩, ⟨⟩⟩
   all_goals (
-    rcases d with ⟨⟨⟨crt, anchor, upTag⟩, k⟩, ⟨⟩⟩
-    clear hwords hmem
-    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hdir⟩ := h
-    have ⟨_, hw, hw_eq, _, hnU, hU, _, _⟩ := henv
-    subst hw_eq
-    have hn_lt : n_max < 2 ^ w := hnU.trans_lt hU
+    obtain ⟨⟨c, U, V, _, n_max, base, henv, rfl⟩, hdir⟩ := h
+    obtain rfl := henv.2.2.1
     dsimp only [mkCsrRt] at *
-    first
-    | exact Nat.one_lt_two_pow hw.ne'
-    | (split_ifs at hdir
-       first
-       | omega
-       | exact (by omega : anchor + k < n_max).trans hn_lt
-       | exact hdir.trans hn_lt
-       | exact henv.quot_safe (by omega)
-       | exact henv.val_safe (by omega))
-  )
+    split_ifs at hdir
+    all_goals first
+    | exact henv.fits_const (by decide) | exact henv.fits_of_le_n_max (by omega)
+    | exact henv.quot_safe (by omega) | exact henv.val_safe (by omega) | omega)
 
 /-- Postcondition for the `csrShiftBodyProg` range-fold loop. -/
 structure CsrShiftLoopSpec (c U V w n_max base anchor : ℕ) (up : Bool) (m : ℕ)
@@ -582,61 +520,42 @@ theorem csrShiftLoop_spec {c U V w n_max base anchor : ℕ} {up : Bool}
     CsrShiftLoopSpec c U V w n_max base anchor up m q₀ v₀ s := by
   obtain ⟨_, hw, _, _, _, hU, hV, _⟩ := henv
   have hseg := csrSegBounds c U V w n_max
-  have hqk_w : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w hU)
-  have hvb := valBits_le_w hV
-  set crt := mkCsrRt c U V w n_max base
-  set upTag := if up then 1 else 0
   set shift := if up then csrShiftUp anchor else csrShiftDown anchor
-  let inv (j : ℕ) (_ : Unit) (t : Memory.State) : Prop :=
-    t.frontier = s.frontier ∧
-    CsrQVRep base c U V w n_max (shift j (q₀, v₀)).1 (shift j (q₀, v₀)).2 t.mem ∧
-    (∀ x, (x < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ x) →
-      t.mem x = s.mem x)
-  have h0 : inv 0 () s := ⟨rfl, by cases up <;> exact hqv, fun _ _ => rfl⟩
-  -- Each iteration copies one `(quot, val)` entry from `src` to `dst`.
   obtain ⟨-, hvp, hfr, hqv', hout⟩ := validProg_forRangeFold_of_inv (w := w)
     (safe := fun _ _ _ => True) (F := base + largeSpaceWhp c U V w n_max)
-    (body := csrShiftBodyProg) (env := ⟨crt, anchor, upTag⟩) (n := m) (init := ()) (s := s)
-    inv h0 fun j hj a t hi => by
-      rcases a with ⟨⟩
-      rcases hi with ⟨hfr, hqv_t, hout⟩
+    (body := csrShiftBodyProg) (env := ⟨mkCsrRt c U V w n_max base, anchor, if up then 1 else 0⟩)
+    (n := m) (init := ()) (s := s)
+    (fun j _ t => t.frontier = s.frontier ∧
+      CsrQVRep base c U V w n_max (shift j (q₀, v₀)).1 (shift j (q₀, v₀)).2 t.mem ∧
+      ∀ x, (x < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ x) →
+        t.mem x = s.mem x)
+    ⟨rfl, by cases up <;> exact hqv, fun _ _ => rfl⟩ fun j hj ⟨⟩ t ⟨hfr, hqv_t, hout⟩ => by
       set dst := if up then anchor - j else anchor + j
       set src := if up then dst - 1 else dst + 1
-      have hdst : dst < n_max := by
-        cases up <;> simp only [dst, Bool.false_eq_true, ↓reduceIte]
-        · have := hdown_lt (by omega) rfl
-          omega
-        · have := hup_lt (by omega) rfl
-          omega
-      have hsrc : src < n_max := by
-        cases up <;> simp only [src, dst, Bool.false_eq_true, ↓reduceIte]
-        · have := hdown_lt (by omega) rfl
-          omega
-        · have := hup_le (by omega) rfl
-          have := hup_lt (by omega) rfl
-          omega
+      have ⟨hdst, hsrc⟩ : dst < n_max ∧ src < n_max := by
+        cases up <;> simp only [dst, src, Bool.false_eq_true, ↓reduceIte]
+        · grind [hdown_lt (by omega) rfl]
+        · grind [hup_le (by omega) rfl, hup_lt (by omega) rfl]
       have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
-          (csrShiftBodyProg ((⟨crt, anchor, upTag⟩, j), ()))
+          (csrShiftBodyProg ((⟨mkCsrRt c U V w n_max base, anchor, if up then 1 else 0⟩, j), ()))
           { mem := csrQVWrite base c U V w n_max t.mem dst
               ((shift j (q₀, v₀)).1 src) ((shift j (q₀, v₀)).2 src)
             frontier := t.frontier } () 12 := by
         unfold csrShiftBodyProg
-        cases up <;> simp only [upTag, pure_bind] <;>
-          first | rw [ite_eq_left (by decide)] | rw [ite_eq_right (by decide)]
-        all_goals
-          exact .mono ((CostBoundedStep.readPackedGen hw hsrc (hseg.base_quot_le base)
-              (hqv_t.quot_eq _ hsrc)).bind
-            ((CostBoundedStep.readPackedGen hw hsrc (hseg.base_val_le base)
-              (hqv_t.val_eq _ hsrc)).bind
-            ((CostBoundedStep.writePackedGen hw hqk_w hdst (hseg.base_quot_le base)).bind
-            (CostBoundedStep.writePackedGen hw hvb hdst (hseg.base_val_le base)))))
-      have hqv_step := csrQVWrite_rep hw hqv_t hdst
+        cases up <;> simp only [pure_bind, Bool.false_eq_true, ↓reduceIte, zero_ne_one]
+        all_goals exact .mono <|
+          (CostBoundedStep.readPackedGen hw hsrc (hseg.base_quot_le base)
+            (hqv_t.quot_eq _ hsrc)).bind <|
+          (CostBoundedStep.readPackedGen hw hsrc (hseg.base_val_le base)
+            (hqv_t.val_eq _ hsrc)).bind <|
+          (CostBoundedStep.writePackedGen hw ((Nat.sub_le _ _).trans (keyBits_le_w hU)) hdst
+            (hseg.base_quot_le base)).bind <|
+          CostBoundedStep.writePackedGen hw (valBits_le_w hV) hdst (hseg.base_val_le base)
+      refine ⟨trivial, hrun.validProg, hrun.clientState_eq ▸ ⟨hfr, ?_,
+        fun x hx => (csrQVWrite_outside hw hdst hx).trans (hout x hx)⟩⟩
+      cases up <;> exact csrQVWrite_rep hw hqv_t hdst
         (hqv_t.quot_eq _ hsrc ▸ readPacked_lt _ _ _ _ _)
         (hqv_t.val_eq _ hsrc ▸ readPacked_lt _ _ _ _ _)
-      refine ⟨trivial, hrun.validProg, ?_⟩
-      rw [hrun.clientState_eq]
-      exact ⟨hfr, by cases up <;> exact hqv_step,
-        fun x hx => (csrQVWrite_outside hw hdst hx).trans (hout x hx)⟩
   exact ⟨hfr, hvp, hqv', hout⟩
 
 /-! ## Section 5: Loop 3 — `csrAdjustStarts` -/
@@ -703,38 +622,23 @@ theorem realizes_csrAdjustBody :
     Realizes .exact csrAdjustBodyProg WordEncoding.encode WordEncoding.encode
       CsrAdjustBodyPre (fun _ _ => 0) := by
   unfold csrAdjustBodyProg
-  realize [realizes_readPackedGen, realizes_writePackedGen]
+  realize [realizes_readPackedGen, realizes_writePackedGen] cases ⟨⟨⟨crt, b, decTag⟩, k⟩, ⟨⟩⟩
   all_goals (
-    rcases d with ⟨⟨⟨crt, b, decTag⟩, k⟩, ⟨⟩⟩
-    clear hwords hmem
-    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hidx_le⟩ := h
-    have ⟨_, hw, hw_eq, _, hnU, hU, _, _⟩ := henv
-    subst hw_eq
-    have hn_lt : n_max < 2 ^ w := hnU.trans_lt hU
-    have hM_lt_n : numBucketsWhp n_max < n_max := numBuckets_lt_n_max henv
+    obtain ⟨⟨c, U, V, _, n_max, base, henv, rfl⟩, hidx_le⟩ := h
+    obtain rfl := henv.2.2.1
+    have hM_lt_n := numBuckets_lt_n_max henv
     dsimp only [mkCsrRt] at *
     first
-    | exact Nat.one_lt_two_pow hw.ne'
-    | omega
-    | exact (by omega : b + 1 + k ≤ n_max).trans_lt hn_lt
-    | exact henv.fbStart_safe (by omega)
-    | exact (by omega : (Memory.spec 0).clientResult s
-        (readPackedGenProg (((base, offFbStart c U V w n_max), (globalPtrBits n_max, w)),
-          b + 1 + k)) + 1 ≤ n_max).trans_lt hn_lt
-  )
+    | exact henv.fits_const (by decide) | exact henv.fits_of_le_n_max (by omega)
+    | exact henv.fbStart_safe (by omega) | omega)
 
 private theorem csrAdjustStarts_unchanged_ge (b : ℕ) (dec : Bool) :
-    ∀ k (f : ℕ → ℕ) x, b + 1 + k ≤ x → csrAdjustStarts b dec k f x = f x := by
-  intro k
-  induction k with
-  | zero =>
-    intro _ _ _
-    rfl
-  | succ k ih =>
-    intro f x hx
+    ∀ k (f : ℕ → ℕ) x, b + 1 + k ≤ x → csrAdjustStarts b dec k f x = f x
+  | 0, _, _, _ => rfl
+  | k + 1, f, x, hx => by
     dsimp only [csrAdjustStarts]
     rw [Function.update_of_ne (by omega)]
-    exact ih f x (by omega)
+    exact csrAdjustStarts_unchanged_ge b dec k f x (by omega)
 
 /-- Postcondition for the `csrAdjustBodyProg` range-fold loop. -/
 structure CsrAdjustLoopSpec (c U V w n_max base b : ℕ) (dec : Bool) (m : ℕ)
@@ -772,65 +676,54 @@ theorem csrAdjustLoop_spec {c U V w n_max base b : ℕ} {dec : Bool}
       readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem x = f₀ x) :
     CsrAdjustLoopSpec c U V w n_max base b dec m f₀ s := by
   obtain ⟨_, hw, _, _, hnU, hU, _, _⟩ := henv
-  have hseg := csrSegBounds c U V w n_max
-  have hg_le := globalPtrBits_le_w hnU hU
-  set crt := mkCsrRt c U V w n_max base
-  set decTag := if dec then 1 else 0
-  let inv (j : ℕ) (_ : Unit) (t : Memory.State) : Prop :=
-    t.frontier = s.frontier ∧
-    (∀ x ≤ numBucketsWhp n_max,
-      readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem x =
-        csrAdjustStarts b dec j f₀ x) ∧
-    (∀ x, (x < base + offFbStart c U V w n_max ∨
-        base + offFbStart c U V w n_max +
-          packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤ x) →
-      t.mem x = s.mem x)
-  have h0 : inv 0 () s := ⟨rfl, hfb, fun _ _ => rfl⟩
-  -- Each iteration reads `fbStart[b + 1 + j]`, increments or decrements it, and writes it back.
+  have hseg := (csrSegBounds c U V w n_max).base_fbStart_le base
   obtain ⟨-, hvp, hfr, hfb', hout⟩ := validProg_forRangeFold_of_inv (w := w)
     (safe := fun _ _ _ => True) (F := base + largeSpaceWhp c U V w n_max)
-    (body := csrAdjustBodyProg) (env := ⟨crt, b, decTag⟩) (n := m) (init := ()) (s := s)
-    inv h0 fun j hj a t hi => by
-      rcases a with ⟨⟩
-      rcases hi with ⟨hfr, hfb_t, hout⟩
+    (body := csrAdjustBodyProg) (env := ⟨mkCsrRt c U V w n_max base, b, if dec then 1 else 0⟩)
+    (n := m) (init := ()) (s := s)
+    (fun j _ t => t.frontier = s.frontier ∧
+      (∀ x ≤ numBucketsWhp n_max,
+        readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem x =
+          csrAdjustStarts b dec j f₀ x) ∧
+      ∀ x, (x < base + offFbStart c U V w n_max ∨
+        base + offFbStart c U V w n_max +
+          packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤ x) →
+        t.mem x = s.mem x)
+    ⟨rfl, hfb, fun _ _ => rfl⟩ fun j hj ⟨⟩ t ⟨hfr, hfb_t, hout⟩ => by
       set idx := b + 1 + j
-      have hidx_le_M : idx ≤ numBucketsWhp n_max := by omega
-      have hidx_lt : idx < numBucketsWhp n_max + 1 := by omega
-      set fk := csrAdjustStarts b dec j f₀
-      have hfk_idx : fk idx = f₀ idx := csrAdjustStarts_unchanged_ge b dec j f₀ idx le_rfl
-      set nxtVal := if dec then fk idx - 1 else fk idx + 1
+      have hfk_idx := csrAdjustStarts_unchanged_ge b dec j f₀ idx le_rfl
+      set nxtVal :=
+        if dec then csrAdjustStarts b dec j f₀ idx - 1 else csrAdjustStarts b dec j f₀ idx + 1
       have hnxt_le : nxtVal ≤ n_max := by
-        dsimp only [nxtVal]
-        rw [hfk_idx]
-        cases dec <;> simp only [Bool.false_eq_true, ↓reduceIte]
-        · exact hbnd_inc rfl idx hidx_le_M
-        · exact (Nat.sub_le _ 1).trans (hbnd_dec rfl idx hidx_le_M)
+        cases dec <;> simp only [nxtVal, hfk_idx, Bool.false_eq_true, ↓reduceIte]
+        · exact hbnd_inc rfl idx (by omega)
+        · exact (Nat.sub_le _ 1).trans (hbnd_dec rfl idx (by omega))
       have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
-          (csrAdjustBodyProg ((⟨crt, b, decTag⟩, j), ()))
-          { mem := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w t.mem
-              idx nxtVal
+          (csrAdjustBodyProg ((⟨mkCsrRt c U V w n_max base, b, if dec then 1 else 0⟩, j), ()))
+          { mem := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w
+              t.mem idx nxtVal
             frontier := t.frontier } () (2 + 4) := by
         unfold csrAdjustBodyProg
         simp only [pure_bind]
-        have hwr (val : ℕ) := CostBoundedStep.writePackedGen
-          (F := base + largeSpaceWhp c U V w n_max) (s := t) (v := val)
-          hw hg_le hidx_lt (hseg.base_fbStart_le base)
-        refine (CostBoundedStep.readPackedGen hw hidx_lt (hseg.base_fbStart_le base)
-          (hfb_t idx hidx_le_M)).bind ?_
+        have hwr (val : ℕ) :=
+          CostBoundedStep.writePackedGen (F := base + largeSpaceWhp c U V w n_max)
+            (s := t) (v := val) hw (globalPtrBits_le_w hnU hU)
+            (by omega : idx < numBucketsWhp n_max + 1) hseg
+        refine (CostBoundedStep.readPackedGen hw (by omega) hseg (hfb_t idx (by omega))).bind ?_
         cases dec
-        · exact .if_neg (by decide) (.if_pos (hfk_idx ▸ hbnd_inc rfl idx hidx_le_M) (hwr _))
-        · by_cases hpos_fk : 0 < fk idx
-          · exact .if_pos rfl (.if_pos hpos_fk (hwr _))
-          · have h0 : nxtVal = 0 := by
-              simp only [nxtVal, ↓reduceIte]
-              omega
-            exact .if_pos rfl (.if_neg hpos_fk (h0 ▸ hwr 0))
-      refine ⟨trivial, hrun.validProg, ?_⟩
-      rw [hrun.clientState_eq]
-      exact ⟨hfr,
+        · rw [ite_eq_right (by decide), ite_eq_left (hfk_idx ▸ hbnd_inc rfl idx (by omega))]
+          exact hwr _
+        · rw [ite_eq_left rfl]
+          by_cases hpos_fk : 0 < csrAdjustStarts b true j f₀ idx
+          · rw [ite_eq_left hpos_fk]
+            exact hwr _
+          · rw [ite_eq_right hpos_fk]
+            exact (by simp only [nxtVal, ↓reduceIte]; omega : nxtVal = 0) ▸ hwr 0
+      exact ⟨trivial, hrun.validProg, hrun.clientState_eq ▸ ⟨hfr,
         fun x hx => readPacked_writePacked_update hw
           (lt_two_pow_globalPtrBits_of_le_n_max hnxt_le) (hfb_t x hx),
-        fun x hx => (writePacked_outside hw _ hidx_lt _ (by omega)).trans (hout x hx)⟩
+        fun x hx => (writePacked_outside hw _
+          (by omega : idx < numBucketsWhp n_max + 1) _ (by omega)).trans (hout x hx)⟩⟩
   exact ⟨hfr, hvp, hfb', hout⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.CsrInternal

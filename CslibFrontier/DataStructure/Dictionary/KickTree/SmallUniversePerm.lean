@@ -12,15 +12,8 @@ public import CslibFrontier.DataStructure.Dictionary.FeistelPerm
 public import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Probability.KWiseIndependent.Coupling
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.StatisticalDistance.Coupling
+import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.WramOmega
@@ -133,9 +126,7 @@ structure NRBlockFuncs (a' : ℕ) where
 
 @[simp] theorem nrPairBlock_symm {a' : ℕ} (blk : NRBlockFuncs a') :
     (nrPairBlock blk).symm = nrPairBlock blk.rev :=
-  Equiv.ext fun p => by
-    simp only [nrPairBlock, NRBlockFuncs.rev, Equiv.symm_trans_apply, Equiv.trans_apply,
-      feistelRightEquiv_symm, feistelPairEquiv_symm]
+  Equiv.ext fun _ => by simp [nrPairBlock, NRBlockFuncs.rev]
 
 /-- Flat 3-round Feistel Naor–Reingold permutation on `Fin (2 ^ a')`. -/
 @[expose] def nrBlockEquiv (a' : ℕ) (blk : NRBlockFuncs a') : Equiv.Perm (Fin (2 ^ a')) :=
@@ -143,9 +134,7 @@ structure NRBlockFuncs (a' : ℕ) where
 
 @[simp] theorem nrBlockEquiv_symm (a' : ℕ) (blk : NRBlockFuncs a') :
     (nrBlockEquiv a' blk).symm = nrBlockEquiv a' blk.rev :=
-  Equiv.ext fun u => by
-    simp only [nrBlockEquiv, Equiv.permCongr_def, Equiv.symm_trans_apply, Equiv.trans_apply,
-      Equiv.symm_symm, nrPairBlock_symm]
+  Equiv.ext fun _ => by simp [nrBlockEquiv, Equiv.permCongr_def]
 
 /-- Composition of `t` Naor–Reingold blocks on `Fin (2 ^ a')` in index order `0, 1, …, t - 1`. -/
 def nrComposedEquiv (a' : ℕ) : (t : ℕ) → (Fin t → NRBlockFuncs a') → Equiv.Perm (Fin (2 ^ a'))
@@ -154,42 +143,33 @@ def nrComposedEquiv (a' : ℕ) : (t : ℕ) → (Fin t → NRBlockFuncs a') → E
     (nrComposedEquiv a' t (fun i => blks i.castSucc)).trans (nrBlockEquiv a' (blks (Fin.last t)))
 
 @[simp] theorem nrComposedEquiv_zero (a' : ℕ) (blks : Fin 0 → NRBlockFuncs a') :
-    nrComposedEquiv a' 0 blks = Equiv.refl (Fin (2 ^ a')) := by
-  unfold nrComposedEquiv; rfl
+    nrComposedEquiv a' 0 blks = Equiv.refl (Fin (2 ^ a')) := by rfl
 
 @[simp] theorem nrComposedEquiv_succ (a' t : ℕ) (blks : Fin (t + 1) → NRBlockFuncs a') :
     nrComposedEquiv a' (t + 1) blks =
       (nrComposedEquiv a' t (fun i => blks i.castSucc)).trans
-        (nrBlockEquiv a' (blks (Fin.last t))) := by
-  conv_lhs => unfold nrComposedEquiv
+        (nrBlockEquiv a' (blks (Fin.last t))) := by rfl
 
 theorem nrComposedEquiv_succ_left (a' : ℕ) :
     ∀ (t : ℕ) (blks : Fin (t + 1) → NRBlockFuncs a'),
       nrComposedEquiv a' (t + 1) blks =
         (nrBlockEquiv a' (blks 0)).trans (nrComposedEquiv a' t (fun i => blks i.succ))
-  | 0, _ => Equiv.ext fun u => by simp [nrComposedEquiv]
+  | 0, _ => Equiv.ext fun _ => by simp [nrComposedEquiv]
   | t + 1, blks => by
-    have ih := nrComposedEquiv_succ_left a' t (fun i => blks i.castSucc)
-    change (nrComposedEquiv a' (t + 1) (fun i => blks i.castSucc)).trans
-        (nrBlockEquiv a' (blks (Fin.last (t + 1)))) =
-      (nrBlockEquiv a' (blks 0)).trans
-        ((nrComposedEquiv a' t (fun i => blks i.castSucc.succ)).trans
-          (nrBlockEquiv a' (blks (Fin.last t).succ)))
-    rw [ih]
-    exact Equiv.ext fun u => by
-      simp only [Equiv.trans_apply, Fin.castSucc_zero, Fin.succ_castSucc, Fin.succ_last]
+    rw [nrComposedEquiv_succ, nrComposedEquiv_succ_left a' t]
+    exact Equiv.ext fun _ => by
+      simp only [nrComposedEquiv_succ, Equiv.trans_apply, Fin.castSucc_zero, Fin.succ_castSucc,
+        Fin.succ_last]
 
 @[simp] theorem nrComposedEquiv_symm (a' : ℕ) :
     ∀ (t : ℕ) (blks : Fin t → NRBlockFuncs a'),
       (nrComposedEquiv a' t blks).symm =
         nrComposedEquiv a' t (fun i => (blks (Fin.rev i)).rev)
-  | 0, _ => by unfold nrComposedEquiv; rfl
+  | 0, _ => by rfl
   | t + 1, blks => by
-    rw [nrComposedEquiv_succ_left a' t (fun i => (blks (Fin.rev i)).rev)]
-    exact Equiv.ext fun u => by
-      simp only [nrComposedEquiv, Equiv.symm_trans_apply, nrBlockEquiv_symm,
-        nrComposedEquiv_symm a' t (fun i => blks i.castSucc), Equiv.trans_apply, Fin.rev_zero,
-        Fin.rev_succ]
+    rw [nrComposedEquiv_succ_left]
+    exact Equiv.ext fun _ => by
+      simp [nrComposedEquiv, nrComposedEquiv_symm a' t, Fin.rev_castSucc]
 
 /-- Composing `t` Naor–Reingold blocks whose round functions are all identically zero equals
 `Equiv.refl (Fin (2 ^ a'))`. -/
@@ -197,18 +177,13 @@ theorem nrComposedEquiv_zero_blocks (a' : ℕ) :
     ∀ (t : ℕ) (blks : Fin t → NRBlockFuncs a'),
       (∀ r x, (blks r).f₀ x = 0) → (∀ r x, (blks r).f₁ x = 0) → (∀ r x, (blks r).f₂ x = 0) →
       nrComposedEquiv a' t blks = Equiv.refl (Fin (2 ^ a'))
-  | 0, _, _, _, _ => nrComposedEquiv_zero a' _
+  | 0, _, _, _, _ => rfl
   | t + 1, blks, hf₀, hf₁, hf₂ => by
     rw [nrComposedEquiv_succ,
-      nrComposedEquiv_zero_blocks a' t (fun i => blks i.castSucc)
-        (fun i => hf₀ i.castSucc) (fun i => hf₁ i.castSucc) (fun i => hf₂ i.castSucc),
+      nrComposedEquiv_zero_blocks a' t _ (fun _ => hf₀ _) (fun _ => hf₁ _) (fun _ => hf₂ _),
       Equiv.refl_trans]
-    ext u
-    dsimp only [nrBlockEquiv, Equiv.permCongr_apply, nrPairBlock, Equiv.trans_apply,
-      Equiv.symm_symm, feistelRightEquiv_apply, feistelPairEquiv_apply, feistelPair, feistelHead,
-      Equiv.refl_apply]
-    rw [hf₀, hf₁, hf₂]
-    simp
+    exact Equiv.ext fun _ => by
+      simp [nrBlockEquiv, nrPairBlock, feistelPair, feistelHead, hf₀, hf₁, hf₂]
 
 /-- Seed triple `(s₀, s₁, s₂)` for one Naor–Reingold block over seed spaces `ι₀, ι₁, ι₂`. -/
 structure NRBlockSeed (ι₀ ι₁ ι₂ : Type*) where
@@ -253,8 +228,7 @@ theorem nrBlockSeedDist_eq {ι₀ ι₁ ι₂ : Type*} [Fintype ι₀] [Nonempty
     (h₂ : ι₂ → Fin (2 ^ nrHalfLow a') → Fin (2 ^ nrHalfHigh a')) :
     nrBlockSeedDist a' h₀ h₁ h₂ =
       (PMF.uniformOfFintype (NRBlockSeed ι₀ ι₁ ι₂)).map
-        fun s => nrBlockEquiv a' ⟨h₀ s.s₀, h₁ s.s₁, h₂ s.s₂⟩ := by
-  unfold nrBlockSeedDist; rfl
+        fun s => nrBlockEquiv a' ⟨h₀ s.s₀, h₁ s.s₁, h₂ s.s₂⟩ := by rfl
 
 /-- **Single-block Naor–Reingold `k`-tuple statistical-distance bound** ([NaorReingold1999],
 Section 3.2 Definition 3.1, Section 5.2, Section 6 Definition 6.1, and Section 8 Corollary 8.1,
@@ -282,118 +256,57 @@ theorem dist_permTupleKernel_nrBlock_le {ι₀ ι₁ ι₂ T : Type*}
       3 * ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) /
         (2 * (2 ^ nrHalfLow a' : ℝ)) := by
   classical
-  have : Nonempty ι₀ := hh₀.nonempty
-  have : Nonempty ι₁ := hh₁.nonempty
-  have : Nonempty ι₂ := hh₂.nonempty
-  have : Nonempty (T ↪ Fin (2 ^ a')) := ⟨x⟩
-  have hT_a : Fintype.card T ≤ 2 ^ a' := by
-    simpa using Fintype.card_le_of_injective x x.injective
-  let j : (T ↪ Fin (2 ^ a')) → (T → Fin (2 ^ a')) := fun e i => e i
-  have hj : Function.Injective j := fun _ _ h => DFunLike.ext' h
-  rw [← dist_map_of_injective _ _ hj]
-  refine (dist_triangle _ (PMF.uniformOfFintype (T → Fin (2 ^ a'))) _).trans ?_
-  have hpart2 : dist (PMF.uniformOfFintype (T → Fin (2 ^ a')))
-      ((PMF.uniformOfFintype (T ↪ Fin (2 ^ a'))).map j) ≤
-      ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ a' : ℝ)) := by
-    rw [dist_comm]
-    simpa using dist_uniform_embedding_to_fun (T := T) (α := Fin (2 ^ a')) (by simpa using hT_a)
-  let splitFun : ((T → Fin (2 ^ nrHalfLow a')) × (T → Fin (2 ^ nrHalfHigh a'))) ≃
-      (T → Fin (2 ^ a')) :=
-    { toFun := fun p i => (nrSplitEquiv a').symm (p.1 i, p.2 i)
-      invFun := fun f => (fun i => (nrSplitEquiv a' (f i)).1, fun i => (nrSplitEquiv a' (f i)).2)
-      left_inv := fun p => by ext i <;> simp
-      right_inv := fun f => by ext i; simp }
-  let L₀ (i : T) : Fin (2 ^ nrHalfLow a') := (nrSplitEquiv a' (x i)).1
-  let R₀ (i : T) : Fin (2 ^ nrHalfHigh a') := (nrSplitEquiv a' (x i)).2
-  let R₁ (s₀ : ι₀) (i : T) : Fin (2 ^ nrHalfHigh a') := R₀ i ^^^ h₀ s₀ (L₀ i)
-  let L₂ (s₀ : ι₀) (s₁ : ι₁) (i : T) : Fin (2 ^ nrHalfLow a') := L₀ i ^^^ h₁ s₁ (R₁ s₀ i)
-  let R₃ (s₀ : ι₀) (s₁ : ι₁) (s₂ : ι₂) (i : T) : Fin (2 ^ nrHalfHigh a') :=
-    R₁ s₀ i ^^^ h₂ s₂ (L₂ s₀ s₁ i)
-  let μ_pair : PMF ((T → Fin (2 ^ nrHalfLow a')) × (T → Fin (2 ^ nrHalfHigh a'))) :=
-    (PMF.uniformOfFintype ι₀).bind fun s₀ =>
-      (PMF.uniformOfFintype ι₁).bind fun s₁ =>
-        (PMF.uniformOfFintype ι₂).map fun s₂ => (L₂ s₀ s₁, R₃ s₀ s₁ s₂)
-  have hμ_map : (permTupleKernel (nrBlockSeedDist a' h₀ h₁ h₂) x).map j =
-      μ_pair.map splitFun := by
-    simp only [permTupleKernel_eq, nrBlockSeedDist, μ_pair, PMF.map_bind, PMF.map_comp,
-      Function.comp_def, j, Equiv.embeddingCongr_apply, Function.Embedding.congr_apply,
-      Equiv.refl_symm, Equiv.refl_apply, nrBlockEquiv, Equiv.permCongr_apply, Equiv.symm_symm,
-      nrPairBlock, Equiv.trans_apply, feistelRightEquiv_apply, feistelPairEquiv_apply, feistelPair,
-      feistelHead, splitFun, Equiv.coe_fn_mk, L₀, R₀, R₁, L₂, R₃]
-    relabel_uniform (nrBlockSeedEquivProd ι₀ ι₁ ι₂)
-  have hunif_split : PMF.uniformOfFintype (T → Fin (2 ^ a')) =
-      (PMF.uniformOfFintype ((T → Fin (2 ^ nrHalfLow a')) ×
-        (T → Fin (2 ^ nrHalfHigh a')))).map splitFun :=
-    (uniformOfFintype_map_equiv splitFun).symm
-  have hpart1 : dist ((permTupleKernel (nrBlockSeedDist a' h₀ h₁ h₂) x).map j)
-      (PMF.uniformOfFintype (T → Fin (2 ^ a'))) ≤
-      ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ nrHalfHigh a' : ℝ)) +
-      ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ nrHalfLow a' : ℝ)) := by
-    rw [hμ_map, hunif_split, dist_map_of_injective _ _ splitFun.injective]
-    let U₁ := PMF.uniformOfFintype (T → Fin (2 ^ nrHalfLow a'))
-    let U₂ := PMF.uniformOfFintype (T → Fin (2 ^ nrHalfHigh a'))
-    have hunif_prod :
-        PMF.uniformOfFintype ((T → Fin (2 ^ nrHalfLow a')) × (T → Fin (2 ^ nrHalfHigh a'))) =
-          U₁.bind fun l => U₂.map fun r => (l, r) :=
-      (uniformOfFintype_prod (T → Fin (2 ^ nrHalfLow a')) (T → Fin (2 ^ nrHalfHigh a'))).symm
-    rw [hunif_prod]
-    let mid (s₀ : ι₀) (l : T → Fin (2 ^ nrHalfLow a')) : PMF (T → Fin (2 ^ nrHalfHigh a')) :=
-      (PMF.uniformOfFintype ι₂).map fun s₂ i => R₁ s₀ i ^^^ h₂ s₂ (l i)
-    have hgood_dist (s₀ : ι₀) (hR₁ : Function.Injective (R₁ s₀)) :
-        dist ((PMF.uniformOfFintype ι₁).bind fun s₁ =>
-          (PMF.uniformOfFintype ι₂).map fun s₂ => (L₂ s₀ s₁, R₃ s₀ s₁ s₂))
-          (U₁.bind fun l => U₂.map fun r => (l, r)) ≤
-          ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ nrHalfLow a' : ℝ)) := by
-      have hL₂_unif : (PMF.uniformOfFintype ι₁).map (L₂ s₀) = U₁ :=
-        map_xor_restrict_eq_uniform hh₁ hT L₀ hR₁
-      have hf_eq : ((PMF.uniformOfFintype ι₁).bind fun s₁ =>
-          (PMF.uniformOfFintype ι₂).map fun s₂ => (L₂ s₀ s₁, R₃ s₀ s₁ s₂)) =
-          U₁.bind fun l => (mid s₀ l).map (l, ·) := by
-        rw [← hL₂_unif, PMF.bind_map]
-        refine congrArg ((PMF.uniformOfFintype ι₁).bind ·) (funext fun s₁ => ?_)
-        simp only [mid, PMF.map_comp, Function.comp_def, R₃]
-      rw [hf_eq, dist_bind_pair U₁ (mid s₀) (fun _ => U₂)]
-      let E₁ : Set (T → Fin (2 ^ nrHalfLow a')) := {l | ¬ Function.Injective l}
-      have hterm (l : T → Fin (2 ^ nrHalfLow a')) :
-          (U₁ l).toReal * dist (mid s₀ l) U₂ ≤ if l ∈ E₁ then (U₁ l).toReal else 0 := by
-        by_cases hl : Function.Injective l
-        · have heq : mid s₀ l = U₂ := map_xor_restrict_eq_uniform hh₂ hT (R₁ s₀) hl
-          simp [E₁, hl, heq]
-        · simpa [E₁, hl] using mul_le_mul_of_nonneg_left (dist_le_one _ _) ENNReal.toReal_nonneg
-      calc ∑ l, (U₁ l).toReal * dist (mid s₀ l) U₂
-          ≤ ∑ l, if l ∈ E₁ then (U₁ l).toReal else 0 := sum_le_sum fun l _ => hterm l
-        _ = (U₁.toOuterMeasure E₁).toReal := by
-            rw [toOuterMeasure_apply_toReal]
-            exact sum_congr rfl fun l _ => by by_cases hl : l ∈ E₁ <;> simp [hl]
-        _ ≤ ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ nrHalfLow a' : ℝ)) := by
-            simpa using prob_not_injective_uniform_le T (Fin (2 ^ nrHalfLow a'))
-    refine (dist_bind_of_good _ _ _ {s₀ | Function.Injective (R₁ s₀)} (by positivity)
-      hgood_dist).trans ?_
-    gcongr
-    rw [toOuterMeasure_uniformOfFintype_toReal]
-    have hRL : Function.Injective fun i => (R₀ i, L₀ i) := fun i₁ i₂ h =>
-      x.injective ((nrSplitEquiv a').injective
-        (Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h)))
-    let S₀ : Finset (Fin (2 ^ nrHalfHigh a') × Fin (2 ^ nrHalfLow a')) :=
-      (univ : Finset T).map ⟨_, hRL⟩
-    have hS₀_card : #S₀ = Fintype.card T := by simp [S₀]
-    have hfeistel := dens_not_injOn_feistelHead_le (hh₀.isPairwiseIndependentHash le_rfl) S₀
-    rw [hS₀_card, dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast,
-      NNRat.cast_natCast] at hfeistel
-    have hsub : #(univ.filter (· ∈ ({s₀ : ι₀ | Function.Injective (R₁ s₀)}ᶜ : Set ι₀))) ≤
-        #{s₀ : ι₀ | ¬ Set.InjOn (feistelHead (h₀ s₀))
-          (S₀ : Set (Fin (2 ^ nrHalfHigh a') × Fin (2 ^ nrHalfLow a')))} := by
-      refine card_le_card fun s₀ hs₀ => ?_
-      rw [mem_filter] at hs₀ ⊢
-      exact ⟨mem_univ s₀, fun hInj => hs₀.2 fun i₁ i₂ heq => hRL (hInj
-        (mem_map.mpr ⟨i₁, mem_univ i₁, rfl⟩) (mem_map.mpr ⟨i₂, mem_univ i₂, rfl⟩) heq)⟩
-    exact (div_le_div_of_nonneg_right (Nat.cast_le.mpr hsub) (Nat.cast_nonneg _)).trans hfeistel
-  have hdiv {b : ℕ} (hb : nrHalfLow a' ≤ b) :
-      ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ b : ℝ)) ≤
-        ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ nrHalfLow a' : ℝ)) := by
-    gcongr; norm_num
-  rw [mul_div_assoc]
-  linarith [hdiv (nrHalfLow_le_nrHalfHigh a'), hdiv (nrHalfLow_le a')]
+  rcases (⟨hh₀.nonempty, hh₁.nonempty, hh₂.nonempty, ⟨x⟩⟩ :
+    Nonempty ι₀ ∧ Nonempty ι₁ ∧ Nonempty ι₂ ∧ Nonempty (T ↪ Fin (2 ^ a'))) with ⟨_, _, _, _⟩
+  let B (b : ℕ) : ℝ := ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) / (2 * (2 ^ b : ℝ))
+  let splitFun := (Equiv.arrowCongr (Equiv.refl T) (nrSplitEquiv a')).trans
+    (Equiv.arrowProdEquivProdArrow T _ _)
+  let eRL := x.trans ((nrSplitEquiv a').trans (Equiv.prodComm _ _)).toEmbedding
+  let R₁ (s₀ : ι₀) (i : T) := feistelHead (h₀ s₀) (eRL i)
+  let U₁ := PMF.uniformOfFintype (T → Fin (2 ^ nrHalfLow a'))
+  have hdiv {b : ℕ} (hb : nrHalfLow a' ≤ b) : B b ≤ B (nrHalfLow a') :=
+    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.pow_le_pow_right two_pos hb) two_pos.le)
+  rw [← dist_map_of_injective _ _ DFunLike.coe_injective]
+  refine (dist_triangle _ (PMF.uniformOfFintype (T → Fin (2 ^ a'))) _).trans
+    ((add_le_add (b := B (nrHalfHigh a') + B (nrHalfLow a')) (d := B a') ?_ ?_).trans ?_)
+  · rw [← dist_map_of_injective _ _ splitFun.injective,
+      uniformOfFintype_map_equiv splitFun, ← uniformOfFintype_prod]
+    refine (congrArg (dist · _) (show _ =
+        (PMF.uniformOfFintype ι₀).bind fun s₀ => (PMF.uniformOfFintype ι₁).bind fun s₁ =>
+          (PMF.uniformOfFintype ι₂).map fun s₂ =>
+            let l i := (eRL i).2 ^^^ h₁ s₁ (R₁ s₀ i)
+            (l, fun i => R₁ s₀ i ^^^ h₂ s₂ (l i)) by
+      rw [permTupleKernel_eq, nrBlockSeedDist, PMF.map_comp, PMF.map_comp]
+      relabel_uniform (nrBlockSeedEquivProd ι₀ ι₁ ι₂)
+      simp [splitFun, nrBlockEquiv, nrPairBlock, feistelPair, feistelHead, eRL, R₁,
+        nrBlockSeedEquivProd])).trans_le ?_
+    refine (dist_bind_of_good _ _ _ {s₀ | Function.Injective (R₁ s₀)} (b := B (nrHalfLow a'))
+      (div_nonneg (Nat.cast_nonneg _) (by positivity)) fun s₀ hR₁ => ?_).trans ?_
+    · refine (congrArg (dist · _) (show _ = U₁.bind fun l => ((PMF.uniformOfFintype ι₂).map
+          fun s₂ i => R₁ s₀ i ^^^ h₂ s₂ (l i)).map (l, ·) by
+        dsimp only [U₁]
+        rw [← map_xor_restrict_eq_uniform hh₁ hT (fun i => (eRL i).2) hR₁, PMF.bind_map]
+        simp only [Function.comp_def, PMF.map_comp])).trans_le ?_
+      refine le_trans ?_ (by simpa only [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+        prob_not_injective_uniform_le T (Fin (2 ^ nrHalfLow a')))
+      refine (CloseTo.coupledWithin ?_).dist_le (toOuterMeasure_ne_top _ _)
+      simpa only [add_zero] using CloseTo.bind_of_bad U₁ {l | ¬ Function.Injective l} (δ := 0)
+        fun l _ hl => by
+          rw [map_xor_restrict_eq_uniform hh₂ hT (R₁ s₀) (not_not.mp hl)]
+          exact CloseTo.refl _
+    · gcongr
+      rw [toOuterMeasure_uniformOfFintype_toReal]
+      simpa only [Set.mem_compl_iff, Set.mem_ofPred_eq, coe_map, coe_univ, ← Set.injOn_univ,
+        ← eRL.injective.injOn.comp_iff, Function.comp_def, card_map, card_univ,
+        dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, R₁, B] using
+        dens_not_injOn_feistelHead_le (hh₀.isPairwiseIndependentHash le_rfl)
+          ((univ : Finset T).map eRL)
+  · rw [dist_comm]
+    simpa [B] using dist_uniform_embedding_to_fun (T := T) (α := Fin (2 ^ a'))
+      (Fintype.card_le_of_injective x x.injective)
+  · rw [mul_div_assoc]
+    linarith [hdiv (nrHalfLow_le_nrHalfHigh a'), hdiv (nrHalfLow_le a')]
 
 
 /-! ## Section 2: Composed Naor–Reingold blocks and Case B sharded bijection -/
@@ -440,8 +353,7 @@ theorem nrComposedSeedDist_eq {ι₀ ι₁ ι₂ : Type*} [Fintype ι₀] [Nonem
     nrComposedSeedDist a' t h₀ h₁ h₂ =
       (PMF.uniformOfFintype (NRComposedSeed t ι₀ ι₁ ι₂)).map fun s =>
         nrComposedEquiv a' t
-          (fun r => ⟨h₀ (s.blocks r).s₀, h₁ (s.blocks r).s₁, h₂ (s.blocks r).s₂⟩) := by
-  unfold nrComposedSeedDist; rfl
+          (fun r => ⟨h₀ (s.blocks r).s₀, h₁ (s.blocks r).s₁, h₂ (s.blocks r).s₂⟩) := by rfl
 
 theorem nrComposedSeedDist_eq_composePermDist {ι₀ ι₁ ι₂ : Type*}
     [Fintype ι₀] [Nonempty ι₀] [Fintype ι₁] [Nonempty ι₁] [Fintype ι₂] [Nonempty ι₂]
@@ -453,24 +365,15 @@ theorem nrComposedSeedDist_eq_composePermDist {ι₀ ι₁ ι₂ : Type*}
       nrComposedSeedDist a' t h₀ h₁ h₂ =
         composePermDist t (fun _ => nrBlockSeedDist a' h₀ h₁ h₂)
   | 0 => by
-    rw [nrComposedSeedDist_eq, composePermDist_zero]
-    simp only [nrComposedEquiv_zero]
+    simp only [nrComposedSeedDist_eq, composePermDist_zero, nrComposedEquiv_zero]
     exact PMF.map_const _ (Equiv.refl (Fin (2 ^ a')))
   | t + 1 => by
     rw [nrComposedSeedDist_eq, composePermDist_succ, ← nrComposedSeedDist_eq_composePermDist]
     simp only [nrComposedSeedDist_eq, nrBlockSeedDist_eq, PMF.bind_map, Function.comp_def]
-    relabel_uniform (fun s : NRComposedSeed (t + 1) ι₀ ι₁ ι₂ =>
-      ((⟨fun i => s.blocks i.castSucc⟩ : NRComposedSeed t ι₀ ι₁ ι₂), s.blocks (Fin.last t)))
-      with s
-    · rintro ⟨f₁⟩ ⟨f₂⟩ h
-      obtain ⟨h1, h2⟩ := Prod.mk.inj h
-      congr 1; funext i
-      cases i using Fin.lastCases
-      · exact h2
-      · exact congrFun (congrArg NRComposedSeed.blocks h1) _
-    · rw [Fintype.card_prod, Fintype.card_congr (nrComposedSeedEquivFun (t + 1) ι₀ ι₁ ι₂),
-        Fintype.card_congr (nrComposedSeedEquivFun t ι₀ ι₁ ι₂)]
-      simp [Fintype.card_pi, Finset.prod_const, Finset.card_univ, pow_succ]
+    relabel_uniform ((nrComposedSeedEquivFun (t + 1) ι₀ ι₁ ι₂).trans <|
+      (Fin.snocEquiv fun _ => NRBlockSeed ι₀ ι₁ ι₂).symm.trans <|
+        (Equiv.prodComm _ _).trans <|
+          Equiv.prodCongr (nrComposedSeedEquivFun t ι₀ ι₁ ι₂).symm (Equiv.refl _))
 
 /-- **`t`-composed Naor–Reingold `k`-tuple statistical-distance contraction**: composing `t ≥ 1`
 independent 3-round Feistel Naor–Reingold blocks with `2`-wise independent `h₀` and `k`-wise
@@ -493,28 +396,16 @@ theorem dist_permTupleKernel_nrComposed_le {ι₀ ι₁ ι₂ T : Type*}
     dist (permTupleKernel (nrComposedSeedDist a' t h₀ h₁ h₂) x)
       (PMF.uniformOfFintype (T ↪ Fin (2 ^ a'))) ≤
       (1 / 2 : ℝ) * (3 * (k : ℝ) ^ 2 / (2 ^ nrHalfLow a' : ℝ)) ^ t := by
-  have : Nonempty ι₀ := hh₀.nonempty
-  have : Nonempty ι₁ := hh₁.nonempty
-  have : Nonempty ι₂ := hh₂.nonempty
-  have : Nonempty (T ↪ Fin (2 ^ a')) := ⟨x⟩
+  rcases (⟨hh₀.nonempty, hh₁.nonempty, hh₂.nonempty, ⟨x⟩⟩ :
+    Nonempty ι₀ ∧ Nonempty ι₁ ∧ Nonempty ι₂ ∧ Nonempty (T ↪ Fin (2 ^ a'))) with ⟨_, _, _, _⟩
   rw [nrComposedSeedDist_eq_composePermDist]
-  have h1 (y : T ↪ Fin (2 ^ a')) :
-      dist (permTupleKernel (nrBlockSeedDist a' h₀ h₁ h₂) y)
-        (PMF.uniformOfFintype (T ↪ Fin (2 ^ a'))) ≤
-        3 * (k : ℝ) ^ 2 / (2 * (2 ^ nrHalfLow a' : ℝ)) := by
-    refine (dist_permTupleKernel_nrBlock_le hh₀ hh₁ hh₂ hT y).trans ?_
-    have hnat : Fintype.card T * (Fintype.card T - 1) ≤ k ^ 2 := by
-      calc Fintype.card T * (Fintype.card T - 1)
-          ≤ Fintype.card T * Fintype.card T := Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-        _ ≤ k * k := Nat.mul_le_mul hT hT
-        _ = k ^ 2 := (sq k).symm
-    have hreal : ((Fintype.card T * (Fintype.card T - 1) : ℕ) : ℝ) ≤ (k : ℝ) ^ 2 := by
-      exact_mod_cast hnat
-    gcongr
-  refine (dist_permTupleKernel_composePermDist_le ht _ (fun _ y => h1 y) x).trans_eq ?_
-  congr 1
-  congr 1
-  ring
+  refine (dist_permTupleKernel_composePermDist_le ht _
+    (δ := 3 * (k : ℝ) ^ 2 / (2 * (2 ^ nrHalfLow a' : ℝ))) (fun _ y =>
+      (dist_permTupleKernel_nrBlock_le hh₀ hh₁ hh₂ hT y).trans (by
+        gcongr
+        exact_mod_cast (Nat.mul_le_mul hT ((Nat.sub_le _ _).trans hT)).trans_eq (sq k).symm))
+    x).trans_eq ?_
+  rw [← mul_div_assoc, mul_div_mul_left _ _ two_ne_zero]
 
 /-- Shard-index bit-width `⌊m / 2⌋` for Arbitman–Naor–Segev 1-round Feistel sharding in Case B. -/
 @[wram_arith]
@@ -654,62 +545,29 @@ theorem dist_caseB_shardTuple_le {Top ι_sh ι₀ ι₁ ι₂ ι_aux : Type*}
   let U_sh := PMF.uniformOfFintype (T → Fin (2 ^ shardBits m))
   let U_nr := PMF.uniformOfFintype (T ↪ Fin (2 ^ suffixBits a m))
   let U_aux := PMF.uniformOfFintype (T → Fin (2 ^ b_aux))
-  let U_all := PMF.uniformOfFintype
-    ((T → Fin (2 ^ shardBits m)) × ((T ↪ Fin (2 ^ suffixBits a m)) × (T → Fin (2 ^ b_aux))))
+  let K (e : T ↪ Fin (2 ^ suffixBits a m)) :=
+    U_sh.bind fun f_sh => U_aux.map fun f_aux => (f_sh, (e, f_aux))
   have hT_card : Fintype.card T ≤ κ := by simpa using hT
-  have hgood_τ (τ : Top) (hτ : τ ∈ GoodTop) :
-      dist ((PMF.uniformOfFintype ι_sh).bind fun s_sh =>
-          (nrComposedSeedDist (suffixBits a m) t (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)).bind fun π =>
-            (PMF.uniformOfFintype ι_aux).map fun s_aux =>
-              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^
-                  h_sh τ s_sh (yEmb u)),
-                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.val))) U_all ≤
-        (1 / 2 : ℝ) * (3 * (κ : ℝ) ^ 2 / (2 ^ nrHalfLow (suffixBits a m) : ℝ)) ^ t := by
-    have hsh_unif : ((PMF.uniformOfFintype ι_sh).map fun s_sh (u : T) =>
-        (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^ h_sh τ s_sh (yEmb u)) = U_sh :=
-      map_xor_restrict_eq_uniform (hgood_sh τ hτ) hT_card _ yEmb.injective
-    have haux_unif : ((PMF.uniformOfFintype ι_aux).map fun s_aux (u : T) =>
-        h_aux τ s_aux u.val) = U_aux :=
-      uniformOfFintype_map_of_isKWise ((hgood_aux τ hτ).comp Subtype.val_injective) hT_card
-    let μ_nr := permTupleKernel (nrComposedSeedDist (suffixBits a m) t
-      (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)) yEmb
-    have hrewrite : ((PMF.uniformOfFintype ι_sh).bind fun s_sh =>
-          (nrComposedSeedDist (suffixBits a m) t (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)).bind fun π =>
-            (PMF.uniformOfFintype ι_aux).map fun s_aux =>
-              ((fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.val).1 ^^^
-                  h_sh τ s_sh (yEmb u)),
-                ((Equiv.refl T).embeddingCongr π yEmb, fun u : T => h_aux τ s_aux u.val))) =
-        U_sh.bind fun f_sh => (μ_nr.bind fun e => U_aux.map (e, ·)).map (f_sh, ·) := by
-      rw [← hsh_unif, PMF.bind_map]
-      refine congrArg ((PMF.uniformOfFintype ι_sh).bind ·) (funext fun s_sh => ?_)
-      dsimp only [Function.comp_def, μ_nr]
-      rw [permTupleKernel_eq, PMF.map_bind, PMF.bind_map]
-      refine congrArg ((nrComposedSeedDist (suffixBits a m) t
-        (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)).bind ·) (funext fun π => ?_)
-      dsimp only [Function.comp_def]
-      rw [← haux_unif]
-      simp only [PMF.map_comp, Function.comp_def]
-    have hU_all : U_all =
-        U_sh.bind fun f_sh => (U_nr.bind fun e => U_aux.map (e, ·)).map (f_sh, ·) := by
-      dsimp only [U_all, U_sh, U_nr, U_aux]
-      relabel_uniform (Equiv.refl
-        ((T → Fin (2 ^ shardBits m)) × (T ↪ Fin (2 ^ suffixBits a m)) × (T → Fin (2 ^ b_aux))))
-    have hpair_dist : dist (μ_nr.bind fun e => U_aux.map (e, ·))
-        (U_nr.bind fun e => U_aux.map (e, ·)) = dist μ_nr U_nr := by
-      have hcomm (ν : PMF (T ↪ Fin (2 ^ suffixBits a m))) :
-          (ν.bind fun e => U_aux.map (e, ·)) =
-            (U_aux.bind fun f_aux => ν.map (f_aux, ·)).map (Equiv.prodComm _ _) := by
-        ext ⟨e, f_aux⟩
-        rw [map_equiv_apply, bind_map_prodMk_apply, bind_map_prodMk_apply]
-        exact mul_comm _ _
-      rw [hcomm μ_nr, hcomm U_nr, dist_map_of_injective _ _ (Equiv.prodComm _ _).injective,
-        dist_bind_pair, ← sum_mul, sum_toReal, one_mul]
-    rw [hrewrite, hU_all, dist_bind_pair]
-    simp only [hpair_dist, ← sum_mul, sum_toReal, one_mul]
-    exact dist_permTupleKernel_nrComposed_le ht (hgood_nr₀ τ hτ) (hgood_nr₁ τ hτ)
-      (hgood_nr₂ τ hτ) hT_card yEmb
-  refine (dist_bind_of_good _ _ U_all GoodTop (by positivity) hgood_τ).trans ?_
-  linarith
+  refine (dist_bind_of_good _ _ _ GoodTop
+    (b := (1 / 2 : ℝ) * (3 * (κ : ℝ) ^ 2 / (2 ^ nrHalfLow (suffixBits a m) : ℝ)) ^ t)
+    (by positivity) fun τ hτ => ?_).trans (by linarith)
+  let μ_nr := permTupleKernel (nrComposedSeedDist (suffixBits a m) t
+    (h_nr₀ τ) (h_nr₁ τ) (h_nr₂ τ)) yEmb
+  refine (congrArg₂ dist (show _ = μ_nr.bind K by
+    dsimp only [μ_nr, K, U_sh, U_aux]
+    rw [PMF.bind_comm, permTupleKernel_eq, PMF.bind_map]
+    simp only [Function.comp_def,
+      ← map_xor_restrict_eq_uniform (hgood_sh τ hτ) hT_card
+        (fun u : T => (bitDomainEquiv (shardBits_le_of_le hma) u.val).1) yEmb.injective,
+      ← uniformOfFintype_map_of_isKWise ((hgood_aux τ hτ).comp Subtype.val_injective) hT_card,
+      PMF.bind_map, PMF.map_comp])
+    (show _ = U_nr.bind K by
+      rw [show U_nr.bind K = _ from PMF.bind_comm ..]
+      dsimp only [U_sh, U_nr, U_aux]
+      relabel_uniform (Equiv.refl _))).trans_le ?_
+  exact (dist_bind_le μ_nr U_nr K).trans
+    (dist_permTupleKernel_nrComposed_le ht (hgood_nr₀ τ hτ) (hgood_nr₁ τ hτ)
+      (hgood_nr₂ τ hτ) hT_card yEmb)
 
 /-- Suffix-space preimage `(B.image (bucketLocal m) ×ˢ univ)` of an intra-shard bucket set `B`. -/
 def intraShardSuffixSet {a m : ℕ} (hma : m ≤ a) [DecidableEq (Fin (2 ^ localBucketBits m))]
@@ -723,39 +581,23 @@ theorem mem_intraShardSuffixSet_iff {a m : ℕ} (hma : m ≤ a)
     (sh : Fin (2 ^ shardBits m)) (z : Fin (2 ^ suffixBits a m)) :
     (shardLocalMergeEquiv a m (sh, suffixSplitEquiv hma z)).1 ∈ B ↔
       sh = σ ∧ z ∈ intraShardSuffixSet hma B := by
-  have hmerge : (shardLocalMergeEquiv a m (sh, suffixSplitEquiv hma z)).1 =
-      (bitDomainEquiv (shardBits_le_bucketBits m)).symm (sh, (suffixSplitEquiv hma z).1) := rfl
-  rw [hmerge]
-  unfold intraShardSuffixSet
-  simp only [mem_map, Equiv.coe_toEmbedding, mem_product, mem_image, mem_univ, and_true]
-  constructor
-  · intro hmem
-    have hsh : bucketShard m
-        ((bitDomainEquiv (shardBits_le_bucketBits m)).symm (sh, (suffixSplitEquiv hma z).1)) = σ :=
-      hB _ hmem
-    unfold bucketShard at hsh
-    rw [Equiv.apply_symm_apply] at hsh
-    refine ⟨hsh, ⟨(suffixSplitEquiv hma z).1, (suffixSplitEquiv hma z).2⟩,
-      ⟨_, hmem, ?_⟩, (suffixSplitEquiv hma).symm_apply_apply z⟩
-    unfold bucketLocal
-    rw [Equiv.apply_symm_apply]
-  · rintro ⟨hsh, ⟨loc, q⟩, ⟨b, hb, hloc⟩, rfl⟩
-    rw [hsh, Equiv.apply_symm_apply]
-    have hb_eq : bitDomainEquiv (shardBits_le_bucketBits m) b = (σ, loc) :=
-      Prod.ext (hB b hb) hloc
-    rwa [← hb_eq, Equiv.symm_apply_apply]
+  let eB := bitDomainEquiv (shardBits_le_bucketBits m)
+  change eB.symm (sh, (suffixSplitEquiv hma z).1) ∈ B ↔ _
+  simp only [intraShardSuffixSet, mem_map, Equiv.coe_toEmbedding, mem_product, mem_image,
+    mem_univ, and_true, Equiv.symm_apply_eq]
+  refine ⟨fun hmem => ⟨by simpa [bucketShard, eB] using hB _ hmem,
+      ⟨_, ⟨_, hmem, by simp [bucketLocal, eB]⟩, rfl⟩⟩, ?_⟩
+  rintro ⟨rfl, _, ⟨b, hb, hloc⟩, heq⟩
+  rwa [(Equiv.symm_apply_eq eB).mpr (Prod.ext (hB b hb).symm
+    ((congrArg Prod.fst heq).symm.trans hloc.symm))]
 
 theorem card_intraShardSuffixSet {a m : ℕ} (hma : m ≤ a)
     (σ : Fin (2 ^ shardBits m)) {B : Finset (Fin (2 ^ m))}
     (hB : ∀ b ∈ B, bucketShard m b = σ) :
     #(intraShardSuffixSet hma B) = #B * 2 ^ (a - m) := by
-  unfold intraShardSuffixSet
-  rw [card_map, card_product, card_univ, Fintype.card_fin]
-  have hinj : Set.InjOn (bucketLocal m) (B : Set (Fin (2 ^ m))) := by
-    intro b₁ hb₁ b₂ hb₂ hloc
-    exact (bitDomainEquiv (shardBits_le_bucketBits m)).injective
-      (Prod.ext ((hB b₁ hb₁).trans (hB b₂ hb₂).symm) hloc)
-  rw [card_image_of_injOn hinj]
+  rw [intraShardSuffixSet, card_map, card_product, card_univ, Fintype.card_fin,
+    card_image_of_injOn (f := bucketLocal m) fun b₁ hb₁ b₂ hb₂ hloc =>
+      (bitDomainEquiv _).injective (Prod.ext ((hB b₁ hb₁).trans (hB b₂ hb₂).symm) hloc)]
 
 theorem prob_shardTuple_event_eq {T : Type*} [Fintype T] [DecidableEq T]
     {a m b_aux : ℕ} [Nonempty (T ↪ Fin (2 ^ suffixBits a m))]
@@ -771,23 +613,18 @@ theorem prob_shardTuple_event_eq {T : Type*} [Fintype T] [DecidableEq T]
           {e | ∀ i : T, e i ∈ Q i}).toReal *
         (∏ i : T, ((#(A i) : ℝ) / (2 ^ b_aux : ℝ))) := by
   classical
-  let E₁ : Finset (T → Fin (2 ^ shardBits m)) := {fun _ => σ}
-  let S₂ : Set (T ↪ Fin (2 ^ suffixBits a m)) := {e | ∀ i : T, e i ∈ Q i}
-  let E₂ : Finset (T ↪ Fin (2 ^ suffixBits a m)) := univ.filter (· ∈ S₂)
-  let E₃ : Finset (T → Fin (2 ^ b_aux)) := Fintype.piFinset A
-  let S_all : Set ((T → Fin (2 ^ shardBits m)) ×
-      ((T ↪ Fin (2 ^ suffixBits a m)) × (T → Fin (2 ^ b_aux)))) :=
-    {p | let (sh, emb, aux) := p; ∀ i : T, sh i = σ ∧ emb i ∈ Q i ∧ aux i ∈ A i}
-  change ((PMF.uniformOfFintype _).toOuterMeasure S_all).toReal = _
   rw [toOuterMeasure_uniformOfFintype_toReal, toOuterMeasure_uniformOfFintype_toReal]
-  have hfilt : univ.filter (· ∈ S_all) = E₁ ×ˢ (E₂ ×ˢ E₃) := by
-    ext ⟨f₁, e, f₃⟩
-    simp only [mem_filter, mem_univ, true_and, S_all, Set.mem_ofPred_eq, mem_product,
-      E₁, mem_singleton, funext_iff, E₂, S₂, E₃, Fintype.mem_piFinset, forall_and]
-  rw [hfilt, card_product, card_product, card_singleton, Fintype.card_piFinset]
-  simp only [Fintype.card_prod, Fintype.card_pi, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin, Nat.cast_mul, Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_prod]
-  rw [one_div_pow, Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ]
+  have hfilt : (univ.filter fun p => ∀ i : T, p.1 i = σ ∧ p.2.1 i ∈ Q i ∧ p.2.2 i ∈ A i) =
+      ({fun _ => σ} : Finset (T → Fin (2 ^ shardBits m))) ×ˢ
+        ((univ.filter fun e : T ↪ Fin (2 ^ suffixBits a m) => ∀ i, e i ∈ Q i) ×ˢ
+          Fintype.piFinset A) :=
+    Finset.ext fun ⟨_, _, _⟩ => by
+      simp only [mem_filter, mem_univ, true_and, mem_product, mem_singleton, funext_iff,
+        Fintype.mem_piFinset, forall_and]
+  simp only [Set.mem_ofPred_eq, hfilt, card_product, card_singleton, Fintype.card_piFinset,
+    Fintype.card_prod, Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+    Nat.cast_mul, Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_prod, one_div_pow,
+    Finset.prod_div_distrib]
   ring
 
 end Cslib.DataStructure.Dictionary.KickTree
