@@ -343,7 +343,7 @@ private theorem closeTo_step_multiHCom_party_commit {n : ℕ} {β : Type} (cap :
         (fun _ _ _ hop => hop)
     refine closeTo_step_of_det (r := none) (s' := s) (sF' := sF') (fun ω => ?_) ?_ hInv' le_rfl hk
     · dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_party]
+      refine (closeEval_multiHComReal_party cap κ C i (.commit id b) _ _).trans ?_
       rw [ite_eq_right hi]
       dsimp only [MultiHComPartyState.onInput, MultiHComHybridState.updParty]
       have hcondR : (id < cap κ && ((mkRealParty κ (cap κ) C s sF ω i).localBit id).isNone) =
@@ -366,13 +366,14 @@ private theorem closeTo_step_multiHCom_party_commit {n : ℕ} {β : Type} (cap :
       simp [sF', bk', hInv.capF i]
   · refine closeTo_step_of_det (r := none) (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
     · dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_party]
+      refine (closeEval_multiHComReal_party cap κ C i (.commit id b) _ _).trans ?_
       rw [ite_eq_right hi]
       dsimp only [MultiHComPartyState.onInput, MultiHComHybridState.updParty]
       have hcondR : (id < cap κ && ((mkRealParty κ (cap κ) C s sF ω i).localBit id).isNone) ≠
           true := by simpa [mkRealParty, hi] using hcond
       rw [ite_eq_right hcondR]
       simp only [Function.update_eq_self]
+      rfl
     · rw [closeEval_multiHComIdeal_party, ite_eq_right hi]
       dsimp only [MultiHComState.stepInput]
       rw [hInv.capF i, ite_eq_right hcond]
@@ -431,7 +432,7 @@ private theorem closeTo_step_multiHCom_party_openLin {n : ℕ} {β : Type} (cap 
           · simpa [bk', hids] using hop)
     refine closeTo_step_of_det (r := none) (s' := s) (sF' := sF') (fun ω => ?_) ?_ hInv' le_rfl hk
     · dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_party]
+      refine (closeEval_multiHComReal_party cap κ C i (.openLin ids) _ _).trans ?_
       rw [ite_eq_right hi]
       dsimp only [MultiHComPartyState.onInput, MultiHComHybridState.updParty]
       have hcondR : ids.all (fun id => ((mkRealParty κ (cap κ) C s sF ω i).localBit id).isSome) =
@@ -465,13 +466,14 @@ private theorem closeTo_step_multiHCom_party_openLin {n : ℕ} {β : Type} (cap 
       rw [ite_eq_left hcond]
   · refine closeTo_step_of_det (r := none) (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
     · dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_party]
+      refine (closeEval_multiHComReal_party cap κ C i (.openLin ids) _ _).trans ?_
       rw [ite_eq_right hi]
       dsimp only [MultiHComPartyState.onInput, MultiHComHybridState.updParty]
       have hcondR : ids.all (fun id => ((mkRealParty κ (cap κ) C s sF ω i).localBit id).isSome) ≠
           true := by simpa [mkRealParty, hi, MultiHComBank.allCommitted] using hcond
       rw [ite_eq_right hcondR]
       simp only [Function.update_eq_self]
+      rfl
     · rw [closeEval_multiHComIdeal_party, ite_eq_right hi]
       dsimp only [MultiHComState.stepInput]
       rw [ite_eq_right hcond]
@@ -494,7 +496,7 @@ theorem closeTo_step_multiHCom_party {n : ℕ} {β : Type} (cap : ℕ → ℕ) (
   by_cases hi : i ∈ C
   · refine closeTo_step_of_det (r := none) (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
     · dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_party]
+      refine (closeEval_multiHComReal_party cap κ C i x _ _).trans ?_
       rw [ite_eq_left hi]
     · rw [closeEval_multiHComIdeal_party, ite_eq_left hi]
   · cases x with
@@ -504,7 +506,7 @@ theorem closeTo_step_multiHCom_party {n : ℕ} {β : Type} (cap : ℕ → ℕ) (
       refine closeTo_step_of_det (r := (sF.stepInput i (.queryCommit sender id)).1)
         (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
       · dsimp only [mkRealMultiHCom]
-        erw [closeEval_multiHComReal_party]
+        refine (closeEval_multiHComReal_party cap κ C i (.queryCommit sender id) _ _).trans ?_
         rw [ite_eq_right hi]
         dsimp only [MultiHComPartyState.onInput, MultiHComHybridState.updParty]
         refine congrArg PMF.pure (Prod.ext ?_ (Prod.ext ?_ rfl))
@@ -523,7 +525,7 @@ theorem closeTo_step_multiHCom_party {n : ℕ} {β : Type} (cap : ℕ → ℕ) (
       refine closeTo_step_of_det (r := (sF.stepInput i (.queryOpen sender ids)).1)
         (s' := s) (sF' := sF) (fun ω => ?_) ?_ hInv le_rfl hk
       · dsimp only [mkRealMultiHCom]
-        erw [closeEval_multiHComReal_party]
+        refine (closeEval_multiHComReal_party cap κ C i (.queryOpen sender ids) _ _).trans ?_
         rw [ite_eq_right hi]
         dsimp only [MultiHComPartyState.onInput, MultiHComHybridState.updParty]
         refine congrArg PMF.pure (Prod.ext ?_ (Prod.ext ?_ rfl))
@@ -1035,7 +1037,7 @@ theorem closeTo_step_multiHCom_subNet {n : ℕ} {β : Type} (cap : ℕ → ℕ) 
   refine closeTo_step_of_det (r := .inr (.inr res.1)) (s' := s') (sF' := sF) (fun ω => ?_) ?_
     hInv' hbud hk
   · dsimp only [mkRealMultiHCom]
-    erw [closeEval_multiHComReal_subNet]
+    refine (closeEval_multiHComReal_subNet cap κ C e subQ _ _).trans ?_
     have hcomm := stepPairSubRouted_comm_mkReal hInv e subQ ω
     dsimp only at hcomm
     rw [hcomm]

@@ -268,12 +268,14 @@ private theorem fixedCRS_step_party (F : PrimeOrderGroupFamily) (d : ℕ → F.D
         (((jucFixedCRSMachine F (d κ) m crs₀ κ C).handle (.inl (i, req))).run st) := by
   intro crs₀ MReal
   by_cases hi : i ∈ C
-  · erw [closeEval_jucCRSReal_inl_of_mem F d m κ hi]
+  · rw [show Machine.closeEval ((MReal.handle (.inl (i, req))).run (st, crs₀)) = _ from
+      closeEval_jucCRSReal_inl_of_mem F d m κ hi req st crs₀]
     simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, hi, ↓reduceIte,
       StateT.run, map_pure, JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_eq_self]
     exact Machine.closeEval_pure_step hinv rfl
-  · erw [closeEval_corruptRouter_compose_fcrs_inl_of_notMem (jucCRSHybrid F d m)
-      (crsSample F d) κ hi]
+  · rw [show Machine.closeEval ((MReal.handle (.inl (i, req))).run (st, crs₀)) = _ from
+      closeEval_corruptRouter_compose_fcrs_inl_of_notMem (jucCRSHybrid F d m) (crsSample F d) κ hi
+        req st crs₀]
     have h := fixedCRS_step_party_notMem F d κ C x s t hi req.input (st req.ssid).toPair
       (hinv.2 req.ssid)
     dsimp only [jucCRSHybridAt, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachine,
@@ -295,7 +297,9 @@ private theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F
         (.inr (.inr (.inl nq)))).run st) := by
   intro MReal
   rcases nq with ⟨j, cq⟩
-  erw [closeEval_corruptRouter_compose_fcrs_net (jucCRSHybrid F d m) (crsSample F d) κ C]
+  rw [show Machine.closeEval ((MReal.handle (.inr (.inr (.inl ⟨j, cq⟩)))).run (st, crs₀)) = _ from
+    closeEval_corruptRouter_compose_fcrs_net (jucCRSHybrid F d m) (crsSample F d) κ C ⟨j, cq⟩
+      st crs₀]
   have h := CRSCommitmentInternal.fixedCRS_step_channel F d κ C crs₀ hclamp cq (st j).toPair
     (hinv.2 j)
   dsimp only [jucCRSHybridAt, jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachine,
@@ -314,7 +318,7 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
         ((jucFixedCRSMachine F (d κ) m crs κ C).run prog).eval := by
   let MReal := corruptRouter C (jucCRSProtocol F d m κ C)
   rw [SSP.eval_run_eq_runWith MReal prog, jucCRSProtocol_init_eval]
-  erw [PMF.bind_map]
+  uc_norm
   refine PMF.bind_congr_on_support (crsSample F d κ).eval _ _ fun crs hcrs => ?_
   rcases mem_support_crsSample hcrs with ⟨x, s, t, rfl⟩
   let crs₀ := crsOfExponents F (d κ) x s t
@@ -334,9 +338,11 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
   subst hcrs'; dsimp only [f₁, f₂, MReal]
   rcases q with ⟨i, req⟩ | ⟨⟨i, req⟩ | ⟨nq | cq⟩⟩
   · exact fixedCRS_step_party F d m κ C x s t i req st ⟨rfl, hst⟩
-  · erw [closeEval_jucCRSReal_inr_inl]; exact Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
+  · exact (closeEval_jucCRSReal_inr_inl F d m κ C i req st crs₀).symm ▸
+      Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
   · exact fixedCRS_step_channel F d m κ C crs₀ hclamp nq st ⟨rfl, hst⟩
-  · erw [closeEval_corruptRouter_compose_fcrs_sub (jucCRSHybrid F d m) (crsSample F d) κ C]
+  · refine (closeEval_corruptRouter_compose_fcrs_sub (jucCRSHybrid F d m) (crsSample F d) κ C
+      cq st crs₀).symm ▸ ?_
     rcases cq with ⟨i, ⟨⟩⟩ | ⟨⟩
     · by_cases hi : i ∈ C <;>
         (simp only [hi, ↓reduceIte, jucFixedCRSMachine, jucFixedCRSMachineWith, hclamp, StateT.run]

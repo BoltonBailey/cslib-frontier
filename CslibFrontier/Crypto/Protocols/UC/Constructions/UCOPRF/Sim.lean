@@ -413,12 +413,17 @@ theorem runWith_simQueryStatus_foprf (F : DecodablePrimeOrderGroupFamily)
         (simQueryStatus F) f = PMF.pure (some f.toStatus, f) := by
   unfold simQueryStatus
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-  have hstat :
-      Machine.closeEval (((corruptRouter C ((foprf gen outBits).toProtocol κ C)).handle
-        (.inr (.inr .status))).run f) = PMF.pure (.inr (.status f.toStatus), f) := by
-    erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inr]
-    simp only [foprf, foprfOnBackdoor, StateT.run, ProbComp.eval_pure, PMF.pure_map]; rfl
-  erw [hstat]
+  let step : (q : OPRFIdealNetQ) → StateT (OPRFState F.Desc) PMF (OPRFIdealNetR F) :=
+    fun q s => Machine.closeEval
+      (((corruptRouter C ((foprf gen outBits).toProtocol κ C)).handle (.inr q)).run s)
+  have hstat : step (.inr .status) f = PMF.pure (.inr (.status f.toStatus), f) :=
+    (closeEval_corruptRouter_inr_inr C ((foprf gen outBits).toProtocol κ C) .status f).trans <|
+      (congrArg (PMF.map _) (Machine.closeEval_sample (foprfOnBackdoor outBits .status f))).trans <|
+        by
+          simp only [foprfOnBackdoor, ProbComp.eval_pure]
+          exact PMF.pure_map _ _
+  refine (congrArg (PMF.bind · fun x => ProbOracleComp.runWith step
+    (match x.1 with | .inr (.status st) => pure (some st) | _ => pure none) x.2) hstat).trans ?_
   rw [PMF.pure_bind, ProbOracleComp.runWith_pure]
 
 /-! ### Simulator call budget -/

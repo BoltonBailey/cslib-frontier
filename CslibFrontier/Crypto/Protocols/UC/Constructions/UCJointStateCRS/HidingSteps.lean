@@ -506,7 +506,7 @@ theorem closeEval_execIdeal_eq_jucIdealSimStepWithPMFs (F : PrimeOrderGroupFamil
   · by_cases hi : i ∈ C <;> simp only [jucIdealSimStepWithPMFs, hi, ↓reduceIte]
     · exact closeEval_execIdeal_inl_of_mem F d m κ hi req stRaw fSt
     · exact closeEval_execIdeal_inl_of_notMem F d m κ hi req stRaw fSt
-  · erw [closeEval_execIdeal_inr]
+  · refine (closeEval_execIdeal_inr F d m κ C qAdv stRaw fSt).trans ?_
     rcases qAdv with _ | ⟨j, nq⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩
     · simp only [jucCRSSim, jucCRSSimWith, StateT.run, jucIdealSimStepWithPMFs,
         evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem]; rfl

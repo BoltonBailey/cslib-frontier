@@ -192,10 +192,11 @@ public theorem exec_inOT_eq (C : Finset (Fin 2))
   rw [exec_dummyAdversary]
   dsimp only [exec, Machine.run, Machine.link]
   congr 1
-  have hinitR : (realMachine C).init = pure (none, ({} : OTState Bool)) := rfl
-  have hinitI : (idealMachine C).init = pure (({} : SimState), ({} : SFEState 2 Bool)) := rfl
-  erw [hinitR, hinitI, ProbOracleComp.sample_pure, ProbOracleComp.sample_pure,
-    pure_bind, pure_bind]
+  change (ProbOracleComp.sample (pure (none, ({} : OTState Bool))) >>= fun s : RealState =>
+      Prod.fst <$> (realMachine C).runFrom (Z κ z) s) =
+    (ProbOracleComp.sample (pure (({} : SimState), ({} : SFEState 2 Bool))) >>=
+      fun s : IdealState => Prod.fst <$> (idealMachine C).runFrom (Z κ z) s)
+  rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, pure_bind, pure_bind]
   rw [← bind_pure_comp, ← bind_pure_comp]
   refine Machine.runFrom_intertwine (realMachine C) (idealMachine C) (fun _ => True)
     (fun s t => valid C s = true ∧ t = projection C s) (Z κ z)

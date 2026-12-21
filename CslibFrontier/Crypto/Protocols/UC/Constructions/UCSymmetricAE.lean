@@ -13,14 +13,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.PPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -196,7 +192,8 @@ private theorem corruptStep (E : SymmetricCipher) {C : Finset (Fin 2)} (hC : C.N
         fun y => (PMF.pure (corruptRep E C κ y.2)).map fun s₁ => (y.1, s₁) := by
   rw [PMF.pure_bind]; simp only [PMF.pure_map]; rw [closeEval_real_handle]
   rcases q with ⟨i, inp⟩ | q
-  · erw [closeEval_execMachine_ideal_inl]
+  · refine (closeEval_execMachine_ideal_inl faeFixedLen (aeSim E) κ C i inp
+        (corruptRep E C κ s)).trans ?_
     by_cases hiC : i ∈ C
     · simp only [hiC, ↓reduceIte, PMF.pure_bind]
       rfl
@@ -625,7 +622,8 @@ private theorem idealRed_step_party (E : SymmetricCipher) (ctBound : ℕ → ℕ
           (idealRedRep E κ k (st, ())).2).1, k,
           (AEState.input (fun κ m => m.length == κ) i inp
             (idealRedRep E κ k (st, ())).2).2) := by
-    erw [closeEval_execMachine_ideal_inl]
+    refine (closeEval_execMachine_ideal_inl faeFixedLen (aeSim E) κ ∅ i inp
+      (idealRedRep E κ k (st, ()))).trans ?_
     simp only [Finset.notMem_empty, ↓reduceIte, faeFixedLen, fae, StateT.run, ProbComp.eval_pure,
       PMF.pure_map]
     rfl

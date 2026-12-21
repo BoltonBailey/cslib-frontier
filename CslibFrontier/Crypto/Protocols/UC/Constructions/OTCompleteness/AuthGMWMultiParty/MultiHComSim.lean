@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocol
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Straight-Line UC Simulator for `multiHComProtocol`
@@ -433,11 +434,9 @@ private theorem runWith_idealNet_inl {n : ℕ} {α : Type} (cap : ℕ → ℕ)
     ProbOracleComp.runWith (idealNetOracle (fMultiHCom n cap) C) (queryNet (.inl (i, x)) >>= k) sF =
       let res := sF.stepInput i x
       ProbOracleComp.runWith (idealNetOracle (fMultiHCom n cap) C) (k (.inl res.1)) res.2 := by
-  erw [ProbOracleComp.runWith_bind, queryNet, ProbOracleComp.runWith_query,
-    idealNetOracle_inl (fMultiHCom n cap) C i x sF]
-  simp only [hi, ↓reduceIte]
-  dsimp only [fMultiHCom, StateT.run]
-  rw [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+  uc_norm! [ProbOracleComp.runWith_bind, queryNet, ProbOracleComp.runWith_query,
+    idealNetOracle_inl (fMultiHCom n cap) C i x sF, hi, ↓reduceIte]
+  uc_norm [fMultiHCom, StateT.run, ProbComp.eval_pure]
 
 private theorem runWith_idealNet_inr {n : ℕ} {α : Type} (cap : ℕ → ℕ)
     (C : Finset (Fin n)) (bq : MultiHComBackdoor n) (sF : MultiHComState n)
@@ -447,10 +446,9 @@ private theorem runWith_idealNet_inr {n : ℕ} {α : Type} (cap : ℕ → ℕ)
     ProbOracleComp.runWith (idealNetOracle (fMultiHCom n cap) C) (queryNet (.inr bq) >>= k) sF =
       let res := sF.stepBackdoor bq
       ProbOracleComp.runWith (idealNetOracle (fMultiHCom n cap) C) (k (.inr res.1)) res.2 := by
-  erw [ProbOracleComp.runWith_bind, queryNet, ProbOracleComp.runWith_query,
+  uc_norm! [ProbOracleComp.runWith_bind, queryNet, ProbOracleComp.runWith_query,
     idealNetOracle_inr (fMultiHCom n cap) C bq sF]
-  dsimp only [fMultiHCom, StateT.run]
-  rw [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+  uc_norm [fMultiHCom, StateT.run, ProbComp.eval_pure]
 
 private theorem runWith_idealNet_pure_pair {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n))
     (r : MultiHComNetR) (s' : MultiHComSimState n) (sF' : MultiHComState n) :
@@ -458,20 +456,7 @@ private theorem runWith_idealNet_pure_pair {n : ℕ} (cap : ℕ → ℕ) (C : Fi
         (pure (r, s') >>= fun res => pure ((.inr (.inl res.1) : MultiHComRealR n), res.2))
         sF').map (fun x => (x.1.1, x.1.2, x.2)) =
       (PMF.pure (r, (s', sF'))).map fun p => (.inr (.inl p.1), p.2) := by
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind,
-    ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_map]
-  rfl
-
-private theorem runWith_idealNet_pure_bind_pair {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n))
-    (r : MultiHComNetR) (s' : MultiHComSimState n) (sF' : MultiHComState n) :
-    ((ProbOracleComp.runWith (idealNetOracle (fMultiHCom n cap) C) (pure (r, s')) sF').bind
-        fun x => ProbOracleComp.runWith (idealNetOracle (fMultiHCom n cap) C)
-          (pure ((.inr (.inl x.1.1) : MultiHComRealR n), x.1.2)) x.2).map
-        (fun x => (x.1.1, x.1.2, x.2)) =
-      (PMF.pure (r, (s', sF'))).map fun p => (.inr (.inl p.1), p.2) := by
-  erw [ProbOracleComp.runWith_pure, PMF.pure_bind, ProbOracleComp.runWith_pure,
-    PMF.pure_map, PMF.pure_map]
-  rfl
+  uc_norm! [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
 
 private theorem runWith_idealNet_sample_pair {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n))
     (sF : MultiHComState n) (f : Bool → MultiHComNetR × MultiHComSimState n) :
@@ -481,12 +466,7 @@ private theorem runWith_idealNet_sample_pair {n : ℕ} (cap : ℕ → ℕ) (C : 
         (fun x => (x.1.1, x.1.2, x.2)) =
       (unifBool.eval.map fun b => ((f b).1, (f b).2, sF)).map
         fun p => (.inr (.inl p.1), p.2) := by
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    PMF.bind_map, PMF.map_bind, PMF.bind_map, PMF.map_comp, ← PMF.bind_pure_comp]
-  refine congrArg (PMF.bind unifBool.eval) (funext fun b => ?_)
-  dsimp only [Function.comp_apply]
-  erw [ProbOracleComp.runWith_pure, PMF.pure_map]
-  rfl
+  uc_norm! [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure]
 
 /-- Closed single-step evaluation of `(fMultiHCom, multiHComSim)` on an outer network query. -/
 theorem closeEval_multiHComIdeal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -502,10 +482,10 @@ theorem closeEval_multiHComIdeal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C
     by_cases hc :
         (decide (sender ∉ C) && decide (id < cap κ) && !s.dataCommitted (sender, id)) = true
     · simp only [hc, ↓reduceIte]
-      erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
+      uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
       dsimp only [MultiHComState.stepBackdoor]
       simp only [Sum.inr.injEq]
-      split_ifs <;> exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+      split_ifs <;> uc_norm! [ProbOracleComp.runWith_pure]
     · simp only [hc, Bool.false_eq_true, ↓reduceIte]
       exact hp _ _ _
   · split_ifs <;> exact hp _ _ _
@@ -516,18 +496,17 @@ theorem closeEval_multiHComIdeal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C
   · cases s.pub.challenge _ <;> cases s.pub.response _ <;> dsimp only <;>
       split_ifs <;> exact hp _ _ _
   · split_ifs with hne hcond hs <;> try exact hp _ _ _
-    · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs, runWith_idealNet_inr]
-      exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-    · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
-      exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+    · uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs, runWith_idealNet_inr,
+        ProbOracleComp.runWith_pure]
+    · uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inr, ProbOracleComp.runWith_pure]
   · split_ifs with hc <;> try exact hp _ _ _
-    erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
+    uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
     dsimp only [MultiHComState.stepBackdoor]
     cases (sF.bank _).opened _
     · cases (sF.bank _).aborted <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-        exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+        uc_norm! [ProbOracleComp.runWith_pure]
     · simp only [decide_true, Bool.and_self, ↓reduceIte]
-      exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+      uc_norm! [ProbOracleComp.runWith_pure]
   · rename_i r sender ids
     by_cases hne : r ≠ sender
     · simp only [dite_eq_left hne]
@@ -538,15 +517,14 @@ theorem closeEval_multiHComIdeal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C
             (pairSubQueryReply s.hm r sender hne (.queryOpen (ids.map (multiHComDataSlot n κ))))
         · exact hp _ _ _
         · by_cases hs : sender ∈ C <;> simp only [hs, ↓reduceIte]
-          · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs, runWith_idealNet_inr]
-            exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-          · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
-            exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+          · uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs,
+              runWith_idealNet_inr, ProbOracleComp.runWith_pure]
+          · uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inr,
+              ProbOracleComp.runWith_pure]
       · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
         exact hp _ _ _
     · simp only [dite_eq_right hne]
       exact hp _ _ _
-  · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
-    exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+  · uc_norm! [ProbOracleComp.runWith_bind, runWith_idealNet_inr, ProbOracleComp.runWith_pure]
 
 end Cslib.Crypto.Protocols.UC

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -90,10 +89,8 @@ private theorem evalMultiFcomSimProg_party_then_backdoor {m κ : ℕ} {C : Finse
       let s2 := (s1.stepBackdoor bd).2
       evalMultiFcomSimProg κ C p
         { fSt with sessions := Function.update fSt.sessions j (some s2) } := by
-  erw [evalMultiFcomSimProg_bind, evalMultiFcomSimProg_query_inl_of_mem κ h0 j]
-  simp only [PMF.pure_bind]
-  erw [evalMultiFcomSimProg_bind, evalMultiFcomSimProg_query_inr]
-  simp only [Option.getD_some, PMF.pure_bind, Function.update_idem, Function.update_self]
+  uc_norm! [evalMultiFcomSimProg_bind, evalMultiFcomSimProg_query_inl_of_mem κ h0 j,
+    evalMultiFcomSimProg_query_inr, Option.getD_some, Function.update_idem, Function.update_self]
 
 /-! ### Corrupt-committer initialization and eager-session normalization -/
 
@@ -181,18 +178,21 @@ private theorem evalMultiFcomSimProg_eager {m : ℕ} {α : Type} (κ : ℕ) (C :
     rw [evalMultiFcomSimProg_bind, evalMultiFcomSimProg_bind, PMF.map_bind]
     rcases q with n | (⟨i, ⟨j, inp⟩⟩ | ⟨j, bd⟩)
     · simp only [evalMultiFcomSimProg_query_coin κ C, PMF.bind_map, Function.comp_def, ih]
-    · by_cases hi : i ∈ C
-      · erw [evalMultiFcomSimProg_query_inl_of_mem κ hi,
-          evalMultiFcomSimProg_query_inl_of_mem κ hi]
-        simp only [PMF.pure_bind, eagerFcomState_session_getD]
-        rw [← eagerFcomState_update]
+    · rw [show OracleComp.query (spec := probOracleSpec (netSpec (JucIdealNetQ m) JucIdealNetR))
+          (Sum.inr (Sum.inl (i, ⟨j, inp⟩))) =
+          queryNet (NetQ := JucIdealNetQ m) (NetR := JucIdealNetR) (Sum.inl (i, ⟨j, inp⟩)) from rfl]
+      by_cases hi : i ∈ C
+      · rw [evalMultiFcomSimProg_query_inl_of_mem κ hi, evalMultiFcomSimProg_query_inl_of_mem κ hi]
+        simp only [PMF.pure_bind, eagerFcomState_session_getD, ← eagerFcomState_update]
         exact ih _ _
-      · erw [evalMultiFcomSimProg_query_inl_of_notMem κ hi,
+      · rw [evalMultiFcomSimProg_query_inl_of_notMem κ hi,
           evalMultiFcomSimProg_query_inl_of_notMem κ hi]
         simp only [PMF.pure_bind, ih]
-    · erw [evalMultiFcomSimProg_query_inr, evalMultiFcomSimProg_query_inr]
-      simp only [PMF.pure_bind, eagerFcomState_session_getD]
-      rw [← eagerFcomState_update]
+    · rw [show OracleComp.query (spec := probOracleSpec (netSpec (JucIdealNetQ m) JucIdealNetR))
+          (Sum.inr (Sum.inr ⟨j, bd⟩)) =
+          queryNet (NetQ := JucIdealNetQ m) (NetR := JucIdealNetR) (Sum.inr ⟨j, bd⟩) from rfl,
+        evalMultiFcomSimProg_query_inr, evalMultiFcomSimProg_query_inr]
+      simp only [PMF.pure_bind, eagerFcomState_session_getD, ← eagerFcomState_update]
       exact ih _ _
 
 private theorem eval_execIdeal_corrupt_eq_bind_exponents_eager (F : PrimeOrderGroupFamily)
@@ -228,20 +228,14 @@ private theorem eval_execIdeal_corrupt_eq_bind_exponents_eager (F : PrimeOrderGr
   dsimp only [f, rep]
   rcases q with ⟨i, req⟩ | qNet
   · by_cases hi : i ∈ C
-    · erw [closeEval_execIdeal_inl_of_mem F d m κ hi, closeEval_execIdeal_inl_of_mem F d m κ hi]
-      simp only [PMF.pure_map]
-    · erw [closeEval_execIdeal_inl_of_notMem F d m κ hi,
-        closeEval_execIdeal_inl_of_notMem F d m κ hi]
-      erw [PMF.pure_map]
-      dsimp only
-      simp only [eagerFcomState_session_getD]
-      erw [eagerFcomState_update]
-      rfl
-  · erw [closeEval_execIdeal_inr, closeEval_execIdeal_inr]
+    · uc_norm! [closeEval_execIdeal_inl_of_mem F d m κ hi]
+    · uc_norm! [closeEval_execIdeal_inl_of_notMem F d m κ hi, eagerFcomState_session_getD,
+        eagerFcomState_update]
+  · uc_norm! [closeEval_execIdeal_inr]
     have he := congrArg (PMF.map fun ((r, sS), fS) => (r, (sS, fS)))
       (evalMultiFcomSimProg_eager κ C (((jucCRSSim F d m κ C).handle qNet).run stS) fSt)
-    erw [PMF.map_comp] at he
-    exact (PMF.map_comp _ _ _).trans he
+    uc_norm at he
+    exact he
 
 /-! ### Forward corrupt-committer state correspondence and sanitization -/
 
@@ -441,11 +435,11 @@ theorem eval_exec_jucCRS_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ → F.
     (inv := fun st => st = JucCRSState.empty m) (r := r) (st := JucCRSState.empty m) hsan rfl rfl
   rcases q with ⟨i, req⟩ | qNet
   · have hi : i ∈ C := by fin_cases i <;> assumption
-    erw [closeEval_execIdeal_inl_of_mem F d m κ hi]
+    uc_norm! [closeEval_execIdeal_inl_of_mem F d m κ hi]
     simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, hi, ↓reduceIte,
       StateT.run, JucCRSSlot.ofPair_toPair, Function.update_eq_self, uc_norm, pmf_norm]
     exact ⟨mem_support_pure_snd rfl, rfl⟩
-  · erw [closeEval_execIdeal_inr]
+  · uc_norm! [closeEval_execIdeal_inr]
     rcases qNet with ⟨i, req⟩ | ⟨j, qj⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
       (dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, jucCRSSim,
         jucCRSSimWith, StateT.run]; rw [hsan])
@@ -512,10 +506,10 @@ private theorem corruptStep_deliverCommit_waiting (F : PrimeOrderGroupFamily) (d
   simp only [h0, h1, ↓reduceIte, JucCRSSlot.toPair, hinv j, hrv, JucCRSSlot.ofPair,
     Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, corruptCommitterIdeal_update,
     corruptCommitterIdeal_recState, hbase_x, hbase_w]
-  erw [evalMultiFcomSimProg_party_then_backdoor h0 j]
-  simp only [corruptCommitterIdeal_session, corruptCommitterIdeal_slot, hrv, corruptSlotIdeal,
-    Option.getD_some, ValComState.stepInput, ValComState.stepBackdoor,
-    ValComState.applyDeliverCommit, ValComState.committed, evalMultiFcomSimProg_pure, PMF.pure_map]
+  uc_norm! [evalMultiFcomSimProg_party_then_backdoor h0 j, corruptCommitterIdeal_session,
+    corruptCommitterIdeal_slot, hrv, corruptSlotIdeal, Option.getD_some, ValComState.stepInput,
+    ValComState.stepBackdoor, ValComState.applyDeliverCommit, ValComState.committed,
+    evalMultiFcomSimProg_pure]
   have hsan_post := sanitize_corruptCommitterIdeal_update F d κ C x s t st j (.committed c)
   simp only [hbase_x, hbase_w, corruptSlotIdeal] at hsan_post
   rw [hsan_post]
@@ -584,11 +578,10 @@ private theorem corruptStep_deliverOpen_accept (F : PrimeOrderGroupFamily) (d : 
     Bool.true_or, hclamp, hver, corruptCommitterIdeal_update, corruptCommitterIdeal_crs,
     corruptCommitterIdeal_slot, corruptSlotIdeal, hlen, and_self, hext, beq_self_eq_true,
     Bool.and_self, uc_norm, pmf_norm]
-  erw [evalMultiFcomSimProg_party_then_backdoor h0 j]
-  simp only [corruptCommitterIdeal_session, hrv, corruptSlotIdeal, hlen, and_self, hext,
-    Option.getD_some, ValComState.stepInput, ValComState.applyOpen, ValComState.committed,
-    ValComState.stepBackdoor, ValComState.applyDeliverOpen, Bool.and_self, ↓reduceIte,
-    evalMultiFcomSimProg_pure, PMF.pure_map]
+  uc_norm! [evalMultiFcomSimProg_party_then_backdoor h0 j, corruptCommitterIdeal_session, hrv,
+    corruptSlotIdeal, hlen, and_self, hext, Option.getD_some, ValComState.stepInput,
+    ValComState.applyOpen, ValComState.committed, ValComState.stepBackdoor,
+    ValComState.applyDeliverOpen, Bool.and_self, ↓reduceIte, evalMultiFcomSimProg_pure]
   have hsan_post := sanitize_corruptCommitterIdeal_update F d κ C x s t st j (.opened o.bit)
   dsimp only [corruptSlotIdeal] at hsan_post
   rw [hsan_post]
@@ -609,33 +602,39 @@ private theorem corruptStep_party (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
           (corruptCommitterIdeal F d m κ C x s t st)) := by
   by_cases hi0 : i = 0
   · subst hi0
-    rw [show corruptCommitterIdeal F d m κ C x s t st =
-        ((corruptCommitterIdeal F d m κ C x s t st).1,
-          (corruptCommitterIdeal F d m κ C x s t st).2) from rfl]
-    erw [closeEval_execIdeal_inl_of_mem F d m κ h0]
+    rw [show Machine.closeEval (((execMachine (fcom.multiSession (Fin m)).toProtocol
+        (jucCRSSim F d m) κ C).handle (.inl (0, req))).run
+        (corruptCommitterIdeal F d m κ C x s t st)) = _ from
+      closeEval_execIdeal_inl_of_mem F d m κ h0 req _ _]
     simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, h0, ↓reduceIte,
       StateT.run, JucCRSSlot.ofPair_toPair, Function.update_eq_self, uc_norm, pmf_norm]
     exact ⟨mem_support_pure_snd hinv, rfl⟩
   · have hi1 : i = 1 := by omega
     subst hi1
-    rw [show corruptCommitterIdeal F d m κ C x s t st =
-        ((corruptCommitterIdeal F d m κ C x s t st).1,
-          (corruptCommitterIdeal F d m κ C x s t st).2) from rfl]
-    erw [closeEval_execIdeal_inl_of_notMem F d m κ h1]
+    let stI := corruptCommitterIdeal F d m κ C x s t st
+    rw [show Machine.closeEval (((execMachine (fcom.multiSession (Fin m)).toProtocol
+        (jucCRSSim F d m) κ C).handle (.inl (1, req))).run stI) = _ from
+      closeEval_execIdeal_inl_of_notMem F d m κ h1 req stI.1 stI.2]
     have h10 : (1 : Fin 2) ≠ 0 := by decide
     rcases req with ⟨ssid, inp⟩
     cases hrv : (st ssid).receiver <;> cases inp <;>
       simp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, h1, h10,
         ↓reduceIte, StateT.run, JucCRSSlot.toPair, hrv, JucCRSSlot.ofPair, mk_slot_eq hrv,
-        Function.update_eq_self, corruptCommitterIdeal_session, corruptSlotIdeal, Option.getD_some,
-        ValComState.stepInput, ValComState.receiverView, ValComState.committed, Bool.false_eq_true,
-        uc_norm, pmf_norm]
-    all_goals erw [(Function.update_eq_self_iff
-      (f := (corruptCommitterIdeal F d m κ C x s t st).2.sessions) (a := ssid)).mpr]
-    all_goals try simp only [corruptCommitterIdeal_session, hrv, corruptSlotIdeal]
-    all_goals first
-      | exact ⟨mem_support_pure_snd hinv, rfl⟩
-      | exact rfl
+        Function.update_eq_self, stI, corruptCommitterIdeal_session, corruptSlotIdeal,
+        Option.getD_some, ValComState.stepInput, ValComState.receiverView, ValComState.committed,
+        Bool.false_eq_true, uc_norm, pmf_norm]
+    all_goals
+      refine ⟨mem_support_pure_snd hinv, congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl ?_))⟩
+      cases hstI : (corruptCommitterIdeal F d m κ C x s t st).2 with
+      | mk sec cor ses =>
+        refine congrArg (MultiSessionState.mk sec cor) (funext fun k => ?_)
+        by_cases hk : k = ssid
+        · subst hk
+          refine (congrFun (congrArg MultiSessionState.sessions hstI) k).symm.trans ?_
+          refine Eq.trans ?_ (Function.update_self k _ ses).symm
+          simp only [corruptCommitterIdeal_session, hrv, corruptSlotIdeal]
+          rfl
+        · exact (Function.update_of_ne hk _ ses).symm
 
 private theorem corruptStep_deliverOpen (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {m : ℕ} (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)

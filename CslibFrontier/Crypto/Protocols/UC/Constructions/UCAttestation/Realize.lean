@@ -603,8 +603,7 @@ private theorem map_runWith_link_attestForgeMachine (S : WordSignatureScheme)
         (forgeInit pk hk)).symm).trans (PMF.map_comp _ _ _))
   rw [hF] at hstep
   have hstep' := congrArg (PMF.map fun ⟨⟨_, _, _, f⟩, log⟩ => (f.latch, log)) hstep
-  erw [ProbOracleComp.runWith_map] at hstep'
-  uc_norm [runWith_norm] at hstep'
+  uc_norm! [ProbOracleComp.runWith_map, runWith_norm] at hstep'
   uc_norm [Machine.link, routeCorrupt, HybridFunctionality.toMachine, attestHybrid, runWith_norm]
   exact hstep'
 

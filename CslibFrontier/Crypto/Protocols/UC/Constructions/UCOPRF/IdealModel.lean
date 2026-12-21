@@ -338,8 +338,7 @@ private theorem oprfIdealHandler_inl_of_notMem (F : DecodablePrimeOrderGroupFami
     {i : Fin 2} (hi : i ∉ C) (x : OPRFInput) (sim : OPRFSimState F) (f : OPRFState F.Desc) :
     oprfIdealHandler F gen outBits κ C (.inl (i, x)) (sim, f) =
       (foprfOnInput outBits i x f).eval.map fun r => (r.1, (sim, r.2)) := by
-  unfold oprfIdealHandler
-  erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
+  uc_norm! [oprfIdealHandler, execMachine_handle_inl_of_notMem _ _ _ _ hi]
   uc_norm [foprf, IdealFunctionality.toProtocol, StateT.run]
 
 private theorem oprfIdealHandler_inr (F : DecodablePrimeOrderGroupFamily)
@@ -348,9 +347,7 @@ private theorem oprfIdealHandler_inr (F : DecodablePrimeOrderGroupFamily)
     oprfIdealHandler F gen outBits κ C (.inr q) (sim, f) =
       (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C)
         (oprfSimHandle F outBits C q sim) f).map (Equiv.prodAssoc _ _ _) := by
-  unfold oprfIdealHandler
-  erw [execMachine_handle_inr]
-  uc_norm
+  uc_norm! [oprfIdealHandler, execMachine_handle_inr]
   exact congrArg (PMF.map (Equiv.prodAssoc _ _ _))
     (closeEval_runFrom_liftNet (corruptRouter C ((foprf gen outBits).toProtocol κ C))
       (oprfSimHandle F outBits C q sim) f)
@@ -368,13 +365,12 @@ private theorem runWith_simWithCore {α : Type} (F : DecodablePrimeOrderGroupFam
           let c₁ ← simSyncBlinded F C f.toStatus c₀
           let (r, c₂) ← k f.toStatus c₁
           return (r, { sim with core := some c₂ })) f := by
+  have hq : ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C) (simQueryStatus F) f =
+      PMF.pure (some f.toStatus, f) := runWith_simQueryStatus_foprf F gen outBits κ C f
   by_cases h1 : (1 : Fin 2) ∈ C
-  · rw [simWithCore_of_mem_client F h1, ProbOracleComp.runWith_bind]
-    erw [runWith_simQueryStatus_foprf F gen outBits κ C f]
+  · rw [simWithCore_of_mem_client F h1, ProbOracleComp.runWith_bind, hq]
     simp only [simSyncBlinded, h1, ↓reduceIte, pure_bind, PMF.pure_bind]
-  · rw [simWithCore_of_not_mem_client F h1, ProbOracleComp.runWith_bind]
-    erw [runWith_simQueryStatus_foprf F gen outBits κ C f]
-    rw [PMF.pure_bind]
+  · rw [simWithCore_of_not_mem_client F h1, ProbOracleComp.runWith_bind, hq, PMF.pure_bind]
     refine congrArg (fun p => ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C) p f)
       (congrArg (simInitCore F f.toStatus sim >>= ·) (funext fun c₀ => ?_))
     by_cases hp : f.toStatus.pending <;> cases hsb : c₀.simBlinded <;>
@@ -435,7 +431,6 @@ private theorem smul_mod_order (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   obtain ⟨g, -, rfl⟩ := F.exists_decode_eq_some_of_isElem ha
   rw [F.smul_encode, F.smul_encode, ZMod.natCast_mod]
 
-open Classical in
 private theorem evalTable_bind_step {Param β : Type} (outBits : ℕ → ℕ) (κ : ℕ)
     (key : Option (List Bool) × List Bool) (f : OPRFState Param) (hsec : f.secParam = κ)
     {g : ℕ × OPRFState Param → β}
@@ -443,6 +438,7 @@ private theorem evalTable_bind_step {Param β : Type} (outBits : ℕ → ℕ) (�
     (hg : ∀ y t', g (y, { f with table := t' }) = g' (y, RandomOracle.ofList t')) :
     ((evalTable outBits key f).eval.bind fun r => PMF.pure (g r)) =
       (stepTableFn outBits κ key (RandomOracle.ofList f.table)).map g' := by
+  classical
   have htab : (evalTable outBits key f).eval.map (fun r => (r.1, RandomOracle.ofList r.2.table)) =
       stepTableFn outBits κ key (RandomOracle.ofList f.table) := by
     uc_norm [evalTable, evalRandomOracleOn, eval_evalRandomOracle, hsec, stepTableFn,
@@ -536,13 +532,13 @@ private theorem simEnsureH1_keep (F : DecodablePrimeOrderGroupFamily)
     · simp only [List.lookup, beq_false_of_ne hx] at hlu
       exact hh1 x' sc' hlu
 
-open Classical in
 private theorem runWith_simEnsureH1 (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (x : List Bool) (c : OPRFSimCore F) (f : OPRFState F.Desc) (hcd : c.desc = d) :
     (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C) (simEnsureH1 F x c) f).map
         (fun r => (decodeUnit F d r.1.1, (toIdealFnCore F d r.1.2 r.2).h1)) =
       stepH1Fn F d x (toIdealFnCore F d c f).h1 := by
+  classical
   subst hcd
   unfold simEnsureH1 stepH1Fn
   cases hlk : c.h1Trapdoor.lookup x with
@@ -560,7 +556,6 @@ private theorem runWith_simEnsureH1 (F : DecodablePrimeOrderGroupFamily)
     by_cases hx : x' = x <;>
       simp [toIdealFnCore, RandomOracle.ofList_cons, hx, decodeUnit_ofUnit]
 
-open Classical in
 private theorem runWith_simEnsureH1_bind {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (x : List Bool) (c : OPRFSimCore F) (f : OPRFState F.Desc) (hc : CoreInv F d c)
@@ -582,18 +577,17 @@ private theorem runWith_simEnsureH1_bind {β : Type} (F : DecodablePrimeOrderGro
   obtain ⟨⟨t, rfl⟩, hc₁, ⟨h1', rfl⟩, rfl⟩ := simEnsureH1_keep F gen outBits κ C d x c f hc hmem
   simpa only [Function.comp_apply, decodeUnit_ofUnit] using hk t h1' hc₁
 
-open Classical in
 private theorem runWith_simSampleH2 (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (x u : List Bool) (c : OPRFSimCore F) (f : OPRFState F.Desc) :
     (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C)
       (simSampleH2 F outBits κ x u c) f).map (fun r => (r.1.1, toIdealFnCore F d r.1.2 r.2)) =
       idealFnSampleH2 F outBits κ d x u (toIdealFnCore F d c f) := by
+  classical
   simp only [simSampleH2, idealFnSampleH2, runWith_norm, pmf_norm, toIdealFnCore,
     RandomOracle.ofList_cons]
   exact PMF.bind_pure_comp _ _
 
-open Classical in
 private theorem runWith_simHandleRO_c0 (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (x u : List Bool) (c : OPRFSimCore F) (f : OPRFState F.Desc)
@@ -605,6 +599,7 @@ private theorem runWith_simHandleRO_c0 (F : DecodablePrimeOrderGroupFamily)
         (fun r => (r.1.1, toIdealFnCore F d r.1.2 r.2)) =
       idealFnROStep F outBits κ C d (c.key : ZMod (F.order d)) (.hashOut x u)
         (toIdealFnCore F d c f) := by
+  classical
   rcases hc with ⟨rfl, hh1, hsb⟩
   simp only [idealFnROStep, toIdealFnCore, RandomOracle.ofList, hlk, h01, not_false_eq_true,
     and_self, ↓reduceIte]
@@ -623,7 +618,6 @@ private theorem runWith_simHandleRO_c0 (F : DecodablePrimeOrderGroupFamily)
     simpa only [simSampleH2, toIdealFnCore, RandomOracle.ofList] using
       runWith_simSampleH2 F gen outBits κ C c.desc x u c f
 
-open Classical in
 private theorem runWith_simHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (x u : List Bool) (c : OPRFSimCore F) (f : OPRFState F.Desc)
@@ -636,6 +630,7 @@ private theorem runWith_simHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
         (fun r => (r.1.1, toIdealFnCore F d r.1.2 r.2)) =
       idealFnROStep F outBits κ C d (c.key : ZMod (F.order d)) (.hashOut x u)
         (toIdealFnCore F d c f) := by
+  classical
   rcases hc with ⟨rfl, hh1, hsb⟩
   rw [simHandleRO_hashOut_corruptClient F outBits κ h10 hlk]
   simp only [idealFnROStep, toIdealFnCore, RandomOracle.ofList, hlk, h10, false_and,
@@ -661,7 +656,6 @@ private theorem runWith_simHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
     simpa only [simSampleH2, toIdealFnCore, RandomOracle.ofList] using
       runWith_simSampleH2 F gen outBits κ C c.desc x u { c with h1Trapdoor := h1' } f
 
-open Classical in
 private theorem runWith_simHandleRO_hashGroup (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (d' : F.Desc) (x : List Bool) (c : OPRFSimCore F) (f : OPRFState F.Desc) (hc : CoreInv F d c) :
@@ -670,6 +664,7 @@ private theorem runWith_simHandleRO_hashGroup (F : DecodablePrimeOrderGroupFamil
         (fun r => (r.1.1, toIdealFnCore F d r.1.2 r.2)) =
       idealFnROStep F outBits κ C d (c.key : ZMod (F.order d)) (.hashGroup d' x)
         (toIdealFnCore F d c f) := by
+  classical
   rcases hc with ⟨rfl, hh1, hsb⟩
   rw [simHandleRO_hashGroup]
   dsimp only [idealFnROStep]
@@ -687,7 +682,6 @@ private theorem runWith_simHandleRO_hashGroup (F : DecodablePrimeOrderGroupFamil
       simp only [runWith_norm, pmf_norm, toIdealFnCore, RandomOracle.ofList_cons]
       exact PMF.bind_pure_comp _ _
 
-open Classical in
 private theorem runWith_simHandleRO (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
     (roQ : OPRFROQuery F) (c : OPRFSimCore F) (f : OPRFState F.Desc)

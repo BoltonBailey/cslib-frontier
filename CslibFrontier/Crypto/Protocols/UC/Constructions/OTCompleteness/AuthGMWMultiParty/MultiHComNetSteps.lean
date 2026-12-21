@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
 
 /-!
@@ -78,12 +79,10 @@ theorem closeTo_step_outer_of_det {n : ℕ} {β : Type} (cap : ℕ → ℕ) (κ 
   closeTo_step_of_det (r := .inr (.inl r)) (s' := s') (sF' := sF')
     (fun ω => by
       dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_net]
+      refine (closeEval_multiHComReal_net cap κ C q _ _).trans ?_
       dsimp only [mkRealMultiHCom] at hreal
       rw [hreal ω, PMF.pure_map])
-    (by
-      erw [closeEval_multiHComIdeal_net]
-      rw [hideal, PMF.pure_map])
+    ((closeEval_multiHComIdeal_net cap κ C q s sF).trans (by rw [hideal, PMF.pure_map]))
     hInv' hbud hk
 
 /-- `applySenderAllPeers` leaves every bank whose endpoint is not `sender` unchanged. -/
@@ -563,7 +562,8 @@ private theorem mkRealHm_applySender_commit {n κ c : ℕ} {C : Finset (Fin n)}
   funext e
   refine congrArg HCom2State.mk (funext fun role => ?_)
   by_cases ho : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = sender
-  · erw [applySenderAllPeers_bank_of_eq sender _ _ e role ho]
+  · refine (applySenderAllPeers_bank_of_eq sender (.commit slot b)
+      (mkRealHm κ c C s sF ω) e role ho).trans ?_
     dsimp only [mkRealHm, mkRealBank]
     rw [ite_eq_right (ho ▸ hs), ite_eq_right (ho ▸ hs), ho]
     have hlt : slot < ((s.hm e).bank role).cap := (hInv.capHm e role).symm ▸ hslot
@@ -572,14 +572,15 @@ private theorem mkRealHm_applySender_commit {n κ c : ℕ} {C : Finset (Fin n)}
       rw [ho, ← realBits_isSome_congr_coins κ c s sF ω (fun _ => false),
         Option.isNone_iff_eq_none.mp hnoneR] at his
       cases hbit : ((s.hm e).bank role).bits slot <;> simp [hbit] at his ⊢
-    erw [applySenderAllPeers_bank_of_eq sender _ s.hm e role ho]
+    rw [applySenderAllPeers_bank_of_eq sender (.commit slot false) s.hm e role ho]
     simp only [HComState.stepSender, hlt, hnoneR, hnoneS, decide_true, Bool.and_self, ↓reduceIte]
     congr 1
     funext sl
     exact ((hrb sender sl).trans (by simp)).symm
-  · erw [applySenderAllPeers_bank_of_ne sender _ _ e role ho]
+  · refine (applySenderAllPeers_bank_of_ne sender (.commit slot b)
+      (mkRealHm κ c C s sF ω) e role ho).trans ?_
     dsimp only [mkRealHm, mkRealBank]
-    erw [applySenderAllPeers_bank_of_ne sender _ s.hm e role ho]
+    rw [applySenderAllPeers_bank_of_ne sender (.commit slot false) s.hm e role ho]
     split_ifs
     · rfl
     · congr 1
@@ -770,13 +771,8 @@ theorem closeTo_step_multiHCom_outer_commitMask {n : ℕ} {β : Type} (cap : ℕ
       refine (congrArg _ (funext fun ω => ?_)).trans ((StateLens.funUpdate idx).uniform_bind_set
         fun ω => k₁ (.inr (.inl .ack), mkRealMultiHCom κ (cap κ) C ω (s', sF)))
       dsimp only [mkRealMultiHCom]
-      erw [closeEval_multiHComReal_net, hstep ω]
-      simp only [PMF.map_comp, Function.comp_def]
-      erw [PMF.bind_map]
-      rfl]
-    erw [closeEval_multiHComIdeal_net]
-    simp only [multiHComIdealNetStep, hcond, ↓reduceIte, PMF.pure_map]
-    erw [PMF.pure_bind]
+      uc_norm! [closeEval_multiHComReal_net, hstep ω]]
+    uc_norm! [closeEval_multiHComIdeal_net, multiHComIdealNetStep, hcond, ↓reduceIte]
     rw [totalBudget_congr_corrupt (s₁ := s) (s₂ := s') rfl fun e r h =>
       (applySenderAllPeers_bank_of_ne ck.sender _ s.hm e r (fun ho => hs (ho ▸ h))).symm]
     exact hk (.inr (.inl .ack)) (s', sF) hInv'
@@ -1137,7 +1133,8 @@ theorem closeTo_step_multiHCom_outer_respondCheck {n : ℕ} {β : Type} (cap : �
                 (fun ck' _ => (hmbX ck').symm) hj)
               (funext fun e => congrArg HCom2State.mk (funext fun role => ?_))))
             by_cases ho : pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role = ck.sender
-            · erw [applySenderAllPeers_bank_of_eq ck.sender _ _ e role ho]
+            · refine (applySenderAllPeers_bank_of_eq ck.sender (.openLin ids)
+                (mkRealHm κ (cap κ) C s sF ω) e role ho).trans ?_
               dsimp only [mkRealHm, mkRealBank]
               simp only [ho, hs, ↓reduceIte]
               rw [setOpenedAllPeers_bank_of_eq ck.sender ids z s.hm e role ho]
@@ -1157,7 +1154,8 @@ theorem closeTo_step_multiHCom_outer_respondCheck {n : ℕ} {β : Type} (cap : �
               funext sl
               exact (ho ▸ realBits_congr_maskBit (s₁ := sNext z) (s₂ := s) rfl rfl
                 (fun ck' _ => hmbX ck') (ho ▸ hs) sl).symm
-            · erw [applySenderAllPeers_bank_of_ne ck.sender _ _ e role ho]
+            · refine (applySenderAllPeers_bank_of_ne ck.sender (.openLin ids)
+                (mkRealHm κ (cap κ) C s sF ω) e role ho).trans ?_
               dsimp only [mkRealHm, mkRealBank]
               rw [setOpenedAllPeers_bank_of_ne ck.sender ids z s.hm e role ho]
               split_ifs with hrole
@@ -1171,21 +1169,17 @@ theorem closeTo_step_multiHCom_outer_respondCheck {n : ℕ} {β : Type} (cap : �
               k₁ (.inr (.inl (.pubBit (some (ω idx ^^ (ch && b))))),
                 mkRealMultiHCom κ (cap κ) C ω (sNext (ω idx ^^ (ch && b)), sF)) := fun ω => by
             dsimp only [mkRealMultiHCom]
-            erw [closeEval_multiHComReal_net, hstep ω]
-            simp only [PMF.pure_map]
-            erw [PMF.pure_bind]
-            rfl
+            uc_norm! [closeEval_multiHComReal_net, hstep ω]
           rw [show (multiHComKernel κ (cap κ) C (s, sF)).bind (fun t => (Machine.closeEval
                 (((corruptRouter C (multiHComProtocol n cap κ C)).handle
                   (.inr (.inr (.outer (.respondCheck ck zCorrupt))))).run t)).bind k₁) =
               unifBool.eval.bind fun z => (multiHComKernel κ (cap κ) C (sNext z, sF)).bind fun t =>
                 k₁ (.inr (.inl (.pubBit (some z))), t) by
-            dsimp only [multiHComKernel]
-            erw [PMF.bind_map]
+            uc_norm [multiHComKernel]
             refine (congrArg (PMF.bind (PMF.uniformOfFintype (MaskCoins n κ (cap κ))))
               (funext h1)).trans ?_
             rw [eval_unifBool]
-            refine ((StateLens.funUpdate idx).uniform_expose (fun ω => ω idx ^^ (ch && b))
+            refine (StateLens.funUpdate idx).uniform_expose (fun ω => ω idx ^^ (ch && b))
               (fun _ => Function.Involutive.bijective fun a => by
                 cases a <;> cases (ch && b) <;> simp [StateLens.funUpdate])
               (fun z ω =>
@@ -1193,16 +1187,13 @@ theorem closeTo_step_multiHCom_outer_respondCheck {n : ℕ} {β : Type} (cap : �
               (fun z ω r => congrArg (fun t => k₁ (.inr (.inl (.pubBit (some z))), t))
                 (mkRealMultiHCom_congr_maskBit (s₁ := sNext z) (s₂ := sNext z) rfl rfl rfl rfl
                   fun ck' _ =>
-                    realMaskBit_setResponse_indep κ (cap κ) s sF ck hid ht ch z hch _ ω r ck')))
-              |>.trans (by simp only [PMF.bind_map, Function.comp_def]),
+                    realMaskBit_setResponse_indep κ (cap κ) s sF ck hid ht ch z hch _ ω r ck')),
             show (Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol
                 (multiHComSim n cap) κ C).handle
                 (.inr (.inr (.outer (.respondCheck ck zCorrupt))))).run (s, sF))).bind k₂ =
               unifBool.eval.bind fun z => k₂ (.inr (.inl (.pubBit (some z))), (sNext z, sF)) by
-            erw [closeEval_multiHComIdeal_net]
-            simp only [multiHComIdealNetStep, hcond, hch, hs, hready, ↓reduceIte, PMF.map_comp,
-              eval_unifBool, sNext, ids]
-            exact PMF.bind_map _ _ _]
+            uc_norm! [closeEval_multiHComIdeal_net, multiHComIdealNetStep, hcond, hch, hs, hready,
+              ↓reduceIte, eval_unifBool, sNext, ids]]
           refine CloseTo.bind_right unifBool.eval fun z _ => ?_
           have hpb := setOpenedAllPeers_preserves_bank ck.sender ids z s.hm
           have hcor : ∀ e role, pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ∈ C →

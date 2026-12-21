@@ -669,8 +669,7 @@ theorem exec_fcom_corruptReceiverEnv_eq (scheme : PlainCommitmentScheme CommitMs
   refine bind_congr fun ⟨⟨r₁, st₁⟩, recDel₁⟩ => ?_
   rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try rfl
   uc_norm [execReplyInr, handle_execMachine_fcom_openCom S₁]
-  erw [execMachine_handle_inr]
-  uc_norm [fcomExecState, fcomCommittedStateVal]
+  uc_norm! [fcomExecState, execMachine_handle_inr, fcomCommittedStateVal]
   refine bind_congr fun ⟨⟨r₂, st₂⟩, sP⟩ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try rfl
   uc_norm [bind_pure_comp]

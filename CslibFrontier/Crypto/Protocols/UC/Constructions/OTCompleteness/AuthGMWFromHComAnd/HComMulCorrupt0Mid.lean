@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt0Early
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens.Uniform
@@ -317,7 +318,7 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
                 (.inr (.inr (.outer (.check0Com mId j))))).run (sS, sF)) =
               (uniformList (mulCheckReps κ)).bind fun cs =>
                 PMF.pure (.inr (.inl .ack), (sSb cs, sF)) := by
-            erw [closeEval_sim_outer cap κ C _ sS sF rfl]
+            refine (closeEval_sim_outer cap κ C (.check0Com mId j) sS sF rfl).trans ?_
             dsimp only [oR, okR, okU] at hok
             simp only [hComMulSimNetP1, h1, hg, h0, decide_true, Bool.true_and, hok, ↓reduceIte,
               Function.update_self, hallNew, hreqS]
@@ -341,14 +342,14 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           have hex : KernelStepEq cap κ C (c0Kernel (cap κ) κ C)
               (.inr (.inr (.outer (.check0Com mId j)))) (sS, sF) := by
             dsimp only [KernelStepEq, c0Kernel, mkKernel]
-            erw [hsim, PMF.bind_map, PMF.bind_bind (uniformList (mulCheckReps κ))]
+            uc_norm! [hsim]
             have hlhs (ω) : Machine.closeEval (((hComMulRealEager cap κ C).handle
                 (.inr (.inr (.outer (.check0Com mId j))))).run
                 (mkRealState (cap κ) κ C sS sF (c0Eff (cap κ) κ sS sF ω))) = G (L.get ω) ω := by
               rw [closeEval_real_outer, hrealPoll ω, ite_eq_left hok]
               exact congrArg (fun z => PMF.pure (Sum.inr (Sum.inl MulNetR.ack),
                 mkRealState (cap κ) κ C sSa sF (c0Eff (cap κ) κ sS sF z))) (L.set_get ω).symm
-            simp only [Function.comp_def, hlhs]
+            simp only [hlhs]
             refine Eq.trans (b := (uniformList (mulCheckReps κ)).bind fun cs =>
               (PMF.uniformOfFintype (C0CoinSpace (cap κ) κ)).bind fun ω =>
                 G (fun k => match c0HonestIdx (cap κ) κ sS mId with
@@ -358,7 +359,7 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
             · cases hhi : c0HonestIdx (cap κ) κ sS mId with
               | some jStar =>
                 have hjS : jStar < mulCheckReps κ := (c0HonestIdx_some_imp hreqS hhi).1
-                erw [L.uniform_expose_row_except ⟨jStar, hjS⟩ G hG]
+                refine (L.uniform_expose_row_except ⟨jStar, hjS⟩ G hG).trans ?_
                 refine congrArg (PMF.bind _) (funext fun cs => congrArg (PMF.bind _)
                   (funext fun ω => congrArg (G · ω) (funext fun k => ?_)))
                 by_cases hkj : k = ⟨jStar, hjS⟩
@@ -370,12 +371,12 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
                     fun ω => G (fun k => (List.ofFn (L.get ω)).getD k.val false) ω :=
                   funext fun ω => congrArg (G · ω)
                     (funext fun k => (List.getD_ofFn_of_lt _ k.isLt false).symm)
-                erw [hlhs', L.uniform_expose_uniformList L.get (fun ω =>
+                refine (congrArg (PMF.bind _) hlhs').trans
+                  (L.uniform_expose_uniformList L.get (fun ω =>
                     (show (fun f => L.get (L.set ω f)) = id from funext (L.get_set ω)) ▸
                       Function.bijective_id)
-                  (fun cs ω => G (fun k => cs.getD k.val false) ω) (fun cs ω x => hG _ ω x)]
+                    (fun cs ω => G (fun k => cs.getD k.val false) ω) (fun cs ω x => hG _ ω x))
             · refine congrArg (PMF.bind _) (funext fun cs => ?_)
-              erw [PMF.pure_bind, PMF.map_comp]
               change _ = (PMF.uniformOfFintype (C0CoinSpace (cap κ) κ)).bind fun ω =>
                 PMF.pure (Sum.inr (Sum.inl MulNetR.ack),
                   mkRealState (cap κ) κ C (sSb cs) sF (c0Eff (cap κ) κ (sSb cs) sF ω))
@@ -423,7 +424,7 @@ theorem c0_step_check0Com {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
                   simp [hmm, c0EffC, sSa, p1a, rd', hallNewF, hallOld, c0HonestIdx]
             ext m k t <;> first | rfl | exact hc m k | simp [c0Eff, c0EffV, sSa, p1a, hc m k]
           refine c0Step_det (s' := (sSa, sF)) (r := .inr (.inl .ack)) ?_ (fun ω => ?_) ?_ ?_
-          · erw [closeEval_sim_outer cap κ C _ sS sF rfl]
+          · refine (closeEval_sim_outer cap κ C (.check0Com mId j) sS sF rfl).trans ?_
             dsimp only [oR, okR, okU] at hok
             simp only [hComMulSimNetP1, h1, hg, hok, h0, decide_true, Bool.true_and,
               Function.update_self, hallNewF, Bool.false_eq_true, ↓reduceIte]
@@ -479,14 +480,14 @@ theorem c0_step_sendChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (m
                 (.inr (.inr (.outer (.sendChal1 mId j))))).run (sS, sF)) =
               (uniformList (mulCheckReps κ)).bind fun es =>
                 PMF.pure (.inr (.inl (.challenge (some es))), (sS' es, sF)) := by
-            erw [closeEval_sim_outer cap κ C _ sS sF rfl]
+            refine (closeEval_sim_outer cap κ C (.sendChal1 mId j) sS sF rfl).trans ?_
             simp only [hComMulSimNetP1, h1, hg, hc1, hall, ↓reduceIte]
             rw [simEval_sample_bind simOutTag, eval_uniformBits]
             congr 1; funext es; exact simEval_pure simOutTag _ _
           have hex : KernelStepEq cap κ C (c0Kernel (cap κ) κ C)
               (.inr (.inr (.outer (.sendChal1 mId j)))) (sS, sF) := by
             dsimp only [KernelStepEq, c0Kernel, mkKernel]
-            erw [hsim, PMF.bind_map, PMF.bind_bind]
+            uc_norm! [hsim]
             have hreal : ∀ ω, Machine.closeEval (((hComMulRealEager cap κ C).handle
                 (.inr (.inr (.outer (.sendChal1 mId j))))).run
                 (mkRealState (cap κ) κ C sS sF (c0Eff (cap κ) κ sS sF ω))) =
@@ -494,12 +495,12 @@ theorem c0_step_sendChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (m
                   PMF.pure (.inr (.inl (.challenge (some es))),
                     mkRealState (cap κ) κ C (sS' es) sF (c0Eff (cap κ) κ (sS' es) sF ω)) :=
                 fun ω => by
-              erw [closeEval_real_outer]
+              refine (closeEval_real_outer cap κ C (.sendChal1 mId j) _).trans ?_
               simp only [hComMulNetHandle, hComMulNetP1, mkRealState, h1, ↓reduceIte, mkP1, hg,
                 hc1, hall]
               rw [realOuterEval_sample_bind, eval_uniformBits]
               congr 1
-            simp only [Function.comp_def, hreal]
+            simp only [hreal]
             pmf_swap
           rcases (hInv.sess mId).barrierPop hall with ⟨sp, hreqS, _, _⟩
           have hbudDrop : (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c0Budget (cap κ) κ (sS' [], sF) ≤
@@ -716,7 +717,7 @@ theorem c0_step_p1_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (c0Budget_congr (fun m _ => congrArg (fun f => allNat (f m) (mulCheckReps κ)) hrd) hch1).le
   refine c0Step_det (s' := (sS', sF.markAbort mId 1)) (r := .inr (.inl .ack)) ?_ (fun ω => ?_)
     hInv' hbud
-  · erw [hsim]
+  · refine hsim.trans ?_
     exact simEval_abortMul_markAbort (sF := sF)
       (by rw [show sF.cap = cap κ from hInv'.hcom.capF 0]; exact hm) hdF _
   · rw [hrealMid ω, heff ω]
@@ -831,9 +832,9 @@ theorem c0_step_verifyChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           refine c0Step_det (s' := (sS', sF)) (r := .inr (.inl .ack)) ?_ (fun ω => ?_)
             (c0_setCheck1_inv hInv hj hckN fun _ => ⟨hall, fun sp' h' =>
               (Option.some.inj (hreqS.symm.trans h')) ▸ by simpa [hch] using hok⟩) le_rfl
-          · erw [closeEval_sim_outer cap κ C _ sS sF rfl]
-            simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv, hc1, hres, ↓reduceIte]
-            exact simEval_pure simOutTag _ _
+          · exact closeEval_sim_outer_pure rfl (by
+              simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv, hc1, hres, ↓reduceIte]
+              rfl)
           · rw [closeEval_real_outer, hrealPre ω]
             simp only [hres]
             rw [realOuterEval_pure]
@@ -850,7 +851,7 @@ theorem c0_step_verifyChal1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
               simp only [hres, realOuterEval_pure, mkP1]
               rfl)
             (c0_setCheck1_inv (hInv.abort1 mId) hj hckN fun h => by cases h)
-          erw [closeEval_sim_outer cap κ C _ sS sF rfl]
+          refine (closeEval_sim_outer cap κ C (.verifyChal1 mId j) sS sF rfl).trans ?_
           simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv, hc1, hres, ↓reduceIte]
           rfl
     · exact c0_outer_noop_pure hInv .ack rfl
@@ -1000,9 +1001,9 @@ theorem c0_step_respondChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
           hInv.eff_eq_of_ext (sS' := sS') (sF' := sF) rfl rfl rfl rfl rfl
             (hb0Eq ▸ OptExt.refl _) (OptExt.refl _) (OptExt.refl _) ω
         refine c0Step_det (s' := (sS', sF)) (r := .inr (.inl .ack)) ?_ (fun ω => ?_) ?_ le_rfl
-        · erw [closeEval_sim_outer cap κ C _ sS sF rfl]
-          simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv, hres, ↓reduceIte, hopenSim]
-          exact simEval_pure simOutTag _ _
+        · exact closeEval_sim_outer_pure rfl (by
+            simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv, hres, ↓reduceIte, hopenSim]
+            rfl)
         · rw [closeEval_real_outer, hrealPre ω]
           simp only [hres]
           rw [realOuterEval_bind_of_pure (runFrom_eager_openB2 h1 _ _ _ _ _ _ _ _),
@@ -1059,7 +1060,7 @@ theorem c0_step_respondChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
             rfl)
           (c0_setCheck2_inv (hInv.abort1 mId) hj hck2N (hInv.abort1 mId).hcom
             (fun _ => rfl) (fun h => by cases h))
-        erw [closeEval_sim_outer cap κ C _ sS sF rfl]
+        refine (closeEval_sim_outer cap κ C (.respondChal2 mId j es) sS sF rfl).trans ?_
         simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv, hres, ↓reduceIte]
         rfl
     · exact c0_outer_noop_pure hInv .ack rfl

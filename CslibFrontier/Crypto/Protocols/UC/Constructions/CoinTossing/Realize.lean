@@ -114,9 +114,7 @@ private theorem dyadic_runFrom {ι α : Type} {E : ι → Type}
       rw [Machine.runFrom_query_inl]
       exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
         (OracleComp.QueriesSatisfy.query (q := Sum.inl k) hq)
-    | inr q =>
-      erw [Machine.runFrom_query M q s]
-      exact hM q s
+    | inr q => exact (Machine.runFrom_query M q s).symm ▸ hM q s
 
 private abbrev CoinTossProtocolState := (CoinCommitterState × CoinReceiverState) × CommitmentState
 
@@ -133,12 +131,12 @@ private theorem dyadic_coinTossProtocol (C : Finset (Fin 2))
     exact ((corruptRouter_fcom_isBounded 0 C).2 q state).of_le (fun _ => by split <;> omega)
   · rcases q with p | q | q
     · exact dyadic_liftParty (dyadic_hybrid C (.inl p) s.1)
-    · erw [hybridWrap_handle_inr_inl (coinTossHybrid 0 C) q s.1]
-      exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-        (dyadic_liftParty (dyadic_hybrid C (.inr q) s.1))
-    · erw [hybridWrap_handle_inr_inr (coinTossHybrid 0 C) q s.1]
-      exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-        (OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inr q)) trivial)
+    · exact (hybridWrap_handle_inr_inl (coinTossHybrid 0 C) q s.1).symm ▸
+        (OracleComp.queriesSatisfy_map_iff _ _).mpr
+          (dyadic_liftParty (dyadic_hybrid C (.inr q) s.1))
+    · exact (hybridWrap_handle_inr_inr (coinTossHybrid 0 C) q s.1).symm ▸
+        (OracleComp.queriesSatisfy_map_iff _ _).mpr
+          (OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inr q)) trivial)
 
 private theorem dyadic_closeProgram {α : Type} {p : ProbOracleComp OracleSpec.empty α}
     (hp : AreDyadicDraws p) : OracleComp.QueriesSatisfy IsDyadicDraw (Machine.closeProgram p) := by
