@@ -39,6 +39,14 @@ register_result "nisan-noncommutative-determinant-permanent" where
     Cslib.BranchingPrograms.LabelledBP.isLeast_nodes_noncommPermanent,
     Cslib.BranchingPrograms.LabelledBP.isLeast_nodes_cayleyDeterminant
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-edemaine-source-10776 \
+    at a649cd825a against the open copy of Nisan 1991 (STOC, DOI 10.1145/103418.103462; \
+    nine-page extended abstract, SHA-256 bde81f32), Definition 3, Lemma 2, Lemma 3 and \
+    Theorem 2, §4.1 (pp. 5–6), opening noncommPermanent, cayleyDeterminant, WeaklyEquivalent, \
+    the Nisan matrix and the ABP and formula size statements: \
+    https://github.com/cslib-community/cslib-frontier/issues/10776#issuecomment-7925462269. \
+    Agent review is not human review."
   scope := "The non-commutative permanent and determinant of an n × n matrix over a field K, the \
     sums over the permutations σ of the products x_{0,σ0} x_{1,σ1} ⋯ x_{n-1,σ(n-1)} in row order, \
     the determinant weighted by sign σ (Definition 3), in the free algebra on the n * n entries, \

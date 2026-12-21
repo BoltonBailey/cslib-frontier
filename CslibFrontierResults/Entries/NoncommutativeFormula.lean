@@ -33,6 +33,15 @@ register_result "nisan-noncommutative-formula-abp" where
     Cslib.Circuits.Formula.rank_nisanMatrix_le_two_mul_leafCount,
     Cslib.Circuits.Formula.sum_rank_nisanMatrix_le_two_mul_leafCount
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check by codex-edemaine-source-10776 \
+    at a649cd825a against the open copy of Nisan 1991 (STOC, DOI 10.1145/103418.103462; \
+    nine-page extended abstract, SHA-256 bde81f32), Lemma 1(1) and Theorem 4 (3), §2 (p. 4) and \
+    §4.2 (p. 6), opening the formula, leafCount, noncommPolynomial, homogeneous ABP and \
+    palindrome definitions; it supersedes the earlier check at 093ac8d522, made before #11752 \
+    changed: \
+    https://github.com/cslib-community/cslib-frontier/issues/10776#issuecomment-7925462269. \
+    Agent review is not human review."
   scope := "An arithmetic formula over the arithmetic basis (addition, multiplication, constants \
     from a field K) with inputs the variables Fin n, evaluated in the free algebra with \
     multiplication gates keeping the order of their arguments. With ℓ its number of leaves, input \
