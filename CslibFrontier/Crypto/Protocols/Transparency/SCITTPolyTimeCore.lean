@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.Transparency.SCITT
-import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -764,56 +763,47 @@ private theorem computableInPolyTime_mmrBagInput_pair {Param D : Type}
             (mmrBagPeaks (byteHash H p.1) toBytes p.2.tail)) encI encUInt8List := by realize_ppt
   exact hbr.of_enc_eq fun ⟨_, l⟩ => by cases l with | nil => rfl | cons _ tl => cases tl <;> rfl
 
-private def bagColStep {D : Type} [DecidableEq D] (H : List UInt8 → D) (toBytes : D → List UInt8)
-    (st : Option (List UInt8 × List UInt8) ⊕ (List (MMRPeak D) × List (MMRPeak D))) :
+private def bagColBody {D : Type} [DecidableEq D] (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (ls : List (MMRPeak D) × List (MMRPeak D)) :
     Option (List UInt8 × List UInt8) ⊕ (List (MMRPeak D) × List (MMRPeak D)) :=
-  st.elim Sum.inl fun ls =>
-    let u := mmrBagInput H toBytes ls.1
-    let v := mmrBagInput H toBytes ls.2
-    if u ≠ v then
-      if H u = H v then Sum.inl (some (u, v)) else Sum.inl none
-    else if 2 ≤ ls.1.length ∧ 2 ≤ ls.2.length then
-      Sum.inr (ls.1.tail, ls.2.tail)
-    else Sum.inl none
+  let u := mmrBagInput H toBytes ls.1
+  let v := mmrBagInput H toBytes ls.2
+  if u ≠ v then
+    if H u = H v then Sum.inl (some (u, v)) else Sum.inl none
+  else if 2 ≤ ls.1.length ∧ 2 ≤ ls.2.length then
+    Sum.inr (ls.1.tail, ls.2.tail)
+  else Sum.inl none
 
-private theorem bagColStep_iter_inl {D : Type} [DecidableEq D] (H : List UInt8 → D)
-    (toBytes : D → List UInt8) (k : ℕ) (opt : Option (List UInt8 × List UInt8)) :
-    (bagColStep H toBytes)^[k] (Sum.inl opt) = Sum.inl opt := by
-  induction k with
-  | zero => rfl
-  | succ m ihm => rw [Function.iterate_succ_apply]; exact ihm
-
-private theorem bagColStep_iter_eq {D : Type} [DecidableEq D] (H : List UInt8 → D)
+private theorem bagColBody_iter_eq {D : Type} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) :
     ∀ (k : ℕ) (l₁ l₂ : List (MMRPeak D)), l₁.length + 1 ≤ k →
-      (bagColStep H toBytes)^[k] (Sum.inr (l₁, l₂)) =
+      (stickySumStep (bagColBody H toBytes))^[k] (Sum.inr (l₁, l₂)) =
         Sum.inl (extractMMRBagCollision H toBytes l₁ l₂)
   | 0, _, _, hk => by omega
   | k + 1, l₁, l₂, hk => by
-    rw [Function.iterate_succ_apply, bagColStep]
+    rw [Function.iterate_succ_apply, stickySumStep_inr, bagColBody]
     unfold extractMMRBagCollision
-    simp only [Sum.elim_inr]
     by_cases hbag : mmrBagPeaks H toBytes l₁ ≠ mmrBagPeaks H toBytes l₂
     · have hHne : H (mmrBagInput H toBytes l₁) ≠ H (mmrBagInput H toBytes l₂) := by
         simpa only [hash_mmrBagInput] using hbag
       have huv : mmrBagInput H toBytes l₁ ≠ mmrBagInput H toBytes l₂ := fun e => hHne (congrArg H e)
-      rw [ite_eq_left hbag, ite_eq_left huv, ite_eq_right hHne, bagColStep_iter_inl]
+      rw [ite_eq_left hbag, ite_eq_left huv, ite_eq_right hHne, iterate_stickySumStep_inl]
     · rw [ite_eq_right hbag]
       have hHeq : H (mmrBagInput H toBytes l₁) = H (mmrBagInput H toBytes l₂) := by
         simpa only [hash_mmrBagInput] using not_not.mp hbag
       by_cases huv : mmrBagInput H toBytes l₁ ≠ mmrBagInput H toBytes l₂
-      · rw [ite_eq_left huv, ite_eq_left huv, ite_eq_left hHeq, bagColStep_iter_inl]
+      · rw [ite_eq_left huv, ite_eq_left huv, ite_eq_left hHeq, iterate_stickySumStep_inl]
       · rw [ite_eq_right huv, ite_eq_right huv]
         match l₁, l₂ with
         | _ :: q₁ :: r₁, _ :: q₂ :: r₂ =>
           simp only [List.length_cons, List.tail_cons]
           rw [ite_eq_left (by omega : 2 ≤ r₁.length + 1 + 1 ∧ 2 ≤ r₂.length + 1 + 1)]
-          exact bagColStep_iter_eq H toBytes k (q₁ :: r₁) (q₂ :: r₂)
+          exact bagColBody_iter_eq H toBytes k (q₁ :: r₁) (q₂ :: r₂)
             (by simp only [List.length_cons] at hk ⊢; omega)
         | [], _ | [_], _ | _ :: _ :: _, [] | _ :: _ :: _, [_] =>
-          simp [bagColStep_iter_inl]
+          simp [iterate_stickySumStep_inl]
 
-private theorem computableInPolyTime_bagColStep {Param D : Type} [DecidableEq D]
+private theorem computableInPolyTime_bagColBody {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
@@ -821,31 +811,20 @@ private theorem computableInPolyTime_bagColStep {Param D : Type} [DecidableEq D]
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
-      (fun q : Param × (Option (List UInt8 × List UInt8) ⊕ (List (MMRPeak D) × List (MMRPeak D))) =>
-        bagColStep (byteHash H q.1) toBytes q.2)
-      (encProd encParam (encSum encByteCollisionOption
-        (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD)))))
+      (fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
+        bagColBody (byteHash H q.1) toBytes q.2)
+      (encProd encParam (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))))
       (encSum encByteCollisionOption
         (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD)))) := by
   let encL := encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))
   have hbagIn := computableInPolyTime_mmrBagInput_pair hH hDlen htoBytes
-  have hbranch : ComputableInPolyTime
-      (fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-        let u := mmrBagInput (byteHash H q.1) toBytes q.2.1
-        let v := mmrBagInput (byteHash H q.1) toBytes q.2.2
-        if u ≠ v then
-          if byteHash H q.1 u = byteHash H q.1 v then Sum.inl (some (u, v)) else Sum.inl none
-        else if 2 ≤ q.2.1.length ∧ 2 ≤ q.2.2.length then
-          Sum.inr (q.2.1.tail, q.2.2.tail)
-        else Sum.inl none) (encProd encParam encL) (encSum encByteCollisionOption encL) := by
-    have hu := hbagIn.comp (encIn := encProd encParam encL)
-      (g := fun q : Param × _ => (q.1, q.2.1)) (by realize_ppt)
-    have hv := hbagIn.comp (encIn := encProd encParam encL)
-      (g := fun q : Param × _ => (q.1, q.2.2)) (by realize_ppt)
-    have _ := computableInPolyTime_byteHash hH (d := fun q : Param × _ => q.1) (by realize_ppt) hu
-    have _ := computableInPolyTime_byteHash hH (d := fun q : Param × _ => q.1) (by realize_ppt) hv
-    realize_ppt
-  realize_ppt [bagColStep]
+  have hu := hbagIn.comp (encIn := encProd encParam encL)
+    (g := fun q : Param × _ => (q.1, q.2.1)) (by realize_ppt)
+  have hv := hbagIn.comp (encIn := encProd encParam encL)
+    (g := fun q : Param × _ => (q.1, q.2.2)) (by realize_ppt)
+  have _ := computableInPolyTime_byteHash hH (d := fun q : Param × _ => q.1) (by realize_ppt) hu
+  have _ := computableInPolyTime_byteHash hH (d := fun q : Param × _ => q.1) (by realize_ppt) hv
+  realize_ppt [bagColBody]
 
 /-- `extractMMRBagCollision` is computable in polynomial time whenever `H` and `toBytes` are
 computable in polynomial time and `H`'s encoded digests are polynomially bounded in `encParam d`. -/
@@ -863,62 +842,29 @@ theorem computableInPolyTime_extractMMRBagCollision {γ Param D : Type} [Decidab
     (hp₂ : ComputableInPolyTime p₂ encIn (encList (encMMRPeak D encD))) :
     ComputableInPolyTime
       (fun x => extractMMRBagCollision (byteHash H (d x)) toBytes (p₁ x) (p₂ x))
-      encIn encByteCollisionOption := by
-  let encL := encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))
-  let encP := encProd encParam encL
-  obtain ⟨qBag, hqBag⟩ :=
-    (computableInPolyTime_mmrBagInput_pair hH hDlen htoBytes).polyBounded_length.exists_polynomial
-  let L := fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-    (encList (encMMRPeak D encD) x.2.1).length + (encList (encMMRPeak D encD) x.2.2).length
-  let U := fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-    qBag.eval (2 * (encParam x.1).length + 1 + L x)
-  have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encP) (encPar := encParam) (encState := encSum encByteCollisionOption encL)
-    (par := fun x => x.1) (count := fun x => x.2.1.length + 1) (init := fun x => Sum.inr x.2)
-    (step := fun d st => bagColStep (byteHash H d) toBytes st)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (computableInPolyTime_bagColStep hH hDlen htoBytes)
-    (fun x _ st => match st with
-      | Sum.inl none => True
-      | Sum.inl (some (u, v)) => (encUInt8List u).length ≤ U x ∧ (encUInt8List v).length ≤ U x
-      | Sum.inr (l₁, l₂) =>
-        (encList (encMMRPeak D encD) l₁).length ≤ (encList (encMMRPeak D encD) x.2.1).length ∧
-        (encList (encMMRPeak D encD) l₂).length ≤ (encList (encMMRPeak D encD) x.2.2).length)
+      encIn encByteCollisionOption :=
+  computableInPolyTime_stickySumIterate
+    (body := fun par => bagColBody (byteHash H par) toBytes)
+    hd (by realize_ppt : ComputableInPolyTime (fun x => (p₁ x).length + 1) encIn encUnary)
+    (hp₁.prod hp₂) (computableInPolyTime_bagColBody hH hDlen htoBytes)
+    (fun x ls =>
+      (encList (encMMRPeak D encD) ls.1).length ≤ (encList (encMMRPeak D encD) (p₁ x)).length ∧
+      (encList (encMMRPeak D encD) ls.2).length ≤ (encList (encMMRPeak D encD) (p₂ x)).length)
     (fun _ => ⟨le_rfl, le_rfl⟩)
-    (fun x _ st _ hinv => by
-      cases st with
-      | inl opt => exact hinv
-      | inr ls =>
-        rcases ls with ⟨l₁, l₂⟩
-        unfold bagColStep; simp only [Sum.elim_inr]; dsimp only at hinv ⊢
-        split_ifs
-        · exact ⟨(hqBag (x.1, l₁)).trans (Polynomial.eval_mono qBag (by dsimp only [L]; enc_len)),
-            (hqBag (x.1, l₂)).trans (Polynomial.eval_mono qBag (by dsimp only [L]; enc_len))⟩
-        · trivial
-        · exact ⟨(length_encList_sublist _ (List.tail_sublist l₁)).trans hinv.1,
-            (length_encList_sublist _ (List.tail_sublist l₂)).trans hinv.2⟩
-        · trivial)
-    (size := fun x => 3 * U x + 3 * L x + 8)
-    (by
-      have hL : PolyBounded (fun x => (encP x).length) L := by dsimp only [L]; growth_poly
-      have hU : PolyBounded (fun x => (encP x).length) U := by
-        dsimp only [U]
-        exact PolyBounded.of_polynomiallyBounded_comp
-          (Cslib.PolynomiallyBounded.polynomial_eval qBag) (by growth_poly [hL])
-      growth_poly [hL, hU])
-    (fun x _ st _ hinv => by
-      cases st with
-      | inl opt =>
-        exact (length_encSum_opt_le _ (U := U x) (by cases opt <;> exact hinv)).trans (by omega)
-      | inr ls =>
-        rcases ls with ⟨l₁, l₂⟩; dsimp only at hinv; enc_len [encL, L])).1
-  have helim : ComputableInPolyTime
-      (fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-        ((bagColStep (byteHash H x.1) toBytes)^[x.2.1.length + 1] (Sum.inr x.2)).elim
-          id (fun _ => none)) encP encByteCollisionOption := by realize_ppt
-  exact (helim.of_enc_eq fun x => by
-    rw [bagColStep_iter_eq (byteHash H x.1) toBytes (x.2.1.length + 1) x.2.1 x.2.2 le_rfl]).comp
-    (hd.prod (hp₁.prod hp₂))
+    (fun _ ls _ ⟨h1, h2⟩ hres => by
+      unfold bagColBody at hres
+      dsimp only at hres
+      split_ifs at hres
+      cases hres
+      exact ⟨(length_encList_sublist _ (List.tail_sublist ls.1)).trans h1,
+        (length_encList_sublist _ (List.tail_sublist ls.2)).trans h2⟩)
+    (sizeS := fun x =>
+      2 * (encList (encMMRPeak D encD) (p₁ x)).length + 1 +
+        (encList (encMMRPeak D encD) (p₂ x)).length)
+    (by growth_poly [hp₁.polyBounded_length, hp₂.polyBounded_length])
+    (fun _ _ ⟨h1, h2⟩ => by enc_len)
+    (fun x => bagColBody_iter_eq (byteHash H (d x)) toBytes ((p₁ x).length + 1)
+      (p₁ x) (p₂ x) le_rfl)
 
 /-! ### Bottom-up perfect binary mountain roots and subtree paths -/
 
