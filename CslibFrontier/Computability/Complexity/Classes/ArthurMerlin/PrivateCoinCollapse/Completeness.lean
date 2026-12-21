@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.ProductBounds
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Completeness of the 2-message private-coin decoupled interactive protocol
@@ -56,57 +54,12 @@ private lemma aHonest_imp_oracle (spec : InstanceSpec) (piCoins) (j : Fin (param
     aHonest spec piCoins j ac i = true → O.oracle (spec.Q i ac.rand) = true := by
   classical
   dsimp only [aHonest, aHonestCoord]
-  by_cases ha : isActive spec piCoins j (spec.Q i ac.rand) = true
-  · simp only [ha, ↓reduceDIte, decide_eq_true_eq]
-    intro ⟨hle, _⟩
-    have hsub : ellNat spec piCoins j (spec.tagOf (spec.Q i ac.rand)) - paramB spec.q ≤
-        ellNat spec piCoins j (spec.tagOf (spec.Q i ac.rand)) + paramB spec.q := by omega
+  split_ifs with ha
+  · intro h
     exact O.heavy_eq_true _ (mem_queryRange_Q spec i ac.rand) ha
-      ((Nat.pow_le_pow_right Nat.two_pos hsub).trans hle)
-  · simp only [ha, Bool.false_eq_true, ↓reduceDIte]
-    intro hsm
-    exact (O.nonActive_eq _ (mem_queryRange_Q spec i ac.rand)
+      ((Nat.pow_le_pow_right Nat.two_pos (by omega)).trans (decide_eq_true_eq.mp h).1)
+  · exact fun hsm => (O.nonActive_eq _ (mem_queryRange_Q spec i ac.rand)
       (Bool.eq_false_iff.mpr ha)).trans hsm
-
-private lemma toeplitz_miss_density_le {L M B : ℕ} (S : Finset (BitString M))
-    (hheavy : 2 ^ (L + B) ≤ #S) :
-    (∑ q : BitString (L + M - 1) × BitString L,
-        if ¬ ∃ w ∈ S, toeplitzMul q.1 w = q.2 then (1 : ℝ) else 0) /
-        ((2 : ℝ) ^ (L + M - 1) * (2 : ℝ) ^ L) <
-      (2 : ℝ)⁻¹ ^ B := by
-  classical
-  have hne : S.Nonempty := by
-    rw [← Finset.card_pos]
-    exact lt_of_lt_of_le Nat.one_pos (Nat.one_le_two_pow.trans hheavy)
-  have hcov := toeplitzMul_coverage_gt (L := L) (M := M) hne
-  have hcompl : (∑ q : BitString (L + M - 1) × BitString L,
-      if ¬ ∃ w ∈ S, toeplitzMul q.1 w = q.2 then (1 : ℝ) else 0) /
-      ((2 : ℝ) ^ (L + M - 1) * (2 : ℝ) ^ L) =
-      1 - (Finset.dens {q : BitString (L + M - 1) × BitString L |
-        ∃ w ∈ S, toeplitzMul q.1 w = q.2} : ℝ) := by
-    have hsum := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (BitString (L + M - 1) × BitString L)))
-      (p := fun q => ∃ w ∈ S, toeplitzMul q.1 w = q.2)
-    have hcard : Fintype.card (BitString (L + M - 1) × BitString L) =
-        2 ^ (L + M - 1) * 2 ^ L := by simp [Fintype.card_prod]
-    have hcast : (#{q : BitString (L + M - 1) × BitString L |
-        ∃ w ∈ S, toeplitzMul q.1 w = q.2} : ℝ) +
-        (#{q : BitString (L + M - 1) × BitString L |
-          ¬ ∃ w ∈ S, toeplitzMul q.1 w = q.2} : ℝ) =
-        (2 : ℝ) ^ (L + M - 1) * (2 : ℝ) ^ L := by
-      simpa [hcard] using congrArg (Nat.cast (R := ℝ)) hsum
-    rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, hcard]
-    simp only [Finset.sum_boole, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-    have hden : (2 : ℝ) ^ (L + M - 1) * (2 : ℝ) ^ L ≠ 0 := by positivity
-    field_simp; linarith
-  have hle_B : (2 : ℝ) ^ L / (#S : ℝ) ≤ (2 : ℝ)⁻¹ ^ B := by
-    have hpow : (2 : ℝ) ^ (L + B) ≤ (#S : ℝ) := by exact_mod_cast hheavy
-    have hpos : (0 : ℝ) < #S := lt_of_lt_of_le (by positivity) hpow
-    calc (2 : ℝ) ^ L / (#S : ℝ)
-        ≤ (2 : ℝ) ^ L / (2 : ℝ) ^ (L + B) :=
-          div_le_div_of_nonneg_left (by positivity) (by positivity) hpow
-      _ = (2 : ℝ)⁻¹ ^ B := by rw [inv_pow, pow_add]; field_simp
-  linarith
 
 private lemma aHonest_miss_heavy_le_aux (spec : InstanceSpec) (L : ℕ)
     (hL₁ : L + paramMtot spec.q spec.m - 1 ≤ paramWH spec.q spec.m)
@@ -118,26 +71,25 @@ private lemma aHonest_miss_heavy_le_aux (spec : InstanceSpec) (L : ℕ)
             takeBits hL₂ p.2 then (1 : ℝ) else 0) /
         ((2 : ℝ) ^ paramWH spec.q spec.m * (2 : ℝ) ^ paramWu spec.q spec.m) <
       (2 : ℝ)⁻¹ ^ (paramB spec.q) := by
+  classical
   have hprob := takeBits_toeplitz_spool_prob spec L hL₁ hL₂ ys (fun b => b = false)
   simp only [decide_eq_false_iff_not] at hprob
   rw [hprob]
-  exact toeplitz_miss_density_le (zSpool spec ys) (by simpa [card_zSpool] using hheavy)
-
-private lemma heavy_of_not_mid_not_badLight {spec : InstanceSpec} {piCoins}
-    {j : Fin (paramR spec.q)} {O : GoodOracleAt spec piCoins j} {ys : List Bool × ℕ}
-    (ha : isActive spec piCoins j ys = true) (hO : O.oracle ys = true)
-    (hnm : inMidBand spec (piHatNum spec piCoins) j ys ≠ true)
-    (hnb : isBadLight spec (piHatNum spec piCoins) j O.oracle ys ≠ true) :
-    2 ^ (ellNat spec piCoins j (spec.tagOf ys) + paramB spec.q) ≤ #(spool spec ys) := by
-  by_contra hlt; rw [not_le] at hlt
-  by_cases hlow : 2 ^ (ellNat spec piCoins j (spec.tagOf ys) - paramB spec.q) ≤ #(spool spec ys)
-  · apply hnm
-    simp only [inMidBand, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨ha, hlow⟩, hlt⟩
-  · apply hnb
-    rw [not_le] at hlow
-    simp only [isBadLight, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨ha, hlow⟩, hO⟩
+  have hS : 2 ^ (L + paramB spec.q) ≤ #(zSpool spec ys) := by simpa [card_zSpool] using hheavy
+  have hcov := toeplitzMul_coverage_gt (L := L) (M := paramMtot spec.q spec.m)
+    (Finset.card_pos.mp (Nat.one_le_two_pow.trans hS))
+  have hcompl := dens_compl_eq_one_sub
+    (fun q : BitString (L + paramMtot spec.q spec.m - 1) × BitString L =>
+      ∃ w ∈ zSpool spec ys, toeplitzMul q.1 w = q.2)
+  conv_rhs at hcompl =>
+    rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]
+  simp only [Finset.card_filter, Fintype.card_prod, BitString.card, Nat.cast_sum, Nat.cast_ite,
+    Nat.cast_one, Nat.cast_zero, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at hcompl
+  have hle_B : (2 : ℝ) ^ L / (#(zSpool spec ys) : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q := by
+    rw [div_le_iff₀ (Nat.cast_pos.mpr (Nat.one_le_two_pow.trans hS)), inv_pow, mul_comm,
+      ← div_eq_mul_inv, le_div_iff₀ (by positivity), ← pow_add]
+    exact_mod_cast hS
+  linarith
 
 private lemma expect_aHonest_miss_row (spec : InstanceSpec) (piCoins) (j : Fin (paramR spec.q))
     (O : GoodOracleAt spec piCoins j) (i : Fin spec.q) (r : BitString spec.m) :
@@ -150,65 +102,58 @@ private lemma expect_aHonest_miss_row (spec : InstanceSpec) (piCoins) (j : Fin (
             isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true then
           (1 : ℝ) else 0 := by
   classical
-  by_cases ha : isActive spec piCoins j (spec.Q i r) = true
-  · by_cases hmid : inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
-        isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true
-    · have hle1 : (∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
-          if aHonestCoord spec piCoins j i r p.1 p.2 = false ∧ O.oracle (spec.Q i r) = true then
-            (1 : ℝ) else 0) ≤
-          (2 : ℝ) ^ paramWH spec.q spec.m * (2 : ℝ) ^ paramWu spec.q spec.m := by
-        calc ∑ _p, _ ≤ ∑ _p : BitString (paramWH spec.q spec.m) ×
-              BitString (paramWu spec.q spec.m), (1 : ℝ) :=
-              Finset.sum_le_sum fun _ _ => by split_ifs <;> norm_num
-          _ = _ := by simp
-      have hdiv1 := (div_le_one (by positivity : (0 : ℝ) <
-          (2 : ℝ) ^ paramWH spec.q spec.m * (2 : ℝ) ^ paramWu spec.q spec.m)).mpr hle1
-      have hposB : (0 : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q := by positivity
-      simp only [hmid, ↓reduceIte]; linarith
-    · have hnot := not_or.mp hmid
-      by_cases hO : O.oracle (spec.Q i r) = true
-      · have hheavy := heavy_of_not_mid_not_badLight ha hO hnot.1 hnot.2
-        have hpt : (∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
-            if aHonestCoord spec piCoins j i r p.1 p.2 = false ∧ O.oracle (spec.Q i r) = true then
-              (1 : ℝ) else 0) =
-            ∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
-              if ¬ ∃ q ∈ spool spec (spec.Q i r),
-                  toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-                    (spec.tagOf (spec.Q i r))) p.1) (embedIdx spec.q spec.m q.1 q.2) =
-                  takeBits (ellNat_le_Wu spec piCoins j (spec.tagOf (spec.Q i r))) p.2 then
-                (1 : ℝ) else 0 := by
-          refine Finset.sum_congr rfl fun p _ => ?_
-          by_cases hex : ∃ q ∈ spool spec (spec.Q i r),
-              toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-                (spec.tagOf (spec.Q i r))) p.1) (embedIdx spec.q spec.m q.1 q.2) =
-              takeBits (ellNat_le_Wu spec piCoins j (spec.tagOf (spec.Q i r))) p.2
-          · have htrue : aHonestCoord spec piCoins j i r p.1 p.2 = true := by
-              dsimp only [aHonestCoord]
-              simp only [ha, ↓reduceDIte, decide_eq_true_eq]
-              exact ⟨hheavy, hex⟩
-            simp only [htrue, Bool.true_eq_false, false_and, ↓reduceIte, hex, not_true_eq_false]
-          · have hfalse : aHonestCoord spec piCoins j i r p.1 p.2 = false := by
-              dsimp only [aHonestCoord]
-              simp only [ha, ↓reduceDIte, decide_eq_false_iff_not]
-              exact fun h => hex h.2
-            simp only [hfalse, hO, and_self, ↓reduceIte, hex, not_false_eq_true]
-        simp only [hpt, hmid, ↓reduceIte, add_zero]
-        exact (aHonest_miss_heavy_le_aux spec (ellNat spec piCoins j (spec.tagOf (spec.Q i r)))
-          (ellNat_seed_le_WH _ _ _ _) (ellNat_le_Wu _ _ _ _) (spec.Q i r) hheavy).le
-      · have h0 : ∀ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
-            ¬ (aHonestCoord spec piCoins j i r p.1 p.2 = false ∧
-              O.oracle (spec.Q i r) = true) := fun _ h => hO h.2
-        simp only [h0, ↓reduceIte, Finset.sum_const_zero, zero_div]; split_ifs; positivity
-  · have hnon := O.nonActive_eq (spec.Q i r) (mem_queryRange_Q spec i r) (Bool.eq_false_iff.mpr ha)
-    have h0 : ∀ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
-        ¬ (aHonestCoord spec piCoins j i r p.1 p.2 = false ∧
-          O.oracle (spec.Q i r) = true) := fun _ h => by
-      have hc := h.1
-      dsimp only [aHonestCoord] at hc
-      simp only [ha, Bool.false_eq_true, ↓reduceDIte] at hc
-      rw [hnon.symm.trans h.2] at hc; cases hc
-    simp only [h0, ↓reduceIte, Finset.sum_const_zero, zero_div]
-    split_ifs <;> positivity
+  let ys := spec.Q i r
+  let L := ellNat spec piCoins j (spec.tagOf ys)
+  by_cases hmid : inMidBand spec (piHatNum spec piCoins) j ys = true ∨
+      isBadLight spec (piHatNum spec piCoins) j O.oracle ys = true
+  · simp only [ys, hmid, ↓reduceIte]
+    have hdiv1 : (∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
+        if aHonestCoord spec piCoins j i r p.1 p.2 = false ∧ O.oracle ys = true then
+          (1 : ℝ) else 0) /
+        ((2 : ℝ) ^ paramWH spec.q spec.m * (2 : ℝ) ^ paramWu spec.q spec.m) ≤ 1 :=
+      (div_le_one (by positivity)).mpr
+        ((Finset.sum_le_card_nsmul _ _ (1 : ℝ) fun _ _ => by split_ifs <;> norm_num).trans_eq
+          (by simp))
+    linarith [show (0 : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q by positivity]
+  · simp only [ys, hmid, ↓reduceIte, add_zero]
+    by_cases hact : isActive spec piCoins j ys = true ∧ O.oracle ys = true
+    · obtain ⟨ha, hO⟩ := hact
+      have hheavy : 2 ^ (L + paramB spec.q) ≤ #(spool spec ys) := by
+        by_contra hlt
+        rw [not_le] at hlt
+        apply hmid
+        by_cases hlow : 2 ^ (L - paramB spec.q) ≤ #(spool spec ys)
+        · refine Or.inl ?_
+          simp only [inMidBand, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨⟨ha, hlow⟩, hlt⟩
+        · refine Or.inr ?_
+          simp only [isBadLight, Bool.and_eq_true, decide_eq_true_eq]
+          exact ⟨⟨ha, not_le.mp hlow⟩, hO⟩
+      have hpt : (∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
+          if aHonestCoord spec piCoins j i r p.1 p.2 = false ∧ O.oracle ys = true then
+            (1 : ℝ) else 0) =
+          ∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
+            if ¬ ∃ q ∈ spool spec ys,
+                toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j (spec.tagOf ys)) p.1)
+                  (embedIdx spec.q spec.m q.1 q.2) =
+                takeBits (ellNat_le_Wu spec piCoins j (spec.tagOf ys)) p.2 then (1 : ℝ) else 0 :=
+        Finset.sum_congr rfl fun p _ => by
+          dsimp only [L, ys] at hheavy
+          simp only [aHonestCoord, ys, ha, ↓reduceDIte, decide_eq_false_iff_not, hO, and_true,
+            hheavy, true_and]
+      rw [hpt]
+      exact (aHonest_miss_heavy_le_aux spec L (ellNat_seed_le_WH _ _ _ _) (ellNat_le_Wu _ _ _ _)
+        ys hheavy).le
+    · have hzero : ∑ p : BitString (paramWH spec.q spec.m) × BitString (paramWu spec.q spec.m),
+          (if aHonestCoord spec piCoins j i r p.1 p.2 = false ∧ O.oracle ys = true then
+            (1 : ℝ) else 0) = 0 :=
+        Finset.sum_eq_zero fun p _ => ite_eq_right_iff.mpr fun ⟨hf, hO⟩ => by
+          have ha : isActive spec piCoins j ys = false :=
+            Bool.eq_false_iff.mpr fun h => hact ⟨h, hO⟩
+          have hsm := (O.nonActive_eq _ (mem_queryRange_Q spec i r) ha).symm.trans hO
+          simp [aHonestCoord, ys, ha, hsm] at hf
+      rw [hzero, zero_div]
+      positivity
 
 private lemma expect_aHonest_miss_coord (spec : InstanceSpec) (piCoins) (j : Fin (paramR spec.q))
     (O : GoodOracleAt spec piCoins j) (i : Fin spec.q) :
@@ -220,19 +165,17 @@ private lemma expect_aHonest_miss_coord (spec : InstanceSpec) (piCoins) (j : Fin
           isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true} : ℝ) /
           (2 : ℝ) ^ spec.m := by
   classical
-  have hbound := expect_aTrial_single_coord_le spec i
+  refine (expect_aTrial_single_coord_le spec i
     (fun r H u =>
       if aHonestCoord spec piCoins j i r H u = false ∧ O.oracle (spec.Q i r) = true then 1 else 0)
     (fun r => (2 : ℝ)⁻¹ ^ paramB spec.q +
       if inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
           isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true then 1 else 0)
-    (expect_aHonest_miss_row spec piCoins j O i)
-  have h2m : (0 : ℝ) < (2 : ℝ) ^ spec.m := by positivity
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
-    Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, add_div, Nat.cast_pow, Nat.cast_ofNat,
-    mul_div_cancel_left₀ _ h2m.ne'] at hbound
-  refine hbound.trans_eq ?_
-  congr 2; simp [Finset.sum_boole]
+    (expect_aHonest_miss_row spec piCoins j O i)).trans_eq ?_
+  have h2m : (2 : ℝ) ^ spec.m ≠ 0 := by positivity
+  simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, BitString.card,
+    nsmul_eq_mul, add_div, Nat.cast_pow, Nat.cast_ofNat, mul_div_cancel_left₀ _ h2m,
+    Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
 
 private lemma sum_mid_or_badLight_le (spec : InstanceSpec) (piCoins) (j : Fin (paramR spec.q))
     (O : GoodOracleAt spec piCoins j) :
@@ -243,50 +186,23 @@ private lemma sum_mid_or_badLight_le (spec : InstanceSpec) (piCoins) (j : Fin (p
       (spec.q : ℝ) * pMid spec (piHatNum spec piCoins) j +
         (spec.q : ℝ) * pBL spec (piHatNum spec piCoins) j O.oracle := by
   classical
-  have h2m : (0 : ℝ) < (2 : ℝ) ^ spec.m := by positivity
-  have hcard_le : ∑ i : Fin spec.q, #{r : BitString spec.m |
-        inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
-          isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true} ≤
-      #{p : Fin spec.q × BitString spec.m |
-        inMidBand spec (piHatNum spec piCoins) j (spec.Q p.1 p.2) = true} +
-      #{p : Fin spec.q × BitString spec.m |
-        isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q p.1 p.2) = true} := by
-    have h1 : ∑ i : Fin spec.q, #{r : BitString spec.m |
-        inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
-          isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true} =
-        #{p : Fin spec.q × BitString spec.m |
-          inMidBand spec (piHatNum spec piCoins) j (spec.Q p.1 p.2) = true ∨
-            isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q p.1 p.2) = true} := by
-      rw [← Finset.card_sigma]
-      refine Finset.card_equiv
-        { toFun := fun i : (a : Fin spec.q) × BitString spec.m => (i.1, i.2)
-          invFun := fun p : Fin spec.q × BitString spec.m => ⟨p.1, p.2⟩
-          left_inv := fun ⟨_, _⟩ => rfl
-          right_inv := fun ⟨_, _⟩ => rfl } fun i => by simp
-    rw [h1]
-    have hun : Finset.univ.filter (fun p : Fin spec.q × BitString spec.m =>
-        inMidBand spec (piHatNum spec piCoins) j (spec.Q p.1 p.2) = true ∨
-          isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q p.1 p.2) = true) =
-        Finset.univ.filter (fun p : Fin spec.q × BitString spec.m =>
-          inMidBand spec (piHatNum spec piCoins) j (spec.Q p.1 p.2) = true) ∪
-        Finset.univ.filter (fun p : Fin spec.q × BitString spec.m =>
-          isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q p.1 p.2) = true) := by
-      ext p; simp [Finset.mem_union]
-    rw [hun]; exact Finset.card_union_le _ _
-  have hq0 : (0 : ℝ) < spec.q := Nat.cast_pos.mpr spec.hq
-  have hc : ((∑ i : Fin spec.q, #{r : BitString spec.m |
-      inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
-        isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true} : ℕ) : ℝ) ≤
-      (#{p : Fin spec.q × BitString spec.m |
-        inMidBand spec (piHatNum spec piCoins) j (spec.Q p.1 p.2) = true} : ℝ) +
-      (#{p : Fin spec.q × BitString spec.m |
-        isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q p.1 p.2) = true} : ℝ) := by
-    exact_mod_cast hcard_le
-  rw [← Finset.sum_div, div_le_iff₀ h2m]
-  calc _ ≤ _ := by simpa only [Nat.cast_sum] using hc
-    _ = ((spec.q : ℝ) * pMid spec (piHatNum spec piCoins) j +
-          (spec.q : ℝ) * pBL spec (piHatNum spec piCoins) j O.oracle) * (2 : ℝ) ^ spec.m := by
-        simp only [pMid, pBL]; field_simp
+  have hdiv := div_le_div_of_nonneg_right
+    (Finset.sum_le_sum (s := Finset.univ) fun i _ =>
+      Finset.sum_le_sum (s := Finset.univ) fun r _ => (by
+        by_cases h1 : inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true <;>
+          by_cases h2 : isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true <;>
+          simp [h1, h2] :
+        (if inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
+            isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true then
+          (1 : ℝ) else 0) ≤
+        (if inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true then 1 else 0) +
+        (if isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true then 1 else 0)))
+    (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ spec.m)
+  have hq0 : (spec.q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr spec.hq.ne'
+  simp only [pMid, pBL, Finset.card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
+    Fintype.sum_prod_type, ← Finset.sum_div, Finset.sum_add_distrib, add_div] at hdiv ⊢
+  refine hdiv.trans_eq ?_
+  field_simp
 
 private lemma monotoneLinear_miss_diff_le (spec : InstanceSpec) (piCoins)
     (j : Fin (paramR spec.q)) (O : GoodOracleAt spec piCoins j)
@@ -298,31 +214,21 @@ private lemma monotoneLinear_miss_diff_le (spec : InstanceSpec) (piCoins)
         (1 : ℝ) else 0 := by
   have hle := aHonest_imp_oracle spec piCoins j O ac
   have hsub := monotoneLinear_sub_le_of_le (spec.F ac.rand) hle
+  have hmono := monotoneLinear_mono (spec.F ac.rand) hle
   have hdist : hammingDist (aHonest spec piCoins j ac) (fun i => O.oracle (spec.Q i ac.rand)) ≤
       #{i : Fin spec.q | aHonest spec piCoins j ac i = false ∧
-        O.oracle (spec.Q i ac.rand) = true} := by
-    refine Finset.card_le_card fun i hi => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    cases ha : aHonest spec piCoins j ac i
-    · exact ⟨rfl, Bool.eq_true_of_not_eq_false (fun hf => by simp [ha, hf] at hi)⟩
-    · exact absurd (hle i ha) (by simpa [ha] using hi)
-  have hmono := monotoneLinear_mono (spec.F ac.rand) hle
+        O.oracle (spec.Q i ac.rand) = true} :=
+    Finset.card_le_card fun i hi => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+      cases ha : aHonest spec piCoins j ac i
+      · exact ⟨rfl, Bool.eq_true_of_not_eq_false fun hf => by simp [ha, hf] at hi⟩
+      · exact absurd (hle i ha) (by simpa [ha] using hi)
   have hnat : monotoneLinear spec.q (spec.F ac.rand) (fun i => O.oracle (spec.Q i ac.rand)) ≤
       monotoneLinear spec.q (spec.F ac.rand) (aHonest spec piCoins j ac) +
       2 * #{i : Fin spec.q | aHonest spec piCoins j ac i = false ∧
         O.oracle (spec.Q i ac.rand) = true} := by omega
-  have hreal : ((monotoneLinear spec.q (spec.F ac.rand)
-      (fun i => O.oracle (spec.Q i ac.rand)) : ℕ) : ℝ) ≤
-      ((monotoneLinear spec.q (spec.F ac.rand) (aHonest spec piCoins j ac) : ℕ) : ℝ) +
-      2 * (#{i : Fin spec.q | aHonest spec piCoins j ac i = false ∧
-        O.oracle (spec.Q i ac.rand) = true} : ℕ) := by exact_mod_cast hnat
-  simp only [Finset.card_filter, Nat.cast_sum] at hreal
-  have hite : (∑ i : Fin spec.q, ((if aHonest spec piCoins j ac i = false ∧
-      O.oracle (spec.Q i ac.rand) = true then 1 else 0 : ℕ) : ℝ)) =
-      ∑ i : Fin spec.q, if aHonest spec piCoins j ac i = false ∧
-        O.oracle (spec.Q i ac.rand) = true then (1 : ℝ) else 0 :=
-    Finset.sum_congr rfl fun i _ => by split_ifs <;> simp
-  linarith
+  simp only [Finset.sum_boole]
+  cast_linarith [hnat]
 
 theorem expect_aHonest_gt {spec : InstanceSpec} {piCoins}
     {j : Fin (paramR spec.q)} (hmid : GoodMid spec (piHatNum spec piCoins) j)
@@ -331,32 +237,19 @@ theorem expect_aHonest_gt {spec : InstanceSpec} {piCoins}
       (∑ ac : ATrialCoins spec.q spec.m,
         (monotoneLinear spec.q (spec.F ac.rand) (aHonest spec piCoins j ac) : ℝ)) /
         (Fintype.card (ATrialCoins spec.q spec.m) : ℝ) := by
-  have hmu_eq : muACond spec O.oracle = (∑ ac : ATrialCoins spec.q spec.m,
-      (monotoneLinear spec.q (spec.F ac.rand) (fun i => O.oracle (spec.Q i ac.rand)) : ℝ)) /
-      (Fintype.card (ATrialCoins spec.q spec.m) : ℝ) := by
-    rw [sum_aTrial_rand_div spec (fun r =>
-      (monotoneLinear spec.q (spec.F r) (fun i => O.oracle (spec.Q i r)) : ℝ)), muACond]
+  rw [muACond, ← sum_aTrial_rand_div spec]
   have hs := aTrial_avg_monotoneLinear_diff_le spec (fun ac i => O.oracle (spec.Q i ac.rand))
     (aHonest spec piCoins j) (fun ac i =>
       if aHonest spec piCoins j ac i = false ∧ O.oracle (spec.Q i ac.rand) = true then 1 else 0)
     (monotoneLinear_miss_diff_le spec piCoins j O)
-  have hcoord : ∑ i : Fin spec.q, (∑ ac : ATrialCoins spec.q spec.m,
-      if aHonest spec piCoins j ac i = false ∧ O.oracle (spec.Q i ac.rand) = true then
-        (1 : ℝ) else 0) / (Fintype.card (ATrialCoins spec.q spec.m) : ℝ) ≤
-      (spec.q : ℝ) * (2 : ℝ)⁻¹ ^ paramB spec.q + ∑ i : Fin spec.q,
-        (#{r : BitString spec.m | inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
-          isBadLight spec (piHatNum spec piCoins) j O.oracle (spec.Q i r) = true} : ℝ) /
-          (2 : ℝ) ^ spec.m := by
-    calc ∑ i : Fin spec.q, _ ≤ ∑ _i : Fin spec.q, ((2 : ℝ)⁻¹ ^ paramB spec.q) + _ := by
-          rw [← Finset.sum_add_distrib]
-          exact Finset.sum_le_sum fun i _ => expect_aHonest_miss_coord spec piCoins j O i
-      _ = _ := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have hmid_bl := sum_mid_or_badLight_le spec piCoins j O
-  have hqB := q_mul_two_pow_inv_paramB_le spec.q
-  have hBL := q_mul_pBL_lt piCoins j O.oracle O.counting_lt
+  have hcoord := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
+    expect_aHonest_miss_coord spec piCoins j O i
+  simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul] at hcoord
   have hMid : (spec.q : ℝ) * pMid spec (piHatNum spec piCoins) j ≤ 1 / 200 := hmid
   have h24 : ((2 : ℝ)⁻¹ ^ 24) < 1 / 10 ^ 6 := by norm_num
-  linarith
+  linarith [sum_mid_or_badLight_le spec piCoins j O, q_mul_two_pow_inv_paramB_le spec.q,
+    q_mul_pBL_lt piCoins j O.oracle O.counting_lt]
 
 private lemma dens_filter_badA_le {spec : InstanceSpec} {piCoins}
     {j : Fin (paramR spec.q)} (hmid : GoodMid spec (piHatNum spec piCoins) j)
@@ -365,15 +258,14 @@ private lemma dens_filter_badA_le {spec : InstanceSpec} {piCoins}
       batchAAvg spec piCoins j aTrials ≤ muACond spec O.oracle - 50 / 1000] :
     (Finset.dens {aTrials : Fin (paramNA spec.q) → ATrialCoins spec.q spec.m |
       batchAAvg spec piCoins j aTrials ≤ muACond spec O.oracle - 50 / 1000} : ℝ) ≤
-      (2 : ℝ)⁻¹ ^ 15 := by
-  let g : ATrialCoins spec.q spec.m → ℝ := fun ac =>
-    (monotoneLinear spec.q (spec.F ac.rand) (aHonest spec piCoins j ac) : ℝ)
-  exact dens_paramNA_avg_le_two_pow_inv spec g (fun _ => Nat.cast_nonneg _)
+      (2 : ℝ)⁻¹ ^ 15 :=
+  dens_paramNA_avg_le_two_pow_inv spec
+    (fun ac => (monotoneLinear spec.q (spec.F ac.rand) (aHonest spec piCoins j ac) : ℝ))
+    (fun _ => Nat.cast_nonneg _)
     (fun ac => by
-      dsimp only [g]
       exact_mod_cast monotoneLinear_le_add_one spec.q (spec.F ac.rand) (aHonest spec piCoins j ac))
     (by norm_num : (0 : ℝ) ≤ 39 / 1000) (fun _ h => h)
-    (by have := expect_aHonest_gt hmid O; dsimp only [g]; linarith)
+    (by linarith [expect_aHonest_gt hmid O])
     (by norm_num : ((15 : ℕ) : ℝ) ≤ 2 * 5000 * (39 / 1000 : ℝ) ^ 2)
 
 /-! ### Batch B completeness bounds -/
@@ -389,69 +281,50 @@ private lemma zHonest_collision_prob_lt_aux (spec : InstanceSpec) (L : ℕ)
         (2 : ℝ) ^ paramWH spec.q spec.m <
       (2 : ℝ)⁻¹ ^ paramB spec.q := by
   classical
-  rw [sum_takeBits_div_two_pow hL
-    (fun H : BitString (L + paramMtot spec.q spec.m - 1) =>
-      if ∃ p ∈ (spool spec (spec.Q i r)).erase (i, r),
-          toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-          toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0)]
-  have hpair (p : Fin spec.q × BitString spec.m) (hp : p ∈ (spool spec (spec.Q i r)).erase (i, r)) :
-      (∑ H : BitString (L + paramMtot spec.q spec.m - 1),
-        if toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-            toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0) /
+  let E := (spool spec (spec.Q i r)).erase (i, r)
+  let eqP (H : BitString (L + paramMtot spec.q spec.m - 1)) (p : Fin spec.q × BitString spec.m) :
+      Prop :=
+    toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
+      toeplitzMul H (embedIdx spec.q spec.m i r)
+  rw [sum_takeBits_div_two_pow hL (fun H => if ∃ p ∈ E, eqP H p then (1 : ℝ) else 0)]
+  have hpair (p : Fin spec.q × BitString spec.m) (hp : p ∈ E) :
+      (∑ H : BitString (L + paramMtot spec.q spec.m - 1), if eqP H p then (1 : ℝ) else 0) /
           (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) = (2 : ℝ)⁻¹ ^ L := by
-    have hdens := dens_filter_toeplitzMul_eq (L := L)
-      (fun h => (Finset.mem_erase.mp hp).1 (embedIdx_injective spec.q spec.m h))
-    have hdensR : (Finset.dens {H : BitString (L + paramMtot spec.q spec.m - 1) |
-        toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-        toeplitzMul H (embedIdx spec.q spec.m i r)} : ℝ) = (2 : ℝ)⁻¹ ^ L := by
-      rw [hdens, NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_ofNat, inv_pow]
-    rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]
-      at hdensR
-    simpa only [Finset.card_filter, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero, Nat.cast_pow, Nat.cast_ofNat]
-      using hdensR
+    have hdens := congrArg (NNRat.cast (K := ℝ)) (dens_filter_toeplitzMul_eq (L := L)
+      fun h => (Finset.mem_erase.mp hp).1 (embedIdx_injective spec.q spec.m h))
+    rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
+      NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_ofNat, ← inv_pow, Finset.card_filter] at hdens
+    simpa only [Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero, BitString.card,
+      Nat.cast_pow, Nat.cast_ofNat] using hdens
   have hunion : (∑ H : BitString (L + paramMtot spec.q spec.m - 1),
-      if ∃ p ∈ (spool spec (spec.Q i r)).erase (i, r),
-          toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-          toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0) ≤
-      ∑ p ∈ (spool spec (spec.Q i r)).erase (i, r),
-        ∑ H : BitString (L + paramMtot spec.q spec.m - 1),
-          if toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-              toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0 := by
+      if ∃ p ∈ E, eqP H p then (1 : ℝ) else 0) ≤
+      ∑ p ∈ E, ∑ H : BitString (L + paramMtot spec.q spec.m - 1),
+        if eqP H p then (1 : ℝ) else 0 := by
     rw [Finset.sum_comm]
     refine Finset.sum_le_sum fun H _ => ?_
     split_ifs with hex
     · obtain ⟨p, hp, hpeq⟩ := hex
-      refine (show (1 : ℝ) = if toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-            toeplitzMul H (embedIdx spec.q spec.m i r) then 1 else 0 from
-          (ite_eq_left hpeq).symm).trans_le
-        (Finset.single_le_sum (f := fun q : Fin spec.q × BitString spec.m =>
-          if toeplitzMul H (embedIdx spec.q spec.m q.1 q.2) =
-              toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0)
+      exact le_trans (le_of_eq (ite_eq_left hpeq).symm)
+        (Finset.single_le_sum (f := fun q => if eqP H q then (1 : ℝ) else 0)
           (fun _ _ => by split_ifs <;> norm_num) hp)
     · exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
-  have h2pos : (0 : ℝ) < (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := by positivity
-  have hcard_er : ((spool spec (spec.Q i r)).erase (i, r)).card < 2 ^ (L - paramB spec.q) :=
-    lt_of_le_of_lt (Finset.card_le_card (Finset.erase_subset _ _)) hlt
   have hB : paramB spec.q ≤ L := by
     by_contra hltB
-    have hsp1 : 1 ≤ #(spool spec (spec.Q i r)) :=
-      Finset.card_pos.mpr ⟨(i, r), query_mem_spool spec i r⟩
-    rw [show L - paramB spec.q = 0 by omega, pow_zero] at hlt
+    have := Finset.card_pos.mpr ⟨(i, r), query_mem_spool spec i r⟩
+    rw [Nat.sub_eq_zero_of_le (by omega), pow_zero] at hlt
     omega
   calc (∑ H, _) / (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1)
-      ≤ (∑ p ∈ (spool spec (spec.Q i r)).erase (i, r), ∑ H, _) /
-          (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := div_le_div_of_nonneg_right hunion h2pos.le
-    _ = ∑ p ∈ (spool spec (spec.Q i r)).erase (i, r), (∑ H, _) /
-          (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := Finset.sum_div _ _ _
-    _ = (((spool spec (spec.Q i r)).erase (i, r)).card : ℝ) * (2 : ℝ)⁻¹ ^ L := by
-        simp_rw [Finset.sum_congr rfl hpair, Finset.sum_const, nsmul_eq_mul]
-    _ < (2 : ℝ) ^ (L - paramB spec.q) * (2 : ℝ)⁻¹ ^ L := by gcongr; exact_mod_cast hcard_er
+      ≤ ∑ p ∈ E, (∑ H, _) / (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := by
+        rw [← Finset.sum_div]
+        exact div_le_div_of_nonneg_right hunion (by positivity)
+    _ = (E.card : ℝ) * (2 : ℝ)⁻¹ ^ L := by
+        rw [Finset.sum_congr rfl hpair, Finset.sum_const, nsmul_eq_mul]
+    _ < (2 : ℝ) ^ (L - paramB spec.q) * (2 : ℝ)⁻¹ ^ L := by
+        gcongr
+        exact_mod_cast lt_of_le_of_lt (Finset.card_le_card (Finset.erase_subset _ _)) hlt
     _ = (2 : ℝ)⁻¹ ^ paramB spec.q := by
-        rw [inv_pow, inv_pow, ← div_eq_mul_inv,
-          show L = (L - paramB spec.q) + paramB spec.q from (Nat.sub_add_cancel hB).symm,
-          pow_add, Nat.sub_add_cancel hB]
-        have : (2 : ℝ) ^ (L - paramB spec.q) ≠ 0 := by positivity
+        rw [inv_pow, inv_pow, show L = (L - paramB spec.q) + paramB spec.q from
+          (Nat.sub_add_cancel hB).symm, pow_add, Nat.sub_add_cancel hB]
         field_simp
 
 private lemma expect_zHonest_row (spec : InstanceSpec) (piCoins) (j : Fin (paramR spec.q))
@@ -465,69 +338,50 @@ private lemma expect_zHonest_row (spec : InstanceSpec) (piCoins) (j : Fin (param
   · simp only [hO, ↓reduceIte]
     by_cases ha : isActive spec piCoins j (spec.Q i r) = true
     · have hlight := card_spool_lt_of_oracle_false O ha hO
-      have hcol := zHonest_collision_prob_lt_aux spec _ (ellNat_seed_le_WH _ _ _ _) i r hlight
-      have hsum_add : (∑ s : BitString (paramWH spec.q spec.m),
-          if zHonestCoord spec piCoins j i r s = true then (1 : ℝ) else 0) +
+      let H := fun s => takeBits (ellNat_seed_le_WH spec piCoins j (spec.tagOf (spec.Q i r))) s
+      let col (s : BitString (paramWH spec.q spec.m)) : Prop :=
+        ∃ p ∈ (spool spec (spec.Q i r)).erase (i, r),
+          toeplitzMul (H s) (embedIdx spec.q spec.m p.1 p.2) =
+          toeplitzMul (H s) (embedIdx spec.q spec.m i r)
+      have hcol : (∑ s : BitString (paramWH spec.q spec.m), if col s then (1 : ℝ) else 0) /
+          (2 : ℝ) ^ paramWH spec.q spec.m < (2 : ℝ)⁻¹ ^ paramB spec.q :=
+        zHonest_collision_prob_lt_aux spec _ (ellNat_seed_le_WH _ _ _ _) i r hlight
+      have hWH : (0 : ℝ) < (2 : ℝ) ^ paramWH spec.q spec.m := by positivity
+      have hsum_add : (2 : ℝ) ^ paramWH spec.q spec.m ≤
           (∑ s : BitString (paramWH spec.q spec.m),
-            if ∃ p ∈ (spool spec (spec.Q i r)).erase (i, r),
-                toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-                  (spec.tagOf (spec.Q i r))) s) (embedIdx spec.q spec.m p.1 p.2) =
-                toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-                  (spec.tagOf (spec.Q i r))) s) (embedIdx spec.q spec.m i r) then
-              (1 : ℝ) else 0) ≥ (2 : ℝ) ^ paramWH spec.q spec.m := by
+            if zHonestCoord spec piCoins j i r s = true then (1 : ℝ) else 0) +
+          ∑ s : BitString (paramWH spec.q spec.m), if col s then (1 : ℝ) else 0 := by
         rw [← Finset.sum_add_distrib]
-        calc (2 : ℝ) ^ paramWH spec.q spec.m =
-              ∑ _s : BitString (paramWH spec.q spec.m), (1 : ℝ) := by simp
-          _ ≤ ∑ s, _ := Finset.sum_le_sum fun s _ => ?_
-        by_cases hex : ∃ p ∈ (spool spec (spec.Q i r)).erase (i, r),
-            toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-              (spec.tagOf (spec.Q i r))) s) (embedIdx spec.q spec.m p.1 p.2) =
-            toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-              (spec.tagOf (spec.Q i r))) s) (embedIdx spec.q spec.m i r)
-        · simp only [hex, ↓reduceIte]; split_ifs <;> norm_num
-        · have hp_ex : ∃ p ∈ spool spec (spec.Q i r),
-              toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-                (spec.tagOf (spec.Q i r))) s) (embedIdx spec.q spec.m p.1 p.2) =
-              toeplitzMul (takeBits (ellNat_seed_le_WH spec piCoins j
-                (spec.tagOf (spec.Q i r))) s) (embedIdx spec.q spec.m i r) :=
-            ⟨(i, r), query_mem_spool spec i r, rfl⟩
-          have hz1 : zHonestCoord spec piCoins j i r s = true := by
+        refine (le_of_eq (by simp : (2 : ℝ) ^ paramWH spec.q spec.m =
+          ∑ _s : BitString (paramWH spec.q spec.m), (1 : ℝ))).trans
+            (Finset.sum_le_sum fun s _ => ?_)
+        by_cases hex : col s
+        · simp only [hex, ↓reduceIte]
+          split_ifs <;> norm_num
+        · have hz1 : zHonestCoord spec piCoins j i r s = true := by
             dsimp only [zHonestCoord]
             simp only [ha, ↓reduceDIte]
             split_ifs with h'
             · have hc := Classical.choose_spec h'.2
-              have huniq : Classical.choose h'.2 = (i, r) := by
-                by_contra hne
-                exact hex ⟨Classical.choose h'.2, Finset.mem_erase.mpr ⟨hne, hc.1⟩, hc.2⟩
-              exact decide_eq_true huniq
-            · exact absurd ⟨hlight, hp_ex⟩ h'
-          simp only [hz1, ↓reduceIte, hex, add_zero]
-          norm_num
-      have hWH : (0 : ℝ) < (2 : ℝ) ^ paramWH spec.q spec.m := by positivity
+              exact decide_eq_true (by_contra fun hne =>
+                hex ⟨Classical.choose h'.2, Finset.mem_erase.mpr ⟨hne, hc.1⟩, hc.2⟩)
+            · exact absurd ⟨hlight, (i, r), query_mem_spool spec i r, rfl⟩ h'
+          simp only [hz1, ↓reduceIte, hex, add_zero, le_refl]
       rw [le_div_iff₀ hWH]
-      have hcol' := (div_lt_iff₀ hWH).1 hcol
-      linarith
-    · have hsm := O.nonActive_eq (spec.Q i r) (mem_queryRange_Q spec i r)
-        (Bool.eq_false_iff.mpr ha)
-      have hsm' : spec.smallAns (spec.Q i r) = false := hsm.symm.trans hO
-      have h1 : (∑ s : BitString (paramWH spec.q spec.m),
-          if zHonestCoord spec piCoins j i r s = true then (1 : ℝ) else 0) =
-          (2 : ℝ) ^ paramWH spec.q spec.m := by
-        simp [zHonestCoord, ha, hsm']
-      have hWH : (0 : ℝ) < (2 : ℝ) ^ paramWH spec.q spec.m := by positivity
-      rw [h1, div_self hWH.ne']
-      have : (0 : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q := by positivity
-      linarith
+      linarith [(div_lt_iff₀ hWH).1 hcol]
+    · have hsm : spec.smallAns (spec.Q i r) = false :=
+        (O.nonActive_eq (spec.Q i r) (mem_queryRange_Q spec i r)
+          (Bool.eq_false_iff.mpr ha)).symm.trans hO
+      simp only [zHonestCoord, ha, Bool.false_eq_true, ↓reduceDIte, hsm, Bool.not_false, ↓reduceIte,
+        Finset.sum_const, Finset.card_univ, BitString.card, nsmul_eq_mul, mul_one, Nat.cast_pow,
+        Nat.cast_ofNat, div_self (by positivity : (2 : ℝ) ^ paramWH spec.q spec.m ≠ 0)]
+      linarith [show (0 : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q by positivity]
   · split_ifs
-    rw [zero_sub]
     have h1 : (0 : ℝ) ≤ (∑ s : BitString (paramWH spec.q spec.m),
         if zHonestCoord spec piCoins j i r s = true then (1 : ℝ) else 0) /
         (2 : ℝ) ^ paramWH spec.q spec.m :=
       div_nonneg (Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num) (by positivity)
-    have h2 : -(2 : ℝ)⁻¹ ^ paramB spec.q ≤ 0 := by
-      have : (0 : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q := by positivity
-      linarith
-    exact h2.trans h1
+    linarith [show (0 : ℝ) ≤ (2 : ℝ)⁻¹ ^ paramB spec.q by positivity]
 
 theorem expect_zHonest_gt {spec : InstanceSpec} (piCoins) (j : Fin (paramR spec.q))
     (O : GoodOracleAt spec piCoins j) :
@@ -541,25 +395,17 @@ theorem expect_zHonest_gt {spec : InstanceSpec} (piCoins) (j : Fin (paramR spec.
     (fun i r => if O.oracle (spec.Q i r) = false then (1 : ℝ) else 0)
     (fun _ _ => by split_ifs <;> norm_num) ((2 : ℝ)⁻¹ ^ paramB spec.q)
     (fun i r => expect_zHonest_row spec piCoins j O i r)
-  have hpt (bc : BTrialCoins spec.q spec.m spec.P) :
-      ((zHonest spec piCoins j bc).toNat : ℝ) =
-        if zHonestCoord spec piCoins j (modIdx spec.hq bc.idx) bc.rand bc.hashSeed = true then
-          (1 : ℝ) else 0 := by
-    dsimp only [zHonest]
-    cases zHonestCoord spec piCoins j (modIdx spec.hq bc.idx) bc.rand bc.hashSeed <;> simp
-  simp_rw [← hpt] at havg
+  simp_rw [show ∀ bc, (if zHonestCoord spec piCoins j (modIdx spec.hq bc.idx) bc.rand bc.hashSeed =
+      true then (1 : ℝ) else 0) = ((zHonest spec piCoins j bc).toNat : ℝ) from fun bc => by
+        dsimp only [zHonest]
+        cases zHonestCoord spec piCoins j (modIdx spec.hq bc.idx) bc.rand bc.hashSeed <;> simp]
+    at havg
   change (1 - (spec.q : ℝ) / (2 : ℝ) ^ paramKi spec.q spec.P) * muBCond spec O.oracle -
       (2 : ℝ)⁻¹ ^ paramB spec.q ≤ _ at havg
-  have hq0 : (0 : ℝ) < spec.q := Nat.cast_pos.mpr spec.hq
-  have hmul_q := mul_le_mul_of_nonneg_left havg hq0.le
-  have hq2Ki := q_sq_div_two_pow_Ki_le spec.q spec.P
-  have hqB := q_mul_two_pow_inv_paramB_le spec.q
-  have hmul_mu : ((spec.q : ℝ) * ((spec.q : ℝ) / (2 : ℝ) ^ paramKi spec.q spec.P)) *
-      muBCond spec O.oracle ≤ (2 : ℝ)⁻¹ ^ 40 :=
-    (mul_le_mul hq2Ki (muBCond_le_one spec O.oracle) (muBCond_nonneg spec O.oracle)
-      (by positivity)).trans_eq (mul_one _)
-  have hnum : (2 : ℝ)⁻¹ ^ 40 + (2 : ℝ)⁻¹ ^ 24 < 1 / 1000 := by norm_num
-  linarith
+  have : (0 : ℝ) < spec.q := Nat.cast_pos.mpr spec.hq
+  have : (2 : ℝ)⁻¹ ^ 40 + (2 : ℝ)⁻¹ ^ 24 < 1 / 1000 := by norm_num
+  nlinarith [q_sq_div_two_pow_Ki_le spec.q spec.P, q_mul_two_pow_inv_paramB_le spec.q,
+    muBCond_nonneg spec O.oracle, muBCond_le_one spec O.oracle]
 
 private lemma dens_filter_badB_le {spec : InstanceSpec} (piCoins) (j : Fin (paramR spec.q))
     (O : GoodOracleAt spec piCoins j)
@@ -595,66 +441,49 @@ private lemma completeness_good_fiber_ge (spec : InstanceSpec)
       honestAccepts spec ⟨piCoins, jCoin, p₂.1, p₂.2⟩ = true} : ℝ) := by
   classical
   let j := modIdx (paramR_pos spec.hq) jCoin
+  let ΩA := Fin (paramNA spec.q) → ATrialCoins spec.q spec.m
+  let ΩB := Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P
   have hgap : (2 / 3 : ℝ) ≤ muACond spec O.oracle +
       (spec.q : ℝ) * muBCond spec O.oracle - (spec.q : ℝ) :=
     (muACond_add_q_mul_muBCond_eq spec O.oracle).symm ▸ hgap_raw
-  have hA_bad := dens_filter_badA_le hmid O
-  have hB_bad := dens_filter_badB_le piCoins j O
   have hind := dens_prod_ge_of_indep
-    (P₁ := fun aT => ¬ (batchAAvg spec piCoins j aT ≤ muACond spec O.oracle - 50 / 1000))
-    (P₂ := fun bT => ¬ (batchBAvg spec piCoins j bT ≤
+    (P₁ := fun aT : ΩA => ¬ (batchAAvg spec piCoins j aT ≤ muACond spec O.oracle - 50 / 1000))
+    (P₂ := fun bT : ΩB => ¬ (batchBAvg spec piCoins j bT ≤
       (spec.q : ℝ) * muBCond spec O.oracle - 50 / 1000))
-    (by simpa [not_not] using hA_bad) (by simpa [not_not] using hB_bad)
-  have hsub : {p₂ : (Fin (paramNA spec.q) → ATrialCoins spec.q spec.m) ×
-      (Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P) |
-      ¬ (batchAAvg spec piCoins j p₂.1 ≤ muACond spec O.oracle - 50 / 1000) ∧
-      ¬ (batchBAvg spec piCoins j p₂.2 ≤ (spec.q : ℝ) * muBCond spec O.oracle - 50 / 1000)} ⊆
-      {p₂ : (Fin (paramNA spec.q) → ATrialCoins spec.q spec.m) ×
-        (Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P) |
-        honestAccepts spec ⟨piCoins, jCoin, p₂.1, p₂.2⟩ = true} := by
-    intro ⟨aT, bT⟩ ⟨ha, hb⟩
-    dsimp only at ha hb ⊢
-    rw [Set.mem_ofPred_eq]
-    let c' : Coins spec.q spec.m spec.P := ⟨piCoins, jCoin, aT, bT⟩
-    have hA_eq : (muANum spec c' (honestProver spec (msg1OfCoins spec c')) : ℝ) /
-        (paramNA spec.q : ℝ) = batchAAvg spec piCoins j aT := by
-      have hrow (a : Fin (paramNA spec.q)) :
-          tildeA spec c' (honestProver spec (msg1OfCoins spec c')) a =
-            aHonest spec piCoins j (aT a) :=
-        funext fun i => tildeA_honestProver_eq spec c' a i
-      dsimp only [muANum, batchAAvg]
-      simp_rw [hrow]
-      push_cast; rfl
-    have hB_eq : (spec.q : ℝ) * ((muBNum spec c' (honestProver spec (msg1OfCoins spec c')) : ℝ) /
-        (paramNB spec.q : ℝ)) = batchBAvg spec piCoins j bT := by
-      have hrow (b : Fin (paramNB spec.q)) :
-          zB spec c' (honestProver spec (msg1OfCoins spec c')) b = zHonest spec piCoins j (bT b) :=
-        zB_honestProver_eq spec c' b
-      dsimp only [muBNum, batchBAvg]
-      simp_rw [hrow]
-      push_cast; rfl
-    have hA' : muACond spec O.oracle - 50 / 1000 <
-        (muANum spec c' (honestProver spec (msg1OfCoins spec c')) : ℝ) / (paramNA spec.q : ℝ) := by
-      rw [hA_eq]; exact lt_of_not_ge ha
-    have hB' : (spec.q : ℝ) * muBCond spec O.oracle - 50 / 1000 <
-        (spec.q : ℝ) * ((muBNum spec c' (honestProver spec (msg1OfCoins spec c')) : ℝ) /
-          (paramNB spec.q : ℝ)) := by
-      rw [hB_eq]; exact lt_of_not_ge hb
-    dsimp only [honestAccepts]
-    exact verifierAccepts_of_real_bounds spec c' (honestProver spec (msg1OfCoins spec c'))
-      hA' hB' hgap
-  have hmono : (Finset.dens {p₂ : (Fin (paramNA spec.q) → ATrialCoins spec.q spec.m) ×
-      (Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P) |
-      ¬ (batchAAvg spec piCoins j p₂.1 ≤ muACond spec O.oracle - 50 / 1000) ∧
-      ¬ (batchBAvg spec piCoins j p₂.2 ≤ (spec.q : ℝ) * muBCond spec O.oracle - 50 / 1000)} : ℝ) ≤
-      (Finset.dens {p₂ : (Fin (paramNA spec.q) → ATrialCoins spec.q spec.m) ×
-        (Fin (paramNB spec.q) → BTrialCoins spec.q spec.m spec.P) |
-        honestAccepts spec ⟨piCoins, jCoin, p₂.1, p₂.2⟩ = true} : ℝ) := by
-    convert ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-        ((PMF.uniformOfFintype _).toOuterMeasure.mono hsub) using 1 <;>
-      exact dens_eq_toOuterMeasure_uniformOfFintype _
-  have hnum : (999 / 1000 : ℝ) ≤ 1 - (((2 : ℝ) ^ 15)⁻¹ + ((2 : ℝ) ^ 24)⁻¹) := by norm_num
-  exact hnum.trans (hind.trans hmono)
+    (by simpa [not_not] using dens_filter_badA_le hmid O)
+    (by simpa [not_not] using dens_filter_badB_le piCoins j O)
+  refine (by norm_num : (999 / 1000 : ℝ) ≤ 1 - (((2 : ℝ) ^ 15)⁻¹ + ((2 : ℝ) ^ 24)⁻¹)).trans
+    (hind.trans ?_)
+  convert ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
+      ((PMF.uniformOfFintype (ΩA × ΩB)).toOuterMeasure.mono
+        (s₁ := {p₂ : ΩA × ΩB |
+          ¬ (batchAAvg spec piCoins j p₂.1 ≤ muACond spec O.oracle - 50 / 1000) ∧
+          ¬ (batchBAvg spec piCoins j p₂.2 ≤ (spec.q : ℝ) * muBCond spec O.oracle - 50 / 1000)})
+        (s₂ := {p₂ : ΩA × ΩB | honestAccepts spec ⟨piCoins, jCoin, p₂.1, p₂.2⟩ = true})
+        fun ⟨aT, bT⟩ ⟨ha, hb⟩ => by
+          let c' : Coins spec.q spec.m spec.P := ⟨piCoins, jCoin, aT, bT⟩
+          have hA_eq : (muANum spec c' (honestProver spec (msg1OfCoins spec c')) : ℝ) /
+              (paramNA spec.q : ℝ) = batchAAvg spec piCoins j aT := by
+            dsimp only [muANum, batchAAvg]
+            simp_rw [show ∀ a, tildeA spec c' (honestProver spec (msg1OfCoins spec c')) a =
+              aHonest spec piCoins j (aT a) from fun a => funext (tildeA_honestProver_eq spec c' a)]
+            push_cast
+            rfl
+          have hB_eq : (spec.q : ℝ) *
+              ((muBNum spec c' (honestProver spec (msg1OfCoins spec c')) : ℝ) /
+              (paramNB spec.q : ℝ)) = batchBAvg spec piCoins j bT := by
+            dsimp only [muBNum, batchBAvg]
+            simp_rw [zB_honestProver_eq spec c']
+            push_cast
+            rfl
+          refine verifierAccepts_of_real_bounds spec c' (honestProver spec (msg1OfCoins spec c'))
+            ?_ ?_ hgap
+          · rw [hA_eq]
+            exact lt_of_not_ge ha
+          · rw [hB_eq]
+            exact lt_of_not_ge hb)
+      using 1 <;>
+    exact dens_eq_toOuterMeasure_uniformOfFintype _
 
 /-- **Uniform completeness**: if every good `(piCoins, j)` admits a valid oracle witness with
 `BPP_∥` acceptance probability `≥ 2 / 3`, then the honest prover convinces the verifier on at
@@ -674,7 +503,7 @@ theorem completeness_acceptCount_ge (spec : InstanceSpec)
   refine coins_two_thirds_of_good_fiber spec
     (fun p₁ p₂ => honestAccepts spec ⟨p₁.1, p₁.2, p₂.1, p₂.2⟩ = true)
     (fun c => verifierAccepts spec c (honestProver spec (msg1OfCoins spec c)))
-    (fun _ _ h => h) (fun piCoins jCoin hpi hmid => ?_)
+    (fun _ _ h => h) fun piCoins jCoin hpi hmid => ?_
   obtain ⟨O, hgap_raw⟩ := hwit piCoins jCoin hpi hmid
   convert completeness_good_fiber_ge spec piCoins jCoin hmid O hgap_raw
 

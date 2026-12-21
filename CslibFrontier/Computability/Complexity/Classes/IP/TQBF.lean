@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Verifier
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.List.GetD
 
 /-!
 # `TQBF` has an interactive proof
@@ -99,13 +97,6 @@ theorem verdict_nil (I : LoopInput) (St : List Claim) (n : ℕ) :
     verdict I ⟨[], St, true⟩ n = pure true := by
   rw [verdict, OracleComp.iterate_eq_pure _ _ _ (by simp [Machine.step]), map_pure]
 
-private theorem runWith_verdict_ite (respond : Unit × List Bool → StateT S PMF (List Bool))
-    (I : LoopInput) (rest : List (ArithQBF.Kind × ℕ)) (St : List Claim) (b : Bool) (m : ℕ)
-    (s : S) :
-    runWith respond (verdict I ⟨rest, St, b⟩ m) s =
-      if b then runWith respond (verdict I ⟨rest, St, true⟩ m) s else PMF.pure (false, s) := by
-  cases b <;> simp [verdict_of_passed_eq_false, ProbOracleComp.runWith_pure]
-
 /-! ### The typed prover of a word prover -/
 
 /-- The samples of the protocol: those of the machine, in `ZMod p`. -/
@@ -143,171 +134,49 @@ private theorem step_cons (t : ArithQBF.Kind × ℕ) (ts : List (ArithQBF.Kind �
   simp only [Machine.step, List.isEmpty_cons, Bool.not_false, Bool.and_self, ↓reduceIte,
     List.headD_cons]
 
-private theorem runWith_ask (a : StepData) (s : S) :
-    runWith respond (ask a) s =
-      (respond ((), message a) s).map fun y => (y.1.take (replyLimit a.modulus a.degree), y.2) := by
-  rw [ask, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rfl
+attribute [local simp] StepData.xs StepData.modulus StepData.degree StepData.tokens
+  StepData.head StepData.top StepData.below replyOf step_cons
 
-private theorem runWith_query_bind (q : QueryAt (ZMod I.modulus))
-    (k : List (ZMod I.modulus) → ProbOracleComp (fun _ : QueryAt (ZMod I.modulus) =>
-      List (ZMod I.modulus)) Bool) (s : S) :
-    runWith (typedRespond I respond) (ProbOracleComp.query q >>= k) s =
-      (respond ((), queryMessage I q) s).bind fun y =>
-        runWith (typedRespond I respond) (k (decodeTyped I y.1)) y.2 := by
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, typedRespond, PMF.bind_map]
-  rfl
-
-private theorem getD_decodeTyped (word : List Bool) (i : ℕ) :
-    (decodeTyped I word).getD i 0 =
-      (((decodeReply I.modulus I.degree (word.take (replyLimit I.modulus I.degree))).getD i 0 : ℕ) :
-        ZMod I.modulus) := by
-  rw [decodeTyped, ← Nat.cast_zero, List.getD_map]
-
-private theorem take_decodeTyped (word : List Bool) :
-    (decodeTyped I word).take (I.degree + 1) = decodeTyped I word :=
-  List.take_of_length_le (by rw [decodeTyped, List.length_map, length_decodeReply])
-
-private theorem reject_case (rest : List (ArithQBF.Kind × ℕ)) (St : List Claim) (m : ℕ)
-    (s : S) (cont : Bool × S → PMF (Bool × S))
-    (hcont : cont (false, s) = PMF.pure (false, s)) :
-    runWith respond (verdict I ⟨rest, St, false⟩ m) s =
-      (runWith (typedRespond I respond) (pure false :
-        ProbOracleComp (fun _ : QueryAt (ZMod I.modulus) => List (ZMod I.modulus)) Bool) s).bind
-        cont := by
-  rw [verdict_of_passed_eq_false I rfl, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_pure,
-    PMF.pure_bind, hcont]
-
-private theorem binNext_eq_ite (o : ArithQBF.Connective) (e₁ e₂ : ArithQBF ℕ)
-    (rest : List (ArithQBF.Kind × ℕ)) (r : ℕ → ZMod I.modulus) (c : ZMod I.modulus)
-    (St : List Claim) {a : StepData} (hsuf : a.tokens = (ArithQBF.bin o e₁ e₂).tokens ++ rest)
-    (htop : a.top = ⟨canonPt I.xs r, c.val⟩) (hbelow : a.below = St) (hxs : a.xs = I.xs)
-    (hmod : a.modulus = I.modulus) (hdeg : a.degree = I.degree) (w : List Bool) :
-    binNext o a w =
-      if o.apply (((decodeReply I.modulus I.degree w).getD 0 0 : ℕ) : ZMod I.modulus)
-          ((decodeReply I.modulus I.degree w).getD 1 0) = c then
-        ⟨e₁.tokens ++ (e₂.tokens ++ rest),
-          ⟨canonPt I.xs r,
-            (((decodeReply I.modulus I.degree w).getD 0 0 : ℕ) : ZMod I.modulus).val⟩ ::
-          ⟨canonPt I.xs r,
-            (((decodeReply I.modulus I.degree w).getD 1 0 : ℕ) : ZMod I.modulus).val⟩ :: St,
-          true⟩
-      else ⟨a.tokens.tail, St, false⟩ := by
-  have hx₁ := getD_decodeReply_lt (p := I.modulus) I.degree w 0
-  have hx₂ := getD_decodeReply_lt (p := I.modulus) I.degree w 1
-  unfold binNext reject replyOf
-  rw [hmod, hdeg, htop, hxs, hbelow, normPt_canonPt, val_natCast_of_lt I hx₁,
-    val_natCast_of_lt I hx₂]
-  generalize (decodeReply I.modulus I.degree w).getD 0 0 = x₁ at hx₁ ⊢
-  generalize (decodeReply I.modulus I.degree w).getD 1 0 = x₂ at hx₂ ⊢
-  have hiff : connectiveMod I.modulus o x₁ x₂ % I.modulus = c.val % I.modulus ↔
-      o.apply (x₁ : ZMod I.modulus) x₂ = c := by
-    rw [mod_eq_val_mod_iff, natCast_connectiveMod]
-  by_cases hcheck : o.apply (x₁ : ZMod I.modulus) x₂ = c
-  · simp only [hiff.2 hcheck, hcheck, ↓reduceIte, hsuf]
-    cases o <;> simp only [ArithQBF.tokens, List.cons_append, List.append_assoc, List.tail_cons]
-  · simp only [mt hiff.1 hcheck, hcheck, ↓reduceIte]
-
-private theorem runWith_verdict_bin (o : ArithQBF.Connective) (e₁ e₂ : ArithQBF ℕ)
-    (rest : List (ArithQBF.Kind × ℕ)) (r : ℕ → ZMod I.modulus) (c : ZMod I.modulus)
-    (St : List Claim) (m : ℕ) (s : S) {a : StepData}
-    (hsuf : a.tokens = (ArithQBF.bin o e₁ e₂).tokens ++ rest)
-    (htop : a.top = ⟨canonPt I.xs r, c.val⟩) (hbelow : a.below = St) (hxs : a.xs = I.xs)
-    (hmod : a.modulus = I.modulus) (hdeg : a.degree = I.degree)
-    (ih₁ : ∀ rest r c St m s,
-      runWith respond (verdict I ⟨e₁.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩
-          (e₁.tokens.length + m)) s =
-        (runWith (typedRespond I respond) (verifyAt (samplerOf I) I.degree e₁ rest r c) s).bind
-          fun x => if x.1 then runWith respond (verdict I ⟨rest, St, true⟩ m) x.2
-            else PMF.pure (false, x.2))
-    (ih₂ : ∀ rest r c St m s,
-      runWith respond (verdict I ⟨e₂.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩
-          (e₂.tokens.length + m)) s =
-        (runWith (typedRespond I respond) (verifyAt (samplerOf I) I.degree e₂ rest r c) s).bind
+private theorem runWith_verdict_ask_ite
+    {e : ArithQBF ℕ} {rest : List (ArithQBF.Kind × ℕ)} {r : ℕ → ZMod I.modulus}
+    {c : ZMod I.modulus} {St : List Claim} {m n : ℕ} {s : S}
+    {checkM : List Bool → Prop} [DecidablePred checkM]
+    {nextM : List Bool → FunctionOracleComp Unit VState}
+    {checkP : List (ZMod I.modulus) → Prop} [DecidablePred checkP]
+    {nextP : List (ZMod I.modulus) →
+      ProbOracleComp (fun _ : QueryAt (ZMod I.modulus) => List (ZMod I.modulus)) Bool}
+    (hlen : e.tokens.length = n + 1)
+    (hstep : Machine.step I ⟨e.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩ =
+      ask ⟨I, ⟨e.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩⟩ >>= fun w =>
+        if checkM w then nextM w
+        else pure (reject ⟨I, ⟨e.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩⟩))
+    (hiff : ∀ w, checkM w ↔ checkP ((decodeReply I.modulus I.degree w).map Nat.cast))
+    (hpass : ∀ w s', checkP ((decodeReply I.modulus I.degree w).map Nat.cast) →
+      (runWith respond (nextM w) s').bind (fun x => runWith respond (verdict I x.1 (n + m)) x.2) =
+        (runWith (typedRespond I respond)
+          (nextP ((decodeReply I.modulus I.degree w).map Nat.cast)) s').bind
           fun x => if x.1 then runWith respond (verdict I ⟨rest, St, true⟩ m) x.2
             else PMF.pure (false, x.2)) :
-    ((runWith respond (ask a >>= fun word => pure (binNext o a word)) s).bind fun x =>
-      runWith respond (verdict I x.1 (e₁.tokens.length + (e₂.tokens.length + m))) x.2) =
-    (runWith (typedRespond I respond) (verifyAt (samplerOf I) I.degree (.bin o e₁ e₂) rest r c)
+    runWith respond (verdict I ⟨e.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩
+        (e.tokens.length + m)) s =
+    (runWith (typedRespond I respond)
+      (ProbOracleComp.query ⟨e, rest, r⟩ >>= fun l => if checkP l then nextP l else pure false)
       s).bind fun x => if x.1 then runWith respond (verdict I ⟨rest, St, true⟩ m) x.2
         else PMF.pure (false, x.2) := by
-  rw [ProbOracleComp.runWith_bind, runWith_ask, PMF.bind_map, PMF.bind_bind, verifyAt,
-    runWith_query_bind, PMF.bind_bind, message, queryMessage, hsuf, htop]
+  rw [hlen, Nat.add_right_comm n 1 m, verdict_succ, ProbOracleComp.runWith_bind, hstep,
+    ProbOracleComp.runWith_bind, ask, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+    PMF.bind_map, PMF.bind_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    typedRespond, PMF.bind_map, PMF.bind_bind]
+  change (respond ((), queryMessage I ⟨e, rest, r⟩) s).bind _ = _
   refine congrArg _ (funext fun y => ?_)
-  simp only [Function.comp_apply, ProbOracleComp.runWith_pure, PMF.pure_bind]
-  rw [getD_decodeTyped, getD_decodeTyped, hmod, hdeg,
-    binNext_eq_ite I o e₁ e₂ rest r c St hsuf htop hbelow hxs hmod hdeg]
-  split_ifs with hcheck
-  · rw [ih₁, ProbOracleComp.runWith_bind, PMF.bind_bind]
-    refine congrArg _ (funext fun z => ?_)
-    cases z.1
-    exacts [by simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-      PMF.pure_bind], ih₂ _ _ _ _ _ _]
-  · exact reject_case respond I _ _ _ _ _ (by simp)
-
-private theorem opNext_eq (o : ArithQBF.Operator) (v : ℕ) (e : ArithQBF ℕ)
-    (rest : List (ArithQBF.Kind × ℕ)) (r : ℕ → ZMod I.modulus) (c : ZMod I.modulus)
-    (St : List Claim) {a : StepData} (hsuf : a.tokens = (ArithQBF.op o v e).tokens ++ rest)
-    (hhead : a.head.2 = v) (htop : a.top = ⟨canonPt I.xs r, c.val⟩) (hbelow : a.below = St)
-    (hxs : a.xs = I.xs) (hmod : a.modulus = I.modulus) (hdeg : a.degree = I.degree)
-    (w : List Bool) (n : ℕ) :
-    opNext a w n =
-      ⟨e.tokens ++ rest, ⟨canonPt I.xs (Function.update r v (n : ZMod I.modulus)),
-        (evalCoeffList (n : ZMod I.modulus)
-          ((decodeReply I.modulus I.degree w).map Nat.cast)).val⟩ :: St, true⟩ := by
-  unfold opNext replyOf
-  rw [hmod, hdeg, htop, hhead, hxs, hbelow, hsuf, updatePt_canonPt,
-    ← val_natCast_of_lt I (evalCoeffListMod_lt_modulus _ _), natCast_evalCoeffListMod,
-    Polynomial.eval_ofCoeffList]
-  cases o <;> simp only [ArithQBF.tokens, List.cons_append, List.tail_cons]
-
-private theorem runWith_verdict_op (o : ArithQBF.Operator) (v : ℕ) (hv : v ∈ I.xs) (e : ArithQBF ℕ)
-    (rest : List (ArithQBF.Kind × ℕ)) (r : ℕ → ZMod I.modulus) (c : ZMod I.modulus)
-    (St : List Claim) (m : ℕ) (s : S) {a : StepData}
-    (hsuf : a.tokens = (ArithQBF.op o v e).tokens ++ rest) (hhead : a.head.2 = v)
-    (htop : a.top = ⟨canonPt I.xs r, c.val⟩) (hbelow : a.below = St) (hxs : a.xs = I.xs)
-    (hmod : a.modulus = I.modulus) (hdeg : a.degree = I.degree)
-    (ih : ∀ rest r c St m s,
-      runWith respond (verdict I ⟨e.tokens ++ rest, ⟨canonPt I.xs r, c.val⟩ :: St, true⟩
-          (e.tokens.length + m)) s =
-        (runWith (typedRespond I respond) (verifyAt (samplerOf I) I.degree e rest r c) s).bind
-          fun x => if x.1 then runWith respond (verdict I ⟨rest, St, true⟩ m) x.2
-            else PMF.pure (false, x.2)) :
-    ((runWith respond (ask a >>= opCont o a) s).bind fun x =>
-      runWith respond (verdict I x.1 (e.tokens.length + m)) x.2) =
-    (runWith (typedRespond I respond) (verifyAt (samplerOf I) I.degree (.op o v e) rest r c)
-      s).bind fun x => if x.1 then runWith respond (verdict I ⟨rest, St, true⟩ m) x.2
-        else PMF.pure (false, x.2) := by
-  rw [ProbOracleComp.runWith_bind, runWith_ask, PMF.bind_map, PMF.bind_bind, verifyAt,
-    runWith_query_bind, PMF.bind_bind, message, queryMessage, hsuf, htop]
-  refine congrArg _ (funext fun y => ?_)
-  simp only [Function.comp_apply]
-  rw [take_decodeTyped, decodeTyped, hmod, hdeg]
-  set w := y.1.take (replyLimit I.modulus I.degree)
-  set l := decodeReply I.modulus I.degree w with hl
-  have hiff : operatorMod I.modulus o (lookupPt a.top.point a.head.2 % I.modulus)
-        (evalCoeffListMod I.modulus 0 l) (evalCoeffListMod I.modulus 1 l) % I.modulus =
-          a.top.value % I.modulus ↔
-      o.apply (r v) (evalCoeffList 0 (l.map Nat.cast)) (evalCoeffList 1 (l.map Nat.cast)) = c := by
-    rw [htop, hhead, lookupPt_canonPt r hv, mod_eq_val_mod_iff, natCast_operatorMod,
-      ZMod.natCast_mod, ZMod.natCast_zmod_val, natCast_evalCoeffListMod, natCast_evalCoeffListMod,
-      Polynomial.eval_ofCoeffList, Polynomial.eval_ofCoeffList,
-      Nat.cast_zero, Nat.cast_one]
-  unfold opCont opCheck replyOf
-  rw [hmod, hdeg, ← hl]
-  by_cases hcheck :
-      o.apply (r v) (evalCoeffList 0 (l.map Nat.cast)) (evalCoeffList 1 (l.map Nat.cast)) = c
-  · simp only [hiff.2 hcheck, hcheck, decide_true, ↓reduceIte]
-    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, PMF.map_comp, PMF.bind_map,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, samplerOf, ProbComp.eval_map,
-      PMF.map_comp, PMF.bind_map, PMF.bind_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun n _ => ?_
-    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq,
-      opNext_eq I o v e rest r c St hsuf hhead htop hbelow hxs hmod hdeg, ← hl]
-    exact ih _ _ _ _ _ _
-  · simp only [mt hiff.1 hcheck, hcheck, decide_false, Bool.false_eq_true, ↓reduceIte]
-    rw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    exact reject_case respond I _ _ _ _ _ (by simp)
+  simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq, decodeTyped, StepData.modulus,
+    StepData.degree]
+  by_cases h : checkP
+      ((decodeReply I.modulus I.degree (y.1.take (replyLimit I.modulus I.degree))).map Nat.cast)
+  · simp only [(hiff _).2 h, h, ↓reduceIte]
+    exact hpass _ _ h
+  · simp only [mt (hiff _).1 h, h, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_bind,
+      reject, verdict_of_passed_eq_false I (st := ⟨_, _, false⟩) rfl, Bool.false_eq_true]
 
 private theorem runWith_verdict_single (t : ArithQBF.Kind × ℕ) (rest : List (ArithQBF.Kind × ℕ))
     (r : ℕ → ZMod I.modulus) (c : ZMod I.modulus) (St : List Claim) (m : ℕ) (s : S)
@@ -322,7 +191,7 @@ private theorem runWith_verdict_single (t : ArithQBF.Kind × ℕ) (rest : List (
   rw [List.length_singleton, Nat.add_comm 1 m, verdict_succ, ProbOracleComp.runWith_bind,
     List.singleton_append, hstep, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_pure,
     PMF.pure_bind, PMF.pure_bind]
-  exact runWith_verdict_ite respond I rest St b m s
+  cases b <;> simp [verdict_of_passed_eq_false, ProbOracleComp.runWith_pure]
 
 /-- **The machine simulates the protocol.** From a state whose remaining tokens are those of `e`
 followed by `rest`, and whose top claim holds the values below `p` of a point `r` on the variables
@@ -340,36 +209,63 @@ theorem runWith_verdict (e : ArithQBF ℕ) (he : ∀ w ∈ e.vars, w ∈ I.xs)
   induction e generalizing rest r c St m s with
   | var w =>
     exact runWith_verdict_single respond I _ rest r c St m s _ <| by
-      simp only [step_cons, stepAt, StepData.top, StepData.head, StepData.below, StepData.modulus,
-        StepData.tokens, List.headD_cons, List.tail_cons,
-        lookupPt_canonPt r (he w (List.mem_singleton_self w)), mod_eq_val_mod_iff,
-        ZMod.natCast_zmod_val]
+      simp [stepAt, lookupPt_canonPt r (he w (List.mem_singleton_self w)), mod_eq_val_mod_iff]
   | top | bot =>
     exact runWith_verdict_single respond I _ rest r c St m s _ <| by
-      simp only [step_cons, stepAt, StepData.top, StepData.below, StepData.modulus, StepData.tokens,
-        List.headD_cons, List.tail_cons, mod_eq_val_mod_iff, Nat.cast_one, Nat.cast_zero,
-        decide_eq_decide.2 eq_comm]
+      simp [-Nat.zero_mod, stepAt, mod_eq_val_mod_iff, decide_eq_decide.2 eq_comm]
   | not e ih =>
-    rw [show e.not.tokens.length + m = (e.tokens.length + m) + 1 from
-      Nat.add_right_comm e.tokens.length 1 m, verdict_succ, ProbOracleComp.runWith_bind]
-    simp only [ArithQBF.tokens, List.cons_append, step_cons, stepAt, ProbOracleComp.runWith_pure,
-      PMF.pure_bind, verifyAt, StepData.top, StepData.below, StepData.modulus, StepData.xs,
-      StepData.tokens, List.headD_cons, List.tail_cons, normPt_canonPt, ← val_one_sub, ih he]
+    rw [ArithQBF.tokens, List.length_cons, Nat.add_right_comm _ 1 m, verdict_succ,
+      ProbOracleComp.runWith_bind]
+    simp [stepAt, ProbOracleComp.runWith_pure, verifyAt, normPt_canonPt, ← val_one_sub, ih he]
   | bin o e₁ e₂ ih₁ ih₂ =>
-    cases o <;>
-      rw [ArithQBF.tokens, List.length_cons, List.length_append, Nat.add_right_comm _ 1 m,
-        Nat.add_assoc e₁.tokens.length, verdict_succ, ProbOracleComp.runWith_bind,
-        List.cons_append, List.append_assoc, step_cons] <;>
-      exact runWith_verdict_bin respond I _ e₁ e₂ rest r c St m s (by simp [ArithQBF.tokens])
-        rfl rfl rfl rfl rfl (ih₁ fun w hw => he w (List.mem_append_left _ hw))
-        (ih₂ fun w hw => he w (List.mem_append_right _ hw))
+    have hst (a) : stepAt (connKind o) a = ask a >>= fun w => pure (binNext o a w) := by
+      cases o <;> rfl
+    rw [verifyAt]
+    refine runWith_verdict_ask_ite respond I (n := e₁.tokens.length + e₂.tokens.length)
+      (by simp [tokens_bin])
+      (by
+        simp only [tokens_bin, List.cons_append, step_cons, hst, binNext, apply_ite pure]
+        rfl)
+      (fun w => by
+        simp [-Nat.cast_zero, mod_eq_val_mod_iff, natCast_connectiveMod,
+          ← Nat.cast_zero (R := ZMod I.modulus)]) fun w s' _ => ?_
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, StepData.modulus, StepData.degree,
+      StepData.xs, StepData.top, StepData.below, StepData.tokens, List.headD_cons, List.tail_cons,
+      List.append_assoc, normPt_canonPt, replyOf, ← Nat.cast_zero (R := ZMod I.modulus),
+      List.getD_map, Nat.add_assoc]
+    rw [← val_natCast_of_lt I (getD_decodeReply_lt I.degree w 0),
+      ← val_natCast_of_lt I (getD_decodeReply_lt I.degree w 1),
+      ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
+      ih₁ (fun v hv => he v (List.mem_append_left _ hv)),
+      ProbOracleComp.runWith_bind, PMF.bind_bind]
+    refine congrArg _ (funext fun z => ?_)
+    cases z.1
+    · simp [ProbOracleComp.runWith_pure]
+    · exact ih₂ (fun v hv => he v (List.mem_append_right _ hv)) _ _ _ _ _ _
   | op o v e ih =>
-    cases o <;>
-      rw [ArithQBF.tokens, List.length_cons, Nat.add_right_comm _ 1 m, verdict_succ,
-        ProbOracleComp.runWith_bind, List.cons_append, step_cons] <;>
-      exact runWith_verdict_op respond I _ v (he v List.mem_cons_self) e rest r c St m s
-        (by simp [ArithQBF.tokens]) rfl rfl rfl rfl rfl rfl
-        (ih fun w hw => he w (List.mem_cons_of_mem v hw))
+    have hst (a) : stepAt (opKind o) a = ask a >>= opCont o a := by cases o <;> rfl
+    have htk (w) : ((decodeReply I.modulus I.degree w).map (Nat.cast : ℕ → ZMod I.modulus)).take
+        (I.degree + 1) = _ := List.take_of_length_le (by rw [List.length_map, length_decodeReply])
+    rw [verifyAt]
+    refine runWith_verdict_ask_ite respond I (n := e.tokens.length) (by simp [tokens_op])
+      (by
+        simp only [tokens_op, List.cons_append, step_cons, hst]
+        rfl)
+      (fun w => by
+        simp [htk, opCheck, lookupPt_canonPt r (he v List.mem_cons_self), mod_eq_val_mod_iff,
+          natCast_operatorMod, natCast_evalCoeffListMod, Polynomial.eval_ofCoeffList])
+      fun w s' _ => ?_
+    rw [htk, ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, PMF.map_comp, PMF.bind_map,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, samplerOf, ProbComp.eval_map,
+      PMF.map_comp, PMF.bind_map, PMF.bind_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun n _ => ?_
+    have hval : evalCoeffListMod I.modulus n (decodeReply I.modulus I.degree w) =
+        (evalCoeffList (n : ZMod I.modulus)
+          ((decodeReply I.modulus I.degree w).map Nat.cast)).val :=
+      (val_natCast_of_lt I (evalCoeffListMod_lt_modulus _ _)).symm.trans <|
+        congrArg ZMod.val (by rw [natCast_evalCoeffListMod, Polynomial.eval_ofCoeffList])
+    simpa [opNext, updatePt_canonPt, hval, samplerOf] using
+      ih (fun u hu => he u (List.mem_cons_of_mem v hu)) _ _ _ _ _ _
 
 end Simulation
 
@@ -381,16 +277,13 @@ variable (ψ : QBF ℕ)
 
 /-- The variables of a formula are linearized by the machine. -/
 private theorem mem_linVars {ψ : QBF ℕ} {v : ℕ} (hv : v ∈ ψ.vars) : v ∈ linVars ψ := by
-  unfold linVars
   induction ψ with
-  | var w => simp_all [QBF.vars, QBF.tokens]
-  | top | bot => simp_all [QBF.vars]
-  | not φ ih => exact List.mem_cons_of_mem _ (ih hv)
-  | and φ χ ihφ ihχ | or φ χ ihφ ihχ =>
-    simpa only [QBF.tokens, List.map_cons, List.map_append, List.mem_cons, List.mem_append] using
-      Or.inr ((List.mem_append.1 hv).imp ihφ ihχ)
-  | ex w φ ih | all w φ ih =>
-    simpa only [QBF.tokens, List.map_cons, List.mem_cons] using (List.mem_cons.1 hv).imp id ih
+  | var _ | top | bot => simp_all [linVars, QBF.vars, QBF.tokens]
+  | not _ ih => exact List.mem_cons_of_mem _ (ih hv)
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ | ex _ _ ih | all _ _ ih =>
+    simp only [linVars, QBF.vars, QBF.tokens, List.map_cons, List.map_append, List.mem_cons,
+      List.mem_append] at *
+    grind
 
 /-- The arithmetic formula checked by the machine on `ψ`. -/
 def arithOf : ArithQBF ℕ := ψ.arithmetize (linVars ψ)
@@ -401,22 +294,18 @@ theorem modulus_loopInput : (loopInput ψ).modulus = modulus ψ :=
 
 local instance : Fact ((loopInput ψ).modulus).Prime := ⟨modulus_loopInput ψ ▸ (prime_modulus ψ).1⟩
 
-private theorem one_lt_modulus_loopInput : 1 < (loopInput ψ).modulus :=
-  (Fact.out (p := ((loopInput ψ).modulus).Prime)).one_lt
-
 /-- The variables of the arithmetization are among the variables of the machine's input. -/
 theorem vars_arithOf {w : ℕ} (hw : w ∈ (arithOf ψ).vars) : w ∈ (loopInput ψ).xs :=
   (QBF.mem_vars_arithmetize hw).elim mem_linVars id
 
 /-- The rounds of the arithmetization have degree at most the degree bound of the machine. -/
-theorem maxRoundDegree_arithOf : (arithOf ψ).maxRoundDegree ≤ (loopInput ψ).degree := by
-  refine (QBF.maxRoundDegree_arithmetize_le fun v hv => mem_linVars hv).trans (le_of_eq ?_)
-  rw [loopInput, degreeBound, QBF.length_tokens]
+theorem maxRoundDegree_arithOf : (arithOf ψ).maxRoundDegree ≤ (loopInput ψ).degree :=
+  (QBF.maxRoundDegree_arithmetize_le fun _ => mem_linVars).trans_eq
+    (by rw [loopInput, degreeBound, QBF.length_tokens])
 
 /-- The tokens of the machine's input are those of the arithmetization. -/
-theorem tokens_arithOf : (arithOf ψ).tokens = (loopInput ψ).tokens := by
-  rw [arithOf, QBF.tokens_arithmetize]
-  rfl
+theorem tokens_arithOf : (arithOf ψ).tokens = (loopInput ψ).tokens :=
+  QBF.tokens_arithmetize _ _
 
 /-- **The verifier against a word prover is the protocol against its typed prover**: on a closed
 formula, the machine accepts with the probability that the token-stream verifier accepts the
@@ -424,19 +313,18 @@ claim that the arithmetization has value `1` at the origin. -/
 theorem acceptProb_verifier_eq (hψ : ψ.Closed) (P : Prover Unit) :
     Complexity.acceptProb (verifier ψ) P = acceptProbWith (typedRespond (loopInput ψ) P.respond)
       (verifyAt (samplerOf (loopInput ψ)) (loopInput ψ).degree (arithOf ψ) [] 0 1) P.init := by
-  have : Fact (1 < (loopInput ψ).modulus) := ⟨one_lt_modulus_loopInput ψ⟩
-  have hinit : (⟨loopInput ψ, originClaim (loopInput ψ)⟩ : ClaimInput).init =
-      ⟨(arithOf ψ).tokens ++ [], [⟨canonPt (loopInput ψ).xs (0 : ℕ → ZMod (loopInput ψ).modulus),
-        (1 : ZMod (loopInput ψ).modulus).val⟩], true⟩ := by
-    simp [ClaimInput.init, originClaim, tokens_arithOf, canonPt, ZMod.val_one]
-  have hrun := runWith_verdict P.respond (loopInput ψ) (arithOf ψ) (fun w hw => vars_arithOf ψ hw)
+  have : Fact (1 < (loopInput ψ).modulus) :=
+    ⟨(Fact.out (p := ((loopInput ψ).modulus).Prime)).one_lt⟩
+  have hrun := runWith_verdict P.respond (loopInput ψ) (arithOf ψ) (fun _ => vars_arithOf ψ)
     [] 0 1 [] 0 P.init
-  have hcont : (fun x : Bool × P.State => if x.1 then runWith P.respond
-      (verdict (loopInput ψ) ⟨[], [], true⟩ 0) x.2 else PMF.pure (false, x.2)) = PMF.pure :=
-    funext fun ⟨b, _⟩ => by cases b <;> simp [verdict_nil, ProbOracleComp.runWith_pure]
-  rw [← hinit, Nat.add_zero, tokens_arithOf, hcont, PMF.bind_pure] at hrun
+  rw [show (fun x : Bool × P.State => if x.1 then runWith P.respond
+        (verdict (loopInput ψ) ⟨[], [], true⟩ 0) x.2 else PMF.pure (false, x.2)) = PMF.pure from
+      funext fun ⟨b, _⟩ => by cases b <;> simp [verdict_nil, ProbOracleComp.runWith_pure],
+    PMF.bind_pure, Nat.add_zero] at hrun
   rw [acceptProb_eq_acceptProbWith, verifier, decide_eq_true hψ, ite_eq_left rfl]
-  exact congrArg (fun μ => (μ.map Prod.fst) true) hrun
+  simpa only [acceptProbWith, loop, loopFrom, verdict, ClaimInput.init, originClaim,
+    tokens_arithOf, canonPt, Pi.zero_apply, ZMod.val_zero, ZMod.val_one, List.append_nil] using
+    congrArg (fun μ => (μ.map Prod.fst) true) hrun
 
 /-- The samples of the protocol give every residue probability at most `2 / p`. -/
 theorem eval_samplerOf_le (I : LoopInput) (z : ZMod I.modulus) :
@@ -452,23 +340,18 @@ theorem acceptProb_verifier_le (hψ : ψ ∉ TQBF) (P : Prover Unit) :
     Complexity.acceptProb (verifier ψ) P ≤ 1 / 3 := by
   by_cases hclosed : ψ.Closed
   · rw [acceptProb_verifier_eq ψ hclosed]
-    have hc : (arithOf ψ).eval 0 ≠ (1 : ZMod (loopInput ψ).modulus) := by
-      simp [arithOf, QBF.eval_arithmetize_zero _ hclosed (fun _ => false),
-        Bool.eq_false_iff.2 fun h => hψ ⟨hclosed, h⟩]
     refine (acceptProb_verifyAt_le (samplerOf (loopInput ψ)) (loopInput ψ).degree
-      (eval_samplerOf_le (loopInput ψ)) _ _ (maxRoundDegree_arithOf ψ) hc P.init).trans ?_
-    refine ENNReal.mul_two_div_le_one_third (Nat.succ_ne_zero _) ?_
+      (eval_samplerOf_le (loopInput ψ)) _ _ (maxRoundDegree_arithOf ψ) (by
+        simp [arithOf, QBF.eval_arithmetize_zero _ hclosed (fun _ => false),
+          Bool.eq_false_iff.2 fun h => hψ ⟨hclosed, h⟩]) P.init).trans <|
+      ENNReal.mul_two_div_le_one_third (Nat.succ_ne_zero _) ?_
     have hops : (arithOf ψ).ops ≤ (ψ.size + 1) * ψ.size := by
       simpa only [arithOf, linVars, List.length_map, QBF.length_tokens] using
         QBF.ops_arithmetize_le (linVars ψ) ψ
     have hbound : 12 * ψ.size ^ 2 * (ψ.size + 1) < (loopInput ψ).modulus := by
       simpa only [primeBound, QBF.length_tokens, ← modulus_loopInput ψ] using lt_modulus ψ
-    have hD : (loopInput ψ).degree = 2 * ψ.size := QBF.length_tokens ψ ▸ rfl
-    rw [hD]
-    calc 6 * ((arithOf ψ).ops * (2 * ψ.size))
-        ≤ 6 * ((ψ.size + 1) * ψ.size * (2 * ψ.size)) := by gcongr
-      _ = 12 * ψ.size ^ 2 * (ψ.size + 1) := by ring
-      _ ≤ (loopInput ψ).modulus := hbound.le
+    rw [show (loopInput ψ).degree = 2 * ψ.size from QBF.length_tokens ψ ▸ rfl]
+    nlinarith
   · simp [verifier, hclosed, Complexity.acceptProb, Prover.run_pure]
 
 end Formula
@@ -478,10 +361,10 @@ end Formula
 theorem honestReplyAt_congr {F : Type} [CommRing F] (D : ℕ) {e : ArithQBF ℕ} {r r' : ℕ → F}
     (h : ∀ w ∈ e.vars, r w = r' w) : honestReplyAt D e r = honestReplyAt D e r' := by
   cases e with
-  | bin o e₁ e₂ =>
+  | bin _ e₁ e₂ =>
     simp only [honestReplyAt, ArithQBF.eval_congr e₁ fun w hw => h w (List.mem_append_left _ hw),
       ArithQBF.eval_congr e₂ fun w hw => h w (List.mem_append_right _ hw)]
-  | op o v e =>
+  | op _ v e =>
     simp only [honestReplyAt,
       ArithQBF.restrict_congr e v fun w hw => h w (List.mem_cons_of_mem v hw)]
   | _ => rfl
@@ -511,11 +394,13 @@ theorem getD_decoded {p : ℕ} [NeZero p] (D : ℕ) (L : List (ZMod p)) (hL : L.
     (i : ℕ) : (((List.range (D + 1)).map fun i => (L.map ZMod.val).getD i 0).map
       (Nat.cast : ℕ → ZMod p)).getD i 0 = L.getD i 0 := by
   by_cases hi : i < D + 1
-  · rw [List.getD_eq_getElem _ _ (by simp [hi])]
-    simp only [List.getElem_map, List.getElem_range]
-    rw [← Nat.cast_zero (R := ZMod p), ← List.getD_map (f := (Nat.cast : ℕ → ZMod p)), List.map_map]
+  · rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_map,
+      List.getElem_range, ← Nat.cast_zero (R := ZMod p),
+      ← List.getD_map (f := (Nat.cast : ℕ → ZMod p)), List.map_map]
     simp [Function.comp_def]
-  · rw [List.getD_eq_default _ _ (by simp; omega), List.getD_eq_default _ _ (by omega)]
+  · have hge : D + 1 ≤ i := Nat.le_of_not_lt hi
+    rw [List.getD_eq_default _ _ (by simpa only [List.length_map, List.length_range] using hge),
+      List.getD_eq_default _ _ (hL.trans hge)]
 
 variable (ψ : QBF ℕ)
 
@@ -537,49 +422,37 @@ theorem length_honestWord_le (msg : List Bool) :
   classical
   unfold honestWord Function.extend
   split
-  · apply length_encodeReply_le
-    · intro a ha
-      obtain ⟨b, _, rfl⟩ := List.mem_map.mp ha
-      exact ZMod.val_lt b
-    · simpa only [List.length_map] using length_honestReplyAt_le ψ _ _
+  · exact length_encodeReply_le
+      (fun _ ha => Exists.elim (List.mem_map.mp ha) fun _ hb => hb.2 ▸ ZMod.val_lt _)
+      (by simpa only [List.length_map] using length_honestReplyAt_le ψ _ _)
   · simp
-
-/-- The decoded honest reply to a query about a subformula whose variables lie in `xs`. -/
-private theorem decodeTyped_honestWord (e : ArithQBF ℕ) (rest : List (ArithQBF.Kind × ℕ))
-    (r : ℕ → ZMod (loopInput ψ).modulus) (he : ∀ w ∈ e.vars, w ∈ (loopInput ψ).xs) :
-    (decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩))).length =
-      (loopInput ψ).degree + 1 ∧
-    ∀ i, (decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩))).getD
-      i 0 = (honestReplyAt (loopInput ψ).degree e r).getD i 0 := by
-  have hex : ∃ q : QueryAt (ZMod (loopInput ψ).modulus),
-      queryMessage (loopInput ψ) q = queryMessage (loopInput ψ) ⟨e, rest, r⟩ := ⟨_, rfl⟩
-  obtain ⟨h₁, h₂⟩ := eq_of_queryMessage_eq hex.choose_spec
-  have hreply : honestReplyAt (loopInput ψ).degree hex.choose.formula hex.choose.point =
-      honestReplyAt (loopInput ψ).degree e r :=
-    h₁ ▸ honestReplyAt_congr _ fun w hw => h₂ w (he w hw)
-  have hlen := length_honestReplyAt_le ψ e r
-  have hdec : decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩)) =
-      ((List.range ((loopInput ψ).degree + 1)).map fun i =>
-        ((honestReplyAt (loopInput ψ).degree e r).map ZMod.val).getD i 0).map Nat.cast := by
-    classical
-    rw [honestWord, Function.extend_def, dite_eq_left hex, hreply, decodeTyped,
-      decodeReply_encodeReply]
-    · exact fun _ ha => Exists.elim (List.mem_map.1 ha) fun b hb => hb.2 ▸ ZMod.val_lt b
-    · simpa only [List.length_map] using hlen
-  exact ⟨by rw [hdec, List.length_map, List.length_map, List.length_range],
-    fun i => hdec ▸ getD_decoded _ _ hlen i⟩
 
 /-- The typed prover of the honest prover agrees with the honest replies. -/
 private theorem agreesAt_honest (e : ArithQBF ℕ) (rest : List (ArithQBF.Kind × ℕ))
     (r : ℕ → ZMod (loopInput ψ).modulus) (he : ∀ w ∈ e.vars, w ∈ (loopInput ψ).xs) :
     AgreesAt (loopInput ψ).degree
       (decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩))) e r := by
-  obtain ⟨hlen, hget⟩ := decodeTyped_honestWord ψ e rest r he
+  classical
+  have hex : ∃ q : QueryAt (ZMod (loopInput ψ).modulus),
+      queryMessage (loopInput ψ) q = queryMessage (loopInput ψ) ⟨e, rest, r⟩ := ⟨_, rfl⟩
+  obtain ⟨h₁, h₂⟩ := eq_of_queryMessage_eq hex.choose_spec
+  have hlen := length_honestReplyAt_le ψ e r
+  have hdec : decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩)) =
+      ((List.range ((loopInput ψ).degree + 1)).map fun i =>
+        ((honestReplyAt (loopInput ψ).degree e r).map ZMod.val).getD i 0).map Nat.cast := by
+    rw [honestWord, Function.extend_def, dite_eq_left hex,
+      show honestReplyAt (loopInput ψ).degree hex.choose.formula hex.choose.point =
+        honestReplyAt (loopInput ψ).degree e r from
+        h₁ ▸ honestReplyAt_congr _ fun w hw => h₂ w (he w hw),
+      decodeTyped, decodeReply_encodeReply]
+    · exact fun _ ha => Exists.elim (List.mem_map.1 ha) fun _ hb => hb.2 ▸ ZMod.val_lt _
+    · simpa only [List.length_map] using hlen
+  have hget (i : ℕ) := hdec ▸ getD_decoded _ _ hlen i
   cases e with
-  | bin o e₁ e₂ => exact ⟨hget 0, hget 1⟩
-  | op o v e =>
-    refine (List.take_of_length_le hlen.le).trans
-      (List.ext_getElem (hlen.trans (length_coeffsBelow _ _).symm) fun i h₁ h₂ => ?_)
+  | bin _ e₁ e₂ => exact ⟨hget 0, hget 1⟩
+  | op _ v e =>
+    refine (List.take_of_length_le (by simp [hdec])).trans
+      (List.ext_getElem (by simp [hdec, length_coeffsBelow]) fun i h₁ h₂ => ?_)
     rw [← List.getD_eq_getElem _ _ h₁, hget i, honestReplyAt, List.getD_eq_getElem _ _ h₂]
   | _ => trivial
 
@@ -588,18 +461,17 @@ probability `1`. -/
 theorem acceptProb_verifier_honestProver (hψ : ψ ∈ TQBF) :
     Complexity.acceptProb (verifier ψ) (honestProver ψ) = 1 := by
   rw [acceptProb_verifier_eq ψ hψ.1, acceptProbWith]
-  set f : QueryAt (ZMod (loopInput ψ).modulus) → List (ZMod (loopInput ψ).modulus) :=
-    fun q => decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) q))
-  have htyped : typedRespond (loopInput ψ) (honestProver ψ).respond =
-      fun q s => PMF.pure (f q, s) := funext₂ fun _ _ => PMF.pure_map _ _
+  have htyped : typedRespond (loopInput ψ) (honestProver ψ).respond = fun q s =>
+      PMF.pure (decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) q)), s) :=
+    funext₂ fun _ _ => PMF.pure_map _ _
   have heval : (arithOf ψ).eval 0 = (1 : ZMod (loopInput ψ).modulus) := by
     simp [arithOf, QBF.eval_arithmetize_zero _ hψ.1 (fun _ => false), hψ.2]
   rw [htyped]
   dsimp only [honestProver, Prover.stateless]
   rw [← heval,
-    run_verifyAt_of_agreesAt (samplerOf (loopInput ψ)) (loopInput ψ).degree f (loopInput ψ).xs
+    run_verifyAt_of_agreesAt (samplerOf (loopInput ψ)) (loopInput ψ).degree _ (loopInput ψ).xs
       (fun q hq => agreesAt_honest ψ q.formula q.rest q.point hq) (arithOf ψ)
-      (fun w hw => vars_arithOf ψ hw) (maxRoundDegree_arithOf ψ) [] 0 (),
+      (fun _ => vars_arithOf ψ) (maxRoundDegree_arithOf ψ) [] 0 (),
     PMF.pure_map, PMF.pure_apply_self]
 
 /-- **The interactive proof for `TQBF`**, with perfect completeness and soundness error `1 / 3`. -/

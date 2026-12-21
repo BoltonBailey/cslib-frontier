@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Codec
 
 import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Foundations.Data.BitString.WordCount
 
 /-!
 # Executable list-level verifier functions for the decoupled `IP[2]` protocol
@@ -100,20 +99,14 @@ structure SpecFamilyData (α : Type) (sizeOf : α → ℕ) where
 
 private lemma toeplitzMulList_eq_ofFn {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
     toeplitzMulList L M (List.ofFn a) (List.ofFn w) = List.ofFn (toeplitzMul a w) := by
-  dsimp only [toeplitzMulList]
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.length_map, List.length_range] at hi
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, toeplitzMul_apply,
-    Matrix.mulVec, dotProduct_eq_foldl]
-  congr 1
-  refine List.ext_getElem (by simp) fun k hk _ => ?_
-  simp only [List.length_map, List.length_range] at hk
-  simp only [List.getElem_zipWith, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    Matrix.toeplitz_apply, List.getD_eq_getElem?_getD]
-  have h1 : i + (M - 1 - k) < (List.ofFn a).length := by simp only [List.length_ofFn]; omega
-  have h2 : k < (List.ofFn w).length := by simp only [List.length_ofFn]; exact hk
-  rw [List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2]
-  simp only [Option.getD_some, List.getElem_ofFn]
+  refine List.ext_getElem (by simp [toeplitzMulList]) fun i hi _ => ?_
+  simp only [toeplitzMulList, List.length_map, List.length_range] at hi
+  simp only [toeplitzMulList, List.getElem_map, List.getElem_range, List.getElem_ofFn,
+    toeplitzMul_apply, Matrix.mulVec, dotProduct_eq_foldl]
+  exact congrArg (List.foldl xor false) (List.ext_getElem (by simp) fun k hk _ => by
+    simp only [List.length_map, List.length_range] at hk
+    simp [Matrix.toeplitz_apply, List.getD_eq_getElem?_getD, hk,
+      (by omega : i + (M - 1 - k) < L + M - 1)])
 
 /-- Executable modular index extraction bounded by `M`. -/
 @[expose] def execModIdx (M : ℕ) (vBits : List Bool) : ℕ :=
@@ -141,41 +134,26 @@ private lemma execPiHat_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyDa
     execPiHat dat a w t.val = piHatNum (dat.spec a)
       (unpackCoins (dat.spec a).q (dat.spec a).m (dat.spec a).P w).piTrials t := by
   let spec := dat.spec a
-  let pred : Fin (paramNpi spec.q spec.P) → Bool := fun k =>
-    let row := listRow (paramKi spec.q spec.P + spec.m) k.val w
-    let i := modIdx (dat.q_pos (sizeOf a))
-      (BitString.ofList (paramKi spec.q spec.P) (row.take (paramKi spec.q spec.P)))
-    let r := List.ofFn (BitString.ofList spec.m (row.drop (paramKi spec.q spec.P)))
-    let ys := dat.Q (a, i.val, r)
-    dat.isNonTrivial (a, ys) && decide (dat.tagOf (a, ys) = t.val)
-  have hcard : (Finset.univ.filter fun k : Fin (paramNpi spec.q spec.P) => pred k = true).card =
-      piHatNum spec (unpackCoins spec.q spec.m spec.P w).piTrials t := by
-    dsimp only [piHatNum, SpecFamilyData.spec, unpackCoins, unpackPiIdx, unpackPiRand]
-    refine Finset.card_bij (fun k _ => k) (fun k hk => ?_) (fun _ _ _ _ h => h) (fun k hk => ?_)
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, pred, Bool.and_eq_true,
-        decide_eq_true_eq] at hk ⊢
-      exact ⟨hk.1, Fin.ext hk.2⟩
-    · refine ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, rfl⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hk
-      simp only [pred, Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hk.1, congrArg Fin.val hk.2⟩
-  rw [← hcard, card_filter_fin_eq_countP_range]; dsimp only [execPiHat]
+  let n := sizeOf a
+  rw [show piHatNum spec (unpackCoins spec.q spec.m spec.P w).piTrials t =
+      #(Finset.univ.filter fun k : Fin (paramNpi spec.q spec.P) =>
+        (spec.isNonTrivial (spec.Q (modIdx spec.hq (unpackPiIdx spec.q spec.m spec.P w k.val))
+          (unpackPiRand spec.q spec.m spec.P w k.val)) &&
+          decide (spec.tagOf (spec.Q (modIdx spec.hq (unpackPiIdx spec.q spec.m spec.P w k.val))
+            (unpackPiRand spec.q spec.m spec.P w k.val)) = t)) = true) from
+      congrArg Finset.card (Finset.filter_congr fun _ _ => by simp [unpackCoins]),
+    card_filter_fin_eq_countP_range]
+  dsimp only [execPiHat]
   refine List.countP_congr fun k hk => ?_
-  have hkn := List.mem_range.mp hk
-  have htake : (listRow (paramKi spec.q spec.P + spec.m) k w).take (paramKi spec.q spec.P) =
-      List.ofFn (BitString.ofList (paramKi spec.q spec.P)
-        ((listRow (paramKi spec.q spec.P + spec.m) k w).take (paramKi spec.q spec.P))) :=
-    (BitString.ofFn_ofList (by simp [length_listRow])).symm
-  have hdrop : (listRow (paramKi spec.q spec.P + spec.m) k w).drop (paramKi spec.q spec.P) =
-      List.ofFn (BitString.ofList spec.m
-        ((listRow (paramKi spec.q spec.P + spec.m) k w).drop (paramKi spec.q spec.P))) :=
-    (BitString.ofFn_ofList (by simp [length_listRow])).symm
-  simp only [pred]
-  have hkn' : k < paramNpi spec.q spec.P := hkn
-  simp only [hkn', ↓reduceDIte]
-  conv_lhs =>
-    rw [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-      show dat.P (sizeOf a) = spec.P from rfl, htake, hdrop, execModIdx_eq spec.hq]
+  rw [dite_eq_left (List.mem_range.mp hk : k < paramNpi spec.q spec.P),
+    show (listRow (paramKi (dat.q n) (dat.P n) + dat.m n) k w).take (paramKi (dat.q n) (dat.P n)) =
+      List.ofFn (unpackPiIdx (dat.q n) (dat.m n) (dat.P n) w k) from
+      (BitString.ofFn_ofList (by simp)).symm,
+    show (listRow (paramKi (dat.q n) (dat.P n) + dat.m n) k w).drop (paramKi (dat.q n) (dat.P n)) =
+      List.ofFn (unpackPiRand (dat.q n) (dat.m n) (dat.P n) w k) from
+      (BitString.ofFn_ofList (by simp)).symm,
+    execModIdx_eq (dat.q_pos n), Bool.and_eq_true, Bool.and_eq_true,
+    decide_eq_true_eq, decide_eq_true_eq, Fin.ext_iff]
   rfl
 
 /-- Executable table of empirical histogram counts across all tag buckets. -/
@@ -187,9 +165,8 @@ private lemma execPiHatTable_getD {α : Type} {sizeOf : α → ℕ} (dat : SpecF
     (a : α) (w : List Bool) (t : Fin (dat.spec a).P) :
     (execPiHatTable dat a w).getD t.val 0 = piHatNum (dat.spec a)
       (unpackCoins (dat.spec a).q (dat.spec a).m (dat.spec a).P w).piTrials t := by
-  dsimp only [execPiHatTable]
   have ht : t.val < dat.P (sizeOf a) := t.isLt
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range ht]
+  rw [execPiHatTable, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range ht]
   exact execPiHat_eq dat a w t
 
 /-- Executable log-size term computed from an empirical tag histogram count. -/
@@ -216,32 +193,18 @@ private lemma execPiHatTable_getD {α : Type} {sizeOf : α → ℕ} (dat : SpecF
   let lt := execLogTermFromCount q m P (piHatTable.getD t 0)
   dat.isNonTrivial (a, ys) && decide (dat.bWeight (a, t) + (2 * j + 1) * paramB q + 3 ≤ lt)
 
-private lemma execLogTerm_piHatTable_eq {α : Type} {sizeOf : α → ℕ}
-    (dat : SpecFamilyData α sizeOf) (a : α) (w : List Bool) (ys : List Bool × ℕ) :
+private lemma execLogTerm_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
+    (a : α) (w : List Bool) (ys : List Bool × ℕ) :
+    let spec := dat.spec a
     execLogTermFromCount (dat.q (sizeOf a)) (dat.m (sizeOf a)) (dat.P (sizeOf a))
-        ((execPiHatTable dat a w).getD (dat.tagOf (a, ys)) 0) =
-      logTermOfHat (dat.spec a) (piHatNum (dat.spec a)
-        (unpackCoins (dat.spec a).q (dat.spec a).m (dat.spec a).P w).piTrials)
-        ((dat.spec a).tagOf ys) := by
-  have hget := execPiHatTable_getD dat a w ⟨dat.tagOf (a, ys), dat.tagOf_lt a ys⟩
-  rw [show (dat.spec a).tagOf ys = ⟨dat.tagOf (a, ys), dat.tagOf_lt a ys⟩ from rfl, hget]
-  rfl
-
-private lemma execEllNat_eq_aux (L B jv P : ℕ) :
-    L - (B + (2 * jv + 1) * P + 2) =
-      ((L : ℤ) - B - (2 * (jv : ℤ) + 1) * P - 2).toNat := by
-  have hcast : ((B + (2 * jv + 1) * P + 2 : ℕ) : ℤ) =
-      (B : ℤ) + (2 * (jv : ℤ) + 1) * (P : ℤ) + 2 := by
-    push_cast; ring
-  omega
-
-private lemma execIsActive_eq_aux (L B jv P : ℕ) :
-    B + (2 * jv + 1) * P + 3 ≤ L ↔
-      (1 : ℤ) ≤ (L : ℤ) - B - (2 * (jv : ℤ) + 1) * P - 2 := by
-  have hcast : ((B + (2 * jv + 1) * P + 3 : ℕ) : ℤ) =
-      (B : ℤ) + (2 * (jv : ℤ) + 1) * (P : ℤ) + 3 := by
-    push_cast; ring
-  omega
+      ((execPiHatTable dat a w).getD (dat.tagOf (a, ys)) 0) =
+      logTermOfHat spec (piHatNum spec (unpackCoins spec.q spec.m spec.P w).piTrials)
+        (spec.tagOf ys) := by
+  intro spec
+  dsimp only [execLogTermFromCount, logTermOfHat, piTildeNumOfHat]
+  rw [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
+    show dat.P (sizeOf a) = spec.P from rfl, show dat.tagOf (a, ys) = (spec.tagOf ys).val from rfl,
+    execPiHatTable_getD dat a w (spec.tagOf ys)]
 
 private lemma execEllNat_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) (w : List Bool) (ys : List Bool × ℕ) :
@@ -249,27 +212,33 @@ private lemma execEllNat_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyD
     let j := modIdx (paramR_pos spec.hq) c.jCoin
     execEllNat dat a (execPiHatTable dat a w) j.val ys =
       ellNat spec c.piTrials j (spec.tagOf ys) := by
+  intro spec c j
   dsimp only [execEllNat, ellNat, ellNatOfHat, ellOfHat]
-  rw [execLogTerm_piHatTable_eq dat a w ys]
-  have hb : dat.bWeight (a, dat.tagOf (a, ys)) = (dat.spec a).bWeight ((dat.spec a).tagOf ys) := rfl
-  have hq : dat.q (sizeOf a) = (dat.spec a).q := rfl
-  rw [hb]; conv_lhs => rw [hq]
-  exact execEllNat_eq_aux _ _ _ _
+  rw [execLogTerm_eq dat a w ys,
+    show dat.q (sizeOf a) = spec.q from rfl,
+    show dat.bWeight (a, dat.tagOf (a, ys)) = spec.bWeight (spec.tagOf ys) from rfl,
+    show (2 * (j.val : ℤ) + 1) * (paramB spec.q : ℤ) =
+      (((2 * j.val + 1) * paramB spec.q : ℕ) : ℤ) from by simp [Nat.cast_add, Nat.cast_mul]]
+  dsimp only [spec, c]
+  omega
 
 private lemma execIsActive_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) (w : List Bool) (ys : List Bool × ℕ) :
     let spec := dat.spec a; let c := unpackCoins spec.q spec.m spec.P w
     let j := modIdx (paramR_pos spec.hq) c.jCoin
     execIsActive dat a (execPiHatTable dat a w) j.val ys = isActive spec c.piTrials j ys := by
+  intro spec c j
   dsimp only [execIsActive, isActive, isActiveOfHat]
   rw [Bool.eq_iff_iff, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
   dsimp only [ellOfHat]
-  rw [execLogTerm_piHatTable_eq dat a w ys]
-  have hb : dat.bWeight (a, dat.tagOf (a, ys)) = (dat.spec a).bWeight ((dat.spec a).tagOf ys) := rfl
-  have hq : dat.q (sizeOf a) = (dat.spec a).q := rfl
-  have hnt : dat.isNonTrivial (a, ys) = (dat.spec a).isNonTrivial ys := rfl
-  rw [hnt, hb]; conv_lhs => rw [hq]
-  exact and_congr_right fun _ => execIsActive_eq_aux _ _ _ _
+  rw [execLogTerm_eq dat a w ys,
+    show dat.q (sizeOf a) = spec.q from rfl,
+    show dat.isNonTrivial (a, ys) = spec.isNonTrivial ys from rfl,
+    show dat.bWeight (a, dat.tagOf (a, ys)) = spec.bWeight (spec.tagOf ys) from rfl,
+    show (2 * (j.val : ℤ) + 1) * (paramB spec.q : ℤ) =
+      (((2 * j.val + 1) * paramB spec.q : ℕ) : ℤ) from by simp [Nat.cast_add, Nat.cast_mul]]
+  dsimp only [spec, c]
+  exact and_congr_right fun _ => by omega
 
 /-- Executable fixed-width encoder for an active `(query, hashSeed, hashTarget)` triple. -/
 @[expose] def execActiveEntry (q m Ymax Smax L Mtot : ℕ) (ys : List Bool × ℕ)
@@ -427,6 +396,10 @@ structure MsgCtx (α : Type) where
     let muB := (List.range nb).countP (execZB dat ctx m2Bits)
     decide (na * nb + 2 * q * na * nb ≤ 2 * nb * muA + 2 * q * na * muB)
 
+private lemma ofFn_takeBits {k K : ℕ} (hk : k ≤ K) (w : BitString K) :
+    List.ofFn (takeBits hk w) = (List.ofFn w).take k :=
+  List.ext_getElem (by simp [hk]) fun _ _ _ => by simp [takeBits]
+
 private lemma mkMsgCtx_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) {ρ : ℕ} (hρ : coinLen (dat.spec a).q (dat.spec a).m (dat.spec a).P ≤ ρ)
     (w : BitString ρ) :
@@ -436,15 +409,17 @@ private lemma mkMsgCtx_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyDat
       ⟨a, List.ofFn w, execPiHatTable dat a (List.ofFn w),
         (modIdx (paramR_pos spec.hq) c.jCoin).val⟩ := by
   intro spec c
-  have htake : ((List.ofFn w).drop (paramNpi spec.q spec.P * (paramKi spec.q spec.P + spec.m))).take
-      (paramKj spec.q) = List.ofFn (unpackJCoin spec.q spec.m spec.P (List.ofFn w)) := by
-    refine (BitString.ofFn_ofList ?_).symm
-    simp only [List.length_take, List.length_drop, List.length_ofFn]
-    have hρ' : coinLen spec.q spec.m spec.P ≤ ρ := hρ
-    dsimp only [coinLen] at hρ'; omega
   dsimp only [mkMsgCtx]
   rw [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-    show dat.P (sizeOf a) = spec.P from rfl, htake, execModIdx_eq (paramR_pos spec.hq) _]
+    show dat.P (sizeOf a) = spec.P from rfl,
+    show ((List.ofFn w).drop (paramNpi spec.q spec.P * (paramKi spec.q spec.P + spec.m))).take
+        (paramKj spec.q) = List.ofFn (unpackJCoin spec.q spec.m spec.P (List.ofFn w)) from
+      (BitString.ofFn_ofList (by
+        have : coinLen spec.q spec.m spec.P ≤ ρ := hρ
+        simp only [List.length_take, List.length_drop, List.length_ofFn]
+        dsimp only [coinLen] at this
+        omega)).symm,
+    execModIdx_eq (paramR_pos spec.hq)]
   rfl
 
 private lemma unpackARow_rand_eq (spec : InstanceSpec) (w : List Bool)
@@ -467,32 +442,6 @@ private lemma unpackARow_hashTarget_eq (spec : InstanceSpec) (w : List Bool)
       List.ofFn (((unpackCoins spec.q spec.m spec.P w).aTrials aIdx).hashTargets iIdx) :=
   (BitString.ofFn_ofList (by simp [length_listRow])).symm
 
-private lemma take_hashSeeds_eq (spec : InstanceSpec) (c : Coins spec.q spec.m spec.P)
-    (aIdx : Fin (paramNA spec.q)) (iIdx : Fin spec.q) :
-    let j := modIdx (paramR_pos spec.hq) c.jCoin
-    let t := spec.tagOf (spec.Q iIdx (c.aTrials aIdx).rand)
-    (List.ofFn ((c.aTrials aIdx).hashSeeds iIdx)).take
-        (ellNat spec c.piTrials j t + paramMtot spec.q spec.m - 1) =
-      List.ofFn (takeBits (ellNat_seed_le_WH spec c.piTrials j t)
-        ((c.aTrials aIdx).hashSeeds iIdx)) := by
-  intro j t
-  have hle := ellNat_seed_le_WH spec c.piTrials j t
-  have hpos := paramMtot_pos spec.q spec.m
-  exact List.ext_getElem (by simp only [List.length_take, List.length_ofFn]; omega)
-    fun _ _ _ => by simp [takeBits]
-
-private lemma take_hashTargets_eq (spec : InstanceSpec) (c : Coins spec.q spec.m spec.P)
-    (aIdx : Fin (paramNA spec.q)) (iIdx : Fin spec.q) :
-    let j := modIdx (paramR_pos spec.hq) c.jCoin
-    let t := spec.tagOf (spec.Q iIdx (c.aTrials aIdx).rand)
-    (List.ofFn ((c.aTrials aIdx).hashTargets iIdx)).take (ellNat spec c.piTrials j t) =
-      List.ofFn (takeBits (ellNat_le_Wu spec c.piTrials j t)
-        ((c.aTrials aIdx).hashTargets iIdx)) := by
-  intro j t
-  have hle := ellNat_le_Wu spec c.piTrials j t
-  exact List.ext_getElem (by simp only [List.length_take, List.length_ofFn]; omega)
-    fun _ _ _ => by simp [takeBits]
-
 private lemma unpackBRow_parts_eq (spec : InstanceSpec) (w : List Bool)
     (b : Fin (paramNB spec.q)) :
     let c := unpackCoins spec.q spec.m spec.P w
@@ -503,13 +452,13 @@ private lemma unpackBRow_parts_eq (spec : InstanceSpec) (w : List Bool)
   intro c row
   have hlen : row.length = paramKi spec.q spec.P + spec.m + paramWH spec.q spec.m :=
     length_listRow _ _ _
-  have hib : row.take (paramKi spec.q spec.P) = List.ofFn (c.bTrials b).idx :=
-    (BitString.ofFn_ofList (by simp only [List.length_take, hlen]; omega)).symm
-  have hrb : (row.drop (paramKi spec.q spec.P)).take spec.m = List.ofFn (c.bTrials b).rand :=
-    (BitString.ofFn_ofList (by simp only [List.length_take, List.length_drop, hlen]; omega)).symm
-  have hseed : row.drop (paramKi spec.q spec.P + spec.m) = List.ofFn (c.bTrials b).hashSeed :=
-    (BitString.ofFn_ofList (by simp only [List.length_drop, hlen]; omega)).symm
-  exact ⟨by rw [hib, execModIdx_eq], hrb, hseed⟩
+  refine ⟨?_,
+    (BitString.ofFn_ofList (by simp [hlen, Nat.add_assoc])).symm,
+    (BitString.ofFn_ofList (by simp [hlen])).symm⟩
+  rw [← BitString.ofFn_ofList (n := paramKi spec.q spec.P)
+      (word := row.take (paramKi spec.q spec.P)) (by simp [hlen, Nat.add_assoc]),
+    execModIdx_eq]
+  rfl
 
 private lemma execMsgAEntry_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) {ρ : ℕ} (hρ : coinLen (dat.spec a).q (dat.spec a).m (dat.spec a).P ≤ ρ)
@@ -523,24 +472,21 @@ private lemma execMsgAEntry_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFami
   intro spec c
   set aIdx : Fin (paramNA spec.q) := ⟨idx / spec.q, hdiv⟩
   set iIdx : Fin spec.q := ⟨idx % spec.q, Nat.mod_lt _ spec.hq⟩
-  have hrA := unpackARow_rand_eq spec (List.ofFn w) aIdx
-  have hQ : dat.Q (a, iIdx.val, List.ofFn
-      ((unpackCoins spec.q spec.m spec.P (List.ofFn w)).aTrials aIdx).rand) =
-      spec.Q iIdx (c.aTrials aIdx).rand := rfl
   rw [mkMsgCtx_eq dat a hρ w]
-  dsimp only [execMsgAEntry]
-  conv_lhs =>
-    simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-      show dat.P (sizeOf a) = spec.P from rfl, hrA, hQ,
-      show idx / spec.q = aIdx.val from rfl, show idx % spec.q = iIdx.val from rfl]
-  rw [execIsActive_eq dat a (List.ofFn w) (spec.Q iIdx (c.aTrials aIdx).rand),
-    execEllNat_eq dat a (List.ofFn w) (spec.Q iIdx (c.aTrials aIdx).rand)]
-  dsimp only [msg1OfCoins]; split_ifs
-  · dsimp only [execActiveEntry, encodeOpt]
-    rw [unpackARow_hashSeed_eq spec (List.ofFn w) aIdx iIdx,
-      unpackARow_hashTarget_eq spec (List.ofFn w) aIdx iIdx,
-      take_hashSeeds_eq spec c aIdx iIdx, take_hashTargets_eq spec c aIdx iIdx]
-  · rfl
+  dsimp only [execMsgAEntry, msg1OfCoins]
+  simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
+    show dat.P (sizeOf a) = spec.P from rfl,
+    show idx / spec.q = aIdx.val from rfl, show idx % spec.q = iIdx.val from rfl,
+    unpackARow_rand_eq spec (List.ofFn w) aIdx]
+  change (if execIsActive dat a _ _ (spec.Q iIdx (c.aTrials aIdx).rand) = true then _ else _) = _
+  rw [execIsActive_eq dat a (List.ofFn w), execEllNat_eq dat a (List.ofFn w)]
+  split_ifs <;> try rfl
+  dsimp only [execActiveEntry, encodeOpt]
+  rw [unpackARow_hashSeed_eq spec (List.ofFn w) aIdx iIdx,
+    unpackARow_hashTarget_eq spec (List.ofFn w) aIdx iIdx,
+    ← ofFn_takeBits (ellNat_seed_le_WH spec c.piTrials _ _),
+    ← ofFn_takeBits (ellNat_le_Wu spec c.piTrials _ _)]
+  rfl
 
 private lemma execMsgBEntry_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) {ρ : ℕ} (hρ : coinLen (dat.spec a).q (dat.spec a).m (dat.spec a).P ≤ ρ)
@@ -551,44 +497,19 @@ private lemma execMsgBEntry_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFami
       encodeOpt spec.q spec.m (dat.yMax (sizeOf a)) (dat.sMax (sizeOf a))
         ((msg1OfCoins spec c).bActive ⟨b, hb⟩) := by
   intro spec c
-  set bIdx : Fin (paramNB spec.q) := ⟨b, hb⟩
-  obtain ⟨hib, hrb, hseed⟩ := unpackBRow_parts_eq spec (List.ofFn w) bIdx
-  have hQ : dat.Q (a,
-      (modIdx spec.hq ((unpackCoins spec.q spec.m spec.P (List.ofFn w)).bTrials bIdx).idx).val,
-      List.ofFn ((unpackCoins spec.q spec.m spec.P (List.ofFn w)).bTrials bIdx).rand) =
-      spec.Q (modIdx spec.hq (c.bTrials bIdx).idx) (c.bTrials bIdx).rand := rfl
+  obtain ⟨hib, hrb, hseed⟩ := unpackBRow_parts_eq spec (List.ofFn w) ⟨b, hb⟩
   rw [mkMsgCtx_eq dat a hρ w]
-  dsimp only [execMsgBEntry]
-  conv_lhs =>
-    simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-      show dat.P (sizeOf a) = spec.P from rfl, show b = bIdx.val from rfl, hib, hrb, hseed, hQ]
-  rw [execIsActive_eq dat a (List.ofFn w)
-      (spec.Q (modIdx spec.hq (c.bTrials bIdx).idx) (c.bTrials bIdx).rand),
-    execEllNat_eq dat a (List.ofFn w)
-      (spec.Q (modIdx spec.hq (c.bTrials bIdx).idx) (c.bTrials bIdx).rand)]
-  dsimp only [msg1OfCoins]
-  change (if isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-      (spec.Q (modIdx spec.hq (c.bTrials bIdx).idx) (c.bTrials bIdx).rand) = true then _ else _) = _
-  split_ifs
-  · let ysB := spec.Q (modIdx spec.hq (c.bTrials bIdx).idx) (c.bTrials bIdx).rand
-    let L := ellNat spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin) (spec.tagOf ysB)
-    have htakeSeed : (List.ofFn (c.bTrials bIdx).hashSeed).take
-        (L + paramMtot spec.q spec.m - 1) = List.ofFn (takeBits
-        (ellNat_seed_le_WH spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-          (spec.tagOf ysB)) (c.bTrials bIdx).hashSeed) := by
-      have hle := ellNat_seed_le_WH spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-        (spec.tagOf ysB)
-      have hpos := paramMtot_pos spec.q spec.m
-      exact List.ext_getElem (by simp only [List.length_take, List.length_ofFn]; omega)
-        fun _ _ _ => by simp [takeBits]
-    dsimp only [execActiveEntry, encodeOpt]
-    rw [htakeSeed, execEmbedIdxList_eq,
-      (ofFn_embedIdx (modIdx spec.hq (c.bTrials bIdx).idx) (c.bTrials bIdx).rand).symm]
-    change _ ++ _ ++ _ ++ _ ++ _ ++
-      ((toeplitzMulList L (paramMtot spec.q spec.m) (List.ofFn _) (List.ofFn _)).take L ++
-        List.replicate (paramWu spec.q spec.m - _) false) = _
-    rw [toeplitzMulList_eq_ofFn, List.take_of_length_le (by rw [List.length_ofFn])]
-  · rfl
+  dsimp only [execMsgBEntry, msg1OfCoins]
+  simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
+    show dat.P (sizeOf a) = spec.P from rfl, hib, hrb, hseed]
+  change (if execIsActive dat a _ _ (spec.Q (modIdx spec.hq (c.bTrials ⟨b, hb⟩).idx)
+      (c.bTrials ⟨b, hb⟩).rand) = true then _ else _) = _
+  rw [execIsActive_eq dat a (List.ofFn w), execEllNat_eq dat a (List.ofFn w)]
+  split_ifs <;> try rfl
+  dsimp only [execActiveEntry, encodeOpt]
+  rw [← ofFn_takeBits (ellNat_seed_le_WH spec c.piTrials _ _), execEmbedIdxList_eq,
+    ← ofFn_embedIdx, toeplitzMulList_eq_ofFn, List.take_of_length_le (by rw [List.length_ofFn])]
+  rfl
 
 /-- `execMsg` equals `serializeMsg1` on `msg1OfCoins` for any padded coin tape `w`. -/
 lemma execMsg_eq_serializeMsg1 {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
@@ -601,33 +522,30 @@ lemma execMsg_eq_serializeMsg1 {α : Type} {sizeOf : α → ℕ} (dat : SpecFami
   intro spec c
   dsimp only [execMsg, serializeMsg1]
   rw [show dat.q (sizeOf a) = spec.q from rfl, show dat.P (sizeOf a) = spec.P from rfl]
-  congr 1
-  · congr 1
-    · congr 1
-      · rw [mkMsgCtx_eq dat a hρ w]
-        refine List.flatMap_congr fun t ht => ?_
-        have hlt := List.mem_range.mp ht
-        rw [execPiHatTable_getD dat a (List.ofFn w) ⟨t, hlt⟩]
-        simp only [hlt, ↓reduceDIte]
-        exact congrArg (binPadEncode _) rfl
-      · rw [mkMsgCtx_eq dat a hρ w]; rfl
-    · refine List.flatMap_congr fun idx hidx => ?_
-      have hdiv : idx / spec.q < paramNA spec.q :=
-        Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact List.mem_range.mp hidx)
-      simp only [hdiv, ↓reduceDIte]
-      exact execMsgAEntry_eq dat a hρ w idx hdiv
+  refine congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·) ?_
+    (congrArg (binPadEncode _) (congrArg MsgCtx.band (mkMsgCtx_eq dat a hρ w)))) ?_) ?_
+  · rw [mkMsgCtx_eq dat a hρ w]
+    refine List.flatMap_congr fun t ht => ?_
+    rw [execPiHatTable_getD dat a (List.ofFn w) ⟨t, List.mem_range.mp ht⟩,
+      dite_eq_left (List.mem_range.mp ht)]
+    rfl
+  · refine List.flatMap_congr fun idx hidx => ?_
+    have hdiv : idx / spec.q < paramNA spec.q :=
+      Nat.div_lt_of_lt_mul (Nat.mul_comm (paramNA spec.q) spec.q ▸ List.mem_range.mp hidx)
+    rw [dite_eq_left hdiv]
+    exact execMsgAEntry_eq dat a hρ w idx hdiv
   · refine List.flatMap_congr fun b hb => ?_
-    have hblt := List.mem_range.mp hb
-    simp only [hblt, ↓reduceDIte]
-    exact execMsgBEntry_eq dat a hρ w b hblt
+    rw [dite_eq_left (List.mem_range.mp hb)]
+    exact execMsgBEntry_eq dat a hρ w b (List.mem_range.mp hb)
 
-private lemma count_true_ofFn {q : ℕ} (f : Fin q → Bool) :
-    (List.ofFn f).count true = ∑ i : Fin q, (f i).toNat := by
-  induction q with
-  | zero => simp
-  | succ q ih =>
-    rw [List.ofFn_succ, List.count_cons, Fin.sum_univ_succ, ih fun i => f i.succ]
-    cases f 0 <;> simp [Nat.add_comm]
+private lemma execDecodePair_eq (spec : InstanceSpec) (row : List Bool)
+    (hlen : row.length = Nat.clog 2 spec.q + spec.m) :
+    let kq := Nat.clog 2 spec.q
+    let iv := min (2 * spec.q) (binaryValue (row.take kq))
+    let p : Fin spec.q × BitString spec.m :=
+      (if h : iv < spec.q then ⟨iv, h⟩ else ⟨0, spec.hq⟩, BitString.ofList spec.m (row.drop kq))
+    (if iv < spec.q then iv else 0) = p.1.val ∧ row.drop kq = List.ofFn p.2 :=
+  ⟨by split_ifs <;> rfl, (BitString.ofFn_ofList (by simp [hlen])).symm⟩
 
 private lemma execTildeABit_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) {ρ : ℕ} (hρ : coinLen (dat.spec a).q (dat.spec a).m (dat.spec a).P ≤ ρ)
@@ -637,44 +555,26 @@ private lemma execTildeABit_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFami
     execTildeABit dat (mkMsgCtx dat (a, List.ofFn w)) m2 a'.val i.val =
       tildeA spec c (deserializeMsg2 spec.q spec.m spec.hq m2) a' i := by
   intro spec c
-  set decM2 := deserializeMsg2 spec.q spec.m spec.hq m2
-  have hrA := unpackARow_rand_eq spec (List.ofFn w) a'
-  have hQ : dat.Q (a, i.val,
-      List.ofFn ((unpackCoins spec.q spec.m spec.P (List.ofFn w)).aTrials a').rand) =
-      spec.Q i (c.aTrials a').rand := rfl
   rw [mkMsgCtx_eq dat a hρ w]
-  dsimp only [execTildeABit]
-  conv_lhs =>
-    simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-      show dat.P (sizeOf a) = spec.P from rfl, hrA, hQ]
-  rw [execIsActive_eq dat a (List.ofFn w) (spec.Q i (c.aTrials a').rand),
-    execEllNat_eq dat a (List.ofFn w) (spec.Q i (c.aTrials a').rand)]
-  change (if isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-        (spec.Q i (c.aTrials a').rand) = true then _ else _) = _
-  by_cases hact : isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-      (spec.Q i (c.aTrials a').rand) = true
-  · simp only [hact, ↓reduceIte, tildeA]
-    set rowW := listRow (Nat.clog 2 spec.q + spec.m) (a'.val * spec.q + i.val)
-      (m2.drop (paramNA spec.q * spec.q))
-    have hrW : rowW.drop (Nat.clog 2 spec.q) = List.ofFn (decM2.aWit a' i).2 :=
-      (BitString.ofFn_ofList (by simp [rowW, length_listRow])).symm
-    have hiW : (if min (2 * spec.q) (binaryValue (rowW.take (Nat.clog 2 spec.q))) < spec.q then
-          min (2 * spec.q) (binaryValue (rowW.take (Nat.clog 2 spec.q))) else 0) =
-        (decM2.aWit a' i).1.val := by
-      dsimp only [decM2, deserializeMsg2, rowW]; split_ifs <;> simp
+  dsimp only [execTildeABit, tildeA]
+  simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
+    show dat.P (sizeOf a) = spec.P from rfl, unpackARow_rand_eq spec (List.ofFn w) a']
+  change (if execIsActive dat a _ _ (spec.Q i (c.aTrials a').rand) = true then _ else _) = _
+  rw [execIsActive_eq dat a (List.ofFn w), execEllNat_eq dat a (List.ofFn w)]
+  cases isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
+      (spec.Q i (c.aTrials a').rand)
+  · rfl
+  · obtain ⟨hiW, hrW⟩ := execDecodePair_eq spec
+      (listRow (Nat.clog 2 spec.q + spec.m) (a'.val * spec.q + i.val)
+        (m2.drop (paramNA spec.q * spec.q))) (length_listRow ..)
+    simp only [↓reduceIte]
     rw [unpackARow_hashSeed_eq spec (List.ofFn w) a' i,
       unpackARow_hashTarget_eq spec (List.ofFn w) a' i,
-      take_hashSeeds_eq spec c a' i, take_hashTargets_eq spec c a' i,
-      hiW, hrW, execEmbedIdxList_eq,
-      (ofFn_embedIdx (decM2.aWit a' i).1 (decM2.aWit a' i).2).symm]
-    change (_ && decide ((_ : List Bool × ℕ) = _) &&
-      decide (toeplitzMulList _ (paramMtot spec.q spec.m) (List.ofFn _) (List.ofFn _) =
-        (List.ofFn _ : List Bool))) = _
-    rw [toeplitzMulList_eq_ofFn, Bool.eq_iff_iff]
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    rw [List.ofFn_inj]
+      ← ofFn_takeBits (ellNat_seed_le_WH spec c.piTrials _ _),
+      ← ofFn_takeBits (ellNat_le_Wu spec c.piTrials _ _),
+      hiW, hrW, execEmbedIdxList_eq, ← ofFn_embedIdx, toeplitzMulList_eq_ofFn, Bool.eq_iff_iff]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.ofFn_inj]
     rfl
-  · simp only [hact, Bool.false_eq_true, ↓reduceIte, tildeA]; rfl
 
 private lemma execScoreA_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) {ρ : ℕ} (hρ : coinLen (dat.spec a).q (dat.spec a).m (dat.spec a).P ≤ ρ)
@@ -684,20 +584,21 @@ private lemma execScoreA_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyD
       monotoneLinear spec.q (spec.F (c.aTrials a').rand)
         (tildeA spec c (deserializeMsg2 spec.q spec.m spec.hq m2) a') := by
   intro spec c
-  have hrA := unpackARow_rand_eq spec (List.ofFn w) a'
   have hvec : (List.range spec.q).map
       (execTildeABit dat (mkMsgCtx dat (a, List.ofFn w)) m2 a'.val) =
       List.ofFn (tildeA spec c (deserializeMsg2 spec.q spec.m spec.hq m2) a') :=
     List.ext_getElem (by simp) fun i hi _ => by
-      simp only [List.length_map, List.length_range] at hi
-      simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-      exact execTildeABit_eq dat a hρ w m2 a' ⟨i, hi⟩
+      simpa using execTildeABit_eq dat a hρ w m2 a' ⟨i, by simpa using hi⟩
+  have hcnt : ∀ l : List Bool, l.count true = (l.map Bool.toNat).sum := fun l => by
+    induction l with
+    | nil => rfl
+    | cons b l ih => cases b <;> simp [ih, Nat.add_comm]
   rw [mkMsgCtx_eq dat a hρ w] at hvec ⊢
-  dsimp only [execScoreA]
-  conv_lhs =>
-    simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-      show dat.P (sizeOf a) = spec.P from rfl, hrA, hvec]
-  dsimp only [monotoneLinear, SpecFamilyData.spec, spec, c]; rw [count_true_ofFn]
+  dsimp only [execScoreA, monotoneLinear]
+  rw [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
+    show dat.P (sizeOf a) = spec.P from rfl, unpackARow_rand_eq spec (List.ofFn w) a', hvec,
+    hcnt, List.map_ofFn, List.sum_ofFn]
+  rfl
 
 private lemma execZB_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
     (a : α) {ρ : ℕ} (hρ : coinLen (dat.spec a).q (dat.spec a).m (dat.spec a).P ≤ ρ)
@@ -706,37 +607,26 @@ private lemma execZB_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData 
     execZB dat (mkMsgCtx dat (a, List.ofFn w)) m2 b.val =
       zB spec c (deserializeMsg2 spec.q spec.m spec.hq m2) b := by
   intro spec c
-  set decM2 := deserializeMsg2 spec.q spec.m spec.hq m2
   obtain ⟨hib, hrb, _⟩ := unpackBRow_parts_eq spec (List.ofFn w) b
-  have hQ : dat.Q (a,
-      (modIdx spec.hq ((unpackCoins spec.q spec.m spec.P (List.ofFn w)).bTrials b).idx).val,
-      List.ofFn ((unpackCoins spec.q spec.m spec.P (List.ofFn w)).bTrials b).rand) =
-      spec.Q (modIdx spec.hq (c.bTrials b).idx) (c.bTrials b).rand := rfl
   rw [mkMsgCtx_eq dat a hρ w]
-  dsimp only [execZB]
-  conv_lhs =>
-    simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
-      show dat.P (sizeOf a) = spec.P from rfl, hib, hrb, hQ]
-  rw [execIsActive_eq dat a (List.ofFn w)
-      (spec.Q (modIdx spec.hq (c.bTrials b).idx) (c.bTrials b).rand)]
-  change (if isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-        (spec.Q (modIdx spec.hq (c.bTrials b).idx) (c.bTrials b).rand) = true then _ else _) = _
-  by_cases hact : isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
-      (spec.Q (modIdx spec.hq (c.bTrials b).idx) (c.bTrials b).rand) = true
-  · simp only [hact, ↓reduceIte, zB]
-    set bRow := listRow (Nat.clog 2 spec.q + spec.m) b.val
-      ((m2.drop (paramNA spec.q * spec.q)).drop
-        (paramNA spec.q * spec.q * (Nat.clog 2 spec.q + spec.m)))
-    have hrG : bRow.drop (Nat.clog 2 spec.q) = List.ofFn (decM2.bGuess b).2 :=
-      (BitString.ofFn_ofList (by simp [bRow, length_listRow])).symm
-    have hiG : (if min (2 * spec.q) (binaryValue (bRow.take (Nat.clog 2 spec.q))) < spec.q then
-          min (2 * spec.q) (binaryValue (bRow.take (Nat.clog 2 spec.q))) else 0) =
-        (decM2.bGuess b).1.val := by
-      dsimp only [decM2, deserializeMsg2, bRow]; split_ifs <;> simp
+  dsimp only [execZB, zB]
+  simp only [show dat.q (sizeOf a) = spec.q from rfl, show dat.m (sizeOf a) = spec.m from rfl,
+    show dat.P (sizeOf a) = spec.P from rfl, hib, hrb]
+  change (if execIsActive dat a _ _ (spec.Q (modIdx spec.hq (c.bTrials b).idx)
+      (c.bTrials b).rand) = true then _ else _) = _
+  rw [execIsActive_eq dat a (List.ofFn w)]
+  cases isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
+      (spec.Q (modIdx spec.hq (c.bTrials b).idx) (c.bTrials b).rand)
+  · rfl
+  · obtain ⟨hiG, hrG⟩ := execDecodePair_eq spec
+      (listRow (Nat.clog 2 spec.q + spec.m) b.val
+        ((m2.drop (paramNA spec.q * spec.q)).drop
+          (paramNA spec.q * spec.q * (Nat.clog 2 spec.q + spec.m)))) (length_listRow ..)
+    simp only [↓reduceIte]
     rw [hiG, hrG, Bool.eq_iff_iff]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Prod.ext_iff, Fin.ext_iff, List.ofFn_inj]
+    simp only [deserializeMsg2, Bool.and_eq_true, decide_eq_true_eq, Prod.ext_iff, Fin.ext_iff,
+      List.ofFn_inj]
     rfl
-  · simp only [hact, Bool.false_eq_true, ↓reduceIte, zB]; rfl
 
 /-- `execDec` agrees with `verifierAccepts` on serialized `m1 ++ m2`. -/
 lemma execDec_eq_verifierAccepts {α : Type} {sizeOf : α → ℕ} (dat : SpecFamilyData α sizeOf)
@@ -748,28 +638,20 @@ lemma execDec_eq_verifierAccepts {α : Type} {sizeOf : α → ℕ} (dat : SpecFa
       verifierAccepts spec c (deserializeMsg2 spec.q spec.m spec.hq m2) := by
   intro spec c
   set decM2 := deserializeMsg2 spec.q spec.m spec.hq m2
-  dsimp only [execDec]
-  rw [List.drop_left' hm1]
-  have hmuA : (List.range (paramNA spec.q)).foldl
-      (fun acc a' => acc + execScoreA dat (mkMsgCtx dat (a, List.ofFn w)) m2 a') 0 =
-      muANum spec c decM2 :=
-    foldl_range_add_eq_sum_fin_of (paramNA spec.q)
-      (execScoreA dat (mkMsgCtx dat (a, List.ofFn w)) m2)
-      (fun a' => monotoneLinear spec.q (spec.F (c.aTrials a').rand) (tildeA spec c decM2 a'))
-      fun k hk => execScoreA_eq dat a hρ w m2 ⟨k, hk⟩
-  have hmuB : (List.range (paramNB spec.q)).countP
-      (execZB dat (mkMsgCtx dat (a, List.ofFn w)) m2) = muBNum spec c decM2 := by
-    dsimp only [muBNum]
-    have hc : ∑ b : Fin (paramNB spec.q), (zB spec c decM2 b).toNat =
-        #(Finset.univ.filter fun b : Fin (paramNB spec.q) => zB spec c decM2 b = true) := by
-      rw [Finset.card_filter]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      cases zB spec c decM2 b <;> rfl
-    rw [hc, card_filter_fin_eq_countP_range]
-    refine List.countP_congr fun b hb => ?_
-    have hblt := List.mem_range.mp hb; simp only [hblt, ↓reduceDIte]
-    rw [execZB_eq dat a hρ w m2 ⟨b, hblt⟩]
-  conv_lhs => rw [show dat.q (sizeOf a) = spec.q from rfl]
-  rw [hmuA, hmuB]; rfl
+  dsimp only [execDec, verifierAccepts, muANum]
+  rw [List.drop_left' hm1, show dat.q (sizeOf a) = spec.q from rfl,
+    foldl_range_add_eq_sum_fin_of (paramNA spec.q) _
+      (fun k => monotoneLinear spec.q (spec.F (c.aTrials k).rand) (tildeA spec c decM2 k))
+      (fun k hk => execScoreA_eq dat a hρ w m2 ⟨k, hk⟩),
+    show (List.range (paramNB spec.q)).countP (execZB dat (mkMsgCtx dat (a, List.ofFn w)) m2) =
+      muBNum spec c decM2 from by
+      rw [show muBNum spec c decM2 =
+          #(Finset.univ.filter fun b : Fin (paramNB spec.q) => zB spec c decM2 b = true) from by
+        rw [muBNum, Finset.card_filter]
+        exact Finset.sum_congr rfl fun b _ => by cases zB spec c decM2 b <;> rfl,
+        card_filter_fin_eq_countP_range]
+      exact List.countP_congr fun b hb => by
+        simpa [List.mem_range.mp hb] using execZB_eq dat a hρ w m2 ⟨b, List.mem_range.mp hb⟩]
+  rfl
 
 end Cslib.Complexity.PrivateCoinCollapse

@@ -19,9 +19,6 @@ import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Ren–Williams Tower Parameters, Exact-Lagrange Lifting, and GGM Compression
@@ -67,48 +64,28 @@ theorem card_repeat_accept_le {B R : ℕ} (good : (Fin B → Bool) → Bool) {α
       2 ^ (R * B) := by
   classical
   let A : Finset (Fin B → Bool) := univ.filter fun u => good u = true
-  let F : Finset (Fin B → Bool) := univ.filter fun u => good u = false
-  have hdisj : Disjoint A F :=
-    Finset.disjoint_filter.mpr fun _ _ h1 h2 => by
-      rw [h1] at h2
-      cases h2
-  have hunion : A ∪ F = univ := by
-    ext u
-    simp only [A, F, mem_union, mem_filter, mem_univ, true_and, iff_true]
-    cases good u <;> simp
-  have hsum : A.card + F.card = 2 ^ B := by
-    rw [← Finset.card_union_of_disjoint hdisj, hunion, card_univ, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin]
+  have hsum : A.card + (univ.filter fun u : Fin B → Bool => good u = false).card = 2 ^ B := by
+    simpa [A, Bool.not_eq_true] using
+      card_filter_add_card_filter_not (s := (univ : Finset (Fin B → Bool))) (good · = true)
   have hA_le : (A.card : ℝ) ≤ (1 - α) * (2 : ℝ) ^ B := by
-    have hsumR : (A.card : ℝ) + (F.card : ℝ) = (2 : ℝ) ^ B := by exact_mod_cast hsum
+    have : (A.card : ℝ) + ((univ.filter fun u : Fin B → Bool => good u = false).card : ℝ) =
+        (2 : ℝ) ^ B := by exact_mod_cast hsum
     linarith
   have hprod_card :
-      (univ.filter fun U : Fin R → Fin B → Bool => ∀ s, good (U s) = true).card =
-        A.card ^ R := by
-    have heq : (univ.filter fun U : Fin R → Fin B → Bool => ∀ s, good (U s) = true) =
-        Fintype.piFinset fun _ : Fin R => A := by
-      ext U
-      simp [A, Fintype.mem_piFinset]
-    rw [heq, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
-  have hreal : (3 : ℝ) * ((A.card : ℝ) ^ R) ≤ (2 : ℝ) ^ (R * B) := by
-    have h1 : (A.card : ℝ) ^ R ≤ ((1 - α) * (2 : ℝ) ^ B) ^ R :=
-      pow_le_pow_left₀ (Nat.cast_nonneg _) hA_le R
-    rw [mul_pow, ← pow_mul, mul_comm B R] at h1
-    have hbern := Cslib.one_sub_pow_mul_one_add_mul_le_one hα0.le hα1 R
-    have h3 : (3 : ℝ) * (1 - α) ^ R ≤ 1 := by
-      have hpos : 0 ≤ (1 - α) ^ R := pow_nonneg (by linarith) R
-      have : (3 : ℝ) * (1 - α) ^ R ≤ (1 - α) ^ R * (1 + (R : ℝ) * α) := by
-        rw [mul_comm]
-        exact mul_le_mul_of_nonneg_left (by linarith) hpos
-      linarith
-    have h2pos : (0 : ℝ) ≤ (2 : ℝ) ^ (R * B) := by positivity
-    calc (3 : ℝ) * (A.card : ℝ) ^ R
-        ≤ (3 : ℝ) * ((1 - α) ^ R * (2 : ℝ) ^ (R * B)) := by linarith
-      _ = ((3 : ℝ) * (1 - α) ^ R) * (2 : ℝ) ^ (R * B) := by ring
-      _ ≤ 1 * (2 : ℝ) ^ (R * B) := mul_le_mul_of_nonneg_right h3 h2pos
-      _ = (2 : ℝ) ^ (R * B) := one_mul _
+      (univ.filter fun U : Fin R → Fin B → Bool => ∀ s, good (U s) = true).card = A.card ^ R := by
+    rw [show (univ.filter fun U : Fin R → Fin B → Bool => ∀ s, good (U s) = true) =
+        Fintype.piFinset fun _ : Fin R => A from
+          Finset.ext fun U => by simp [A, Fintype.mem_piFinset]]
+    simp
   rw [hprod_card]
-  exact_mod_cast hreal
+  have h1 : (A.card : ℝ) ^ R ≤ (1 - α) ^ R * (2 : ℝ) ^ (R * B) := by
+    simpa only [mul_pow, ← pow_mul, mul_comm B R] using
+      pow_le_pow_left₀ (Nat.cast_nonneg _) hA_le R
+  have hbern := Cslib.one_sub_pow_mul_one_add_mul_le_one hα0.le hα1 R
+  have h3 : (3 : ℝ) * (1 - α) ^ R ≤ 1 := by
+    nlinarith [pow_nonneg (show 0 ≤ 1 - α by linarith) R]
+  exact_mod_cast (by nlinarith [show (0 : ℝ) ≤ (2 : ℝ) ^ (R * B) by positivity] :
+    (3 : ℝ) * (A.card : ℝ) ^ R ≤ (2 : ℝ) ^ (R * B))
 
 /-- **Modular sampling lower bound**: for `0 < p` and `4 * n * p ≤ 2 ^ W`, sampling `n` independent
 `W`-bit words and reducing modulo `p` hits any target set `S ⊆ (ZMod p)^n` with at least `3 / 4`
@@ -121,117 +98,62 @@ theorem card_mod_lower_bound {p n W : ℕ} [NeZero p] (hW : 4 * n * p ≤ 2 ^ W)
   classical
   have hp : 0 < p := Nat.pos_of_ne_zero (NeZero.ne p)
   set q := 2 ^ W / p
-  set r := 2 ^ W % p
-  have hdiv : q * p + r = 2 ^ W := by
-    have := Nat.div_add_mod (2 ^ W) p
-    dsimp only [q, r]
-    linarith
-  have hr_lt : r < p := Nat.mod_lt _ hp
-  -- For each `a : ZMod p`, at least `q` words in `Fin W → Bool` reduce to `a`.
   have hfiber (a : ZMod p) :
       q ≤ (univ.filter fun u : Fin W → Bool =>
         ((BitString.equivFin W u : ℕ) : ZMod p) = a).card := by
-    let f : Fin q → (Fin W → Bool) := fun k =>
-      (BitString.equivFin W).symm ⟨k.val * p + a.val, by
-        have hk : k.val + 1 ≤ q := k.isLt
-        have hm := Nat.mul_le_mul_right p hk
-        rw [Nat.add_one_mul] at hm
-        have ha : a.val < p := ZMod.val_lt a
+    have hdiv : p * q + 2 ^ W % p = 2 ^ W := Nat.div_add_mod (2 ^ W) p
+    let f : Fin q → Fin W → Bool := fun k => (BitString.equivFin W).symm
+      ⟨k.val * p + a.val, by
+        have hmul := Nat.mul_le_mul_right p k.isLt
+        rw [Nat.add_one_mul, Nat.mul_comm q p] at hmul
+        have := ZMod.val_lt a
         omega⟩
-    have hf_inj : Function.Injective f := fun k₁ k₂ h => by
-      have h1 := (BitString.equivFin W).symm.injective h
-      have h2 : k₁.val * p + a.val = k₂.val * p + a.val := congrArg Fin.val h1
-      have h3 : k₁.val * p = k₂.val * p := Nat.add_right_cancel h2
-      exact Fin.ext (Nat.eq_of_mul_eq_mul_right hp h3)
-    have hf_mem : ∀ k : Fin q,
-        f k ∈ univ.filter fun u : Fin W → Bool => ((BitString.equivFin W u : ℕ) : ZMod p) = a := by
-      intro k
-      simp only [mem_filter, mem_univ, true_and, f, Equiv.apply_symm_apply]
-      push_cast
-      simp
-    calc q = (univ.image f).card := by
-          rw [card_image_of_injective _ hf_inj, card_univ, Fintype.card_fin]
-      _ ≤ _ := card_le_card fun u hu => by
-          obtain ⟨k, _, rfl⟩ := mem_image.mp hu
-          exact hf_mem k
-  -- For each `z : Fin n → ZMod p`, at least `q ^ n` tuples `U` reduce to `z`.
-  have htuple (z : Fin n → ZMod p) :
-      q ^ n ≤ (univ.filter fun U : Fin n → Fin W → Bool =>
-        (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) = z).card := by
-    have hpi : (univ.filter fun U : Fin n → Fin W → Bool =>
-        (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) = z) =
-        Fintype.piFinset fun i : Fin n =>
-          univ.filter fun u : Fin W → Bool => ((BitString.equivFin W u : ℕ) : ZMod p) = z i := by
-      ext U
-      simp [Fintype.mem_piFinset, funext_iff]
-    rw [hpi, Fintype.card_piFinset]
-    calc q ^ n = ∏ _i : Fin n, q := by rw [prod_const, card_univ, Fintype.card_fin]
-      _ ≤ _ := by
-          gcongr
-          exact hfiber _
-  -- Sum over `z ∈ S`: `S.card * q ^ n ≤ card`
+    simpa using (card_image_of_injective (f := f) univ fun k₁ k₂ h =>
+      Fin.ext (Nat.eq_of_mul_eq_mul_right hp (Nat.add_right_cancel
+        (congrArg Fin.val ((BitString.equivFin W).symm.injective h))))).symm.trans_le
+      (card_le_card (image_subset_iff.mpr fun k _ => by simp [f]))
   have hcard_nat : S.card * q ^ n ≤
       (univ.filter fun U : Fin n → Fin W → Bool =>
         (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) ∈ S).card := by
-    have hbi := Finset.card_biUnion (s := S)
-      (t := fun z => univ.filter fun U : Fin n → Fin W → Bool =>
-        (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) = z)
-      (fun z₁ _ z₂ _ hne => Finset.disjoint_filter.mpr fun U _ h1 h2 => hne (h1.symm.trans h2))
-    have hsub : S.biUnion (fun z => univ.filter fun U : Fin n → Fin W → Bool =>
+    rw [← Finset.sum_card_fiberwise_eq_card_filter]
+    refine (by rw [sum_const, smul_eq_mul] : S.card * q ^ n = ∑ _z ∈ S, q ^ n).trans_le
+      (sum_le_sum fun z _ => ?_)
+    rw [show (univ.filter fun U : Fin n → Fin W → Bool =>
         (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) = z) =
-        univ.filter fun U : Fin n → Fin W → Bool =>
-          (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) ∈ S := by
-      ext U
-      simp
-    rw [← hsub, hbi]
-    calc S.card * q ^ n = ∑ _z ∈ S, q ^ n := by rw [sum_const, smul_eq_mul]
-      _ ≤ _ := sum_le_sum fun z _ => htuple z
-  -- Bound `(q * p / 2^W) ^ n ≥ 3 / 4` via Bernoulli!
-  have h2Wpos : (0 : ℝ) < (2 : ℝ) ^ W := by positivity
-  have hpR : (0 : ℝ) < (p : ℝ) := by exact_mod_cast hp
-  have hqp : (1 - (p : ℝ) / (2 : ℝ) ^ W) ≤ ((q : ℝ) * (p : ℝ)) / (2 : ℝ) ^ W := by
-    rw [le_div_iff₀ h2Wpos]
-    have hdivR : (q : ℝ) * (p : ℝ) + (r : ℝ) = (2 : ℝ) ^ W := by exact_mod_cast hdiv
-    have hrR : (r : ℝ) ≤ (p : ℝ) := by exact_mod_cast hr_lt.le
-    have h1 : (1 - (p : ℝ) / (2 : ℝ) ^ W) * (2 : ℝ) ^ W = (2 : ℝ) ^ W - (p : ℝ) := by
-      field_simp
-    linarith
+        Fintype.piFinset fun i : Fin n =>
+          univ.filter fun u : Fin W → Bool => ((BitString.equivFin W u : ℕ) : ZMod p) = z i
+        from Finset.ext fun U => by simp [Fintype.mem_piFinset, funext_iff],
+      Fintype.card_piFinset]
+    exact (by simp : q ^ n = ∏ _i : Fin n, q).trans_le (by
+      gcongr
+      exact hfiber _)
   have hpow_lb : (3 / 4 : ℝ) ≤ (((q : ℝ) * (p : ℝ)) / (2 : ℝ) ^ W) ^ n := by
     rcases n with _ | n
     · norm_num
-    · have hnp : 4 * ((n + 1 : ℕ) : ℝ) * (p : ℝ) ≤ (2 : ℝ) ^ W := by exact_mod_cast hW
-      have hn1 : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos n
-      have hx1 : (p : ℝ) / (2 : ℝ) ^ W ≤ 1 := by
-        rw [div_le_one h2Wpos]
-        exact (le_mul_of_one_le_left (Nat.cast_nonneg p) (by linarith)).trans hnp
-      have h34 : (3 / 4 : ℝ) ≤ 1 - ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / (2 : ℝ) ^ W) := by
-        have h1 : ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / (2 : ℝ) ^ W) ≤ 1 / 4 := by
-          rw [← mul_div_assoc, div_le_iff₀ h2Wpos]
-          linarith
-        linarith
-      have hbern : 1 - ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / (2 : ℝ) ^ W) ≤
-          (1 - (p : ℝ) / (2 : ℝ) ^ W) ^ (n + 1) := by
-        simpa [sub_eq_add_neg, mul_neg] using
-          one_add_mul_le_pow (a := -((p : ℝ) / (2 : ℝ) ^ W)) (by linarith) (n + 1)
-      exact h34.trans (hbern.trans (pow_le_pow_left₀ (by linarith) hqp (n + 1)))
-  have hcardR : (S.card : ℝ) * (q : ℝ) ^ n ≤
-      ((univ.filter fun U : Fin n → Fin W → Bool =>
-        (fun i => ((BitString.equivFin W (U i) : ℕ) : ZMod p)) ∈ S).card : ℝ) := by
-    exact_mod_cast hcard_nat
-  have h2nW : (2 : ℝ) ^ (n * W) = ((2 : ℝ) ^ W) ^ n := by rw [mul_comm n W, pow_mul]
-  have halg : (((q : ℝ) * (p : ℝ)) / (2 : ℝ) ^ W) ^ n * ((S.card : ℝ) / (p : ℝ) ^ n) *
-      (2 : ℝ) ^ (n * W) = (S.card : ℝ) * (q : ℝ) ^ n := by
-    rw [h2nW, div_pow, mul_pow]
-    have hp_ne : (p : ℝ) ^ n ≠ 0 := by positivity
-    have h2_ne : ((2 : ℝ) ^ W) ^ n ≠ 0 := by positivity
-    field_simp
+    · have h2W : (0 : ℝ) < (2 : ℝ) ^ W := by positivity
+      have hx : ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / 2 ^ W) ≤ 1 / 4 := by
+        rw [← mul_div_assoc, div_le_iff₀ h2W]
+        linarith [show 4 * ((n + 1 : ℕ) : ℝ) * p ≤ (2 : ℝ) ^ W by exact_mod_cast hW]
+      have hqp : 1 - (p : ℝ) / 2 ^ W ≤ ((q : ℝ) * p) / 2 ^ W := by
+        rw [le_div_iff₀ h2W, sub_mul, one_mul, div_mul_cancel₀ _ h2W.ne']
+        linarith [show (p : ℝ) * q + (2 ^ W % p : ℕ) = (2 : ℝ) ^ W by
+            exact_mod_cast Nat.div_add_mod (2 ^ W) p,
+          show ((2 ^ W % p : ℕ) : ℝ) ≤ p by exact_mod_cast (Nat.mod_lt (2 ^ W) hp).le]
+      have hx1 : (p : ℝ) / 2 ^ W ≤ 1 := by
+        nlinarith [show (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) by exact_mod_cast Nat.succ_pos n]
+      calc (3 / 4 : ℝ) ≤ 1 - ((n + 1 : ℕ) : ℝ) * ((p : ℝ) / 2 ^ W) := by linarith
+        _ ≤ (1 - (p : ℝ) / 2 ^ W) ^ (n + 1) := by
+            simpa [sub_eq_add_neg, mul_neg] using
+              one_add_mul_le_pow (a := -((p : ℝ) / 2 ^ W)) (by linarith) (n + 1)
+        _ ≤ (((q : ℝ) * p) / 2 ^ W) ^ (n + 1) := pow_le_pow_left₀ (by linarith) hqp _
   calc (3 / 4 : ℝ) * ((S.card : ℝ) / (p : ℝ) ^ n) * (2 : ℝ) ^ (n * W)
       ≤ (((q : ℝ) * (p : ℝ)) / (2 : ℝ) ^ W) ^ n * ((S.card : ℝ) / (p : ℝ) ^ n) *
-          (2 : ℝ) ^ (n * W) := by
-        have hnn : 0 ≤ ((S.card : ℝ) / (p : ℝ) ^ n) * (2 : ℝ) ^ (n * W) := by positivity
-        simpa only [mul_assoc] using mul_le_mul_of_nonneg_right hpow_lb hnn
-    _ = (S.card : ℝ) * (q : ℝ) ^ n := halg
-    _ ≤ _ := hcardR
+          (2 : ℝ) ^ (n * W) := by gcongr
+    _ = (S.card : ℝ) * (q : ℝ) ^ n := by
+        have hpR : (0 : ℝ) < p := by exact_mod_cast hp
+        rw [mul_comm n W, pow_mul, div_pow, mul_pow]
+        field_simp
+    _ ≤ _ := by exact_mod_cast hcard_nat
 
 /-- Bertrand prime strictly above `max B 1`, delegating to `Cslib.bertrandPrime`. -/
 def rwBertrandPrime (B : ℕ) : ℕ :=
@@ -328,71 +250,34 @@ half-size `NNext`. -/
 @[expose] def rwProofBits (gp : RWGridParams) : ℕ :=
   2 * gp.m * gp.w + 2 * gp.e
 
-private theorem rwPrimeBound_le_pow_eight {h m : ℕ} (hm : m ≤ h) (hh : 4000 ≤ h) :
-    rwPrimeBound h m ≤ h ^ 8 := by
-  unfold rwPrimeBound
-  have h2m : (2 * m) ^ 3 ≤ (2 * h) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-  have h4h : (4 * h + 1) ^ 3 ≤ (5 * h) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-  have hprod : 400 * (2 * m) ^ 3 * (4 * h + 1) ^ 3 ≤ 400000 * h ^ 6 := by
-    have hmul := Nat.mul_le_mul h2m h4h
-    calc 400 * (2 * m) ^ 3 * (4 * h + 1) ^ 3
-        = 400 * ((2 * m) ^ 3 * (4 * h + 1) ^ 3) := by ring
-      _ ≤ 400 * ((2 * h) ^ 3 * (5 * h) ^ 3) := Nat.mul_le_mul_left 400 hmul
-      _ = 400000 * h ^ 6 := by ring
-  have h400k : 400000 + 4 + 10 ≤ h ^ 2 :=
-    Nat.le_trans (by norm_num) (Nat.pow_le_pow_left hh 2)
-  have hh6 : 1 ≤ h ^ 6 := Nat.one_le_pow 6 h (by omega)
-  have hh1 : h ≤ h ^ 6 := Nat.le_self_pow (by decide) h
-  calc 400 * (2 * m) ^ 3 * (4 * h + 1) ^ 3 + 4 * h + 10
-      ≤ 400000 * h ^ 6 + 4 * h ^ 6 + 10 * h ^ 6 := by omega
-    _ = (400000 + 4 + 10) * h ^ 6 := by ring
-    _ ≤ h ^ 2 * h ^ 6 := Nat.mul_le_mul_right _ h400k
-    _ = h ^ 8 := by ring
-
 private theorem rwBertrandPrime_size_le {e m : ℕ} (hm : m ≤ 2 ^ e) (he : 12 ≤ e) :
     (rwBertrandPrime (rwPrimeBound (2 ^ e) m)).size ≤ 9 * e := by
   set h := 2 ^ e
-  set B := rwPrimeBound h m
-  have hh_ge : 4000 ≤ h := by
-    have h12 : 2 ^ 12 ≤ h := Nat.pow_le_pow_right two_pos he
+  have hh : 4000 ≤ h := (by decide : 4000 ≤ 2 ^ 12).trans (Nat.pow_le_pow_right two_pos he)
+  have hB : rwPrimeBound h m ≤ h ^ 8 := by
+    unfold rwPrimeBound
+    have hprod : 400 * (2 * m) ^ 3 * (4 * h + 1) ^ 3 ≤ 400000 * h ^ 6 := by
+      rw [Nat.mul_assoc]
+      exact (Nat.mul_le_mul_left 400
+        (Nat.mul_le_mul (Nat.pow_le_pow_left (by omega : 2 * m ≤ 2 * h) 3)
+        (Nat.pow_le_pow_left (by omega : 4 * h + 1 ≤ 5 * h) 3))).trans_eq (by ring)
+    have h6 : h ≤ h ^ 6 := Nat.le_self_pow (by decide) h
+    have hsq : 400014 * h ^ 6 ≤ h ^ 8 :=
+      (Nat.mul_le_mul_right _ ((by decide : 400014 ≤ 4000 ^ 2).trans
+        (Nat.pow_le_pow_left hh 2))).trans_eq (by ring)
     omega
-  have hB_le : B ≤ h ^ 8 := rwPrimeBound_le_pow_eight hm hh_ge
-  obtain ⟨-, -, hp2B⟩ := rwBertrandPrime_spec B
-  have hB1 : max B 1 = B := Nat.max_eq_left (by
-    unfold B rwPrimeBound
-    omega)
-  rw [hB1] at hp2B
-  have h2h : 2 * h ^ 8 < h ^ 9 := by
-    rw [show h ^ 9 = h * h ^ 8 from pow_succ' h 8]
-    exact Nat.mul_lt_mul_of_pos_right (by omega) (Nat.pow_pos (by omega))
-  have hh9 : h ^ 9 = 2 ^ (9 * e) := by
+  obtain ⟨-, -, hp⟩ := rwBertrandPrime_spec (rwPrimeBound h m)
+  have hB1 : 1 ≤ rwPrimeBound h m := Nat.le_add_left _ _ |>.trans' (by decide : 1 ≤ 10)
+  rw [Nat.max_eq_left hB1] at hp
+  have hh9 : 2 ^ (9 * e) = h * h ^ 8 := by
     dsimp only [h]
-    rw [← pow_mul, mul_comm]
-  exact Nat.size_le.2 (by omega)
+    rw [← pow_succ', ← pow_mul, mul_comm]
+  exact Nat.size_le.2 (by nlinarith [Nat.pow_pos (show 0 < h by omega) (n := 8)])
 
 /-- Every tower level's prime bit-width `w_r = p_r.size` is positive. -/
 theorem rwGridParams_w_pos (n₀ r : ℕ) : 1 ≤ (rwGridParams n₀ r).w := by
-  cases r with
-  | zero =>
-    dsimp only [rwGridParams, rwBaseGridParams]
+  cases r <;> dsimp only [rwGridParams, rwBaseGridParams, rwNextGridParams] <;>
     exact Nat.size_pos.2 (rwBertrandPrime_spec _).1.pos
-  | succ r' =>
-    dsimp only [rwGridParams, rwNextGridParams]
-    exact Nat.size_pos.2 (rwBertrandPrime_spec _).1.pos
-
-/-- The next-level log grid side `e` is at least `nNext`. -/
-private theorem rwNextGridParams_le_e (prev : RWGridParams) (nNext NNext : ℕ) :
-    nNext ≤ (rwNextGridParams prev nNext NNext).e := by
-  dsimp only [rwNextGridParams]
-  set wPrev := max prev.w 1
-  have hwPrev_pos : 0 < wPrev := by
-    dsimp only [wPrev]
-    omega
-  have hdm := Nat.div_add_mod (nNext + wPrev - 1) wPrev
-  have hlt := Nat.mod_lt (nNext + wPrev - 1) hwPrev_pos
-  have hcomm : wPrev * ((nNext + wPrev - 1) / wPrev) =
-      ((nNext + wPrev - 1) / wPrev) * wPrev := Nat.mul_comm _ _
-  omega
 
 /-- The next-level log grid side `e` is at most `2 * nNext` whenever `max prev.w 1 ≤ nNext`. -/
 theorem rwNextGridParams_e_le (prev : RWGridParams) {nNext NNext : ℕ}
@@ -410,15 +295,11 @@ theorem rwNextGridParams_m_mul_e_le (prev : RWGridParams) (nNext NNext : ℕ) :
   dsimp only [rwNextGridParams]
   set wPrev := max prev.w 1
   set qStep := (nNext + wPrev - 1) / wPrev
-  have hdiv : ((2 * prev.m + qStep - 1) / qStep) * qStep ≤ 2 * prev.m + qStep - 1 :=
-    Nat.div_mul_le_self _ qStep
+  have hdiv := Nat.div_mul_le_self (2 * prev.m + qStep - 1) qStep
   have h1 : (1 + (2 * prev.m + qStep - 1) / qStep) * qStep ≤ 2 * prev.m + 2 * qStep := by
     rw [Nat.add_mul, Nat.one_mul]
     omega
-  calc (1 + (2 * prev.m + qStep - 1) / qStep) * (qStep * wPrev)
-      = ((1 + (2 * prev.m + qStep - 1) / qStep) * qStep) * wPrev := by ring
-    _ ≤ (2 * prev.m + 2 * qStep) * wPrev := Nat.mul_le_mul_right wPrev h1
-    _ = 2 * prev.m * wPrev + 2 * (qStep * wPrev) := by ring
+  nlinarith [Nat.mul_le_mul_right wPrev h1]
 
 /-- Key arithmetic invariants of `rwGridParams n₀ r` for `n₀ ≥ 16` and `r ≤ n₀`. -/
 theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
@@ -435,118 +316,68 @@ theorem rwGridParams_invariants {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
   | zero =>
     intro _
     dsimp only [rwGridParams, rwBaseGridParams]
-    set N₀ := rwHalf n₀ 0
-    have hN₀ : N₀ = 2 ^ (n₀ - 1) := by simp [N₀, rwHalf, rwLen]
-    have h2N : 2 * N₀ = 2 ^ n₀ := by
-      rw [hN₀, ← pow_succ', Nat.sub_add_cancel (by omega)]
+    have h2N : 2 * rwHalf n₀ 0 = 2 ^ n₀ := by
+      rw [rwHalf, rwLen, pow_zero, one_mul, ← pow_succ', Nat.sub_add_cancel (by omega)]
+    have hlt : n₀ - 1 < rwHalf n₀ 0 := by
+      simpa [rwHalf, rwLen] using Nat.lt_two_pow_self (n := n₀ - 1)
     set e := n₀ + 2
-    set h := 2 ^ e
-    set m := (2 * N₀ + e - 1) / e
-    set B := rwPrimeBound h m
-    set p := rwBertrandPrime B
-    obtain ⟨hp, hBp, -⟩ := rwBertrandPrime_spec B
-    have h2n_ge : n₀ + 2 ≤ 2 ^ n₀ :=
-      Nat.le_induction (by norm_num) (fun k hk ih => by
-        rw [pow_succ]
-        omega) n₀ (by omega : 4 ≤ n₀)
-    have hm1 : 1 ≤ m := (Nat.le_div_iff_mul_le (by omega : 0 < e)).2 (by omega)
-    have hm_le_M : m ≤ 2 ^ n₀ := by
-      refine Nat.div_le_of_le_mul ?_
-      have : 2 * 2 ^ n₀ ≤ e * 2 ^ n₀ := Nat.mul_le_mul_right _ (by omega)
-      omega
-    have hh_eq : h = 4 * 2 ^ n₀ := by
-      dsimp only [h, e]
-      rw [pow_add]
-      ring
-    have hm_le_h : m ≤ h := by omega
-    have hw_le_9e : p.size ≤ 9 * e := rwBertrandPrime_size_le hm_le_h (by omega)
-    have hmw : 2 * m * p.size ≤ 24 ^ (0 + 1) * 2 ^ n₀ + 120 * rwBeta ^ 0 * n₀ := by
-      have hme : m * e ≤ 2 ^ n₀ + e := by
-        have h1 : m * e ≤ 2 * N₀ + e - 1 := Nat.div_mul_le_self _ e
-        omega
-      have h2m_e : 2 * m * p.size ≤ 18 * (m * e) := by
-        have := Nat.mul_le_mul_left (2 * m) hw_le_9e
-        linarith
-      calc 2 * m * p.size ≤ 18 * (m * e) := h2m_e
-        _ ≤ 18 * (2 ^ n₀ + e) := Nat.mul_le_mul_left 18 hme
-        _ ≤ 24 ^ (0 + 1) * 2 ^ n₀ + 120 * rwBeta ^ 0 * n₀ := by
-          dsimp only [e]
-          simp only [zero_add, pow_one, pow_zero, mul_one]
-          omega
-    exact ⟨by simp [rwLen], rfl, hp, hBp, by omega, by omega, hm1, hm_le_h, by omega, hmw⟩
+    set m := (2 * rwHalf n₀ 0 + e - 1) / e
+    obtain ⟨hp, hBp, -⟩ := rwBertrandPrime_spec (rwPrimeBound (2 ^ e) m)
+    have hh_eq : 2 ^ e = 4 * 2 ^ n₀ := by
+      rw [show e = n₀ + 2 from rfl, pow_add, show 2 ^ 2 = 4 from rfl, mul_comm]
+    have hm_le_h : m ≤ 2 ^ e := (Nat.div_le_self _ _).trans (by omega)
+    have hw := rwBertrandPrime_size_le hm_le_h (by omega)
+    have hdiv : m * e ≤ 2 * rwHalf n₀ 0 + e - 1 := Nat.div_mul_le_self _ e
+    have hme : m * e ≤ 2 ^ n₀ + e := by omega
+    refine ⟨by simp [rwLen], rfl, hp, hBp, by omega, by omega, Nat.div_pos (by omega) (by omega),
+      hm_le_h, hw.trans (Nat.le_succ _), ?_⟩
+    simp only [zero_add, pow_one, pow_zero, mul_one]
+    linarith [Nat.mul_le_mul_left (2 * m) hw, show e = n₀ + 2 from rfl]
   | succ r ih =>
     intro hr
     set prev := rwGridParams n₀ r
     obtain ⟨hn_p, -, -, -, -, he_hi_p, -, -, hw_p, hmw_p⟩ := ih (by omega)
     set nNext := rwLen n₀ (r + 1)
-    set NNext := rwHalf n₀ (r + 1)
-    set gp := rwNextGridParams prev nNext NNext
-    have hprev_ge : 16 ≤ prev.n := hn_p ▸ hn₀.trans (rwLen_ge_self n₀ r)
-    have hnNext_eq : nNext = 128 * prev.n := by
-      rw [hn_p]
-      exact rwLen_succ n₀ r
-    have hwPrev_eq : max prev.w 1 = prev.w := Nat.max_eq_left (rwGridParams_w_pos n₀ r)
-    have he_lo : nNext ≤ gp.e := rwNextGridParams_le_e prev nNext NNext
-    have he_hi : gp.e ≤ 2 * nNext := rwNextGridParams_e_le prev (by omega)
-    have hm_mul_e : gp.m * gp.e ≤ 2 * prev.m * prev.w + 2 * gp.e := by
-      simpa only [hwPrev_eq] using rwNextGridParams_m_mul_e_le prev nNext NNext
-    have h24_le : 24 ^ (r + 1) * 2 ^ n₀ ≤ 2 ^ nNext := by
-      have h1 : 24 ^ (r + 1) ≤ (2 ^ 5) ^ (r + 1) := Nat.pow_le_pow_left (by decide) (r + 1)
-      have h2 : (2 ^ 5) ^ (r + 1) * 2 ^ n₀ = 2 ^ (5 * (r + 1) + n₀) := by
-        rw [← pow_mul, ← pow_add]
-      have h3 : 5 * (r + 1) + n₀ ≤ nNext := by
-        have hpow : r + 1 ≤ 128 ^ (r + 1) :=
-          Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by decide) (r + 1))
-        have h128 : 128 ≤ 128 ^ (r + 1) := by
-          simpa using Nat.pow_le_pow_right (by decide : 1 ≤ 128) (Nat.succ_pos r)
-        have hmul1 := Nat.mul_le_mul_left 5 hpow
-        have hmul2 := Nat.mul_le_mul_right (n₀ - 5) h128
-        calc 5 * (r + 1) + n₀ ≤ 128 ^ (r + 1) * 5 + 128 ^ (r + 1) * (n₀ - 5) := by omega
-          _ = nNext := by
-            rw [← Nat.mul_add, Nat.add_sub_cancel' (by omega)]
-            rfl
-      exact (Nat.mul_le_mul_right _ h1).trans (h2.symm ▸ Nat.pow_le_pow_right two_pos h3)
-    have h120_le : 120 * rwBeta ^ r * n₀ ≤ 2 ^ nNext := by
-      have h1 : 120 * rwBeta ^ r * n₀ ≤ nNext := by
-        have hn_eq : nNext = 128 * (rwBeta ^ r * n₀) := rwLen_succ n₀ r
-        rw [Nat.mul_assoc]
-        omega
-      exact h1.trans Nat.lt_two_pow_self.le
-    have hm_le_h : gp.m ≤ 2 ^ gp.e := by
-      have h2n_le_h : 2 ^ nNext ≤ 2 ^ gp.e := Nat.pow_le_pow_right two_pos he_lo
-      have hme3 : gp.m * 16 ≤ 4 * 2 ^ gp.e + 2 * gp.e := by
-        have h16 : gp.m * 16 ≤ gp.m * gp.e := Nat.mul_le_mul_left gp.m (by omega)
-        omega
-      have he_lt_h : gp.e ≤ 2 ^ gp.e := Nat.lt_two_pow_self.le
-      omega
-    have hp_spec : gp.p.Prime ∧ rwPrimeBound (2 ^ gp.e) gp.m < gp.p := by
+    set gp := rwNextGridParams prev nNext (rwHalf n₀ (r + 1))
+    have hprev_ge : n₀ ≤ prev.n := hn_p ▸ rwLen_ge_self n₀ r
+    have hnNext_eq : nNext = 128 * prev.n := hn_p ▸ rwLen_succ n₀ r
+    have he_lo : nNext ≤ gp.e := by
       dsimp only [gp, rwNextGridParams]
-      exact ⟨(rwBertrandPrime_spec _).1, (rwBertrandPrime_spec _).2.1⟩
-    have hw_le_9e : gp.w ≤ 9 * gp.e := by
+      have hdm := Nat.div_add_mod (nNext + max prev.w 1 - 1) (max prev.w 1)
+      have hlt := Nat.mod_lt (nNext + max prev.w 1 - 1) (by omega : 0 < max prev.w 1)
+      rw [Nat.mul_comm] at hdm
+      omega
+    have he_hi : gp.e ≤ 2 * nNext := rwNextGridParams_e_le prev (by omega)
+    have hm_mul_e : gp.m * gp.e ≤ 2 * prev.m * prev.w + 2 * gp.e :=
+      Nat.max_eq_left (rwGridParams_w_pos n₀ r) ▸
+        rwNextGridParams_m_mul_e_le prev nNext (rwHalf n₀ (r + 1))
+    have hm_le_h : gp.m ≤ 2 ^ gp.e := by
+      have h24 : 24 ^ (r + 1) * 2 ^ n₀ ≤ 2 ^ nNext :=
+        (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide : 24 ≤ 2 ^ 5) _)).trans <| by
+          rw [← pow_mul, ← pow_add]
+          exact Nat.pow_le_pow_right two_pos (by omega)
+      have h120 : 120 * rwBeta ^ r * n₀ ≤ 2 ^ nNext :=
+        (by nlinarith [show nNext = 128 * (rwBeta ^ r * n₀) from rwLen_succ n₀ r] : _ ≤ nNext).trans
+          Nat.lt_two_pow_self.le
+      have := Nat.pow_le_pow_right two_pos he_lo
+      have := Nat.mul_le_mul_left gp.m (by omega : 16 ≤ gp.e)
+      have := Nat.lt_two_pow_self (n := gp.e)
+      omega
+    obtain ⟨hp1, hp2, hw_le_9e⟩ :
+        gp.p.Prime ∧ rwPrimeBound (2 ^ gp.e) gp.m < gp.p ∧ gp.w ≤ 9 * gp.e := by
       have he12 : 12 ≤ gp.e := by omega
       dsimp only [gp, rwNextGridParams] at hm_le_h he12 ⊢
-      exact rwBertrandPrime_size_le hm_le_h he12
-    have hmw_next :
-        2 * gp.m * gp.w ≤ 24 ^ (r + 1 + 1) * 2 ^ n₀ + 120 * rwBeta ^ (r + 1) * n₀ := by
-      have h1 : 2 * gp.m * gp.w ≤ 18 * (gp.m * gp.e) :=
-        calc 2 * gp.m * gp.w ≤ 2 * gp.m * (9 * gp.e) := Nat.mul_le_mul_left (2 * gp.m) hw_le_9e
-          _ = 18 * (gp.m * gp.e) := by ring
-      have hbp : rwBeta ^ (r + 1) = 128 * rwBeta ^ r := by
-        rw [pow_succ']
-        rfl
-      have h6 : 18 * (120 * rwBeta ^ r * n₀) + 72 * (rwBeta ^ (r + 1) * n₀) ≤
-          120 * rwBeta ^ (r + 1) * n₀ := by
-        rw [hbp]
-        ring_nf
-        omega
-      have h7 : 18 * (24 ^ (r + 1) * 2 ^ n₀) ≤ 24 ^ (r + 1 + 1) * 2 ^ n₀ := by
-        rw [pow_succ']
-        ring_nf
-        omega
-      have hn_def : nNext = rwBeta ^ (r + 1) * n₀ := rfl
+      obtain ⟨hp1, hp2, -⟩ := rwBertrandPrime_spec _
+      exact ⟨hp1, hp2, rwBertrandPrime_size_le hm_le_h he12⟩
+    refine ⟨rfl, rfl, hp1, hp2, he_lo, he_hi, Nat.le_add_right 1 _, hm_le_h,
+      hw_le_9e.trans (Nat.le_succ _), ?_⟩
+    have hcomb : 18 * (24 ^ (r + 1) * 2 ^ n₀ + 120 * rwBeta ^ r * n₀ + 4 * nNext) ≤
+        24 ^ (r + 1 + 1) * 2 ^ n₀ + 120 * rwBeta ^ (r + 1) * n₀ := by
+      rw [pow_succ' 24, pow_succ' rwBeta, hnNext_eq, hn_p, rwLen, rwBeta]
+      ring_nf
       omega
-    exact ⟨rfl, rfl, hp_spec.1, hp_spec.2, he_lo, he_hi, Nat.le_add_right 1 _, hm_le_h,
-      hw_le_9e.trans (Nat.le_succ _), hmw_next⟩
+    change 2 * gp.m * gp.w ≤ _
+    linarith [Nat.mul_le_mul_left (2 * gp.m) hw_le_9e]
 
 /-- At the top level `r = n₀` (`n₀ ≥ 16`), the proof-table width term satisfies
 `2 * m_{n₀} * w_{n₀} ≤ 144 * rwLen n₀ n₀`. -/
@@ -554,14 +385,9 @@ theorem rwGridParams_top_mw_le {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
     2 * (rwGridParams n₀ n₀).m * (rwGridParams n₀ n₀).w ≤ 144 * rwLen n₀ n₀ := by
   obtain ⟨-, -, -, -, -, -, -, -, -, hmw⟩ := rwGridParams_invariants hn₀ n₀ le_rfl
   have h24 : 24 ^ (n₀ + 1) * 2 ^ n₀ ≤ 24 * rwLen n₀ n₀ := by
-    calc 24 ^ (n₀ + 1) * 2 ^ n₀
-        = 24 * 48 ^ n₀ := by
-          rw [pow_succ', mul_assoc, ← mul_pow]
-          norm_num
-      _ ≤ 24 * (128 ^ n₀ * n₀) :=
-          Nat.mul_le_mul_left 24
-            ((Nat.pow_le_pow_left (by decide) n₀).trans (Nat.le_mul_of_pos_right _ (by omega)))
-      _ = 24 * rwLen n₀ n₀ := rfl
+    rw [pow_succ', mul_assoc, ← mul_pow]
+    exact Nat.mul_le_mul_left 24
+      ((Nat.pow_le_pow_left (by decide) n₀).trans (Nat.le_mul_of_pos_right _ (by omega)))
   have h120 : 120 * rwBeta ^ n₀ * n₀ = 120 * rwLen n₀ n₀ := by
     unfold rwLen
     ring
@@ -572,27 +398,18 @@ theorem rwGridParams_top_mw_le {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
 theorem rwTower_termination {n₀ : ℕ} (hn₀ : 16 ≤ n₀) :
     4 * 2 ^ rwProofBits (rwGridParams n₀ n₀) + 2 ≤ (rwFull n₀ (n₀ + 1)) ^ 5 := by
   obtain ⟨hn, -, -, -, -, he_hi, -, -, -, -⟩ := rwGridParams_invariants hn₀ n₀ le_rfl
-  set gp := rwGridParams n₀ n₀
   have hmw := rwGridParams_top_mw_le hn₀
-  have hE3 : rwProofBits gp + 3 ≤ 640 * rwLen n₀ n₀ := by
-    unfold rwProofBits
-    have hpos : 1 ≤ rwLen n₀ n₀ := (by omega : 1 ≤ n₀).trans (rwLen_ge_self n₀ n₀)
-    dsimp only [gp] at hn he_hi ⊢
-    omega
-  have hrhs : (rwFull n₀ (n₀ + 1)) ^ 5 = 2 ^ (640 * rwLen n₀ n₀) := by
-    unfold rwFull
-    rw [← pow_mul, rwLen_succ]
-    congr 1
-    ring
-  rw [hrhs]
-  calc 4 * 2 ^ rwProofBits gp + 2
-      ≤ 8 * 2 ^ rwProofBits gp := by
-        have := Nat.one_le_two_pow (n := rwProofBits gp)
+  have hpos : 1 ≤ rwLen n₀ n₀ := (by omega : 1 ≤ n₀).trans (rwLen_ge_self n₀ n₀)
+  calc 4 * 2 ^ rwProofBits (rwGridParams n₀ n₀) + 2
+      ≤ 2 ^ (rwProofBits (rwGridParams n₀ n₀) + 3) := by
+        have := Nat.one_le_two_pow (n := rwProofBits (rwGridParams n₀ n₀))
+        rw [pow_add]
         omega
-    _ = 2 ^ (rwProofBits gp + 3) := by
-      rw [pow_add]
-      ring
-    _ ≤ 2 ^ (640 * rwLen n₀ n₀) := Nat.pow_le_pow_right two_pos hE3
+    _ ≤ (rwFull n₀ (n₀ + 1)) ^ 5 := by
+        rw [rwFull, ← pow_mul, rwLen_succ]
+        refine Nat.pow_le_pow_right two_pos ?_
+        unfold rwProofBits
+        omega
 
 /-! ### 3. Exact-Lagrange lifting and `< p` slack-bit uniqueness -/
 
@@ -607,40 +424,28 @@ theorem exact_lt_of_slack_eq {w p_prev p : ℕ} (hp_big : 2 * 2 ^ w < p) (hpv : 
         (∑ i : Fin w, ((2 ^ i.val : ℕ) : ZMod p) * s i) = (p_prev : ZMod p)) :
     bitsValNat b < p_prev ∧
       ∀ i : Fin w, s i = if (p_prev - 1 - bitsValNat b).testBit i.val then 1 else 0 := by
-  have : Fact (1 < p) := ⟨by
-    have : 1 ≤ 2 ^ w := Nat.one_le_two_pow
-    omega⟩
+  have : Fact (1 < p) := ⟨(Nat.one_le_two_pow (n := w)).trans_lt (by omega)⟩
   have : NeZero p := ⟨by omega⟩
   have hbits_eq (f : Fin w → ZMod p) (hf : ∀ i, f i = 0 ∨ f i = 1) :
       bitsValNat f = ∑ j : Fin w, (decide (f j = 1)).toNat * 2 ^ j.val :=
-    Finset.sum_congr rfl fun j _ => by
-      rcases hf j with h | h <;> simp [h, ZMod.val_one]
-  have hlt (f : Fin w → ZMod p) (hf : ∀ i, f i = 0 ∨ f i = 1) : bitsValNat f < 2 ^ w := by
-    rw [hbits_eq f hf]
-    exact Nat.sum_injective_lt_two_pow univ Fin.val Fin.val_injective.injOn _ fun j _ => j.isLt
-  have hcast (f : Fin w → ZMod p) (hf : ∀ i, f i = 0 ∨ f i = 1) :
-      ((bitsValNat f : ℕ) : ZMod p) = ∑ i : Fin w, ((2 ^ i.val : ℕ) : ZMod p) * f i := by
-    unfold bitsValNat
-    rw [Nat.cast_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rcases hf i with h | h <;> simp [h, ZMod.val_one]
-  have hnat_zmod : ((bitsValNat b + 1 + bitsValNat s : ℕ) : ZMod p) = (p_prev : ZMod p) := by
-    push_cast
-    rw [hcast b hb, hcast s hs]
-    exact heq
-  have hblt := hlt b hb
-  have hslt := hlt s hs
+    Finset.sum_congr rfl fun j _ => by rcases hf j with h | h <;> simp [h, ZMod.val_one]
+  have hlt (f : Fin w → ZMod p) (hf : ∀ i, f i = 0 ∨ f i = 1) : bitsValNat f < 2 ^ w :=
+    hbits_eq f hf ▸ Nat.sum_injective_lt_two_pow univ Fin.val Fin.val_injective.injOn _ fun j _ =>
+      j.isLt
   have hnat : bitsValNat b + 1 + bitsValNat s = p_prev := by
-    have hmod := (ZMod.natCast_eq_natCast_iff' _ _ p).mp hnat_zmod
+    have hz : ((bitsValNat b + 1 + bitsValNat s : ℕ) : ZMod p) = (p_prev : ZMod p) := by
+      simpa only [bitsValNat, Nat.cast_add, Nat.cast_one, Nat.cast_sum, Nat.cast_mul,
+        ZMod.natCast_zmod_val, mul_comm] using heq
+    have := hlt b hb
+    have := hlt s hs
+    have hmod := (ZMod.natCast_eq_natCast_iff' _ _ p).mp hz
     rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
   refine ⟨by omega, fun i => ?_⟩
-  have hs_eq : bitsValNat s = p_prev - 1 - bitsValNat b := by omega
   have htb : (p_prev - 1 - bitsValNat b).testBit i.val = decide (s i = 1) := by
-    rw [← hs_eq, hbits_eq s hs, Bool.eq_iff_iff,
-      Nat.testBit_sum_injective univ Fin.val Fin.val_injective.injOn]
+    rw [show p_prev - 1 - bitsValNat b = bitsValNat s by omega, hbits_eq s hs,
+      Bool.eq_iff_iff, Nat.testBit_sum_injective univ Fin.val Fin.val_injective.injOn]
     simp [← Fin.ext_iff]
-  rw [htb]
-  rcases hs i with h | h <;> simp [h]
+  rcases hs i with h | h <;> simp [htb, h]
 
 /-- **Exact-Lagrange lifting lemma**:
 suppose `p_prev` is prime with `D < p_prev`, `v : (Fin n → Fin p_prev) → ℕ` satisfies
@@ -673,91 +478,57 @@ theorem exact_restrictDegree_of_lagrange_lift {n D p_prev Q_max p : ℕ}
         ((Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val).eval
           (x a : ZMod p_prev)).val * v (Function.update x a ⟨u.val,
               by omega⟩) - v x) / p_prev) := by
-  have hpp : p_prev.Prime := Fact.out
-  have hp_pos : 0 < p_prev := hpp.pos
-  have : NeZero p_prev := ⟨hpp.ne_zero⟩
+  have hp_pos : 0 < p_prev := (Fact.out : p_prev.Prime).pos
+  have : NeZero p_prev := ⟨hp_pos.ne'⟩
   have : NeZero p := ⟨by omega⟩
-  -- First prove exact `ℕ`-equality at every `(a, x)`:
-  have hnat_eq : ∀ (a : Fin n) (x : Fin n → Fin p_prev),
+  have hnat_eq (a : Fin n) (x : Fin n → Fin p_prev) :
       v x + q a x * p_prev =
         ∑ u : Fin (D + 1),
           ((Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val).eval
             (x a : ZMod p_prev)).val * v (Function.update x a ⟨u.val, by omega⟩) := by
-    intro a x
-    have hL_lt : v x + q a x * p_prev < p := by
-      have h1 : q a x * p_prev ≤ Q_max * p_prev := Nat.mul_le_mul_right p_prev (hq a x).le
-      have h2 := hv x
-      omega
-    have hR_lt : ∑ u : Fin (D + 1),
-        ((Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val).eval
-          (x a : ZMod p_prev)).val * v (Function.update x a ⟨u.val, by omega⟩) < p := by
-      have hle : ∑ u : Fin (D + 1),
-          ((Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val).eval
-            (x a : ZMod p_prev)).val * v (Function.update x a ⟨u.val, by omega⟩) ≤
-          ∑ _u : Fin (D + 1), p_prev * p_prev := by
-        refine Finset.sum_le_sum fun u _ =>
-          Nat.mul_le_mul (ZMod.val_lt _).le (hv _).le
-      rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, ← Nat.mul_assoc] at hle
-      omega
-    have hzmod : ((v x + q a x * p_prev : ℕ) : ZMod p) =
-        ((∑ u : Fin (D + 1),
-          ((Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val).eval
-            (x a : ZMod p_prev)).val * v (Function.update x a ⟨u.val,
-                by omega⟩) : ℕ) : ZMod p) := by
-      push_cast
+    set rhs := ∑ u : Fin (D + 1),
+      ((Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val).eval
+        (x a : ZMod p_prev)).val * v (Function.update x a ⟨u.val, by omega⟩)
+    have hL_lt : v x + q a x * p_prev < p := by nlinarith [hq a x, hv x]
+    have hR_lt : rhs < p := by
+      refine ((Finset.sum_le_sum fun u _ =>
+        Nat.mul_le_mul (ZMod.val_lt _).le (hv _).le).trans_eq
+        (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul])).trans_lt ?_
+      nlinarith
+    have hzmod : ((v x + q a x * p_prev : ℕ) : ZMod p) = (rhs : ZMod p) := by
+      push_cast [rhs]
       exact hlift a x
     have hmod := (ZMod.natCast_eq_natCast_iff' _ _ p).mp hzmod
     rwa [Nat.mod_eq_of_lt hL_lt, Nat.mod_eq_of_lt hR_lt] at hmod
-  -- Reduce `hnat_eq` modulo `p_prev` to deduce `IsIndividualDeg D` on `ZMod p_prev`!
-  let f : (Fin n → ZMod p_prev) → ZMod p_prev :=
-    fun x => (v (fun i => ⟨(x i).val, ZMod.val_lt (x i)⟩) : ZMod p_prev)
-  have hind : IsIndividualDeg D f := by
+  have hinj : Set.InjOn (fun r : ℕ => (r : ZMod p_prev)) (range (D + 1) : Set ℕ) := by
+    intro r₁ hr₁ r₂ hr₂ heq
+    simp only [coe_range, Set.mem_Iio] at hr₁ hr₂
+    have hm := (ZMod.natCast_eq_natCast_iff' r₁ r₂ p_prev).mp heq
+    rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hm
+  have hind : IsIndividualDeg D fun x : Fin n → ZMod p_prev =>
+      (v (fun i => ⟨(x i).val, ZMod.val_lt (x i)⟩) : ZMod p_prev) := by
     intro x a
     let xf : Fin n → Fin p_prev := fun i => ⟨(x i).val, ZMod.val_lt (x i)⟩
-    let P_line : Polynomial (ZMod p_prev) :=
-      Lagrange.interpolate (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev))
-        (fun u => (v (Function.update xf a ⟨u % p_prev, Nat.mod_lt _ hp_pos⟩) : ZMod p_prev))
-    refine ⟨P_line, ?_, fun t => ?_⟩
-    · have hinj : Set.InjOn (fun r : ℕ => (r : ZMod p_prev)) (range (D + 1) : Set ℕ) := by
-        intro r₁ hr₁ r₂ hr₂ heq
-        simp only [coe_range, Set.mem_Iio] at hr₁ hr₂
-        have hm := (ZMod.natCast_eq_natCast_iff' r₁ r₂ p_prev).mp heq
-        rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hm
-      have hlt := Lagrange.degree_interpolate_lt (fun u =>
-        (v (Function.update xf a ⟨u % p_prev, Nat.mod_lt _ hp_pos⟩) : ZMod p_prev)) hinj
-      rw [card_range] at hlt
-      by_cases hP0 : P_line = 0
-      · simp [hP0]
-      · exact Nat.le_of_lt_succ ((Polynomial.natDegree_lt_iff_degree_lt hP0).mpr hlt)
-    · let xft : Fin n → Fin p_prev := Function.update xf a ⟨t.val, ZMod.val_lt t⟩
-      have hxft_eq : (fun i => ⟨(Function.update x a t i).val, ZMod.val_lt _⟩) = xft := by
-        funext i
-        by_cases hia : i = a
-        · subst hia
-          simp [xft]
-        · simp [xft, xf, hia]
-      have hmod := congrArg (Nat.cast : ℕ → ZMod p_prev) (hnat_eq a xft)
-      simp only [Nat.cast_add, Nat.cast_mul, ZMod.natCast_self, mul_zero, add_zero,
-        Nat.cast_sum, ZMod.natCast_zmod_val] at hmod
-      change Polynomial.eval t P_line = f (Function.update x a t)
-      dsimp only [f, P_line]
-      rw [hxft_eq, hmod, Lagrange.interpolate_apply, ← Polynomial.coe_evalRingHom, map_sum]
-      rw [← Fin.sum_univ_eq_sum_range]
-      refine Finset.sum_congr rfl fun u _ => ?_
-      simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C]
-      have hxa : (xft a : ZMod p_prev) = t := by simp [xft]
-      have hupd : Function.update xft a ⟨u.val, by omega⟩ =
-          Function.update xf a ⟨u.val % p_prev, Nat.mod_lt _ hp_pos⟩ := by
-        funext i
-        by_cases hia : i = a
-        · subst hia
-          simp [xft, Nat.mod_eq_of_lt (by omega : u.val < p_prev)]
-        · simp [xft, hia]
-      rw [hxa, hupd, mul_comm]
+    refine ⟨∑ u : Fin (D + 1),
+        Polynomial.C (v (Function.update xf a ⟨u.val, by omega⟩) : ZMod p_prev) *
+          Lagrange.basis (range (D + 1)) (fun r : ℕ => (r : ZMod p_prev)) u.val,
+      Polynomial.natDegree_sum_le_of_forall_le _ _ fun u _ =>
+        (Polynomial.natDegree_C_mul_le _ _).trans_eq (by
+          rw [Lagrange.natDegree_basis hinj (mem_range.mpr u.isLt),
+            card_range, Nat.add_sub_cancel]),
+      fun t => ?_⟩
+    have hmod := congrArg (Nat.cast : ℕ → ZMod p_prev)
+      (hnat_eq a (Function.update xf a ⟨t.val, ZMod.val_lt t⟩))
+    have hxft : (fun i => ⟨(Function.update x a t i).val, ZMod.val_lt _⟩) =
+        Function.update xf a ⟨t.val, ZMod.val_lt t⟩ :=
+      funext fun i => by by_cases hia : i = a <;> simp [xf, hia]
+    simp only [Nat.cast_add, Nat.cast_mul, ZMod.natCast_self, mul_zero, add_zero, Nat.cast_sum,
+      ZMod.natCast_zmod_val, Function.update_self, Function.update_idem] at hmod
+    simpa only [lineRestrict, hxft, Polynomial.eval_finsetSum, Polynomial.eval_mul,
+      Polynomial.eval_C, mul_comm] using hmod.symm
   obtain ⟨P, hPdeg, hPeq⟩ := exists_mem_restrictDegree_of_isIndividualDeg hind
   refine ⟨⟨P, hPdeg, fun x => (hPeq x).symm⟩, fun a x => ?_⟩
-  have h := hnat_eq a x
-  rw [← h, Nat.add_sub_cancel_left, Nat.mul_div_cancel _ hp_pos]
+  rw [← hnat_eq a x, Nat.add_sub_cancel_left, Nat.mul_div_cancel _ hp_pos]
 
 /-! ### 4. Coordinate-wise binary-halving GGM tree compression -/
 
@@ -784,14 +555,12 @@ private theorem rwGGMActiveCoord_val (e m ℓ idx : ℕ) (i : Fin m) :
 private theorem rwGGMActiveCoord_zero {e m idx : ℕ} :
     rwGGMActiveCoord e m 0 idx = radixDigits (2 ^ e) m idx (Nat.two_pow_pos e) := by
   funext i
-  apply Fin.ext
+  refine Fin.ext ?_
   rw [rwGGMActiveCoord_val]
-  dsimp only [radixDigits]
-  simp only [Nat.zero_div, Nat.zero_mod, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero]
-  by_cases hi0 : i.val = 0
-  · rw [ite_eq_left hi0, hi0, pow_zero, Nat.div_one]
-  · rw [ite_eq_right hi0, show i.val = (i.val - 1) + 1 by omega, pow_succ',
-      Nat.div_div_eq_div_mul, Nat.add_sub_cancel]
+  simp only [radixDigits, Nat.zero_div, Nat.zero_mod, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero]
+  split_ifs with h
+  · simp [h]
+  · rw [Nat.div_div_eq_div_mul, ← pow_succ', Nat.sub_add_cancel (by omega)]
 
 private theorem rwGGMActiveCoord_succ_lt {e m ℓ k : ℕ} (i : Fin m) (hi : i.val < ℓ / e) :
     (rwGGMActiveCoord e m (ℓ + 1) k i).val = 0 := by
@@ -800,79 +569,60 @@ private theorem rwGGMActiveCoord_succ_lt {e m ℓ k : ℕ} (i : Fin m) (hi : i.v
 private theorem rwGGMActiveCoord_succ_diag_lt {e m ℓ k : ℕ} (he : 0 < e) (hq : ℓ / e < m) :
     (rwGGMActiveCoord e m (ℓ + 1) k ⟨ℓ / e, hq⟩).val < 2 ^ (e - (ℓ % e + 1)) := by
   rw [rwGGMActiveCoord_val]
-  dsimp only [Fin.val_mk]
-  set q := ℓ / e
-  set s := ℓ % e
-  have hs_lt : s < e := Nat.mod_lt ℓ he
-  have hdm : e * q + s = ℓ := Nat.div_add_mod ℓ e
-  by_cases hs1 : s + 1 < e
-  · have hdiv1 : (ℓ + 1) / e = q := by
-      rw [show ℓ + 1 = e * q + (s + 1) by linarith, Nat.mul_add_div he, Nat.div_eq_of_lt hs1,
-        add_zero]
-    have hmod1 : (ℓ + 1) % e = s + 1 := by
-      rw [show ℓ + 1 = e * q + (s + 1) by linarith, Nat.mul_add_mod, Nat.mod_eq_of_lt hs1]
-    rw [hdiv1, hmod1, ite_eq_right (lt_irrefl q), ite_eq_left rfl]
-    exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  · have hdiv1 : (ℓ + 1) / e = q + 1 := by
-      have : s + 1 = e := by omega
-      rw [show ℓ + 1 = e * (q + 1) by linarith, Nat.mul_div_cancel_left _ he]
-    rw [hdiv1, ite_eq_left (by omega)]
-    exact Nat.two_pow_pos _
+  by_cases hs1 : ℓ % e + 1 < e
+  · obtain ⟨hdiv1, hmod1⟩ : (ℓ + 1) / e = ℓ / e ∧ (ℓ + 1) % e = ℓ % e + 1 :=
+      (Nat.div_mod_unique he).2 ⟨by linarith [Nat.div_add_mod ℓ e], hs1⟩
+    simp [hdiv1, hmod1, Nat.mod_lt _ (Nat.two_pow_pos _)]
+  · obtain ⟨hdiv1, -⟩ : (ℓ + 1) / e = ℓ / e + 1 ∧ (ℓ + 1) % e = 0 :=
+      (Nat.div_mod_unique he).2 ⟨by linarith [Nat.div_add_mod ℓ e, Nat.mod_lt ℓ he], he⟩
+    simp [hdiv1]
 
 private theorem rwGGMActiveCoord_step {e m ℓ k b : ℕ} (he : 0 < e) (hq : ℓ / e < m) (hb : b < 2)
     {v : Fin (2 ^ e)} (hv : v.val = 2 * (rwGGMActiveCoord e m (ℓ + 1) k ⟨ℓ / e, hq⟩).val + b) :
     Function.update (rwGGMActiveCoord e m (ℓ + 1) k) ⟨ℓ / e, hq⟩ v =
       rwGGMActiveCoord e m ℓ (2 * k + b) := by
-  have hs_lt : ℓ % e < e := Nat.mod_lt ℓ he
-  have hdm : e * (ℓ / e) + ℓ % e = ℓ := Nat.div_add_mod ℓ e
   have hdiv2 : (2 * k + b) / 2 = k := by omega
   funext i
   apply Fin.ext
-  by_cases hs1 : ℓ % e + 1 < e
-  · have hdiv1 : (ℓ + 1) / e = ℓ / e := by
-      rw [show ℓ + 1 = e * (ℓ / e) + (ℓ % e + 1) by linarith, Nat.mul_add_div he,
-        Nat.div_eq_of_lt hs1, add_zero]
-    have hmod1 : (ℓ + 1) % e = ℓ % e + 1 := by
-      rw [show ℓ + 1 = e * (ℓ / e) + (ℓ % e + 1) by linarith, Nat.mul_add_mod,
-        Nat.mod_eq_of_lt hs1]
-    have hpow_es : 2 ^ (e - ℓ % e) = 2 * 2 ^ (e - (ℓ % e + 1)) := by
-      rw [show e - ℓ % e = (e - (ℓ % e + 1)) + 1 by omega, pow_succ']
-    by_cases hiq : i = ⟨ℓ / e, hq⟩
-    · subst hiq
-      rw [Function.update_self, hv, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1, hmod1]
-      simp only [lt_irrefl, ↓reduceIte, hpow_es]
-      have hd := Nat.div_add_mod k (2 ^ (e - (ℓ % e + 1)))
-      have hm := Nat.mod_lt k (Nat.two_pow_pos (e - (ℓ % e + 1)))
-      have hdecomp : 2 * k + b =
-          (2 * (k % 2 ^ (e - (ℓ % e + 1))) + b) +
-            (2 * 2 ^ (e - (ℓ % e + 1))) * (k / 2 ^ (e - (ℓ % e + 1))) := by
-        linarith
-      conv_rhs => rw [hdecomp, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-    · rw [Function.update_of_ne hiq, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1, hmod1]
-      have hne : i.val ≠ ℓ / e := fun h => hiq (Fin.ext h)
-      by_cases hlt : i.val < ℓ / e
-      · simp only [hlt, ↓reduceIte]
-      · simp only [hlt, hne, ↓reduceIte, hpow_es, ← Nat.div_div_eq_div_mul, hdiv2]
-  · have hse : ℓ % e + 1 = e := by omega
-    have hes1 : e - ℓ % e = 1 := by omega
-    have hdiv1 : (ℓ + 1) / e = ℓ / e + 1 := by
-      rw [show ℓ + 1 = e * (ℓ / e + 1) by linarith, Nat.mul_div_cancel_left _ he]
-    have hmod1 : (ℓ + 1) % e = 0 := by
-      rw [show ℓ + 1 = e * (ℓ / e + 1) by linarith, Nat.mul_mod_right]
-    by_cases hiq : i = ⟨ℓ / e, hq⟩
-    · subst hiq
-      rw [Function.update_self, hv, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1]
-      simp only [Nat.lt_succ_self, lt_irrefl, ↓reduceIte, hes1, pow_one]
-      omega
-    · rw [Function.update_of_ne hiq, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1, hmod1]
-      have hne : i.val ≠ ℓ / e := fun h => hiq (Fin.ext h)
-      by_cases hlt : i.val < ℓ / e
-      · simp only [hlt, show i.val < ℓ / e + 1 by omega, ↓reduceIte]
-      · simp only [show ¬ i.val < ℓ / e + 1 by omega, hlt, hne, ↓reduceIte, Nat.sub_zero, hes1,
+  by_cases hlt : i.val < ℓ / e
+  · rw [Function.update_of_ne fun h => absurd (h ▸ hlt) (lt_irrefl _),
+      rwGGMActiveCoord_val, rwGGMActiveCoord_val]
+    simp only [hlt, lt_of_lt_of_le hlt (Nat.div_le_div_right (Nat.le_succ ℓ)), ↓reduceIte]
+  · by_cases hs1 : ℓ % e + 1 < e
+    · obtain ⟨hdiv1, hmod1⟩ : (ℓ + 1) / e = ℓ / e ∧ (ℓ + 1) % e = ℓ % e + 1 :=
+        (Nat.div_mod_unique he).2 ⟨by linarith [Nat.div_add_mod ℓ e], hs1⟩
+      have hpow_es : 2 ^ (e - ℓ % e) = 2 * 2 ^ (e - (ℓ % e + 1)) := by
+        rw [show e - ℓ % e = (e - (ℓ % e + 1)) + 1 by omega, pow_succ']
+      by_cases hiq : i = ⟨ℓ / e, hq⟩
+      · subst hiq
+        rw [Function.update_self, hv, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1, hmod1]
+        simp only [lt_irrefl, ↓reduceIte, hpow_es]
+        have hmodk := Nat.mod_lt k (Nat.two_pow_pos (e - (ℓ % e + 1)))
+        have huniq : (2 * k + b) / (2 * 2 ^ (e - (ℓ % e + 1))) = k / 2 ^ (e - (ℓ % e + 1)) ∧
+            (2 * k + b) % (2 * 2 ^ (e - (ℓ % e + 1))) = 2 * (k % 2 ^ (e - (ℓ % e + 1))) + b :=
+          (Nat.div_mod_unique (by positivity)).2
+            ⟨by linarith [Nat.div_add_mod k (2 ^ (e - (ℓ % e + 1)))], by omega⟩
+        exact huniq.2.symm
+      · rw [Function.update_of_ne hiq, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1, hmod1]
+        simp only [hlt, show i.val ≠ ℓ / e from fun h => hiq (Fin.ext h), ↓reduceIte, hpow_es,
+          ← Nat.div_div_eq_div_mul, hdiv2]
+    · obtain ⟨hdiv1, hmod1⟩ : (ℓ + 1) / e = ℓ / e + 1 ∧ (ℓ + 1) % e = 0 :=
+        (Nat.div_mod_unique he).2 ⟨by linarith [Nat.div_add_mod ℓ e, Nat.mod_lt ℓ he], he⟩
+      have hes1 : e - ℓ % e = 1 := by
+        have := Nat.mod_lt ℓ he
+        omega
+      by_cases hiq : i = ⟨ℓ / e, hq⟩
+      · subst hiq
+        rw [Function.update_self, hv, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1]
+        simp only [Nat.lt_succ_self, lt_irrefl, ↓reduceIte, hes1, pow_one]
+        omega
+      · rw [Function.update_of_ne hiq, rwGGMActiveCoord_val, rwGGMActiveCoord_val, hdiv1, hmod1]
+        have hne : i.val ≠ ℓ / e := fun h => hiq (Fin.ext h)
+        simp only [show ¬ i.val < ℓ / e + 1 by omega, hlt, hne, ↓reduceIte, Nat.sub_zero, hes1,
           pow_one, hdiv2]
-        by_cases hiq1 : i.val = ℓ / e + 1
-        · rw [ite_eq_left hiq1, show i.val - ℓ / e - 1 = 0 by omega, pow_zero, Nat.div_one]
-        · rw [ite_eq_right hiq1, show i.val - ℓ / e - 1 = (i.val - (ℓ / e + 1) - 1) + 1 by omega,
+        split_ifs with hiq1
+        · rw [show i.val - ℓ / e - 1 = 0 by omega, pow_zero, Nat.div_one]
+        · rw [show i.val - ℓ / e - 1 = (i.val - (ℓ / e + 1) - 1) + 1 by omega,
             pow_succ', ← Nat.div_div_eq_div_mul]
 
 /-- **Coordinate-wise binary-halving GGM compression**:
@@ -916,26 +666,14 @@ theorem exists_circuit_of_ggmCoord_layers {p e m : ℕ} (he : 0 < e)
         C.eval interpretation (Fin.append xLow xHigh) 0 =
           L 0 (radixDigits (2 ^ e) m (BitString.equivFin (e * m) xHigh).val (Nat.two_pow_pos e))
             (BitString.equivFin p xLow) := by
-  let blocks (ℓ idx : ℕ) : BitString (2 ^ p) := L ℓ (rwGGMActiveCoord e m ℓ idx)
-  have hblocks_step : ∀ ℓ < e * m, ∀ k < 2 ^ (e * m - (ℓ + 1)),
-      G.eval interpretation (blocks (ℓ + 1) k) =
-        Fin.append (blocks ℓ (2 * k)) (blocks ℓ (2 * k + 1)) := by
-    intro ℓ hℓ k _
-    have hq_lt : ℓ / e < m := (Nat.div_lt_iff_lt_mul he).2 (Nat.mul_comm e m ▸ hℓ)
-    have hst := hstep ℓ hℓ (rwGGMActiveCoord e m (ℓ + 1) k)
-      (fun i hi => rwGGMActiveCoord_succ_lt i hi) hq_lt (rwGGMActiveCoord_succ_diag_lt he hq_lt)
-    dsimp only [blocks]
-    rw [hst]
-    congr 1
-    · congr 1
-      exact rwGGMActiveCoord_step (k := k) (b := 0) he hq_lt (by decide) rfl
-    · congr 1
-      exact rwGGMActiveCoord_step (k := k) (b := 1) he hq_lt (by decide) rfl
-  obtain ⟨C, hCsz, hCev⟩ := exists_circuit_of_ggm_layers G blocks hblocks_step
-  refine ⟨C, hCsz, fun xLow xHigh => ?_⟩
-  rw [hCev xLow xHigh]
-  dsimp only [blocks]
-  rw [rwGGMActiveCoord_zero]
+  obtain ⟨C, hCsz, hCev⟩ := exists_circuit_of_ggm_layers G
+    (fun ℓ idx => L ℓ (rwGGMActiveCoord e m ℓ idx)) fun ℓ hℓ k _ => by
+      have hq_lt : ℓ / e < m := (Nat.div_lt_iff_lt_mul he).2 (Nat.mul_comm e m ▸ hℓ)
+      rw [hstep ℓ hℓ _ (fun _ => rwGGMActiveCoord_succ_lt _) hq_lt
+        (rwGGMActiveCoord_succ_diag_lt he hq_lt),
+        rwGGMActiveCoord_step (k := k) (b := 0) he hq_lt (by decide) rfl,
+        rwGGMActiveCoord_step (k := k) (b := 1) he hq_lt (by decide) rfl, Nat.add_zero]
+  exact ⟨C, hCsz, fun xLow xHigh => by simpa only [rwGGMActiveCoord_zero] using hCev xLow xHigh⟩
 
 /-! ### 5. Polynomial-time computability of tower parameters -/
 
@@ -972,14 +710,10 @@ theorem rwNextGridParamsCap_eq {prev : RWGridParams} {nNext NNext : ℕ}
   unfold rwNextGridParamsCap rwNextPCap rwNextHCap rwNextM rwNextE rwNextQStep rwNextGridParams
   dsimp only
   have hle : 2 ^ (((nNext + max prev.w 1 - 1) / max prev.w 1) * max prev.w 1) ≤
-      4 * (NNext + 1) ^ 2 := by
-    calc 2 ^ (((nNext + max prev.w 1 - 1) / max prev.w 1) * max prev.w 1)
-        ≤ 2 ^ (2 * nNext) := Nat.pow_le_pow_right two_pos he
-      _ = (2 ^ nNext) ^ 2 := by rw [pow_mul']
-      _ = (2 * NNext) ^ 2 := by rw [hN]
-      _ ≤ 4 * (NNext + 1) ^ 2 := by
-        rw [mul_pow]
-        exact Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (Nat.le_succ _) 2)
+      4 * (NNext + 1) ^ 2 :=
+    (Nat.pow_le_pow_right two_pos he).trans <| by
+      rw [pow_mul', ← hN, mul_pow]
+      exact Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (Nat.le_succ _) 2)
   rw [Nat.min_eq_right hle]
 
 /-- Base level `r = 0` capped grid parameters agreeing identically with `rwBaseGridParams` when

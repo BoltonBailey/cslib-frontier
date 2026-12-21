@@ -95,12 +95,9 @@ theorem block2x2_zero {ι : Type*} :
 theorem posSemidef_block2x2_outer {ι : Type*} (v w : ι → ℂ) :
     (block2x2 (vecMulVec v (star v)) (vecMulVec w (star w)) (vecMulVec v (star w))).PosSemidef := by
   let z : Bool × ι → ℂ := fun p => if p.fst then w p.snd else v p.snd
-  have heq : block2x2 (vecMulVec v (star v)) (vecMulVec w (star w)) (vecMulVec v (star w)) =
-      vecMulVec z (star z) := by
-    ext ⟨b₁, i⟩ ⟨b₂, j⟩
-    cases b₁ <;> cases b₂ <;> simp [block2x2, vecMulVec_apply, conjTranspose_apply, z, mul_comm]
-  rw [heq]
-  exact posSemidef_vecMulVec_self_star z
+  convert posSemidef_vecMulVec_self_star z
+  ext ⟨b₁, i⟩ ⟨b₂, j⟩
+  cases b₁ <;> cases b₂ <;> simp [block2x2, vecMulVec_apply, conjTranspose_apply, z, mul_comm]
 
 variable {VReg MReg : Type*} [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
 
@@ -137,13 +134,8 @@ theorem isDensityMatrix_qip3Channel1 (V : QIPVerifier 3 VReg MReg)
 theorem isDensityMatrix_qip3Channel2 (V : QIPVerifier 3 VReg MReg)
     {τ : Matrix (VReg × MReg) (VReg × MReg) ℂ} (hτ : IsDensityMatrix τ) :
     IsDensityMatrix (qip3Channel2 V τ) := by
-  have h := hτ.conj_unitary (star (V.step ⟨1, by decide⟩)).property
-  have hst : ((star (V.step ⟨1, by decide⟩) : unitaryGroup (VReg × MReg) ℂ) :
-      Matrix (VReg × MReg) (VReg × MReg) ℂ) =
-      (V.step ⟨1, by decide⟩ : Matrix (VReg × MReg) (VReg × MReg) ℂ)ᴴ :=
-    star_eq_conjTranspose (V.step ⟨1, by decide⟩).val
-  rw [hst, conjTranspose_conjTranspose] at h
-  exact h.partialTraceRight
+  simpa [qip3Channel2, Matrix.star_eq_conjTranspose] using
+    (hτ.conj_unitary (star (V.step ⟨1, by decide⟩)).property).partialTraceRight
 
 /-- A density matrix on `VReg × MReg` supported on the verifier's accepting subspace `V.acc`. -/
 structure IsAcceptingDensity (V : QIPVerifier 3 VReg MReg)
@@ -178,157 +170,21 @@ theorem norm_sq_acceptingFinalVec {PReg : Type*} [Fintype PReg] [DecidableEq PRe
   dsimp only [acceptingFinalVec]
   split_ifs <;> simp
 
-/-- Embed a bipartite vector `u` on `ι × α` into `ι × β` by padding an ancilla `γ` in basis state
-`c` along an equivalence `e : β ≃ α × γ`. -/
-private noncomputable def padRightAncilla {ι α β γ : Type*} [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u : EuclideanSpace ℂ (ι × α)) : EuclideanSpace ℂ (ι × β) :=
-  WithLp.toLp 2 fun (v, b) => if (e b).snd = c then u.ofLp (v, (e b).fst) else 0
-
-private theorem sum_padRightAncilla_eq {α β γ : Type*}
-    [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (f : α → ℂ) :
-    (∑ b : β, if (e b).snd = c then f (e b).fst else 0) = ∑ a : α, f a := by
-  have : Fintype γ := Fintype.ofFinite γ
-  rw [← e.symm.sum_comp, Fintype.sum_prod_type, Finset.sum_comm]
-  rw [Finset.sum_eq_single c]
-  · refine sum_congr rfl fun a _ => by simp
-  · intro g _ hg
-    exact Finset.sum_eq_zero fun a _ => by simp [hg]
-  · exact fun h => absurd (mem_univ _) h
-
-private theorem partialTraceRight_padRightAncilla {ι α β γ : Type*}
-    [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u : EuclideanSpace ℂ (ι × α)) :
-    partialTraceRight (pureState (padRightAncilla e c u)) = partialTraceRight (pureState u) := by
-  ext v₁ v₂
-  simp only [partialTraceRight_apply, pureState_apply, padRightAncilla]
-  have hmul (b : β) :
-      (if (e b).snd = c then u.ofLp (v₁, (e b).fst) else 0) *
-        star (if (e b).snd = c then u.ofLp (v₂, (e b).fst) else 0) =
-      if (e b).snd = c then u.ofLp (v₁, (e b).fst) * star (u.ofLp (v₂, (e b).fst)) else 0 := by
-    split_ifs <;> simp
-  simp_rw [hmul]
-  exact sum_padRightAncilla_eq e c fun a => u.ofLp (v₁, a) * star (u.ofLp (v₂, a))
-
-private theorem inner_padRightAncilla {ι α β γ : Type*}
-    [Fintype ι] [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u₁ u₂ : EuclideanSpace ℂ (ι × α)) :
-    ⟪padRightAncilla e c u₁, padRightAncilla e c u₂⟫_ℂ = ⟪u₁, u₂⟫_ℂ := by
-  rw [PiLp.inner_apply, PiLp.inner_apply, Fintype.sum_prod_type, Fintype.sum_prod_type]
-  refine sum_congr rfl fun v _ => ?_
-  simp only [RCLike.inner_apply, padRightAncilla]
-  have hmul (b : β) :
-      (if (e b).snd = c then u₂.ofLp (v, (e b).fst) else 0) *
-        (starRingEnd ℂ) (if (e b).snd = c then u₁.ofLp (v, (e b).fst) else 0) =
-      if (e b).snd = c then u₂.ofLp (v, (e b).fst) * (starRingEnd ℂ) (u₁.ofLp (v, (e b).fst))
-        else 0 := by
-    split_ifs <;> simp
-  simp_rw [hmul]
-  exact sum_padRightAncilla_eq e c fun a =>
-    u₂.ofLp (v, a) * (starRingEnd ℂ) (u₁.ofLp (v, a))
-
-private theorem norm_padRightAncilla {ι α β γ : Type*}
-    [Fintype ι] [Fintype α] [Fintype β] [Finite γ] [DecidableEq γ]
-    (e : β ≃ α × γ) (c : γ) (u : EuclideanSpace ℂ (ι × α)) :
-    ‖padRightAncilla e c u‖ = ‖u‖ := by
-  have h := inner_padRightAncilla e c u u
-  rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K] at h
-  have hsq : ‖padRightAncilla e c u‖ ^ 2 = ‖u‖ ^ 2 := by
-    exact_mod_cast h
-  exact (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
-
-/-- Joint state `(V_0 ⊗ I_Anc) (|v0⟩ ⊗ init)` after the verifier's first unitary. -/
-private noncomputable def qip3InitJoint {Anc : Type*} [Fintype Anc] [DecidableEq Anc]
-    (V : QIPVerifier 3 VReg MReg) (init : EuclideanSpace ℂ (MReg × Anc)) :
-    EuclideanSpace ℂ ((VReg × MReg) × Anc) :=
-  unitaryEquiv (unitaryLeft (V.step ⟨0, by decide⟩))
-    (reindexVec (Equiv.prodAssoc VReg MReg Anc).symm (prodState (ket V.v0) init))
-
-private theorem partialTraceRight_qip3_initStep {Anc : Type*} [Fintype Anc] [DecidableEq Anc]
-    (V : QIPVerifier 3 VReg MReg) (σ : Matrix MReg MReg ℂ)
-    (init : EuclideanSpace ℂ (MReg × Anc))
-    (hinit : partialTraceRight (pureState init) = σ) :
+private theorem partialTraceRight_reindex_unitaryLeft {Anc : Type*} [Fintype Anc] [DecidableEq Anc]
+    (U : unitaryGroup (VReg × MReg) ℂ) (ψ : EuclideanSpace ℂ ((VReg × MReg) × Anc)) :
     partialTraceRight (pureState (reindexVec (Equiv.prodAssoc VReg MReg Anc)
-        (qip3InitJoint V init))) =
-      qip3Channel1 V σ := by
-  have hpt : partialTraceRight (pureState (qip3InitJoint V init)) =
-      (V.step ⟨0, by decide⟩ : Matrix _ _ ℂ) * (pureState (ket V.v0) ⊗ₖ σ) *
-        (V.step ⟨0, by decide⟩ : Matrix _ _ ℂ)ᴴ := by
-    unfold qip3InitJoint
+        (unitaryEquiv (unitaryLeft U) ψ))) =
+      partialTraceRight ((U : Matrix _ _ ℂ) * partialTraceRight (pureState ψ) *
+        (U : Matrix _ _ ℂ)ᴴ) := by
+  have hpt : partialTraceRight (pureState (unitaryEquiv (unitaryLeft U) ψ)) =
+      (U : Matrix _ _ ℂ) * partialTraceRight (pureState ψ) * (U : Matrix _ _ ℂ)ᴴ := by
     rw [unitaryEquiv_pureState, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
       conjTranspose_kronecker, conjTranspose_one, partialTraceRight_mul_kronecker_one,
       partialTraceRight_kronecker_one_mul]
-    congr 2
-    ext ⟨v₁, m₁⟩ ⟨v₂, m₂⟩
-    have hpt_init := congrFun (congrFun hinit m₁) m₂
-    simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply, prodState_apply,
-      kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply] at hpt_init ⊢
-    rw [← hpt_init]
-    sum_ring [star_mul']
+  rw [← hpt]
   ext v₁ v₂
-  have hre :
-      partialTraceRight
-        (pureState (reindexVec (Equiv.prodAssoc VReg MReg Anc) (qip3InitJoint V init))) v₁ v₂ =
-      partialTraceRight (partialTraceRight (pureState (qip3InitJoint V init))) v₁ v₂ := by
-    simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply,
-      Equiv.prodAssoc_symm_apply, Fintype.sum_prod_type]
-  rw [hre, hpt]
-  rfl
-
-private theorem partialTraceRight_qip3_finalInvStep {Anc : Type*} [Fintype Anc] [DecidableEq Anc]
-    (V : QIPVerifier 3 VReg MReg) (τ : Matrix (VReg × MReg) (VReg × MReg) ℂ)
-    (ψ : EuclideanSpace ℂ ((VReg × MReg) × Anc))
-    (hψ : partialTraceRight (pureState ψ) = τ) :
-    partialTraceRight (pureState (reindexVec (Equiv.prodAssoc VReg MReg Anc)
-        (unitaryEquiv (unitaryLeft (star (V.step ⟨1, by decide⟩))) ψ))) =
-      qip3Channel2 V τ := by
-  have hpt :
-      partialTraceRight (pureState
-        (unitaryEquiv (unitaryLeft (star (V.step ⟨1, by decide⟩))) ψ)) =
-      (V.step ⟨1, by decide⟩ : Matrix _ _ ℂ)ᴴ * τ * (V.step ⟨1, by decide⟩ : Matrix _ _ ℂ) := by
-    have hstar : ((star (V.step ⟨1, by decide⟩) : unitaryGroup (VReg × MReg) ℂ) :
-        Matrix (VReg × MReg) (VReg × MReg) ℂ) =
-        (V.step ⟨1, by decide⟩ : Matrix (VReg × MReg) (VReg × MReg) ℂ)ᴴ :=
-      star_eq_conjTranspose (V.step ⟨1, by decide⟩).val
-    rw [unitaryEquiv_pureState, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
-      conjTranspose_kronecker, conjTranspose_one, partialTraceRight_mul_kronecker_one,
-      partialTraceRight_kronecker_one_mul, hstar, conjTranspose_conjTranspose, hψ]
-  ext v₁ v₂
-  have hre :
-      partialTraceRight (pureState (reindexVec (Equiv.prodAssoc VReg MReg Anc)
-        (unitaryEquiv (unitaryLeft (star (V.step ⟨1, by decide⟩))) ψ))) v₁ v₂ =
-      partialTraceRight (partialTraceRight (pureState
-        (unitaryEquiv (unitaryLeft (star (V.step ⟨1, by decide⟩))) ψ))) v₁ v₂ := by
-    simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply,
-      Equiv.prodAssoc_symm_apply, Fintype.sum_prod_type]
-  rw [hre, hpt]
-  rfl
-
-/-- Extract coupled purifications `(u₁, u₂)` with marginals `(ρ₁, ρ₂)` and overlap
-`⟪u₂, u₁⟫ = Tr(X)` from a PSD 2×2 block matrix `[[ρ₁, X], [Xᴴ, ρ₂]]`. -/
-private theorem block2x2_purification {ι : Type*} [Fintype ι]
-    {ρ₁ ρ₂ X : Matrix ι ι ℂ} (hblk : (block2x2 ρ₁ ρ₂ X).PosSemidef) :
-    ∃ u₁ u₂ : EuclideanSpace ℂ (ι × (Bool × ι)),
-      partialTraceRight (pureState u₁) = ρ₁ ∧
-      partialTraceRight (pureState u₂) = ρ₂ ∧
-      ⟪u₂, u₁⟫_ℂ = X.trace := by
-  classical
-  let R := CFC.sqrt (block2x2 ρ₁ ρ₂ X)
-  have hRR : R * Rᴴ = block2x2 ρ₁ ρ₂ X := by
-    rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).isHermitian.eq,
-      CFC.sqrt_mul_sqrt_self _ hblk.nonneg]
-  refine ⟨WithLp.toLp 2 fun (v, k) => R (false, v) k,
-    WithLp.toLp 2 fun (v, k) => R (true, v) k, ?_, ?_, ?_⟩
-  · ext v₁ v₂
-    simpa [partialTraceRight_apply, pureState_apply, Matrix.mul_apply, conjTranspose_apply,
-      block2x2] using congrFun (congrFun hRR (false, v₁)) (false, v₂)
-  · ext v₁ v₂
-    simpa [partialTraceRight_apply, pureState_apply, Matrix.mul_apply, conjTranspose_apply,
-      block2x2] using congrFun (congrFun hRR (true, v₁)) (true, v₂)
-  · rw [PiLp.inner_apply, Fintype.sum_prod_type, Matrix.trace]
-    refine sum_congr rfl fun v _ => ?_
-    simpa [RCLike.inner_apply, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply,
-      block2x2, Complex.star_def, mul_comm] using congrFun (congrFun hRR (false, v)) (true, v)
+  simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply,
+    Equiv.prodAssoc_symm_apply, Fintype.sum_prod_type]
 
 /-- If `ψτ` purifies a density `τ` supported on the accepting subspace `V.acc`, then the inner
 product of `ψτ` with any prover's final state is bounded in norm by `√(P.acceptProb)`. -/
@@ -343,24 +199,38 @@ private theorem norm_inner_le_sqrt_acceptProb {Anc : Type*} [Fintype Anc] [Decid
     simp only [PiLp.inner_apply, RCLike.inner_apply, acceptingFinalVec]
     refine sum_congr rfl fun ((v, m), r) _ => ?_
     by_cases hv : v ∈ V.acc
-    · simp [hv]
-    · simp only [hv, ↓reduceIte, zero_mul]
-      have hdiag : τ (v, m) (v, m) = 0 := by
-        have h := congrFun (congrFun hτ_acc (v, m)) (v, m)
-        simp only [qip3AccProj, Matrix.mul_apply, kroneckerMap_apply, projSubset, diagonal_apply,
-          Matrix.one_apply, hv, ↓reduceIte, zero_mul, ite_self, Finset.sum_const_zero] at h
-        exact h.symm
-      have hsum0 : ∑ r' : Anc, ‖ψτ.ofLp ((v, m), r')‖ ^ 2 = 0 := by
-        have h := congrFun (congrFun hψτ_pt (v, m)) (v, m)
-        rw [hdiag] at h
-        simp only [partialTraceRight_apply, pureState_apply, Complex.star_def, Complex.mul_conj,
-          Complex.normSq_eq_norm_sq, ← Complex.ofReal_sum] at h
-        exact Complex.ofReal_eq_zero.mp h
-      have h0 := (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => sq_nonneg _).mp hsum0 r (mem_univ _)
-      simp [norm_eq_zero.mp (sq_eq_zero_iff.mp h0)]
-  have hcs := norm_inner_le_norm (𝕜 := ℂ) ψτ (acceptingFinalVec P)
-  rw [hacc_inner, hψτ_norm, one_mul] at hcs
-  exact hcs.trans (by rw [← Real.sqrt_sq (norm_nonneg _), norm_sq_acceptingFinalVec])
+    · simp only [hv, ↓reduceIte]
+    · have h0 := (Finset.sum_eq_zero_iff_of_nonneg (f := fun r' : Anc => ‖ψτ.ofLp ((v, m), r')‖ ^ 2)
+          fun _ _ => sq_nonneg _).mp (Complex.ofReal_eq_zero.mp <| by
+            simpa [qip3AccProj, Matrix.mul_apply, kroneckerMap_apply, projSubset, diagonal_apply,
+              Matrix.one_apply, hv, partialTraceRight_apply, pureState_apply, Complex.mul_conj,
+              Complex.normSq_eq_norm_sq, ← Complex.ofReal_pow, ← Complex.ofReal_sum] using
+              (congrFun (congrFun hψτ_pt (v, m)) (v, m)).trans
+                (congrFun (congrFun hτ_acc (v, m)) (v, m)).symm) r (mem_univ _)
+      simp [hv, norm_eq_zero.mp (sq_eq_zero_iff.mp h0)]
+  simpa only [hacc_inner, hψτ_norm, one_mul, ← norm_sq_acceptingFinalVec P,
+    Real.sqrt_sq (norm_nonneg _)] using norm_inner_le_norm (𝕜 := ℂ) ψτ (acceptingFinalVec P)
+
+/-- The real trace of the off-diagonal block of a PSD 2×2 block matrix is bounded by the root
+fidelity of its diagonal blocks. -/
+private theorem re_trace_le_rootFidelity_of_block2x2_posSemidef {ι : Type*} [Fintype ι]
+    [DecidableEq ι] {ρ₁ ρ₂ X : Matrix ι ι ℂ} (hblk : (block2x2 ρ₁ ρ₂ X).PosSemidef) :
+    X.trace.re ≤ rootFidelity ρ₁ ρ₂ := by
+  let R := CFC.sqrt (block2x2 ρ₁ ρ₂ X)
+  have hRR : R * Rᴴ = block2x2 ρ₁ ρ₂ X := (Matrix.nonneg_iff_posSemidef.mp
+    (CFC.sqrt_nonneg (block2x2 ρ₁ ρ₂ X))).isHermitian.eq ▸ CFC.sqrt_mul_sqrt_self _ hblk.nonneg
+  let u (b : Bool) : EuclideanSpace ℂ (ι × (Bool × ι)) := WithLp.toLp 2 fun (v, k) => R (b, v) k
+  have hu (b : Bool) : partialTraceRight (pureState (u b)) = cond b ρ₂ ρ₁ :=
+    Matrix.ext fun v₁ v₂ => by
+    cases b <;> simpa [partialTraceRight_apply, pureState_apply, Matrix.mul_apply,
+      conjTranspose_apply, u, block2x2] using congrFun (congrFun hRR (_, v₁)) (_, v₂)
+  have hinner : inner ℂ (u false) (u true) = star X.trace := by
+    rw [PiLp.inner_apply, Fintype.sum_prod_type, Matrix.trace, star_sum]
+    exact sum_congr rfl fun v _ => by simpa [u, RCLike.inner_apply, Matrix.mul_apply,
+      conjTranspose_apply, block2x2, mul_comm] using congrFun (congrFun hRR (true, v)) (false, v)
+  simpa only [one_kronecker_one, Matrix.one_mulVec, hinner, Complex.star_def, Complex.conj_re,
+    hu false, hu true, Bool.cond_false, Bool.cond_true] using
+    inner_localUnitary_re_le_rootFidelity (u false) (u true) 1 (one_mem _)
 
 /-- **Primal feasibility bound**: if `qipUnitaryValue V ≤ s`, then any PSD block matrix
 `[[ρ₁, X], [Xᴴ, ρ₂]]` with `ρ₁ ∈ K₁` and `ρ₂ ∈ K₂` satisfies `Re Tr(X) ≤ √s`. -/
@@ -370,97 +240,60 @@ theorem re_trace_le_sqrt_of_block_posSemidef (V : QIPVerifier 3 VReg MReg)
     (hρ₁ : ρ₁ ∈ qip3StateSet1 V) (hρ₂ : ρ₂ ∈ qip3StateSet2 V)
     (hblk : (block2x2 ρ₁ ρ₂ X).PosSemidef) :
     X.trace.re ≤ Real.sqrt s := by
-  -- Extract purifications of `σ`, `τ`, and the coupled block matrix `[[ρ₁, X], [Xᴴ, ρ₂]]`.
   obtain ⟨σ, hσ, rfl⟩ := hρ₁
   obtain ⟨τ, ⟨hτ, hτ_acc⟩, rfl⟩ := hρ₂
-  obtain ⟨u₁, u₂, hu₁_pt, hu₂_pt, hu_inner⟩ := block2x2_purification hblk
   obtain ⟨ψσ, hψσ_norm, hψσ_pt⟩ := exists_purification hσ
   obtain ⟨ψτ, hψτ_norm, hψτ_pt⟩ := exists_purification hτ
-  -- Embed all purifications into a common prover ancilla register `Anc`.
-  let Anc := (Bool × VReg) × MReg × (VReg × MReg)
-  let q0 : Bool × VReg := (false, V.v0)
-  let p0 : Anc := (q0, V.m0, (V.v0, V.m0))
-  have : Nonempty Anc := ⟨p0⟩
-  let eU : MReg × Anc ≃ (Bool × VReg) × (MReg × MReg × (VReg × MReg)) :=
-    { toFun := fun (m, (q, m', vm)) => (q, (m, m', vm))
-      invFun := fun (q, (m, m', vm)) => (m, (q, m', vm))
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  let e1 : Anc ≃ MReg × ((Bool × VReg) × (VReg × MReg)) :=
-    { toFun := fun (q, m, vm) => (m, (q, vm))
-      invFun := fun (m, (q, vm)) => (q, m, vm)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  let e2 : Anc ≃ (VReg × MReg) × ((Bool × VReg) × MReg) :=
-    { toFun := fun (q, m, vm) => (vm, (q, m))
-      invFun := fun (vm, (q, m)) => (q, m, vm)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  let embedU := padRightAncilla (ι := VReg) eU (V.m0, V.m0, (V.v0, V.m0))
-  let init₁ : EuclideanSpace ℂ (MReg × Anc) := padRightAncilla e1 (q0, (V.v0, V.m0)) ψσ
-  let ψτ_emb : EuclideanSpace ℂ ((VReg × MReg) × Anc) := padRightAncilla e2 (q0, V.m0) ψτ
-  let φ₁_joint := qip3InitJoint V init₁
+  let Anc := MReg × (VReg × MReg)
+  let init₁ : EuclideanSpace ℂ (MReg × Anc) :=
+    reindexVec (Equiv.prodAssoc _ _ _) (prodState ψσ (ket (V.v0, V.m0)))
+  let ψτ_emb : EuclideanSpace ℂ ((VReg × MReg) × Anc) :=
+    reindexVec ((Equiv.prodAssoc _ _ _).trans (Equiv.prodCongr (.refl _) (Equiv.prodComm _ _)))
+      (prodState ψτ (ket V.m0))
+  have hinit₁_pt : partialTraceRight (pureState init₁) = σ := Matrix.ext fun m₁ m₂ => by
+    simpa [init₁, Anc, partialTraceRight_apply, pureState_apply, ket_apply,
+      Fintype.sum_prod_type] using congrFun (congrFun hψσ_pt m₁) m₂
+  have hψτ_emb_pt : partialTraceRight (pureState ψτ_emb) = τ := Matrix.ext fun vm₁ vm₂ => by
+    simpa [ψτ_emb, Anc, partialTraceRight_apply, pureState_apply, ket_apply,
+      Fintype.sum_prod_type] using congrFun (congrFun hψτ_pt vm₁) vm₂
+  let φ₁_joint := unitaryEquiv (unitaryLeft (V.step ⟨0, by decide⟩))
+    (reindexVec (Equiv.prodAssoc VReg MReg Anc).symm (prodState (ket V.v0) init₁))
   let φ₁ := reindexVec (Equiv.prodAssoc VReg MReg Anc) φ₁_joint
-  let φ₂_joint : EuclideanSpace ℂ ((VReg × MReg) × Anc) :=
-    unitaryEquiv (unitaryLeft (star (V.step ⟨1, by decide⟩))) ψτ_emb
+  let φ₂_joint := unitaryEquiv (unitaryLeft (star (V.step ⟨1, by decide⟩))) ψτ_emb
   let φ₂ := reindexVec (Equiv.prodAssoc VReg MReg Anc) φ₂_joint
-  -- Align the round-1 and round-2 purifications on `MReg × Anc` via local unitaries `U₁, U₂`.
-  have hφ₁_pt := partialTraceRight_qip3_initStep V σ init₁
-    (by rw [partialTraceRight_padRightAncilla, hψσ_pt])
-  have hφ₂_pt := partialTraceRight_qip3_finalInvStep V τ ψτ_emb
-    (by rw [partialTraceRight_padRightAncilla, hψτ_pt])
-  obtain ⟨U₁m, hU₁m, hU₁⟩ := exists_localUnitary_of_partialTraceRight_eq φ₁ (embedU u₁)
-    (by rw [hφ₁_pt, partialTraceRight_padRightAncilla, hu₁_pt])
-  obtain ⟨U₂m, hU₂m, hU₂⟩ := exists_localUnitary_of_partialTraceRight_eq (embedU u₂) φ₂
-    (by rw [partialTraceRight_padRightAncilla, hu₂_pt, hφ₂_pt])
-  let U₁ : unitaryGroup (MReg × Anc) ℂ := ⟨U₁m, hU₁m⟩
-  let U₂ : unitaryGroup (MReg × Anc) ℂ := ⟨U₂m, hU₂m⟩
-  change unitaryEquiv (kronUnitary (1 : unitaryGroup VReg ℂ) U₁) φ₁ = embedU u₁ at hU₁
-  change unitaryEquiv (kronUnitary (1 : unitaryGroup VReg ℂ) U₂) (embedU u₂) = φ₂ at hU₂
-  -- Assemble the unitary prover with turn `U₂ * U₁` and compute its overlap with `ψτ_emb`.
-  let P : UnitaryProver V Anc :=
-    { p0 := p0
-      initState := init₁
-      norm_initState := by rw [norm_padRightAncilla, hψσ_norm]
-      turn := fun _ => U₂ * U₁ }
-  have hP_inner : ⟪ψτ_emb, P.finalState⟫_ℂ = X.trace := by
-    have hadj : ⟪ψτ_emb, P.finalState⟫_ℂ =
-        ⟪φ₂_joint, unitaryEquiv (unitaryRight (U₂ * U₁)) φ₁_joint⟫_ℂ := by
-      have h := (unitaryEquiv (unitaryLeft (τ := Anc) (V.step ⟨1, by decide⟩))).inner_map_map
-        φ₂_joint (unitaryEquiv (unitaryRight (U₂ * U₁)) φ₁_joint)
-      have hcancel : unitaryEquiv (unitaryLeft (τ := Anc) (V.step ⟨1, by decide⟩)) φ₂_joint =
-          ψτ_emb := by
-        dsimp only [φ₂_joint]
-        rw [← unitaryLeft_star, unitaryEquiv_star_eq_symm, LinearIsometryEquiv.apply_symm_apply]
-      rwa [hcancel] at h
-    have hre_inner : ⟪φ₂_joint, unitaryEquiv (unitaryRight (U₂ * U₁)) φ₁_joint⟫_ℂ =
-        ⟪φ₂, unitaryEquiv (kronUnitary (1 : unitaryGroup VReg ℂ) (U₂ * U₁)) φ₁⟫_ℂ := by
-      rw [← (reindexVec (Equiv.prodAssoc VReg MReg Anc)).inner_map_map]
+  have hφ₁_pt : partialTraceRight (pureState φ₁) = qip3Channel1 V σ := by
+    rw [partialTraceRight_reindex_unitaryLeft]
+    congr 3
+    ext ⟨v₁, m₁⟩ ⟨v₂, m₂⟩
+    simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply, prodState_apply,
+      kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, ← hinit₁_pt]
+    sum_ring [star_mul']
+  have hφ₂_pt : partialTraceRight (pureState φ₂) = qip3Channel2 V τ := by
+    simpa [φ₂, φ₂_joint, qip3Channel2, Matrix.star_eq_conjTranspose, hψτ_emb_pt] using
+      partialTraceRight_reindex_unitaryLeft (star (V.step ⟨1, by decide⟩)) ψτ_emb
+  obtain ⟨Um, hUm, hU⟩ := exists_localUnitary_inner_eq_rootFidelity φ₁ φ₂
+  let U : unitaryGroup (MReg × Anc) ℂ := ⟨Um, hUm⟩
+  have : Nonempty Anc := ⟨(V.m0, (V.v0, V.m0))⟩
+  let P : UnitaryProver V Anc := ⟨(V.m0, (V.v0, V.m0)), init₁,
+    by rw [LinearIsometryEquiv.norm_map, norm_prodState, hψσ_norm, norm_ket, mul_one], fun _ => U⟩
+  have hP_inner : ⟪P.finalState, ψτ_emb⟫_ℂ =
+      (rootFidelity (qip3Channel1 V σ) (qip3Channel2 V τ) : ℂ) := by
+    rw [← hφ₁_pt, ← hφ₂_pt, ← hU]
+    trans ⟪unitaryEquiv (unitaryRight U) φ₁_joint, φ₂_joint⟫_ℂ
+    · conv_lhs =>
+        rw [show ψτ_emb = unitaryEquiv (unitaryLeft (τ := Anc) (V.step ⟨1, by decide⟩)) φ₂_joint by
+          dsimp only [φ₂_joint]
+          rw [← unitaryLeft_star, unitaryEquiv_star_eq_symm, LinearIsometryEquiv.apply_symm_apply]]
+      exact (unitaryEquiv (unitaryLeft (τ := Anc) (V.step ⟨1, by decide⟩))).inner_map_map _ _
+    · rw [← (reindexVec (Equiv.prodAssoc VReg MReg Anc)).inner_map_map,
+        unitaryRight, unitaryEquiv_reindexUnitary]
       congr 1
-      dsimp only [φ₁, unitaryRight]
-      rw [unitaryEquiv_reindexUnitary]
-      ext ⟨v, mp⟩
-      simp only [reindexVec_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-        Equiv.prodAssoc_symm_apply]
-      congr 1
-    have hkron : kronUnitary (1 : unitaryGroup VReg ℂ) (U₂ * U₁) =
-        kronUnitary (1 : unitaryGroup VReg ℂ) U₂ * kronUnitary 1 U₁ := by
-      rw [← kronUnitary_mul, mul_one]
-    calc ⟪ψτ_emb, P.finalState⟫_ℂ
-        = ⟪φ₂_joint, unitaryEquiv (unitaryRight (U₂ * U₁)) φ₁_joint⟫_ℂ := hadj
-      _ = ⟪φ₂, unitaryEquiv (kronUnitary (1 : unitaryGroup VReg ℂ) (U₂ * U₁)) φ₁⟫_ℂ := hre_inner
-      _ = ⟪φ₂, unitaryEquiv
-            (kronUnitary (1 : unitaryGroup VReg ℂ) U₂ * kronUnitary 1 U₁) φ₁⟫_ℂ := by
-          rw [hkron]
-      _ = ⟪embedU u₂, embedU u₁⟫_ℂ := by
-          rw [unitaryEquiv_mul, hU₁, ← hU₂, LinearIsometryEquiv.inner_map_map]
-      _ = X.trace := by rw [inner_padRightAncilla, hu_inner]
   have hle := norm_inner_le_sqrt_acceptProb V P hτ_acc (ψτ := ψτ_emb)
-    (by rw [norm_padRightAncilla, hψτ_norm])
-    (by rw [partialTraceRight_padRightAncilla, hψτ_pt])
-  rw [hP_inner] at hle
-  exact ((Complex.re_le_norm X.trace).trans hle).trans
-    (Real.sqrt_le_sqrt ((acceptProb_le_qipUnitaryValue V P).trans hs))
+    (by rw [LinearIsometryEquiv.norm_map, norm_prodState, hψτ_norm, norm_ket, mul_one]) hψτ_emb_pt
+  rw [norm_inner_symm, hP_inner] at hle
+  exact (re_trace_le_rootFidelity_of_block2x2_posSemidef hblk).trans
+    (((Complex.re_le_norm _).trans hle).trans
+      (Real.sqrt_le_sqrt ((acceptProb_le_qipUnitaryValue V P).trans hs)))
 
 end ChannelsAndPrimal
 

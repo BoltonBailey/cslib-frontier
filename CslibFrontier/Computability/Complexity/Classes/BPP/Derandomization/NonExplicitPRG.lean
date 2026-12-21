@@ -10,18 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Cslib.Computability.Circuit.Boolean.Complexity
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
-import CslibFrontier.Computability.Circuit.Complexity
-import CslibFrontier.Computability.Circuit.Counting
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
-import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 
@@ -83,26 +77,6 @@ open Finset Real Cslib.Crypto Cslib.Crypto.PRG Cslib.Circuits Cslib.Circuits.Boo
 
 /-! ### The printed exercise fails at `ℓ = 1` -/
 
-/-- A test that flips with coordinate `i` accepts exactly half of the strings. -/
-private theorem two_mul_card_filter_of_flip {m : ℕ} (i : Fin m) (T : BitString m → Bool)
-    (hT : ∀ y, T (Function.update y i (!y i)) = !T y) :
-    2 * #{y : BitString m | T y = true} = 2 ^ m := by
-  let e : BitString m ≃ BitString m :=
-    { toFun := fun y => Function.update y i (!y i)
-      invFun := fun y => Function.update y i (!y i)
-      left_inv := fun y => by simp
-      right_inv := fun y => by simp }
-  have hswap : #{y : BitString m | T y = true} = #{y : BitString m | ¬ T y = true} := by
-    refine card_equiv e fun y => ?_
-    simp only [mem_filter, mem_univ, true_and]
-    change T y = true ↔ ¬ T (Function.update y i (!y i)) = true
-    rw [hT]
-    cases T y <;> simp
-  have h := card_filter_add_card_filter_not (s := (univ : Finset (BitString m)))
-    fun y => T y = true
-  rw [← hswap, card_univ] at h
-  simpa [two_mul, BitString] using h
-
 /-- **The printed Exercise 16.2 fails at `ℓ = 1`.** Under the draft's rounding convention
 (a real number used as a whole number is rounded up, p. 7), a `2 ^ (ε ℓ)`-pseudorandom generator
 has `m = S(1) = ⌈2 ^ ε⌉ ≥ 2` output bits on one-bit seeds, for every `ε > 0`. For every `G`, some
@@ -119,142 +93,51 @@ theorem exists_isCircuitTest_le_advantage_one {ε : ℝ} (hε : 0 < ε) (G : Lis
     ∃ adversary, IsCircuitTest (⌈(2 : ℝ) ^ (ε * ((1 : ℕ) : ℝ))⌉₊ ^ 3) adversary ∧
       1 / 10 ≤ (PRG.wordFamily G (fun ℓ => ⌈(2 : ℝ) ^ (ε * ℓ)⌉₊) 1).advantage adversary := by
   classical
-  set m := ⌈(2 : ℝ) ^ (ε * ((1 : ℕ) : ℝ))⌉₊ with hm_def
-  have hm2 : 2 ≤ m := by
-    have h1 : (1 : ℝ) < 2 ^ (ε * ((1 : ℕ) : ℝ)) :=
-      Real.one_lt_rpow (by norm_num) (by cast_linarith)
-    have := Nat.lt_ceil.mpr (show ((1 : ℕ) : ℝ) < 2 ^ (ε * ((1 : ℕ) : ℝ)) by exact_mod_cast h1)
-    omega
+  set m := ⌈(2 : ℝ) ^ (ε * ((1 : ℕ) : ℝ))⌉₊
+  have hm2 : 2 ≤ m := Nat.lt_ceil.mpr (by simpa using Real.one_lt_rpow one_lt_two hε)
   set g : BitString 1 → BitString m :=
-    fun z => PRG.wordFamily G (fun ℓ => ⌈(2 : ℝ) ^ (ε * ℓ)⌉₊) 1 z with hg_def
-  have hseed (z : BitString 1) : z = (fun _ => z 0) := by
-    funext j
-    rw [Subsingleton.elim j 0]
+    fun z => PRG.wordFamily G (fun ℓ => ⌈(2 : ℝ) ^ (ε * ℓ)⌉₊) 1 z
   set a := g fun _ => false
   set b := g fun _ => true
-  have hgz (z : BitString 1) : g z = a ∨ g z = b := by
-    rw [hseed z]
-    cases z 0
-    · exact Or.inl rfl
-    · exact Or.inr rfl
   let i₀ : Fin m := ⟨0, by omega⟩
   let i₁ : Fin m := ⟨1, by omega⟩
-  have hi : i₀ ≠ i₁ := by simp [i₀, i₁, Fin.ext_iff]
   -- a test of complexity at most four that is balanced and constant on `{a, b}`
-  obtain ⟨T, hTc, hTi, hT, hTab⟩ : ∃ T : BitString m → Bool,
+  obtain ⟨T, hTc, i, hT, hTab⟩ : ∃ T : BitString m → Bool,
       complexity interpretation (single T) ≤ 4 ∧ ∃ i : Fin m,
       (∀ y, T (Function.update y i (!y i)) = !T y) ∧ T a = T b := by
     by_cases h0 : a i₀ = b i₀
-    · refine ⟨fun y => y i₀, by simp, i₀, fun y => by simp, h0⟩
+    · exact ⟨(· i₀), by simp, i₀, fun _ => by simp, h0⟩
     by_cases h1 : a i₁ = b i₁
-    · refine ⟨fun y => y i₁, by simp, i₁, fun y => by simp, h1⟩
-    refine ⟨fun y => y i₀ ^^ y i₁, ?_, i₀, fun y => ?_, ?_⟩
-    · simpa using complexity_xor_le (fun y : BitString m => y i₀) fun y => y i₁
-    · simp [Function.update_of_ne hi.symm]
-    · change (a i₀ ^^ a i₁) = (b i₀ ^^ b i₁)
-      revert h0 h1
-      cases a i₀ <;> cases b i₀ <;> cases a i₁ <;> cases b i₁ <;> simp
-  refine ⟨fun y => _root_.PMF.pure (T y), ⟨T, hTc.trans ?_, rfl⟩, ?_⟩
-  · calc 4 ≤ 2 ^ 3 := by norm_num
-      _ ≤ m ^ 3 := Nat.pow_le_pow_left hm2 3
-  have hhalf := two_mul_card_filter_of_flip hTi T hT
-  rw [Generator.advantage_pure_eq]
-  have hconst (z : BitString 1) : T (g z) = T a := by
-    rcases hgz z with h | h <;> rw [h]
-    exact hTab.symm
+    · exact ⟨(· i₁), by simp, i₁, fun _ => by simp, h1⟩
+    exact ⟨fun y => y i₀ ^^ y i₁,
+      by simpa using complexity_xor_le (fun y : BitString m => y i₀) (· i₁),
+      i₀, fun y => by simp [Function.update_of_ne (show i₁ ≠ i₀ by simp [i₀, i₁, Fin.ext_iff])],
+      (by decide : ∀ x y z w : Bool, x ≠ y → z ≠ w → (x ^^ z) = (y ^^ w)) _ _ _ _ h0 h1⟩
+  refine ⟨fun y => _root_.PMF.pure (T y),
+    ⟨T, hTc.trans ((by decide : 4 ≤ 2 ^ 3).trans (Nat.pow_le_pow_left hm2 3)), rfl⟩, ?_⟩
   have hcount : (#{y : BitString m | T y = true} : ℝ) / 2 ^ m = 1 / 2 := by
+    have hswap : #{y : BitString m | T y = true} = #{y : BitString m | ¬ T y = true} :=
+      card_equiv (Function.Involutive.toPerm (fun y => Function.update y i (!y i)) fun y => by simp)
+        fun y => by simp [Function.Involutive.toPerm, hT]
+    have h := card_filter_add_card_filter_not (s := (univ : Finset (BitString m))) (T · = true)
+    rw [← hswap] at h
+    have hhalf : 2 * #{y : BitString m | T y = true} = 2 ^ m := by
+      simpa [two_mul, BitString] using h
     field_simp
     cast_linarith
+  have hconst (z : BitString 1) : T (g z) = T a := by
+    rw [show z = fun _ => z 0 from funext fun j => congrArg z (Subsingleton.elim j 0)]
+    cases z 0
+    · rfl
+    · exact hTab.symm
+  rw [Generator.advantage_pure_eq]
   change 1 / 10 ≤ |(#{z : BitString 1 | T (g z) = true} : ℝ) / 2 ^ 1 -
     #{y : BitString m | T y = true} / 2 ^ m|
   rw [hcount]
   simp only [hconst]
-  cases T a
-  · simp
-    norm_num [abs_of_neg]
-  · simp [BitString]
-    norm_num
+  cases T a <;> simp [BitString] <;> norm_num
 
 /-! ### The corrected endpoint -/
-
-/-- For `m ≤ ℓ`, truncating the seed gives exactly uniform outputs. -/
-private theorem card_filter_ofList_take {ℓ m : ℕ} (hm : m ≤ ℓ) (T : BitString m → Bool) :
-    (#{z : BitString ℓ | T (BitString.ofList m ((List.ofFn z).take m)) = true} : ℝ) / 2 ^ ℓ =
-      #{y : BitString m | T y = true} / 2 ^ m := by
-  have h := BitString.card_filter_take hm fun w => T (BitString.ofList m w) = true
-  simp only [BitString.ofList_ofFn] at h
-  change (#{z : Fin ℓ → Bool | T (BitString.ofList m ((List.ofFn z).take m)) = true} : ℝ) / 2 ^ ℓ =
-    #{y : Fin m → Bool | T y = true} / 2 ^ m
-  rw [h, Nat.cast_mul, Nat.cast_pow, ← pow_sub_mul_pow 2 hm]
-  push_cast
-  field_simp
-
-/-- **Hoeffding for one test.** For a fixed test `T` on `m` bits, at most a
-`2 exp (-2 ^ ℓ / 50)` fraction of the functions `g : {0,1} ^ ℓ → {0,1} ^ m` give `T` advantage at
-least `1 / 10`, comparing the fraction of seeds `z` with `T (g z)` with the density of `T`. -/
-private theorem card_filter_le_abs_sub_le (ℓ m : ℕ) (T : BitString m → Bool) :
-    (#{g : BitString ℓ → BitString m | 1 / 10 ≤
-        |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|} : ℝ) ≤
-      (2 ^ m) ^ 2 ^ ℓ * (2 * exp (-(2 ^ ℓ / 50))) := by
-  classical
-  have h := Probability.PMF.pi_sum_abs_sub_mean_ge_card_mul
-    (fun _ : BitString ℓ => Probability.PMF.uniformOfFintype (BitString m))
-    (fun _ y => if T y = true then (1 : ℝ) else 0)
-    (fun _ y _ => by split_ifs <;> simp) (γ := 1 / 10) (by norm_num)
-  rw [Probability.PMF.pi_uniformOfFintype, Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-    at h
-  have hcardι : (Fintype.card (BitString ℓ) : ℝ) = 2 ^ ℓ := by simp [BitString]
-  have hcardF : (Fintype.card (BitString ℓ → BitString m) : ℝ) = (2 ^ m) ^ 2 ^ ℓ := by
-    simp [BitString]
-  have hmean : ∑ _x : BitString ℓ, ∑ y : BitString m,
-      ((Probability.PMF.uniformOfFintype (BitString m)) y).toReal *
-        (if T y = true then (1 : ℝ) else 0) =
-        2 ^ ℓ * (#{y : BitString m | T y = true} / 2 ^ m) := by
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      mul_ite, mul_one, mul_zero, sum_ite_const_zero, sum_const, card_univ, nsmul_eq_mul]
-    simp [BitString]
-    ring
-  have hsub : (#{g : BitString ℓ → BitString m | 1 / 10 ≤
-      |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|} : ℝ) ≤
-      #{g : BitString ℓ → BitString m | g ∈ {outcome : BitString ℓ → BitString m |
-        (Fintype.card (BitString ℓ) : ℝ) * (1 / 10) ≤
-          |(∑ i, (if T (outcome i) = true then (1 : ℝ) else 0)) -
-            ∑ i : BitString ℓ, ∑ a : BitString m,
-              ((Probability.PMF.uniformOfFintype (BitString m)) a).toReal *
-                (if T a = true then (1 : ℝ) else 0)|}} := by
-    gcongr with g
-    intro hg
-    simp only [Set.mem_ofPred_eq, sum_boole, hmean, hcardι]
-    have h2 : (0 : ℝ) < 2 ^ ℓ := by positivity
-    have heq : (#{z | T (g z) = true} : ℝ) - 2 ^ ℓ * (#{y | T y = true} / 2 ^ m) =
-        2 ^ ℓ * ((#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m) := by
-      field_simp
-    rw [heq, abs_mul, abs_of_pos h2]
-    exact mul_le_mul_of_nonneg_left hg h2.le
-  rw [hcardF, hcardι, div_le_iff₀ (by positivity)] at h
-  have he : rexp (-2 * (2 ^ ℓ : ℝ) * (1 / 10) ^ 2) = rexp (-(2 ^ ℓ / 50)) := by
-    congr 1
-    ring
-  rw [he] at h
-  rw [hcardι] at hsub
-  linarith
-
-/-- The arithmetic of the union bound: for `60 ≤ m`, `50 (18 m ^ 6 + 1) ≤ (m - 1) ^ 10`. -/
-private theorem fifty_mul_le_pow_ten {m : ℕ} (hm : 60 ≤ m) :
-    50 * (18 * m ^ 6 + 1) ≤ (m - 1) ^ 10 := by
-  obtain ⟨T, rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ m)
-  simp only [Nat.add_sub_cancel]
-  have hT : 59 ≤ T := by omega
-  have h6 : (T + 1) ^ 6 ≤ 64 * T ^ 6 := by
-    calc (T + 1) ^ 6 ≤ (2 * T) ^ 6 := Nat.pow_le_pow_left (by omega) 6
-      _ = 64 * T ^ 6 := by ring
-  have h4 : 59 ^ 4 ≤ T ^ 4 := Nat.pow_le_pow_left hT 4
-  have hT6 : 1 ≤ T ^ 6 := Nat.one_le_pow _ _ (by omega)
-  calc 50 * (18 * (T + 1) ^ 6 + 1) ≤ 50 * (18 * (64 * T ^ 6) + T ^ 6) := by
-        gcongr
-    _ ≤ 59 ^ 4 * T ^ 6 := by nlinarith
-    _ ≤ T ^ 4 * T ^ 6 := Nat.mul_le_mul_right _ h4
-    _ = T ^ 10 := by ring
 
 /-- **The random case.** For `60 ≤ m` and `(m - 1) ^ 10 < 2 ^ ℓ`, some
 `g : {0,1} ^ ℓ → {0,1} ^ m` gives every test of circuit complexity at most `m ^ 3` advantage
@@ -266,52 +149,39 @@ private theorem exists_forall_complexity_le_abs_sub_lt {ℓ m : ℕ} (hm : 60 �
         |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m| < 1 / 10 := by
   classical
   set L := computableFunctionsLogBound m (m ^ 3)
-  have hL : L ≤ 18 * m ^ 6 := by
-    refine (computableFunctionsLogBound_le_poly m (m ^ 3)).trans ?_
-    have hm1 : m ≤ m ^ 3 := Nat.le_self_pow (by norm_num) m
-    have h1 : 1 ≤ m ^ 3 := Nat.one_le_pow _ _ (by omega)
-    nlinarith
   have hkey : 50 * (L + 1) < 2 ^ ℓ := by
-    have := fifty_mul_le_pow_ten hm
-    omega
-  have hexp : (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) < 1 := by
+    have hL : L ≤ 18 * m ^ 6 := by
+      nlinarith [computableFunctionsLogBound_le_poly m (m ^ 3),
+        Nat.le_self_pow (by decide : 3 ≠ 0) m, Nat.one_le_pow 3 m (by omega)]
+    obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ m)
+    simp only [Nat.add_sub_cancel] at hℓ
+    nlinarith [Nat.mul_le_mul_right (t ^ 6) (Nat.pow_le_pow_left (by omega : 59 ≤ t) 4),
+      Nat.pow_le_pow_left (by omega : t + 1 ≤ 2 * t) 6, Nat.one_le_pow 6 t (by omega),
+      show (2 * t) ^ 6 = 64 * t ^ 6 by ring, show t ^ 4 * t ^ 6 = t ^ 10 by ring]
+  have hfin := (Boolean.computableFunctions m (m ^ 3)).toFinite
+  have hunion : 2 * (Fintype.card hfin.toFinset : ℝ) *
+      exp (-2 * ((2 ^ ℓ : ℕ) : ℝ) * (1 / 10) ^ 2) < 1 := by
+    have hcard : (Fintype.card hfin.toFinset : ℝ) ≤ (2 : ℝ) ^ L := by
+      rw [Fintype.card_coe, ← Set.ncard_eq_toFinset_card _ hfin]
+      exact_mod_cast card_computableFunctions_le_two_pow m (m ^ 3)
     have h2 : (2 : ℝ) ^ (L + 1) ≤ exp (L + 1) := by
       simpa only [Nat.cast_add, Nat.cast_one] using Real.two_pow_le_exp (L + 1)
     have hlt : (L : ℝ) + 1 < (2 : ℝ) ^ ℓ / 50 := by cast_linarith
-    real_log [h2]
-  have hfin := (Boolean.computableFunctions m (m ^ 3)).toFinite
-  let bad : Finset (BitString ℓ → BitString m) := hfin.toFinset.biUnion
-    fun T => {g | 1 / 10 ≤ |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|}
-  have hU : #bad ≤ ∑ T ∈ hfin.toFinset,
-      #{g : BitString ℓ → BitString m |
-        1 / 10 ≤ |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|} :=
-    card_biUnion_le
-  have hbad : (#bad : ℝ) < (2 ^ m) ^ 2 ^ ℓ := by
-    calc (#bad : ℝ) ≤ ∑ T ∈ hfin.toFinset,
-          (#{g : BitString ℓ → BitString m |
-            1 / 10 ≤ |(#{z | T (g z) = true} : ℝ) / 2 ^ ℓ - #{y | T y = true} / 2 ^ m|} : ℝ) := by
-          exact_mod_cast hU
-      _ ≤ ∑ _T ∈ hfin.toFinset,
-          ((2 : ℝ) ^ m) ^ 2 ^ ℓ * (2 * exp (-(2 ^ ℓ / 50))) :=
-          sum_le_sum fun T _ => card_filter_le_abs_sub_le ℓ m T
-      _ = ((Boolean.computableFunctions m (m ^ 3)).ncard : ℝ) *
-          (((2 : ℝ) ^ m) ^ 2 ^ ℓ * (2 * exp (-(2 ^ ℓ / 50)))) := by
-          rw [sum_const, nsmul_eq_mul, Set.ncard_eq_toFinset_card _ hfin]
-      _ ≤ (2 : ℝ) ^ L * (((2 : ℝ) ^ m) ^ 2 ^ ℓ * (2 * exp (-(2 ^ ℓ / 50)))) := by
-          gcongr
-          exact_mod_cast card_computableFunctions_le_two_pow m (m ^ 3)
-      _ = ((2 : ℝ) ^ m) ^ 2 ^ ℓ * ((2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50)))) := by ring
-      _ < ((2 : ℝ) ^ m) ^ 2 ^ ℓ * 1 := by gcongr
-      _ = ((2 : ℝ) ^ m) ^ 2 ^ ℓ := mul_one _
-  have hlt : #bad < #(univ : Finset (BitString ℓ → BitString m)) := by
-    have hc : #(univ : Finset (BitString ℓ → BitString m)) = (2 ^ m) ^ 2 ^ ℓ := by
-      simp [BitString]
-    rw [hc]
-    exact_mod_cast hbad
-  obtain ⟨g, -, hg⟩ := exists_mem_notMem_of_card_lt_card hlt
-  refine ⟨g, fun T hT => lt_of_not_ge fun h => hg (mem_biUnion.mpr ⟨T, ?_, ?_⟩)⟩
-  · exact hfin.mem_toFinset.mpr (mem_computableFunctions_iff_complexity_le.mpr hT)
-  · simpa using h
+    exact (by gcongr : _ ≤ 2 * (2 : ℝ) ^ L * _).trans_lt <| by
+      rw [Nat.cast_pow, Nat.cast_ofNat,
+        show -2 * (2 : ℝ) ^ ℓ * (1 / 10 : ℝ) ^ 2 = -((2 : ℝ) ^ ℓ / 50) by ring]
+      real_log [h2]
+  obtain ⟨rs, hrs⟩ := Probability.PMF.exists_samples_avg_close
+    (fun (T : hfin.toFinset) y => T.val y) Nat.one_le_two_pow
+    (by norm_num : (0 : ℝ) ≤ 1 / 10) hunion
+  let e : BitString ℓ ≃ Fin (2 ^ ℓ) := Fintype.equivFinOfCardEq (by simp [BitString])
+  refine ⟨fun z => rs (e z), fun T hT => ?_⟩
+  have hsum : ∑ t : Fin (2 ^ ℓ), ((T (rs t)).toNat : ℝ) =
+      #{z : BitString ℓ | T (rs (e z)) = true} := by
+    rw [← e.sum_comp, card_filter, Nat.cast_sum]
+    exact sum_congr rfl fun z _ => by cases T (rs (e z)) <;> simp
+  simpa [hsum, BitString] using
+    hrs ⟨T, hfin.mem_toFinset.mpr (mem_computableFunctions_iff_complexity_le.mpr hT)⟩
 
 /-- The corrected output length: `⌈2 ^ (ℓ / 10)⌉` for `ℓ ≥ 2`, and `ℓ` for `ℓ ≤ 1`. -/
 private noncomputable def outputLength (ℓ : ℕ) : ℕ :=
@@ -319,14 +189,12 @@ private noncomputable def outputLength (ℓ : ℕ) : ℕ :=
 
 private theorem monotone_outputLength : Monotone outputLength := by
   refine monotone_nat_of_le_succ fun ℓ => ?_
-  rcases Nat.lt_or_ge ℓ 2 with h | h
-  · interval_cases ℓ
-    · simp [outputLength]
-    · simp only [outputLength, le_refl, ↓reduceIte, show ¬ (1 + 1 ≤ 1) by omega, ↓reduceIte]
-      exact Nat.one_le_iff_ne_zero.mpr (by positivity)
-  · simp only [outputLength, show ¬ ℓ ≤ 1 by omega, show ¬ ℓ + 1 ≤ 1 by omega, ↓reduceIte]
-    refine Nat.ceil_mono (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
-    cast_linarith
+  unfold outputLength
+  split_ifs
+  · omega
+  · exact (by omega : ℓ ≤ 1).trans (Nat.one_le_iff_ne_zero.mpr (by positivity))
+  · omega
+  · exact Nat.ceil_mono (Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_linarith))
 
 /-- For every seed length there is a good map: truncation when `outputLength ℓ ≤ ℓ`, and the
 random case otherwise. -/
@@ -338,35 +206,25 @@ private theorem exists_good_map (ℓ : ℕ) :
   set m := outputLength ℓ with hm_def
   by_cases hmℓ : m ≤ ℓ
   · refine ⟨fun z => BitString.ofList m ((List.ofFn z).take m), fun T _ => ?_⟩
-    rw [card_filter_ofList_take hmℓ, sub_self, abs_zero]
+    have h := BitString.card_filter_take hmℓ fun w => T (BitString.ofList m w) = true
+    simp only [BitString.ofList_ofFn] at h
+    rw [show (#{z : BitString ℓ | T (BitString.ofList m ((List.ofFn z).take m)) = true} : ℝ) =
+        (2 : ℝ) ^ (ℓ - m) * #{y : BitString m | T y = true} by exact_mod_cast h,
+      ← pow_sub_mul_pow (2 : ℝ) hmℓ, mul_div_mul_left _ _ (by positivity), sub_self, abs_zero]
     norm_num
-  have hℓ2 : 2 ≤ ℓ := by
-    by_contra h
-    have : m = ℓ := by simp only [hm_def, outputLength, show ℓ ≤ 1 by omega, ↓reduceIte]
-    omega
-  have hm : m = ⌈(2 : ℝ) ^ ((ℓ : ℝ) / 10)⌉₊ := by
-    simp only [hm_def, outputLength, show ¬ ℓ ≤ 1 by omega, ↓reduceIte]
-  have hpos : (0 : ℝ) < 2 ^ ((ℓ : ℝ) / 10) := by positivity
-  have hpow : ((2 : ℝ) ^ ((ℓ : ℝ) / 10)) ^ 10 = 2 ^ ℓ := by real_log
-  have hm1 : 1 ≤ m := by omega
+  have hℓ2 : ¬ ℓ ≤ 1 := fun h => hmℓ (by simp [hm_def, outputLength, h])
+  have hm : m = ⌈(2 : ℝ) ^ ((ℓ : ℝ) / 10)⌉₊ := by simp [hm_def, outputLength, hℓ2]
   have hhigh : (m - 1) ^ 10 < 2 ^ ℓ := by
     have hlt : ((m - 1 : ℕ) : ℝ) < 2 ^ ((ℓ : ℝ) / 10) := by
-      rw [Nat.cast_sub hm1, Nat.cast_one, hm]
-      linarith [Nat.ceil_lt_add_one hpos.le]
-    have h := pow_lt_pow_left₀ hlt (Nat.cast_nonneg _) (by norm_num : (10 : ℕ) ≠ 0)
-    rw [hpow] at h
+      rw [Nat.cast_sub (by omega), Nat.cast_one, hm]
+      linarith [Nat.ceil_lt_add_one (show (0 : ℝ) ≤ 2 ^ ((ℓ : ℝ) / 10) by positivity)]
+    have h := pow_lt_pow_left₀ hlt (Nat.cast_nonneg _) (by decide : 10 ≠ 0)
+    rw [show ((2 : ℝ) ^ ((ℓ : ℝ) / 10)) ^ 10 = 2 ^ ℓ by real_log] at h
     exact_mod_cast h
-  -- `ℓ ≤ m - 1`, so `(m - 1) ^ 10 < 2 ^ (m - 1)`, which forces `m - 1 ≥ 59`
   have hm60 : 60 ≤ m := by
     by_contra hcon
-    have hle : ℓ ≤ m - 1 := by omega
-    have h2 : (m - 1) ^ 10 < 2 ^ (m - 1) :=
-      hhigh.trans_le (Nat.pow_le_pow_right (by norm_num) hle)
-    have hk : 2 ≤ m - 1 := by omega
-    have hk' : m - 1 ≤ 58 := by omega
-    obtain ⟨k, hk_eq⟩ : ∃ k, k = m - 1 := ⟨_, rfl⟩
-    rw [← hk_eq] at h2 hk hk'
-    interval_cases k <;> norm_num at h2
+    exact not_lt_of_ge ((by decide : ∀ k < 59, 2 ≤ k → 2 ^ k ≤ k ^ 10) (m - 1) (by omega)
+      (by omega)) (hhigh.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
   exact exists_forall_complexity_le_abs_sub_lt hm60 hhigh
 
 /-- **Non-explicit pseudorandom generators: the length and indistinguishability properties**
@@ -396,18 +254,16 @@ theorem exists_generator_advantage_lt :
   choose g hg using exists_good_map
   let G : List Bool → List Bool := fun w => List.ofFn (g w.length (BitString.ofList w.length w))
   have hG (ℓ : ℕ) (z : BitString ℓ) : PRG.wordFamily G outputLength ℓ z = g ℓ z := by
-    have key : ∀ (w : List Bool) (hw : w.length = ℓ),
+    have key (w : List Bool) (hw : w.length = ℓ) :
         BitString.ofList (outputLength ℓ) (G w) = g ℓ (BitString.ofList ℓ w) := by
-      intro w hw
       subst hw
       simp [G]
     change BitString.ofList (outputLength ℓ) (G (List.ofFn z)) = g ℓ z
-    rw [key _ (List.length_ofFn), BitString.ofList_ofFn]
-  refine ⟨outputLength, G, fun ℓ hℓ => ?_, fun ℓ hℓ => ?_, monotone_outputLength,
-    fun z => by simp [G], fun ℓ adversary hadv => ?_⟩
-  · simp [outputLength, show ¬ ℓ ≤ 1 by omega]
-  · simp [outputLength, hℓ]
-  obtain ⟨T, hT, rfl⟩ := hadv
+    simpa only [BitString.ofList_ofFn] using key (List.ofFn z) List.length_ofFn
+  refine ⟨outputLength, G, fun ℓ hℓ => by simp [outputLength, show ¬ ℓ ≤ 1 by omega],
+    fun ℓ hℓ => by simp [outputLength, hℓ], monotone_outputLength,
+    fun z => by simp [G], fun ℓ adversary ⟨T, hT, hEq⟩ => ?_⟩
+  subst hEq
   rw [Generator.advantage_pure_eq]
   simp only [hG]
   exact hg ℓ T hT

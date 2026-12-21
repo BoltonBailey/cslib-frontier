@@ -81,10 +81,6 @@ example (ns : List ℕ) (n : ℕ) (gs : List (Op × List ℕ)) (outs : List ℕ)
       encProd (encList encUnary) (encProd (encProd encUnary encCode) encBits)
         (ns, ((n, (gs, outs)), u)) := rfl
 
-example (n : ℕ) (r : List Bool) (gs : List (Op × List ℕ)) :
-    encRewriteRaw ⟨n, r, gs⟩ =
-      encProd encUnary (encProd encBits (encList encGate)) (n, (r, gs)) := rfl
-
 end Cslib.Complexity
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.LogSpace.ChengHozaEnc

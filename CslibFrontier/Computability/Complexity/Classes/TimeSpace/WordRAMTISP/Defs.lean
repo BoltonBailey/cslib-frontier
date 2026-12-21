@@ -14,9 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.WordRAM.Footprint
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.LogRpow
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Simultaneous Time and Space on the Word RAM (`RAMTISP`) and Sparse Snapshots
@@ -51,9 +48,9 @@ memory snapshots (`RAMWriteEntry`, `RAMSparseSnapshot`) and their `enc_structure
 
 * `RAMSparseSnapshot.WellFormed` is modeled as a `Prop`-valued `structure` with named fields
   (`regs_fit`, `writes_sorted`, `addr_fit`, `val_fit`) rather than a nested conjunction.
-* Complement closure (`compl_mem_RAMTISP`) adds a single scratch register and replaces each
-  `halt i` instruction with a jump to a 5-instruction negation gadget, preserving the exact
-  memory write set `W` while adding at most 4 steps.
+* Complement closure (`compl_mem_RAMTISP`) adds a single scratch register (initially `0`, preserved
+  throughout the original program's run) and replaces each `halt i` instruction with a jump to a
+  negation epilogue, preserving the exact memory write set `W` while adding at most 3 steps.
 -/
 
 public section
@@ -225,31 +222,25 @@ theorem RunsInWriteSet.mono (hW : W ⊆ W') (h : RunsInWriteSet w p W s t n) :
 theorem RunsInWriteSet.trans (h₁ : RunsInWriteSet w p W s u m) (h₂ : RunsInWriteSet w p W u t n) :
     RunsInWriteSet w p W s t (m + n) := by
   induction h₂ with
-  | refl => simpa using h₁
+  | refl => exact h₁
   | tail _ hstep hw ih => exact .tail ih hstep hw
 
 /-- Prepend a single write-set-respecting step to `RunsInWriteSet`. -/
 theorem RunsInWriteSet.head (hstep : Next w p s u) (hw : Probe.writes (probes p s) ⊆ W)
     (hrest : RunsInWriteSet w p W u t n) : RunsInWriteSet w p W s t (n + 1) := by
-  have h1 : RunsInWriteSet w p W s u 1 := .tail (.refl s) hstep hw
-  simpa only [Nat.one_add] using h1.trans hrest
-
-private theorem card_probe_writes_le (p : Program B r) (s : State r) :
-    (Probe.writes (probes p s)).card ≤ 1 := by
-  unfold probes
-  split
-  · rename_i o _
-    cases o <;> simp [Op.probes, Probe.writes]
-  · simp [Probe.writes]
+  simpa only [Nat.zero_add, Nat.one_add] using (RunsInWriteSet.tail (.refl s) hstep hw).trans hrest
 
 private theorem RunsInWriteSet.of_runs (h : Runs w p s t n) :
     ∃ W : Finset ℕ, W.card ≤ n ∧ RunsInWriteSet w p W s t n := by
   induction h with
-  | refl => exact ⟨∅, by simp, .refl s⟩
+  | refl => exact ⟨∅, Nat.zero_le _, .refl s⟩
   | @tail u t n _ hstep ih =>
     obtain ⟨W, hW, hr⟩ := ih
-    refine ⟨W ∪ Probe.writes (probes p u),
-      (Finset.card_union_le _ _).trans (Nat.add_le_add hW (card_probe_writes_le p u)),
+    have hcard : (Probe.writes (probes p u)).card ≤ 1 := by
+      rcases hp : p[u.pc]? with _ | (o | _ | _ | _ | _) <;> try cases o
+      all_goals simp [probes, hp, Op.probes, Probe.writes]
+    exact ⟨W ∪ Probe.writes (probes p u),
+      (Finset.card_union_le _ _).trans (Nat.add_le_add hW hcard),
       .tail (hr.mono Finset.subset_union_left) hstep Finset.subset_union_right⟩
 
 /-- A run inside `W` only modifies memory addresses in `W`. -/
@@ -258,39 +249,26 @@ theorem RunsInWriteSet.modifies (h : RunsInWriteSet w p W s t n) :
   induction h with
   | refl => exact Modifies.refl W _
   | tail _ hstep hw ih =>
-    simpa only [Finset.union_self] using
-      ih.trans (fun a ha => hstep.modifies a fun hmem => ha (hw hmem))
+    exact Finset.union_self W ▸ ih.trans fun a ha => hstep.modifies a fun hmem => ha (hw hmem)
 
 /-- Determinism of canonical `WordRAM.Runs` of fixed length. -/
 theorem Runs.det {t₁ t₂ : State r} (h₁ : Runs w p s t₁ n) (h₂ : Runs w p s t₂ n) : t₁ = t₂ := by
-  induction n generalizing t₁ t₂ with
-  | zero =>
-    cases h₁
-    cases h₂
-    rfl
-  | succ n ih =>
-    cases h₁ with
-    | tail _ _ _ hp₁ hs₁ =>
-      cases h₂ with
-      | tail _ _ _ hp₂ hs₂ =>
-        cases ih hp₁ hp₂
-        exact Outcome.next.inj (hs₁.symm.trans hs₂)
+  induction h₁ generalizing t₂ with
+  | refl => exact match h₂ with | .refl _ => rfl
+  | tail _ _ _ _ hs₁ ih =>
+    let .tail _ _ _ _ hp₂ hs₂ := h₂
+    exact Outcome.next.inj ((ih hp₂ ▸ hs₁).symm.trans hs₂)
 
 /-- Intersection of two valid write sets for the same run. -/
 theorem RunsInWriteSet.inter {W₁ W₂ : Finset ℕ}
     (h₁ : RunsInWriteSet w p W₁ s t n) (h₂ : RunsInWriteSet w p W₂ s t n) :
     RunsInWriteSet w p (W₁ ∩ W₂) s t n := by
-  induction n generalizing t with
-  | zero =>
-    cases h₁
-    exact .refl s
-  | succ n ih =>
-    cases h₁ with
-    | tail hp₁ hs₁ hw₁ =>
-      cases h₂ with
-      | tail hp₂ _ hw₂ =>
-        cases hp₁.runs.det hp₂.runs
-        exact .tail (ih hp₁ hp₂) hs₁ (Finset.subset_inter hw₁ hw₂)
+  induction h₁ with
+  | refl => exact .refl s
+  | tail hp₁ hs₁ hw₁ ih =>
+    let .tail hp₂ _ hw₂ := h₂
+    cases hp₁.runs.det hp₂.runs
+    exact .tail (ih hp₂) hs₁ (Finset.subset_inter hw₁ hw₂)
 
 /-- Split an `(m₁ + m₂)`-step run in write set `W` at step `m₁`. -/
 theorem RunsInWriteSet.split {m₁ m₂ : ℕ} (h : RunsInWriteSet w p W s t (m₁ + m₂)) :
@@ -298,54 +276,29 @@ theorem RunsInWriteSet.split {m₁ m₂ : ℕ} (h : RunsInWriteSet w p W s t (m�
   induction m₂ generalizing t with
   | zero => exact ⟨t, h, .refl t⟩
   | succ m₂ ih =>
-    rw [Nat.add_succ] at h
-    cases h with
-    | tail hp hs hw =>
-      obtain ⟨u, h1, h2⟩ := ih hp
-      exact ⟨u, h1, .tail h2 hs hw⟩
+    let .tail hp hs hw := h
+    exact (ih hp).imp fun _ ⟨h1, h2⟩ => ⟨h1, .tail h2 hs hw⟩
 
 /-- Forget the write-set witness of `ExecutesInWriteSpace`. -/
 theorem ExecutesInWriteSpace.executes (h : ExecutesInWriteSpace w p W s v n) :
     Executes w p s v n :=
-  let ⟨t, m, hr, hh, hn⟩ := h
-  ⟨t, m, hr.runs, hh, hn⟩
+  h.imp fun _ ⟨m, hr, hh, hn⟩ => ⟨m, hr.runs, hh, hn⟩
 
 /-- Monotonicity of `ExecutesInWriteSpace` in `W`. -/
 theorem ExecutesInWriteSpace.mono (hW : W ⊆ W') (h : ExecutesInWriteSpace w p W s v n) :
     ExecutesInWriteSpace w p W' s v n :=
-  let ⟨t, m, hr, hh, hn⟩ := h
-  ⟨t, m, hr.mono hW, hh, hn⟩
-
-private theorem ExecutesInWriteSpace.of_executes (h : Executes w p s v n) :
-    ∃ W : Finset ℕ, W.card ≤ n ∧ ExecutesInWriteSpace w p W s v n := by
-  obtain ⟨t, m, hr, hh, rfl⟩ := h
-  obtain ⟨W, hW, hrW⟩ := RunsInWriteSet.of_runs hr
-  exact ⟨W, hW.trans (Nat.le_succ m), t, m, hrW, hh, rfl⟩
-
-private theorem probes_mapOp {B' : Basis} (φ : B.Hom B') (p : Program B r) (s : State r) :
-    Probe.writes (probes (p.mapOp φ) s) = Probe.writes (probes p s) := by
-  unfold probes Program.mapOp
-  rw [List.getElem?_map]
-  cases hp : p[s.pc]? with
-  | none => rfl
-  | some ins =>
-    cases ins with
-    | op o => cases o <;> rfl
-    | _ => rfl
+  h.imp fun _ ⟨m, hr, hh, hn⟩ => ⟨m, hr.mono hW, hh, hn⟩
 
 private theorem RunsInWriteSet.mapOp {B' : Basis} (φ : B.Hom B')
     (h : RunsInWriteSet w p W s t n) : RunsInWriteSet w (p.mapOp φ) W s t n := by
   induction h with
   | refl => exact .refl _
-  | tail _ hstep hw ih =>
-    refine .tail ih ?_ (by rwa [probes_mapOp])
-    unfold Next at hstep ⊢
-    rwa [step_mapOp]
-
-private theorem ExecutesInWriteSpace.mapOp {B' : Basis} (φ : B.Hom B')
-    (h : ExecutesInWriteSpace w p W s v n) : ExecutesInWriteSpace w (p.mapOp φ) W s v n := by
-  obtain ⟨t, m, hr, hh, hn⟩ := h
-  exact ⟨t, m, hr.mapOp φ, by rwa [step_mapOp], hn⟩
+  | @tail u _ _ _ hstep hw ih =>
+    have hpr : Probe.writes (probes (p.mapOp φ) u) = Probe.writes (probes p u) := by
+      simp only [probes, Program.mapOp, List.getElem?_map]
+      rcases p[u.pc]? with _ | (o | _ | _ | _ | _) <;> try cases o
+      all_goals rfl
+    exact .tail ih ((step_mapOp φ _ _ _).trans hstep) (hpr ▸ hw)
 
 end WriteSetLemmas
 
@@ -370,18 +323,18 @@ private def negateInstr (base : ℕ) : Instr B r → Instr B (r + 1)
   | .op o => .op (liftOp o)
   | .jump k => .jump k
   | .branch c k => .branch (liftCond c) k
-  | .halt i => .jump (base + 5 * i.val)
+  | .halt i => .jump (base + (2 * i.val + 2))
   | .rand d s => .rand d.castSucc s.castSucc
 
-private def negGadget (base : ℕ) (i : Fin r) : Program B (r + 1) :=
-  [ .op (.const (Fin.last r) 0),
-    .branch (.eq i.castSucc (Fin.last r)) (base + 5 * i.val + 3),
-    .halt (Fin.last r),
-    .op (.const (Fin.last r) 1),
-    .halt (Fin.last r) ]
+private def negTailInstr (base : ℕ) : Fin (2 * r + 2) → Instr B (r + 1)
+  | ⟨0, _⟩ => .op (.const (Fin.last r) 1)
+  | ⟨1, _⟩ => .halt (Fin.last r)
+  | ⟨k + 2, hk⟩ =>
+    if k % 2 = 0 then .branch (.eq (⟨k / 2, by omega⟩ : Fin r).castSucc (Fin.last r)) base
+    else .halt (Fin.last r)
 
 private def negateProgram (p : Program B r) : Program B (r + 1) :=
-  p.map (negateInstr p.length) ++ (List.finRange r).flatMap (negGadget p.length)
+  p.map (negateInstr p.length) ++ List.ofFn (negTailInstr p.length)
 
 private def liftData (d : Data r) (extra : ℕ) : Data (r + 1) :=
   ⟨Fin.snoc d.regs extra, d.mem⟩
@@ -395,206 +348,98 @@ private theorem eval_liftOp {w : ℕ} {o : Op B r} {x y : Data r} {extra : ℕ}
   | const d v =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
     simp [liftOp, Op.eval, Data.put_of_fits hv, Data.set, liftData]
-  | copy d s =>
-    cases h
-    simp [liftOp, Op.eval, Data.set, liftData]
   | alu f d args =>
     obtain ⟨v, hv, hfit, rfl⟩ := Op.eval_alu_eq_some.mp h
-    refine Op.eval_alu_eq_some.mpr ⟨v, ?_, hfit, ?_⟩
-    · convert hv using 1
-      congr 1
-      funext k
-      simp [liftData]
-    · simp [Data.set, liftData]
-  | load d a =>
+    exact Op.eval_alu_eq_some.mpr ⟨v, by simpa [liftData, Function.comp_def] using hv, hfit,
+      by simp [Data.set, liftData]⟩
+  | copy | load | store =>
     cases h
-    simp [liftOp, Op.eval, Data.set, liftData]
-  | store a s =>
-    cases h
-    simp [liftOp, Op.eval, Data.write, liftData]
+    simp [liftOp, Op.eval, Data.set, Data.write, liftData]
 
-private theorem holds_liftCond {c : Cond r} {x : Data r} {extra : ℕ} :
-    (liftCond c).Holds (liftData x extra) ↔ c.Holds x := by
-  cases c <;> simp [liftCond, Cond.Holds, liftData]
+private theorem negateProgram_getElem?_of_eq (p : Program B r) {pc : ℕ} {ins : Instr B r}
+    (hp : p[pc]? = some ins) : (negateProgram p)[pc]? = some (negateInstr p.length ins) := by
+  have hpc : pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
+  rw [negateProgram, List.getElem?_append_left (by simp [hpc]), List.getElem?_map, hp]
+  rfl
 
-private theorem negateProgram_getElem?_lt (p : Program B r) {pc : ℕ} (hpc : pc < p.length) :
-    (negateProgram p)[pc]? = (p[pc]?).map (negateInstr p.length) := by
-  unfold negateProgram
-  rw [List.getElem?_append_left (by simp [hpc]), List.getElem?_map]
-
-private theorem flatMap_negGadget_getElem? (B : Basis) (base : ℕ) :
-    ∀ (L : List (Fin r)) (idx : ℕ) (i : Fin r) (off : ℕ),
-      L[idx]? = some i → off < 5 →
-      (L.flatMap (negGadget (B := B) base))[5 * idx + off]? =
-        (negGadget (B := B) base i)[off]?
-  | [], _, _, _, h, _ => by simp at h
-  | a :: rest, 0, i, off, h, hoff => by
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-    subst h
-    rw [List.flatMap_cons, Nat.mul_zero, Nat.zero_add,
-      List.getElem?_append_left (by simp [negGadget, hoff])]
-  | a :: rest, idx + 1, i, off, h, hoff => by
-    simp only [List.getElem?_cons_succ] at h
-    have hlen_le : (negGadget (B := B) base a).length ≤ 5 * (idx + 1) + off := by
-      simp only [negGadget, List.length_cons, List.length_nil]
-      omega
-    rw [List.flatMap_cons, List.getElem?_append_right hlen_le]
-    have hsub : 5 * (idx + 1) + off - (negGadget (B := B) base a).length = 5 * idx + off := by
-      simp only [negGadget, List.length_cons, List.length_nil]
-      omega
-    rw [hsub]
-    exact flatMap_negGadget_getElem? B base rest idx i off h hoff
-
-private theorem negateProgram_gadget (p : Program B r) (i : Fin r) {off : ℕ} (hoff : off < 5) :
-    (negateProgram p)[p.length + 5 * i.val + off]? = (negGadget p.length i)[off]? := by
-  unfold negateProgram
-  have hlen_le : (p.map (negateInstr p.length)).length ≤ p.length + 5 * i.val + off := by
-    simp only [List.length_map]
-    omega
-  rw [List.getElem?_append_right hlen_le]
-  have hsub : p.length + 5 * i.val + off - (p.map (negateInstr p.length)).length =
-      5 * i.val + off := by
-    simp only [List.length_map]
-    omega
-  rw [hsub]
-  exact flatMap_negGadget_getElem? B p.length (List.finRange r) i.val i off
-    (by simp [i.isLt]) hoff
+private theorem negateProgram_tail (p : Program B r) {k : ℕ} (hk : k < 2 * r + 2) :
+    (negateProgram p)[p.length + k]? = some (negTailInstr p.length ⟨k, hk⟩) := by
+  rw [negateProgram, List.getElem?_append_right (by simp), List.length_map,
+    Nat.add_sub_cancel_left, List.getElem?_ofFn, dite_eq_left hk]
 
 private theorem runsInWriteSet_negateProgram {w n : ℕ} {p : Program B r} {W : Finset ℕ}
     {s t : State r} {extra : ℕ} (h : RunsInWriteSet w p W s t n) :
     RunsInWriteSet w (negateProgram p) W (liftState s extra) (liftState t extra) n := by
   induction h with
   | refl => exact .refl _
-  | @tail u t k _ hstep hw ih =>
-    have hpc_lt : u.pc < p.length := by
-      unfold Next step at hstep
-      cases hp : p[u.pc]? with
-      | none => simp [hp] at hstep
-      | some _ => exact (List.getElem?_eq_some_iff.mp hp).1
-    have hneg_at := negateProgram_getElem?_lt p hpc_lt
-    unfold Next step at hstep
-    cases hp : p[u.pc]? with
-    | none => simp [hp] at hstep
-    | some ins =>
-      rw [hp] at hstep hneg_at
-      cases ins with
-      | op o =>
-        cases ho : o.eval w u.data with
-        | none => simp [ho] at hstep
-        | some d =>
-          simp only [ho, Outcome.next.injEq] at hstep
-          subst hstep
-          refine .tail ih ?_ ?_
-          · unfold Next step
-            dsimp only [liftState]
-            rw [hneg_at]
-            simp only [Option.map_some, negateInstr, eval_liftOp ho]
-          · have hpr : Probe.writes (probes (negateProgram p) (liftState u extra)) =
-                Probe.writes (probes p u) := by
-              unfold probes
-              dsimp only [liftState]
-              rw [hneg_at, hp]
-              simp only [Option.map_some, negateInstr]
-              cases o <;> simp [liftOp, Op.probes, Probe.writes, liftData]
-            rwa [hpr]
-      | jump target =>
-        simp only [Outcome.next.injEq] at hstep
-        subst hstep
-        refine .tail ih ?_ ?_
-        · unfold Next step
-          dsimp only [liftState]
-          rw [hneg_at]
-          rfl
-        · simp [probes, liftState, hneg_at, negateInstr, Probe.writes]
-      | branch c target =>
-        simp only [Outcome.next.injEq] at hstep
-        subst hstep
-        refine .tail ih ?_ ?_
-        · unfold Next step
-          dsimp only [liftState]
-          rw [hneg_at]
-          simp only [Option.map_some, negateInstr, holds_liftCond]
-        · simp [probes, liftState, hneg_at, negateInstr, Probe.writes]
-      | halt _ | rand _ _ => simp at hstep
+  | @tail u t _ _ hstep hw ih =>
+    rcases hp : p[u.pc]? with _ | ins
+    · simp [Next, step, hp] at hstep
+    have hneg := negateProgram_getElem?_of_eq p hp
+    have hpr : Probe.writes (probes (negateProgram p) (liftState u extra)) =
+        Probe.writes (probes p u) := by
+      rcases ins with o | _ | _ | _ | _ <;> try cases o
+      all_goals simp [probes, liftState, hneg, hp, negateInstr, liftOp, Op.probes,
+        Probe.writes, liftData]
+    refine .tail ih ?_ (hpr ▸ hw)
+    rcases ins with o | k | ⟨c, k⟩ | _ | _
+    · cases ho : o.eval w u.data with
+      | none => simp [Next, step, hp, ho] at hstep
+      | some d =>
+        obtain rfl := Outcome.next.inj (by simpa [Next, step, hp, ho] using hstep)
+        exact step_op hneg (eval_liftOp ho)
+    · obtain rfl := Outcome.next.inj (by simpa [Next, step, hp] using hstep)
+      exact step_jump hneg
+    · obtain rfl := Outcome.next.inj (by simpa [Next, step, hp] using hstep)
+      simpa [Next, liftState, negateInstr,
+        (show (liftCond c).Holds (liftData u.data extra) ↔ c.Holds u.data by
+          cases c <;> simp [liftCond, Cond.Holds, liftData])] using
+        step_branch (w := w) (s := liftState u extra) hneg
+    all_goals simp [Next, step, hp] at hstep
 
 private theorem executesInWriteSpace_negateProgram {w v n : ℕ} {p : Program B r} {W : Finset ℕ}
     {input : List ℕ} (hw1 : Fits w 1) (hv : v ≤ 1)
     (h : ExecutesInWriteSpace w p W (.init input) v n) :
-    ∃ n' ≤ n + 4, ExecutesInWriteSpace w (negateProgram p) W (.init input) (1 - v) n' := by
-  -- Phase 1: Lift the prefix run of `p` into `negateProgram p`.
+    ∃ n' ≤ n + 3, ExecutesInWriteSpace w (negateProgram p) W (.init input) (1 - v) n' := by
   obtain ⟨t, m, hr, hh, rfl⟩ := h
-  have hinit_eq : liftState (State.init input : State r) 0 = State.init input := by
-    ext j
-    · rfl
-    · exact Fin.lastCases (by simp [liftState, liftData, State.init, Data.init])
-        (fun _ => by simp [liftState, liftData, State.init, Data.init]) j
-    · rfl
   have hr' : RunsInWriteSet w (negateProgram p) W (.init input) (liftState t 0) m :=
-    hinit_eq ▸ runsInWriteSet_negateProgram hr
-  -- Phase 2: Step through the 5-instruction negation gadget at `base = p.length + 5 * i`.
-  unfold step at hh
-  cases hp : p[t.pc]? with
-  | none => simp [hp] at hh
-  | some ins =>
-    rw [hp] at hh
-    cases ins with
-    | halt i =>
-      simp only [Outcome.halt.injEq] at hh
-      subst hh
-      have hpc_lt : t.pc < p.length := (List.getElem?_eq_some_iff.mp hp).1
-      have hjump_at : (negateProgram p)[t.pc]? = some (.jump (p.length + 5 * i.val)) := by
-        rw [negateProgram_getElem?_lt p hpc_lt, hp]
-        rfl
-      let base := p.length + 5 * i.val
-      have hg0 : (negateProgram p)[base]? = some (.op (.const (Fin.last r) 0)) := by
-        simpa [negGadget] using negateProgram_gadget p i (off := 0) (by omega)
-      have hg1 : (negateProgram p)[base + 1]? =
-          some (.branch (.eq i.castSucc (Fin.last r)) (base + 3)) :=
-        negateProgram_gadget p i (off := 1) (by omega)
-      have hg2 : (negateProgram p)[base + 2]? = some (.halt (Fin.last r)) :=
-        negateProgram_gadget p i (off := 2) (by omega)
-      have hg3 : (negateProgram p)[base + 3]? = some (.op (.const (Fin.last r) 1)) :=
-        negateProgram_gadget p i (off := 3) (by omega)
-      have hg4 : (negateProgram p)[base + 4]? = some (.halt (Fin.last r)) :=
-        negateProgram_gadget p i (off := 4) (by omega)
-      let s₁ : State (r + 1) := ⟨base, liftData t.data 0⟩
-      have hr₁ : RunsInWriteSet w (negateProgram p) W (.init input) s₁ (m + 1) :=
-        .tail hr' (step_jump hjump_at) (by simp [probes, liftState, hjump_at, Probe.writes])
-      let d₂ : Data (r + 1) := (liftData t.data 0).set (Fin.last r) 0
-      let s₂ : State (r + 1) := ⟨base + 1, d₂⟩
-      have hr₂ : RunsInWriteSet w (negateProgram p) W (.init input) s₂ (m + 2) :=
-        .tail hr₁
-          (step_op hg0 (by simp [Op.eval, Data.put_of_fits (fits_zero w), d₂, s₁]))
-          (by simp [probes, s₁, hg0, Op.probes, Probe.writes])
-      have hi_reg : d₂.regs i.castSucc = t.data.regs i := by
-        simp [d₂, Data.set, liftData]
-      have hout_reg : d₂.regs (Fin.last r) = 0 := by simp [d₂, Data.set]
-      -- Phase 3: Branch on whether `t.data.regs i` is `0` or `1` and halt with `1 - v`.
-      by_cases hv0 : t.data.regs i = 0
-      · have hr₃ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 3, d₂⟩ (m + 3) :=
-          .tail hr₂
-            (by simpa [Next, s₂, Cond.Holds, hi_reg, hout_reg, hv0] using
-              step_branch (w := w) (s := s₂) hg1)
-            (by simp [probes, s₂, hg1, Probe.writes])
-        let d₄ : Data (r + 1) := d₂.set (Fin.last r) 1
-        have hr₄ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 4, d₄⟩ (m + 4) :=
-          .tail hr₃
-            (step_op hg3 (by simp [Op.eval, Data.put_of_fits hw1, d₄]))
-            (by simp [probes, hg3, Op.probes, Probe.writes])
-        have hhalt4 : step w (negateProgram p) ⟨base + 4, d₄⟩ = .halt (1 - t.data.regs i) := by
-          simpa [d₄, Data.set, hv0] using step_halt (w := w) (s := ⟨base + 4, d₄⟩) hg4
-        exact ⟨m + 5, by omega, ⟨base + 4, d₄⟩, m + 4, hr₄, hhalt4, rfl⟩
-      · have hv1 : t.data.regs i = 1 := by omega
-        have hr₃ : RunsInWriteSet w (negateProgram p) W (.init input) ⟨base + 2, d₂⟩ (m + 3) :=
-          .tail hr₂
-            (by simpa [Next, s₂, Cond.Holds, hi_reg, hout_reg, hv1] using
-              step_branch (w := w) (s := s₂) hg1)
-            (by simp [probes, s₂, hg1, Probe.writes])
-        have hhalt3 : step w (negateProgram p) ⟨base + 2, d₂⟩ = .halt (1 - t.data.regs i) := by
-          simpa [hout_reg, hv1] using step_halt (w := w) (s := ⟨base + 2, d₂⟩) hg2
-        exact ⟨m + 4, by omega, ⟨base + 2, d₂⟩, m + 3, hr₃, hhalt3, rfl⟩
-    | op o => cases ho : o.eval w t.data <;> simp [ho] at hh
-    | _ => simp at hh
+    (State.ext rfl (Data.ext (funext fun k => by
+      refine Fin.lastCases ?_ ?_ k <;> simp [liftState, liftData, State.init, Data.init]) rfl) :
+      liftState (State.init input : State r) 0 = State.init input) ▸ runsInWriteSet_negateProgram hr
+  rcases hp : p[t.pc]? with _ | (o | _ | _ | i | _)
+  case some.op => cases ho : o.eval w t.data <;> simp [step, hp, ho] at hh
+  case some.halt =>
+    obtain rfl : t.data.regs i = v := by simpa [step, hp] using hh
+    have hjump := negateProgram_getElem?_of_eq p hp
+    have hgbr : (negateProgram p)[p.length + (2 * i.val + 2)]? =
+        some (.branch (.eq i.castSucc (Fin.last r)) p.length) := by
+      simpa [negTailInstr] using negateProgram_tail p (k := 2 * i.val + 2) (by omega)
+    let d := liftData t.data 0
+    let s₁ : State (r + 1) := ⟨p.length + (2 * i.val + 2), d⟩
+    have hr₂ : RunsInWriteSet w (negateProgram p) W (.init input)
+        ⟨if t.data.regs i = 0 then p.length else s₁.pc + 1, d⟩ (m + 2) :=
+      .tail (.tail hr' (step_jump hjump)
+          (by simp [probes, liftState, hjump, negateInstr, Probe.writes]))
+        (by simpa [Next, s₁, d, Cond.Holds, liftState, liftData] using
+          step_branch (w := w) (s := s₁) hgbr)
+        (by simp [probes, hgbr, Probe.writes])
+    by_cases hv0 : t.data.regs i = 0
+    · have hg0 : (negateProgram p)[p.length]? = some (.op (.const (Fin.last r) 1)) :=
+        negateProgram_tail p (k := 0) (by omega)
+      exact ⟨m + 4, by omega, ⟨p.length + 1, d.set (Fin.last r) 1⟩, m + 3,
+        .tail (by simpa only [hv0, ↓reduceIte] using hr₂)
+          (step_op (s := ⟨p.length, d⟩) hg0 (by simp [Op.eval, Data.put_of_fits hw1]))
+          (by simp [probes, hg0, Op.probes, Probe.writes]),
+        by simpa [Data.set, hv0] using
+          step_halt (w := w) (s := ⟨p.length + 1, d.set (Fin.last r) 1⟩)
+            (negateProgram_tail p (k := 1) (by omega)), rfl⟩
+    · have hv1 : t.data.regs i = 1 := by omega
+      have hghalt : (negateProgram p)[s₁.pc + 1]? = some (.halt (Fin.last r)) := by
+        simpa [s₁, negTailInstr, Nat.add_assoc] using
+          negateProgram_tail p (k := 2 * i.val + 3) (by omega)
+      exact ⟨m + 3, by omega, ⟨s₁.pc + 1, d⟩, m + 2, by simpa only [hv0, ↓reduceIte] using hr₂,
+        by simpa [s₁, d, liftData, hv1] using step_halt (w := w) (s := ⟨s₁.pc + 1, d⟩) hghalt, rfl⟩
+  all_goals simp [step, hp] at hh
 
 end NegateProgram
 
@@ -604,103 +449,71 @@ section RAMTISPClosure
 
 /-- Forgetting the write-space bound embeds `RAMTISP` into `RAMTIME`. -/
 theorem RAMTISP_subset_RAMTIME {B : Basis} {t s : ℕ → ℕ} :
-    RAMTISP B enc t s ⊆ RAMTIME B enc t := by
-  rintro A ⟨c, k, hk, r, p, hp, hadm⟩
-  refine ⟨c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
-  obtain ⟨v, n, W, hex, hn, -, hv, hiff⟩ := hp a w hw hfit
-  exact ⟨v, n, hex.executes, hn, hv, hiff⟩
+    RAMTISP B enc t s ⊆ RAMTIME B enc t := fun
+  | _, ⟨c, k, hk, r, p, hp, hadm⟩ =>
+    ⟨c, k, hk, r, p, fun a w hw hfit =>
+      let ⟨v, n, _, hex, hn, _, hv, hiff⟩ := hp a w hw hfit
+      ⟨v, n, hex.executes, hn, hv, hiff⟩, hadm⟩
 
 /-- `RAMTISP` depends on both bounds only up to a constant factor and an additive constant. -/
 theorem RAMTISP_mono_of_le_mul_add {B : Basis} {t₁ t₂ s₁ s₂ : ℕ → ℕ} {C : ℕ}
     (ht : ∀ n, t₁ n ≤ C * t₂ n + C) (hs : ∀ n, s₁ n ≤ C * s₂ n + C) :
-    RAMTISP B enc t₁ s₁ ⊆ RAMTISP B enc t₂ s₂ := by
-  rintro A ⟨c, k, hk, r, p, hp, hadm⟩
-  refine ⟨c * C + c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
-  obtain ⟨v, n, W, hex, hn, hW, hv, hiff⟩ := hp a w hw hfit
-  dsimp only at hn hW ⊢
-  exact ⟨v, n, W, hex, hn.trans (by nlinarith [ht (enc a).length]),
-    hW.trans (by nlinarith [hs (enc a).length]), hv, hiff⟩
+    RAMTISP B enc t₁ s₁ ⊆ RAMTISP B enc t₂ s₂ := fun _ ⟨c, k, hk, r, p, hp, hadm⟩ =>
+  ⟨c * C + c, k, hk, r, p, fun a w hw hfit =>
+    let ⟨v, n, W, hex, hn, hW, hv, hiff⟩ := hp a w hw hfit
+    ⟨v, n, W, hex, hn.trans (by nlinarith [ht (enc a).length]),
+      hW.trans (by nlinarith [hs (enc a).length]), hv, hiff⟩, hadm⟩
 
 /-- `RAMTISP` is monotone in both time and space bounds. -/
 theorem RAMTISP_mono {B : Basis} {t₁ t₂ s₁ s₂ : ℕ → ℕ}
     (ht : ∀ n, t₁ n ≤ t₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
     RAMTISP B enc t₁ s₁ ⊆ RAMTISP B enc t₂ s₂ :=
   RAMTISP_mono_of_le_mul_add (C := 1)
-    (fun n => by
-      have := ht n
-      omega)
-    (fun n => by
-      have := hs n
-      omega)
+    (fun n => by linarith [ht n]) (fun n => by linarith [hs n])
 
 /-- `RAMTISP` grows with the basis along any basis homomorphism. -/
 theorem RAMTISP_subset_of_hom {B B' : Basis} (φ : B.Hom B') {t s : ℕ → ℕ} :
-    RAMTISP B enc t s ⊆ RAMTISP B' enc t s := by
-  rintro A ⟨c, k, hk, r, p, hp, hadm⟩
-  refine ⟨c, k, hk, r, p.mapOp φ, fun a w hw hfit => ?_, hadm⟩
-  obtain ⟨v, n, W, hex, hn, hW, hv, hiff⟩ := hp a w hw hfit
-  exact ⟨v, n, W, hex.mapOp φ, hn, hW, hv, hiff⟩
+    RAMTISP B enc t s ⊆ RAMTISP B' enc t s := fun
+  | _, ⟨c, k, hk, r, p, hp, hadm⟩ =>
+    ⟨c, k, hk, r, p.mapOp φ, fun a w hw hfit =>
+      let ⟨v, n, W, ⟨t, m, hr, hh, hn'⟩, hn, hW, hv, hiff⟩ := hp a w hw hfit
+      ⟨v, n, W, ⟨t, m, hr.mapOp φ, (step_mapOp φ _ _ _).trans hh, hn'⟩, hn, hW, hv, hiff⟩, hadm⟩
 
 /-- With equal time and space bounds, `RAMTISP` coincides with `RAMTIME`. -/
 theorem RAMTISP_self_eq_RAMTIME {B : Basis} {t : ℕ → ℕ} :
-    RAMTISP B enc t t = RAMTIME B enc t := by
-  refine Set.Subset.antisymm RAMTISP_subset_RAMTIME ?_
-  rintro A ⟨c, k, hk, r, p, hp, hadm⟩
-  refine ⟨c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
-  obtain ⟨v, n, hex, hn, hv, hiff⟩ := hp a w hw hfit
-  obtain ⟨W, hW, hexW⟩ := ExecutesInWriteSpace.of_executes hex
-  exact ⟨v, n, W, hexW, hn, hW.trans hn, hv, hiff⟩
+    RAMTISP B enc t t = RAMTIME B enc t :=
+  Set.Subset.antisymm RAMTISP_subset_RAMTIME fun _ ⟨c, k, hk, r, p, hp, hadm⟩ =>
+    ⟨c, k, hk, r, p, fun a w hw hfit =>
+      let ⟨v, _, ⟨t, m, hr, hh, rfl⟩, hn, hv, hiff⟩ := hp a w hw hfit
+      let ⟨W, hW, hrW⟩ := RunsInWriteSet.of_runs hr
+      ⟨v, m + 1, W, ⟨t, m, hrW, hh, rfl⟩, hn, (hW.trans (Nat.le_succ m)).trans hn, hv, hiff⟩, hadm⟩
 
 /-- `RAMTISP` is closed under complement over every basis `B`. -/
 theorem compl_mem_RAMTISP {B : Basis} {t s : ℕ → ℕ} {A : Set α} (hA : A ∈ RAMTISP B enc t s) :
     Aᶜ ∈ RAMTISP B enc t s := by
   obtain ⟨c, k, hk, r, p, hp, hadm⟩ := hA
-  refine ⟨c + 4, k, hk, r + 1, negateProgram p, fun a w hw hfit => ?_, hadm⟩
+  refine ⟨c + 3, k, hk, r + 1, negateProgram p, fun a w hw hfit => ?_, hadm⟩
   obtain ⟨v, n, W, hex, hn, hW, hv, hiff⟩ := hp a w hw hfit
   dsimp only at hw hn hW ⊢
-  have hw_pos : 0 < w := by
-    have hlw : 1 ≤ logWidth k (enc a).length := by
-      unfold logWidth
-      exact Nat.mul_pos hk (Nat.succ_pos _)
-    omega
-  obtain ⟨n', hn', hex'⟩ := executesInWriteSpace_negateProgram (fits_one hw_pos.ne') hv hex
-  refine ⟨1 - v, n', W, hex', by nlinarith, by nlinarith, by omega, ?_⟩
-  rw [Set.mem_compl_iff, ← hiff]
-  omega
+  obtain ⟨n', hn', hex'⟩ := executesInWriteSpace_negateProgram
+    (fits_one (lt_of_lt_of_le (Nat.mul_pos hk (Nat.succ_pos _)) hw).ne') hv hex
+  exact ⟨1 - v, n', W, hex', by nlinarith, by nlinarith, by omega,
+    (show 1 - v = 1 ↔ v ≠ 1 by omega).trans (hiff.not.trans (Set.mem_compl_iff A a).symm)⟩
 
 /-- Polylogarithmic space `(⌊log₂ n⌋ + 1) ^ d` lies inside `⌊n ^ δ⌋₊` space for every `δ > 0`. -/
 theorem RAMTISP_polylog_subset_rpow {B : Basis} {t : ℕ → ℕ} {δ : ℝ} (hδ : 0 < δ) (d : ℕ) :
     RAMTISP B enc t (fun n => (Nat.log2 n + 1) ^ d) ⊆
       RAMTISP B enc t (fun n => ⌊(n : ℝ) ^ δ⌋₊) := by
-  obtain ⟨K, _, hK⟩ := Nat.exists_size_add_one_pow_le_mul_rpow d hδ
-  set C : ℕ := ⌈K * (2 : ℝ) ^ δ⌉₊ + 1
-  refine RAMTISP_mono_of_le_mul_add (C := C)
-    (fun n => (Nat.le_mul_of_pos_left _ (by omega)).trans (Nat.le_add_right _ _)) (fun n => ?_)
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [Nat.log2_zero, Nat.zero_add, one_pow, C]
-    omega
-  · have hlog : Nat.log2 n ≤ Nat.size n := by
-      rw [Nat.log2_eq_log_two]
-      exact (Nat.log_lt_of_lt_pow hn.ne' (Nat.size_le.mp le_rfl)).le
-    have hpow : (((Nat.log2 n + 1) ^ d : ℕ) : ℝ) ≤ (K * (2 : ℝ) ^ δ) * (n : ℝ) ^ δ := by
-      have h1 : (((Nat.log2 n + 1) ^ d : ℕ) : ℝ) ≤ ((Nat.size n + 1 : ℕ) : ℝ) ^ d := by
-        exact_mod_cast Nat.pow_le_pow_left (Nat.add_le_add_right hlog 1) d
-      have h2 : ((n : ℝ) + 1) ^ δ ≤ (2 : ℝ) ^ δ * (n : ℝ) ^ δ := by
-        rw [← Real.mul_rpow (by positivity) (by positivity)]
-        have hle_r : (n : ℝ) + 1 ≤ 2 * (n : ℝ) := by
-          norm_cast
-          omega
-        exact Real.rpow_le_rpow (by positivity) hle_r hδ.le
-      calc _ ≤ K * ((n : ℝ) + 1) ^ δ := h1.trans (hK n)
-        _ ≤ K * ((2 : ℝ) ^ δ * (n : ℝ) ^ δ) := mul_le_mul_of_nonneg_left h2 (by positivity)
-        _ = (K * (2 : ℝ) ^ δ) * (n : ℝ) ^ δ := by ring
-    have hfl : (n : ℝ) ^ δ < (⌊(n : ℝ) ^ δ⌋₊ : ℝ) + 1 := Nat.lt_floor_add_one _
-    have hC : K * (2 : ℝ) ^ δ ≤ C :=
-      (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _)
-    have hfin : (((Nat.log2 n + 1) ^ d : ℕ) : ℝ) ≤
-        (C : ℝ) * (⌊(n : ℝ) ^ δ⌋₊ : ℝ) + (C : ℝ) := by
-      nlinarith [Real.rpow_nonneg (Nat.cast_nonneg n) δ]
-    exact_mod_cast hfin
+  obtain ⟨M, hM⟩ := Filter.eventually_atTop.mp
+    (Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 d one_pos hδ)
+  refine RAMTISP_mono_of_le_mul_add (C := (Nat.log2 M + 1) ^ d + 1)
+    (fun n => (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_right _ _)) fun n => ?_
+  rcases lt_or_ge n M with hn | hn
+  · exact ((Nat.pow_le_pow_left (Nat.add_le_add_right
+      (@Nat.log2_eq_log_two n ▸ @Nat.log2_eq_log_two M ▸ Nat.log_mono_right hn.le) 1) d).trans
+      (Nat.le_succ _)).trans (Nat.le_add_left _ _)
+  · exact ((Nat.le_floor (by simpa [Nat.log2_eq_log_two] using hM n hn)).trans
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans (Nat.le_add_right _ _)
 
 end RAMTISPClosure
 

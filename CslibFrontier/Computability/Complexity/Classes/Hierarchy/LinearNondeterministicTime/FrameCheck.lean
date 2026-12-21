@@ -22,7 +22,7 @@ verifier:
 
 1. A 2-state frame-stripping transducer (`stripFrames_inO`) that removes framing overhead from
    streams of constant-width tape operations.
-2. A 6-state 1-work-tape machine (`checkMaxFrameLen_inO`) checking in linear time `O(cap + |raw|)`
+2. A 5-state 1-work-tape machine (`checkMaxFrameLen_inO`) checking in linear time `O(cap + |raw|)`
    that every delimited frame in a bitstring has length at most `cap`, insulating downstream
    streaming passes from dishonest frame lengths.
 3. Fixed 2-bit codecs (`encOptBool`, `encOptOptBool`, `encSign2`) and shared 1-work-tape segment
@@ -117,29 +117,20 @@ lemma inputAt_of_drop {w rest : List Bool} {pos : ℕ} {b : Bool}
     inputAt w (min pos (w.length + 1)) = some b ∧ w.drop pos = rest := by
   have hlt : pos - 1 < w.length := by
     by_contra h
-    rw [List.drop_eq_nil_of_le (by omega)] at hdrop
-    simp at hdrop
-  refine ⟨?_, ?_⟩
-  · rw [inputAt_pos hpos (by omega)]
-    have hget : w[pos - 1]? = (w.drop (pos - 1))[0]? := by simp [List.getElem?_drop]
-    rw [hget, hdrop]
-    rfl
-  · have htail : w.drop pos = (w.drop (pos - 1)).tail := by
-      rw [List.tail_drop, Nat.sub_add_cancel hpos]
-    rw [htail, hdrop]
-    rfl
+    exact List.cons_ne_nil b rest (hdrop.symm.trans (List.drop_eq_nil_of_le (by omega)))
+  exact ⟨by simp [inputAt_pos (w := w) hpos (by omega),
+      show w[pos - 1]? = (w.drop (pos - 1))[0]? by simp, hdrop],
+    by simpa [Nat.sub_add_cancel hpos, hdrop] using (List.tail_drop (l := w) (i := pos - 1)).symm⟩
 
 /-- Reaching an empty suffix `w.drop (pos - 1) = []` means the input head reads `none`. -/
 lemma inputAt_of_drop_nil {w : List Bool} {pos : ℕ} (hdrop : w.drop (pos - 1) = []) :
     inputAt w (min pos (w.length + 1)) = none := by
-  by_cases hpos : pos = 0
-  · subst hpos
-    simp [inputAt]
-  · have hge : w.length ≤ pos - 1 := List.drop_eq_nil_iff.mp hdrop
-    rw [Nat.min_eq_right (by omega), inputAt, ite_eq_right (by omega),
-      Nat.add_sub_cancel, List.getElem?_eq_none le_rfl]
+  rcases pos with _ | pos
+  · simp [inputAt]
+  · have := List.drop_eq_nil_iff.mp hdrop
+    simp [inputAt, Nat.min_eq_right (by omega : w.length + 1 ≤ pos + 1)]
 
-/-! ### Linear-time frame-length cap checker (6-state 1-work-tape TM) -/
+/-! ### Linear-time frame-length cap checker (5-state 1-work-tape TM) -/
 
 private def checkMaxFrameLenAux (cap : ℕ) : Bool → ℕ → List Bool → Bool
   | _, _, [] => true
@@ -162,20 +153,13 @@ private theorem checkMaxFrameLenAux_frame_append (cap : ℕ) (w rest : List Bool
     simpa only [zero_add] using h 0 w (Nat.zero_le cap)
   intro cur u
   induction u generalizing cur with
-  | nil =>
-    intro hcur
-    simp only [delimit_nil, List.singleton_append, checkMaxFrameLenAux, List.length_nil, add_zero,
-      hcur, decide_true, Bool.true_and]
+  | nil => exact fun hcur => by simp [delimit_nil, checkMaxFrameLenAux, hcur]
   | cons b u ih =>
     intro hcur
     simp only [delimit_cons, List.cons_append, checkMaxFrameLenAux, List.length_cons]
-    by_cases hlt : cur < cap
-    · rw [ite_eq_left hlt]
-      simpa only [Nat.add_right_comm cur 1 u.length, Nat.add_assoc] using
-        ih (cur + 1) (by omega)
-    · rw [ite_eq_right hlt]
-      have hnot : ¬ cur + (u.length + 1) ≤ cap := by omega
-      simp [hnot]
+    split_ifs with hlt
+    · simpa only [Nat.add_right_comm cur 1 u.length, Nat.add_assoc] using ih (cur + 1) (by omega)
+    · simp [show ¬ cur + (u.length + 1) ≤ cap by omega]
 
 /-- On `encList enc l`, `checkMaxFrameLen cap` holds iff every element's codeword has length
 `≤ cap`. -/
@@ -185,42 +169,37 @@ theorem checkMaxFrameLen_encList_iff {α : Type} (enc : α ↪ List Bool) (cap :
   induction l with
   | nil => simp [checkMaxFrameLen, checkMaxFrameLenAux]
   | cons a l ih =>
-    rw [checkMaxFrameLen, encList_cons, checkMaxFrameLenAux_frame_append, Bool.and_eq_true,
-      decide_eq_true_eq]
-    change (enc a).length ≤ cap ∧ checkMaxFrameLen cap (encList enc l) = true ↔ _
-    rw [ih]
-    simp
+    simpa only [checkMaxFrameLen, encList_cons, checkMaxFrameLenAux_frame_append,
+      Bool.and_eq_true, decide_eq_true_eq, List.mem_cons, forall_eq_or_imp] using
+      and_congr_right fun _ => ih
 
 private inductive CheckFrameState
-  | capEven | capOdd | rewindCap | scanEven | scanOdd | rewindFrame
+  | capEven | capOdd | rewind | scanEven | scanOdd
   deriving DecidableEq
 
 private instance : Finite CheckFrameState :=
   Finite.of_injective
     (fun s : CheckFrameState => match s with
-      | .capEven => (0 : Fin 6)
+      | .capEven => (0 : Fin 5)
       | .capOdd => 1
-      | .rewindCap => 2
+      | .rewind => 2
       | .scanEven => 3
-      | .scanOdd => 4
-      | .rewindFrame => 5)
+      | .scanOdd => 4)
     (fun a b h => by cases a <;> cases b <;> first | rfl | (simp at h))
 
 private def checkFrameAction : CheckFrameState → Option Bool → Option Bool →
     Action 1 Bool CheckFrameState
   | .capEven, some true, _ => ⟨1, fun _ => (some (some true), 1), none, some .capOdd⟩
-  | .capEven, _, _ => ⟨1, fun _ => (none, -1), none, some .rewindCap⟩
+  | .capEven, _, _ => ⟨1, fun _ => (none, -1), none, some .rewind⟩
   | .capOdd, _, _ => ⟨1, fun _ => (none, 0), none, some .capEven⟩
-  | .rewindCap, _, some _ => ⟨0, fun _ => (none, -1), none, some .rewindCap⟩
-  | .rewindCap, _, none => ⟨0, fun _ => (none, 1), none, some .scanEven⟩
+  | .rewind, _, some _ => ⟨0, fun _ => (none, -1), none, some .rewind⟩
+  | .rewind, _, none => ⟨0, fun _ => (none, 1), none, some .scanEven⟩
   | .scanEven, none, _ => ⟨0, fun _ => (none, 0), some true, none⟩
   | .scanEven, some true, some _ => ⟨1, fun _ => (none, 1), none, some .scanOdd⟩
   | .scanEven, some true, none => ⟨0, fun _ => (none, 0), some false, none⟩
-  | .scanEven, some false, _ => ⟨1, fun _ => (none, -1), none, some .rewindFrame⟩
+  | .scanEven, some false, _ => ⟨1, fun _ => (none, -1), none, some .rewind⟩
   | .scanOdd, none, _ => ⟨0, fun _ => (none, 0), some true, none⟩
   | .scanOdd, some _, _ => ⟨1, fun _ => (none, 0), none, some .scanEven⟩
-  | .rewindFrame, _, some _ => ⟨0, fun _ => (none, -1), none, some .rewindFrame⟩
-  | .rewindFrame, _, none => ⟨0, fun _ => (none, 1), none, some .scanEven⟩
 
 private def checkFrameTM : MultiTapeTM 1 Bool CheckFrameState :=
   MultiTapeTM.ofTr .capEven fun s i ws => checkFrameAction s i (ws 0)
@@ -236,18 +215,34 @@ private def capTape (cap : ℕ) : ℤ → Option Bool :=
 private abbrev frameWord (cap : ℕ) (raw : List Bool) : List Bool :=
   delimit (encUnary cap) ++ raw
 
-private lemma seg_step (cap : ℕ) {w : List Bool} {s₁ s₂ : Option CheckFrameState} {p₁ p₂ : ℕ}
-    {t₁ t₂ : ℤ → Option Bool} {h₁ h₂ : ℤ} {o₁ o₂ : List Bool}
-    (hstep : checkFrameTM.step (cfgAt w s₁ p₁ t₁ h₁ o₁) = cfgAt w s₂ p₂ t₂ h₂ o₂)
-    (h₁_lo : -1 ≤ h₁) (h₁_hi : h₁ ≤ cap) (h₂_lo : -1 ≤ h₂) (h₂_hi : h₂ ≤ cap) :
-    Seg checkFrameTM (cells cap) (cfgAt w s₁ p₁ t₁ h₁ o₁) (cfgAt w s₂ p₂ t₂ h₂ o₂) 1 :=
-  Seg.single (cfgAt_mem_cells h₁_lo h₁_hi) hstep (cfgAt_mem_cells h₂_lo h₂_hi)
+private lemma seg_act {cap : ℕ} {w : List Bool} (s : CheckFrameState) {p p' : ℕ}
+    {t t' : ℤ → Option Bool} {h h' : ℤ} {s' : Option CheckFrameState} {i y : Option Bool}
+    {di dw : SignType} {wr : Option (Option Bool)} {out : Option Bool}
+    (hin : inputAt w (min p (w.length + 1)) = i) (hy : t h = y)
+    (hact : checkFrameAction s i y = ⟨di, fun _ => (wr, dw), out, s'⟩)
+    (hdi : (di = 0 ∧ p' = p) ∨ (di = 1 ∧ p' = p + 1))
+    (ht : wr.elim t (Function.update t h) = t') (hh : h + (dw : ℤ) = h')
+    (hb : -1 ≤ h ∧ h ≤ cap ∧ -1 ≤ h' ∧ h' ≤ cap) :
+    Seg checkFrameTM (cells cap) (cfgAt w (some s) p t h [])
+      (cfgAt w s' p' t' h' out.toList) 1 := by
+  obtain ⟨h₁, h₂, h₃, h₄⟩ := hb
+  refine Seg.single (cfgAt_mem_cells h₁ h₂) ?_ (cfgAt_mem_cells h₃ h₄)
+  rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin, hy, hact]
+  dsimp only
+  cases wr <;> simp only [Option.elim_none, Option.elim_some] at ht ⊢
+  all_goals
+    rw [ht, hh, List.nil_append]
+    refine cfgAt_congr ?_ rfl
+    rcases hdi with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · simp only [moveInputPosNat, SignType.coe_zero]
+      omega
+    · exact min_moveInputPosNat_one
 
 section FrameCap
 
-variable (cap : ℕ) (raw : List Bool)
+variable (cap : ℕ)
 
-private lemma seg_copyCap :
+private lemma seg_copyCap (raw : List Bool) :
     ∀ m ≤ cap,
       Seg checkFrameTM (cells cap)
         (cfgAt (frameWord cap raw) (some .capEven) (1 + 2 * m) (capTape m) (m : ℤ) [])
@@ -257,197 +252,93 @@ private lemma seg_copyCap :
   intro m hm
   induction d : cap - m generalizing m with
   | zero =>
-    have hmeq : m = cap := by omega
-    subst hmeq
+    obtain rfl : m = cap := by omega
     exact Seg.refl (cfgAt_mem_cells (by omega) (by omega))
   | succ d ih =>
-    have hm_lt : m < cap := by omega
     have hw_len : w.length = 2 * cap + 1 + raw.length := by enc_len [w, frameWord]
-    -- Read the frame tag and payload bit of the `m`-th unary `1`.
+    obtain ⟨hg1, hg2⟩ := getElem?_delimit_append (encUnary cap) raw (i := m) (by enc_len)
     have hin1 : inputAt w (min (1 + 2 * m) (w.length + 1)) = some true := by
       rw [inputAt_pos (by omega) (by omega), Nat.add_sub_cancel_left]
-      exact (getElem?_delimit_append (encUnary cap) raw (i := m)
-        (by simp [encUnary_apply, hm_lt])).1
+      exact hg1
     have hin2 : inputAt w (min (1 + 2 * m + 1) (w.length + 1)) = some true := by
       rw [inputAt_pos (by omega) (by omega), Nat.add_sub_cancel, Nat.add_comm 1 (2 * m)]
-      have h2 := (getElem?_delimit_append (encUnary cap) raw (i := m)
-        (by simp [encUnary_apply, hm_lt])).2
-      simpa [w, frameWord, encUnary_apply] using h2
+      simpa [w, frameWord, encUnary_apply] using hg2
     have hupd : Function.update (capTape m) (m : ℤ) (some true) = capTape (m + 1) := by
       funext z
       simp only [Function.update_apply, capTape]
       split_ifs <;> first | rfl | omega
-    -- Write marker `some true` at cell `m` and advance past the unary bit pair.
-    have hstep1 : checkFrameTM.step
-        (cfgAt w (some .capEven) (1 + 2 * m) (capTape m) (m : ℤ) []) =
-        cfgAt w (some .capOdd) (1 + 2 * m + 1) (capTape (m + 1)) ((m + 1 : ℕ) : ℤ) [] := by
-      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin1]
-      simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_one]
-      rw [hupd, Nat.min_eq_left (by omega), moveInputPosNat_one (by omega)]
-      refine cfgAt_congr rfl ?_
-      push_cast
-      rfl
-    have hstep2 : checkFrameTM.step
-        (cfgAt w (some .capOdd) (1 + 2 * m + 1) (capTape (m + 1)) ((m + 1 : ℕ) : ℤ) []) =
-        cfgAt w (some .capEven) (1 + 2 * (m + 1)) (capTape (m + 1)) ((m + 1 : ℕ) : ℤ) [] := by
-      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin2]
-      simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_zero, add_zero]
-      rw [Nat.min_eq_left (by omega), moveInputPosNat_one (by omega)]
-      exact cfgAt_congr (by omega) rfl
-    have h1 := seg_step cap hstep1 (by omega) (by omega) (by omega) (by omega)
-    have h2 := seg_step cap hstep2 (by omega) (by omega) (by omega) (by omega)
-    exact ((h1.trans h2).trans (ih (m + 1) (by omega) (by omega))).mono (by omega)
+    exact (((seg_act (cap := cap) .capEven hin1 (hy := (rfl : capTape m m = _)) rfl
+      (Or.inr ⟨rfl, rfl⟩) hupd (by norm_cast : (m : ℤ) + (1 : SignType) = ((m + 1 : ℕ) : ℤ))
+      (by omega)).trans
+      (seg_act (cap := cap) .capOdd hin2
+        (hy := (rfl : capTape (m + 1) ((m + 1 : ℕ) : ℤ) = _)) rfl
+        (Or.inr ⟨rfl, (by omega : 1 + 2 * (m + 1) = 1 + 2 * m + 1 + 1)⟩) rfl
+        (add_zero ((m + 1 : ℕ) : ℤ)) (by omega))).trans
+      (ih (m + 1) (by omega) (by omega))).mono (by omega)
 
-private lemma seg_rewind (st : CheckFrameState)
-    (hst : st = .rewindCap ∨ st = .rewindFrame) (p : ℕ) :
+private lemma seg_rewind (w : List Bool) (p : ℕ) :
     ∀ k ≤ cap,
       Seg checkFrameTM (cells cap)
-        (cfgAt (frameWord cap raw) (some st) p (capTape cap) ((k : ℤ) - 1) [])
-        (cfgAt (frameWord cap raw) (some .scanEven) p (capTape cap) 0 [])
+        (cfgAt w (some .rewind) p (capTape cap) ((k : ℤ) - 1) [])
+        (cfgAt w (some .scanEven) p (capTape cap) 0 [])
         (k + 1) := by
-  set w := frameWord cap raw
   intro k hk
   induction k with
   | zero =>
-    have hcell : capTape cap ((0 : ℤ) - 1) = none := by simp [capTape]
-    have hstep : checkFrameTM.step (cfgAt w (some st) p (capTape cap) ((0 : ℤ) - 1) []) =
-        cfgAt w (some .scanEven) p (capTape cap) 0 [] := by
-      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hcell]
-      rcases hst with rfl | rfl <;>
-        · simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_one]
-          rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-          exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) (by omega)
-    exact seg_step cap hstep (by omega) (by omega) (by omega) (by omega)
+    exact seg_act (cap := cap) .rewind rfl (by simp [capTape] : capTape cap ((0 : ℤ) - 1) = none)
+      rfl (Or.inl ⟨rfl, rfl⟩) rfl (by simp) (by omega)
   | succ k ih =>
-    have hcell : capTape cap (((k + 1 : ℕ) : ℤ) - 1) = some true := by
-      simp only [capTape]
-      rw [ite_eq_left (by omega)]
-    have hstep : checkFrameTM.step
-        (cfgAt w (some st) p (capTape cap) (((k + 1 : ℕ) : ℤ) - 1) []) =
-        cfgAt w (some st) p (capTape cap) ((k : ℤ) - 1) [] := by
-      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hcell]
-      rcases hst with rfl | rfl <;>
-        · simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_neg_one]
-          rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-          refine cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) ?_
-          push_cast
-          omega
-    exact ((seg_step cap hstep (by omega) (by omega) (by omega) (by omega)).trans
-      (ih (by omega))).mono (by omega)
+    exact ((seg_act (cap := cap) .rewind rfl
+      (ite_eq_left (by omega) : capTape cap (((k + 1 : ℕ) : ℤ) - 1) = some true)
+      rfl (Or.inl ⟨rfl, rfl⟩) rfl
+      (by
+        simpa [SignType.coe_neg_one] using
+          (by omega : (((k + 1 : ℕ) : ℤ) - 1) + -1 = (k : ℤ) - 1))
+      (by omega)).trans (ih (by omega))).mono (by omega)
 
-private lemma seg_scan :
-    ∀ (rest : List Bool) (inBit : Bool) (cur : ℕ),
-      cur ≤ cap →
-      raw.drop (raw.length - rest.length) = rest →
-      rest.length ≤ raw.length →
-      ∃ (p' : ℕ) (h' : ℤ), -1 ≤ h' ∧ h' ≤ cap ∧
+private lemma seg_scan (w : List Bool) :
+    ∀ (rest : List Bool) (inBit : Bool) (pos cur : ℕ),
+      1 ≤ pos → cur ≤ cap → w.drop (pos - 1) = rest →
+      ∃ (p' : ℕ) (h' : ℤ),
         Seg checkFrameTM (cells cap)
-          (cfgAt (frameWord cap raw) (some (if inBit then .scanOdd else .scanEven))
-            (2 * cap + 2 + (raw.length - rest.length)) (capTape cap) (cur : ℤ) [])
-          (cfgAt (frameWord cap raw) none p' (capTape cap) h'
-            [checkMaxFrameLenAux cap inBit cur rest])
+          (cfgAt w (some (if inBit then .scanOdd else .scanEven)) pos (capTape cap) (cur : ℤ) [])
+          (cfgAt w none p' (capTape cap) h' [checkMaxFrameLenAux cap inBit cur rest])
           (2 * rest.length + cur + 2) := by
-  set w := frameWord cap raw
   intro rest
-  have hw_len : w.length = 2 * cap + 1 + raw.length := by enc_len [w, frameWord]
   induction rest with
   | nil =>
-    -- End of input: emit `true` and halt.
-    intro inBit cur hcur _ _
-    have hin : inputAt w (min (2 * cap + 2 + (raw.length - 0)) (w.length + 1)) = none := by
-      rw [Nat.sub_zero, inputAt_pos (by omega) (by omega)]
-      exact List.getElem?_eq_none (by omega)
-    refine ⟨2 * cap + 2 + raw.length, cur, by omega, by omega,
-      (seg_step cap ?_ (by omega) (by omega) (by omega) (by omega)).mono (by omega)⟩
-    simp only [List.length_nil, checkMaxFrameLenAux]
-    rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin]
-    cases inBit <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte, checkFrameAction, List.nil_append,
-          Option.toList_some, SignType.coe_zero, add_zero]
-        rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-        exact cfgAt_congr (by omega) rfl
-  | cons b rest ih =>
-    intro inBit cur hcur hdrop hlen
-    simp only [List.length_cons] at hdrop hlen ⊢
-    set pos := 2 * cap + 2 + (raw.length - (rest.length + 1))
-    have hpos_lt : pos ≤ w.length := by omega
-    have hpos_next : pos + 1 = 2 * cap + 2 + (raw.length - rest.length) := by omega
-    -- Locate the next input bit `b` inside `w`.
-    have hin : inputAt w (min pos (w.length + 1)) = some b := by
-      rw [inputAt_pos (by omega) (by omega)]
-      have hidx : pos - 1 = (delimit (encUnary cap)).length + (raw.length - (rest.length + 1)) := by
-        enc_len
-      dsimp only [w, frameWord]
-      rw [hidx, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-      have hget : raw[raw.length - (rest.length + 1)]? =
-          (raw.drop (raw.length - (rest.length + 1)))[0]? := by simp [List.getElem?_drop]
-      rw [hget, hdrop]
-      rfl
-    have hdrop_next : raw.drop (raw.length - rest.length) = rest := by
-      have hsub : raw.length - rest.length = raw.length - (rest.length + 1) + 1 := by omega
-      rw [hsub, ← List.tail_drop, hdrop]
-      rfl
-    -- Case split on whether we are reading a delimiter tag (`inBit = false`) or payload bit.
+    intro inBit pos cur _ hcur hdrop
+    have hy : capTape cap cur = capTape cap cur := rfl
+    refine ⟨pos, cur, Seg.mono (t := 1) ?_ (by omega)⟩
     cases inBit
-    · cases b
-      · -- Delimiter `false`: end of frame, rewind the unary counter to `0`.
-        have hstep : checkFrameTM.step (cfgAt w (some .scanEven) pos (capTape cap) (cur : ℤ) []) =
-            cfgAt w (some .rewindFrame) (pos + 1) (capTape cap) ((cur : ℤ) - 1) [] := by
-          rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin]
-          simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_neg_one]
-          rw [Nat.min_eq_left (by omega), moveInputPosNat_one hpos_lt]
-          exact cfgAt_congr rfl (by omega)
-        have hrew := seg_rewind cap raw .rewindFrame (Or.inr rfl) (pos + 1) cur hcur
-        obtain ⟨p', h', h1, h2, hrest⟩ := ih false 0 (Nat.zero_le cap) hdrop_next (by omega)
-        rw [← hpos_next] at hrest
-        exact ⟨p', h', h1, h2, by
-          simpa only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux] using
-            ((seg_step cap hstep (by omega) (by omega) (by omega) (by omega)).trans
-              (hrew.trans hrest)).mono (by omega)⟩
-      · -- Tag `true`: advance counter if `< cap`, otherwise reject immediately.
-        by_cases hlt : cur < cap
-        · have hcell : capTape cap (cur : ℤ) = some true := by
-            simp only [capTape]
-            rw [ite_eq_left (by omega)]
-          have hstep : checkFrameTM.step
-              (cfgAt w (some .scanEven) pos (capTape cap) (cur : ℤ) []) =
-              cfgAt w (some .scanOdd) (pos + 1) (capTape cap) ((cur + 1 : ℕ) : ℤ) [] := by
-            rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin, hcell]
-            simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_one]
-            rw [Nat.min_eq_left (by omega), moveInputPosNat_one hpos_lt]
-            refine cfgAt_congr rfl ?_
-            push_cast
-            omega
-          obtain ⟨p', h', h1, h2, hrest⟩ := ih true (cur + 1) (by omega) hdrop_next (by omega)
-          rw [← hpos_next] at hrest
-          exact ⟨p', h', h1, h2, by
-            simpa only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux, hlt] using
-              ((seg_step cap hstep (by omega) (by omega) (by omega) (by omega)).trans
-                hrest).mono (by omega)⟩
-        · have hcell : capTape cap (cur : ℤ) = none := by
-            simp only [capTape]
-            rw [ite_eq_right (by omega)]
-          refine ⟨pos, cur, by omega, by omega, ?_⟩
-          simp only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux, hlt]
-          refine (seg_step cap ?_ (by omega) (by omega) (by omega) (by omega)).mono (by omega)
-          rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin, hcell]
-          simp only [checkFrameAction, List.nil_append, Option.toList_some, SignType.coe_zero,
-            add_zero]
-          rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-          exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    · -- Payload bit (`scanOdd`): consume one bit without changing the counter.
-      have hstep : checkFrameTM.step (cfgAt w (some .scanOdd) pos (capTape cap) (cur : ℤ) []) =
-          cfgAt w (some .scanEven) (pos + 1) (capTape cap) (cur : ℤ) [] := by
-        rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hin]
-        simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_zero,
-          add_zero]
-        rw [Nat.min_eq_left (by omega), moveInputPosNat_one hpos_lt]
-      obtain ⟨p', h', h1, h2, hrest⟩ := ih false cur hcur hdrop_next (by omega)
-      rw [← hpos_next] at hrest
-      exact ⟨p', h', h1, h2, by
-        simpa only [Bool.false_eq_true, ↓reduceIte, checkMaxFrameLenAux] using
-          ((seg_step cap hstep (by omega) (by omega) (by omega) (by omega)).trans hrest).mono
-            (by omega)⟩
+    · exact seg_act (cap := cap) .scanEven (inputAt_of_drop_nil hdrop) hy rfl
+        (Or.inl ⟨rfl, rfl⟩) rfl (add_zero _) (by omega)
+    · exact seg_act (cap := cap) .scanOdd (inputAt_of_drop_nil hdrop) hy rfl
+        (Or.inl ⟨rfl, rfl⟩) rfl (add_zero _) (by omega)
+  | cons b rest ih =>
+    intro inBit pos cur hpos hcur hdrop
+    obtain ⟨hin, hdrop_next⟩ := inputAt_of_drop hpos hdrop
+    cases inBit <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons, checkMaxFrameLenAux]
+    · cases b <;> dsimp only [checkMaxFrameLenAux]
+      · obtain ⟨p', h', hrest⟩ := ih false (pos + 1) 0 (by omega) (Nat.zero_le cap) hdrop_next
+        exact ⟨p', h', ((seg_act (cap := cap) .scanEven hin (hy := (rfl : capTape cap cur = _)) rfl
+          (Or.inr ⟨rfl, rfl⟩) rfl (sub_eq_add_neg (cur : ℤ) 1).symm (by omega)).trans
+            ((seg_rewind cap w (pos + 1) cur hcur).trans hrest)).mono (by omega)⟩
+      · by_cases hlt : cur < cap
+        · rw [ite_eq_left hlt]
+          obtain ⟨p', h', hrest⟩ := ih true (pos + 1) (cur + 1) (by omega) (by omega) hdrop_next
+          exact ⟨p', h', ((seg_act (cap := cap) .scanEven hin
+            (ite_eq_left (by omega) : capTape cap cur = some true) rfl (Or.inr ⟨rfl, rfl⟩) rfl
+            (by norm_cast) (by omega)).trans hrest).mono (by omega)⟩
+        · rw [ite_eq_right hlt]
+          have hy : capTape cap cur = none := ite_eq_right (by omega)
+          refine ⟨pos, cur, Seg.mono (t := 1) ?_ (by omega)⟩
+          exact seg_act (cap := cap) .scanEven hin hy rfl (Or.inl ⟨rfl, rfl⟩) rfl
+            (add_zero _) (by omega)
+    · obtain ⟨p', h', hrest⟩ := ih false (pos + 1) cur (by omega) hcur hdrop_next
+      exact ⟨p', h', ((seg_act (cap := cap) .scanOdd hin (hy := (rfl : capTape cap cur = _)) rfl
+        (Or.inr ⟨rfl, rfl⟩) rfl (add_zero _) (by omega)).trans hrest).mono (by omega)⟩
 
 end FrameCap
 
@@ -457,63 +348,41 @@ theorem checkMaxFrameLen_inO :
       (encProd encUnary encBits) encBool
       (fun p => (encProd encUnary encBits p).length)
       (fun p => (encProd encUnary encBits p).length) := by
-  have hcomp : ComputableInTimeAndSpace (fun p : ℕ × List Bool => checkMaxFrameLen p.1 p.2)
-      (encProd encUnary encBits) encBool
-      (fun p => 4 * p.1 + 2 * p.2.length + 6) (fun p => p.1 + 2) := by
-    refine ⟨1, CheckFrameState, inferInstance, checkFrameTM, fun ⟨cap, raw⟩ => ?_⟩
-    set w := frameWord cap raw
+  refine ComputableInOWithOutput.of_bounds (t := fun p => 4 * p.1 + 2 * p.2.length + 6)
+    (s := fun p => p.1 + 2) ⟨1, CheckFrameState, inferInstance, checkFrameTM, fun ⟨cap, raw⟩ => ?_⟩
+    8 (fun _ => by enc_len) (fun _ => by enc_len) (fun _ => by enc_len)
+  set w := frameWord cap raw
+  have hinit : checkFrameTM.initCfg w = cfgAt w (some .capEven) 1 (capTape 0) 0 [] :=
+    Cfg.ext rfl (Fin.ext (by simp [Cfg.init, cfgAt]))
+      (funext fun _ => funext fun _ => by simp [Cfg.init, cfgAt, capTape])
+      (funext fun _ => by simp [Cfg.init, cfgAt]) rfl
+  have hclose_in : inputAt w (min (1 + 2 * cap) (w.length + 1)) = some false := by
     have hw_len : w.length = 2 * cap + 1 + raw.length := by enc_len [w, frameWord]
-    -- Phase 1: align initial configuration and copy `cap` unary marks onto the work tape.
-    have hinit : checkFrameTM.initCfg w = cfgAt w (some .capEven) 1 (capTape 0) 0 [] := by
-      refine Cfg.ext rfl (Fin.ext (by simp [Cfg.init, cfgAt]))
-        (funext fun i => funext fun z => by simp [Cfg.init, cfgAt, capTape])
-        (funext fun i => by simp [Cfg.init, cfgAt]) rfl
-    have hcopy := seg_copyCap cap raw 0 (Nat.zero_le cap)
-    -- Phase 2: consume the terminating `false` of `delimit (encUnary cap)` and rewind to cell `0`.
-    have hclose_in : inputAt w (min (1 + 2 * cap) (w.length + 1)) = some false := by
-      rw [inputAt_pos (by omega) (by omega), Nat.add_sub_cancel_left]
-      simpa only [w, frameWord, encUnary_apply, List.length_replicate] using
-        getElem?_delimit_append_length (encUnary cap) raw
-    have hclose : checkFrameTM.step
-        (cfgAt w (some .capEven) (1 + 2 * cap) (capTape cap) (cap : ℤ) []) =
-        cfgAt w (some .rewindCap) (2 * cap + 2) (capTape cap) ((cap : ℤ) - 1) [] := by
-      rw [step_cfgAt (f := checkFrameAction) checkFrameTM_tr, hclose_in]
-      simp only [checkFrameAction, List.append_nil, Option.toList_none, SignType.coe_neg_one]
-      rw [Nat.min_eq_left (by omega), moveInputPosNat_one (by omega)]
-      exact cfgAt_congr (by omega) (by omega)
-    have hrew := seg_rewind cap raw .rewindCap (Or.inl rfl) (2 * cap + 2) cap le_rfl
-    -- Phase 3: scan `raw` against the unary cap tape and package time/space bounds.
-    obtain ⟨p', h', -, -, hscan⟩ := seg_scan cap raw raw false 0 (Nat.zero_le cap)
-      (by simp) le_rfl
-    simp only [Nat.sub_self, add_zero, Bool.false_eq_true, ↓reduceIte] at hscan
-    have htotal : Seg checkFrameTM (cells cap) (checkFrameTM.initCfg w)
-        (cfgAt w none p' (capTape cap) h' [checkMaxFrameLen cap raw])
-        (4 * cap + 2 * raw.length + 6) := by
-      rw [hinit]
-      have h1 : Seg checkFrameTM (cells cap)
-          (cfgAt w (some .capEven) 1 (capTape 0) 0 [])
-          (cfgAt w (some .capEven) (1 + 2 * cap) (capTape cap) (cap : ℤ) []) (2 * cap) := by
-        simpa only [Nat.mul_zero, add_zero, Nat.sub_zero, Nat.cast_zero] using hcopy
-      have h2 := seg_step cap hclose (by omega) (by omega) (by omega) (by omega)
-      exact ((h1.trans h2).trans (hrew.trans hscan)).mono (by omega)
-    obtain ⟨m, hm, hrun, hcells⟩ := htotal
-    have hhalt : (checkFrameTM.runFrom (checkFrameTM.initCfg w) m).Halted := by
-      rw [hrun]
-      rfl
-    change checkFrameTM.ComputesInTimeAndSpace w [checkMaxFrameLen cap raw]
-      (4 * cap + 2 * raw.length + 6) (cap + 2)
-    refine ⟨⟨m, hhalt, ?_⟩, runsInTime_of_halted ?_, runsInSpace_of_halted hhalt ?_⟩
-    · rw [hrun]
-      rfl
-    · rw [runFrom_eq_of_halt _ _ hm hhalt]
-      exact hhalt
-    · simp only [MultiTapeNTM.RunPath.space, Finset.univ_unique, Fin.default_eq_zero,
-        Finset.sum_singleton]
-      refine (spaceUsedByTape_le_card _ hcells).trans_eq ?_
-      simp only [cells, Int.card_Icc]
-      omega
-  exact ComputableInOWithOutput.of_bounds hcomp 8 (fun _ => by enc_len) (fun _ => by enc_len)
-    (fun _ => by enc_len)
+    rw [inputAt_pos (by omega) (by omega), Nat.add_sub_cancel_left]
+    simpa only [w, frameWord, encUnary_apply, List.length_replicate] using
+      getElem?_delimit_append_length (encUnary cap) raw
+  obtain ⟨p', h', hscan⟩ := seg_scan cap w raw false (2 * cap + 2) 0 (by omega) (Nat.zero_le cap)
+    ((show 2 * cap + 2 - 1 = (delimit (encUnary cap)).length by enc_len) ▸ List.drop_left)
+  obtain ⟨m, hm, hrun, hcells⟩ : Seg checkFrameTM (cells cap) (checkFrameTM.initCfg w)
+      (cfgAt w none p' (capTape cap) h' [checkMaxFrameLen cap raw])
+      (4 * cap + 2 * raw.length + 6) :=
+    hinit ▸ (((show Seg checkFrameTM (cells cap) (cfgAt w (some .capEven) 1 (capTape 0) 0 [])
+      (cfgAt w (some .capEven) (1 + 2 * cap) (capTape cap) (cap : ℤ) []) (2 * cap) by
+      simpa only [Nat.mul_zero, add_zero, Nat.sub_zero, Nat.cast_zero] using
+        seg_copyCap cap raw 0 (Nat.zero_le cap)).trans
+      (seg_act (cap := cap) .capEven hclose_in (hy := (rfl : capTape cap cap = _)) rfl
+        (Or.inr ⟨rfl, (by omega : 2 * cap + 2 = 1 + 2 * cap + 1)⟩) rfl
+        (sub_eq_add_neg (cap : ℤ) 1).symm (by omega))).trans
+      ((seg_rewind cap w (2 * cap + 2) cap le_rfl).trans hscan)).mono (by omega)
+  have hhalt : (checkFrameTM.runFrom (checkFrameTM.initCfg w) m).Halted := hrun ▸ rfl
+  change checkFrameTM.ComputesInTimeAndSpace w _ _ _
+  refine ⟨⟨m, hhalt, hrun ▸ rfl⟩,
+    runsInTime_of_halted (runFrom_eq_of_halt _ _ hm hhalt ▸ hhalt),
+    runsInSpace_of_halted hhalt ?_⟩
+  simpa only [MultiTapeNTM.RunPath.space, Finset.univ_unique, Fin.default_eq_zero,
+    Finset.sum_singleton, cells, Int.card_Icc,
+    show (cap : ℤ) + 1 - -1 = ((cap + 2 : ℕ) : ℤ) by omega, Int.toNat_natCast] using
+    spaceUsedByTape_le_card _ hcells
 
 /-! ### Fixed 2-bit codecs and shared expected-symbol mismatch rejection -/
 
@@ -580,28 +449,23 @@ lemma seg_readExp_mismatch {Q : Type} {M : MultiTapeTM 1 Bool Q}
     ∃ p' : ℕ, Seg M S
       (cfgAt w (some s0) pos tape h [])
       (cfgAt w none p' tape h [false]) 2 := by
+  have hhalt {s : Q} {p : ℕ} {b : Bool} (hin : inputAt w (min p (w.length + 1)) = some b)
+      (hact : act s (some b) (tape h) = ⟨0, fun _ => (none, 0), some false, none⟩) :
+      M.step (cfgAt w (some s) p tape h []) = cfgAt w none p tape h [false] := by
+    rw [step_cfgAt htr, hin, hact]
+    simp only [SignType.coe_zero, add_zero, List.nil_append, Option.toList_some,
+      moveInputPosNat_zero (Nat.min_le_right _ _)]
+    exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
   rcases exp with _ | b
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : M.step (cfgAt w (some s0) pos tape h []) = cfgAt w none pos tape h [false] := by
-      rw [step_cfgAt htr, hin0, hact0_none rfl]
-      simp only [SignType.coe_zero, add_zero, List.nil_append, Option.toList_some]
-      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    exact ⟨pos, (Seg.single hmem hst0 hmem).mono (by omega)⟩
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
+  · obtain ⟨rfl, rfl⟩ : false = e0 ∧ false = e1 := by simpa [encOptBool] using he_eq
+    exact ⟨pos, (Seg.single hmem (hhalt hin0 (hact0_none rfl)) hmem).mono (by omega)⟩
+  · obtain ⟨rfl, rfl⟩ : true = e0 ∧ b = e1 := by simpa [encOptBool] using he_eq
     have hst0 : M.step (cfgAt w (some s0) pos tape h []) =
         cfgAt w (some s1) (pos + 1) tape h [] := by
       rw [step_cfgAt htr, hin0, hact0_some]
       simp only [SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
       exact cfgAt_congr min_moveInputPosNat_one rfl
-    have hst1 : M.step (cfgAt w (some s1) (pos + 1) tape h []) =
-        cfgAt w none (pos + 1) tape h [false] := by
-      rw [step_cfgAt htr, hin1, hact1_some b rfl]
-      simp only [SignType.coe_zero, add_zero, List.nil_append, Option.toList_some]
-      rw [moveInputPosNat_zero (Nat.min_le_right _ _)]
-      exact cfgAt_congr (Nat.min_eq_left (Nat.min_le_right _ _)) rfl
-    exact ⟨pos + 1, (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)⟩
+    exact ⟨pos + 1, (Seg.single hmem hst0 hmem).trans
+      (Seg.single hmem (hhalt hin1 (hact1_some b rfl)) hmem)⟩
 
 end Cslib.Complexity.LinearNTIME

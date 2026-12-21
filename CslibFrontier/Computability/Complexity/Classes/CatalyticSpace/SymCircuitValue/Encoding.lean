@@ -129,8 +129,7 @@ private theorem evalGateAux_ofSymLayerCircuit (C : SymLayerCircuit)
     ∀ (fuel : ℕ) (g : Fin C.numGates), C.gateDepth g ≤ fuel →
       (ofSymLayerCircuit C x outGate).circuit.evalGateAux x fuel g = C.evalGateAux x fuel g
   | 0, g, hle => by
-    have hg0 : C.gateDepth g = 0 := by omega
-    simp [SymLayerCircuit.evalGateAux, ofSymLayerCircuit, hg0]
+    simp [SymLayerCircuit.evalGateAux, ofSymLayerCircuit, show C.gateDepth g = 0 by omega]
   | fuel + 1, g, hle => by
     by_cases hg : C.gateDepth g = 0
     · simp [SymLayerCircuit.evalGateAux, ofSymLayerCircuit, hg]
@@ -140,15 +139,12 @@ private theorem evalGateAux_ofSymLayerCircuit (C : SymLayerCircuit)
             C.acceptSet g) := by
         simp only [SymLayerCircuit.evalGateAux, ofSymLayerCircuit, hg, ↓reduceIte]
         rfl
-      have h2 : C.evalGateAux x (fuel + 1) g =
-          decide (((C.children g).map fun h =>
-            if C.evalGateAux x fuel h then 1 else 0).sum ∈ C.acceptSet g) := by
-        simp only [SymLayerCircuit.evalGateAux, hg, ↓reduceIte]
-      rw [h1, h2]
+      rw [h1, SymLayerCircuit.evalGateAux.eq_def]
+      simp only [hg, ↓reduceIte]
       congr 3
-      refine List.map_congr_left fun h hh => ?_
-      have hlt := C.child_depth_lt g (by omega) h hh
-      rw [evalGateAux_ofSymLayerCircuit C x outGate fuel h (by omega)]
+      exact List.map_congr_left fun h hh => by
+        rw [evalGateAux_ofSymLayerCircuit C x outGate fuel h
+          (Nat.le_of_lt_succ ((C.child_depth_lt g (Nat.pos_of_ne_zero hg) h hh).trans_le hle))]
 
 /-- Normalization preserves exact circuit evaluation on every `SymLayerCircuit`. -/
 theorem eval_ofSymLayerCircuit (C : SymLayerCircuit) (x : Fin C.numInputs → Bool)
@@ -166,35 +162,11 @@ theorem eval_ofSymLayerCircuit (C : SymLayerCircuit) (x : Fin C.numInputs → Bo
   | .input i => 2 + i.val
 
 theorem leafCode_lt {n : ℕ} (ls : LeafSource n) : leafCode ls < n + 2 := by
-  cases ls with
-  | const b => cases b <;> simp [leafCode]
-  | input i =>
-    simp only [leafCode]
-    omega
+  rcases ls with i | (_ | _) <;> simp only [leafCode] <;> omega
 
 theorem leafCode_injective {n : ℕ} : Function.Injective (@leafCode n) := by
-  intro a b h
-  cases a with
-  | const ba =>
-    cases b with
-    | const bb => cases ba <;> cases bb <;> simp [leafCode] at h ⊢
-    | input j =>
-      cases ba
-      · simp only [leafCode] at h
-        omega
-      · simp only [leafCode] at h
-        omega
-  | input i =>
-    cases b with
-    | const bb =>
-      cases bb
-      · simp only [leafCode] at h
-        omega
-      · simp only [leafCode] at h
-        omega
-    | input j =>
-      simp only [leafCode] at h
-      exact congrArg LeafSource.input (Fin.ext (by omega))
+  rintro (i | _ | _) (j | _ | _) h <;> simp only [leafCode] at h
+  all_goals first | rfl | omega | exact congrArg LeafSource.input (Fin.ext (by omega))
 
 /-- Starting bit offset of `depthBits` (also the length of `headerBits d s m n out`). -/
 abbrev depthOffset (d s m n out : ℕ) : ℕ :=
@@ -286,26 +258,6 @@ variable (I : SymCircuitValueInstance)
 @[expose] def inputBits : List Bool :=
   List.ofFn I.input
 
-private theorem length_depthBits :
-    I.depthBits.length = I.circuit.numGates * I.circuit.maxDepth :=
-  List.length_ofFn
-
-private theorem length_leafBits :
-    I.leafBits.length = I.circuit.numGates * (I.circuit.numInputs + 2) :=
-  List.length_ofFn
-
-private theorem length_childBits :
-    I.childBits.length = I.circuit.numGates * I.circuit.maxFanIn * I.circuit.numGates :=
-  List.length_ofFn
-
-private theorem length_acceptBits :
-    I.acceptBits.length = I.circuit.numGates * (I.circuit.maxFanIn + 1) :=
-  List.length_ofFn
-
-private theorem length_inputBits :
-    I.inputBits.length = I.circuit.numInputs :=
-  List.length_ofFn
-
 /-- Flat binary encoding of a normalized `SymCircuitValueInstance`: unary header
 `1^d 0 1^s 0 1^m 0 1^n 0 1^out 0` followed by `depthBits`, `leafBits`, `childBits`, `acceptBits`,
 and `inputBits`. -/
@@ -319,70 +271,29 @@ theorem length_encode :
       encodedLength I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
         I.outGate.val := by
   simp [encode, encodedLength, inputOffset, acceptOffset, childOffset, leafOffset,
-    length_depthBits, length_leafBits, length_childBits, length_acceptBits, length_inputBits,
-    Nat.add_assoc]
+    depthBits, leafBits, childBits, acceptBits, inputBits, Nat.add_assoc]
 
 end InstanceTables
-
-private theorem getElem?_append_slice {a b c : List Bool} {k : ℕ} (hk : k < b.length) :
-    (a ++ b ++ c)[a.length + k]? = some (b[k]'hk) := by
-  have h1 : a.length + k < (a ++ b).length := by
-    simp only [List.length_append]
-    omega
-  have h2 : a.length + k < (a ++ b ++ c).length := by
-    simp only [List.length_append]
-    omega
-  rw [List.getElem?_eq_getElem h2, List.getElem_append_left h1,
-    List.getElem_append_right (Nat.le_add_right _ _)]
-  simp
-
-private theorem getElem?_replicate_zero_block (u : ℕ) (rest : List Bool) {k : ℕ} (hk : k ≤ u) :
-    (List.replicate u true ++ [false] ++ rest)[k]? = some (decide (k < u)) := by
-  by_cases hlt : k < u
-  · have h1 : k < (List.replicate u true ++ [false]).length := by
-      simp only [List.length_append, List.length_replicate, List.length_cons, List.length_nil]
-      omega
-    have h2 : k < (List.replicate u true ++ [false] ++ rest).length := by
-      simp only [List.length_append, List.length_replicate, List.length_cons, List.length_nil]
-      omega
-    have hrep : k < (List.replicate u true).length := by
-      rw [List.length_replicate]
-      exact hlt
-    rw [List.getElem?_eq_getElem h2, List.getElem_append_left h1, List.getElem_append_left hrep]
-    simp [hlt]
-  · obtain rfl : u = k := by omega
-    simp
 
 /-- The unary header `headerBits` is prefix-free: equal strings with `headerBits` prefixes must
 have identical parameters and tails. -/
 theorem headerBits_prefix_inj {d₁ s₁ m₁ n₁ o₁ d₂ s₂ m₂ n₂ o₂ : ℕ} {t₁ t₂ : List Bool}
     (h : headerBits d₁ s₁ m₁ n₁ o₁ ++ t₁ = headerBits d₂ s₂ m₂ n₂ o₂ ++ t₂) :
     d₁ = d₂ ∧ s₁ = s₂ ∧ m₁ = m₂ ∧ n₁ = n₂ ∧ o₁ = o₂ ∧ t₁ = t₂ := by
-  have uinj : ∀ {a b : ℕ} {r₁ r₂ : List Bool},
-      List.replicate a true ++ [false] ++ r₁ = List.replicate b true ++ [false] ++ r₂ →
-      a = b ∧ r₁ = r₂ := by
-    intro a b r₁ r₂ heq
-    have hab : a = b := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have h1 := congrArg (fun l => l[a]?) heq
-        rw [getElem?_replicate_zero_block a r₁ le_rfl,
-          getElem?_replicate_zero_block b r₂ hlt.le] at h1
-        simp [hlt] at h1
-      · have h1 := congrArg (fun l => l[b]?) heq
-        rw [getElem?_replicate_zero_block a r₁ hgt.le,
-          getElem?_replicate_zero_block b r₂ le_rfl] at h1
-        simp [hgt] at h1
-    subst hab
-    simp only [List.append_assoc, List.append_cancel_left_eq] at heq
-    exact ⟨rfl, heq⟩
-  simp only [headerBits, List.append_assoc] at h
-  obtain ⟨hd, h⟩ := uinj (by simpa only [List.append_assoc] using h)
-  obtain ⟨hs, h⟩ := uinj (by simpa only [List.append_assoc] using h)
-  obtain ⟨hm, h⟩ := uinj (by simpa only [List.append_assoc] using h)
-  obtain ⟨hn, h⟩ := uinj (by simpa only [List.append_assoc] using h)
-  obtain ⟨ho, h⟩ := uinj (by simpa only [List.append_assoc] using h)
-  exact ⟨hd, hs, hm, hn, ho, h⟩
+  let rec uinj : ∀ {a b : ℕ} {r₁ r₂ : List Bool},
+      List.replicate a true ++ false :: r₁ = List.replicate b true ++ false :: r₂ →
+      a = b ∧ r₁ = r₂
+    | 0, 0, _, _, h => ⟨rfl, by simpa using h⟩
+    | a + 1, b + 1, _, _, h =>
+        (uinj (by simpa [List.replicate_succ] using h)).imp_left (congrArg Nat.succ)
+    | 0, _ + 1, _, _, h | _ + 1, 0, _, _, h => by simp [List.replicate_succ] at h
+  simp only [headerBits, List.append_assoc, List.singleton_append] at h
+  obtain ⟨hd, h⟩ := uinj h
+  obtain ⟨hs, h⟩ := uinj h
+  obtain ⟨hm, h⟩ := uinj h
+  obtain ⟨hn, h⟩ := uinj h
+  obtain ⟨ho, ht⟩ := uinj h
+  exact ⟨hd, hs, hm, hn, ho, ht⟩
 
 /-! ### Section-level random access into `encode` -/
 
@@ -390,27 +301,24 @@ section GetElemEncode
 
 variable (I : SymCircuitValueInstance)
 
+private theorem getElem?_encode_slice {a b c : List Bool} {n k : ℕ}
+    (hl : I.encode = a ++ b ++ c) (hk : k < b.length) (hn : n = a.length + k) :
+    I.encode[n]? = some (b[k]'hk) := by
+  rw [hl, hn, List.getElem?_append_left (by rw [List.length_append]; omega),
+    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+    List.getElem?_eq_getElem hk]
+
 theorem getElem?_encode_depth {g j : ℕ}
     (hg : g < I.circuit.numGates) (hj : j < I.circuit.maxDepth) :
     I.encode[depthOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + g * I.circuit.maxDepth + j]? =
       some (decide (j < I.circuit.gateDepth ⟨g, hg⟩)) := by
-  have hlt : g * I.circuit.maxDepth + j < I.depthBits.length := by
-    rw [length_depthBits]
-    nlinarith
-  have h := getElem?_append_slice
-    (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-      I.outGate.val)
-    (b := I.depthBits) (c := I.leafBits ++ I.childBits ++ I.acceptBits ++ I.inputBits) hlt
-  have heq : depthOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
-        I.circuit.numInputs I.outGate.val + g * I.circuit.maxDepth + j =
-      (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-        I.outGate.val).length + (g * I.circuit.maxDepth + j) := by
-    rw [length_headerBits]
-    omega
-  rw [heq]
-  simpa only [encode, List.append_assoc, depthBits, List.getElem_ofFn,
-    Nat.mul_add_div_of_lt g hj, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hj] using h
+  refine (I.getElem?_encode_slice (b := I.depthBits) (k := g * I.circuit.maxDepth + j)
+    (by rw [encode, List.append_assoc, List.append_assoc, List.append_assoc])
+    (by rw [depthBits, List.length_ofFn]; nlinarith)
+    (by rw [length_headerBits, Nat.add_assoc])).trans ?_
+  simp only [depthBits, List.getElem_ofFn, Nat.mul_add_div_of_lt g hj,
+    Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hj]
 
 theorem getElem?_encode_leaf {g t : ℕ}
     (hg : g < I.circuit.numGates) (ht : t < I.circuit.numInputs + 2) :
@@ -418,22 +326,13 @@ theorem getElem?_encode_leaf {g t : ℕ}
         I.circuit.numInputs I.outGate.val + g * (I.circuit.numInputs + 2) + t]? =
       some (if I.circuit.gateDepth ⟨g, hg⟩ = 0 then
         decide (leafCode (I.circuit.leafSpec ⟨g, hg⟩) = t) else false) := by
-  have hlt : g * (I.circuit.numInputs + 2) + t < I.leafBits.length := by
-    rw [length_leafBits]
-    nlinarith
-  have h := getElem?_append_slice
-    (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-      I.outGate.val ++ I.depthBits)
-    (b := I.leafBits) (c := I.childBits ++ I.acceptBits ++ I.inputBits) hlt
-  have heq : leafOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
-        I.circuit.numInputs I.outGate.val + g * (I.circuit.numInputs + 2) + t =
-      (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-        I.outGate.val ++ I.depthBits).length + (g * (I.circuit.numInputs + 2) + t) := by
-    simp only [leafOffset, List.length_append, length_headerBits, length_depthBits]
-    omega
-  rw [heq]
-  simpa only [encode, List.append_assoc, leafBits, List.getElem_ofFn,
-    Nat.mul_add_div_of_lt g ht, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ht] using h
+  refine (I.getElem?_encode_slice (b := I.leafBits) (k := g * (I.circuit.numInputs + 2) + t)
+    (by rw [encode, List.append_assoc, List.append_assoc])
+    (by rw [leafBits, List.length_ofFn]; nlinarith)
+    (by simp only [List.length_append, length_headerBits, depthBits, List.length_ofFn,
+      Nat.add_assoc])).trans ?_
+  simp only [leafBits, List.getElem_ofFn, Nat.mul_add_div_of_lt g ht,
+    Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ht]
 
 theorem getElem?_encode_child {g p h : ℕ}
     (hg : g < I.circuit.numGates) (hp : p < I.circuit.maxFanIn) (hh : h < I.circuit.numGates) :
@@ -441,76 +340,45 @@ theorem getElem?_encode_child {g p h : ℕ}
         I.circuit.numInputs I.outGate.val + (g * I.circuit.maxFanIn + p) * I.circuit.numGates +
         h]? =
       some (decide ((I.circuit.children ⟨g, hg⟩)[p]? = some ⟨h, hh⟩)) := by
-  have hlt : (g * I.circuit.maxFanIn + p) * I.circuit.numGates + h < I.childBits.length := by
-    rw [length_childBits]
-    have hgp : g * I.circuit.maxFanIn + p < I.circuit.numGates * I.circuit.maxFanIn := by nlinarith
-    nlinarith
-  have hslice := getElem?_append_slice
-    (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-      I.outGate.val ++ I.depthBits ++ I.leafBits)
-    (b := I.childBits) (c := I.acceptBits ++ I.inputBits) hlt
-  have heq : childOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
-        I.circuit.numInputs I.outGate.val + (g * I.circuit.maxFanIn + p) * I.circuit.numGates + h =
-      (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-        I.outGate.val ++ I.depthBits ++ I.leafBits).length +
-        ((g * I.circuit.maxFanIn + p) * I.circuit.numGates + h) := by
-    simp only [childOffset, leafOffset, List.length_append, length_headerBits, length_depthBits,
-      length_leafBits]
-    omega
-  rw [heq]
-  simpa only [encode, List.append_assoc, childBits, List.getElem_ofFn,
-    Nat.mul_add_div_of_lt _ hh, Nat.mul_add_div_of_lt _ hp, Nat.mul_add_mod_self_right,
-    Nat.mod_eq_of_lt hh, Nat.mod_eq_of_lt hp] using hslice
+  refine (I.getElem?_encode_slice (b := I.childBits)
+    (k := (g * I.circuit.maxFanIn + p) * I.circuit.numGates + h)
+    (by rw [encode, List.append_assoc])
+    (by rw [childBits, List.length_ofFn]
+        have : g * I.circuit.maxFanIn + p < I.circuit.numGates * I.circuit.maxFanIn := by nlinarith
+        nlinarith)
+    (by simp only [List.length_append, length_headerBits, depthBits, leafBits, List.length_ofFn,
+      Nat.add_assoc])).trans ?_
+  simp only [childBits, List.getElem_ofFn, Nat.mul_add_div_of_lt _ hh,
+    Nat.mul_add_div_of_lt _ hp, Nat.mul_add_mod_self_right,
+    Nat.mod_eq_of_lt hh, Nat.mod_eq_of_lt hp]
 
 theorem getElem?_encode_accept {g a : ℕ}
     (hg : g < I.circuit.numGates) (ha : a < I.circuit.maxFanIn + 1) :
     I.encode[acceptOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + g * (I.circuit.maxFanIn + 1) + a]? =
       some (decide (a ∈ I.circuit.acceptSet ⟨g, hg⟩)) := by
-  have hlt : g * (I.circuit.maxFanIn + 1) + a < I.acceptBits.length := by
-    rw [length_acceptBits]
-    nlinarith
-  have hslice := getElem?_append_slice
-    (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-      I.outGate.val ++ I.depthBits ++ I.leafBits ++ I.childBits)
-    (b := I.acceptBits) (c := I.inputBits) hlt
-  have heq : acceptOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
-        I.circuit.numInputs I.outGate.val + g * (I.circuit.maxFanIn + 1) + a =
-      (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-        I.outGate.val ++ I.depthBits ++ I.leafBits ++ I.childBits).length +
-        (g * (I.circuit.maxFanIn + 1) + a) := by
-    simp only [acceptOffset, childOffset, leafOffset, List.length_append, length_headerBits,
-      length_depthBits, length_leafBits, length_childBits]
-    omega
-  rw [heq]
-  simpa only [encode, List.append_assoc, acceptBits, List.getElem_ofFn,
-    Nat.mul_add_div_of_lt g ha, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ha] using hslice
+  refine (I.getElem?_encode_slice (b := I.acceptBits)
+    (k := g * (I.circuit.maxFanIn + 1) + a) rfl
+    (by rw [acceptBits, List.length_ofFn]; nlinarith)
+    (by simp only [List.length_append, length_headerBits, depthBits, leafBits, childBits,
+      List.length_ofFn, Nat.add_assoc])).trans ?_
+  simp only [acceptBits, List.getElem_ofFn, Nat.mul_add_div_of_lt g ha,
+    Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt ha]
 
 theorem getElem?_encode_input {i : ℕ} (hi : i < I.circuit.numInputs) :
     I.encode[inputOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
         I.circuit.numInputs I.outGate.val + i]? = some (I.input ⟨i, hi⟩) := by
-  have hlt : i < I.inputBits.length := by
-    rw [length_inputBits]
-    exact hi
-  have hslice := getElem?_append_slice
-    (a := headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-      I.outGate.val ++ I.depthBits ++ I.leafBits ++ I.childBits ++ I.acceptBits)
-    (b := I.inputBits) (c := []) hlt
-  have heq : inputOffset I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn
-        I.circuit.numInputs I.outGate.val + i =
-      (headerBits I.circuit.maxDepth I.circuit.numGates I.circuit.maxFanIn I.circuit.numInputs
-        I.outGate.val ++ I.depthBits ++ I.leafBits ++ I.childBits ++ I.acceptBits).length + i := by
-    simp [inputOffset, acceptOffset, childOffset, leafOffset, length_depthBits, length_leafBits,
-      length_childBits, length_acceptBits, Nat.add_assoc]
-  rw [heq]
-  simpa only [encode, List.append_nil, inputBits, List.getElem_ofFn] using hslice
+  refine (I.getElem?_encode_slice (b := I.inputBits) (k := i) (List.append_nil _).symm
+    (by rw [inputBits, List.length_ofFn]; exact hi)
+    (by simp only [List.length_append, length_headerBits, depthBits, leafBits, childBits,
+      acceptBits, List.length_ofFn, Nat.add_assoc])).trans ?_
+  simp only [inputBits, List.getElem_ofFn]
 
 end GetElemEncode
 
 /-- `SymCircuitValueInstance.encode` is strictly injective. -/
 theorem encode_injective : Function.Injective encode := by
   intro I₁ I₂ heq
-  -- Phase 1: extract matching header dimensions and output gate.
   obtain ⟨hd, hs, hm, hn, hout, _⟩ := headerBits_prefix_inj
     (by simpa only [encode, List.append_assoc] using heq)
   rcases I₁ with ⟨⟨n₁, s₁, d₁, m₁, gd₁, ls₁, ch₁, acc₁, gdl₁, cdl₁, cll₁, asl₁⟩, x₁, o₁,
@@ -519,102 +387,53 @@ theorem encode_injective : Function.Injective encode := by
     lsp₂, chz₂, asz₂⟩
   dsimp only at hd hs hm hn hout lsp₁ lsp₂ chz₁ chz₂ asz₁ asz₂
   subst hd hs hm hn
-  have ho : o₁ = o₂ := Fin.ext hout
-  subst ho
+  obtain rfl : o₁ = o₂ := Fin.ext hout
   set I₁ : SymCircuitValueInstance :=
     ⟨⟨n₁, s₁, d₁, m₁, gd₁, ls₁, ch₁, acc₁, gdl₁, cdl₁, cll₁, asl₁⟩, x₁, o₁, lsp₁, chz₁, asz₁⟩
   set I₂ : SymCircuitValueInstance :=
     ⟨⟨n₁, s₁, d₁, m₁, gd₂, ls₂, ch₂, acc₂, gdl₂, cdl₂, cll₂, asl₂⟩, x₂, o₁, lsp₂, chz₂, asz₂⟩
-  -- Phase 2: recover `gateDepth` from the thermometer depth table.
-  have hgd : gd₁ = gd₂ := by
-    funext g
-    have hle1 := gdl₁ g
-    have hle2 := gdl₂ g
+  have hbit {k : ℕ} {b₁ b₂ : Bool} (h1 : I₁.encode[k]? = some b₁) (h2 : I₂.encode[k]? = some b₂) :
+      b₁ = b₂ := by
+    rw [heq] at h1
+    exact Option.some.inj (h1.symm.trans h2)
+  have hgd : gd₁ = gd₂ := funext fun g => by
+    have hlt {j : ℕ} (hj : j < d₁) : j < gd₁ g ↔ j < gd₂ g := decide_eq_decide.mp <|
+      hbit (getElem?_encode_depth I₁ g.isLt hj) (getElem?_encode_depth I₂ g.isLt hj)
     by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have h1 := getElem?_encode_depth I₁ g.isLt (by omega : gd₁ g < d₁)
-      have h2 := getElem?_encode_depth I₂ g.isLt (by omega : gd₁ g < d₁)
-      rw [heq] at h1
-      have h3 := h1.symm.trans h2
-      simp [I₁, I₂, hlt] at h3
-    · have h1 := getElem?_encode_depth I₁ g.isLt (by omega : gd₂ g < d₁)
-      have h2 := getElem?_encode_depth I₂ g.isLt (by omega : gd₂ g < d₁)
-      rw [heq] at h1
-      have h3 := h1.symm.trans h2
-      simp [I₁, I₂, hgt] at h3
-  -- Phase 3: recover `leafSpec` from the one-hot leaf table and normalization.
-  have hls : ls₁ = ls₂ := by
-    funext g
+    rcases lt_or_gt_of_ne hne with h | h
+    · exact Nat.lt_irrefl _ ((hlt (lt_of_lt_of_le h (gdl₂ g))).mpr h)
+    · exact Nat.lt_irrefl _ ((hlt (lt_of_lt_of_le h (gdl₁ g))).mp h)
+  have hls : ls₁ = ls₂ := funext fun g => by
     by_cases hg0 : gd₁ g = 0
-    · have hg0' : gd₂ g = 0 := hgd ▸ hg0
-      have h1 := getElem?_encode_leaf I₁ g.isLt (leafCode_lt (ls₁ g))
-      have h2 := getElem?_encode_leaf I₂ g.isLt (leafCode_lt (ls₁ g))
-      rw [heq] at h1
-      have h3 := h1.symm.trans h2
-      simp only [I₁, I₂, hg0, hg0', ↓reduceIte, decide_true, Option.some.injEq] at h3
-      exact leafCode_injective (of_decide_eq_true h3.symm).symm
-    · have hpos1 : 1 ≤ gd₁ g := by omega
-      have hpos2 : 1 ≤ gd₂ g := by
-        rw [← hgd]
-        omega
-      rw [lsp₁ g hpos1, lsp₂ g hpos2]
-  -- Phase 4: recover `children`, `acceptSet`, and `input` from their flat bit tables.
-  have hch : ch₁ = ch₂ := by
-    funext g
+    · have h := hbit (getElem?_encode_leaf I₁ g.isLt (leafCode_lt (ls₁ g)))
+        (getElem?_encode_leaf I₂ g.isLt (leafCode_lt (ls₁ g)))
+      simp only [I₁, I₂, hg0, hgd ▸ hg0, ↓reduceIte, decide_true] at h
+      exact leafCode_injective (of_decide_eq_true h.symm).symm
+    · rw [lsp₁ g (by omega), lsp₂ g (hgd ▸ by omega)]
+  have hch : ch₁ = ch₂ := funext fun g => by
     by_cases hg0 : gd₁ g = 0
     · rw [chz₁ g hg0, chz₂ g (hgd ▸ hg0)]
-    · have hpos1 : 1 ≤ gd₁ g := by omega
-      have hpos2 : 1 ≤ gd₂ g := by
-        rw [← hgd]
-        omega
-      refine List.ext_getElem? fun p => ?_
+    · refine List.ext_getElem? fun p => ?_
       by_cases hp : p < m₁
-      · cases h1 : (ch₁ g)[p]? with
-        | none =>
-          cases h2 : (ch₂ g)[p]? with
-          | none => rfl
-          | some v =>
-            have e1 := getElem?_encode_child I₁ g.isLt hp v.isLt
-            have e2 := getElem?_encode_child I₂ g.isLt hp v.isLt
-            rw [heq] at e1
-            have e3 := e1.symm.trans e2
-            simp [I₁, I₂, h1, h2] at e3
-        | some v =>
-          have e1 := getElem?_encode_child I₁ g.isLt hp v.isLt
-          have e2 := getElem?_encode_child I₂ g.isLt hp v.isLt
-          rw [heq] at e1
-          have e3 := e1.symm.trans e2
-          simp only [I₁, I₂, h1, decide_true, Option.some.injEq] at e3
-          exact (of_decide_eq_true e3.symm).symm
-      · rw [List.getElem?_eq_none ((cll₁ g hpos1).trans (by omega)),
-          List.getElem?_eq_none ((cll₂ g hpos2).trans (by omega))]
-  have hacc : acc₁ = acc₂ := by
-    funext g
+      · exact Option.ext fun v => by
+          simpa only [Option.mem_def] using decide_eq_decide.mp <|
+            hbit (getElem?_encode_child I₁ g.isLt hp v.isLt)
+              (getElem?_encode_child I₂ g.isLt hp v.isLt)
+      · rw [List.getElem?_eq_none ((cll₁ g (by omega)).trans (by omega)),
+          List.getElem?_eq_none ((cll₂ g (hgd ▸ by omega)).trans (by omega))]
+  have hacc : acc₁ = acc₂ := funext fun g => by
     by_cases hg0 : gd₁ g = 0
     · rw [asz₁ g hg0, asz₂ g (hgd ▸ hg0)]
-    · have hpos1 : 1 ≤ gd₁ g := by omega
-      have hpos2 : 1 ≤ gd₂ g := by
-        rw [← hgd]
-        omega
-      ext a
+    · ext a
       by_cases ha : a < m₁ + 1
-      · have e1 := getElem?_encode_accept I₁ g.isLt ha
-        have e2 := getElem?_encode_accept I₂ g.isLt ha
-        rw [heq] at e1
-        have e3 := e1.symm.trans e2
-        simpa only [I₁, I₂, Option.some.injEq, decide_eq_decide] using e3
-      · constructor
-        · intro h
-          exact absurd ((asl₁ g hpos1 a h).trans (cll₁ g hpos1)) (by omega)
-        · intro h
-          exact absurd ((asl₂ g hpos2 a h).trans (cll₂ g hpos2)) (by omega)
-  have hx : x₁ = x₂ := by
-    funext i
-    have e1 := getElem?_encode_input I₁ i.isLt
-    have e2 := getElem?_encode_input I₂ i.isLt
-    rw [heq] at e1
-    have e3 := e1.symm.trans e2
-    simpa only [I₁, I₂, Option.some.injEq] using e3
+      · exact decide_eq_decide.mp <|
+          hbit (getElem?_encode_accept I₁ g.isLt ha) (getElem?_encode_accept I₂ g.isLt ha)
+      · exact iff_of_false
+          (fun h => absurd ((asl₁ g (by omega) a h).trans (cll₁ g (by omega))) (by omega))
+          (fun h =>
+            absurd ((asl₂ g (hgd ▸ by omega) a h).trans (cll₂ g (hgd ▸ by omega))) (by omega))
+  have hx : x₁ = x₂ := funext fun i =>
+    hbit (getElem?_encode_input I₁ i.isLt) (getElem?_encode_input I₂ i.isLt)
   subst hgd hls hch hacc hx
   rfl
 
@@ -641,13 +460,8 @@ factor `c : ℕ`: accepts binary words `w` validly encoding a `SymCircuitValueIn
 the logarithmic depth bound. -/
 theorem encSymCircuitValue_mem_symCircuitValueLang_iff (c : ℕ) (I : SymCircuitValueInstance)
     (hdepth : I.circuit.maxDepth ≤ c * (Nat.log2 (encSymCircuitValue I).length + 1)) :
-    encSymCircuitValue I ∈ symCircuitValueLang c ↔ I.eval = true := by
-  constructor
-  · rintro ⟨I', hI', -, hev⟩
-    obtain rfl := encSymCircuitValue.injective hI'
-    exact hev
-  · intro hev
-    exact ⟨I, rfl, hdepth, hev⟩
+    encSymCircuitValue I ∈ symCircuitValueLang c ↔ I.eval = true :=
+  ⟨fun ⟨_, hI', _, hev⟩ => encSymCircuitValue.injective hI' ▸ hev, fun hev => ⟨I, rfl, hdepth, hev⟩⟩
 
 /-- Direct membership characterization for any `SymLayerCircuit` (including `majority`, `threshold`,
 `modGate q`, `AND`, `OR`, and `NOT` circuits bridged via `SymLayerCircuit.ofExtCircuit`). -/

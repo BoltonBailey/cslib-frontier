@@ -19,8 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StepMachine
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Streaming quasilinear-time, polylog-space Cook–Levin reduction to `ThreeSAT`
@@ -172,227 +170,74 @@ private theorem emitterMachine_resourceCertificate (tbl : LinTable) :
 
 /-! #### Exact 4-phase trace verification of `emitterMachine` -/
 
-private theorem emitter_step_eq (tbl : LinTable) :
-    (emitterMachine tbl).step = emitStep tbl := rfl
-
-private theorem emitter_phase0 (tbl : LinTable) (x : List Bool) (j : ℕ) (hj : j ≤ x.length) :
-    ((emitterMachine tbl).run x j).state = ⟨0, j, 0⟩ ∧
-    ((emitterMachine tbl).run x j).pos.val = j + 1 ∧
-    ((emitterMachine tbl).run x j).out = [] := by
-  induction j with
-  | zero => simp [StepMachine.run, StepMachine.initCfg, emitterMachine]
-  | succ j ih =>
-    obtain ⟨hs, hp, ho⟩ := ih (by omega)
-    have hj' : j < x.length := by omega
-    have hsym : inputSymbolAt x ((emitterMachine tbl).run x j).pos = some x[j] := by
-      simp [inputSymbolAt, hp, List.getElem?_eq_getElem hj']
-    have hnh : (emitterMachine tbl).halt ((emitterMachine tbl).run x j).state = false := by
-      rw [hs]; rfl
-    rw [(emitterMachine tbl).run_succ_of_not_halt hnh]
-    dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-    rw [emitter_step_eq, hs, hsym, ho]
-    dsimp only [emitStep]
-    simp only [beq_self_eq_true, Option.isSome_some, ↓reduceIte, val_moveInputPos_pos, hp,
-      List.append_nil]
-    exact ⟨trivial, by omega, trivial⟩
-
-private theorem emitter_phase0_end (tbl : LinTable) (x : List Bool) :
-    ((emitterMachine tbl).run x (x.length + 1)).state = ⟨1, x.length, x.length⟩ ∧
-    ((emitterMachine tbl).run x (x.length + 1)).pos.val = x.length + 1 ∧
-    ((emitterMachine tbl).run x (x.length + 1)).out = [] := by
-  obtain ⟨hs, hp, ho⟩ := emitter_phase0 tbl x x.length le_rfl
-  have hsym : inputSymbolAt x ((emitterMachine tbl).run x x.length).pos = none := by
-    simp [inputSymbolAt, hp]
-  have hnh : (emitterMachine tbl).halt ((emitterMachine tbl).run x x.length).state = false := by
-    rw [hs]; rfl
-  rw [(emitterMachine tbl).run_succ_of_not_halt hnh]
-  dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-  rw [emitter_step_eq, hs, hsym, ho]
-  dsimp only [emitStep]
-  simp only [beq_self_eq_true, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-    moveInputPos_zero, List.append_nil]
-  exact ⟨trivial, hp, trivial⟩
-
-private theorem emitter_phase1 (tbl : LinTable) (x : List Bool) (j : ℕ) (hj : j ≤ x.length) :
-    ((emitterMachine tbl).run x (x.length + 1 + j)).state = ⟨1, x.length, x.length - j⟩ ∧
-    ((emitterMachine tbl).run x (x.length + 1 + j)).pos.val = x.length + 1 - j ∧
-    ((emitterMachine tbl).run x (x.length + 1 + j)).out = [] := by
-  induction j with
-  | zero => simpa using emitter_phase0_end tbl x
-  | succ j ih =>
-    obtain ⟨hs, hp, ho⟩ := ih (by omega)
-    have hne : (x.length - j == 0) = false := beq_eq_false_iff_ne.2 (by omega)
-    have hnh : (emitterMachine tbl).halt
-        ((emitterMachine tbl).run x (x.length + 1 + j)).state = false := by
-      rw [hs]; rfl
-    rw [show x.length + 1 + (j + 1) = (x.length + 1 + j) + 1 by omega,
-      (emitterMachine tbl).run_succ_of_not_halt hnh]
-    dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-    rw [emitter_step_eq, hs, ho]
-    dsimp only [emitStep]
-    simp only [hne, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-      val_moveInputPos_neg, hp, List.append_nil]
-    exact ⟨congrArg (EmitState.mk 1 x.length) (by omega), by omega, trivial⟩
-
-private theorem emitter_phase1_end (tbl : LinTable) (x : List Bool) :
-    ((emitterMachine tbl).run x (2 * x.length + 2)).state = ⟨2, x.length, 0⟩ ∧
-    ((emitterMachine tbl).run x (2 * x.length + 2)).pos.val = 1 ∧
-    ((emitterMachine tbl).run x (2 * x.length + 2)).out = [] := by
-  obtain ⟨hs, hp, ho⟩ := emitter_phase1 tbl x x.length le_rfl
-  rw [Nat.sub_self] at hs
-  have hnh : (emitterMachine tbl).halt
-      ((emitterMachine tbl).run x (x.length + 1 + x.length)).state = false := by
-    rw [hs]; rfl
-  rw [show 2 * x.length + 2 = (x.length + 1 + x.length) + 1 by omega,
-    (emitterMachine tbl).run_succ_of_not_halt hnh]
-  dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-  rw [emitter_step_eq, hs, ho]
-  dsimp only [emitStep]
-  simp only [Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-    moveInputPos_zero, List.append_nil]
-  exact ⟨trivial, by omega, trivial⟩
-
-private theorem emitter_phase2 (tbl : LinTable) (x : List Bool) (j : ℕ)
-    (hj : j ≤ tbl.numIndepClauses x.length) :
-    ((emitterMachine tbl).run x (2 * x.length + 2 + j)).state = ⟨2, x.length, j⟩ ∧
-    ((emitterMachine tbl).run x (2 * x.length + 2 + j)).pos.val = 1 ∧
-    ((emitterMachine tbl).run x (2 * x.length + 2 + j)).out =
-      encCNF ((List.range j).map (tbl.indepClauseAt x.length)) := by
-  induction j with
-  | zero => simpa [encCNF] using emitter_phase1_end tbl x
-  | succ j ih =>
-    obtain ⟨hs, hp, ho⟩ := ih (by omega)
-    have hjlt : j < tbl.numIndepClauses x.length := by omega
-    have hnh : (emitterMachine tbl).halt
-        ((emitterMachine tbl).run x (2 * x.length + 2 + j)).state = false := by
-      rw [hs]; rfl
-    rw [show 2 * x.length + 2 + (j + 1) = (2 * x.length + 2 + j) + 1 by omega,
-      (emitterMachine tbl).run_succ_of_not_halt hnh]
-    dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-    rw [emitter_step_eq, hs, ho]
-    dsimp only [emitStep]
-    simp only [Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, decide_eq_true hjlt,
-      ↓reduceIte, moveInputPos_zero]
-    refine ⟨trivial, hp, ?_⟩
-    rw [List.range_succ, List.map_append, List.map_singleton]
-    simp only [encCNF, encList_append, encList_cons, encList_nil, List.append_nil, frameClause]
-
-private theorem emitter_phase2_end (tbl : LinTable) (x : List Bool) :
-    let r2 := 2 * x.length + 2 + tbl.numIndepClauses x.length + 1
-    ((emitterMachine tbl).run x r2).state = ⟨3, x.length, 0⟩ ∧
-    ((emitterMachine tbl).run x r2).pos.val = 1 ∧
-    ((emitterMachine tbl).run x r2).out =
-      encCNF ((List.range (tbl.numIndepClauses x.length)).map (tbl.indepClauseAt x.length)) := by
-  obtain ⟨hs, hp, ho⟩ := emitter_phase2 tbl x (tbl.numIndepClauses x.length) le_rfl
-  have hnh : (emitterMachine tbl).halt
-      ((emitterMachine tbl).run x (2 * x.length + 2 + tbl.numIndepClauses x.length)).state =
-        false := by
-    rw [hs]; rfl
-  dsimp only
-  rw [(emitterMachine tbl).run_succ_of_not_halt hnh]
-  dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-  rw [emitter_step_eq, hs, ho]
-  dsimp only [emitStep]
-  simp only [Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, lt_irrefl, decide_false,
-    ↓reduceIte, moveInputPos_zero, List.append_nil]
-  exact ⟨trivial, hp, trivial⟩
-
-private theorem emitter_phase3 (tbl : LinTable) (x : List Bool) (j : ℕ) (hj : j ≤ x.length) :
-    let r2 := 2 * x.length + 2 + tbl.numIndepClauses x.length + 1
-    ((emitterMachine tbl).run x (r2 + j)).state = ⟨3, x.length, j⟩ ∧
-    ((emitterMachine tbl).run x (r2 + j)).pos.val = j + 1 ∧
-    ((emitterMachine tbl).run x (r2 + j)).out =
-      encCNF ((List.range (tbl.numIndepClauses x.length)).map (tbl.indepClauseAt x.length) ++
-        (List.range (2 * j)).map fun idx =>
-          tbl.inputClauseAt x.length (idx / 2) (x.getD (idx / 2) false) (idx % 2)) := by
-  intro r2
-  induction j with
-  | zero => simpa [r2] using emitter_phase2_end tbl x
-  | succ j ih =>
-    obtain ⟨hs, hp, ho⟩ := ih (by omega)
-    have hj' : j < x.length := by omega
-    have hsym : inputSymbolAt x ((emitterMachine tbl).run x (r2 + j)).pos = some x[j] := by
-      simp [inputSymbolAt, hp, List.getElem?_eq_getElem hj']
-    have hnh :
-        (emitterMachine tbl).halt ((emitterMachine tbl).run x (r2 + j)).state = false := by
-      rw [hs]; rfl
-    rw [show r2 + (j + 1) = (r2 + j) + 1 by omega,
-      (emitterMachine tbl).run_succ_of_not_halt hnh]
-    dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-    rw [emitter_step_eq, hs, hsym, ho]
-    dsimp only [emitStep]
-    simp only [Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, Option.isSome_some,
-      Option.getD_some, ↓reduceIte, val_moveInputPos_pos, hp]
-    refine ⟨trivial, by omega, ?_⟩
-    have hget : x.getD j false = x[j] := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some]
-    rw [show 2 * (j + 1) = 2 * j + 1 + 1 by omega, List.range_succ, List.range_succ]
-    simp only [List.map_append, List.map_singleton, encCNF, encList_append, encList_cons,
-      encList_nil, List.append_nil, frameClause, List.append_assoc,
-      show 2 * j / 2 = j by omega, show 2 * j % 2 = 0 by omega,
-      show (2 * j + 1) / 2 = j by omega, show (2 * j + 1) % 2 = 1 by omega, hget]
-
 private def emitterRounds (tbl : LinTable) (x : List Bool) : ℕ :=
   3 * x.length + tbl.numIndepClauses x.length + 4
 
-private theorem emitter_finish (tbl : LinTable) (x : List Bool) :
-    ((emitterMachine tbl).run x (emitterRounds tbl x)).state = ⟨4, x.length, x.length⟩ ∧
-    ((emitterMachine tbl).run x (emitterRounds tbl x)).out = encCNF (tbl.formula x) := by
-  obtain ⟨hs, hp, ho⟩ := emitter_phase3 tbl x x.length le_rfl
-  set r3 := 2 * x.length + 2 + tbl.numIndepClauses x.length + 1 + x.length
-  have hsym : inputSymbolAt x ((emitterMachine tbl).run x r3).pos = none := by
-    simp [inputSymbolAt, hp]
-  have hnh : (emitterMachine tbl).halt ((emitterMachine tbl).run x r3).state = false := by
-    rw [hs]; rfl
-  have hr : emitterRounds tbl x = r3 + 1 := by dsimp only [emitterRounds, r3]; omega
-  rw [hr, (emitterMachine tbl).run_succ_of_not_halt hnh]
-  dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
-  rw [emitter_step_eq, hs, hsym, ho]
-  dsimp only [emitStep]
-  simp only [Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, Option.isSome_none, ↓reduceIte,
-    List.append_nil]
-  exact ⟨trivial, rfl⟩
+private structure EmitView where
+  state : EmitState
+  pos : ℕ
+  out : List Bool
 
-private theorem emitter_run_state_bounds (tbl : LinTable) (x : List Bool) {i : ℕ}
+private def emitterSpec (tbl : LinTable) (x : List Bool) (i : ℕ) : EmitView :=
+  let n := x.length
+  let m := tbl.numIndepClauses n
+  let indep := (List.range m).map (tbl.indepClauseAt n)
+  if i ≤ n then ⟨⟨0, i, 0⟩, i + 1, []⟩
+  else if i ≤ 2 * n + 1 then ⟨⟨1, n, 2 * n + 1 - i⟩, 2 * n + 2 - i, []⟩
+  else if i ≤ 2 * n + 2 + m then
+    ⟨⟨2, n, i - (2 * n + 2)⟩, 1,
+      encCNF ((List.range (i - (2 * n + 2))).map (tbl.indepClauseAt n))⟩
+  else if i ≤ 3 * n + 3 + m then
+    let j := i - (2 * n + 3 + m)
+    ⟨⟨3, n, j⟩, j + 1, encCNF (indep ++ (List.range (2 * j)).map fun idx =>
+      tbl.inputClauseAt n (idx / 2) (x.getD (idx / 2) false) (idx % 2))⟩
+  else ⟨⟨4, n, n⟩, n + 1, encCNF (tbl.formula x)⟩
+
+private theorem emitter_run (tbl : LinTable) (x : List Bool) {i : ℕ}
     (hi : i ≤ emitterRounds tbl x) :
-    let q := ((emitterMachine tbl).run x i).state
-    (i < emitterRounds tbl x → q.phase < 4) ∧
-    q.phase ≤ 4 ∧ q.len ≤ x.length ∧ q.idx ≤ max x.length (tbl.numIndepClauses x.length) := by
-  dsimp only [emitterRounds] at hi ⊢
-  by_cases h0 : i ≤ x.length
-  · rw [(emitter_phase0 tbl x i h0).1]; dsimp only
-    exact ⟨fun _ => by omega, by omega, h0, Nat.zero_le _⟩
-  · by_cases h1 : i ≤ 2 * x.length + 1
-    · have hs := (emitter_phase1 tbl x (i - (x.length + 1)) (by omega)).1
-      rw [show x.length + 1 + (i - (x.length + 1)) = i by omega] at hs
-      rw [hs]; dsimp only
-      exact ⟨fun _ => by omega, by omega, le_rfl, (Nat.sub_le _ _).trans (le_max_left _ _)⟩
-    · by_cases h2 : i ≤ 2 * x.length + 2 + tbl.numIndepClauses x.length
-      · have hs := (emitter_phase2 tbl x (i - (2 * x.length + 2)) (by omega)).1
-        rw [show 2 * x.length + 2 + (i - (2 * x.length + 2)) = i by omega] at hs
-        rw [hs]; dsimp only
-        exact ⟨fun _ => by omega, by omega, le_rfl,
-          (by omega : i - (2 * x.length + 2) ≤ tbl.numIndepClauses x.length).trans
-            (le_max_right _ _)⟩
-      · by_cases h3 : i ≤ 3 * x.length + tbl.numIndepClauses x.length + 3
-        · set r2 := 2 * x.length + 2 + tbl.numIndepClauses x.length + 1
-          have hs := (emitter_phase3 tbl x (i - r2) (by dsimp only [r2]; omega)).1
-          rw [show r2 + (i - r2) = i by dsimp only [r2]; omega] at hs
-          rw [hs]; dsimp only
-          exact ⟨fun _ => by omega, by omega, le_rfl,
-            (by dsimp only [r2]; omega : i - r2 ≤ x.length).trans (le_max_left _ _)⟩
-        · have heq : i = emitterRounds tbl x := by dsimp only [emitterRounds]; omega
-          rw [heq, (emitter_finish tbl x).1]; dsimp only
-          exact ⟨fun h => by dsimp only [emitterRounds] at h; omega, le_rfl, le_rfl,
-            le_max_left _ _⟩
-
-private theorem emitter_haltsAt (tbl : LinTable) (x : List Bool) :
-    (emitterMachine tbl).HaltsAt x (emitterRounds tbl x) := by
-  refine ⟨?_, fun i hi => ?_⟩
-  · rw [(emitter_finish tbl x).1]; rfl
-  · have hlt := (emitter_run_state_bounds tbl x hi.le).1 hi
-    change ¬decide (4 ≤ ((emitterMachine tbl).run x i).state.phase) = true
-    rw [decide_eq_true_eq]; omega
+    ((emitterMachine tbl).run x i).state = (emitterSpec tbl x i).state ∧
+    ((emitterMachine tbl).run x i).pos.val = (emitterSpec tbl x i).pos ∧
+    ((emitterMachine tbl).run x i).out = (emitterSpec tbl x i).out := by
+  induction i with
+  | zero => simp [StepMachine.run, StepMachine.initCfg, emitterMachine, emitterSpec]
+  | succ i ih =>
+    obtain ⟨hs, hp, ho⟩ := ih (Nat.le_of_succ_le hi)
+    dsimp only [emitterRounds] at hi
+    have hnh : (emitterMachine tbl).halt ((emitterMachine tbl).run x i).state = false := by
+      rw [hs]
+      simp only [emitterMachine, emitterSpec, decide_eq_false_iff_not]
+      split_ifs <;> dsimp only <;> omega
+    rw [(emitterMachine tbl).run_succ_of_not_halt hnh]
+    dsimp only [StepMachine.stepAt, StepMachine.Action.apply]
+    rw [show (emitterMachine tbl).step = emitStep tbl from rfl, hs, ho]
+    dsimp only [emitterSpec] at hp ⊢
+    split_ifs at hp ⊢ <;> dsimp only at hp ⊢ <;> try omega
+    · simp [emitStep, inputSymbolAt, hp, val_moveInputPos_pos, show i < x.length by omega]
+    · obtain rfl : i = x.length := by omega
+      simp [emitStep, inputSymbolAt, moveInputPos_zero, hp,
+        show 2 * x.length + 1 - (x.length + 1) = x.length by omega,
+        show 2 * x.length + 2 - (x.length + 1) = x.length + 1 by omega]
+    · simp [emitStep, show 2 * x.length + 1 - i ≠ 0 by omega, val_moveInputPos_neg, hp,
+        show 2 * x.length + 1 - i - 1 = 2 * x.length + 1 - (i + 1) by omega,
+        show 2 * x.length + 2 - i - 1 = 2 * x.length + 2 - (i + 1) by omega]
+    · obtain rfl : i = 2 * x.length + 1 := by omega
+      simp [emitStep, moveInputPos_zero, hp, encCNF]
+    · simp [emitStep, show i - (2 * x.length + 2) < tbl.numIndepClauses x.length by omega,
+        moveInputPos_zero, hp,
+        show i + 1 - (2 * x.length + 2) = i - (2 * x.length + 2) + 1 by omega,
+        List.range_succ, encCNF, frameClause]
+    · simp [emitStep, moveInputPos_zero, hp,
+        show i - (2 * x.length + 2) = tbl.numIndepClauses x.length by omega,
+        show i + 1 - (2 * x.length + 3 + tbl.numIndepClauses x.length) = 0 by omega]
+    · set j := i - (2 * x.length + 3 + tbl.numIndepClauses x.length)
+      simp [emitStep, inputSymbolAt, hp, val_moveInputPos_pos, show j < x.length by omega,
+        show i + 1 - (2 * x.length + 3 + tbl.numIndepClauses x.length) = j + 1 by omega,
+        Nat.mul_add, List.range_succ, encCNF, frameClause, List.append_assoc,
+        Nat.mul_div_right _ two_pos, Nat.mul_mod_right, show (2 * j + 1) / 2 = j by omega,
+        show (2 * j + 1) % 2 = 1 by omega, List.getD_eq_getElem?_getD, j]
+    · simp [emitStep, inputSymbolAt, hp,
+        show i - (2 * x.length + 3 + tbl.numIndepClauses x.length) = x.length by omega,
+        moveInputPos_zero, LinTable.formula]
 
 private theorem emitter_state_len_le (tbl : LinTable) :
     ∃ K : ℕ, ∀ (x : List Bool) (i : ℕ), i ≤ emitterRounds tbl x →
@@ -400,23 +245,23 @@ private theorem emitter_state_len_le (tbl : LinTable) :
         K * (Nat.log2 (x.length + 2) + 1) := by
   obtain ⟨C, hC⟩ := tbl.exists_numIndepClauses_le
   refine ⟨8 * ((C + 1).size + 9) + 20, fun x i hi => ?_⟩
-  let n := x.length
-  set L := Nat.log2 (n + 2) + 1
-  obtain ⟨-, hph, hn', hi'⟩ := emitter_run_state_bounds tbl x hi
-  have h1 := length_encNat_le_of_lt_two_pow (p := 3)
-    (by omega : ((emitterMachine tbl).run x i).state.phase < 2 ^ 3)
-  have h2 : (encNat ((emitterMachine tbl).run x i).state.len).length ≤ L :=
-    length_encNat_le_log2 (hn'.trans (by omega : n ≤ n + 2))
-  have hpow : (n + 2) * L ^ 3 ≤ (n + 2 + 1) ^ 4 :=
-    (Nat.mul_le_mul (Nat.le_add_right _ 1) (Nat.pow_le_pow_left
-      (Nat.add_le_add_right (Nat.log2_le_self _) 1) 3)).trans_eq (by ring)
-  have h3 : (encNat ((emitterMachine tbl).run x i).state.idx).length ≤ ((C + 1).size + 9) * L :=
-    length_encNat_le_of_le_mul_pow (D := 4) (L := n + 2) (hi'.trans (max_le
-      ((by nlinarith [Nat.one_le_pow 3 L (by omega : 1 ≤ L)] : n ≤ (n + 2) * L ^ 3).trans
-        (hpow.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos C))))
-      ((hC n).trans ((mul_assoc C _ _).symm ▸ Nat.mul_le_mul (Nat.le_succ C) hpow))))
+  rw [(emitter_run tbl x hi).1]
+  set L := Nat.log2 (x.length + 2) + 1
+  obtain ⟨hph, hn', hi'⟩ : (emitterSpec tbl x i).state.phase < 2 ^ 3 ∧
+      (emitterSpec tbl x i).state.len ≤ x.length + 2 ∧
+      (emitterSpec tbl x i).state.idx ≤ max x.length (tbl.numIndepClauses x.length) := by
+    simp only [emitterSpec]
+    split_ifs <;> dsimp only <;> exact ⟨by omega, by omega, by omega⟩
+  have h2 : (encNat (emitterSpec tbl x i).state.len).length ≤ L := length_encNat_le_log2 hn'
+  have h3 : (encNat (emitterSpec tbl x i).state.idx).length ≤ ((C + 1).size + 9) * L :=
+    length_encNat_le_of_le_mul_pow (D := 4) (L := x.length + 2) (hi'.trans (max_le
+      (((by omega : x.length ≤ x.length + 2 + 1).trans (Nat.le_self_pow (by decide) _)).trans
+        (Nat.le_mul_of_pos_left _ (Nat.succ_pos C)))
+      ((hC x.length).trans ((mul_assoc C _ _).symm ▸ Nat.mul_le_mul (Nat.le_succ C)
+        ((Nat.mul_le_mul (Nat.le_add_right _ 1) (Nat.pow_le_pow_left
+          (Nat.add_le_add_right (Nat.log2_le_self _) 1) 3)).trans_eq (by ring))))))
   simp only [encEmitState_apply, encEmitStateFields, length_encProd]
-  nlinarith [show 1 ≤ L by omega]
+  nlinarith [length_encNat_le_of_lt_two_pow hph, show 1 ≤ L by omega]
 
 /-- Any `tbl : LinTable` has its `formula` map computable in quasilinear time and polylogarithmic
 workspace (`ComputableInO`, with uncharged write-only output tape). -/
@@ -427,36 +272,47 @@ theorem TimeSpace.LinTable.computableInO_formula (tbl : LinTable) :
   obtain ⟨d₀, hcert⟩ := emitterMachine_resourceCertificate tbl
   obtain ⟨K, hK⟩ := emitter_state_len_le tbl
   obtain ⟨Cr, hCr⟩ := tbl.exists_numIndepClauses_le
+  have hfin (x : List Bool) :
+      emitterSpec tbl x (emitterRounds tbl x) =
+        ⟨⟨4, x.length, x.length⟩, x.length + 1, encCNF (tbl.formula x)⟩ := by
+    dsimp only [emitterSpec, emitterRounds]
+    repeat rw [ite_eq_right (by omega)]
   have hcomp := hcert.computableInO (encIn := encBits) (encOut := encCNF) tbl.formula
-    (emitterRounds tbl) (emitter_haltsAt tbl) (fun x => (emitter_finish tbl x).2.symm)
+    (emitterRounds tbl)
+    (fun x => ⟨by
+      rw [encBits_apply, (emitter_run tbl x le_rfl).1, hfin]
+      rfl, fun i hi => by
+      rw [encBits_apply, (emitter_run tbl x hi.le).1]
+      simp only [emitterMachine, emitterSpec, emitterRounds, decide_eq_true_eq] at hi ⊢
+      split_ifs <;> dsimp only <;> omega⟩)
+    (fun x => by
+      obtain ⟨-, -, ho⟩ := emitter_run tbl x le_rfl
+      rw [encBits_apply, ho, hfin])
     (tMax := fun x => (K * (Nat.log2 (x.length + 2) + 1)) ^ d₀)
     (sMax := fun x => (K * (Nat.log2 (x.length + 2) + 1)) ^ d₀)
     (fun x i hi => ⟨Nat.pow_le_pow_left (hK x i hi) d₀, Nat.pow_le_pow_left (hK x i hi) d₀⟩)
   refine ⟨d₀ + 3, hcomp.weaken ⟨(Cr + 4) * (2 * K ^ d₀ + 1) + 1, fun x => ?_⟩
     ⟨K ^ d₀ + 1, fun x => ?_⟩⟩
-  · dsimp only
+  · dsimp only [emitterRounds, encBits_apply]
     set L := Nat.log2 (x.length + 2) + 1
-    set M := (x.length + 2) * L ^ (d₀ + 3)
-    set A := (Cr + 4) * (2 * K ^ d₀ + 1)
-    have hr_le : emitterRounds tbl x + 1 ≤ (Cr + 4) * (x.length + 2) * L ^ 3 := by
+    have h1 : 3 * x.length + tbl.numIndepClauses x.length + 4 + 1 ≤
+        (Cr + 4) * (x.length + 2) * L ^ 3 := by
       have hCr' : tbl.numIndepClauses x.length ≤ Cr * (x.length + 2) * L ^ 3 := hCr x.length
-      dsimp only [emitterRounds]
-      nlinarith [hCr', Nat.le_mul_of_pos_right (4 * (x.length + 2))
-        (Nat.one_le_pow 3 L (by omega : 1 ≤ L))]
-    have hts : (K * L) ^ d₀ + (K * L) ^ d₀ + 1 ≤ (2 * K ^ d₀ + 1) * L ^ d₀ := by
+      nlinarith [Nat.one_le_pow 3 L (Nat.succ_pos _)]
+    have h2 : (K * L) ^ d₀ + (K * L) ^ d₀ + 1 ≤ (2 * K ^ d₀ + 1) * L ^ d₀ := by
       rw [mul_pow]
-      nlinarith [Nat.one_le_pow d₀ L (by omega : 1 ≤ L)]
-    have hprod : (emitterRounds tbl x + 1) * ((K * L) ^ d₀ + (K * L) ^ d₀ + 1) ≤ A * M :=
-      (Nat.mul_le_mul hr_le hts).trans_eq (by simp only [A, M, pow_add]; ring)
-    have hlen : (encBits x).length ≤ M := by
-      simp only [encBits_apply, M]
-      nlinarith [Nat.one_le_pow (d₀ + 3) L (by omega : 1 ≤ L)]
-    nlinarith
+      nlinarith [Nat.one_le_pow d₀ L (Nat.succ_pos _)]
+    have h3 := (Nat.mul_le_mul h1 h2).trans_eq (show _ =
+      (Cr + 4) * (2 * K ^ d₀ + 1) * ((x.length + 2) * L ^ (d₀ + 3)) by ring)
+    have h4 : x.length ≤ (x.length + 2) * L ^ (d₀ + 3) := by
+      nlinarith [Nat.one_le_pow (d₀ + 3) L (Nat.succ_pos _)]
+    exact ((Nat.add_le_add h3 h4).trans_eq (Nat.succ_mul _ _).symm).trans
+      (Nat.mul_le_mul_left _ (Nat.le_succ _))
   · dsimp only
-    set L := Nat.log2 (x.length + 2) + 1
-    have hLmono : L ^ d₀ ≤ L ^ (d₀ + 3) := Nat.pow_le_pow_right (by omega) (by omega)
     rw [mul_pow]
-    exact (Nat.mul_le_mul (Nat.le_succ _) hLmono).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))
+    exact (Nat.mul_le_mul (Nat.le_succ _)
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right d₀ 3))).trans
+      (Nat.mul_le_mul_left _ (Nat.le_succ _))
 
 /-- **Streaming quasilinear-time, polylog-space Cook–Levin reduction for `NTIME(n)`:**
 every language `A ∈ NTIME encBits id` (sequential `MultiTapeNTM`) reduces to `ThreeSAT` (`encCNF`,
