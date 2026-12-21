@@ -214,7 +214,9 @@ theorem negacyclicEval_eq_dft {R : Type*} [CommRing R] {d : ℕ} [NeZero d]
   congr 2
   ring
 
-private theorem isPrincipalRoot_sq_two_pow {R : Type*} [CommRing R] {m : ℕ} {ζ : R}
+/-- If `ζ ^ (2 ^ m) = -1` in a commutative ring, then `ζ ^ 2` is a principal `(2 ^ m)`-th root of
+unity. -/
+theorem isPrincipalRoot_sq_two_pow {R : Type*} [CommRing R] {m : ℕ} {ζ : R}
     (hζ : ζ ^ (2 ^ m) = -1) : IsPrincipalRoot (ζ ^ 2) (2 ^ m) := by
   cases m with
   | zero =>

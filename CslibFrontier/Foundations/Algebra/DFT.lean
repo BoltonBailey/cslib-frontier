@@ -11,9 +11,6 @@ public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 public import Mathlib.Algebra.Polynomial.Eval.Degree
 public import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # The discrete Fourier transform over a commutative ring
@@ -37,7 +34,8 @@ fast integer multiplication.
 * `Cslib.dft_coeff_eq_eval`: the DFT of a coefficient vector evaluates the polynomial.
 * `Cslib.dft_cyclicConv`: the convolution theorem ([CLRS2009], Theorem 30.8, in cyclic form),
   for any `ω` with `ω ^ n = 1`.
-* `Cslib.dft_dft_neg`: the inversion formula `dft ω (dft ω a) (-j) = n * a j` for a principal
+* `Cslib.dft_dft_neg`, `Cslib.dft_dft_comp_neg`: the left and right inversion formulas
+  `dft ω (dft ω a) (-j) = n * a j` and `dft ω (fun i => dft ω a (-i)) j = n * a j` for a principal
   `n`-th root of unity `ω`.
 * `Cslib.dft_eq_add_of_lt`, `Cslib.dft_eq_sub_of_le`: the Cooley–Tukey splitting of a transform
   of even length `2 m` into two transforms of length `m` with respect to `ω ^ 2`, under
@@ -127,6 +125,17 @@ theorem dft_dft_neg {n : ℕ} [NeZero n] {ω : R} (hω : IsPrincipalRoot ω n) (
   rw [sum_comm]
   simp only [hinner, hω.geom_sum_pow, hdvd, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
   ring
+
+/-- **Right DFT inversion**: applying `dft ω` to `i ↦ dft ω a (-i)` multiplies by `n`. -/
+theorem dft_dft_comp_neg {n : ℕ} [NeZero n] {ω : R} (hω : IsPrincipalRoot ω n) (a : Fin n → R)
+    (j : Fin n) : dft ω (fun i => dft ω a (-i)) j = n * a j := by
+  have hsum : dft ω (fun i => dft ω a (-i)) j = dft ω (dft ω a) (-j) := by
+    rw [dft, dft, ← Fintype.sum_equiv (Equiv.neg (Fin n)) _ _ fun i => ?_]
+    simp only [Equiv.neg_apply, neg_neg]
+    rw [pow_eq_pow_mod (i.val * (-j : Fin n).val) hω.pow_eq_one,
+      pow_eq_pow_mod ((-i : Fin n).val * j.val) hω.pow_eq_one, ← Fin.val_mul, ← Fin.val_mul,
+      neg_mul, mul_neg]
+  rw [hsum, dft_dft_neg hω]
 
 /-- Splitting a sum over `Fin (2 * m)` into its even- and odd-indexed halves. -/
 private theorem sum_even_add_sum_odd {M : Type*} [AddCommMonoid M] {n m : ℕ} (hn : n = 2 * m)
