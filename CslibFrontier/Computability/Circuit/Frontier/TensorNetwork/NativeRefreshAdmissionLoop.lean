@@ -107,8 +107,9 @@ open Classical in
 /-- Aggregate the exact verdicts of the row machine without guessing a single row parameter. -/
 theorem exec (a : Layout) (n B count : ℕ) (table : (RefreshTie (Fin n) → Fin (B + 1)) → ℕ)
     (mem : ℕ → ℕ) (legal : ℕ → Prop) {w ticks : ℕ}
-    (oldRoom : Fits w (a.oldBase + count * a.oldCount))
-    (rawRoom : Fits w (a.rawBase + count * a.rawCount)) (copyRoom : Fits w (a.copyBase + count))
+    (oldRoom : 0 < count → Fits w (a.oldBase + count * a.oldCount))
+    (rawRoom : 0 < count → Fits w (a.rawBase + count * a.rawCount))
+    (copyRoom : 0 < count → Fits w (a.copyBase + count))
     (check : ∀ i < count, ∃ y, ExecWithin w (NativeTableAdmission.code n B table) (a.row i mem) y
       ticks ∧ y.mem = mem ∧ y.regs NativeTableAdmission.result = (decide (legal i)).toNat) :
     ∃ y, ExecWithin w (code n B table) (initial a count mem) y ((ticks + 41) * count + 2) ∧
@@ -147,9 +148,12 @@ theorem exec (a : Layout) (n B count : ℕ) (table : (RefreshTie (Fin n) → Fin
     have raw : v.regs (saved 16) = a.rawBase + i * a.rawCount := bankAt _
     have rawN : v.regs (saved 17) = a.rawCount := bankAt _
     have cp : v.regs (saved 30) = a.copyBase + i := bankAt _
-    have ofit := oldRoom.of_le (Nat.add_le_add_left (Nat.mul_le_mul_right a.oldCount more) _)
-    have rfit := rawRoom.of_le (Nat.add_le_add_left (Nat.mul_le_mul_right a.rawCount more) _)
-    have cfit := copyRoom.of_le (Nat.add_le_add_left more _)
+    have pos := Nat.zero_lt_of_lt more
+    have ofit := (oldRoom pos).of_le
+      (Nat.add_le_add_left (Nat.mul_le_mul_right a.oldCount more) _)
+    have rfit := (rawRoom pos).of_le
+      (Nat.add_le_add_left (Nat.mul_le_mul_right a.rawCount more) _)
+    have cfit := (copyRoom pos).of_le (Nat.add_le_add_left more _)
     have oldNext : a.oldBase + i * a.oldCount + a.oldCount = a.oldBase + (i + 1) * a.oldCount := by
       simp only [Nat.succ_mul, Nat.add_assoc]
     have rawNext : a.rawBase + i * a.rawCount + a.rawCount = a.rawBase + (i + 1) * a.rawCount := by
@@ -161,7 +165,7 @@ theorem exec (a : Layout) (n B count : ℕ) (table : (RefreshTie (Fin n) → Fin
       change (decide (∀ j < i, legal j)).toNat * (decide (legal i)).toNat = _
       simp only [Nat.forall_lt_succ_right, Bool.decide_and]
       cases decide (∀ j < i, legal j) <;> cases decide (legal i) <;> rfl
-    have countFit : Fits w count := copyRoom.of_le (Nat.le_add_left ..)
+    have countFit : Fits w count := (copyRoom pos).of_le (Nat.le_add_left ..)
     have unit : Fits w 1 := countFit.of_le (by omega)
     have bfit : Fits w (decide (∀ j < i + 1, legal j)).toNat :=
       unit.of_le (Bool.toNat_le _)
