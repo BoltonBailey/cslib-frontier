@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBundleWidths
 public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Foundations.Combinatorics.Packing.BalancedOffsets
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.CountingLoop
@@ -148,8 +149,8 @@ theorem piece_exec {w list wb q arcs total : ℕ} (i : Fin (3 * q)) (x : Data 16
   have inTable (k : ℕ) (hk : k ≤ list + 4 * q) : Fits w k := room.of_le hk
   have inTotal (k : ℕ) (hk : k ≤ total) : Fits w k := ft.of_le hk
   have quotaLe := Nat.le_mul_of_pos_left a pos
-  simp only [balancedBlockSize, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, smul_eq_mul, Finset.sum_boole, Nat.cast_id, Fin.card_filter_val_lt]
+  rw [← Packing.pieceStart_eq_sum total (3 * q) i]
+  simp only [Packing.pieceStart, balancedBlockSize]
   by_cases lt : i.val < r <;>
     wram_exec [piece, ls, ws, nr, idx, mt, ro, three, qa, rem, raw, addr, widthAt, fm,
       inTable, inTotal, lt, a, r, parts]

@@ -128,19 +128,21 @@ theorem pack_lt_pack_iff (h : Set.InjOn key {j | v j ≠ 0}) {u z : Σ j, Fin (v
     pack h u < pack h z ↔ key u.1 < key z.1 ∨ u.1 = z.1 ∧ (u.2 : ℕ) < z.2 :=
   position_lt_position_iff h
 
-/-- For blocks indexed by `Fin m` in their own order, the layout is Mathlib's
-`finSigmaFinEquiv`. -/
-theorem pack_id_eq_finSigmaFinEquiv {m : ℕ} (v : Fin m → ℕ) :
-    pack (key := id) (Set.injOn_id _) = finSigmaFinEquiv (n := v) := by
-  ext u
-  rw [val_pack_apply, finSigmaFinEquiv_apply]
-  congr 1
-  obtain ⟨i, a⟩ := u
+/-- With the identity ordering, the offset is the sum of the preceding block widths. -/
+theorem offset_id_eq_sum {m : ℕ} (v : Fin m → ℕ) (i : Fin m) :
+    offset v id i = ∑ j : Fin i.val, v (Fin.castLE i.isLt.le j) := by
   rw [show (∑ j : Fin i, v (Fin.castLE i.isLt.le j)) =
       ∑ j ∈ univ.map (Fin.castLEEmb i.isLt.le), v j by rw [sum_map]; rfl, offset]
   congr 1
   ext j
   simp only [mem_filter, mem_univ, true_and, mem_map, id]
   exact ⟨fun h => ⟨⟨j, h⟩, rfl⟩, by rintro ⟨k, rfl⟩; exact k.isLt⟩
+
+/-- For blocks indexed by `Fin m` in their own order, the layout is Mathlib's
+`finSigmaFinEquiv`. -/
+theorem pack_id_eq_finSigmaFinEquiv {m : ℕ} (v : Fin m → ℕ) :
+    pack (key := id) (Set.injOn_id _) = finSigmaFinEquiv (n := v) := by
+  ext u
+  rw [val_pack_apply, finSigmaFinEquiv_apply, offset_id_eq_sum]
 
 end Cslib.Packing
