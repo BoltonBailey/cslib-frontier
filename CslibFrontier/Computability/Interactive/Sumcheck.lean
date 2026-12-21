@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Interactive.Bundle
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 
@@ -455,26 +453,10 @@ theorem toOuterMeasure_eval_eq_zero_le {k d : ℕ} {p : MvPolynomial (Fin k) F} 
     (ProbComp.eval (ProbComp.uniform (Fin k → F))).toOuterMeasure
         {r | MvPolynomial.eval r p = 0} ≤ (d : ℝ≥0∞) / Fintype.card F := by
   classical
-  rw [ProbComp.eval_uniform, Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fun,
-    Fintype.card_fin, Nat.cast_pow, ← div_eq_mul_inv]
-  simp only [Set.mem_ofPred_eq]
-  have hcard : (Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card *
-      Fintype.card F ≤ d * Fintype.card F ^ k :=
-    MvPolynomial.card_filter_eval_eq_zero_mul_card_le hp hdeg
-  have hcast : ((Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card : ℝ≥0∞) *
-      (Fintype.card F : ℝ≥0∞) ≤ (d : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞) ^ k := by
-    exact_mod_cast hcard
-  have hpos : (Fintype.card F : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hne : (Fintype.card F : ℝ≥0∞) ^ k ≠ 0 := pow_ne_zero k hpos
-  have htop : (Fintype.card F : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hptop : (Fintype.card F : ℝ≥0∞) ^ k ≠ ⊤ := ENNReal.pow_ne_top htop
-  rw [ENNReal.div_le_iff_le_mul (Or.inl hne) (Or.inl hptop)]
-  calc ((Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card : ℝ≥0∞)
-      = ((Finset.univ.filter fun r : Fin k → F => MvPolynomial.eval r p = 0).card : ℝ≥0∞) *
-          (Fintype.card F : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞)⁻¹ := by
-        rw [mul_assoc, ENNReal.mul_inv_cancel hpos htop, mul_one]
-    _ ≤ ((d : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞) ^ k) * (Fintype.card F : ℝ≥0∞)⁻¹ := by gcongr
-    _ = ((d : ℝ≥0∞) / Fintype.card F) * (Fintype.card F : ℝ≥0∞) ^ k := by
-        rw [div_eq_mul_inv, mul_assoc, mul_comm ((Fintype.card F : ℝ≥0∞) ^ k), ← mul_assoc]
+  rw [ProbComp.eval_uniform]
+  refine Probability.PMF.toOuterMeasure_uniformOfFintype_le_div Fintype.card_pos ?_
+  simpa only [Fintype.piFinset_univ, Finset.card_univ] using
+    Cslib.ForMathlib.MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le hp hdeg
+      (fun _ : Fin k => Finset.univ) fun _ => le_rfl
 
 end Cslib.Interactive.Sumcheck

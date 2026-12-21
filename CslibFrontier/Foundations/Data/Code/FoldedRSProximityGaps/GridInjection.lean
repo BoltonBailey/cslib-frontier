@@ -11,11 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
-import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Data.Finsupp.Fin
-import Mathlib.LinearAlgebra.Dimension.Constructions
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -43,13 +40,6 @@ namespace Cslib.Code.FoldedRSProximityGaps
 open scoped BigOperators
 open Polynomial MvPolynomial Finset
 
-/-- Bijection splitting `Fin (n + 1) → α` into head and tail via `Fin.cons`. -/
-private def finConsEquiv (α : Type*) (n : ℕ) : (α × (Fin n → α)) ≃ (Fin (n + 1) → α) where
-  toFun p := Fin.cons p.fst p.snd
-  invFun z := (z 0, Fin.tail z)
-  left_inv := fun ⟨_, _⟩ => by ext <;> simp
-  right_inv z := by simp
-
 /-- Cardinality of a filtered Cartesian product equals the sum of fiber cardinalities. -/
 private theorem card_filter_prod_eq_sum {α β : Type*}
     (s : Finset α) (t : Finset β) (p : α × β → Prop) [DecidablePred p] :
@@ -57,170 +47,13 @@ private theorem card_filter_prod_eq_sum {α β : Type*}
   simp_rw [Finset.card_filter]
   exact Finset.sum_product_right s t (fun q => if p q then 1 else 0)
 
-/-- Sum of exponents of `Finsupp.cons r s`. -/
-private theorem finsupp_cons_sum_eq {ℓ : ℕ} (r : ℕ) (s : Fin ℓ →₀ ℕ) :
-    (Finsupp.cons r s).sum (fun _ e => e) = r + s.sum (fun _ e => e) := by
-  rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Finsupp.sum_fintype _ _ (fun _ => rfl),
-    Fin.sum_univ_succ]
-  simp [Finsupp.cons_zero, Finsupp.cons_succ]
-
-/-- Degree bound on the leading coefficient of `MvPolynomial.finSuccEquiv`. -/
-private theorem totalDegree_leadingCoeff_finSuccEquiv_add_natDegree {F : Type*} [CommRing F]
-    {ℓ : ℕ} (P : MvPolynomial (Fin (ℓ + 1)) F) :
-    (MvPolynomial.finSuccEquiv F ℓ P).leadingCoeff.totalDegree +
-      (MvPolynomial.finSuccEquiv F ℓ P).natDegree ≤ P.totalDegree := by
-  set Q := MvPolynomial.finSuccEquiv F ℓ P
-  set r := Q.natDegree
-  by_cases hsup : Q.leadingCoeff.support = ∅
-  · have hlc0 : Q.leadingCoeff = 0 := MvPolynomial.support_eq_empty.mp hsup
-    have hQ0 : Q = 0 := Polynomial.leadingCoeff_eq_zero.mp hlc0
-    simp [Q, r, hQ0]
-  · have hne : Q.leadingCoeff.support.Nonempty := Finset.ne_empty_iff_nonempty.mp hsup
-    have hall : ∀ s ∈ Q.leadingCoeff.support, s.sum (fun _ e => e) + r ≤ P.totalDegree := by
-      intro s hs
-      rw [MvPolynomial.mem_support_iff] at hs
-      have hcoeff : P.coeff (Finsupp.cons r s) = Q.leadingCoeff.coeff s := by
-        rw [Polynomial.leadingCoeff, ← MvPolynomial.finSuccEquiv_coeff_coeff]
-      have hmemP : Finsupp.cons r s ∈ P.support := by
-        rw [MvPolynomial.mem_support_iff, hcoeff]
-        exact hs
-      have h1 := MvPolynomial.le_totalDegree hmemP
-      rw [finsupp_cons_sum_eq] at h1
-      omega
-    obtain ⟨s0, hs0⟩ := hne
-    have hr : r ≤ P.totalDegree := by
-      have := hall s0 hs0
-      omega
-    have htd : Q.leadingCoeff.totalDegree ≤ P.totalDegree - r := by
-      rw [MvPolynomial.totalDegree]
-      apply Finset.sup_le
-      intro s hs
-      have := hall s hs
-      omega
-    omega
-
 /-- Division-free Schwartz–Zippel bound on finite product grids `Fintype.piFinset A`. -/
 theorem mvPolynomial_schwartz_zippel {F : Type*} [CommRing F] [IsDomain F] [DecidableEq F]
     {ℓ D qA : ℕ} (P : MvPolynomial (Fin ℓ) F) (hP : P ≠ 0) (hdeg : P.totalDegree ≤ D)
     (A : Fin ℓ → Finset F) (hq : ∀ i, qA ≤ (A i).card) :
     qA * ((Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0)).card ≤
-      D * (Fintype.piFinset A).card := by
-  induction ℓ generalizing D with
-  | zero =>
-    have hP_eq : P = MvPolynomial.C (MvPolynomial.eval Fin.elim0 P) := by
-      ext s
-      have hs0 : s = 0 := Subsingleton.elim s 0
-      subst hs0
-      simp only [MvPolynomial.coeff_C, ↓reduceIte]
-      rw [MvPolynomial.eval_eq']
-      have hsupp : P.support ⊆ {0} :=
-        fun m _ => Finset.mem_singleton.mpr (Subsingleton.elim m 0)
-      by_cases h0 : (0 : Fin 0 →₀ ℕ) ∈ P.support
-      · have hseq : P.support = {0} :=
-          Finset.Subset.antisymm hsupp (Finset.singleton_subset_iff.mpr h0)
-        rw [hseq, Finset.sum_singleton]
-        simp
-      · have hseq : P.support = ∅ := by
-          rw [Finset.eq_empty_iff_forall_notMem]
-          intro m hm
-          exact h0 (Finset.mem_singleton.mp (hsupp hm) ▸ hm)
-        rw [hseq, Finset.sum_empty]
-        exact MvPolynomial.notMem_support_iff.mp h0
-    have heval_ne : ∀ z : Fin 0 → F, MvPolynomial.eval z P ≠ 0 := by
-      intro z h0
-      have hz : z = Fin.elim0 := Subsingleton.elim z Fin.elim0
-      rw [hz] at h0
-      rw [hP_eq, h0, map_zero] at hP
-      exact hP rfl
-    have hempty : (Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0) = ∅ := by
-      rw [Finset.filter_eq_empty_iff]
-      intro z _
-      exact heval_ne z
-    rw [hempty, Finset.card_empty, mul_zero]
-    exact Nat.zero_le _
-  | succ ℓ ih =>
-    let Q := MvPolynomial.finSuccEquiv F ℓ P
-    let r := Q.natDegree
-    let Pr := Q.leadingCoeff
-    have hQ_ne : Q ≠ 0 := by
-      intro h0
-      exact hP ((MvPolynomial.finSuccEquiv F ℓ).injective (by simp [Q, h0]))
-    have hPr_ne : Pr ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr hQ_ne
-    have hdeg_split : Pr.totalDegree + r ≤ D :=
-      (totalDegree_leadingCoeff_finSuccEquiv_add_natDegree P).trans hdeg
-    let A' : Fin ℓ → Finset F := fun i => A i.succ
-    let e := finConsEquiv F ℓ
-    have hgrid_eq : Fintype.piFinset A = (A 0 ×ˢ Fintype.piFinset A').map e.toEmbedding := by
-      ext z
-      simp only [Fintype.mem_piFinset, Finset.mem_map, Finset.mem_product,
-        Equiv.toEmbedding_apply, e, finConsEquiv, Equiv.coe_fn_mk]
-      constructor
-      · intro hz
-        exact ⟨(z 0, Fin.tail z), ⟨hz 0, fun i => hz i.succ⟩, by simp⟩
-      · rintro ⟨⟨a, z'⟩, ⟨ha, hz'⟩, rfl⟩
-        intro i
-        induction i using Fin.cases with
-        | zero => simpa using ha
-        | succ i' => simpa [A'] using hz' i'
-    have hgrid_card : (Fintype.piFinset A).card = (A 0).card * (Fintype.piFinset A').card := by
-      rw [hgrid_eq, Finset.card_map, Finset.card_product]
-    have hroots_card :
-        ((Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0)).card =
-        ∑ z' ∈ Fintype.piFinset A',
-          ((A 0).filter (fun a => MvPolynomial.eval (Fin.cons a z') P = 0)).card := by
-      rw [hgrid_eq, Finset.filter_map, Finset.card_map]
-      exact card_filter_prod_eq_sum (A 0) (Fintype.piFinset A')
-        (fun q => MvPolynomial.eval (Fin.cons q.fst q.snd) P = 0)
-    let Zbad := (Fintype.piFinset A').filter (fun z' => MvPolynomial.eval z' Pr = 0)
-    let Zgood := (Fintype.piFinset A').filter (fun z' => MvPolynomial.eval z' Pr ≠ 0)
-    have hsplit :
-        ((Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0)).card ≤
-        Zbad.card * (A 0).card + (Fintype.piFinset A').card * r := by
-      rw [hroots_card,
-        ← Finset.sum_filter_add_sum_filter_not (Fintype.piFinset A')
-          (fun z' => MvPolynomial.eval z' Pr = 0)]
-      apply Nat.add_le_add
-      · calc ∑ z' ∈ Zbad,
-              ((A 0).filter (fun a => MvPolynomial.eval (Fin.cons a z') P = 0)).card
-            ≤ ∑ _z' ∈ Zbad, (A 0).card :=
-              Finset.sum_le_sum (fun _ _ => Finset.card_le_card (Finset.filter_subset _ _))
-          _ = Zbad.card * (A 0).card := by simp
-      · calc ∑ z' ∈ Zgood,
-              ((A 0).filter (fun a => MvPolynomial.eval (Fin.cons a z') P = 0)).card
-            ≤ ∑ _z' ∈ Zgood, r := by
-              apply Finset.sum_le_sum
-              intro z' hz'
-              have hPr_ne0 : MvPolynomial.eval z' Pr ≠ 0 := (Finset.mem_filter.mp hz').right
-              let fz : F[X] := Q.map (MvPolynomial.eval z')
-              have hfz_ne : fz ≠ 0 := by
-                intro h0
-                have hc := congr_arg (fun p : F[X] => p.coeff r) h0
-                simp only [fz, Polynomial.coeff_map, Polynomial.coeff_zero] at hc
-                exact hPr_ne0 hc
-              have hfz_deg : fz.natDegree ≤ r := Polynomial.natDegree_map_le
-              have heval_eq : ∀ a : F, MvPolynomial.eval (Fin.cons a z') P = fz.eval a := by
-                intro a
-                simpa [fz, Q] using MvPolynomial.eval_eq_eval_mv_eval' z' a P
-              simp_rw [heval_eq]
-              exact (Polynomial.card_filter_eval_eq_zero_le hfz_ne (A 0)).trans hfz_deg
-          _ = Zgood.card * r := by simp
-          _ ≤ (Fintype.piFinset A').card * r :=
-              Nat.mul_le_mul_right r (Finset.card_le_card (Finset.filter_subset _ _))
-    have hIH : qA * Zbad.card ≤ (D - r) * (Fintype.piFinset A').card :=
-      ih Pr hPr_ne (by omega) A' (fun i => hq i.succ)
-    have hq0 : qA ≤ (A 0).card := hq 0
-    calc qA * ((Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0)).card
-        ≤ qA * (Zbad.card * (A 0).card + (Fintype.piFinset A').card * r) :=
-          Nat.mul_le_mul_left qA hsplit
-      _ = (qA * Zbad.card) * (A 0).card + qA * (Fintype.piFinset A').card * r := by ring
-      _ ≤ ((D - r) * (Fintype.piFinset A').card) * (A 0).card +
-            (A 0).card * (Fintype.piFinset A').card * r := by
-          apply Nat.add_le_add
-          · exact Nat.mul_le_mul_right _ hIH
-          · exact Nat.mul_le_mul_right r (Nat.mul_le_mul_right _ hq0)
-      _ = ((D - r) + r) * ((A 0).card * (Fintype.piFinset A').card) := by ring
-      _ = D * (Fintype.piFinset A).card := by
-          rw [Nat.sub_add_cancel (by omega : r ≤ D), hgrid_card]
+      D * (Fintype.piFinset A).card :=
+  Cslib.ForMathlib.MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le hP hdeg A hq
 
 /-- Real lower bound on `{z ∈ H | eval z P ≠ 0}` derived from `mvPolynomial_schwartz_zippel`. -/
 theorem card_filter_mvPolynomial_eval_ne_zero_ge {F : Type*} [CommRing F] [IsDomain F]
@@ -229,25 +62,9 @@ theorem card_filter_mvPolynomial_eval_ne_zero_ge {F : Type*} [CommRing F] [IsDom
     (H : Finset (Fin ℓ → F)) (hH : H ⊆ Fintype.piFinset A) :
     (qA * H.card : ℝ) - (D : ℝ) * (Fintype.piFinset A).card ≤
       (qA * (H.filter (fun z => MvPolynomial.eval z P ≠ 0)).card : ℝ) := by
-  let H1 := H.filter (fun z => MvPolynomial.eval z P ≠ 0)
-  have hdiff_sub : H \ H1 ⊆ (Fintype.piFinset A).filter (fun z => MvPolynomial.eval z P = 0) := by
-    intro z hz
-    rw [Finset.mem_sdiff] at hz
-    have h0 : MvPolynomial.eval z P = 0 := by
-      by_contra hne
-      exact hz.right (Finset.mem_filter.mpr ⟨hz.left, hne⟩)
-    exact Finset.mem_filter.mpr ⟨hH hz.left, h0⟩
-  have hdiff_le : qA * (H \ H1).card ≤ D * (Fintype.piFinset A).card :=
-    (Nat.mul_le_mul_left qA (Finset.card_le_card hdiff_sub)).trans
-      (mvPolynomial_schwartz_zippel P hP hdeg A hq)
-  have hpart : H1.card + (H \ H1).card = H.card := by
-    have hsub : H1 ⊆ H := Finset.filter_subset _ _
-    rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hsub]
-    exact Nat.add_sub_of_le (Finset.card_le_card hsub)
-  have hdiff_leR : (qA : ℝ) * ((H \ H1).card : ℝ) ≤ (D : ℝ) * (Fintype.piFinset A).card := by
-    exact_mod_cast hdiff_le
-  have hpartR : (H1.card : ℝ) + ((H \ H1).card : ℝ) = (H.card : ℝ) := by exact_mod_cast hpart
-  nlinarith
+  refine sub_le_iff_le_add.mpr ?_
+  exact_mod_cast Cslib.ForMathlib.MvPolynomial.mul_card_le_mul_card_filter_eval_ne_zero_add
+    hP hdeg A hq hH
 
 /-- Sub-coordinate evaluation injection count for `d`-tuples over a `d`-dimensional subspace
 `V ≤ Polynomial.degreeLT F P.k`. -/
@@ -397,7 +214,7 @@ theorem point_sampling_injection_count {F : Type*} [Field F] (P : FRSParams F)
         _ ≤ (Finset.univ.filter (fun ω : Ω =>
               Module.finrank F (jointKer (Fin.cons ω J)) = d - (a + 1))).card :=
             Finset.card_le_card hGood_sub
-    let e := finConsEquiv Ω a
+    let e := Fin.consEquiv (fun _ : Fin (a + 1) => Ω)
     have hcard_GoodA1 : GoodA1.card =
         ∑ J : Fin a → Ω,
           (Finset.univ.filter (fun ω : Ω =>
