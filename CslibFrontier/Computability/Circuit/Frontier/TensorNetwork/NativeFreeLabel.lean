@@ -206,6 +206,30 @@ Registers 7, 8 and 9 hold the cursor, the output base and one, respectively. -/
 def store (palette len : ℕ) : Code .exact 10 :=
   .seq ((code palette len).rename search) save
 
+/-- A search computing a specified word can be used directly by the store routine.
+The embedded search leaves the three caller registers to the final write and increment. -/
+theorem store_of_exec {w palette len dst i tag : ℕ} (x : Data 10)
+    (idx : x.regs 7 = i) (out : x.regs 8 = dst) (unit : x.regs 9 = 1)
+    (target : Fits w (dst + i)) (next : Fits w (i + 1))
+    (found : ∃ y, ExecWithin w (code palette len) (x.comap (Fin.castAdd 3)) y
+      ((6 * len + 4) * palette + 3) ∧ y.mem = x.mem ∧ y.regs result = tag) :
+    ∃ y, ExecWithin w (store palette len) x y ((6 * len + 4) * palette + 6) ∧
+      y.regs 7 = i + 1 ∧ y.regs 8 = dst ∧ y.regs 9 = 1 ∧
+      y.mem = Function.update x.mem (dst + i) tag := by
+  obtain ⟨c, run, ⟨hm, hv⟩, frame⟩ := ExecWithin.rename_post (Fin.castAdd_injective 7 3) found
+  have cv : c.regs cursor = i := (frame cursor (by decide)).trans idx
+  have off : c.regs labels = dst := (frame labels (by decide)).trans out
+  have inc : c.regs step = 1 := (frame step (by decide)).trans unit
+  change c.regs value = tag at hv
+  let y := ((c.set dest (dst + i)).write (dst + i) tag).set cursor (i + 1)
+  have write : ExecWithin w save c y 3 := by
+    apply WP.execWithin
+    wram_exec [save, off, cv, inc, hv, target, next]
+    rfl
+  refine ⟨y, (run.seq write).mono (by omega), rfl, off, inc, ?_⟩
+  change c.mem = x.mem at hm
+  exact congrArg (fun mem => Function.update mem (dst + i) tag) hm
+
 /-- Store the canonical label at this vertex and advance the cursor, preserving the output
 base and increment. The forbidden row may have repeated entries. -/
 theorem store_exec {T : Type*} [LinearOrder T] [Fintype T] {m w base palette len dst : ℕ}
@@ -221,20 +245,7 @@ theorem store_exec {T : Type*} [LinearOrder T] [Fintype T] {m w base palette len
       y.regs 7 = v.val + 1 ∧ y.regs 8 = dst ∧ y.regs 9 = 1 ∧
       y.mem = Function.update x.mem (dst + v.val) (number (final v)).val := by
   intro final before stored
-  obtain ⟨c, run, ⟨hm, hv⟩, frame⟩ := ExecWithin.rename_post (Fin.castAdd_injective 7 3)
+  exact store_of_exec x idx out unit target next
     (visit_exec number init bad hb v (x.comap search) address room size stored)
-  have cv : c.regs cursor = v.val := (frame cursor (by decide)).trans idx
-  have off : c.regs labels = dst := (frame labels (by decide)).trans out
-  have inc : c.regs step = 1 := (frame step (by decide)).trans unit
-  let tag := (number (final v)).val
-  change c.regs value = tag at hv
-  let y := ((c.set dest (dst + v.val)).write (dst + v.val) tag).set cursor (v.val + 1)
-  have write : ExecWithin w save c y 3 := by
-    apply WP.execWithin
-    wram_exec [save, off, cv, inc, hv, target, next]
-    rfl
-  refine ⟨y, (run.seq write).mono (by omega), rfl, off, inc, ?_⟩
-  change c.mem = x.mem at hm
-  exact congrArg (fun mem => Function.update mem (dst + v.val) tag) hm
 
 end Cslib.Circuits.Frontier.ShrinkPacking.NativeFreeLabel
