@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryCheck
 public import CslibFrontier.Computability.Circuit.Arithmetic.ProjectedModularEvaluation
-public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow
-import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 
@@ -34,7 +32,6 @@ powering digits, with the selected source-basis row at the end.
 
 * `rawTorusAxisValid_iff` characterizes a successful coordinate check.
 * `computableInPolyTime_RawTorusEntry_accepts` gives the binary verifier.
-* `exists_rawTorusEntry_scratch_call` runs the check in a bounded window with an outside frame.
 -/
 
 public section
@@ -185,34 +182,6 @@ theorem computableInPolyTime_RawTorusEntry_accepts :
       encRawTorusEntry encNat := unary_to_binary.comp (by fun_prop)
   exact bool_and' (bool_and' (bool_and' (by fun_prop) (by fun_prop)) (by fun_prop))
     (bool_and' haxes (computableInPolyTime_acceptsProjectedModularEval.comp (by fun_prop)))
-
-
-/-- A uniform input length bound gives a fixed scratch reservation and clock.
-The window program initializes its own registers and preserves all outside memory. -/
-theorem exists_rawTorusEntry_scratch_call :
-    ∃ (r : ℕ) (code : Cslib.WordRAM.Code .exact (r + 2)) (out : Fin (r + 2)) (T L : ℕ → ℕ),
-      PolynomiallyBounded T ∧ PolynomiallyBounded L ∧
-      ∀ (a : RawTorusEntry) (U W b : ℕ) (x : Cslib.WordRAM.Data (r + 2)),
-        let input := (encRawTorusEntry a).map Bool.toNat
-        (encRawTorusEntry a).length ≤ U →
-        b + L U ≤ 2 ^ W →
-        x.regs Cslib.WordRAM.ExactMemoryWindow.base = b →
-        (∀ j < L U, x.mem (b + j) = (Cslib.WordRAM.Data.init input : Cslib.WordRAM.Data r).mem j) →
-        ∃ y, Cslib.WordRAM.ExecWithin W code x y (T U) ∧ y.regs out = a.accepts.toNat ∧
-          ∀ j, j < b ∨ b + L U ≤ j → y.mem j = x.mem j := by
-  obtain ⟨r, code, out, T, L, hT, hL, he⟩ :=
-    computableInPolyTime_RawTorusEntry_accepts.exists_exactWordRAM_bool_window
-  obtain ⟨c, d, hbound⟩ := polynomiallyBounded_iff_le.mp (hT.max hL)
-  let limit := fun n : ℕ => c * (n + 1) ^ d
-  have hlimit : PolynomiallyBounded limit := .of_forall_le c d fun _ => le_rfl
-  refine ⟨r, code, out, limit, limit, hlimit, hlimit, ?_⟩
-  intro a U W b x input hU hfit hbase hmem
-  obtain ⟨ht, hl⟩ := max_le_iff.mp ((hbound _).trans
-    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hU) d)))
-  obtain ⟨y, hy, hout, hframe⟩ := he a W b x ((Nat.add_le_add_left hl b).trans hfit)
-    hbase (fun j hj => hmem j (hj.trans_le hl))
-  exact ⟨y, hy.mono ht, hout, fun j hj =>
-    hframe j (hj.imp_right ((Nat.add_le_add_left hl b).trans ·))⟩
 
 /-- A per-axis word passes exactly when it is a canonical nonzero residue vector
 and the support check returns an exponent fitting the powering wires. -/
