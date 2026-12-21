@@ -543,6 +543,7 @@ register_result "simplepir-offline-hint-multi-query-cpir" where
   sources := []
   theorems := [
     Cslib.Crypto.Protocols.PIR.Computational.isCorrect_simplePIROfflineOnline,
+    Cslib.Crypto.Protocols.PIR.Computational.isStatCorrectFor_simplePIROfflineOnline,
     Cslib.Crypto.Protocols.PIR.Computational.simplePIROfflineOnline_multiQueryAdvantage_le,
     Cslib.Crypto.Protocols.PIR.Computational.isMultiQueryCompPrivate_simplePIROfflineOnline
   ]
@@ -552,7 +553,11 @@ register_result "simplepir-offline-hint-multi-query-cpir" where
     Vaikuntanathan, USENIX Security 2023, and Regev 2009; no external theorem locators claimed): \
     0 client setup upload, deterministic r * n κ * w κ-bit offline hint D * A on a shared public \
     CRS matrix A, c * w κ online upload and r * w κ online download per query, unbounded-query \
-    zero-error correctness (isCorrect_simplePIROfflineOnline), and concrete plus asymptotic \
+    zero-error correctness under the worst-case noise margin (isCorrect_simplePIROfflineOnline), \
+    Q-query statistical correctness with error Q * 2 exp(-(2^(w κ - B - 1))^2 / (η κ * c * \
+    (2^B - 1)^2)) for the protocol's own centered-binomial noise assuming only B < w κ \
+    (isStatCorrectFor_simplePIROfflineOnline, a library-original Hoeffding bound, not the \
+    source's noise analysis), and concrete plus asymptotic \
     uniform strict-PPT Q-query adaptive honest-but-curious privacy under standard DecisionLWE. \
     Database dimensions (r, c, B), database D, and query count Q are fixed outside κ, adaptive \
     strategies are deterministic, and honest-party machine runtime certificates remain open \

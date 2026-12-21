@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Tactic.GameHop.HybridStep
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -68,6 +69,9 @@ reason about the exact same samplers and state transitions.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.PIR.Computational.OfflineOnlineCPIR.closeTo_runQueries_of_stepFailure_le`:
+  `Q * ε`-statistical `Q`-query correctness from an invariant and a per-round failure bound `ε`
+  (union bound through the shared execution trace).
 * `Cslib.Crypto.Protocols.PIR.Computational.OfflineOnlineCPIR.totalComm_le_of_bounds`: exact
   amortized total wire bound `B_setup κ + B_hint κ + Q * (B_up κ + B_down κ)`.
 * `Cslib.Crypto.Protocols.PIR.Computational.OfflineOnlineCPIR.multiQueryAdvantage_ideal_le_sum`,
@@ -387,6 +391,99 @@ theorem mem_support_runAdaptiveLoop_invariant {P : OfflineOnlineCPIR ι β} {κ 
       funext m
       exact Fin.snoc_castSucc (α := fun _ => List Bool) qW stPrev.queryWires
         ⟨m.val, lt_trans m.isLt j'.isLt⟩
+
+/-- Good loop states after `k` of the static queries `is`: the invariant holds and every output so
+far is the queried database entry. -/
+private def staticLoopGood (P : OfflineOnlineCPIR ι β) {κ Q : ℕ} (D : ι → β) (is : Fin Q → ι)
+    (Inv : ℕ → P.CRS κ → P.ClientState κ → P.ServerState κ → Prop) (crs : P.CRS κ)
+    (k : ℕ) (hk : k ≤ Q) : Set (LoopState P κ k) :=
+  {st | Inv k crs st.clientState st.serverState ∧
+    ∀ j : Fin k, st.outputs j = D (is ⟨j.val, lt_of_lt_of_le j.isLt hk⟩)}
+
+/-- Union bound through the first `k` static online rounds: a loop state is bad with probability at
+most `k * ε` when every round from a good state preserves the invariant on its support and
+misreconstructs with probability at most `ε`. -/
+private theorem toOuterMeasure_runAdaptiveLoop_compl_staticLoopGood_le {P : OfflineOnlineCPIR ι β}
+    {κ Q : ℕ} {D : ι → β} {is : Fin Q → ι} {ε : ℝ≥0∞}
+    {Inv : ℕ → P.CRS κ → P.ClientState κ → P.ServerState κ → Prop}
+    {crs : P.CRS κ} {setupWire hintWire : List Bool}
+    {cst0 : P.ClientState κ} {sst0 : P.ServerState κ} (hinit : Inv 0 crs cst0 sst0)
+    (hpres : ∀ k (hk : k < Q) cst sst, Inv k crs cst sst →
+      ∀ cst' qst qW, (cst', qst, qW) ∈ (ProbComp.eval (P.query κ cst (is ⟨k, hk⟩))).support →
+        Inv (k + 1) crs cst' (P.answer κ D sst qW).1)
+    (hfail : ∀ k (hk : k < Q) cst sst, Inv k crs cst sst →
+      ((ProbComp.eval (P.query κ cst (is ⟨k, hk⟩))).map fun (_, qst, qW) =>
+        P.reconstruct κ (is ⟨k, hk⟩) cst qst (P.answer κ D sst qW).2).toOuterMeasure
+          {D (is ⟨k, hk⟩)}ᶜ ≤ ε)
+    (k : ℕ) (hk : k ≤ Q) :
+    (ProbComp.eval (P.runAdaptiveLoop κ D crs setupWire hintWire cst0 sst0
+        (.ofStatic is) k hk)).toOuterMeasure (P.staticLoopGood D is Inv crs k hk)ᶜ ≤ k * ε := by
+  induction k with
+  | zero =>
+    rw [runAdaptiveLoop, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply,
+      ite_eq_right (show _ ∉ (P.staticLoopGood D is Inv crs 0 hk)ᶜ from
+        not_not.mpr ⟨hinit, fun j => j.elim0⟩)]
+    exact zero_le
+  | succ k ih =>
+    rw [runAdaptiveLoop, ProbComp.eval_bind]
+    refine (PMF.toOuterMeasure_bind_failure_le _ _ (P.staticLoopGood D is Inv crs k
+      (Nat.le_of_succ_le hk)) _ ε fun st _ hst => ?_).trans ?_
+    · obtain ⟨hInv, hOut⟩ := hst
+      rw [ProbComp.eval_bind]
+      let out : P.ClientState κ × P.QueryState κ × List Bool → β := fun (_, qst, qW) =>
+        P.reconstruct κ (is ⟨k, hk⟩) st.clientState qst (P.answer κ D st.serverState qW).2
+      refine (PMF.toOuterMeasure_bind_failure_le _ _ (out ⁻¹' {D (is ⟨k, hk⟩)}) _ 0
+        fun x hx hok => ?_).trans ?_
+      · rcases x with ⟨cst', qst, qW⟩
+        rw [ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply,
+          ite_eq_right (show _ ∉ (P.staticLoopGood D is Inv crs (k + 1) hk)ᶜ from not_not.mpr
+            ⟨hpres k hk _ _ hInv cst' qst qW hx, fun j => Fin.lastCases ?_ (fun j' => ?_) j⟩)]
+        · exact (Fin.snoc_last (α := fun _ => β) _ _).trans hok
+        · exact (Fin.snoc_castSucc (α := fun _ => β) _ _ _).trans (hOut j')
+      · rw [add_zero, ← Set.preimage_compl, ← PMF.toOuterMeasure_map_apply]
+        exact hfail k hk _ _ hInv
+    · rw [Nat.cast_succ, add_mul, one_mul]
+      exact add_le_add (ih (Nat.le_of_succ_le hk)) le_rfl
+
+/-- **Statistical `Q`-query correctness from a per-round failure bound**: the statistical analogue
+of `mem_support_runAdaptiveLoop_invariant` for static query sequences. If an invariant
+`Inv k crs cst sst` holds after offline setup on its support, every supported round preserves it,
+and from every invariant state round `k` misreconstructs `D (is k)` with probability at most `ε`,
+then `runQueries` is within statistical distance `Q * ε` of the correct answers (union bound over
+the `Q` rounds). The invariant may depend on the round and on the CRS, so stateful protocols are
+covered. -/
+theorem closeTo_runQueries_of_stepFailure_le {P : OfflineOnlineCPIR ι β} {κ Q : ℕ} {D : ι → β}
+    {is : Fin Q → ι} {ε : ℝ≥0∞}
+    (Inv : ℕ → P.CRS κ → P.ClientState κ → P.ServerState κ → Prop)
+    (hinit : ∀ crs ∈ (ProbComp.eval (P.sampleCRS κ)).support, ∀ cst0 setupWire,
+      (cst0, setupWire) ∈ (ProbComp.eval (P.clientSetup κ crs)).support →
+        Inv 0 crs (P.clientInit κ cst0 crs (P.serverPreprocess κ D crs setupWire).2)
+          (P.serverPreprocess κ D crs setupWire).1)
+    (hpres : ∀ crs k (hk : k < Q) cst sst, Inv k crs cst sst →
+      ∀ cst' qst qW, (cst', qst, qW) ∈ (ProbComp.eval (P.query κ cst (is ⟨k, hk⟩))).support →
+        Inv (k + 1) crs cst' (P.answer κ D sst qW).1)
+    (hfail : ∀ crs k (hk : k < Q) cst sst, Inv k crs cst sst →
+      ((ProbComp.eval (P.query κ cst (is ⟨k, hk⟩))).map fun (_, qst, qW) =>
+        P.reconstruct κ (is ⟨k, hk⟩) cst qst (P.answer κ D sst qW).2).toOuterMeasure
+          {D (is ⟨k, hk⟩)}ᶜ ≤ ε) :
+    CloseTo (ProbComp.eval (P.runQueries κ D Q is)) (PMF.pure fun k => D (is k)) (Q * ε) := by
+  have hsupp {α : Type} (p : PMF α) : p.toOuterMeasure p.supportᶜ = 0 :=
+    (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr disjoint_compl_right
+  rw [closeTo_pure_iff, runQueries, runTrace, runAdaptiveTrace, ProbComp.eval_map,
+    PMF.toOuterMeasure_map_apply, ProbComp.eval_bind]
+  refine (PMF.toOuterMeasure_bind_failure_le _ _ (ProbComp.eval (P.sampleCRS κ)).support _ (Q * ε)
+    fun crs hcrs _ => ?_).trans_eq (by rw [hsupp, zero_add])
+  rw [ProbComp.eval_bind]
+  refine (PMF.toOuterMeasure_bind_failure_le _ _ (ProbComp.eval (P.clientSetup κ crs)).support _
+    (Q * ε) fun ⟨cst0, setupWire⟩ hcs _ => ?_).trans_eq (by rw [hsupp, zero_add])
+  rw [ProbComp.eval_bind]
+  refine (PMF.toOuterMeasure_bind_failure_le _ _ (P.staticLoopGood D is Inv crs Q le_rfl) _ 0
+    fun st _ hst => ?_).trans (by
+      rw [add_zero]
+      exact toOuterMeasure_runAdaptiveLoop_compl_staticLoopGood_le (hinit crs hcrs cst0 setupWire
+        hcs) (hpres crs) (hfail crs) Q le_rfl)
+  rw [ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply,
+    ite_eq_right fun hbad => hbad (funext fun k => hst.2 k)]
 
 /-! ### 3. Uncheatable Concrete Wire Bounds & Anti-Smuggling -/
 

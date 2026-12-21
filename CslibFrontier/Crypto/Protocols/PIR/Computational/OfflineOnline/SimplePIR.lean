@@ -14,7 +14,9 @@ import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.CenteredBinomial.Concentration
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -43,6 +45,8 @@ Instantiates the unified `OfflineOnlineCPIR` interface with true offline-hint Si
   and uniform wire simulator on a shared CRS `A`.
 * `Cslib.Crypto.Protocols.PIR.Computational.simplePIRStepLWEDist`: word/typed LWE hybrid
   reduction term for `simplePIROfflineOnline`.
+* `Cslib.Crypto.Protocols.PIR.Computational.simplePIRFailureBound`: per-query sampled-noise
+  failure bound `2 * exp (-(2 ^ (w - B - 1)) ^ 2 / (η * (c * (2 ^ B - 1) ^ 2)))`.
 
 ## Main results
 
@@ -50,7 +54,14 @@ Instantiates the unified `OfflineOnlineCPIR` interface with true offline-hint Si
   `hasHintBound_simplePIROfflineOnline`, `hasUploadBound_simplePIROfflineOnline`,
   `hasDownloadBound_simplePIROfflineOnline`: exact unframed fixed-width wire bounds.
 * `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_simplePIROfflineOnline`: unbounded-query
-  zero-error correctness (`IsCorrect`, hence `IsCorrectFor Q` for every `Q`).
+  zero-error correctness (`IsCorrect`, hence `IsCorrectFor Q` for every `Q`) under the worst-case
+  noise margin `2 ^ (B + 1) * (c * (2 ^ B - 1) * η κ) < 2 ^ w κ`.
+* `Cslib.Crypto.Protocols.PIR.Computational.simplePIROnline_failure_le`: per-query sampled-noise
+  failure probability of online retrieval, a Hoeffding tail for the row's accumulated
+  centered-binomial noise.
+* `Cslib.Crypto.Protocols.PIR.Computational.isStatCorrectFor_simplePIROfflineOnline`: `Q`-query
+  statistical correctness with error `Q * simplePIRFailureBound c B (w κ) (η κ)` assuming only
+  `B < w κ`.
 * `Cslib.Crypto.Protocols.PIR.Computational.simplePIROfflineOnline_multiQueryAdvantage_le`:
   concrete `Q`-query adaptive privacy bound on the **shared CRS `A`**, bounding
   `multiQueryAdvantage` by `2 * Q` single-sample `LWE.advantage` terms.
@@ -66,7 +77,15 @@ Instantiates the unified `OfflineOnlineCPIR` interface with true offline-hint Si
   and query count `Q` are fixed outside `κ`, and adaptive query selection uses deterministic
   `AdaptiveQueryStrategy` maps observing `(crs, setupUploadWire, hintWire, priorQueryWires)`
   without shared random coins with the server distinguisher.
-* **Shared distribution**: Correctness (`isCorrect_simplePIROfflineOnline`) and multi-query
+* **Sampled noise**: `isStatCorrectFor_simplePIROfflineOnline` analyzes the protocol's own
+  `sampleCenteredBinomial` noise sampler; its bound is an original Hoeffding estimate for that law,
+  not the noise analysis of [HenzingerHongCorriganGibbsMeiklejohnVaikuntanathan2023]. An inline
+  example checks parameters (`c = 1024`, `B = 1`, `w = 10`, `η = 1`) where the worst-case margin
+  of `isCorrect_simplePIROfflineOnline` fails while the error is at most `2⁻⁶³`. The bound is the
+  trivial `2` when `η = 0`, `c = 0` or `B = 0` (Lean's `x / 0 = 0`), although the failure
+  probability is then `0`.
+* **Shared distribution**: Correctness (`isCorrect_simplePIROfflineOnline`,
+  `isStatCorrectFor_simplePIROfflineOnline`) and multi-query
   adaptive privacy (`simplePIROfflineOnline_multiQueryAdvantage_le`,
   `isMultiQueryCompPrivate_simplePIROfflineOnline`) are proved on the exact same
   `simplePIROfflineOnline` execution trace.
@@ -203,6 +222,123 @@ theorem isCorrect_simplePIROfflineOnline {n w η : ℕ → ℕ} {r c B : ℕ}
     Q le_rfl st hst
   funext k
   simpa [AdaptiveQueryStrategy.ofStatic] using hinv.2 k
+
+/-! ### 4a. Sampled-Noise Statistical Correctness -/
+
+/-- **Per-query sampled-noise failure of SimplePIR online retrieval**: over the protocol's own
+noise `e ← replicateFin c (sampleCenteredBinomial η)`, row `i` of the answer to a query for column
+`j` is misreconstructed with probability at most `2 * exp (-(2 ^ (w - B - 1))² / (η * V))`, for any
+`V` bounding the row's squared entries `∑ k, D (i, k) ^ 2` (in particular the row's own value).
+This is an original quantitative bound for the library's centered-binomial noise, not a theorem of
+[HenzingerHongCorriganGibbsMeiklejohnVaikuntanathan2023]. -/
+theorem simplePIROnline_failure_le {r c n w B η : ℕ} (D : Fin r × Fin c → Fin (2 ^ B))
+    (A : _root_.Matrix (Fin c) (Fin n) (ZMod (2 ^ w))) (s : Fin n → ZMod (2 ^ w))
+    (i : Fin r) (j : Fin c) (hBw : B < w) {V : ℝ}
+    (hV : ∑ k : Fin c, ((D (i, k)).val : ℝ) ^ 2 ≤ V) :
+    (ProbComp.eval (OracleComp.replicateFin c (ProbComp.sampleCenteredBinomial η))).toOuterMeasure
+        {e | simplePIROnlineReconstruct B (simplePIRHint D A) s
+          (simplePIROnlineAnswer D (simplePIROnlineQuery B A s e j)) i ≠ D (i, j)} ≤
+      ENNReal.ofReal (2 * Real.exp (-((2 : ℝ) ^ (w - B - 1)) ^ 2 / (η * V))) := by
+  refine le_trans ((ProbComp.eval _).toOuterMeasure.mono fun e he => ?_)
+    (ProbComp.replicateFin_sampleCenteredBinomial_weightedSum_tail_le
+      (fun k => ((D (i, k)).val : ℤ)) (by simpa only [Int.cast_natCast] using hV) (by positivity))
+  change ((2 : ℝ) ^ (w - B - 1)) ≤ |((∑ k, ((D (i, k)).val : ℤ) * e k : ℤ) : ℝ)|
+  by_contra hlt
+  refine he (simplePIROnline_correct_of_rowError_lt D A s e i j hBw ?_)
+  have hnat : (∑ k, ((D (i, k)).val : ℤ) * e k).natAbs < 2 ^ (w - B - 1) := by
+    rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast] at hlt
+    exact_mod_cast not_le.mp hlt
+  calc 2 ^ (B + 1) * (∑ k, ((D (i, k)).val : ℤ) * e k).natAbs
+      < 2 ^ (B + 1) * 2 ^ (w - B - 1) := Nat.mul_lt_mul_of_pos_left hnat (by positivity)
+    _ = 2 ^ w := by
+      rw [← pow_add]
+      congr 1
+      omega
+
+/-- Per-query sampled-noise failure bound of offline-online SimplePIR:
+`2 * exp (-(2 ^ (w - B - 1)) ^ 2 / (η * (c * (2 ^ B - 1) ^ 2)))`. When `η = 0`, `c = 0` or `B = 0`
+the denominator is `0` and Lean's `x / 0 = 0` makes the bound the trivial `2`, although the true
+failure probability is then `0` (no noise, or an all-zero database). -/
+noncomputable def simplePIRFailureBound (c B w η : ℕ) : ℝ≥0 :=
+  Real.toNNReal (2 * Real.exp
+    (-((2 : ℝ) ^ (w - B - 1)) ^ 2 / (η * (c * ((2 : ℝ) ^ B - 1) ^ 2))))
+
+/-- Real value of `simplePIRFailureBound`. -/
+theorem coe_simplePIRFailureBound (c B w η : ℕ) :
+    (simplePIRFailureBound c B w η : ℝ) =
+      2 * Real.exp (-((2 : ℝ) ^ (w - B - 1)) ^ 2 / (η * (c * ((2 : ℝ) ^ B - 1) ^ 2))) :=
+  Real.coe_toNNReal _ (by positivity)
+
+private theorem sum_sq_val_le {r c B : ℕ} (D : Fin r × Fin c → Fin (2 ^ B)) (i : Fin r) :
+    ∑ k : Fin c, ((D (i, k)).val : ℝ) ^ 2 ≤ c * ((2 : ℝ) ^ B - 1) ^ 2 := by
+  have hle (k : Fin c) : ((D (i, k)).val : ℝ) ≤ (2 : ℝ) ^ B - 1 := by
+    rw [le_sub_iff_add_le]
+    exact_mod_cast (D (i, k)).isLt
+  calc ∑ k : Fin c, ((D (i, k)).val : ℝ) ^ 2 ≤ ∑ _k : Fin c, ((2 : ℝ) ^ B - 1) ^ 2 :=
+        Finset.sum_le_sum fun k _ => pow_le_pow_left₀ (by positivity) (hle k) 2
+    _ = c * ((2 : ℝ) ^ B - 1) ^ 2 := by simp
+
+/-- **`Q`-query statistical correctness of offline-online SimplePIR under sampled noise**: with the
+protocol's own centered-binomial noise, `Q` (static) queries all decode correctly except with
+probability at most `Q * simplePIRFailureBound c B (w κ) (η κ)`. The only hypothesis is `B < w κ`;
+no worst-case noise margin is assumed, so this covers parameters where
+`isCorrect_simplePIROfflineOnline` does not apply (noise budget growing like `√c` instead of `c`).
+At `η = 0`, `c = 0` or `B = 0` the bound is the trivial `Q * 2` (see `simplePIRFailureBound`).
+This is an original quantitative bound for the library's centered-binomial instantiation, not a
+theorem of [HenzingerHongCorriganGibbsMeiklejohnVaikuntanathan2023], whose analysis uses a
+different noise law. -/
+theorem isStatCorrectFor_simplePIROfflineOnline {n w η : ℕ → ℕ} {r c B : ℕ}
+    (hBw : ∀ κ, B < w κ) (Q : ℕ) :
+    (simplePIROfflineOnline n w η r c B).IsStatCorrectFor Q
+      (fun κ => Q * simplePIRFailureBound c B (w κ) (η κ)) := by
+  intro κ D is
+  have h := OfflineOnlineCPIR.closeTo_runQueries_of_stepFailure_le
+    (P := simplePIROfflineOnline n w η r c B) (D := D) (is := is)
+    (ε := simplePIRFailureBound c B (w κ) (η κ))
+    (fun _ A cst _ => cst = (A, simplePIRHint D A))
+    (fun A _ _ _ _ => by simp [simplePIROfflineOnline, Cslib.Matrix.ofBinary_toBinary])
+    (fun A k hk cst sst hInv cst' qst qW hq => by
+      simp only [simplePIROfflineOnline] at hq
+      supp_cases hq with ⟨s, _, e, _, rfl, rfl, rfl⟩
+      exact hInv)
+    (fun A k hk cst sst hInv => by
+      subst hInv
+      have hlaw : ((ProbComp.eval ((simplePIROfflineOnline n w η r c B).query κ
+          (A, simplePIRHint D A) (is ⟨k, hk⟩))).map fun (_, qst, qW) =>
+            (simplePIROfflineOnline n w η r c B).reconstruct κ (is ⟨k, hk⟩)
+              (A, simplePIRHint D A) qst
+              ((simplePIROfflineOnline n w η r c B).answer κ D sst qW).2) =
+          (ProbComp.eval (LWE.sampleVector (n κ) (w κ))).bind fun s =>
+            (ProbComp.eval (OracleComp.replicateFin c
+              (ProbComp.sampleCenteredBinomial (η κ)))).map fun e =>
+                simplePIROnlineReconstruct B (simplePIRHint D A) s
+                  (simplePIROnlineAnswer D (simplePIROnlineQuery B A s e (is ⟨k, hk⟩).2))
+                  (is ⟨k, hk⟩).1 := by
+        simp [simplePIROfflineOnline, pmf_norm]
+      refine (congrArg (fun μ : PMF (Fin (2 ^ B)) => μ.toOuterMeasure {D (is ⟨k, hk⟩)}ᶜ)
+        hlaw).trans_le (PMF.toOuterMeasure_bind_le _ _ _ fun s => ?_)
+      rw [PMF.toOuterMeasure_map_apply]
+      exact simplePIROnline_failure_le D A s _ _ (hBw κ) (sum_sq_val_le D _))
+  simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using h
+
+-- At `c = 1024`, `B = 1`, `w = 10`, `η = 1` the worst-case margin of
+-- `isCorrect_simplePIROfflineOnline` fails, while the bound of
+-- `isStatCorrectFor_simplePIROfflineOnline` is `2 * exp (-64) ≤ 2⁻⁶³`.
+private example : ¬ (2 ^ (1 + 1) * (1024 * (2 ^ 1 - 1) * 1) < 2 ^ 10) ∧
+    (simplePIRFailureBound 1024 1 10 1 : ℝ) ≤ 1 / 2 ^ 63 := by
+  refine ⟨by norm_num, ?_⟩
+  have h64 : (2 : ℝ) ^ 64 ≤ Real.exp 64 := by
+    calc (2 : ℝ) ^ 64 ≤ Real.exp 1 ^ 64 := by
+          gcongr
+          linarith [Real.add_one_le_exp (1 : ℝ)]
+      _ = Real.exp 64 := by
+          rw [← Real.exp_natCast_mul]
+          norm_num
+  have hexp : -((2 : ℝ) ^ (10 - 1 - 1)) ^ 2 / (((1 : ℕ) : ℝ) * (((1024 : ℕ) : ℝ) *
+      ((2 : ℝ) ^ 1 - 1) ^ 2)) = -64 := by norm_num
+  rw [coe_simplePIRFailureBound, hexp, Real.exp_neg, ← div_eq_mul_inv,
+    div_le_div_iff₀ (Real.exp_pos 64) (by positivity)]
+  linarith
 
 /-! ### 5. Concrete Adaptive `Q`-Query Privacy on Shared CRS `A` -/
 

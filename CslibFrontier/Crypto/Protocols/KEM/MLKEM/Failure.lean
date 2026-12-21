@@ -12,19 +12,17 @@ public import CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Languages.Probabilistic.CenteredBinomial.Concentration
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product.Reindex
-import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -38,7 +36,8 @@ schemes `toExplicitCoinPKE` and `kpke`:
 * Concrete `δ`-correctness bounds (`mlkem_kpke_deltaCorrect_le` and word-level
   `mlkem_word_kpke_deltaCorrect_le`) combining deterministic compression-error bounds
   (`natAbs_valMinAbs_decompress_compress_sub_le`) with Hoeffding concentration
-  (`pi_sum_abs_sub_mean_ge`) over the `2 * k * n * η₁` fair bits of centered-binomial noise.
+  (`pi_bitsToCBD_weightedSum_tail_le`) over the `2 * k * n * η₁` fair bits of centered-binomial
+  noise.
   These are closed-form worst-case-plus-Hoeffding upper bounds (looser than the numerical
   convolution failure probabilities tabulated in `[AvanziEtAl2021]` §1.4, Table 1, pp. 10–11,
   yet non-trivial `< 1` on the FIPS 203 parameter sets).
@@ -58,8 +57,8 @@ in the public key, rather than the SHAKE-derived `SampleNTT`/`PRF` expansion of 
 
 * Centered-binomial sampling is factored through integer-valued fair-bit product laws
   (`cbdIntLaw`, `cbdPolyIntLaw`, and `sampleCoinsInt` over `IntCoins`), separating integer
-  Hoeffding concentration (`cbdRotWeight`, `cbdRotScore`) from modular reduction (`vecIntCast`,
-  `polyIntCast`).
+  Hoeffding concentration (`pi_bitsToCBD_weightedSum_tail_le` on the bit table) from modular
+  reduction (`vecIntCast`, `polyIntCast`).
 * Both the idealized uniform-matrix scheme (`toExplicitCoinPKE`) and the modular-sampled word
   scheme (`modExplicitCoinPKE`) satisfy `IsMatrixLawPKE`, allowing `deltaCorrect_of_matrixLaw` and
   `perfect_of_matrixLaw` to handle both uniformly.
@@ -99,6 +98,8 @@ public section
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.FujisakiOkamoto
 open Cslib.Probability Cslib.Probability.PMF
+open Cslib.ProbComp (bitsToCBD abs_bitsToCBD_le eval_sampleCenteredBinomial_eq_map_bitsToCBD
+  eval_replicateFin_of_eq_map pi_bitsToCBD_weightedSum_tail_le)
 open Turing.MultiTapeTM
 open scoped ENNReal NNReal Matrix
 
@@ -136,10 +137,6 @@ private noncomputable def bitTableLaw (k n η : ℕ) :
     PMF ((Fin k × Fin n) × (Bool × Fin η) → Bool) :=
   pi fun _ => ProbComp.eval (ProbComp.uniform Bool)
 
-private def bitsToCBD (η : ℕ) (bits : Bool × Fin η → Bool) : ℤ :=
-  (∑ t : Fin η, if bits (true, t) then (1 : ℤ) else 0) -
-    ∑ t : Fin η, if bits (false, t) then (1 : ℤ) else 0
-
 private def bitsToCBDVec (k n η : ℕ) (bits : (Fin k × Fin n) × (Bool × Fin η) → Bool) :
     Fin k → Fin n → ℤ :=
   fun j l => bitsToCBD η fun p => bits ((j, l), p)
@@ -153,38 +150,6 @@ private noncomputable def cbdIntLaw (k n η : ℕ) : PMF (Fin k → Fin n → �
 private noncomputable def cbdPolyIntLaw (n η : ℕ) : PMF (Fin n → ℤ) :=
   (pi fun _ : Fin n × (Bool × Fin η) => ProbComp.eval (ProbComp.uniform Bool)).map
     (bitsToCBDPoly n η)
-
-private theorem map_bitsToCBD_single (η : ℕ) :
-    (pi fun _ : Bool × Fin η => ProbComp.eval (ProbComp.uniform Bool)).map (bitsToCBD η) =
-      ProbComp.eval (ProbComp.sampleCenteredBinomial η) := by
-  let e : (Fin η ⊕ Fin η) ≃ (Bool × Fin η) :=
-    ⟨Sum.elim (true, ·) (false, ·), fun (b, t) => if b then .inl t else .inr t,
-      fun x => by cases x <;> rfl, fun (b, _) => by cases b <;> rfl⟩
-  let F : (Fin η → Bool) → (Fin η → Bool) → _root_.PMF ℤ := fun pos neg => _root_.PMF.pure
-    ((∑ t : Fin η, if pos t then (1 : ℤ) else 0) - ∑ t : Fin η, if neg t then (1 : ℤ) else 0)
-  rw [ProbComp.eval_sampleCenteredBinomial,
-    ← pi_map_comp_equiv (ProbComp.eval (ProbComp.uniform Bool)) e.symm, _root_.PMF.map_comp,
-    _root_.PMF.map]
-  change (pi fun _ : Fin η ⊕ Fin η => ProbComp.eval (ProbComp.uniform Bool)).bind
-      (fun f => F (fun t => f (.inl t)) (fun t => f (.inr t))) = _
-  rw [bind_pi_sum]
-  simp only [monad_bind_eq_bind, monad_pure_eq_pure, ProbComp.eval_uniform]
-  rw [BitString.uniformList_eq_map_ofFn, ProbComp.eval_uniform, _root_.PMF.bind_map,
-    ← pi_uniformOfFintype]
-  congr 1 with a : 1
-  simp only [_root_.PMF.bind_map, Function.comp_def]
-  congr 1 with b : 1
-  simp [F]
-
-private theorem abs_bitsToCBD_le (η : ℕ) (bits : Bool × Fin η → Bool) : |bitsToCBD η bits| ≤ η := by
-  have hsum (sg : Bool) :
-      0 ≤ ∑ t : Fin η, (if bits (sg, t) then (1 : ℤ) else 0) ∧
-        ∑ t : Fin η, (if bits (sg, t) then (1 : ℤ) else 0) ≤ η :=
-    ⟨Finset.sum_nonneg fun t _ => by split_ifs <;> omega,
-      (Finset.sum_le_sum (g := fun _ => (1 : ℤ)) fun t _ => by split_ifs <;> omega).trans (by simp)⟩
-  dsimp only [bitsToCBD]
-  rw [abs_le]
-  constructor <;> linarith [hsum true, hsum false]
 
 private theorem mem_support_cbdIntLaw_le {k n η : ℕ} {v : Fin k → Fin n → ℤ}
     (hv : v ∈ (cbdIntLaw k n η).support) (j : Fin k) (l : Fin n) : |v j l| ≤ η := by
@@ -204,28 +169,10 @@ private def vecIntCast {k n q : ℕ} (v : Fin k → Fin n → ℤ) : Fin k → F
 private def polyIntCast {n q : ℕ} (v : Fin n → ℤ) : Fin n → ZMod q :=
   fun l => (v l : ZMod q)
 
-private theorem eval_replicateFin_of_eq_map {ι β : Type} [Fintype ι] (d : ProbComp β)
-    (f : (ι → Bool) → β)
-    (hd : ProbComp.eval d = (pi fun _ : ι => ProbComp.eval (ProbComp.uniform Bool)).map f)
-    (m : ℕ) :
-    ProbComp.eval (OracleComp.replicateFin m d) =
-      (pi fun _ : Fin m × ι => ProbComp.eval (ProbComp.uniform Bool)).map
-        fun bits i => f fun p => bits (i, p) := by
-  classical
-  have hd' : ProbComp.eval d = ProbComp.eval (f <$> ProbComp.uniform (ι → Bool)) := by
-    rw [ProbComp.eval_map, ProbComp.eval_uniform, ← pi_uniformOfFintype, hd]
-    simp only [ProbComp.eval_uniform]
-  rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_congr (fun _ => hd'),
-    ← OracleComp.replicateFin_eq_pi, ProbComp.eval_replicateFin_map_coords,
-    ProbComp.eval_replicateFin]
-  simp only [ProbComp.eval_uniform, ← pi_uniformOfFintype]
-  rw [← pi_map_curry (fun _ : Fin m × ι => uniformOfFintype Bool), _root_.PMF.map_comp]
-  rfl
-
 private theorem eval_replicateFin_sampleCBD_eq (n η : ℕ) :
     ProbComp.eval (OracleComp.replicateFin n (ProbComp.sampleCenteredBinomial η)) =
       cbdPolyIntLaw n η :=
-  eval_replicateFin_of_eq_map _ (bitsToCBD η) (map_bitsToCBD_single η).symm n
+  eval_replicateFin_of_eq_map _ (bitsToCBD η) (eval_sampleCenteredBinomial_eq_map_bitsToCBD η) n
 
 private theorem eval_samplePolyCBD_eq_map_cbdPolyIntLaw (n q η : ℕ) :
     ProbComp.eval (samplePolyCBD n q η) = (cbdPolyIntLaw n η).map polyIntCast := by
@@ -266,44 +213,6 @@ private theorem toOuterMeasure_cbdIntLaw_innerPoly_ge_zero {k n η C : ℕ}
   · rw [ENNReal.ofReal_one]
     exact toOuterMeasure_le_one _ _
 
-/-- Signed real weight of a single fair bit in the `i`-th coordinate of `innerPoly a b`. -/
-private def cbdRotWeight {k n η : ℕ} (a : Fin k → Fin n → ℤ) (i : Fin n)
-    (x : (Fin k × Fin n) × (Bool × Fin η)) : ℝ :=
-  if x.2.1 then ((rotMatrix (a x.1.1) i x.1.2 : ℤ) : ℝ)
-  else -((rotMatrix (a x.1.1) i x.1.2 : ℤ) : ℝ)
-
-/-- Nonnegative shifted score in `[0, |w x|]` whose centered sum reproduces `innerPoly a b i`. -/
-private noncomputable def cbdRotScore {k n η : ℕ} (a : Fin k → Fin n → ℤ) (i : Fin n)
-    (x : (Fin k × Fin n) × (Bool × Fin η)) (bit : Bool) : ℝ :=
-  if bit = decide (0 ≤ cbdRotWeight a i x) then |cbdRotWeight a i x| else 0
-
-private theorem sum_score_sub_mean_eq_innerPoly {k n η : ℕ} (a : Fin k → Fin n → ℤ) (i : Fin n)
-    (bits : (Fin k × Fin n) × (Bool × Fin η) → Bool) :
-    (∑ x : (Fin k × Fin n) × (Bool × Fin η), cbdRotScore a i x (bits x)) -
-        ∑ x : (Fin k × Fin n) × (Bool × Fin η), |cbdRotWeight a i x| / 2 =
-      ((innerPoly a (bitsToCBDVec k n η bits) i : ℤ) : ℝ) := by
-  have hpt (x : (Fin k × Fin n) × (Bool × Fin η)) :
-      cbdRotScore a i x (bits x) - |cbdRotWeight a i x| / 2 =
-        cbdRotWeight a i x * ((if bits x then (1 : ℝ) else 0) - 1 / 2) := by
-    dsimp only [cbdRotScore]
-    by_cases h0 : 0 ≤ cbdRotWeight a i x
-    · rw [abs_of_nonneg h0, decide_eq_true h0]
-      cases bits x <;> simp <;> ring
-    · rw [abs_of_neg (lt_of_not_ge h0), decide_eq_false h0]
-      cases bits x <;> simp <;> ring
-  rw [← Finset.sum_sub_distrib]
-  simp_rw [hpt]
-  rw [Fintype.sum_prod_type, innerPoly_eq_sum_rotMatrix]
-  push_cast
-  refine Finset.sum_congr rfl fun jl _ => ?_
-  rw [Fintype.sum_prod_type, Fintype.sum_bool]
-  dsimp only [cbdRotWeight, bitsToCBDVec, bitsToCBD]
-  simp only [ite_true, Bool.false_eq_true, ite_false]
-  push_cast
-  rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  ring
-
 private theorem toOuterMeasure_cbdIntLaw_innerPoly_ge_le {k n η C : ℕ}
     (a : Fin k → Fin n → ℤ) (ha : ∀ j l, |a j l| ≤ C) (i : Fin n) {ε : ℝ} (hε : 0 ≤ ε) :
     (cbdIntLaw k n η).toOuterMeasure {b | ε ≤ |((innerPoly a b i : ℤ) : ℝ)|} ≤
@@ -313,47 +222,24 @@ private theorem toOuterMeasure_cbdIntLaw_innerPoly_ge_le {k n η C : ℕ}
     exact toOuterMeasure_cbdIntLaw_innerPoly_ge_zero hzero a ha i ε
   · simp only [cbdInnerTail, hzero, ↓reduceIte]
     rw [cbdIntLaw, _root_.PMF.toOuterMeasure_map_apply]
-    -- Compute the fair-coin expectation of the shifted scores and rewrite the tail event.
-    have hmean : ∑ x : (Fin k × Fin n) × (Bool × Fin η), ∑ bit : Bool,
-        ((ProbComp.eval (ProbComp.uniform Bool)) bit).toReal * cbdRotScore a i x bit =
-        ∑ x : (Fin k × Fin n) × (Bool × Fin η), |cbdRotWeight a i x| / 2 := by
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [Fintype.sum_bool]
-      simp only [ProbComp.eval_uniform, uniformOfFintype_apply, Fintype.card_bool,
-        ENNReal.toReal_inv, cbdRotScore]
-      cases decide (0 ≤ cbdRotWeight a i x) <;> simp <;> ring
+    -- Rewrite the tail event as a weighted sum of centered-binomial values of the bit table.
     have hevent : bitsToCBDVec k n η ⁻¹' {b | ε ≤ |((innerPoly a b i : ℤ) : ℝ)|} =
-        {bits | ε ≤ |(∑ x : (Fin k × Fin n) × (Bool × Fin η), cbdRotScore a i x (bits x)) -
-          ∑ x : (Fin k × Fin n) × (Bool × Fin η), ∑ bit : Bool,
-            ((ProbComp.eval (ProbComp.uniform Bool)) bit).toReal * cbdRotScore a i x bit|} := by
+        {bits | ε ≤ |((∑ p : Fin k × Fin n,
+          rotMatrix (a p.1) i p.2 * bitsToCBD η (fun t => bits (p, t)) : ℤ) : ℝ)|} := by
       ext bits
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, hmean]
-      rw [sum_score_sub_mean_eq_innerPoly]
-    simp only [mul_eq_zero, not_or] at hzero
-    obtain ⟨⟨⟨hk, hn⟩, hη⟩, hC⟩ := hzero
-    have : Nonempty ((Fin k × Fin n) × (Bool × Fin η)) :=
-      ⟨((⟨0, Nat.pos_of_ne_zero hk⟩, ⟨0, Nat.pos_of_ne_zero hn⟩),
-        (false, ⟨0, Nat.pos_of_ne_zero hη⟩))⟩
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, innerPoly_eq_sum_rotMatrix, bitsToCBDVec]
+    have hV : ∑ p : Fin k × Fin n, ((rotMatrix (a p.1) i p.2 : ℤ) : ℝ) ^ 2 ≤ k * n * C ^ 2 := by
+      calc
+        _ ≤ ∑ _p : Fin k × Fin n, (C : ℝ) ^ 2 := Finset.sum_le_sum fun p _ => by
+          rw [← sq_abs]
+          exact pow_le_pow_left₀ (abs_nonneg _)
+            (by exact_mod_cast Cslib.abs_rotMatrix_le (ha p.1) i p.2) 2
+        _ = k * n * C ^ 2 := by simp [Fintype.card_prod, mul_assoc]
     -- Apply Hoeffding's inequality over the `2 * k * n * η` independent fair bits.
-    rw [hevent, bitTableLaw, ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _)
-      (by positivity)]
-    refine (pi_sum_abs_sub_mean_ge (fun _ => ProbComp.eval (ProbComp.uniform Bool))
-      (cbdRotScore a i) (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hC)) (fun x bit _ => by
-        dsimp only [cbdRotScore]
-        split_ifs
-        · refine ⟨abs_nonneg _, ?_⟩
-          rcases x with ⟨jl, _ | _, t⟩ <;>
-            simp only [cbdRotWeight, ite_true, Bool.false_eq_true, ite_false, abs_neg] <;>
-            exact_mod_cast Cslib.abs_rotMatrix_le (ha jl.1) i jl.2
-        · exact ⟨le_rfl, Nat.cast_nonneg C⟩)
-      hε).trans_eq ?_
-    have hcard : (Fintype.card ((Fin k × Fin n) × (Bool × Fin η)) : ℝ) =
-        (k : ℝ) * n * (2 * η) := by
-      simp [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
-    rw [hcard]
-    congr 2
-    field_simp [Nat.cast_ne_zero.mpr hk, Nat.cast_ne_zero.mpr hn,
-      Nat.cast_ne_zero.mpr hη, Nat.cast_ne_zero.mpr hC]
+    rw [hevent, bitTableLaw]
+    refine (pi_bitsToCBD_weightedSum_tail_le _ hV hε).trans_eq ?_
+    congr 3
+    ring
 
 /-! ### Fixed-parameter noise analysis and `δ`-correctness -/
 

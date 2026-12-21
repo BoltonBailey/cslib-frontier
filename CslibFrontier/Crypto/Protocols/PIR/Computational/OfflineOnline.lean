@@ -20,8 +20,10 @@ Layer 1 lattice instantiations, tracked under `#12909`:
   `OfflineOnlineCPIR` record with explicit `(sampleCRS, clientSetup, serverPreprocess, clientInit)`
   anti-smuggling wire separation, shared-distribution execution (`runAdaptiveTrace`, `runQueries`,
   `multiQueryServerView`), multi-query correctness (`IsCorrectFor`, `IsCorrectForOn`,
-  `IsStatCorrectFor`, `IsCorrect`), uncheatable concrete wire bounds (`HasSetupUploadBound`,
-  `HasHintBound`, `HasUploadBound`, `HasDownloadBound`, `totalComm_le_of_bounds`,
+  `IsStatCorrectFor`, `IsCorrect`) with a generic per-round union bound for statistical
+  correctness (`closeTo_runQueries_of_stepFailure_le`), uncheatable concrete wire bounds
+  (`HasSetupUploadBound`, `HasHintBound`, `HasUploadBound`, `HasDownloadBound`,
+  `totalComm_le_of_bounds`,
   `clientInit_db_indep_of_hintBound_zero`), multi-query adaptive privacy (`multiQueryAdvantage`,
   `IsMultiQueryCompPrivate`), and generic stateless `Q`-query adaptive hybrid lifting
   (`multiQueryAdvantage_ideal_le_sum`, `stateless_multiQueryAdvantage_le`).
@@ -32,8 +34,10 @@ Layer 1 lattice instantiations, tracked under `#12909`:
 * `CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.SimplePIR`:
   true offline-hint SimplePIR (`simplePIROfflineOnline`) with `0` setup upload, `r * n κ * w κ`
   offline DB hint, `c * w κ` online upload, `r * w κ` online download, unbounded-query exact
-  correctness, concrete shared-CRS `Q`-query adaptive LWE privacy bound, and asymptotic uniform
-  strict-PPT `IsMultiQueryCompPrivate` under `DecisionLWE`.
+  correctness under a worst-case noise margin, `Q`-query sampled-noise statistical correctness with
+  no noise-margin hypothesis (`isStatCorrectFor_simplePIROfflineOnline`), concrete shared-CRS
+  `Q`-query adaptive LWE privacy bound, and asymptotic uniform strict-PPT
+  `IsMultiQueryCompPrivate` under `DecisionLWE`.
 * `CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.HintlessPIR`:
   zero-hint HintlessPIR (`hintlessPIROfflineOnline`) with `0` setup upload, `0` offline DB hint
   (server-cached `simplePIRHint D A`), exact fixed-width wire codecs (`hintlessUploadBits`
@@ -48,6 +52,7 @@ All definitions and theorems model an honest-but-curious (semi-honest) single se
 database-independent CRS, client offline setup upload `setupUploadWire`, offline database hint
 `hintWire`, and online query wires. Database hints flow strictly through `hintWire : List Bool`,
 distinct from both the public CRS and client setup upload. Correctness and privacy share the exact
-same execution trace distribution. Growing-family asymptotic interfaces and honest-party machine
-runtime certificates remain tracked under `#12909`.
+same execution trace distribution. Sampled-noise statistical correctness is proved for SimplePIR;
+for HintlessPIR (inner RLWE hint-decryption noise) it remains tracked under `#12909`, as do
+growing-family asymptotic interfaces and honest-party machine runtime certificates.
 -/

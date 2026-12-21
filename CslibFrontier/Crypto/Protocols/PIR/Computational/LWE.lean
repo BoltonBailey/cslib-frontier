@@ -71,8 +71,10 @@ LWE assumption, and the 2D matrix paradigm of [KushilevitzOstrovsky1997], tracke
 * `Cslib.Crypto.Protocols.PIR.Computational.hasCommBound_lweBlockMatrixCPIR`,
   `Cslib.Crypto.Protocols.PIR.Computational.hasCommBound_lweBitMatrixCPIR`: worst-case unframed
   one-round wire bound `(c + r) * (n κ + 1) * w κ`.
-* `Cslib.Crypto.Protocols.PIR.Computational.simplePIROnline_correct`: deterministic algebraic
-  correctness for the SimplePIR offline-hint split.
+* `Cslib.Crypto.Protocols.PIR.Computational.simplePIROnline_correct_of_rowError_lt`,
+  `Cslib.Crypto.Protocols.PIR.Computational.simplePIROnline_correct`: deterministic algebraic
+  correctness for the SimplePIR offline-hint split, row by row under the row's own accumulated
+  noise and under the worst-case centered-binomial support bound.
 
 ## Scope and modeling boundaries
 
@@ -86,9 +88,12 @@ LWE assumption, and the 2D matrix paradigm of [KushilevitzOstrovsky1997], tracke
 * **Stateless vs. offline-hint models**: `lweBlockMatrixCPIR` includes the fresh public matrix `A`
   in every one-round query (total wire `(c + r) * (n κ + 1) * w κ` bits), fitting
   `SingleServerCPIR`. Section 5 (`simplePIRHint`, `simplePIROnlineQuery`, `simplePIROnlineAnswer`,
-  `simplePIROnlineReconstruct`) formalizes **deterministic algebraic correctness only** —
-  computational privacy (including multi-query privacy under a reused public matrix `A`),
-  honest-party efficiency, and `PIR.Preprocessing.Scheme` integration remain open under `#12909`.
+  `simplePIROnlineReconstruct`) formalizes deterministic algebraic correctness only. The
+  offline-online protocol built from it in
+  `CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.SimplePIR` proves sampled-noise
+  statistical correctness (`isStatCorrectFor_simplePIROfflineOnline`) and adaptive multi-query
+  privacy under a reused public matrix `A` (`isMultiQueryCompPrivate_simplePIROfflineOnline`);
+  honest-party efficiency and `PIR.Preprocessing.Scheme` integration remain open under `#12909`.
 * **Growing families**: Asymptotic families with growing matrix dimensions and honest-party
   efficiency (`SingleServerCPIRFamily.IsEfficient`) live in
   `CslibFrontier.Crypto.Protocols.PIR.Computational.LWEFamily`.
@@ -659,13 +664,13 @@ applies `lweDecodeBlock w B`. -/
   let res := (ans i - dotProduct (H i) s).val
   ⟨lweDecodeBlock w B res, lweDecodeBlock_lt w B res⟩
 
-/-- **Exact correctness of SimplePIR online retrieval** under the same noise bound
-`2 ^ (B + 1) * (c * (2 ^ B - 1) * η) < 2 ^ w` as `lweBlockMatrixCPIR`. -/
-theorem simplePIROnline_correct {r c n w B η : ℕ} (D : Fin r × Fin c → Fin (2 ^ B))
+/-- **Per-row correctness of SimplePIR online retrieval**: row `i` is reconstructed exactly
+whenever its own accumulated noise `∑ k, D (i, k) * e k` satisfies
+`2 ^ (B + 1) * |∑ k, D (i, k) * e k| < 2 ^ w`, for an arbitrary integer error vector `e`. -/
+theorem simplePIROnline_correct_of_rowError_lt {r c n w B : ℕ} (D : Fin r × Fin c → Fin (2 ^ B))
     (A : _root_.Matrix (Fin c) (Fin n) (ZMod (2 ^ w))) (s : Fin n → ZMod (2 ^ w))
-    (e : Fin c → ℤ) (i : Fin r) (j : Fin c)
-    (hBw : B < w) (he : ∀ k, (e k).natAbs ≤ η)
-    (hnoise : 2 ^ (B + 1) * (c * (2 ^ B - 1) * η) < 2 ^ w) :
+    (e : Fin c → ℤ) (i : Fin r) (j : Fin c) (hBw : B < w)
+    (hrow : 2 ^ (B + 1) * (∑ k : Fin c, ((D (i, k)).val : ℤ) * e k).natAbs < 2 ^ w) :
     simplePIROnlineReconstruct B (simplePIRHint D A) s
       (simplePIROnlineAnswer D (simplePIROnlineQuery B A s e j)) i = D (i, j) := by
   apply Fin.ext
@@ -683,7 +688,18 @@ theorem simplePIROnline_correct {r c n w B η : ℕ} (D : Fin r × Fin c → Fin
     rw [hdot, add_sub_cancel_left]
     exact lweDbMatrix_mulVec_noise_shift D e i j
   rw [hsub]
-  exact lweDecodeBlock_eq_of_error hBw (D (i, j)).isLt
+  exact lweDecodeBlock_eq_of_error hBw (D (i, j)).isLt hrow
+
+/-- **Exact correctness of SimplePIR online retrieval** under the same noise bound
+`2 ^ (B + 1) * (c * (2 ^ B - 1) * η) < 2 ^ w` as `lweBlockMatrixCPIR`. -/
+theorem simplePIROnline_correct {r c n w B η : ℕ} (D : Fin r × Fin c → Fin (2 ^ B))
+    (A : _root_.Matrix (Fin c) (Fin n) (ZMod (2 ^ w))) (s : Fin n → ZMod (2 ^ w))
+    (e : Fin c → ℤ) (i : Fin r) (j : Fin c)
+    (hBw : B < w) (he : ∀ k, (e k).natAbs ≤ η)
+    (hnoise : 2 ^ (B + 1) * (c * (2 ^ B - 1) * η) < 2 ^ w) :
+    simplePIROnlineReconstruct B (simplePIRHint D A) s
+      (simplePIROnlineAnswer D (simplePIROnlineQuery B A s e j)) i = D (i, j) :=
+  simplePIROnline_correct_of_rowError_lt D A s e i j hBw
     (lt_of_le_of_lt (Nat.mul_le_mul_left _ (natAbs_rowError_le D e he i)) hnoise)
 
 end Cslib.Crypto.Protocols.PIR.Computational
