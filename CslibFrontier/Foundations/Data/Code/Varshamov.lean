@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Foundations.Data.Code.BallVolume
-import CslibFrontier.Foundations.Data.Code.ParityCheck
+import CslibFrontier.Foundations.Data.Code.GilbertVarshamov
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
@@ -24,9 +23,10 @@ import CslibFrontier.Tactic.LinarithCast
 **Varshamov's bound** for binary linear codes: if fewer than `2 ^ c` nonzero words of `𝔽₂^ι` are
 to be avoided, some matrix with `c` rows maps all of them to nonzero vectors
 (`Cslib.Code.exists_mulVec_ne_zero_of_card_lt`), since a fixed nonzero word lies in the kernel of
-exactly half of the rows. Applied to the nonzero words of weight less than `δ m`, whose number
-the entropy bound controls, this gives a linear code `𝔽₂ⁿ → 𝔽₂ᵐ` of relative distance `δ`
-whenever `n ≤ m (1 - H(δ))` and `δ ≤ 1 / 2`
+exactly half of the rows.
+
+Specializing the finite-field Gilbert–Varshamov bound to the binary alphabet gives a linear
+code `𝔽₂ⁿ → 𝔽₂ᵐ` of relative distance `δ` whenever `n ≤ m (1 - H(δ))` and `0 ≤ δ ≤ 1 / 2`
 (`Cslib.Code.exists_linearMap_injective_and_le_hammingDist`). Here `H(δ)` is the binary entropy
 in bits, `Real.binEntropy δ / Real.log 2`.
 
@@ -98,54 +98,18 @@ theorem exists_linearMap_injective_and_le_hammingDist {δ : ℝ} (hδ₀ : 0 ≤
     {n m : ℕ} (h : (n : ℝ) ≤ m * (1 - binEntropy δ / log 2)) :
     ∃ E : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2), Function.Injective E ∧
       ∀ x y, x ≠ y → δ * m ≤ hammingDist (E x) (E y) := by
-  have hlog : 0 < log 2 := log_pos one_lt_two
-  have hH₀ : 0 ≤ binEntropy δ := binEntropy_nonneg hδ₀ (by linarith)
-  have hnm : n ≤ m := by
-    exact_mod_cast h.trans (mul_le_of_le_one_right (Nat.cast_nonneg m)
-      (sub_le_self _ (div_nonneg hH₀ hlog.le)))
-  -- The nonzero words of weight less than `δ m`.
-  set B : Finset (Fin m → ZMod 2) := {x | x ≠ 0 ∧ (hammingNorm x : ℝ) < δ * m}
-  have hB : #B < 2 ^ (m - n) := by
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · have hBe : B = ∅ := by simp [B]
-      rw [hBe, card_empty]
-      positivity
-    have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
-    have hcard := card_le_card (s := insert 0 B) (t := {y | hammingDist 0 y ≤ ⌊δ * m⌋₊})
-      fun x hx => by
-        simp only [mem_filter, mem_univ, true_and, hammingDist_zero_left]
-        rcases mem_insert.1 hx with rfl | hx
-        · simp
-        · exact Nat.le_floor (mem_filter.1 hx).2.2.le
-    rw [card_insert_of_notMem (by simp [B])] at hcard
-    have hvol := card_filter_hammingDist_le_le_exp_mul_qaryEntropy (β := fun _ : Fin m => ZMod 2)
-      (q := 2) (fun _ => ZMod.card 2) 0 (α := δ) (by norm_num; linarith)
-      (by rw [Fintype.card_fin]; exact Nat.floor_le (by positivity))
-    rw [Fintype.card_fin, qaryEntropy_two] at hvol
-    have hexp : exp (m * binEntropy δ) ≤ 2 ^ (m - n) := by
-      rw [← rpow_natCast, Nat.cast_sub hnm, ← exp_log two_pos, ← exp_mul, exp_le_exp]
-      have h' := mul_le_mul_of_nonneg_right h hlog.le
-      have e : (m : ℝ) * (1 - binEntropy δ / log 2) * log 2 = m * log 2 - m * binEntropy δ := by
-        field_simp
-      linarith
-    have : (#B : ℝ) < 2 ^ (m - n) := by cast_linarith [hcard]
-    exact_mod_cast this
-  obtain ⟨H, hH⟩ := exists_mulVec_ne_zero_of_card_lt (by simp [B]) hB
-  -- The kernel of `H` has dimension at least `n`.
-  have hdim : n ≤ Module.finrank (ZMod 2) (parityCheckCode H) := by
-    have := card_le_finrank_parityCheckCode_add H
-    simp only [Fintype.card_fin] at this
-    omega
-  obtain ⟨f, hf⟩ := Module.Free.exists_linearMap_injective_of_linearIndependent_of_rank_le
-    (M := Fin n → ZMod 2) (Module.finBasis (ZMod 2) (parityCheckCode H)).linearIndependent
-    (by rw [rank_fin_fun, Cardinal.mk_fin]; exact_mod_cast hdim)
-  refine ⟨(parityCheckCode H).subtype ∘ₗ f, Subtype.val_injective.comp hf, fun x y hxy => ?_⟩
-  by_contra! hlt
-  set z := ((parityCheckCode H).subtype ∘ₗ f) (y - x)
-  have hz : z ≠ 0 := fun h0 => hxy.symm (sub_eq_zero.1 (Subtype.val_injective.comp hf (by
-    simpa [z] using h0)))
-  rw [_root_.hammingDist_eq_hammingNorm, neg_add_eq_sub, ← map_sub] at hlt
-  exact hH z (mem_filter.2 ⟨mem_univ _, hz, hlt⟩) (mem_parityCheckCode.1 (f (y - x)).property)
+  have hδ' : δ ∈ Set.Icc 0 (1 - 1 / (Fintype.card (ZMod 2) : ℝ)) := by
+    refine ⟨hδ₀, ?_⟩
+    norm_num [ZMod.card]
+    linarith
+  obtain ⟨C, hC, hd⟩ := exists_linearCode_of_le_entropyRate (ZMod 2) (n := m) (k := n) hδ'
+    (by simpa [ZMod.card] using h.trans_lt (lt_add_one _))
+  let e := LinearEquiv.ofFinrankEq (Fin n → ZMod 2) C
+    ((Module.finrank_fin_fun (ZMod 2)).trans hC.symm)
+  have hinj := Subtype.val_injective.comp e.injective
+  refine ⟨C.subtype ∘ₗ e.toLinearMap, hinj, fun x y hxy => ?_⟩
+  exact (Nat.lt_of_floor_lt
+    (natCast_lt_minDist_iff.mp hd _ (e x).property _ (e y).property (hinj.ne hxy))).le
 
 /-- `1 - H(δ)` is positive for `0 ≤ δ < 1 / 2`. -/
 private theorem sub_binEntropy_div_log_two_pos {δ : ℝ} (hδ : δ < 1 / 2) :
