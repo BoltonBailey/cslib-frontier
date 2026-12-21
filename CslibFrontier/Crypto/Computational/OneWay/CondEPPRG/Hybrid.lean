@@ -13,9 +13,9 @@ public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
-import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.HybridInterval
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.EncLen
@@ -139,34 +139,27 @@ private theorem spliceMatrixWord_eq_ofFn_update {m k : ℕ} (rows : Fin m → Bi
       List.ofFn ((blocksEquiv (m := m) (k := k)).symm (Function.update rows idx query)) := by
   have hbound : (idx.val + 1) * k ≤ m * k := Nat.mul_le_mul_right k idx.isLt
   have hstep : (idx.val + 1) * k = idx.val * k + k := Nat.succ_mul _ _
-  have hlen : (spliceMatrixWord k idx.val (List.ofFn ((blocksEquiv (m := m) (k := k)).symm rows))
-      (List.ofFn query)).length = m * k := by
-    simp only [spliceMatrixWord, List.length_append, List.length_take, List.length_drop,
-      List.length_ofFn]
-    omega
-  refine List.ext_getElem (hlen.trans List.length_ofFn.symm) fun i h1 h2 => ?_
+  refine List.ext_getElem (by simp only [spliceMatrixWord, List.length_append, List.length_take,
+    List.length_drop, List.length_ofFn]; omega) fun i h1 h2 => ?_
   have hi : i < m * k := by simpa only [List.length_ofFn] using h2
   have hk : 0 < k := Nat.pos_of_ne_zero fun hk0 => by simp [hk0] at hi
-  unfold spliceMatrixWord at h1 ⊢
-  simp only [List.getElem_append, List.getElem_take, List.getElem_drop, List.getElem_ofFn,
-    List.length_append, List.length_take, List.length_ofFn, blocksEquiv_symm_apply,
-    finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat,
+  simp only [spliceMatrixWord, List.getElem_append, List.getElem_take, List.getElem_drop,
+    List.getElem_ofFn, List.length_append, List.length_take, List.length_ofFn,
+    blocksEquiv_symm_apply, finProdFinEquiv_symm_apply, Fin.divNat, Fin.modNat,
     Nat.min_eq_left (by omega : idx.val * k ≤ m * k)]
   split_ifs with hlt1 hlt2
   · rw [Function.update_of_ne (Fin.ne_of_val_ne (Nat.div_lt_of_lt_mul (by rwa [mul_comm])).ne)]
   · have hdiv : i / k = idx.val := Nat.div_eq_of_lt_le (by omega) (by omega)
-    have hmod : i - idx.val * k = i % k := by
+    rw [show (⟨i / k, _⟩ : Fin m) = idx from Fin.ext hdiv, Function.update_self]
+    exact congrArg query (Fin.ext (by
+      dsimp only
       have := Nat.div_add_mod i k
       rw [hdiv, mul_comm] at this
-      omega
-    rw [show (⟨i / k, _⟩ : Fin m) = idx from Fin.ext hdiv, Function.update_self]
-    exact congrArg query (Fin.ext hmod)
-  · have hsum : (idx.val + 1) * k + (i - (idx.val * k + k)) = i := by omega
-    rw [Function.update_of_ne (Fin.ne_of_val_ne
-      (Nat.lt_of_succ_le ((Nat.le_div_iff_mul_le hk).mpr (by
-        rw [Nat.succ_eq_add_one]
-        omega))).ne')]
-    congr 1 <;> exact Fin.ext (by simp [hsum])
+      omega))
+  · rw [Function.update_of_ne (Fin.ne_of_val_ne (Nat.lt_of_succ_le
+      ((Nat.le_div_iff_mul_le hk).mpr (by rw [Nat.succ_eq_add_one]; omega))).ne')]
+    congr 1 <;> exact Fin.ext (by
+      simp [show (idx.val + 1) * k + (i - (idx.val * k + k)) = i by omega])
 
 private theorem sum_bool_agreement_eq {k : ℕ} (evalBit : BitString k → Bool → Bool)
     (x : BitString k) :
@@ -258,7 +251,7 @@ private theorem fiber_step_diff_le {k : ℕ} (x₀ : BitString k) (pol : Bool)
   have : Nonempty {x : BitString k // ic.fn k x = ic.fn k x₀} := ⟨⟨x₀, rfl⟩⟩
   let hlen : ic.l2Val k rVal + j ≤ ic.h2Rows k := hidx_lt.le
   let idx : Fin (ic.h2Rows k) := ⟨ic.l2Val k rVal + j, hidx_lt⟩
-  let evalBit (rows : Fin (ic.h2Rows k) → BitString k) (x query : BitString k) (b : Bool) : Bool :=
+  let evalBit rows (x query : BitString k) (b : Bool) : Bool :=
     (ic.evaluate (n, wordChallenge k (ic.l1Val k rVal) (ic.l2Val k rVal + j) pad h1
       (List.ofFn (ic.fn k x₀)) (List.ofFn ((blocksEquiv (m := ic.h2Rows k) (k := k)).symm rows))
       (List.ofFn (LinearHash.hash (rows ∘ Fin.castLE hlen) x)) [b] zTail
@@ -275,37 +268,36 @@ private theorem fiber_step_diff_le {k : ℕ} (x₀ : BitString k) (pol : Bool)
     simp only [hybridWord, wordChallenge, ← spliceMatrixWord_eq_ofFn_update rows idx query,
       show Function.update rows idx query ∘ Fin.castLE hlen = rows ∘ Fin.castLE hlen from
         funext fun i => Function.update_of_ne (Fin.ne_of_val_ne i.isLt.ne) _ _,
-      show Function.update rows idx query ⟨ic.l2Val k rVal + j, hidx_lt⟩ = query from
-        Function.update_self idx query rows,
       List.append_assoc, List.singleton_append, evalBit]
+    simp only [show (⟨ic.l2Val k rVal + j, hidx_lt⟩ : Fin (ic.h2Rows k)) = idx from rfl,
+      Function.update_self]
     rfl
-  have hpred_eq (rBit : Bool) (rows : Fin (ic.h2Rows k) → BitString k) (x : BitString k) :
+  have hpred_eq (rBit : Bool) rows (x : BitString k) :
       (fun query => if evalBit rows x query rBit then rBit else !rBit) =
       ic.stepPredictor n k rVal j pad h1 [rBit] [pol] zTail coins (ic.fn k x₀)
         rows (LinearHash.hash (rows ∘ Fin.castLE hlen) x) :=
     funext fun query => by
       simp only [stepPredictor, wordStepPredictor, evalBit, List.headD_cons]
-      exact (show ∀ ev, (if (ev ^^ pol) then rBit else !rBit) =
-        ((if ev then rBit else !rBit) ^^ pol) from
-        fun ev => by cases ev <;> cases rBit <;> cases pol <;> rfl) _
+      suffices ∀ b : Bool, (if (b ^^ pol) = true then rBit else !rBit) =
+          ((if b = true then rBit else !rBit) ^^ pol) from this _
+      intro b
+      cases b <;> cases rBit <;> cases pol <;> rfl
   rw [hdist true, hdist false]
   simp only [ite_true, Bool.false_eq_true, ite_false]
-  rw [PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← Finset.sum_sub_distrib, Finset.mul_sum]
+  rw [PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← Finset.sum_sub_distrib]
   refine le_trans (le_of_eq ?_) (PMF.sum_le_affine (PMF.uniformOfFintype Bool) fun rBit =>
     Pseudoentropy.matrix_fiber_correlation_le (ic.fn k) (ic.fn k x₀) hlen
       (ic.stepPredictor n k rVal j pad h1 [rBit] [pol] zTail coins (ic.fn k x₀))
       (GoldreichLevin.precision ic.deg k) (GoldreichLevin.precision_pos ic.deg k))
-  refine (Finset.sum_congr rfl fun rows _ => ?_).trans (sum_mul_sum_mul_sum_comm _ _ _ _)
-  rw [PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← mul_sub, ← Finset.sum_sub_distrib,
-    mul_left_comm, Finset.mul_sum]
-  refine congrArg (_ * ·) (Finset.sum_congr rfl fun x _ => ?_)
-  rw [← mul_sub, mul_left_comm,
-    show ((PMF.uniformOfFintype (BitString k)).bind fun q =>
-      PMF.pure (evalBit rows x.val q (x.val ⬝ᵥ q))) =
-      (PMF.uniformOfFintype (BitString k)).map (fun q => evalBit rows x.val q (x.val ⬝ᵥ q))
-      from rfl,
-    ← sum_bool_agreement_eq (evalBit rows x.val) x.val]
-  simp_rw [hpred_eq _ rows x.val]
+  rw [Finset.mul_sum, ← sum_mul_sum_mul_sum_comm]
+  refine Finset.sum_congr rfl fun rows _ => ?_
+  rw [← mul_sub, mul_left_comm, PMF.bind_apply_toReal, PMF.bind_apply_toReal,
+    ← Finset.sum_sub_distrib, Finset.mul_sum]
+  refine congrArg ((PMF.uniformOfFintype _ rows).toReal * ·) (Finset.sum_congr rfl fun x _ => ?_)
+  rw [← mul_sub, mul_left_comm]
+  refine congrArg ((PMF.uniformOfFintype _ x).toReal * ·) ?_
+  simpa only [hpred_eq _ rows x.val, PMF.map, Function.comp_def] using
+    (sum_bool_agreement_eq (evalBit rows x.val) x.val).symm
 
 /-! ### Multi-step hybrid telescope and bucket averaging -/
 
@@ -364,19 +356,6 @@ private theorem eval_stepAuxInverter_map_eq {k n : ℕ}
   refine congrArg (fun q => PMF.map q _) (funext fun z => ?_)
   simp only [hitsFiber, ← ic.fn_ofFn himgLen z, List.ofFn_inj, beq_eq_decide]
 
-private theorem two_mul_bind_sub_toReal_le {α : Type*} [Fintype α]
-    (μ : PMF α) (p₁ p₂ : α → PMF Bool) (C W : ℝ) (G : α → ℝ)
-    (hpoint : ∀ a, μ a ≠ 0 → 2 * ((p₁ a true).toReal - (p₂ a true).toReal) ≤ C + W * G a) :
-    2 * (((μ.bind p₁) true).toReal - ((μ.bind p₂) true).toReal) ≤
-      C + W * ∑ a : α, (μ a).toReal * G a := by
-  simp only [PMF.bind_apply_toReal, ← Finset.sum_sub_distrib, Finset.mul_sum, ← mul_sub,
-    mul_left_comm (2 : ℝ)]
-  rw [← Finset.mul_sum]
-  refine (Finset.sum_le_sum fun a _ => ?_).trans_eq (PMF.sum_affine μ C W G)
-  by_cases ha : μ a = 0
-  · simp only [ha, ENNReal.toReal_zero, zero_mul, le_refl]
-  · exact mul_le_mul_of_nonneg_left (hpoint a ha) ENNReal.toReal_nonneg
-
 private theorem fiberHybrid_step_le {k n : ℕ}
     (himgLen : ∀ x, (ic.g x).length = ic.imgLen x.length)
     (x₀ : BitString k) (pol : Bool) (rVal j : ℕ) (hfits : ic.coreSeedLen k ≤ n)
@@ -410,44 +389,43 @@ private theorem fiberHybrid_step_le {k n : ℕ}
     pmf_swap with pad h1 zTail coins rows x b
     rfl
   rw [hsucc_eq, hcurr_eq]
-  refine (two_mul_bind_sub_toReal_le (PMF.uniformOfFintype (ic.HybridAux k n j))
-    (stepD true) (stepD false)
+  refine (Game.mul_succProbability_bind_sub_le_affine (PMF.uniformOfFintype (ic.HybridAux k n j))
+    (stepD true) (stepD false) 2
     (fiberErr ic.deg k (ic.l2Val k rVal) (Nat.card {x : BitString k // ic.fn k x = ic.fn k x₀}))
     ((2 : ℝ) ^ (j + 2))
     (fun a => ∑ p : Bool, (PMF.uniformOfFintype Bool p).toReal * invHit a p)
-    fun ⟨pad, h1, zTail, coins⟩ _ => ?_).trans_eq ?_
-  · refine (ic.fiber_step_diff_le x₀ pol n rVal j
-      (List.ofFn pad) (List.ofFn h1) (List.ofFn zTail) (List.ofFn coins) hidx_lt).trans
-      (add_le_add le_rfl ?_)
-    have hnn (p : Bool) : 0 ≤ invHit (pad, h1, zTail, coins) p :=
-      Finset.sum_nonneg fun _ _ => by positivity
-    rw [show (2 : ℝ) ^ (j + 2) = (2 : ℝ) ^ (j + 1) * 2 by ring, mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    change invHit (pad, h1, zTail, coins) pol ≤ _
-    simp only [Fintype.sum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool,
-      Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-    cases pol <;> linarith [hnn true, hnn false]
-  · rw [hitProb, ic.eval_stepAuxInverter_map_eq himgLen x₀ rVal j hfits]
-    simp only [invHit, PMF.bind_apply_toReal]
+    fun ⟨pad, h1, zTail, coins⟩ _ => ?_).trans_eq (by
+      rw [hitProb, ic.eval_stepAuxInverter_map_eq himgLen x₀ rVal j hfits]
+      simp only [invHit, PMF.bind_apply_toReal])
+  refine (ic.fiber_step_diff_le x₀ pol n rVal j
+    (List.ofFn pad) (List.ofFn h1) (List.ofFn zTail) (List.ofFn coins) hidx_lt).trans
+    (add_le_add le_rfl ?_)
+  have hnn (p : Bool) : 0 ≤ invHit (pad, h1, zTail, coins) p :=
+    Finset.sum_nonneg fun _ _ => by positivity
+  rw [show (2 : ℝ) ^ (j + 2) = (2 : ℝ) ^ (j + 1) * 2 by ring, mul_assoc]
+  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+  change invHit (pad, h1, zTail, coins) pol ≤ _
+  simp only [Fintype.sum_bool, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  cases pol <;> linarith [hnn true, hnn false]
 
 private theorem sum_hitProb_le_dyadic {k : ℕ} (x₀ : BitString k) (bound : ℕ) (s : Finset ℕ)
     (hs : s ⊆ Finset.range (dyadicSize bound)) (P : ℕ → ProbComp (List Bool)) :
     ∑ j ∈ s, ic.hitProb x₀ (P j) ≤
       (dyadicSize bound : ℝ) * ic.hitProb x₀ (ProbComp.sampleDyadicIndex bound >>= P) := by
-  have hpos : (0 : ℝ) < dyadicSize bound := Nat.cast_pos.mpr (dyadicSize_pos bound)
-  simp only [hitProb, pmf_norm, ProbComp.eval_sampleDyadicIndex, PMF.bind_apply_toReal,
-    PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ← Finset.mul_sum, ← mul_assoc, mul_inv_cancel₀ hpos.ne', one_mul]
-  rw [Fin.sum_univ_eq_sum_range fun j =>
-    (((ProbComp.eval (P j)).map (ic.hitsFiber x₀)) true).toReal]
-  exact Finset.sum_le_sum_of_subset_of_nonneg hs fun _ _ _ => ENNReal.toReal_nonneg
+  simpa only [hitProb, Game.coe_succProbability, NNReal.coe_sum, NNReal.coe_mul, NNReal.coe_natCast,
+    ProbComp.eval_bind, PMF.map_bind] using
+    NNReal.coe_le_coe.mpr (Game.sum_succProbability_le_mul_sampleDyadicIndex bound s hs
+      fun j => (ProbComp.eval (P j)).map (ic.hitsFiber x₀))
 
 private theorem hitProb_le_dyadic {k : ℕ} (x₀ : BitString k) (bound i : ℕ) (hi : i ≤ bound)
     (P : ℕ → ProbComp (List Bool)) :
     ic.hitProb x₀ (P i) ≤
       (dyadicSize bound : ℝ) * ic.hitProb x₀ (ProbComp.sampleDyadicIndex bound >>= P) := by
-  simpa only [Finset.sum_singleton] using ic.sum_hitProb_le_dyadic x₀ bound {i}
-    (Finset.singleton_subset_iff.mpr (Finset.mem_range.mpr (lt_of_le_of_lt hi (lt_dyadicSize _)))) P
+  simpa only [hitProb, Game.coe_succProbability, NNReal.coe_mul, NNReal.coe_natCast,
+    ProbComp.eval_bind, PMF.map_bind] using
+    NNReal.coe_le_coe.mpr (Game.succProbability_le_mul_sampleDyadicIndex bound i hi
+      fun j => (ProbComp.eval (P j)).map (ic.hitsFiber x₀))
 
 private theorem fiberHybrid_total_le {k n : ℕ}
     (himgLen : ∀ x, (ic.g x).length = ic.imgLen x.length)
@@ -463,42 +441,39 @@ private theorem fiberHybrid_total_le {k n : ℕ}
         (dyadicSize (ic.coreSeedLen (k + 1)) : ℝ) * (dyadicSize (k + 1) : ℝ) *
         ic.hitProb x₀ (ic.condInverter k (List.ofFn (ic.fn k x₀))) := by
   intro m
-  let F (j : ℕ) : ℝ := if hj : ic.l2Val k rVal + j ≤ ic.h2Rows k then
-    (ic.fiberHybridAcceptDist x₀ pol n rVal j hj true).toReal else 0
+  let G (j : ℕ) : Game := if hj : ic.l2Val k rVal + j ≤ ic.h2Rows k then
+    ic.fiberHybridAcceptDist x₀ pol n rVal j hj else PMF.pure false
+  let stepP j := ic.stepAuxInverter k rVal (n - ic.coreSeedLen k) j (List.ofFn (ic.fn k x₀))
   let C : ℝ := fiberErr ic.deg k (ic.l2Val k rVal)
     (Nat.card {x : BitString k // ic.fn k x = ic.fn k x₀})
-  have hsum_step : 2 * (F m - F 0) ≤ (m : ℝ) * C + (2 : ℝ) ^ (m + 1) *
-      ∑ j ∈ Finset.range m, ic.hitProb x₀
-        (ic.stepAuxInverter k rVal (n - ic.coreSeedLen k) j (List.ofFn (ic.fn k x₀))) := by
-    rw [← Finset.sum_range_sub, Finset.mul_sum, Finset.mul_sum,
-      show (m : ℝ) * C = ∑ _j ∈ Finset.range m, C by simp, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun j hj => ?_
-    have hj_lt : j < m := Finset.mem_range.mp hj
+  have hsum_step : 2 * ((G m true).toReal - (G 0 true).toReal) ≤
+      (m : ℝ) * C + (2 : ℝ) ^ (m + 1) * ∑ j ∈ Finset.range m, ic.hitProb x₀ (stepP j) := by
+    refine (Game.mul_succProbability_hybrid_sub_le_sum G m 2
+      (fun j => C + (2 : ℝ) ^ (m + 1) * ic.hitProb x₀ (stepP j)) fun j hj_lt => ?_).trans_eq
+      (by simp [Finset.sum_add_distrib, Finset.mul_sum])
     have hidx_lt : ic.l2Val k rVal + j < ic.h2Rows k := by omega
-    rw [show F (j + 1) = _ from dite_eq_left (Nat.succ_le_of_lt hidx_lt),
-      show F j = _ from dite_eq_left hidx_lt.le]
-    refine (ic.fiberHybrid_step_le himgLen x₀ pol rVal j hfits hj_lt hidx_lt).trans
+    rw [show G (j + 1) = _ from dite_eq_left (Nat.succ_le_of_lt hidx_lt),
+      show G j = _ from dite_eq_left hidx_lt.le]
+    exact (ic.fiberHybrid_step_le himgLen x₀ pol rVal j hfits hj_lt hidx_lt).trans
       (add_le_add le_rfl (mul_le_mul_of_nonneg_right
         (pow_le_pow_right₀ (by norm_num) (by omega)) ENNReal.toReal_nonneg))
   let runOff rV nOff := ProbComp.sampleDyadicIndex (ic.mActual k (ic.coreSeedLen k + nOff)) >>=
     fun j => ic.stepAuxInverter k rV nOff j (List.ofFn (ic.fn k x₀))
   let runR rV := ProbComp.sampleDyadicIndex (ic.coreSeedLen (k + 1)) >>= runOff rV
-  have h1a : ∑ j ∈ Finset.range m, ic.hitProb x₀
-      (ic.stepAuxInverter k rVal (n - ic.coreSeedLen k) j (List.ofFn (ic.fn k x₀))) ≤
-      (dyadicSize m : ℝ) * ic.hitProb x₀ (runOff rVal (n - ic.coreSeedLen k)) := by
-    simpa only [runOff, m, Nat.add_sub_of_le hfits] using
-      ic.sum_hitProb_le_dyadic x₀ m (Finset.range m) (Finset.range_mono (lt_dyadicSize m).le) _
+  have h1a := ic.sum_hitProb_le_dyadic x₀ m (Finset.range m)
+    (Finset.range_mono (lt_dyadicSize m).le) stepP
+  rw [show ProbComp.sampleDyadicIndex m >>= stepP = runOff rVal (n - ic.coreSeedLen k) by
+    simp [runOff, stepP, m, Nat.add_sub_of_le hfits]] at h1a
   have h1 := h1a.trans <| mul_le_mul_of_nonneg_left
     ((ic.hitProb_le_dyadic x₀ (ic.coreSeedLen (k + 1)) (n - ic.coreSeedLen k) (by omega)
         (runOff rVal)).trans
-      (mul_le_mul_of_nonneg_left
-        (ic.hitProb_le_dyadic x₀ (k + 1) rVal hr_le runR) (by positivity)))
+      (mul_le_mul_of_nonneg_left (ic.hitProb_le_dyadic x₀ (k + 1) rVal hr_le runR) (by positivity)))
     (by positivity)
-  rw [show F m = _ from dite_eq_left hm_le, show F 0 = _ from dite_eq_left (by omega)] at hsum_step
-  refine hsum_step.trans (add_le_add le_rfl ?_)
-  exact (mul_le_mul_of_nonneg_left h1 (by positivity)).trans_eq (by
-    change _ = _ * ic.hitProb x₀ (ProbComp.sampleDyadicIndex (k + 1) >>= runR)
-    ring)
+  rw [show G m = _ from dite_eq_left hm_le, show G 0 = _ from dite_eq_left (by omega)] at hsum_step
+  exact hsum_step.trans (add_le_add le_rfl <|
+    (mul_le_mul_of_nonneg_left h1 (by positivity)).trans_eq (by
+      change _ = _ * ic.hitProb x₀ (ProbComp.sampleDyadicIndex (k + 1) >>= runR)
+      ring))
 
 private theorem bucketHybrid_total_le {k n : ℕ}
     (himgLen : ∀ x, (ic.g x).length = ic.imgLen x.length)
@@ -520,9 +495,9 @@ private theorem bucketHybrid_total_le {k n : ℕ}
   let invX (x₀ : BitString k) : ℝ := ic.hitProb x₀ (ic.condInverter k (List.ofFn (ic.fn k x₀)))
   let W : ℝ := (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
     (dyadicSize (ic.coreSeedLen (k + 1)) : ℝ) * (dyadicSize (k + 1) : ℝ)
-  refine (two_mul_bind_sub_toReal_le side
+  refine (Game.mul_succProbability_bind_sub_le_affine side
     (fun x₀ => ic.fiberHybridAcceptDist x₀ pol n r.val m hm_le)
-    (fun x₀ => ic.fiberHybridAcceptDist x₀ pol n r.val 0 (by omega))
+    (fun x₀ => ic.fiberHybridAcceptDist x₀ pol n r.val 0 (by omega)) 2
     ((m : ℝ) * (1 / (GoldreichLevin.precision ic.deg k : ℝ) +
       2 * Real.sqrt (1 / (2 : ℝ) ^ (ic.d * Nat.log 2 k)))) W invX fun x₀ ha => ?_).trans ?_
   · have hx₀ := (PMF.mem_support_uniformOfFinset_iff hS x₀).mp ha
@@ -534,9 +509,9 @@ private theorem bucketHybrid_total_le {k n : ℕ}
   · refine add_le_add le_rfl ?_
     have hsucc : (Game.succProbability (ProbComp.eval (inversionGame ic.g ic.condInverter k)) : ℝ) =
         ∑ x₀ : BitString k, (PMF.uniformOfFintype (BitString k) x₀).toReal * invX x₀ := by
-      rw [Game.coe_succProbability]
-      simp only [pmf_norm, inversionGame, inversionExperiment, BitString.eval_sampleList,
-        BitString.uniformList, PMF.bind_apply_toReal, beq_eq_decide, invX, hitProb]
+      simp only [Game.coe_succProbability, pmf_norm, inversionGame, inversionExperiment,
+        BitString.eval_sampleList, BitString.uniformList, PMF.bind_apply_toReal, beq_eq_decide,
+        invX, hitProb]
       refine Finset.sum_congr rfl fun x₀ _ => ?_
       simp only [PMF.map, Function.comp_def, hitsFiber, ic.fn_ofFn himgLen x₀]
     rw [← Nat.cast_one (R := ℝ), ← Nat.cast_add]
@@ -611,19 +586,6 @@ private theorem bind_fiberHybridAcceptDist_top_eq
   rw [List.append_nil, wordHash_ofFn_prefix hm_le h2 x]
   rfl
 
-private theorem dist_bool_le_of_xor_sub_le (P₁ P₂ : PMF Bool) (B : ℝ)
-    (h : ∀ pol : Bool,
-      ((P₁.map (· ^^ pol)) true).toReal - ((P₂.map (· ^^ pol)) true).toReal ≤ B) :
-    dist P₁ P₂ ≤ B := by
-  rw [dist_bool, abs_sub_le_iff]
-  refine ⟨by
-    simpa only [Bool.xor_false, show (· : Bool → Bool) = id from rfl, PMF.map_id] using h false, ?_⟩
-  have htrue : (1 - (P₁ true).toReal) - (1 - (P₂ true).toReal) ≤ B := by
-    simpa only [Bool.xor_true, PMF.map_apply, tsum_fintype, Fintype.sum_bool, Bool.not_true,
-      Bool.not_false, Bool.true_eq_false, reduceIte, add_zero, zero_add,
-      PMF.toReal_false_eq_one_sub] using h true
-  linarith
-
 private theorem eval_bind_of_seeded (adversary : Distinguisher)
     (hlaw : ∀ (a : ℕ × List Bool) length,
       ic.cEval * ((encProd encUnary encBits a).length + 1) ^ ic.dEval ≤ length →
@@ -665,22 +627,23 @@ theorem dist_condSeedSet_uniform_le
         (dyadicSize (ic.coreSeedLen (k + 1)) : ℝ) * (dyadicSize (k + 1) : ℝ) * (k + 1 : ℝ) *
         (Game.succProbability (ProbComp.eval (inversionGame ic.g ic.condInverter k)) : ℝ) := by
   intro k m
-  have hreal : ((ic.condOut r hS n).bind fun y => ProbComp.eval (adversary n y)) =
-      ic.evalWith n (ic.condOut r hS n) := by
-    simpa only [GenCfg.condOut, PMF.map_comp] using ic.eval_bind_of_seeded adversary hlaw
-      (PMF.uniformOfFinset (ic.condSeedSet r n) (ic.condSeedSet_nonempty r hS n)) n
-      (ic.fullGen ∘ List.ofFn) fun _ => by grind
-  have hideal : ((BitString.uniformList (n + ic.γ * Nat.log 2 n)).bind
-      fun y => ProbComp.eval (adversary n y)) =
-      ic.evalWith n (BitString.uniformList (n + ic.γ * Nat.log 2 n)) :=
-    ic.eval_bind_of_seeded adversary hlaw _ n List.ofFn fun _ => List.length_ofFn
-  rw [hreal, hideal, Game.advantage_eq_nnDist, coe_nnDist]
-  refine dist_bool_le_of_xor_sub_le _ _ _ fun pol => ?_
+  have hreal := ic.eval_bind_of_seeded adversary hlaw
+    (PMF.uniformOfFinset (ic.condSeedSet r n) (ic.condSeedSet_nonempty r hS n)) n
+    (ic.fullGen ∘ List.ofFn) fun _ => by grind
+  rw [← PMF.map_comp] at hreal
+  have hideal := ic.eval_bind_of_seeded adversary hlaw
+    (PMF.uniformOfFintype (BitString (n + ic.γ * Nat.log 2 n))) n List.ofFn fun _ =>
+    List.length_ofFn
+  rw [show ic.condOut r hS n = _ from rfl, hreal,
+    show ((BitString.uniformList (n + ic.γ * Nat.log 2 n)).bind fun y =>
+      ProbComp.eval (adversary n y)) =
+        ic.evalWith n (BitString.uniformList (n + ic.γ * Nat.log 2 n)) from hideal]
+  refine Game.coe_advantage_le_of_xor_sub_le _ _ fun pol => ?_
   have hP₂ : (ic.evalWith n (BitString.uniformList (n + ic.γ * Nat.log 2 n))).map (· ^^ pol) =
       (ic.unifCoreDist k (r k).val).bind (ic.evalCore pol n (r k).val) := by
-    have hL : (n - ic.coreSeedLen k) + k * ic.imgLen k + ic.l1Val k (r k).val +
-        ic.h2Rows k * k + ic.l2Val k (r k).val + m = n + ic.γ * Nat.log 2 n := by grind
-    rw [← hL, BitString.uniformList_add, ← ic.unifCoreDist_bind_pad_append]
+    rw [show n + ic.γ * Nat.log 2 n = (n - ic.coreSeedLen k) + k * ic.imgLen k +
+        ic.l1Val k (r k).val + ic.h2Rows k * k + ic.l2Val k (r k).val + m by grind,
+      BitString.uniformList_add, ← ic.unifCoreDist_bind_pad_append]
     simp only [evalWith, pmf_norm, m]
     rfl
   let P₀ : PMF Bool :=
@@ -689,14 +652,14 @@ theorem dist_condSeedSet_uniform_le
   have hdist_core : (P₀ true).toReal -
       (((ic.evalWith n (BitString.uniformList (n + ic.γ * Nat.log 2 n))).map (· ^^ pol))
         true).toReal ≤
-      Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (ic.d * Nat.log 2 k)) := by
-    refine ((le_abs_self _).trans_eq (dist_bool P₀ _).symm).trans ?_
-    rw [show P₀ = (ic.coreLHLDist (r k) (hS k)).bind (ic.evalCore pol n (r k).val) from
-        ic.bind_fiberHybridAcceptDist_zero_eq .., hP₂]
-    exact (PMF.dist_bind_le _ _ _).trans
-      (ic.dist_coreLHLDist_unifCoreDist_le_of_gap (r k) (hS k) hdense hgap)
+      Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (ic.d * Nat.log 2 k)) :=
+    ((le_abs_self _).trans_eq (dist_bool P₀ _).symm).trans <| by
+      rw [show P₀ = _ from ic.bind_fiberHybridAcceptDist_zero_eq .., hP₂]
+      exact (PMF.dist_bind_le _ _ _).trans
+        (ic.dist_coreLHLDist_unifCoreDist_le_of_gap (r k) (hS k) hdense hgap)
   have hbucket := ic.bucketHybrid_total_le himgLen (r k) (hS k) hdense pol hfits hgap
     (ic.lt_coreSeedLen_param_succ n) hm_le
+  simp only [Game.coe_succProbability] at hbucket ⊢
   rw [← ic.bind_fiberHybridAcceptDist_top_eq r hS pol hfits hk_2d himgLen hm_le]
   linarith [show (m : ℝ) * (1 / (GoldreichLevin.precision ic.deg k : ℝ) +
       2 * Real.sqrt (1 / (2 : ℝ) ^ (ic.d * Nat.log 2 k))) =

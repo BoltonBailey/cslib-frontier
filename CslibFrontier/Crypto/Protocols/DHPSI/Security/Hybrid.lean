@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid.Oracle
 import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Game.HybridInterval
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -175,41 +178,35 @@ private theorem dhpsiSpecStage2_unified_eq_relate (F : DecodablePrimeOrderGroupF
             ((if isReal then a * st₁'.1 else cRand) • F.generator d))
           keep n d choice localExp st₁'.2 := by
   intro keep
-  let gOf (rw : List (List Bool)) := spec.buildGuessInput ⟨n, d, choice, localExp, keep, rw⟩
+  let gOf rw := spec.buildGuessInput ⟨n, d, choice, localExp, keep, rw⟩
+  let exO (b : ZMod (F.order d)) := dhpsiExactOracle F d (F.encode d (b • F.generator d)) idx
   let K (st' : ZMod (F.order d) × List DHPSIROEntry) : Game :=
     ((spec.randQueries choice).mapM (dhpsiExactRandWord F d (a • F.generator d)
       ((if isReal then a * st'.1 else cRand) • F.generator d) st'.2)).bind fun rw =>
-        (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d (st'.1 • F.generator d)) idx)
-          (spec.env.guess (gOf rw)) st'.2).map Prod.fst
-  trans ((ProbOracleComp.runWith (dhpsiUnifiedOracle F d idx)
-      (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁).bind fun res =>
-        (dhpsiRelate F d res.2).bind K)
-  · refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, st₂⟩ hm => ?_
-    have hi₂ := runWith_dhpsiUnifiedOracle_entryIdxInv F d idx _ st₁ hi₁ hm
-    trans (((spec.randQueries choice).mapM (dhpsiUnifiedRandWord F d isReal a cRand st₂)).bind
-        fun rw => (dhpsiRelate F d st₂).bind fun st' =>
-          (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d (st'.1 • F.generator d)) idx)
-            (spec.env.guess (gOf rw)) st'.2).map Prod.fst)
-    · exact congrArg (PMF.bind _) (funext fun rw =>
-        dhpsiSpecStage3_unified_eq_relate F spec d idx (gOf rw) hi₂)
-    · rw [PMF.bind_comm]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨b, st'⟩ hrel =>
-        congrArg (PMF.bind · _) (List.mapM_congr_left fun y _ =>
-          dhpsiUnifiedRandWord_eq_exactRandWord F d isReal a cRand hi₂ hrel y)
-  · have hsim := congrArg (PMF.bind · fun z => K z.2)
-      (runWith_dhpsiUnifiedOracle_to_exact_from F d idx
-        (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁ hi₁)
-    simpa only [dhpsiSpecStage23, Bind.bind, pmf_norm, Function.comp_def] using hsim
+        (ProbOracleComp.runWith (exO st'.1) (spec.env.guess (gOf rw)) st'.2).map Prod.fst
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun res => (dhpsiRelate F d res.2).bind K)
+    fun ⟨_, st₂⟩ hm => ?_).trans (by
+      simpa only [dhpsiSpecStage23, Bind.bind, pmf_norm, Function.comp_def] using
+        congrArg (PMF.bind · fun z => K z.2)
+          (runWith_dhpsiUnifiedOracle_to_exact_from F d idx
+            (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁ hi₁))
+  have hi₂ := runWith_dhpsiUnifiedOracle_entryIdxInv F d idx _ st₁ hi₁ hm
+  refine (congrArg (PMF.bind _) (funext fun rw =>
+      dhpsiSpecStage3_unified_eq_relate F spec d idx (gOf rw) hi₂)).trans ?_
+  rw [PMF.bind_comm]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ hrel =>
+    congrArg (PMF.bind · _) (List.mapM_congr_left fun y _ =>
+      dhpsiUnifiedRandWord_eq_exactRandWord F d isReal a cRand hi₂ hrel y)
 
 private theorem dhpsiSpecUnifiedGame_eq_dhpsiSpecIdxExact (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (spec : DHPSIHybridSpec F V) (isReal : Bool) (idx n : ℕ) (d : F.Desc) :
     dhpsiSpecUnifiedGame F spec isReal idx n d = dhpsiSpecIdxExact F spec isReal idx n d := by
-  have hinner : ∀ a cRand : ZMod (F.order d),
+  have hinner (a cRand : ZMod (F.order d)) :
       dhpsiSpecChronGame F spec (dhpsiUnifiedOracle F d idx)
         (dhpsiUnifiedRandWord F d isReal a cRand) (F.encode d (a • F.generator d)) n d =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
         dhpsiSpecIdxTripleGame F spec n d (a • F.generator d) (b • F.generator d)
-          ((if isReal then a * b else cRand) • F.generator d) idx := fun a cRand => by
+          ((if isReal then a * b else cRand) • F.generator d) idx := by
     let F_ex (b : ZMod (F.order d)) (res : (DHPSIChoice × List (List Bool × List Bool)) ×
         List DHPSIROEntry) : Game :=
       (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun localExp =>
@@ -219,44 +216,36 @@ private theorem dhpsiSpecUnifiedGame_eq_dhpsiSpecIdxExact (F : DecodablePrimeOrd
             ((if isReal then a * b else cRand) • F.generator d))
           (dhpsiBuildKeepEntries F d (F.encode d (a • F.generator d)) localExp
             (spec.keepQueries res.1.1) res.2) n d res.1.1 localExp res.2
-    trans ((ProbOracleComp.runWith (dhpsiUnifiedOracle F d idx)
-        (dhpsiSpecStage1 F spec n d) []).bind fun res =>
-          (dhpsiRelate F d res.2).bind fun st₁' => F_ex st₁'.1 (res.1, st₁'.2))
-    · refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨choice, _⟩, st₁⟩ hm => ?_
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun localExp => ?_)
-      have hrel_keep : ∀ st₁' ∈ (dhpsiRelate F d st₁).support,
-          dhpsiHasAtInKeep (spec.keepQueries choice) st₁'.2 =
-            dhpsiHasAtInKeep (spec.keepQueries choice) st₁ ∧
-          (dhpsiHasAtInKeep (spec.keepQueries choice) st₁ = false →
-            dhpsiBuildKeepEntries F d (F.encode d (a • F.generator d)) localExp
-              (spec.keepQueries choice) st₁'.2 =
-            dhpsiBuildKeepEntries F d (F.encode d (a • F.generator d)) localExp
-              (spec.keepQueries choice) st₁) := by
-        intro st₁' hrel
-        dsimp only [dhpsiRelate] at hrel
-        rcases hfat : st₁.find? (·.isAt) with _ | _ <;> rw [hfat] at hrel
-        · supp_cases hrel with ⟨_, rfl⟩
-          exact ⟨rfl, fun _ => rfl⟩
-        · supp_cases hrel
-          exact ⟨by simp, fun hkf =>
-            dhpsiBuildKeepEntries_map_maskAt F d _ localExp _ st₁ hkf⟩
-      by_cases hkeep : dhpsiHasAtInKeep (spec.keepQueries choice) st₁
-      · simp only [hkeep, ↓reduceIte]
-        exact ((Probability.PMF.bind_congr_on_support _ _ _ fun st₁' hr => by
-          simp [(hrel_keep st₁' hr).1, hkeep]).trans (PMF.bind_const _ _)).symm
-      · have hkf := Bool.eq_false_iff.mpr hkeep
-        simp only [hkf, Bool.false_eq_true, ↓reduceIte]
-        exact (dhpsiSpecStage2_unified_eq_relate F spec idx n d isReal a cRand choice localExp st₁
-          (runWith_dhpsiUnifiedOracle_entryIdxInv F d idx _ [] (dhpsiEntryIdxInv_nil idx) hm)).trans
-          (Probability.PMF.bind_congr_on_support _ _ _ fun st₁' hr => by
-            obtain ⟨h1, h2⟩ := hrel_keep st₁' hr
-            simp [h1, hkf, h2 hkf])
-    · have hsim := congrArg (PMF.bind · fun z => F_ex z.2.1 (z.1, z.2.2))
-        (runWith_dhpsiUnifiedOracle_to_exact_from F d idx (dhpsiSpecStage1 F spec n d) []
-          (dhpsiEntryIdxInv_nil idx))
-      simpa only [dhpsiRelate, List.find?_nil, dhpsiSpecChronGame, Bind.bind,
-        pmf_norm, Function.comp_def] using hsim
+    refine (Probability.PMF.bind_congr_on_support _ _
+        (fun res => (dhpsiRelate F d res.2).bind fun st₁' => F_ex st₁'.1 (res.1, st₁'.2))
+        fun ⟨⟨choice, _⟩, st₁⟩ hm => ?_).trans (by
+          simpa only [dhpsiRelate, List.find?_nil, dhpsiSpecChronGame, Bind.bind, pmf_norm,
+            Function.comp_def] using congrArg (PMF.bind · fun z => F_ex z.2.1 (z.1, z.2.2))
+            (runWith_dhpsiUnifiedOracle_to_exact_from F d idx (dhpsiSpecStage1 F spec n d) []
+              (dhpsiEntryIdxInv_nil idx)))
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun localExp => ?_)
+    have hrel_st : ∀ st₁' ∈ (dhpsiRelate F d st₁).support,
+        st₁'.2 = st₁ ∨ st₁'.2 = st₁.map dhpsiMaskAt := fun st₁' hrel => by
+      dsimp only [dhpsiRelate] at hrel
+      rcases hfat : st₁.find? (·.isAt) with _ | _ <;> rw [hfat] at hrel
+      · supp_cases hrel with ⟨_, rfl⟩
+        exact Or.inl rfl
+      · supp_cases hrel
+        exact Or.inr rfl
+    by_cases hkeep : dhpsiHasAtInKeep (spec.keepQueries choice) st₁
+    · simp only [hkeep, ↓reduceIte]
+      exact ((Probability.PMF.bind_congr_on_support _ _ _ fun st₁' hr => by
+        rcases hrel_st st₁' hr with hst | hst <;> simp [hst, hkeep]).trans
+          (PMF.bind_const _ _)).symm
+    · have hkf := Bool.eq_false_iff.mpr hkeep
+      simp only [hkf, Bool.false_eq_true, ↓reduceIte]
+      exact (dhpsiSpecStage2_unified_eq_relate F spec idx n d isReal a cRand choice localExp st₁
+        (runWith_dhpsiUnifiedOracle_entryIdxInv F d idx _ [] (dhpsiEntryIdxInv_nil idx) hm)).trans
+        (Probability.PMF.bind_congr_on_support _ _ _ fun st₁' hr => by
+          rcases hrel_st st₁' hr with hst | hst
+          · simp [hst, hkf]
+          · simp [hst, hkf, dhpsiBuildKeepEntries_map_maskAt F d _ localExp _ st₁ hkf])
   dsimp only [dhpsiSpecUnifiedGame, dhpsiSpecIdxExact, Bind.bind, Pure.pure]
   refine congrArg (PMF.bind _) (funext fun a => ?_)
   simp_rw [hinner a]
@@ -317,6 +306,15 @@ private theorem mem_map_query_of_erase_pairs {qs : List (List Bool)}
   rcases hmem with ⟨e, he, ⟨-, hqp⟩, _⟩
   exact hqp ▸ List.mem_map.mpr ⟨e, he, rfl⟩
 
+private theorem mem_support_runWith_ro_of_unified {F : DecodablePrimeOrderGroupFamily}
+    {α : Type} {d : F.Desc} {idx : ℕ} {p : FunctionOracleComp Unit α}
+    {st st' : List DHPSIROEntry} {r : α}
+    (hm : (r, st') ∈ (ProbOracleComp.runWith (dhpsiUnifiedOracle F d idx) p st).support) :
+    (r, dhpsiEraseEntries st') ∈
+      (ProbOracleComp.runWith (dhpsiROOracle F d) p (dhpsiEraseEntries st)).support := by
+  rw [← runWith_dhpsiUnifiedOracle_to_ro F d idx p st]
+  exact (PMF.mem_support_map_iff _ _ _).mpr ⟨(r, st'), hm, rfl⟩
+
 private theorem dhpsiStage1_unified_support_spec (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (spec : DHPSIHybridSpec F V) (idx n : ℕ) (d : F.Desc)
     {choice : DHPSIChoice} {hKeep : List (List Bool × List Bool)} {st₁ : List DHPSIROEntry}
@@ -328,28 +326,21 @@ private theorem dhpsiStage1_unified_support_spec (F : DecodablePrimeOrderGroupFa
         (q, ((dhpsiEraseEntries st₁).lookup ((), q)).getD []) := by
   obtain ⟨hi₁, hs₁, -⟩ := runWith_dhpsiUnifiedOracle_inv F d idx _ []
     (dhpsiEntryIdxInv_nil idx) (fun _ h => by cases h) hm
-  have hro : ((choice, hKeep), dhpsiEraseEntries st₁) ∈
-      (ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiSpecStage1 F spec n d) []).support := by
-    have hmap := runWith_dhpsiUnifiedOracle_to_ro F d idx (dhpsiSpecStage1 F spec n d) []
-    rw [show dhpsiEraseEntries [] = [] from rfl] at hmap
-    rw [← hmap]
-    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hm, rfl⟩
-  simp only [dhpsiSpecStage1, runWith_norm] at hro
+  have hro := mem_support_runWith_ro_of_unified hm
+  simp only [dhpsiEraseEntries, List.map_nil, dhpsiSpecStage1, runWith_norm] at hro
   supp_cases hro with ⟨p₀, hm₀, p₁, hm₁, ⟨rfl, rfl⟩, heq⟩
   have hro₀ := (dhpsiROInv_runWith F d (spec.env.choose n d) (dhpsiROInv_nil F d) hm₀).1
   obtain ⟨hro₁, _, hfst, hpairs⟩ := dhpsiQueryHashes_support_spec F d (spec.keepQueries p₀.1)
     hro₀ hm₁
-  rw [spec.hkeep_canon] at hfst
-  refine ⟨hi₁, hs₁, mem_map_query_of_erase_pairs hfst fun p hp => heq ▸ hpairs p hp, ?_⟩
-  rw [dhpsiQueryHashes_pairs_eq F d (spec.keepQueries p₀.1) hro₁
-    (by rw [spec.hkeep_canon]; exact hfst) hpairs, spec.hkeep_canon, ← heq]
+  have heq' : dhpsiEraseEntries st₁ = p₁.2 := heq
+  have hfst' : p₁.1.map Prod.fst = spec.keepQueries p₀.1 := spec.hkeep_canon p₀.1 ▸ hfst
+  refine ⟨hi₁, hs₁, mem_map_query_of_erase_pairs hfst' fun p hp => heq' ▸ hpairs p hp, ?_⟩
+  rw [dhpsiQueryHashes_pairs_eq F d (spec.keepQueries p₀.1) hro₁ hfst hpairs,
+    spec.hkeep_canon, heq']
   refine List.map_congr_left fun q hq => ?_
-  rcases List.mem_map.mp (hfst ▸ hq) with ⟨p, hp, rfl⟩
-  have hlookup : (dhpsiEraseEntries st₁).lookup ((), p.1) = some p.2 :=
-    heq ▸ (List.lookup_eq_some_iff_mem hro₁.1).mpr (hpairs p hp)
-  have henc := dhpsiCacheFunc_encode F d hro₁ (hpairs p hp)
-  rw [← heq] at henc
-  simp [hlookup, henc]
+  rcases List.mem_map.mp (hfst' ▸ hq) with ⟨p, hp, rfl⟩
+  simp [(List.lookup_eq_some_iff_mem hro₁.1).mpr (hpairs p hp),
+    dhpsiCacheFunc_encode F d hro₁ (hpairs p hp)]
 
 private theorem dhpsiStage2_unified_support_spec (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (spec : DHPSIHybridSpec F V) (idx : ℕ) (d : F.Desc)
@@ -360,21 +351,13 @@ private theorem dhpsiStage2_unified_support_spec (F : DecodablePrimeOrderGroupFa
     dhpsiEntryIdxInv idx st₂ ∧ dhpsiFullScalarInv F d st₂ ∧
       (∀ e ∈ st₁, e ∈ st₂) ∧ (∀ y ∈ spec.randQueries choice, y ∈ st₂.map DHPSIROEntry.query) := by
   obtain ⟨hi₂, hs₂, hsub⟩ := runWith_dhpsiUnifiedOracle_inv F d idx _ st₁ hi₁ hs₁ hm
-  have hro : (ps, dhpsiEraseEntries st₂) ∈ (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice))
-        (dhpsiEraseEntries st₁)).support := by
-    rw [← runWith_dhpsiUnifiedOracle_to_ro F d idx _ st₁]
-    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨(ps, st₂), hm, rfl⟩
   have hro₁ : dhpsiROInv F d (dhpsiEraseEntries st₁) := ⟨by
     simpa [dhpsiEraseEntries, List.map_map, Function.comp_def] using
       hi₁.1.map (f := fun q : List Bool => ((), q)) (fun _ _ h => by cases h; rfl),
-    fun p hp => by
-      rcases List.mem_map.mp hp with ⟨e, he, rfl⟩
-      exact ⟨(e.scalar : ZMod (F.order d)), hs₁ e he⟩⟩
+    fun p hp => by rcases List.mem_map.mp hp with ⟨e, he, rfl⟩; exact ⟨_, hs₁ e he⟩⟩
   obtain ⟨_, _, hfst, hpairs⟩ := dhpsiQueryHashes_support_spec F d (spec.randQueries choice)
-    hro₁ hro
-  rw [spec.hrand_canon] at hfst
-  exact ⟨hi₂, hs₂, hsub, mem_map_query_of_erase_pairs hfst hpairs⟩
+    hro₁ (mem_support_runWith_ro_of_unified hm)
+  exact ⟨hi₂, hs₂, hsub, mem_map_query_of_erase_pairs (spec.hrand_canon choice ▸ hfst) hpairs⟩
 
 private theorem dhpsiBuildKeepEntries_eq_hybridKeep (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (a : ZMod (F.order d)) (localExp : ℕ) (xs : List (List Bool))
@@ -388,16 +371,7 @@ private theorem dhpsiBuildKeepEntries_eq_hybridKeep (F : DecodablePrimeOrderGrou
   refine List.map_congr_left fun q hq => ?_
   obtain ⟨i, hi, hfind, _⟩ := dhpsiEntryIdxInv_find?_query_getElem (hmem q hq)
   have he := hs st[i] (List.getElem_mem hi)
-  have h1 : dhpsiBlindWord F d st[i].scalar (F.encode d (a • F.generator d)) =
-      dhpsiBlindWord F d a.val st[i].elemWord := by
-    rw [he, dhpsiBlindWord_encode, dhpsiBlindWord_encode, smul_smul, smul_smul,
-      ZMod.natCast_zmod_val, mul_comm]
-  have h2 : dhpsiBlindWord F d (localExp * st[i].scalar) (F.encode d (a • F.generator d)) =
-      dhpsiBlindWord F d (localExp * a.val) st[i].elemWord := by
-    rw [he, dhpsiBlindWord_encode, dhpsiBlindWord_encode, smul_smul, smul_smul]
-    push_cast
-    rw [ZMod.natCast_zmod_val, mul_right_comm]
-  simp [hfind, h1, h2]
+  simp [hfind, he, dhpsiBlindWord_encode, smul_smul, mul_comm, mul_assoc]
 
 private theorem dhpsiUnifiedRandWord_eq_hybrid_of_not_isAt (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (isReal : Bool) (a cRand : ZMod (F.order d)) {idx : ℕ} {st : List DHPSIROEntry}
@@ -455,6 +429,8 @@ private theorem dhpsiUnifiedRandWord_false_eq_hybridRandWord (F : DecodablePrime
         (List.getElem_mem hi₂) hs₁ hs₂]
   let target y := if y ∈ st.map DHPSIROEntry.query then
     dhpsiHybridRandWord F d a (dhpsiEraseEntries st) idx y else dhpsiUniformElem F d
+  have hfn {y} (hy : y ∉ st.map DHPSIROEntry.query) : dhpsiFindEntry st y = none :=
+    List.find?_eq_none.mpr fun e he hq => hy (List.mem_map.mpr ⟨e, he, beq_iff_eq.mp hq⟩)
   refine (bind_mapM_single_special (PMF.uniformOfFintype (ZMod (F.order d))) sp
       (fun cRand y => dhpsiUnifiedRandWord F d false a cRand st y) target
       (fun s => F.encode d (s • F.generator d)) (fun y hy_sp _ => ?_) (fun y hy_sp => ?_)
@@ -462,24 +438,18 @@ private theorem dhpsiUnifiedRandWord_false_eq_hybridRandWord (F : DecodablePrime
   · by_cases hy : y ∈ st.map DHPSIROEntry.query
     · simp only [target, hy, ↓reduceIte]
       exact dhpsiUnifiedRandWord_eq_hybrid_of_not_isAt F d false a _ hi hs hy hy_sp
-    · have hfn : dhpsiFindEntry st y = none := List.find?_eq_none.mpr fun e he hq =>
-        hy (List.mem_map.mpr ⟨e, he, beq_iff_eq.mp hq⟩)
-      simp only [dhpsiUnifiedRandWord, dhpsiEntryRandWord, target, hfn, Option.isSome_none,
-        Bool.false_eq_true, ↓reduceIte, hy]
-  · have hy : y ∈ st.map DHPSIROEntry.query := by_contra fun hy_n => by
-      have hf : dhpsiFindEntry st y = none := List.find?_eq_none.mpr fun e he hq =>
-        hy_n (List.mem_map.mpr ⟨e, he, beq_iff_eq.mp hq⟩)
-      simp [sp, dhpsiEntryD, hf] at hy_sp
+    · simp only [dhpsiUnifiedRandWord, dhpsiEntryRandWord, target, hy, ↓reduceIte, hfn hy,
+        Option.isSome_none, Bool.false_eq_true]
+  · have hy : y ∈ st.map DHPSIROEntry.query :=
+      by_contra fun hy_n => by simp [sp, dhpsiEntryD, hfn hy_n] at hy_sp
     obtain ⟨i, hi_lt, hfind, hq_eq⟩ := dhpsiEntryIdxInv_find?_query_getElem hy
-    have hrank := hq_eq ▸ dhpsiQueryRank_eraseEntries_getElem hi hi_lt
     have ha : st[i].isAt = true := by simpa [sp, dhpsiEntryD, hfind] using hy_sp
     have hb' : st[i].isBefore = false := Bool.eq_false_iff.mpr fun h => by
-      have := dhpsiEntryIdxInv_isBefore_not_isAt hi (List.getElem_mem hi_lt) h
-      rw [ha] at this
-      cases this
-    have heq_idx : st.length - 1 - i = idx := of_decide_eq_true ((hi.2 i hi_lt).1.symm.trans ha)
+      have := dhpsiEntryIdxInv_isBefore_not_isAt hi (List.getElem_mem hi_lt) h; simp_all
     exact ⟨fun _ => by simp [dhpsiUnifiedRandWord, dhpsiEntryRandWord, dhpsiEntryD, hfind, hb', ha],
-      by dsimp only [target]; simp [hy, dhpsiHybridRandWord, hrank, heq_idx]⟩
+      by dsimp only [target]; simp [hy, dhpsiHybridRandWord,
+        hq_eq ▸ dhpsiQueryRank_eraseEntries_getElem hi hi_lt,
+        of_decide_eq_true ((hi.2 i hi_lt).1.symm.trans ha)]⟩
 
 private theorem dhpsiHybridRandWord_idx_eq_succ_of_hasAtInKeep (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (spec : DHPSIHybridSpec F V) (d : F.Desc) (a : ZMod (F.order d))
@@ -491,22 +461,16 @@ private theorem dhpsiHybridRandWord_idx_eq_succ_of_hasAtInKeep (F : DecodablePri
     {y : List Bool} (hy : y ∈ spec.randQueries choice) :
     dhpsiHybridRandWord F d a (dhpsiEraseEntries st₂) (idx + 1) y =
       dhpsiHybridRandWord F d a (dhpsiEraseEntries st₂) idx y := by
-  unfold dhpsiHasAtInKeep at hkeep
   rcases List.any_eq_true.mp hkeep with ⟨q, hq_mem, hq_at⟩
   obtain ⟨i₀, hi₀, hf₀, hq₀⟩ := dhpsiEntryIdxInv_find?_query_getElem (hmem_keep q hq_mem)
-  have heq₀ : (st₁[i₀]).isAt = true := by simpa [dhpsiEntryD, hf₀] using hq_at
   obtain ⟨i₁, hi₁, h_eq₁⟩ := List.mem_iff_getElem.mp (hsub st₁[i₀] (List.getElem_mem hi₀))
-  have hpos₀ : st₂.length - 1 - i₁ = idx :=
-    of_decide_eq_true ((hi₂.2 i₁ hi₁).1.symm.trans (h_eq₁ ▸ heq₀))
+  have hpos₀ : st₂.length - 1 - i₁ = idx := of_decide_eq_true
+    ((hi₂.2 i₁ hi₁).1.symm.trans (h_eq₁ ▸ by simpa [dhpsiEntryD, hf₀] using hq_at))
   obtain ⟨j, hj, _, hqj⟩ := dhpsiEntryIdxInv_find?_query_getElem (hmem_rand y hy)
-  have hrank := hqj ▸ dhpsiQueryRank_eraseEntries_getElem hi₂ hj
-  have hneq_ji : j ≠ i₁ := fun h => by
-    subst h
-    exact spec.hdisjoint choice q hq_mem (by
-      rw [← hq₀, ← h_eq₁, hqj]
-      exact hy)
+  have hneq_ji : j ≠ i₁ := fun h =>
+    spec.hdisjoint choice q hq_mem (hq₀ ▸ h_eq₁ ▸ h ▸ hqj.symm ▸ hy)
   have hneq_rank : dhpsiQueryRank (dhpsiEraseEntries st₂) y ≠ idx := by
-    rw [hrank]
+    rw [← hqj, dhpsiQueryRank_eraseEntries_getElem hi₂ hj]
     omega
   dsimp only [dhpsiHybridRandWord]
   simp [show (dhpsiQueryRank (dhpsiEraseEntries st₂) y < idx + 1) ↔
@@ -535,37 +499,13 @@ private theorem dhpsiHybridGame_eq_unified (F : DecodablePrimeOrderGroupFamily) 
   rw [← runWith_dhpsiUnifiedOracle_to_ro F d idx _ st₂]
   simp [pmf_norm, Function.comp_def]
 
-private theorem sub_apply_true_toReal_bind {α : Type} (p : PMF α) (f₁ f₂ : α → Game) :
-    ((p.bind f₁) true).toReal - ((p.bind f₂) true).toReal =
-      ∑' x, (p x).toReal * ((f₁ x true).toReal - (f₂ x true).toReal) := by
-  have hsum : ∀ f : α → Game, Summable fun x => (p x).toReal * (f x true).toReal := fun f =>
-    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (by
-        simpa only [ENNReal.toReal_one] using
-          ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)))
-      (Probability.PMF.summable_toReal p)
-  rw [Probability.PMF.bind_apply_toReal_tsum, Probability.PMF.bind_apply_toReal_tsum,
-    ← (hsum f₁).tsum_sub (hsum f₂)]
-  exact tsum_congr fun _ => by ring
-
-private theorem sub_apply_true_toReal_bind_congr {α : Type} (p : PMF α) (f₁ f₂ g₁ g₂ : α → Game)
-    (h : ∀ x ∈ p.support,
-      (f₁ x true).toReal - (f₂ x true).toReal = (g₁ x true).toReal - (g₂ x true).toReal) :
-    ((p.bind f₁) true).toReal - ((p.bind f₂) true).toReal =
-      ((p.bind g₁) true).toReal - ((p.bind g₂) true).toReal := by
-  rw [sub_apply_true_toReal_bind, sub_apply_true_toReal_bind]
-  refine tsum_congr fun x => ?_
-  by_cases hx : x ∈ p.support
-  · rw [h x hx]
-  · simp [show p x = 0 by simpa [PMF.mem_support_iff] using hx]
-
 private theorem dhpsiSpecUnifiedGame_diff_eq_hybrid (F : DecodablePrimeOrderGroupFamily)
     {V : Type} (spec : DHPSIHybridSpec F V) (idx n : ℕ) (d : F.Desc) :
     ((dhpsiSpecUnifiedGame F spec true idx n d true).toReal -
         (dhpsiSpecUnifiedGame F spec false idx n d true).toReal) =
       ((dhpsiHybridGame F spec (idx + 1) n d true).toReal -
         (dhpsiHybridGame F spec idx n d true).toReal) := by
-  have hcRand : ∀ isReal, dhpsiSpecUnifiedGame F spec isReal idx n d =
+  have hcRand (isReal : Bool) : dhpsiSpecUnifiedGame F spec isReal idx n d =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
         (ProbOracleComp.runWith (dhpsiUnifiedOracle F d idx) (dhpsiSpecStage1 F spec n d) []).bind
           fun ((choice, _), st₁) => (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun localExp =>
@@ -574,15 +514,15 @@ private theorem dhpsiSpecUnifiedGame_diff_eq_hybrid (F : DecodablePrimeOrderGrou
               else dhpsiSpecStage23 F spec (dhpsiUnifiedOracle F d idx)
                 (dhpsiUnifiedRandWord F d isReal a cRand)
                 (dhpsiBuildKeepEntries F d (F.encode d (a • F.generator d)) localExp
-                  (spec.keepQueries choice) st₁) n d choice localExp st₁ := fun isReal => by
+                  (spec.keepQueries choice) st₁) n d choice localExp st₁ := by
     dsimp only [dhpsiSpecUnifiedGame, dhpsiSpecChronGame, Bind.bind, Pure.pure]
     pmf_swap
   rw [hcRand true, hcRand false, dhpsiHybridGame_eq_unified F spec (idx + 1) idx n d,
     dhpsiHybridGame_eq_unified F spec idx idx n d]
   dsimp only [Bind.bind, Pure.pure]
-  refine sub_apply_true_toReal_bind_congr _ _ _ _ _ fun a _ =>
-    sub_apply_true_toReal_bind_congr _ _ _ _ _ fun ⟨⟨choice, hKeep⟩, st₁⟩ hm₁ =>
-      sub_apply_true_toReal_bind_congr _ _ _ _ _ fun localExp _ => ?_
+  refine Game.succProbability_bind_sub_congr _ _ _ _ _ fun a _ =>
+    Game.succProbability_bind_sub_congr _ _ _ _ _ fun ⟨⟨choice, hKeep⟩, st₁⟩ hm₁ =>
+      Game.succProbability_bind_sub_congr _ _ _ _ _ fun localExp _ => ?_
   obtain ⟨hi₁, hs₁, hmem_k, hkeep_eq⟩ := dhpsiStage1_unified_support_spec F spec idx n d hm₁
   let stgH (lim : ℕ) := dhpsiSpecStage23 F spec (dhpsiUnifiedOracle F d idx)
     (fun st₂ => dhpsiHybridRandWord F d a (dhpsiEraseEntries st₂) lim)
@@ -596,17 +536,17 @@ private theorem dhpsiSpecUnifiedGame_diff_eq_hybrid (F : DecodablePrimeOrderGrou
         exact congrArg (PMF.bind · _) (List.mapM_congr_left fun y hy =>
           dhpsiHybridRandWord_idx_eq_succ_of_hasAtInKeep F spec d a choice hi₂ hsub hkeep
             hmem_k hmem_r hy)
-    change (0 : ℝ) = (stgH (idx + 1) true).toReal - (stgH idx true).toReal
+    change (0 : ℝ) = (Game.succProbability (stgH (idx + 1)) : ℝ) - Game.succProbability (stgH idx)
     rw [heq, sub_self]
   · simp only [hkeep, Bool.false_eq_true, ↓reduceIte]
     have hkt := dhpsiBuildKeepEntries_eq_hybridKeep F d a localExp (spec.keepQueries choice)
       hs₁ hmem_k hkeep_eq
-    have hSide : ∀ b : Bool, ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun cRand =>
+    have hSide (b : Bool) : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun cRand =>
         dhpsiSpecStage23 F spec (dhpsiUnifiedOracle F d idx)
           (dhpsiUnifiedRandWord F d b a cRand)
           (dhpsiBuildKeepEntries F d (F.encode d (a • F.generator d)) localExp
             (spec.keepQueries choice) st₁) n d choice localExp st₁) =
-        stgH (if b then idx + 1 else idx) := fun b => by
+        stgH (if b then idx + 1 else idx) := by
       rw [hkt]
       dsimp only [stgH, dhpsiSpecStage23, Bind.bind]
       rw [PMF.bind_comm]
@@ -623,43 +563,6 @@ private theorem dhpsiSpecUnifiedGame_diff_eq_hybrid (F : DecodablePrimeOrderGrou
               (hmem_r y hy)))).trans (PMF.bind_const _ _)
     rw [hSide true, hSide false]
     rfl
-
-private theorem advantage_setup_hybrid_le (F : DecodablePrimeOrderGroupFamily) {V : Type}
-    (spec : DHPSIHybridSpec F V) (setup : ℕ → PMF F.Desc) (M n : ℕ) [NeZero M] :
-    Game.advantage ((setup n).bind (dhpsiHybridGame F spec M n))
-        ((setup n).bind (dhpsiHybridGame F spec 0 n)) =
-      (M : ℝ≥0) * Game.advantage
-        ((setup n).bind fun d => (PMF.uniformOfFintype (Fin M)).bind fun i =>
-          dhpsiSpecIdxExact F spec true i.val n d)
-        ((setup n).bind fun d => (PMF.uniformOfFintype (Fin M)).bind fun i =>
-          dhpsiSpecIdxExact F spec false i.val n d) := by
-  have htel : ∀ d, ((dhpsiHybridGame F spec M n d true).toReal -
-      (dhpsiHybridGame F spec 0 n d true).toReal) =
-      (M : ℝ) * ((((PMF.uniformOfFintype (Fin M)).bind fun i =>
-        dhpsiSpecIdxExact F spec true i.val n d) true).toReal -
-        (((PMF.uniformOfFintype (Fin M)).bind fun i =>
-          dhpsiSpecIdxExact F spec false i.val n d) true).toReal) := fun d => by
-    have hred := Game.succProbability_hybrid_reduction
-      (fun k => dhpsiHybridGame F spec k n d)
-      (fun k => dhpsiSpecIdxExact F spec false k n d)
-      (fun k => dhpsiSpecIdxExact F spec true k n d) M M le_rfl 1 fun i _ => by
-        simp only [Game.coe_succProbability, one_mul,
-          ← dhpsiSpecUnifiedGame_eq_dhpsiSpecIdxExact]
-        linarith [dhpsiSpecUnifiedGame_diff_eq_hybrid F spec i n d]
-    simp only [Fin.is_lt, ↓reduceIte, mul_one, Game.coe_succProbability] at hred
-    linarith
-  apply NNReal.eq
-  rw [Game.coe_advantage, NNReal.coe_mul, Game.coe_advantage, NNReal.coe_natCast,
-    ← abs_of_nonneg (Nat.cast_nonneg M : (0 : ℝ) ≤ M), ← abs_mul]
-  congr 1
-  change (((setup n).bind (dhpsiHybridGame F spec M n) true).toReal -
-      ((setup n).bind (dhpsiHybridGame F spec 0 n) true).toReal) =
-    (M : ℝ) * ((((setup n).bind fun d => (PMF.uniformOfFintype (Fin M)).bind fun i =>
-        dhpsiSpecIdxExact F spec true i.val n d) true).toReal -
-      (((setup n).bind fun d => (PMF.uniformOfFintype (Fin M)).bind fun i =>
-        dhpsiSpecIdxExact F spec false i.val n d) true).toReal)
-  rw [sub_apply_true_toReal_bind, sub_apply_true_toReal_bind, ← tsum_mul_left]
-  exact tsum_congr fun d => by rw [← mul_assoc, mul_comm (M : ℝ), mul_assoc, htel d]
 
 /-! ### Top and bottom endpoint characterizations -/
 
@@ -701,19 +604,6 @@ theorem dhpsiHybridGame_top_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
     simp [dhpsiHybridRandWord, hlt]
   rw [hmap, PMF.pure_bind]
 
-private theorem list_mapM_const_eq_iid {α β : Type} (xs : List α) (μ : PMF β) :
-    xs.mapM (fun _ => μ) = (PMF.iid μ xs.length).map List.ofFn := by
-  induction xs with
-  | nil => simp [PMF.iid, Pure.pure]
-  | cons x xs ih =>
-    simp only [List.mapM_cons, List.length_cons, PMF.iid, Bind.bind, Pure.pure, ih,
-      PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind μ) (funext fun b => ?_)
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    congr 1
-    funext f
-    simp [Function.comp_def, List.ofFn_succ]
-
 /-- At threshold `0`, `dhpsiHybridGame` discards the Stage-2 `randQueries` calls and samples
 `|randQueries|` independent uniform encoded group elements. -/
 theorem dhpsiHybridGame_bot_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
@@ -732,11 +622,10 @@ theorem dhpsiHybridGame_bot_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
   dsimp only [dhpsiHybridGame, dhpsiSpecStage23, Bind.bind, Pure.pure]
   peel_binds a st1 localExp
   rcases st1 with ⟨⟨choice, hKeep⟩, st₁⟩
-  have hmap : ∀ st₂, (spec.randQueries choice).mapM (dhpsiHybridRandWord F d a st₂ 0) =
-      (PMF.iid (dhpsiUniformElem F d) (spec.randQueries choice).length).map List.ofFn :=
-    fun st₂ => by
+  have hmap (st₂ : _) : (spec.randQueries choice).mapM (dhpsiHybridRandWord F d a st₂ 0) =
+      (PMF.iid (dhpsiUniformElem F d) (spec.randQueries choice).length).map List.ofFn := by
     rw [show dhpsiHybridRandWord F d a st₂ 0 = fun _ => dhpsiUniformElem F d from funext fun _ => by
-      simp [dhpsiHybridRandWord], list_mapM_const_eq_iid]
+      simp [dhpsiHybridRandWord], Game.mapM_const_eq_iid]
   simp_rw [hmap]
   rw [PMF.bind_comm]
   exact congrArg (PMF.bind _) (funext fun _ => Cslib.RandomOracle.runWith_memoize_discard_prog _
@@ -754,38 +643,6 @@ private def DHPSIGuessQueryBounded (F : DecodablePrimeOrderGroupFamily) {V : Typ
     (spec.env.guess (spec.buildGuessInput ⟨n, d, choice, localExp,
       dhpsiBuildKeepEntries F d (F.encode d u) localExp (spec.keepQueries choice) st₁,
       randWords⟩)).IsQueryBounded q_g
-
-private theorem advantage_bind_sampleModIndex_fin_le (n M : ℕ) [NeZero M] (k : ℕ → Game) :
-    Game.advantage
-      ((ProbComp.eval (ProbComp.sampleModIndex (n + (encNat M).length) M)).bind k)
-      ((PMF.uniformOfFintype (Fin M)).bind fun i => k i.val) ≤ 1 / 2 ^ n := by
-  rw [ProbComp.sampleModIndex_eq_sampleModNat _ (NeZero.pos M)]
-  have hcast : ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat M).length) M)).map
-      (Nat.cast : ℕ → ZMod M)).bind (fun x : ZMod M => k x.val) =
-      (ProbComp.eval (ProbComp.sampleModNat (n + (encNat M).length) M)).bind k := by
-    rw [ProbComp.eval_sampleModNat, PMF.map_comp, PMF.bind_map, PMF.bind_map]
-    exact congrArg (PMF.bind _) (funext fun _ => by simp [Function.comp_def, ZMod.val_natCast])
-  let e : ZMod M ≃ Fin M :=
-    { toFun := fun x => ⟨x.val, ZMod.val_lt x⟩
-      invFun := fun x => x.val
-      left_inv := ZMod.natCast_zmod_val
-      right_inv := fun x => Fin.ext (ZMod.val_natCast_of_lt x.isLt) }
-  have hu : (PMF.uniformOfFintype (ZMod M)).bind (fun x : ZMod M => k x.val) =
-      (PMF.uniformOfFintype (Fin M)).bind fun i => k i.val := by
-    change (PMF.uniformOfFintype (ZMod M)).bind ((fun i : Fin M => k i.val) ∘ e) = _
-    rw [← PMF.bind_map, Probability.PMF.uniformOfFintype_map_equiv e]
-  have hord_le : (M : ℝ) ≤ 2 ^ (encNat M).length := by
-    exact_mod_cast (by
-      simpa only [encNat_apply, ← Nat.size_eq_bits_len] using (Nat.lt_size_self M).le)
-  have hdist : dist ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat M).length) M)).map
-      (Nat.cast : ℕ → ZMod M)) (PMF.uniformOfFintype (ZMod M)) ≤ 1 / 2 ^ n :=
-    (ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans <|
-      (show (M : ℝ) / 2 ^ (n + (encNat M).length) = ((M : ℝ) / 2 ^ (encNat M).length) / 2 ^ n by
-        rw [pow_add]
-        ring) ▸ div_le_div_of_nonneg_right
-        ((div_le_one (by positivity)).mpr hord_le) (by positivity)
-  rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist, ← hcast, ← hu]
-  exact (PMF.dist_bind_le _ _ _).trans (hdist.trans_eq (by simp))
 
 private theorem advantage_bind_dhpsiExactRandWord_le (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (u w : F.Carrier d) (st : List DHPSIROEntry)
@@ -812,21 +669,11 @@ private theorem advantage_bind_dhpsiExactRandWords_le (F : DecodablePrimeOrderGr
     Game.advantage
       ((ProbComp.eval (ys.mapM (dhpsiBuildRandWord F n d (F.encode d u) (F.encode d w) st))).bind k)
       ((ys.mapM (dhpsiExactRandWord F d u w st)).bind k) ≤ (ys.length : ℝ≥0) / 2 ^ n := by
-  induction ys generalizing k with
-  | nil => simp [PMF.pure_bind]
-  | cons y ys ih =>
-    simp only [List.mapM_cons, List.length_cons]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    simp only [Bind.bind, Pure.pure, PMF.bind_bind, PMF.pure_bind]
-    let mid : Game := (ProbComp.eval (dhpsiBuildRandWord F n d (F.encode d u) (F.encode d w)
-      st y)).bind fun a => (ys.mapM (dhpsiExactRandWord F d u w st)).bind fun as => k (a :: as)
-    have hA : Game.advantage _ mid ≤ (ys.length : ℝ≥0) / 2 ^ n :=
-      Game.advantage_bind_le_nnreal _ _ _ fun a => ih fun as => k (a :: as)
-    have hB : Game.advantage mid _ ≤ 1 / 2 ^ n :=
-      advantage_bind_dhpsiExactRandWord_le F n d u w st y fun a =>
-        (ys.mapM (dhpsiExactRandWord F d u w st)).bind fun as => k (a :: as)
-    exact ((Game.advantage_triangle _ mid _).trans (add_le_add hA hB)).trans_eq
-      (by rw [← add_div, Nat.cast_add_one])
+  rw [ProbComp.eval_mapM]
+  simpa only [Function.comp_def, mul_one_div] using Game.advantage_bind_mapM_le ys
+    (fun y => ProbComp.eval (dhpsiBuildRandWord F n d (F.encode d u) (F.encode d w) st y))
+    (dhpsiExactRandWord F d u w st) k (ε := 1 / 2 ^ n)
+    fun y _ k' => advantage_bind_dhpsiExactRandWord_le F n d u w st y k'
 
 private theorem runWith_dhpsiExactOracle_pptInv (F : DecodablePrimeOrderGroupFamily)
     (caller : DHPSIROCaller F.Desc) {α : Type} (p : FunctionOracleComp Unit α)
@@ -902,27 +749,20 @@ private theorem dhpsiSpecAfterStage1_advantage_le (F : DecodablePrimeOrderGroupF
     let caller : DHPSIROCaller F.Desc := ⟨n, d, F.encode d v, idx⟩
     let keepEntries := dhpsiBuildKeepEntries F d (F.encode d u) localExp
       (spec.keepQueries choice) st₁
+    let guessProg (rws : List (List Bool)) :=
+      spec.env.guess (spec.buildGuessInput ⟨n, d, choice, localExp, keepEntries, rws⟩)
+    let kGuessPPT (st₂ : List DHPSIROEntry) (rws : List (List Bool)) : Game :=
+      (ProbComp.eval (((guessProg rws).runState (dhpsiPPTOracle F caller)).run
+        (dhpsiGuardSt F caller st₂))).bind fun a => PMF.pure a.1
+    let stg2Exact := ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
+      (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁
     let K_mid1 (res : List (List Bool × List Bool) × List DHPSIROEntry) :=
       (ProbComp.eval ((spec.randQueries choice).mapM
-        (dhpsiBuildRandWord F n d (F.encode d u) (F.encode d w) res.2))).bind fun randWords =>
-          (ProbComp.eval (((spec.env.guess (spec.buildGuessInput
-            ⟨n, d, choice, localExp, keepEntries, randWords⟩)).runState
-              (dhpsiPPTOracle F caller)).run (dhpsiGuardSt F caller res.2))).bind
-            fun a => PMF.pure a.1
-    let K_mid2 (st₂ : List DHPSIROEntry) :=
-      ((spec.randQueries choice).mapM (dhpsiExactRandWord F d u w st₂)).bind fun randWords =>
-        (ProbComp.eval (((spec.env.guess (spec.buildGuessInput
-          ⟨n, d, choice, localExp, keepEntries, randWords⟩)).runState
-            (dhpsiPPTOracle F caller)).run (dhpsiGuardSt F caller st₂))).bind
-          fun a => PMF.pure a.1
-    let G1 := (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
-      (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁).bind K_mid1
-    let G2 := (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
-      (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁).bind
-        fun res => K_mid2 res.2
-    have h1 : Game.advantage
-        ((ProbComp.eval (((dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)).runState
-          (dhpsiPPTOracle F caller)).run st₁)).bind K_mid1) G1 ≤ (q_c : ℝ≥0) / 2 ^ n :=
+        (dhpsiBuildRandWord F n d (F.encode d u) (F.encode d w) res.2))).bind (kGuessPPT res.2)
+    let G1 := stg2Exact.bind K_mid1
+    let G2 := stg2Exact.bind fun res =>
+      ((spec.randQueries choice).mapM (dhpsiExactRandWord F d u w res.2)).bind (kGuessPPT res.2)
+    have h1 : Game.advantage _ G1 ≤ (q_c : ℝ≥0) / 2 ^ n :=
       (advantage_runState_dhpsiPPTOracle_le F n d (F.encode d v) idx _
         (spec.hrand_canon choice ▸ dhpsiQueryHashes_isQueryBounded _ _) st₁ K_mid1).trans
         (by gcongr)
@@ -930,16 +770,14 @@ private theorem dhpsiSpecAfterStage1_advantage_le (F : DecodablePrimeOrderGroupF
       Game.advantage_bind_le_nnreal _ _ _ fun ⟨_, st₂⟩ =>
         (advantage_bind_dhpsiExactRandWords_le F n d u w st₂ _ _).trans (by gcongr)
     have h3 : Game.advantage G2
-        ((ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
-          (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁).bind fun res =>
-          ((spec.randQueries choice).mapM (dhpsiExactRandWord F d u w res.2)).bind fun randWords =>
+        (stg2Exact.bind fun res =>
+          ((spec.randQueries choice).mapM (dhpsiExactRandWord F d u w res.2)).bind fun rws =>
             (ProbOracleComp.runWith (dhpsiExactOracle F d (F.encode d v) idx)
-              (spec.env.guess (spec.buildGuessInput
-                ⟨n, d, choice, localExp, keepEntries, randWords⟩)) res.2).map Prod.fst) ≤
-        (q_g : ℝ≥0) / 2 ^ n :=
+              (guessProg rws) res.2).map Prod.fst) ≤ (q_g : ℝ≥0) / 2 ^ n :=
       Game.advantage_bind_le_of_support _ _ _ fun ⟨ps, st₂⟩ hm₂ =>
         Game.advantage_bind_le_of_support _ _ _ fun randWords hrw => by
           have hi₂ := runWith_dhpsiExactOracle_pptInv F caller _ st₁ hi₁ hm₂
+          dsimp only [kGuessPPT, guessProg]
           simp only [dhpsiGuardSt_of_inv F _ _ hi₂, ← PMF.bind_pure_comp]
           exact advantage_runState_dhpsiPPTOracle_le F n d (F.encode d v) idx _
             (hg_bound (ps, st₂) hm₂ randWords hrw) st₂ fun res => PMF.pure res.1
@@ -961,10 +799,16 @@ private theorem dhpsiSpecToDDH_triple_advantage_le (F : DecodablePrimeOrderGroup
     let localExp ← F.sampleNonzeroExp n d
     dhpsiSpecAfterStage1 F spec
       ⟨n, d, F.encode d u, F.encode d v, F.encode d w, idx, choice, localExp, st₁⟩
-  have hidx := advantage_bind_sampleModIndex_fin_le n (Q n) runAt
-  have hfin : Game.advantage ((PMF.uniformOfFintype (Fin (Q n))).bind fun i => runAt i.val)
+  have hidx : Game.advantage
+      ((ProbComp.eval (ProbComp.sampleModIndex (n + (encNat (Q n)).length) (Q n))).bind runAt)
+      ((PMF.uniformOfFintype (Fin (Q n))).bind fun i => runAt i.val) ≤ 1 / 2 ^ n := by
+    rw [ProbComp.sampleModIndex_eq_sampleModNat _ (NeZero.pos (Q n)),
+      Probability.PMF.uniformOfFintype_fin_bind]
+    exact Game.advantage_sampleModNat_zmod_le (Q n) n runAt
+  have hbind : Game.advantage ((PMF.uniformOfFintype (Fin (Q n))).bind fun i => runAt i.val)
       ((PMF.uniformOfFintype (Fin (Q n))).bind fun i =>
-        dhpsiSpecIdxTripleGame F spec n d u v w i.val) ≤ (q1 + q_c + q_c + q_g : ℝ≥0) / 2 ^ n := by
+        dhpsiSpecIdxTripleGame F spec n d u v w i.val) ≤
+      (q1 + q_c + q_c + q_g : ℝ≥0) / 2 ^ n := by
     refine Game.advantage_bind_le_nnreal _ _ _ fun i => ?_
     dsimp only [runAt]
     simp only [ProbComp.eval_bind]
@@ -976,7 +820,7 @@ private theorem dhpsiSpecToDDH_triple_advantage_le (F : DecodablePrimeOrderGroup
       (dhpsiSpecStage1 F spec n d) []).bind kAfter
     have hs1 := advantage_runState_dhpsiPPTOracle_le F n d (F.encode d v) i.val
       (dhpsiSpecStage1 F spec n d) hb.1 [] kAfter
-    have hafter : Game.advantage Gmid (dhpsiSpecIdxTripleGame F spec n d u v w i.val) ≤
+    have hs2 : Game.advantage Gmid (dhpsiSpecIdxTripleGame F spec n d u v w i.val) ≤
         (q_c + q_c + q_g : ℝ≥0) / 2 ^ n := by
       dsimp only [Gmid, kAfter, dhpsiSpecIdxTripleGame, dhpsiSpecChronGame, Bind.bind]
       peel_binds res localExp
@@ -986,8 +830,8 @@ private theorem dhpsiSpecToDDH_triple_advantage_le (F : DecodablePrimeOrderGroup
         (runWith_dhpsiExactOracle_pptInv F ⟨n, d, F.encode d v, i.val⟩ _ [] rfl res_mem)
         (hb.2.1 _ [] s₀ choice hm₀)
         (hb.2.2 u v w i.val choice hK st₁ res_mem localExp localExp_mem)
-    game_trans Gmid using [hs1, hafter]
-  game_trans (PMF.uniformOfFintype (Fin (Q n))).bind (fun i => runAt i.val) using [hidx, hfin]
+    game_trans Gmid using [hs1, hs2]
+  game_trans (PMF.uniformOfFintype (Fin (Q n))).bind (fun i => runAt i.val) using [hidx, hbind]
 
 private theorem length_dhpsiBuildKeepEntries_le (F : DecodablePrimeOrderGroupFamily)
     (caller : DHPSIROCaller F.Desc) (uWord : List Bool) (localExp : ℕ)
@@ -1082,24 +926,21 @@ private theorem dhpsiSpec_guess_queryBound (F : DecodablePrimeOrderGroupFamily) 
     fun n d hd u v w idx ch hK st₁ hm₁ localExp hloc st₂ _ randWords hrw => ?_⟩
   have hdl := hd_bound n d hd
   have hLin : (encDHPSISetupInput F.encDesc (n, d)).length ≤ L_in n := by
-    dsimp [encDHPSISetupInput, L_in, D_max]
-    enc_len
+    dsimp [encDHPSISetupInput, L_in, D_max]; enc_len
   obtain ⟨s₀, hm₀⟩ := mem_support_runWith_dhpsiSpecStage1 _ [] hm₁
   have hch := hc_bound n d hd _ [] s₀ ch hm₀
   have hhl : dhpsiHashLen F d ≤ H_max n := poly_mono hdl
   obtain ⟨hrw_len, hrw_all⟩ := length_mem_dhpsiExactRandWords_le F d u w st₂.2 _ randWords hrw
   have hkeep_len : (encList encBits (spec.keepQueries ch)).length ≤ L_k n :=
     (hlen_k ch _ (by simp [ProbComp.eval_pure])).trans ((poly_mono hch).trans (Nat.le_add_left _ _))
-  have hk_ent : (encDHPSIKeepEntries (dhpsiBuildKeepEntries F d (F.encode d u) localExp
-      (spec.keepQueries ch) st₁)).length ≤
-      L_k n * (2 * (2 * L_k n + 2 + 2 * (2 * H_max n + 2) + (2 * H_max n + 2) + 4) + 2) :=
-    (length_dhpsiBuildKeepEntries_le F ⟨n, d, F.encode d v, idx⟩ (F.encode d u)
-      localExp (spec.keepQueries ch) st₁ (L_k n)
-      (runWith_dhpsiExactOracle_pptInv F ⟨n, d, F.encode d v, idx⟩ _ [] rfl hm₁)
-      (length_encode_le_dhpsiHashLen F d v)
-      (((spec.hkeep_len ch).trans hch).trans (Nat.le_add_right _ _))
-      (fun q hq => (SizedListEncoding.length_elem_le (encA := encBits) _ q hq).trans
-        hkeep_len)).trans (Nat.mul_le_mul_left _ (by dsimp only; omega))
+  have hk_ent := (length_dhpsiBuildKeepEntries_le F ⟨n, d, F.encode d v, idx⟩ (F.encode d u)
+    localExp (spec.keepQueries ch) st₁ (L_k n)
+    (runWith_dhpsiExactOracle_pptInv F ⟨n, d, F.encode d v, idx⟩ _ [] rfl hm₁)
+    (length_encode_le_dhpsiHashLen F d v)
+    (((spec.hkeep_len ch).trans hch).trans (Nat.le_add_right _ _))
+    (fun q hq => (SizedListEncoding.length_elem_le (encA := encBits) _ q hq).trans
+      hkeep_len)).trans (Nat.mul_le_mul_left _ (by dsimp only; omega : _ ≤
+        2 * (2 * L_k n + 2 + 2 * (2 * H_max n + 2) + (2 * H_max n + 2) + 4) + 2))
   have hloc_le := (hlen_l (n, d) localExp hloc).trans (poly_mono hLin)
   have hrw_le := (length_encList_le encBits randWords fun x hx =>
     (hrw_all x hx).trans hhl).trans
@@ -1107,9 +948,7 @@ private theorem dhpsiSpec_guess_queryBound (F : DecodablePrimeOrderGroupFamily) 
   let bin : DHPSIBuildInput F.Desc := ⟨n, d, ch, localExp,
     dhpsiBuildKeepEntries F d (F.encode d u) localExp (spec.keepQueries ch) st₁, randWords⟩
   have hbuild_in : (encDHPSIBuildInput F.Desc F.encDesc bin).length ≤ B_max n := by
-    rw [encDHPSIBuildInput_apply]
-    dsimp only [bin, B_max, D_max, L_k, L_in, H_max] at *
-    enc_len
+    rw [encDHPSIBuildInput_apply]; dsimp only [bin, B_max, D_max, L_k, L_in, H_max] at *; enc_len
   have hg_in := (hlen_b bin (spec.buildGuessInput bin) (by
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff])).trans (poly_mono hbuild_in)
   exact (hqg (spec.buildGuessInput bin)).1.mono (poly_mono hg_in)
@@ -1186,19 +1025,15 @@ private theorem advantage_ddhGame_dhpsiSpecToDDH_le (F : DecodablePrimeOrderGrou
                 (c • F.generator d) i.val := fun d => by
     cases isReal <;> simp only [dhpsiSpecIdxExact, Bool.false_eq_true, ↓reduceIte, Bind.bind] <;>
       pmf_swap
-  cases isReal
-  · simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame_eq,
-      Game.withSetup, ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    peel_binds d
-    rw [hcomm d]
-    simp only [Bool.false_eq_true, ↓reduceIte]
+  cases isReal <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame_eq,
+      PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ddhRandomExperiment, ddhRealExperiment,
+      ProbComp.eval_bind, ProbComp.eval_uniform] <;>
+    (peel_binds d; rw [hcomm d])
+  · simp only [Bool.false_eq_true, ↓reduceIte]
     peel_binds a b c
     exact dhpsiSpecToDDH_triple_advantage_le F spec Q n d _ _ _ (hb d d_mem)
-  · simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ddhRealExperiment,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
-    peel_binds d
-    rw [hcomm d]
-    simp only [↓reduceIte, PMF.pure_bind]
+  · simp only [↓reduceIte, PMF.pure_bind]
     peel_binds a b
     exact dhpsiSpecToDDH_triple_advantage_le F spec Q n d _ _ _ (hb d d_mem)
 
@@ -1230,18 +1065,22 @@ theorem negligible_advantage_dhpsiHybrid_of_DDH (F : DecodablePrimeOrderGroupFam
           (dhpsiSpecToDDH F spec Q) n) +
         (2 * (1 + q1 n + q_c n + q_c n + q_g n : ℝ≥0) / 2 ^ n)) := fun n => by
     have : NeZero (Q n) := ⟨by have := hQ_pos n; omega⟩
-    rw [advantage_setup_hybrid_le]
+    have hhyb := Game.advantage_bind_hybrid_reduction (setup n)
+      (fun d k => dhpsiHybridGame F spec k n d)
+      (fun d k => dhpsiSpecIdxExact F spec false k n d)
+      (fun d k => dhpsiSpecIdxExact F spec true k n d) (Q n) fun d _ i _ => by
+        simp only [Game.coe_succProbability, ← dhpsiSpecUnifiedGame_eq_dhpsiSpecIdxExact]
+        linarith [dhpsiSpecUnifiedGame_diff_eq_hybrid F spec i n d]
+    rw [Game.advantage_comm, hhyb]
     refine mul_le_mul_of_nonneg_left ?_ (zero_le : (0 : ℝ≥0) ≤ _)
-    have hR := advantage_ddhGame_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g true n
-      fun d hd => (hb n d hd).1
     have hF := advantage_ddhGame_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g false n
       fun d hd => (hb n d hd).1
-    simp only [↓reduceIte, Bool.false_eq_true] at hR hF
-    game_trans F.toPrimeOrderGroupFamily.ddhRealGame setup (dhpsiSpecToDDH F spec Q) n,
-      F.toPrimeOrderGroupFamily.ddhRandomGame setup (dhpsiSpecToDDH F spec Q) n using [hR, _, hF]
-    · exact le_rfl
-    · ring_nf
-      exact le_rfl
+    have hR := advantage_ddhGame_dhpsiSpecToDDH_le F spec setup Q q1 q_c q_g true n
+      fun d hd => (hb n d hd).1
+    simp only [↓reduceIte, Bool.false_eq_true] at hF hR
+    rw [Game.advantage_comm (F.toPrimeOrderGroupFamily.ddhRealGame ..)]
+    exact (Game.advantage_four_hop_le (Game.advantage_comm _ _ ▸ hF)
+      (Game.advantage_comm _ _ ▸ hR)).trans_eq (by ring)
   negligible using hle
 
 end Cslib.Crypto.Protocols.DHPSI

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Simulator
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
-import CslibFrontier.Crypto.Game.Order -- shake: keep
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag -- shake: keep
 import CslibFrontier.Probability.BitString.List -- shake: keep
@@ -723,34 +723,20 @@ theorem advantage_coRealUniform_coSimJointUniform_le (setup : ℕ → PMF F.Desc
       (F.coSimJointUniformGame setup msgLen gen R n) ≤
       Game.succProbability (F.coSimBadOrZeroGame setup msgLen gen R n) := by
   unfold coRealUniformGame coSimJointUniformGame coSimBadOrZeroGame
-  refine Game.advantage_bind_le_succProbability_bind (setup n) _ _ _ fun d => ?_
-  have hpt : ∀ msgs ∈ (ProbComp.eval (gen n d)).support,
-      ∀ a ∈ (PMF.uniformOfFintype (ZMod (F.order d))).support,
-        let prog := R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d)))
-        let joint := ProbOracleComp.runWith
-          (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2) prog
-          (⟨[], false, none, none, false⟩, false)
-        let rGame := (ProbOracleComp.runWith
-          (F.coFnRealHandler (msgLen n) d a msgs.1 msgs.2) prog (fun _ => none, false)).map Prod.fst
-        let bGame := if a = 0 then PMF.pure true else joint.map fun ⟨_, s, _⟩ => coBadBool s
-        rGame true ≤ (joint.map Prod.fst) true + bGame true ∧
-          (joint.map Prod.fst) true ≤ rGame true + bGame true := by
-    intro msgs hmsgs a _ prog joint rGame bGame
-    have ⟨hm0, hm1⟩ := hgenLen n d msgs hmsgs
-    by_cases ha : a = 0
-    · subst ha
-      simp only [bGame, ↓reduceIte, PMF.pure_apply]
-      exact ⟨(PMF.coe_le_one _ true).trans (by simp), (PMF.coe_le_one _ true).trans (by simp)⟩
-    · have hclose := (F.closeTo_coSimJoint_coMatchedSim (msgLen n) d a msgs.1 msgs.2 prog).map
-        Prod.fst
-      rw [F.runWith_coMatchedSim_eq_coFnReal ha hm0 hm1,
-        ← map_coBadBool_eq_toOuterMeasure joint (fun x => x.2.1)] at hclose
-      simpa only [bGame, ha, ↓reduceIte, PMF.toOuterMeasure_apply_singleton] using
-        And.intro (hclose.symm {true}) (hclose {true})
-  exact ⟨PMF.bind_apply_le_add_on_support _ true fun msgs hm =>
-      PMF.bind_apply_le_add_on_support _ true fun a ha => (hpt msgs hm a ha).1,
-    PMF.bind_apply_le_add_on_support _ true fun msgs hm =>
-      PMF.bind_apply_le_add_on_support _ true fun a ha => (hpt msgs hm a ha).2⟩
+  refine Game.advantage_bind_le_succProbability_bind_of_support (setup n) _ _ _ fun d _ =>
+    Game.bind_apply_le_add_bind_apply_of_support _ _ _ _ true fun msgs hmsgs =>
+      Game.bind_apply_le_add_bind_apply_of_support _ _ _ _ true fun a _ =>
+        Game.apply_true_le_add_ite_pure_true _ _ _ fun ha => ?_
+  have ⟨hm0, hm1⟩ := hgenLen n d msgs hmsgs
+  let prog := R n (encProd F.encDesc encBits (d, F.encode d (a • F.generator d)))
+  let joint := ProbOracleComp.runWith
+    (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d a) msgs.1 msgs.2) prog
+    (⟨[], false, none, none, false⟩, false)
+  have hclose := (F.closeTo_coSimJoint_coMatchedSim (msgLen n) d a msgs.1 msgs.2 prog).map Prod.fst
+  rw [F.runWith_coMatchedSim_eq_coFnReal ha hm0 hm1,
+    ← map_coBadBool_eq_toOuterMeasure joint (fun x => x.2.1)] at hclose
+  simpa only [PMF.toOuterMeasure_apply_singleton] using
+    And.intro (hclose.symm {true}) (hclose {true})
 
 end
 
