@@ -90,6 +90,7 @@ public section
 namespace Cslib.GameTheory
 
 open Filter Topology
+open Cslib.ForMathlib.MeasureTheory (hasDerivAt_integral_comp_max_zero)
 
 section Definitions
 
@@ -530,7 +531,7 @@ theorem exists_isPricedWardrop {d R : ℝ} {latency : Link → ℝ → ℝ}
   let potTerm : Link → ℝ → ℝ := fun i u =>
     (∫ t in (0 : ℝ)..u, latency i (max 0 t)) + (p i - R) * u
   have hpotDeriv (i : Link) (u : ℝ) : HasDerivAt (potTerm i) (latency i (max 0 u) + (p i - R)) u :=
-    (MeasureTheory.hasDerivAt_integral_comp_max_zero (hl i) u).add
+    (hasDerivAt_integral_comp_max_zero (hl i) u).add
       (by simpa only [mul_one] using (hasDerivAt_id' u).const_mul (p i - R))
   have hpotCont : Continuous (fun x : Link → ℝ => ∑ i, potTerm i (x i)) := by
     have hci (i : Link) : Continuous (potTerm i) :=

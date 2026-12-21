@@ -55,9 +55,11 @@ public section
 
 open Matrix
 open Cslib.Communication.Nondeterministic
-open Cslib.ForMathlib (nontrivial_convexHull_range_iff
+open Cslib.ForMathlib (dotProduct_le_of_mem_convexHull extensionComplexity
+  nonnegRank_slackMatrix_le_extensionComplexity_of_forall_le nontrivial_convexHull_range_iff
   ceil_three_div_two_pow_le_of_mul_le_extensionComplexity)
 open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
+open Cslib.ForMathlib.Matrix (slackMatrix slackMatrix_apply)
 
 section Defs
 
@@ -130,9 +132,9 @@ omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- The slack of `corrValidVec K a` at vertex `corrVertex K b` is `(|a ∩ b| - 1) ^ 2`
 [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 6]; [KaibelWeltge2015, Lemma 1]. -/
 theorem corrValidMatrix_slackMatrix_apply (a b : Finset α) :
-    (corrValidMatrix K α).slackMatrix (fun _ => 1) (corrVertex K) a b =
+    slackMatrix (corrValidMatrix K α) (fun _ => 1) (corrVertex K) a b =
       (((a ∩ b).card : K) - 1) ^ 2 := by
-  rw [Matrix.slackMatrix_apply]
+  rw [slackMatrix_apply]
   change 1 - corrValidVec K a ⬝ᵥ corrVertex K b = _
   rw [corrValidVec_dotProduct_corrVertex]
   ring
@@ -171,16 +173,16 @@ theorem three_pow_le_two_pow_mul_extensionComplexity_corrPolytope [Nonempty α] 
       (2 ^ Fintype.card α : ℕ∞) * extensionComplexity (corrPolytope K α) := by
   have hsupp :
       (fun a b : Finset α =>
-        decide ((corrValidMatrix K α).slackMatrix (fun _ => 1) (corrVertex K) a b ≠ 0)) =
+        decide (slackMatrix (corrValidMatrix K α) (fun _ => 1) (corrVertex K) a b ≠ 0)) =
       nonUniqueInter α := by
     ext a b
     simp only [corrValidMatrix_slackMatrix_apply, ne_eq, sq_eq_zero_iff, sub_eq_zero,
       Nat.cast_eq_one, nonUniqueInter]
   have hcov : coverNumberFun true (nonUniqueInter α) Set.univ Set.univ ≤
-      ((corrValidMatrix K α).slackMatrix (fun _ => 1) (corrVertex K)).nonnegRank := by
+      (slackMatrix (corrValidMatrix K α) (fun _ => 1) (corrVertex K)).nonnegRank := by
     rw [← hsupp]
     exact coverNumberFun_ne_zero_le_nonnegRank _
-  have hnn : ((corrValidMatrix K α).slackMatrix (fun _ => 1) (corrVertex K)).nonnegRank ≤
+  have hnn : (slackMatrix (corrValidMatrix K α) (fun _ => 1) (corrVertex K)).nonnegRank ≤
       extensionComplexity (corrPolytope K α) :=
     nonnegRank_slackMatrix_le_extensionComplexity_of_forall_le
       (fun _ hx => corrValidMatrix_mulVec_le K hx) rfl (corrPolytope_nontrivial K)

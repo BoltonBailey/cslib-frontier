@@ -32,6 +32,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing.DiskCuts
 
 open Metric RotationSystem Set
+open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
 
 variable {G : Graph} {D : ContinuousDrawing G}
 
@@ -110,7 +111,7 @@ theorem exists_polygonal_embedding_with_sector_samples (cuts : D.DiskCuts)
   have heq : connectedComponentIn Q.supportᶜ (sample d) =
       connectedComponentIn Q.supportᶜ z := hsame.trans (congrArg Subtype.val hF)
   exact ⟨d, (hjoin z (mem_insert _ _) (sample d) hsd).mpr
-    ((Q.isCompact_support.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+    ((joinedIn_iff_connectedComponentIn_eq Q.isCompact_support.isClosed.isOpen_compl
       hQz hQd).mpr heq.symm)⟩
 
 /-- The chosen samples of darts in the same graph component lie in the same
@@ -140,9 +141,9 @@ theorem exists_complement_samples_same_face_iff (cuts : D.DiskCuts)
   have hcompact : IsCompact cuts.support := by
     rw [← cuts.toContinuousDrawing_support]
     exact cuts.toContinuousDrawing.isCompact_support
-  have hcut := hcompact.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+  have hcut := joinedIn_iff_connectedComponentIn_eq hcompact.isClosed.isOpen_compl
     (hs d).2 (hs e).2
-  have hpoly := P.isCompact_support.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+  have hpoly := joinedIn_iff_connectedComponentIn_eq P.isCompact_support.isClosed.isOpen_compl
     (hmem d) (hmem e)
   exact hcut.symm.trans ((hj d e).trans (hpoly.trans horb))
 
@@ -169,9 +170,9 @@ theorem exists_face_map_complement (cuts : D.DiskCuts)
   refine ⟨f, ?_, (fun d e hde => ?_), fun d z hz hsector => ?_⟩
   · rintro ⟨C, z, hz, rfl⟩
     obtain ⟨d, hd⟩ := hcover hE z hz
-    exact ⟨Quotient.mk _ d, Subtype.ext hd.connectedComponentIn_eq.symm⟩
+    exact ⟨Quotient.mk _ d, Subtype.ext (Cslib.ForMathlib.JoinedIn.connectedComponentIn_eq hd).symm⟩
   · exact ⟨fun he => (horbit d e hde).mp (congrArg Subtype.val he),
       fun he => congrArg f (Quotient.sound he)⟩
-  · exact (hlocalSample d z hz hsector).connectedComponentIn_eq.symm
+  · exact (Cslib.ForMathlib.JoinedIn.connectedComponentIn_eq (hlocalSample d z hz hsector)).symm
 
 end Cslib.Complexity.Graph.ContinuousDrawing.DiskCuts

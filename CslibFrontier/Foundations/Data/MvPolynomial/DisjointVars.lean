@@ -21,15 +21,18 @@ polynomials in disjoint sets of variables is multilinear.
 
 ## Main results
 
-* `MvPolynomial.mul_mem_restrictDegree_of_disjoint_vars`: if `p` and `q` have degree at most `n`
-  in each variable and no variable in common, so does `p * q`.
-* `MvPolynomial.X_mem_restrictDegree` and `MvPolynomial.C_mem_restrictDegree` give degree bounds
-  for variables and constants over any commutative semiring.
+* `Cslib.ForMathlib.MvPolynomial.mul_mem_restrictDegree_of_disjoint_vars`: if `p` and `q` have
+  degree at most `n` in each variable and no variable in common, so does `p * q`.
+* `Cslib.ForMathlib.MvPolynomial.X_mem_restrictDegree` and
+  `Cslib.ForMathlib.MvPolynomial.C_mem_restrictDegree` give degree bounds for variables and
+  constants over any commutative semiring.
 -/
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
 
 variable {σ R : Type*} [CommSemiring R]
 
@@ -72,4 +75,4 @@ theorem C_mem_restrictDegree (n : ℕ) (r : R) : (C r : MvPolynomial σ R) ∈ r
   rw [Finset.mem_singleton.mp (support_monomial_subset hs)]
   exact Nat.zero_le _
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

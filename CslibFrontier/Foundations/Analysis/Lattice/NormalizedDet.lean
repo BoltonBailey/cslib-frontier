@@ -20,58 +20,72 @@ import Mathlib.LinearAlgebra.FreeModule.PID
 # Normalized determinants of lattices
 
 For a `ℤ`-submodule `U` of a real inner product space `E`, the *determinant* `det(U)`
-(`ZLattice.latticeDet`) is the volume of `(span U) / U`: the square root of the determinant of
-the Gram matrix of a `ℤ`-basis of `U` (and `0` when `U` has no finite `ℤ`-basis). Its
-*normalized determinant* is `nd(U) = det(U) ^ (1 / rk U)` (`ZLattice.normalizedDet`), and the
-*minimum normalized determinant* `nd_min(L)` (`ZLattice.minNormalizedDet`) is the infimum of
-`nd(U)` over the nonzero sublattices `U` of `L`, of all ranks (Definition 1.1(a) of the fourth
-paper of `anthropics/formal-math/lattices`, *Public-key encryption from GapSVP within Õ(n),
-classically*; `τ(L)` in Dadush's notation).
+(`Cslib.ForMathlib.ZLattice.latticeDet`) is the volume of `(span U) / U`: the square root of the
+determinant of the Gram matrix of a `ℤ`-basis of `U` (and `0` when `U` has no finite `ℤ`-basis).
+Its *normalized determinant* is `nd(U) = det(U) ^ (1 / rk U)`
+(`Cslib.ForMathlib.ZLattice.normalizedDet`), and the *minimum normalized determinant* `nd_min(L)`
+(`Cslib.ForMathlib.ZLattice.minNormalizedDet`) is the infimum of `nd(U)` over the nonzero
+sublattices `U` of `L`, of all ranks (Definition 1.1(a) of the fourth paper of
+`anthropics/formal-math/lattices`, *Public-key encryption from GapSVP within Õ(n), classically*;
+`τ(L)` in Dadush's notation).
 
-The determinant does not depend on the chosen basis (`ZLattice.latticeDet_eq_sqrt_det_gram`),
-equals the product of the Gram–Schmidt norms of any ordered `ℤ`-basis
-(`ZLattice.latticeDet_eq_prod_norm_gramSchmidt`), and agrees with Mathlib's covolume on full-rank
-discrete lattices (`ZLattice.latticeDet_eq_covolume`). On rank-one sublattices `ℤ ∙ v`,
-`nd(ℤ ∙ v) = ‖v‖` (`ZLattice.normalizedDet_span_singleton`).
+The determinant does not depend on the chosen basis
+(`Cslib.ForMathlib.ZLattice.latticeDet_eq_sqrt_det_gram`), equals the product of the Gram–Schmidt
+norms of any ordered `ℤ`-basis (`Cslib.ForMathlib.ZLattice.latticeDet_eq_prod_norm_gramSchmidt`),
+and agrees with Mathlib's covolume on full-rank discrete lattices
+(`Cslib.ForMathlib.ZLattice.latticeDet_eq_covolume`). On rank-one sublattices `ℤ ∙ v`,
+`nd(ℤ ∙ v) = ‖v‖` (`Cslib.ForMathlib.ZLattice.normalizedDet_span_singleton`).
 
 This file develops the main structural bounds of Lemma 2.4 of the fourth paper:
 
 * **Lemma 2.4(a)**: Minkowski's bounds `λ₁(L) / √(rk L) ≤ nd_min(L) ≤ λ₁(L)`
-  (`ZLattice.minimum_div_sqrt_finrank_le_minNormalizedDet`, `ZLattice.minNormalizedDet_le_minimum`)
-  and monotonicity `nd_min(L) ≤ nd_min(P L)` under any norm-nondecreasing linear map `P`
-  (`Pᵀ P ⪰ I`, `ZLattice.minNormalizedDet_le_minNormalizedDet_map`).
+  (`Cslib.ForMathlib.ZLattice.minimum_div_sqrt_finrank_le_minNormalizedDet`,
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet_le_minimum`) and monotonicity
+  `nd_min(L) ≤ nd_min(P L)` under any norm-nondecreasing linear map `P`
+  (`Pᵀ P ⪰ I`, `Cslib.ForMathlib.ZLattice.minNormalizedDet_le_minNormalizedDet_map`).
 * **Lemma 2.4(c)**: for a full-rank discrete lattice `Γ` and any sublattice `V ≤ Γ*`,
-  `det(Γ ∩ (span ℝ V)ᗮ) ≤ det Γ · det V` (`ZLattice.latticeDet_inf_orthogonal_le_mul`), hence a
-  full-rank semistable lattice (`nd_min Γ = nd Γ`) has semistable dual with
-  `nd_min(Γ*) = (nd Γ)⁻¹` (`ZLattice.minNormalizedDet_dualSubmodule_eq_inv`).
+  `det(Γ ∩ (span ℝ V)ᗮ) ≤ det Γ · det V`
+  (`Cslib.ForMathlib.ZLattice.latticeDet_inf_orthogonal_le_mul`), hence a full-rank semistable
+  lattice (`nd_min Γ = nd Γ`) has semistable dual with `nd_min(Γ*) = (nd Γ)⁻¹`
+  (`Cslib.ForMathlib.ZLattice.minNormalizedDet_dualSubmodule_eq_inv`).
 * **Lemma 2.4(d)** (basis-independent half): for any ordered `ℤ`-basis `b : Fin r → L`,
-  `⨅ i, ‖gramSchmidt ℝ b i‖ ≤ nd_min(L)` (`ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`).
+  `⨅ i, ‖gramSchmidt ℝ b i‖ ≤ nd_min(L)`
+  (`Cslib.ForMathlib.ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`).
   The `3/4`-LLL-reduced companion bounds (`ZLattice.rpow_mul_minNormalizedDet_le_norm_gramSchmidt`
   and `ZLattice.norm_zero_le_mul_minNormalizedDet`) live downstream in
   `CslibFrontier.Algorithms.LatticeReduction.NormalizedDet`.
 
 ## Main definitions
 
-* `ZLattice.latticeDet`: the determinant `det(U)` of a `ℤ`-submodule.
-* `ZLattice.normalizedDet`: the normalized determinant `nd(U) = det(U) ^ (1 / rk U)`.
-* `ZLattice.minNormalizedDet`: the minimum normalized determinant `nd_min(L)`.
+* `Cslib.ForMathlib.ZLattice.latticeDet`: the determinant `det(U)` of a `ℤ`-submodule.
+* `Cslib.ForMathlib.ZLattice.normalizedDet`: normalized determinant `nd(U) = det(U) ^ (1 / rk U)`.
+* `Cslib.ForMathlib.ZLattice.minNormalizedDet`: the minimum normalized determinant `nd_min(L)`.
 
 ## Main results
 
-* `ZLattice.normalizedDet_pow_finrank`: power-rank recovery `nd(U) ^ rk U = det(U)`.
-* `ZLattice.latticeDet_eq_sqrt_det_gram`: `det(U)` is computed by any `ℤ`-basis.
-* `ZLattice.latticeDet_eq_prod_norm_gramSchmidt`: `det(U) = ∏ i, ‖gramSchmidt ℝ b i‖`.
-* `ZLattice.latticeDet_eq_covolume`: `det(L)` is the covolume of a full-rank discrete lattice.
-* `ZLattice.latticeDet_dualSubmodule` and `ZLattice.normalizedDet_dualSubmodule`: determinant and
-  normalized determinant invert under the inner-product dual.
-* `ZLattice.normalizedDet_span_singleton`: `nd(ℤ ∙ v) = ‖v‖` for `v ≠ 0`.
-* `ZLattice.minimum_le_sqrt_mul_normalizedDet`: Minkowski's bound `λ₁(U) ≤ √(rk U) · nd(U)`.
-* `ZLattice.minNormalizedDet_le_minimum`, `ZLattice.minimum_div_sqrt_finrank_le_minNormalizedDet`,
-  and `ZLattice.minNormalizedDet_le_minNormalizedDet_map`: Lemma 2.4(a).
-* `ZLattice.finrank_inf_orthogonal_add`, `ZLattice.latticeDet_inf_orthogonal_le_mul`, and
-  `ZLattice.minNormalizedDet_dualSubmodule_eq_inv`: Lemma 2.4(c) for full-rank lattices.
-* `ZLattice.exists_prod_norm_gramSchmidt_le_latticeDet` and
-  `ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`: basis-independent part of Lemma 2.4(d).
+* `Cslib.ForMathlib.ZLattice.normalizedDet_pow_finrank`: power-rank recovery
+  `nd(U) ^ rk U = det(U)`.
+* `Cslib.ForMathlib.ZLattice.latticeDet_eq_sqrt_det_gram`: `det(U)` is computed by any `ℤ`-basis.
+* `Cslib.ForMathlib.ZLattice.latticeDet_eq_prod_norm_gramSchmidt`:
+  `det(U) = ∏ i, ‖gramSchmidt ℝ b i‖`.
+* `Cslib.ForMathlib.ZLattice.latticeDet_eq_covolume`: `det(L)` is the covolume of a full-rank
+  discrete lattice.
+* `Cslib.ForMathlib.ZLattice.latticeDet_dualSubmodule` and
+  `Cslib.ForMathlib.ZLattice.normalizedDet_dualSubmodule`: determinant and normalized determinant
+  invert under the inner-product dual.
+* `Cslib.ForMathlib.ZLattice.normalizedDet_span_singleton`: `nd(ℤ ∙ v) = ‖v‖` for `v ≠ 0`.
+* `Cslib.ForMathlib.ZLattice.minimum_le_sqrt_mul_normalizedDet`: Minkowski's bound
+  `λ₁(U) ≤ √(rk U) · nd(U)`.
+* `Cslib.ForMathlib.ZLattice.minNormalizedDet_le_minimum`,
+  `Cslib.ForMathlib.ZLattice.minimum_div_sqrt_finrank_le_minNormalizedDet`, and
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet_le_minNormalizedDet_map`: Lemma 2.4(a).
+* `Cslib.ForMathlib.ZLattice.finrank_inf_orthogonal_add`,
+  `Cslib.ForMathlib.ZLattice.latticeDet_inf_orthogonal_le_mul`, and
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet_dualSubmodule_eq_inv`: Lemma 2.4(c) for full-rank
+  lattices.
+* `Cslib.ForMathlib.ZLattice.exists_prod_norm_gramSchmidt_le_latticeDet` and
+  `Cslib.ForMathlib.ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`: basis-independent part
+  of Lemma 2.4(d).
 * `Cslib.ForMathlib.ZLattice.finrank_eq_finrank_span`,
   `Cslib.ForMathlib.ZLattice.linearIndependent_coe_of_discrete`,
   `Cslib.ForMathlib.ZLattice.span_int_eq_of_basis`,
@@ -121,7 +135,11 @@ public section
 
 open Module MeasureTheory InnerProductSpace
 
-namespace ZLattice
+namespace Cslib.ForMathlib.ZLattice
+
+open _root_.ZLattice
+
+section Core
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
@@ -145,7 +163,7 @@ also `normalizedDet U = 1` for infinite-rank submodules (where `latticeDet U = 0
 noncomputable def normalizedDet (U : Submodule ℤ E) : ℝ :=
   latticeDet U ^ ((finrank ℤ U : ℝ)⁻¹)
 
-/-- Definitional equation for `ZLattice.normalizedDet`. -/
+/-- Definitional equation for `Cslib.ForMathlib.ZLattice.normalizedDet`. -/
 theorem normalizedDet_eq (U : Submodule ℤ E) :
     normalizedDet U = latticeDet U ^ ((finrank ℤ U : ℝ)⁻¹) := by
   rfl
@@ -155,7 +173,7 @@ theorem normalizedDet_eq (U : Submodule ℤ E) :
 noncomputable def minNormalizedDet (L : Submodule ℤ E) : ℝ :=
   sInf (normalizedDet '' {U | U ≤ L ∧ U ≠ ⊥})
 
-/-- Definitional equation for `ZLattice.minNormalizedDet`. -/
+/-- Definitional equation for `Cslib.ForMathlib.ZLattice.minNormalizedDet`. -/
 theorem minNormalizedDet_eq (L : Submodule ℤ E) :
     minNormalizedDet L = sInf (normalizedDet '' {U | U ≤ L ∧ U ≠ ⊥}) := by
   rfl
@@ -370,11 +388,7 @@ private theorem minimum_le_sqrt_mul_latticeDet_rpow [Nontrivial E] (L : Submodul
   rw [covolume_comap L volume volume hf, hmin, Fintype.card_fin] at h
   rwa [latticeDet_eq_covolume]
 
-end ZLattice
-
-open ZLattice
-
-namespace Cslib.ForMathlib.ZLattice
+end Core
 
 /-- Image of `restrictToSpan L` under the span-subtype inclusion recovers `L`. -/
 theorem restrictToSpan_map {E : Type*} [AddCommGroup E] [Module ℝ E] (L : Submodule ℤ E) :
@@ -493,13 +507,7 @@ theorem normalizedDet_eq_of_finrank_eq_one {E : Type*} [NormedAddCommGroup E]
     normalizedDet U = latticeDet U := by
   rw [normalizedDet_eq, hU, Nat.cast_one, inv_one, Real.rpow_one]
 
-end Cslib.ForMathlib.ZLattice
-
-open Cslib.ForMathlib.ZLattice
-  (finrank_eq_finrank_span finrank_pos_of_ne_bot finrank_restrictToSpan latticeDet_restrictToSpan
-    exists_eq_span_singleton_of_finrank_eq_one normalizedDet_eq_of_finrank_eq_one)
-
-namespace ZLattice
+section Bounds
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
 
@@ -1401,9 +1409,7 @@ private example :
   rw [hmin, hnd, Real.lt_sqrt (by norm_num)]
   norm_num
 
-end ZLattice
-
-namespace Cslib.ForMathlib.ZLattice
+end Bounds
 
 section Scaling
 
@@ -1594,7 +1600,7 @@ theorem minNormalizedDet_eq_latticeDet_of_finrank_eq_one {K : Submodule ℤ E}
   have hrkU : finrank ℤ U = 1 :=
     le_antisymm ((Submodule.finrank_mono hU).trans_eq hK) (finrank_pos_of_ne_bot hU0)
   rw [normalizedDet_eq_of_finrank_eq_one hrkU]
-  exact ZLattice.latticeDet_le_of_le_of_finrank_eq hU (hrkU.trans hK.symm)
+  exact latticeDet_le_of_le_of_finrank_eq hU (hrkU.trans hK.symm)
 
 /-- Raising `c ≤ normalizedDet S` to `finrank ℤ S` bounds `latticeDet S` for nonzero discrete
 `S`. -/
@@ -1663,7 +1669,7 @@ theorem minNormalizedDet_map_isometry (f : E →ₗᵢ[ℝ] F) (L : Submodule �
   by_cases hL : L = ⊥
   · simp [hL]
   refine le_antisymm ?_
-    (ZLattice.minNormalizedDet_le_minNormalizedDet_map hL f.toLinearMap fun x _ =>
+    (minNormalizedDet_le_minNormalizedDet_map hL f.toLinearMap fun x _ =>
       (f.norm_map x).ge)
   refine (le_minNormalizedDet_iff hL).mpr fun U hU hU0 => ?_
   have hUmap0 : U.map (f.toLinearMap.restrictScalars ℤ) ≠ ⊥ := fun h => by
@@ -1746,13 +1752,13 @@ theorem latticeDet_mul_le_latticeDet_of_duality
   have : DiscreteTopology W := DiscreteTopology.of_subset inferInstance inf_le_left
   have hU_dual : U ≤ LinearMap.BilinForm.dualSubmodule (innerₗ E) D := by
     rwa [dualSubmodule_dualSubmodule Γ]
-  have hsum := ZLattice.finrank_inf_orthogonal_add (Γ := D) (V := U) hU_dual
+  have hsum := finrank_inf_orthogonal_add (Γ := D) (V := U) hU_dual
   change finrank ℤ W + finrank ℤ U = finrank ℝ E at hsum
   have hΓ_dim : finrank ℤ Γ = finrank ℝ E := ZLattice.rank ℝ Γ
   have hrkW : finrank ℤ W = finrank ℤ Γ - finrank ℤ U := by omega
   have hrkW_pos : 0 < finrank ℤ W := by omega
   have hW0 : W ≠ ⊥ := fun h => absurd (h ▸ hrkW_pos) (by simp [finrank_bot])
-  have hinf := ZLattice.latticeDet_inf_orthogonal_le_mul (Γ := D) (V := U) hU_dual
+  have hinf := latticeDet_inf_orthogonal_le_mul (Γ := D) (V := U) hU_dual
   have hndW : c ^ (finrank ℤ Γ - finrank ℤ U) ≤ latticeDet W :=
     hrkW ▸ pow_finrank_le_latticeDet hW0 hc (hdual W inf_le_left hrkW)
   have := latticeDet_nonneg Γ

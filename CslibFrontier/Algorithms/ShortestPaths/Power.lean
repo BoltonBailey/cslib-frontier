@@ -44,6 +44,7 @@ is the shortest-distance matrix for every `k ≥ card V - 1`. The same powers de
 public section
 
 open MinTropical
+open Cslib.ForMathlib.MinTropical (add_le_right exists_sum_eq sum_le_of_mem)
 
 namespace Cslib.Algorithms.ShortestPaths
 

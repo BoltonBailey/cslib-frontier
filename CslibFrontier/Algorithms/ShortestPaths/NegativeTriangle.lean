@@ -72,6 +72,7 @@ Padding a graph with isolated vertices (`padIsolated`) creates no negative trian
 public section
 
 open MinTropical
+open Cslib.ForMathlib.MinTropical (exists_sum_eq sum_le_of_mem)
 
 namespace Cslib.Algorithms.ShortestPaths
 

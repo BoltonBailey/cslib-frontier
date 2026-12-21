@@ -54,6 +54,7 @@ public section
 namespace Cslib.Complexity.AlgorithmsToLowerBounds
 
 open Cslib Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Filter
+open Cslib.ForMathlib.Nat (mul_sqrt_logb_div_lt_of_div_lt)
 
 private theorem framed_size_le_budget {K d n m v : ℕ}
     (hK : 0 < K) (hd : 0 < d) (hdn : d ≤ n) (hn : 512 ≤ n)
@@ -61,7 +62,7 @@ private theorem framed_size_le_budget {K d n m v : ℕ}
     (hv : (v : ℝ) ≤ (m : ℝ) * Real.sqrt (Real.logb 2 m) / (2 * (K : ℝ) * d)) :
     v ≤ n * Nat.sqrt (Nat.log 2 (n + 2)) / K := by
   by_contra! h
-  have hstrict := Nat.mul_sqrt_logb_div_lt_of_div_lt hK hd hdn hn h
+  have hstrict := mul_sqrt_logb_div_lt_of_div_lt hK hd hdn hn h
   have hm' : (m : ℝ) ≤ ((d * n : ℕ) : ℝ) := by exact_mod_cast hframe
   have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
     (by exact_mod_cast hm : (0 : ℝ) < m) hm'

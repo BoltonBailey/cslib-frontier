@@ -37,9 +37,9 @@ and relate `(ii)` to admitting an extended formulation with `r` inequalities
   (`Cslib.ForMathlib.HasPolytopeExtension.hasExtendedFormulation`).
 * **Bounded polytope lift from a slack factorization**
   (`Cslib.ForMathlib.hasPolytopeExtension_of_nonnegRank_slackMatrix_le`): given
-  `T * U = A.slackMatrix b V` with `T, U ≥ 0`, pruning zero columns of `T` yields a bounded
-  slack-form polytope `Q` whose facets are cut out by `y k = 0`, giving `(i) ⇒ (ii)` with ≤ `r`
-  facets.
+  `T * U = Cslib.ForMathlib.Matrix.slackMatrix A b V` with `T, U ≥ 0`, pruning zero columns of `T`
+  yields a bounded slack-form polytope `Q` whose facets are cut out by `y k = 0`, giving
+  `(i) ⇒ (ii)` with ≤ `r` facets.
 * **Three-way equivalence steps**
   (`Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
   `Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
@@ -86,6 +86,8 @@ and relate `(ii)` to admitting an extended formulation with `r` inequalities
 public section
 
 open Matrix Set
+open Cslib.ForMathlib.Matrix (slackMatrix)
+open Cslib.ForMathlib.IsExtendedFormulation (extensionComplexity_le inter_mulVec_eq)
 open scoped BigOperators
 
 namespace Cslib.ForMathlib
@@ -139,7 +141,7 @@ inequalities. -/
 theorem extensionComplexity_le_iff_hasExtendedFormulation {r : ℕ} :
     extensionComplexity P ≤ r ↔ HasExtendedFormulation P r := by
   refine ⟨fun h => ?_, fun ⟨_, _, _, _, _, _, _, _, hEF⟩ =>
-    by simpa only [Fintype.card_fin] using hEF.extensionComplexity_le⟩
+    by simpa only [Fintype.card_fin] using IsExtendedFormulation.extensionComplexity_le hEF⟩
   by_contra hnot
   have hge : ((r + 1 : ℕ) : ℕ∞) ≤ extensionComplexity P := by
     rw [le_extensionComplexity_iff]
@@ -675,9 +677,8 @@ private lemma extensionComplexity_le_of_irredundant_hrep {κ : Type*} [Fintype �
       rw [affineMap_apply_pi]
       linarith
   rw [hQ'eq, ← Fintype.card_coe Lmin]
-  simpa only [s, Fintype.card_fin] using
-    (IsExtendedFormulation.inter_mulVec_eq (isExtendedFormulation_setOf_mulVec_le E g)
-      (LinearMap.toMatrix' πW) (πW z₀)).extensionComplexity_le
+  simpa only [s, Fintype.card_fin] using extensionComplexity_le
+    (inter_mulVec_eq (isExtendedFormulation_setOf_mulVec_le E g) (LinearMap.toMatrix' πW) (πW z₀))
 
 /-- Intermediate step (not the registered Theorem 3 endpoint; a step after
 [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3], `(ii) ⇒ (iii)`): if `P ⊆ ι → ℝ` is the
@@ -775,7 +776,7 @@ private theorem hasPolytopeExtension_of_mul_eq_slackMatrix {ι μ ν : Type*} [F
     [Finite μ] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     {r : ℕ} {T : Matrix μ (Fin r) ℝ} {U : Matrix (Fin r) ν ℝ}
     (hA : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V))
-    (hT : ∀ i k, 0 ≤ T i k) (hU : ∀ k j, 0 ≤ U k j) (hTU : T * U = A.slackMatrix b V) :
+    (hT : ∀ i k, 0 ≤ T i k) (hU : ∀ k j, 0 ≤ U k j) (hTU : T * U = slackMatrix A b V) :
     HasPolytopeExtension P r := by
   classical
   let colActive := {k : Fin r // ∃ i : μ, T i k ≠ 0}
@@ -824,12 +825,12 @@ private theorem hasPolytopeExtension_of_mul_eq_slackMatrix {ι μ ν : Type*} [F
 
 /-- Intermediate step (not the registered Theorem 3 endpoint; a step after
 [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3], `(i) ⇒ (ii)`): if
-`(A.slackMatrix b V).nonnegRank ≤ r`, then `P` has a polytope extension with at most `r`
+`(slackMatrix A b V).nonnegRank ≤ r`, then `P` has a polytope extension with at most `r`
 geometric facets. -/
 theorem hasPolytopeExtension_of_nonnegRank_slackMatrix_le {ι μ ν : Type*} [Fintype ι]
     [Finite μ] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     (hA : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V)) {r : ℕ}
-    (h : (A.slackMatrix b V).nonnegRank ≤ r) :
+    (h : (slackMatrix A b V).nonnegRank ≤ r) :
     HasPolytopeExtension P r := by
   obtain ⟨T, U, hT, hU, hTU⟩ := (Matrix.nonnegRank_le_iff).1 h
   exact hasPolytopeExtension_of_mul_eq_slackMatrix hA hV hT hU hTU
@@ -908,7 +909,7 @@ theorem hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope {ι : Type
 [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3], under `0 < r`): for any `r > 0`
 and any polytope `P ⊆ ι → ℝ` presented by finite H- and V-representations `(A, b)` and `V`, the
 following are equivalent:
-(i) the slack matrix `A.slackMatrix b V` has nonnegative rank at most `r`;
+(i) the slack matrix `Cslib.ForMathlib.Matrix.slackMatrix A b V` has nonnegative rank at most `r`;
 (ii) `P` is the projection of a polytope with at most `r` geometric facets;
 (iii) `P` has an extended formulation with `r` inequalities. -/
 theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le {ι μ ν : Type*}
@@ -916,10 +917,10 @@ theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le {ι μ
     {V : ν → ι → ℝ} (hA : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V))
     {r : ℕ} (hr : 0 < r) :
     (HasExtendedFormulation P r ↔ HasPolytopeExtension P r) ∧
-      (HasPolytopeExtension P r ↔ (A.slackMatrix b V).nonnegRank ≤ r) := by
+      (HasPolytopeExtension P r ↔ (slackMatrix A b V).nonnegRank ≤ r) := by
   have hP : IsPolytope P := ⟨Set.range V, Set.finite_range V, hV⟩
   have h12 := hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope hP (r := r)
-  have h13 : HasExtendedFormulation P r ↔ (A.slackMatrix b V).nonnegRank ≤ r :=
+  have h13 : HasExtendedFormulation P r ↔ (slackMatrix A b V).nonnegRank ≤ r :=
     (extensionComplexity_le_iff_hasExtendedFormulation.symm).trans
       (extensionComplexity_le_iff_nonnegRank_slackMatrix_le hA hV hr)
   exact ⟨h12, h12.symm.trans h13⟩
@@ -935,10 +936,10 @@ theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_non
     {b : μ → ℝ} {V : ν → ι → ℝ} (hA : P = {x | A *ᵥ x ≤ b})
     (hV : P = convexHull ℝ (Set.range V)) (hP : P.Nontrivial) {r : ℕ} :
     (HasExtendedFormulation P r ↔ HasPolytopeExtension P r) ∧
-      (HasPolytopeExtension P r ↔ (A.slackMatrix b V).nonnegRank ≤ r) := by
+      (HasPolytopeExtension P r ↔ (slackMatrix A b V).nonnegRank ≤ r) := by
   have hPoly : IsPolytope P := ⟨Set.range V, Set.finite_range V, hV⟩
   have h12 := hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope hPoly (r := r)
-  have h13 : HasExtendedFormulation P r ↔ (A.slackMatrix b V).nonnegRank ≤ r := by
+  have h13 : HasExtendedFormulation P r ↔ (slackMatrix A b V).nonnegRank ≤ r := by
     rw [← extensionComplexity_le_iff_hasExtendedFormulation,
       extensionComplexity_eq_nonnegRank_slackMatrix hA hV hP]
   exact ⟨h12, h12.symm.trans h13⟩

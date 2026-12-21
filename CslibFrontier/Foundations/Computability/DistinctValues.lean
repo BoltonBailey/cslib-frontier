@@ -20,28 +20,33 @@ A sequence `f : ℕ → Option β` lists, possibly with repetitions and gaps, th
 `{b | ∃ n, f n = some b}`. Typically `f n` decodes `n` as a program and a time bound and reports
 the output of the program if it halts in time, so the range is a computably enumerable set.
 `Nat.distinctValues f n` lists the distinct values among `f 0, …, f (n - 1)` in order of first
-appearance, and `Nat.nthDistinctValue f i` is the `i`-th distinct value of the whole sequence,
-found by an unbounded search over `n`. When the range is finite, every element has an index below
-the size of the range. When `f` depends primitive recursively on a parameter, both are
-computable in the parameter: this is the enumeration step in counting arguments of Kolmogorov
+appearance, and `Cslib.ForMathlib.Nat.nthDistinctValue f i` is the `i`-th distinct value of the
+whole sequence, found by an unbounded search over `n`. When the range is finite, every element has
+an index below the size of the range. When `f` depends primitive recursively on a parameter, both
+are computable in the parameter: this is the enumeration step in counting arguments of Kolmogorov
 complexity, which describe an element of a computably enumerable set by its index.
 
 ## Main definitions
 
 * `Nat.distinctValues`: the distinct values of a sequence up to a bound, in order of first
   appearance.
-* `Nat.nthDistinctValue`: the `i`-th distinct value of a sequence, if there is one.
+* `Cslib.ForMathlib.Nat.nthDistinctValue`: the `i`-th distinct value of a sequence, if there is
+  one.
 
 ## Main results
 
 * `Nat.mem_distinctValues`, `Nat.nodup_distinctValues`, `Nat.distinctValues_prefix`: the lists
   contain exactly the values seen so far, without repetitions, and grow by extension.
-* `Nat.length_distinctValues_le_ncard`, `Nat.exists_length_distinctValues_eq_ncard`: for a finite
-  range, the lists are no longer than the range and eventually as long as it.
-* `Nat.mem_nthDistinctValue_iff`, `Nat.exists_eq_some_of_mem_nthDistinctValue`,
-  `Nat.exists_mem_nthDistinctValue_of_finite`: the `i`-th distinct value is in the range, and, for
-  a finite range, every element of it is the `i`-th distinct value for some `i` below its size.
-* `Primrec.distinctValues`, `Partrec.nthDistinctValue`: computability in a parameter.
+* `Cslib.ForMathlib.Nat.length_distinctValues_le_ncard`,
+  `Cslib.ForMathlib.Nat.exists_length_distinctValues_eq_ncard`: for a finite range, the lists are
+  no longer than the range and eventually as long as it.
+* `Cslib.ForMathlib.Nat.mem_nthDistinctValue_iff`,
+  `Cslib.ForMathlib.Nat.exists_eq_some_of_mem_nthDistinctValue`,
+  `Cslib.ForMathlib.Nat.exists_mem_nthDistinctValue_of_finite`: the `i`-th distinct value is in the
+  range, and, for a finite range, every element of it is the `i`-th distinct value for some `i`
+  below its size.
+* `Primrec.distinctValues`, `Cslib.ForMathlib.Partrec.nthDistinctValue`: computability in a
+  parameter.
 -/
 
 public section
@@ -65,7 +70,8 @@ private def insertNew (L : List β) : Option β → List β
   | some b => if b ∈ L then L else L ++ [b]
 
 @[simp]
-theorem distinctValues_zero (f : ℕ → Option β) : distinctValues f 0 = [] := rfl
+theorem _root_.Cslib.ForMathlib.Nat.distinctValues_zero (f : ℕ → Option β) :
+    distinctValues f 0 = [] := rfl
 
 /-- The lists of distinct values grow by extension. -/
 theorem distinctValues_prefix (f : ℕ → Option β) {m n : ℕ} (h : m ≤ n) :
@@ -102,6 +108,14 @@ theorem mem_distinctValues {f : ℕ → Option β} {n : ℕ} {b : β} :
 theorem nodup_distinctValues (f : ℕ → Option β) (n : ℕ) : (distinctValues f n).Nodup := by
   rw [distinctValues_eq_eraseDups]
   exact List.nodup_eraseDups
+
+end Nat
+
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
+
+variable {β : Type*} [DecidableEq β]
 
 /-- For a finite range, the lists of distinct values are no longer than the range. -/
 theorem length_distinctValues_le_ncard {f : ℕ → Option β} (hf : {b | ∃ n, f n = some b}.Finite)
@@ -157,7 +171,7 @@ theorem exists_mem_nthDistinctValue_of_finite {f : ℕ → Option β}
   exact ⟨i, hi.trans_le (length_distinctValues_le_ncard hf _),
     mem_nthDistinctValue_iff.mpr ⟨n + 1, List.getElem?_eq_some_iff.mpr ⟨hi, hget⟩⟩⟩
 
-end Nat
+end Cslib.ForMathlib.Nat
 
 variable {α β : Type*} [Primcodable α] [Primcodable β] [DecidableEq β]
 
@@ -189,8 +203,8 @@ theorem Primrec.distinctValues {f : α → ℕ → Option β} (hf : Primrec₂ f
 
 /-- The `i`-th distinct value of a sequence depending primitive recursively on a parameter is
 partial recursive in the parameter and `i`. -/
-theorem Partrec.nthDistinctValue {f : α → ℕ → Option β} (hf : Primrec₂ f) :
-    Partrec₂ fun a i => Nat.nthDistinctValue (f a) i := by
+theorem Cslib.ForMathlib.Partrec.nthDistinctValue {f : α → ℕ → Option β} (hf : Primrec₂ f) :
+    Partrec₂ fun a i => Cslib.ForMathlib.Nat.nthDistinctValue (f a) i := by
   have h : Computable₂ fun (ai : α × ℕ) (n : ℕ) => (Nat.distinctValues (f ai.1) n)[ai.2]? :=
     (Primrec.list_getElem?.comp ((Primrec.distinctValues hf).comp (Primrec.fst.comp Primrec.fst)
       Primrec.snd) (Primrec.snd.comp Primrec.fst)).to_comp

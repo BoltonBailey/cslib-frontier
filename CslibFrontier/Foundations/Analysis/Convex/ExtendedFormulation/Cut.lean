@@ -51,7 +51,7 @@ to base `3 / 2`).
 
 public section
 
-open Cslib.ForMathlib (extensionComplexity_eq_of_linearMaps)
+open Cslib.ForMathlib (extensionComplexity extensionComplexity_eq_of_linearMaps)
 open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
 
 section Defs

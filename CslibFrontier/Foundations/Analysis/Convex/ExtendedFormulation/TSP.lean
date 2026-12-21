@@ -59,9 +59,11 @@ every extended formulation of `tspPolytope K V` with `r` inequalities when `|V| 
 
 public section
 
-open Cslib.ForMathlib (extensionComplexity_eq_of_linearMaps extensionComplexity_image_linearMap_le
+open Cslib.ForMathlib (CorrDigraphV CorrVar card_corrDigraphV_le corrDigraphAdj
+  exists_assignment_of_dirTour exists_dirTour_of_assignment extensionComplexity
+  extensionComplexity_eq_of_linearMaps extensionComplexity_image_linearMap_le
   extensionComplexity_inter_dotProduct_eq_le
-  ceil_three_div_two_pow_le_of_mul_le_extensionComplexity)
+  ceil_three_div_two_pow_le_of_mul_le_extensionComplexity two_le_card_corrDigraphV two_le_chainLen)
 open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
 
 section Congruence

@@ -71,6 +71,8 @@ public section
 namespace Cslib.Circuits
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial
+  (C_mem_restrictDegree X_mem_restrictDegree mul_mem_restrictDegree_of_disjoint_vars)
 
 universe u
 

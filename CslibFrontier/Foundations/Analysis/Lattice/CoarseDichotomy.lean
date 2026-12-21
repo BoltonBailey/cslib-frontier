@@ -23,7 +23,8 @@ import CslibFrontier.Tactic.LinarithCast
 
 This module formalizes the tensor-space primal/dual dichotomy and restart-operator geometry of
 Section 7.2 of Anthropic, *Public-key encryption from GapSVP within Õ(n), classically* (2026)
-(Proposition 7.3 and Lemma 7.5), together with their bridge to `ZLattice.minNormalizedDet` and
+(Proposition 7.3 and Lemma 7.5), together with their bridge to
+`Cslib.ForMathlib.ZLattice.minNormalizedDet` and
 `ZLattice.minimum` on row-generated lattices (`ZLattice.CoarseDichotomy.rowLattice`).
 
 Given a positive semidefinite operator `Q` on `ℝⁿ ⊗ ℝᶠ` (`Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ`)
@@ -45,7 +46,8 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 * **Approximate restarts and lattice bridge** (`DualStep.restart`,
   `minNormalizedDet_le_rowLattice_mul_transpose`, `dualStep_restart_short_vector`): any restart
   `P' ⪰ P` within operator-norm error `ς` preserves `P' ⪰ I`, expands `𝒜ᗮ`, cannot decrease
-  `ZLattice.minNormalizedDet` on the transformed row lattice `B P'ᵀ`, and controls the norm of
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet` on the transformed row lattice `B P'ᵀ`, and
+  controls the norm of
   short flat lattice vectors across restarts.
 
 ## Main definitions
@@ -75,7 +77,7 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 * `ZLattice.CoarseDichotomy.minNormalizedDet_le_rowLattice_mul_transpose`,
   `ZLattice.CoarseDichotomy.minNormalizedDet_le_dualStep_restart`,
   `ZLattice.CoarseDichotomy.dualStep_restart_short_vector`: lattice monotonicity of
-  `ZLattice.minNormalizedDet` and short-vector norm control across restarts.
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet` and short-vector norm control across restarts.
 
 ## References
 
@@ -88,6 +90,7 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 public section
 
 open Matrix Finset Real Cslib.Quantum
+open Cslib.ForMathlib.ZLattice (minNormalizedDet minNormalizedDet_le_minNormalizedDet_map)
 open scoped MatrixOrder Kronecker InnerProductSpace
 
 namespace ZLattice.CoarseDichotomy
@@ -1367,7 +1370,7 @@ theorem DualStep.restart (hf : 0 < f) (hh : 0 < h) {c ς : ℝ} (hc : 1 / 2 < c)
 
 end DualCase
 
-/-! ### Lattice bridge to `ZLattice.minNormalizedDet` and `ZLattice.minimum` -/
+/-! ### Lattice bridge to `Cslib.ForMathlib.ZLattice.minNormalizedDet` and `ZLattice.minimum` -/
 
 section LatticeBridge
 
@@ -1394,7 +1397,7 @@ theorem rowLattice_mul_transpose {ι κ : Type*} [Fintype κ] [DecidableEq κ]
   exact ⟨fun h => h.symm.trans heq |>.symm, fun h => heq.trans h⟩
 
 /-- Lemma 2.4(a) / Section 7.3 restart monotonicity: transforming any row lattice `rowLattice B` by
-a matrix `P` with `1 ≤ Pᵀ * P` does not decrease `ZLattice.minNormalizedDet`. -/
+a matrix `P` with `1 ≤ Pᵀ * P` does not decrease `Cslib.ForMathlib.ZLattice.minNormalizedDet`. -/
 theorem minNormalizedDet_le_rowLattice_mul_transpose {ι κ : Type*} [Fintype κ] [DecidableEq κ]
     {B : Matrix ι κ ℝ} {P : Matrix κ κ ℝ} (hP : 1 ≤ Pᵀ * P) :
     minNormalizedDet (rowLattice B) ≤ minNormalizedDet (rowLattice (B * Pᵀ)) := by
@@ -1428,7 +1431,8 @@ private theorem one_le_transpose_mul_of_one_le {ι : Type*} [Fintype ι] [Decida
   have hi : 1 ≤ hH.eigenvalues i := hH.smul_one_le_iff_le_eigenvalues.mp (by simpa using hP) i
   nlinarith
 
-/-- Any dual-step restart `P'` preserves lower bounds on `ZLattice.minNormalizedDet`. -/
+/-- Any dual-step restart `P'` preserves lower bounds on
+`Cslib.ForMathlib.ZLattice.minNormalizedDet`. -/
 theorem minNormalizedDet_le_dualStep_restart {ι : Type*} {n f h : ℕ}
     {Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ} {Z : Matrix (Fin f) (Fin f) ℝ}
     {c ς : ℝ} {B : Matrix ι (Fin n) ℝ} {P' : Matrix (Fin n) (Fin n) ℝ}

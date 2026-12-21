@@ -218,6 +218,7 @@ section
 namespace CslibFrontierTests.MIP.AxisTest
 
 open Cslib Cslib.Probability Cslib.Complexity Cslib.Complexity.MIP MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (X_mem_restrictDegree)
 
 example : axisTableKey true 0 [1] = axisTableKey true 0 [2] ∧
     pointTableKey [1] ≠ pointTableKey [2] := by decide

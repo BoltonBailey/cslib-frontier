@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.LinarithCast
 # LLL-reduced bounds on normalized lattice determinants
 
 This module connects `3/4`-LLL-reduced bases (`Cslib.Algorithms.LatticeReduction.IsReduced`) to the
-minimum normalized determinant `ZLattice.minNormalizedDet` defined in
+minimum normalized determinant `Cslib.ForMathlib.ZLattice.minNormalizedDet` defined in
 `CslibFrontier.Foundations.Analysis.Lattice.NormalizedDet`.
 
 ## Main results
@@ -40,6 +40,9 @@ minimum normalized determinant `ZLattice.minNormalizedDet` defined in
 public section
 
 open Module InnerProductSpace
+open Cslib.ForMathlib.ZLattice (latticeDet latticeDet_eq_prod_norm_gramSchmidt latticeDet_nonneg
+  minNormalizedDet minNormalizedDet_le_minNormalizedDet_map minNormalizedDet_le_normalizedDet
+  minimum_div_sqrt_finrank_le_minNormalizedDet normalizedDet normalizedDet_eq)
 
 namespace ZLattice
 

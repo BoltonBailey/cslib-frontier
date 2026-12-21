@@ -148,6 +148,7 @@ namespace Cslib.Logic.PL.IPS
 
 open Finset MvPolynomial Cslib.BitString Cslib.Circuits Cslib.Circuits.Arithmetic
 open Cslib.Logic.PL.Algebraic
+open Cslib.ForMathlib.MvPolynomial (C_mem_restrictDegree X_mem_restrictDegree)
 
 /-! ### Section 1: Constant-depth unbounded-fan-in `IPS` (`SPCertificate`) -/
 
@@ -296,7 +297,7 @@ theorem Certificate.IsSyntacticallyMultilinear.poly_mem_restrictDegree [CommSemi
   rw [Certificate.poly, Circuit.rename_polynomial]
   exact C.circuit.program.trace_mem_restrictDegree hC.1 id (X ∘ C.wireVar)
     (fun i => {C.wireVar i}) (fun _ _ hij => Finset.disjoint_singleton.mpr (hC.2.ne hij))
-    (fun _ => vars_X_subset) (fun i => MvPolynomial.X_mem_restrictDegree le_rfl (C.wireVar i))
+    (fun _ => vars_X_subset) (fun i => X_mem_restrictDegree le_rfl (C.wireVar i))
     (C.circuit.outputs 0)
 
 /-- A **formula `IPS` certificate** over input variables `V`, `m` axiom placeholders `Fin m`, and

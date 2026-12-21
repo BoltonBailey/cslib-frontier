@@ -58,6 +58,7 @@ so that the multiple is nonzero (`Cslib.Circuits.IncidenceCNF.exists_eval_P_vdmP
 public section
 
 open MvPolynomial Finset
+open Cslib.ForMathlib.MvPolynomial (C_mem_restrictDegree X_mem_restrictDegree)
 
 namespace Matrix
 

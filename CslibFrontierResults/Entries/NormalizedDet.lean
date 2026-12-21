@@ -23,12 +23,12 @@ register_result "lattice-normalized-det-lemma-2-4" where
         reduced); Section 2.2, p. 9 (Lemma 2.4)" }
   ]
   theorems := [
-    ZLattice.minNormalizedDet_le_minimum,
-    ZLattice.minimum_div_sqrt_finrank_le_minNormalizedDet,
-    ZLattice.minNormalizedDet_le_minNormalizedDet_map,
-    ZLattice.latticeDet_inf_orthogonal_le_mul,
-    ZLattice.minNormalizedDet_dualSubmodule_eq_inv,
-    ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet
+    Cslib.ForMathlib.ZLattice.minNormalizedDet_le_minimum,
+    Cslib.ForMathlib.ZLattice.minimum_div_sqrt_finrank_le_minNormalizedDet,
+    Cslib.ForMathlib.ZLattice.minNormalizedDet_le_minNormalizedDet_map,
+    Cslib.ForMathlib.ZLattice.latticeDet_inf_orthogonal_le_mul,
+    Cslib.ForMathlib.ZLattice.minNormalizedDet_dualSubmodule_eq_inv,
+    Cslib.ForMathlib.ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet
   ]
   corollaries := [
     ZLattice.rpow_mul_minNormalizedDet_le_norm_gramSchmidt,

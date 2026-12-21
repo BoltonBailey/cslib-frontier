@@ -34,6 +34,7 @@ import Mathlib.LinearAlgebra.Complex.FiniteDimensional
 /-! # Continuous disk cuts for a nonempty drawing -/
 
 open Cslib.Complexity Cslib.Polygonal Metric Set
+open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
 
 private abbrev twoEdges : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2)]⟩
 
@@ -683,7 +684,7 @@ example : ∃ (r : oneLoop.RotationSystem) (d e : oneLoop.Dart), ¬ r.faceNext.S
   rw [hface false, hface true] at heq
   have hx (side : Bool) : x side ∉ loopDrawing.support := by
     simpa only [Path.target] using hp side 1 one_ne_zero
-  exact (loopDrawing.isCompact_support.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+  exact (joinedIn_iff_connectedComponentIn_eq loopDrawing.isCompact_support.isClosed.isOpen_compl
     (hx false) (hx true)).mpr heq
 
 -- The continuous loop has exactly two complementary components.
@@ -793,7 +794,7 @@ example : ∃ (cuts : loopDrawing.DiskCuts) (r : oneLoop.RotationSystem)
     obtain ⟨F, hF⟩ := hsurj C
     obtain ⟨d, rfl⟩ := Quotient.exists_rep F
     have hopen := loopDrawing.isCompact_support.isClosed.isOpen_compl
-    refine ⟨d, (hopen.joinedIn_iff_connectedComponentIn_eq hz ?_).mpr ?_⟩
+    refine ⟨d, (joinedIn_iff_connectedComponentIn_eq hopen hz ?_).mpr ?_⟩
     · simpa only [mem_compl_iff, Path.target] using hfree d 1 one_ne_zero
     · exact (congrArg Subtype.val hF).symm.trans (hface d)
   obtain ⟨d, hd⟩ := hside 0 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)

@@ -31,6 +31,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Metric Set
+open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
 
 private theorem exists_circle_breakpoints {ι : Type*} [Finite ι]
     {c : ℂ} {r : ℝ} (hr : 0 < r) (x : ι → ℂ) (hx : ∀ d, x d ∈ sphere c r) :
@@ -289,9 +290,9 @@ theorem IsEmbedding.exists_finite_local_components {G : Graph} {D : ContinuousDr
     ((hf C C).mp (.refl (horiginal C))).source_mem
   let f (C : Local) : Comp := ⟨_, rep C, hrepQ C, rfl⟩
   refine ⟨δ, hδ, Finite.of_injective f fun C C' he => ?_⟩
-  have hj := (Q.isCompact_support.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+  have hj := (joinedIn_iff_connectedComponentIn_eq Q.isCompact_support.isClosed.isOpen_compl
     (hrepQ C) (hrepQ C')).mpr (congrArg Subtype.val he)
   exact Subtype.ext ((hcomp C).symm.trans
-    (((hf C C').mpr hj).connectedComponentIn_eq.trans (hcomp C')))
+    ((Cslib.ForMathlib.JoinedIn.connectedComponentIn_eq ((hf C C').mpr hj)).trans (hcomp C')))
 
 end Cslib.Complexity.Graph.ContinuousDrawing

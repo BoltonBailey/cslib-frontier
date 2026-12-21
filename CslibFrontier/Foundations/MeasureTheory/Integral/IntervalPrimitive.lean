@@ -39,24 +39,27 @@ This file proves four facts about parametric interval integrals and primitives
 
 ## Main results
 
-* `MeasureTheory.measurable_intervalIntegral`: measurability of parametric interval integrals.
-* `MeasureTheory.integrable_intervalIntegral`: integrability of parametric interval integrals with
-  endpoints a.e. in `[a, b]`.
-* `MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Ici_mul`: upper-tail Fubini
-  formula on `[a, b]`.
-* `MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Iic_mul`: lower-tail Fubini
-  formula on `[a, b]`.
-* `MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn`: FTC on `[0, ∞)` for a continuous
-  integrand.
-* `MeasureTheory.hasDerivAt_integral_comp_max_zero`: antiderivative of `t ↦ f (max 0 t)` for a
-  function continuous on `[0, ∞)`.
+* `Cslib.ForMathlib.MeasureTheory.measurable_intervalIntegral`: measurability of parametric
+  interval integrals.
+* `Cslib.ForMathlib.MeasureTheory.integrable_intervalIntegral`: integrability of parametric
+  interval integrals with endpoints a.e. in `[a, b]`.
+* `Cslib.ForMathlib.MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Ici_mul`:
+  upper-tail Fubini formula on `[a, b]`.
+* `Cslib.ForMathlib.MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Iic_mul`:
+  lower-tail Fubini formula on `[a, b]`.
+* `Cslib.ForMathlib.MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn`: FTC on `[0, ∞)`
+  for a continuous integrand.
+* `Cslib.ForMathlib.MeasureTheory.hasDerivAt_integral_comp_max_zero`: antiderivative of
+  `t ↦ f (max 0 t)` for a function continuous on `[0, ∞)`.
 -/
 
 open Set
 
 public section
 
-namespace MeasureTheory
+namespace Cslib.ForMathlib.MeasureTheory
+
+open _root_.MeasureTheory
 
 /-- A parametric interval integral `a ↦ ∫ z in c a..d a, G a z` is measurable when `G` is jointly
 measurable and the endpoints are measurable. -/
@@ -189,4 +192,4 @@ theorem hasDerivAt_integral_comp_max_zero {f : ℝ → ℝ} (hf : ContinuousOn f
   exact intervalIntegral.integral_hasDerivAt_right (hcont.intervalIntegrable 0 w)
     hcont.aestronglyMeasurable.stronglyMeasurableAtFilter hcont.continuousAt
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

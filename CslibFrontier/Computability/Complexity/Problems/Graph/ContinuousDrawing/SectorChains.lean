@@ -32,6 +32,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Filter Metric Set
+open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
 
 open scoped Topology
 
@@ -236,7 +237,7 @@ private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
         ((hrlt (n + 1)).trans (hrlt n)) (hrlt n)
     change connectedComponentIn (U (n + 1)) (y (n + 1) hn) ⊆
       connectedComponentIn (U n) (y n hn₀)
-    rw [← hjoin.connectedComponentIn_eq]
+    rw [← Cslib.ForMathlib.JoinedIn.connectedComponentIn_eq hjoin]
     exact connectedComponentIn_mono _
       (fun _ hz => ⟨ball_subset_ball (hrlt n).le hz.1, hz.2⟩)
   obtain ⟨F, hF⟩ := exists_sequence_of_finite_chains
@@ -247,7 +248,7 @@ private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
     have hopen : IsOpen (U n) := isOpen_ball.sdiff D.isCompact_support.isClosed
     have ha : y (n + 1) ∈ connectedComponentIn (U n) z := he.symm ▸ hF n (hmem (n + 1))
     have hb : y n ∈ connectedComponentIn (U n) z := he.symm ▸ hmem n
-    exact (hopen.joinedIn_iff_connectedComponentIn_eq
+    exact (joinedIn_iff_connectedComponentIn_eq hopen
       (connectedComponentIn_subset _ _ ha) (connectedComponentIn_subset _ _ hb)).mpr
         ((connectedComponentIn_eq ha).symm.trans (connectedComponentIn_eq hb))
   obtain ⟨p, hp⟩ := exists_path_through_shrinking_joins (U := D.supportᶜ) y r hlim

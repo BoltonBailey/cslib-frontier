@@ -856,7 +856,8 @@ example :
         MvPolynomial.eval (bitPoint a) (X 0 : MvPolynomial (Fin 1) ℚ) = 0 ∨
           MvPolynomial.eval (bitPoint a) (X 0 : MvPolynomial (Fin 1) ℚ) = 1 := fun a => by
       cases h : a 0 <;> simp [bitPoint, h]
-    exact (two_mul_sub_one_cubeInverse hX0_bool).2.2 (MvPolynomial.X_mem_restrictDegree le_rfl 0)
+    exact (two_mul_sub_one_cubeInverse hX0_bool).2.2
+      (Cslib.ForMathlib.MvPolynomial.X_mem_restrictDegree le_rfl 0)
   obtain ⟨φ, hφ_sm, hφ_poly, -, -⟩ :=
     exists_syntacticallyMultilinear_formula_of_refutation href
       isSyntacticallyMultilinear_mlTwoXSubOne

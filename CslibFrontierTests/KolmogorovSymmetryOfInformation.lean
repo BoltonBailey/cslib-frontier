@@ -8,13 +8,16 @@ import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 import CslibFrontier.Foundations.Computability.DistinctValues
 
 /-!
-Boundary checks for `Nat.distinctValues` / `Nat.nthDistinctValue` and separation of conditional
+Boundary checks for `Nat.distinctValues` / `Cslib.ForMathlib.Nat.nthDistinctValue` and separation
+of conditional
 from unconditional Kolmogorov complexity (`C(x | x) < C(x)`).
 -/
 
 namespace CslibFrontierTests.KolmogorovSymmetryOfInformation
 
 open Cslib Cslib.Kolmogorov Cslib.Kolmogorov.DescriptionMethod Nat.Partrec
+open Cslib.ForMathlib.Nat (exists_eq_some_of_mem_nthDistinctValue
+  lt_ncard_of_mem_nthDistinctValue mem_nthDistinctValue_iff nthDistinctValue)
 
 example : Nat.distinctValues (fun n => some (n % 3)) 7 = [0, 1, 2] := by decide
 
@@ -25,16 +28,16 @@ example :
 
 example : Nat.distinctValues (fun n => some (2 - n % 3)) 5 = [2, 1, 0] := by decide
 
-example : 2 ∈ Nat.nthDistinctValue (fun n => some (n % 3)) 2 :=
-  Nat.mem_nthDistinctValue_iff.mpr ⟨3, by decide⟩
+example : 2 ∈ nthDistinctValue (fun n => some (n % 3)) 2 :=
+  mem_nthDistinctValue_iff.mpr ⟨3, by decide⟩
 
 -- A sequence that never reports a value has no distinct values.
-example (i b : ℕ) : b ∉ Nat.nthDistinctValue (fun _ => (none : Option ℕ)) i := fun h => by
-  obtain ⟨n, hn⟩ := Nat.exists_eq_some_of_mem_nthDistinctValue h
+example (i b : ℕ) : b ∉ nthDistinctValue (fun _ => (none : Option ℕ)) i := fun h => by
+  obtain ⟨n, hn⟩ := exists_eq_some_of_mem_nthDistinctValue h
   cases hn
 
 -- With a range of three values there is no fourth distinct value.
-example (b : ℕ) : b ∉ Nat.nthDistinctValue (fun n => some (n % 3)) 3 := fun h => by
+example (b : ℕ) : b ∉ nthDistinctValue (fun n => some (n % 3)) 3 := fun h => by
   have hrange : {b | ∃ n, some (n % 3) = some b} = ({0, 1, 2} : Set ℕ) := by
     ext b
     simp only [Option.some.injEq, Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff]
@@ -43,7 +46,7 @@ example (b : ℕ) : b ∉ Nat.nthDistinctValue (fun n => some (n % 3)) 3 := fun 
       omega
     · rintro (rfl | rfl | rfl)
       exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩]
-  have hlt := Nat.lt_ncard_of_mem_nthDistinctValue (hrange ▸ Set.toFinite _) h
+  have hlt := lt_ncard_of_mem_nthDistinctValue (hrange ▸ Set.toFinite _) h
   rw [hrange, Set.ncard_insert_of_notMem (by simp), Set.ncard_pair (by simp)] at hlt
   omega
 

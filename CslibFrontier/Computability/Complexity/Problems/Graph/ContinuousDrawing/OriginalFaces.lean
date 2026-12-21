@@ -33,7 +33,7 @@ public section
 
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
-open Metric RotationSystem Set
+open Metric RotationSystem Set Cslib.ForMathlib
 
 variable {G : Graph} {D : ContinuousDrawing G}
 
@@ -222,7 +222,7 @@ theorem IsEmbedding.exists_face_map_complement (hD : D.IsEmbedding)
   obtain ⟨y, _, hy⟩ := (E C).property
   have hcutEq : cutFace (Quotient.mk _ d) = E C := Subtype.ext
     ((hsector d w hdisk hangle').trans
-      ((hray (1 / 8) (by constructor <;> norm_num)).connectedComponentIn_eq.symm.trans
+      ((JoinedIn.connectedComponentIn_eq (hray (1 / 8) (by constructor <;> norm_num))).symm.trans
         ((connectedComponentIn_eq (hy.symm ▸ hxmatch)).symm.trans hy)))
   change (E.symm (cutFace (Quotient.mk _ d))).val = C.val
   rw [hcutEq, E.symm_apply_apply]

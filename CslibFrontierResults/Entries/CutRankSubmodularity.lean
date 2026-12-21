@@ -26,11 +26,11 @@ register_result "oum-cut-rank-submodularity-and-bipartite-connectivity" where
       locator := "arXiv:1601.03800v2 (2016), Section 2.1, p. 2, and Section 2.3, p. 4" }
   ]
   theorems := [
-    Matrix.blockRank_union_inter_add_inter_union_le,
-    Matrix.cutRank_submodular,
-    Matrix.IsSymm.cutRank_sdiff_add_sdiff_le,
-    Matrix.colConnectivity_fromCols_one_eq_cutRank,
-    Matrix.colConnectivity_submodular
+    Cslib.ForMathlib.Matrix.blockRank_union_inter_add_inter_union_le,
+    Cslib.ForMathlib.Matrix.cutRank_submodular,
+    Cslib.ForMathlib.Matrix.IsSymm.cutRank_sdiff_add_sdiff_le,
+    Cslib.ForMathlib.Matrix.colConnectivity_fromCols_one_eq_cutRank,
+    Cslib.ForMathlib.Matrix.colConnectivity_submodular
   ]
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-b (not human \

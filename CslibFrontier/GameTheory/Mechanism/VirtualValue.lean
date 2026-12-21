@@ -69,6 +69,8 @@ points where `f > 0`, includes regular distributions whose density vanishes at `
 -/
 
 open MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (integrable_intervalIntegral
+  integral_intervalIntegral_eq_integral_measureReal_Ici_mul)
 
 public section
 

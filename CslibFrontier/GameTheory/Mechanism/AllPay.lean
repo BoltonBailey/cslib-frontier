@@ -58,6 +58,7 @@ first-price or Vickrey auction (`AllPay.equilibriumBid_eq_firstPrice_mul`). We p
 -/
 
 open MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (measurable_intervalIntegral)
 
 public section
 

@@ -61,6 +61,7 @@ formalized. Measurability and boundedness of the allocation rule are explicit hy
 -/
 
 open MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (measurable_intervalIntegral)
 
 public section
 

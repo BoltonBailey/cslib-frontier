@@ -52,6 +52,7 @@ sufficiency (`noNegCycle_of_forall_length_le`) follow directly from the semiring
 public section
 
 open MinTropical
+open Cslib.ForMathlib.MinTropical (add_le_right exists_sum_eq)
 
 namespace Cslib.Algorithms.ShortestPaths
 

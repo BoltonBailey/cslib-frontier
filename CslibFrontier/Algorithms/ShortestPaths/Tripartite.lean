@@ -45,6 +45,7 @@ This is the reduction from (min,+) products to all-pairs shortest paths on `3 n`
 public section
 
 open MinTropical
+open Cslib.ForMathlib.MinTropical (exists_sum_eq sum_le_of_mem)
 
 namespace Cslib.Algorithms.ShortestPaths
 

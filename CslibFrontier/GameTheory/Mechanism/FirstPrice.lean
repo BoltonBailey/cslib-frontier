@@ -88,6 +88,7 @@ probability `min(z / c, 1)^(n − 1)` where `c = (n − 1) / n`
 -/
 
 open MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (measurable_intervalIntegral)
 
 public section
 

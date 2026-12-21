@@ -102,6 +102,9 @@ budget-balanced (`E[p_b − p_s] = 0`).
 -/
 
 open MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (integrable_intervalIntegral
+  integral_intervalIntegral_eq_integral_measureReal_Ici_mul
+  integral_intervalIntegral_eq_integral_measureReal_Iic_mul)
 
 public section
 
@@ -389,7 +392,7 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
     have hfI := integrableOn_Ioc_of_unit hf h0 h1 a b
     rw [integral_congr_ae hP,
       integral_add (f := fun v => v * f v + s * u) (hi1.add (integrable_const _))
-        ((MeasureTheory.integrable_intervalIntegral hc hd hcd hfI).const_mul s),
+        ((integrable_intervalIntegral hc hd hcd hfI).const_mul s),
       integral_add hi1 (integrable_const _), integral_const, probReal_univ, one_smul,
       integral_const_mul, hI hfI]
   set g : ℝ → ℝ := fun t => μ_b.real (Ici t) * μ_s.real (Iic t)
@@ -397,7 +400,7 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
     (u := M.interimBuyerUtility μ_s a_b) (c := fun _ => a_b) (d := fun v => v) hb_supp
     (measurable_measureReal_Iic μ_s) (fun _ => measureReal_nonneg) (fun _ => measureReal_le_one)
     aemeasurable_const aemeasurable_id (hb_supp.mono fun _ hv => ⟨⟨le_rfl, hv.1.trans hv.2⟩, hv⟩)
-    (MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Ici_mul hb_supp)
+    (integral_intervalIntegral_eq_integral_measureReal_Ici_mul hb_supp)
     (hb_supp.mono fun v_b hv => by
       have hu := hBIC.interimBuyerUtility_eq hv
       rw [interimBuyerUtility, heff.interimBuyerTrade_eq v_b,
@@ -407,7 +410,7 @@ theorem IsBIC.budget_surplus_eq_of_isExPostEfficient {M : Mechanism}
     (u := M.interimSellerUtility μ_b b_s) (c := fun v => v) (d := fun _ => b_s) hs_supp
     (measurable_measureReal_Ici μ_b) (fun _ => measureReal_nonneg) (fun _ => measureReal_le_one)
     aemeasurable_id aemeasurable_const (hs_supp.mono fun _ hv => ⟨hv, ⟨hv.1.trans hv.2, le_rfl⟩⟩)
-    (fun hfI => (MeasureTheory.integral_intervalIntegral_eq_integral_measureReal_Iic_mul hs_supp
+    (fun hfI => (integral_intervalIntegral_eq_integral_measureReal_Iic_mul hs_supp
       hfI).trans (setIntegral_congr_fun measurableSet_Ioc fun _ _ => mul_comm _ _))
     (hs_supp.mono fun v_s hv => by
       have hu := hBIC.interimSellerUtility_eq hv

@@ -77,13 +77,13 @@ theorem IsExtendedFormulation.inter_mulVec_eq {Q : Set (ι → K)}
   exact ⟨fun ⟨⟨y, hy, hy'⟩, hCx⟩ => ⟨y, hy, hy', hCx⟩,
     fun ⟨y, hy, hy', hCx⟩ => ⟨⟨y, hy, hy'⟩, hCx⟩⟩
 
-open _root_.Cslib.ForMathlib.IsExtendedFormulation (inter_mulVec_eq) in
+open _root_.Cslib.ForMathlib.IsExtendedFormulation (inter_mulVec_eq extensionComplexity_le) in
 /-- Intersecting with linear equations `C *ᵥ x = d` does not increase extension complexity. -/
 theorem extensionComplexity_inter_mulVec_eq_le [Finite ρ] (Q : Set (ι → K))
     (C : Matrix ρ ι K) (d : ρ → K) :
     extensionComplexity (Q ∩ {x | C *ᵥ x = d}) ≤ extensionComplexity Q :=
   le_extensionComplexity_iff.2 fun r ⟨_, _, _, _, _, _, _, _, hEF⟩ => by
-    simpa only [Fintype.card_fin] using (inter_mulVec_eq hEF C d).extensionComplexity_le
+    simpa only [Fintype.card_fin] using extensionComplexity_le (inter_mulVec_eq hEF C d)
 
 /-- Intersecting with a single hyperplane `c ⬝ᵥ x = δ` does not increase extension complexity;
 for valid inequalities `c ⬝ᵥ x ≤ δ` this is [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 9 (ii)]. -/
@@ -135,14 +135,14 @@ theorem IsExtendedFormulation.affineImage [DecidableEq ι] {Q : Set (ν → K)}
     refine ⟨w ∘ Sum.inl, (hEF _).2 ⟨w ∘ Sum.inr, hw, hw'.2⟩, ?_⟩
     rw [neg_add_eq_iff_eq_add.1 hw'.1, neg_add_cancel_right]
 
-open _root_.Cslib.ForMathlib.IsExtendedFormulation (affineImage) in
+open _root_.Cslib.ForMathlib.IsExtendedFormulation (affineImage extensionComplexity_le) in
 /-- An affine image does not increase extension complexity
 [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 9 (i)]. -/
 theorem extensionComplexity_image_affine_le (Q : Set (ν → K)) (T : Matrix ι ν K) (t : ι → K) :
     extensionComplexity ((fun z => T *ᵥ z + t) '' Q) ≤ extensionComplexity Q := by
   classical
   exact le_extensionComplexity_iff.2 fun r ⟨_, _, _, _, _, _, _, _, hEF⟩ => by
-    simpa only [Fintype.card_fin] using (affineImage hEF T t).extensionComplexity_le
+    simpa only [Fintype.card_fin] using extensionComplexity_le (affineImage hEF T t)
 
 /-- A linear matrix image does not increase extension complexity. -/
 theorem extensionComplexity_image_mulVec_le (Q : Set (ν → K)) (T : Matrix ι ν K) :
@@ -266,7 +266,7 @@ theorem ceil_three_div_two_pow_le_of_mul_le_extensionComplexity
   refine le_extensionComplexity_iff.2 fun r hr => ?_
   have hr' : extensionComplexity P ≤ r := by
     obtain ⟨_, _, _, _, _, _, _, _, hEF⟩ := hr
-    simpa only [Fintype.card_fin] using hEF.extensionComplexity_le
+    simpa only [Fintype.card_fin] using IsExtendedFormulation.extensionComplexity_le hEF
   have hnat : 3 ^ m ≤ 2 ^ m * r := by exact_mod_cast hm.trans (mul_le_mul_right hr' _)
   have hpos : 0 < 2 ^ m := by positivity
   exact_mod_cast Nat.lt_succ_iff.1 ((Nat.div_lt_iff_lt_mul hpos).2 (by
@@ -284,7 +284,7 @@ theorem HasExtendedFormulation.three_div_two_pow_le_of_mul_le
     (3 / 2 : F) ^ m ≤ r := by
   have hr' : extensionComplexity P ≤ r := by
     obtain ⟨_, _, _, _, _, _, _, _, hEF⟩ := hr
-    simpa only [Fintype.card_fin] using hEF.extensionComplexity_le
+    simpa only [Fintype.card_fin] using IsExtendedFormulation.extensionComplexity_le hEF
   have hnat : 3 ^ m ≤ 2 ^ m * r := by exact_mod_cast hm.trans (mul_le_mul_right hr' _)
   rw [div_pow, div_le_iff₀ (by positivity), mul_comm]
   exact_mod_cast hnat

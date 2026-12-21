@@ -148,6 +148,7 @@ public section
 namespace Cslib.Crypto.Protocols.MPC
 
 open Finset Cslib Cslib.Crypto Cslib.Probability Cslib.ProbComp
+open Cslib.ForMathlib.Finset (card_filter_forall_eq card_filter_forall_ne)
 open scoped BigOperators ENNReal NNReal
 
 /-! ### 1. Error surface, `< 1` parameter regimes, and asymptotic decay -/
@@ -627,12 +628,12 @@ private lemma card_filter_chi_zero_or_delta_false {m κ w : ℕ} {F : Type}
     (Finset.mem_filter.mp (Finset.mem_product.mp hB).2).2
       (Finset.mem_filter.mp (Finset.mem_product.mp hA).2).2
   have hChi0 : Sχ0.card = Fintype.card F ^ (m - 1) := by
-    simpa [Sχ0] using Finset.card_filter_forall_eq ({j0} : Finset (Fin m)) (0 : F)
+    simpa [Sχ0] using card_filter_forall_eq ({j0} : Finset (Fin m)) (0 : F)
   have hChiNe : SχNe.card = (Fintype.card F - 1) * Fintype.card F ^ (m - 1) := by
-    simpa [SχNe] using Finset.card_filter_forall_ne ({j0} : Finset (Fin m)) (0 : F)
+    simpa [SχNe] using card_filter_forall_ne ({j0} : Finset (Fin m)) (0 : F)
   have hDelta : SΔ.card = 2 ^ (κ - w) := by
     have hS : S.card = w := Fin.card_filter_val_lt_of_le hw
-    simpa [SΔ, hS, Fintype.card_bool, Fintype.card_fin] using Finset.card_filter_forall_eq S false
+    simpa [SΔ, hS, Fintype.card_bool, Fintype.card_fin] using card_filter_forall_eq S false
   rw [hEq, Finset.card_union_of_disjoint hDisj, Finset.card_product, Finset.card_product,
     Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, hChi0, hChiNe, hDelta]
 

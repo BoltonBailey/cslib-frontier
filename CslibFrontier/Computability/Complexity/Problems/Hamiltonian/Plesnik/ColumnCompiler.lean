@@ -27,6 +27,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.List (map_sub_add_cancel)
 
 variable {A : Type}
 
@@ -114,7 +115,7 @@ private theorem indexedPieces_eq (ks : List ℕ) (xs : List A)
       have := hmin l hl
       omega
     have shifted := indexedPiecesAt_shift (ks.map (· - 2)) [0] 2 (by simp) tail
-    rw [List.map_sub_add_cancel hmin] at shifted
+    rw [map_sub_add_cancel hmin] at shifted
     have hshift : indexedPiecesAt (0 :: ks) 2 tail = _ := shifted
     rw [indexedPiecesAt_cons, indexedPiecesAt_cons, Nat.zero_add, hshift,
       indexedPieces_eq _ tail htranslated]
@@ -135,7 +136,7 @@ private theorem indexedPieces_eq (ks : List ℕ) (xs : List A)
       have := hmin j hj
       omega
     have shifted := indexedPiecesAt_shift (starts.map (· - 1)) [] 1 (by simp) tail
-    rw [List.map_sub_add_cancel hmin] at shifted
+    rw [map_sub_add_cancel hmin] at shifted
     rw [indexedPiecesAt_cons]
     change pieceAt starts 0 a tail.head? ++ indexedPiecesAt starts 1 tail = _
     rw [show indexedPiecesAt starts 1 tail = _ from shifted, indexedPieces_eq _ tail hd]

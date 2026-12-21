@@ -20,6 +20,8 @@ components if they share a set of representatives and the same joins on it.
 
 public section
 
+namespace Cslib.ForMathlib
+
 /-- Points joined by a path staying in a set have the same relative connected component. -/
 theorem JoinedIn.connectedComponentIn_eq {X : Type*} [TopologicalSpace X]
     {U : Set X} {x y : X} (h : JoinedIn U x y) :
@@ -60,18 +62,18 @@ theorem IsOpen.exists_componentEquiv_of_shared_points {X : Type*} [TopologicalSp
   have hp (c : CA) : ∃ z ∈ S, connectedComponentIn A z = c.val := by
     obtain ⟨x, hx, he⟩ := c.property
     obtain ⟨z, hz, hj⟩ := hcoverA x hx
-    exact ⟨z, hz, hj.connectedComponentIn_eq.symm.trans he⟩
+    exact ⟨z, hz, (JoinedIn.connectedComponentIn_eq hj).symm.trans he⟩
   choose p hpS hpA using hp
   let f (c : CA) : CB := ⟨_, p c, hsB (hpS c), rfl⟩
   have heqA (x y : X) (hx : x ∈ S) (hy : y ∈ S) :=
-    hA.joinedIn_iff_connectedComponentIn_eq (hsA hx) (hsA hy)
+    IsOpen.joinedIn_iff_connectedComponentIn_eq hA (hsA hx) (hsA hy)
   have heqB (x y : X) (hx : x ∈ S) (hy : y ∈ S) :=
-    hB.joinedIn_iff_connectedComponentIn_eq (hsB hx) (hsB hy)
+    IsOpen.joinedIn_iff_connectedComponentIn_eq hB (hsB hx) (hsB hy)
   have hinj : Function.Injective f := by
     intro a b he
     have hBj := (heqB (p a) (p b) (hpS a) (hpS b)).mpr (congrArg Subtype.val he)
     have hAj := (hjoin (p a) (hpS a) (p b) (hpS b)).mpr hBj
-    exact Subtype.ext ((hpA a).symm.trans (hAj.connectedComponentIn_eq.trans (hpA b)))
+    exact Subtype.ext ((hpA a).symm.trans ((JoinedIn.connectedComponentIn_eq hAj).trans (hpA b)))
   have hsurj : Function.Surjective f := by
     intro b
     obtain ⟨x, hx, he⟩ := b.property
@@ -79,22 +81,21 @@ theorem IsOpen.exists_componentEquiv_of_shared_points {X : Type*} [TopologicalSp
     let a : CA := ⟨_, y, hsA hy, rfl⟩
     have hAj := (heqA (p a) y (hpS a) hy).mpr (hpA a)
     have hBj := (hjoin (p a) (hpS a) y hy).mp hAj
-    exact ⟨a, Subtype.ext (hBj.connectedComponentIn_eq.trans
-      (hj.connectedComponentIn_eq.symm.trans he))⟩
+    exact ⟨a, Subtype.ext ((JoinedIn.connectedComponentIn_eq hBj).trans
+      ((JoinedIn.connectedComponentIn_eq hj).symm.trans he))⟩
   refine ⟨Equiv.ofBijective f ⟨hinj, hsurj⟩, fun c => ⟨p c, hpS c, hpA c, rfl⟩, ?_⟩
   intro c z hz
   change z ∈ c.val ↔ z ∈ (f c).val
   constructor
   · intro hm
-    have hEq : connectedComponentIn A (p c) = connectedComponentIn A z :=
-      connectedComponentIn_eq ((hpA c).symm ▸ hm)
-    have hAj := (heqA (p c) z (hpS c) hz).mpr hEq
+    have hAj := (heqA (p c) z (hpS c) hz).mpr (connectedComponentIn_eq ((hpA c).symm ▸ hm))
     have hBj := (hjoin (p c) (hpS c) z hz).mp hAj
     change z ∈ connectedComponentIn B (p c)
-    exact hBj.connectedComponentIn_eq.symm ▸ mem_connectedComponentIn (hsB hz)
+    exact (JoinedIn.connectedComponentIn_eq hBj).symm ▸ mem_connectedComponentIn (hsB hz)
   · intro hm
-    have hEq : connectedComponentIn B (p c) = connectedComponentIn B z :=
-      connectedComponentIn_eq hm
-    have hBj := (heqB (p c) z (hpS c) hz).mpr hEq
+    have hBj := (heqB (p c) z (hpS c) hz).mpr (connectedComponentIn_eq hm)
     have hAj := (hjoin (p c) (hpS c) z hz).mpr hBj
-    exact (hAj.connectedComponentIn_eq.symm.trans (hpA c)) ▸ mem_connectedComponentIn (hsA hz)
+    exact ((JoinedIn.connectedComponentIn_eq hAj).symm.trans (hpA c)) ▸
+      mem_connectedComponentIn (hsA hz)
+
+end Cslib.ForMathlib

@@ -80,7 +80,8 @@ the chosen hierarchy gap. If translating between machine conventions costs a fix
 choose the hierarchy gap before this argument to absorb that power.
 
 Consequently the witness circuit complexity exceeds `s(n)` for infinitely many `n`.
-`Nat.frequently_mul_sqrt_logb_div_lt`, in `Foundations.Data.Nat.SqrtLog.LowerBound`, converts
+`Cslib.ForMathlib.Nat.frequently_mul_sqrt_logb_div_lt`, in
+`Foundations.Data.Nat.SqrtLog.LowerBound`, converts
 this integer lower bound at lengths `d * n` into the conventional real-valued bound with
 the explicit coefficient `ε = 1 / (24 * (A + 1) * d)` for `log₂`. The overhead `D` affects
 only the starting length: `n + 2 ≥ 2 ^ ((8 * A * (D + 1)) ^ 2)` suffices for the counting
@@ -114,6 +115,7 @@ public section
 namespace Cslib.Complexity.ContractionCounting
 
 open Cslib.Circuits Cslib.Circuits.Frontier Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (two_mul_mul_succ_div_sqrt_log_two_le)
 
 /-- **A superlinear circuit-size budget for one fixed counter.** The counter and its constants
 are chosen before the decoder overhead `D`. The reduction length `n` is independent of the
@@ -141,7 +143,7 @@ theorem exists_circuitSatCounter_sizeBudget {σ : Signature} [Finite σ.Op]
       A * (M + 1) / Nat.sqrt (Nat.log 2 (M + 2)) :=
     Nat.mul_succ_div_sqrt_log_two_le (A := A₀) (C := 1) (x := M) hcM
   have hbudget : 2 * (A * (M + 1) / Nat.sqrt (Nat.log 2 (M + 2))) ≤ n :=
-    Nat.two_mul_mul_succ_div_sqrt_log_two_le (A := A) (D := D) (n := n) (M := M)
+    two_mul_mul_succ_div_sqrt_log_two_le (A := A) (D := D) (n := n) (M := M)
       hn hnM (le_refl M) hq
   have hexponent : A₀ * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2)) ≤ n / 2 := by
     exact hscale.trans ((Nat.le_div_iff_mul_le (by decide)).2 (by

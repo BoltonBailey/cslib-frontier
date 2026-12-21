@@ -51,8 +51,8 @@ isolated vertices to any `m ≥ 2` using `p = ⌊√(m / 2)⌋` produces a graph
 
 public section
 
-open Cslib.ForMathlib (convexHull_inter_dotProduct_eq extensionComplexity_image_linearMap_le
-  extensionComplexity_inter_dotProduct_eq_le)
+open Cslib.ForMathlib (convexHull_inter_dotProduct_eq extensionComplexity
+  extensionComplexity_image_linearMap_le extensionComplexity_inter_dotProduct_eq_le)
 open Cslib.ForMathlib.HasExtendedFormulation (three_div_two_pow_le_of_mul_le)
 
 section Defs

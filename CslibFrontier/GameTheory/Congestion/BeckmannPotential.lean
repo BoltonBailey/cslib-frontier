@@ -101,6 +101,7 @@ public section
 namespace Cslib.GameTheory.NonatomicCongestionGame
 
 open Set Filter intervalIntegral
+open Cslib.ForMathlib.MeasureTheory (hasDerivWithinAt_integral_Ici_of_continuousOn)
 open scoped Topology
 
 section Feasibility
@@ -328,7 +329,7 @@ theorem continuousOn_beckmannPotential (hc : ∀ e, ContinuousOn (G.latency e) (
     fun_prop
   exact ContinuousOn.comp
     (fun _ hu =>
-      (MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn (hc e) hu).continuousWithinAt)
+      (hasDerivWithinAt_integral_Ici_of_continuousOn (hc e) hu).continuousWithinAt)
     hef.continuousOn fun f hf => G.edgeFlow_nonneg hf e
 
 /-- `beckmannPotential` is convex on the feasible flow polytope when resource latencies are
@@ -384,7 +385,7 @@ theorem IsFeasible.isWardrop_of_isMinOn_beckmannPotential [DecidableEq K]
     G.IsWardrop f :=
   isWardrop_iff_variationalInequality.2 ⟨hf, fun _ hg =>
     hf.sum_mul_edgeFlow_le_of_isMinOn (H := fun e u => ∫ x in (0 : ℝ)..u, G.latency e x)
-      hmin (fun e => MeasureTheory.hasDerivWithinAt_integral_Ici_of_continuousOn (hc e)
+      hmin (fun e => hasDerivWithinAt_integral_Ici_of_continuousOn (hc e)
         (G.edgeFlow_nonneg hf.1 e)) hg⟩
 
 /-- **Beckmann's potential characterization** ([Roughgarden2007Routing], Proposition 18.11): for

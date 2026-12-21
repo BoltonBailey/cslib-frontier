@@ -31,6 +31,10 @@ set_option linter.privateModule false
 namespace Cslib.LinearAlgebra.ExtendedFormulationTests
 
 open Matrix Cslib.Communication Cslib.Communication.Nondeterministic
+open Cslib.ForMathlib (convexHull_range_subset_setOf_mulVec_le extensionComplexity
+  extensionComplexity_eq_nonnegRank_slackMatrix extensionComplexity_setOf_mulVec_le_le)
+open Cslib.ForMathlib.IsExtendedFormulation (extensionComplexity_le)
+open Cslib.ForMathlib.Matrix (slackMatrix slackMatrix_nonneg)
 
 /-! ### The triangle -/
 
@@ -75,7 +79,7 @@ theorem triangle_nontrivial : triangle.Nontrivial := by
     fun h => by simpa using congrFun h 0⟩
 
 /-- The slack matrix of the triangle is a permutation matrix. -/
-theorem slackMatrix_triangle : triA.slackMatrix trib triV = !![0, 1, 0; 0, 0, 1; 1, 0, 0] :=
+theorem slackMatrix_triangle : slackMatrix triA trib triV = !![0, 1, 0; 0, 0, 1; 1, 0, 0] :=
   Matrix.ext fun i j => by
     fin_cases i <;> fin_cases j <;> simp [dotProduct, Fin.sum_univ_two]
 
@@ -84,7 +88,7 @@ theorem slackMatrix_triangle : triA.slackMatrix trib triV = !![0, 1, 0; 0, 0, 1;
 theorem extensionComplexity_triangle : extensionComplexity triangle = 3 := by
   refine le_antisymm (by simpa only [Fintype.card_fin, Nat.cast_ofNat] using
     extensionComplexity_setOf_mulVec_le_le triA trib) ?_
-  have hS : IsFoolingSet (fun i j => decide (triA.slackMatrix trib triV i j ≠ 0)) true
+  have hS : IsFoolingSet (fun i j => decide (slackMatrix triA trib triV i j ≠ 0)) true
       {(0, 1), (1, 2), (2, 0)} := by
     rw [slackMatrix_triangle]
     refine ⟨?_, ?_⟩ <;> decide
@@ -94,7 +98,7 @@ theorem extensionComplexity_triangle : extensionComplexity triangle = 3 := by
     Nat.cast_ofNat] at h
 
 /-- Yannakakis's theorem for the triangle: the slack matrix has nonnegative rank `3`. -/
-example : (triA.slackMatrix trib triV).nonnegRank = 3 := by
+example : (slackMatrix triA trib triV).nonnegRank = 3 := by
   rw [← extensionComplexity_eq_nonnegRank_slackMatrix rfl triangle_eq_convexHull
     triangle_nontrivial, extensionComplexity_triangle]
 
@@ -142,14 +146,14 @@ theorem square_nontrivial : square.Nontrivial := by
 
 /-- The slack matrix of the square. -/
 theorem slackMatrix_square :
-    sqA.slackMatrix sqb sqV = !![0, 1, 0, 1; 1, 0, 1, 0; 0, 0, 1, 1; 1, 1, 0, 0] :=
+    slackMatrix sqA sqb sqV = !![0, 1, 0, 1; 1, 0, 1, 0; 0, 0, 1, 1; 1, 1, 0, 0] :=
   Matrix.ext fun i j => by
     fin_cases i <;> fin_cases j <;> simp [dotProduct, Fin.sum_univ_two]
 
 /-- The slack matrix of the square has rank at most `3`: its last row is the sum of the first two
 minus the third. -/
-theorem rank_slackMatrix_square_le : (sqA.slackMatrix sqb sqV).rank ≤ 3 := by
-  have h : sqA.slackMatrix sqb sqV =
+theorem rank_slackMatrix_square_le : (slackMatrix sqA sqb sqV).rank ≤ 3 := by
+  have h : slackMatrix sqA sqb sqV =
       !![(1 : ℚ), 0, 0; 0, 1, 0; 0, 0, 1; 1, 1, -1] *
         !![(0 : ℚ), 1, 0, 1; 1, 0, 1, 0; 0, 0, 1, 1] := by
     rw [slackMatrix_square]
@@ -160,9 +164,9 @@ theorem rank_slackMatrix_square_le : (sqA.slackMatrix sqb sqV).rank ≤ 3 := by
 
 /-- The slack matrix of the square has rank at least `3`: rows `0, 1, 2` and columns `0, 1, 2` form
 an invertible submatrix, so `1 = P * S * C` for suitable `P` and `C`. -/
-theorem three_le_rank_slackMatrix_square : 3 ≤ (sqA.slackMatrix sqb sqV).rank := by
+theorem three_le_rank_slackMatrix_square : 3 ≤ (slackMatrix sqA sqb sqV).rank := by
   have h : (1 : Matrix (Fin 3) (Fin 3) ℚ) =
-      !![(1 : ℚ), 0, 0, 0; 0, 1, 0, 0; 0, 0, 1, 0] * sqA.slackMatrix sqb sqV *
+      !![(1 : ℚ), 0, 0, 0; 0, 1, 0, 0; 0, 0, 1, 0] * slackMatrix sqA sqb sqV *
         !![(0 : ℚ), 1, -1; 1, 0, 0; 0, 0, 1; 0, 0, 0] := by
     rw [slackMatrix_square]
     refine Matrix.ext fun i j => ?_
@@ -171,7 +175,7 @@ theorem three_le_rank_slackMatrix_square : 3 ≤ (sqA.slackMatrix sqb sqV).rank 
     _ ≤ _ := by rw [h]; exact (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
 
 /-- The slack matrix of the square has rank exactly `3`. -/
-theorem rank_slackMatrix_square : (sqA.slackMatrix sqb sqV).rank = 3 :=
+theorem rank_slackMatrix_square : (slackMatrix sqA sqb sqV).rank = 3 :=
   le_antisymm rank_slackMatrix_square_le three_le_rank_slackMatrix_square
 
 /-- **The square has extension complexity `4`**: four inequalities suffice, and the slack matrix
@@ -180,7 +184,7 @@ has a fooling set of four `1`-entries. So the slack matrix has nonnegative rank 
 theorem extensionComplexity_square : extensionComplexity square = 4 := by
   refine le_antisymm (by simpa only [Fintype.card_fin, Nat.cast_ofNat] using
     extensionComplexity_setOf_mulVec_le_le sqA sqb) ?_
-  have hS : IsFoolingSet (fun i j => decide (sqA.slackMatrix sqb sqV i j ≠ 0)) true
+  have hS : IsFoolingSet (fun i j => decide (slackMatrix sqA sqb sqV i j ≠ 0)) true
       {(0, 3), (1, 0), (2, 2), (3, 1)} := by
     rw [slackMatrix_square]
     refine ⟨?_, ?_⟩ <;> decide
@@ -190,7 +194,7 @@ theorem extensionComplexity_square : extensionComplexity square = 4 := by
     Nat.cast_ofNat] at h
 
 /-- Nonnegative rank exceeds rank for the slack matrix of the square. -/
-example : ((sqA.slackMatrix sqb sqV).rank : ℕ∞) < (sqA.slackMatrix sqb sqV).nonnegRank := by
+example : ((slackMatrix sqA sqb sqV).rank : ℕ∞) < (slackMatrix sqA sqb sqV).nonnegRank := by
   rw [← extensionComplexity_eq_nonnegRank_slackMatrix rfl square_eq_convexHull square_nontrivial,
     extensionComplexity_square]
   rw [rank_slackMatrix_square]
@@ -214,7 +218,7 @@ abbrev hexagon : Set (Fin 2 → ℚ) := {x | hexA *ᵥ x ≤ hexb}
 
 /-- The slack matrix of the hexagon. -/
 theorem slackMatrix_hexagon :
-    hexA.slackMatrix hexb hexV =
+    slackMatrix hexA hexb hexV =
       !![0, 0, 2, 4, 4, 2; 1, 0, 0, 1, 2, 2; 4, 2, 0, 0, 2, 4;
         4, 4, 2, 0, 0, 2; 1, 2, 2, 1, 0, 0; 0, 2, 4, 4, 2, 0] :=
   Matrix.ext fun i j => by
@@ -224,7 +228,7 @@ theorem slackMatrix_hexagon :
 six rows: each facet slack is the sum of two of the five slacks of the extended formulation
 `hexEF`, evaluated at lifts of the vertices. -/
 theorem slackMatrix_hexagon_eq_mul :
-    hexA.slackMatrix hexb hexV =
+    slackMatrix hexA hexb hexV =
       !![(1 : ℚ), 0, 0, 0, 1; 1, 0, 0, 1, 0; 1, 0, 1, 0, 0;
         0, 1, 1, 0, 0; 0, 1, 0, 1, 0; 0, 1, 0, 0, 1] *
       !![(0 : ℚ), 0, 0, 0, 2, 2; 0, 2, 2, 0, 0, 0; 4, 2, 0, 0, 0, 2;
@@ -234,8 +238,8 @@ theorem slackMatrix_hexagon_eq_mul :
   fin_cases i <;> fin_cases j <;> norm_num [Matrix.mul_apply, Fin.sum_univ_five]
 
 /-- So the slack matrix of the hexagon has nonnegative rank at most `5`, below its six rows. -/
-theorem nonnegRank_slackMatrix_hexagon_le : (hexA.slackMatrix hexb hexV).nonnegRank ≤ 5 := by
-  have h := HasNonnegFactorization.nonnegRank_le (M := hexA.slackMatrix hexb hexV)
+theorem nonnegRank_slackMatrix_hexagon_le : (slackMatrix hexA hexb hexV).nonnegRank ≤ 5 := by
+  have h := HasNonnegFactorization.nonnegRank_le (M := slackMatrix hexA hexb hexV)
     ⟨_, _, fun i k => by fin_cases i <;> fin_cases k <;> norm_num,
       fun k j => by fin_cases k <;> fin_cases j <;> norm_num, slackMatrix_hexagon_eq_mul.symm⟩
   simpa only [Fintype.card_fin, Nat.cast_ofNat] using h
@@ -304,7 +308,7 @@ theorem isExtendedFormulation_hexagon :
 /-- So the hexagon has extension complexity at most `5`, one less than its number of facets. -/
 theorem extensionComplexity_hexagon_le : extensionComplexity hexagon ≤ 5 := by
   simpa only [Fintype.card_fin, Nat.cast_ofNat] using
-    isExtendedFormulation_hexagon.extensionComplexity_le
+    extensionComplexity_le isExtendedFormulation_hexagon
 
 /-! ### The point: why `P.Nontrivial` is needed -/
 
@@ -338,13 +342,13 @@ theorem extensionComplexity_pt : extensionComplexity {x | ptA *ᵥ x ≤ ptb} = 
     rw [setOf_ptA_eq_convexHull, show Set.range ptV = {0} from Set.range_unique.trans (by rfl),
       convexHull_singleton, Set.mem_singleton_iff]
     exact ⟨fun hx => ⟨0, fun i => i.elim0, by simp [hx]⟩, fun ⟨_, _, hy⟩ => by simpa using hy⟩
-  simpa using h.extensionComplexity_le
+  simpa using extensionComplexity_le h
 
 /-- But its slack matrix `(0, 0, 1)ᵀ` has nonnegative rank `1`, so Yannakakis's theorem fails
 without `P.Nontrivial`. -/
-theorem nonnegRank_slackMatrix_pt : (ptA.slackMatrix ptb ptV).nonnegRank = 1 := by
+theorem nonnegRank_slackMatrix_pt : (slackMatrix ptA ptb ptV).nonnegRank = 1 := by
   refine le_antisymm ?_ ?_
-  · simpa using nonnegRank_le_card_width (M := ptA.slackMatrix ptb ptV)
+  · simpa using nonnegRank_le_card_width (M := slackMatrix ptA ptb ptV)
       (slackMatrix_nonneg fun j => (setOf_ptA_eq_convexHull ▸ subset_convexHull ℚ _ ⟨j, rfl⟩ :
         ptV j ∈ {x | ptA *ᵥ x ≤ ptb}))
   · refine Order.one_le_iff_pos.2 (pos_iff_ne_zero.2 fun h => ?_)
@@ -353,7 +357,7 @@ theorem nonnegRank_slackMatrix_pt : (ptA.slackMatrix ptb ptV).nonnegRank = 1 := 
 
 /-- The extension complexity of the point is strictly below the nonnegative rank of this slack
 matrix. -/
-example : extensionComplexity {x | ptA *ᵥ x ≤ ptb} < (ptA.slackMatrix ptb ptV).nonnegRank := by
+example : extensionComplexity {x | ptA *ᵥ x ≤ ptb} < (slackMatrix ptA ptb ptV).nonnegRank := by
   rw [extensionComplexity_pt, nonnegRank_slackMatrix_pt]
   exact zero_lt_one
 
@@ -363,6 +367,9 @@ end Cslib.LinearAlgebra.ExtendedFormulationTests
 namespace Cslib.Foundations.Analysis.Convex.ExtensionComplexityLowerBoundsTests
 
 open Cslib.Communication Cslib.Communication.Nondeterministic
+open Cslib.ForMathlib (CorrDigraphV card_corrDigraphV_le corrDigraphAdj
+  exists_dirTour_of_assignment extensionComplexity three_le_card_corrDigraphV
+  two_le_card_corrDigraphV two_le_chainLen)
 
 /-! ### Unique disjointness -/
 
@@ -707,7 +714,10 @@ open Cslib.ForMathlib (HasPolytopeExtension extensionComplexity_le_iff_hasExtend
   hasPolytopeExtension_iff_exists_linearImage hasPolytopeExtension_of_nonnegRank_slackMatrix_le
   hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope
   hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le
-  hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial)
+  hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
+  isExtendedFormulation_setOf_mulVec_le)
+open Cslib.ForMathlib.IsExtendedFormulation (extensionComplexity_le)
+open Cslib.ForMathlib.Matrix (slackMatrix slackMatrix_apply)
 
 private abbrev unitA : Matrix (Fin 2) (Fin 1) ℝ := !![1; -1]
 private abbrev unitb : Fin 2 → ℝ := ![1, 0]
@@ -753,22 +763,22 @@ private theorem unitInterval_affineDim_pos : 1 ≤ affineDim unitInterval :=
   affineDim_pos_iff_nontrivial.2 unitInterval_nontrivial
 
 private lemma slackMatrix_unitInterval :
-    unitA.slackMatrix unitb unitV = !![(1 : ℝ), 0; 0, 1] := by
+    slackMatrix unitA unitb unitV = !![(1 : ℝ), 0; 0, 1] := by
   ext i j
   fin_cases i <;> fin_cases j <;>
-    norm_num [Matrix.slackMatrix_apply, unitA, unitb, unitV, dotProduct, Fin.sum_univ_one]
+    norm_num [slackMatrix_apply, unitA, unitb, unitV, dotProduct, Fin.sum_univ_one]
 
 /-- Positive non-vacuity instance: `[0, 1]` satisfies all three equivalent Theorem 3 conditions
 at `r = 2`, giving `HasPolytopeExtension unitInterval 2`. -/
 private theorem unitInterval_theorem3_two :
     HasExtendedFormulation unitInterval 2 ∧ HasPolytopeExtension unitInterval 2 ∧
-      (unitA.slackMatrix unitb unitV).nonnegRank ≤ 2 := by
+      (slackMatrix unitA unitb unitV).nonnegRank ≤ 2 := by
   have heq := hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
     (P := unitInterval) rfl unitInterval_eq_convexHull unitInterval_nontrivial (r := 2)
   have hEF : HasExtendedFormulation unitInterval 2 :=
     extensionComplexity_le_iff_hasExtendedFormulation.1 (by
       simpa only [Fintype.card_fin] using
-        (isExtendedFormulation_setOf_mulVec_le unitA unitb).extensionComplexity_le)
+        extensionComplexity_le (isExtendedFormulation_setOf_mulVec_le unitA unitb))
   have hPE : HasPolytopeExtension unitInterval 2 := heq.1.1 hEF
   exact ⟨hEF, hPE, heq.2.1 hPE⟩
 
@@ -778,7 +788,7 @@ private theorem unitInterval_not_one :
     ¬ HasExtendedFormulation unitInterval 1 ∧ ¬ HasPolytopeExtension unitInterval 1 := by
   have heq := hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
     (P := unitInterval) rfl unitInterval_eq_convexHull unitInterval_nontrivial (r := 1)
-  have hnot_rk : ¬ (unitA.slackMatrix unitb unitV).nonnegRank ≤ 1 := by
+  have hnot_rk : ¬ (slackMatrix unitA unitb unitV).nonnegRank ≤ 1 := by
     intro hrk
     obtain ⟨T, U, _, _, hTU⟩ := (Matrix.nonnegRank_le_iff).1 hrk
     rw [slackMatrix_unitInterval] at hTU
@@ -985,7 +995,7 @@ private theorem concrete_facet_api_checks :
   have hPE_aff : HasPolytopeExtension ((- ·) '' unitInterval) 2 :=
     hasPolytopeExtension_of_affineImage hunitP (-LinearMap.id : _ →ₗ[ℝ] _).toAffineMap rfl hncard
   have hPE3 : HasPolytopeExtension unitInterval 3 := by
-    have hnonneg : (unitA.slackMatrix unitb unitV).nonnegRank ≤ 3 :=
+    have hnonneg : (slackMatrix unitA unitb unitV).nonnegRank ≤ 3 :=
       unitInterval_theorem3_two.2.2.trans (by decide)
     exact (hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le
       (P := unitInterval) rfl unitInterval_eq_convexHull (r := 3) (by decide)).2.2 hnonneg

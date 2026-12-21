@@ -36,7 +36,8 @@ clusters lie in a boundary-avoiding set is fixed by the operator (equation (13))
 variable in each cluster of a boundary-avoiding `k`-set gives `D ^ k` such monomials. The `k`-sets
 that are not boundary-avoiding contain the boundary of a nonempty set `J` of at most `s` left
 vertices, and a smallest such `J` is connected in the left graph. There are at most `m (4 κ) ^ (j -
-1)` connected sets of `j` left vertices (`SimpleGraph.card_le_of_forall_connected_induce`), and at
+1)` connected sets of `j` left vertices
+(`Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce`), and at
 most `C(n, k) p ^ |∂J| ≤ C(n, k) p ^ (c j)` of the `k`-sets contain the boundary of one of them.
 Summing the geometric series bounds the number of these `k`-sets by `m p ^ c / (1 - 4 κ p ^ c) C(n,
 k)`.
@@ -80,6 +81,8 @@ public section
 namespace Cslib.Logic.PL.PC.ClusteredAxioms
 
 open Finset Cslib.BitString Module
+open Cslib.ForMathlib.SimpleGraph
+  (card_le_of_forall_connected_induce connected_induce_of_forall_exists_adj)
 
 variable {𝕜 V L R : Type*} (C : ClusteredAxioms 𝕜 V L R)
 
@@ -250,7 +253,7 @@ theorem exists_connected_of_not_isBoundaryAvoiding {s : ℝ} {A : Finset R}
     obtain ⟨J, hJ, hJs, hJA⟩ := by simpa only [IsBoundaryAvoiding, not_forall, not_not] using hA
     exact ⟨#J, J, rfl, hJ, hJs, hJA⟩
   obtain ⟨J, hJcard, hJne, hJs, hJA⟩ := Nat.find_spec hex
-  refine ⟨J, hJne, hJs, C.leftGraph.connected_induce_of_forall_exists_adj hJne
+  refine ⟨J, hJne, hJs, connected_induce_of_forall_exists_adj C.leftGraph hJne
     fun P hPJ hP hPne => ?_, hJA⟩
   by_contra! hno
   have hsub : C.boundary P ⊆ C.boundary J := fun v hv => by
@@ -310,7 +313,7 @@ theorem card_le_of_forall_not_isBoundaryAvoiding {s c : ℝ} (hexp : C.IsBoundar
     exact mem_biUnion.2 ⟨J, mem_filter.2 ⟨mem_univ _, hJne, hJs, hJc⟩,
       mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, (h𝒜 A hA).1⟩, hJA⟩⟩
   have hfib (i : ℕ) : (#({J ∈ 𝒥 | #J = i + 1} : Finset (Finset L)) : ℝ) ≤ m * (4 * κ) ^ i := by
-    have h := C.leftGraph.card_le_of_forall_connected_induce hκ
+    have h := card_le_of_forall_connected_induce C.leftGraph hκ
       (𝒮 := {J ∈ 𝒥 | #J = i + 1}) fun J hJ =>
         ⟨(mem_filter.1 hJ).2, (mem_filter.1 (mem_filter.1 hJ).1).2.2.2⟩
     rw [Nat.add_sub_cancel] at h

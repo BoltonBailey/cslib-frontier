@@ -43,7 +43,7 @@ theorem swapAdjacent_binary {α : Type} (enc : α ↪ List Bool) :
   have h : ComputableInPolyTime implement (encProd (encList enc) encNat) (encList enc) := by
     polytime [implement]
   refine h.of_enc_eq fun ⟨xs, j⟩ => congrArg (encList enc) ?_
-  simp only [implement, List.swap_adjacent_eq_take_drop]
+  simp only [implement, Cslib.ForMathlib.List.swap_adjacent_eq_take_drop]
   split_ifs with hj
   · have hj' : j < xs.length := by omega
     simp [Nat.min_eq_right hj'.le, List.take_one_drop_eq_of_lt_length hj,

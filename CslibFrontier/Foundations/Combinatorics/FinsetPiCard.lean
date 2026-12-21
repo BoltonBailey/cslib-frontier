@@ -17,15 +17,15 @@ import Mathlib.Data.Fintype.BigOperators
 Exact cardinality formulas for functions `f : ι → α` constrained by a coordinatewise predicate on
 a subset `S : Finset ι` and unconstrained outside `S`:
 
-* `Finset.card_filter_pi_on`:
+* `Cslib.ForMathlib.Finset.card_filter_pi_on`:
   `#{f : ι → α | ∀ j ∈ S, P (f j)} = #{c | P c} ^ #S * |α| ^ (|ι| - #S)`.
-* `Finset.card_filter_forall_ne`: specialization to `P := (· ≠ a)`.
-* `Finset.card_filter_forall_eq`: specialization to `P := (· = a)`.
+* `Cslib.ForMathlib.Finset.card_filter_forall_ne`: specialization to `P := (· ≠ a)`.
+* `Cslib.ForMathlib.Finset.card_filter_forall_eq`: specialization to `P := (· = a)`.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 /-- Exact cardinality of functions `f : ι → α` satisfying a coordinatewise predicate `P` on `S`:
 `#{f : ι → α | ∀ j ∈ S, P (f j)} = #{c : α | P c} ^ #S * |α| ^ (|ι| - #S)`. -/
@@ -69,4 +69,4 @@ theorem card_filter_forall_eq {ι α : Type*} [Fintype ι] [Fintype α] [Fintype
     show (Finset.univ.filter fun c : α => c = a) = {a} by ext c; simp,
     Finset.card_singleton, one_pow, one_mul]
 
-end Finset
+end Cslib.ForMathlib.Finset

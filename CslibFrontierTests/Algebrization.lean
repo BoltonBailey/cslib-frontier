@@ -98,7 +98,7 @@ theorem value_singleton (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) (c :
     (r : AdjoinRoot c.f) : E.value ν c [r] = r := by
   have hpoly : E.poly c.p c.f.natDegree 1 = MvPolynomial.X 0 :=
     eq_of_mem_restrictDegree_of_forall_eval_bitPoint (E.poly_mem_restrictDegree ..)
-      (MvPolynomial.X_mem_restrictDegree le_rfl 0) fun x => by
+      (Cslib.ForMathlib.MvPolynomial.X_mem_restrictDegree le_rfl 0) fun x => by
         rw [E.eval_poly, MvPolynomial.eval_X]
         simp [bitVal, List.ofFn_succ]
   change (ν c).symm (eval (fun i : Fin 1 => ν c ([r].get i)) (E.poly c.p c.f.natDegree 1)) = r

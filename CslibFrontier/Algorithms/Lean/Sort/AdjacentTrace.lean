@@ -29,6 +29,7 @@ permutation. This is original trace instrumentation, reusing the library's sorti
 public section
 
 open List
+open Cslib.ForMathlib.List (map_swap)
 
 namespace Cslib.AdjacentSortTrace
 
@@ -131,7 +132,7 @@ theorem indices_payload (keys : List ℕ) :
           ((List.range keys.length).map f) = ids.map f) ∧
       ∀ i j, [i,j] <+ List.range keys.length → keys.getD i 0=keys.getD j 0 →
         [i,j] <+ ids := by
-  refine ⟨?_, fun f => List.foldl_hom (List.map f) fun ys j => (List.map_swap f ys j (j + 1)).symm,
+  refine ⟨?_, fun f => List.foldl_hom (List.map f) fun ys j => (map_swap f ys j (j + 1)).symm,
     fun i j hp he => ?_⟩
   · suffices ∀ (js xs : List ℕ), (js.foldl (fun ys k => ys.swap k (k + 1)) xs).Perm xs from
       this _ _

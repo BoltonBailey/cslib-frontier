@@ -59,6 +59,7 @@ public section
 namespace Cslib.GameTheory
 
 open Filter Topology
+open Cslib.ForMathlib.MeasureTheory (hasDerivAt_integral_comp_max_zero)
 
 section ElasticTraffic
 
@@ -375,11 +376,11 @@ theorem exists_isElasticPricedWardrop_of_socialOptimum {Link : Type*} [Fintype L
   let termPot : Link → ℝ → ℝ := fun k w =>
     (∫ t in (0 : ℝ)..w, latency k (max 0 t)) + p' k * w
   have hterm_deriv (k : Link) (w : ℝ) : HasDerivAt (termPot k) (latency k (max 0 w) + p' k) w :=
-    (MeasureTheory.hasDerivAt_integral_comp_max_zero (hl.continuousOn k) w).add
+    (hasDerivAt_integral_comp_max_zero (hl.continuousOn k) w).add
       (by simpa only [mul_one] using (hasDerivAt_id' w).const_mul (p' k))
   let uPot : ℝ → ℝ := fun w => ∫ t in (0 : ℝ)..w, uDeriv (max 0 t)
   have huPot_deriv (w : ℝ) : HasDerivAt uPot (uDeriv (max 0 w)) w :=
-    MeasureTheory.hasDerivAt_integral_comp_max_zero hu.continuousOn_deriv w
+    hasDerivAt_integral_comp_max_zero hu.continuousOn_deriv w
   let pot : (Link → ℝ) → ℝ := fun y => (∑ k, termPot k (y k)) - uPot (∑ k, y k)
   have hpot_cont : Continuous pot := by
     have (k : Link) : Continuous (termPot k) :=

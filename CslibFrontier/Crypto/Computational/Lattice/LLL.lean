@@ -82,6 +82,7 @@ public section
 namespace Cslib.Crypto.LLL
 
 open InnerProductSpace Module ZLattice Cslib.Algorithms.LatticeReduction
+open Cslib.ForMathlib.ZLattice (latticeDet_eq_covolume latticeDet_eq_prod_norm_gramSchmidt)
 open scoped RealInnerProductSpace
 
 /-! ### Helper lemmas for Gram–Schmidt expansions, rank, and covolume -/
@@ -157,7 +158,7 @@ private theorem covolume_span_eq_prod_gramSchmidt {n : ℕ}
   let bZ : Basis (Fin n) ℤ L := Basis.span (hli.restrict_scalars' ℤ)
   have hbZ : (fun j : Fin n => (bZ j : EuclideanSpace ℝ (Fin n))) = b :=
     funext fun j => congrArg Subtype.val (Basis.span_apply (hli.restrict_scalars' ℤ) j)
-  rw [← ZLattice.latticeDet_eq_covolume L, ZLattice.latticeDet_eq_prod_norm_gramSchmidt bZ, hbZ]
+  rw [← latticeDet_eq_covolume L, latticeDet_eq_prod_norm_gramSchmidt bZ, hbZ]
 
 private theorem alpha_ge_four_thirds {δ : ℝ} (hδ : 1 / 4 < δ) (hδ1 : δ ≤ 1) :
     (4 / 3 : ℝ) ≤ 4 / (4 * δ - 1) := by

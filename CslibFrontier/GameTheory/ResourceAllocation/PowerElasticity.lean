@@ -89,6 +89,7 @@ Exercise 21.1(a), `isMarketNashEquilibrium_powerElasticity_iff_kkt`, and
 public section
 
 open Filter MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (hasDerivWithinAt_integral_Ici_of_continuousOn)
 open scoped Topology
 
 namespace Cslib.GameTheory

@@ -276,7 +276,7 @@ theorem CompiledQuantumNet.cutRank_linBlockMatrix_le {n N d : ℕ}
       Set.ext fun i => by simp [U, X, he2_inl, net.leaf2n_inl]
     have hY : Sum.inr ⁻¹' (e2 ⁻¹' U) = Y :=
       Set.ext fun j => by simp [U, Y, he2_inr, net.leaf2n_inr]
-    rw [← hpre, hsub, Matrix.cutRank_fromBlocks_zero, Matrix.blockRank_transpose,
+    rw [← hpre, hsub, Cslib.ForMathlib.Matrix.cutRank_fromBlocks_zero, Matrix.blockRank_transpose,
       Set.preimage_compl, Set.preimage_compl, hX, hY]
   let T₁ := (R.submatrix ((↑) : ↥Yᶜ → Fin n) ((↑) : X → Fin n)).mulVecLin
   let T₂ := (R.submatrix ((↑) : Y → Fin n) ((↑) : ↥Xᶜ → Fin n)).mulVecLin

@@ -51,6 +51,7 @@ Bayesian analysis of `gfpMechanism μ` for `n` i.i.d. bidders with density posit
 -/
 
 open MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (measurable_intervalIntegral)
 
 public section
 

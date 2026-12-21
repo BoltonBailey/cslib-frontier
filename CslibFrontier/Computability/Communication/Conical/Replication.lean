@@ -37,6 +37,8 @@ public section
 namespace Cslib.Communication.Conical
 
 open Matrix Finset
+open Cslib.ForMathlib.IsExtendedFormulation (exists_nonneg_dotProduct_eq)
+open Cslib.ForMathlib.Matrix (slackMatrix slackMatrix_apply)
 open scoped BigOperators
 
 -- The assignment points need not generate the whole feasible set. Thus the affine
@@ -45,12 +47,12 @@ private theorem factor_valid_slacks {ι μ ν : Type*} [Fintype ι] [Nonempty ν
     {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     (hEF : HasExtendedFormulation P s) (hV : ∀ j, V j ∈ P)
     (hA : ∀ i z, z ∈ P → A i ⬝ᵥ z ≤ b i) :
-    (A.slackMatrix b V).HasNonnegFactorization (Option (Fin s)) := by
+    (slackMatrix A b V).HasNonnegFactorization (Option (Fin s)) := by
   obtain ⟨_, _, E, F, g, E', F', g', h⟩ := hEF
   choose y hy using fun j => (h _).mp (hV j)
   obtain ⟨j₀⟩ := ‹Nonempty ν›
   choose w hw hw' using fun i =>
-    h.exists_nonneg_dotProduct_eq ⟨V j₀, hV j₀⟩ (A i) (b i) (hA i)
+    exists_nonneg_dotProduct_eq h ⟨V j₀, hV j₀⟩ (A i) (b i) (hA i)
   choose d hd hrow using hw'
   refine ⟨of fun i k => k.elim (b i - d i) (w i),
     of fun k j => k.elim 1 (g - (E *ᵥ V j + F *ᵥ y j)), ?_, ?_, ?_⟩

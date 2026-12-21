@@ -49,6 +49,7 @@ namespace Cslib.Complexity.CSP.CrossInsertion
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Crossover
 open OrderedBoundary Graph Cslib.BitString Turing.MultiTapeTM
+open Cslib.ForMathlib.List (swap_adjacent_eq_take_drop)
 
 variable {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
 variable (g : PPGadget ar sem cross) (w : GadgetWitness g)
@@ -141,9 +142,9 @@ private theorem recover_step (I : State Rel) (j : ℕ) (τ : ℕ → Bool)
     refine ⟨heval, hmap.trans ?_⟩
     rw [hports, List.map_append, List.map_append, List.map_cons, List.map_cons,
       List.map_nil, ← hL, ← List.length_map (f := fun z => τ (2*z))]
-    simp [List.swap_adjacent_eq_take_drop, List.drop_append]
+    simp [swap_adjacent_eq_take_drop, List.drop_append]
   · rw [transposeAdjacent_invalid g w I j (by omega)] at ht ⊢
-    simp only [h, ↓reduceIte, pow_zero, one_mul, List.swap_adjacent_eq_take_drop, List.length_map]
+    simp only [h, ↓reduceIte, pow_zero, one_mul, swap_adjacent_eq_take_drop, List.length_map]
     exact ⟨ht, rfl⟩
 
 /-- Recover source satisfaction and the entire scheduled value word from ONE satisfying
@@ -159,7 +160,7 @@ theorem recover_transposeSchedule (I : State Rel) (js : List ℕ) (τ : ℕ → 
       (transposeSchedule g w I js).ports.map τ =
         js.foldl swap (I.ports.map (fun z => τ (2^k*z))) := by
   dsimp only
-  simp_rw [← List.swap_adjacent_eq_take_drop]
+  simp_rw [← swap_adjacent_eq_take_drop]
   induction js using List.reverseRecOn generalizing τ with
   | nil =>
     simp only [transposeSchedule, List.foldl_nil, List.countP_nil, pow_zero, one_mul] at ht ⊢
@@ -203,7 +204,7 @@ theorem eval_transposeSchedule_iff (I : State Rel) (js : List ℕ) (σ : ℕ →
       (∀ z, τ (2^k*z)=σ z) ∧
       (transposeSchedule g w I js).ports.map τ = js.foldl swap (I.ports.map σ) := by
   dsimp only
-  simp_rw [← List.swap_adjacent_eq_take_drop]
+  simp_rw [← swap_adjacent_eq_take_drop]
   constructor
   · intro hs
     have hext : ∃ τ : ℕ → Bool, (transposeSchedule g w I js).body.eval sem τ = true ∧
@@ -221,7 +222,7 @@ theorem eval_transposeSchedule_iff (I : State Rel) (js : List ℕ) (σ : ℕ →
           using (he (2^(js.countP (fun t => decide (t+1<I.ports.length)))*z)).trans (ha z)
     obtain ⟨τ, ht, ha⟩ := hext
     have hr := (recover_transposeSchedule g w I js τ ht).2
-    simp_rw [← List.swap_adjacent_eq_take_drop, funext ha] at hr
+    simp_rw [← swap_adjacent_eq_take_drop, funext ha] at hr
     exact ⟨τ, ht, ha, hr⟩
   · rintro ⟨τ, ht, ha, _⟩
     simpa only [funext ha] using (recover_transposeSchedule g w I js τ ht).1

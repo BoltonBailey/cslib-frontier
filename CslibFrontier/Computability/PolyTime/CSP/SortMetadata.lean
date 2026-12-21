@@ -34,6 +34,7 @@ namespace Cslib.Complexity.CSP.CrossInsertion
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Logic.PL.CSP.Crossover
 open OrderedBoundary Graph Cslib.BitString Turing.MultiTapeTM
 open Cslib.AdjacentSortTrace
+open Cslib.ForMathlib.List (swap_adjacent_eq_take_drop)
 
 variable {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
 variable (g : PPGadget ar sem cross) (w : GadgetWitness g)
@@ -130,7 +131,7 @@ theorem recover_sortBoundaryMetadata (I : State Rel) (keys : List ℕ)
   have hr := recover_transposeSchedule g w I (compute keys).requests τ
     (by simpa only [sortBoundaryMetadata, ite_eq_left hl] using ht)
   dsimp only at hr ⊢
-  simp_rw [← List.swap_adjacent_eq_take_drop] at hr
+  simp_rw [← swap_adjacent_eq_take_drop] at hr
   rw [requests_count I keys hl] at hr
   refine ⟨hr.1, ?_⟩
   rw [sortBoundaryMetadata, ite_eq_left hl]
@@ -153,7 +154,7 @@ theorem eval_sortBoundaryMetadata_iff (I : State Rel) (keys : List ℕ)
   · intro hs
     obtain ⟨τ, ht, ha, hv⟩ :=
       (eval_transposeSchedule_iff g w I (compute keys).requests σ).mp hs
-    simp_rw [← List.swap_adjacent_eq_take_drop] at hv
+    simp_rw [← swap_adjacent_eq_take_drop] at hv
     rw [requests_count I keys hl] at ha
     refine ⟨τ, ?_, ha, ?_⟩
     · simpa only [sortBoundaryMetadata, ite_eq_left hl] using ht

@@ -84,7 +84,7 @@ example :
   have hns : ¬ p3Dir.IsSymm := fun hs => by
     have h01 := congrFun (congrFun hs.eq 1) 0
     simp [p3Dir] at h01
-  exact ⟨h1, h2, hns, p3Dir.cutRank_submodular {0} {1}⟩
+  exact ⟨h1, h2, hns, cutRank_submodular p3Dir {0} {1}⟩
 
 /-- `Matrix.blockRank_le_add_ncard_sdiff` holds without `S' ⊆ S`: on `p3Dir` with `S = {0, 1}`
 and `S' = {1, 2}`, both `¬ (S' ⊆ S)` and `2 = blockRank S T ≤ blockRank S' T + |S \ S'| = 1 + 1`. -/
@@ -236,7 +236,7 @@ example (K : Type*) [Field K] :
   have hpart : (fanin2Dag6 K).cutRank ({0} : Set (Fin 6)) +
       (fanin2Dag6 K).cutRank ({1} : Set (Fin 6)) ≤ 2 := by
     let P : ℕ → Finset (Fin 6) := fun j => if j = 0 then {0} else {1}
-    have hsum := (fanin2Dag6 K).sum_cutRank_le_card_of_subset ({0, 1} : Finset ℕ) P {0, 1}
+    have hsum := sum_cutRank_le_card_of_subset (fanin2Dag6 K) ({0, 1} : Finset ℕ) P {0, 1}
       (by
         intro a ha b hb hab
         simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
@@ -259,7 +259,7 @@ private def path4 : Matrix (Fin 4) (Fin 4) (ZMod 2) :=
 example : path4.cutRank ({0, 2} : Set (Fin 4)) = 2 ∧
     2 * path4.cutRank ({0, 2} : Set (Fin 4)) = Fintype.card (Fin 4) := by
   have hle : path4.cutRank ({0, 2} : Set (Fin 4)) ≤ 2 := by
-    have h2 := path4.two_mul_cutRank_le_card ({0, 2} : Set (Fin 4))
+    have h2 := two_mul_cutRank_le_card path4 ({0, 2} : Set (Fin 4))
     simp only [Fintype.card_fin] at h2
     omega
   have hli : LinearIndependent (ZMod 2)
@@ -297,15 +297,15 @@ private def c6Biadj : Matrix (Fin 3) (Fin 3) (ZMod 2) :=
 /-- Concrete witness on `C_6` ([Oum2022, §1, p. 3]): systematic column-matroid connectivity equals
 bipartite cut-rank (`= 3`) on `A = {inl 0, inl 1, inr 0}`. -/
 example :
-    (fromCols (1 : Matrix (Fin 3) (Fin 3) (ZMod 2)) c6Biadj).colConnectivity
+    colConnectivity (fromCols (1 : Matrix (Fin 3) (Fin 3) (ZMod 2)) c6Biadj)
       ({Sum.inl 0, Sum.inl 1, Sum.inr 0} : Set (Fin 3 ⊕ Fin 3)) =
     (fromBlocks (0 : Matrix (Fin 3) (Fin 3) (ZMod 2)) c6Biadj c6Biadjᵀ 0).cutRank
       ({Sum.inl 0, Sum.inl 1, Sum.inr 0} : Set (Fin 3 ⊕ Fin 3)) ∧
     (fromBlocks (0 : Matrix (Fin 3) (Fin 3) (ZMod 2)) c6Biadj c6Biadjᵀ 0).cutRank
       ({Sum.inl 0, Sum.inl 1, Sum.inr 0} : Set (Fin 3 ⊕ Fin 3)) = 3 := by
   set A : Set (Fin 3 ⊕ Fin 3) := {Sum.inl 0, Sum.inl 1, Sum.inr 0}
-  refine ⟨Matrix.colConnectivity_fromCols_one_eq_cutRank c6Biadj A, ?_⟩
-  rw [Matrix.cutRank_fromBlocks_zero]
+  refine ⟨colConnectivity_fromCols_one_eq_cutRank c6Biadj A, ?_⟩
+  rw [cutRank_fromBlocks_zero]
   have hS1 : Sum.inl ⁻¹' A = ({0, 1} : Set (Fin 3)) := by
     ext x; fin_cases x <;> simp [A]
   have hT2 : Sum.inr ⁻¹' Aᶜ = ({1, 2} : Set (Fin 3)) := by
@@ -400,7 +400,7 @@ example :
   have hunion : ({0} : Set (Fin 4)) ∪ {1} = ({0, 1} : Set (Fin 4)) := rfl
   have h01 : match4.cutRank ({0, 1} : Set (Fin 4)) = 2 := by
     have hle : match4.cutRank ({0, 1} : Set (Fin 4)) ≤ 2 := by
-      have h := match4.two_mul_cutRank_le_card ({0, 1} : Set (Fin 4))
+      have h := two_mul_cutRank_le_card match4 ({0, 1} : Set (Fin 4))
       simp only [Fintype.card_fin] at h
       omega
     have hli : LinearIndependent (ZMod 2)
@@ -431,7 +431,7 @@ example :
   have hinter : ({0} : Set (Fin 4)) ∩ {1} = ∅ := by
     ext x
     fin_cases x <;> decide
-  rw [hunion, h0, h1, h01, hinter, Matrix.cutRank_empty]
+  rw [hunion, h0, h1, h01, hinter, cutRank_empty]
   decide
 
 /-! ### 4. CHOPRS20 sharpness (`k = 1, 2, 3`), `DISJ_3` doubling, & Sylvester–Hadamard -/

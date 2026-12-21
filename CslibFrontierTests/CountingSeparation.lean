@@ -19,6 +19,8 @@ polynomial-time unions. -/
 namespace CslibFrontierTests.CountingSeparation
 
 open Cslib.Complexity Cslib.Complexity.CountingSimulation Filter Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (eventually_mul_le_mul_sqrt_log_two eventually_mul_sqrt_sqrt_log_two_le
+  mul_mul_le_mul_sqrt_log_two_mul one_le_sqrt_sqrt_log_two tendsto_sqrt_log_two_atTop)
 
 /-- The clock `(n + 1) ^ 2 + 1` is time-constructible. -/
 theorem timeConstructible_succ_sq_add_one : TimeConstructible fun n => (n + 1) ^ 2 + 1 :=
@@ -44,7 +46,7 @@ example : ¬DTIME encBits (fun n => 2 ^ ((n + 1) ^ 2 + 1)) ⊆ ⋃ C, DTIME encB
     2 ^ (C * ((n + 1) ^ 2 + 1) / Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1))) :=
   DTIME_two_pow_not_subset_iUnion_DTIME_two_pow_div_sqrt_log_two
     timeConstructible_succ_sq_add_one (fun n => (le_max_left _ _).trans (max_le_succ_sq_add_one n))
-    fun C => tendsto_succ_sq_add_one.eventually (Nat.eventually_mul_le_mul_sqrt_log_two C)
+    fun C => tendsto_succ_sq_add_one.eventually (eventually_mul_le_mul_sqrt_log_two C)
 
 /-! ### Nondeterministic and probabilistic time -/
 
@@ -105,7 +107,7 @@ theorem timeConstructible_succ_sq_add_one_mul_sqrt_sqrt_log_two :
 time `T`. -/
 example : Tendsto (fun n : ℕ => Nat.sqrt (Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1)))) atTop atTop :=
   (tendsto_atTop_atTop.2 fun b => ⟨b * b, fun _ hm => Nat.le_sqrt.2 hm⟩).comp
-    (Nat.tendsto_sqrt_log_two_atTop.comp tendsto_succ_sq_add_one)
+    (tendsto_sqrt_log_two_atTop.comp tendsto_succ_sq_add_one)
 
 example : NTIME encBits (fun n => ((n + 1) ^ 2 + 1) *
     Nat.sqrt (Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1)))) ⊂
@@ -134,13 +136,13 @@ example : PPTIME encBits (fun n => ((n + 1) ^ 2 + 1) *
 /-- The fourth-root factor of `(n + 1) ^ 2 + 1` is positive. -/
 theorem one_le_sqrt_sqrt_log_two_succ_sq_add_one (n : ℕ) :
     1 ≤ Nat.sqrt (Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1))) :=
-  Nat.one_le_sqrt_sqrt_log_two ((le_max_right _ _).trans (max_le_succ_sq_add_one n))
+  one_le_sqrt_sqrt_log_two ((le_max_right _ _).trans (max_le_succ_sq_add_one n))
 
 /-- The fourth-root factor of `(n + 1) ^ 2 + 1` is `o(√⌊log₂ ((n + 1) ^ 2 + 1)⌋)`. -/
 theorem eventually_mul_sqrt_sqrt_log_two_succ_sq_add_one_le (C : ℕ) :
     ∀ᶠ n in atTop, C * Nat.sqrt (Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1))) ≤
       Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1)) :=
-  tendsto_succ_sq_add_one.eventually (Nat.eventually_mul_sqrt_sqrt_log_two_le C)
+  tendsto_succ_sq_add_one.eventually (eventually_mul_sqrt_sqrt_log_two_le C)
 
 example : ParityTIME encBits (fun n => ((n + 1) ^ 2 + 1) *
     Nat.sqrt (Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1)))) ⊂
@@ -198,7 +200,7 @@ example (C : ℕ) : ∀ᶠ n in atTop,
       ((n + 1) ^ 2 + 1) * Nat.sqrt (Nat.log 2 (((n + 1) ^ 2 + 1) *
         Nat.sqrt (Nat.sqrt (Nat.log 2 ((n + 1) ^ 2 + 1))))) :=
   (eventually_mul_sqrt_sqrt_log_two_succ_sq_add_one_le C).mono fun n hn =>
-    Nat.mul_mul_le_mul_sqrt_log_two_mul (one_le_sqrt_sqrt_log_two_succ_sq_add_one n) hn
+    mul_mul_le_mul_sqrt_log_two_mul (one_le_sqrt_sqrt_log_two_succ_sq_add_one n) hn
 
 /-! ### Supporting API -/
 

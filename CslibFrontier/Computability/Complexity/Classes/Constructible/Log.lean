@@ -86,6 +86,6 @@ theorem TimeConstructible.mul_sqrt_sqrt_log_two {f : ℕ → ℕ} (hf : TimeCons
     TimeConstructible fun n => f n * Nat.sqrt (Nat.sqrt (Nat.log 2 (f n))) :=
   hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.sqrt (Nat.sqrt (Nat.log 2 m)))
     (by polytime)
-    fun n => Nat.one_le_sqrt_sqrt_log_two (hf₂ n)
+    fun n => Cslib.ForMathlib.Nat.one_le_sqrt_sqrt_log_two (hf₂ n)
 
 end Cslib.Complexity

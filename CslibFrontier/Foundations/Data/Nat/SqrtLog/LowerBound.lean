@@ -42,35 +42,40 @@ coefficient `12 * (A + 1)` in the circuit-size budget.
 
 Bounds on the scale `n / √⌊log₂ n⌋` that compare it with `n`, behind the separations of the counting
 simulation at time `T · h` (#1833). The divisor `√⌊log₂ n⌋` tends to infinity
-(`Nat.tendsto_sqrt_log_two_atTop`), so the scale is `o(n)`: every multiple `C * n` is eventually at
-most `n * √⌊log₂ n⌋` (`Nat.eventually_mul_le_mul_sqrt_log_two`).
+(`Cslib.ForMathlib.Nat.tendsto_sqrt_log_two_atTop`), so the scale is `o(n)`: every multiple `C * n`
+is eventually at most `n * √⌊log₂ n⌋` (`Cslib.ForMathlib.Nat.eventually_mul_le_mul_sqrt_log_two`).
 
 Multiplying `a` by a factor `b ≥ 1` keeps its scale below `a / C` as long as `C * b ≤ √⌊log₂ a⌋`
-(`Nat.mul_mul_le_mul_sqrt_log_two_mul`). The fourth root `⌊√⌊√⌊log₂ n⌋⌋⌋` of the logarithm is such
-a factor for every `C` from some `n` on (`Nat.eventually_mul_sqrt_sqrt_log_two_le`), and it is
-positive from `n = 2` on (`Nat.one_le_sqrt_sqrt_log_two`).
+(`Cslib.ForMathlib.Nat.mul_mul_le_mul_sqrt_log_two_mul`). The fourth root `⌊√⌊√⌊log₂ n⌋⌋⌋` of the
+logarithm is such a factor for every `C` from some `n` on
+(`Cslib.ForMathlib.Nat.eventually_mul_sqrt_sqrt_log_two_le`), and it is positive from `n = 2` on
+(`Cslib.ForMathlib.Nat.one_le_sqrt_sqrt_log_two`).
 
 ## Main results
 
-* `Nat.sqrt_logb_mul_le_two_mul_sqrt_log_two`: an explicit comparison of real and natural
-  square-root logarithms after a constant rescaling of the argument.
-* `Nat.mul_sqrt_logb_div_lt_of_div_lt`: the pointwise transfer, including natural division.
-* `Nat.frequently_mul_sqrt_logb_div_lt`: the transfer of an infinitely-often lower bound
-  from the subsequence of lengths `d * n` to the full sequence.
-* `Nat.two_mul_mul_succ_div_sqrt_log_two_le`: twice the shifted exponent is at most `n`
-  under an explicit lower bound on `q(n)`.
-* `Nat.two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le`: the same conclusion once
+* `Cslib.ForMathlib.Nat.sqrt_logb_mul_le_two_mul_sqrt_log_two`: an explicit comparison of real and
+  natural square-root logarithms after a constant rescaling of the argument.
+* `Cslib.ForMathlib.Nat.mul_sqrt_logb_div_lt_of_div_lt`: the pointwise transfer, including natural
+  division.
+* `Cslib.ForMathlib.Nat.frequently_mul_sqrt_logb_div_lt`: the transfer of an infinitely-often lower
+  bound from the subsequence of lengths `d * n` to the full sequence.
+* `Cslib.ForMathlib.Nat.two_mul_mul_succ_div_sqrt_log_two_le`: twice the shifted exponent is at most
+  `n` under an explicit lower bound on `q(n)`.
+* `Cslib.ForMathlib.Nat.two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le`: the same conclusion once
   `2 ^ ((8 * A * (D + 1)) ^ 2) ≤ n + 2`.
-* `Nat.tendsto_sqrt_log_two_atTop`: `√⌊log₂ n⌋` tends to infinity.
-* `Nat.eventually_mul_le_mul_sqrt_log_two`: `C * n ≤ n * √⌊log₂ n⌋` eventually.
-* `Nat.mul_mul_le_mul_sqrt_log_two_mul`: `C * b ≤ √⌊log₂ a⌋` and `1 ≤ b` give
+* `Cslib.ForMathlib.Nat.tendsto_sqrt_log_two_atTop`: `√⌊log₂ n⌋` tends to infinity.
+* `Cslib.ForMathlib.Nat.eventually_mul_le_mul_sqrt_log_two`: `C * n ≤ n * √⌊log₂ n⌋` eventually.
+* `Cslib.ForMathlib.Nat.mul_mul_le_mul_sqrt_log_two_mul`: `C * b ≤ √⌊log₂ a⌋` and `1 ≤ b` give
   `C * (a * b) ≤ a * √⌊log₂ (a * b)⌋`.
-* `Nat.eventually_mul_sqrt_sqrt_log_two_le`: `C * ⌊√⌊√⌊log₂ n⌋⌋⌋ ≤ √⌊log₂ n⌋` eventually.
+* `Cslib.ForMathlib.Nat.eventually_mul_sqrt_sqrt_log_two_le`: `C * ⌊√⌊√⌊log₂ n⌋⌋⌋ ≤ √⌊log₂ n⌋`
+  eventually.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
+
+open _root_.Nat
 
 /-- For `n ≥ max d 512`, rescaling the argument by `d` and removing both floors costs
 at most a factor of two in the square-root logarithm. -/
@@ -124,10 +129,6 @@ theorem frequently_mul_sqrt_logb_div_lt {f : ℕ → ℕ} {K d : ℕ}
   have : n ≤ d * n := Nat.le_mul_of_pos_left n hd
   omega
 
-end Nat
-
-namespace Nat
-
 /-- **An explicit size budget.** Three copies of a circuit with at most
 `n * √⌊log₂ (n + 2)⌋ / (12 * (A + 1))` gates, plus linear overhead, give a shifted
 exponent at most `n / 2`. The tested size is padded to be at least `n`. -/
@@ -170,13 +171,9 @@ theorem two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le {A D n M : ℕ}
   apply two_mul_mul_succ_div_sqrt_log_two_le hn hnM hM
   exact le_sqrt'.2 (le_log_of_pow_le one_lt_two hpow)
 
-end Nat
-
 section
 
 open Filter
-
-namespace Nat
 
 /-- The divisor `√⌊log₂ n⌋` tends to infinity. -/
 theorem tendsto_sqrt_log_two_atTop : Tendsto (fun n => sqrt (log 2 n)) atTop atTop :=
@@ -210,6 +207,6 @@ theorem eventually_mul_sqrt_sqrt_log_two_le (C : ℕ) :
   (tendsto_sqrt_log_two_atTop.eventually_ge_atTop (C * C)).mono fun _ hn =>
     (Nat.mul_le_mul_right _ (le_sqrt.2 hn)).trans (sqrt_le _)
 
-end Nat
-
 end
+
+end Cslib.ForMathlib.Nat

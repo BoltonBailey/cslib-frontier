@@ -98,6 +98,8 @@ public section
 namespace Cslib.Complexity.CountingSimulation
 
 open Filter Turing.MultiTapeTM
+open Cslib.ForMathlib.Nat (eventually_mul_le_mul_sqrt_log_two eventually_mul_sqrt_sqrt_log_two_le
+  mul_mul_le_mul_sqrt_log_two_mul one_le_sqrt_sqrt_log_two)
 
 variable {α : Type} {enc : α ↪ List Bool} {T : ℕ → ℕ}
 
@@ -166,7 +168,7 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_self {𝒞 : Set (Set (Lis
   have hTn' : ∀ n, n ≤ T n := fun n => (le_max_left _ _).trans (hTn n)
   ssubset_DTIME_two_pow_of_forall_mem_SharpTIME hT hTn' hT hTn
     (fun C => (tendsto_atTop_mono hTn' tendsto_id).eventually
-      (Nat.eventually_mul_le_mul_sqrt_log_two C)) h
+      (eventually_mul_le_mul_sqrt_log_two C)) h
 
 /-- **Strict containment in `DTIME[2 ^ T]` of every class decided by tests of counts at time
 `T * h`**: `ssubset_DTIME_two_pow_of_forall_mem_SharpTIME` at `t = T * h`. For time-constructible
@@ -184,7 +186,7 @@ theorem ssubset_DTIME_two_pow_of_forall_mem_SharpTIME_mul {𝒞 : Set (Set (List
     𝒞 ⊂ DTIME encBits fun n => 2 ^ T n :=
   ssubset_DTIME_two_pow_of_forall_mem_SharpTIME hT (fun n => (le_max_left _ _).trans (hTn n)) hTh
     (fun n => (hTn n).trans (Nat.le_mul_of_pos_right _ (hh₁ n)))
-    (fun C => (hh C).mono fun n hn => Nat.mul_mul_le_mul_sqrt_log_two_mul (hh₁ n) hn) h𝒞
+    (fun C => (hh C).mono fun n hn => mul_mul_le_mul_sqrt_log_two_mul (hh₁ n) hn) h𝒞
 
 /-! ### Parity, modular and exact counting -/
 
@@ -358,9 +360,9 @@ private theorem sqrt_sqrt_log_two_factor (hT : TimeConstructible T) (hTn : ∀ n
       ∀ C, ∀ᶠ n in atTop,
         C * Nat.sqrt (Nat.sqrt (Nat.log 2 (T n))) ≤ Nat.sqrt (Nat.log 2 (T n)) :=
   ⟨hT.mul_sqrt_sqrt_log_two fun n => (le_max_right _ _).trans (hTn n),
-    fun n => Nat.one_le_sqrt_sqrt_log_two ((le_max_right _ _).trans (hTn n)),
+    fun n => one_le_sqrt_sqrt_log_two ((le_max_right _ _).trans (hTn n)),
     fun C => (tendsto_atTop_mono (fun n => (le_max_left _ _).trans (hTn n)) tendsto_id).eventually
-      (Nat.eventually_mul_sqrt_sqrt_log_two_le C)⟩
+      (eventually_mul_sqrt_sqrt_log_two_le C)⟩
 
 /-- **`NTIME[T ⌊√⌊√⌊log₂ T⌋⌋⌋] ⊊ DTIME[2 ^ T]`**, hence
 `DTIME[2 ^ T] ⊄ NTIME[T ⌊√⌊√⌊log₂ T⌋⌋⌋]`, for time-constructible `T` with `max n 2 ≤ T n`. -/

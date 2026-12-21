@@ -31,10 +31,10 @@ register_result "expansion-operator-rank" where
     Cslib.Logic.PL.PC.ClusteredAxioms.card_mul_pow_le_finrank,
     Cslib.Logic.PL.PC.ClusteredAxioms.card_le_of_forall_not_isBoundaryAvoiding,
     Cslib.Logic.PL.PC.ClusteredAxioms.exists_connected_of_not_isBoundaryAvoiding,
-    SimpleGraph.card_le_of_forall_connected_induce_mem,
-    SimpleGraph.card_le_of_forall_connected_induce,
-    SimpleGraph.exists_adj_of_connected_induce,
-    SimpleGraph.connected_induce_of_forall_exists_adj
+    Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce_mem,
+    Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce,
+    Cslib.ForMathlib.SimpleGraph.exists_adj_of_connected_induce,
+    Cslib.ForMathlib.SimpleGraph.connected_induce_of_forall_exists_adj
   ]
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet agent primary-source check by reviewer-codex-edemaine at \

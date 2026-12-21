@@ -22,7 +22,8 @@ by `r` rectangles: its rectangle covering bound is at most the nonnegative rank 
 communication complexity `N¹` of the support matrix is at most `⌈log₂ (rank₊ M)⌉`
 (`Nondeterministic.ecomplexityFun_ne_zero_le_clog`).
 
-By Yannakakis's factorization theorem (`extensionComplexity_eq_nonnegRank_slackMatrix`), the
+By Yannakakis's factorization theorem
+(`Cslib.ForMathlib.extensionComplexity_eq_nonnegRank_slackMatrix`), the
 extension complexity of a nontrivial polytope bounds the rectangle covering bound and `N¹` of the
 support of its slack matrix in the same way
 (`Nondeterministic.coverNumberFun_slackMatrix_le_extensionComplexity`,
@@ -59,6 +60,8 @@ namespace Cslib.Communication
 namespace Nondeterministic
 
 open Matrix
+open Cslib.ForMathlib (extensionComplexity nonnegRank_slackMatrix_le_extensionComplexity)
+open Cslib.ForMathlib.Matrix (slackMatrix)
 
 section NonnegRank
 
@@ -106,7 +109,7 @@ nontrivial polytope `P = {x | A *ᵥ x ≤ b} = conv (range V)` is covered by `x
 avoiding its zeros. -/
 theorem coverNumberFun_slackMatrix_le_extensionComplexity (hA : P = {x | A *ᵥ x ≤ b})
     (hV : P = convexHull K (Set.range V)) (hP : P.Nontrivial) :
-    coverNumberFun true (fun i j => decide (A.slackMatrix b V i j ≠ 0)) Set.univ Set.univ ≤
+    coverNumberFun true (fun i j => decide (slackMatrix A b V i j ≠ 0)) Set.univ Set.univ ≤
       extensionComplexity P :=
   (coverNumberFun_ne_zero_le_nonnegRank _).trans
     (nonnegRank_slackMatrix_le_extensionComplexity hA hV hP)
@@ -118,7 +121,7 @@ nondeterministic communication complexity `N¹` of the support matrix of its sla
 theorem ecomplexityFun_slackMatrix_le_clog (hA : P = {x | A *ᵥ x ≤ b})
     (hV : P = convexHull K (Set.range V)) (hP : P.Nontrivial) {r : ℕ}
     (h : extensionComplexity P ≤ r) :
-    ecomplexityFun true (fun i j => decide (A.slackMatrix b V i j ≠ 0)) Set.univ Set.univ ≤
+    ecomplexityFun true (fun i j => decide (slackMatrix A b V i j ≠ 0)) Set.univ Set.univ ≤
       Nat.clog 2 r :=
   ecomplexity_le_clog ((coverNumberFun_slackMatrix_le_extensionComplexity hA hV hP).trans h)
 
@@ -127,7 +130,7 @@ slack matrix of a nontrivial polytope `P = {x | A *ᵥ x ≤ b} = conv (range V)
 entries. -/
 theorem card_le_extensionComplexity_of_isFoolingSet (hA : P = {x | A *ᵥ x ≤ b})
     (hV : P = convexHull K (Set.range V)) (hP : P.Nontrivial) {S : Finset (μ × ν)}
-    (hS : IsFoolingSet (fun i j => decide (A.slackMatrix b V i j ≠ 0)) true S) :
+    (hS : IsFoolingSet (fun i j => decide (slackMatrix A b V i j ≠ 0)) true S) :
     (S.card : ℕ∞) ≤ extensionComplexity P :=
   (card_le_nonnegRank_of_isFoolingSet hS).trans
     (nonnegRank_slackMatrix_le_extensionComplexity hA hV hP)

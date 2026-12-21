@@ -20,7 +20,7 @@ The index-shift identity translates swap schedules between slices and whole list
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- An adjacent exchange has the usual take/two-entries/drop form, with whole-list identity
 when the second position is out of range. -/
@@ -53,4 +53,4 @@ theorem map_sub_add_cancel {xs : List ℕ} {d : ℕ} (h : ∀ k ∈ xs, d ≤ k)
   conv_rhs => rw [← List.map_id xs]
   exact List.map_congr_left fun k hk => Nat.sub_add_cancel (h k hk)
 
-end List
+end Cslib.ForMathlib.List

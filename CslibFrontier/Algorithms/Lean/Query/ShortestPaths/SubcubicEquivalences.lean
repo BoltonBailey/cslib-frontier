@@ -93,6 +93,7 @@ comparisons of `D + CAB` and `As + ABA` explicitly.
 public section
 
 open MinTropical Cslib.Algorithms.ShortestPaths
+open Cslib.ForMathlib.MinTropical (add_eq_or add_le_left add_le_right exists_sum_eq sum_le_of_mem)
 
 namespace Cslib.Algorithms.ShortestPaths
 

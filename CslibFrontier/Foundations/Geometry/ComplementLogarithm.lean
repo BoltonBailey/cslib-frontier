@@ -43,6 +43,7 @@ public section
 namespace Cslib
 
 open Bornology Metric Set
+open Cslib.ForMathlib.IsOpen (joinedIn_iff_connectedComponentIn_eq)
 
 /-- A continuous logarithm at the start of a nonvanishing homotopy extends
 to a continuous logarithm of its final map. -/
@@ -114,7 +115,7 @@ private theorem exists_joinedIn_sphere_of_unbounded_component
     (continuous_id.dist continuous_const).continuousOn
       (show r ∈ Icc (dist x c) (dist y c) from ⟨hr, hyr.le⟩)
   exact ⟨w, mem_sphere.mpr hw,
-    (hU.joinedIn_iff_connectedComponentIn_eq hx (connectedComponentIn_subset _ _ hwK)).mpr
+    (joinedIn_iff_connectedComponentIn_eq hU hx (connectedComponentIn_subset _ _ hwK)).mpr
       (connectedComponentIn_eq hwK)⟩
 
 private theorem isBounded_component_or_of_not_joinedIn_compl {A : Set ℂ}
@@ -183,7 +184,7 @@ theorem joinedIn_compl_iff_exists_log_ratio {A : Set ℂ} (hA : IsCompact A)
   by_contra h
   have hsep {x y : ℂ} (hx : x ∉ A) (hxy : ¬ JoinedIn Aᶜ x y) :
       y ∉ connectedComponentIn Aᶜ x := fun hy =>
-    hxy ((hA.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+    hxy ((joinedIn_iff_connectedComponentIn_eq hA.isClosed.isOpen_compl
       hx (connectedComponentIn_subset _ _ hy)).mpr (connectedComponentIn_eq hy))
   rcases isBounded_component_or_of_not_joinedIn_compl hA ha hb h with hk | hk
   · exact not_exists_log_of_bounded_component hA.isClosed ha hb hk (hsep ha h) g hg

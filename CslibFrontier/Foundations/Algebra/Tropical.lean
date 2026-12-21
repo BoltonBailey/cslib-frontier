@@ -19,15 +19,18 @@ minima over walks.
 
 ## Main results
 
-* `MinTropical.add_le_left`, `MinTropical.add_le_right`: `x + y ≤ x` and `x + y ≤ y`.
-* `MinTropical.add_eq_or`: `x + y` is `x` or `y`.
-* `MinTropical.sum_le_of_mem`: a finite sum is below each of its summands.
-* `MinTropical.exists_sum_eq`: a nonempty finite sum is one of its summands.
+* `Cslib.ForMathlib.MinTropical.add_le_left`, `Cslib.ForMathlib.MinTropical.add_le_right`:
+  `x + y ≤ x` and `x + y ≤ y`.
+* `Cslib.ForMathlib.MinTropical.add_eq_or`: `x + y` is `x` or `y`.
+* `Cslib.ForMathlib.MinTropical.sum_le_of_mem`: a finite sum is below each of its summands.
+* `Cslib.ForMathlib.MinTropical.exists_sum_eq`: a nonempty finite sum is one of its summands.
 -/
 
 public section
 
-namespace MinTropical
+namespace Cslib.ForMathlib.MinTropical
+
+open _root_.MinTropical
 
 variable {R : Type*}
 
@@ -64,4 +67,4 @@ theorem exists_sum_eq {s : Finset ι} (hs : s.Nonempty) (f : ι → MinTropical 
   rw [Finset.untrop_sum', h]
   rfl
 
-end MinTropical
+end Cslib.ForMathlib.MinTropical

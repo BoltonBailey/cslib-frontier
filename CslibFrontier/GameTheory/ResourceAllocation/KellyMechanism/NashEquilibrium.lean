@@ -60,6 +60,7 @@ Theorem 21.2 & Corollary 21.3; [JohariTsitsiklis2004]):
 public section
 
 open Filter MeasureTheory Set
+open Cslib.ForMathlib.MeasureTheory (hasDerivWithinAt_integral_Ici_of_continuousOn)
 open scoped Topology
 
 namespace Cslib.GameTheory

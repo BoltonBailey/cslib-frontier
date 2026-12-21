@@ -568,6 +568,7 @@ namespace CslibFrontierTests.BooleanQuotientSAT
 section BooleanQuotientTests
 
 open MvPolynomial Cslib.BitString
+open Cslib.ForMathlib.MvPolynomial (X_mem_restrictDegree)
 
 /-- Squaring a variable collapses in the Boolean-cube quotient over `ℤ`. -/
 example :

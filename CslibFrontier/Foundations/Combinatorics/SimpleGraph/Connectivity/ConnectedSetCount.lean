@@ -18,8 +18,9 @@ import Mathlib.Data.List.ReduceOption
 
 In a finite graph of maximum degree at most `κ`, at most `(4 κ) ^ (j - 1)` sets of `j` vertices
 containing a given vertex induce a connected subgraph
-(`SimpleGraph.card_le_of_forall_connected_induce_mem`), so at most `|V| (4 κ) ^ (j - 1)` sets of
-`j` vertices do (`SimpleGraph.card_le_of_forall_connected_induce`).
+(`Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce_mem`), so at most
+`|V| (4 κ) ^ (j - 1)` sets of `j` vertices do
+(`Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce`).
 
 The proof encodes a connected set containing `r` by a depth-first walk from `r` along a spanning
 tree: `j - 1` steps to a new vertex, each naming one of at most `κ` neighbours of the current
@@ -29,13 +30,14 @@ code: it grows from `{r}` one neighbour at a time, and a step to the new vertex 
 into the code where the walk visits its neighbour.
 
 A set induces a connected subgraph if and only if it is nonempty and every nonempty proper part has
-a neighbour in the rest (`SimpleGraph.exists_adj_of_connected_induce`,
-`SimpleGraph.connected_induce_of_forall_exists_adj`).
+a neighbour in the rest (`Cslib.ForMathlib.SimpleGraph.exists_adj_of_connected_induce`,
+`Cslib.ForMathlib.SimpleGraph.connected_induce_of_forall_exists_adj`).
 
 ## Main results
 
-* `SimpleGraph.card_le_of_forall_connected_induce_mem`: the count for a fixed vertex.
-* `SimpleGraph.card_le_of_forall_connected_induce`: the count over all vertices.
+* `Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce_mem`: the count for a fixed
+  vertex.
+* `Cslib.ForMathlib.SimpleGraph.card_le_of_forall_connected_induce`: the count over all vertices.
 
 ## References
 
@@ -48,7 +50,9 @@ public section
 
 open Finset
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 variable {V : Type*} (G : SimpleGraph V)
 
@@ -260,7 +264,7 @@ theorem card_le_of_forall_connected_induce_mem (hdeg : ∀ x, G.degree x ≤ κ)
         refine card_le_card fun S hS => ?_
         obtain ⟨hSj, hr, hconn⟩ := h𝒮 S hS
         obtain ⟨c, hlen, hred, hc⟩ := exists_code G hdeg hr fun P hPS hP hPne =>
-          G.exists_adj_of_connected_induce hconn hPS hP hPne
+          exists_adj_of_connected_induce G hconn hPS hP hPne
         subst hSj
         exact mem_image.2 ⟨⟨c, hlen⟩, mem_filter.2 ⟨mem_univ _, hred⟩, hc⟩
     _ ≤ #codes := card_image_le
@@ -279,7 +283,7 @@ theorem card_le_of_forall_connected_induce (hdeg : ∀ x, G.degree x ≤ κ) {j 
         exact mem_biUnion.2 ⟨r, mem_univ r, mem_filter.2 ⟨hS, hr⟩⟩
     _ ≤ ∑ r, #(𝒮.filter (r ∈ ·)) := card_biUnion_le
     _ ≤ ∑ _r : V, (4 * κ) ^ (j - 1) := sum_le_sum fun r _ =>
-        G.card_le_of_forall_connected_induce_mem hdeg fun S hS =>
+        card_le_of_forall_connected_induce_mem G hdeg fun S hS =>
           ⟨(h𝒮 S (mem_filter.1 hS).1).1, (mem_filter.1 hS).2, (h𝒮 S (mem_filter.1 hS).1).2⟩
     _ = Fintype.card V * (4 * κ) ^ (j - 1) := by rw [sum_const, card_univ, smul_eq_mul]
 
@@ -291,10 +295,10 @@ end Count
 example : ¬((⊥ : SimpleGraph (Fin 3)).induce ((({0, 1} : Finset (Fin 3))) : Set (Fin 3))).Connected
     := by
   intro h
-  have := (⊥ : SimpleGraph (Fin 3)).card_le_of_forall_connected_induce_mem (κ := 0) (by simp)
+  have := card_le_of_forall_connected_induce_mem (⊥ : SimpleGraph (Fin 3)) (κ := 0) (by simp)
     (r := 0) (j := 2) (𝒮 := {{0, 1}}) fun S hS => by
       rw [mem_singleton.1 hS]
       exact ⟨by decide, by simp, h⟩
   simp at this
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

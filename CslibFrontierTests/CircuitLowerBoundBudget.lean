@@ -22,6 +22,8 @@ namespace CslibFrontierTests.CircuitLowerBoundBudget
 
 open Cslib.Circuits Cslib.Circuits.Frontier Cslib.Complexity.ContractionCounting
   Turing.MultiTapeTM Filter
+open Cslib.ForMathlib.Nat (frequently_mul_sqrt_logb_div_lt mul_sqrt_logb_div_lt_of_div_lt
+  two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le)
 
 -- With `A = 1`, the size cap at `n = 512` is exactly 64. Integer rounding persists until 520.
 example : 512 * Nat.sqrt (Nat.log 2 (512 + 2)) / (12 * (1 + 1)) = 64 ∧
@@ -37,7 +39,7 @@ example {n : ℕ} (hn : 1 ≤ n) (hpow : 2 ^ 64 ≤ n + 2) :
     2 * ((M + 1) / Nat.sqrt (Nat.log 2 (M + 2))) ≤ n := by
   let M := 3 * (n * Nat.sqrt (Nat.log 2 (n + 2)) / 24) + n
   change 2 * ((M + 1) / Nat.sqrt (Nat.log 2 (M + 2))) ≤ n
-  have h := Nat.two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le
+  have h := two_mul_mul_succ_div_sqrt_log_two_le_of_pow_le
     (A := 1) (D := 0) (n := n) (M := M) hn (Nat.le_add_left _ _)
     (by simp only [Nat.reduceAdd, Nat.reduceMul, Nat.zero_mul, Nat.add_zero]; exact le_rfl)
     hpow
@@ -45,7 +47,7 @@ example {n : ℕ} (hn : 1 ≤ n) (hpow : 2 ^ 64 ≤ n + 2) :
 
 -- The natural lower bound `64 < 65` transfers from length 512 to framed length 1024.
 example : (1024 : ℝ) * Real.sqrt (Real.logb 2 1024) / 96 < 65 := by
-  have h := Nat.mul_sqrt_logb_div_lt_of_div_lt (K := 24) (d := 2) (n := 512) (v := 65)
+  have h := mul_sqrt_logb_div_lt_of_div_lt (K := 24) (d := 2) (n := 512) (v := 65)
     (by decide) (by decide) (by decide) (by decide) (by norm_num)
   simpa only [Nat.cast_mul, Nat.cast_ofNat, show (2 : ℝ) * 512 = 1024 by norm_num,
     show (2 : ℝ) * 24 * 2 = 96 by norm_num] using h
@@ -61,7 +63,7 @@ example : ∃ᶠ N : ℕ in atTop, (N : ℝ) * Real.sqrt (Real.logb 2 N) / 96 <
     have hdiv := Nat.div_le_self (n * Nat.sqrt (Nat.log 2 (n + 2))) 24
     nlinarith [Nat.mul_le_mul_left n hq]
   simpa only [Nat.cast_ofNat, show (2 : ℝ) * 24 * 2 = 96 by norm_num] using
-    Nat.frequently_mul_sqrt_logb_div_lt (f := fun N => N * (N + 2) + 1)
+    frequently_mul_sqrt_logb_div_lt (f := fun N => N * (N + 2) + 1)
       (K := 24) (d := 2) (by decide) (by decide) h
 
 -- The size cap can be computed before nondeterministically guessing a circuit of that size.

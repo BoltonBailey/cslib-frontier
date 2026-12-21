@@ -37,6 +37,8 @@ public section
 
 namespace Cslib.Complexity.Plesnik.Layout
 
+open Cslib.ForMathlib.List (map_swap map_sub_add_cancel)
+
 variable {A : Type*}
 
 /-- Execute the adjacent swaps listed by their lower lane, in order. -/
@@ -47,7 +49,7 @@ variable {A : Type*}
 theorem map_route {α β : Type*} (f : α → β) (steps : List ℕ) (row : List α) :
     (route steps row).map f = route steps (row.map f) :=
   (show route steps (row.map f) = (route steps row).map f from
-    List.foldl_hom (List.map f) fun xs k => (List.map_swap f xs k (k + 1)).symm).symm
+    List.foldl_hom (List.map f) fun xs k => (map_swap f xs k (k + 1)).symm).symm
 
 /-- Executing adjacent swaps preserves the multiset of lanes. -/
 theorem route_perm (word : List Nat) (xs : List A) : (route word xs).Perm xs := by
@@ -399,7 +401,7 @@ theorem columnPieces_after (ks : List Nat) (xs : List A)
   | 0 :: ks, a :: b :: tail =>
     obtain ⟨hmin, hpair⟩ := List.pairwise_cons.mp hd
     have hs : ((ks.map (· - 2)).map (· + 1)).map (· + 1) = ks := by
-      simpa only [List.map_map, Function.comp_def, Nat.add_assoc] using List.map_sub_add_cancel hmin
+      simpa only [List.map_map, Function.comp_def, Nat.add_assoc] using map_sub_add_cancel hmin
     change (columnPieces (0 :: ks) (a :: b :: tail)).flatMap ColumnPiece.after =
       route ks (b :: a :: tail)
     conv_rhs => rw [← hs, route_keep, route_keep]
@@ -411,7 +413,7 @@ theorem columnPieces_after (ks : List Nat) (xs : List A)
         Nat.le_trans (by omega) ((List.pairwise_cons.mp hd).1 j hj).le⟩
     have hd' := pairwise_sub_offsets hd hmin
     simp only [List.map_cons, Nat.add_sub_cancel] at hd'
-    conv_rhs => rw [← List.map_sub_add_cancel hmin, route_keep]
+    conv_rhs => rw [← map_sub_add_cancel hmin, route_keep]
     simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
       List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail hd']
 

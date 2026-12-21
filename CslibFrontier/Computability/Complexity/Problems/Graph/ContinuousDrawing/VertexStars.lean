@@ -44,6 +44,7 @@ public section
 namespace Cslib.Complexity.Graph.ContinuousDrawing
 
 open Bornology Metric RotationSystem Set
+open Cslib.ForMathlib.IsOpen (exists_componentEquiv_of_shared_points)
 
 variable {G : Graph} {D : ContinuousDrawing G}
 
@@ -740,7 +741,7 @@ theorem IsEmbedding.exists_diskCuts_preserving_frontiers (h : D.IsEmbedding)
   have hsC : S ⊆ cuts.supportᶜ := fun _ hz hm => hz.1 ((hshared hz.2).mpr hm)
   have hav {z : ℂ} (hz : z ∈ S) (p : unitInterval × ↥D.support) : F p ≠ z :=
     fun he => hz.1 ((houtside hz.2 he) ▸ p.2.property)
-  obtain ⟨e, he, hmatch⟩ := IsOpen.exists_componentEquiv_of_shared_points
+  obtain ⟨e, he, hmatch⟩ := exists_componentEquiv_of_shared_points
     D.isCompact_support.isClosed.isOpen_compl cuts.isCompact_support.isClosed.isOpen_compl
     (fun _ (hz : _ ∈ S) => hz.1) hsC
     (fun x hx => by
@@ -802,6 +803,6 @@ theorem IsEmbedding.exists_diskCuts_preserving_frontiers (h : D.IsEmbedding)
   obtain ⟨z, _, hz⟩ := (e ⟨_, y, hyD, rfl⟩).property
   exact ⟨y, hy, hyD, hpath, (hz.symm.trans (connectedComponentIn_eq
     (hz.symm ▸ (hmatch ⟨_, y, hyD, rfl⟩ y ⟨hyD, hyext⟩).mp (mem_connectedComponentIn hyD)))).trans
-    (hpath.mono inter_subset_left).connectedComponentIn_eq.symm⟩
+    (Cslib.ForMathlib.JoinedIn.connectedComponentIn_eq (hpath.mono inter_subset_left)).symm⟩
 
 end Cslib.Complexity.Graph.ContinuousDrawing
