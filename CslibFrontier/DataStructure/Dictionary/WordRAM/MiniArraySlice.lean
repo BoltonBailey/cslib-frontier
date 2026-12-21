@@ -460,7 +460,9 @@ private theorem nibblePref_write_gt {G : ℕ} (A : MiniArray ℕ G) (i : Fin G) 
     ← Finset.add_sum_erase _ (fun j => nibbleSize (A.data j)) hi_mem, h_ai, h_rest]
   omega
 
-private theorem testBit_packData4_iff {G : ℕ} (B : MiniArray ℕ G) (x : ℕ) :
+/-- Bit `x` of `packData4 B` is `1` iff `x` falls inside some entry `j`'s 4-bit-aligned payload
+region and the corresponding bit of `B.data j` is `1`. -/
+theorem testBit_packData4_iff {G : ℕ} (B : MiniArray ℕ G) (x : ℕ) :
     (packData4 B).testBit x = true ↔
       ∃ j : Fin G, 4 * nibblePref B j.val ≤ x ∧
         x < 4 * (nibblePref B j.val + nibbleSize (B.data j)) ∧
@@ -717,14 +719,18 @@ word_enc_structure subChunkSpliceWords : SubChunkSpliceInput where
   rd : subChunkReadWords,
   newVal : wordWords
 
-private def subChunkPrevPosProg : FRTablesParams × (ℕ × ℕ) → Memory.Prog ℕ
+/-- `O(1)` Word-RAM subroutine computing the starting delimiter offset `iVal + nibblePref A iVal`
+(`0` when `iVal = 0`, otherwise `select1Entry frp.b delimMasked (iVal - 1) + 1`). -/
+def subChunkPrevPosProg : FRTablesParams × (ℕ × ℕ) → Memory.Prog ℕ
   | (frp, (delimMasked, iVal)) =>
     if iVal = 0 then pure 0
     else do
       let p0 ← lookupSelect1Prog (frp, (delimMasked, iVal - 1))
       if p0 < frp.b then pure (p0 + 1) else pure 0
 
-private theorem realizesBounded_subChunkPrevPos :
+/-- Frontier-bounded `RealizesBounded .exact` (`¬ReadsWidth`) certificate for
+`subChunkPrevPosProg`. -/
+theorem realizesBounded_subChunkPrevPos :
     RealizesBounded .exact subChunkPrevPosProg
       (appendWords frTablesParamsWords (WordEncoding.encode (α := ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ))
@@ -743,7 +749,9 @@ private theorem realizesBounded_subChunkPrevPos :
     | omega
     | fits
 
-private theorem framedTriple_subChunkPrevPos {frp : FRTablesParams} {s : Memory.State} {G : ℕ}
+/-- Read-only (`∅`-frame, `cost ≤ 2`) `Memory.FramedTriple` specification of `subChunkPrevPosProg`
+under `FRTablesRep`. -/
+theorem framedTriple_subChunkPrevPos {frp : FRTablesParams} {s : Memory.State} {G : ℕ}
     (hv : frp.Valid s.frontier) (hrep : FRTablesRep frp s.mem)
     (A : MiniArray ℕ G) (hfit : G + nibblePref A G ≤ frp.b) (i : Fin G) :
     Memory.FramedTriple frp.w s (subChunkPrevPosProg (frp, (packDelim4 A, i.val))) 2 ∅
