@@ -133,52 +133,42 @@ theorem killTime_cons (a : Fin q) (c : Fin T → Fin q) :
     exact congrArg (· + 1) (Nat.find_congr' fun {n} ↦
       ⟨fun h hn ↦ h (Nat.succ_lt_succ hn), fun h hn ↦ h (Nat.lt_of_succ_lt_succ hn)⟩)
 
-/-- Under uniformly random signals, a walk of length `T` is killed at its step `m < T` with
-probability `(1 - 1 / q) ^ m / q`: the signals that kill it there number
-`(q - 1) ^ m * q ^ (T - (m + 1))`. -/
-theorem card_filter_killTime_eq {m : ℕ} (hm : m < T) :
-    #{c : Fin T → Fin q | killTime c = m} = (q - 1) ^ m * q ^ (T - (m + 1)) := by
-  induction T generalizing m with
-  | zero => omega
-  | succ T ih =>
-    rw [card_filter, ← Fintype.sum_equiv (Fin.consEquiv fun _ ↦ Fin q)
-      (fun x ↦ if killTime (Fin.cons x.1 x.2 : Fin (T + 1) → Fin q) = m then 1 else 0) _
-      fun _ ↦ rfl, Fintype.sum_prod_type]
-    simp only [killTime_cons]
-    rcases m with _ | m
-    · simp [sum_ite_irrel]
-    · have h (a : Fin q) (c : Fin T → Fin q) :
-          (if (if a = 0 then 0 else killTime c + 1) = m + 1 then 1 else 0) =
-            if a ≠ 0 then (if killTime c = m then 1 else 0) else 0 := by
-        split_ifs <;> simp_all
-      simp only [h, sum_ite_irrel, sum_const_zero, ← card_filter, ih (by omega : m < T)]
-      rw [sum_ite_const_zero, filter_ne' univ (0 : Fin q),
-        card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, smul_eq_mul,
-        show T + 1 - (m + 1 + 1) = T - (m + 1) by omega]
-      ring
-
 /-- Under uniformly random signals, a walk of length `T` survives its first `m ≤ T` steps with
 probability `(1 - 1 / q) ^ m`: the signals that let it number `(q - 1) ^ m * q ^ (T - m)`. -/
 theorem card_filter_le_killTime {m : ℕ} (hm : m ≤ T) :
     #{c : Fin T → Fin q | m ≤ killTime c} = (q - 1) ^ m * q ^ (T - m) := by
   induction T generalizing m with
-  | zero => simp [Nat.le_zero.1 hm]
+  | zero => simp [Nat.le_zero.mp hm]
   | succ T ih =>
-    rw [card_filter, ← Fintype.sum_equiv (Fin.consEquiv fun _ ↦ Fin q)
-      (fun x ↦ if m ≤ killTime (Fin.cons x.1 x.2 : Fin (T + 1) → Fin q) then 1 else 0) _
-      fun _ ↦ rfl, Fintype.sum_prod_type]
-    simp only [killTime_cons]
     rcases m with _ | m
     · simp [pow_succ']
-    · have h (a : Fin q) (c : Fin T → Fin q) :
-          (if m + 1 ≤ (if a = 0 then 0 else killTime c + 1) then 1 else 0) =
-            if a ≠ 0 then (if m ≤ killTime c then 1 else 0) else 0 := by
-        split_ifs <;> simp_all
-      simp only [h, sum_ite_irrel, sum_const_zero, ← card_filter, ih (by omega : m ≤ T)]
-      rw [sum_ite_const_zero, filter_ne' univ (0 : Fin q),
-        card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, smul_eq_mul,
-        show T + 1 - (m + 1) = T - m by omega]
+    · rw [card_filter, ← Fintype.sum_equiv (Fin.consEquiv fun _ ↦ Fin q)
+        (fun x ↦ if m + 1 ≤ killTime (Fin.cons x.fst x.snd : Fin (T + 1) → Fin q) then 1 else 0) _
+        fun _ ↦ rfl, Fintype.sum_prod_type]
+      simp only [killTime_cons, show ∀ (a : Fin q) (c : Fin T → Fin q),
+        (if m + 1 ≤ (if a = 0 then 0 else killTime c + 1) then 1 else 0) =
+          if a ≠ 0 then (if m ≤ killTime c then 1 else 0) else 0 from
+          fun a c ↦ by split_ifs <;> simp_all,
+        sum_ite_irrel, sum_const_zero, ← card_filter, ih (by omega : m ≤ T)]
+      rw [sum_ite_const_zero, filter_ne' univ (0 : Fin q), card_erase_of_mem (mem_univ _),
+        card_univ, Fintype.card_fin, smul_eq_mul, Nat.add_sub_add_right]
       ring
+
+/-- Under uniformly random signals, a walk of length `T` is killed at its step `m < T` with
+probability `(1 - 1 / q) ^ m / q`: the signals that kill it there number
+`(q - 1) ^ m * q ^ (T - (m + 1))`. -/
+theorem card_filter_killTime_eq {m : ℕ} (hm : m < T) :
+    #{c : Fin T → Fin q | killTime c = m} = (q - 1) ^ m * q ^ (T - (m + 1)) := by
+  refine Nat.add_right_cancel (m := #{c : Fin T → Fin q | m + 1 ≤ killTime c}) ?_
+  rw [show #{c : Fin T → Fin q | killTime c = m} + #{c : Fin T → Fin q | m + 1 ≤ killTime c} =
+      #{c : Fin T → Fin q | m ≤ killTime c} by
+      simp only [card_filter, ← sum_add_distrib]
+      exact sum_congr rfl fun c _ ↦ by split_ifs <;> omega,
+    card_filter_le_killTime hm.le, card_filter_le_killTime (m := m + 1) hm,
+    show T - m = T - (m + 1) + 1 by omega, pow_succ', pow_succ]
+  calc (q - 1) ^ m * (q * q ^ (T - (m + 1)))
+      = (q - 1) ^ m * ((q - 1 + 1) * q ^ (T - (m + 1))) := by rw [Nat.sub_add_cancel NeZero.one_le]
+    _ = _ := by ring
 
 end KillTime
 
@@ -193,7 +183,7 @@ private theorem sum_comp_take {M : Type*} [AddCommMonoid M] {ℓ : ℕ} (h : ℓ
     ∑ p : V × (Fin T → D), f (p.1, Fin.take ℓ h p.2) = Fintype.card D ^ (T - ℓ) • ∑ w, f w := by
   refine (Fintype.sum_equiv ((Equiv.refl V).prodCongr
     (((finCongr (Nat.add_sub_of_le h).symm).arrowCongr (Equiv.refl D)).trans
-      (Fin.appendEquiv ℓ (T - ℓ)).symm)) _ (fun x ↦ f (x.1, x.2.1)) fun _ ↦ rfl).trans ?_
+      (Fin.appendEquiv ℓ (T - ℓ)).symm)) _ (fun x ↦ f (x.fst, x.snd.fst)) fun _ ↦ rfl).trans ?_
   simp only [Fintype.sum_prod_type, sum_const, card_univ, smul_sum, Fintype.card_pi, prod_const,
     Fintype.card_fin]
 
@@ -207,13 +197,13 @@ theorem sum_ite_killTime_eq {M : Type*} [AddCommMonoid M] {ℓ : ℕ} (hℓ : �
         (if killTime x.2.signals = ℓ then F (x.1, Fin.take ℓ hℓ.le x.2.labels) else 0) =
       (Fintype.card D ^ (T - ℓ) * ((q - 1) ^ ℓ * q ^ (T - (ℓ + 1)))) • ∑ w, F w := by
   refine (Fintype.sum_equiv
-    (⟨fun x ↦ ((x.1, x.2.labels), x.2.signals), fun x ↦ (x.1.1, ⟨x.1.2, x.2⟩),
+    (⟨fun x ↦ ((x.fst, x.snd.labels), x.snd.signals), fun x ↦ (x.fst.fst, ⟨x.fst.snd, x.snd⟩),
       fun _ ↦ rfl, fun _ ↦ rfl⟩ : (V × KilledLabel D T q) ≃ (V × (Fin T → D)) × (Fin T → Fin q)) _
-    (fun x ↦ if killTime x.2 = ℓ then F (x.1.1, Fin.take ℓ hℓ.le x.1.2) else 0)
+    (fun x ↦ if killTime x.snd = ℓ then F (x.fst.fst, Fin.take ℓ hℓ.le x.fst.snd) else 0)
     fun _ ↦ rfl).trans ?_
   rw [Fintype.sum_prod_type]
-  simp only [sum_ite_const_zero, card_filter_killTime_eq hℓ]
-  rw [← smul_sum, sum_comp_take hℓ.le F, smul_smul, mul_comm]
+  simp only [sum_ite_const_zero, card_filter_killTime_eq hℓ, ← smul_sum, sum_comp_take hℓ.le F,
+    smul_smul, mul_comm]
 
 /-- **The law of a killed walk**, counting form: the walks of length `T` and kill signals for which
 the walk is killed at its step `ℓ < T` and its first `ℓ` steps satisfy `P` number
@@ -240,21 +230,19 @@ private theorem expect_comp_take [Nonempty D] {M : Type*} [AddCommMonoid M] [Mod
     (h : m ≤ T) (f : (Fin m → D) → M) : 𝔼 k : Fin T → D, f (Fin.take m h k) = 𝔼 r, f r := by
   rw [Fintype.expect_equiv (((finCongr (Nat.add_sub_of_le h).symm).arrowCongr
       (Equiv.refl D)).trans (Fin.appendEquiv m (T - m)).symm) (fun k ↦ f (Fin.take m h k))
-      (fun x ↦ f x.1) fun _ ↦ rfl,
-    Fintype.expect_prod_type]
+      (fun x ↦ f x.fst) fun _ ↦ rfl, Fintype.expect_prod_type]
   simp only [Fintype.expect_const]
 
 /-- Under uniformly random kill signals, a walk of length `T` survives its first `m ≤ T` steps with
 probability `(1 - 1 / q) ^ m`. -/
 theorem expect_le_killTime {m : ℕ} (hm : m ≤ T) :
     𝔼 c : Fin T → Fin q, (if m ≤ killTime c then 1 else 0 : ℝ) = (1 - (q : ℝ)⁻¹) ^ m := by
-  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
-  have hT : (q : ℝ) ^ T = q ^ m * q ^ (T - m) := by
-    rw [← pow_add, Nat.add_sub_cancel' hm]
+  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
   rw [Fintype.expect_eq_sum_div_card, sum_boole, card_filter_le_killTime hm]
   simp only [Fintype.card_pi, prod_const, card_univ, Fintype.card_fin]
   push_cast [Nat.cast_sub (NeZero.one_le : 1 ≤ q)]
-  rw [hT, mul_div_mul_right _ _ (pow_ne_zero _ hq), ← div_pow, sub_div, div_self hq, one_div]
+  rw [show (q : ℝ) ^ T = q ^ m * q ^ (T - m) by rw [← pow_add, Nat.add_sub_cancel' hm],
+    mul_div_mul_right _ _ (pow_ne_zero _ hq), ← div_pow, sub_div, div_self hq, one_div]
 
 /-- Under uniformly random kill signals, a walk of length `T` is killed at its step `m < T` with
 probability `(1 - 1 / q) ^ m / q`: it survives its first `m` steps but not its first `m + 1`. -/
@@ -262,9 +250,9 @@ theorem expect_killTime_eq {m : ℕ} (hm : m < T) :
     𝔼 c : Fin T → Fin q, (if killTime c = m then 1 else 0 : ℝ) = (1 - (q : ℝ)⁻¹) ^ m / q := by
   have h (c : Fin T → Fin q) : (if killTime c = m then 1 else 0 : ℝ) =
       (if m ≤ killTime c then 1 else 0) - if m + 1 ≤ killTime c then 1 else 0 := by
-    split_ifs <;> first | (exfalso; omega) | norm_num
-  simp only [h, expect_sub_distrib, expect_le_killTime hm.le, expect_le_killTime hm]
-  rw [pow_succ, ← mul_one_sub, sub_sub_cancel, div_eq_mul_inv]
+    split_ifs <;> first | omega | norm_num
+  simp only [h, expect_sub_distrib, expect_le_killTime hm.le, expect_le_killTime hm, pow_succ,
+    ← mul_one_sub, sub_sub_cancel, div_eq_mul_inv]
 
 /-- **The law of a killed walk**: averaged over uniformly random labels and kill signals, a function
 of the first `ℓ < T` labels, on the event that the walk is killed at step `ℓ`, averages to
@@ -274,13 +262,12 @@ theorem expect_ite_killTime_eq [Nonempty D] {ℓ : ℕ} (hℓ : ℓ < T) (f : (F
         (if killTime x.signals = ℓ then f (Fin.take ℓ hℓ.le x.labels) else 0) =
       (1 - (q : ℝ)⁻¹) ^ ℓ / q * 𝔼 r, f r := by
   refine (Fintype.expect_equiv
-    (⟨fun x ↦ (x.labels, x.signals), fun p ↦ ⟨p.1, p.2⟩, fun _ ↦ rfl, fun _ ↦ rfl⟩ :
+    (⟨fun x ↦ (x.labels, x.signals), fun p ↦ ⟨p.fst, p.snd⟩, fun _ ↦ rfl, fun _ ↦ rfl⟩ :
       KilledLabel D T q ≃ (Fin T → D) × (Fin T → Fin q)) _
-    (fun x ↦ f (Fin.take ℓ hℓ.le x.1) * if killTime x.2 = ℓ then 1 else 0)
+    (fun x ↦ f (Fin.take ℓ hℓ.le x.fst) * if killTime x.snd = ℓ then 1 else 0)
     fun x ↦ by by_cases h : killTime x.signals = ℓ <;> simp [h]).trans ?_
-  rw [Fintype.expect_prod_type]
-  simp only [← mul_expect, expect_killTime_eq hℓ]
-  rw [← expect_mul, expect_comp_take, mul_comm]
+  simp only [Fintype.expect_prod_type, ← mul_expect, expect_killTime_eq hℓ, ← expect_mul,
+    expect_comp_take, mul_comm]
 
 /-- **The law of a killed walk**, with a uniformly random start: a function of the walk along the
 first `ℓ < T` labels, on the event that the walk is killed at step `ℓ`, averages to
@@ -316,16 +303,15 @@ theorem card_filter_killTime_eq_and_splitWalk {T q : ℕ} [NeZero q] [Fintype V]
         (Fintype.card D ^ (T - ℓ) * ((q - 1) ^ ℓ * q ^ (T - (ℓ + 1)))) := by
   rw [← G.card_filter_splitWalk i P Q]
   exact card_filter_killTime_eq_and hℓ fun w ↦
-    P (G.walkDart w i) ((G.pow i).rot (w.1, Fin.take i i.isLt.le w.2)).2 ∧
-      Q (G.walkDart w i) (G.walkDrop w (i + 1)).2
+    P (G.walkDart w i) ((G.pow i).rot (w.fst, Fin.take i i.isLt.le w.snd)).snd ∧
+      Q (G.walkDart w i) (G.walkDrop w (i + 1)).snd
 
 section KilledPow
 
 /-- Overwriting the first `n` labels with `r` leaves `r` as the first `n` labels. -/
 private theorem take_dite {T n : ℕ} (h : n ≤ T) (r : Fin n → D) (k : Fin T → D) :
-    Fin.take n h (fun i ↦ if h' : (i : ℕ) < n then r ⟨i, h'⟩ else k i) = r := by
-  funext j
-  simp [Fin.take_apply, j.isLt]
+    Fin.take n h (fun i ↦ if h' : (i : ℕ) < n then r ⟨i, h'⟩ else k i) = r :=
+  funext fun j ↦ by simp [Fin.take_apply, j.isLt]
 
 variable (T q : ℕ) [NeZero q]
 

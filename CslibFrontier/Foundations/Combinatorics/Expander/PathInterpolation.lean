@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Eliminating the interior of a path
@@ -68,22 +64,18 @@ theorem Recurrence.eq_of_initial {ℓ : ℕ} {c : ℝ} {x y : ℕ → ℝ}
 /-- At parameter one, a path solution is affine in its vertex index. -/
 theorem Recurrence.affine_identity {ℓ : ℕ} {x : ℕ → ℝ} (hx : Recurrence ℓ 1 x) :
     ∀ j : ℕ, j ≤ ℓ → x j = x 0 + (j : ℝ) * (x 1 - x 0) :=
-  Nat.twoStepInduction (by simp) (by simp)
-    fun j ih₀ ih₁ hj => by
-      have h₀ := ih₀ (by omega)
-      have h₁ := ih₁ (by omega)
-      simp only [Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at h₀ h₁ ⊢
-      linear_combination hx j hj + 2 * h₁ - h₀
+  Nat.twoStepInduction (by simp) (by simp) fun j ih₀ ih₁ hj => by
+    have h₁ := ih₁ (by omega)
+    simp only [Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at h₁ ⊢
+    linear_combination hx j hj + 2 * h₁ - ih₀ (by omega)
 
 /-- The first-neighbor identity at parameter one, where sine interpolation has a zero
 denominator. -/
 theorem Recurrence.first_eq_of_one {ℓ : ℕ} {x : ℕ → ℝ}
     (hx : Recurrence ℓ 1 x) (hℓ : 0 < ℓ) :
     x 1 = x 0 + (x ℓ - x 0) / (ℓ : ℝ) := by
-  have hℓne : (ℓ : ℝ) ≠ 0 := mod_cast hℓ.ne'
-  have := hx.affine_identity ℓ le_rfl
-  field_simp [hℓne]
-  nlinarith
+  rw [← sub_eq_iff_eq_add', eq_div_iff (Nat.cast_ne_zero.mpr hℓ.ne')]
+  linarith [hx.affine_identity ℓ le_rfl]
 
 /-- Endpoint affine interpolation on a path of positive length at parameter one. -/
 theorem Recurrence.eq_affine {ℓ : ℕ} {x : ℕ → ℝ}
@@ -98,17 +90,14 @@ theorem Recurrence.eq_zero_of_endpoints_of_one {ℓ j : ℕ} {x : ℕ → ℝ}
     (hj : j ≤ ℓ) : x j = 0 := by
   simpa [hzero, hlength] using hx.eq_affine hℓ j hj
 
-private theorem sin_centered (a θ : ℝ) :
-    Real.sin (a - θ) + Real.sin (a + θ) = 2 * Real.cos θ * Real.sin a := by
-  rw [Real.sin_sub, Real.sin_add]
-  ring
-
 private theorem sin_affine_step (a θ : ℝ) (j : ℕ) :
     Real.sin (a + (j : ℝ) * θ) + Real.sin (a + ((j + 2 : ℕ) : ℝ) * θ) =
       2 * Real.cos θ * Real.sin (a + ((j + 1 : ℕ) : ℝ) * θ) := by
-  rw [show a + (j : ℝ) * θ = (a + ((j + 1 : ℕ) : ℝ) * θ) - θ by push_cast; ring,
-    show a + ((j + 2 : ℕ) : ℝ) * θ = (a + ((j + 1 : ℕ) : ℝ) * θ) + θ by push_cast; ring,
-    sin_centered]
+  simp only [Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
+  rw [show a + (j : ℝ) * θ = (a + ((j : ℝ) + 1) * θ) - θ by ring,
+    show a + ((j : ℝ) + 2) * θ = (a + ((j : ℝ) + 1) * θ) + θ by ring,
+    Real.sin_sub _ θ, Real.sin_add _ θ]
+  ring
 
 /-- The sine solution identity with no division. It remains valid at resonant parameters. -/
 theorem Recurrence.sin_identity {ℓ : ℕ} {θ : ℝ} {x : ℕ → ℝ}
@@ -116,13 +105,12 @@ theorem Recurrence.sin_identity {ℓ : ℕ} {θ : ℝ} {x : ℕ → ℝ}
     ∀ j : ℕ, j ≤ ℓ →
       Real.sin θ * x j =
         Real.sin ((j : ℝ) * θ) * x 1 - Real.sin ((j : ℝ) * θ - θ) * x 0 :=
-  Nat.twoStepInduction (by simp) (by simp)
-    fun j ih₀ ih₁ hj => by
-      have hs := sin_affine_step 0 θ j
-      have ht := sin_affine_step (-θ) θ j
-      simp only [zero_add, neg_add_eq_sub] at hs ht
-      linear_combination Real.sin θ * hx j hj + 2 * Real.cos θ * ih₁ (by omega) - ih₀ (by omega) -
-        x 1 * hs + x 0 * ht
+  Nat.twoStepInduction (by simp) (by simp) fun j ih₀ ih₁ hj => by
+    have hs := sin_affine_step 0 θ j
+    have ht := sin_affine_step (-θ) θ j
+    simp only [zero_add, neg_add_eq_sub] at hs ht
+    linear_combination Real.sin θ * hx j hj + 2 * Real.cos θ * ih₁ (by omega) - ih₀ (by omega) -
+      x 1 * hs + x 0 * ht
 
 /-- The first internal value in terms of the two endpoints, away from Dirichlet resonance. -/
 theorem Recurrence.first_eq {ℓ : ℕ} {θ : ℝ} {x : ℕ → ℝ}
@@ -130,14 +118,10 @@ theorem Recurrence.first_eq {ℓ : ℕ} {θ : ℝ} {x : ℕ → ℝ}
     x 1 = Real.cos θ * x 0 +
       (Real.sin θ / Real.sin ((ℓ : ℝ) * θ)) *
         (x ℓ - Real.cos ((ℓ : ℝ) * θ) * x 0) := by
-  calc
-    x 1 = (Real.sin θ * x ℓ + Real.sin ((ℓ : ℝ) * θ - θ) * x 0) /
-        Real.sin ((ℓ : ℝ) * θ) :=
-      (eq_div_iff hSin).2 (by linarith [hx.sin_identity ℓ le_rfl])
-    _ = _ := by
-      rw [Real.sin_sub]
-      field_simp
-      ring
+  have h := hx.sin_identity ℓ le_rfl
+  rw [Real.sin_sub] at h
+  field_simp [hSin]
+  linarith
 
 /-- The sine interpolation of values `a` and `b` at positions zero and `ℓ`. -/
 @[expose] noncomputable def sineInterpolation (ℓ : ℕ) (θ a b : ℝ) (j : ℕ) : ℝ :=
@@ -158,8 +142,7 @@ theorem Recurrence.first_eq {ℓ : ℕ} {θ : ℝ} {x : ℕ → ℝ}
 
 /-- Sine interpolation satisfies the interior adjacency equation. -/
 theorem sineInterpolation_recurrence (ℓ : ℕ) (θ a b : ℝ) :
-    Recurrence ℓ (Real.cos θ) (sineInterpolation ℓ θ a b) := by
-  intro j _
+    Recurrence ℓ (Real.cos θ) (sineInterpolation ℓ θ a b) := fun j _ => by
   have hleft := sin_affine_step ((ℓ : ℝ) * θ) (-θ) j
   have hright := sin_affine_step 0 θ j
   simp only [Real.cos_neg, mul_neg, ← sub_eq_add_neg, zero_add] at hleft hright
@@ -170,11 +153,11 @@ theorem sineInterpolation_recurrence (ℓ : ℕ) (θ a b : ℝ) :
 /-- A solution of the nonresonant path equation is its endpoint sine interpolant. -/
 theorem Recurrence.eq_sineInterpolation {ℓ : ℕ} {θ : ℝ} {x : ℕ → ℝ}
     (hx : Recurrence ℓ (Real.cos θ) x) (hSin : Real.sin ((ℓ : ℝ) * θ) ≠ 0) :
-    ∀ j : ℕ, j ≤ ℓ → x j = sineInterpolation ℓ θ (x 0) (x ℓ) j := by
-  have hy := sineInterpolation_recurrence ℓ θ (x 0) (x ℓ)
-  refine hx.eq_of_initial hy (sineInterpolation_zero ℓ θ (x 0) (x ℓ) hSin).symm ?_
-  rw [hx.first_eq hSin, hy.first_eq hSin, sineInterpolation_zero _ _ _ _ hSin,
-    sineInterpolation_length _ _ _ _ hSin]
+    ∀ j : ℕ, j ≤ ℓ → x j = sineInterpolation ℓ θ (x 0) (x ℓ) j :=
+  hx.eq_of_initial (sineInterpolation_recurrence ℓ θ (x 0) (x ℓ))
+    (sineInterpolation_zero ℓ θ (x 0) (x ℓ) hSin).symm <| by
+    rw [hx.first_eq hSin, (sineInterpolation_recurrence ℓ θ (x 0) (x ℓ)).first_eq hSin,
+      sineInterpolation_zero _ _ _ _ hSin, sineInterpolation_length _ _ _ _ hSin]
 
 /-- Zero boundary values force a nonresonant path solution to vanish everywhere on the path. -/
 theorem Recurrence.eq_zero_of_endpoints {ℓ j : ℕ} {θ : ℝ} {x : ℕ → ℝ}
@@ -186,13 +169,10 @@ theorem Recurrence.eq_zero_of_endpoints {ℓ j : ℕ} {θ : ℝ} {x : ℕ → �
 theorem sin_chord_le {z τ : ℝ} (hz : 0 ≤ z) (hzτ : z ≤ τ)
     (hτ : 0 < τ) (hτπ : τ < Real.pi) :
     z * Real.sin τ ≤ τ * Real.sin z := by
-  have hconc := strictConcaveOn_sin_Icc.concaveOn.2 ⟨le_rfl, Real.pi_pos.le⟩ ⟨hτ.le, hτπ.le⟩
-    (sub_nonneg.2 ((div_le_one hτ).2 hzτ)) (div_nonneg hz hτ.le) (by ring)
-  have hchord : (z / τ) * Real.sin τ ≤ Real.sin z := by
-    simpa [div_mul_cancel₀ _ hτ.ne'] using hconc
-  calc
-    z * Real.sin τ = τ * ((z / τ) * Real.sin τ) := by field_simp
-    _ ≤ τ * Real.sin z := mul_le_mul_of_nonneg_left hchord hτ.le
+  have hconc := strictConcaveOn_sin_Icc.concaveOn.right ⟨le_rfl, Real.pi_pos.le⟩ ⟨hτ.le, hτπ.le⟩
+    (sub_nonneg.mpr ((div_le_one hτ).mpr hzτ)) (div_nonneg hz hτ.le) (by ring)
+  exact (div_le_iff₀' hτ).mp (by
+    simpa [div_mul_cancel₀ _ hτ.ne', div_mul_eq_mul_div] using hconc)
 
 /-- A uniform bound on the transfer coefficient for lengths up to the angle τ < π. -/
 theorem transferWeight_le {L θ τ : ℝ} (hL : 0 < L) (hθ : 0 < θ)
@@ -201,25 +181,18 @@ theorem transferWeight_le {L θ τ : ℝ} (hL : 0 < L) (hθ : 0 < θ)
   have hz : 0 < L * θ := mul_pos hL hθ
   have hτ : 0 < τ := hz.trans_le hLθ
   have hsinτ : 0 < Real.sin τ := Real.sin_pos_of_pos_of_lt_pi hτ hτπ
-  refine (div_le_div_iff₀ (Real.sin_pos_of_pos_of_lt_pi hz (hLθ.trans_lt hτπ))
-    (mul_pos hL hsinτ)).2 ?_
-  calc Real.sin θ * (L * Real.sin τ) ≤ θ * (L * Real.sin τ) :=
-        mul_le_mul_of_nonneg_right (Real.sin_le hθ.le) (mul_pos hL hsinτ).le
-    _ = (L * θ) * Real.sin τ := by ring
-    _ ≤ τ * Real.sin (L * θ) := sin_chord_le hz.le hLθ hτ hτπ
+  rw [div_le_div_iff₀ (Real.sin_pos_of_pos_of_lt_pi hz (hLθ.trans_lt hτπ)) (mul_pos hL hsinτ)]
+  exact ((mul_le_mul_of_nonneg_right (Real.sin_le hθ.le) (mul_pos hL hsinτ).le).trans_eq
+    (by ring)).trans (sin_chord_le hz.le hLθ hτ hτπ)
 
 /-- The finite matching-path perturbation budget in terms of a fixed cutoff angle τ < π. -/
 theorem perturbationBudget_le {L θ τ : ℝ} (hL : 0 < L) (hθ : 0 < θ)
     (hLθ : L * θ ≤ τ) (hτπ : τ < Real.pi) :
     2 * (Real.sin θ / Real.sin (L * θ)) + 3 * (1 - Real.cos θ) ≤
       2 * τ / (L * Real.sin τ) + 3 * τ ^ 2 / (2 * L ^ 2) := by
-  have htransfer := transferWeight_le hL hθ hLθ hτπ
-  have hτ : 0 < τ := (mul_pos hL hθ).trans_le hLθ
-  have hsquare : θ ^ 2 ≤ (τ / L) ^ 2 :=
-    (sq_le_sq₀ hθ.le (div_pos hτ hL).le).2 ((le_div_iff₀ hL).2 (by linarith))
-  have hcos := Real.one_sub_sq_div_two_le_cos (x := θ)
-  calc 2 * (Real.sin θ / Real.sin (L * θ)) + 3 * (1 - Real.cos θ)
-      ≤ 2 * (τ / (L * Real.sin τ)) + 3 * ((τ / L) ^ 2 / 2) := by linarith
-    _ = _ := by ring
+  have hsq : θ ^ 2 ≤ (τ / L) ^ 2 := pow_le_pow_left₀ hθ.le ((le_div_iff₀' hL).mpr hLθ) 2
+  have heq : 2 * τ / (L * Real.sin τ) + 3 * τ ^ 2 / (2 * L ^ 2) =
+      2 * (τ / (L * Real.sin τ)) + 3 * ((τ / L) ^ 2 / 2) := by ring
+  linarith [transferWeight_le hL hθ hLθ hτπ, Real.one_sub_sq_div_two_le_cos (x := θ)]
 
 end Cslib.ExpanderPath

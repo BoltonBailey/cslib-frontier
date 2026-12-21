@@ -12,12 +12,7 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Random permutations move small sets
@@ -70,138 +65,64 @@ private theorem card_filter_le_card_filter_mem_le (S : Finset V) (k : ℕ) :
     #{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} ≤
       (#S).choose k * ((#S).descFactorial k * (Fintype.card V - k)!) := by
   rw [← card_powersetCard k S]
-  exact card_le_card_mul_of_forall_exists (fun K ↦ {σ : Perm V | ∀ v ∈ K, σ v ∈ S})
-    (fun σ hσ ↦ by
-      obtain ⟨K, hK, hKc⟩ := exists_subset_card_eq (mem_filter.1 hσ).2
-      exact ⟨K, mem_powersetCard.2 ⟨hK.trans (filter_subset _ _), hKc⟩,
-        mem_filter.2 ⟨mem_univ _, fun v hv ↦ (mem_filter.1 (hK hv)).2⟩⟩)
-    fun K hK ↦ (mem_powersetCard.1 hK).2 ▸ (Perm.card_filter_forall_mem_eq K S).le
-
-/-- A single term of the binomial expansion of `(2 + 1)^s`: `C(s, k) 2^k ≤ 3^s`. -/
-private theorem choose_mul_two_pow_le (s k : ℕ) : s.choose k * 2 ^ k ≤ 3 ^ s := by
-  rcases le_or_gt k s with hk | hk
-  · calc s.choose k * 2 ^ k = 2 ^ k * 1 ^ (s - k) * s.choose k := by ring
-      _ ≤ ∑ m ∈ range (s + 1), 2 ^ m * 1 ^ (s - m) * s.choose m :=
-        single_le_sum (f := fun m ↦ 2 ^ m * 1 ^ (s - m) * s.choose m) (fun _ _ ↦ Nat.zero_le _)
-          (mem_range.2 (Nat.lt_succ_of_le hk))
-      _ = 3 ^ s := (add_pow 2 1 s).symm.trans (by norm_num)
-  · simp [Nat.choose_eq_zero_of_lt hk]
+  refine card_le_card_mul_of_forall_exists (fun K ↦ {σ : Perm V | ∀ v ∈ K, σ v ∈ S}) (fun σ hσ ↦ ?_)
+    fun K hK ↦ (mem_powersetCard.mp hK).right ▸ (Perm.card_filter_forall_mem_eq K S).le
+  obtain ⟨K, hK, hKc⟩ := exists_subset_card_eq (mem_filter.mp hσ).right
+  exact ⟨K, mem_powersetCard.mpr ⟨hK.trans (filter_subset _ _), hKc⟩,
+    mem_filter.mpr ⟨mem_univ _, fun v hv ↦ (mem_filter.mp (hK hv)).right⟩⟩
 
 /-- A uniformly random permutation of an `n`-element type keeps at least `k` points of an
 `s`-element set `S` inside `S` with probability at most `3^s (s / 2n)^k`. -/
-private theorem card_filter_mul_pow_le (S : Finset V) {k : ℕ} (hk : k ≤ Fintype.card V) :
-    #{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} * (2 * Fintype.card V) ^ k ≤
-      3 ^ #S * #S ^ k * (Fintype.card V)! := by
-  set n := Fintype.card V
-  calc #{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} * (2 * n) ^ k
-      ≤ (#S).choose k * ((#S).descFactorial k * (n - k)!) * (2 * n) ^ k :=
-        Nat.mul_le_mul_right _ (card_filter_le_card_filter_mem_le S k)
-    _ = ((#S).choose k * 2 ^ k) * ((#S).descFactorial k * n ^ k) * (n - k)! := by
-        rw [mul_pow]
-        ring
-    _ ≤ 3 ^ #S * (#S ^ k * n.descFactorial k) * (n - k)! :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul (choose_mul_two_pow_le _ _)
-          (Nat.descFactorial_mul_pow_le (card_le_univ S) k))
-    _ = 3 ^ #S * #S ^ k * ((n - k)! * n.descFactorial k) := by ring
-    _ = 3 ^ #S * #S ^ k * n ! := by rw [Nat.factorial_mul_descFactorial hk]
+private theorem card_filter_mul_pow_le (S : Finset V) {k : ℕ} (hk : k ≤ #S)
+    (hn : 0 < Fintype.card V) :
+    (#{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} : ℝ) ≤
+      (Fintype.card V)! * (3 ^ #S * (#S / (2 * Fintype.card V)) ^ k) := by
+  rw [div_pow, ← mul_div_assoc, ← mul_div_assoc,
+    le_div_iff₀ (pow_pos (mul_pos two_pos (Nat.cast_pos.mpr hn)) k),
+    ← Nat.factorial_mul_descFactorial (hk.trans (card_le_univ S))]
+  exact_mod_cast ((Nat.mul_le_mul_right ((2 * Fintype.card V) ^ k)
+    (card_filter_le_card_filter_mem_le S k)).trans_eq (by ring)).trans <|
+    (Nat.mul_le_mul_right (Fintype.card V - k)! (Nat.mul_le_mul
+      (show (#S).choose k * 2 ^ k ≤ 3 ^ #S by
+        simpa only [one_pow, mul_one, one_mul, mul_comm (2 ^ k)] using
+          (single_le_sum (f := fun m ↦ 2 ^ m * 1 ^ (#S - m) * (#S).choose m)
+            (fun _ _ ↦ Nat.zero_le _) (mem_range.mpr (Nat.lt_succ_of_le hk))).trans_eq
+            ((add_pow 2 1 #S).symm.trans (by norm_num)))
+      (Nat.descFactorial_mul_pow_le (card_le_univ S) k))).trans_eq (by ring)
 
 end Count
 
-/-- For any natural number `s`, `s ^ s / s! ≤ 3 ^ s`. -/
-private theorem pow_div_factorial_le_three_pow (s : ℕ) : (s : ℝ) ^ s / s ! ≤ 3 ^ s :=
-  (Real.pow_div_factorial_le_exp _ (Nat.cast_nonneg s) s).trans <| by
-    rw [← mul_one (s : ℝ), Real.exp_natCast_mul]
-    exact pow_le_pow_left₀ (Real.exp_pos 1).le (Real.exp_one_lt_d9.le.trans (by norm_num)) s
-
-/-- The arithmetic of the union bound: for `1 ≤ s`, `2 s ≤ n` and `9 s ≤ 10 k`, the `C(n, s)`
-sets of size `s`, each failed by thirty permutations with probability at most
-`(3^s (s / 2n)^k)^30`, are failed with probability at most `2^{-s} / 4` in total. -/
+/-- The arithmetic of the union bound: for `1 ≤ s`, `2 s ≤ n` and `9 s ≤ 10 k`, thirty
+permutations fail a set of size `s` with probability at most `2^{-s} / (4 C(n, s))`. -/
 private theorem choose_mul_pow_le {n s k : ℕ} (hs : 0 < s) (hsn : 2 * s ≤ n)
     (hk : 9 * s ≤ 10 * k) :
-    (n.choose s : ℝ) * (3 ^ s * (s / (2 * n)) ^ k) ^ 30 ≤ (1 / 2) ^ s / 4 := by
-  have hn : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
-  set x : ℝ := s / (2 * n) with hx
-  have hx0 : 0 < x := by positivity
-  have hx4 : x ≤ 1 / 4 := by
-    rw [hx, div_le_iff₀ (by positivity)]
-    cast_linarith [hsn, hs]
-  have hchoose : (n.choose s : ℝ) ≤ (3 / (2 * x)) ^ s :=
-    calc (n.choose s : ℝ) ≤ n ^ s / s ! := Nat.choose_le_pow_div s n
-      _ = (n / s) ^ s * (s ^ s / s !) := by rw [div_pow]; field_simp
-      _ ≤ (n / s) ^ s * 3 ^ s :=
-        mul_le_mul_of_nonneg_left (pow_div_factorial_le_three_pow s) (by positivity)
-      _ = (3 / (2 * x)) ^ s := by
-        rw [← mul_pow, hx]
-        congr 1
-        field_simp
-  have hpow : (3 ^ s * x ^ k) ^ 30 ≤ (3 ^ 30) ^ s * (x ^ 27) ^ s := by
-    rw [mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, ← pow_mul, mul_comm s 30]
-    exact mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one hx0.le (by cast_linarith) (by omega))
-      (by positivity)
-  have h4 : ((1 / 4 : ℝ) ^ s) ≤ 1 / 4 := pow_le_of_le_one (by norm_num) (by norm_num) hs.ne'
+    ((3 : ℝ) ^ s * (s / (2 * n)) ^ k) ^ 30 ≤ (1 / 2) ^ s * 4⁻¹ / n.choose s := by
+  have hn : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+  set x : ℝ := s / (2 * n)
+  have hx0 : 0 ≤ x := by positivity
+  have hx4 : x ≤ 1 / 4 := (div_le_iff₀ (by positivity)).mpr
+    (by linarith [show (2 * s : ℝ) ≤ n by exact_mod_cast hsn])
+  refine (le_div_iff₀' (Nat.cast_pos.mpr (Nat.choose_pos (show s ≤ n by omega)))).mpr ?_
   calc (n.choose s : ℝ) * (3 ^ s * x ^ k) ^ 30
-      ≤ (3 / (2 * x)) ^ s * ((3 ^ 30) ^ s * (x ^ 27) ^ s) := by gcongr
-    _ = (3 ^ 31 * x ^ 26 / 2) ^ s := by
-        rw [← mul_pow, ← mul_pow]
-        congr 1
+      ≤ (n ^ s / s !) * (3 ^ 30 * x ^ 27) ^ s := mul_le_mul (Nat.choose_le_pow_div s n)
+        (by simpa only [mul_pow, ← pow_mul, mul_comm s 30] using mul_le_mul_of_nonneg_left
+              (pow_le_pow_of_le_one hx0 (by linarith) (by omega)) (by positivity))
+        (by positivity) (by positivity)
+    _ = (s ^ s / s !) * (3 ^ 30 * x ^ 26 / 2) ^ s := by
+        simp only [div_mul_eq_mul_div, ← mul_pow, x]
         field_simp
-    _ ≤ (1 / 8) ^ s := by
-        refine pow_le_pow_left₀ (by positivity) ?_ s
-        calc 3 ^ 31 * x ^ 26 / 2 ≤ 3 ^ 31 * (1 / 4) ^ 26 / 2 := by gcongr
-          _ ≤ 1 / 8 := by norm_num
-    _ = (1 / 2) ^ s * (1 / 4) ^ s := by rw [← mul_pow]; norm_num
-    _ ≤ (1 / 2) ^ s * (1 / 4) := by gcongr
-    _ = (1 / 2) ^ s / 4 := by ring
+    _ ≤ (1 / 2 * (1 / 4)) ^ s :=
+        ((mul_le_mul_of_nonneg_right ((Real.pow_div_factorial_le_exp _ (Nat.cast_nonneg s) s).trans
+          (by simpa only [← Real.exp_natCast_mul, mul_one] using pow_le_pow_left₀
+                (Real.exp_pos 1).le (Real.exp_one_lt_d9.le.trans (by norm_num : _ ≤ (3 : ℝ))) s))
+          (by positivity)).trans_eq (mul_pow ..).symm).trans
+          (pow_le_pow_left₀ (by positivity) (by nlinarith [pow_le_pow_left₀ hx0 hx4 26]) s)
+    _ ≤ (1 / 2) ^ s * 4⁻¹ := by
+        rw [mul_pow, ← pow_one (4⁻¹ : ℝ), ← one_div]
+        exact mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one (by norm_num) (by norm_num) hs)
+          (by positivity)
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
-
-/-- Thirty uniformly random permutations all keep more than nine tenths of a nonempty set `S` of
-at most half of the points inside `S` with probability at most `2^{-|S|} / (4 C(n, |S|))`. -/
-private theorem card_filter_pow_le {S : Finset V} (hS : 0 < #S)
-    (hSn : 2 * #S ≤ Fintype.card V) :
-    (#{σ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | σ v ∈ S}} : ℝ) ^ 30 ≤
-      ((Fintype.card V)! : ℝ) ^ 30 * ((1 / 2) ^ #S / 4 / (Fintype.card V).choose #S) := by
-  set n := Fintype.card V
-  set k := #S - (#S - 1) / 10
-  have hn : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
-  have hc : (#{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} : ℝ) * (2 * n) ^ k ≤
-      3 ^ #S * #S ^ k * n ! := by
-    exact_mod_cast card_filter_mul_pow_le S (k := k) (by omega)
-  have h1 : (#{σ : Perm V | k ≤ #{v ∈ S | σ v ∈ S}} : ℝ) ≤
-      n ! * (3 ^ #S * (#S / (2 * n)) ^ k) := by
-    rw [div_pow, ← mul_div_assoc, ← mul_div_assoc, le_div_iff₀ (by positivity)]
-    linarith [hc]
-  have hC : (0 : ℝ) < n.choose #S := Nat.cast_pos.2 (Nat.choose_pos (by omega))
-  calc _ ≤ ((n ! : ℝ) * (3 ^ #S * (#S / (2 * n)) ^ k)) ^ 30 := by gcongr
-    _ = (n ! : ℝ) ^ 30 * (3 ^ #S * (#S / (2 * n)) ^ k) ^ 30 := mul_pow _ _ _
-    _ ≤ _ := by
-        gcongr
-        rw [le_div_iff₀' hC]
-        exact choose_mul_pow_le hS hSn (by omega)
-
-/-- Summing the 30-tuple failure bound over all `S` with `0 < #S` and `2 * #S ≤ |V|` gives at
-most `(|V|!)^30 / 2`. -/
-private theorem sum_card_filter_pow_thirty_le :
-    ∑ S ∈ ({S : Finset V | 0 < #S ∧ 2 * #S ≤ Fintype.card V} : Finset (Finset V)),
-      (#{τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}} : ℝ) ^ 30 ≤
-      ((Fintype.card V)! : ℝ) ^ 30 / 2 := by
-  set n := Fintype.card V
-  calc _ ≤ ∑ S : Finset V, (n ! : ℝ) ^ 30 * ((1 / 2) ^ #S / 4 / n.choose #S) :=
-        (sum_le_sum fun S hS ↦ card_filter_pow_le (mem_filter.1 hS).2.1
-          (mem_filter.1 hS).2.2).trans
-          (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ ↦ by positivity)
-    _ = (n ! : ℝ) ^ 30 / 4 * ∑ m ∈ range (n + 1), (1 / 2) ^ m := by
-        rw [← powerset_univ, sum_powerset_apply_card
-          (fun m ↦ (n ! : ℝ) ^ 30 * ((1 / 2) ^ m / 4 / n.choose m)), card_univ, mul_sum]
-        refine sum_congr rfl fun m hm ↦ ?_
-        have : (n.choose m : ℝ) ≠ 0 :=
-          Nat.cast_ne_zero.2 (Nat.choose_pos (Nat.lt_succ_iff.1 (mem_range.1 hm))).ne'
-        rw [nsmul_eq_mul]
-        field_simp
-        rfl
-    _ ≤ (n ! : ℝ) ^ 30 / 2 := by
-        linarith [mul_le_mul_of_nonneg_left (sum_geometric_two_le (n + 1))
-          (by positivity : (0 : ℝ) ≤ (n ! : ℝ) ^ 30 / 4)]
 
 variable (V) in
 /-- **Random permutations move small sets**: there are thirty permutations of a finite type `V` such
@@ -215,23 +136,36 @@ theorem exists_perms_card_le_mul_card_filter_notMem :
   by_contra! h
   set n := Fintype.card V
   set 𝒮 : Finset (Finset V) := {S | 0 < #S ∧ 2 * #S ≤ n}
-  -- Every tuple fails some nonempty set `S ∈ 𝒮`: each of its permutations keeps more than nine
-  -- tenths of `S` inside `S`.
-  have hcover : (univ : Finset (Fin 30 → Perm V)) ⊆ 𝒮.biUnion fun S ↦
-      Fintype.piFinset fun _ ↦ {τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}} := by
-    intro σ _
-    obtain ⟨S, hS, hσ⟩ := h σ
-    refine mem_biUnion.2 ⟨S, mem_filter.2 ⟨mem_univ _, by have := hσ 0; omega, hS⟩,
-      Fintype.mem_piFinset.2 fun i ↦ mem_filter.2 ⟨mem_univ _, ?_⟩⟩
-    have := hσ i
-    have := card_filter_add_card_filter_not (s := S) fun v ↦ σ i v ∈ S
-    omega
-  have hlow : ((n ! : ℕ) : ℝ) ^ 30 ≤
-      ∑ S ∈ 𝒮, (#{τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}} : ℝ) ^ 30 := by
-    have := (card_le_card hcover).trans card_biUnion_le
-    simp only [card_univ, Fintype.card_pi, Fintype.card_perm, prod_const, Fintype.card_fin,
-      Fintype.card_piFinset] at this
-    exact_mod_cast this
-  linarith [sum_card_filter_pow_thirty_le (V := V), (by positivity : (0 : ℝ) < (n ! : ℝ) ^ 30)]
+  refine not_lt_of_ge ?_ (half_lt_self (by positivity : (0 : ℝ) < (n ! : ℝ) ^ 30))
+  calc (n ! : ℝ) ^ 30
+      ≤ ∑ S ∈ 𝒮, (#{τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}} : ℝ) ^ 30 := by
+        suffices #(univ : Finset (Fin 30 → Perm V)) ≤ ∑ S ∈ 𝒮, #(Fintype.piFinset fun _ : Fin 30 ↦
+            {τ : Perm V | #S - (#S - 1) / 10 ≤ #{v ∈ S | τ v ∈ S}}) by
+          simp only [card_univ, Fintype.card_pi, Fintype.card_perm, prod_const, Fintype.card_fin,
+            Fintype.card_piFinset] at this
+          exact_mod_cast this
+        refine (card_le_card fun σ _ ↦ ?_).trans card_biUnion_le
+        obtain ⟨S, hS, hσ⟩ := h σ
+        refine mem_biUnion.mpr ⟨S, mem_filter.mpr ⟨mem_univ _, (Nat.zero_le _).trans_lt (hσ 0), hS⟩,
+          Fintype.mem_piFinset.mpr fun i ↦ mem_filter.mpr ⟨mem_univ _, ?_⟩⟩
+        have := hσ i
+        have := card_filter_add_card_filter_not (s := S) fun v ↦ σ i v ∈ S
+        omega
+    _ ≤ ∑ S : Finset V, (n ! : ℝ) ^ 30 * ((1 / 2) ^ #S * 4⁻¹ / n.choose #S) :=
+        (sum_le_sum fun S hS ↦ by
+          obtain ⟨hS0, hSn⟩ := (mem_filter.mp hS).right
+          exact ((pow_le_pow_left₀ (Nat.cast_nonneg _) (card_filter_mul_pow_le S (by omega)
+            (by omega)) 30).trans_eq (mul_pow ..)).trans (mul_le_mul_of_nonneg_left
+            (choose_mul_pow_le hS0 hSn (by omega)) (by positivity))).trans
+          (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ ↦ by positivity)
+    _ = (n ! : ℝ) ^ 30 * ((∑ m ∈ range (n + 1), (1 / 2) ^ m) * 4⁻¹) := by
+        rw [← mul_sum, ← powerset_univ,
+          sum_powerset_apply_card (fun m ↦ (1 / 2 : ℝ) ^ m * 4⁻¹ / n.choose m), card_univ, sum_mul]
+        exact congrArg _ <| sum_congr rfl fun m hm ↦ by
+          rw [nsmul_eq_mul, mul_comm, div_mul_cancel₀ _
+            (Nat.cast_ne_zero.mpr (Nat.choose_pos (mem_range_succ_iff.mp hm)).ne')]
+    _ ≤ (n ! : ℝ) ^ 30 / 2 := by
+        linarith [mul_le_mul_of_nonneg_left (sum_geometric_two_le (n + 1))
+          (by positivity : (0 : ℝ) ≤ (n ! : ℝ) ^ 30)]
 
 end Cslib

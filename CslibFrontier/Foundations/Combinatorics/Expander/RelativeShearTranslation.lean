@@ -87,30 +87,14 @@ theorem sum_norm_sq_le_dual_shearTranslation (Φ : ZMod n × ZMod n → ℂ) (h0
       ∑ ξ, ‖ZMod.stdAddChar ξ.1 - 1‖ ^ 2 * ‖Φ ξ‖ ^ 2 +
       ∑ ξ, ‖ZMod.stdAddChar ξ.2 - 1‖ ^ 2 * ‖Φ ξ‖ ^ 2) := by
   obtain ⟨f, rfl⟩ := ZMod.dftProd_surjective Φ
-  have hf : ∑ v, f v = 0 := by rwa [ZMod.dftProd_zero] at h0
-  have hP := sum_norm_sq_le_shearTranslation f hf
-  simp only [Fin.sum_univ_four, shearTranslationMove, Matrix.cons_val_zero, Matrix.cons_val_one,
-    Matrix.cons_val_two, Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons,
-    Equiv.coe_addRight] at hP
-  have e₃ := ZMod.sum_norm_sq_dftProd_translate f (1, 0)
-  have e₄ := ZMod.sum_norm_sq_dftProd_translate f (0, 1)
-  simp only [mul_one, mul_zero, add_zero, zero_add] at e₃ e₄
-  rw [ZMod.sum_norm_sq_dftProd, ZMod.sum_norm_sq_dftProd_shearFst_sub f f 1,
-    ZMod.sum_norm_sq_dftProd_shearSnd_sub f f 1, e₃, e₄]
-  linarith [mul_le_mul_of_nonneg_left hP (sq_nonneg (n : ℝ))]
-
-omit [NeZero n] in
-/-- Only the zero vector is sheared to zero. -/
-private theorem shearFst_eq_zero_iff (k : ZMod n) (ξ : ZMod n × ZMod n) :
-    shearFst k ξ = 0 ↔ ξ = 0 := by
-  have h0 : shearFst k (0 : ZMod n × ZMod n) = 0 := by simp [shearFst_apply]
-  exact ⟨fun h ↦ (shearFst k).injective (h.trans h0.symm), fun h ↦ h ▸ h0⟩
-
-omit [NeZero n] in
-private theorem shearSnd_eq_zero_iff (k : ZMod n) (ξ : ZMod n × ZMod n) :
-    shearSnd k ξ = 0 ↔ ξ = 0 := by
-  have h0 : shearSnd k (0 : ZMod n × ZMod n) = 0 := by simp [shearSnd_apply]
-  exact ⟨fun h ↦ (shearSnd k).injective (h.trans h0.symm), fun h ↦ h ▸ h0⟩
+  have hP := mul_le_mul_of_nonneg_left
+    (sum_norm_sq_le_shearTranslation f (by rwa [ZMod.dftProd_zero] at h0)) (sq_nonneg (n : ℝ))
+  simp only [Fin.sum_univ_four, shearTranslationMove, Matrix.cons_val, Equiv.coe_addRight,
+    mul_left_comm ((n : ℝ) ^ 2) 512, mul_add, ← ZMod.sum_norm_sq_dftProd,
+    ← ZMod.sum_norm_sq_dftProd_shearFst_sub f f 1, ← ZMod.sum_norm_sq_dftProd_shearSnd_sub f f 1,
+    ← ZMod.sum_norm_sq_dftProd_translate f (1, 0), ← ZMod.sum_norm_sq_dftProd_translate f (0, 1),
+    mul_one, mul_zero, add_zero, zero_add] at hP
+  linarith only [hP]
 
 variable {X : Type*}
 
@@ -124,16 +108,6 @@ def twistedShearTranslationMove (π₁ π₂ : Equiv.Perm X) (n : ℕ) :
     (Equiv.refl X).prodCongr (Equiv.addRight (1, 0)),
     (Equiv.refl X).prodCongr (Equiv.addRight (0, 1))]
 
-/-- The reverse triangle inequality for the `ℓ²` norm of complex functions on a finite set. -/
-private theorem sq_sqrt_sub_sqrt_le [Fintype X] (a b : X → ℂ) :
-    (√(∑ x, ‖a x‖ ^ 2) - √(∑ x, ‖b x‖ ^ 2)) ^ 2 ≤ ∑ x, ‖a x - b x‖ ^ 2 := by
-  have h := abs_norm_sub_norm_le (WithLp.toLp 2 a : EuclideanSpace ℂ X) (WithLp.toLp 2 b)
-  rw [EuclideanSpace.norm_eq, EuclideanSpace.norm_eq, EuclideanSpace.norm_eq] at h
-  simp only [PiLp.sub_apply] at h
-  calc _ = |√(∑ x, ‖a x‖ ^ 2) - √(∑ x, ‖b x‖ ^ 2)| ^ 2 := (sq_abs _).symm
-    _ ≤ √(∑ x, ‖a x - b x‖ ^ 2) ^ 2 := pow_le_pow_left₀ (abs_nonneg _) h 2
-    _ = _ := Real.sq_sqrt (sum_nonneg fun _ _ ↦ by positivity)
-
 variable [Fintype X]
 
 /-- **The relative Poincaré inequality for shears and translations**, uniformly in `n` and with a
@@ -143,88 +117,54 @@ theorem sum_norm_sq_sub_fiber_le_twistedShearTranslation (π₁ π₂ : Equiv.Pe
     (f : X × (ZMod n × ZMod n) → ℂ) :
     ∑ p, ‖f p - (∑ w, f (p.1, w)) / (n : ℂ) ^ 2‖ ^ 2 ≤
       512 * ∑ k, ∑ p, ‖f (twistedShearTranslationMove π₁ π₂ n k p) - f p‖ ^ 2 := by
-  have hn : (0 : ℝ) < (n : ℝ) ^ 2 := pow_pos (Nat.cast_pos.2 (NeZero.pos n)) 2
-  have hnC : (n : ℂ) ^ 2 ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.2 (NeZero.ne n))
-  -- The transforms of the fibers, and of the fibers minus their averages.
-  set F : X → ZMod n × ZMod n → ℂ := fun x ↦ ZMod.dftProd fun w ↦ f (x, w) with hF
-  set g : X → ℂ := fun x ↦ (∑ w, f (x, w)) / (n : ℂ) ^ 2 with hg
-  have hdft (x : X) (ξ : ZMod n × ZMod n) :
-      ‖ZMod.dftProd (fun w ↦ f (x, w) - g x) ξ‖ ^ 2 = if ξ = 0 then 0 else ‖F x ξ‖ ^ 2 := by
-    split_ifs with hξ
-    · subst hξ
-      simp [ZMod.dftProd_zero, Fintype.card_prod, ← sq, hg, mul_div_cancel₀ _ hnC]
-    · change ‖ZMod.dftProd ((fun w ↦ f (x, w)) - fun _ ↦ g x) ξ‖ ^ 2 = ‖F x ξ‖ ^ 2
-      rw [ZMod.dftProd_sub, Pi.sub_apply, ZMod.dftProd_const_of_ne_zero _ hξ, sub_zero]
-  -- The function on the frequencies: the `ℓ²` norm over `X` of the nonzero frequencies.
-  set ψ : ZMod n × ZMod n → ℝ := fun ξ ↦ if ξ = 0 then 0 else √(∑ x, ‖F x ξ‖ ^ 2) with hψ
-  have hψsq (ξ : ZMod n × ZMod n) :
-      ‖(ψ ξ : ℂ)‖ ^ 2 = ∑ x, if ξ = 0 then 0 else ‖F x ξ‖ ^ 2 := by
-    rw [Complex.norm_real, Real.norm_eq_abs, sq_abs]
-    simp only [hψ]
-    split_ifs
-    · simp
-    · exact Real.sq_sqrt (sum_nonneg fun _ _ ↦ by positivity)
-  have hmain := sum_norm_sq_le_dual_shearTranslation (fun ξ ↦ (ψ ξ : ℂ)) (by simp [hψ])
-  -- The mass of `ψ` is that of the fibers minus their averages.
-  have hL : ∑ ξ, ‖(ψ ξ : ℂ)‖ ^ 2 =
-      (n : ℝ) ^ 2 * ∑ p, ‖f p - (∑ w, f (p.1, w)) / (n : ℂ) ^ 2‖ ^ 2 := by
-    calc ∑ ξ, ‖(ψ ξ : ℂ)‖ ^ 2 = ∑ x, ∑ ξ, if ξ = 0 then 0 else ‖F x ξ‖ ^ 2 := by
-          simp only [hψsq]
-          exact sum_comm
-      _ = ∑ x, ∑ ξ, ‖ZMod.dftProd (fun w ↦ f (x, w) - g x) ξ‖ ^ 2 := by simp only [hdft]
-      _ = ∑ x, (n : ℝ) ^ 2 * ∑ w, ‖f (x, w) - g x‖ ^ 2 :=
-          sum_congr rfl fun x _ ↦ ZMod.sum_norm_sq_dftProd _
-      _ = _ := by rw [← mul_sum, Fintype.sum_prod_type]
-  -- The changes of `ψ` along the dual shears are at most those of `F`.
-  have hshear (π : Equiv.Perm X) (s : Equiv.Perm (ZMod n × ZMod n)) (hs : ∀ ξ, s ξ = 0 ↔ ξ = 0) :
-      ∑ ξ, ‖(ψ (s ξ) : ℂ) - ψ ξ‖ ^ 2 ≤ ∑ x, ∑ ξ, ‖F (π x) (s ξ) - F x ξ‖ ^ 2 := by
-    rw [sum_comm]
-    refine sum_le_sum fun ξ _ ↦ ?_
-    rw [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  set F : X → ZMod n × ZMod n → ℂ := fun x ↦ ZMod.dftProd fun w ↦ f (x, w)
+  set g : X → ℂ := fun x ↦ (∑ w, f (x, w)) / (n : ℂ) ^ 2
+  set ψ : ZMod n × ZMod n → ℝ := fun ξ ↦ if ξ = 0 then 0 else √(∑ x, ‖F x ξ‖ ^ 2)
+  have hFub {A : X → ZMod n × ZMod n → ℝ} {B : X × (ZMod n × ZMod n) → ℝ}
+      (hP : ∀ x, ∑ ξ, A x ξ = (n : ℝ) ^ 2 * ∑ w, B (x, w)) :
+      ∑ ξ, ∑ x, A x ξ = (n : ℝ) ^ 2 * ∑ p, B p := by
+    rw [sum_comm, Fintype.sum_prod_type B, mul_sum]
+    exact sum_congr rfl fun x _ ↦ hP x
+  have hL : ∑ ξ, ‖(ψ ξ : ℂ)‖ ^ 2 = (n : ℝ) ^ 2 * ∑ p, ‖f p - g p.fst‖ ^ 2 := by
+    rw [← hFub fun x ↦ ZMod.sum_norm_sq_dftProd ((fun w ↦ f (x, w)) - fun _ ↦ g x)]
+    refine sum_congr rfl fun ξ _ ↦ ?_
     by_cases hξ : ξ = 0
-    · simp only [hξ, hψ, (hs 0).2 rfl, ite_true, sub_self, sq, mul_zero]
-      positivity
-    · simp only [hψ, mt (hs ξ).1 hξ, hξ, ite_false]
-      rw [← Equiv.sum_comp π fun x ↦ ‖F x (s ξ)‖ ^ 2]
-      exact sq_sqrt_sub_sqrt_le (fun x ↦ F (π x) (s ξ)) (fun x ↦ F x ξ)
-  have hS₁ : ∑ ξ, ‖(ψ (shearSnd (-1) ξ) : ℂ) - ψ ξ‖ ^ 2 ≤
-      (n : ℝ) ^ 2 * ∑ p, ‖f (twistedShearTranslationMove π₁ π₂ n 0 p) - f p‖ ^ 2 := by
-    refine (hshear π₁ _ (shearSnd_eq_zero_iff _)).trans_eq ?_
-    rw [Fintype.sum_prod_type, mul_sum]
-    exact sum_congr rfl fun x _ ↦ ZMod.sum_norm_sq_dftProd_shearFst_sub _ (fun w ↦ f (x, w)) 1
-  have hS₂ : ∑ ξ, ‖(ψ (shearFst (-1) ξ) : ℂ) - ψ ξ‖ ^ 2 ≤
-      (n : ℝ) ^ 2 * ∑ p, ‖f (twistedShearTranslationMove π₁ π₂ n 1 p) - f p‖ ^ 2 := by
-    refine (hshear π₂ _ (shearFst_eq_zero_iff _)).trans_eq ?_
-    rw [Fintype.sum_prod_type, mul_sum]
-    exact sum_congr rfl fun x _ ↦ ZMod.sum_norm_sq_dftProd_shearSnd_sub _ (fun w ↦ f (x, w)) 1
-  -- The translation weights of `ψ` are those of `F`.
-  have hweight (c : ZMod n × ZMod n → ℝ) (hc : ∀ ξ, 0 ≤ c ξ) :
-      ∑ ξ, c ξ * ‖(ψ ξ : ℂ)‖ ^ 2 ≤ ∑ x, ∑ ξ, c ξ * ‖F x ξ‖ ^ 2 := by
-    rw [sum_comm]
-    refine sum_le_sum fun ξ _ ↦ ?_
-    rw [hψsq, mul_sum]
-    refine sum_le_sum fun x _ ↦ mul_le_mul_of_nonneg_left ?_ (hc ξ)
-    split_ifs
-    exacts [sq_nonneg _, le_rfl]
-  have hT₁ : ∑ ξ, ‖ZMod.stdAddChar ξ.1 - 1‖ ^ 2 * ‖(ψ ξ : ℂ)‖ ^ 2 ≤
-      (n : ℝ) ^ 2 * ∑ p, ‖f (twistedShearTranslationMove π₁ π₂ n 2 p) - f p‖ ^ 2 := by
-    refine (hweight _ fun _ ↦ by positivity).trans_eq ?_
-    rw [Fintype.sum_prod_type, mul_sum]
-    refine sum_congr rfl fun x _ ↦ ?_
-    have := ZMod.sum_norm_sq_dftProd_translate (fun w ↦ f (x, w)) (1, 0)
-    simp only [mul_one, mul_zero, add_zero] at this
-    exact this
-  have hT₂ : ∑ ξ, ‖ZMod.stdAddChar ξ.2 - 1‖ ^ 2 * ‖(ψ ξ : ℂ)‖ ^ 2 ≤
-      (n : ℝ) ^ 2 * ∑ p, ‖f (twistedShearTranslationMove π₁ π₂ n 3 p) - f p‖ ^ 2 := by
-    refine (hweight _ fun _ ↦ by positivity).trans_eq ?_
-    rw [Fintype.sum_prod_type, mul_sum]
-    refine sum_congr rfl fun x _ ↦ ?_
-    have := ZMod.sum_norm_sq_dftProd_translate (fun w ↦ f (x, w)) (0, 1)
-    simp only [mul_one, mul_zero, zero_add] at this
-    exact this
-  refine le_of_mul_le_mul_left ?_ hn
+    · have hn : (n : ℂ) ^ 2 ≠ 0 := pow_ne_zero 2 (Nat.cast_ne_zero.mpr (NeZero.ne n))
+      simp [ψ, hξ, g, Fintype.card_prod, ← sq, mul_div_cancel₀ _ hn]
+    · simp only [ψ, hξ, ↓reduceIte, Complex.norm_real, Real.norm_eq_abs, sq_abs,
+        Real.sq_sqrt (sum_nonneg fun _ _ ↦ sq_nonneg _), F, ZMod.dftProd_sub, Pi.sub_apply,
+        ZMod.dftProd_const_of_ne_zero _ hξ, sub_zero]
+  have hS (π : Equiv.Perm X) (s t : Equiv.Perm (ZMod n × ZMod n)) (hs : s 0 = 0)
+      (hP : ∀ x, ∑ ξ, ‖F (π x) (s ξ) - F x ξ‖ ^ 2 =
+        (n : ℝ) ^ 2 * ∑ w, ‖f (π x, t w) - f (x, w)‖ ^ 2) :
+      ∑ ξ, ‖(ψ (s ξ) : ℂ) - ψ ξ‖ ^ 2 ≤ (n : ℝ) ^ 2 * ∑ p, ‖f (π p.fst, t p.snd) - f p‖ ^ 2 :=
+    (sum_le_sum fun ξ _ ↦ by
+      by_cases hξ : ξ = 0
+      · simpa [hξ, ψ, hs] using sum_nonneg fun _ _ ↦ sq_nonneg _
+      · simpa only [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, sq_abs, ψ, hξ,
+          show s ξ ≠ 0 from fun h ↦ hξ (s.injective (h.trans hs.symm)), ↓reduceIte,
+          ← Equiv.sum_comp π fun x ↦ ‖F x (s ξ)‖ ^ 2, EuclideanSpace.norm_eq, PiLp.sub_apply,
+          Real.sq_sqrt (sum_nonneg fun _ _ ↦ sq_nonneg _)] using pow_le_pow_left₀ (abs_nonneg _)
+          (abs_norm_sub_norm_le (WithLp.toLp 2 (fun x ↦ F (π x) (s ξ)) : EuclideanSpace ℂ X)
+            (WithLp.toLp 2 fun x ↦ F x ξ)) 2).trans_eq (hFub hP)
+  have hT (t : ZMod n × ZMod n) :
+      ∑ ξ, ‖ZMod.stdAddChar (ξ.fst * t.fst + ξ.snd * t.snd) - 1‖ ^ 2 * ‖(ψ ξ : ℂ)‖ ^ 2 =
+        (n : ℝ) ^ 2 * ∑ p, ‖f (p.fst, p.snd + t) - f p‖ ^ 2 :=
+    (sum_congr rfl fun ξ _ ↦ by
+      by_cases hξ : ξ = 0 <;>
+        simp [ψ, hξ, Real.sq_sqrt (sum_nonneg fun _ _ ↦ sq_nonneg _), mul_sum, F]).trans
+      (hFub fun x ↦ ZMod.sum_norm_sq_dftProd_translate (fun w ↦ f (x, w)) t)
+  refine le_of_mul_le_mul_left ?_ (pow_pos (Nat.cast_pos.mpr (NeZero.pos n)) 2)
   rw [← hL, Fin.sum_univ_four, mul_left_comm]
-  linarith
+  simp only [twistedShearTranslationMove, Matrix.cons_val, Equiv.prodCongr_apply, Prod.map,
+    Equiv.coe_refl, id_eq, Equiv.coe_addRight]
+  linarith only [sum_norm_sq_le_dual_shearTranslation (fun ξ ↦ (ψ ξ : ℂ)) (by simp [ψ]),
+    hS π₁ _ (shearFst 1) (by simp) fun x ↦
+      ZMod.sum_norm_sq_dftProd_shearFst_sub _ (fun w ↦ f (x, w)) 1,
+    hS π₂ _ (shearSnd 1) (by simp) fun x ↦
+      ZMod.sum_norm_sq_dftProd_shearSnd_sub _ (fun w ↦ f (x, w)) 1,
+    show _ = _ by simpa only [mul_one, mul_zero, add_zero, zero_add] using hT (1, 0),
+    show _ = _ by simpa only [mul_one, mul_zero, add_zero, zero_add] using hT (0, 1)]
 
 /-- **The relative Poincaré inequality for shears and translations**, for real functions and
 averages: the second moment of `f` about its averages over the fibers `{x} × (ZMod n × ZMod n)` is
@@ -235,13 +175,9 @@ theorem expect_sq_sub_expect_fiber_le_twistedShearTranslation (π₁ π₂ : Equ
       512 * ∑ k, 𝔼 p, (f (twistedShearTranslationMove π₁ π₂ n k p) - f p) ^ 2 := by
   have h := sum_norm_sq_sub_fiber_le_twistedShearTranslation π₁ π₂ fun p ↦ (f p : ℂ)
   have hfib (x : X) : (∑ w, (f (x, w) : ℂ)) / (n : ℂ) ^ 2 = ((𝔼 w, f (x, w) : ℝ) : ℂ) := by
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_prod, ZMod.card]
-    push_cast
-    ring
-  simp only [hfib, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, sq_abs] at h
-  simp only [Fintype.expect_eq_sum_div_card, ← sum_div]
-  rw [← mul_div_assoc]
-  exact div_le_div_of_nonneg_right (by simpa [Fintype.expect_eq_sum_div_card] using h)
-    (Nat.cast_nonneg _)
+    simp [Fintype.expect_eq_sum_div_card, Fintype.card_prod, sq]
+  simp only [hfib, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, sq_abs,
+    Fintype.expect_eq_sum_div_card, ← sum_div, ← mul_div_assoc] at h ⊢
+  exact div_le_div_of_nonneg_right h (Nat.cast_nonneg _)
 
 end Cslib.RotationMap

@@ -11,14 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Bipartite
 public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteRotation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
-import Mathlib.Algebra.BigOperators.Balance
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -117,30 +110,30 @@ theorem centerMatrix_apply (M : Matrix X Y ℝ) (x : X) (y : Y) :
         (∑ x', ∑ y', M x' y') / (Fintype.card X * Fintype.card Y) :=
   rfl
 
+private theorem sum_sub_div_card_eq_zero (f : X → ℝ) :
+    ∑ x, (f x - (∑ x', f x') / Fintype.card X) = 0 := by
+  simp only [← Fintype.expect_eq_sum_div_card, sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul,
+    Fintype.card_mul_expect, sub_self]
+
+private theorem centerMatrix_transpose (M : Matrix X Y ℝ) :
+    centerMatrix Mᵀ = (centerMatrix M)ᵀ := by
+  ext y x
+  sum_ring [centerMatrix_apply, transpose_apply]
+
 /-- Every row of `centerMatrix M` sums to zero. -/
 theorem sum_centerMatrix_row (M : Matrix X Y ℝ) (x : X) :
     ∑ y, centerMatrix M x y = 0 := by
-  rcases isEmpty_or_nonempty Y with hY | hY
-  · simp
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨x⟩)
-  have hYpos : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.2 Fintype.card_pos
-  simp only [centerMatrix_apply, sum_add_distrib, sum_sub_distrib, sum_const, card_univ,
-    nsmul_eq_mul, ← sum_div]
-  rw [Finset.sum_comm (f := fun y x' => M x' y)]
-  field_simp
-  ring
+  have h : ∑ y, centerMatrix M x y =
+      ∑ y, (M x y - (∑ y', M x y') / Fintype.card Y) -
+        ∑ y, ((∑ x', M x' y) / Fintype.card X -
+          (∑ y', (∑ x', M x' y') / Fintype.card X) / Fintype.card Y) := by
+    sum_ring [centerMatrix_apply, div_eq_mul_inv, mul_inv]
+  rw [h, sum_sub_div_card_eq_zero, sum_sub_div_card_eq_zero, sub_self]
 
 /-- Every column of `centerMatrix M` sums to zero. -/
 theorem sum_centerMatrix_col (M : Matrix X Y ℝ) (y : Y) :
     ∑ x, centerMatrix M x y = 0 := by
-  rcases isEmpty_or_nonempty X with hX | hX
-  · simp
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 Fintype.card_pos
-  have hYpos : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨y⟩)
-  simp only [centerMatrix_apply, sum_add_distrib, sum_sub_distrib, sum_const, card_univ,
-    nsmul_eq_mul, ← sum_div]
-  field_simp
-  ring
+  simpa only [centerMatrix_transpose, transpose_apply] using sum_centerMatrix_row Mᵀ y
 
 /-- `centerMatrix M` annihilates constant column vectors on the right. -/
 @[simp]
@@ -154,9 +147,8 @@ annihilates constant row vectors on the left). -/
 @[simp]
 theorem transpose_centerMatrix_mulVec_const (M : Matrix X Y ℝ) (c : ℝ) :
     (centerMatrix M)ᵀ *ᵥ (fun _ => c) = 0 := by
-  ext y
-  simp only [mulVec, dotProduct, transpose_apply, Pi.zero_apply, ← sum_mul, sum_centerMatrix_col,
-    zero_mul]
+  rw [← centerMatrix_transpose]
+  exact centerMatrix_mulVec_const Mᵀ c
 
 /-- Expanded 4-term discrepancy identity for `∑ x, ∑ y, f x * centerMatrix M x y * g y`. -/
 theorem sum_mul_centerMatrix_mul_eq_sub (M : Matrix X Y ℝ) (f : X → ℝ) (g : Y → ℝ) :
@@ -166,19 +158,9 @@ theorem sum_mul_centerMatrix_mul_eq_sub (M : Matrix X Y ℝ) (f : X → ℝ) (g 
         - ((∑ y', g y') / Fintype.card Y) * ∑ x, ∑ y, f x * M x y
         + ((∑ x', f x') / Fintype.card X) * ((∑ y', g y') / Fintype.card Y) *
             ∑ x, ∑ y, M x y := by
-  have hcol : ∑ x, ∑ y, f x * ((∑ x', M x' y) / Fintype.card X) * g y =
-      ((∑ x', f x') / Fintype.card X) * ∑ x, ∑ y, M x y * g y := by
-    sum_ring [div_eq_mul_inv]
-  have hrow : ∑ x, ∑ y, f x * ((∑ y', M x y') / Fintype.card Y) * g y =
-      ((∑ y', g y') / Fintype.card Y) * ∑ x, ∑ y, f x * M x y := by
-    sum_ring [div_eq_mul_inv]
-  have hgrand :
-      ∑ x, ∑ y, f x * ((∑ x', ∑ y', M x' y') / (Fintype.card X * Fintype.card Y)) * g y =
-        ((∑ x', f x') / Fintype.card X) * ((∑ y', g y') / Fintype.card Y) * ∑ x, ∑ y, M x y := by
-    generalize ∑ x, ∑ y, M x y = c
-    sum_ring [div_eq_mul_inv, mul_inv]
-  simp only [centerMatrix_apply, mul_sub, sub_mul, mul_add, add_mul,
-    Finset.sum_sub_distrib, Finset.sum_add_distrib, hcol, hrow, hgrand]
+  simp only [centerMatrix_apply]
+  generalize ∑ x, ∑ y, M x y = c
+  sum_ring [div_eq_mul_inv, mul_inv]
 
 /-- The bilinear form of `centerMatrix M` equals the bilinear form of `M` on centered vectors. -/
 theorem sum_mul_centerMatrix_mul_eq_centered (M : Matrix X Y ℝ) (f : X → ℝ) (g : Y → ℝ) :
@@ -195,26 +177,12 @@ theorem sum_mul_centerMatrix_mul_of_sum_eq_zero (M : Matrix X Y ℝ) {u : X → 
   rw [sum_mul_centerMatrix_mul_eq_centered, hu, hv]
   simp only [zero_div, sub_zero]
 
-private theorem sum_sub_div_card_eq_zero (f : X → ℝ) :
-    ∑ x, (f x - (∑ x', f x') / Fintype.card X) = 0 := by
-  simp only [← Fintype.expect_eq_sum_div_card, sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul,
-    Fintype.card_mul_expect]
-  ring
-
 private theorem sum_sub_div_card_sq_le (f : X → ℝ) :
     ∑ x, (f x - (∑ x', f x') / Fintype.card X) ^ 2 ≤ ∑ x, f x ^ 2 := by
-  rcases isEmpty_or_nonempty X with hX | hX
-  · simp
-  have hexp : (∑ x', f x') / Fintype.card X = 𝔼 x', f x' :=
-    (Fintype.expect_eq_sum_div_card f).symm
-  have hvar : ∑ x, (f x - (∑ x', f x') / Fintype.card X) ^ 2 =
-      ∑ x, f x ^ 2 - Fintype.card X * (𝔼 x, f x) ^ 2 := by
-    simp_rw [hexp]
-    rw [← Fintype.card_mul_expect (fun x => (f x - 𝔼 x', f x') ^ 2),
-      Fintype.expect_sub_expect_sq, mul_sub, Fintype.card_mul_expect]
-  rw [hvar]
-  have hnn : 0 ≤ (Fintype.card X : ℝ) * (𝔼 x, f x) ^ 2 := by positivity
-  linarith
+  rw [← Fintype.card_mul_expect (fun x => (f x - _) ^ 2),
+    ← Fintype.card_mul_expect (fun x => f x ^ 2)]
+  simp only [← Fintype.expect_eq_sum_div_card, Fintype.expect_sub_expect_sq]
+  exact mul_le_mul_of_nonneg_left (sub_le_self _ (sq_nonneg _)) (Nat.cast_nonneg _)
 
 end CenterMatrix
 
@@ -224,35 +192,6 @@ variable {X Y : Type*} [Fintype X] [Fintype Y]
 
 open scoped Matrix.Norms.L2Operator
 
-private theorem l2_opNorm_le_of_bilinear [DecidableEq Y]
-    (M : Matrix X Y ℝ) {lam : ℝ} (hlam : 0 ≤ lam)
-    (hM : ∀ (p : X → ℝ) (q : Y → ℝ),
-      |∑ x : X, ∑ y : Y, p x * M x y * q y| ≤
-        lam * √(∑ x : X, p x ^ 2) * √(∑ y : Y, q y ^ 2)) :
-    ‖M‖ ≤ lam := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ hlam fun v => ?_
-  have hv_norm : ‖v‖ = √(∑ y : Y, v.ofLp y ^ 2) := by
-    simp [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs]
-  have hMv_norm :
-      ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap M) v‖ =
-        √(∑ x : X, (M *ᵥ v.ofLp) x ^ 2) := by
-    change ‖(WithLp.toLp 2 (M *ᵥ v.ofLp) : EuclideanSpace ℝ X)‖ = _
-    simp [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs]
-  rw [hv_norm, hMv_norm]
-  set s := √(∑ x : X, (M *ᵥ v.ofLp) x ^ 2)
-  have hbil := hM (M *ᵥ v.ofLp) v.ofLp
-  have heq : ∑ x : X, ∑ y : Y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y =
-      ∑ x : X, (M *ᵥ v.ofLp) x ^ 2 := by
-    simp only [mul_assoc, ← Finset.mul_sum, Matrix.mulVec, dotProduct, sq]
-  rw [heq, abs_of_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _)] at hbil
-  have hsq : s * s ≤ lam * s * √(∑ y : Y, v.ofLp y ^ 2) := by
-    simpa only [s, Real.mul_self_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _)] using hbil
-  have hs_nn : 0 ≤ s := Real.sqrt_nonneg _
-  rcases eq_or_lt_of_le hs_nn with hs0 | hspos
-  · rw [← hs0]; positivity
-  · nlinarith
-
 /-- If a real matrix `M : Matrix X Y ℝ` satisfies the mean-zero bilinear bound
 `∑ x, ∑ y, u x * M x y * v y ≤ σ₂ * √(∑ x, u x ^ 2) * √(∑ y, v y ^ 2)` for `σ₂ ≥ 0`, then
 `‖centerMatrix M‖ ≤ σ₂`. -/
@@ -261,21 +200,18 @@ theorem l2_opNorm_centerMatrix_le_of_bilinear [DecidableEq Y] (M : Matrix X Y �
     (h : ∀ u : X → ℝ, ∀ v : Y → ℝ, (∑ x, u x = 0) → (∑ y, v y = 0) →
       ∑ x, ∑ y, u x * M x y * v y ≤ σ₂ * √(∑ x, u x ^ 2) * √(∑ y, v y ^ 2)) :
     ‖centerMatrix M‖ ≤ σ₂ := by
-  refine l2_opNorm_le_of_bilinear (centerMatrix M) hσ₂ fun p q => ?_
+  rw [Matrix.l2_opNorm_def]
+  refine ContinuousLinearMap.opNorm_le_of_re_inner_le hσ₂ fun v u hv hu => ?_
+  change inner ℝ (WithLp.toLp 2 (centerMatrix M *ᵥ v.ofLp)) u ≤ σ₂
+  simp only [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct, mulVec,
+    mul_sum, ← mul_assoc]
   rw [sum_mul_centerMatrix_mul_eq_centered]
-  let p₀ : X → ℝ := fun x => p x - (∑ x', p x') / Fintype.card X
-  let q₀ : Y → ℝ := fun y => q y - (∑ y', q y') / Fintype.card Y
-  have hp0 : ∑ x, p₀ x = 0 := sum_sub_div_card_eq_zero p
-  have hq0 : ∑ y, q₀ y = 0 := sum_sub_div_card_eq_zero q
-  have hpos := h p₀ q₀ hp0 hq0
-  have hneg := h (fun x => -p₀ x) q₀ (by simp only [sum_neg_distrib, hp0, neg_zero]) hq0
-  simp only [neg_mul, sum_neg_distrib, neg_sq] at hneg
-  have habs : |∑ x, ∑ y, p₀ x * M x y * q₀ y| ≤
-      σ₂ * √(∑ x, p₀ x ^ 2) * √(∑ y, q₀ y ^ 2) := abs_le.2 ⟨by linarith, hpos⟩
-  refine habs.trans ?_
-  have hp_le := Real.sqrt_le_sqrt (sum_sub_div_card_sq_le p)
-  have hq_le := Real.sqrt_le_sqrt (sum_sub_div_card_sq_le q)
-  gcongr
+  refine (h _ _ (sum_sub_div_card_eq_zero u.ofLp) (sum_sub_div_card_eq_zero v.ofLp)).trans ?_
+  simp only [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs] at hu hv
+  have := sum_sub_div_card_sq_le u.ofLp
+  have := sum_sub_div_card_sq_le v.ofLp
+  calc _ ≤ σ₂ * √(∑ x, u.ofLp x ^ 2) * √(∑ y, v.ofLp y ^ 2) := by gcongr
+    _ = σ₂ := by rw [hu, hv, mul_one, mul_one]
 
 /-- **Variational characterization of the second singular value (`‖centerMatrix M‖`)**:
 for `σ₂ ≥ 0`, `‖centerMatrix M‖ ≤ σ₂` holds iff `|u ⬝ᵥ (M *ᵥ v)| ≤ σ₂ ‖u‖₂ ‖v‖₂` on all
@@ -289,8 +225,7 @@ theorem l2_opNorm_centerMatrix_le_iff [DecidableEq Y] (M : Matrix X Y ℝ)
     l2_opNorm_centerMatrix_le_of_bilinear M hσ₂ fun u v hu hv =>
       (le_abs_self _).trans (h u v hu hv)⟩
   rw [← sum_mul_centerMatrix_mul_of_sum_eq_zero M hu hv]
-  refine (Matrix.abs_sum_mul_le_l2_opNorm (centerMatrix M) u v).trans ?_
-  gcongr
+  exact (Matrix.abs_sum_mul_le_l2_opNorm (centerMatrix M) u v).trans (by gcongr)
 
 /-- **General bilinear discrepancy bound (2nd singular value)**: for any finite real matrix
 `M : Matrix X Y ℝ` and arbitrary functions `f : X → ℝ`, `g : Y → ℝ`, the centered bilinear form
@@ -302,15 +237,10 @@ theorem abs_sum_centerMatrix_mul_le_l2_opNorm [DecidableEq Y] (M : Matrix X Y �
       ‖centerMatrix M‖ *
         √(∑ x, (f x - (∑ x', f x') / Fintype.card X) ^ 2) *
         √(∑ y, (g y - (∑ y', g y') / Fintype.card Y) ^ 2) := by
-  let f₀ : X → ℝ := fun x => f x - (∑ x', f x') / Fintype.card X
-  let g₀ : Y → ℝ := fun y => g y - (∑ y', g y') / Fintype.card Y
-  have hsum : ∑ x, ∑ y, f x * centerMatrix M x y * g y =
-      ∑ x, ∑ y, f₀ x * centerMatrix M x y * g₀ y := by
-    rw [sum_mul_centerMatrix_mul_eq_centered,
-      sum_mul_centerMatrix_mul_of_sum_eq_zero M (sum_sub_div_card_eq_zero f)
-        (sum_sub_div_card_eq_zero g)]
-  rw [hsum]
-  exact Matrix.abs_sum_mul_le_l2_opNorm (centerMatrix M) f₀ g₀
+  rw [sum_mul_centerMatrix_mul_eq_centered,
+    ← sum_mul_centerMatrix_mul_of_sum_eq_zero M (sum_sub_div_card_eq_zero f)
+      (sum_sub_div_card_eq_zero g)]
+  exact Matrix.abs_sum_mul_le_l2_opNorm (centerMatrix M) _ _
 
 /-- **Variational bilinear discrepancy bound**: if `M : Matrix X Y ℝ` satisfies the second
 singular value bound `σ₂ ≥ 0` on mean-zero vectors, then for any `f : X → ℝ` and `g : Y → ℝ`,
@@ -328,51 +258,29 @@ theorem abs_sum_centerMatrix_mul_le_of_bilinear (M : Matrix X Y ℝ) {σ₂ : �
         √(∑ y, (g y - (∑ y', g y') / Fintype.card Y) ^ 2) := by
   classical
   rw [← sum_mul_centerMatrix_mul_eq_sub]
-  refine (abs_sum_centerMatrix_mul_le_l2_opNorm M f g).trans ?_
-  have hnorm := l2_opNorm_centerMatrix_le_of_bilinear M hσ₂ hspec
-  gcongr
+  have := l2_opNorm_centerMatrix_le_of_bilinear M hσ₂ hspec
+  exact (abs_sum_centerMatrix_mul_le_l2_opNorm M f g).trans (by gcongr)
 
 private theorem sum_boole_sub_div_card_sq [DecidableEq X] (U : Finset X) :
     ∑ x, ((if x ∈ U then (1 : ℝ) else 0) - (#U : ℝ) / Fintype.card X) ^ 2 =
       (#U : ℝ) * #Uᶜ / Fintype.card X := by
-  rcases isEmpty_or_nonempty X with hX | hX
+  rcases isEmpty_or_nonempty X with _ | _
   · simp [Subsingleton.elim U ∅]
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 Fintype.card_pos
-  have hvar := Fintype.expect_sub_expect_sq (fun x : X => if x ∈ U then (1 : ℝ) else 0)
-  simp only [Fintype.expect_boole_mem, Fintype.expect_boole_mem_sq, nnratCast_dens] at hvar
-  rw [← Fintype.card_mul_expect (fun x =>
-      ((if x ∈ U then (1 : ℝ) else 0) - (#U : ℝ) / Fintype.card X) ^ 2),
-    hvar, card_compl, Nat.cast_sub (card_le_univ U)]
+  rw [Fintype.sum_sq_boole_mem_sub_card_div_card, card_compl, Nat.cast_sub (card_le_univ U)]
+  have : (Fintype.card X : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   field_simp
-
-private theorem sum_boole_mul_centerMatrix [DecidableEq X] [DecidableEq Y]
-    (M : Matrix X Y ℝ) (U : Finset X) (W : Finset Y) :
-    ∑ x, ∑ y, (if x ∈ U then (1 : ℝ) else 0) * centerMatrix M x y *
-        (if y ∈ W then (1 : ℝ) else 0) =
-      ∑ x ∈ U, ∑ y ∈ W, M x y
-        - (#U : ℝ) / Fintype.card X * ∑ x, ∑ y ∈ W, M x y
-        - (#W : ℝ) / Fintype.card Y * ∑ x ∈ U, ∑ y, M x y
-        + (#U : ℝ) * #W / (Fintype.card X * Fintype.card Y) * ∑ x, ∑ y, M x y := by
-  rw [sum_mul_centerMatrix_mul_eq_sub]
-  simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero, sum_boole,
-    sum_ite_mem, sum_ite_irrel, sum_const_zero, filter_mem_eq_inter, univ_inter,
-    div_mul_div_comm]
 
 private theorem sqrt_mul_compl_div_le_sqrt [DecidableEq X] [DecidableEq Y]
     (U : Finset X) (W : Finset Y) :
     √((#U : ℝ) * #Uᶜ * #W * #Wᶜ) / √(Fintype.card X * Fintype.card Y) ≤ √((#U : ℝ) * #W) := by
-  rcases isEmpty_or_nonempty X with hX | hX
-  · simp [Subsingleton.elim U ∅]
-  rcases isEmpty_or_nonempty Y with hY | hY
-  · simp [Subsingleton.elim W ∅]
-  have hXY : (0 : ℝ) < √(Fintype.card X * Fintype.card Y) :=
-    Real.sqrt_pos.2 (mul_pos (Nat.cast_pos.2 Fintype.card_pos) (Nat.cast_pos.2 Fintype.card_pos))
-  rw [div_le_iff₀ hXY, ← Real.sqrt_mul (by positivity)]
-  refine Real.sqrt_le_sqrt ?_
-  have hU : (#Uᶜ : ℝ) ≤ Fintype.card X := Nat.cast_le.2 (card_le_univ _)
-  have hW : (#Wᶜ : ℝ) ≤ Fintype.card Y := Nat.cast_le.2 (card_le_univ _)
-  calc (#U : ℝ) * #Uᶜ * #W * #Wᶜ = (#U * #W) * (#Uᶜ * #Wᶜ) := by ring
-    _ ≤ (#U * #W) * (Fintype.card X * Fintype.card Y) := by gcongr
+  rcases (Real.sqrt_nonneg ((Fintype.card X : ℝ) * Fintype.card Y)).eq_or_lt with h0 | hpos
+  · rw [← h0, div_zero]
+    exact Real.sqrt_nonneg _
+  rw [div_le_iff₀ hpos, ← Real.sqrt_mul (by positivity),
+    show (#U : ℝ) * #Uᶜ * #W * #Wᶜ = (#U * #W) * (#Uᶜ * #Wᶜ) by ring]
+  exact Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left
+    (mul_le_mul (Nat.cast_le.mpr (card_le_univ _)) (Nat.cast_le.mpr (card_le_univ _))
+      (by positivity) (by positivity)) (by positivity))
 
 /-- **Sharp subset discrepancy bound for arbitrary matrices**: for any `M : Matrix X Y ℝ`
 (including signed or unbalanced matrices) and `U : Finset X`, `W : Finset Y`, the centered
@@ -385,17 +293,16 @@ theorem abs_sum_centerMatrix_sub_le_l2_opNorm [DecidableEq X] [DecidableEq Y]
         + (#U : ℝ) * #W / (Fintype.card X * Fintype.card Y) * ∑ x, ∑ y, M x y| ≤
       ‖centerMatrix M‖ * √((#U : ℝ) * #Uᶜ * #W * #Wᶜ) /
         √(Fintype.card X * Fintype.card Y) := by
-  rw [← sum_boole_mul_centerMatrix]
   have h := abs_sum_centerMatrix_mul_le_l2_opNorm M
     (fun x => if x ∈ U then 1 else 0) (fun y => if y ∈ W then 1 else 0)
-  simp only [sum_boole, filter_mem_eq_inter, univ_inter, sum_boole_sub_div_card_sq] at h
+  rw [sum_mul_centerMatrix_mul_eq_sub] at h
+  simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero, sum_boole, sum_ite_mem,
+    sum_ite_irrel, sum_const_zero, filter_mem_eq_inter, univ_inter, div_mul_div_comm,
+    sum_boole_sub_div_card_sq, Real.sqrt_div (by positivity : 0 ≤ (#U : ℝ) * #Uᶜ),
+    Real.sqrt_div (by positivity : 0 ≤ (#W : ℝ) * #Wᶜ)] at h
   refine h.trans_eq ?_
-  have hdiv1 : √((#U : ℝ) * #Uᶜ / Fintype.card X) = √((#U : ℝ) * #Uᶜ) / √(Fintype.card X) :=
-    Real.sqrt_div (by positivity) _
-  have hdiv2 : √((#W : ℝ) * #Wᶜ / Fintype.card Y) = √((#W : ℝ) * #Wᶜ) / √(Fintype.card Y) :=
-    Real.sqrt_div (by positivity) _
-  rw [hdiv1, hdiv2, Real.sqrt_mul (by positivity : 0 ≤ (Fintype.card X : ℝ)),
-    show (#U : ℝ) * #Uᶜ * #W * #Wᶜ = ((#U : ℝ) * #Uᶜ) * ((#W : ℝ) * #Wᶜ) by ring,
+  rw [Real.sqrt_mul (by positivity : 0 ≤ (Fintype.card X : ℝ)),
+    show (#U : ℝ) * #Uᶜ * #W * #Wᶜ = (#U * #Uᶜ) * (#W * #Wᶜ) by ring,
     Real.sqrt_mul (by positivity : 0 ≤ (#U : ℝ) * #Uᶜ)]
   ring
 
@@ -411,7 +318,7 @@ theorem abs_sum_centerMatrix_sub_le_l2_opNorm_mul_sqrt [DecidableEq Y]
   classical
   refine (abs_sum_centerMatrix_sub_le_l2_opNorm M U W).trans ?_
   rw [mul_div_assoc]
-  exact mul_le_mul_of_nonneg_left (sqrt_mul_compl_div_le_sqrt U W) (norm_nonneg (centerMatrix M))
+  exact mul_le_mul_of_nonneg_left (sqrt_mul_compl_div_le_sqrt U W) (norm_nonneg _)
 
 end SecondSingularValue
 
@@ -424,24 +331,19 @@ variable {X Y : Type*} [Fintype X] [Fintype Y]
 theorem card_mul_rowSum_eq_card_mul_colSum (M : Matrix X Y ℝ) {r c : ℝ}
     (hrow : ∀ x, ∑ y, M x y = r) (hcol : ∀ y, ∑ x, M x y = c) :
     (Fintype.card X : ℝ) * r = Fintype.card Y * c := by
-  have h1 : ∑ x, ∑ y, M x y = Fintype.card X * r := by
-    simp only [hrow, sum_const, card_univ, nsmul_eq_mul]
-  have h2 : ∑ x, ∑ y, M x y = Fintype.card Y * c := by
-    rw [Finset.sum_comm (f := fun x y => M x y)]
-    simp only [hcol, sum_const, card_univ, nsmul_eq_mul]
-  exact h1.symm.trans h2
+  calc (Fintype.card X : ℝ) * r = ∑ x, ∑ y, M x y := by simp [hrow]
+    _ = ∑ y, ∑ x, M x y := Finset.sum_comm
+    _ = Fintype.card Y * c := by simp [hcol]
 
 /-- When `M` has constant row sum `r` and constant column sum `c`, `centerMatrix M` equals
 `M x y - r / |Y|`. -/
 theorem centerMatrix_eq_sub_of_row_col_sum (M : Matrix X Y ℝ) {r c : ℝ}
     (hrow : ∀ x, ∑ y, M x y = r) (hcol : ∀ y, ∑ x, M x y = c) (x : X) (y : Y) :
     centerMatrix M x y = M x y - r / Fintype.card Y := by
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨x⟩)
-  have hYpos : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.2 (Fintype.card_pos_iff.2 ⟨y⟩)
-  have htot : ∑ x', ∑ y', M x' y' = Fintype.card X * r := by
-    simp only [hrow, sum_const, card_univ, nsmul_eq_mul]
+  have hX : (Fintype.card X : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Fintype.card_pos_iff.mpr ⟨x⟩).ne'
+  have hY : (Fintype.card Y : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Fintype.card_pos_iff.mpr ⟨y⟩).ne'
   have hbal := card_mul_rowSum_eq_card_mul_colSum M hrow hcol
-  simp only [centerMatrix_apply, hrow x, hcol y, htot]
+  simp only [centerMatrix_apply, hrow, hcol, sum_const, card_univ, nsmul_eq_mul]
   field_simp
   linear_combination hbal
 
@@ -451,19 +353,8 @@ theorem centerMatrix_mulVec_of_sum_eq_zero (M : Matrix X Y ℝ) {c : ℝ}
     (hcol : ∀ y, ∑ x, M x y = c) {g : Y → ℝ} (hg : ∑ y, g y = 0) :
     centerMatrix M *ᵥ g = M *ᵥ g := by
   ext x
-  have hpt : ∀ y, centerMatrix M x y * g y =
-      M x y * g y - (c / Fintype.card X + (∑ y', M x y') / Fintype.card Y -
-        (∑ x', ∑ y', M x' y') / (Fintype.card X * Fintype.card Y)) * g y := by
-    intro y
-    rw [centerMatrix_apply, hcol y]
-    ring
-  simp only [mulVec, dotProduct, hpt, sum_sub_distrib, ← mul_sum, hg, mul_zero, sub_zero]
-
-private theorem sum_mul_centerMatrix_mul_eq_biregular (M : Matrix X Y ℝ) {r c : ℝ}
-    (hrow : ∀ x, ∑ y, M x y = r) (hcol : ∀ y, ∑ x, M x y = c) (f : X → ℝ) (g : Y → ℝ) :
-    ∑ x, ∑ y, f x * centerMatrix M x y * g y =
-      ∑ x, ∑ y, f x * M x y * g y - (r / Fintype.card Y) * (∑ x, f x) * (∑ y, g y) := by
-  sum_ring [centerMatrix_eq_sub_of_row_col_sum M hrow hcol, mul_sub, sub_mul]
+  simp only [mulVec, dotProduct, centerMatrix_apply, hcol, sub_mul, add_mul,
+    sum_sub_distrib, sum_add_distrib, ← mul_sum, hg, mul_zero, sub_zero, add_zero]
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Biregular bilinear expander mixing lemma**: for any matrix `M : Matrix X Y ℝ` with constant
@@ -476,7 +367,9 @@ theorem abs_sum_biregular_sub_le [DecidableEq Y] (M : Matrix X Y ℝ) {r c : ℝ
       ‖centerMatrix M‖ *
         √(∑ x, (f x - (∑ x', f x') / Fintype.card X) ^ 2) *
         √(∑ y, (g y - (∑ y', g y') / Fintype.card Y) ^ 2) := by
-  rw [← sum_mul_centerMatrix_mul_eq_biregular M hrow hcol f g]
+  rw [show ∑ x, ∑ y, f x * M x y * g y - (r / Fintype.card Y) * (∑ x, f x) * (∑ y, g y) =
+      ∑ x, ∑ y, f x * centerMatrix M x y * g y by
+    sum_ring [centerMatrix_eq_sub_of_row_col_sum M hrow hcol, mul_sub, sub_mul]]
   exact abs_sum_centerMatrix_mul_le_l2_opNorm M f g
 
 open scoped Matrix.Norms.L2Operator in
@@ -488,39 +381,20 @@ theorem sq_sum_biregular_sub_le [DecidableEq X] [DecidableEq Y]
     (∑ x ∈ U, ∑ y ∈ W, M x y - r * #U * #W / Fintype.card Y) ^ 2 *
         (Fintype.card X * Fintype.card Y) ≤
       ‖centerMatrix M‖ ^ 2 * ((#U : ℝ) * #Uᶜ * #W * #Wᶜ) := by
-  rcases isEmpty_or_nonempty X with hX | hX
-  · simp [Subsingleton.elim U ∅]
-  rcases isEmpty_or_nonempty Y with hY | hY
-  · simp [Subsingleton.elim W ∅]
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 Fintype.card_pos
-  have hYpos : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.2 Fintype.card_pos
+  rcases (mul_nonneg (Nat.cast_nonneg (α := ℝ) (Fintype.card X))
+      (Nat.cast_nonneg (α := ℝ) (Fintype.card Y))).eq_or_lt with h0 | hpos
+  · rw [← h0, mul_zero]
+    positivity
+  have hX : (Fintype.card X : ℝ) ≠ 0 := left_ne_zero_of_mul hpos.ne'
+  have hY : (Fintype.card Y : ℝ) ≠ 0 := right_ne_zero_of_mul hpos.ne'
   have h := abs_sum_biregular_sub_le M hrow hcol
     (fun x => if x ∈ U then 1 else 0) (fun y => if y ∈ W then 1 else 0)
   simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero, sum_boole,
     sum_ite_mem, sum_ite_irrel, sum_const_zero, filter_mem_eq_inter, univ_inter,
     sum_boole_sub_div_card_sq] at h
-  have hsq := pow_le_pow_left₀ (abs_nonneg _) h 2
+  have hsq := mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (abs_nonneg _) h 2) hpos.le
   rw [sq_abs, mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)] at hsq
-  have hlhs :
-      (∑ x ∈ U, ∑ y ∈ W, M x y - (r / Fintype.card Y) * #U * #W) ^ 2 *
-          (Fintype.card X * Fintype.card Y) =
-        (∑ x ∈ U, ∑ y ∈ W, M x y - r * #U * #W / Fintype.card Y) ^ 2 *
-          (Fintype.card X * Fintype.card Y) := by
-    congr 2
-    ring
-  have hrhs :
-      ‖centerMatrix M‖ ^ 2 * ((#U : ℝ) * #Uᶜ / Fintype.card X) *
-          ((#W : ℝ) * #Wᶜ / Fintype.card Y) * (Fintype.card X * Fintype.card Y) =
-        ‖centerMatrix M‖ ^ 2 * ((#U : ℝ) * #Uᶜ * #W * #Wᶜ) := by
-    field_simp
-  calc (∑ x ∈ U, ∑ y ∈ W, M x y - r * #U * #W / Fintype.card Y) ^ 2 *
-        (Fintype.card X * Fintype.card Y)
-      = (∑ x ∈ U, ∑ y ∈ W, M x y - (r / Fintype.card Y) * #U * #W) ^ 2 *
-          (Fintype.card X * Fintype.card Y) := hlhs.symm
-    _ ≤ (‖centerMatrix M‖ ^ 2 * ((#U : ℝ) * #Uᶜ / Fintype.card X) *
-          ((#W : ℝ) * #Wᶜ / Fintype.card Y)) * (Fintype.card X * Fintype.card Y) :=
-        mul_le_mul_of_nonneg_right hsq (by positivity)
-    _ = ‖centerMatrix M‖ ^ 2 * ((#U : ℝ) * #Uᶜ * #W * #Wᶜ) := hrhs
+  convert hsq using 1 <;> field_simp
 
 /-- The real `0/1` biadjacency matrix of a decidable bipartite relation `G : ι → κ → Prop`. -/
 @[expose] def bipartiteAdjMatrix {ι κ : Type*} (G : ι → κ → Prop) [∀ i j, Decidable (G i j)] :
@@ -544,19 +418,15 @@ private theorem rowSum_bipartiteAdjMatrix_of_isBiregular {ι κ : Type*} [Fintyp
     {G : ι → κ → Prop} [∀ i j, Decidable (G i j)] {c d : ℕ}
     (hG : Cslib.Bipartite.IsBiregular G c d) (i : ι) :
     ∑ j, bipartiteAdjMatrix G i j = c := by
-  have hcard := hG.1 i
-  simp only [bipartiteAdjMatrix_apply, sum_boole]
-  exact_mod_cast (show #{j : κ | G i j} = c by
-    simpa [Finset.bipartiteAbove] using hcard)
+  simpa [bipartiteAdjMatrix_apply, sum_boole, Finset.bipartiteAbove] using
+    congrArg ((↑) : ℕ → ℝ) (hG.left i)
 
 private theorem colSum_bipartiteAdjMatrix_of_isBiregular {ι κ : Type*} [Fintype ι] [Fintype κ]
     {G : ι → κ → Prop} [∀ i j, Decidable (G i j)] {c d : ℕ}
     (hG : Cslib.Bipartite.IsBiregular G c d) (j : κ) :
     ∑ i, bipartiteAdjMatrix G i j = d := by
-  have hcard := hG.2 j
-  simp only [bipartiteAdjMatrix_apply, sum_boole]
-  exact_mod_cast (show #{i : ι | G i j} = d by
-    simpa [Finset.bipartiteBelow] using hcard)
+  simpa [bipartiteAdjMatrix_apply, sum_boole, Finset.bipartiteBelow] using
+    congrArg ((↑) : ℕ → ℝ) (hG.right j)
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Biregular expander mixing lemma** (sharp complement form, generalizing
@@ -571,19 +441,16 @@ theorem abs_card_interedges_biregular_sub_le {ι κ : Type*} [Fintype ι] [Finty
       ‖centerMatrix (bipartiteAdjMatrix G)‖ * √((#U : ℝ) * #Uᶜ * #W * #Wᶜ) /
         √(Fintype.card ι * Fintype.card κ) := by
   rw [card_bipartite_interedges_eq_sum]
-  rcases isEmpty_or_nonempty ι with hι | hι
+  rcases isEmpty_or_nonempty ι with _ | _
   · simp [Subsingleton.elim U ∅]
-  rcases isEmpty_or_nonempty κ with hκ | hκ
+  rcases isEmpty_or_nonempty κ with _ | _
   · simp [Subsingleton.elim W ∅]
-  have hsq := sq_sum_biregular_sub_le (bipartiteAdjMatrix G)
-    (rowSum_bipartiteAdjMatrix_of_isBiregular hG)
-    (colSum_bipartiteAdjMatrix_of_isBiregular hG) U W
-  have hιpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
-  have hκpos : (0 : ℝ) < Fintype.card κ := Nat.cast_pos.2 Fintype.card_pos
   refine abs_le_of_sq_le_sq ?_ (by positivity)
   rw [div_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity),
-    le_div_iff₀ (mul_pos hιpos hκpos)]
-  exact hsq
+    le_div_iff₀ (by positivity)]
+  exact sq_sum_biregular_sub_le (bipartiteAdjMatrix G)
+    (rowSum_bipartiteAdjMatrix_of_isBiregular hG)
+    (colSum_bipartiteAdjMatrix_of_isBiregular hG) U W
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Biregular expander mixing lemma** (standard `√(|U| |W|)` form): for a `(c, d)`-biregular
@@ -597,8 +464,7 @@ theorem abs_card_interedges_biregular_sub_le_mul_sqrt {ι κ : Type*} [Fintype �
   classical
   refine (abs_card_interedges_biregular_sub_le hG U W).trans ?_
   rw [mul_div_assoc]
-  exact mul_le_mul_of_nonneg_left (sqrt_mul_compl_div_le_sqrt U W)
-    (norm_nonneg (centerMatrix (bipartiteAdjMatrix G)))
+  exact mul_le_mul_of_nonneg_left (sqrt_mul_compl_div_le_sqrt U W) (norm_nonneg _)
 
 end Biregular
 
@@ -621,50 +487,29 @@ theorem biadjMatrix_apply (B : BipartiteRotationMap L R D) (u : L) (v : R) :
 theorem rowSum_biadjMatrix [Fintype R] (B : BipartiteRotationMap L R D) (u : L) :
     ∑ v, biadjMatrix B u v = Fintype.card D := by
   simp only [biadjMatrix_apply, ← Nat.cast_sum]
-  exact_mod_cast (show ∑ v : R, #{i : D | B.neighborRight u i = v} = Fintype.card D by
-    rw [← card_univ, card_eq_sum_card_fiberwise (f := B.neighborRight u) (t := univ)
-      fun _ _ => mem_univ _])
+  exact_mod_cast (card_eq_sum_card_fiberwise (f := B.neighborRight u) (t := univ)
+    fun _ _ => mem_univ _).symm.trans card_univ
 
 /-- Every column of `biadjMatrix B` sums to `|D|`. -/
 theorem colSum_biadjMatrix [Fintype L] (B : BipartiteRotationMap L R D) (v : R) :
     ∑ u, biadjMatrix B u v = Fintype.card D := by
-  simp only [biadjMatrix_apply, ← Nat.cast_sum]
-  have hbij : #{p : L × D | B.neighborRight p.1 p.2 = v} = Fintype.card D := by
-    rw [← card_univ]
-    refine card_nbij' (fun p => (B.toRight p).2) (fun j => B.toRight.symm (v, j))
-      (fun _ _ => mem_univ _)
-      (fun j _ => by simp [BipartiteRotationMap.neighborRight, Prod.mk.eta])
-      (fun p hp => by
-        have h1 : (B.toRight p).1 = v := by
-          have hp' := (mem_filter.1 (mem_coe.1 hp)).2
-          simpa only [BipartiteRotationMap.neighborRight] using hp'
-        exact (Equiv.symm_apply_eq B.toRight).2 (Prod.ext h1.symm rfl))
-      (fun j _ => by simp)
-  rw [← hbij]
-  exact_mod_cast (show ∑ u : L, #{i : D | B.neighborRight u i = v} =
-      #{p : L × D | B.neighborRight p.1 p.2 = v} by
-    simp only [card_filter]
-    rw [← univ_product_univ, sum_product])
+  simp only [biadjMatrix_apply, ← Nat.cast_sum, card_filter]
+  norm_cast
+  rw [← Fintype.sum_prod_type', ← card_filter, ← card_univ]
+  refine card_nbij' (fun p => (B.toRight p).snd) (fun j => B.toRight.symm (v, j))
+    (fun _ _ => mem_univ _) (fun j _ => by simp [BipartiteRotationMap.neighborRight])
+    (fun p hp => (Equiv.symm_apply_eq B.toRight).mpr
+      (Prod.ext (mem_filter.mp (mem_coe.mp hp)).right.symm rfl))
+    (fun j _ => by simp)
 
 /-- Multiplying `biadjMatrix B` by `g` equals `|D|` times `B.walkLeft g`. -/
 theorem biadjMatrix_mulVec [Fintype R] (B : BipartiteRotationMap L R D) (g : R → ℝ) (u : L) :
     (biadjMatrix B *ᵥ g) u = Fintype.card D * B.walkLeft g u := by
-  rw [BipartiteRotationMap.walkLeft_apply, Fintype.expect_eq_sum_div_card]
-  rcases isEmpty_or_nonempty D with hD | hD
-  · simp [mulVec, dotProduct]
-  have hDpos : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
-  rw [mul_div_cancel₀ _ hDpos.ne']
-  have hfib : ∑ i : D, g (B.neighborRight u i) =
-      ∑ v : R, #{i : D | B.neighborRight u i = v} * g v := by
-    rw [← Finset.sum_fiberwise_of_maps_to (s := (univ : Finset D)) (t := (univ : Finset R))
-      (g := B.neighborRight u) (fun _ _ => mem_univ _) (fun i => g (B.neighborRight u i))]
-    refine sum_congr rfl fun v _ => ?_
-    have hconst : ∑ i ∈ univ with B.neighborRight u i = v, g (B.neighborRight u i) =
-        ∑ _i ∈ univ with B.neighborRight u _i = v, g v :=
-      sum_congr rfl fun i hi => by rw [(mem_filter.1 hi).2]
-    rw [hconst, sum_const, nsmul_eq_mul]
-  rw [hfib]
-  simp [mulVec, dotProduct, biadjMatrix_apply]
+  rw [BipartiteRotationMap.walkLeft_apply, Fintype.card_mul_expect]
+  simp only [mulVec, dotProduct, biadjMatrix_apply, ← sum_boole, sum_mul, ite_mul, one_mul,
+    zero_mul]
+  rw [sum_comm]
+  simp
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Bridge to `BipartiteRotationMap`**: for any `D`-regular bipartite rotation map `B`,
@@ -673,62 +518,42 @@ the Euclidean operator norm of `centerMatrix (biadjMatrix B)` equals
 theorem l2_opNorm_centerMatrix_biadjMatrix [Fintype L] [Fintype R]
     (B : BipartiteRotationMap L R D) :
     ‖centerMatrix (biadjMatrix B)‖ = Fintype.card D * B.nontrivialSingularValue := by
-  rcases isEmpty_or_nonempty D with hD | hD
-  · have hzero : centerMatrix (biadjMatrix B) = 0 := by
-      ext u v
-      simp [centerMatrix_apply, biadjMatrix_apply]
-    simp [hzero]
+  rcases isEmpty_or_nonempty D with _ | _
+  · simp [show centerMatrix (biadjMatrix B) = 0 from Matrix.ext fun _ _ => by simp]
   have hLR : Fintype.card L = Fintype.card R := B.card_left_eq_card_right
-  have hDpos : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
+  have hDpos : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
   have hsig_nn := B.nontrivialSingularValue_nonneg
   refine le_antisymm ?_ ?_
   · refine l2_opNorm_centerMatrix_le_of_bilinear (biadjMatrix B) (by positivity) fun u v hu hv => ?_
-    have huE : 𝔼 x : L, u x = 0 := by rw [Fintype.expect_eq_sum_div_card, hu, zero_div]
-    have hvE : 𝔼 y : R, v y = 0 := by rw [Fintype.expect_eq_sum_div_card, hv, zero_div]
-    have hbd := B.expect_mul_walkLeft_sq_le huE hvE
+    have hbd := B.expect_mul_walkLeft_sq_le
+      (by rw [Fintype.expect_eq_sum_div_card, hu, zero_div])
+      (by rw [Fintype.expect_eq_sum_div_card, hv, zero_div])
     have hsum_eq : ∑ x, ∑ y, u x * biadjMatrix B x y * v y =
         Fintype.card L * Fintype.card D * 𝔼 x, u x * B.walkLeft v x := by
-      have hrow : ∀ x, ∑ y, biadjMatrix B x y * v y = Fintype.card D * B.walkLeft v x :=
-        biadjMatrix_mulVec B v
+      have hrow (x) : ∑ y, biadjMatrix B x y * v y = Fintype.card D * B.walkLeft v x :=
+        biadjMatrix_mulVec B v x
       simp only [mul_assoc, ← mul_sum, hrow]
       simp only [mul_left_comm (u _), ← mul_sum, ← Fintype.card_mul_expect]
       ring
     refine le_of_sq_le_sq ?_ (by positivity)
-    rw [hsum_eq, mul_pow, mul_pow, mul_pow, mul_pow, mul_pow,
-      Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _),
-      Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _),
-      ← Fintype.card_mul_expect (fun x => u x ^ 2),
-      ← Fintype.card_mul_expect (fun y => v y ^ 2), ← hLR]
-    calc (Fintype.card L : ℝ) ^ 2 * Fintype.card D ^ 2 * (𝔼 x, u x * B.walkLeft v x) ^ 2
-        ≤ (Fintype.card L : ℝ) ^ 2 * Fintype.card D ^ 2 *
-            (B.nontrivialSingularValue ^ 2 * (𝔼 x, u x ^ 2) * (𝔼 y, v y ^ 2)) := by
-          gcongr
-      _ = (Fintype.card D : ℝ) ^ 2 * B.nontrivialSingularValue ^ 2 *
-            (Fintype.card L * 𝔼 x, u x ^ 2) * (Fintype.card L * 𝔼 y, v y ^ 2) := by ring
+    rw [hsum_eq]
+    simp only [mul_pow, Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)]
+    simp only [← Fintype.card_mul_expect, ← hLR]
+    exact (mul_le_mul_of_nonneg_left hbd (by positivity)).trans_eq (by ring)
   · rw [← le_div_iff₀' hDpos]
-    refine (B.nontrivialSingularValue_le_iff (by positivity)).2 fun g hg => ?_
-    rcases (Fintype.card R).eq_zero_or_pos with hR | hR
-    · have : IsEmpty R := Fintype.card_eq_zero_iff.1 hR
-      have : IsEmpty L := Fintype.card_eq_zero_iff.1 (hLR.trans hR)
+    refine (B.nontrivialSingularValue_le_iff (by positivity)).mpr fun g hg => ?_
+    rcases isEmpty_or_nonempty R with _ | _
+    · have : IsEmpty L := Fintype.card_eq_zero_iff.mp (hLR.trans Fintype.card_eq_zero)
       simp
-    have hRpos : (0 : ℝ) < Fintype.card R := Nat.cast_pos.2 hR
-    have hmulVec :
-        (centerMatrix (biadjMatrix B) *ᵥ g) = fun u => Fintype.card D * B.walkLeft g u := by
-      have hg0 : ∑ y, g y = 0 := by
-        simpa [Fintype.expect_eq_sum_div_card, hRpos.ne'] using hg
-      rw [centerMatrix_mulVec_of_sum_eq_zero (biadjMatrix B) (colSum_biadjMatrix B) hg0]
-      exact funext (biadjMatrix_mulVec B g)
+    have hRpos : (0 : ℝ) < Fintype.card R := Nat.cast_pos.mpr Fintype.card_pos
+    have hg0 : ∑ y, g y = 0 := by simpa [Fintype.expect_eq_sum_div_card, hRpos.ne'] using hg
     have hsq := pow_le_pow_left₀ (norm_nonneg _)
       (Matrix.l2_opNorm_mulVec (centerMatrix (biadjMatrix B)) (WithLp.toLp 2 g)) 2
-    rw [mul_pow, WithLp.ofLp_toLp, hmulVec, EuclideanSpace.real_norm_sq_eq,
-      EuclideanSpace.real_norm_sq_eq, ← Fintype.card_mul_expect (fun v => g v ^ 2)] at hsq
-    change ∑ u : L, (Fintype.card D * B.walkLeft g u) ^ 2 ≤ _ at hsq
-    simp only [mul_pow, ← mul_sum, ← Fintype.card_mul_expect, hLR] at hsq
-    have hdiv := le_of_mul_le_mul_left (show (Fintype.card R : ℝ) * (Fintype.card D ^ 2 *
-        𝔼 u, B.walkLeft g u ^ 2) ≤ Fintype.card R * (‖centerMatrix (biadjMatrix B)‖ ^ 2 *
-        𝔼 v, g v ^ 2) by linarith) hRpos
+    simp only [centerMatrix_mulVec_of_sum_eq_zero _ (colSum_biadjMatrix B) hg0,
+      funext (biadjMatrix_mulVec B g), mul_pow, EuclideanSpace.real_norm_sq_eq, ← mul_sum,
+      ← Fintype.card_mul_expect, hLR] at hsq
     rw [div_pow, div_mul_eq_mul_div, le_div_iff₀' (sq_pos_of_pos hDpos)]
-    exact hdiv
+    exact le_of_mul_le_mul_left (by linarith) hRpos
 
 end BipartiteRotationBridge
 

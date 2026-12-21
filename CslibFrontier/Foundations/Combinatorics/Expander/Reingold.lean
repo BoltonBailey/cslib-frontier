@@ -129,7 +129,7 @@ theorem Hom.reingold_apply {V W : Type u} {G : RotationMap V B} {G' : RotationMa
     φ.reingold H e ℓ x = IteratedProd.map φ ℓ x := by
   induction ℓ with
   | zero => rfl
-  | succ ℓ ih => exact Prod.ext (ih x.1) rfl
+  | succ ℓ ih => exact Prod.ext (ih x.fst) rfl
 
 section Projection
 
@@ -174,26 +174,18 @@ theorem min_le_one_sub_spectralExpansion_reingoldStep {V : Type*} [Fintype V]
     (hH : H.spectralExpansion ≤ 1 / 5) (G : RotationMap V B) {γ : ℝ} (hγ₀ : 0 ≤ γ)
     (hγ : γ ≤ 1 - G.spectralExpansion) :
     min (6 / 5 * γ) (1 / 5) ≤ 1 - (reingoldStep H e G).spectralExpansion := by
-  have hμ₀ := G.spectralExpansion_nonneg
-  have hμ₁ := G.spectralExpansion_le_one
-  have hν₀ := H.spectralExpansion_nonneg
-  set x := (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2 with hx
-  have hν : (16 / 25 : ℝ) ≤ (1 - H.spectralExpansion) ^ 2 := by
-    rw [show (16 / 25 : ℝ) = (4 / 5) ^ 2 by norm_num]; gcongr; linarith
-  have hx₁ : x ≤ 1 :=
-    (mul_le_mul (by linarith) (pow_le_one₀ (by linarith) (by linarith)) (sq_nonneg _)
-      zero_le_one).trans_eq (one_mul 1)
-  have hxγ : 16 / 25 * γ ≤ x := by
-    rw [hx, mul_comm (16 / 25)]
-    exact mul_le_mul hγ hν (by norm_num) (by linarith)
+  have hν₁ : (16 / 25 : ℝ) ≤ (1 - H.spectralExpansion) ^ 2 := by
+    nlinarith [H.spectralExpansion_nonneg]
+  have hν₂ : (1 - H.spectralExpansion) ^ 2 ≤ 1 := by nlinarith [H.spectralExpansion_nonneg]
+  have hx₁ : 16 / 25 * γ ≤ (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2 := by
+    nlinarith [G.spectralExpansion_nonneg]
+  have hx₂ : (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2 ≤ 1 := by
+    nlinarith [G.spectralExpansion_nonneg, G.spectralExpansion_le_one]
   have hstep : (reingoldStep H e G).spectralExpansion ≤ (1 - 16 / 25 * γ) ^ 2 :=
-    (spectralExpansion_reingoldStep_le H e G).trans
-      (pow_le_pow_left₀ (by linarith) (by linarith) 2)
+    (spectralExpansion_reingoldStep_le H e G).trans (by nlinarith)
   rcases le_total γ (1 / 6) with h | h
-  · refine (min_le_left _ _).trans ?_
-    nlinarith only [hstep, hγ₀, h]
-  · refine (min_le_right _ _).trans ?_
-    nlinarith only [hstep, hγ, hμ₀, h]
+  · exact (min_le_left _ _).trans (by nlinarith)
+  · exact (min_le_right _ _).trans (by nlinarith [G.spectralExpansion_nonneg])
 
 /-- **The spectral gap grows geometrically** [Reingold, Lemma 3.2][Reingold2008]: if `λ(H) ≤ 1 / 5`
 and the spectral gap of `G` is at least `γ ≥ 0`, the `ℓ`-th graph of the transformation has spectral
@@ -207,57 +199,16 @@ theorem min_pow_le_one_sub_spectralExpansion_reingold {V : Type u} [Fintype V]
     rw [pow_zero, one_mul]
     exact (min_le_left _ _).trans hγ
   | succ ℓ ih =>
-    have h₀ : 0 ≤ min ((6 / 5) ^ ℓ * γ) (1 / 5) := le_min (by positivity) (by norm_num)
-    refine le_trans ?_ (min_le_one_sub_spectralExpansion_reingoldStep H e hH _ h₀ ih)
-    refine le_min ?_ (min_le_right _ _)
-    rcases le_total ((6 / 5) ^ ℓ * γ) (1 / 5) with h | h
-    · rw [min_eq_left h, pow_succ]
-      exact (min_le_left _ _).trans_eq (by ring)
-    · rw [min_eq_right h]
-      exact (min_le_right _ _).trans (by norm_num)
+    refine le_trans ?_ (min_le_one_sub_spectralExpansion_reingoldStep H e hH _
+      (le_min (by positivity) (by norm_num)) ih)
+    rw [mul_min_of_nonneg _ _ (by norm_num), min_assoc,
+      show min ((6 / 5 : ℝ) * (1 / 5)) (1 / 5) = 1 / 5 by norm_num, ← mul_assoc, ← pow_succ']
 
 end Spectral
 
 section Main
 
 variable [Fintype B] [Fintype E] [Nonempty B]
-
-open Classical in
-/-- When `λ(H) ≤ 1 / 5`, at least half of the edges at every vertex of `G` are self-loops, and
-`2 |V|² |B|² 5 ^ ℓ ≤ 5 · 6 ^ ℓ`, the `ℓ`-step Reingold transform of the connected component of `v₀`
-has spectral expansion at most `4 / 5`. -/
-private theorem spectralExpansion_reingold_componentGraph_le {V : Type u} [Fintype V]
-    [DecidableEq V] (hH : H.spectralExpansion ≤ 1 / 5) (G : RotationMap V B)
-    (hG : ∀ v, Fintype.card B ≤ 2 * G.edgeCount v v) {ℓ : ℕ}
-    (hℓ : 2 * Fintype.card V ^ 2 * Fintype.card B ^ 2 * 5 ^ ℓ ≤ 5 * 6 ^ ℓ) (v₀ : V) :
-    (reingold H e (G.componentGraph v₀) ℓ).spectralExpansion ≤ 4 / 5 := by
-  have : Nonempty V := ⟨v₀⟩
-  set C := {v | G.toSimpleGraph.Reachable v₀ v}
-  have hv₀C : v₀ ∈ C := SimpleGraph.Reachable.refl _
-  have hR (v : C) : Fintype.card B ≤ 2 * (G.componentGraph v₀).edgeCount v v := by simpa using hG v
-  have hCV : Fintype.card C ≤ Fintype.card V := Fintype.card_subtype_le _
-  have hC : 0 < Fintype.card C := Fintype.card_pos_iff.2 ⟨⟨v₀, hv₀C⟩⟩
-  have hB : 0 < Fintype.card B := Fintype.card_pos
-  -- the spectral gap of the component
-  set γ : ℝ := 1 / (2 * Fintype.card V ^ 2 * Fintype.card B ^ 2) with hγdef
-  have hγ₀ : 0 ≤ γ := by positivity
-  have hγ : γ ≤ 1 - (G.componentGraph v₀).spectralExpansion := by
-    have : Nonempty C := ⟨⟨v₀, hv₀C⟩⟩
-    refine le_trans ?_ (sub_le_sub_left
-      ((G.componentGraph v₀).spectralExpansion_le_of_preconnected hR
-        (G.preconnected_componentGraph v₀)) 1)
-    rw [sub_sub_cancel, hγdef]
-    have : (Fintype.card C : ℝ) ≤ Fintype.card V := by exact_mod_cast hCV
-    gcongr
-  -- after `ℓ` steps it is at least `1 / 5`
-  have hgap := min_pow_le_one_sub_spectralExpansion_reingold H e hH _ hγ₀ hγ ℓ
-  have hℓ' : (1 / 5 : ℝ) ≤ (6 / 5) ^ ℓ * γ := by
-    have hcast : (2 * Fintype.card V ^ 2 * Fintype.card B ^ 2 * 5 ^ ℓ : ℝ) ≤ 5 * 6 ^ ℓ :=
-      mod_cast hℓ
-    rw [hγdef, div_pow, mul_one_div, div_div, le_div_iff₀ (by positivity)]
-    linarith
-  rw [min_eq_right hℓ'] at hgap
-  linarith
 
 /-- **Short walks in `G_ℓ` reach the whole component** [Reingold, Lemmas 3.2 and 3.3 and
 Proposition 2.2][Reingold2008]: if
@@ -276,37 +227,43 @@ theorem exists_neighbor_pow_reingold_eq {V : Type u} [Fintype V] [DecidableEq V]
   classical
   have : Nonempty V := ⟨x.root⟩
   set C := {v | G.toSimpleGraph.Reachable x.root v}
-  have hxC : x.root ∈ C := SimpleGraph.Reachable.refl _
-  have hCV : Fintype.card C ≤ Fintype.card V := Fintype.card_subtype_le _
-  have hC : 0 < Fintype.card C := Fintype.card_pos_iff.2 ⟨⟨x.root, hxC⟩⟩
-  have hB : 0 < Fintype.card B := Fintype.card_pos
-  have hlam := spectralExpansion_reingold_componentGraph_le H e hH G hG hℓ x.root
-  -- walks of length `T` reach every vertex of the transform of the component
+  have hxC : x.root ∈ C := .refl _
+  have : Nonempty C := ⟨⟨x.root, hxC⟩⟩
+  have hCV : (Fintype.card C : ℝ) ≤ Fintype.card V := Nat.cast_le.mpr (Fintype.card_subtype_le _)
+  have hγ : 1 / (2 * (Fintype.card V : ℝ) ^ 2 * Fintype.card B ^ 2) ≤
+      1 - (G.componentGraph x.root).spectralExpansion := by
+    have := (G.componentGraph x.root).spectralExpansion_le_of_preconnected
+      (fun v => by simpa using hG v) (G.preconnected_componentGraph x.root)
+    linarith [show 1 / (2 * (Fintype.card V : ℝ) ^ 2 * Fintype.card B ^ 2) ≤
+        1 / (2 * (Fintype.card C : ℝ) ^ 2 * Fintype.card B ^ 2) by gcongr]
+  have hlam : (reingold H e (G.componentGraph x.root) ℓ).spectralExpansion ≤ 4 / 5 := by
+    have hℓ' : (1 / 5 : ℝ) ≤
+        (6 / 5) ^ ℓ * (1 / (2 * (Fintype.card V : ℝ) ^ 2 * Fintype.card B ^ 2)) := by
+      rw [div_pow, mul_one_div, div_div, le_div_iff₀ (by positivity)]
+      linarith [show (2 * Fintype.card V ^ 2 * Fintype.card B ^ 2 * 5 ^ ℓ : ℝ) ≤ 5 * 6 ^ ℓ from
+        mod_cast hℓ]
+    linarith [(le_min hℓ' le_rfl).trans
+      (min_pow_le_one_sub_spectralExpansion_reingold H e hH _ (by positivity) hγ ℓ)]
   have hwalk : (reingold H e (G.componentGraph x.root) ℓ).spectralExpansion ^ T *
       (Fintype.card (IteratedProd C B ℓ) - 1) < 1 := by
-    rw [IteratedProd.card]
+    rw [IteratedProd.card, Nat.cast_mul, Nat.cast_pow]
     have hM : (1 : ℝ) ≤ Fintype.card C * Fintype.card B ^ ℓ :=
-      mod_cast Nat.mul_pos hC (pow_pos hB ℓ)
-    have hMV : (Fintype.card C * Fintype.card B ^ ℓ : ℝ) * 4 ^ T ≤ 5 ^ T :=
-      mod_cast (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hCV)).trans hT
-    push_cast
-    calc (reingold H e (G.componentGraph x.root) ℓ).spectralExpansion ^ T *
-          ((Fintype.card C : ℝ) * Fintype.card B ^ ℓ - 1) ≤
-          (4 / 5) ^ T * ((Fintype.card C : ℝ) * Fintype.card B ^ ℓ - 1) := by
-          gcongr
-      _ < (4 / 5) ^ T * ((Fintype.card C : ℝ) * Fintype.card B ^ ℓ) := by
-          gcongr
-          linarith
+      mod_cast Nat.mul_pos Fintype.card_pos (pow_pos Fintype.card_pos ℓ)
+    have hMV : ((Fintype.card C : ℝ) * Fintype.card B ^ ℓ) * 4 ^ T ≤ 5 ^ T := by
+      exact_mod_cast
+        (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Fintype.card_subtype_le _))).trans hT
+    calc _ ≤ (4 / 5) ^ T * ((Fintype.card C : ℝ) * Fintype.card B ^ ℓ - 1) := by gcongr
+      _ < (4 / 5) ^ T * ((Fintype.card C : ℝ) * Fintype.card B ^ ℓ) :=
+          mul_lt_mul_of_pos_left (sub_lt_self _ zero_lt_one) (by positivity)
       _ ≤ 1 := by
           rw [div_pow, div_mul_eq_mul_div, div_le_one (by positivity)]
           linarith
   obtain ⟨k, hk⟩ := (reingold H e (G.componentGraph x.root) ℓ).exists_neighbor_pow_eq hwalk
-    (x.setRoot (⟨x.root, hxC⟩ : C)) (y.setRoot (⟨y.root, hxy⟩ : C))
-  refine ⟨k, ?_⟩
-  simpa only [Hom.pow_apply, Hom.reingold_apply, hk, IteratedProd.map_setRoot, componentHom_apply,
-    IteratedProd.setRoot_root] using
-    (((G.componentHom x.root).reingold H e ℓ).pow T).neighbor_map
-      (x.setRoot (⟨x.root, hxC⟩ : C)) k
+    (x.setRoot ⟨x.root, hxC⟩) (y.setRoot ⟨y.root, hxy⟩)
+  exact ⟨k, by
+    simpa only [Hom.pow_apply, Hom.reingold_apply, hk, IteratedProd.map_setRoot, componentHom_apply,
+      IteratedProd.setRoot_root] using
+      (((G.componentHom x.root).reingold H e ℓ).pow T).neighbor_map (x.setRoot ⟨x.root, hxC⟩) k⟩
 
 /-- **Undirected connectivity by short walks in Reingold's transform** [Reingold][Reingold2008]
 [Arora and Barak, Section 21.4][AroraBarak09]: if `λ(H) ≤ 1 / 5`, at least half of the edges at
@@ -321,11 +278,11 @@ theorem reachable_iff_exists_root_neighbor_pow_reingold {V : Type u} [Fintype V]
     G.toSimpleGraph.Reachable s t ↔
       ∃ k : Fin T → B,
         (((reingold H e G ℓ).pow T).neighbor (IteratedProd.mk s b ℓ) k).root = t := by
-  refine ⟨fun h ↦ ?_, fun ⟨k, hk⟩ ↦ ?_⟩
-  · obtain ⟨k, hk⟩ := exists_neighbor_pow_reingold_eq H e hH G hG hℓ hT
-      (x := IteratedProd.mk s b ℓ) (y := IteratedProd.mk t b ℓ) (by simpa using h)
-    exact ⟨k, by rw [hk, IteratedProd.root_mk]⟩
-  · simpa [hk] using reachable_root_neighbor_pow_reingold H e G ℓ T (IteratedProd.mk s b ℓ) k
+  refine ⟨fun h ↦ ?_, fun ⟨k, hk⟩ ↦
+    by simpa [hk] using reachable_root_neighbor_pow_reingold H e G ℓ T (IteratedProd.mk s b ℓ) k⟩
+  obtain ⟨k, hk⟩ := exists_neighbor_pow_reingold_eq H e hH G hG hℓ hT
+    (x := IteratedProd.mk s b ℓ) (y := IteratedProd.mk t b ℓ) (by simpa using h)
+  exact ⟨k, by rw [hk, IteratedProd.root_mk]⟩
 
 end Main
 

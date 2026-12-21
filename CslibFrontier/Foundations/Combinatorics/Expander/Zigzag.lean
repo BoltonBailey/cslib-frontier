@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Loops
 public import CslibFrontier.Foundations.Combinatorics.Expander.Tensor
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
@@ -61,65 +60,9 @@ namespace Cslib.RotationMap
 
 open Finset
 open Fintype (expect_comp_fst
-  expect_add_sq_of_expect_fiber_eq_zero exists_eq_add_expect_fiber_eq_zero
-  expect_sq_le_of_expect_mul_le)
+  expect_add_sq_of_expect_fiber_eq_zero exists_eq_add_expect_fiber_eq_zero)
 open Real (expect_mul_le_sqrt_mul_sqrt)
-open Cslib.ForMathlib.Real (sqrt_le_mul_sqrt)
 open scoped BigOperators
-
-/-- For `g` of average zero over every copy of `H`, `λ(H) φ + (I ⊗ W_H) g` has norm at most `λ(H)`
-times that of `φ + g`, where `φ` is a function of the first coordinate. -/
-private theorem sqrt_expect_mul_add_walk_loops_tensor_sq_le {V V' D' : Type*}
-    (H : RotationMap V' D') [Fintype V] [Fintype V'] [Fintype D'] [Nonempty V'] [Nonempty D']
-    (φ : V → ℝ) {g : V × V' → ℝ} (hg : ∀ v, 𝔼 v', g (v, v') = 0) :
-    √(𝔼 p, (H.spectralExpansion * φ p.1 + ((loops V Unit).tensor H).walk g p) ^ 2) ≤
-      H.spectralExpansion * √(𝔼 v, φ v ^ 2 + 𝔼 p, g p ^ 2) := by
-  refine sqrt_le_mul_sqrt H.spectralExpansion_nonneg ?_
-  rw [expect_add_sq_of_expect_fiber_eq_zero (fun v ↦ H.spectralExpansion * φ v)
-      (H.expect_walk_loops_tensor_eq_zero hg),
-    expect_comp_fst (fun v ↦ (H.spectralExpansion * φ v) ^ 2), mul_add]
-  simp only [mul_pow, ← mul_expect]
-  gcongr
-  exact H.expect_walk_loops_tensor_sq_le hg
-
-/-- The bilinear estimate behind the zig-zag theorem: for nonnegative `b₁, b₂`,
-`μ a₁ b₁ + ν (a₁ b₂ + a₂ b₁) + ν² a₂ b₂ ≤ (μ + ν + ν²) √(a₁² + a₂²) √(b₁² + b₂²)`. -/
-private theorem add_mul_le_mul_sqrt_mul_sqrt {μ ν a₁ a₂ b₁ b₂ : ℝ} (hμ : 0 ≤ μ) (hν : 0 ≤ ν)
-    (hb₁ : 0 ≤ b₁) (hb₂ : 0 ≤ b₂) :
-    a₁ * (μ * b₁) + a₁ * (ν * b₂) + ν * a₂ * b₁ + ν * a₂ * (ν * b₂) ≤
-      (μ + ν + ν ^ 2) * (√(a₁ ^ 2 + a₂ ^ 2) * √(b₁ ^ 2 + b₂ ^ 2)) := by
-  set A := √(a₁ ^ 2 + a₂ ^ 2)
-  set B := √(b₁ ^ 2 + b₂ ^ 2)
-  have h₁₁ : a₁ * b₁ ≤ A * B := mul_le_mul
-    (Real.le_sqrt_of_sq_le (le_add_of_nonneg_right (sq_nonneg _)))
-    (Real.le_sqrt_of_sq_le (le_add_of_nonneg_right (sq_nonneg _))) hb₁ (Real.sqrt_nonneg _)
-  have h₂₂ : a₂ * b₂ ≤ A * B := mul_le_mul
-    (Real.le_sqrt_of_sq_le (le_add_of_nonneg_left (sq_nonneg _)))
-    (Real.le_sqrt_of_sq_le (le_add_of_nonneg_left (sq_nonneg _))) hb₂ (Real.sqrt_nonneg _)
-  have h₁₂ : a₁ * b₂ + a₂ * b₁ ≤ A * B := by
-    rw [← Real.sqrt_mul (by positivity)]
-    have hid : (a₁ * b₂ + a₂ * b₁) ^ 2 + (a₁ * b₁ - a₂ * b₂) ^ 2 =
-        (a₁ ^ 2 + a₂ ^ 2) * (b₁ ^ 2 + b₂ ^ 2) := by ring
-    exact Real.le_sqrt_of_sq_le (by linarith [sq_nonneg (a₁ * b₁ - a₂ * b₂)])
-  calc a₁ * (μ * b₁) + a₁ * (ν * b₂) + ν * a₂ * b₁ + ν * a₂ * (ν * b₂)
-      = μ * (a₁ * b₁) + ν * (a₁ * b₂ + a₂ * b₁) + ν ^ 2 * (a₂ * b₂) := by ring
-    _ ≤ μ * (A * B) + ν * (A * B) + ν ^ 2 * (A * B) := by gcongr
-    _ = (μ + ν + ν ^ 2) * (A * B) := by ring
-
-/-- The bilinear estimate behind the second zig-zag bound: for `0 ≤ a ≤ A` and `0 ≤ b ≤ B`,
-`(1 - ν)² μ a b + (1 - ν) ν (a B + A b) + ν² A B ≤ (1 - (1 - μ) (1 - ν)²) A B`. -/
-private theorem mul_add_le_one_sub_mul {μ ν a b A B : ℝ} (hμ : 0 ≤ μ) (hν : 0 ≤ ν) (hν₁ : ν ≤ 1)
-    (ha : 0 ≤ a) (hb : 0 ≤ b) (haA : a ≤ A) (hbB : b ≤ B) :
-    (1 - ν) ^ 2 * (a * (μ * b)) + (1 - ν) * (a * (ν * B)) + (1 - ν) * (ν * A * b) +
-        ν * A * (ν * B) ≤ (1 - (1 - μ) * (1 - ν) ^ 2) * (A * B) := by
-  have hν' : 0 ≤ 1 - ν := sub_nonneg.2 hν₁
-  have hA : 0 ≤ A := ha.trans haA
-  have hB : 0 ≤ B := hb.trans hbB
-  calc (1 - ν) ^ 2 * (a * (μ * b)) + (1 - ν) * (a * (ν * B)) + (1 - ν) * (ν * A * b) +
-        ν * A * (ν * B)
-      ≤ (1 - ν) ^ 2 * (A * (μ * B)) + (1 - ν) * (A * (ν * B)) + (1 - ν) * (ν * A * B) +
-        ν * A * (ν * B) := by gcongr
-    _ = (1 - (1 - μ) * (1 - ν) ^ 2) * (A * B) := by ring
 
 variable {V D E : Type*} (G : RotationMap V D) (H : RotationMap D E)
 
@@ -173,120 +116,64 @@ theorem walk_zigzag :
       ((loops V Unit).tensor H).walk ∘ₗ LinearMap.funLeft ℝ ℝ G.rot ∘ₗ
         ((loops V Unit).tensor H).walk :=
   LinearMap.ext fun f ↦ funext fun p ↦ by
-    rw [walk_apply (G.zigzag H), Fintype.expect_prod_type, LinearMap.comp_apply,
-      LinearMap.comp_apply, walk_loops_tensor_apply, walk_apply H]
-    simp only [LinearMap.funLeft_apply, walk_loops_tensor_apply]
-    simp only [walk_apply]
-    rfl
+    simp only [LinearMap.comp_apply, LinearMap.funLeft_apply, walk_loops_tensor_apply]
+    simp only [walk_apply, neighbor_zigzag, Fintype.expect_prod_type]
 
 variable [Fintype V] [Fintype D]
 
-/-- In the splitting of functions along the clouds, `⟨h, W f⟩ = ⟨B̃ h, Ã B̃ f⟩` where `B̃` fixes the
-parts constant on the clouds. -/
-private theorem expect_mul_walk_zigzag_eq [Nonempty E] (h₁ f₁ : V → ℝ) (h₂ f₂ : V × D → ℝ) :
-    𝔼 p, (h₁ p.1 + h₂ p) * (G.zigzag H).walk (fun p ↦ f₁ p.1 + f₂ p) p =
-      𝔼 p, (h₁ p.1 + ((loops V Unit).tensor H).walk h₂ p) *
-        (f₁ (G.rot p).1 + ((loops V Unit).tensor H).walk f₂ (G.rot p)) := by
-  rw [walk_zigzag, LinearMap.comp_apply, LinearMap.comp_apply,
-    ((loops V Unit).tensor H).expect_mul_walk_comm, walk_loops_tensor_add, walk_loops_tensor_add]
-  rfl
-
-/-- On the functions constant on the clouds, `Ã` acts as the walk on `G`. -/
-private theorem expect_mul_comp_rot_le (φ : V → ℝ) {ψ : V → ℝ} (hψ : 𝔼 v, ψ v = 0) :
-    𝔼 p, φ p.1 * ψ (G.rot p).1 ≤ √(𝔼 v, φ v ^ 2) * (G.spectralExpansion * √(𝔼 v, ψ v ^ 2)) := by
-  rw [Fintype.expect_prod_type]
-  simp_rw [← mul_expect]
-  refine (expect_mul_le_sqrt_mul_sqrt univ φ (G.walk ψ)).trans
-    (mul_le_mul_of_nonneg_left ?_ (by positivity))
-  exact sqrt_le_mul_sqrt G.spectralExpansion_nonneg (expect_walk_sq_le_spectralExpansion_sq_mul hψ)
-
-/-- Four-term Cauchy–Schwarz and spectral estimate for a decomposed bilinear form under `G.rot`. -/
-private theorem expect_rot_bilinear_le [Nonempty D] (h₁ f₁ : V → ℝ) (hf₁ : 𝔼 v, f₁ v = 0)
-    (u w : V × D → ℝ) {c cu cw : ℝ} (hc : 0 ≤ c)
-    (hu : √(𝔼 p, u p ^ 2) ≤ cu) (hw : √(𝔼 p, w p ^ 2) ≤ cw) :
-    𝔼 p, (c * h₁ p.1 + u p) * (c * f₁ (G.rot p).1 + w (G.rot p)) ≤
-      c ^ 2 * (√(𝔼 v, h₁ v ^ 2) * (G.spectralExpansion * √(𝔼 v, f₁ v ^ 2))) +
-        c * (√(𝔼 v, h₁ v ^ 2) * cw) + c * (cu * √(𝔼 v, f₁ v ^ 2)) + cu * cw := by
-  have hsplit (p : V × D) :
-      (c * h₁ p.1 + u p) * (c * f₁ (G.rot p).1 + w (G.rot p)) =
-        c ^ 2 * (h₁ p.1 * f₁ (G.rot p).1) + c * (h₁ p.1 * w (G.rot p)) +
-          c * (u p * f₁ (G.rot p).1) + u p * w (G.rot p) := by ring
-  simp only [hsplit, expect_add_distrib, ← mul_expect]
-  gcongr
-  · exact G.expect_mul_comp_rot_le h₁ hf₁
-  · refine (expect_mul_le_sqrt_mul_sqrt univ _ _).trans ?_
-    rw [expect_comp_fst (fun v ↦ h₁ v ^ 2), expect_comp_rot G (fun p ↦ w p ^ 2)]
-    exact mul_le_mul_of_nonneg_left hw (by positivity)
-  · refine (expect_mul_le_sqrt_mul_sqrt univ _ _).trans ?_
-    rw [expect_comp_rot G (fun p ↦ f₁ p.1 ^ 2), expect_comp_fst (fun v ↦ f₁ v ^ 2)]
-    exact mul_le_mul_of_nonneg_right hu (by positivity)
-  · refine (expect_mul_le_sqrt_mul_sqrt univ _ _).trans ?_
-    rw [expect_comp_rot G (fun p ↦ w p ^ 2)]
-    exact mul_le_mul hu hw (Real.sqrt_nonneg _) ((Real.sqrt_nonneg _).trans hu)
-
-/-- The zig-zag estimate in bilinear form: `𝔼 h · W f ≤ (λ(G) + λ(H) + λ(H)²) ‖h‖ ‖f‖` for `f` of
-expectation zero. -/
-private theorem expect_mul_walk_zigzag_le [Nonempty D] [Nonempty E] (h : V × D → ℝ)
-    {f : V × D → ℝ} (hf : 𝔼 p, f p = 0) :
-    𝔼 p, h p * (G.zigzag H).walk f p ≤
-      (G.spectralExpansion + H.spectralExpansion + H.spectralExpansion ^ 2) *
-        (√(𝔼 p, h p ^ 2) * √(𝔼 p, f p ^ 2)) := by
-  have hν := H.spectralExpansion_nonneg
-  obtain ⟨h₁, h₂, rfl, hh₂, -, hhh⟩ := exists_eq_add_expect_fiber_eq_zero h
-  obtain ⟨f₁, f₂, rfl, hf₂, hf₁, hff⟩ := exists_eq_add_expect_fiber_eq_zero f
-  rw [hf] at hf₁
-  rw [expect_mul_walk_zigzag_eq, hhh, hff,
-    ← Real.sq_sqrt (expect_nonneg fun v _ ↦ sq_nonneg (h₁ v)),
-    ← Real.sq_sqrt (expect_nonneg fun p _ ↦ sq_nonneg (h₂ p)),
-    ← Real.sq_sqrt (expect_nonneg fun v _ ↦ sq_nonneg (f₁ v)),
-    ← Real.sq_sqrt (expect_nonneg fun p _ ↦ sq_nonneg (f₂ p))]
-  -- the walk on the clouds shrinks the parts of average zero over the clouds by `λ(H)`
-  have hbil := G.expect_rot_bilinear_le h₁ f₁ hf₁ _ _ zero_le_one
-    (sqrt_le_mul_sqrt hν (H.expect_walk_loops_tensor_sq_le hh₂))
-    (sqrt_le_mul_sqrt hν (H.expect_walk_loops_tensor_sq_le hf₂))
-  simp only [one_mul, one_pow] at hbil
-  exact hbil.trans (add_mul_le_mul_sqrt_mul_sqrt G.spectralExpansion_nonneg hν
-    (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-
-/-- The second zig-zag estimate in bilinear form:
-`𝔼 h · W f ≤ (1 - (1 - λ(G)) (1 - λ(H))²) ‖h‖ ‖f‖` for `f` of expectation zero. -/
-private theorem expect_mul_walk_zigzag_le_one_sub [Nonempty D] [Nonempty E] (h : V × D → ℝ)
-    {f : V × D → ℝ} (hf : 𝔼 p, f p = 0) :
-    𝔼 p, h p * (G.zigzag H).walk f p ≤
-      (1 - (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2) *
-        (√(𝔼 p, h p ^ 2) * √(𝔼 p, f p ^ 2)) := by
-  obtain ⟨h₁, h₂, rfl, hh₂, -, hhh⟩ := exists_eq_add_expect_fiber_eq_zero h
-  obtain ⟨f₁, f₂, rfl, hf₂, hf₁, hff⟩ := exists_eq_add_expect_fiber_eq_zero f
-  rw [hf] at hf₁
-  rw [expect_mul_walk_zigzag_eq, hhh, hff]
-  -- `B̃ h = (1 - λ(H)) h₁ + u` with `‖u‖ ≤ λ(H) ‖h‖`, and the same for `f`
-  set u : V × D → ℝ := fun p ↦ H.spectralExpansion * h₁ p.1 + ((loops V Unit).tensor H).walk h₂ p
-  set w : V × D → ℝ := fun p ↦ H.spectralExpansion * f₁ p.1 + ((loops V Unit).tensor H).walk f₂ p
-  have hbil := G.expect_rot_bilinear_le h₁ f₁ hf₁ u w (sub_nonneg.2 H.spectralExpansion_le_one)
-    (H.sqrt_expect_mul_add_walk_loops_tensor_sq_le h₁ hh₂)
-    (H.sqrt_expect_mul_add_walk_loops_tensor_sq_le f₁ hf₂)
-  have hu_eq (p : V × D) : (1 - H.spectralExpansion) * h₁ p.1 + u p =
-      h₁ p.1 + ((loops V Unit).tensor H).walk h₂ p := by simp only [u]; ring
-  have hw_eq (p : V × D) : (1 - H.spectralExpansion) * f₁ (G.rot p).1 + w (G.rot p) =
-      f₁ (G.rot p).1 + ((loops V Unit).tensor H).walk f₂ (G.rot p) := by simp only [w]; ring
-  simp only [hu_eq, hw_eq] at hbil
-  refine hbil.trans (mul_add_le_one_sub_mul G.spectralExpansion_nonneg H.spectralExpansion_nonneg
-    H.spectralExpansion_le_one (Real.sqrt_nonneg _) (Real.sqrt_nonneg _) ?_ ?_)
-  · exact Real.sqrt_le_sqrt (le_add_of_nonneg_right (expect_nonneg fun p _ ↦ sq_nonneg (h₂ p)))
-  · exact Real.sqrt_le_sqrt (le_add_of_nonneg_right (expect_nonneg fun p _ ↦ sq_nonneg (f₂ p)))
-
-/-- To bound `λ(G ⓩ H)` by `c ≥ 0`, it suffices to bound `𝔼 h · W f` by `c ‖h‖ ‖f‖` for every `h`
-and every `f` of expectation zero, when `D` and `E` are nonempty. -/
-private theorem spectralExpansion_zigzag_le_of_expect_mul_le {c : ℝ} (hc : 0 ≤ c)
-    (h : ∀ [Nonempty D] [Nonempty E] (h f : V × D → ℝ), 𝔼 p, f p = 0 →
-      𝔼 p, h p * (G.zigzag H).walk f p ≤ c * (√(𝔼 p, h p ^ 2) * √(𝔼 p, f p ^ 2))) :
+/-- Unified Rayleigh-quotient reduction for `λ(G ⓩ H)`: splitting `B̃ f` into `(1 - α) f₁` plus
+`u = α f₁ + B̃ f₂` bounds `λ(G ⓩ H)` from a scalar inequality in `x = ‖f₁‖₂`, `y = ‖f₂‖₂`. -/
+private theorem spectralExpansion_zigzag_le_of_quad {c α : ℝ} (hc : 0 ≤ c) (hα₁ : α ≤ 1)
+    (hbound : ∀ {x y : ℝ}, 0 ≤ x → 0 ≤ y →
+      (1 - α) ^ 2 * (G.spectralExpansion * x ^ 2) +
+        2 * (1 - α) * (x * √(α ^ 2 * x ^ 2 + H.spectralExpansion ^ 2 * y ^ 2)) +
+        (α ^ 2 * x ^ 2 + H.spectralExpansion ^ 2 * y ^ 2) ≤
+        c * (x ^ 2 + y ^ 2)) :
     (G.zigzag H).spectralExpansion ≤ c := by
-  refine spectralExpansion_le hc fun f hf ↦ ?_
-  rcases isEmpty_or_nonempty E with hE | hE
-  · simpa [walk_apply] using mul_nonneg (sq_nonneg c) (expect_nonneg fun p _ ↦ sq_nonneg (f p))
-  rcases isEmpty_or_nonempty D with hD | hD
+  refine spectralExpansion_le_of_abs_expect_mul_walk_le hc fun f hf ↦ ?_
+  rcases isEmpty_or_nonempty E with _ | _
+  · simpa [walk_apply] using mul_nonneg hc (expect_nonneg fun _ _ ↦ sq_nonneg _)
+  rcases isEmpty_or_nonempty D with _ | _
   · simp
-  exact expect_sq_le_of_expect_mul_le (h _ f hf)
+  obtain ⟨f₁, f₂, rfl, hf₂, hf₁, hff⟩ := exists_eq_add_expect_fiber_eq_zero f
+  rw [hff, walk_zigzag, LinearMap.comp_apply, LinearMap.comp_apply,
+    ((loops V Unit).tensor H).expect_mul_walk_comm, walk_loops_tensor_add]
+  set E₁ := 𝔼 v, f₁ v ^ 2
+  set E₂ := 𝔼 p, f₂ p ^ 2
+  set B := ((loops V Unit).tensor H).walk
+  let u : V × D → ℝ := fun p ↦ α * f₁ p.fst + B f₂ p
+  have hu : 𝔼 p, u p ^ 2 ≤ α ^ 2 * E₁ + H.spectralExpansion ^ 2 * E₂ := by
+    rw [show 𝔼 p, u p ^ 2 = _ from expect_add_sq_of_expect_fiber_eq_zero (fun v ↦ α * f₁ v)
+      (H.expect_walk_loops_tensor_eq_zero hf₂), expect_comp_fst (fun v ↦ (α * f₁ v) ^ 2)]
+    simpa only [mul_pow, ← mul_expect] using
+      add_le_add le_rfl (H.expect_walk_loops_tensor_sq_le hf₂)
+  have hcs (a : V × D → ℝ) : |𝔼 p, a p * u (G.rot p)| ≤ √(𝔼 p, a p ^ 2) * √(𝔼 p, u p ^ 2) := by
+    rw [← G.expect_comp_rot fun p ↦ u p ^ 2]
+    exact abs_le.mpr ⟨neg_le.mp <| by simpa only [Pi.neg_apply, neg_mul, expect_neg_distrib,
+      neg_sq] using expect_mul_le_sqrt_mul_sqrt univ (-a) fun p ↦ u (G.rot p),
+      expect_mul_le_sqrt_mul_sqrt univ a fun p ↦ u (G.rot p)⟩
+  have hrot : 𝔼 p, u p * f₁ (G.rot p).fst = 𝔼 p, f₁ p.fst * u (G.rot p) :=
+    (G.expect_comp_rot _).symm.trans (expect_congr rfl fun p _ ↦ by rw [G.rot_rot, mul_comm])
+  have hG : 𝔼 p, f₁ p.fst * f₁ (G.rot p).fst = 𝔼 v, f₁ v * G.walk f₁ v := by
+    simp only [Fintype.expect_prod_type, ← mul_expect, walk_apply, neighbor]
+  have hpt (p) : (f₁ p.fst + B f₂ p) * (f₁ (G.rot p).fst + B f₂ (G.rot p)) =
+      (1 - α) ^ 2 * (f₁ p.fst * f₁ (G.rot p).fst) + (1 - α) * (f₁ p.fst * u (G.rot p)) +
+        (1 - α) * (u p * f₁ (G.rot p).fst) + u p * u (G.rot p) := by
+    simp only [u]
+    ring
+  simp only [LinearMap.funLeft_apply, hpt, expect_add_distrib, ← mul_expect, hrot, hG]
+  rw [add_assoc ((1 - α) ^ 2 * _), ← two_mul, ← mul_assoc]
+  have hb := hbound (Real.sqrt_nonneg E₁) (Real.sqrt_nonneg E₂)
+  rw [Real.sq_sqrt (expect_nonneg fun _ _ ↦ sq_nonneg _),
+    Real.sq_sqrt (expect_nonneg fun _ _ ↦ sq_nonneg _)] at hb
+  refine ((abs_add_three _ _ _).trans ?_).trans hb
+  simp only [abs_mul, abs_of_nonneg (sq_nonneg (1 - α)), abs_of_nonneg (sub_nonneg.mpr hα₁),
+    abs_two, mul_assoc]
+  gcongr
+  · exact G.abs_expect_mul_walk_le (hf₁.trans hf)
+  · exact ((hcs fun p ↦ f₁ p.fst).trans_eq (by rw [expect_comp_fst (fun v ↦ f₁ v ^ 2)])).trans
+      (by gcongr)
+  · exact ((hcs u).trans_eq (Real.mul_self_sqrt (expect_nonneg fun _ _ ↦ sq_nonneg _))).trans hu
 
 /-- **The zig-zag theorem**
 [Reingold, Vadhan and Wigderson, Theorem 3.2][ReingoldVadhanWigderson2002]
@@ -295,24 +182,30 @@ private theorem spectralExpansion_zigzag_le_of_expect_mul_le {c : ℝ} (hc : 0 �
 theorem spectralExpansion_zigzag_le :
     (G.zigzag H).spectralExpansion ≤
       G.spectralExpansion + H.spectralExpansion + H.spectralExpansion ^ 2 :=
-  G.spectralExpansion_zigzag_le_of_expect_mul_le H (by positivity) fun h _ hf ↦
-    G.expect_mul_walk_zigzag_le H h hf
+  G.spectralExpansion_zigzag_le_of_quad H (α := 0) (by positivity) zero_le_one
+    fun {x y} _ hy ↦ by
+      have hν := H.spectralExpansion_nonneg
+      rw [zero_pow two_ne_zero, zero_mul, zero_add, ← mul_pow, Real.sqrt_sq (mul_nonneg hν hy)]
+      nlinarith [sq_nonneg (x - y), sq_nonneg x, sq_nonneg y, G.spectralExpansion_nonneg]
 
 /-- The spectral expansion of `G ⓩ H` is at most `1 - (1 - λ(G)) (1 - λ(H)) ^ 2`: the zig-zag
 product of two expanders is an expander. This form of the bound is useful when `λ(G)` and
 `λ(H)` are close to `1`. -/
 theorem spectralExpansion_zigzag_le_one_sub :
     (G.zigzag H).spectralExpansion ≤
-      1 - (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2 := by
-  have hμ := G.spectralExpansion_nonneg
-  have hν := H.spectralExpansion_nonneg
-  have hν₁ := H.spectralExpansion_le_one
-  refine G.spectralExpansion_zigzag_le_of_expect_mul_le H ?_ fun h _ hf ↦
-    G.expect_mul_walk_zigzag_le_one_sub H h hf
-  have : (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2 ≤ 1 :=
-    (mul_le_mul (by linarith) (pow_le_one₀ (by linarith) (by linarith)) (sq_nonneg _)
-      zero_le_one).trans_eq (one_mul 1)
-  linarith
+      1 - (1 - G.spectralExpansion) * (1 - H.spectralExpansion) ^ 2 :=
+  G.spectralExpansion_zigzag_le_of_quad H (α := H.spectralExpansion)
+    (by nlinarith [G.spectralExpansion_nonneg, H.spectralExpansion_nonneg,
+      H.spectralExpansion_le_one, sq_nonneg (1 - H.spectralExpansion)])
+    H.spectralExpansion_le_one fun {x y} _ _ ↦ by
+    rw [← mul_add, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq H.spectralExpansion_nonneg]
+    have hsq : x * √(x ^ 2 + y ^ 2) ≤ x ^ 2 + y ^ 2 := by
+      nlinarith [sq_nonneg (√(x ^ 2 + y ^ 2) - x), sq_nonneg y,
+        Real.sq_sqrt (by positivity : 0 ≤ x ^ 2 + y ^ 2)]
+    nlinarith [mul_nonneg (sq_nonneg (1 - H.spectralExpansion))
+        (mul_nonneg G.spectralExpansion_nonneg (sq_nonneg y)),
+      mul_nonneg (sub_nonneg.mpr H.spectralExpansion_le_one)
+        (mul_nonneg H.spectralExpansion_nonneg (sub_nonneg.mpr hsq))]
 
 /-- The zig-zag product of two graphs of spectral expansion less than `1` has spectral expansion
 less than `1` [Reingold, Vadhan and Wigderson, Theorem 3.2][ReingoldVadhanWigderson2002]. -/

@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Multi-step cut-walk bounds and one-sided spectral edge expansion on rotation maps
@@ -99,13 +96,11 @@ private def indVec (S : Finset V) (v : V) : ℝ :=
 
 omit [Fintype D] in
 private theorem indVec_add_compl (S : Finset V) (v : V) : indVec S v + indVec Sᶜ v = 1 := by
-  unfold indVec
-  by_cases hv : v ∈ S <;>
-    simp only [hv, mem_compl, not_true_eq_false, not_false_eq_true, ↓reduceIte, add_zero, zero_add]
+  by_cases hv : v ∈ S <;> simp [indVec, hv]
 
 omit [Fintype V] [Fintype D] in
 private theorem indVec_mul_self (S : Finset V) (v : V) : indVec S v * indVec S v = indVec S v := by
-  unfold indVec; split_ifs <;> ring
+  by_cases hv : v ∈ S <;> simp [indVec, hv]
 
 omit [Fintype D] in
 private theorem sum_indVec (S : Finset V) : ∑ v : V, indVec S v = (#S : ℝ) := by
@@ -121,7 +116,7 @@ private theorem dartDeg_nonneg (S : Finset V) (v : V) : 0 ≤ G.dartDeg S v :=
 
 omit [Fintype V] in
 private theorem dartDeg_le_card (S : Finset V) (v : V) : G.dartDeg S v ≤ Fintype.card D :=
-  Nat.cast_le.2 (card_filter_le _ _)
+  Nat.cast_le.mpr (card_filter_le _ _)
 
 private theorem dartDeg_add_compl (S : Finset V) (v : V) :
     G.dartDeg S v + G.dartDeg Sᶜ v = Fintype.card D := by
@@ -143,62 +138,41 @@ private theorem sum_interedges_eq_sum_filter (S T : Finset V) (h : V × D → �
 
 omit [Fintype V] in
 private theorem sum_interedges_rot (S T : Finset V) (h : V × D → ℝ) :
-    ∑ e ∈ G.interedges S T, h e = ∑ e ∈ G.interedges T S, h (G.rot e) := by
-  refine sum_bij (fun e _ ↦ G.rot e) (fun e he ↦ ?_)
-    (fun _ _ _ _ heq ↦ G.rot_involutive.injective heq)
-    (fun e he ↦ ⟨G.rot e, ?_, G.rot_rot e⟩)
-    (fun e _ ↦ by rw [G.rot_rot])
-  · obtain ⟨hS, hT⟩ := mem_interedges.1 he
-    exact mem_interedges.2 ⟨hT, by simpa only [neighbor, Prod.mk.eta, G.rot_rot] using hS⟩
-  · obtain ⟨hT, hS⟩ := mem_interedges.1 he
-    exact mem_interedges.2 ⟨hS, by simpa only [neighbor, Prod.mk.eta, G.rot_rot] using hT⟩
+    ∑ e ∈ G.interedges S T, h e = ∑ e ∈ G.interedges T S, h (G.rot e) :=
+  sum_equiv (Function.Involutive.toPerm G.rot G.rot_involutive)
+    (fun _ ↦ by simp [neighbor, Prod.mk.eta, and_comm]) (fun _ _ ↦ by simp)
 
 omit [Fintype V] in
 private theorem sum_interedges_fst (S T : Finset V) (f : V → ℝ) :
-    ∑ e ∈ G.interedges S T, f e.1 = ∑ x ∈ S, f x * G.dartDeg T x := by
-  rw [G.sum_interedges_eq_sum_filter]
-  refine sum_congr rfl fun x _ ↦ ?_
-  dsimp only
-  rw [sum_const, nsmul_eq_mul, mul_comm]
-  rfl
+    ∑ e ∈ G.interedges S T, f e.fst = ∑ x ∈ S, f x * G.dartDeg T x := by
+  simp [sum_interedges_eq_sum_filter, dartDeg, mul_comm]
 
 omit [Fintype V] in
 private theorem sum_interedges_neighbor (S T : Finset V) (g : V → ℝ) :
-    ∑ e ∈ G.interedges S T, g (G.neighbor e.1 e.2) = ∑ y ∈ T, g y * G.dartDeg S y := by
-  rw [G.sum_interedges_rot]
-  have h1 : ∑ e ∈ G.interedges T S, g (G.neighbor (G.rot e).1 (G.rot e).2) =
-      ∑ e ∈ G.interedges T S, g e.1 :=
-    sum_congr rfl fun e _ ↦ by simp only [neighbor, Prod.mk.eta, G.rot_rot]
-  rw [h1, G.sum_interedges_fst]
+    ∑ e ∈ G.interedges S T, g (G.neighbor e.fst e.snd) = ∑ y ∈ T, g y * G.dartDeg S y := by
+  rw [G.sum_interedges_rot, ← G.sum_interedges_fst]
+  exact sum_congr rfl fun e _ ↦ by simp [neighbor, Prod.mk.eta]
 
 omit [Fintype V] in
 private theorem card_interedges_eq_sum_dartDeg (S T : Finset V) :
     (#(G.interedges S T) : ℝ) = ∑ x ∈ S, G.dartDeg T x := by
-  simpa only [sum_const, nsmul_eq_mul, mul_one, one_mul] using
-    G.sum_interedges_fst S T (fun _ ↦ (1 : ℝ))
+  simpa using G.sum_interedges_fst S T fun _ ↦ 1
 
 omit [Fintype V] in
 private theorem one_le_dartDeg_of_mem_interedges {S T : Finset V} {e : V × D}
     (he : e ∈ G.interedges S T) :
-    1 ≤ G.dartDeg T e.1 ∧ 1 ≤ G.dartDeg S (G.neighbor e.1 e.2) := by
+    1 ≤ G.dartDeg T e.fst ∧ 1 ≤ G.dartDeg S (G.neighbor e.fst e.snd) := by
   rcases e with ⟨x, i⟩
-  obtain ⟨hS, hT⟩ := mem_interedges.1 he
-  refine ⟨Nat.one_le_cast.2 (card_pos.2 ⟨i, mem_filter.2 ⟨mem_univ _, hT⟩⟩),
-    Nat.one_le_cast.2 (card_pos.2 ⟨(G.rot (x, i)).2, mem_filter.2 ⟨mem_univ _, ?_⟩⟩)⟩
-  rwa [G.neighbor_neighbor_rot x i]
+  obtain ⟨hS, hT⟩ := mem_interedges.mp he
+  exact ⟨Nat.one_le_cast.mpr (card_pos.mpr ⟨i, by simp [hT]⟩),
+    Nat.one_le_cast.mpr (card_pos.mpr ⟨(G.rot (x, i)).snd, by simp [hS]⟩)⟩
 
 private theorem card_mul_expect_indVec_walk_indVec (S T : Finset V) :
     (Fintype.card D : ℝ) * (Fintype.card V : ℝ) *
         (𝔼 v, indVec S v * G.walk (indVec T) v) = (#(G.interedges S T) : ℝ) := by
   rw [mul_assoc, Fintype.card_mul_expect, mul_sum, card_interedges_eq_sum_dartDeg G]
-  have hterm : ∀ v : V, (Fintype.card D : ℝ) * (indVec S v * G.walk (indVec T) v) =
-      if v ∈ S then G.dartDeg T v else 0 := fun v ↦ by
-    by_cases hv : v ∈ S
-    · simp only [indVec, hv, ↓reduceIte, one_mul]
-      exact card_mul_walk_indVec G T v
-    · simp only [indVec, hv, ↓reduceIte, zero_mul, mul_zero]
-  simp_rw [hterm]
-  rw [sum_ite_mem, univ_inter]
+  simp only [indVec, ite_mul, one_mul, zero_mul, mul_ite, mul_zero, card_mul_walk_indVec,
+    sum_ite_mem, univ_inter]
 
 /-- **Combinatorial 2-step cut-walk upper bound:** for any regular multigraph
 `G : RotationMap V D` of degree `d = |D|` on `n = |V|` vertices (self-loops and parallel edges
@@ -209,55 +183,33 @@ theorem walk_two_le_mul_card_interedges (S : Finset V) :
         (𝔼 v, (if v ∈ S then (1 : ℝ) else 0) *
           (G.walk ^ 2) (fun w ↦ if w ∈ Sᶜ then 1 else 0) v) ≤
       (2 * (Fintype.card D : ℝ) - 2) * (#(G.interedges S Sᶜ) : ℝ) := by
-  change (Fintype.card D : ℝ) ^ 2 * (Fintype.card V : ℝ) *
-      (𝔼 v, indVec S v * (G.walk ^ 2) (indVec Sᶜ) v) ≤ _
   have h2 : (Fintype.card D : ℝ) ^ 2 * (Fintype.card V : ℝ) *
         (𝔼 v, indVec S v * (G.walk ^ 2) (indVec Sᶜ) v) =
       ∑ w : V, G.dartDeg S w * G.dartDeg Sᶜ w := by
-    rw [sq G.walk]
-    have hcomp : ∀ v, (G.walk * G.walk) (indVec Sᶜ) v = G.walk (G.walk (indVec Sᶜ)) v :=
-      fun v ↦ by rw [mul_apply_eq_comp]
-    simp_rw [hcomp]
+    simp only [sq G.walk, mul_apply_eq_comp]
     rw [G.expect_mul_walk_comm, mul_assoc, Fintype.card_mul_expect]
     sum_ring [← card_mul_walk_indVec G]
-  rw [h2, ← sum_add_sum_compl S]
-  have hleft := (sum_interedges_fst G S Sᶜ (G.dartDeg S)).symm
-  have hright : ∑ y ∈ Sᶜ, G.dartDeg S y * G.dartDeg Sᶜ y =
-      ∑ e ∈ G.interedges S Sᶜ, G.dartDeg Sᶜ (G.neighbor e.1 e.2) := by
-    rw [sum_interedges_neighbor G]
-    exact sum_congr rfl fun _ _ ↦ mul_comm _ _
-  rw [hleft, hright, ← sum_add_distrib]
-  calc ∑ e ∈ G.interedges S Sᶜ, (G.dartDeg S e.1 + G.dartDeg Sᶜ (G.neighbor e.1 e.2))
-      ≤ ∑ _e ∈ G.interedges S Sᶜ, (2 * ((Fintype.card D : ℝ) - 1)) := by
-        refine sum_le_sum fun e he ↦ ?_
-        obtain ⟨ha, hb⟩ := one_le_dartDeg_of_mem_interedges G he
-        have hsum1 := dartDeg_add_compl G S e.1
-        have hsum2 := dartDeg_add_compl G S (G.neighbor e.1 e.2)
-        linarith
-    _ = (2 * (Fintype.card D : ℝ) - 2) * (#(G.interedges S Sᶜ) : ℝ) := by
-        rw [sum_const, nsmul_eq_mul]; ring
+  refine (le_of_eq h2).trans ?_
+  rw [← sum_add_sum_compl S, ← sum_interedges_fst G,
+    show ∑ y ∈ Sᶜ, G.dartDeg S y * G.dartDeg Sᶜ y =
+        ∑ e ∈ G.interedges S Sᶜ, G.dartDeg Sᶜ (G.neighbor e.fst e.snd) by
+      simpa only [mul_comm] using (sum_interedges_neighbor G S Sᶜ (G.dartDeg Sᶜ)).symm,
+    ← sum_add_distrib]
+  refine (sum_le_sum fun e he ↦ ?_).trans_eq (by rw [sum_const, nsmul_eq_mul, mul_comm])
+  obtain ⟨ha, hb⟩ := one_le_dartDeg_of_mem_interedges G he
+  linarith [dartDeg_add_compl G S e.fst, dartDeg_add_compl G S (G.neighbor e.fst e.snd)]
 
 private theorem walk_three_expect_eq (S : Finset V) :
     (Fintype.card D : ℝ) ^ 3 * (Fintype.card V : ℝ) *
         (𝔼 v, indVec S v * (G.walk ^ 3) (indVec Sᶜ) v) =
       ∑ u : V, ∑ i : D, G.dartDeg S u * G.dartDeg Sᶜ (G.neighbor u i) := by
-  have hcomp3 : ∀ v, (G.walk ^ 3) (indVec Sᶜ) v = G.walk (G.walk (G.walk (indVec Sᶜ))) v :=
-    fun v ↦ by rw [pow_succ', sq, mul_apply_eq_comp, mul_apply_eq_comp]
-  simp_rw [hcomp3]
+  rw [pow_succ' G.walk 2, sq G.walk]
+  simp only [mul_apply_eq_comp]
   rw [G.expect_mul_walk_comm, mul_assoc, Fintype.card_mul_expect, mul_sum]
   refine sum_congr rfl fun u _ ↦ ?_
-  rw [walk_apply]
-  calc (Fintype.card D : ℝ) ^ 3 *
-          (G.walk (indVec S) u * 𝔼 i : D, G.walk (indVec Sᶜ) (G.neighbor u i))
-      = ((Fintype.card D : ℝ) * G.walk (indVec S) u) *
-          ((Fintype.card D : ℝ) *
-            ((Fintype.card D : ℝ) * 𝔼 i : D, G.walk (indVec Sᶜ) (G.neighbor u i))) := by ring
-    _ = G.dartDeg S u *
-          ((Fintype.card D : ℝ) * ∑ i : D, G.walk (indVec Sᶜ) (G.neighbor u i)) := by
-          rw [card_mul_walk_indVec G, Fintype.card_mul_expect]
-    _ = ∑ i : D, G.dartDeg S u * G.dartDeg Sᶜ (G.neighbor u i) := by
-          rw [mul_sum, mul_sum]
-          exact sum_congr rfl fun i _ ↦ by rw [card_mul_walk_indVec G]
+  rw [G.walk_apply (G.walk (indVec Sᶜ)) u]
+  simp only [← card_mul_walk_indVec G, ← mul_sum, ← Fintype.card_mul_expect]
+  ring
 
 /-- **Combinatorial 3-step cut-walk upper bound:** for any regular multigraph
 `G : RotationMap V D` of degree `d = |D|` on `n = |V|` vertices (self-loops and parallel edges
@@ -269,90 +221,43 @@ theorem walk_three_le_mul_card_interedges (S : Finset V) :
           (G.walk ^ 3) (fun w ↦ if w ∈ Sᶜ then 1 else 0) v) ≤
       (3 * (Fintype.card D : ℝ) ^ 2 - 4 * (Fintype.card D : ℝ) + 2) *
         (#(G.interedges S Sᶜ) : ℝ) := by
-  change (Fintype.card D : ℝ) ^ 3 * (Fintype.card V : ℝ) *
-      (𝔼 v, indVec S v * (G.walk ^ 3) (indVec Sᶜ) v) ≤ _
   set d : ℝ := (Fintype.card D : ℝ)
-  set p : V → ℝ := G.dartDeg S
-  set q : V → ℝ := G.dartDeg Sᶜ
-  have hsplitD : ∀ u : V, ∑ i : D, p u * q (G.neighbor u i) =
-      (∑ i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ S), p u * q (G.neighbor u i)) +
-        ∑ i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ Sᶜ), p u * q (G.neighbor u i) :=
-    fun u ↦ by
-      simpa only [mem_compl] using
-        (sum_filter_add_sum_filter_not univ (fun i : D ↦ G.neighbor u i ∈ S)
-          (fun i ↦ p u * q (G.neighbor u i))).symm
-  rw [show d ^ 3 * (Fintype.card V : ℝ) *
-      (𝔼 v, indVec S v * (G.walk ^ 3) (indVec Sᶜ) v) =
-      ∑ u : V, ∑ i : D, p u * q (G.neighbor u i) from walk_three_expect_eq G S]
-  simp_rw [hsplitD]
-  rw [sum_add_distrib, ← sum_add_sum_compl S, ← sum_add_sum_compl S,
-    ← sum_interedges_eq_sum_filter G S S (fun e ↦ p e.1 * q (G.neighbor e.1 e.2)),
-    ← sum_interedges_eq_sum_filter G Sᶜ S (fun e ↦ p e.1 * q (G.neighbor e.1 e.2)),
-    ← sum_interedges_eq_sum_filter G S Sᶜ (fun e ↦ p e.1 * q (G.neighbor e.1 e.2)),
-    ← sum_interedges_eq_sum_filter G Sᶜ Sᶜ (fun e ↦ p e.1 * q (G.neighbor e.1 e.2))]
-  have hSS : ∑ e ∈ G.interedges S S, p e.1 * q (G.neighbor e.1 e.2) ≤
-      ∑ e ∈ G.interedges S Sᶜ, d * p e.1 := by
-    rw [sum_interedges_rot G S S, sum_interedges_fst G S Sᶜ (fun x ↦ d * p x),
-      sum_interedges_eq_sum_filter G S S]
-    refine sum_le_sum fun u _ ↦ ?_
-    calc ∑ i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ S),
-            p (G.rot (u, i)).1 * q (G.neighbor (G.rot (u, i)).1 (G.rot (u, i)).2)
-        = ∑ i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ S), q u * p (G.neighbor u i) :=
-          sum_congr rfl fun i _ ↦ by
-            simp only [neighbor_def, Prod.mk.eta, G.rot_rot]; ring
-      _ ≤ ∑ _i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ S), q u * d :=
-          sum_le_sum fun i _ ↦
-            mul_le_mul_of_nonneg_left (dartDeg_le_card G S _) (dartDeg_nonneg G Sᶜ u)
-      _ = d * p u * q u := by rw [sum_const, nsmul_eq_mul]; dsimp only [p, dartDeg]; ring
-  have hScSc : ∑ e ∈ G.interedges Sᶜ Sᶜ, p e.1 * q (G.neighbor e.1 e.2) ≤
-      ∑ e ∈ G.interedges S Sᶜ, d * q (G.neighbor e.1 e.2) := by
-    rw [sum_interedges_neighbor G S Sᶜ (fun y ↦ d * q y), sum_interedges_eq_sum_filter G Sᶜ Sᶜ]
-    refine sum_le_sum fun u _ ↦ ?_
-    calc ∑ i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ Sᶜ), p u * q (G.neighbor u i)
-        ≤ ∑ _i ∈ univ.filter (fun i : D ↦ G.neighbor u i ∈ Sᶜ), p u * d :=
-          sum_le_sum fun i _ ↦
-            mul_le_mul_of_nonneg_left (dartDeg_le_card G Sᶜ _) (dartDeg_nonneg G S u)
-      _ = d * q u * p u := by rw [sum_const, nsmul_eq_mul]; dsimp only [q, dartDeg]; ring
-  have hScS : ∑ e ∈ G.interedges Sᶜ S, p e.1 * q (G.neighbor e.1 e.2) =
-      ∑ e ∈ G.interedges S Sᶜ, q e.1 * p (G.neighbor e.1 e.2) := by
-    rw [sum_interedges_rot G Sᶜ S]
-    exact sum_congr rfl fun e _ ↦ by
-      rcases e with ⟨x, i⟩
-      simp only [neighbor_def, Prod.mk.eta, G.rot_rot]; ring
-  calc (∑ e ∈ G.interedges S S, p e.1 * q (G.neighbor e.1 e.2) +
-          ∑ e ∈ G.interedges Sᶜ S, p e.1 * q (G.neighbor e.1 e.2)) +
-        (∑ e ∈ G.interedges S Sᶜ, p e.1 * q (G.neighbor e.1 e.2) +
-          ∑ e ∈ G.interedges Sᶜ Sᶜ, p e.1 * q (G.neighbor e.1 e.2))
-      ≤ (∑ e ∈ G.interedges S Sᶜ, d * p e.1 +
-          ∑ e ∈ G.interedges S Sᶜ, q e.1 * p (G.neighbor e.1 e.2)) +
-        (∑ e ∈ G.interedges S Sᶜ, p e.1 * q (G.neighbor e.1 e.2) +
-          ∑ e ∈ G.interedges S Sᶜ, d * q (G.neighbor e.1 e.2)) := by
-        gcongr
-        · exact hScS.le
-    _ = ∑ e ∈ G.interedges S Sᶜ,
-          (d * p e.1 + d * q (G.neighbor e.1 e.2) +
-            p e.1 * q (G.neighbor e.1 e.2) + q e.1 * p (G.neighbor e.1 e.2)) := by sum_ring
-    _ ≤ ∑ _e ∈ G.interedges S Sᶜ, (3 * d ^ 2 - 4 * d + 2) := by
-        refine sum_le_sum fun e he ↦ ?_
-        have hd1 : (1 : ℝ) ≤ d :=
-          Nat.one_le_cast.2 (Fintype.card_pos_iff.2 ⟨e.2⟩)
-        obtain ⟨ha1, hb1⟩ := one_le_dartDeg_of_mem_interedges G he
-        have hbd : p (G.neighbor e.1 e.2) ≤ d := dartDeg_le_card G S _
-        have hp1 : p e.1 = d - q e.1 := by linarith [dartDeg_add_compl G S e.1]
-        have hq2 : q (G.neighbor e.1 e.2) = d - p (G.neighbor e.1 e.2) := by
-          linarith [dartDeg_add_compl G S (G.neighbor e.1 e.2)]
-        rw [hp1, hq2]
-        have hnn1 : 0 ≤ (d - p (G.neighbor e.1 e.2)) * (q e.1 - 1) :=
-          mul_nonneg (sub_nonneg.2 hbd) (sub_nonneg.2 ha1)
-        have hnn2 : 0 ≤ (d - 1) * (p (G.neighbor e.1 e.2) - 1) :=
-          mul_nonneg (sub_nonneg.2 hd1) (sub_nonneg.2 hb1)
-        linarith [show (3 * d ^ 2 - 4 * d + 2) -
-            (d * (d - q e.1) + d * (d - p (G.neighbor e.1 e.2)) +
-              (d - q e.1) * (d - p (G.neighbor e.1 e.2)) + q e.1 * p (G.neighbor e.1 e.2)) =
-            2 * ((d - p (G.neighbor e.1 e.2)) * (q e.1 - 1) +
-              (d - 1) * (p (G.neighbor e.1 e.2) - 1)) by ring]
-    _ = (3 * d ^ 2 - 4 * d + 2) * (#(G.interedges S Sᶜ) : ℝ) := by
-        rw [sum_const, nsmul_eq_mul]; ring
+  let p := G.dartDeg S
+  let q := G.dartDeg Sᶜ
+  let f (e : V × D) := p e.fst * q (G.neighbor e.fst e.snd)
+  have hpart : ∑ u : V, ∑ i : D, f (u, i) =
+      (∑ e ∈ G.interedges S S, f e + ∑ e ∈ G.interedges Sᶜ S, f e) +
+        (∑ e ∈ G.interedges S Sᶜ, f e + ∑ e ∈ G.interedges Sᶜ Sᶜ, f e) := by
+    simp only [sum_interedges_eq_sum_filter, sum_add_sum_compl S, ← sum_add_distrib,
+      mem_compl, sum_filter_add_sum_filter_not]
+  have hSS : ∑ e ∈ G.interedges S S, f e ≤ ∑ e ∈ G.interedges S Sᶜ, d * p e.fst :=
+    (sum_le_sum fun _ _ ↦ mul_le_mul_of_nonneg_right (dartDeg_le_card G S _)
+      (dartDeg_nonneg G Sᶜ _)).trans_eq <| by
+      rw [sum_interedges_neighbor G S S (fun y ↦ d * q y),
+        sum_interedges_fst G S Sᶜ (fun y ↦ d * p y)]
+      exact sum_congr rfl fun _ _ ↦ by ring
+  have hScSc : ∑ e ∈ G.interedges Sᶜ Sᶜ, f e ≤
+      ∑ e ∈ G.interedges S Sᶜ, d * q (G.neighbor e.fst e.snd) :=
+    (sum_le_sum fun _ _ ↦ mul_le_mul_of_nonneg_left (dartDeg_le_card G Sᶜ _)
+      (dartDeg_nonneg G S _)).trans_eq <| by
+      rw [sum_interedges_fst G Sᶜ Sᶜ (fun x ↦ p x * d),
+        sum_interedges_neighbor G S Sᶜ (fun y ↦ d * q y)]
+      exact sum_congr rfl fun _ _ ↦ by ring
+  have hScS : ∑ e ∈ G.interedges Sᶜ S, f e =
+      ∑ e ∈ G.interedges S Sᶜ, q e.fst * p (G.neighbor e.fst e.snd) :=
+    (sum_interedges_rot G Sᶜ S f).trans <|
+      sum_congr rfl fun ⟨x, i⟩ _ ↦ by simpa only [f, neighbor_def, G.rot_rot] using mul_comm _ _
+  refine (le_of_eq (walk_three_expect_eq G S)).trans ?_
+  change ∑ u : V, ∑ i : D, f (u, i) ≤ _
+  rw [hpart, hScS]
+  refine (add_le_add (add_le_add hSS le_rfl) (add_le_add le_rfl hScSc)).trans ?_
+  simp only [← sum_add_distrib]
+  refine (sum_le_sum fun e he ↦ ?_).trans_eq (by rw [sum_const, nsmul_eq_mul, mul_comm])
+  obtain ⟨ha1, hb1⟩ := one_le_dartDeg_of_mem_interedges G he
+  have hd1 : (1 : ℝ) ≤ d := Nat.one_le_cast.mpr (Fintype.card_pos_iff.mpr ⟨e.snd⟩)
+  nlinarith [dartDeg_add_compl G S e.fst, dartDeg_add_compl G S (G.neighbor e.fst e.snd),
+    mul_nonneg (sub_nonneg.mpr (dartDeg_le_card G S (G.neighbor e.fst e.snd))) (sub_nonneg.mpr ha1),
+    mul_nonneg (sub_nonneg.mpr hd1) (sub_nonneg.mpr hb1)]
 
 end CutWalks
 
@@ -363,9 +268,7 @@ private theorem coe_orthogonalWalk_pow (k : ℕ) (u : orthogonalSubmodule V) :
       (G.walk ^ k) u.val.ofLp := by
   induction k with
   | zero => rfl
-  | succ k ih =>
-    rw [pow_succ', mul_apply_eq_comp, coe_orthogonalWalk, ofLp_walkEuclidean,
-      ih, pow_succ', mul_apply_eq_comp]
+  | succ k ih => simp [pow_succ', mul_apply_eq_comp, ih]
 
 private theorem orthogonalWalk_pow_repr {r : ℕ}
     (hr : Module.finrank ℝ (orthogonalSubmodule V) = r) (k : ℕ)
@@ -374,13 +277,10 @@ private theorem orthogonalWalk_pow_repr {r : ℕ}
       (G.isSymmetric_orthogonalWalk.eigenvalues hr i) ^ k *
         (G.isSymmetric_orthogonalWalk.eigenvectorBasis hr).repr u i := by
   induction k with
-  | zero => simp only [pow_zero, one_apply_eq_self, one_mul]
+  | zero => simp
   | succ k ih =>
-    rw [pow_succ', mul_apply_eq_comp]
-    have h := G.isSymmetric_orthogonalWalk.eigenvectorBasis_apply_self_apply hr
-      ((G.orthogonalWalk ^ k) u) i
-    simp only [RCLike.ofReal_real_eq_id, id_eq] at h
-    rw [h, ih, pow_succ', mul_assoc]
+    simpa [pow_succ', mul_apply_eq_comp, ih, mul_assoc] using
+      G.isSymmetric_orthogonalWalk.eigenvectorBasis_apply_self_apply hr ((G.orthogonalWalk ^ k) u) i
 
 private theorem inner_sub_orthogonalWalk_pow_eq {r : ℕ}
     (hr : Module.finrank ℝ (orthogonalSubmodule V) = r) (k : ℕ)
@@ -389,84 +289,54 @@ private theorem inner_sub_orthogonalWalk_pow_eq {r : ℕ}
       ∑ i : Fin r, (1 - (G.isSymmetric_orthogonalWalk.eigenvalues hr i) ^ k) *
         ((G.isSymmetric_orthogonalWalk.eigenvectorBasis hr).repr u i) ^ 2 := by
   let b := G.isSymmetric_orthogonalWalk.eigenvectorBasis hr
-  rw [← b.repr.inner_map_map u (u - (G.orthogonalWalk ^ k) u), map_sub,
-    EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+  rw [← b.repr.inner_map_map u, map_sub, EuclideanSpace.inner_eq_star_dotProduct, star_trivial]
   refine sum_congr rfl fun i _ ↦ ?_
   change (b.repr u i - b.repr ((G.orthogonalWalk ^ k) u) i) * b.repr u i = _
   rw [orthogonalWalk_pow_repr G hr k u i]
   ring
 
-private theorem norm_sq_orthogonalWalk_repr {r : ℕ}
-    (hr : Module.finrank ℝ (orthogonalSubmodule V) = r) (u : orthogonalSubmodule V) :
-    ‖u‖ ^ 2 = ∑ i : Fin r, ((G.isSymmetric_orthogonalWalk.eigenvectorBasis hr).repr u i) ^ 2 := by
-  rw [← (G.isSymmetric_orthogonalWalk.eigenvectorBasis hr).repr.norm_map u,
-    EuclideanSpace.real_norm_sq_eq]
-
 variable [DecidableEq V]
 
 private theorem centered_indVec_expect_zero (S : Finset V) :
     𝔼 v : V, ((Fintype.card V : ℝ) * indVec S v - (#S : ℝ)) = 0 := by
-  rw [Fintype.expect_eq_sum_div_card, sum_sub_distrib, ← mul_sum, sum_indVec, sum_const,
-    card_univ, nsmul_eq_mul, mul_comm, sub_self, zero_div]
+  simp [Fintype.expect_eq_sum_div_card, sum_sub_distrib, ← mul_sum, sum_indVec, mul_comm]
 
 private theorem centered_indVec_sum_sq (S : Finset V) :
     ∑ v : V, ((Fintype.card V : ℝ) * indVec S v - (#S : ℝ)) ^ 2 =
       (Fintype.card V : ℝ) * (#S : ℝ) * (#Sᶜ : ℝ) := by
-  have hcompl : (#Sᶜ : ℝ) = (Fintype.card V : ℝ) - (#S : ℝ) := by
-    rw [eq_sub_iff_add_eq, ← Nat.cast_add, card_compl_add_card]
-  rw [hcompl]
-  calc ∑ v : V, ((Fintype.card V : ℝ) * indVec S v - (#S : ℝ)) ^ 2
-      = ∑ v : V, ((Fintype.card V : ℝ) ^ 2 * indVec S v -
-          2 * (Fintype.card V : ℝ) * (#S : ℝ) * indVec S v + (#S : ℝ) ^ 2) :=
-        sum_congr rfl fun v _ ↦ by
-          linear_combination ((Fintype.card V : ℝ) ^ 2) * indVec_mul_self S v
-    _ = (Fintype.card V : ℝ) * (#S : ℝ) * ((Fintype.card V : ℝ) - (#S : ℝ)) := by
-        simp only [sum_add_distrib, sum_sub_distrib, ← mul_sum, sum_indVec, sum_const, card_univ,
-          nsmul_eq_mul]; ring
+  simp only [sub_sq, mul_pow, sq (indVec S _), indVec_mul_self, sum_add_distrib, sum_sub_distrib,
+    mul_assoc, ← mul_sum, ← sum_mul, sum_indVec, sum_const, card_univ, nsmul_eq_mul,
+    card_compl, Nat.cast_sub (card_le_univ S)]
+  ring
 
 private theorem inner_centered_sub_orthogonalWalk_pow [Nonempty D] (k : ℕ) (S : Finset V) :
     let u : orthogonalSubmodule V :=
       ⟨WithLp.toLp 2 (fun v ↦ (Fintype.card V : ℝ) * indVec S v - (#S : ℝ)),
-        (mem_orthogonalSubmodule_iff _).2 (centered_indVec_expect_zero S)⟩
+        (mem_orthogonalSubmodule_iff _).mpr (centered_indVec_expect_zero S)⟩
     ⟪u, u - (G.orthogonalWalk ^ k) u⟫ =
       (Fintype.card V : ℝ) ^ 3 * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v := by
   intro u
   set n : ℝ := (Fintype.card V : ℝ)
+  have hwalk (v : V) : (G.walk ^ k) u.val.ofLp v = n * (G.walk ^ k) (indVec S) v - (#S : ℝ) := by
+    change (G.walk ^ k) (n • indVec S - fun _ ↦ (#S : ℝ)) v = _
+    simp [map_sub, map_smul, walk_pow_const]
+  have hcompl (v : V) : (G.walk ^ k) (indVec S) v + (G.walk ^ k) (indVec Sᶜ) v = 1 := by
+    simpa [map_add, walk_pow_const] using
+      congrFun (congrArg (G.walk ^ k) (funext (indVec_add_compl S) : indVec S + indVec Sᶜ = _)) v
+  have hsum0 : ∑ v : V, (G.walk ^ k) (indVec S) v = (#S : ℝ) := by
+    rw [← Fintype.card_mul_expect, expect_walk_pow, Fintype.card_mul_expect, sum_indVec]
   change ⟪u.val, u.val - ((G.orthogonalWalk ^ k) u : EuclideanSpace ℝ V)⟫ = _
   rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
-  have hsub : ∀ v : V, (u.val - ((G.orthogonalWalk ^ k) u : EuclideanSpace ℝ V)).ofLp v =
-      n * (indVec S v - (G.walk ^ k) (indVec S) v) := fun v ↦ by
-    rw [WithLp.ofLp_sub, coe_orthogonalWalk_pow G k u]
-    have hz : u.val.ofLp = n • indVec S - fun _ ↦ (#S : ℝ) := rfl
-    rw [hz, map_sub, map_smul, walk_pow_const]
-    simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    ring
-  have hsum_zero : ∑ v : V, (indVec S v - (G.walk ^ k) (indVec S) v) = 0 := by
-    simp only [sum_sub_distrib, ← Fintype.card_mul_expect ((G.walk ^ k) (indVec S)),
-      expect_walk_pow, Fintype.card_mul_expect, sub_self]
-  have hpt : ∀ v : V, indVec S v * (indVec S v - (G.walk ^ k) (indVec S) v) =
-      indVec S v * (G.walk ^ k) (indVec Sᶜ) v := fun v ↦ by
-    have hone : indVec S + indVec Sᶜ = fun _ ↦ (1 : ℝ) := funext (indVec_add_compl S)
-    have hwalk1 := congrFun (congrArg (G.walk ^ k) hone) v
-    rw [map_add, walk_pow_const] at hwalk1
-    simp only [Pi.add_apply] at hwalk1
-    unfold indVec at *
-    by_cases hv : v ∈ S
-    · simp only [hv, ↓reduceIte, one_mul]
-      linarith
-    · simp only [hv, ↓reduceIte, zero_mul]
-  calc ∑ v : V, (u.val - ((G.orthogonalWalk ^ k) u : EuclideanSpace ℝ V)).ofLp v * u.val.ofLp v
-      = ∑ v : V, (n * (indVec S v - (G.walk ^ k) (indVec S) v)) * (n * indVec S v - (#S : ℝ)) :=
-        sum_congr rfl fun v _ ↦ by rw [hsub]
-    _ = n ^ 2 * (∑ v : V, indVec S v * (indVec S v - (G.walk ^ k) (indVec S) v)) -
-          n * (#S : ℝ) * ∑ v : V, (indVec S v - (G.walk ^ k) (indVec S) v) := by
-        sum_ring
-    _ = n ^ 2 * ∑ v : V, indVec S v * (G.walk ^ k) (indVec Sᶜ) v := by
-        rw [hsum_zero, mul_zero, sub_zero]
-        exact congrArg (n ^ 2 * ·) (sum_congr rfl fun v _ ↦ hpt v)
-    _ = n ^ 3 * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v := by
-        dsimp only [n]
-        rw [← Fintype.card_mul_expect]; ring
+  simp only [WithLp.ofLp_sub, coe_orthogonalWalk_pow, Pi.sub_apply, hwalk]
+  rw [sum_congr rfl fun v _ ↦ show
+      (u.val.ofLp v - (n * (G.walk ^ k) (indVec S) v - (#S : ℝ))) * u.val.ofLp v =
+        n ^ 2 * (indVec S v * (G.walk ^ k) (indVec Sᶜ) v) -
+          n * (#S : ℝ) * (indVec S v - (G.walk ^ k) (indVec S) v) by
+      change ((n * indVec S v - (#S : ℝ)) - _) * (n * indVec S v - (#S : ℝ)) = _
+      linear_combination n ^ 2 * (indVec_mul_self S v - indVec S v * hcompl v)]
+  simp only [sum_sub_distrib, ← mul_sum, sum_indVec, hsum0, sub_self, mul_zero, sub_zero]
+  rw [← Fintype.card_mul_expect]
+  ring
 
 /-- Master polynomial spectral-to-cut inequality on `G : RotationMap V D`: for `1 ≤ k`, any lower
 bound `α ≤ (1 - t ^ k) + c * (1 - t)` valid on `[-1, μ]` (`λ₂(G) ≤ μ`), paired with a `k`-step
@@ -481,65 +351,42 @@ private theorem spectral_poly_le_card_interedges {k : ℕ} (hk : 1 ≤ k) {μ c 
     α * (Fintype.card D : ℝ) ^ k * (#S : ℝ) * (#Sᶜ : ℝ) ≤
       (B + c * (Fintype.card D : ℝ) ^ (k - 1)) * (Fintype.card V : ℝ) *
         (#(G.interedges S Sᶜ) : ℝ) := by
-  rcases isEmpty_or_nonempty D with hD | hD
-  · have hcardD : Fintype.card D = 0 := Fintype.card_eq_zero
-    have hinter : G.interedges S Sᶜ = ∅ := by
-      ext p; exact False.elim (hD.false p.2)
-    have hpow0 : (0 : ℝ) ^ k = 0 := zero_pow (by omega)
-    simp only [hcardD, hinter, card_empty, Nat.cast_zero, hpow0, mul_zero, zero_mul, le_refl]
-  · rcases Nat.eq_zero_or_pos (Fintype.card V) with hV | hV
-    · have : IsEmpty V := Fintype.card_eq_zero_iff.1 hV
-      have hS : S = ∅ := Subsingleton.elim S ∅
-      simp only [hV, hS, card_empty, Nat.cast_zero, mul_zero, zero_mul, le_refl]
-    · set n : ℝ := (Fintype.card V : ℝ)
-      set d : ℝ := (Fintype.card D : ℝ)
-      have hn_pos : 0 < n := Nat.cast_pos.2 hV
-      have hd_nn : 0 ≤ d := Nat.cast_nonneg _
-      let u : orthogonalSubmodule V :=
-        ⟨WithLp.toLp 2 (fun v ↦ n * indVec S v - (#S : ℝ)),
-          (mem_orthogonalSubmodule_iff _).2 (centered_indVec_expect_zero S)⟩
-      have hu_norm : ‖u‖ ^ 2 = n * (#S : ℝ) * (#Sᶜ : ℝ) := by
-        change ‖(WithLp.toLp 2 (fun v ↦ n * indVec S v - (#S : ℝ)) : EuclideanSpace ℝ V)‖ ^ 2 = _
-        rw [EuclideanSpace.real_norm_sq_eq, centered_indVec_sum_sq]
-      let r := Module.finrank ℝ (orthogonalSubmodule V)
-      have hr : Module.finrank ℝ (orthogonalSubmodule V) = r := rfl
-      have hspec_low : α * ‖u‖ ^ 2 ≤
-          ⟪u, u - (G.orthogonalWalk ^ k) u⟫ + c * ⟪u, u - (G.orthogonalWalk ^ 1) u⟫ := by
-        rw [norm_sq_orthogonalWalk_repr G hr u, mul_sum,
-          inner_sub_orthogonalWalk_pow_eq G hr k u, inner_sub_orthogonalWalk_pow_eq G hr 1 u,
-          mul_sum, ← sum_add_distrib]
-        refine sum_le_sum fun i _ ↦ ?_
-        have hlo : -1 ≤ G.isSymmetric_orthogonalWalk.eigenvalues hr i :=
-          neg_le_of_abs_le
-            ((G.abs_orthogonalWalk_eigenvalues_le hr i).trans G.spectralExpansion_le_one)
-        have hhi : G.isSymmetric_orthogonalWalk.eigenvalues hr i ≤ μ :=
-          (G.orthogonalWalk_eigenvalues_le_secondEigenvalue hr i).trans hμ
-        have hp := hpoly _ hlo hhi
-        simp only [pow_one]
-        exact (mul_le_mul_of_nonneg_right hp (sq_nonneg _)).trans_eq (by ring)
-      rw [hu_norm, inner_centered_sub_orthogonalWalk_pow G k S,
-        inner_centered_sub_orthogonalWalk_pow G 1 S, pow_one] at hspec_low
-      have hmul_d := mul_le_mul_of_nonneg_left hspec_low (pow_nonneg hd_nn k)
-      have hd_pow : d ^ k = d ^ (k - 1) * d := by
-        conv_lhs => rw [show k = (k - 1) + 1 by omega, pow_succ]
-      have h1step : d ^ k * (c * (n ^ 3 * 𝔼 v, indVec S v * G.walk (indVec Sᶜ) v)) =
-          n ^ 2 * (c * d ^ (k - 1) * (#(G.interedges S Sᶜ) : ℝ)) := by
-        calc d ^ k * (c * (n ^ 3 * 𝔼 v, indVec S v * G.walk (indVec Sᶜ) v))
-            = n ^ 2 * (c * d ^ (k - 1) * (d * n * 𝔼 v, indVec S v * G.walk (indVec Sᶜ) v)) := by
-              rw [hd_pow]; ring
-          _ = n ^ 2 * (c * d ^ (k - 1) * (#(G.interedges S Sᶜ) : ℝ)) := by
-              dsimp only [d, n]
-              rw [card_mul_expect_indVec_walk_indVec G]
-      have hkstep : d ^ k * (n ^ 3 * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v) ≤
-          n ^ 2 * (B * (#(G.interedges S Sᶜ) : ℝ)) := by
-        calc d ^ k * (n ^ 3 * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v)
-            = n ^ 2 * (d ^ k * n * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v) := by ring
-          _ ≤ n ^ 2 * (B * (#(G.interedges S Sᶜ) : ℝ)) :=
-              mul_le_mul_of_nonneg_left hcut (sq_nonneg n)
-      have hcomb : n * (α * d ^ k * (#S : ℝ) * (#Sᶜ : ℝ)) ≤
-          n * ((B + c * d ^ (k - 1)) * n * (#(G.interedges S Sᶜ) : ℝ)) := by
-        linarith
-      exact le_of_mul_le_mul_left hcomb hn_pos
+  rcases isEmpty_or_nonempty D with _ | _
+  · simp [Fintype.card_eq_zero, zero_pow (by omega : k ≠ 0),
+      show G.interedges S Sᶜ = ∅ from eq_empty_of_forall_notMem fun p ↦ isEmptyElim p.snd]
+  rcases isEmpty_or_nonempty V with _ | _
+  · simp [Subsingleton.elim S ∅]
+  set n : ℝ := (Fintype.card V : ℝ)
+  set d : ℝ := (Fintype.card D : ℝ)
+  let u : orthogonalSubmodule V :=
+    ⟨WithLp.toLp 2 (fun v ↦ n * indVec S v - (#S : ℝ)),
+      (mem_orthogonalSubmodule_iff _).mpr (centered_indVec_expect_zero S)⟩
+  have hspec_low : α * ‖u‖ ^ 2 ≤
+      ⟪u, u - (G.orthogonalWalk ^ k) u⟫ + c * ⟪u, u - (G.orthogonalWalk ^ 1) u⟫ := by
+    rw [← (G.isSymmetric_orthogonalWalk.eigenvectorBasis rfl).repr.norm_map u,
+      EuclideanSpace.real_norm_sq_eq, mul_sum,
+      inner_sub_orthogonalWalk_pow_eq G rfl k u, inner_sub_orthogonalWalk_pow_eq G rfl 1 u,
+      mul_sum, ← sum_add_distrib]
+    refine sum_le_sum fun i _ ↦ (mul_le_mul_of_nonneg_right (by
+      simpa only [pow_one] using hpoly _
+        (neg_le_of_abs_le
+          ((G.abs_orthogonalWalk_eigenvalues_le rfl i).trans G.spectralExpansion_le_one))
+        ((G.orthogonalWalk_eigenvalues_le_secondEigenvalue rfl i).trans hμ))
+      (sq_nonneg _)).trans_eq (by ring)
+  rw [show ‖u‖ ^ 2 = n * (#S : ℝ) * (#Sᶜ : ℝ) from
+      (EuclideanSpace.real_norm_sq_eq u.val).trans (centered_indVec_sum_sq S),
+    inner_centered_sub_orthogonalWalk_pow G k S,
+    inner_centered_sub_orthogonalWalk_pow G 1 S, pow_one] at hspec_low
+  have h1step : d ^ k * (c * (n ^ 3 * 𝔼 v, indVec S v * G.walk (indVec Sᶜ) v)) =
+      n ^ 2 * (c * d ^ (k - 1) * (#(G.interedges S Sᶜ) : ℝ)) := by
+    rw [← card_mul_expect_indVec_walk_indVec G S Sᶜ,
+      show d ^ k = d ^ (k - 1) * d by rw [← pow_succ, Nat.sub_add_cancel hk]]
+    ring
+  refine le_of_mul_le_mul_left ?_ (Nat.cast_pos.mpr (Fintype.card_pos (α := V)))
+  linarith [mul_le_mul_of_nonneg_left hspec_low (pow_nonneg (Nat.cast_nonneg (Fintype.card D)) k),
+    mul_le_mul_of_nonneg_left hcut (sq_nonneg n),
+    show d ^ k * (n ^ 3 * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v) =
+      n ^ 2 * (d ^ k * n * 𝔼 v, indVec S v * (G.walk ^ k) (indVec Sᶜ) v) by ring]
 
 /-- **One-sided 2-step spectral edge expansion (`G.secondEigenvalue ≤ μ`):** for any regular
 multigraph `G : RotationMap V D` (`d = |D|`, `n = |V|`), any `μ ≥ G.secondEigenvalue`, and any
@@ -554,14 +401,11 @@ theorem walk2_le_card_interedges_compl_of_secondEigenvalue_le {μ : ℝ}
     2 * (1 - μ) * (Fintype.card D : ℝ) ^ 2 * (#S : ℝ) * (#Sᶜ : ℝ) ≤
       ((3 - μ) * (Fintype.card D : ℝ) - 2) * (Fintype.card V : ℝ) *
         (#(G.interedges S Sᶜ) : ℝ) := by
-  have h := spectral_poly_le_card_interedges G (k := 2) (by omega) hμ
-    (c := 1 - μ) (α := 2 * (1 - μ)) (B := 2 * (Fintype.card D : ℝ) - 2)
-    (fun t ht_lo ht_hi ↦ by
-      have hprod : 0 ≤ (1 + t) * (μ - t) := mul_nonneg (by linarith) (by linarith)
-      linarith [show (1 - t ^ 2) + (1 - μ) * (1 - t) - 2 * (1 - μ) =
-        (1 + t) * (μ - t) by ring])
-    S (G.walk_two_le_mul_card_interedges S)
-  exact h.trans_eq (by rw [show (2 - 1 : ℕ) = 1 by rfl, pow_one]; ring)
+  refine (spectral_poly_le_card_interedges G (k := 2) (by omega) hμ (c := 1 - μ) (α := 2 * (1 - μ))
+    (B := 2 * (Fintype.card D : ℝ) - 2) (fun _ _ _ ↦ by nlinarith) S
+    (G.walk_two_le_mul_card_interedges S)).trans_eq ?_
+  dsimp only [Nat.reduceSub, pow_one]
+  ring
 
 /-- **One-sided 2-step spectral edge expansion (`G.secondEigenvalue`):** in any regular multigraph
 `G : RotationMap V D` (`d = |D|`, `n = |V|`),
@@ -587,15 +431,13 @@ theorem walk3_le_card_interedges_compl_of_secondEigenvalue_le {μ : ℝ}
       ((3 - (3 / 4 : ℝ) * μ ^ 2) * (Fintype.card D : ℝ) ^ 2 -
         4 * (Fintype.card D : ℝ) + 2) * (Fintype.card V : ℝ) *
         (#(G.interedges S Sᶜ) : ℝ) := by
-  have h := spectral_poly_le_card_interedges G (k := 3) (by omega) hμ
-    (c := -((3 / 4 : ℝ) * μ ^ 2)) (α := (1 - μ) * (1 + μ / 2) ^ 2)
+  refine (spectral_poly_le_card_interedges G (k := 3) (by omega) hμ (c := -((3 / 4 : ℝ) * μ ^ 2))
+    (α := (1 - μ) * (1 + μ / 2) ^ 2)
     (B := 3 * (Fintype.card D : ℝ) ^ 2 - 4 * (Fintype.card D : ℝ) + 2)
-    (fun t _ ht_hi ↦ by
-      have hprod : 0 ≤ (μ - t) * (t + μ / 2) ^ 2 := mul_nonneg (by linarith) (sq_nonneg _)
-      linarith [show (1 - t ^ 3) + -((3 / 4 : ℝ) * μ ^ 2) * (1 - t) -
-        (1 - μ) * (1 + μ / 2) ^ 2 = (μ - t) * (t + μ / 2) ^ 2 by ring])
-    S (G.walk_three_le_mul_card_interedges S)
-  exact h.trans_eq (by rw [show (3 - 1 : ℕ) = 2 by rfl]; ring)
+    (fun t _ ht_hi ↦ by nlinarith [mul_nonneg (sub_nonneg.mpr ht_hi) (sq_nonneg (t + μ / 2))])
+    S (G.walk_three_le_mul_card_interedges S)).trans_eq ?_
+  dsimp only [Nat.reduceSub]
+  ring
 
 /-- **One-sided 3-step SOS spectral edge expansion (`G.secondEigenvalue`):** in any regular
 multigraph `G : RotationMap V D` (`d = |D|`, `n = |V|`),

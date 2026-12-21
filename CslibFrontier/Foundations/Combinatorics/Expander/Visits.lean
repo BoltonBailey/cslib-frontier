@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Combinatorics.Expander.Harmonic
 import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 import CslibFrontier.Foundations.Data.Finset.Expect
@@ -75,33 +74,32 @@ theorem exists_abs_sum_walk_pow_le (hG : G.toSimpleGraph.Preconnected) {f : V �
     (hf : ∑ v, f v = 0) {ε : ℝ} (hε : 0 < ε) :
     ∃ N₀, ∀ N ≥ N₀, ∀ v, |∑ j ∈ range N, (G.walk ^ j) f v| ≤ ε * N := by
   set W := LinearMap.toContinuousLinearMap G.walkEuclidean
-  have hW : ‖W‖ ≤ 1 :=
-    ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun x => by
-      rw [one_mul]; exact G.norm_walkEuclidean_le x
+  have hW : ‖W‖ ≤ 1 := ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun x =>
+    (G.norm_walkEuclidean_le x).trans_eq (one_mul _).symm
   have hlim := W.tendsto_birkhoffAverage_orthogonalProjection hW (WithLp.toLp 2 f)
   have hproj : (W.eqLocus (1 : EuclideanSpace ℝ V →L[ℝ] EuclideanSpace ℝ V)
-      ).orthogonalProjectionOnto (WithLp.toLp 2 f) = 0 := by
-    rw [Submodule.orthogonalProjectionOnto_eq_zero_iff]
-    intro c hc
-    have hfix : G.walk c.ofLp = c.ofLp := congrArg WithLp.ofLp (hc : W c = c)
-    rw [EuclideanSpace.inner_eq_star_dotProduct]
-    rcases isEmpty_or_nonempty V with hV | ⟨⟨u⟩⟩
-    · simp [dotProduct]
-    have hconst : ∀ x, c.ofLp x = c.ofLp u := fun x => eq_of_walk_eq_self hG hfix x u
-    simp only [dotProduct, hconst, star_trivial]
-    rw [← sum_mul, hf, zero_mul]
+      ).orthogonalProjectionOnto (WithLp.toLp 2 f) = 0 :=
+    Submodule.orthogonalProjectionOnto_eq_zero_iff.mpr fun c hc => by
+      rw [EuclideanSpace.inner_eq_star_dotProduct]
+      rcases isEmpty_or_nonempty V with hV | ⟨⟨u⟩⟩
+      · simp [dotProduct]
+      simp only [dotProduct,
+        fun x => eq_of_walk_eq_self hG (congrArg WithLp.ofLp (hc : W c = c)) x u,
+        star_trivial, ← sum_mul, hf, zero_mul]
   rw [hproj, ZeroMemClass.coe_zero] at hlim
-  obtain ⟨N₀, hN₀⟩ := Metric.tendsto_atTop.1 hlim ε hε
+  obtain ⟨N₀, hN₀⟩ := Metric.tendsto_atTop.mp hlim ε hε
   refine ⟨max N₀ 1, fun N hN v => ?_⟩
   have hiter (j : ℕ) (x : EuclideanSpace ℝ V) : (W^[j] x).ofLp = (G.walk ^ j) x.ofLp := by
     induction j generalizing x with
     | zero => rfl
-    | succ j ih => rw [Function.iterate_succ_apply', pow_succ', mul_apply_eq_comp, ← ih]; rfl
+    | succ j ih =>
+      rw [Function.iterate_succ_apply', pow_succ', mul_apply_eq_comp, ← ih]
+      rfl
   have hcoord := (PiLp.norm_apply_le (birkhoffAverage ℝ W _root_.id N (WithLp.toLp 2 f)) v).trans
     (by simpa only [dist_zero_right] using (hN₀ N (le_of_max_le_left hN)).le)
-  rw [birkhoffAverage, birkhoffSum] at hcoord
-  simp only [id, WithLp.ofLp_smul, WithLp.ofLp_sum, Pi.smul_apply, Finset.sum_apply, hiter,
-    smul_eq_mul, Real.norm_eq_abs, abs_mul, abs_inv, Nat.abs_cast] at hcoord
+  simp only [birkhoffAverage, birkhoffSum, id, WithLp.ofLp_smul, WithLp.ofLp_sum, Pi.smul_apply,
+    Finset.sum_apply, hiter, smul_eq_mul, Real.norm_eq_abs, abs_mul, abs_inv,
+    Nat.abs_cast] at hcoord
   rw [inv_mul_le_iff₀ (by cast_linarith [le_of_max_le_right hN])] at hcoord
   linarith
 
@@ -125,8 +123,7 @@ omit [Fintype V] [DecidableEq V] [Fintype D] [Nonempty D] in
 private theorem visitSum_cons (f : V → ℝ) (u : V) {t : ℕ} (a : D) (k : Fin t → D) :
     visitSum G f u (Fin.cons a k : Fin (t + 1) → D) =
       f (G.neighbor u a) + visitSum G f (G.neighbor u a) k := by
-  simp only [visitSum, sum_range_succ', walkAt_cons_succ, walkAt_zero]
-  ring
+  simp only [visitSum, sum_range_succ', walkAt_cons_succ, walkAt_zero, add_comm]
 
 omit [Fintype V] [DecidableEq V] in
 private theorem expect_visitSum (f : V → ℝ) :
@@ -135,12 +132,11 @@ private theorem expect_visitSum (f : V → ℝ) :
   | 0, u => by simp [visitSum]
   | t + 1, u => by
     rw [Fin.expect_univ_cons]
-    have h (a : D) : 𝔼 k : Fin t → D, visitSum G f u (Fin.cons a k : Fin (t + 1) → D) =
-        (f + ∑ j ∈ range t, (G.walk ^ (j + 1)) f) (G.neighbor u a) := by
-      simp [visitSum_cons, expect_add_distrib, expect_visitSum f t]
-    simp_rw [h]
-    rw [← walk_apply, map_add, map_sum, sum_range_succ', Pi.add_apply, Finset.sum_apply,
-      pow_one, add_comm]
+    simp_rw [visitSum_cons, expect_add_distrib, Fintype.expect_const, expect_visitSum f t]
+    rw [← walk_apply, sum_range_succ', pow_one, add_comm,
+      show (𝔼 a, ∑ j ∈ range t, (G.walk ^ (j + 1)) f (G.neighbor u a)) =
+        G.walk (∑ j ∈ range t, (G.walk ^ (j + 1)) f) u by simp only [walk_apply, Finset.sum_apply],
+      map_sum, Finset.sum_apply]
     exact congrArg (· + _) (sum_congr rfl fun j _ => by
       rw [pow_succ' G.walk (j + 1), mul_apply_eq_comp])
 
@@ -164,13 +160,12 @@ private theorem expect_visitSum_sq_le (f : V → ℝ) (hf : ∀ x, |f x| ≤ 1) 
     rw [expect_visitSum_sq_succ, sum_range_succ, walk_apply]
     refine expect_le univ_nonempty fun a _ => ?_
     set w := G.neighbor u a
-    have h1 : f w ^ 2 ≤ 1 := (sq_le_one_iff_abs_le_one (f w)).2 (hf w)
-    have h2 : 2 * f w * (𝔼 k : Fin t → D, visitSum G f w k) ≤ 2 * M t := by
-      refine (le_abs_self _).trans ?_
-      rw [abs_mul, abs_mul, abs_two, mul_assoc]
-      exact mul_le_mul_of_nonneg_left ((mul_le_mul (hf w) (hM t w) (abs_nonneg _)
-        zero_le_one).trans_eq (one_mul _)) zero_le_two
-    linarith [expect_visitSum_sq_le f hf M hM t w]
+    have h2 : |f w * 𝔼 k : Fin t → D, visitSum G f w k| ≤ M t := by
+      rw [abs_mul]
+      nlinarith only [hf w, hM t w, abs_nonneg (f w),
+        abs_nonneg (𝔼 k : Fin t → D, visitSum G f w k)]
+    linarith [(sq_le_one_iff_abs_le_one _).mpr (hf w), expect_visitSum_sq_le f hf M hM t w,
+      le_abs_self (f w * 𝔼 k : Fin t → D, visitSum G f w k)]
 
 /-! ### Concentration -/
 
@@ -183,89 +178,59 @@ theorem eventually_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε
     ∀ᶠ t in atTop, (1 - ε) * (Fintype.card D : ℝ) ^ t ≤
       #{k : Fin t → D | (G.visits u v k : ℝ) ∈
         Set.Icc ((1 - ε) * t / Fintype.card V) ((1 + ε) * t / Fintype.card V)} := by
-  have : Nonempty V := hG.nonempty
-  set n := Fintype.card V with hn_def
-  have hn : (0 : ℝ) < n := by exact_mod_cast Fintype.card_pos
-  set f : V → ℝ := fun x => (if x = v then 1 else 0) - 1 / n with hf_def
-  have hf0 : ∑ x, f x = 0 := by
-    simp [f, sum_sub_distrib, n, hn.ne']
+  set n := Fintype.card V
+  have hn : (0 : ℝ) < n := Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr hG.nonempty)
+  set f : V → ℝ := fun x => (if x = v then 1 else 0) - 1 / n
+  have hf0 : ∑ x, f x = 0 := by simp [f, sum_sub_distrib, n, hn.ne']
   have hf1 (x : V) : |f x| ≤ 1 := by
-    have h1 : 1 / (n : ℝ) ≤ 1 := div_le_one_of_le₀ (Nat.one_le_cast.2 Fintype.card_pos) hn.le
-    have h0 : 0 < 1 / (n : ℝ) := by positivity
-    dsimp only [f]
-    split_ifs <;> exact abs_le.2 ⟨by linarith, by linarith⟩
+    simp only [f, abs_le]
+    split_ifs <;> constructor <;> linarith [show (0 : ℝ) < 1 / n by positivity,
+      div_le_one_of_le₀ (Nat.one_le_cast.mpr (Fintype.card_pos_iff.mpr hG.nonempty)) hn.le]
   set η := ε ^ 3 / (4 * n ^ 2) with hη
-  have hη0 : 0 < η := by positivity
-  obtain ⟨N₀, hN₀⟩ := exists_abs_sum_walk_pow_le hG.preconnected hf0 hη0
+  obtain ⟨N₀, hN₀⟩ := exists_abs_sum_walk_pow_le hG.preconnected hf0 (by positivity : 0 < η)
   have hM (s : ℕ) (w : V) : |𝔼 k : Fin s → D, visitSum G f w k| ≤ η * (s + 1) + (N₀ + 1) := by
-    have hshift : ∑ j ∈ range s, (G.walk ^ (j + 1)) f w =
-        ∑ j ∈ range (s + 1), (G.walk ^ j) f w - f w := by
-      rw [sum_range_succ']; simp
-    have hsum : |∑ j ∈ range (s + 1), (G.walk ^ j) f w| ≤ η * (s + 1) + N₀ := by
-      have : 0 ≤ η * (s + 1) := by positivity
-      by_cases h : N₀ ≤ s + 1
-      · have := hN₀ (s + 1) h w
-        cast_linarith
-      · have := (abs_sum_le_sum_abs _ _).trans
-          (sum_le_card_nsmul (range (s + 1)) (fun j => |(G.walk ^ j) f w|) 1 fun j _ =>
-            G.abs_walk_pow_le hf1 j w)
-        simp only [card_range, nsmul_eq_mul, mul_one, Nat.cast_add, Nat.cast_one] at this
-        cast_linarith [Nat.lt_of_not_le h]
-    rw [expect_visitSum, hshift]
-    linarith [abs_sub (∑ j ∈ range (s + 1), (G.walk ^ j) f w) (f w), hf1 w]
-  have hq := expect_visitSum_sq_le f hf1 _ hM
-  have hsum_eq (m : ℕ) : ∑ s ∈ range m, (1 + 2 * (η * (s + 1) + (N₀ + 1))) =
-      m * (3 + 2 * N₀) + η * m * (m + 1) := by
-    simp_rw [show ∀ s : ℕ, (1 + 2 * (η * (s + 1) + (N₀ + 1))) =
-        (3 + 2 * N₀) + (2 * η) * ((s : ℝ) + 1) from fun s => by ring,
-      sum_add_distrib, ← mul_sum, sum_const, card_range, nsmul_eq_mul]
-    rw [mul_comm 2 η, mul_assoc, Finset.two_mul_sum_range_natCast_succ]
-    ring
-  -- the bound on the second moment is eventually small
-  set T₀ := ⌈2 * n ^ 2 * (3 + 2 * N₀) / ε ^ 3⌉₊ + 1
-  filter_upwards [eventually_ge_atTop T₀] with t ht
-  have ht1 : (1 : ℝ) ≤ t := by exact_mod_cast le_trans (Nat.le_add_left 1 _) ht
-  have htT : 2 * n ^ 2 * (3 + 2 * N₀) / ε ^ 3 ≤ t :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_trans (Nat.le_succ _) ht)
+    rw [expect_visitSum, show ∑ j ∈ range s, (G.walk ^ (j + 1)) f w =
+      ∑ j ∈ range (s + 1), (G.walk ^ j) f w - f w by
+        simp only [sum_range_succ', pow_zero, one_apply_eq_self, add_sub_cancel_right]]
+    refine (abs_sub _ _).trans ?_
+    by_cases h : N₀ ≤ s + 1
+    · cast_linarith [hN₀ (s + 1) h w, hf1 w]
+    · have h1 : |∑ j ∈ range (s + 1), (G.walk ^ j) f w| ≤ (s + 1 : ℕ) := by
+        simpa using (abs_sum_le_sum_abs _ _).trans
+          (sum_le_card_nsmul (range (s + 1)) _ 1 fun j _ => G.abs_walk_pow_le hf1 j w)
+      cast_linarith [Nat.lt_of_not_le h, hf1 w, show 0 ≤ η * (s + 1) by positivity]
+  filter_upwards [eventually_ge_atTop (⌈2 * n ^ 2 * (3 + 2 * N₀) / ε ^ 3⌉₊ + 1)] with t ht
+  have ht0 : (0 : ℝ) < t := by exact_mod_cast lt_of_lt_of_le (Nat.succ_pos _) ht
   set a : ℝ := ε * t / n with ha
-  have ha0 : 0 < a := by positivity
   have hq' : 𝔼 k : Fin t → D, visitSum G f u k ^ 2 ≤ ε * a ^ 2 := by
-    refine (hq t u).trans ((hsum_eq t).le.trans ?_)
-    have h1 : t * (3 + 2 * (N₀ : ℝ)) ≤ ε ^ 3 * t ^ 2 / (2 * n ^ 2) := by
-      rw [div_le_iff₀ (by positivity : (0 : ℝ) < ε ^ 3)] at htT
-      rw [le_div_iff₀ (by positivity)]
-      nlinarith
-    have h2 : η * t * (t + 1) ≤ ε ^ 3 * t ^ 2 / (2 * n ^ 2) :=
-      calc η * t * (t + 1) ≤ η * t * (2 * t) := by gcongr; linarith
-        _ = _ := by rw [hη]; field_simp; ring
-    have ha_sq : ε * a ^ 2 = 2 * (ε ^ 3 * t ^ 2 / (2 * n ^ 2)) := by rw [ha]; field_simp
-    linarith
-  -- Chebyshev
-  have hS (k : Fin t → D) : visitSum G f u k = (G.visits u v k : ℝ) - t / n := by
-    simp [visitSum, f, sum_sub_distrib, sum_boole, visits, div_eq_mul_inv]
-  have hgood (k : Fin t → D) (hk : |visitSum G f u k| ≤ a) :
-      (G.visits u v k : ℝ) ∈ Set.Icc ((1 - ε) * t / n) ((1 + ε) * t / n) := by
-    rw [hS, abs_le] at hk
-    rw [sub_mul, one_mul, sub_div, add_mul, one_mul, add_div, ← ha]
+    refine (expect_visitSum_sq_le f hf1 _ hM t u).trans <|
+      (sum_le_card_nsmul _ _ ((3 + 2 * N₀) + 2 * η * t) fun s hs => by
+        nlinarith only [show (s : ℝ) + 1 ≤ t from by exact_mod_cast mem_range.mp hs,
+          show 0 ≤ η by positivity]).trans ?_
+    have htT : 2 * n ^ 2 * (3 + 2 * N₀) ≤ t * ε ^ 3 := (div_le_iff₀ (by positivity)).mp <|
+      (Nat.le_ceil _).trans (by exact_mod_cast le_trans (Nat.le_succ _) ht)
+    rw [card_range, nsmul_eq_mul, ha, hη]
+    field_simp
+    nlinarith only [htT, ht0]
+  have hbad := (Fintype.mul_dens_filter_le_expect
+    (fun k : Fin t → D => sq_nonneg (visitSum G f u k)) (a ^ 2)).trans hq'
+  rw [nnratCast_dens, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, mul_div_assoc',
+    div_le_iff₀ (by positivity)] at hbad
+  have hbad' := le_of_mul_le_mul_left
+    (hbad.trans_eq ((mul_assoc _ _ _).trans (mul_left_comm _ _ _))) (by positivity : 0 < a ^ 2)
+  have htot : Fintype.card D ^ t ≤ #{k : Fin t → D | a ^ 2 ≤ visitSum G f u k ^ 2} +
+      #{k : Fin t → D | (G.visits u v k : ℝ) ∈ Set.Icc ((1 - ε) * t / n) ((1 + ε) * t / n)} := by
+    rw [show Fintype.card D ^ t = #{k : Fin t → D | a ^ 2 ≤ visitSum G f u k ^ 2} +
+        #{k : Fin t → D | ¬ a ^ 2 ≤ visitSum G f u k ^ 2} by
+      rw [card_filter_add_card_filter_not, card_univ, Fintype.card_fun, Fintype.card_fin]]
+    refine Nat.add_le_add_left (card_le_card fun k hk => ?_) _
+    have habs := abs_le.mp (abs_le_of_sq_le_sq (not_le.mp (mem_filter.mp hk).right).le
+      (by positivity : 0 ≤ a))
+    simp only [visitSum, f, sum_sub_distrib, sum_boole, sum_const, card_range,
+      nsmul_eq_mul, mul_one_div] at habs
+    simp only [mem_filter, mem_univ, true_and, Set.mem_Icc, visits, sub_mul, add_mul, one_mul,
+      sub_div, add_div, ← ha]
     exact ⟨by linarith, by linarith⟩
-  -- Chebyshev: Markov's inequality for `S²` at level `a²`
-  have hcard : (Fintype.card (Fin t → D) : ℝ) = (Fintype.card D : ℝ) ^ t := by simp
-  have hd : (0 : ℝ) < (Fintype.card D : ℝ) ^ t := by positivity
-  have hbad : (#{k : Fin t → D | a ^ 2 ≤ visitSum G f u k ^ 2} : ℝ) ≤
-      ε * (Fintype.card D : ℝ) ^ t := by
-    have h := (Fintype.mul_dens_filter_le_expect
-      (fun k : Fin t → D => sq_nonneg (visitSum G f u k)) (a ^ 2)).trans hq'
-    rw [dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, hcard,
-      mul_div_assoc', div_le_iff₀ hd] at h
-    exact le_of_mul_le_mul_left (h.trans_eq (by ring)) (sq_pos_of_pos ha0)
-  have hsplit' : (#{k : Fin t → D | ¬ a ^ 2 ≤ visitSum G f u k ^ 2} : ℝ) +
-      #{k : Fin t → D | a ^ 2 ≤ visitSum G f u k ^ 2} = (Fintype.card D : ℝ) ^ t := by
-    rw [← hcard, ← card_univ, add_comm, ← Nat.cast_add, card_filter_add_card_filter_not]
-  have hmono : #{k : Fin t → D | ¬ a ^ 2 ≤ visitSum G f u k ^ 2} ≤
-      #{k : Fin t → D | (G.visits u v k : ℝ) ∈ Set.Icc ((1 - ε) * t / n) ((1 + ε) * t / n)} :=
-    card_le_card fun k hk => by
-      simp only [mem_filter, mem_univ, true_and, not_le] at hk ⊢
-      exact hgood k (abs_le_of_sq_le_sq hk.le ha0.le)
   cast_linarith
 
 /-- **Arora–Barak, Exercise 7.9(b)(ii)**, in the source's form: for every `u`, `v` and `ε > 0`
