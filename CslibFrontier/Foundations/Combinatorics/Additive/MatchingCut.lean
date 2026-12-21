@@ -23,8 +23,14 @@ This module proves the combinatorial hypercube-like matching-cut inequality of G
 Schulman, and Trevisan ([GoldreichKarloffSchulmanTrevisan2006]) and its additive `𝔽₂`-span
 dimension corollary:
 
+* `Cslib.Combinatorics.Additive.binary_entropy_ineq`,
+  `Cslib.Combinatorics.Additive.entropy_drop_ge_two_mul`: binary entropy inequality
+  `s + (1 / 2) * s * log₂ s + (1 / 2) * (N - s) * log₂ (N - s) ≤ (1 / 2) * N * log₂ N` for
+  `0 ≤ s ≤ N / 2` and its multi-way partition generalization.
 * `Cslib.Combinatorics.Additive.IsSym2Matching`: a finite set of non-diagonal vertex-disjoint
-  unordered pairs.
+  unordered pairs, together with basic cardinality helpers `IsSym2Matching.subset`,
+  `card_le_card_of_isSym2Matching_of_exists_mem`, `two_mul_card_le_of_isSym2Matching`, and
+  `card_add_card_le_of_isSym2Matching_not_subset`.
 * `Cslib.Combinatorics.Additive.gkst_matching_cut_finset`,
   `Cslib.Combinatorics.Additive.gkst_matching_cut`: if `M_i` are matchings on a finite vertex set
   `V` and `φ_j : V → ZMod 2` satisfy `φ_j u + φ_j v = δ_{i, j}` on every edge `s(u, v) ∈ M_i`,
@@ -53,7 +59,7 @@ namespace Cslib.Combinatorics.Additive
 
 /-- Binary entropy inequality: for `0 ≤ s ≤ N / 2`,
 `s + (1 / 2) * s * log₂ s + (1 / 2) * (N - s) * log₂ (N - s) ≤ (1 / 2) * N * log₂ N`. -/
-private lemma binary_entropy_ineq (s N : ℝ) (hs0 : 0 ≤ s) (hsN : s ≤ N / 2) :
+theorem binary_entropy_ineq (s N : ℝ) (hs0 : 0 ≤ s) (hsN : s ≤ N / 2) :
     s + (1 / 2 : ℝ) * s * Real.logb 2 s + (1 / 2 : ℝ) * (N - s) * Real.logb 2 (N - s) ≤
       (1 / 2 : ℝ) * N * Real.logb 2 N := by
   rcases hs0.eq_or_lt with rfl | hs_pos
@@ -79,6 +85,59 @@ private lemma binary_entropy_ineq (s N : ℝ) (hs0 : 0 ≤ s) (hsN : s ≤ N / 2
       _ ≤ N * Real.log N := by linarith
       _ = _ := by field_simp
 
+/-- Multi-way binary entropy drop: if `0 ≤ a i` for `i ∈ s`, `2 * m ≤ ∑ i ∈ s, a i`, and
+`m ≤ (∑ j ∈ s, a j) - a i` for every `i ∈ s`, then
+`2 * m + ∑ i ∈ s, a i * log₂ (a i) ≤ (∑ i ∈ s, a i) * log₂ (∑ i ∈ s, a i)`. -/
+theorem entropy_drop_ge_two_mul {ι : Type*}
+    (s : Finset ι) (a : ι → ℝ) (ha : ∀ i ∈ s, 0 ≤ a i) {m : ℝ}
+    (hm1 : 2 * m ≤ ∑ i ∈ s, a i) (hm2 : ∀ i ∈ s, m ≤ (∑ j ∈ s, a j) - a i) :
+    2 * m + ∑ i ∈ s, a i * Real.logb 2 (a i) ≤ (∑ i ∈ s, a i) * Real.logb 2 (∑ i ∈ s, a i) := by
+  classical
+  set A : ℝ := ∑ i ∈ s, a i
+  rcases (Finset.sum_nonneg ha).eq_or_lt with hA0 | hA_pos
+  · have ha0 := (Finset.sum_eq_zero_iff_of_nonneg ha).mp hA0.symm
+    rw [Finset.sum_eq_zero fun i hi => by rw [ha0 i hi, zero_mul], show A = 0 from hA0.symm,
+      zero_mul, add_zero]
+    linarith
+  have hs : s.Nonempty := by
+    by_contra h
+    rw [Finset.not_nonempty_iff_eq_empty.mp h, Finset.sum_empty] at hA_pos
+    exact lt_irrefl 0 hA_pos
+  obtain ⟨i_max, hi_mem, hi_max⟩ := Finset.exists_max_image s a hs
+  by_cases hhalf : a i_max ≤ A / 2
+  · have hsum_le : ∑ i ∈ s, a i * Real.logb 2 (a i) ≤ ∑ i ∈ s, a i * (Real.logb 2 A - 1) :=
+      Finset.sum_le_sum fun i hi => by
+        rcases (ha i hi).eq_or_lt with h0 | hpos
+        · simp only [← h0, zero_mul, le_refl]
+        · refine mul_le_mul_of_nonneg_left ?_ hpos.le
+          have hmono : Real.logb 2 (a i) ≤ Real.logb 2 (A / 2) :=
+            Real.logb_le_logb_of_le (by norm_num) hpos ((hi_max i hi).trans hhalf)
+          rwa [Real.logb_div hA_pos.ne' two_ne_zero, Real.logb_self_eq_one (by norm_num)] at hmono
+    rw [← Finset.sum_mul] at hsum_le
+    linarith
+  · set t : ℝ := A - a i_max
+    have ht_eq : t = ∑ i ∈ s.erase i_max, a i := by
+      linarith [Finset.sum_erase_add s a hi_mem]
+    have hrest : ∑ i ∈ s.erase i_max, a i * Real.logb 2 (a i) ≤ t * Real.logb 2 t := by
+      have hterm : ∑ i ∈ s.erase i_max, a i * Real.logb 2 (a i) ≤
+          ∑ i ∈ s.erase i_max, a i * Real.logb 2 t :=
+        Finset.sum_le_sum fun i hi => by
+          rcases (ha i (Finset.mem_of_mem_erase hi)).eq_or_lt with h0 | hpos
+          · simp only [← h0, zero_mul, le_refl]
+          · exact mul_le_mul_of_nonneg_left
+              (Real.logb_le_logb_of_le (by norm_num) hpos
+                (ht_eq ▸ Finset.single_le_sum (fun j hj => ha j (Finset.mem_of_mem_erase hj)) hi))
+              hpos.le
+      rwa [← Finset.sum_mul, ← ht_eq] at hterm
+    have hsplit := (Finset.sum_erase_add s (fun i => a i * Real.logb 2 (a i)) hi_mem).symm
+    have hbin := binary_entropy_ineq t A
+      (ht_eq ▸ Finset.sum_nonneg fun i hi => ha i (Finset.mem_of_mem_erase hi)) (by linarith)
+    have hAt : A - t = a i_max := by
+      simp only [t]
+      ring
+    rw [hAt] at hbin
+    linarith [hm2 i_max hi_mem]
+
 /-- Nonnegativity of `(1 / 2) * n * log₂ n` for every natural number `n`. -/
 private lemma nat_mul_logb_two_nonneg (n : ℕ) :
     0 ≤ (1 / 2 : ℝ) * (n : ℝ) * Real.logb 2 (n : ℝ) := by
@@ -95,12 +154,13 @@ non-diagonal (connects two distinct vertices) and distinct edges share no vertex
   (∀ e ∈ M, ¬ e.IsDiag) ∧
     ∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁ ≠ e₂ → ∀ v : V, ¬ (v ∈ e₁ ∧ v ∈ e₂)
 
-private lemma IsSym2Matching.subset {V : Type*} {M : Finset (Sym2 V)} (M' : Finset (Sym2 V))
+/-- Any subset of a matching is a matching. -/
+theorem IsSym2Matching.subset {V : Type*} {M : Finset (Sym2 V)} (M' : Finset (Sym2 V))
     (hM : IsSym2Matching M) (hsub : M' ⊆ M) : IsSym2Matching M' :=
   ⟨fun e he => hM.1 e (hsub he), fun e₁ he₁ e₂ he₂ => hM.2 e₁ (hsub he₁) e₂ (hsub he₂)⟩
 
 /-- If every edge of a matching `M` contains at least one vertex in `T`, then `|M| ≤ |T|`. -/
-private lemma card_le_card_of_isSym2Matching_of_exists_mem {V : Type*} (M : Finset (Sym2 V))
+theorem card_le_card_of_isSym2Matching_of_exists_mem {V : Type*} (M : Finset (Sym2 V))
     (T : Finset V) (hM : IsSym2Matching M) (hT : ∀ e ∈ M, ∃ v ∈ e, v ∈ T) :
     M.card ≤ T.card := by
   simpa only [Fintype.card_coe] using Fintype.card_le_of_injective
@@ -111,6 +171,38 @@ private lemma card_le_card_of_isSym2Matching_of_exists_mem {V : Type*} (M : Fins
         congrArg Subtype.val hf
       exact hM.2 e₁.val e₁.property e₂.val e₂.property (Subtype.coe_ne_coe.mpr hne) _
         ⟨(hT e₁.val e₁.property).choose_spec.1, hv.symm ▸ (hT e₂.val e₂.property).choose_spec.1⟩
+
+/-- Every matching `M` supported on a finite vertex set `S` satisfies `2 * |M| ≤ |S|`. -/
+theorem two_mul_card_le_of_isSym2Matching {V : Type*} {M : Finset (Sym2 V)} {S : Finset V}
+    (hM : IsSym2Matching M) (hMS : ∀ e ∈ M, ∀ v ∈ e, v ∈ S) : 2 * M.card ≤ S.card := by
+  classical
+  have hdisj : Set.PairwiseDisjoint (M : Set (Sym2 V)) Sym2.toFinset :=
+    fun e₁ he₁ e₂ he₂ hne => Finset.disjoint_left.mpr fun v hv₁ hv₂ =>
+      hM.2 e₁ he₁ e₂ he₂ hne v ⟨Sym2.mem_toFinset.mp hv₁, Sym2.mem_toFinset.mp hv₂⟩
+  have hsub : M.biUnion Sym2.toFinset ⊆ S := fun v hv => by
+    rcases Finset.mem_biUnion.mp hv with ⟨e, he, hve⟩
+    exact hMS e he v (Sym2.mem_toFinset.mp hve)
+  have htwo : ∑ e ∈ M, e.toFinset.card = 2 * M.card := by
+    rw [Finset.sum_congr rfl fun e he => Sym2.card_toFinset_of_not_isDiag e (hM.1 e he),
+      Finset.sum_const, smul_eq_mul, mul_comm]
+  rw [← htwo, ← Finset.card_biUnion hdisj]
+  exact Finset.card_le_card hsub
+
+/-- If `M` is a matching supported on `S`, `T ⊆ S`, and no edge of `M` lies wholly inside `T`,
+then `|M| + |T| ≤ |S|`. -/
+theorem card_add_card_le_of_isSym2Matching_not_subset {V : Type*}
+    {M : Finset (Sym2 V)} {S T : Finset V} (hTS : T ⊆ S)
+    (hM : IsSym2Matching M) (hMS : ∀ e ∈ M, ∀ v ∈ e, v ∈ S)
+    (hno : ∀ e ∈ M, ¬ (∀ v ∈ e, v ∈ T)) : M.card + T.card ≤ S.card := by
+  classical
+  have hle : M.card ≤ (S \ T).card :=
+    card_le_card_of_isSym2Matching_of_exists_mem M (S \ T) hM fun e he => by
+      have h1 := hno e he
+      push Not at h1
+      rcases h1 with ⟨v, hve, hvT⟩
+      exact ⟨v, hve, Finset.mem_sdiff.mpr ⟨hMS e he v hve, hvT⟩⟩
+  have hcard := Finset.card_sdiff_add_card_eq_card hTS
+  omega
 
 /-- A `ZMod 2`-valued function partitions a finite set `S` into its `0`- and `1`-fibers. -/
 private lemma cut_partition_card_add {V : Type*} (S : Finset V) (f : V → ZMod 2) :
