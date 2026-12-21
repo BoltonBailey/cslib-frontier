@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Testing
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Lifting
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.DummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.DummyQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 
 /-!
-# Quantum replacement from a child dummy comparison
+# Computational quantum composition with one authenticated setup
 
 The caller and the child reserve disjoint positions in one authenticated setup.
 Replacing the child can change the network. Both deployments expose the same
@@ -24,19 +25,37 @@ of polynomial-length auxiliary words.
 
 ## Main definitions
 
+* `childProfile` requires a polynomial state threshold on the child adversary and simulator.
 * `CallerFamily.deploy` connects the caller to a child on the chosen network.
 
 ## Main results
 
-* `CallerFamily.compose_dummy` gives computational emulation against every admitted
-  outer adversary. It requires one certified child simulator that works for every
-  admitted test against the child dummy. The caller supplies this simulator directly.
+* `CallerFamily.compose_dummy` takes one certified simulator that works for every
+  admitted test against the child dummy.
+* `CallerFamily.compose` selects that simulator from child emulation. It concludes
+  emulation against every admitted outer adversary. Neither outer profile imposes
+  the state threshold, so the conclusion alone does not justify another level of nesting.
 -/
 
 public noncomputable section
-namespace Cslib.Crypto.Protocols.UC.Quantum.LiveQPT.CallerFamily
+namespace Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 
 open Cslib.Quantum Turing.MultiTapeTM DepWordInterface Computational
+
+/-- Keep the testers of `Global.Profile.all`. Require a strict-QPT certificate
+whose state encoding admits a polynomial threshold. Each supported transition
+stays at or below the threshold or does not increase the encoded state length. -/
+@[expose] def childProfile {n : ℕ} {B : Boundary n} {N : Network}
+    (d : Global.Deployment n) (w : RoutedPort B N) : Global.Profile d B N where
+  network := w
+  adversary A :=
+    ∃ cert : DepQPTCertificate (Global.Adversary.routed A)
+      (w.words.sum d.port.words) B.control.words (lendSum w.lend d.port.lend) B.control.lend,
+    ∃ size : PPTParam n → ℕ, PolyBounded (fun p => (encPPTParam n p).length) size ∧
+      cert.StateThreshold size
+  tester _ _ _ := True
+
+namespace CallerFamily
 
 variable {n : ℕ} {In Out SubIn SubOut NQ NR Q R Q' R' : Type}
   {d : Global.Deployment n} {E : ∀ k, Set (d.position k)}
@@ -55,10 +74,31 @@ abbrev deploy (b : FixedPort Q' R')
   reg k j := ρ.reg k j ⊕ X.reg k j
   protocol k := Live.deploy (ρ.prog k) (X.protocol k)
 
+variable
+  (hρ : QMachine.IsDepQPTFamily
+    (LE := fun k => Sum.elim (x.wires k) (m.wires k)) ρ.stamped
+    ((DepWordInterface.const (WordInterface.net y.word)).sum d.port.words)
+    (.const (WordInterface.protocol x.word m.word))
+    (lendSum y.lend d.port.lend) (lendSum x.lend m.lend))
+  (hd : ∀ k, Disjoint (d.held k) (E k))
+  (hp : ComputableInPolyTime (fun w => (x.word.queryDecoder.decode w).1)
+    encBits (encFinite (Fin n)))
+  (hn : d.port.words.UniformNormalization) (hc : HasLendCard n d.port.words d.port.card)
+  (bound : ℕ) (hb : ∀ r, ((x.sum (m.sum (y.sum a))).word.reply r).length ≤ bound)
+  {G : Global.Setup d}
+  {X : Global.Family d (y.boundary a) (Network.const a.wires R)}
+  {F : Global.Family d (y.boundary a) (Network.const b.wires R')}
+
+include hρ hd hp hn hc hb
+
 /-- Replace a child given a dummy comparison for a single simulator. The same
 simulator must work for every corruption set, admitted tester and auxiliary input.
 Its strict-QPT certificate fixes the state encoding. Each supported successor fits
 the larger of the original encoded length and a polynomial threshold.
+
+The caller is strict QPT with efficient party-index decoding. Its setup
+positions are disjoint from the child's. The certificate gives simulator eligibility
+and both profiles admit the same testers, so a separate `Global.Witness` is unnecessary.
 
 The ideal child port must decode the empty routed reply as rejection. The real
 composite's routed replies have a constant width bound, including tags. External
@@ -68,19 +108,6 @@ uniform normalization and efficient computation of wire counts in unary.
 The conclusion covers all outer adversaries admitted by `Global.Profile.all` on the given
 control presentation. It does not assert that every presentation admits one. -/
 theorem compose_dummy
-    (hρ : QMachine.IsDepQPTFamily
-      (LE := fun k => Sum.elim (x.wires k) (m.wires k)) ρ.stamped
-      ((DepWordInterface.const (WordInterface.net y.word)).sum d.port.words)
-      (.const (WordInterface.protocol x.word m.word))
-      (lendSum y.lend d.port.lend) (lendSum x.lend m.lend))
-    (hd : ∀ k, Disjoint (d.held k) (E k))
-    (hp : ComputableInPolyTime (fun w => (x.word.queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (hn : d.port.words.UniformNormalization) (hc : HasLendCard n d.port.words d.port.card)
-    (bound : ℕ) (hb : ∀ r, ((x.sum (m.sum (y.sum a))).word.reply r).length ≤ bound)
-    {G : Global.Setup d}
-    {X : Global.Family d (y.boundary a) (Network.const a.wires R)}
-    {F : Global.Family d (y.boundary a) (Network.const b.wires R')}
     {D : Global.Adversary d (y.boundary a) (Network.const b.wires R')}
     (child : ∀ C Z, (Global.Profile.all (y.routed a a)).Tests
       (Global.dummyAdversary (y.routed a a)) C Z →
@@ -125,5 +152,34 @@ theorem compose_dummy
     rw [Polynomial.eval_C]
     exact hb v
 
-end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT.CallerFamily
+/-- Replace one child using emulation under `childProfile`. Efficient unary wire
+counts on the real routed child port suffice to admit the dummy, whose encoded
+state has length zero. The same caller, setup, decoding and reply bounds as in
+`compose_dummy` suffice for the outer emulation under `Global.Profile.all`. -/
+theorem compose
+    (hw : HasLendCard n (.const (WordInterface.net (y.sum a).word)) (y.sum a).count)
+    (child : Global.EmulatesOn G (childProfile d (y.routed a a))
+      (childProfile d (y.routed a b)) X F)
+    (hz : (y.sum b).word.replyDecoder.decode [] = .inl none)
+    (p : Polynomial ℕ) (hcontrol : ∀ k q r, (w.words.reply k q r).length ≤ p.eval k) :
+    let real := m.sum (y.sum a)
+    let ideal := m.sum (y.sum b)
+    Global.EmulatesOn (d := reserve d E) G
+      (Global.Profile.all
+        (RoutedPort.withControl (L := u.lend) x.word x.lend w real.word real.lend))
+      (Global.Profile.all
+        (RoutedPort.withControl (L := u.lend) x.word x.lend w ideal.word ideal.lend))
+      (ρ.deploy u w a X) (ρ.deploy u w b F) := by
+  obtain ⟨dummy, hzero⟩ := Global.exists_dummyCertificate (d := d) (y.routed a a)
+    (UniformNormalization.const (WordInterface.net (y.sum a).word)) hw
+  have threshold : dummy.StateThreshold (fun _ => 0) := by
+    intro param _ _ _ out _
+    exact (hzero param.secParam param.corrupted out.2).le.trans (Nat.zero_le _)
+  obtain ⟨D, hD⟩ := child (Global.dummyAdversary (y.routed a a))
+    ⟨⟨dummy⟩, dummy, fun _ => 0, PolyBounded.const 0, threshold⟩
+  obtain ⟨cert, size, hsize, hs⟩ := hD.eligible.2
+  exact ρ.compose_dummy u w hρ hd hp hn hc bound hb hD.close cert size hsize hs hz p hcontrol
+
+end CallerFamily
+end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end

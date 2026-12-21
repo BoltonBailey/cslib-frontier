@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Replacement
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AbsorbQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AttachQPT
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.DummyQPT
@@ -964,6 +965,20 @@ example : profile.Eligible (Global.compSim (w := w) forwarder forwarder) := by
   obtain ⟨cert⟩ := forwarder_eligible.1
   exact forwarder_eligible.attach (.const (.net _)) (ComputableInPolyTime.const 0)
     cert (fun _ => 0) (PolyBounded.const 0) (fun _ _ _ _ _ _ => le_max_right _ _) forwarder_replies
+
+-- The setup forwarder meets the child threshold at zero. The original
+-- input-dependent one-qubit tester still witnesses admission.
+example (C : Corruptions 1) :
+    ∃ S, Global.Witness setup (LiveQPT.childProfile deployment w)
+      (LiveQPT.childProfile deployment w) family family forwarder S ∧
+      (LiveQPT.childProfile deployment w).Tests S C (reader C) := by
+  obtain ⟨cert⟩ := forwarder_eligible.1
+  have he : (LiveQPT.childProfile deployment w).Eligible forwarder :=
+    ⟨⟨cert⟩, cert, fun _ => 0, PolyBounded.const 0, fun _ _ _ _ _ _ => le_max_right _ _⟩
+  refine ⟨forwarder, ⟨he, fun _ _ h => h, ?_⟩, reader_tests C⟩
+  intro _ _ _ _ _
+  simp only [Game.advantage_self]
+  exact negligible_zero
 
 end AuthenticatedBit
 end
