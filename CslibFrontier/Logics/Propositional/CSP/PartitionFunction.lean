@@ -11,9 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Powerset
 import CslibFrontier.Foundations.Data.List.Boole
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.Fintype.BigOperators
 
@@ -82,28 +80,24 @@ assignments `σ` of the variables occurring in `F` (extended by `default` elsewh
 theorem map_partitionFunction {R S : Type*} [Semiring R] [Semiring S] (f : R →+* S)
     (wt : Rel → List D → R) (F : CSP Rel V) :
     f (F.partitionFunction wt) = F.partitionFunction (fun r w => f (wt r w)) := by
-  simp only [partitionFunction, map_sum]
-  exact Finset.sum_congr rfl fun σ _ => map_weight f.toMonoidHom wt F _
+  simp only [partitionFunction, map_sum, weight, map_list_prod, List.map_map, Function.comp_def]
 
 /-- **With `0/1` weights the partition function is the model count** of the relation
 semantics. -/
 theorem partitionFunction_boole (sem : Rel → List D → Bool) (F : CSP Rel V) :
     F.partitionFunction (fun R w => if sem R w then 1 else 0) = F.modelCount sem := by
-  rw [partitionFunction, modelCount, modelCountOn, Finset.card_filter]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  rw [weight, List.prod_map_boole]
-  exact if_congr List.all_eq_true.symm rfl rfl
+  simp [partitionFunction, modelCount, modelCountOn, Finset.card_filter, weight,
+    List.prod_map_boole, CSP.eval, Constraint.eval, List.all_eq_true]
 
 /-- The partition function is at most the number of assignments times the product of the
 local bounds, which may vary with the relation symbol. -/
 theorem partitionFunction_le_prod {wt : Rel → List D → ℕ} {F : CSP Rel V} {b : Rel → ℕ}
     (hb : ∀ c ∈ F, ∀ w : List D, w.length = c.scope.length → wt c.rel w ≤ b c.rel) :
     F.partitionFunction wt ≤ Fintype.card D ^ F.numVars * (F.map fun c => b c.rel).prod := by
-  rw [partitionFunction]
-  refine (Finset.sum_le_card_nsmul _ _ (F.map fun c => b c.rel).prod fun σ _ => ?_).trans_eq ?_
-  · rw [weight]
-    exact List.prod_le_prod fun c hc => hb c hc _ (List.length_map _)
-  · rw [Finset.card_univ, Fintype.card_fun, Fintype.card_coe, numVars, nsmul_eq_mul, Nat.cast_id]
+  refine (Finset.sum_le_card_nsmul _ _ _ fun _ _ =>
+    List.prod_le_prod fun c hc => hb c hc _ (List.length_map _)).trans_eq ?_
+  simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_coe, numVars, nsmul_eq_mul,
+    Nat.cast_id]
 
 /-- **The partition function is at most `|D| ^ n * W ^ m`** when every weight at a local
 assignment of the right length is at most `W`. -/
@@ -118,39 +112,23 @@ weighs zero at every local assignment of the right length, every assignment weig
 theorem partitionFunction_eq_zero_of_mem {wt : Rel → List D → ℕ} {F : CSP Rel V}
     {c : Constraint Rel V} (hc : c ∈ F)
     (h0 : ∀ w : List D, w.length = c.scope.length → wt c.rel w = 0) :
-    F.partitionFunction wt = 0 := by
-  exact Finset.sum_eq_zero fun σ _ =>
-    List.prod_eq_zero (List.mem_map.mpr ⟨c, hc, h0 _ (List.length_map _)⟩)
+    F.partitionFunction wt = 0 :=
+  Finset.sum_eq_zero fun _ _ =>
+    List.prod_eq_zero <| List.mem_map.mpr ⟨c, hc, h0 _ (List.length_map _)⟩
 
 /-- **Boolean partition functions as sums over sets of true variables**: an assignment of the
 occurring variables to `Bool` is the set of variables it makes `true`. -/
 theorem partitionFunction_eq_sum_powerset (wt : Rel → List Bool → ℕ) (F : CSP Rel V) :
     F.partitionFunction wt =
       ∑ S ∈ F.vars.toFinset.powerset, F.weight wt fun v => decide (v ∈ S) := by
-  set X := F.vars.toFinset
-  have hext : ∀ τ : X → Bool, (fun v => if h : v ∈ X then τ ⟨v, h⟩ else default) =
-      fun v => decide (v ∈ X.filter fun v => if h : v ∈ X then τ ⟨v, h⟩ = true else False) := by
-    intro τ
-    funext v
-    by_cases hv : v ∈ X
-    · simp only [hv, ↓reduceDIte, Finset.mem_filter, true_and, Bool.decide_eq_true]
-    · simp only [hv, ↓reduceDIte, Finset.mem_filter, false_and, decide_false]
-      rfl
-  rw [partitionFunction]
   refine Finset.sum_nbij'
-    (fun τ => X.filter fun v => if h : v ∈ X then τ ⟨v, h⟩ = true else False)
-    (fun S x => decide (x.val ∈ S)) (fun τ _ => Finset.mem_powerset.mpr (Finset.filter_subset _ _))
-    (fun S _ => Finset.mem_univ _) (fun τ _ => ?_) (fun S hS => ?_) (fun τ _ => by rw [hext τ])
-  · funext x
-    have hx : (x : V) ∈ X := x.property
-    simp only [Finset.mem_filter, hx, ↓reduceDIte, true_and, Subtype.coe_eta, Bool.decide_eq_true]
-  · have hS' := Finset.mem_powerset.mp (Finset.mem_coe.mp hS)
-    ext v
-    simp only [Finset.mem_filter]
-    constructor
-    · rintro ⟨hv, h⟩
-      simpa only [hv, ↓reduceDIte, decide_eq_true_eq] using h
-    · intro hv
-      exact ⟨hS' hv, by simpa only [hS' hv, ↓reduceDIte, decide_eq_true_eq] using hv⟩
+    (fun τ => F.vars.toFinset.filter fun v => if h : v ∈ F.vars.toFinset then τ ⟨v, h⟩ else false)
+    (fun S x => decide (x.val ∈ S))
+    (fun _ _ => Finset.mem_powerset.mpr (Finset.filter_subset _ _))
+    (fun _ _ => Finset.mem_univ _)
+    (fun _ _ => funext fun x => by simp [List.mem_toFinset.mp x.property])
+    (fun _ hS => Finset.ext fun _ => by grind)
+    (fun _ _ => congrArg (F.weight wt) <| funext fun v => by
+      by_cases hv : v ∈ F.vars <;> simp [hv, show (default : Bool) = false from rfl])
 
 end Cslib.Logic.PL.CSP

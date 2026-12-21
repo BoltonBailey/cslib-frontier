@@ -78,32 +78,24 @@ theorem length_forbidClause_le (vs : List V) (w : List Bool) :
 /-- Every variable in `forbidClause vs w` belongs to `vs`. -/
 theorem mem_vars_forbidClause {vs : List V} {w : List Bool} {l : Literal V}
     (hl : l ∈ forbidClause vs w) : l.1 ∈ vs := by
-  rcases List.mem_map.mp hl with ⟨⟨v, b⟩, hmem, rfl⟩
+  rcases List.mem_map.mp hl with ⟨⟨_, _⟩, hmem, rfl⟩
   exact (List.of_mem_zip hmem).1
 
 /-- Relabeling `forbidClause vs w` maps `f` over the scope `vs`. -/
 theorem relabel_forbidClause (f : V → W) (vs : List V) (w : List Bool) :
     (forbidClause vs w).relabel f = forbidClause (vs.map f) w := by
-  induction vs generalizing w with
-  | nil => rfl
-  | cons v vs ih =>
-    cases w with
-    | nil => rfl
-    | cons b w => exact congrArg ((f v, !b) :: ·) (ih w)
+  simp [forbidClause, Clause.relabel, List.zip_map_left, Function.comp_def]
 
 /-- `forbidClause vs w` evaluates to `false` under `σ` if and only if `vs.map σ = w` (even when
 `vs` contains repeated variables). -/
 theorem eval_forbidClause (vs : List V) {w : List Bool} (hw : w.length = vs.length)
     (σ : V → Bool) :
     (forbidClause vs w).eval σ = !(vs.map σ == w) := by
-  induction vs generalizing w with
-  | nil => cases w <;> first | rfl | simp at hw
-  | cons v vs ih =>
-    cases w with
-    | nil => simp at hw
-    | cons b w =>
-      rw [forbidClause_cons, Clause.eval, List.any_cons, ← Clause.eval, ih (Nat.succ.inj hw)]
-      cases σ v <;> cases b <;> simp [Literal.eval]
+  match vs, w, hw with
+  | [], [], _ => rfl
+  | v :: vs, b :: w, hw =>
+    rw [forbidClause_cons, Clause.eval_cons, eval_forbidClause vs (Nat.succ.inj hw) σ]
+    cases σ v <;> cases b <;> simp [Literal.eval]
 
 /-- Compile a Boolean constraint `c = ⟨R, vs⟩` to a CNF formula by emitting `forbidClause vs w` for
 every forbidden local assignment `w ∈ BitString.enumList vs.length` with `sem R w = false`. -/
@@ -131,44 +123,37 @@ theorem length_clause_mem_toCNF {sem : Rel → List Bool → Bool} {c : Constrai
 theorem length_clause_mem_toCNFBounded {k : ℕ} {sem : Rel → List Bool → Bool}
     {c : Constraint Rel V} {cl : Clause V} (hcl : cl ∈ toCNFBounded k sem c) :
     cl.length ≤ k := by
-  unfold toCNFBounded at hcl
-  split_ifs at hcl with hc
-  · exact (length_clause_mem_toCNF hcl).trans hc
-  · cases hcl
+  by_cases hc : c.scope.length ≤ k
+  · exact (length_clause_mem_toCNF (by simpa [toCNFBounded, hc] using hcl)).trans hc
+  · simp [toCNFBounded, hc] at hcl
 
 /-- `c.toCNF sem` contains at most `2 ^ c.scope.length` clauses. -/
 theorem length_toCNF_le (sem : Rel → List Bool → Bool) (c : Constraint Rel V) :
     (toCNF sem c).length ≤ 2 ^ c.scope.length := by
-  simp only [toCNF, List.length_map]
-  exact (List.length_filter_le _ _).trans (by rw [BitString.length_enumList])
+  simpa [toCNF] using (List.length_filter_le _ _).trans_eq (BitString.length_enumList _)
 
 /-- Every variable occurring in `c.toCNF sem` belongs to the constraint scope `c.scope`. -/
 theorem mem_vars_toCNF {sem : Rel → List Bool → Bool} {c : Constraint Rel V} {v : V}
     (hv : v ∈ (toCNF sem c).vars) : v ∈ c.scope := by
   simp only [CNF.vars, toCNF, List.mem_map, List.mem_flatten] at hv
-  rcases hv with ⟨l, ⟨_, ⟨w, _, rfl⟩, hl⟩, rfl⟩
+  rcases hv with ⟨_, ⟨_, ⟨_, _, rfl⟩, hl⟩, rfl⟩
   exact mem_vars_forbidClause hl
 
 /-- Every variable occurring in `c.toCNFBounded k sem` belongs to the constraint scope `c.scope`. -/
 theorem mem_vars_toCNFBounded {k : ℕ} {sem : Rel → List Bool → Bool} {c : Constraint Rel V}
     {v : V} (hv : v ∈ (toCNFBounded k sem c).vars) : v ∈ c.scope := by
-  unfold toCNFBounded at hv
-  split_ifs at hv
-  · exact mem_vars_toCNF hv
-  · simp [CNF.vars] at hv
+  grind [toCNFBounded, CNF.vars, mem_vars_toCNF]
 
 /-- Relabeling commutes with `Constraint.toCNF`. -/
 theorem relabel_toCNF (sem : Rel → List Bool → Bool) (f : V → W) (c : Constraint Rel V) :
     (toCNF sem c).relabel f = toCNF sem (relabel f c) := by
-  simp only [toCNF, relabel, CNF.relabel, List.length_map, List.map_map, Function.comp_def,
-    relabel_forbidClause]
+  simp [toCNF, relabel, CNF.relabel, Function.comp_def, relabel_forbidClause]
 
 /-- Relabeling commutes with `Constraint.toCNFBounded`. -/
 theorem relabel_toCNFBounded (k : ℕ) (sem : Rel → List Bool → Bool) (f : V → W)
     (c : Constraint Rel V) :
     (toCNFBounded k sem c).relabel f = toCNFBounded k sem (relabel f c) := by
-  simp only [toCNFBounded, relabel, List.length_map]
-  split_ifs <;> first | exact relabel_toCNF sem f c | rfl
+  grind [toCNFBounded, relabel, CNF.relabel, relabel_toCNF]
 
 /-- The forbidden-assignment CNF compilation of a constraint has the exact same truth value under
 every assignment `σ : V → Bool` as the constraint itself. -/
@@ -177,15 +162,13 @@ theorem eval_toCNF (sem : Rel → List Bool → Bool) (c : Constraint Rel V) (σ
     (toCNF sem c).eval σ = eval sem σ c := by
   rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff]
   simp only [toCNF, List.mem_map, List.mem_filter, BitString.mem_enumList, Bool.not_eq_true']
-  constructor
-  · intro h
-    by_contra hfalse
-    have hcl := h _ ⟨c.scope.map σ, ⟨List.length_map _, Bool.eq_false_iff.mpr hfalse⟩, rfl⟩
-    simp [eval_forbidClause c.scope (List.length_map σ) σ] at hcl
+  refine ⟨fun h => by_contra fun hf => ?_, ?_⟩
+  · simpa [eval_forbidClause c.scope (List.length_map σ) σ] using
+      h _ ⟨c.scope.map σ, ⟨List.length_map σ, Bool.eq_false_iff.mpr hf⟩, rfl⟩
   · rintro h _ ⟨w, ⟨hw, hsem⟩, rfl⟩
-    rw [eval_forbidClause c.scope hw σ, Bool.not_eq_true', beq_eq_false_iff_ne]
-    rintro heq
-    exact absurd h (by simp [eval, heq, hsem])
+    simp only [eval_forbidClause c.scope hw σ, Bool.not_eq_true', beq_eq_false_iff_ne]
+    rintro rfl
+    simp [eval, hsem] at h
 
 end Constraint
 
@@ -212,64 +195,58 @@ theorem toCNFBounded_eq_toCNF {k : ℕ} {sem : Rel → List Bool → Bool} {F : 
 theorem length_clause_mem_toCNFBounded {k : ℕ} {sem : Rel → List Bool → Bool} {F : CSP Rel V}
     {cl : Clause V} (hcl : cl ∈ F.toCNFBounded k sem) :
     cl.length ≤ k := by
-  rcases List.mem_flatMap.mp hcl with ⟨c, _, hcl'⟩
+  rcases List.mem_flatMap.mp hcl with ⟨_, _, hcl'⟩
   exact Constraint.length_clause_mem_toCNFBounded hcl'
 
 /-- When all constraint scopes in `F` have length `≤ k`, every clause in `F.toCNF sem` has length
 at most `k`. -/
 theorem length_clause_mem_toCNF {k : ℕ} {sem : Rel → List Bool → Bool} {F : CSP Rel V}
     (hF : ∀ c ∈ F, c.scope.length ≤ k) {cl : Clause V} (hcl : cl ∈ F.toCNF sem) :
-    cl.length ≤ k := by
-  rw [← toCNFBounded_eq_toCNF hF] at hcl
-  exact length_clause_mem_toCNFBounded hcl
+    cl.length ≤ k :=
+  length_clause_mem_toCNFBounded (toCNFBounded_eq_toCNF hF ▸ hcl)
 
 /-- When all constraint scopes in `F` have length `≤ k`, `F.toCNF sem` has at most
 `2 ^ k * F.length` clauses. -/
 theorem length_toCNF_le {k : ℕ} (sem : Rel → List Bool → Bool) {F : CSP Rel V}
     (hF : ∀ c ∈ F, c.scope.length ≤ k) :
     (F.toCNF sem).length ≤ 2 ^ k * F.length := by
-  rw [Nat.mul_comm]
-  exact List.length_flatMap_le fun c hc =>
-    (Constraint.length_toCNF_le sem c).trans (Nat.pow_le_pow_right (by decide) (hF c hc))
+  simpa only [toCNF, Nat.mul_comm] using List.length_flatMap_le fun c hc =>
+    (Constraint.length_toCNF_le sem c).trans (Nat.pow_le_pow_right two_pos (hF c hc))
 
 /-- Every variable occurring in `F.toCNF sem` occurs in `F.vars`. -/
 theorem mem_vars_toCNF {sem : Rel → List Bool → Bool} {F : CSP Rel V} {v : V}
     (hv : v ∈ (F.toCNF sem).vars) : v ∈ F.vars := by
   simp only [toCNF, CNF.vars, List.mem_map, List.mem_flatten, List.mem_flatMap] at hv
   rcases hv with ⟨l, ⟨cl, ⟨c, hc, hcl⟩, hl⟩, rfl⟩
-  refine List.mem_flatMap.mpr ⟨c, hc, Constraint.mem_vars_toCNF (sem := sem) ?_⟩
-  exact List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨cl, hcl, hl⟩, rfl⟩
+  exact List.mem_flatMap.mpr ⟨c, hc, Constraint.mem_vars_toCNF (sem := sem)
+    (List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨cl, hcl, hl⟩, rfl⟩)⟩
 
 /-- Every variable occurring in `F.toCNFBounded k sem` occurs in `F.vars`. -/
 theorem mem_vars_toCNFBounded {k : ℕ} {sem : Rel → List Bool → Bool} {F : CSP Rel V} {v : V}
     (hv : v ∈ (F.toCNFBounded k sem).vars) : v ∈ F.vars := by
   simp only [toCNFBounded, CNF.vars, List.mem_map, List.mem_flatten, List.mem_flatMap] at hv
   rcases hv with ⟨l, ⟨cl, ⟨c, hc, hcl⟩, hl⟩, rfl⟩
-  refine List.mem_flatMap.mpr ⟨c, hc, Constraint.mem_vars_toCNFBounded (k := k) (sem := sem) ?_⟩
-  exact List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨cl, hcl, hl⟩, rfl⟩
+  exact List.mem_flatMap.mpr ⟨c, hc, Constraint.mem_vars_toCNFBounded (k := k) (sem := sem)
+    (List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨cl, hcl, hl⟩, rfl⟩)⟩
 
 /-- Relabeling commutes with `CSP.toCNF`. -/
 theorem relabel_toCNF (sem : Rel → List Bool → Bool) (f : V → W) (F : CSP Rel V) :
     (F.toCNF sem).relabel f = (F.relabel f).toCNF sem := by
-  simp only [toCNF, relabel, CNF.relabel, List.map_flatMap, List.flatMap_map]
-  exact List.flatMap_congr fun c _ => Constraint.relabel_toCNF sem f c
+  simpa [toCNF, relabel, CNF.relabel, List.map_flatMap, List.flatMap_map] using
+    List.flatMap_congr fun c _ => Constraint.relabel_toCNF sem f c
 
 /-- Relabeling commutes with `CSP.toCNFBounded`. -/
 theorem relabel_toCNFBounded (k : ℕ) (sem : Rel → List Bool → Bool) (f : V → W) (F : CSP Rel V) :
     (F.toCNFBounded k sem).relabel f = (F.relabel f).toCNFBounded k sem := by
-  simp only [toCNFBounded, relabel, CNF.relabel, List.map_flatMap, List.flatMap_map]
-  exact List.flatMap_congr fun c _ => Constraint.relabel_toCNFBounded k sem f c
+  simpa [toCNFBounded, relabel, CNF.relabel, List.map_flatMap, List.flatMap_map] using
+    List.flatMap_congr fun c _ => Constraint.relabel_toCNFBounded k sem f c
 
 /-- The compiled CNF formula `F.toCNF sem` evaluates identically to `F` under every assignment. -/
 @[simp]
 theorem eval_toCNF (sem : Rel → List Bool → Bool) (F : CSP Rel V) (σ : V → Bool) :
     (F.toCNF sem).eval σ = F.eval sem σ := by
-  induction F with
-  | nil => rfl
-  | cons c F ih =>
-    change ((Constraint.toCNF sem c ++ toCNF sem F).eval σ) =
-      (Constraint.eval sem σ c && eval sem σ F)
-    rw [CNF.eval_append, ih, Constraint.eval_toCNF]
+  rw [Bool.eq_iff_iff]
+  simp [toCNF, CNF.eval_flatMap_eq_true_iff, eval]
 
 /-- `F.toCNF sem` is satisfiable if and only if `F` is satisfiable under `sem`. -/
 @[simp]
@@ -290,18 +267,16 @@ variable set `declared` with multiplicity `1` (no auxiliary variables). -/
 @[simp]
 theorem modelCountOn_toCNF (sem : Rel → List Bool → Bool) (F : CSP Rel V) (declared : Finset V) :
     (F.toCNF sem).modelCountOn declared = F.modelCountOn sem declared := by
-  simp only [CNF.modelCountOn, modelCountOn, eval_toCNF]
-  rfl
+  simp [CNF.modelCountOn, modelCountOn, show (default : Bool) = false from rfl]
 
 /-- If `F` passes `validDeclaredCSP k N`, then `F.toCNFBounded k sem` passes
 `CNF.validDeclaredInput k N`. -/
 theorem validDeclaredInput_toCNFBounded {k N : ℕ} (sem : Rel → List Bool → Bool) {F : CSP Rel ℕ}
     (hv : validDeclaredCSP k N F = true) :
-    CNF.validDeclaredInput k N (F.toCNFBounded k sem) = true := by
-  obtain ⟨_, hsub⟩ := validDeclaredCSP_eq_true_iff.mp hv
-  refine CNF.validDeclaredInput_eq_true_iff.mpr
-    ⟨fun _ hcl => length_clause_mem_toCNFBounded hcl, fun _ hv' =>
-      hsub (List.mem_toFinset.mpr (mem_vars_toCNFBounded (List.mem_toFinset.mp hv')))⟩
+    CNF.validDeclaredInput k N (F.toCNFBounded k sem) = true :=
+  CNF.validDeclaredInput_eq_true_iff.mpr ⟨fun _ => length_clause_mem_toCNFBounded, fun _ hv' =>
+    (validDeclaredCSP_eq_true_iff.mp hv).2
+      (List.mem_toFinset.mpr (mem_vars_toCNFBounded (List.mem_toFinset.mp hv')))⟩
 
 end CSP
 

@@ -43,112 +43,52 @@ variable {Rel V : Type} [DecidableEq V]
 theorem appendDartEquiv_inl (F H : CSP Rel V) (o : F.Occurrence) (side : Bool) :
     appendDartEquiv F H (disjointDartEquiv _ _ (Sum.inl (incidenceDart o side))) =
       incidenceDart (appendOccurrenceEquiv F H (Sum.inl o)) side := by
-  simp only [appendDartEquiv, Equiv.trans_apply, Equiv.symm_apply_apply,
-    Equiv.sumCongr_apply, Sum.map_inl]
-  rw [show (incidenceDartEquiv F).symm (incidenceDart o side) = (o, side) from
-    (incidenceDartEquiv F).symm_apply_apply (o, side)]
-  rfl
+  change appendDartEquiv F H (disjointDartEquiv _ _ (.inl (incidenceDartEquiv F (o, side)))) =
+    incidenceDartEquiv (F ++ H) (_, side)
+  simp [appendDartEquiv, -incidenceDartEquiv_apply]
 
 /-- Right occurrence/end coordinates retain the exact right constraint block shift. -/
 theorem appendDartEquiv_inr (F H : CSP Rel V) (o : H.Occurrence) (side : Bool) :
     appendDartEquiv F H (disjointDartEquiv _ _ (Sum.inr (incidenceDart o side))) =
       incidenceDart (appendOccurrenceEquiv F H (Sum.inr o)) side := by
-  simp only [appendDartEquiv, Equiv.trans_apply, Equiv.symm_apply_apply,
-    Equiv.sumCongr_apply, Sum.map_inr]
-  rw [show (incidenceDartEquiv H).symm (incidenceDart o side) = (o, side) from
-    (incidenceDartEquiv H).symm_apply_apply (o, side)]
-  rfl
-
-omit [DecidableEq V] in
-private theorem append_var_inl (F H : CSP Rel V) (o : F.Occurrence) :
-    (appendOccurrenceEquiv F H (Sum.inl o)).var = o.var :=
-  congrArg OccurrenceRecord.var (record_appendOccurrenceEquiv_inl F H o)
-
-omit [DecidableEq V] in
-private theorem append_var_inr (F H : CSP Rel V) (o : H.Occurrence) :
-    (appendOccurrenceEquiv F H (Sum.inr o)).var = o.var :=
-  congrArg OccurrenceRecord.var (record_appendOccurrenceEquiv_inr F H o)
-
-private theorem appendDartEquiv_vertex_eq_iff_inl_inr (F H : CSP Rel V)
-    (hd : List.Disjoint F.vars H.vars)
-    (a : Dart (incidenceGraph F)) (b : Dart (incidenceGraph H)) :
-    let e := disjointDartEquiv (incidenceGraph F) (incidenceGraph H)
-    (appendDartEquiv F H (e (Sum.inl a))).vertex = (appendDartEquiv F H (e (Sum.inr b))).vertex ↔
-      (e (Sum.inl a)).vertex = (e (Sum.inr b)).vertex := by
-  dsimp only
-  obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv F).surjective a
-  obtain ⟨⟨p, other⟩, rfl⟩ := (incidenceDartEquiv H).surjective b
-  rw [incidenceDartEquiv_apply, incidenceDartEquiv_apply,
-    appendDartEquiv_inl, appendDartEquiv_inr,
-    vertex_disjointDartEquiv_inl, vertex_disjointDartEquiv_inr,
-    vertex_incidenceDart_eq_iff, append_var_inl, append_var_inr]
-  have hc : (appendOccurrenceEquiv F H (Sum.inl o)).constraint ≠
-      (appendOccurrenceEquiv F H (Sum.inr p)).constraint :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (o.constraint.isLt.trans_le (Nat.le_add_right _ _)))
-  have hv : o.var ≠ p.var := fun he => List.disjoint_left.mp hd o.var_mem (he ▸ p.var_mem)
-  change (side = other ∧ if side then
-    (appendOccurrenceEquiv F H (Sum.inl o)).constraint =
-      (appendOccurrenceEquiv F H (Sum.inr p)).constraint
-    else o.var = p.var) ↔
-      2 * (incidenceDart o side).vertex = 2 * (incidenceDart p other).vertex + 1
-  simp only [hc, hv, ite_self, and_false, false_iff]
-  omega
+  change appendDartEquiv F H (disjointDartEquiv _ _ (.inr (incidenceDartEquiv H (o, side)))) =
+    incidenceDartEquiv (F ++ H) (_, side)
+  simp [appendDartEquiv, -incidenceDartEquiv_apply]
 
 /-- Endpoint fibers match precisely when the actual occurring variable supports are disjoint.
 No condition is placed on repetitions inside either body or on its graph degrees. -/
 theorem appendDartEquiv_vertex_eq_iff (F H : CSP Rel V) (hd : List.Disjoint F.vars H.vars)
     (a b : Dart ((incidenceGraph F).disjointUnion (incidenceGraph H))) :
     (appendDartEquiv F H a).vertex = (appendDartEquiv F H b).vertex ↔ a.vertex = b.vertex := by
-  obtain ⟨a, rfl⟩ := (disjointDartEquiv _ _).surjective a
-  obtain ⟨b, rfl⟩ := (disjointDartEquiv _ _).surjective b
-  match a, b with
-  | .inl a, .inl b =>
-    obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv F).surjective a
-    obtain ⟨⟨p, other⟩, rfl⟩ := (incidenceDartEquiv F).surjective b
-    rw [incidenceDartEquiv_apply, incidenceDartEquiv_apply,
-      appendDartEquiv_inl, appendDartEquiv_inl,
-      vertex_disjointDartEquiv_inl, vertex_disjointDartEquiv_inl,
-      vertex_incidenceDart_eq_iff, append_var_inl, append_var_inl]
-    have hc : (appendOccurrenceEquiv F H (Sum.inl o)).constraint =
-        (appendOccurrenceEquiv F H (Sum.inl p)).constraint ↔ o.constraint = p.constraint :=
-      Fin.ext_iff.trans (Fin.ext_iff (a := o.constraint)).symm
-    rw [hc, ← vertex_incidenceDart_eq_iff]
-    exact (Nat.mul_right_inj (by decide : 2 ≠ 0)).symm
-  | .inl a, .inr b => exact appendDartEquiv_vertex_eq_iff_inl_inr F H hd a b
-  | .inr a, .inl b =>
-    exact eq_comm.trans ((appendDartEquiv_vertex_eq_iff_inl_inr F H hd b a).trans eq_comm)
-  | .inr a, .inr b =>
-    obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv H).surjective a
-    obtain ⟨⟨p, other⟩, rfl⟩ := (incidenceDartEquiv H).surjective b
-    rw [incidenceDartEquiv_apply, incidenceDartEquiv_apply,
-      appendDartEquiv_inr, appendDartEquiv_inr,
-      vertex_disjointDartEquiv_inr, vertex_disjointDartEquiv_inr,
-      vertex_incidenceDart_eq_iff, append_var_inr, append_var_inr]
-    have hc : (appendOccurrenceEquiv F H (Sum.inr o)).constraint =
-        (appendOccurrenceEquiv F H (Sum.inr p)).constraint ↔ o.constraint = p.constraint :=
-      Fin.ext_iff.trans (Nat.add_left_cancel_iff.trans (Fin.ext_iff (a := o.constraint)).symm)
-    rw [hc, ← vertex_incidenceDart_eq_iff]
-    exact (Nat.add_right_cancel_iff.trans (Nat.mul_right_inj (by decide : 2 ≠ 0))).symm
+  obtain ⟨a | a, rfl⟩ := (disjointDartEquiv _ _).surjective a <;>
+  obtain ⟨b | b, rfl⟩ := (disjointDartEquiv _ _).surjective b <;>
+  obtain ⟨⟨o, s⟩, rfl⟩ := (incidenceDartEquiv _).surjective a <;>
+  obtain ⟨⟨p, t⟩, rfl⟩ := (incidenceDartEquiv _).surjective b <;>
+  simp only [incidenceDartEquiv_apply, appendDartEquiv_inl, appendDartEquiv_inr,
+    vertex_disjointDartEquiv_inl, vertex_disjointDartEquiv_inr,
+    Nat.add_right_cancel_iff, mul_eq_mul_left_iff, OfNat.ofNat_ne_zero, or_false,
+    vertex_incidenceDart_eq_iff, Fin.ext_iff,
+    show ∀ q : F.Occurrence, (appendOccurrenceEquiv F H (.inl q)).var = q.var from
+      fun q => congrArg OccurrenceRecord.var (record_appendOccurrenceEquiv_inl F H q),
+    show ∀ q : H.Occurrence, (appendOccurrenceEquiv F H (.inr q)).var = q.var from
+      fun q => congrArg OccurrenceRecord.var (record_appendOccurrenceEquiv_inr F H q),
+    show ∀ q : F.Occurrence, (appendOccurrenceEquiv F H (.inl q)).constraint.val = q.constraint.val
+      from fun _ => rfl,
+    show ∀ q : H.Occurrence, (appendOccurrenceEquiv F H (.inr q)).constraint.val =
+      F.length + q.constraint.val from fun _ => rfl,
+    Nat.add_left_cancel_iff]
+  · grind [o.constraint.isLt, p.var_mem, List.disjoint_left.mp hd o.var_mem]
+  · grind [p.constraint.isLt, o.var_mem, List.disjoint_left.mp hd p.var_mem]
 
 /-- Positional concatenation commutes with actual edge reversal. -/
 theorem reverse_appendDartEquiv (F H : CSP Rel V)
     (d : Dart ((incidenceGraph F).disjointUnion (incidenceGraph H))) :
     appendDartEquiv F H d.reverse = (appendDartEquiv F H d).reverse := by
-  obtain ⟨d, rfl⟩ := (disjointDartEquiv _ _).surjective d
-  rw [← reverse_disjointDartEquiv]
-  cases d with
-  | inl d =>
-    obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv F).surjective d
-    simp only [incidenceDartEquiv_apply, Sum.map_inl]
-    change appendDartEquiv F H (disjointDartEquiv _ _ (Sum.inl (incidenceDart o (!side)))) = _
-    rw [appendDartEquiv_inl, appendDartEquiv_inl]
-    rfl
-  | inr d =>
-    obtain ⟨⟨o, side⟩, rfl⟩ := (incidenceDartEquiv H).surjective d
-    simp only [incidenceDartEquiv_apply, Sum.map_inr]
-    change appendDartEquiv F H (disjointDartEquiv _ _ (Sum.inr (incidenceDart o (!side)))) = _
-    rw [appendDartEquiv_inr, appendDartEquiv_inr]
-    rfl
+  obtain ⟨d | d, rfl⟩ := (disjointDartEquiv _ _).surjective d <;>
+    obtain ⟨⟨o, s⟩, rfl⟩ := (incidenceDartEquiv _).surjective d <;>
+    rw [← reverse_disjointDartEquiv, incidenceDartEquiv_apply]
+  · exact (appendDartEquiv_inl F H o !s).trans (congrArg Dart.reverse (appendDartEquiv_inl ..)).symm
+  · exact (appendDartEquiv_inr F H o !s).trans (congrArg Dart.reverse (appendDartEquiv_inr ..)).symm
 
 /-- Append two actual incidence rotations with disjoint occurring variable names. -/
 @[expose] noncomputable def appendRotation (F H : CSP Rel V) (hd : List.Disjoint F.vars H.vars)
@@ -161,11 +101,11 @@ theorem numericalGenusZero_appendRotation (F H : CSP Rel V) (hd : List.Disjoint 
     (r : RotationSystem (incidenceGraph F)) (s : RotationSystem (incidenceGraph H))
     (hr : r.NumericalGenusZero) (hs : s.NumericalGenusZero) :
     (appendRotation F H hd r s).NumericalGenusZero :=
-  (r.disjointUnion s).numericalGenusZero_transport (appendDartEquiv F H)
-    (appendDartEquiv_vertex_eq_iff F H hd) (reverse_appendDartEquiv F H)
+  (r.disjointUnion s).numericalGenusZero_transport _ (appendDartEquiv_vertex_eq_iff F H hd)
+    (reverse_appendDartEquiv F H)
     (endpoints_declared_disjointUnion _ _ (incidenceVertices_declared F)
       (incidenceVertices_declared H))
-    (incidenceVertices_declared (F ++ H)) (r.numericalGenusZero_disjointUnion s
+    (incidenceVertices_declared _) (r.numericalGenusZero_disjointUnion s
       (incidenceVertices_declared F) (incidenceVertices_declared H) hr hs)
 
 /-- Appended successors are exactly the two old source rotations in positional coordinates. -/
@@ -174,8 +114,7 @@ theorem rotate_appendRotation (F H : CSP Rel V) (hd : List.Disjoint F.vars H.var
     (d : Dart (incidenceGraph F) ⊕ Dart (incidenceGraph H)) :
     (appendRotation F H hd r s).rotate (appendDartEquiv F H (disjointDartEquiv _ _ d)) =
       appendDartEquiv F H (disjointDartEquiv _ _ (Sum.map r.rotate s.rotate d)) := by
-  simp only [appendRotation, transport, Equiv.permCongr_apply, Equiv.symm_apply_apply,
-    rotate_disjointUnion]
+  simp [appendRotation, transport, rotate_disjointUnion]
 
 /-- Original clockwise argument order is inherited on both exact constraint blocks. -/
 theorem respectsArgumentOrder_appendRotation (F H : CSP Rel V)
@@ -183,16 +122,11 @@ theorem respectsArgumentOrder_appendRotation (F H : CSP Rel V)
     (s : RotationSystem (incidenceGraph H)) (hr : RespectsArgumentOrder r)
     (hs : RespectsArgumentOrder s) : RespectsArgumentOrder (appendRotation F H hd r s) := by
   intro o
-  obtain ⟨o, rfl⟩ := (appendOccurrenceEquiv F H).surjective o
-  cases o with
-  | inl o =>
-    rw [← appendDartEquiv_inl, rotate_appendRotation, Sum.map_inl, hr o, appendDartEquiv_inl,
-      argumentSuccessor_appendOccurrenceEquiv]
-    rfl
-  | inr o =>
-    rw [← appendDartEquiv_inr, rotate_appendRotation, Sum.map_inr, hs o, appendDartEquiv_inr,
-      argumentSuccessor_appendOccurrenceEquiv]
-    rfl
+  obtain ⟨o | o, rfl⟩ := (appendOccurrenceEquiv F H).surjective o
+  · simpa [← appendDartEquiv_inl, rotate_appendRotation,
+      argumentSuccessor_appendOccurrenceEquiv] using hr o
+  · simpa [← appendDartEquiv_inr, rotate_appendRotation,
+      argumentSuccessor_appendOccurrenceEquiv] using hs o
 
 /-- Full checker acceptance for the actual appended body, derived from its source rotations. -/
 theorem verifyRotationCertificate_appendRotation (F H : CSP Rel V)

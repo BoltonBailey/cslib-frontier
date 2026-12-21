@@ -54,31 +54,21 @@ private theorem card_le_of_certificates [Fintype I] [DecidableEq I]
   choose s hs he using fun x : {x // ¬P x} => hc x.val x.property
   let φ : CNF (Fin (Fintype.card I)) :=
     (univ : Finset {x // ¬P x}).toList.map fun x => (Clause.exclude (s x) x.val).relabel e
-  have hw : ∀ a ∈ φ, a.length ≤ k := by
-    intro a ha
-    obtain ⟨x, _, rfl⟩ := List.mem_map.mp ha
-    simpa only [Clause.length_relabel, Clause.length_exclude] using hs x
   have hall (z : BitString (Fintype.card I)) : φ.eval z = true ↔ P (z ∘ e) := by
     simp only [φ, CNF.eval_map_eq_true_iff, mem_toList, mem_univ, true_implies,
       Clause.eval_relabel, Clause.eval_exclude_eq_true_iff]
-    refine ⟨fun h => by_contra fun hn => ?_, fun hz x => ?_⟩
-    · obtain ⟨_, _, hne⟩ := h ⟨z ∘ e, hn⟩
-      exact hne rfl
-    · by_contra h
-      push Not at h
-      exact he x _ h hz
-  have hcard : Nat.card {x // P x} ≤ (BitString.isolatedInputs φ.eval true).card := by
-    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-    refine card_le_card_of_injOn (· ∘ e.symm) (fun x hx => ?_)
-      e.symm.surjective.injective_comp_right.injOn
-    refine BitString.mem_isolatedInputs.mpr
-      ⟨(hall _).mpr (by simpa [comp_assoc] using (mem_filter.mp hx).2), fun i => ?_⟩
-    refine Bool.eq_false_iff.mpr fun h => hi x (mem_filter.mp hx).2 (e.symm i) ?_
-    have hp := (hall _).mp h
-    rw [← e.apply_symm_apply i, update_comp_eq_of_injective _ e.injective] at hp
-    simpa only [comp_assoc, Equiv.symm_comp_self, comp_id, comp_apply, e.symm_apply_apply] using hp
-  exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (by positivity)).trans
-    (CNF.card_isolatedInputs_mul_two_rpow_le hk hw)
+    exact ⟨fun h => by_contra fun hn => (h ⟨z ∘ e, hn⟩).elim fun _ ⟨_, hne⟩ => hne rfl,
+      fun hz x => by_contra fun h => he x _ (by simpa [Set.EqOn] using h) hz⟩
+  refine (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ?_) (by positivity)).trans
+    (CNF.card_isolatedInputs_mul_two_rpow_le (φ := φ) hk (by simpa [φ] using hs))
+  rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
+  refine card_le_card_of_injOn (· ∘ e.symm) (fun x hx => BitString.mem_isolatedInputs.mpr
+    ⟨(hall _).mpr (by simpa [comp_assoc] using (mem_filter.mp hx).2), fun i =>
+      Bool.eq_false_iff.mpr fun h => hi x (mem_filter.mp hx).2 (e.symm i) ?_⟩)
+    e.symm.surjective.injective_comp_right.injOn
+  have hupd : update (x ∘ e.symm) i (!(x ∘ e.symm) i) ∘ e = update x (e.symm i) (!x (e.symm i)) :=
+    funext fun j => by simp [update_apply, e.eq_symm_apply]
+  exact hupd ▸ (hall _).mp h
 
 variable [Fintype I]
 
@@ -88,27 +78,19 @@ private theorem parity_extension (c : J → Bool) (x : J × I → Bool) (s : Fin
       ∀ j, parityOn univ (fun i => z (j, i)) = c j := by
   classical
   obtain ⟨i₀, -, hmiss⟩ := exists_mem_notMem_of_card_lt_card
-    (card_image_le.trans_lt (by simpa only [card_univ] using h) : (s.image Prod.snd).card < #univ)
-  refine ⟨fun p => if p.2 = i₀ then c p.1 ^^ parityOn (univ.erase i₀) (fun t => x (p.1, t))
-      else x p, ?_, fun j => ?_⟩
-  · rintro ⟨j, t⟩ ht
-    exact ite_eq_right fun he => (hmiss (mem_image.mpr ⟨(j, t), ht, he⟩)).elim
-  · rw [parityOn_eq_xor_erase (mem_univ i₀)]
-    dsimp only
-    rw [parityOn_congr fun t ht => ite_eq_right fun he => (ne_of_mem_erase ht he).elim]
-    simp
+    (card_image_le.trans_lt (by rwa [card_univ]) : (s.image Prod.snd).card < #univ)
+  refine ⟨fun p =>
+      if p.2 = i₀ then c p.1 ^^ parityOn (univ.erase i₀) (fun t => x (p.1, t)) else x p,
+    fun ⟨_, _⟩ ht => ite_eq_right fun he => hmiss (mem_image.mpr ⟨_, ht, he⟩), fun j => ?_⟩
+  rw [parityOn_eq_xor_erase (mem_univ i₀)]
+  simp [parityOn_congr fun t ht => ite_eq_right (ne_of_mem_erase ht)]
 
 private theorem separated [DecidableEq I] [DecidableEq J] {c : J → Bool} {x : J × I → Bool}
     (h : ∀ j, parityOn univ (fun i => x (j, i)) = c j) (a : J × I) :
-    ¬∀ j, parityOn univ (fun i => update x a (!x a) (j, i)) = c j := by
-  obtain ⟨j, i⟩ := a
-  intro he
-  have hp := he j
-  have hupd : (fun t => update x (j, i) (!x (j, i)) (j, t)) =
-      update (fun t => x (j, t)) i (!x (j, i)) :=
-    funext fun t => by by_cases ht : t = i <;> simp [ht]
-  rw [hupd, parityOn_update_not (mem_univ i), h j] at hp
-  simp at hp
+    ¬∀ j, parityOn univ (fun i => update x a (!x a) (j, i)) = c j := fun he => by
+  have hupd : (fun t => update x a (!x a) (a.1, t)) = update (fun t => x (a.1, t)) a.2 (!x a) :=
+    funext fun t => by simp [update_apply, Prod.ext_iff]
+  simpa [hupd, parityOn_update_not (mem_univ a.2), h] using he a.1
 
 variable [Fintype J] [Fintype H]
 
@@ -118,42 +100,34 @@ private theorem parity_witness_count [DecidableEq H] (c : J → Bool)
     M * 2 ^ ((Fintype.card I - 1) * Fintype.card J) ≤ ∑ y, Nat.card {x // R x y} := by
   classical
   let S (j : J) := univ.filter fun z : I → Bool => parityOn univ z = c j
-  have hS (j : J) : (S j).card = 2 ^ (Fintype.card I - 1) :=
-    card_filter_parityOn_eq (card_pos.mp (by simpa only [card_univ] using hn)) (c j)
   let v (a : ∀ j, ↥(S j)) (p : J × I) := (a p.1).val p.2
-  have hv : Injective v := fun a b he =>
-    funext fun j => Subtype.ext (funext fun i => congrFun he (j, i))
   calc
     _ = ∑ _a : ∀ j, ↥(S j), M := by
-      rw [sum_const, card_univ, Fintype.card_pi, smul_eq_mul, mul_comm, pow_mul]
-      simp only [Fintype.card_coe, hS, prod_const, card_univ]
+      simp only [sum_const, card_univ, Fintype.card_pi, Fintype.card_coe, smul_eq_mul, S,
+        card_filter_parityOn_eq (s := (univ : Finset I)) (card_pos.mp (by rwa [card_univ])),
+        prod_const, ← pow_mul, mul_comm M]
     _ ≤ ∑ a : ∀ j, ↥(S j), Nat.card {y // R (v a) y} :=
       sum_le_sum fun a _ => h (v a) fun j => (mem_filter.mp (a j).property).2
-    _ ≤ _ := by
+    _ ≤ ∑ x : J × I → Bool, Nat.card {y // R x y} :=
+      (sum_image (f := fun x => Nat.card {y // R x y}) fun _ _ _ _ he =>
+        funext fun j => Subtype.ext <| funext fun i => congrFun he (j, i)).symm.trans_le
+        (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)
+    _ = _ := by
       simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, card_filter]
-      rw [sum_comm]
-      refine sum_le_sum fun y _ => ?_
-      simp only [← card_filter]
-      exact card_le_card_of_injOn v (fun _ ha => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp ha).2⟩)
-        hv.injOn
+      exact sum_comm
 
 private theorem coding_arithmetic {n r m : ℕ} (hk : 1 ≤ k) (hn : 1 ≤ n)
     (h : (M : ℝ) * 2 ^ ((n - 1) * r) * 2 ^ (((r : ℝ) * n) / k) ≤
       2 ^ m * 2 ^ (r * n)) :
     M ^ k * 2 ^ (r * n) ≤ 2 ^ (k * (m + r)) := by
-  have hk' : (k : ℝ) ≠ 0 := by positivity
   have hp := pow_le_pow_left₀ (by positivity) h k
-  have hrpow : ((2 : ℝ) ^ (((r : ℝ) * n) / k)) ^ k = 2 ^ (r * n) := by
-    rw [← Nat.cast_mul, ← Real.rpow_natCast, ← Real.rpow_mul zero_le_two, div_mul_cancel₀ _ hk',
-      Real.rpow_natCast]
   have hexp : (m + r * n) * k = (n - 1) * r * k + k * (m + r) := by
-    cases n with
-    | zero => omega
-    | succ n =>
-      simp only [Nat.add_sub_cancel]
-      ring
-  rw [mul_pow, mul_pow, hrpow, ← pow_mul, ← pow_add, ← pow_mul, hexp, pow_add,
-    mul_assoc, mul_left_comm ((M : ℝ) ^ k)] at hp
+    zify [hn]
+    ring
+  rw [mul_pow, mul_pow, ← Real.rpow_natCast ((2 : ℝ) ^ (((r : ℝ) * n) / k)),
+    ← Real.rpow_mul zero_le_two, div_mul_cancel₀ _ (by positivity), ← Nat.cast_mul,
+    Real.rpow_natCast, ← pow_mul, ← pow_add, ← pow_mul, hexp, pow_add, mul_assoc,
+    mul_left_comm ((M : ℝ) ^ k)] at hp
   exact_mod_cast le_of_mul_le_mul_left hp (by positivity : (0 : ℝ) < 2 ^ ((n - 1) * r * k))
 
 /-- **Counting direct product for bounded-arity constraints.** Assume every rejection
@@ -176,32 +150,25 @@ theorem hiddenBits_parity_product {c : J → Bool} (R : (J × I → Bool) → (H
   have cert (y : H → Bool) (x) (hx : ¬R x y) :
       ∃ s : Finset (J × I), s.card ≤ k ∧ ∀ z, Set.EqOn z x s → ¬R z y := by
     obtain ⟨s, t, hst, h⟩ := hc x y hx
-    refine ⟨s, ?_, fun z hz => h z y hz fun _ _ => rfl⟩
-    by_contra! hlt
-    have ht : t = ∅ := card_eq_zero.mp (by omega)
+    refine ⟨s, by_contra fun hlt => ?_, fun z hz => h z y hz fun _ _ => rfl⟩
     obtain ⟨z, hz, hp⟩ := parity_extension c x s (by omega)
     obtain ⟨w, hw⟩ := (Nat.card_pos_iff.mp (hM.trans (hin z hp))).1
-    exact h z w hz (by simp [ht, Set.EqOn]) hw
+    exact h z w hz (by simp [card_eq_zero.mp (by omega : t.card = 0), Set.EqOn]) hw
   rcases eq_or_ne k 0 with rfl | hk0
   · have : IsEmpty J := ⟨fun j => by
       obtain ⟨i⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card I)
-      obtain ⟨x, -, hx⟩ := parity_extension c (fun _ : J × I => false) ∅
-        (by simpa only [card_empty] using Nat.zero_lt_of_lt hn)
+      obtain ⟨x, -, hx⟩ := parity_extension c (fun _ => false) ∅
+        (by simpa using Nat.zero_lt_of_lt hn)
       obtain ⟨y, hy⟩ := (Nat.card_pos_iff.mp (hM.trans (hin x hx))).1
       obtain ⟨s, hs, hns⟩ := cert y _ fun h => separated hx (j, i) (hout _ y h)
       exact hns x (by simp [card_eq_zero.mp (Nat.le_zero.mp hs), Set.EqOn]) hy⟩
     simp
-  have hk : 1 ≤ k := Nat.pos_of_ne_zero hk0
-  have hu := sum_le_sum (s := univ) fun y _ =>
-    card_le_of_certificates (fun x => R x y) hk (cert y) fun x hx a h =>
+  refine coding_arithmetic (by omega) (by omega)
+    ((mul_le_mul_of_nonneg_right
+      (by simpa using Nat.cast_le (α := ℝ).mpr (parity_witness_count c R (by omega) hin))
+      (by positivity)).trans ?_)
+  simpa [← sum_mul, Fintype.card_prod] using sum_le_sum (s := univ) fun y _ =>
+    card_le_of_certificates (fun x => R x y) (by omega) (cert y) fun x hx a h =>
       separated (hout x y hx) a (hout _ y h)
-  rw [← sum_mul, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
-    nsmul_eq_mul, Fintype.card_prod] at hu
-  have hl : ((M * 2 ^ ((Fintype.card I - 1) * Fintype.card J) : ℕ) : ℝ) ≤
-      ∑ y, (Nat.card {x // R x y} : ℝ) := by
-    exact_mod_cast parity_witness_count c R (by omega) hin
-  have hh := (mul_le_mul_of_nonneg_right hl (by positivity)).trans hu
-  push_cast at hh
-  exact coding_arithmetic hk (by omega) hh
 
 end Cslib.Logic.PL

@@ -14,8 +14,6 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Logics.Propositional.CSP
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Log
 
 /-!
 # Finite-domain constraint satisfaction problems and Boolean reduction
@@ -93,15 +91,11 @@ theorem CSP.mem_bitScope_iff (b v x : ℕ) :
     x ∈ CSP.bitScope b v ↔ ∃ j < b, x = v * b + j := by
   simp only [CSP.bitScope, List.mem_map, List.mem_range, eq_comm]
 
-/-- Bit `j < b` of block `v < N` lies below `N * b`. -/
-private theorem mul_add_lt_mul {v b j N : ℕ} (hv : v < N) (hj : j < b) : v * b + j < N * b :=
-  (Nat.add_lt_add_left hj _).trans_le (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right b hv)
-
 theorem CSP.bitScope_subset_range {b v N : ℕ} (hv : v < N) :
     ∀ x ∈ CSP.bitScope b v, x < N * b := by
   intro x hx
   obtain ⟨j, hj, rfl⟩ := (CSP.mem_bitScope_iff b v x).mp hx
-  exact mul_add_lt_mul hv hj
+  exact (Nat.add_lt_add_left hj _).trans_le (Nat.succ_mul v b ▸ Nat.mul_le_mul_right b hv)
 
 /-- Decode a list of bits into `r` natural numbers by taking successive chunks of width `b`. -/
 def CSP.decodeChunks (b : ℕ) : ℕ → List Bool → List ℕ
@@ -121,13 +115,12 @@ theorem CSP.decodeChunks_length (b : ℕ) (r : ℕ) (bs : List Bool) :
 theorem CSP.decodeChunks_flatMap (b : ℕ) {α : Type*} (vs : List α) (f : α → List Bool)
     (hf : ∀ v ∈ vs, (f v).length = b) :
     CSP.decodeChunks b vs.length (vs.flatMap f) = vs.map (lsbValue ∘ f) := by
-  induction vs with
-  | nil => rfl
-  | cons v vs ih =>
+  match vs with
+  | [] => rfl
+  | v :: vs =>
     have hfv : (f v).length = b := hf v List.mem_cons_self
-    simp only [List.flatMap_cons, List.length_cons, CSP.decodeChunks, List.map_cons,
-      Function.comp_apply]
-    rw [List.take_left' hfv, List.drop_left' hfv, ih fun w hw => hf w (List.mem_cons_of_mem _ hw)]
+    simp [CSP.decodeChunks, List.take_left' hfv, List.drop_left' hfv,
+      decodeChunks_flatMap b vs f fun w hw => hf w (List.mem_cons_of_mem _ hw)]
 
 /-- Clamped conversion from natural numbers into `Fin q`. -/
 def CSP.toFin (q : ℕ) (hq : 0 < q) (x : ℕ) : Fin q :=
@@ -173,24 +166,21 @@ def CSP.toBoolean (q : ℕ) (N : ℕ) (F : CSP Rel ℕ) : CSP (Option Rel) ℕ :
 theorem CSP.all_length_le_toBoolean {k q N : ℕ} {F : CSP Rel ℕ}
     (hF : ∀ c ∈ F, c.scope.length ≤ k) :
     ∀ c ∈ F.toBoolean q N, c.scope.length ≤ max 1 k * CSP.bitWidth q := by
-  let b := CSP.bitWidth q
   intro c hc
   simp only [CSP.toBoolean, List.mem_append, List.mem_map] at hc
   rcases hc with ⟨v, _, rfl⟩ | ⟨c₀, hc₀, rfl⟩
-  · simpa using Nat.mul_le_mul_right b (le_max_left 1 k)
-  · dsimp only
-    rw [List.length_flatMap_of_forall_length_eq fun v _ => CSP.bitScope_length b v]
-    exact Nat.mul_le_mul_right b ((hF c₀ hc₀).trans (le_max_right 1 k))
+  · simpa using Nat.mul_le_mul_right (CSP.bitWidth q) (le_max_left 1 k)
+  · rw [List.length_flatMap_of_forall_length_eq fun v _ => CSP.bitScope_length _ v]
+    exact Nat.mul_le_mul_right _ ((hF c₀ hc₀).trans (le_max_right 1 k))
 
 /-- All variables in the compiled Boolean CSP are strictly bounded by `N * bitWidth q`. -/
 theorem CSP.vars_toBoolean_subset {q N : ℕ} {F : CSP Rel ℕ}
     (hvars : ∀ v ∈ F.vars, v < N) :
     ∀ x ∈ (F.toBoolean q N).vars, x < N * CSP.bitWidth q := by
-  let b := CSP.bitWidth q
   intro x hx
   simp only [CSP.vars, CSP.toBoolean, List.flatMap_append, List.mem_append,
     List.mem_flatMap, List.mem_map] at hx
-  rcases hx with ⟨c, ⟨v, hv, rfl⟩, hxc⟩ | ⟨c, ⟨c₀, hc₀, rfl⟩, hxc⟩
+  rcases hx with ⟨_, ⟨v, hv, rfl⟩, hxc⟩ | ⟨_, ⟨c₀, hc₀, rfl⟩, hxc⟩
   · exact CSP.bitScope_subset_range (List.mem_range.mp hv) x hxc
   · obtain ⟨v, hv, hxv⟩ := List.mem_flatMap.mp hxc
     exact CSP.bitScope_subset_range (hvars v (List.mem_flatMap.mpr ⟨c₀, hc₀, hv⟩)) x hxv
@@ -200,9 +190,8 @@ and variable bound `N * bitWidth q`. -/
 theorem CSP.validDeclaredCSP_toBoolean {k q N : ℕ} {F : CSP Rel ℕ}
     (hw : ∀ c ∈ F, c.scope.length ≤ k) (hvars : ∀ v ∈ F.vars, v < N) :
     CSP.validDeclaredCSP (max 1 k * CSP.bitWidth q) (N * CSP.bitWidth q)
-      (F.toBoolean q N) = true := by
-  rw [CSP.validDeclaredCSP_eq_true_iff]
-  exact ⟨CSP.all_length_le_toBoolean hw, fun v hv =>
+      (F.toBoolean q N) = true :=
+  CSP.validDeclaredCSP_eq_true_iff.mpr ⟨CSP.all_length_le_toBoolean hw, fun v hv =>
     Finset.mem_range.mpr (CSP.vars_toBoolean_subset hvars v (List.mem_toFinset.mp hv))⟩
 
 /-! ### Model count equivalence -/
@@ -212,91 +201,37 @@ theorem CSP.validDeclaredCSP_toBoolean {k q N : ℕ} {F : CSP Rel ℕ}
 private def encodeAssign (q N : ℕ) (τ : Finset.range N → Fin q) :
     Finset.range (N * CSP.bitWidth q) → Bool := fun ⟨x, hx⟩ =>
   let b := CSP.bitWidth q
-  have hx_lt : x < N * b := Finset.mem_range.mp hx
-  have hv : x / b < N := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-  (lowBits b (τ ⟨x / b, Finset.mem_range.mpr hv⟩).val).getD (x % b) false
+  have hv : x / b < N :=
+    (Nat.div_lt_iff_lt_mul (CSP.one_le_bitWidth q)).mpr (Finset.mem_range.mp hx)
+  (τ ⟨x / b, Finset.mem_range.mpr hv⟩).val.testBit (x % b)
 
 /-- Decode a Boolean assignment on `Finset.range (N * bitWidth q)` into an assignment
 `Finset.range N → Fin q`. -/
 private def decodeAssign (q N : ℕ) (hq : 0 < q) (σ : Finset.range (N * CSP.bitWidth q) → Bool) :
     Finset.range N → Fin q := fun ⟨v, _⟩ =>
   let b := CSP.bitWidth q
-  let bits := (List.range b).map fun j =>
-    if h : v * b + j < N * b then σ ⟨v * b + j, Finset.mem_range.mpr h⟩ else false
-  CSP.toFin q hq (lsbValue bits)
-
-/-- Reading the bits of block `v` through the zero-extension of `σ` gives the bit list that
-`decodeAssign` decodes. -/
-private theorem map_extend_bitScope {N b : ℕ} (σ : Finset.range (N * b) → Bool) (v : ℕ) :
-    (CSP.bitScope b v).map (fun x => if h : x ∈ Finset.range (N * b) then σ ⟨x, h⟩ else false) =
-      (List.range b).map fun j =>
-        if h : v * b + j < N * b then σ ⟨v * b + j, Finset.mem_range.mpr h⟩ else false := by
-  rw [CSP.bitScope, List.map_map]
-  refine List.map_congr_left fun j _ => ?_
-  simp only [Function.comp_apply, Finset.mem_range]
-
-/-- Block `v` of an encoded assignment holds the low bits of the value of `v`. -/
-private theorem encodeAssign_block (q N : ℕ) (τ : Finset.range N → Fin q) {v : ℕ} (hv : v < N) :
-    ((List.range (CSP.bitWidth q)).map fun j =>
-      if h : v * CSP.bitWidth q + j < N * CSP.bitWidth q then
-        encodeAssign q N τ ⟨v * CSP.bitWidth q + j, Finset.mem_range.mpr h⟩
-      else false) = lowBits (CSP.bitWidth q) (τ ⟨v, Finset.mem_range.mpr hv⟩).val := by
-  let b := CSP.bitWidth q
-  apply List.ext_getElem
-  · simp only [List.length_map, List.length_range, length_lowBits]
-  · intro j hj1 hj2
-    rw [List.length_map, List.length_range] at hj1
-    simp only [List.getElem_map, List.getElem_range, mul_add_lt_mul hv hj1, dite_true]
-    dsimp only [encodeAssign]
-    have hdiv : (v * b + j) / b = v := Nat.mul_add_div_of_lt v hj1
-    have hmod : (v * b + j) % b = j := Nat.mul_add_mod_of_lt hj1
-    have hsub : (⟨(v * b + j) / b, Finset.mem_range.mpr (by rw [hdiv]; exact hv)⟩ :
-        Finset.range N) = ⟨v, Finset.mem_range.mpr hv⟩ := Subtype.ext hdiv
-    rw [hsub, hmod]
-    exact List.getD_eq_getElem _ false (by rw [length_lowBits]; exact hj1)
-
-private theorem decodeAssign_encodeAssign (q N : ℕ) (hq : 0 < q)
-    (τ : Finset.range N → Fin q) :
-    decodeAssign q N hq (encodeAssign q N τ) = τ := by
-  funext ⟨v, hv⟩
-  dsimp only [decodeAssign]
-  rw [encodeAssign_block q N τ (Finset.mem_range.mp hv)]
-  have hlt : (τ ⟨v, hv⟩).val < 2 ^ CSP.bitWidth q :=
-    (τ ⟨v, hv⟩).is_lt.trans_le (CSP.le_two_pow_bitWidth q)
-  rw [lsbValue_lowBits hlt]
-  exact CSP.toFin_of_val hq (τ ⟨v, hv⟩)
+  CSP.toFin q hq (lsbValue ((CSP.bitScope b v).map fun x =>
+    if h : x ∈ Finset.range (N * b) then σ ⟨x, h⟩ else false))
 
 private theorem map_extend_encodeAssign_bitScope (q N : ℕ) (τ : Finset.range N → Fin q)
     {v : ℕ} (hv : v < N) :
     (CSP.bitScope (CSP.bitWidth q) v).map (fun x =>
       if h : x ∈ Finset.range (N * CSP.bitWidth q) then encodeAssign q N τ ⟨x, h⟩ else false) =
-    lowBits (CSP.bitWidth q) (τ ⟨v, Finset.mem_range.mpr hv⟩).val :=
-  (map_extend_bitScope _ v).trans (encodeAssign_block q N τ hv)
+    lowBits (CSP.bitWidth q) (τ ⟨v, Finset.mem_range.mpr hv⟩).val := by
+  simp only [CSP.bitScope, lowBits, List.map_map]
+  refine List.map_congr_left fun j hj => ?_
+  have hj' := List.mem_range.mp hj
+  have hlt : v * CSP.bitWidth q + j < N * CSP.bitWidth q :=
+    CSP.bitScope_subset_range hv _ (List.mem_map.mpr ⟨j, hj, rfl⟩)
+  simp only [Function.comp_apply, Finset.mem_range.mpr hlt, ↓reduceDIte, encodeAssign,
+    Nat.mul_add_div_of_lt v hj', Nat.mul_add_mod_of_lt hj']
 
-private theorem eval_none_constraint_encodeAssign (q N : ℕ) (sem : Rel → List (Fin q) → Bool)
-    (τ : Finset.range N → Fin q) {v : ℕ} (hv : v < N) :
-    Constraint.eval (CSP.semBoolean q sem)
-      (fun x => if h : x ∈ Finset.range (N * CSP.bitWidth q) then
-        encodeAssign q N τ ⟨x, h⟩ else false)
-      ⟨none, CSP.bitScope (CSP.bitWidth q) v⟩ = true := by
-  dsimp only [Constraint.eval, CSP.semBoolean]
-  rw [map_extend_encodeAssign_bitScope q N τ hv]
-  simp only [length_lowBits, decide_eq_true_eq]
-  have hlt : (τ ⟨v, Finset.mem_range.mpr hv⟩).val < 2 ^ (CSP.bitWidth q) :=
-    (τ ⟨v, Finset.mem_range.mpr hv⟩).is_lt.trans_le (CSP.le_two_pow_bitWidth q)
-  rw [lsbValue_lowBits hlt]
-  exact ⟨trivial, (τ ⟨v, Finset.mem_range.mpr hv⟩).is_lt⟩
-
-private theorem map_extend_encodeAssign_flatMap_bitScope (q N : ℕ) (τ : Finset.range N → Fin q)
-    (vs : List ℕ) (hvs : ∀ v ∈ vs, v < N) :
-    (vs.flatMap (CSP.bitScope (CSP.bitWidth q))).map (fun x =>
-      if h : x ∈ Finset.range (N * CSP.bitWidth q) then encodeAssign q N τ ⟨x, h⟩ else false) =
-    vs.flatMap (fun v => lowBits (CSP.bitWidth q) (if h : v < N then
-      (τ ⟨v, Finset.mem_range.mpr h⟩).val else 0)) := by
-  rw [List.map_flatMap]
-  refine List.flatMap_congr fun v hv => ?_
-  simp only [hvs v hv, dite_true]
-  exact map_extend_encodeAssign_bitScope q N τ (hvs v hv)
+private theorem decodeAssign_encodeAssign (q N : ℕ) (hq : 0 < q)
+    (τ : Finset.range N → Fin q) :
+    decodeAssign q N hq (encodeAssign q N τ) = τ := by
+  funext ⟨v, hv⟩
+  simp only [decodeAssign, map_extend_encodeAssign_bitScope q N τ (Finset.mem_range.mp hv),
+    lsbValue_lowBits ((τ ⟨v, hv⟩).is_lt.trans_le (CSP.le_two_pow_bitWidth q)), CSP.toFin_of_val]
 
 private theorem eval_some_constraint_encodeAssign (q N : ℕ) (hq : 0 < q)
     (sem : Rel → List (Fin q) → Bool) (τ : Finset.range N → Fin q)
@@ -308,43 +243,23 @@ private theorem eval_some_constraint_encodeAssign (q N : ℕ) (hq : 0 < q)
     Constraint.eval sem
       (fun v => if h : v ∈ Finset.range N then τ ⟨v, h⟩ else ⟨0, hq⟩) c := by
   let b := CSP.bitWidth q
-  have hb : 0 < b := CSP.one_le_bitWidth q
-  dsimp only [Constraint.eval, CSP.semBoolean]
-  simp only [hq, ↓reduceDIte]
-  rw [map_extend_encodeAssign_flatMap_bitScope q N τ c.scope hscope]
-  let g := fun v : ℕ => lowBits b (if h : v < N then
-    (τ ⟨v, Finset.mem_range.mpr h⟩).val else 0)
-  have hg_len : ∀ v ∈ c.scope, (g v).length = b := fun _ _ => length_lowBits _ _
-  have hbs_len : (c.scope.flatMap g).length = c.scope.length * b :=
-    List.length_flatMap_of_forall_length_eq hg_len
-  have hr : (c.scope.flatMap g).length / b = c.scope.length := by
-    rw [hbs_len, Nat.mul_div_cancel _ hb]
-  have hmod_b : ((c.scope.flatMap g).length % b == 0) = true := by simp [hbs_len]
-  have hdec : CSP.decodeChunks b ((c.scope.flatMap g).length / b) (c.scope.flatMap g) =
-      c.scope.map (fun v => if h : v < N then (τ ⟨v, Finset.mem_range.mpr h⟩).val else 0) := by
-    rw [hr, CSP.decodeChunks_flatMap b c.scope g hg_len]
+  let σ_ext x := if h : x ∈ Finset.range (N * b) then encodeAssign q N τ ⟨x, h⟩ else false
+  let τ_ext v := if h : v ∈ Finset.range N then τ ⟨v, h⟩ else ⟨0, hq⟩
+  have hbs_len : ((c.scope.flatMap (CSP.bitScope b)).map σ_ext).length = c.scope.length * b := by
+    rw [List.length_map, List.length_flatMap_of_forall_length_eq fun v _ => CSP.bitScope_length b v]
+  have hdec : CSP.decodeChunks b (((c.scope.flatMap (CSP.bitScope b)).map σ_ext).length / b)
+      ((c.scope.flatMap (CSP.bitScope b)).map σ_ext) = (c.scope.map τ_ext).map Fin.val := by
+    rw [hbs_len, Nat.mul_div_cancel _ (CSP.one_le_bitWidth q), List.map_flatMap,
+      CSP.decodeChunks_flatMap b c.scope _ (fun v _ => by simp), List.map_map]
     refine List.map_congr_left fun v hv => ?_
-    dsimp only [Function.comp_apply, g]
-    simp only [hscope v hv, dite_true]
-    exact lsbValue_lowBits ((τ _).is_lt.trans_le (CSP.le_two_pow_bitWidth q))
-  have hall : (c.scope.map (fun v => if h : v < N then
-      (τ ⟨v, Finset.mem_range.mpr h⟩).val else 0)).all (fun x => decide (x < q)) = true := by
-    refine List.all_eq_true.2 fun x hx => ?_
-    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hx
-    simp only [hscope v hv, dite_true, decide_eq_true_eq, Fin.is_lt]
-  change (((c.scope.flatMap g).length % b == 0 &&
-      (CSP.decodeChunks b ((c.scope.flatMap g).length / b) (c.scope.flatMap g)).all
-        (fun x => decide (x < q))) &&
-      sem c.rel ((CSP.decodeChunks b ((c.scope.flatMap g).length / b) (c.scope.flatMap g)).map
-        (CSP.toFin q hq))) =
-    sem c.rel (c.scope.map (fun v => if h : v ∈ Finset.range N then τ ⟨v, h⟩ else ⟨0, hq⟩))
-  rw [hmod_b, hdec, hall]
-  simp only [Bool.true_and, List.map_map]
-  congr 1
-  refine List.map_congr_left fun v hv => ?_
-  have hv_lt := hscope v hv
-  simp only [Function.comp_apply, hv_lt, dite_true, Finset.mem_range.mpr hv_lt]
-  exact CSP.toFin_of_val hq (τ ⟨v, Finset.mem_range.mpr hv_lt⟩)
+    dsimp only [Function.comp_apply, σ_ext, τ_ext]
+    rw [map_extend_encodeAssign_bitScope q N τ (hscope v hv)]
+    simp [Finset.mem_range.mpr (hscope v hv),
+      lsbValue_lowBits ((τ _).is_lt.trans_le (CSP.le_two_pow_bitWidth q))]
+  simp only [Constraint.eval, CSP.semBoolean, hq, ↓reduceDIte]
+  rw [show (c.scope.flatMap (CSP.bitScope b)).map σ_ext =
+    (c.scope.flatMap (CSP.bitScope b)).map σ_ext from rfl, hdec, hbs_len]
+  simp [b, τ_ext, List.map_map, Function.comp_def]
 
 private theorem eval_toBoolean_encodeAssign (q N : ℕ) (hq : 0 < q)
     (sem : Rel → List (Fin q) → Bool) (F : CSP Rel ℕ) (hvars : ∀ v ∈ F.vars, v < N)
@@ -353,28 +268,16 @@ private theorem eval_toBoolean_encodeAssign (q N : ℕ) (hq : 0 < q)
       (fun x => if h : x ∈ Finset.range (N * CSP.bitWidth q) then
         encodeAssign q N τ ⟨x, h⟩ else false) =
     F.eval sem (fun v => if h : v ∈ Finset.range N then τ ⟨v, h⟩ else ⟨0, hq⟩) := by
-  let σ := fun x => if h : x ∈ Finset.range (N * CSP.bitWidth q) then
-    encodeAssign q N τ ⟨x, h⟩ else false
-  let τ_ext := fun v => if h : v ∈ Finset.range N then τ ⟨v, h⟩ else ⟨0, hq⟩
-  dsimp only [CSP.toBoolean, CSP.eval]
-  rw [List.all_append]
-  have hnone : ((List.range N).map (fun v => ⟨none, CSP.bitScope (CSP.bitWidth q) v⟩)).all
-      (Constraint.eval (CSP.semBoolean q sem) σ) = true := by
-    refine List.all_eq_true.2 fun c hc => ?_
-    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hc
-    exact eval_none_constraint_encodeAssign q N sem τ (List.mem_range.1 hv)
-  have hsome : (F.map (fun c => ⟨some c.rel, c.scope.flatMap (CSP.bitScope (CSP.bitWidth q))⟩)).all
-      (Constraint.eval (CSP.semBoolean q sem) σ) = F.all (Constraint.eval sem τ_ext) := by
-    have hscope (c) (hc : c ∈ F) : ∀ v ∈ c.scope, v < N := fun v hv =>
-      hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)
-    apply Bool.eq_iff_iff.mpr
-    simp only [List.all_eq_true, List.mem_map, forall_exists_index, and_imp]
-    refine ⟨fun h c hc => ?_, fun h _ c hc hx => hx ▸ ?_⟩
-    · rw [← eval_some_constraint_encodeAssign q N hq sem τ c (hscope c hc)]
-      exact h _ c hc rfl
-    · rw [eval_some_constraint_encodeAssign q N hq sem τ c (hscope c hc)]
-      exact h c hc
-  rw [hnone, Bool.true_and, hsome]
+  rw [Bool.eq_iff_iff]
+  simp only [CSP.toBoolean, CSP.eval, List.all_append, Bool.and_eq_true, List.all_map,
+    List.all_eq_true, List.mem_range, Function.comp_def]
+  refine (and_iff_right_of_imp fun _ v hv => ?_).trans (forall₂_congr fun c hc => by
+    rw [eval_some_constraint_encodeAssign q N hq sem τ c
+      fun v hv => hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)])
+  dsimp only [Constraint.eval, CSP.semBoolean]
+  rw [map_extend_encodeAssign_bitScope q N τ hv]
+  simp [lsbValue_lowBits ((τ ⟨v, Finset.mem_range.mpr hv⟩).is_lt.trans_le
+    (CSP.le_two_pow_bitWidth q))]
 
 private theorem encodeAssign_decodeAssign_of_eval (q N : ℕ) (hq : 0 < q)
     (sem : Rel → List (Fin q) → Bool) (F : CSP Rel ℕ)
@@ -382,49 +285,16 @@ private theorem encodeAssign_decodeAssign_of_eval (q N : ℕ) (hq : 0 < q)
     (h_eval : (F.toBoolean q N).eval (CSP.semBoolean q sem)
       (fun x => if h : x ∈ Finset.range (N * CSP.bitWidth q) then σ ⟨x, h⟩ else false) = true) :
     encodeAssign q N (decodeAssign q N hq σ) = σ := by
-  let b := CSP.bitWidth q
-  let σ_ext := fun x => if h : x ∈ Finset.range (N * b) then σ ⟨x, h⟩ else false
-  have hnone : ∀ v < N,
-      Constraint.eval (CSP.semBoolean q sem) σ_ext ⟨none, CSP.bitScope b v⟩ = true := by
-    intro v hv
-    have hmem : ⟨none, CSP.bitScope b v⟩ ∈ F.toBoolean q N :=
-      List.mem_append_left _ (List.mem_map.mpr ⟨v, List.mem_range.mpr hv, rfl⟩)
-    exact List.all_eq_true.mp (by exact h_eval) _ hmem
-  have hbits_lt : ∀ v (hv : v < N),
-      lsbValue ((List.range b).map (fun j =>
-        if h : v * b + j < N * b then σ ⟨v * b + j, Finset.mem_range.mpr h⟩ else false)) < q := by
-    intro v hv
-    have hc := hnone v hv
-    dsimp only [Constraint.eval, CSP.semBoolean] at hc
-    rw [map_extend_bitScope σ v] at hc
-    exact (decide_eq_true_iff.mp hc).2
   funext ⟨x, hx⟩
-  dsimp only [encodeAssign]
-  have hx_lt : x < N * b := Finset.mem_range.mp hx
-  have hb_pos : 0 < b := CSP.one_le_bitWidth q
-  have hv : x / b < N := Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-  dsimp only [decodeAssign]
-  let chunk := (List.range b).map fun j =>
-    if h : (x / b) * b + j < N * b then σ ⟨(x / b) * b + j, Finset.mem_range.mpr h⟩ else false
-  rw [CSP.toFin_val_of_lt hq (hbits_lt (x / b) hv)]
-  have hlen : chunk.length = b := by
-    simp only [chunk, List.length_map, List.length_range]
-  have hinv := lowBits_lsbValue chunk
-  rw [hlen] at hinv
-  rw [hinv]
-  have hget := chunk.getD_eq_getElem false (by rw [hlen]; exact Nat.mod_lt x hb_pos)
-  rw [hget]
-  simp only [chunk, List.getElem_map, List.getElem_range]
-  have hj_range : (x / b) * b + x % b < N * b := by rw [Nat.div_add_mod']; exact hx_lt
-  simp only [hj_range, dite_true]
-  exact congrArg σ (Subtype.ext (Nat.div_add_mod' x b))
-
-private theorem eval_congr_default {D Rel : Type*} [Inhabited D] (sem : Rel → List D → Bool)
-    (F : CSP Rel ℕ) {N : ℕ} (hvars : ∀ v ∈ F.vars, v < N) (τ : Finset.range N → D) (d : D) :
-    F.eval sem (fun v => if h : v ∈ Finset.range N then τ ⟨v, h⟩ else default) =
-    F.eval sem (fun v => if h : v ∈ Finset.range N then τ ⟨v, h⟩ else d) := by
-  refine CSP.eval_congr fun v hv => ?_
-  simp only [Finset.mem_range.mpr (hvars v hv), dite_true]
+  have hb := CSP.one_le_bitWidth q
+  have hv : x / CSP.bitWidth q < N := (Nat.div_lt_iff_lt_mul hb).mpr (Finset.mem_range.mp hx)
+  have hc := List.all_eq_true.mp h_eval ⟨none, CSP.bitScope (CSP.bitWidth q) (x / CSP.bitWidth q)⟩
+    (List.mem_append_left _ (List.mem_map.mpr ⟨x / CSP.bitWidth q, List.mem_range.mpr hv, rfl⟩))
+  simp only [Constraint.eval, CSP.semBoolean, decide_eq_true_eq] at hc
+  dsimp only [encodeAssign, decodeAssign]
+  rw [CSP.toFin_val_of_lt hq hc.2, testBit_lsbValue]
+  simp [CSP.bitScope, List.getElem?_range (Nat.mod_lt x hb), Nat.div_add_mod' x,
+    Finset.mem_range.mp hx]
 
 /-- **Count-preserving bijection for finite-domain CSP to Boolean CSP.**
 The declared-variable model count of a finite-domain CSP on `0, …, N - 1` equals the
@@ -435,38 +305,35 @@ theorem CSP.modelCountOn_toBoolean (q : ℕ) [Inhabited (Fin q)] (N : ℕ)
       (Finset.range (N * CSP.bitWidth q)) =
     F.modelCountOn sem (Finset.range N) := by
   have hq : 0 < q := (default : Fin q).pos
-  dsimp only [CSP.modelCountOn]
-  have hdef_bool : (default : Bool) = false := rfl
+  rw [CSP.modelCountOn_eq_of_coverage sem F
+    (fun _ hv => Finset.mem_range.mpr (hvars _ (List.mem_toFinset.mp hv))) _ (fun _ => ⟨0, hq⟩)]
   refine (Finset.card_bij (fun τ _ => encodeAssign q N τ) (fun τ hτ => ?_)
-    (fun τ₁ _ τ₂ _ h => ?_) (fun σ hσ => ?_)).symm
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hτ ⊢
-    rw [eval_congr_default sem F hvars τ ⟨0, hq⟩] at hτ
-    rw [hdef_bool, eval_toBoolean_encodeAssign q N hq sem F hvars τ, hτ]
-  · simpa only [decodeAssign_encodeAssign] using congrArg (decodeAssign q N hq) h
+    (fun _ _ _ _ h => by
+      simpa only [decodeAssign_encodeAssign] using congrArg (decodeAssign q N hq) h)
+    (fun σ hσ => ?_)).symm
+  · simpa only [Finset.mem_filter, Finset.mem_univ, true_and,
+      show (default : Bool) = false from rfl,
+      eval_toBoolean_encodeAssign q N hq sem F hvars] using hτ
   · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
-    rw [hdef_bool] at hσ
     have hinv := encodeAssign_decodeAssign_of_eval q N hq sem F σ hσ
-    refine ⟨decodeAssign q N hq σ, ?_, hinv⟩
-    rwa [eval_congr_default sem F hvars _ ⟨0, hq⟩,
-      ← eval_toBoolean_encodeAssign q N hq sem F hvars, hinv]
+    exact ⟨decodeAssign q N hq σ, by
+      rwa [← eval_toBoolean_encodeAssign q N hq sem F hvars, hinv], hinv⟩
 
 /-- The number of distinct occurring variables in `F.toBoolean q N` is at most
 `N * CSP.bitWidth q`. -/
 theorem CSP.numVars_toBoolean_le {q N : ℕ} {F : CSP Rel ℕ}
     (hvars : ∀ v ∈ F.vars, v < N) :
     (F.toBoolean q N).numVars ≤ N * CSP.bitWidth q := by
-  have hsub : (F.toBoolean q N).vars.toFinset ⊆ Finset.range (N * CSP.bitWidth q) := fun x hx =>
+  simpa only [CSP.numVars, Finset.card_range] using Finset.card_le_card fun x hx =>
     Finset.mem_range.mpr (CSP.vars_toBoolean_subset hvars x (List.mem_toFinset.mp hx))
-  simpa only [CSP.numVars, Finset.card_range] using Finset.card_le_card hsub
 
 private theorem modelCountOn_range_pos_iff {D Rel' : Type*} [Fintype D] [Inhabited D]
     {sem' : Rel' → List D → Bool} {G : CSP Rel' ℕ} {M : ℕ}
     (hG : ∀ v ∈ G.vars, v < M) :
     0 < G.modelCountOn sem' (Finset.range M) ↔ G.Satisfiable sem' := by
   rw [CSP.modelCountOn, Finset.card_pos, Finset.filter_nonempty_iff]
-  refine ⟨fun ⟨σ, _, hσ⟩ => ⟨_, hσ⟩, fun ⟨σ, hσ⟩ => ⟨fun v => σ v.val, Finset.mem_univ _, ?_⟩⟩
-  refine (CSP.eval_congr fun v hv => ?_).trans hσ
-  simp [Finset.mem_range.mpr (hG v hv)]
+  exact ⟨fun ⟨_, _, hσ⟩ => ⟨_, hσ⟩, fun ⟨σ, hσ⟩ => ⟨fun v => σ v.val, Finset.mem_univ _,
+    (CSP.eval_congr fun v hv => by simp [Finset.mem_range.mpr (hG v hv)]).trans hσ⟩⟩
 
 /-- `F.toBoolean q N` is satisfiable under `CSP.semBoolean q sem` if and only if `F` is
 satisfiable under `sem`, whenever all occurring variables of `F` are `< N`. -/

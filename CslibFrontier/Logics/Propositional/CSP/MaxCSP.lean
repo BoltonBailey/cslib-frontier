@@ -13,10 +13,6 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
 
 /-!
 # Maximum constraint satisfaction problems (`Max-CSP`)
@@ -170,15 +166,14 @@ theorem optimum_le [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
 theorem thresholdCount_pos_iff [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
     (F : MaxCSPInstance Rel ℕ) (q : ℕ) :
     0 < F.thresholdCount sem q ↔ ∃ x : Fin F.numVars → D, q ≤ F.score sem x := by
-  simp only [thresholdCount, Finset.card_pos, Finset.filter_nonempty_iff, Finset.mem_univ,
-    true_and]
+  simp [thresholdCount, Finset.card_pos, Finset.filter_nonempty_iff]
 
 theorem thresholdCount_pos_iff_le_optimum [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
     (F : MaxCSPInstance Rel ℕ) (q : ℕ) :
-    0 < F.thresholdCount sem q ↔ q ≤ F.optimum sem := by
-  rw [thresholdCount_pos_iff]
-  exact ⟨fun ⟨x, hx⟩ => hx.trans (F.score_le_optimum sem x),
-    fun hq => (F.exists_score_eq_optimum sem).imp fun _ hx => hq.trans_eq hx.symm⟩
+    0 < F.thresholdCount sem q ↔ q ≤ F.optimum sem :=
+  (thresholdCount_pos_iff sem F q).trans
+    ⟨fun ⟨x, hx⟩ => hx.trans (F.score_le_optimum sem x),
+      fun hq => (F.exists_score_eq_optimum sem).imp fun _ hx => hq.trans_eq hx.symm⟩
 
 end MaxCSPInstance
 
@@ -274,8 +269,8 @@ theorem optimum_le_of_forall [Fintype D] [Inhabited D] [AddCommMonoid W] [Linear
 
 theorem evalScore_congr [AddCommMonoid W] {sem : Rel → List D → Bool}
     {F : WeightedMaxCSP Rel V W} {σ τ : V → D} (h : ∀ v ∈ F.vars, σ v = τ v) :
-    F.evalScore sem σ = F.evalScore sem τ := by
-  exact congrArg List.sum <| List.map_congr_left fun c hc =>
+    F.evalScore sem σ = F.evalScore sem τ :=
+  congrArg List.sum <| List.map_congr_left fun c hc =>
     c.evalWeight_congr fun v hv => h v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)
 
 end WeightedMaxCSP
@@ -295,12 +290,13 @@ variable {Rel V D : Type*}
 @[simp]
 theorem evalScore_toWeighted (sem : Rel → List D → Bool) (F : MaxCSPInstance Rel V) (σ : V → D) :
     F.toWeighted.evalScore sem σ = F.evalCount sem σ := by
-  simp only [toWeighted, WeightedMaxCSP.evalScore, evalCount, List.map_map, Function.comp_def,
-    WeightedConstraint.evalWeight]
-  induction F.constraints with
+  rcases F with ⟨_, cs⟩
+  induction cs with
   | nil => rfl
   | cons c cs ih =>
-    cases h : sem c.rel (c.scope.map σ) <;> simp [Constraint.eval, h, ih, Nat.add_comm]
+    cases h : sem c.rel (c.scope.map σ) <;>
+      simp_all [toWeighted, WeightedMaxCSP.evalScore, evalCount, WeightedConstraint.evalWeight,
+        Constraint.eval, Nat.add_comm]
 
 @[simp]
 theorem score_toWeighted [Inhabited D] (sem : Rel → List D → Bool) (F : MaxCSPInstance Rel ℕ)
@@ -312,18 +308,16 @@ theorem score_toWeighted [Inhabited D] (sem : Rel → List D → Bool) (F : MaxC
 theorem optimum_toWeighted [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
     (F : MaxCSPInstance Rel ℕ) :
     F.toWeighted.optimum sem = F.optimum sem := by
-  simp only [WeightedMaxCSP.optimum, Finset.sup'_eq_sup, optimum]
-  exact Finset.sup_congr rfl fun x _ => F.score_toWeighted sem x
+  simp only [WeightedMaxCSP.optimum, Finset.sup'_eq_sup, optimum, funext (F.score_toWeighted sem)]
+  rfl
 
 @[simp]
 theorem evalScore_toRealWeighted (sem : Rel → List D → Bool) (F : MaxCSPInstance Rel V)
     (σ : V → D) :
     F.toRealWeighted.evalScore sem σ = (F.evalCount sem σ : ℝ) := by
   rw [← F.evalScore_toWeighted sem σ]
-  simp only [toRealWeighted, toWeighted, WeightedMaxCSP.evalScore, List.map_map,
-    Function.comp_def, WeightedConstraint.evalWeight, Nat.cast_list_sum]
-  congr 1
-  exact List.map_congr_left fun c _ => by cases sem c.rel (c.scope.map σ) <;> simp
+  simp [toRealWeighted, toWeighted, WeightedMaxCSP.evalScore, WeightedConstraint.evalWeight,
+    Function.comp_def, apply_ite]
 
 @[simp]
 theorem score_toRealWeighted [Inhabited D] (sem : Rel → List D → Bool) (F : MaxCSPInstance Rel ℕ)
@@ -361,13 +355,11 @@ its literal polarities and whose scope lists its variable references. -/
 @[simp]
 theorem Constraint.eval_ofClause {V : Type*} (σ : V → Bool) (c : Clause V) :
     (ofClause c).eval MaxCSP.clauseSem σ = Clause.eval σ c := by
-  induction c with
-  | nil => rfl
-  | cons l cs ih =>
-    rcases l with ⟨v, b⟩
-    simp only [ofClause, eval, MaxCSP.clauseSem, List.map_cons, List.zip_cons_cons, List.any_cons,
-      Clause.eval_cons, Literal.eval_mk] at ih ⊢
-    rw [ih, Bool.beq_comm]
+  match c with
+  | [] => rfl
+  | ⟨v, b⟩ :: cs =>
+    simpa [ofClause, eval, MaxCSP.clauseSem, Literal.eval, Bool.beq_comm] using
+      congrArg (b == σ v || ·) (eval_ofClause σ cs)
 
 /-- View a CNF formula `φ : CNF V` with `numVars` declared variables as a `MaxCSPInstance`. -/
 @[expose] def MaxCSPInstance.ofCNF {V : Type*} (numVars : ℕ) (φ : CNF V) :
@@ -409,8 +401,8 @@ theorem thresholdCount_ofCNF (numVars : ℕ) (φ : CNF ℕ) (q : ℕ) :
     (ofCNF numVars φ).thresholdCount MaxCSP.clauseSem q =
       (Finset.univ.filter fun x : BitString numVars =>
         q ≤ φ.countP (Clause.eval (MaxCSP.assignment numVars x))).card := by
-  simp only [thresholdCount]
-  exact congrArg Finset.card (Finset.filter_congr fun x _ => by rw [score_ofCNF numVars φ x])
+  simp only [thresholdCount, score, evalCount_ofCNF]
+  rfl
 
 theorem optimum_ofCNF (numVars : ℕ) (φ : CNF ℕ) :
     (ofCNF numVars φ).optimum MaxCSP.clauseSem =
@@ -433,22 +425,19 @@ theorem countP_eval_constraintToCNF_add_one {Rel V : Type*} (sem : Rel → List 
   set forb := (enumList c.scope.length).filter fun w => !sem c.rel w
   have hcount : (c.toCNF sem).countP (Clause.eval σ) =
       forb.countP (fun w => !(w == c.scope.map σ)) := by
-    simp only [Constraint.toCNF, List.countP_map, Function.comp_def, forb]
+    rw [Constraint.toCNF, List.countP_map]
     exact List.countP_congr fun w hw => by
-      rw [Constraint.eval_forbidClause c.scope
+      rw [Function.comp_apply, Constraint.eval_forbidClause c.scope
         (length_of_mem_enumList (List.mem_of_mem_filter hw)) σ, Bool.beq_comm]
-  have hsplit := List.length_eq_countP_add_countP (· == c.scope.map σ) (l := forb)
-  rw [← List.count_eq_countP] at hsplit
   have hmem : c.scope.map σ ∈ forb ↔ Constraint.eval sem σ c = false := by
-    simp only [forb, List.mem_filter, mem_enumList, List.length_map, true_and, Constraint.eval,
-      Bool.not_eq_true']
-  have hlen : (c.toCNF sem).length = forb.length := List.length_map _
-  rw [hcount, hlen]
-  cases hev : Constraint.eval sem σ c
-  · rw [List.count_eq_one_of_mem ((BitString.nodup_enumList _).filter _) (hmem.mpr hev)] at hsplit
-    simp only [Bool.cond_false, Bool.not_eq_true, Bool.decide_eq_false] at hsplit ⊢; omega
-  · rw [List.count_eq_zero_of_not_mem (by simp [hmem, hev])] at hsplit
-    simp only [Bool.cond_true, Bool.not_eq_true, Bool.decide_eq_false] at hsplit ⊢; omega
+    simp [forb, Constraint.eval]
+  have hsplit := List.length_eq_countP_add_countP (· == c.scope.map σ) (l := forb)
+  rw [← List.count_eq_countP, List.Nodup.count (l := forb) ((BitString.nodup_enumList _).filter _)]
+    at hsplit
+  rw [hcount, show (c.toCNF sem).length = forb.length from List.length_map _]
+  cases h : Constraint.eval sem σ c <;>
+    simp only [hmem, h, Bool.cond_false, Bool.cond_true, Bool.true_eq_false, ↓reduceIte,
+      Bool.not_eq_true, Bool.decide_eq_false] at hsplit ⊢ <;> omega
 
 /-- **Exact affine score identity for `CSP.toCNF`.** On every assignment `σ : V → Bool`, the
 number of satisfied clauses in `(F.toCNF sem)` plus `F.length` equals `(F.toCNF sem).length` plus
@@ -458,7 +447,7 @@ theorem countP_eval_toCNF_add_length {Rel V : Type*} (sem : Rel → List Bool �
     (F.toCNF sem).countP (Clause.eval σ) + F.length =
       (F.toCNF sem).length + F.countP (Constraint.eval sem σ) := by
   induction F with
-  | nil => simp [CSP.toCNF]
+  | nil => rfl
   | cons c cs ih =>
     have hc := countP_eval_constraintToCNF_add_one sem c σ
     simp only [CSP.toCNF, List.flatMap_cons, List.countP_append, List.length_append,
@@ -475,24 +464,21 @@ namespace MaxCSPInstance
 theorem score_ofCNF_toCNF_add_length {Rel : Type*} (sem : Rel → List Bool → Bool)
     (F : MaxCSPInstance Rel ℕ) (x : BitString F.numVars) :
     (ofCNF F.numVars (F.constraints.toCNF sem)).score MaxCSP.clauseSem x + F.constraints.length =
-      (F.constraints.toCNF sem).length + F.score sem x := by
-  rw [score_ofCNF]
-  exact MaxCSP.countP_eval_toCNF_add_length sem F.constraints (MaxCSP.assignment F.numVars x)
+      (F.constraints.toCNF sem).length + F.score sem x :=
+  (score_ofCNF F.numVars _ x).symm ▸
+    MaxCSP.countP_eval_toCNF_add_length sem F.constraints (MaxCSP.assignment F.numVars x)
 
 /-- **Exact optimum shift under forbidden-pattern `CSP.toCNF` compilation.** -/
 theorem optimum_ofCNF_toCNF_add_length {Rel : Type*} (sem : Rel → List Bool → Bool)
     (F : MaxCSPInstance Rel ℕ) :
     (ofCNF F.numVars (F.constraints.toCNF sem)).optimum MaxCSP.clauseSem + F.constraints.length =
       (F.constraints.toCNF sem).length + F.optimum sem := by
-  apply le_antisymm
-  · obtain ⟨x, hx⟩ :=
-      (ofCNF F.numVars (F.constraints.toCNF sem)).exists_score_eq_optimum MaxCSP.clauseSem
-    exact hx ▸ (F.score_ofCNF_toCNF_add_length sem x).trans_le
-      (Nat.add_le_add_left (F.score_le_optimum sem x) _)
-  · obtain ⟨x, hx⟩ := F.exists_score_eq_optimum sem
-    exact hx ▸ (F.score_ofCNF_toCNF_add_length sem x).symm.trans_le
-      (Nat.add_le_add_right
-        ((ofCNF F.numVars (F.constraints.toCNF sem)).score_le_optimum MaxCSP.clauseSem x) _)
+  obtain ⟨x, hx⟩ :=
+    (ofCNF F.numVars (F.constraints.toCNF sem)).exists_score_eq_optimum MaxCSP.clauseSem
+  obtain ⟨y, hy⟩ := F.exists_score_eq_optimum sem
+  grind [F.score_ofCNF_toCNF_add_length sem x, F.score_ofCNF_toCNF_add_length sem y,
+    F.score_le_optimum sem x,
+    (ofCNF F.numVars (F.constraints.toCNF sem)).score_le_optimum MaxCSP.clauseSem y]
 
 end MaxCSPInstance
 
@@ -529,18 +515,14 @@ theorem decodeFinAssign_encodeFinAssign (q : ℕ) (hq : 0 < q) (N : ℕ) (y : Fi
   let b := CSP.bitWidth q
   have hbits : (CSP.bitScope b v.val).map (assignment (N * b) (encodeFinAssign q N y)) =
       lowBits b (y v).val := by
-    refine List.ext_getElem (by simp [b, CSP.bitScope_length]) fun j hj1 hj2 => ?_
-    rw [List.length_map, CSP.bitScope_length] at hj1
-    have hlt : v.val * b + j < N * b :=
-      (Nat.add_lt_add_left hj1 _).trans_le (Nat.succ_mul v.val b ▸ Nat.mul_le_mul_right b v.isLt)
-    simp only [CSP.bitScope, List.getElem_map, List.getElem_range, assignment_lt _ hlt]
-    dsimp only [encodeFinAssign]
-    have hfin : (⟨(v.val * b + j) / b,
-        Nat.div_lt_of_lt_mul (by simpa only [Nat.mul_comm] using hlt)⟩ : Fin N) = v :=
-      Fin.ext (Nat.mul_add_div_of_lt v.val hj1)
-    rw [hfin, Nat.mul_add_mod_of_lt hj1, List.getD_eq_getElem _ false hj2]
-  simp only [decodeFinAssign, b, hbits,
-    lsbValue_lowBits ((y v).isLt.trans_le (CSP.le_two_pow_bitWidth q)), CSP.toFin_of_val hq]
+    rw [CSP.bitScope, lowBits, List.map_map]
+    refine List.map_congr_left fun j hj => ?_
+    have hj' := List.mem_range.mp hj
+    have hlt := CSP.bitScope_subset_range v.isLt _ (List.mem_map.mpr ⟨j, hj, rfl⟩)
+    simp [encodeFinAssign, assignment_lt _ hlt, Nat.mul_add_div_of_lt v.val hj',
+      Nat.mul_add_mod_of_lt hj', lowBits, hj', b]
+  simp [decodeFinAssign, b, hbits,
+    lsbValue_lowBits ((y v).isLt.trans_le (CSP.le_two_pow_bitWidth q))]
 
 theorem map_clampedScope_eq {q N : ℕ} (hq : 0 < q) [Inhabited (Fin q)]
     (x : Fin (N * CSP.bitWidth q) → Bool) {scope : List ℕ} (hscope : ∀ v ∈ scope, v < N) :
@@ -549,17 +531,11 @@ theorem map_clampedScope_eq {q N : ℕ} (hq : 0 < q) [Inhabited (Fin q)]
     (CSP.decodeChunks b (bs.length / b) bs).map (CSP.toFin q hq) =
       scope.map (assignment N (decodeFinAssign q hq N x)) := by
   let b := CSP.bitWidth q
-  have hb : 0 < b := CSP.one_le_bitWidth q
-  let blockBits (v : ℕ) : List Bool := (CSP.bitScope b v).map (assignment (N * b) x)
-  have hblen (v : ℕ) : (blockBits v).length = b := by
-    simp only [blockBits, List.length_map, CSP.bitScope_length]
-  have hdiv : (scope.flatMap blockBits).length / b = scope.length := by
-    rw [List.length_flatMap_of_forall_length_eq fun v _ => hblen v, Nat.mul_div_cancel _ hb]
   dsimp only
-  rw [List.map_flatMap, hdiv, CSP.decodeChunks_flatMap b scope blockBits fun v _ => hblen v,
-    List.map_map]
-  exact List.map_congr_left fun v hv => by
-    simp [assignment_lt _ (hscope v hv), decodeFinAssign, blockBits, b]
+  rw [List.length_map, List.length_flatMap_of_forall_length_eq fun v _ => CSP.bitScope_length b v,
+    Nat.mul_div_cancel _ (CSP.one_le_bitWidth q), List.map_flatMap,
+    CSP.decodeChunks_flatMap b scope _ (fun v _ => by simp [b]), List.map_map]
+  exact List.map_congr_left fun v hv => by simp [assignment_lt _ (hscope v hv), decodeFinAssign]
 
 end MaxCSP
 
@@ -599,8 +575,8 @@ theorem length_scope_mem_toClampedBoolean {q k : ℕ} {F : MaxCSPInstance Rel �
     (hc : c ∈ (F.toClampedBoolean q).constraints) :
     c.scope.length ≤ k * CSP.bitWidth q := by
   obtain ⟨c₀, hc₀, rfl⟩ := List.mem_map.mp hc
-  dsimp only [Constraint.toClampedBoolean]
-  rw [List.length_flatMap_of_forall_length_eq fun v _ => CSP.bitScope_length _ v]
+  rw [Constraint.toClampedBoolean,
+    List.length_flatMap_of_forall_length_eq fun v _ => CSP.bitScope_length _ v]
   exact Nat.mul_le_mul_right _ (hk c₀ hc₀)
 
 theorem score_toClampedBoolean {q : ℕ} (hq : 0 < q) [Inhabited (Fin q)]
@@ -609,9 +585,9 @@ theorem score_toClampedBoolean {q : ℕ} (hq : 0 < q) [Inhabited (Fin q)]
     (F.toClampedBoolean q).score (MaxCSP.clampedSem q hq sem) x =
       F.score sem (MaxCSP.decodeFinAssign q hq F.numVars x) := by
   simp only [score, evalCount, toClampedBoolean, List.countP_map, Function.comp_def]
-  refine List.countP_congr fun c hc => ?_
-  simp only [Constraint.eval, Constraint.toClampedBoolean, MaxCSP.clampedSem,
-    MaxCSP.map_clampedScope_eq hq x fun v hv => hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)]
+  exact List.countP_congr fun c hc => by
+    simp only [Constraint.eval, Constraint.toClampedBoolean, MaxCSP.clampedSem,
+      MaxCSP.map_clampedScope_eq hq x fun v hv => hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)]
 
 end MaxCSPInstance
 
@@ -625,29 +601,23 @@ theorem score_toClampedBoolean {q : ℕ} (hq : 0 < q) [Inhabited (Fin q)] [AddCo
     (F.toClampedBoolean q).score (MaxCSP.clampedSem q hq sem) x =
       F.score sem (MaxCSP.decodeFinAssign q hq F.numVars x) := by
   simp only [score, evalScore, toClampedBoolean, List.map_map, Function.comp_def]
-  refine congrArg List.sum (List.map_congr_left fun c hc => ?_)
-  simp only [WeightedConstraint.evalWeight, WeightedConstraint.toClampedBoolean,
-    MaxCSP.clampedSem,
-    MaxCSP.map_clampedScope_eq hq x fun v hv => hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)]
+  exact congrArg List.sum <| List.map_congr_left fun c hc => by
+    simp only [WeightedConstraint.evalWeight, WeightedConstraint.toClampedBoolean,
+      MaxCSP.clampedSem,
+      MaxCSP.map_clampedScope_eq hq x fun v hv => hvars v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)]
 
 /-- **Weighted optimum preservation for clamped finite-domain Boolean compilation.** -/
 theorem optimum_toClampedBoolean {q : ℕ} (hq : 0 < q) [Inhabited (Fin q)]
     [AddCommMonoid W] [LinearOrder W] (sem : Rel → List (Fin q) → Bool)
     {F : WeightedMaxCSP Rel ℕ W} (hvars : ∀ v ∈ F.vars, v < F.numVars) :
-    (F.toClampedBoolean q).optimum (MaxCSP.clampedSem q hq sem) = F.optimum sem := by
-  apply le_antisymm
-  · exact WeightedMaxCSP.optimum_le_of_forall fun x =>
-      (F.score_toClampedBoolean hq sem hvars x).le.trans (F.score_le_optimum sem _)
-  · refine WeightedMaxCSP.optimum_le_of_forall fun y => ?_
-    have hy := MaxCSP.decodeFinAssign_encodeFinAssign q hq F.numVars y
-    calc F.score sem y
-        = F.score sem (MaxCSP.decodeFinAssign q hq F.numVars
-            (MaxCSP.encodeFinAssign q F.numVars y)) := by rw [hy]
-      _ = (F.toClampedBoolean q).score (MaxCSP.clampedSem q hq sem)
-            (MaxCSP.encodeFinAssign q F.numVars y) :=
-          (F.score_toClampedBoolean hq sem hvars _).symm
-      _ ≤ (F.toClampedBoolean q).optimum (MaxCSP.clampedSem q hq sem) :=
-          (F.toClampedBoolean q).score_le_optimum _ _
+    (F.toClampedBoolean q).optimum (MaxCSP.clampedSem q hq sem) = F.optimum sem :=
+  le_antisymm
+    (optimum_le_of_forall fun x =>
+      (F.score_toClampedBoolean hq sem hvars x).le.trans (F.score_le_optimum sem _))
+    (optimum_le_of_forall fun y => by
+      simpa [F.score_toClampedBoolean hq sem hvars, MaxCSP.decodeFinAssign_encodeFinAssign] using
+        (F.toClampedBoolean q).score_le_optimum (MaxCSP.clampedSem q hq sem)
+          (MaxCSP.encodeFinAssign q F.numVars y))
 
 end WeightedMaxCSP
 
@@ -657,15 +627,14 @@ namespace MaxCSPInstance
 theorem optimum_toClampedBoolean {Rel : Type*} {q : ℕ} (hq : 0 < q) [Inhabited (Fin q)]
     (sem : Rel → List (Fin q) → Bool) {F : MaxCSPInstance Rel ℕ}
     (hvars : ∀ v ∈ F.vars, v < F.numVars) :
-    (F.toClampedBoolean q).optimum (MaxCSP.clampedSem q hq sem) = F.optimum sem := by
-  have hwt : (F.toClampedBoolean q).toWeighted = F.toWeighted.toClampedBoolean q :=
-    WeightedMaxCSP.ext rfl (by
-      simp [toWeighted, toClampedBoolean, WeightedMaxCSP.toClampedBoolean,
-        Constraint.toClampedBoolean, WeightedConstraint.toClampedBoolean])
-  have hvars' : ∀ v ∈ F.toWeighted.vars, v < F.toWeighted.numVars := by
-    simpa only [WeightedMaxCSP.vars, toWeighted, List.flatMap_map, vars, CSP.vars] using hvars
-  rw [← optimum_toWeighted, hwt, F.toWeighted.optimum_toClampedBoolean hq sem hvars',
-    optimum_toWeighted]
+    (F.toClampedBoolean q).optimum (MaxCSP.clampedSem q hq sem) = F.optimum sem :=
+  le_antisymm
+    (Finset.sup_le fun x _ =>
+      (F.score_toClampedBoolean hq sem hvars x).le.trans (F.score_le_optimum sem _))
+    (Finset.sup_le fun y _ => by
+      simpa [F.score_toClampedBoolean hq sem hvars, MaxCSP.decodeFinAssign_encodeFinAssign] using
+        (F.toClampedBoolean q).score_le_optimum (MaxCSP.clampedSem q hq sem)
+          (MaxCSP.encodeFinAssign q F.numVars y))
 
 end MaxCSPInstance
 

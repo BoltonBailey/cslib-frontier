@@ -123,36 +123,21 @@ theorem liftActiveNiceTree_bag [DecidableEq V] {F : CSP Rel V}
 theorem liftActiveNiceTree_subtreeVerts [DecidableEq V] {F : CSP Rel V}
     (N : F.activePrimalGraph.NiceTreeDecomposition) :
     (liftActiveNiceTree N).subtreeVerts = F.vars.toFinset := by
-  rw [liftActiveNiceTree, NiceTree.subtreeVerts_map]
   ext v
-  simp only [Finset.mem_image, Subtype.exists]
-  constructor
-  · rintro ⟨u, hu, _, rfl⟩
-    exact hu
-  · intro hv
-    exact ⟨v, hv, N.exists_mem_bag ⟨v, hv⟩, rfl⟩
+  simp [liftActiveNiceTree, NiceTree.subtreeVerts_map, N.exists_mem_bag]
 
 theorem liftActiveNiceTree_coversFinset [DecidableEq V] {F : CSP Rel V}
     (N : F.activePrimalGraph.NiceTreeDecomposition) {c : Constraint Rel V} (hc : c ∈ F) :
     (liftActiveNiceTree N).CoversFinset c.scope.toFinset := by
-  let K : Finset {v : V // v ∈ F.vars.toFinset} :=
-    c.scope.toFinset.subtype fun v => v ∈ F.vars.toFinset
-  have hK : F.activePrimalGraph.IsClique (K : Set {v : V // v ∈ F.vars.toFinset}) := by
-    rintro ⟨u, hu⟩ huK ⟨w, hw⟩ hwK huw
-    simp only [Finset.mem_coe, Finset.mem_subtype, List.mem_toFinset, K] at huK hwK
-    have hne : u ≠ w := fun h => huw (Subtype.ext h)
-    exact F.isClique_scope_of_mem hc (List.mem_toFinset.2 huK) (List.mem_toFinset.2 hwK) hne
-  have hcov :=
-    NiceTree.coversFinset_map Subtype.val_injective (N.exists_coversFinset_of_isClique hK)
-  have hImg : K.image Subtype.val = c.scope.toFinset := by
-    ext v
-    simp only [Finset.mem_image, Finset.mem_subtype, Subtype.exists, K, List.mem_toFinset]
-    constructor
-    · rintro ⟨w, _, hwc, rfl⟩
-      exact hwc
-    · intro hv
-      exact ⟨v, List.mem_flatMap.2 ⟨c, hc, hv⟩, hv, rfl⟩
-  rwa [hImg] at hcov
+  have hK : F.activePrimalGraph.IsClique
+      ((c.scope.toFinset.subtype (· ∈ F.vars.toFinset)) : Set _) :=
+    fun _ hu _ hw huw => F.isClique_scope_of_mem hc (Finset.mem_subtype.1 hu)
+      (Finset.mem_subtype.1 hw) (mt Subtype.ext huw)
+  have hImg : (c.scope.toFinset.subtype (· ∈ F.vars.toFinset)).image Subtype.val =
+      c.scope.toFinset := Finset.ext fun v => by
+    simpa [Finset.mem_subtype] using fun hv => F.mem_vars_finset_of_mem hc (List.mem_toFinset.1 hv)
+  exact hImg ▸ NiceTree.coversFinset_map Subtype.val_injective
+    (N.exists_coversFinset_of_isClique hK)
 
 theorem liftActiveNiceTree_width [DecidableEq V] {F : CSP Rel V}
     (N : F.activePrimalGraph.NiceTreeDecomposition) : (liftActiveNiceTree N).width = N.width :=
@@ -202,32 +187,28 @@ theorem mem_subtreeSatSet [Finite D] {sem : Rel → List D → Bool} {F : CSP Re
       (∀ v : ↑(S ∩ U), v.val ∈ B → σ v = α v.val) ∧
         ∀ c ∈ F, c.scope.toFinset ⊆ S → c.eval sem (extendSubtree S U σ α) = true := by
   classical
-  unfold subtreeSatSet
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  simp [subtreeSatSet]
 
 private theorem extendSubtree_eval_congr {sem : Rel → List D → Bool} {F : CSP Rel V}
     {U S₁ S₂ : Finset V} (hU : F.vars.toFinset ⊆ U) {c : Constraint Rel V} (hc : c ∈ F)
     (hc1 : c.scope.toFinset ⊆ S₁) (hc2 : c.scope.toFinset ⊆ S₂)
     {σ₁ : ↑(S₁ ∩ U) → D} {σ₂ : ↑(S₂ ∩ U) → D} {α₁ α₂ : V → D}
     (hagree : ∀ v (hv1 : v ∈ S₁ ∩ U) (hv2 : v ∈ S₂ ∩ U), v ∈ c.scope → σ₁ ⟨v, hv1⟩ = σ₂ ⟨v, hv2⟩) :
-    c.eval sem (extendSubtree S₁ U σ₁ α₁) = c.eval sem (extendSubtree S₂ U σ₂ α₂) := by
-  refine Constraint.eval_congr fun v hv => ?_
-  have hvU : v ∈ U := hU (F.mem_vars_finset_of_mem hc hv)
-  have hv1 : v ∈ S₁ ∩ U := Finset.mem_inter.2 ⟨hc1 (List.mem_toFinset.2 hv), hvU⟩
-  have hv2 : v ∈ S₂ ∩ U := Finset.mem_inter.2 ⟨hc2 (List.mem_toFinset.2 hv), hvU⟩
-  simp only [extendSubtree, hv1, hv2, ↓reduceDIte]
-  exact hagree v hv1 hv2 hv
+    c.eval sem (extendSubtree S₁ U σ₁ α₁) = c.eval sem (extendSubtree S₂ U σ₂ α₂) :=
+  Constraint.eval_congr fun v hv => by
+    have hvU := hU (F.mem_vars_finset_of_mem hc hv)
+    simp [extendSubtree, hc1 (List.mem_toFinset.2 hv), hc2 (List.mem_toFinset.2 hv),
+      hvU, hagree _ _ _ hv]
 
 private theorem extendSubtree_eval_bag {sem : Rel → List D → Bool} {F : CSP Rel V}
     {U S B : Finset V} (hU : F.vars.toFinset ⊆ U) {c : Constraint Rel V} (hc : c ∈ F)
     (hcS : c.scope.toFinset ⊆ S) (hcB : c.scope.toFinset ⊆ B)
     {σ : ↑(S ∩ U) → D} {α : V → D} (hσB : ∀ v : ↑(S ∩ U), v.val ∈ B → σ v = α v.val) :
-    c.eval sem (extendSubtree S U σ α) = c.eval sem α := by
-  refine Constraint.eval_congr fun v hv => ?_
-  have hvU : v ∈ U := hU (F.mem_vars_finset_of_mem hc hv)
-  have hvS : v ∈ S ∩ U := Finset.mem_inter.2 ⟨hcS (List.mem_toFinset.2 hv), hvU⟩
-  simp only [extendSubtree, hvS, ↓reduceDIte]
-  exact hσB ⟨v, hvS⟩ (hcB (List.mem_toFinset.2 hv))
+    c.eval sem (extendSubtree S U σ α) = c.eval sem α :=
+  Constraint.eval_congr fun v hv => by
+    have hvS : v ∈ S ∩ U :=
+      Finset.mem_inter.2 ⟨hcS (List.mem_toFinset.2 hv), hU (F.mem_vars_finset_of_mem hc hv)⟩
+    simpa [extendSubtree, hvS] using hσB ⟨v, hvS⟩ (hcB (List.mem_toFinset.2 hv))
 
 /-- Satisfaction of the constraints inside `S` does not depend on the values outside `S ∩ U`. -/
 private theorem forall_eval_extendSubtree_iff {sem : Rel → List D → Bool} {F : CSP Rel V}
@@ -237,67 +218,54 @@ private theorem forall_eval_extendSubtree_iff {sem : Rel → List D → Bool} {F
   forall₂_congr fun _ hc => forall_congr' fun hcS => by
     rw [extendSubtree_eval_congr hU hc hcS hcS (α₂ := β) fun _ _ _ _ => rfl]
 
-private theorem mem_of_disjoint_sdiff {A B C : Finset V} (h : Disjoint (A \ B) C) {v : V}
-    (hA : v ∈ A) (hC : v ∈ C) : v ∈ B :=
-  by_contra fun hB => Finset.disjoint_left.1 h (Finset.mem_sdiff.2 ⟨hA, hB⟩) hC
-
 theorem subtreeSatCount_congr [Finite D] (sem : Rel → List D → Bool) {F : CSP Rel V}
     {U S B : Finset V} (hU : F.vars.toFinset ⊆ U) {α β : V → D}
     (h : ∀ v ∈ B ∩ U, α v = β v) :
     subtreeSatCount sem F U S B α = subtreeSatCount sem F U S B β := by
-  unfold subtreeSatCount
-  congr 1
-  ext σ
+  refine congrArg Finset.card (Finset.ext fun σ => ?_)
   rw [mem_subtreeSatSet, mem_subtreeSatSet, forall_eval_extendSubtree_iff hU (α := α) (β := β)]
-  refine and_congr_left' (forall_congr' fun v => imp_congr_right fun hvB => ?_)
-  rw [h v.val (Finset.mem_inter.2 ⟨hvB, (Finset.mem_inter.1 v.property).2⟩)]
+  grind
 
 theorem subtreeSatCount_empty_eq_modelCountOn [Fintype D] [Inhabited D]
     (sem : Rel → List D → Bool) {F : CSP Rel V}
     {U S : Finset V} (hU : F.vars.toFinset ⊆ U) (hF : ∀ c ∈ F, c.scope.toFinset ⊆ S) (α : V → D) :
     subtreeSatCount sem F U S ∅ α = CSP.modelCountOn sem F (S ∩ U) := by
-  unfold subtreeSatCount modelCountOn
-  congr 1
-  ext σ
+  refine congrArg Finset.card (Finset.ext fun σ => ?_)
   simp only [mem_subtreeSatSet, Finset.mem_filter, Finset.mem_univ, true_and,
-    Finset.notMem_empty, false_implies, implies_true, true_and, CSP.eval, List.all_eq_true]
-  have hEq : ∀ c ∈ F, c.eval sem (extendSubtree S U σ α) =
-      c.eval sem (fun v => if h : v ∈ S ∩ U then σ ⟨v, h⟩ else default) := fun c hc =>
-    Constraint.eval_congr fun v hv => by
-      have hvSU : v ∈ S ∩ U := Finset.mem_inter.2
-        ⟨hF c hc (List.mem_toFinset.2 hv), hU (F.mem_vars_finset_of_mem hc hv)⟩
-      simp only [extendSubtree, hvSU, ↓reduceDIte]
-  exact ⟨fun h c hc => (hEq c hc).symm.trans (h c hc (hF c hc)),
-    fun h c hc _ => (hEq c hc).trans (h c hc)⟩
+    Finset.notMem_empty, false_implies, implies_true, CSP.eval, List.all_eq_true]
+  refine forall₂_congr fun c hc => ?_
+  rw [forall_prop_of_true (hF c hc)]
+  exact Eq.congr_left (Constraint.eval_congr fun v hv => by
+    simp [extendSubtree, hF c hc (List.mem_toFinset.2 hv), hU (F.mem_vars_finset_of_mem hc hv)])
 
 theorem subtreeSatCount_root_eq_modelCount [Fintype D] [Inhabited D]
     (sem : Rel → List D → Bool) {F : CSP Rel V}
     {S : Finset V} (hS : F.vars.toFinset ⊆ S) (α : V → D) :
     subtreeSatCount sem F F.vars.toFinset S ∅ α = CSP.modelCount sem F := by
-  have hF : ∀ c ∈ F, c.scope.toFinset ⊆ S := fun c hc =>
-    Finset.Subset.trans (fun v hv => F.mem_vars_finset_of_mem hc (List.mem_toFinset.1 hv)) hS
-  rw [subtreeSatCount_empty_eq_modelCountOn sem Finset.Subset.rfl hF α,
+  rw [subtreeSatCount_empty_eq_modelCountOn sem Finset.Subset.rfl
+    (fun c hc v hv => hS (F.mem_vars_finset_of_mem hc (List.mem_toFinset.1 hv))) α,
     Finset.inter_eq_right.2 hS, modelCount]
+
+private theorem mem_subtreeSatSet_restrict [Finite D] {sem : Rel → List D → Bool}
+    {F : CSP Rel V} {U S S' B B' : Finset V} (hS : S' ⊆ S) (hB : B' ⊆ B)
+    (hU : F.vars.toFinset ⊆ U) {α : V → D} {σ : ↑(S ∩ U) → D}
+    (hσ : σ ∈ subtreeSatSet sem F U S B α) :
+    (fun x : ↑(S' ∩ U) => σ ⟨x.val, by grind⟩) ∈ subtreeSatSet sem F U S' B' α :=
+  mem_subtreeSatSet.2 ⟨fun _ hx => (mem_subtreeSatSet.1 hσ).1 _ (hB hx), fun c hc hcS' =>
+    (extendSubtree_eval_congr hU hc hcS' (hcS'.trans hS) fun _ _ _ _ => rfl).trans
+      ((mem_subtreeSatSet.1 hσ).2 c hc (hcS'.trans hS))⟩
 
 theorem subtreeSatCount_leaf [Finite D] [Inhabited D] (sem : Rel → List D → Bool)
     (F : CSP Rel V) (U : Finset V) (α : V → D) :
     subtreeSatCount sem F U ∅ ∅ α =
       if ∀ c ∈ F, c.scope = [] → c.eval sem (fun _ => default) = true then 1 else 0 := by
-  let σ₀ : ↑((∅ : Finset V) ∩ U) → D := fun x =>
-    absurd (Finset.mem_inter.1 x.property).1 (Finset.notMem_empty _)
-  have huniq : ∀ σ : ↑((∅ : Finset V) ∩ U) → D, σ = σ₀ := fun σ =>
-    funext fun x => absurd (Finset.mem_inter.1 x.property).1 (Finset.notMem_empty _)
-  have hmem : ∀ σ, σ ∈ subtreeSatSet sem F U ∅ ∅ α ↔
-      ∀ c ∈ F, c.scope = [] → c.eval sem (fun _ => default) = true := fun σ => by
-    simp only [mem_subtreeSatSet, Finset.notMem_empty, false_implies, implies_true, true_and,
-      Finset.subset_empty, List.toFinset_eq_empty_iff]
-    exact forall₂_congr fun c _ => forall_congr' fun hnil => by
-      rw [Constraint.eval_congr (fun v hv => by simp [hnil] at hv)]
-  unfold subtreeSatCount
-  split_ifs with hc
-  · exact Finset.card_eq_one.2
-      ⟨σ₀, Finset.eq_singleton_iff_unique_mem.2 ⟨(hmem σ₀).2 hc, fun σ _ => huniq σ⟩⟩
-  · exact Finset.card_eq_zero.2 (Finset.eq_empty_of_forall_notMem fun σ hσ => hc ((hmem σ).1 hσ))
+  classical
+  have : IsEmpty ↑((∅ : Finset V) ∩ U) := ⟨fun x => by simpa using x.property⟩
+  split_ifs with h
+  · exact (congrArg Finset.card (Finset.eq_univ_iff_forall.2 fun σ => by
+      simpa +contextual [mem_subtreeSatSet, Constraint.eval] using h)).trans (by simp)
+  · exact Finset.card_eq_zero.2 (Finset.eq_empty_of_forall_notMem fun σ hσ =>
+      h (by simpa +contextual [mem_subtreeSatSet, Constraint.eval] using hσ))
 
 theorem subtreeSatCount_introduce [Finite D] (sem : Rel → List D → Bool) {F : CSP Rel V}
     {U S B : Finset V} {v : V} (hvS : v ∉ S) (hBS : B ⊆ S) (hU : F.vars.toFinset ⊆ U)
@@ -309,169 +277,81 @@ theorem subtreeSatCount_introduce [Finite D] (sem : Rel → List D → Bool) {F 
         subtreeSatCount sem F U S B α
       else 0 := by
   classical
-  by_cases hAll : ∀ c ∈ F, c.scope.toFinset ⊆ insert v B → v ∈ c.scope → c.eval sem α = true
-  · rw [ite_eq_left hAll]
-    unfold subtreeSatCount
-    refine Finset.card_bij
-      (fun σ _ => fun x => σ ⟨x.val, by
-        have := Finset.mem_inter.1 x.property
-        exact Finset.mem_inter.2 ⟨Finset.mem_insert_of_mem this.1, this.2⟩⟩)
-      ?_ ?_ ?_
-    · intro σ hσ
-      rw [mem_subtreeSatSet] at hσ ⊢
-      refine ⟨fun x hxB => hσ.1 _ (Finset.mem_insert_of_mem hxB), fun c hc hcS => ?_⟩
-      have hcIS := hcS.trans (Finset.subset_insert v S)
-      exact (extendSubtree_eval_congr hU hc hcS hcIS fun _ _ _ _ => rfl).trans (hσ.2 c hc hcIS)
-    · intro σ₁ hσ₁ σ₂ hσ₂ hEq
-      rw [mem_subtreeSatSet] at hσ₁ hσ₂
-      ext x
-      have hx := Finset.mem_inter.1 x.property
-      rcases Finset.mem_insert.1 hx.1 with hxv | hxS
-      · have hxB : x.val ∈ insert v B := Finset.mem_insert.2 (Or.inl hxv)
-        rw [hσ₁.1 x hxB, hσ₂.1 x hxB]
-      · exact congrFun hEq ⟨x.val, Finset.mem_inter.2 ⟨hxS, hx.2⟩⟩
-    · intro τ hτ
-      rw [mem_subtreeSatSet] at hτ
-      have hσB : ∀ x : ↑(insert v S ∩ U), x.val ∈ insert v B →
-          (if hx : x.val ∈ S ∩ U then τ ⟨x.val, hx⟩ else α x.val) = α x.val := fun x hxB => by
-        split_ifs with hxS
-        · have hxv : x.val ≠ v := fun h => hvS (h ▸ (Finset.mem_inter.1 hxS).1)
-          exact hτ.1 _ ((Finset.mem_insert.1 hxB).resolve_left hxv)
-        · rfl
-      refine ⟨fun x => if hx : x.val ∈ S ∩ U then τ ⟨x.val, hx⟩ else α x.val, ?_, ?_⟩
-      · refine mem_subtreeSatSet.2 ⟨hσB, fun c hc hcIS => ?_⟩
-        by_cases hvc : v ∈ c.scope
-        · have hcIB := (hcov c hc hcIS).resolve_left fun h => hvS (h (List.mem_toFinset.2 hvc))
-          rw [extendSubtree_eval_bag hU hc hcIS hcIB hσB]
-          exact hAll c hc hcIB hvc
-        · have hcS := (Finset.subset_insert_iff_of_notMem (mt List.mem_toFinset.1 hvc)).1 hcIS
-          rw [extendSubtree_eval_congr hU hc hcIS hcS
-            (σ₂ := τ) (α₂ := α) (fun w _ hwS _ => dite_eq_left hwS)]
-          exact hτ.2 c hc hcS
-      · ext x
-        simp [x.property]
-  · rw [ite_eq_right hAll]
-    push Not at hAll
-    obtain ⟨c, hc, hcIB, -, hcEval⟩ := hAll
-    have hcIS := hcIB.trans (Finset.insert_subset_insert v hBS)
-    unfold subtreeSatCount
-    refine Finset.card_eq_zero.2 (Finset.eq_empty_of_forall_notMem fun σ hσ => hcEval ?_)
-    rw [mem_subtreeSatSet] at hσ
-    exact (extendSubtree_eval_bag hU hc hcIS hcIB hσ.1).symm.trans (hσ.2 c hc hcIS)
+  split_ifs with hAll
+  · refine Finset.card_nbij'
+      (fun σ x => σ ⟨x.val, by grind⟩)
+      (fun τ x => if hx : x.val ∈ S ∩ U then τ ⟨x.val, hx⟩ else α x.val)
+      (fun _ hσ => mem_subtreeSatSet_restrict (Finset.subset_insert v S)
+        (Finset.subset_insert v B) hU hσ)
+      (fun τ hτ => ?_)
+      (fun σ hσ => funext fun x => by
+        have := (mem_subtreeSatSet.1 (Finset.mem_coe.1 hσ)).1 x
+        grind)
+      (fun _ _ => funext fun x => dite_eq_left x.property)
+    simp only [Finset.mem_coe, mem_subtreeSatSet] at hτ ⊢
+    have hσB (x : ↑(insert v S ∩ U)) (hxB : x.val ∈ insert v B) :
+        (if hx : x.val ∈ S ∩ U then τ ⟨x.val, hx⟩ else α x.val) = α x.val := by grind
+    refine ⟨hσB, fun c hc hcIS => ?_⟩
+    by_cases hvc : v ∈ c.scope
+    · have hcIB := (hcov c hc hcIS).resolve_left fun h => hvS (h (List.mem_toFinset.2 hvc))
+      exact (extendSubtree_eval_bag hU hc hcIS hcIB hσB).trans (hAll c hc hcIB hvc)
+    · have hcS : c.scope.toFinset ⊆ S := by grind [List.mem_toFinset]
+      exact (extendSubtree_eval_congr hU hc hcIS hcS fun _ _ hwS _ => dite_eq_left hwS).trans
+        (hτ.2 c hc hcS)
+  · obtain ⟨c, hc, hcIB, -, hcEval⟩ : ∃ c ∈ F, c.scope.toFinset ⊆ insert v B ∧ v ∈ c.scope ∧
+        c.eval sem α ≠ true := by simpa using hAll
+    exact Finset.card_eq_zero.2 (Finset.eq_empty_of_forall_notMem fun σ hσ => hcEval <|
+      (extendSubtree_eval_bag hU hc (hcIB.trans (Finset.insert_subset_insert v hBS)) hcIB
+        (mem_subtreeSatSet.1 hσ).1).symm.trans
+        ((mem_subtreeSatSet.1 hσ).2 c hc (hcIB.trans (Finset.insert_subset_insert v hBS))))
 
 theorem subtreeSatCount_forget [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
     {F : CSP Rel V} {U S B : Finset V}
-    {v : V} (hvB : v ∈ B) (hBS : B ⊆ S) (hU : F.vars.toFinset ⊆ U) (α : V → D) :
+    {v : V} (hvB : v ∈ B) (hvS : v ∈ S) (hU : F.vars.toFinset ⊆ U) (α : V → D) :
     subtreeSatCount sem F U S (B.erase v) α =
       if v ∈ U then ∑ d : D, subtreeSatCount sem F U S B (Function.update α v d)
       else subtreeSatCount sem F U S B (Function.update α v default) := by
   classical
-  by_cases hvU : v ∈ U
-  · rw [ite_eq_left hvU]
-    have hvSU : v ∈ S ∩ U := Finset.mem_inter.2 ⟨hBS hvB, hvU⟩
-    have hPart : subtreeSatSet sem F U S (B.erase v) α =
-        Finset.univ.biUnion fun d : D => subtreeSatSet sem F U S B (Function.update α v d) := by
-      ext σ
-      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, mem_subtreeSatSet]
-      constructor
-      · rintro ⟨hσB, hσF⟩
-        refine ⟨σ ⟨v, hvSU⟩, fun x hxB => ?_, (forall_eval_extendSubtree_iff hU).1 hσF⟩
-        by_cases hxv : x.val = v
-        · have hx_eq : x = ⟨v, hvSU⟩ := Subtype.ext hxv
-          simp [hx_eq]
-        · rw [Function.update_of_ne hxv]
-          exact hσB x (Finset.mem_erase.2 ⟨hxv, hxB⟩)
-      · rintro ⟨d, hσB, hσF⟩
-        refine ⟨fun x hxE => ?_, (forall_eval_extendSubtree_iff hU).1 hσF⟩
-        rw [hσB x (Finset.mem_erase.1 hxE).2, Function.update_of_ne (Finset.mem_erase.1 hxE).1]
-    have hDisj : ((Finset.univ : Finset D) : Set D).PairwiseDisjoint
-        (fun d => subtreeSatSet sem F U S B (Function.update α v d)) := by
-      intro d₁ _ d₂ _ hne s hs₁ hs₂ σ hσ
-      have h1 := (mem_subtreeSatSet.1 (hs₁ hσ)).1 ⟨v, hvSU⟩ hvB
-      have h2 := (mem_subtreeSatSet.1 (hs₂ hσ)).1 ⟨v, hvSU⟩ hvB
-      simp only [Function.update_self] at h1 h2
-      exact absurd (h1.symm.trans h2) hne
-    unfold subtreeSatCount
-    rw [hPart, Finset.card_biUnion hDisj]
-  · rw [ite_eq_right hvU]
-    unfold subtreeSatCount
-    congr 1
-    ext σ
+  split_ifs with hvU
+  · have hvSU : v ∈ S ∩ U := Finset.mem_inter.2 ⟨hvS, hvU⟩
+    rw [subtreeSatCount, Finset.card_eq_sum_card_fiberwise
+      (f := fun σ : ↑(S ∩ U) → D => σ ⟨v, hvSU⟩) (t := Finset.univ) fun _ _ => Finset.mem_univ _]
+    refine Finset.sum_congr rfl fun d _ => congrArg Finset.card (Finset.ext fun σ => ?_)
+    simp only [Finset.mem_filter, mem_subtreeSatSet,
+      forall_eval_extendSubtree_iff hU (α := α) (β := Function.update α v d)]
+    grind [Function.update_apply, Subtype.ext_iff]
+  · refine congrArg Finset.card (Finset.ext fun σ => ?_)
     rw [mem_subtreeSatSet, mem_subtreeSatSet,
       forall_eval_extendSubtree_iff hU (α := α) (β := Function.update α v default)]
-    refine and_congr_left' (forall_congr' fun x => ?_)
-    have hxv : x.val ≠ v := fun h => hvU (h ▸ (Finset.mem_inter.1 x.property).2)
-    rw [Function.update_of_ne hxv, Finset.mem_erase, and_iff_right hxv]
+    grind [Function.update_apply]
 
 theorem subtreeSatCount_join [Finite D] (sem : Rel → List D → Bool) {F : CSP Rel V}
-    {U S_L S_R B : Finset V} (hdisj : Disjoint (S_L \ B) S_R) (hBLS : B ⊆ S_L)
-    (hU : F.vars.toFinset ⊆ U)
+    {U S_L S_R B : Finset V} (hdisj : Disjoint (S_L \ B) S_R) (hU : F.vars.toFinset ⊆ U)
     (hcov : ∀ c ∈ F, c.scope.toFinset ⊆ S_L ∪ S_R → c.scope.toFinset ⊆ S_L ∨ c.scope.toFinset ⊆ S_R)
     (α : V → D) :
     subtreeSatCount sem F U (S_L ∪ S_R) B α =
       subtreeSatCount sem F U S_L B α * subtreeSatCount sem F U S_R B α := by
   classical
-  unfold subtreeSatCount
-  rw [← Finset.card_product]
-  refine Finset.card_bij
-    (fun σ _ =>
-      (fun x => σ ⟨x.val, Finset.mem_inter.2
-          ⟨Finset.mem_union_left _ (Finset.mem_inter.1 x.property).1,
-            (Finset.mem_inter.1 x.property).2⟩⟩,
-       fun x => σ ⟨x.val, Finset.mem_inter.2
-          ⟨Finset.mem_union_right _ (Finset.mem_inter.1 x.property).1,
-            (Finset.mem_inter.1 x.property).2⟩⟩))
-    ?_ ?_ ?_
-  · intro σ hσ
-    simp only [Finset.mem_product, mem_subtreeSatSet] at hσ ⊢
-    refine ⟨⟨fun x hxB => hσ.1 _ hxB, fun c hc hcL => ?_⟩,
-      ⟨fun x hxB => hσ.1 _ hxB, fun c hc hcR => ?_⟩⟩
-    · have hcU := hcL.trans (Finset.subset_union_left (s₂ := S_R))
-      exact (extendSubtree_eval_congr hU hc hcL hcU fun _ _ _ _ => rfl).trans (hσ.2 c hc hcU)
-    · have hcU := hcR.trans (Finset.subset_union_right (s₁ := S_L))
-      exact (extendSubtree_eval_congr hU hc hcR hcU fun _ _ _ _ => rfl).trans (hσ.2 c hc hcU)
-  · intro σ₁ _ σ₂ _ hEq
-    have hL := congrArg Prod.fst hEq
-    have hR := congrArg Prod.snd hEq
-    ext x
-    have hx := Finset.mem_inter.1 x.property
-    rcases Finset.mem_union.1 hx.1 with hxL | hxR
-    · exact congrFun hL ⟨x.val, Finset.mem_inter.2 ⟨hxL, hx.2⟩⟩
-    · exact congrFun hR ⟨x.val, Finset.mem_inter.2 ⟨hxR, hx.2⟩⟩
-  · rintro ⟨σL, σR⟩ hpair
-    simp only [Finset.mem_product, mem_subtreeSatSet] at hpair
-    rcases hpair with ⟨⟨hLB, hLF⟩, ⟨hRB, hRF⟩⟩
-    let σ : ↑((S_L ∪ S_R) ∩ U) → D := fun x =>
-      if hxL : x.val ∈ S_L then
-        σL ⟨x.val, Finset.mem_inter.2 ⟨hxL, (Finset.mem_inter.1 x.property).2⟩⟩
-      else σR ⟨x.val, Finset.mem_inter.2
-        ⟨(Finset.mem_union.1 (Finset.mem_inter.1 x.property).1).resolve_left hxL,
-          (Finset.mem_inter.1 x.property).2⟩⟩
-    have hσL : ∀ w (hwL : w ∈ S_L ∩ U) (hw : w ∈ (S_L ∪ S_R) ∩ U),
-        σ ⟨w, hw⟩ = σL ⟨w, hwL⟩ := fun w hwL hw => by
-      dsimp [σ]
-      rw [dite_eq_left (Finset.mem_inter.1 hwL).1]
-    have hσR : ∀ w (hwR : w ∈ S_R ∩ U) (hw : w ∈ (S_L ∪ S_R) ∩ U),
-        σ ⟨w, hw⟩ = σR ⟨w, hwR⟩ := fun w hwR hw => by
-      dsimp [σ]
-      split_ifs with hwL
-      · have hwB := mem_of_disjoint_sdiff hdisj hwL (Finset.mem_inter.1 hwR).1
-        rw [hLB _ hwB, hRB _ hwB]
-      · rfl
-    refine ⟨σ, ?_, ?_⟩
-    · simp only [mem_subtreeSatSet]
-      refine ⟨fun x hxB => ?_, fun c hc hcU => ?_⟩
-      · exact (hσL x.val (Finset.mem_inter.2
-          ⟨hBLS hxB, (Finset.mem_inter.1 x.property).2⟩) x.property).trans
-          (hLB _ hxB)
-      · rcases hcov c hc hcU with hcL | hcR
-        · rw [extendSubtree_eval_congr hU hc hcU hcL (fun w hw hwL _ => hσL w hwL hw)]
-          exact hLF c hc hcL
-        · rw [extendSubtree_eval_congr hU hc hcU hcR (fun w hw hwR _ => hσR w hwR hw)]
-          exact hRF c hc hcR
-    · ext x
-      · exact hσL x.val x.property _
-      · exact hσR x.val x.property _
+  rw [subtreeSatCount, subtreeSatCount, subtreeSatCount, ← Finset.card_product]
+  refine Finset.card_nbij'
+    (fun σ => (fun x => σ ⟨x.val, by grind⟩, fun x => σ ⟨x.val, by grind⟩))
+    (fun p x => if hxL : x.val ∈ S_L then p.1 ⟨x.val, by grind⟩ else p.2 ⟨x.val, by grind⟩)
+    (fun _ hσ => Finset.mem_coe.2 (Finset.mem_product.2
+      ⟨mem_subtreeSatSet_restrict Finset.subset_union_left Finset.Subset.rfl hU hσ,
+        mem_subtreeSatSet_restrict Finset.subset_union_right Finset.Subset.rfl hU hσ⟩))
+    (fun ⟨σL, σR⟩ hp => ?_)
+    (fun _ _ => funext fun _ => by grind)
+    (fun ⟨σL, σR⟩ hp => by
+      simp only [Finset.mem_coe, Finset.mem_product, mem_subtreeSatSet] at hp
+      exact Prod.ext (funext fun x => by grind)
+        (funext fun x => by grind [Finset.disjoint_left]))
+  simp only [Finset.mem_coe, Finset.mem_product, mem_subtreeSatSet] at hp ⊢
+  rcases hp with ⟨⟨hLB, hLF⟩, ⟨hRB, hRF⟩⟩
+  refine ⟨fun x hxB => by grind, fun c hc hcU => ?_⟩
+  rcases hcov c hc hcU with hcL | hcR
+  · exact (extendSubtree_eval_congr hU hc hcU hcL fun _ _ _ _ => by grind).trans (hLF c hc hcL)
+  · exact (extendSubtree_eval_congr hU hc hcU hcR fun _ _ _ _ => by
+      grind [Finset.disjoint_left]).trans (hRF c hc hcR)
 
 section FintypeDomain
 
@@ -513,87 +393,52 @@ theorem specDPCount_eq_subtreeSatCount (sem : Rel → List D → Bool) {F : CSP 
     ∀ {T : NiceTree V}, T.LocalValid →
       (∀ c ∈ F, c.scope.toFinset ⊆ T.subtreeVerts → T.CoversFinset c.scope.toFinset) →
       ∀ α, specDPCount sem F U T α = subtreeSatCount sem F U T.subtreeVerts T.bag α
-  | .leaf, _, _, α => by
-    simp only [specDPCount, NiceTree.subtreeVerts, NiceTree.bag]
-    exact (subtreeSatCount_leaf sem F U α).symm
+  | .leaf, _, _, α => (subtreeSatCount_leaf sem F U α).symm
   | .introduce v child, hval, hcov, α => by
-    have hcov_child : ∀ c ∈ F, c.scope.toFinset ⊆ child.subtreeVerts →
-        child.CoversFinset c.scope.toFinset := fun c hc hcSub =>
-      (hcov c hc (hcSub.trans (Finset.subset_insert _ _))).elim (fun hbag =>
-        NiceTree.coversFinset_of_subset_bag
-          ((Finset.subset_insert_iff_of_notMem fun hv => hval.1 (hcSub hv)).1 hbag)) id
-    have hcov_step : ∀ c ∈ F, c.scope.toFinset ⊆ insert v child.subtreeVerts →
-        c.scope.toFinset ⊆ child.subtreeVerts ∨ c.scope.toFinset ⊆ insert v child.bag :=
-      fun c hc hcSub => ((hcov c hc hcSub).imp_right
-        NiceTree.coversFinset_subset_subtreeVerts).symm
-    simp only [specDPCount, NiceTree.subtreeVerts, NiceTree.bag]
-    rw [subtreeSatCount_introduce sem hval.1 child.bag_subset_subtreeVerts hU hcov_step α,
-      specDPCount_eq_subtreeSatCount sem hU hval.2 hcov_child α]
+    rw [specDPCount, NiceTree.subtreeVerts, NiceTree.bag,
+      subtreeSatCount_introduce sem hval.1 child.bag_subset_subtreeVerts hU
+        (fun c hc h => ((hcov c hc h).imp_right NiceTree.coversFinset_subset_subtreeVerts).symm) α,
+      specDPCount_eq_subtreeSatCount sem hU hval.2 (fun c hc h =>
+        (hcov c hc (h.trans (Finset.subset_insert _ _))).elim (fun hb =>
+          NiceTree.coversFinset_of_subset_bag fun _ hw =>
+            (Finset.mem_insert.1 (hb hw)).resolve_left fun h' => hval.1 (h' ▸ h hw)) id) α]
   | .forget v child, hval, hcov, α => by
-    have hcov_child : ∀ c ∈ F, c.scope.toFinset ⊆ child.subtreeVerts →
-        child.CoversFinset c.scope.toFinset := fun c hc hcSub =>
-      (hcov c hc hcSub).elim
-        (fun hbag => NiceTree.coversFinset_of_subset_bag (hbag.trans (Finset.erase_subset v _))) id
     simp only [specDPCount, NiceTree.subtreeVerts, NiceTree.bag,
-      specDPCount_eq_subtreeSatCount sem hU hval.2 hcov_child]
-    rw [subtreeSatCount_forget sem hval.1 child.bag_subset_subtreeVerts hU α]
-  | .join left right, hval, hcov, α => by
-    obtain ⟨hbag, hdisj, hcL, hcR⟩ := hval
-    have hcov_L : ∀ c ∈ F, c.scope.toFinset ⊆ left.subtreeVerts →
-        left.CoversFinset c.scope.toFinset := fun c hc hcSub => by
-      rcases hcov c hc (hcSub.trans Finset.subset_union_left) with hB | hL | hR
-      · exact NiceTree.coversFinset_of_subset_bag hB
-      · exact hL
-      · exact NiceTree.coversFinset_of_subset_bag fun v hv =>
-          mem_of_disjoint_sdiff hdisj (hcSub hv) (NiceTree.coversFinset_subset_subtreeVerts hR hv)
-    have hcov_R : ∀ c ∈ F, c.scope.toFinset ⊆ right.subtreeVerts →
-        right.CoversFinset c.scope.toFinset := fun c hc hcSub => by
-      rcases hcov c hc (hcSub.trans Finset.subset_union_right) with hB | hL | hR
-      · exact NiceTree.coversFinset_of_subset_bag (hbag ▸ hB)
-      · exact NiceTree.coversFinset_of_subset_bag fun v hv =>
-          mem_of_disjoint_sdiff (NiceTree.disjoint_join_right hbag hdisj) (hcSub hv)
-            (NiceTree.coversFinset_subset_subtreeVerts hL hv)
-      · exact hR
-    have hcov_step : ∀ c ∈ F, c.scope.toFinset ⊆ left.subtreeVerts ∪ right.subtreeVerts →
-        c.scope.toFinset ⊆ left.subtreeVerts ∨ c.scope.toFinset ⊆ right.subtreeVerts :=
-        fun c hc hcSub => by
-      rcases hcov c hc hcSub with hB | hL | hR
-      · exact Or.inl (hB.trans left.bag_subset_subtreeVerts)
-      · exact Or.inl (NiceTree.coversFinset_subset_subtreeVerts hL)
-      · exact Or.inr (NiceTree.coversFinset_subset_subtreeVerts hR)
-    simp only [specDPCount, NiceTree.subtreeVerts, NiceTree.bag]
-    rw [subtreeSatCount_join sem hdisj left.bag_subset_subtreeVerts hU hcov_step α,
-      specDPCount_eq_subtreeSatCount sem hU hcL hcov_L α,
-      specDPCount_eq_subtreeSatCount sem hU hcR hcov_R α, hbag]
+      specDPCount_eq_subtreeSatCount sem hU hval.2 fun c hc h =>
+        (hcov c hc h).elim
+          (fun hb => NiceTree.coversFinset_of_subset_bag (hb.trans (Finset.erase_subset v _))) id]
+    exact (subtreeSatCount_forget sem hval.1 (child.bag_subset_subtreeVerts hval.1) hU α).symm
+  | .join left right, ⟨hbag, hdisj, hcL, hcR⟩, hcov, α => by
+    have hbranch {A B : NiceTree V} (hd : Disjoint (A.subtreeVerts \ A.bag) B.subtreeVerts)
+        {K : Finset V} (hA : K ⊆ A.subtreeVerts)
+        (h : K ⊆ A.bag ∨ A.CoversFinset K ∨ B.CoversFinset K) : A.CoversFinset K :=
+      h.elim NiceTree.coversFinset_of_subset_bag fun h' =>
+        h'.elim id fun hB => NiceTree.coversFinset_of_subset_bag fun v hv => by
+          have := NiceTree.coversFinset_subset_subtreeVerts hB hv
+          grind [Finset.disjoint_left]
+    rw [specDPCount, NiceTree.subtreeVerts, NiceTree.bag,
+      subtreeSatCount_join sem hdisj hU (fun c hc h =>
+        (hcov c hc h).elim (fun hb => .inl (hb.trans left.bag_subset_subtreeVerts))
+          (Or.imp NiceTree.coversFinset_subset_subtreeVerts
+            NiceTree.coversFinset_subset_subtreeVerts)) α,
+      specDPCount_eq_subtreeSatCount sem hU hcL (fun c hc h =>
+        hbranch hdisj h (hcov c hc (h.trans Finset.subset_union_left))) α,
+      specDPCount_eq_subtreeSatCount sem hU hcR (fun c hc h =>
+        hbranch (NiceTree.disjoint_join_right hbag hdisj) h
+          ((hcov c hc (h.trans Finset.subset_union_right)).imp (hbag ▸ ·) Or.symm)) α, hbag]
 
 theorem specDPCount_pos_iff_specDPDecide (sem : Rel → List D → Bool) (F : CSP Rel V)
     (U : Finset V) (T : NiceTree V) (α : V → D) :
     0 < specDPCount sem F U T α ↔ specDPDecide sem F U T α = true := by
   classical
-  induction T generalizing α with
-  | leaf =>
-    simp only [specDPCount, specDPDecide, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_false_iff_not]
-    split_ifs with h
-    · exact iff_of_true Nat.zero_lt_one fun c hc => imp_iff_not_or.1 (h c hc)
-    · exact iff_of_false (lt_irrefl 0) fun h' => h fun c hc => imp_iff_not_or.2 (h' c hc)
-  | introduce v child ih =>
-    simp only [specDPCount, specDPDecide, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
-      Bool.not_eq_true', Bool.and_eq_false_eq_eq_false_or_eq_false, decide_eq_false_iff_not]
-    split_ifs with h
-    · rw [ih α, iff_and_self]
-      exact fun _ c hc => by have := h c hc; tauto
-    · exact iff_of_false (lt_irrefl 0) fun ⟨hF, _⟩ => h fun c hc => by have := hF c hc; tauto
-  | forget v child ih =>
-    simp only [specDPCount, specDPDecide]
-    split_ifs
-    · rw [Nat.pos_iff_ne_zero, ne_eq, Finset.sum_eq_zero_iff, not_forall]
-      simp only [Finset.mem_univ, forall_true_left, ← Nat.pos_iff_ne_zero, ih, decide_eq_true_eq]
-    · exact ih (Function.update α v default)
-  | join left right ihL ihR =>
-    simp only [specDPCount, specDPDecide, Bool.and_eq_true]
-    rw [Nat.pos_iff_ne_zero, Nat.mul_ne_zero_iff, ← Nat.pos_iff_ne_zero,
-      ← Nat.pos_iff_ne_zero, ihL, ihR]
+  induction T generalizing α <;> simp only [specDPCount, specDPDecide]
+  · split_ifs <;> simp_all [imp_iff_not_or]
+  · split_ifs <;> simp_all [imp_iff_not_or, or_assoc]
+  · split_ifs
+    · rw [Nat.pos_iff_ne_zero, ne_eq, Finset.sum_eq_zero_iff]
+      simp [← Nat.pos_iff_ne_zero, *]
+    · simp [*]
+  · simp_all [Nat.pos_iff_ne_zero]
 
 theorem specDPCount_eq_modelCount (sem : Rel → List D → Bool) {F : CSP Rel V}
     {T : NiceTree V} (hval : T.LocalValid) (hbag : T.bag = ∅)

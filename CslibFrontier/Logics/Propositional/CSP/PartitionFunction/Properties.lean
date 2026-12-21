@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction
 public import Mathlib.Data.Finset.Pi
 import CslibFrontier.Foundations.Data.List.Boole
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Set.Finite.List
 
 /-!
 # Algebraic laws and separator conditioning for weighted CSP partition functions
@@ -69,12 +66,9 @@ variable {Rel V W D R : Type*}
 
 /-- Weights are invariant under assignments agreeing on every occurring variable. -/
 theorem weight_congr [Monoid R] {wt : Rel → List D → R} {F : CSP Rel V} {σ τ : V → D}
-    (h : ∀ v ∈ F.vars, σ v = τ v) : F.weight wt σ = F.weight wt τ := by
-  simp only [weight]
-  congr 1
-  exact List.map_congr_left fun c hc => by
-    congr 1
-    exact List.map_congr_left fun v hv => h v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)
+    (h : ∀ v ∈ F.vars, σ v = τ v) : F.weight wt σ = F.weight wt τ :=
+  congrArg List.prod <| List.map_congr_left fun c hc =>
+    congrArg (wt c.rel) <| List.map_congr_left fun v hv => h v (List.mem_flatMap.mpr ⟨c, hc, hv⟩)
 
 /-- The weight of the empty CSP is `1`. -/
 @[simp]
@@ -123,11 +117,8 @@ theorem partitionFunctionOn_boole [DecidableEq V] [Fintype D] [Inhabited D]
     (sem : Rel → List D → Bool) (F : CSP Rel V) (declared : Finset V) :
     F.partitionFunctionOn (fun r w => if sem r w then (1 : ℕ) else 0) declared =
       F.modelCountOn sem declared := by
-  rw [partitionFunctionOn, modelCountOn, Finset.card_filter]
-  refine Finset.sum_congr rfl fun σ _ => ?_
-  rw [weight, List.prod_map_boole]
-  refine if_congr ?_ rfl rfl
-  simp only [CSP.eval, Constraint.eval, List.all_eq_true]
+  simp only [partitionFunctionOn, modelCountOn, Finset.card_filter, weight, List.prod_map_boole,
+    CSP.eval, Constraint.eval, List.all_eq_true]
 
 /-- Semiring homomorphisms commute with `partitionFunctionOn`. -/
 theorem map_partitionFunctionOn {S : Type*} [Semiring R] [Semiring S] [DecidableEq V]
@@ -141,8 +132,7 @@ theorem map_partitionFunctionOn {S : Type*} [Semiring R] [Semiring S] [Decidable
 theorem partitionFunctionOn_nil [Semiring R] [DecidableEq V] [Fintype D] [Inhabited D]
     (wt : Rel → List D → R) (declared : Finset V) :
     partitionFunctionOn wt ([] : CSP Rel V) declared = (Fintype.card D : R) ^ declared.card := by
-  simp only [partitionFunctionOn, weight_nil, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fun, Fintype.card_coe, nsmul_eq_mul, mul_one, Nat.cast_pow]
+  simp [partitionFunctionOn, nsmul_eq_mul]
 
 /-- Prepending a constraint with empty scope scales `partitionFunctionOn` by its constant
 weight. -/
@@ -167,18 +157,18 @@ theorem sdiffPiEquiv_symm_apply_left {V D : Type*} [DecidableEq V] {S T : Finset
     (hST : S ⊆ T) (p : (S → D) × ((T \ S : Finset V) → D)) {v : V}
     (hvS : v ∈ S) (hvT : v ∈ T) :
     (sdiffPiEquiv hST).symm p ⟨v, hvT⟩ = p.1 ⟨v, hvS⟩ := by
-  simp only [sdiffPiEquiv, Equiv.symm_symm, Equiv.trans_apply, Equiv.piCongrLeft'_apply,
-    Equiv.subtypeEquivRight_symm_apply]
-  exact Equiv.piFinsetUnion_left (fun _ => D) disjoint_sdiff_self_right hvS _
+  simpa only [sdiffPiEquiv, Equiv.symm_symm, Equiv.trans_apply, Equiv.piCongrLeft'_apply,
+    Equiv.subtypeEquivRight_symm_apply] using
+    Equiv.piFinsetUnion_left (fun _ => D) disjoint_sdiff_self_right hvS _
 
 @[simp]
 theorem sdiffPiEquiv_symm_apply_right {V D : Type*} [DecidableEq V] {S T : Finset V}
     (hST : S ⊆ T) (p : (S → D) × ((T \ S : Finset V) → D)) {v : V}
     (hvRest : v ∈ T \ S) (hvT : v ∈ T) :
     (sdiffPiEquiv hST).symm p ⟨v, hvT⟩ = p.2 ⟨v, hvRest⟩ := by
-  simp only [sdiffPiEquiv, Equiv.symm_symm, Equiv.trans_apply, Equiv.piCongrLeft'_apply,
-    Equiv.subtypeEquivRight_symm_apply]
-  exact Equiv.piFinsetUnion_right (fun _ => D) disjoint_sdiff_self_right hvRest _
+  simpa only [sdiffPiEquiv, Equiv.symm_symm, Equiv.trans_apply, Equiv.piCongrLeft'_apply,
+    Equiv.subtypeEquivRight_symm_apply] using
+    Equiv.piFinsetUnion_right (fun _ => D) disjoint_sdiff_self_right hvRest _
 
 private theorem partitionFunctionOn_split [Semiring R] [DecidableEq V] [Fintype D] [Inhabited D]
     (wt : Rel → List D → R) (F : CSP Rel V) {S T : Finset V} (hST : S ⊆ T) :
@@ -188,25 +178,10 @@ private theorem partitionFunctionOn_split [Semiring R] [DecidableEq V] [Fintype 
           if hv : v ∈ S then p.1 ⟨v, hv⟩
           else if hrest : v ∈ T \ S then p.2 ⟨v, hrest⟩
           else default) := by
-  let eSplit := sdiffPiEquiv (D := D) hST
-  rw [partitionFunctionOn]
-  calc ∑ σ : T → D, F.weight wt (fun v => if h : v ∈ T then σ ⟨v, h⟩ else default)
-      = ∑ p : (S → D) × ((T \ S : Finset V) → D),
-          F.weight wt (fun v => if h : v ∈ T then eSplit.symm p ⟨v, h⟩ else default) :=
-        Fintype.sum_equiv eSplit _ (fun p => F.weight wt _) (fun σ => by
-          congr 1
-          exact funext fun v => by simp [Equiv.symm_apply_apply])
-    _ = ∑ p : (S → D) × ((T \ S : Finset V) → D),
-          F.weight wt (fun v =>
-            if hv : v ∈ S then p.1 ⟨v, hv⟩
-            else if hrest : v ∈ T \ S then p.2 ⟨v, hrest⟩
-            else default) := by
-        refine Finset.sum_congr rfl fun p _ => weight_congr fun v _ => ?_
-        by_cases hvS : v ∈ S
-        · simp [eSplit, hvS, hST hvS]
-        · by_cases hvT : v ∈ T
-          · simp [eSplit, hvS, hvT, Finset.mem_sdiff.mpr ⟨hvT, hvS⟩]
-          · simp [hvS, hvT]
+  refine (Fintype.sum_equiv (sdiffPiEquiv hST).symm _ _ fun p => weight_congr fun v _ => ?_).symm
+  by_cases hvS : v ∈ S
+  · simp [hvS, hST hvS]
+  · by_cases hvT : v ∈ T <;> simp [hvS, hvT, Finset.mem_sdiff]
 
 /-- Enlarging `declared` multiplies `partitionFunctionOn` by `|D| ^ (T \ S).card` whenever all
 occurring variables already lie in `S`. -/
@@ -215,22 +190,11 @@ theorem partitionFunctionOn_eq_card_pow_mul_of_subset [Semiring R] [DecidableEq 
     (hvars : F.vars.toFinset ⊆ S) (hST : S ⊆ T) :
     F.partitionFunctionOn wt T =
       ((Fintype.card D : R) ^ (T \ S).card) * F.partitionFunctionOn wt S := by
-  rw [partitionFunctionOn_split wt F hST, partitionFunctionOn]
-  calc ∑ p : (S → D) × ((T \ S : Finset V) → D),
-          F.weight wt (fun v =>
-            if hv : v ∈ S then p.1 ⟨v, hv⟩
-            else if hrest : v ∈ T \ S then p.2 ⟨v, hrest⟩
-            else default)
-      = ∑ p : (S → D) × ((T \ S : Finset V) → D),
-          F.weight wt (fun v => if h : v ∈ S then p.1 ⟨v, h⟩ else default) :=
-        Finset.sum_congr rfl fun p _ => weight_congr fun v hv => by
-          simp [hvars (List.mem_toFinset.mpr hv)]
-    _ = ∑ _ : (T \ S : Finset V) → D, ∑ σ₁ : S → D,
-          F.weight wt (fun v => if h : v ∈ S then σ₁ ⟨v, h⟩ else default) := by
-        rw [Fintype.sum_prod_type_right]
-    _ = ((Fintype.card D : R) ^ (T \ S).card) *
-          ∑ σ₁ : S → D, F.weight wt (fun v => if h : v ∈ S then σ₁ ⟨v, h⟩ else default) := by
-        simp [Finset.sum_const, nsmul_eq_mul, Nat.cast_pow]
+  rw [partitionFunctionOn_split wt F hST, Fintype.sum_prod_type_right]
+  trans ∑ _ : (T \ S : Finset V) → D, F.partitionFunctionOn wt S
+  · exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+      weight_congr fun v hv => by simp [hvars (List.mem_toFinset.mpr hv)]
+  · simp [nsmul_eq_mul]
 
 /-- Over a declared set containing all occurring variables, isolated variables contribute a factor
 of `|D| ^ (declared \ F.vars.toFinset).card`. -/
@@ -238,9 +202,8 @@ theorem partitionFunctionOn_eq_card_pow_mul_partitionFunction [Semiring R] [Deci
     [Fintype D] [Inhabited D] (wt : Rel → List D → R) {F : CSP Rel V} {declared : Finset V}
     (hvars : F.vars.toFinset ⊆ declared) :
     F.partitionFunctionOn wt declared =
-      ((Fintype.card D : R) ^ (declared \ F.vars.toFinset).card) * F.partitionFunction wt := by
-  rw [partitionFunction_eq_partitionFunctionOn]
-  exact partitionFunctionOn_eq_card_pow_mul_of_subset wt Finset.Subset.rfl hvars
+      ((Fintype.card D : R) ^ (declared \ F.vars.toFinset).card) * F.partitionFunction wt :=
+  partitionFunctionOn_eq_card_pow_mul_of_subset wt Finset.Subset.rfl hvars
 
 /-- Variable renaming via an equivalence preserves `partitionFunctionOn`. -/
 theorem partitionFunctionOn_relabel_equiv [Semiring R] [DecidableEq V] [DecidableEq W]
@@ -248,24 +211,10 @@ theorem partitionFunctionOn_relabel_equiv [Semiring R] [DecidableEq V] [Decidabl
     (declared : Finset V) :
     (F.relabel e).partitionFunctionOn wt (declared.map e.toEmbedding) =
       F.partitionFunctionOn wt declared := by
-  let eDom : declared ≃ declared.map e.toEmbedding :=
-    { toFun := fun v => ⟨e v.val, Finset.mem_map.mpr ⟨v.val, v.property, rfl⟩⟩
-      invFun := fun w => ⟨e.symm w.val, by
-        rcases Finset.mem_map.mp w.property with ⟨v, hv, hvw⟩
-        simpa [← hvw] using hv⟩
-      left_inv := fun v => Subtype.ext (e.symm_apply_apply v.val)
-      right_inv := fun w => Subtype.ext (e.apply_symm_apply w.val) }
-  let eAssign : (declared.map e.toEmbedding → D) ≃ (declared → D) :=
-    Equiv.piCongrLeft' (fun _ => D) eDom.symm
-  rw [partitionFunctionOn, partitionFunctionOn]
-  refine Fintype.sum_equiv eAssign _ _ fun σ => ?_
+  refine Fintype.sum_equiv
+    (Equiv.piCongrLeft' (fun _ => D) (Equiv.subtypeEquiv e fun _ => by simp).symm) _ _ fun σ => ?_
   rw [weight_relabel]
-  refine weight_congr fun v _ => ?_
-  by_cases hv : v ∈ declared
-  · have hev : e v ∈ declared.map e.toEmbedding := Finset.mem_map.mpr ⟨v, hv, rfl⟩
-    simp only [Function.comp_def, hv, hev, dite_true, eAssign]
-    simp [eDom]
-  · simp [hv]
+  exact weight_congr fun v _ => by by_cases hv : v ∈ declared <;> simp [hv]
 
 /-- Variable renaming via an equivalence preserves `partitionFunction`. -/
 theorem partitionFunction_relabel_equiv [Semiring R] [DecidableEq V] [DecidableEq W]
@@ -273,14 +222,7 @@ theorem partitionFunction_relabel_equiv [Semiring R] [DecidableEq V] [DecidableE
     (F.relabel e).partitionFunction wt = F.partitionFunction wt := by
   have hvars : (F.relabel e).vars.toFinset = F.vars.toFinset.map e.toEmbedding := by
     ext w
-    simp only [Finset.mem_map, Equiv.coe_toEmbedding, List.mem_toFinset, vars, relabel,
-      Constraint.relabel, List.mem_flatMap, List.mem_map]
-    constructor
-    · rintro ⟨_, ⟨c, hc, rfl⟩, hw⟩
-      obtain ⟨v, hv, hvw⟩ := List.mem_map.mp hw
-      exact ⟨v, ⟨c, hc, hv⟩, hvw⟩
-    · rintro ⟨v, ⟨c, hc, hv⟩, hvw⟩
-      exact ⟨_, ⟨c, hc, rfl⟩, List.mem_map.mpr ⟨v, hv, hvw⟩⟩
+    simp [vars_relabel, ← e.eq_symm_apply]
   rw [partitionFunction_eq_partitionFunctionOn, hvars]
   exact partitionFunctionOn_relabel_equiv wt e F F.vars.toFinset
 
@@ -289,31 +231,18 @@ equals `F.partitionFunction wt`. -/
 theorem partitionFunctionOn_denseRelabel [Semiring R] [DecidableEq V] [Fintype D] [Inhabited D]
     (wt : Rel → List D → R) (F : CSP Rel V) :
     F.denseRelabel.partitionFunctionOn wt (Finset.range F.numVars) = F.partitionFunction wt := by
-  let S := F.vars.toFinset
-  let Rng := Finset.range F.numVars
-  have hmem (v : V) (hv : v ∈ S) : F.distinctVars.idxOf v ∈ Rng := by
-    rw [Finset.mem_range, ← length_distinctVars]
-    exact List.idxOf_lt_length_iff.mpr (mem_distinctVars.mpr (List.mem_toFinset.mp hv))
-  let eVar : S ≃ Rng := Equiv.ofBijective
-    (fun v => ⟨F.distinctVars.idxOf v.val, hmem v.val v.property⟩)
-    ⟨fun v w h => Subtype.ext ((List.idxOf_inj
-        (mem_distinctVars.mpr (List.mem_toFinset.mp v.property))).mp (Subtype.mk.inj h)),
-     fun i => by
-       have hi' : i.val ∈ F.denseRelabel.vars.toFinset := by
-         simpa only [vars_denseRelabel_toFinset, Rng] using i.property
-       simp only [denseRelabel, vars_relabel, List.mem_toFinset, List.mem_map] at hi'
-       obtain ⟨v, hv, hvi⟩ := hi'
-       exact ⟨⟨v, List.mem_toFinset.mpr hv⟩, Subtype.ext hvi⟩⟩
-  let eAssign : (Rng → D) ≃ (S → D) := Equiv.piCongrLeft' (fun _ => D) eVar.symm
-  rw [partitionFunctionOn, partitionFunction_eq_partitionFunctionOn, partitionFunctionOn]
-  refine Fintype.sum_equiv eAssign _ _ fun σ => ?_
+  have hmem {v : V} (hv : v ∈ F.vars) : F.distinctVars.idxOf v ∈ Finset.range F.numVars :=
+    Finset.mem_range.mpr <| F.length_distinctVars ▸
+      List.idxOf_lt_length_iff.mpr (mem_distinctVars.mpr hv)
+  let eVar : F.vars.toFinset ≃ Finset.range F.numVars := Equiv.ofBijective
+    (fun v => ⟨F.distinctVars.idxOf v.val, hmem (List.mem_toFinset.mp v.property)⟩)
+    ((Fintype.bijective_iff_injective_and_card _).mpr ⟨fun v w h => Subtype.ext <|
+      (List.idxOf_inj (mem_distinctVars.mpr (List.mem_toFinset.mp v.property))).mp
+        (Subtype.mk.inj h),
+      by rw [Fintype.card_coe, Fintype.card_coe, Finset.card_range, numVars]⟩)
+  refine Fintype.sum_equiv (Equiv.piCongrLeft' (fun _ => D) eVar.symm) _ _ fun σ => ?_
   rw [denseRelabel, weight_relabel]
-  refine weight_congr fun v hv => ?_
-  have hvS : v ∈ S := List.mem_toFinset.mpr hv
-  dsimp only [Function.comp_apply]
-  rw [dite_eq_left (hmem v hvS), dite_eq_left hvS]
-  simp only [eAssign, Equiv.piCongrLeft'_apply, Equiv.symm_symm]
-  rfl
+  exact weight_congr fun v hv => by simp [hv, Finset.mem_range.mp (hmem hv), eVar]
 
 end PartitionFunctionOn
 
@@ -374,31 +303,21 @@ theorem restrictOn_append [DecidableEq V] (S : Finset V) (α : V → D) (F₁ F�
 /-- Variables remaining in a restricted CSP are exactly the variables outside `S`. -/
 theorem mem_vars_restrictOn [DecidableEq V] (S : Finset V) (α : V → D) (F : CSP Rel V) (v : V) :
     v ∈ (F.restrictOn S α).vars ↔ v ∈ F.vars ∧ v ∉ S := by
-  simp only [restrictOn, vars, List.mem_flatMap, List.mem_map, Constraint.restrictOn]
-  constructor
-  · rintro ⟨_, ⟨c, hc, rfl⟩, hv⟩
-    obtain ⟨hvc, hvS⟩ := List.mem_filter.mp hv
-    exact ⟨⟨c, hc, hvc⟩, of_decide_eq_true hvS⟩
-  · rintro ⟨⟨c, hc, hvc⟩, hvS⟩
-    exact ⟨_, ⟨c, hc, rfl⟩, List.mem_filter.mpr ⟨hvc, decide_eq_true hvS⟩⟩
+  simp [restrictOn, vars, Constraint.restrictOn, ← exists_and_right, and_assoc]
 
 /-- Occurring variables of `F.restrictOn S α` equal `F.vars.toFinset \ S`. -/
 @[simp]
 theorem vars_restrictOn [DecidableEq V] (S : Finset V) (α : V → D) (F : CSP Rel V) :
-    (F.restrictOn S α).vars.toFinset = F.vars.toFinset \ S := by
-  ext v
-  simp [mem_vars_restrictOn]
+    (F.restrictOn S α).vars.toFinset = F.vars.toFinset \ S :=
+  Finset.ext fun _ => by simp [mem_vars_restrictOn]
 
 /-- Weight of a restricted CSP agrees with weight of the combined assignment. -/
 theorem weight_restrictOn [Monoid R] [DecidableEq V] (wt : Rel → List D → R) (S : Finset V)
     (α σ : V → D) (F : CSP Rel V) :
     (F.restrictOn S α).weight (pinnedWeight wt) σ =
       F.weight wt (fun v => if v ∈ S then α v else σ v) := by
-  simp only [weight, restrictOn, List.map_map]
-  congr 1
-  refine List.map_congr_left fun c _ => ?_
-  simp only [Function.comp_def, Constraint.restrictOn, pinnedWeight]
-  rw [fillTemplate_map_ite]
+  simp only [weight, restrictOn, List.map_map, Function.comp_def, Constraint.restrictOn,
+    pinnedWeight, fillTemplate_map_ite]
 
 /-- Conditioning on a subset `S ⊆ declared` partitions the sum over `declared → D` into an outer
 sum over `S → D` and inner conditioned partition functions on `declared \ S`. -/
@@ -410,12 +329,9 @@ theorem partitionFunctionOn_eq_sum_restrictOn [Semiring R] [DecidableEq V] [Fint
         (F.restrictOn S (fun v => if h : v ∈ S then α ⟨v, h⟩ else default)).partitionFunctionOn
           (pinnedWeight wt) (declared \ S) := by
   rw [partitionFunctionOn_split wt F hS, Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun α _ => ?_
-  rw [partitionFunctionOn]
-  refine Finset.sum_congr rfl fun τ _ => ?_
+  refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => ?_
   rw [weight_restrictOn]
-  congr 1
-  exact funext fun v => by by_cases hv : v ∈ S <;> simp [hv]
+  exact weight_congr fun v _ => by by_cases hv : v ∈ S <;> simp [hv]
 
 end Conditioning
 
@@ -423,72 +339,46 @@ section DisjointAndSeparator
 
 variable {Rel V D R : Type*}
 
-/-- Product factorization of disjoint components over a commutative semiring. -/
-theorem partitionFunctionOn_append_of_disjoint [CommSemiring R] [DecidableEq V] [Fintype D]
+/-- Product factorization of disjoint components over a semiring. -/
+theorem partitionFunctionOn_append_of_disjoint [Semiring R] [DecidableEq V] [Fintype D]
     [Inhabited D] (wt : Rel → List D → R) {F₁ F₂ : CSP Rel V} {d₁ d₂ : Finset V}
     (hdisj : Disjoint d₁ d₂) (h₁ : F₁.vars.toFinset ⊆ d₁) (h₂ : F₂.vars.toFinset ⊆ d₂) :
     partitionFunctionOn wt (F₁ ++ F₂) (d₁ ∪ d₂) =
       F₁.partitionFunctionOn wt d₁ * F₂.partitionFunctionOn wt d₂ := by
-  let eSplit := (Equiv.piFinsetUnion (fun _ => D) hdisj).symm
-  rw [partitionFunctionOn, partitionFunctionOn, partitionFunctionOn]
-  calc ∑ σ : (d₁ ∪ d₂ : Finset V) → D,
-          weight wt (F₁ ++ F₂) (fun v => if h : v ∈ d₁ ∪ d₂ then σ ⟨v, h⟩ else default)
-      = ∑ p : (d₁ → D) × (d₂ → D),
-          weight wt (F₁ ++ F₂)
-            (fun v => if h : v ∈ d₁ ∪ d₂ then eSplit.symm p ⟨v, h⟩ else default) :=
-        Fintype.sum_equiv eSplit _ (fun p => weight wt (F₁ ++ F₂) _) (fun σ => by
-          congr 1
-          exact funext fun v => by simp [Equiv.symm_apply_apply])
-    _ = ∑ p : (d₁ → D) × (d₂ → D),
-          F₁.weight wt (fun v => if h : v ∈ d₁ then p.1 ⟨v, h⟩ else default) *
-          F₂.weight wt (fun v => if h : v ∈ d₂ then p.2 ⟨v, h⟩ else default) := by
-        refine Finset.sum_congr rfl fun p _ => ?_
-        rw [weight_append]
-        congr 1
-        · refine weight_congr fun v hv => ?_
-          have hv₁ := h₁ (List.mem_toFinset.mpr hv)
-          simpa [eSplit, hv₁, Finset.mem_union_left d₂ hv₁] using
-            Equiv.piFinsetUnion_left (fun _ => D) hdisj hv₁ (Finset.mem_union_left d₂ hv₁)
-        · refine weight_congr fun v hv => ?_
-          have hv₂ := h₂ (List.mem_toFinset.mpr hv)
-          simpa [eSplit, hv₂, Finset.mem_union_right d₁ hv₂] using
-            Equiv.piFinsetUnion_right (fun _ => D) hdisj hv₂ (Finset.mem_union_right d₁ hv₂)
-    _ = (∑ σ₁ : d₁ → D, F₁.weight wt fun v => if h : v ∈ d₁ then σ₁ ⟨v, h⟩ else default) *
-          (∑ σ₂ : d₂ → D, F₂.weight wt fun v => if h : v ∈ d₂ then σ₂ ⟨v, h⟩ else default) := by
-        rw [Fintype.sum_prod_type, Finset.sum_mul_sum]
+  rw [partitionFunctionOn, partitionFunctionOn, partitionFunctionOn, Finset.sum_mul_sum,
+    ← Fintype.sum_prod_type']
+  refine (Fintype.sum_equiv (Equiv.piFinsetUnion (fun _ => D) hdisj) _ _ fun ⟨_, _⟩ => ?_).symm
+  rw [weight_append]
+  exact congrArg₂ (· * ·)
+    (weight_congr fun _ hv => by simp [h₁ (List.mem_toFinset.mpr hv), Equiv.piFinsetUnion_left])
+    (weight_congr fun _ hv => by simp [h₂ (List.mem_toFinset.mpr hv), Equiv.piFinsetUnion_right])
 
 /-- Disjoint occurring variable sets yield multiplicative partition functions. -/
-theorem partitionFunction_append_of_disjoint [CommSemiring R] [DecidableEq V] [Fintype D]
+theorem partitionFunction_append_of_disjoint [Semiring R] [DecidableEq V] [Fintype D]
     [Inhabited D] (wt : Rel → List D → R) {F₁ F₂ : CSP Rel V}
     (hdisj : Disjoint F₁.vars.toFinset F₂.vars.toFinset) :
     partitionFunction wt (F₁ ++ F₂) = F₁.partitionFunction wt * F₂.partitionFunction wt := by
-  have hvars : (vars (F₁ ++ F₂)).toFinset = F₁.vars.toFinset ∪ F₂.vars.toFinset := by
-    ext v; simp [vars]
-  rw [partitionFunction_eq_partitionFunctionOn, hvars, partitionFunction_eq_partitionFunctionOn,
-    partitionFunction_eq_partitionFunctionOn]
+  rw [partitionFunction_eq_partitionFunctionOn,
+    show (vars (F₁ ++ F₂)).toFinset = F₁.vars.toFinset ∪ F₂.vars.toFinset by simp [vars]]
   exact partitionFunctionOn_append_of_disjoint wt hdisj Finset.Subset.rfl Finset.Subset.rfl
 
 /-- Conditioning on a separator `S` makes the conditioned partition functions of the two
 components variable-disjoint, so the conditioned partition function factorizes as a product. -/
-theorem restrictOn_append_partitionFunction_of_separator [CommSemiring R] [DecidableEq V]
+theorem restrictOn_append_partitionFunction_of_separator [Semiring R] [DecidableEq V]
     [Fintype D] [Inhabited D] (wt : Rel → List D → R) {S : Finset V} {F₁ F₂ : CSP Rel V}
     (hsep : F₁.vars.toFinset ∩ F₂.vars.toFinset ⊆ S) (α : V → D) :
     (restrictOn S α (F₁ ++ F₂)).partitionFunction (pinnedWeight wt) =
       (F₁.restrictOn S α).partitionFunction (pinnedWeight wt) *
         (F₂.restrictOn S α).partitionFunction (pinnedWeight wt) := by
-  have hdisj : Disjoint (F₁.restrictOn S α).vars.toFinset (F₂.restrictOn S α).vars.toFinset := by
-    rw [vars_restrictOn, vars_restrictOn, Finset.disjoint_left]
-    intro v hv₁ hv₂
-    rw [Finset.mem_sdiff] at hv₁ hv₂
-    exact hv₁.2 (hsep (Finset.mem_inter.mpr ⟨hv₁.1, hv₂.1⟩))
   rw [restrictOn_append]
-  exact partitionFunction_append_of_disjoint (pinnedWeight wt) hdisj
+  exact partitionFunction_append_of_disjoint (pinnedWeight wt) <|
+    Finset.disjoint_left.mpr fun _ hv₁ hv₂ => by grind [vars_restrictOn]
 
 /-- General separator conditioning over declared variables: if `S ⊆ declared` contains all
 shared variables of `F₁` and `F₂`, and `d₁ ∪ d₂ = declared \ S` splits the remaining declared
 variables around `F₁` and `F₂`, then `partitionFunctionOn wt (F₁ ++ F₂) declared` is the sum over
 assignments `α : S → D` of the product of conditioned component partition functions. -/
-theorem partitionFunctionOn_separator [CommSemiring R] [DecidableEq V] [Fintype D] [Inhabited D]
+theorem partitionFunctionOn_separator [Semiring R] [DecidableEq V] [Fintype D] [Inhabited D]
     (wt : Rel → List D → R) {S d₁ d₂ declared : Finset V} {F₁ F₂ : CSP Rel V}
     (hS : S ⊆ declared) (hpart : d₁ ∪ d₂ = declared \ S) (hdisj : Disjoint d₁ d₂)
     (h₁ : F₁.vars.toFinset \ S ⊆ d₁) (h₂ : F₂.vars.toFinset \ S ⊆ d₂) :
@@ -498,12 +388,10 @@ theorem partitionFunctionOn_separator [CommSemiring R] [DecidableEq V] [Fintype 
         (F₁.restrictOn S ext).partitionFunctionOn (pinnedWeight wt) d₁ *
           (F₂.restrictOn S ext).partitionFunctionOn (pinnedWeight wt) d₂ := by
   rw [partitionFunctionOn_eq_sum_restrictOn wt (F₁ ++ F₂) hS]
-  refine Finset.sum_congr rfl fun α _ => ?_
-  dsimp only
+  refine Finset.sum_congr rfl fun _ _ => ?_
   rw [← hpart, restrictOn_append]
-  refine partitionFunctionOn_append_of_disjoint (pinnedWeight wt) hdisj ?_ ?_
-  · rwa [vars_restrictOn]
-  · rwa [vars_restrictOn]
+  exact partitionFunctionOn_append_of_disjoint (pinnedWeight wt) hdisj
+    (by rwa [vars_restrictOn]) (by rwa [vars_restrictOn])
 
 /-- Separator conditioning on occurring variables: whenever `S ⊆ (F₁ ++ F₂).vars.toFinset`
 separates `F₁` and `F₂` (`F₁.vars.toFinset ∩ F₂.vars.toFinset ⊆ S`), summing the products of the
@@ -518,29 +406,11 @@ theorem partitionFunction_separator [CommSemiring R] [DecidableEq V] [Fintype D]
         let ext : V → D := fun v => if h : v ∈ S then α ⟨v, h⟩ else default
         (F₁.restrictOn S ext).partitionFunction (pinnedWeight wt) *
           (F₂.restrictOn S ext).partitionFunction (pinnedWeight wt) := by
-  have hpart :
-      (F₁.vars.toFinset \ S) ∪ (F₂.vars.toFinset \ S) = (vars (F₁ ++ F₂)).toFinset \ S := by
-    ext v
-    simp only [Finset.mem_union, Finset.mem_sdiff, List.mem_toFinset, vars, List.flatMap_append,
-      List.mem_append]
-    tauto
-  have hdisj : Disjoint (F₁.vars.toFinset \ S) (F₂.vars.toFinset \ S) :=
-    Finset.disjoint_left.mpr fun _ hv₁ hv₂ =>
-      (Finset.mem_sdiff.mp hv₁).2
-        (hsep (Finset.mem_inter.mpr ⟨(Finset.mem_sdiff.mp hv₁).1, (Finset.mem_sdiff.mp hv₂).1⟩))
-  rw [partitionFunction_eq_partitionFunctionOn]
-  calc partitionFunctionOn wt (F₁ ++ F₂) (vars (F₁ ++ F₂)).toFinset
-      = ∑ α : S → D,
-          let ext : V → D := fun v => if h : v ∈ S then α ⟨v, h⟩ else default
-          (F₁.restrictOn S ext).partitionFunctionOn (pinnedWeight wt) (F₁.vars.toFinset \ S) *
-            (F₂.restrictOn S ext).partitionFunctionOn (pinnedWeight wt) (F₂.vars.toFinset \ S) :=
-        partitionFunctionOn_separator wt hS hpart hdisj Finset.Subset.rfl Finset.Subset.rfl
-    _ = ∑ α : S → D,
-          let ext : V → D := fun v => if h : v ∈ S then α ⟨v, h⟩ else default
-          (F₁.restrictOn S ext).partitionFunction (pinnedWeight wt) *
-            (F₂.restrictOn S ext).partitionFunction (pinnedWeight wt) := by
-        refine Finset.sum_congr rfl fun α _ => ?_
-        simp [partitionFunction_eq_partitionFunctionOn]
+  simpa [partitionFunction_eq_partitionFunctionOn] using
+    partitionFunctionOn_separator wt hS
+      (by simp [vars, Finset.union_sdiff_distrib])
+      (Finset.disjoint_left.mpr fun _ hv₁ hv₂ => by grind)
+      Finset.Subset.rfl Finset.Subset.rfl
 
 end DisjointAndSeparator
 

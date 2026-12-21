@@ -11,8 +11,6 @@ public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Algebra.BigOperators.Fin
-import CslibFrontier.Foundations.Data.List.Blocks
-import Mathlib.Algebra.CharP.Two
 
 /-!
 # Quadratic equations over `𝔽₂`
@@ -112,8 +110,7 @@ theorem holds_congr {e : QuadEquation V} {a b : V → Bool} (h : ∀ v ∈ e.var
 assignment. -/
 @[simp] theorem holds_relabel (f : V → W) (e : QuadEquation V) (a : W → Bool) :
     (e.relabel f).Holds a ↔ e.Holds (a ∘ f) := by
-  simp only [Holds, relabel, List.map_map]
-  rfl
+  simp [Holds, relabel, Function.comp_def]
 
 end QuadEquation
 
@@ -144,11 +141,10 @@ theorem holds_relabel (f : V → W) (F : QuadSystem V) (a : W → Bool) :
 
 /-- **Injective relabelling preserves satisfiability.** -/
 theorem satisfiable_relabel {f : V → W} (hf : Function.Injective f) (F : QuadSystem V) :
-    (F.relabel f).Satisfiable ↔ F.Satisfiable := by
-  refine ⟨fun ⟨a, ha⟩ => ⟨a ∘ f, (holds_relabel f F a).1 ha⟩, fun ⟨a, ha⟩ => ?_⟩
-  refine ⟨Function.extend f a fun _ => false, (holds_relabel f F _).2 ?_⟩
-  rwa [show (Function.extend f a fun _ => false) ∘ f = a from
-    funext fun v => hf.extend_apply a _ v]
+    (F.relabel f).Satisfiable ↔ F.Satisfiable :=
+  ⟨fun ⟨a, ha⟩ => ⟨a ∘ f, (holds_relabel f F a).1 ha⟩, fun ⟨a, ha⟩ =>
+    ⟨Function.extend f a fun _ => false, (holds_relabel f F _).2
+      (by simpa [Function.comp_def, hf.extend_apply] using ha)⟩⟩
 
 end QuadSystem
 
@@ -173,47 +169,26 @@ adding their right-hand sides. Positions beyond the end of `r` are not selected.
 violates. -/
 @[expose] def countViolated (F : QuadSystem V) (a : V → Bool) : ℕ := F.countP fun e => ¬e.Holds a
 
-/-- A sum over the entries selected by a mask is the masked sum over the positions. -/
-private theorem sum_map_filter_zip {β M : Type*} [AddCommMonoid M] (f : β → M) :
-    ∀ (l : List β) (r : List Bool),
-    ((((r.zip l).filter (·.1)).map (·.2)).map f).sum =
-      ∑ i : Fin l.length, if r.getD i false then f l[i] else 0
-  | [], _ => by simp
-  | e :: l, [] => by simp
-  | e :: l, b :: r => by
-    have ih := sum_map_filter_zip f l r
-    simp only [List.map_map, List.getD_eq_getElem?_getD] at ih
-    -- `Fin (e :: l).length` is `Fin (l.length + 1)` only up to unfolding.
-    erw [Fin.sum_univ_succ]
-    cases b <;> simp [ih]
-
 /-- **A linear combination holds exactly when it selects an even number of violated
 equations**: over `𝔽₂`, the combination's two sides differ by the sum of the selected
 equations' defects. -/
 theorem holds_linearCombination_iff (F : QuadSystem V) (r : List Bool) (a : V → Bool) :
     (F.linearCombination r).Holds a ↔
       Even #{i : Fin F.length | ¬F[i].Holds a ∧ r.getD i false = true} := by
-  let : CharP Bool 2 := CharTwo.of_one_ne_zero_of_two_eq_zero (by decide) (by decide)
-  have hlhs : ((F.linearCombination r).terms.map fun p => a p.1 * a p.2).sum =
-      ∑ i : Fin F.length, if r.getD i false then (F[i].terms.map fun p => a p.1 * a p.2).sum
-        else 0 := by
-    rw [← sum_map_filter_zip (fun e : QuadEquation V => (e.terms.map fun p => a p.1 * a p.2).sum)]
-    simp only [linearCombination, List.sum_map_flatMap]
-  have hrhs : (F.linearCombination r).rhs =
-      ∑ i : Fin F.length, if r.getD i false then F[i].rhs else 0 := by
-    rw [← sum_map_filter_zip QuadEquation.rhs F r]
-    rfl
-  have hterm (i : Fin F.length) :
-      ((if r.getD i false then (F[i].terms.map fun p => a p.1 * a p.2).sum else 0) +
-        if r.getD i false then F[i].rhs else 0) =
-        if ¬F[i].Holds a ∧ r.getD i false = true then 1 else 0 :=
-    (by decide : ∀ b x y : Bool, ((if b then x else 0) + if b then y else 0) =
-      if ¬x = y ∧ b = true then 1 else 0) (r.getD i false)
-        ((F[i].terms.map fun p => a p.1 * a p.2).sum) F[i].rhs
-  rw [QuadEquation.Holds, hlhs, hrhs, (by decide : ∀ x y : Bool, x = y ↔ x + y = 0),
-    ← Finset.sum_add_distrib, Finset.sum_congr rfl fun i _ => hterm i,
-    Finset.sum_boole, CharTwo.natCast_eq_ite]
-  simp [QuadEquation.Holds]
+  match F, r with
+  | [], _ | _ :: _, [] => simp [linearCombination, QuadEquation.Holds]
+  | e :: F, false :: r =>
+    simp only [List.length_cons, Finset.card_filter, Fin.sum_univ_succ]
+    simpa [linearCombination] using holds_linearCombination_iff F r a
+  | e :: F, true :: r =>
+    have hih := holds_linearCombination_iff F r a
+    simp only [List.length_cons, Finset.card_filter, Fin.sum_univ_succ] at hih ⊢
+    simp only [linearCombination, QuadEquation.Holds, List.zip_cons_cons, List.filter_cons,
+      ↓reduceIte, List.map_cons, List.flatMap_cons, List.map_append, List.sum_append,
+      List.sum_cons, Fin.val_zero, List.getD_cons_zero, and_true, Fin.val_succ,
+      List.getD_cons_succ, Nat.even_add] at hih ⊢
+    rw [(by decide : ∀ x y u v : Bool, x + u = y + v ↔ (x = y ↔ u = v)), hih]
+    split_ifs <;> simp_all
 
 end QuadSystem
 
@@ -247,44 +222,34 @@ formula kept as `inl v`, and the auxiliary variables numbered by clause and posi
 /-- The equation $z_{i,t}\,z_{i,t} = c$ says $z_{i,t} = c$. -/
 @[simp] theorem holds_auxEq (i t : ℕ) (c : Bool) (a : V ⊕ ℕ × ℕ → Bool) :
     (auxEq i t c).Holds a ↔ a (auxVar i t) = c := by
-  simp only [auxEq, QuadEquation.Holds, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-    add_zero]
-  cases a (auxVar i t) <;> exact Iff.rfl
+  cases c <;> cases h : a (auxVar i t) <;>
+    simp only [auxEq, QuadEquation.Holds, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, h] <;> decide
 
 /-- The step equation says $z_{i,t+1} = z_{i,t}\cdot\lnot\ell$. -/
 theorem holds_stepEq (i t : ℕ) (l : Literal V) (a : V ⊕ ℕ × ℕ → Bool) :
     (stepEq i t l).Holds a ↔
       a (auxVar i (t + 1)) = (a (auxVar i t) && !Literal.eval (a ∘ Sum.inl) l) := by
-  obtain ⟨v, b⟩ := l
-  cases b <;>
-    simp only [stepEq, QuadEquation.Holds, Literal.eval, Function.comp_apply, List.map_cons,
-      List.map_nil, List.sum_cons, List.sum_nil, Bool.false_eq_true, ↓reduceIte] <;>
-    generalize a (auxVar i (t + 1)) = x <;> generalize a (auxVar i t) = y <;>
-    generalize a (Sum.inl v) = u <;> revert x y u <;> decide
-
-/-- The chain $z_0 = 1$, $z_{t+1} = z_t\cdot\lnot\ell_t$ computes whether the first `t` literals
-are all false. -/
-private theorem chain_eq {σ : V → Bool} {c : Clause V} {z : ℕ → Bool} (h0 : z 0 = true)
-    (hstep : ∀ t (h : t < c.length), z (t + 1) = (z t && !Literal.eval σ c[t])) :
-    ∀ t ≤ c.length, z t = !Clause.eval σ (c.take t) := by
-  intro t ht
-  induction t with
-  | zero => simpa using h0
-  | succ t ih =>
-    rw [hstep t (by omega), ih (by omega), List.take_add_one, List.getElem?_eq_getElem (by omega)]
-    simp only [Clause.eval, Option.toList_some, List.any_append, List.any_cons, List.any_nil,
-      Bool.or_false, Bool.not_or]
+  rcases l with ⟨v, _ | _⟩ <;> cases h1 : a (auxVar i (t + 1)) <;> cases h2 : a (auxVar i t) <;>
+    cases h3 : a (Sum.inl v) <;>
+    simp only [stepEq, QuadEquation.Holds, Literal.eval, Function.comp_apply,
+      Bool.false_eq_true, ↓reduceIte, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, h1, h2, h3] <;> decide
 
 /-- The equations of a clause force it to hold under the assignment of the formula variables. -/
 theorem eval_of_holds_clauseQuadSystem {i : ℕ} {c : Clause V} {a : V ⊕ ℕ × ℕ → Bool}
     (h : (clauseQuadSystem i c).Holds a) : Clause.eval (a ∘ Sum.inl) c = true := by
-  have hchain := chain_eq (σ := a ∘ Sum.inl) (z := fun t => a (auxVar i t))
-    ((holds_auxEq ..).1 (h _ List.mem_cons_self))
-    (fun t ht => (holds_stepEq ..).1 <| h _ <| List.mem_cons_of_mem _ <| List.mem_cons_of_mem _ <|
-      List.mem_map.2 ⟨(c[t], t), List.mem_zipIdx_iff_getElem?.2 (by simp [ht]), rfl⟩)
-    c.length c.length.le_refl
-  rw [List.take_length] at hchain
-  simpa [(holds_auxEq ..).1 (h _ (List.mem_cons_of_mem _ List.mem_cons_self))] using hchain.symm
+  by_contra hne
+  simp only [Clause.eval, List.any_eq_true, not_exists, not_and, Bool.not_eq_true] at hne
+  have htrue (t : ℕ) (ht : t ≤ c.length) : a (auxVar i t) = true := by
+    induction t with
+    | zero => simpa using h _ List.mem_cons_self
+    | succ t ih =>
+      have hst := (holds_stepEq ..).1 <| h _ <| List.mem_cons_of_mem _ <| List.mem_cons_of_mem _ <|
+        List.mem_map.2 ⟨(c[t], t), List.mem_zipIdx_iff_getElem?.2 (by simp), rfl⟩
+      simpa [ih (by omega), hne _ (List.getElem_mem _)] using hst
+  exact absurd (htrue c.length le_rfl)
+    (by simpa using h _ (List.mem_cons_of_mem _ List.mem_cons_self))
 
 /-- If the auxiliary variables of a clause record its literal prefixes and the clause holds, then
 its equations hold. -/
@@ -296,23 +261,20 @@ theorem holds_clauseQuadSystem {i : ℕ} {c : Clause V} {a : V ⊕ ℕ × ℕ �
   rcases he with rfl | rfl | ⟨⟨l, t⟩, hp, rfl⟩
   · simp [haux, Clause.eval]
   · simp [haux, hc]
-  · rw [holds_stepEq, haux, haux, List.take_add_one, List.mem_zipIdx_iff_getElem?.1 hp]
-    simp [Clause.eval]
+  · simp [holds_stepEq, haux, List.take_add_one, List.mem_zipIdx_iff_getElem?.1 hp, Clause.eval]
 
 /-- **A formula is satisfiable exactly when its quadratic system is.** -/
 theorem satisfiable_toQuadSystem (φ : CNF V) : (toQuadSystem φ).Satisfiable ↔ φ.Satisfiable := by
   refine ⟨fun ⟨a, ha⟩ => ⟨a ∘ Sum.inl, (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩,
-    fun ⟨σ, hσ⟩ => ?_⟩
+    fun ⟨σ, hσ⟩ => ⟨Sum.elim σ fun p => !Clause.eval σ ((φ.getD p.1 []).take p.2), fun e he => ?_⟩⟩
   · obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hc
     exact eval_of_holds_clauseQuadSystem fun e he => ha e <| List.mem_flatMap.2
       ⟨(c, i), List.mem_zipIdx_iff_getElem?.2 hi, he⟩
-  · let a : V ⊕ ℕ × ℕ → Bool :=
-      Sum.elim σ fun p => !Clause.eval σ ((φ.getD p.1 []).take p.2)
-    refine ⟨a, fun e he => ?_⟩
-    obtain ⟨⟨c, i⟩, hp, he⟩ := List.mem_flatMap.1 he
+  · obtain ⟨⟨c, i⟩, hp, he⟩ := List.mem_flatMap.1 he
     have hi := List.mem_zipIdx_iff_getElem?.1 hp
-    exact holds_clauseQuadSystem (a := a) (fun t => by simp [a, hi])
-      ((CNF.eval_eq_true_iff σ φ).1 hσ c (List.mem_of_getElem? hi)) e he
+    exact holds_clauseQuadSystem
+      (a := Sum.elim σ fun p => !Clause.eval σ ((φ.getD p.1 []).take p.2))
+      (fun t => by simp [hi]) ((CNF.eval_eq_true_iff σ φ).1 hσ c (List.mem_of_getElem? hi)) e he
 
 end CNF
 

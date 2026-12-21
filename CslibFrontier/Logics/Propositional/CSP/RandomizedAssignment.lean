@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP
 public import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
-import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # The value of an assignment and of a randomized assignment
@@ -127,24 +126,23 @@ theorem satProb_eq_eval_multilinearExtension (sem : Rel → List Bool → Bool) 
 `σ` satisfies it and `0` otherwise. -/
 theorem satProb_signVal (sem : Rel → List Bool → Bool) (σ : V → Bool) (c : Constraint Rel V) :
     c.satProb sem (fun v => signVal (σ v)) = if c.eval sem σ then 1 else 0 := by
-  rw [satProb, Fintype.sum_eq_single (fun i => σ c.scope[i]) fun a ha => by
-    rw [meanWeight_signVal, ite_eq_right ha, zero_mul]]
-  rw [meanWeight_signVal, ite_eq_left rfl, one_mul, eval]
-  simp only [Fin.getElem_fin, List.ofFn_getElem_eq_map]
+  rw [satProb, eval]
+  simp only [meanWeight_signVal, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte,
+    Fin.getElem_fin, List.ofFn_getElem_eq_map]
 
 /-- For a randomized assignment with values in `[-1, 1]`, the probability that a constraint is
 satisfied is nonnegative. -/
 theorem satProb_nonneg (sem : Rel → List Bool → Bool) {g : V → ℝ} (hg : ∀ v, |g v| ≤ 1)
     (c : Constraint Rel V) : 0 ≤ c.satProb sem g :=
-  sum_nonneg fun a _ => mul_nonneg (meanWeight_nonneg (fun i => hg _) a) (by split_ifs <;> simp)
+  sum_nonneg fun a _ =>
+    mul_nonneg (meanWeight_nonneg (fun _ => hg _) a) (by split_ifs <;> positivity)
 
 /-- For a randomized assignment with values in `[-1, 1]`, the probability that a constraint is
 satisfied is at most one. -/
 theorem satProb_le_one (sem : Rel → List Bool → Bool) {g : V → ℝ} (hg : ∀ v, |g v| ≤ 1)
-    (c : Constraint Rel V) : c.satProb sem g ≤ 1 := by
-  rw [satProb]
-  refine (sum_le_sum fun a _ => mul_le_of_le_one_right (meanWeight_nonneg (fun i => hg _) a)
-    (by split_ifs <;> simp)).trans_eq (sum_meanWeight _)
+    (c : Constraint Rel V) : c.satProb sem g ≤ 1 :=
+  (sum_le_sum fun a _ => mul_le_of_le_one_right (meanWeight_nonneg (fun _ => hg _) a)
+    (by split_ifs <;> norm_num)).trans_eq (sum_meanWeight _)
 
 end Constraint
 
@@ -189,66 +187,45 @@ satisfies. -/
 theorem satFraction_of_ne_nil (sem : Rel → List D → Bool) (σ : V → D) {F : CSP Rel V}
     (hF : F ≠ []) :
     F.satFraction sem σ = (F.countP (Constraint.eval sem σ) : ℝ) / F.length := by
-  have hlen : (F.length : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (List.length_pos_iff.2 hF).ne'
-  have hcount := List.length_eq_countP_add_countP (Constraint.eval sem σ) (l := F)
-  have hnot : F.countP (fun c => decide ¬c.eval sem σ = true) = F.countP fun c => !c.eval sem σ :=
-    List.countP_congr fun c _ => by cases c.eval sem σ <;> simp
-  rw [satFraction, eq_div_iff hlen, sub_mul, div_mul_cancel₀ _ hlen, one_mul, hcount, hnot,
-    Nat.cast_add]
-  ring
-
-private theorem sum_map_one_sub {α : Type*} (p : α → ℝ) (F : List α) :
-    (F.map fun c => 1 - p c).sum = F.length - (F.map p).sum := by
-  induction F with
-  | nil => simp
-  | cons c F ih => simp only [List.map_cons, List.sum_cons, ih, List.length_cons]; push_cast; ring
+  rw [satFraction, eq_div_iff (by simpa), sub_mul, div_mul_cancel₀ _ (by simpa), one_mul,
+    sub_eq_iff_eq_add]
+  exact_mod_cast List.length_eq_countP_add_countP (Constraint.eval sem σ) (l := F)
 
 /-- On a nonempty instance, the value of a randomized assignment is the average probability that
 the constraints are satisfied. -/
 theorem expectedSatFraction_of_ne_nil (sem : Rel → List Bool → Bool) (g : V → ℝ) {F : CSP Rel V}
     (hF : F ≠ []) :
     F.expectedSatFraction sem g = (F.map (Constraint.satProb sem g)).sum / F.length := by
-  have hlen : (F.length : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (List.length_pos_iff.2 hF).ne'
-  rw [expectedSatFraction, sum_map_one_sub, sub_div, div_self hlen]
-  ring
+  rw [expectedSatFraction, eq_div_iff (by simpa), sub_mul, div_mul_cancel₀ _ (by simpa), one_mul,
+    sub_eq_iff_eq_add, ← List.ofFn_getElem (xs := F), List.map_ofFn, List.map_ofFn,
+    List.sum_ofFn, List.sum_ofFn]
+  simp
 
 /-- At the signs of an assignment `σ`, the value of the randomized assignment is the value of
 `σ`. -/
 theorem expectedSatFraction_signVal (sem : Rel → List Bool → Bool) (σ : V → Bool)
     (F : CSP Rel V) :
     F.expectedSatFraction sem (fun v => signVal (σ v)) = F.satFraction sem σ := by
-  rw [expectedSatFraction, satFraction]
+  simp only [expectedSatFraction, satFraction, Constraint.satProb_signVal]
   congr 2
   induction F with
   | nil => simp
-  | cons c F ih =>
-    rw [List.map_cons, List.sum_cons, ih, Constraint.satProb_signVal, List.countP_cons]
-    cases c.eval sem σ <;> simp [add_comm]
+  | cons c _ ih => cases h : c.eval sem σ <;> simp [h, ih, add_comm]
 
 /-- For a randomized assignment with values in `[-1, 1]`, the value is a probability. -/
 theorem expectedSatFraction_mem_Icc (sem : Rel → List Bool → Bool) {g : V → ℝ}
-    (hg : ∀ v, |g v| ≤ 1) (F : CSP Rel V) : F.expectedSatFraction sem g ∈ Set.Icc 0 1 := by
-  rcases eq_or_ne F [] with rfl | hF
-  · simp
-  have hlen : (0 : ℝ) < F.length := Nat.cast_pos.2 (List.length_pos_iff.2 hF)
-  have hsum : 0 ≤ (F.map (Constraint.satProb sem g)).sum :=
-    List.sum_map_nonneg fun c _ => c.satProb_nonneg sem hg
-  have hsum' : (F.map fun c => 1 - c.satProb sem g).sum ≥ 0 :=
-    List.sum_map_nonneg fun c _ => sub_nonneg.2 (c.satProb_le_one sem hg)
-  rw [expectedSatFraction_of_ne_nil sem g hF]
-  refine ⟨div_nonneg hsum hlen.le, (div_le_one hlen).2 ?_⟩
-  rw [sum_map_one_sub] at hsum'
-  linarith
+    (hg : ∀ v, |g v| ≤ 1) (F : CSP Rel V) : F.expectedSatFraction sem g ∈ Set.Icc 0 1 :=
+  ⟨sub_nonneg.2 (div_le_one_of_le₀ (by
+      simpa [nsmul_eq_mul] using List.sum_le_length_nsmul (F.map fun c => 1 - c.satProb sem g)
+        (1 : ℝ) (by simp [Constraint.satProb_nonneg sem hg])) (by positivity)),
+    sub_le_self _ (div_nonneg (List.sum_nonneg
+      (by simp [sub_nonneg, Constraint.satProb_le_one sem hg])) (by positivity))⟩
 
 /-- The value of an assignment is a probability. -/
 theorem satFraction_mem_Icc (sem : Rel → List D → Bool) (σ : V → D) (F : CSP Rel V) :
-    F.satFraction sem σ ∈ Set.Icc 0 1 := by
-  rcases eq_or_ne F [] with rfl | hF
-  · simp
-  have hlen : (0 : ℝ) < F.length := Nat.cast_pos.2 (List.length_pos_iff.2 hF)
-  rw [satFraction_of_ne_nil sem σ hF]
-  exact ⟨div_nonneg (Nat.cast_nonneg _) hlen.le,
-    (div_le_one hlen).2 (by exact_mod_cast List.countP_le_length)⟩
+    F.satFraction sem σ ∈ Set.Icc 0 1 :=
+  ⟨sub_nonneg.2 (div_le_one_of_le₀ (by exact_mod_cast List.countP_le_length) (by positivity)),
+    sub_le_self _ (by positivity)⟩
 
 /-- **An instance listing one constraint per outcome of a random choice**: the value of a
 randomized assignment is the expectation, over a uniformly random element `s` of a nonempty
@@ -256,9 +233,8 @@ finite set, of the probability that it satisfies the constraint `c s`. -/
 theorem expectedSatFraction_map_toList {ι : Type*} (sem : Rel → List Bool → Bool) (g : V → ℝ)
     {s : Finset ι} (hs : s.Nonempty) (c : ι → Constraint Rel V) :
     CSP.expectedSatFraction sem g (s.toList.map c) = 𝔼 i ∈ s, (c i).satProb sem g := by
-  rw [expectedSatFraction_of_ne_nil sem g (by simpa using hs.ne_empty), List.map_map,
-    sum_map_toList, List.length_map, length_toList, expect_eq_sum_div_card]
-  rfl
+  rw [expectedSatFraction_of_ne_nil sem g (by simpa using hs.ne_empty)]
+  simp [List.map_map, expect_eq_sum_div_card, Function.comp_def]
 
 /-- **An instance listing one constraint per outcome of a random choice**: the value of an
 assignment is the probability, over a uniformly random element `s` of a nonempty finite set, that
@@ -267,11 +243,10 @@ theorem satFraction_map_toList {ι : Type*} (sem : Rel → List D → Bool) (σ 
     {s : Finset ι} (hs : s.Nonempty) (c : ι → Constraint Rel V) :
     CSP.satFraction sem σ (s.toList.map c) =
       𝔼 i ∈ s, if (c i).eval sem σ then (1 : ℝ) else 0 := by
+  classical
   rw [satFraction_of_ne_nil sem σ (by simpa using hs.ne_empty), List.countP_map,
     List.length_map, length_toList, expect_eq_sum_div_card, sum_boole]
-  congr 2
-  classical
-  simpa only [Finset.toList_toFinset, Function.comp_def, Bool.decide_eq_true] using
+  simpa [Function.comp_def] using congrArg (fun n : ℕ => (n : ℝ) / s.card)
     ((Finset.nodup_toList s).card_eq_countP (P := fun i => (c i).eval sem σ)).symm
 
 end CSP

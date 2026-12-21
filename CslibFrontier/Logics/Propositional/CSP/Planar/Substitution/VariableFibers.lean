@@ -42,33 +42,20 @@ theorem mem_variableBlock_iff_targetName
       index < (replaceGadgets B (fun r => (gadgets r).template) F).vars.length ∧
         (replaceGadgets B (fun r => (gadgets r).template) F).vars.getD index 0 = 2 * v := by
   rw [mem_variableBlock_iff_occurrence _ _ F c hc v hv]
-  constructor
-  · rintro ⟨s, rfl, hm⟩
-    have ha : s.pos.val < srcArity s.relation :=
-      hF F[s.constraint.val] (List.getElem_mem s.constraint.isLt) ▸ s.pos.isLt
-    obtain ⟨hb, hname⟩ := shifted_boundaryBlock_spec gadgets witnesses B F s.constraint.isLt
-      (Sum.inl ⟨s.pos.val, ha⟩) hm
-    refine ⟨hb, ?_⟩
-    rw [Sum.elim_inl] at hname
-    rw [hname, List.getD_eq_getElem _ _ s.pos.isLt]
-    rfl
-  · rintro ⟨hb, hname⟩
-    obtain ⟨i, hi, o, ho⟩ := exists_gadgetCopy gadgets B F hb
-    rw [← ho, List.getD_eq_getElem _ _ (copyIndex_lt_gadgetOccurrence gadgets B F hi o),
-      getElem_vars_gadgetCopy] at hname
-    cases hlocal : o.var with
-    | inl a =>
-      simp only [hlocal, Sum.elim_inl] at hname
-      have harg : a.val < F[i].scope.length :=
-        (hF F[i] (List.getElem_mem hi)).symm ▸ a.isLt
-      have hsvar : F[i].scope[a.val] = v := by
-        rw [List.getD_eq_getElem _ 0 harg] at hname
-        omega
-      exact ⟨⟨⟨i, hi⟩, ⟨a.val, harg⟩⟩, hsvar,
-        (mem_shiftBlock_boundaryBlock_iff _ _ _ (Sum.inl a) index).mpr ⟨o, ho, hlocal⟩⟩
-    | inr j =>
-      simp only [hlocal, Sum.elim_inr] at hname
-      omega
+  refine ⟨fun ⟨s, hs, hm⟩ => by
+    simpa [← hs, List.getD_eq_getElem _ _ s.pos.isLt, CSP.Occurrence.var] using
+      shifted_boundaryBlock_spec gadgets witnesses B F s.constraint.isLt
+        (Sum.inl ⟨s.pos.val, hF _ (List.getElem_mem s.constraint.isLt) ▸ s.pos.isLt⟩) hm, ?_⟩
+  rintro ⟨hb, hname⟩
+  obtain ⟨i, hi, o, rfl⟩ := exists_gadgetCopy gadgets B F hb
+  rw [List.getD_eq_getElem _ _ (copyIndex_lt_gadgetOccurrence gadgets B F hi o),
+    getElem_vars_gadgetCopy] at hname
+  rcases hlocal : o.var with a | j
+  · have harg : a.val < F[i].scope.length := (hF _ (List.getElem_mem hi)).symm ▸ a.isLt
+    exact ⟨⟨⟨i, hi⟩, ⟨a.val, harg⟩⟩,
+      show F[i].scope[a.val] = v by grind [List.getD_eq_getElem _ 0 harg],
+      (mem_shiftBlock_boundaryBlock_iff _ _ _ (Sum.inl a) _).mpr ⟨o, rfl, hlocal⟩⟩
+  · grind
 
 /-- A copy's auxiliary word is exactly one private odd-name fiber of the actual target.
 The uniform auxiliary bound separates copies even when source rows and names repeat. -/
@@ -82,23 +69,16 @@ theorem mem_shifted_auxiliaryBlock_iff_targetName
       index < (replaceGadgets B (fun r => (gadgets r).template) F).vars.length ∧
         (replaceGadgets B (fun r => (gadgets r).template) F).vars.getD index 0 =
           2 * (B * i + a.val) + 1 := by
-  constructor
-  · intro hm
-    simpa only [Sum.elim_inr] using
-      shifted_boundaryBlock_spec gadgets witnesses B F hi (Sum.inr a) hm
-  · rintro ⟨hb, hname⟩
-    obtain ⟨k, hk, o, ho⟩ := exists_gadgetCopy gadgets B F hb
-    rw [← ho, List.getD_eq_getElem _ _ (copyIndex_lt_gadgetOccurrence gadgets B F hk o),
-      getElem_vars_gadgetCopy] at hname
-    cases hlocal : o.var with
-    | inl b =>
-      simp only [hlocal, Sum.elim_inl] at hname
-      omega
-    | inr b =>
-      simp only [hlocal, Sum.elim_inr] at hname
-      obtain ⟨rfl, he⟩ := (auxiliaryName_eq_iff (b.isLt.trans_le (hB _))
-        (a.isLt.trans_le (hB _))).mp hname
-      obtain rfl : a = b := (Fin.ext he).symm
-      exact (mem_shiftBlock_boundaryBlock_iff _ _ _ (Sum.inr a) index).mpr ⟨o, ho, hlocal⟩
+  refine ⟨fun hm => by simpa only [Sum.elim_inr] using
+      shifted_boundaryBlock_spec gadgets witnesses B F hi (Sum.inr a) hm, ?_⟩
+  rintro ⟨hb, hname⟩
+  obtain ⟨k, hk, o, rfl⟩ := exists_gadgetCopy gadgets B F hb
+  rw [List.getD_eq_getElem _ _ (copyIndex_lt_gadgetOccurrence gadgets B F hk o),
+    getElem_vars_gadgetCopy] at hname
+  rcases hlocal : o.var with b | b
+  · grind
+  · obtain ⟨rfl, he⟩ := (auxiliaryName_eq_iff (b.isLt.trans_le (hB _))
+      (a.isLt.trans_le (hB _))).mp (by simpa [hlocal] using hname)
+    exact (mem_shiftBlock_boundaryBlock_iff _ _ _ (Sum.inr a) _).mpr ⟨o, rfl, Fin.ext he ▸ hlocal⟩
 
 end Cslib.Complexity.CSP.GadgetRotation

@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSP
 public import CslibFrontier.Probability.Concentration
 public import CslibFrontier.Probability.PMF
-public import CslibFrontier.Probability.PMF.Union
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.RealLog
 
 /-!
@@ -41,7 +42,7 @@ independently with replacement (`uniformSamplePMF`) produces a sparse `s`-constr
    assignment, the rescaled sample optimum is within `δ * m` of `F.optimum sem` and *every*
    assignment `xHat` maximizing the sampled instance achieves
    `F.optimum sem - F.score sem xHat ≤ 2 * δ * m` (yielding a `(1 - ε)`-approximation whenever
-   `0 < α`, `0 ≤ δ`, `F.optimum sem ≥ α * m`, and `2 * δ ≤ ε * α`).
+   `0 < α`, `F.optimum sem ≥ α * m`, and `2 * δ ≤ ε * α`).
 4. **Probabilistic loss tail and existence (`MaxCSPInstance.boolean_sample_loss_gt_le`,
    `MaxCSPInstance.exists_boolean_sample_approx`):**
    over `Bool` with `δ ≥ 0`, every sampled maximizer achieves loss at most `2 * δ * m` with
@@ -82,30 +83,21 @@ private theorem uniformSample_abs_sub_ge_le {m : ℕ} (hm : 0 < m) (s : ℕ)
   rcases Nat.eq_zero_or_pos s with rfl | hs
   · exact (toOuterMeasure_toReal_le_one _ _).trans (by simp)
   have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-  have hdiv_pos : 0 < (m : ℝ) / (s : ℝ) := div_pos (Nat.cast_pos.mpr hm) (Nat.cast_pos.mpr hs)
-  have hm_ne : (m : ℝ) ≠ 0 := (Nat.cast_pos.mpr hm).ne'
-  have hs_ne : (s : ℝ) ≠ 0 := (Nat.cast_pos.mpr hs).ne'
-  have hevent :
-      {ω : Fin s → Fin m |
-        δ * (m : ℝ) ≤ |(m : ℝ) / (s : ℝ) * (∑ j : Fin s, val (ω j)) - ∑ i : Fin m, val i|} =
-      {ω : Fin s → Fin m |
-        (s : ℝ) * δ ≤ |(∑ j : Fin s, val (ω j)) -
-          ∑ _ : Fin s, ∑ i : Fin m,
-            ((uniformOfFintype (Fin m)) i).toReal * val i|} := by
-    ext ω
-    simp only [Set.mem_ofPred_eq, uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, inv_mul_eq_div, ← Finset.sum_div, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul]
-    have hscale : (m : ℝ) / (s : ℝ) * (∑ j : Fin s, val (ω j)) - ∑ i : Fin m, val i =
-        ((m : ℝ) / (s : ℝ)) * ((∑ j : Fin s, val (ω j)) - ((s : ℝ) * ∑ i : Fin m, val i) / m) := by
-      field_simp
-    have hlhs : δ * (m : ℝ) = ((m : ℝ) / (s : ℝ)) * ((s : ℝ) * δ) := by field_simp
-    rw [hscale, abs_mul, abs_of_pos hdiv_pos, hlhs]
-    exact mul_le_mul_iff_right₀ hdiv_pos
-  unfold uniformSamplePMF
-  rw [(pi_uniformOfFintype (α := fun _ : Fin s => Fin m)).symm, hevent]
-  simpa only [Fintype.card_fin] using pi_sum_abs_sub_mean_ge_card_mul
-    (fun _ : Fin s => uniformOfFintype (Fin m)) (fun _ i => val i) (fun _ i _ => hval i) hδ
+  have hdiv : 0 < (m : ℝ) / s := by positivity
+  rw [uniformSamplePMF, ← pi_uniformOfFintype]
+  refine (congrArg
+    (fun S => ((pi fun _ : Fin s => uniformOfFintype (Fin m)).toOuterMeasure S).toReal)
+    (Set.ext fun ω => ?_)).trans_le (by
+      simpa only [Fintype.card_fin] using pi_sum_abs_sub_mean_ge_card_mul
+        (fun _ : Fin s => uniformOfFintype (Fin m)) (fun _ i => val i) (fun _ i _ => hval i) hδ)
+  simp only [Set.mem_ofPred_eq, uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, inv_mul_eq_div, ← Finset.sum_div, Finset.sum_const,
+    Finset.card_univ, nsmul_eq_mul]
+  rw [show (m : ℝ) / s * (∑ j : Fin s, val (ω j)) - ∑ i : Fin m, val i =
+        (m : ℝ) / s * ((∑ j : Fin s, val (ω j)) - ((s : ℝ) * ∑ i : Fin m, val i) / m) by
+      field_simp,
+    abs_mul, abs_of_pos hdiv, show δ * (m : ℝ) = (m : ℝ) / s * (s * δ) by field_simp]
+  exact mul_le_mul_iff_right₀ hdiv
 
 private theorem uniformSample_exists_abs_sub_ge_le {D : Type*} [Fintype D] {n m : ℕ}
     (hm : 0 < m) (s : ℕ) (evalAt : Fin m → (Fin n → D) → ℝ)
@@ -115,28 +107,13 @@ private theorem uniformSample_exists_abs_sub_ge_le {D : Type*} [Fintype D] {n m 
         δ * (m : ℝ) ≤ |(m : ℝ) / (s : ℝ) * (∑ j : Fin s, evalAt (ω j) x) -
           ∑ i : Fin m, evalAt i x|}).toReal ≤
       (Fintype.card D : ℝ) ^ n * 2 * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
-  let B (x : Fin n → D) : Set (Fin s → Fin m) :=
-    {ω | δ * (m : ℝ) ≤ |(m : ℝ) / (s : ℝ) * (∑ j : Fin s, evalAt (ω j) x) -
-      ∑ i : Fin m, evalAt i x|}
-  have heq : {ω : Fin s → Fin m | ∃ x : Fin n → D, ω ∈ B x} =
-      ⋃ x ∈ (Finset.univ : Finset (Fin n → D)), B x := by
-    ext ω
-    simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
-  change ((uniformSamplePMF m hm s).toOuterMeasure {ω | ∃ x, ω ∈ B x}).toReal ≤ _
-  rw [heq]
-  calc ((uniformSamplePMF m hm s).toOuterMeasure
-        (⋃ x ∈ (Finset.univ : Finset (Fin n → D)), B x)).toReal
-      ≤ ∑ x ∈ (Finset.univ : Finset (Fin n → D)),
-          ((uniformSamplePMF m hm s).toOuterMeasure (B x)).toReal :=
-        toOuterMeasure_toReal_biUnion_finset_le _ _ _
-    _ ≤ ∑ _x ∈ (Finset.univ : Finset (Fin n → D)),
-          (2 * Real.exp (-2 * (s : ℝ) * δ ^ 2)) :=
-        Finset.sum_le_sum fun x _ =>
-          uniformSample_abs_sub_ge_le hm s (fun i => evalAt i x) (fun i => heval i x) hδ
-    _ = (Fintype.card D : ℝ) ^ n * 2 * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-          nsmul_eq_mul, Nat.cast_pow]
-        ring
+  refine (toOuterMeasure_toReal_le_card_mul (uniformSamplePMF m hm s) Finset.univ
+    (fun x : Fin n → D => {ω | δ * (m : ℝ) ≤
+      |(m : ℝ) / (s : ℝ) * (∑ j : Fin s, evalAt (ω j) x) - ∑ i : Fin m, evalAt i x|})
+    (fun _ => Exists.imp fun x hx => ⟨Finset.mem_univ x, hx⟩)
+    (fun x _ => uniformSample_abs_sub_ge_le hm s (fun i => evalAt i x)
+      (fun i => heval i x) hδ)).trans_eq ?_
+  simp [mul_assoc]
 
 private theorem abs_scale_sup_sub_le {α : Type*} {c optS optF ε : ℝ} (hc : 0 ≤ c)
     {sScore fScore : α → ℝ}
@@ -152,12 +129,17 @@ private theorem abs_scale_sup_sub_le {α : Type*} {c optS optF ε : ℝ} (hc : 0
 
 /-- When `0 < η` and `n * log |D| + log (2 / η) ≤ 2 * s * δ ^ 2`, the union-bound factor
 `|D| ^ n * 2 * exp (-2 * s * δ ^ 2)` is at most `η`. -/
-theorem card_pow_two_mul_exp_le_eta {D : Type*} [Fintype D] [Nonempty D]
+theorem card_pow_two_mul_exp_le_eta {D : Type*} [Fintype D]
     {n s : ℕ} {δ η : ℝ} (hη : 0 < η)
     (hs : (n : ℝ) * Real.log (Fintype.card D) + Real.log (2 / η) ≤ 2 * (s : ℝ) * δ ^ 2) :
     (Fintype.card D : ℝ) ^ n * 2 * Real.exp (-2 * (s : ℝ) * δ ^ 2) ≤ η := by
-  have hc : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
-  real_log [hs]
+  rcases Nat.eq_zero_or_pos (Fintype.card D) with hc | hc
+  · rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp only [CharP.cast_eq_zero, zero_mul, zero_add, pow_zero, one_mul] at hs ⊢
+      real_log [hs]
+    · simp [hc, zero_pow hn.ne', hη.le]
+  · have : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr hc
+    real_log [hs]
 
 /-- Boolean specialization: when `0 < η` and `(n + 1) * log 2 + log (1 / η) ≤ 2 * s * δ ^ 2`,
 `2 ^ (n + 1) * exp (-2 * s * δ ^ 2) ≤ η`. -/
@@ -199,9 +181,7 @@ theorem length_constraints_sample (F : WeightedMaxCSP Rel V W) {s : ℕ}
 theorem mem_constraints_sample {F : WeightedMaxCSP Rel V W} {s : ℕ}
     {ω : Fin s → Fin F.constraints.length} {c : WeightedConstraint Rel V W}
     (hc : c ∈ (F.sample ω).constraints) : c ∈ F.constraints := by
-  simp only [sample, List.mem_ofFn] at hc
-  obtain ⟨j, rfl⟩ := hc
-  exact List.getElem_mem _
+  grind [sample, List.getElem_mem]
 
 theorem score_sample_eq_sum [Inhabited D] [AddCommMonoid W] (sem : Rel → List D → Bool)
     (F : WeightedMaxCSP Rel ℕ W) {s : ℕ} (ω : Fin s → Fin F.constraints.length)
@@ -215,9 +195,8 @@ theorem score_eq_sum_fin [Inhabited D] [AddCommMonoid W] (sem : Rel → List D �
     F.score sem x =
       ∑ i : Fin F.constraints.length,
         F.constraints[i].evalWeight sem (MaxCSP.assignment F.numVars x) := by
-  simp only [score, evalScore, ← List.sum_ofFn]
-  congr 1
-  exact (List.ofFn_getElem_eq_map F.constraints _).symm
+  rw [score, evalScore, ← List.sum_ofFn]
+  exact congrArg List.sum (List.ofFn_getElem_eq_map F.constraints _).symm
 
 /-- **Rescaled sample optimum approximation.** If the rescaled sample score approximates `F.score`
 within `ε` uniformly across all assignments, then `(m / s) * (F.sample ω).optimum sem` is within `ε`
@@ -248,12 +227,12 @@ theorem optimum_sub_score_le_two_mul [Fintype D] [Inhabited D] (sem : Rel → Li
   linarith [(abs_le.mp (hunif xHat)).2, (abs_le.mp (hunif xStar)).1,
     mul_le_mul_of_nonneg_left (hmax xStar) (by positivity : 0 ≤ (F.constraints.length : ℝ) / s)]
 
-/-- Multiplicative `(1 - ε)`-approximation corollary when `0 < α`, `0 ≤ δ`, `F.optimum sem ≥ α * m`,
+/-- Multiplicative `(1 - ε)`-approximation corollary when `0 < α`, `F.optimum sem ≥ α * m`,
 and `2 * δ ≤ ε * α`. -/
 theorem one_sub_mul_optimum_le_score [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
     (F : WeightedMaxCSP Rel ℕ ℝ) {s : ℕ} (ω : Fin s → Fin F.constraints.length) {δ α ε : ℝ}
     (hα_pos : 0 < α) (hopt : α * (F.constraints.length : ℝ) ≤ F.optimum sem)
-    (hδ : 0 ≤ δ) (hεδ : 2 * δ ≤ ε * α)
+    (hεδ : 2 * δ ≤ ε * α)
     (hunif : ∀ x : Fin F.numVars → D,
       |(F.constraints.length : ℝ) / (s : ℝ) * (F.sample ω).score sem x - F.score sem x| ≤
         δ * (F.constraints.length : ℝ))
@@ -261,9 +240,21 @@ theorem one_sub_mul_optimum_le_score [Fintype D] [Inhabited D] (sem : Rel → Li
     (hmax : ∀ x : Fin F.numVars → D,
       (F.sample ω).score sem x ≤ (F.sample ω).score sem xHat) :
     (1 - ε) * F.optimum sem ≤ F.score sem xHat := by
-  have hε : 0 ≤ ε := by nlinarith
-  nlinarith [mul_le_mul_of_nonneg_left hopt hε, F.optimum_sub_score_le_two_mul sem ω hunif hmax,
-    (Nat.cast_nonneg F.constraints.length : (0 : ℝ) ≤ F.constraints.length)]
+  rcases Nat.eq_zero_or_pos F.constraints.length with hm | hm
+  · have h0 (x) : F.score sem x = 0 := by simp [score, evalScore, List.eq_nil_of_length_eq_zero hm]
+    obtain ⟨xStar, hxStar⟩ := F.exists_score_eq_optimum sem
+    simp [← hxStar, h0]
+  · have hε : 0 ≤ ε := by
+      nlinarith [nonneg_of_mul_nonneg_left ((abs_nonneg _).trans (hunif fun _ => default))
+        (Nat.cast_pos.mpr hm)]
+    nlinarith [mul_le_mul_of_nonneg_left hopt hε, F.optimum_sub_score_le_two_mul sem ω hunif hmax]
+
+private theorem evalWeight_mem_Icc {F : WeightedMaxCSP Rel ℕ ℝ}
+    (hw : ∀ c ∈ F.constraints, c.weight ∈ Set.Icc (0 : ℝ) 1) (sem : Rel → List D → Bool)
+    (σ : ℕ → D) (i : Fin F.constraints.length) :
+    F.constraints[i].evalWeight sem σ ∈ Set.Icc (0 : ℝ) 1 := by
+  unfold WeightedConstraint.evalWeight
+  split_ifs <;> simp [hw _ (List.getElem_mem _)]
 
 /-- **Single-assignment subsampling tail** for `[0, 1]`-weighted `WeightedMaxCSP`. -/
 theorem sample_score_abs_sub_ge_le [Inhabited D] (sem : Rel → List D → Bool)
@@ -278,11 +269,7 @@ theorem sample_score_abs_sub_ge_le [Inhabited D] (sem : Rel → List D → Bool)
   simpa only [samplePMF, score_sample_eq_sum, score_eq_sum_fin] using
     MaxCSP.uniformSample_abs_sub_ge_le hm s
       (fun i => F.constraints[i].evalWeight sem (MaxCSP.assignment F.numVars x))
-      (fun i => by
-        dsimp only [WeightedConstraint.evalWeight]
-        split_ifs
-        · exact hw _ (List.getElem_mem _)
-        · exact ⟨le_rfl, zero_le_one⟩) hδ
+      (evalWeight_mem_Icc hw sem _) hδ
 
 /-- **Uniform subsampling concentration over a general finite domain `D`** (`|D| ^ n * 2 * exp`). -/
 theorem exists_sample_score_abs_sub_ge_le [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
@@ -297,11 +284,7 @@ theorem exists_sample_score_abs_sub_ge_le [Fintype D] [Inhabited D] (sem : Rel �
   simpa only [samplePMF, score_sample_eq_sum, score_eq_sum_fin] using
     MaxCSP.uniformSample_exists_abs_sub_ge_le hm s
       (fun i x => F.constraints[i].evalWeight sem (MaxCSP.assignment F.numVars x))
-      (fun i x => by
-        dsimp only [WeightedConstraint.evalWeight]
-        split_ifs
-        · exact hw _ (List.getElem_mem _)
-        · exact ⟨le_rfl, zero_le_one⟩) hδ
+      (fun i x => evalWeight_mem_Icc hw sem _ i) hδ
 
 /-- **Boolean uniform subsampling concentration (`2 ^ (n + 1) * exp (-2 * s * δ ^ 2)`).** -/
 theorem boolean_exists_sample_score_abs_sub_ge_le (sem : Rel → List Bool → Bool)
@@ -313,9 +296,7 @@ theorem boolean_exists_sample_score_abs_sub_ge_le (sem : Rel → List Bool → B
           |(F.constraints.length : ℝ) / (s : ℝ) * (F.sample ω).score sem x -
             F.score sem x|}).toReal ≤
       2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
-  refine (F.exists_sample_score_abs_sub_ge_le sem hm s hw hδ).trans_eq ?_
-  rw [Fintype.card_bool, Nat.cast_ofNat, pow_succ]
-  ring
+  simpa [pow_succ] using F.exists_sample_score_abs_sub_ge_le sem hm s hw hδ
 
 /-- **Sample-size bound for failure probability `η` over a finite domain `D`:** when `0 < η` and
 `n * log |D| + log (2 / η) ≤ 2 * s * δ ^ 2`, the uniform deviation failure probability is at most
@@ -382,23 +363,16 @@ theorem length_constraints_sample (F : MaxCSPInstance Rel V) {s : ℕ}
 theorem mem_constraints_sample {F : MaxCSPInstance Rel V} {s : ℕ}
     {ω : Fin s → Fin F.constraints.length} {c : Constraint Rel V}
     (hc : c ∈ (F.sample ω).constraints) : c ∈ F.constraints := by
-  simp only [sample, List.mem_ofFn] at hc
-  obtain ⟨j, rfl⟩ := hc
-  exact List.getElem_mem _
+  grind [sample, List.getElem_mem]
 
 theorem workSize_sample_le_of_width {k : ℕ} {F : MaxCSPInstance Rel V}
     (hk : ∀ c ∈ F.constraints, c.scope.length ≤ k) {s : ℕ}
     (ω : Fin s → Fin F.constraints.length) :
     (F.sample ω).workSize ≤ (k + 1) * s := by
-  have hvars : (F.sample ω).vars.length ≤ k * s := by
-    calc (F.sample ω).vars.length
-        = ((F.sample ω).constraints.map fun c => c.scope.length).sum := by
-          simp only [vars, CSP.vars, List.length_flatMap]
-      _ ≤ ((F.sample ω).constraints.map fun _ => k).sum :=
-          List.sum_le_sum fun c hc => hk c (mem_constraints_sample hc)
-      _ = k * s := by
-          simp only [List.map_const', List.sum_replicate, length_constraints_sample, smul_eq_mul,
-            Nat.mul_comm]
+  have hvars : (F.sample ω).vars.length ≤ s * k := by
+    simpa only [vars, CSP.vars, length_constraints_sample] using
+      List.length_flatMap_le (l := (F.sample ω).constraints) (f := Constraint.scope)
+        fun c hc => hk c (mem_constraints_sample hc)
   simp only [workSize, length_constraints_sample]
   nlinarith
 
@@ -422,8 +396,7 @@ theorem score_eq_sum_boole [Inhabited D] (sem : Rel → List D → Bool)
       ∑ i : Fin F.constraints.length,
         if F.constraints[i].eval sem (MaxCSP.assignment F.numVars x) then 1 else 0 := by
   rw [score, evalCount, countP_eq_sum_map_boole, ← List.sum_ofFn]
-  congr 1
-  exact (List.ofFn_getElem_eq_map F.constraints _).symm
+  exact congrArg List.sum (List.ofFn_getElem_eq_map F.constraints _).symm
 
 /-- **Deterministic rescaled sample optimum bound** for unweighted `MaxCSPInstance`. -/
 theorem abs_rescaled_optimum_sub_le [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
@@ -432,11 +405,10 @@ theorem abs_rescaled_optimum_sub_le [Fintype D] [Inhabited D] (sem : Rel → Lis
       |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).score sem x : ℝ) -
         (F.score sem x : ℝ)| ≤ ε) :
     |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum sem : ℝ) -
-      (F.optimum sem : ℝ)| ≤ ε := by
-  obtain ⟨xStar, hxStar⟩ := F.exists_score_eq_optimum sem
-  obtain ⟨xHat, hxHat⟩ := (F.sample ω).exists_score_eq_optimum sem
-  exact MaxCSP.abs_scale_sup_sub_le (by positivity)
-    ⟨xStar, congrArg Nat.cast hxStar⟩ ⟨xHat, congrArg Nat.cast hxHat⟩
+      (F.optimum sem : ℝ)| ≤ ε :=
+  MaxCSP.abs_scale_sup_sub_le (by positivity)
+    ((F.exists_score_eq_optimum sem).imp fun _ => congrArg Nat.cast)
+    (((F.sample ω).exists_score_eq_optimum sem).imp fun _ => congrArg Nat.cast)
     (fun x => Nat.cast_le.mpr (F.score_le_optimum sem x))
     (fun x => Nat.cast_le.mpr ((F.sample ω).score_le_optimum sem x)) hunif
 
@@ -453,9 +425,8 @@ theorem optimum_sub_score_le_two_mul [Fintype D] [Inhabited D] (sem : Rel → Li
       (F.sample ω).score sem x ≤ (F.sample ω).score sem xHat) :
     (F.optimum sem : ℝ) - (F.score sem xHat : ℝ) ≤ 2 * δ * (F.constraints.length : ℝ) := by
   obtain ⟨xStar, hxStar⟩ := F.exists_score_eq_optimum sem
-  rw [← hxStar]
-  linarith [(abs_le.mp (hunif xHat)).2, (abs_le.mp (hunif xStar)).1,
-    mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hmax xStar))
+  linarith [congrArg (Nat.cast : ℕ → ℝ) hxStar, (abs_le.mp (hunif xHat)).2,
+    (abs_le.mp (hunif xStar)).1, mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hmax xStar))
       (by positivity : 0 ≤ (F.constraints.length : ℝ) / s)]
 
 /-- **Uniform subsampling concentration** for unweighted `MaxCSPInstance` over `D`. -/
@@ -470,7 +441,7 @@ theorem exists_sample_score_abs_sub_ge_le [Fintype D] [Inhabited D] (sem : Rel �
   simpa only [samplePMF, score_sample_eq_sum_boole, score_eq_sum_boole] using
     MaxCSP.uniformSample_exists_abs_sub_ge_le hm s
       (fun i x => if F.constraints[i].eval sem (MaxCSP.assignment F.numVars x) then 1 else 0)
-      (fun _ _ => by split_ifs <;> simp only [Set.mem_Icc, zero_le_one, le_refl, and_self]) hδ
+      (fun _ _ => by split_ifs <;> simp) hδ
 
 /-- **Boolean uniform subsampling concentration (`2 ^ (n + 1) * exp (-2 * s * δ ^ 2)`).** -/
 theorem boolean_exists_sample_score_abs_sub_ge_le (sem : Rel → List Bool → Bool)
@@ -481,9 +452,7 @@ theorem boolean_exists_sample_score_abs_sub_ge_le (sem : Rel → List Bool → B
           |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).score sem x : ℝ) -
             (F.score sem x : ℝ)|}).toReal ≤
       2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
-  refine (F.exists_sample_score_abs_sub_ge_le sem hm s hδ).trans_eq ?_
-  rw [Fintype.card_bool, Nat.cast_ofNat, pow_succ]
-  ring
+  simpa [pow_succ] using F.exists_sample_score_abs_sub_ge_le sem hm s hδ
 
 /-- **Boolean subsampling `2 * δ * m` loss tail:** the probability that *some* maximizer `xHat` of
 `F.sample ω` loses strictly more than `2 * δ * m` (or that the rescaled sample optimum errs by
@@ -502,13 +471,9 @@ theorem boolean_sample_loss_gt_le (sem : Rel → List Bool → Bool)
     (F.boolean_exists_sample_score_abs_sub_ge_le sem hm s hδ)
   by_contra hgood
   simp only [Set.mem_ofPred_eq, not_exists, not_le] at hgood
-  have hunif : ∀ x : BitString F.numVars,
-      |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).score sem x : ℝ) -
-        (F.score sem x : ℝ)| ≤ δ * (F.constraints.length : ℝ) :=
-    fun x => (hgood x).le
   rcases hω with ⟨xHat, hmax, hgt⟩ | hopt_gt
-  · linarith [F.optimum_sub_score_le_two_mul sem ω hunif hmax]
-  · linarith [F.abs_rescaled_optimum_sub_le sem ω hunif]
+  · linarith [F.optimum_sub_score_le_two_mul sem ω (fun x => (hgood x).le) hmax]
+  · linarith [F.abs_rescaled_optimum_sub_le sem ω (fun x => (hgood x).le)]
 
 /-- **Complementary success probability (`≥ 1 - 2 ^ (n + 1) * exp (-2 * s * δ ^ 2)`):** with at
 least this probability, the rescaled sample optimum is within `δ * m` of `F.optimum sem` and *every*
@@ -522,22 +487,12 @@ theorem one_sub_le_boolean_sample_good (sem : Rel → List Bool → Bool)
               (F.optimum sem : ℝ) - (F.score sem xHat : ℝ) ≤ 2 * δ * (F.constraints.length : ℝ)) ∧
           |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum sem : ℝ) -
             (F.optimum sem : ℝ)| ≤ δ * (F.constraints.length : ℝ)}).toReal := by
-  set good : Set (Fin s → Fin F.constraints.length) :=
-    {ω | (∀ xHat : BitString F.numVars,
-        (∀ x, (F.sample ω).score sem x ≤ (F.sample ω).score sem xHat) →
-          (F.optimum sem : ℝ) - (F.score sem xHat : ℝ) ≤ 2 * δ * (F.constraints.length : ℝ)) ∧
-      |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum sem : ℝ) -
-        (F.optimum sem : ℝ)| ≤ δ * (F.constraints.length : ℝ)}
-  have hsum := toOuterMeasure_toReal_add_compl (F.samplePMF hm s) good
-  have hcompl_le : ((F.samplePMF hm s).toOuterMeasure goodᶜ).toReal ≤
-      2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) := by
-    refine (toOuterMeasure_toReal_mono (F.samplePMF hm s) fun ω hω => ?_).trans
-      (F.boolean_sample_loss_gt_le sem hm s hδ)
-    simp only [good, Set.mem_compl_iff, Set.mem_ofPred_eq, not_and_or, not_forall, not_le] at hω
-    rcases hω with ⟨xHat, hmax, hgt⟩ | hopt
-    · exact Or.inl ⟨xHat, hmax, hgt⟩
-    · exact Or.inr hopt
-  linarith
+  rw [eq_sub_of_add_eq (toOuterMeasure_toReal_add_compl (F.samplePMF hm s) _)]
+  gcongr
+  exact (toOuterMeasure_toReal_mono (F.samplePMF hm s) fun ω hω => by
+    simpa only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_and_or, not_forall, exists_prop,
+      not_le] using hω).trans
+    (F.boolean_sample_loss_gt_le sem hm s hδ)
 
 /-- **Unweighted sample-size bound for failure probability `η` over a finite domain `D`.** -/
 theorem exists_sample_score_abs_sub_ge_le_of_sample_size [Fintype D] [Inhabited D]
@@ -581,9 +536,7 @@ theorem one_sub_le_boolean_sample_good_of_sample_size (sem : Rel → List Bool �
                 2 * δ * (F.constraints.length : ℝ)) ∧
           |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum sem : ℝ) -
             (F.optimum sem : ℝ)| ≤ δ * (F.constraints.length : ℝ)}).toReal := by
-  have h1 := MaxCSP.two_pow_succ_mul_exp_le_eta hη hs
-  have h2 := F.one_sub_le_boolean_sample_good sem hm s hδ
-  linarith
+  linarith [MaxCSP.two_pow_succ_mul_exp_le_eta hη hs, F.one_sub_le_boolean_sample_good sem hm s hδ]
 
 /-- **Existence of an `s`-constraint uniform approximator** whenever
 `(F.numVars + 1) * log 2 < 2 * s * δ ^ 2`
@@ -600,23 +553,13 @@ theorem exists_boolean_sample_approx (sem : Rel → List Bool → Bool)
           (F.optimum sem : ℝ) - (F.score sem xHat : ℝ) ≤ 2 * δ * (F.constraints.length : ℝ)) ∧
       |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).optimum sem : ℝ) -
         (F.optimum sem : ℝ)| ≤ δ * (F.constraints.length : ℝ) := by
-  set bad : Set (Fin s → Fin F.constraints.length) :=
-    {ω | ∃ x : BitString F.numVars,
-      δ * (F.constraints.length : ℝ) ≤
-        |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).score sem x : ℝ) -
-          (F.score sem x : ℝ)|}
-  have hlt_one : 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) < 1 := by real_log [hs]
-  have hbad_le := F.boolean_exists_sample_score_abs_sub_ge_le sem hm s hδ
-  have hsum := toOuterMeasure_toReal_add_compl (F.samplePMF hm s) bad
-  have hpos : 0 < ((F.samplePMF hm s).toOuterMeasure badᶜ).toReal := by linarith
-  obtain ⟨ω, hω, -⟩ := (toOuterMeasure_toReal_pos_iff (F.samplePMF hm s) badᶜ).mp hpos
-  simp only [bad, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_le] at hω
-  have hunif : ∀ x : BitString F.numVars,
-      |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).score sem x : ℝ) -
-        (F.score sem x : ℝ)| ≤ δ * (F.constraints.length : ℝ) :=
-    fun x => (hω x).le
-  exact ⟨ω, hω, fun xHat hmax => F.optimum_sub_score_le_two_mul sem ω hunif hmax,
-    F.abs_rescaled_optimum_sub_le sem ω hunif⟩
+  have hlt : 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) < 1 := by real_log [hs]
+  have hpos := sub_pos.mpr ((F.boolean_exists_sample_score_abs_sub_ge_le sem hm s hδ).trans_lt hlt)
+  rw [← eq_sub_of_add_eq' (toOuterMeasure_toReal_add_compl (F.samplePMF hm s) _)] at hpos
+  obtain ⟨ω, hω, -⟩ := (toOuterMeasure_toReal_pos_iff _ _).mp hpos
+  simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_le] at hω
+  exact ⟨ω, hω, fun xHat hmax => F.optimum_sub_score_le_two_mul sem ω (fun x => (hω x).le) hmax,
+    F.abs_rescaled_optimum_sub_le sem ω (fun x => (hω x).le)⟩
 
 end MaxCSPInstance
 
