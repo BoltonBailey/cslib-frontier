@@ -216,6 +216,11 @@ def artifact_name(context: dict, run_id: int, attempt: int) -> str:
 
 
 _ZERO_PAD = b"\0" * 512
+ZSTD_ARCHIVE_NAME = "build.tar.zst"
+GZIP_ARCHIVE_NAME = "build.tar.gz"
+ARCHIVE_NAMES = (ZSTD_ARCHIVE_NAME, GZIP_ARCHIVE_NAME)
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+GZIP_MAGIC = b"\x1f\x8b"
 _OMITTED_IR_SUFFIXES = (".setup.json", ".irsetup.json", ".ltar", ".ltar.hash")
 _MODULE_HASH_COMPANIONS = (
     "lib/lean/{rel}.ir.trace",
@@ -321,6 +326,31 @@ class _ForwardStream:
         return self.pos
 
 
+def _zstd_env() -> dict[str, str]:
+    return {key: value for key, value in os.environ.items()
+            if key not in ("ZSTD_CLEVEL", "ZSTD_NBTHREADS")}
+
+
+@contextmanager
+def zstd_bundle(archive: Path, *, zstd_path: str | None = None):
+    """Stream the tar archive through parallel `zstd -1 -T0` compression."""
+    zstd = zstd_path or shutil.which("zstd")
+    if not zstd:
+        raise FileNotFoundError("zstd executable not found")
+    print("Handoff compression: zstd, level 1, -T0", flush=True)
+    with archive.open("wb") as output, subprocess.Popen(
+            [zstd, "-1", "-T0", "-q", "-c"], stdin=subprocess.PIPE, stdout=output,
+            bufsize=4 * 1024 * 1024, env=_zstd_env()) as compressor:
+        assert compressor.stdin is not None
+        with compressor.stdin as stream:
+            writer = _CountingWriter(stream)
+            with tarfile.TarFile(fileobj=writer, mode="w") as bundle:
+                yield bundle
+        status = compressor.wait()
+        if status:
+            raise subprocess.CalledProcessError(status, compressor.args)
+
+
 @contextmanager
 def gzip_bundle(archive: Path):
     """Stream the existing tar format through parallel compression workers where available."""
@@ -350,33 +380,14 @@ def gzip_bundle(archive: Path):
 
 
 @contextmanager
-def open_gzip_tar_reader(archive: Path):
-    """Stream tar decompression through `pigz` when available, else Python `gzip`."""
-    pigz = shutil.which("pigz")
-    if not pigz:
-        with gzip.open(archive, "rb") as raw:
-            aborted = False
-            try:
-                stream = _ForwardStream(raw)
-                with tarfile.TarFile(fileobj=stream, mode="r") as bundle:
-                    yield bundle
-            except BaseException:
-                aborted = True
-                raise
-            finally:
-                if not aborted:
-                    try:
-                        while raw.read(1024 * 1024):
-                            pass
-                    except zlib.error as exc:
-                        raise tarfile.ReadError(str(exc)) from exc
-        return
+def _open_subprocess_tar_reader(command: list[str], *, env: dict[str, str], label: str):
+    """Stream tar decompression through an external decompressor subprocess."""
     decompressor = subprocess.Popen(
-        [pigz, "-d", "-c", str(archive)],
+        command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         bufsize=4 * 1024 * 1024,
-        env={**os.environ, "PIGZ": "", "GZIP": ""},
+        env=env,
     )
     aborted = False
     try:
@@ -403,8 +414,8 @@ def open_gzip_tar_reader(archive: Path):
             if decompressor.stderr is not None:
                 decompressor.stderr.close()
         else:
-            # Drain any trailing tar zero-block padding so pigz verifies the full gzip CRC/trailer
-            # and exits 0 instead of receiving SIGPIPE.
+            # Drain any trailing tar zero-block padding so the decompressor verifies the full
+            # frame/CRC trailer and exits 0 instead of receiving SIGPIPE.
             if decompressor.stdout is not None:
                 while decompressor.stdout.read(1024 * 1024):
                     pass
@@ -415,7 +426,75 @@ def open_gzip_tar_reader(archive: Path):
             status = decompressor.wait()
             if status:
                 stderr = stderr_bytes.decode("utf-8", "replace").strip()
-                raise tarfile.ReadError(f"pigz decompression failed (exit {status}): {stderr}")
+                raise tarfile.ReadError(f"{label} decompression failed (exit {status}): {stderr}")
+
+
+def detect_archive_format(archive: Path) -> str:
+    """Detect handoff archive compression from magic bytes, falling back to filename suffix."""
+    with archive.open("rb") as handle:
+        magic = handle.read(4)
+    if magic.startswith(ZSTD_MAGIC):
+        return "zstd"
+    if magic.startswith(GZIP_MAGIC):
+        return "gzip"
+    if archive.name.endswith(".zst"):
+        return "zstd"
+    return "gzip"
+
+
+@contextmanager
+def open_zstd_tar_reader(archive: Path):
+    """Stream zstd tar decompression through `zstd -d -T0`."""
+    zstd = shutil.which("zstd")
+    if not zstd:
+        raise tarfile.ReadError("zstd is required to unpack a zstd handoff archive")
+    with _open_subprocess_tar_reader(
+        [zstd, "-d", "-T0", "-q", "-c", str(archive)],
+        env=_zstd_env(),
+        label="zstd",
+    ) as bundle:
+        yield bundle
+
+
+@contextmanager
+def open_gzip_tar_reader(archive: Path):
+    """Stream tar decompression through `pigz` when available, else Python `gzip`."""
+    pigz = shutil.which("pigz")
+    if not pigz:
+        with gzip.open(archive, "rb") as raw:
+            aborted = False
+            try:
+                stream = _ForwardStream(raw)
+                with tarfile.TarFile(fileobj=stream, mode="r") as bundle:
+                    yield bundle
+            except BaseException:
+                aborted = True
+                raise
+            finally:
+                if not aborted:
+                    try:
+                        while raw.read(1024 * 1024):
+                            pass
+                    except zlib.error as exc:
+                        raise tarfile.ReadError(str(exc)) from exc
+        return
+    with _open_subprocess_tar_reader(
+        [pigz, "-d", "-c", str(archive)],
+        env={**os.environ, "PIGZ": "", "GZIP": ""},
+        label="pigz",
+    ) as bundle:
+        yield bundle
+
+
+@contextmanager
+def open_tar_reader(archive: Path):
+    """Auto-detect zstd or gzip compression and stream tar decompression."""
+    if detect_archive_format(archive) == "zstd":
+        with open_zstd_tar_reader(archive) as bundle:
+            yield bundle
+        return
+    with open_gzip_tar_reader(archive) as bundle:
+        yield bundle
 
 
 def _scan_build_outputs(build: Path) -> tuple[list[tuple[str, str, os.stat_result]], int, int]:
@@ -501,8 +580,14 @@ def pack(root: Path, output: Path, env: dict) -> str:
     open_ro = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     with tempfile.TemporaryDirectory(prefix="lean-handoff-pack-", dir=output.parent) as temp:
         stage = Path(temp)
-        archive = stage / "build.tar.gz"
-        with gzip_bundle(archive) as bundle:
+        zstd = shutil.which("zstd")
+        if zstd:
+            archive = stage / ZSTD_ARCHIVE_NAME
+            bundle_cm = zstd_bundle(archive, zstd_path=zstd)
+        else:
+            archive = stage / GZIP_ARCHIVE_NAME
+            bundle_cm = gzip_bundle(archive)
+        with bundle_cm as bundle:
             writer = bundle.fileobj
             assert isinstance(writer, _CountingWriter)
             fmt, enc, errs = bundle.format, bundle.encoding, bundle.errors
@@ -662,9 +747,13 @@ def _extract_stream_to_fd(stream: _ForwardStream, fd: int, size: int) -> None:
 
 
 def unpack(download: Path, stage: Path, context: dict, run: dict) -> Path:
-    require({path.name for path in download.iterdir()} == {"metadata.json", "build.tar.gz"},
+    names = {path.name for path in download.iterdir()}
+    archive_names = names - {"metadata.json"}
+    require("metadata.json" in names and len(archive_names) == 1
+            and next(iter(archive_names)) in ARCHIVE_NAMES,
             "Unexpected artifact contents")
-    archive, manifest = download / "build.tar.gz", download / "metadata.json"
+    archive_name = next(iter(archive_names))
+    archive, manifest = download / archive_name, download / "metadata.json"
     for path, limit in ((archive, MAX_ARCHIVE_BYTES), (manifest, MAX_METADATA_BYTES)):
         info = path.lstat()
         require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit,
@@ -747,7 +836,7 @@ def unpack(download: Path, stage: Path, context: dict, run: dict) -> Path:
         return parent_fd
 
     try:
-        with open_gzip_tar_reader(archive) as bundle:
+        with open_tar_reader(archive) as bundle:
             stream = bundle.fileobj
             assert isinstance(stream, _ForwardStream)
             for member in bundle:
@@ -1103,7 +1192,8 @@ def ranged_download(repository: str, run_id: int, name: str, destination: Path, 
         require(len(matches) == 1 and positive(matches[0].get("id")),
                 "the run does not list exactly one artifact of that name")
         size = fetch(repository, matches[0]["id"], destination,
-                     {"build.tar.gz": MAX_ARCHIVE_BYTES, "metadata.json": MAX_METADATA_BYTES},
+                     ({ZSTD_ARCHIVE_NAME: MAX_ARCHIVE_BYTES, "metadata.json": MAX_METADATA_BYTES},
+                      {GZIP_ARCHIVE_NAME: MAX_ARCHIVE_BYTES, "metadata.json": MAX_METADATA_BYTES}),
                      token=token, seconds=RANGED_SECONDS)
     except (ranged_artifact.Unavailable, Rejected, subprocess.SubprocessError, OSError,
             ValueError, KeyError, TypeError) as error:
@@ -1151,7 +1241,8 @@ def install_handoff(root: Path, context: dict, workflow_id: int, run: dict, arti
         print(f"Build handoff timing: download {downloaded - started:.1f} s, "
               f"unpack {time.monotonic() - downloaded:.1f} s", flush=True)
         # Reclaim the compressed archive before swapping `.lake/build`.
-        (download / "build.tar.gz").unlink(missing_ok=True)
+        for archive_name in ARCHIVE_NAMES:
+            (download / archive_name).unlink(missing_ok=True)
         current = latest_success(api, context, workflow_id)
         require((current["id"], current["run_attempt"]) == (run["id"], run["run_attempt"]),
                 "Merge-group run changed during download")

@@ -128,7 +128,15 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.api.calls, [])
 
+    def archive_path(self, directory: Path | None = None) -> Path:
+        root = self.output if directory is None else directory
+        matches = [root / name for name in handoff.ARCHIVE_NAMES if (root / name).exists()]
+        self.assertEqual(len(matches), 1, f"Expected one archive in {root}, found {matches}")
+        return matches[0]
+
     def replace_archive(self, members):
+        for name in handoff.ARCHIVE_NAMES:
+            (self.output / name).unlink(missing_ok=True)
         archive = self.output / "build.tar.gz"
         size = 0
         with tarfile.open(archive, "w:gz") as bundle:
@@ -150,7 +158,7 @@ class HandoffTests(unittest.TestCase):
         os.link(shared, self.build / "lib/lean/Linked.olean")
         name = self.pack()
         self.assertIn(f"artifact-name={name}", (self.base / "outputs").read_text())
-        with tarfile.open(self.output / "build.tar.gz") as bundle:
+        with handoff.open_tar_reader(self.archive_path()) as bundle:
             self.assertTrue(all(member.isfile() for member in bundle))
         # The consumer's old output is another hardlink to an immutable cache entry.
         old = self.base / "old-artifact"
@@ -250,11 +258,95 @@ class HandoffTests(unittest.TestCase):
             self.pack()
         with gzip.open(self.output / "build.tar.gz", "rb") as archive:
             expected = archive.read()
-        self.output = self.base / "parallel"
-        self.pack()
+        self.output = self.base / "parallel-pigz"
+        real_which = shutil.which
+        with patch.object(handoff.shutil, "which",
+                          side_effect=lambda cmd: None if cmd == "zstd" else real_which(cmd)):
+            self.pack()
         with gzip.open(self.output / "build.tar.gz", "rb") as archive:
             self.assertEqual(archive.read(), expected)
         self.restore()
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd is optional")
+    def test_zstd_pack_unpack_roundtrip_and_fallback_when_zstd_absent(self):
+        # Default pack prefers zstd -1 -T0 and writes build.tar.zst with zstd magic bytes.
+        self.pack()
+        zst_archive = self.output / "build.tar.zst"
+        self.assertTrue(zst_archive.is_file())
+        self.assertFalse((self.output / "build.tar.gz").exists())
+        self.assertEqual(zst_archive.read_bytes()[:4], handoff.ZSTD_MAGIC)
+        self.assertEqual(handoff.detect_archive_format(zst_archive), "zstd")
+
+        # The underlying tar stream matches Python gzip fallback byte-for-byte.
+        zstd_tar = subprocess.check_output(
+            [shutil.which("zstd"), "-d", "-T0", "-q", "-c", str(zst_archive)])
+        gz_out = self.base / "gzip-fallback"
+        with patch.object(handoff.shutil, "which", return_value=None), \
+                contextlib.redirect_stdout(io.StringIO()):
+            handoff.pack(self.root, gz_out, self.env)
+        gz_archive = gz_out / "build.tar.gz"
+        self.assertTrue(gz_archive.is_file())
+        self.assertFalse((gz_out / "build.tar.zst").exists())
+        self.assertEqual(gz_archive.read_bytes()[:2], handoff.GZIP_MAGIC)
+        self.assertEqual(handoff.detect_archive_format(gz_archive), "gzip")
+        with gzip.open(gz_archive, "rb") as handle:
+            self.assertEqual(zstd_tar, handle.read())
+
+        # Round-trip restore from build.tar.zst.
+        (self.build / "lib/lean/Example.olean").write_bytes(b"stale")
+        self.restore()
+        self.assertEqual((self.build / "lib/lean/Example.olean").read_bytes(), b"compiled")
+
+        # Backwards-compatible restore of legacy build.tar.gz even when zstd is installed.
+        self.output = gz_out
+        (self.build / "lib/lean/Example.olean").write_bytes(b"stale-again")
+        self.restore()
+        self.assertEqual((self.build / "lib/lean/Example.olean").read_bytes(), b"compiled")
+
+        # Magic-byte detection overrides misleading suffixes.
+        misnamed_zst = self.base / "misnamed.tar.gz"
+        misnamed_zst.write_bytes(zst_archive.read_bytes())
+        self.assertEqual(handoff.detect_archive_format(misnamed_zst), "zstd")
+        misnamed_gz = self.base / "misnamed.tar.zst"
+        misnamed_gz.write_bytes(gz_archive.read_bytes())
+        self.assertEqual(handoff.detect_archive_format(misnamed_gz), "gzip")
+
+        # Graceful fallback to pigz when zstd is absent from PATH.
+        real_which = shutil.which
+        if real_which("pigz"):
+            pigz_out = self.base / "pigz-fallback"
+            with patch.object(handoff.shutil, "which",
+                              side_effect=lambda cmd: None if cmd == "zstd" else real_which(cmd)), \
+                    contextlib.redirect_stdout(io.StringIO()) as stdout:
+                handoff.pack(self.root, pigz_out, self.env)
+            self.assertIn("Handoff compression: pigz", stdout.getvalue())
+            self.assertTrue((pigz_out / "build.tar.gz").is_file())
+            self.assertFalse((pigz_out / "build.tar.zst").exists())
+
+        # Corrupt/truncated zstd archives and missing zstd binary on unpack raise tarfile.ReadError.
+        raw = zst_archive.read_bytes()
+        truncated = self.base / "truncated.tar.zst"
+        truncated.write_bytes(raw[:max(1, len(raw) // 2)])
+        with self.assertRaises((tarfile.TarError, EOFError, OSError)):
+            with handoff.open_tar_reader(truncated) as bundle:
+                for member in bundle:
+                    f = bundle.extractfile(member)
+                    if f is not None:
+                        f.read()
+        bad_checksum = self.base / "badsum.tar.zst"
+        flipped = bytearray(raw)
+        flipped[-1] ^= 0xFF
+        bad_checksum.write_bytes(bytes(flipped))
+        with self.assertRaises(tarfile.ReadError):
+            with handoff.open_tar_reader(bad_checksum) as bundle:
+                for member in bundle:
+                    f = bundle.extractfile(member)
+                    if f is not None:
+                        f.read()
+        with patch.object(handoff.shutil, "which", return_value=None), \
+                self.assertRaisesRegex(tarfile.ReadError, "zstd is required"):
+            with handoff.open_tar_reader(zst_archive):
+                pass
 
     def test_failed_compressor_never_advertises_partial_output(self):
         compressor = self.base / "bad-compressor"
@@ -305,7 +397,7 @@ class HandoffTests(unittest.TestCase):
         # The quota still applies to the actual payload; the omitted entries alone exceed it.
         with patch.object(handoff, "MAX_BYTES", total):
             self.pack()
-        with tarfile.open(self.output / "build.tar.gz") as bundle:
+        with handoff.open_tar_reader(self.archive_path()) as bundle:
             names = set(bundle.getnames())
         for name in omitted:
             self.assertNotIn(f".lake/build/{name}", names)
@@ -471,7 +563,7 @@ class HandoffTests(unittest.TestCase):
             handoff.pack(self.root, self.base / "warn-files", {**self.env, "GITHUB_ACTIONS": "false"})
         self.assertIn("Build handoff CRITICAL: file count (MAX_FILES) is 1 / 1 files",
                       stdout.getvalue())
-        compressed = (self.base / "warn-files/build.tar.gz").stat().st_size
+        compressed = self.archive_path(self.base / "warn-files").stat().st_size
         with patch.object(handoff, "MAX_ARCHIVE_BYTES", compressed), \
              contextlib.redirect_stdout(io.StringIO()) as stdout:
             handoff.pack(self.root, self.base / "warn-archive",
@@ -549,7 +641,7 @@ class HandoffTests(unittest.TestCase):
         self.env["GITHUB_SHA"] = run("git", "rev-parse", "HEAD").stdout.strip()
         self.api = API(handoff.source_context(self.root, self.env, "merge_group"))
         self.pack()
-        with tarfile.open(self.output / "build.tar.gz") as bundle:
+        with handoff.open_tar_reader(self.archive_path()) as bundle:
             packed_names = bundle.getnames()
         self.assertFalse(any(name.endswith((".ltar", ".ltar.hash", ".setup.json", ".irsetup.json"))
                              for name in packed_names))
@@ -828,6 +920,8 @@ class HandoffTests(unittest.TestCase):
         # PAX sparse metadata (including 0-chunk sparse `member.sparse == []`, `GNU.sparse.realsize`
         # payload-desync headers, and `XGLTYPE` global headers) and out-of-range timestamps are
         # rejected before install.
+        for name in handoff.ARCHIVE_NAMES:
+            (self.output / name).unlink(missing_ok=True)
         archive = self.output / "build.tar.gz"
         for bad_mtime in (-1, 2 ** 32 + 1):
             with tarfile.open(archive, "w:gz", format=tarfile.PAX_FORMAT) as bundle:
@@ -972,7 +1066,7 @@ class HandoffTests(unittest.TestCase):
             raise subprocess.TimeoutExpired("gh", 120)
         with self.assertRaises(subprocess.TimeoutExpired):
             self.restore(failed_download)
-        archive = self.output / "build.tar.gz"
+        archive = self.archive_path()
         archive.write_bytes(archive.read_bytes()[:20])
         self.metadata(lambda meta: meta["archive"].update(
             sha256=handoff.digest(archive), compressed_bytes=archive.stat().st_size))
@@ -1052,8 +1146,11 @@ class HandoffTests(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertEqual(calls, [
             "repos/o/r/actions/runs/7/artifacts?name=lean-build-x&per_page=100",
-            ("o/r", 9, destination, {"build.tar.gz": handoff.MAX_ARCHIVE_BYTES,
-                                     "metadata.json": handoff.MAX_METADATA_BYTES},
+            ("o/r", 9, destination,
+             ({"build.tar.zst": handoff.MAX_ARCHIVE_BYTES,
+               "metadata.json": handoff.MAX_METADATA_BYTES},
+              {"build.tar.gz": handoff.MAX_ARCHIVE_BYTES,
+               "metadata.json": handoff.MAX_METADATA_BYTES}),
              "secret", handoff.RANGED_SECONDS)])
         self.assertEqual(output, "Build handoff download: 4321 bytes over parallel range requests\n")
         self.assertNotIn("secret", output)
@@ -1133,7 +1230,10 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual((self.build / "lib/lean/Example.olean").read_bytes(), b"compiled")
 
     def test_unpack_succeeds_with_and_without_pigz_and_rejects_corrupt_stream(self):
-        self.pack()
+        real_which = shutil.which
+        with patch.object(handoff.shutil, "which",
+                          side_effect=lambda cmd: None if cmd == "zstd" else real_which(cmd)):
+            self.pack()
         archive = self.output / "build.tar.gz"
         context = handoff.source_context(self.root, self.env, "merge_group")
         run = self.api.runs[0]

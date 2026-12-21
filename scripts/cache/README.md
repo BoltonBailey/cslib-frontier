@@ -407,7 +407,7 @@ A reader downloads the artifact with parallel range requests (`scripts/cache/ran
 #10473). `gh run download` fetches the artifact's zip over one connection, at about 100 MB/s, and
 unzips it. On 2026-12-02 that took 51 to 102 seconds for a 4.6 GB handoff on Namespace runners,
 where this download took 7 to 11, and 234 seconds on `ubuntu-24.04`, where it took 66. The artifact is uploaded with `compression-level: 0`, so the zip stores
-`build.tar.gz` and `metadata.json` as contiguous byte ranges. The reader asks the artifact API for
+`build.tar.zst` (or legacy `build.tar.gz`) and `metadata.json` as contiguous byte ranges. The reader asks the artifact API for
 the download URL without following the redirect, so the job's token goes to the API only; reads the
 zip's directory from its last 64 KiB; requires exactly those two files, stored uncompressed and
 within the handoff's size limits; and writes each file's range straight to its destination, the
@@ -423,9 +423,10 @@ no trust: the archive's CRC-32 in the zip is not checked, and does not need to b
 repository variable `HANDOFF_DOWNLOAD` to `gh` to use `gh run download` only. Each restore logs
 `Build handoff timing: download … s, unpack … s`.
 
-`scripts/cache_handoff.py` writes and unpacks a gzip-compressed tar archive through `pigz` (up to
-8 workers matching `os.cpu_count()`) when available, falling back to Python gzip/tarfile
-otherwise. It records the archive digest and provenance, validates
+`scripts/cache_handoff.py` writes and unpacks a zstd-compressed tar archive (`build.tar.zst`)
+through `zstd -1 -T0` / `zstd -d -T0` when available, falling back to `pigz` (up to 8 workers
+matching `os.cpu_count()`) or Python gzip/tarfile (`build.tar.gz`) otherwise, and auto-detecting
+either format on restore. It records the archive digest and provenance, validates
 the complete archive before restoration, and swaps the root build directory without modifying
 existing hard-linked cache objects. Merge groups do not publish to GCS: the normal successful
 `main` run remains the only public-cache writer. This makes its outputs available sooner to

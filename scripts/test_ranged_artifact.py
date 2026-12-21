@@ -234,10 +234,17 @@ class RangedArtifactTests(unittest.TestCase):
 
     def test_only_the_expected_stored_files_within_their_limits_are_accepted(self):
         both = {"build.tar.gz": ARCHIVE, "metadata.json": METADATA}
+        zst_both = {"build.tar.zst": ARCHIVE, "metadata.json": METADATA}
+        alt_limits = (
+            {"build.tar.zst": 2 * len(ARCHIVE), "metadata.json": 1024},
+            LIMITS,
+        )
         for blob, limits, pattern in (
                 (bundle({**both, "extra": b"x"}), LIMITS, "exactly the expected files"),
                 (bundle({"build.tar.gz": ARCHIVE}), LIMITS, "exactly the expected files"),
                 (bundle({"build.tar.gz": ARCHIVE, "../metadata.json": METADATA}), LIMITS,
+                 "exactly the expected files"),
+                (bundle({**both, "build.tar.zst": ARCHIVE}), alt_limits,
                  "exactly the expected files"),
                 (bundle(both, zipfile.ZIP_DEFLATED), LIMITS, "not stored whole"),
                 (bundle({**both, "metadata.json": b""}), LIMITS, "not stored whole"),
@@ -246,6 +253,16 @@ class RangedArtifactTests(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assert_unavailable(pattern, self.serve(blob), limits=limits)
                 self.assertEqual(list(self.destination.iterdir()), [])
+        for name, blob in (("build.tar.zst", bundle(zst_both)), ("build.tar.gz", bundle(both))):
+            with self.subTest(accepted=name):
+                dest = self.destination / name
+                dest.mkdir()
+                server = self.serve(blob)
+                with patch.object(ranged, "signed_url", lambda *_, **__: server.url + "/blob"):
+                    size = ranged.fetch("o/r", 9, dest, alt_limits, token="secret", seconds=10)
+                self.assertEqual(size, len(ARCHIVE) + len(METADATA))
+                self.assertEqual((dest / name).read_bytes(), ARCHIVE)
+                self.assertEqual((dest / "metadata.json").read_bytes(), METADATA)
 
     def test_a_small_file_is_checked_against_the_zip_checksum(self):
         blob = bundle()

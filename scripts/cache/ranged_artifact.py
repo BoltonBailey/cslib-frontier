@@ -11,6 +11,7 @@ against the limits it was given, and the caller validates their contents as it w
 other download. Every failure raises `Unavailable`, after which the caller may fall back to
 `gh run download`; `fetch` leaves the destination's files for the caller to delete.
 """
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import http.client
 import io
@@ -195,24 +196,28 @@ class _Tail(io.RawIOBase):
         return data
 
 
-def members(blob: Blob, limits: dict[str, int]) -> dict[str, tuple[int, int, int]]:
+def members(blob: Blob,
+            limits: dict[str, int] | Sequence[dict[str, int]]) -> dict[str, tuple[int, int, int]]:
     """Where each file's bytes are: name -> (first byte, size, CRC-32).
 
-    The zip must hold exactly the files named in `limits`, each stored uncompressed, unencrypted
-    and no larger than its limit.
+    The zip must hold exactly the files named in `limits` (or in one of its candidate mappings
+    when a sequence is given), each stored uncompressed, unencrypted and no larger than its limit.
     """
     try:
         with zipfile.ZipFile(_Tail(blob)) as archive:
             entries = archive.infolist()
     except (zipfile.BadZipFile, OSError, ValueError, KeyError, struct.error) as error:
         raise Unavailable(f"the zip directory is unreadable: {error}") from None
-    need(sorted(entry.filename for entry in entries) == sorted(limits),
-         "the artifact does not hold exactly the expected files")
+    candidates = [limits] if isinstance(limits, dict) else list(limits)
+    entry_names = sorted(entry.filename for entry in entries)
+    matched = next((candidate for candidate in candidates if sorted(candidate) == entry_names), None)
+    need(matched is not None, "the artifact does not hold exactly the expected files")
+    assert matched is not None
     found = {}
     for entry in entries:
         need(entry.compress_type == zipfile.ZIP_STORED and not entry.flag_bits & 0x1
              and entry.compress_size == entry.file_size
-             and 0 < entry.file_size <= limits[entry.filename],
+             and 0 < entry.file_size <= matched[entry.filename],
              f"{entry.filename} is not stored whole or exceeds its limit")
         need(0 <= entry.header_offset <= blob.size - LOCAL_HEADER.size,
              f"{entry.filename} lies outside the artifact")
@@ -234,7 +239,8 @@ def parts(size: int, workers: int) -> list[tuple[int, int]]:
     return [(offset, min(step, size - offset)) for offset in range(0, size, step)]
 
 
-def fetch(repository: str, artifact_id: int, destination: Path, limits: dict[str, int], *,
+def fetch(repository: str, artifact_id: int, destination: Path,
+          limits: dict[str, int] | Sequence[dict[str, int]], *,
           token: str, seconds: float, workers: int = WORKERS, check_crc: int = 1024 * 1024,
           api: str = API) -> int:
     """Write the artifact's files, named as in `limits`, into `destination`; return their size.
