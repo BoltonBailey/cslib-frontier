@@ -11,9 +11,6 @@ public import CslibFrontier.DataStructure.KServer.Basic
 public import Mathlib.Data.Finset.Powerset
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Lattice
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Deterministic lower bound `k / (k - h + 1)` for the `k`-server problem
@@ -547,8 +544,6 @@ theorem exists_ratio_violation_kh {s₀ : Fin k → α} (hs₀ : Function.Inject
     ∃ reqs offStates, (problem M h).ValidSchedule t₀ reqs offStates ∧
       p * (problem M h).scheduleCost t₀ reqs offStates + b < q * A.cost s₀ reqs := by
   classical
-  have hk : 0 < k := Nat.lt_of_lt_of_le hh1 hhk
-  have hqpos : 0 < q := Nat.pos_of_ne_zero fun hq0 => by subst hq0; omega
   set S := insert z (Finset.univ.image s₀)
   have hS := card_insert_image hs₀ hz
   have hs₀S : ∀ i, s₀ i ∈ S := fun i => ((range_iff_insert_image hz (s₀ i)).1 ⟨i, rfl⟩).1
@@ -563,9 +558,13 @@ theorem exists_ratio_violation_kh {s₀ : Fin k → α} (hs₀ : Function.Inject
     have hk1 : k - 1 + 1 = k := by omega
     have hkh : k - (h - 1) = k - h + 1 := by omega
     rwa [hk1, hkh] at hmul
+  have hpk : p * K < q * N := Nat.lt_of_mul_lt_mul_right (a := k) (by
+    have hmul := Nat.mul_lt_mul_of_pos_left hpq hNpos
+    rwa [Nat.mul_left_comm N p, ← hbinom, ← Nat.mul_assoc, Nat.mul_comm k q,
+      ← Nat.mul_assoc, Nat.mul_comm N q] at hmul)
   set I := (∑ j : Fin h, M.dist (t₀ j) z) + ∑ x ∈ S, M.dist z x
-  set D := N * (k - h + 1)
-  set n := p * (k * q * (N * I) + D * b) + b
+  refine exists_ratio_violation_of_linear_bound (N := N) (K := K) (I₀ := N * I) hpk
+    (fun n => ?_) b
   set reqs := (lazify M A).adaptiveRequests (uncovered S z) s₀ (n + 1)
   have hmem : ∀ r ∈ reqs, r ∈ S := fun r hr =>
     (lazify M A).mem_adaptiveRequests (Q := (· ∈ S))
@@ -578,37 +577,8 @@ theorem exists_ratio_violation_kh {s₀ : Fin k → α} (hs₀ : Function.Inject
     (A.valid_init trivial).1 hs₀ hs₀S
   rw [hu] at h1
   have hA := ((lazify M A).cost_eq_costFrom trivial reqs).symm.trans_le (cost_lazify_le M A s₀ reqs)
-  refine ⟨reqs, off, hv, ?_⟩
-  set O := (problem M h).scheduleCost t₀ reqs off
-  set C := A.cost s₀ reqs
-  have hO : N * O ≤ N * I + K * C := hoff.trans (Nat.add_le_add_left (Nat.mul_le_mul_left K
-    (h1.trans hA)) _)
-  have hqO : k * q * (N * O) ≤ k * q * (N * I) + D * (q * C) := by
-    have hmul := Nat.mul_le_mul_left (k * q) hO
-    rw [Nat.mul_add] at hmul
-    refine hmul.trans_eq ?_
-    congr 1
-    calc
-      k * q * (K * C) = (K * k) * (q * C) := by
-        rw [Nat.mul_assoc, Nat.mul_left_comm q K C, ← Nat.mul_assoc, Nat.mul_comm k K]
-      _ = D * (q * C) := by rw [hbinom]
-  have hpO : (p * (k - h + 1) + 1) * (N * O) ≤ k * q * (N * O) :=
-    Nat.mul_le_mul_right (N * O) hpq
-  by_contra hcon
-  have hqC : q * C ≤ p * O + b := Nat.le_of_not_lt hcon
-  have hD : D * (q * C) ≤ D * (p * O + b) := Nat.mul_le_mul_left D hqC
-  have hNO : N * O ≤ k * q * (N * I) + D * b := by
-    have h1' : (p * (k - h + 1) + 1) * (N * O) = p * (D * O) + N * O := by
-      rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc p (k - h + 1) (N * O),
-        Nat.mul_left_comm (k - h + 1) N O, ← Nat.mul_assoc N (k - h + 1) O]
-    have h2' : D * (p * O + b) = p * (D * O) + D * b := by
-      rw [Nat.mul_add, Nat.mul_left_comm D p O]
-    omega
-  have hO_le : O ≤ k * q * (N * I) + D * b := (Nat.le_mul_of_pos_left O hNpos).trans hNO
-  have hn_le : n + 1 ≤ C := h2.trans hA
-  have hqn : n + 1 ≤ q * C := hn_le.trans (Nat.le_mul_of_pos_left C hqpos)
-  have hp_le : p * O ≤ p * (k * q * (N * I) + D * b) := Nat.mul_le_mul_left p hO_le
-  omega
+  exact ⟨reqs, off, hv, hoff.trans (Nat.add_le_add_left (Nat.mul_le_mul_left K (h1.trans hA)) _),
+    Nat.lt_of_succ_le (h2.trans hA)⟩
 
 /-- From `k` distinct initial positions avoiding some further point, no deterministic online
 `k`-server strategy achieves competitive ratio `c` against `h` offline servers (`1 ≤ h ≤ k`) when
@@ -617,11 +587,9 @@ theorem not_competitive_kh_of_lt {s₀ : Fin k → α} (hs₀ : Function.Injecti
     (hz : ∀ i, s₀ i ≠ z) {h : Nat} (hh1 : 1 ≤ h) (hhk : h ≤ k) (t₀ : Fin h → α)
     (A : DetStrategy (problem M k)) {c : Nat} (hc : c * (k - h + 1) < k) (b : Nat) :
     ¬ ∀ reqs offStates, (problem M h).ValidSchedule t₀ reqs offStates →
-      A.cost s₀ reqs ≤ c * (problem M h).scheduleCost t₀ reqs offStates + b := by
-  intro hcomp
-  obtain ⟨reqs, off, hv, hlt⟩ := exists_ratio_violation_kh M hs₀ hz hh1 hhk t₀ A (p := c) (q := 1)
-    (by simpa only [Nat.mul_one] using hc) b
-  exact Nat.not_le_of_gt (by simpa only [Nat.one_mul] using hlt) (hcomp reqs off hv)
+      A.cost s₀ reqs ≤ c * (problem M h).scheduleCost t₀ reqs offStates + b :=
+  not_competitive_of_ratio_violation <|
+    exists_ratio_violation_kh M hs₀ hz hh1 hhk t₀ A (p := c) (q := 1) (by rwa [Nat.mul_one]) b
 
 /-- On any metric with `k + 1` distinct points, no deterministic online `k`-server strategy
 achieves competitive ratio `c` against `h` offline servers (`1 ≤ h ≤ k`) across arbitrary initial
@@ -653,10 +621,9 @@ theorem exists_ratio_violation {s₀ : Fin k → α} (hs₀ : Function.Injective
 further point, no deterministic online `k`-server strategy is `(c, b)`-competitive for `c < k`. -/
 theorem not_isCompetitiveFrom_of_lt {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
     (hz : ∀ i, s₀ i ≠ z) (A : DetStrategy (problem M k)) {c : Nat} (hc : c < k) (b : Nat) :
-    ¬ A.IsCompetitiveFrom s₀ c b := by
-  intro h
-  obtain ⟨reqs, off, hv, hlt⟩ := exists_ratio_violation M hs₀ hz A (p := c) (q := 1) (by omega) b
-  exact Nat.not_le_of_gt (by simpa only [one_mul] using hlt) (h reqs off hv)
+    ¬ A.IsCompetitiveFrom s₀ c b :=
+  not_competitive_of_ratio_violation <|
+    exists_ratio_violation M hs₀ hz A (p := c) (q := 1) (by rwa [Nat.mul_one]) b
 
 /-- On any metric with `k + 1` distinct points, no deterministic online `k`-server strategy is
 `(c, b)`-competitive for `c < k`. -/

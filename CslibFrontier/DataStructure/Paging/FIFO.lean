@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Paging.LRU
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.List.FinRange
 
 /-!
 # First-in, first-out (FIFO) paging and LIFO non-competitiveness
@@ -524,13 +523,13 @@ theorem lifo_not_isCompetitiveFrom_empty {k : Nat} (hk2 : 2 ≤ k) {pages : List
   set init := pages.take (k - 1)
   have hinit_len : init.length = k - 1 := by simp only [init, List.length_take, hlen]; omega
   have hnodup' : (init ++ [a, b_pg]).Nodup := by rwa [← hdrop, List.take_append_drop]
-  set t := c * (k + 1) + b
-  obtain ⟨offStates, hv, hoff⟩ := exists_offline_lifoCounterexample hk2 hinit_len hnodup' t
-  have hlifo := lifoFaults_lifoCounterexample (k := k) (by omega) hinit_len hnodup' t
-  intro hcomp
-  have hbound := hcomp (lifoCounterexample init a b_pg t) offStates hv
-  rw [lifoStrategy_cost_empty k (by omega), hlifo, hoff] at hbound
-  omega
+  refine not_competitive_of_ratio_violation <|
+    exists_ratio_violation_of_linear_bound (N := 1) (K := 0) (I₀ := k + 1) (by omega) (fun n => ?_)
+      b
+  obtain ⟨offStates, hv, hoff⟩ := exists_offline_lifoCounterexample hk2 hinit_len hnodup' n
+  have hlifo := (lifoStrategy_cost_empty k (by omega) _).trans
+    (lifoFaults_lifoCounterexample (k := k) (by omega) hinit_len hnodup' n)
+  exact ⟨_, offStates, hv, by omega, by omega⟩
 
 /-- Over `≥ k + 1` pages with `2 ≤ k`, `lifoStrategy` is not `(c, b)`-competitive. -/
 theorem lifo_not_isCompetitive {k : Nat} (hk2 : 2 ≤ k) {pages : List α}

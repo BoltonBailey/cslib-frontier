@@ -412,25 +412,12 @@ theorem exists_ratio_violation_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
     ∃ reqs offStates,
       (problem α k).ValidSchedule s₀ reqs offStates ∧
         p * (problem α k).scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs := by
-  set m := p * k + b + 1 with hm_def
+  refine exists_ratio_violation_of_linear_bound (N := k) (K := 1)
+    (I₀ := (k - 1) * (k - s₀.card) + (k - 1))
+    (by rw [Nat.mul_one, Nat.mul_comm]; exact hpq) (fun n => ?_) b
   obtain ⟨reqs, offStates, -, hv, halg, hbound⟩ :=
-    exists_adversary_offline hk hnodup hlen hs₀ hs₀_sub A (k * m)
-  -- The offline schedule pays fewer than `m + k` faults: its warm-up and final hold add at most
-  -- `k * (k - 1) + (k - 1) < k * k` to `k` times its cost.
-  have hwarmup : (k - 1) * (k - s₀.card) ≤ k * (k - 1) :=
-    (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans_eq (Nat.mul_comm _ _)
-  have hopt_lt : (problem α k).scheduleCost s₀ reqs offStates < m + k := by
-    refine Nat.lt_of_mul_lt_mul_left (a := k) ?_
-    have := Nat.mul_sub_one k k
-    have := Nat.le_mul_self k
-    rw [Nat.mul_add]; omega
-  refine ⟨reqs, offStates, hv, ?_⟩
-  have hp_opt : p * (problem α k).scheduleCost s₀ reqs offStates ≤ p * m + p * k := by
-    simpa only [Nat.mul_add] using Nat.mul_le_mul_left p hopt_lt.le
-  have hpqm : p * m + m ≤ q * (k * m) := by
-    simpa only [Nat.succ_mul, Nat.mul_comm k q, Nat.mul_assoc] using
-      Nat.mul_le_mul_right m hpq
-  rw [halg]; omega
+    exists_adversary_offline hk hnodup hlen hs₀ hs₀_sub A (n + 1)
+  exact ⟨reqs, offStates, hv, by rw [Nat.one_mul, halg]; omega, by omega⟩
 
 /-- **Deterministic `k`-competitive lower bound from a fixed initial cache** ([SleatorTarjan1985],
 Theorem 5 at `n_A = n_MIN = k`): over any universe containing `k + 1` distinct pages `pages`, from
@@ -440,10 +427,10 @@ theorem not_isCompetitiveFrom_of_lt {k : Nat} (hk : 0 < k) {pages : List α}
     (hnodup : pages.Nodup) (hlen : pages.length = k + 1)
     {s₀ : Finset α} (hs₀ : ValidCache k s₀) (hs₀_sub : s₀ ⊆ pages.toFinset)
     (A : DetStrategy (problem α k)) {c : Nat} (hc : c < k) (b : Nat) :
-    ¬ A.IsCompetitiveFrom s₀ c b := fun hcomp => by
-  obtain ⟨reqs, offStates, hv, hlt⟩ :=
-    exists_ratio_violation_of_lt hk hnodup hlen hs₀ hs₀_sub A (Nat.mul_one k ▸ hc) b
-  exact Nat.not_le.mpr (Nat.one_mul (A.cost s₀ reqs) ▸ hlt) (hcomp reqs offStates hv)
+    ¬ A.IsCompetitiveFrom s₀ c b :=
+  not_competitive_of_ratio_violation <|
+    exists_ratio_violation_of_lt hk hnodup hlen hs₀ hs₀_sub A (p := c) (q := 1)
+      (by rwa [Nat.mul_one]) b
 
 /-- No deterministic online paging strategy over a universe containing `k + 1` distinct pages is
 `(c, b)`-competitive for any `c < k` and `b : Nat`. -/

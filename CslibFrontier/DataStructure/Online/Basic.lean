@@ -73,6 +73,9 @@ randomized strategies are not modelled.
   is the version forcing per-step cost at least `w`.
 * `DetStrategy.length_states`, `DetStrategy.states_take`: the online state trajectory has one state
   per request, and its prefixes are the trajectories of request prefixes.
+* `nat_ratio_violation_of_linear_bound`, `exists_ratio_violation_of_linear_bound`,
+  `not_competitive_of_ratio_violation`: problem-agnostic arithmetic, linear-family, and
+  unit-denominator refutation combinators for competitive-ratio lower bounds.
 
 ## References
 
@@ -688,5 +691,53 @@ theorem le_cost_adaptiveRequests {chooseReq : P.State → P.Req} {w : Nat}
   A.cost_eq_costFrom hs₀ _ ▸ A.le_costFrom_adaptiveRequestsFrom hw (A.valid_init hs₀).1 n
 
 end DetStrategy
+
+/-! ### Competitive-ratio lower-bound combinators -/
+
+/-- Pure arithmetic core for online competitive-ratio lower bounds: if an offline cost `O` and
+online cost `C` satisfy `N * O ≤ I₀ + K * C` with `p * K < q * N` and `p * I₀ + N * b < C`, then
+`p * O + b < q * C`.
+
+The condition `p * K < q * N` is division-free and admits `K = 0` (covering constant-offline-cost
+families with `N * O ≤ I₀`) as well as zero-slack instances (`I₀ = b = 0`, requiring only
+`0 < C`). -/
+theorem nat_ratio_violation_of_linear_bound {N K I₀ p q b O C : Nat}
+    (hpq : p * K < q * N) (hO : N * O ≤ I₀ + K * C) (hC : p * I₀ + N * b < C) :
+    p * O + b < q * C := by
+  by_contra hcon
+  have h1 : N * (q * C) ≤ p * (N * O) + N * b := by
+    simpa only [Nat.mul_add, Nat.mul_left_comm N p O] using
+      Nat.mul_le_mul_left N (Nat.le_of_not_lt hcon)
+  have h2 : p * (N * O) ≤ p * I₀ + p * K * C := by
+    simpa only [Nat.mul_add, ← Nat.mul_assoc] using Nat.mul_le_mul_left p hO
+  have h3 : p * K * C + C ≤ N * (q * C) := by
+    simpa only [Nat.succ_mul, Nat.mul_comm q N, Nat.mul_assoc] using Nat.mul_le_mul_right C hpq
+  omega
+
+/-- General competitive-ratio violation from an unbounded family of linear offline/online cost
+witnesses: if `p * K < q * N` and for every lower threshold `n` there exists a valid witness
+`(r, s)` with `N * optCost r s ≤ I₀ + K * algCost r` and `n < algCost r`, then for every
+additive constant `b` some valid witness satisfies `p * optCost r s + b < q * algCost r`.
+
+Because `Valid`, `optCost`, and `algCost` are decoupled and `p * K < q * N` admits `K = 0`, this
+covers both asymmetric comparisons (such as `k` online servers against `h` offline servers) and
+constant-offline-cost families (such as LIFO paging). -/
+theorem exists_ratio_violation_of_linear_bound {α β : Type*} {Valid : α → β → Prop}
+    {optCost : α → β → Nat} {algCost : α → Nat} {N K I₀ p q : Nat}
+    (hpq : p * K < q * N)
+    (hfamily : ∀ n, ∃ r s, Valid r s ∧ N * optCost r s ≤ I₀ + K * algCost r ∧ n < algCost r)
+    (b : Nat) :
+    ∃ r s, Valid r s ∧ p * optCost r s + b < q * algCost r := by
+  obtain ⟨r, s, hv, hO, hC⟩ := hfamily (p * I₀ + N * b)
+  exact ⟨r, s, hv, nat_ratio_violation_of_linear_bound hpq hO hC⟩
+
+/-- A ratio violation with unit denominator (`q = 1`) refutes a universal `(c, b)`-competitiveness
+bound (in particular, `DetStrategy.IsCompetitiveFrom`). -/
+theorem not_competitive_of_ratio_violation {α β : Type*} {Valid : α → β → Prop}
+    {optCost : α → β → Nat} {algCost : α → Nat} {c b : Nat}
+    (h : ∃ r s, Valid r s ∧ c * optCost r s + b < 1 * algCost r) :
+    ¬ ∀ r s, Valid r s → algCost r ≤ c * optCost r s + b := fun hcomp =>
+  let ⟨r, s, hv, hlt⟩ := h
+  Nat.not_le_of_gt (Nat.one_mul (algCost r) ▸ hlt) (hcomp r s hv)
 
 end Cslib.DataStructure.Online
