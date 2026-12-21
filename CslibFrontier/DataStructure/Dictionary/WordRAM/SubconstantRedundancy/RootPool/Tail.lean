@@ -125,7 +125,8 @@ private theorem rootPool_tail_valid_bounds {w totalBits V : ℕ} {e : RootPoolEn
     by simp only [maxPoolSlabs, max_eq_left hv.hslab],
     rootPool_dirFields_lt_pow hv, hv.hslab, hv.hV_vb, hv.hval_w⟩
 
-private theorem dirRootTailPosOff_eq {e : RootPoolEnv} (hK : 1 ≤ e.slabSize) :
+/-- Expanded arithmetic form of `dirRootTailPosOff e` when `1 ≤ e.slabSize`. -/
+theorem dirRootTailPosOff_eq {e : RootPoolEnv} (hK : 1 ≤ e.slabSize) :
     2 + e.numRoots + e.numRoots * (e.tableCap1 / e.slabSize + 1) +
       2 * (e.poolCap / e.slabSize + 1) = dirRootTailPosOff e := by
   simp only [dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff,

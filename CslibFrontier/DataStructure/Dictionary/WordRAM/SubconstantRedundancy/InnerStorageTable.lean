@@ -16,8 +16,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
-import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Bitstream-Backed SWAR Inner Storage Tables on the Word RAM
@@ -117,8 +115,6 @@ instance : WordEncoding InnerTableEnv := ⟨8, encInnerTableEnv⟩
 @[expose] def innerPayloadBits (e : InnerTableEnv) : ℕ :=
   e.cap * innerSlotBits e
 
-attribute [local wram_arith] innerMetaBits innerSlotBits innerPayloadBits
-
 /-- Pure representation invariant for `StorageTableMeta` stored as a single SWAR word `metaWord`
 at `e.metaBitOff` (`0` for `none`, `k.val + 1` for `some k`). -/
 structure InnerTableMetaRep (e : InnerTableEnv)
@@ -171,16 +167,17 @@ theorem InnerTableMetaRep.congr {e₀ e₁ : InnerTableEnv}
     (h : InnerTableMetaRep e₀ tm mem₀)
     (hm : readBitsAt e₁.streamBase e₁.metaBitOff (innerMetaBits e₁) e₁.w mem₁ =
       readBitsAt e₀.streamBase e₀.metaBitOff (innerMetaBits e₀) e₀.w mem₀) :
-    InnerTableMetaRep e₁ (hcap ▸ hid ▸ tm) mem₁ where
-  cap_le_pow := hcap ▸ hid ▸ h.cap_le_pow
-  id_le_w := (hid ▸ h.id_le_w).trans hw
-  two_cap_le_w := (hcap ▸ hid ▸ h.two_cap_le_w).trans hw
-  lane_eq i := by
-    rcases e₀ with ⟨w₀, sb₀, mOff₀, pOff₀, cap₀, id₀, q₀, v₀⟩
-    rcases e₁ with ⟨w₁, sb₁, mOff₁, pOff₁, cap₁, id₁, q₁, v₁⟩
-    dsimp only at hw hid hcap hm ⊢
-    subst hid hcap
-    exact hm ▸ h.lane_eq i
+    InnerTableMetaRep e₁ (hcap ▸ hid ▸ tm) mem₁ := by
+  rcases e₀, e₁ with ⟨⟨_, _, _, _, _, _, _, _⟩, ⟨_, _, _, _, _, _, _, _⟩⟩
+  cases hid
+  cases hcap
+  exact ⟨h.cap_le_pow, h.id_le_w.trans hw, h.two_cap_le_w.trans hw, fun i => hm ▸ h.lane_eq i⟩
+
+private theorem inner_slot_pay_le {e : InnerTableEnv} {i : ℕ} (hi : i < e.cap) :
+    e.payloadBitOff + i * (e.quotBits + e.valBits) + e.quotBits + e.valBits ≤
+      e.payloadBitOff + innerPayloadBits e := by
+  simpa only [Nat.add_assoc, innerSlotBits, innerPayloadBits, ← Nat.succ_mul] using
+    Nat.add_le_add_left (Nat.mul_le_mul_right (innerSlotBits e) hi) e.payloadBitOff
 
 /-- Bitstream slice congruence for `InnerTableRep`. -/
 theorem InnerTableRep.congr {e : InnerTableEnv} {Q V : ℕ}
@@ -191,21 +188,13 @@ theorem InnerTableRep.congr {e : InnerTableEnv} {Q V : ℕ}
     (hp : ∀ off width, e.payloadBitOff ≤ off → off + width ≤ e.payloadBitOff + innerPayloadBits e →
       readBitsAt e.streamBase off width e.w mem' =
         readBitsAt e.streamBase off width e.w mem) :
-    InnerTableRep e Q V tbl mem' where
-  metaRep := h.metaRep.congr le_rfl rfl rfl hm
-  quot_lt_pow := h.quot_lt_pow
-  val_lt_pow := h.val_lt_pow
-  quotBits_le_w := h.quotBits_le_w
-  valBits_le_w := h.valBits_le_w
-  disjoint_meta_payload := h.disjoint_meta_payload
-  quot_eq i hi := by
-    rw [hp (e.payloadBitOff + i.val * innerSlotBits e) e.quotBits (Nat.le_add_right _ _)
-      (by stride_omega)]
-    exact h.quot_eq i hi
-  val_eq i hi := by
-    rw [hp (e.payloadBitOff + i.val * innerSlotBits e + e.quotBits) e.valBits
-      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) (by stride_omega)]
-    exact h.val_eq i hi
+    InnerTableRep e Q V tbl mem' :=
+  { h with
+    metaRep := h.metaRep.congr le_rfl rfl rfl hm
+    quot_eq := fun i hi => (hp _ _ (Nat.le_add_right _ _)
+      ((Nat.le_add_right _ _).trans (inner_slot_pay_le i.isLt))).trans (h.quot_eq i hi)
+    val_eq := fun i hi => (hp _ _ ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+      (inner_slot_pay_le i.isLt)).trans (h.val_eq i hi) }
 
 private theorem InnerTableMetaRep.w_pos {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ} (hm : InnerTableMetaRep e tm mem) :
@@ -215,14 +204,14 @@ private theorem InnerTableMetaRep.w_pos {e : InnerTableEnv}
 private theorem InnerTableMetaRep.metaBits_lt_w {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ} (hm : InnerTableMetaRep e tm mem) :
     e.cap * (e.idBits + 4) < e.w := by
-  by_cases hcap : e.cap = 0
-  · rw [hcap, Nat.zero_mul]
-    exact hm.w_pos
-  · have hpos : 0 < e.cap * (e.idBits + 4) :=
-      Nat.mul_pos (Nat.pos_of_ne_zero hcap) (Nat.succ_pos _)
-    have h2 := hm.two_cap_le_w
-    rw [Nat.mul_assoc] at h2
-    omega
+  have h2 : 2 * (e.cap * (e.idBits + 4)) ≤ e.w := Nat.mul_assoc 2 _ _ ▸ hm.two_cap_le_w
+  have := hm.id_le_w
+  omega
+
+private theorem succ_lt_pow_add {k n d : ℕ} (hk : k < 2 ^ n) (hd : 1 ≤ d) :
+    k + 1 < 2 ^ (n + d) := by
+  have := Nat.pow_add 2 n d ▸ Nat.mul_le_mul_left (2 ^ n) (Nat.pow_le_pow_right Nat.two_pos hd)
+  omega
 
 private theorem inner_meta_lanes_lt {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
@@ -232,42 +221,21 @@ private theorem inner_meta_lanes_lt {e : InnerTableEnv}
         (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) j <
         2 ^ (e.idBits + 2) := fun j hj => by
   rw [hm.lane_eq ⟨j, hj⟩]
-  have hpow : 4 * 2 ^ e.idBits = 2 ^ (e.idBits + 2) := by
-    rw [Nat.pow_add]
-    omega
   rcases tm.slots ⟨j, hj⟩ with _ | k
   · exact Nat.two_pow_pos _
-  · dsimp only [Option.elim]
-    have := k.isLt
-    omega
+  · exact succ_lt_pow_add k.isLt (Nat.le_succ 1)
 
-private theorem inner_meta_lanes_uniq {e : InnerTableEnv}
+private theorem inner_meta_slot_of_lane_eq {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {mem : ℕ → ℕ}
-    (hm : InnerTableMetaRep e tm mem) (k : Fin (2 ^ e.idBits)) :
-    ∀ i < e.cap, ∀ j < e.cap,
-      laneGet (e.idBits + 4)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) i = k.val + 1 →
-      laneGet (e.idBits + 4)
-        (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) j = k.val + 1 →
-      i = j := by
-  intro i hi j hj hli hlj
-  rw [hm.lane_eq ⟨i, hi⟩] at hli
-  rw [hm.lane_eq ⟨j, hj⟩] at hlj
-  rcases hsi : tm.slots ⟨i, hi⟩ with _ | ki
-  · rw [hsi] at hli
-    dsimp only [Option.elim] at hli
-    omega
-  · rw [hsi] at hli
-    dsimp only [Option.elim] at hli
-    rcases hsj : tm.slots ⟨j, hj⟩ with _ | kj
-    · rw [hsj] at hlj
-      dsimp only [Option.elim] at hlj
-      omega
-    · rw [hsj] at hlj
-      dsimp only [Option.elim] at hlj
-      have hki : ki = k := Fin.ext (by omega)
-      have hkj : kj = k := Fin.ext (by omega)
-      exact congrArg Fin.val (tm.inj_slots ⟨i, hi⟩ ⟨j, hj⟩ k (hki ▸ hsi) (hkj ▸ hsj))
+    (hm : InnerTableMetaRep e tm mem) {k : Fin (2 ^ e.idBits)} {j : Fin e.cap}
+    (hl : laneGet (e.idBits + 4)
+      (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem) j.val = k.val + 1) :
+    tm.slots j = some k := by
+  rw [hm.lane_eq j] at hl
+  generalize tm.slots j = o at hl ⊢
+  rcases o with _ | kj
+  · exact absurd hl (Nat.succ_ne_zero _).symm
+  · exact congrArg some (Fin.ext (Nat.succ.inj hl))
 
 /-- Derive `SwarFindEqPre` directly from `InnerTableMetaRep` for `O(1)` (`cost = 0`) inner
 membership lookup via `swarFindEqGenProg`. -/
@@ -276,12 +244,9 @@ theorem InnerTableMetaRep.swarFindEqPre {e : InnerTableEnv}
     (k : Fin (2 ^ e.idBits)) :
     SwarFindEqPre e.w
       ⟨e.idBits + 2, e.cap, k.val + 1,
-        readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem⟩ s := by
-  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
-    have hk := k.isLt
-    rw [Nat.pow_add]
-    omega
-  exact ⟨hm.two_cap_le_w, hk_lt, readBitsAt_lt _ _ _ _ _, inner_meta_lanes_lt hm⟩
+        readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem⟩ s :=
+  ⟨hm.two_cap_le_w, succ_lt_pow_add k.isLt (Nat.le_succ 1),
+    readBitsAt_lt _ _ _ _ _, inner_meta_lanes_lt hm⟩
 
 /-- Exact correspondence between `swarFindEq` over `InnerTableMetaRep` and
 `StorageTableMeta.locateSlot`. -/
@@ -293,34 +258,18 @@ theorem swarFindEq_inner_eq_some {e : InnerTableEnv}
       match tm.locateSlot k with
       | none => (0, 0)
       | some i => (1, i.val) := by
-  have hk_lt : k.val + 1 < 2 ^ (e.idBits + 2) := by
-    have hk := k.isLt
-    rw [Nat.pow_add]
-    omega
-  have hfe := swarFindEq_spec
-    (by
-      rw [Nat.add_assoc]
-      exact hm.cap_le_pow) hk_lt
-    (readBitsAt_lt e.streamBase e.metaBitOff (innerMetaBits e) e.w mem)
-    (inner_meta_lanes_lt hm) (inner_meta_lanes_uniq hm k)
+  have hfe := swarFindEq_spec (Nat.add_assoc e.idBits 2 2 ▸ hm.cap_le_pow)
+    (succ_lt_pow_add k.isLt (Nat.le_succ 1)) (readBitsAt_lt _ _ _ _ _) (inner_meta_lanes_lt hm)
+    fun i hi j hj hli hlj => congrArg Fin.val (tm.inj_slots ⟨i, hi⟩ ⟨j, hj⟩ k
+      (inner_meta_slot_of_lane_eq hm hli) (inner_meta_slot_of_lane_eq hm hlj))
   cases hloc : tm.locateSlot k with
   | none =>
-    refine hfe.2 fun j hj hlane => ?_
-    rw [hm.lane_eq ⟨j, hj⟩] at hlane
-    rcases hsj : tm.slots ⟨j, hj⟩ with _ | kj
-    · rw [hsj] at hlane
-      dsimp only [Option.elim] at hlane
-      omega
-    · rw [hsj] at hlane
-      dsimp only [Option.elim] at hlane
-      have hkj : kj = k := Fin.ext (by omega)
-      have hsome := (tm.locateSlot_eq_some_iff k ⟨j, hj⟩).mpr (hkj ▸ hsj)
-      rw [hloc] at hsome
-      cases hsome
+    exact hfe.2 fun j hj hlane =>
+      nomatch hloc.symm.trans ((tm.locateSlot_eq_some_iff k ⟨j, hj⟩).mpr
+        (inner_meta_slot_of_lane_eq hm hlane))
   | some i₀ =>
-    refine hfe.1 i₀.val i₀.isLt ?_
-    rw [hm.lane_eq i₀, (tm.locateSlot_eq_some_iff k i₀).mp hloc]
-    rfl
+    exact hfe.1 i₀.val i₀.isLt ((hm.lane_eq i₀).trans
+      (congrArg (Option.elim · 0 (·.val + 1)) ((tm.locateSlot_eq_some_iff k i₀).mp hloc)))
 
 /-- Exact SWAR membership iff: `(swarFindEq ...).1 = 1 ↔ k ∈ tm.dom`. -/
 theorem swarFindEq_inner_iff_mem_dom {e : InnerTableEnv}
@@ -343,31 +292,6 @@ theorem swarFindEq_inner_eq_zero_iff {e : InnerTableEnv}
   rw [swarFindEq_inner_eq_some hm k, ← tm.isSome_locateSlot_iff k]
   cases tm.locateSlot k <;> simp only [Option.isSome_none, Option.isSome_some, one_ne_zero,
     Bool.false_eq_true, not_false_eq_true, not_true_eq_false]
-
-private theorem inner_locate_bounds {w totalBits k : ℕ} {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State}
-    (hew : e.w = w) (hm : InnerTableMetaRep e tm s.mem) (hk : k < 2 ^ e.idBits)
-    (hmbd : e.metaBitOff < totalBits)
-    (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
-    e.idBits + 4 ≤ w ∧
-    BitAccessPre w ⟨e.streamBase, e.metaBitOff, e.cap * (e.idBits + 4), e.w⟩ s ∧
-    SwarFindEqPre w ⟨e.idBits + 2, e.cap, k + 1,
-      readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem⟩ s ∧
-    Fits w (e.cap * (e.idBits + 4)) ∧ Fits w (e.idBits + 2) ∧ Fits w (k + 1) := by
-  subst hew
-  have hw_pos : 0 < e.w := hm.w_pos
-  have hib4_w : e.idBits + 4 ≤ e.w := hm.id_le_w
-  have hm_lt_w : e.cap * (e.idBits + 4) < e.w := hm.metaBits_lt_w
-  have hk_lt2 : k + 1 < 2 ^ (e.idBits + 2) := by
-    rw [Nat.pow_add]
-    omega
-  have hm_fit : Fits e.w (e.cap * (e.idBits + 4)) := hm_lt_w.trans Nat.lt_two_pow_self
-  have hib2_lt : e.idBits + 2 < e.w := by omega
-  have hid2_fit : Fits e.w (e.idBits + 2) := hib2_lt.trans Nat.lt_two_pow_self
-  have hk1_fit : Fits e.w (k + 1) :=
-    hk_lt2.trans_le (Nat.pow_le_pow_right Nat.two_pos hib2_lt.le)
-  exact ⟨hib4_w, ⟨totalBits, rfl, hw_pos, hm_lt_w.le, hmbd, hfr⟩,
-    hm.swarFindEqPre ⟨k, hk⟩, hm_fit, hid2_fit, hk1_fit⟩
 
 /-! ## Section 2: Inner `StorageTable` programs and `FramedTriple` / `Realizes` certificates -/
 
@@ -397,9 +321,7 @@ theorem innerLocate_framedTriple {w totalBits : ℕ} {e : InnerTableEnv}
     Memory.FramedTriple w s (innerLocateGenProg (e, k.val)) 2 ∅ fun out t =>
       t = s ∧ match tm.locateSlot k with | none => out = (0, 0) | some i => out = (1, i.val) := by
   subst hew
-  dsimp only [innerLocateGenProg]
-  change Memory.FramedTriple e.w s _ (2 + 0) ∅ _
-  refine readBitsAtGenProg_framedTriple_bind hm.w_pos e.streamBase e.metaBitOff
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 0) hm.w_pos e.streamBase e.metaBitOff
     (innerMetaBits e) hmbd hfr ?_
   rw [swarFindEqGenProg_eq_pure]
   refine Memory.FramedTriple.pure ⟨rfl, ?_⟩
@@ -411,18 +333,17 @@ theorem realizes_innerLocateGen :
     Realizes .exact innerLocateGenProg
       (WordEncoding.encode (α := InnerTableEnv × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ)) InnerLocatePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizesBounded_swarFindEqGen.toRealizes]
+  realize [realizes_readBitsAtGen, realizesBounded_swarFindEqGen.toRealizes] cases ⟨e, k⟩
   all_goals
-    rcases d with ⟨e, k⟩
-    dsimp only at *
     obtain ⟨totalBits, tm, rfl, hk, hm, hmbd, hfr⟩ := h
-    obtain ⟨hib4_w, hba, hswar, hm_fit, hid2_fit, hk1_fit⟩ :=
-      inner_locate_bounds rfl hm hk hmbd hfr
-    try rw [clientResult_readBitsAtGenProg] at *
-    try rw [clientState_readBitsAtGenProg] at *
+    have hib2 : e.idBits + 2 < e.w := lt_of_lt_of_le (by omega) hm.id_le_w
     first
-    | exact hba | exact hswar | exact hm_fit | exact hid2_fit
-    | exact hk1_fit | exact hib4_w.trans_lt Nat.lt_two_pow_self
+    | exact hm.metaBits_lt_w.trans Nat.lt_two_pow_self
+    | exact hm.id_le_w.trans_lt Nat.lt_two_pow_self
+    | exact ⟨totalBits, rfl, hm.w_pos, hm.metaBits_lt_w.le, hmbd, hfr⟩
+    | exact hib2.trans Nat.lt_two_pow_self
+    | exact (succ_lt_pow_add hk (Nat.le_succ 1)).trans_le (Nat.pow_le_pow_right Nat.two_pos hib2.le)
+    | exact clientResult_readBitsAtGenProg _ _ ▸ hm.swarFindEqPre ⟨k, hk⟩
 
 /-- Parameter-free `Memory.Prog` key-lookup `(e, k) ↦ (found, (q, v))` (`StorageTable.query`). -/
 def innerQueryGenProg : (InnerTableEnv × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
@@ -446,42 +367,47 @@ def innerQueryGenProg : (InnerTableEnv × ℕ) → Memory.Prog (ℕ × (ℕ × �
       Fits w totalBits ∧
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem inner_locate_exec_state_res {e : InnerTableEnv}
-    {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State}
-    (hm : InnerTableMetaRep e tm s.mem) (k : Fin (2 ^ e.idBits)) :
-    (Memory.spec 0).clientState s (innerLocateGenProg (e, k.val)) = s ∧
-    (Memory.spec 0).clientResult s (innerLocateGenProg (e, k.val)) =
-      match tm.locateSlot k with | none => (0, 0) | some i => (1, i.val) := by
-  dsimp only [innerLocateGenProg]
-  rw [(Memory.spec 0).clientState_bind, clientState_readBitsAtGenProg,
-    clientState_swarFindEqGenProg, (Memory.spec 0).clientResult_bind,
-    clientResult_readBitsAtGenProg, clientResult_swarFindEqGenProg]
-  exact ⟨rfl, swarFindEq_inner_eq_some hm k⟩
+private theorem clientState_innerLocateGenProg (d : InnerTableEnv × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (innerLocateGenProg d) = s := by
+  rcases d with ⟨e, k⟩
+  rw [innerLocateGenProg, (Memory.spec 0).clientState_bind, clientState_readBitsAtGenProg,
+    clientState_swarFindEqGenProg]
 
-private theorem inner_locate_realize_aux {e : InnerTableEnv}
+private theorem inner_locate_snd_lt {e : InnerTableEnv}
     {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State}
     (hm : InnerTableMetaRep e tm s.mem) {k : ℕ} (hk : k < 2 ^ e.idBits)
     (hc : ¬((Memory.spec 0).clientResult s (innerLocateGenProg (e, k))).1 = 0) :
-    ∃ i₀ : Fin e.cap,
-      (Memory.spec 0).clientResult s (innerLocateGenProg (e, k)) = (1, i₀.val) := by
-  rw [(inner_locate_exec_state_res hm ⟨k, hk⟩).2] at hc ⊢
-  cases hloc : tm.locateSlot ⟨k, hk⟩ with
-  | none =>
-    rw [hloc] at hc
-    exact absurd rfl hc
-  | some i₀ => exact ⟨i₀, rfl⟩
+    ((Memory.spec 0).clientResult s (innerLocateGenProg (e, k))).2 < e.cap := by
+  simp only [innerLocateGenProg, StateTransitionSpec.clientResult_bind,
+    clientResult_readBitsAtGenProg, clientResult_swarFindEqGenProg] at hc ⊢
+  rw [← innerMetaBits, swarFindEq_inner_eq_some hm ⟨k, hk⟩] at hc ⊢
+  generalize tm.locateSlot ⟨k, hk⟩ = o at hc ⊢
+  rcases o with _ | i₀
+  · exact absurd rfl hc
+  · exact i₀.isLt
 
 private theorem inner_slot_bounds {w totalBits slotIdx : ℕ} {e : InnerTableEnv}
     (hs_lt : slotIdx < e.cap) (hpbd : e.payloadBitOff + innerPayloadBits e < totalBits)
-    (hfit_tb : Fits w totalBits) :
-    let slotOff := e.payloadBitOff + slotIdx * (e.quotBits + e.valBits)
-    slotOff < totalBits ∧ slotOff + e.quotBits < totalBits ∧
-    Fits w slotOff ∧ Fits w (slotOff + e.quotBits) ∧ Fits w (e.quotBits + e.valBits) := by
-  intro slotOff
-  have h1 : slotOff < totalBits := by stride_omega
-  have h2 : slotOff + e.quotBits < totalBits := by stride_omega
-  have h3 : e.quotBits + e.valBits < totalBits := by stride_omega
-  exact ⟨h1, h2, h1.trans hfit_tb, h2.trans hfit_tb, h3.trans hfit_tb⟩
+    (hfit : Fits w totalBits) :
+    let off := e.payloadBitOff + slotIdx * (e.quotBits + e.valBits)
+    off < totalBits ∧ off + e.quotBits < totalBits ∧
+    Fits w off ∧ Fits w (off + e.quotBits) ∧ Fits w (e.quotBits + e.valBits) := by
+  have hle := inner_slot_pay_le hs_lt
+  exact ⟨by omega, by omega, lt_trans (by omega) hfit, lt_trans (by omega) hfit,
+    lt_trans (by omega) hfit⟩
+
+private theorem innerLocate_framedTriple_bind {w totalBits c₂ : ℕ} {e : InnerTableEnv}
+    {tm : StorageTableMeta e.idBits e.cap} {s : Memory.State} {S : Set ℕ} {α : Type}
+    {p : (ℕ × ℕ) → Memory.Prog α} {Q : α → Memory.State → Prop}
+    (hew : e.w = w) (hm : InnerTableMetaRep e tm s.mem) (hmbd : e.metaBitOff < totalBits)
+    (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) (k : Fin (2 ^ e.idBits))
+    (hk : Memory.FramedTriple w s
+      (p (match tm.locateSlot k with | none => (0, 0) | some i => (1, i.val))) c₂ S Q) :
+    Memory.FramedTriple w s (innerLocateGenProg (e, k.val) >>= p) (2 + c₂) S Q := by
+  refine ((innerLocate_framedTriple hew hm hmbd hfr k).mono le_rfl
+    fun out t ⟨ht, hout⟩ => ?_).bind.frame_mono (Set.empty_union S).subset
+  subst ht
+  cases hloc : tm.locateSlot k <;> rw [hloc] at hout hk <;> exact hout ▸ hk
 
 /-- `Memory.FramedTriple` specification for `innerQueryGenProg`, proving cost `≤ 6`, read-only
 frame (`∅`), and exact agreement with `StorageTable.query`. -/
@@ -497,58 +423,40 @@ theorem innerQuery_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
         | none => out = (0, (0, 0))
         | some (q, v) => out = (1, (q.val, v.val)) := by
   subst hew
-  have hw_pos : 0 < e.w := hrep.metaRep.w_pos
-  dsimp only [innerQueryGenProg]
-  change Memory.FramedTriple e.w s _ (2 + 4) ∅ _
-  refine ((innerLocate_framedTriple rfl hrep.metaRep hmbd hfr k).mono le_rfl
-    fun out t ⟨ht, hout⟩ => ?_).bind.frame_mono
-    (Set.union_subset (Set.empty_subset _) (Set.empty_subset _))
-  rw [ht]
+  refine innerLocate_framedTriple_bind (c₂ := 4) rfl hrep.metaRep hmbd hfr k ?_
   cases hloc : tbl.tableMeta.locateSlot k with
   | none =>
-    rw [hloc] at hout
-    rw [hout, ite_eq_left rfl]
-    refine (Memory.FramedTriple.pure ⟨rfl, ?_⟩).mono (Nat.zero_le _) fun _ _ h => h
-    rw [StorageTable.query_eq_map_payload, hloc, Option.map_none]
+    exact Memory.FramedTriple.pure ⟨rfl, by
+      simp only [StorageTable.query_eq_map_payload, hloc, Option.map_none]⟩
   | some i₀ =>
-    rw [hloc] at hout
-    rw [hout, ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
-    change Memory.FramedTriple e.w s _ (2 + (2 + 0)) ∅ _
-    refine readBitsAtGenProg_framedTriple_bind hw_pos e.streamBase
-      (e.payloadBitOff + i₀.val * (e.quotBits + e.valBits)) e.quotBits (by stride_omega) hfr ?_
-    refine readBitsAtGenProg_framedTriple_bind hw_pos e.streamBase
-      (e.payloadBitOff + i₀.val * (e.quotBits + e.valBits) + e.quotBits) e.valBits
-      (by stride_omega) hfr ?_
-    have his : (tbl.tableMeta.slots i₀).isSome := by
-      rw [(tbl.tableMeta.locateSlot_eq_some_iff k i₀).mp hloc]
-      rfl
+    simp only [ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
+    have hle := inner_slot_pay_le i₀.isLt
+    refine readBitsAtGenProg_framedTriple_bind (c₂ := 2) hrep.metaRep.w_pos e.streamBase _
+      e.quotBits (by omega) hfr ?_
+    refine readBitsAtGenProg_framedTriple_bind (c₂ := 0) hrep.metaRep.w_pos e.streamBase _
+      e.valBits (by omega) hfr ?_
+    have his := Option.isSome_iff_exists.mpr
+      ⟨k, (tbl.tableMeta.locateSlot_eq_some_iff k i₀).mp hloc⟩
     refine Memory.FramedTriple.pure ⟨rfl, ?_⟩
-    have hq_eq := hrep.quot_eq i₀ his
-    have hv_eq := hrep.val_eq i₀ his
-    dsimp only [innerSlotBits] at hq_eq hv_eq
-    rw [StorageTable.query_eq_map_payload, hloc, Option.map_some, hq_eq, hv_eq]
+    simp only [StorageTable.query_eq_map_payload, hloc, Option.map_some]
+    rw [← innerSlotBits, hrep.quot_eq i₀ his, hrep.val_eq i₀ his]
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `innerQueryGenProg`. -/
 theorem realizes_innerQueryGen :
     Realizes .exact innerQueryGenProg
       (WordEncoding.encode (α := InnerTableEnv × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ))) InnerQueryPre (fun _ _ => 0) := by
-  realize [realizes_innerLocateGen, realizes_readBitsAtGen]
+  realize [realizes_innerLocateGen, realizes_readBitsAtGen] cases ⟨e, k⟩
+  · obtain ⟨tb, tm, hw, hk, hm, _, _, hmbd, _, _, hfr⟩ := h
+    exact ⟨tb, tm, hw, hk, hm, hmbd, hfr⟩
   all_goals
-    rcases d with ⟨e, k⟩
-    dsimp only at *
-    obtain ⟨totalBits, tm, rfl, hk, hm, hq_w, hv_w, hmbd, hpbd, hfit_tb, hfr⟩ := h
-    try rw [(inner_locate_exec_state_res hm ⟨k, hk⟩).1] at *
+    obtain ⟨tb, tm, rfl, hk, hm, hq_w, hv_w, _, hpbd, hfit, hfr⟩ := h
+    obtain ⟨h1, h2, hf1, hf2, hf3⟩ := inner_slot_bounds (inner_locate_snd_lt hm hk hc) hpbd hfit
     first
-    | exact ⟨totalBits, tm, rfl, hk, hm, hmbd, hfr⟩
-    | (obtain ⟨i₀, hres_loc⟩ := inner_locate_realize_aux hm hk hc
-       rw [hres_loc] at *
-       obtain ⟨hsl1, hsl2, hsl1_fit, hsl2_fit, hsl_fit⟩ := inner_slot_bounds i₀.isLt hpbd hfit_tb
-       try rw [clientState_readBitsAtGenProg] at *
-       first
-       | exact hsl1_fit | exact hsl2_fit | exact hsl_fit | exact Nat.one_lt_two_pow hm.w_pos.ne'
-       | exact ⟨totalBits, rfl, hm.w_pos, hq_w, hsl1, hfr⟩
-       | exact ⟨totalBits, rfl, hm.w_pos, hv_w, hsl2, hfr⟩)
+    | exact hf1 | exact hf2 | exact hf3 | exact Nat.one_lt_two_pow hm.w_pos.ne'
+    | (rw [clientState_innerLocateGenProg]
+       try rw [clientState_readBitsAtGenProg]
+       first | exact ⟨tb, rfl, hm.w_pos, hq_w, h1, hfr⟩ | exact ⟨tb, rfl, hm.w_pos, hv_w, h2, hfr⟩)
 
 /-- Parameter-free `Memory.Prog` in-place payload overwrite `(e, (k, (q, v))) ↦ ()`
 (`StorageTable.overwrite`). -/
@@ -578,44 +486,31 @@ private theorem inner_tableRep_payload_update {e : InnerTableEnv} {Q V : ℕ}
         e.payloadBitOff + (i₀.val + 1) * innerSlotBits e ≤ off) →
       readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
     InnerTableRep e Q V tbl' mem' := by
-  have hother_slot : ∀ (j : Fin e.cap), j ≠ i₀ → ∀ off width,
-      e.payloadBitOff + j.val * innerSlotBits e ≤ off →
-      off + width ≤ e.payloadBitOff + (j.val + 1) * innerSlotBits e →
-      readBitsAt e.streamBase off width e.w mem' =
-        readBitsAt e.streamBase off width e.w mem := by
-    intro j hji off width hoff hwid
-    have hne : j.val ≠ i₀.val := fun h => hji (Fin.ext h)
-    rw [Nat.succ_mul] at hwid
-    exact hother off width ((Nat.le_add_right _ _).trans hoff) (by stride_omega) (by stride_omega)
-  refine
-    { metaRep := hm'
-      quot_lt_pow := hrep.quot_lt_pow
-      val_lt_pow := hrep.val_lt_pow
-      quotBits_le_w := hrep.quotBits_le_w
-      valBits_le_w := hrep.valBits_le_w
-      disjoint_meta_payload := hrep.disjoint_meta_payload
-      quot_eq := fun j hj => by
-        rw [htbl_pay]
-        by_cases hji : j = i₀
-        · subst hji
-          rw [Function.update_self]
-          exact hq
-        · rw [Function.update_of_ne hji,
-            hother_slot j hji _ e.quotBits le_rfl (by
-              rw [Nat.succ_mul]
-              stride_omega)]
-          exact hrep.quot_eq j (hsame j hji hj)
-      val_eq := fun j hj => by
-        rw [htbl_pay]
-        by_cases hji : j = i₀
-        · subst hji
-          rw [Function.update_self]
-          exact hv
-        · rw [Function.update_of_ne hji,
-            hother_slot j hji _ e.valBits (Nat.le_add_right _ _) (by
-              rw [Nat.succ_mul]
-              stride_omega)]
-          exact hrep.val_eq j (hsame j hji hj) }
+  have hslot : ∀ (j : Fin e.cap) (r width : ℕ), j ≠ i₀ → r + width ≤ innerSlotBits e →
+      readBitsAt e.streamBase (e.payloadBitOff + j.val * innerSlotBits e + r) width e.w mem' =
+        readBitsAt e.streamBase (e.payloadBitOff + j.val * innerSlotBits e + r) width e.w mem :=
+    fun j r width hji hrw => by
+      have hsucc : e.payloadBitOff + j.val * innerSlotBits e + r + width ≤
+          e.payloadBitOff + (j.val + 1) * innerSlotBits e := by
+        rw [Nat.succ_mul]
+        omega
+      exact hother _ _ (by omega)
+        (hsucc.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ j.isLt) _))
+        ((Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne hji)).elim
+          (fun h => Or.inl (hsucc.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _)))
+          (fun h => Or.inr ((Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _).trans (by omega))))
+  refine { hrep with metaRep := hm', quot_eq := fun j hj => ?_, val_eq := fun j hj => ?_ }
+  · rcases eq_or_ne j i₀ with rfl | hji
+    · rw [htbl_pay, Function.update_self]
+      exact hq
+    · rw [htbl_pay, Function.update_of_ne hji]
+      exact (hslot j 0 e.quotBits hji (Nat.zero_add _ ▸ Nat.le_add_right _ _)).trans
+        (hrep.quot_eq j (hsame j hji hj))
+  · rcases eq_or_ne j i₀ with rfl | hji
+    · rw [htbl_pay, Function.update_self]
+      exact hv
+    · rw [htbl_pay, Function.update_of_ne hji]
+      exact (hslot j e.quotBits e.valBits hji le_rfl).trans (hrep.val_eq j (hsame j hji hj))
 
 private theorem writeSlotPayload_framedTriple {w totalBits slotIdx q v : ℕ} {e : InnerTableEnv}
     {s : Memory.State} (hew : e.w = w) (hw_pos : 0 < w) (hwf : Memory.WellFormed w s)
@@ -638,40 +533,22 @@ private theorem writeSlotPayload_framedTriple {w totalBits slotIdx q v : ℕ} {e
         readBitsAt e.streamBase off width w t.mem =
           readBitsAt e.streamBase off width w s.mem) := by
   subst hew
-  set slotOff := e.payloadBitOff + slotIdx * (e.quotBits + e.valBits)
+  have hle := inner_slot_pay_le hs_lt
   change Memory.FramedTriple e.w s _ (4 + 4) _ _
-  refine ((writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := slotOff) (width := e.quotBits) (val := q) hq_w (by stride_omega) hwf
-    hfr).mono le_rfl fun _ t₁ ⟨_, ht₁⟩ => ?_).bind.frame_mono
-    (Set.union_subset Set.Subset.rfl Set.Subset.rfl)
-  rw [ht₁]
-  refine (writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := slotOff + e.quotBits) (width := e.valBits) (val := v) hv_w (by stride_omega)
-    (hwf.writeBitsAt (base := e.streamBase) (bitPos := slotOff) hq_w q)
-    hfr).mono le_rfl fun _ t₂ ⟨_, ht₂⟩ => ?_
-  rw [ht₂]
-  dsimp only at *
-  have hq_rd : readBitsAt e.streamBase (e.payloadBitOff + slotIdx * innerSlotBits e) e.quotBits e.w
-      (writeBitsAt e.streamBase (slotOff + e.quotBits) e.valBits e.w
-        (writeBitsAt e.streamBase slotOff e.quotBits e.w s.mem q) v) = q := by
-    dsimp only [innerSlotBits, slotOff]
-    rw [readBitsAt_writeBitsAt_of_disjoint hw_pos (Or.inr (by omega)),
+  refine ((writeBitsAtGenProg_framedTriple_unit hq_w (by omega) hwf hfr).mono le_rfl
+    fun _ t₁ ⟨_, ht₁⟩ => ?_).bind_same
+  subst ht₁
+  refine (writeBitsAtGenProg_framedTriple_unit hv_w (by omega) (hwf.writeBitsAt hq_w q) hfr).mono
+    le_rfl fun _ t ⟨_, ht⟩ => ?_
+  subst ht
+  refine ⟨rfl, ?_, readBitsAt_writeBitsAt_self _ _ _ _ _ hv, fun off width hdis => ?_⟩
+  · dsimp only [innerSlotBits]
+    rw [readBitsAt_writeBitsAt_of_disjoint hw_pos (Or.inr le_rfl),
       readBitsAt_writeBitsAt_self _ _ _ _ _ hq]
-  have hout : ∀ off width,
-      (off + width ≤ e.payloadBitOff + slotIdx * innerSlotBits e ∨
-        e.payloadBitOff + (slotIdx + 1) * innerSlotBits e ≤ off) →
-      readBitsAt e.streamBase off width e.w
-        (writeBitsAt e.streamBase (slotOff + e.quotBits) e.valBits e.w
-          (writeBitsAt e.streamBase slotOff e.quotBits e.w s.mem q) v) =
-      readBitsAt e.streamBase off width e.w s.mem := fun off width hdis => by
-    dsimp only [innerSlotBits, slotOff] at hdis ⊢
-    rw [Nat.succ_mul] at hdis
+  · simp only [Nat.succ_mul, innerSlotBits] at hdis
     rw [readBitsAt_writeBitsAt_of_disjoint hw_pos
         (hdis.elim (fun h => Or.inr (by omega)) (fun h => Or.inl (by omega))),
       readBitsAt_writeBitsAt_of_disjoint hw_pos (hdis.elim Or.inr (fun h => Or.inl (by omega)))]
-  exact ⟨rfl, hq_rd, by
-    dsimp only [innerSlotBits, slotOff]
-    exact readBitsAt_writeBitsAt_self _ _ _ _ _ hv, hout⟩
 
 /-- `Memory.FramedTriple` specification for `innerOverwriteGenProg`, proving cost `≤ 10`,
 frontier preservation, payload update `StorageTable.overwrite`, and preservation of all bitstream
@@ -691,29 +568,23 @@ theorem innerOverwrite_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
         (off + width ≤ e.payloadBitOff ∨ e.payloadBitOff + innerPayloadBits e ≤ off) →
         readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
   subst hew
-  have hsome := (tbl.tableMeta.isSome_locateSlot_iff k).mpr hk
-  let i₀ := (tbl.tableMeta.locateSlot k).get hsome
-  have hloc : tbl.tableMeta.locateSlot k = some i₀ := (Option.some_get hsome).symm
-  dsimp only [innerOverwriteGenProg]
-  change Memory.FramedTriple e.w s _ (2 + 8) _ _
-  refine ((innerLocate_framedTriple rfl hrep.metaRep hmbd hfr k).mono le_rfl
-    fun out t ⟨ht, hout⟩ => ?_).bind.frame_mono (Set.empty_union _).subset
-  rw [hloc] at hout
-  rw [ht, hout, ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
+  let i₀ := (tbl.tableMeta.locateSlot k).get ((tbl.tableMeta.isSome_locateSlot_iff k).mpr hk)
+  have hloc : tbl.tableMeta.locateSlot k = some i₀ := (Option.some_get _).symm
+  refine innerLocate_framedTriple_bind (c₂ := 8) rfl hrep.metaRep hmbd hfr k ?_
+  rw [hloc, ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
   refine (writeSlotPayload_framedTriple rfl hrep.metaRep.w_pos hwf i₀.isLt
     (q.isLt.trans_le hrep.quot_lt_pow) (v.isLt.trans_le hrep.val_lt_pow) hrep.quotBits_le_w
     hrep.valBits_le_w hpbd hfr).mono le_rfl fun _ t ⟨hfr_t, hq_rd, hv_rd, hout_fn⟩ => ?_
   have hout_pay : ∀ off width,
       (off + width ≤ e.payloadBitOff ∨ e.payloadBitOff + innerPayloadBits e ≤ off) →
       readBitsAt e.streamBase off width e.w t.mem = readBitsAt e.streamBase off width e.w s.mem :=
-    fun off width hdis => hout_fn off width (hdis.elim (fun h => Or.inl (by omega)) fun h =>
-      Or.inr (by stride_omega))
+    fun off width hdis => hout_fn off width (hdis.elim (fun h => Or.inl (by omega))
+      (fun h => Or.inr ((Nat.add_le_add_left (Nat.mul_le_mul_right _ i₀.isLt) _).trans h)))
   exact ⟨hfr_t, inner_tableRep_payload_update hrep
-    ((StorageTable.tableMeta_overwrite tbl k (q, v) hk).symm ▸
-      hrep.metaRep.congr le_rfl rfl rfl
-        (hout_pay e.metaBitOff (innerMetaBits e) hrep.disjoint_meta_payload))
+    ((StorageTable.tableMeta_overwrite tbl k (q, v) hk).symm ▸ hrep.metaRep.congr le_rfl rfl rfl
+      (hout_pay e.metaBitOff (innerMetaBits e) hrep.disjoint_meta_payload))
     i₀ q v (StorageTable.payload_overwrite tbl k (q, v) hk)
-    (fun j _ h => (StorageTable.tableMeta_overwrite tbl k (q, v) hk) ▸ h)
+    (fun _ _ h => StorageTable.tableMeta_overwrite tbl k (q, v) hk ▸ h)
     hq_rd hv_rd (fun _ _ _ _ h => hout_fn _ _ h), hout_pay⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `innerOverwriteGenProg`. -/
@@ -722,22 +593,17 @@ theorem realizes_innerOverwriteGen :
       (WordEncoding.encode (α := InnerTableEnv × (ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
       (fun w (e, (k, _)) s => InnerQueryPre w (e, k) s) (fun _ _ => 0) := by
-  realize [realizes_innerLocateGen, realizes_writeBitsAtGen]
+  realize [realizes_innerLocateGen, realizes_writeBitsAtGen] cases ⟨e, k, q, v⟩
+  · obtain ⟨tb, tm, hw, hk, hm, _, _, hmbd, _, _, hfr⟩ := h
+    exact ⟨tb, tm, hw, hk, hm, hmbd, hfr⟩
   all_goals
-    rcases d with ⟨e, ⟨k, ⟨q, v⟩⟩⟩
-    dsimp only at *
-    obtain ⟨totalBits, tm, rfl, hk, hm, hq_w, hv_w, hmbd, hpbd, hfit_tb, hfr⟩ := h
-    try rw [(inner_locate_exec_state_res hm ⟨k, hk⟩).1] at *
+    obtain ⟨tb, tm, rfl, hk, hm, hq_w, hv_w, _, hpbd, hfit, hfr⟩ := h
+    obtain ⟨h1, h2, hf1, hf2, hf3⟩ := inner_slot_bounds (inner_locate_snd_lt hm hk hc) hpbd hfit
     first
-    | exact ⟨totalBits, tm, rfl, hk, hm, hmbd, hfr⟩
-    | (obtain ⟨i₀, hres_loc⟩ := inner_locate_realize_aux hm hk hc
-       rw [hres_loc] at *
-       obtain ⟨hsl1, hsl2, hsl1_fit, hsl2_fit, hsl_fit⟩ := inner_slot_bounds i₀.isLt hpbd hfit_tb
-       try rw [clientState_writeBitsAtGenProg] at *
-       first
-       | exact hsl1_fit | exact hsl2_fit | exact hsl_fit
-       | exact ⟨totalBits, rfl, hm.w_pos, hq_w, hsl1, hfr⟩
-       | exact ⟨totalBits, rfl, hm.w_pos, hv_w, hsl2, hfr⟩)
+    | exact hf1 | exact hf2 | exact hf3
+    | (rw [clientState_innerLocateGenProg]
+       try rw [clientState_writeBitsAtGenProg]
+       first | exact ⟨tb, rfl, hm.w_pos, hq_w, h1, hfr⟩ | exact ⟨tb, rfl, hm.w_pos, hv_w, h2, hfr⟩)
 
 /-- Argument record `(slotIdx, k, q, v)` for `innerWriteSlotGenProg`. -/
 structure InnerWriteSlotArgs where
@@ -809,38 +675,22 @@ theorem innerWriteSlot_framedTriple {w totalBits : ℕ} {e : InnerTableEnv} {s :
         readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
   subst hew
   have hw_pos : 0 < e.w := pos_of_packedWords_le hwf hfr
-  have hk1_lt : k.val + 1 < 2 ^ (e.idBits + 4) := by
-    have := k.isLt
-    rw [Nat.pow_add]
-    omega
-  dsimp only [innerWriteSlotGenProg]
-  change Memory.FramedTriple e.w s _ (2 + 12) _ _
-  refine readBitsAtGenProg_framedTriple_bind hw_pos e.streamBase e.metaBitOff
+  refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw_pos e.streamBase e.metaBitOff
     (innerMetaBits e) hmbd hfr ?_
   rw [wordUpdateAtGenProg_eq_pure, pure_bind]
-  let metaWord' := wordUpdateAt (e.idBits + 4) slotIdx (k.val + 1)
-    (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem)
   change Memory.FramedTriple e.w s _ (4 + 8) _ _
-  refine ((writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := e.metaBitOff) (width := innerMetaBits e) (val := metaWord') hm_le
-    hmbd hwf hfr).mono le_rfl fun _ t₁ ⟨_, ht₁⟩ => ?_).bind.frame_mono
-    (Set.union_subset Set.Subset.rfl Set.Subset.rfl)
-  rw [ht₁]
-  have hwf1 := hwf.writeBitsAt (base := e.streamBase) (bitPos := e.metaBitOff) hm_le metaWord'
-  refine (writeSlotPayload_framedTriple rfl hw_pos hwf1 hs_lt hq hv hq_w hv_w hpbd hfr).mono
-    le_rfl fun _ t ⟨hfr_t, hq_rd, hv_rd, hout⟩ => ?_
-  have hmeta_rd : readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w t.mem = metaWord' := by
-    dsimp only [innerMetaBits] at hdisj ⊢
-    rw [hout e.metaBitOff (e.cap * (e.idBits + 4))
-        (hdisj.elim (fun h => Or.inl (by stride_omega))
-          (fun h => Or.inr (by stride_omega)))]
-    dsimp only
+  refine ((writeBitsAtGenProg_framedTriple_unit hm_le hmbd hwf hfr).mono le_rfl
+    fun _ t₁ ⟨_, ht₁⟩ => ?_).bind_same
+  subst ht₁
+  refine (writeSlotPayload_framedTriple rfl hw_pos (hwf.writeBitsAt hm_le _) hs_lt hq hv
+    hq_w hv_w hpbd hfr).mono le_rfl fun _ t ⟨hfr_t, hq_rd, hv_rd, hout⟩ => ?_
+  have hle := Nat.add_le_add_left (Nat.mul_le_mul_right (innerSlotBits e) hs_lt) e.payloadBitOff
+  refine ⟨hfr_t, ?_, hq_rd, hv_rd, fun off width hdm hds => ?_⟩
+  · rw [hout _ _ (hdisj.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (hle.trans h)))]
     exact readBitsAt_writeBitsAt_self _ _ _ _ _
-      (wordUpdateAt_lt hs_lt hk1_lt (readBitsAt_lt _ _ _ _ _))
-  refine ⟨hfr_t, hmeta_rd, hq_rd, hv_rd, fun off width hdm hds => ?_⟩
-  rw [hout off width hds]
-  dsimp only [innerMetaBits] at hdm ⊢
-  rw [readBitsAt_writeBitsAt_of_disjoint hw_pos (hdm.elim Or.inr Or.inl) s.mem metaWord']
+      (wordUpdateAt_lt hs_lt (succ_lt_pow_add k.isLt (by decide)) (readBitsAt_lt _ _ _ _ _))
+  · rw [hout off width hds]
+    exact readBitsAt_writeBitsAt_of_disjoint hw_pos (hdm.elim Or.inr Or.inl) s.mem _
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `innerWriteSlotGenProg`. -/
 theorem realizes_innerWriteSlotGen :
@@ -848,33 +698,24 @@ theorem realizes_innerWriteSlotGen :
       (WordEncoding.encode (α := InnerTableEnv × InnerWriteSlotArgs))
       (WordEncoding.encode (α := Unit)) InnerWriteSlotPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizesBounded_wordUpdateAtGen.toRealizes,
-    realizes_writeBitsAtGen]
+    realizes_writeBitsAtGen] cases ⟨e, a⟩
   all_goals
-    rcases d with ⟨e, a⟩
-    dsimp only at *
-    obtain ⟨totalBits, rfl, hs_lt, hk_lt, hm_lt, hq_w, hv_w, hmbd, hpbd, hfit_tb, hfr⟩ := h
+    obtain ⟨tb, rfl, hs_lt, hk_lt, hm_lt, hq_w, hv_w, hmbd, hpbd, hfit, hfr⟩ := h
     have hw_pos : 0 < e.w := lt_of_le_of_lt (Nat.zero_le _) hm_lt
-    have hib4_w : e.idBits + 4 ≤ e.w :=
-      (Nat.le_mul_of_pos_left _ (by omega : 0 < e.cap)).trans hm_lt.le
-    have hk1_lt : a.k + 1 < 2 ^ (e.idBits + 4) := by
-      rw [Nat.pow_add]
-      omega
-    obtain ⟨hsl1, hsl2, hsl1_fit, hsl2_fit, hsl_fit⟩ := inner_slot_bounds hs_lt hpbd hfit_tb
-    try rw [clientResult_readBitsAtGenProg] at *
-    try rw [clientState_readBitsAtGenProg] at *
-    try rw [clientResult_wordUpdateAtGenProg] at *
-    try rw [clientState_wordUpdateAtGenProg] at *
-    try rw [clientState_writeBitsAtGenProg] at *
-    try rw [clientState_writeBitsAtGenProg] at *
+    have hib4_w : e.idBits + 4 ≤ e.w := (Nat.le_mul_of_pos_left _ (by omega)).trans hm_lt.le
+    have hk1_lt := succ_lt_pow_add hk_lt (by decide : 1 ≤ 4)
+    obtain ⟨h1, h2, hf1, hf2, hf3⟩ := inner_slot_bounds hs_lt hpbd hfit
     first
-    | exact hm_lt.trans Nat.lt_two_pow_self
-    | exact hib4_w.trans_lt Nat.lt_two_pow_self
+    | exact hm_lt.trans Nat.lt_two_pow_self | exact hib4_w.trans_lt Nat.lt_two_pow_self
     | exact hk1_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hib4_w)
-    | exact hsl1_fit | exact hsl2_fit | exact hsl_fit
-    | exact ⟨totalBits, rfl, hw_pos, hm_lt.le, hmbd, hfr⟩
-    | exact ⟨e.cap, Nat.succ_pos _, hs_lt, hm_lt, hk1_lt, readBitsAt_lt _ _ _ _ _⟩
-    | exact ⟨totalBits, rfl, hw_pos, hq_w, hsl1, hfr⟩
-    | exact ⟨totalBits, rfl, hw_pos, hv_w, hsl2, hfr⟩
+    | exact hf1 | exact hf2 | exact hf3
+    | exact ⟨tb, rfl, hw_pos, hm_lt.le, hmbd, hfr⟩
+    | (simp only [clientResult_readBitsAtGenProg, clientState_readBitsAtGenProg,
+         clientState_wordUpdateAtGenProg, clientState_writeBitsAtGenProg]
+       first
+       | exact ⟨e.cap, Nat.succ_pos _, hs_lt, hm_lt, hk1_lt, readBitsAt_lt _ _ _ _ _⟩
+       | exact ⟨tb, rfl, hw_pos, hm_lt.le, hmbd, hfr⟩
+       | exact ⟨tb, rfl, hw_pos, hq_w, h1, hfr⟩ | exact ⟨tb, rfl, hw_pos, hv_w, h2, hfr⟩)
 
 /-- Argument record `(kOld, kNew, qNew, vNew)` for `innerReplaceGenProg`. -/
 structure InnerReplaceArgs where
@@ -935,76 +776,45 @@ theorem innerReplace_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
         (off + width ≤ e.payloadBitOff ∨ e.payloadBitOff + innerPayloadBits e ≤ off) →
         readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
   subst hew
-  have hsome := (tbl.tableMeta.isSome_locateSlot_iff kOld).mpr hold
-  let i₀ := (tbl.tableMeta.locateSlot kOld).get hsome
-  have hloc : tbl.tableMeta.locateSlot kOld = some i₀ := (Option.some_get hsome).symm
-  have hm_lt : e.cap * (e.idBits + 4) < e.w := hrep.metaRep.metaBits_lt_w
-  dsimp only [innerReplaceGenProg]
-  change Memory.FramedTriple e.w s _ (2 + 14) _ _
-  refine ((innerLocate_framedTriple rfl hrep.metaRep hmbd hfr kOld).mono le_rfl
-    fun out t ⟨ht, hout⟩ => ?_).bind.frame_mono
-    (Set.union_subset (Set.empty_subset _) Set.Subset.rfl)
-  rw [ht]
-  rw [hloc] at hout
-  rw [hout, ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
-  have hq_lt : qNew.val < 2 ^ e.quotBits := qNew.isLt.trans_le hrep.quot_lt_pow
-  have hv_lt : vNew.val < 2 ^ e.valBits := vNew.isLt.trans_le hrep.val_lt_pow
-  have hws := innerWriteSlot_framedTriple rfl hwf i₀.val i₀.isLt kNew qNew.val vNew.val
-    hq_lt hv_lt hm_lt.le hrep.quotBits_le_w hrep.valBits_le_w hrep.disjoint_meta_payload hmbd hpbd
-    hfr
-  refine hws.mono le_rfl fun _ t ⟨hfr_t, hmeta_rd, hq_rd, hv_rd, hout_rd⟩ => ?_
-  have hout_both : ∀ off width,
-      (off + width ≤ e.metaBitOff ∨ e.metaBitOff + innerMetaBits e ≤ off) →
-      (off + width ≤ e.payloadBitOff ∨ e.payloadBitOff + innerPayloadBits e ≤ off) →
-      readBitsAt e.streamBase off width e.w t.mem = readBitsAt e.streamBase off width e.w s.mem :=
-    fun off width hdm hdp =>
-      hout_rd off width hdm (hdp.elim (fun h => Or.inl (by omega))
-        (fun h => Or.inr (by stride_omega)))
-  have hlane_new : ∀ j : Fin e.cap,
-      laneGet (e.idBits + 4) (readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w t.mem)
-        j.val = ((tbl.replace kOld kNew (qNew, vNew) hold hnew).tableMeta.slots j).elim 0
-        (fun k => k.val + 1) := fun j => by
-    have hk1_lt : kNew.val + 1 < 2 ^ (e.idBits + 4) := by
-      have := kNew.isLt
-      rw [Nat.pow_add]
-      omega
-    rw [hmeta_rd, laneGet_wordUpdateAt hk1_lt, StorageTable.slots_replace]
-    by_cases hji : j = i₀
-    · subst hji
-      rw [ite_eq_left rfl, Function.update_self]
-      rfl
-    · have hne : j.val ≠ i₀.val := fun h => hji (Fin.ext h)
-      rw [ite_eq_right hne, Function.update_of_ne hji]
-      exact hrep.metaRep.lane_eq j
+  let i₀ := (tbl.tableMeta.locateSlot kOld).get
+    ((tbl.tableMeta.isSome_locateSlot_iff kOld).mpr hold)
+  have hloc : tbl.tableMeta.locateSlot kOld = some i₀ := (Option.some_get _).symm
+  refine innerLocate_framedTriple_bind (c₂ := 14) rfl hrep.metaRep hmbd hfr kOld ?_
+  rw [hloc, ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
+  refine (innerWriteSlot_framedTriple rfl hwf i₀.val i₀.isLt kNew qNew.val vNew.val
+    (qNew.isLt.trans_le hrep.quot_lt_pow) (vNew.isLt.trans_le hrep.val_lt_pow)
+    hrep.metaRep.metaBits_lt_w.le hrep.quotBits_le_w hrep.valBits_le_w hrep.disjoint_meta_payload
+    hmbd hpbd hfr).mono le_rfl fun _ t ⟨hfr_t, hmeta_rd, hq_rd, hv_rd, hout_rd⟩ => ?_
   refine ⟨hfr_t, inner_tableRep_payload_update hrep
-    { cap_le_pow := hrep.metaRep.cap_le_pow, id_le_w := hrep.metaRep.id_le_w,
-      two_cap_le_w := hrep.metaRep.two_cap_le_w, lane_eq := hlane_new }
+    { hrep.metaRep with
+      lane_eq := fun j => by
+        rw [hmeta_rd, laneGet_wordUpdateAt (succ_lt_pow_add kNew.isLt (by decide)),
+          StorageTable.slots_replace]
+        rcases eq_or_ne j i₀ with rfl | hji
+        · rw [ite_eq_left rfl, Function.update_self]
+          rfl
+        · rw [ite_eq_right (Fin.val_ne_of_ne hji), Function.update_of_ne hji]
+          exact hrep.metaRep.lane_eq j }
     i₀ qNew vNew (StorageTable.payload_replace tbl kOld kNew (qNew, vNew) hold hnew)
-    (fun _ hji h => by
-      rw [StorageTable.slots_replace, Function.update_of_ne hji] at h
-      exact h)
+    (fun _ hji h => by rwa [StorageTable.slots_replace, Function.update_of_ne hji] at h)
     hq_rd hv_rd (fun off width hpl hpr hdp => hout_rd off width
       (hrep.disjoint_meta_payload.elim (fun h => Or.inr (by omega))
-        (fun h => Or.inl (by omega))) hdp), hout_both⟩
+        (fun h => Or.inl (by omega))) hdp),
+    fun off width hdm hdp => hout_rd off width hdm (hdp.elim (fun h => Or.inl (by omega))
+      (fun h => Or.inr ((Nat.add_le_add_left (Nat.mul_le_mul_right _ i₀.isLt) _).trans h)))⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `innerReplaceGenProg`. -/
 theorem realizes_innerReplaceGen :
     Realizes .exact innerReplaceGenProg
       (WordEncoding.encode (α := InnerTableEnv × InnerReplaceArgs))
       (WordEncoding.encode (α := Unit)) InnerReplacePre (fun _ _ => 0) := by
-  realize [realizes_innerLocateGen, realizes_innerWriteSlotGen]
-  all_goals
-    rcases d with ⟨e, a⟩
-    dsimp only at *
-    obtain ⟨totalBits, tm, rfl, hkOld, hkNew, hm, hq_w, hv_w, hmbd, hpbd, hfit_tb, hfr⟩ := h
-    try rw [(inner_locate_exec_state_res hm ⟨a.kOld, hkOld⟩).1] at *
-    first
-    | exact ⟨totalBits, tm, rfl, hkOld, hm, hmbd, hfr⟩
-    | (obtain ⟨i₀, hres_loc⟩ := inner_locate_realize_aux hm hkOld hc
-       rw [hres_loc] at *
-       dsimp only at *
-       exact ⟨totalBits, rfl, i₀.isLt, hkNew, hm.metaBits_lt_w, hq_w, hv_w, hmbd, hpbd,
-         hfit_tb, hfr⟩)
+  realize [realizes_innerLocateGen, realizes_innerWriteSlotGen] cases ⟨e, a⟩
+  · obtain ⟨tb, tm, hw, hkOld, _, hm, _, _, hmbd, _, _, hfr⟩ := h
+    exact ⟨tb, tm, hw, hkOld, hm, hmbd, hfr⟩
+  · obtain ⟨tb, tm, rfl, hkOld, hkNew, hm, hq_w, hv_w, hmbd, hpbd, hfit, hfr⟩ := h
+    rw [clientState_innerLocateGenProg]
+    exact ⟨tb, rfl, inner_locate_snd_lt hm hkOld hc, hkNew, hm.metaBits_lt_w, hq_w, hv_w,
+      hmbd, hpbd, hfit, hfr⟩
 
 /-- Parameter-free `Memory.Prog` metadata clear `e ↦ ()` (`StorageTableMeta.empty`). -/
 def innerClearMetaGenProg : InnerTableEnv → Memory.Prog Unit
@@ -1035,28 +845,17 @@ theorem innerClearMeta_framedTriple {w totalBits : ℕ} {e : InnerTableEnv} {s :
         readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
   subst hew
   have hw_pos : 0 < e.w := lt_of_lt_of_le (Nat.add_pos_right _ (by decide)) hid_w
-  have hm_w : innerMetaBits e ≤ e.w := by
-    dsimp only [innerMetaBits]
-    rw [Nat.mul_assoc] at hm2_w
+  have hm_w : e.cap * (e.idBits + 4) ≤ e.w := by
+    have : 2 * (e.cap * (e.idBits + 4)) ≤ e.w := Nat.mul_assoc 2 _ _ ▸ hm2_w
     omega
-  dsimp only [innerClearMetaGenProg]
-  refine (writeBitsAtGenProg_framedTriple_unit (w := e.w) (endBit := totalBits)
-    (bitPos := e.metaBitOff) (width := innerMetaBits e) (val := 0) hm_w hmbd hwf hfr).mono
-    le_rfl fun _ t ⟨_, ht⟩ => ?_
-  rw [ht]
-  have hmeta_zero : readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w
-      (writeBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem 0) = 0 :=
-    readBitsAt_writeBitsAt_self _ _ _ _ _ (Nat.two_pow_pos _)
-  refine ⟨rfl, {
-    cap_le_pow := hcap_le
-    id_le_w := hid_w
-    two_cap_le_w := hm2_w
-    lane_eq := fun i => by
-      rw [hmeta_zero, laneGet_eq_div_mod, Nat.zero_div, Nat.zero_mod,
-        StorageTableMeta.slots_empty i]
-      rfl }, fun off width hdis => by
-    dsimp only [innerMetaBits] at hdis ⊢
-    exact readBitsAt_writeBitsAt_of_disjoint hw_pos (hdis.elim Or.inr Or.inl) s.mem 0⟩
+  refine (writeBitsAtGenProg_framedTriple_unit hm_w hmbd hwf hfr).mono le_rfl fun _ t ⟨_, ht⟩ => ?_
+  subst ht
+  refine ⟨rfl, ⟨hcap_le, hid_w, hm2_w, fun i => ?_⟩, fun off width hdis =>
+    readBitsAt_writeBitsAt_of_disjoint hw_pos (hdis.elim Or.inr Or.inl) s.mem 0⟩
+  dsimp only [innerMetaBits]
+  rw [readBitsAt_writeBitsAt_self _ _ _ _ _ (Nat.two_pow_pos _), laneGet_eq_div_mod,
+    Nat.zero_div, Nat.zero_mod, StorageTableMeta.slots_empty i]
+  rfl
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `innerClearMetaGenProg`. -/
 theorem realizes_innerClearMetaGen :
@@ -1065,15 +864,12 @@ theorem realizes_innerClearMetaGen :
       (WordEncoding.encode (α := Unit)) InnerClearMetaPre (fun _ _ => 0) := by
   realize [realizes_writeBitsAtGen]
   all_goals
-    set e := d
-    dsimp only at *
     obtain ⟨totalBits, rfl, hm_w, hib4_w, hmbd, hfr⟩ := h
-    have hw_pos : 0 < e.w := lt_of_lt_of_le (by omega) hib4_w
-    dsimp only [innerMetaBits] at hm_w
     first
     | exact hm_w.trans_lt Nat.lt_two_pow_self
     | exact hib4_w.trans_lt Nat.lt_two_pow_self
-    | exact ⟨totalBits, rfl, hw_pos, hm_w, hmbd, hfr⟩
+    | exact ⟨totalBits, rfl, lt_of_lt_of_le (Nat.add_pos_right _ (by decide)) hib4_w,
+        hm_w, hmbd, hfr⟩
 
 /-! ## Section 3: Non-vacuity witnesses -/
 
@@ -1081,12 +877,10 @@ private def sampleTableEnv : InnerTableEnv :=
   { w := 64, streamBase := 0, metaBitOff := 0, payloadBitOff := 12,
     cap := 2, idBits := 2, quotBits := 2, valBits := 2 }
 
-private theorem sample_readBits_zero (off width : ℕ) (hoff : off < 32) :
-    readBitsAt 0 off width 64 (fun a => if a = 3 then 77 else 0) = 0 := by
-  have h0 : 0 + off / 64 ≠ 3 := by omega
-  have h1 : 0 + off / 64 + 1 ≠ 3 := by omega
-  simp only [readBitsAt, readBitSlice, h0, h1, ↓reduceIte, Nat.zero_shiftRight, Nat.zero_and,
-    Nat.zero_shiftLeft, Nat.xor_self]
+private theorem sample_readBits_zero :
+    readBitsAt 0 12 2 64 (fun a => if a = 3 then 77 else 0) = 0 := by
+  change ((0 >>> 12 &&& 3) ^^^ ((0 >>> 0 &&& 0) <<< 2)) = 0
+  decide
 
 private example :
     ∃ (e : InnerTableEnv) (s0 : Memory.State),
@@ -1100,17 +894,22 @@ private example :
     ⟨by decide, fun a => by
       dsimp only [s0]
       split_ifs <;> decide⟩
+  have hfr0 : sampleTableEnv.streamBase + packedWords 32 1 64 ≤ s0.frontier := Nat.le_succ 3
+  have hm_lt : innerMetaBits sampleTableEnv < 64 := by decide
+  have hpbd : sampleTableEnv.payloadBitOff + innerPayloadBits sampleTableEnv < 32 := by decide
+  have h2_le : 2 ≤ 64 := by decide
   have hws := innerWriteSlot_framedTriple (w := 64) (totalBits := 32) (e := sampleTableEnv)
-    (s := s0) rfl hwf0 0 (by decide) 1 2 3 (by decide) (by decide) (by decide) (by decide)
-    (by decide) (Or.inl (by decide)) (by decide) (by decide) (by decide)
+    (s := s0) rfl hwf0 0 Nat.zero_lt_two 1 2 3 (by decide) (by decide) hm_lt.le h2_le h2_le
+    (Or.inl le_rfl) (Nat.zero_lt_succ 31) hpbd hfr0
   have ⟨hfr, _, hq, _, _⟩ := Memory.FramedTriple.post hws
-  refine ⟨sampleTableEnv, s0, ⟨32, rfl, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide⟩, hwf0, fun hm => ?_,
-    (Memory.FramedTriple.mem_eq_of_frontier_eq hws hfr 3 (by decide)).trans (by decide)⟩
+  refine ⟨sampleTableEnv, s0, ⟨32, rfl, Nat.zero_lt_two, by decide, hm_lt, h2_le, h2_le,
+    Nat.zero_lt_succ 31, hpbd, by decide, hfr0⟩, hwf0, fun hm => ?_,
+    (Memory.FramedTriple.mem_eq_of_frontier_eq hws hfr 3
+      (fun h => Nat.lt_irrefl 3 h.2)).trans rfl⟩
   have hq' : readBitsAt 0 12 2 64 ((Memory.spec 64).clientState s0
       (innerWriteSlotGenProg (sampleTableEnv, ⟨0, 1, 2, 3⟩))).mem = 2 := hq
   rw [hm] at hq'
-  exact absurd (hq'.symm.trans (sample_readBits_zero 12 2 (by decide))) (by decide)
+  exact absurd (hq'.symm.trans sample_readBits_zero) (by decide)
 
 private example :
     ∃ (e : InnerTableEnv) (s1 : Memory.State),
@@ -1124,50 +923,45 @@ private example :
   let k1 : Fin (2 ^ sampleTableEnv.idBits) := ⟨1, by decide⟩
   let tm1 : StorageTableMeta sampleTableEnv.idBits sampleTableEnv.cap :=
     { slots := fun i => if i.val = 1 then some k2 else none
-      inj_slots := fun i j k hsi hsj => Fin.ext (by
-        by_cases hi : i.val = 1
-        · by_cases hj : j.val = 1
-          · omega
-          · simp only [hj, ite_false] at hsj
-            cases hsj
-        · simp only [hi, ite_false] at hsi
-          cases hsi) }
+      inj_slots := fun ⟨i, hi⟩ ⟨j, hj⟩ _ hsi hsj => Fin.ext (by
+        rcases i with _ | _ | _
+        · cases hsi
+        · rcases j with _ | _ | _
+          · cases hsj
+          · rfl
+          · exact absurd hj (Nat.not_lt_of_ge (Nat.le_add_left 2 _))
+        · exact absurd hi (Nat.not_lt_of_ge (Nat.le_add_left 2 _))) }
+  have hrb : readBitsAt 0 0 12 64 s1.mem = 192 := by
+    change (((3 <<< 6) >>> 0 &&& 4095) ^^^ ((0 >>> 0 &&& 0) <<< 12)) = 192
+    decide
   have hm1 : InnerTableMetaRep sampleTableEnv tm1 s1.mem :=
     ⟨by decide, by decide, by decide, fun i => by
-      dsimp only [sampleTableEnv, tm1, s1, innerMetaBits, k2]
+      change laneGet 6 (readBitsAt 0 0 12 64 s1.mem) i.val = _
+      rw [hrb]
       rcases i with ⟨_ | _ | _, hi⟩
-      · exact (by decide : laneGet (2 + 4) (readBitsAt 0 0 (2 * (2 + 4)) 64
-          (fun a => if a = 0 then 3 <<< 6 else 0)) 0 = 0)
-      · exact (by decide : laneGet (2 + 4) (readBitsAt 0 0 (2 * (2 + 4)) 64
-          (fun a => if a = 0 then 3 <<< 6 else 0)) 1 = 2 + 1)
-      · dsimp only [sampleTableEnv] at hi
-        omega⟩
+      · exact (by decide : laneGet 6 192 0 = 0)
+      · exact (by decide : laneGet 6 192 1 = 3)
+      · exact absurd hi (Nat.not_lt_of_ge (Nat.le_add_left 2 _))⟩
+  have hfr1 : sampleTableEnv.streamBase + packedWords 32 1 64 ≤ s1.frontier := Nat.le_succ 3
   have hhit := (Memory.FramedTriple.post (innerLocate_framedTriple (w := 64) (totalBits := 32)
-    (e := sampleTableEnv) (tm := tm1) (s := s1) rfl hm1 (by decide) (by decide) k2)).2
+    (e := sampleTableEnv) (tm := tm1) (s := s1) rfl hm1 (Nat.zero_lt_succ 31) hfr1 k2)).2
   have hmiss := (Memory.FramedTriple.post (innerLocate_framedTriple (w := 64) (totalBits := 32)
-    (e := sampleTableEnv) (tm := tm1) (s := s1) rfl hm1 (by decide) (by decide) k1)).2
-  have hloc_hit : tm1.locateSlot k2 = some ⟨1, by decide⟩ :=
-    (tm1.locateSlot_eq_some_iff k2 ⟨1, by decide⟩).mpr rfl
-  have hloc_miss : tm1.locateSlot k1 = none := by
-    cases h : tm1.locateSlot k1 with
-    | none => rfl
-    | some i =>
-      have hs := (tm1.locateSlot_eq_some_iff k1 i).mp h
-      dsimp only [tm1, k2, k1] at hs
-      by_cases hi : i.val = 1
-      · simp only [hi, ite_true] at hs
-        injection hs with heq
-        exact absurd (congrArg Fin.val heq) (by decide)
-      · simp only [hi, ite_false] at hs
-        cases hs
+    (e := sampleTableEnv) (tm := tm1) (s := s1) rfl hm1 (Nat.zero_lt_succ 31) hfr1 k1)).2
+  have hloc_hit : tm1.locateSlot k2 = some ⟨1, Nat.one_lt_two⟩ :=
+    (tm1.locateSlot_eq_some_iff k2 ⟨1, Nat.one_lt_two⟩).mpr rfl
+  have hnot : k1 ∉ tm1.dom := fun h => by
+    obtain ⟨⟨_ | _ | _, hi⟩, hsi⟩ := (tm1.mem_dom_iff k1).mp h
+    · cases hsi
+    · exact absurd (congrArg Fin.val (Option.some.inj hsi)) (by decide)
+    · exact absurd hi (Nat.not_lt_of_ge (Nat.le_add_left 2 _))
+  have hloc_miss : tm1.locateSlot k1 = none :=
+    Option.not_isSome_iff_eq_none.mp (mt (tm1.isSome_locateSlot_iff k1).mp hnot)
   rw [hloc_hit] at hhit
   rw [hloc_miss] at hmiss
-  refine ⟨sampleTableEnv, s1, ⟨32, tm1, rfl, by decide, hm1, by decide, by decide⟩,
-    ⟨32, tm1, rfl, by decide, hm1, by decide, by decide⟩, hhit, hmiss,
-    (swarFindEq_inner_iff_mem_dom hm1 k2).mpr ((tm1.mem_dom_iff k2).mpr ⟨⟨1, by decide⟩, rfl⟩),
-    (swarFindEq_inner_eq_zero_iff hm1 k1).mpr ?_⟩
-  rw [← tm1.isSome_locateSlot_iff k1, hloc_miss]
-  decide
+  exact ⟨sampleTableEnv, s1, ⟨32, tm1, rfl, k2.isLt, hm1, Nat.zero_lt_succ 31, hfr1⟩,
+    ⟨32, tm1, rfl, k1.isLt, hm1, Nat.zero_lt_succ 31, hfr1⟩, hhit, hmiss,
+    (swarFindEq_inner_iff_mem_dom hm1 k2).mpr ((tm1.mem_dom_iff k2).mpr ⟨⟨1, Nat.one_lt_two⟩, rfl⟩),
+    (swarFindEq_inner_eq_zero_iff hm1 k1).mpr hnot⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageTable
 

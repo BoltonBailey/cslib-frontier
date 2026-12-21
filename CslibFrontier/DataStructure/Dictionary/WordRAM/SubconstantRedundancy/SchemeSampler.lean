@@ -12,16 +12,13 @@ public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.DynamicMatching
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.UniformRelabel
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Tactic.RealizeRand
-import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.ValidProg
-import Mathlib.GroupTheory.Perm.Option
+import CslibFrontier.Tactic.StrideOmega.Facts
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Fisher–Yates Uniform Matching-Scheme Sampler over a Bitstream on the Word RAM
@@ -71,6 +68,16 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStruc
 open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream Cslib.Probability
 
+private local instance (priority := high) {α : Type*} : Nonempty (Equiv.Perm α) := ⟨1⟩
+
+private theorem slot_lt {base a b s total : ℕ} (hab : a < b) (hs : 0 < s)
+    (hbd : base + b * s ≤ total) : base + a * s < total :=
+  (Nat.add_lt_add_left ((Nat.lt_add_of_pos_right hs).trans_le
+    (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hab)) base).trans_le hbd
+
+private theorem add_succ_mul (o j L : ℕ) : o + (j + 1) * L = o + L + j * L := by
+  rw [Nat.succ_mul, Nat.add_comm (j * L), Nat.add_assoc]
+
 private def fyStepEquiv (m : ℕ) :
     Fin (m + 1) × Equiv.Perm (Fin m) ≃ Equiv.Perm (Fin (m + 1)) :=
   (Equiv.prodCongr finSuccEquivLast (Equiv.inv _)).trans
@@ -82,9 +89,10 @@ private theorem fyStepEquiv_apply {m : ℕ} (c : Fin (m + 1)) (σ : Equiv.Perm (
     fyStepEquiv m (c, σ) x =
       finSuccEquivLast.symm
         (σ.optionCongr (Equiv.swap none (finSuccEquivLast c) (finSuccEquivLast x))) := by
-  have hopt (y : Option (Fin m)) : (Equiv.optionCongr σ⁻¹).symm y = Option.map σ y := by
-    cases y <;> rfl
-  simp [fyStepEquiv, Equiv.Perm.mul_def, Equiv.permCongr_def, hopt]
+  simp only [fyStepEquiv, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply,
+    Equiv.inv_apply, Equiv.Perm.decomposeOption_symm_apply, Equiv.Perm.inv_def, Equiv.Perm.mul_def,
+    Equiv.permCongr_def, Equiv.symm_trans_apply, Equiv.symm_symm, Equiv.optionCongr_symm,
+    Equiv.symm_swap]
 
 /-- Memory slice predicate: `m` consecutive `elemBits`-bit entries at `(base, bitOff)` store
 `(σ k).val` for `k : Fin m`. -/
@@ -105,28 +113,19 @@ noncomputable def extractPerm (base bitOff elemBits w m : ℕ) (mem : ℕ → �
 theorem extractPerm_of_isPermSlice {base bitOff elemBits w m : ℕ} {mem : ℕ → ℕ}
     {σ : Equiv.Perm (Fin m)} (hσ : IsPermSlice base bitOff elemBits w m σ mem) :
     extractPerm base bitOff elemBits w m mem = σ := by
-  classical
   have hex : ∃ σ' : Equiv.Perm (Fin m), IsPermSlice base bitOff elemBits w m σ' mem := ⟨σ, hσ⟩
-  unfold extractPerm
-  rw [dite_eq_left hex]
-  ext k
-  exact (Classical.choose_spec hex k).symm.trans (hσ k)
+  rw [extractPerm, dite_eq_left hex]
+  exact Equiv.ext fun k => Fin.ext ((Classical.choose_spec hex k).symm.trans (hσ k))
 
 /-- `extractPerm` depends only on the `m` `elemBits`-bit entries starting at `(base, bitOff)`. -/
 theorem extractPerm_congr {base bitOff elemBits w m : ℕ} {mem₁ mem₂ : ℕ → ℕ}
     (heq : ∀ k : Fin m,
       readBitsAt base (bitOff + k.val * elemBits) elemBits w mem₁ =
         readBitsAt base (bitOff + k.val * elemBits) elemBits w mem₂) :
-    extractPerm base bitOff elemBits w m mem₁ = extractPerm base bitOff elemBits w m mem₂ := by
-  classical
-  have his (σ : Equiv.Perm (Fin m)) :
-      IsPermSlice base bitOff elemBits w m σ mem₁ ↔ IsPermSlice base bitOff elemBits w m σ mem₂ :=
-    forall_congr' fun k => by rw [heq k]
-  by_cases hex : ∃ σ, IsPermSlice base bitOff elemBits w m σ mem₁
-  · obtain ⟨σ, hσ⟩ := hex
-    rw [extractPerm_of_isPermSlice hσ, extractPerm_of_isPermSlice ((his σ).mp hσ)]
-  · unfold extractPerm
-    rw [dite_eq_right hex, dite_eq_right fun ⟨σ, hσ⟩ => hex ⟨σ, (his σ).mpr hσ⟩]
+    extractPerm base bitOff elemBits w m mem₁ = extractPerm base bitOff elemBits w m mem₂ :=
+  congrArg (fun P : Equiv.Perm (Fin m) → Prop =>
+      open Classical in if h : ∃ σ, P σ then Classical.choose h else 1)
+    (funext fun _ => propext (forall_congr' fun k => by rw [heq k]))
 
 /-- Total `noncomputable` `DynamicMatching.Scheme U' n'` specification extractor from `U'`
 consecutive permutations of length `U' + n'` starting at `(base, schemeBitOff)`. -/
@@ -158,11 +157,16 @@ private def StreamDomain (w : ℕ) (senv : FySchemeEnv) (endBit : ℕ) (s : Memo
   ∃ totalBits, senv.w = w ∧ 0 < senv.elemBits ∧ senv.elemBits ≤ w ∧
     endBit ≤ totalBits ∧ Fits w totalBits ∧ senv.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem StreamDomain.mono {w end₁ end₂ : ℕ} {senv : FySchemeEnv} {s s' : Memory.State}
-    (h : StreamDomain w senv end₂ s) (hle : end₁ ≤ end₂) (hfr : s'.frontier = s.frontier) :
-    StreamDomain w senv end₁ s' :=
-  let ⟨tb, h1, h2, h3, h4, h5, h6⟩ := h
-  ⟨tb, h1, h2, h3, hle.trans h4, h5, hfr.symm ▸ h6⟩
+private theorem StreamDomain.swap_facts {w off i k : ℕ} {senv : FySchemeEnv} {s : Memory.State}
+    (h : StreamDomain w senv (off + (i + 1) * senv.elemBits) s) (hk : k ≤ i) :
+    Fits w (off + k * senv.elemBits) ∧ Fits w (i + 1) ∧
+      ∀ {s' : Memory.State}, s'.frontier = s.frontier →
+        BitAccessPre w ⟨senv.streamBase, off + k * senv.elemBits, senv.elemBits, senv.w⟩ s' :=
+  let ⟨tb, hw, heb, hebw, hbd, hfit, hfr₀⟩ := h
+  ⟨(slot_lt (Nat.lt_succ_of_le hk) heb hbd).trans hfit,
+    ((Nat.le_mul_of_pos_right (i + 1) heb).trans ((Nat.le_add_left _ off).trans hbd)).trans_lt hfit,
+    fun hfr => ⟨tb, hw, lt_of_lt_of_le heb hebw, hebw,
+      slot_lt (Nat.lt_succ_of_le hk) heb hbd, hfr ▸ hfr₀⟩⟩
 
 /-- Inner swap step of the inside-out Fisher–Yates loop at index `i` and sampled offset `j`. -/
 @[expose] def fySwapDetProg : ((FySchemeEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -184,29 +188,20 @@ private theorem realizes_fySwapDet :
         j ≤ i ∧ StreamDomain w senv (permBitOff + (i + 1) * senv.elemBits) s)
       (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
-  all_goals (
-    rcases d with ⟨⟨⟨⟨w', streamBase, permLen, elemBits⟩, permBitOff⟩, i⟩, j⟩
-    obtain ⟨hji, totalBits, hw_eq, heb, hebw, hbd, hfit_tb, hfr⟩ := h
-    dsimp only at hji hw_eq heb hebw hbd hfr
-    subst w'
-    have hw : 0 < w := lt_of_lt_of_le heb hebw
-    have hi1_lt : i + 1 < 2 ^ w :=
-      ((Nat.le_mul_of_pos_right (i + 1) heb).trans (by omega)).trans_lt hfit_tb
-    have hoffI_lt : permBitOff + i * elemBits < totalBits := by stride_omega
-    have hoffJ_lt : permBitOff + j * elemBits < totalBits := by stride_omega
-    dsimp only [BitAccessPre, Fits] at *)
-  all_goals first
-    | omega
-    | exact ⟨totalBits, rfl, hw, hebw, hoffJ_lt, hfr⟩
-    | exact ⟨totalBits, rfl, hw, hebw, hoffI_lt, hfr⟩
-    | (rw [clientState_readBitsAtGenProg]
-       exact ⟨totalBits, rfl, hw, hebw, hoffI_lt, hfr⟩)
-    | (rw [clientState_readBitsAtGenProg, clientState_writeBitsAtGenProg]
-       exact ⟨totalBits, rfl, hw, hebw, hoffJ_lt, hfr⟩)
+  · exact (h.2.swap_facts le_rfl).1
+  · exact (h.2.swap_facts h.1).1
+  · exact (h.2.swap_facts h.1).2.2 rfl
+  · exact (h.2.swap_facts le_rfl).2.2 (clientState_readBitsAtGenProg _ _ ▸ rfl)
+  · exact (h.2.swap_facts h.1).2.2
+      (by rw [clientState_readBitsAtGenProg, clientState_writeBitsAtGenProg])
+  · exact (h.2.swap_facts le_rfl).2.1
+  · exact (h.2.swap_facts le_rfl).2.2 rfl
+  · exact (h.2.swap_facts le_rfl).2.1
 
 private theorem memoryCost_fySwapDetProg_le (d : FySchemeEnv × ℕ) (i j : ℕ) (s : Memory.State) :
     memoryCost (fySwapDetProg ((d, i), j)) s ≤ 10 := by
-  prog_cost [fySwapDetProg, memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
+  simp only [fySwapDetProg, pure_bind]
+  split_ifs <;> simp [client_simps]
 
 private def fySwapMem (senv : FySchemeEnv) (permBitOff i j w : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
   let offI := permBitOff + i * senv.elemBits
@@ -217,117 +212,75 @@ private def fySwapMem (senv : FySchemeEnv) (permBitOff i j w : ℕ) (mem : ℕ �
         (readBitsAt senv.streamBase offJ senv.elemBits w mem)) i
   else writeBitsAt senv.streamBase offI senv.elemBits w mem i
 
-private theorem fySwapDet_framedTriple {w totalBits permBitOff i : ℕ} {senv : FySchemeEnv}
-    {s₀ : Memory.State} (hw_eq : senv.w = w) (heb : 0 < senv.elemBits)
-    (hebw : senv.elemBits ≤ w) (hbd : permBitOff + (i + 1) * senv.elemBits ≤ totalBits)
-    (hwf₀ : Memory.WellFormed w s₀)
-    (hfr₀ : senv.streamBase + packedWords totalBits 1 w ≤ s₀.frontier) (c : Fin (i + 1)) :
-    Memory.FramedTriple w s₀ (fySwapDetProg (((senv, permBitOff), i), c.val)) 10
-      (Set.Ico senv.streamBase (senv.streamBase + packedWords totalBits 1 w)) fun r t =>
-      r = i + 1 ∧ t = ⟨fySwapMem senv permBitOff i c.val w s₀.mem, s₀.frontier⟩ := by
-  have hw : 0 < w := lt_of_lt_of_le heb hebw
-  have hoffI_lt : permBitOff + i * senv.elemBits < totalBits := by stride_omega
-  have hoffJ_lt : permBitOff + c.val * senv.elemBits < totalBits := by stride_omega
-  dsimp only [fySwapDetProg, fySwapMem]
-  simp only [pure_bind]
-  rw [hw_eq]
-  set aI : BitAccess := ⟨senv.streamBase, permBitOff + i * senv.elemBits, senv.elemBits, w⟩
-  by_cases hlt : c.val < i
-  · rw [ite_eq_left hlt, ite_eq_left hlt]
-    set aJ : BitAccess := ⟨senv.streamBase, permBitOff + c.val * senv.elemBits, senv.elemBits, w⟩
-    set oldVal := readBitsAt senv.streamBase aJ.bitPos senv.elemBits w s₀.mem
-    have hr := readBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aJ) (s := s₀)
-      rfl hw hoffJ_lt hfr₀
-    obtain ⟨_, _, -, -, hw1_eq, -, rfl⟩ :=
-      (writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aI) (val := oldVal)
-        (s := s₀) rfl hebw hoffI_lt hwf₀ hfr₀).exists_eq
-    obtain ⟨_, _, -, -, hw2_eq, -, rfl⟩ :=
-      (writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aJ) (val := i)
-        (s := ⟨writeBitsAt senv.streamBase aI.bitPos senv.elemBits w s₀.mem oldVal, s₀.frontier⟩)
-        rfl hebw hoffJ_lt (hwf₀.writeBitsAt hebw oldVal) hfr₀).exists_eq
-    framed_triple
-  · rw [ite_eq_right hlt, ite_eq_right hlt]
-    obtain ⟨_, _, -, -, hw1_eq, -, rfl⟩ :=
-      (writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aI) (val := i)
-        (s := s₀) rfl hebw hoffI_lt hwf₀ hfr₀).exists_eq
-    framed_triple
-
 private theorem fySwapMem_isPermSlice {w permBitOff i : ℕ} {senv : FySchemeEnv} {mem : ℕ → ℕ}
     {σ : Equiv.Perm (Fin i)} (hw : 0 < w) (hi_pow : i + 1 ≤ 2 ^ senv.elemBits)
     (hslice : IsPermSlice senv.streamBase permBitOff senv.elemBits w i σ mem) (c : Fin (i + 1)) :
     IsPermSlice senv.streamBase permBitOff senv.elemBits w (i + 1) (fyStepEquiv i (c, σ))
       (fySwapMem senv permBitOff i c.val w mem) := by
   intro k
-  dsimp only [fySwapMem]
   have hi_lt : i < 2 ^ senv.elemBits := Nat.lt_of_succ_le hi_pow
-  have hdisj {a b : ℕ} (hab : a ≠ b) :
-      permBitOff + a * senv.elemBits + senv.elemBits ≤ permBitOff + b * senv.elemBits ∨
-      permBitOff + b * senv.elemBits + senv.elemBits ≤ permBitOff + a * senv.elemBits := by
-    stride_omega
+  have hwr {a b v : ℕ} {m : ℕ → ℕ} (hv : v < 2 ^ senv.elemBits) :
+      readBitsAt senv.streamBase (permBitOff + a * senv.elemBits) senv.elemBits w
+        (writeBitsAt senv.streamBase (permBitOff + b * senv.elemBits) senv.elemBits w m v) =
+      if a = b then v
+      else readBitsAt senv.streamBase (permBitOff + a * senv.elemBits) senv.elemBits w m := by
+    split_ifs with h
+    · exact h ▸ readBitsAt_writeBitsAt_self _ _ _ _ _ hv
+    · exact readBitsAt_writeBitsAt_of_disjoint hw
+        ((Nat.lt_or_gt_of_ne (Ne.symm h)).imp
+          (fun h => Nat.add_assoc .. ▸
+            Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt h) _)
+          (fun h => Nat.add_assoc .. ▸
+            Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt h) _)) _ _
+  dsimp only [fySwapMem]
+  rw [fyStepEquiv_apply]
   cases c using Fin.lastCases with
   | last =>
-    rw [Fin.val_last, ite_eq_right (lt_irrefl i)]
+    rw [Fin.val_last, ite_eq_right (lt_irrefl i), hwr hi_lt]
     cases k using Fin.lastCases with
-    | last =>
-      rw [fyStepEquiv_apply]
-      simp [readBitsAt_writeBitsAt_self _ _ _ _ _ hi_lt]
-    | cast k =>
-      rw [fyStepEquiv_apply, Fin.val_castSucc,
-        readBitsAt_writeBitsAt_of_disjoint hw (hdisj (Nat.ne_of_gt k.isLt))]
-      simpa using hslice k
+    | last => simp
+    | cast k => simpa [k.isLt.ne] using hslice k
   | cast j =>
-    rw [Fin.val_castSucc, ite_eq_left j.isLt, hslice j]
+    rw [Fin.val_castSucc, ite_eq_left j.isLt, hslice j, hwr hi_lt, hwr ((σ j).isLt.trans hi_lt)]
     cases k using Fin.lastCases with
-    | last =>
-      rw [fyStepEquiv_apply, Fin.val_last,
-        readBitsAt_writeBitsAt_of_disjoint hw (hdisj (Nat.ne_of_lt j.isLt)),
-        readBitsAt_writeBitsAt_self _ _ _ _ _ ((σ j).isLt.trans hi_lt)]
-      simp
+    | last => simp [j.isLt.ne']
     | cast k =>
-      rw [fyStepEquiv_apply, Fin.val_castSucc]
-      by_cases hkj : k = j
-      · subst hkj
-        rw [readBitsAt_writeBitsAt_self _ _ _ _ _ hi_lt]
-        simp
-      · rw [readBitsAt_writeBitsAt_of_disjoint hw (hdisj (Fin.val_ne_of_ne (Ne.symm hkj))),
-          readBitsAt_writeBitsAt_of_disjoint hw (hdisj (Nat.ne_of_gt k.isLt)), hslice k]
-        simp [Equiv.swap_apply_of_ne_of_ne (Option.some_ne_none k)
-          ((Option.some_injective _).ne hkj)]
+      rcases eq_or_ne k j with rfl | hkj
+      · simp
+      · simp [Fin.val_ne_of_ne hkj, k.isLt.ne, hslice k,
+          Equiv.swap_apply_of_ne_of_ne (Option.some_ne_none k) ((Option.some_injective _).ne hkj)]
 
 private theorem fySwapMem_disjoint {w permBitOff i : ℕ} {senv : FySchemeEnv} {mem : ℕ → ℕ}
     (hw : 0 < w) (c : Fin (i + 1)) {pos k : ℕ}
     (hpos : pos + k ≤ permBitOff ∨ permBitOff + (i + 1) * senv.elemBits ≤ pos) :
     readBitsAt senv.streamBase pos k w (fySwapMem senv permBitOff i c.val w mem) =
       readBitsAt senv.streamBase pos k w mem := by
-  have hci : c.val ≤ i := Nat.lt_succ_iff.mp c.isLt
-  have hdisj {idx : ℕ} (hidx : idx ≤ i) :
-      permBitOff + idx * senv.elemBits + senv.elemBits ≤ pos ∨
-      pos + k ≤ permBitOff + idx * senv.elemBits :=
-    hpos.elim (fun h => .inr (by omega)) fun h => .inl (by stride_omega)
+  have hwr {idx : ℕ} (hidx : idx < i + 1) (m : ℕ → ℕ) (v : ℕ) :=
+    readBitsAt_writeBitsAt_of_disjoint (base := senv.streamBase) (bitPos' := pos) (k' := k) hw
+      (hpos.elim (fun h => .inr (by omega)) fun h => .inl
+        (((Nat.add_assoc permBitOff _ _).symm ▸
+          Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := senv.elemBits) hidx)
+            permBitOff).trans h)) m v
   dsimp only [fySwapMem]
   split_ifs
-  · rw [readBitsAt_writeBitsAt_of_disjoint hw (hdisj hci),
-      readBitsAt_writeBitsAt_of_disjoint hw (hdisj le_rfl)]
-  · exact readBitsAt_writeBitsAt_of_disjoint hw (hdisj le_rfl) _ _
+  · exact (hwr c.isLt _ _).trans (hwr (Nat.lt_succ_self i) _ _)
+  · exact hwr (Nat.lt_succ_self i) _ _
 
 private theorem fySwapMem_wf_and_frame {w totalBits permBitOff i : ℕ} {senv : FySchemeEnv}
-    {mem : ℕ → ℕ} (heb : 0 < senv.elemBits) (hebw : senv.elemBits ≤ w)
+    {s₀ : Memory.State} (heb : 0 < senv.elemBits) (hebw : senv.elemBits ≤ w)
     (hbd : permBitOff + (i + 1) * senv.elemBits ≤ totalBits)
-    (hmem : ∀ a, mem a < 2 ^ w) (c : Fin (i + 1)) :
-    (∀ a, fySwapMem senv permBitOff i c.val w mem a < 2 ^ w) ∧
+    (hwf₀ : Memory.WellFormed w s₀) (c : Fin (i + 1)) :
+    Memory.WellFormed w ⟨fySwapMem senv permBitOff i c.val w s₀.mem, s₀.frontier⟩ ∧
     (∀ a, ¬(senv.streamBase ≤ a ∧ a < senv.streamBase + packedWords totalBits 1 w) →
-      fySwapMem senv permBitOff i c.val w mem a = mem a) := by
-  have hw : 0 < w := lt_of_lt_of_le heb hebw
-  have hci : c.val ≤ i := Nat.lt_succ_iff.mp c.isLt
-  have hoffI_lt : permBitOff + i * senv.elemBits < totalBits := by stride_omega
-  have hoffJ_lt : permBitOff + c.val * senv.elemBits < totalBits := by stride_omega
+      fySwapMem senv permBitOff i c.val w s₀.mem a = s₀.mem a) := by
+  have hw := lt_of_lt_of_le heb hebw
+  have hI := slot_lt (Nat.lt_succ_self i) heb hbd
+  have hJ := slot_lt c.isLt heb hbd
   dsimp only [fySwapMem]
   split_ifs
-  · exact ⟨fun a => writeBitsAt_lt_two_pow hebw (writeBitsAt_lt_two_pow hebw hmem _) _ a,
-      fun a ha => by
-        rw [writeBitsAt_outside hw hoffJ_lt _ _ ha, writeBitsAt_outside hw hoffI_lt _ _ ha]⟩
-  · exact ⟨fun a => writeBitsAt_lt_two_pow hebw hmem _ a,
-      fun a ha => writeBitsAt_outside hw hoffI_lt _ _ ha⟩
+  · exact ⟨(hwf₀.writeBitsAt hebw _).writeBitsAt hebw _,
+      fun a ha => (writeBitsAt_outside hw hJ _ _ ha).trans (writeBitsAt_outside hw hI _ _ ha)⟩
+  · exact ⟨hwf₀.writeBitsAt hebw _, fun a ha => writeBitsAt_outside hw hI _ _ ha⟩
 
 /-- Randomized single step of the Fisher–Yates permutation sampler at index `i`. -/
 @[expose] def fyStepGenProg : (FySchemeEnv × ℕ) × ℕ → ProbOracleComp Memory.Op.Result ℕ
@@ -349,24 +302,18 @@ private theorem fyStep_run_eq {w permBitOff i : ℕ} {senv : FySchemeEnv} {s₀ 
     ((Memory.spec w).toRandomized.withCoins.run (fyStepGenProg ((senv, permBitOff), i)) s₀) =
       (PMF.uniformOfFintype (Fin (i + 1))).map fun c : Fin (i + 1) =>
         (i + 1, (⟨fySwapMem senv permBitOff i c.val w s₀.mem, s₀.frontier⟩ : Memory.State)) := by
-  dsimp only [fyStepGenProg]
-  rw [RandomizedSpec.run_bind, RandomizedSpec.run_map, RandomizedSpec.withCoins_run_sample,
-    ProbComp.eval_unifFin, PMF.map_comp, PMF.bind_map]
-  change _ = (PMF.uniformOfFintype (Fin (i + 1))).bind (PMF.pure ∘ _)
-  congr 1
-  funext c
+  subst hw_eq
+  rw [fyStepGenProg, RandomizedSpec.run_bind, RandomizedSpec.run_map,
+    RandomizedSpec.withCoins_run_sample, ProbComp.eval_unifFin, PMF.map_comp, PMF.bind_map]
+  refine congrArg (PMF.bind _) (funext fun c => ?_)
   dsimp only [Function.comp_apply]
-  rw [RandomizedSpec.withCoins_run_liftRight, StateTransitionSpec.run_toRandomized]
-  unfold Cslib.DataStructure.eval
-  rw [clientResult_width, clientState_width]
-  dsimp only [fySwapDetProg, fySwapMem]
-  rw [hw_eq]
+  rw [RandomizedSpec.withCoins_run_liftRight, StateTransitionSpec.run_toRandomized,
+    Cslib.DataStructure.eval, clientResult_width, clientState_width]
+  simp only [fySwapDetProg, fySwapMem, pure_bind]
   split_ifs
-  · simp only [pure_bind, client_simps, clientResult_readBitsAtGenProg]
-    rw [clientState_readBitsAtGenProg, clientState_writeBitsAtGenProg,
+  · simp only [client_simps, clientResult_readBitsAtGenProg, clientState_readBitsAtGenProg,
       clientState_writeBitsAtGenProg]
-  · simp only [pure_bind, client_simps]
-    rw [clientState_writeBitsAtGenProg]
+  · simp only [client_simps, clientState_writeBitsAtGenProg]
 
 private theorem fyStep_demonicValid {w totalBits permBitOff i : ℕ} {senv : FySchemeEnv}
     {s₀ : Memory.State} (hw_eq : senv.w = w) (heb : 0 < senv.elemBits)
@@ -375,14 +322,25 @@ private theorem fyStep_demonicValid {w totalBits permBitOff i : ℕ} {senv : FyS
     (hfr₀ : senv.streamBase + packedWords totalBits 1 w ≤ s₀.frontier) :
     (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid s₀
       (fyStepGenProg ((senv, permBitOff), i)) := by
-  dsimp only [fyStepGenProg]
-  rw [← bind_pure_comp, bind_assoc]
-  refine (Memory.spec w).toRandomized.demonicValid_sample_bind fun c => ?_
-  simp only [pure_bind]
-  rw [RandomizedSpec.demonicValid_liftRight_iff,
+  subst hw_eq
+  have hw := lt_of_lt_of_le heb hebw
+  have hI {val} := (writeBitsAtGenProg_framedTriple_unit (val := val) hebw
+    (slot_lt (Nat.lt_succ_self i) heb hbd) hwf₀ hfr₀).validHistory
+  rw [fyStepGenProg, ← bind_pure_comp, bind_assoc]
+  refine (Memory.spec senv.w).toRandomized.demonicValid_sample_bind fun c => ?_
+  have hJ := slot_lt c.isLt heb hbd
+  rw [pure_bind, RandomizedSpec.demonicValid_liftRight_iff,
     StateTransitionSpec.toRandomized_demonicValid_iff,
-    (Memory.spec w).demonicValid_iff_validHistory_runClient]
-  exact (fySwapDet_framedTriple hw_eq heb hebw hbd hwf₀ hfr₀ c).validHistory
+    (Memory.spec senv.w).demonicValid_iff_validHistory_runClient]
+  simp only [fySwapDetProg, pure_bind]
+  split_ifs
+  · simp only [client_simps, clientState_width, clientState_readBitsAtGenProg,
+      clientState_writeBitsAtGenProg]
+    exact ⟨(readBitsAtGenProg_framedTriple (w := senv.w) rfl hw hJ hfr₀).validHistory,
+      hI, (writeBitsAtGenProg_framedTriple_unit hebw hJ
+        (hwf₀.writeBitsAt hebw _) hfr₀).validHistory, trivial⟩
+  · simp only [client_simps, clientState_width, clientState_writeBitsAtGenProg]
+    exact ⟨hI, trivial⟩
 
 /-- Inner loop sampling one uniform permutation of `fuel` elements from index `curIdx`. -/
 @[expose] def samplePermLoop (d : FySchemeEnv × ℕ) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
@@ -392,55 +350,38 @@ private theorem fyStep_demonicValid {w totalBits permBitOff i : ℕ} {senv : FyS
 private theorem samplePermLoop_succ_right (d : FySchemeEnv × ℕ) :
     ∀ (m a : ℕ), samplePermLoop d (m + 1) a =
       samplePermLoop d m a >>= fun b => fyStepGenProg (d, b)
-  | 0, _ => by simp [samplePermLoop]
-  | m + 1, a => by
-    dsimp only [samplePermLoop]
-    rw [bind_assoc]
-    congr 1
-    funext b
-    exact samplePermLoop_succ_right d m b
+  | 0, _ => (bind_pure _).trans (pure_bind _ _).symm
+  | m + 1, _ => (congrArg _ (funext (samplePermLoop_succ_right d m))).trans (bind_assoc _ _ _).symm
 
-private theorem samplePermLoop_support_pure {w permBitOff fuel idx₀ : ℕ} {senv : FySchemeEnv}
-    {s₀ : Memory.State} (hw_eq : senv.w = w) (hw : 0 < w) :
-    ∀ b s',
-      (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
-        (samplePermLoop (senv, permBitOff) fuel idx₀) s₀).support →
-      b = fuel + idx₀ ∧ s'.frontier = s₀.frontier ∧
-      (∀ pos k, (pos + k ≤ permBitOff ∨ permBitOff + (fuel + idx₀) * senv.elemBits ≤ pos) →
-        readBitsAt senv.streamBase pos k w s'.mem =
-          readBitsAt senv.streamBase pos k w s₀.mem) ∧
-      (∀ σ, fuel + idx₀ ≤ 2 ^ senv.elemBits →
-        IsPermSlice senv.streamBase permBitOff senv.elemBits w idx₀ σ s₀.mem →
-        IsPermSlice senv.streamBase permBitOff senv.elemBits w (fuel + idx₀)
-          (extractPerm senv.streamBase permBitOff senv.elemBits w (fuel + idx₀) s'.mem)
-          s'.mem) := by
+private theorem samplePermLoop_support_pure {w permBitOff fuel idx₀ b : ℕ} {senv : FySchemeEnv}
+    {s₀ s' : Memory.State} (hw_eq : senv.w = w) (hw : 0 < w)
+    (hsup : (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
+      (samplePermLoop (senv, permBitOff) fuel idx₀) s₀).support) :
+    b = fuel + idx₀ ∧ s'.frontier = s₀.frontier ∧
+    (∀ pos k, (pos + k ≤ permBitOff ∨ permBitOff + (fuel + idx₀) * senv.elemBits ≤ pos) →
+      readBitsAt senv.streamBase pos k w s'.mem =
+        readBitsAt senv.streamBase pos k w s₀.mem) ∧
+    (∀ σ, fuel + idx₀ ≤ 2 ^ senv.elemBits →
+      IsPermSlice senv.streamBase permBitOff senv.elemBits w idx₀ σ s₀.mem →
+      IsPermSlice senv.streamBase permBitOff senv.elemBits w (fuel + idx₀)
+        (extractPerm senv.streamBase permBitOff senv.elemBits w (fuel + idx₀) s'.mem)
+        s'.mem) := by
   induction fuel generalizing idx₀ s₀ with
   | zero =>
-    intro b s' hsup
-    dsimp only [samplePermLoop] at hsup
-    rw [RandomizedSpec.run_pure, PMF.mem_support_pure_iff] at hsup
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsup
-    refine ⟨by omega, rfl, fun _ _ _ => rfl, ?_⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hsup)
     rw [Nat.zero_add]
-    intro σ _ hσ
-    rw [extractPerm_of_isPermSlice hσ]
-    exact hσ
+    exact ⟨rfl, rfl, fun _ _ _ => rfl, fun _ _ hσ => (extractPerm_of_isPermSlice hσ).symm ▸ hσ⟩
   | succ m ih =>
-    intro b s' hsup
-    dsimp only [samplePermLoop] at hsup
-    rw [RandomizedSpec.run_bind, fyStep_run_eq hw_eq, PMF.mem_support_bind_iff] at hsup
-    obtain ⟨⟨b₁, s₁⟩, hs₁, hs₂⟩ := hsup
-    rw [PMF.mem_support_map_iff] at hs₁
-    obtain ⟨c, _, heq⟩ := hs₁
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-    obtain ⟨hb_eq, hfr_eq, hbits₂, hsl₂⟩ := ih b s' hs₂
-    refine ⟨by omega, hfr_eq, fun pos k hpos => ?_, ?_⟩
-    · rw [Nat.succ_add] at hpos
-      rw [hbits₂ pos k hpos]
-      refine fySwapMem_disjoint hw c (hpos.imp id fun hge => by stride_omega)
-    · rw [Nat.succ_add]
-      exact fun σ hpow hσ => hsl₂ (fyStepEquiv idx₀ (c, σ)) hpow
-        (fySwapMem_isPermSlice hw (by omega) hσ c)
+    rw [samplePermLoop, RandomizedSpec.run_bind, fyStep_run_eq hw_eq, PMF.bind_map,
+      PMF.mem_support_bind_iff] at hsup
+    obtain ⟨c, _, hs₂⟩ := hsup
+    obtain ⟨hb_eq, hfr_eq, hbits₂, hsl₂⟩ := ih hs₂
+    rw [Nat.succ_add]
+    refine ⟨hb_eq, hfr_eq, fun pos k hpos => (hbits₂ pos k hpos).trans
+      (fySwapMem_disjoint hw c (hpos.imp id fun hge =>
+        (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)) _).trans hge)),
+      fun σ hpow hσ => hsl₂ (fyStepEquiv idx₀ (c, σ)) hpow
+        (fySwapMem_isPermSlice hw (by omega) hσ c)⟩
 
 private theorem samplePermLoop_valid_frame {w totalBits permBitOff fuel idx₀ : ℕ}
     {senv : FySchemeEnv} {s₀ : Memory.State} (hw_eq : senv.w = w) (heb : 0 < senv.elemBits)
@@ -458,54 +399,41 @@ private theorem samplePermLoop_valid_frame {w totalBits permBitOff fuel idx₀ :
   induction fuel generalizing idx₀ s₀ with
   | zero =>
     refine ⟨StateTransitionSpec.DemonicValid.pure _ _, fun b s' hsup => ?_⟩
-    dsimp only [samplePermLoop] at hsup
-    rw [RandomizedSpec.run_pure, PMF.mem_support_pure_iff] at hsup
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsup
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hsup)
     exact ⟨hwf₀, fun _ _ => rfl⟩
   | succ m ih =>
-    have hbd1 : permBitOff + (idx₀ + 1) * senv.elemBits ≤ totalBits := by stride_omega
-    have hdv1 := fyStep_demonicValid hw_eq heb hebw hbd1 hwf₀ hfr₀
-    have hsup1 {b₁ s₁} (hs : (b₁, s₁) ∈ ((Memory.spec w).toRandomized.withCoins.run
-        (fyStepGenProg ((senv, permBitOff), idx₀)) s₀).support) :
-        ∃ c : Fin (idx₀ + 1), b₁ = idx₀ + 1 ∧
-          s₁ = ⟨fySwapMem senv permBitOff idx₀ c.val w s₀.mem, s₀.frontier⟩ ∧
-          Memory.WellFormed w s₁ := by
-      rw [fyStep_run_eq hw_eq, PMF.mem_support_map_iff] at hs
-      obtain ⟨c, _, heq⟩ := hs
+    rw [Nat.succ_add] at hbd
+    have hbd1 : permBitOff + (idx₀ + 1) * senv.elemBits ≤ totalBits :=
+      (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)) _).trans hbd
+    refine ⟨StateTransitionSpec.DemonicValid.bind
+      (fyStep_demonicValid hw_eq heb hebw hbd1 hwf₀ hfr₀) fun _ _ _ hrun₁ => ?_,
+      fun b s' hsup => ?_⟩
+    · obtain ⟨c, _, heq⟩ := (PMF.mem_support_map_iff ..).mp (fyStep_run_eq hw_eq ▸
+        (Memory.spec w).toRandomized.withCoins.mem_support_run_of_clientRun hrun₁)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      exact ⟨c, rfl, rfl, hwf₀.frontier_fits,
-        (fySwapMem_wf_and_frame heb hebw hbd1 hwf₀.mem_fits c).1⟩
-    have hbd_next : permBitOff + (m + (idx₀ + 1)) * senv.elemBits ≤ totalBits := by
-      rw [Nat.succ_add] at hbd
-      exact hbd
-    refine ⟨StateTransitionSpec.DemonicValid.bind hdv1 fun _ _ _ hrun₁ => ?_, fun b s' hsup => ?_⟩
-    · obtain ⟨_, rfl, rfl, hwf₁⟩ :=
-        hsup1 ((Memory.spec w).toRandomized.withCoins.mem_support_run_of_clientRun hrun₁)
-      exact (ih hwf₁ hbd_next hfr₀).1
-    · dsimp only [samplePermLoop] at hsup
-      rw [RandomizedSpec.run_bind, PMF.mem_support_bind_iff] at hsup
-      obtain ⟨⟨b₁, s₁⟩, hs₁, hs₂⟩ := hsup
-      obtain ⟨c, rfl, rfl, hwf₁⟩ := hsup1 hs₁
-      obtain ⟨_, hout₁⟩ := fySwapMem_wf_and_frame heb hebw hbd1 hwf₀.mem_fits c
-      obtain ⟨hwf', hout₂⟩ := (ih hwf₁ hbd_next hfr₀).2 b s' hs₂
-      exact ⟨hwf', fun a ha => (hout₂ a ha).trans (hout₁ a ha)⟩
+      exact (ih (fySwapMem_wf_and_frame heb hebw hbd1 hwf₀ c).1 hbd hfr₀).1
+    · rw [samplePermLoop, RandomizedSpec.run_bind, fyStep_run_eq hw_eq, PMF.bind_map,
+        PMF.mem_support_bind_iff] at hsup
+      obtain ⟨c, _, hs₂⟩ := hsup
+      obtain ⟨hwf₁, hout₁⟩ := fySwapMem_wf_and_frame heb hebw hbd1 hwf₀ c
+      exact ((ih hwf₁ hbd hfr₀).2 b s' hs₂).imp id fun hout₂ a ha => (hout₂ a ha).trans (hout₁ a ha)
 
 private theorem realizesRand_samplePermLoop :
     RealizesRand .exact (fun ((d, idx₀), fuel) => samplePermLoop d fuel idx₀)
       WordEncoding.encode WordEncoding.encode
       (fun w (((senv, permBitOff), idx₀), fuel) s =>
         StreamDomain w senv (permBitOff + (idx₀ + fuel) * senv.elemBits) s)
-      (fun ((_, _), fuel) _ => fuel * 13) (fun ((_, _), fuel) _ => fuel) := by
-  have hloop := RealizesRand.iterate
-    (WordEncoding.encode (α := FySchemeEnv × ℕ)) (WordEncoding.encode (α := ℕ))
-    (loop := samplePermLoop) (fun _ _ => rfl) (fun _ _ _ => rfl)
-    (fun _ _ => 12) (fun _ _ => 1) realizesRand_fyStepGen
-  refine hloop.consequence fun w ⟨⟨⟨senv, permBitOff⟩, idx₀⟩, fuel⟩ s₀ _ _ hdom =>
-    ⟨fun j hj b s' hsup => ?_, le_rfl, by simp⟩
-  have ⟨_, hw_eq, heb, hebw, _, _, _⟩ := hdom
-  obtain ⟨hb_eq, hfr_eq, _, _⟩ :=
-    samplePermLoop_support_pure hw_eq (lt_of_lt_of_le heb hebw) b s' hsup
-  refine ⟨StreamDomain.mono hdom (by stride_omega) hfr_eq, le_rfl, le_rfl⟩
+      (fun ((_, _), fuel) _ => fuel * 13) (fun ((_, _), fuel) _ => fuel) :=
+  (RealizesRand.iterate WordEncoding.encode WordEncoding.encode (loop := samplePermLoop)
+      (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => 12) (fun _ _ => 1)
+      realizesRand_fyStepGen).consequence fun _ _ _ _ _ hdom =>
+    ⟨fun _ hj _ _ hsup =>
+      let ⟨tb, hw_eq, heb, hebw, hbd, hfit, hfr₀⟩ := hdom
+      let ⟨hb, hfr, _⟩ := samplePermLoop_support_pure hw_eq (lt_of_lt_of_le heb hebw) hsup
+      ⟨⟨tb, hw_eq, heb, hebw,
+          (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _).trans hbd, hfit,
+          hfr.symm ▸ hfr₀⟩, le_rfl, le_rfl⟩,
+     le_rfl, (Nat.mul_one _).le⟩
 
 private theorem samplePerm_law {w permBitOff m : ℕ} {senv : FySchemeEnv}
     {s₀ : Memory.State} (hw_eq : senv.w = w) (hw : 0 < w)
@@ -514,30 +442,23 @@ private theorem samplePerm_law {w permBitOff m : ℕ} {senv : FySchemeEnv}
       fun (_, s') => extractPerm senv.streamBase permBitOff senv.elemBits w m s'.mem) =
       PMF.uniformOfFintype (Equiv.Perm (Fin m)) := by
   induction m with
-  | zero =>
-    ext σ
-    dsimp only [samplePermLoop]
-    rw [RandomizedSpec.run_pure, PMF.pure_map, PMF.pure_apply, PMF.uniformOfFintype_apply,
-      ite_eq_left (Subsingleton.elim _ _), Fintype.card_unique, Nat.cast_one, inv_one]
+  | zero => exact Cslib.Probability.PMF.eq_of_subsingleton _ _
   | succ m ih =>
     rw [samplePermLoop_succ_right, RandomizedSpec.run_bind, PMF.map_bind]
-    set μ_m := (Memory.spec w).toRandomized.withCoins.run (samplePermLoop (senv, permBitOff) m 0) s₀
-    calc _ = (μ_m.map fun (_, s') =>
-              extractPerm senv.streamBase permBitOff senv.elemBits w m s'.mem).bind fun σ =>
-            (PMF.uniformOfFintype (Fin (m + 1))).map fun c => fyStepEquiv m (c, σ) := by
-          rw [PMF.bind_map]
-          refine PMF.bind_congr_on_support _ _ _ fun ⟨b_mid, s_mid⟩ hs1 => ?_
-          obtain ⟨rfl, _, _, hsl_m⟩ := samplePermLoop_support_pure hw_eq hw b_mid s_mid hs1
-          dsimp only [Function.comp_def]
-          rw [fyStep_run_eq hw_eq, PMF.map_comp]
-          congr 1
-          funext c
-          dsimp only [Function.comp_apply]
-          exact extractPerm_of_isPermSlice
-            (fySwapMem_isPermSlice hw hpow (hsl_m 1 (by omega) fun k => Fin.elim0 k) c)
-      _ = _ := by
-          rw [ih (by omega)]
-          relabel_uniform ((Equiv.prodComm _ _).trans (fyStepEquiv m))
+    refine (PMF.bind_congr_on_support _ _
+      ((fun σ => (PMF.uniformOfFintype (Fin (m + 1))).map fun c => fyStepEquiv m (c, σ)) ∘
+        fun (_, s') => extractPerm senv.streamBase permBitOff senv.elemBits w m s'.mem)
+      fun ⟨b_mid, s_mid⟩ hs1 => ?_).trans ?_
+    · rw [← PMF.bind_map, ih (by omega)]
+      relabel_uniform ((Equiv.prodComm _ _).trans (fyStepEquiv m))
+    · obtain ⟨hb, _, _, hsl_m⟩ := samplePermLoop_support_pure hw_eq hw hs1
+      rw [Nat.add_zero] at hb hsl_m
+      subst hb
+      dsimp only [Function.comp_apply]
+      rw [fyStep_run_eq hw_eq, PMF.map_comp]
+      exact PMF.map_congr_on_support _ _ _ fun c _ =>
+        extractPerm_of_isPermSlice
+          (fySwapMem_isPermSlice hw hpow (hsl_m 1 (by omega) fun k => Fin.elim0 k) c)
 
 /-- One permutation-sampling iteration advancing the bitstream offset by one permutation block. -/
 @[expose] def sampleSchemeStepGenProg : FySchemeEnv × ℕ → ProbOracleComp Memory.Op.Result ℕ
@@ -550,24 +471,9 @@ private theorem realizesRand_sampleSchemeStepGen :
       (fun w (senv, curOff) s => StreamDomain w senv (curOff + senv.permLen * senv.elemBits) s)
       (fun (senv, _) _ => senv.permLen * 13 + 3) (fun (senv, _) _ => senv.permLen) := by
   realize [realizesRand_samplePermLoop]
-  all_goals obtain ⟨senv, curOff⟩ := d
   · simpa only [Nat.zero_add] using h
-  · have ⟨_, _, _, _, hbd, hfit_tb, _⟩ := h
+  · obtain ⟨_, _, _, _, hbd, hfit_tb, _⟩ := h
     exact fun _ _ _ => hbd.trans_lt hfit_tb
-
-private theorem sampleSchemeStep_run_eq {w off₀ : ℕ} {senv : FySchemeEnv} {s₀ : Memory.State} :
-    (Memory.spec w).toRandomized.withCoins.run (sampleSchemeStepGenProg (senv, off₀)) s₀ =
-      ((Memory.spec w).toRandomized.withCoins.run
-        (samplePermLoop (senv, off₀) senv.permLen 0) s₀).map
-        fun (_, s₁) => (off₀ + senv.permLen * senv.elemBits, s₁) := by
-  dsimp only [sampleSchemeStepGenProg]
-  rw [RandomizedSpec.run_bind]
-  rfl
-
-private theorem step_bounds {off₀ m L totalBits : ℕ} (hbd : off₀ + (m + 1) * L ≤ totalBits) :
-    off₀ + L ≤ totalBits ∧ (off₀ + L) + m * L ≤ totalBits := by
-  rw [Nat.add_mul, one_mul] at hbd
-  omega
 
 /-- Runtime-bounded outer loop sampling `fuel` independent permutations starting at `curOff`. -/
 @[expose] def sampleSchemeLoop (senv : FySchemeEnv) : ℕ → ℕ → ProbOracleComp Memory.Op.Result ℕ
@@ -576,9 +482,13 @@ private theorem step_bounds {off₀ m L totalBits : ℕ} (hbd : off₀ + (m + 1)
 
 /-- Sampling `0` permutations via `sampleSchemeLoop` returns `curOff` without modifying memory. -/
 @[simp] theorem sampleSchemeLoop_zero (senv : FySchemeEnv) (curOff : ℕ) :
-    sampleSchemeLoop senv 0 curOff = pure curOff := by
-  unfold sampleSchemeLoop
-  rfl
+    sampleSchemeLoop senv 0 curOff = pure curOff := rfl
+
+private theorem sampleSchemeLoop_succ (senv : FySchemeEnv) (m off₀ : ℕ) :
+    sampleSchemeLoop senv (m + 1) off₀ =
+      samplePermLoop (senv, off₀) senv.permLen 0 >>= fun _ =>
+        sampleSchemeLoop senv m (off₀ + senv.permLen * senv.elemBits) := by
+  simp only [sampleSchemeLoop, sampleSchemeStepGenProg, bind_assoc, pure_bind]
 
 /-- Visible safety domain for `sampleSchemeLoop`. -/
 @[expose] def SampleSchemeLoopPre (w : ℕ) : (FySchemeEnv × ℕ) × ℕ → Memory.State → Prop
@@ -587,38 +497,24 @@ private theorem step_bounds {off₀ m L totalBits : ℕ} (hbd : off₀ + (m + 1)
       off₀ + fuel * (senv.permLen * senv.elemBits) ≤ totalBits ∧ Fits w totalBits ∧
       senv.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem sampleSchemeLoop_disjoint {w fuel off₀ : ℕ} {senv : FySchemeEnv}
-    {s₀ : Memory.State} (hw_eq : senv.w = w) (hw : 0 < w) :
-    ∀ b s',
-      (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
-        (sampleSchemeLoop senv fuel off₀) s₀).support →
-      ∀ pos k, (pos + k ≤ off₀ ∨ off₀ + fuel * (senv.permLen * senv.elemBits) ≤ pos) →
-        readBitsAt senv.streamBase pos k w s'.mem =
-          readBitsAt senv.streamBase pos k w s₀.mem := by
+private theorem sampleSchemeLoop_disjoint {w fuel off₀ b pos k : ℕ} {senv : FySchemeEnv}
+    {s₀ s' : Memory.State} (hw_eq : senv.w = w) (hw : 0 < w)
+    (hsup : (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
+      (sampleSchemeLoop senv fuel off₀) s₀).support)
+    (hpos : pos + k ≤ off₀ ∨ off₀ + fuel * (senv.permLen * senv.elemBits) ≤ pos) :
+    readBitsAt senv.streamBase pos k w s'.mem =
+      readBitsAt senv.streamBase pos k w s₀.mem := by
   induction fuel generalizing off₀ s₀ with
   | zero =>
-    intro b s' hsup
-    rw [sampleSchemeLoop_zero, RandomizedSpec.run_pure, PMF.mem_support_pure_iff] at hsup
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsup
-    exact fun _ _ _ => rfl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hsup)
+    rfl
   | succ m ih =>
-    intro b s' hsup pos k hpos
-    set L := senv.permLen * senv.elemBits
-    dsimp only [sampleSchemeLoop] at hsup
-    rw [RandomizedSpec.run_bind, sampleSchemeStep_run_eq, PMF.mem_support_bind_iff] at hsup
-    obtain ⟨⟨b₁, s_mid⟩, hs₁, hs₂⟩ := hsup
-    obtain ⟨⟨endIdx, s₁⟩, hsp, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hs₁
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-    have hbits₁ := (samplePermLoop_support_pure (idx₀ := 0) hw_eq hw endIdx s₁ hsp).2.2.1
-    have hpos1 : pos + k ≤ off₀ ∨ off₀ + L ≤ pos :=
-      hpos.imp id (by
-        rw [Nat.add_mul, one_mul]
-        omega)
-    have hpos2 : pos + k ≤ off₀ + L ∨ (off₀ + L) + m * L ≤ pos :=
-      hpos.imp (by omega) (by
-        rw [Nat.add_mul, one_mul]
-        omega)
-    exact (ih b s' hs₂ pos k hpos2).trans (hbits₁ pos k (by simpa only [Nat.add_zero] using hpos1))
+    rw [add_succ_mul] at hpos
+    rw [sampleSchemeLoop_succ, RandomizedSpec.run_bind, PMF.mem_support_bind_iff] at hsup
+    obtain ⟨⟨_, s₁⟩, hsp, hs₂⟩ := hsup
+    exact (ih hs₂ (hpos.imp (by omega) id)).trans
+      ((samplePermLoop_support_pure hw_eq hw hsp).2.2.1 pos k
+        (hpos.imp id fun h => (Nat.le_add_right _ _).trans h))
 
 /-- Pathwise `DemonicValid`, return offset, frame preservation, and `IsPermSlice` support
 invariant for `sampleSchemeLoop`. -/
@@ -645,58 +541,41 @@ theorem sampleSchemeLoop_support {w totalBits fuel off₀ : ℕ} {senv : FySchem
             senv.elemBits w senv.permLen
             (extractPerm senv.streamBase (off₀ + idx.val * (senv.permLen * senv.elemBits))
               senv.elemBits w senv.permLen s'.mem) s'.mem) := by
-  have hw : 0 < w := lt_of_lt_of_le heb hebw
+  have hw := lt_of_lt_of_le heb hebw
   induction fuel generalizing off₀ s₀ with
   | zero =>
     refine ⟨StateTransitionSpec.DemonicValid.pure _ _, fun b s' hsup => ?_⟩
-    rw [sampleSchemeLoop_zero, RandomizedSpec.run_pure, PMF.mem_support_pure_iff] at hsup
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsup
-    exact ⟨by simp, rfl, hwf₀, fun _ _ => rfl, fun _ _ _ => rfl, fun _ idx => Fin.elim0 idx⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hsup)
+    exact ⟨by simp, rfl, hwf₀, fun _ _ => rfl, fun _ _ _ => rfl, fun _ k => Fin.elim0 k⟩
   | succ m ih =>
-    set L := senv.permLen * senv.elemBits
-    obtain ⟨hbd1, hbd_rest⟩ := step_bounds hbd
-    obtain ⟨hdv_p, hvf_p⟩ := samplePermLoop_valid_frame (idx₀ := 0) hw_eq heb hebw hwf₀ hbd1 hfr₀
-    have hdv_step : (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid s₀
-        (sampleSchemeStepGenProg (senv, off₀)) :=
-      StateTransitionSpec.DemonicValid.bind hdv_p fun _ _ _ _ =>
-        StateTransitionSpec.DemonicValid.pure _ _
-    refine ⟨StateTransitionSpec.DemonicValid.bind hdv_step fun _ _ _ hrun₁ => ?_,
+    rw [add_succ_mul] at hbd
+    obtain ⟨hdv_p, hvf_p⟩ := samplePermLoop_valid_frame (idx₀ := 0) hw_eq heb hebw hwf₀
+      ((Nat.le_add_right _ _).trans hbd) hfr₀
+    rw [sampleSchemeLoop_succ]
+    refine ⟨StateTransitionSpec.DemonicValid.bind hdv_p fun e s₁ _ hrun₁ => ?_,
       fun b s' hsup => ?_⟩
-    · have hs₁ := (Memory.spec w).toRandomized.withCoins.mem_support_run_of_clientRun hrun₁
-      rw [sampleSchemeStep_run_eq, PMF.mem_support_map_iff] at hs₁
-      obtain ⟨⟨endIdx, s₁⟩, hsp, heq⟩ := hs₁
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      have hfr₁ := (samplePermLoop_support_pure (idx₀ := 0) hw_eq hw endIdx s₁ hsp).2.1
-      have hwf₁ := (hvf_p endIdx s₁ hsp).1
-      exact (ih hwf₁ hbd_rest (hfr₁.symm ▸ hfr₀)).1
-    · have hdisj := sampleSchemeLoop_disjoint hw_eq hw b s' hsup
-      dsimp only [sampleSchemeLoop] at hsup
-      rw [RandomizedSpec.run_bind, sampleSchemeStep_run_eq, PMF.mem_support_bind_iff] at hsup
-      obtain ⟨⟨b₁, s_mid⟩, hs₁, hs₂⟩ := hsup
-      obtain ⟨⟨endIdx, s₁⟩, hsp, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hs₁
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      obtain ⟨_, hfr₁, _, hsl₁⟩ := samplePermLoop_support_pure (idx₀ := 0) hw_eq hw endIdx s₁ hsp
-      obtain ⟨hwf₁, hout₁⟩ := hvf_p endIdx s₁ hsp
+    · have hsp := (Memory.spec w).toRandomized.withCoins.mem_support_run_of_clientRun hrun₁
+      exact (ih (hvf_p e s₁ hsp).1 hbd
+        ((samplePermLoop_support_pure hw_eq hw hsp).2.1.symm ▸ hfr₀)).1
+    · have hdisj := fun pos k =>
+        sampleSchemeLoop_disjoint hw_eq hw (sampleSchemeLoop_succ .. ▸ hsup) (pos := pos) (k := k)
+      rw [RandomizedSpec.run_bind, PMF.mem_support_bind_iff] at hsup
+      obtain ⟨⟨e, s₁⟩, hsp, hs₂⟩ := hsup
+      obtain ⟨_, hfr₁, _, hsl₁⟩ := samplePermLoop_support_pure hw_eq hw hsp
+      obtain ⟨hwf₁, hout₁⟩ := hvf_p e s₁ hsp
       obtain ⟨hb_eq, hfr_eq, hwf', hout₂, hbits₂, hsl_rest⟩ :=
-        (ih hwf₁ hbd_rest (hfr₁.symm ▸ hfr₀)).2 b s' hs₂
-      refine ⟨by
-          rw [Nat.add_mul, one_mul]
-          omega,
-        hfr_eq.trans hfr₁, hwf', fun a ha => (hout₂ a ha).trans (hout₁ a ha), hdisj,
-        fun hpow idx => ?_⟩
-      cases idx using Fin.cases with
-      | zero =>
+        (ih hwf₁ hbd (hfr₁.symm ▸ hfr₀)).2 b s' hs₂
+      rw [Nat.add_zero] at hsl₁
+      refine ⟨hb_eq.trans (add_succ_mul off₀ m _).symm, hfr_eq.trans hfr₁, hwf',
+        fun a ha => (hout₂ a ha).trans (hout₁ a ha), hdisj, fun hpow => Fin.cases ?_ fun j => ?_⟩
+      · have hslice_eq (k : Fin senv.permLen) := hbits₂ _ _ (Or.inl
+          ((Nat.add_assoc off₀ _ _).symm ▸
+            Nat.add_le_add_left
+              (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := senv.elemBits) k.isLt) off₀))
         simp only [Fin.val_zero, zero_mul, add_zero]
-        have hslice_eq (k : Fin senv.permLen) :
-            readBitsAt senv.streamBase (off₀ + k.val * senv.elemBits) senv.elemBits w s'.mem =
-              readBitsAt senv.streamBase (off₀ + k.val * senv.elemBits) senv.elemBits w s₁.mem :=
-          hbits₂ _ _ (Or.inl <| by stride_omega)
         rw [extractPerm_congr hslice_eq]
         exact fun k => (hslice_eq k).trans (hsl₁ 1 hpow (fun j => Fin.elim0 j) k)
-      | succ j =>
-        simpa only [Fin.val_succ, show off₀ + (j.val + 1) * L = (off₀ + L) + j.val * L by
-          rw [Nat.add_mul, one_mul]
-          omega] using hsl_rest hpow j
+      · simpa only [Fin.val_succ, add_succ_mul off₀ j.val] using hsl_rest hpow j
 
 /-- Uniform parameter-free `RealizesRand .exact` certificate for `sampleSchemeLoop`. -/
 theorem realizesRand_sampleSchemeLoopGen :
@@ -704,20 +583,22 @@ theorem realizesRand_sampleSchemeLoopGen :
       WordEncoding.encode WordEncoding.encode
       SampleSchemeLoopPre
       (fun ((senv, _), fuel) _ => fuel * (senv.permLen * 13 + 4))
-      (fun ((senv, _), fuel) _ => fuel * senv.permLen) := by
-  have hloop := RealizesRand.iterate
-    (WordEncoding.encode (α := FySchemeEnv)) (WordEncoding.encode (α := ℕ))
-    (loop := sampleSchemeLoop) (fun _ _ => sampleSchemeLoop_zero _ _) (fun _ _ _ => rfl)
+      (fun ((senv, _), fuel) _ => fuel * senv.permLen) :=
+  (RealizesRand.iterate WordEncoding.encode WordEncoding.encode (loop := sampleSchemeLoop)
+    (fun _ _ => rfl) (fun _ _ _ => rfl)
     (fun ((senv, _), _) _ => senv.permLen * 13 + 3) (fun ((senv, _), _) _ => senv.permLen)
-    realizesRand_sampleSchemeStepGen
-  refine hloop.consequence fun w ⟨⟨senv, off₀⟩, fuel⟩ s₀ _ hwf₀ hdom =>
-    ⟨fun j hj b s' hsup => ?_, le_rfl, le_rfl⟩
-  obtain ⟨totalBits, hw_eq, heb, hebw, hbd, hfit_tb, hfr⟩ := hdom
-  have hbd_j : off₀ + j * (senv.permLen * senv.elemBits) ≤ totalBits := by stride_omega
-  obtain ⟨hb_eq, hfr_eq, _, _, _, _⟩ :=
-    (sampleSchemeLoop_support hw_eq heb hebw hwf₀ hbd_j hfr).2 b s' hsup
-  have hbd_j1 : b + senv.permLen * senv.elemBits ≤ totalBits := by stride_omega
-  exact ⟨⟨totalBits, hw_eq, heb, hebw, hbd_j1, hfit_tb, hfr_eq.symm ▸ hfr⟩, le_rfl, le_rfl⟩
+    realizesRand_sampleSchemeStepGen).consequence fun _ ⟨⟨senv, off₀⟩, _⟩ _ _ hwf₀
+      ⟨tb, hw_eq, heb, hebw, hbd, hfit, hfr⟩ =>
+    ⟨fun _ hj _ _ hsup =>
+      let ⟨hb, hfr_eq, _⟩ := (sampleSchemeLoop_support hw_eq heb hebw hwf₀
+        ((Nat.add_le_add_left (Nat.mul_le_mul_right _ hj.le) _).trans hbd) hfr).2 _ _ hsup
+      ⟨⟨tb, hw_eq, heb, hebw, hb ▸ ((Nat.add_assoc off₀ _ _).symm ▸
+          Nat.add_le_add_left
+            (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := senv.permLen * senv.elemBits) hj)
+            off₀).trans hbd,
+        hfit, hfr_eq.symm ▸ hfr⟩,
+        le_rfl, le_rfl⟩,
+     le_rfl, le_rfl⟩
 
 /-- Sampling `U'` permutations of length `senv.permLen` via `sampleSchemeLoop` induces the exact
 product-uniform law `PMF.uniformOfFintype (Fin U' → Equiv.Perm (Fin senv.permLen))`. -/
@@ -729,39 +610,25 @@ theorem sampleScheme_law {w U' off₀ : ℕ} {senv : FySchemeEnv} {s₀ : Memory
           senv.elemBits w senv.permLen s'.mem) =
       PMF.uniformOfFintype (Fin U' → Equiv.Perm (Fin senv.permLen)) := by
   induction U' generalizing off₀ s₀ with
-  | zero =>
-    ext f
-    rw [sampleSchemeLoop_zero, RandomizedSpec.run_pure, PMF.pure_map, PMF.pure_apply,
-      PMF.uniformOfFintype_apply, ite_eq_left (Subsingleton.elim _ _), Fintype.card_unique,
-      Nat.cast_one, inv_one]
+  | zero => exact Cslib.Probability.PMF.eq_of_subsingleton _ _
   | succ m ih =>
-    set L := senv.permLen * senv.elemBits
-    let ex (o : ℕ) (mem : ℕ → ℕ) := extractPerm senv.streamBase o senv.elemBits w senv.permLen mem
-    set μ_p := (Memory.spec w).toRandomized.withCoins.run
-      (samplePermLoop (senv, off₀) senv.permLen 0) s₀
-    dsimp only [sampleSchemeLoop]
-    rw [RandomizedSpec.run_bind, sampleSchemeStep_run_eq, PMF.map_bind, PMF.bind_map]
-    calc _ = (μ_p.map fun (_, s₁) => ex off₀ s₁.mem).bind fun hd =>
-            (PMF.uniformOfFintype (Fin m → Equiv.Perm (Fin senv.permLen))).map (Fin.cons hd) := by
-          rw [PMF.bind_map]
-          refine PMF.bind_congr_on_support _ _ _ fun ⟨endIdx, s₁⟩ _ => ?_
-          dsimp only [Function.comp_def]
-          rw [← ih, PMF.map_comp]
-          refine PMF.map_congr_on_support _ _ _ fun ⟨b', s'⟩ hs2 => ?_
-          have hbits₂ := sampleSchemeLoop_disjoint hw_eq hw b' s' hs2
-          funext a
-          cases a using Fin.cases with
-          | zero =>
-            simpa only [Function.comp_apply, Fin.cons_zero, Fin.val_zero, zero_mul, add_zero] using
-              extractPerm_congr fun k => hbits₂ _ _ (Or.inl <| by stride_omega)
-          | succ j =>
-            simp only [Function.comp_apply, Fin.cons_succ, Fin.val_succ]
-            exact congrArg (ex · s'.mem) (by
-              rw [Nat.add_mul, one_mul]
-              omega)
-      _ = _ := by
-          rw [samplePerm_law hw_eq hw hpow]
-          relabel_uniform (Fin.consEquiv fun _ : Fin (m + 1) => Equiv.Perm (Fin senv.permLen))
+    rw [sampleSchemeLoop_succ, RandomizedSpec.run_bind, PMF.map_bind]
+    refine (PMF.bind_congr_on_support _ _
+      ((fun hd => (PMF.uniformOfFintype (Fin m → Equiv.Perm (Fin senv.permLen))).map
+          (Fin.cons hd)) ∘
+        fun (_, s₁) => extractPerm senv.streamBase off₀ senv.elemBits w senv.permLen s₁.mem)
+      fun ⟨_, s₁⟩ _ => ?_).trans ?_
+    · rw [← PMF.bind_map, samplePerm_law hw_eq hw hpow]
+      relabel_uniform (Fin.consEquiv fun _ : Fin (m + 1) => Equiv.Perm (Fin senv.permLen))
+    · dsimp only [Function.comp_apply]
+      rw [← ih, PMF.map_comp]
+      refine PMF.map_congr_on_support _ _ _ fun ⟨_, _⟩ hs2 => funext (Fin.cases ?_ fun j => ?_)
+      · simpa only [Function.comp_apply, Fin.cons_zero, Fin.val_zero, zero_mul, add_zero] using
+          extractPerm_congr fun k =>
+            sampleSchemeLoop_disjoint hw_eq hw hs2 (Or.inl
+              (Nat.add_assoc .. ▸
+                Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt k.isLt) _))
+      · simp only [Function.comp_apply, Fin.cons_succ, Fin.val_succ, add_succ_mul off₀ j.val]
 
 /-- Exact `DynamicMatching.schemePMF U' n'` uniformity when `senv.permLen = U' + n'`. -/
 theorem sampleScheme_eq_schemePMF {w U' n' off₀ : ℕ} {senv : FySchemeEnv}
@@ -770,11 +637,10 @@ theorem sampleScheme_eq_schemePMF {w U' n' off₀ : ℕ} {senv : FySchemeEnv}
     (((Memory.spec w).toRandomized.withCoins.run (sampleSchemeLoop senv U' off₀) s₀).map
       fun (_, s') => extractScheme senv.streamBase off₀ senv.elemBits w U' n' s'.mem) =
       DynamicMatching.schemePMF U' n' := by
-  rcases senv with ⟨w', sb, pl, eb⟩
-  dsimp only at hplen hw_eq ⊢
+  rcases senv with ⟨_, _, _, _⟩
   subst hplen
-  rw [DynamicMatching.schemePMF_eq_uniformOfFintype]
-  exact sampleScheme_law hw_eq hw hpow
+  exact (sampleScheme_law hw_eq hw hpow).trans
+    (DynamicMatching.schemePMF_eq_uniformOfFintype _ _).symm
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 
