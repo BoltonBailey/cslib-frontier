@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -57,12 +58,23 @@ modules (`[AHU2019]`, `[Zhandry2019]`, `[CFHL2021]`, `[DFMS2019]`, locators not 
   `Cslib.Crypto.QROM.compOracleGame`, `Cslib.Crypto.QROM.compBadDBGame`,
   `Cslib.Crypto.QROM.mrRealGame`, `Cslib.Crypto.QROM.mrSimGame`: QROM experiment constructors
   returning `Cslib.Crypto.Game`.
+* `Cslib.Crypto.QROM.pmfExpectNNReal`: `ℝ≥0`-valued finite `PMF` expectation combinator backing
+  joint QROM extraction and find probabilities.
 * `Cslib.Crypto.QROM.qromExtractProb`, `Cslib.Crypto.QROM.qromJointExtractProb`,
   `Cslib.Crypto.QROM.qromFindProb`, `Cslib.Crypto.QROM.qromJointFindProb`: `ℝ≥0` O2H extraction
   and semi-classical find probabilities.
 
 ## Main results
 
+* `Cslib.Crypto.QROM.coe_pmfExpectNNReal`,
+  `Cslib.Crypto.QROM.pmfExpectNNReal_le_iff`,
+  `Cslib.Crypto.QROM.pmfExpectNNReal_le_of_support`,
+  `Cslib.Crypto.QROM.abs_sum_toReal_mul_sub_le_of_support`,
+  `Cslib.Crypto.QROM.advantage_coinGame_le`,
+  `Cslib.Crypto.QROM.advantage_fixedOracleGame_le`,
+  `Cslib.Crypto.QROM.advantage_jointQromGame_le`,
+  `Cslib.Crypto.QROM.advantage_jointQromGame_le_of_pointwise`: generic finite-PMF `ℝ≥0`
+  expectation and real-to-`Game.advantage` bridge lemmas for fixed-oracle and joint QROM games.
 * `Cslib.Crypto.QROM.stateQromGame_eq_of_norm_eq`,
   `Cslib.Crypto.QROM.advantage_stateQromGame_le_norm_sub`,
   `Cslib.Crypto.QROM.advantage_stateQromGame_le_bad`,
@@ -138,20 +150,60 @@ private theorem game_ext_of_coe_succProbability {g₁ g₂ : Game}
     (h : (Game.succProbability g₁ : ℝ) = (Game.succProbability g₂ : ℝ)) : g₁ = g₂ := by
   have hnn : Game.succProbability g₁ = Game.succProbability g₂ := NNReal.coe_injective h
   ext b
+  refine (ENNReal.toNNReal_eq_toNNReal_iff' (g₁.apply_ne_top b) (g₂.apply_ne_top b)).mp ?_
   cases b
-  · have hf : Game.failProbability g₁ = Game.failProbability g₂ := by
-      rw [Game.failProbability_eq, Game.failProbability_eq, hnn]
-    rw [← ENNReal.coe_toNNReal (g₁.apply_ne_top false),
-      ← ENNReal.coe_toNNReal (g₂.apply_ne_top false)]
-    exact congrArg (fun x : ℝ≥0 => (x : ENNReal)) hf
-  · rw [← ENNReal.coe_toNNReal (g₁.apply_ne_top true),
-      ← ENNReal.coe_toNNReal (g₂.apply_ne_top true)]
-    exact congrArg (fun x : ℝ≥0 => (x : ENNReal)) hnn
+  · rw [← Game.failProbability, ← Game.failProbability, Game.failProbability_eq,
+      Game.failProbability_eq, hnn]
+  · exact hnn
 
 private theorem advantage_le_iff_abs_sub_le {g₁ g₂ : Game} {ε : ℝ≥0} :
     Game.advantage g₁ g₂ ≤ ε ↔
       |(Game.succProbability g₁ : ℝ) - (Game.succProbability g₂ : ℝ)| ≤ (ε : ℝ) := by
   rw [← NNReal.coe_le_coe, Game.coe_advantage]
+
+/-- Lift a real-valued probability difference `|p - q| ≤ ε` to `Game.advantage` between
+`coinGame`s. -/
+theorem advantage_coinGame_le {p q : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {ε : ℝ≥0} (h : |p - q| ≤ (ε : ℝ)) :
+    Game.advantage (coinGame p hp0 hp1) (coinGame q hq0 hq1) ≤ ε := by
+  rw [advantage_le_iff_abs_sub_le, coe_succProbability_coinGame, coe_succProbability_coinGame]
+  exact h
+
+/-- Nonnegative expectation `Real.toNNReal (∑ ω, (μ ω).toReal * f ω)` of a real-valued function
+under a finite `PMF`. -/
+@[expose] noncomputable def pmfExpectNNReal {Ω : Type*} [Fintype Ω] (μ : PMF Ω)
+    (f : Ω → ℝ) : ℝ≥0 :=
+  Real.toNNReal (∑ ω : Ω, (μ ω).toReal * f ω)
+
+/-- Real coercion of `pmfExpectNNReal` when `f` is nonnegative on `μ.support`. -/
+theorem coe_pmfExpectNNReal {Ω : Type*} [Fintype Ω] (μ : PMF Ω) {f : Ω → ℝ}
+    (hf : ∀ ω ∈ μ.support, 0 ≤ f ω) :
+    (pmfExpectNNReal μ f : ℝ) = ∑ ω : Ω, (μ ω).toReal * f ω :=
+  Real.coe_toNNReal _ (Cslib.Probability.PMF.sum_toReal_mul_nonneg μ hf)
+
+/-- `pmfExpectNNReal μ f ≤ ε` iff the finite real expectation is at most `(ε : ℝ)`. -/
+theorem pmfExpectNNReal_le_iff {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (f : Ω → ℝ) {ε : ℝ≥0} :
+    pmfExpectNNReal μ f ≤ ε ↔ ∑ ω : Ω, (μ ω).toReal * f ω ≤ (ε : ℝ) :=
+  Real.toNNReal_le_iff_le_coe
+
+/-- If `f ω ≤ c` on `μ.support`, then `pmfExpectNNReal μ f ≤ c`. -/
+theorem pmfExpectNNReal_le_of_support {Ω : Type*} [Fintype Ω] (μ : PMF Ω) {f : Ω → ℝ}
+    {c : ℝ≥0} (hf : ∀ ω ∈ μ.support, f ω ≤ (c : ℝ)) :
+    pmfExpectNNReal μ f ≤ c :=
+  (pmfExpectNNReal_le_iff μ f).mpr (Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ hf)
+
+/-- Support-restricted triangle inequality for differences of finite `PMF` real expectations:
+if `|f ω - g ω| ≤ bound ω` on `μ.support`, then
+`|(∑ ω, (μ ω).toReal * f ω) - (∑ ω, (μ ω).toReal * g ω)| ≤ ∑ ω, (μ ω).toReal * bound ω`. -/
+theorem abs_sum_toReal_mul_sub_le_of_support {Ω : Type*} [Fintype Ω] (μ : PMF Ω)
+    {f g bound : Ω → ℝ} (h : ∀ ω ∈ μ.support, |f ω - g ω| ≤ bound ω) :
+    |(∑ ω : Ω, (μ ω).toReal * f ω) - (∑ ω : Ω, (μ ω).toReal * g ω)| ≤
+      ∑ ω : Ω, (μ ω).toReal * bound ω := by
+  rw [← sum_sub_distrib]
+  simp_rw [← mul_sub]
+  exact ((abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun _ _ => by
+    rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg])).trans
+    (Cslib.Probability.PMF.sum_toReal_mul_mono_support μ h)
 
 private theorem measureProb_le_one_of_norm_le_one {κ : Type*} [Fintype κ]
     {ψ : EuclideanSpace ℂ κ} (hψ : ‖ψ‖ ≤ 1) (acc : Finset κ) :
@@ -273,6 +325,17 @@ noncomputable abbrev fixedOracleGame {ι V W α : Type*} [Fintype ι] [Fintype V
     (H : ι → α) (acc : Finset (ι × V × W)) : Game :=
   stateQromGame (A.run step H) ((A.norm_run step H).le.trans hinit) acc
 
+/-- Lift a real-valued acceptance-probability difference `|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ ε`
+directly to `Game.advantage (fixedOracleGame ...) (fixedOracleGame ...) ≤ ε`. -/
+theorem advantage_fixedOracleGame_le {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
+    {step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V)}
+    {A : QuantumOracleAlg ι V W} {hinit : ‖A.init‖ ≤ 1}
+    {G H : ι → α} {acc : Finset (ι × V × W)} {ε : ℝ≥0}
+    (h : |measureProb (A.run step G) acc - measureProb (A.run step H) acc| ≤ (ε : ℝ)) :
+    Game.advantage (fixedOracleGame step A hinit G acc)
+      (fixedOracleGame step A hinit H acc) ≤ ε :=
+  advantage_coinGame_le _ _ _ _ h
+
 /-- A `0`-query quantum oracle algorithm yields the same `fixedOracleGame` on any oracle table. -/
 theorem fixedOracleGame_eq_of_queries_zero {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -310,6 +373,39 @@ theorem succProbability_jointQromGame {Ω Z ι V W α : Type*}
         (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω))) :=
   succProbability_coinGame ..
 
+/-- Lift a real-valued joint-expectation difference between `G` and `H` directly to
+`Game.advantage (jointQromGame ...) (jointQromGame ...) ≤ ε`. -/
+theorem advantage_jointQromGame_le {Ω Z ι V W α : Type*}
+    [Fintype Ω] [Fintype ι] [Fintype V] [Fintype W]
+    {step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V)}
+    {μ : PMF Ω} {G H : Ω → ι → α} {z : Ω → Z}
+    {A : Z → QuantumOracleAlg ι V W} {acc : Z → Finset (ι × V × W)}
+    {hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1} {ε : ℝ≥0}
+    (h : |(∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (G ω)) (acc (z ω))) -
+        (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))| ≤
+        (ε : ℝ)) :
+    Game.advantage (jointQromGame step μ G z A acc hinit)
+      (jointQromGame step μ H z A acc hinit) ≤ ε :=
+  advantage_coinGame_le _ _ _ _ h
+
+/-- Lift pointwise acceptance-probability bounds on `μ.support` directly to
+`Game.advantage (jointQromGame ...) (jointQromGame ...) ≤ pmfExpectNNReal μ b`. -/
+theorem advantage_jointQromGame_le_of_pointwise {Ω Z ι V W α : Type*}
+    [Fintype Ω] [Fintype ι] [Fintype V] [Fintype W]
+    {step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V)}
+    {μ : PMF Ω} {G H : Ω → ι → α} {z : Ω → Z}
+    {A : Z → QuantumOracleAlg ι V W} {acc : Z → Finset (ι × V × W)}
+    {hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1} {b : Ω → ℝ}
+    (h : ∀ ω ∈ μ.support,
+      |measureProb ((A (z ω)).run step (G ω)) (acc (z ω)) -
+        measureProb ((A (z ω)).run step (H ω)) (acc (z ω))| ≤ b ω) :
+    Game.advantage (jointQromGame step μ G z A acc hinit)
+      (jointQromGame step μ H z A acc hinit) ≤
+      pmfExpectNNReal μ b := by
+  refine advantage_jointQromGame_le ?_
+  rw [coe_pmfExpectNNReal μ fun ω hmem => (abs_nonneg _).trans (h ω hmem)]
+  exact abs_sum_toReal_mul_sub_le_of_support μ h
+
 /-- Binding `fixedOracleGame` over a finite distribution `μ` equals `jointQromGame`. -/
 theorem bind_fixedOracleGame_eq_jointQromGame {Ω Z ι V W α : Type*}
     [Fintype Ω] [Fintype ι] [Fintype V] [Fintype W]
@@ -334,13 +430,8 @@ theorem jointQromGame_eq_of_support {Ω Z ι V W α : Type*}
     jointQromGame step μ G z A acc hinit = jointQromGame step μ H z A acc hinit := by
   refine game_ext_of_coe_succProbability ?_
   simp only [jointQromGame, coe_succProbability_coinGame]
-  refine sum_congr rfl fun ω _ => ?_
-  by_cases hmem : ω ∈ μ.support
-  · rw [show G ω = H ω from funext (heq ω hmem)]
-  · have h0 : μ ω = 0 := by
-      rw [PMF.mem_support_iff, not_not] at hmem
-      exact hmem
-    simp only [h0, ENNReal.toReal_zero, zero_mul]
+  exact Cslib.Probability.PMF.sum_toReal_mul_congr_support μ fun ω hmem => by
+    rw [show G ω = H ω from funext (heq ω hmem)]
 
 /-- Reparametrizing the side-information channel of `jointQromGame` through `g : Aux → Aux'`
 yields the exact same `Game`. -/
@@ -557,8 +648,7 @@ noncomputable def qromJointExtractProb [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) : ℝ≥0 :=
-  ⟨∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω),
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (extractProb_nonneg ..)⟩
+  pmfExpectNNReal μ fun ω => extractProb step (A (z ω)) (H ω) (S ω)
 
 /-- Real coercion of `qromJointExtractProb`. -/
 @[simp, scoped grind =]
@@ -567,17 +657,16 @@ theorem coe_qromJointExtractProb [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) :
     (qromJointExtractProb step μ H S z A : ℝ) =
-      ∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω) := by
-  rfl
+      ∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω) :=
+  coe_pmfExpectNNReal μ fun _ _ => extractProb_nonneg ..
 
 /-- For subnormalized initial states on `μ.support`, `qromJointExtractProb` is at most `1`. -/
 theorem qromJointExtractProb_le_one [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1) :
-    qromJointExtractProb step μ H S z A ≤ 1 := by
-  rw [← NNReal.coe_le_coe, NNReal.coe_one, coe_qromJointExtractProb]
-  exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω hmem =>
+    qromJointExtractProb step μ H S z A ≤ 1 :=
+  pmfExpectNNReal_le_of_support μ fun ω hmem =>
     NNReal.coe_le_one.mpr (qromExtractProb_le_one step (A (z ω)) (hinit ω hmem) (H ω) (S ω))
 
 /-- **Deterministic standard O2H game hop (`[AHU2019]`)**:
@@ -590,11 +679,10 @@ theorem advantage_o2h_deterministic
     (acc : Finset (ι × V × W)) :
     Game.advantage (fixedOracleGame step A hinit G acc)
       (fixedOracleGame step A hinit H acc) ≤
-      2 * (A.queries : ℝ≥0) * NNReal.sqrt (qromExtractProb step A H S) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [stateQromGame, coe_succProbability_coinGame, NNReal.coe_mul, NNReal.coe_ofNat,
-    NNReal.coe_natCast, Real.coe_sqrt, coe_qromExtractProb] using
-    o2h_deterministic_prob step A hinit hagree acc
+      2 * (A.queries : ℝ≥0) * NNReal.sqrt (qromExtractProb step A H S) :=
+  advantage_fixedOracleGame_le (by
+    simpa only [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt,
+      coe_qromExtractProb] using o2h_deterministic_prob step A hinit hagree acc)
 
 /-- **General probabilistic standard O2H game hop (`[AHU2019]`, linear form)**:
 for any joint distribution `μ : PMF Ω` with `G ω = H ω` outside `S ω` and `(A (z ω)).queries ≤ q`,
@@ -608,11 +696,10 @@ theorem advantage_o2h_standard [Fintype Ω]
     (hagree : ∀ ω ∈ μ.support, ∀ i ∉ S ω, G ω i = H ω i) :
     Game.advantage (jointQromGame step μ G z A acc hinit)
       (jointQromGame step μ H z A acc hinit) ≤
-      2 * (q : ℝ≥0) * NNReal.sqrt (qromJointExtractProb step μ H S z A) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [jointQromGame, coe_succProbability_coinGame, NNReal.coe_mul, NNReal.coe_ofNat,
-    NNReal.coe_natCast, Real.coe_sqrt, coe_qromJointExtractProb] using
-    o2h_standard step μ G H S z A acc q hq hinit hagree
+      2 * (q : ℝ≥0) * NNReal.sqrt (qromJointExtractProb step μ H S z A) :=
+  advantage_jointQromGame_le (by
+    simpa only [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt,
+      coe_qromJointExtractProb] using o2h_standard step μ G H S z A acc q hq hinit hagree)
 
 /-- **General probabilistic standard O2H game hop (`[AHU2019]`, outer square-root form)**:
 `nnDist (√(Game.succProbability G_G)) (√(Game.succProbability G_H)) ≤
@@ -645,11 +732,10 @@ theorem advantage_o2h_multi_target_hiding [Fintype Ω]
     (acc : Finset (ι × V × W)) :
     Game.advantage (randOracleGame step A hinit ν G acc)
       (fixedOracleGame step A hinit H acc) ≤
-      2 * (A.queries : ℝ≥0) * NNReal.sqrt δ := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [jointQromGame, stateQromGame, coe_succProbability_coinGame,
-    NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
-    o2h_multi_target_hiding step A hinit H ν G S hagree hmarg acc
+      2 * (A.queries : ℝ≥0) * NNReal.sqrt δ :=
+  advantage_coinGame_le _ _ _ _ (by
+    simpa only [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
+      o2h_multi_target_hiding step A hinit H ν G S hagree hmarg acc)
 
 /-- **Single-target uniform O2H hiding game hop (`[AHU2019]`)**:
 reprogramming `H` at a uniformly random point `x : ι` shifts any subnormalized `q`-query algorithm
@@ -662,12 +748,11 @@ theorem advantage_o2h_single_target_hiding [Nonempty ι]
       (randOracleGame step A hinit (PMF.uniformOfFintype ι)
         (fun x => Function.update H x (v x)) acc)
       (fixedOracleGame step A hinit H acc) ≤
-      2 * (A.queries : ℝ≥0) / NNReal.sqrt (Fintype.card ι) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [jointQromGame, stateQromGame, coe_succProbability_coinGame,
-    PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
-    o2h_single_target_hiding step A hinit H v acc
+      2 * (A.queries : ℝ≥0) / NNReal.sqrt (Fintype.card ι) :=
+  advantage_coinGame_le _ _ _ _ (by
+    simpa only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
+      o2h_single_target_hiding step A hinit H v acc)
 
 omit [DecidableEq ι] in
 /-- **Salted multi-target O2H hiding game hop (`[AHU2019]`, zero `√τ` loss)**:
@@ -684,12 +769,11 @@ theorem advantage_o2h_salted_embedded_hiding {τ : ℕ} {ι₀ : Type*} [Fintype
     Game.advantage
       (randOracleGame step A hinit (PMF.uniformOfFintype (Fin τ → ι₀)) G acc)
       (fixedOracleGame step A hinit H acc) ≤
-      2 * (A.queries : ℝ≥0) / NNReal.sqrt (Fintype.card ι₀) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [jointQromGame, stateQromGame, coe_succProbability_coinGame,
-    PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
-    o2h_salted_embedded_hiding emb step A hinit H G hagree acc
+      2 * (A.queries : ℝ≥0) / NNReal.sqrt (Fintype.card ι₀) :=
+  advantage_coinGame_le _ _ _ _ (by
+    simpa only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
+      o2h_salted_embedded_hiding emb step A hinit H G hagree acc)
 
 /-- **Uniform shared-RO salted output-hiding game hop (`[AHU2019]`)**:
 replacing `τ` salted random-oracle outputs `H (emb (j, s j))` by fresh independent uniform values
@@ -706,11 +790,10 @@ theorem advantage_o2h_salted_ro_output_hiding {τ : ℕ} {ι₀ : Type*}
     Game.advantage
       (saltedRORealGame emb step A acc hinit)
       (saltedROIdealGame step A acc hinit) ≤
-      2 * (q : ℝ≥0) / NNReal.sqrt (Fintype.card ι₀) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [saltedRORealGame, saltedROIdealGame, coe_succProbability_coinGame,
-    NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, Real.coe_sqrt] using
-    o2h_salted_ro_output_hiding emb step A acc q hq hinit
+      2 * (q : ℝ≥0) / NNReal.sqrt (Fintype.card ι₀) :=
+  advantage_coinGame_le _ _ _ _ (by
+    simpa only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast,
+      Real.coe_sqrt] using o2h_salted_ro_output_hiding emb step A acc q hq hinit)
 
 end O2HHops
 
@@ -758,8 +841,7 @@ noncomputable def qromJointFindProb [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) : ℝ≥0 :=
-  ⟨∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω),
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (semiClassicalFindProb_nonneg ..)⟩
+  pmfExpectNNReal μ fun ω => semiClassicalFindProb step (A (z ω)) (H ω) (S ω)
 
 /-- Real coercion of `qromJointFindProb`. -/
 @[simp, scoped grind =]
@@ -768,17 +850,16 @@ theorem coe_qromJointFindProb [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) :
     (qromJointFindProb step μ H S z A : ℝ) =
-      ∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω) := by
-  rfl
+      ∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω) :=
+  coe_pmfExpectNNReal μ fun _ _ => semiClassicalFindProb_nonneg ..
 
 /-- For subnormalized initial states on `μ.support`, `qromJointFindProb` is at most `1`. -/
 theorem qromJointFindProb_le_one [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1) :
-    qromJointFindProb step μ H S z A ≤ 1 := by
-  rw [← NNReal.coe_le_coe, NNReal.coe_one, coe_qromJointFindProb]
-  exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω hmem =>
+    qromJointFindProb step μ H S z A ≤ 1 :=
+  pmfExpectNNReal_le_of_support μ fun ω hmem =>
     NNReal.coe_le_one.mpr (qromFindProb_le_one step (A (z ω)) (hinit ω hmem) (H ω) (S ω))
 
 /-- **Deterministic semi-classical O2H game hop (`[AHU2019]`)**:
@@ -790,11 +871,10 @@ theorem advantage_o2h_semiclassical
     (acc : Finset (ι × V × W)) :
     Game.advantage (fixedOracleGame step A hinit G acc)
       (fixedOracleGame step A hinit H acc) ≤
-      2 * NNReal.sqrt ((A.queries : ℝ≥0) * qromFindProb step A H S) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [stateQromGame, coe_succProbability_coinGame, NNReal.coe_mul, NNReal.coe_ofNat,
-    Real.coe_sqrt, NNReal.coe_natCast, coe_qromFindProb] using
-    o2h_semiclassical_prob step A hinit hagree acc
+      2 * NNReal.sqrt ((A.queries : ℝ≥0) * qromFindProb step A H S) :=
+  advantage_fixedOracleGame_le (by
+    simpa only [NNReal.coe_mul, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_natCast,
+      coe_qromFindProb] using o2h_semiclassical_prob step A hinit hagree acc)
 
 /-- **Probabilistic semi-classical O2H game hop (`[AHU2019]`)**:
 `Game.advantage G_G G_H ≤ 2 * √(q * qromJointFindProb step μ H S z A)`. -/
@@ -807,11 +887,11 @@ theorem advantage_o2h_semiclassical_standard [Fintype Ω]
     (hagree : ∀ ω ∈ μ.support, ∀ i ∉ S ω, G ω i = H ω i) :
     Game.advantage (jointQromGame step μ G z A acc hinit)
       (jointQromGame step μ H z A acc hinit) ≤
-      2 * NNReal.sqrt ((q : ℝ≥0) * qromJointFindProb step μ H S z A) := by
-  rw [advantage_le_iff_abs_sub_le]
-  simpa only [jointQromGame, coe_succProbability_coinGame, NNReal.coe_mul, NNReal.coe_ofNat,
-    Real.coe_sqrt, NNReal.coe_natCast, coe_qromJointFindProb] using
-    o2h_semiclassical_standard step μ G H S z A acc q hq hinit hagree
+      2 * NNReal.sqrt ((q : ℝ≥0) * qromJointFindProb step μ H S z A) :=
+  advantage_jointQromGame_le (by
+    simpa only [NNReal.coe_mul, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_natCast,
+      coe_qromJointFindProb] using
+      o2h_semiclassical_standard step μ G H S z A acc q hq hinit hagree)
 
 /-- **Probabilistic semi-classical O2H game hop (`[AHU2019]`, outer square-root form)**:
 `nnDist (√(Game.succProbability G_G)) (√(Game.succProbability G_H)) ≤
@@ -1062,12 +1142,8 @@ private example :
         (fixedOracleGame addStep A_zero (by simp [A_zero]) (fun _ => 1) {(0, 1, ())}) = 0 := by
   intro A₀ A_zero
   refine ⟨?_, ?_⟩
-  · have hEq : fixedOracleGame addStep A₀ (norm_ket _).le (fun _ => (0 : ZMod 2)) {(0, 0, ())} =
-        fixedOracleGame addStep A₀ (norm_ket _).le (fun _ => (1 : ZMod 2)) {(0, 0, ())} := by
-      refine game_ext_of_coe_succProbability ?_
-      simp only [succProbability_stateQromGame, QuantumOracleAlg.run, QuantumOracleAlg.runAt,
-        runValue, A₀]
-    rw [hEq, Game.advantage_self]
+  · rw [fixedOracleGame_eq_of_queries_zero addStep A₀ (norm_ket _).le rfl (fun _ => (0 : ZMod 2))
+        (fun _ => (1 : ZMod 2)) {(0, 0, ())}, Game.advantage_self]
   · apply NNReal.coe_injective
     have hrun : A_zero.run addStep (fun _ => (1 : ZMod 2)) = 0 :=
       norm_eq_zero.mp ((A_zero.norm_run addStep _).trans (by simp [A_zero]))

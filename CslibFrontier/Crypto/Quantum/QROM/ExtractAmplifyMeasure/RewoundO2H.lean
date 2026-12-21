@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.Core
 public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -122,17 +121,6 @@ private theorem sum_pmf_mul_sqrt_mul_le {Ω : Type*} [Fintype Ω] (μ : PMF Ω)
   simpa only [Cslib.Probability.PMF.inner, Cslib.Probability.PMF.l2Norm,
     Cslib.Probability.PMF.expect, Real.sqrt_mul (hf _), Real.sq_sqrt (hf _),
     Real.sq_sqrt (hg _)] using hcs
-
-private theorem abs_expect_sub_le_of_support {Ω : Type*} [Fintype Ω]
-    (μ : PMF Ω) (f g bound : Ω → ℝ)
-    (h : ∀ ω ∈ μ.support, |f ω - g ω| ≤ bound ω) :
-    |(∑ ω : Ω, (μ ω).toReal * f ω) - (∑ ω : Ω, (μ ω).toReal * g ω)| ≤
-      ∑ ω : Ω, (μ ω).toReal * bound ω := by
-  change |Cslib.Probability.PMF.expect μ f - Cslib.Probability.PMF.expect μ g| ≤ _
-  rw [← Cslib.Probability.PMF.expect_sub, Cslib.Probability.PMF.expect]
-  exact ((abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun _ _ => by
-    rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg])).trans
-    (Cslib.Probability.PMF.sum_toReal_mul_mono_support μ h)
 
 end Helpers
 
@@ -343,50 +331,23 @@ theorem rewound_mrm_o2h_bilinear [Fintype Ω]
           Real.sqrt ((∑ ω : Ω, (μ ω).toReal *
             mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω)) *
             (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω)))) := by
-  have hpt : ∀ ω ∈ μ.support,
-      |measureProb ((A (z ω)).run step (G ω)) (acc (z ω)) -
-        measureProb ((A (z ω)).run step (H ω)) (acc (z ω))| ≤
-        2 * (q : ℝ) *
-          (Real.sqrt (mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) *
-              extractProb step (A (z ω)) (G ω) (S ω)) +
-            Real.sqrt (mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) *
-              extractProb step (A (z ω)) (H ω) (S ω))) := fun ω hmem => by
-    have hqR : ((A (z ω)).queries : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr (hq ω hmem)
-    exact (rewound_mrm_o2h_bilinear_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω))).trans
-      (by gcongr)
-  have hcs1 := sum_pmf_mul_sqrt_mul_le μ
-    (fun ω => mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω))
-    (fun ω => extractProb step (A (z ω)) (G ω) (S ω))
-    (fun _ => mrmBranchExtractProb_nonneg ..) (fun _ => extractProb_nonneg ..)
-  have hcs2 := sum_pmf_mul_sqrt_mul_le μ
-    (fun ω => mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω))
-    (fun ω => extractProb step (A (z ω)) (H ω) (S ω))
-    (fun _ => mrmBranchExtractProb_nonneg ..) (fun _ => extractProb_nonneg ..)
-  have hnn1 : 0 ≤ ∑ ω : Ω, (μ ω).toReal *
-      mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) :=
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (mrmBranchExtractProb_nonneg ..)
-  have hnn2 : 0 ≤ ∑ ω : Ω, (μ ω).toReal *
-      mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) :=
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (mrmBranchExtractProb_nonneg ..)
-  rw [← Real.sqrt_mul hnn1] at hcs1
-  rw [← Real.sqrt_mul hnn2] at hcs2
-  refine (abs_expect_sub_le_of_support μ _ _ _ hpt).trans ?_
-  have hrw :
-      ∑ ω : Ω, (μ ω).toReal * (2 * (q : ℝ) *
-          (Real.sqrt (mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) *
-              extractProb step (A (z ω)) (G ω) (S ω)) +
-            Real.sqrt (mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) *
-              extractProb step (A (z ω)) (H ω) (S ω)))) =
-        2 * (q : ℝ) *
-          ((∑ ω : Ω, (μ ω).toReal * Real.sqrt
-              (mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) *
-                extractProb step (A (z ω)) (G ω) (S ω))) +
-            (∑ ω : Ω, (μ ω).toReal * Real.sqrt
-              (mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) *
-                extractProb step (A (z ω)) (H ω) (S ω)))) := by
-    simp only [mul_left_comm (μ _).toReal (2 * (q : ℝ)), ← mul_sum, mul_add, sum_add_distrib]
-  rw [hrw]
-  exact mul_le_mul_of_nonneg_left (add_le_add hcs1 hcs2) (by positivity)
+  refine (abs_sum_toReal_mul_sub_le_of_support μ fun ω hmem =>
+    (rewound_mrm_o2h_bilinear_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω))).trans
+      (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hq ω hmem)) zero_le_two)
+        (add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)))).trans ?_
+  conv_lhs =>
+    simp only [mul_left_comm (μ _).toReal (2 * (q : ℝ)), mul_add, sum_add_distrib, ← mul_sum]
+    rw [← mul_add]
+  gcongr
+  · rw [Real.sqrt_mul (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
+      (mrmBranchExtractProb_nonneg ..))]
+    exact sum_pmf_mul_sqrt_mul_le μ _ _ (fun _ => mrmBranchExtractProb_nonneg ..)
+      (fun _ => extractProb_nonneg ..)
+  · rw [Real.sqrt_mul (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
+      (mrmBranchExtractProb_nonneg ..))]
+    exact sum_pmf_mul_sqrt_mul_le μ _ _ (fun _ => mrmBranchExtractProb_nonneg ..)
+      (fun _ => extractProb_nonneg ..)
 
 /-- **Probabilistic Linear Rewound MRM-O2H**:
 `|E[P_G] - E[P_H]| ≤ q * (E[ε_MRM^H] + E[ε_O2H^G] + E[ε_MRM^G] + E[ε_O2H^H])`. -/
@@ -403,20 +364,13 @@ theorem rewound_mrm_o2h_linear [Fintype Ω]
           (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (G ω) (S ω)) +
           (∑ ω : Ω, (μ ω).toReal * mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω)) +
           (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω))) := by
-  have h1 := rewound_mrm_o2h_bilinear step μ G H S z A acc q hq hagree
-  have hnn (f : Ω → ℝ) (hf : ∀ ω, 0 ≤ f ω) : 0 ≤ ∑ ω : Ω, (μ ω).toReal * f ω :=
-    sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hf ω)
-  have ha1 := two_mul_sqrt_mul_le_add
-    (hnn (fun ω => mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω))
-      fun _ => mrmBranchExtractProb_nonneg ..)
-    (hnn (fun ω => extractProb step (A (z ω)) (G ω) (S ω)) fun _ => extractProb_nonneg ..)
-  have ha2 := two_mul_sqrt_mul_le_add
-    (hnn (fun ω => mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω))
-      fun _ => mrmBranchExtractProb_nonneg ..)
-    (hnn (fun ω => extractProb step (A (z ω)) (H ω) (S ω)) fun _ => extractProb_nonneg ..)
-  rw [← Real.sqrt_mul (hnn _ fun _ => mrmBranchExtractProb_nonneg ..)] at ha1 ha2
-  have hq0 : (0 : ℝ) ≤ q := Nat.cast_nonneg q
-  nlinarith
+  refine (abs_sum_toReal_mul_sub_le_of_support μ fun ω hmem =>
+    (rewound_mrm_o2h_linear_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω))).trans
+      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hq ω hmem))
+        (add_nonneg (add_nonneg (add_nonneg (mrmBranchExtractProb_nonneg ..)
+          (extractProb_nonneg ..)) (mrmBranchExtractProb_nonneg ..))
+          (extractProb_nonneg ..)))).trans_eq ?_
+  simp only [mul_left_comm (μ _).toReal (q : ℝ), ← mul_sum, mul_add, sum_add_distrib]
 
 end RewoundMRM
 
@@ -570,31 +524,17 @@ theorem rewound_punctured_o2h_bilinear [Fintype Ω]
           Real.sqrt (mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω))) := by
       positivity
     nlinarith
-  have hcs1 := sum_pmf_mul_sqrt_mul_le μ
-    (fun ω => semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-    (fun ω => mrmTotalExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω))
-    (fun _ => semiClassicalFindProb_nonneg ..) (fun _ => mrmTotalExtractProb_nonneg ..)
-  have hcs2 := sum_pmf_mul_sqrt_mul_le μ
-    (fun ω => semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-    (fun ω => mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω))
-    (fun _ => semiClassicalFindProb_nonneg ..) (fun _ => mrmTotalExtractProb_nonneg ..)
+  refine (abs_sum_toReal_mul_sub_le_of_support μ hpt).trans ?_
+  conv_lhs =>
+    simp only [mul_left_comm (μ _).toReal (2 * Real.sqrt (q : ℝ)), mul_add, sum_add_distrib,
+      ← mul_sum]
+    rw [← mul_add]
   rw [Real.sqrt_mul (Nat.cast_nonneg q)]
-  refine (abs_expect_sub_le_of_support μ _ _ _ hpt).trans ?_
-  have hrw :
-      ∑ ω : Ω, (μ ω).toReal * (2 * Real.sqrt (q : ℝ) *
-          (Real.sqrt (semiClassicalFindProb step (A (z ω)) (H ω) (S ω) *
-              mrmTotalExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω)) +
-            Real.sqrt (semiClassicalFindProb step (A (z ω)) (H ω) (S ω) *
-              mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω)))) =
-        2 * Real.sqrt (q : ℝ) *
-          ((∑ ω : Ω, (μ ω).toReal * Real.sqrt (semiClassicalFindProb step (A (z ω)) (H ω) (S ω) *
-              mrmTotalExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω))) +
-            (∑ ω : Ω, (μ ω).toReal * Real.sqrt (semiClassicalFindProb step (A (z ω)) (H ω) (S ω) *
-              mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω)))) := by
-    simp only [mul_left_comm (μ _).toReal (2 * Real.sqrt (q : ℝ)), ← mul_sum, mul_add,
-      sum_add_distrib]
-  rw [hrw]
-  exact (mul_le_mul_of_nonneg_left (add_le_add hcs1 hcs2) (by positivity)).trans_eq (by ring)
+  have hcs (F : Ω → ι → α) := sum_pmf_mul_sqrt_mul_le μ
+    (fun ω => semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
+    (fun ω => mrmTotalExtractProb step (A (z ω)) (F ω) (acc (z ω)) (S ω))
+    (fun _ => semiClassicalFindProb_nonneg ..) (fun _ => mrmTotalExtractProb_nonneg ..)
+  exact (mul_le_mul_of_nonneg_left (add_le_add (hcs G) (hcs H)) (by positivity)).trans_eq (by ring)
 
 /-- **Probabilistic Linear Punctured-Rewound `O(√q · ε)` O2H** over any finite joint distribution
 `μ : PMF Ω` with `(A (z ω)).queries ≤ q`. -/
@@ -611,22 +551,14 @@ theorem rewound_punctured_o2h_linear [Fintype Ω]
           (∑ ω : Ω, (μ ω).toReal * mrmTotalExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω)) +
           (∑ ω : Ω, (μ ω).toReal *
             mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω))) := by
-  have h1 := rewound_punctured_o2h_bilinear step μ G H S z A acc q hq hagree
-  rw [Real.sqrt_mul (Nat.cast_nonneg q)] at h1
-  have hnn (f : Ω → ℝ) (hf : ∀ ω, 0 ≤ f ω) : 0 ≤ ∑ ω : Ω, (μ ω).toReal * f ω :=
-    sum_nonneg fun ω _ => mul_nonneg ENNReal.toReal_nonneg (hf ω)
-  have hG := two_mul_sqrt_mul_le_add
-    (hnn (fun ω => semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-      fun _ => semiClassicalFindProb_nonneg ..)
-    (hnn (fun ω => mrmTotalExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω))
-      fun _ => mrmTotalExtractProb_nonneg ..)
-  have hH := two_mul_sqrt_mul_le_add
-    (hnn (fun ω => semiClassicalFindProb step (A (z ω)) (H ω) (S ω))
-      fun _ => semiClassicalFindProb_nonneg ..)
-    (hnn (fun ω => mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω))
-      fun _ => mrmTotalExtractProb_nonneg ..)
-  have hsq : 0 ≤ Real.sqrt (q : ℝ) := Real.sqrt_nonneg _
-  nlinarith
+  refine (abs_sum_toReal_mul_sub_le_of_support μ fun ω hmem =>
+    ((rewound_punctured_o2h_linear_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω))).trans
+      (sub_le_self _ (semiClassicalFindProb_nonneg ..))).trans
+      (mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt (Nat.cast_le.mpr (hq ω hmem)))
+        (add_nonneg (add_nonneg (mul_nonneg zero_le_two (semiClassicalFindProb_nonneg ..))
+          (mrmTotalExtractProb_nonneg ..)) (mrmTotalExtractProb_nonneg ..)))).trans_eq ?_
+  simp only [mul_left_comm (μ _).toReal (Real.sqrt (q : ℝ)), ← mul_sum, mul_add, sum_add_distrib,
+    mul_left_comm (μ _).toReal 2]
 
 end PuncturedRewoundO2H
 
@@ -664,8 +596,7 @@ noncomputable def qromJointMRMProb [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) : ℝ≥0 :=
-  ⟨∑ ω : Ω, (μ ω).toReal * mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω),
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (mrmTotalExtractProb_nonneg ..)⟩
+  pmfExpectNNReal μ fun ω => mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω)
 
 /-- Real coercion of `qromJointMRMProb`. -/
 @[simp, scoped grind =]
@@ -674,8 +605,8 @@ theorem coe_qromJointMRMProb [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) :
     (qromJointMRMProb step μ H S z A acc : ℝ) =
-      ∑ ω : Ω, (μ ω).toReal * mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) := by
-  rfl
+      ∑ ω : Ω, (μ ω).toReal * mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) :=
+  coe_pmfExpectNNReal μ fun _ _ => mrmTotalExtractProb_nonneg ..
 
 /-- For subnormalized initial states on `μ.support`, `qromJointMRMProb ≤ 1`. -/
 theorem qromJointMRMProb_le_one [Fintype Ω]
@@ -683,10 +614,9 @@ theorem qromJointMRMProb_le_one [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W))
     (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1) :
-    qromJointMRMProb step μ H S z A acc ≤ 1 := by
-  rw [← NNReal.coe_le_coe, NNReal.coe_one, coe_qromJointMRMProb]
-  exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω hmem =>
-    NNReal.coe_le_one.mpr (qromMRMProb_le_one step (A (z ω)) (hinit ω hmem) (H ω) (acc (z ω)) (S ω))
+    qromJointMRMProb step μ H S z A acc ≤ 1 :=
+  pmfExpectNNReal_le_of_support μ fun ω hmem =>
+    mrmTotalExtractProb_le_one step (A (z ω)) (hinit ω hmem) (H ω) (acc (z ω)) (S ω)
 
 /-- **Rewound MRM-O2H `Game.advantage` Hop (`O(q · ε)`, no `√ε` loss, no `O_S`)**:
 `Game.advantage G_G G_H ≤ q * (ε_MRM^H + ε_O2H^G + ε_MRM^G + ε_O2H^H)` in `ℝ≥0`. -/
@@ -702,25 +632,11 @@ theorem advantage_rewound_mrm_o2h [Fintype Ω]
       (q : ℝ≥0) *
         (qromJointMRMProb step μ H S z A acc + qromJointExtractProb step μ G S z A +
           qromJointMRMProb step μ G S z A acc + qromJointExtractProb step μ H S z A) := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  simp only [succProbability_jointQromGame,
-    Real.coe_toNNReal _
-      (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (measureProb_nonneg _ _)),
-    NNReal.coe_mul, NNReal.coe_add, NNReal.coe_natCast, coe_qromJointMRMProb,
+  refine advantage_jointQromGame_le ?_
+  simp only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_natCast, coe_qromJointMRMProb,
     coe_qromJointExtractProb]
-  have hlin := rewound_mrm_o2h_linear step μ G H S z A acc q hq hagree
-  have hleH :
-      ∑ ω : Ω, (μ ω).toReal * mrmBranchExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) ≤
-        ∑ ω : Ω, (μ ω).toReal * mrmTotalExtractProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) :=
-    sum_le_sum fun ω _ =>
-      mul_le_mul_of_nonneg_left (mrmBranchExtractProb_le_total ..) ENNReal.toReal_nonneg
-  have hleG :
-      ∑ ω : Ω, (μ ω).toReal * mrmBranchExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) ≤
-        ∑ ω : Ω, (μ ω).toReal * mrmTotalExtractProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) :=
-    sum_le_sum fun ω _ =>
-      mul_le_mul_of_nonneg_left (mrmBranchExtractProb_le_total ..) ENNReal.toReal_nonneg
-  have hq0 : (0 : ℝ) ≤ q := Nat.cast_nonneg q
-  nlinarith
+  refine (rewound_mrm_o2h_linear step μ G H S z A acc q hq hagree).trans ?_
+  gcongr <;> exact mrmBranchExtractProb_le_total ..
 
 /-- **Deterministic Punctured-Rewound `O(√q · ε)` O2H `Game.advantage` Hop**:
 `Game.advantage G_G G_H ≤ √q * (2 * P_find + ε_MRM^G + ε_MRM^H)` in `ℝ≥0`. -/
@@ -734,12 +650,11 @@ theorem advantage_rewound_punctured_o2h_deterministic
       NNReal.sqrt (A.queries : ℝ≥0) *
         (2 * qromFindProb step A H S +
           qromMRMProb step A G acc S + qromMRMProb step A H acc S) := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  simp only [succProbability_stateQromGame, Real.coe_toNNReal _ (measureProb_nonneg _ _),
-    NNReal.coe_mul, NNReal.coe_add, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_natCast,
+  refine advantage_fixedOracleGame_le ?_
+  simp only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_natCast,
     coe_qromFindProb, coe_qromMRMProb]
-  have h := rewound_punctured_o2h_linear_deterministic step A hagree acc
-  linarith [semiClassicalFindProb_nonneg step A H S]
+  linarith [rewound_punctured_o2h_linear_deterministic step A hagree acc,
+    semiClassicalFindProb_nonneg step A H S]
 
 /-- **Probabilistic Punctured-Rewound `O(√q · ε)` O2H `Game.advantage` Hop**:
 `Game.advantage G_G G_H ≤ √q * (2 * E[P_find] + E[ε_MRM^G] + E[ε_MRM^H])` in `ℝ≥0`. -/
@@ -754,14 +669,11 @@ theorem advantage_rewound_punctured_o2h [Fintype Ω]
       (jointQromGame step μ H z A acc hinit) ≤
       NNReal.sqrt (q : ℝ≥0) *
         (2 * qromJointFindProb step μ H S z A +
-          qromJointMRMProb step μ G S z A acc + qromJointMRMProb step μ H S z A acc) := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  simp only [succProbability_jointQromGame,
-    Real.coe_toNNReal _
-      (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (measureProb_nonneg _ _)),
-    NNReal.coe_mul, NNReal.coe_add, NNReal.coe_ofNat, Real.coe_sqrt, NNReal.coe_natCast,
-    coe_qromJointFindProb, coe_qromJointMRMProb]
-  exact rewound_punctured_o2h_linear step μ G H S z A acc q hq hagree
+          qromJointMRMProb step μ G S z A acc + qromJointMRMProb step μ H S z A acc) :=
+  advantage_jointQromGame_le (by
+    simpa only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_ofNat, Real.coe_sqrt,
+      NNReal.coe_natCast, coe_qromJointFindProb, coe_qromJointMRMProb] using
+      rewound_punctured_o2h_linear step μ G H S z A acc q hq hagree)
 
 end GamePlayingBridges
 

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.RewoundO2H
-import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -239,13 +237,9 @@ theorem amplified_punctured_o2h [Fintype Ω]
         8 * (∑ ω : Ω, (μ ω).toReal * amplifiedMRMProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) R) +
         8 * (∑ ω : Ω, (μ ω).toReal *
           amplifiedMRMProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) R) := by
-  rw [← sum_sub_distrib]
-  simp_rw [← mul_sub]
-  refine (((abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun _ _ => by
-    rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg])).trans
-    (Cslib.Probability.PMF.sum_toReal_mul_mono_support μ fun ω hmem =>
-      amplified_punctured_o2h_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω)) hR
-        ((hq ω hmem).trans hRsq))).trans_eq ?_
+  refine (abs_sum_toReal_mul_sub_le_of_support μ fun ω hmem =>
+    amplified_punctured_o2h_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω)) hR
+      ((hq ω hmem).trans hRsq)).trans_eq ?_
   simp only [mul_add, sum_add_distrib, mul_left_comm (μ _).toReal, ← mul_sum]
 
 end AmplifiedPunctured
@@ -341,13 +335,9 @@ theorem amplified_symmetric_o2h [Fintype Ω]
         (∑ ω : Ω, (μ ω).toReal * amplifiedExtractProb step (A (z ω)) (G ω) (S ω) R) +
         (∑ ω : Ω, (μ ω).toReal * amplifiedMRMProb step (A (z ω)) (G ω) (acc (z ω)) (S ω) R) +
         (∑ ω : Ω, (μ ω).toReal * amplifiedExtractProb step (A (z ω)) (H ω) (S ω) R)) := by
-  rw [← sum_sub_distrib]
-  simp_rw [← mul_sub]
-  refine (((abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun _ _ => by
-    rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg])).trans
-    (Cslib.Probability.PMF.sum_toReal_mul_mono_support μ fun ω hmem =>
-      amplified_symmetric_o2h_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω)) hR
-        ((hq ω hmem).trans hRsq))).trans_eq ?_
+  refine (abs_sum_toReal_mul_sub_le_of_support μ fun ω hmem =>
+    amplified_symmetric_o2h_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω)) hR
+      ((hq ω hmem).trans hRsq)).trans_eq ?_
   simp only [mul_left_comm (μ _).toReal 8, ← mul_sum, mul_add, sum_add_distrib]
 
 end AmplifiedSymmetric
@@ -388,8 +378,7 @@ noncomputable def qromJointAmplifiedMRMProb [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (R : ℕ) : ℝ≥0 :=
-  ⟨∑ ω : Ω, (μ ω).toReal * amplifiedMRMProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) R,
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (amplifiedMRMProb_nonneg ..)⟩
+  pmfExpectNNReal μ fun ω => amplifiedMRMProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) R
 
 /-- Real coercion of `qromJointAmplifiedMRMProb`. -/
 @[simp, scoped grind =]
@@ -398,8 +387,8 @@ theorem coe_qromJointAmplifiedMRMProb [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (R : ℕ) :
     (qromJointAmplifiedMRMProb step μ H S z A acc R : ℝ) =
-      ∑ ω : Ω, (μ ω).toReal * amplifiedMRMProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) R := by
-  rfl
+      ∑ ω : Ω, (μ ω).toReal * amplifiedMRMProb step (A (z ω)) (H ω) (acc (z ω)) (S ω) R :=
+  coe_pmfExpectNNReal μ fun _ _ => amplifiedMRMProb_nonneg ..
 
 /-- For subnormalized initial states on `μ.support`, `qromJointAmplifiedMRMProb ≤ 1`. -/
 theorem qromJointAmplifiedMRMProb_le_one [Fintype Ω]
@@ -407,9 +396,8 @@ theorem qromJointAmplifiedMRMProb_le_one [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (R : ℕ)
     (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1) :
-    qromJointAmplifiedMRMProb step μ H S z A acc R ≤ 1 := by
-  rw [← NNReal.coe_le_coe, NNReal.coe_one, coe_qromJointAmplifiedMRMProb]
-  exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω hmem =>
+    qromJointAmplifiedMRMProb step μ H S z A acc R ≤ 1 :=
+  pmfExpectNNReal_le_of_support μ fun ω hmem =>
     amplifiedMRMProb_le_one step (A (z ω)) (hinit ω hmem) (H ω) (acc (z ω)) (S ω) R
 
 /-- Nonnegative expected `R`-round amplified forward O2H extraction probability over `μ`. -/
@@ -417,8 +405,7 @@ noncomputable def qromJointAmplifiedExtractProb [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (R : ℕ) : ℝ≥0 :=
-  ⟨∑ ω : Ω, (μ ω).toReal * amplifiedExtractProb step (A (z ω)) (H ω) (S ω) R,
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (amplifiedExtractProb_nonneg ..)⟩
+  pmfExpectNNReal μ fun ω => amplifiedExtractProb step (A (z ω)) (H ω) (S ω) R
 
 /-- Real coercion of `qromJointAmplifiedExtractProb`. -/
 @[simp, scoped grind =]
@@ -427,8 +414,8 @@ theorem coe_qromJointAmplifiedExtractProb [Fintype Ω]
     (μ : PMF Ω) (H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (R : ℕ) :
     (qromJointAmplifiedExtractProb step μ H S z A R : ℝ) =
-      ∑ ω : Ω, (μ ω).toReal * amplifiedExtractProb step (A (z ω)) (H ω) (S ω) R := by
-  rfl
+      ∑ ω : Ω, (μ ω).toReal * amplifiedExtractProb step (A (z ω)) (H ω) (S ω) R :=
+  coe_pmfExpectNNReal μ fun _ _ => amplifiedExtractProb_nonneg ..
 
 /-- **Deterministic Amplified Punctured-Rewound `Game.advantage` Hop**:
 `Game.advantage G_G G_H ≤ 2 * P_find + 8 * ε_amp,MRM^G + 8 * ε_amp,MRM^H` in `ℝ≥0` at
@@ -442,12 +429,12 @@ theorem advantage_amplified_punctured_o2h_deterministic
       (fixedOracleGame step A hinit H acc) ≤
       2 * qromFindProb step A H S +
         8 * qromAmplifiedMRMProb step A G acc S (ampO2HRounds A.queries) +
-        8 * qromAmplifiedMRMProb step A H acc S (ampO2HRounds A.queries) := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  simp only [succProbability_stateQromGame, Real.coe_toNNReal _ (measureProb_nonneg _ _),
-    NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, coe_qromFindProb, coe_qromAmplifiedMRMProb]
-  exact amplified_punctured_o2h_deterministic step A hagree acc
-    (one_le_ampO2HRounds A.queries) (le_ampO2HRounds_sq A.queries)
+        8 * qromAmplifiedMRMProb step A H acc S (ampO2HRounds A.queries) :=
+  advantage_fixedOracleGame_le (by
+    simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, coe_qromFindProb,
+      coe_qromAmplifiedMRMProb] using
+      amplified_punctured_o2h_deterministic step A hagree acc
+        (one_le_ampO2HRounds A.queries) (le_ampO2HRounds_sq A.queries))
 
 /-- **Probabilistic Amplified Punctured-Rewound `Game.advantage` Hop**:
 for any finite joint distribution `μ : PMF Ω` with `(A (z ω)).queries ≤ q`,
@@ -465,14 +452,13 @@ theorem advantage_amplified_punctured_o2h [Fintype Ω]
       2 * qromJointFindProb step μ H S z A +
         8 * qromJointAmplifiedMRMProb step μ G S z A acc (ampO2HRounds q) +
         8 * qromJointAmplifiedMRMProb step μ H S z A acc (ampO2HRounds q) := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  simp only [succProbability_jointQromGame,
-    Real.coe_toNNReal _
-      (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (measureProb_nonneg _ _)),
+  refine (advantage_jointQromGame_le_of_pointwise fun ω hmem =>
+    amplified_punctured_o2h_deterministic step (A (z ω)) (hagree ω hmem) (acc (z ω))
+      (one_le_ampO2HRounds q) ((hq ω hmem).trans (le_ampO2HRounds_sq q))).trans
+    ((pmfExpectNNReal_le_iff μ _).mpr ?_)
+  simp only [mul_add, sum_add_distrib, mul_left_comm (μ _).toReal, ← mul_sum,
     NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, coe_qromJointFindProb,
-    coe_qromJointAmplifiedMRMProb]
-  exact amplified_punctured_o2h step μ G H S z A acc q (ampO2HRounds q) hq hagree
-    (one_le_ampO2HRounds q) (le_ampO2HRounds_sq q)
+    coe_qromJointAmplifiedMRMProb, le_rfl]
 
 /-- **Probabilistic Symmetric Amplified `Game.advantage` Hop**:
 `Game.advantage G_G G_H ≤ 8 * (E[ε_amp,MRM^H] + E[ε_amp,O2H^G] + E[ε_amp,MRM^G] + E[ε_amp,O2H^H])`
@@ -490,15 +476,12 @@ theorem advantage_amplified_symmetric_o2h [Fintype Ω]
       8 * (qromJointAmplifiedMRMProb step μ H S z A acc (ampO2HRounds q) +
         qromJointAmplifiedExtractProb step μ G S z A (ampO2HRounds q) +
         qromJointAmplifiedMRMProb step μ G S z A acc (ampO2HRounds q) +
-        qromJointAmplifiedExtractProb step μ H S z A (ampO2HRounds q)) := by
-  rw [← NNReal.coe_le_coe, Game.coe_advantage]
-  simp only [succProbability_jointQromGame,
-    Real.coe_toNNReal _
-      (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (measureProb_nonneg _ _)),
-    NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, coe_qromJointAmplifiedMRMProb,
-    coe_qromJointAmplifiedExtractProb]
-  exact amplified_symmetric_o2h step μ G H S z A acc q (ampO2HRounds q) hq hagree
-    (one_le_ampO2HRounds q) (le_ampO2HRounds_sq q)
+        qromJointAmplifiedExtractProb step μ H S z A (ampO2HRounds q)) :=
+  advantage_jointQromGame_le (by
+    simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, coe_qromJointAmplifiedMRMProb,
+      coe_qromJointAmplifiedExtractProb] using
+      amplified_symmetric_o2h step μ G H S z A acc q (ampO2HRounds q) hq hagree
+        (one_le_ampO2HRounds q) (le_ampO2HRounds_sq q))
 
 end GamePlayingBridges
 
