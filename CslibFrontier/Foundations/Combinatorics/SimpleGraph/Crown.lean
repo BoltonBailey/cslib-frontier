@@ -87,6 +87,8 @@ needs a polynomial-time maximum matching or Kőnig cover in the machine model.
 * `Cslib.ForMathlib.SimpleGraph.card_le_two_mul_card_of_forall_isCrown_eq_empty`,
   `Cslib.ForMathlib.SimpleGraph.exists_isCrown_forall_card_compl_le`: the `2k` bound for crown-free
   residuals.
+* `Cslib.ForMathlib.SimpleGraph.exists_isVertexCover_isMatchingInto`: from an independent vertex
+  cover of a finite graph, a finite vertex cover matched into a disjoint partner set.
 
 ## References
 
@@ -177,6 +179,20 @@ theorem disjoint (h : IsCrown G C H) : Disjoint H C :=
   Finset.disjoint_left.2 fun v hvH hvC =>
     ((h.mem_head_iff v).1 hvH).elim fun _ ⟨hc, hcv⟩ => h.isIndepSet hc hvC hcv.ne hcv
 
+/-- Lifting a vertex cover `S'` of the residual graph `G - (C ∪ H)` by adjoining the head `H`
+gives a vertex cover of `G`. -/
+private theorem isVertexCover_image_union_head (h : IsCrown G C H)
+    {S' : Set ↥((↑C ∪ ↑H : Set V)ᶜ)}
+    (hS' : (G.induce (↑C ∪ ↑H : Set V)ᶜ).IsVertexCover S') :
+    G.IsVertexCover (((↑) : ↥((↑C ∪ ↑H : Set V)ᶜ) → V) '' S' ∪ ↑H) := fun u v huv => by
+  by_cases huH : u ∈ H
+  · exact Or.inl (Or.inr huH)
+  · by_cases hvH : v ∈ H
+    · exact Or.inr (Or.inr hvH)
+    · exact (hS' (v := ⟨u, not_or.2 ⟨fun huC => hvH ((h.mem_head_iff v).2 ⟨u, huC, huv⟩), huH⟩⟩)
+        (w := ⟨v, not_or.2 ⟨fun hvC => huH ((h.mem_head_iff u).2 ⟨v, hvC, huv.symm⟩), hvH⟩⟩)
+        huv).imp (fun h' => Or.inl ⟨_, h', rfl⟩) (fun h' => Or.inl ⟨_, h', rfl⟩)
+
 /-- **Crown reduction**: removing a crown `(C, H)` decreases the vertex cover number by `|H|`.
 Some minimum vertex cover contains `H` and avoids `C`. -/
 theorem vertexCoverNum_eq (h : IsCrown G C H) :
@@ -186,16 +202,9 @@ theorem vertexCoverNum_eq (h : IsCrown G C H) :
   obtain ⟨m, hm⟩ := h.exists_isMatchingInto
   apply le_antisymm
   · obtain ⟨S', hcard, hS'⟩ := (G.induce R).vertexCoverNum_exists
-    have hcov : G.IsVertexCover (((↑) : R → V) '' S' ∪ ↑H) := fun u v huv => by
-      by_cases huH : u ∈ H
-      · exact Or.inl (Or.inr huH)
-      · by_cases hvH : v ∈ H
-        · exact Or.inr (Or.inr hvH)
-        · exact (hS' (v := ⟨u, not_or.2 ⟨fun huC => hvH ((h.mem_head_iff v).2 ⟨u, huC, huv⟩), huH⟩⟩)
-            (w := ⟨v, not_or.2 ⟨fun hvC => huH ((h.mem_head_iff u).2 ⟨v, hvC, huv.symm⟩), hvH⟩⟩)
-            huv).imp (fun h' => Or.inl ⟨_, h', rfl⟩) (fun h' => Or.inl ⟨_, h', rfl⟩)
-    exact hcov.vertexCoverNum_le.trans <| (Set.encard_union_le _ _).trans_eq <| by
-      rw [Subtype.val_injective.encard_image, hcard, Set.encard_coe_eq_coe_finsetCard]
+    exact (h.isVertexCover_image_union_head hS').vertexCoverNum_le.trans <|
+      (Set.encard_union_le _ _).trans_eq <| by
+        rw [Subtype.val_injective.encard_image, hcard, Set.encard_coe_eq_coe_finsetCard]
   · obtain ⟨S, hcard, hS⟩ := G.vertexCoverNum_exists
     have h₁ : (G.induce R).vertexCoverNum ≤ (S ∩ R).encard := by
       simpa [← Subtype.val_injective.encard_image, Set.inter_comm] using
@@ -470,6 +479,28 @@ theorem exists_isMatchingInto_or_exists_isCrown_of_forall_exists_adj
   (exists_isMatchingInto_or_exists_isCrown (G := G) hk).imp_right fun ⟨C, H, hC, hCH⟩ =>
     ⟨C, H, hC, hCH.head_nonempty hC fun c _ => hadj c, hCH⟩
 
+omit [Fintype V] in
+/-- Lifting a disjoint matching `(A', B', m')` in the residual graph `G - (C ∪ H)` and combining it
+with the crown's matching of `H` into `C` gives a disjoint matching of `H ∪ A'` into `C ∪ B'` in
+`G`. -/
+private theorem IsCrown.exists_union_map_isMatchingInto [DecidableEq V] {C H : Finset V}
+    (hCH : IsCrown G C H) {A' B' : Finset ↥((↑C ∪ ↑H : Set V)ᶜ)}
+    {m' : ↥((↑C ∪ ↑H : Set V)ᶜ) → ↥((↑C ∪ ↑H : Set V)ᶜ)}
+    (hAB' : Disjoint A' B') (hm' : IsMatchingInto (G.induce (↑C ∪ ↑H : Set V)ᶜ) A' B' m') :
+    ∃ m, Disjoint (H ∪ A'.map (Function.Embedding.subtype _))
+        (C ∪ B'.map (Function.Embedding.subtype _)) ∧
+      IsMatchingInto G (H ∪ A'.map (Function.Embedding.subtype _))
+        (C ∪ B'.map (Function.Embedding.subtype _)) m := by
+  obtain ⟨mH, hmH⟩ := hCH.exists_isMatchingInto
+  obtain ⟨m₁, hm₁⟩ := hm'.map_subtype
+  obtain ⟨m, hm⟩ := hmH.union hm₁
+    (Finset.disjoint_left.2 fun _ hvC hv => (mem_map_subtype_compl hv).1 hvC)
+  refine ⟨m, ?_, hm⟩
+  simp only [Finset.disjoint_union_left, Finset.disjoint_union_right, Finset.disjoint_map]
+  exact ⟨⟨hCH.disjoint,
+      Finset.disjoint_left.2 fun _ hv hvC => (mem_map_subtype_compl hv).1 hvC⟩,
+    Finset.disjoint_left.2 fun _ hvH hv => (mem_map_subtype_compl hv).2 hvH, hAB'⟩
+
 /-- **The `3k` kernel for vertex cover** [CyganEtAl2015, Section 2.3], existence form: `G` has a
 matching of more than `k` edges, so no vertex cover of at most `k` vertices, or a crown `(C, H)`
 with `|H| ≤ k` whose residual graph `G - (C ∪ H)` has at most `3 (k - |H|)` vertices. By
@@ -488,15 +519,10 @@ theorem exists_isMatchingInto_or_exists_isCrown_card_compl_le [DecidableEq V] (k
   rcases exists_isMatchingInto_or_exists_isCrown (G := G.induce (↑C ∪ ↑H : Set V)ᶜ)
       (k := k - H.card) (card_compl_union_eq C H ▸ not_le.1 hR) with
     ⟨A', B', m', hAB', hm', hk'⟩ | ⟨C', H', hC', hCH'⟩
-  · obtain ⟨m'', hm''⟩ := hm'.map_subtype
-    obtain ⟨M, hM⟩ := hm.union hm''
-      (Finset.disjoint_left.2 fun _ hvC hv => (mem_map_subtype_compl hv).1 hvC)
+  · obtain ⟨M, hdisj, hM⟩ := hCH.exists_union_map_isMatchingInto hAB' hm'
     have hHA : Disjoint H (A'.map (Function.Embedding.subtype _)) :=
       Finset.disjoint_left.2 fun _ hvH hv => (mem_map_subtype_compl hv).2 hvH
-    refine Or.inl ⟨_, _, M, ?_, hM, by finset_card⟩
-    simp only [Finset.disjoint_union_left, Finset.disjoint_union_right, Finset.disjoint_map]
-    exact ⟨⟨hCH.disjoint, Finset.disjoint_left.2 fun _ hv hvC => (mem_map_subtype_compl hv).1 hvC⟩,
-      Finset.disjoint_left.2 fun _ hvH hv => (mem_map_subtype_compl hv).2 hvH, hAB'⟩
+    exact Or.inl ⟨_, _, M, hdisj, hM, by finset_card⟩
   · exact absurd (hfree C' H' hCH') hC'.ne_empty
 
 /-- **The `2k` bound**: some crown `(C, H)` leaves a residual graph `G - (C ∪ H)` of at most
@@ -516,6 +542,45 @@ theorem exists_isCrown_forall_card_compl_le [DecidableEq V] :
     exact_mod_cast show (S.toFinset.card : ℕ∞) ≤ (k - H.card : ℕ) by
       simpa [← Set.encard_coe_eq_coe_finsetCard, hS] using hk'
   exact ⟨hHk, by omega⟩
+
+omit [Fintype V] in
+/-- If a finite graph `G` has an independent vertex cover `L : Set V` (a bipartition `(L, Lᶜ)`),
+then `G` has a finite vertex cover `Cov` and a disjoint set `Pat` with a matching of `Cov` into
+`Pat`.
+
+Proved by taking a maximal crown `(C, H)` and applying Hall's dichotomy to the induced bipartition
+on the crown-free residual `G - (C ∪ H)`. -/
+theorem exists_isVertexCover_isMatchingInto [Finite V]
+    {L : Set V} (hLind : G.IsIndepSet L)
+    (hLvc : G.IsVertexCover L) :
+    ∃ (Cov Pat : Finset V) (m : V → V), G.IsVertexCover (Cov : Set V) ∧ Disjoint Cov Pat ∧
+      IsMatchingInto G Cov Pat m := by
+  classical
+  cases nonempty_fintype V
+  obtain ⟨C, H, hCH, hfree⟩ := exists_isCrown_forall_isCrown_eq_empty (G := G)
+  set R : Set V := (↑C ∪ ↑H : Set V)ᶜ
+  set G' := G.induce R
+  let L' : Finset R := Finset.univ.filter fun v => v.val ∈ L
+  have hL'_ind : G'.IsIndepSet (L' : Set R) := fun u hu v hv huv hadj =>
+    hLind (Finset.mem_filter.mp hu).2 (Finset.mem_filter.mp hv).2 (Subtype.coe_ne_coe.mpr huv) hadj
+  have hL'_vc : G'.IsVertexCover (L' : Set R) := fun u v huv =>
+    (hLvc huv).imp (fun hu => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu⟩)
+      (fun hv => Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩)
+  obtain ⟨m', hm'⟩ : ∃ m', IsMatchingInto G' L' L'ᶜ m' :=
+    (exists_isMatchingInto_or_exists_card_lt (G := G') L' L'ᶜ).resolve_right
+      fun ⟨S, hSL', hSlt⟩ => by
+        have hN : (S.biUnion fun v => G'.neighborFinset v) ⊆ L'ᶜ := fun w hw => by
+          rcases Finset.mem_biUnion.mp hw with ⟨u, huS, huw⟩
+          have hadj : G'.Adj u w := (G'.mem_neighborFinset u w).mp huw
+          exact Finset.mem_compl.mpr fun hwL => hL'_ind (hSL' huS) hwL hadj.ne hadj
+        rw [Finset.inter_eq_left.mpr hN] at hSlt
+        obtain ⟨C', H', -, hC'ne, hC'H'⟩ := exists_isCrown_of_card_lt (hL'_ind.mono hSL') hSlt
+        exact hC'ne.ne_empty (hfree C' H' hC'H')
+  obtain ⟨m, hdisj, hm⟩ := hCH.exists_union_map_isMatchingInto disjoint_compl_right hm'
+  refine ⟨H ∪ L'.map (Function.Embedding.subtype _), C ∪ L'ᶜ.map (Function.Embedding.subtype _),
+    m, ?_, hdisj, hm⟩
+  rw [Finset.coe_union, Finset.coe_map, Set.union_comm]
+  exact hCH.isVertexCover_image_union_head hL'_vc
 
 end Kernel
 

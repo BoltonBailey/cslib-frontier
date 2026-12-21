@@ -52,8 +52,7 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.GallaiMilgramRobbins
 
-open Cslib.ForMathlib.SimpleGraph (IsMatchingInto IsCrown exists_isCrown_forall_isCrown_eq_empty
-  exists_isMatchingInto_or_exists_card_lt exists_isCrown_of_card_lt)
+open Cslib.ForMathlib.SimpleGraph (IsMatchingInto exists_isVertexCover_isMatchingInto)
 open Cslib.ForMathlib.SimpleGraph.Subgraph (IsMaximumMatching isMaximumMatching_iff_ncard
   IsMatching.ncard_verts_eq_two_mul)
 
@@ -344,51 +343,19 @@ private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
     {G : SimpleGraph V} (col : G.Coloring (Fin 2))
     {M : G.Subgraph} (hM : IsMaximumMatching M) :
     G.vertexCoverNum ≤ (M.edgeSet.ncard : ℕ∞) := by
-  have : Fintype V := Fintype.ofFinite V
-  classical
-  obtain ⟨C, H, hCH, hfree⟩ := exists_isCrown_forall_isCrown_eq_empty (G := G)
-  set R : Set V := (↑C ∪ ↑H : Set V)ᶜ
-  set G' := G.induce R
-  let L' : Finset R := Finset.univ.filter fun v => col v.val = 0
-  have hL'_ind : G'.IsIndepSet (L' : Set R) := fun u hu v hv _ huv =>
-    col.valid huv ((Finset.mem_filter.mp hu).right.trans (Finset.mem_filter.mp hv).right.symm)
-  have hL'_vc : G'.IsVertexCover (L' : Set R) := fun u v huv => by
-    have hne : (col u.val).val ≠ (col v.val).val := fun h => col.valid huv (Fin.ext h)
-    have huLt := (col u.val).isLt
-    have hvLt := (col v.val).isLt
-    simp only [L', Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Fin.ext_iff,
-      Fin.val_zero]
+  let L : Set V := {v | col v = 0}
+  have hLind : G.IsIndepSet L := fun _ hu _ hv _ huv =>
+    col.valid huv (hu.trans hv.symm)
+  have hLvc : G.IsVertexCover L := fun u v huv => by
+    have hne : (col u).val ≠ (col v).val := fun h => col.valid huv (Fin.ext h)
+    have huLt := (col u).isLt
+    have hvLt := (col v).isLt
+    simp only [L, Set.mem_ofPred_eq, Fin.ext_iff, Fin.val_zero]
     omega
-  obtain ⟨m', hm'⟩ : ∃ m', IsMatchingInto G' L' L'ᶜ m' :=
-    (exists_isMatchingInto_or_exists_card_lt L' L'ᶜ).resolve_right fun ⟨S, hSL', hSlt⟩ => by
-      have hN : (S.biUnion fun v => G'.neighborFinset v) ⊆ L'ᶜ := fun w hw => by
-        rcases Finset.mem_biUnion.mp hw with ⟨u, huS, huw⟩
-        have hadj : G'.Adj u w := (G'.mem_neighborFinset u w).mp huw
-        exact Finset.mem_compl.mpr fun hwL => hL'_ind (hSL' huS) hwL hadj.ne hadj
-      rw [Finset.inter_eq_left.mpr hN] at hSlt
-      obtain ⟨C', H', -, hC'ne, hC'H'⟩ := exists_isCrown_of_card_lt (hL'_ind.mono hSL') hSlt
-      exact hC'ne.ne_empty (hfree C' H' hC'H')
-  obtain ⟨mH, hmH⟩ := hCH.exists_isMatchingInto
-  obtain ⟨m₁, hm₁⟩ := hm'.map_subtype
-  have hnotCH : ∀ {X : Finset R} {v : V}, v ∈ X.map (Function.Embedding.subtype _) →
-      v ∉ C ∧ v ∉ H := fun hv => by
-    obtain ⟨x, -, rfl⟩ := Finset.mem_map.mp hv
-    simpa [R, not_or] using x.property
-  obtain ⟨m, hm⟩ := hmH.union hm₁ (Finset.disjoint_left.mpr fun _ hvC hv => (hnotCH hv).left hvC)
-  have hHL' : Disjoint H (L'.map (Function.Embedding.subtype _)) :=
-    Finset.disjoint_left.mpr fun _ hvH hv => (hnotCH hv).right hvH
-  have hdisj : Disjoint (H ∪ L'.map (Function.Embedding.subtype _))
-      (C ∪ L'ᶜ.map (Function.Embedding.subtype _)) := by
-    rw [Finset.disjoint_union_left, Finset.disjoint_union_right, Finset.disjoint_union_right]
-    exact ⟨⟨hCH.disjoint, Finset.disjoint_left.mpr fun _ hvH hv => (hnotCH hv).right hvH⟩,
-      Finset.disjoint_left.mpr fun _ hv hvC => (hnotCH hv).left hvC,
-      (Finset.disjoint_map _).mpr disjoint_compl_right⟩
+  obtain ⟨Cov, Pat, m, hCov, hdisj, hm⟩ := exists_isVertexCover_isMatchingInto (G := G) hLind hLvc
   obtain ⟨M', hM', hM'card⟩ := exists_subgraph_matching_of_isMatchingInto hm hdisj
-  calc G.vertexCoverNum = G'.vertexCoverNum + H.card := hCH.vertexCoverNum_eq
-    _ ≤ (L' : Set R).encard + H.card := add_le_add hL'_vc.vertexCoverNum_le le_rfl
-    _ = ((H ∪ L'.map (Function.Embedding.subtype _)).card : ℕ∞) := by
-        rw [Set.encard_coe_eq_coe_finsetCard, Finset.card_union_of_disjoint hHL',
-          Finset.card_map, add_comm, Nat.cast_add]
+  calc G.vertexCoverNum ≤ (Cov : Set V).encard := hCov.vertexCoverNum_le
+    _ = (Cov.card : ℕ∞) := Set.encard_coe_eq_coe_finsetCard Cov
     _ = (M'.edgeSet.ncard : ℕ∞) := by rw [hM'card]
     _ ≤ (M.edgeSet.ncard : ℕ∞) := Nat.cast_le.mpr ((isMaximumMatching_iff_ncard.mp hM).right M' hM')
 

@@ -15,19 +15,14 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Nat.Factorial.Basic
 
-import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei.CaroWei
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Order.Lattice.Nat
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -41,8 +36,8 @@ independent set in every graph of the family).
 Reuses `Cslib.Combinatorics.ChordalAndPerfectGraphs.IsIntervalGraph` (integer interval intersection
 graphs, which coincide with real interval graphs on finite vertex sets via endpoint rank
 compression), Lovász's perfection product bound (`lovasz_isPerfect_iff_card_le`), Caro–Wei
-(`caro_wei_le_maxIndepCard`), and Kőnig's bipartite matching–vertex-cover duality
-(`exists_maxMatching_eq_minVertexCover`).
+(`caro_wei_le_maxIndepCard`), and bipartite vertex-cover–matching duality via crown
+decomposition (`exists_isVertexCover_isMatchingInto`).
 
 ## Main definitions
 
@@ -855,56 +850,57 @@ theorem clusterRamsey_two {M : ℕ} (hM : 1 ≤ M) : clusterRamsey 2 M = (M - 1)
   obtain ⟨G, hG, hH⟩ := exists_clusterRamsey_witness (t := 2) hM
   let V := Fin (clusterRamsey 2 M)
   let cl : Fin 2 → V → Finset V := fun i v => insert v ((G i).neighborFinset v)
-  let L := {A : Finset V // A ∈ Finset.univ.image (cl 0)}
-  let R := {B : Finset V // B ∈ Finset.univ.image (cl 1)}
-  obtain ⟨Mat, Cov, hMat, hCov, hEq⟩ :=
-    Cslib.Algorithms.Lean.MaxFlow.exists_maxMatching_eq_minVertexCover
-      (fun p : L × R => decide (∃ v : V, cl 0 v = p.fst.val ∧ cl 1 v = p.snd.val))
-  have hMat_le : Mat.card ≤ M - 1 := by
-    choose f hf0 hf1 using fun e : {p : L × R // p ∈ Mat} =>
-      of_decide_eq_true (hMat.left.left e.val e.property)
-    have hf_inj : Function.Injective f := fun e₁ e₂ heq => Subtype.ext (Prod.ext
-      (Subtype.ext ((hf0 e₁).symm.trans (heq ▸ hf0 e₂)))
-      (Subtype.ext ((hf1 e₁).symm.trans (heq ▸ hf1 e₂))))
-    have hSind : ∀ i : Fin 2, (G i).IsIndepSet ((Mat.attach.image f : Finset V) : Set V) := by
-      intro i _ hu _ hv huv hadj
-      rcases Finset.mem_image.mp (Finset.mem_coe.mp hu) with ⟨e₁, _, rfl⟩
-      rcases Finset.mem_image.mp (Finset.mem_coe.mp hv) with ⟨e₂, _, rfl⟩
-      have hene : e₁.val ≠ e₂.val := fun h => huv (congrArg f (Subtype.ext h))
+  let B : SimpleGraph (Finset V ⊕ Finset V) :=
+    { Adj := fun x y => ∃ v : V,
+        (x = .inl (cl 0 v) ∧ y = .inr (cl 1 v)) ∨ (x = .inr (cl 1 v) ∧ y = .inl (cl 0 v))
+      symm := ⟨fun _ _ ⟨v, h⟩ => ⟨v, h.elim (Or.inr ∘ And.symm) (Or.inl ∘ And.symm)⟩⟩
+      loopless := ⟨fun _ ⟨_, h⟩ => by rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩ <;> cases h⟩ }
+  obtain ⟨Cov, Pat, m, hCov, hdisj, hm⟩ := exists_isVertexCover_isMatchingInto (G := B)
+    (L := {x | x.isLeft})
+    (fun _ hu _ hv _ ⟨_, h⟩ => by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all)
+    (fun _ _ ⟨_, h⟩ => by rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp)
+  choose f hf using fun x : {x // x ∈ Cov} => hm.adj x.val x.property
+  have huniq_cl : ∀ {x₁ x₂ : {x // x ∈ Cov}} (i : Fin 2), cl i (f x₁) = cl i (f x₂) → x₁ = x₂ :=
+    fun {x₁ x₂} i hcl => by
+      have hstep : ∀ {w}, (w = x₁.val ∨ w = m x₁.val) → (w = x₂.val ∨ w = m x₂.val) → x₁ = x₂ := by
+        rintro w (rfl | h1) (h2 | h2)
+        · exact Subtype.ext h2
+        · exact absurd (h2 ▸ hm.mapsTo _ x₂.property) (Finset.disjoint_left.mp hdisj x₁.property)
+        · exact absurd (h2 ▸ h1 ▸ hm.mapsTo _ x₁.property)
+            (Finset.disjoint_left.mp hdisj x₂.property)
+        · exact Subtype.ext (hm.injOn x₁.property x₂.property (h1.symm.trans h2))
       fin_cases i
-      · have h1 : e₁.val.fst = e₂.val.fst := Subtype.ext ((hf0 e₁).symm.trans
-          (((cluster_closedNhbd_eq_iff (hG 0) _ _).mpr (Or.inr hadj)).trans (hf0 e₂)))
-        exact hene (Prod.ext h1 (hMat.left.right.left _ _ _ e₁.property (h1 ▸ e₂.property)))
-      · have h2 : e₁.val.snd = e₂.val.snd := Subtype.ext ((hf1 e₁).symm.trans
-          (((cluster_closedNhbd_eq_iff (hG 1) _ _).mpr (Or.inr hadj)).trans (hf1 e₂)))
-        exact hene (Prod.ext (hMat.left.right.right _ _ _ e₁.property (h2 ▸ e₂.property)) h2)
+      · exact hstep ((hf x₁).imp (·.1.symm) (·.2.symm))
+          ((hf x₂).imp (hcl ▸ ·.1.symm) (hcl ▸ ·.2.symm))
+      · exact hstep ((hf x₁).elim (Or.inr ·.2.symm) (Or.inl ·.1.symm))
+          ((hf x₂).elim (Or.inr <| hcl ▸ ·.2.symm) (Or.inl <| hcl ▸ ·.1.symm))
+  have hCov_le : Cov.card ≤ M - 1 := by
     by_contra hgt
-    have hcard : (Mat.attach.image f).card = Mat.card := by
-      rw [Finset.card_image_of_injective _ hf_inj, Finset.card_attach]
-    obtain ⟨U, hUS, hUc⟩ := Finset.exists_subset_card_eq (by omega : M ≤ (Mat.attach.image f).card)
-    exact hH U hUc fun i => Or.inr fun _ ha _ hb => hSind i (hUS ha) (hUS hb)
-  have hbi_le : ∀ (i : Fin 2) (K : Finset {A : Finset V // A ∈ Finset.univ.image (cl i)}),
-      (K.biUnion Subtype.val).card ≤ K.card * (M - 1) ^ 2 := fun i K =>
-    (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun a _ => by
-      rcases Finset.mem_image.mp a.property with ⟨v, _, hv⟩
-      rw [← hv, ← card_coe_set (cl i v)]
-      exact card_le_sq_of_isIntervalGraph_one
-        (isIntervalGraph_comap (hG (i.succAbove 0)).isIntervalGraph Subtype.val_injective)
-        (hasNoHomogeneous_induce_clique_fin2 hH i (isClique_closedNhbd (hG i) v)))).trans_eq
-      (by rw [Finset.sum_const, smul_eq_mul])
-  have hcov : (Finset.univ : Finset V) ⊆
-      (Cov.left.biUnion Subtype.val) ∪ (Cov.right.biUnion Subtype.val) := fun v _ => by
-    let a : L := ⟨cl 0 v, Finset.mem_image_of_mem _ (Finset.mem_univ v)⟩
-    let b : R := ⟨cl 1 v, Finset.mem_image_of_mem _ (Finset.mem_univ v)⟩
-    rcases hCov.left a b (decide_eq_true ⟨v, rfl, rfl⟩) with ha | hb
-    · exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨a, ha, Finset.mem_insert_self v _⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨b, hb, Finset.mem_insert_self v _⟩)
-  have hle : clusterRamsey 2 M ≤ (Cov.left.card + Cov.right.card) * (M - 1) ^ 2 := by
-    rw [Nat.add_mul, ← Fintype.card_fin (clusterRamsey 2 M), ← Finset.card_univ]
-    exact ((Finset.card_le_card hcov).trans (Finset.card_union_le _ _)).trans
-      (Nat.add_le_add (hbi_le 0 Cov.left) (hbi_le 1 Cov.right))
-  exact (hle.trans_eq (congrArg (· * _) hEq.symm)).trans
-    ((Nat.mul_le_mul_right _ hMat_le).trans_eq (by ring))
+    have hcard : (Cov.attach.image f).card = Cov.card := by
+      rw [Finset.card_image_of_injective _ (fun _ _ h => huniq_cl 0 (congrArg (cl 0) h)),
+        Finset.card_attach]
+    obtain ⟨U, hUS, hUc⟩ := Finset.exists_subset_card_eq (by omega : M ≤ (Cov.attach.image f).card)
+    refine hH U hUc fun i => Or.inr fun _ ha _ hb huv hadj => ?_
+    rcases Finset.mem_image.mp (hUS (Finset.mem_coe.mp ha)) with ⟨x₁, _, rfl⟩
+    rcases Finset.mem_image.mp (hUS (Finset.mem_coe.mp hb)) with ⟨x₂, _, rfl⟩
+    exact huv (congrArg f (huniq_cl i ((cluster_closedNhbd_eq_iff (hG i) _ _).mpr (Or.inr hadj))))
+  have hcov : (Finset.univ : Finset V) ⊆ Cov.biUnion (Sum.elim id id) := fun v _ =>
+    (hCov (show B.Adj (.inl (cl 0 v)) (.inr (cl 1 v)) from ⟨v, Or.inl ⟨rfl, rfl⟩⟩)).elim
+      (fun ha => Finset.mem_biUnion.mpr ⟨.inl (cl 0 v), ha, Finset.mem_insert_self v _⟩)
+      (fun hb => Finset.mem_biUnion.mpr ⟨.inr (cl 1 v), hb, Finset.mem_insert_self v _⟩)
+  have hcl_le : ∀ (i : Fin 2) (v : V), (cl i v).card ≤ (M - 1) ^ 2 := fun i v => by
+    rw [← card_coe_set (cl i v)]
+    exact card_le_sq_of_isIntervalGraph_one
+      (isIntervalGraph_comap (hG (i.succAbove 0)).isIntervalGraph Subtype.val_injective)
+      (hasNoHomogeneous_induce_clique_fin2 hH i (isClique_closedNhbd (hG i) v))
+  refine ((?_: clusterRamsey 2 M ≤ Cov.card * (M - 1) ^ 2).trans
+    (Nat.mul_le_mul_right _ hCov_le)).trans_eq (by ring)
+  rw [← Fintype.card_fin (clusterRamsey 2 M), ← Finset.card_univ]
+  refine ((Finset.card_le_card hcov).trans Finset.card_biUnion_le).trans
+    ((Finset.sum_le_sum fun x hx => (hf ⟨x, hx⟩).elim
+      (fun h => (congrArg (fun s => (Sum.elim id id s).card) h.1).trans_le (hcl_le 0 _))
+      (fun h => (congrArg (fun s => (Sum.elim id id s).card) h.1).trans_le (hcl_le 1 _))).trans_eq
+      (by rw [Finset.sum_const, smul_eq_mul]))
 
 private lemma pair_quad_step {N M k c : ℕ} {G₁ G₂ : SimpleGraph (Fin N)}
     [DecidableRel G₁.Adj] [DecidableRel G₂.Adj] (hH : HasNoHomogeneous ![G₁, G₂] M)
