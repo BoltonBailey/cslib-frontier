@@ -171,6 +171,16 @@ private theorem compile_input {n : ℕ} (i : Fin n) (off : ℕ) :
   simp [Circuit.code_wiring, List.ofFn_succ, codeFragment, Circuit.shiftCode, input,
     Circuit.shiftCodeWire, i.isLt]
 
+/-- A broadcast source gates an input value by the negation of a tag. Its two gates
+occupy wires `n` and `n + 1`, even when the two inputs coincide. -/
+theorem notAndInput_code {n : ℕ} (tag value : Fin n) :
+    ((Formula.input tag).not.and (Formula.input value)).toCircuit.code =
+      ([(.not, [tag.val]), (.and, [n, value.val])], [n + 1]) := by
+  have h := shiftCode_eq_compile
+    (Formula.gate₂ .and (by decide) (Formula.input tag).not (Formula.input value)) 0
+  rw [compile_binary, compile_not, compile_input, compile_input] at h
+  simpa [Circuit.shiftCode, shift_zero, binary, negate, input, Formula.and] using h
+
 private theorem bin_plan {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
     {f g : Formula signature n} {a b : Plan}
     (ha : ∀ off, compile f off = a (n + off))
